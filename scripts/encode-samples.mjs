@@ -53,6 +53,8 @@ const SETS = {
   celesta: { kbps: 48, len: () => 2.2, norm: 'pluck', files: notes('celesta', [84, 91, 96], { 84: 12, 91: 12, 96: 15 }) },
   kalimba: { kbps: 48, len: () => 1.4, norm: 'pluck', files: notes('kalimba', [66, 71, 75, 78], { 66: 16, 71: 18, 75: 9, 78: 14 }) },
   zither: { kbps: 48, len: (m) => (m < 70 ? 4 : 2.8), norm: 'pluck', files: notes('zither', [47, 54, 61, 68, 73, 78, 83], { 54: -10, 61: 37 }) },
+  brass: { kbps: 48, len: () => 1, norm: 'pluck', files: notes('brass', [41, 46, 53, 58, 65], { 53: -13, 65: -10 }) },
+  chimes: { kbps: 40, len: () => 5.5, norm: 'pluck', files: notes('chimes', [62, 74]) },
   // painted by bake-audio.py (stereo)
   choir: { kbps: 56, stereo: true, len: () => 7.2, norm: 'keep', files: [48, 55, 60, 67, 72].map((m) => ['baked', `choir_${m}.wav`, m]) },
   pad: { kbps: 48, stereo: true, len: () => 7.2, norm: 'keep', files: [41, 48, 55, 62, 69].map((m) => ['baked', `pad_${m}.wav`, m]) },
@@ -60,6 +62,7 @@ const SETS = {
   drums: { kbps: 48, len: (n) => ({ roll: 5, taiko1: 1.2, taiko2: 1.2, taiko3: 1.2, bd1: 1.6, bd2: 2.2, frame1: 1.2, frame2: 1.2, frame3: 0.8 })[n] ?? 2.6, norm: 'peak',
     files: ['timp1', 'timp2', 'timp3', 'timps', 'roll', 'taiko1', 'taiko2', 'taiko3', 'bd1', 'bd2', 'frame1', 'frame2', 'frame3'].map((n) => ['drums', n + '.wav', n]) },
   metal: { kbps: 40, len: (n) => ({ gong: 9, swell: 9, bow1: 7, bow2: 7 })[n], norm: 'peak', files: ['gong', 'swell', 'bow1', 'bow2'].map((n) => ['metal', n + '.wav', n]) },
+  clock: { kbps: 48, len: (n) => (n === 'anvil' ? 1.3 : 0.35), norm: 'peak', files: ['wood1', 'wood2', 'anvil'].map((n) => ['clock', n + '.wav', n]) },
   amb: { kbps: 56, stereo: true, len: () => 99, norm: 'keep', fade: 0,
     files: ['rain', 'surf', 'canopy', 'stream'].map((n) => ['baked', `loop_${n}.wav`, n]) },
   dark: { dir: 'amb', kbps: 48, stereo: true, len: () => 99, norm: 'keep', fade: 0, files: ['roof', 'wind', 'cave', 'deep', 'embers'].map((n) => ['baked', `loop_${n}.wav`, n]) },

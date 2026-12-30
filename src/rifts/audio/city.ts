@@ -9,9 +9,10 @@
 // boss can simply go on at 126.
 
 import type { Bar, LayeredScore } from '../../engine/audio/Layers';
-import { HOME, chordNotes, rootOver, sing, tune, voicings } from './harmony';
+import { HOME, chordNotes, part, rootOver, sing, tune, voicings } from './harmony';
 import type { Now, Theme } from './theme';
 import { cityPlace } from './cityPlace';
+import { BOSS, cityBoss, cityBossFaders, cityVoice } from './cityBoss';
 
 // sixteen bars: a call that reaches up a fifth and settles, twice over the chords
 export const CALL = tune('2. 6_ 6 5 | 3-- 1_ 2_ | 3 5- 3 | 2-- 0 | 2. 6_ 6 5 | 1\'- 6 5 | 6 5_ 3. 1 | 2---'
@@ -23,12 +24,6 @@ export const REPLY = tune('0--- | 0. 5_ 3_ 2_ 5 | 0--- | 0 5_ 2_ 1_ 2_ 5 | 0--- 
 const BED = voicings(3, 60), WALL = voicings(3, 67);
 const T = 1 / 3; // a triplet quaver: a quaver at 126
 
-/** Two bars to arrive, then: tune, air, tune in thinner clothes, air. */
-const part = (n: number): { sing: 0 | 1 | 2; bar: number; chord: number } => {
-  if (n < 2) return { sing: 0, bar: 0, chord: 0 };
-  const k = (n - 2) % 48;
-  return { sing: k < 16 ? 1 : k < 24 ? 0 : k < 40 ? 2 : 0, bar: k < 16 ? k : k < 24 ? k - 16 : k < 40 ? k - 24 : k - 40, chord: k % 8 };
-};
 const moved = (b: Bar): number => b.tonic - HOME;
 
 /** A chord held for its bar; in the last one the fourth sinks to the third. */
@@ -57,7 +52,7 @@ function road(now: Now): LayeredScore {
       {
         // the evening itself: held chords, half lit
         id: 'bed', from: 0, until: 0.62, level: 1.5, fader: 1, play: (b) => {
-          hold(BED, part(b.n).chord, (m, i, at, d) => { if (i < 2 || !(now.camp || now.lean)) b.put(at + i * 0.08, 'pad', m + moved(b), 0.3 - i * 0.03, d - 0.3, [-0.35, 0.35, 0][i]); });
+          hold(BED, part(b.n).chord, (m, i, at, d) => { if (i < (now.lean && now.danger > 0.4 ? 1 : 2) || !(now.camp || now.lean)) b.put(at + i * 0.08, 'pad', m + moved(b), 0.3 - i * 0.03, d - 0.3, [-0.35, 0.35, 0][i]); });
         },
       },
       {
@@ -84,7 +79,7 @@ function road(now: Now): LayeredScore {
         if (p.sing === 1) {
           // quick bows for the edge of each note, slow ones for its body
           sing(b, CALL, p.bar, 'fiddle', 0.6, { pan: -0.15 });
-          sing(b, CALL, p.bar, 'strings', 1, { pan: 0.1 });
+          if (!now.lean || b.heat < 0.6) sing(b, CALL, p.bar, 'strings', 1, { pan: 0.1 });
           if (p.bar > 7 && !now.lean) sing(b, CALL, p.bar, 'fiddle', 0.16, { oct: 1, pan: 0.2 });
         }
         if (p.sing === 2) sing(b, CALL, p.bar, 'fiddle', 0.74, { pan: -0.1 });
@@ -192,8 +187,10 @@ const FIGHT = ['tom', 'frame', 'bdrum', 'celli', 'basses', 'spic', 'trem', 'horn
 
 export const CITY: Theme = {
   road, gain: 1.9,
-  calm: CALM, fight: FIGHT,
+  calm: CALM, fight: FIGHT, foe: BOSS, space: 'street',
+  boss: cityBoss, voice: cityVoice,
   faders(now, set) {
+    if (now.act) { cityBossFaders(now, set); return; }
     const o = now.omen, lead = (now.camp ? 0 : 1 + 0.4 * now.danger) * Math.max(0, 1 - o * 2.5), up = now.up > 0;
     const secs = now.camp ? 1.6 : 0.4; // (quick: the voices change places while the world turns)
     set('lowCall', up ? lead : 0, secs);

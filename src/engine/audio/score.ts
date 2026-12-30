@@ -12,6 +12,7 @@ export type Inst = 'piano' | 'felt' | 'epiano' | 'bell' | 'celesta' | 'pad' | 'b
   | 'guzheng' | 'xiao' | 'dizi' | 'fiddle' | 'pizz' | 'air'          // made from the harp, flute, violin and cello samples
   | 'kalimba' | 'glass' | 'choir' | 'bowl' | 'horn' | 'shaker' | 'block' | 'frame'
   | 'clarinet' | 'oboe' | 'celli' | 'basses' | 'spic' | 'trem'           // the orchestra: full celli, contrabasses, short bows, tremolo
+  | 'brass' | 'chime' | 'tick' | 'anvil' | 'backbell'                    // trombones, tubular bells, a clock's wood, iron, a bell played backwards
   | 'timp' | 'roll' | 'bdrum' | 'gong' | 'swell' | 'bowed';               // timpani (and a roll), bass drum, tam-tam, cymbal swell, bowed cymbal
 
 /** What a note is for, so the desk can thin a piece out or fill it up while it

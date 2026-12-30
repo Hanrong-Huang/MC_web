@@ -2,6 +2,8 @@
 // noise), what it is made of, a low push, and a ring in the key of the music.
 // Phone speakers play nothing under about 300 Hz, so every heavy sound also has
 // a body between 300 and 900.
+//
+// Those of the bosses are in fxBoss.ts; what only one rift needs is with its theme.
 
 import type { Kit } from '../../engine/audio/Guest';
 import type { Ev } from '../../engine/audio/Synth';
@@ -9,23 +11,38 @@ import { mtof } from '../../engine/audio/theory';
 
 export type RiftSfx =
   | 'swish' | 'sweep' | 'hit' | 'hitHeavy' | 'dive' | 'slam' | 'flip' | 'flipBack' | 'flipDud' | 'camp' | 'retry' | 'beaten'
-  | 'warn' | 'block' | 'gate' | 'title';
+  | 'warn' | 'block' | 'gate' | 'title'
+  | BossSfx
+  // the ink scroll: a throw of ink, colour washed away, the last dot of the eye
+  | 'splash' | 'wash' | 'dot'
+  // the clocktower: time takes hold (forwards, backwards), the hour, a wheel that has caught something
+  | 'turnOn' | 'turnBack' | 'hour' | 'cog'
+  // the giant's room: small, big again, a wheel knocked out of the cat
+  | 'shrink' | 'grow' | 'cogOut'
+  // the Nether: the call before the tide, a glass pillar's own note, the wind humming one, glass going
+  | 'tideCall' | 'pillar' | 'hum' | 'crack';
+/** What announces a big attack, and what it is made of. WARN_SECS (fxBoss.ts) says how long before the blow. */
+export type BossSfx = 'warnTiles' | 'warnSweep' | 'warnRoll' | 'warnBreath' | 'warnTear' | 'warnWind' | 'warnPurr'
+  | 'bell' | 'count' | 'roar' | 'impact' | 'fall' | 'seal' | 'heart';
 
 /** What an effect is built with: its event, where on the stage it is (for the
  *  recorded layers beside it), and `step`, how many hits in a row this is. */
-export interface Fx { k: Kit; e: Ev; out: AudioNode; vol: number; pan: number; lp: number; step: number; key: number; /** ±, never the same twice */ turn(n: number): number }
+export interface Fx { k: Kit; e: Ev; out: AudioNode; vol: number; pan: number; lp: number; /** (for `heart`: ms between its two blows) */ step: number; key: number; /** ±, never the same twice */ turn(n: number): number }
+
+export interface FxDef { gain: number; gap?: number; build(x: Fx): void }
+export type FxTable = Partial<Record<RiftSfx, FxDef>>;
 
 const FIVE = [0, 3, 5, 7, 10]; // the five notes that sit on every chord (harmony.ts), over the tonic
 /** the nth step of the ladder, in Hz */
 const rung = (key: number, n: number): number => mtof(key + 12 + FIVE[n % 5] + 12 * Math.floor(n / 5));
 const vary = (): number => 0.97 + Math.random() * 0.06;
 
-function drum(x: Fx, file: string, at: number, vel: number, o: { rate?: number; lp?: number; hold?: number; rel?: number } = {}): void {
+export function drum(x: Fx, file: string, at: number, vel: number, o: { rate?: number; lp?: number; hold?: number; rel?: number } = {}): void {
   x.k.strike(file, 'drums', x.e.t + at, vel * x.vol, x.out, { pan: x.pan, ...o, lp: Math.min(o.lp ?? 9000, x.lp) });
 }
 
 /** Pottery breaking up: a handful of short clinks, each its own pitch. */
-function shards(x: Fx, at: number, n: number, spread: number, vol: number, low = 900, high = 2600): void {
+export function shards(x: Fx, at: number, n: number, spread: number, vol: number, low = 900, high = 2600): void {
   for (let i = 0; i < n; i++) {
     const f = low + Math.random() * (high - low), t = at + spread * Math.pow((i + Math.random()) / n, 1.5);
     x.k.tn(x.e, { at: t, dur: 0.05 + Math.random() * 0.05, f, f1: f * 0.94, vol: vol * (0.4 + Math.random() * 0.6) * (1 - i / (n * 1.4)), attack: 0.001 });
@@ -33,7 +50,7 @@ function shards(x: Fx, at: number, n: number, spread: number, vol: number, low =
   }
 }
 
-export const FX: Record<RiftSfx, { gain: number; gap?: number; build(x: Fx): void }> = {
+export const FX: FxTable = {
   // a blade through the air: up, and away
   swish: { gain: 1.4, gap: 0.05, build: ({ k, e, turn }) => {
     const v = turn(4), p = 0.86 + v * 0.09;

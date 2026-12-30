@@ -10,12 +10,16 @@
 // Playing it (all of it safe to call at any moment, on or off the beat):
 //   start(score, {tonic})   begins on a downbeat a moment from now
 //   heat(v)                 the music follows from the next bar, its loudness at once
-//   phase(n)                a new phase, on the next bar ('phrase' = the next 4-bar line,
+//   phase(n)                a new phase, on the next bar line (a bar already written is
+//                           written again; 'phrase' = the next 4-bar line,
 //                           'now' = cut: whatever sounds stops and n starts on a new downbeat)
 //   cue(name, when)         a stinger 'now', on the next 'beat' or 'bar'; the layers make room
 //   hush(secs)              instant silence; the score comes back in on a downbeat
 //   fade(id, v)             one layer's own fader, moved at once: which of two voices leads
 //   duck(depth, hold)       step back for a moment (a roar, a line of text)
+//   go(1 | 0 | -1)          time itself: forwards, standing still (only layers marked
+//                           `still` go on), or backwards through the same bars, from the
+//                           very place it is at, within half a beat
 //   pulse(bpm)              a heartbeat under everything, on through a hush; 0 stops it
 //   end('won' | 'lost' | 'calm')  the score's own ending, then silence
 //   stop(fade)              just fade
@@ -29,14 +33,18 @@ import type { Rng } from './theory';
 
 /** What a layer sees while it writes a bar. */
 export interface Bar {
-  n: number;          // bars since the phase began
+  n: number;          // bars since the phase began (less than 0 is possible, going backwards)
+  /** 1 forwards, -1 this bar is being read from its end (put() turns it round), 0 standing still */
+  dir: number;
   phase: number;
   heat: number;
   tonic: number;      // MIDI, octave 3
   meter: number;
+  /** a beat, in seconds */
+  sec: number;
   r: Rng;
-  /** beat in the bar, instrument, pitch, loudness, length in beats, pan */
-  put(beat: number, i: Inst, m: number, v: number, d: number, p?: number): void;
+  /** beat in the bar, instrument, pitch, loudness, length in beats, pan, slide (semitones it comes from) */
+  put(beat: number, i: Inst, m: number, v: number, d: number, p?: number, s?: number): void;
 }
 export interface Layer {
   id: string;
@@ -49,6 +57,8 @@ export interface Layer {
   level?: number;
   /** where its own fader starts, if it has one (see fade()) */
   fader?: number;
+  /** keeps to the clock on the wall: never turned round, and goes on while time stands still */
+  still?: boolean;
   play(b: Bar): void;
 }
 export type Ending = 'won' | 'lost' | 'calm';
@@ -76,6 +86,8 @@ export interface LayerHost {
   leave(to: AudioNode): void;
 }
 
+/** a bar on the page: when, which one, how long, which way */
+interface Written { at: number; n: number; len: number; dir: number }
 interface Take { out: GainNode; layers: GainNode[]; faders: (GainNode | null)[]; cue: GainNode; end: number }
 
 export class LayerPlayer {
@@ -90,6 +102,11 @@ export class LayerPlayer {
   private barAt = 0;                      // when the newest written bar starts, and its beat
   private beatSec = 0.5;
   private bars = 0;
+  private page: Written[] = [];           // the bar sounding and those written after it
+  private dir = 1;
+  private held = { n: 0, f: 0 };          // where time stopped: bar, and how far into it
+  private skip = 0;                       // nothing is written before this (a bar joined halfway)
+  private grid = 0;                       // the first downbeat of all
   private hot = 0;
   private ph = 0;
   private wantPhase: { n: number; when: 'bar' | 'phrase' } | null = null;
@@ -109,6 +126,10 @@ export class LayerPlayer {
   get idle(): boolean { return !this.score && !this.gone.length; }
   get id(): string { return this.score?.id ?? ''; }
   get currentPhase(): number { return this.ph; }
+  get direction(): number { return this.dir; }
+  /** the length of a beat now, and the next beat after `t` (as long as something plays) */
+  get beat(): number { return this.beatSec; }
+  beatAfter(t: number): number { const b = this.beatSec, a = this.barAt || this.nextBar; return a + Math.ceil((t - a) / b - 1e-6) * b; }
 
   private newTake(): Take {
     const { ctx, bus } = this.host;
@@ -135,12 +156,21 @@ export class LayerPlayer {
     this.wantPhase = null;
     this.endAt = 0;
     this.bars = 0;
+    this.page = [];
+    this.dir = 1;
+    this.skip = 0;
     this.on_ = score.layers.map(() => false);
     this.level = score.layers.map(() => 0);
     this.faders = score.layers.map((l) => l.fader ?? 1);
     this.take = this.newTake();
     this.barAt = 0;
-    this.nextBar = this.host.ctx.currentTime + (o.in ?? 0.12);
+    this.beatSec = this.tempo();
+    this.nextBar = this.grid = this.host.ctx.currentTime + (o.in ?? 0.12);
+  }
+
+  private tempo(): number {
+    const bpm = this.score!.bpm;
+    return 60 / (typeof bpm === 'number' ? bpm : bpm[Math.min(this.ph, bpm.length - 1)]);
   }
 
   heat(v: number): void {
@@ -152,11 +182,50 @@ export class LayerPlayer {
 
   phase(n: number, when: 'now' | 'bar' | 'phrase' = 'bar'): void {
     if (!this.playing) return;
-    if (when !== 'now') { this.wantPhase = { n, when }; return; }
+    if (when !== 'now') {
+      this.wantPhase = { n, when };
+      if (when === 'phrase') return;
+      // is the next bar on the page already? then that one is written afresh
+      const t = this.host.ctx.currentTime + 0.12, w = this.page.find((x) => x.at > t);
+      if (w) { this.tear(w.at, 0.12); this.nextBar = w.at; }
+      return;
+    }
     this.wantPhase = null;
     this.ph = n;
     this.bars = 0;
     this.cut(0.05, 0.09);
+  }
+
+  /** Time turns round, stops or goes on. */
+  go(dir: 1 | 0 | -1): void {
+    if (dir === this.dir || !this.playing) return;
+    if (!this.barAt) { this.dir = dir; return; }
+    const now = this.host.ctx.currentTime, half = this.beatSec / 2, len = this.beatSec * this.score!.meter;
+    const at = this.barAt + Math.ceil((now + 0.03 - this.barAt) / half - 1e-6) * half;
+    if (this.dir) {
+      let w = this.page[0];
+      for (const x of this.page) if (x.at <= at + 1e-4) w = x;
+      const f = Math.min(1, Math.max(0, (at - w.at) / w.len));
+      this.held = { n: w.n, f: w.dir > 0 ? f : 1 - f };
+    }
+    this.tear(at, dir ? 0.05 : 0.3);
+    this.dir = dir;
+    this.skip = at - 0.004;
+    if (!dir) { this.nextBar = at; return; }
+    const gone = dir > 0 ? this.held.f : 1 - this.held.f;
+    this.bars = this.held.n;
+    if (gone > 1 - 1e-3) { this.bars += dir; this.nextBar = at; } else this.nextBar = at - gone * len;
+  }
+
+  /** Tear the page at `at`: what is written from there on is gone, and what
+   *  sounds falls away in `fade`. New notes go on a new page. */
+  private tear(at: number, fade: number): void {
+    this.retire(fade, at);
+    this.take = this.newTake();
+    this.on_.fill(false);
+    this.level.fill(0);
+    this.page = this.page.filter((w) => w.at < at - 1e-4);
+    if (this.page.length) this.barAt = this.page[this.page.length - 1].at;
   }
 
   /** Drop everything that sounds or is written, and begin again `gap` seconds on. */
@@ -167,21 +236,30 @@ export class LayerPlayer {
     this.on_.fill(false);
     this.level.fill(0);
     this.nextBar = t + gap;
+    this.skip = 0;
+    this.page = [];
   }
 
-  private retire(fade: number): void {
+  private retire(fade: number, from = 0): void {
     const k = this.take;
     if (!k) return;
-    const t = this.host.ctx.currentTime;
-    for (const g of [k.out, k.cue]) {
-      g.gain.cancelScheduledValues(t);
-      g.gain.setValueAtTime(g.gain.value, t);
-      g.gain.linearRampToValueAtTime(0, t + fade);
-    }
+    const now = this.host.ctx.currentTime, t = Math.max(now, from - 0.01);
+    // (a torn page may still have its last bar to play)
+    for (const o of this.gone) if (o.end > t + fade + 0.05) { this.sink(o, now, t, fade); o.end = t + fade + 0.05; }
+    this.sink(k, now, t, fade);
     k.end = t + fade + 0.05;
     if (fade < 0.5) for (const g of k.layers) this.host.leave(g);
     this.gone.push(k);
     this.take = null;
+  }
+
+  private sink(k: Take, now: number, t: number, fade: number): void {
+    for (const g of [k.out, k.cue]) {
+      g.gain.cancelScheduledValues(now);
+      g.gain.setValueAtTime(g.gain.value, now);
+      if (t > now) g.gain.setValueAtTime(g.gain.value, t);
+      g.gain.linearRampToValueAtTime(0, t + fade);
+    }
   }
 
   hush(secs: number): void { if (this.playing) this.cut(0.04, Math.max(0.1, secs)); }
@@ -257,11 +335,21 @@ export class LayerPlayer {
     this.endAt = t + fade + 0.1;
   }
 
-  private bar(at: number, to: AudioNode): Bar {
-    const beat = this.beatSec, r = this.r;
+  private bar(at: number, to: AudioNode, still = false): Bar {
+    const beat = this.beatSec, r = this.r, meter = this.score!.meter, skip = this.skip, back = this.dir < 0 && !still;
+    // (a bar joined between two beats: the wall clock keeps its own beat)
+    const off = still && Math.round((at - this.grid) / (beat / 2)) & 1 ? 0.5 : 0;
     return {
-      n: this.bars, phase: this.ph, heat: this.hot, tonic: this.tonic, meter: this.score!.meter, r,
-      put: (b, i, m, v, d, p) => this.host.note({ t: 0, i, m, v: v * (0.93 + r() * 0.13), d: d * beat, p }, at + b * beat + r() * 0.007, to),
+      n: this.bars, dir: this.dir, phase: this.ph, heat: this.hot, tonic: this.tonic, meter, sec: beat, r,
+      put: (b, i, m, v, d, p, s) => {
+        let t = at + (back ? Math.max(0, meter - b - d) : b + off) * beat, len = d * beat;
+        if (t < skip) { // joined halfway: only what is long enough to be worth joining
+          if (t + len < skip + beat * 0.75) return;
+          len -= skip - t;
+          t = skip;
+        }
+        this.host.note({ t: 0, i, m, v: v * (0.93 + r() * 0.13), d: len, p, s }, t + r() * 0.007, to);
+      },
     };
   }
 
@@ -281,34 +369,36 @@ export class LayerPlayer {
     }
     if (this.endAt) { if (now > this.endAt) this.finish(); return; }
     // (a sleeping tab: don't write the bars it slept through)
-    if (this.nextBar < now - 1) this.nextBar = now + 0.05;
+    if (this.nextBar < now - 1 - this.beatSec * s.meter) this.nextBar = now + 0.05;
     while (this.nextBar < now + ahead) this.write();
   }
 
   private write(): void {
     const s = this.score!, k = this.take!, at = this.nextBar;
     const w = this.wantPhase;
-    if (w && (w.when === 'bar' || this.bars % (s.phrase ?? 4) === 0)) { this.ph = w.n; this.bars = 0; this.wantPhase = null; }
-    const bpm = typeof s.bpm === 'number' ? s.bpm : s.bpm[Math.min(this.ph, s.bpm.length - 1)];
-    this.beatSec = 60 / bpm;
+    if (w && (w.when === 'bar' || this.bars % (s.phrase ?? 4) === 0)) { this.ph = w.n; this.bars = 0; this.held = { n: 0, f: 0 }; this.wantPhase = null; }
+    this.beatSec = this.tempo();
     s.layers.forEach((l, i) => {
       // a layer that is in leaves only once the heat is clearly below its door
-      const here = !l.phases || l.phases.includes(this.ph);
+      const here = (!l.phases || l.phases.includes(this.ph)) && (this.dir !== 0 || !!l.still);
       const on = here && this.hot >= l.from - (this.on_[i] ? 0.07 : 0) && (l.until === undefined || this.hot <= l.until + (this.on_[i] ? 0.05 : 0));
       const full = l.full ?? l.from;
       const lv = on ? (l.level ?? 1) * (full > l.from ? 0.45 + 0.55 * Math.max(0, Math.min(1, (this.hot - l.from) / (full - l.from))) : 1) : 0;
       if (Math.abs(lv - this.level[i]) > 0.01) {
         const p = k.layers[i].gain;
-        if (on && !this.on_[i]) p.setValueAtTime(lv, Math.max(at - 0.01, this.host.ctx.currentTime)); // new notes speak from the downbeat
-        else p.setTargetAtTime(lv, at, on ? this.beatSec : this.beatSec * 0.5);
+        if (on && !this.on_[i]) p.setValueAtTime(lv, Math.max(at - 0.01, this.skip - 0.01, this.host.ctx.currentTime)); // new notes speak from the downbeat
+        else p.setTargetAtTime(lv, Math.max(at, this.host.ctx.currentTime), on ? this.beatSec : this.beatSec * 0.5);
         this.level[i] = lv;
       }
       this.on_[i] = on;
-      if (on) l.play(this.bar(at, k.layers[i]));
+      if (on) l.play(this.bar(at, k.layers[i], l.still));
     });
+    const len = this.beatSec * s.meter;
+    if (this.page.length > 2) this.page.shift();
+    this.page.push({ at, n: this.bars, len, dir: this.dir });
     this.barAt = at;
-    this.bars++;
-    this.nextBar = at + this.beatSec * s.meter;
+    if (this.dir) this.bars += this.dir;
+    this.nextBar = at + len;
   }
 
   private dispose(k: Take): void {
