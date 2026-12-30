@@ -187,6 +187,7 @@ export class TitleScreen {
       t.nav.classList.toggle('on', k === id);
       t.nav.setAttribute('aria-selected', String(k === id));
       t.card.classList.toggle('hidden', k !== id);
+      if (t.card.parentElement) t.card.parentElement.dataset.tab = id;
     }
     // stacked layout (portrait): bring the panel into view
     if (scroll && window.innerHeight > window.innerWidth) this.tabs.get(id)!.card.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });

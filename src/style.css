@@ -1018,6 +1018,9 @@ html.touch-ui #app.has-minimap .world-info { top: calc(8px + var(--st)); right: 
   .menu-logo-wrap { margin-bottom: 10px; }
   .menu-inner { grid-template-rows: minmax(0, 1fr); align-content: stretch; } .menu-side { align-self: center; }
   .menu-main { height: 100%; min-height: 0; }
+  /* (a notice is one line here, and never pushes a form's button out of sight) */
+  .menu-main:not([data-tab="worlds"]) .title-note:not(.warn) { display: none; }
+  .tn-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; } .title-note { gap: 6px; } .title-note .icon { width: 24px; height: 24px; }
   .menu-nav { gap: 4px; } .nav-btn { min-height: 44px; }
   .menu-help { display: none; } .menu-inner:not(.no-worlds) .menu-splash { display: none; }
   .continue-card { min-height: 68px; } .cont-pic { width: 84px; height: 48px; } .cont-label { font-size: 16px; } .cont-play { width: 24px; height: 24px; }
