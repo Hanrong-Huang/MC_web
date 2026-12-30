@@ -92,6 +92,8 @@ export class City extends Level {
   readonly pull: Pull;
   readonly riddles: Riddle[];
   private stray: Actor[] = [];
+  /** those that lie too far off to be there yet */
+  private lie: At[] = [];
   readonly fights: Fight[] = [];
   readonly barrels: Barrels;
   /** rows of the portcullis that are up, and the time to the next */
@@ -209,7 +211,7 @@ export class City extends Level {
     }
     // (what lies about lies where it belongs again; what was solved on the way here stays solved)
     for (const a of this.stray) { a.dead = true; a.gone = 1; }
-    this.stray = STRAY.filter((q) => q[1] < from + 4).map(([x, z, up]) => this.run.actors.add(load, x, up > 0 ? LOW : HIGH, z, up, x % 0.6));
+this.stray = []; this.lie = STRAY.filter((q) => q[1] < from + 4);
     for (const r of this.riddles) r.begin(r.plan.z > from);
     let n = 0; for (const k in bag) if (k.startsWith('fast')) n++;
     this.pull.medals = n;
@@ -282,6 +284,7 @@ export class City extends Level {
       else if (f.state === 'over' && (f.t += dt) > 1.1) { f.state = 'done'; this.pack.pen = { z0: -1e9, z1: 1e9 }; run.sfx('gate'); for (const w of f.walls) w.shut = false; }
       for (const w of f.walls) w.update(real, p.pos.x, p.pos.y, p.pos.z);
     }
+    if (this.lie.length) this.lie = this.lie.filter(([x, z, up]) => { if (this.run.player.pos.z - z > 60 || !this.run.world.isSolidAt(Math.floor(x), up > 0 ? LOW - 1 : HIGH, Math.floor(z))) return true; this.stray.push(this.run.actors.add(load, x, up > 0 ? LOW : HIGH, z, up, x % 0.6)); return false; });
     for (const r of this.riddles) r.update(real, !r.plan.after || this.fights[r.plan.after - 1]?.state === 'done');
     for (let i = 0; i < this.treats.length; i++) this.treasure(real, i);
     this.court.update(dt, real);
