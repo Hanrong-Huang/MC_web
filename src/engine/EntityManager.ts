@@ -14,6 +14,8 @@ import { Atlas, extrudeSpriteGeometry, shapedItemGeometry, BLOCK_SPRITE_ICONS } 
 import { AudioEngine } from './Audio';
 import { SEA_LEVEL } from './WorldGenerator';
 import { netherStructureAt } from './NetherStructures';
+import { TIDE_KINDS } from './nether/kinds';
+import { isTideKind } from './nether/folk';
 import type { Player } from './Player';
 import { ENT_FLAGS, type EntState, type GoneWhy, type PlayerHit, type NetFx, type ClientMsg, type Dim, type Pose } from '../net/protocol';
 import { netherFX } from './NetherFX';
@@ -209,7 +211,7 @@ const SUNBURNT = new Set<string>(['zombie', 'skeleton', 'phantom', 'drowned', 's
 const ARCHERS = new Set<string>(['skeleton', 'stray']);
 /** Nether natives that shrug off fire: never set alight (vanilla fire immunity). */
 const FIRE_IMMUNE = new Set<string>(['blaze', 'magma_cube', 'wither_skeleton', 'zombified_piglin', 'strider',
-  'emberghast', 'cinderling', 'ashstalker']);
+  'emberghast', 'cinderling', 'ashstalker', ...TIDE_KINDS]);
 /** "a Blaze" / "an Emberghast" for death messages. */
 function mobWithArticle(kind: string): Msg {
   const label = mobLabel(kind);
@@ -3100,6 +3102,7 @@ export class EntityManager {
         else if (e.vel.y <= 0) { e.pos.y = fy + 1; e.vel.y = 0; res.onGround = true; }
       }
     }
+    if (isTideKind(e.kind)) this.brain.tide.onLava(e, res);
     e.onGround = res.onGround;
     return res;
   }
@@ -4376,6 +4379,7 @@ export class EntityManager {
     // ground block or the generator's nether biome), and the overworld spawns
     // are skipped. It stays populated in both modes (its mobs can't hurt a
     // creative player anyway) — two attempts per tick so pockets fill reliably.
+    if (this.world.dimension === 'nether' && this.world.tide) { this.brain.tide.spawn(hostile + passive); return; }
     if (this.world.dimension === 'nether') {
       if (hostile + passive < 24 && Math.random() < 0.8) {
         for (let attempt = 0; attempt < 2; attempt++) this.netherSpawn();
@@ -4587,6 +4591,7 @@ export class EntityManager {
     if (e.dead || !this.isMob(e)) return;
     if (!this.claim(e)) return; // another player's pet or mount
     if (e.armorTier > 0) dmg *= 0.5; // iron horse barding halves damage
+    if (isTideKind(e.kind) && (dmg = this.brain.tide.armor(e, dmg, kbX, kbZ, attacker)) <= 0) return; // turned aside
     e.hp -= dmg;
     e.hurtFlash = 0.35;
     if (e.kind === 'spider' || e.kind === 'cave_spider') {
@@ -4978,12 +4983,12 @@ export class EntityManager {
 
   /** Can the player ride this mob (horse, or a saddled strider)? */
   isMount(e: Entity): boolean {
-    return e.kind === 'horse' || e.kind === 'camel' || (e.kind === 'strider' && e.saddled);
+    return e.kind === 'horse' || e.kind === 'camel' || e.kind === 'wavestrider' || (e.kind === 'strider' && e.saddled);
   }
 
   /** Rider seat height above the mount's feet. */
   mountSeat(e: Entity): number {
-    return e.kind === 'strider' ? 1.62 * e.mesh.scale.y : e.kind === 'camel' ? 1.42 : 0.9;
+    return e.kind === 'strider' ? 1.62 * e.mesh.scale.y : e.kind === 'camel' ? 1.42 : e.kind === 'wavestrider' ? 1.32 : 0.9;
   }
 
   /** Fit iron barding on a tamed horse (visual + damage-resist flag). */
@@ -5018,7 +5023,7 @@ export class EntityManager {
     e.ridden = true;
     e.sitting = false;
     e.vel.x = 0; e.vel.z = 0;
-    if (e.kind === 'camel') { e.tamed = true; e.ownerName = null; e.mx.act = ''; } // camels don't mind (kept, but nobody's pet)
+    if (e.kind === 'camel' || e.kind === 'wavestrider') { e.tamed = true; e.ownerName = null; e.mx.act = ''; } // camels don't mind (kept, but nobody's pet)
     else if (!e.tamed) e.bucking = 1.5 + Math.random() * 1.3;
   }
 
@@ -5061,13 +5066,14 @@ export class EntityManager {
     const len = Math.hypot(wishX, wishZ);
     if (len > 1) { wishX /= len; wishZ /= len; }
     e.yaw = lookYaw; // (standing too: its head is where you look, as in vanilla)
-    const speed = e.kind === 'strider'
+    const speed = e.kind === 'wavestrider' ? e.moveSpeed * (fwd > 0 ? 2.1 : 1.2)
+      : e.kind === 'strider'
       ? e.moveSpeed * (fwd > 0 ? 1.9 : 1.2) * (e.cold ? 0.45 : 1) // a strider plods; lava is its road
       : e.moveSpeed * (fwd > 0 ? 2.4 : 1.5) * (e.saddled ? 1.18 : 1); // saddle = faster gallop
     const res = this.applyGroundMove(e, dt, wishX, wishZ, speed);
     if (jump && e.onGround) e.vel.y = JUMP_V * 1.15;
     else if ((res.hitX || res.hitZ) && e.onGround && (wishX !== 0 || wishZ !== 0)) e.vel.y = JUMP_V;
-    this.animateMob(e, dt, p);
+    if (e.kind === 'wavestrider') this.brain.tide.ridden(e, dt); else this.animateMob(e, dt, p);
     // hoofbeats while galloping on the ground
     if ((e.kind === 'horse' || e.kind === 'camel') && e.onGround && Math.hypot(e.vel.x, e.vel.z) > 1.5) {
       e.restT -= dt;

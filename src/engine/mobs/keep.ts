@@ -36,7 +36,7 @@ interface Host {
 }
 
 /** Tame animals that stay where you leave them instead of trotting after you. */
-const STAYS = new Set<string>(['horse', 'camel', 'strider']);
+const STAYS = new Set<string>(['horse', 'camel', 'strider', 'wavestrider']);
 /** More than this many kept creatures and the longest-waiting are let go. */
 const MAX_KEPT = 240;
 
