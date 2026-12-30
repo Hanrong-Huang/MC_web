@@ -78,13 +78,15 @@ function smallIcon(id: SignId, seen: boolean): HTMLCanvasElement {
 }
 
 /** Put the gates on a square map of `size` dots around (px, pz), `k` dots a block.
- *  One that is further off waits at the rim, on the line to it. */
-export function drawGates(c: CanvasRenderingContext2D, gates: readonly { id: SignId; x: number; z: number; state: string }[], size: number, px: number, pz: number, k: number): void {
+ *  One that is further off waits at the rim, on the line to it; `letter` keeps
+ *  the top middle free for the map's N. */
+export function drawGates(c: CanvasRenderingContext2D, gates: readonly { id: SignId; x: number; z: number; state: string }[], size: number, px: number, pz: number, k: number, letter = 0): void {
   const mid = size / 2, reach = mid - 6;
   for (const g of gates) {
     let dx = (g.x - px) * k, dz = (g.z - pz) * k;
     const over = Math.max(Math.abs(dx), Math.abs(dz)) / reach, pic = smallIcon(g.id, g.state !== 'unknown');
     if (over > 1) { dx /= over; dz /= over; }
+    if (letter && Math.abs(dx) < 10 && dz < letter - mid) dz = letter - mid; // (below the N)
     c.drawImage(pic, Math.round(mid + dx - 4.5), Math.round(mid + dz - pic.height / 2));
   }
 }

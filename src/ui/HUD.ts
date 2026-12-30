@@ -1293,7 +1293,7 @@ export class HUD {
       base.getContext('2d')!.putImageData(img, 0, 0);
     }
     ctx.drawImage(this.minimapBase!, 0, 0);
-    drawGates(ctx, gates, W, px, pz, 1 / SCALE);
+    drawGates(ctx, gates, W, px, pz, 1 / SCALE, 18);
     // player arrow at center (pointing the look direction)
     const ang = yaw; // player yaw; 0 = -z (north)
     ctx.save();
