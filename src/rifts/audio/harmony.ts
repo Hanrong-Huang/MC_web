@@ -90,3 +90,11 @@ export function sing(b: Bar, t: Tune, bar: number, i: Inst, v: number, o: { flip
     b.put(o.back ? Math.max(0, b.meter - x.at - x.d) : x.at, i, m + up + (o.oct ?? 0) * 12, v * lean, x.d * (o.legato ?? 0.97), o.pan, x.slide ? -2 : undefined);
   }
 }
+
+/** How a walk goes on for as long as you like: two bars to arrive, then the tune
+ *  (sixteen bars), air (eight), the tune in thinner clothes, air. */
+export const part = (n: number): { sing: 0 | 1 | 2; bar: number; chord: number } => {
+  if (n >= 0 && n < 2) return { sing: 0, bar: 0, chord: 0 };
+  const k = (((n - 2) % 48) + 48) % 48;
+  return { sing: k < 16 ? 1 : k < 24 ? 0 : k < 40 ? 2 : 0, bar: k < 16 ? k : k < 24 ? k - 16 : k < 40 ? k - 24 : k - 40, chord: k % 8 };
+};

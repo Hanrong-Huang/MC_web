@@ -9,7 +9,7 @@
 // boss can simply go on at 126.
 
 import type { Bar, LayeredScore } from '../../engine/audio/Layers';
-import { HOME, chordNotes, rootOver, sing, tune, voicings } from './harmony';
+import { HOME, chordNotes, part, rootOver, sing, tune, voicings } from './harmony';
 import type { Now, Theme } from './theme';
 import { cityPlace } from './cityPlace';
 import { BOSS, cityBoss, cityBossFaders, cityVoice } from './cityBoss';
@@ -24,12 +24,6 @@ export const REPLY = tune('0--- | 0. 5_ 3_ 2_ 5 | 0--- | 0 5_ 2_ 1_ 2_ 5 | 0--- 
 const BED = voicings(3, 60), WALL = voicings(3, 67);
 const T = 1 / 3; // a triplet quaver: a quaver at 126
 
-/** Two bars to arrive, then: tune, air, tune in thinner clothes, air. */
-const part = (n: number): { sing: 0 | 1 | 2; bar: number; chord: number } => {
-  if (n < 2) return { sing: 0, bar: 0, chord: 0 };
-  const k = (n - 2) % 48;
-  return { sing: k < 16 ? 1 : k < 24 ? 0 : k < 40 ? 2 : 0, bar: k < 16 ? k : k < 24 ? k - 16 : k < 40 ? k - 24 : k - 40, chord: k % 8 };
-};
 const moved = (b: Bar): number => b.tonic - HOME;
 
 /** A chord held for its bar; in the last one the fourth sinks to the third. */

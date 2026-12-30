@@ -40,6 +40,8 @@ export interface Bar {
   heat: number;
   tonic: number;      // MIDI, octave 3
   meter: number;
+  /** a beat, in seconds */
+  sec: number;
   r: Rng;
   /** beat in the bar, instrument, pitch, loudness, length in beats, pan, slide (semitones it comes from) */
   put(beat: number, i: Inst, m: number, v: number, d: number, p?: number, s?: number): void;
@@ -162,7 +164,13 @@ export class LayerPlayer {
     this.faders = score.layers.map((l) => l.fader ?? 1);
     this.take = this.newTake();
     this.barAt = 0;
+    this.beatSec = this.tempo();
     this.nextBar = this.grid = this.host.ctx.currentTime + (o.in ?? 0.12);
+  }
+
+  private tempo(): number {
+    const bpm = this.score!.bpm;
+    return 60 / (typeof bpm === 'number' ? bpm : bpm[Math.min(this.ph, bpm.length - 1)]);
   }
 
   heat(v: number): void {
@@ -332,7 +340,7 @@ export class LayerPlayer {
     // (a bar joined between two beats: the wall clock keeps its own beat)
     const off = still && Math.round((at - this.grid) / (beat / 2)) & 1 ? 0.5 : 0;
     return {
-      n: this.bars, dir: this.dir, phase: this.ph, heat: this.hot, tonic: this.tonic, meter, r,
+      n: this.bars, dir: this.dir, phase: this.ph, heat: this.hot, tonic: this.tonic, meter, sec: beat, r,
       put: (b, i, m, v, d, p, s) => {
         let t = at + (back ? Math.max(0, meter - b - d) : b + off) * beat, len = d * beat;
         if (t < skip) { // joined halfway: only what is long enough to be worth joining
@@ -369,8 +377,7 @@ export class LayerPlayer {
     const s = this.score!, k = this.take!, at = this.nextBar;
     const w = this.wantPhase;
     if (w && (w.when === 'bar' || this.bars % (s.phrase ?? 4) === 0)) { this.ph = w.n; this.bars = 0; this.held = { n: 0, f: 0 }; this.wantPhase = null; }
-    const bpm = typeof s.bpm === 'number' ? s.bpm : s.bpm[Math.min(this.ph, s.bpm.length - 1)];
-    this.beatSec = 60 / bpm;
+    this.beatSec = this.tempo();
     s.layers.forEach((l, i) => {
       // a layer that is in leaves only once the heat is clearly below its door
       const here = (!l.phases || l.phases.includes(this.ph)) && (this.dir !== 0 || !!l.still);
