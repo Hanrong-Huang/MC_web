@@ -42,7 +42,7 @@ const ground = (up: number): number => (up > 0 ? LOW : HIGH);
 const Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), AX = new THREE.Vector3(1, 0, 0), AZ = new THREE.Vector3(0, 0, 1), V = new THREE.Vector3();
 
 export class Ray {
-  readonly maxHp = 300;
+  readonly maxHp = 400;
   hp = this.maxHp;
   /** 0 not begun, 1 to 3 */
   phase = 0;
@@ -59,7 +59,6 @@ export class Ray {
   beat = 0;
   /** how the fight went (for tests) */
   readonly log = { hits: 0, opens: 0, bells: 0, thrown: 0 };
-  /** 0..1 in the state of growing light on its belly */
   private actor: Actor;
   private yaw = Math.PI; private pitch = 0; private roll = 0; private bank = 0;
   private ang = Math.PI / 2;
@@ -70,9 +69,11 @@ export class Ray {
   private safe: Sign[] = [];
   private shade: (Sign | null)[] = [null, null];
   private struck = false; private long = false; private brief = false;
+  /** blows landed in this opening: a few of them give a heart back */
+  private got = 0;
   private flap = 0; private bristle = 0;
 
-  constructor(private run: Run, private pack: Pack, private signs: Signs, private hall: Hall, private poked: () => void) {
+  constructor(private run: Run, private pack: Pack, private signs: Signs, private hall: Hall, private poked: () => void, private hearts: (hp: number) => void) {
     const kind: Kind = { id: 'ray', hp: this.maxHp, box: { w: 7, h: 2.2 }, weight: 1, speed: 0, flies: true, model: rayModel, scale: RAY_SCALE, burst: 0x46506a,
       think: (a) => this.place(a), pose: (a, dt) => this.pose(a, dt), guard: (a, dmg, h) => this.guard(a, dmg, h.from === 'arrow') };
     this.actor = run.actors.add(kind, hall.x, MID, hall.z - 44);
@@ -101,7 +102,7 @@ export class Ray {
       return 0;
     }
     const v = arrow && this.state !== 'open' ? dmg * 0.6 : dmg;
-    this.log.hits++;
+    this.log.hits++; this.got++;
     this.hp = Math.max(0, this.hp - v);
     if (this.hp <= 0) { this.fall(); return Math.min(v, a.hp - 1); }
     if (this.phase < 3 && this.hp <= this.maxHp * (1 - this.phase / 3)) this.shift();
@@ -187,7 +188,7 @@ export class Ray {
   /** Up on its tail before you, belly bared. */
   private rear(long: boolean): void {
     const p = this.run.player.pos, h = this.hall, l = Math.hypot(h.x - p.x, h.z - p.z) || 1;
-    this.long = long; this.enter('rear'); this.log.opens++;
+    this.long = long; this.enter('rear'); this.log.opens++; this.got = 0;
     this.a.x = p.x + (h.x - p.x) / l * 5.9; this.a.z = p.z + (h.z - p.z) / l * 5.9;
     if (l < 2) { this.a.x = p.x - Math.sin(this.yaw) * 5.9; this.a.z = p.z - Math.cos(this.yaw) * 5.9; }
   }
@@ -247,7 +248,7 @@ export class Ray {
         const dx = p.pos.x - c.x, dz = p.pos.z - c.z, feet = p.up > 0 ? p.pos.y : p.pos.y + 1.8;
         if (!this.struck && p.up === f && Math.abs(dx * this.d.x + dz * this.d.z) < 3 && Math.abs(dx * this.d.z - dz * this.d.x) < WIDE && (feet - y0) * f < 2.9) {
           this.struck = true;
-          if (this.pack.strike(5, p.pos.x - this.d.x * 2 - (dx * this.d.z - dz * this.d.x > 0 ? this.d.z : -this.d.z), p.pos.z - this.d.z * 2 + (dx * this.d.z - dz * this.d.x > 0 ? this.d.x : -this.d.x), 11)) run.shake(0.35, 0.3);
+          if (this.pack.strike(4, p.pos.x - this.d.x * 2 - (dx * this.d.z - dz * this.d.x > 0 ? this.d.z : -this.d.z), p.pos.z - this.d.z * 2 + (dx * this.d.z - dz * this.d.x > 0 ? this.d.x : -this.d.x), 11)) run.shake(0.35, 0.3);
         }
         if (Math.abs(e - 0.5) < 0.06) run.shake(0.25, 0.16);
         if (k >= 1) { this.drop(); this.resume(0.7); }
@@ -274,8 +275,8 @@ export class Ray {
         if (this.t >= WARN.tail) {
           this.enter('tail');
           this.drop();
-          if (this.pack.caught(x, y0, z, f, TAIL + 0.1, 1.6)) this.pack.strike(4, c.x, c.z, 8);
-          this.pack.wave(x, y0, z, f, 8.5, 2);
+          // (the ring that runs out from it is for whoever got away from the bell)
+          if (this.pack.caught(x, y0, z, f, TAIL + 0.1, 1.6)) this.pack.strike(3, c.x, c.z, 8); else this.pack.wave(x, y0, z, f, 8.5, 2);
           run.sfx('slam', { x, y: y0, z, pitch: -4 }); run.sfx('title', { x, y: y0, z, vol: 0.4 }); run.shake(0.4, 0.26); dust(x, y0, z, f, 26, 7);
         }
         break;
@@ -287,7 +288,7 @@ export class Ray {
         this.turn(this.toward(p.pos.x, p.pos.z), this.state === 'rear' ? 7 : 1.2, dt);
         pitch = 1.32 * up; beatRate = this.state === 'rear' ? 4 : 0.9;
         heat = this.state === 'open' ? 0.35 + 0.35 * Math.sin(this.t * 9) : 0;
-        if (this.state === 'rear') { if (this.t > 0.65) { this.enter('open'); run.shake(0.3, 0.14); this.at('slam', 2, 0.6); dust(c.x, y0, c.z, f, 20, 5); } } else if (this.t > (this.long ? THROWN : OPEN)) this.enter('shrug');
+        if (this.state === 'rear') { if (this.t > 0.65) { this.enter('open'); run.shake(0.3, 0.14); this.at('slam', 2, 0.6); dust(c.x, y0, c.z, f, 20, 5); } } else if (this.t > (this.long ? THROWN : OPEN)) { if (this.got >= 4) this.hearts(2); this.enter('shrug'); }
         break;
       }
       case 'shrug': {
@@ -353,7 +354,7 @@ export class Ray {
       if (!q.let && q.at < FLY) { q.let = true; for (let n = 0; n < 4; n++) { const u = n * 1.6; this.signs.drop(s.x + Math.cos(u) * 0.8, this.pos.y + this.face, s.z + Math.sin(u) * 0.8, s.y + 0.1 * q.up, q.at + n * 0.03, q.up); } }
       if (q.at > 0) continue;
       s.on = false; this.falls.splice(i, 1);
-      if (this.pack.caught(s.x, s.y, s.z, q.up, 2.05, 1.5)) this.pack.strike(3, s.x, s.z, 5);
+      if (this.pack.caught(s.x, s.y, s.z, q.up, 2.05, 1.5)) this.pack.strike(2, s.x, s.z, 5);
       this.run.sfx('beaten', { x: s.x, y: s.y, z: s.z, vol: 0.7 });
       dust(s.x, s.y, s.z, q.up, 7, 3);
       for (let n = 0, m = particles.amount(8); n < m; n++) { const u = Math.random() * 6.28, v = 1.5 + Math.random() * 3; particles.add({ kind: P.PIXEL, x: s.x, y: s.y + 0.3 * q.up, z: s.z, vx: Math.cos(u) * v, vy: (2 + Math.random() * 3) * q.up, vz: Math.sin(u) * v, life: 0.6, size: 0.22, grow: 0.08, r: 0.09, g: 0.13, b: 0.2, grav: 15 * q.up, drag: 0.6, outT: 0.2 }); }

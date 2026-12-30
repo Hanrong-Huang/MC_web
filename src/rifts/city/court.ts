@@ -130,7 +130,7 @@ export class Court {
     this.run.sfx('gate');
     for (const l of this.lamps.all) l.want = l.post ? 0.12 : 0;
     this.pack.clear();
-    this.ray = new Ray(this.run, this.pack, this.signs, this.hall, () => this.poked());
+    this.ray = new Ray(this.run, this.pack, this.signs, this.hall, () => this.poked(), this.hearts);
     this.ray.begin(again);
     if (!again) this.run.host.save();
   }
@@ -157,7 +157,7 @@ export class Court {
         run.ui.title(m('Roofback Ray'), m('Its back is a roof. Its belly is soft.'));
       }
     }
-    if (ray.phase > 1 && ray.phase !== was) { this.hearts(6); if (run.player.hunger < 14) run.player.hunger = 14; }
+    if (ray.phase > 1 && ray.phase !== was) { this.hearts(8); if (run.player.hunger < 14) run.player.hunger = 14; }
     // lamps gutter where it passes; they are bright when they are what counts
     const bell = ray.beat > 0;
     for (const l of this.lamps.all) if (l.post) l.want = this.state === 'intro' && ray.t < ray.entrance * 0.5 ? 0.12 : bell ? 1.5 : Math.hypot(l.x - ray.pos.x, l.z - ray.pos.z) < 8 ? 0.12 : 0.75;
