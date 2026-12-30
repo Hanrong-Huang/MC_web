@@ -1,0 +1,4 @@
+<!doctype html><meta charset=utf-8><body style="margin:0;background:#444;display:flex;flex-wrap:wrap;gap:6px"><script>
+const q=new URLSearchParams(location.search),lang=q.get('lang')||'zh',extra=q.get('extra')||'';
+for(const s of (q.get('s')||'album,big:ink_carp,back:fluffling,win:ink_carp').split(',')){const f=document.createElement('iframe');f.style.cssText=`border:0;width:${q.get('w')||844}px;height:${q.get('h')||390}px;zoom:${q.get('z')||.8}`;f.src=`index.html?${q.has('mouse')?'':'touch&'}lang=${lang}&do=${s}&${extra.replace(/;/g,'&')}`;document.body.append(f)}
+</script>
