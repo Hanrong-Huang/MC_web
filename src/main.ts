@@ -2154,7 +2154,7 @@ class Game {
           heldId === B.COMPOSTER ? 'Composter - fill it with plants to make bone meal' :
           (this.player.inventory.getSelected()?.ench) ? `${def(heldId).label} - ${Object.entries(this.player.inventory.getSelected()!.ench!).map(([k, v]) => enchantLabel(k, v)).join(', ')}` :
           heldId === I.SEEDS || heldId === I.CARROT || heldId === I.POTATO || heldId === I.BEETROOT_SEEDS
-            ? `${def(heldId).label} - plant on farmland` :
+            ? `${def(heldId).label} - ${def(heldId).food ? "eat it, or plant it on farmland" : "plant on farmland"}` :
             def(heldId).label;
         this.hud.showItemName(hint, heldId);
       }
