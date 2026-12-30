@@ -240,6 +240,14 @@ export class SampleBank {
     this.trim();
   }
 
+  /** Now and then: keep what the playing piece uses, let the rest go if there is too much. */
+  tidy(using: Iterable<Inst>): void {
+    if (this.bytes <= this.limit) return;
+    const now = this.ctx.currentTime;
+    for (const k of this.sets(using)) { const b = this.banks.get(k); if (b) b.used = Math.max(b.used, now); }
+    this.trim();
+  }
+
   /** Let go of whatever has been silent longest while over the limit. */
   private trim(): void {
     const now = this.ctx.currentTime;

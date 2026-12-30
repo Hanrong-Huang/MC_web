@@ -139,9 +139,9 @@ export abstract class Ambience extends Director {
       bed.nodes.push(lp);
     };
     const outside = sh === 'open' ? 1 : sh === 'leaves' ? 0.8 : sh === 'roof' ? 0.22 : 0.04;
-    this.recBed('rain', 'rain', (0.05 + 0.085 * k) * storm * outside, { lp: sh === 'open' ? 3400 + 2400 * k : sh === 'leaves' ? 2600 : 900, tc: 1.1 }, 1.05, painted(false));
+    this.recBed('rain', 'rain', (0.065 + 0.115 * k) * storm * outside, { lp: sh === 'open' ? 3400 + 2400 * k : sh === 'leaves' ? 2600 : 900, tc: 1.1 }, 1.05, painted(false));
     const roof = sh === 'roof' ? 1 : sh === 'deep' ? 0.28 : 0;
-    this.recBed('rainRoof', 'roof', (0.05 + 0.07 * k) * storm * roof, { lp: sh === 'deep' ? 420 : 2600, tc: 1.1 }, 1.2, painted(true));
+    this.recBed('rainRoof', 'roof', (0.06 + 0.09 * k) * storm * roof, { lp: sh === 'deep' ? 420 : 2600, tc: 1.1 }, 1.2, painted(true));
     // a warm low rumble underneath (heavier in a storm, fuller under a roof)
     const low = (0.03 + 0.035 * k) * (kind === 'thunder' ? 1.5 : 1) * (sh === 'roof' ? 1.25 : sh === 'deep' ? 0.5 : 1);
     this.bedSet('rainLow', low, { lp: sh === 'deep' ? 90 : 170, tc: 1.5 }, (into, bed) => {
@@ -364,14 +364,18 @@ export abstract class Ambience extends Director {
   }
 
   /** Put the world's sounds in the room the probe describes, once it has held
-   *  for a second (a doorway or a gap in the leaves changes nothing). */
+   *  for a second (a doorway changes nothing), or three between wood and field. */
   private place(s: Scape): void {
     const cave = s.underground && s.enclosed > 0.5;
     const big = this.desk?.space === 'cavern' ? 7.5 : 9.5;
     const to: Space = this.underwater ? 'deep' : s.dim === 'nether' ? 'nether' : cave ? (s.room > big ? 'cavern' : 'cave')
       : s.roof === 'solid' && s.enclosed > 0.6 ? 'room' : s.leaves > 0.3 ? 'woods' : 'open';
     if (to !== this.spaceWant) { this.spaceWant = to; this.spaceHeld = 0; }
-    else if (++this.spaceHeld >= (to === 'deep' || this.desk?.space === 'deep' ? 1 : 3)) this.desk?.enter(to);
+    else {
+      const from = this.desk?.space;
+      const hold = to === 'deep' || from === 'deep' ? 1 : (to === 'open' && from === 'woods') || (to === 'woods' && from === 'open') ? 10 : 3;
+      if (++this.spaceHeld >= hold) this.desk?.enter(to);
+    }
     this.desk?.tidy();
   }
 
@@ -445,7 +449,7 @@ export abstract class Ambience extends Director {
     // (a river moves even where its blocks are still)
     const flow = quiet ? 0 : Math.max(s.flow * (under ? 0.8 : 1), !nether && s.label === 'river' ? 0.65 * s.water : 0);
     const side = (s.flow > 0.05 ? s.flowPan : s.waterPan) * 0.7;
-    this.recBed('stream', 'stream', 0.055 * flow * (1 - 0.5 * s.fall), { pan: side * 0.8, tc: 0.6 }, 1.3, (into, bed) => {
+    this.recBed('stream', 'stream', 0.095 * flow * (1 - 0.5 * s.fall), { pan: side * 0.8, tc: 0.6 }, 1.3, (into, bed) => {
       const src = this.loopSrc(this.white!, 1);
       bed.srcs.push(src);
       [520, 860, 1350].forEach((f, i) => {
@@ -468,7 +472,7 @@ export abstract class Ambience extends Director {
     });
 
     // --- fire, furnaces, lava ------------------------------------------------------
-    this.recBed('fire', 'fire', quiet ? 0 : 0.045 * s.fire, { pan: s.firePan * 0.8, lp: 7000, tc: 0.4 }, 1.6, (into, bed) => {
+    this.recBed('fire', 'fire', quiet ? 0 : 0.07 * s.fire, { pan: s.firePan * 0.8, lp: 7000, tc: 0.4 }, 1.6, (into, bed) => {
       const src = this.loopSrc(this.brown!, 1.2);
       const lp = this.filt('lowpass', 600);
       src.connect(lp).connect(into);

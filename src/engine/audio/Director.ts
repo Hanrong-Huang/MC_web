@@ -30,7 +30,7 @@ export interface Piece {
   id: string; name: string; gain: number; notes: MNote[]; i: number; t0: number; end: number;
   out: GainNode; layers: GainNode[]; levels: number[]; extra: AudioNode[];
   env: Ground | 'menu'; place?: string; tonic: number; minor: boolean; coll: number; bar: number; bars: Composition['bars'];
-  sampled: ReadonlySet<Inst>; fading: boolean; hushed: boolean;
+  sampled: ReadonlySet<Inst>; uses: ReadonlySet<Inst>; fading: boolean; hushed: boolean;
 }
 
 /** Biomes with a sound of their own: these win over "coast" and "peak". */
@@ -64,6 +64,7 @@ export abstract class Director extends Habitat {
   private scenes: SceneKeeper | null = null;
   protected musicCtx: Ground = 'surface';
   private lastColl = 0;               // the scale last heard, for cues in between
+  private tidyAt = 0;
   private dayPart: 'day' | 'night' | '' = '';
   private nightSince = -1;            // ctx time the current night began under the open sky (-1 = it isn't night)
   private surfaceSince = 0;
@@ -192,6 +193,7 @@ export abstract class Director extends Habitat {
     this.battle_?.pump(now, ahead);
     this.pumpChase(now, ahead);
     const p = this.piece;
+    if (now > this.tidyAt) { this.tidyAt = now + 10; this.samples?.tidy(p?.uses ?? NONE); }
     if (p) {
       this.schedule(p, now, now + ahead);
       if (now > p.end) {
@@ -251,7 +253,7 @@ export abstract class Director extends Habitat {
     return {
       id: c.id, name: c.name, gain, notes: c.notes, i: 0, t0: at, end: at + c.len + 9, out, layers, levels, extra,
       env: this.musicMode === 'menu' ? 'menu' : this.musicCtx, place: this.musicMode === 'menu' ? undefined : this.musicBiome(),
-      tonic: c.tonic, minor: c.minor, coll: c.coll, bar: c.bar, bars: c.bars, sampled: this.samples?.ready() ?? NONE, fading: false, hushed: false,
+      tonic: c.tonic, minor: c.minor, coll: c.coll, bar: c.bar, bars: c.bars, sampled: this.samples?.ready() ?? NONE, uses: new Set(c.notes.map((n) => n.i)), fading: false, hushed: false,
     };
   }
 

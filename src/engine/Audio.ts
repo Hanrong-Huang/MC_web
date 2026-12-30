@@ -129,7 +129,7 @@ export class AudioEngine extends Ambience {
   ensure(): void {
     this.iosPlayback();
     const ctx = this.ctx;
-    if (ctx && ctx.state === 'running' && this.unlocked) return;
+    if (ctx && this.unlocked && (ctx.state === 'running' || document.hidden)) return; // (out of sight it stays asleep)
     // resume synchronously too, so a call inside a user gesture always counts
     if (ctx instanceof AudioContext && ctx.state !== 'running') ctx.resume().catch(() => { /* needs a gesture */ });
     void this.ensureRunning();
@@ -212,7 +212,9 @@ export class AudioEngine extends Ambience {
       this.glide(d.master.gain, 0, 0.6);
       this.sleepT = window.setTimeout(() => { if (document.hidden) void ctx.suspend().catch(() => { /* already closed */ }); }, 900);
     } else if (this.unlocked) {
-      void ctx.resume().catch(() => { /* needs a tap */ }).then(() => this.glide(d.master.gain, this.masterFor(this.settings.volume), 0.7));
+      void ctx.resume().catch(() => { /* needs a tap */ });
+      // (its clock stands still until it really runs, so the fade waits for that by itself)
+      this.glide(d.master.gain, this.masterFor(this.settings.volume), 0.7);
     } else d.master.gain.value = this.masterFor(this.settings.volume);
   };
 
@@ -324,8 +326,8 @@ export class AudioEngine extends Ambience {
   }
 }
 
-/** the interface bus skips the effects' glue and its make-up gain: this is it */
-const UI_LEVEL = 2.2;
+/** the interface bus skips the effects' glue, whose make-up gain would lift it more */
+const UI_LEVEL = 1.2;
 
 let silentUrl = '';
 /** A tenth of a second of silence as an 8-bit mono WAV (for iosPlayback). */
