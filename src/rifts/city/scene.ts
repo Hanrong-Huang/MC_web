@@ -19,7 +19,7 @@ const SUN = new THREE.Vector3(CITY_AIR.dir.x, 0.045, CITY_AIR.dir.z).normalize()
 type Uniforms = Record<string, THREE.IUniform>;
 const env = (own: Uniforms): Uniforms => ({ ...(ENV as unknown as Uniforms), ...own });
 
-const LAMP_FRAG = /* glsl */ `
+export const LAMP_FRAG = /* glsl */ `
 ${SKY_GLSL}
 ${TONE_GLSL}
 varying vec3 vCol; varying float vH; varying float vRib; varying vec4 vFog;
@@ -36,7 +36,7 @@ void main() {
 }`;
 
 /** A paper lantern: six sides, bulging, caps at the ends (36 triangles). */
-function lampGeometry(): THREE.BufferGeometry {
+export function lampGeometry(): THREE.BufferGeometry {
   const pos: number[] = [], idx: number[] = [], rings = [[-0.5, 0.16], [-0.42, 0.24], [0, 0.4], [0.42, 0.24], [0.5, 0.16]];
   rings.forEach(([y, r]) => { for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; pos.push(Math.cos(a) * r, y, Math.sin(a) * r); } });
   for (let k = 0; k < rings.length - 1; k++) for (let i = 0; i < 6; i++) {
@@ -48,7 +48,7 @@ function lampGeometry(): THREE.BufferGeometry {
   g.setIndex(idx);
   return g;
 }
-function instanced(base: THREE.BufferGeometry, n: number, attrs: Record<string, [Float32Array, number]>): THREE.InstancedBufferGeometry {
+export function instanced(base: THREE.BufferGeometry, n: number, attrs: Record<string, [Float32Array, number]>): THREE.InstancedBufferGeometry {
   const g = new THREE.InstancedBufferGeometry();
   g.index = base.index;
   for (const k of Object.keys(base.attributes)) g.setAttribute(k, base.attributes[k]);

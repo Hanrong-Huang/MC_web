@@ -18,9 +18,9 @@ import type { Actor } from '../run/Actors';
 import { Level, type Air, type Cue, type Part } from '../run/Level';
 import type { Run } from '../run/Run';
 import { RiftUI } from '../run/UI';
-import { CITY_AIR } from './air';
 import { Barrels, cask } from './barrels';
 import { CityScene } from './scene';
+import { Court, type CityBoss } from './court';
 import { Curtain, shimmer } from './foeLights';
 import { Pack } from './foePack';
 import { KINDS, setPack, type FoeId } from './foes';
@@ -67,8 +67,11 @@ interface Fight {
 
 export class City extends Level {
   readonly parts: Part[];
-  readonly air: Air = CITY_AIR;
+  readonly air: Air;
+  readonly court: Court;
   private place = new CityScene(this.run);
+  /** (for tests) */
+  readonly kinds = KINDS;
   readonly pack: Pack;
   readonly fights: Fight[] = [];
   readonly barrels: Barrels;
@@ -95,18 +98,23 @@ export class City extends Level {
   constructor(run: Run) {
     super(run);
     const map = run.map;
+    this.pack = new Pack(run);
+    setPack(run, this.pack);
+    this.court = new Court(run, this.pack, () => { this.won_ = true; this.place.way(true); }, (hp) => this.hearts(hp));
+    this.air = this.court.air;
     this.parts = [{ name: m('The Broken Bridge'), camp: 'start' }];
     if (map.all('camp:market').length) this.parts.push({ name: m('The Night Market'), camp: 'camp:market' });
     if (map.all('camp:gate').length) this.parts.push({ name: m('The Market Gate'), camp: 'camp:gate' });
     this.parts.push({ name: m('The Waterway'), camp: 'camp:water' }, { name: m('The Gatehouse'), camp: 'camp:fort' }, { name: m('The Courtyard'), camp: 'camp:court' });
+    // (once the ray has been met, its door is where you start again)
+    const court = this.court;
+    Object.defineProperty(this.parts[this.parts.length - 1], 'camp', { get: () => court.camp, enumerable: true });
     this.barrels = new Barrels(run);
     // (lanes: 1 left, 2 middle, 4 right) first single ones, then rows with a gap, then full ones
     this.barrels.add(1, -45.5, -8, [2, 5, 3, 7, 6, 5, 7], 2.7);
     this.barrels.add(-1, -104.5, -87, [2, 1, 4, 2, 5], 2.3);
     // the long run: a full row by turns, so there is always one city to go to
     this.barrels.add(1, -174.5, -134, [7, 2, 7, 5], 2.3); this.barrels.add(-1, -174.5, -134, [2, 7, 5, 7], 2.3);
-    this.pack = new Pack(run);
-    setPack(run, this.pack);
     for (let n = 1; n <= FIGHTS.length; n++) {
       const c = map.all(`arena:${n}`)[0];
       if (!c) continue;
@@ -123,6 +131,9 @@ export class City extends Level {
     this.cues = this.hints();
   }
 
+  /** The city's boss, for the name, the bar, the music and the sealing throw. */
+  get boss(): CityBoss { return this.court.boss; }
+
   // --- hints ------------------------------------------------------------------------------
 
   private hints(): Cue[] {
@@ -136,15 +147,26 @@ export class City extends Level {
         text: (touch) => light(m('Turn over, then strike while you fall'), touch) },
       { id: 'kill', when: () => this.kills > 0 && (on(1) || on(2)) && this.killT < 6, done: () => this.back > 1,
         text: (touch) => light(m('Every one you beat gives your turn back, even in the air'), touch) },
+      { id: 'row', when: () => run.actors.list.some((a) => a.kind === cask && !a.dead && a.pos.z > p.pos.z - 24 && a.pos.z < p.pos.z && a.up === p.up), done: () => p.pos.z < -48,
+        text: (touch) => light(m('Step into the gap. No gap? Turn over'), touch) },
+      { id: 'doors', when: () => run.actors.list.some((a) => a.kind.id === 'doors' && !a.dead), done: () => run.actors.list.some((a) => a.kind.id === 'doors' && a.hp < a.maxHp * 0.8),
+        text: () => m('Shut, nothing gets through. Strike when the doors stand open') },
+      { id: 'back', when: () => (this.court.ray?.glances ?? 0) > 0 && p.up !== this.court.ray!.face && !this.boss.spent, done: () => (this.court.ray?.log.hits ?? 0) > 3,
+        text: (touch) => light(m('Tiles turn your blade. Go to the city its belly faces'), touch) },
+      { id: 'bell', when: () => (this.court.ray?.beat ?? 0) > 0, done: () => (this.court.ray?.log.bells ?? 0) > 3,
+        text: () => m('Hold on to a lamp post before the last beat') },
+      { id: 'seal', when: () => this.boss.spent, done: () => this.won_, text: (touch) => (touch ? m('Tap it') : m('Strike it once more')) },
     ];
   }
 
   // --- setting up -----------------------------------------------------------------------------
 
   begin(i: number): void {
-    const from = this.run.map.at(this.parts[i].camp).z;
+    const from = this.run.map.at(this.parts[i].camp).z; // (the court is behind the last of them)
     this.pack.clear();
     this.barrels.clear();
+    this.won_ = false; this.place.way(false);
+    this.court.begin();
     while (i < 5 && this.port > 0) this.bars(--this.port, B.CRIMSON_FENCE);
     this.pack.pen = { z0: -1e9, z1: 1e9 };
     this.stood = this.leaving = 0;
@@ -211,7 +233,8 @@ export class City extends Level {
       if (Math.abs(p.pos.z - g.z) < 2.5 && (g.y > (LOW + HIGH) / 2) === (p.up < 0)) this.safe = g;
     }
     const big = run.actors.list.find((a) => !!BIG[a.kind.id] && !a.dead);
-    run.ui.foe(big ? BIG[big.kind.id]! : null, big ? big.hp / big.maxHp : 0);
+    const boss = this.court.state === 'fight';
+    run.ui.foe(boss ? this.boss.name : big ? BIG[big.kind.id]! : null, boss ? this.boss.hp / this.boss.maxHp : big ? big.hp / big.maxHp : 0);
     this.barrels.update(dt);
     this.wade(dt);
     this.gates(real);
@@ -223,6 +246,7 @@ export class City extends Level {
       for (const w of f.walls) w.update(real, p.pos.x, p.pos.y, p.pos.z);
     }
     for (let i = 0; i < this.treats.length; i++) this.treasure(real, i);
+    this.court.update(dt, real);
     this.finish(real);
     this.place.update(real);
   }
@@ -337,7 +361,8 @@ export class City extends Level {
   override bounds(): [number, number] { return [16, 98]; }
   /** The last place before a hole that was reached, on the street it is on. */
   override rescue(): (Spot & { up?: 1 | -1 }) | null {
-    const s = this.safe;
+    const s = this.safe, c = this.court.rescue();
+    if (c) return c;
     return s ? { ...s, up: s.y > (LOW + HIGH) / 2 ? -1 : 1 } : null;
   }
   override ready(i: number): boolean { return this.fights.every((f) => f.state !== 'on' && (f.c.z < this.run.map.at(this.parts[i].camp).z || f.state !== 'wait')); }
@@ -347,6 +372,8 @@ export class City extends Level {
 
   dispose(): void {
     this.place.dispose();
+    this.court.dispose();
+    this.barrels.clear();
     this.pack.dispose();
     for (const f of this.fights) for (const w of f.walls) w.dispose(this.run.scene);
   }

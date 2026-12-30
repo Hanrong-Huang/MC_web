@@ -63,7 +63,7 @@ const drop = (a: Actor, run: Run): void => { const m = marks.get(a); if (m) { pa
 const open = (a: Actor): boolean => a.n.open > 0 || ['wind', 'jam', 'stuck', 'dizzy'].includes(a.state);
 
 export const doors: Kind = {
-  id: 'doors', hp: 105, box: { w: 1.9, h: 3 }, weight: 0.92, speed: 2.8, turn: 2.4, model: doorsModel, burst: 0x8f2a22,
+  id: 'doors', hp: 130, box: { w: 1.9, h: 3 }, weight: 0.92, speed: 2.8, turn: 2.4, model: doorsModel, burst: 0x8f2a22,
   start(a) { a.awake = true; a.n.side = 1; a.n.seed = 1; a.n.tok = 0; a.n.open = 0; a.n.clang = 0; a.n.away = 0; a.rest = 1.2; },
   think(a, run, dt) {
     const pk = pack(run), p = run.player, d = dist(a, run), same = near(a, run), [fx, fz] = fwd(a), angry = a.hp < a.maxHp / 2;
@@ -148,7 +148,7 @@ export const doors: Kind = {
     let wide = 0.03 + c * 0.08, q = k, lean = 0, sink = Math.abs(Math.cos(w)) * go;
     if (st === 'wind') { wide = 1.15 * easeOut(a.t / 0.4) + Math.sin(a.t * 50) * 0.02; lean = 0.2; } else if (st === 'clap') { wide = 0; q = share(45, dt); lean = -0.3; } else if (st === 'jam' || a.n.open > 0) { wide = 0.75 + Math.sin(a.t * 8) * 0.06; lean = 0.1; } else if (st === 'scrape') { lean = -0.28; sink = Math.sin(a.t * 40) * 0.4; } else if (st === 'rush') lean = -0.4;
     else if (st === 'dizzy') { wide = 1.2 + Math.sin(a.t * 7) * 0.12; lean = 0.14; } else if (st === 'crouch') { sink = -5 * clamp01(a.t / 0.3); wide = 0.1; } else if (st === 'fall') { wide = 0.5; lean = -0.2; } else if (st === 'stuck') { wide = 1.5 + Math.sin(a.t * 6) * 0.05; sink = -5; q = share(26, dt); }
-    to(j.leafL, q, 0, -wide * 1.35); to(j.leafR, q, 0, wide * 1.35);
+    to(j.leafL, q, 0, wide * 1.35); to(j.leafR, q, 0, -wide * 1.35);
     to(j.body, share(16, dt), lean + a.flash * 0.1, 0, s * 0.06 + c * Math.sin(a.age * 50) * 0.03);
     lift(j.body, share(16, dt), sink);
   },
