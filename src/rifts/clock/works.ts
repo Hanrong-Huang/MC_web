@@ -17,6 +17,8 @@ export interface Top {
   tread?: (ds: number) => boolean;
   /** hours a block of running is worth on it, over walking */
   gear?: number;
+  /** its treads bring you to the middle (so that nothing beside the way up is in yours) */
+  mid?: boolean;
 }
 const top = (s: number, y: number, w: number): Top => ({ s, y, w, on: true, ds: 0, dy: 0 });
 export const move = (t: Top, s: number, y: number): void => { t.ds = s - t.s; t.dy = y - t.y; t.s = s; t.y = y; };
@@ -176,7 +178,7 @@ export class Lift implements Work {
     this.ys = [a.y, b.y]; this.s0 = l - 5; this.s1 = e + 5; this.y0 = lo - 9; this.y1 = hi + 8;
     this.u = from; path(from, this.o);
     const t = top(this.o.s, this.o.y, half);
-    t.gear = 1.6;
+    t.gear = 1.6; t.mid = true;
     t.tread = (ds) => (ds * way > 0 ? this.u < 1 : this.u > 0);
     this.tops = [t];
   }
@@ -195,7 +197,9 @@ export class Lift implements Work {
       const want = Math.abs(y - this.ys[0]) < Math.abs(y - this.ys[1]) ? 0 : 1, far = Math.abs(ds) * 2.2 / this.len;
       // (a wheel with seats waits for you, unless you are back at one of its ends)
       const end = !this.hub || (time.at < this.hub.s ? Math.abs(y - this.ys[0]) : Math.abs(y - this.ys[1])) < 1;
-      if (end && y > this.y0 && y < this.y1 + 6) this.u += Math.max(-far, Math.min(far, want - this.u));
+      // (nor does it go while you hop on it)
+      const hop = Math.abs(time.at - t.s) < this.half + 0.6 && y > t.y - 0.1 && y < t.y + 2.4;
+      if (end && !hop && y > this.y0 && y < this.y1 + 6) this.u += Math.max(-far, Math.min(far, want - this.u));
     }
     this.turn += (this.u - was) * this.len / 1.1;
     this.path(this.u, this.o);

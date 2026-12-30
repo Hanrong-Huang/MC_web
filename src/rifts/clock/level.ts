@@ -209,9 +209,11 @@ export class Clock extends Level {
     this.time.at = this.s;
     this.settle(dt);
     let y = p.pos.y;
-    if (on) { this.s += on.ds; y += on.dy; }
+    if (on) { this.s += on.ds; y += on.dy; if (turns && on.mid) { const off = on.s - this.s, k = Math.abs(ds) * 0.7; this.s += Math.max(-k, Math.min(k, off)); } }
     // doors
     for (const g of this.gates) if (g.shut() && Math.abs(this.s - g.s) < 0.62 && y < g.y + g.h && y > g.y - 2) this.s = g.s + (this.s < g.s ? -0.62 : 0.62);
+    // (nothing lies beyond the last cage: its far side is shut)
+    if (y > 97 && this.s > LAST + 2.7 && this.s < LAST + 6) this.s = LAST + 2.7;
     // land on whatever is there
     this.on = null;
     if (p.vel.y <= 0.02 && !p.flying) {

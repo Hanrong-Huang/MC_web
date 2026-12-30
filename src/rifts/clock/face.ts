@@ -56,7 +56,7 @@ export class Face {
   get camp(): string { return this.bag().dial ? 'camp:dial' : 'camp:face'; }
 
   begin(): void {
-    this.keeper?.leave(); this.keeper = null; this.signs.clear(); this.t = 0; this.named = false; this.seen = false; this.stood = 0; this.run.view.wide = 1;
+    this.keeper?.leave(); this.keeper = null; this.signs.clear(); this.t = 0; this.named = false; this.seen = false; this.stood = 0; this.run.view.wide = 1; this.run.view.lean.x = this.run.view.lean.z = 0;
     this.state = this.bag().dial === 2 ? 'won' : 'wait'; this.going = this.state === 'won' ? 12 : 0;
   }
 
@@ -82,6 +82,8 @@ export class Face {
     // both of them in the picture
     const far = k && !k.spent ? Math.hypot(k.pos.x - p.pos.x, k.pos.z - p.pos.z) : 0;
     run.view.wide = k ? Math.max(1, Math.min(1.38, 1 + (far - 8) / 24)) : 1;
+    const narrow = run.host.renderer.camera.aspect < 1, pull = far > 0.01 ? Math.min(narrow ? 0.45 : 0.3, (narrow ? 6.5 : 4.5) / far) : 0;
+    run.view.lean.x = pull && k ? (k.pos.x - p.pos.x) * pull : 0; run.view.lean.z = pull && k ? (k.pos.z - p.pos.z) * pull : 0;
     this.signs.update(real);
     this.hand = k ? k.hour / 12 * 6.283 : this.state === 'won' ? this.hand + dt * 0.12 : 0;
     this.min += dt * (this.state === 'won' ? 1.4 : 0);
