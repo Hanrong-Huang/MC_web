@@ -12,6 +12,7 @@ import type { Bar, LayeredScore } from '../../engine/audio/Layers';
 import { HOME, chordNotes, rootOver, sing, tune, voicings } from './harmony';
 import type { Now, Theme } from './theme';
 import { cityPlace } from './cityPlace';
+import { BOSS, cityBoss, cityBossFaders, cityVoice } from './cityBoss';
 
 // sixteen bars: a call that reaches up a fifth and settles, twice over the chords
 export const CALL = tune('2. 6_ 6 5 | 3-- 1_ 2_ | 3 5- 3 | 2-- 0 | 2. 6_ 6 5 | 1\'- 6 5 | 6 5_ 3. 1 | 2---'
@@ -192,8 +193,10 @@ const FIGHT = ['tom', 'frame', 'bdrum', 'celli', 'basses', 'spic', 'trem', 'horn
 
 export const CITY: Theme = {
   road, gain: 1.9,
-  calm: CALM, fight: FIGHT,
+  calm: CALM, fight: FIGHT, foe: BOSS, space: 'street',
+  boss: cityBoss, voice: cityVoice,
   faders(now, set) {
+    if (now.act) { cityBossFaders(now, set); return; }
     const o = now.omen, lead = (now.camp ? 0 : 1 + 0.4 * now.danger) * Math.max(0, 1 - o * 2.5), up = now.up > 0;
     const secs = now.camp ? 1.6 : 0.4; // (quick: the voices change places while the world turns)
     set('lowCall', up ? lead : 0, secs);

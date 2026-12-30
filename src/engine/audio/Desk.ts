@@ -12,7 +12,7 @@
 // Music keeps a hall of its own wherever it plays.
 
 /** Where the world's sounds are heard. */
-export type Space = 'open' | 'woods' | 'room' | 'cave' | 'cavern' | 'deep' | 'nether' | 'street';
+export type Space = 'open' | 'woods' | 'room' | 'cave' | 'cavern' | 'deep' | 'nether' | 'street' | 'scroll' | 'tower' | 'carpet' | 'under' | 'glass';
 
 interface Room {
   secs: number;        // how long it rings (-60 dB)
@@ -31,6 +31,11 @@ const ROOMS: Record<Space, Room> = {
   cavern: { secs: 3.4, dark: 0.55, early: [8, 30, 140], tail: 1, slap: [230, 390, 610], sfx: 0.3, mob: 0.4, amb: 0.28 },
   deep: { secs: 1.8, dark: 0.92, early: [4, 10, 50], tail: 1, sfx: 0.34, mob: 0.4, amb: 0.2 },
   street: { secs: 1.6, dark: 0.6, early: [10, 14, 95], tail: 0.6, slap: [190, 330, 480], sfx: 0.15, mob: 0.26, amb: 0.26 }, // houses on both sides and overhead
+  scroll: { secs: 1, dark: 0.5, early: [6, 10, 70], tail: 0.35, slap: [270], sfx: 0.08, mob: 0.2, amb: 0.16 },          // a painted valley: paper near, hills far
+  tower: { secs: 4.2, dark: 0.52, early: [9, 22, 150], tail: 1, slap: [190, 370, 560, 740], sfx: 0.28, mob: 0.36, amb: 0.34 }, // hollow, and very tall
+  carpet: { secs: 0.5, dark: 0.85, early: [7, 6, 42], tail: 0.5, sfx: 0.13, mob: 0.2, amb: 0.08 },
+  under: { secs: 2.3, dark: 0.78, early: [6, 28, 170], tail: 0.85, slap: [220, 410], sfx: 0.24, mob: 0.32, amb: 0.24 },      // the same room, to something the size of a bean
+  glass: { secs: 2.8, dark: 0.25, early: [12, 12, 90], tail: 0.8, slap: [240, 430], sfx: 0.2, mob: 0.3, amb: 0.26 },
   nether: { secs: 2.6, dark: 0.7, early: [8, 20, 110], tail: 1, slap: [300, 520], sfx: 0.22, mob: 0.34, amb: 0.22 },
 };
 

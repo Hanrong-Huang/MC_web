@@ -101,7 +101,7 @@ function stir(k: Kit, e: Ev, near: number): void {
 
 export function cityPlace(k: Kit, air: AudioNode): Place {
   const next = FAR.map((f) => rand(0.5, 1) * f.every[1] * 0.45);
-  let gust = 0.4, gustTo = 0.5, gustT = 0, bedT = 0, tidyT = 5, crowd = 0, stirT = 4;
+  let gust = 0.4, gustTo = 0.5, gustT = 0, bedT = 0, tidyT = 5, crowd = 0, stirT = 4, was = 0;
 
   /** `side`: the pan it should keep to (an answer comes from across). */
   const happen = (f: Far, side = rand(-0.95, 0.95), at?: number): void => {
@@ -116,27 +116,29 @@ export function cityPlace(k: Kit, air: AudioNode): Place {
       const live = k.soundOn();
       if ((gustT -= dt) <= 0) { gustT = rand(2, 6); gustTo = Math.pow(Math.random(), 0.8); }
       gust += (gustTo - gust) * Math.min(1, dt * 0.45);
+      if (still === 1 && was !== 1) bedT = 0;
+      was = still;
       if ((bedT -= dt) <= 0) {
         bedT = 0.25;
-        const on = live ? 1 - still : 0;
+        const on = live ? 1 - still : 0, hush = still === 1 ? 0.1 : 0;
         // the wind comes along the street from one end, then from the other
         const pan = 0.5 * Math.sin(k.ctx.currentTime * 0.13) * now.up;
-        k.bed('riftWind', 'wind', 0.055 * on * (0.45 + 0.75 * gust), { pan, lp: 1500 + 2600 * gust, tc: 0.8 }, 1.5, (into, b) => {
+        k.bed('riftWind', 'wind', 0.055 * on * (0.45 + 0.75 * gust), { pan, lp: 1500 + 2600 * gust, tc: hush || 0.8 }, 1.5, (into, b) => {
           const src = k.loopSrc('pink', 0.8), bp = k.filt('bandpass', 420, 0.6);
           src.connect(bp).connect(into);
           b.srcs.push(src);
           b.nodes.push(bp);
         });
         // it whistles through the eaves when it picks up
-        k.bed('riftEaves', null, 0.02 * on * Math.max(0, gust - 0.35), { pan: -pan, lp: 2600, tc: 1.2 }, 1, (into, b) => {
+        k.bed('riftEaves', null, 0.02 * on * Math.max(0, gust - 0.35), { pan: -pan, lp: 2600, tc: hush || 1.2 }, 1, (into, b) => {
           const src = k.loopSrc('white');
           for (const [f, q] of [[523, 26], [784, 30]]) { const bp = k.filt('bandpass', f, q); src.connect(bp).connect(into); b.nodes.push(bp); }
           b.srcs.push(src);
         });
-        k.bed('riftWater', 'stream', 0.085 * on * water, { tc: 0.6 }, 1.3);
+        k.bed('riftWater', 'stream', 0.085 * on * water, { tc: hush || 0.6 }, 1.3);
       }
       if ((tidyT -= dt) <= 0) { tidyT = 2; k.tidy(); }
-      if (live && now.omen > 0.25 && (stirT -= dt) <= 0) {
+      if (live && still < 1 && now.omen > 0.25 && (stirT -= dt) <= 0) {
         stirT = rand(6, 10) - 2.5 * now.omen;
         const e = k.open('amb', 0.2 + 0.5 * now.omen, { to: air, pan: rand(-0.7, 0.7), lp: 700 + 2200 * now.omen });
         if (e) stir(k, e, now.omen);

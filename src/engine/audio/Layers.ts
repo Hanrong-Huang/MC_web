@@ -41,8 +41,8 @@ export interface Bar {
   tonic: number;      // MIDI, octave 3
   meter: number;
   r: Rng;
-  /** beat in the bar, instrument, pitch, loudness, length in beats, pan */
-  put(beat: number, i: Inst, m: number, v: number, d: number, p?: number): void;
+  /** beat in the bar, instrument, pitch, loudness, length in beats, pan, slide (semitones it comes from) */
+  put(beat: number, i: Inst, m: number, v: number, d: number, p?: number, s?: number): void;
 }
 export interface Layer {
   id: string;
@@ -333,14 +333,14 @@ export class LayerPlayer {
     const off = still && Math.round((at - this.grid) / (beat / 2)) & 1 ? 0.5 : 0;
     return {
       n: this.bars, dir: this.dir, phase: this.ph, heat: this.hot, tonic: this.tonic, meter, r,
-      put: (b, i, m, v, d, p) => {
+      put: (b, i, m, v, d, p, s) => {
         let t = at + (back ? Math.max(0, meter - b - d) : b + off) * beat, len = d * beat;
         if (t < skip) { // joined halfway: only what is long enough to be worth joining
           if (t + len < skip + beat * 0.75) return;
           len -= skip - t;
           t = skip;
         }
-        this.host.note({ t: 0, i, m, v: v * (0.93 + r() * 0.13), d: len, p }, t + r() * 0.007, to);
+        this.host.note({ t: 0, i, m, v: v * (0.93 + r() * 0.13), d: len, p, s }, t + r() * 0.007, to);
       },
     };
   }
