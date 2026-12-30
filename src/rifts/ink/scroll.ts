@@ -126,8 +126,11 @@ export class Sheet {
 /** a row of `n` marching from u on, close behind one another */
 const row = (k: FoeId, n: number, u: number, y: number, t = 0, step = 1): [FoeId, number, number, number][] => Array.from({ length: n }, (_, i) => [k, u + i * step, y, t + i * 0.22]);
 
-let made: Sheet | null = null;
+let made: Sheet | null = null, lent: Sheet | null = null;
+/** Another sheet in the place of the scroll, for a while (the last rift paints with the same brush). */
+export const lend = (s: Sheet | null): void => { lent = s; };
 export function sheet(): Sheet {
+  if (lent) return lent;
   if (made) return made;
   const s = made = new Sheet();
   ferry(s); bamboo(s); falls(s); clouds(s); gate(s); court(s);

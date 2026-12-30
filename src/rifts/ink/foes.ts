@@ -51,6 +51,7 @@ const at = (a: Actor): { x: number; y: number; z: number } => ({ x: a.pos.x, y: 
 /** something to walk on that way? */
 function floor(a: Actor, run: Run, s: number): boolean {
   const x = Math.floor(a.pos.x + s * (a.kind.box.w / 2 + 0.45)), y = Math.floor(a.pos.y + 0.1), z = Math.floor(a.pos.z);
+  if (a.up < 0) { const t = Math.floor(a.soles - 0.1); return run.world.isSolidAt(x, t + 1, z) || run.world.isSolidAt(x, t + 2, z); } // (on the sky, in the last rift)
   return run.world.isSolidAt(x, y - 1, z) || run.world.isSolidAt(x, y - 2, z);
 }
 function walk(a: Actor, run: Run, s: number, speed: number): void {
@@ -135,7 +136,7 @@ const imp: Kind = {
       if (far < 12 && a.onGround && ask(a, run)) { a.enter('wind'); warn(a, run, 9); }
     } else {
       a.heat = Math.max(a.heat, clamp01(a.t / 0.6));
-      if (a.t > 0.6) { field.blots?.lob(a.pos.x, a.pos.y + 1.7, run.player.pos.x + run.player.vel.x * 0.3, run.player.pos.y + 0.7, 2); run.sfx('swish', { ...at(a), pitch: 8 }); free(a, 1.5 + Math.random()); a.enter('idle'); }
+      if (a.t > 0.6) { field.blots?.lob(a.pos.x, a.up > 0 ? a.pos.y + 1.7 : a.pos.y - 0.3, run.player.pos.x + run.player.vel.x * 0.3, run.player.pos.y + 0.7, 2); run.sfx('swish', { ...at(a), pitch: 8 }); free(a, 1.5 + Math.random()); a.enter('idle'); }
     }
   },
   hurt(a) { if (a.state !== 'idle') { free(a, 0.8); a.enter('idle'); } },

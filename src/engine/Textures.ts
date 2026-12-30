@@ -8,6 +8,7 @@ import { registerWorldTextures, WORLD_PACK } from './TexturesWorld';
 import { registerNetherTextures } from './nether/tiles';
 import { registerClockTextures } from '../rifts/clock/tiles';
 import { registerInkTextures } from '../rifts/ink/tiles';
+import { registerPatchTextures } from '../rifts/patch/tiles';
 import { def, TINTED_TILES } from './Blocks';
 import { B, hasDef, SHAPED, FENCE_IDS, GATE_IDS, shapeBoxes, SLAB_KINDS, WOOL_COLORS, POTIONS, NEW_WOODS } from './Blocks';
 
@@ -3641,6 +3642,7 @@ registerNetherTextures(KIT, TILE_PAINTERS, ITEM_PAINTERS);
 registerBedTextures(KIT, TILE_PAINTERS);
 registerClockTextures(TILE_PAINTERS);
 registerInkTextures(KIT, TILE_PAINTERS);
+registerPatchTextures(KIT, TILE_PAINTERS);
 for (const [name, make] of Object.entries(MATERIAL_TILES)) {
   for (let n = 0; n <= (VARIETY[name]?.alts ?? 0); n++) TILE_PAINTERS[altName(name, n)] = (c, x, y) => make(n).put(c, x, y);
 }

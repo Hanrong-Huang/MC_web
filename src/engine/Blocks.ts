@@ -7,6 +7,7 @@ import { defineClock } from '../rifts/clock/blocks';
 import { defineNether } from './nether/blocks';
 import { defineGiant } from '../rifts/giant/blocks';
 import { defineInk } from '../rifts/ink/blocks';
+import { definePatch } from '../rifts/patch/blocks';
 
 export enum B {
   AIR = 0,
@@ -2816,3 +2817,4 @@ defineNether(REG);
 defineClock(REG); // the clocktower (rifts/clock/blocks.ts, ids 820-859)
 // the painted scroll (rifts/ink, ids 760-819)
 defineInk({ ...REG, climb: CLIMBABLE });
+definePatch(REG); // the unfinished world (rifts/patch, ids 950-989)

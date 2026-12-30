@@ -10,6 +10,7 @@ import { homeCity } from './city/home';
 import { buildClock } from './clock/map';
 import { buildGiant } from './giant/map';
 import { buildInk } from './ink/map';
+import { buildPatch } from './patch/map';
 
 export interface Spot { x: number; y: number; z: number; yaw?: number }
 
@@ -81,7 +82,7 @@ export class RiftMap {
   all(name: string): Spot[] { return this.marks.get(name) ?? []; }
 }
 
-const BUILDERS: Record<string, (m: RiftMap) => void> = { city: buildCity, ink: buildInk, clock: buildClock, giant: buildGiant };
+const BUILDERS: Record<string, (m: RiftMap) => void> = { city: buildCity, ink: buildInk, clock: buildClock, giant: buildGiant, patch: buildPatch };
 /** What is different once a rift is the player's own: ways that were shut stand
  *  open, new places begin. (One line each; a rift without one stays as it was.) */
 const HOMES: Record<string, (m: RiftMap) => void> = { city: homeCity };
@@ -91,6 +92,7 @@ const OPEN: Record<string, boolean> = {
   giant: true,
   clock: true,
   ink: true,
+  patch: true,
 };
 const built = new Map<string, RiftMap>();
 /** Is there anything behind this gate yet? */
