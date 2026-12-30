@@ -19,6 +19,7 @@ import { skyLight, beginLight, seedLight, floodLight, regionIdx, RX0, RX1, RW, S
 import { SECTIONS, sectionGraph } from './Sections';
 import { N } from './nether/ids';
 import { UNSEEN } from '../rifts/giant/blocks';
+import { echoParts } from '../echoes/shapes';
 import type { Box } from './Blocks';
 import type { UVRect } from './Textures';
 
@@ -1589,6 +1590,8 @@ function shapedParts(id: number, meta: number, conn: number, open: boolean): { p
     });
   } else if (wideParts(id)) {
     parts.push(...wideParts(id)!);
+  } else if (echoParts(id, meta)) {
+    parts.push(...echoParts(id, meta)!);
   } else switch (FENCE_IDS.has(id) ? B.OAK_FENCE : GATE_IDS.has(id) ? B.FENCE_GATE : id) {
     case B.OAK_FENCE: {
       parts.push({ b: bx16(6, 0, 6, 10, 16, 10), t: std });

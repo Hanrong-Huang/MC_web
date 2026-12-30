@@ -15,6 +15,7 @@ import { CellMap, CellSet } from './CellMap';
 import { REDSTONE_LUT, redstoneCells } from './RedstoneCells';
 import { N, HIGH_Y } from './nether/ids';
 import { Tide } from './nether/tide';
+import { lidsOf, type EchoPlan } from '../echoes/plan';
 
 const TIDE = N.TIDE;
 
@@ -311,6 +312,7 @@ export class World {
       chunk.data = decodeSaved(saved, chunk.data.length);
       chunk.version = nextChunkVersion();
       if (!rleIsLegacy(saved)) chunk.stashed = chunk.version; // (an old blob is written anew)
+      chunk.lid = lidsOf(this.generator, cx, cz);
       chunk.computeHeightmap();
       chunk.scanTorches();
       chunk.ready = true;
@@ -1207,6 +1209,7 @@ export class World {
       for (let i = 0; i < n; i++) {
         const w = new Worker(new URL('./gen-worker.ts', import.meta.url), { type: 'module' });
         w.postMessage({ type: 'init', seed: this.seed, genV: this.generator.genV });
+        if (this.generator.echo) w.postMessage({ type: 'echo', plan: this.generator.echo });
         w.onmessage = (e: MessageEvent) => { if (e.data?.type === 'done') this.onGenDone(e.data.res as GenResult); };
         w.onerror = () => this.dropGenWorkers();
         pool.push(w);
@@ -1269,6 +1272,7 @@ export class World {
   private installGenerated(res: GenResult): Chunk {
     const chunk = new Chunk(res.cx, res.cz, res.data);
     chunk.heightmap = res.heightmap;
+    chunk.lid = lidsOf(this.generator, res.cx, res.cz);
     for (const t of res.torches) chunk.torches.add(t);
     for (const t of res.glowers) chunk.glowers.add(t);
     chunk.tint = res.tint;
@@ -1331,6 +1335,29 @@ export class World {
       if (this.spareFlight.has(sk) || this.prepared(dim, cx, cz)) continue;
       this.spareFlight.set(sk, this.postGen(pool, cx, cz, dim, true));
     }
+  }
+
+  /** What beaten rifts add to the land changed (src/echoes): the workers hear of
+   *  it, and what they were still making is made anew. */
+  setEcho(plan: EchoPlan | null): void {
+    this.generator.echo = plan;
+    if (this.genWorkers) for (const w of this.genWorkers) w.postMessage({ type: 'echo', plan });
+    this.dropSpares();
+    for (const key of this.genInFlight.keys()) this.queued.delete(key);
+    for (const r of this.arrived) this.queued.delete(chunkKey(r.cx, r.cz));
+    this.genInFlight.clear(); this.arrived.length = 0;
+    this.rescan = true;
+  }
+  /** Draw into a chunk that is there already, without it counting as changed. */
+  redraw(cx: number, cz: number, draw: (c: Chunk) => void): void {
+    const c = this.getChunk(cx, cz);
+    if (!c?.ready) return;
+    draw(c);
+    this.generator.drainStates(this);
+    c.lid = lidsOf(this.generator, cx, cz);
+    c.version = nextChunkVersion();
+    c.computeHeightmap(); c.scanTorches();
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) this.markDirty(cx + dx, cz + dz);
   }
 
   /** Forget chunks made ahead for a jump that isn't coming. */

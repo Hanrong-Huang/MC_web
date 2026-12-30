@@ -16,6 +16,8 @@ import { Renderer } from './Renderer';
 import { AudioEngine } from './Audio';
 import { RIFT } from '../rifts/ids';
 import { UNSEEN } from '../rifts/giant/blocks';
+import { E } from '../echoes/ids';
+import { metaOf } from '../echoes/shapes';
 import { hopMirrored, moveMirrored, type PlayerRules } from '../rifts/gravity';
 import { moveEntity, hasSupport, overlapsAny, wayOut, inWater, inLava, fluidPush, eyeInWater, boxIntersectsBlock, canHopUp, Vec3, type EntBox } from './Physics';
 import { waterFX } from './WaterFX';
@@ -2532,6 +2534,7 @@ export class Player {
     }
     else if (held.id === B.ANVIL || held.id === B.CAMPFIRE) meta = facing & 1;
     else if (held.id === B.JACK_O_LANTERN) meta = [4, 0, 5, 1][facing];
+    else if (held.id >= E.TILE_LANTERN && held.id <= E.TINY_STOVE) meta = metaOf(facing, this.target.ny === -1, 0);
     else if (held.id === B.LANTERN || held.id === B.SOUL_LANTERN) {
       // hangs from a ceiling (clicked underside), otherwise stands on the floor
       const floor = isSolid(world.getBlock(px, py - 1, pz)), ceil = isSolid(world.getBlock(px, py + 1, pz));

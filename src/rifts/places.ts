@@ -236,31 +236,45 @@ function cached<T>(m: Map<string, T | null>, gx: number, gz: number, make: () =>
   return v;
 }
 
-/** The free air of ISLE_CELL square (gx, gz), if it has any over land. Nothing is
- *  built there yet. */
-export function islandAt(gen: WorldGenerator, gx: number, gz: number): IslandSpot | null {
-  return cached(cellsOf(gen).isles, gx, gz, () => {
+/** Room for an island of size `r` over (x, z), `up` higher than it needs to be. */
+export function freeIsle(gen: WorldGenerator, x: number, z: number, r: number, up: number): IslandSpot | null {
+  if (gen.heightAt(x, z) < SEA) return null;
+  let hi = SEA;
+  for (let a = 0; a < 30; a++) { const q = r * [1, 0.75, 0.4][a % 3]; hi = Math.max(hi, gen.heightAt(Math.round(x + Math.cos(a * 2.4) * q), Math.round(z + Math.sin(a * 2.4) * q))); }
+  const y = hi + ISLE_GAP + ISLE_BELOW + up;
+  if (y + ISLE_ABOVE > CY - 4 || gen.nearIsland(x, z, r + 6)) return null; // (the ordinary floating ones)
+  return { x, y, z, r };
+}
+
+type Free = (x: number, z: number, r: number) => boolean;
+/** The free air of ISLE_CELL square (gx, gz), if it has any over land; with `ok`,
+ *  the first place there that suits it (src/echoes builds there). */
+export function islandAt(gen: WorldGenerator, gx: number, gz: number, ok?: Free): IslandSpot | null {
+  const find = (): IslandSpot | null => {
     const S = gen.seed ^ 0x51d1, p = riftPlaces(gen);
     for (let k = 0; k < 14; k++) {
       const r = 8 + Math.floor(hash2(S ^ (k * 7 + 1), gx, gz) * 6), room = r + 4;
       const x = gx * ISLE_CELL + room + Math.floor(hash2(S ^ (k * 7 + 2), gx, gz) * (ISLE_CELL - 2 * room));
       const z = gz * ISLE_CELL + room + Math.floor(hash2(S ^ (k * 7 + 3), gx, gz) * (ISLE_CELL - 2 * room));
-      if (gen.heightAt(x, z) < SEA) continue;
-      let hi = SEA;
-      for (let a = 0; a < 30; a++) { const q = r * [1, 0.75, 0.4][a % 3]; hi = Math.max(hi, gen.heightAt(Math.round(x + Math.cos(a * 2.4) * q), Math.round(z + Math.sin(a * 2.4) * q))); }
-      const y = hi + ISLE_GAP + ISLE_BELOW + Math.floor(hash2(S ^ (k * 7 + 4), gx, gz) * 10);
-      if (y + ISLE_ABOVE > CY - 4 || y - ISLE_BELOW - hi < ISLE_GAP) continue;
-      if (Math.hypot(x - p.ring.x, z - p.ring.z) < 48 || LAND_GATES.some((id) => Math.hypot(x - p.gates[id].x, z - p.gates[id].z) < 40)) continue;
-      if (gen.nearIsland(x, z, r + 6)) continue; // (the ordinary floating ones)
-      return { x, y, z, r };
+      const s = freeIsle(gen, x, z, r, Math.floor(hash2(S ^ (k * 7 + 4), gx, gz) * 10));
+      if (!s || Math.hypot(x - p.ring.x, z - p.ring.z) < 48 || LAND_GATES.some((id) => Math.hypot(x - p.gates[id].x, z - p.gates[id].z) < 40)) continue;
+      if (!ok || ok(x, z, r)) return s;
     }
     return null;
-  });
+  };
+  return ok ? find() : cached(cellsOf(gen).isles, gx, gz, find);
 }
 
-/** The level patch of grass kept in CUP_CELL square (gx, gz), if there is one. */
-export function cupAt(gen: WorldGenerator, gx: number, gz: number): CupSpot | null {
-  return cached(cellsOf(gen).cups, gx, gz, () => {
+/** A level patch of grass at (x, z), whatever lies around it. */
+export function freeCup(gen: WorldGenerator, x: number, z: number): CupSpot | null {
+  const f = footing(gen, x, z, 5, false);
+  return !f || f[1] - f[0] > 2 || gen.inVillage(x, z, 12) || gen.nearLandmark(x, z, 10) ? null : { x, y: gen.heightAt(x, z) + 1, z };
+}
+
+/** The level patch of grass kept in CUP_CELL square (gx, gz), if there is one; with
+ *  `ok`, the first place there that suits it. */
+export function cupAt(gen: WorldGenerator, gx: number, gz: number, ok?: Free): CupSpot | null {
+  const find = (): CupSpot | null => {
     const S = gen.seed ^ 0x51d2, p = riftPlaces(gen), was = gen.dimension;
     if (hash2(S, gx, gz) > 0.75) return null;
     gen.dimension = 'overworld';
@@ -272,9 +286,10 @@ export function cupAt(gen: WorldGenerator, gx: number, gz: number): CupSpot | nu
         if (!f || f[1] - f[0] > 1) continue;
         if (Math.hypot(x - p.ring.x, z - p.ring.z) < 40 || LAND_GATES.some((id) => Math.hypot(x - p.gates[id].x, z - p.gates[id].z) < 44)) continue;
         if (gen.inVillage(x, z, 12) || gen.nearLandmark(x, z, 10)) continue;
-        return { x, y: gen.heightAt(x, z) + 1, z };
+        if (!ok || ok(x, z, CUP_R - 1)) return { x, y: gen.heightAt(x, z) + 1, z };
       }
       return null;
     } finally { gen.dimension = was; }
-  });
+  };
+  return ok ? find() : cached(cellsOf(gen).cups, gx, gz, find);
 }
