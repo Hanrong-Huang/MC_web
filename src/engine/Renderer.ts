@@ -655,8 +655,10 @@ export class Renderer {
     e.uFogP.value.w = Math.min(0.85, air.haze + weatherDark * 0.9);
     const cave = air.cave;
     e.uMist.value.set(air.mist * (1 - cave), air.mistY, air.mistH, cave);
-    e.uMistCol.value.copy(e.uHorizon.value).lerp(this.tmpC.copy(e.uSkyLight.value).multiplyScalar(0.72), 0.55);
-    e.uSkyP.value.z = Math.min(0.9, air.mist * 0.62);
+    e.uMistCol.value.copy(e.uHorizon.value).lerp(this.tmpC.copy(e.uFillHigh.value).multiplyScalar(1.45), 0.35);
+    // without cast shadows the shaded sides have to carry the shape by themselves
+    if (!this.shadowLevel) { e.uFillHigh.value.multiplyScalar(0.84); e.uFillLow.value.multiplyScalar(0.74); }
+    e.uSkyP.value.z = Math.min(0.9, air.mist * 0.55);
     this.hemi.intensity = 0.25 + light * 0.75;
     this.dir.intensity = 0.1 + light * 0.5;
     this.lightHand(e.uFillHigh.value);

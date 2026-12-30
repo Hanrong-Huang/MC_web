@@ -24,7 +24,7 @@ const rgb = (r: number, g: number, b: number): THREE.Color => new THREE.Color(r,
 // --- the hours, keyed by the sun's height (sine of its elevation) ------------
 const AT = [-0.36, -0.16, -0.04, 0.05, 0.18, 0.42, 0.9];
 const ZENITH = [hex(0x0b1434), hex(0x18264f), hex(0x2f4a85), hex(0x4a74b8), hex(0x5a92dc), hex(0x4f92ea), hex(0x4a8fea)];
-const HORIZON = [hex(0x1b2a4e), hex(0x3d4570), hex(0x9c8398), hex(0xe6b088), hex(0xe4d6bc), hex(0xb8d6f4), hex(0xb4d6f7)];
+const HORIZON = [hex(0x1b2a4e), hex(0x3d4570), hex(0x9c8398), hex(0xe6b088), hex(0xecd2c0), hex(0xb8d6f4), hex(0xb4d6f7)];
 const GLOW = [hex(0xff4a20), hex(0xff6030), hex(0xff7230), hex(0xff8c3a), hex(0xffbc66), hex(0xffe9c8), hex(0xffeed4)];
 const GLOW_K = [0, 0.3, 0.85, 1, 0.75, 0.24, 0.14];
 const PINK = hex(0xe07a92);
@@ -412,7 +412,7 @@ export class Sky {
     e.uFillLow.value.setRGB(fill.r * 0.56 + key.r * kh * 0.16, fill.g * 0.55 + key.g * kh * 0.14, fill.b * 0.52 + key.b * kh * 0.09);
     const nl = 0.2 + 0.8 * kh;
     e.uSkyLight.value.setRGB(fill.r + key.r * nl, fill.g + key.g * nl, fill.b + key.b * nl);
-    e.uAmbient.value.setRGB(0.03, 0.032, 0.044);
+    e.uAmbient.value.setRGB(0.04, 0.044, 0.06);
     e.uLightP.value.x = dayK * (1 - wet * 0.4);
     e.uLightP.value.w = 0.62 * clear;
 

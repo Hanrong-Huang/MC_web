@@ -39,7 +39,7 @@ const smooth = (a: number, b: number, x: number): number => { const t = Math.max
 const HAZE: Record<string, number> = { desert: 0.4, badlands: 0.42, savanna: 0.38, jungle: 0.42, karst: 0.4, swamp: 0.45, lotus_marsh: 0.42, hot_springs: 0.4, bamboo_grove: 0.4, dark_forest: 0.36, mushroom_island: 0.38 };
 /** ground mist by place: by day, at dawn */
 const MIST: Record<string, [number, number]> = {
-  karst: [0.34, 0.6], lotus_marsh: [0.2, 0.62], hot_springs: [0.3, 0.6], swamp: [0.25, 0.7], bamboo_grove: [0.12, 0.55], jungle: [0.08, 0.5], dark_forest: [0.1, 0.45], mushroom_island: [0.12, 0.4],
+  karst: [0.26, 0.44], lotus_marsh: [0.2, 0.62], hot_springs: [0.3, 0.6], swamp: [0.25, 0.7], bamboo_grove: [0.12, 0.55], jungle: [0.08, 0.5], dark_forest: [0.1, 0.45], mushroom_island: [0.12, 0.4],
 };
 
 export class Director {
@@ -129,7 +129,7 @@ export class Director {
     const m = MIST[this.label], night = smooth(0.05, -0.2, sun);
     const mist = m ? m[0] + (m[1] - m[0]) * Math.max(0, dawn) + night * 0.1 : 0.34 * Math.max(0, dawn) * (this.cold ? 0.6 : 1) * (this.label === 'desert' || this.label === 'badlands' ? 0 : 1);
     const high = smooth(95, 130, eye.y);
-    air.haze = ease(air.haze, (HAZE[this.label] ?? 0.32) * (1 - 0.35 * high) + 0.08 * Math.max(0, dawn), k);
+    air.haze = ease(air.haze, (HAZE[this.label] ?? 0.32) * 0.7 * (1 - 0.35 * high) + 0.08 * Math.max(0, dawn), k);
     air.mist = ease(air.mist, mist, k);
     air.mistY = ease(air.mistY, this.label === 'karst' ? 72 : 65, k);
     air.mistH = ease(air.mistH, this.label === 'karst' ? 15 : 7, k);

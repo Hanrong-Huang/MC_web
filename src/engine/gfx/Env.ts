@@ -137,7 +137,7 @@ vec4 envFog(vec3 wp) {
 export const TONE_GLSL = /* glsl */ `
 vec3 shoulder(vec3 c) {
 #ifndef POST
-  c *= 0.93;
+  c *= 0.98;
 #endif
   vec3 x = max(c - 0.7, 0.0);
   return min(c, 0.7) + x / (1.0 + x * 3.3333);
