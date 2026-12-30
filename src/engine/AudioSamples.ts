@@ -33,11 +33,12 @@ type State = 'idle' | 'loading' | 'ready' | 'failed';
 
 interface Spec {
   notes: number[];   // MIDI pitches that have a <Note>.mp3
+  cents?: number[];  // how far each recording is out of tune (measured), corrected on playback
 }
 
 const SPECS: Record<SampledInst, Spec> = {
   piano: { notes: [24, 30, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 90, 96] },
-  harp: { notes: [38, 45, 52, 55, 59, 62, 65, 69, 72, 76, 79, 83, 86] },
+  harp: { notes: [38, 45, 52, 55, 59, 62, 65, 69, 72, 76, 79, 83, 86], cents: [-11, -7, -6, -8, -14, -14, -1, -13, -11, -8, -5, -9, -8] },
   flute: { notes: [60, 64, 69, 72, 76, 81, 84, 88] },
   cello: { notes: [36, 40, 43, 47, 50, 53, 57, 60, 64] },
   strings: { notes: [43, 47, 50, 52, 55, 59, 62, 65, 69, 72, 76, 79] },
@@ -60,18 +61,18 @@ interface Voicing {
   vib?: number;            // cents of late vibrato (a finger on the string)
 }
 const VOICES: Partial<Record<Inst, Voicing>> = {
-  piano: { from: 'piano', gain: 0.5, lp: 5200 },
-  felt: { from: 'piano', gain: 0.56, lp: 1900, atk: 0.006 },                                   // a cloth between hammer and string
+  piano: { from: 'piano', gain: 0.62, lp: 5200 },
+  felt: { from: 'piano', gain: 0.6, lp: 1900, atk: 0.006 },                                   // a cloth between hammer and string
   harp: { from: 'harp', gain: 0.37, lp: 6000 },
-  guzheng: { from: 'harp', gain: 0.32, lp: 8500, peak: [2300, 0.9, 6], shift: -4, vib: 16, ring: 0.6 }, // steel-strung zither
-  pizz: { from: 'harp', gain: 0.62, lp: 1700, peak: [240, 1, 3], shift: 5, ring: -9, rel: 0.16 },    // damped at once
+  guzheng: { from: 'harp', gain: 0.42, lp: 8500, peak: [2300, 0.9, 6], shift: -4, vib: 16, ring: 0.6 }, // steel-strung zither
+  pizz: { from: 'harp', gain: 0.5, lp: 1700, peak: [240, 1, 3], shift: 5, ring: -9, rel: 0.16 },    // damped at once
   flute: { from: 'flute', gain: 0.8, lp: 4200, bowed: true },
-  xiao: { from: 'flute', gain: 0.95, lp: 2300, shift: 7, bowed: true, atk: 0.13, rel: 0.32 },     // end-blown bamboo: dark and breathy
-  dizi: { from: 'flute', gain: 0.56, lp: 6500, peak: [2700, 1.2, 5], shift: -5, bowed: true, atk: 0.035, rel: 0.14 },
-  cello: { from: 'cello', gain: 0.47, lp: 2600, bowed: true },
+  xiao: { from: 'flute', gain: 0.78, lp: 2300, shift: 7, bowed: true, atk: 0.13, rel: 0.32 },     // end-blown bamboo: dark and breathy
+  dizi: { from: 'flute', gain: 0.56, lp: 5600, peak: [2600, 1.2, 3.5], shift: -5, bowed: true, atk: 0.035, rel: 0.14 },
+  cello: { from: 'cello', gain: 0.55, lp: 2600, bowed: true },
   air: { from: 'cello', gain: 0.42, lp: 1100, shift: 9, bowed: true, atk: 2.4, rel: 2.6 },          // slowed cellos: a grainy pad
   strings: { from: 'strings', gain: 0.15, lp: 2500, bowed: true },
-  fiddle: { from: 'strings', gain: 0.3, lp: 4200, shift: -2, bowed: true, atk: 0.05, rel: 0.16 },
+  fiddle: { from: 'strings', gain: 0.46, lp: 4200, shift: -2, bowed: true, atk: 0.05, rel: 0.16 },
 };
 /** load order: the title theme's piano first */
 export const SAMPLED_ORDER: readonly SampledInst[] = ['piano', 'harp', 'flute', 'cello', 'strings'];
@@ -181,7 +182,9 @@ export class SampleBank {
     const want = midi + shift;
     let best = 0;
     for (let i = 1; i < b.midi.length; i++) if (Math.abs(b.midi[i] - want) <= Math.abs(b.midi[best] - want)) best = i;
-    return { buf: b.buf[best], rate: Math.pow(2, (midi - b.midi[best]) / 12) };
+    const sp = SPECS[k];
+    const off = sp.cents ? sp.cents[sp.notes.indexOf(b.midi[best])] / 100 : 0;
+    return { buf: b.buf[best], rate: Math.pow(2, (midi - b.midi[best] - off) / 12) };
   }
 
   /** One voice: the sample from `at`, rising to `vel` over `atk` (0 =

@@ -88,7 +88,7 @@ export function stinger(kind: StingerKind, seed: number, tonic?: number): Compos
   notes.sort((a, b) => a.t - b.t);
   const len = notes.reduce((m, x) => Math.max(m, x.t + Math.min(x.d, 4)), 0);
   const dark = kind === 'nightfall' || kind === 'cave' || kind === 'death' || kind === 'nether';
-  return { id: `sting:${kind}`, name: `stinger:${kind}`, notes, len, beat: 0.42, tonic: 48 + mod12(k), minor: dark, bars: [] };
+  return { id: `sting:${kind}`, name: `stinger:${kind}`, notes, len, beat: 0.42, tonic: 48 + mod12(k), minor: dark, gain: 1, bars: [] };
 }
 
 /** A few notes for the long silences between pieces: a scrap of a tune half
@@ -110,5 +110,5 @@ export function fragment(dark: boolean, seed: number, voices: readonly Inst[]): 
     notes.push({ t: t + r() * 0.03, i, m: deg(d + (root ? root - (root === 5 ? 7 : 0) : 0)) + 12, v: 0.32 - j * 0.02, d: 3.2, p: -0.3 + j * 0.15 });
     t += beat * (quick ? 0.5 : 1);
   });
-  return { id: 'fragment', name: 'fragment', notes, len: t + beat * 4, beat, tonic: 48 + mod12(k), minor: dark, bars: [] };
+  return { id: 'fragment', name: 'fragment', notes, len: t + beat * 4, beat, tonic: 48 + mod12(k), minor: dark, gain: 1, bars: [] };
 }

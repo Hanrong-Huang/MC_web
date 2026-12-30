@@ -25,6 +25,7 @@ export interface Composition {
   beat: number;    // seconds per beat (the delay line is synced to it)
   tonic: number;   // MIDI tonic (octave 3): stingers and the combat layer play in key
   minor: boolean;  // the piece's third is flat
+  gain: number;    // level trim, measured so every piece sits equally loud
   /** bar lines (s) with the chord sounding there, for the score checks */
   bars: { t: number; d: number; pcs: number[]; sym: string }[];
 }
@@ -171,20 +172,20 @@ export const arp = (i: Inst, pat: string, span: number, v: number, o: ArpOpt = {
 /** Sustained chords; notes shared with the next chord are held over. */
 export const pad = (i: Inst, v: number, o: { n?: number; c?: number; bass?: boolean; every?: number } = {}): Part => (d) => {
   const n = o.n ?? 3;
-  interface Held { m: number; b: number; e: number }
+  interface Held { m: number; b: number; e: number; p: number }
   let held: Held[] = [];
   const out: Held[] = [];
   for (const h of d.harm) {
     const vo = voiced(d, `pad${i}${o.c ?? 0}`, h, n, o.c ?? 57);
     if (o.bass) vo.push(bassOf(d, h, `padb${i}`, 45));
     const now: Held[] = [];
-    for (const m of vo) {
+    vo.forEach((m, j) => {
       const k = held.find((x) => x.m === m && x.e - x.b < d.meter * 3 && Math.abs(x.e - h.b) < 1e-6);
-      if (k) { k.e = h.b + h.d; now.push(k); } else { const f = { m, b: h.b, e: h.b + h.d }; now.push(f); out.push(f); }
-    }
+      if (k) { k.e = h.b + h.d; now.push(k); } else { const f = { m, b: h.b, e: h.b + h.d, p: j >= n ? 0 : (j - (n - 1) / 2) * 0.22 }; now.push(f); out.push(f); }
+    });
     held = now;
   }
-  for (const h of out) d.put(d.b0 + h.b, i, h.m, v, h.e - h.b + 0.15, { p: ((h.m % 5) - 2) * 0.12, loose: 0.3 });
+  for (const h of out) d.put(d.b0 + h.b, i, h.m, v, h.e - h.b + 0.15, { p: h.p, loose: 0.3 });
 };
 
 /** Struck or strummed chords at the given beats of every bar. */
@@ -353,7 +354,7 @@ export function perform(def: PieceDef, seed: number, opts: { slow?: number; soft
   notes.sort((a, b) => a.t - b.t);
   const home = mod12((def.home ?? 0) + key);
   return {
-    id: def.id, name: def.title, notes, len: sec(b0) + 2, beat: beatSec * ((def.echo ?? 0.75) / 0.75), tonic: 48 + home, minor: [9, 2, 4, 11].includes(def.home ?? 0),
+    id: def.id, name: def.title, notes, len: sec(b0) + 2, beat: beatSec * ((def.echo ?? 0.75) / 0.75), tonic: 48 + home, minor: [9, 2, 4, 11].includes(def.home ?? 0), gain: 1,
     bars: bars.map((x) => ({ ...x, t: sec(x.t), d: sec(x.t + x.d) - sec(x.t) })),
   };
 }

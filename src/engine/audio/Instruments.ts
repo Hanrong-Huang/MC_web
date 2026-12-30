@@ -25,26 +25,176 @@ export abstract class Instruments extends Synth {
     if (sampled.has(n.i) && this.samples?.play(n.i, at, n.m, n.v, n.d, n.i === 'strings' ? pan * 0.5 : pan, to, n.s)) return;
     switch (n.i) {
       case 'piano': this.piano(at, f, n.v, n.d, to, pan); break;
+      case 'felt': this.piano(at, f, n.v, n.d, to, pan, 0.45); break;
       case 'epiano': this.epiano(at, f, n.v, n.d, to, pan); break;
       case 'bell': this.bell(at, f, n.v, n.d, to, pan, 3.5); break;
       case 'celesta': this.bell(at, f, n.v, n.d, to, pan, 4); break;
       case 'pad': this.pad(at, f, n.v, n.d, to); break;
+      case 'air': this.pad(at, f, n.v, n.d, to); break;
       case 'bass': this.bass(at, f, n.v, n.d, to); break;
       case 'drone': this.drone(at, f, n.v, n.d, to); break;
       case 'harp': this.harp(at, f, n.v, n.d, to, pan); break;
+      case 'guzheng': this.harp(at, f, n.v, n.d, to, pan); break;
+      case 'pizz': this.harp(at, f, n.v, 0.05, to, pan); break;
       case 'musicbox': this.musicbox(at, f, n.v, to, pan); break;
-      case 'flute': this.flute(at, f, n.v, n.d, to, pan, false); break;
-      case 'ocarina': this.flute(at, f, n.v, n.d, to, pan, true); break;
-      case 'strings': this.strings(at, f, n.v, n.d, to, pan); break;
+      case 'flute': case 'dizi': this.flute(at, f, n.v, n.d, to, pan, false); break;
+      case 'ocarina': case 'xiao': this.flute(at, f, n.v, n.d, to, pan, true); break;
+      case 'strings': case 'fiddle': this.strings(at, f, n.v, n.d, to, pan); break;
       case 'cello': this.cello(at, f, n.v, n.d, to, pan); break;
       case 'tom': this.tom(at, f, n.v, to); break;
+      case 'kalimba': this.kalimba(at, f, n.v, to, pan); break;
+      case 'glass': this.glass(at, f, n.v, n.d, to, pan); break;
+      case 'choir': this.choir(at, f, n.v, n.d, to, pan); break;
+      case 'bowl': this.bowl(at, f, n.v, to, pan); break;
+      case 'horn': this.horn(at, f, n.v, n.d, to, pan); break;
+      case 'shaker': case 'block': case 'frame': this.perc(n.i, at, f, n.v, to, pan); break;
+    }
+  }
+
+  /** Thumb piano: a soft round tine with a quick wooden tick. */
+  private kalimba(at: number, f: number, v: number, to: AudioNode, pan: number): void {
+    const e = this.open('music', 1, { at, to, pan });
+    if (!e) return;
+    const dur = clamp(1.5 * Math.pow(440 / f, 0.45), 0.5, 2);
+    this.tn(e, { dur, f, vol: 0.2 * v, attack: 0.003 });
+    this.tn(e, { dur: dur * 0.35, f: f * 2.98, vol: 0.03 * v, attack: 0.002 });
+    this.tn(e, { dur: 0.05, f: f * 6.3, vol: 0.02 * v, attack: 0.001 });
+    this.nz(e, { dur: 0.018, vol: 0.05 * v, color: 'pink', type: 'bandpass', f: 1400, q: 1.2 });
+  }
+
+  /** Glass harmonica: two almost-equal sines that beat slowly, swelling in. */
+  private glass(at: number, f: number, v: number, dur: number, to: AudioNode, pan: number): void {
+    const e = this.open('music', 1, { at, to, pan });
+    if (!e) return;
+    const ctx = this.ctx!;
+    const a = Math.min(dur * 0.4, 1.8), rel = Math.min(dur * 0.5, 2.8);
+    const pk = 0.034 * v * clamp(Math.pow(330 / f, 0.35), 0.6, 1.3);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(pk, at + a);
+    g.gain.setValueAtTime(pk, at + dur);
+    g.gain.linearRampToValueAtTime(0, at + dur + rel);
+    g.connect(e.out);
+    e.nodes.push(g);
+    for (const [m, vv] of [[1, 1], [1 + 0.55 / f, 0.7], [2.0035, 0.22], [3.01, 0.05]]) {
+      const o = ctx.createOscillator();
+      o.frequency.value = f * m;
+      const og = ctx.createGain();
+      og.gain.value = vv;
+      o.connect(og).connect(g);
+      e.nodes.push(og);
+      this.run(e, o, at, at + dur + rel + 0.03);
+    }
+  }
+
+  /** Far-off voices on an "oo": two drifting saws through vowel formants. */
+  private choir(at: number, f: number, v: number, dur: number, to: AudioNode, pan: number): void {
+    const e = this.open('music', 1, { at, to, pan });
+    if (!e) return;
+    const ctx = this.ctx!;
+    const a = Math.min(dur * 0.4, 2), rel = Math.min(dur * 0.4, 2.4), end = at + dur + rel;
+    const g = ctx.createGain();
+    const pk = 0.05 * v;
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(pk, at + a);
+    g.gain.setValueAtTime(pk, at + dur);
+    g.gain.linearRampToValueAtTime(0, end);
+    g.connect(e.out);
+    e.nodes.push(g);
+    const mix = ctx.createGain();
+    mix.gain.value = 1;
+    e.nodes.push(mix);
+    for (const [ff, q, gg] of [[Math.max(380, f * 1.02), 1.6, 1], [820, 4, 0.5], [2500, 6, 0.06]]) {
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = ff;
+      bp.Q.value = q;
+      const bg = ctx.createGain();
+      bg.gain.value = gg;
+      mix.connect(bp).connect(bg).connect(g);
+      e.nodes.push(bp, bg);
+    }
+    const l = ctx.createOscillator();
+    l.frequency.value = rand(4.4, 5.2);
+    const lg = ctx.createGain();
+    lg.gain.setValueAtTime(0, at);
+    lg.gain.linearRampToValueAtTime(9, at + a + 0.6);
+    l.connect(lg);
+    e.nodes.push(lg);
+    this.run(e, l, at, end + 0.03);
+    for (const det of [-8, 7]) {
+      const o = ctx.createOscillator();
+      o.setPeriodicWave(this.padWave!);
+      o.frequency.value = f;
+      o.detune.value = det + rand(-2, 2);
+      lg.connect(o.detune);
+      o.connect(mix);
+      this.run(e, o, at, end + 0.03);
+    }
+  }
+
+  /** A struck metal bowl: slow beating partials that take ten seconds to die. */
+  private bowl(at: number, f: number, v: number, to: AudioNode, pan: number): void {
+    const e = this.open('music', 1, { at, to, pan });
+    if (!e) return;
+    for (const [m, vv, d] of [[1, 0.07, 9], [1 + 0.7 / f, 0.055, 8], [2.72, 0.03, 5.5], [2.72 + 1.1 / f, 0.02, 5], [5.15, 0.009, 3], [8.1, 0.004, 1.6]]) {
+      this.tn(e, { dur: d, f: f * m, vol: vv * v, attack: 0.03 });
+    }
+    this.nz(e, { dur: 0.06, vol: 0.02 * v, color: 'pink', type: 'bandpass', f: Math.min(1800, f * 4), q: 1.5, attack: 0.01 });
+  }
+
+  /** A mellow horn: harmonics that open as the note blooms and close again. */
+  private horn(at: number, f: number, v: number, dur: number, to: AudioNode, pan: number): void {
+    const e = this.open('music', 1, { at, to, pan });
+    if (!e) return;
+    const ctx = this.ctx!;
+    const a = Math.min(0.16, dur * 0.3), rel = 0.4, end = at + dur + rel;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.value = 0.6;
+    lp.frequency.setValueAtTime(f * 1.3, at);
+    lp.frequency.linearRampToValueAtTime(Math.min(2200, f * (2.6 + 3 * v)), at + a * 1.8);
+    lp.frequency.linearRampToValueAtTime(f * 1.8, end);
+    const g = ctx.createGain();
+    const pk = 0.078 * v;
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.linearRampToValueAtTime(pk, at + a);
+    g.gain.linearRampToValueAtTime(pk * 0.82, at + Math.max(a + 0.01, dur));
+    g.gain.exponentialRampToValueAtTime(0.0001, end);
+    lp.connect(g).connect(e.out);
+    e.nodes.push(lp, g);
+    for (const det of [-3, 4]) {
+      const o = ctx.createOscillator();
+      o.setPeriodicWave(this.padWave!);
+      o.frequency.value = f;
+      o.detune.setValueAtTime(det - 25, at);
+      o.detune.linearRampToValueAtTime(det, at + 0.09);
+      o.connect(lp);
+      this.run(e, o, at, end + 0.03);
+    }
+  }
+
+  /** Light hand percussion: seed shaker, wood block, frame drum. */
+  private perc(i: 'shaker' | 'block' | 'frame', at: number, f: number, v: number, to: AudioNode, pan: number): void {
+    const e = this.open('music', 1, { at, to, pan });
+    if (!e) return;
+    if (i === 'shaker') {
+      this.nz(e, { dur: rand(0.05, 0.08), vol: 0.13 * v, type: 'bandpass', f: rand(5000, 6000), q: 1.1, attack: 0.014 });
+    } else if (i === 'block') {
+      const p = rand(0.985, 1.015);
+      this.tn(e, { dur: 0.075, f: f * 2 * p, f1: f * 1.93 * p, vol: 0.2 * v, attack: 0.001 });
+      this.tn(e, { dur: 0.03, f: f * 5.2 * p, vol: 0.05 * v, attack: 0.001 });
+    } else {
+      this.tn(e, { dur: 0.32, f: f * 1.25, f1: f * 0.96, glide: 0.07, vol: 0.3 * v, attack: 0.003 });
+      this.tn(e, { dur: 0.16, f: f * 2.2, vol: 0.06 * v, attack: 0.002 });
+      this.nz(e, { dur: 0.05, vol: 0.16 * v, color: 'pink', type: 'lowpass', f: 1300 + 1200 * v });
     }
   }
 
   /** Felt piano: two slightly detuned strings (beating), a brightness filter
    *  that closes as the note rings, a prompt decay into a long aftersound, a
    *  damper release when the hold ends, and a faint hammer knock. */
-  protected piano(at: number, f: number, v: number, hold: number, to: AudioNode, pan: number): void {
+  private piano(at: number, f: number, v: number, hold: number, to: AudioNode, pan: number, soft = 1): void {
     const e = this.open('music', 1, { at, to, pan });
     if (!e) return;
     const ctx = this.ctx!;
@@ -53,7 +203,7 @@ export abstract class Instruments extends Synth {
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
     lp.Q.value = 0.2;
-    lp.frequency.setValueAtTime(Math.min(11000, f * (3 + 7 * v)), at);
+    lp.frequency.setValueAtTime(Math.min(11000, f * (3 + 7 * v) * soft), at);
     lp.frequency.exponentialRampToValueAtTime(Math.max(f * 1.4, 250), at + nat * 0.5);
     const g = ctx.createGain();
     const pk = 0.13 * v;
@@ -244,7 +394,7 @@ export abstract class Instruments extends Synth {
     const d = Math.max(0.18, hold);
     const end = at + d + 0.22;
     const g = ctx.createGain();
-    const pk = (ocarina ? 0.11 : 0.1) * v;
+    const pk = (ocarina ? 0.078 : 0.1) * v;
     g.gain.setValueAtTime(0.0001, at);
     g.gain.linearRampToValueAtTime(pk * 1.12, at + (ocarina ? 0.045 : 0.07));
     g.gain.linearRampToValueAtTime(pk, at + 0.18);
@@ -272,7 +422,7 @@ export abstract class Instruments extends Synth {
     this.run(e, l, at, end + 0.03);
     // breath + chiff
     this.nz(e, { at: at - e.t, dur: d + 0.2, vol: 0.012 * v, color: 'pink', type: 'bandpass', f: Math.min(6000, f * 2), q: 1.2, attack: 0.08, to: g });
-    this.nz(e, { at: at - e.t, dur: 0.06, vol: (ocarina ? 0.1 : 0.16) * v, type: 'bandpass', f: Math.min(7000, f * 3), q: 2 });
+    this.nz(e, { at: at - e.t, dur: 0.06, vol: (ocarina ? 0.06 : 0.12) * v, type: 'bandpass', f: Math.min(7000, f * 3), q: 2 });
   }
 
   /** String section: three detuned bowed saws per note, swelling in slowly,

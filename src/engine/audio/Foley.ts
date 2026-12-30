@@ -60,6 +60,8 @@ const MAT_GAIN: Record<Mat, [number, number]> = {
 
 
 export abstract class Foley extends MobVoices {
+  /** MIDI tonic of the music playing now, for effects that sing along. */
+  protected songKey(): number { return 53; }
   abstract setRain(kind: 'off' | 'rain' | 'thunder', intensity?: number, sheltered?: boolean): void;
 
   // ==========================================================================

@@ -19,10 +19,11 @@
 // are driven by listen(), which probes the world around the player a few
 // times a second (AudioScape.ts) and glides each bed toward its level/pan.
 
-import { compose, fragment, stinger, MNote, TITLE_SEED, MusicEnv, MusicBiomeKey, StingerKind, Inst } from './AudioMusic';
+import { compose, fragment, stinger, suits, TITLE_SEED } from './AudioMusic';
+import type { ComposeOpts, Composition, DayPart, Inst, MNote, MusicBiomeKey, MusicEnv, StingerKind } from './AudioMusic';
 import type { SampleBank, SampledInst } from './AudioSamples';
 import { probeScape, Scape, ScapeWorld, ScapePlayer, ScapeMob, ScapeWeather } from './AudioScape';
-import { SFX_GAIN } from './audio/Foley';
+import { SFX_GAIN, SfxName } from './audio/Foley';
 import { NONE } from './audio/Instruments';
 import { Pool, chance, clamp, rand } from './audio/Synth';
 import { AmbientEnv, Wildlife } from './audio/Wildlife';
@@ -36,13 +37,20 @@ export type MusicBiome = MusicBiomeKey;
 
 interface AudioSettings { music: boolean; sound: boolean; volume: number; musicVol: number; soundVol: number }
 
-interface Piece { notes: MNote[]; i: number; t0: number; end: number; out: GainNode; env: string; fading: boolean; name: string; tonic: number; minor: boolean; sampled: ReadonlySet<Inst>; biome?: string }
+interface Piece { id: string; gain: number; notes: MNote[]; i: number; t0: number; end: number; out: GainNode; env: string; fading: boolean; name: string; tonic: number; minor: boolean; sampled: ReadonlySet<Inst>; biome?: string }
 /** A continuous ambience loop: sources → (own filters) → lp → gain → pan → amb bus. */
 interface Bed { srcs: AudioScheduledSourceNode[]; g: GainNode; pan: StereoPannerNode; lp: BiquadFilterNode; nodes: AudioNode[]; x: Record<string, AudioNode>; quiet: number } // quiet = ctx time it fell silent (0 = playing)
 /** How rain is heard: out in it, under a canopy, under a roof, or deep inside. */
 type Shelter = 'open' | 'leaves' | 'roof' | 'deep';
 
 const SETTINGS_KEY = 'voxelcraft-audio';
+/** Biomes with a sound of their own: these win over "coast" and "peak". */
+const DISTINCT = new Set(['cherry_grove', 'bamboo_grove', 'karst', 'lotus_marsh', 'mushroom_island', 'coral_reef', 'kelp_forest', 'autumn_forest',
+  'hot_springs', 'jungle', 'swamp', 'ice_spikes', 'volcano']);
+const GREETING: Record<string, StingerKind> = {
+  cherry_grove: 'eastern', bamboo_grove: 'eastern', karst: 'eastern', lotus_marsh: 'eastern',
+  snow: 'frost', ice_spikes: 'frost', snowy_taiga: 'frost', ocean: 'sea', deep_ocean: 'sea', coral_reef: 'sea', kelp_forest: 'sea',
+};
 
 export class AudioEngine extends Wildlife {
   private master: GainNode | null = null;
@@ -67,6 +75,14 @@ export class AudioEngine extends Wildlife {
   private piece: Piece | null = null;
   private nextPieceAt = 6;
   private menuCount = 0;
+  private recent: string[] = [];      // pieces heard lately, newest first
+  private time: number | undefined;   // world clock 0..1 (0 = sunrise), when the caller gives it
+  private placeWant = '';
+  private placeSince = 0;
+  private greetWant = '';
+  private greetSince = 0;
+  private greeted = new Set<string>();
+  private nightSince = -1;            // ctx time the current night began under the open sky (-1 = it isn't night)
   private biome: MusicBiome | undefined;
   private envAt = -99;         // ctx time of the last ambientTick (game is live)
   private fragT = 40;          // seconds until a short musical fragment between pieces
@@ -904,50 +920,101 @@ export class AudioEngine extends Wildlife {
       case 'cave': return 'cave';
       case 'nether': return 'nether';
     }
-    if (this.scape?.creative && this.env === 'day') return 'creative';
-    return this.env === 'night' ? 'night' : 'day';
+    if (this.dayPartNow() === 'night') return 'night';
+    return this.scape?.creative && this.env === 'day' ? 'creative' : 'day';
   }
 
-  /** The place flavour: a village, a peak or the coast beat the raw biome. */
+  /** The hour in words. Without a clock (older callers) day and night only. */
+  private dayPartNow(): DayPart {
+    const t = this.time;
+    if (t === undefined) return this.env === 'night' ? 'night' : 'day';
+    return t < 0.055 || t > 0.955 ? 'dawn' : t < 0.43 ? 'day' : t < 0.535 ? 'dusk' : 'night';
+  }
+
+  /** The place flavour: a village, a peak or the coast beat an ordinary biome,
+   *  but never one with a sound of its own (a karst river is not "the beach"). */
   private musicBiome(): MusicBiome | undefined {
     const s = this.scape;
     if (s && this.musicCtx === 'surface') {
       if (s.villagers >= 3) return 'village';
+      if (s.label && DISTINCT.has(s.label)) return s.label;
       if (s.y > 112 && s.sky > 0.9) return 'peak';
-      if (s.ocean) return s.leaves < 0.1 && s.y > 64 ? 'beach' : 'ocean';
+      if (s.ocean) return s.label.includes('ocean') ? s.label : s.leaves < 0.1 && s.y > 64 ? 'beach' : 'ocean';
+      return s.label || this.biome;
     }
     return this.biome;
   }
 
-  /** Begin a newly composed piece (optionally forcing a seed, for harnesses). */
+  private moodOpts(): ComposeOpts {
+    const s = this.scape;
+    return {
+      rain: this.rainState !== 'off', part: this.dayPartNow(),
+      depth: s ? clamp((58 - s.y) / 52, 0, 1) : 0.3, crystal: !!s && s.crystal > 0.15,
+    };
+  }
+
+  /** Begin a piece for the mood (optionally forcing a seed, for harnesses). */
   startPiece(now: number, seed?: number): string {
-    const ctx = this.ctx;
-    if (!ctx || !this.musicBus) return '';
+    if (!this.ctx || !this.musicBus) return '';
     const menu = this.musicMode === 'menu';
     const s = seed ?? (menu && this.menuCount === 0 ? TITLE_SEED : (Math.random() * 2 ** 31) | 0);
     this.menuCount++;
-    const env = this.musicEnv();
-    const c = compose(env, menu ? undefined : this.musicBiome(), s, { rain: this.rainState !== 'off' });
+    const c = compose(this.musicEnv(), menu ? undefined : this.musicBiome(), s, { ...this.moodOpts(), recent: this.recent });
+    return this.startComposed(c, now);
+  }
+
+  /** Put a composed piece on the desk and let the scheduler play it. */
+  startComposed(c: Composition, now: number): string {
+    const ctx = this.ctx;
+    if (!ctx || !this.musicBus) return '';
+    const menu = this.musicMode === 'menu';
+    this.recent = [c.id, ...this.recent.filter((x) => x !== c.id)].slice(0, 3);
     const out = ctx.createGain();
-    out.gain.value = 1;
+    out.gain.value = c.gain;
     if (menu) {
       // title screen warmth: a little low-mid body, the top end rolled off
       const body = ctx.createBiquadFilter();
-      body.type = 'lowshelf'; body.frequency.value = 260; body.gain.value = 3;
+      body.type = 'lowshelf'; body.frequency.value = 260; body.gain.value = 2;
       const soft = ctx.createBiquadFilter();
-      soft.type = 'lowpass'; soft.frequency.value = 3200; soft.Q.value = 0.5;
+      soft.type = 'lowpass'; soft.frequency.value = 4200; soft.Q.value = 0.5;
       out.connect(body).connect(soft).connect(this.musicBus);
     } else {
       out.connect(this.musicBus);
     }
     if (this.delay) this.delay.delayTime.setTargetAtTime(clamp(c.beat * 0.75, 0.25, 1.2), now, 0.3);
     this.piece = {
-      notes: c.notes, i: 0, t0: now + 0.2, end: now + 0.2 + c.len + 9, out,
+      id: c.id, gain: c.gain, notes: c.notes, i: 0, t0: now + 0.2, end: now + 0.2 + c.len + 9, out,
       env: menu ? 'menu' : this.musicCtx, fading: false, name: c.name, tonic: c.tonic, minor: c.minor,
       sampled: this.samples?.ready() ?? NONE,
       biome: menu ? undefined : this.musicBiome(),
     };
     return c.name;
+  }
+
+  /** Somewhere else now? A piece that belongs to the place you left bows out
+   *  once the new place has held for a while; one that fits anywhere stays. */
+  private checkPlace(now: number): void {
+    const place = this.musicCtx === 'surface' ? this.musicBiome() ?? '' : '';
+    if (place !== this.placeWant) { this.placeWant = place; this.placeSince = now; }
+    const p = this.piece;
+    if (!place || !p || p.fading || p.env !== 'surface' || now - this.placeSince < 22) return;
+    if (now - p.t0 < 30 || p.end - now < 30 || p.biome === place) return;
+    const env = this.musicEnv();
+    const fits = (['dawn', 'day', 'dusk', 'night'] as const).some((part) => suits(p.id, part === 'night' ? 'night' : env === 'creative' ? env : 'day', place, { part }))
+      || suits(p.id, 'day', place, { rain: true });
+    if (fits) { p.biome = place; return; }
+    this.fadePiece(9);
+    this.nextPieceAt = now + rand(9, 18);
+  }
+
+  /** The first time a new kind of country is entered, a few notes greet it. */
+  private greetPlace(now: number, label: string): void {
+    if (label !== this.greetWant) { this.greetWant = label; this.greetSince = now; return; }
+    if (now - this.greetSince < 5 || this.greeted.has(label)) return;
+    const first = this.greeted.size === 0; // where the world opened: nothing to announce
+    this.greeted.add(label);
+    if (first || label === 'river' || label === 'plains') return;
+    this.playStinger(GREETING[label] ?? 'discover', 100);
   }
 
   /** Fade the current piece out over `sec`; it keeps playing underneath
@@ -971,26 +1038,39 @@ export class AudioEngine extends Wildlife {
     const ctx = this.ctx;
     if (!ctx || !this.musicBus || !this.settings.music || this.settings.musicVol <= 0) return false;
     const now = ctx.currentTime;
-    if (now - (this.lastAt.get('sting:' + kind) ?? -1e9) < gap || now - (this.lastAt.get('sting') ?? -1e9) < 40) return false;
+    const urgent = kind === 'death' || kind === 'survived';
+    if (now - (this.lastAt.get('sting:' + kind) ?? -1e9) < gap || (!urgent && now - (this.lastAt.get('sting') ?? -1e9) < 40)) return false;
     this.lastAt.set('sting:' + kind, now);
     this.lastAt.set('sting', now);
-    const c = stinger(kind, (Math.random() * 2 ** 31) | 0, this.piece?.tonic);
+    const p = this.piece;
+    const c = stinger(kind, (Math.random() * 2 ** 31) | 0, p?.tonic);
     const t0 = now + 0.15;
     const sampled = this.samples?.ready() ?? NONE;
     for (const n of c.notes) this.note(n, t0 + n.t, this.musicBus, sampled);
-    const p = this.piece;
     if (p) {
       const g = p.out.gain;
       g.cancelScheduledValues(now);
       g.setValueAtTime(g.value, now);
-      g.linearRampToValueAtTime(0.45, now + 0.8);
-      g.setValueAtTime(0.45, t0 + c.len * 0.7);
-      g.linearRampToValueAtTime(1, t0 + c.len + 2.5);
+      g.linearRampToValueAtTime(0.35 * p.gain, now + 0.8);
+      g.setValueAtTime(0.35 * p.gain, t0 + c.len * 0.7);
+      g.linearRampToValueAtTime(p.gain, t0 + c.len + 2.5);
     } else if (this.nextPieceAt < t0 + c.len + 4) {
       this.nextPieceAt = t0 + c.len + rand(4, 10);
     }
     return true;
   }
+
+  /** Two effects also touch the music: dying silences it for a slow falling
+   *  figure, and an advancement is sung in the key of whatever is playing. */
+  override play(name: SfxName, vol = 1): void {
+    super.play(name, vol);
+    if (name === 'death') {
+      this.fadePiece(1.6);
+      if (this.ctx) this.nextPieceAt = this.ctx.currentTime + rand(25, 45);
+      this.playStinger('death', 6);
+    }
+  }
+  protected override songKey(): number { return this.piece?.tonic ?? 53; }
 
   /** Combat layer: a low pulse of toms and a tense cello ostinato in the key of
    *  the current piece, faded in by how hard you're being chased. */
@@ -1017,17 +1097,24 @@ export class AudioEngine extends Wildlife {
   private combatBarNotes(t: number, beat: number): void {
     const to = this.combatBus!;
     const k = (this.piece?.tonic ?? 50) - 12;
-    const hit = (b: number, m: number, v: number): void => this.note({ t: 0, i: 'tom', m, v, d: 0.4 }, t + b * beat, to);
-    hit(0, 36, 1);
-    hit(1.5, 40, 0.5);
-    hit(2, 38, 0.8);
-    hit(3, 43, 0.45);
-    if (this.combatBar % 2 === 1) hit(3.5, 40, 0.4);
-    if (this.combatBar % 4 === 3) hit(3.75, 33, 0.9);
-    const ost = [0, 0, 12, 0, 1, 0, 7, 0];
-    ost.forEach((o, i) => this.note({ t: 0, i: 'cello', m: k + o, v: i === 0 ? 0.55 : 0.36, d: beat * 0.32, p: -0.2 }, t + i * beat * 0.5, to));
-    if (this.threat > 0.5) {
-      for (const o of [24, 31, this.threat > 0.8 ? 25 : 36]) this.note({ t: 0, i: 'strings', m: k + o, v: 0.28, d: beat * 3.9, p: 0.25 }, t, to);
+    const bar = this.combatBar, hot = this.threat;
+    const put = (b: number, i: Inst, m: number, v: number, d = 0.4, p = 0): void =>
+      this.note({ t: 0, i, m, v: v * rand(0.92, 1.06), d, p }, t + b * beat + rand(0, 0.008), to);
+    // drums: a heartbeat at first, then four grooves in rotation with a fill every fourth bar
+    const groove = hot < 0.35 ? [[0, 36, 0.9], [0.5, 36, 0.4], [2, 36, 0.8], [2.5, 36, 0.35]]
+      : [[[0, 36, 1], [1.5, 41, 0.5], [2, 38, 0.8], [3, 43, 0.45]], [[0, 36, 1], [1, 43, 0.35], [1.5, 38, 0.6], [2.5, 36, 0.8], [3.5, 41, 0.45]],
+        [[0, 36, 1], [0.75, 41, 0.4], [1.5, 38, 0.6], [2.25, 41, 0.4], [3, 38, 0.8]]][bar % 3];
+    for (const [b, m, v] of groove) put(b, 'tom', m, v);
+    if (bar % 4 === 3 && hot >= 0.35) for (const [b, m, v] of [[3, 45, 0.5], [3.25, 43, 0.55], [3.5, 40, 0.65], [3.75, 36, 0.8]]) put(b, 'tom', m, v, 0.3, (3.4 - b) * 0.5);
+    if (hot > 0.3) for (const b of [1, 3]) put(b, 'frame', 50, 0.36, 0.3, 0.3);
+    // low strings circle the flat second
+    const ost = [[0, 0, 12, 0, 1, 0, 7, 0], [0, 0, 12, 0, 8, 0, 7, 1], [0, 12, 0, 1, 0, 12, 10, 8], [0, 0, 1, 0, 3, 1, 0, -2]][(bar >> 1) % 4];
+    if (hot > 0.18) ost.forEach((o, i) => put(i * 0.5, 'cello', k + o, i % 4 === 0 ? 0.52 : 0.33, beat * 0.32, -0.2));
+    // and when it is desperate, a chord that will not resolve over the top
+    if (hot > 0.5) {
+      const top = bar % 4 < 2 ? [24, 31, hot > 0.8 ? 25 : 36] : [24, 32, 37];
+      for (const o of top) put(0, 'strings', k + o, 0.28, beat * 3.9, 0.25);
+      if (hot > 0.75 && bar % 2 === 0) { put(0, 'horn', k + 12, 0.36, beat * 1.3, -0.1); put(1.5, 'horn', k + 13, 0.34, beat * 2, -0.1); }
     }
   }
 
@@ -1064,7 +1151,11 @@ export class AudioEngine extends Wildlife {
     }
     // dawn and dusk on the surface
     if ((env === 'day' || env === 'night') && want === 'surface') {
-      if (this.dayPart && env !== this.dayPart) this.playStinger(env === 'day' ? 'sunrise' : 'nightfall', 400);
+      if (this.dayPart && env !== this.dayPart) {
+        const lasted = this.nightSince >= 0 ? now - this.nightSince : 0;
+        this.playStinger(env === 'night' ? 'nightfall' : lasted > 150 && this.scape && !this.scape.creative ? 'survived' : 'sunrise', 300);
+      }
+      if (env === 'night') { if (this.nightSince < 0) this.nightSince = now; } else this.nightSince = -1;
       this.dayPart = env;
     }
     if (env !== this.env && this.sfxVerb && !this.scape) {
@@ -1074,6 +1165,7 @@ export class AudioEngine extends Wildlife {
     this.env = env;
     this.biome = biome;
     this.envAt = now;
+    this.checkPlace(now);
     this.pump();
 
     // Nether: a constant low rumble bed
@@ -1113,7 +1205,7 @@ export class AudioEngine extends Wildlife {
   private playFragment(env: MusicEnv): void {
     const ctx = this.ctx;
     if (!ctx || !this.musicBus) return;
-    const c = fragment(env, (Math.random() * 2 ** 31) | 0);
+    const c = fragment(env, (Math.random() * 2 ** 31) | 0, this.musicBiome());
     const t0 = ctx.currentTime + 0.1;
     const sampled = this.samples?.ready() ?? NONE;
     for (const n of c.notes) this.note(n, t0 + n.t, this.musicBus, sampled);
@@ -1121,8 +1213,10 @@ export class AudioEngine extends Wildlife {
 
   /** Probe the world around the player a few times a second and steer every
    *  ambience bed, the weather beds, the cave echo, the combat layer and the
-   *  place stingers from it. Call every frame while a world is running. */
-  listen(dt: number, world: ScapeWorld, player: ScapePlayer, mobs: readonly ScapeMob[], weather: ScapeWeather | null): void {
+   *  place stingers from it. `time` is the world clock (0..1, 0 = sunrise).
+   *  Call every frame while a world is running. */
+  listen(dt: number, world: ScapeWorld, player: ScapePlayer, mobs: readonly ScapeMob[], weather: ScapeWeather | null, time?: number): void {
+    this.time = time;
     if (!this.ctx || this.musicMode === 'menu') return;
     this.scapeT -= dt;
     if (this.scapeT > 0) return;
@@ -1271,6 +1365,8 @@ export class AudioEngine extends Wildlife {
       this.villageCue(s);
     }
 
+    if (!nether && !under && s.label) this.greetPlace(now, s.label);
+
     // --- peaks ---------------------------------------------------------------------
     if (!nether && !this.peakLatch && s.y > 118 && s.sky > 0.95) {
       this.peakLatch = true;
@@ -1282,8 +1378,8 @@ export class AudioEngine extends Wildlife {
     this.threat += (s.threat - this.threat) * (s.threat > this.threat ? 0.4 : 0.07);
     if (this.threat < 0.01) this.threat = 0;
     const p = this.piece;
-    if (p && this.threat > 0.05) { p.out.gain.setTargetAtTime(1 - 0.45 * this.threat, now, 1.2); this.ducked = true; }
-    else if (p && this.ducked && this.threat === 0) { p.out.gain.setTargetAtTime(1, now, 2); this.ducked = false; }
+    if (p && this.threat > 0.05) { p.out.gain.setTargetAtTime(p.gain * (1 - 0.6 * this.threat), now, 1.2); this.ducked = true; }
+    else if (p && this.ducked && this.threat === 0) { p.out.gain.setTargetAtTime(p.gain, now, 2); this.ducked = false; }
 
     this.reapBeds(now);
   }

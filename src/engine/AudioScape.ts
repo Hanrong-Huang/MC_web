@@ -13,7 +13,7 @@ export interface ScapeWorld {
   getBlock(x: number, y: number, z: number): number;
   skyLight(x: number, y: number, z: number): number;
   waterLevels?: Map<string, number>;
-  generator: { biomeAt(x: number, z: number): string };
+  generator: { biomeAt(x: number, z: number): string; biomeLabel?(x: number, z: number): string };
 }
 export interface ScapePlayer {
   pos: { x: number; y: number; z: number };
@@ -31,6 +31,10 @@ export interface Scape {
   dim: 'overworld' | 'nether';
   y: number;
   biome: string;
+  /** the finer biome name (generator.biomeLabel) */
+  label: string;
+  /** crystal and amethyst close by, 0..1 */
+  crystal: number;
   /** sky light at the head, 0 (buried) .. 1 (open sky) */
   sky: number;
   /** below the surface with no daylight reaching you */
@@ -150,6 +154,8 @@ export function probeScape(w: ScapeWorld, p: ScapePlayer, mobs: readonly ScapeMo
     dim: nether ? 'nether' : 'overworld',
     y: hy,
     biome,
+    label: nether ? '' : w.generator.biomeLabel?.(bx, bz) ?? biome,
+    crystal: 0,
     sky,
     underground: !nether && sky < 0.5 && hy < 60,
     roof,

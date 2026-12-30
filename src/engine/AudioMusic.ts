@@ -123,6 +123,15 @@ export function suits(id: string, env: MusicEnv, biome: MusicBiomeKey | undefine
   return (poolFor(env, biome, o)[id] ?? 0) > 0;
 }
 
+/** Level trims in dB, from offline loudness measurements: written pieces land
+ *  at about -31 LUFS at the default volume, the dark ones a little under. */
+const LEVEL: Record<string, number> = {
+  above: 4.3, amber: 4.2, bamboo: 5.9, blue: 5.4, canopy: 3.9, clouds: 6.4, dawn: 6.0, embers: 5.1, geode: 5.2, grass: 4.1,
+  grove: 3.5, gutters: 5.3, hollow: 7.5, home: 1.5, karst: 5.4, lamps: 4.1, lightless: 5.8, marsh: 5.5, mirage: 3.9, moth: 4.3,
+  'nether:basalt': 5.5, 'nether:crimson': 7.4, 'nether:soul': 6.8, 'nether:warped': 6.4, 'nether:wastes': 4.6, petals: 5.3,
+  rain: 4.3, snow: 6.5, spore: 3.8, stars: 4.9, tide: 3.1, tinker: 4.1, village: 4.4, wander: 3.4, whale: 4.9,
+};
+
 /** Choose and perform a piece for the mood. Deterministic for a given seed. */
 export function compose(env: MusicEnv, biome: MusicBiomeKey | undefined, seed: number, opts: ComposeOpts = {}): Composition {
   const r = rng(seed ^ 0x9e37);
@@ -139,9 +148,11 @@ export function compose(env: MusicEnv, biome: MusicBiomeKey | undefined, seed: n
     id = fresh[fresh.length - 1][0];
     for (const [k, w] of fresh) { x -= w; if (x <= 0) { id = k; break; } }
   }
-  if (id === 'hollow' || id === 'lightless') return caveMusic(seed, id === 'hollow' ? 0.2 : 0.9);
-  if (id.startsWith('nether')) return netherMusic(seed, biome);
-  return perform(PIECES[id], seed, { slow: env === 'cave' && id === 'embers' ? 0.9 : 1 });
+  const c = id === 'hollow' || id === 'lightless' ? caveMusic(seed, id === 'hollow' ? 0.2 : 0.9)
+    : id.startsWith('nether') ? netherMusic(seed, biome)
+      : perform(PIECES[id], seed, { slow: env === 'cave' && id === 'embers' ? 0.9 : 1 });
+  c.gain = Math.pow(10, (LEVEL[c.id] ?? 3) / 20);
+  return c;
 }
 
 /** A few-note gesture for the long silences between pieces. */

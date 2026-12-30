@@ -29,7 +29,7 @@ function field(seed: number, scale: string, lo: number, hi: number): Field {
 }
 const done = (f: Field, id: string, name: string, len: number, beat: number): Composition => {
   f.notes.sort((a, b) => a.t - b.t);
-  return { id, name, notes: f.notes, len, beat, tonic: 48 + mod12(f.tonic), minor: f.sc[2] === 3, bars: f.bars };
+  return { id, name, notes: f.notes, len, beat, tonic: 48 + mod12(f.tonic), minor: f.sc[2] === 3, gain: 1, bars: f.bars };
 };
 const wide = (r: Rng, w = 0.8): number => (r() * 2 - 1) * w;
 
@@ -42,8 +42,8 @@ export function caveMusic(seed: number, depth: number): Composition {
   const span = 13;                                  // seconds per harmony
   const roots = pick(r, deep ? [[0, 1, 0, 5, 1, 0], [0, 3, 1, 0, 6, 0]] : [[0, 5, 3, 0, 6, 0], [0, 3, 5, 2, 6, 0], [0, 6, 3, 5, 4, 0]]);
   const len = roots.length * span * 2;
-  put(0, 'drone', f.tonic - 12, 0.5, len + 4);
-  if (deep) put(6, 'drone', f.tonic - 5, 0.24, len - 8);
+  put(0, 'drone', f.tonic - 12, 0.27, len + 4);
+  if (deep) put(6, 'drone', f.tonic - 5, 0.16, len - 8);
   let quoted = false;
   for (let k = 0; k < roots.length * 2; k++) {
     const t = k * span;
@@ -89,8 +89,8 @@ export function netherMusic(seed: number, region: string | undefined): Compositi
   const prog = pick(r, g === 'warped' ? [[0, 1, 0, 4], [0, 1, 2, 1]] : g === 'soul' ? [[0, 5, 3, 4], [0, 3, 6, 0]] : [[0, 1, 0, 5], [0, 1, 6, 0], [0, 0, 1, 0]]);
   const n = 28;
   const len = n * bar;
-  put(0, 'drone', f.tonic - 12, g === 'soul' || g === 'warped' ? 0.38 : 0.6, len + 2);
-  put(3, 'drone', f.tonic - 5, 0.22, len - 6);
+  put(0, 'drone', f.tonic - 12, g === 'soul' || g === 'warped' ? 0.24 : 0.34, len + 2);
+  put(3, 'drone', f.tonic - 5, 0.16, len - 6);
   for (let b = 0; b < n; b++) {
     const t = b * bar;
     const root = prog[(b >> 1) % 4];
@@ -106,7 +106,7 @@ export function netherMusic(seed: number, region: string | undefined): Compositi
       case 'crimson': {
         // drums a long way off, closing in, and a cello that circles the flat second
         if (b >= 4 && b < n - 2) {
-          put(t, 'tom', f.tonic - 14, 0.42 * arc + 0.12, 1);
+          put(t, 'tom', f.tonic - 14, 0.36 * arc + 0.1, 1);
           if (b % 2) { put(t + beat * 1.5, 'tom', f.tonic - 9, 0.26 * arc, 1, -0.2); put(t + beat * 3, 'tom', f.tonic - 12, 0.32 * arc, 1, 0.2); }
           if (b % 4 === 3) put(t + beat * 3.5, 'frame', 45, 0.3 * arc, 0.4, 0.3);
         }
