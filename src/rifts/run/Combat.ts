@@ -43,6 +43,9 @@ export class Combat {
     this.swing();
   }
 
+  /** how far the arm gets, for the size of the body */
+  private arm(): number { return 0.35 + 0.65 * this.run.player.size; }
+
   private power(): number {
     const p = this.run.player, s = p.inventory.getSelected(), sharp = enchLevel(s, 'sharpness'), might = p.effects.get('strength');
     return Math.max(5, attackDamage(p.heldId())) + (sharp > 0 ? 0.5 * sharp + 0.5 : 0) + (might ? 3 * (might.amp + 1) : 0);
@@ -52,7 +55,7 @@ export class Combat {
     const run = this.run, p = run.player;
     run.host.renderer.triggerSwing();
     // coming down on them: strike when you land
-    if (!p.onGround && !p.flying && p.vel.y < -3 && !this.slam && this.over()) {
+    if (!p.onGround && !p.flying && p.size === 1 && p.vel.y < -3 && !this.slam && this.over()) {
       this.slam = true;
       p.vel.y = Math.min(p.vel.y, -24);
       p.softFall();
@@ -64,7 +67,7 @@ export class Combat {
     const s = STEP[this.step], d = p.aimDir(), y = p.pos.y + p.eyeHeight(), third = this.step === 2;
     let n = 0;
     for (const a of run.actors.list) {
-      if (a.dead || !this.reaches(a, p.pos.x, y, p.pos.z, d, s.reach, s.arc)) continue;
+      if (a.dead || !this.reaches(a, p.pos.x, y, p.pos.z, d, s.reach * this.arm(), s.arc)) continue;
       if (run.actors.hit(a, { dmg: this.power() * s.dmg, x: p.pos.x, z: p.pos.z, push: s.push, lift: s.lift, heavy: third, from: 'swing' })) { n++; this.spark(a, third); }
     }
     this.arcOf(third, d);
@@ -102,7 +105,7 @@ export class Combat {
   }
 
   private land(): void {
-    const run = this.run, p = run.player, y = p.up > 0 ? p.pos.y : p.pos.y + 1.8;
+    const run = this.run, p = run.player, y = p.up > 0 ? p.pos.y : p.pos.y + p.box.h;
     this.slam = false;
     let n = 0;
     for (const a of run.actors.list) {
@@ -126,7 +129,7 @@ export class Combat {
   /** The bright cut a swing leaves in the air. */
   private arcOf(wide: boolean, d: { x: number; y: number; z: number }): void {
     if (reducedMotion()) return;
-    const p = this.run.player, y = p.pos.y + p.eyeHeight() - 0.15 * p.up, r = wide ? 2.3 : 1.9, side = this.step === 1 ? -1 : 1;
+    const p = this.run.player, y = p.pos.y + p.eyeHeight() - 0.15 * p.up, r = (wide ? 2.3 : 1.9) * this.arm(), side = this.step === 1 ? -1 : 1;
     const yaw = Math.atan2(d.x, d.z), n = wide ? 18 : 10, span = wide ? 2.2 : 1.3;
     for (let i = 0; i < n; i++) {
       const k = i / (n - 1) - 0.5, u = yaw + k * span * side, up = wide ? 0 : -k * 0.9 * side * p.up;
@@ -161,7 +164,7 @@ export class Combat {
   /** Someone in front to go on hitting. */
   near(reach = 4): boolean {
     const p = this.run.player, d = p.aimDir(), y = p.pos.y + p.eyeHeight();
-    return this.run.actors.list.some((a) => !a.dead && this.reaches(a, p.pos.x, y, p.pos.z, d, reach, 0.3));
+    return this.run.actors.list.some((a) => !a.dead && this.reaches(a, p.pos.x, y, p.pos.z, d, reach * this.arm(), 0.3));
   }
 
   reset(): void { this.step = 0; this.wait = 0; this.queued = 0; this.combo = 0; this.slam = false; this.stop = 0; }

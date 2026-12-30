@@ -360,9 +360,9 @@ export class Game {
       pistonFront: (x, y, z) => this.getFacingVector(this.world.pistonFacings.get(`${x},${y},${z}`) ?? 2),
       igniteTnt: (x, y, z) => { this.world.setBlock(x, y, z, B.AIR); this.entities.spawnTnt(x, y, z); },
       plateOccupied: (x, y, z, mobsOnly) => {
-        const p = this.player.pos;
-        const playerOn = !this.player.dead && p.x + 0.3 > x && p.x - 0.3 < x + 1 && p.y + 1.8 > y && p.y < y + 0.5 &&
-          p.z + 0.3 > z && p.z - 0.3 < z + 1;
+        const p = this.player.pos, b = this.player.box;
+        const playerOn = !this.player.dead && p.x + b.w / 2 > x && p.x - b.w / 2 < x + 1 && p.y + b.h > y && p.y < y + 0.5 &&
+          p.z + b.w / 2 > z && p.z - b.w / 2 < z + 1;
         return playerOn || this.entities.anyEntityOnBlock(x, y, z, mobsOnly);
       },
       sound: (name, x, y, z) => {
@@ -3738,7 +3738,7 @@ export class Game {
 
     // whoever stands where a block is about to be goes ahead of it
     const pushPos = (px: number, py: number, pz: number): void => {
-      this.shove(this.player.pos, 0.6, 1.8, px, py, pz, dx, dy, dz);
+      this.shove(this.player.pos, this.player.box.w, this.player.box.h, px, py, pz, dx, dy, dz);
       for (const mob of this.entities.entities) {
         if (this.entities.isMob(mob)) this.shove(mob.pos, mob.box.w, mob.box.h, px, py, pz, dx, dy, dz);
       }
@@ -3786,7 +3786,7 @@ export class Game {
         const pullX = x + 2 * dx, pullY = y + 2 * dy, pullZ = z + 2 * dz;
         const pullId = this.world.getBlock(pullX, pullY, pullZ);
         if (pullId !== B.AIR && def(pullId).solid && !DOOR_LOWERS.has(pullId) && !DOOR_UPPERS.has(pullId) && pullId !== B.BED && pullId !== B.BED_HEAD && pullId !== B.BEDROCK && pullId !== B.OBSIDIAN && pullId !== B.PORTAL && pullId !== B.FURNACE && pullId !== B.FURNACE_LIT && pullId !== B.CHEST && pullId !== B.CHEST_LOOT && pullId !== B.BARREL) {
-          this.shove(this.player.pos, 0.6, 1.8, headX, headY, headZ, -dx, -dy, -dz);
+          this.shove(this.player.pos, this.player.box.w, this.player.box.h, headX, headY, headZ, -dx, -dy, -dz);
           const meta = this.world.bedFacings.get(`${pullX},${pullY},${pullZ}`), gate = this.world.doorStates.get(`${pullX},${pullY},${pullZ}`);
           this.world.setBlock(headX, headY, headZ, pullId);
           if (META_BLOCKS.has(pullId) && meta !== undefined) this.world.bedFacings.set(`${headX},${headY},${headZ}`, meta);

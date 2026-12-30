@@ -250,7 +250,7 @@ export class MobBrain {
     if ((e.kind === 'dolphin' || flee) && random() < dt * 5) waterFX.bubbles(e.pos.x, e.pos.y + e.box.h, e.pos.z, 1);
     // a jellyfish brushes you with its stingers
     if (e.kind === 'jellyfish' && e.attackCooldown <= 0 && !p.dead && p.mode === 'survival' &&
-      hypot(p.pos.x - e.pos.x, p.pos.z - e.pos.z) < 0.85 && p.pos.y + 1.8 > e.pos.y - 0.7 && p.pos.y < e.pos.y + e.box.h) {
+      hypot(p.pos.x - e.pos.x, p.pos.z - e.pos.z) < 0.85 && p.pos.y + p.box.h > e.pos.y - 0.7 && p.pos.y < e.pos.y + e.box.h) {
       e.attackCooldown = 1.6;
       p.damage(1, e, 'Stung by a Jellyfish');
     }

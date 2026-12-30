@@ -16,7 +16,7 @@ import { Renderer } from './Renderer';
 import { AudioEngine } from './Audio';
 import { RIFT } from '../rifts/ids';
 import { hopMirrored, moveMirrored, type PlayerRules } from '../rifts/gravity';
-import { moveEntity, hasSupport, overlapsAny, wayOut, inWater, inLava, fluidPush, eyeInWater, boxIntersectsBlock, canHopUp, Vec3 } from './Physics';
+import { moveEntity, hasSupport, overlapsAny, wayOut, inWater, inLava, fluidPush, eyeInWater, boxIntersectsBlock, canHopUp, Vec3, type EntBox } from './Physics';
 import { waterFX } from './WaterFX';
 import {
   B, I, def, hasDef, breakTime, attackDamage, isSolid, canHarvest, FLOOR_BLOCKS, SELF_STACKING, mobLabel,
@@ -64,10 +64,12 @@ const TERMINAL = 78;
 const EYE_HEIGHT = 1.62;
 const EYE_SNEAK = 1.4;
 const REACH = 4.5;
+/** speed, jump, weight and fastest fall at size 1 */
+const GAIT = { speed: 1, jump: 1, weight: 1, fall: TERMINAL };
 /** where a boat lets you out: the nearest bank within two blocks */
 const SHORE: [number, number, number][] = [];
 for (const r of [1, 2]) for (const dy of [1, 0]) for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) if (Math.max(Math.abs(dx), Math.abs(dz)) === r) SHORE.push([dx, dy, dz]);
-const BOX = { w: 0.6, h: 1.8 };
+const BOX: EntBox = { w: 0.6, h: 1.8 };
 /** a raised shield takes this long to come up before it starts blocking */
 const SHIELD_RAISE = 0.25;
 /** vanilla hurt-immunity window: repeat hits inside it only land the excess */
@@ -303,17 +305,41 @@ export class Player {
   /** 1 on the ground, -1 while a rift has turned gravity over. `pos` stays the
    *  low end of the body; `vel.y` counts away from the feet. */
   up: 1 | -1 = 1;
+  /** the body itself: 1.8 blocks tall, unless a rift has made it smaller */
+  box: EntBox = BOX;
+  /** size of the body, 1 = as ever (see resize) */
+  size = 1;
+  /** how the body moves at this size: speed, jump, weight, fastest fall */
+  private gait = GAIT;
   /** the rules of the rift the player is in (src/rifts), else null */
   rules: PlayerRules | null = null;
   /** the row of blocks `d` under the soles, whichever way they point */
-  below(d: number): number { return Math.floor(this.up > 0 ? this.pos.y - d : this.pos.y + BOX.h + d); }
+  below(d: number): number { return Math.floor(this.up > 0 ? this.pos.y - d : this.pos.y + this.box.h + d); }
 
   init(deps: PlayerDeps): void {
     this.deps = deps;
   }
 
+  /** Become `size` times as tall (1 = as ever), feet or, on a ceiling, soles
+   *  where they are. Whoever calls it has looked whether there is room. */
+  resize(size: number): void {
+    if (size === this.size) return;
+    const h = this.box.h;
+    this.size = size;
+    this.box = size === 1 ? BOX : { w: Math.max(0.24, BOX.w * size), h: BOX.h * size, step: 0.6 * size + 0.05 };
+    if (this.up < 0) this.pos.y += h - this.box.h;
+    // (small things are quick for their size, jump as high as they are long
+    //  several times over, and hang in the air)
+    const s = 1 - size;
+    this.gait = size === 1 ? GAIT : { speed: 1 - 0.28 * s, jump: 1 - 0.36 * s, weight: 1 - 0.68 * s, fall: size < 0.6 ? 7 : TERMINAL };
+    this.fallDist = 0;
+  }
+
+  /** how far the hand gets */
+  private reach(): number { return this.size === 1 ? REACH : 1.5 + 3 * this.size; }
+
   eyeHeight(): number {
-    return this.up > 0 ? this.eyeNow : BOX.h - this.eyeNow;
+    return this.up > 0 ? this.eyeNow : this.box.h - this.eyeNow;
   }
 
   lookDir(): Vec3 {
@@ -352,7 +378,7 @@ export class Player {
   /** The mob or cart a ray hits before any block, within melee reach. */
   aimedEntity(dir: Vec3 = this.aimDir()): Entity | null {
     const ey = this.pos.y + this.eyeHeight();
-    const block = this.deps.world.raycast(this.pos.x, ey, this.pos.z, dir.x, dir.y, dir.z, REACH);
+    const block = this.deps.world.raycast(this.pos.x, ey, this.pos.z, dir.x, dir.y, dir.z, this.reach());
     const bd = block?.dist ?? Infinity;
     const ent = this.deps.entities;
     const m = ent.raycastMobs(this.pos.x, ey, this.pos.z, dir.x, dir.y, dir.z, 3.5);
@@ -553,7 +579,7 @@ export class Player {
     let t = this.target;
     if (this.deps.input.aimNDC) {
       const d = this.aimDir();
-      t = this.deps.world.raycast(this.pos.x, this.pos.y + this.eyeHeight(), this.pos.z, d.x, d.y, d.z, REACH);
+      t = this.deps.world.raycast(this.pos.x, this.pos.y + this.eyeHeight(), this.pos.z, d.x, d.y, d.z, this.reach());
     }
     if (!t) return;
     const id = pickItemFor(t.id);
@@ -622,7 +648,7 @@ export class Player {
     this.scoping = useHeld && heldNow === I.SPYGLASS;
 
     this.shakeT = Math.max(0, this.shakeT - dt);
-    this.eyeNow = damp(this.eyeNow, this.riding ? this.seatEye() : this.sneaking ? EYE_SNEAK : EYE_HEIGHT, 18, dt);
+    this.eyeNow = damp(this.eyeNow, this.riding ? this.seatEye() : this.size * (this.sneaking ? EYE_SNEAK : EYE_HEIGHT), 18, dt);
     // the land here isn't loaded yet (a fast glide on a slow phone): hang on
     // for it rather than fall through a world that isn't there
     if (!world.getChunk(Math.floor(this.pos.x / 16), Math.floor(this.pos.z / 16))?.ready && !this.dead) {
@@ -668,15 +694,15 @@ export class Player {
       this.sprinting = true;
     }
 
-    const wasInWater = inWater(world, this.pos, BOX);
-    const wasInLava = !wasInWater && inLava(world, this.pos, BOX);
+    const wasInWater = inWater(world, this.pos, this.box);
+    const wasInLava = !wasInWater && inLava(world, this.pos, this.box);
     this.swimming = wasInWater;
     // vanilla fluid pushing: currents carry you downstream (and down a
     // waterfall); lava pushes too, but barely
     let pushX = 0, pushY = 0, pushZ = 0;
     if (!this.flying && (wasInWater || wasInLava)) {
       const fluid = wasInWater ? B.WATER : B.LAVA;
-      if (fluidPush(world, fluid, this.pos, BOX, FLOW)) {
+      if (fluidPush(world, fluid, this.pos, this.box, FLOW)) {
         const k = wasInWater ? WATER_PUSH : this.deps.world.dimension === 'nether' ? WATER_PUSH * 0.5 : WATER_PUSH * 0.17;
         pushX = FLOW.x * k; pushY = FLOW.y * k; pushZ = FLOW.z * k;
       }
@@ -684,8 +710,8 @@ export class Player {
     // ladder check: scan the body column for a ladder block
     this.onLadder = false;
     if (!this.flying) {
-      const hw = BOX.w / 2;
-      for (let by = Math.floor(this.pos.y); by <= Math.floor(this.pos.y + BOX.h); by++) {
+      const hw = this.box.w / 2;
+      for (let by = Math.floor(this.pos.y); by <= Math.floor(this.pos.y + this.box.h); by++) {
         for (let bz = Math.floor(this.pos.z - hw); bz <= Math.floor(this.pos.z + hw); bz++) {
           for (let bx = Math.floor(this.pos.x - hw); bx <= Math.floor(this.pos.x + hw); bx++) {
             const cid = world.getBlock(bx, by, bz);
@@ -718,6 +744,7 @@ export class Player {
     else if (this.sneaking) speed = SNEAK_SPEED;
     else if (this.sprinting) speed = SPRINT_SPEED;
     else speed = WALK_SPEED;
+    if (!this.flying) speed *= this.gait.speed;
     if (wasInWater && !this.flying) speed *= 0.5;
     if (wasInLava && !this.flying) speed *= 0.3;
     if ((this.blocking || this.scoping) && !this.flying) speed *= 0.3;
@@ -795,28 +822,29 @@ export class Player {
       this.fallDist = 0;
       // no fall damage while on a ladder
     } else {
-      this.vel.y -= GRAVITY * dt;
-      if (this.vel.y < -TERMINAL) this.vel.y = -TERMINAL;
+      this.vel.y -= GRAVITY * this.gait.weight * dt;
+      if (this.vel.y < -this.gait.fall) this.vel.y = -this.gait.fall;
       // a ray that is along with you spreads itself over a long fall
       if (this.fallDist > 3 && this.vel.y < -SINK + 0.1 && !this.sneaking && !this.rules && this.deps.entities.pets.ray.sinks()) {
-        const v = this.vel.y + GRAVITY * dt; // (it carries your weight)
+        const v = this.vel.y + GRAVITY * this.gait.weight * dt; // (it carries your weight)
         this.vel.y = v + (-SINK - v) * share60(6, dt);
         if (v > -SINK - 2) this.fallDist = 3.01;
       }
       // the way covered is that of the mean speed, so a jump is just as high
       // at 20 frames a second as at 144 (at 15 it no longer cleared a block)
-      half = GRAVITY * dt / 2;
+      half = GRAVITY * this.gait.weight * dt / 2;
       if (space && this.onGround) {
         const leap = this.effects.get('jump_boost');
         this.vel.y = leap ? Math.sqrt(2 * GRAVITY * (1.25 + 0.55 * (leap.amp + 1))) : JUMP_VELOCITY;
-        this.vel.y -= GRAVITY * dt;
+        this.vel.y *= this.gait.jump;
+        this.vel.y -= GRAVITY * this.gait.weight * dt;
         this.deps.audio.play('jump');
         this.onGround = false;
         this.addExhaustion(this.sprinting ? 0.2 : 0.05);
         // sprint-jump: a forward shove along the facing direction (vanilla +0.2 b/tick)
         if (this.sprinting) {
-          this.vel.x += -Math.sin(this.yaw) * 2.2;
-          this.vel.z += -Math.cos(this.yaw) * 2.2;
+          this.vel.x += -Math.sin(this.yaw) * 2.2 * this.gait.speed;
+          this.vel.z += -Math.cos(this.yaw) * 2.2 * this.gait.speed;
         }
       }
     }
@@ -827,7 +855,7 @@ export class Player {
     const preVy = this.vel.y; // impact speed for a splash (collision zeroes it)
     const y0 = this.pos.y;
     this.vel.y += half;
-    const res = (this.up > 0 ? moveEntity : moveMirrored)(world, this.pos, this.vel, dt, BOX, this.sneaking, wasOnGround);
+    const res = (this.up > 0 ? moveEntity : moveMirrored)(world, this.pos, this.vel, dt, this.box, this.sneaking, wasOnGround);
     if (!res.hitY) this.vel.y -= half;
     const rose = (this.pos.y - y0) * this.up;
     if (wasOnGround && res.onGround && rose > 0.05 && rose < 1.1) this.view.step += rose; // up a slab or a stair, or lifted by what fell at your feet
@@ -836,14 +864,14 @@ export class Player {
     if (this.gliding && (res.hitX || res.hitZ) && glideSpeed > 9 && this.mode === 'survival') {
       this.damage(Math.max(1, Math.floor((glideSpeed - 9) * 0.6)), undefined, 'Experienced kinetic energy');
     }
-    const inWaterNow = inWater(world, this.pos, BOX);
+    const inWaterNow = inWater(world, this.pos, this.box);
     // touching water cancels accumulated fall distance (no fall damage into water)
     if (inWaterNow) this.fallDist = 0;
     this.updateWaterFx(dt, inWaterNow, preVy);
     // climb out of water: swimming into a 1-block ledge hops you up onto it (so you
     // don't get stuck bobbing), and holding jump against any wall pushes upward.
     if ((wasInWater || wasInLava) && (res.hitX || res.hitZ)) {
-      if (this.canStepUp(world, wx, wz)) this.vel.y = Math.max(this.vel.y, JUMP_VELOCITY);
+      if (this.canStepUp(world, wx, wz)) this.vel.y = Math.max(this.vel.y, JUMP_VELOCITY * this.gait.jump);
       else if (space) this.vel.y = Math.max(this.vel.y, 5.0);
     }
     this.onGround = res.onGround;
@@ -853,13 +881,13 @@ export class Player {
     // players don't have to tap jump for every ledge (matches Minecraft mobile)
     if (input.touchActive && getControls().autoJump && this.onGround && !this.flying && !this.sneaking &&
         (res.hitX || res.hitZ) && (wx !== 0 || wz !== 0) && this.canStepUp(world, wx, wz)) {
-      this.vel.y = JUMP_VELOCITY;
+      this.vel.y = JUMP_VELOCITY * this.gait.jump;
       this.onGround = false;
     }
 
     // fall damage + landing dust on hard impacts
     if (!this.flying && !wasInWater && !inWaterNow && !wasInLava) {
-      if (rose < 0) this.fallDist -= rose;
+      if (rose < 0) this.fallDist = this.gait.fall < 10 ? 0 : this.fallDist - rose; // (what floats down lands softly)
       if (this.onGround && this.fallDist > 0) {
         if (this.fallDist > 2.5) {
           const below = world.getBlock(Math.floor(this.pos.x), this.below(0.5), Math.floor(this.pos.z));
@@ -903,9 +931,9 @@ export class Player {
     // cactus contact damage
     this.cactusT -= dt;
     if (this.mode === 'survival' && this.cactusT <= 0) {
-      const hw = BOX.w / 2 + 0.08;
+      const hw = this.box.w / 2 + 0.08;
       const x0 = Math.floor(this.pos.x - hw), x1 = Math.floor(this.pos.x + hw);
-      const y0 = Math.floor(this.pos.y - 0.08), y1 = Math.floor(this.pos.y + BOX.h);
+      const y0 = Math.floor(this.pos.y - 0.08), y1 = Math.floor(this.pos.y + this.box.h);
       const z0 = Math.floor(this.pos.z - hw), z1 = Math.floor(this.pos.z + hw);
       outer:
       for (let by = y0; by <= y1; by++) {
@@ -924,9 +952,9 @@ export class Player {
     // lava contact: heavy damage over time + fire particles
     this.lavaT -= dt;
     if (this.mode === 'survival' && this.lavaT <= 0) {
-      const hw = BOX.w / 2;
+      const hw = this.box.w / 2;
       const x0 = Math.floor(this.pos.x - hw), x1 = Math.floor(this.pos.x + hw);
-      const y0 = Math.floor(this.pos.y), y1 = Math.floor(this.pos.y + BOX.h);
+      const y0 = Math.floor(this.pos.y), y1 = Math.floor(this.pos.y + this.box.h);
       const z0 = Math.floor(this.pos.z - hw), z1 = Math.floor(this.pos.z + hw);
       let inLava = false, inFire = false;
       for (let by = y0; by <= y1 && !inLava; by++) {
@@ -981,9 +1009,9 @@ export class Player {
       this.portalCooldown -= dt;
     } else {
       scanned = true;
-      const hw = BOX.w / 2;
+      const hw = this.box.w / 2;
       const x0 = Math.floor(this.pos.x - hw), x1 = Math.floor(this.pos.x + hw);
-      const y0 = Math.floor(this.pos.y), y1 = Math.floor(this.pos.y + BOX.h);
+      const y0 = Math.floor(this.pos.y), y1 = Math.floor(this.pos.y + this.box.h);
       const z0 = Math.floor(this.pos.z - hw), z1 = Math.floor(this.pos.z + hw);
       for (let by = y0; by <= y1 && !inPortal; by++) {
         for (let bz = z0; bz <= z1 && !inPortal; bz++) {
@@ -1055,8 +1083,8 @@ export class Player {
    *  under a beam: step to the nearest free place, the view glides along. */
   private freeBody(): void {
     const world = this.deps.world;
-    if (!overlapsAny(world, this.pos, BOX)) return;
-    const to = wayOut(world, this.pos, BOX);
+    if (!overlapsAny(world, this.pos, this.box)) return;
+    const to = wayOut(world, this.pos, this.box);
     if (!to) return;
     if (Math.abs(to.x - this.pos.x) + Math.abs(to.y - this.pos.y) + Math.abs(to.z - this.pos.z) > 0.15) this.view.glide = true;
     this.pos = to;
@@ -1141,7 +1169,7 @@ export class Player {
 
   /** Is there a single-block ledge in the wish direction we can hop onto? */
   private canStepUp(world: World, wx: number, wz: number): boolean {
-    return this.up > 0 ? canHopUp(world, this.pos, BOX, wx, wz, 1.25) : hopMirrored(world, this.pos, BOX, wx, wz, 1.25);
+    return this.up > 0 ? canHopUp(world, this.pos, this.box, wx, wz, 1.25) : hopMirrored(world, this.pos, this.box, wx, wz, 1.25);
   }
 
   // --- horse riding ----------------------------------------------------------
@@ -1384,7 +1412,7 @@ export class Player {
     if (this.deps.input.aimOff) { this.target = null; return; }
     const d = this.aimDir();
     const ey = this.pos.y + this.eyeHeight();
-    this.target = this.deps.world.raycast(this.pos.x, ey, this.pos.z, d.x, d.y, d.z, REACH);
+    this.target = this.deps.world.raycast(this.pos.x, ey, this.pos.z, d.x, d.y, d.z, this.reach());
   }
 
   private updateBreaking(dt: number): void {
@@ -2441,7 +2469,7 @@ export class Player {
         return (free(e) || e === B.WATER) && isSolid(world.getBlock(bx, by - 1, bz));
       };
       if (!freeCell(fx, fy, fz) || !freeCell(hx, fy, hz)) return;
-      if (boxIntersectsBlock(this.pos, BOX, fx, fy, fz) || boxIntersectsBlock(this.pos, BOX, hx, fy, hz)) return;
+      if (boxIntersectsBlock(this.pos, this.box, fx, fy, fz) || boxIntersectsBlock(this.pos, this.box, hx, fy, hz)) return;
       world.setBlock(fx, fy, fz, B.BED);
       world.setBlock(hx, fy, hz, B.BED_HEAD);
       world.bedFacings.set(`${fx},${fy},${fz}`, facing);
@@ -2575,7 +2603,7 @@ export class Player {
       world.doorStates.set(`${px},${py},${pz}`, { facing: tf as DoorFacing, open: false, top });
     }
     // never place inside the player's own hitbox (solid blocks only)
-    if (isSolid(placeId) && boxIntersectsBlock(this.pos, BOX, px, py, pz)) return;
+    if (isSolid(placeId) && boxIntersectsBlock(this.pos, this.box, px, py, pz)) return;
     if (isSolid(placeId) && this.deps.entities.anyMobIntersecting(px, py, pz)) return;
 
     const pkey = `${px},${py},${pz}`;
@@ -2895,7 +2923,7 @@ export class Player {
   private mergeSlab(x: number, y: number, z: number, slab: number): void {
     const world = this.deps.world;
     const full = slabFullBlock(slab);
-    if (isSolid(full) && boxIntersectsBlock(this.pos, BOX, x, y, z)) return;
+    if (isSolid(full) && boxIntersectsBlock(this.pos, this.box, x, y, z)) return;
     world.bedFacings.delete(`${x},${y},${z}`);
     if (!world.setBlock(x, y, z, full)) return;
     this.placeCooldown = 0.22;

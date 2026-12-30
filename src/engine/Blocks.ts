@@ -3,6 +3,7 @@
 import { MOB_ITEMS, MOB_LABELS, NEW_CAPTURABLE } from './mobs/kinds';
 import { PET_ITEMS } from './pets/items';
 import { defineNether } from './nether/blocks';
+import { defineGiant } from '../rifts/giant/blocks';
 
 export enum B {
   AIR = 0,
@@ -2793,3 +2794,5 @@ if (WIDE_BLOCKS.some((id) => !doorHalves.has(id) && !PLACEABLE.includes(id))) th
 
 // the tide lands (nether/blocks.ts, ids 700-749)
 defineNether({ block: blockDef, item: itemDef, opaque: OPAQUE_LUT, occlude: OCCLUDE_LUT, cross: CROSS_BLOCKS, floor: FLOOR_BLOCKS, lights: WIDE_LIGHTS, placeable: PLACEABLE, creative: CREATIVE_ITEMS, quartz: I.QUARTZ, nugget: I.GOLD_NUGGET });
+// what the giant's room is made of (rifts/giant/blocks.ts, ids 860-899)
+defineGiant(blockDef, OPAQUE_LUT, OCCLUDE_LUT);

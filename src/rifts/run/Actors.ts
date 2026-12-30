@@ -257,8 +257,8 @@ export class Actors {
         const wa = 1.05 - a.kind.weight, wb = 1.05 - b.kind.weight, s = want / (wa + wb);
         a.vel.x -= dx * s * wa; a.vel.z -= dz * s * wa; b.vel.x += dx * s * wb; b.vel.z += dz * s * wb;
       }
-      const r = a.kind.box.w / 2 + 0.48, dx = a.pos.x - pl.pos.x, dz = a.pos.z - pl.pos.z, d = Math.hypot(dx, dz);
-      if (d < r && d > 0.01 && !pl.dead && a.my > pl.pos.y - a.kind.box.h / 2 && a.my < pl.pos.y + 1.8 + a.kind.box.h / 2) {
+      const r = a.kind.box.w / 2 + 0.18 + pl.box.w / 2, dx = a.pos.x - pl.pos.x, dz = a.pos.z - pl.pos.z, d = Math.hypot(dx, dz);
+      if (d < r && d > 0.01 && !pl.dead && a.my > pl.pos.y - a.kind.box.h / 2 && a.my < pl.pos.y + pl.box.h + a.kind.box.h / 2) {
         const want = (r - d) * 9 - (a.vel.x * dx + a.vel.z * dz) / d;
         if (want > 0) { const s = want / d * (1.05 - a.kind.weight * 0.8); a.vel.x += dx * s; a.vel.z += dz * s; }
       }

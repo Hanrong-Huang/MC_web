@@ -465,6 +465,7 @@ export class RemotePlayerTarget {
   dead = false;
   mode: 'survival' | 'creative' = 'survival';
   sneaking = false;
+  readonly box = { w: 0.6, h: 1.8 };
   yaw = 0;
   held = 0;
   hit: PlayerHit | null = null;
@@ -2504,7 +2505,7 @@ export class EntityManager {
         for (const p of this.playersAll()) {
           if (p.dead || p.mode !== 'survival' ||
             !(e.pos.x > p.pos.x - hw && e.pos.x < p.pos.x + hw &&
-              e.pos.y > p.pos.y && e.pos.y < p.pos.y + 1.8 &&
+              e.pos.y > p.pos.y && e.pos.y < p.pos.y + p.box.h &&
               e.pos.z > p.pos.z - hw && e.pos.z < p.pos.z + hw)) continue;
           const who = mobWithArticle(e.shooter);
           const landed = p.damage(e.dmg, undefined, fireball ? m('Fireballed by {who}', { who }) : m('Shot by {who}', { who }));
@@ -2946,7 +2947,7 @@ export class EntityManager {
     const p = this.player;
     if (!p || p.dead || e.remote || e.ridden || e.sitting || p.riding) return;
     const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, r = e.box.w / 2 + 0.42;
-    if (dx > r || dx < -r || dz > r || dz < -r || e.pos.y > p.pos.y + 1.8 || p.pos.y > e.pos.y + e.box.h) return;
+    if (dx > r || dx < -r || dz > r || dz < -r || e.pos.y > p.pos.y + (p.box?.h ?? 1.8) || p.pos.y > e.pos.y + e.box.h) return;
     const d = Math.hypot(dx, dz);
     if (d >= r) return;
     const v = Math.min((r - d) / dt, 5), k = d > 0.01 ? v / d : 0;
