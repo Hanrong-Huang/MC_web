@@ -2334,7 +2334,7 @@ class Game {
       // streams, fire, cave echo, village life and the chase music all follow
       // a probe of the player's surroundings (Audio.listen → AudioScape)
       const biome = this.world.generator.biomeAt(Math.floor(pp.x), Math.floor(pp.z));
-      this.audio.listen(dt, this.world, this.player, this.entities.entities, this.weather);
+      this.audio.listen(dt, this.world, this.player, this.entities.entities, this.weather, this.dayTime);
 
       this.tickAcc += dt;
       while (this.tickAcc >= 0.05) {
