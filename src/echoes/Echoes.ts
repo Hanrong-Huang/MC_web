@@ -200,7 +200,8 @@ export class Echoes {
     if (this.phrase.playing) this.phrase.update(dt, this.eye());
     if (this.show) this.reveal(dt, live);
     const day = this.h.day();
-    if (day !== this.lastDay) { if (this.lastDay >= 0) { this.trophies.audit(); this.lived.clear(); this.forget(day); } this.lastDay = day; }
+    if (day !== this.lastDay) { if (this.lastDay >= 0) { this.count = true; this.lived.clear(); this.forget(day); } this.lastDay = day; }
+    if (this.count && this.h.playing()) { this.count = false; this.trophies.audit(); } // (not while one is on the pointer in a chest)
     if (!main || !this.land) { if (world.lent) this.end(); this.still(); this.lastT = -1; return; }
     if ((this.lookT -= dt) <= 0) { this.lookT = 0.5; this.look(day); }
     if (this.plan.on.clock) this.midnight(dt, day);
@@ -215,6 +216,8 @@ export class Echoes {
     if (this.freshPrints > 0) this.freshPrints -= dt;
   }
   private freshPrints = 0;
+  /** a new day: are all the trophies still somewhere? */
+  private count = false;
 
   /** Everything that only shows in the main world is put away. */
   private still(): void {

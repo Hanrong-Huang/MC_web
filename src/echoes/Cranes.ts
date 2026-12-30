@@ -32,11 +32,11 @@ export const STAYS = 150;
 
 let model: Template | null = null;
 
-/** A flat dry spot nobody has touched, open to the sky. */
-export function landing(world: World, x: number, z: number, y: number): { x: number; y: number; z: number } | null {
-  const h = groundAt(world, x, z, y, 40, 40);
-  if (h === null || world.touched(Math.floor(x), Math.floor(z), 4) || world.skyLight(Math.floor(x), h, Math.floor(z)) < 1) return null;
-  for (const [dx, dz] of [[-2, 0], [2, 0], [0, -2], [0, 2], [-1.6, -1.6], [1.6, 1.6], [1.6, -1.6], [-1.6, 1.6]]) if (groundAt(world, x + dx, z + dz, h, 2, 3) !== h) return null;
+/** A flat dry spot nobody has touched, open to the sky. (`near`: before a gate, on its paving too, under whatever trees.) */
+export function landing(world: World, x: number, z: number, y: number, near = false): { x: number; y: number; z: number } | null {
+  const h = near ? groundAt(world, x, z, y, 3, 5, true) : groundAt(world, x, z, y, 40, 40);
+  if (h === null || world.touched(Math.floor(x), Math.floor(z), 4) || (!near && world.skyLight(Math.floor(x), h, Math.floor(z)) < 1)) return null;
+  for (const [dx, dz] of near ? [[-1, 0], [1, 0], [0, -1], [0, 1]] : [[-2, 0], [2, 0], [0, -2], [0, 2], [-1.6, -1.6], [1.6, 1.6], [1.6, -1.6], [-1.6, 1.6]]) if (groundAt(world, x + dx, z + dz, h, 2, 3, near) !== h) return null;
   return { x, y: h, z };
 }
 
@@ -64,21 +64,21 @@ export class Cranes {
   send(near = false): boolean {
     const e = this.h.eye(), w = this.h.world;
     let to: { x: number; y: number; z: number } | null = null;
-    for (let i = 0; i < 14 && !to; i++) {
-      const a = near ? e.yaw + (Math.random() - 0.5) * 1.1 : Math.random() * 2 * PI, d = near ? 24 + Math.random() * 16 : 44 + Math.random() * 40;
-      to = landing(w, Math.floor(e.x - sin(a) * d) + 0.5, Math.floor(e.z - cos(a) * d) + 0.5, e.y);
+    for (let i = 0; i < (near ? 60 : 14) && !to; i++) {
+      const a = near ? e.yaw + (Math.random() - 0.5) * (0.6 + i * 0.04) : Math.random() * 2 * PI, d = near ? 8 + Math.random() * 7 : 44 + Math.random() * 40;
+      to = landing(w, Math.floor(e.x - sin(a) * d) + 0.5, Math.floor(e.z - cos(a) * d) + 0.5, e.y, near);
     }
     if (!to) return false;
     this.clear();
     this.to = to; this.down = 0; this.wait = 0; this.turn = Math.random() < 0.5 ? 1 : -1; this.say = 0.4;
     if (!model) { const k = new Kit(); craneModel(k, 0); model = bake(k); }
     // they come from behind you and pass overhead on the way there
-    const a = atan2(-(to.x - e.x), -(to.z - e.z)), back = near ? 30 : 46;
+    const a = atan2(-(to.x - e.x), -(to.z - e.z)), back = near ? 16 : 46;
     for (let i = 0; i < 3; i++) {
       const b = instantiate(model);
       b.group.scale.setScalar(SCALE * (i ? 0.85 : 1));
       const o: [number, number, number] = i === 0 ? [0, 0, 0] : [(i === 1 ? -1 : 1) * 4.4, 1.2 + i * 0.5, 4.2 + i];
-      this.birds.push({ b, x: e.x + sin(a) * back, y: e.y + 17, z: e.z + cos(a) * back, yaw: a, off: o, beat: i * 1.3 });
+      this.birds.push({ b, x: e.x + sin(a) * back, y: e.y + (near ? 14 : 17), z: e.z + cos(a) * back, yaw: a, off: o, beat: i * 1.3 });
       this.h.scene.add(b.group);
     }
     return true;

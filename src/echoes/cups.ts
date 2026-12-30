@@ -30,7 +30,7 @@ export function drawCup(gen: WorldGenerator, c: Chunk, s: Spot): void {
     if (d <= 2.3) for (let j = 0; j < 2; j++) put(x, y + j, z, Math.max(Math.abs(dx), Math.abs(dz)) <= 1 ? B.AIR : E.CHINA);
     if (Math.max(Math.abs(dx), Math.abs(dz)) <= 1) put(x, y - 1, z, B.CHERRY_PLANKS);
     // the bowl opens towards its rim
-    for (const [j, r] of [[2, 2.7], [3, 3.3], [4, 3.7], [5, 3.9], [6, 4.05]] as const) {
+    for (const [j, r] of [[2, 2.7], [3, 3.3], [4, 3.7], [5, 3.9], [6, 3.95]] as const) {
       if (d > r) continue;
       const wall = j === 2 || d > r - 1.15;
       put(x, y + j, z, wall ? (j === 5 || j === 3 ? E.CHINA_BLUE : E.CHINA) : j <= 5 ? E.TEA : B.AIR);

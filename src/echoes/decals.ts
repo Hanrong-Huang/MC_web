@@ -3,7 +3,7 @@
 // time is over. The land under them is untouched.
 
 import * as THREE from 'three';
-import { B, isSolid, isWet } from '../engine/Blocks';
+import { B, def, isSolid, isWet } from '../engine/Blocks';
 import { ENV, FOG_GLSL, SKY_GLSL } from '../engine/gfx/Env';
 import { skyUniforms } from '../engine/gfx/Sky';
 import type { World } from '../engine/World';
@@ -35,12 +35,12 @@ void main() {
 const SOFT = new Set<number>([B.GRASS, B.DIRT, B.SAND, B.GRAVEL, B.SNOW_BLOCK, B.SNOW_GRASS, B.CLAY, B.STONE, B.MOSS_BLOCK, B.MYCELIUM]);
 
 /** The height you stand at in a column near `y`, or null where nothing lies flat. */
-export function groundAt(world: World, x: number, z: number, y: number, up = 5, down = 7): number | null {
+export function groundAt(world: World, x: number, z: number, y: number, up = 5, down = 7, any = false): number | null {
   const bx = Math.floor(x), bz = Math.floor(z);
   for (let yy = Math.floor(y) + up; yy > y - down; yy--) {
     const id = world.getBlock(bx, yy, bz);
     if (isWet(id)) return null;
-    if (isSolid(id)) return SOFT.has(id) ? yy + 1 : null;
+    if (isSolid(id)) return SOFT.has(id) || (any && def(id).opaque !== false) ? yy + 1 : null;
   }
   return null;
 }
@@ -132,7 +132,7 @@ export function pool(d: Decal, world: World, x: number, y: number, z: number, r 
     const px = Math.floor(x * 4 + i) / 4, pz = Math.floor(z * 4 + j) / 4, dx = px + 0.125 - x, dz = pz + 0.125 - z, u = Math.atan2(dz, dx), q = Math.hypot(dx, dz);
     const edge = r * (0.72 + 0.14 * Math.sin(u * 3 + seed) + 0.1 * Math.sin(u * 7 + seed * 2) + 0.06 * Math.sin(u * 13));
     if (q > edge) { if (q > edge + 0.9 || Math.sin(px * 37.1 + pz * 91.7) < 0.93) continue; } // (and a few drops round it)
-    const h = groundAt(world, px + 0.125, pz + 0.125, y, 2, 3);
+    const h = groundAt(world, px + 0.125, pz + 0.125, y, 2, 3, true);
     if (h === null) continue;
     const shine = q < edge - 0.5 && Math.sin(px * 1.9 - pz * 2.6 + seed) > 0.9;
     d.cell(px, h, pz, 0.25, shine ? 0.16 : 0.008, shine ? 0.19 : 0.009, shine ? 0.25 : 0.016, q > edge - 0.3 ? 0.8 : 0.96, q * 0.5);

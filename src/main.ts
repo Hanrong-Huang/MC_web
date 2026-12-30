@@ -73,6 +73,7 @@ import { Rifts } from './rifts/Rifts';
 import { RIFT } from './rifts/ids';
 import { Abilities } from './abilities/Abilities';
 import { Echoes } from './echoes/Echoes';
+import { isTrophy } from './echoes/ids';
 import { Gates, type GateMark } from './rifts/gate/Gates';
 import { Travel } from './rifts/gate/Travel';
 import { WorldMap } from './ui/WorldMap';
@@ -3793,7 +3794,7 @@ export class Game {
         if (item) this.entities.spawnDrop(bx + 0.5, by + 0.4, bz + 0.5, item, 1);
         break;
       }
-      if (id === B.BEDROCK || id === B.OBSIDIAN || id === B.PORTAL || id === B.FURNACE || id === B.FURNACE_LIT || id === B.CHEST || id === B.CHEST_LOOT || id === B.BARREL) {
+      if (id === B.BEDROCK || id === B.OBSIDIAN || id === B.PORTAL || id === B.FURNACE || id === B.FURNACE_LIT || id === B.CHEST || id === B.CHEST_LOOT || id === B.BARREL || isTrophy(id)) {
         pushable = false;
         break;
       }
@@ -3852,7 +3853,7 @@ export class Game {
       if (baseId === B.STICKY_PISTON) {
         const pullX = x + 2 * dx, pullY = y + 2 * dy, pullZ = z + 2 * dz;
         const pullId = this.world.getBlock(pullX, pullY, pullZ);
-        if (pullId !== B.AIR && def(pullId).solid && !DOOR_LOWERS.has(pullId) && !DOOR_UPPERS.has(pullId) && pullId !== B.BED && pullId !== B.BED_HEAD && pullId !== B.BEDROCK && pullId !== B.OBSIDIAN && pullId !== B.PORTAL && pullId !== B.FURNACE && pullId !== B.FURNACE_LIT && pullId !== B.CHEST && pullId !== B.CHEST_LOOT && pullId !== B.BARREL) {
+        if (pullId !== B.AIR && def(pullId).solid && !DOOR_LOWERS.has(pullId) && !DOOR_UPPERS.has(pullId) && pullId !== B.BED && pullId !== B.BED_HEAD && pullId !== B.BEDROCK && pullId !== B.OBSIDIAN && pullId !== B.PORTAL && pullId !== B.FURNACE && pullId !== B.FURNACE_LIT && pullId !== B.CHEST && pullId !== B.CHEST_LOOT && pullId !== B.BARREL && !isTrophy(pullId)) {
           this.shove(this.player.pos, this.player.box.w, this.player.box.h, headX, headY, headZ, -dx, -dy, -dz);
           const meta = this.world.bedFacings.get(`${pullX},${pullY},${pullZ}`), gate = this.world.doorStates.get(`${pullX},${pullY},${pullZ}`);
           this.world.setBlock(headX, headY, headZ, pullId);
