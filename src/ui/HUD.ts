@@ -816,7 +816,7 @@ export class HUD {
         [[...(bindingFor('sprint') ? [K('sprint')] : []), m('{w} {w}', { w: K('forward') })], m('Sprint (press forward twice)')],
         ...(canLockKeys() && !bindingFor('sprint') ? [[[m('Ctrl')], m('Sprint, in fullscreen only')] as [Msg[], Msg]] : []),
         [[K('fly')], m('Fly or land')]]],
-      [m('Actions'), [[[m('Left click')], m('Break, attack')], [[m('Right click')], m('Place, use, eat, open')], [[m('Middle click')], m('Pick block')],
+      [m('Actions'), [[[m('Left click')], m('Break, attack (hold to go on)')], [[m('Right click')], m('Place, use, eat, open')], [[m('Middle click')], m('Pick block')],
         [[K('drop')], m('Drop item (Ctrl+{key}: stack)', { key: K('drop') })], [[m('1 – 9'), m('wheel')], m('Choose hotbar slot')],
         [[K('chat')], m('Chat')], [[K('players')], m('Player list (hold)')]]],
       [m('Screens'), [[[K('inventory')], m('Inventory and crafting')], [[K('map')], m('Map')], [[K('advancements')], m('Advancements')], [[m('Esc')], m('Pause, close menus')], [[K('controls')], m('This page')], [[K('tip')], m('Hide the tip, or show the last one again')]]],

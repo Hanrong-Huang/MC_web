@@ -576,7 +576,7 @@ const ui: Record<string, string> = {
   'Fly or land': '飞行或降落',
   'Actions': '动作',
   'Left click': '左键',
-  'Break, attack': '挖掘、攻击',
+  'Break, attack (hold to go on)': '挖掘、攻击（按住会一直打）',
   'Right click': '右键',
   'Place, use, eat, open': '放置、使用、吃、打开',
   'Middle click': '中键',
