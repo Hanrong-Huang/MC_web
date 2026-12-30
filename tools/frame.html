@@ -1,0 +1,1 @@
+<!doctype html><body style="margin:0;background:#444;display:flex;gap:8px;flex-wrap:wrap"><script>const q=new URLSearchParams(location.search);for(const f of q.get('f').split(',')){const [w,h]=f.split('-')[0].split('x');const i=document.createElement('iframe');i.style.cssText=`width:${w}px;height:${h}px;border:0`;i.src=`snap/${f}.html`;document.body.append(i);}</script>
