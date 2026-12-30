@@ -26,6 +26,8 @@ export interface Part {
   name: Msg;
   /** the mark (RiftMap) you start this part at; its y is where the soles go */
   camp: string;
+  /** other marks this camp has been at: what stands there is kept as well */
+  was?: string[];
   /** which face that is on */
   up?: 1 | -1;
 }

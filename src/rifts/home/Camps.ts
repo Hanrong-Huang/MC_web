@@ -7,6 +7,7 @@ import { B } from '../../engine/Blocks';
 import { ChestState, FurnaceState } from '../../engine/Inventory';
 import type { ChestSave, FurnaceSave, SlotData } from '../../engine/Persistence';
 import type { Run } from '../run/Run';
+import type { Spot } from '../build';
 import type { CampSave } from './land';
 
 /** how far from the camp, and how many blocks each camp takes */
@@ -18,11 +19,14 @@ export class Camps {
   /** the last camp walked to: one without a fire keeps its things too, though you start again from the one before */
   private get far(): number { return Math.min(this.run.level.parts.length - 1, Math.max(this.run.part, this.run.save.far ?? 0)); }
 
+  /** where camp `i` is, and where else it has been */
+  private spots(i: number): Spot[] { const { level, map } = this.run, q = level.parts[i], all = [q.camp, ...(q.was ?? [])]; return all.filter((n, k) => all.indexOf(n) === k).map((n) => map.at(n)); }
+
   /** The camp this cell belongs to, or -1. */
   private at(x: number, y: number, z: number): number {
-    const { level, map } = this.run;
-    for (let i = 0; i <= this.far; i++) {
-      const c = map.at(level.parts[i].camp), up = level.parts[i].up ?? 1, h = up > 0 ? y - Math.floor(c.y) : Math.ceil(c.y) - 1 - y;
+    const { level } = this.run;
+    for (let i = 0; i <= this.far; i++) for (const c of this.spots(i)) {
+      const up = level.parts[i].up ?? 1, h = up > 0 ? y - Math.floor(c.y) : Math.ceil(c.y) - 1 - y;
       if (h >= -1 && h <= 3 && Math.hypot(x + 0.5 - c.x, z + 0.5 - c.z) <= REACH) return i;
     }
     return -1;
@@ -41,8 +45,8 @@ export class Camps {
   }
 
   private cells(i: number, f: (x: number, y: number, z: number) => void): void {
-    const c = this.run.map.at(this.run.level.parts[i].camp), cx = Math.floor(c.x), cz = Math.floor(c.z), y0 = Math.floor(c.y);
-    for (let y = y0 - 4; y <= y0 + 4; y++) for (let z = cz - REACH; z <= cz + REACH; z++) for (let x = cx - REACH; x <= cx + REACH; x++) if (this.own(x, y, z) && this.at(x, y, z) === i) f(x, y, z);
+    const seen = new Set<string>();
+    for (const c of this.spots(i)) for (let cx = Math.floor(c.x), cz = Math.floor(c.z), y0 = Math.floor(c.y), y = y0 - 4; y <= y0 + 4; y++) for (let z = cz - REACH; z <= cz + REACH; z++) for (let x = cx - REACH; x <= cx + REACH; x++) if (this.own(x, y, z) && this.at(x, y, z) === i) { const k = `${x},${y},${z}`; if (!seen.has(k)) { seen.add(k); f(x, y, z); } }
   }
   private count(i: number): number { let n = 0; this.cells(i, () => n++); return n; }
 
