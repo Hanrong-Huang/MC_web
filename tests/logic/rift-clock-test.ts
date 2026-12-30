@@ -26,7 +26,7 @@ check('camps on the way, each higher than the last', CAMPS.every(([n, s, y], i) 
 let open = 0;
 for (let x = -18; x < 18; x++) for (let z = -18; z < 18; z++) if (Math.hypot(x + 0.5, z + 0.5) < 18 && (!isSolid(m.get(x, TOP - 1, z)) || m.get(x, TOP, z))) open++;
 check('the great face is whole and flat', open === 0, `${open}`);
-check('round and back', [3, 170, 400, 605].every((s) => Math.abs(sOf(px(s), pz(s), s + 9) - s) < 1e-6 && Math.abs(sOf(px(s), pz(s), s + ROUND) - s - ROUND) < 1e-6));
+check('round and back', [3, 170, 400, 693].every((s) => Math.abs(sOf(px(s), pz(s), s + 9) - s) < 1e-6 && Math.abs(sOf(px(s), pz(s), s + ROUND) - s - ROUND) < 1e-6));
 
 // steps undo themselves exactly, past the ends of a clock too
 const d = new Dial(3, 6, 4, 0, 40, 0, 9), t = new Time();

@@ -61,7 +61,7 @@ export class Face {
   }
 
   /** On the way there: the light goes, and you hear only your steps. */
-  walk(s: number): void { this.omen = this.bag().dial ? 1 : clamp01((s - 560) / 44); }
+  walk(s: number): void { this.omen = this.bag().dial ? 1 : clamp01((s - 675) / 14); }
 
   /** hours the player has turned the face by running round it */
   private turned(): number {

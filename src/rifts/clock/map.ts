@@ -9,7 +9,7 @@
 import { B } from '../../engine/Blocks';
 import type { RiftMap } from '../build';
 import { CT } from './ids';
-import { ARENA, baseAt, CAMPS, FLOORS, floorAt, HOUR, lookAt, OUT, px, pz, R, rnd, ROUND, TOP, WALL, WHEELS, WHEEL_W, type Look } from './plan';
+import { ARENA, baseAt, CAMPS, END, FLOORS, floorAt, HOUR, LAST, lookAt, OUT, px, pz, R, rnd, ROUND, TOP, WALL, WHEELS, WHEEL_W, type Look } from './plan';
 
 /** bays are an hour wide; the pier takes the first of it */
 const PIER = 2.2;
@@ -56,8 +56,8 @@ export function buildClock(m: RiftMap): void {
 function wallColumn(m: RiftMap, x: number, z: number, r: number, a: number): void {
   // every storey that passes over this column
   for (let k = -1; k < 5; k++) {
-    const s = a + k * ROUND, base = baseAt(s), last = s + ROUND > 612, next = last ? TOP + 2 : baseAt(s + ROUND);
-    if (s < -80 || s > 612) continue;
+    const s = a + k * ROUND, base = baseAt(s), last = s + ROUND > END, next = last ? TOP + 2 : baseAt(s + ROUND);
+    if (s < -80 || s > END) continue;
     const y0 = (k < 0 || s < 0) && baseAt(s) === 14 && s < -26 ? 2 : k <= 0 && s < ROUND - 60 ? 2 : base - 4, y1 = next - 4;
     if (r >= WALL - 1.4) for (let y = y0; y < y1; y++) { const h = y - base, id = wall(s, r, last && h > 11 ? (h - 12) % 13 : h, x, y, z); if (id) m.put(x, y, z, id); }
   }
@@ -122,8 +122,8 @@ function wall(s: number, r: number, h: number, x: number, y: number, z: number):
 function lid(m: RiftMap, x: number, z: number, r: number): void {
   if (r < 31.4) {
     m.put(x, TOP - 2, z, r < 20.6 ? CT.DIAL_DARK : CT.IRON);
-    // (a hatch where the last lift comes up: s = 605)
-    const s = Math.atan2(x + 0.5, -(z + 0.5)) * R, a = ((605 - s) % ROUND + ROUND) % ROUND, hatch = (a < 2.6 || a > ROUND - 2.6) && Math.abs(r - R) < 2.2;
+    // (a hatch where the last lift comes up)
+    const s = Math.atan2(x + 0.5, -(z + 0.5)) * R, a = ((LAST - s) % ROUND + ROUND) % ROUND, hatch = (a < 2.6 || a > ROUND - 2.6) && Math.abs(r - R) < 2.2;
     if (hatch) m.put(x, TOP - 2, z, B.AIR);
     else m.put(x, TOP - 1, z, face(x + 0.5, z + 0.5, r));
   }

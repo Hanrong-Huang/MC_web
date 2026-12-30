@@ -14,7 +14,7 @@ import type { Shot } from '../run/View';
 import './clock.css';
 import { Draw, lamps, T } from './draw';
 import { damp } from '../../engine/ease';
-import { CAMPS, floorAt, HOUR, px, pz, R, sOf, TOP } from './plan';
+import { CAMPS, floorAt, HOUR, px, pz, R, sOf, TOP, LAST } from './plan';
 import { Face } from './face';
 import { Fight, type FightPlan } from './fight';
 import { Pack, setPack } from './foes';
@@ -29,16 +29,18 @@ const TREATS: [number, number][] = [[-20, 14], [168, 43], [365.5, 63], [472.5, 7
 
 const FIGHTS: FightPlan[] = [
   // the hall: guards, and nothing else to mind
-  { s0: 75, s1: 103.5, y: 20, waves: [{ guard: 2 }, { guard: 4 }] },
+  { s0: 75, s1: 103.5, y: 20, waves: [{ guard: 2 }, { guard: 3 }, { guard: 4 }] },
   // the glasshouse: beetles that roll the whole length
   { s0: 193.5, s1: 222, y: 41, waves: [{ beetle: 2, guard: 1 }, { beetle: 3, guard: 2 }, { guard: 4, beetle: 2 }] },
-  { s0: 264.5, s1: 289.5, y: 41, waves: [{ beetle: 4 }, { guard: 4, beetle: 2 }] },
+  { s0: 264.5, s1: 289.5, y: 41, waves: [{ beetle: 3 }, { guard: 3, beetle: 1 }, { guard: 4, beetle: 3 }] },
   // the gallery: one bowman to learn on, then more of them
   { s0: 312, s1: 336, y: 50, waves: [{ bow: 1 }, { bow: 2, guard: 1 }] },
   { s0: 377, s1: 409, y: 56, waves: [{ bow: 2, guard: 2 }, { bow: 2, beetle: 3 }, { bow: 3, guard: 4 }] },
   { s0: 430.5, s1: 440, y: 56, waves: [{ bow: 2 }], open: true },
   // the gear well
   { s0: 500, s1: 539.5, y: 70, waves: [{ guard: 4, beetle: 2 }, { bow: 3, guard: 4 }, { beetle: 4, guard: 3, bow: 2 }, { bell: 1, guard: 3 }] },
+  // the last of them, before it goes quiet
+  { s0: 654.5, s1: 674, y: 98, waves: [{ guard: 3, bow: 2 }, { beetle: 3, guard: 2, bow: 1 }] },
 ];
 
 export class Clock extends Level {
@@ -138,8 +140,12 @@ export class Clock extends Level {
     big.hang({ s: 488, y: 66, r: 9 });
     this.works.push(big);
     this.works.push(new Lift(straight(544, 70, 84), 15, 1, 'cage', 2.8));
-    // the last of them, up through the hatch
-    this.works.push(new Lift(straight(605, 88, TOP), 24, 1, 'cage', 2.5));
+    this.works.push(new Lift(straight(605, 88, 98), 12, 1, 'cage', 2.9));
+    // a bridge in two halves: one stood in the morning, the other stands at night
+    const a = this.dial(2, 11, 6.5, 607, 656, 90, 108);
+    this.works.push(new Wheel(613, 98, a, 2, 6.5, [2, 2.6], -1), new Stones(618, 630, 6, 98, 98, a, 5.6, 4.1), new Wheel(635, 98, a, 2, 9, [9, 11], 1), new Stones(640, 652, 6, 98, 98, a, 7, 8.8));
+    // the last lift, up through the hatch
+    this.works.push(new Lift(straight(LAST, 98, TOP), 16, 1, 'cage', 2.9));
   }
 
   private hints(): Cue[] {
@@ -154,6 +160,7 @@ export class Clock extends Level {
       { id: 'arrow', when: () => this.pack.arrows.length > 0, done: () => this.pack.seen.home > 1, text: () => m('An arrow: walk left, and it flies back') },
       { id: 'wax', when: () => at(335, 347) && !w(11).done && this.run.player.pos.y < 58, done: () => w(11).done, text: () => m('Burnt down. Run left and they grow again') },
       { id: 'mill', when: () => this.fights[6].state === 'on', done: () => this.fights[6].wave > 1, text: () => m('Walk right and the wheels draw them in. Jump over') },
+      { id: 'halves', when: () => at(608, 640) && this.run.player.pos.y > 95 && !w(18).done && !w(20).done, done: () => w(20).done, text: () => m('One half stood in the morning, the other stands at night') },
       { id: 'noon', when: () => !!this.face.keeper && !this.face.keeper.open && this.face.keeper.phase > 0 && (this.face.keeper.glances > 0 || this.face.keeper.t > 2), done: () => (this.face.keeper?.log.opens ?? 0) > 1, text: () => m('Run round the face against the clock, back to before his armour') },
       { id: 'bare', when: () => !!this.face.keeper?.open && this.face.keeper.phase === 1, done: () => (this.face.keeper?.log.hits ?? 0) > 5, text: () => m('Now he can be hurt') },
       { id: 'seal', when: () => this.face.boss.spent, done: () => this.face.state === 'won', text: (touch) => (touch ? m('Tap to throw the orb of light') : m('Attack to throw the orb of light')) },
@@ -232,7 +239,7 @@ export class Clock extends Level {
     this.time.walk(Math.abs(d) > 0.6 || p.dead ? 0 : d * R * Math.min(1, r / 9), dt);
     // (the hatch you came up by is shut again)
     if (r > R - 3 && p.pos.y < TOP && p.pos.y > TOP - 2 && p.vel.y <= 0) { p.pos.y = TOP; p.vel.y = 0; p.onGround = true; p.clearFall(); }
-    this.safe.s = sOf(0, 1, 605); this.safe.y = TOP;
+    this.safe.s = sOf(0, 1, LAST); this.safe.y = TOP;
   }
 
   /** Through the hatch: the camera rises over you. */

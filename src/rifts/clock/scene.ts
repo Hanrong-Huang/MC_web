@@ -86,7 +86,7 @@ void main() {
 
   /** Light falling in from the great face: long slanting sheets along the wall. */
   private shafts(): void {
-    const n = 74, at = new Float32Array(n * 4), k = new Float32Array(n * 4);
+    const n = 80, at = new Float32Array(n * 4), k = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
       const s = -30 + i * 9.1 + rnd(i, 1) * 5, y = baseAt(s) - 2;
       at.set([s, y, R + 2.1 + rnd(i, 2) * 1.2, 13 + rnd(i, 3) * 3], i * 4);
@@ -170,7 +170,7 @@ void main() {
     const n0 = Math.floor((s - 21) / HOUR), n1 = Math.floor((s + 21) / HOUR);
     for (let n = n0; n <= n1; n++) for (let k = -1; k <= 1; k++) {
       const m = n + k * 12, S = m * HOUR, base = baseAt(S + HOUR / 2);
-      if (m < -4 || m > 50 || Math.abs(base + 4 - y) > 15) continue;
+      if (m < -4 || m > 51 || Math.abs(base + 4 - y) > 15) continue;
       const mid = S + HOUR / 2 + 1.1, bay = bayAt(m), look = lookAt(S + HOUR / 2), warm = look === 'face' ? 0.25 : 1;
       d.light = 0.75;
       // the lamp on the pier

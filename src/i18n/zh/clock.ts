@@ -12,6 +12,7 @@ const clock: Record<string, string> = {
   'An arrow: walk left, and it flies back': '箭来了：往左走，它就飞回去',
   'Burnt down. Run left and they grow again': '蜡烛烧短了。往左跑，它们会重新长高',
   'Walk right and the wheels draw them in. Jump over': '往右走，齿轮会把它们卷进去。你自己要跳过去',
+  'One half stood in the morning, the other stands at night': '桥的左半边早上是好的，右半边晚上才好',
   'Run round the face against the clock, back to before his armour': '绕着钟面逆时针跑，回到他还没穿盔甲的时候',
   'Now he can be hurt': '现在打得动他了',
   'At noon there is no way in': '正午的他，刀枪不入',

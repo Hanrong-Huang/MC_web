@@ -9,6 +9,8 @@ export const R = 26, ROUND = 2 * Math.PI * R;
 export const WALL = 29.2, OUT = 33.4;
 /** the flat top: height of the dial, and how much of it is the arena */
 export const TOP = 114, ARENA = 19;
+/** where the last lift goes up, and past which there is no more tower */
+export const LAST = 693, END = 704;
 /** blocks walked per hour */
 export const HOUR = ROUND / 12;
 
@@ -41,12 +43,15 @@ export const FLOORS: Floor[] = [
   // up to the face
   { s0: 572, s1: 580, y: 84, rise: 4, look: 'face' },
   { s0: 580, s1: 602, y: 88, look: 'face' },
+  { s0: 608, s1: 618, y: 98, look: 'face' }, // (an island between two halves of a bridge)
+  { s0: 630, s1: 640, y: 98, look: 'face' },
+  { s0: 652, s1: 690, y: 98, look: 'face' },
 ];
 
 export const CAMPS: [string, number, number][] = [['start', 2, 14], ['camp:glass', 149, 30], ['camp:candle', 304, 50], ['camp:gear', 458, 62], ['camp:face', 554, 84]];
 
 /** Treadwheels let into the floor: s, y. The floor is cut out for them. */
-export const WHEELS: [number, number][] = [[23.5, 14], [48, 14], [166.5, 30], [226, 41], [340, 50]];
+export const WHEELS: [number, number][] = [[23.5, 14], [48, 14], [166.5, 30], [226, 41], [340, 50], [613, 98], [635, 98]];
 export const WHEEL_W = 1.9;
 
 /** Height of the ground at s, or NaN over a gap. `near`: which storey, when two lie over one another. */
@@ -61,7 +66,7 @@ export function floorAt(s: number, near = NaN): number {
 }
 
 /** The way's own height everywhere (the wall and its windows go by it). */
-const BASE: [number, number][] = [[-60, 14], [66, 14], [68, 20], [136, 20], [138, 30], [188, 30], [190, 41], [292, 41], [294, 50], [358, 50], [360, 56], [438, 56], [440, 62], [484, 62], [488, 70], [542, 70], [544, 84], [576, 84], [578, 88], [700, 88]];
+const BASE: [number, number][] = [[-60, 14], [66, 14], [68, 20], [136, 20], [138, 30], [188, 30], [190, 41], [292, 41], [294, 50], [358, 50], [360, 56], [438, 56], [440, 62], [484, 62], [488, 70], [542, 70], [544, 84], [576, 84], [578, 88], [606, 98]];
 export function baseAt(s: number): number { let y = 14; for (const [a, b] of BASE) { if (s < a) break; y = b; } return y; }
 export function lookAt(s: number): Look { return s < 138 ? 'hall' : s < 294 ? 'glass' : s < 440 ? 'candle' : s < 544 ? 'gear' : 'face'; }
 
