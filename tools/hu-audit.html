@@ -20,7 +20,7 @@ const S={
  adv(l){ g.hud.showAdvancementToast('⛏',l==='en'?'Getting an Upgrade and More Things':'获得升级与更多东西'); hint(l); title(); pickups(4); chat(l,1); },
  map(l){ keep.map=1; chat(l,2); hint(l); subs(3); effects(3); fps(); pickups(4); },
  compass(l){ keep.map=0; keep.comp=1; title(); toast(l); chat(l,4); ctx(); },
- chat(l){ chat(l,6); g.openChat(''); hint(l); effects(3); }
+ chat(l){ chat(l,6); g.openChat(true); hint(l); effects(3); }
 };
 const keep={map:0,comp:0,mm:1,long:1};
 const hint=(l)=>{const h=D.querySelector('.hint-card');h.textContent=TXT[l].hint;h.classList.remove('hidden')};
