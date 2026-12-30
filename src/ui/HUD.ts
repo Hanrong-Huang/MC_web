@@ -53,6 +53,12 @@ export interface MenuHandlers {
   onPack: (files: File[]) => void;
   /** download a saved world as a portable .json file */
   onExport: (slot: string) => void;
+  /** all worlds in one file */
+  onExportAll: () => void;
+  /** go back to a world's backup copy */
+  onRestore: (slot: string) => void;
+  /** the title screen was built: its box for notices (updates, reminders) */
+  onNotes: (box: HTMLElement) => void;
   /** import a previously exported world file */
   onImport: (file: File) => void;
 }

@@ -1,8 +1,8 @@
-// Application boot: main menu <-> game session orchestration, the render loop
-// with a uniform 20 Hz logic tick, day/night cycle, chunk meshing budget,
-// pointer-lock state machine, and save/load via IndexedDB.
+// One open world: the render loop with a uniform 20 Hz logic tick, day/night
+// cycle, chunk meshing budget, pointer-lock state machine, and what goes into
+// a save. The page's entry, the menu and storage are in app.ts, which loads
+// this file (and with it the 3D engine) behind the title screen.
 
-import './style.css';
 import { GAME, GAME_FILE } from './brand';
 import * as THREE from 'three';
 import { Atlas } from './engine/Textures';
@@ -17,12 +17,12 @@ import { AudioEngine } from './engine/Audio';
 import type { AmbientEnv } from './engine/Audio';
 import { TouchControls, isTouchDevice, touchUI, onInputMode, initInputMode, armFullscreen, needsHomeScreen } from './ui/TouchControls';
 import { TouchTutorial, tutorialSeen } from './ui/TouchTutorial';
-import { showProblem, webglProblem } from './ui/Problem';
+import { showProblem } from './ui/Problem';
 import { HUD, ContainerView, recordWorldMeta, readWorldMeta } from './ui/HUD';
 import { StatusHUD } from './ui/StatusHUD';
 import type { LoadColumn } from './ui/LoadingScreen';
-import { SaveDB, SaveState, ChestSave, FurnaceSave, exportWorld, importWorld } from './engine/Persistence';
-import type { BlockEntitySave, SlotData } from './engine/Persistence';
+import { SAVE_VERSION } from './engine/Persistence';
+import type { SaveState, ChestSave, FurnaceSave, BlockEntitySave, SlotData } from './engine/Persistence';
 import { FurnaceState, ChestState } from './engine/Inventory';
 import type { BlockEntity } from './engine/Inventory';
 import type { Slot } from './engine/Inventory';
@@ -50,14 +50,15 @@ import { NetherController } from './engine/NetherController';
 import type { Entity } from './engine/EntityManager';
 import { Redstone } from './engine/Redstone';
 import { Action, actionsFor, bindingFor, keyLabel } from './engine/Keybinds';
-import { NetClient } from './net/NetClient';
+import type { NetClient } from './net/NetClient';
+import type { App } from './app';
 import { NetSync } from './net/NetSync';
 import { RemotePlayers } from './net/RemotePlayers';
 import type { ServerMsg, Pose, PlayerSave, NetAction, Dim } from './net/protocol';
 import { Chat } from './ui/Chat';
 
 const DAY_LENGTH = 1200; // 20 real minutes
-const SAVE_VERSION = 2;
+
 const AUTOSAVE_SECONDS = 60;
 const INTRO_TIME = 1.9; // camera sweep from above into the player's eyes after loading
 
@@ -77,7 +78,7 @@ function itemIdByName(raw: string): number {
   return byLabel;
 }
 
-class Game {
+export class Game {
   private app: App;
   private slot: string;
   private world: World;
@@ -138,6 +139,11 @@ class Game {
   private autosaveT = 0;
   /** the save in flight (autosave / Save / Save & Quit), if any */
   private saving: Promise<boolean> | null = null;
+  /** why the last save failed */
+  private saveErr: unknown = null;
+  /** another tab owns this world now: never write it again */
+  private saveOff = false;
+  private hiddenAt = -1e9;
   private weather!: Weather;
   private adv = new AdvancementTracker();
   private survivedNight = false;
@@ -435,6 +441,7 @@ class Game {
     if (save) {
       this.player.mode = save.gameMode;
       this.player.load(save.player);
+      if (![save.player.x, save.player.y, save.player.z].every(Number.isFinite)) this.player.pos = this.world.generator.findSpawn(); // lost in a damaged save
       this.player.inventory.load(save.inventory);
       this.dayTime = save.environment?.dayTime ?? 0.1;
       this.spawnPoint = save.spawn ?? null;
@@ -606,7 +613,7 @@ class Game {
       void this.saveGame();
     }
 
-    void this.pregenerate();
+    void this.pregenerate().catch((err) => { if (!this.disposed) this.app.worldFailed(this, err); });
   }
 
   // --- multiplayer ---------------------------------------------------------------
@@ -925,6 +932,7 @@ class Game {
       await new Promise((r) => requestAnimationFrame(r));
     }
     if (this.disposed) return;
+    this.app.worldReady(this);
     await this.hud.finishLoading();
     if (this.disposed) return;
     this.hud.showGameUI();
@@ -2273,6 +2281,7 @@ class Game {
 
   /** Save without quitting (pause-menu Save button + autosave). */
   async saveGame(includeActiveCatchers = false): Promise<boolean> {
+    if (this.saveOff) return true;
     // a save already in flight was built from older state (say an autosave
     // just before Save & Quit): let it land, then write the current state
     while (this.saving) await this.saving;
@@ -2286,15 +2295,47 @@ class Game {
         // Ground drops are part of the world snapshot. A still-flying catcher
         // additionally needs the pending-item handoff because its animation is
         // intentionally not resumed after loading.
-        await this.app.db.save(this.slot, this.buildSave(true));
+        this.app.saved(await this.app.db.save(this.slot, this.buildSave(true)));
+        this.saveErr = null;
         return true;
       } catch (err) {
         console.error('Save failed', err);
+        this.saveErr = err;
         return false;
       }
     })();
     this.saving = run;
     try { return await run; } finally { if (this.saving === run) this.saving = null; }
+  }
+
+  /** The page is being hidden or closed (a phone may never bring it back):
+   *  write the world in one go, without waiting for a save in flight. */
+  saveOnHide(): void {
+    if (this.disposed || this.saveOff || this.state === 'loading') return;
+    if (performance.now() - this.hiddenAt < 1500) return; // hidden, then closed: once is enough
+    this.hiddenAt = performance.now();
+    if (this.net) { void this.saveGame(); return; }
+    this.app.db.save(this.slot, this.buildSave(true), { quick: true }).catch((err) => { console.error('Save failed', err); this.saveErr = err; });
+  }
+
+  /** The world as it is now, for an export when it can't be stored. */
+  snapshot(): { slot: string; state: SaveState } { return { slot: this.slot, state: this.buildSave(true) }; }
+
+  /** Another tab opens this world: save, close it here and go to the menu.
+   *  `late`: that tab didn't wait, so what we have is out of date. */
+  async handOver(late: boolean): Promise<void> {
+    if (this.disposed) return;
+    if (late) this.saveOff = true;
+    else if (!(await this.saveGame(true)) || this.disposed) return;
+    this.quit();
+    this.app.takenElsewhere(this.slot);
+  }
+
+  /** Leave without saving. */
+  quit(): void {
+    if (this.disposed) return;
+    this.dispose();
+    void this.app.showMenu();
   }
 
   private async saveAndQuit(): Promise<void> {
@@ -2308,7 +2349,8 @@ class Game {
     if (this.disposed) return;
     if (!ok) {
       this.hud.hideLoading();
-      this.hud.toast('Save failed — still in game; see console');
+      if (this.net) this.hud.toast('Save failed: the connection is gone. Still in game.');
+      else this.app.saveFailed(this, this.saveErr, () => void this.saveAndQuit());
       // The pause menu disables its quit button while saving. Reopen it so the
       // player can retry after a failed IndexedDB write.
       if (this.state === 'paused') {
@@ -2424,7 +2466,7 @@ class Game {
       this.autosaveT += dt;
       if (this.autosaveT >= AUTOSAVE_SECONDS) {
         this.autosaveT = 0;
-        void this.saveGame().then((ok) => { if (ok) this.hud.toast('Autosaved'); });
+        void this.saveGame().then((ok) => { if (ok) this.hud.toast('Autosaved'); else if (!this.net) this.hud.toast(`Could not save. ${this.app.whyNot(this.saveErr)}`); });
       }
     }
 
@@ -3385,175 +3427,3 @@ class Game {
     this.renderer.dispose();
   }
 }
-
-// =============================================================================
-
-class App {
-  root: HTMLElement;
-  atlas = new Atlas();
-  audio = new AudioEngine();
-  db = new SaveDB();
-  hud: HUD;
-  private game: Game | null = null;
-
-  constructor() {
-    this.root = document.getElementById('app')!;
-    initInputMode(); // phones start in the touch layout (the title screen reads it)
-    this.hud = new HUD(this.root, this.atlas, this.audio);
-    // resume audio on the first user gesture (mobile needs a touch to unlock the
-    // AudioContext; the menu buttons help, but this guarantees it everywhere)
-    // A touch *press* grants no user activation (the lift does), so Safari
-    // only lets the audio start from touchend / pointerup / click.
-    const unlock = (): void => { this.audio.ensure(); };
-    window.addEventListener('pointerdown', unlock, { capture: true });
-    window.addEventListener('pointerup', unlock, { capture: true });
-    window.addEventListener('click', unlock, { capture: true });
-    window.addEventListener('keydown', unlock, { capture: true });
-    window.addEventListener('touchend', unlock, { capture: true });
-    // resume audio when returning to the tab (mobile suspends it in the background)
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.audio.ensure(); });
-    (window as unknown as { __audio: AudioEngine }).__audio = this.audio; // dev: title-screen music harnesses
-    void this.showMenu();
-  }
-
-  async showMenu(): Promise<void> {
-    this.game = null;
-    this.audio.setMenuMusic(true);
-    let saves: Awaited<ReturnType<SaveDB['list']>> = [];
-    try {
-      saves = await this.db.list();
-    } catch (err) {
-      console.error('IndexedDB unavailable', err);
-    }
-    this.hud.showMenu(saves, {
-      onPlay: (slot, fresh) => void this.startGame(slot, fresh),
-      onDelete: (slot) => {
-        void this.db.delete(slot).then(() => this.showMenu());
-      },
-      onPack: (files) => {
-        void this.atlas.loadResourcePack(files).then(async (n) => {
-          if (n > 0) { this.hud.toast(`Resource pack applied (${n} textures)`); return; }
-          // a world file slipped into the texture-pack picker? import it instead
-          // of the unhelpful "no textures" dead-end (a common mix-up).
-          const worldFile = files.find((f) => /\.(vcworld|json)$/i.test(f.name));
-          if (worldFile) {
-            try { importWorld(await worldFile.text()); await this.uploadWorld(worldFile); return; }
-            catch { /* not actually a world file */ }
-          }
-          this.hud.toast('No textures found. To load a saved world, use “Import World”.');
-        });
-      },
-      onExport: (slot) => void this.downloadWorld(slot),
-      onImport: (file) => void this.uploadWorld(file),
-      onJoin: (address, name, status) => this.joinServer(address, name, status),
-    });
-  }
-
-  /** Multiplayer: connect, then start a game in the server's world (with the
-   *  player's saved state from the server, if they have played there before). */
-  private async joinServer(address: string, name: string, status: (msg: string, error?: boolean) => void): Promise<void> {
-    status('Connecting…');
-    let net: NetClient;
-    try {
-      net = await NetClient.connect(address, name);
-    } catch (err) {
-      status((err as Error).message || 'Could not connect', true);
-      return;
-    }
-    const w = net.welcome;
-    const you = w.you;
-    const save: SaveState | null = you ? {
-      version: SAVE_VERSION, seed: w.seed, gameMode: you.gameMode,
-      player: you.player as SaveState['player'], inventory: you.inventory as SaveState['inventory'],
-      dimension: you.dimension, world: {}, blockEntities: {},
-      environment: { dayTime: w.dayTime },
-      ...(Array.isArray(you.pendingItems) ? { pendingItems: you.pendingItems as SlotData[] } : {}),
-      ...(you.spawn ? { spawn: you.spawn } : {}),
-      ...(Array.isArray(you.advancements) ? { advancements: you.advancements as string[] } : {}),
-      ...(Array.isArray(you.pets) ? { pets: you.pets as SaveState['pets'] } : {}),
-      lastPlayed: Date.now(),
-    } : null;
-    this.openWorld(() => new Game(this, `mp:${w.world}`, save, save ? null : { seed: w.seed, mode: w.mode }, net), () => net.close());
-  }
-
-  /** Swap the menu for a world, or explain why the 3D view can't start and
-   *  come back to the menu (instead of leaving a black screen). */
-  private openWorld(make: () => Game, abort: () => void = () => {}): void {
-    let why = webglProblem();
-    const before = new Set(this.root.children);
-    if (!why) {
-      this.hud.hideMenu();
-      this.audio.setMenuMusic(false);
-      try { this.game = make(); return; } catch (err) {
-        console.error('Could not start the world', err);
-        why = 'Something went wrong while starting the 3D view. Your worlds are safe. Reloading the page usually fixes it.';
-      }
-    }
-    // take down whatever the half-built world had put on the page
-    for (const c of [...this.root.children]) if (!before.has(c)) c.remove();
-    abort();
-    this.hud.hideGameUI();
-    this.hud.hideLoading();
-    const clear = showProblem(this.root, 'The 3D view can’t start', why, [
-      { label: 'Back to Menu', primary: true, run: () => { clear(); void this.showMenu(); } },
-      { label: 'Reload', run: () => location.reload() },
-    ]);
-  }
-
-  /** Download a saved world as a portable .json file. */
-  private async downloadWorld(slot: string): Promise<void> {
-    try {
-      const state = await this.db.load(slot);
-      if (!state) { this.hud.toast('World not found'); return; }
-      const blob = exportWorld(slot, state);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${slot.replace(/[^a-z0-9 _-]+/gi, '_')}.vcworld.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      this.hud.toast(`Exported "${slot}"`);
-    } catch (err) {
-      console.error('export failed', err);
-      this.hud.toast('Export failed');
-    }
-  }
-
-  /** Load a world file (from this or another machine) into a new save slot. */
-  private async uploadWorld(file: File): Promise<void> {
-    try {
-      const text = await file.text();
-      const { slot, state } = importWorld(text);
-      // avoid clobbering an existing world of the same name
-      const existing = new Set((await this.db.list()).map((s) => s.slot));
-      let name = slot;
-      if (existing.has(name)) { let k = 2; while (existing.has(`${name} (${k})`)) k++; name = `${name} (${k})`; }
-      state.lastPlayed = Date.now();
-      await this.db.save(name, state);
-      this.hud.toast(`Imported "${name}"`);
-      await this.showMenu();
-    } catch (err) {
-      console.error('import failed', err);
-      this.hud.toast('Import failed — not a valid world file');
-    }
-  }
-
-  private async startGame(slot: string, fresh: { seed: number; mode: GameMode } | null): Promise<void> {
-    let save: SaveState | null = null;
-    if (!fresh) {
-      try {
-        save = await this.db.load(slot);
-      } catch (err) {
-        console.error('Load failed', err);
-        this.hud.toast('Load failed — see console');
-        return;
-      }
-      if (!save) return;
-    }
-    this.openWorld(() => new Game(this, slot, save, fresh));
-  }
-}
-
-new App();

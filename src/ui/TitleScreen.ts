@@ -84,6 +84,8 @@ function seedPicture(atlas: Atlas, seed: number, creative: boolean): HTMLCanvasE
   return c;
 }
 
+const OFFLINE = 'You are offline. Multiplayer needs a connection; your own worlds play without one.';
+
 export class TitleScreen {
   private backdrop: TitleBackdrop;
   private tabs = new Map<TitleTab, { nav: HTMLElement; card: HTMLElement }>();
@@ -142,6 +144,7 @@ export class TitleScreen {
     const nav = el('div', 'menu-nav', side);
     nav.setAttribute('role', 'tablist');
     const main = el('div', 'menu-main', inner);
+    h.onNotes(el('div', 'menu-notes', main));
     const add = (id: TitleTab, label: string, ico: string, cls: string, cardCls: string): HTMLElement => {
       const b = key(nav, label, () => this.go(id), audio, `nav-btn ${cls}`, ico);
       b.setAttribute('role', 'tab');
@@ -198,8 +201,10 @@ export class TitleScreen {
     const { audio, atlas } = this.host;
     const head = el('div', 'card-head', card);
     el('h2', 'panel-title', head, 'Your Worlds');
-    const imp = key(head, 'Import…', () => this.host.pickWorld(h), audio, 'small');
-    imp.title = 'Load a world .json file exported from here or another device';
+    const files = el('div', 'head-keys', head);
+    if (sorted.length) key(files, 'Export All', () => h.onExportAll(), audio, 'small').title = 'Save every world into one file, to keep or to move to another device';
+    const imp = key(files, 'Import…', () => this.host.pickWorld(h), audio, 'small');
+    imp.title = 'Load worlds from a file exported here or on another device';
     const list = el('div', 'world-list', card);
     list.setAttribute('role', 'list');
     if (sorted.length === 0) {
@@ -222,6 +227,7 @@ export class TitleScreen {
       el('div', 'wname', text, info.slot);
       const meta = el('div', 'wmeta', text);
       el('span', `wmode ${creative ? 'creative' : 'survival'}`, meta, creative ? 'Creative' : 'Survival');
+      if (info.damaged) el('span', 'wmode damaged', meta, 'Damaged');
       const bits = [wm.dim === 'nether' ? 'in the Nether' : '', wm.day !== undefined ? `day ${wm.day}` : '', timeAgo(info.lastPlayed)].filter(Boolean);
       el('span', '', meta, bits.join(', '));
       row.title = `${info.slot}\nSeed ${info.seed}${wm.playSec ? `\n${playTime(wm.playSec)}` : ''}`;
@@ -234,6 +240,14 @@ export class TitleScreen {
       );
       const exp = key(btns, 'Export', () => h.onExport(info.slot), audio, 'small', 'export');
       exp.title = 'Export: download this world as a .json file you can import elsewhere';
+      if (info.backup) {
+        const back = key(btns, 'Restore', () => this.host.confirm(
+          `Go back to the earlier copy of "${info.slot}"?`,
+          () => h.onRestore(info.slot),
+          { title: 'Restore World', yes: 'Restore', detail: `It was last played ${timeAgo(info.backup!)}.${info.damaged ? '' : ' The world as it is now becomes the earlier copy, so you can switch back.'}` },
+        ), audio, 'small', 'undo');
+        back.title = 'Restore: go back to the earlier copy of this world';
+      }
       key(btns, 'Delete', askDelete, audio, 'small danger', 'trash').title = 'Delete this world';
       key(btns, 'Play', () => play(), audio, 'small go play-btn');
       const play = (): void => { audio.ensure(); h.onPlay(info.slot, null); };
@@ -334,16 +348,17 @@ export class TitleScreen {
     if (builtIn) addrInput.title = `Blank joins ${builtIn}`;
     addrInput.value = linkServer || prefs.address || '';
     const status = el('div', 'mp-status', form);
-    status.textContent = builtIn
+    const intro = builtIn
       ? 'Join the shared online world. Your things are kept under your name.'
       : 'Play together: run "npm run server", then everyone joins its address.';
+    this.watchNetwork(status, intro);
     const joinBtn = key(form, 'Join Server', () => {
       const address = addrInput.value.trim() || builtIn;
       const name = playerInput.value.trim() || 'Steve';
       try { localStorage.setItem('voxelcraft-mp', JSON.stringify({ address: addrInput.value.trim(), name })); } catch { /* storage blocked */ }
       joinBtn.disabled = true;
       h.onJoin(address, name, (msg, error) => {
-        status.textContent = msg;
+        status.textContent = error && !navigator.onLine ? OFFLINE : msg;
         status.classList.toggle('err', !!error);
         if (error) joinBtn.disabled = false;
       });
@@ -352,4 +367,18 @@ export class TitleScreen {
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); joinBtn.click(); } });
     }
   }
+
+  /** Say so on the card while the device has no network. */
+  private watchNetwork(status: HTMLElement, intro: string): void {
+    this.unwatch?.();
+    const sync = (): void => {
+      const off = !navigator.onLine;
+      if (off || status.textContent === OFFLINE || !status.textContent) { status.textContent = off ? OFFLINE : intro; status.classList.toggle('err', off); }
+    };
+    window.addEventListener('online', sync);
+    window.addEventListener('offline', sync);
+    this.unwatch = () => { window.removeEventListener('online', sync); window.removeEventListener('offline', sync); };
+    sync();
+  }
+  private unwatch: (() => void) | null = null;
 }

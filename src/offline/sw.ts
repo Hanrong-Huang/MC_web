@@ -154,7 +154,7 @@ async function nextBuild(): Promise<string | null> {
     const ch = new MessageChannel();
     const give = (v: string | null): void => { clearTimeout(t); ch.port1.close(); done(v); };
     const t = setTimeout(() => give(null), 3000);
-    ch.port1.onmessage = (e: MessageEvent) => give(String(e.data));
+    ch.port1.onmessage = (e: MessageEvent) => give(String(e.data).split('@')[0]);
     w.postMessage({ type: 'build' }, [ch.port2]);
   });
 }
@@ -242,7 +242,7 @@ sw.addEventListener('fetch', (e) => {
 sw.addEventListener('message', (e) => {
   const m = e.data as { type?: string } | null;
   const reply = e.ports[0];
-  if (m?.type === 'build') reply?.postMessage(build);
+  if (m?.type === 'build') reply?.postMessage(`${build}@${time}`);
   else if (m?.type === 'apply') e.waitUntil(sw.skipWaiting());
   else if (m?.type === 'tidy') e.waitUntil(tidy());
   else if (m?.type === 'fill') e.waitUntil(fillAudio().then((missing) => reply?.postMessage(missing), () => reply?.postMessage(-1)));

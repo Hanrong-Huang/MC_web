@@ -1,5 +1,5 @@
 // The settings screen, shared by the title screen and the pause menu: a column
-// of tabs (Video, Sound, Interface, Controls, Touch) beside a list of rows,
+// of tabs (Video, Sound, Interface, Controls, Touch, Saves) beside a list of rows,
 // each with a name, a line saying what it does, and its control.
 
 import type { AudioEngine } from '../engine/Audio';
@@ -9,6 +9,7 @@ import { el, key, toggle, choice, slider, Control } from './dom';
 import { icon } from './icons';
 import { touchUI, isTouchDevice, enterFullscreen, exitFullscreen, needsHomeScreen, showIphoneFullscreenHelp, requestGyro } from './TouchControls';
 import type { UiSettings } from './HUD';
+import { savesTab } from './SavesPanel';
 
 export interface OptionsHost {
   settings: UiSettings;
@@ -29,11 +30,11 @@ export interface OptionsHost {
   toast: (msg: string) => void;
 }
 
-export type OptionsTab = 'video' | 'sound' | 'interface' | 'controls' | 'touch';
+export type OptionsTab = 'video' | 'sound' | 'interface' | 'controls' | 'touch' | 'saves';
 
 const TABS: [OptionsTab, string, string][] = [
   ['video', 'Video', 'video'], ['sound', 'Sound', 'sound'], ['interface', 'Interface', 'screen'],
-  ['controls', 'Controls', 'keys'], ['touch', 'Touch', 'hand'],
+  ['controls', 'Controls', 'keys'], ['touch', 'Touch', 'hand'], ['saves', 'Saves', 'save'],
 ];
 
 const SCALES: [number, string][] = [[0, 'Auto'], [1, '100%'], [0.75, '75%'], [0.5, '50%']];
@@ -46,6 +47,8 @@ export class OptionsScreen {
   private tabBtns = new Map<OptionsTab, HTMLElement>();
   private controls: Control[] = [];
   private bindsCleanup: (() => void) | null = null;
+  /** stops the Saves tab listening */
+  private leave: (() => void) | null = null;
 
   constructor(parent: HTMLElement, private host: OptionsHost, onDone: () => void) {
     const page = el('div', 'pause-screen options', parent);
@@ -78,10 +81,11 @@ export class OptionsScreen {
   /** Re-read every value (something outside changed it). */
   sync(): void { for (const c of this.controls) c.sync(); }
 
-  close(): void { this.bindsCleanup?.(); this.el.remove(); }
+  close(): void { this.bindsCleanup?.(); this.leave?.(); this.el.remove(); }
 
   show(tab: OptionsTab): void {
     this.bindsCleanup?.();
+    this.leave?.(); this.leave = null;
     lastTab = tab;
     for (const [id, b] of this.tabBtns) { b.classList.toggle('on', id === tab); b.setAttribute('aria-selected', String(id === tab)); }
     this.controls = [];
@@ -185,6 +189,10 @@ export class OptionsScreen {
       () => keySettings().sneakToggle, (v) => setSneakToggle(v));
     this.group('Help');
     this.action('Controls', 'Every key and gesture at a glance.', 'Show Controls', () => this.host.onControls());
+  }
+
+  private saves(): void {
+    this.leave = savesTab({ group: (n) => this.group(n), row: (n, d) => this.row(n, d), action: (n, d, l, run, cls) => this.action(n, d, l, run, cls) });
   }
 
   private touch(): void {

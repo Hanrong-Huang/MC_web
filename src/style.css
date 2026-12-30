@@ -546,8 +546,16 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 }
 .menu-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 /* the panel is as tall as the menu beside it, whatever is in it */
-.menu-main { height: 0; min-height: 100%; }
-.menu-main .menu-card { height: 100%; }
+.menu-main { height: 0; min-height: 100%; display: flex; flex-direction: column; }
+.menu-main .menu-card { flex: 1 1 0; }
+.title-note { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; padding: 0 2px; border: 8px solid transparent; border-image: var(--f-card) 16 fill / 8px; animation: fadeup 0.3s ease both; }
+.title-note.warn .tn-title { color: #ff9d8f; }
+.title-note .icon { width: 32px; height: 32px; flex: none; }
+.tn-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tn-title { font-family: var(--pf); font-size: 16px; line-height: 1.25; color: var(--amber); }
+.tn-more { font-size: 12px; line-height: 1.35; color: #e6d9be; }
+.title-note .mc-btn { flex: none; } .title-note .ctr-close { position: static; flex: none; }
+.head-keys { display: flex; gap: 6px; }
 .menu-logo-wrap { position: relative; z-index: 1; align-self: center; margin-bottom: 26px; animation: logodrop 0.7s cubic-bezier(.25,1.4,.5,1) both; }
 @keyframes logodrop { from { opacity: 0; transform: translateY(-50px); } to { opacity: 1; transform: none; } }
 .menu-logo { display: block; height: auto; filter: drop-shadow(0 4px 0 rgba(20,15,12,0.4)); }
@@ -609,7 +617,7 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 .wname { font-family: var(--pf); font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wmeta { font-size: 12px; color: #dccdb0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wseed { font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wmode { margin-right: 7px; } .wmode.survival { color: var(--grass-hi); } .wmode.creative { color: var(--sky); }
+.wmode { margin-right: 7px; } .wmode.survival { color: var(--grass-hi); } .wmode.creative { color: var(--sky); } .wmode.damaged { color: #ff8f80; }
 .wbtns { display: flex; gap: 4px; flex: none; }
 /* Export and Delete are pictures with their names for screen readers */
 .wbtns .mc-btn { min-height: 42px; } .wbtns .mc-btn:not(.play-btn) { padding: 0 0 3px; }
@@ -1016,7 +1024,8 @@ html.touch-ui #app.has-minimap .world-info { top: calc(8px + var(--st)); right: 
 /* title held upright: one column */
 @media (max-width: 760px) and (orientation: portrait) {
   .menu-inner { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 12px; padding: calc(18px + var(--st)) 12px calc(12px + var(--sb)); align-items: start; }
-  .menu-main { height: 100%; min-height: 0; } .menu-main .menu-card { height: auto; max-height: 100%; }
+  .menu-main { height: 100%; min-height: 0; } .menu-main .menu-card { flex: 0 1 auto; }
+  .card-head { flex-wrap: wrap; } .title-note { flex-wrap: wrap; } .tn-text { flex: 1 1 200px; }
   .menu-nav { display: grid; grid-template-columns: 1fr 1fr; } .nav-btn { padding: 0 0 3px; gap: 8px; }
   .menu-help { display: none; }
   .card-form { grid-template-columns: minmax(0, 1fr); }
