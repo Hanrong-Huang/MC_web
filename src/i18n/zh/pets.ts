@@ -23,6 +23,15 @@ const pets: Record<string, string> = {
   'Tap here to call it out': '点这里，现在就叫它出来', '{key}: call it out now': '按 {key} 现在就叫它出来', 'New on your pet page: {n}': '宠物页有新伙伴：{n}',
   'Captured {mob}! It waits on your pet page.': '收服了{mob}！去宠物页可以叫它出来。',
 
+  // the cards
+  'Card album': '宠物图鉴', 'Card': '卡片', '{n} of {max} collected': '集到 {n}/{max}', 'Press the card to turn it over': '点卡片翻面', 'Turn the card over': '翻面', 'Pet card': '宠物卡片',
+  'Common': '普通', 'Uncommon': '少见', 'Rare': '稀有', 'Boss##pet': '首领', 'Rare colour': '稀有异色', 'The Rifts': '裂缝', 'Unknown': '还没遇见', 'Not caught yet': '未收服', '{n} / {max}##card': '{n}/{max}',
+  'Mossy cave': '长苔的洞穴', 'Fully grown': '已经长成', 'Level {n} of {max}': '{n} 级，最高 {max} 级', '{n} to {max}': '{n} 到 {max}',
+  'It comes out in the dark. By day, look under the ground.': '天黑了它才出来。白天想找它，得往地下走。',
+  'Something long lives in the ink at the end of the scroll.': '画卷尽头的墨里，住着一条很长的东西。',
+  'A big clockwork cat walks the shelves. Make it stop, and see who was turning the key.': '书架上有只大发条猫走来走去。让它停下来，看看是谁在里面拧发条。',
+  'Caught on day {n}, {place}': '第 {n} 天，在{place}收服', 'Caught in {place}': '在{place}收服', 'Kept##stamp': '收服', 'Caught##stamp': '又一只',
+
   // out and about
   'It is resting. Give it a few minutes.': '它在休息，过几分钟再叫它。',
   'Pets wait outside while you are in a rift.': '你在裂缝里的时候，宠物在外面等你。',

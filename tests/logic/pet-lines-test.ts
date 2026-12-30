@@ -54,7 +54,7 @@ for (const s of D.LINES) {
   let w = 0;
   for (const f of [0, 1, 2]) {
     const { p, e } = have(g, s.id, [1, 10, 30][f]);
-    ok(e && e.variant === f && e.box.w >= w && e.hp === D.petHealth(p.lvl) && /^mob_catcher_filled_[a-z_]+$/.test(g.pets.icon(p)), `${s.id} ${f}: a body of its own size (${e.box.w})`);
+    ok(e && e.variant === f && e.box.w >= w && e.hp === D.petHealth(p.sp, p.lvl) && /^mob_catcher_filled_[a-z_]+$/.test(g.pets.icon(p)), `${s.id} ${f}: a body of its own size (${e.box.w})`);
     w = e.box.w; g.run(2);
     ok([e.pos.x, e.pos.y, e.pos.z].every(Number.isFinite) && Math.hypot(e.pos.x - 8, e.pos.z - 8) < 6, 'and it keeps by you');
     g.pets.callBack(p); g.run(0.5);

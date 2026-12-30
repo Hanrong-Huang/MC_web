@@ -56,7 +56,8 @@ const make = () => {
 // --- growing
 let g = make();
 const a = g.pets.add('zombie')!, b = g.pets.add('spider')!;
-ok(a.lvl === 1 && a.hp === 20 && D.petHealth(30) === 40 && D.petHit(1) === 3 && D.petHit(30) === 7, 'from 20 to 40 health and 3 to 7 a hit');
+ok(a.lvl === 1 && a.hp === D.petHealth(a.sp, 1) && D.petHealth('zombie', 1) === 20 && D.petHealth('zombie', 30) === 40 && D.petHit('zombie', 1) === 3 && D.petHit('zombie', 30) === 7, 'from 20 to 40 health and 3 to 7 a hit, where a species has no numbers of its own');
+ok(D.petHealth('fluffling', 30) > D.petHealth('spider', 30) && D.petHit('spider', 30) > D.petHit('fluffling', 30) && a.met?.d === 1, 'the cards\' species have their own, and remember the day');
 let kills = 0;
 while (a.lvl < 30 && kills < 5000) { g.pets.gain(a, D.xpOf(20)); kills++; }
 ok(a.lvl === 30 && kills > 150 && kills < 400, `${kills} monsters from 1 to 30`);
@@ -85,7 +86,7 @@ ok(b.xp === xp0, 'a cow teaches nothing');
 g.em.hurt(g.pets.entity(b)!, 1000, 1, 0);
 ok(b.rest === D.REST && !b.out && g.pets.list.includes(b) && /resting/.test(g.pets.callOut(b)!.t), 'a beaten pet rests');
 g.run(D.REST + 2);
-ok(!b.rest && b.hp === D.petHealth(b.lvl) && g.pets.callOut(b) === null, 'and is well again after five minutes');
+ok(!b.rest && b.hp === D.petHealth(b.sp, b.lvl) && g.pets.callOut(b) === null, 'and is well again after five minutes');
 
 // --- the ray's line
 g.pets.callBack(r1);

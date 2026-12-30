@@ -28,15 +28,18 @@ export class Travel {
     if (this.rest > 0) this.rest -= dt;
   }
 
-  /** Why not now, or null. */
-  wait(): Msg | null {
+  /** The map is open and the game stands still: only the breather between two trips runs on. */
+  idle(dt: number): void { if (this.rest > 0) this.rest -= dt; }
+
+  /** Why not now, or null. `near`: only about your own home, which needs no breather. */
+  wait(near = false): Msg | null {
     const p = this.player;
     if (p.dead) return m('Not now');
     if (this.fight > 0) return m('Not in a fight. {n} s to go', { n: Math.ceil(this.fight) });
     const at = this.world.getBlock(Math.floor(p.pos.x), Math.floor(p.pos.y + 0.2), Math.floor(p.pos.z));
     if (at === B.LAVA) return m('Not in lava');
     if (!p.onGround && !p.flying && !p.isRiding() && p.vel.y < -9) return m('Not while falling');
-    if (this.rest > 0) return m('Ready again in {n} s', { n: Math.ceil(this.rest) });
+    if (this.rest > 0 && !near) return m('Ready again in {n} s', { n: Math.ceil(this.rest) });
     return null;
   }
 }

@@ -42,9 +42,19 @@ export const MAX_PETS = 40;
 export const REST = 300;
 export const SKILL_LEVEL = 15;
 
-/** Every species is the same at the same level: 20 to 40 health, 3 to 7 a hit. */
-export const petHealth = (level: number): number => 20 + Math.round((level - 1) * 20 / (MAX_LEVEL - 1));
-export const petHit = (level: number): number => 3 + Math.round((level - 1) * 8 / (MAX_LEVEL - 1)) / 2;
+/** Health and hit at level 1 and at level 30. The fight and the pet's card both
+ *  read them here; a species without a line of its own has PLAIN. */
+export interface Stats { hp: [number, number]; hit: [number, number] }
+const PLAIN: Stats = { hp: [20, 40], hit: [3, 7] };
+const STATS: Record<string, Stats> = {
+  spider: { hp: [18, 34], hit: [3.5, 8] }, // thin-skinned, a quick bite
+  ink_carp: { hp: [24, 48], hit: [3.5, 7.5] },
+  fluffling: { hp: [28, 60], hit: [2.5, 6] }, // takes a beating, hits softly
+};
+export const statsOf = (sp: string): Stats => STATS[sp] ?? PLAIN;
+const grown = ([a, b]: [number, number], level: number): number => a + (b - a) * (level - 1) / (MAX_LEVEL - 1);
+export const petHealth = (sp: string, level: number): number => Math.round(grown(statsOf(sp).hp, level));
+export const petHit = (sp: string, level: number): number => Math.round(grown(statsOf(sp).hit, level) * 2) / 2;
 /** Experience from this level to the next. */
 export const xpFor = (level: number): number => 10 + level * 3;
 /** Experience for a beaten monster, by its full health (about 270 of them take a pet from 1 to 30). */
