@@ -271,6 +271,8 @@ export class Entity {
   walkCycle = 0;
   limbs: LimbSet | null = null;
   hurtFlash = 0;
+  /** seconds it stands still because a blow has just met it */
+  stopT = 0;
   /** tintMob: 1 once the plain (unhurt, unlit) tint is on the materials */
   tintPlain = 0;
   attackCooldown = 0;
@@ -2706,6 +2708,7 @@ export class EntityManager {
   }
 
   private updateMob(e: Entity, dt: number): void {
+    if (e.stopT > 0) { e.stopT -= dt; dt = 1e-4; }
     const owner = this.player!;
     const tamedFollow = (e.kind === 'wolf' || e.kind === 'cat') ? e.tamed : this.isPet(e);
     const p: PlayerLike = tamedFollow ? owner : this.focus(e);
@@ -3709,8 +3712,13 @@ export class EntityManager {
     }
     e.attackCooldown = Math.max(0, e.attackCooldown - dt);
     this.animateMob(e, dt, p);
+    // it leans into its turns, nose down in a dive
+    const turn = Math.atan2(Math.sin(e.yaw - e.visYaw), Math.cos(e.yaw - e.visYaw)), k = Math.min(1, 5 * dt);
+    e.visYaw += turn * k;
     e.mesh.position.set(e.pos.x, e.pos.y, e.pos.z);
-    e.mesh.rotation.y = e.yaw;
+    e.mesh.rotation.y = e.visYaw;
+    e.mesh.rotation.z += (Math.max(-0.6, Math.min(0.6, turn * 0.7)) - e.mesh.rotation.z) * k;
+    e.mesh.rotation.x += (Math.max(-0.7, Math.min(0.5, e.vel.y * 0.12)) - e.mesh.rotation.x) * k;
   }
 
   /** Emberghast: hovers above the player at a stand-off range, bobbing, and
@@ -4576,12 +4584,24 @@ export class EntityManager {
 
   // --- combat -----------------------------------------------------------------
 
-  raycastMobs(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxDist: number):
+  /** Does it mean you harm: hostile by nature or angry now, and nobody's pet?
+   *  (Piglins and their dead leave you alone until you give them a reason.) */
+  isFoe(e: Entity): boolean {
+    if (!this.isMob(e) || e.tamed) return false;
+    return e.angryT > 0 || (MOB_STATS[e.kind as MobKind].hostile && e.kind !== 'piglin' && e.kind !== 'zombified_piglin');
+  }
+
+  foeNear(at: Vec3, r: number): boolean {
+    return this.mobList.some((e) => !e.dead && e.state === 'chase' && Math.abs(e.pos.x - at.x) < r && Math.abs(e.pos.z - at.z) < r && Math.abs(e.pos.y - at.y) < 4 && this.isFoe(e));
+  }
+
+  /** `grow` widens the bodies (for a near miss), `ok` says which count. */
+  raycastMobs(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxDist: number, grow = 0, ok?: (e: Entity) => boolean):
     { entity: Entity; dist: number } | null {
     let best: { entity: Entity; dist: number } | null = null;
     for (const e of this.mobList) {
-      if (!this.isMob(e) || e.dead) continue;
-      const hw = e.box.w / 2 + 0.1;
+      if (!this.isMob(e) || e.dead || (ok && !ok(e))) continue;
+      const hw = e.box.w / 2 + 0.1 + grow;
       const t = rayAABB(
         ox, oy, oz, dx, dy, dz,
         e.pos.x - hw, e.pos.y - 0.1, e.pos.z - hw,

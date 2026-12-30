@@ -16,6 +16,8 @@ export interface ViewEvents {
   hurt: { yaw: number; k: number } | null;
   /** the body was put somewhere else close by (mounting, getting off): glide */
   glide: boolean;
+  /** your own blow landed: how hard 0..1 */
+  hit?: number;
 }
 export const noEvents = (): ViewEvents => ({ step: 0, land: 0, hurt: null, glide: false });
 
@@ -36,6 +38,7 @@ export interface RigInput {
 
 const HURT_TIME = 0.5;
 const LAND_TIME = 0.32;
+const HIT_TIME = 0.16;
 
 export class CameraRig {
   private stepOff = 0;
@@ -44,6 +47,7 @@ export class CameraRig {
   private landT = 1; private landK = 0;
   private hurtT = 1; private hurtK = 0; private hurtYaw = 0;
   private shakeT = 0;
+  private hitT = 1; private hitK = 0; private hitSide = 1;
   /** the pose being left behind, and how far along the move away from it is */
   private from = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
   private moveT = 1; private moveTime = 1;
@@ -99,6 +103,13 @@ export class CameraRig {
       const side = this.hurtYaw - i.yaw;
       roll -= Math.sin(side) * f;
       pitch += Math.cos(side) * f * 0.45;
+    }
+    // your own blow lands: a short nod after it, one way and then the other
+    if (ev.hit && !still) { this.hitT = 0; this.hitK = ev.hit; this.hitSide = -this.hitSide; }
+    if (this.hitT < 1) {
+      this.hitT = Math.min(1, this.hitT + dt / HIT_TIME);
+      const f = Math.sin(Math.PI * Math.sqrt(this.hitT)) * (1 - this.hitT) * this.hitK;
+      pitch -= f * 0.014; roll += f * 0.012 * this.hitSide;
     }
     // a blast shakes the ground: smooth noise, the same at any frame rate
     if (i.shake > 0 && i.shakeSize > 0 && !still) {

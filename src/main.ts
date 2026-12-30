@@ -3405,6 +3405,7 @@ export class Game {
       veteran: this.veteran, tableNear: false, died: this.diedNow, gliderWorn: inv.armor.some((a) => a?.id === I.GLIDER),
       pets: this.entities.petStatus().length > 0, catcher, caught,
       ctrl: performance.now() - keyLock.missed < 5000,
+      foe: p.mode === 'survival' && this.entities.foeNear(p.pos, 8),
     });
   }
 

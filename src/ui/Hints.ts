@@ -28,6 +28,8 @@ export interface HintView {
   veteran: boolean; tableNear: boolean; died: boolean; gliderWorn: boolean; pets: boolean; catcher: boolean; caught: boolean;
   /** Ctrl was pressed where it can't sprint */
   ctrl: boolean;
+  /** something that means you harm is close */
+  foe: boolean;
 }
 
 // (a new name: under the old one a hint counted as seen the moment it appeared)
@@ -41,6 +43,7 @@ const HINTS: Hint[] = [
   { id: 'air', brief: true, when: (v) => v.swimmingLow, hold: 7, text: (t) => (t ? m('You are running out of air. Hold the jump button to swim up.') : m('You are running out of air. Hold {jump} to swim up.', { jump: k('jump') })) },
   { id: 'ctrl', when: (v) => v.ctrl && !touchUI(), hold: 12, text: () => (canLockKeys() ? m('Press {forward} twice to sprint. For Ctrl, press F11 first: in a window Ctrl + W closes the page.', { forward: k('forward') })
     : m('Press {forward} twice to sprint. Careful with Ctrl: Ctrl + W closes the page.', { forward: k('forward') })) },
+  { id: 'fight', when: (v) => v.foe, hold: 9, text: (t) => m(t ? 'A monster! Hold your finger on it to keep hitting. A blow while you fall hits harder.' : 'A monster! Hold the left button to keep hitting. A blow while you fall hits harder.') },
   { id: 'ride-boat', when: (v) => v.riding === 'boat', hold: 7, text: (t) => (t ? m('Push the stick forward to row and sideways to steer. The sneak button gets you out.')
     : m('{forward} rows, {left} and {right} steer, {sneak} gets you out.', { forward: k('forward'), left: k('left'), right: k('right'), sneak: k('sneak') })) },
   { id: 'ride-buck', when: (v) => v.riding === 'horse', hold: 7, text: () => m('A wild horse may throw you. Keep getting on until hearts appear, then it is yours to saddle.') },
