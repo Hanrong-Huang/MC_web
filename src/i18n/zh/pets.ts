@@ -97,7 +97,7 @@ const pets: Record<string, string> = {
 
   // the pet bed
   'Pet Bed': '宠物窝', 'place it and {use} it: up to eight pets can live there': '放下后{use}它：最多八只宠物住在家里',
-  'Live Here': '住在这里', 'Move Out': '搬走', 'At its bed': '在窝里', '{n} of {max} live at home': '家里住着 {n}/{max}',
+  'Live Here': '住在这里', 'Move Out': '搬走', 'At its bed': '在窝里', '{n} of {max} at home': '家里住着 {n}/{max}',
   'Eight pets live at home at most.': '家里最多住八只宠物。',
   'Its bed is gone: {mob} is back in its orb.': '窝没了，{mob}回到球里了。',
   '{mob} has something for you: {item}': '{mob}给你带了礼物：{item}',

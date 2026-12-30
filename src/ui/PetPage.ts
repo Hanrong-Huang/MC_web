@@ -147,7 +147,7 @@ export class PetPage {
     this.listEl.innerHTML = '';
     this.infoEl.innerHTML = '';
     this.el!.classList.toggle('none', !pets.list.length);
-    if (this.bed) put(this.countEl, '{n} of {max} live at home', { n: pets.list.filter((p) => p.home).length, max: MAX_HOME });
+    if (this.bed) put(this.countEl, '{n} of {max} at home', { n: pets.list.filter((p) => p.home).length, max: MAX_HOME });
     else put(this.countEl, '{n} of {max} out', { n: pets.list.filter((p) => p.out).length, max: MAX_OUT });
     if (this.sel && !pets.list.includes(this.sel)) this.sel = pets.list[0] ?? null;
     if (!pets.list.length) {

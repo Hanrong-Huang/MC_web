@@ -2,6 +2,7 @@
 #pet-page { z-index: 56; background: rgba(16,11,8,0.72); animation: fadein 0.16s ease both;
   padding: calc(10px + var(--st)) calc(12px + var(--sr)) calc(10px + var(--sb)) calc(12px + var(--sl)); }
 #pet-page > .mc-panel { width: min(780px, 100%); height: min(560px, 100%); display: flex; flex-direction: column; overflow: hidden; }
+#pet-page .panel-title { white-space: nowrap; }
 #pet-page.none > .mc-panel { height: auto; width: min(460px, 100%); }
 .pp-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(210px, 5fr) 8fr; gap: 8px; }
 #pet-page.none .pp-body { display: block; } #pet-page.none .pp-list { display: none; }
@@ -60,7 +61,9 @@
 @media (max-width: 620px) and (orientation: portrait) {
   .pp-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 2fr) minmax(0, 3fr); }
   #pet-page > .mc-panel { height: 100%; }
+  .pp-foot { grid-template-columns: 1.1fr 0.9fr 1fr; }
   .pp-foot.four { grid-template-columns: 1fr 1fr; }
+  .pp-foot .mc-btn { font-size: 16px; }
 }
 /* phones on their side: every line counts */
 @media (max-height: 460px) {
