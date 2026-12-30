@@ -143,7 +143,7 @@ export class SampleBank {
   private banks = new Map<SampledInst, Bank>();
   private loops = new Map<LoopName, { state: State; buf?: AudioBuffer; bytes: number; used: number }>();
   private groups = new Map<AudioNode, Map<string, Group>>();
-  private ends: { t: number; to: AudioNode }[] = [];   // the voices in flight: when each ends, where it plays (polyphony cap)
+  private ends: { s: number; t: number; to: AudioNode }[] = []; // the voices in flight: when each starts and ends, where it plays (polyphony cap)
   private decoder: BaseAudioContext;
   private maxVoices: number;
   private limit: number;         // decoded bytes to keep
@@ -326,6 +326,14 @@ export class SampleBank {
     this.ends.length = n;
     return n;
   }
+  /** Would one more at `at` be too many? (Notes are written a bar ahead: only
+   *  the ones sounding at that moment count.) */
+  private full(at: number): boolean {
+    if (this.voices(this.ctx.currentTime) < this.maxVoices) return false;
+    let n = 0;
+    for (const e of this.ends) if (e.s <= at && e.t > at) n++;
+    return n >= this.maxVoices;
+  }
 
   // ---- playing -----------------------------------------------------------------
 
@@ -414,10 +422,10 @@ export class SampleBank {
     const b = this.banks.get(set);
     const c = b?.hits.get(file);
     if (!b || !c) return false;
-    if (this.voices(this.ctx.currentTime) >= this.maxVoices) { this.lost++; return true; }
+    if (this.full(at)) { this.lost++; return true; }
     b.used = Math.max(b.used, at);
     const g = this.group('tom', o.lp ?? 9000, undefined, dest, Math.round(clamp(o.pan ?? 0, -0.8, 0.8) * 5) / 5);
-    this.ends.push({ t: this.voice(c, o.rate ?? 1, g.input, at, vel, 0, o.hold ?? 20, o.rel ?? 0.4), to: dest });
+    this.ends.push({ s: at, t: this.voice(c, o.rate ?? 1, g.input, at, vel, 0, o.hold ?? 20, o.rel ?? 0.4), to: dest });
     return true;
   }
 
@@ -436,8 +444,7 @@ export class SampleBank {
     const vc = VOICES[k];
     const bank = vc && this.banks.get(vc.from);
     if (!vc || !bank) return false;
-    const now = this.ctx.currentTime;
-    if (this.voices(now) >= this.maxVoices) { this.lost++; return true; }
+    if (this.full(at)) { this.lost++; return true; }
     bank.used = Math.max(bank.used, at + hold);
     // softly struck strings are darker too, in three steps
     const lp = vc.bright ? vc.lp * (1 - vc.bright * (v < 0.3 ? 1 : v < 0.45 ? 0.5 : 0)) : vc.lp;
@@ -452,7 +459,7 @@ export class SampleBank {
         const harp = vc.from === 'harp';
         const ring = vc.ring !== undefined && vc.ring < 0 ? Math.min(hold, 0.12) : hold + (vc.ring ?? (harp ? 0.9 : 0.25));
         const rel = vc.rel ?? (harp ? 0.7 : clamp(0.25 + hold * 0.06, 0.3, 0.8));
-        this.ends.push({ t: this.voice(cut, rate, g.input, t0, vel, vc.atk ?? 0, ring, rel, slide, vc.vib), to: dest });
+        this.ends.push({ s: t0, t: this.voice(cut, rate, g.input, t0, vel, vc.atk ?? 0, ring, rel, slide, vc.vib), to: dest });
         continue;
       }
       // bowed / blown: swell in, hold, fade — re-bow if longer than the sample
@@ -467,7 +474,7 @@ export class SampleBank {
       while (left > 0) {
         const seg = left + rel <= usable ? left : Math.min(left, usable - xf);
         // the next bow swells in while this one fades out
-        this.ends.push({ t: this.voice(cut, rate, g.input, t, vel, first ? atk : xf, seg, left <= seg ? rel : xf, first ? slide : 0), to: dest });
+        this.ends.push({ s: t, t: this.voice(cut, rate, g.input, t, vel, first ? atk : xf, seg, left <= seg ? rel : xf, first ? slide : 0), to: dest });
         first = false;
         t += seg;
         left -= seg;
