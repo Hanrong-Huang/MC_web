@@ -8,8 +8,8 @@ import { registerWorldTextures, WORLD_PACK } from './TexturesWorld';
 import { registerNetherTextures } from './nether/tiles';
 import { registerClockTextures } from '../rifts/clock/tiles';
 import { registerInkTextures } from '../rifts/ink/tiles';
-import { registerToyTextures } from '../rifts/giant/toys';
-import { registerDriftTextures } from '../rifts/city/tiles';
+import { registerToyTextures } from '../rifts/giant/toyTiles';
+import { registerDriftTextures } from '../rifts/city/tilePaint';
 import { def, TINTED_TILES } from './Blocks';
 import { B, hasDef, SHAPED, FENCE_IDS, GATE_IDS, shapeBoxes, SLAB_KINDS, WOOL_COLORS, POTIONS, NEW_WOODS } from './Blocks';
 
