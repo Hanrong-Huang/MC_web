@@ -3,6 +3,7 @@
 import { MOB_ITEMS, MOB_LABELS, NEW_CAPTURABLE } from './mobs/kinds';
 import { PET_BED, PET_ITEMS } from './pets/items';
 import { bedShape, defineBed } from './pets/bed';
+import { defineClock } from '../rifts/clock/blocks';
 import { defineNether } from './nether/blocks';
 import { defineGiant } from '../rifts/giant/blocks';
 
@@ -2795,8 +2796,10 @@ const doorHalves = new Set<number>(NEW_WOODS.flatMap((w) => [w[9], w[10]]));
 if (WIDE_BLOCKS.some((id) => !doorHalves.has(id) && !PLACEABLE.includes(id))) throw new Error('a new block is missing from the creative panel');
 
 // the tide lands (nether/blocks.ts, ids 700-749)
-defineNether({ block: blockDef, item: itemDef, opaque: OPAQUE_LUT, occlude: OCCLUDE_LUT, cross: CROSS_BLOCKS, floor: FLOOR_BLOCKS, lights: WIDE_LIGHTS, placeable: PLACEABLE, creative: CREATIVE_ITEMS, quartz: I.QUARTZ, nugget: I.GOLD_NUGGET });
 // where pets live (pets/bed.ts)
 defineBed({ block: blockDef, opaque: OPAQUE_LUT, occlude: OCCLUDE_LUT, shaped: [SHAPED, META_BLOCKS], placeable: PLACEABLE, creative: CREATIVE_ITEMS, after: B.BED });
 // what the giant's room is made of (rifts/giant/blocks.ts, ids 860-899)
 defineGiant(blockDef, OPAQUE_LUT, OCCLUDE_LUT);
+const REG = { block: blockDef, item: itemDef, opaque: OPAQUE_LUT, occlude: OCCLUDE_LUT, cross: CROSS_BLOCKS, floor: FLOOR_BLOCKS, lights: WIDE_LIGHTS, placeable: PLACEABLE, creative: CREATIVE_ITEMS, quartz: I.QUARTZ, nugget: I.GOLD_NUGGET };
+defineNether(REG);
+defineClock(REG); // the clocktower (rifts/clock/blocks.ts, ids 820-859)

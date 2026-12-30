@@ -28,6 +28,7 @@ import nether from '../../src/i18n/zh/nether';
 import bench from '../../src/i18n/zh/bench';
 import home from '../../src/i18n/zh/home';
 import giant from '../../src/i18n/zh/giant';
+import clock from '../../src/i18n/zh/clock';
 import { allDefs } from '../../src/engine/Blocks';
 import { CATEGORIES, CHOICES, COMMANDS, argsOf, helpOf } from '../../src/net/commands';
 
@@ -133,7 +134,7 @@ for (const file of [...files('src'), ...files('server'), 'worker/index.ts']) {
 for (const [where, s] of tables) used.set(s, where);
 
 // two files with the same text must agree: the later one would win
-const parts = Object.entries({ ui, things, play, net, rifts, pets, nether, bench, home, giant });
+const parts = Object.entries({ ui, things, play, net, rifts, pets, nether, bench, home, giant, clock });
 const differ = parts.flatMap(([f, a], i) => parts.slice(i + 1).flatMap(([g, b]) => Object.keys(a).filter((k) => Object.hasOwn(b, k) && a[k] !== b[k]).map((k) => `${f}/${g}  ${k}: ${a[k]} / ${b[k]}`)));
 const twice: string[] = [];
 const holes = (s: string): string => [...s.matchAll(/\{\w+\}/g)].map((x) => x[0]).sort().join();

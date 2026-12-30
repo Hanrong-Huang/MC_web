@@ -11,8 +11,8 @@ import type { Run } from './Run';
 export type Shot =
   /** from the side: the camera looks along `yaw`; everybody stays on the plane through `on` */
   | { kind: 'side'; yaw: number; on: { x: number; z: number }; dist: number; lift?: number; fov?: number; wide?: number; tall?: number }
-  /** from the middle of a round tower outward; everybody stays `r` from the middle */
-  | { kind: 'tower'; x: number; z: number; r: number; dist: number; lift?: number; fov?: number; wide?: number; tall?: number }
+  /** from the middle of a round tower outward; everybody stays `r` from the middle (`rise`: how far over the player the picture's middle is) */
+  | { kind: 'tower'; x: number; z: number; r: number; dist: number; lift?: number; rise?: number; fov?: number; wide?: number; tall?: number }
   /** from above (`pitch` down, default nearly straight), the top of the screen along `yaw` */
   | { kind: 'top'; yaw: number; dist: number; pitch?: number; fov?: number; wide?: number; tall?: number };
 
@@ -43,6 +43,8 @@ export class View {
   /** size of the arena or how much more to show: distance times this */
   private wideNow = 1;
   wide = 1;
+  /** the picture's middle, this far from the player over the ground (a second body to keep in sight) */
+  readonly lean = { x: 0, z: 0 };
 
   constructor(private run: Run) {}
 
@@ -171,11 +173,11 @@ export class View {
   /** Where the camera belongs for this shot. */
   private stand(s: Shot, dt: number): Pose {
     const p = this.run.player, yaw = this.yaw(), cam = this.run.host.renderer.camera;
-    const tx = p.pos.x, tz = p.pos.z, ty = p.pos.y + 1.2;
+    const top = s.kind === 'top', tx = p.pos.x + (top ? this.lean.x : 0), tz = p.pos.z + (top ? this.lean.z : 0), ty = p.pos.y + 1.2 + (s.kind === 'tower' ? s.rise ?? 0 : 0);
     this.at ??= { x: tx, y: ty, z: tz };
     const a = this.at;
     // sideways it keeps up; up and down it waits for the feet to be on something
-    a.x = damp(a.x, tx, 9, dt); a.z = damp(a.z, tz, 9, dt);
+    a.x = damp(a.x, tx, top && (this.lean.x || this.lean.z) ? 5 : 9, dt); a.z = damp(a.z, tz, top && (this.lean.x || this.lean.z) ? 5 : 9, dt);
     const dy = ty - a.y;
     a.y = damp(a.y, ty, p.onGround ? 5 : Math.abs(dy) > 3.2 ? 7 : 1.2, dt);
     this.lastYaw += turnTo(this.lastYaw, yaw) * (1 - Math.exp(-9 * dt));

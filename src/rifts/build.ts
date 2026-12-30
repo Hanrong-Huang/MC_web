@@ -89,8 +89,8 @@ const HOMES: Record<string, (m: RiftMap) => void> = { city: homeCity };
 const OPEN: Record<string, boolean> = {
   city: true,
   ink: false,
-  clock: false,
   giant: true,
+  clock: true,
 };
 const built = new Map<string, RiftMap>();
 /** Is there anything behind this gate yet? */

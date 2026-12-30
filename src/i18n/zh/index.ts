@@ -9,6 +9,7 @@ import nether from './nether';
 import bench from './bench';
 import home from './home';
 import giant from './giant';
+import clock from './clock';
 
-const zh: Record<string, string> = { ...things, ...play, ...net, ...rifts, ...pets, ...nether, ...bench, ...home, ...giant, ...ui };
+const zh: Record<string, string> = { ...things, ...play, ...net, ...rifts, ...pets, ...nether, ...bench, ...home, ...giant, ...clock, ...ui };
 export default zh;

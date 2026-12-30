@@ -1,0 +1,4 @@
+/* the ability button in the tower: a clock face, for a look at the hour */
+.rift-glyph.clock { width: 56%; height: 56%; clip-path: circle(50%); background:
+  linear-gradient(#4a2a12, #4a2a12) 50% 24% / 10% 36% no-repeat,
+  linear-gradient(#4a2a12, #4a2a12) 76% 50% / 34% 10% no-repeat, #ffe6b8; }

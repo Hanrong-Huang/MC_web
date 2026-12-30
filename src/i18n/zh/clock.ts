@@ -1,0 +1,26 @@
+// The Stopped Clocktower: its parts, hints, creatures and blocks.
+const clock: Record<string, string> = {
+  'The Hall': '门厅', 'The Glasshouse': '温室', 'The Candle Gallery': '蜡烛廊', 'The Gear Well': '齿轮井', 'The Great Face': '钟面',
+  'The Timekeeper': '守时人', 'The Quarter Bell': '报刻钟',
+  'Walk right and time runs on. Walk left and it runs back': '往右走，时间往前；往左走，时间倒流',
+  'The bridge stands at nine. Keep running on the wheel': '桥在九点是好的。踩着轮子一直往右跑',
+  'What fell gets up again: run left on this wheel': '塌掉的会自己回去：踩着轮子往左跑',
+  'Run right on the lift and it climbs': '在升降台上往右跑，它就往上升',
+  'A seed, and a wheel. Give it time': '一粒种子，一个轮子。给它一点时间',
+  'Each flower has its hour. Wind to six, then run': '每朵花都有自己开的钟点。先转到六点，再跑过去',
+  'Their time is yours: stand still and they stop': '它们跟着你的时间走：你站住，它们就停住',
+  'An arrow: walk left, and it flies back': '箭来了：往左走，它就飞回去',
+  'Burnt down. Run left and they grow again': '蜡烛烧短了。往左跑，它们会重新长高',
+  'Walk right and the wheels draw them in. Jump over': '往右走，齿轮会把它们卷进去。你自己要跳过去',
+  'One half stood in the morning, the other stands at night': '桥的左半边早上是好的，右半边晚上才好',
+  'Run round the face against the clock, back to before his armour': '绕着钟面逆时针跑，回到他还没穿盔甲的时候',
+  'Now he can be hurt': '现在打得动他了',
+  'At noon there is no way in': '正午的他，刀枪不入',
+  'The clocks are going again': '停了的钟又走起来了',
+  '{h} o\'clock in the tower': '塔里现在是 {h} 点',
+  'Out of time in the clocktower': '在钟楼里用完了时间', 'Ground between two wheels': '被两个齿轮碾到了',
+  'Clocktower Bricks': '钟楼砖', 'Worn Clocktower Bricks': '旧钟楼砖', 'Clocktower Flags': '钟楼石板', 'Brass Plate': '黄铜板', 'Tarnished Brass': '生锈黄铜',
+  'Riveted Iron': '铆钉铁块', 'Brass Lamp': '黄铜灯', 'Clock Glass': '钟面玻璃', 'Candle Wax': '蜡块', 'Great Candle': '大蜡烛', 'Glasshouse Tiles': '温室花砖',
+  'Brass Planter': '黄铜花槽', 'Copper Pipes': '铜管', 'Dial Stone': '钟面石', 'Dark Dial Stone': '深色钟面石', 'Clock Case': '钟壳木',
+};
+export default clock;
