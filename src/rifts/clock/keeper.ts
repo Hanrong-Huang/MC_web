@@ -28,7 +28,7 @@ interface Drop { s: Sign; at: number; dur: number }
 interface Ring { s: Sign; r: number; max: number; hit: boolean }
 
 export class Keeper {
-  readonly maxHp = 380;
+  readonly maxHp = 450;
   hp = this.maxHp;
   phase = 0;
   spent = false;
@@ -209,7 +209,8 @@ export class Keeper {
       case 'rest': if (this.t > (this.open ? 2.3 : 1.7)) { if (this.got >= 5) this.hearts(2); this.resume(0.4); } break;
       case 'turned': this.look(px, pz, 2, dt); if (this.t > 1.5) { this.n = 0; this.resume(0.2); } break;
       case 'shift': this.step(0, 0, 6, dt); this.look(px, pz, 3, dt); if (this.t > 1.9) { this.open = false; this.ring(this.x, this.z, 14, 2); this.at('impact'); this.last = ''; this.resume(0.5); } break;
-      case 'spent': this.step(0, 0, 2, dt); this.y = damp(this.y, 0, 5, dt); break;
+      case 'spent': this.step(0, 0, 2, dt); if (this.t > 0.8) this.look(this.x, this.z + 9, 3, dt); // (so that the small one inside is seen)
+        this.y = damp(this.y, 0, 5, dt); break;
       case 'gone': break;
     }
     this.fallings(dt);
