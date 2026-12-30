@@ -38,3 +38,6 @@
     }, 60);
   }
 })();
+// ?dbg: what the page is up to, in its title (the remote browser can't run scripts)
+if (/[?&]dbg/.test(location.search)) { const L = []; addEventListener('keydown', (e) => { L.push(e.code + (e.ctrlKey ? '^' : '')); L.splice(0, L.length - 4); }, true); let k = '-'; const kb = navigator.keyboard; if (kb?.lock) { const l = kb.lock.bind(kb); kb.lock = () => { k = 'asked'; return l().then((v) => { k = 'yes'; return v; }, (e) => { k = 'no ' + e.name; throw e; }); }; }
+  setInterval(() => { document.title = `${window.__game?.state} full:${!!document.fullscreenElement} ptr:${!!document.pointerLockElement} kb:${k} sprint:${window.__game?.player?.sprinting} keys:${L}`; }, 200); }
