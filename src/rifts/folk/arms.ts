@@ -80,9 +80,10 @@ const ARMS: Record<number, Arm> = {
       for (const a of run.actors.list) {
         if (a.dead || Math.hypot(a.pos.x - p.pos.x, a.my - p.pos.y - 1, a.pos.z - p.pos.z) > 4.6) continue;
         hit(a, 0.6, 1.5, 0);
-        const w = 1 - a.kind.weight * 0.85; a.vel.y = (9.5 + 3 * k) * w * a.up; a.onGround = false; a.stun = Math.max(a.stun, 1.1 * w);
+        const w = 1 - a.kind.weight * 0.85; a.vel.y = (9.5 + 3 * k) * w; a.onGround = false; a.stun = Math.max(a.stun, 1.1 * w);
       }
-      p.vel.y = (12 + 3.5 * k) * u; p.onGround = false;
+      p.vel.y = 12 + 3.5 * k; // (speeds are away from the feet, on either face)
+      p.onGround = false;
       run.level.gust(p.pos.x, p.pos.y + 1, p.pos.z, { x: 1, y: 0, z: 0 }, 5); run.level.gust(p.pos.x, p.pos.y + 1, p.pos.z, { x: -1, y: 0, z: 0 }, 5);
     },
     // the beaten one bowls over the others

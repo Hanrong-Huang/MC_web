@@ -19,7 +19,7 @@ import { UNSEEN } from '../rifts/giant/blocks';
 import { hopMirrored, moveMirrored, type PlayerRules } from '../rifts/gravity';
 import { isRiftArm } from '../rifts/folk/items';
 import { abroadDamage, abroadHit, HeldBlow } from '../rifts/folk/abroad';
-import { moveEntity, hasSupport, overlapsAny, wayOut, inWater, inLava, fluidPush, eyeInWater, boxIntersectsBlock, canHopUp, Vec3, type EntBox } from './Physics';
+import { moveEntity, settled, hasSupport, overlapsAny, wayOut, inWater, inLava, fluidPush, eyeInWater, boxIntersectsBlock, canHopUp, Vec3, type EntBox } from './Physics';
 import { waterFX } from './WaterFX';
 import {
   B, I, def, hasDef, breakTime, attackDamage, isSolid, canHarvest, FLOOR_BLOCKS, SELF_STACKING, mobLabel,
@@ -48,6 +48,7 @@ import type { UseCtx } from './WideWorld';
 import { damp, share60 } from './ease';
 import { noEvents, type ViewEvents } from './CameraRig';
 import { N } from './nether/ids';
+import { Strike } from './Strike';
 import { effects } from './gfx/Effects';
 
 export type GameMode = 'survival' | 'creative';
@@ -243,6 +244,8 @@ export class Player {
   view: ViewEvents = noEvents();
   /** nothing can hurt the player: the world is being swapped around them */
   untouchable = false;
+  /** a dodge or a dash sets the speed over the ground this frame: neither keys nor friction take from it */
+  driven = false;
   /** eye height on its way between standing and crouching */
   private eyeNow = EYE_HEIGHT;
   private fallDist = 0;
@@ -251,7 +254,8 @@ export class Player {
   /** The next landing doesn't hurt, however far it is. */
   softFall(): void { this.fallDist = -1e4; }
   /** seconds since the last swing: attack strength recharges over attackCooldown() */
-  private attackTimer = 10;
+  attackTimer = 10;
+  private strike!: Strike;
   private placeCooldown = 0;
   /** a rift's weapon held to strike harder (rifts/folk/abroad.ts) */
   readonly heldBlow = new HeldBlow();
@@ -331,6 +335,7 @@ export class Player {
 
   init(deps: PlayerDeps): void {
     this.deps = deps;
+    this.strike = new Strike(this, deps.entities);
   }
 
   /** Become `size` times as tall (1 = as ever), feet or, on a ceiling, soles
@@ -445,7 +450,7 @@ export class Player {
     const next = ((i % 9) + 9) % 9;
     if (next !== this.inventory.selected) {
       this.deps.audio.play('select');
-      this.attackTimer = 0; // switching weapons resets the swing charge (vanilla)
+      this.attackTimer = Math.min(this.attackTimer, 0.1); // a new weapon has to be raised first
       this.bowCharge = 0;   // and drops a half-drawn bow or a half-eaten meal
       this.eatT = 0;
       this.eating = false;
@@ -648,6 +653,7 @@ export class Player {
     }
 
     this.attackTimer += dt;
+    this.strike.update(dt, input.leftDown, input.active && !uiOpen);
     this.clock += dt;
     this.placeCooldown = Math.max(0, this.placeCooldown - dt);
     this.hurtCooldown = Math.max(0, this.hurtCooldown - dt);
@@ -803,7 +809,8 @@ export class Player {
     // the take-off boost through the air (that's what makes sprint-jumping fast)
     const accelK = this.flying ? 9 : this.onGround ? (onIce ? (underFeet === B.PACKED_ICE ? 0.8 : 1.3) : 16)
       : wasInWater ? 7 : wasInLava ? 4 : this.sprinting ? 1.8 : 4.2;
-    const blend = share60(accelK, dt);
+    const blend = this.driven ? 0 : share60(accelK, dt);
+    this.driven = false;
     if (!this.gliding) {
       this.vel.x += (wx * speed + pushX - this.vel.x) * blend;
       this.vel.z += (wz * speed + pushZ - this.vel.z) * blend;
@@ -870,6 +877,7 @@ export class Player {
     const preVy = this.vel.y; // impact speed for a splash (collision zeroes it)
     const y0 = this.pos.y;
     this.vel.y += half;
+    if (wasOnGround && !this.flying) this.vel.y = settled(this.vel.y, dt);
     const res = (this.up > 0 ? moveEntity : moveMirrored)(world, this.pos, this.vel, dt, this.box, this.sneaking, wasOnGround);
     if (!res.hitY) this.vel.y -= half;
     if (!res.onGround && !this.rules && this.deps.entities.pets.carp.bears(y0)) res.onGround = true; // (on water)
@@ -925,7 +933,7 @@ export class Player {
           this.addExhaustion(0.3);
         }
         this.fallDist = 0;
-      }
+      } else if (this.onGround) this.fallDist = 0; // (a soft fall ends where it lands)
     } else {
       this.fallDist = 0;
     }
@@ -1433,7 +1441,7 @@ export class Player {
 
   private updateBreaking(dt: number): void {
     const { input, world, renderer, audio } = this.deps;
-    if (!input.leftDown || !this.target) {
+    if (!input.leftDown || !this.target || this.strike.fighting) {
       this.cancelBreaking();
       return;
     }
@@ -2973,6 +2981,7 @@ export class Player {
   onLeftClick(): void {
     if (this.deps.isUIOpen() || this.dead || !this.deps.input.active) return;
     if (this.rules?.swing()) return;
+    if (this.strike.early()) return;
     this.deps.renderer.triggerSwing();
     const charge = this.attackCharge();
     this.attackTimer = 0;
@@ -2980,7 +2989,8 @@ export class Player {
     const ey = this.pos.y + this.eyeHeight();
     const blockDist = this.target?.dist ?? Infinity;
     const ent = this.deps.entities;
-    const hit = ent.raycastMobs(this.pos.x, ey, this.pos.z, d.x, d.y, d.z, 3.5);
+    const hit = this.strike.aim(d);
+    if (!hit) this.strike.missed();
     const cart = ent.raycastCarts(this.pos.x, ey, this.pos.z, d.x, d.y, d.z, 3.5);
     if (cart && cart.entity !== this.riding && cart.dist < blockDist && (!hit || cart.dist < hit.dist)) {
       ent.hitCart(cart.entity, this.mode === 'creative');
@@ -3009,6 +3019,7 @@ export class Player {
       } else {
         this.lastHits.set(target, { t: this.clock, dmg });
       }
+      this.strike.landed(target, charge, crit, d);
       if (crit) {
         ent.spawnCritParticles(target.pos.x, target.pos.y + target.box.h * 0.6, target.pos.z);
         this.deps.onAdvance?.('critical');

@@ -213,7 +213,7 @@ export class Ink extends Level {
   private fruit(l: Live): void {
     const x = wx(l.p.u0 + 1), y = l.p.y0 + 3.4;
     this.run.player.hp = Math.min(20, this.run.player.hp + 8);
-    this.run.sfx('camp', { x, y, z: 8, vol: 0.7, pitch: 5 });
+    this.run.sfx('camp', { x, y, z: 8, vol: 0.5, pitch: 5 }); this.run.sfx('brush', { x, y, z: 8 });
     for (let i = 0, n = particles.amount(30); i < n; i++) particles.add({ kind: i % 3 ? P.PETAL : P.HEART, x: x + (Math.random() - 0.5) * 3, y: y + Math.random() * 1.4, z: 8 + Math.random() * 1.6, vx: (Math.random() - 0.5) * 2, vy: Math.random() * 1.4, vz: 0, life: 1.4 + Math.random(), size: 0.2, r: 0.9, g: 0.28, b: 0.4, a: 0.95, grav: 1.4, drag: 1, lit: LIT.SELF, outT: 0.5 });
   }
 

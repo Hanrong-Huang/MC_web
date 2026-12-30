@@ -35,6 +35,7 @@ const LIT = new THREE.Color();
 const ABOVE = { kind: 'top' as const, yaw: -Math.PI / 2, dist: 20, pitch: -1.15, wide: 15, tall: 52 };
 
 export class Giant extends Level {
+  override readonly made = 'wood';
   override readonly kinds = KINDS;
   override readonly tight = true;
   readonly parts: Part[] = [
@@ -145,7 +146,7 @@ export class Giant extends Level {
       if (!past(1, p.z < 105.5)) return to('gap', m('Shrink, and go in under the door'), 71.5, FLOOR, 103);
       if (!this.props.isDown('yard')) return to('yard', m('Grow, and step on the big button'), 63.5, FLOOR, 96.5);
       if (!down('grille')) return to('push', m('Push the big brick off the grille'), 76, FLOOR, 84);
-      return p.z > 80.4 || (p.z > 76 && p.y < FLOOR + 7.4) ? (p.y < FLOOR + 5 ? to('air', m('Shrink over the grille and fly over the wall'), 72.5, FLOOR, 84) : to('air', m('Shrink over the grille and fly over the wall'), 72.5, FLOOR + 9, 77, true)) : to('rug', m('Come down on the rug'), 72.5, FLOOR, 73.5, true);
+      return p.z > 80.4 || (p.z > 76 && p.y < FLOOR + 7.4) ? (p.y < FLOOR + 9 ? to('air', m('Shrink over the grille and fly over the wall'), 72.5, FLOOR, 84) : to('air', m('Shrink over the grille and fly over the wall'), 72.5, FLOOR + 9, 77, true)) : to('rug', m('Come down on the rug'), 72.5, FLOOR, 73.5, true);
     }
     if (run.part === 1) {
       if (this.hunt.gone) return to('desk', m('Shrink, and let the warm air at the heater carry you up to the desk'), 92, FLOOR, 71.5);
@@ -157,7 +158,12 @@ export class Giant extends Level {
       }
       if (f(2) === 'wait') return p.z > 53 ? to('hole', m('Through the mouse hole by the red table, small'), 50.5, FLOOR, 55) : to('fort', m('Through the mouse hole into the fort'), 50.5, FLOOR, 46);
       if (p.x < 60 && p.z < 53) return to('north', m('Shrink, and out of the fort by the other mouse hole'), 61, FLOOR, 43.5);
-      return p.z < 52 || p.x < 88 ? to('lane', m('Run round to the lane, the cat after you'), 90, FLOOR, 46) : to('drop', m('Get past the tower and push it over on the cat'), 92, FLOOR, 62.6);
+      this.step = Math.max(this.step, 2);
+      const c = this.hunt.body.pos;
+      if (this.step > 2 && this.step < 5 && this.size.small && this.hides.some((h) => Math.abs(h.x - p.x) < 2.6 && Math.abs(h.z - p.z) < 2.6) && Math.hypot(c.x - p.x, c.z - p.z) < 12) return { id: 'wait', text: m('Keep still, the cat is close') };
+      if (!past(3, Math.hypot(p.x - 72.5, p.z - 40.5) < 2 || p.x > 79)) return to('hut3', m('Grow and run under the purple table, then shrink'), 72.5, FLOOR, 40.5);
+      if (!past(4, Math.hypot(p.x - 83, p.z - 34.5) < 2 || p.x > 87)) return to('hut4', m('Now run under the yellow table and shrink'), 83, FLOOR, 34.5);
+      return p.z < 52 || p.x < 88 ? to('lane', m('Grow and run to the lane, the cat after you'), 90, FLOOR, 46) : to('drop', m('Get past the tower and push it over on the cat'), 92, FLOOR, 62.6);
     }
     if (run.part === 2) {
       if (this.plane.flying) return null;
@@ -224,7 +230,7 @@ export class Giant extends Level {
       if (p.onGround && q.y > DESK - 0.1 && q.x > 97.5) this.safe = { x: q.x, y: DESK, z: q.z };
       if (!this.plane.flying && q.y < DESK - 4) run.back(this.safe && this.free(this.safe) ? this.safe : run.camp(), 2);
     } else if (run.part === 3 && q.x > 36 && q.z < 13) {
-      if (q.x > 117.5 && q.y < UPPER + 0.5) { this.low = true; p.clearFall(); }
+      if (q.x > 117.5 && q.y < UPPER - 0.7) { this.low = true; p.clearFall(); }
       const y = this.low ? LOWER : UPPER;
       let best: Spot | null = null;
       for (const s of run.map.all('safe')) if (s.y === y && (this.low ? s.x > q.x - 0.5 : s.x < q.x + 0.5) && (!best || Math.abs(s.x - q.x) < Math.abs(best.x - q.x))) best = s;

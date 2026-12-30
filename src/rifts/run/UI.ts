@@ -70,6 +70,7 @@ export class RiftUI {
 
   constructor(private run: Run) {
     const box = this.box = el('div', 'rift-ui', run.host.root);
+    run.host.root.dataset.rift = run.id;
     this.big = el('div', 'rift-title', box);
     this.name = el('div', 'rift-name', this.big);
     this.sub = el('div', 'rift-part', this.big);
@@ -107,8 +108,8 @@ export class RiftUI {
     put(this.name, name); put(this.sub, part);
     this.big.className = 'rift-title show'; this.titleT = 4.2;
   }
-  part(name: Msg): void {
-    put(this.name, name); put(this.sub, m('Camp reached. You start again from here.'));
+  part(name: Msg, cold = false): void {
+    put(this.name, name); put(this.sub, cold ? m('This camp stays cold. You still start again from the last one') : m('Camp reached. You start again from here.'));
     this.big.className = 'rift-title small show'; this.titleT = 3;
   }
   /** Something worth a name was found. */
@@ -216,7 +217,9 @@ export class RiftUI {
     this.box.classList.add('staged'); this.staged = secs;
   }
   private staged = 0;
+  /** a finger is on the ability button */
+  get held(): boolean { return this.btn.classList.contains('down'); }
   glow(on: boolean): void { this.btn.classList.toggle('glow', on); }
 
-  dispose(): void { for (const f of this.off) f(); this.run.host.root.classList.remove('rift-away'); this.guide.dispose(); this.box.remove(); this.hint.remove(); }
+  dispose(): void { for (const f of this.off) f(); this.run.host.root.classList.remove('rift-away'); delete this.run.host.root.dataset.rift; this.guide.dispose(); this.box.remove(); this.hint.remove(); }
 }

@@ -104,3 +104,17 @@ export const bellModel: Model = (k) => {
   }
   return { legLen: 0.55 };
 };
+
+// --- the cuckoo: a clock like a little house that left its wall, and who lives in it
+export const cuckooModel: Model = (k) => {
+  const ROOF: Coat = { base: '#4c2f22', alt: '#3a2319', rate: 0.3, top: '#6b4630', noise: 0.12 }, LEAF: Coat = { base: '#4f7046', alt: '#3e5a38', rate: 0.3, noise: 0.14 };
+  k.bone('root', null, 0, 0, 0).bone('body', 'root', 0, 8, 0);
+  k.box('body', 0, 8, 0, 12, 12, 8, WOOD, { f: (f) => { dial(f, '#d8ad55', '#f2ead2', null, 0.7); f.p('#2b160d', 3, 0, 6, 5); } });
+  for (const [sx] of SIDES) k.box('body', sx * 4.2, 19.4, 0, 10, 2, 11, ROOF, undefined, { rot: [0, 0, -sx * 0.62], key: 'roof' }).box('body', sx * 6.4, 8.4, -0.4, 1.6, 10, 8.6, LEAF, undefined, { key: 'leaf' });
+  k.box('body', 0, 22.4, 0, 2, 3, 2, BRASS);
+  k.bone('bird', 'body', 0, 17.4, -2); k.box('bird', 0, 15.4, -2.4, 4, 4, 5, '#5f8fae', { f: (f) => f.glow('#fff0b0', 0, 1, 1, 1).glow('#fff0b0', 3, 1, 1, 1) }); k.box('bird', 0, 16, -5.6, 1.6, 1.4, 2, '#f0a030').box('bird', 0, 19.2, -2, 1, 2, 2.4, '#8fc0d8');
+  for (const [sx, S] of SIDES) { k.bone(`door${S}`, 'body', sx * 3, 17, -4.1); k.box(`door${S}`, sx * 1.5, 14.8, -4.3, 3, 5, 0.6, ROOF, { a: (f) => f.p('#d8ad55', 0, 0, f.w, 1) }); }
+  k.bone('bob', 'body', 0, 9, -1); k.box('bob', 0, 3.4, -1, 0.7, 5.4, 0.7, STEEL).box('bob', 0, 1.6, -1, 3, 3, 1, BRASS);
+  for (const [sx, S] of SIDES) { k.bone(`leg${S}`, 'root', sx * 3.4, 8, 0.4); k.box(`leg${S}`, sx * 3.4, 1.4, 0.4, 1.6, 6.8, 1.6, STEEL, undefined, { key: 'leg' }).box(`leg${S}`, sx * 3.4, 0, -0.8, 3.4, 1.4, 5, BRASS, undefined, { key: 'foot' }); }
+  return { legLen: 0.5 };
+};

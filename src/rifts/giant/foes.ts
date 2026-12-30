@@ -108,7 +108,7 @@ export const beetle: Kind = {
 
 const AIM = 0.65;
 export const soldier: Kind = {
-  id: 'soldier', hp: 19, box: { w: 0.7, h: 1.85 }, weight: 0.25, speed: 2.7, turn: 4, model: soldierModel, burst: 0x35608c,
+  id: 'soldier', hp: 19, box: { w: 0.7, h: 1.85 }, weight: 0.25, speed: 2.7, turn: 4, model: soldierModel, made: 'metal', burst: 0x35608c,
   start: first,
   think(a, run, dt) {
     const b = band(run), p = run.player, d = dist(a, run);
@@ -196,7 +196,7 @@ export const top: Kind = {
 
 const POUND = 1.15, MARCH = 0.95;
 export const major: Kind = {
-  id: 'major', hp: 150, box: { w: 1.7, h: 3.1 }, weight: 0.95, speed: 2.5, turn: 2.2, model: majorModel, burst: 0x9c3b30,
+  id: 'major', hp: 150, box: { w: 1.7, h: 3.1 }, weight: 0.95, speed: 2.5, turn: 2.2, model: majorModel, made: 'metal', burst: 0x9c3b30,
   start(a) { first(a); a.rest = 1.2; a.n.last = 0; a.n.called = 0; },
   think(a, run, dt) {
     const b = band(run), p = run.player, d = dist(a, run), [x, z] = fwd(a), over = (rest: number): void => { drop(a); b.free(a, rest); a.enter('idle'); };

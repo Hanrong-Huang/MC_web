@@ -60,8 +60,11 @@ export class CatchCard {
     return true;
   }
 
-  frame(dt: number): void {
+  /** (over a menu it steps aside, and waits) */
+  frame(dt: number, playing = true): void {
     if (!this.box) return;
+    this.box.style.display = playing ? '' : 'none';
+    if (!playing) return;
     if ((this.left -= dt) < 0.4) this.box.classList.add('going');
     if (this.left <= 0) this.close();
   }

@@ -67,6 +67,7 @@ interface Fight {
 }
 
 export class City extends Level {
+  override readonly made = 'tile';
   readonly parts: Part[];
   readonly air: Air;
   readonly court: Court;

@@ -13,6 +13,8 @@ export interface Stage {
   /** what changes, while everybody looks */
   act?: () => void;
   secs?: number;
+  /** no roar with it */
+  quiet?: boolean;
 }
 type Pose = { x: number; y: number; z: number; yaw: number; pitch: number };
 
@@ -33,10 +35,12 @@ export class Scene {
 
   play(s: Stage): void {
     const run = this.run;
+    if (this.s && !this.did) this.s.act?.(); // (the one before it had no time to)
     this.s = s; this.t = 0; this.secs = s.secs ?? 2.1; this.did = false;
     run.combat.free(); run.blows.clear();
     run.ui.act(s.title, s.sub ?? null, this.secs);
     run.shake(0.5, 0.16);
+    if (!s.quiet) run.sfx('roar', { ...s.at });
     if (!reducedMotion()) this.hand(false);
   }
   update(dt: number): void {
@@ -44,7 +48,7 @@ export class Scene {
     if (!s) return;
     this.t += dt;
     if (!this.did && this.t > this.secs * 0.4) { this.did = true; s.act?.(); this.run.shake(0.4, 0.2); }
-    if (this.t >= this.secs || this.run.player.dead) { if (!this.did) s.act?.(); this.reset(); }
+    if (this.t >= this.secs || this.run.player.dead) this.reset();
   }
 
   /** The camera, on its way there and back from where it would be (`from`). */
@@ -61,5 +65,11 @@ export class Scene {
     o.yaw = a.yaw + turnTo(a.yaw, yaw) * e; o.pitch = a.pitch + (pitch - a.pitch) * e;
     return o;
   }
-  reset(): void { if (this.s) this.hand(true); this.s = null; }
+  /** Over, also before its time: what it was to change is changed all the same, unless the run itself ends (`quit`). */
+  reset(quit = false): void {
+    const s = this.s;
+    if (!s) return;
+    this.hand(true); this.s = null;
+    if (!this.did && !quit) { this.did = true; s.act?.(); }
+  }
 }

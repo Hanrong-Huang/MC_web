@@ -3062,7 +3062,7 @@ export class Game {
     });
     this.hud.updatePets(this.entities.petStatus(), this.entities.pets.unseen);
     this.petPage.frame(dt);
-    if (this.state === 'playing') this.catchCard.frame(dt);
+    this.catchCard.frame(dt, this.state === 'playing');
     const inGame = this.state === 'playing' || this.state === 'container' || this.state === 'paused';
     this.xpBar.update(inGame && this.player.mode === 'survival', this.player.xpLevel, this.player.xpProgress);
     // Night Vision lifts the darkness floor (and brightens caves)
@@ -3563,6 +3563,7 @@ export class Game {
       veteran: this.veteran, tableNear: false, died: this.diedNow, gliderWorn: inv.armor.some((a) => a?.id === I.GLIDER),
       pets: this.entities.petStatus().length > 0, catcher, caught: this.entities.pets.list.length > 0,
       ctrl: performance.now() - keyLock.missed < 5000,
+      foe: p.mode === 'survival' && this.entities.foeNear(p.pos, 8),
     });
   }
 

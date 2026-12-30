@@ -1,23 +1,28 @@
-// What grows, opens and burns with the hour: the tree of the glasshouse, the
-// flowers that each have an hour of their own, the candles, and the wheels in
-// the floor of the gear well that take hold of whatever comes between them.
+// What grew, opened and burnt here: the tree of the glasshouse, withered long ago;
+// flowers that open one after another, faster than you can run; candles burnt
+// down to stumps; and the wheels in the floor of the gear well that take hold of
+// whatever comes between them.
 
 import { clamp01, easeOut, smooth } from '../../engine/ease';
 import { T, type Draw } from './draw';
-import { HOUR, R, rnd } from './plan';
-import type { Dial, Time } from './time';
+import { R, rnd } from './plan';
+import { Dial, type Time } from './time';
 import { move, type Top, type Work } from './works';
 
 const top = (s: number, y: number, w: number): Top => ({ s, y, w, on: false, ds: 0, dy: 0 });
 
-/** A seed, a shoot, a tree: branches with pads of leaves, one a hop over the other. */
+/** The seconds in which it stands in full leaf, and in which it withers. */
+const LEAF = 2.4, WITHER = 6;
+/** A tree that withered: branches with pads of leaves, one a hop over the other,
+ *  for whoever takes it back to when it stood in leaf. */
 export class Tree implements Work {
   readonly s0: number; readonly s1: number; readonly y0: number; readonly y1: number;
   readonly tops: Top[] = [];
+  readonly dial = new Dial(0, WITHER, WITHER);
   private pads: { s: number; y: number; at: number; w: number; k: number }[] = [];
   private k = 0;
-  /** planted at (s, y); pads up to y + h; full grown between hours b and c */
-  constructor(readonly s: number, readonly y: number, readonly h: number, readonly dial: Dial, private a: number, private b: number) {
+  /** planted at (s, y); pads up to y + h */
+  constructor(readonly s: number, readonly y: number, readonly h: number) {
     this.s0 = s - 9; this.s1 = s + 9; this.y0 = y - 2; this.y1 = y + h + 5;
     // up through the middle, off to the right at the top; and two more to the left, for whoever looks round
     const x = [-2.7, 1, 3.5, 0.6, -2.8, 0, 2.9, -0.4, 2.4, 6.2, -0.9, -4.3], up = [...x.keys()].map((i) => (i < 10 ? (i + 1) / 10 * h : h + (i - 10) * 1.05));
@@ -27,7 +32,7 @@ export class Tree implements Work {
     }
   }
   set(): void {
-    this.k = this.dial.k(this.a, this.b);
+    this.k = 1 - 0.94 * this.dial.k(LEAF, WITHER);
     for (let i = 0; i < this.pads.length; i++) { const q = this.pads[i], t = this.tops[i]; q.k = smooth((this.k - q.at) / 0.16); t.on = q.k > 0.75; move(t, q.s, q.y - (1 - q.k) * 1.2); }
   }
   /** middle of the trunk at a height */
@@ -35,7 +40,7 @@ export class Tree implements Work {
   draw(d: Draw): void {
     const k = this.k, H = this.h * smooth(k * 1.02) + 0.5, n = Math.ceil(H / 0.95), y = this.y;
     // the seed's own light while there is nothing else
-    if (k < 0.1) d.glowAt(this.s, y + 0.5, R + 1.2, 1.3, 0.5, 0.9, 0.35, 2);
+    if (k < 0.12) d.glowAt(this.s, y + 0.7, R + 1.2, 1.5, 0.3, 0.5, 0.8, 2);
     for (let i = 0; i < n; i++) { const h = Math.min(H, i * 0.95 + 0.4), th = (0.35 + 1.25 * k) * (1 - h / (this.h * 1.25)) + 0.16; d.box(T.bark, this.bend(h), y + h, R + 1.3, th, 1.12, th, Math.cos(h * 0.33 + 0.4) * -0.26); }
     for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.4; d.box(T.bark, this.s + Math.cos(a) * 0.9 * k, y + 0.12, R + 1.3 + Math.sin(a) * 0.8 * k, 1.1 * k, 0.34 * k, 0.34 * k, Math.cos(a) * -0.35); }
     for (let i = 0; i < this.pads.length; i++) {
@@ -54,16 +59,20 @@ export class Tree implements Work {
   reset(): void { this.dial.reset(); this.set(); }
 }
 
-/** Flowers over a gap. Each is open for a while round its own hour. */
+/** Flowers over a gap. They open one after another, a wave that runs ahead of
+ *  you and begins anew: what has just shut was open a moment ago. */
 export class Flowers implements Work {
   readonly s0: number; readonly s1: number; readonly y0: number; readonly y1: number;
   readonly tops: Top[] = [];
+  readonly dial: Dial;
   private open: number[] = [];
-  constructor(private at: { s: number; y: number; hour: number }[], readonly dial: Dial, private half: number) {
+  /** `lag` from one to the next, `stay` how long each is open */
+  constructor(private at: { s: number; y: number }[], private lag: number, private stay: number, private rest = 1.6) {
     const ys = at.map((q) => q.y); this.s0 = at[0].s - 3; this.s1 = at[at.length - 1].s + 3; this.y0 = Math.min(...ys) - 9; this.y1 = Math.max(...ys) + 4;
+    this.dial = new Dial(0, at.length * lag + stay + rest, 0, false, true);
     for (const q of at) { this.tops.push(top(q.s, q.y, 1.5)); this.open.push(0); }
   }
-  set(): void { this.at.forEach((q, i) => { const k = smooth((this.half + 0.16 - Math.abs(this.dial.t - q.hour)) / 0.16); this.open[i] = k; this.tops[i].on = k > 0.6; }); }
+  set(): void { this.at.forEach((_q, i) => { const t = this.dial.t - i * this.lag, k = smooth(t / 0.18) * (1 - smooth((t - this.stay) / 0.3)); this.open[i] = k; this.tops[i].on = k > 0.5; }); void this.rest; }
   draw(d: Draw): void {
     this.at.forEach((q, i) => {
       const k = this.open[i], y = q.y - 0.12, a0 = 1.32 * (1 - k);
@@ -77,19 +86,22 @@ export class Flowers implements Work {
   reset(): void { this.dial.reset(); this.set(); }
 }
 
-/** Candles that burn down as time runs on, and grow again as it runs back. */
+/** Candles burnt down to stumps: `y` how high each once stood, `low` what is left of it. */
 export class Candles implements Work {
   readonly s0: number; readonly s1: number; readonly y0: number; readonly y1: number;
   readonly tops: Top[] = [];
-  constructor(private at: { s: number; y: number; hour: number }[], readonly dial: Dial, private rate: number, private lo: number) {
+  readonly dial: Dial;
+  private lo: number;
+  constructor(private at: { s: number; y: number; low: number }[], readonly secs = 5.4, half = 1.28) {
+    const lo = this.lo = Math.min(...at.map((q) => q.low)); this.dial = new Dial(0, secs, secs);
     this.s0 = at[0].s - 3; this.s1 = at[at.length - 1].s + 3; this.y0 = lo - 4; this.y1 = Math.max(...at.map((q) => q.y)) + 5;
-    for (const q of at) this.tops.push(top(q.s, q.y, 1.28));
+    for (const q of at) this.tops.push({ ...top(q.s, q.low, half), on: true });
   }
-  set(): void { this.at.forEach((q, i) => { const t = this.tops[i]; t.on = true; move(t, q.s, Math.max(this.lo + 0.5 + i * 0.1, q.y + (q.hour - this.dial.t) * this.rate)); }); }
+  set(): void { const k = (this.dial.t / this.secs) ** 1.35; this.at.forEach((q, i) => move(this.tops[i], q.s, q.y + (q.low - q.y) * k)); }
   draw(d: Draw): void {
     this.at.forEach((q, i) => {
-      const y = this.tops[i].y, lo = this.lo - 2.5;
-      d.light = 0.9; d.box(T.wax, q.s, (y + lo) / 2, R, 2.36, y - lo, 2.5); d.box(T.wax_top, q.s, y - 0.09, R, 2.56, 0.2, 2.7);
+      const y = this.tops[i].y, lo = this.lo - 2.5, w = this.tops[i].w * 2;
+      d.light = 0.9; d.box(T.wax, q.s, (y + lo) / 2, R, w - 0.2, y - lo, 2.5); d.box(T.wax_top, q.s, y - 0.09, R, w, 0.2, 2.7);
       for (let j = 0; j < 4; j++) { const l = 0.5 + rnd(i, j, 5) * 1.5; d.box(T.wax, q.s + (j / 3 - 0.5) * 2.2, y - l / 2, R - 1.3, 0.36, l, 0.2); }
       d.box(T.brass, q.s, lo, R, 3.2, 0.5, 3.3); d.box(T.brass_old, q.s, lo - 1, R, 0.8, 1.8, 0.8);
       d.box(T.iron, q.s, y + 0.18, R + 1, 0.1, 0.5, 0.1); d.glowAt(q.s, y + 0.86, R + 1, 0.5, 1.6, 0.85, 0.3, 1); d.glowAt(q.s, y + 0.8, R + 0.9, 1.9, 0.34, 0.18, 0.06);
@@ -104,7 +116,7 @@ export class Grinder {
   constructor(readonly s: number, readonly y: number) {}
   /** how hard they bite just now, 0..1 */
   bite = 0;
-  update(time: Time): void { this.turn += time.dh * HOUR / 1.55; this.bite = clamp01((Math.abs(time.flow) - 0.15) * 2); }
+  update(time: Time): void { this.turn += time.step * 2.6; this.bite = clamp01((Math.abs(time.flow) - 0.15) * 2); }
   draw(d: Draw, time: Time): void {
     const { s, y, turn: q } = this, c = y - 1.36;
     d.box(T.dial_dark, s, y - 1.7, R - 0.72, 5.7, 2.3, 0.3); // (what the front pair is seen against)

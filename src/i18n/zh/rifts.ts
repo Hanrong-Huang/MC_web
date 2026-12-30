@@ -48,6 +48,12 @@ const rifts: Record<string, string> = {
   'Beaten in {min} min, {falls} falls': '通关用时 {min} 分钟，倒下 {falls} 次',
   Teleport: '传送', 'Not now': '现在不行', 'Not in a fight. {n} s to go': '打架时不能传送，还要等 {n} 秒', 'Not in lava': '泡在岩浆里不能传送',
   'Not while falling': '正在掉落，不能传送', 'Ready again in {n} s': '{n} 秒后才能再次传送',
+  'This camp stays cold. You still start again from the last one': '这个营火点不着，倒下还是回到上一个',
+  // the end of a run
+  Time: '用时', 'Cleared for the first time': '首次通关', 'Cleared again': '再次通关', Falls: '倒下', 'Longest combo': '最长连击', 'New best': '新纪录',
+  'Dodges at the last moment': '极限闪避', 'Rift Shards##end': '裂晶', '{name} is on your pet page now': '{name}已经在你的宠物页里',
+  'This rift is yours now. Come back whenever you like, build here, and look for what is still hidden': '这个裂缝归你了。随时能回来，可以在这里盖房子，也还有没找到的秘密',
+  'Your own place here is as you left it': '你在这里盖的东西都还在', 'Back to the World': '回主世界',
   // fighting
   hits: '连击',
   'It is about to strike. Tap the dodge button and slip away': '它要出招了，点闪避按钮躲开',
@@ -71,7 +77,8 @@ const rifts: Record<string, string> = {
   'Shrink, and pass under the swinging ball': '变小，从摆球底下过去', 'Stay small and let the fan lift you': '保持变小，让风扇吹你上去',
   'Wait for the toy wagon and ride it across': '等玩具车过来，坐它过去',
   'Through the mouse hole into the fort': '穿过老鼠洞，进积木堡', 'Shrink, and out of the fort by the other mouse hole': '变小，从另一个老鼠洞出去',
-  'Run round to the lane, the cat after you': '绕到右边的窄道，把猫引过来', 'Get past the tower and push it over on the cat': '跑过积木塔，回身把它推倒砸猫',
+  'Grow and run under the purple table, then shrink': '变大跑到紫桌子底下，再变小', 'Now run under the yellow table and shrink': '趁现在，跑到黄桌子底下变小',
+  'Grow and run to the lane, the cat after you': '变大，往窄道跑，把猫引过来', 'Get past the tower and push it over on the cat': '跑过积木塔，回身把它推倒砸猫',
   'Shrink, and go through the crack under the eraser': '变小，从橡皮底下的缝钻过去', 'Grow, and step on the button': '变大，踩下按钮',
   'Go to the keyboard in the middle of the desk': '去书桌中间的键盘', 'Shrink on the paper plane, and it takes off': '站上纸飞机，变小，它就起飞',
   'Go left along the lower board, to the keyhole': '沿下层往左走，去钥匙孔', 'Shrink, and go out by the keyhole': '变小，从钥匙孔出去',

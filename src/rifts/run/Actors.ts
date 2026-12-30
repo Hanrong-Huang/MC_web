@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { bake, EXPOSURE, instantiate, Kit, type Joints, type Template } from '../../engine/mobs/rig';
 import type { Model, ModelMeta } from '../../engine/mobs/parts';
-import type { EntBox, Vec3 } from '../../engine/Physics';
+import { settled, type EntBox, type Vec3 } from '../../engine/Physics';
 import { easeOut, turnTo } from '../../engine/ease';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import { moveBody } from '../gravity';
@@ -36,6 +36,8 @@ export interface Kind {
   poise?: number;
   /** thrown off balance: put away what it was doing */
   reels?(a: Actor, run: Run): void;
+  /** what a blow meets, to the ear (default: Level.made) */
+  made?: 'wood' | 'tile' | 'metal' | 'soft';
   /** colour of the burst when it is beaten (0xrrggbb) */
   burst: number;
   start?(a: Actor, run: Run): void;
@@ -63,12 +65,14 @@ export interface Hit {
   from: 'swing' | 'slam' | 'arrow' | 'world';
 }
 
-const templates = new Map<string, { t: Template; meta: ModelMeta }>();
+/** (by what makes the model: two rifts may each have a creature of the same name,
+ *  and a level may add a kind of its own with more health) */
+const templates = new Map<Model, { t: Template; meta: ModelMeta }>();
 function template(k: Kind): { t: Template; meta: ModelMeta } {
-  let c = templates.get(k.id);
+  let c = templates.get(k.model);
   if (!c) {
     const kit = new Kit(), meta = k.model(kit, 0);
-    templates.set(k.id, c = { t: bake(kit, !!meta.angry), meta });
+    templates.set(k.model, c = { t: bake(kit, !!meta.angry), meta });
   }
   return c;
 }
@@ -168,7 +172,7 @@ export class Actor {
     v.x += (this.go.x - v.x) * k;
     v.z += (this.go.z - v.z) * k;
     if (fly) v.y += (this.go.y * this.up - v.y) * k;
-    else v.y = Math.max(-40, v.y - GRAVITY * dt);
+    else { v.y = Math.max(-40, v.y - GRAVITY * dt); if (this.onGround) v.y = settled(v.y, dt); }
     const r = moveBody(run.world, this.up, this.pos, v, dt, this.kind.box, this.onGround);
     this.onGround = r.onGround;
     run.view.hold(this.pos, v, dt);
@@ -274,7 +278,7 @@ export class Actors {
     let dmg = a.kind.guard ? a.kind.guard(a, h.dmg, h) : h.dmg;
     if (dmg <= 0 && h.breaks && a.kind.weight < 0.8 && !a.kind.open) { // the shield goes, and the balance with it
       a.kind.guard!(a, h.dmg, { ...h, from: 'slam' });
-      dmg = h.dmg * 0.6; a.shaken = 1; run.sfx('hitHeavy', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: -5 });
+      dmg = h.dmg * 0.6; a.shaken = 1; run.sfx('break', { x: a.pos.x, y: a.my, z: a.pos.z });
     }
     if (dmg <= 0) { a.sore = 0; return false; }
     if (a.reeling > 0) dmg *= h.breaks ? 2.2 : 1.5;
@@ -289,7 +293,7 @@ export class Actors {
     if (h.heavy) a.stun = Math.max(a.stun, 0.55 * w + 0.15); else if (a.kind.weight < 0.5) a.stun = Math.max(a.stun, 0.16);
     if (a.shaken >= 1 && a.reeling <= 0) {
       a.shaken = 0; a.reeling = a.stun = Math.max(a.stun, 1.9); a.heat = 0; a.kind.reels?.(a, run);
-      run.sfx('block', { pitch: -4, x: a.pos.x, y: a.my, z: a.pos.z }); run.shake(0.2, 0.12);
+      run.sfx('break', { x: a.pos.x, y: a.my, z: a.pos.z }); run.shake(0.2, 0.12);
     }
     const beat = a.hp <= 0;
     run.host.entities.onPlayerHit?.({ x: a.pos.x, y: a.pos.y + (a.up > 0 ? 0 : a.kind.box.h - 1), z: a.pos.z }, Math.round(dmg), h.heavy, false);
@@ -358,7 +362,7 @@ export class Actors {
         const wa = 1.02 - a.kind.weight, wb = 1.02 - b.kind.weight, s = Math.min(r - (d === 1 && r < 1 ? 0 : d), 5 * dt) / (wa + wb) / d;
         this.shove(a, -dx * s * wa, -dz * s * wa, dt); this.shove(b, dx * s * wb, dz * s * wb, dt);
       }
-      if (p.dead || p.flying || a.kind.open || RUSHES.has(a.state) || run.view.moving) continue;
+      if (p.dead || p.flying || a.kind.open || RUSHES.has(a.state) || run.view.moving || run.combat.darting) continue;
       const over = Math.min(a.pos.y + ab.h, p.pos.y + p.box.h) - Math.max(a.pos.y, p.pos.y);
       if (over < Math.min(0.35, ab.h * 0.4)) continue;
       const r = (ab.w + p.box.w) / 2 + 0.02; let dx = a.pos.x - p.pos.x, dz = a.pos.z - p.pos.z, d = Math.hypot(dx, dz);
@@ -367,33 +371,42 @@ export class Actors {
       dx /= d; dz /= d;
       // (a small one is pushed along; against a big one you stop)
       const mine = Math.max(0.12, Math.min(0.95, a.kind.weight * 1.05)), s = Math.min(r - d, 11 * dt);
+      const ax = a.pos.x, az = a.pos.z;
       this.shove(a, dx * s * (1 - mine), dz * s * (1 - mine), dt);
-      V.x = -dx * s * mine / dt; V.y = 0; V.z = -dz * s * mine / dt;
+      // (what a wall wouldn't let it do is left to you)
+      const back = Math.max(s * mine, s - ((a.pos.x - ax) * dx + (a.pos.z - az) * dz)), stop = s > 1e-6 ? back / s : mine;
+      V.x = -dx * back / dt; V.y = 0; V.z = -dz * back / dt;
       moveBody(run.world, p.up, p.pos, V, dt, p.box, false);
       const into = p.vel.x * dx + p.vel.z * dz;
-      if (into > 0) { p.vel.x -= dx * into * mine; p.vel.z -= dz * into * mine; }
+      if (into > 0) { p.vel.x -= dx * into * stop; p.vel.z -= dz * into * stop; }
     }
   }
   private shove(a: Actor, x: number, z: number, dt: number): void {
     V.x = x / dt; V.y = 0; V.z = z / dt;
+    const ox = a.pos.x, oz = a.pos.z;
     moveBody(this.run.world, a.up, a.pos, V, dt, a.kind.box, false);
+    a.group.position.x += a.pos.x - ox; a.group.position.z += a.pos.z - oz; // (seen in this frame, also while its own time stands)
   }
   /** which way two in one spot part: along the picture, away from where the player looks */
   private aside(o: Vec3): void { const y = this.run.view.away ? this.run.view.heading : this.run.player.yaw; o.x = -Math.sin(y); o.z = -Math.cos(y); }
 
-  /** The player's arrows are the main world's: look whom they pass through. */
+  /** where each arrow was in the frame before */
+  private flown = new WeakMap<object, { x: number; y: number; z: number; stuck: boolean }>();
+  /** The player's arrows are the main world's: look whom they passed through
+   *  since the last frame, all the way (also one that then hit the wall behind). */
   private arrows(): void {
+    const p = this.run.player;
     for (const e of this.run.host.entities.entities) {
-      if (e.kind !== 'arrow' || e.dead || e.stuckT >= 0 || e.owner !== 'player') continue;
-      const back = Math.min(0.03, e.age), hit = this.list.find((a) => {
-        if (a.dead) return false;
-        const w = a.kind.box.w / 2 + 0.2;
-        for (let k = 0; k < 3; k++) {
-          const t = back * k / 2, x = e.pos.x - e.vel.x * t, y = e.pos.y - e.vel.y * t, z = e.pos.z - e.vel.z * t;
-          if (Math.abs(x - a.pos.x) < w && Math.abs(z - a.pos.z) < w && y > a.pos.y - 0.2 && y < a.pos.y + a.kind.box.h + 0.2) return true;
-        }
-        return false;
-      });
+      if (e.kind !== 'arrow' || e.dead || e.owner !== 'player') continue;
+      const was = this.flown.get(e) ?? { x: p.pos.x, y: p.pos.y + p.eyeHeight(), z: p.pos.z, stuck: false }, { x, y, z } = e.pos, stuck = e.stuckT >= 0;
+      this.flown.set(e, { x, y, z, stuck });
+      if (was.stuck) continue;
+      const n = Math.max(1, Math.ceil(Math.hypot(x - was.x, y - was.y, z - was.z) / 0.4));
+      let hit: Actor | undefined;
+      for (let k = 1; k <= n && !hit; k++) {
+        const X = was.x + (x - was.x) * k / n, Y = was.y + (y - was.y) * k / n, Z = was.z + (z - was.z) * k / n;
+        hit = this.list.find((a) => { const w = a.kind.box.w / 2 + 0.2; return !a.dead && Math.abs(X - a.pos.x) < w && Math.abs(Z - a.pos.z) < w && Y > a.pos.y - 0.2 && Y < a.pos.y + a.kind.box.h + 0.2; });
+      }
       if (!hit) continue;
       this.hit(hit, { dmg: Math.max(2, e.dmg), x: hit.pos.x - e.vel.x, z: hit.pos.z - e.vel.z, push: 3, lift: 0, heavy: false, from: 'arrow' });
       e.dead = true;

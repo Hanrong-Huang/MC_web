@@ -88,7 +88,7 @@ export class FightUI {
     let X = v.x, Y = v.y, out = false;
     if (keep) {
       if (back) { X = X < 0 ? -9 : 9; Y = Math.max(-2, Math.min(2, Y)); }
-      const mx = 1 - 2 * pad / w, my = 1 - 2 * (pad + 40) / h, k = Math.max(Math.abs(X) / mx, Math.abs(Y) / Math.max(0.3, my));
+      const mx = 1 - 2 * (pad + (touchUI() ? Math.min(110, w * 0.14) : 0)) / w, my = 1 - 2 * (pad + 40) / h, k = Math.max(Math.abs(X) / mx, Math.abs(Y) / Math.max(0.3, my));
       if (k > 1) { X /= k; Y /= k; out = true; }
     }
     e.style.transform = `translate(${((X + 1) / 2 * w).toFixed(1)}px, ${((1 - Y) / 2 * h).toFixed(1)}px)`;
