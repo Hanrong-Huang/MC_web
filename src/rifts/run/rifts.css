@@ -19,3 +19,10 @@
 .rift-foe-bar { height: 9px; background: rgba(28,14,10,0.75); border: 2px solid #2a1710; box-shadow: 0 0 0 1px rgba(255,214,150,0.35); }
 .rift-foe-bar i { display: block; height: 100%; background: linear-gradient(#ffb765, #d8552c); transform-origin: left; transition: transform 0.18s ease-out; }
 .touch-ui .rift-foe { bottom: auto; top: calc(58px + var(--st, 0px)); width: min(340px, 44vw); }
+/* the run has a title of its own */
+:has(> .rift-ui) #biome-title { display: none; }
+/* held upright there is no room between the buttons at the top */
+@media (orientation: portrait) {
+  .touch-ui .rift-ui .hint-card { top: calc(62px + var(--st, 0px)); left: 12px; right: 12px; font-size: 14px; padding: 2px 10px; }
+  .touch-ui .rift-foe { top: calc(104px + var(--st, 0px)); width: 72vw; }
+}
