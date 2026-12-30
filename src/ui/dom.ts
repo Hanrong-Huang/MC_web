@@ -1,8 +1,10 @@
 // Small DOM building blocks shared by the menus: elements, keys (buttons),
-// switches, segmented choices and sliders, all with the same sounds.
+// switches, segmented choices and sliders, all with the same sounds. Labels are
+// English sources (or a Msg) and change with the language; el()'s text is shown as it is.
 
 import type { AudioEngine } from '../engine/Audio';
 import { icon } from './icons';
+import { locale, put, putAttr, t, tn, type Msg } from '../i18n';
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, parent?: HTMLElement, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -15,30 +17,26 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, 
 /** "3 minutes ago"-style relative time for the lists of worlds. */
 export function timeAgo(ms: number): string {
   const s = Math.max(0, (Date.now() - ms) / 1000);
-  const fmt = (n: number, u: string): string => `${n} ${u}${n === 1 ? '' : 's'} ago`;
-  if (s < 60) return 'just now';
-  if (s < 3600) return fmt(Math.floor(s / 60), 'minute');
-  if (s < 86400) return fmt(Math.floor(s / 3600), 'hour');
-  if (s < 86400 * 30) return fmt(Math.floor(s / 86400), 'day');
-  return new Date(ms).toLocaleDateString();
+  if (s < 60) return t('just now');
+  if (s < 3600) return tn(Math.floor(s / 60), '{n} minute ago', '{n} minutes ago');
+  if (s < 86400) return tn(Math.floor(s / 3600), '{n} hour ago', '{n} hours ago');
+  if (s < 86400 * 30) return tn(Math.floor(s / 86400), '{n} day ago', '{n} days ago');
+  return new Date(ms).toLocaleDateString(locale());
 }
 
 /** A pressable key, with an optional icon in front of its label. */
-export function key(parent: HTMLElement, label: string, onClick: () => void, audio: AudioEngine, cls = '', ico = ''): HTMLButtonElement {
+export function key(parent: HTMLElement, label: string | Msg, onClick: () => void, audio: AudioEngine, cls = '', ico = ''): HTMLButtonElement {
   const b = el('button', `mc-btn${cls ? ` ${cls}` : ''}`, parent);
   b.type = 'button';
   if (ico) b.appendChild(icon(ico));
-  if (ico) el('span', 'btn-label', b, label); else b.textContent = label;
+  put(ico ? el('span', 'btn-label', b) : b, label);
   b.addEventListener('mouseenter', () => audio.ui('hover'));
   b.onclick = () => { audio.ensure(); audio.play('click'); onClick(); };
   return b;
 }
 
 /** Relabel a key without dropping its icon. */
-export function relabel(b: HTMLElement, text: string): void {
-  const s = b.querySelector('.btn-label');
-  if (s) s.textContent = text; else b.textContent = text;
-}
+export function relabel(b: HTMLElement, text: string | Msg): void { put(b.querySelector('.btn-label') ?? b, text); }
 
 export interface Control { sync: () => void }
 
@@ -47,14 +45,14 @@ export function toggle(parent: HTMLElement, name: string, get: () => boolean, se
   const b = el('button', 'mc-switch', parent);
   b.type = 'button';
   b.setAttribute('role', 'switch');
-  b.setAttribute('aria-label', name);
+  putAttr(b, 'aria-label', name);
   el('i', 'sw-knob', b);
-  const t = el('span', 'sw-text', b);
+  const label = el('span', 'sw-text', b);
   const sync = (): void => {
     const on = get();
     b.classList.toggle('on', on);
     b.setAttribute('aria-checked', String(on));
-    t.textContent = on ? 'On' : 'Off';
+    put(label, on ? 'On' : 'Off');
   };
   b.onclick = () => { set(!get()); audio.ui(get() ? 'toggleOn' : 'toggleOff'); sync(); };
   sync();
@@ -65,9 +63,9 @@ export function toggle(parent: HTMLElement, name: string, get: () => boolean, se
 export function choice<T>(parent: HTMLElement, name: string, options: [T, string][], get: () => T, set: (v: T) => void, audio: AudioEngine): Control {
   const g = el('div', 'mc-seg', parent);
   g.setAttribute('role', 'radiogroup');
-  g.setAttribute('aria-label', name);
+  putAttr(g, 'aria-label', name);
   const btns = options.map(([v, label]) => {
-    const b = el('button', 'seg-btn', g, label);
+    const b = put(el('button', 'seg-btn', g), label);
     b.type = 'button';
     b.setAttribute('role', 'radio');
     b.onclick = () => { if (get() !== v) { set(v); audio.ui('tab'); } sync(); };
@@ -88,7 +86,7 @@ export function slider(parent: HTMLElement, name: string, min: number, max: numb
   const input = el('input', '', wrap);
   input.type = 'range';
   input.min = String(min); input.max = String(max); input.step = String(step);
-  input.setAttribute('aria-label', name);
+  putAttr(input, 'aria-label', name);
   const out = el('output', 'mc-slider-value', wrap);
   const sync = (): void => {
     const v = get();
@@ -107,8 +105,8 @@ export function slider(parent: HTMLElement, name: string, min: number, max: numb
 export function closeKey(parent: HTMLElement, onClose: () => void): HTMLButtonElement {
   const b = el('button', 'ctr-close', parent, '✕');
   b.type = 'button';
-  b.title = 'Close';
-  b.setAttribute('aria-label', 'Close');
+  putAttr(b, 'title', 'Close');
+  putAttr(b, 'aria-label', 'Close');
   b.onclick = onClose;
   return b;
 }

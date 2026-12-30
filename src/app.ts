@@ -6,6 +6,7 @@
 import './style.css';
 import './ui/multiplayer.css';
 import { GAME, GAME_FILE } from './brand';
+import { preferred, setLang } from './i18n';
 import { Atlas } from './engine/Textures';
 import { AudioEngine } from './engine/Audio';
 import type { GameMode } from './engine/Player';
@@ -514,4 +515,7 @@ export class App {
 }
 
 // a complete newer version may be waiting from the last visit: switch first
-if (!(await offline.adopt())) new App();
+if (!(await offline.adopt())) {
+  await setLang(preferred(), false).catch((err) => console.error('The language did not load', err)); // (stays English)
+  new App();
+}
