@@ -370,7 +370,7 @@ function readSave(k: RiftSave | undefined, deep = true): RiftSave | null {
   const cells = Array.isArray(k.camp?.cells) ? k.camp.cells.filter((c) => Array.isArray(c) && c.length >= 4 && c.every((v) => Number.isInteger(v))) : [];
   const again = deep ? readSave(k.again, false) : null, hard = Array.isArray(k.hard) ? HARD.filter((h) => k.hard!.includes(h)) : [];
   return {
-    part: n(k.part), falls: n(k.falls), time: n(k.time),
+    part: n(k.part), ...(n(k.far) ? { far: n(k.far) } : {}), falls: n(k.falls), time: n(k.time),
     ...(k.bag && typeof k.bag === 'object' ? { bag: Object.fromEntries(Object.entries(k.bag).filter((e) => typeof e[1] === 'number')) } : {}),
     ...(k.folk && typeof k.folk === 'object' ? { folk: Object.fromEntries(Object.entries(k.folk).filter((e) => typeof e[1] === 'number')) } : {}),
     ...(k.cleared ? { cleared: { time: n(k.cleared.time), falls: n(k.cleared.falls), day: n(k.cleared.day), medal: n(k.cleared.medal), hard: n(k.cleared.hard) } } : {}),

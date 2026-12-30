@@ -21,6 +21,8 @@ interface Fighter {
   heldId(): number; attackCharge(): number; eyeHeight(): number; aimDir(): Vec3; onLeftClick(): void;
   riding: Entity | null; sprinting: boolean;
   target: { dist: number } | null;
+  /** Is there a block that way, nearer than `dist`? */
+  walled(d: Vec3, dist: number): boolean;
 }
 
 export class Strike {
@@ -46,7 +48,7 @@ export class Strike {
     //  it has left the glass)
     if (this.kept > 0 && m && !m.dead) {
       const x = m.pos.x - p.pos.x, u = m.pos.y + m.box.h * 0.6 - y, z = m.pos.z - p.pos.z, l = Math.hypot(x, u, z), near = Math.max(0, l - m.box.w / 2);
-      if (near <= REACH && (x * d.x + u * d.y + z * d.z) / (l || 1) > 0.4) return { entity: m, dist: near };
+      if (near <= REACH && (x * d.x + u * d.y + z * d.z) / (l || 1) > 0.4 && !p.walled({ x: x / (l || 1), y: u / (l || 1), z: z / (l || 1) }, near)) return { entity: m, dist: near };
     }
     const hit = ent.raycastMobs(p.pos.x, y, p.pos.z, d.x, d.y, d.z, REACH);
     return hit ?? ent.raycastMobs(p.pos.x, y, p.pos.z, d.x, d.y, d.z, REACH, 0.28, (e) => ent.isFoe(e));
@@ -58,7 +60,8 @@ export class Strike {
     const left = this.left = Math.max(0, attackCooldown(this.p.heldId()) - this.p.attackTimer);
     if (left <= 0.02) return false;
     const hit = this.aim(this.p.aimDir());
-    if (!hit || hit.entity === this.p.riding) return false;
+    // (nor for one behind a block: the press is for the block)
+    if (!hit || hit.entity === this.p.riding || this.p.walled(this.p.aimDir(), hit.dist)) return false;
     this.on = true;
     this.kept = left + 0.1; this.mark = hit.entity;
     return true;

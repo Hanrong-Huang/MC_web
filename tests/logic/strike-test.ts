@@ -9,7 +9,7 @@ let held: number = I.IRON_SWORD;
 let there: typeof foe | null = foe, blows = 0;
 const cd = attackCooldown(I.IRON_SWORD);
 const p = {
-  pos: { x: 0, y: 0, z: 0 }, view: { step: 0, land: 0, hurt: null, glide: false } as { hit?: number }, attackTimer: 10, riding: null, sprinting: false, target: null,
+  pos: { x: 0, y: 0, z: 0 }, view: { step: 0, land: 0, hurt: null, glide: false } as { hit?: number }, attackTimer: 10, riding: null, sprinting: false, target: null, wall: 9, walled: (_: unknown, dist: number) => p.wall < dist,
   heldId: () => held, attackCharge: () => Math.max(0, Math.min(1, p.attackTimer / attackCooldown(held))), eyeHeight: () => 1.6, aimDir: () => ({ x: 0, y: 0, z: -1 }),
   onLeftClick: () => { if (s.early()) return; const charge = p.attackCharge(); p.attackTimer = 0; const hit = s.aim(p.aimDir()); if (!hit) { s.missed(); return; } s.met(); s.landed(hit.entity, charge, false, p.aimDir()); blows++; last = charge; },
 };
@@ -40,4 +40,6 @@ run(0.4); p.onLeftClick(); b1 = blows; s.drop(); run(3); check('a pause forgets 
 p.onLeftClick(); run(0.3); p.onLeftClick(); b1 = blows; for (let i = 0; i < 90; i++) { p.attackTimer += 1 / 60; s.update(1 / 60, true, false); } check('a raised shield holds the arm back', blows === b1); run(0.1);
 run(3); p.onLeftClick(); const before = cdA - p.attackTimer; held = I.IRON_SWORD; s.changed(before); held = axe; s.changed(attackCooldown(I.IRON_SWORD) - p.attackTimer); check('swapping to and fro saves nothing', cdA - p.attackTimer >= cdA - 0.01, cdA - p.attackTimer);
 run(3); s.changed(-1); check('a new weapon is soon up', Math.abs(cdA - p.attackTimer - RAISE) < 0.01); b1 = blows; p.onLeftClick(); check('and a click right after it', blows === b1); run(RAISE + 0.05); check('isn\'t lost', blows === b1 + 1 && last === 1, blows - b1);
+held = axe; there = wolf; run(3); p.onLeftClick(); run(0.3); p.wall = 1; p.onLeftClick(); p.wall = 9; b1 = blows; run(3); check('a press on a block in front of a pet is not kept for the pet', blows === b1, blows - b1);
+there = foe; run(3); p.onLeftClick(); run(0.3); p.onLeftClick(); p.wall = 1; p.target = { dist: 1 } as never; b1 = blows; run(3); check('nor does a waiting blow go through a wall', blows === b1, blows - b1); p.wall = 9; p.target = null;
 console.log(bad ? `${bad} FAILED` : 'all good'); process.exit(bad ? 1 : 0);
