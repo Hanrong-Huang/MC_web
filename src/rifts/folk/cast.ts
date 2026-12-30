@@ -50,6 +50,8 @@ export interface Good {
   item?: number; count?: number;
   /** ... or something else: its name, its picture and what it does */
   name?: Msg; draw?(c: CanvasRenderingContext2D): void; take?(h: Here): void;
+  /** something to be told: they say it at once */
+  tells?: Msg[];
   line: Msg; price: number;
   /** there is only one */
   once?: boolean;

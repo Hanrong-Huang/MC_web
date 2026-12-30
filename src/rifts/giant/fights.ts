@@ -4,6 +4,7 @@ import { m, type Msg } from '../../i18n';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import type { Spot } from '../build';
 import { Curtain } from '../city/foeLights';
+import type { Actor } from '../run/Actors';
 import type { Run } from '../run/Run';
 import type { Band, Box } from './band';
 import { KINDS, type FoeId } from './foes';
@@ -32,6 +33,8 @@ export class Fights {
       walls: (d.gates ?? []).map(([x, z, w, turned, h]) => { const c = new Curtain(run.scene, x, d.y + (h ?? 7) / 2, z, w, h ?? 7); if (turned) c.mesh.rotation.y = Math.PI / 2; return c; }) }));
   }
   get(n: number): Fight { return this.all.find((f) => f.d.n === n)!; }
+  /** the last few of a fight: whoever is nearest (for the mark) */
+  get left(): Actor | null { const f = this.on, l = this.run.actors.list.filter((a) => !a.dead); if (!f || f.queue.length || l.length > 2) return null; const p = this.run.player.pos, d = (a: Actor): number => Math.hypot(a.pos.x - p.x, a.pos.z - p.z); return l.sort((a, b) => d(a) - d(b))[0] ?? null; }
   get on(): Fight | null { return this.all.find((f) => f.state === 'on') ?? null; }
   /** everything before `part` counts as fought */
   begin(part: number): void {
@@ -51,6 +54,7 @@ export class Fights {
   }
   private wave(f: Fight, n: number): void {
     f.wave = n; f.t = 0; f.next = 0.2;
+    if (n > 0) { this.run.ui.say(m('More are coming'), 1.8); f.next = 1.1; }
     if (f.d.waves[n].some(([id]) => BIG[id])) { this.hearts(8); f.next = 1.4; }
     for (const [id, c] of f.d.waves[n]) for (let i = 0; i < c; i++) f.queue.push(id);
   }
@@ -106,7 +110,7 @@ export class Fights {
     const up = run.actors.count();
     if (f.queue.length) { if ((f.next -= dt) <= 0 && up < (f.d.most ?? 12)) { this.raise(f); f.next = 0.22; } return; }
     const last = f.wave >= f.d.waves.length - 1;
-    if (!last && f.t > 1.5 && up <= (f.d.n > 1 ? 2 : 1)) this.wave(f, f.wave + 1);
+    if (!last && f.t > 1.5 && up <= (f.d.n === 2 || f.d.n === 1 ? 0 : 1)) this.wave(f, f.wave + 1);
     else if (last && up === 0) { f.state = 'over'; f.t = 0; b.clear(); this.hearts(8); if (run.player.hunger < 14) run.player.hunger = 14; run.sfx('camp'); }
   }
   dispose(): void { for (const f of this.all) for (const w of f.walls) w.dispose(this.run.scene); }

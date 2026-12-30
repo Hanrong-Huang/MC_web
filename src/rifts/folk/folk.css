@@ -13,7 +13,9 @@
 .folk-over { z-index: 60; background: linear-gradient(rgba(16, 11, 8, 0) 20%, rgba(16, 11, 8, 0.55)); justify-content: flex-end; padding: calc(8px + var(--st, 0px)) calc(10px + var(--sr, 0px)) calc(14px + var(--sb, 0px)) calc(10px + var(--sl, 0px)); }
 .folk-panel { width: min(600px, 100%); max-height: 100%; overflow-y: auto; animation: pagein 0.16s ease both; }
 .folk-last { margin: 0 0 8px; font-size: 16px; line-height: 1.5; color: #fff6e4; }
-.folk-asks { display: flex; flex-direction: column; gap: 5px; }
+.folk-asks { display: flex; flex-direction: column; gap: 5px; counter-reset: n; }
+html:not(.touch-ui) .folk-asks .mc-btn { counter-increment: n; }
+html:not(.touch-ui) .folk-asks .mc-btn::before { content: counter(n); display: inline-block; min-width: 1.3em; opacity: 0.6; }
 .folk-asks .mc-btn { width: 100%; min-height: 42px; text-align: left; padding: 0 14px; }
 .folk-have, .folk-cost { display: inline-flex; align-items: center; gap: 5px; color: #fff3da; }
 .folk-have b, .folk-cost b { font-weight: normal; font-size: 16px; }
