@@ -1,156 +1,10 @@
-// People and monsters of the overworld: villager, zombie and its kin,
-// skeletons, creeper, spiders, phantom, slime, the gloomlure and the stone
-// guardian.
+// Monsters of the overworld: skeletons, spiders, phantom, slime, the gloomlure
+// and the stone guardian. (People, undead and the burstpod: modelsFolk.ts.)
 import { Coat, Face, Kit, Paint, mix, shade } from './rig';
 import { Model, SIDES, beam, blob } from './parts';
-import { VILLAGER_OUTFITS } from '../MobModels';
 
 /** sizes of a slime by variant (blocks across) */
 export const SLIME_SIZES = [0.55, 1.05, 1.9];
-
-// --- villager ----------------------------------------------------------------
-
-const SKINS = ['#c99776', '#b98363', '#d8a988', '#a87150', '#c99776'];
-export const villager: Model = (k, v) => {
-  const [robe, robeD, trim] = VILLAGER_OUTFITS[v] ?? VILLAGER_OUTFITS[0];
-  const skin = SKINS[v] ?? SKINS[0], skinD = shade(skin, 0.86), brow = '#4a3020', apron = v === 4 ? '#2b2b2e' : v === 1 ? '#a8895c' : null;
-  const cloth: Coat = { base: robe, alt: robeD, rate: 0.16, noise: 0.08 };
-  k.bone('root', null, 0, 0, 0).bone('body', 'root', 0, 12, 0);
-  // the robe: a chest, then a skirt that flares to the shins
-  k.box('body', 0, 12, 0, 8, 12, 5.4, cloth, {
-    f: (f) => {
-      f.p(trim, 3, 0, 2, f.h); f.p(shade(trim, 0.8), 3, 0, 1, f.h);
-      if (apron) f.p(apron, 1, 4, 6, 8).p(shade(apron, 1.3), 1, 4, 6, 1);
-      f.p('#3d2a1a', 0, 9, 8, 1).p('#d9b24a', 3, 9, 2, 1);
-    },
-    s: (f) => f.p('#3d2a1a', 0, 9, f.w, 1), b: (f) => f.p('#3d2a1a', 0, 9, 8, 1),
-  });
-  k.bone('skirt', 'body', 0, 12.4, 0);
-  k.box('skirt', 0, 3.4, 0, 9, 9, 6.6, cloth, {
-    f: (f) => { f.p(robeD, 1, 0, 1, f.h).p(robeD, 7, 0, 1, f.h).p(shade(robeD, 0.8), 4, 0, 1, f.h); if (apron) f.p(apron, 1, 0, 7, 6); f.p(trim, 0, f.h - 1, f.w, 1); },
-    s: (f) => { f.p(robeD, 2, 0, 1, f.h).p(robeD, 5, 1, 1, f.h); f.p(trim, 0, f.h - 1, f.w, 1); }, b: (f) => { f.p(robeD, 2, 0, 1, f.h).p(robeD, 6, 0, 1, f.h); f.p(trim, 0, f.h - 1, f.w, 1); },
-  });
-  for (const [sx, S] of SIDES) {
-    k.bone(`leg${S}`, 'root', sx * 2, 11, 0);
-    k.box(`leg${S}`, sx * 2, 0, 0, 3.6, 11, 3.6, '#5b4632', { a: (f) => { if (f.h > 4) f.p('#3a2a1e', 0, f.h - 3, f.w, 3); } }, { key: 'leg' });
-    k.box(`leg${S}`, sx * 2, 0, -2.2, 3.6, 2, 1.4, '#3a2a1e', undefined, { key: 'toe' });
-  }
-  // arms folded inside wide sleeves
-  k.bone('arms', 'body', 0, 21, -0.4, 0.72);
-  for (const sx of [-1, 1]) k.box('arms', sx * 5.6, 13.6, -0.4, 3.4, 8.6, 4, cloth, { a: (f) => { if (f.h > 4) f.p(trim, 0, f.h - 1, f.w, 1); } }, { key: 'arm' });
-  k.box('arms', 0, 13.4, -0.4, 8, 3.8, 3.8, cloth, { f: (f) => f.p(skin, 2, 1, 4, 2).p(skinD, 4, 1, 1, 2), a: (f) => { if (f.w > 5) f.p(skin, 2, 1, 4, 2); } });
-  k.bone('head', 'body', 0, 24, 0);
-  k.box('head', 0, 23.6, 0, 7.6, 10, 7.6, { base: skin, alt: skinD, rate: 0.07, noise: 0.06 }, {
-    f: (f) => {
-      f.p(shade(skin, 1.08), 1, 0, 6, 2);
-      f.p(brow, 1, 3, 6, 1);
-      f.pair(1, 4, { pupil: v === 2 ? '#3f6a8a' : '#3e7a42', white: '#fbf8f2', lid: skinD, w: 2 });
-      f.p(mix(skin, '#c84a40', 0.25), 0, 6, 1, 1).p(mix(skin, '#c84a40', 0.25), 7, 6, 1, 1);
-      f.p('#7c4636', 2, 8, 4, 1);
-      if (v === 3) f.p('#d8d2c8', 1, 7, 1, 2).p('#d8d2c8', 6, 7, 1, 2).p('#d8d2c8', 1, 9, 6, 1);
-    },
-    s: (f) => { f.p(brow, 0, 3, 1, 1).p(skinD, 3, 4, 2, 2); if (v === 4 || v === 0) f.p(brow, 4, 0, 4, 3); },
-    b: (f) => { if (v === 4 || v === 0) f.p(brow, 0, 0, 8, 5); }, t: (f) => { if (v === 4 || v === 0) f.p(brow, 1, 3, 6, 5); },
-  });
-  k.box('head', 0, 25.4, -5, 2, 4, 2, { base: mix(skin, '#c05a4a', 0.16), noise: 0.05 }, { f: (f) => f.p(shade(skin, 0.78), 0, 3, 2, 1) });
-  if (v === 1) { // straw hat
-    k.box('head', 0, 31, 0, 15, 1, 15, { base: '#dcbc62', alt: '#c3a04a', rate: 0.35 }).box('head', 0, 32, 0, 8.4, 3, 8.4, { base: '#e2c46c', alt: '#c3a04a', rate: 0.3 }, { a: (f) => { if (f.h < 5) f.p('#a8322e', 0, f.h - 1, f.w, 1); } });
-  } else if (v === 2) { // reading cap and glasses
-    k.box('head', 0, 32, 0, 8.4, 2.6, 8.4, '#a8322e', { t: (f) => f.p('#d9b24a', 3, 3, 2, 2) });
-    k.box('head', 0, 28.4, -4.2, 7, 2.2, 0.6, '', { f: (f) => { f.p('#e8d28a', 0, 0, 3, 2).p('#e8d28a', 4, 0, 3, 2).p('#e8d28a', 3, 0).clear(0, 1, 2, 1).clear(5, 1, 2, 1); } }, { cut: true });
-  } else if (v === 3) { // cleric's hood
-    k.box('head', 0, 28, 1.6, 8.8, 6.6, 6, cloth, { a: (f) => f.p(trim, 0, 0, 1, f.h) }).box('head', 0, 33, 0.4, 8.8, 1.4, 8.6, cloth);
-  } else if (v === 4) { // smith: a leather brow band
-    k.box('head', 0, 30.4, 0, 8.2, 1.6, 8.2, '#3a2c22', { f: (f) => f.p('#8a8f96', 3, 0, 2, 2) });
-  } else k.box('head', 0, 30.8, 0.4, 8.4, 3.2, 8.2, { base: '#5c4028', alt: '#4a321e', rate: 0.25 }, { f: (f) => f.clear(1, 2, 6, 1) }, { cut: true });
-  return { legLen: 11 / 16, babyHead: 1.35 };
-};
-
-// --- the walking dead --------------------------------------------------------
-
-interface Dead {
-  skin: string; skinD: string; shirt: string; pants: string; eye: string; glow?: string;
-  shirtPaint?: Paint; extra?: (k: Kit) => void; face?: (f: Face) => void; hair?: string; arm?: Paint; noise?: number;
-}
-function deadman(k: Kit, o: Dead): void {
-  const { skin, skinD } = o;
-  const flesh: Coat = { base: skin, alt: skinD, rate: 0.2, noise: 0.13 };
-  const shirt: Coat = { base: o.shirt, alt: shade(o.shirt, 0.8), rate: 0.2, noise: 0.12 };
-  const pants: Coat = { base: o.pants, alt: shade(o.pants, 0.8), rate: 0.18, noise: 0.1 };
-  k.bone('root', null, 0, 0, 0).bone('body', 'root', 0, 12, 0, -0.1);
-  k.box('body', 0, 12, 0, 8, 12, 4, shirt, {
-    f: (f) => { // a torn shirt over a wasted chest
-      f.p(skin, 5, 6, 3, 4).p(skinD, 5, 7, 3, 1).p(skinD, 5, 9, 3, 1).p(skin, 3, 0, 2, 1).p(shade(o.shirt, 0.7), 2, 1, 1, 2);
-      f.p(shade(o.shirt, 0.65), 4, 5, 1, 4).p(skin, 0, 11, 2, 1).p(skin, 6, 11, 1, 1);
-    },
-    b: (f) => { f.p(skin, 1, 3, 2, 3).p(skinD, 1, 4, 2, 1).p(shade(o.shirt, 0.65), 4, 1, 1, 8).p(skin, 5, 11, 2, 1); },
-    s: (f) => f.p(shade(o.shirt, 0.7), 0, 10, 4, 2),
-  });
-  if (o.shirtPaint) k.box('body', 0, 12, 0, 8.6, 12.4, 4.6, '', o.shirtPaint, { cut: true });
-  k.bone('neck', 'body', 0, 24, 0);
-  k.bone('head', 'neck', 0, 24, -0.4, 0.06);
-  k.box('head', 0, 23.4, -0.6, 7.8, 7.8, 7.6, flesh, {
-    f: (f) => {
-      f.p(shade(skinD, 0.8), 1, 2, 6, 1);
-      f.p(shade(skinD, 0.55), 1, 3, 2, 2).p(shade(skinD, 0.55), 5, 3, 2, 2);
-      f.eyes(skinD, (g) => { if (o.glow) { g.glow(o.glow, 1, 3, 2, 1); g.glow(o.glow, 5, 3, 2, 1); } else { g.p('#0d100c', 1, 3, 2, 2).p('#0d100c', 5, 3, 2, 2).p(o.eye, 2, 4).p(o.eye, 5, 4); } }, (g) => { g.p(skinD, 1, 3, 2, 2).p(skinD, 5, 3, 2, 2); });
-      f.p(shade(skinD, 0.75), 3, 4, 2, 2);
-      f.p('#1b1512', 1, 6, 5, 1).p('#d9d3b8', 2, 6).p('#d9d3b8', 4, 6);
-      f.p(shade(skinD, 0.6), 6, 1, 1, 1).p(shade(skinD, 0.6), 0, 5, 1, 2);
-      o.face?.(f);
-    },
-    s: (f) => { f.p(shade(skinD, 0.75), 4, 3, 2, 2); blob(f, shade(skinD, 0.85), 2, 5, 1.4, 1.2); if (o.hair) f.p(o.hair, 3, 0, 5, 2).p(o.hair, 6, 2, 2, 2); },
-    t: (f) => { if (o.hair) { f.p(o.hair, 0, 2, 8, 6).p(o.hair, 1, 1, 3, 1); f.p(shade(skinD, 0.8), 4, 4, 2, 2); } },
-    b: (f) => { if (o.hair) f.p(o.hair, 0, 0, 8, 5).p(o.hair, 1, 5, 2, 1).p(o.hair, 5, 5, 2, 1); },
-  });
-  k.bone('jaw', 'head', 0, 24.4, -1);
-  k.box('jaw', 0, 22.6, -1.4, 6.4, 1.4, 5.6, { base: skinD, noise: 0.1 }, { t: (f) => f.p('#3a1a18', 1, 1, 4, 4).p('#d9d3b8', 1, 0).p('#d9d3b8', 3, 0) });
-  for (const [sx, S] of SIDES) {
-    k.bone(`leg${S}`, 'root', sx * 2, 12, 0).bone(`knee${S}`, `leg${S}`, sx * 2, 6, 0);
-    k.box(`leg${S}`, sx * 2, 5.6, 0, 3.9, 6.4, 3.9, pants, undefined, { key: 'thigh' });
-    k.box(`knee${S}`, sx * 2, 0, 0, 3.6, 6.2, 3.6, pants, sx < 0 ? { a: (f) => { if (f.h > 4) { f.p(skin, 0, 3, f.w, 3).p(skinD, 1, 4, 1, 2); for (let x = 0; x < f.w; x += 2) f.p(shade(o.pants, 0.8), x, 3); } } } : { a: (f) => { if (f.h > 4) f.p('#4a443e', 0, 4, f.w, 2); }, f: (f) => f.p(skin, 1, 1, 2, 1) });
-    k.box(`knee${S}`, sx * 2, 0, -2.2, 3.4, 1.6, 1.4, sx < 0 ? skinD : '#4a443e');
-    k.bone(`arm${S}`, 'body', sx * 5.8, 22, 0).bone(`fore${S}`, `arm${S}`, sx * 5.8, 17, 0);
-    k.box(`arm${S}`, sx * 5.8, 16.6, 0, 3.7, 7.4, 3.8, flesh, { a: (f) => { if (f.h > 4) { f.p(o.shirt, 0, 0, f.w, 4); for (let x = sx < 0 ? 0 : 1; x < f.w; x += 2) f.p(shade(o.shirt, 0.75), x, 4); } else f.p(o.shirt, 0, 0, f.w, f.h); }, u: (f) => f.p(skin, 0, 0, 4, 4) }, { key: `ua${S}` });
-    k.box(`fore${S}`, sx * 5.8, 11.4, 0, 3.3, 6, 3.4, flesh, { ...(o.arm ?? {}), u: (f) => f.p(skinD, 0, 0, f.w, f.h) }, { key: 'fa' });
-    for (let i = -1; i <= 1; i++) k.box(`fore${S}`, sx * 5.8 + i * 1.1, 10.2, -0.6, 0.8, 1.4, 1.6, skinD, undefined, { key: 'claw' });
-  }
-  o.extra?.(k);
-}
-
-export const zombie: Model = (k) => {
-  deadman(k, { skin: '#6f9f56', skinD: '#56813f', shirt: '#2f8f8e', pants: '#454079', eye: '#d8e8a0', hair: '#2f3d26' });
-  return { legLen: 12 / 16, angry: false };
-};
-export const husk: Model = (k) => {
-  const wrap: Paint = { a: (f) => { for (let y = 1; y < f.h; y += 3) f.p('#cbb488', 0, y, f.w, 1).p('#a78f64', 0, y + 1, Math.max(1, f.w - 3), 1); } };
-  deadman(k, {
-    skin: '#a8885a', skinD: '#86683f', shirt: '#8a6c43', pants: '#6a4f31', eye: '#ffe9a0', arm: wrap,
-    face: (f) => { f.p('#d9c597', 0, 0, 8, 2).p('#b99f6c', 0, 1, 5, 1).p('#d9c597', 0, 5, 3, 1); },
-    extra: (k2) => {
-      const w: Coat = { base: '#d9c597', alt: '#b99f6c', rate: 0.3, noise: 0.14 };
-      k2.box('head', 0, 27.6, -0.6, 8.4, 4.2, 8.2, w, { f: (f) => { f.clear(1, 3, 6, 1); f.p('#a78f64', 0, 1, 8, 1); }, s: (f) => f.p('#a78f64', 0, 1, 8, 1) }, { cut: true });
-      k2.bone('cloth', 'head', 3, 28, 3.4, -0.2).box('cloth', 2.6, 21, 3.8, 2, 7, 0.8, w);
-      k2.box('body', 0, 18, 0, 8.6, 2, 4.6, w, undefined, { rot: [0, 0, 0.5] }).box('body', 0, 14, 0, 8.6, 1.6, 4.6, w, undefined, { rot: [0, 0, -0.25] });
-    },
-  });
-  return { legLen: 12 / 16 };
-};
-export const drowned: Model = (k) => {
-  const weed: Coat = { base: '#3d6b36', alt: '#2c5130', rate: 0.4, noise: 0.2 };
-  deadman(k, {
-    skin: '#5f9c93', skinD: '#457a77', shirt: '#5a6b52', pants: '#3a5560', eye: '#8ff6ff', glow: '#8ff6ff', hair: '#29463f',
-    face: (f) => f.p('#3d6b36', 6, 0, 2, 3).p('#3d6b36', 7, 3, 1, 2).p('#8fc4b4', 0, 6, 1, 1),
-    arm: { a: (f) => { f.p('#8fc4b4', 0, 2, 1, 1); if (f.w > 2) f.p('#3d6b36', 1, 3, 1, 3); } },
-    extra: (k2) => {
-      k2.box('head', 0.6, 30.6, -0.4, 6.6, 1.2, 7, weed);
-      k2.bone('cloth', 'body', -3, 23, 2.2, -0.1).box('cloth', -2.6, 12, 2.6, 2.4, 11, 0.8, weed, { a: (f) => { if (f.h > 5) for (let y = 1; y < f.h; y += 3) f.p('#5a9a4a', y % 2, y); } });
-      const co: Coat = { base: '#e0785a', alt: '#b85a42', rate: 0.3 }; // coral grown over one shoulder
-      k2.box('armR', 5.8, 23.6, 0, 4.4, 1.6, 4.6, co).box('armR', 6.8, 25, 0.8, 1, 3, 1, co).box('armR', 5, 25, -1, 1, 2, 1, co).box('armR', 7.8, 26, 0.8, 1.2, 1, 1, co);
-    },
-  });
-  return { legLen: 12 / 16 };
-};
 
 // --- skeletons ---------------------------------------------------------------
 
@@ -211,29 +65,7 @@ function bones(k: Kit, bone: string, dark: string, glow: string | null, stray: b
 export const skeleton: Model = (k) => { bones(k, '#d9d6ca', '#5c5850', null, false); return { legLen: 12 / 16 }; };
 export const stray: Model = (k) => { bones(k, '#c9d3d6', '#4d5a60', '#9fe6ff', true); return { legLen: 12 / 16 }; };
 
-// --- creeper, spiders, phantom -----------------------------------------------
-
-export const creeper: Model = (k) => {
-  const c: Coat = { base: '#5fae4e', alt: '#8fd07a', rate: 0.2, noise: 0.24 };
-  const mottle: Paint = { a: (f) => { f.dots('#3f8436', f.w * f.h >> 3).dots('#c4e8b4', f.w * f.h >> 5).dots('#2f6a2c', f.w * f.h >> 4); } };
-  k.bone('root', null, 0, 0, 0).bone('body', 'root', 0, 6, 0);
-  k.box('body', 0, 5.4, 0, 7.6, 12.8, 4.2, c, mottle);
-  k.bone('head', 'body', 0, 18, 0);
-  k.box('head', 0, 18, 0, 8, 8, 8, c, {
-    ...mottle,
-    f: (f) => {
-      f.eyes('#2f6a2c', (g) => { g.p('#0c120b', 1, 2, 2, 2).p('#0c120b', 5, 2, 2, 2).p('#2c3d28', 1, 2).p('#2c3d28', 6, 2); }, (g) => g.p('#2f6a2c', 1, 3, 2, 1).p('#2f6a2c', 5, 3, 2, 1));
-      f.p('#0c120b', 3, 4, 2, 3).p('#0c120b', 2, 5, 1, 3).p('#0c120b', 5, 5, 1, 3).p('#233220', 3, 4, 2, 1);
-    },
-  });
-  let i = 0;
-  for (const [z, e] of [[-3.6, 'F'], [3.6, 'B']] as [number, string][]) for (const [sx, S] of SIDES) {
-    const id = `leg${e}${S}`;
-    k.bone(id, 'root', sx * 2, 6, z);
-    k.box(id, sx * 2, 0, z, 3.8, 6, 3.9, c, { a: (f) => { mottle.a!(f); if (f.h > 4) f.p('#2b4a2a', 0, 5, f.w, 1); }, f: (f) => { f.p('#17201a', 0, 5).p('#17201a', 2, 5); } }, { key: `l${i++ & 1}` });
-  }
-  return { legLen: 6 / 16 };
-};
+// --- spiders, phantom -----------------------------------------------
 
 function arachnid(k: Kit, c: string, d: string, eye: string, mark: string, u: number, belly: Paint): void {
   const fur: Coat = { base: c, alt: d, rate: 0.3, noise: 0.24 };

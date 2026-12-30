@@ -345,6 +345,9 @@ class Game {
       if (id === B.FIRE) { this.fluidFizz(x, y, z); return; }
       const d = def(id);
       if (d.drop === null) return;
+      // far off (a spring finding its way through a cave as the land loads) nobody would ever collect it
+      const p = this.player.pos;
+      if (Math.abs(p.x - x) > 24 || Math.abs(p.y - y) > 24 || Math.abs(p.z - z) > 24) return;
       const drop = d.drop ?? { id, min: 1, max: 1 };
       this.entities.spawnDrop(x + 0.5, y + 0.3, z + 0.5, drop.id, drop.min);
     };

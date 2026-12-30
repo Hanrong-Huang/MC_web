@@ -224,24 +224,27 @@ export const horse: Model = (k, v) => {
   k.box('body', 0, 12.6, 1, 9.6, 9.4, 21, fur).box('body', 0, 13, 8, 10.4, 9, 7, fur).box('body', 0, 12.4, -6, 10, 9.6, 7, fur);
   k.bone('tail', 'body', 0, 21, 11, -0.28);
   k.box('tail', 0, 17, 12, 2.4, 4.6, 2, { base: m, noise: 0.2 }).box('tail', 0, 6.6, 12.4, 3, 11, 2.6, { base: m, noise: 0.25 }, { a: (f) => { if (f.h > 4) for (let x = 0; x < f.w; x += 2) f.p(shade(m, 0.8), x, 0, 1, f.h); } });
-  k.bone('neck', 'body', 0, 19, -8, -0.55);
-  k.box('neck', 0, 17, -9.6, 4.6, 13, 6.6, fur);
-  k.box('neck', 0, 17.6, -5.8, 1.8, 15, 2, { base: m, noise: 0.25 }, { s: (f) => { for (let y = 0; y < f.h; y += 2) f.p(shade(m, 0.78), 0, y, f.w, 1); } });
-  k.bone('head', 'neck', 0, 28.6, -10, 0.75);
-  k.box('head', 0, 26.4, -11.4, 5, 5.4, 6.4, fur, {
+  // a deep wedge of a neck, thick at the shoulder, arched and maned at the crest
+  k.bone('neck', 'body', 0, 18, -8, -0.6);
+  k.box('neck', 0, 14.6, -8.6, 6.4, 7, 8.6, fur).box('neck', 0, 20.6, -8.8, 5.2, 5, 7.2, fur).box('neck', 0, 25, -9, 4.4, 4.4, 6, fur);
+  const mane: Coat = { base: m, alt: shade(m, 0.8), rate: 0.3, noise: 0.2 };
+  k.box('neck', 0, 16.6, -4, 1.6, 13.4, 1.8, mane);
+  k.box('neck', 2.5, 18, -5, 1, 10.6, 3.2, mane, { a: (f) => { if (f.h > 5) for (let x = 0; x < f.w; x++) f.clear(x, f.h - 1 - (x * 2) % 3, 1, 3); } }, { cut: true }); // it falls to one side
+  k.bone('head', 'neck', 0, 28, -9.4, 0.22);
+  // skull and round jowl, then a long face that narrows to a soft square muzzle
+  k.box('head', 0, 25.4, -10.6, 5, 5.2, 5.4, fur, {
     f: (f) => { if (blaze) f.p(blaze, 2, 0, 1, 5); },
-    s: (f) => { sideEye(f, 2, 1, d); },
-    t: (f) => { if (blaze) f.p(blaze, 2, 0, 1, 4); },
+    s: (f) => { sideEye(f, 1, 1, d); f.p(shade(d, 0.92), 2, 4, 3, 1); },
+    t: (f) => { if (blaze) f.p(blaze, 2, 0, 1, 3); },
   });
-  k.box('head', 0, 26.6, -17, 4, 3.8, 6, fur, {
-    f: (f) => { f.p(mix(c, '#2a1a14', 0.55), 0, 0, 4, 4).p('#1a1010', 0, 1).p('#1a1010', 3, 1); },
-    s: (f) => { f.p(mix(c, '#2a1a14', 0.5), 0, 0, 2, 4).p('#1a1010', 0, 1).p(shade(d, 0.7), 1, 3, 2, 1); },
-    t: (f) => { if (blaze) f.p(blaze, 1, 0, 2, 6); },
-  });
-  k.box('head', 0, 30.6, -11.6, 2, 2.4, 4, { base: m, noise: 0.2 }); // forelock
+  k.box('head', 0, 24.2, -9.8, 4, 1.8, 4.4, fur);
+  k.box('head', 0, 25.8, -14.8, 3.8, 4, 4.6, fur, { t: (f) => { if (blaze) f.p(blaze, 1, 0, 2, 5); }, s: (f) => f.p(shade(d, 0.9), 0, 3, f.w, 1) }, { rot: [0.05, 0, 0] });
+  const muz = mix(c, '#2a1a14', 0.5);
+  k.box('head', 0, 25.4, -18.4, 3.6, 3.5, 3.4, { base: muz, noise: 0.08 }, { f: (f) => f.p('#1a1010', 0, 1).p('#1a1010', 3, 1).p(shade(muz, 0.7), 0, 2, 4, 1), s: (f) => f.p('#1a1010', 0, 1).p(shade(muz, 0.65), 0, 2, 3, 1), t: (f) => { if (blaze) f.p(blaze, 1, 0, 2, 3); } });
+  k.box('head', 0, 29.8, -11.4, 2.2, 1.6, 4.4, mane).box('head', 0.4, 28.2, -13.7, 1.8, 2.4, 1, mane); // forelock
   for (const [sx, S] of SIDES) {
-    k.bone(`ear${S}`, 'head', sx * 1.7, 31.4, -9.6, -0.1, 0, sx * -0.12);
-    k.box(`ear${S}`, sx * 1.7, 31, -9.6, 1.4, 2.8, 1.2, c, { f: (f) => f.p('#c79a88', 0, 1, 1, 1) }, { key: 'ear' });
+    k.bone(`ear${S}`, 'head', sx * 1.6, 30.2, -8.8, -0.25, 0, sx * -0.14);
+    k.box(`ear${S}`, sx * 1.6, 30, -8.8, 1.5, 2, 1.2, c, { f: (f) => f.p('#c79a88', 0, 0, 1, 2) }, { key: 'ear' }).box(`ear${S}`, sx * 1.6, 31.8, -8.8, 0.8, 1.2, 0.8, c, undefined, { key: 'eartip' });
   }
   const sock = v === 0 || v === 3 ? '#efe8da' : v === 2 ? c : shade(d, 0.75);
   legs4(k, { x: 3, zf: -7, zb: 9, h: 14, w: 3.4, d: 4, fur, furLo: { base: c, alt: d, rate: 0.1 }, knee: 7, foot: '#2a211c', footH: 2, paintLo: { a: (f) => { if (f.h > 5) f.p(sock, 0, 3, f.w, 3); } } });

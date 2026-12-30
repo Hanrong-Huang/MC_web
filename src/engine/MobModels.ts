@@ -8,7 +8,8 @@
 
 import * as THREE from 'three';
 import type { MobKind } from './EntityManager';
-import type { Joints } from './mobs/rig';
+import { Kit, bake, instantiate, type Joints, type Template } from './mobs/rig';
+import { traveller } from './mobs/modelsFolk';
 import { buildRigged } from './mobs/registry';
 import { rollNewVariant } from './mobs/kinds';
 
@@ -89,22 +90,14 @@ export const RABBIT_COATS: [string, string, string][] = [
   ['#7a766e', '#66625a', '#d6d2c8'],
 ];
 
-/** Villager outfits: [robe, robe speckle, trim]. */
-export const VILLAGER_OUTFITS: [string, string, string][] = [
-  ['#6e4c31', '#62432b', '#4a3222'], // plains (brown robe)
-  ['#7d5b37', '#6f5030', '#d9c168'], // farmer (straw hat)
-  ['#e6dfd0', '#d8d0bf', '#a8322e'], // librarian (white robe, red trim)
-  ['#6f3a86', '#62327a', '#e0b84a'], // cleric (purple, gold trim)
-  ['#6b4a31', '#5e412b', '#2b2b2e'], // smith (black apron)
-];
-
 /** Roll a coat/outfit variant for a freshly spawned mob. */
 export function rollVariant(kind: MobKind): number {
   const fresh = rollNewVariant(kind);
   if (fresh !== null) return fresh;
   if (kind === 'horse') return (Math.random() * HORSE_COATS.length) | 0;
   if (kind === 'cat') return (Math.random() * CAT_COATS.length) | 0;
-  if (kind === 'villager') return (Math.random() * VILLAGER_OUTFITS.length) | 0;
+  if (kind === 'villager') return (Math.random() * 6) | 0; // six trades (modelsFolk)
+  if (kind === 'zombie') return (Math.random() * 4) | 0; // four kinds of wanderer
   if (kind === 'rabbit') return (Math.random() * RABBIT_COATS.length) | 0;
   // piglins: bit 0 = crossbow (else golden sword), bit 1 = golden helmet
   if (kind === 'piglin') return (Math.random() < 0.5 ? 1 : 0) | (Math.random() < 0.2 ? 2 : 0);
@@ -252,53 +245,15 @@ export class MobModels {
     }
   }
 
-  /** A player (multiplayer): Steve's proportions — 8x8x8 head, 8x12x4 body,
-   *  4x12x4 arms and legs — with the shirt/trousers/hair colours picked per
-   *  player so friends tell each other apart. Arms hang down (rotation 0). */
-  player(shirt: string, pants: string, hair: string): Built {
-    const g = new THREE.Group();
-    const mats: THREE.MeshLambertMaterial[] = [];
-    const key = `${shirt}${pants}${hair}`;
-    const skinC = '#c69c7a', skinS = '#b88d6b';
-    const shade = (hex: string, f: number): string => {
-      const n = parseInt(hex.slice(1), 16);
-      const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.max(0, Math.min(255, Math.round(v * f))));
-      return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
-    };
-    const skinM = this.mat(this.skin('pl_skin', skinC, skinS), mats);
-    const hairM = this.mat(this.skin(`pl_hair_${key}`, skinC, skinS, (ctx) => px(ctx, hair, 0, 0, 8, 3)), mats);
-    const topM = this.mat(this.skin(`pl_top_${key}`, hair, shade(hair, 0.85)), mats);
-    const backM = this.mat(this.skin(`pl_back_${key}`, hair, shade(hair, 0.85), (ctx) => px(ctx, skinC, 0, 7, 8, 1)), mats);
-    const faceM = this.mat(this.skin(`pl_face_${key}`, skinC, skinS, (ctx) => {
-      px(ctx, hair, 0, 0, 8, 2); px(ctx, hair, 0, 2, 1, 1); px(ctx, hair, 7, 2, 1, 1); // hairline
-      px(ctx, '#ffffff', 1, 4, 1, 1); px(ctx, '#3b4fa8', 2, 4, 1, 1);                   // eyes
-      px(ctx, '#3b4fa8', 5, 4, 1, 1); px(ctx, '#ffffff', 6, 4, 1, 1);
-      px(ctx, '#9a6b4f', 3, 5, 2, 1);                                                   // nose
-      px(ctx, '#7a4a38', 2, 6, 4, 1);                                                   // mouth
-    }), mats);
-    const shirtM = this.mat(this.skin(`pl_shirt_${key}`, shirt, shade(shirt, 0.88)), mats);
-    const pantsM = this.mat(this.skin(`pl_pants_${key}`, pants, shade(pants, 0.88), (ctx) => px(ctx, '#4a4a4f', 0, 6, 8, 2)), mats);
-
-    g.add(this.box(8 * P, 12 * P, 4 * P, shirtM, 0, 18 * P, 0));
-    const head = new THREE.Group();
-    head.position.set(0, 24 * P, 0);
-    head.add(this.box(8 * P, 8 * P, 8 * P, [hairM, hairM, topM, skinM, backM, faceM], 0, 4 * P, 0));
-    g.add(head);
-    const legs = [
-      this.leg(4 * P, 12 * P, pantsM, -2 * P, 12 * P, 0),
-      this.leg(4 * P, 12 * P, pantsM, 2 * P, 12 * P, 0),
-    ];
-    const arms: THREE.Group[] = [];
-    for (const sx of [-1, 1]) {
-      const a = new THREE.Group();
-      a.position.set(sx * 6 * P, 22 * P, 0);
-      a.add(this.box(4 * P, 4 * P, 4 * P, shirtM, 0, 0, 0));              // sleeve
-      a.add(this.box(3.9 * P, 8 * P, 3.9 * P, skinM, 0, -6 * P, 0));      // forearm + hand
-      arms.push(a);
-    }
-    g.add(...legs, ...arms);
-    return { mesh: g, limbs: { legs, arms, head, legLen: 12 * P }, mats };
+  /** Another player: a traveller whose coat, face and hat come from `seed`. */
+  player(shirt: string, pants: string, hair: string, seed = 0): Built {
+    const key = `${shirt}${pants}${hair}${seed & 63}`;
+    let t = this.players.get(key);
+    if (!t) { const k = new Kit(); traveller(k, shirt, pants, hair, seed & 63); this.players.set(key, t = bake(k)); }
+    const b = instantiate(t), J = b.joints;
+    return { mesh: b.group, limbs: { legs: [J.legL, J.legR], arms: [J.armL, J.armR], head: J.head, legLen: 11 * P } as unknown as LimbSet, mats: b.mats };
   }
+  private players = new Map<string, Template>();
 
   // --- nether + flyers (kept from the original set) -----------------------------------
 

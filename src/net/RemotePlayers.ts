@@ -13,8 +13,8 @@ import { def, hasDef, spriteNameFor } from '../engine/Blocks';
 import type { Pose, Dim } from './protocol';
 
 const DELAY = 0.12; // seconds of interpolation delay
-const SHIRTS = ['#2f9fa3', '#c0392b', '#2e86de', '#27ae60', '#8e44ad', '#e67e22', '#d4ac0d', '#16a085', '#e84393', '#6c5ce7'];
-const PANTS = ['#3f3a96', '#2d3436', '#5d4037', '#1e3799', '#4a4a4a', '#6d214f'];
+const SHIRTS = ['#a8482f', '#d9a441', '#5d7a4a', '#7a5a9c', '#c4627a', '#3f5d86', '#b5723a', '#6f7f8c', '#8c3f5a', '#e0d2b0'];
+const PANTS = ['#4a3f38', '#5d4a34', '#3a3f3c', '#6b5a48', '#463a4a', '#4d5a44'];
 const HAIR = ['#3b2616', '#1b1b1b', '#6b4423', '#c49a45', '#8a3b1b', '#5a5a5a'];
 
 interface Snap { t: number; p: Pose }
@@ -75,7 +75,7 @@ export class RemotePlayers {
   add(id: number, name: string, pose?: Pose): void {
     if (this.players.has(id)) this.remove(id);
     const h = hash(name);
-    const built = this.models.player(SHIRTS[h % SHIRTS.length], PANTS[(h >>> 8) % PANTS.length], HAIR[(h >>> 16) % HAIR.length]);
+    const built = this.models.player(SHIRTS[h % SHIRTS.length], PANTS[(h >>> 8) % PANTS.length], HAIR[(h >>> 16) % HAIR.length], h >>> 5);
     const root = new THREE.Group();
     const body = built.mesh;
     root.add(body);
@@ -98,7 +98,7 @@ export class RemotePlayers {
     this.scene.remove(r.root);
     r.root.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.geometry) m.geometry.dispose();
+      if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose();
       const mat = m.material as THREE.Material | THREE.Material[] | undefined;
       if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose();
     });

@@ -2050,11 +2050,11 @@ const ORB_OUT = '#1a1030';
  *  lights the button. */
 interface OrbOccupant { rows: string[]; pal: Record<string, string>; haze: string }
 const ORB_OCCUPANTS: Record<string, OrbOccupant> = {
-  // green head under dark hair, black eyes, the teal shirt collar at the chin
+  // an ashen face in the shade of a straw hat, one eye lit, slack jaw
   zombie: {
-    rows: ['hhhhhh', 'hGhGGh', 'GGGGGG', 'eeGGee', 'GgnngG', 'cccccc'],
-    pal: { h: '#35592c', G: '#5f9e4e', g: '#4d8a3e', e: '#141414', n: '#3c6d31', c: '#2f9fa8' },
-    haze: '#8fdc76',
+    rows: ['..ssSs..', 'sSssssSs', '.aAAAAa.', '.AkAAyA.', '.aAkkAa.', '..rkkr..'],
+    pal: { s: '#94773a', S: '#cbb06a', A: '#a39a94', a: '#7f7574', k: '#241a18', y: '#ffd27a', r: '#7a5a3a' },
+    haze: '#d8b47a',
   },
   // bone-white skull, hollow sockets, nose hole, a grin of teeth
   skeleton: {
@@ -2062,11 +2062,11 @@ const ORB_OCCUPANTS: Record<string, OrbOccupant> = {
     pal: { S: '#e2dfd4', s: '#b4b1a8', e: '#1e1e1e', n: '#4c4a46', t: '#6e6c64' },
     haze: '#6a5c94',
   },
-  // the creeper's black frown on mottled green
+  // the burstpod: two round ember eyes over a collar of leaves, fire in its seams
   creeper: {
-    rows: ['cCCcCC', 'kkCCkk', 'kkCckk', 'CCkkCC', 'CkkkkC', 'CkCCkC'],
-    pal: { C: '#5fc44c', c: '#48a53a', k: '#141414' },
-    haze: '#9ae884',
+    rows: ['...bb...', '..bBBb..', '..yBBy..', 'lLlLLlLl', 'pPoPPoPp', 'pPoPPoPp'],
+    pal: { b: '#8a6238', B: '#c99a68', y: '#fff0b8', l: '#a86c2a', L: '#d9983f', P: '#a5738a', p: '#6e4458', o: '#ff9a3c' },
+    haze: '#ffae5a',
   },
   // dark head, big red eyes, fangs, legs splayed out to the glass edge
   spider: {

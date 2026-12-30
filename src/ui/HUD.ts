@@ -167,7 +167,7 @@ const SFX_CAPTIONS: Partial<Record<SfxName, string>> = {
   advancement: 'Advancement made', equip: 'Gear equips', lavaPop: 'Lava pops', bubble: 'Bubbles',
 };
 const MOB_VERBS: Record<string, string> = {
-  zombie: 'groans', skeleton: 'rattles', spider: 'hisses', creeper: 'hisses', cow: 'moos', pig: 'oinks',
+  zombie: 'groans', skeleton: 'rattles', spider: 'hisses', creeper: 'crackles', cow: 'moos', pig: 'oinks',
   sheep: 'baas', chicken: 'clucks', wolf: 'pants', cat: 'meows', horse: 'neighs', villager: 'mumbles',
   bat: 'squeaks', phantom: 'screeches', blaze: 'crackles', blaze_shoot: 'spits fire', emberghast: 'wails', cinderling: 'crackles', ashstalker: 'growls',
   piglin: 'snorts', piglin_admire: 'admires gold', zombified_piglin: 'grunts', hoglin: 'growls', strider: 'warbles', wither_skeleton: 'rattles', magma_cube: 'squelches',

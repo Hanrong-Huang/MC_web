@@ -2496,11 +2496,28 @@ export class EntityManager {
       e.vel.x *= 1 - Math.min(1, 6 * dt);
       e.vel.z *= 1 - Math.min(1, 6 * dt);
     }
-    moveEntity(this.world, e.pos, e.vel, dt, e.box);
+    e.onGround = moveEntity(this.world, e.pos, e.vel, dt, e.box).onGround;
     if (e.age > 300) e.dead = true; // 5-minute despawn
 
     e.mesh.position.set(e.pos.x, e.pos.y + 0.12 + Math.sin(elapsed * 2 + e.age) * 0.05, e.pos.z);
     e.mesh.rotation.y = elapsed * 1.4;
+  }
+
+  /** Like items lying together become one pile (fewer things to move and draw). */
+  private mergeDrops(): void {
+    const l = this.entities.filter((e) => e.kind === 'drop' && !e.dead && e.onGround && e.age > 0.5 && e.dmg <= 0 && !e.ench && e.mob === undefined && e.dropDim === this.world.dimension);
+    for (let i = 0; i < l.length; i++) {
+      const a = l[i];
+      if (a.dead) continue;
+      const max = def(a.itemId).stack;
+      for (let j = i + 1; j < l.length && a.count < max; j++) {
+        const b = l[j];
+        if (b.dead || b.itemId !== a.itemId || a.count + b.count > max || Math.abs(a.pos.x - b.pos.x) > 0.8 || Math.abs(a.pos.z - b.pos.z) > 0.8 || Math.abs(a.pos.y - b.pos.y) > 0.6) continue;
+        a.count += b.count;
+        a.age = Math.min(a.age, b.age);
+        b.dead = true;
+      }
+    }
   }
 
   private pickupDrop(e: Entity): number {
@@ -2892,7 +2909,7 @@ export class EntityManager {
         e.state = 'chase'; // quarry escaped: cancel
       } else if (e.fuseT <= 0) {
         e.dead = true;
-        this.explode(e.pos.x, e.pos.y + 0.6, e.pos.z, 2.6, 'Blown up by a Creeper');
+        this.explode(e.pos.x, e.pos.y + 0.6, e.pos.z, 2.6, 'Blown up by a Burstpod');
         return;
       }
     }
@@ -2993,8 +3010,8 @@ export class EntityManager {
     this.placeMob(e, dt);
   }
 
-  /** Colour state for a ground mob: red hurt flash, burning flicker, creeper
-   *  fuse strobe, and the nether mobs' ember smoulder. */
+  /** Colour state for a ground mob: red hurt flash, burning flicker, burstpod
+   *  fuse throb, and the nether mobs' ember smoulder. */
   private tintMob(e: Entity): void {
     const hurt = e.hurtFlash > 0;
     let er = hurt ? 0.2 : 0, eg = 0, eb = 0;
@@ -3002,9 +3019,10 @@ export class EntityManager {
       const f = 0.07 + Math.random() * 0.08; // a flicker; the flames carry the look
       er = f; eg = f * 0.45;
     }
-    if (e.kind === 'creeper' && e.state === 'fuse' && Math.sin(e.age * 22) > 0) {
-      er = 0.8; eg = 0.8; eb = 0.8;
-    }
+    // a burstpod about to go: the fire in its seams throbs, faster and brighter
+    const fuse = e.kind === 'creeper' && e.state === 'fuse' ? Math.max(0.05, 1 - e.fuseT / 1.5) : 0;
+    const throb = fuse > 0 ? 0.5 + 0.5 * Math.sin(fuse * fuse * 42 + fuse * 10) : 0;
+    if (fuse > 0) er = fuse;
     // nether mobs smoulder: bright ember accents over a dark charred hide. The
     // hide glows only faintly so it stays recognizably charcoal instead of washing
     // the whole mob to flat lava-orange (ember materials are tagged at build time).
@@ -3026,6 +3044,13 @@ export class EntityManager {
     const gb = hurt ? MOB_EXPOSURE * 0.5 : MOB_EXPOSURE;
     for (const m of e.materials) {
       m.color.setRGB(MOB_EXPOSURE, gb, gb);
+      if (fuse > 0 && !hurt) {
+        const k = 1 + throb * (0.5 + fuse * 1.1);
+        m.color.setRGB(MOB_EXPOSURE * k, MOB_EXPOSURE * (1 + (k - 1) * 0.55), MOB_EXPOSURE);
+        const g = 1.2 + throb * (1 + fuse * 2.5);
+        m.emissive.setRGB(g, g, g);
+        continue;
+      }
       if (m.userData.glows) { m.emissive.setRGB(1, hurt ? 0.4 : 1, hurt ? 0.4 : 1); continue; } // lit by its own paint
       if (ember >= 0) {
         const k = m.userData.ember ? (m.userData.core ? Math.min(1, ember * 14) : ember) : 0.03;
@@ -3322,11 +3347,11 @@ export class EntityManager {
     }
   }
 
-  /** Creeper: puffs out (and trembles) as the fuse burns down. */
+  /** Burstpod: puffs out (and trembles) as the fuse burns down. */
   private swell(e: Entity): void {
     const f = e.state === 'fuse' ? Math.max(0, Math.min(1, 1 - e.fuseT / 1.5)) : 0;
     const wob = 1 + Math.sin(f * 100) * f * 0.01;
-    const sx = (1 + f * 0.4) * wob, sy = (1 + f * 0.1) / wob;
+    const sx = (1 + f * f * 0.55) * wob, sy = (1 + f * f * 0.3) / wob;
     e.mesh.scale.set(sx, sy, sx);
   }
 
@@ -4037,6 +4062,7 @@ export class EntityManager {
     // spawn attempts once per second
     if (++this.spawnTick >= 20) {
       this.spawnTick = 0;
+      if (!this.net) this.mergeDrops();
       this.trySpawns(isNight);
     }
   }
