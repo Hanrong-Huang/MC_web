@@ -132,6 +132,7 @@ export class Abilities {
   }
   /** The hand moves while the wheel is open. */
   point(dx: number, dy: number): void {
+    if (this.byTouch || (!dx && !dy)) return;
     const p = this.point_, l = Math.hypot(p.x += dx, p.y += dy);
     if (l > 70) { p.x *= 70 / l; p.y *= 70 / l; }
     this.badge.aim(p.x, p.y);
@@ -399,8 +400,8 @@ export class Abilities {
     if (this.reel) this.rewinding(dt);
     else {
       if (p.up > 0) this.trail.note(dt, p.pos, p.yaw, p.hp, p.fireT, p.air);
-      this.hanging();
       if (this.bridges.length && !p.flying) carry(p, this.bridges, this.was, this.wasGround, (y) => !overlapsAny(world, { x: p.pos.x, y: y + (p.up > 0 ? 0.002 : -0.002), z: p.pos.z }, BOX));
+      this.hanging();
     }
     this.flip.update(dt);
     for (let i = this.bridges.length - 1; i >= 0; i--) if (!this.bridges[i].update(dt)) this.bridges.splice(i, 1)[0].dispose();
