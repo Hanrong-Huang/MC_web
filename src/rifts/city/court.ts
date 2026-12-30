@@ -91,7 +91,7 @@ export class Court {
   private todo: [number, number, number][] = [];
   /** The next stage: the middle of the lower street goes, then of the upper one too; what is left of it lies about, loose. */
   private tear(stage: number): void {
-    const h = this.hall, up = stage === 2 ? 1 : -1, R = 4.2;
+    const h = this.hall, up = stage === 2 ? 1 : -1, R = 3.7;
     const at: [number, number, number, number][] = [];
     for (let x = -5; x <= 5; x++) for (let z = -5; z <= 5; z++) { const d = Math.hypot(x, z) + ((x * 7 + z * 13) & 3) * 0.22; if (d < R) for (let k = 0; k < 9; k++) at.push([Math.floor(h.x) + x, up > 0 ? LOW - 1 - k : HIGH + k, Math.floor(h.z) + z, d]); }
     at.sort((a, b) => a[3] - b[3]);

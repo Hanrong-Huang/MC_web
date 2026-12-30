@@ -126,8 +126,8 @@ export class Pull {
     // (a body that falls finds somebody to fall on, if there is one about)
     const to = loose(a) && !a.n.half ? this.drawn?.(a) : null;
     if (to) { const l = Math.hypot(to.x - a.pos.x, to.z - a.pos.z) || 1, v = Math.min(15, l * 4), k = Math.min(1, dt * 9); a.vel.x += ((to.x - a.pos.x) / l * v - a.vel.x) * k; a.vel.z += ((to.z - a.pos.z) / l * v - a.vel.z) * k; }
-    if (!loose(a) && a.n.came > 0.35) {
-      let b: Actor | null = null, d = 4.2;
+    if (!to && a.kind !== heap && a.n.came > 0.35) {
+      let b: Actor | null = null, d = loose(a) ? 3.8 : 4.2;
       for (const c of this.run.actors.list) { if (c === a || c.dead || c.up !== a.up || c.n.over || loose(c)) continue; const l = Math.hypot(c.pos.x - a.pos.x, c.pos.z - a.pos.z); if (l < d) { d = l; b = c; } }
       if (b) { a.vel.x += ((b.pos.x - a.pos.x) * 2.6 - a.vel.x) * Math.min(1, dt * 7); a.vel.z += ((b.pos.z - a.pos.z) * 2.6 - a.vel.z) * Math.min(1, dt * 7); }
     }

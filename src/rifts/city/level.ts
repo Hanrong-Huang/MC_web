@@ -40,7 +40,7 @@ const FIGHTS: Group[][][] = [
     [['guard', 1, 'here'], ['imp', 3, 'across'], ['bearer', 1, 'across']],
     [['guard', 1, 'here'], ['guard', 1, 'across'], ['imp', 3, 'here']]],
   // three: then the house, which goes over only on its knees
-  [[['imp', 4, 'here'], ['bearer', 2, 'across']],
+  [[['imp', 3, 'here'], ['bearer', 2, 'across']],
     [['house', 1, 'here'], ['imp', 2, 'across']]],
   // four, by the mills: a short one
   [[['guard', 2, 'across'], ['imp', 3, 'here'], ['bearer', 1, 'across']]],
@@ -62,8 +62,15 @@ const RIDDLES: RiddlePlan[] = [
   // it takes two at once
   { id: 'pair', z: -132.4, x: 48.5, w: 40, from: -109, after: 4, need: 2, scales: [[48.5, -124.5, 1]], loads: [[44.5, -119.5, 1], [51.5, -119.5, -1]] },
 ];
+/** for whoever stands before one for a while */
+const TIPS: Record<string, Msg> = {
+  under: m('You are too light for the scale. What stands right above it?'),
+  shove: m('Push the stone until it stands under the scale, then turn over beside it'),
+  both: m('One stone for each city, and each stands in the wrong one'),
+  pair: m('This scale takes two at once. Bring the one from up there down to the other'),
+};
 /** loads that lie about: by the first gap, to be come upon, and in the squares, to be used */
-const STRAY: At[] = [[45.6, 341.8, 1], [51.4, 341.8, 1], [46.5, 293.6, 1], [42.5, 143.5, 1], [55.5, 135.5, -1], [51.5, 106.5, 1], [62.5, 98.5, -1], [42.5, 58.5, 1], [54.5, 65.5, -1], [43.5, -205.5, 1], [53.5, -214.5, -1]];
+const STRAY: At[] = [[45.6, 341.8, 1], [51.4, 341.8, 1], [46.5, 293.6, 1], [42.5, 143.5, 1], [55.5, 135.5, -1], [51.5, 106.5, 1], [62.5, 98.5, -1], [42.5, 58.5, 1], [54.5, 65.5, -1], [43.5, 67.5, -1], [43.5, -205.5, 1], [53.5, -214.5, -1]];
 const BIG: Partial<Record<string, Msg>> = { house: m('The Walking House'), doors: m('The Twin Doors') };
 
 interface Fight {
@@ -158,6 +165,7 @@ export class City extends Level {
   override goal(): Goal | null {
     if (this.won_) return { id: 'out', text: OUT, at: this.exit };
     if (this.fights.some((f) => f.state === 'on')) return { id: 'fight', text: m('Beat them all and the way opens') };
+    if (this.riddles.some((r) => r.near)) return { id: 'scales', text: m('Something heavy on every golden scale') };
     if (this.run.part < this.parts.length - 1) return super.goal();
     return this.boss.phase > 0 ? null : { id: 'court', text: m('Go into the courtyard'), at: this.run.map.at('court') };
   }
@@ -174,18 +182,25 @@ export class City extends Level {
       { id: 'flip', when: () => (!!gap && p.up > 0 && this.flips === 0 && Math.abs(p.pos.z - gap.z) < 9) || (on(1) && this.flips === 0),
         done: () => this.flips > 0,
         text: (touch) => light(touch ? m('Jump, then tap the arrows button') : m('Jump, then press {key}', { key: RiftUI.key() }), touch) },
+      { id: 'along', when: () => on(1) && this.flips > 0 && this.pull.seen.taken < 2, done: () => this.pull.seen.taken > 3,
+        text: (touch) => light(m('Whoever glows blue falls with you. Turn over beside them'), touch) },
       { id: 'slam', when: () => on(1) && this.flips > 0, done: () => this.slams > 0,
         text: (touch) => light(m('Turn over, then strike while you fall'), touch) },
       { id: 'kill', when: () => this.kills > 0 && (on(1) || on(2)) && this.killT < 6, done: () => this.back > 1,
         text: (touch) => light(m('Every one you beat gives your turn back, even in the air'), touch) },
       { id: 'row', when: () => run.actors.list.some((a) => a.kind === cask && !a.dead && a.pos.z > p.pos.z - 24 && a.pos.z < p.pos.z && a.up === p.up), done: () => p.pos.z < -48,
         text: (touch) => light(m('Step into the gap. No gap? Turn over'), touch) },
+      { id: 'home', when: () => this.fights.some((f) => f.state === 'on') && this.pack.seen.hits > 1 && this.pull.seen.home === 0 && run.actors.list.some((a) => a.kind.id === 'bearer' && !a.dead), done: () => this.pull.seen.home > 0,
+        text: (touch) => light(m('Turn over as a lantern comes down, and it flies home'), touch) },
+      { id: 'shield', when: () => run.actors.list.some((a) => a.kind.id === 'guard' && !a.dead && !!a.n.clang), done: () => this.pull.seen.taken > 24,
+        text: () => m('A shield holds on. Knock it off its feet, then turn over') },
+      ...this.riddles.map((q): Cue => ({ id: `scale:${q.plan.id}`, when: () => q.near && q.t > 16, done: () => q.done, text: (touch) => light(TIPS[q.plan.id], touch) })),
       { id: 'doors', when: () => run.actors.list.some((a) => a.kind.id === 'doors' && !a.dead), done: () => run.actors.list.some((a) => a.kind.id === 'doors' && a.hp < a.maxHp * 0.8),
         text: () => m('Shut, nothing gets through. Strike when the doors stand open') },
       { id: 'back', when: () => (this.court.ray?.glances ?? 0) > 0 && p.up !== this.court.ray!.face && !this.boss.spent, done: () => (this.court.ray?.log.hits ?? 0) > 3,
         text: (touch) => light(m('Tiles turn your blade. Go to the city its belly faces'), touch) },
-      { id: 'bell', when: () => (this.court.ray?.beat ?? 0) > 0, done: () => (this.court.ray?.log.bells ?? 0) > 3,
-        text: () => m('Hold on to a lamp post before the last beat') },
+      { id: 'heap', when: () => { const c = this.court.ray; return !!c && c.phase > 0 && !c.spent && c.log.flung === 0 && c.log.stage[0] > 14 && run.actors.list.some((a) => a.kind === heap && !a.dead); }, done: () => (this.court.ray?.log.flung ?? 0) > 1,
+        text: (touch) => light(m('Its tiles lie in heaps. Turn over beside one, under its belly'), touch) },
       { id: 'seal', when: () => this.boss.spent, done: () => this.won_, text: (touch) => (touch ? m('Tap to throw the orb of light') : m('Attack to throw the orb of light')) },
     ];
   }

@@ -56,7 +56,7 @@ const ground = (up: number): number => (up > 0 ? LOW : HIGH);
 const Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), AX = new THREE.Vector3(1, 0, 0), AZ = new THREE.Vector3(0, 0, 1), V = new THREE.Vector3();
 
 export class Ray {
-  readonly maxHp = 700;
+  readonly maxHp = 760;
   hp = this.maxHp;
   /** 0 not begun, 1 to 3 */
   phase = 0;
@@ -121,7 +121,7 @@ export class Ray {
     this.log.flung++; this.flinch = 1; this.dizzy++; this.dizzyT = 9;
     this.at('impact', big ? -4 : 0); this.run.shake(0.3, big ? 0.24 : 0.16); this.run.punch(0.02, 3);
     const c = this.run.combat; c.combo++; c['comboT'] = 2.4;
-    this.hurt(big ? 30 : 16);
+    this.hurt(this.wild > 0 ? 12 : big ? 30 : 16);
     if (this.dizzy >= 3 && this.phase > 0 && !this.spent && ['swim', 'shower', 'tailUp', 'tail', 'sweepUp', 'shrug', 'roll'].includes(this.state)) { this.clear(); this.face = this.run.player.up; this.rear(STRUCK); }
   }
   /** Takes it, and goes on to the next stage if that was the end of this one. */
@@ -270,7 +270,8 @@ export class Ray {
     const p = this.run.player.pos, h = this.hall, l = Math.hypot(h.x - p.x, h.z - p.z) || 1;
     this.open = secs; this.enter('rear'); this.log.opens++; this.got = 0; this.dizzy = 0;
     this.a.x = p.x + (h.x - p.x) / l * 5.9; this.a.z = p.z + (h.z - p.z) / l * 5.9;
-    if (l < 2) { this.a.x = p.x - Math.sin(this.yaw) * 5.9; this.a.z = p.z - Math.cos(this.yaw) * 5.9; }
+    if (this.phase > 1 && l < 9.5) { const k = l < 0.5 ? 0 : 1, ux = k ? (p.x - h.x) / l : 1, uz = k ? (p.z - h.z) / l : 0, r = Math.max(9.4, l + 5.4); this.a.x = h.x + ux * r; this.a.z = h.z + uz * r; } // (not over the hole)
+    else if (l < 2) { this.a.x = p.x - Math.sin(this.yaw) * 5.9; this.a.z = p.z - Math.cos(this.yaw) * 5.9; }
   }
 
   private ring(): void {

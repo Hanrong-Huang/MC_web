@@ -8,6 +8,7 @@ import type { Actor } from '../run/Actors';
 import type { Run } from '../run/Run';
 import { Curtain } from './foeLights';
 import { HIGH, LOW } from './kit';
+import { dust } from './foes';
 import { load, loose } from './pull';
 
 /** a place on a street: x, z, and which of the two */
@@ -60,8 +61,15 @@ export class Riddle {
     if (p.pos.z < q.z + 0.45 && p.pos.z > q.z - 3) { p.pos.z = q.z + 0.45; p.vel.z = Math.max(0, p.vel.z); }
     if (!this.near) return;
     if (open) this.t += dt;
-    // (one that went over the edge is back where it was)
-    this.own.forEach((a, i) => { if (a.dead && a.gone > 0.8 || !run.actors.list.includes(a)) this.own[i] = this.bring(q.loads[i]); });
+    // (one that went over the edge, or lies on a roof, or has lain about in some corner for long, is back where it was)
+    this.own.forEach((a, i) => {
+      const [x, z, up] = q.loads[i];
+      if (a.pos.z < q.z + 1.1 && !a.dead) { a.pos.z = q.z + 1.1; a.vel.z = Math.max(0, a.vel.z); }
+      const n = a.n, moved = Math.hypot(a.pos.x - (n.lx ?? x), a.pos.z - (n.lz ?? z)) + (a.up === (n.lu ?? up) ? 0 : 9);
+      if (moved > 0.4) { n.lx = a.pos.x; n.lz = a.pos.z; n.lu = a.up; n.idle = 0; } else n.idle = (n.idle ?? 0) + dt;
+      const off = a.onGround && Math.abs(a.soles - (a.up > 0 ? LOW : HIGH)) > 1.3, away = Math.hypot(a.pos.x - x, a.pos.z - z) > 2 || a.up !== up, on = q.scales.some((s) => s[2] === a.up && Math.abs(s[0] - a.pos.x) < half(q.need) + 0.6 && Math.abs(s[1] - a.pos.z) < half(q.need) + 0.6);
+      if ((a.dead && a.gone > 0.8) || !run.actors.list.includes(a) || (away && !on && n.idle > (off ? 4 : 40))) { if (!a.dead) { a.dead = true; dust(a.pos.x, a.soles, a.pos.z, a.up, 10, 4); } this.own[i] = this.bring(q.loads[i]); dust(x, up > 0 ? LOW : HIGH, z, up, 12, 4); }
+    });
     const HOLD = half(q.need) + 0.5;
     q.scales.forEach(([x, z, up], i) => {
       let n = 0;
