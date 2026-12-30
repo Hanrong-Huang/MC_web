@@ -27,7 +27,7 @@ import { mouseLookSens, getControls } from './ControlsSettings';
 import { keySettings } from './Keybinds';
 import type { PlayerSave } from './Persistence';
 import { netheriteUpgrade, GATE_IDS, SHAPED, CLIMBABLE, HANGING_PLANTS, VINE_BLOCKS, vineDrops } from './Blocks';
-import { REPLACEABLE } from './Blocks';
+import { REPLACEABLE, FLOATING } from './Blocks';
 import { DOOR_IDS, DOOR_LOWERS, DOOR_UPPERS, TRAPDOOR_IDS, REDSTONE_ONLY_DOORS, doorBlocksFor, doorItemFor } from './Blocks';
 import { PORTAL_TIME_CREATIVE, PORTAL_TIME_SURVIVAL } from './NetherPortal';
 import { buttonTicks } from './Redstone';
@@ -1012,8 +1012,9 @@ export class Player {
     let eye = EYE_HEIGHT;
     for (const t of [0, 0.15]) { // here, and where you are about to be
       const x = Math.floor(pos.x + vel.x * t), z = Math.floor(pos.z + vel.z * t);
-      for (let y = Math.floor(pos.y + 0.5); y <= Math.floor(pos.y + EYE_HEIGHT + 0.2); y++) {
-        if (isSolid(world.getBlock(x, y, z))) { eye = Math.min(eye, y - pos.y - 0.2); break; }
+      for (let y = Math.floor(pos.y + 1); y <= Math.floor(pos.y + EYE_HEIGHT + 0.2); y++) {
+        const id = world.getBlock(x, y, z);
+        if (isSolid(id) && !FLOATING.has(id)) { eye = Math.min(eye, y - pos.y - 0.2); break; } // (a boat slides past lotus pads)
       }
     }
     return Math.max(0.35, eye);
