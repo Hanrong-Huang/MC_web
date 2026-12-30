@@ -560,7 +560,9 @@ export class Renderer {
     m.matrixAutoUpdate = false;
     m.updateMatrix();
     m.userData.fade = fade ? 0 : 1;
-    m.userData.fadeStart = performance.now();
+    // (only a chunk that eases in has one: a second edit soon after the first
+    // must not make the ground see-through again)
+    if (fade) m.userData.fadeStart = performance.now();
     m.userData.range = { starts: geo.userData.starts, from: 0, count: Infinity } satisfies SectionRange;
     m.userData.culler = this.culler;
     m.onBeforeRender = chunkBeforeRender;
