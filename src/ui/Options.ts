@@ -5,7 +5,7 @@
 import { forgetHints } from './Hints';
 import type { AudioEngine } from '../engine/Audio';
 import { getControls, setControls, ControlSettings } from '../engine/ControlsSettings';
-import { ACTIONS, Action, RESERVED, bindingFor, keyLabel, keySettings, normalizeCode, resetBindings, setBinding, setSneakToggle } from '../engine/Keybinds';
+import { ACTIONS, Action, RESERVED, bindingFor, keyMsg, keySettings, normalizeCode, resetBindings, setBinding, setSneakToggle } from '../engine/Keybinds';
 import { el, key, toggle, choice, slider, txt, Control } from './dom';
 import { getLang, LANGS, m, onLang, put, putAttr, putRaw, t, type Lang, type Msg } from '../i18n';
 import { icon } from './icons';
@@ -281,7 +281,7 @@ export class OptionsScreen {
       for (const a of ACTIONS) {
         const b = buttons.get(a.id)!;
         const c = bindingFor(a.id);
-        put(b, keyLabel(c));
+        put(b, keyMsg(c));
         b.classList.remove('kb-wait');
         b.classList.toggle('kb-clash', !!c && (counts.get(c) ?? 0) > 1);
         b.classList.toggle('kb-none', !c);
@@ -306,7 +306,7 @@ export class OptionsScreen {
           stopCapture();
           if (e.code === 'Escape') { paint(); return; }
           const code = e.code === 'Backspace' || e.code === 'Delete' ? '' : normalizeCode(e.code);
-          if (RESERVED.has(code)) { paint(); put(hint, '{key} is kept for the game (hotbar, menus, debug).', { key: m(keyLabel(code)) }); return; }
+          if (RESERVED.has(code)) { paint(); put(hint, '{key} is kept for the game (hotbar, menus, debug).', { key: keyMsg(code) }); return; }
           setBinding(a.id, code);
           audio.ui('toggleOn');
           paint();

@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import type TS from 'typescript';
 import zh from '../../src/i18n/zh';
 import { allDefs } from '../../src/engine/Blocks';
-import { ACTIONS, keyLabel } from '../../src/engine/Keybinds';
+import { ACTIONS } from '../../src/engine/Keybinds';
 
 const ts = createRequire(path.resolve('package.json'))('typescript') as typeof TS;
 
@@ -23,7 +23,6 @@ const SOURCES: Record<string, number[]> = {
 const FIELDS = new Set(['label', 'title', 'text', 'yes', 'no', 'detail']);
 /** Tables whose texts are translated where they are shown: [name of the text, the text]. */
 const tables: [string, string][] = [
-  ...['', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].map((c): [string, string] => ['key name', keyLabel(c)]),
   ...ACTIONS.flatMap((a): [string, string][] => [[`key ${a.id}`, a.label], [`key group ${a.id}`, a.group]]),
   ...allDefs().map((d): [string, string] => [`item ${d.name}`, d.label]),
 ];

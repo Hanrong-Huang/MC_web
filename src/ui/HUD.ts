@@ -14,7 +14,7 @@ import { AudioEngine, SfxName, MobVoice } from '../engine/Audio';
 import type { GameMode } from '../engine/Player';
 import { touchUI, onInputMode, followPointer, buzz } from './TouchControls';
 import { getControls } from '../engine/ControlsSettings';
-import { Action, bindingFor, keyLabel, keySettings, normalizeCode } from '../engine/Keybinds';
+import { Action, bindingFor, keyMsg, keySettings, normalizeCode } from '../engine/Keybinds';
 import {
   scaled, countCanvas, heartIcon, shankIcon, armorIcon, bubbleIcon,
   GUI_ICONS, drawPlayerFigure, Fill,
@@ -714,7 +714,7 @@ export class HUD {
     document.addEventListener('keydown', this.controlsKey, true);
     ov.addEventListener('pointerdown', (e) => { if (e.target === ov) done(); });
     const touch = touchUI();
-    const K = (a: Action): Msg => m(keyLabel(bindingFor(a)));
+    const K = (a: Action): Msg => keyMsg(bindingFor(a));
     const c = getControls();
     // [section, [[its keys], what they do]...]
     const groups: [Msg, [Msg[], Msg][]][] = touch ? [
