@@ -65,6 +65,9 @@ import type { NetClient } from './net/NetClient';
 import type { App } from './app';
 import { NetGame } from './net/NetGame';
 import { Rifts } from './rifts/Rifts';
+import { Gates, type GateMark } from './rifts/gate/Gates';
+import { Travel } from './rifts/gate/Travel';
+import { WorldMap } from './ui/WorldMap';
 import { runLocal, type LocalHost } from './net/localCommands';
 import { showHelp } from './ui/HelpPanel';
 import { NetSync } from './net/NetSync';
@@ -202,6 +205,10 @@ export class Game {
   private nether!: NetherController;
   /** the rifts of this world (null in multiplayer) */
   private rifts: Rifts | null = null;
+  /** their gates in the world (shut in multiplayer) */
+  private gates: Gates;
+  private travel: Travel;
+  private map: WorldMap;
   private campfireHurtT = 0;
   /** explorer map + recovery compass overlays */
   private mapOverlay: MapOverlay;
@@ -294,6 +301,12 @@ export class Game {
       save: () => { void this.saveGame(false, false); },
       day: () => Math.floor(this.worldDays) + 1,
     });
+    this.gates = new Gates({
+      root: app.root, world: this.world, player: this.player, renderer: this.renderer, audio: this.audio,
+      playing: () => this.state === 'playing' && !this.jumping, hum: (v, pan) => this.nether.hum(v, pan),
+    }, this.rifts);
+    this.travel = new Travel(this.world, this.player);
+    this.map = this.makeMap();
     // outline hugs slabs, stairs, fences and other shaped blocks
     this.renderer.outlineShape = (x, y, z) => this.outlineBoxFor(x, y, z);
     // thrown catchers resolve inside the entity update, away from the input path
@@ -303,6 +316,7 @@ export class Game {
     this.entities.onPlayerHit = (pos, dmg, crit, killed) => {
       if (this.state !== 'playing') return;
       this.hud.flashHitMarker(crit, killed);
+      this.travel.fought();
       if (killed) this.xpOrbs.spawn(pos.x, pos.y + 0.5, pos.z, this.killXp(this.lastKilledKind));
       const v = new THREE.Vector3(pos.x, pos.y + 0.9, pos.z).project(this.renderer.camera);
       if (v.z < 1) { // in front of the camera
@@ -501,6 +515,7 @@ export class Game {
       this.campfires.load(save.campfires);
       this.nether.load(save.nether);
       this.rifts?.load(save.rifts);
+      this.map.seen.load(save.seen);
 
       const ow = this.world.dimData.overworld;
       for (const [k, v] of Object.entries(save.world ?? {})) ow.savedChunks.set(k, v);
@@ -1074,6 +1089,39 @@ export class Game {
     };
   }
 
+  /** The full-screen map (M, or a tap on the little one). */
+  private makeMap(): WorldMap {
+    const p = this.player;
+    this.hud.onMap = () => this.onAction('map', false);
+    return new WorldMap({
+      root: this.app.root, world: this.world, audio: this.audio, paint: this.mapOverlay,
+      me: () => ({ x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, dim: this.world.dimension === 'nether' ? 'nether' : 'overworld' }),
+      gates: (dim) => this.gates.marks(dim),
+      rift: (id) => this.rifts?.progress(id),
+      spots: () => ({ spawn: this.worldSpawn(), bed: this.spawnPoint, death: p.lastDeath }),
+      budget: () => (this.net ? 4 : 9), // (alone, the game stands still behind it)
+      wait: () => this.travel.wait(),
+      travel: (g) => this.travelToGate(g),
+      onToggle: (open) => {
+        if (open) { this.suppressPauseOnUnlock = this.input.pointerLocked; this.input.keys.clear(); this.input.clearClicks(); this.input.exitLock(); } else if (this.state === 'playing' && !this.disposed) { this.input.clearClicks(); this.input.requestLock(); }
+      },
+    });
+  }
+  private travelToGate(g: GateMark): void {
+    this.travel.went();
+    const to = this.gates.stand(g.id);
+    this.travelTo(to.x, to.y, to.z, to.dim);
+  }
+
+  /** Gates for the little maps, looked up a few times a second. */
+  private gateMarks(): readonly GateMark[] {
+    const key = `${this.world.dimension}${Math.floor(this.elapsed * 2)}`;
+    if (key !== this.marksKey) { this.marksKey = key; this.marks = this.gates.marks(this.world.dimension); }
+    return this.marks;
+  }
+  private marks: GateMark[] = [];
+  private marksKey = '';
+
   private playerListRows(): { title: string; rows: { name: string; you?: boolean; note?: string }[] } {
     const me = { name: this.net ? this.net.name : t('You'), you: true, note: this.world.dimension === 'nether' ? t('Nether') : '' };
     if (!this.net || !this.remotes) return { title: t('Single player'), rows: [me] };
@@ -1110,7 +1158,7 @@ export class Game {
       await new Promise((r) => requestAnimationFrame(r));
     }
     if (this.disposed) return;
-    if (this.isNew) this.faceOpenLand();
+    if (this.isNew) { this.faceOpenLand(); this.gates.greet(); }
     this.app.worldReady(this);
     this.warmUp();
     // the world goes on coming in behind the end of the loading screen
@@ -1408,7 +1456,7 @@ export class Game {
       if (!locked) {
         if (this.suppressPauseOnUnlock) { this.suppressPauseOnUnlock = false; return; }
         if (this.hud.isAdvancementsOpen()) return;
-        if (this.hud.isControlsOpen()) return; // the controls page freed the mouse
+        if (this.hud.isControlsOpen() || this.map.open) return; // the controls page or the map freed the mouse
         if (this.state === 'playing') this.openPause();
       }
     };
@@ -1771,6 +1819,13 @@ export class Game {
           this.suppressPauseOnUnlock = this.input.pointerLocked;
           this.input.exitLock();
           this.hud.toggleAdvancements(this.adv.list());
+        }
+        break;
+      case 'map':
+        if (this.map.open) this.map.close();
+        else if (playing && !this.jumping && !this.hud.isAdvancementsOpen() && !this.hud.isControlsOpen()) {
+          if (this.rifts?.inside) this.hud.toast('The map is no use in here');
+          else this.map.show();
         }
         break;
       case 'drop':
@@ -2589,6 +2644,7 @@ export class Game {
       campfires: this.campfires.serialize(),
       nether: this.nether.serialize(),
       ...(rifts ? { rifts } : {}),
+      seen: this.map.seen.save(),
       ...(this.spawnPoint ? { spawn: { ...this.spawnPoint } } : {}),
       ...(this.home ? { home: { ...this.home } } : {}),
       lastPlayed: Date.now(),
@@ -2713,12 +2769,12 @@ export class Game {
 
     // show the touch overlay only while actually playing in touch mode
     if (this.touch) {
-      const tv = this.state === 'playing' && this.input.touchActive;
+      const tv = this.state === 'playing' && this.input.touchActive && !this.map.open;
       if (tv !== this.touchVisible) { this.touchVisible = tv; this.touch.setVisible(tv); }
       if (tv) this.touchFrame();
     }
 
-    const paused = this.state === 'paused' && !this.net; // a shared world keeps running
+    const paused = (this.state === 'paused' || this.map.open) && !this.net; // a shared world keeps running
     if (!paused) {
       const prevDay = this.dayTime;
       this.dayTime = (this.dayTime + dt / DAY_LENGTH) % 1;
@@ -2747,6 +2803,9 @@ export class Game {
       waterFX.update(dt, this.world, this.renderer.camera.position, this.renderer.daylight, this.entities.entities);
       this.capture(() => this.throwables.update(dt));
       this.rifts?.update(dt);
+      this.gates.update(dt, this.elapsed);
+      this.travel.update(dt);
+      if (!this.jumping) this.map.seen.tick(dt, this.player.pos.x, this.player.pos.z);
       this.xpOrbs.update(dt, this.player.dead || this.player.mode !== 'survival' ? null : this.player.pos, (n) => {
         this.player.addXp(n);
         this.audio.play('pop', 0.6);
@@ -2898,6 +2957,7 @@ export class Game {
           x: p.x, z: p.z, yaw: this.player.yaw,
           death: pd && pd.dim === this.world.dimension ? { x: pd.x, z: pd.z } : null,
           home: this.spawnPoint && this.world.dimension === 'overworld' ? { x: this.spawnPoint.x, z: this.spawnPoint.z } : null,
+          gates: this.gateMarks(),
         },
         (wx, wz) => {
           const c = this.world.getChunk(Math.floor(wx / 16), Math.floor(wz / 16));
@@ -2942,6 +3002,7 @@ export class Game {
           } else { out.r = c[0]; out.g = c[1]; out.b = c[2]; }
           return true;
         },
+        this.gateMarks(),
       );
     }
     // the corner chip and biome titles
@@ -2961,6 +3022,8 @@ export class Game {
     this.hintT -= dt;
     if (this.hintT <= 0) { this.updateHints(0.4 - this.hintT); this.hintT = 0.4; }
 
+    if (this.map.open && this.state !== 'playing' && this.state !== 'paused') this.map.close(); // (died, or asked to open something)
+    this.map.update(dt);
     // multiplayer + chat
     this.remotes?.update(dt, this.world.dimension);
     this.netGame?.update(dt);
@@ -2969,7 +3032,7 @@ export class Game {
 
     const eye = this.renderer.camera.position;
     const inLava = this.world.getBlock(Math.floor(eye.x), Math.floor(eye.y), Math.floor(eye.z)) === B.LAVA;
-    this.renderer.render(this.player.underwaterEye() ? 'water' : inLava ? 'lava' : 'air');
+    if (!this.map.open) this.renderer.render(this.player.underwaterEye() ? 'water' : inLava ? 'lava' : 'air'); // (the map covers it all)
     if (this.cardWanted) {
       this.cardWanted = false;
       this.recordStats();
@@ -3699,6 +3762,8 @@ export class Game {
     this.throwables.clear();
     this.nether.dispose();
     this.rifts?.dispose();
+    this.gates.dispose();
+    this.map.dispose();
     this.xpBar.dispose();
     this.mapOverlay.dispose();
     this.weather.dispose();

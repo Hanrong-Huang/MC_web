@@ -151,9 +151,15 @@ export class NetherController {
         const cy = Math.cos(player.yaw), sy = Math.sin(player.yaw);
         pan = Math.max(-1, Math.min(1, (dx * cy - dz * sy) / Math.max(1, near.dist)));
       }
+      if (this.gateHum > hum) { hum = this.gateHum; pan = this.gatePan; }
       audio.netherScape(nether && playing ? this.atmo.w : null, playing ? hum : 0, pan, playing ? charge : 0);
     }
   }
+
+  /** a rift's gate hums like a portal does (rifts/gate/Gates.ts) */
+  private gateHum = 0;
+  private gatePan = 0;
+  hum(level: number, pan: number): void { this.gateHum = level; this.gatePan = pan; }
 
   /** Camera roll (radians) from the portal nausea. */
   cameraRoll(): number { return this.roll; }

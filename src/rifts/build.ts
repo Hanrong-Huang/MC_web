@@ -51,6 +51,8 @@ export class RiftMap {
 
 const BUILDERS: Record<string, (m: RiftMap) => void> = { city: buildCity };
 const built = new Map<string, RiftMap>();
+/** Is there anything behind this gate yet? */
+export const isOpen = (id: string): boolean => Object.hasOwn(BUILDERS, id);
 
 export function riftMap(id: string): RiftMap {
   let m = built.get(id);

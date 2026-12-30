@@ -15,6 +15,8 @@ import type { DoorState } from './World';
 import { LM_CELL, planLandmark, drawLandmark, type Landmark } from './Landmarks';
 import { generateRift, riftTint } from '../rifts/build';
 import { RIFT } from '../rifts/ids';
+import { RIFT_LAND, keptClear, keptFrom, riftPlaces } from '../rifts/places';
+import { drawRiftLand, drawRiftNether } from '../rifts/gate/ruins';
 import { NetherGen, type NetherBiome } from './NetherGen';
 import { drawNetherStructures } from './NetherStructures';
 import { TerrainV2, V2_LABELS, V_AUTUMN, V_CHERRY, V_HOT, V_MUSHROOM } from './TerrainV2';
@@ -230,6 +232,7 @@ export class WorldGenerator {
     this.lush = new Simplex2(this.seed ^ 0x105b);
     this.v2 = genV >= 2 ? new TerrainV2(this) : null;
     this.pal = genV >= 2 ? PALETTE_V2 : PALETTE_V1;
+    this.riftLand = genV >= RIFT_LAND;
   }
 
   /** Move the door/torch/bed state written by generate() into the world's maps.
@@ -819,8 +822,21 @@ export class WorldGenerator {
     }
   }
 
+  /** has the rifts' ruins, ring and clearings (off while the start is looked for: they stand around it) */
+  private riftLand = false;
+  private start: { x: number; y: number; z: number } | null = null;
+
   findSpawn(): { x: number; y: number; z: number } {
-    if (this.v2) return this.v2.findSpawn();
+    if (this.v2) {
+      if (!this.start) {
+        const was = this.riftLand, made = [this.pendingDoors, this.pendingTorches, this.pendingBeds, this.pendingSprings, this.villageSpawns] as unknown[][], n = made.map((a) => a.length);
+        this.riftLand = false;
+        try { this.start = this.v2.findSpawn(); } finally { this.riftLand = was; }
+        // (the trial chunks it made are not the real ones: forget their doors and torches)
+        if (was) made.forEach((a, i) => { a.length = n[i]; });
+      }
+      return { ...this.start };
+    }
     const isGood = (wx: number, wz: number): number | null => {
       const h = this.heightAt(wx, wz);
       const biome = this.biomeAt(wx, wz);
@@ -958,6 +974,7 @@ export class WorldGenerator {
       this.nether.generate(chunk);
       // --- Nether structures (fortresses, bastions, ruined portals, small features) ---
       drawNetherStructures(this, chunk);
+      if (this.riftLand) drawRiftNether(this, chunk);
       chunk.computeHeightmap(); // mark ready like the overworld path does at the end
       chunk.scanTorches();
       chunk.ready = true;
@@ -965,6 +982,7 @@ export class WorldGenerator {
       return;
     }
 
+    if (this.riftLand) riftPlaces(this); // (makes trial chunks of its own: before this one is begun)
     // --- terrain columns -------------------------------------------------
     let maxH = SEA_LEVEL;
     for (let z = 0; z < CZ; z++) {
@@ -1047,6 +1065,7 @@ export class WorldGenerator {
         const wx = bx + x, wz = bz + z;
         const r = hash2(this.seed ^ 0x7777, wx, wz);
         if (r >= 0.09) continue; // above every biome's density: cheap early out
+        if (this.riftLand && keptClear(this, wx, wz)) continue;
         if (this.v2?.plant(chunk, wx, wz, r)) continue;
         this.plantAt(chunk, wx, wz, r);
       }
@@ -1142,6 +1161,7 @@ export class WorldGenerator {
       }
     }
     this.placeVillages(chunk, bx, bz);
+    if (this.riftLand) drawRiftLand(this, chunk);
     this.placeSprings(chunk, bx, bz, maxH);
     this.v2?.tidy(chunk, maxH);
 
@@ -1348,7 +1368,18 @@ export class WorldGenerator {
 
   /** A village or surface landmark sits within `pad` of the spot (keeps one-off structures apart). */
   private blocked(wx: number, wz: number, pad: number): boolean {
-    return this.inVillage(wx, wz, pad) || this.nearLandmark(wx, wz, pad + 6);
+    return this.inVillage(wx, wz, pad) || this.nearLandmark(wx, wz, pad + 6) || (this.riftLand && keptFrom(this, wx, wz, pad));
+  }
+
+  /** Does an ordinary floating island come within `pad` of the column? */
+  nearIsland(wx: number, wz: number, pad: number): boolean {
+    for (let gz = Math.floor((wz - 40) / ISLAND_CELL); gz <= Math.floor((wz + 40) / ISLAND_CELL); gz++) {
+      for (let gx = Math.floor((wx - 40) / ISLAND_CELL); gx <= Math.floor((wx + 40) / ISLAND_CELL); gx++) {
+        const s = this.islandAt(gx, gz);
+        if (s && Math.hypot(s.x - wx, s.z - wz) < s.r * 1.35 + pad) return true;
+      }
+    }
+    return false;
   }
 
   /** True when a surface landmark's box (+pad) touches the column. */
