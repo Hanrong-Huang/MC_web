@@ -10,6 +10,7 @@ import { attackDamage, enchLevel } from '../../engine/Blocks';
 
 import { P, LIT, particles } from '../../engine/gfx/Particles';
 import { reducedMotion } from '../../engine/ease';
+import { armOf, FULL, HOLD, stuck } from '../folk/arms';
 import type { Actor } from './Actors';
 import { Flip } from './Flip';
 import type { Run } from './Run';
@@ -54,7 +55,8 @@ export class Combat {
 
   private power(): number {
     const p = this.run.player, s = p.inventory.getSelected(), sharp = enchLevel(s, 'sharpness'), might = p.effects.get('strength');
-    return Math.max(5, attackDamage(p.heldId())) + (sharp > 0 ? 0.5 * sharp + 0.5 : 0) + (might ? 3 * (might.amp + 1) : 0);
+    // (the rifts' own weapons never fall behind what you brought along)
+    return Math.max(armOf(p.heldId()) ? 8 : 5, attackDamage(p.heldId())) + (sharp > 0 ? 0.5 * sharp + 0.5 : 0) + (might ? 3 * (might.amp + 1) : 0);
   }
 
   private swing(): void {
@@ -70,16 +72,18 @@ export class Combat {
       return;
     }
     if (this.since > CHAIN) this.step = 0;
-    const s = STEP[this.step], d = p.aimDir(), y = p.pos.y + p.eyeHeight(), third = this.step === 2;
+    const s = STEP[this.step], d = p.aimDir(), y = p.pos.y + p.eyeHeight(), third = this.step === 2, arm = armOf(p.heldId());
     this.shown = this.step; this.age = 0;
     run.view.face(d);
     this.step_(d, s.reach * this.arm());
     let n = 0;
     for (const a of run.actors.list) {
       if (a.dead || !this.reaches(a, p.pos.x, y, p.pos.z, d, s.reach * this.arm(), s.arc)) continue;
-      if (run.actors.hit(a, { dmg: this.power() * s.dmg, x: p.pos.x, z: p.pos.z, push: s.push, lift: s.lift, heavy: third, stop: s.stop, from: 'swing' })) { n++; this.spark(a, third); }
+      const was = stuck(a);
+      if (run.actors.hit(a, { dmg: this.power() * s.dmg * (arm?.cut?.(a, run, third) ?? 1), x: p.pos.x, z: p.pos.z, push: s.push, lift: s.lift, heavy: third, stop: s.stop, from: 'swing' })) { n++; this.spark(a, third); if (was && a.dead) arm?.finish?.(run, a, d); }
     }
     this.arcOf(third, d);
+    arm?.swung?.(run, third, d, n);
     this.wait = s.gap; this.since = 0;
     this.step = (this.step + 1) % 3;
     if (!n) { run.sfx(third ? 'sweep' : 'swish'); return; }
@@ -104,6 +108,26 @@ export class Combat {
     for (let k = 0.5; k <= go + 0.5; k += 0.5) if (!w.isSolidAt(Math.floor(p.pos.x + x * k), fy, Math.floor(p.pos.z + z * k))) return;
     this.lunge.x = x * go / 0.11; this.lunge.z = z * go / 0.11; this.lunge.t = 0.11;
   }
+
+  /** Held and let go: the weapon's own blow. */
+  private charge = 0;
+  private loose(k: number): void {
+    const run = this.run, p = run.player, d = p.aimDir(), arm = armOf(p.heldId())!;
+    let n = 0;
+    run.host.renderer.triggerSwing();
+    this.shown = 2; this.age = 0; run.view.face(d);
+    run.sfx('sweep');
+    arm.charged!(run, d, k, (a, times, push, lift) => {
+      const was = stuck(a), ok = run.actors.hit(a, { dmg: this.power() * times, x: p.pos.x - d.x, z: p.pos.z - d.z, push, lift, heavy: true, stop: 0.1, from: 'swing' });
+      if (ok) { n++; this.spark(a, true); if (was && a.dead) arm.finish?.(run, a, d); }
+      return ok;
+    });
+    this.wait = 0.34; this.step = 0; this.since = 0;
+    if (n) { this.landed(n, true); p.addExhaustion(0.1); }
+  }
+  /** Seconds of a dash left, and which way. */
+  private run_ = { t: 0, x: 0, z: 0 };
+  dash(d: { x: number; z: number }, l: number): void { const p = this.run.player.pos; this.run_ = { t: Math.max(0.06, l / 38), x: p.x + d.x * l, z: p.z + d.z * l }; }
 
   private landed(n: number, heavy: boolean): void {
     this.combo += n; this.comboT = 2;
@@ -136,7 +160,7 @@ export class Combat {
     let n = 0;
     for (const a of run.actors.list) {
       if (a.dead || Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) > 3.4 + a.kind.box.w / 2 || Math.abs(a.my - Flip.mid(p)) > 2.4) continue;
-      if (run.actors.hit(a, { dmg: this.power() * 2, x: p.pos.x, z: p.pos.z, push: 7, lift: 8, heavy: true, stop: 0.09, from: 'slam' })) { n++; this.spark(a, true); }
+      if (run.actors.hit(a, { dmg: this.power() * 2 * (armOf(p.heldId())?.cut?.(a, run, true) ?? 1), x: p.pos.x, z: p.pos.z, push: 7, lift: 8, heavy: true, stop: 0.09, from: 'slam' })) { n++; this.spark(a, true); }
     }
     for (let i = 0, c = particles.amount(26); i < c; i++) {
       const u = i / c * 6.28, s = 5 + Math.random() * 2;
@@ -149,6 +173,7 @@ export class Combat {
     if (n) { this.tally.slams++; this.landed(n, true); }
     p.vel.y = 7; // springs you back up, ready for the next turn
     run.flip.refill();
+    armOf(p.heldId())?.slam?.(run, n);
     run.onSlam(n);
   }
 
@@ -183,9 +208,26 @@ export class Combat {
     if (this.lunge.t > 0) { this.lunge.t -= dt; if (p.onGround && !p.dead) { p.vel.x = this.lunge.x; p.vel.z = this.lunge.z; } }
     if (this.slam && (p.onGround || p.flying || p.dead)) { if (p.onGround) this.land(); else this.slam = false; }
     this.queued = Math.max(0, this.queued - dt);
+    const q = this.run_;
+    if (q.t > 0) { p.untouchable = true; const s = 1 / Math.max(dt, q.t); p.vel.x = (q.x - p.pos.x) * s * 1.1; p.vel.z = this.run.view.away ? 0 : (q.z - p.pos.z) * s * 1.1; p.vel.y = Math.max(0, p.vel.y); if ((q.t -= dt) <= 0) { p.untouchable = false; p.vel.x *= 0.12; p.vel.z *= 0.12; } }
+    // a weapon of the rifts: held down it gathers its own blow, let go it comes
+    if (armOf(p.heldId())?.charged && !p.dead) {
+      if (this.run.host.input.leftDown && this.run.host.playing() && !this.slam) {
+        const was = this.charge; this.charge += dt;
+        if (this.charge > HOLD) this.gather(Math.min(1, (this.charge - HOLD) / FULL), was - HOLD < FULL && this.charge - HOLD >= FULL);
+        if (this.charge > 0.12) return;
+      } else { const k = this.charge - HOLD; this.charge = 0; if (k > 0 && !this.slam) { this.loose(Math.min(1, k / FULL)); return; } }
+    } else this.charge = 0;
     if (this.wait > 0 || this.slam) return;
     // a click made a little early, or the button held on somebody
     if (this.queued > 0 || (this.run.host.input.leftDown && this.run.host.playing() && this.since > 0.02 && this.near())) { this.queued = 0; this.swing(); }
+  }
+
+  /** What you see of it: light drawn in, and a flash when it is full. */
+  private gather(k: number, now: boolean): void {
+    const p = this.run.player, y = p.pos.y + p.eyeHeight() - 0.5;
+    if (now) { this.run.sfx('camp', { vol: 0.3, pitch: 9 }); for (let i = 0; i < 14; i++) { const u = i / 14 * 6.28; particles.add({ kind: P.SPARK, x: p.pos.x, y, z: p.pos.z, vx: Math.cos(u) * 5, vy: Math.sin(u) * 5, vz: 0, life: 0.22, size: 0.13, grow: 0, r: 1, g: 0.9, b: 0.6, add: true, lit: LIT.SELF, drag: 3, outT: 0.12 }); } }
+    if (Math.random() < 0.55 + k * 0.4) { const u = Math.random() * 6.28, r = 1.5; particles.add({ kind: P.DOT, x: p.pos.x + Math.cos(u) * r, y: y + Math.sin(u) * r, z: p.pos.z + (Math.random() - 0.5), vx: -Math.cos(u) * r * 4, vy: -Math.sin(u) * r * 4, vz: 0, life: 0.24, size: 0.1 + k * 0.08, grow: 0, r: 1, g: 0.86, b: 0.55, a: 0.8, add: true, lit: LIT.SELF, inT: 0.05, outT: 0.05 }); }
   }
 
   /** Someone in front to go on hitting. */
@@ -194,5 +236,5 @@ export class Combat {
     return this.run.actors.list.some((a) => !a.dead && this.reaches(a, p.pos.x, y, p.pos.z, d, reach * this.arm(), 0.3));
   }
 
-  reset(): void { this.step = 0; this.wait = 0; this.queued = 0; this.combo = 0; this.slam = false; this.stop = 0; this.lunge.t = 0; this.age = 9; }
+  reset(): void { this.step = 0; this.wait = 0; this.queued = 0; this.combo = 0; this.slam = false; this.stop = 0; this.lunge.t = 0; this.age = 9; this.charge = 0; if (this.run_.t > 0) { this.run_.t = 0; this.run.player.untouchable = false; } }
 }

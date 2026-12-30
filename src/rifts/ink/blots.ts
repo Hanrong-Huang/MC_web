@@ -30,6 +30,11 @@ export class Blots {
   /** Straight down after `wait` seconds of hanging there. */
   drop(x: number, y: number, dmg: number, wait: number): void { this.add(x, y, 0, 0, dmg, 0.34, wait); }
 
+  /** A gust turns round what flies there. */
+  blow(x: number, y: number, dx: number, reach: number): void {
+    for (const b of this.list) if (b.on && (b.x - x) * dx > -1 && (b.x - x) * dx < reach && Math.abs(b.y - y) < 3.4) { b.wait = 0; b.vx = dx * (13 + Math.random() * 4); b.vy = 3 + Math.random() * 3; b.t = Math.max(b.t, 3.6); }
+  }
+
   update(dt: number): void {
     const p = this.run.player, w = this.run.world;
     let any = false;

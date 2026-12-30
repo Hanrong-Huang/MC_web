@@ -6,6 +6,7 @@ import type { Spot } from '../build';
 import type { Mood } from '../audio';
 import type { Actor, Kind } from './Actors';
 import type { RiftBoss } from './Boss';
+import type { Cast } from '../folk/cast';
 import type { Run } from './Run';
 
 /** Air and light of a place (all colours linear). */
@@ -67,6 +68,14 @@ export abstract class Level {
   ability(): boolean | null { return null; }
   /** is there a use of the ability in hand? (the phone button) */
   get charged(): boolean { return this.run.flip.ready; }
+  /** who lives here and is nobody's enemy, and what lies hidden (folk/) */
+  get cast(): Cast | null { return null; }
+  /** A stroke of ink came down here (the Great Brush): true when the rift's own rule took it. */
+  daub(_x: number, _y: number, _z: number): boolean { return false; }
+  /** One long stroke of the brush from here along `d`. */
+  line(x: number, y: number, z: number, d: { x: number; y: number; z: number }, l: number): void { for (let t = 2; t < l; t += 3) this.daub(x + d.x * t, y + d.y * t, z + d.z * t); }
+  /** A gust from here along `d`, `reach` blocks far: what flies turns round. */
+  gust(_x: number, _y: number, _z: number, _d: { x: number; y: number; z: number }, _reach: number): void { /* nothing flies */ }
   /** what the phone button shows (a class of its own in the level's css) */
   readonly glyph: string = 'flip';
   /** how fast time goes for the creatures (0 = they stand still) */

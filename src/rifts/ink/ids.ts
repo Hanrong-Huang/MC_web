@@ -8,4 +8,6 @@ export const K = {
   /** burns when ink reaches it */
   PAPER: 769,
   LANTERN: 770, CLOUD: 771, VINE: 772, BAMBOO: 773, PINE: 774, BLOSSOM: 775,
+  /** the bare sheet beyond the scroll's left end */
+  SHEET: 800,
 } as const;

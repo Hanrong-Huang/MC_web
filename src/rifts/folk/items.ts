@@ -1,0 +1,32 @@
+// The weapons that come out of the rifts, each made for its rift's rule. Pure
+// data: Blocks.ts (and through it the server) registers items from here. What
+// they do in a rift is in arms.ts, in the main world in abroad.ts. Ids 670-689
+// are this module's.
+
+export const GREAT_BRUSH = 670;
+export const IRON_FAN = 671;
+export const PAPER_KNIFE = 672;
+
+interface Item { id: number; name: string; label: string; sprite: string; stack: number; toolInfo: { kind: 'sword'; tier: number; damage: number; speed: number }; durability: number }
+const arm = (id: number, name: string, label: string, damage: number): Item =>
+  ({ id, name, label, sprite: name, stack: 1, toolInfo: { kind: 'sword', tier: 6, damage, speed: 1.5 }, durability: 1100 });
+
+export const FOLK_ITEMS: Item[] = [
+  arm(GREAT_BRUSH, 'great_brush', 'Great Brush', 6),
+  arm(IRON_FAN, 'iron_fan', 'Iron Fan', 5),
+  arm(PAPER_KNIFE, 'paper_knife', 'Paper Knife', 6),
+];
+const RIFT_ARMS = new Set(FOLK_ITEMS.map((i) => i.id));
+export const isRiftArm = (id: number): boolean => RIFT_ARMS.has(id);
+
+/** The line under the name when one is taken in hand. */
+export const FOLK_TIPS: Record<number, string> = {
+  [GREAT_BRUSH]: 'a full blow leaves ink on them and slows them down',
+  [IRON_FAN]: 'a full blow blows them away, arrows too',
+  [PAPER_KNIFE]: 'cuts deep into whatever is held or slowed',
+};
+
+/** made once a rift is yours: a blade of ink stone, its grip wrapped in rice paper */
+export const folkRecipes = (slate: number, paper: number): { shape: number[][]; out: number; n: number }[] => [
+  { shape: [[slate], [slate], [paper]], out: PAPER_KNIFE, n: 1 },
+];

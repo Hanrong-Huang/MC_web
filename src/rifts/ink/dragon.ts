@@ -121,7 +121,7 @@ export class Dragon implements RiftBoss {
     this.log.hits++; this.got++;
     this.hp = Math.max(0, this.hp - dmg);
     a.flash = 0;
-    if (this.got % 6 === 5 && this.lv.ink < 5) this.lv.ink++;
+    if (this.got % 6 === 5 && this.lv.ink < this.lv.full) this.lv.ink++;
     if (this.hp <= 0) this.fall(); else if (this.phase < 3 && this.hp <= this.maxHp * (1 - this.phase / 3)) this.shift();
     return Math.min(dmg, 1);
   }
@@ -172,7 +172,7 @@ export class Dragon implements RiftBoss {
     this.enter('caught'); this.got = 0; this.log.caught++;
     this.tint = Math.min(1, this.tint + 0.24);
     this.at('impact', 2); this.run.shake(0.3, 0.16);
-    if (this.lv.ink < 5) this.lv.ink++;
+    if (this.lv.ink < this.lv.full) this.lv.ink++;
     const p = this.run.player; if (!p.dead) p.hp = Math.min(20, p.hp + 2);
   }
   private n0 = 10;

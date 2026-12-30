@@ -23,6 +23,7 @@ export function defineInk(r: BlockReg & { climb: Set<number> }): void {
   add(K.TILE, 'tile', 'Malachite Tiles', 1.4, 'stone', pick);
   add(K.JADE, 'jade', 'Dragon Gate Stone', 1.8, 'stone', pick);
   add(K.PAPER, 'paper', 'Rice Paper', 0.2, 'grass', {});
+  add(K.SHEET, 'sheet', 'Blank Paper', 0.3, 'grass', {});
   add(K.LANTERN, 'lantern', 'Scroll Lantern', 0.3, 'wood', {}, 'lantern_top');
   add(K.CLOUD, 'cloud', 'Painted Cloud', 0.4, 'sand', {});
   add(K.VINE, 'vine', 'Brush Vine', 0, 'grass', { solid: false, opaque: false, occludes: false });

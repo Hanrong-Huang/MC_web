@@ -27,7 +27,7 @@ const ink: Record<string, string> = {
 
   // blocks
   'Azurite Rock': '石青岩', 'Scroll Earth': '画卷泥土', 'Scroll Stone': '画卷石砖', 'Ink Stone': '砚石', 'Scroll Planks': '画卷木板', 'Scroll Timber': '画卷木料',
-  'Cinnabar Lacquer': '朱漆木', 'Malachite Tiles': '石绿瓦', 'Dragon Gate Stone': '龙门石', 'Rice Paper': '宣纸', 'Scroll Lantern': '画卷灯笼', 'Painted Cloud': '画中云',
+  'Cinnabar Lacquer': '朱漆木', 'Malachite Tiles': '石绿瓦', 'Dragon Gate Stone': '龙门石', 'Rice Paper': '宣纸', 'Blank Paper': '白纸', 'Scroll Lantern': '画卷灯笼', 'Painted Cloud': '画中云',
   'Brush Vine': '墨藤', 'Scroll Bamboo': '画卷竹', 'Painted Pine': '画中松', 'Painted Blossom': '画中花',
 };
 export default ink;
