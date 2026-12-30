@@ -34,8 +34,8 @@ export class NetherOverlay {
     this.vignette = document.createElement('div');
     this.vignette.id = 'nether-air';
     Object.assign(this.vignette.style, {
-      position: 'absolute', inset: '0', pointerEvents: 'none', zIndex: '50', opacity: '0',
-      transition: 'opacity 1.2s ease, background 2.5s ease',
+      position: 'absolute', inset: '0', pointerEvents: 'none', zIndex: '50', opacity: '0', visibility: 'hidden',
+      transition: 'opacity 1.2s ease, visibility 1.2s, background 2.5s ease',
     } as CSSStyleDeclaration);
     root.appendChild(this.vignette);
 
@@ -63,9 +63,10 @@ export class NetherOverlay {
 
   /** Edge tint: `css` is an rgba() for the rim, or null to fade it away. */
   setVignette(css: string | null): void {
-    if (!css) { setStyle(this.vignette, 'opacity', '0'); return; }
+    if (!css) { setStyle(this.vignette, 'opacity', '0'); setStyle(this.vignette, 'visibility', 'hidden'); return; }
     setStyle(this.vignette, 'background', `radial-gradient(circle, rgba(0,0,0,0) 46%, ${css} 100%)`);
     setStyle(this.vignette, 'opacity', '1');
+    setStyle(this.vignette, 'visibility', 'visible');
   }
 
   /**

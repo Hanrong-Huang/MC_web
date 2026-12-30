@@ -222,6 +222,10 @@ html.touch-ui .mc-slot:not(.pressing, .drop-to, .spread):hover::after, html.touc
   -webkit-mask: radial-gradient(circle, transparent 12px, #000 12.5px 16px, transparent 16.5px); mask: radial-gradient(circle, transparent 12px, #000 12.5px 16px, transparent 16.5px);
 }
 #cross-ring.on { opacity: 0.95; }
+/* touch: inverting what lies behind makes the whole picture go through an extra
+   pass on phones, so the cross gets a dark edge there instead */
+html.touch-ui #crosshair { mix-blend-mode: normal; }
+html.touch-ui #crosshair:not(.on-mob)::before, html.touch-ui #crosshair:not(.on-mob)::after { box-shadow: 0 0 0 1px rgba(0,0,0,0.4); }
 /* tap-aim: no crosshair (you act where you touch) */
 html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: none; }
 #app:has(#pause-overlay:not(.hidden), #death-overlay:not(.hidden), #container-screen:not(.hidden), #layout-editor) :is(#crosshair, #cross-ring) { display: none; }
@@ -279,6 +283,7 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 #hunger { grid-column: 2; grid-row: 2; flex-direction: row-reverse; }
 .stat-icon { width: 18px; height: 18px; margin-right: -2px; display: block; }
 #hunger .stat-icon, #air .stat-icon { margin-right: 0; margin-left: -2px; }
+#hearts.low { filter: none; } /* (or the soft shadow is worked out anew at every shake) */
 #hearts.low .stat-icon { animation: heart-jiggle 0.26s steps(2, jump-none) infinite; }
 #hearts.low .stat-icon:nth-child(2n) { animation-delay: -0.13s; }
 #hearts.low .stat-icon:nth-child(3n) { animation-duration: 0.2s; }
@@ -354,7 +359,7 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 @keyframes ending { to { opacity: 0.5; } }
 
 #attack-meter { position: absolute; left: 50%; top: calc(50% + 15px); width: 20px; height: 4px; transform: translateX(-50%); background: rgba(20,15,12,0.7); z-index: 6; pointer-events: none; }
-#attack-meter > div { height: 100%; width: 0; background: var(--cream); }
+#attack-meter > div { height: 100%; width: 100%; background: var(--cream); transform: scaleX(0); transform-origin: 0 50%; }
 
 .needle-chip {
   position: absolute; left: 50%; top: calc(10px + var(--st)); transform: translateX(-50%); z-index: 12; pointer-events: none;
@@ -389,25 +394,25 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 #pet-strip .pet-bar { width: 100%; height: 5px; background: rgba(0,0,0,0.6); }
 #pet-strip .pet-bar-fill { height: 100%; background: var(--grass); transition: width 0.3s; }
 
-/* screen washes */
-#vignette { position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 11; background: radial-gradient(ellipse at center, transparent 50%, rgba(200,0,0,0.5) 100%); }
+/* screen washes (hidden, not just see-through, while there is nothing to show) */
+#vignette { position: absolute; inset: 0; pointer-events: none; opacity: 0; visibility: hidden; z-index: 11; background: radial-gradient(ellipse at center, transparent 50%, rgba(200,0,0,0.5) 100%); }
 #vignette.flash { animation: dmgflash 0.5s ease-out; }
-@keyframes dmgflash { 0% { opacity: 1; } 100% { opacity: 0; } }
-#heal-glow { position: absolute; inset: 0; pointer-events: none; z-index: 11; opacity: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(255,200,90,0.28) 100%); }
+@keyframes dmgflash { 0% { opacity: 1; visibility: visible; } 100% { opacity: 0; visibility: visible; } }
+#heal-glow { position: absolute; inset: 0; pointer-events: none; z-index: 11; opacity: 0; visibility: hidden; background: radial-gradient(ellipse at center, transparent 55%, rgba(255,200,90,0.28) 100%); }
 #heal-glow.flash { animation: dmgflash 0.9s ease-out; }
 #screen-shade { position: absolute; inset: 0; pointer-events: none; z-index: 4; background: radial-gradient(ellipse at center, transparent 58%, rgba(0,0,0,0.26) 100%); }
-#low-health { position: absolute; inset: 0; opacity: 0; pointer-events: none; z-index: 52; transition: opacity 0.4s ease; background: radial-gradient(circle, rgba(120,0,0,0) 40%, rgba(140,0,0,0.7) 100%); }
-#low-health.pulse { animation: lowpulse 0.9s ease-in-out infinite; }
-@keyframes lowpulse { 0%, 100% { filter: brightness(1); } 15% { filter: brightness(1.5); } 30% { filter: brightness(1.1); } 45% { filter: brightness(1.4); } }
+#low-health { position: absolute; inset: 0; opacity: 0; visibility: hidden; pointer-events: none; z-index: 52; transition: opacity 0.4s ease, visibility 0.4s; background: radial-gradient(circle, rgba(120,0,0,0) 40%, rgba(140,0,0,0.7) 100%); }
+/* (the beat is a second, brighter wash fading in and out: a filter would be worked out anew for every frame) */
+#low-health.pulse::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle, rgba(255,0,0,0) 40%, rgba(255,0,0,0.4) 100%); animation: lowpulse 0.9s ease-in-out infinite; }
+@keyframes lowpulse { 0%, 100% { opacity: 0; } 15% { opacity: 0.8; } 30% { opacity: 0.16; } 45% { opacity: 0.64; } }
 #lowhp { display: none; }
-#shot-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 120; }
+#shot-flash { position: absolute; inset: 0; background: #fff; opacity: 0; visibility: hidden; pointer-events: none; z-index: 120; }
 #shot-flash.flash { animation: shotflash 0.45s ease-out; }
-@keyframes shotflash { 0% { opacity: 0.85; } 100% { opacity: 0; } }
-#sleep-fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 60; transition: opacity 0.7s ease; }
-#sleep-fade.on { opacity: 1; }
+@keyframes shotflash { 0% { opacity: 0.85; visibility: visible; } 100% { opacity: 0; visibility: visible; } }
+#sleep-fade { position: absolute; inset: 0; background: #000; opacity: 0; visibility: hidden; pointer-events: none; z-index: 60; transition: opacity 0.7s ease, visibility 0.7s; }
 #sleep-fade.instant { transition: none; } /* the game loop drives it frame by frame while sleeping */
-#portal-fade { position: absolute; inset: 0; background: radial-gradient(circle, rgba(140,43,176,0.3) 0%, rgba(74,14,78,0.85) 100%); opacity: 0; pointer-events: none; z-index: 55; transition: opacity 0.15s ease; }
-#nether-tint { position: absolute; inset: 0; background: radial-gradient(circle, rgba(120,20,10,0) 45%, rgba(90,12,6,0.5) 100%); opacity: 0; pointer-events: none; z-index: 50; transition: opacity 1.2s ease; }
+#portal-fade { position: absolute; inset: 0; background: radial-gradient(circle, rgba(140,43,176,0.3) 0%, rgba(74,14,78,0.85) 100%); opacity: 0; visibility: hidden; pointer-events: none; z-index: 55; transition: opacity 0.15s ease; }
+#nether-tint { position: absolute; inset: 0; background: radial-gradient(circle, rgba(120,20,10,0) 45%, rgba(90,12,6,0.5) 100%); opacity: 0; visibility: hidden; pointer-events: none; z-index: 50; transition: opacity 1.2s ease; }
 
 #sleep-prompt { position: absolute; left: 50%; bottom: 14%; transform: translateX(-50%); z-index: 61; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
 #sleep-prompt .sleep-zzz { font-family: var(--pf); font-size: 32px; color: #cdc6ff; animation: zzzfloat 2.2s ease-in-out infinite; }
@@ -785,6 +790,9 @@ html.touch-ui #container-screen:not(.compact) .palette-panel { height: min(520px
    look surface; the HUD itself ignores pointers everywhere else. Positions and
    sizes come from TouchControls.layout() (touchMath.placeControl). */
 #touch-controls { --tb-a: 0.7; position: absolute; inset: 0; z-index: 9; pointer-events: none; touch-action: none; }
+/* the darker rim of the picture is drawn with the buttons: one layer less over the 3D view */
+html.touch-ui #screen-shade { display: none; }
+#app:not(.hud-off) > #touch-controls { background: radial-gradient(ellipse at center, transparent 58%, rgba(0,0,0,0.26) 100%); }
 #touch-controls .touch-look { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
 #touch-controls .touch-move-zone { position: absolute; pointer-events: auto; touch-action: none; }
 #touch-controls.scheme-joystick .touch-dpad, #touch-controls.scheme-dpad .touch-move-zone { display: none; }
@@ -795,7 +803,7 @@ html.touch-ui #container-screen:not(.compact) .palette-panel { height: min(520px
 }
 .touch-stick.active, .touch-stick.locked { opacity: 1; }
 .touch-stick.sprint, .touch-stick.locked { background-image: var(--stick-run); }
-.touch-knob { position: absolute; left: 30%; top: 30%; width: 40%; height: 40%; image-rendering: pixelated; background: var(--knob) center / 100% 100% no-repeat; }
+.touch-knob { position: absolute; left: 30%; top: 30%; width: 40%; height: 40%; will-change: transform; image-rendering: pixelated; background: var(--knob) center / 100% 100% no-repeat; }
 :is(.touch-stick.sprint, .touch-stick.locked) .touch-knob { background-image: var(--knob-run); }
 .touch-stick.locked .touch-knob { transform: translateY(-88%); }
 /* direction marks light up on the side being pushed */
@@ -851,7 +859,7 @@ html.touch-ui #container-screen:not(.compact) .palette-panel { height: min(520px
 .touch-top .tb .icon { width: 24px; height: 24px; margin: -4px; }
 
 /* ring at the finger: the hold filling up, then the block breaking */
-.touch-ring { position: absolute; left: 0; top: 0; width: 92px; height: 92px; margin: -46px 0 0 -46px; pointer-events: none; }
+.touch-ring { position: absolute; left: 0; top: 0; width: 92px; height: 92px; margin: -46px 0 0 -46px; pointer-events: none; will-change: transform; }
 .touch-ring-fill {
   --p: 0deg; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--amber) var(--p), rgba(20,15,12,0.55) 0);
   -webkit-mask: radial-gradient(circle, transparent 36px, #000 37px 44px, transparent 45px); mask: radial-gradient(circle, transparent 36px, #000 37px 44px, transparent 45px);
@@ -1020,6 +1028,26 @@ html.touch-ui #app.has-minimap .world-info { top: calc(8px + var(--st)); right: 
   .opt-tabs { width: 144px; gap: 2px; } .opt-tab { gap: 6px; padding: 0; }
   .opt-panel { height: 100%; padding: 0 2px; } .opt-head { margin-bottom: 4px; }
   .opt-row { gap: 10px; }
+}
+
+/* phones held upright: the toolbar and the map share the top row; the day card
+   goes under the map, what is said and shown for a while in rows below that */
+@media (max-width: 620px) and (orientation: portrait) {
+  html.touch-ui .world-info, html.touch-ui #app.has-minimap .world-info { top: calc(56px + var(--st)); right: calc(8px + var(--sr)); max-width: calc(100vw - 160px); }
+  html.touch-ui #app.has-minimap .world-info { top: calc(116px + var(--st)); }
+  .touch-ui .hint-card, .touch-ui :has(> .adv-toast.show) .hint-card { top: calc(196px + var(--st)); left: calc(8px + var(--sl)); right: calc(8px + var(--sr)); max-width: 360px; font-size: 14px; line-height: 1.35; }
+  html.touch-ui .needle-chip { top: calc(262px + var(--st)); }
+  html.touch-ui #pet-strip { top: calc(306px + var(--st)); left: calc(8px + var(--sl)); flex-direction: column; }
+  html.touch-ui #pickups { top: 50%; }
+  html.touch-ui #explorer-map { top: calc(262px + var(--st)); width: min(236px, 56vw); }
+  html.touch-ui #subtitles { top: auto; bottom: calc(300px + var(--sb)); left: auto; right: calc(8px + var(--sr)); transform: none; }
+  html.touch-ui #fps { top: calc(54px + var(--st)); }
+  .touch-guide { top: calc(116px + var(--st)); }
+  html.touch-ui #app.has-minimap .touch-guide { top: calc(166px + var(--st)); }
+  #biome-title { top: 42%; font-size: 24px; text-shadow: 3px 3px 0 rgba(20,15,12,0.75); }
+}
+@media (max-width: 380px) and (orientation: portrait) {
+  html.touch-ui .minimap canvas { width: 88px; height: 88px; }
 }
 
 /* title on a phone held sideways */

@@ -20,7 +20,7 @@ import {
   GUI_ICONS, drawPlayerFigure, Fill,
 } from './Pixel';
 import { el, key, relabel, closeKey, tip, txt } from './dom';
-import { locale, m, msg, onLang, put, putAttr, setLang, t, type Lang, type Msg } from '../i18n';
+import { getLang, locale, m, msg, onLang, put, putAttr, setLang, t, type Lang, type Msg } from '../i18n';
 import { SFX_CAPTIONS, mobCaption } from './captions';
 import { icon } from './icons';
 import { installTheme } from './theme';
@@ -65,6 +65,8 @@ export interface MenuHandlers {
   onRestore: (slot: string) => void;
   /** the title screen was built: its box for notices (updates, reminders) */
   onNotes: (box: HTMLElement) => void;
+  /** measure how fast this device draws */
+  onSpeedTest: () => void;
   /** import a previously exported world file */
   onImport: (file: File) => void;
 }
@@ -89,6 +91,8 @@ export interface PauseHandlers {
   onHideHud: () => void;
   /** show the touch guide again */
   onTutorial: () => void;
+  /** measure how fast this device draws (not in multiplayer) */
+  onSpeedTest?: () => void;
 }
 
 /** Client-side display preferences (persisted in localStorage). */
@@ -583,9 +587,11 @@ export class HUD {
 
   showMenu(saves: SaveSummary[], handlers: MenuHandlers): void {
     this.menuPack = handlers.onPack;
+    this.menuTest = handlers.onSpeedTest;
     this.title.show(saves, handlers);
   }
   private menuPack: (files: File[]) => void = () => {};
+  private menuTest: () => void = () => {};
 
   hideMenu(): void {
     this.closeTitleOptions();
@@ -623,6 +629,7 @@ export class HUD {
       musicOn: () => a.musicOn, soundOn: () => a.soundOn,
       onToggleMusic: () => (h ? h.onToggleMusic() : a.setMusic(!a.musicOn)),
       onToggleSound: () => (h ? h.onToggleSound() : a.setSound(!a.soundOn)),
+      onSpeedTest: h ? h.onSpeedTest : () => this.menuTest(), inWorld: !!h,
       onControls: () => this.toggleControls(),
       onEditLayout: () => {
         page.classList.add('hidden');
@@ -1120,7 +1127,7 @@ export class HUD {
    *  bed early can cancel it mid-fade. 0 = clear, 1 = fully black. */
   setSleepFade(amount: number): void {
     const a = Math.max(0, Math.min(1, amount));
-    this.sleepEl.style.opacity = String(a);
+    this.wash(this.sleepEl, a);
     this.sleepEl.classList.toggle('instant', a > 0);
   }
 
@@ -1205,19 +1212,26 @@ export class HUD {
     }
   }
 
+  /** A colour over the whole screen. One that can't be seen is hidden as well:
+   *  a see-through layer that size still costs a phone 12 MB and a pass. */
+  private wash(e: HTMLElement, a: number): void {
+    setStyle(e, 'opacity', String(a));
+    setStyle(e, 'visibility', a > 0 ? 'visible' : 'hidden');
+  }
+
   setPortalFade(amount: number): void {
-    this.portalEl.style.opacity = String(Math.max(0, Math.min(1, amount)));
+    this.wash(this.portalEl, Math.max(0, Math.min(1, amount)));
   }
 
   setNetherTint(on: boolean): void {
-    this.netherTintEl.style.opacity = on ? '1' : '0';
+    this.wash(this.netherTintEl, on ? 1 : 0);
   }
 
   /** hpFrac = health/maxHealth; a red vignette fades in below 30% health and
    *  pulses (heartbeat-style) once it gets critical. */
   setLowHealth(hpFrac: number): void {
     const a = hpFrac > 0.3 || hpFrac <= 0 ? 0 : (0.3 - hpFrac) / 0.3;
-    setStyle(this.lowHealthEl, 'opacity', String(a * 0.85));
+    this.wash(this.lowHealthEl, a * 0.85);
     setClass(this.lowHealthEl, 'pulse', hpFrac > 0 && hpFrac <= 0.2);
   }
 
@@ -1243,14 +1257,24 @@ export class HUD {
   private minimapBase: HTMLCanvasElement | null = null;
   private minimapX = 0;
   private minimapZ = 0;
+  /** where, when and how it was last drawn */
+  private minimapAt = '';
+  private minimapT0 = 0;
+  private minimapYaw = NaN;
   /** Called about 18 times a second. The map is sampled in quarters (a whole
-   *  one is thousands of columns, too much for one frame), the arrow turns
-   *  every time. */
+   *  one is thousands of columns, too much for one frame), and only when there
+   *  is news: a step, or a second gone by (land coming in, blocks changed).
+   *  Nothing at all is drawn while the player stands and looks ahead. */
   updateMinimap(
     px: number, pz: number, yaw: number,
     /** surface at a column: writes rgb (0..255) + height into `out`; false = not loaded */
     sample: (wx: number, wz: number, out: { r: number; g: number; b: number; h: number }) => boolean,
   ): void {
+    const at = `${Math.floor(px)},${Math.floor(pz)},${getLang()}`, now = performance.now();
+    const sampling = this.minimapRow > 0 || at !== this.minimapAt || now - this.minimapT0 > 1000;
+    if (!sampling && Math.abs(yaw - this.minimapYaw) < 0.01) return;
+    if (sampling && this.minimapRow === 0) { this.minimapAt = at; this.minimapT0 = now; }
+    this.minimapYaw = yaw;
     const ctx = this.minimapCanvas.getContext('2d')!;
     const W = 96, RADIUS = 48, SCALE = 2; // 1 pixel per 2 blocks -> 96-block view
     const first = !this.minimapImg;
@@ -1262,7 +1286,7 @@ export class HUD {
       this.minimapX = Math.floor(px) - RADIUS * SCALE; this.minimapZ = Math.floor(pz) - RADIUS * SCALE;
     }
     const x0 = this.minimapX, z0 = this.minimapZ;
-    const rowEnd = first ? W : this.minimapRow + W / 4;
+    const rowEnd = !sampling ? 0 : first ? W : this.minimapRow + W / 4;
     for (let py = this.minimapRow; py < rowEnd; py++) {
       const wz = z0 + py * SCALE;
       for (let pxx = 0; pxx < W; pxx++) {
@@ -1279,7 +1303,7 @@ export class HUD {
       }
     }
     this.minimapRow = rowEnd % W;
-    if (this.minimapRow === 0) {
+    if (sampling && this.minimapRow === 0) {
       const base = this.minimapBase ??= Object.assign(document.createElement('canvas'), { width: W, height: W });
       base.getContext('2d')!.putImageData(img, 0, 0);
     }

@@ -295,7 +295,7 @@ export class StatusHUD {
     // --- attack meter ----------------------------------------------------------
     const charging = show && v.survival && v.attackCharge < 1 && !v.scoping;
     setStyle(this.attackEl, 'display', charging ? 'block' : 'none');
-    if (charging) setStyle(this.attackFill, 'width', `${Math.round(v.attackCharge * 100)}%`);
+    if (charging) setStyle(this.attackFill, 'transform', `scaleX(${Math.round(v.attackCharge * 100) / 100})`);
 
     // --- spyglass vignette -----------------------------------------------------
     setStyle(this.scopeEl, 'display', show && v.scoping ? 'block' : 'none');

@@ -21,6 +21,7 @@ import ui from '../../src/i18n/zh/ui';
 import things from '../../src/i18n/zh/things';
 import play from '../../src/i18n/zh/play';
 import net from '../../src/i18n/zh/net';
+import bench from '../../src/i18n/zh/bench';
 import { allDefs } from '../../src/engine/Blocks';
 import { CATEGORIES, CHOICES, COMMANDS, argsOf, helpOf } from '../../src/net/commands';
 
@@ -124,7 +125,7 @@ for (const file of [...files('src'), ...files('server'), 'worker/index.ts']) {
 for (const [where, s] of tables) used.set(s, where);
 
 // two files with the same text must agree: the later one would win
-const parts = Object.entries({ ui, things, play, net });
+const parts = Object.entries({ ui, things, play, net, bench });
 const differ = parts.flatMap(([f, a], i) => parts.slice(i + 1).flatMap(([g, b]) => Object.keys(a).filter((k) => Object.hasOwn(b, k) && a[k] !== b[k]).map((k) => `${f}/${g}  ${k}: ${a[k]} / ${b[k]}`)));
 const twice: string[] = [];
 const holes = (s: string): string => [...s.matchAll(/\{\w+\}/g)].map((x) => x[0]).sort().join();
