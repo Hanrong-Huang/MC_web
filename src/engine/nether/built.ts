@@ -126,7 +126,7 @@ function clockGround(g: LandGen, c: Chunk): void {
     for (let y = s.base - 4; y < s.base; y++) put(c, s.x + dx, y, s.z + dz, y < s.base - 1 ? N.CINDERSTONE : Math.abs(d - s.r + 1) < 0.8 ? B.COPPER_BLOCK : h < 0.8 ? N.FORGE_BRICK : B.BASALT, true);
     if (dx * ox + dz * oz > -s.r + 3) for (let y = s.base; y < s.base + 18; y++) clear(c, s.x + dx, y, s.z + dz);
     // twelve stones round the edge, like the hours
-    if (d > s.r - 1.2) { const a = (Math.atan2(dz, dx) / Math.PI * 6 + 12) % 1; if (a < 0.13 || a > 0.93) for (let k = 0; k < 2; k++) put(c, s.x + dx, s.base + k, s.z + dz, k ? B.COPPER_BLOCK : N.COLUMN_ROCK); }
+    if (d > s.r - 1.2) { const a = (Math.atan2(dz, dx) / Math.PI * 6 + 12) % 1; if ((a < 0.13 || a > 0.93) && !(dx * ox + dz * oz > 0 && Math.abs(dx * oz - dz * ox) < 3)) for (let k = 0; k < 2; k++) put(c, s.x + dx, s.base + k, s.z + dz, k ? B.COPPER_BLOCK : N.COLUMN_ROCK); }
   }
   // the gateway
   for (const p of [-2, 2]) for (let k = 0; k < 5; k++) put(c, s.door.x + oz * p, s.base + k, s.door.z + ox * p, N.FORGE_BRICK, true);

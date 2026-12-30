@@ -41,6 +41,11 @@ export interface ClockSite {
   ledge: { x: number; y: number; z: number };
 }
 const DX = [0, -1, 0, 1], DZ = [-1, 0, 1, 0];
+/** The old road from the arrival ground to the clock tower: a line with a sway,
+ *  and its height every four blocks. */
+interface OldRoad { x: number; z: number; ux: number; uz: number; len: number; ph: number; h: Float32Array }
+/** where you come out, and how low the road may run */
+const PAD = DRY_Y + 3.4, ROAD_LOW = 32.4;
 
 export class LandGen {
   readonly seed: number;
@@ -58,6 +63,7 @@ export class LandGen {
   /** works them out (WorldGenerator sets it) */
   settle: (() => void) | null = null;
   private settling = false;
+  private old: OldRoad | null = null;
 
   constructor(seed: number) {
     const s = this.seed = seed | 0, k = (a: number): Simplex2 => new Simplex2(s ^ a);
@@ -134,7 +140,33 @@ export class LandGen {
   /** On the old road that runs along the causeways? */
   onRoad(x: number, z: number): boolean {
     const n = this.n.road;
+    if (this.old && this.nearRoad(x, z, 2.2)) return true;
     return Math.abs(n.noise(x * 0.0068, z * 0.0068) + 0.12 * n.noise(x * 0.03 + 9, z * 0.03)) < 0.013;
+  }
+
+  /** How far to the side of the old road's middle. */
+  private roadOff(o: OldRoad, rx: number, rz: number, t: number): number {
+    return -rx * o.uz + rz * o.ux - 11 * Math.sin(t * 0.045 + o.ph) * Math.min(1, t / 40, (o.len - t) / 40);
+  }
+  nearRoad(x: number, z: number, wide: number): boolean {
+    const o = this.old;
+    if (!o) return false;
+    const rx = x - o.x, rz = z - o.z, t = rx * o.ux + rz * o.uz;
+    return t > -wide && t < o.len + wide && Math.abs(this.roadOff(o, rx, rz, Math.max(0, Math.min(o.len, t)))) < wide;
+  }
+  /** Lay the road along the land: never under the low tide, and no steeper than a step in two. */
+  private layRoad(ox: number, oz: number, s: ClockSite): void {
+    const ex = s.x + DX[s.dir] * 24, ez = s.z + DZ[s.dir] * 24, len = Math.hypot(ex - ox, ez - oz), n = Math.ceil(len / 4) + 2;
+    const o: OldRoad = { x: ox, z: oz, ux: (ex - ox) / len, uz: (ez - oz) / len, len, ph: hash2(this.seed ^ 0x51c5, 7, 1) * 6.28, h: new Float32Array(n) };
+    for (let i = 0; i < n; i++) {
+      const t = Math.min(len, i * 4), w = -this.roadOff(o, 0, 0, t), x = ox + o.ux * t - o.uz * w, z = oz + o.uz * t + o.ux * w;
+      o.h[i] = Math.max(ROAD_LOW, Math.min(PAD + 3, this.ground(x, z, this.weights(x, z))));
+    }
+    for (let i = 0; i < 5; i++) o.h[i] = PAD;
+    for (let i = n - 4; i < n; i++) o.h[i] = ROAD_LOW;
+    for (let i = 5; i < n; i++) o.h[i] = Math.max(o.h[i - 1] - 1.7, Math.min(o.h[i - 1] + 1.7, o.h[i]));
+    for (let i = n - 2; i > 4; i--) o.h[i] = Math.min(o.h[i], o.h[i + 1] + 1.7);
+    this.old = o;
   }
 
   private buildCol(x: number, z: number): Col {
@@ -142,8 +174,17 @@ export class LandGen {
     let floor = this.ground(x, z, w), ceil = 0, crag = 0, isles = 0;
     for (let b = 0; b < 5; b++) { ceil += w[b] * CEIL[b]; crag += w[b] * CRAG[b]; isles += w[b] * ISLES[b]; }
     ceil += 9 * this.n.ceil.noise(x * 0.014, z * 0.014);
-    // the clock tower's ground
     let calm = 1;
+    // the old road, and the open ground it starts from
+    const o = this.old;
+    if (o) {
+      const rx = x - o.x, rz = z - o.z, t = rx * o.ux + rz * o.uz, off = Math.abs(this.roadOff(o, rx, rz, t)), d = Math.hypot(rx, rz);
+      let k = 0, h = PAD;
+      if (t > 0 && t < o.len && off < 13) { const q = t / 4, i = Math.floor(q); h = o.h[i] + (o.h[Math.min(o.h.length - 1, i + 1)] - o.h[i]) * (q - i); k = 1 - smoothstep(3.6, 12, off); }
+      if (d < 30) { const e = 1 - smoothstep(13, 29, d); if (e > k) { h = d < 16 ? PAD : h; k = e; } }
+      if (k > 0) { floor += (h - floor) * k; calm = 1 - k; ceil = Math.max(ceil, h + 22 * k); if (k > 0.2) isles = 0; }
+    }
+    // the clock tower's ground
     const st = this.site;
     if (st) {
       const ax = x - st.x, az = z - st.z, d = Math.hypot(ax, az);
@@ -188,6 +229,7 @@ export class LandGen {
       if (hash2(this.seed ^ 0x7911, cx, cz) > 0.28) continue;
       const px = cx * PILLAR + 8 + hash2(this.seed ^ 0x7912, cx, cz) * (PILLAR - 16), pz = cz * PILLAR + 8 + hash2(this.seed ^ 0x7913, cx, cz) * (PILLAR - 16);
       if (this.site && Math.hypot(px - this.site.x, pz - this.site.z) < 40) continue;
+      if (this.old && this.nearRoad(px, pz, 16)) continue;
       const r = 2.8 + hash2(this.seed ^ 0x7914, cx, cz) * 3.2, d = Math.hypot(x - px, z - pz);
       if (d - r < bd - br) { bd = d; br = r; }
     }
@@ -250,6 +292,7 @@ export class LandGen {
       door: { x: bx + DX[dir] * 9, y: base, z: bz + DZ[dir] * 9 },
       ledge: { x: bx - DX[dir] * 22, y: DRY_Y + 3, z: bz - DZ[dir] * 22 },
     };
+    this.layRoad(ox, oz, this.site);
     this.cols.clear();
     return this.site;
   }
@@ -378,6 +421,7 @@ export class LandGen {
       }
       return patch > 0.3 ? N.GLASS_SAND : patch < -0.35 ? B.GRAVEL : patch < -0.1 ? B.BASALT : 0;
     }
+    if (road && run === 0 && h < 0.6) return h < 0.42 ? N.FORGE_BRICK : B.BASALT;
     switch (b) {
       case GLASS: return run <= 2 ? N.GLASS_SAND : 0;
       case HEARTH: return run === 0 ? N.HEARTH_SOIL : 0;
