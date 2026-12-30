@@ -261,6 +261,9 @@ export class Player {
   readonly heldBlow = new HeldBlow();
   /** ... and what that costs: the arm swings, the edge wears */
   swung(): void { this.deps.renderer.triggerSwing(); this.deps.audio.play('whoosh'); this.attackTimer = 0; this.addExhaustion(0.15); this.damageHeldTool(); }
+  /** the wait is after placing a block; and seconds a click made in it is still good for */
+  private placed = false;
+  private lateClick = 0;
   private breakDelay = 0;
   private blockT = 0;
   private shieldKnockT = 0;
@@ -2190,7 +2193,15 @@ export class Player {
     const { input, world, audio } = this.deps;
     // always drain the queue: a click made while the button is held must not
     // linger and fire later (it reopened a just-closed chest)
-    const clicked = input.takeRightClick();
+    let clicked = input.takeRightClick();
+    // a second click right after placing something counts once the hand is free
+    // (a table put down and opened in one go)
+    if (clicked && this.placed && this.placeCooldown > 0) this.lateClick = this.placeCooldown + 0.1;
+    this.lateClick = Math.max(0, this.lateClick - dt);
+    if (this.placeCooldown <= 0) {
+      this.placed = false;
+      if (this.lateClick > 0) { clicked = true; this.lateClick = 0; }
+    }
     if (!input.rightDown && !clicked) {
       this.eatT = 0;
       this.eating = false;
@@ -2571,7 +2582,7 @@ export class Player {
         return; // no valid surface (e.g. a ceiling)
       }
       if (world.setBlock(px, py, pz, held.id)) {
-        this.placeCooldown = 0.22;
+        this.placeCooldown = 0.22; this.placed = true;
         this.deps.renderer.triggerSwing();
         audio.dig('wood', 0.7);
         if (this.mode === 'survival') this.inventory.consumeSelected();
@@ -2668,7 +2679,7 @@ export class Player {
       } else if (placeId === B.REDSTONE_WIRE || placeId === B.REDSTONE_LAMP) {
         this.deps.onRedstoneUpdate(px, py, pz);
       }
-      this.placeCooldown = 0.22;
+      this.placeCooldown = 0.22; this.placed = true;
       this.deps.renderer.triggerSwing();
       audio.dig(heldDef.sound, 0.8, 1, placeId);
       if (this.mode === 'survival') this.inventory.consumeSelected();
