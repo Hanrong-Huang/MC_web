@@ -57,7 +57,7 @@ export class InkScene {
     this.far.visible = false;
     this.root.add(this.far);
     this.sun = this.disc();
-    for (const [name, draw, body] of [['ferry', drawBoat, this.planks()], ['cloud', drawCloudBoat, this.puffs()]] as const) {
+    for (const [name, draw, body] of [['ferry', drawBoat, this.planks()], ['reeds', drawBoat, this.planks()], ['cloud', drawCloudBoat, this.puffs()]] as const) {
       const b = new Brush(5), at = new THREE.Group(); draw(b);
       const lines = b.make(true);
       body.visible = false; at.add(lines.root, body); this.root.add(at);

@@ -159,6 +159,18 @@ function ferry(s: Sheet): void {
   s.ground(37, 50, 0);
   s.grow('plum', 40, 0, 5.8, 1.1); s.grow('grass', 45, 0, 9.6);
   s.group('first', 30, 37, 50, 0, row('man', 3, 46, 0, 0, 2));
+  // across the reeds: somebody on the islands doesn't want you to
+  s.next(51, 0);
+  s.raft(1, 6, 0, 43, 3.6, 'reeds');
+  s.spot('water', 0, 50, -2);
+  s.ground(14, 17, -1, 4); s.ground(31, 34, -1, 4);
+  for (const [u, z, k] of [[2, 9.8, 1.1], [12, 6, 1.4], [18, 9.9, 1.2], [23, 5.6, 1.5], [29, 6, 1.3], [35, 9.9, 1.1], [41, 6, 1.4], [48, 9.8, 1]]) s.grow('reed', u, -2, z, k);
+  for (const [u, z] of [[9, 7], [21, 10], [26, 6.5], [39, 10.2]]) s.grow('lotus', u, -2, z, 0.9);
+  s.group('reeds', 5, 0, 49, 0, [['crane', 20, 6], ['crane', 26, 7, 1.2]], [['crane', 38, 7], ['crane', 42, 6, 0.8]]);
+  s.ground(50, 66, 0);
+  s.group('landing', 48, 50, 66, 0, [...row('man', 4, 59, 0, 0, 1.6)]);
+  s.grow('plum', 54, 0, 5.8, 1); s.grow('grass', 57, 0, 9.6);
+  s.next(16, 0);
   // a spring that runs upwards
   s.rock(51, 54, -7, 8, K.EARTH);
   s.flow(49, 50, 0, 9, { name: 'spring' });
@@ -240,7 +252,23 @@ function falls(s: Sheet): void {
   s.camp('camp:falls', 8, 0);
   s.grow('pavilion', 9, 0, 3, 0.9); s.grow('arrow', 13, 2.6, 6.5, 0.9);
   // the gorge: a floor below everything, rock on both sides
-  const F = 9, g = (u: number): number => u - 284;
+  // the pools: stones that don't stay, one hop after another
+  const F = 9;
+  s.next(17, 0);
+  s.spot('water', 0, 40, -4);
+  s.step(2, 4, 0, K.STONE, { fade: F, name: 'wet' }); s.step(7, 9, 1, K.STONE, { fade: F, name: 'wet' }); s.step(12, 14, 0, K.STONE, { fade: F, name: 'wet' });
+  s.ground(17, 24, 1, 6); s.group('pool', 9, 17, 24, 1, [...row('man', 3, 21, 1), ['imp', 24, 1, 0.5]]);
+  s.lamp(20, 5, 'fire'); s.peach(23, 1);
+  s.step(27, 29, 1, K.STONE, { fade: F, name: 'wet' }); s.step(32, 34, 2, K.STONE, { fade: F, name: 'wet' }); s.step(37, 39, 1, K.STONE, { fade: F, name: 'wet' });
+  s.group('pool2', 26, 17, 48, 2, [['crane', 34, 8], ['crane', 40, 8, 1.3]]);
+  s.grow('willow', 19, 1, 5.4, 1); s.grow('reed', 25, -3, 9.8, 1.2); s.grow('reed', 10, -4, 6, 1.4); s.grow('lotus', 5, -4, 10, 0.9); s.grow('lotus', 30, -4, 7, 1); s.grow('lotus', 36, -4, 10, 0.8);
+  // behind paper a second lantern, and a vine to see over it
+  s.ground(42, 60, 0, 12);
+  s.vine(47, 0, 5); s.rock(48, 50, 3, 4, K.EARTH); s.lamp(50, 7, 'pools'); s.rock(53, 56, 6, 13, K.EARTH); s.box(52, 52, 6, 13, K.ROCK); s.paper(53, 54, 0, 5, { name: 'pools' });
+  s.group('gorge', 44, 42, 52, 0, [...row('man', 2, 50, 0), ['lancer', 51, 0, 0.5]]);
+  s.grow('pine', 44, 0, 5.2, 1);
+  s.next(44, 0);
+  const g = (u: number): number => u - 284;
   s.ground(g(300), g(330), 0, 12);
   for (let y = 10; y < 50; y++) { const w = Math.round(1.6 * Math.sin(y * 0.5) + 1.4 * Math.sin(y * 0.23 + 2)); s.box(g(288) + w, g(299), y, y, K.ROCK); }
   s.grow('fall', g(313), 50, 3, 50);
