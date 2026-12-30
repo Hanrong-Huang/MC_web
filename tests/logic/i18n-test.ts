@@ -16,7 +16,7 @@ const ts = createRequire(path.resolve('package.json'))('typescript') as typeof T
 const SOURCES: Record<string, number[]> = {
   t: [0], m: [0], tn: [2], put: [1], putAttr: [2],
   key: [1], relabel: [1], toggle: [0, 1], slider: [0, 1], choice: [0, 1], toast: [0],
-  txt: [3], field: [0, 2], mk: [1, 2], add: [1], tip: [1], rich: [1], group: [0], row: [0, 1], action: [0, 1, 2],
+  txt: [3], field: [0, 2], mk: [1, 2], tip: [1], rich: [1], group: [0], row: [0, 1], action: [0, 1, 2],
   showProblem: [1, 2], showConfirm: [0], sectionLabel: [1], hbtn: [1], say: [1],
 };
 /** In the menus, these fields of an object are read by the player too. */

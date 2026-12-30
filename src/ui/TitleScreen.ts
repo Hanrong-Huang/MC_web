@@ -145,7 +145,7 @@ export class TitleScreen {
     nav.setAttribute('role', 'tablist');
     const main = el('div', 'menu-main', inner);
     h.onNotes(el('div', 'menu-notes', main));
-    const add = (id: TitleTab, label: string, ico: string, cls: string, cardCls: string): HTMLElement => {
+    const add = (id: TitleTab, label: Msg, ico: string, cls: string, cardCls: string): HTMLElement => {
       const b = key(nav, label, () => this.go(id), audio, `nav-btn ${cls}`, ico);
       b.setAttribute('role', 'tab');
       const card = el('div', `mc-panel menu-card ${cardCls} hidden`, main);
@@ -153,15 +153,15 @@ export class TitleScreen {
       this.tabs.set(id, { nav: b, card });
       return card;
     };
-    const list = add('worlds', 'Worlds', 'worlds', 'nav-worlds', 'worlds-card');
+    const list = add('worlds', m('Worlds'), 'worlds', 'nav-worlds', 'worlds-card');
     live(() => {
       const top = list.querySelector('.world-list')?.scrollTop ?? 0;
       list.innerHTML = '';
       this.worlds(list, sorted, metas, h);
       if (top) list.querySelector('.world-list')!.scrollTop = top;
     });
-    this.create(add('create', 'New World', 'plus', 'nav-create', 'create-card'), saves, h, live);
-    this.mp = new MultiplayerCard(add('mp', 'Multiplayer', 'players', 'nav-mp', 'mp-card'), {
+    this.create(add('create', m('New World'), 'plus', 'nav-create', 'create-card'), saves, h, live);
+    this.mp = new MultiplayerCard(add('mp', m('Multiplayer'), 'players', 'nav-mp', 'mp-card'), {
       atlas, audio, join: h.onJoin, confirm: this.host.confirm, notice: h.notice ?? '',
     });
     const row = el('div', 'nav-row', nav);
