@@ -461,7 +461,7 @@ export class Renderer {
    *  that can turn up later), so nothing has to be built mid-game. */
   warm(extra: THREE.Object3D[]): void {
     this.shadows.warm(extra);
-    this.scene.add(...extra);
+    if (extra.length) this.scene.add(...extra);
     this.three.setRenderTarget(this.postOn ? this.post!.begin() : null);
     this.three.compile(this.scene, this.camera);
     this.three.compile(this.overlayScene, this.overlayCamera);
@@ -1298,6 +1298,12 @@ export class Renderer {
 
   /** Draw the frame. `medium` is where the eye is: under water, in lava, or
    *  in air (a boolean `true` still means water, for older callers). */
+  /** A program is thrown away when the last thing drawn with it goes, and has to be built
+   *  again (a long frame) for the next of its kind: here they stay. */
+  private keepPrograms(): void {
+    for (const p of (this.three.info.programs ?? []) as unknown as { usedTimes: number; stays?: boolean }[]) if (!p.stays) { p.stays = true; p.usedTimes++; }
+  }
+
   render(medium: boolean | 'water' | 'lava' | 'air'): void {
     const e = this.env;
     if (this.minAmbient > 0) { // Night Vision: lift the dark floor (updateEnvironment resets it each frame)
@@ -1359,6 +1365,7 @@ export class Renderer {
     gl.clearDepth();
     gl.render(this.overlayScene, this.overlayCamera);
     if (target) this.post!.finish();
+    this.keepPrograms();
   }
   private tmpC3 = new THREE.Color();
   private tmpC4 = new THREE.Color();

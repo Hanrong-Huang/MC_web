@@ -8,6 +8,7 @@ import { bake, EXPOSURE, instantiate, Kit, type Joints, type Template } from '..
 import type { Model, ModelMeta } from '../../engine/mobs/parts';
 import { settled, type EntBox, type Vec3 } from '../../engine/Physics';
 import { easeOut, turnTo } from '../../engine/ease';
+import { buildOrbRig, disposeOrb } from '../../engine/CatcherOrb';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import { moveBody } from '../gravity';
 import type { Run } from './Run';
@@ -257,7 +258,7 @@ export class Actors {
     return a;
   }
 
-  private extras: { g: THREE.Object3D; mats: THREE.Material[] }[] = [];
+  private extras: { g: THREE.Object3D; mats: THREE.Material[]; end?: () => void }[] = [];
   private shown = 0;
   /** Everybody in front of the lens for a few frames behind the curtain, so that
    *  neither model nor shader is made in the middle of a fight. */
@@ -268,9 +269,13 @@ export class Actors {
       b.group.position.set(p.x, p.y, p.z); b.group.traverse((o) => { o.frustumCulled = false; });
       this.run.scene.add(b.group); this.extras.push({ g: b.group, mats: b.mats });
     }
+    // (and the orb a boss is sealed with)
+    const orb = buildOrbRig(0.17, 0xffe9b0).root;
+    orb.position.set(p.x, p.y, p.z); orb.traverse((o) => { o.frustumCulled = false; });
+    this.run.scene.add(orb); this.extras.push({ g: orb, mats: [], end: () => disposeOrb(orb) });
     this.shown = 5;
   }
-  private dismiss(): void { for (const x of this.extras) { this.run.scene.remove(x.g); for (const m of x.mats) m.dispose(); } this.extras.length = 0; }
+  private dismiss(): void { for (const x of this.extras) { this.run.scene.remove(x.g); if (x.end) x.end(); else for (const m of x.mats) m.dispose(); } this.extras.length = 0; }
 
   /** alive, of one kind or all */
   count(id?: string): number { let n = 0; for (const a of this.list) if (!a.dead && (!id || a.kind.id === id)) n++; return n; }

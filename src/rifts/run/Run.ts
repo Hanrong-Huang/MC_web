@@ -127,6 +127,8 @@ export class Run implements PlayerRules {
     this.stand();
     this.actors.rehearse(Object.values(this.level.kinds));
     this.level.begin(this.part);
+    // (what only shows later on is made ready while the picture is still dark)
+    this.host.renderer.warm([]);
     this.crew.begin();
     this.audio.enter();
     this.ui.title(m(RIFT_NAMES[this.id]), this.level.parts[this.part].name);

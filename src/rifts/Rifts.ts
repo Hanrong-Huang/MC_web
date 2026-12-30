@@ -136,6 +136,7 @@ export class Rifts {
   async again(id: RiftId, hard: Hard[], over: boolean): Promise<void> {
     const k = this.known[id];
     if (!k || !this.back || this.busy) return;
+    this.closeAgain(id);
     if (over || !k.again) {
       if (k.again) this.salvage(k.again);
       k.again = { part: 0, falls: 0, time: 0, hard: hard.slice() };
@@ -241,6 +242,8 @@ export class Rifts {
     this.owed.push(...salvaged(s.camp), ...(s.drops ?? []).map((d) => ({ id: d.id, count: d.count, ...(d.dur ? { dur: d.dur } : {}), ...(d.mob ? { mob: d.mob } : {}), ...(d.ench ? { ench: d.ench } : {}) })));
     delete s.camp; delete s.drops;
   }
+  /** Another go whose boss is caught and paid for is over, even if the player never walked out by the gate. */
+  private closeAgain(id: RiftId): void { const k = this.known[id]; if (k?.again?.bag?.paid) { this.salvage(k.again); delete k.again; } }
   private settle(): void { if (this.owed.length) this.host.give(this.owed.splice(0)); }
 
   /** After loading a save made inside a rift. */
@@ -349,7 +352,7 @@ export class Rifts {
     if (!o || typeof o !== 'object' || !o.known) return;
     for (const id of RIFT_IDS) {
       const k = readSave(o.known[id]);
-      if (k) this.known[id] = k;
+      if (k) { this.known[id] = k; this.closeAgain(id); }
     }
     if (typeof o.purse === 'number' && o.purse > 0) this.purse = Math.min(9999, Math.floor(o.purse));
     if (Array.isArray(o.owed)) this.owed = o.owed.filter((d) => d && Number.isInteger(d.id) && d.id > 0 && Number.isInteger(d.count) && d.count > 0 && d.count <= 64);
