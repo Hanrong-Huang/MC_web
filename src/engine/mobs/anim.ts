@@ -613,6 +613,7 @@ export function animateRig(e: Entity, dt: number, p: PlayerLike, tempted: boolea
       J.body.scale.set(1 + 0.06 * f, 1 + 0.16 * f, 1 - 0.14 * f); J.root.position.y -= 0.07 * f;
       break;
     }
+    case 'camel': if (e.ridden) { J.neck.rotation.x -= 0.6; J.head.rotation.x += 0.5; } break; // out of the rider's view
     case 'capybara': show(J.orange, e.variant === 1 || e.tamed); break;
     case 'chicken': chicken(e, J, x, dt); break;
     case 'duck': duck(e, J, x, dt); break;

@@ -20,11 +20,13 @@ function template(): Template {
   k.box('body', 0, 1.6, 0, 16, 2, 24, planks(1), { t: (f) => { for (let x = 3; x < f.w; x += 4) f.p(dark, x, 0, 1, f.h); }, u: (f) => { for (let x = 3; x < f.w; x += 4) f.p(dark, x, 0, 1, f.h); } });
   for (const s of [-1, 1]) {
     k.box('body', s * 9, 2, 0, 2.2, 7.4, 23, planks(0), seams, { key: 'side' });
-    k.box('body', s * 6.6, 2.2, -12.6, 6, 7.6, 2.4, planks(0), seams, { rot: [0, s * 0.72, 0], key: 'bow' });
+    k.box('body', s * 5.9, 2.2, -13, 8.4, 7.7, 2.2, planks(0), seams, { rot: [0, s * -0.52, 0], key: 'bow' });
+    k.box('body', s * 5.9, 9.2, -13, 8.6, 0.8, 1.6, rim, undefined, { rot: [0, s * -0.52, 0], key: 'bowrail' });
     k.box('body', s * 9.2, 9, 0, 1.6, 0.8, 23.6, rim, undefined, { key: 'rail' });
     k.box('body', s * 9.2, 9.6, 1, 1.6, 1.6, 1.6, '#5c5f66', undefined, { key: 'lock' });
   }
-  k.box('body', 0, 2, 12.6, 16.6, 7.4, 2.2, planks(0), seams).box('body', 0, 2.4, -14.6, 5.4, 8.4, 2.2, planks(0), seams).box('body', 0, 10.4, -15, 2.2, 1.6, 2.2, rim);
+  k.box('body', 0, 2, 12.6, 16.6, 7.4, 2.2, planks(0), seams).box('body', 0, 2.4, -14.8, 5.6, 8.4, 2.4, planks(0), seams).box('body', 0, 10.4, -15, 2.2, 1.6, 2.2, rim);
+  k.box('body', 0, 1.7, -13, 11, 1.8, 3, planks(1));
   k.box('body', 0, 5.2, 5.5, 15.6, 1.2, 4, planks(1), { t: (f) => f.p(dark, 0, 0, f.w, 1) }).box('body', 0, 5.2, -5.5, 15.6, 1.2, 3.4, planks(1), { t: (f) => f.p(dark, 0, 0, f.w, 1) });
   for (const [s, S] of [[-1, 'L'], [1, 'R']] as const) {
     k.bone(`oar${S}`, 'body', s * 9.2, 10.6, 1);
@@ -93,7 +95,7 @@ function show(e: Entity, dt: number): void {
     const go = x.fly, ph = x.beat;
     const sweep = Math.sin(ph) * 0.55 * go, dip = (Math.cos(ph) > 0 ? -0.36 : 0.1) * go;
     const rest = 1 - go;
-    j.rotation.y += (j.r0.y + s * (rest * -1.25) + s * sweep - j.rotation.y) * Math.min(1, 12 * dt);
+    j.rotation.y += (j.r0.y + s * (rest * -1.42) + s * sweep - j.rotation.y) * Math.min(1, 12 * dt);
     j.rotation.z += (s * (dip - rest * 0.03) - j.rotation.z) * Math.min(1, 14 * dt);
   }
 }

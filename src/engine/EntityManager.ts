@@ -1359,7 +1359,8 @@ export class EntityManager {
   /** Settle a released pet at full size with its normal shading. */
   private finishReleaseGrow(pet: Entity): void {
     pet.mesh.scale.setScalar(1);
-    for (const m of pet.materials) m.emissive.setRGB(0, 0, 0);
+    for (const m of pet.materials) m.emissive.setScalar(m.userData.glows ? 1 : 0); // painted eyes light up again
+    pet.tintPlain = 0;
     this.spawnHearts(pet.pos.x, pet.pos.y + pet.box.h + 0.2, pet.pos.z);
   }
 
@@ -3061,8 +3062,9 @@ export class EntityManager {
     return false;
   }
 
-  /** Shared mob animation: stride-matched walk cycle, head tracking + idle
-   *  glances, blinking, tails/ears/wings, grazing, creeper swell. */
+  /** Mob animation. Overworld creatures are posed by animateRig; what follows
+   *  is the Nether's cast: stride-matched walk cycle, head tracking + idle
+   *  glances, blinking, weapons, rods, slices and bristles. */
   private animateMob(e: Entity, dt: number, p: PlayerLike): void {
     const limbs = e.limbs;
     if (!limbs) return;
@@ -3071,6 +3073,7 @@ export class EntityManager {
       const x = e.mx, me = this.player!;
       x.lag += dt;
       const dx = e.pos.x - me.pos.x, dy = e.pos.y - me.pos.y - 1, dz = e.pos.z - me.pos.z, d2 = dx * dx + dy * dy + dz * dz;
+      if (WATER_KINDS.has(e.kind)) e.mesh.visible = d2 < 2000; // lost in the blue beyond this
       const behind = d2 > 36 && dx * this.camF.x + dy * this.camF.y + dz * this.camF.z < 0.3 * Math.sqrt(d2) - e.box.h;
       if (x.lag < (behind ? 0.4 : d2 > 1600 ? 0.066 : d2 > 576 ? 0.033 : 0)) return;
       if (e.remote) x.wet = this.brain.isWet(e);
@@ -3081,11 +3084,6 @@ export class EntityManager {
     }
     const hSpeed = Math.hypot(e.vel.x, e.vel.z);
     const L = limbs.legs;
-    const sitting = (e.kind === 'wolf' || e.kind === 'cat') && e.sitting;
-
-    if (limbs.collar) limbs.collar.visible = e.tamed;
-    if (limbs.wool) for (const w of limbs.wool) w.visible = !e.sheared;
-
     // blink: eyes shut for ~0.14 s every few seconds
     if (limbs.faces) {
       e.blinkT -= dt;
@@ -3101,44 +3099,15 @@ export class EntityManager {
     // stride: the leg phase advances with ground covered (short legs step
     // faster), and the swing amplitude eases with speed so legs settle
     const ref = Math.max(0.8, e.moveSpeed * 0.9);
-    const target = e.onGround || e.kind === 'spider' ? Math.min(1, hSpeed / ref) : e.limbAmt * 0.9;
+    const target = e.onGround ? Math.min(1, hSpeed / ref) : e.limbAmt * 0.9;
     e.limbAmt += (target - e.limbAmt) * Math.min(1, 8 * dt);
     e.walkCycle += hSpeed * dt * (1.9 / limbs.legLen);
-    const maxSwing = e.kind === 'chicken' ? 1.0 : L.length === 2 ? 0.75 : 0.65;
+    const maxSwing = L.length === 2 ? 0.75 : 0.65;
     const swing = Math.sin(e.walkCycle) * e.limbAmt * maxSwing;
 
-    if (sitting) {
-      // fold the rear legs, keep the front legs planted
-      if (L[0]) L[0].rotation.x = -0.15;
-      if (L[1]) L[1].rotation.x = -0.15;
-      if (L[2]) L[2].rotation.x = 1.25;
-      if (L[3]) L[3].rotation.x = 1.25;
-    } else if (e.kind === 'spider') {
-      // vanilla spider gait: legs sweep fore/aft in yaw and lift in roll,
-      // alternating pairs down each side
-      for (let i = 0; i < L.length; i++) {
-        const lg = L[i];
-        const side = lg.userData.side as number;
-        const ph = e.walkCycle * 1.4 + ((i >> 1) % 2 ? Math.PI : 0) + (side > 0 ? Math.PI : 0);
-        lg.rotation.y = (lg.userData.baseY as number) + Math.sin(ph) * 0.38 * e.limbAmt;
-        lg.rotation.z = (lg.userData.baseZ as number) + side * Math.max(0, Math.cos(ph)) * 0.35 * e.limbAmt;
-      }
-    } else if (e.kind === 'rabbit') {
-      // mid-hop the hind feet kick out behind and the forepaws reach ahead
-      const air = e.onGround ? 0 : Math.max(-1, Math.min(1, e.vel.y / 5));
-      const k = Math.min(1, 14 * dt);
-      const hind = e.onGround ? 0 : 0.9 - air * 0.4, fore = e.onGround ? 0 : -0.7;
-      L[0].rotation.x += (fore - L[0].rotation.x) * k; L[1].rotation.x = L[0].rotation.x;
-      L[2].rotation.x += (hind - L[2].rotation.x) * k; L[3].rotation.x = L[2].rotation.x;
-    } else {
-      for (let i = 0; i < L.length; i++) L[i].rotation.x = i % 2 === 0 ? swing : -swing;
-    }
+    for (let i = 0; i < L.length; i++) L[i].rotation.x = i % 2 === 0 ? swing : -swing;
 
     if (limbs.arms) {
-      // zombies stalk with arms out (+π/2 points them where the face looks) and
-      // lunge them down on a hit; skeletons raise the bow only while aiming
-      const aiming = e.kind === 'skeleton' && e.state === 'chase';
-      const lunge = e.kind === 'zombie' ? Math.max(0, e.attackCooldown - 0.7) / 0.3 : 0;
       // nether bipeds: arms 1 (right) wields, 0 (left) holds the admired gold
       const armed = e.kind === 'piglin' || e.kind === 'zombified_piglin' || e.kind === 'wither_skeleton';
       const xbow = e.kind === 'piglin' && (e.variant & 1) !== 0;
@@ -3164,11 +3133,6 @@ export class EntityManager {
           }
           // a sword chop: raise, then hack down across the body
           if (i === 1 && slash > 0) { tx += slash * 1.3; ty -= slash * 0.35; }
-        } else if (e.kind === 'zombie') {
-          tx = Math.PI / 2 - 0.08 + Math.sin(e.age * 1.3 + i) * 0.06 - lunge * 0.55;
-        } else if (aiming) {
-          tx = Math.PI / 2 - (i === 0 ? 0.08 : 0);
-          ty = i === 0 ? -0.4 : 0.08; // draw hand crosses in to the string
         } else {
           tx = (i % 2 === 0 ? -swing : swing) * 0.9 + Math.sin(e.age * 1.1 + i * 2) * 0.04;
         }
@@ -3177,8 +3141,6 @@ export class EntityManager {
         arm.rotation.y += (ty - arm.rotation.y) * k;
         arm.rotation.z = (i === 0 ? 1 : -1) * 0.05;
       }
-      // keep the bow upright whether the arm hangs or aims
-      if (limbs.bow && limbs.arms[1]) limbs.bow.rotation.x = limbs.arms[1].rotation.x - Math.PI / 2;
       if (limbs.offhand) limbs.offhand.visible = e.admireT > 0;
       // a crossbow shows its bolt once cocked, ready for the next shot
       if (xbow && limbs.weapon) {
@@ -3233,16 +3195,6 @@ export class EntityManager {
       }
     }
 
-    // chicken wings flap hard while airborne (it flutters down) and give the
-    // odd idle ruffle on the ground
-    if (limbs.wings) {
-      const ruffle = Math.max(0, Math.sin(e.age * 0.9 + e.variant) - 0.97) * 30;
-      const a = !e.onGround ? 0.25 + Math.abs(Math.sin(e.age * 26)) * 1.0
-        : Math.abs(Math.sin(e.age * 20)) * ruffle * 0.5;
-      limbs.wings[0].rotation.z = -a;
-      limbs.wings[1].rotation.z = a;
-    }
-
     // Head: hostiles in pursuit lock on; a mob with its food in the player's hand
     // stares at it; otherwise mobs take turns glancing at a nearby player or
     // looking idly around. Pitch and yaw are both eased.
@@ -3260,11 +3212,11 @@ export class EntityManager {
       }
       const aggro = e.state === 'chase' || e.state === 'fuse';
       const tempted = !aggro && this.isLureFood(e.kind as MobKind, p.heldId()) && distH < 10;
-      // villagers and pets always meet the eye of a player standing close by
-      const close = distH < 4 && (e.kind === 'villager' || e.tamed);
+      // pets always meet the eye of a player standing close by
+      const close = distH < 4 && e.tamed;
       const watch = !p.dead && !e.ridden && (aggro || tempted || close
-        || (e.watching && distH < 8 && e.state !== 'flee' && e.grazeT <= 0));
-      let tx = e.lookPitch, ty = e.lookYaw, tz = 0;
+        || (e.watching && distH < 8 && e.state !== 'flee'));
+      let tx = e.lookPitch, ty = e.lookYaw;
       if (hSpeed > 0.5 && !watch) { tx = 0; ty = 0; } // walking: eyes on the path
       if (e.ridden) { tx = -0.3; ty = 0; }             // under a rider: head low, out of the view
       if (watch) {
@@ -3273,17 +3225,6 @@ export class EntityManager {
         ty = Math.atan2(-dx, -dz) - e.visYaw;
         ty = Math.atan2(Math.sin(ty), Math.cos(ty));      // wrap to [-π,π]
         ty = Math.max(-0.8, Math.min(0.8, ty));            // no head-spinning past the shoulder
-        // a wolf eyeing a bone cocks its head, begging
-        if (e.kind === 'wolf' && tempted) tz = 0.32;
-      }
-      let drop = 0;
-      if (e.grazeT > 0) {
-        // munching: nose down in the turf, jaw working
-        tx = (e.kind === 'horse' ? -1.7 : -1.05) + Math.sin(e.age * 16) * 0.08; ty = 0;
-        drop = e.kind === 'sheep' ? 0.34 : 0;
-      } else if (e.kind === 'chicken' && !watch && hSpeed < 0.3 && e.lookYaw === 0) {
-        // a chicken with nothing to look at pecks at the ground
-        tx = -(Math.max(0, Math.sin(e.age * 7)) ** 3) * 1.1;
       }
       // an admiring piglin studies the gold in its left hand
       if (e.admireT > 0) { tx = -0.55 + Math.sin(e.age * 1.7) * 0.06; ty = 0.3; }
@@ -3292,41 +3233,13 @@ export class EntityManager {
       const k = Math.min(1, (watch ? 6 : 3) * dt);
       head.rotation.x += (tx - head.rotation.x) * k;
       head.rotation.y += (ty - head.rotation.y) * k;
-      head.rotation.z += (tz - head.rotation.z) * k;
-      if (head.userData.baseY === undefined) head.userData.baseY = head.position.y;
-      const hy = (head.userData.baseY as number) - drop;
-      head.position.y += (hy - head.position.y) * Math.min(1, 6 * dt);
     }
 
-    // sparse ear flicks for wolves/cats — small life-signs while idle
+    // sparse ear flicks — small life-signs while idle
     if (limbs.ears) {
       const f = Math.sin(e.age * 2.3 + e.variant) * Math.sin(e.age * 0.71 + 1.3);
       const tw = Math.max(0, f - 0.82) * 2.4;
-      // an angry wolf pins its ears back
-      const pin = e.kind === 'wolf' && e.angryT > 0 && e.state === 'chase' ? 0.55 : 0;
-      for (const ear of limbs.ears) ear.rotation.x = pin || -tw;
-    }
-    // tails: a happy tamed wolf wags fast; hanging tails (horse, cat) swish side
-    // to side; everything picks up a little of the stride
-    if (limbs.tail) {
-      const t = limbs.tail;
-      if (limbs.tailAxis === 'z') {
-        const swish = e.kind === 'horse'
-          ? Math.sin(e.age * 1.6) * 0.1 + Math.max(0, Math.sin(e.age * 0.45) - 0.9) * 4 * Math.sin(e.age * 14)
-          : Math.sin(e.age * 2.1) * (sitting ? 0.08 : 0.18);
-        t.rotation.z = swish + swing * 0.2;
-      } else {
-        let amp = 0.22, rate = 3.5;
-        if (e.kind === 'wolf' && e.tamed) { amp = 0.6; rate = 14; }
-        t.rotation.y = Math.sin(e.age * rate) * amp * (sitting ? 0.3 : 1) + swing * 0.35;
-      }
-      // a wolf's tail height shows its mood: tamed ones carry it high, lower
-      // as they get hurt (vanilla's health gauge); wild ones keep it low
-      if (e.kind === 'wolf') {
-        const hpF = Math.max(0, Math.min(1, e.hp / MOB_STATS.wolf.hp));
-        const raised = sitting ? 1.2 : e.tamed ? 0.9 - hpF * 1.3 : e.angryT > 0 ? -0.5 : 0.9;
-        t.rotation.x += (raised - t.rotation.x) * Math.min(1, 4 * dt);
-      }
+      for (const ear of limbs.ears) ear.rotation.x = -tw;
     }
     // idle breathing: subtle body bob that fades out once moving. Bob *around*
     // the body's rest height — an absolute set slammed bodies whose limb sits at
@@ -3334,7 +3247,7 @@ export class EntityManager {
     if (limbs.body) {
       const b = limbs.body;
       if (b.userData.baseY === undefined) b.userData.baseY = b.position.y;
-      b.position.y = (b.userData.baseY as number) + (sitting ? 0 : Math.sin(e.age * 2.2) * 0.015 * Math.max(0, 1 - hSpeed));
+      b.position.y = (b.userData.baseY as number) + Math.sin(e.age * 2.2) * 0.015 * Math.max(0, 1 - hSpeed);
     }
   }
 
@@ -3424,7 +3337,8 @@ export class EntityManager {
     this.retargetPet(e);
     const t = e.sitting ? null : e.target;
     e.attackCooldown = Math.max(0, e.attackCooldown - dt);
-    for (const m of e.materials) m.emissive.setRGB(e.hurtFlash > 0 ? 0.55 : 0.06, 0.02, 0.01);
+    if (e.limbs?.rig) this.tintMob(e);
+    else for (const m of e.materials) m.emissive.setRGB(e.hurtFlash > 0 ? 0.55 : 0.06, 0.02, 0.01);
 
     // escort slot: hover above and slightly behind the owner; in combat, close
     // on the target (the ghast keeps a shooting stand-off)
@@ -4925,11 +4839,22 @@ export class EntityManager {
     return this.brain.canEverBreed(e.kind);
   }
 
+  /** A group on the animal's back measured from its feet, however its barrel is hung. */
+  private tackHost(e: Entity): THREE.Object3D {
+    const body = e.limbs?.body;
+    if (!body) return e.mesh;
+    if (!e.limbs?.rig) return body;
+    const g = new THREE.Group();
+    g.position.copy(e.limbs.rig.body.p0).negate();
+    body.add(g);
+    return g;
+  }
+
   /** Put a saddle on a tamed horse (visual + handled flag for a speed boost). */
   private saddleHorse(e: Entity): void {
     e.saddled = true;
-    // rides on the barrel group so it rears with the horse
-    const host = e.limbs?.body ?? e.mesh;
+    // rides on the barrel so it rears with the horse
+    const host = this.tackHost(e);
     const leather = new THREE.MeshLambertMaterial({ color: 0x6a4526 });
     const dark = new THREE.MeshLambertMaterial({ color: 0x3a2614 });
     const metal = new THREE.MeshLambertMaterial({ color: 0xb8b8c0 });
@@ -4983,7 +4908,7 @@ export class EntityManager {
   private armorHorse(e: Entity, tier: number): void {
     e.armorTier = tier;
     const iron = new THREE.MeshLambertMaterial({ color: 0xcfcfd6 });
-    const host = e.limbs?.body ?? e.mesh;
+    const host = this.tackHost(e);
     const chest = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.68, 0.72), iron);
     chest.position.set(0, 1.06, -0.26);
     host.add(chest);

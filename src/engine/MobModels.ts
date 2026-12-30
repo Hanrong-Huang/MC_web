@@ -27,26 +27,14 @@ export interface LimbSet {
   legs: THREE.Group[];
   arms?: THREE.Group[];
   head?: THREE.Object3D;
-  /** swaying tail (wolf, horse, cat) */
-  tail?: THREE.Object3D;
-  /** axis the tail swings around: 'y' for a tail held out back, 'z' for one that hangs */
-  tailAxis?: 'y' | 'z';
   /** group bobbed gently while idle (body breathing) */
   body?: THREE.Object3D;
-  /** ear groups (wolf, cat) for occasional twitches */
+  /** ear groups for occasional twitches */
   ears?: THREE.Object3D[];
-  /** chicken wings: flap when falling / startled */
-  wings?: THREE.Group[];
   /** eyes that blink: each face material with its open/closed textures */
   faces?: { mat: THREE.MeshLambertMaterial; open: THREE.Texture; closed: THREE.Texture; angry?: THREE.Texture }[];
-  /** the sheep's fleece layer (hidden once sheared) */
-  wool?: THREE.Object3D[];
-  /** collar shown while tamed (wolf, cat) */
-  collar?: THREE.Object3D;
   /** leg length in blocks: short legs step faster for the same ground speed */
   legLen: number;
-  /** skeleton bow (drawn while aiming) */
-  bow?: THREE.Object3D;
   /** weapon gripped in the right hand (piglin sword / crossbow, wither sword) */
   weapon?: THREE.Object3D;
   /** a gold ingot in the left hand, shown while a piglin admires it */

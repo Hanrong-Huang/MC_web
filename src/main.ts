@@ -28,7 +28,7 @@ import type { GeoArrays, MeshDoor, MeshRedstone } from './engine/Mesher';
 import { chunkGeometryFromArrays } from './engine/Renderer';
 import type { MeshJob, MeshChunkSnap } from './engine/mesh-worker';
 import { chunkKey, CX, CY, CZ } from './engine/Chunk';
-import { B, I, GRAVITY_BLOCKS, FLOOR_BLOCKS, SELF_STACKING, HANGING_PLANTS, def, hasDef, isSolid, mobLabel, ID_LIMIT } from './engine/Blocks';
+import { B, I, GRAVITY_BLOCKS, FLOOR_BLOCKS, SELF_STACKING, HANGING_PLANTS, def, hasDef, isSolid, mobLabel, CAPTURABLE, ID_LIMIT } from './engine/Blocks';
 import { SHAPED, META_BLOCKS, FENCE_IDS, GATE_IDS, VINE_BLOCKS, vineDrops, shapeBoxes, connectsTo, enchantLabel } from './engine/Blocks';
 import { DOOR_LOWERS, DOOR_UPPERS, doorItemFor, RAIL_IDS } from './engine/Blocks';
 import { craftRemainders } from './engine/Inventory';
@@ -229,7 +229,7 @@ class Game {
     this.entities.setPlayer(this.player);
     waterFX.attach(this.renderer.scene, this.world, this.audio);
     this.entities.onKill = (kind) => {
-      if (['zombie', 'skeleton', 'spider', 'creeper'].includes(kind)) this.adv.unlock('kill_mob');
+      if (['zombie', 'skeleton', 'spider', 'creeper'].includes(kind) || CAPTURABLE.has(kind)) this.adv.unlock('kill_mob');
       this.lastKilledKind = kind;
     };
     this.xpOrbs = new ExperienceOrbs(this.renderer.scene, this.world);
@@ -2917,8 +2917,8 @@ class Game {
   private killXp(kind: string): number {
     if (kind === 'emberghast') return 10;
     if (kind === 'blaze') return 10;
-    if (['zombie', 'skeleton', 'spider', 'creeper', 'cinderling', 'ashstalker', 'phantom',
-      'piglin', 'zombified_piglin', 'hoglin', 'wither_skeleton', 'magma_cube'].includes(kind)) return 5;
+    if (kind === 'gloomlure') return 8;
+    if (CAPTURABLE.has(kind)) return 5; // every monster
     return 1 + Math.floor(Math.random() * 3);
   }
 
