@@ -4,7 +4,7 @@
 // it's on), how big the space you're standing in is, what's over your head,
 // and whether anything hostile is chasing you. Pure reads; no audio here.
 
-import { B, LEAF_BLOCKS, isSolid } from './Blocks';
+import { B, LEAF_BLOCKS, def, hasDef, isSolid } from './Blocks';
 
 /** Minimal views of the game objects the probe reads (kept structural so the
  *  audio code doesn't pull in the world / entity modules). */
@@ -35,6 +35,12 @@ export interface Scape {
   label: string;
   /** crystal and amethyst close by, 0..1 */
   crystal: number;
+  /** bamboo stems close by, 0..1 */
+  bamboo: number;
+  /** hot spring water close by, 0..1 */
+  spring: number;
+  /** how much of the moving water near you is falling, 0..1 */
+  fall: number;
   /** sky light at the head, 0 (buried) .. 1 (open sky) */
   sky: number;
   /** below the surface with no daylight reaching you */
@@ -61,8 +67,24 @@ export interface Scape {
   hpFrac: number;
 }
 
+// What a block id is to the ear, read once from its name so blocks added later
+// (bamboo, crystal clusters, …) are heard without a change here.
+const CRYSTAL = 1, BAMBOO = 2, HOT = 4;
+const tags = new Map<number, number>();
+function tagOf(id: number): number {
+  let t = tags.get(id);
+  if (t === undefined) {
+    const n = hasDef(id) ? def(id).name : '';
+    t = (/amethyst|crystal|geode/.test(n) ? CRYSTAL : 0) | (/bamboo/.test(n) && !/plank|door|slab|stair|fence/.test(n) ? BAMBOO : 0)
+      | (/^magma|geyser|hot_spring|sinter/.test(n) ? HOT : 0);
+    tags.set(id, t);
+  }
+  return t;
+}
+
 const HOSTILE = new Set(['zombie', 'skeleton', 'spider', 'creeper', 'phantom', 'cinderling', 'ashstalker', 'emberghast',
-  'piglin', 'zombified_piglin', 'hoglin', 'blaze', 'wither_skeleton', 'magma_cube']);
+  'piglin', 'zombified_piglin', 'hoglin', 'blaze', 'wither_skeleton', 'magma_cube',
+  'drowned', 'husk', 'stray', 'slime', 'cave_spider', 'guardian']);
 const COLD = new Set(['snow', 'taiga']);
 // 18 probe directions: 6 axes + 12 edge diagonals (normalised)
 const RAYS: [number, number, number][] = [];
@@ -83,7 +105,7 @@ export function probeScape(w: ScapeWorld, p: ScapePlayer, mobs: readonly ScapeMo
   // --- block census: a strided box around the head ---------------------------
   const R = 14;
   let leaves = 0, lx = 0, water = 0, wxs = 0, flow = 0, fx = 0, fire = 0, frx = 0, lava = 0, lvx = 0;
-  let seaWater = 0, seaCells = 0;
+  let seaWater = 0, seaCells = 0, crystal = 0, bamboo = 0, hot = 0, falling = 0, moving = 0;
   const levels = w.waterLevels;
   for (let dx = -R; dx <= R; dx += 2) {
     for (let dz = -R; dz <= R; dz += 2) {
@@ -101,9 +123,13 @@ export function probeScape(w: ScapeWorld, p: ScapePlayer, mobs: readonly ScapeMo
         if (LEAF_BLOCKS.has(id)) { leaves += ww; lx += px * ww; }
         else if (id === B.WATER) {
           const flowing = levels?.has(`${x},${y},${z}`) || w.getBlock(x, y - 1, z) === B.AIR;
-          if (flowing) { flow += ww; fx += px * ww; } else { water += ww; wxs += px * ww; }
+          if (flowing) { flow += ww; fx += px * ww; moving++; if (w.getBlock(x, y + 1, z) === B.WATER || w.getBlock(x, y - 1, z) === B.AIR) falling++; } else { water += ww; wxs += px * ww; }
         } else if (id === B.LAVA) { lava += ww; lvx += px * ww; }
         else if (id === B.FIRE || id === B.FURNACE_LIT) { fire += ww * 3; frx += px * ww * 3; }
+        else {
+          const t = tagOf(id);
+          if (t) { if (t & CRYSTAL) crystal += ww; if (t & BAMBOO) bamboo += ww; if (t & HOT) hot += ww; }
+        }
       }
       // surface water sheet near sea level → ocean / beach
       if (!nether) {
@@ -149,13 +175,17 @@ export function probeScape(w: ScapeWorld, p: ScapePlayer, mobs: readonly ScapeMo
 
   const sky = w.skyLight(bx, by, bz);
   const biome = nether ? 'nether' : w.generator.biomeAt(bx, bz);
+  const label = nether ? '' : w.generator.biomeLabel?.(bx, bz) ?? biome;
   const kind = weather?.kind ?? 'clear';
   return {
     dim: nether ? 'nether' : 'overworld',
     y: hy,
     biome,
-    label: nether ? '' : w.generator.biomeLabel?.(bx, bz) ?? biome,
-    crystal: 0,
+    label,
+    crystal: Math.min(1, crystal / 5),
+    bamboo: Math.min(1, bamboo / 9),
+    spring: label === 'hot_springs' ? Math.min(1, water / 12) : hot > 0.4 && water > 0.8 ? Math.min(0.7, hot * 0.4) : 0,
+    fall: moving ? falling / moving : 0,
     sky,
     underground: !nether && sky < 0.5 && hy < 60,
     roof,

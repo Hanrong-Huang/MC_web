@@ -42,7 +42,7 @@ const SCAPE = {
   dim: 'overworld', y: 70, biome: 'plains', sky: 1, underground: false, roof: 'open', room: 20, enclosed: 0.2,
   leaves: 0, leafPan: 0, water: 0, waterPan: 0, ocean: false, flow: 0, flowPan: 0, fire: 0, firePan: 0,
   lava: 0, lavaPan: 0, villagers: 0, villagePan: 0, threat: 0, weather: 'clear', intensity: 0, cold: false,
-  creative: false, hpFrac: 1,
+  creative: false, hpFrac: 1, label: 'plains', crystal: 0, bamboo: 0, spring: 0, fall: 0,
 };
 
 const fired = await page.evaluate(async (SCAPE) => {

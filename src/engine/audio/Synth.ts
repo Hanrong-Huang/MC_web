@@ -125,7 +125,7 @@ export abstract class Synth {
 
   /** Open a one-shot event on a pool's bus. Returns null when the pool is full —
    *  the extra sound is simply skipped. `at` is an absolute context time. */
-  protected open(pool: Pool, vol: number, o: { pan?: number; at?: number; to?: AudioNode } = {}): Ev | null {
+  protected open(pool: Pool, vol: number, o: { pan?: number; at?: number; to?: AudioNode; lp?: number } = {}): Ev | null {
     const ctx = this.ctx;
     const bus = o.to ?? (pool === 'sfx' ? this.sfx : pool === 'amb' ? this.amb : this.musicBus);
     if (!ctx || !bus || vol <= 0.0003) return null;
@@ -133,14 +133,23 @@ export abstract class Synth {
     const out = ctx.createGain();
     out.gain.value = vol;
     const e: Ev = { t: o.at ?? ctx.currentTime + 0.005, out, nodes: [], live: 0, pool };
+    let tail: AudioNode = out;
+    if (o.lp) {
+      // distance: air and leaves eat the highs
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = o.lp;
+      f.Q.value = 0.5;
+      tail = tail.connect(f);
+      e.nodes.push(f);
+    }
     if (o.pan) {
       const p = ctx.createStereoPanner();
       p.pan.value = clamp(o.pan, -1, 1);
-      out.connect(p).connect(bus);
+      tail = tail.connect(p);
       e.nodes.push(p);
-    } else {
-      out.connect(bus);
     }
+    tail.connect(bus);
     if (++this.live[pool] > this.livePeak[pool]) this.livePeak[pool] = this.live[pool];
     return e;
   }

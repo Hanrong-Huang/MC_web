@@ -7,13 +7,14 @@
 //   audio/MobVoices.ts    creatures
 //   audio/Foley.ts        blocks, tools, doors, water, interface
 //   audio/Wildlife.ts     birds, insects, cave noises, Nether voices
+//   audio/Beds.ts         continuous ambience loops, steered by level and pan
+//   audio/Habitat.ts      who lives here and at what hour; places with a sound of their own
 //   Audio.ts (here)       context, mixing desk, music director, ambience beds
 //
-//   sfx events ───► sfxBus ─► comp ──┐          (+ cave echo sized to the room)
-//   ambience ─────► ambBus ──────────┼─► master ─► underwater LP ─► limiter ─► out
-//   beds (wind, rain…) ─► ambBus     │     ▲
-//   music notes ─► piece ─► musicBus ─► duck ─┘   (combat layer + stingers too)
-//             (sends from all three) ─► reverb ────────┘   (+ tempo delay on music)
+//   sfx events ───► sfxBus ─► comp ──┬─► underwater LP ──┐   (+ cave echo sized to the room)
+//   ambience, beds ─► ambBus ────────┘                   ├─► master ─► limiter ─► out
+//   music notes ─► piece ─► musicBus ─► duck ─► gentler LP ┤   (combat layer + stingers too)
+//             (sends from all three) ─► reverb ──────────┘   (+ tempo delay on music)
 //
 // Continuous ambience "beds" (wind, leaves, surf, streams, rain, snow, fire…)
 // are driven by listen(), which probes the world around the player a few
@@ -26,7 +27,9 @@ import { probeScape, Scape, ScapeWorld, ScapePlayer, ScapeMob, ScapeWeather } fr
 import { SFX_GAIN, SfxName } from './audio/Foley';
 import { NONE } from './audio/Instruments';
 import { Pool, chance, clamp, rand } from './audio/Synth';
-import { AmbientEnv, Wildlife } from './audio/Wildlife';
+import { Habitat } from './audio/Habitat';
+import type { Shelter } from './audio/Beds';
+import type { AmbientEnv } from './audio/Wildlife';
 
 export type { Gait, SfxName, UiSfx } from './audio/Foley';
 export type { MobVoice } from './audio/MobVoices';
@@ -38,11 +41,6 @@ export type MusicBiome = MusicBiomeKey;
 interface AudioSettings { music: boolean; sound: boolean; volume: number; musicVol: number; soundVol: number }
 
 interface Piece { id: string; gain: number; notes: MNote[]; i: number; t0: number; end: number; out: GainNode; env: string; fading: boolean; name: string; tonic: number; minor: boolean; sampled: ReadonlySet<Inst>; biome?: string }
-/** A continuous ambience loop: sources → (own filters) → lp → gain → pan → amb bus. */
-interface Bed { srcs: AudioScheduledSourceNode[]; g: GainNode; pan: StereoPannerNode; lp: BiquadFilterNode; nodes: AudioNode[]; x: Record<string, AudioNode>; quiet: number } // quiet = ctx time it fell silent (0 = playing)
-/** How rain is heard: out in it, under a canopy, under a roof, or deep inside. */
-type Shelter = 'open' | 'leaves' | 'roof' | 'deep';
-
 const SETTINGS_KEY = 'voxelcraft-audio';
 /** Biomes with a sound of their own: these win over "coast" and "peak". */
 const DISTINCT = new Set(['cherry_grove', 'bamboo_grove', 'karst', 'lotus_marsh', 'mushroom_island', 'coral_reef', 'kelp_forest', 'autumn_forest',
@@ -52,9 +50,10 @@ const GREETING: Record<string, StingerKind> = {
   snow: 'frost', ice_spikes: 'frost', snowy_taiga: 'frost', ocean: 'sea', deep_ocean: 'sea', coral_reef: 'sea', kelp_forest: 'sea',
 };
 
-export class AudioEngine extends Wildlife {
+export class AudioEngine extends Habitat {
   private master: GainNode | null = null;
-  private uwFilter: BiquadFilterNode | null = null;
+  private uwFilter: BiquadFilterNode | null = null; // the world, under water
+  private uwMusic: BiquadFilterNode | null = null;  // the music (and the reverb), under water
   private sfxVerb: GainNode | null = null;
   private reverbIn: GainNode | null = null;
   private delay: DelayNode | null = null;
@@ -91,16 +90,16 @@ export class AudioEngine extends Wildlife {
   private atmosphereT = 8;
   private heartT = 0;
   private bubbleT = 2;
+  private whaleT = 12;
+  private waveN = 0;
   private rainState: 'off' | 'rain' | 'thunder' = 'off';
   private patterT = 0;
   private snowK = 0;           // current snowfall level (0 = none)
   private blizzardK = 0;       // how hard the blizzard wind howls (0..1)
   private shimmerT = 1;
-  private beds = new Map<string, Bed>();
   // soundscape probe + the state that reacts to it
   private scape: Scape | null = null;
   private scapeT = 0;
-  private gust = 0.5;          // shared wind-gust signal (random walk), drives wind + leaves
   private gustTo = 0.5;
   private windPan = 0;
   private waveT = 2;
@@ -289,18 +288,26 @@ export class AudioEngine extends Wildlife {
       const s = this.settings;
       this.master = ctx.createGain();
       this.master.gain.value = this.masterFor(s.volume);
-      // master → underwater lowpass (transparent until submerged) → limiter → out
-      this.uwFilter = ctx.createBiquadFilter();
-      this.uwFilter.type = 'lowpass';
-      this.uwFilter.frequency.value = 20000;
-      this.uwFilter.Q.value = 0.7;
+      // the world and the music each pass a lowpass that closes under water
+      // (the world a lot, the music just enough to feel submerged), then
+      // master → limiter → out
+      const lowpass = (): BiquadFilterNode => {
+        const f = ctx.createBiquadFilter();
+        f.type = 'lowpass';
+        f.frequency.value = 20000;
+        f.Q.value = 0.7;
+        f.connect(this.master!);
+        return f;
+      };
+      const world = this.uwFilter = lowpass();
+      const musicOut = this.uwMusic = lowpass();
       const limiter = ctx.createDynamicsCompressor();
       limiter.threshold.value = -5;
       limiter.knee.value = 3;
       limiter.ratio.value = 16;
       limiter.attack.value = 0.002;
       limiter.release.value = 0.18;
-      this.master.connect(this.uwFilter).connect(limiter).connect(ctx.destination);
+      this.master.connect(limiter).connect(ctx.destination);
 
       // shared reverb: procedural stereo impulse with damped (darker) tail
       const reverb = ctx.createConvolver();
@@ -308,7 +315,7 @@ export class AudioEngine extends Wildlife {
       this.reverbIn = ctx.createGain();
       const verbOut = ctx.createGain();
       verbOut.gain.value = 0.85;
-      this.reverbIn.connect(reverb).connect(verbOut).connect(this.master);
+      this.reverbIn.connect(reverb).connect(verbOut).connect(musicOut);
 
       // sound effects: gentle glue compression, small room send (grows in caves)
       this.sfx = ctx.createGain();
@@ -319,7 +326,7 @@ export class AudioEngine extends Wildlife {
       comp.ratio.value = 3;
       comp.attack.value = 0.003;
       comp.release.value = 0.12;
-      this.sfx.connect(comp).connect(this.master);
+      this.sfx.connect(comp).connect(world);
       this.sfxVerb = ctx.createGain();
       this.sfxVerb.gain.value = 0.035;
       this.sfx.connect(this.sfxVerb).connect(this.reverbIn);
@@ -336,13 +343,13 @@ export class AudioEngine extends Wildlife {
       ewet.gain.value = 0;
       this.sfx.connect(ed);
       ed.connect(elp).connect(efb).connect(ed);
-      elp.connect(ewet).connect(this.master);
+      elp.connect(ewet).connect(world);
       this.echo = { d: ed, fb: efb, wet: ewet };
 
       // ambience (birds, wind, cave cues, rain): its own bus, generous reverb
       this.amb = ctx.createGain();
       this.amb.gain.value = s.sound ? s.soundVol : 0;
-      this.amb.connect(this.master);
+      this.amb.connect(world);
       const ambVerb = ctx.createGain();
       ambVerb.gain.value = 0.3;
       this.amb.connect(ambVerb).connect(this.reverbIn);
@@ -351,7 +358,7 @@ export class AudioEngine extends Wildlife {
       this.musicBus = ctx.createGain();
       this.musicBus.gain.value = s.music ? s.musicVol : 0;
       this.musicDuck = ctx.createGain();
-      this.musicBus.connect(this.musicDuck).connect(this.master);
+      this.musicBus.connect(this.musicDuck).connect(musicOut);
       // combat layer: its own gain under the music bus, raised by threat
       this.combatBus = ctx.createGain();
       this.combatBus.gain.value = 0;
@@ -371,7 +378,7 @@ export class AudioEngine extends Wildlife {
       delayWet.gain.value = 0.14;
       this.musicDuck.connect(this.delay);
       this.delay.connect(fbLp).connect(fb).connect(this.delay);
-      this.delay.connect(delayWet).connect(this.master);
+      this.delay.connect(delayWet).connect(musicOut);
       delayWet.connect(this.reverbIn);
       this.fx = [limiter, reverb, verbOut, comp, ambVerb, musicVerb, fb, fbLp, delayWet, elp];
 
@@ -494,79 +501,6 @@ export class AudioEngine extends Wildlife {
     return buf;
   }
 
-  // ---- beds: long-lived loops glided toward a level --------------------------
-
-  /** A looping noise source started at a random offset. */
-  private loopSrc(buf: AudioBuffer, rate = 1): AudioBufferSourceNode {
-    const src = this.ctx!.createBufferSource();
-    src.buffer = buf;
-    src.loop = true;
-    src.playbackRate.value = rate;
-    src.start(this.ctx!.currentTime, Math.random() * buf.duration);
-    return src;
-  }
-
-  private filt(type: BiquadFilterType, f: number, q = 0.7): BiquadFilterNode {
-    const b = this.ctx!.createBiquadFilter();
-    b.type = type;
-    b.frequency.value = f;
-    b.Q.value = q;
-    return b;
-  }
-
-  /** Create (if needed) and steer a named bed. `build` wires its sources into
-   *  `into` the first time; returns null when there's nothing to play. */
-  private bedSet(name: string, level: number, o: { pan?: number; lp?: number; tc?: number },
-    build: (into: AudioNode, b: Bed) => void): Bed | null {
-    const ctx = this.ctx;
-    if (!ctx || !this.amb) return null;
-    let b = this.beds.get(name);
-    if (!b) {
-      if (level <= 0.0005) return null;
-      const lp = this.filt('lowpass', o.lp ?? 18000);
-      const g = ctx.createGain();
-      g.gain.value = 0;
-      const pan = ctx.createStereoPanner();
-      pan.pan.value = clamp(o.pan ?? 0, -1, 1);
-      lp.connect(g).connect(pan).connect(this.amb);
-      b = { srcs: [], g, pan, lp, nodes: [lp, g, pan], x: {}, quiet: 0 };
-      build(lp, b);
-      this.beds.set(name, b);
-    }
-    const t = ctx.currentTime;
-    b.g.gain.setTargetAtTime(Math.max(0, level), t, o.tc ?? 0.6);
-    if (o.pan !== undefined) b.pan.pan.setTargetAtTime(clamp(o.pan, -1, 1), t, 0.5);
-    if (o.lp !== undefined) b.lp.frequency.setTargetAtTime(o.lp, t, 0.5);
-    b.quiet = level <= 0.0005 ? b.quiet || t : 0;
-    return b;
-  }
-
-  /** Fade a bed out and release all of its nodes. */
-  private bedStop(name: string, fade = 1.5): void {
-    const b = this.beds.get(name);
-    const ctx = this.ctx;
-    if (!b || !ctx) return;
-    this.beds.delete(name);
-    const t = ctx.currentTime;
-    b.g.gain.cancelScheduledValues(t);
-    b.g.gain.setValueAtTime(b.g.gain.value, t);
-    b.g.gain.linearRampToValueAtTime(0, t + fade);
-    const first = b.srcs[0];
-    const release = (): void => {
-      for (const s of b.srcs) s.disconnect();
-      for (const n of b.nodes) n.disconnect();
-      for (const n of Object.values(b.x)) n.disconnect();
-    };
-    if (first) first.onended = release;
-    for (const s of b.srcs) { try { s.stop(t + fade + 0.05); } catch { /* already stopped */ } }
-    if (!first) release();
-  }
-
-  /** Beds that have sat silent for a while are torn down to save CPU. */
-  private reapBeds(now: number): void {
-    for (const [k, b] of this.beds) if (b.quiet && now - b.quiet > 6) this.bedStop(k, 0.3);
-  }
-
   /** Drive the continuous rain bed. Call with kind='off' to stop. A warm,
    *  low-passed wash with slow natural swells over a soft rumble; under a
    *  canopy the highs soften, under a roof it becomes a muffled drumming. */
@@ -651,7 +585,13 @@ export class AudioEngine extends Wildlife {
         this.tn(e, { at: 0.15, dur: 0.06, f, f1: f * 1.6, glide: 0.025, vol: 0.02 });
       }
     } else {
-      this.nz(e, { dur: 0.04, vol: rand(0.015, 0.035), color: 'pink', type: 'bandpass', f: rand(1000, 1900), q: 1.2 });
+      this.nz(e, { dur: 0.04, vol: rand(0.02, 0.045), color: 'pink', type: 'bandpass', f: rand(1000, 1900), q: 1.2 });
+      // drops on open water ring: tiny bubbles, each with its own note
+      const wet = this.scape?.water ?? 0;
+      if (wet > 0.15) for (let i = 0; i < 1 + ((Math.random() * 4 * wet) | 0); i++) {
+        const f = rand(900, 2300);
+        this.tn(e, { at: rand(0, 0.35), dur: rand(0.03, 0.055), f, f1: f * rand(1.15, 1.5), glide: 0.03, vol: rand(0.006, 0.02), attack: 0.003 });
+      }
     }
     this.seal(e);
   }
@@ -747,7 +687,13 @@ export class AudioEngine extends Wildlife {
     const f = this.uwFilter.frequency;
     f.cancelScheduledValues(t);
     f.setValueAtTime(f.value, t);
-    f.exponentialRampToValueAtTime(on ? 600 : 20000, t + 0.45);
+    f.exponentialRampToValueAtTime(on ? 700 : 20000, t + 0.45);
+    if (this.uwMusic) {
+      const m = this.uwMusic.frequency;
+      m.cancelScheduledValues(t);
+      m.setValueAtTime(m.value, t);
+      m.exponentialRampToValueAtTime(on ? 2600 : 20000, t + 0.8);
+    }
     if (on && !this.uw) {
       const src = ctx.createBufferSource();
       src.buffer = this.brown;
@@ -1174,12 +1120,12 @@ export class AudioEngine extends Wildlife {
     if (!this.settings.sound) return;
     this.patterTick(dt);
     this.shimmerTick(dt);
-    // environment ambience: birdsong by day, crickets and owls at night, dread
-    // underground, lava and far wails in the Nether
+    // now and then: dread underground, lava and far wails in the Nether (the
+    // surface has its own cast of birds and insects, see Habitat.ts)
     this.atmosphereT -= dt;
     if (this.atmosphereT <= 0) {
-      if (this.rainState === 'off' || env === 'cave' || env === 'nether' || chance(0.25)) this.atmosphereCue(env, biome);
-      this.atmosphereT = (env === 'cave' ? 9 : env === 'day' ? 7 : env === 'nether' ? 5 : 9) + Math.random() * 16;
+      this.atmosphereCue(env);
+      this.atmosphereT = (env === 'cave' ? 14 : env === 'nether' ? 5 : 9) + Math.random() * 18;
     }
     // a short musical fragment now and then in the long gaps between pieces
     this.fragT -= dt;
@@ -1193,6 +1139,12 @@ export class AudioEngine extends Wildlife {
         this.bubbleT = rand(0.4, 2.2);
         const e = this.open('amb', 0.8, { pan: rand(-0.6, 0.6) });
         if (e) { this.bubbles(e, 1 + ((Math.random() * 3) | 0), 0.3, 0.05); this.seal(e); }
+      }
+      this.whaleT -= dt;
+      if (this.whaleT <= 0) {
+        this.whaleT = rand(22, 60);
+        const l = this.scape?.label ?? '';
+        if (l === 'deep_ocean' || ((l === 'ocean' || l === 'kelp_forest' || l === 'coral_reef') && chance(0.4))) this.whaleCall();
       }
     }
   }
@@ -1224,6 +1176,8 @@ export class AudioEngine extends Wildlife {
     this.scape = probeScape(world, player, mobs, weather);
     this.applyScape(this.scape, 0.33);
   }
+
+  protected settingsSound(): boolean { return this.settings.sound; }
 
   /** Mix the ambience for one probe result. Public for harnesses. */
   applyScape(s: Scape, dt: number): void {
@@ -1274,20 +1228,23 @@ export class AudioEngine extends Wildlife {
 
     // --- sea / lake: a low surf bed plus waves rolling in -----------------------
     const surf = nether || quiet ? 0 : (s.ocean ? 1 : s.water > 0.4 ? (s.water - 0.4) * 0.8 : 0) * (under ? 0.2 : 0.5 + 0.5 * exposure);
-    this.bedSet('surf', 0.03 * surf, { pan: s.waterPan * 0.5, lp: 420, tc: 1 }, (into, bed) => {
+    this.bedSet('surf', 0.045 * surf, { pan: s.waterPan * 0.5, lp: 420, tc: 1 }, (into, bed) => {
       const src = this.loopSrc(this.brown!, 0.9);
       src.connect(into);
       bed.srcs.push(src);
     });
     this.waveT -= dt;
     if (surf > 0.05 && this.waveT <= 0) {
-      this.waveT = rand(4.5, 8.5);
-      this.wave(surf, s.waterPan);
+      // sets: a few small ones, then the big ones, then a lull
+      const set = 0.55 + 0.45 * Math.sin((this.waveN++ / 7) * Math.PI * 2);
+      this.waveT = rand(4.2, 6) + (set < 0.2 ? 3 : 0);
+      this.wave(1.7 * surf * (0.45 + 0.7 * set), s.waterPan);
     }
 
     // --- streams and waterfalls ----------------------------------------------
-    const flow = quiet ? 0 : s.flow * (under ? 0.8 : 1);
-    const st = this.bedSet('stream', 0.045 * flow, { pan: s.flowPan * 0.7, tc: 0.6 }, (into, bed) => {
+    // (a river moves even where its blocks are still)
+    const flow = quiet ? 0 : Math.max(s.flow * (under ? 0.8 : 1), !nether && s.label === 'river' ? 0.65 * s.water : 0);
+    const st = this.bedSet('stream', 0.055 * flow, { pan: (s.flow > 0.05 ? s.flowPan : s.waterPan) * 0.7, tc: 0.6 }, (into, bed) => {
       const src = this.loopSrc(this.white!, 1);
       for (const k of ['a', 'b', 'c']) {
         const bp = this.filt('bandpass', 800, 5);
@@ -1310,7 +1267,7 @@ export class AudioEngine extends Wildlife {
     if (st) {
       // burbling: the resonances wander every probe
       for (const k of ['a', 'b', 'c']) (st.x[k] as BiquadFilterNode).frequency.setTargetAtTime(rand(380, 1600), now, 0.12);
-      (st.x.fg as GainNode).gain.setTargetAtTime(flow > 0.5 ? (flow - 0.5) * 1.6 : 0, now, 0.8);
+      (st.x.fg as GainNode).gain.setTargetAtTime(Math.max(flow > 0.5 ? (flow - 0.5) * 1.2 : 0, flow * s.fall * 1.5), now, 0.8);
       if (chance(0.3 * flow)) {
         const e = this.open('amb', 0.5 * flow, { pan: s.flowPan * 0.7 });
         if (e) { this.bubbles(e, 1 + ((Math.random() * 2) | 0), 0.25, 0.05); this.seal(e); }
@@ -1329,7 +1286,7 @@ export class AudioEngine extends Wildlife {
       const e = this.open('amb', (SFX_GAIN.crackle ?? 1) * 0.35 * s.fire, { pan: s.firePan * 0.8 });
       if (e) { this.buildSfx(e, 'crackle'); this.seal(e); }
     }
-    this.bedSet('lava', quiet ? 0 : 0.05 * s.lava, { pan: s.lavaPan * 0.8, lp: 240, tc: 0.6 }, (into, bed) => {
+    this.bedSet('lava', quiet ? 0 : 0.05 * Math.max(s.lava, s.label === 'volcano' && !under ? 0.4 : 0), { pan: s.lavaPan * 0.8, lp: 240, tc: 0.6 }, (into, bed) => {
       const src = this.loopSrc(this.brown!, 0.6);
       src.connect(into);
       bed.srcs.push(src);
@@ -1341,18 +1298,35 @@ export class AudioEngine extends Wildlife {
 
     // --- caves: still air, and footsteps that echo by the size of the space ----
     const cave = under && s.enclosed > 0.5;
-    this.bedSet('caveAir', cave && !quiet ? 0.028 : 0, { lp: 130, tc: 2 }, (into, bed) => {
-      const src = this.loopSrc(this.brown!, 0.5);
-      src.connect(into);
-      bed.srcs.push(src);
-    });
     const room = clamp(s.room / 22, 0, 1);
+    const air = this.bedSet('caveAir', cave && !quiet ? 0.024 + 0.012 * room : 0, { lp: 320, tc: 2 }, (into, bed) => {
+      const src = this.loopSrc(this.brown!, 0.5);
+      const low = this.filt('lowpass', 130);
+      src.connect(low).connect(into);
+      // the hollow note of the chamber: a draught across an opening somewhere
+      const wind = this.loopSrc(this.pink!, 0.6);
+      const bp = this.filt('bandpass', 150, 9);
+      this.lfo(bed, 0.05, 14, bp.frequency);
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      wind.connect(bp).connect(g).connect(into);
+      bed.srcs.push(src, wind);
+      bed.nodes.push(low, bp);
+      bed.x.hollow = g;
+      bed.x.bp = bp;
+    });
+    if (air) {
+      (air.x.hollow as GainNode).gain.setTargetAtTime(2.4 * room * room, now, 2.5);
+      (air.x.bp as BiquadFilterNode).frequency.setTargetAtTime(210 - 100 * room, now, 3);
+    }
     if (this.echo) {
       this.echo.wet.gain.setTargetAtTime(cave ? 0.05 + 0.16 * room : 0, now, 1);
       this.echo.d.delayTime.setTargetAtTime(clamp(0.05 + s.room * 0.017, 0.06, 0.42), now, 1);
       this.echo.fb.gain.setTargetAtTime(cave ? 0.18 + 0.22 * room : 0, now, 1);
     }
     if (this.sfxVerb) this.sfxVerb.gain.setTargetAtTime(cave ? 0.1 + 0.3 * room : nether ? 0.2 : 0.035 + 0.04 * s.enclosed, now, 1.5);
+
+    this.habitat(s, this.time, wet ? s.intensity : 0, quiet);
 
     // --- villages: murmurs, a far bell --------------------------------------------
     if (s.villagers >= 2 && !nether) {
@@ -1425,20 +1399,6 @@ export class AudioEngine extends Wildlife {
   /** latest Nether biome weights (null outside the Nether) — flavours the cues */
   private netherW: Record<string, number> | null = null;
   private soulWindT = 0;
-
-  /** A slow sine LFO wired into `param` (depth in the param's units). */
-  private lfo(bed: Bed, rate: number, depth: number, param: AudioParam, type: OscillatorType = 'sine'): void {
-    const ctx = this.ctx!;
-    const o = ctx.createOscillator();
-    o.type = type;
-    o.frequency.value = rate;
-    const g = ctx.createGain();
-    g.gain.value = depth;
-    o.connect(g).connect(param);
-    o.start(ctx.currentTime + Math.random() * 0.5);
-    bed.srcs.push(o);
-    bed.nodes.push(g);
-  }
 
   /**
    * Steer the Nether ambience: `w` = biome weights (null = not in the Nether),

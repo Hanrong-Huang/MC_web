@@ -71,18 +71,41 @@ export abstract class Wildlife extends Foley {
     this.seal(e);
   }
 
-  /** A wave rolling in: a slow swell of low surf and a foamy wash as it breaks. */
+  /** A wave rolling in: it gathers low and far out, breaks across the shore
+   *  from one side to the other, and hisses back down the sand. */
   protected wave(k: number, pan: number): void {
-    const e = this.open('amb', k, { pan: clamp(pan * 0.6 + rand(-0.25, 0.25), -1, 1) });
+    const from = clamp(pan * 0.6 + rand(-0.35, 0.35), -1, 1);
+    const dur = rand(4, 6);
+    const e = this.open('amb', k, { pan: from });
+    if (e) {
+      this.nz(e, { dur, vol: 0.1, color: 'brown', type: 'lowpass', f: 260, f1: 900, attack: dur * 0.42 });
+      this.nz(e, { at: dur * 0.36, dur: dur * 0.5, vol: 0.04, color: 'pink', type: 'bandpass', f: 1500, f1: 600, q: 0.6, attack: 0.3 });
+      this.seal(e);
+    }
+    const b = this.open('amb', k, { pan: clamp(-from * 0.5, -1, 1) });
+    if (b) {
+      this.nz(b, { at: dur * 0.5, dur: dur * 0.62, vol: 0.022, color: 'pink', type: 'bandpass', f: 2100, f1: 3000, q: 0.7, attack: 0.7 });
+      this.nz(b, { at: dur * 0.45, dur: dur * 0.55, vol: 0.012, type: 'highpass', f: 2600, type2: 'lowpass', f2: 6500, curve: this.grains(30, 0.6, 1.2, 0.3) });
+      this.seal(b);
+    }
+  }
+
+  /** The deep answers itself: two or three long calls, bending, a long way off. */
+  protected whaleCall(): void {
+    const e = this.open('amb', rand(0.5, 1), { pan: rand(-0.8, 0.8), lp: 900 });
     if (!e) return;
-    const dur = rand(3.8, 5.5);
-    this.nz(e, { dur, vol: 0.09, color: 'brown', type: 'lowpass', f: 420, f1: 900, attack: dur * 0.45 });
-    this.nz(e, { at: dur * 0.38, dur: dur * 0.6, vol: 0.035, color: 'pink', type: 'bandpass', f: 1400, f1: 700, q: 0.6, attack: 0.25 });
-    this.nz(e, { at: dur * 0.42, dur: dur * 0.5, vol: 0.02, type: 'highpass', f: 2600, curve: this.grains(26, 0.6, 1.3, 0.35) });
+    const f = rand(95, 170);
+    let at = 0;
+    for (let i = 0; i < 2 + ((Math.random() * 2) | 0); i++) {
+      const d = rand(1.6, 3.4), up = pick([1.5, 0.75, 1.9, 0.62]);
+      this.vox(e, { at, dur: d, vol: 0.13, pitch: [f, f * (1 + (up - 1) * 0.3), f * up, f * up * 0.94], type: 'triangle', attack: d * 0.3, release: d * 0.45, formants: [[[300, 480, 360], 2, 1], [[720, 620], 4, 0.35]], vib: [3.2, 24], direct: 0.7 });
+      at += d + rand(0.5, 1.4);
+    }
     this.seal(e);
   }
 
-  /** Village life: a quiet overlapping murmur of voices, or a bell far off. */
+  /** Village life: a quiet overlapping murmur of voices, a bell far off, a
+   *  hammer, a hen, a broom; at night a door, a dog, a shutter. */
   protected villageCue(s: Scape): void {
     const day = this.env === 'day';
     if (day && chance(0.22)) {
@@ -97,7 +120,27 @@ export abstract class Wildlife extends Foley {
       this.seal(e);
       return;
     }
-    const e = this.open('amb', day ? 0.5 : 0.25, { pan: s.villagePan * 0.7 });
+    const side = clamp(s.villagePan * 0.6 + rand(-0.4, 0.4), -1, 1);
+    const r = Math.random();
+    if (r < 0.42) {
+      const e = this.open('amb', day ? 0.8 : 0.5, { pan: side, lp: rand(1800, 4200) });
+      if (!e) return;
+      if (day && r < 0.14) {
+        // someone at an anvil two lanes over
+        const n = 3 + ((Math.random() * 4) | 0), f = rand(980, 1250);
+        for (let i = 0; i < n; i++) { const at = i * 0.46 + (i % 2) * 0.1; this.tn(e, { at, dur: 0.5, f, vol: 0.03, attack: 0.001 }); this.tn(e, { at, dur: 0.22, f: f * 2.71, vol: 0.016, attack: 0.001 }); this.knock(e, at, 190, 0.05, 0.05); }
+      } else if (day && r < 0.28) {
+        // hens arguing about nothing
+        for (let i = 0; i < 4; i++) this.vox(e, { at: i * rand(0.15, 0.3), dur: 0.08, vol: 0.05, pitch: [620, 760, 590], type: 'square', attack: 0.006, release: 0.04, formants: [[[1000], 4, 1], [[2400], 6, 0.3]] });
+      } else if (day) {
+        for (let i = 0; i < 5; i++) this.nz(e, { at: i * 0.62, dur: 0.34, vol: 0.035, color: 'pink', type: 'bandpass', f: 1900, f1: 1300, q: 0.8, attack: 0.12 }); // a broom on a step
+      } else if (r < 0.2) {
+        for (let i = 0; i < 2; i++) this.vox(e, { at: i * 0.34, dur: 0.14, vol: 0.09, pitch: [330, 440, 270], attack: 0.006, release: 0.06, formants: [[[850], 4, 1], [[1700], 5, 0.5]], rough: [40, 60], breath: 0.2 });
+      } else { this.creak(e, 0, 0.4, 55, 80, 0.03); this.knock(e, 0.5, 190, 0.2, 0.12); }
+      this.seal(e);
+      return;
+    }
+    const e = this.open('amb', day ? 0.5 : 0.25, { pan: side, lp: 3500 });
     if (!e) return;
     let at = 0;
     const n = 2 + ((Math.random() * 3) | 0);
@@ -113,123 +156,11 @@ export abstract class Wildlife extends Foley {
     this.seal(e);
   }
 
-  /** One ambient gesture flavoured by environment and biome. */
-  protected atmosphereCue(env: AmbientEnv, biome?: string): void {
-    const r = Math.random();
-    if (env === 'cave') { this.caveCue(); return; }
-    if (env === 'nether') { this.netherCue(); return; }
-    if (env === 'night') {
-      if (biome === 'snow' || biome === 'taiga') { this.windGust(rand(3, 5), 0.07, true); return; }
-      if (biome === 'swamp' && r < 0.5) { this.frogCroak(); return; }
-      if (r < 0.45) this.crickets();
-      else if (r < 0.65) this.owlHoot();
-      else this.windGust(rand(3, 5), 0.05, true);
-      return;
-    }
-    // day: a living world, tinted by the terrain you're standing in
-    switch (biome) {
-      case 'snow': case 'taiga':
-        if (r < 0.65) this.windGust(rand(3, 5), 0.06, false);
-        else this.birdChirp('tit');
-        return;
-      case 'desert':
-        if (r < 0.75) this.windGust(rand(3, 6), 0.06, false);
-        else this.insectBuzz();
-        return;
-      case 'jungle':
-        if (r < 0.35) this.birdChirp('warble');
-        else if (r < 0.6) { this.birdChirp('trill'); this.birdChirp('tit', 0.4); }
-        else if (r < 0.8) this.birdChirp('tit');
-        else this.insectBuzz();
-        return;
-      case 'swamp':
-        if (r < 0.5) this.frogCroak();
-        else if (r < 0.8) this.insectBuzz();
-        else this.windGust(3, 0.04, true);
-        return;
-      case 'mountains':
-        if (r < 0.55) this.windGust(rand(3, 6), 0.065, false);
-        else this.birdChirp(r < 0.8 ? 'tit' : 'warble');
-        return;
-    }
-    if (r < 0.4) this.birdChirp('warble');
-    else if (r < 0.62) this.birdChirp('tit');
-    else if (r < 0.78) this.birdChirp('trill');
-    else if (r < 0.9) this.insectBuzz();
-    else this.windGust(rand(3, 5), 0.045, false);
-  }
-
-  /** Birdsong: a warbling phrase, a two-note "fee-bee" whistle, or a trill. */
-  protected birdChirp(kind: 'warble' | 'tit' | 'trill', at = 0): void {
-    const e = this.open('amb', rand(0.5, 1), { pan: rand(-0.8, 0.8) });
-    if (!e) return;
-    e.t += at;
-    if (kind === 'tit') {
-      const f = rand(3000, 3800);
-      const reps = 1 + ((Math.random() * 2) | 0);
-      for (let r = 0; r < reps; r++) {
-        this.tn(e, { at: r * 0.55, dur: 0.22, f, f1: f * 0.97, vol: 0.05, attack: 0.02 });
-        this.tn(e, { at: r * 0.55 + 0.26, dur: 0.2, f: f * 0.84, f1: f * 0.82, vol: 0.045, attack: 0.02 });
-      }
-    } else if (kind === 'trill') {
-      const f = rand(3800, 5000);
-      const n = 8 + ((Math.random() * 8) | 0);
-      for (let i = 0; i < n; i++) this.tn(e, { at: i * 0.045, dur: 0.035, f: f * (1 - i * 0.008), f1: f * 0.85, vol: 0.035, attack: 0.004 });
-    } else {
-      const n = 3 + ((Math.random() * 5) | 0);
-      let at2 = 0;
-      let base = rand(2200, 3300);
-      for (let i = 0; i < n; i++) {
-        const f = base * rand(0.85, 1.25);
-        this.tn(e, { at: at2, dur: rand(0.05, 0.12), f, f1: f * rand(0.75, 1.35), vol: 0.045, attack: 0.006 });
-        at2 += rand(0.07, 0.16);
-        base *= rand(0.95, 1.03);
-      }
-    }
-    this.seal(e);
-  }
-
-  /** Night crickets: pulse groups ("chirp-chirp-chirp") from a couple of spots. */
-  protected crickets(): void {
-    const e = this.open('amb', 1, { pan: rand(-0.7, 0.7) });
-    if (!e) return;
-    const f = rand(4200, 4900);
-    const groups = 3 + ((Math.random() * 4) | 0);
-    const gap = rand(0.35, 0.55);
-    for (let g = 0; g < groups; g++) {
-      for (let k = 0; k < 3; k++) this.tn(e, { at: g * gap + k * 0.035, dur: 0.028, f, vol: 0.05, attack: 0.004 });
-    }
-    this.seal(e);
-  }
-
-  /** A warm daytime insect buzz with a wing-beat flutter. */
-  protected insectBuzz(): void {
-    const e = this.open('amb', 1, { pan: rand(-0.8, 0.8) });
-    if (!e) return;
-    const dur = rand(0.8, 1.6);
-    this.vox(e, { dur, vol: 0.035, pitch: [rand(180, 240), rand(200, 260), rand(170, 230)], type: 'sawtooth', attack: dur * 0.3, release: dur * 0.4, formants: [[[2400], 3, 1], [[4200], 4, 0.5]], vib: [rand(3, 6), 60] });
-    this.seal(e);
-  }
-
-  /** A soft two-note owl hoot, low with gentle vibrato. */
-  protected owlHoot(): void {
-    const e = this.open('amb', 1, { pan: rand(-0.7, 0.7) });
-    if (!e) return;
-    const f = rand(340, 400);
-    this.vox(e, { dur: 0.35, vol: 0.05, pitch: [f, f * 1.03, f * 0.96], type: 'triangle', attack: 0.06, formants: [[[f * 1.2], 2, 1]], vib: [6, 10], direct: 1 });
-    this.vox(e, { at: 0.5, dur: 0.5, vol: 0.045, pitch: [f * 0.98, f, f * 0.9], type: 'triangle', attack: 0.08, formants: [[[f * 1.2], 2, 1]], vib: [6, 10], direct: 1 });
-    this.seal(e);
-  }
-
-  /** A low throaty frog croak — two quick rasps. */
-  protected frogCroak(): void {
-    const e = this.open('amb', 1, { pan: rand(-0.7, 0.7) });
-    if (!e) return;
-    const f = rand(95, 140);
-    for (const at of [0, 0.2]) {
-      this.vox(e, { at, dur: 0.14, vol: 0.16, pitch: [f, f * 0.85], attack: 0.01, formants: [[[600], 4, 1], [[1400], 5, 0.4]], rough: [25, 120], direct: 0.4 });
-    }
-    this.seal(e);
+  /** One gesture now and then where no creature sings: caves and the Nether.
+   *  (The surface has its own cast, see Habitat.ts.) */
+  protected atmosphereCue(env: AmbientEnv): void {
+    if (env === 'cave') this.caveCue();
+    else if (env === 'nether') this.netherCue();
   }
 
   /** Underground dread: moans, reversed swells, echoing drips, far rockfalls
