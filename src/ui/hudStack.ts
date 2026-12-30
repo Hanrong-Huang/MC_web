@@ -14,7 +14,6 @@ export function hudStack(root: HTMLElement, name: StackName): HTMLElement {
   if (!row) {
     row = el('div', '', root); row.id = 'hud-stacks';
     el('div', 'hud-side', row);
-    el('div', 'hud-gap', row);
     el('div', 'hud-mid', row);
     el('div', 'hud-end', row);
   }

@@ -1014,8 +1014,8 @@ html.touch-ui .chat-root:not(.open) .chat-line { width: fit-content; max-width: 
    pets, chat, pickups) and what is said in the middle (guide, hints, compass,
    captions, place names), with a held map at the end. Each takes the width it
    needs and they share when it is tight, so nothing here can lie on anything
-   else, whatever the language, the text or the screen. The gap (as wide as the
-   minimap at the other end) keeps the middle one centred while there is room. */
+   else, whatever the language, the text or the screen. The side is never narrower than
+   the minimap at the other end, which keeps the middle one centred. */
 html.touch-ui #app { --map-w: 0px; --stack-top: 56px; --end-w: 0px; }
 html.touch-ui #app:has(#explorer-map[style*="block"]) { --end-w: 150px; }
 html.touch-ui #app.has-minimap { --map-w: 108px; }
@@ -1024,8 +1024,7 @@ html.touch-ui #hud-stacks {
   display: flex; align-items: flex-start; pointer-events: none;
 }
 html.touch-ui #hud-stacks > div { display: flex; flex-direction: column; min-width: 0; }
-html.touch-ui #hud-stacks > .hud-side { flex: 0 2 auto; max-width: 480px; align-items: flex-start; gap: 4px; }
-html.touch-ui #hud-stacks > .hud-gap { flex: 0 1000 var(--map-w); }
+html.touch-ui #hud-stacks > .hud-side { flex: 0 2 auto; min-width: var(--map-w); max-width: 480px; align-items: flex-start; gap: 4px; }
 html.touch-ui #hud-stacks > .hud-mid { flex: 1 1 auto; min-width: min-content; align-items: center; gap: 6px; padding-left: 8px; }
 html.touch-ui #hud-stacks > .hud-end { flex: none; }
 html.touch-ui #hud-stacks > div > * { position: relative; inset: auto; transform: none; margin: 0; flex: none; max-width: 100%; }
@@ -1098,11 +1097,10 @@ html.touch-ui #app.has-minimap .world-info { top: calc(8px + var(--st)); right: 
   html.touch-ui #app.has-minimap .world-info { top: calc(116px + var(--st)); }
   /* what is said on top, the side and a held map beside each other under it, all above the thumbs */
   html.touch-ui #hud-stacks { right: calc(8px + var(--sr)); bottom: calc(256px + var(--sb)); display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; gap: 6px 0; }
-  html.touch-ui #hud-stacks > .hud-gap { display: none; }
   html.touch-ui #hud-stacks > .hud-mid { grid-area: 1 / 1 / 2 / 3; padding: 0; }
   html.touch-ui #hud-stacks > .hud-mid > * { max-width: min(440px, calc(100vw - 16px - var(--sl) - var(--sr))); }
   html.touch-ui #hud-stacks > .hud-end { grid-area: 2 / 2; }
-  html.touch-ui #hud-stacks > .hud-side { grid-area: 2 / 1; max-width: none; max-height: 100%; }
+  html.touch-ui #hud-stacks > .hud-side { grid-area: 2 / 1; min-width: 0; max-width: none; max-height: 100%; }
   html.touch-ui #hud-stacks #pickups { flex-flow: row wrap; }
   html.touch-ui #hud-stacks .hint-card { font-size: 14px; line-height: 1.35; }
   html.touch-ui #hud-stacks #explorer-map { width: min(236px, 52vw); }
