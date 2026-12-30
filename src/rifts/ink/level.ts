@@ -325,7 +325,9 @@ export class Ink extends Level {
     for (let i = this.drawn.length - 1; i >= 0; i--) {
       const c = this.drawn[i];
       if (!all && (c.t -= dt) > 0) { if (c.t < 1 && Math.random() < dt * 8) particles.add({ kind: P.DOT, x: c.x + Math.random(), y: c.y, z: 9.6, vx: 0, vy: -1, life: 0.6, size: 0.16, grow: 0.05, r: 0.02, g: 0.022, b: 0.03, a: 0.9, grav: 8, lit: LIT.SELF, outT: 0.2 }); continue; }
-      for (let q = 7; q <= 9; q++) if (this.run.world.getBlock(c.x, c.y, q) === K.SLATE) this.run.world.setBlock(c.x, c.y, q, 0);
+      // (something real stands there by now: that stays)
+      const u = Math.floor(uOf(c.x + 0.5)), kept = this.pieces.all.some((l) => { if (!l.real || l.gone || u < l.p.u0 || u > l.p.u1 || c.y < l.p.y0 || c.y > l.p.y1) return false; for (let i = 0; i < l.p.cells.length; i += 3) if (l.p.cells[i] === u && l.p.cells[i + 1] === c.y) return true; return false; });
+      if (!kept) for (let q = 7; q <= 9; q++) if (this.run.world.getBlock(c.x, c.y, q) === K.SLATE) this.run.world.setBlock(c.x, c.y, q, 0);
       this.drawn.splice(i, 1);
     }
   }
@@ -511,10 +513,11 @@ export class Ink extends Level {
       if (f.state === 'wait') {
         if (f.g.part !== this.leg || u < f.g.u || u > f.g.u1 + 6 || Math.abs(run.player.pos.y - f.g.y) > 9) continue;
         f.state = 'on'; f.wave = 0; f.t = 0; f.queue.length = 0;
+        for (const a of list) if (!a.dead && a.n.was === this.mark(f)) this.dismiss(a); // (those left over from last time: here they come anew)
       } else if (u < Math.min(f.g.u, f.g.u0) - AWAY || u > f.g.u1 + AWAY || Math.abs(run.player.pos.y - f.g.y) > AWAY) {
         // gone past it: it begins again for whoever comes back, and nobody of it stays behind to fill the scroll
         f.state = 'wait'; f.wave = -1; f.queue.length = 0;
-        for (const a of list) if (!a.dead && a.n.group === this.mark(f)) { if (this.afar(a)) this.dismiss(a); else a.n.group = -1; }
+        for (const a of list) if (!a.dead && a.n.group === this.mark(f)) { if (this.afar(a)) this.dismiss(a); else { a.n.group = -1; a.n.was = this.mark(f); } }
         continue;
       }
       const w = f.g.waves[f.wave];

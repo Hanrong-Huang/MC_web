@@ -235,9 +235,9 @@ export class Dragon implements RiftBoss {
   drink(dt: number, d: Drink): boolean {
     const b = this.body, p = this.run.player;
     if (!b || (this.state !== 'breath' && this.state !== 'coil')) return false;
-    const a = b.at, way = this.run.view.pointing, face = way ? way.x : -Math.sin(p.yaw);
+    const a = b.at;
     if (this.state === 'breath') {
-      if (face * (a[0] - p.pos.x) < 0 || !this.inJet()) return false;
+      if (!this.inJet()) return false; // (it is all round you: whichever way you point)
       this.sip += dt; this.sipped = 0.2;
       const was = this.got; this.got = Math.floor(this.sip / 0.32); if (this.got > was) d.gain();
       if (this.sip > CHOKE) { this.log.drunk++; this.choke(p.pos.x + this.hand * 3.4); }

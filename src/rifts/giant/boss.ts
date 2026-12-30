@@ -126,7 +126,10 @@ export class CatBoss implements RiftBoss {
     this.body.put(24, F, 57, Math.PI);
   }
   private solid(c: Crate, on: boolean): void { const w = this.run.world; for (let y = 0; y < 5; y++) for (let z = 0; z < 5; z++) for (let x = 0; x < 5; x++) w.setBlock(Math.floor(c.x - HALF) + x, F + y, Math.floor(c.z - HALF) + z, on ? G.PAPER : 0); }
+  /** is the player where it would stand? */
+  private inside(c: Crate): boolean { const p = this.run.player, r = HALF + p.box.w / 2 + 0.1; return Math.abs(p.pos.x - c.x) < r && Math.abs(p.pos.z - c.z) < r && p.pos.y < F + 5.1; }
   private stand(c: Crate): void {
+    if (this.inside(c)) { c.state = 'coming'; c.t = 0; c.yaw = Math.atan2(c.x - NEST.x, c.z - NEST.z); c.mesh.scale.set(1, 1, 1); return; } // (never around anybody: it comes down when they have gone)
     c.state = 'up'; c.t = 0; c.yaw = Math.atan2(c.x - NEST.x, c.z - NEST.z) + 0; // (its mouth to the middle)
     c.mesh.position.set(c.x, F, c.z); c.mesh.rotation.set(0, c.yaw, 0); c.mesh.scale.set(1, 1, 1);
     this.solid(c, true);
@@ -258,7 +261,7 @@ export class CatBoss implements RiftBoss {
         const T = 0.46, k = clamp01(this.t / T);
         w.reach = 1; w.jaw = 1; w.ears = 1;
         c.pos.x = this.from.x + (this.to.x - this.from.x) * k; c.pos.z = this.from.z + (this.to.z - this.from.z) * k; c.pos.y = F + Math.sin(k * Math.PI) * 2.6;
-        if (k > 0.4 && this.touch(2.6) && run.strike(5, this.from.x, this.from.z, 11, undefined, 'leap')) this.log.hits++;
+        if (k > 0.4 && this.touch(2.6) && this.sign && Math.hypot(p.pos.x - this.sign.x, p.pos.z - this.sign.z) < 2.9 && run.strike(5, this.from.x, this.from.z, 11, undefined, 'leap')) this.log.hits++;
         if (k < 1) break;
         c.pos.y = F; this.drop();
         if (this.crate) { this.stick(); break; }
@@ -275,7 +278,7 @@ export class CatBoss implements RiftBoss {
         if (this.t < 0.6) c.turn(c.toward(p.pos.x, p.pos.z), 3.4, dt);
         if (s) { s.x = c.pos.x + fx * 5.4; s.z = c.pos.z + fz * 5.4; s.k = k; }
         if (k >= 1 && s) {
-          if (Math.hypot(p.pos.x - s.x, p.pos.z - s.z) < 3.5 && p.pos.y < F + 2 && run.strike(4, c.pos.x, c.pos.z, 10, undefined, 'swipe')) this.log.hits++;
+          if (Math.hypot(p.pos.x - s.x, p.pos.z - s.z) < 3.4 && p.pos.y < F + 2 && run.strike(4, c.pos.x, c.pos.z, 10, undefined, 'swipe')) this.log.hits++;
           ring(s.x, F, s.z, 3.2); run.sfx('impact', { x: s.x, y: F, z: s.z, vol: 0.7 }); run.shake(0.25, 0.18); this.drop();
         }
         if (this.t > 1.5) this.rest(0.8);
@@ -305,7 +308,7 @@ export class CatBoss implements RiftBoss {
           const dx = h.x - p.pos.x, dz = h.z - p.pos.z, l = Math.hypot(dx, dz) || 1, front = -(Math.sin(c.yaw) * (p.pos.x - c.pos.x) + Math.cos(c.yaw) * (p.pos.z - c.pos.z)) / (d || 1);
           if (l < 17 && front > 0.1) {
             if (this.sizes.small) {
-              const q = 1 - Math.exp(-6 * dt); p.vel.x += (dx / l * 15 - p.vel.x) * q; p.vel.z += (dz / l * 15 - p.vel.z) * q; p.vel.y += ((h.y - p.pos.y) * 2.4 - p.vel.y) * q; p.clearFall(); p.driven = true;
+              const q = 1 - Math.exp(-6 * dt); p.vel.x += (dx / l * 15 - p.vel.x) * q; p.vel.z += (dz / l * 15 - p.vel.z) * q; p.vel.y += ((h.y - p.pos.y) * 2.4 - p.vel.y) * q; p.clearFall(); p.driven = true; p.drivenFar = Math.hypot(p.vel.x, p.vel.z) * dt + 0.01;
               if (l < 2.2 && (this.tick -= dt) <= 0) { this.tick = 0.7; if (run.strike(4, h.x, h.z, 16, undefined, 'inhale')) this.log.hits++; }
             } else { p.vel.x += dx / l * 7 * dt; p.vel.z += dz / l * 7 * dt; }
           }
@@ -322,7 +325,7 @@ export class CatBoss implements RiftBoss {
         shimmer(c.pos.x, F + 0.2, c.pos.z, 1.8, dt, 46);
         if (k >= 1) {
           this.enter('slam'); this.drop(); this.thud(7); run.shake(0.45, 0.3);
-          if (d < 7.4 && p.pos.y < F + 2) { if (this.sizes.small && d < 3.1) this.missed(); else if (run.strike(5, c.pos.x, c.pos.z, 13, undefined, 'rear')) this.log.hits++; }
+          if (d < 7 && p.pos.y < F + 2) { if (this.sizes.small && d < 3.1) this.missed(); else if (run.strike(5, c.pos.x, c.pos.z, 13, undefined, 'rear')) this.log.hits++; }
         }
         break;
       }
@@ -376,7 +379,7 @@ export class CatBoss implements RiftBoss {
   /** never the same twice running, and all of a stage's come round */
   private pick(): string {
     if (!this.bag.length) {
-      this.bag = [['swipe', 'tail', 'leap', 'swipe', 'leap'], ['inhale', 'rear', 'tail', 'rear', 'swipe'], ['both', 'leap', 'rear', 'both', 'leap']][Math.min(2, this.cogs)].slice();
+      this.bag = [['swipe', 'tail', 'leap', 'swipe', 'leap'], ['inhale', 'rear', 'tail', 'rear', 'swipe'], ['both', 'leap', 'swipe', 'both', 'leap']][Math.min(2, this.cogs)].slice();
       if (this.fresh) this.fresh = false; else for (let i = this.bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]]; }
       if (this.bag[0] === this.last) this.bag.push(this.bag.shift()!);
     }
@@ -396,7 +399,7 @@ export class CatBoss implements RiftBoss {
 
   /** Somebody of your size grew here: under the belly it loses its feet. */
   grown(): boolean {
-    if ((this.state !== 'rear' && this.state !== 'slam') || this.pd() > 3.1) return false;
+    if (this.cogs > 1 || (this.state !== 'rear' && this.state !== 'slam') || this.pd() > 3.1) return false;
     this.topple();
     return true;
   }
@@ -542,6 +545,7 @@ export class CatBoss implements RiftBoss {
       const p = this.run.player.pos, c = this.body.pos;
       if (Math.hypot(p.x - k.x, p.z - k.z) > 4.5 && Math.hypot(c.x - k.x, c.z - k.z) > 5.5) { k.state = 'coming'; k.t = 0; k.yaw = Math.atan2(k.x - NEST.x, k.z - NEST.z); }
     } else if (k.state === 'coming') { // another comes down from above
+      if (this.inside(k)) k.t = Math.min(k.t, 0.72); // (it hangs there while you stand under it)
       const q = clamp01(k.t / 1.1); k.mesh.scale.set(1, 1, 1); k.mesh.rotation.set(0, k.yaw + (1 - q) * 2, 0); k.mesh.position.set(k.x, F + 26 * (1 - q * q), k.z);
       if (q >= 1) { this.stand(k); this.run.sfx('topple', { x: k.x, y: F, z: k.z }); ring(k.x, F, k.z, 3); }
     }
