@@ -1267,7 +1267,11 @@ export class Game {
       const kinds: MobKind[] = this.world.dimension === 'nether'
         ? [] // (the Nether's cast is built from parts, there is nothing to bake)
         : ['pig', 'cow', 'sheep', 'chicken', 'zombie', 'skeleton', 'spider', 'creeper', 'rabbit', 'wolf', 'horse', 'cat', 'villager', 'bat', 'cod', 'squid', 'bee', 'fox'];
-      this.toBake = [...kinds, ...kinds, ...kinds.filter((k) => k === 'horse' || k === 'cat' || k === 'villager' || k === 'sheep')].reverse();
+      // the common ones first (twice: there are several coats), then the rest
+      const rest: MobKind[] = this.world.dimension === 'nether' ? [] : ['deer', 'duck', 'salmon', 'tropical_fish', 'goat', 'frog', 'turtle', 'dolphin', 'hedgehog', 'parrot', 'penguin',
+        'polar_bear', 'panda', 'red_panda', 'capybara', 'camel', 'jellyfish', 'glow_squid', 'slime', 'drowned', 'husk', 'stray', 'cave_spider', 'gloomlure', 'stone_guardian', 'shroomling', 'phantom'];
+      this.toBake = [...kinds, ...kinds, ...kinds.filter((k) => k === 'horse' || k === 'cat' || k === 'villager' || k === 'sheep'), ...rest,
+        ...rest.filter((k) => k === 'deer' || k === 'tropical_fish' || k === 'goat' || k === 'frog' || k === 'turtle' || k === 'parrot')].reverse();
     }
     for (; n > 0 && this.toBake.length; n--) {
       const kind = this.toBake.pop()!;
