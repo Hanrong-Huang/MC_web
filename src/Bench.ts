@@ -68,7 +68,7 @@ class Picture {
   constructor(r: Renderer, private s: UiSettings & { materials?: boolean }, private world: World) {
     this.r = r;
     this.smooth = this.r.smooth;
-    this.can = { materials: 'materials' in s, smooth: 'smooth' in r };
+    this.can = { materials: 'materials' in s, smooth: 'smooth' in r, smoothed: this.r.smooth !== false };
   }
 
   /** the lighter effects for phones are in use (null: this build has none) */

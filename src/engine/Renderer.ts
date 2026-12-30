@@ -257,6 +257,8 @@ export class Renderer {
     try { ui = JSON.parse(localStorage.getItem('voxelcraft.ui') ?? '{}') ?? {}; } catch { /* default */ }
     const fancy = ui.fancy !== false, post = ui.post ?? !coarse, materials = ui.materials ?? !coarse, shadows = ui.shadows ?? (coarse ? 0 : 2);
     const msaa = fancy && !post && !coarse && !navigator.webdriver;
+    // (on a phone's fine screen steps this small don't show; the pixels saved do)
+    this.smooth = !(coarse && window.devicePixelRatio >= 2.5);
     this.governor = this.newGovernor();
     patchLambert();
     // (an opaque canvas: THREE would ask for a see-through one, which the page

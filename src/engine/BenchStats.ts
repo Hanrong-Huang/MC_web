@@ -60,7 +60,7 @@ export interface Step {
   settle: number; count: number;
 }
 /** What this build can switch. */
-export interface Can { materials: boolean; smooth: boolean }
+export interface Can { materials: boolean; smooth: boolean; /** this device smooths edges unless told otherwise */ smoothed: boolean }
 
 const VIEW = 8;
 const SETTLE = 1, COUNT = 4;
@@ -68,15 +68,15 @@ const SETTLE = 1, COUNT = 4;
 /** Everything the test runs through, without what this build doesn't have. */
 export function steps(can: Can, farView: number): Step[] {
   const off: Look = { shadows: 0, post: false, materials: false, smooth: false, scale: 1, view: VIEW };
-  const all: Look = { shadows: 2, post: true, materials: true, smooth: true, scale: 1, view: VIEW };
+  const all: Look = { shadows: 2, post: true, materials: true, smooth: can.smoothed, scale: 1, view: VIEW };
   const step = (id: string, name: Msg, look: Look, settle = SETTLE, count = COUNT): Step => ({ id, name, look, settle, count });
   const list: (Step | false)[] = [
     step('off', m('Everything off'), off),
     step('shadows', m('Shadows only'), { ...off, shadows: 2 }),
-    step('light', m('Light effects only'), { ...off, post: true, smooth: true }),
+    step('light', m('Light effects only'), { ...off, post: true, smooth: can.smoothed }),
     can.materials && step('detail', m('Surface detail only'), { ...off, materials: true }),
     step('all', m('All on'), all),
-    can.smooth && step('rough', m('All on, no smoothing'), { ...all, smooth: false }),
+    can.smooth && step('edges', can.smoothed ? m('All on, no smoothing') : m('All on, smooth edges'), { ...all, smooth: !can.smoothed }),
     step('small', m('All on, 75% resolution'), { ...all, scale: 0.75 }),
     step('far', m('All on, far view'), { ...all, view: farView }),
     // (its first seconds go to finding the resolution)

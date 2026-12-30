@@ -13,6 +13,7 @@ const bench: Record<string, string> = {
   'Surface detail only': '只开材质细节',
   'All on': '全部开启',
   'All on, no smoothing': '全开，无抗锯齿',
+  'All on, smooth edges': '全开，加抗锯齿',
   'All on, 75% resolution': '全开，75%分辨率',
   'All on, far view': '全开，远视距',
   'All on, auto resolution': '全开，自动分辨率',
