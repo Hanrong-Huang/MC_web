@@ -117,7 +117,7 @@ export const lead = (i: Inst, v: number, o: LeadOpt = {}): Part => (d) => {
     // struck strings ring on, but a neighbour's step damps them, as a hand would
     const step = !!next && gap < t.d + 0.01 && Math.abs(next.m - t.m) <= 2;
     const len = sustained(i) ? t.d * (gap > t.d + 0.1 ? 0.95 : 1.01) : step && o.ring === undefined ? t.d + 0.12 : t.d * 1.3 + (o.ring ?? 0.6);
-    d.put(d.b0 + t.b, i, m, vv, len, { p: o.p ?? 0, s: t.slide ? -2 : undefined, loose: 0.6, top: true });
+    d.put(d.b0 + t.b, i, m, vv, len, { p: o.p ?? (i === 'piano' || i === 'felt' ? -0.2 : 0), s: t.slide ? -2 : undefined, loose: 0.6, top: true });
     if (o.harm && t.d >= 1) {
       const h = chordAt(d.harm, t.b);
       let best = 0;

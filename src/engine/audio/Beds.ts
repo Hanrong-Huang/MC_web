@@ -107,7 +107,7 @@ export abstract class Beds extends Wildlife {
     const have = this.loops.get(name);
     if (have) return have;
     const ctx = this.ctx!;
-    const sr = Math.min(ctx.sampleRate, 32000);
+    const sr = 16000; // (all of it sits below 5 kHz; a low rate keeps the baking to a few ms)
     const n = Math.floor(sr * secs), fold = Math.floor(sr * 0.4);
     const buf = ctx.createBuffer(channels, n, sr);
     for (let ch = 0; ch < channels; ch++) {

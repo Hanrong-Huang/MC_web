@@ -440,17 +440,17 @@ export abstract class Habitat extends Beds {
       }
       // a soft continuous trill far behind them
       let ph = 0;
-      for (let i = 0; i < len; i++) { ph += (2 * Math.PI * (3150 + 12 * Math.sin((i / sr) * 1.9 + ch))) / sr; d[i] += Math.sin(ph) * 0.035 * (0.5 + 0.5 * Math.sin((2 * Math.PI * 23 * i) / sr)); }
+      for (let i = 0; i < len; i++) { ph += (2 * Math.PI * (3150 + 12 * Math.sin((i / sr) * 1.9 + ch))) / sr; d[i] += Math.sin(ph) * 0.014 * (0.5 + 0.5 * Math.sin((2 * Math.PI * 23 * i) / sr)); }
     });
   }
 
   /** Cicadas in the heat: a rasping band that swells tree by tree. */
   private cicadaTrees(): AudioBuffer {
-    return this.loop('cicadas', 8, 2, (d, sr) => {
+    return this.loop('cicadas', 6, 2, (d, sr) => {
       const len = d.length;
-      for (let k = 0; k < 4; k++) {
-        const f = 3300 + Math.random() * 1500, r = 0.985, c1 = 2 * r * Math.cos((2 * Math.PI * f) / sr), c2 = -r * r;
-        const rate = 88 + Math.random() * 60, swell = (2 * Math.PI * (1 + ((Math.random() * 2) | 0))) / (8 * sr), ph = Math.random() * 6.28, far = 0.4 + Math.random() * 0.6;
+      for (let k = 0; k < 3; k++) {
+        const f = 3300 + Math.random() * 1500, r = 0.972, c1 = 2 * r * Math.cos((2 * Math.PI * f) / sr), c2 = -r * r;
+        const rate = 88 + Math.random() * 60, swell = (2 * Math.PI * (1 + ((Math.random() * 2) | 0))) / (6 * sr), ph = Math.random() * 6.28, far = 0.4 + Math.random() * 0.6;
         let y1 = 0, y2 = 0;
         for (let i = 0; i < len; i++) {
           const am = Math.max(0, Math.sin((2 * Math.PI * rate * i) / sr));

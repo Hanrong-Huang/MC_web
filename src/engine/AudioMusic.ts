@@ -126,10 +126,10 @@ export function suits(id: string, env: MusicEnv, biome: MusicBiomeKey | undefine
 /** Level trims in dB, from offline loudness measurements: written pieces land
  *  at about -31 LUFS at the default volume, the dark ones a little under. */
 const LEVEL: Record<string, number> = {
-  above: 4.3, amber: 4.2, bamboo: 5.9, blue: 5.4, canopy: 3.9, clouds: 6.4, dawn: 6.0, embers: 5.1, geode: 5.2, grass: 4.1,
-  grove: 3.5, gutters: 5.3, hollow: 7.5, home: 1.5, karst: 5.4, lamps: 4.1, lightless: 5.8, marsh: 5.5, mirage: 3.9, moth: 4.3,
-  'nether:basalt': 5.5, 'nether:crimson': 7.4, 'nether:soul': 6.8, 'nether:warped': 6.4, 'nether:wastes': 4.6, petals: 5.3,
-  rain: 4.3, snow: 6.5, spore: 3.8, stars: 4.9, tide: 3.1, tinker: 4.1, village: 4.4, wander: 3.4, whale: 4.9,
+  above: 4.2, amber: 2.8, bamboo: 6.7, blue: 4.8, canopy: 3.2, clouds: 5.3, dawn: 4.0, embers: 4.6, geode: 4.7, grass: 1.6,
+  grove: 3.5, gutters: 3.8, hollow: 7.0, home: 1.3, karst: 5.7, lamps: 3.0, lightless: 5.4, marsh: 5.8, mirage: 4.4, moth: 4.5,
+  'nether:basalt': 5.1, 'nether:crimson': 6.2, 'nether:soul': 6.9, 'nether:warped': 5.8, 'nether:wastes': 5.0, petals: 3.5,
+  rain: 3.4, snow: 4.7, spore: 3.7, stars: 4.0, tide: 1.1, tinker: 4.0, village: 3.2, wander: 2.5, whale: 4.6,
 };
 
 /** Choose and perform a piece for the mood. Deterministic for a given seed. */
