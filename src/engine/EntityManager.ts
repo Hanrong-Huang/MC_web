@@ -4591,8 +4591,13 @@ export class EntityManager {
     return e.angryT > 0 || (MOB_STATS[e.kind as MobKind].hostile && e.kind !== 'piglin' && e.kind !== 'zombified_piglin');
   }
 
+  /** Is one coming at you that you can see? */
   foeNear(at: Vec3, r: number): boolean {
-    return this.mobList.some((e) => !e.dead && e.state === 'chase' && Math.abs(e.pos.x - at.x) < r && Math.abs(e.pos.z - at.z) < r && Math.abs(e.pos.y - at.y) < 4 && this.isFoe(e));
+    return this.mobList.some((e) => {
+      if (e.dead || e.state !== 'chase' || !this.isFoe(e)) return false;
+      const x = e.pos.x - at.x, y = e.pos.y + e.box.h * 0.8 - at.y - 1.6, z = e.pos.z - at.z, l = Math.hypot(x, y, z);
+      return l < r && l > 0.1 && !this.world.raycast(at.x, at.y + 1.6, at.z, x / l, y / l, z / l, l);
+    });
   }
 
   /** `grow` widens the bodies (for a near miss), `ok` says which count. */
