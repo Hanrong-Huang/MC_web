@@ -596,6 +596,15 @@ export class Player {
     this.blockT = this.blocking ? this.blockT + dt : 0;
     this.scoping = useHeld && heldNow === I.SPYGLASS;
 
+    // the land here isn't loaded yet (a fast glide on a slow phone): hang on
+    // for it rather than fall through a world that isn't there
+    if (!world.getChunk(Math.floor(this.pos.x / 16), Math.floor(this.pos.z / 16))?.ready && !this.dead) {
+      input.takeRightClick();
+      this.target = null;
+      this.cancelBreaking();
+      return;
+    }
+
     // riding a horse: the horse is driven instead of the player's own body
     if (this.riding) { input.takeRightClick(); this.updateRiding(dt); return; }
 

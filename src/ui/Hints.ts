@@ -1,0 +1,102 @@
+// First-hour hints: one short line at the top of the screen, at the moment it
+// helps, each shown once. They name the keys (or gestures) of whatever you are
+// playing with, never block anything, step aside for menus and the touch
+// guide, and can be switched off (and brought back) in Options > Interface.
+
+import { bindingFor, keyLabel } from '../engine/Keybinds';
+import { el } from './dom';
+import { touchUI } from './TouchControls';
+
+/** What the hints look at, sampled about twice a second. */
+export interface HintView {
+  playing: boolean; survival: boolean; nether: boolean;
+  /** seconds played since the world opened, and time of day (0 sunrise, 0.5 sunset) */
+  t: number; dayTime: number; day: number;
+  logs: number; planks: number; table: number; pick: boolean; stone: number; torch: number; food: boolean; ore: boolean; furnace: number; bed: boolean;
+  hunger: number; hp: number;
+  /** digging something the tool in hand gets nothing from */
+  wrongTool: string;
+  riding: string; bobber: boolean; bite: boolean; swimmingLow: boolean;
+  /** was here before (a saved world): skip the very first steps */
+  veteran: boolean; tableNear: boolean; died: boolean; gliderWorn: boolean; pets: boolean;
+}
+
+const KEY = 'voxelcraft-hints';
+interface Hint { id: string; when: (v: HintView) => boolean; text: (touch: boolean) => string; until?: (v: HintView) => boolean; hold?: number }
+
+const k = (a: Parameters<typeof bindingFor>[0]): string => keyLabel(bindingFor(a));
+
+const HINTS: Hint[] = [
+  { id: 'bite', when: (v) => v.bite, until: (v) => !v.bobber, hold: 2.5, text: (t) => `A bite! ${t ? 'Tap' : 'Right-click'} now to reel it in.` },
+  { id: 'air', when: (v) => v.swimmingLow, hold: 5, text: (t) => `You are running out of air. Hold ${t ? 'the jump button' : k('jump')} to swim up.` },
+  { id: 'ride-boat', when: (v) => v.riding === 'boat', hold: 7, text: (t) => (t ? 'Push the stick forward to row and sideways to steer. The sneak button gets you out.' : `${k('forward')} rows, ${k('left')} and ${k('right')} steer, ${k('sneak')} gets you out.`) },
+  { id: 'ride-buck', when: (v) => v.riding === 'horse', hold: 7, text: () => 'A wild horse may throw you. Keep getting on until hearts appear, then it is yours to saddle.' },
+  { id: 'fish', when: (v) => v.bobber, until: (v) => !v.bobber || v.bite, hold: 9, text: (t) => `Watch the float. When it dips under, ${t ? 'tap' : 'right-click'} to reel in.` },
+  { id: 'wrong-tool', when: (v) => !!v.wrongTool, hold: 5, text: () => 'This block needs a better pickaxe. It will break, but give you nothing.' },
+  { id: 'wood', when: (v) => v.survival && !v.veteran && v.t > 3 && v.logs + v.planks + v.table === 0 && !v.pick, until: (v) => v.logs > 0, hold: 20, text: (t) => `Find a tree. ${t ? 'Hold your finger on' : 'Look at'} its trunk${t ? '' : ' and hold the left button'} to chop wood.` },
+  { id: 'planks', when: (v) => v.survival && !v.veteran && v.logs >= 2 && v.planks === 0 && v.table === 0 && !v.pick, until: (v) => v.planks > 0 || v.table > 0, hold: 16, text: (t) => `${t ? 'Tap the bag' : `Press ${k('inventory')}`} and turn logs into planks, then four planks into a crafting table.` },
+  { id: 'table', when: (v) => v.survival && !v.veteran && v.table > 0 && !v.pick, until: (v) => v.table === 0 || v.pick, hold: 14, text: (t) => `Hold the crafting table and ${t ? 'tap' : 'right-click'} the ground to place it. ${t ? 'Tap' : 'Right-click'} it to make a wooden pickaxe.` },
+  { id: 'stone', when: (v) => v.survival && !v.veteran && v.pick && v.stone < 3, until: (v) => v.stone >= 3, hold: 12, text: () => 'With a pickaxe you can dig stone for better tools. Black dots in the rock are coal, for torches.' },
+  { id: 'dusk', when: (v) => v.survival && !v.nether && v.day <= 2 && v.dayTime > 0.44 && v.dayTime < 0.56 && !v.bed, hold: 12, text: () => 'Night is coming, and monsters with it. Shut yourself in, and light torches: they keep monsters from appearing.' },
+  { id: 'eat', when: (v) => v.survival && v.food && v.hunger <= 14, until: (v) => v.hunger > 14, hold: 10, text: (t) => `You are getting hungry. Hold food in your hand and ${t ? 'press and hold on the screen' : 'hold the right button'} until it is eaten.` },
+  { id: 'starving', when: (v) => v.survival && !v.food && v.hunger <= 8, hold: 10, text: () => 'You need food. Hunt animals, pick berries, fish, or look for apples in oak leaves. A full bar also heals you.' },
+  { id: 'furnace', when: (v) => v.survival && v.ore && v.furnace === 0, until: (v) => v.furnace > 0, hold: 10, text: () => 'Raw ore has to be smelted. Eight cobblestone make a furnace; coal, logs or planks fire it.' },
+  { id: 'died', when: (v) => v.died, hold: 10, text: () => 'Your things lie where you fell and vanish five minutes after you get near. A bed sets where you wake up.' },
+  { id: 'glide', when: (v) => v.gliderWorn, hold: 8, text: (t) => `Jump off something high and ${t ? 'tap jump' : `press ${k('jump')}`} again while falling to spread the glider.` },
+  { id: 'pet', when: (v) => v.pets, hold: 8, text: (t) => `${t ? 'Tap' : 'Right-click'} your companion to make it stay or follow. Its favourite food heals it.` },
+  { id: 'creative', when: (v) => !v.survival && v.playing && v.t > 2, hold: 9, text: (t) => (t ? 'Tap jump twice to fly. The bag holds every block there is.' : `Press ${k('jump')} twice to fly. ${k('inventory')} opens every block there is.`) },
+];
+
+export function forgetHints(): void { try { localStorage.removeItem(KEY); } catch { /* storage blocked */ } }
+
+export class Hints {
+  private box: HTMLElement;
+  private seen: Set<string>;
+  private cur: Hint | null = null;
+  private left = 0;
+  private rest = 0;
+  private off = false;
+
+  constructor(root: HTMLElement) {
+    this.box = el('div', 'hint-card mc-panel hidden', root);
+    this.box.setAttribute('role', 'status');
+    this.seen = this.load();
+  }
+
+  private load(): Set<string> {
+    let s: unknown = [];
+    try { s = JSON.parse(localStorage.getItem(KEY) ?? '[]'); } catch { /* storage blocked */ }
+    return new Set(Array.isArray(s) ? s as string[] : []);
+  }
+
+  get showing(): string { return this.cur?.id ?? ''; }
+
+  update(dt: number, on: boolean, busy: boolean, v: HintView): void {
+    if (!on || !v.playing) { this.box.classList.add('hidden'); if (!on) { this.cur = null; this.off = true; } return; }
+    if (this.off) { this.off = false; this.seen = this.load(); } // switched back on: start over
+    if (this.cur) {
+      this.box.classList.remove('hidden');
+      this.left -= dt;
+      const done = this.cur.until?.(v);
+      const urgent = this.cur.id !== 'bite' && v.bite && !this.seen.has('bite');
+      if (this.left > 0 && !done && !urgent) return;
+      this.box.classList.add('hidden');
+      this.cur = null;
+      this.rest = done || urgent ? 0.6 : 3;
+      return;
+    }
+    this.rest -= dt;
+    if (this.rest > 0 || busy) return;
+    const h = HINTS.find((x) => !this.seen.has(x.id) && x.when(v));
+    if (!h) return;
+    this.cur = h;
+    this.left = h.hold ?? 8;
+    this.seen.add(h.id);
+    try { localStorage.setItem(KEY, JSON.stringify([...this.seen])); } catch { /* storage blocked */ }
+    this.box.textContent = h.text(touchUI());
+    this.box.classList.remove('hidden');
+    this.box.style.animation = 'none'; void this.box.offsetWidth; this.box.style.animation = '';
+  }
+
+  dispose(): void { this.box.remove(); }
+}

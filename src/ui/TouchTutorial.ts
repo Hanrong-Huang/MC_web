@@ -73,6 +73,9 @@ export class TouchTutorial {
     if (++this.i >= this.list.length) this.end(); else this.render();
   }
 
+  /** still on screen? */
+  get active(): boolean { return this.box.isConnected; }
+
   end(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;

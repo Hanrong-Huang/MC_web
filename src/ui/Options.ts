@@ -2,6 +2,7 @@
 // of tabs (Video, Sound, Interface, Controls, Touch) beside a list of rows,
 // each with a name, a line saying what it does, and its control.
 
+import { forgetHints } from './Hints';
 import type { AudioEngine } from '../engine/Audio';
 import { getControls, setControls, ControlSettings } from '../engine/ControlsSettings';
 import { ACTIONS, Action, RESERVED, bindingFor, keyLabel, keySettings, normalizeCode, resetBindings, setBinding, setSneakToggle } from '../engine/Keybinds';
@@ -172,6 +173,7 @@ export class OptionsScreen {
     this.toggle('Show Coordinates', 'Your position beside the world info.', ...this.ui('coords'));
     this.toggle('Biome Names', 'A title when you walk into a new biome.', ...this.ui('biomes'));
     this.toggle('Pickup Notes', 'Lists what you just picked up.', ...this.ui('pickups'));
+    this.toggle('Hints', 'Short tips the first time they help. Off and on again shows them all once more.', ...this.ui('hints', () => { if (this.host.settings.hints) forgetHints(); }));
     this.toggle('Show FPS', 'Frames per second in the corner.', ...this.ui('fps'));
   }
 

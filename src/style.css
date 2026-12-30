@@ -420,7 +420,7 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 @keyframes toastin { from { transform: translateX(-50%) translateY(10px) scale(0.94); } }
 
 /* F1: hide the HUD (keeps menus working) */
-#app.hud-off :is(#hud, #screen-shade, #pet-strip, #toast, .adv-toast, #effect-list, #attack-meter) { opacity: 0 !important; transition: none; }
+#app.hud-off :is(#hud, #screen-shade, #pet-strip, #toast, .hint-card, .adv-toast, #effect-list, #attack-meter) { opacity: 0 !important; transition: none; }
 
 /* ---------- full-screen overlays ---------- */
 
@@ -871,6 +871,11 @@ html.touch-ui .hotbar-more:active { border-image-source: var(--f-touch-dn); }
 .tg-pips { display: flex; gap: 5px; margin: 0 auto; } .tg-pips i { width: 8px; height: 8px; background: var(--wood-0); } .tg-pips i.on { background: var(--amber); }
 .guide-mark { animation: guidemark 0.8s ease-in-out infinite alternate !important; }
 @keyframes guidemark { from { filter: brightness(1); } to { filter: brightness(1.5) drop-shadow(0 0 6px var(--amber)); } }
+
+/* first-hour hints */
+.hint-card { position: absolute; left: 50%; top: calc(14px + var(--st)); transform: translateX(-50%); width: max-content; max-width: min(440px, calc(100vw - 260px)); pointer-events: none; padding: 2px 8px; font-size: 14px; line-height: 1.4; text-align: center; z-index: 40; animation: guidein 0.3s cubic-bezier(.3,1.4,.5,1) both; }
+.hint-card.hidden { display: none; }
+.touch-ui .hint-card { top: calc(52px + var(--st)); }
 
 /* layout editor */
 #layout-editor { position: absolute; inset: 0; z-index: 70; background: rgba(16,11,8,0.55) repeating-conic-gradient(rgba(255,236,205,0.03) 0 25%, transparent 0 50%) 0 0 / 32px 32px; touch-action: none; }

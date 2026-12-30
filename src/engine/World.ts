@@ -105,6 +105,8 @@ const FLUID_WASHABLE = new Set<number>([
   B.TORCH, B.SOUL_TORCH, B.REDSTONE_TORCH, B.REDSTONE_TORCH_OFF, B.REDSTONE_WIRE,
 ]);
 
+const WILD_LIGHTS = new Set<number>([B.LAVA, B.FIRE, B.MAGMA, B.PORTAL, B.GLOW_LICHEN, B.GLOW_BERRY_VINES, B.AMETHYST_CLUSTER, B.SEA_PICKLE]);
+
 export class World {
   readonly generator: WorldGenerator;
   readonly seed: number;
@@ -365,7 +367,7 @@ export class World {
     return false;
   }
 
-  /** Is any torch within `r` blocks (used to gate cave mob spawns)? */
+  /** Is any torch or lamp within `r` blocks (monsters don't appear there)? */
   anyTorchNear(wx: number, wy: number, wz: number, r: number): boolean {
     const cx = Math.floor(wx / CX), cz = Math.floor(wz / CZ);
     const r2 = r * r;
@@ -373,12 +375,15 @@ export class World {
       for (let dx = -1; dx <= 1; dx++) {
         const c = this.chunks.get(chunkKey(cx + dx, cz + dz));
         if (!c) continue;
-        for (const idx of c.torches) {
-          const tx = c.cx * CX + (idx & 15);
-          const tz = c.cz * CZ + ((idx >> 4) & 15);
-          const ty = idx >> 8;
-          const d = (tx - wx) ** 2 + (ty - wy) ** 2 + (tz - wz) ** 2;
-          if (d <= r2) return true;
+        for (const set of [c.torches, c.glowers]) {
+          for (const idx of set) {
+            const tx = c.cx * CX + (idx & 15);
+            const tz = c.cz * CZ + ((idx >> 4) & 15);
+            const ty = idx >> 8;
+            const d = (tx - wx) ** 2 + (ty - wy) ** 2 + (tz - wz) ** 2;
+            // lamps count like torches; wild light (lava, fire, glowing plants) doesn't
+            if (d <= r2 && (set === c.torches || !WILD_LIGHTS.has(c.data[idx]))) return true;
+          }
         }
       }
     }

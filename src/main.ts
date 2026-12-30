@@ -19,6 +19,7 @@ import { TouchTutorial, tutorialSeen } from './ui/TouchTutorial';
 import { showProblem, webglProblem } from './ui/Problem';
 import { HUD, ContainerView, recordWorldMeta, readWorldMeta } from './ui/HUD';
 import { StatusHUD } from './ui/StatusHUD';
+import { Hints } from './ui/Hints';
 import type { LoadColumn } from './ui/LoadingScreen';
 import { SaveDB, SaveState, ChestSave, FurnaceSave, exportWorld, importWorld } from './engine/Persistence';
 import type { BlockEntitySave, SlotData } from './engine/Persistence';
@@ -30,7 +31,7 @@ import type { GeoArrays, MeshDoor, MeshRedstone } from './engine/Mesher';
 import { chunkGeometryFromArrays } from './engine/Renderer';
 import type { MeshJob, MeshChunkSnap } from './engine/mesh-worker';
 import { chunkKey, CX, CY, CZ } from './engine/Chunk';
-import { B, I, GRAVITY_BLOCKS, FLOOR_BLOCKS, SELF_STACKING, HANGING_PLANTS, def, hasDef, isSolid, mobLabel, CAPTURABLE, ID_LIMIT } from './engine/Blocks';
+import { B, I, GRAVITY_BLOCKS, FLOOR_BLOCKS, SELF_STACKING, HANGING_PLANTS, def, hasDef, isSolid, mobLabel, CAPTURABLE, ID_LIMIT, canHarvest } from './engine/Blocks';
 import { SHAPED, META_BLOCKS, FENCE_IDS, GATE_IDS, VINE_BLOCKS, vineDrops, shapeBoxes, connectsTo, enchantLabel, isWet, plantSupported } from './engine/Blocks';
 import { tickWidePlant, boneMealWide, WIDE_LOOT } from './engine/WideWorld';
 import { DOOR_LOWERS, DOOR_UPPERS, doorItemFor, RAIL_IDS } from './engine/Blocks';
@@ -128,6 +129,7 @@ class Game {
   private sleepBed: { cx: number; cz: number; y: number; yaw: number } | null = null;
   private sleepT = 0;
   private sleepSkipped = false;
+  private sleepHp = 20;
   private camBob = 0;
   private lastSelected = -1;
   private lastHeldId = -1;
@@ -156,6 +158,12 @@ class Game {
   private ambientPT = 0;
   /** golden hearts, effect badges, attack meter, spyglass vignette */
   private status: StatusHUD;
+  private hints: Hints;
+  private hintT = 0;
+  /** seconds since this world was opened */
+  private worldT = 0;
+  private veteran = false;
+  private diedNow = false;
   private wasScoping = false;
   /** spreading fires (flint & steel, lightning) */
   private fire!: FireSystem;
@@ -207,6 +215,8 @@ class Game {
     this.audio = app.audio;
     this.atlas = app.atlas;
     this.status = new StatusHUD(app.root);
+    this.hints = new Hints(app.root);
+    this.veteran = !!save;
     this.mapOverlay = new MapOverlay(app.root, app.atlas);
 
     const seed = save ? save.seed : fresh!.seed;
@@ -238,7 +248,7 @@ class Game {
     this.entities.setPlayer(this.player);
     waterFX.attach(this.renderer.scene, this.world, this.audio);
     this.entities.onKill = (kind) => {
-      if (['zombie', 'skeleton', 'spider', 'creeper'].includes(kind) || CAPTURABLE.has(kind)) this.adv.unlock('kill_mob');
+      if (CAPTURABLE.has(kind)) this.adv.unlock('kill_mob'); // every monster
       this.lastKilledKind = kind;
     };
     this.xpOrbs = new ExperienceOrbs(this.renderer.scene, this.world);
@@ -361,6 +371,8 @@ class Game {
         this.supportQueue.add(`${x},${y},${z - 1}`);
         this.supportQueue.add(`${x},${y - 1},${z}`); // hanging lanterns
       }
+      // half a door or half a bed never stays behind (explosions, fire, pistons)
+      if (_oldId !== newId) this.removeOtherHalf(x, y, z, _oldId, newId);
       // a shaped block's facing/state entry goes with it (explosions, pistons, fire ...)
       if (_oldId !== newId && META_BLOCKS.has(_oldId)) this.world.bedFacings.delete(`${x},${y},${z}`);
       if (GATE_IDS.has(_oldId) && _oldId !== newId) this.world.doorStates.delete(`${x},${y},${z}`);
@@ -402,7 +414,7 @@ class Game {
       containerLocked: (x, y, z) =>
         this.sync?.isContainerProtected(this.world.dimension, `${x},${y},${z}`) ?? false,
       onBreak: (id) => {
-        if (id === B.LOG || id === B.BIRCH_LOG || id === B.SPRUCE_LOG) this.adv.unlock('punch_wood');
+        if (/_(log|stem)$/.test(def(id).name)) this.adv.unlock('punch_wood');
         if (id === B.DIAMOND_ORE) this.adv.unlock('diamonds');
       },
       onPlantSeed: () => this.adv.unlock('farm'),
@@ -500,7 +512,9 @@ class Game {
       for (const [k, v] of Object.entries(save.redstoneStatesNether ?? {})) ne.redstoneStates.set(k, v as any);
       for (const [k, v] of Object.entries(save.pistonFacingsNether ?? {})) ne.pistonFacings.set(k, v as number);
 
-      if (save.dimension === 'nether') {
+      // left the game from the death screen: wake up as if "Respawn" had been pressed
+      const fell = this.player.hp <= 0;
+      if (save.dimension === 'nether' && !fell) {
         this.world.dimension = 'nether';
         this.world.generator.dimension = 'nether';
         this.world.savedChunks = ne.savedChunks;
@@ -515,6 +529,7 @@ class Game {
         this.world.pistonFacings = ne.pistonFacings;
         this.world.redstoneBlocks = ne.redstoneBlocks;
       }
+      if (fell) this.player.respawn({ ...(this.spawnPoint ?? this.world.generator.findSpawn()) });
       // restore known village dwelling spots so villagers repopulate on revisit
       if (save.villageSpawns) this.world.generator.villageSpawns = save.villageSpawns.map((s) => ({ ...s }));
       // captured pets come back with the player (wild mobs respawn naturally)
@@ -1731,6 +1746,7 @@ class Game {
     this.sleepBed = bed;
     this.sleepT = 0;
     this.sleepSkipped = false;
+    this.sleepHp = this.player.hp;
     this.input.exitLock();
     this.player.vel.x = 0; this.player.vel.z = 0;
     this.audio.play('click');
@@ -1761,6 +1777,8 @@ class Game {
     this.sleepT += dt;
     const t = this.sleepT;
     this.player.vel.x = 0; this.player.vel.z = 0;
+    if (this.player.hp < this.sleepHp) { this.leaveBed(); this.hud.toast('Something hurt you awake'); return; }
+    this.sleepHp = this.player.hp;
     if (t < 1.2) {
       this.hud.setSleepFade(0);
       return;
@@ -1777,6 +1795,7 @@ class Game {
     }
     if (!this.sleepSkipped) {
       this.sleepSkipped = true;
+      if (this.dayTime > 0.001) this.worldDays++; // the next morning is a new day
       this.dayTime = 0.0;       // sunrise
       this.nightsAwake = 0;     // sleeping clears phantom insomnia
       this.wasNight = false;
@@ -1955,6 +1974,8 @@ class Game {
     // Return the cursor and crafting-grid stacks before the inventory spills.
     // This also closes any chest/furnace overlay left open during an attack.
     if (this.state === 'container') this.dismissContainer(false);
+    if (this.state === 'sleeping') this.leaveBed();
+    this.diedNow = true;
     const deathPos = { ...this.player.pos };
     this.dropPlayerInventory(deathPos);
     // experience spills out as orbs; the recovery compass remembers the spot
@@ -2010,6 +2031,23 @@ class Game {
       this.player.lastDamageCause,
       deathPos,
     );
+  }
+
+  private removeOtherHalf(x: number, y: number, z: number, was: number, now: number): void {
+    const w = this.world;
+    if (DOOR_LOWERS.has(was) || DOOR_UPPERS.has(was)) {
+      if (DOOR_LOWERS.has(now) || DOOR_UPPERS.has(now)) return;
+      const low = DOOR_LOWERS.has(was), oy = low ? y + 1 : y - 1;
+      w.doorStates.delete(`${x},${low ? y : oy},${z}`);
+      if ((low ? DOOR_UPPERS : DOOR_LOWERS).has(w.getBlock(x, oy, z))) w.setBlock(x, oy, z, B.AIR);
+    } else if ((was === B.BED || was === B.BED_HEAD) && now !== B.BED && now !== B.BED_HEAD) {
+      const facing = w.bedFacings.get(`${x},${y},${z}`);
+      if (facing === undefined) return;
+      const s = was === B.BED ? 1 : -1;
+      const ox = x + (facing === 1 ? -s : facing === 3 ? s : 0), oz = z + (facing === 0 ? -s : facing === 2 ? s : 0);
+      w.bedFacings.delete(`${x},${y},${z}`);
+      if (w.getBlock(ox, y, oz) === (was === B.BED ? B.BED_HEAD : B.BED)) { w.setBlock(ox, y, oz, B.AIR); w.bedFacings.delete(`${ox},${y},${oz}`); }
+    }
   }
 
   /** Portal travel: linking, landing and the transition live in NetherController. */
@@ -2078,6 +2116,17 @@ class Game {
           heldId === I.MOB_CATCHER_FILLED && heldMob ? `Captured ${mobLabel(heldMob)} - right-click to release your pet` :
           heldId === I.COMPASS ? 'Compass - carry it to show heading on the minimap' :
           heldId === I.CLOCK ? 'Clock - carry it to show world time' :
+          def(heldId).bow ? `${def(heldId).label} - hold right-click to draw, let go to shoot; needs arrows` :
+          heldId === I.FISHING_ROD ? 'Fishing Rod - right-click water to cast, and again when the float dips' :
+          heldId === I.SADDLE ? 'Saddle - right-click a tame horse or a strider' :
+          heldId === I.BONE ? 'Bone - right-click a wolf to befriend it, or craft bone meal' :
+          heldId === I.BONE_MEAL ? 'Bone Meal - right-click a crop, sapling or grass to make it grow' :
+          heldId === I.FLINT_AND_STEEL ? 'Flint and Steel - right-click to light a fire or an obsidian portal frame' :
+          heldId === I.WATER_BUCKET || heldId === I.LAVA_BUCKET ? `${def(heldId).label} - right-click to pour it out` :
+          def(heldId).name === 'oak_boat' ? 'Oak Boat - right-click water, then right-click the boat to get in' :
+          heldId === I.MINECART ? 'Minecart - right-click a rail to place it' :
+          heldId === B.BED ? 'Bed - sleep through the night in it; it sets where you wake up' :
+          def(heldId).armor && heldId !== I.GLIDER ? `${def(heldId).label} - right-click to put it on` :
           heldId === I.HOE ? 'Hoe - right-click dirt or grass to make farmland' :
           heldId === I.SHIELD ? 'Shield - hold right-click to block attacks from the front' :
           heldId === I.SPYGLASS ? 'Spyglass - hold right-click to zoom in' :
@@ -2587,6 +2636,9 @@ class Game {
       });
     }
     if (this.hud.isDebugVisible()) this.updateDebug();
+    if (this.state === 'playing') this.worldT += dt;
+    this.hintT -= dt;
+    if (this.hintT <= 0) { this.updateHints(0.4 - this.hintT); this.hintT = 0.4; }
 
     // multiplayer + chat
     this.remotes?.update(dt, this.world.dimension);
@@ -2612,6 +2664,12 @@ class Game {
       this.wasNight = true;
     }
     this.player.tick(0.05);
+    if (this.state === 'container') {
+      const v = this.container?.kind === 'trade' ? this.tradeVillager : null, p = this.player.pos;
+      const at = v ? v.pos : this.containerPos ? this.containerPos.split(',').map(Number) : null;
+      const far = at ? Math.hypot((Array.isArray(at) ? at[0] + 0.5 : at.x) - p.x, (Array.isArray(at) ? at[1] : at.y) - p.y, (Array.isArray(at) ? at[2] + 0.5 : at.z) - p.z) > 9 : false;
+      if (v?.dead || far) this.closeContainer();
+    }
     this.entities.tick(isNight);
     this.tickFire(0.05);
 
@@ -2774,6 +2832,7 @@ class Game {
     }
 
     this.randomTicks();
+    if (!this.net) this.growIndoors();
     // fluids step on vanilla's clock: water every 5 ticks, lava every 30
     // (every 10 in the Nether)
     this.world.tickFluids();
@@ -2816,6 +2875,7 @@ class Game {
 
           // plant layer sits just above the heightmap surface
           const plant = this.world.getBlock(wx, hm, wz);
+          if (this.growTall(wx, hm, wz)) continue;
           if (tickWidePlant(this.world, wx, hm, wz, plant)) continue;
           if (plant === B.SAPLING) {
             if (Math.random() < 0.06) this.growTree(wx, hm, wz);
@@ -2859,6 +2919,43 @@ class Game {
           }
         }
       }
+    }
+  }
+
+  /** Sugar cane and cactus grow to three high. True when this column holds one. */
+  private growTall(x: number, y: number, z: number): boolean {
+    const w = this.world;
+    // cane starts at the surface; cactus is solid, so the surface is its top
+    const id = w.getBlock(x, y, z) === B.SUGAR_CANE ? B.SUGAR_CANE : w.getBlock(x, y - 1, z) === B.CACTUS ? B.CACTUS : 0;
+    if (!id) return false;
+    let base = id === B.CACTUS ? y - 1 : y, top = base;
+    while (w.getBlock(x, base - 1, z) === id) base--;
+    while (w.getBlock(x, top + 1, z) === id) top++;
+    if (top - base >= 2 || w.getBlock(x, top + 1, z) !== B.AIR || Math.random() > 0.06) return true;
+    if (id === B.CACTUS && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => isSolid(w.getBlock(x + a, top + 1, z + b)))) return true;
+    w.setBlock(x, top + 1, z, id);
+    return true;
+  }
+
+  /** Crops and saplings under a roof (a greenhouse, a lit cellar) grow like those
+   *  in the open, as long as daylight or a lamp reaches them. */
+  private growIndoors(): void {
+    const w = this.world, p = this.player.pos;
+    for (let i = 0; i < 150; i++) {
+      const x = Math.floor(p.x + Math.random() * 32 - 16), y = Math.floor(p.y + Math.random() * 16 - 8), z = Math.floor(p.z + Math.random() * 32 - 16);
+      const id = w.getBlock(x, y, z);
+      if (id === B.AIR || def(id).solid || y < 1) continue;
+      const c = w.getChunk(Math.floor(x / CX), Math.floor(z / CZ));
+      if (!c?.ready || c.heightmap[(z & 15) * 16 + (x & 15)] <= y) continue; // the open sky is randomTicks' job
+      const next = this.nextCropStage(id), stem = id === B.PUMPKIN_STEM || id === B.MELON_STEM;
+      const wide = id === B.CHERRY_SAPLING || id === B.MAPLE_SAPLING || id === B.BAMBOO_SHOOT || id === B.BAMBOO || id === B.BERRY_BUSH;
+      if (next === id && !stem && !wide && id !== B.SAPLING && id !== B.SUGAR_CANE) continue;
+      if (w.skyLight(x, y, z) < 0.6 && !w.anyTorchNear(x, y, z, 8)) continue;
+      if (id === B.SUGAR_CANE) { let b = y; while (w.getBlock(x, b - 1, z) === id) b--; this.growTall(x, b, z); }
+      else if (wide) tickWidePlant(w, x, y, z, id);
+      else if (id === B.SAPLING) { if (Math.random() < 0.06 && w.getBlock(x, y + 5, z) === B.AIR && w.getBlock(x, y + 2, z) === B.AIR) this.growTree(x, y, z); }
+      else if (stem) { if (Math.random() < 0.12) this.growFruit(x, y, z, id === B.PUMPKIN_STEM ? B.PUMPKIN : B.MELON); }
+      else if (Math.random() < 0.2 && w.getBlock(x, y - 1, z) === B.FARMLAND) w.setBlock(x, y, z, next);
     }
   }
 
@@ -2906,6 +3003,42 @@ class Game {
         }
       }
     }
+  }
+
+  /** Feed the first-hour hints (Hints.ts) what they look at. */
+  private updateHints(dt: number): void {
+    const p = this.player, inv = p.inventory;
+    let logs = 0, planks = 0, table = 0, stone = 0, torch = 0, furnace = 0, pick = false, food = false, ore = false, bed = false;
+    if (this.state === 'playing' && this.hud.settings.hints) {
+      for (const s of inv.slots) {
+        if (!s) continue;
+        const d = def(s.id);
+        if (/_(log|stem)$/.test(d.name)) logs += s.count;
+        else if (/_planks$|^planks$/.test(d.name)) planks += s.count;
+        else if (s.id === B.TABLE) table++;
+        else if (s.id === B.COBBLE || d.name.startsWith('stone_')) stone += s.count;
+        else if (s.id === B.TORCH) torch += s.count;
+        else if (s.id === B.FURNACE) furnace++;
+        else if (s.id === B.BED) bed = true;
+        else if (/_ore$|^raw_/.test(d.name) && !d.food) ore = true;
+        if (d.toolInfo?.kind === 'pickaxe') pick = true;
+        if (d.food) food = true;
+      }
+      if (this.adv.isUnlocked('iron_age')) furnace++;
+    }
+    const br = p.breaking, bid = br ? this.world.getBlock(br.x, br.y, br.z) : 0;
+    this.hints.update(dt, this.hud.settings.hints, !!this.tutorial?.active || this.introT < INTRO_TIME, {
+      playing: this.state === 'playing', survival: p.mode === 'survival', nether: this.world.dimension === 'nether',
+      t: this.worldT, dayTime: this.dayTime, day: Math.floor(this.worldDays) + 1,
+      logs, planks, table, pick, stone, torch, food, ore, furnace, bed: bed || !!this.spawnPoint,
+      hunger: p.hunger, hp: p.hp,
+      wrongTool: p.mode === 'survival' && bid && def(bid).tool === 'pickaxe' && !canHarvest(bid, p.heldId()) ? def(bid).label : '',
+      riding: p.riding ? (p.riding.kind === 'horse' && p.riding.tamed ? '' : p.riding.kind as string) : '',
+      bobber: !!p.bobber && !p.bobber.dead && p.bobber.inWaterT > 0, bite: !!p.bobber && !p.bobber.dead && p.bobber.biteT > 0,
+      swimmingLow: p.air < 12 && p.underwaterEye() && p.mode === 'survival',
+      veteran: this.veteran, tableNear: false, died: this.diedNow, gliderWorn: inv.armor.some((a) => a?.id === I.GLIDER),
+      pets: this.entities.petStatus().length > 0,
+    });
   }
 
   /** Bone meal: instantly mature a crop, grow a sapling into a tree, or
@@ -3283,6 +3416,14 @@ class Game {
       if (id === B.AIR || id === B.WATER || id === B.LAVA) {
         break;
       }
+      // plants, torches, rails, doors and beds give way and drop
+      if (!def(id).solid || DOOR_LOWERS.has(id) || DOOR_UPPERS.has(id) || id === B.BED || id === B.BED_HEAD || id === B.CAKE) {
+        const d = def(id), item = DOOR_LOWERS.has(id) || DOOR_UPPERS.has(id) ? doorItemFor(id) : id === B.BED_HEAD ? B.BED : d.drop === null ? 0 : d.drop?.id ?? id;
+        this.world.torchFacings.delete(`${bx},${by},${bz}`);
+        this.world.setBlock(bx, by, bz, B.AIR);
+        if (item) this.entities.spawnDrop(bx + 0.5, by + 0.4, bz + 0.5, item, 1);
+        break;
+      }
       if (id === B.BEDROCK || id === B.OBSIDIAN || id === B.PORTAL || id === B.FURNACE || id === B.FURNACE_LIT || id === B.CHEST || id === B.CHEST_LOOT || id === B.BARREL) {
         pushable = false;
         break;
@@ -3318,7 +3459,12 @@ class Game {
     for (let i = line.length - 1; i >= 0; i--) {
       const [bx, by, bz, id] = line[i];
       pushPos(bx, by, bz);
+      const meta = this.world.bedFacings.get(`${bx},${by},${bz}`), gate = this.world.doorStates.get(`${bx},${by},${bz}`);
       this.world.setBlock(bx + dx, by + dy, bz + dz, id);
+      // a pushed stair, slab or gate keeps facing the way it did
+      const to = `${bx + dx},${by + dy},${bz + dz}`;
+      if (META_BLOCKS.has(id) && meta !== undefined) this.world.bedFacings.set(to, meta); else if (META_BLOCKS.has(id)) this.world.bedFacings.delete(to);
+      if (gate && GATE_IDS.has(id)) { this.world.doorStates.set(to, gate); this.world.doorStates.delete(`${bx},${by},${bz}`); }
     }
 
     const headX = x + dx, headY = y + dy, headZ = z + dz;
@@ -3341,7 +3487,7 @@ class Game {
       if (baseId === B.STICKY_PISTON) {
         const pullX = x + 2 * dx, pullY = y + 2 * dy, pullZ = z + 2 * dz;
         const pullId = this.world.getBlock(pullX, pullY, pullZ);
-        if (pullId !== B.AIR && pullId !== B.BEDROCK && pullId !== B.OBSIDIAN && pullId !== B.PORTAL && pullId !== B.FURNACE && pullId !== B.FURNACE_LIT && pullId !== B.CHEST && pullId !== B.CHEST_LOOT && pullId !== B.BARREL) {
+        if (pullId !== B.AIR && def(pullId).solid && !DOOR_LOWERS.has(pullId) && !DOOR_UPPERS.has(pullId) && pullId !== B.BED && pullId !== B.BED_HEAD && pullId !== B.BEDROCK && pullId !== B.OBSIDIAN && pullId !== B.PORTAL && pullId !== B.FURNACE && pullId !== B.FURNACE_LIT && pullId !== B.CHEST && pullId !== B.CHEST_LOOT && pullId !== B.BARREL) {
           const p = this.player.pos;
           if (p.x + 0.3 > pullX && p.x - 0.3 < pullX + 1 &&
               p.y + 1.8 > pullY && p.y < pullY + 1 &&
@@ -3350,7 +3496,10 @@ class Game {
             this.player.pos.y -= dy;
             this.player.pos.z -= dz;
           }
+          const meta = this.world.bedFacings.get(`${pullX},${pullY},${pullZ}`), gate = this.world.doorStates.get(`${pullX},${pullY},${pullZ}`);
           this.world.setBlock(headX, headY, headZ, pullId);
+          if (META_BLOCKS.has(pullId) && meta !== undefined) this.world.bedFacings.set(`${headX},${headY},${headZ}`, meta);
+          if (gate && GATE_IDS.has(pullId)) this.world.doorStates.set(`${headX},${headY},${headZ}`, gate);
           this.world.setBlock(pullX, pullY, pullZ, B.AIR);
         }
       }
@@ -3380,6 +3529,7 @@ class Game {
     this.mapOverlay.dispose();
     this.weather.dispose();
     this.status.dispose();
+    this.hints.dispose();
     this.hud.hideGameUI();
     this.hud.hideLoading();
     this.renderer.dispose();
