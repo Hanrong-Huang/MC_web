@@ -39,7 +39,7 @@ import { rollVariant } from './engine/MobModels';
 import { chunkKey, CX, CY, CZ } from './engine/Chunk';
 import { isLiquid, allDefs, B, I, GRAVITY_BLOCKS, FLOOR_BLOCKS, SELF_STACKING, HANGING_PLANTS, def, hasDef, isSolid, mobLabel, CAPTURABLE, ID_LIMIT, canHarvest } from './engine/Blocks';
 import { Canopy, isLog, leafDrops, orphanLeaves } from './engine/Canopy';
-import { LEAF_BLOCKS, SHAPED, META_BLOCKS, FENCE_IDS, GATE_IDS, VINE_BLOCKS, vineDrops, shapeBoxes, connectsTo, enchantLabel, isWet, plantSupported } from './engine/Blocks';
+import { LEAF_BLOCKS, SHAPED, META_BLOCKS, FENCE_IDS, GATE_IDS, VINE_BLOCKS, vineDrops, shapeBoxes, connectsTo, isWet, plantSupported } from './engine/Blocks';
 import { tickWidePlant, boneMealWide, WIDE_LOOT } from './engine/WideWorld';
 import { DOOR_LOWERS, DOOR_UPPERS, doorItemFor, RAIL_IDS } from './engine/Blocks';
 import { craftRemainders } from './engine/Inventory';
@@ -57,7 +57,10 @@ import { Director } from './engine/gfx/Director';
 import { NetherController } from './engine/NetherController';
 import type { Entity, MobKind } from './engine/EntityManager';
 import { Redstone } from './engine/Redstone';
-import { Action, actionsFor, bindingFor, keyLabel } from './engine/Keybinds';
+import { Action, actionsFor, bindingFor, keyLabel, keyMsg } from './engine/Keybinds';
+import { findItem, itemByEnglish, itemHint, itemNames } from './engine/ItemText';
+import { placeName } from './engine/Places';
+import { m, msg, t } from './i18n';
 import type { NetClient } from './net/NetClient';
 import type { App } from './app';
 import { NetGame } from './net/NetGame';
@@ -74,24 +77,6 @@ const AUTOSAVE_SECONDS = 25;
 const INTRO_TIME = 1.9; // camera sweep from above into the player's eyes after loading
 
 type GameUIState = 'loading' | 'playing' | 'paused' | 'container' | 'dead' | 'sleeping' | 'chat';
-
-/** An item or block id from a typed name: its registry name ("diamond_sword",
- *  "minecraft:" prefix allowed) or its label ("Diamond Sword"); -1 if none. */
-/** Every item name, for the /give suggestions. */
-let names: string[] | null = null;
-const itemNames = (): string[] => (names ??= allDefs().map((d) => d.name).sort());
-
-function itemIdByName(raw: string): number {
-  const want = raw.toLowerCase().replace(/^minecraft:/, '').replace(/[\s-]+/g, '_');
-  let byLabel = -1;
-  for (let i = 1; i < ID_LIMIT; i++) {
-    if (!hasDef(i)) continue;
-    const d = def(i);
-    if (d.name === want) return i;
-    if (byLabel < 0 && d.label.toLowerCase().replace(/[\s-]+/g, '_') === want) byLabel = i;
-  }
-  return byLabel;
-}
 
 export class Game {
   private app: App;
@@ -232,7 +217,6 @@ export class Game {
   private swingCount = 0;
   /** multiplayer sleep: the server said everyone is in bed, the night may skip */
   private netNightSkip = false;
-  private sleepersNote = '';
   /** single-player /sethome spot (multiplayer homes live on the server) */
   private home: { x: number; y: number; z: number; dim: Dim } | null = null;
   /** the seed's spawn point, worked out once (for /spawn) */
@@ -295,12 +279,12 @@ export class Game {
     this.entities.onIgnite = (x, y, z) => { this.fire.ignite(x, y, z); }; // blaze fireballs
     this.nether = new NetherController({
       world: this.world, player: this.player, renderer: this.renderer, audio: this.audio, entities: this.entities,
-      toast: (m) => this.hud.toast(m), unlock: (id) => this.adv.unlock(id), clearBedSpawn: () => { this.spawnPoint = null; },
+      toast: (text) => this.hud.toast(text), unlock: (id) => this.adv.unlock(id), clearBedSpawn: () => { this.spawnPoint = null; },
     }, app.root);
     // outline hugs slabs, stairs, fences and other shaped blocks
     this.renderer.outlineShape = (x, y, z) => this.outlineBoxFor(x, y, z);
     // thrown catchers resolve inside the entity update, away from the input path
-    this.entities.onToast = (msg) => this.hud.toast(msg);
+    this.entities.onToast = (text) => this.hud.toast(text);
     this.entities.onCapture = () => this.adv.unlock('catch');
     // combat feedback: hit marker + a damage number projected at the mob's screen position
     this.entities.onPlayerHit = (pos, dmg, crit, killed) => {
@@ -476,7 +460,7 @@ export class Game {
       onTrade: () => this.adv.unlock('trade'),
       onDeath: () => this.onDeath(),
       onTeleport: () => this.portalJump(),
-      toast: (msg) => this.hud.toast(msg),
+      toast: (text) => this.hud.toast(text),
       onAdvance: (id) => this.adv.unlock(id),
       ignite: (x, y, z) => this.fire.ignite(x, y, z),
       onXp: (x, y, z, n) => this.xpOrbs.spawn(x, y, z, n),
@@ -710,7 +694,7 @@ export class Game {
       toWorlds: () => void this.saveAndQuit(),
       leave: (reason) => { if (!this.disposed) { this.dispose(); void this.app.showMenu(reason); } },
       restart: () => { if (!this.disposed) { this.net = null; this.dispose(); void this.app.enterServer(net); } },
-      allItems: () => itemNames(),
+      allItems: itemNames,
       help: (which) => this.openHelp(which),
     });
     // fluids poured outside stop at the border of someone's land
@@ -719,7 +703,7 @@ export class Game {
       return !!to && to.o !== this.netGame?.anyClaim(x, z)?.o;
     };
     net.follow(() => (this.state === 'loading' ? null : this.makePose()));
-    this.chat.add(null, `Connected to "${w.world}" as ${w.name} — ${w.players.length + 1} online. Press ${keyLabel(bindingFor('chat'))} to chat.`);
+    this.chat.add(null, m('Connected to "{world}" as {name} — {n} online. Press {key} to chat.', { world: w.world, name: w.name, n: w.players.length + 1, key: keyMsg(bindingFor('chat')) }));
     net.listen((m) => this.onNet(m));
     this.netGame.greet();
   }
@@ -778,8 +762,7 @@ export class Game {
         }
         break;
       case 'sleepers':
-        this.sleepersNote = `${m.n}/${m.total} players sleeping`;
-        if (this.state === 'sleeping' && m.n < m.total) this.hud.toast(this.sleepersNote);
+        this.sleepers(m.n, m.total);
         break;
       case 'weather': this.weather.setKind(m.kind); break;
       case 'cmd': this.runAction(m.a); break;
@@ -794,6 +777,10 @@ export class Game {
         break;
       case 'welcome': break;
     }
+  }
+
+  private sleepers(n: number, total: number): void {
+    if (this.state === 'sleeping' && n < total) this.hud.toast(m('{n}/{total} players sleeping', { n, total }));
   }
 
   /** Where we are and what we look like doing it (NetClient decides when it goes out). */
@@ -830,13 +817,13 @@ export class Game {
     this.state = 'chat';
     this.input.exitLock();
     this.chat.suggestData = () => this.netGame?.suggestData()
-      ?? { scope: { single: true, admin: true }, players: [], warps: [], items: () => itemNames() };
+      ?? { scope: { single: true, admin: true }, players: [], warps: [], items: itemNames };
     this.chat.open((text) => {
       if (this.net) {
         if (text.startsWith('/') && this.netGame?.command(text, (f) => { this.afterChat = f; })) return;
         if (!this.net.send({ t: 'chat', text })) this.chat.add(null, 'Not connected right now: that was not sent.');
       } else if (text.startsWith('/')) runLocal(text, this.localHost());
-      else this.chat.add('You', text);
+      else this.chat.add(t('You'), text);
     }, () => {
       if (this.state !== 'chat') return;
       this.state = 'playing';
@@ -865,20 +852,23 @@ export class Game {
         if (a.mode === 'survival') p.flying = false;
         this.onInventoryChange();
         break;
-      case 'give': {
-        const id = itemIdByName(a.item);
-        if (id < 0) { this.chat.add(null, `There is no item called "${a.item}".`); break; }
-        const left = p.inventory.add(id, a.count);
-        if (left > 0) this.entities.spawnDrop(p.pos.x, p.pos.y + 1, p.pos.z, id, left);
-        p.inventory.onChange();
-        this.chat.add(null, `${a.by} gave you ${a.count} × ${def(id).label}.`);
-        this.audio.play('pop');
-        break;
-      }
+      case 'give': void this.give(a.item, a.count, a.by); break;
       case 'heal':
         p.hp = 20; p.hunger = 20; p.saturation = 5; p.fireT = 0; p.air = 20;
         break;
     }
+  }
+
+  private async give(item: string, count: number, by: string): Promise<void> {
+    const id = await findItem(item);
+    if (this.disposed) return;
+    if (id < 0) { this.chat.add(null, m('There is no item called "{item}".', { item })); return; }
+    const p = this.player, left = p.inventory.add(id, count);
+    if (left > 0) this.entities.spawnDrop(p.pos.x, p.pos.y + 1, p.pos.z, id, left);
+    p.inventory.onChange();
+    const what = { n: count, item: m(def(id).label) };
+    this.chat.add(null, by ? m('{name} gave you {n} × {item}.', { name: by, ...what }) : m('You got {n} × {item}.', what));
+    this.audio.play('pop');
   }
 
   /** The seed's spawn (cached: it samples terrain). */
@@ -1054,7 +1044,7 @@ export class Game {
   private localHost(): LocalHost {
     const g = this, p = this.player;
     return {
-      say: (t) => this.chat.add(null, t),
+      say: (text) => this.chat.add(null, text),
       here: () => ({ x: p.pos.x, y: p.pos.y, z: p.pos.z, dim: this.world.dimension }),
       teleport: (to) => this.travelTo(to.x, to.y, to.z, to.dim),
       toSpawn: () => this.runAction({ do: 'spawn' }),
@@ -1063,7 +1053,7 @@ export class Game {
       setTime: (v) => { this.dayTime = v; },
       setWeather: (k) => this.weather.setKind(k),
       setMode: (mode) => this.runAction({ do: 'gamemode', mode }),
-      give: (item, count) => this.runAction({ do: 'give', item, count, by: 'You' }),
+      give: (item, count) => this.runAction({ do: 'give', item, count, by: '' }),
       heal: () => this.runAction({ do: 'heal' }),
       seed: () => this.world.seed,
       help: (which) => { this.afterChat = () => this.openHelp(which); },
@@ -1071,19 +1061,19 @@ export class Game {
   }
 
   private playerListRows(): { title: string; rows: { name: string; you?: boolean; note?: string }[] } {
-    const me = { name: this.net ? this.net.name : 'You', you: true, note: this.world.dimension === 'nether' ? 'Nether' : '' };
-    if (!this.net || !this.remotes) return { title: 'Single player', rows: [me] };
+    const me = { name: this.net ? this.net.name : t('You'), you: true, note: this.world.dimension === 'nether' ? t('Nether') : '' };
+    if (!this.net || !this.remotes) return { title: t('Single player'), rows: [me] };
     const rows = [me, ...this.remotes.list().map((r) => ({
       name: r.name,
-      note: r.pose ? (r.pose.dim === 'nether' ? 'Nether' : `${Math.round(Math.hypot(r.pose.x - this.player.pos.x, r.pose.z - this.player.pos.z))} m`) : '',
+      note: r.pose ? (r.pose.dim === 'nether' ? t('Nether') : t('{n} m', { n: Math.round(Math.hypot(r.pose.x - this.player.pos.x, r.pose.z - this.player.pos.z)) })) : '',
     }))];
-    return { title: `${this.net.welcome.world} — ${rows.length} online`, rows };
+    return { title: t('{world} — {n} online', { world: this.net.welcome.world, n: rows.length }), rows };
   }
 
   // --- boot -------------------------------------------------------------------
 
   private async pregenerate(): Promise<void> {
-    this.hud.showLoading(this.world.dimension === 'nether' ? 'Entering the Nether' : 'Generating world');
+    this.hud.showLoading(t(this.world.dimension === 'nether' ? 'Entering the Nether' : 'Generating world'));
     const px = this.player.pos.x, pz = this.player.pos.z;
     // the loading diorama samples real spawn terrain as each chunk arrives
     this.hud.setLoadingTerrain(px, pz, Math.floor(this.player.pos.y) - 1, (wx, wz) => this.sampleLoadColumn(wx, wz));
@@ -1142,7 +1132,7 @@ export class Game {
     if (location.hash.includes('dev') && !location.hash.includes('debugmobs')) {
       (window as unknown as { __game: unknown; __B: unknown }).__game = this;
       (window as unknown as { __B: unknown }).__B = B;
-      (window as unknown as { __findId: unknown }).__findId = itemIdByName;
+      (window as unknown as { __findId: unknown }).__findId = itemByEnglish;
     }
     // dev helper: #debugmobs drops a few tameable/rideable mobs at spawn and
     // faces the player east toward the horse for screenshot testing
@@ -1541,10 +1531,10 @@ export class Game {
       this.glLost = true;
       this.renderer.dropChunks(); // their buffers are gone; fresh ones follow
       if (this.state === 'playing') this.openPause();
-      clear = showProblem(this.app.root, 'Graphics interrupted',
-        'The browser stopped the 3D view, usually because the device ran short of memory. It often comes back by itself in a moment. You can also save and reload the page.', [
-          { label: 'Save and Reload', primary: true, run: () => { void this.saveGame().finally(() => location.reload()); } },
-          { label: 'Keep Waiting', run: () => clear?.() },
+      clear = showProblem(this.app.root, t('Graphics interrupted'),
+        t('The browser stopped the 3D view, usually because the device ran short of memory. It often comes back by itself in a moment. You can also save and reload the page.'), [
+          { label: t('Save and Reload'), primary: true, run: () => { void this.saveGame().finally(() => location.reload()); } },
+          { label: t('Keep Waiting'), run: () => clear?.() },
         ]);
     });
     cv.addEventListener('webglcontextrestored', () => {
@@ -1827,7 +1817,7 @@ export class Game {
           if (stillRequested) this.openingContainer = null;
           if (!lease.ok) {
             if (!this.disposed && stillRequested) {
-              this.hud.toast(lease.why === 'land' ? `This is ${lease.owner}'s land` : lease.owner ? `${lease.owner} is using that container` : this.net?.open === false ? 'Not connected right now' : 'Could not open container');
+              this.hud.toast(lease.why === 'land' ? m("This is {name}'s land", { name: lease.owner! }) : lease.owner ? m('{name} is using that container', { name: lease.owner }) : this.net?.open === false ? 'Not connected right now' : 'Could not open container');
             }
             return;
           }
@@ -2280,7 +2270,7 @@ export class Game {
     this.hud.showDeath(
       () => void this.jump(back, () => this.respawn(), 'black', 0.25, 0.6),
       () => void this.saveAndQuit(),
-      this.player.lastDamageCause,
+      msg(this.player.lastDamageCause),
       deathPos,
     );
   }
@@ -2392,7 +2382,7 @@ export class Game {
       this.renderer.setHeldItem(-2 as number);
       this.renderer.setHeldItem(held, mob);
       this.onInventoryChange();
-      this.hud.toast(`Resource pack applied (${n} textures)`);
+      this.hud.toast(m('Resource pack applied ({n} textures)', { n }));
     } else {
       this.hud.toast('No matching textures found in that folder');
     }
@@ -2412,44 +2402,7 @@ export class Game {
     const heldMob = this.player.heldMob();
     if (sel !== this.lastSelected || (heldId !== this.lastHeldId && heldId !== 0) || heldMob !== this.lastHeldMob) {
       if (heldId !== 0 && hasDef(heldId) && this.state !== 'container') {
-        const hint =
-          heldId === I.MOB_CATCHER ? 'Mob Catcher - right-click to throw it at a hostile mob' :
-          heldId === I.MOB_CATCHER_FILLED && heldMob ? `Captured ${mobLabel(heldMob)} - right-click to release your pet` :
-          heldId === I.COMPASS ? 'Compass - carry it to show heading on the minimap' :
-          heldId === I.CLOCK ? 'Clock - carry it to show world time' :
-          def(heldId).bow ? `${def(heldId).label} - hold right-click to draw, let go to shoot; needs arrows` :
-          heldId === I.FISHING_ROD ? 'Fishing Rod - right-click water to cast, and again when the float dips' :
-          heldId === I.SADDLE ? 'Saddle - right-click a tame horse or a strider' :
-          heldId === I.BONE ? 'Bone - right-click a wolf to befriend it, or craft bone meal' :
-          heldId === I.BONE_MEAL ? 'Bone Meal - right-click a crop, sapling or grass to make it grow' :
-          heldId === I.FLINT_AND_STEEL ? 'Flint and Steel - right-click to light a fire or an obsidian portal frame' :
-          heldId === I.WATER_BUCKET || heldId === I.LAVA_BUCKET ? `${def(heldId).label} - right-click to pour it out` :
-          def(heldId).name === 'oak_boat' ? 'Oak Boat - right-click water, then right-click the boat to get in' :
-          heldId === I.MINECART ? 'Minecart - right-click a rail to place it' :
-          heldId === B.BED ? 'Bed - sleep through the night in it; it sets where you wake up' :
-          def(heldId).armor && heldId !== I.GLIDER ? `${def(heldId).label} - right-click to put it on` :
-          heldId === I.HOE ? 'Hoe - right-click dirt or grass to make farmland' :
-          heldId === I.SHIELD ? 'Shield - hold right-click to block attacks from the front' :
-          heldId === I.SPYGLASS ? 'Spyglass - hold right-click to zoom in' :
-          heldId === I.SHEARS ? 'Shears - right-click a sheep for wool, or snip leaves whole' :
-          heldId === I.BUCKET ? 'Bucket - scoop water or lava, or milk a cow' :
-          heldId === I.MILK_BUCKET ? 'Milk Bucket - drink to clear all status effects' :
-          heldId === I.MAP ? 'Explorer Map - hold it to see the land around you' :
-          heldId === I.RECOVERY_COMPASS ? 'Recovery Compass - points to where you last died' :
-          heldId === I.GLIDER ? 'Glider - wear it, then press jump while falling to glide' :
-          heldId === I.FIREWORK_ROCKET ? 'Firework Rocket - right-click while gliding for a boost' :
-          heldId === I.WARP_PEARL ? 'Warp Pearl - throw it to teleport where it lands' :
-          heldId === I.GLASS_BOTTLE ? 'Glass Bottle - right-click water to fill it, then brew at a crafting table' :
-          heldId === I.PUMPKIN_SEEDS || heldId === I.MELON_SEEDS ? `${def(heldId).label} - plant on farmland; fruit grows beside the stem` :
-          heldId === B.ENCHANTING_TABLE ? 'Enchanting Table - right-click it holding a tool; bookshelves make it stronger' :
-          heldId === B.ANVIL ? 'Anvil - right-click it holding a worn tool to mend it' :
-          heldId === B.CAMPFIRE ? 'Campfire - right-click it with raw food to cook' :
-          heldId === B.COMPOSTER ? 'Composter - fill it with plants to make bone meal' :
-          (this.player.inventory.getSelected()?.ench) ? `${def(heldId).label} - ${Object.entries(this.player.inventory.getSelected()!.ench!).map(([k, v]) => enchantLabel(k, v)).join(', ')}` :
-          heldId === I.SEEDS || heldId === I.CARROT || heldId === I.POTATO || heldId === I.BEETROOT_SEEDS
-            ? `${def(heldId).label} - ${def(heldId).food ? "eat it, or plant it on farmland" : "plant on farmland"}` :
-            def(heldId).label;
-        this.hud.showItemName(hint, heldId);
+        this.hud.showItemName(itemHint(heldId, touchUI(), heldMob, this.player.inventory.getSelected()?.ench), heldId);
       }
       this.lastSelected = sel;
       this.lastHeldId = heldId;
@@ -2688,8 +2641,8 @@ export class Game {
     if (this.net && !this.net.open) {
       // the line is down: leaving now would lose what happened since
       this.hud.hideLoading();
-      this.hud.showConfirm('Leave while disconnected?', () => { this.dispose(); void this.app.showMenu(); },
-        { title: 'Reconnecting…', yes: 'Leave Anyway', no: 'Stay', detail: 'What you did since the connection dropped is not on the server yet and would be lost.' });
+      this.hud.showConfirm(t('Leave while disconnected?'), () => { this.dispose(); void this.app.showMenu(); },
+        { title: t('Reconnecting…'), yes: t('Leave Anyway'), no: t('Stay##here'), detail: t('What you did since the connection dropped is not on the server yet and would be lost.') });
       this.hud.hidePause();
       if (this.state === 'paused') this.hud.showPause(this.pauseHandlers(), this.player.mode, this.world.viewDist);
       return;
@@ -2760,7 +2713,7 @@ export class Game {
       // mounting hint when the player climbs onto a horse
       if (this.player.isRiding() !== this.wasRiding) {
         this.wasRiding = this.player.isRiding();
-        if (this.wasRiding) this.hud.toast(`Mounted — ${keyLabel(bindingFor('forward'))}${keyLabel(bindingFor('left'))}${keyLabel(bindingFor('back'))}${keyLabel(bindingFor('right'))} to ride, ${keyLabel(bindingFor('jump'))} to jump, ${keyLabel(bindingFor('sneak'))} to dismount`);
+        if (this.wasRiding) this.hud.toast(touchUI() ? 'Mounted — push the stick to ride; the sneak button gets you off' : m('Mounted — {keys} to ride, {jump} to jump, {sneak} to dismount', { keys: (['forward', 'left', 'back', 'right'] as const).map((a) => keyLabel(bindingFor(a))).join(''), jump: keyMsg(bindingFor('jump')), sneak: keyMsg(bindingFor('sneak')) }));
       }
       // chunks come in on the time the frame has left; behind the veil they
       // have the frame to themselves
@@ -2825,7 +2778,7 @@ export class Game {
         void this.saveGame(false, false).then((ok) => {
           if (this.net || ok === this.autosaveOk) return; // said when it starts to work or stops working
           this.autosaveOk = ok;
-          this.hud.toast(ok ? 'Autosaved' : `Could not save. ${this.app.whyNot(this.saveErr)}`);
+          this.hud.toast(ok ? 'Autosaved' : m('Could not save. {why}', { why: this.app.whyNot(this.saveErr) }));
         });
       }
     }
@@ -3564,20 +3517,20 @@ export class Game {
   private updateDebug(): void {
     const p = this.player.pos;
     const yawDeg = ((this.player.yaw * 180 / Math.PI) % 360 + 360) % 360;
-    const dirs = ['North (-Z)', 'West (-X)', 'South (+Z)', 'East (+X)'];
-    const facing = dirs[Math.round(yawDeg / 90) % 4];
-    const c = this.entities.counts();
-    const biome = this.world.generator.biomeAt(Math.floor(p.x), Math.floor(p.z));
+    const dirs = [m('North (-Z)'), m('West (-X)'), m('South (+Z)'), m('East (+X)')];
+    const c = this.entities.counts(), cull = this.renderer.culler;
+    const biome = this.world.generator.biomeLabel(Math.floor(p.x), Math.floor(p.z));
     this.hud.updateDebug([
-      `${GAME} (${(1000 / this.pacer.frame).toFixed(0)} fps, script ${this.pacer.busy.toFixed(1)} ms)`,
+      `${GAME} (${t('{fps} fps, script {ms} ms', { fps: (1000 / this.pacer.frame).toFixed(0), ms: this.pacer.busy.toFixed(1) })})`,
       `XYZ: ${p.x.toFixed(3)} / ${p.y.toFixed(3)} / ${p.z.toFixed(3)}`,
-      `Chunk: ${Math.floor(p.x / 16)} ${Math.floor(p.z / 16)}  in ${Math.floor(p.x) & 15} ${Math.floor(p.z) & 15}`,
-      `Facing: ${facing} (yaw ${yawDeg.toFixed(1)})`,
-      `Biome: ${this.world.generator.biomeLabel(Math.floor(p.x), Math.floor(p.z))}  Day: ${(this.dayTime * 100).toFixed(0)}%`,
-      `Chunks: ${this.world.countLoaded()} loaded, ${this.world.dirtySet.size} dirty`,
-      `Mesh: ${this.meshes.ms.toFixed(2)} ms/chunk (${this.meshes.perFrame}/frame)  Sections: ${this.renderer.culler.shown}/${this.renderer.culler.total}  Gen: ${this.world.genMs.toFixed(1)} ms/chunk`,
-      `Entities: ${c.mobs} mobs, ${c.drops} drops, ${c.other} fx`,
-      `Mode: ${this.player.mode}${this.player.flying ? ' (flying)' : ''}${this.player.onGround ? ' on ground' : ''}`,
+      t('Chunk: {x} {z}  in {bx} {bz}', { x: Math.floor(p.x / 16), z: Math.floor(p.z / 16), bx: Math.floor(p.x) & 15, bz: Math.floor(p.z) & 15 }),
+      t('Facing: {way} (yaw {yaw})', { way: dirs[Math.round(yawDeg / 90) % 4], yaw: yawDeg.toFixed(1) }),
+      t('Biome: {biome}  Day: {n}%', { biome: m(placeName(biome)), n: (this.dayTime * 100).toFixed(0) }),
+      t('Chunks: {n} loaded, {d} dirty', { n: this.world.countLoaded(), d: this.world.dirtySet.size }),
+      t('Mesh: {ms} ms/chunk ({n}/frame)  Sections: {a}/{b}  Gen: {gen} ms/chunk',
+        { ms: this.meshes.ms.toFixed(2), n: this.meshes.perFrame, a: cull.shown, b: cull.total, gen: this.world.genMs.toFixed(1) }),
+      t('Entities: {mobs} mobs, {drops} drops, {n} fx', { mobs: c.mobs, drops: c.drops, n: c.other }),
+      `${t('Mode: {mode}', { mode: m(this.player.mode === 'creative' ? 'Creative' : 'Survival') })}${this.player.flying ? ` ${t('(flying)')}` : ''}${this.player.onGround ? ` ${t('on ground')}` : ''}`,
     ]);
   }
 

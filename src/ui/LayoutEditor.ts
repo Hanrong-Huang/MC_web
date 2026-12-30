@@ -13,7 +13,7 @@ import {
 } from './touchMath';
 
 const NAMES: Record<ControlId, [Msg, string]> = {
-  stick: [m('Stick'), ''], dpad: [m('D-pad'), ''], jump: [m('Jump'), 'jump'], sneak: [m('Sneak'), 'sneak'],
+  stick: [m('Stick##touch'), ''], dpad: [m('D-pad'), ''], jump: [m('Jump'), 'jump'], sneak: [m('Sneak'), 'sneak'],
   attack: [m('Attack'), 'attack'], use: [m('Use'), 'use'], swap: [m('Last item'), 'swap'], ctx: [m('Mob button'), 'paw'], bar: [m('Toolbar'), ''],
 };
 const BAR = ['pause', 'chat', 'pick', 'fly', 'fs'];

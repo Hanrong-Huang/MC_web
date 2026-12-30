@@ -297,7 +297,7 @@ const ui: Record<string, string> = {
   'Flips back to the item you held before.': '换回之前拿着的物品。',
   'Moving': '移动',
   'Movement': '移动',
-  'Stick': '摇杆',
+  'Stick##touch': '摇杆',
   'D-pad': '方向键',
   'Run Lock': '疾跑锁定',
   'Auto-Jump': '自动跳跃',
@@ -331,7 +331,7 @@ const ui: Record<string, string> = {
 
   // saves
   'Your worlds': '世界存档',
-  'Protection': '存档保护',
+  'Protection##saves': '存档保护',
   'Protect': '保护',
   'Checking…': '正在检查…',
   'Protected. The browser has promised not to clear your worlds.': '已保护。浏览器保证不会清除你的世界。',
@@ -485,7 +485,6 @@ const ui: Record<string, string> = {
   'Building Block': '建筑方块',
   'Decoration': '装饰',
   'Material': '材料',
-  'Captured {mob}': '捕获的{mob}',
   'Contains: {mob}': '里面是：{mob}',
   'When in the hand:': '拿在手上时：',
   '{n} attack damage': '{n} 攻击伤害',

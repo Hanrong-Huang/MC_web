@@ -4,6 +4,7 @@
 // and proper 8:1 linking (remembered portals, then a scan, then a new portal
 // on a safe ledge), the respawn anchor, the Portal Compass and persistence.
 
+import type { Msg } from '../i18n';
 import { B, I, isSolid, emitLevel } from './Blocks';
 import { CX, CZ } from './Chunk';
 import type { World } from './World';
@@ -34,7 +35,7 @@ export interface NetherHost {
   renderer: Renderer;
   audio: AudioEngine;
   entities: EntityManager;
-  toast(msg: string): void;
+  toast(msg: string | Msg): void;
   unlock(id: string): void;
   /** the bed spawn is replaced when an anchor is set */
   clearBedSpawn(): void;

@@ -52,7 +52,7 @@ export function savesTab(r: Rows): () => void {
   const say = (cell: HTMLElement, text: string | Msg): void => { const l = line(cell); if (l) put(l, text); };
 
   r.group('Your worlds');
-  const ask = r.action('Protection', 'Checking…', 'Protect', () => {
+  const ask = r.action('Protection##saves', 'Checking…', 'Protect', () => {
     void askToKeep(true).then((k) => {
       show(k);
       if (k !== 'safe') api?.toast('The browser said no for now. Playing more often or adding the game to the home screen usually changes that.');

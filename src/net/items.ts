@@ -1,7 +1,7 @@
 // Finding an item by what somebody typed. Shared by the server and the game;
 // only the game also knows what an item is called in its player's language.
 
-import { allDefs, type Def } from '../engine/Blocks';
+import { CREATIVE_ITEMS, allDefs, type Def } from '../engine/Blocks';
 
 /** "Iron Sword", "iron-sword" and "minecraft:iron_sword" are all the same item. */
 const plain = (s: string): string => s.normalize('NFKC').toLowerCase().replace(/^minecraft:/, '').replace(/[\s_\-'’:：]+/g, '');
@@ -11,7 +11,9 @@ export function findItem(typed: string, say?: (label: string) => string): Def | 
   const want = plain(typed);
   if (!want) return null;
   const all = allDefs().filter((d) => d.id > 0);
-  return all.find((d) => plain(d.name) === want) ?? all.find((d) => plain(d.label) === want || (say && plain(say(d.label)) === want)) ?? null;
+  const named = all.filter((d) => plain(d.label) === want || (say && plain(say(d.label)) === want));
+  // (a crop's stages and a door's halves share one label with the item itself)
+  return all.find((d) => plain(d.name) === want) ?? named.find((d) => CREATIVE_ITEMS.includes(d.id)) ?? named[0] ?? null;
 }
 
 const labels = new Map<string, string>();

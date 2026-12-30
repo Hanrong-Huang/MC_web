@@ -15,7 +15,7 @@ import { B, idByName } from './Blocks';
 export type NetherBiome = 'wastes' | 'crimson' | 'warped' | 'soul_valley' | 'basalt';
 export const NETHER_BIOMES: readonly NetherBiome[] = ['wastes', 'crimson', 'warped', 'soul_valley', 'basalt'];
 /** vanilla names, for the debug screen */
-const LABELS = ['nether_wastes', 'crimson_forest', 'warped_forest', 'soul_sand_valley', 'basalt_deltas'];
+export const NETHER_LABELS = ['nether_wastes', 'crimson_forest', 'warped_forest', 'soul_sand_valley', 'basalt_deltas'];
 const WASTES = 0, CRIMSON = 1, WARPED = 2, SOUL = 3, BASALT = 4;
 
 /** climate points (heat, wet), after vanilla's multi-noise Nether */
@@ -114,7 +114,7 @@ export class NetherGen {
 
   /** Vanilla-style biome name for the debug screen. */
   label(wx: number, wz: number): string {
-    return LABELS[this.biomeIndex(Math.floor(wx), Math.floor(wz))];
+    return NETHER_LABELS[this.biomeIndex(Math.floor(wx), Math.floor(wz))];
   }
 
   /** Soft biome weights (into wts): smooth terrain blending across borders. */

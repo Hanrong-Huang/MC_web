@@ -217,7 +217,7 @@ export class OptionsScreen {
     this.toggle('Attack and Use Buttons', 'Extra buttons that act at the crosshair. Taps still work.', ...this.ctl('actionButtons'));
     this.toggle('Last Item Button', 'Flips back to the item you held before.', ...this.ctl('swapButton'));
     this.group('Moving');
-    this.choice('Movement', '', [['joystick', 'Stick'], ['dpad', 'D-pad']] as ['joystick' | 'dpad', string][], ...this.ctl('touchScheme'));
+    this.choice('Movement', '', [['joystick', 'Stick##touch'], ['dpad', 'D-pad']] as ['joystick' | 'dpad', string][], ...this.ctl('touchScheme'));
     this.toggle('Run Lock', 'Push the stick up to the lock and let go to keep running.', ...this.ctl('sprintLock'));
     this.toggle('Auto-Jump', 'Hop up single blocks while walking.', ...this.ctl('autoJump'));
     this.group('Looking and acting');

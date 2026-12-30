@@ -33,6 +33,8 @@ const V_NONE = 0, V_SAVANNA = 1, V_MEADOW = 2, V_BIRCH = 3, V_FLOWER = 4, V_DARK
   V_ICE_SPIKES = 7, V_SNOWY_TAIGA = 8, V_OLD_TAIGA = 9;
 const VARIANT_LABEL = ['', 'savanna', 'meadow', 'birch_forest', 'flower_forest', 'dark_forest', 'badlands',
   'ice_spikes', 'snowy_taiga', 'old_growth_taiga', ...V2_LABELS];
+/** everything biomeLabel() can answer up here (tests check that each has a name in every language) */
+export const BIOME_LABELS: readonly string[] = [...BIOMES, ...VARIANT_LABEL.slice(1), 'volcano', 'impact_crater', 'sinkhole', 'river', 'deep_ocean', 'ocean'];
 // Column-scale landforms folded into the height field.
 const F_NONE = 0, F_VOLCANO = 1, F_CRATER = 2, F_SINKHOLE = 3;
 const VOLC_CELL = 640, CRATER_CELL = 448, SINK_CELL = 256, ISLAND_CELL = 208;

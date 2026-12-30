@@ -719,7 +719,7 @@ export class HUD {
     // [section, [[its keys], what they do]...]
     const groups: [Msg, [Msg[], Msg][]][] = touch ? [
       [m('Moving'), [
-        c.touchScheme === 'dpad' ? [[m('D-pad')], m('Walk. Tap forward twice to run')] : [[m('Stick')], m('Walk. Push to the edge to run')],
+        c.touchScheme === 'dpad' ? [[m('D-pad')], m('Walk. Tap forward twice to run')] : [[m('Stick##touch')], m('Walk. Push to the edge to run')],
         ...(c.sprintLock && c.touchScheme === 'joystick' ? [[[m('Lock mark')], m('Push on up to it and let go to keep running')] as [Msg[], Msg]] : []),
         [[m('Jump')], m('Jump, swim up, fly up. Twice: fly (creative)')],
         [[m('Sneak')], m('Crouch on or off. Down while flying, off a mount')],

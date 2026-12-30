@@ -1638,7 +1638,7 @@ export const ENCHANTS: EnchantDef[] = [
   { id: 'respiration', label: 'Respiration', max: 3, fits: (d) => d.armor?.slot === ARMOR_HEAD },
   { id: 'unbreaking', label: 'Unbreaking', max: 3, fits: (d) => !!d.durability },
 ];
-const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
+export const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
 export function enchantLabel(id: string, level: number): string {
   const e = ENCHANTS.find((x) => x.id === id);
   return `${e?.label ?? id} ${ROMAN[level] ?? level}`;

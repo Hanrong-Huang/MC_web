@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { RESUME_MS, DEAD_MS, WorldCore, newWorld, type Conn, type CoreOptions, type Host, type Socket, type Who, type WorldData } from '../../server/core';
 import { assemble, metaOf } from '../../server/storage';
 import { Bucket, PasswordGuard, cleanIp } from '../../server/limits';
-import { cleanEnt, cleanSave, validCell } from '../../server/validate';
+import { cleanEnt, cleanHit, cleanSave, validCell } from '../../server/validate';
 import { B, I } from '../../src/engine/Blocks';
 import { GEN_VERSION } from '../../src/engine/WorldGenerator';
 import { CY } from '../../src/engine/Chunk';
@@ -76,6 +76,14 @@ const invOf = (s: PlayerSave | null | undefined): unknown => (s?.inventory as { 
 // --- the table ---------------------------------------------------------------------------
 assert.equal(NEW_WORLD_GENV, GEN_VERSION, 'new servers must create worlds with the generator the client has');
 assert.equal(CY, 160, 'validate.ts assumes this world height');
+
+// a death cause travels as a text with values, so everyone reads it in their own language
+const why = { t: 'Slain by {who}', v: { who: { t: 'a {mob}', v: { mob: { t: 'Zombie' } } } } };
+assert.deepEqual(cleanHit({ dmg: 3, cause: why })!.cause, why);
+assert.equal(cleanHit({ dmg: 3, cause: 'Blown up by TNT' })!.cause, 'Blown up by TNT');
+assert.equal(cleanHit({ dmg: 3, cause: { t: 5 } })!.cause, '');
+assert.equal(cleanHit({ dmg: 3, cause: { t: 'x'.repeat(200) } })!.cause, '');
+assert.deepEqual(cleanHit({ dmg: 3, cause: { t: 'a', v: { ok: 1, __proto: 2, l: [1] } } })!.cause, { t: 'a', v: { ok: 1, l: '' } });
 const names = COMMANDS.flatMap((c) => [c.name, ...(c.aliases ?? [])]);
 assert.equal(new Set(names).size, names.length, 'no command name or alias twice');
 assert(COMMANDS.every((c) => CATEGORIES.includes(c.cat)));

@@ -45,7 +45,7 @@ const net: Record<string, string> = {
   'About this world, and a link for friends': '查看这个世界，复制给好友的链接',
   'The world in that link is not here any more.': '链接里的那个世界已经不在了。',
   'This page has no game server behind it. Add one under Servers, or start your own with "npm run server".': '这个网页没有自带的游戏服务器。你可以在“服务器”里添加一个，或者用 “npm run server” 自己开一个。',
-  'Reload': '重新加载',
+  'Reload': '刷新页面',
   'Open {address}': '打开{address}',
   'Add Server': '添加服务器',
   'Try Again': '重试',

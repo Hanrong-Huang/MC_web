@@ -14,6 +14,10 @@ export type NewKind = typeof NEW_KINDS[number];
 /** Hostile newcomers a catcher orb can hold (the rest are befriended instead). */
 export const NEW_CAPTURABLE: NewKind[] = ['drowned', 'husk', 'stray', 'slime', 'cave_spider', 'gloomlure'];
 
+/** What the touch button beside the crosshair offers to do with a mob (EntityManager.interactLabel). */
+export const INTERACTIONS = ['Ride', 'Feed', 'Follow', 'Stay', 'Milk', 'Barter', 'Saddle##do', 'Shear', 'Tame', 'Stand', 'Sit', 'Equip', 'Trade', 'Collect'] as const;
+export type Interaction = typeof INTERACTIONS[number];
+
 export const MOB_LABELS: Record<string, string> = {
   pig: 'Pig', cow: 'Cow', sheep: 'Sheep', chicken: 'Chicken', rabbit: 'Rabbit', wolf: 'Wolf', cat: 'Cat', horse: 'Horse',
   villager: 'Villager', bat: 'Bat',

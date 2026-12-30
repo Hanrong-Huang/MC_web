@@ -240,13 +240,14 @@ export type GoneWhy = 'die' | 'pick' | 'despawn' | 'capture';
 /** Damage one client's mob (or blast) deals to another client's player. */
 export interface PlayerHit {
   dmg: number;
-  cause: string;
+  /** the English source (see i18n): each player reads it in their own language */
+  cause: string | Msg;
   /** knockback direction + strength */
   kx: number; kz: number; kb: number;
   /** upward launch (hoglin toss) */
   up?: number;
   effect?: { name: string; secs: number; amp: number };
-  fire?: { secs: number; who: string };
+  fire?: { secs: number; who: string | Msg };
   /** the attacker, so the victim's pets can retaliate */
   src?: string;
 }
