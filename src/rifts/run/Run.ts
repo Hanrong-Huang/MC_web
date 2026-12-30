@@ -315,6 +315,7 @@ export class Run implements PlayerRules {
     this.combat.update(dt);
     if (playing) this.save.time += dt;
     this.t += dt;
+    this.ledge();
     this.feel(dt);
     // (after a dodge at the last moment everything but you takes its time)
     const live = this.combat.stop > 0 ? 0 : dt * Math.min(this.combat.dodge.pace, this.blows.pace, this.show.pace);
@@ -341,6 +342,17 @@ export class Run implements PlayerRules {
     for (const a of this.actors.list) if (a.awake && !a.dead) foes++;
     this.audio.update(dt, { part: this.part, foes, heat: Math.max(0, 1 - p.hp / 14) * 0.6 + Math.min(0.4, foes * 0.08), boss: this.bossMood(), up: p.up, hp: p.hp / 20, ...this.level.mood(), camp: foes === 0 && Math.hypot(p.pos.x - this.camp().x, p.pos.z - this.camp().z) < 7 && this.part > 0 },
       { x: p.pos.x, y: p.pos.y + p.eyeHeight(), z: p.pos.z, yaw: p.yaw });
+  }
+
+  /** Seen from the side: whoever comes down just short of a ledge, and holds on
+   *  toward it, gets a foot up on it. */
+  private ledge(): void {
+    const p = this.player, l = Math.hypot(p.wish.x, p.wish.z);
+    if (!this.view.away || p.dead || p.onGround || p.flying || p.size !== 1 || p.up < 0 || p.vel.y > 1 || p.vel.y < -14 || l < 0.3) return;
+    const w = this.world, y = Math.floor(p.pos.y), X = Math.floor(p.pos.x + p.wish.x / l * (p.box.w / 2 + 0.2)), Z = Math.floor(p.pos.z + p.wish.z / l * (p.box.w / 2 + 0.2)), up = y + 1 - p.pos.y;
+    if (up > 0.96 || !w.isSolidAt(X, y, Z) || w.isSolidAt(X, y + 1, Z) || w.isSolidAt(X, y + 2, Z) || w.isSolidAt(Math.floor(p.pos.x), y + 2, Math.floor(p.pos.z))) return;
+    p.vel.y = Math.sqrt(64 * (up + 0.14));
+    p.clearFall();
   }
 
   /** A frame in a place of your own: no creatures, no score, the quiet music. */

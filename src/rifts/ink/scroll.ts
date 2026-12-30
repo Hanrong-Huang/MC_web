@@ -367,7 +367,7 @@ function clouds(s: Sheet): void {
   shelter(60, 67, 0);
   s.next(68, 0);
   // up on a bent bamboo, and over
-  s.cloud(2, 5, 0); s.spring(8, 0, 6); s.cloud(13, 16, 5); s.cloud(19, 22, 4); s.cloud(25, 28, 3);
+  s.cloud(2, 5, 0); s.spring(8, 0, 6); s.cloud(12, 16, 4); s.cloud(19, 22, 4); s.cloud(25, 28, 3);
   s.group('sky-b', 10, 12, 40, 4, [['crane', 22, 10], ['imp', 27, 3, 0.4], ['crane', 30, 9, 1.8]]);
   s.ground(31, 40, 1, 8); s.group('isle-c', 26, 31, 40, 1, [...row('man', 3, 35, 1), ['brolly', 39, 1, 0.4]]);
   s.cloud(43, 46, 1); s.cloud(49, 52, 0); s.spring(55, 0, 5); s.cloud(59, 63, 4); s.cloud(66, 70, 3); s.cloud(73, 77, 2);
