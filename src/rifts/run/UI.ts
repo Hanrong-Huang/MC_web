@@ -161,6 +161,8 @@ export class RiftUI {
       this.lost = fits ? 0 : this.lost + dt;
       if (done) { this.done.add(c.id); if (c.id.startsWith('move:')) learn(c.id); }
       if (done ? this.up > 1.5 : this.lost > LINGER || (this.lost > 0 && this.next())) { this.rest = done ? 0.6 : 0.3; this.put(null); return; }
+      // (what every fight is made of is said once and then leaves the picture free)
+      if (c.id.startsWith('move:') && this.up > LARGE) { this.done.add(c.id); this.rest = 4; this.put(null); return; }
       const large = this.up < LARGE || this.still > STUCK;
       if (large && this.up > LARGE && this.hint.classList.contains('small')) { this.up = 0; this.still = 0; this.show(); }
       this.hint.classList.toggle('small', !large);

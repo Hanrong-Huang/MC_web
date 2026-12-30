@@ -16,6 +16,8 @@ const near = (v: number, a: number, b: number): number => (v < a ? a - v : v > b
 export class Pieces {
   readonly all: Live[];
   private t = 0;
+  /** at home their blocks are the land's own (blankMap.ts): nothing here touches them */
+  settled = false;
   /** (paper burning, lanterns lit: the level listens) */
   onReal: ((l: Live) => void) | null = null;
 
@@ -27,6 +29,7 @@ export class Pieces {
   // --- blocks -----------------------------------------------------------------------------------
 
   private blocks(l: Live, on: boolean, y0 = -1, y1 = 999): void {
+    if (this.settled) return;
     const c = l.p.cells, w = this.run.world, thin = l.p.kind === 'vine' ? 8 : 0, back = l.p.kind === 'lamp';
     let ok = true;
     for (let i = 0; i < c.length; i += 3) {

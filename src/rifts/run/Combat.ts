@@ -10,6 +10,7 @@
 
 import { attackDamage, enchLevel } from '../../engine/Blocks';
 
+import { effects } from '../../engine/gfx/Effects';
 import { P, LIT, particles } from '../../engine/gfx/Particles';
 import { reducedMotion } from '../../engine/ease';
 import { armOf, FULL, HOLD, stuck } from '../folk/arms';
@@ -115,7 +116,7 @@ export class Combat {
     for (const a of [...run.actors.list]) { // (who comes out of a beaten one is not hit by the same blow)
       if (a.dead || !this.reaches(a, px, y, pz, d, s.reach * this.arm(), s.arc)) continue;
       const was = stuck(a);
-      if (run.actors.hit(a, { dmg: this.power() * s.dmg * (counter ? 1.7 : 1) * (arm?.cut?.(a, run, third) ?? 1), breaks: counter, x: p.pos.x, z: p.pos.z, push: s.push, lift: s.lift, heavy: third, stop: s.stop, from: 'swing' })) { n++; met ??= a; this.spark(a, third); if (was && a.dead) arm?.finish?.(run, a, d); }
+      if (run.actors.hit(a, { dmg: this.power() * s.dmg * (counter ? 1.7 : 1) * (arm?.cut?.(a, run, third) ?? 1), breaks: counter, x: p.pos.x, z: p.pos.z, push: s.push, lift: s.lift, heavy: third, stop: s.stop, from: 'swing' })) { n++; met ??= a; this.spark(a, third, counter ? 'counter' : null); if (was && a.dead) arm?.finish?.(run, a, d); }
     }
     this.arcOf(third, d);
     arm?.swung?.(run, third, d, n);
@@ -132,7 +133,7 @@ export class Combat {
     let n = 0;
     const did = run.level.follow?.(d, counter, (a, times, push, lift) => {
       const ok = run.actors.hit(a, { dmg: this.power() * times, breaks: true, x: p.pos.x - d.x, z: p.pos.z - d.z, push, lift, heavy: true, stop: 0.1, from: 'swing' });
-      if (ok) { n++; this.spark(a, true); }
+      if (ok) { n++; this.spark(a, true, counter ? 'counter' : 'charged'); }
       return ok;
     });
     if (!did) return false;
@@ -179,7 +180,7 @@ export class Combat {
     this.from = this.step_(d, 4.4 * this.arm(), 2.6);
     (arm?.charged ?? this.heave)(run, d, k, (a, times, push, lift) => {
       const was = stuck(a), ok = run.actors.hit(a, { dmg: this.power() * times, breaks: true, x: p.pos.x - d.x, z: p.pos.z - d.z, push, lift, heavy: true, stop: 0.1, from: 'swing' });
-      if (ok) { n++; this.spark(a, true); if (was && a.dead) arm?.finish?.(run, a, d); }
+      if (ok) { n++; this.spark(a, true, 'charged'); if (was && a.dead) arm?.finish?.(run, a, d); }
       return ok;
     });
     this.wait = 0.34; this.step = 0; this.since = 0;
@@ -255,6 +256,7 @@ export class Combat {
       particles.add({ kind: P.PUFF, x: p.pos.x + Math.cos(u) * 0.6, y: y + 0.15 * p.up, z: p.pos.z + Math.sin(u) * 0.6, vx: Math.cos(u) * s, vy: 0.4 * p.up, vz: Math.sin(u) * s,
         life: 0.45, size: 0.3, grow: 0.8, r: 0.8, g: 0.72, b: 0.6, a: 0.45, drag: 4, inT: 0.01, outT: 0.35 });
     }
+    effects.play('shock', p.pos.x, y, p.pos.z, { size: 1.1, color: run.level.paper ? 0x1a1c22 : 0xffd9a0, alpha: n ? 0.95 : 0.6 });
     run.sfx('slam');
     run.shake(0.28, n ? 0.2 : 0.1);
     this.wait = 0.25; this.step = 0;
@@ -268,22 +270,39 @@ export class Combat {
   /** The bright cut a swing leaves in the air. */
   private arcOf(wide: boolean, d: { x: number; y: number; z: number }): void {
     if (reducedMotion()) return;
-    const p = this.run.player, y = p.pos.y + p.eyeHeight() - 0.15 * p.up, r = (wide ? 2.3 : 1.9) * this.arm(), side = this.step === 1 ? -1 : 1;
+    const p = this.run.player, paper = this.run.level.paper, y = p.pos.y + p.eyeHeight() - 0.15 * p.up, r = (wide ? 2.3 : 1.9) * this.arm(), side = this.step === 1 ? -1 : 1;
     const yaw = Math.atan2(d.x, d.z), n = wide ? 18 : 10, span = wide ? 2.2 : 1.3;
     for (let i = 0; i < n; i++) {
       const k = i / (n - 1) - 0.5, u = yaw + k * span * side, up = wide ? 0 : -k * 0.9 * side * p.up;
       particles.add({ kind: P.DOT, x: p.pos.x + Math.sin(u) * r, y: y + d.y * r + up, z: p.pos.z + Math.cos(u) * r, vx: d.x * 1.2, vy: d.y * 1.2, vz: d.z * 1.2,
-        life: 0.13 + i * 0.004, size: wide ? 0.26 : 0.2, grow: 0.04, r: 1, g: 0.86, b: 0.6, a: 0.34, add: true, lit: LIT.SELF, inT: 0.01, outT: 0.1 });
+        life: 0.13 + i * 0.004, size: wide ? 0.26 : 0.2, grow: 0.04, ...(paper ? { r: 0.02, g: 0.022, b: 0.03, a: 0.6 } : { r: 1, g: 0.86, b: 0.6, a: 0.34, add: true }), lit: LIT.SELF, inT: 0.01, outT: 0.1 });
     }
   }
 
-  private spark(a: Actor, big: boolean): void {
-    const p = this.run.player, dx = p.pos.x - a.pos.x, dz = p.pos.z - a.pos.z, l = Math.hypot(dx, dz) || 1, w = a.kind.box.w / 2;
-    const x = a.pos.x + dx / l * w, z = a.pos.z + dz / l * w;
-    for (let i = 0, n = particles.amount(big ? 16 : 7); i < n; i++) {
-      const u = Math.random() * 6.28, s = 2 + Math.random() * (big ? 5 : 3);
-      particles.add({ kind: P.SPARK, x, y: a.my, z, vx: Math.cos(u) * s, vy: (Math.random() - 0.3) * s, vz: Math.sin(u) * s, life: 0.18 + Math.random() * 0.2, size: big ? 0.11 : 0.08, grow: 0.01,
-        r: 1, g: 0.75, b: 0.35, add: true, lit: LIT.SELF, drag: 3, outT: 0.1 });
+  /** What a blow looks like where it lands. A charged one and a counter are bigger,
+   *  in a colour of their own, with a ring round the feet; on paper it is ink that flies. */
+  private spark(a: Actor, big: boolean, how: 'charged' | 'counter' | null = null): void {
+    const run = this.run, p = run.player, paper = run.level.paper, dx = p.pos.x - a.pos.x, dz = p.pos.z - a.pos.z, l = Math.hypot(dx, dz) || 1, w = Math.min(a.kind.box.w / 2, l);
+    let x = a.pos.x + dx / l * w, z = a.pos.z + dz / l * w, y = Math.max(a.pos.y + 0.3, Math.min(a.pos.y + a.kind.box.h - 0.2, a.kind.box.h > 3 ? p.pos.y + p.eyeHeight() - 0.2 * p.up : a.my));
+    // (seen from outside it has to be larger, and on the side of it that shows)
+    const away = run.view.away, far = away ? 1.7 : 1;
+    if (away) { const c = run.host.renderer.camera.position, X = c.x - x, Y = c.y - y, Z = c.z - z, k = Math.min(3, Math.max(a.kind.box.w, a.kind.box.h) / 2 + 0.3) / (Math.hypot(X, Y, Z) || 1); x += X * k; y += Y * k; z += Z * k; }
+    else if (a.kind.box.w > 2.5) { // (one that fills the view: where you look)
+      const d = p.aimDir(), t = Math.max(1.5, Math.min(2.8, l - a.kind.box.w / 2)); x = p.pos.x + d.x * t; y = p.pos.y + p.eyeHeight() + d.y * t; z = p.pos.z + d.z * t;
+    }
+    const ink = paper ? 0xb8301c : undefined;
+    if (how) {
+      const color = paper ? 0xb8301c : how === 'counter' ? 0x9fe0ff : 0xffa040;
+      effects.play('crit', x, y, z, { size: away ? 2.5 : 1.05, color, dx: -dx, dz: -dz });
+      effects.play('shock', a.pos.x, a.up > 0 ? a.pos.y : a.pos.y + a.kind.box.h, a.pos.z, { size: 0.7 * far, color: paper ? 0x1a1c22 : color, alpha: 0.85 });
+    } else effects.play('hit', x, y, z, { size: (big ? 1.35 : 0.85) * far * (paper ? 1.35 : 1), color: ink, dx: -dx, dz: -dz });
+    const n = particles.amount(how ? 26 : big ? 16 : 7);
+    for (let i = 0; i < n; i++) {
+      const u = Math.random() * 6.28, s = 2 + Math.random() * (how ? 7 : big ? 5 : 3);
+      if (paper) particles.add({ kind: P.DOT, x, y, z, vx: Math.cos(u) * s * 0.8, vy: (Math.random() - 0.2) * s, vz: Math.sin(u) * s * 0.3, life: 0.35 + Math.random() * 0.3, size: (big ? 0.34 : 0.22) * far * (0.5 + Math.random()), grow: 0.03,
+        r: i % 4 ? 0.02 : 0.5, g: i % 4 ? 0.022 : 0.04, b: i % 4 ? 0.03 : 0.02, a: 0.92, grav: 12, lit: LIT.SELF, drag: 2, outT: 0.12 });
+      else particles.add({ kind: P.SPARK, x, y, z, vx: Math.cos(u) * s, vy: (Math.random() - 0.3) * s, vz: Math.sin(u) * s, life: 0.18 + Math.random() * 0.2, size: (big ? 0.11 : 0.08) * far, grow: 0.01,
+        r: how === 'counter' ? 0.55 : 1, g: how === 'counter' ? 0.88 : 0.75, b: how === 'counter' ? 1 : 0.35, add: true, lit: LIT.SELF, drag: 3, outT: 0.1 });
     }
   }
 

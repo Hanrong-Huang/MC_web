@@ -163,7 +163,7 @@ export class Ray {
     this.clear();
     this.enter('shift');
     const two = this.phase === 2;
-    this.run.stage({ title: two ? m('It tears up the street') : m('It rings for the end'), sub: two ? m('What lies loose falls with you') : m('Everything at once, and then the bell'), at: this.pos, far: 13, high: 1, secs: 2.4, act: () => { this.scatter(40); this.tear(this.phase); } });
+    this.run.stage({ title: two ? m('It tears up the street') : m('It rings for the end'), sub: two ? m('What lies loose falls with you') : m('Everything at once, and then the bell'), at: this.pos, face: this.yaw, far: 13, high: 2.5, look: 0, secs: 2.4, act: () => { this.scatter(40); this.tear(this.phase); } });
     this.cycles = 0; this.n = 0; this.dizzy = 0;
   }
   private fall(): void {
@@ -412,7 +412,7 @@ export class Ray {
         bristle = k; heat = k * 0.7; beatRate = 7; pitch = 0.4 * k;
         w.on = true; w.dx = this.d.x; w.dz = this.d.z; w.up = u; w.y = ground(u); w.k = smooth(k * 1.2 - 0.2); w.x = h.x - this.d.x * L; w.z = h.z - this.d.z * L;
         if (k > 0.4) run.shake(0.15, 0.05 + 0.1 * k);
-        if (this.t >= TIDE.warn) { this.enter('tide'); this.at('sweep', -8); this.at('dive', -3); }
+        if (this.t >= TIDE.warn) { this.enter('tide'); this.stroke = 0; this.at('sweep', -8); this.at('dive', -3); }
         break;
       }
       case 'tide': {
