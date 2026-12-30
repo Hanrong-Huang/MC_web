@@ -2712,7 +2712,7 @@ export class Game {
       // mounting hint when the player climbs onto a horse
       if (this.player.isRiding() !== this.wasRiding) {
         this.wasRiding = this.player.isRiding();
-        if (this.wasRiding) this.hud.toast(m('Mounted — {keys} to ride, {jump} to jump, {sneak} to dismount', { keys: (['forward', 'left', 'back', 'right'] as const).map((a) => keyLabel(bindingFor(a))).join(''), jump: keyMsg(bindingFor('jump')), sneak: keyMsg(bindingFor('sneak')) }));
+        if (this.wasRiding) this.hud.toast(touchUI() ? 'Mounted — push the stick to ride; the sneak button gets you off' : m('Mounted — {keys} to ride, {jump} to jump, {sneak} to dismount', { keys: (['forward', 'left', 'back', 'right'] as const).map((a) => keyLabel(bindingFor(a))).join(''), jump: keyMsg(bindingFor('jump')), sneak: keyMsg(bindingFor('sneak')) }));
       }
       // chunks come in on the time the frame has left; behind the veil they
       // have the frame to themselves
