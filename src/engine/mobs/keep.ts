@@ -5,6 +5,7 @@
 // Companions that follow you come along through a portal or a long teleport.
 
 import type { World } from '../World';
+import { RIFT } from '../../rifts/ids';
 import type { Player } from '../Player';
 import type { Entity, MobKind } from '../EntityManager';
 import { B, isSolid, isWet } from '../Blocks';
@@ -151,7 +152,7 @@ export class Keeper {
       if (e.dead || e.remote || !this.h.isMob(e)) continue;
       if (!this.keeps(e)) { if (!this.h.net) { e.dead = true; this.h.clearFoe(e); } continue; }
       // (waiting in the new dimension at no particular place: they join you as soon as you stand somewhere)
-      if (this.follows(e)) { e.pos = { x: 1e7, y: 100, z: 1e7 }; this.park(e, to); } else this.park(e, from);
+      if (this.follows(e) && to !== RIFT) { e.pos = { x: 1e7, y: 100, z: 1e7 }; this.park(e, to); } else this.park(e, from);
     }
   }
 }

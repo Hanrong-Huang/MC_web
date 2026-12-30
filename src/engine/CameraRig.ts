@@ -28,6 +28,8 @@ export interface RigInput {
   /** shaking left 0..1 and its size in blocks (explosions) */
   shake: number; shakeSize: number;
   roll: number;
+  /** -1 while standing on a ceiling: what dips and steps goes the other way */
+  up?: number;
   /** field of view asked for, and how quickly to get there (per second) */
   fov: number; fovRate: number;
   /** a fixed place to look from (lying in bed) */
@@ -81,13 +83,14 @@ export class CameraRig {
     // walking bob: swells and dies away instead of switching on and off
     this.bobAmt = damp(this.bobAmt, i.bob && !still && i.walk > 0.5 ? Math.min(1, i.walk / 4.3) : 0, 10, dt);
     if (i.walk > 0.5) this.bobPhase += i.walk * dt * 1.7;
-    let y = i.y - this.stepOff + Math.sin(this.bobPhase * 2) * 0.045 * this.bobAmt;
+    const up = i.up ?? 1;
+    let y = i.y - this.stepOff * up + Math.sin(this.bobPhase * 2) * 0.045 * this.bobAmt;
 
     // landing: the knees give
     if (ev.land > 6 && !still) { this.landT = 0; this.landK = clamp01((ev.land - 6) / 16); }
     if (this.landT < 1) {
       this.landT = Math.min(1, this.landT + dt / LAND_TIME);
-      y -= Math.sin(Math.PI * Math.sqrt(this.landT)) * (0.05 + 0.13 * this.landK);
+      y -= Math.sin(Math.PI * Math.sqrt(this.landT)) * (0.05 + 0.13 * this.landK) * up;
     }
 
     let x = i.x, z = i.z, yaw = i.yaw, pitch = i.pitch, roll = i.roll;

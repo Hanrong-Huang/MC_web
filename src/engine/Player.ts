@@ -11,6 +11,8 @@ import { CY } from './Chunk';
 import { Input } from './Input';
 import { Renderer } from './Renderer';
 import { AudioEngine } from './Audio';
+import { RIFT } from '../rifts/ids';
+import { hopMirrored, moveMirrored, type PlayerRules } from '../rifts/gravity';
 import { moveEntity, hasSupport, overlapsAny, wayOut, inWater, inLava, fluidPush, eyeInWater, boxIntersectsBlock, canHopUp, Vec3 } from './Physics';
 import { waterFX } from './WaterFX';
 import {
@@ -224,6 +226,8 @@ export class Player {
   private fallDist = 0;
   /** Forget any fall in progress (a teleport shouldn't land as fall damage). */
   clearFall(): void { this.fallDist = 0; }
+  /** The next landing doesn't hurt, however far it is. */
+  softFall(): void { this.fallDist = -1e4; }
   /** seconds since the last swing: attack strength recharges over attackCooldown() */
   private attackTimer = 10;
   private placeCooldown = 0;
@@ -280,12 +284,20 @@ export class Player {
   /** where the player last died (recovery compass), if ever */
   lastDeath: { x: number; y: number; z: number; dim: 'overworld' | 'nether' } | null = null;
 
+  /** 1 on the ground, -1 while a rift has turned gravity over. `pos` stays the
+   *  low end of the body; `vel.y` counts away from the feet. */
+  up: 1 | -1 = 1;
+  /** the rules of the rift the player is in (src/rifts), else null */
+  rules: PlayerRules | null = null;
+  /** the row of blocks `d` under the soles, whichever way they point */
+  below(d: number): number { return Math.floor(this.up > 0 ? this.pos.y - d : this.pos.y + BOX.h + d); }
+
   init(deps: PlayerDeps): void {
     this.deps = deps;
   }
 
   eyeHeight(): number {
-    return this.eyeNow;
+    return this.up > 0 ? this.eyeNow : BOX.h - this.eyeNow;
   }
 
   lookDir(): Vec3 {
@@ -311,9 +323,10 @@ export class Player {
     // camera basis: right = (cos yaw, 0, -sin yaw), up = right × forward
     const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
     const ux = -rz * f.y, uy = rz * f.x - rx * f.z, uz = rx * f.y;
-    const dx = f.x + rx * a.x * tx + ux * a.y * ty;
-    const dy = f.y + uy * a.y * ty;
-    const dz = f.z + rz * a.x * tx + uz * a.y * ty;
+    const ax = a.x * tx * this.up, ay = a.y * ty * this.up;
+    const dx = f.x + rx * ax + ux * ay;
+    const dy = f.y + uy * ay;
+    const dz = f.z + rz * ax + uz * ay;
     const l = Math.hypot(dx, dy, dz) || 1;
     return { x: dx / l, y: dy / l, z: dz / l };
   }
@@ -336,6 +349,7 @@ export class Player {
    *  held item (false)? Weapons, tools, blocks and a bare hand hit; items made
    *  for mobs (food, buckets, shears, catchers, saddles…) are used on them. */
   touchTapAttacks(): boolean {
+    if (this.rules?.fights()) return true;
     if (!this.aimedEntity()) return false;
     const id = this.heldId();
     if (!id) return true;
@@ -589,8 +603,9 @@ export class Player {
       const [dx, dy] = input.consumeMouse();
       // (through a spyglass the same hand movement turns the view less)
       const sens = mouseLookSens() * (this.scoping ? Math.max(0.15, Math.min(1, this.deps.renderer.camera.fov / 70)) : 1);
-      this.yaw -= dx * sens;
-      this.pitch -= dy * sens;
+      // (on a ceiling the picture is turned over, and the hand goes with the picture)
+      this.yaw -= dx * sens * this.up;
+      this.pitch -= dy * sens * this.up;
       const lim = Math.PI / 2 - 0.001;
       this.pitch = Math.max(-lim, Math.min(lim, this.pitch));
     } else {
@@ -638,6 +653,7 @@ export class Player {
       // also presses the '@' direction keys, which riding and sprint read)
       const ax = input.moveAxis;
       if (ax) { fwd = ax.y; strafe = ax.x; }
+      strafe *= this.up;
       space = input.held('jump');
       this.sneaking = this.sneakKeyDown() && !this.flying;
     }
@@ -706,7 +722,7 @@ export class Player {
     const slow = this.effects.get('slowness');
     if (slow && !this.flying) speed *= Math.max(0.3, 1 - 0.15 * (slow.amp + 1));
 
-    const underFeet = world.getBlock(Math.floor(this.pos.x), Math.floor(this.pos.y - 0.1), Math.floor(this.pos.z));
+    const underFeet = world.getBlock(Math.floor(this.pos.x), this.below(0.1), Math.floor(this.pos.z));
     // ice: barely any grip, so you glide on and skid to a stop
     const onIce = this.onGround && !this.flying && (underFeet === B.ICE || underFeet === B.PACKED_ICE);
     if (onIce && this.sprinting) speed *= 1.3;
@@ -801,9 +817,9 @@ export class Player {
     const preVy = this.vel.y; // impact speed for a splash (collision zeroes it)
     const y0 = this.pos.y;
     this.vel.y += half;
-    const res = moveEntity(world, this.pos, this.vel, dt, BOX, this.sneaking, wasOnGround);
+    const res = (this.up > 0 ? moveEntity : moveMirrored)(world, this.pos, this.vel, dt, BOX, this.sneaking, wasOnGround);
     if (!res.hitY) this.vel.y -= half;
-    const rose = this.pos.y - y0;
+    const rose = (this.pos.y - y0) * this.up;
     if (wasOnGround && res.onGround && rose > 0.05 && rose < 1.1) this.view.step += rose; // up a slab or a stair, or lifted by what fell at your feet
     if (!wasOnGround && res.onGround && !wasInWater && !this.flying) this.view.land = Math.max(this.view.land, -preVy);
     // flying into a wall on a glider hurts (vanilla "kinetic energy")
@@ -835,7 +851,7 @@ export class Player {
       if (rose < 0) this.fallDist -= rose;
       if (this.onGround && this.fallDist > 0) {
         if (this.fallDist > 2.5) {
-          const below = world.getBlock(Math.floor(this.pos.x), Math.floor(this.pos.y - 0.5), Math.floor(this.pos.z));
+          const below = world.getBlock(Math.floor(this.pos.x), this.below(0.5), Math.floor(this.pos.z));
           if (below !== B.AIR && hasDef(below)) {
             this.deps.entities.spawnBlockParticles(
               Math.floor(this.pos.x), Math.floor(this.pos.y), Math.floor(this.pos.z), below, 6);
@@ -845,7 +861,7 @@ export class Player {
         const leap = this.effects.get('jump_boost');
         let dmg = Math.floor(this.fallDist - 3 - (leap ? leap.amp + 1 : 0));
         // a hay bale breaks the fall (80% less damage, like vanilla)
-        const landedOn = world.getBlock(Math.floor(this.pos.x), Math.floor(this.pos.y - 0.5), Math.floor(this.pos.z));
+        const landedOn = world.getBlock(Math.floor(this.pos.x), this.below(0.5), Math.floor(this.pos.z));
         if (landedOn === B.HAY_BALE) dmg = Math.floor(dmg * 0.2);
         const feather = enchLevel(this.inventory.armor[ARMOR_FEET], 'feather_falling');
         if (feather > 0 && dmg > 0) dmg = Math.floor(dmg * (1 - 0.12 * feather));
@@ -864,7 +880,7 @@ export class Player {
       this.stepDist += Math.hypot(this.vel.x, this.vel.z) * dt;
       if (this.stepDist > 2.1) {
         this.stepDist = 0;
-        const below = world.getBlock(Math.floor(this.pos.x), Math.floor(this.pos.y - 0.5), Math.floor(this.pos.z));
+        const below = world.getBlock(Math.floor(this.pos.x), this.below(0.5), Math.floor(this.pos.z));
         if (below !== B.AIR && hasDef(below)) this.deps.audio.step(def(below).sound, below, this.sprinting ? 'sprint' : this.sneaking ? 'sneak' : 'walk');
       }
       // vanilla: walking is free, sprinting costs 0.1 exhaustion per metre
@@ -981,7 +997,7 @@ export class Player {
     }
 
     // void rescue: respawn-style safety net if the player escapes the world floor
-    if (this.pos.y < -16) {
+    if (this.pos.y < -16 && world.dimension !== RIFT) {
       if (this.mode === 'survival') this.damage(4, undefined, 'Fell out of the world');
       this.pos.y = 130;
       this.vel.y = 0;
@@ -1035,6 +1051,7 @@ export class Player {
 
   /** Wearing a glider with some life left in it? */
   private canGlide(): boolean {
+    if (this.rules) return false;
     const s = this.inventory.armor[ARMOR_CHEST];
     return !!s && s.id === I.GLIDER && (s.dur ?? def(I.GLIDER).durability ?? 1) > 1;
   }
@@ -1110,7 +1127,7 @@ export class Player {
 
   /** Is there a single-block ledge in the wish direction we can hop onto? */
   private canStepUp(world: World, wx: number, wz: number): boolean {
-    return canHopUp(world, this.pos, BOX, wx, wz, 1.25);
+    return this.up > 0 ? canHopUp(world, this.pos, BOX, wx, wz, 1.25) : hopMirrored(world, this.pos, BOX, wx, wz, 1.25);
   }
 
   // --- horse riding ----------------------------------------------------------
@@ -2915,6 +2932,7 @@ export class Player {
    *  nearby mobs, and a sprinting hit knocks harder. */
   onLeftClick(): void {
     if (this.deps.isUIOpen() || this.dead || !this.deps.input.active) return;
+    if (this.rules?.swing()) return;
     this.deps.renderer.triggerSwing();
     const charge = this.attackCharge();
     this.attackTimer = 0;

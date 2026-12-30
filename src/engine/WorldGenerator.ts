@@ -13,6 +13,8 @@ import { Chunk, CX, CZ, CY } from './Chunk';
 import { B, def, hasDef } from './Blocks';
 import type { DoorState } from './World';
 import { LM_CELL, planLandmark, drawLandmark, type Landmark } from './Landmarks';
+import { generateRift, riftTint } from '../rifts/build';
+import { RIFT } from '../rifts/ids';
 import { NetherGen, type NetherBiome } from './NetherGen';
 import { drawNetherStructures } from './NetherStructures';
 import { TerrainV2, V2_LABELS, V_AUTUMN, V_CHERRY, V_HOT, V_MUSHROOM } from './TerrainV2';
@@ -144,6 +146,8 @@ const STYLE_MAPLE: Style = {
 export class WorldGenerator {
   readonly seed: number;
   dimension: 'overworld' | 'nether' = 'overworld';
+  /** the rift generate() builds while the dimension is 'rift' */
+  rift = '';
   /** Nether terrain + biomes (NetherGen.ts) */
   readonly nether: NetherGen;
   /** @internal */ readonly hills: Simplex2;
@@ -595,6 +599,7 @@ export class WorldGenerator {
 
   /** Per-column grass/foliage tint multiplier (warm-dry, lush, cold-pale). */
   grassTint(wx: number, wz: number, out: { r: number; g: number; b: number }): void {
+    if (this.dimension === RIFT) { riftTint(this.rift, out); return; }
     if (this.v2) { this.v2.tint(wx, wz, out); return; }
     const i = this.slot(wx, wz);
     const t = this.cT[i];
@@ -628,6 +633,7 @@ export class WorldGenerator {
   }
 
   biomeAt(wx: number, wz: number): BiomeId {
+    if (this.dimension === RIFT) return BIOMES[0];
     return BIOMES[this.cB[this.slot(wx, wz)]];
   }
 
@@ -640,6 +646,7 @@ export class WorldGenerator {
    *  (the Nether biome while in the Nether). */
   biomeLabel(wx: number, wz: number): string {
     if (this.dimension === 'nether') return this.nether.label(wx, wz);
+    if (this.dimension === RIFT) return 'rift';
     const i = this.slot(wx, wz);
     const f = this.cF[i];
     if (f === F_VOLCANO) return 'volcano';
@@ -943,6 +950,10 @@ export class WorldGenerator {
     const bx = chunk.cx * CX;
     const bz = chunk.cz * CZ;
 
+    if (this.dimension === RIFT) {
+      generateRift(this.rift, chunk, this.pendingDoors, this.pendingTorches, this.pendingBeds);
+      return;
+    }
     if (this.dimension === 'nether') {
       this.nether.generate(chunk);
       // --- Nether structures (fortresses, bastions, ruined portals, small features) ---

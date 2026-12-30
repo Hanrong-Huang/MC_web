@@ -3,9 +3,10 @@
 // is a CSS transition, which the browser keeps smooth even while the page is
 // busy building the place you are going to.
 
-export type VeilLook = 'black' | 'portal';
+export type VeilLook = 'black' | 'portal' | 'light';
 const LOOKS: Record<VeilLook, string> = {
   black: '#000',
+  light: 'radial-gradient(ellipse at center, #fff6e2 0%, #ffe2b0 55%, #f3b56e 100%)',
   portal: 'radial-gradient(ellipse at center, #3a1460 0%, #1c0a34 62%, #0c0418 100%)',
 };
 

@@ -26,9 +26,22 @@ const STEP_HEIGHT = 0.6;
 const FULL: Box[] = [[0, 0, 0, 1, 1, 1]];
 const NONE: Box[] = [];
 
+/** Someone walking on a ceiling moves through the world turned over (y -> -y):
+ *  every rule below then holds for them as it stands. */
+let mirrored = false;
+export function inMirror<T>(fn: () => T): T {
+  mirrored = true;
+  try { return fn(); } finally { mirrored = false; }
+}
+function cellBoxes(world: World, x: number, y: number, z: number): Box[] {
+  if (!mirrored) return boxesAt(world, x, y, z);
+  const b = boxesAt(world, x, -1 - y, z);
+  return b === FULL || b === NONE ? b : b.map((o): Box => [o[0], 1 - o[4], o[2], o[3], 1 - o[1], o[5]]);
+}
+
 /** Collision boxes of the cell (block-local), empty when it doesn't block.
  *  Includes door leaves / trapdoors (their slab) and shaped blocks' partial boxes. */
-function cellBoxes(world: World, x: number, y: number, z: number): Box[] {
+function boxesAt(world: World, x: number, y: number, z: number): Box[] {
   const id = world.getBlock(x, y, z);
   if (id === B.AIR || isWet(id)) return NONE;
   if (SHAPED.has(id)) {

@@ -5,13 +5,13 @@
 // data back. World installs the result exactly like its synchronous path.
 
 import { WorldGenerator } from './WorldGenerator';
-import type { DoorState } from './World';
+import type { Dimension, DoorState } from './World';
 import { Chunk } from './Chunk';
 import { redstoneCells } from './RedstoneCells';
 
-export interface GenJob { id: number; cx: number; cz: number; dim: 'overworld' | 'nether'; }
+export interface GenJob { id: number; cx: number; cz: number; dim: Dimension; rift?: string; }
 export interface GenResult {
-  id: number; cx: number; cz: number; dim: 'overworld' | 'nether'; ms: number;
+  id: number; cx: number; cz: number; dim: Dimension; ms: number;
   data: Uint16Array<ArrayBuffer>; heightmap: Uint8Array<ArrayBuffer>; torches: Uint32Array; glowers: Uint32Array;
   /** biome tint per column: the worker's column cache is warm, the main one isn't */
   tint: Float32Array;
@@ -38,6 +38,7 @@ ctx.onmessage = (e: MessageEvent) => {
   const job = msg.job as GenJob;
   const t0 = performance.now();
   gen.dimension = job.dim;
+  gen.rift = job.rift ?? '';
   const chunk = new Chunk(job.cx, job.cz);
   gen.generate(chunk);
   // collect the generator's side effects through its own drain API

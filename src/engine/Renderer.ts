@@ -719,6 +719,20 @@ export class Renderer {
     return light;
   }
 
+  /** The air of a place with a sky of its own (rifts), after updateEnvironment
+   *  has set the light for "no open sky". */
+  setAir(a: import('../rifts/run/Level').Air): void {
+    const e = this.env;
+    e.uFlatCol.value.copy(a.fog); e.uFlatTop.value.copy(a.top); e.uFlatLow.value.copy(a.low);
+    e.uSkyLight.value.copy(a.sky); e.uFillHigh.value.copy(a.sky); e.uFillLow.value.copy(a.sky).multiplyScalar(0.8);
+    e.uAmbient.value.copy(a.ambient);
+    e.uNetherGlow.value.w = 0; e.uHeat.value.x = 0;
+    e.uKeyCol.value.copy(a.key); e.uKeyDir.value.copy(a.dir);
+    this.fog.color.copy(a.fog);
+    this.viewNearOverride = Math.min(a.near, this.viewNear); this.viewFarOverride = Math.min(a.far, this.viewFar);
+    this.lightHand(this.tmpC.copy(a.ambient).add(a.sky));
+    this.daylight = 0.5;
+  }
   private viewNearOverride = -1;
   private viewFarOverride = -1;
 

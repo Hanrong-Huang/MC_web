@@ -3,6 +3,7 @@
 
 import { Chunk, chunkKey, CX, CZ, CY, isGlower, nextChunkVersion } from './Chunk';
 import { WorldGenerator } from './WorldGenerator';
+import { RIFT } from '../rifts/ids';
 import { B, isSolid, def, hasDef, DOOR_IDS, DOOR_LOWERS, DOOR_UPPERS, TRAPDOOR_IDS, doorBox, trapdoorBox, REDSTONE_IDS, PLATE_IDS, POLL_IDS, RAIL_IDS } from './Blocks';
 import { CROSS_BLOCKS, CLIMBABLE, AQUATIC, GROUND_COVER, isWet, emitLevel } from './Blocks';
 import type { Box } from './Blocks';
@@ -129,6 +130,14 @@ export interface DimData {
   redstoneBlocks: CellSet;
 }
 
+export function emptyDim(): DimData {
+  return {
+    savedChunks: new Map(), blockEntities: new Map(), doorStates: new CellMap(), torchFacings: new CellMap(), bedFacings: new CellMap(),
+    waterLevels: new CellMap(), lavaLevels: new CellMap(), redstonePower: new CellMap(), redstoneStates: new CellMap(),
+    pistonFacings: new Map(), redstoneBlocks: new CellSet(),
+  };
+}
+
 /** loaded chunks are looked up in a grid this wide (a power of two well past
  *  the largest view), which spares building a string key for every read */
 const GRID = 64;
@@ -217,7 +226,8 @@ export class World {
         redstoneStates: new CellMap(),
         pistonFacings: new Map(),
         redstoneBlocks: new CellSet(),
-      }
+      },
+      ...{ [RIFT]: emptyDim() },
     };
   }
 
@@ -1158,7 +1168,7 @@ export class World {
       const s = this.spareFlight.get(`${dim}|${chunkKey(cx, cz)}`);
       if (s !== undefined) { this.spareFlight.delete(`${dim}|${chunkKey(cx, cz)}`); return s; }
     }
-    pool[this.genRR++ % pool.length].postMessage({ type: 'job', job: { id, cx, cz, dim } });
+    pool[this.genRR++ % pool.length].postMessage({ type: 'job', job: { id, cx, cz, dim, rift: this.generator.rift } });
     return id;
   }
 

@@ -1,0 +1,15 @@
+.rift-ui { position: absolute; inset: 0; pointer-events: none; z-index: 21; }
+.rift-title { position: absolute; left: 0; right: 0; top: 24%; text-align: center; opacity: 0; transition: opacity 0.7s ease; color: #fff3da; text-shadow: 0 2px 0 rgba(30,14,8,0.75), 0 0 22px rgba(255,170,80,0.45); }
+.rift-title.show { opacity: 1; transition-duration: 0.35s; }
+.rift-name { font-size: clamp(26px, 5.4vmin, 46px); letter-spacing: 0.06em; }
+.rift-part { margin-top: 6px; font-size: clamp(14px, 2.4vmin, 19px); opacity: 0.92; }
+.rift-title.small { top: 17%; } .rift-title.small .rift-name { font-size: clamp(19px, 3.6vmin, 30px); }
+.tb.rift-ability { position: absolute; display: none; pointer-events: auto; padding: 0; touch-action: none; }
+.tb.rift-ability.shown { display: flex; align-items: center; justify-content: center; }
+.rift-glyph { width: 46%; height: 62%; pointer-events: none; background: #ffe6b8; clip-path: polygon(50% 0, 100% 34%, 66% 34%, 66% 66%, 100% 66%, 50% 100%, 0 66%, 34% 66%, 34% 34%, 0 34%); transition: transform 0.35s cubic-bezier(.4,1.4,.5,1); }
+.rift-ring { position: absolute; inset: 5px; border-radius: inherit; border: 2px solid #ffcf7a; opacity: 0.85; pointer-events: none; }
+.rift-ability.spent .rift-glyph { opacity: 0.35; } .rift-ability.spent .rift-ring { opacity: 0.15; }
+.rift-ability.kick .rift-glyph { animation: riftkick 0.35s cubic-bezier(.4,1.4,.5,1); }
+.rift-ability.glow { box-shadow: 0 0 0 3px rgba(255,207,122,0.7), 0 0 24px rgba(255,190,90,0.8); }
+@keyframes riftkick { from { transform: rotate(-180deg) scale(0.8); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .rift-ability.kick .rift-glyph { animation: none; } }

@@ -1,0 +1,47 @@
+// What one rift has to bring: its parts, its air and what happens in them.
+
+import type * as THREE from 'three';
+import type { Msg } from '../../i18n';
+import type { Actor } from './Actors';
+import type { Run } from './Run';
+
+/** Air and light of a place (all colours linear). */
+export interface Air {
+  /** haze at eye level, the sky above and the glow below it */
+  fog: THREE.Color; top: THREE.Color; low: THREE.Color;
+  /** light that reaches everything, and what open sky adds */
+  ambient: THREE.Color; sky: THREE.Color;
+  /** a sun or moon (dir points to it) that throws shadows; black = none */
+  key: THREE.Color; dir: THREE.Vector3;
+  near: number; far: number;
+}
+
+export interface Part {
+  name: Msg;
+  /** the mark (RiftMap) you start this part at; its y is where the soles go */
+  camp: string;
+  /** which face that is on */
+  up?: 1 | -1;
+}
+
+/** A hint tied to a place and a moment: shown while `when` holds, away once
+ *  `done` does, and lit again if it takes the player long. */
+export interface Cue { id: string; when(): boolean; done(): boolean; text(touch: boolean): Msg }
+
+export abstract class Level {
+  abstract readonly parts: Part[];
+  abstract readonly air: Air;
+  cues: Cue[] = [];
+  constructor(protected run: Run) {}
+  /** Set part `i` up from the start: on entering, on reaching it, after a fall. */
+  abstract begin(i: number): void;
+  /** Once a frame, before the creatures move. `dt` stops while they do. */
+  abstract update(dt: number, real: number): void;
+  beaten(_a: Actor): void { /* a creature was beaten */ }
+  slammed(_n: number): void { /* the player came down on n creatures */ }
+  /** Below or above this the player has fallen out of the place. */
+  bounds(): [number, number] { return [-6, 166]; }
+  /** where the camera is, when the player's eyes aren't it */
+  pose(): { x: number; y: number; z: number; yaw: number; pitch: number } | null { return null; }
+  abstract dispose(): void;
+}

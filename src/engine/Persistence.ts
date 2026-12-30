@@ -112,6 +112,8 @@ export interface SaveState {
   campfires?: { k: string; items: number[]; t: number[] }[];
   /** Nether pass: remembered portals per dimension, the respawn-anchor spawn */
   nether?: import('./NetherController').NetherSave;
+  /** rifts entered and cleared (src/rifts) */
+  rifts?: import('../rifts/Rifts').RiftsSave;
   /** single-player /sethome spot */
   home?: { x: number; y: number; z: number; dim: 'overworld' | 'nether' };
   lastPlayed: number;

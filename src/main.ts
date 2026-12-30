@@ -64,6 +64,7 @@ import { m, msg, t } from './i18n';
 import type { NetClient } from './net/NetClient';
 import type { App } from './app';
 import { NetGame } from './net/NetGame';
+import { Rifts } from './rifts/Rifts';
 import { runLocal, type LocalHost } from './net/localCommands';
 import { showHelp } from './ui/HelpPanel';
 import { NetSync } from './net/NetSync';
@@ -199,6 +200,8 @@ export class Game {
   private campfires = new Campfires();
   /** Nether pass: biome air, portal sheets + travel, respawn anchor, portal compass */
   private nether!: NetherController;
+  /** the rifts of this world (null in multiplayer) */
+  private rifts: Rifts | null = null;
   private campfireHurtT = 0;
   /** explorer map + recovery compass overlays */
   private mapOverlay: MapOverlay;
@@ -281,6 +284,16 @@ export class Game {
       world: this.world, player: this.player, renderer: this.renderer, audio: this.audio, entities: this.entities,
       toast: (text) => this.hud.toast(text), unlock: (id) => this.adv.unlock(id), clearBedSpawn: () => { this.spawnPoint = null; },
     }, app.root);
+    if (!net) this.rifts = new Rifts({
+      root: app.root, world: this.world, player: this.player, renderer: this.renderer, audio: this.audio, entities: this.entities, input: this.input,
+      playing: () => this.state === 'playing' && !this.jumping,
+      toast: (x) => this.hud.toast(x),
+      jump: (to, act, look, out, back) => { if (this.state === 'container') this.dismissContainer(true); return this.jump(to, act, look, out, back); },
+      cover: (s) => app.veil.cover(s, 'light'), lift: (s) => app.veil.lift(s),
+      arrive: () => { this.rig.cut(); this.player.view = noEvents(); this.input.clearClicks(); },
+      save: () => { void this.saveGame(false, false); },
+      day: () => Math.floor(this.worldDays) + 1,
+    });
     // outline hugs slabs, stairs, fences and other shaped blocks
     this.renderer.outlineShape = (x, y, z) => this.outlineBoxFor(x, y, z);
     // thrown catchers resolve inside the entity update, away from the input path
@@ -442,7 +455,7 @@ export class Game {
         this.adv.unlock('creeper');
       },
       useDoor: (_x, _y, _z) => this.adv.unlock('door'),
-      landLocked: (x, z) => this.netGame?.refused(x, z) ?? false,
+      landLocked: (x, z) => (this.netGame?.refused(x, z) ?? false) || !!this.rifts?.locked(),
       containerLocked: (x, y, z) =>
         this.sync?.isContainerProtected(this.world.dimension, `${x},${y},${z}`) ?? false,
       onBreak: (id) => {
@@ -469,7 +482,7 @@ export class Game {
         if (ok) this.adv.unlock('campfire');
         return ok;
       },
-      throwItem: (id, x, y, z, dx, dy, dz) => this.throwables.throw(id, x, y, z, dx, dy, dz),
+      throwItem: (id, x, y, z, dx, dy, dz) => { if (!this.rifts?.locked()) this.throwables.throw(id, x, y, z, dx, dy, dz); },
       lightPortal: (x, y, z) => this.nether.tryLight(x, y, z),
       useAnchor: (x, y, z, held) => this.nether.useAnchor(x, y, z, held, this.player.mode === 'creative'),
     });
@@ -487,6 +500,7 @@ export class Game {
       this.fire.load(save.fires);
       this.campfires.load(save.campfires);
       this.nether.load(save.nether);
+      this.rifts?.load(save.rifts);
 
       const ow = this.world.dimData.overworld;
       for (const [k, v] of Object.entries(save.world ?? {})) ow.savedChunks.set(k, v);
@@ -1205,6 +1219,7 @@ export class Game {
     const now = performance.now();
     this.pacer.reset(now);
     this.loop(now);
+    this.rifts?.resume();
   }
 
   /** A first look at a new world: along the clearest line, towards trees if
@@ -1779,6 +1794,9 @@ export class Game {
       case 'players':
         if (playing) { const l = this.playerListRows(); this.chat.showPlayers(l.title, l.rows); }
         break;
+      case 'ability':
+        if (playing) this.rifts?.ability();
+        break;
       case 'back': case 'left': case 'right': case 'sprint':
         break; // held-only: read each frame through Input.held
     }
@@ -2248,6 +2266,7 @@ export class Game {
   }
 
   private onDeath(): void {
+    if (this.rifts?.fell()) return;
     // Return the cursor and crafting-grid stacks before the inventory spills.
     // This also closes any chest/furnace overlay left open during an attack.
     if (this.state === 'container') this.dismissContainer(false);
@@ -2525,15 +2544,16 @@ export class Game {
     // needs the pending-item recovery path.
     const pendingItems = this.pendingSaveItems(includeActiveCatchers);
     const drops = this.entities.saveDrops();
+    const outside = this.rifts?.outside(), rifts = this.rifts?.serialize();
 
     return {
       version: SAVE_VERSION,
       seed: this.world.seed, genV: this.world.generator.genV,
       gameMode: this.player.mode,
-      player: this.player.serialize(),
+      player: { ...this.player.serialize(), ...(outside ? { x: outside.x, y: outside.y, z: outside.z, yaw: outside.yaw, pitch: outside.pitch } : {}) },
       inventory: this.player.inventory.serialize(),
       ...(pendingItems.length ? { pendingItems } : {}),
-      dimension: this.world.dimension,
+      dimension: outside?.dim ?? this.world.dimension,
       
       world: mapToRecord(ow.savedChunks),
       blockEntities: serializeBEs(ow.blockEntities),
@@ -2568,6 +2588,7 @@ export class Game {
       ...(this.fire.count > 0 ? { fires: this.fire.serialize() } : {}),
       campfires: this.campfires.serialize(),
       nether: this.nether.serialize(),
+      ...(rifts ? { rifts } : {}),
       ...(this.spawnPoint ? { spawn: { ...this.spawnPoint } } : {}),
       ...(this.home ? { home: { ...this.home } } : {}),
       lastPlayed: Date.now(),
@@ -2725,6 +2746,7 @@ export class Game {
       this.capture(() => this.entities.update(dt, this.elapsed, this.renderer.camera.quaternion));
       waterFX.update(dt, this.world, this.renderer.camera.position, this.renderer.daylight, this.entities.entities);
       this.capture(() => this.throwables.update(dt));
+      this.rifts?.update(dt);
       this.xpOrbs.update(dt, this.player.dead || this.player.mode !== 'survival' ? null : this.player.pos, (n) => {
         this.player.addXp(n);
         this.audio.play('pop', 0.6);
@@ -2805,14 +2827,14 @@ export class Game {
     const p0 = this.player;
     const bed = this.sleepBed;
     this.rig.update(dt, {
-      x: p0.pos.x, y: p0.pos.y + p0.eyeHeight(), z: p0.pos.z, yaw: p0.yaw, pitch: p0.pitch,
+      x: p0.pos.x, y: p0.pos.y + p0.eyeHeight() + (this.rifts?.eyeShift() ?? 0), z: p0.pos.z, yaw: p0.yaw, pitch: p0.pitch, up: p0.up,
       walk: p0.onGround && !p0.flying ? Math.hypot(p0.vel.x, p0.vel.z) : 0,
       bob: this.hud.settings.bob && !p0.isRiding(),
       shake: p0.shakeT / p0.shakeDur, shakeSize: p0.shakeMag,
-      roll: reducedMotion() ? 0 : this.nether.cameraRoll() + this.gfx.feel.roll, // portal nausea, a lean into sideways steps
+      roll: (this.rifts?.roll() ?? 0) + (reducedMotion() ? 0 : this.nether.cameraRoll() + this.gfx.feel.roll * p0.up), // portal nausea, a lean into sideways steps
       fov: targetFov, fovRate: scoping || this.fovKick > 0.2 ? 18 : 10,
       // lying on the pillow: the view sits above the bed looking down its length
-      bed: bed ? { x: bed.cx, y: bed.y + 1.45, z: bed.cz, yaw: bed.yaw, pitch: -0.38 } : null,
+      bed: bed ? { x: bed.cx, y: bed.y + 1.45, z: bed.cz, yaw: bed.yaw, pitch: -0.38 } : this.rifts?.pose() ?? null,
     }, p0.view);
     p0.view = noEvents();
     if (!bed && this.introT < INTRO_TIME) this.applyIntroSweep(cam, dt);
@@ -2822,8 +2844,9 @@ export class Game {
       this.dayTime, cam.position.x, cam.position.z, this.elapsed,
       this.weather.darkening() * this.weather.intensity,
       this.weather.flashAmount(),
-      this.world.dimension === 'nether',
+      this.world.dimension !== 'overworld',
     );
+    this.rifts?.look(this.renderer);
     // biome haze, particles, portal sheets + swirl + hum, compass (the old
     // flat portal fade and red tint are superseded by NetherController)
     this.nether.update(dt, this.elapsed, this.state === 'playing' || this.state === 'container' || this.state === 'paused');
@@ -3675,6 +3698,7 @@ export class Game {
     this.xpOrbs.clear();
     this.throwables.clear();
     this.nether.dispose();
+    this.rifts?.dispose();
     this.xpBar.dispose();
     this.mapOverlay.dispose();
     this.weather.dispose();

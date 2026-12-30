@@ -111,7 +111,7 @@ export class Director {
     const { renderer: r, world, player, weather } = this.h, set = this.h.settings();
     r.setEffects(set.shadows, set.post);
     particles.level = set.particles;
-    const eye = r.camera.position, air = r.air, nether = world.dimension === 'nether';
+    const eye = r.camera.position, air = r.air, nether = world.dimension !== 'overworld';
 
     if (world.dimension !== this.dim) { this.dim = world.dimension; if (!this.first) this.reset(); }
     // --- the place, twice a second -----------------------------------------------------
