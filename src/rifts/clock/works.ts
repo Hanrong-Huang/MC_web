@@ -165,10 +165,12 @@ export class Lift implements Work {
   readonly s0: number; readonly s1: number; readonly y0: number; readonly y1: number;
   readonly tops: Top[];
   u = 0;
+  /** the middle of the wheel it hangs on, if it does */
+  hub: { s: number; y: number; r: number } | null = null;
   private o = { s: 0, y: 0 };
   private rides = false; private turn = 0; private ys: [number, number];
   /** `len` blocks of running from end to end; `way` 1: to the right takes it up */
-  constructor(readonly path: Path, readonly len: number, readonly way: 1 | -1, private skin: 'cage' | 'bean' | 'candle' | 'great' | 'last', readonly half = 1.9, private from = 0) {
+  constructor(readonly path: Path, readonly len: number, readonly way: 1 | -1, private skin: 'cage' | 'bean' | 'candle', readonly half = 1.9, private from = 0) {
     path(0, this.o); const a = { ...this.o }; path(1, this.o); const b = { ...this.o }; let lo = Math.min(a.y, b.y), hi = Math.max(a.y, b.y), l = Math.min(a.s, b.s), e = Math.max(a.s, b.s);
     for (let i = 1; i < 8; i++) { path(i / 8, this.o); lo = Math.min(lo, this.o.y); hi = Math.max(hi, this.o.y); l = Math.min(l, this.o.s); e = Math.max(e, this.o.s); }
     this.ys = [a.y, b.y]; this.s0 = l - 5; this.s1 = e + 5; this.y0 = lo - 9; this.y1 = hi + 8;
@@ -211,7 +213,16 @@ export class Lift implements Work {
     // a cage on a chain, over a drum that your feet turn
     for (let i = 0; i < 9; i++) d.box(i % 2 ? T.case : T.brass, s + ((i * 0.46 - q * 0.9) % 4.14 + 4.14) % 4.14 / 4.14 * w - this.half, y - 0.1, R, 0.4, 0.2, 2.9);
     d.box(T.iron, s, y - 0.42, R, w + 0.2, 0.44, 3.2); d.gear(T.brass, s - this.half * 0.55, y - 0.55, R - 1.72, 0.62, 0.2, q * 1.6); d.gear(T.brass, s + this.half * 0.55, y - 0.55, R - 1.72, 0.62, 0.2, q * 1.6);
-    if (this.skin === 'great') return;
+    if (this.hub) { // the great wheel it rides on, with the other seats empty
+      const { s: hs, y: hy, r } = this.hub, a = Math.atan2(y - hy, s - hs);
+      d.gear(T.brass_old, hs, hy, R + 2.3, r + 0.3, 0.7, -a); d.gear(T.brass, hs, hy, R + 1.6, 2.6, 0.9, -a);
+      for (let i = 0; i < 6; i++) {
+        const b = a + i * 1.0472, bs = hs + Math.cos(b) * r, by = hy + Math.sin(b) * r;
+        d.box(T.iron, hs + Math.cos(b) * r * 0.5, hy + Math.sin(b) * r * 0.5, R + 1.5, r, 0.3, 0.3, b);
+        if (i) { d.box(T.case, bs, by - 0.12, R + 0.6, 3, 0.24, 2.2); d.box(T.iron, bs, by - 0.4, R + 0.6, 2.4, 0.3, 1.6); }
+      }
+      return;
+    }
     for (const u of [-1, 1]) { d.box(T.brass, s + u * this.half, y + 1.7, R + 1.4, 0.2, 3.5, 0.2); d.box(T.brass_old, s + u * this.half, y + 0.55, R + 0.2, 0.16, 0.16, 2.6); }
     d.box(T.brass, s, y + 3.5, R + 1.4, w + 0.2, 0.26, 0.4); d.gear(T.brass_old, s, y + 3.9, R + 1.4, 0.8, 0.3, -q);
     for (let h = y + 4.6 - (y * 1) % 0.7, n = 0; n < 26; h += 0.7, n++) d.box(n % 2 ? T.iron : T.brass_old, s, h, R + 1.4, n % 2 ? 0.14 : 0.3, 0.52, 0.16);

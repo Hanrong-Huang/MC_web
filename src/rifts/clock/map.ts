@@ -25,6 +25,9 @@ const DRESS: Record<Look, Dress> = {
 /** the pits with wheels in them, in the floor of the gear well */
 const GRIND = [511, 528.5];
 
+/** s, from, up to */
+const CLIFFS: [number, number, number][] = [[190, 27, 40]];
+
 /** what a bay holds */
 export type Bay = 'window' | 'clock' | 'wheels' | 'shelves' | 'tall' | 'beds' | 'pipes';
 export function bayAt(n: number): Bay {
@@ -53,11 +56,13 @@ export function buildClock(m: RiftMap): void {
 function wallColumn(m: RiftMap, x: number, z: number, r: number, a: number): void {
   // every storey that passes over this column
   for (let k = -1; k < 5; k++) {
-    const s = a + k * ROUND, base = baseAt(s), next = Math.min(TOP - 3, baseAt(s + ROUND));
-    if (s < -80) continue;
-    const y0 = (k < 0 || s < 0) && baseAt(s) === 14 && s < -26 ? 2 : k <= 0 && s < ROUND - 60 ? 2 : base - 4, y1 = s > 700 ? TOP - 3 : next - 4;
-    if (r >= WALL - 1.4) for (let y = y0; y < y1; y++) { const id = wall(s, r, y - base, x, y, z); if (id) m.put(x, y, z, id); }
+    const s = a + k * ROUND, base = baseAt(s), last = s + ROUND > 612, next = last ? TOP + 2 : baseAt(s + ROUND);
+    if (s < -80 || s > 612) continue;
+    const y0 = (k < 0 || s < 0) && baseAt(s) === 14 && s < -26 ? 2 : k <= 0 && s < ROUND - 60 ? 2 : base - 4, y1 = next - 4;
+    if (r >= WALL - 1.4) for (let y = y0; y < y1; y++) { const h = y - base, id = wall(s, r, last && h > 11 ? (h - 12) % 13 : h, x, y, z); if (id) m.put(x, y, z, id); }
   }
+  // where the way goes on overhead, a face of stone to say so
+  for (const [c, y0, y1] of CLIFFS) for (let k = 0; k < 5; k++) { const s = a + k * ROUND; if (s >= c && s < c + 1.7 && r >= R - 1.75) for (let y = y0; y < y1; y++) m.put(x, y, z, (y - y0) % 4 === 3 ? CT.BRASS_OLD : s < c + 0.9 ? CT.PLANTER : CT.BRICK_OLD); }
   // the ground you walk on
   for (const f of FLOORS) for (let k = -1; k < 5; k++) {
     const s = a + k * ROUND;
@@ -128,12 +133,12 @@ function face(x: number, z: number, r: number): number {
   const a = Math.atan2(x, -z) / (Math.PI / 6), off = Math.abs(a - Math.round(a)) * (Math.PI / 6) * r, big = ((Math.round(a) % 3) + 3) % 3 === 0;
   if (r > 20.6) return Math.abs(r - R) < 1.6 ? CT.FLOOR : r > 29.5 ? CT.BRASS_OLD : CT.IRON;
   if (r > ARENA + 0.4) return CT.BRASS;
-  if (r > ARENA - 0.7) return CT.DIAL_DARK;
-  if (r > 13.6 && r < 17.4 && off < (big ? 1.25 : 0.6)) return CT.DIAL_DARK; // the hours
-  if (r > 12.2 && r < 13.1) return CT.BRASS;
+  if (r > ARENA - 0.7) return CT.CASE;
+  if (r > 13.6 && r < 17.4 && off < (big ? 1.25 : 0.6)) return CT.DIAL; // the hours
+  if (r > 12.2 && r < 13.1) return CT.BRASS_OLD;
   if (r < 2.6) return CT.BRASS;
   if (r > 5 && r < 5.9) return CT.BRASS_OLD;
-  return CT.DIAL;
+  return CT.DIAL_DARK;
 }
 
 /** A camp: a brazier made from a wheel, against the wall. */

@@ -4,16 +4,18 @@
 // the contraptions do; here they are put in their places, with the fights and
 // the hints, and the player is carried by whatever moves under the feet.
 
-import { m, type Msg } from '../../i18n';
+import { m } from '../../i18n';
 import type { Spot } from '../build';
 import type { Actor } from '../run/Actors';
 import { Level, type Air, type Cue, type Part } from '../run/Level';
+import type { RiftBoss } from '../run/Boss';
 import type { Run } from '../run/Run';
 import type { Shot } from '../run/View';
 import './clock.css';
 import { Draw, lamps } from './draw';
 import { damp } from '../../engine/ease';
-import { baseAt, CAMPS, floorAt, HOUR, px, pz, R, sOf } from './plan';
+import { CAMPS, floorAt, HOUR, px, pz, R, sOf, TOP } from './plan';
+import { Face } from './face';
 import { Fight, type FightPlan } from './fight';
 import { Pack, setPack } from './foes';
 import { Candles, Flowers, Grinder, Tree } from './grow';
@@ -24,21 +26,21 @@ import { LIT, P, particles } from '../../engine/gfx/Particles';
 
 const FIGHTS: FightPlan[] = [
   // the hall: guards, and nothing else to mind
-  { s0: 75, s1: 103.5, y: 20, waves: [{ guard: 2 }, { guard: 3 }] },
+  { s0: 75, s1: 103.5, y: 20, waves: [{ guard: 2 }, { guard: 4 }] },
   // the glasshouse: beetles that roll the whole length
-  { s0: 193.5, s1: 222, y: 41, waves: [{ beetle: 1, guard: 1 }, { beetle: 2, guard: 1 }, { guard: 3, beetle: 1 }] },
-  { s0: 264.5, s1: 289.5, y: 41, waves: [{ beetle: 3 }, { guard: 3, beetle: 1 }] },
+  { s0: 193.5, s1: 222, y: 41, waves: [{ beetle: 2, guard: 1 }, { beetle: 3, guard: 2 }, { guard: 4, beetle: 2 }] },
+  { s0: 264.5, s1: 289.5, y: 41, waves: [{ beetle: 4 }, { guard: 4, beetle: 2 }] },
   // the gallery: one bowman to learn on, then more of them
-  { s0: 312, s1: 336, y: 50, waves: [{ bow: 1 }, { bow: 2 }] },
-  { s0: 377, s1: 409, y: 56, waves: [{ bow: 2, guard: 1 }, { bow: 2, beetle: 1 }, { bow: 3, guard: 2 }] },
+  { s0: 312, s1: 336, y: 50, waves: [{ bow: 1 }, { bow: 2, guard: 1 }] },
+  { s0: 377, s1: 409, y: 56, waves: [{ bow: 2, guard: 2 }, { bow: 2, beetle: 3 }, { bow: 3, guard: 4 }] },
   { s0: 430.5, s1: 440, y: 56, waves: [{ bow: 2 }], open: true },
   // the gear well
-  { s0: 500, s1: 539.5, y: 70, waves: [{ guard: 4, beetle: 1 }, { bow: 2, guard: 3, beetle: 1 }, { beetle: 3, guard: 3, bow: 1 }, { bell: 1, guard: 2 }] },
+  { s0: 500, s1: 539.5, y: 70, waves: [{ guard: 4, beetle: 2 }, { bow: 3, guard: 4 }, { beetle: 4, guard: 3, bow: 2 }, { bell: 1, guard: 3 }] },
 ];
 
 export class Clock extends Level {
   readonly parts: Part[] = [
-    { name: m('The Hall'), camp: 'start' }, { name: m('The Glasshouse'), camp: 'camp:glass' }, { name: m('The Candle Gallery'), camp: 'camp:candle' }, { name: m('The Gear Well'), camp: 'camp:gear' },
+    { name: m('The Hall'), camp: 'start' }, { name: m('The Glasshouse'), camp: 'camp:glass' }, { name: m('The Candle Gallery'), camp: 'camp:candle' }, { name: m('The Gear Well'), camp: 'camp:gear' }, { name: m('The Great Face'), camp: 'camp:face' },
   ];
   readonly air: Air = newAir();
   readonly time = new Time();
@@ -48,6 +50,11 @@ export class Clock extends Level {
   readonly gates: Gate[] = [];
   readonly fights: Fight[] = [];
   readonly pack: Pack;
+  readonly face: Face;
+  /** up on the great face, seen from above */
+  high = false;
+  private leaving = 0;
+  private angle = 0;
   private grinders = [new Grinder(511, 70), new Grinder(528.5, 70)];
   private ground = 0;
   /** the creatures' share of time */
@@ -68,6 +75,9 @@ export class Clock extends Level {
     this.place = new Scene(run);
     this.shot = this.frame();
     this.pack = new Pack(run); setPack(run, this.pack);
+    this.face = new Face(run, this.pack, (n) => this.hearts(n));
+    const face = this.face;
+    Object.defineProperty(this.parts[4], 'camp', { get: () => face.camp, enumerable: true });
     this.hall(); this.glass(); this.candle(); this.gear();
     for (const f of FIGHTS) {
       const g: [Gate, Gate] | null = f.open ? null : [new Gate(f.s0, f.y), new Gate(f.s1, f.y)];
@@ -80,6 +90,7 @@ export class Clock extends Level {
   /** The lens for this screen: held upright, a wider one from nearer by (the tower is only so wide). */
   private frame(): Shot {
     this.wide = this.run.host.renderer.camera.aspect < 1;
+    if (this.high) return this.wide ? { kind: 'top', yaw: 0, dist: 26, pitch: -1.02, fov: 58, wide: 14 } : { kind: 'top', yaw: 0, dist: 21, pitch: -0.93, fov: 41, wide: 19 };
     return this.wide ? { kind: 'tower', x: 0, z: 0, r: R, dist: 21, lift: 2.6, rise: 2.6, fov: 64, wide: 12.5 } : { kind: 'tower', x: 0, z: 0, r: R, dist: 19.5, lift: 2.2, rise: 2.3, fov: 41, wide: 17 };
   }
 
@@ -102,7 +113,7 @@ export class Clock extends Level {
 
   private glass(): void {
     const a = this.dial(0, 9, 0.2, 150, 206, 24, 56);
-    this.works.push(new Wheel(166.5, 30, a, 0, 6, [6, 9], 1), new Tree(181.5, 30, 11, 9, a, 0.4, 5.8));
+    this.works.push(new Wheel(166.5, 30, a, 0, 6, [6, 9], 1), new Tree(181.5, 30, 11, a, 0.4, 5.8));
     // each flower opens as you would come to it, if you leave the wheel at six
     const b = this.dial(0, 12, 1.5, 216, 266, 30, 52), at = [0, 1, 2, 3, 4, 5].map((i) => ({ s: 234.6 + i * 4.9, y: 41 + [0, 0.7, 0.2, 1, 0.5, 0][i], hour: 6 + (234.6 + i * 4.9 - 226) / HOUR }));
     this.works.push(new Wheel(226, 41, b, 1, 9, [5.6, 6.4], 1, 2.7, false), new Flowers(at, b, 0.75));
@@ -118,8 +129,12 @@ export class Clock extends Level {
   }
 
   private gear(): void {
-    this.works.push(new Lift(round(488, 66, 9, 3.602, 0.4606), 17, 1, 'great', 1.7));
+    const big = new Lift(round(488, 66, 9, 3.602, 0.4606), 17, 1, 'cage', 1.7);
+    big.hub = { s: 488, y: 66, r: 9 };
+    this.works.push(big);
     this.works.push(new Lift(straight(544, 70, 84), 15, 1, 'cage', 2.4));
+    // the last of them, up through the hatch
+    this.works.push(new Lift(straight(605, 88, TOP), 24, 1, 'cage', 2.5));
   }
 
   private hints(): Cue[] {
@@ -128,6 +143,15 @@ export class Clock extends Level {
       { id: 'walk', when: () => this.run.part === 0 && this.run.t > 1.2 && at(-20, 21), done: () => t.on > 14 && t.back > 3, text: () => m('Walk right and time runs on. Walk left and it runs back') },
       { id: 'wheel', when: () => at(18, 30) && !w(0).done, done: () => w(0).done, text: () => m('The bridge stands at nine. Keep running on the wheel') },
       { id: 'back', when: () => at(43, 61) && !w(2).done, done: () => w(2).done, text: () => m('What fell gets up again: run left on this wheel') },
+      { id: 'tree', when: () => this.run.part === 1 && at(160, 178) && this.run.player.pos.y < 34 && !w(6).done, done: () => w(6).done, text: () => m('A seed, and a wheel. Give it time') },
+      { id: 'hour', when: () => at(221, 236) && this.run.player.pos.y > 38, done: () => at(244, 300), text: () => m('Each flower has its hour. Leave the wheel at six') },
+      { id: 'still', when: () => this.fights[0].state === 'on', done: () => this.fights[0].state === 'done', text: () => m('Their time is yours: stand still and they stop') },
+      { id: 'arrow', when: () => this.pack.arrows.length > 0, done: () => this.pack.seen.home > 1, text: () => m('An arrow: walk left, and it flies back') },
+      { id: 'wax', when: () => at(335, 347) && !w(11).done && this.run.player.pos.y < 58, done: () => w(11).done, text: () => m('Burnt down. Run left and they grow again') },
+      { id: 'mill', when: () => this.fights[6].state === 'on', done: () => this.fights[6].wave > 1, text: () => m('Walk right and the wheels draw them in. Jump over') },
+      { id: 'noon', when: () => !!this.face.keeper && !this.face.keeper.open && this.face.keeper.phase > 0 && (this.face.keeper.glances > 0 || this.face.keeper.t > 2), done: () => (this.face.keeper?.log.opens ?? 0) > 1, text: () => m('Run round the face against the clock, back to before his armour') },
+      { id: 'bare', when: () => !!this.face.keeper?.open && this.face.keeper.phase === 1, done: () => (this.face.keeper?.log.hits ?? 0) > 5, text: () => m('Now he can be hurt') },
+      { id: 'seal', when: () => this.face.boss.spent, done: () => this.face.state === 'won', text: (touch) => (touch ? m('Tap to throw the orb of light') : m('Attack to throw the orb of light')) },
       { id: 'lift', when: () => at(133, 142) && this.run.player.pos.y < 24, done: () => this.run.player.pos.y > 27, text: () => m('Run right on the lift and it climbs') },
     ];
   }
@@ -142,7 +166,9 @@ export class Clock extends Level {
     this.time.h = (this.run.save.bag ??= {})[`h${i}`] ?? 3; this.time.flow = 0;
     for (const w of this.works) w.reset();
     for (const g of this.gates) g.dial?.reset();
-    this.run.view.set(this.shot);
+    this.face.begin();
+    this.high = i === 4 && this.face.camp === 'camp:dial'; this.leaving = 0;
+    this.run.view.set(this.shot = this.frame());
     this.settle(0);
   }
   /** (tests put the player somewhere) */
@@ -154,6 +180,7 @@ export class Clock extends Level {
 
   /** The player's steps, what they turn, and what carries the player. */
   private walk(dt: number): void {
+    if (this.high) { this.stroll(dt); return; }
     const p = this.run.player, now = sOf(p.pos.x, p.pos.z, this.s);
     let ds = now - this.s;
     if (Math.abs(ds) > 2.5 || p.dead) { this.s = now; this.on = null; ds = 0; }
@@ -187,26 +214,51 @@ export class Clock extends Level {
     if (p.onGround) { const f = floorAt(this.s, y); if (Math.abs(f - y) < 0.7) { this.safe.s = this.s; this.safe.y = f; } }
   }
 
+  /** On the great face: free to go anywhere. Round it with the clock is on, against it is back. */
+  private stroll(dt: number): void {
+    const p = this.run.player, a = Math.atan2(p.pos.x, -p.pos.z), r = Math.hypot(p.pos.x, p.pos.z);
+    let d = a - this.angle; if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2;
+    this.angle = a;
+    this.time.walk(Math.abs(d) > 0.6 || p.dead ? 0 : d * R * Math.min(1, r / 9), dt);
+    // (the hatch you came up by is shut again)
+    if (r > R - 3 && p.pos.y < TOP && p.pos.y > TOP - 2 && p.vel.y <= 0) { p.pos.y = TOP; p.vel.y = 0; p.onGround = true; p.clearFall(); }
+    this.safe.s = sOf(0, 1, 605); this.safe.y = TOP;
+  }
+
+  /** Through the hatch: the camera rises over you. */
+  private climb(): void {
+    this.high = true; this.on = null;
+    this.run.view.set(this.shot = this.frame());
+    this.run.sfx('hour', { pitch: -7, vol: 0.7 });
+  }
+
   update(dt: number, real: number): void {
     const run = this.run, p = run.player;
     if ((run.host.renderer.camera.aspect < 1) !== this.wide) { this.shot = this.frame(); run.view.set(this.shot, 0.4); }
     this.walk(real);
+    if (!this.high && p.pos.y > TOP - 0.08 && !p.dead) this.climb();
+    if (this.s > 545 && p.pos.y > 80) { this.face.walk(this.s); if (this.high) this.face.update(dt, real); }
+    this.out(real);
     for (const g of this.gates) g.update(dt);
-    this.voice(real);
+    if (!this.high) this.voice(real);
     this.pack.s = this.s; this.pack.y = p.pos.y;
     this.breath(dt);
     this.pack.update(dt, this.time.flow, this.pace_);
     for (const f of this.fights) f.update(dt, this.s, p.pos.y);
     this.grind(dt);
     let big = null; for (const a of run.actors.list) if (a.kind.id === 'bell' && !a.dead) big = a;
-    run.ui.foe(big ? m('The Quarter Bell') : null, big ? big.hp / big.maxHp : 0);
+    const b = this.face.boss, boss = this.face.state === 'fight';
+    run.ui.foe(boss ? b.name : big ? m('The Quarter Bell') : null, boss ? b.hp / b.maxHp : big ? big.hp / big.maxHp : 0);
     airAt(p.pos.y, this.air);
+    if (this.high) this.face.tint(this.air, real);
+    else if (this.face.boss.omen > 0 && p.pos.y > 80) { const k = 1 - this.face.boss.omen * 0.5; this.air.ambient.multiplyScalar(k); this.air.sky.multiplyScalar(k); } // (it gets dark on the way up)
     this.place.update(real, this.time, this.s, p.pos.y, run.view.shot?.kind === 'tower');
     this.paint(real);
   }
 
   /** The creatures' time: yours, while it runs on. A swing or a leap of yours gives them a little. */
   private breath(dt: number): void {
+    if (this.high) { this.pace_ = 1; return; }
     const p = this.run.player, swing = this.run.host.renderer.swingAge() < 0.42 ? 0.8 : 0, up = !p.onGround && this.on === null ? 0.35 : 0;
     this.pace_ = damp(this.pace_, Math.max(0.04, this.time.flow, swing, this.time.flow < -0.1 ? 0 : up), 14, dt);
     // (what is beaten falls apart in its own time, and the bell has a clock of its own)
@@ -252,6 +304,7 @@ export class Clock extends Level {
   private paint(real: number): void {
     const d = this.draw, s = this.s, y = this.run.player.pos.y;
     d.begin(real);
+    if (this.high) { this.face.draw(d, this.run.t); d.end(); return; }
     this.place.props(d, s, y, this.time);
     for (const w of this.works) if (w.s1 > s - 22 && w.s0 < s + 22 && w.y1 > y - 13 && w.y0 < y + 15) { d.plain(); d.light = lamps((w.s0 + w.s1) / 2); w.draw(d, this.time); }
     for (const g of this.gates) if (Math.abs(g.s - s) < 22 && Math.abs(g.y - y) < 15) { d.plain(); d.light = 0.7; g.draw(d); }
@@ -261,21 +314,31 @@ export class Clock extends Level {
     d.end();
   }
 
+  /** Into the light on the ledge, once he is beaten. */
+  private out(dt: number): void {
+    if (this.leaving > 0) { if ((this.leaving -= dt) <= 0) this.run.finish(); return; }
+    if (this.face.stood < 0.35 || this.face.state !== 'won') return;
+    this.leaving = 3.2;
+    const s = Math.round(this.run.save.time);
+    this.run.sfx('title');
+    this.run.ui.title(m('The clocks are going again'), m('{time}, longest combo {n}', { time: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, n: this.run.combat.tally.best }));
+  }
+
   // --- what Run asks ------------------------------------------------------------------------------
 
   override ability(): boolean { this.place.ask = 2.2; this.run.sfx('hour', { vol: 0.5 }); const h = ((Math.floor(this.time.h) % 12) + 12) % 12 || 12; this.run.host.toast(m('{h} o\'clock in the tower', { h })); return true; }
   override get charged(): boolean { return true; }
   override readonly glyph = 'clock';
   override pace(): number { return this.pace_; }
-  override mood(): { time: number } { this.heard.time = this.time.way; return this.heard; }
+  override get boss(): RiftBoss { return this.face.boss; }
+  override mood(): { time: number } { const k = this.face.keeper; this.heard.time = k ? k.pull : this.time.way; return this.heard; }
   private heard = { time: 0 };
   override bounds(): [number, number] { return [this.safe.y - 9, 166]; }
-  override rescue(): Spot { const { s, y } = this.safe; return { x: px(s), y, z: pz(s), yaw: -s / R }; }
+  override rescue(): Spot { if (this.high) return { x: 0, y: TOP, z: 15, yaw: 0 }; const { s, y } = this.safe; return { x: px(s), y, z: pz(s), yaw: -s / R }; }
   override ready(i: number): boolean {
     const [, s, y] = CAMPS[i], p = this.run.player;
     return Math.abs(this.s - s) < 6 && Math.abs(p.pos.y - y) < 3 && p.onGround && this.fights.every((f) => f.state !== 'on' && (f.plan.s0 > s || f.state === 'done' || !!f.plan.open));
   }
   beaten(a: Actor): void { a.n.tok = 0; }
-  dispose(): void { this.draw.dispose(); this.place.dispose(); }
+  dispose(): void { this.face.dispose(); this.pack.clear(); this.draw.dispose(); this.place.dispose(); }
 }
-void baseAt; void HOUR; export type { Msg };

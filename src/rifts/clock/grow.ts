@@ -16,11 +16,13 @@ export class Tree implements Work {
   readonly tops: Top[] = [];
   private pads: { s: number; y: number; at: number; w: number; k: number }[] = [];
   private k = 0;
-  /** planted at (s, y); `n` pads up to y + h; full grown between hours b and c */
-  constructor(readonly s: number, readonly y: number, readonly h: number, n: number, readonly dial: Dial, private a: number, private b: number) {
+  /** planted at (s, y); pads up to y + h; full grown between hours b and c */
+  constructor(readonly s: number, readonly y: number, readonly h: number, readonly dial: Dial, private a: number, private b: number) {
     this.s0 = s - 9; this.s1 = s + 9; this.y0 = y - 2; this.y1 = y + h + 5;
-    for (let i = 0; i < n; i++) {
-      const q = { s: s + [-2.7, 1.1, 3.6, 0.2, -3.2][i % 5] * (i === n - 1 ? 0.9 : 1), y: y + (i + 1) / n * h, at: 0.24 + 0.62 * i / n, w: i === n - 1 ? 1.7 : 1.45, k: 0 };
+    // up through the middle, off to the right at the top; and two more to the left, for whoever looks round
+    const x = [-2.7, 1, 3.5, 0.6, -2.8, 0, 2.9, -0.4, 2.2, 5.1, -2.7, -5.2], up = [...x.keys()].map((i) => (i < 10 ? (i + 1) / 10 * h : h + (i - 10) * 1.05));
+    for (let i = 0; i < x.length; i++) {
+      const q = { s: s + x[i], y: y + up[i], at: 0.24 + 0.6 * Math.min(1, i / 11), w: i === 9 ? 1.8 : 1.45, k: 0 };
       this.pads.push(q); this.tops.push(top(q.s, q.y, q.w));
     }
   }
@@ -105,7 +107,9 @@ export class Grinder {
   update(time: Time): void { this.turn += time.dh * HOUR / 1.55; this.bite = clamp01((Math.abs(time.flow) - 0.15) * 2); }
   draw(d: Draw, time: Time): void {
     const { s, y, turn: q } = this, c = y - 1.36;
-    for (const z of [-1.5, 0.35, 1.6]) { d.gear(z > 0 && z < 1 ? T.brass : T.iron, s - 1.36, c, R + z, 1.5, 1, q); d.gear(z > 0 && z < 1 ? T.brass_old : T.iron, s + 1.36, c, R + z, 1.5, 1, -q + 0.26); }
+    d.box(T.dial_dark, s, y - 1.7, R - 0.72, 5.7, 2.3, 0.3); // (what the front pair is seen against)
+    d.gear(T.brass, s - 1.36, c, R - 1.35, 1.5, 0.8, q); d.gear(T.brass_old, s + 1.36, c, R - 1.35, 1.5, 0.8, -q + 0.26);
+    for (const z of [0.1, 1.5]) { d.gear(T.iron, s - 1.36, c, R + z, 1.5, 0.9, q); d.gear(T.brass, s + 1.36, c, R + z, 1.5, 0.9, -q + 0.26); }
     if (this.bite > 0.05) { d.glowAt(s, y + 0.25, R - 1, 1 + this.bite * 0.7, 0.9 * this.bite, 0.32 * this.bite, 0.07 * this.bite); }
     d.box(T.brass, s - 3.05, y + 0.02, R, 0.3, 0.14, 3.6); d.box(T.brass, s + 3.05, y + 0.02, R, 0.3, 0.14, 3.6); void time;
   }

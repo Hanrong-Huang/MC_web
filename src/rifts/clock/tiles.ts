@@ -81,7 +81,7 @@ export const CLOCK_TILES: Record<string, Make> = {
   ct_planter: () => { const p = plate(VERD, 8265); for (let x = 0; x < 16; x++) { p.set(x, 1, BRASS[4]); p.set(x, 2, BRASS[2]); } for (const [x, y] of [[7, 6], [8, 6], [6, 7], [9, 7], [5, 8], [10, 8], [7, 8], [8, 8], [7, 9], [8, 9], [7, 10], [8, 10]]) p.set(x, y, BRASS[4]); return p; },
   ct_pipes: () => new Px().fill((x, y) => { const k = x % 5, c = pal(['#4a2415', '#7b3f23', '#b56a3c', '#e39a62'])[[1, 2, 3, 1, 0][k]]; return y === 5 || y === 6 ? (k === 4 ? IRON[0] : BRASS[k + 1]) : c; }),
   ct_dial: () => { const p = rampFill(new Px(), PALE, fbm(8271, [[4, 0.5], [16, 0.5]], 1.2), 8272, 0.1); for (let i = 0; i < 16; i++) { p.mul(i, 15, 0.86); p.mul(15, i, 0.86); } return p; },
-  ct_dial_dark: () => { const p = rampFill(new Px(), SLATE.map((c) => mixC(c, hex('#1a2436'), 0.45)), fbm(8275, [[4, 0.5], [16, 0.5]], 1.4), 8276, 0.1); for (let i = 0; i < 16; i++) { p.mul(i, 15, 0.8); p.mul(15, i, 0.8); } return p; },
+  ct_dial_dark: () => { const p = rampFill(new Px(), SLATE.map((c) => mixC(c, hex('#2a4058'), 0.5)), fbm(8275, [[4, 0.5], [16, 0.5]], 1.4), 8276, 0.1); for (let i = 0; i < 16; i++) { p.mul(i, 15, 0.8); p.mul(15, i, 0.8); } return p; },
   ct_case: () => {
     const n = fbm(8281, [[16, 0.7, 3], [8, 0.3]], 1.6), p = new Px().fill((x, y) => WOOD[clampI(1.5 + n(x, y) * 3, 6)]);
     for (let i = 0; i < 16; i++) { p.set(i, 0, WOOD[5]); p.set(i, 15, WOOD[0]); p.set(0, i, WOOD[4]); p.set(15, i, WOOD[0]); }

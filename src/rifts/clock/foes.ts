@@ -34,7 +34,7 @@ export class Pack {
   busy(): number { let n = 0; for (const a of this.run.actors.list) if (!a.dead && a.n.tok > 0) n++; return n; }
   ask(a: Actor, most = 2): boolean {
     if (a.rest > 0 || this.gap > 0 || this.run.player.dead || this.busy() >= most || this.run.view.moving) return false;
-    a.n.tok = 1; this.gap = 0.5;
+    a.n.tok = 1; this.gap = 0.34;
     return true;
   }
   free(a: Actor, rest: number): void { a.n.tok = 0; a.rest = Math.max(a.rest, rest); }
@@ -130,7 +130,7 @@ const wound = (a: Actor, dt: number, v: number): void => { if (a.joints.key) { a
 
 const PIKE = 0.62;
 const guard: Kind = {
-  id: 'guard', hp: 15, box: { w: 0.8, h: 1.9 }, weight: 0.25, speed: 3.2, model: guardModel, burst: 0xb98a38, scale: 1.02,
+  id: 'guard', hp: 21, box: { w: 0.8, h: 1.9 }, weight: 0.25, speed: 3.2, model: guardModel, burst: 0xb98a38, scale: 1.02,
   start: first,
   think(a, run, dt) {
     const k = pack(run), d = far(a, k), w = way(a, k);
@@ -154,7 +154,7 @@ const guard: Kind = {
         look(a, k, a.n.dir); go(a, k, a.n.dir, a.t < 0.16 ? 8 : 0);
         const ahead = (k.s - k.of(a)) * a.n.dir;
         if (!a.n.hit && a.t < 0.24 && ahead > -0.5 && ahead < 2.2 && k.caught(k.s, a.pos.y, 9, 1.5)) { a.n.hit = 1; k.strike(3, a.pos.x, a.pos.z, 6); }
-        if (a.t > 0.95) { k.free(a, 1 + Math.random()); a.enter('idle'); }
+        if (a.t > 0.95) { k.free(a, 0.6 + Math.random() * 0.8); a.enter('idle'); }
         break;
       }
     }
@@ -174,7 +174,7 @@ const guard: Kind = {
 
 const DRAW = 0.8;
 const bow: Kind = {
-  id: 'bow', hp: 12, box: { w: 0.75, h: 2.1 }, weight: 0.1, speed: 3, model: bowModel, burst: 0x6a3d26,
+  id: 'bow', hp: 14, box: { w: 0.75, h: 2.1 }, weight: 0.1, speed: 3, model: bowModel, burst: 0x6a3d26,
   start: first,
   think(a, run, dt) {
     const k = pack(run), d = far(a, k), w = way(a, k);
@@ -212,7 +212,7 @@ const bow: Kind = {
 
 const SPIN = 0.75;
 const beetle: Kind = {
-  id: 'beetle', hp: 18, box: { w: 0.95, h: 0.95 }, weight: 0.35, speed: 3, model: beetleModel, burst: 0x5f8f80, scale: 1.15,
+  id: 'beetle', hp: 22, box: { w: 0.95, h: 0.95 }, weight: 0.35, speed: 3, model: beetleModel, burst: 0x5f8f80, scale: 1.15,
   start: first,
   think(a, run, dt) {
     const k = pack(run), d = far(a, k), w = way(a, k);
@@ -259,7 +259,7 @@ const beetle: Kind = {
 
 const SLAM = 0.95;
 const bell: Kind = {
-  id: 'bell', hp: 120, box: { w: 2, h: 2.5 }, weight: 0.93, speed: 2, model: bellModel, burst: 0xa9793a, scale: 1.12,
+  id: 'bell', hp: 150, box: { w: 2, h: 2.5 }, weight: 0.93, speed: 2, model: bellModel, burst: 0xa9793a, scale: 1.12,
   start(a) { first(a); a.rest = 1.4; a.n.reach = 2.2; a.n.n = 0; },
   think(a, run, dt) {
     const k = pack(run), d = far(a, k), w = way(a, k), angry = a.hp < a.maxHp / 2;

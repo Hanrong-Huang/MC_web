@@ -29,9 +29,15 @@ export class Fight {
     }
     if (this.state === 'over') { if ((this.t += dt) > 0.7) { this.state = 'done'; for (const g of this.gates ?? []) g.want = 1; run.sfx('gate'); } return; }
     if (this.state !== 'on') return;
+    // nobody leaves while it lasts
+    for (const a of run.actors.list) {
+      if (a.dead) continue;
+      const q = this.pack.of(a), w = a.kind.box.w / 2 + 0.25, c = Math.max(p.s0 + w, Math.min(p.s1 - w, q));
+      if (c !== q || a.pos.y < p.y - 1.5) { a.pos.x = px(c); a.pos.z = pz(c); if (a.pos.y < p.y - 1.5) { a.pos.y = p.y + 0.2; a.vel.y = 0; } a.n.wall = 0.2; }
+    }
     if (this.queue.length) { if ((this.next -= dt) <= 0 && run.actors.count() < 12) { this.raise(s); this.next = 0.22; } return; }
     const left = run.actors.count(), last = this.wave >= p.waves.length - 1;
-    if (!last && left <= (this.wave ? 1 : 0)) this.call(this.wave + 1);
+    if (!last && left <= (this.wave && p.waves[this.wave + 1].bell === undefined ? 1 : 0)) this.call(this.wave + 1);
     else if (last && !left) { this.state = 'over'; this.t = 0; this.won(); }
   }
   private call(n: number): void { this.wave = n; this.next = n ? 0.5 : 0.8; for (const [id, c] of Object.entries(this.plan.waves[n])) for (let i = 0; i < c; i++) this.queue.push(id as FoeId); }
