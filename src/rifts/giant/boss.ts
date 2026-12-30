@@ -31,7 +31,7 @@ import { Works } from './works';
 const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, o: Shape['o'], t: number = T.CARD): Shape => ({ form: 'box', x0, y0, z0, x1, y1, z1, t, o, n: 4, taper: 1 });
 /** half a shoebox, and how near a leap must pass to end in it */
 const HALF = 2.5, CATCH = 3.3;
-type Move = 'under' | 'out' | 'prowl' | 'gather' | 'leap' | 'land' | 'swipe' | 'tail' | 'stuck' | 'free' | 'inside' | 'hurt' | 'wind down' | 'asleep';
+type Move = 'under' | 'out' | 'prowl' | 'stalk' | 'gather' | 'leap' | 'land' | 'swipe' | 'tail' | 'stuck' | 'free' | 'inside' | 'hurt' | 'wind down' | 'asleep';
 
 /** What was driving it: a ball of dust with eyes. */
 const fluffModel: Model = (k) => {
@@ -222,6 +222,12 @@ export class CatBoss implements RiftBoss {
         if ((this.wait -= dt * q) <= 0 && !p.dead) this.next(d);
         break;
       }
+      case 'stalk': { // low, and straight at you
+        w.crouch = 0.45; w.tail = 0.15; w.ears = 0.6; c.watch(p.pos.x, p.pos.y, p.pos.z); c.turn(c.toward(p.pos.x, p.pos.z), 3.4, dt);
+        const v = Math.min(d - 4.5, 7.4 * q * dt); if (v > 0) { c.pos.x += (p.pos.x - c.pos.x) / d * v; c.pos.z += (p.pos.z - c.pos.z) / d * v; this.clear(c.pos); }
+        if (d < 6.2) this.hits(); else if (this.t > 2.2) this.gather();
+        break;
+      }
       case 'gather': {
         const secs = this.twice ? 0.75 : WARN_SECS.warnPurr, s = this.sign, k = clamp01(this.t / secs);
         w.crouch = 1; w.shake = 1; w.ears = 1; w.reach = -0.7; w.tail = 0.1;
@@ -302,9 +308,13 @@ export class CatBoss implements RiftBoss {
 
   private next(d: number): void {
     this.n++;
-    const near = d < 7.5, leap = this.n % 2 === 1 || !near;
-    if (leap) { this.gather(); return; }
-    if (this.cogs > 0 && this.n % 4 === 0) { this.enter('tail'); this.sign = this.band.disc(this.body.pos.x, F, this.body.pos.z, 8); this.run.sfx('warnWind', this.at()); return; }
+    // a paw, a paw or the tail, then the leap: the leap is what you wait for
+    if (this.n % 3 === 0) { this.gather(); return; }
+    if (d > 7) { this.enter('stalk'); return; }
+    this.hits();
+  }
+  private hits(): void {
+    if (this.cogs > 0 && this.n % 3 === 2) { this.enter('tail'); this.sign = this.band.disc(this.body.pos.x, F, this.body.pos.z, 8); this.run.sfx('warnWind', this.at()); return; }
     this.enter('swipe'); this.sign = this.band.disc(this.body.pos.x, F, this.body.pos.z, 3.4); this.run.sfx('warnSweep', { ...this.at(), in: 0.1 });
   }
   private gather(): void {

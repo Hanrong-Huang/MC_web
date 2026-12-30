@@ -166,7 +166,6 @@ export function rug(r: Room): void {
   // the lane down the east side, and the tower that shuts it
   wall(r, 85, 54, 88, 76, 3, 2, 300); wall(r, 84, 46, 88, 50, 4, 2, 330);
   r.tower('lane', 90, F, 58, 94, F + 9, 61, ['n'], () => { r.brick(90, F, 58, 4, C.RED, 34, 3, { air: true }); r.shapes[r.shapes.length - 1].z1 = 61; r.brick(90, F + 3, 58, 4, C.CREAM, 35, 3, { air: true }); r.shapes[r.shapes.length - 1].z1 = 61; r.brick(90, F + 6, 58, 4, C.BLUE, 32, 3, { air: true }); r.shapes[r.shapes.length - 1].z1 = 61; });
-  r.m.mark('lane', 92.5, F, 65.5);
   // under the desk: boxes, no way through
   r.box(98, F, 30, 126, F + 12, 60, T.CARD, { c: 0x84683f }).box(98, F + 12, 30, 104, F + 17, 44, T.CARD, { c: 0x9c7a50, print: M.PRINT, sign: 3 });
   r.box(98, F, 0, 128, F + 9, 30, T.CARD, { c: 0x9c7a50, print: M.PRINT, sign: 3 });

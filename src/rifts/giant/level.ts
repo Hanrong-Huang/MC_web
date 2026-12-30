@@ -198,7 +198,7 @@ export class Giant extends Level {
     this.shelf.update(dt, run.part === 3 || this.plane.flying);
     this.edges();
     if (run.part >= 3 && run.view.shot === ALONG && p.pos.x < 34.2 && !p.dead) run.view.set(null); // out by the keyhole
-    if (run.view.shot) run.view.wide = this.plane.flying ? 1 : this.size.small && !this.cat.within ? 0.66 : this.fights.on ? 1.08 : 0.9;
+    if (run.view.shot) run.view.wide = this.plane.flying ? 1 : this.cat.within ? (this.size.small ? 0.8 : 0.95) : this.size.small ? 0.66 : this.fights.on ? 1.08 : 0.9;
     this.shine(real);
     const g = this.size.small ? 'giant-big' : 'giant-small';
     if (this.glyph !== g) (this as { glyph: string }).glyph = g;

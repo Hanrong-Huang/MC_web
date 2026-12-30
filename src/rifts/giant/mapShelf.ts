@@ -61,7 +61,6 @@ function upper(r: Room): void {
   r.wind('fan', 101, Y + 1, B0, 105, Y + 11, B1, [0.5, 6.5, 0]);
   book(r, Y, 105, 107, 7, C.RED, 0); book(r, Y, 107, 110, 8, C.BLUE, 3); book(r, Y, 110, 112, 7, C.CREAM, 6); book(r, Y, 112, 115, 4, C.SAGE, 7); book(r, Y, 115, 117, 2, C.PLUM, 1);
   r.m.mark('treasure', 108.5, Y + 8, LINE);
-  r.m.mark('drop', 120.5, Y, LINE);
 }
 
 function lower(r: Room): void {
@@ -76,7 +75,6 @@ function lower(r: Room): void {
   for (const x of [88, 84, 80, 75, 77]) r.m.mark('foe:6', x, Y, LINE);
   r.m.mark('arena:6', 82, Y, LINE);
   // here the books behind come down on whoever is slow (shelf.ts)
-  r.m.mark('slam', 71, Y, LINE); r.m.mark('slam', 47.5, Y, LINE);
   r.m.mark('safe', 72.5, Y, LINE);
   // the last of it: a wall of books with a crack at the foot, the way out through a keyhole in the side of the shelf
   for (const [x, c, s] of [[38, C.RED, 2], [40, C.BLUE, 5], [42, C.GOLD, 0], [44, C.SAGE, 3]]) r.book(x, Y + 1, B0, x + 2, 10 + (x % 3), B1, c, s);

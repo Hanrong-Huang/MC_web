@@ -5,6 +5,7 @@
 import { P, particles } from '../../engine/gfx/Particles';
 import { damp } from '../../engine/ease';
 import { overlapsAny } from '../../engine/Physics';
+import type { World } from '../../engine/World';
 import type { Run } from '../run/Run';
 
 export const BEAN = 0.25;
@@ -13,6 +14,16 @@ const FULL = { w: 0.6, h: 1.8 };
 const NEAR: [number, number][] = [[0, 0]];
 for (const r of [0.15, 0.3, 0.45, 0.6]) for (let i = 0; i < 8; i++) NEAR.push([Math.cos(i * Math.PI / 4) * r, Math.sin(i * Math.PI / 4) * r]);
 const AT = { x: 0, y: 0, z: 0 };
+
+/** Where the full body fits: here, or a step aside; up a little from a ledge's edge. */
+export function roomToGrow(w: World, p: { x: number; y: number; z: number }, plane = false): { x: number; y: number; z: number } | null {
+  for (const up of [0, 0.3]) for (const [x, z] of NEAR) {
+    if (plane && Math.abs(z) > 0.01) continue; // (seen from the side: only along the picture)
+    AT.x = p.x + x; AT.y = p.y + up; AT.z = p.z + z;
+    if (!overlapsAny(w, AT, FULL)) return AT;
+  }
+  return null;
+}
 
 export class Size {
   /** 1 while small, eased (for the music and the picture) */
@@ -38,16 +49,7 @@ export class Size {
     return true;
   }
 
-  /** Where the full body fits: here, or a step aside; up a little from a ledge's edge. */
-  room(): { x: number; y: number; z: number } | null {
-    const w = this.run.world, p = this.run.player.pos, plane = this.run.view.shot?.kind === 'side';
-    for (const up of [0, 0.3]) for (const [x, z] of NEAR) {
-      if (plane && Math.abs(z) > 0.01) continue; // (seen from the side: only along the picture)
-      AT.x = p.x + x; AT.y = p.y + up; AT.z = p.z + z;
-      if (!overlapsAny(w, AT, FULL)) return AT;
-    }
-    return null;
-  }
+  room(): { x: number; y: number; z: number } | null { return roomToGrow(this.run.world, this.run.player.pos, this.run.view.shot?.kind === 'side'); }
 
   set(s: number): void {
     const p = this.run.player;

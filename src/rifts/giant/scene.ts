@@ -89,7 +89,7 @@ void main() {
     const s = (form: Shape['form'], x: number, y: number, z: number, rx: number, h: number, c: number, glow: number, taper = 1): Shape => ({ form, x0: x - rx, y0: y - h / 2, z0: z - rx, x1: x + rx, y1: y + h / 2, z1: z + rx, t: T.PAPER, o: { c, glow }, n: 14, taper });
     const m = thing(this.run.host.renderer, [
       s('drum', LAMP[0], LAMP[1] + 1, LAMP[2], 6.4, 7, 0xffb45e, 0.5, 0.62), s('drum', LAMP[0], LAMP[1] - 2.6, LAMP[2], 6.1, 0.2, 0xfff0c8, 1.2),
-      s('ball', NIGHT[0] - 1.5, NIGHT[1], NIGHT[2] - 2, 2.6, 5.2, 0xffa070, 0.6), s('drum', HALL[0], HALL[1] + 4, HALL[2], 5, 5, 0xffc987, 0.7, 0.7),
+      s('ball', NIGHT[0] - 1.5, NIGHT[1], NIGHT[2] - 2, 2.6, 5.2, 0xffa070, 0.34), s('drum', HALL[0], HALL[1] + 4, HALL[2], 5, 5, 0xffc987, 0.7, 0.7),
     ]);
     this.root.add(m);
     for (const [x, y, z, r, c] of [[...LAMP, 26, 0xff9a40], [NIGHT[0] - 1.5, NIGHT[1], NIGHT[2] - 2, 13, 0xff7040], [...HALL, 20, 0xffa050]] as number[][]) {
