@@ -6,9 +6,9 @@
 import type { Coat, Face, Paint } from '../../engine/mobs/rig';
 import { SIDES, beam, type Model } from '../../engine/mobs/parts';
 
-const BRASS: Coat = { base: '#a97c32', alt: '#8a6227', rate: 0.22, top: '#d8ad55', noise: 0.12 }, IRON: Coat = { base: '#3a3f49', alt: '#2c3038', rate: 0.24, top: '#5a616c', noise: 0.12 };
-const PLATE: Coat = { base: '#4a5264', alt: '#3b4252', rate: 0.22, top: '#7f8a9e', noise: 0.1 }, CLOTH: Coat = { base: '#3b2547', alt: '#2e1c39', rate: 0.25, noise: 0.14 }, STEEL: Coat = { base: '#b4bec6', alt: '#929da6', rate: 0.2, top: '#e4ecf0', noise: 0.08 };
-const GOLD = '#e8bd5c', edge: Paint = { a: (f) => { f.p(GOLD, 0, 0, f.w, 1).p('#a87a2c', 0, f.h - 1, f.w, 1); if (f.w > 5) { f.p(GOLD, 0, 0, 1, f.h).p('#a87a2c', f.w - 1, 0, 1, f.h); } } };
+const BRASS: Coat = { base: '#77551f', alt: '#5f4217', rate: 0.22, top: '#96722f', noise: 0.12 }, IRON: Coat = { base: '#262a32', alt: '#1d2026', rate: 0.24, top: '#383d47', noise: 0.12 };
+const PLATE: Coat = { base: '#2c3448', alt: '#232a3b', rate: 0.22, top: '#465069', noise: 0.1 }, CLOTH: Coat = { base: '#331a3e', alt: '#26122f', rate: 0.25, noise: 0.14 }, STEEL: Coat = { base: '#6d7780', alt: '#59636b', rate: 0.2, top: '#8b969e', noise: 0.08 };
+const GOLD = '#a88236', edge: Paint = { a: (f) => { f.p(GOLD, 0, 0, f.w, 1).p('#6f5120', 0, f.h - 1, f.w, 1); if (f.w > 5) { f.p(GOLD, 0, 0, 1, f.h).p('#6f5120', f.w - 1, 0, 1, f.h); } } };
 const numerals = (f: Face): void => {
   const c = (f.w - 1) / 2, R = f.w / 2;
   for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) { const d = Math.hypot(x - c, y - c) / R; if (d > 1.05) f.clear(x, y); else if (d > 0.84) f.p(GOLD, x, y); else f.glow(d < 0.3 ? '#fffbe6' : '#ffe6a8', x, y, 1, 1, 0.8); }

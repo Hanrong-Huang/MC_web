@@ -12,7 +12,7 @@ import type { RiftBoss } from '../run/Boss';
 import type { Run } from '../run/Run';
 import type { Shot } from '../run/View';
 import './clock.css';
-import { Draw, lamps } from './draw';
+import { Draw, lamps, T } from './draw';
 import { damp } from '../../engine/ease';
 import { CAMPS, floorAt, HOUR, px, pz, R, sOf, TOP } from './plan';
 import { Face } from './face';
@@ -23,6 +23,9 @@ import { airAt, newAir, Scene } from './scene';
 import { Dial, Time } from './time';
 import { Gate, Lift, Plates, round, Stones, straight, Wheel, type Top, type Work } from './works';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
+
+/** what is hidden, and where: behind the door that was open an hour ago, over the tree, up the burnt candle, a seat back on the great wheel */
+const TREATS: [number, number][] = [[-20, 14], [168, 43], [365.5, 63], [472.5, 71]];
 
 const FIGHTS: FightPlan[] = [
   // the hall: guards, and nothing else to mind
@@ -54,6 +57,8 @@ export class Clock extends Level {
   /** up on the great face, seen from above */
   high = false;
   private leaving = 0;
+  /** the camp last set up */
+  private was = -1;
   private angle = 0;
   private grinders = [new Grinder(511, 70), new Grinder(528.5, 70)];
   private ground = 0;
@@ -106,7 +111,7 @@ export class Clock extends Level {
     const b = this.dial(1, 7, 6.5, 43, 76, 8, 28);
     this.works.push(new Wheel(48, 14, b, 1, 6.5, [1, 1.7], -1), new Stones(60, 72, 12, 14, 20, b, 5.8, 3.6));
     this.works.push(new Plates(105, 119, 20, 0));
-    this.works.push(new Lift(straight(138, 20, 30), 13, 1, 'cage', 2.4));
+    this.works.push(new Lift(straight(138, 20, 30), 13, 1, 'cage', 2.8));
     // the door on the left at the start: an hour ago it stood open
     this.gates.push(new Gate(-8, 14, 6, new Dial(1, 3, 3, -40, 12, 8, 24), 2.95, 2.45));
   }
@@ -114,25 +119,25 @@ export class Clock extends Level {
   private glass(): void {
     const a = this.dial(0, 9, 0.2, 150, 206, 24, 56);
     this.works.push(new Wheel(166.5, 30, a, 0, 6, [6, 9], 1), new Tree(181.5, 30, 11, a, 0.4, 5.8));
-    // each flower opens as you would come to it, if you leave the wheel at six
+    // each flower opens as you would come to it, once the wheel has reached six
     const b = this.dial(0, 12, 1.5, 216, 266, 30, 52), at = [0, 1, 2, 3, 4, 5].map((i) => ({ s: 234.6 + i * 4.9, y: 41 + [0, 0.7, 0.2, 1, 0.5, 0][i], hour: 6 + (234.6 + i * 4.9 - 226) / HOUR }));
-    this.works.push(new Wheel(226, 41, b, 1, 9, [5.6, 6.4], 1, 2.7, false), new Flowers(at, b, 0.75));
-    this.works.push(new Lift(straight(294, 41, 50), 12, 1, 'bean', 2.3));
+    this.works.push(new Wheel(226, 41, b, 1, 9, [5.8, 6.5], 1), new Flowers(at, b, 0.75));
+    this.works.push(new Lift(straight(294, 41, 50), 12, 1, 'bean', 2.9));
   }
 
   private candle(): void {
     // they burn while you walk to them, so each stands a hop higher than you need it now
     const a = this.dial(0, 8, 7.6, 328, 380, 38, 66), at = [0, 1, 2, 3, 4, 5].map((i) => ({ s: 348.4 + i * 4.2, y: 51 + i, hour: 0.55 + (348.4 + i * 4.2 - 340) / HOUR }));
     this.works.push(new Wheel(340, 50, a, 0, 8, [0, 0.55], -1), new Candles(at, a, 1.25, 43));
-    this.works.push(new Lift(straight(373.7, 56.25, 65), 10, -1, 'candle', 1.35));
-    this.works.push(new Plates(411, 430, 56, 0, -0.35, 4.7));
+    this.works.push(new Lift(straight(373.8, 56.25, 63), 10, -1, 'candle', 1.6));
+    this.works.push(new Plates(411, 430, 56, 0, -0.2, 4.4));
   }
 
   private gear(): void {
     const big = new Lift(round(488, 66, 9, 3.602, 0.4606), 17, 1, 'cage', 1.7);
-    big.hub = { s: 488, y: 66, r: 9 };
+    big.hang({ s: 488, y: 66, r: 9 });
     this.works.push(big);
-    this.works.push(new Lift(straight(544, 70, 84), 15, 1, 'cage', 2.4));
+    this.works.push(new Lift(straight(544, 70, 84), 15, 1, 'cage', 2.8));
     // the last of them, up through the hatch
     this.works.push(new Lift(straight(605, 88, TOP), 24, 1, 'cage', 2.5));
   }
@@ -144,7 +149,7 @@ export class Clock extends Level {
       { id: 'wheel', when: () => at(18, 30) && !w(0).done, done: () => w(0).done, text: () => m('The bridge stands at nine. Keep running on the wheel') },
       { id: 'back', when: () => at(43, 61) && !w(2).done, done: () => w(2).done, text: () => m('What fell gets up again: run left on this wheel') },
       { id: 'tree', when: () => this.run.part === 1 && at(160, 178) && this.run.player.pos.y < 34 && !w(6).done, done: () => w(6).done, text: () => m('A seed, and a wheel. Give it time') },
-      { id: 'hour', when: () => at(221, 236) && this.run.player.pos.y > 38, done: () => at(244, 300), text: () => m('Each flower has its hour. Leave the wheel at six') },
+      { id: 'hour', when: () => at(221, 236) && this.run.player.pos.y > 38, done: () => at(244, 300), text: () => m('Each flower has its hour. Wind to six, then run') },
       { id: 'still', when: () => this.fights[0].state === 'on', done: () => this.fights[0].state === 'done', text: () => m('Their time is yours: stand still and they stop') },
       { id: 'arrow', when: () => this.pack.arrows.length > 0, done: () => this.pack.seen.home > 1, text: () => m('An arrow: walk left, and it flies back') },
       { id: 'wax', when: () => at(335, 347) && !w(11).done && this.run.player.pos.y < 58, done: () => w(11).done, text: () => m('Burnt down. Run left and they grow again') },
@@ -162,13 +167,15 @@ export class Clock extends Level {
     const [, s, y] = CAMPS[i];
     this.pack.clear();
     this.fights.forEach((f) => { if (f.state === 'on' || f.plan.s0 > s) f.reset(f.plan.s0 < s); else f.reset(true); });
-    this.s = s; this.on = null; this.safe = { s, y };
-    this.time.h = (this.run.save.bag ??= {})[`h${i}`] ?? 3; this.time.flow = 0;
+    // (reached on foot: the hour goes on; it is where another try starts)
+    const bag = this.run.save.bag ??= {}, came = this.run.view.shot?.kind === 'tower' && Math.abs(this.s - s) < 7 && Math.abs(this.run.player.pos.y - y) < 3 && i > this.was;
+    if (came) bag[`h${i}`] = this.time.h; else { this.time.h = bag[`h${i}`] ?? 3; this.time.flow = 0; this.s = s; }
+    this.was = i; this.on = null; this.safe = { s, y };
     for (const w of this.works) w.reset();
     for (const g of this.gates) g.dial?.reset();
     this.face.begin();
     this.high = i === 4 && this.face.camp === 'camp:dial'; this.leaving = 0;
-    this.run.view.set(this.shot = this.frame());
+    if (!came) this.run.view.set(this.shot = this.frame());
     this.settle(0);
   }
   /** (tests put the player somewhere) */
@@ -186,11 +193,13 @@ export class Clock extends Level {
     if (Math.abs(ds) > 2.5 || p.dead) { this.s = now; this.on = null; ds = 0; }
     const on = this.on, turns = !!on?.tread && ds !== 0 && on.tread(ds);
     this.time.walk(ds, dt, turns ? on!.gear ?? 1 : 1);
+    const was = now - ds;
     if (!turns) this.s = now;
     const y0 = p.pos.y;
     for (const w of this.works) { if (w instanceof Wheel) w.away = Math.abs(this.s - w.s) > 4 || Math.abs(y0 - w.y) > 5; }
-    for (const c of this.dials) if (c.near(this.s, y0)) c.add(this.time.dh);
-    for (const g of this.gates) if (g.dial?.near(this.s, p.pos.y)) g.dial.add(this.time.dh);
+    for (const c of this.dials) if (turns) { if (c.near(this.s, y0)) c.wind(this.time.dh); } else if (y0 > c.y0 && y0 < c.y1) c.walk(was, this.s);
+    for (const g of this.gates) if (g.dial && y0 > g.dial.y0 && y0 < g.dial.y1) g.dial.walk(was, this.s);
+    this.time.at = this.s;
     this.settle(dt);
     let y = p.pos.y;
     if (on) { this.s += on.ds; y += on.dy; }
@@ -211,6 +220,7 @@ export class Clock extends Level {
       }
     }
     if (this.s !== now || y !== p.pos.y) { p.pos.x = px(this.s); p.pos.z = pz(this.s); p.pos.y = y; }
+    if (p.vel.y < -4) p.clearFall(); // (a fall costs what `rescue` takes, not bones)
     if (p.onGround) { const f = floorAt(this.s, y); if (Math.abs(f - y) < 0.7) { this.safe.s = this.s; this.safe.y = f; } }
   }
 
@@ -238,7 +248,7 @@ export class Clock extends Level {
     this.walk(real);
     if (!this.high && p.pos.y > TOP - 0.08 && !p.dead) this.climb();
     if (this.s > 545 && p.pos.y > 80) { this.face.walk(this.s); if (this.high) this.face.update(dt, real); }
-    this.out(real);
+    this.out(real); this.treats(real);
     for (const g of this.gates) g.update(dt);
     if (!this.high) this.voice(real);
     this.pack.s = this.s; this.pack.y = p.pos.y;
@@ -261,8 +271,8 @@ export class Clock extends Level {
     if (this.high) { this.pace_ = 1; return; }
     const p = this.run.player, swing = this.run.host.renderer.swingAge() < 0.42 ? 0.8 : 0, up = !p.onGround && this.on === null ? 0.35 : 0;
     this.pace_ = damp(this.pace_, Math.max(0.04, this.time.flow, swing, this.time.flow < -0.1 ? 0 : up), 14, dt);
-    // (what is beaten falls apart in its own time, and the bell has a clock of its own)
-    for (const a of this.run.actors.list) { if (a.dead) a.update(this.run, dt * (1 - Math.min(1, this.pace_))); else if (a.kind.id === 'bell' && this.pace_ < 0.45 && this.time.flow >= 0) a.update(this.run, dt * (0.45 - this.pace_)); }
+    // (what comes up or falls apart does so in its own time, and the bell has a clock of its own)
+    for (const a of this.run.actors.list) { if (a.dead || a.age < 0.36) a.update(this.run, dt * (1 - Math.min(1, this.pace_))); else if (a.kind.id === 'bell' && this.pace_ < 0.45 && this.time.flow >= 0) a.update(this.run, dt * (0.45 - this.pace_)); }
   }
 
   /** Whatever stands between the wheels while time runs. */
@@ -309,9 +319,24 @@ export class Clock extends Level {
     for (const w of this.works) if (w.s1 > s - 22 && w.s0 < s + 22 && w.y1 > y - 13 && w.y0 < y + 15) { d.plain(); d.light = lamps((w.s0 + w.s1) / 2); w.draw(d, this.time); }
     for (const g of this.gates) if (Math.abs(g.s - s) < 22 && Math.abs(g.y - y) < 15) { d.plain(); d.light = 0.7; g.draw(d); }
     for (const g of this.grinders) if (Math.abs(g.s - s) < 22 && Math.abs(g.y - y) < 14) { d.plain(); d.light = lamps(g.s); g.draw(d, this.time); }
+    const bag = this.run.save.bag, bob = this.run.t * 1.4;
+    TREATS.forEach(([q, h], i) => { if (bag?.[`treat${i}`] || Math.abs(q - s) > 22 || Math.abs(h - y) > 14) return; d.plain(); d.light = 1; d.glowing = 0.4; d.gear(T.brass, q, h + 1.1 + Math.sin(bob) * 0.12, R, 0.5, 0.2, bob); d.glowAt(q, h + 1.1, R - 0.3, 1.5, 0.9, 0.62, 0.22, 2); });
     this.pack.draw(d); d.plain();
     d.glowAt(s, y + 1, R + 1.3, 2.3, 0.2, 0.15, 0.08); // (so that you stand out from the wall)
     d.end();
+  }
+
+  /** Something hidden: four yellow hearts, each once a run. */
+  private treats(dt: number): void {
+    const p = this.run.player, bag = this.run.save.bag ??= {};
+    TREATS.forEach(([s, y], i) => {
+      if (bag[`treat${i}`] || Math.abs(this.s - s) > 1.2 || Math.abs(p.pos.y - y) > 1.6 || p.dead || this.high) return;
+      bag[`treat${i}`] = 1;
+      p.addEffect('absorption', 240, 1); p.hp = 20;
+      this.run.sfx('camp'); this.run.host.toast(m('Four yellow hearts, for looking around'));
+      for (let n = 0; n < 24; n++) { const u = Math.random() * 6.28, v = 1 + Math.random() * 3; particles.add({ kind: P.DOT, x: px(s), y: y + 0.8, z: pz(s), vx: Math.cos(u) * v, vy: 1 + Math.random() * 3, vz: Math.sin(u) * v, life: 0.9, size: 0.2, grow: 0.03, r: 1, g: 0.8, b: 0.35, add: true, lit: LIT.SELF, drag: 1.5, outT: 0.5 }); }
+    });
+    void dt;
   }
 
   /** Into the light on the ledge, once he is beaten. */
@@ -329,6 +354,7 @@ export class Clock extends Level {
   override ability(): boolean { this.place.ask = 2.2; this.run.sfx('hour', { vol: 0.5 }); const h = ((Math.floor(this.time.h) % 12) + 12) % 12 || 12; this.run.host.toast(m('{h} o\'clock in the tower', { h })); return true; }
   override get charged(): boolean { return true; }
   override readonly glyph = 'clock';
+  override readonly par: [number, number] = [1080, 3];
   override pace(): number { return this.pace_; }
   override get boss(): RiftBoss { return this.face.boss; }
   override mood(): { time: number } { const k = this.face.keeper; this.heard.time = k ? k.pull : this.time.way; return this.heard; }

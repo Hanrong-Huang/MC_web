@@ -38,7 +38,7 @@ export class Wheel implements Work {
   readonly tops: Top[];
   private turn = 0; private was: number; private lock = 0; private caught = false;
   /** `a`..`b` the hours it winds between; `good` the ones that help, `way` which way to run */
-  constructor(readonly s: number, readonly y: number, readonly dial: Dial, readonly a: number, readonly b: number, readonly good: [number, number], readonly way: 1 | -1, readonly gear = 2.7, private latch = true) {
+  constructor(readonly s: number, readonly y: number, readonly dial: Dial, readonly a: number, readonly b: number, readonly good: [number, number], readonly way: 1 | -1, readonly gear = 2.7) {
     this.s0 = s - 4; this.s1 = s + 4; this.y0 = y - 4; this.y1 = y + 5; this.was = dial.t;
     const t = top(s, y + 0.1, WHEEL_W);
     t.gear = gear;
@@ -51,7 +51,7 @@ export class Wheel implements Work {
   /** it has wound as far as it helps */
   get done(): boolean { return this.dial.t >= this.good[0] - 1e-3 && this.dial.t <= this.good[1] + 1e-3; }
   set(_t: Time, ride: Top | null, _y: number, dt: number): void {
-    if (this.away) this.caught = false; else if (this.latch && ride === this.tops[0] && this.done) this.caught = true;
+    if (this.away) this.caught = false; else if (ride === this.tops[0] && this.done) this.caught = true;
     this.turn += (this.dial.t - this.was) * HOUR / this.gear / 1.75; this.was = this.dial.t;
     if (ride !== this.tops[0]) this.lock = 0; else if (this.lock > 0) this.lock = Math.max(0.001, this.lock - dt * 3);
   }
@@ -180,18 +180,26 @@ export class Lift implements Work {
     t.tread = (ds) => (ds * way > 0 ? this.u < 1 : this.u > 0);
     this.tops = [t];
   }
+  /** It is one of six seats on a great wheel. */
+  hang(hub: { s: number; y: number; r: number }): void { this.hub = hub; for (let i = 1; i < 6; i++) this.tops.push(top(hub.s, hub.y, 1.5)); this.seats(); }
+  private seats(): void {
+    const h = this.hub, m = this.tops[0];
+    if (h) for (let i = 1; i < this.tops.length; i++) { const b = Math.atan2(m.y - h.y, m.s - h.s) + i * 1.0472; move(this.tops[i], h.s + Math.cos(b) * h.r, h.y + Math.sin(b) * h.r); }
+  }
   get up(): boolean { return this.u >= 1; }
   set(time: Time, ride: Top | null, y: number): void {
     const t = this.tops[0], ds = time.dh * HOUR, was = this.u;
     this.rides = ride === t;
-    if (this.rides) this.u = clamp01(this.u + ds / (t.gear ?? 1) / this.len * this.way);
+    if (ride && ride !== t && this.tops.includes(ride)) { /* on another seat: the wheel stays as it is */ } else if (this.rides) this.u = clamp01(this.u + ds / (t.gear ?? 1) / this.len * this.way);
     else {
       const want = Math.abs(y - this.ys[0]) < Math.abs(y - this.ys[1]) ? 0 : 1, far = Math.abs(ds) * 2.2 / this.len;
-      if (y > this.y0 && y < this.y1 + 6) this.u += Math.max(-far, Math.min(far, want - this.u));
+      // (a wheel with seats waits for you, unless you are back at one of its ends)
+      const end = !this.hub || (time.at < this.hub.s ? Math.abs(y - this.ys[0]) : Math.abs(y - this.ys[1])) < 1;
+      if (end && y > this.y0 && y < this.y1 + 6) this.u += Math.max(-far, Math.min(far, want - this.u));
     }
     this.turn += (this.u - was) * this.len / 1.1;
     this.path(this.u, this.o);
-    move(t, this.o.s, this.o.y);
+    move(t, this.o.s, this.o.y); this.seats();
   }
   draw(d: Draw): void {
     const { s, y } = this.tops[0], w = this.half * 2, q = this.turn * this.way;
@@ -219,7 +227,7 @@ export class Lift implements Work {
       for (let i = 0; i < 6; i++) {
         const b = a + i * 1.0472, bs = hs + Math.cos(b) * r, by = hy + Math.sin(b) * r;
         d.box(T.iron, hs + Math.cos(b) * r * 0.5, hy + Math.sin(b) * r * 0.5, R + 1.5, r, 0.3, 0.3, b);
-        if (i) { d.box(T.case, bs, by - 0.12, R + 0.6, 3, 0.24, 2.2); d.box(T.iron, bs, by - 0.4, R + 0.6, 2.4, 0.3, 1.6); }
+        if (i) { d.box(T.case, bs, by - 0.12, R + 0.2, 3, 0.24, 2.7); d.box(T.iron, bs, by - 0.4, R + 0.4, 2.4, 0.3, 1.8); }
       }
       return;
     }
@@ -228,7 +236,7 @@ export class Lift implements Work {
     for (let h = y + 4.6 - (y * 1) % 0.7, n = 0; n < 26; h += 0.7, n++) d.box(n % 2 ? T.iron : T.brass_old, s, h, R + 1.4, n % 2 ? 0.14 : 0.3, 0.52, 0.16);
     d.glowAt(s, y + 3.1, R + 1.2, 0.7, 0.9, 0.6, 0.25);
   }
-  reset(): void { this.u = this.from; this.path(this.u, this.o); const t = this.tops[0]; t.s = this.o.s; t.y = this.o.y; t.ds = t.dy = 0; }
+  reset(): void { this.u = this.from; this.path(this.u, this.o); const t = this.tops[0]; t.s = this.o.s; t.y = this.o.y; this.seats(); for (const q of this.tops) q.ds = q.dy = 0; }
 }
 
 /** A door that hangs in the way: k 0 shut .. 1 up. The level says who opens it. */

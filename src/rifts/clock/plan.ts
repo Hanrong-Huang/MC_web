@@ -30,11 +30,12 @@ export const FLOORS: Floor[] = [
   { s0: 297, s1: 345, y: 50, look: 'candle' },
   // the candle gallery
   { s0: 372, s1: 411, y: 56, look: 'candle' },
-  { s0: 362, s1: 369, y: 65, look: 'candle' }, // (and one over that)
+  { s0: 362, s1: 371, y: 63, look: 'candle' }, // (and one over that)
   { s0: 430, s1: 440, y: 56, look: 'candle' },
   { s0: 440, s1: 452, y: 56, rise: 6, look: 'gear' },
   // the gear well
   { s0: 452, s1: 479, y: 62, look: 'gear' },
+  { s0: 469, s1: 476.9, y: 71, look: 'gear' }, // (from the top of the great wheel to the seat behind, and left)
   { s0: 497, s1: 541, y: 70, look: 'gear' },
   { s0: 547, s1: 572, y: 84, look: 'face' },
   // up to the face

@@ -20,9 +20,9 @@ export class Tree implements Work {
   constructor(readonly s: number, readonly y: number, readonly h: number, readonly dial: Dial, private a: number, private b: number) {
     this.s0 = s - 9; this.s1 = s + 9; this.y0 = y - 2; this.y1 = y + h + 5;
     // up through the middle, off to the right at the top; and two more to the left, for whoever looks round
-    const x = [-2.7, 1, 3.5, 0.6, -2.8, 0, 2.9, -0.4, 2.2, 5.1, -2.7, -5.2], up = [...x.keys()].map((i) => (i < 10 ? (i + 1) / 10 * h : h + (i - 10) * 1.05));
+    const x = [-2.7, 1, 3.5, 0.6, -2.8, 0, 2.9, -0.4, 2.4, 6.2, -0.9, -4.3], up = [...x.keys()].map((i) => (i < 10 ? (i + 1) / 10 * h : h + (i - 10) * 1.05));
     for (let i = 0; i < x.length; i++) {
-      const q = { s: s + x[i], y: y + up[i], at: 0.24 + 0.6 * Math.min(1, i / 11), w: i === 9 ? 1.8 : 1.45, k: 0 };
+      const q = { s: s + x[i], y: y + up[i], at: 0.24 + 0.6 * Math.min(1, i / 11), w: i === 9 ? 2.1 : 1.45, k: 0 };
       this.pads.push(q); this.tops.push(top(q.s, q.y, q.w));
     }
   }

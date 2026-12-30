@@ -20,6 +20,8 @@ export class Time {
   private held = 0;
   /** hours gone by this frame */
   dh = 0;
+  /** where the player is (s), for whatever wants to know which side of it you are on */
+  at = 0;
   /** steps taken either way since you arrived (for the hints) */
   on = 0; back = 0;
 
@@ -42,10 +44,15 @@ export class Time {
  *  s0..s1 of it, between its first and its last hour. */
 export class Dial {
   t: number;
-  constructor(readonly lo: number, readonly hi: number, readonly start: number, readonly s0: number, readonly s1: number, readonly y0: number, readonly y1: number) { this.t = start; }
+  constructor(readonly lo: number, readonly hi: number, readonly start: number, readonly s0: number, readonly s1: number, readonly y0: number, readonly y1: number) { this.t = this.raw = start; }
   near(s: number, y: number): boolean { return s > this.s0 && s < this.s1 && y > this.y0 && y < this.y1; }
-  add(dh: number): void { this.t = Math.max(this.lo, Math.min(this.hi, this.t + dh)); }
+  /** Your steps from a to b, as far as they fall within its ground. They are
+   *  added up beyond the ends too, so that walking back undoes them exactly. */
+  walk(a: number, b: number): void { const c = (s: number): number => Math.max(this.s0, Math.min(this.s1, s)); this.raw += (c(b) - c(a)) / HOUR; this.t = Math.max(this.lo, Math.min(this.hi, this.raw)); }
+  /** A wheel turns it, from wherever it stands. */
+  wind(dh: number): void { this.t = this.raw = Math.max(this.lo, Math.min(this.hi, this.t + dh)); }
+  private raw: number;
   /** 0..1 on the way from one hour to another (either order) */
   k(from: number, to: number): number { return clamp01((this.t - from) / (to - from)); }
-  reset(): void { this.t = this.start; }
+  reset(): void { this.t = this.raw = this.start; }
 }
