@@ -124,7 +124,7 @@ function road(now: Now): LayeredScore {
       {
         id: 'skins', from: 0.2, full: 0.55, level: 0.74, play: (b) => {
           for (const [s, m, v] of SKINS[b.n % 4]) b.put(s * T, 'tom', m, v, 0.4, (m - 39) * 0.09);
-          for (const s of [2, 5, 8, 11]) b.put(s * T, 'frame', 45, s % 6 === 2 ? 0.34 : 0.2, 0.3, s % 6 === 2 ? 0.45 : -0.45);
+          for (const s of now.lean ? [2, 8] : [2, 5, 8, 11]) b.put(s * T, 'frame', 45, s % 6 === 2 ? 0.34 : 0.2, 0.3, s % 6 === 2 ? 0.45 : -0.45);
         },
       },
       {
@@ -147,7 +147,7 @@ function road(now: Now): LayeredScore {
       {
         id: 'wall', from: 0.7, full: 0.9, level: 0.66, play: (b) => {
           const { chord } = part(b.n);
-          hold(WALL, chord, (m, _i, at, d) => b.put(at, 'trem', m + moved(b), 0.27, d - 0.2, 0));
+          hold(WALL, chord, (m, i, at, d) => { if (i || !now.lean) b.put(at, 'trem', m + moved(b), 0.27, d - 0.2, 0); });
           // the call again, as a signal
           if (chord === 0 || chord === 1 || chord === 4 || chord === 5) sing(b, CALL, chord, 'horn', 0.44, { pan: 0.2 });
           b.put(0, 'timp', rootOver(chord, 43) + moved(b), 0.6, 1);
@@ -157,7 +157,7 @@ function road(now: Now): LayeredScore {
       {
         // the last breath
         id: 'edge', from: 0.88, level: 0.6, play: (b) => {
-          for (let s = 0; s < 12; s++) if (s % 4) b.put(s * T, 'tom', s % 2 ? 43 : 41, 0.26 + 0.1 * (s / 12), 0.3, s % 2 ? 0.4 : -0.4);
+          for (let s = 0; s < 12; s++) if (now.lean ? s % 4 === 2 : s % 4) b.put(s * T, 'tom', s % 2 ? 43 : 41, 0.26 + 0.1 * (s / 12), 0.3, s % 2 ? 0.4 : -0.4);
           if (b.n % 4 === 3) b.put(1, 'swell', 60, 0.3, 3);
         },
       },

@@ -138,7 +138,7 @@ export function cityPlace(k: Kit, air: AudioNode): Place {
       if ((tidyT -= dt) <= 0) { tidyT = 2; k.tidy(); }
       if (live && now.omen > 0.25 && (stirT -= dt) <= 0) {
         stirT = rand(6, 10) - 2.5 * now.omen;
-        const e = k.open('amb', 0.3 + 0.7 * now.omen, { to: air, pan: rand(-0.7, 0.7), lp: 700 + 2200 * now.omen });
+        const e = k.open('amb', 0.2 + 0.5 * now.omen, { to: air, pan: rand(-0.7, 0.7), lp: 700 + 2200 * now.omen });
         if (e) stir(k, e, now.omen);
       }
       if (!live || still > 0.75) return;
