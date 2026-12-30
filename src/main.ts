@@ -927,9 +927,14 @@ export class Game {
       this.world.dropSpares();
       this.jumping = false;
       this.player.untouchable = false;
-      void veil.lift(back);
+      const next = this.nextTrip;
+      this.nextTrip = null;
+      next?.();
+      if (!this.jumping) void veil.lift(back);
     }
   }
+  /** a teleport asked for while another one was under way */
+  private nextTrip: (() => void) | null = null;
 
   /** A new place: nothing of the old view carries over, and the haze starts
    *  close and draws back as the land comes in. */
@@ -968,6 +973,8 @@ export class Game {
    *  a short fade otherwise. */
   private travelTo(x: number, y: number | undefined, z: number, dim: Dim): void {
     if (this.player.dead) return;
+    // still on the way somewhere: this one is next (a server has already moved us)
+    if (this.jumping) { this.nextTrip = () => this.travelTo(x, y, z, dim); return; }
     const near = dim === this.world.dimension && Math.hypot(x - this.player.pos.x, z - this.player.pos.z) < 40;
     if (near) { this.fovKick = 14; this.teleportTo(x, y, z, dim); this.rig.cut(); return; }
     void this.jump({ dim, x, z }, () => this.teleportTo(x, y, z, dim));
