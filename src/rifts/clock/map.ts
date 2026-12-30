@@ -9,7 +9,7 @@
 import { B } from '../../engine/Blocks';
 import type { RiftMap } from '../build';
 import { CT } from './ids';
-import { ARENA, baseAt, CAMPS, END, FLOORS, floorAt, HOUR, LAST, lookAt, OUT, px, pz, R, rnd, ROUND, TOP, WALL, WHEELS, WHEEL_W, type Look } from './plan';
+import { ARENA, baseAt, CAMPS, CLIFFS, END, FLOORS, floorAt, HOUR, LAST, lookAt, OUT, px, pz, R, rnd, ROUND, TOP, WALL, type Look } from './plan';
 
 /** bays are an hour wide; the pier takes the first of it */
 const PIER = 2.2;
@@ -24,9 +24,6 @@ const DRESS: Record<Look, Dress> = {
 
 /** the pits with wheels in them, in the floor of the gear well */
 const GRIND = [511, 528.5];
-
-/** s, from, up to */
-const CLIFFS: [number, number, number][] = [[190, 27, 40]];
 
 /** what a bay holds */
 export type Bay = 'window' | 'clock' | 'wheels' | 'shelves' | 'tall' | 'beds' | 'pipes';
@@ -66,7 +63,7 @@ function wallColumn(m: RiftMap, x: number, z: number, r: number, a: number): voi
   // the ground you walk on
   for (const f of FLOORS) for (let k = -1; k < 5; k++) {
     const s = a + k * ROUND;
-    if (s < f.s0 || s >= f.s1 || r < R - 1.75 || (r < R + 2.4 && WHEELS.some((w) => w[1] === f.y && Math.abs(s - w[0]) < WHEEL_W))) continue;
+    if (s < f.s0 || s >= f.s1 || r < R - 1.75) continue;
     if (f.y === 70 && r < R + 2.6 && GRIND.some((g) => Math.abs(s - g) < 2.9)) { if (r > R - 1.1) { m.put(x, 69, z, B.STONE_BRICK_SLAB, 0); m.put(x, 68, z, CT.IRON); } continue; }
     const y = floorAt(s, f.y + (f.rise ?? 0) / 2), d = DRESS[f.look], end = Math.min(s - f.s0, f.s1 - s), whole = Math.floor(y);
     // a slab with a brass lip, thicker by the wall, on brackets
