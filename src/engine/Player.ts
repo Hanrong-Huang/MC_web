@@ -18,7 +18,7 @@ import { RIFT } from '../rifts/ids';
 import { UNSEEN } from '../rifts/giant/blocks';
 import { hopMirrored, moveMirrored, type PlayerRules } from '../rifts/gravity';
 import { isRiftArm } from '../rifts/folk/items';
-import { abroadDamage, abroadHit } from '../rifts/folk/abroad';
+import { abroadDamage, abroadHit, HeldBlow } from '../rifts/folk/abroad';
 import { moveEntity, settled, hasSupport, overlapsAny, wayOut, inWater, inLava, fluidPush, eyeInWater, boxIntersectsBlock, canHopUp, Vec3, type EntBox } from './Physics';
 import { waterFX } from './WaterFX';
 import {
@@ -257,6 +257,13 @@ export class Player {
   attackTimer = 10;
   private strike!: Strike;
   private placeCooldown = 0;
+  /** a rift's weapon held to strike harder (rifts/folk/abroad.ts) */
+  readonly heldBlow = new HeldBlow();
+  /** ... and what that costs: the arm swings, the edge wears */
+  swung(): void { this.deps.renderer.triggerSwing(); this.deps.audio.play('whoosh'); this.attackTimer = 0; this.addExhaustion(0.15); this.damageHeldTool(); }
+  /** the wait is after placing a block; and seconds a click made in it is still good for */
+  private placed = false;
+  private lateClick = 0;
   private breakDelay = 0;
   private blockT = 0;
   private shieldKnockT = 0;
@@ -774,6 +781,7 @@ export class Player {
     // ice: barely any grip, so you glide on and skid to a stop
     const onIce = this.onGround && !this.flying && (underFeet === B.ICE || underFeet === B.PACKED_ICE);
     if (onIce && this.sprinting) speed *= 1.3;
+    if (this.portalTimer > 0 && !this.flying) { speed *= 0.12; const v = Math.hypot(this.vel.x, this.vel.z); if (v > 0.6) { this.vel.x *= 0.6 / v; this.vel.z *= 0.6 / v; } } // (a gate takes hold of you: walking in is going in)
 
     // glider: a fresh jump press mid-fall deploys it; landing or water folds it
     const spaceEdge = space && !this.prevSpace;
@@ -919,6 +927,7 @@ export class Player {
         }
         const leap = this.effects.get('jump_boost');
         let dmg = Math.floor(this.fallDist - 3 - (leap ? leap.amp + 1 : 0));
+        if (this.rules) dmg = 0; // (in a rift you fall for the fun of it: its own rules say what hurts)
         // a hay bale breaks the fall (80% less damage, like vanilla)
         const landedOn = world.getBlock(Math.floor(this.pos.x), this.below(0.5), Math.floor(this.pos.z));
         if (landedOn === B.HAY_BALE) dmg = Math.floor(dmg * 0.2);
@@ -1068,7 +1077,7 @@ export class Player {
     // interaction
     if (!uiOpen && input.active) {
       this.updateTarget();
-      this.updateBreaking(dt);
+      if (this.heldBlow.update(this, this.deps.entities, this.deps.input.leftDown && this.deps.input.active, this.target, dt)) this.cancelBreaking(); else this.updateBreaking(dt);
       this.updateRightClick(dt);
       // releasing a drawn bow fires
       if (this.bowCharge > 0 && !(this.heldId() && def(this.heldId()).bow)) this.bowCharge = 0; // dropped mid-draw
@@ -2186,7 +2195,15 @@ export class Player {
     const { input, world, audio } = this.deps;
     // always drain the queue: a click made while the button is held must not
     // linger and fire later (it reopened a just-closed chest)
-    const clicked = input.takeRightClick();
+    let clicked = input.takeRightClick();
+    // a second click right after placing something counts once the hand is free
+    // (a table put down and opened in one go)
+    if (clicked && this.placed && this.placeCooldown > 0) this.lateClick = this.placeCooldown + 0.1;
+    this.lateClick = Math.max(0, this.lateClick - dt);
+    if (this.placeCooldown <= 0) {
+      this.placed = false;
+      if (this.lateClick > 0) { clicked = true; this.lateClick = 0; }
+    }
     if (!input.rightDown && !clicked) {
       this.eatT = 0;
       this.eating = false;
@@ -2567,7 +2584,7 @@ export class Player {
         return; // no valid surface (e.g. a ceiling)
       }
       if (world.setBlock(px, py, pz, held.id)) {
-        this.placeCooldown = 0.22;
+        this.placeCooldown = 0.22; this.placed = true;
         this.deps.renderer.triggerSwing();
         audio.dig('wood', 0.7);
         if (this.mode === 'survival') this.inventory.consumeSelected();
@@ -2664,7 +2681,7 @@ export class Player {
       } else if (placeId === B.REDSTONE_WIRE || placeId === B.REDSTONE_LAMP) {
         this.deps.onRedstoneUpdate(px, py, pz);
       }
-      this.placeCooldown = 0.22;
+      this.placeCooldown = 0.22; this.placed = true;
       this.deps.renderer.triggerSwing();
       audio.dig(heldDef.sound, 0.8, 1, placeId);
       if (this.mode === 'survival') this.inventory.consumeSelected();

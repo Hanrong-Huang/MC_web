@@ -32,6 +32,8 @@ const COMBO = 2.4;
 /** On the way to a place, there when `t` is over. */
 interface Way { on: boolean; t: number; x: number; z: number }
 
+const MADE = { wood: 'hitWood', tile: 'hitTile', metal: 'hitMetal' } as const;
+
 export class Combat {
   private step = 0;
   private wait = 0;
@@ -109,18 +111,18 @@ export class Combat {
     run.view.face(d);
     // (it is struck from where the step ends)
     const go = this.step_(d, s.reach * this.arm(), counter ? 4 : 1.7), px = p.pos.x + go.x, pz = p.pos.z + go.z;
-    let n = 0;
+    let n = 0, met: Actor | null = null;
     for (const a of [...run.actors.list]) { // (who comes out of a beaten one is not hit by the same blow)
       if (a.dead || !this.reaches(a, px, y, pz, d, s.reach * this.arm(), s.arc)) continue;
       const was = stuck(a);
-      if (run.actors.hit(a, { dmg: this.power() * s.dmg * (counter ? 1.7 : 1) * (arm?.cut?.(a, run, third) ?? 1), breaks: counter, x: p.pos.x, z: p.pos.z, push: s.push, lift: s.lift, heavy: third, stop: s.stop, from: 'swing' })) { n++; this.spark(a, third); if (was && a.dead) arm?.finish?.(run, a, d); }
+      if (run.actors.hit(a, { dmg: this.power() * s.dmg * (counter ? 1.7 : 1) * (arm?.cut?.(a, run, third) ?? 1), breaks: counter, x: p.pos.x, z: p.pos.z, push: s.push, lift: s.lift, heavy: third, stop: s.stop, from: 'swing' })) { n++; met ??= a; this.spark(a, third); if (was && a.dead) arm?.finish?.(run, a, d); }
     }
     this.arcOf(third, d);
     arm?.swung?.(run, third, d, n);
     this.wait = s.gap; this.since = 0;
     this.step = (this.step + 1) % 3;
     if (!n) { run.sfx(third ? 'sweep' : 'swish'); return; }
-    this.landed(n, third);
+    this.landed(n, third, met, counter ? 'counter' : null);
     p.addExhaustion(0.05);
   }
 
@@ -137,7 +139,7 @@ export class Combat {
     this.dodge.counter = this.primed = 0;
     this.shown = 2; this.age = 0; run.view.face(d);
     this.wait = 0.34; this.step = 0; this.since = 0;
-    if (n) { this.landed(n, true); p.addExhaustion(0.05); }
+    if (n) { this.landed(n, true, null, counter ? 'counter' : 'charged'); p.addExhaustion(0.05); }
     return true;
   }
 
@@ -180,7 +182,7 @@ export class Combat {
       return ok;
     });
     this.wait = 0.34; this.step = 0; this.since = 0;
-    if (n) { this.landed(n, true); p.addExhaustion(0.1); }
+    if (n) { this.landed(n, true, null, 'charged'); p.addExhaustion(0.1); }
   }
   /** how far the step before a charged blow goes */
   private from = HERE;
@@ -206,11 +208,18 @@ export class Combat {
     q.t -= dt;
   }
 
-  private landed(n: number, heavy: boolean): void {
+  /** A blow of another kind that belongs to the run of hits. */
+  chain(n = 1): void { this.combo += n; this.comboT = COMBO; this.tally.best = Math.max(this.tally.best, this.combo); }
+
+  /** `how`: a charged blow or a counter says so; `a`: the first it met. */
+  private landed(n: number, heavy: boolean, a: Actor | null = null, how: 'charged' | 'counter' | null = null): void {
     this.combo += n; this.comboT = COMBO;
     this.run.punch(this.shown === 1 ? -0.008 : 0.008, heavy ? 3 : 0.8);
     this.tally.hits += n; this.tally.best = Math.max(this.tally.best, this.combo);
-    this.run.sfx(heavy ? 'hitHeavy' : 'hit', { pitch: Math.min(12, this.combo - 1) });
+    const made = a?.kind.made ?? this.run.level.made;
+    this.run.sfx(heavy ? 'hitHeavy' : 'hit', { pitch: Math.min(12, this.combo - 1), vol: how || (a && made !== 'soft') ? 0.7 : 1 });
+    if (how) this.run.sfx(how);
+    else if (a && made !== 'soft') this.run.sfx(MADE[made]);
     if (heavy) this.run.shake(0.16, 0.09);
   }
 

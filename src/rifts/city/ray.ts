@@ -559,7 +559,7 @@ export class Ray {
     const run = this.run, p = run.player, held = this.holding(), h = this.hall;
     for (const s of this.safe) s.on = false;
     this.safe.length = 0; this.beat = 0;
-    run.shake(0.8, held ? 0.24 : 0.36); run.sfx('flip'); run.sfx('impact');
+    run.shake(0.8, held ? 0.24 : 0.36); run.sfx('turnOver'); run.sfx('impact');
     // everything that lies loose goes over to the other side
     for (let i = 0, n = particles.amount(90); i < n; i++) {
       const u = Math.random() * 6.28, r = Math.sqrt(Math.random()) * h.r;

@@ -10,13 +10,14 @@ import { B, def, hasDef, TINTED_TILES } from '../engine/Blocks';
 import { t } from '../i18n';
 import { drawGates } from '../rifts/gate/signs';
 import type { GateMark } from '../rifts/gate/Gates';
+import type { GateId } from '../rifts/places';
 
 export interface MapMarkers {
   x: number; z: number; yaw: number;
   death: { x: number; z: number } | null;
   home: { x: number; z: number } | null;
   /** the rifts' gates in this world */
-  gates: readonly GateMark[];
+  gates: readonly GateMark<GateId | 'nether'>[];
 }
 
 const SPAN = 128; // blocks across the map (1 px per block)

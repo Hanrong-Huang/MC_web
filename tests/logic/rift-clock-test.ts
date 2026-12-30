@@ -44,7 +44,7 @@ const max = t.max; let grains = 0; while (t.grain()) grains++;
 check('grains make the glass larger, up to a point', t.max > max && grains === 9, `${grains} ${t.max}`);
 
 // the past: a creature goes back the way it came, and what hit it hits it again
-const a = { dead: false, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, face: 0, state: 'idle', t: 0, walked: 0, held: 0, stun: 0, n: { dir: 1 } }, past = new Past();
+const a = { kind: { id: 'guard' }, dead: false, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, face: 0, state: 'idle', t: 0, walked: 0, held: 0, stun: 0, n: { dir: 1 } }, past = new Past();
 let w = 0; const list = [a] as unknown as Parameters<Past['note']>[0];
 for (let i = 0; i < 180; i++) { w += 1 / 60; a.pos.x = w * 2; if (i > 90) a.state = 'stab'; past.note(list, w); if (i === 100) past.blow(list[0], w, 7, false); }
 past.begin(); let hits = 0; const w0 = w;
@@ -52,4 +52,11 @@ check('a blow hangs there', past.hanging(list[0], w, 3) === 1);
 while (w > w0 - 2) { w -= 1 / 40; past.back(list, w, 1 / 60, (_a, dmg) => { hits += dmg; }); }
 check('taken back, it is where it was', Math.abs(a.pos.x - w * 2) < 0.12 && a.state === 'idle', `${a.pos.x.toFixed(2)} ${(w * 2).toFixed(2)}`);
 check('and the blow landed again, once', hits === 7 && past.hanging(list[0], w0, 9) === 0, `${hits}`);
+// as far back as it goes, and on again: it is remembered from there, not from where it came up
+past.back(list, w0 - 60, 1 / 60, () => {}); w = w0 - 60; a.pos.x = 50; for (let i = 0; i < 60; i++) { w += 1 / 60; a.pos.x = 50 + i; past.note(list, w); }
+past.back(list, w - 0.5, 1 / 60, () => {}); check('after going back to the beginning it is remembered again', Math.abs(a.pos.x - 79) < 2, a.pos.x.toFixed(1));
+// the Timekeeper is not taken back, but blows on him land again
+const k = { ...a, kind: { id: 'keeper' }, pos: { x: 0, y: 0, z: 0 } }, his = new Past(), him = [k] as unknown as Parameters<Past['note']>[0]; let again = 0;
+for (let i = 0; i < 60; i++) { k.pos.x = i; his.note(him, i / 60); if (i === 30) his.blow(him[0], 0.5, 5, false); }
+his.back(him, 0.2, 1 / 60, (_a, dmg) => { again += dmg; }); check('he stays where he is, the blow lands again', k.pos.x === 59 && again === 5, `${k.pos.x} ${again}`);
 process.exit(failed ? 1 : 0);

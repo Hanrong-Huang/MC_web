@@ -10,6 +10,8 @@ export interface Clip {
   files: readonly string[];
   /** level, dB: over the file as it is */
   db: number;
+  /** ... and each file by itself, on top */
+  each?: readonly number[];
   /** each time a little louder or softer (dB) and higher or lower (semitones) */
   jitter?: number; tune?: number;
   /** the built sound goes on under it, at this level (default: it is replaced) */
@@ -23,15 +25,31 @@ export const CLIPS: Partial<Record<RiftSfx, Clip>> = {
   roar: { files: ['roar'], db: -5, duck: [0.6, 1.4] },
   // its last blow: the body lands about 1.9 s in
   fall: { files: ['fall'], db: -3 },
+  // what a blow meets: over the built `hit`, which climbs with the combo
+  hitWood: { files: ['hit-wood-1', 'hit-wood-2'], db: -6, each: [0, 1.4], jitter: 1.5, tune: 0.7 },
+  hitTile: { files: ['hit-tile-1', 'hit-tile-2'], db: -6, each: [3.8, -0.6], jitter: 1.5, tune: 0.7 },
+  hitMetal: { files: ['hit-metal-1', 'hit-metal-2'], db: -6, each: [-7.4, -2.8], jitter: 1.5, tune: 0.7 },
+  charged: { files: ['hit-charged'], db: -9, jitter: 1, tune: 0.5 },
+  counter: { files: ['hit-counter'], db: -4, jitter: 1, tune: 0.4 },
+  // a boss's heavy blow: what it lands on, and the built push under it
+  impact: { files: ['boss-blow-1', 'boss-blow-2', 'boss-blow-3'], db: -8, each: [-2.7, -1.7, -1.9], jitter: 1, tune: 0.6, under: 0.55 },
+  bossGate: { files: ['boss-gate'], db: -3 },
+  turnOver: { files: ['courtyard-turn'], db: -3 },
+  hand: { files: ['clock-hand'], db: 1, jitter: 1, tune: 0.4 },
+  turnBack: { files: ['clock-rewind'], db: -9, jitter: 1, tune: 0.6, under: 0.5 },
+  brush: { files: ['ink-brush'], db: 0, jitter: 1, tune: 0.8 },
+  splash: { files: ['ink-splash'], db: -3, jitter: 1.5, tune: 0.8, under: 0.4 },
+  spring: { files: ['giant-spring'], db: 3, jitter: 1.5, tune: 1 },
+  topple: { files: ['giant-block'], db: -9, jitter: 1, tune: 0.6 },
   // waiting for their files: 'dodge', 'close' (slipped away at the last moment),
-  // 'heave' (the charged blow), 'break' (a shield or the balance gone), 'impact'
-  // (the boss's blows), 'gate' (the door shuts), 'turnOver' (the courtyard goes round), 'hour' and 'turnOn' (the clocktower),
-  // 'splash' (the ink), 'cogOut' (the toys)
+  // 'heave' (the charged blow on its way), 'break' (a shield or the balance gone), 'cog'
 };
 
-/** What has no built sound of its own yet: the one that stands in for it, and how much louder. */
+/** What has no built sound of its own: the one that stands in for it, and how much louder. */
 export const LIKE: Partial<Record<RiftSfx, [RiftSfx, number]>> = {
   dodge: ['swish', 0.8], close: ['flip', 0.7], heave: ['sweep', 1.2], break: ['block', 1], turnOver: ['flip', 1.2],
+  hitWood: ['hit', 0], hitTile: ['hit', 0], hitMetal: ['hit', 0], charged: ['slam', 0.5], counter: ['block', 0.8], bossGate: ['gate', 1],
+  hand: ['sweep', 1], brush: ['swish', 0.8], spring: ['flip', 0.5], topple: ['slam', 0.8],
 };
 
 /** Now and then, far off: which files, how often (s), how loud each, how far to a side. */

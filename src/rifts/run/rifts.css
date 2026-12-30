@@ -17,7 +17,7 @@
 .rift-foe.show { opacity: 1; }
 .rift-foe-name { font-size: 15px; margin-bottom: 4px; }
 .rift-foe-bar { height: 9px; background: rgba(28,14,10,0.75); border: 2px solid #2a1710; box-shadow: 0 0 0 1px rgba(255,214,150,0.35); }
-.rift-foe-bar i { display: block; height: 100%; background: linear-gradient(var(--ra), var(--rb)); transform-origin: left; transition: transform 0.18s ease-out; }
+.rift-foe-bar i { display: block; height: 100%; background: linear-gradient(var(--rc), var(--rb)); transform-origin: left; transition: transform 0.18s ease-out; }
 .touch-ui .rift-foe { bottom: calc(66px + var(--sb, 0px)); width: min(330px, 40vw); }
 /* a hint that has been read stays as a small line until it is done */
 .rift-tip.small { font-size: 14px !important; opacity: 0.86; padding-top: 1px; padding-bottom: 2px; }
@@ -122,15 +122,26 @@ html.touch-ui .rift-combo { top: 30%; right: calc(150px + var(--sr, 0px)); } htm
 .rift-ui.staged .rift-say { opacity: 0; }
 
 /* each rift in its own colours, and its own little sign before the goal */
-#app { --ra: #ffc45c; --rb: #d8552c; }
-#app[data-rift='city'] { --ra: #ffb765; --rb: #d8452c; }
-#app[data-rift='ink'] { --ra: #efe7d6; --rb: #b52f20; }
-#app[data-rift='clock'] { --ra: #f1cf78; --rb: #2f8a84; }
-#app[data-rift='giant'] { --ra: #a9d2ff; --rb: #d9584a; }
-#app[data-rift='patch'] { --ra: #d3b4ff; --rb: #6a4bd0; }
+#app { --ra: #ffc45c; --rb: #d8552c; --rc: #ffb765; }
+#app[data-rift='city'] { --ra: #ffb765; --rb: #d8452c; --rc: #ffb765; }
+#app[data-rift='ink'] { --ra: #efe7d6; --rb: #b52f20; --rc: #ee6a50; }
+#app[data-rift='clock'] { --ra: #f1cf78; --rb: #b4702a; --rc: #f6cf78; }
+#app[data-rift='giant'] { --ra: #a9d2ff; --rb: #c9443a; --rc: #ff9a80; }
+#app[data-rift='patch'] { --ra: #d3b4ff; --rb: #6a4bd0; --rc: #b99aff; }
 #app[data-rift='ink'] :is(.rift-goal i, .rift-way:not(.out) i) { border-radius: 0 55% 55% 55%; background: var(--rb); }
 #app[data-rift='clock'] :is(.rift-goal i, .rift-way:not(.out) i) { border-radius: 50%; }
 #app[data-rift='giant'] :is(.rift-goal i) { transform: none; } #app[data-rift='giant'] .rift-way:not(.out) i { animation: none; transform: none; }
 #app[data-rift='clock'] .rift-charge::before { background: repeating-conic-gradient(transparent 0 24deg, rgba(20, 12, 6, 0.9) 24deg 30deg), conic-gradient(var(--ra) var(--k, 0deg), rgba(30, 16, 8, 0.35) 0); }
 #app[data-rift='ink'] .rift-title .rift-name { color: #f6f1e6; text-shadow: 0 0 2px #000, 0 0 18px rgba(0, 0, 0, 0.75); }
 @media (max-height: 460px) { .rift-say { top: 33%; font-size: 16px; } }
+
+/* on a computer: the ability beside the hotbar, its key at the corner */
+.rift-chip { position: absolute; left: calc(50% - 252px * var(--gui, 1)); bottom: calc(6px + var(--sb, 0px)); width: 44px; height: 44px; border-radius: 50%; transform: scale(var(--gui, 1)); transform-origin: 0 100%;
+  background: rgba(20, 15, 12, 0.72); box-shadow: 0 0 0 2px rgba(12, 9, 7, 0.85), inset 0 0 0 3px var(--ra); display: none; align-items: center; justify-content: center; transition: box-shadow 0.25s; }
+.rift-chip.shown { display: flex; }
+.rift-chip .rift-glyph { background: var(--ra); }
+.rift-chip.spent { box-shadow: 0 0 0 2px rgba(12, 9, 7, 0.85), inset 0 0 0 3px rgba(255, 236, 205, 0.14); } .rift-chip.spent .rift-glyph { opacity: 0.3; }
+.rift-chip.kick .rift-glyph { animation: riftkick 0.35s cubic-bezier(.4,1.4,.5,1); }
+.rift-chip-key { position: absolute; right: -5px; bottom: -4px; min-width: 16px; padding: 1px 3px; font-size: 11px; line-height: 14px; text-align: center; color: #efe6d6; background: #2a211b; box-shadow: 0 0 0 1px #0c0907; }
+#app.hud-off .rift-chip { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .rift-chip.kick .rift-glyph { animation: none; } }

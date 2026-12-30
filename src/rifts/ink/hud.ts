@@ -22,7 +22,8 @@ export class Pot {
     for (let i = 0; i < FULL + 1; i++) this.drops.push(el('i', '', this.box));
     this.edge = el('div', 'ink-edge', run.host.root);
   }
-  update(dt: number, n: number, part: number, on: boolean, full = FULL): void {
+  update(dt: number, n: number, part: number, on: boolean, full = FULL, rich = false): void {
+    this.box.classList.toggle('rich', rich); if (rich) this.stay = Math.max(this.stay, 0.5);
     if (full !== this.full) { this.full = full; this.drops[FULL].hidden = full <= FULL; }
     if (n !== this.shown) {
       this.shown = n; this.stay = 2.6;

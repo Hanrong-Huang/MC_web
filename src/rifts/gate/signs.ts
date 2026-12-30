@@ -3,7 +3,7 @@
 
 import type { RiftId } from '../ids';
 
-export type SignId = RiftId | 'unknown';
+export type SignId = RiftId | 'nether' | 'unknown';
 
 const ART: Record<SignId, string[]> = {
   // two arrows, up and down
@@ -16,13 +16,15 @@ const ART: Record<SignId, string[]> = {
   giant: ['.##.#......', '.##.##.#...', '.....#.##..', '.####...#..', '.######....', '.#######...', '..######...', '...#####...', '...#####...', '...#####...', '....###....'],
   // building blocks, one of them not there yet
   patch: ['#####.#####', '#...#.#...#', '#...#.#...#', '#...#.#...#', '#####.#####', '...........', '#####.#.#.#', '#...#......', '#...#.#...#', '#...#......', '#####.#.#.#'],
+  // a flame
+  nether: ['.....#.....', '.....##....', '....###....', '...####.#..', '..#####.#..', '..###.####.', '.###...###.', '.###.#.###.', '.###.#.###.', '..###.###..', '...#####...'],
   unknown: ['...#####...', '..##...##..', '..##...##..', '.......##..', '......##...', '.....##....', '....##.....', '....##.....', '...........', '....##.....', '....##.....'],
 };
 export const SIGN = 11;
 
 /** the light of each gate */
 export const LIGHT: Record<SignId, number> = {
-  city: 0xa06bff, ink: 0xe9eef2, clock: 0xe2a23c, giant: 0x4b9bff, patch: 0xffd9a0, unknown: 0xa9adb8,
+  city: 0xa06bff, ink: 0xe9eef2, clock: 0xe2a23c, giant: 0x4b9bff, patch: 0xffd9a0, nether: 0xff6a3a, unknown: 0xa9adb8,
 };
 export const css = (c: number, k = 1): string => `rgb(${[c >> 16, (c >> 8) & 255, c & 255].map((v) => Math.min(255, Math.round(v * k))).join(',')})`;
 
@@ -37,7 +39,7 @@ const LENS = [1, 2, 3, 4, 5, 6, 6, 7, 7, 8, 8, 8, 8, 8, 7, 7, 6, 6, 5, 4, 3, 2, 
 export const ICON_W = 19, ICON_H = 25;
 
 /** A gate's map icon: the light with the sign in it. `done` puts a tick on it. */
-export function gateIcon(id: SignId, state: 'unknown' | 'entered' | 'cleared', px = 1): HTMLCanvasElement {
+export function gateIcon(id: SignId, state: 'unknown' | 'entered' | 'cleared', px = 1, tick = true): HTMLCanvasElement {
   const cv = document.createElement('canvas');
   cv.width = ICON_W * px; cv.height = ICON_H * px;
   const c = cv.getContext('2d')!, light = state === 'unknown' ? LIGHT.unknown : LIGHT[id];
@@ -50,7 +52,7 @@ export function gateIcon(id: SignId, state: 'unknown' | 'entered' | 'cleared', p
   lens(0, css(light, state === 'entered' ? 0.8 : 1));
   lens(-1.5, state === 'cleared' ? css(light, 0.5) : state === 'entered' ? '#2a2338' : '#34343e');
   drawSign(c, state === 'unknown' ? 'unknown' : id, 4 * px, 7 * px, px, state === 'unknown' ? '#e4e4ea' : '#ffffff');
-  if (state === 'cleared') {
+  if (state === 'cleared' && tick) {
     c.fillStyle = '#120d1a'; c.fillRect(11 * px, 17 * px, 8 * px, 8 * px);
     c.fillStyle = '#7ddc5a';
     for (const [x, y] of [[12, 21], [13, 22], [14, 23], [15, 22], [16, 21], [17, 20], [18, 19], [13, 21], [14, 22], [15, 21], [16, 20], [17, 19]]) c.fillRect(x * px, y * px, px, px);

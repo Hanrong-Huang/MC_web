@@ -51,6 +51,7 @@ const FIGHTS: FightPlan[] = [
 ];
 
 export class Clock extends Level {
+  override readonly made = 'metal';
   override readonly kinds = KINDS;
   readonly parts: Part[] = [
     { name: m('The Hall'), camp: 'start' }, { name: m('The Glasshouse'), camp: 'camp:glass' }, { name: m('The Candle Gallery'), camp: 'camp:candle' }, { name: m('The Gear Well'), camp: 'camp:gear' }, { name: m('The Great Face'), camp: 'camp:face' },
@@ -207,7 +208,7 @@ export class Clock extends Level {
     const bag = this.run.save.bag ??= {}, came = this.run.view.shot?.kind === 'tower' && Math.abs(this.s - s) < 7 && Math.abs(this.run.player.pos.y - y) < 3 && i > this.was;
     for (let n = bag.grains ?? 0; n > 0 && this.time.max < 4 + (bag.grains ?? 0) / 3 - 0.01; n--) this.time.grain();
     if (!came) this.s = s;
-    this.was = i; this.on = null; this.stuck = 0; this.far = s; this.safe = { s, y };
+    this.was = i; this.on = null; this.swept = -9; this.held = false; this.stuck = 0; this.far = s; this.safe = { s, y };
     for (const w of this.works) w.reset();
     for (const g of this.gates) g.dial?.reset();
     if (s < 640) { this.ballista.reset(); this.gongs[2].rung = 0; this.gates.find((g) => g.s > 654 && g.s < 655)!.want = 0; }
@@ -245,6 +246,8 @@ export class Clock extends Level {
     if (on) { this.s += on.ds; y += on.dy; }
     // doors (nobody gets past one between two frames either)
     for (const g of this.gates) if (g.shut() && y < g.y + g.h && y > g.y - 2 && (Math.abs(this.s - g.s) < 0.62 || (from - g.s) * (this.s - g.s) < 0)) this.s = g.s + (from < g.s ? -0.62 : 0.62);
+    // whoever is in a fight behind gates stays in it, also with a dodge at the first moment
+    for (const f of this.fights) if (f.state === 'on' && !f.plan.open && Math.abs(y - f.plan.y) < 3 && this.s > f.plan.s0 - 4 && this.s < f.plan.s1 + 4) this.s = Math.max(f.plan.s0 + 0.62, Math.min(f.plan.s1 - 0.62, this.s));
     // out from under whatever comes down
     for (const w of this.works) if (w instanceof Weight && w.falling && this.time.step > 0) { const t = w.tops[0]; if (Math.abs(this.s - t.s) < w.half + 0.3 && y < t.y - 0.9 && y > t.y - 4.5) this.s += (this.s < t.s ? -1 : 1) * Math.min(12 * dt, w.half + 0.35 - Math.abs(this.s - t.s)); }
     // (nothing lies beyond the last cage: its far side is shut)
@@ -299,11 +302,11 @@ export class Clock extends Level {
     this.asked = Math.max(0, this.asked - real);
     const want = !p.dead && !run.show.on && run.host.playing() && (this.asked > 0 || run.host.input.held('ability') || run.ui.held);
     if (t.run(real, want, fight, real > 0 ? dt / real : 0)) { this.pack.turned(); if (this.high) this.face.turned(); }
-    else if (this.held && !t.back) { this.pack.released(); if (want) run.sfx('flipDud'); }
-    this.held = t.back;
+    else if (this.held && !t.back && t.flow >= 0) { this.pack.released(); if (want) run.sfx('flipDud'); }
+    this.held = t.back || (this.held && t.flow < 0); // (let go, it still runs back for a breath: they come to when it has stopped)
     this.walk(real); this.strike(); this.shoot();
     if (!this.high && p.pos.y > TOP - 0.08 && !p.dead) this.climb();
-    if (this.s > 575 && p.pos.y > 80) { this.face.walk(this.s); if (this.high) this.face.update(t.step, dt, real); }
+    if (this.high || (this.s > 575 && p.pos.y > 80)) { this.face.walk(this.high ? 700 : this.s); if (this.high) this.face.update(t.step, dt, real); }
     this.out(real); this.treats(real);
     const on = Math.max(0, t.step);
     for (const g of this.gates) g.update(real);
@@ -312,7 +315,7 @@ export class Clock extends Level {
     this.pack.s = this.s; this.pack.y = p.pos.y;
     this.breath(dt);
     this.pack.update(t.step, dt);
-    for (const f of this.fights) f.update(on, this.s, p.pos.y);
+    for (const f of this.fights) { const was = f.state; f.update(on, this.s, p.pos.y); if (was === 'wait' && f.state === 'on') for (const q of this.fights) if (q !== f && q.state === 'on') q.leave(); }
     this.grind(dt);
     if (Math.abs(this.s - this.far) > 7 || fight) { this.far = this.s; this.stuck = 0; } else this.stuck += real;
     let big = null; for (const a of run.actors.list) if (a.kind.id === 'bell' && !a.dead) big = a;
@@ -335,10 +338,10 @@ export class Clock extends Level {
     const face = Math.sign(-Math.sin(this.run.view.heading) * Math.cos(this.s / R) - Math.cos(this.run.view.heading) * Math.sin(this.s / R)) || 1;
     for (const g of this.gongs) if (Math.abs(g.y - p.pos.y) < 2.6 && Math.abs(g.s - this.s) < 2.7 && (Math.abs(g.s - this.s) < 1.3 || Math.sign(g.s - this.s) === face) && g.strike()) this.run.sfx('hour', { x: px(g.s), y: g.y + 1, z: pz(g.s), pitch: 3 });
   }
-  private shoot(): void { const b = this.ballista; if (this.high || this.s < 646.6 || this.s > 662 || this.run.player.pos.y < 80) return; if (b.run(this.time.step)) this.pack.fly(b.s + b.dir * 1.4, b.y + 1, b.dir, null); }
+  private shoot(): void { const b = this.ballista; if (this.high || this.s < 646.6 || this.s > 662 || this.run.player.pos.y < 80) return; if (b.run(this.time.step) && this.pack.arrows.length < 6) this.pack.fly(b.s + b.dir * 1.4, b.y + 1, b.dir, null); }
 
-  /** Whoever falls apart does so in their own time, whichever way it runs. */
-  private breath(dt: number): void { const k = 1 - this.pace(); if (k > 0) for (const a of this.run.actors.list) if (a.dead) a.update(this.run, dt * k, 0); }
+  /** Whoever falls apart does so in their own time, whichever way it runs; and the Timekeeper goes by nobody's but his. */
+  private breath(dt: number): void { const k = 1 - this.pace(); if (k > 0) for (const a of this.run.actors.list) if (a.dead || a.kind.id === 'keeper') a.update(this.run, dt * k, 0); }
 
   /** Whatever stands between the wheels while time runs. */
   private grind(dt: number): void {
@@ -386,7 +389,7 @@ export class Clock extends Level {
   private paint(real: number): void {
     const d = this.draw, s = this.s, y = this.run.player.pos.y;
     d.begin(real);
-    if (this.high) { this.face.draw(d, this.run.t); d.end(); return; }
+    if (this.high) { this.face.draw(d, this.run.t); this.sands(d); d.end(); return; }
     this.place.props(d, s, y, this.time);
     for (const w of this.works) if (w.s1 > s - 22 && w.s0 < s + 22 && w.y1 > y - 13 && w.y0 < y + 15) { d.plain(); d.light = lamps((w.s0 + w.s1) / 2); w.draw(d, this.time); }
     for (const g of this.gates) if (Math.abs(g.s - s) < 22 && Math.abs(g.y - y) < 15) { d.plain(); d.light = 0.7; g.draw(d); }
@@ -401,6 +404,20 @@ export class Clock extends Level {
     d.end();
   }
 
+  /** The same on the great face, where you are seen from above: a ring on the floor. */
+  private sands(d: Draw): void {
+    const t = this.time, p = this.run.player.pos;
+    this.shown += ((t.back || t.sand < t.max - 0.02 ? 1 : 0) - this.shown) * 0.16;
+    if (this.shown < 0.03 || this.run.player.dead) return;
+    const n = Math.round(t.max * 3), k = this.shown, low = t.sand < 0.9;
+    d.plain(); d.glowing = 1;
+    for (let i = 0; i < n; i++) {
+      const a = i / n * 6.2832, on = clamp01(t.sand * 3 - i), q = 1.35 + 0.2 * (1 - k), sn = Math.sin(a), cs = -Math.cos(a);
+      if (t.back) d.tint(0.35 + 0.25 * on, 0.55 + 0.4 * on, 0.8 + 0.7 * on); else if (low) d.tint(0.5 + 0.9 * on, 0.22 + 0.3 * on, 0.1); else d.tint(0.24 + 0.95 * on, 0.18 + 0.62 * on, 0.12 + 0.16 * on);
+      d.at(T.glow, p.x + sn * q, p.y + 0.09, p.z + cs * q, sn, cs, (on > 0.5 ? 0.34 : 0.18) * k, 0.06, (on > 0.5 ? 0.17 : 0.1) * k);
+    }
+    d.plain();
+  }
   /** The sand in hand: a ring of grains round you, while it is less than all of it. */
   private shown = 0;
   private glass_(d: Draw, s: number, y: number): void {

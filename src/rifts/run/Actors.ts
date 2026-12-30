@@ -36,6 +36,8 @@ export interface Kind {
   poise?: number;
   /** thrown off balance: put away what it was doing */
   reels?(a: Actor, run: Run): void;
+  /** what a blow meets, to the ear (default: Level.made) */
+  made?: 'wood' | 'tile' | 'metal' | 'soft';
   /** colour of the burst when it is beaten (0xrrggbb) */
   burst: number;
   start?(a: Actor, run: Run): void;
@@ -204,6 +206,9 @@ export class Actor {
   /** Turn over onto the other face. */
   turn(): void { this.up = this.up > 0 ? -1 : 1; this.vel.y = Math.min(3, -this.vel.y); this.onGround = false; }
 
+  /** Put somewhere by the level (time runs back in it): the model goes along. */
+  sync(dt: number): void { this.place(dt); this.pose(dt); }
+
   private place(dt = 1): void {
     const g = this.group, want = this.up > 0 ? 0 : Math.PI;
     this.tilt += (want - this.tilt) * (1 - Math.exp(-12 * dt));
@@ -226,6 +231,9 @@ export class Actor {
     else if (this.age - dt < GROW) this.group.scale.setScalar(this.kind.scale ?? 1);
     if (this.dead) { const s = (this.kind.scale ?? 1) * Math.max(0.01, 1 - this.gone * 4); this.group.scale.set(s * (1 + this.gone * 2), s, s * (1 + this.gone * 2)); }
   }
+
+  /** how much of it is to be seen: 1 all, near 0 only a shade */
+  see(k: number): void { for (const m of this.mats) { if (!m.transparent) { m.transparent = true; m.needsUpdate = true; } m.opacity = k; } }
 
   dispose(): void { for (const m of this.mats) m.dispose(); }
 }

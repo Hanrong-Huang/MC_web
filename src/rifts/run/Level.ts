@@ -68,6 +68,8 @@ export abstract class Level {
     const n = this.run.part + 1, q = this.parts[n];
     return q ? { id: `camp${n}`, text: m('On to: {name}', { name: q.name }), at: this.run.map.at(q.camp) } : null;
   }
+  /** how far the player has really come, whatever camp they would wake up at (another go may have fewer) */
+  get leg(): number { return this.run.part; }
   /** one may go where only somebody small fits */
   readonly tight: boolean = false;
   /** Ground that isn't made of blocks (a lift, a loose stone): is there some under this point? */
@@ -80,6 +82,8 @@ export abstract class Level {
   rescue(): (Spot & { up?: 1 | -1 }) | null { return null; }
   /** where the camera is, when the player's eyes aren't it */
   pose(): { x: number; y: number; z: number; yaw: number; pitch: number } | null { return null; }
+  /** What its creatures are made of, to the ear (a kind can say otherwise). */
+  readonly made: 'wood' | 'tile' | 'metal' | 'soft' = 'soft';
   /** The boss, if the level has one (name, bar, music and the sealing throw go by it). */
   get boss(): RiftBoss | null { return null; }
   /** The ability key: true or false = the level's own rule took it (and whether it

@@ -41,7 +41,7 @@ const rifts: Record<string, string> = {
   'Zoom in': '放大', 'Zoom out': '缩小', 'Show where I am': '回到我的位置',
   'The map is no use in here': '在这里地图派不上用场',
   'Unknown rift': '未知裂缝', 'Not explored yet': '还没探索',
-  'Where you began': '出生点', 'Where you wake up': '你的床', 'Where you last died': '上次倒下的地方',
+  'Where you began': '出生点', 'Where you wake up': '你的床', 'The Old Gate to the Nether': '通往下界的古门', 'Where you last died': '上次倒下的地方',
   'You are here': '你就在这里', '{n} blocks to the {wind}': '往{wind}走 {n} 格', 'At {x}, {y}, {z}': '坐标 {x}, {y}, {z}',
   north: '北', northeast: '东北', east: '东', southeast: '东南', south: '南', southwest: '西南', west: '西', northwest: '西北',
   'Part {n} reached, {min} min so far': '到了第 {n} 段，已用 {min} 分钟', 'Walk in to go on from your last camp': '走进门里，从上一个歇脚点继续',

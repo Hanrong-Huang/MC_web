@@ -117,7 +117,7 @@ function rounding(): Float32Array<ArrayBuffer> {
 /** heard clearly up to here, not at all beyond there (blocks) */
 const NEAR = 3.5, FAR = 42;
 /** these must reach you wherever you look */
-const PLAIN = new Set<RiftSfx>(['warn', 'gate', 'warnTiles', 'warnSweep', 'warnRoll', 'warnBreath', 'warnTear', 'warnWind', 'warnPurr', 'bell', 'count', 'roar', 'impact']);
+const PLAIN = new Set<RiftSfx>(['warn', 'gate', 'warnTiles', 'warnSweep', 'warnRoll', 'warnBreath', 'warnTear', 'warnWind', 'warnPurr', 'bell', 'count', 'roar', 'impact', 'bossGate', 'hand']);
 /** a bell's beat when no music plays */
 const BEAT = 60 / 126;
 
@@ -497,7 +497,7 @@ export class RiftAudio implements Guest {
   private sound(name: RiftSfx, at: SfxAt): void {
     const k = this.kit, like = LIKE[name], f = this.theme?.fx?.[name] ?? EFFECTS[name] ?? (like && EFFECTS[like[0]]);
     if (!k || !f || !k.soundOn()) return;
-    let vol = (at.vol ?? 1) * (like && !CLIPS[name] ? like[1] : 1), pan = 0, lp = 18000;
+    let vol = at.vol ?? 1, pan = 0, lp = 18000;
     if (at.x !== undefined) {
       const e = this.ear, dx = at.x - e.x, dy = (at.y ?? e.y) - e.y, dz = (at.z ?? e.z) - e.z, d = Math.hypot(dx, dy, dz);
       if (d >= FAR) return;
@@ -513,6 +513,8 @@ export class RiftAudio implements Guest {
     // a recording, where there is one
     const c = CLIPS[name];
     if (c && this.clip(k, c, vol, pan, lp, at)) { if (!c.under) return; vol *= c.under; }
+    else if (like) vol *= like[1];
+    if (vol <= 0.02) return;
     const e = k.open('sfx', f.gain * vol, { pan, lp: lp < 15000 ? lp : undefined, to: this.stage!, at: at.in ? k.ctx.currentTime + Math.max(0.005, at.in) : undefined });
     if (!e) return;
     f.build({ k, e, out: this.stage!, vol: Math.min(1, vol), pan, lp, step: Math.max(0, Math.round(at.pitch ?? 0)), key: this.key, turn: (n) => k.turn(`rift:${name}`, n) });
@@ -526,7 +528,7 @@ export class RiftAudio implements Guest {
     if (!k.has(file, 'rift')) return false;
     this.turns.set(c, i);
     const r = (n = 0): number => (Math.random() * 2 - 1) * n;
-    k.strike(file, 'rift', k.ctx.currentTime + Math.max(0.005, at.in ?? 0), gainOf(c.db + r(c.jitter)) * vol, k.sfx, { pan, lp: Math.min(16000, lp), rate: Math.pow(2, (r(c.tune)) / 12) });
+    k.strike(file, 'rift', k.ctx.currentTime + Math.max(0.005, at.in ?? 0), gainOf(c.db + (c.each?.[i] ?? 0) + r(c.jitter)) * vol, k.sfx, { pan, lp: Math.min(16000, lp), rate: Math.pow(2, (r(c.tune)) / 12) });
     if (c.duck) k.duck(c.duck[0] * vol, c.duck[1], 0.8);
     return true;
   }

@@ -133,6 +133,7 @@ export class Pack {
       for (let i = 0, m = particles.amount(heavy ? 16 : 10); i < m; i++) { const u = (i / (m - 1) - 0.5) * 2.4 + 0.6; particles.add({ kind: P.DOT, x: a.pos.x + c * Math.cos(u) * 1.3 + n * -0.9, y: y + Math.sin(u) * 1.3, z: a.pos.z + n * Math.cos(u) * 1.3 + c * 0.9, vx: 0, vy: 0, vz: 0, life: 0.2 + i * 0.008, size: heavy ? 0.32 : 0.24, grow: 0.02, r: 0.5, g: 0.8, b: 1.2, a: 0.7, add: true, lit: LIT.SELF, inT: 0.01, outT: 0.14 }); }
       run.shake(0.1, heavy ? 0.09 : 0.05);
     });
+    for (const a of run.actors.list) if (!a.dead && a.kind.id !== 'keeper') a.sync(dt);
     // a beetle rolling back goes through its friends
     for (const a of run.actors.list) if (!a.dead && a.kind.id === 'beetle' && a.state === 'roll') {
       const s = this.of(a);

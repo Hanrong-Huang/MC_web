@@ -61,6 +61,11 @@ export function registerInkTextures(k: TexKit, tiles: Record<string, (c: Ctx, x:
     for (let i = 0; i < 16; i++) { p.mul(i, 0, 1.15); p.mul(i, 15, 0.7); }
     return p;
   });
+  tile('thick', () => {
+    const p = dabs(wash(['#0b0c12', '#11131b', '#181b26', '#212636'], 8301, [[4, 0.5], [8, 0.5]], 1.5), 8302, 9, 6, '#2f3a55', 0.4, 0.2), r = mulberry32(8303);
+    for (let i = 0; i < 5; i++) { const x = (r() * 14) | 0, y = (r() * 15) | 0; p.set(x, y, '#5b6d94'); p.set(x + 1, y, '#3a4766'); }
+    return p;
+  });
   tile('sheet', () => dabs(dabs(wash(['#ece3cc', '#efe7d2', '#f1ead7'], 8191, [[4, 0.5], [8, 0.5]], 0.8, 0.12), 8192, 3, 3, '#d9ceb2', 0.3, 1.4), 8193, 3, 2, '#fbf6e8', 0.4, -1));
   tile('paper', () => {
     const p = wash(['#e6dabf', '#ebe0c8', '#f0e7d2', '#f4eddb'], 8201, [[8, 0.5], [16, 0.5]], 1.1);

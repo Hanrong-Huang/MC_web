@@ -14,3 +14,4 @@
 .ink-rift .rift-aim { border-color: #221d1a; box-shadow: 0 0 0 1px rgba(250, 242, 222, 0.8); }
 .ink-rift .rift-foe { color: #221d1a; text-shadow: 0 0 6px rgba(250, 242, 222, 0.95), 0 0 2px #faf2de; }
 .ink-pot i[hidden] { display: none; }
+.ink-pot.rich i.full { background: radial-gradient(circle at 60% 60%, #ffdf8e, #1f5f7c 55%, #17161a); box-shadow: 0 0 0 1px rgba(250, 242, 222, 0.9), 0 0 8px 2px rgba(255, 196, 92, 0.9); }

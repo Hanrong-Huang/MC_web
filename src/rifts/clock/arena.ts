@@ -115,7 +115,10 @@ export class Arena {
   /** `step`: seconds gone by in the tower (< 0: back). */
   update(step: number, dt: number): void {
     if (this.cut >= 0 && this.beat++ % 3 === 0) this.carve();
+    this.busy = true;
     this.fallings(step, dt); this.running(step); this.flying(step, dt); this.turning(step, dt); this.floor(step, dt); this.ringing(step, dt); this.again(step);
+    this.busy = false;
+    if (this.late) { const all = this.late > 1; this.late = 0; this.clear(all); }
   }
 
   private fallings(step: number, dt: number): void {
@@ -134,7 +137,10 @@ export class Arena {
       if (was >= LAND && w.t < LAND) w.rose = true;
       if (was >= LAND && w.t < LAND) this.sfx('turnBack', w.x, w.z, 4, 0.5);
       if (step > 0 && w.t > LAND) w.kept += dt;
-      if (w.s) { w.s.on = w.t < LAND && w.t > -0.05; w.s.k = clamp01(w.t / LAND); }
+      // (its sign is given back once it lies there: another blow may have it by now)
+      const over = w.t < LAND && w.t > -0.05;
+      if (over && !w.s) w.s = this.signs.get(SIGN.DISC, w.x, w.z, 2.3); else if (!over && w.s) { w.s.on = false; w.s = null; }
+      if (w.s) w.s.k = clamp01(w.t / LAND);
       if (w.kept > LIES) { if (w.s) w.s.on = false; this.weights.splice(i, 1); this.dust(w.x, w.z, 8, 2); continue; }
       // something to walk round while it lies there
       if (w.up < 1.6 && w.t >= LAND) { const dx = p.pos.x - w.x, dz = p.pos.z - w.z, l = Math.hypot(dx, dz) || 1; if (l < 1.45 && p.pos.y - TOP < 2.2) { p.pos.x += dx / l * (1.45 - l); p.pos.z += dz / l * (1.45 - l); } }
@@ -184,11 +190,12 @@ export class Arena {
     if (h.t < 0 && was >= 0) h.t = 0;
     const warn = h.kind === 'hand' ? HAND_WARN : SHEAR_WARN;
     if (h.t < 0) { const k = 1 + h.t / warn; for (const s of [h.s, h.s2]) if (s) s.k = k; if (h.t < -warn) h.t = -warn; return; }
-    if (was < 0) { for (const s of [h.s, h.s2]) if (s) s.on = false; this.sfx('sweep', 0, 0, -8); this.sfx('slam', 0, 0, 3, 0.6); run.shake(0.3, 0.14); }
+    if (was < 0) { for (const s of [h.s, h.s2]) if (s) s.on = false; h.s = h.s2 = null; this.sfx('hand', 0, 0); this.sfx('slam', 0, 0, 3, 0.6); run.shake(0.3, 0.14); }
     const [a, b] = this.angles(h), pa = Math.atan2(p.pos.x, -p.pos.z), r = Math.hypot(p.pos.x, p.pos.z);
     h.hit = Math.max(0, h.hit - dt);
     if (h.kind === 'hand') {
-      if (step > 0 && h.hit <= 0 && r > 1.2) { const d = turnTo(a, pa) * h.dir; if (d > -0.5 && d < 1.0 / Math.max(3, r) + 0.03) { h.hit = 0.26; if (this.hurt('hand', 5, p.pos.x - Math.cos(a) * 2 * h.dir, p.pos.z - Math.sin(a) * 2 * h.dir, 9)) h.hit = 9; } }
+      // (its hub turns with it: nobody stands there)
+      if (step > 0 && h.hit <= 0 && h.t > 0.12) { const d = r < 1.7 ? 0 : turnTo(a, pa) * h.dir; if (d > -0.5 && d < 1.0 / Math.max(3, r) + 0.03) { h.hit = 0.26; if (this.hurt('hand', 5, p.pos.x - Math.cos(a) * 2 * h.dir, p.pos.z - Math.sin(a) * 2 * h.dir, 9)) h.hit = 9; } }
       // he comes along behind it. Swung back, it finds him
       const ha = Math.atan2(me.x, -me.z);
       if (step < 0 && !h.gone && Math.hypot(me.x, me.z) > 2) { const d0 = turnTo(a0, ha) * h.dir, d = turnTo(a, ha) * h.dir; if (d0 < 0.05 && d >= -0.12 || Math.abs(d) < 0.12) { h.gone = true; this.done('hand'); me.thrown('hand', 70, 5.4); } }
@@ -196,7 +203,7 @@ export class Arena {
       return;
     }
     const open = Math.abs(turnTo(h.at, a));
-    if (step > 0 && h.hit <= 0 && r > 1.2) { const d = Math.abs(turnTo(h.at, pa)); if (Math.abs(d - open) < 1.1 / Math.max(3, r) || (open < 0.12 && d < 0.3)) { h.hit = 0.26; if (this.hurt('shears', 6, p.pos.x + (d ? Math.sin(h.at + Math.PI) : 0), p.pos.z - Math.cos(h.at + Math.PI), 9)) h.hit = 9; } }
+    if (step > 0 && h.hit <= 0 && h.t > 0.12) { const d = Math.abs(turnTo(h.at, pa)); if (r < 1.7 || Math.abs(d - open) < 1.1 / Math.max(3, r) || (open < 0.12 && d < 0.3)) { h.hit = 0.26; if (this.hurt('shears', 6, p.pos.x + (d ? Math.sin(h.at + Math.PI) : 0), p.pos.z - Math.cos(h.at + Math.PI), 9)) h.hit = 9; } }
     if (step < 0 && h.t <= 0.05 && was > 0.25 * 0 && !h.gone && h.lag > 0) { h.gone = true; this.done('shears'); me.thrown('shears', 90, 5.8); }
     if (h.t > 0.45) h.lag = 1; // (they have to have come some way)
     if (h.t >= h.dur) { if (was < h.dur) { const x = Math.sin(h.at) * 12, z = -Math.cos(h.at) * 12; this.sfx('impact', x, z); run.shake(0.5, 0.25); } this.hands = null; } else if (h.gone && step >= 0) this.hands = null;
@@ -222,7 +229,7 @@ export class Arena {
     b.t += dt; b.most = Math.max(b.most, this.fallen); b.hurt = Math.max(0, b.hurt - dt);
     const hot = clamp01((b.t - 1.9) / 0.4);
     if (b.s) b.s.k = clamp01(b.t / 2.1);
-    if (hot >= 1 && b.hurt <= 0 && Math.hypot(p.pos.x, p.pos.z) < RIM - 0.3) { b.hurt = 0.55; this.hurt('bell', 4, 0, 0, 13); }
+    if (hot >= 1 && b.hurt <= 0 && Math.hypot(p.pos.x, p.pos.z) < RIM + 0.5 && p.pos.y > TOP - 1.2) { b.hurt = 0.55; this.hurt('bell', 4, 0, 0, 13); }
     if (hot > 0 && particles.room(0.5)) for (let i = 0; i < 2; i++) { const u = Math.random() * 6.28, r = Math.sqrt(Math.random()) * RIM; particles.add({ kind: P.DOT, x: Math.sin(u) * r, y: TOP + 0.1, z: Math.cos(u) * r, vx: 0, vy: 3 + Math.random() * 3, vz: 0, life: 0.5, size: 0.2, grow: 0.02, r: 0.75, g: 0.4, b: 1.2, add: true, lit: LIT.SELF, outT: 0.3 }); }
     // every hour back in its place: the stroke he put all his weight in never fell
     if (step < 0 && b.most >= 5 && this.slabs.every((q) => !q.on || q.t <= 0)) {
@@ -240,9 +247,10 @@ export class Arena {
       const q = this.shades[i], was = q.t;
       q.t = Math.max(-SHADE, q.t + step);
       if (q.t > -1 && !q.s && !q.done) { q.s = this.signs.get(SIGN.DISC, q.bx, q.bz, q.r); }
+      if (q.s && q.t >= 0) { q.s.on = false; q.s = null; }
       if (q.s) { q.s.on = q.t < 0; q.s.k = clamp01(1 + q.t); q.s.a = 0.8; }
       if (was < 0 && q.t >= 0) {
-        q.done = true; if (q.s) q.s.on = false;
+        q.done = true;
         this.sfx('impact', q.bx, q.bz, 4, 0.7); this.dust(q.bx, q.bz, 16, 6); this.run.shake(0.25, 0.14);
         if (Math.hypot(p.pos.x - q.bx, p.pos.z - q.bz) < q.r && p.pos.y - TOP < 1.4) this.hurt('again', 3, q.x, q.z, 7);
         if (!me.away && Math.hypot(me.x - q.bx, me.z - q.bz) < q.r + 0.7) { this.done('again'); me.stagger('again', 36); }
@@ -250,10 +258,12 @@ export class Arena {
       if (q.t > 0.35) { if (q.s) q.s.on = false; this.shades.splice(i, 1); }
     }
   }
+  private busy = false; private late = 0;
   private done(what: string): void { this.did[what] = (this.did[what] ?? 0) + 1; }
 
   /** A new stage, or the end: nothing hangs in the air any more. */
   clear(floor = false): void {
+    if (this.busy) { this.late = Math.max(this.late, floor ? 2 : 1); return; } // (one of them just did it: once all have been gone through)
     for (const w of this.weights) if (w.s) w.s.on = false; for (const q of this.rings) if (q.s) q.s.on = false; for (const q of this.shades) if (q.s) q.s.on = false;
     for (const s of [this.hands?.s, this.hands?.s2]) if (s) s.on = false;
     this.weights.length = this.rings.length = this.cogs.length = this.shades.length = 0; this.hands = null; this.endBell();

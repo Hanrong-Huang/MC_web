@@ -10,4 +10,6 @@ export const K = {
   LANTERN: 770, CLOUD: 771, VINE: 772, BAMBOO: 773, PINE: 774, BLOSSOM: 775,
   /** the bare sheet beyond the scroll's left end */
   SHEET: 800,
+  /** ink laid on so thick that it stands: drawn out of it, only its lines are left */
+  INK: 801,
 } as const;

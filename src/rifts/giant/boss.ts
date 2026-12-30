@@ -390,7 +390,7 @@ export class CatBoss implements RiftBoss {
       if (Math.hypot(p.x - k.x, p.z - k.z) > 4.5 && Math.hypot(c.x - k.x, c.z - k.z) > 5.5) { k.state = 'coming'; k.t = 0; k.yaw = Math.atan2(k.x - NEST.x, k.z - NEST.z); }
     } else if (k.state === 'coming') { // another comes down from above
       const q = clamp01(k.t / 1.1); k.mesh.scale.set(1, 1, 1); k.mesh.rotation.set(0, k.yaw + (1 - q) * 2, 0); k.mesh.position.set(k.x, F + 26 * (1 - q * q), k.z);
-      if (q >= 1) { this.stand(k); this.run.sfx('slam', { x: k.x, y: F, z: k.z, vol: 0.7 }); ring(k.x, F, k.z, 3); }
+      if (q >= 1) { this.stand(k); this.run.sfx('topple', { x: k.x, y: F, z: k.z }); ring(k.x, F, k.z, 3); }
     }
   }
 
