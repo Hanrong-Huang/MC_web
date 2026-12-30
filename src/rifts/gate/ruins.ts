@@ -30,7 +30,7 @@ export function drawRiftLand(gen: WorldGenerator, c: Chunk): void {
 
 export function drawRiftNether(gen: WorldGenerator, c: Chunk): void {
   const g = riftPlaces(gen).gates.clock;
-  if (near(c, g.bx, g.bz, GATE_R + 6)) clock(gen, c, g);
+  if (near(c, g.bx, g.bz, 22)) clock(gen, c, g);
 }
 
 const brick = (r: number): number => (r < 0.3 ? B.MOSSY_STONE_BRICKS : r < 0.5 ? B.CRACKED_STONE_BRICKS : B.STONE_BRICKS);
@@ -175,6 +175,14 @@ function clock(gen: WorldGenerator, c: Chunk, g: GateSpot): void {
     const roof = y + Math.round(11 * Math.sqrt(Math.max(0, 1 - (d / (R + 1)) ** 2)));
     for (let yy = y; yy <= roof; yy++) gen.put(c, x, yy, z, B.AIR);
     if (d < 2.6 && r < 0.6) gen.put(c, x, y - 1, z, B.COPPER_BLOCK);
+  }
+  // a way cut to it through whatever stands there, and laid over whatever doesn't
+  for (let v = -R; v > -20; v--) for (let u = -2; u <= 3; u++) {
+    const x = cellX(g, u, v), z = cellZ(g, u, v), r = hash3(gen.seed ^ S, x, 3, z), rim = u === -2 || u === 3;
+    if (!gen.inChunk(c, x, z)) continue;
+    const old = c.get(x - c.cx * CX, y - 1, z - c.cz * CZ);
+    if (!rim && (old === B.AIR || old === B.LAVA || r < 0.4)) gen.put(c, x, y - 1, z, r < 0.7 ? B.BLACKSTONE : B.BASALT);
+    for (let yy = y; yy < y + (rim ? 5 : 7); yy++) gen.put(c, x, yy, z, B.AIR);
   }
   // the dial: a rim twelve blocks across with its hours marked
   for (let u = -6; u <= 7; u++) for (let k = -2; k <= 9; k++) {
