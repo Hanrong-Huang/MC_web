@@ -346,23 +346,29 @@ export function* portrait(gl: THREE.WebGLRenderer, atlas: Atlas, s: Setting, kin
   return out;
 }
 
+/** how much of its own colour each one glows with: the dark ones more */
+const LIT: Record<string, number> = { spider: 2.6, ink_carp: 0.16, ink_dragon: 1 };
+export const TURNS = 36, TURN_COLS = 9;
+/** it looks from side to side and never turns its back: how far each way */
+const SWING = 0.95;
+/** the long ones are shown more from the side */
+const LEAN: Record<string, number> = { ink_carp: 0.7, ink_leaper: 0.7, ink_dragon: 0.8 };
 /** The orb with the little figure turning in it: TURNS pictures, TURN_COLS to a row. */
-export const TURNS = 72, TURN_COLS = 9;
 export function* turntable(gl: THREE.WebGLRenderer, s: Setting, kind: string, form: number, size: number, unknown = false, rare = false): Work<HTMLCanvasElement> {
   const b = stand(kind, form, '', 0.6, rare);
   if (b.J) s.who.pose?.(b.J);
   if (unknown) for (const x of b.mats) { x.map = null; x.color.setHex(0x59628a); x.emissive.setHex(0x20263c); x.emissiveMap = null; } // (paler than the card it lies on)
   const R = 1, fig = fitFigurine(b.mesh, R), rig = buildOrbRig(R, unknown ? 0x55506a : ORB_GLOW[kind] ?? ORB_IDLE_GLOW, fig), pi = Math.PI;
-  // (clearer glass than in the hand: this one is for looking at what stands in it)
-  rig.lid.traverse((o) => { const x = (o as THREE.Mesh).material as THREE.MeshPhongMaterial | undefined; if (x?.isMeshPhongMaterial && x.transparent) { x.opacity *= 0.34; x.shininess = 260; } });
-  rig.lid.traverse((o) => { const x = (o as THREE.Mesh).material as THREE.ShaderMaterial | undefined; if (x?.isShaderMaterial) x.uniforms.uAmt.value *= 0.7; });
-  rig.floor.color.setHex(unknown ? 0x3b3450 : 0x4a3a70);
-  fig.scale.multiplyScalar(s.who.orb ?? 1);
-  const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 0.1, 30);
-  sc.add(rig.root, new THREE.HemisphereLight(0xd8ccff, 0x4a3a30, 1.15 * pi));
-  const key = new THREE.DirectionalLight(0xfff0d8, 0.95 * pi); key.position.set(-1.9, 2.1, 1); sc.add(key);
-  const rim = new THREE.DirectionalLight(0xb8a0ff, 0.8 * pi); rim.position.set(1.6, 1, -2); sc.add(rim);
-  cam.position.set(0, 2.75, 4.7); cam.lookAt(0, 0.03, 0);
+  // the light in there: the creature glows a little in its own colours, whatever they are
+  for (const x of b.mats) if (!unknown && x.map && !x.emissiveMap) { x.emissiveMap = x.map; x.emissive.setScalar(LIT[kind] ?? 0.34); x.needsUpdate = true; }
+  rig.floor.color.setHex(unknown ? 0x3b3450 : 0x8a78b8);
+  fig.scale.multiplyScalar(Math.min(1.16, s.who.orb ?? 1));
+  (rig.halo.material as THREE.SpriteMaterial).opacity = unknown ? 0.25 : 0.7; rig.halo.scale.setScalar(R * 2.9);
+  const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(22.8, 1, 0.1, 30);
+  sc.add(rig.root, new THREE.HemisphereLight(0xfffaf4, 0x8a7a6c, 1.5 * pi));
+  const key = new THREE.DirectionalLight(0xfff0d8, 1.25 * pi); key.position.set(-1.5, 1.8, 2.2); sc.add(key);
+  const rim = new THREE.DirectionalLight(0xf4ecff, 0.9 * pi); rim.position.set(1.6, 1, -2); sc.add(rim);
+  cam.position.set(0, 1.5, 5.1); cam.lookAt(0, -0.09, 0);
   const rows = TURNS / TURN_COLS, W = size * TURN_COLS, [out, x] = canvas(W, size * rows);
   const t = target(gl, W, size, true);
   yield* ready(gl, sc, cam, t);
@@ -372,8 +378,8 @@ export function* turntable(gl: THREE.WebGLRenderer, s: Setting, kind: string, fo
       gl.setClearColor(0x000000, 0); gl.autoClear = false;
       gl.setRenderTarget(t); gl.clear();
       for (let i = 0; i < TURN_COLS; i++) {
-        // (the glass and its button stay; only the figure turns)
-        fig.rotation.y = (row * TURN_COLS + i) / TURNS * pi * 2;
+        // (the crystal and its setting stay; only the figure turns)
+        fig.rotation.y = ((row * TURN_COLS + i) / (TURNS - 1) * 2 - 1) * SWING + (LEAN[kind] ?? 0);
         t.viewport.set(i * size, 0, size, size);
         gl.setRenderTarget(t); gl.render(sc, cam);
       }
@@ -384,7 +390,7 @@ export function* turntable(gl: THREE.WebGLRenderer, s: Setting, kind: string, fo
     im.data.set(px); x.putImageData(im, 0, row * size);
   }
   t.dispose();
-  rig.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !b.mats.includes(m.material as THREE.MeshLambertMaterial)) strike(m.geometry, m.material as THREE.Material); });
+  rig.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !b.mats.includes(m.material as THREE.MeshLambertMaterial)) strike(m.geometry, ...[m.material].flat().filter((x) => !b.mats.includes(x as THREE.MeshLambertMaterial))); });
   strike(...b.mats, ...b.own); limp(b.mesh);
   return out;
 }

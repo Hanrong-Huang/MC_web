@@ -164,12 +164,12 @@ export class PetCard {
   fit(): void { const l = this.el.querySelector('.pc-list')!; this.el.classList.remove('tight'); if (l.clientHeight && l.scrollHeight > l.clientHeight + 1) this.el.classList.add('tight'); }
   /** Turn it over. */
   turn(back = !this.back): void { this.back = back; this.turner.classList.toggle('over', back); }
-  /** Every frame: the figure turns once in nine seconds. */
+  /** Every frame: the figure looks from side to side, once in eight seconds. */
   frame(dt: number): void {
     if (this.t < 0.3 && this.t + dt >= 0.3) this.fit(); // (the letters are in by now)
     this.t += dt;
     if (!this.strip) return;
-    const i = Math.floor(this.t / 9 * TURNS) % TURNS;
+    const i = Math.round((0.5 - 0.5 * Math.cos(this.t / 8 * Math.PI * 2 + 1.3)) * (TURNS - 1)); // (slowest at the ends, where it is seen from the front and the side at once)
     if (i === this.at) return;
     this.at = i;
     const S = this.orb.width, x = this.orb.getContext('2d')!;
