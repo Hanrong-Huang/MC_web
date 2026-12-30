@@ -63,7 +63,7 @@ export class MultiplayerCard {
     this.notice = { text: h.notice, tone: h.notice ? 'err' : '' };
     const link = openedLink ? {} : linked();
     const last = lastServer();
-    this.server = link.server || link.world ? knownServer(link.server ?? '') ?? { address: link.server ?? '' }
+    this.server = link.server || link.world ? knownServer(link.server ?? HOME) ?? { address: link.server ?? HOME }
       : (last !== undefined && knownServer(last)) || knownServers()[0];
     if (link.world) this.linkWorld = link.world;
     card.addEventListener('pointerdown', () => { this.touched = Date.now(); });

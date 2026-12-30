@@ -41,6 +41,8 @@ export interface Env {
   NEW_WORLDS?: string;
   /** minutes without doing anything before a player leaves the world (0 = never) */
   AWAY_MINUTES?: string;
+  /** how long a deleted world can be brought back */
+  KEEP_DAYS?: string;
   /** secret: `/login` with it makes a player an admin of the server (wrangler secret put ADMIN_PASSWORD) */
   ADMIN_PASSWORD?: string;
 }
@@ -138,7 +140,7 @@ export class DirectoryRoom extends DurableObject<Env> {
       kick: (id, name, msg) => worldOf(env, id).kick(name, msg),
     }, {
       create: env.NEW_WORLDS === 'admins' ? 'admins' : 'everyone',
-      each: num(env.WORLDS_PER_PLAYER, 3), most, maxPlayers: Math.max(1, num(env.MAX_PLAYERS, 16)), maxOpen: num(env.MAX_OPEN_WORLDS, 12),
+      each: num(env.WORLDS_PER_PLAYER, 3), most, maxPlayers: Math.max(1, num(env.MAX_PLAYERS, 16)), keepDays: num(env.KEEP_DAYS, 7), maxOpen: num(env.MAX_OPEN_WORLDS, 12),
       first: { name: env.WORLD_NAME ?? 'Main World', mode: env.MODE === 'creative' ? 'creative' : 'survival', ...(env.SEED ? { seed: env.SEED } : {}) },
       ...(env.ADMIN_PASSWORD ? { adminPassword: env.ADMIN_PASSWORD } : {}),
       log: (l) => console.log(l),
@@ -162,13 +164,11 @@ export class DirectoryRoom extends DurableObject<Env> {
   /** Deleted worlds go for good when their time is up. */
   override async alarm(): Promise<void> {
     await this.dir.purge();
-    await this.wakeForPurge();
+    await this.wakeForPurge(3600_000); // (one that could not be removed is tried again in an hour)
   }
-  private async wakeForPurge(): Promise<void> {
-    const at = this.dir.nextPurge();
-    if (at === null) return;
-    const when = Math.max(at, Date.now() + 3600_000); // (one that could not be removed is tried again in an hour)
-    if (await this.ctx.storage.getAlarm() === null || at > Date.now()) await this.ctx.storage.setAlarm(when);
+  private async wakeForPurge(overdue = 0): Promise<void> {
+    const at = this.dir.nextPurge(), now = Date.now();
+    if (at !== null) await this.ctx.storage.setAlarm(at > now ? at : now + overdue);
   }
 }
 

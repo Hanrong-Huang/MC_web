@@ -11,6 +11,7 @@
 // (dist), ADMIN_PASSWORD (for `/login`; a random one is made and printed at
 // start when unset), MAX_PLAYERS (16, per world), MAX_WORLDS (100),
 // WORLDS_PER_PLAYER (20), NEW_WORLDS (everyone | admins: who may make worlds),
+// KEEP_DAYS (7: a deleted world can be brought back that long),
 // TRUST_PROXY=1 (behind a tunnel or reverse proxy: take players' addresses from
 // its headers, for bans and wrong-password locks). The world a new server
 // starts with: WORLD_NAME (Main World), MODE (survival | creative), SEED (random).
@@ -52,6 +53,7 @@ const worlds = new Worlds(path.join(DATA_DIR, 'worlds'), hostOf, log);
 const dir: Directory = new Directory(store, worlds, {
   adminPassword: ADMIN_PASSWORD, create: process.env.NEW_WORLDS === 'admins' ? 'admins' : 'everyone',
   each: num(process.env.WORLDS_PER_PLAYER, 20), most: num(process.env.MAX_WORLDS, 100), maxPlayers: num(process.env.MAX_PLAYERS, 16),
+  keepDays: Number(process.env.KEEP_DAYS) || 7,
   first: { name: process.env.WORLD_NAME ?? 'Main World', mode: process.env.MODE === 'creative' ? 'creative' : 'survival', ...(process.env.SEED ? { seed: process.env.SEED } : {}) },
   log,
 });
@@ -169,7 +171,7 @@ setInterval(() => {
   try { store.save(); } catch (err) { log(`[server] server.json could not be saved: ${String(err)}`); }
 }, 1000);
 void dir.purge();
-setInterval(() => void dir.purge(), 3600_000);
+setInterval(() => void dir.purge(), 60_000);
 
 function shutdown(): void {
   worlds.saveAll(0);

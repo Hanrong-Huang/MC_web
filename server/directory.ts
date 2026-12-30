@@ -16,8 +16,6 @@ import { parseSeed, PRESENCE_MS, type Who } from './core';
 import { Bucket, PasswordGuard } from './limits';
 
 const DAY = 24 * 3600_000;
-/** a deleted world can be brought back for this long */
-export const KEEP_DAYS = 7;
 /** when the server has no room left, a world nobody has played for this long makes way */
 const IDLE_DAYS = 60;
 const NEVER_PLAYED_DAYS = 7;
@@ -47,7 +45,7 @@ export interface WorldRow {
   /** who is in there, as the world last said */
   who: string[];
   at: number;
-  /** deleted: kept until KEEP_DAYS are over. `boss` = by a server admin, so its creator can't undo it. */
+  /** deleted: kept for `keepDays`. `boss` = by a server admin, so its creator can't undo it. */
   gone?: { at: number; by: string; boss?: true };
   /** a digest of the address it was made from (for the limits) */
   from?: string;
@@ -82,6 +80,8 @@ export interface DirectoryOptions {
   each: number;
   most: number;
   maxPlayers: number;
+  /** a deleted world can be brought back for this long */
+  keepDays: number;
   /** worlds that may be played at the same time (unset = any number) */
   maxOpen?: number;
   /** the world a new server starts with */
@@ -164,7 +164,7 @@ export class Directory {
 
   info(): ServerInfo {
     const o = this.opts;
-    return { protocol: PROTOCOL, create: o.create, each: o.each, most: o.most, maxPlayers: o.maxPlayers, keepDays: KEEP_DAYS };
+    return { protocol: PROTOCOL, create: o.create, each: o.each, most: o.most, maxPlayers: o.maxPlayers, keepDays: o.keepDays };
   }
 
   list(): WorldList {
@@ -413,7 +413,7 @@ export class Directory {
 
   private bin(a: Account, boss: boolean): BinnedWorld[] {
     return [...this.rows.values()].filter((w) => w.gone && !this.purging.has(w.id) && (boss || (w.by === a.name && !w.gone.boss)))
-      .map((w) => ({ id: w.id, name: w.name, by: w.by, until: w.gone!.at + KEEP_DAYS * DAY })).sort((x, y) => y.until - x.until);
+      .map((w) => ({ id: w.id, name: w.name, by: w.by, until: w.gone!.at + this.opts.keepDays * DAY })).sort((x, y) => y.until - x.until);
   }
 
   private async restore(b: Body): Promise<WorldsChanged | ApiError> {
@@ -438,7 +438,7 @@ export class Directory {
 
   /** When the next deleted world is due to go for good (null = none). */
   nextPurge(): number | null {
-    const all = [...this.rows.values()].filter((w) => w.gone).map((w) => w.gone!.at + KEEP_DAYS * DAY);
+    const all = [...this.rows.values()].filter((w) => w.gone).map((w) => w.gone!.at + this.opts.keepDays * DAY);
     return all.length ? Math.min(...all) : null;
   }
 
@@ -446,7 +446,7 @@ export class Directory {
   async purge(): Promise<void> {
     const now = this.now();
     for (const w of [...this.rows.values()]) {
-      if (!w.gone || w.gone.at + KEEP_DAYS * DAY > now || this.purging.has(w.id)) continue;
+      if (!w.gone || w.gone.at + this.opts.keepDays * DAY > now || this.purging.has(w.id)) continue;
       this.purging.add(w.id);
       try {
         await this.link.purge(w.id);

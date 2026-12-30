@@ -36,6 +36,8 @@ MAX_PLAYERS = "16"
 MAX_WORLDS = "100"
 WORLDS_PER_PLAYER = "3"
 NEW_WORLDS = "everyone"
+# days a deleted world can be brought back
+KEEP_DAYS = "7"
 # The free plan pays for about 28 world-hours a day (13,000 GB-s, 128 MB per
 # running world): so only so many worlds run at once, and someone who does
 # nothing for this many minutes leaves the world (0 = never).

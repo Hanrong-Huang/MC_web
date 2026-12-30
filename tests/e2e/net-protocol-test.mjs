@@ -324,6 +324,27 @@ try {
     check('put right, it opens again', await until(() => id(fixed, '7,70,7') === B.STONE)); await fixed.leave();
   }
 
+  // === worlds that are over, and players who fell asleep ===================================================
+  await stop();
+  const soon = { ...few, KEEP_DAYS: '0.00003', AWAY_MINUTES: '0.05' }; // (2.6 s, 3 s)
+  await start('new', data, soon);
+  const cave = (await now.createWorld(benAs, { title: 'Cave', mode: 'survival' })).id;
+  const zed = await Player.join('Zed', cave); zed.edit(cell(1, 70, 1, B.STONE));
+  if (WORKER) {
+    zed.pos = pose(1, 1);
+    check('standing still for too long leaves the world', await until(() => zed.closed?.code === 'away', 15_000) && /You did nothing/.test(zed.closed.r), JSON.stringify(zed.closed));
+  } else await zed.leave();
+  await sleep(1500);
+  await now.deleteWorld(benAs, cave, 'Cave');
+  check('a deleted world is there until its time is up', (await now.askMe(benAs)).bin.length === 1);
+  if (WORKER) check('...then it is gone for good', await until(async () => (await now.askMe(benAs)).bin.length === 0, 20_000));
+  else {
+    const file = path.join(data, 'worlds', `${cave}.json`);
+    check('...with its file', fs.existsSync(file));
+    await sleep(3000); await stop(); await start('new', data, soon);
+    check('...then it is gone for good, file and all', await until(async () => !fs.existsSync(file) && (await now.askMe(benAs)).bin.length === 0));
+  }
+
   // === old clients and old servers ========================================================================
   const wrong = await no(was.NetClient.connect(ADDR, 'Ann'));
   check('an old client is told to reload', /Reload the page/.test(wrong?.message), String(wrong));

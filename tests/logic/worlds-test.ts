@@ -3,13 +3,13 @@
 // who may do what, every limit, and how changed blocks are packed for storage.
 
 import assert from 'node:assert/strict';
-import { Directory, KEEP_DAYS, type DirStore, type DirectoryOptions, type WorldRow } from '../../server/directory';
+import { Directory, type DirStore, type DirectoryOptions, type WorldRow } from '../../server/directory';
 import type { Account } from '../../server/accounts';
 import { boxOf, packBox, unpackBox } from '../../server/storage';
 import { PROTOCOL, cleanWorldName, worldNameProblem, type CellState, type Me, type WorldList, type WorldsChanged } from '../../src/net/protocol';
 import { B } from '../../src/engine/Blocks';
 
-const DAY = 24 * 3600_000;
+const DAY = 24 * 3600_000, KEEP_DAYS = 7;
 let clock = 1_800_000_000_000;
 
 class Mem implements DirStore {
@@ -31,7 +31,7 @@ const link = {
   kick: async (_id: string, name: string) => { calls.push(`kick ${name}`); },
 };
 const make = (store = new Mem(), more: Partial<DirectoryOptions> = {}): Directory => new Directory(store, link, {
-  adminPassword: 'boss-pass', create: 'everyone', each: 3, most: 100, maxPlayers: 16, first: { name: 'Main World', mode: 'survival', seed: 'abc' }, now: () => clock, ...more,
+  adminPassword: 'boss-pass', create: 'everyone', each: 3, most: 100, maxPlayers: 16, keepDays: KEEP_DAYS, first: { name: 'Main World', mode: 'survival', seed: 'abc' }, now: () => clock, ...more,
 });
 type Any = Record<string, unknown> & { error?: string; msg?: string };
 const post = async <T = Any>(d: Directory, path: string, body: object, ip = '1.1.1.1'): Promise<T> => { clock += 1000; return await d.api('POST', path, new URLSearchParams(), JSON.stringify(body), ip) as T; };
