@@ -100,7 +100,7 @@ export class View {
   steer(fwd: number, strafe: number): { fwd: number; strafe: number; yaw: number } | null {
     const s = this.shot;
     if (!s) return null;
-    const w = this.wish, up = this.flat ? 1 : this.run.player.up;
+    const w = this.wish, up = this.run.player.up; // (undoes what the player made of it: the picture is not turned)
     w.yaw = this.yaw(); w.strafe = strafe * up; w.fwd = s.kind === 'top' ? fwd : 0;
     if (Math.abs(w.strafe) + Math.abs(w.fwd) > 0.2) {
       const sn = Math.sin(w.yaw), cs = Math.cos(w.yaw), x = -sn * w.fwd + cs * w.strafe, z = -cs * w.fwd - sn * w.strafe;

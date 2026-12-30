@@ -137,7 +137,7 @@ export class Drawing extends Stage {
       let best: Actor | null = null, d = 7;
       for (const a of run.actors.list) { if (a.dead || a.stun > 0.4 || a.n.ink > 0 || this.pieces.walled(u, uOf(a.pos.x), p.pos.y)) continue; const e = Math.hypot(a.pos.x - p.pos.x, a.my - y) + ((uOf(a.pos.x) - u) * face < 0 ? 3 : 0); if (e < d) { d = e; best = a; } }
       const line = this.pieces.target(u, y, face, REACH, n), dl = line ? Math.hypot(n.u - u, n.y - y) : 99;
-      if (best && (d < 5 || !line || dl > 9)) { n.u = uOf(best.pos.x) + face * 0.8; n.y = best.my; } else if (!line) { n.u = u + face * 6; n.y = y; }
+      if (best && (d < (this.sheet.at(Math.floor(u + 0.5), Math.round(p.pos.y) - 1) || p.up < 0 ? 4.5 : 2.5) || !line || dl > 11)) { n.u = uOf(best.pos.x) + face * 0.8; n.y = best.my; } else if (!line) { n.u = u + face * 6; n.y = y; }
       const l = Math.hypot(n.u - u, n.y - y) || 1;
       du = (n.u - u) / l; dy = (n.y - y) / l; far = Math.max(3.2, Math.min(FAR, l));
     }
