@@ -22,6 +22,8 @@ import { MobX, ACTS } from './mobs/state';
 import { animateRig } from './mobs/anim';
 import { babyHead } from './mobs/registry';
 import { SLIME_SIZES } from './mobs/modelsHostile';
+import { EntityStream, type Streamed } from '../net/EntityStream';
+import { eachMove } from '../net/pack';
 import { buildBoat, updateBoat, driveBoat } from './mobs/boat';
 import { buildOrbRig, setOrbOpen, disposeOrb, orbGlowTexture, orbStarTexture, ORB_GLOW, ORB_IDLE_GLOW, OrbRig } from './CatcherOrb';
 import type { GroundDropSave } from './Persistence';
@@ -377,6 +379,8 @@ export class Entity {
   nid: string | null = null;
   /** someone else simulates it: this copy only follows their snapshots */
   remote = false;
+  /** how far behind its snapshots a puppet is drawn (s) */
+  netLag = 0.1;
   /** puppet snapshots (seconds, position, yaw) to interpolate between */
   netSnaps: { t: number; x: number; y: number; z: number; yw: number }[] = [];
   /** when a snapshot last arrived (puppets drop out after a silence) */
@@ -411,7 +415,12 @@ export class Entity {
 export interface EntityNet {
   myId: number;
   myName: string;
-  send(m: ClientMsg): void;
+  /** `lazy` = may wait a moment to share a frame with other messages */
+  send(m: ClientMsg, lazy?: boolean): void;
+  /** the server knows packed traffic and says itself what is out of range */
+  modern?: boolean;
+  /** connected right now? */
+  online?(): boolean;
 }
 
 /** Another player as the mobs see them, built from their pose. Hits a mob
@@ -475,7 +484,7 @@ export class EntityManager {
   /** fired when the player damages a mob (hit marker + damage number feedback) */
   onPlayerHit: ((pos: Vec3, dmg: number, crit: boolean, killed: boolean) => void) | null = null;
   /** Multiplayer lease guard. False leaves a locked container untouched by explosions. */
-  canDestroyBlock: ((x: number, y: number, z: number) => boolean) | null = null;
+  canDestroyBlock: ((x: number, y: number, z: number, cause: string) => boolean) | null = null;
   private models = new MobModels();
   /** what the overworld creatures do with themselves */
   readonly brain: MobBrain;
@@ -497,6 +506,10 @@ export class EntityManager {
   private netT = 0;
   private netCounter = 0;
   private netGoneQ: { id: string; why: GoneWhy }[] = [];
+  /** what we say about our entities, and how often (a server that knows packed traffic) */
+  private stream = new EntityStream();
+  /** when the connection came back: puppets nobody mentions soon after are gone */
+  private netBackAt = 0;
   /** building a puppet from the network: no new id, no sounds */
   private netApplying = false;
   private lastDim = '';
@@ -1739,7 +1752,7 @@ export class EntityManager {
           const bxp = cx + dx, byp = cy + dy, bzp = cz + dz;
           const id = this.world.getBlock(bxp, byp, bzp);
           if (id === B.AIR || id === B.WATER || BLAST_PROOF.has(id)) continue;
-          if (this.canDestroyBlock && !this.canDestroyBlock(bxp, byp, bzp)) continue;
+          if (this.canDestroyBlock && !this.canDestroyBlock(bxp, byp, bzp, cause)) continue;
           if (id === B.TNT) {
             this.world.setBlock(bxp, byp, bzp, B.AIR);
             this.spawnTnt(bxp, byp, bzp, 0.3 + Math.random() * 0.6);
@@ -1878,6 +1891,7 @@ export class EntityManager {
    *  the caller leaves it alone. Always true for our own entities. */
   claim(e: Entity): boolean {
     if (!e.remote || !this.net || !e.nid) return true;
+    if (this.net.online && !this.net.online()) return false; // offline: it isn't ours to take
     if ((e.tamed && e.ownerName && e.ownerName !== 'player') || e.ridden) return false;
     this.makeLocal(e);
     e.netTakeAt = this.now();
@@ -1893,6 +1907,7 @@ export class EntityManager {
     e.stateTime = Math.min(e.stateTime, 0.5);
     e.netKey = '';
     e.netSentAt = 0; // a full state goes out on the next tick
+    this.stream.forget(e);
   }
 
   private makeRemote(e: Entity): void {
@@ -1971,6 +1986,7 @@ export class EntityManager {
     if (this.netT < 0.1) return;
     this.netT = 0;
     const now = this.now();
+    if (net.modern) { this.netStream(net, now); return; }
     const list: EntState[] = [];
     for (const e of this.entities) {
       if (e.dead || e.remote || !e.nid) continue;
@@ -1986,6 +2002,28 @@ export class EntityManager {
       if (full) { e.netSentAt = now; list.push(this.netState(e, true)); } else list.push(st);
     }
     for (let i = 0; i < list.length; i += 250) net.send({ t: 'ents', list: list.slice(i, i + 250) });
+    this.netSendGone(net);
+  }
+
+  /** The same for a server that knows packed traffic: moves apart from states,
+   *  fewer of them the farther everyone else is, none while nobody is near. */
+  private netStream(net: EntityNet, now: number): void {
+    for (const e of this.entities) {
+      if (e.dead || e.remote || !e.nid) continue;
+      if (e.swingT > e.netSwing + 0.01) e.swingN++;
+      e.netSwing = e.swingT;
+      if (e.hurtFlash > e.netHurt + 0.01) e.hurtN++;
+      e.netHurt = e.hurtFlash;
+    }
+    const others: { x: number; z: number }[] = [];
+    for (const t of this.remoteTargets.values()) others.push(t.pos);
+    const { full, moves } = this.stream.beat(now * 1000, this.entities as Streamed[], others, (e) => this.netState(e as Entity, true));
+    for (let i = 0; i < full.length; i += 250) net.send({ t: 'ents', list: full.slice(i, i + 250) }, true);
+    if (moves.length) net.send({ t: 'mv', m: moves }, true);
+    this.netSendGone(net);
+  }
+
+  private netSendGone(net: EntityNet): void {
     if (this.netGoneQ.length) {
       const byWhy = new Map<GoneWhy, string[]>();
       for (const g of this.netGoneQ) {
@@ -2032,6 +2070,34 @@ export class EntityManager {
       }
       this.applyState(e, st, now, false);
     }
+  }
+
+  /** Another player's entities only moved (packMoves). */
+  netMoves(m: (string | number)[]): void {
+    const now = this.now();
+    eachMove(m, (id, x, y, z, yw) => {
+      const e = this.byNid.get(id);
+      if (e?.remote) this.netSnap(e, now, x, y, z, yw);
+    });
+  }
+
+  /** One more place on a puppet's path. It is drawn a little more than one
+   *  update behind, so slow updates still make a smooth line. */
+  private netSnap(e: Entity, now: number, x: number, y: number, z: number, yw: number): void {
+    const last = e.netSnaps[e.netSnaps.length - 1];
+    const gap = last ? now - last.t : 0.1;
+    if (gap > 0.03 && gap < 0.9) e.netLag += (Math.min(0.7, Math.max(0.1, gap * 1.15)) - e.netLag) * 0.3;
+    e.netSnaps.push({ t: now, x, y, z, yw });
+    if (e.netSnaps.length > 24) e.netSnaps.shift();
+    e.netSeen = now;
+  }
+
+  /** The connection dropped and is back (maybe as a new session). */
+  netBack(myId: number): void {
+    if (!this.net) return;
+    this.net.myId = myId;
+    this.netBackAt = this.now();
+    for (const e of this.entities) if (e.nid && !e.remote) { e.netKey = ''; e.netSentAt = 0; this.stream.forget(e); }
   }
 
   /** Build the puppet for an entity we have never seen. */
@@ -2089,9 +2155,7 @@ export class EntityManager {
       e.pos = { x: st.x, y: st.y, z: st.z };
       e.yaw = st.yw;
     } else {
-      e.netSnaps.push({ t: now, x: st.x, y: st.y, z: st.z, yw: st.yw });
-      if (e.netSnaps.length > 24) e.netSnaps.shift();
-      e.netSeen = now;
+      this.netSnap(e, now, st.x, st.y, st.z, st.yw);
     }
     const f = st.f ?? 0;
     const has = (b: number): boolean => (f & b) !== 0;
@@ -2161,10 +2225,13 @@ export class EntityManager {
    *  animate from the motion; no AI, physics or damage of its own. */
   private updatePuppet(e: Entity, dt: number, elapsed: number, camQ: THREE.Quaternion): void {
     const now = this.now();
-    if (now - e.netSeen > 8) { e.dead = true; e.netSilent = true; return; } // out of range
+    // an older server just stops talking about what is out of range; a newer one says so
+    if (this.net?.modern ? e.netSeen < this.netBackAt && now - this.netBackAt > 5 : now - e.netSeen > 8 && this.net?.online?.() !== false) {
+      e.dead = true; e.netSilent = true; return;
+    }
     const snaps = e.netSnaps;
     if (snaps.length) {
-      const rt = now - 0.1;
+      const rt = now - e.netLag;
       let a = snaps[0], b = snaps[0];
       for (let i = snaps.length - 1; i >= 0; i--) {
         if (snaps[i].t <= rt) { a = snaps[i]; b = snaps[Math.min(i + 1, snaps.length - 1)]; break; }
@@ -2174,7 +2241,7 @@ export class EntityManager {
       const x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k, z = a.z + (b.z - a.z) * k;
       let dyaw = b.yw - a.yw;
       dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
-      if (dt > 0 && (this.isMob(e) || e.kind === 'drop')) {
+      if (dt > 0 && (this.isMob(e) || e.kind === 'drop' || isVehicle(e.kind))) {
         const m = Math.min(1, dt * 12);
         e.vel.x += ((x - e.pos.x) / dt - e.vel.x) * m;
         e.vel.y += ((y - e.pos.y) / dt - e.vel.y) * m;
@@ -2212,6 +2279,7 @@ export class EntityManager {
         break;
       case 'tnt': {
         const flash = Math.sin(e.age * 16) > 0;
+        e.fuseT = Math.max(0.05, e.fuseT - dt);
         for (const m of e.materials) m.emissive.setScalar(flash ? 0.7 : 0);
         e.mesh.scale.setScalar(1 + Math.max(0, 0.5 - e.fuseT) * 0.25);
         e.mesh.position.set(e.pos.x, e.pos.y + 0.48, e.pos.z);
@@ -2364,7 +2432,7 @@ export class EntityManager {
         this.entities.splice(i, 1);
         if (e.nid) {
           this.byNid.delete(e.nid);
-          if (!e.remote && !e.netSilent) this.netGoneQ.push({ id: e.nid, why: e.netWhy ?? (e.corpse ? 'die' : 'despawn') });
+          if (!e.remote && !e.netSilent && (!this.net?.modern || this.stream.knows(e))) this.netGoneQ.push({ id: e.nid, why: e.netWhy ?? (e.corpse ? 'die' : 'despawn') });
         }
       }
     }
@@ -2409,7 +2477,8 @@ export class EntityManager {
       e.vel.x += dx * pull;
       e.vel.y += dy * pull;
       e.vel.z += dz * pull;
-      if (dist < 0.6 && this.net) {
+      // (nobody else has seen it yet: no need to ask the server who gets it)
+      if (dist < 0.6 && this.net && (!this.net.modern || this.stream.knows(e))) {
         this.requestPick(e);
       } else if (dist < 0.6) {
         const leftover = this.pickupDrop(e);

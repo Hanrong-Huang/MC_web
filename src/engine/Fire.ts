@@ -15,6 +15,8 @@ const NEIGHBOURS: [number, number, number][] = [
 export interface FireHooks {
   /** In multiplayer, exactly one client advances each loaded fire cell. */
   canAdvance?: (x: number, z: number) => boolean;
+  /** Multiplayer: flames don't burn or creep into claimed land. */
+  canSpread?: (x: number, z: number) => boolean;
   /** is it raining on this column (open sky)? */
   rainingAt: (x: number, y: number, z: number) => boolean;
   /** flames reached a TNT block */
@@ -85,6 +87,7 @@ export class FireSystem {
    *  walk — or, failing that, the top of a flammable block next to it. */
   lavaTick(x: number, y: number, z: number): void {
     const w = this.world;
+    if (this.hooks.canSpread && !this.hooks.canSpread(x, z)) return;
     const r3 = (): number => ((Math.random() * 3) | 0) - 1;
     const n = (Math.random() * 3) | 0;
     if (n > 0) {
@@ -152,6 +155,7 @@ export class FireSystem {
         const id = w.getBlock(nx, ny, nz);
         const f = FLAMMABLE.get(id);
         if (!f || Math.random() >= (f.burn / 100) * dt) continue;
+        if (this.hooks.canSpread && !this.hooks.canSpread(nx, nz)) continue;
         if (id === B.TNT) {
           w.setBlock(nx, ny, nz, B.AIR);
           this.hooks.igniteTnt(nx, ny, nz);
@@ -171,7 +175,7 @@ export class FireSystem {
           for (const [dx, dy, dz] of NEIGHBOURS) {
             best = Math.max(best, FLAMMABLE.get(w.getBlock(sx + dx, sy + dy, sz + dz))?.catch ?? 0);
           }
-          if (best > 0 && Math.random() < (best / 100) * 6 * dt) this.ignite(sx, sy, sz);
+          if (best > 0 && Math.random() < (best / 100) * 6 * dt && (this.hooks.canSpread?.(sx, sz) ?? true)) this.ignite(sx, sy, sz);
         }
       }
 

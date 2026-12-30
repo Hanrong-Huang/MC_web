@@ -18,12 +18,13 @@
 
 import { World } from '../engine/World';
 import type { DoorState } from '../engine/World';
-import { chunkKey } from '../engine/Chunk';
 import { B } from '../engine/Blocks';
 import { ChestState, FurnaceState } from '../engine/Inventory';
 import type { ChestSave, FurnaceSave } from '../engine/Persistence';
 import type { NetClient } from './NetClient';
-import type { CellState, Dim, PlayerSave, ServerMsg } from './protocol';
+import { Chunk, chunkKey } from '../engine/Chunk';
+import { cellHash } from './pack';
+import { DIMS, type CellState, type Dim, type PlayerSave, type ServerMsg } from './protocol';
 
 export interface SyncHooks {
   /** light a tracked fire (so it burns out like a local one); false = not possible */
@@ -44,7 +45,7 @@ const chunkOf = (k: string): string => {
 
 type ContainerReply = Extract<ServerMsg, { t: 'container' }>;
 type ContainerLock = Extract<ServerMsg, { t: 'containerLock' }>;
-export interface ContainerLeaseResult { ok: boolean; owner?: string }
+export interface ContainerLeaseResult { ok: boolean; owner?: string; why?: 'land' | 'far' }
 
 interface PendingContainerLease {
   req: number;
@@ -58,7 +59,9 @@ export class NetSync {
   private applying = false;
   private touched = new Map<string, { d: Dim; k: string }>();
   /** latest known state per cell: dim → chunk key → cell key → state */
-  private known: Record<Dim, Map<string, Map<string, CellState>>> = { overworld: new Map(), nether: new Map() };
+  private known = Object.fromEntries(DIMS.map((d) => [d, new Map()])) as Record<Dim, Map<string, Map<string, CellState>>>;
+  /** while catching up after a reconnect: our own newer edits, on their way again */
+  private newer: Set<string> | null = null;
   private pendingContainer = new Map<string, PendingContainerLease>();
   private containerRequest = 0;
   private heldContainer: string | null = null;
@@ -70,7 +73,7 @@ export class NetSync {
   received = 0;
 
   constructor(private world: World, private client: NetClient, private hooks: SyncHooks) {
-    for (const dim of ['overworld', 'nether'] as const) {
+    for (const dim of DIMS) {
       const data = world.dimData[dim] as unknown as Record<StateMapName, Map<string, unknown>>;
       for (const name of STATE_MAPS) this.wrap(data[name], dim);
     }
@@ -158,7 +161,7 @@ export class NetSync {
     clearTimeout(waiting.timer);
     this.pendingContainer.delete(id);
     if (m.ok) this.heldContainer = id;
-    waiting.resolve({ ok: m.ok, ...(m.owner ? { owner: m.owner } : {}) });
+    waiting.resolve({ ok: m.ok, ...(m.owner ? { owner: m.owner } : {}), ...(m.why ? { why: m.why } : {}) });
   }
 
   /** Apply a live lease announcement. These arrive before a grant and are also
@@ -191,8 +194,9 @@ export class NetSync {
     if (this.heldContainer !== id) return false;
     const cell = this.snapshot(d, k);
     if (!cell) return false;
+    const b = cellHash(this.known[d].get(chunkOf(k))?.get(k));
     this.remember(cell);
-    if (!this.client.send({ t: 'containerCommit', cell, save })) return false;
+    if (!this.client.send({ t: 'containerCommit', cell, save, b })) return false;
     this.sent++;
     return true;
   }
@@ -264,9 +268,58 @@ export class NetSync {
     m.set(c.k, c);
   }
 
+  /** The connection is back: the server's log follows. Our `waiting` edits are
+   *  newer than what it says about those cells. A new session holds no leases. */
+  beginResync(waiting: Set<string>, fresh: boolean): void {
+    this.newer = waiting;
+    this.containerLocks.clear();
+    if (fresh) this.heldContainer = null;
+    for (const [id, w] of [...this.pendingContainer]) {
+      clearTimeout(w.timer);
+      this.pendingContainer.delete(id);
+      w.resolve({ ok: false });
+    }
+  }
+  endResync(): void { this.newer = null; }
+
+  /** The server refused these edits and has no state of its own there: put the
+   *  land back as it was generated. */
+  revert(d: Dim, ks: string[]): void {
+    const byChunk = new Map<string, string[]>();
+    for (const k of ks) {
+      const ck = chunkOf(k), l = byChunk.get(ck) ?? [];
+      l.push(k); byChunk.set(ck, l);
+      this.known[d].get(ck)?.delete(k);
+    }
+    const w = this.world;
+    for (const [ck, cells] of byChunk) {
+      const loaded = d === w.dimension ? w.chunks.get(ck) : undefined;
+      if (!loaded?.ready) { w.dimData[d].savedChunks.delete(ck); continue; } // made anew when it loads
+      this.applying = true;
+      try {
+        const [cx, cz] = ck.split(',').map(Number);
+        const fresh = new Chunk(cx, cz);
+        w.generator.generate(fresh);
+        for (const k of cells) {
+          const [x, y, z] = k.split(',').map(Number);
+          for (const name of STATE_MAPS) (w[name] as Map<string, unknown>).delete(k);
+          w.setBlock(x, y, z, fresh.get(x & 15, y, z & 15));
+        }
+        w.generator.drainStates(w);
+        w.generator.takeSprings();
+      } finally { this.applying = false; }
+      this.onChunkInstalled(loaded.cx, loaded.cz);
+    }
+  }
+
   /** Cells from the server (a peer's edits, or the whole log on joining). */
   applyRemote(cells: CellState[]): void {
     for (const c of cells) {
+      if (this.newer?.has(`${c.d}|${c.k}`)) continue;
+      // (a log repeated after a reconnect: nothing to redo for what we have)
+      const have = this.known[c.d]?.get(chunkOf(c.k))?.get(c.k);
+      if (have && this.newer && cellHash(have) === cellHash(c)) continue;
+      if (!this.known[c.d]) continue; // a dimension this version doesn't know
       this.remember(c);
       if (c.d === this.world.dimension) this.applyCell(c);
     }

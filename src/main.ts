@@ -3,6 +3,7 @@
 // pointer-lock state machine, and save/load via IndexedDB.
 
 import './style.css';
+import './ui/multiplayer.css';
 import * as THREE from 'three';
 import { Atlas } from './engine/Textures';
 import { World } from './engine/World';
@@ -30,7 +31,7 @@ import type { GeoArrays, MeshDoor, MeshRedstone } from './engine/Mesher';
 import { chunkGeometryFromArrays } from './engine/Renderer';
 import type { MeshJob, MeshChunkSnap } from './engine/mesh-worker';
 import { chunkKey, CX, CY, CZ } from './engine/Chunk';
-import { B, I, GRAVITY_BLOCKS, FLOOR_BLOCKS, SELF_STACKING, HANGING_PLANTS, def, hasDef, isSolid, mobLabel, CAPTURABLE, ID_LIMIT } from './engine/Blocks';
+import { allDefs, B, I, GRAVITY_BLOCKS, FLOOR_BLOCKS, SELF_STACKING, HANGING_PLANTS, def, hasDef, isSolid, mobLabel, CAPTURABLE, ID_LIMIT } from './engine/Blocks';
 import { SHAPED, META_BLOCKS, FENCE_IDS, GATE_IDS, VINE_BLOCKS, vineDrops, shapeBoxes, connectsTo, enchantLabel, isWet, plantSupported } from './engine/Blocks';
 import { tickWidePlant, boneMealWide, WIDE_LOOT } from './engine/WideWorld';
 import { DOOR_LOWERS, DOOR_UPPERS, doorItemFor, RAIL_IDS } from './engine/Blocks';
@@ -49,10 +50,13 @@ import { NetherController } from './engine/NetherController';
 import type { Entity } from './engine/EntityManager';
 import { Redstone } from './engine/Redstone';
 import { Action, actionsFor, bindingFor, keyLabel } from './engine/Keybinds';
-import { NetClient } from './net/NetClient';
+import { NetClient, NeedsPassword, type JoinOptions } from './net/NetClient';
+import { NetGame } from './net/NetGame';
+import { runLocal, type LocalHost } from './net/localCommands';
+import { showHelp } from './ui/HelpPanel';
 import { NetSync } from './net/NetSync';
 import { RemotePlayers } from './net/RemotePlayers';
-import type { ServerMsg, Pose, PlayerSave, NetAction, Dim } from './net/protocol';
+import type { ServerMsg, Pose, PlayerSave, NetAction, Dim, NameState } from './net/protocol';
 import { Chat } from './ui/Chat';
 
 const DAY_LENGTH = 1200; // 20 real minutes
@@ -64,6 +68,10 @@ type GameUIState = 'loading' | 'playing' | 'paused' | 'container' | 'dead' | 'sl
 
 /** An item or block id from a typed name: its registry name ("diamond_sword",
  *  "minecraft:" prefix allowed) or its label ("Diamond Sword"); -1 if none. */
+/** Every item name, for the /give suggestions. */
+let names: string[] | null = null;
+const itemNames = (): string[] => (names ??= allDefs().map((d) => d.name).sort());
+
 function itemIdByName(raw: string): number {
   const want = raw.toLowerCase().replace(/^minecraft:/, '').replace(/[\s-]+/g, '_');
   let byLabel = -1;
@@ -186,8 +194,12 @@ class Game {
   private net: NetClient | null;
   private sync: NetSync | null = null;
   private remotes: RemotePlayers | null = null;
-  private poseT = 0;
-  private lastPoseKey = '';
+  /** reconnecting, land claims, password boxes, questions from other players */
+  private netGame: NetGame | null = null;
+  /** runs once the chat has closed (a command that opens a panel) */
+  private afterChat: (() => void) | null = null;
+  /** single-player /back: where you died or teleported from */
+  private backTo: { x: number; y: number; z: number; dim: Dim } | null = null;
   private swingCount = 0;
   /** multiplayer sleep: the server said everyone is in bed, the night may skip */
   private netNightSkip = false;
@@ -210,9 +222,9 @@ class Game {
     this.mapOverlay = new MapOverlay(app.root, app.atlas);
 
     const seed = save ? save.seed : fresh!.seed;
-    // a world keeps the terrain generator it was created with; multiplayer
-    // worlds are shared with every client, so they stay on version 1
-    this.world = new World(seed, net ? 1 : save ? save.genV ?? 1 : GEN_VERSION);
+    // a world keeps the terrain generator it was created with; a server says
+    // which one its world has (older servers don't: version 1)
+    this.world = new World(seed, net ? net.welcome.genV ?? 1 : save ? save.genV ?? 1 : GEN_VERSION);
     this.world.viewDist = this.hud.settings.view;
     this.renderer = new Renderer(app.root, this.atlas);
     this.watchGraphics();
@@ -232,9 +244,9 @@ class Game {
     }
     this.entities = new EntityManager(this.renderer.scene, this.world, this.atlas, this.audio);
     // multiplayer: mobs, animals, drops, arrows, TNT and carts are shared by ownership
-    if (net) this.entities.net = { myId: net.id, myName: net.name, send: (m) => net.send(m) };
-    this.entities.canDestroyBlock = (x, y, z) =>
-      !this.sync?.isContainerProtected(this.world.dimension, `${x},${y},${z}`);
+    if (net) this.entities.net = { myId: net.id, myName: net.name, send: (m, lazy) => { net.send(m, lazy); }, modern: net.modern, online: () => net.open };
+    this.entities.canDestroyBlock = (x, y, z, cause) =>
+      !this.sync?.isContainerProtected(this.world.dimension, `${x},${y},${z}`) && !this.landStopsBlast(x, z, cause);
     this.entities.setPlayer(this.player);
     waterFX.attach(this.renderer.scene, this.world, this.audio);
     this.entities.onKill = (kind) => {
@@ -314,6 +326,7 @@ class Game {
     });
     this.fire = new FireSystem(this.world, {
       canAdvance: (x, z) => this.isSimulationAuthority(x, z),
+      canSpread: (x, z) => !this.netGame?.anyClaim(x, z),
       rainingAt: (x, y, z) => this.isRainingOn(x, y, z),
       igniteTnt: (x, y, z) => this.entities.spawnTnt(x, y, z),
       burnBlock: (x, y, z, id) => this.burnBlockFromFire(x, y, z, id),
@@ -399,6 +412,7 @@ class Game {
         this.adv.unlock('creeper');
       },
       useDoor: (_x, _y, _z) => this.adv.unlock('door'),
+      landLocked: (x, z) => this.netGame?.refused(x, z) ?? false,
       containerLocked: (x, y, z) =>
         this.sync?.isContainerProtected(this.world.dimension, `${x},${y},${z}`) ?? false,
       onBreak: (id) => {
@@ -623,18 +637,71 @@ class Game {
     this.weather.netControlled = true;
     this.weather.setKind(w.weather ?? 'clear');
     for (const p of w.players) this.remotes!.add(p.id, p.name, p.pose);
-    this.chat.add(null, `Connected to "${w.world}" as ${w.name} — ${w.players.length + 1} online. Press ${keyLabel(bindingFor('chat'))} to chat.`);
-    net.onClose = (reason) => {
-      if (this.disposed) return;
-      this.hud.toast(`Disconnected: ${reason}`);
-      this.dispose();
-      void this.app.showMenu();
+    this.netGame = new NetGame(net, this.sync!, this.remotes!, {
+      root: this.app.root, audio: this.audio, entities: this.entities,
+      say: (t) => this.chat.add(null, t),
+      toast: (t) => this.hud.toast(t),
+      here: () => ({ x: this.player.pos.x, z: this.player.pos.z, dim: this.world.dimension }),
+      closeContainers: () => {
+        this.openingContainer = null;
+        if (this.state === 'container' && this.containerDim) this.closeContainer();
+      },
+      panel: (open) => this.panelOver(open),
+      save: () => this.buildPlayerSave(),
+      restore: (s) => {
+        this.player.inventory.load(s.inventory as Parameters<typeof this.player.inventory.load>[0]);
+        this.player.inventory.onChange();
+        this.hud.toast('Your things were put back as the server has them');
+      },
+      setClock: (c) => { this.dayTime = c.dayTime; this.weather.setKind(c.weather ?? 'clear'); },
+      leave: (reason) => { if (!this.disposed) { this.dispose(); void this.app.showMenu(reason); } },
+      restart: () => { if (!this.disposed) { this.net = null; this.dispose(); this.app.enterServer(net); } },
+      allItems: () => itemNames(),
+      help: (which) => this.openHelp(which),
+    });
+    // fluids poured outside stop at the border of someone's land
+    this.world.fluidWall = (x, z, nx, nz) => {
+      const to = this.netGame?.anyClaim(nx, nz);
+      return !!to && to.o !== this.netGame?.anyClaim(x, z)?.o;
     };
+    net.follow(() => (this.state === 'loading' ? null : this.makePose()));
+    this.chat.add(null, `Connected to "${w.world}" as ${w.name} — ${w.players.length + 1} online. Press ${keyLabel(bindingFor('chat'))} to chat.`);
     net.listen((m) => this.onNet(m));
+    this.netGame.greet();
+  }
+
+  /** Explosions in claimed land only do what someone who may build there set off. */
+  private landStopsBlast(x: number, z: number, cause: string): boolean {
+    const g = this.netGame;
+    if (!g?.anyClaim(x, z)) return false;
+    return !/TNT/.test(cause) || !!g.landOwner(x, z);
+  }
+
+  /** A panel (help, password) opens over the game or closes again. */
+  private panelOver(open: boolean): void {
+    if (open) {
+      if (this.state === 'container') this.closeContainer();
+      if (this.state === 'playing') { this.state = 'chat'; this.input.exitLock(); }
+    } else if (this.state === 'chat' && !this.chat.isOpen) {
+      this.state = 'playing';
+      this.input.clearClicks();
+      this.input.requestLock();
+    }
+  }
+
+  private openHelp(which?: string): void {
+    this.panelOver(true);
+    if (this.state !== 'chat') return;
+    showHelp({
+      root: this.app.root, audio: this.audio, find: which,
+      scope: { single: !this.net, admin: this.netGame?.admin ?? true },
+      onPick: (text) => { this.panelOver(false); this.openChat(true, `${text} `); },
+      onClose: () => this.panelOver(false),
+    });
   }
 
   private onNet(m: ServerMsg): void {
-    if (this.disposed) return;
+    if (this.disposed || this.netGame?.handle(m)) return;
     switch (m.t) {
       case 'join': this.remotes?.add(m.id, m.name); break;
       case 'leave': this.remotes?.remove(m.id); break;
@@ -677,24 +744,16 @@ class Game {
     }
   }
 
-  /** ~12 Hz pose updates (and at least once a second while idle). */
-  private sendPose(dt: number): void {
-    if (!this.net) return;
-    this.poseT += dt;
-    if (this.poseT < 1 / 12) return;
+  /** Where we are and what we look like doing it (NetClient decides when it goes out). */
+  private makePose(): Pose {
     const p = this.player;
-    const pose: Pose = {
+    return {
       x: Math.round(p.pos.x * 100) / 100, y: Math.round(p.pos.y * 100) / 100, z: Math.round(p.pos.z * 100) / 100,
       yaw: Math.round(p.yaw * 1000) / 1000, pitch: Math.round(p.pitch * 1000) / 1000,
       dim: this.world.dimension, view: this.world.viewDist,
       sneak: p.sneaking, held: p.heldId(), swing: this.swingCount,
       dead: p.dead, riding: p.isRiding(), sleeping: this.state === 'sleeping', mode: p.mode,
     };
-    const key = JSON.stringify(pose);
-    if (key === this.lastPoseKey && this.poseT < 1) return;
-    this.poseT = 0;
-    this.lastPoseKey = key;
-    this.net.send({ t: 'pose', p: pose });
   }
 
   /** The per-player part of the save, kept by the server under your name. */
@@ -714,23 +773,26 @@ class Game {
 
   /** `fromTap`: opened by the touch button, so focus at once (phones only
    *  raise the keyboard inside the tap). */
-  private openChat(fromTap = false): void {
+  private openChat(fromTap = false, prefill = ''): void {
     if (this.state !== 'playing') return;
     this.state = 'chat';
     this.input.exitLock();
+    this.chat.suggestData = () => this.netGame?.suggestData()
+      ?? { scope: { single: true, admin: true }, players: [], warps: [], items: () => itemNames() };
     this.chat.open((text) => {
       if (this.net) {
-        // commands act on where you are: make sure the server has it first
-        if (text.startsWith('/')) { this.lastPoseKey = ''; this.poseT = 1; this.sendPose(0); }
-        this.net.send({ t: 'chat', text });
-      } else if (text.startsWith('/')) this.localCommand(text);
+        if (text.startsWith('/') && this.netGame?.command(text, (f) => { this.afterChat = f; })) return;
+        if (!this.net.send({ t: 'chat', text })) this.chat.add(null, 'Not connected right now: that was not sent.');
+      } else if (text.startsWith('/')) runLocal(text, this.localHost());
       else this.chat.add('You', text);
     }, () => {
       if (this.state !== 'chat') return;
       this.state = 'playing';
       this.input.clearClicks();
-      this.input.requestLock();
-    }, '', fromTap);
+      const next = this.afterChat;
+      this.afterChat = null;
+      if (next) next(); else this.input.requestLock();
+    }, prefill, fromTap);
   }
 
   // --- commands --------------------------------------------------------------------
@@ -816,77 +878,24 @@ class Game {
     return 80;
   }
 
-  /** Single-player commands: everything is yours, so the admin set is open. */
-  private localCommand(text: string): void {
-    const [head = '', ...args] = text.slice(1).trim().split(/\s+/);
-    const say = (t: string): void => this.chat.add(null, t);
-    const p = this.player;
-    const rel = (raw: string, base: number): number => raw.startsWith('~') ? base + (Number(raw.slice(1)) || 0) : Number(raw);
-    switch (head.toLowerCase()) {
-      case 'help':
-        for (const line of [
-          'Commands (single player):',
-          '/tp <x> <y> <z> — teleport (~ = relative)',
-          '/sethome — make this spot your home',
-          '/home — go home',
-          '/spawn — go to the world spawn',
-          '/time set day|noon|night|midnight|<0-1>',
-          '/weather clear|rain|thunder',
-          '/gamemode survival|creative',
-          '/give <item> [count] — e.g. /give diamond 5',
-          '/heal — refill health and hunger',
-          '/seed — show the world seed',
-          'In multiplayer there are more: /tp <player>, /msg, /list …',
-        ]) say(line);
-        break;
-      case 'tp': case 'teleport': {
-        if (args.length !== 3) { say('Usage: /tp <x> <y> <z> (players to teleport to only exist in multiplayer)'); break; }
-        const x = rel(args[0], p.pos.x), y = rel(args[1], p.pos.y), z = rel(args[2], p.pos.z);
-        if (![x, y, z].every(Number.isFinite)) { say('Coordinates must be numbers (or ~ for relative).'); break; }
-        this.teleportTo(x, y, z, this.world.dimension);
-        say(`Teleported to ${Math.floor(x)}, ${Math.floor(y)}, ${Math.floor(z)}.`);
-        break;
-      }
-      case 'sethome':
-        this.home = { x: p.pos.x, y: p.pos.y, z: p.pos.z, dim: this.world.dimension };
-        say('Home set. Use /home to come back.');
-        break;
-      case 'home':
-        if (!this.home) { say('You have no home yet — type /sethome where you want it. Going to spawn.'); this.runAction({ do: 'spawn' }); break; }
-        this.teleportTo(this.home.x, this.home.y, this.home.z, this.home.dim);
-        say('Welcome home.');
-        break;
-      case 'spawn': this.runAction({ do: 'spawn' }); say('Teleported to spawn.'); break;
-      case 'time': {
-        const named: Record<string, number> = { day: 0.05, noon: 0.25, sunset: 0.48, night: 0.6, midnight: 0.75 };
-        const v = args[0] === 'set' && args[1] !== undefined ? named[args[1]] ?? Number(args[1]) : NaN;
-        if (!Number.isFinite(v) || v < 0 || v > 1) { say('Usage: /time set day|noon|night|midnight|<0-1>'); break; }
-        this.dayTime = v % 1;
-        say(`Time set to ${args[1]}.`);
-        break;
-      }
-      case 'weather':
-        if (args[0] !== 'clear' && args[0] !== 'rain' && args[0] !== 'thunder') { say('Usage: /weather clear|rain|thunder'); break; }
-        this.weather.setKind(args[0]);
-        say(`Weather set to ${args[0]}.`);
-        break;
-      case 'gamemode': case 'gm': {
-        const m = args[0] === 'survival' || args[0] === 's' ? 'survival' : args[0] === 'creative' || args[0] === 'c' ? 'creative' : null;
-        if (!m) { say('Usage: /gamemode survival|creative'); break; }
-        this.runAction({ do: 'gamemode', mode: m });
-        say(`Game mode: ${m}.`);
-        break;
-      }
-      case 'give': {
-        const n = args[1] !== undefined ? Math.floor(Number(args[1])) : 1;
-        if (!args[0] || !Number.isFinite(n) || n < 1) { say('Usage: /give <item> [count]'); break; }
-        this.runAction({ do: 'give', item: args[0].toLowerCase(), count: Math.min(n, 64 * 36), by: 'You' });
-        break;
-      }
-      case 'heal': this.runAction({ do: 'heal' }); say('You feel refreshed.'); break;
-      case 'seed': say(`Seed: ${this.world.seed}`); break;
-      default: say(`Unknown command /${head}. Type /help for the list.`);
-    }
+  /** What single-player commands can touch (see net/localCommands.ts). */
+  private localHost(): LocalHost {
+    const g = this, p = this.player;
+    return {
+      say: (t) => this.chat.add(null, t),
+      here: () => ({ x: p.pos.x, y: p.pos.y, z: p.pos.z, dim: this.world.dimension }),
+      teleport: (to) => this.teleportTo(to.x, to.y, to.z, to.dim),
+      toSpawn: () => this.runAction({ do: 'spawn' }),
+      get home() { return g.home; }, set home(v) { g.home = v; },
+      get back() { return g.backTo; }, set back(v) { g.backTo = v; },
+      setTime: (v) => { this.dayTime = v; },
+      setWeather: (k) => this.weather.setKind(k),
+      setMode: (mode) => this.runAction({ do: 'gamemode', mode }),
+      give: (item, count) => this.runAction({ do: 'give', item, count, by: 'You' }),
+      heal: () => this.runAction({ do: 'heal' }),
+      seed: () => this.world.seed,
+      help: (which) => { this.afterChat = () => this.openHelp(which); },
+    };
   }
 
   private playerListRows(): { title: string; rows: { name: string; you?: boolean; note?: string }[] } {
@@ -1167,6 +1176,8 @@ class Game {
       }
       // rebindable actions (Keybinds.ts); several can share a key
       for (const act of actionsFor(code)) this.onAction(act, doubleTap);
+      // a question from another player, if the keys do nothing else
+      if ((code === 'KeyY' || code === 'KeyN') && this.state === 'playing' && !actionsFor(code).length) this.netGame?.status.answer(code === 'KeyY');
       switch (code) {
         case 'F3':
           this.hud.setDebugVisible(!this.hud.isDebugVisible());
@@ -1399,6 +1410,12 @@ class Game {
       onSave: () => this.saveGame(),
       onSaveQuit: () => void this.saveAndQuit(),
       onToggleMode: () => {
+        if (this.netGame && this.net?.modern) {
+          // on a server the mode is the admins' business
+          if (this.netGame.admin) this.net.send({ t: 'chat', text: `/gamemode ${this.player.mode === 'survival' ? 'creative' : 'survival'}` });
+          else this.hud.toast('Only admins can switch the game mode here');
+          return;
+        }
         this.player.mode = this.player.mode === 'survival' ? 'creative' : 'survival';
         if (this.player.mode === 'survival') this.player.flying = false;
         this.onInventoryChange();
@@ -1525,7 +1542,7 @@ class Game {
           if (stillRequested) this.openingContainer = null;
           if (!lease.ok) {
             if (!this.disposed && stillRequested) {
-              this.hud.toast(lease.owner ? `${lease.owner} is using that container` : 'Could not open container');
+              this.hud.toast(lease.why === 'land' ? `This is ${lease.owner}'s land` : lease.owner ? `${lease.owner} is using that container` : this.net?.open === false ? 'Not connected right now' : 'Could not open container');
             }
             return;
           }
@@ -1960,6 +1977,7 @@ class Game {
     this.xpOrbs.spawn(deathPos.x, deathPos.y + 0.5, deathPos.z, this.player.deathXp());
     this.player.xpLevel = 0;
     this.player.xpProgress = 0;
+    this.backTo = { x: deathPos.x, y: deathPos.y, z: deathPos.z, dim: this.world.dimension };
     this.player.lastDeath = { x: deathPos.x, y: deathPos.y, z: deathPos.z, dim: this.world.dimension };
     this.player.gliding = false;
     this.state = 'dead';
@@ -2277,7 +2295,7 @@ class Game {
     while (this.saving) await this.saving;
     if (this.net) {
       // multiplayer: the world lives on the server; send our player's part
-      return this.net.send({ t: 'save', save: this.buildPlayerSave(includeActiveCatchers) });
+      return this.net.saveNow(this.buildPlayerSave(includeActiveCatchers));
     }
     const run = (async (): Promise<boolean> => {
       if (this.state !== 'loading') this.recordWorldCard();
@@ -2301,6 +2319,15 @@ class Game {
       this.dismissContainer(false);
       this.state = 'paused';
     }
+    if (this.net && !this.net.open && this.net.modern) {
+      // the line is down: leaving now would lose what happened since
+      this.hud.hideLoading();
+      this.hud.showConfirm('Leave while disconnected?', () => { this.dispose(); void this.app.showMenu(); },
+        { title: 'Reconnecting…', yes: 'Leave Anyway', no: 'Stay', detail: 'What you did since the connection dropped is not on the server yet and would be lost.' });
+      this.hud.hidePause();
+      if (this.state === 'paused') this.hud.showPause(this.pauseHandlers(), this.player.mode, this.world.viewDist);
+      return;
+    }
     const ok = await this.saveGame(true);
     // A multiplayer disconnect can dispose the game while the save promise is
     // yielding; its close handler already returned to the title screen.
@@ -2317,6 +2344,7 @@ class Game {
       return;
     }
     if (this.net) {
+      this.net.flush();
       this.entities.discardActiveCatchers();
       await new Promise((r) => setTimeout(r, 150)); // let the save frame leave
       if (this.disposed) return;
@@ -2589,7 +2617,7 @@ class Game {
 
     // multiplayer + chat
     this.remotes?.update(dt, this.world.dimension);
-    this.sendPose(dt);
+    this.netGame?.update(dt);
     this.chat.update(dt);
     if (this.chat.playersShown && (!this.input.held('players') || this.state !== 'playing')) this.chat.hidePlayers();
 
@@ -3361,6 +3389,7 @@ class Game {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     this.net?.close();
+    this.netGame?.dispose();
     this.remotes?.clear();
     this.chat.dispose();
     this.meshWorker?.terminate();
@@ -3415,7 +3444,8 @@ class App {
     void this.showMenu();
   }
 
-  async showMenu(): Promise<void> {
+  /** `notice` = why a multiplayer game ended, shown on the Multiplayer card. */
+  async showMenu(notice = ''): Promise<void> {
     this.game = null;
     this.audio.setMenuMusic(true);
     let saves: Awaited<ReturnType<SaveDB['list']>> = [];
@@ -3444,21 +3474,31 @@ class App {
       },
       onExport: (slot) => void this.downloadWorld(slot),
       onImport: (file) => void this.uploadWorld(file),
-      onJoin: (address, name, status) => this.joinServer(address, name, status),
+      onJoin: (address, name, opts, status) => this.joinServer(address, name, opts, status),
+      notice,
     });
   }
 
-  /** Multiplayer: connect, then start a game in the server's world (with the
-   *  player's saved state from the server, if they have played there before). */
-  private async joinServer(address: string, name: string, status: (msg: string, error?: boolean) => void): Promise<void> {
-    status('Connecting…');
+  /** Multiplayer: connect and sign in, then start a game in the server's world
+   *  (with the player's saved state from the server, if they have played there before). */
+  private async joinServer(address: string, name: string, opts: JoinOptions, status: (msg: string, error?: boolean, need?: NameState) => void): Promise<void> {
+    status(opts.password ? 'Signing in…' : 'Connecting…');
     let net: NetClient;
     try {
-      net = await NetClient.connect(address, name);
+      net = await NetClient.connect(address, name, opts);
     } catch (err) {
-      status((err as Error).message || 'Could not connect', true);
+      status((err as Error).message || 'Could not connect', true, err instanceof NeedsPassword ? err.need : undefined);
       return;
     }
+    if ((net.welcome.genV ?? 1) > GEN_VERSION) {
+      net.close();
+      status('This server runs a newer version of the game. Reload the page to update.', true);
+      return;
+    }
+    this.enterServer(net);
+  }
+
+  enterServer(net: NetClient): void {
     const w = net.welcome;
     const you = w.you;
     const save: SaveState | null = you ? {

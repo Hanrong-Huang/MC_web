@@ -678,7 +678,10 @@ export class WorldCore {
     if (this.online().length >= this.opts.maxPlayers) { this.refuse(c, 'full', 'The server is full.'); return; }
     a.seen = this.now();
     c.sid = randomId(18);
-    this.enter(c, a.name, { tok, sid: c.sid, ...(a.pw?.temp ? { newpw: true } : {}), ...(sid && a.by === sid ? { same: true } : {}) }, !!other);
+    const same = !!sid && a.by === sid; // nobody has played this character since that session
+    a.by = c.sid;
+    this.dirtyAccounts.add(a.name);
+    this.enter(c, a.name, { tok, sid: c.sid, ...(a.pw?.temp ? { newpw: true } : {}), ...(same ? { same: true } : {}) }, !!other);
   }
 
   /** A client from before passwords. It may play until a newer one has joined;
@@ -1093,8 +1096,6 @@ export class WorldCore {
   private keepSave(c: Conn, save: PlayerSave): void {
     this.data.players.set(c.name, save);
     this.dirtyPlayers.add(c.name);
-    const a = this.data.accounts.get(c.name);
-    if (a && a.by !== c.sid) { a.by = c.sid; this.dirtyAccounts.add(a.name); }
   }
 
   private keepVehicle(id: string, s: EntState, fresh: boolean): void {

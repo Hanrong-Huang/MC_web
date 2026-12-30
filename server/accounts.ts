@@ -18,7 +18,7 @@ export interface Account {
   /** none yet for characters from before there were passwords */
   pw?: { salt: string; hash: string; it: number; r: number; temp?: true };
   tokens?: { h: string; at: number }[];
-  /** the session that wrote the character's save last */
+  /** the session that played the character last */
   by?: string;
 }
 

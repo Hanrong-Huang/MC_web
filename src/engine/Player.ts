@@ -124,6 +124,8 @@ export interface PlayerDeps {
   useDoor: (x: number, y: number, z: number) => void;
   /** Multiplayer lease guard: true when another player has this container open. */
   containerLocked?: (x: number, y: number, z: number) => boolean;
+  /** Multiplayer: true when someone else's land claim protects this column (it says so itself). */
+  landLocked?: (x: number, z: number) => boolean;
   onBreak: (blockId: number) => void;
   onPlantSeed: () => void;
   /** Apply bone meal at a block; returns true if something grew. */
@@ -1270,6 +1272,7 @@ export class Player {
       return;
     }
     const t = this.target;
+    if (this.deps.landLocked?.(t.x, t.z)) { this.cancelBreaking(); return; }
 
     if (this.mode === 'creative') {
       // instant break; throttle only by "new target" so a held click sweeps
@@ -1725,6 +1728,8 @@ export class Player {
       id === B.COMPOSTER || id === B.ANVIL || id === B.ENCHANTING_TABLE || id === B.CAMPFIRE;
     if (!DECOR) return false;
     if (this.placeCooldown > 0) return true;
+    // (gates open for visitors, and an anvil or table is only used)
+    if (!GATE_IDS.has(id) && id !== B.ANVIL && id !== B.ENCHANTING_TABLE && this.deps.landLocked?.(x, z)) { this.placeCooldown = 0.4; return true; }
     const key = `${x},${y},${z}`;
     const held = this.inventory.getSelected();
     const meta = world.bedFacings.get(key) ?? 0;
@@ -1977,6 +1982,31 @@ export class Player {
 
   // --- right click: interact / eat / place ------------------------------------
 
+  /** Would this click change someone else's claimed land? Doors, buttons,
+   *  levers and work tables stay open to visitors, and so do things that only
+   *  leave the hand (pearls, snowballs, a pet from its orb). */
+  private landStops(held: { id: number } | null | undefined): boolean {
+    const locked = this.deps.landLocked;
+    if (!locked) return false;
+    const t = this.target;
+    if (!t) {
+      // a bucket reaches past water, which isn't aimed at
+      if (held?.id !== I.BUCKET) return false;
+      const d = this.aimDir();
+      return locked(Math.floor(this.pos.x + d.x * 3), Math.floor(this.pos.z + d.z * 3));
+    }
+    if (!this.sneaking && (t.id === B.TABLE || t.id === B.BED || t.id === B.BED_HEAD || t.id === B.LEVER || t.id === B.WOODEN_BUTTON || t.id === B.STONE_BUTTON ||
+      DOOR_IDS.has(t.id) || TRAPDOOR_IDS.has(t.id))) return false;
+    if (!held) {
+      // an empty hand only changes a few things
+      const touches = t.id === B.TNT || t.id === B.REPEATER || t.id === B.COMPARATOR || t.id === B.NOTE_BLOCK || t.id === B.DAYLIGHT_DETECTOR ||
+        t.id === B.RESPAWN_ANCHOR || t.id === B.BERRY_BUSH || t.id === B.CHEST || t.id === B.CHEST_LOOT || t.id === B.FURNACE || t.id === B.FURNACE_LIT;
+      return touches && locked(t.x, t.z);
+    }
+    if (held.id === I.WARP_PEARL || held.id === I.SNOWBALL || held.id === I.MOB_CATCHER_FILLED || held.id === OAK_BOAT) return false;
+    return locked(t.x, t.z) || locked(t.x + t.nx, t.z + t.nz);
+  }
+
   private updateRightClick(dt: number): void {
     const { input, world, audio } = this.deps;
     // always drain the queue: a click made while the button is held must not
@@ -2201,6 +2231,7 @@ export class Player {
     this.eating = false;
 
     if (this.placeCooldown > 0) return;
+    if (this.landStops(held)) { this.placeCooldown = 0.4; return; }
 
     // bucket: scoop a water/lava source (empty) or pour a source (full)
     if (held?.id === I.BUCKET && this.tryScoopWater()) return;

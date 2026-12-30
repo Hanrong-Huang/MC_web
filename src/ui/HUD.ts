@@ -4,6 +4,8 @@
 // (player 2x2 crafting, 3x3 crafting table, furnace, chest, trades, creative)
 // with full cursor-stack slot interactions and a side-panel recipe book.
 
+import type { JoinOptions } from '../net/NetClient';
+import type { NameState } from '../net/protocol';
 import { Atlas } from '../engine/Textures';
 import { Inventory, Slot, matchRecipe, FurnaceState, ChestState, SMELT_TIME, allRecipes, RecipeView, furnaceSlotFor, ingredientOptions } from '../engine/Inventory';
 import { def, CREATIVE_ITEMS, I, B, spriteNameFor, mobLabel, enchantLabel, DOOR_ITEMS } from '../engine/Blocks';
@@ -47,7 +49,9 @@ export interface ContainerView {
 export interface MenuHandlers {
   onPlay: (slot: string, fresh: { seed: number; mode: GameMode } | null) => void;
   /** join a multiplayer server; `status` reports progress / errors on the card */
-  onJoin: (address: string, name: string, status: (msg: string, error?: boolean) => void) => void;
+  onJoin: (address: string, name: string, opts: JoinOptions, status: (msg: string, error?: boolean, need?: NameState) => void) => void;
+  /** why the last multiplayer game ended */
+  notice?: string;
   onDelete: (slot: string) => void;
   onPack: (files: File[]) => void;
   /** download a saved world as a portable .json file */
