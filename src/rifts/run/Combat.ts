@@ -189,6 +189,9 @@ export class Combat {
   private run_ = { t: 0, x: 0, z: 0 };
   dash(d: { x: number; z: number }, l: number): void { const p = this.run.player.pos; this.run_ = { t: Math.max(0.06, l / 38), x: p.x + d.x * l, z: p.z + d.z * l }; }
 
+  /** A blow of another kind that belongs to the run of hits. */
+  chain(n = 1): void { this.combo += n; this.comboT = COMBO; this.tally.best = Math.max(this.tally.best, this.combo); }
+
   private landed(n: number, heavy: boolean): void {
     this.combo += n; this.comboT = COMBO;
     this.run.punch(this.shown === 1 ? -0.008 : 0.008, heavy ? 3 : 0.8);

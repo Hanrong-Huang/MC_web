@@ -68,6 +68,8 @@ export abstract class Level {
     const n = this.run.part + 1, q = this.parts[n];
     return q ? { id: `camp${n}`, text: m('On to: {name}', { name: q.name }), at: this.run.map.at(q.camp) } : null;
   }
+  /** how far the player has really come, whatever camp they would wake up at (another go may have fewer) */
+  get leg(): number { return this.run.part; }
   /** one may go where only somebody small fits */
   readonly tight: boolean = false;
   /** Ground that isn't made of blocks (a lift, a loose stone): is there some under this point? */

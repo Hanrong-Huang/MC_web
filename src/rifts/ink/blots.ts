@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { Run } from '../run/Run';
 import { splash } from './foes';
+import { uOf } from './scroll';
 
 const N = 24, G = 15;
 interface Blot { on: boolean; x: number; y: number; vx: number; vy: number; dmg: number; r: number; t: number; wait: number }
@@ -35,6 +36,19 @@ export class Blots {
     for (const b of this.list) if (b.on && (b.x - x) * dx > -1 && (b.x - x) * dx < reach && Math.abs(b.y - y) < 3.4) { b.wait = 0; b.vx = dx * (13 + Math.random() * 4); b.vy = 3 + Math.random() * 3; b.t = Math.max(b.t, 3.6); }
   }
 
+  /** Drawn to the brush at (x, y): how many got there. */
+  drink(x: number, y: number, reached: (u: number, y: number) => boolean, dt: number): number {
+    let n = 0;
+    for (const b of this.list) {
+      if (!b.on || !reached(uOf(b.x), b.y)) continue;
+      b.wait = 0; b.dmg = 0;
+      const dx = x - b.x, dy = y - b.y, l = Math.hypot(dx, dy) || 1, k = 1 - Math.exp(-9 * dt);
+      b.vx += (dx / l * 17 - b.vx) * k; b.vy += (dy / l * 17 + G * dt - b.vy) * k;
+      if (l < 1.1) { b.on = false; n++; }
+    }
+    return n;
+  }
+
   update(dt: number): void {
     const p = this.run.player, w = this.run.world;
     let any = false;
@@ -46,7 +60,7 @@ export class Blots {
       if (b.wait > 0) { b.wait -= dt; s *= Math.min(1, b.t * 3) * (1 + 0.15 * Math.sin(b.t * 24)); if (b.wait <= 0) b.vy = -7; } else {
         b.vy -= G * dt; b.x += b.vx * dt; b.y += b.vy * dt;
         const hit = !p.dead && Math.abs(b.x - p.pos.x) < 0.42 + b.r && b.y > p.pos.y - b.r && b.y < p.pos.y + 1.8 + b.r;
-        if (hit) { this.run.strike(b.dmg, b.x - b.vx, 8.5, 3); b.on = false; splash(b.x, b.y, 8); } else if (w.isSolidAt(Math.floor(b.x), Math.floor(b.y - b.r * 0.6), 8)) { b.on = false; splash(b.x, b.y, 7); this.landed?.(b.x, b.y); } else if (b.t > 5) b.on = false;
+        if (hit) { if (b.dmg > 0) this.run.strike(b.dmg, b.x - b.vx, 8.5, 3, undefined, 'imp'); b.on = false; splash(b.x, b.y, 8); } else if (w.isSolidAt(Math.floor(b.x), Math.floor(b.y - b.r * 0.6), 8)) { b.on = false; splash(b.x, b.y, 7); this.landed?.(b.x, b.y); } else if (b.t > 5) b.on = false;
       }
       const v = b.wait > 0 ? 0 : Math.min(0.6, Math.abs(b.vy) * 0.04);
       M.makeScale(s * (1 - v * 0.4), s * (1 + v), s); M.setPosition(b.x, b.y, 8.6); this.mesh.setMatrixAt(i, M);

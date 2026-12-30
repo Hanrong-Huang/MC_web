@@ -9,7 +9,7 @@ import type { InkScene } from './scene';
 import { BACK, bx, FRONT, sheet, uOf, wx, type Piece } from './scroll';
 import { ON } from './strokes';
 
-export interface Live { p: Piece; real: boolean; /** seconds of colour left (fading ones) */ left: number; /** rows of it that are there */ rows: number; /** still to be put into a chunk that was away */ late: boolean; burn: number; gone: boolean; t: number }
+export interface Live { p: Piece; real: boolean; /** seconds of colour left (fading ones) */ left: number; /** rows of it that are there */ rows: number; /** still to be put into a chunk that was away */ late: boolean; burn: number; gone: boolean; t: number; /** how far its ink has been drawn out (0..1) */ out: number }
 
 const near = (v: number, a: number, b: number): number => (v < a ? a - v : v > b ? v - b : 0);
 
@@ -20,7 +20,7 @@ export class Pieces {
   onReal: ((l: Live) => void) | null = null;
 
   constructor(private run: Run, private scene: InkScene, private colour: Colour) {
-    this.all = sheet().pieces.map((p) => ({ p, real: false, left: 0, rows: 0, late: false, burn: 0, gone: false, t: 0 }));
+    this.all = sheet().pieces.map((p) => ({ p, real: false, left: 0, rows: 0, late: false, burn: 0, gone: false, t: 0, out: 0 }));
   }
   named(name: string): Live[] { return this.all.filter((l) => l.p.name === name); }
 
@@ -48,6 +48,7 @@ export class Pieces {
     else if (p.kind === 'flow') { l.rows = quiet ? 1 : 0; this.scene.setFlow(p, quiet ? 1 : 0.02); } else if (p.kind === 'vine' && !quiet) l.rows = 0;
     else { this.blocks(l, true); l.rows = 999; }
     if (p.kind === 'vine' && quiet) { this.blocks(l, true); l.rows = 999; }
+    if (p.kind === 'ink') { if (!quiet) this.onReal?.(l); return; }
     if (quiet) this.colour.fill(p.u0 - 1, p.u1 + 1, p.y0 - 1, p.y1 + 1, 1); else { this.stain(l); this.onReal?.(l); }
   }
   /** Colour all over it, a little past its edge. */
@@ -78,7 +79,8 @@ export class Pieces {
   reset(part: number, burnt: (p: Piece) => boolean): void {
     for (const l of this.all) {
       const { p } = l;
-      l.burn = 0; l.late = false;
+      l.burn = 0; l.late = false; l.out = 0;
+      if (p.kind === 'ink') { if (!l.real) this.make(l, true); continue; }
       if (p.kind === 'paper') {
         const done = p.part < part || burnt(p);
         if (done) { if (!l.gone) this.burn(l, true); } else if (l.gone || l.rows) { l.gone = false; l.rows = 0; this.blocks(l, true); this.scene.strokes.set(p.id, ON.YES); }
@@ -88,6 +90,19 @@ export class Pieces {
     }
   }
 
+  // --- drawn out again ---
+
+  /** Can its colour be drawn out? (Not from boats, lanterns, fruit, nor the dragon's own floor.) */
+  static loose(l: Live): boolean { const { kind, name } = l.p; return l.real && !l.gone && name !== 'slab' && (kind === 'ink' || kind === 'solid' || kind === 'cloud' || kind === 'vine' || kind === 'spring' || kind === 'flow'); }
+  /** All of it is out: only lines are left. Thick ink runs together again after a while. */
+  drain(l: Live): void {
+    l.out = 0;
+    this.unmake(l);
+    if (l.p.kind === 'ink') l.left = l.p.fade;
+  }
+  /** whoever stands where thick ink wants to come back (the level says) */
+  inside: (l: Live) => boolean = () => false;
+
   // --- being reached --------------------------------------------------------------------------------
 
   /** Ink came down at (u, y), reaching rx and ry: how many drawings took it. */
@@ -95,18 +110,21 @@ export class Pieces {
     let n = 0;
     for (const l of this.all) {
       const { p } = l;
-      if (l.gone || p.kind === 'paper' || (l.real && !p.fade)) continue;
+      if (l.gone || p.kind === 'paper' || p.kind === 'ink' || (l.real && !p.fade)) continue;
       const a = near(u, p.u0, p.u1) / rx, b = near(y, p.y0, p.y1 + 1) / ry;
-      if (a * a + b * b > 1) continue;
+      if (a * a + b * b > 1 || this.cased(p)) continue;
       if (!l.real) n++;
       this.make(l);
     }
     return n;
   }
 
+  /** shut up in thick ink? */
+  cased(p: Piece): boolean { return p.kind === 'lamp' && this.all.some((l) => l.p.kind === 'ink' && l.real && l.p.u0 <= p.u0 && l.p.u1 >= p.u1 && l.p.y0 <= p.y0 && l.p.y1 >= p.y1); }
+
   /** Is there a paper wall between the two? */
   walled(a: number, b: number, y: number): boolean {
-    for (const l of this.all) if (l.p.kind === 'paper' && !l.gone && l.p.u0 > Math.min(a, b) && l.p.u0 < Math.max(a, b) && y > l.p.y0 - 2 && y < l.p.y1 + 1) return true;
+    for (const l of this.all) if ((l.p.kind === 'paper' ? !l.gone : l.p.kind === 'ink' && l.real) && l.p.u0 > Math.min(a, b) && l.p.u0 < Math.max(a, b) && y > l.p.y0 - 2 && y < l.p.y1 + 1) return true;
     return false;
   }
   /** The nearest drawing without colour: where to throw when nobody points. */
@@ -114,7 +132,7 @@ export class Pieces {
     let best = 1e9;
     for (const l of this.all) {
       const { p } = l;
-      if (l.real || l.gone || p.kind === 'paper' || p.u1 < u - reach || p.u0 > u + reach) continue;
+      if (l.real || l.gone || p.kind === 'paper' || p.kind === 'ink' || p.u1 < u - reach || p.u0 > u + reach) continue;
       const a = Math.max(p.u0, Math.min(p.u1, u)), b = Math.max(p.y0, Math.min(p.y1 + 1, y)), d = Math.hypot(a - u, (b - y) * 1.1), side = a - u;
       if (d > reach) continue;
       const score = d + (side * dir < -1.5 ? 7 : 0);
@@ -130,6 +148,11 @@ export class Pieces {
     for (const l of this.all) {
       const { p } = l;
       if (l.burn > 0) { this.flames(l, real); continue; }
+      if (p.kind === 'ink') {
+        if (!l.real && (l.left -= dt) <= 0) { if (this.inside(l)) l.left = 0.3; else { this.make(l); this.run.sfx('wash', { x: wx((p.u0 + p.u1) / 2), y: p.y1, z: 8.5, vol: 0.5, pitch: -5 }); } }
+        else if (!l.real && l.left < 1.2) this.scene.strokes.set(p.id, Math.floor(l.left * 8) % 2 ? ON.YES : ON.LINE);
+        continue;
+      }
       if (!l.real) continue;
       l.t += dt;
       // vines grow and streams rise from their roots

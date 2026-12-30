@@ -225,6 +225,9 @@ export class Actor {
     if (this.dead) { const s = (this.kind.scale ?? 1) * Math.max(0.01, 1 - this.gone * 4); this.group.scale.set(s * (1 + this.gone * 2), s, s * (1 + this.gone * 2)); }
   }
 
+  /** how much of it is to be seen: 1 all, near 0 only a shade */
+  see(k: number): void { for (const m of this.mats) { if (!m.transparent) { m.transparent = true; m.needsUpdate = true; } m.opacity = k; } }
+
   dispose(): void { for (const m of this.mats) m.dispose(); }
 }
 /** what a kind calls it when it rushes or drops: then it goes through you, not against you */

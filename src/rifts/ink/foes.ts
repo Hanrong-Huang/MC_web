@@ -4,21 +4,29 @@
 // seconds, a crane drops, the seal sticks to its own print.
 
 import { clamp01, share } from '../../engine/ease';
+import { bindingFor, keyMsg } from '../../engine/Keybinds';
+import { m, type Msg } from '../../i18n';
 import type { Joint } from '../../engine/mobs/rig';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import type { Actor, Kind } from '../run/Actors';
 import type { Run } from '../run/Run';
 import type { Blots } from './blots';
-import { carpModel, craneModel, impModel, lancerModel, manModel, sealModel } from './foeModels';
+import { brollyModel, carpModel, craneModel, faintModel, impModel, lancerModel, manModel, sealModel } from './foeModels';
 import type { FoeId } from './scroll';
 
 /** what the creatures share; one run at a time */
 export const field = { u0: 0, u1: 0, blots: null as Blots | null, run: null as Run | null };
 
 const HELD = 2;
+/** a faint one stays solid this long once it has had ink */
+const SOLID = 7;
 /** ink got them */
 export function hold(a: Actor, run: Run): void {
   if (a.dead) return;
+  // oiled paper: ink runs off it
+  if (a.kind.id === 'brolly' && !a.n.bare) { a.n.wet = 0.5; run.sfx('wash', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: 7, vol: 0.5 }); for (let i = 0; i < 9; i++) particles.add({ kind: P.DOT, x: a.pos.x + ahead(a) * 0.9, y: a.pos.y + 0.6 + Math.random() * 1.6, z: 9.5, vx: ahead(a) * (2 + Math.random() * 3), vy: 1 + Math.random() * 3, life: 0.5, size: 0.14, grow: 0.05, r: 0.02, g: 0.02, b: 0.03, a: 0.9, grav: 12, lit: LIT.SELF, outT: 0.2 }); return; }
+  a.n.marks = 0; a.n.pull = 0; a.n.solid = SOLID;
+  run.blows.off(a.kind.id);
   free(a, 0.4);
   a.awake = true;
   if (a.kind.id === 'seal') { a.n.ink = 1; a.dye = [1.25, 0.72, 0.62]; return; }
@@ -30,6 +38,7 @@ export function hold(a: Actor, run: Run): void {
 }
 function thaw(a: Actor): void { if (a.dye && a.stun <= 0 && a.kind.id !== 'seal') { a.dye = null; a.n.held = 0; } }
 
+const WIND = 0.55;
 // --- taking turns --------------------------------------------------------------------------------------
 
 function ask(a: Actor, run: Run): boolean {
@@ -59,7 +68,12 @@ function walk(a: Actor, run: Run, s: number, speed: number): void {
   if (a.n.wall > 0 && a.onGround && speed > 0) a.vel.y = 9.2;
 }
 function start(a: Actor): void { a.n.tok = 0; a.n.seed = Math.random() * 6.28; a.rest = 0.4 + Math.random() * 0.7; a.awake = true; }
-function warn(a: Actor, run: Run, pitch: number): void { run.sfx('warn', { ...at(a), pitch, vol: 0.8 }); }
+/** what helps against each, for whoever keeps being caught */
+const HELP: Record<string, Msg> = {
+  man: m('Step back or dodge, then strike'), lancer: m('Dodge through the lance'), imp: m('Hold {key}: drink the blot out of the air', { key: keyMsg(bindingFor('ability')) }), crane: m('Ink it before it dives'),
+  carp: m('Ink it in the air and it lies there'), seal: m('Ink it before it drops: it sticks'), faint: m('It is only lines. Ink gives it a body'), brolly: m('Hold {key}: pull the umbrella out of its hand', { key: keyMsg(bindingFor('ability')) }),
+};
+function warn(a: Actor, run: Run, pitch: number, secs = WIND): void { run.sfx('warn', { ...at(a), pitch, vol: 0.8 }); run.blows.warn(a.kind.id, { from: a, secs, hint: HELP[a.kind.id] }); }
 
 // --- posing --------------------------------------------------------------------------------------------
 
@@ -70,28 +84,29 @@ function to(j: Joint | undefined, k: number, x: number, y = 0, z = 0): void {
 
 // --- paper people ----------------------------------------------------------------------------------------------
 
-const WIND = 0.55, AIM = 0.75, GAP = 0.85;
+const AIM = 0.75, GAP = 0.85;
 /** how near the next one in front stands (99: nobody): they keep a line, so each can be seen */
 function next(a: Actor, run: Run, s: number): number {
-  let m = 99;
+  let far = 99;
   for (const b of run.actors.list) {
     if (b === a || b.dead || b.kind.flies || Math.abs(b.pos.y - a.pos.y) > 1.2) continue;
     const q = (b.pos.x - a.pos.x) * s;
-    if (q > 0 && q < m || q === 0 && b.n.seed > a.n.seed) m = Math.max(0, q);
+    if (q > 0 && q < far || q === 0 && b.n.seed > a.n.seed) far = Math.max(0, q);
   }
-  return m;
+  return far;
 }
-function soldier(id: string, o: { hp: number; reach: number; wind: number; dmg: number; keep: number; speed: number; model: Kind['model'] }): Kind {
+function soldier(id: string, o: { hp: number; reach: number; wind: number; dmg: number; keep: number; speed: number; model: Kind['model']; more?: Partial<Kind> }): Kind {
   return {
     id, hp: o.hp, box: { w: 0.7, h: 1.6 }, weight: id === 'lancer' ? 0.2 : 0, speed: o.speed, model: o.model, scale: 1.12, burst: 0xe9dcc0, start,
     think(a, run, dt) {
       const d = dx(a, run), s = Math.sign(d) || 1, far = Math.abs(d), level = Math.abs(dy(a, run)) < 1.7;
       thaw(a);
+      if (id === 'faint') fade(a, dt); else if (id === 'brolly') a.n.wet = Math.max(0, (a.n.wet ?? 0) - dt);
       if (a.state !== 'cut') look(a, s);
       switch (a.state) {
         case 'idle':
           a.n.gap = next(a, run, s);
-          if (a.n.gap < GAP) { if (level && far < o.reach + 0.4 && ask(a, run)) { a.enter('wind'); warn(a, run, id === 'lancer' ? 1 : 5); } else if (a.n.gap < GAP - 0.25) walk(a, run, -s, 1.6); } else if (far > o.reach - 0.5) { if (far < 34) walk(a, run, s, o.speed * (far > 7 ? 1.25 : 1)); } else if (level && ask(a, run)) { a.enter('wind'); warn(a, run, id === 'lancer' ? 1 : 5); } else if (far < o.keep) walk(a, run, -s, 1.4);
+          if (a.n.gap < GAP) { if (level && far < o.reach + 0.4 && ask(a, run)) { a.enter('wind'); warn(a, run, id === 'lancer' ? 1 : 5, o.wind); } else if (a.n.gap < GAP - 0.25) walk(a, run, -s, 1.6); } else if (far > o.reach - 0.5) { if (far < 34) walk(a, run, s, o.speed * (far > 7 ? 1.25 : 1)); } else if (level && ask(a, run)) { a.enter('wind'); warn(a, run, id === 'lancer' ? 1 : 5, o.wind); } else if (far < o.keep) walk(a, run, -s, 1.4);
           break;
         case 'wind':
           a.heat = Math.max(a.heat, clamp01(a.t / o.wind));
@@ -100,14 +115,13 @@ function soldier(id: string, o: { hp: number; reach: number; wind: number; dmg: 
         case 'cut': {
           a.face = a.yaw;
           const e = d * ahead(a);
-          if (!a.n.hit && a.t < 0.2 && e > -0.4 && e < o.reach && level) { a.n.hit = 1; run.strike(o.dmg, a.pos.x, a.pos.z, 5); }
+          if (!a.n.hit && a.t < 0.2 && e > -0.4 && e < o.reach && level) { a.n.hit = 1; run.strike(o.dmg, a.pos.x, a.pos.z, 5, undefined, id); }
           if (a.t > 0.55) { free(a, 0.8 + Math.random() * 0.7); a.enter('idle'); }
           break;
         }
       }
-      void dt;
     },
-    hurt(a) { if (a.state !== 'idle') { free(a, 0.7); a.enter('idle'); } a.rest = Math.max(a.rest, 0.4); },
+    hurt(a, run) { if (a.state !== 'idle') { run.blows.off(id); free(a, 0.7); a.enter('idle'); } a.rest = Math.max(a.rest, 0.4); },
     pose(a, dt) {
       const j = a.joints, k = share(18, dt), w = a.walked * 5.5, go = a.onGround ? Math.min(1, Math.abs(a.vel.x) / 2) : 0, s = Math.sin(w) * go, held = a.n.held > 0 && a.stun > 0;
       if (held) return; // stiff as it stood
@@ -116,10 +130,49 @@ function soldier(id: string, o: { hp: number; reach: number; wind: number; dmg: 
       to(j.legL, k, s * 0.7); to(j.legR, k, -s * 0.7); to(j.head, k, Math.sin(a.age * 2 + a.n.seed) * 0.05); to(j.flag, k, Math.sin(a.age * 5) * 0.12);
       // a sheet of paper gives when it moves
       to(j.body, k, -0.1 * go + (a.state === 'wind' ? 0.3 : a.state === 'cut' ? -0.45 : 0) + a.flash * 0.5, Math.sin(w * 0.5) * 0.12 * go);
-      if (id === 'lancer') { to(j.arm, k, a.state === 'wind' ? 0.08 : 0); j.arm.position.z += (j.arm.p0.z + (a.state === 'wind' ? 0.5 : a.state === 'cut' && a.t < 0.25 ? -0.95 : 0) - j.arm.position.z) * share(a.state === 'cut' ? 40 : 10, dt); } else to(j.arm, a.state === 'cut' ? share(34, dt) : k, a.state === 'wind' ? 1.9 : a.state === 'cut' ? -0.7 : 0.35 + s * 0.2);
+      if (id === 'lancer') { to(j.arm, k, a.state === 'wind' ? 0.08 : 0); j.arm.position.z += (j.arm.p0.z + (a.state === 'wind' ? 0.5 : a.state === 'cut' && a.t < 0.25 ? -0.95 : 0) - j.arm.position.z) * share(a.state === 'cut' ? 40 : 10, dt); } else if (id === 'brolly') { const open = a.state === 'idle' || a.stun > 0; to(j.arm, k, a.state === 'wind' ? -0.3 : 0); j.umb.scale.x += ((open ? 1 : 0.25) - j.umb.scale.x) * share(20, dt); j.umb.scale.y = j.umb.scale.x; j.arm.position.z += (j.arm.p0.z + (a.state === 'wind' ? 0.45 : a.state === 'cut' && a.t < 0.25 ? -0.8 : 0) - j.arm.position.z) * share(a.state === 'cut' ? 40 : 10, dt); if (a.n.wet > 0) j.umb.rotation.z = Math.sin(a.age * 40) * 0.1; } else to(j.arm, a.state === 'cut' ? share(34, dt) : k, a.state === 'wind' ? 1.9 : a.state === 'cut' ? -0.7 : 0.35 + s * 0.2);
     },
+    ...o.more,
   };
 }
+// --- the faint one: only lines, until ink gives it a body -------------------------------------------------------
+// It can be struck while it strikes (then it has to be real), or once it has had ink.
+
+const real = (a: Actor): boolean => a.n.solid > 0 || a.state === 'cut' || (a.state === 'wind' && a.t > 0.3);
+function fade(a: Actor, dt: number): void {
+  a.n.solid = Math.max(0, (a.n.solid ?? 0) - dt);
+  const want = a.n.solid > 0 ? 1 : a.state === 'wind' ? Math.min(1, 0.3 + a.t * 1.6) : a.state === 'cut' ? 1 : 0.26 + 0.07 * Math.sin(a.age * 7 + a.n.seed), was = a.n.seen ?? 1, k = was + (want - was) * share(12, dt);
+  if (Math.abs(k - was) < 0.002) return;
+  a.n.seen = k; a.see(k);
+}
+const faint = soldier('faint', { hp: 16, reach: 2.3, wind: 0.62, dmg: 4, keep: 1.4, speed: 3.6, model: faintModel, more: {
+  guard(a, dmg) {
+    if (real(a)) return dmg;
+    if ((a.n.miss ?? 0) < a.age - 0.2) { a.n.miss = a.age; const run = field.run; run?.sfx('swish', { ...at(a), pitch: 9, vol: 0.5 }); for (let i = 0; i < 6; i++) particles.add({ kind: P.DOT, x: a.pos.x + (Math.random() - 0.5), y: a.my + (Math.random() - 0.5) * 1.2, z: 9.2, vx: (Math.random() - 0.5) * 3, vy: Math.random() * 2, life: 0.35, size: 0.1, grow: 0.1, r: 0.12, g: 0.14, b: 0.2, a: 0.6, lit: LIT.SELF, outT: 0.2 }); }
+    a.n.dull = (a.n.dull ?? 0) + 1;
+    return 0;
+  } } });
+
+// --- the one with the umbrella: neither blade nor ink gets past it from the front -----------------------------------
+// It folds it to thrust. Or draw it out of its hand.
+
+const brolly = soldier('brolly', { hp: 18, reach: 2.7, wind: 0.7, dmg: 4, keep: 1.8, speed: 2.4, model: brollyModel, more: {
+  guard(a, dmg, h) {
+    const front = (h.x - a.pos.x) * ahead(a) > -0.2;
+    if (a.n.bare || !front || a.state === 'cut' || a.stun > 0.2 || h.from === 'slam' || h.from === 'world') return dmg;
+    if (h.breaks) { strip(a, field.run!); return dmg; }
+    field.run?.sfx('block', { ...at(a), pitch: 4, vol: 0.6 }); a.n.dull = (a.n.dull ?? 0) + 1; a.vel.x -= ahead(a) * 1.5;
+    return 0;
+  } } });
+/** The umbrella is gone: away it flies. */
+export function strip(a: Actor, run: Run): void {
+  if (a.kind.id !== 'brolly' || a.n.bare || a.dead) return;
+  a.n.bare = 1; a.joints.umb.visible = false;
+  run.blows.off('brolly'); free(a, 1); a.enter('idle'); a.stun = Math.max(a.stun, 1.3); a.vel.x += ahead(a) * 3;
+  run.sfx('sweep', { ...at(a), pitch: 4 });
+  for (let i = 0, n = particles.amount(20); i < n; i++) particles.add({ kind: P.PIXEL, x: a.pos.x + ahead(a) * 0.8, y: a.my + (Math.random() - 0.5) * 1.4, z: 9, vx: ahead(a) * (2 + Math.random() * 5), vy: 2 + Math.random() * 4, vz: Math.random() * 2, life: 0.8, size: 0.13, grow: 0.02, r: 0.55, g: 0.06, b: 0.03, a: 1, grav: 8, drag: 1, lit: 1, outT: 0.2 });
+}
+
 const man = soldier('man', { hp: 10, reach: 1.95, wind: WIND, dmg: 3, keep: 1.1, speed: 2.7, model: manModel });
 const lancer = soldier('lancer', { hp: 18, reach: 3.5, wind: AIM, dmg: 4, keep: 2, speed: 2.2, model: lancerModel });
 
@@ -132,7 +185,7 @@ const imp: Kind = {
     thaw(a); look(a, s);
     if (a.state === 'idle') {
       if (a.onGround) { a.n.hop = (a.n.hop ?? 0.3) - dt; if (a.n.hop <= 0) { a.n.hop = 0.45 + Math.random() * 0.5; const way = far < 4.5 ? -s : far > 9 ? s : Math.random() < 0.5 ? s : -s; if (floor(a, run, way * 3)) { a.vel.x = way * 4.4; a.n.way = way; } else a.n.way = 0; a.vel.y = 6.5; } } else a.go.x = (a.n.way ?? 0) * 4.4;
-      if (far < 12 && a.onGround && ask(a, run)) { a.enter('wind'); warn(a, run, 9); }
+      if (far < 12 && a.onGround && ask(a, run)) { a.enter('wind'); warn(a, run, 9, 0.6); }
     } else {
       a.heat = Math.max(a.heat, clamp01(a.t / 0.6));
       if (a.t > 0.6) { field.blots?.lob(a.pos.x, a.pos.y + 1.7, run.player.pos.x + run.player.vel.x * 0.3, run.player.pos.y + 0.7, 2); run.sfx('swish', { ...at(a), pitch: 8 }); free(a, 1.5 + Math.random()); a.enter('idle'); }
@@ -161,7 +214,7 @@ const crane: Kind = {
       case 'idle':
         look(a, s);
         seek(p.x + (a.n.side ?? 1) * 4.6 + Math.sin(a.age * 0.9 + a.n.seed) * 1.4, p.y + 4.7 + Math.sin(a.age * 1.7 + a.n.seed) * 0.6, 7);
-        if (Math.hypot(d, dy(a, run)) < 9 && a.age > 1 && ask(a, run)) { a.enter('wind'); warn(a, run, 7); }
+        if (Math.hypot(d, dy(a, run)) < 9 && a.age > 1 && ask(a, run)) { a.enter('wind'); warn(a, run, 7, 0.7); }
         break;
       case 'wind':
         look(a, s); a.go.y = 1.2; a.heat = Math.max(a.heat, clamp01(a.t / 0.7));
@@ -169,7 +222,7 @@ const crane: Kind = {
         break;
       case 'dive':
         a.vel.x = a.go.x = a.n.vx; a.vel.y = a.go.y = a.n.vy; a.face = a.yaw;
-        if (!a.n.hit && Math.abs(d) < 0.95 && Math.abs(p.y + 0.9 - a.my) < 1.2) { a.n.hit = 1; run.strike(3, a.pos.x, a.pos.z, 5); }
+        if (!a.n.hit && Math.abs(d) < 0.95 && Math.abs(p.y + 0.9 - a.my) < 1.2) { a.n.hit = 1; run.strike(3, a.pos.x, a.pos.z, 5, undefined, 'crane'); }
         if (a.t > 0.75 || a.onGround || a.n.wall > 0) { a.enter('down'); a.n.side = -(a.n.side ?? 1); }
         break;
       case 'down': // sits a moment, crumpled
@@ -200,7 +253,7 @@ const carp: Kind = {
       case 'idle':
         // hops along on its tail
         if (a.onGround) { a.n.hop = (a.n.hop ?? 0.2) - dt; if (a.n.hop <= 0 && far > 2.6 && floor(a, run, s * 1.6)) { a.n.hop = 0.55; a.vel.y = 6; a.vel.x = s * 4; a.n.way = s; } } else a.go.x = (a.n.way ?? 0) * 3.6;
-        if (far < 7 && Math.abs(dy(a, run)) < 4 && a.onGround && ask(a, run)) { a.enter('wind'); warn(a, run, -1); }
+        if (far < 7 && Math.abs(dy(a, run)) < 4 && a.onGround && ask(a, run)) { a.enter('wind'); warn(a, run, -1, 0.62); }
         break;
       case 'wind':
         a.heat = Math.max(a.heat, clamp01(a.t / 0.62));
@@ -209,7 +262,7 @@ const carp: Kind = {
       case 'leap':
         a.go.x = a.n.vx; a.vel.x = a.n.vx; a.face = a.yaw;
         if (a.onGround && a.t > 0.2) {
-          if (Math.abs(d) < 1.6 && Math.abs(dy(a, run)) < 1.5) run.strike(4, a.pos.x, a.pos.z, 6);
+          if (Math.abs(d) < 1.6 && Math.abs(dy(a, run)) < 1.5) run.strike(4, a.pos.x, a.pos.z, 6, undefined, 'carp');
           run.sfx('slam', { ...at(a), vol: 0.5, pitch: 3 }); splash(a.pos.x, a.pos.y, 10); a.enter('flop'); a.vel.x = 0;
         }
         break;
@@ -237,7 +290,7 @@ const seal: Kind = {
     switch (a.state) {
       case 'idle':
         if (a.onGround) { a.n.hop = (a.n.hop ?? 0.6) - dt; if (a.n.hop <= 0 && Math.abs(d) > 3) { a.n.hop = 0.8; a.vel.y = 5; a.n.way = s; } } else a.go.x = (a.n.way ?? 0) * 3;
-        if (a.rest <= 0 && Math.abs(d) < 11 && ask(a, run)) { a.enter('rise'); a.n.y0 = a.pos.y; a.vel.y = 17; a.onGround = false; warn(a, run, -5); run.sfx('swish', { ...at(a), pitch: -6 }); }
+        if (a.rest <= 0 && Math.abs(d) < 11 && ask(a, run)) { a.enter('rise'); a.n.y0 = a.pos.y; a.vel.y = 17; a.onGround = false; warn(a, run, -5, RISE + HANG); run.sfx('swish', { ...at(a), pitch: -6 }); }
         break;
       case 'rise': // up, and over you
         a.vel.x = a.go.x = Math.max(-11, Math.min(11, d * 4));
@@ -251,7 +304,7 @@ const seal: Kind = {
       case 'drop':
         a.vel.x = 0; a.vel.y = Math.min(a.vel.y, -28);
         if (a.onGround || a.t > 1.5) {
-          if (Math.abs(d) < 1.75 && p.y < a.pos.y + 1.6 && p.y > a.pos.y - 1) run.strike(6, a.pos.x, a.pos.z, 8);
+          if (Math.abs(d) < 1.75 && p.y < a.pos.y + 1.6 && p.y > a.pos.y - 1) run.strike(6, a.pos.x, a.pos.z, 8, undefined, 'seal');
           run.sfx('impact', at(a)); run.shake(0.35, 0.22); splash(a.pos.x, a.pos.y, 26, a.n.ink > 0);
           if (a.n.ink > 0) { a.enter('stuck'); run.sfx('block', at(a)); } else { free(a, 1.1); a.enter('idle'); a.n.hop = 1; }
         }
@@ -263,7 +316,7 @@ const seal: Kind = {
     }
   },
   guard(a, dmg) {
-    if (a.state === 'stuck') return dmg;
+    if (a.state === 'stuck') { a.n.marks = Math.min(6, (a.n.marks ?? 0) + 1); return dmg; }
     field.run?.sfx('block', { ...at(a), vol: 0.7 });
     a.n.dull = (a.n.dull ?? 0) + 1;
     return dmg * 0.3;
@@ -284,4 +337,6 @@ export function splash(x: number, y: number, n: number, red = false): void {
   }
 }
 
-export const KINDS: Record<FoeId, Kind> = { man, lancer, imp, crane, carp, seal };
+export const KINDS: Record<FoeId, Kind> = { man, lancer, imp, crane, carp, seal, faint, brolly };
+// a blow to one that ink holds counts for more when the ink is drawn out of it again
+for (const k of Object.values(KINDS)) { const was = k.hurt; k.hurt = (a, run) => { if (a.n.held > 0) a.n.marks = Math.min(4, (a.n.marks ?? 0) + 1); was?.(a, run); }; }

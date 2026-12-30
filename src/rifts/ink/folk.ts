@@ -46,7 +46,8 @@ function tree(s: Someone): void { s.joints.body.rotation.z = Math.sin(s.age * 0.
 interface Post { part: number; from: number; u: number; y: number; say: Msg | null; way: Msg; to: [u: number, y: number] }
 const ROAD: Post[] = [
   { part: 0, from: 0, u: 12, y: 48, say: null, way: m('Across the water: ink the boat, step on, and then always left.'), to: [18, 48] },
-  { part: 0, from: 80, u: 209, y: 60, say: m('The yard has a paper wall. Its lantern hangs above. Paper burns.'), way: m('Past the two paper walls. Ink the lantern that hangs over each and it burns down.'), to: [216, 62] },
+  { part: 0, from: 80, u: 200, y: 60, say: m('A wall of ink. No lantern will help you there. What was put on can be taken off again, I say.'), way: m('Through the black wall. It is only ink: hold the brush out to it until it has drunk it.'), to: [205, 61] },
+  { part: 0, from: 206, u: 209, y: 60, say: m('The yard has a paper wall. Its lantern hangs above. Paper burns.'), way: m('Past the two paper walls. Ink the lantern that hangs over each and it burns down.'), to: [216, 62] },
   { part: 1, from: 0, u: 271, y: 60, say: m('Slow, are you? I walked. Without feet.'), way: m('Left, through the bamboo. Where the ground stops, ink the cut stalks and walk on them.'), to: [283, 60] },
   { part: 1, from: 291, u: 318, y: 62, say: m('The next stalks go up like stairs. Ink one, hop, ink the next.'), way: m('Up the stalks on the left, one after the other.'), to: [340, 64] },
   { part: 1, from: 338, u: 393, y: 67, say: m('See the bent one by the rock? Ink it and step on. It throws you to the top.'), way: m('On to the bent bamboo by the rock. It throws you up on top.'), to: [398, 67] },
