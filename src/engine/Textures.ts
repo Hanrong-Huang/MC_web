@@ -19,7 +19,8 @@ import { MATERIAL_TILES, OAK_R, OAK_SEAM, CRIMSON_R, CRIMSON_SEAM, WARPED_R, WAR
 import { VARIETY, altName } from './TileVariety';
 import { paintBoat, MOB_OCCUPANTS } from './mobs/sprites';
 import { PET_ITEM_PAINTERS } from './pets/sprites';
-import { BED_BOXES, registerBedTextures } from './pets/bed';
+import { BED_BOXES } from './pets/bed';
+import { registerBedTextures } from './pets/bedTiles';
 import { PET_BED } from './pets/items';
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, Ctx] {

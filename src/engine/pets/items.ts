@@ -1,6 +1,6 @@
 // The three catching orbs and the shard that comes out of rifts. Pure data with
 // no imports: Blocks.ts (and through it the server) registers items from here.
-// Ids 650-659 are this module's.
+// Ids 650-659 are this module's (blocks from 655).
 
 /** the plain orb, registered by Blocks.ts (I.MOB_CATCHER) */
 export const RIFT_ORB = 182;
