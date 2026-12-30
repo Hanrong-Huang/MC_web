@@ -27,7 +27,7 @@ export interface MapHost {
   me(): { x: number; y: number; z: number; yaw: number; dim: MapDim };
   gates(dim: MapDim): GateMark[];
   rift(id: GateMark['id']): RiftSave | undefined;
-  spots(): { spawn: At; bed: At | null; death: (At & { dim: MapDim }) | null };
+  spots(): { spawn: At; bed: At | null; death: (At & { dim: MapDim }) | null; /** the old gate to the Nether */ old?: At };
   /** milliseconds a frame may spend on drawing */
   budget(): number;
   /** why the player can't travel right now, or null */
@@ -186,11 +186,12 @@ export class WorldMap {
     this.select(null);
     this.layer.replaceChildren();
     this.marks = [];
-    const { spawn, bed, death } = this.host.spots();
+    const { spawn, bed, death, old } = this.host.spots();
     if (dim === 'overworld') {
       this.place('spawn', spawn, m('Where you began'), picture('spawn', 2));
       if (bed) this.place('bed', bed, m('Where you wake up'), picture('bed', 2));
     }
+    if (old && dim === 'overworld') { const c = gateIcon('nether', 'cleared', 2, false); c.style.width = `${ICON_W * 1.6}px`; c.style.height = `${ICON_H * 1.6}px`; this.place('old', old, m('The Old Gate to the Nether'), c); }
     if (death && death.dim === dim) this.place('death', death, m('Where you last died'), picture('death', 2));
     const f = this.host.flag();
     if (f && f.dim === dim) this.place('flag', { x: f.x, y: 0, z: f.z }, m('Your flag'), flagPicture(2));

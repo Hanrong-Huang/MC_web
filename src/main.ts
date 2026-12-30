@@ -76,6 +76,7 @@ import { RIFT, RIFT_NAMES } from './rifts/ids';
 import { riftMap } from './rifts/build';
 import { Abilities } from './abilities/Abilities';
 import { Gates, type GateMark } from './rifts/gate/Gates';
+import type { GateId } from './rifts/places';
 import { Travel } from './rifts/gate/Travel';
 import { WorldMap } from './ui/WorldMap';
 import { CatchCard } from './ui/CatchCard';
@@ -1169,7 +1170,7 @@ export class Game {
       me: () => ({ x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, dim: this.world.dimension === 'nether' ? 'nether' : 'overworld' }),
       gates: (dim) => this.gates.marks(dim),
       rift: (id) => this.rifts?.progress(id),
-      spots: () => ({ spawn: this.worldSpawn(), bed: this.spawnPoint, death: p.lastDeath }),
+      spots: () => ({ spawn: this.worldSpawn(), bed: this.spawnPoint, death: p.lastDeath, ...(this.gates.stands ? { old: this.gates.places.old } : {}) }),
       budget: () => (this.net ? 4 : 9), // (alone, the game stands still behind it)
       wait: () => this.travel.wait(),
       travel: (g) => this.travelToGate(g),
@@ -1208,12 +1209,12 @@ export class Game {
   }
 
   /** Gates for the little maps, looked up a few times a second. */
-  private gateMarks(): readonly GateMark[] {
+  private gateMarks(): readonly GateMark<GateId | 'nether'>[] {
     const now = Math.floor(this.elapsed * 2);
-    if (now !== this.marksAt || this.marksIn !== this.world.dimension) { this.marksAt = now; this.marksIn = this.world.dimension; this.marks = this.gates.marks(this.marksIn); }
+    if (now !== this.marksAt || this.marksIn !== this.world.dimension) { this.marksAt = now; this.marksIn = this.world.dimension; this.marks = this.gates.allMarks(this.marksIn); }
     return this.marks;
   }
-  private marks: GateMark[] = [];
+  private marks: GateMark<GateId | 'nether'>[] = [];
   private marksAt = -1;
   private marksIn = '';
 

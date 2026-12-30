@@ -24,8 +24,8 @@ export interface PortalWorld {
 }
 
 const MAX_SIDE = 21;
-/** Seconds standing in a portal before it takes you (vanilla: 4 s survival, near-instant creative). */
-export const PORTAL_TIME_SURVIVAL = 2.4;
+/** Seconds in a portal before it takes you. */
+export const PORTAL_TIME_SURVIVAL = 1.1;
 export const PORTAL_TIME_CREATIVE = 0.6;
 /** Nether world height band a portal may be built in (above the lava sea, below the roof). */
 export const NETHER_MIN_Y = 34, NETHER_MAX_Y = 120;

@@ -29,8 +29,9 @@ for (let k = 1; k <= N; k++) {
   cityD.push(d(p.gates.city)); inkD.push(d(p.gates.ink)); giantD.push(d(p.gates.giant)); ringD.push(d(p.ring));
   clockD.push(Math.hypot(p.gates.clock.x - p.spawn.x / 8, p.gates.clock.z - p.spawn.z / 8));
   if (d(p.gates.city) < 200 || d(p.gates.city) > 400 || d(p.gates.ink) > 1000 || d(p.gates.giant) > 1000 || d(p.gates.city) > Math.min(d(p.gates.ink), d(p.gates.giant))) bad.push(`${seed}: ${[p.gates.city, p.gates.ink, p.gates.giant].map((a) => Math.round(d(a)))}`);
-  for (const id of ['city', 'ink', 'giant'] as const) {
-    const a = p.gates[id];
+  if (d(p.old) > 310) bad.push(`${seed}: old gate ${d(p.old).toFixed(0)}`);
+  for (const id of ['city', 'ink', 'giant', 'old'] as const) {
+    const a = id === 'old' ? p.old : p.gates[id];
     let lo = 999, hi = 0;
     for (let v = -5; v <= 5; v++) for (let u = -5; u <= 6; u++) { const h = g.heightAt(cellX(a, u, v), cellZ(a, u, v)); lo = Math.min(lo, h); hi = Math.max(hi, h); }
     spread.push(hi - lo);

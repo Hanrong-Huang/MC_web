@@ -51,7 +51,7 @@ export function drawLand(b: Brush): void {
 export function drawPieces(b: Brush): void {
   for (const p of sheet().pieces) {
     if (p.kind === 'raft') continue; // (it moves: see scene.ts)
-    b.group = p.id; b.on = p.kind === 'paper' ? ON.YES : ON.LINE;
+    b.group = p.id; b.on = p.kind === 'paper' || p.kind === 'ink' ? ON.YES : ON.LINE;
     drawPiece(b, p);
   }
   b.group = -1; b.on = ON.YES;
@@ -90,6 +90,12 @@ function drawPiece(b: Brush, p: Piece): void {
       for (let i = 0; i < 6; i++) { const x = xl + 0.1 + (xr - xl - 0.2) * (i / 5); for (let y = p.y0; y < p.y1; y += 4) b.line(x, y, x + (r() - 0.5) * 0.2, Math.min(p.y1 + 0.2, y + 4.3), i === 0 || i === 5 ? 0.16 : 0.11, { bend: (r() - 0.5) * 0.5, kind: i === 0 || i === 5 ? S.LINE : S.RUN, pigment: WATER, z: 9.6 }); }
       for (const q of [0, 1]) curl(b, xl + (xr - xl) * (q ? 0.95 : 0.05), p.y1 + 0.1, 0.5, q ? 1 : -1, 9.7, 0.9, WATER);
       for (let i = 0; i < 3; i++) b.line(xr + 0.6, p.y0 + 0.1 + i * 0.12, xl - 0.6, p.y0 + 0.1 + i * 0.12, 0.09, { bend: 0.14, pigment: WATER, z: 9.8 });
+      break;
+    }
+    case 'ink': {
+      outline(b, occ, p.u0 - 1, p.u1 + 1, p.y0 - 1, p.y1 + 1, 0.2, true);
+      // runs of it down the front
+      for (let u = p.u0; u <= p.u1; u++) for (let y = p.y1 + 1; y > p.y0; y -= 2.4) { const x = bx(u) + 0.2 + r() * 0.6; b.line(x, y, x + (r() - 0.5) * 0.2, Math.max(p.y0, y - 1.2 - r() * 1.4), 0.13, { dark: 0.7, bend: (r() - 0.5) * 0.2 }); }
       break;
     }
     case 'paper': {

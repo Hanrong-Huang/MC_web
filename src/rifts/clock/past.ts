@@ -21,7 +21,7 @@ export class Past {
   /** Time ran on: remember where everybody is. `w`: the tower's seconds. */
   note(list: Actor[], w: number): void {
     for (const a of list) {
-      if (a.dead) continue;
+      if (a.dead || a.kind.id === 'keeper') continue; // (nobody takes him back)
       const t = this.of(a), l = t.marks[t.marks.length - 1];
       if (l && w - l.w < GAP) continue;
       // (the oldest one is used again)
@@ -43,17 +43,21 @@ export class Past {
     for (const a of list) {
       if (a.dead) continue;
       const t = this.all.get(a), l = t?.marks;
-      if (!t || !l?.length) continue;
-      let last: Mark | null = null;
-      while (l.length > 1 && l[l.length - 1].w > w) last = l.pop()!;
-      const m = l[l.length - 1], k = last && last.w > m.w ? Math.max(0, Math.min(1, (w - m.w) / (last.w - m.w))) : 0;
-      if (last || w < m.w) t.far += w < m.w ? 0 : dt;
-      a.pos.x = m.x + (last ? (last.x - m.x) * k : 0); a.pos.y = m.y + (last ? (last.y - m.y) * k : 0); a.pos.z = m.z + (last ? (last.z - m.z) * k : 0);
-      a.yaw = a.face = m.yaw; a.state = m.state; a.t = m.t; a.walked = m.walked; a.n.dir = m.dir;
-      a.vel.x = a.vel.y = a.vel.z = 0; a.held = 0; a.stun = 0;
-      if (last && k > 0) l.push(last); // (still between the two)
+      if (!t || !l) continue;
+      if (l.length) this.put(a, t, l, w, dt);
       while (t.blows.length && t.blows[t.blows.length - 1].w > w) { const b = t.blows.pop()!; again(a, b.dmg, b.heavy); if (a.dead) break; }
     }
+  }
+  private put(a: Actor, t: Track, l: Mark[], w: number, dt: number): void {
+    let last: Mark | null = null;
+    while (l.length > 1 && l[l.length - 1].w > w) last = l.pop()!;
+    const m = l[l.length - 1], k = last && last.w > m.w ? Math.max(0, Math.min(1, (w - m.w) / (last.w - m.w))) : 0;
+    if (last || w < m.w) t.far += w < m.w ? 0 : dt;
+    a.pos.x = m.x + (last ? (last.x - m.x) * k : 0); a.pos.y = m.y + (last ? (last.y - m.y) * k : 0); a.pos.z = m.z + (last ? (last.z - m.z) * k : 0);
+    a.yaw = a.face = m.yaw; a.state = m.state; a.t = m.t; a.walked = m.walked; a.n.dir = m.dir;
+    a.vel.x = a.vel.y = a.vel.z = 0; a.held = 0; a.stun = 0;
+    if (last && k > 0) l.push(last); // (still between the two)
+    if (l.length === 1 && w < m.w) m.w = w; // (as far back as it goes: from here on it is remembered again)
   }
   /** blows of the last `secs` that still hang in the air (0..) */
   hanging(a: Actor, w: number, secs: number): number { const t = this.all.get(a); let n = 0; if (t) for (let i = t.blows.length - 1; i >= 0 && t.blows[i].w > w - secs; i--) n++; return n; }

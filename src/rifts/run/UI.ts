@@ -45,6 +45,8 @@ export class RiftUI {
   private hint: HTMLElement;
   private btn: HTMLButtonElement;
   private glyph: HTMLElement;
+  /** the same on a computer: beside the hotbar, with its key */
+  private chip: HTMLElement; private chipGlyph: HTMLElement; private chipKey: HTMLElement;
   private dot: HTMLElement;
   private spot = new Vector3();
   private cue: Cue | null = null;
@@ -87,6 +89,8 @@ export class RiftUI {
     b.setAttribute('aria-label', 'R');
     el('span', 'rift-ring', b); this.glyph = el('span', 'rift-glyph', b);
     this.dot = el('div', 'rift-aim', box);
+    this.chip = el('div', 'rift-chip', box); this.chipGlyph = el('span', 'rift-glyph', this.chip); this.chipKey = el('span', 'rift-chip-key', this.chip);
+    put(this.chipKey, RiftUI.key());
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); run.ability(); });
     for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, () => b.classList.remove('down'));
     const place = (): void => this.place();
@@ -131,8 +135,10 @@ export class RiftUI {
     // (a boss has stages: the bar shows where they part)
     const b = this.run.level.boss; this.bar.classList.toggle('staged', !!b && b.phase > 0);
   }
+  /** a finger rests on the ability button */
+  get holding(): boolean { return this.btn.classList.contains('down'); }
   /** The ability was used: the button answers. */
-  used(): void { this.btn.classList.remove('kick'); void this.btn.offsetWidth; this.btn.classList.add('kick'); }
+  used(): void { for (const b of [this.btn, this.chip]) { b.classList.remove('kick'); void b.offsetWidth; b.classList.add('kick'); } }
 
   static key(): Msg { return keyMsg(bindingFor('ability')); }
 
@@ -140,9 +146,10 @@ export class RiftUI {
     if (this.titleT > 0 && (this.titleT -= dt) <= 0) this.big.classList.remove('show');
     const touch = touchUI();
     this.btn.classList.toggle('shown', touch && playing && !this.run.home); // (at home: abilities/Badge.ts)
-    this.btn.classList.toggle('spent', !this.run.level.charged);
+    this.chip.classList.toggle('shown', !touch && playing && !this.run.home);
+    this.btn.classList.toggle('spent', !this.run.level.charged); this.chip.classList.toggle('spent', !this.run.level.charged);
     const g = `rift-glyph ${this.run.level.glyph}`;
-    if (this.glyph.className !== g) this.glyph.className = g;
+    if (this.glyph.className !== g) { this.glyph.className = this.chipGlyph.className = g; put(this.chipKey, RiftUI.key()); }
     if (this.staged > 0 && (this.staged -= dt) <= 0) this.box.classList.remove('staged');
     this.aim(playing);
     this.guide.update(dt, playing);

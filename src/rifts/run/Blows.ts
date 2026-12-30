@@ -16,8 +16,10 @@ export interface Warning {
   from: { x: number; y: number; z: number } | { pos: { x: number; y: number; z: number }; my: number; dead?: boolean };
   /** until it lands, on the creatures' clock */
   secs: number;
-  /** no step to the side helps: it takes the rule of this rift */
+  /** no step to the side helps: it takes the rule of this rift (true of the blow from now on, however late it lands) */
   trick?: boolean;
+  /** seconds it goes on after it first lands (0.9 where nothing is said) */
+  lasts?: number;
   /** what helps, in a few words: said to whoever keeps being caught */
   hint?: Msg;
 }
@@ -31,6 +33,7 @@ const SLOW = 0.4;
 export class Blows {
   readonly now: Tell[] = [];
   private caught = new Map<string, number>();
+  private tricks = new Set<string>();
   /** blows shown slowly, and got out of afterwards (tests) */
   shown = 0; learnt = 0;
   constructor(private run: Run) {}
@@ -41,13 +44,14 @@ export class Blows {
     const old = this.now.findIndex((t) => t.id === id && t.from === w.from);
     if (old >= 0) this.now.splice(old, 1);
     this.now.push({ ...w, id, t: 0, slow, hit: false });
+    if (w.trick) this.tricks.add(id); else this.tricks.delete(id);
     if (slow) { this.shown++; if (w.hint) this.run.ui.say(w.hint, Math.max(2.4, w.secs / SLOW)); }
     return slow;
   }
   /** It was stopped before it came to anything. */
   off(id: string): void { for (let i = this.now.length - 1; i >= 0; i--) if (this.now[i].id === id) this.now.splice(i, 1); }
   /** Is this one that only the rift's own rule gets you out of? */
-  trick(id: string): boolean { return !!id && this.now.some((t) => t.trick && t.id === id); }
+  trick(id: string): boolean { return this.tricks.has(id); }
   /** It landed on the player. */
   hit(id: string): void { for (const t of this.now) if (t.id === id) t.hit = true; this.caught.set(id, (this.caught.get(id) ?? 0) + 1); }
 
@@ -60,7 +64,7 @@ export class Blows {
       const t = this.now[i];
       t.t += dt;
       if ('pos' in t.from && t.from.dead) { this.now.splice(i, 1); continue; } // (nothing comes of it any more)
-      if (t.t < t.secs + 0.9) continue;
+      if (t.t < t.secs + Math.max(0.9, t.lasts ?? 0)) continue;
       if (!t.hit) { if (t.slow) this.learnt++; this.caught.delete(t.id); }
       this.now.splice(i, 1);
     }

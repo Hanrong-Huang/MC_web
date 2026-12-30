@@ -18,7 +18,7 @@ import { RIFT } from '../rifts/ids';
 import { UNSEEN } from '../rifts/giant/blocks';
 import { hopMirrored, moveMirrored, type PlayerRules } from '../rifts/gravity';
 import { isRiftArm } from '../rifts/folk/items';
-import { abroadDamage, abroadHit } from '../rifts/folk/abroad';
+import { abroadDamage, abroadHit, HeldBlow } from '../rifts/folk/abroad';
 import { moveEntity, settled, hasSupport, overlapsAny, wayOut, inWater, inLava, fluidPush, eyeInWater, boxIntersectsBlock, canHopUp, Vec3, type EntBox } from './Physics';
 import { waterFX } from './WaterFX';
 import {
@@ -246,6 +246,8 @@ export class Player {
   untouchable = false;
   /** a dodge or a dash sets the speed over the ground this frame: neither keys nor friction take from it */
   driven = false;
+  /** ... and no farther than this in that frame, however long it turns out to be */
+  drivenFar = 0;
   /** eye height on its way between standing and crouching */
   private eyeNow = EYE_HEIGHT;
   private fallDist = 0;
@@ -257,6 +259,10 @@ export class Player {
   attackTimer = 10;
   private strike!: Strike;
   private placeCooldown = 0;
+  /** a rift's weapon held to strike harder (rifts/folk/abroad.ts) */
+  readonly heldBlow = new HeldBlow();
+  /** ... and what that costs: the arm swings, the edge wears */
+  swung(): void { this.deps.renderer.triggerSwing(); this.deps.audio.play('whoosh'); this.attackTimer = 0; this.addExhaustion(0.15); this.damageHeldTool(); }
   /** the wait is after placing a block; and seconds a click made in it is still good for */
   private placed = false;
   private lateClick = 0;
@@ -777,6 +783,7 @@ export class Player {
     // ice: barely any grip, so you glide on and skid to a stop
     const onIce = this.onGround && !this.flying && (underFeet === B.ICE || underFeet === B.PACKED_ICE);
     if (onIce && this.sprinting) speed *= 1.3;
+    if (this.portalTimer > 0 && !this.flying) { speed *= 0.12; const v = Math.hypot(this.vel.x, this.vel.z); if (v > 0.6) { this.vel.x *= 0.6 / v; this.vel.z *= 0.6 / v; } } // (a gate takes hold of you: walking in is going in)
 
     // glider: a fresh jump press mid-fall deploys it; landing or water folds it
     const spaceEdge = space && !this.prevSpace;
@@ -809,6 +816,7 @@ export class Player {
     const accelK = this.flying ? 9 : this.onGround ? (onIce ? (underFeet === B.PACKED_ICE ? 0.8 : 1.3) : 16)
       : wasInWater ? 7 : wasInLava ? 4 : this.sprinting ? 1.8 : 4.2;
     const blend = this.driven ? 0 : share60(accelK, dt);
+    if (this.driven) { const far = Math.hypot(this.vel.x, this.vel.z) * dt; if (far > this.drivenFar) { this.vel.x *= this.drivenFar / far; this.vel.z *= this.drivenFar / far; } }
     this.driven = false;
     if (!this.gliding) {
       this.vel.x += (wx * speed + pushX - this.vel.x) * blend;
@@ -922,6 +930,7 @@ export class Player {
         }
         const leap = this.effects.get('jump_boost');
         let dmg = Math.floor(this.fallDist - 3 - (leap ? leap.amp + 1 : 0));
+        if (this.rules) dmg = 0; // (in a rift you fall for the fun of it: its own rules say what hurts)
         // a hay bale breaks the fall (80% less damage, like vanilla)
         const landedOn = world.getBlock(Math.floor(this.pos.x), this.below(0.5), Math.floor(this.pos.z));
         if (landedOn === B.HAY_BALE) dmg = Math.floor(dmg * 0.2);
@@ -1071,7 +1080,7 @@ export class Player {
     // interaction
     if (!uiOpen && input.active) {
       this.updateTarget();
-      this.updateBreaking(dt);
+      if (this.heldBlow.update(this, this.deps.entities, this.deps.input.leftDown && this.deps.input.active, this.target, dt)) this.cancelBreaking(); else this.updateBreaking(dt);
       this.updateRightClick(dt);
       // releasing a drawn bow fires
       if (this.bowCharge > 0 && !(this.heldId() && def(this.heldId()).bow)) this.bowCharge = 0; // dropped mid-draw

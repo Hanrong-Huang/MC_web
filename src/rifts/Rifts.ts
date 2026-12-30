@@ -13,7 +13,7 @@ import type { Msg } from '../i18n';
 import { B } from '../engine/Blocks';
 import type { GroundDropSave, LandSave, SlotData } from '../engine/Persistence';
 import { emptyDim, type Dimension } from '../engine/World';
-import { RIFT, RIFT_IDS, type RiftId } from './ids';
+import { RIFT, RIFT_IDS, RIFT_PETS, type RiftId } from './ids';
 import { homeOf, riftMap, type Spot } from './build';
 import { salvaged } from './home/Camps';
 import { firstLand, openLand, packLand, sameLand, type CampSave } from './home/land';
@@ -37,6 +37,8 @@ export interface RiftSave {
   cleared?: { time: number; falls: number; day: number; medal?: number; hard?: number };
   /** what stands at the camps of the run under way, and what lies about in it */
   camp?: CampSave;
+  /** the farthest camp that was walked to, lit or not */
+  far?: number;
   drops?: GroundDropSave[];
   /** another go at a beaten rift: a run of its own, with what makes it harder */
   again?: RiftSave;
@@ -211,8 +213,7 @@ export class Rifts {
       run.keep();
       if (run.home) this.fold(run);
       else { // what lay about comes along
-        delete run.save.drops;
-        for (const d of entities.saveDrops(RIFT)) this.owed.push({ id: d.id, count: d.count, ...(d.dur ? { dur: d.dur } : {}), ...(d.mob ? { mob: d.mob } : {}), ...(d.ench ? { ench: d.ench } : {}) });
+        this.sweep(run.save);
       }
     }
     entities.clearLoose(RIFT);
@@ -225,6 +226,14 @@ export class Rifts {
     entities.mobsEnabled = true;
     player.up = 1;
     player.rules = null;
+  }
+
+  /** What lies about in the run comes along, once. */
+  sweep(s: RiftSave): void {
+    const e = this.host.entities;
+    delete s.drops;
+    for (const d of e.saveDrops(RIFT)) this.owed.push({ id: d.id, count: d.count, ...(d.dur ? { dur: d.dur } : {}), ...(d.mob ? { mob: d.mob } : {}), ...(d.ench ? { ench: d.ench } : {}) });
+    e.clearLoose(RIFT);
   }
 
   /** Things from a run that is over or thrown away: the player gets them back. */
@@ -242,7 +251,11 @@ export class Rifts {
     // (a link with #rift=city goes straight in, to try one without the walk)
     const id = /rift=(\w+)/.exec(location.hash)?.[1];
     // (... and with `after` as well, to the place as it is once its boss is beaten)
-    if (RIFT_IDS.includes(id as RiftId) && /after/.test(location.hash) && !this.known[id as RiftId]) this.known[id as RiftId] = { part: 0, falls: 0, time: 0, cleared: { time: 0, falls: 0, day: 1, medal: 1 } };
+    if (RIFT_IDS.includes(id as RiftId) && /after/.test(location.hash) && !this.known[id as RiftId]) {
+      this.known[id as RiftId] = { part: 0, falls: 0, time: 0, cleared: { time: 0, falls: 0, day: 1, medal: 1 } };
+      const pets = this.host.entities.pets, pet = pets.add(RIFT_PETS[id as RiftId]);
+      if (pet) pets.settle(pet);
+    }
     if (RIFT_IDS.includes(id as RiftId)) void this.enter(id as RiftId);
     else this.settle();
   }
