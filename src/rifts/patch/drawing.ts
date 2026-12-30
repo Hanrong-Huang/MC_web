@@ -38,7 +38,7 @@ interface Fight { g: Group; state: 'wait' | 'on' | 'done'; wave: number; t: numb
 
 export class Drawing extends Stage {
   readonly air = air(PAPER, PAPER.map((v) => v * 1.02), PAPER.map((v) => v * 1.01), [0.5, 0.48, 0.44], [1.02, 1, 0.95], [0, 0, 0], 70, 150, [-0.3, 0.8, 0.5], true);
-  override readonly tune = 0;
+  override tune = 0;
   readonly sheet = page();
   readonly colour: Colour;
   readonly place: InkScene;

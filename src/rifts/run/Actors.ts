@@ -52,12 +52,13 @@ export interface Hit {
   from: 'swing' | 'slam' | 'arrow' | 'world';
 }
 
-const templates = new Map<string, { t: Template; meta: ModelMeta }>();
+/** (by model: two rifts may each have an `imp`) */
+const templates = new Map<Model, { t: Template; meta: ModelMeta }>();
 function template(k: Kind): { t: Template; meta: ModelMeta } {
-  let c = templates.get(k.id);
+  let c = templates.get(k.model);
   if (!c) {
     const kit = new Kit(), meta = k.model(kit, 0);
-    templates.set(k.id, c = { t: bake(kit, !!meta.angry), meta });
+    templates.set(k.model, c = { t: bake(kit, !!meta.angry), meta });
   }
   return c;
 }

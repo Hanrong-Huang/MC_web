@@ -42,5 +42,5 @@ export abstract class Stage {
   slammed(_n: number): void { /* */ }
   get boss(): RiftBoss | null { return null; }
   /** which theme the music plays (audio/patch.ts) */
-  readonly tune: number = 0;
+  tune = 0;
 }

@@ -37,7 +37,7 @@ interface Bell { s: number; lane: number; worth: number; ring: number; rest: num
 
 export class Street extends Stage {
   readonly air = air([0.045, 0.05, 0.14], [0.012, 0.018, 0.075], [0.2, 0.09, 0.11], [0.3, 0.27, 0.34], [0.56, 0.52, 0.68], [0, 0, 0], 28, 95);
-  override readonly tune = 2;
+  override tune = 2;
   readonly time = new Time();
   readonly draw: Draw;
   readonly pack: Pack;

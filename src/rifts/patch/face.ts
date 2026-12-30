@@ -35,7 +35,7 @@ const HAND = 17.2;
 
 export class ClockFace extends Stage {
   readonly air = air([0.06, 0.035, 0.03], [0.03, 0.025, 0.05], [0.1, 0.05, 0.03], [0.34, 0.27, 0.22], [0.86, 0.7, 0.52], [0, 0, 0], 40, 110);
-  override readonly tune = 2;
+  override tune = 2;
   readonly size: Size;
   readonly band: Band;
   readonly draw: Draw;

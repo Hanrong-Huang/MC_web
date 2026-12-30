@@ -42,7 +42,7 @@ interface Fight { leaf: Leaf; i: number; state: 'wait' | 'on' | 'over' | 'done';
 
 export class Sheet extends Stage {
   readonly air = air([0.86, 0.8, 0.68], [0.55, 0.68, 0.82], [0.9, 0.78, 0.62], [0.42, 0.41, 0.42], [0.92, 0.9, 0.84], [0.55, 0.5, 0.4], 46, 170, [0.5, 0.75, 0.3]);
-  override readonly tune = 3;
+  override tune = 3;
   private shot: Shot = { kind: 'top', yaw: 0, dist: 22, pitch: -1.08, fov: 42, wide: 17, tall: 52 };
   readonly pack: Pack;
   readonly draw: Draw;

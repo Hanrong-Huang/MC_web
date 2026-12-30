@@ -13,13 +13,14 @@ import type { RiftBoss } from '../run/Boss';
 import { Level, type Air, type Part } from '../run/Level';
 import type { Run } from '../run/Run';
 import { Drawing } from './drawing';
+import { Clearing } from './elites';
 import { ClockFace } from './face';
 import { Sheet } from './sheet';
 import type { Stage } from './stage';
 import { Street } from './street';
 import './patch.css';
 
-const MAKE: ((run: Run) => Stage)[] = [(r) => new Drawing(r), (r) => new Street(r), (r) => new ClockFace(r), (r) => new Sheet(r)];
+const MAKE: ((run: Run) => Stage)[] = [(r) => new Drawing(r), (r) => new Street(r), (r) => new ClockFace(r), (r) => new Sheet(r), (r) => new Clearing(r)];
 
 export class Patch extends Level {
   readonly parts: Part[] = [
