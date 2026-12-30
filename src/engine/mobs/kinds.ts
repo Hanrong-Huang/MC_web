@@ -14,7 +14,7 @@ export const NEW_KINDS = [
 ] as const;
 export type NewKind = typeof NEW_KINDS[number];
 
-/** Hostile newcomers a catcher orb can hold (the rest are befriended instead). */
+/** Hostile newcomers, and the thieving fox, that a catcher orb can hold (the rest are befriended instead). */
 export const NEW_CAPTURABLE: NewKind[] = ['drowned', 'husk', 'stray', 'slime', 'cave_spider', 'gloomlure', 'ash_fox'];
 
 /** What the touch button beside the crosshair offers to do with a mob (EntityManager.interactLabel). */

@@ -206,4 +206,20 @@ export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): v
     '................', '................', '......hhh.......', '....hhLLLLm.....', '...hLLOOLLLm....', '..hLLOYYOLLm....', '..hLOYYYYOLLm...', '..LLOYYYYOLLm...',
     '..LLLOYYOLLLm...', '..mLLLOOLLLmm...', '...mLLLLLLmm....', '....mmLLmmm.....', '......mmm.......', '................', '................', '................',
   ], { h: '#8a6a68', L: '#4e3a3e', m: '#2a1e24', O: '#e8641e', Y: '#ffc04a' });
+  // the bow is the common one, cast in glass
+  const GLASSY: Record<string, string> = { '36,27,16': '#0f3a3e', '138,98,50': '#2fa79d', '168,124,70': '#a8f6e8' };
+  for (const f of ['', '_pulling_0', '_pulling_1', '_pulling_2']) items[`glass_bow${f}`] = (c) => {
+    items[`bow${f}`](c);
+    const p = c.getImageData(0, 0, 16, 16);
+    for (let i = 0; i < p.data.length; i += 4) { const to = GLASSY[`${p.data[i]},${p.data[i + 1]},${p.data[i + 2]}`]; if (to) { const [r, g, b] = hex(to); p.data[i] = r; p.data[i + 1] = g; p.data[i + 2] = b; } }
+    c.putImageData(p, 0, 0);
+  };
+  sprite('tide_clock', [
+    '................', '.....gGGg.......', '....gGYYGg......', '......dd........', '....tTTTTt......', '...tTwLLLTt.....', '..tTwLLLLLTt....', '..tTLLLLLLTt....',
+    '..tTRRLLRRTt....', '..tTOORROOTt....', '..tTOYOOYOTt....', '...tTOOOOTt.....', '....tTTTTt......', '...gGGGGGGg.....', '................', '................',
+  ], { g: '#a87a26', G: '#e0ae42', Y: '#fff0a0', d: '#7a5418', t: '#1f7f7a', T: '#6fdccc', w: '#ffffff', L: '#1b2a34', R: '#ffb040', O: '#f0641c' });
+  sprite('molten_cloak', [
+    '................', '....gg...gg.....', '...gSSggSSSg....', '...SSsSSSsSS....', '..SSOSSSSOSSS...', '..SsSSsOSsSSs...', '..SSSOSSSOSSS...', '..SOsSSsSSsOS...',
+    '..SSSSOSSOSSS...', '.SSsOSSsSSOsSS..', '.SOSSSSOSSSSOS..', '.SSSsOSSSOsSSS..', '.YOSSSSOSSSSOY..', '..YOOSSOSSOOY...', '....YYOOOYY.....', '................',
+  ], { g: '#e0ae42', S: '#57404a', s: '#35262e', O: '#e8641e', Y: '#ffc04a' });
 }

@@ -41,6 +41,7 @@ import { wideDrops, wideFoodEffects, canPlant, pickBerries, useWideItem, WIDE_CO
 import type { UseCtx } from './WideWorld';
 import { damp, share60 } from './ease';
 import { noEvents, type ViewEvents } from './CameraRig';
+import { N } from './nether/ids';
 
 export type GameMode = 'survival' | 'creative';
 
@@ -259,6 +260,8 @@ export class Player {
   private drownT = 0;
   private cactusT = 0;
   private lavaT = 0;
+  /** worn against lava (nether/gear.ts): does it hold for the next half second? */
+  lavaCover: (() => boolean) | null = null;
   private swimSoundT = 0;
   /** feet were in water last frame (splash on entry, drip on exit) */
   private feetWet = false;
@@ -932,7 +935,9 @@ export class Player {
         this.setOnFire(8);
         this.damage(1, undefined, 'Went up in flames');
       }
-      if (inLava) {
+      if (inLava && this.lavaCover?.()) {
+        this.lavaT = 0.5;
+      } else if (inLava) {
         this.lavaT = 0.5;
         this.setOnFire(15);
         this.damage(3, undefined, 'Tried to swim in lava');
@@ -2891,13 +2896,14 @@ export class Player {
     const d = this.lookDir();
     const ey = this.pos.y + this.eyeHeight();
     const power = enchLevel(this.inventory.getSelected(), 'power');
-    this.deps.entities.shootArrow(
+    const shot = this.deps.entities.shootArrow(
       'player',
       this.pos.x + d.x * 0.4, ey + d.y * 0.4 - 0.05, this.pos.z + d.z * 0.4,
       d.x, d.y, d.z,
       14 + 36 * charge,
       Math.ceil((2 + 7 * charge) * (power > 0 ? 1 + 0.25 * (power + 1) : 1)),
     );
+    if (this.heldId() === N.GLASS_BOW) shot.glass = 1;
     this.deps.renderer.triggerSwing();
     this.damageHeldTool();
   }

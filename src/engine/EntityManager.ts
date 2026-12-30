@@ -16,6 +16,7 @@ import { SEA_LEVEL } from './WorldGenerator';
 import { netherStructureAt } from './NetherStructures';
 import { TIDE_KINDS } from './nether/kinds';
 import { isTideKind } from './nether/folk';
+import { glassArrow } from './nether/gear';
 import type { Player } from './Player';
 import { ENT_FLAGS, type EntState, type GoneWhy, type PlayerHit, type NetFx, type ClientMsg, type Dim, type Pose } from '../net/protocol';
 import { netherFX } from './NetherFX';
@@ -290,6 +291,8 @@ export class Entity {
   dmg = 0;
   /** arrow embedded in a block: seconds since it struck (-1 = in flight) */
   stuckT = -1;
+  /** 1: a glass arrow, 2: a shard of one (nether/gear.ts) */
+  glass = 0;
   // particle fields
   life = 0;
   maxLife = 0;
@@ -1588,7 +1591,7 @@ export class EntityManager {
   /** Loose an arrow (a crossbow bolt when a piglin fires). `shooter` is
    *  'player' or the mob kind that fired it; `pet` marks a captured pet's shot. */
   shootArrow(shooter: string, x: number, y: number, z: number,
-    dx: number, dy: number, dz: number, speed: number, dmg: number, pet = false): void {
+    dx: number, dy: number, dz: number, speed: number, dmg: number, pet = false, quiet = false): Entity {
     const mesh = this.buildArrowMesh();
     const len = Math.hypot(dx, dy, dz) || 1;
     const e = new Entity('arrow', { x, y, z }, { w: 0.1, h: 0.1 }, mesh);
@@ -1598,7 +1601,8 @@ export class EntityManager {
     e.dmg = dmg;
     this.register(e);
     this.scene.add(mesh);
-    if (!this.netApplying) this.audio.play('bow');
+    if (!this.netApplying && !quiet) this.audio.play('bow');
+    return e;
   }
 
   /** MC-style block-break particles: textured flecks from the block's tile. */
@@ -2334,7 +2338,7 @@ export class EntityManager {
       if (e.remote) { this.updatePuppet(e, dt, elapsed, camQ); continue; }
       switch (e.kind) {
         case 'drop': this.updateDrop(e, dt, elapsed); break;
-        case 'arrow': this.updateArrow(e, dt, camQ); break;
+        case 'arrow': this.updateArrow(e, dt, camQ); if (e.glass) glassArrow(this as unknown as Host & this, e, this.audio); break;
         case 'tnt': this.updateTnt(e, dt); break;
         case 'falling': this.updateFalling(e, dt); break;
         case 'bobber': this.updateBobber(e, dt); break;

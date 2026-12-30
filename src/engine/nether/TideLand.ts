@@ -9,6 +9,7 @@ import type { Player } from '../Player';
 import type { Renderer } from '../Renderer';
 import type { World } from '../World';
 import { N } from './ids';
+import { Cloak } from './gear';
 import type { LandGen } from './LandGen';
 import { PlaceLife } from './PlaceLife';
 import { SeaMesh } from './SeaMesh';
@@ -28,6 +29,7 @@ export class TideLand {
   readonly tide: Tide;
   readonly sea: SeaMesh;
   readonly life: PlaceLife;
+  private cloak: Cloak;
   private sign: TideSign;
   /** bits: 1 been here, 2 told about the rising tide, 4 about the tunes */
   private seen = 0;
@@ -40,6 +42,8 @@ export class TideLand {
     host.renderer.addMaterial(this.sea.mesh.material);
     this.sign = new TideSign(root);
     this.life = new PlaceLife({ ...host, tune: () => this.tell(4, 'The wind plays a tune. Step it on the glass.') }, host.world.generator.nether as LandGen);
+    this.cloak = new Cloak(host.player, host.audio, (s) => host.toast(s));
+    host.player.lavaCover = this.life.cover = this.cloak.cover;
   }
 
   save(): TideSave | undefined {
@@ -57,6 +61,7 @@ export class TideLand {
   update(dt: number, run: boolean): void {
     const { world, player, renderer } = this.host, tide = this.tide, here = world.dimension === 'nether';
     if (here && !(this.seen & 1)) this.seen |= 1; // (it waits for your first visit, at low tide)
+    if (run) this.cloak.update(dt);
     if (run && this.seen) tide.advance(Math.min(dt, 1));
     if (here) {
       const p = player.pos;
@@ -90,5 +95,5 @@ export class TideLand {
     this.called = w;
   }
 
-  dispose(): void { this.sea.dispose(); this.sign.dispose(); }
+  dispose(): void { this.host.player.lavaCover = null; this.sea.dispose(); this.sign.dispose(); }
 }

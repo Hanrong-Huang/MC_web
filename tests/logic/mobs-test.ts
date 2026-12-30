@@ -27,7 +27,7 @@ const ok = (c: unknown, m: string): void => { if (!c) { fails++; console.log('FA
 ok(K.NEW_KINDS.every((k) => hasModel(k) && K.NEW_STATS[k] && mobLabel(k) !== k), 'every newcomer has a model, stats and a label');
 ok(Object.values(K.LAND_TABLE).flat().every((h) => h[0] in K.NEW_STATS && h[2] <= h[3]), 'land table names real kinds');
 ok(['ocean', 'deep_ocean', 'river', 'coral_reef', 'kelp_forest', 'swamp'].every((l) => [1, 4, 20].every((d) => [0.1, 0.5, 0.9].every((t) => K.waterHerds(l, d, t, false).every((h) => h[0] in K.NEW_STATS)))), 'water tables name real kinds');
-ok(K.NEW_CAPTURABLE.every((k) => CAPTURABLE.has(k) && MOB_OCCUPANTS[k] && ORB_GLOW[k] !== undefined && K.NEW_STATS[k].hostile), 'catchable newcomers are hostile and have an orb face and glow');
+ok(K.NEW_CAPTURABLE.every((k) => CAPTURABLE.has(k) && MOB_OCCUPANTS[k] && ORB_GLOW[k] !== undefined && (K.NEW_STATS[k].hostile || k === 'ash_fox')), 'catchable newcomers are hostile (or the thieving fox) and have an orb face and glow');
 ok([...K.COMPANIONS].every((k) => !CAPTURABLE.has(k)), 'companions are not orb-catchable');
 ok(Object.values(K.NEW_LOOT).flat().every((l) => registryId(l![1] ?? l![0], -1) > 0 || registryId(l![0], -1) > 0), 'loot falls back to items that exist');
 ok(hasDef(K.OAK_BOAT) && def(K.OAK_BOAT).stack === 1 && def(K.OAK_BOAT).name === 'oak_boat', 'the boat is registered where the server can see it');

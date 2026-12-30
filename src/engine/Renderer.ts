@@ -917,7 +917,7 @@ export class Renderer {
       } else if (sprite) {
         // the bow keeps its idle sprite plus Minecraft's three pulling frames;
         // the draw pose swaps between them as the string comes back
-        const frames = ['bow', 'bow_pulling_0', 'bow_pulling_1', 'bow_pulling_2'];
+        const own = def(id).sprite!, frames = [own, `${own}_pulling_0`, `${own}_pulling_1`, `${own}_pulling_2`];
         this.bowGeos = frames.map((n) => extrudeSpriteGeometry(this.atlas.sprite(n) ?? sprite, 0.36));
         mesh = new THREE.Mesh(this.bowGeos[0], new THREE.MeshLambertMaterial({ vertexColors: true }));
       } else {
