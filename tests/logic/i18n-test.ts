@@ -2,12 +2,7 @@
 // in it; and no English is put on the page without going through i18n.
 
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { createRequire } from 'node:module';
-import type TS from 'typescript';
-import zh from '../../src/i18n/zh';
-import { allDefs, CAPTURABLE, ENCHANTS, mobLabel } from '../../src/engine/Blocks';
+import { CAPTURABLE, ENCHANTS, mobLabel } from '../../src/engine/Blocks';
 import { INTERACTIONS, MOB_LABELS } from '../../src/engine/mobs/kinds';
 import { ADVANCEMENTS } from '../../src/engine/Advancements';
 import { ACTIONS } from '../../src/engine/Keybinds';
@@ -17,18 +12,24 @@ import { placeName } from '../../src/engine/Places';
 import { GROUP_TIPS, TIPS } from '../../src/engine/ItemText';
 import { EFFECT_LABELS } from '../../src/engine/Player';
 import { MOB_STATS } from '../../src/engine/EntityManager';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import type TS from 'typescript';
+import zh from '../../src/i18n/zh';
+import { allDefs } from '../../src/engine/Blocks';
 
 const ts = createRequire(path.resolve('package.json'))('typescript') as typeof TS;
 
+const OWN = new Set(['t', 'm', 'tn', 'put', 'putAttr']);
+/** every kind of creature there is (a kind without a name shows its id) */
+const mobs = [...new Set([...Object.keys(MOB_LABELS), ...CAPTURABLE, ...Object.keys(MOB_STATS)])];
 /** Functions that take an English source text, and at which argument. */
 const SOURCES: Record<string, number[]> = {
   t: [0], m: [0], tn: [2], put: [1], putAttr: [2],
   key: [1], relabel: [1], toggle: [1], slider: [1], toast: [0],
   onToast: [0], damage: [2], explode: [4], add: [1],
 };
-const OWN = new Set(['t', 'm', 'tn', 'put', 'putAttr']);
-/** every kind of creature there is (a kind without a name shows its id) */
-const mobs = [...new Set([...Object.keys(MOB_LABELS), ...CAPTURABLE, ...Object.keys(MOB_STATS)])];
 /** Tables whose texts are translated where they are shown: [name of the text, the text]. */
 const tables: [string, string][] = [
   ...allDefs().map((d): [string, string] => [`item ${d.name}`, d.label]),
