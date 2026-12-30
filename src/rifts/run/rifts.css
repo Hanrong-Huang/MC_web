@@ -97,3 +97,22 @@ html.touch-ui .rift-combo { top: 30%; right: calc(150px + var(--sr, 0px)); } htm
 .rift-title.act { top: 68%; z-index: 2; } .rift-title.act .rift-name { font-size: clamp(28px, 6.4vmin, 56px); letter-spacing: 0.12em; }
 .rift-ui.staged .rift-foe, .rift-ui.staged .rift-combo, .rift-ui.staged .rift-way { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .rift-combo b, .rift-charge.full::before, .rift-cold.flash { animation: none; } }
+
+/* the end of a run */
+.rift-end { background: radial-gradient(ellipse at center, rgba(12, 8, 6, 0.35), rgba(8, 5, 4, 0.82)); }
+.rift-end-card { width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 16px); overflow-y: auto; animation: endin 0.45s cubic-bezier(.2, 1.2, .4, 1) both; }
+@keyframes endin { from { opacity: 0; transform: translateY(26px) scale(0.96); } to { opacity: 1; transform: none; } }
+.rift-end-head { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
+.rift-end-head h2 { margin: 0; font-size: 28px; font-weight: normal; color: var(--gate, #fff3da); }
+.rift-end-sub { font-size: 15px; opacity: 0.85; }
+.rift-end-medal { margin-left: auto; text-align: center; font-size: 14px; animation: medalin 0.5s cubic-bezier(.2, 1.5, .4, 1) 1.15s both; }
+.rift-end-medal i { display: block; width: 46px; height: 46px; margin: 0 auto 4px; clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); background: linear-gradient(135deg, #ffe9a8, #e2a53a 55%, #a9691b); }
+.rift-end-medal.medal2 i { background: linear-gradient(135deg, #fff, #b9c3cc 55%, #737e88); } .rift-end-medal.medal1 i { background: linear-gradient(135deg, #f2c09a, #b8703e 55%, #7b4522); }
+@keyframes medalin { from { opacity: 0; transform: scale(2.4) rotate(-24deg); } to { opacity: 1; transform: none; } }
+.rift-end-row { display: flex; align-items: baseline; gap: 10px; padding: 5px 4px; font-size: 17px; animation: rowin 0.3s ease both; }
+@keyframes rowin { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+.rift-end-row b { margin-left: auto; font-weight: normal; font-size: 22px; color: #ffe0a0; }
+.rift-end-row em { order: 1; font-style: normal; font-size: 13px; color: #2a1408; background: #ffc45c; padding: 1px 7px; }
+.rift-end-got { margin: 8px 4px 12px; font-size: 15px; line-height: 1.5; opacity: 0.92; }
+@media (max-height: 460px) { .rift-end-head { margin-bottom: 2px; } .rift-end-row { padding: 1px 4px; font-size: 15px; } .rift-end-row b { font-size: 18px; } .rift-end-got { margin: 3px 4px 6px; font-size: 13px; line-height: 1.35; } .rift-end-medal i { width: 32px; height: 32px; } }
+@media (prefers-reduced-motion: reduce) { .rift-end-card, .rift-end-medal, .rift-end-row { animation: none; } }
