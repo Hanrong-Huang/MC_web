@@ -206,6 +206,9 @@ export class Actor {
   /** Turn over onto the other face. */
   turn(): void { this.up = this.up > 0 ? -1 : 1; this.vel.y = Math.min(3, -this.vel.y); this.onGround = false; }
 
+  /** Put somewhere by the level (time runs back in it): the model goes along. */
+  sync(dt: number): void { this.place(dt); this.pose(dt); }
+
   private place(dt = 1): void {
     const g = this.group, want = this.up > 0 ? 0 : Math.PI;
     this.tilt += (want - this.tilt) * (1 - Math.exp(-12 * dt));

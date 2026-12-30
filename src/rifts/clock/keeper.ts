@@ -70,7 +70,7 @@ export class Keeper implements Him {
   private at(name: RiftSfx, pitch = 0, vol = 1, in_ = 0): void { this.run.sfx(name, { x: this.x, y: TOP + 2, z: this.z, pitch, vol, in: in_ }); }
   private pd(): number { const p = this.run.player.pos; return Math.hypot(p.x - this.x, p.z - this.z); }
   private hit(dmg: number, x: number, z: number, push: number, by: string): boolean { return this.pack.strike(dmg, x, z, push, by); }
-  private warn(id: string, secs: number, trick = false): void { this.log.blows[id] = (this.log.blows[id] ?? 0) + 1; this.run.blows.warn(id, { from: this.actor, secs, hint: HINTS[id], trick }); }
+  private warn(id: string, secs: number, trick = false, lasts = 0): void { this.log.blows[id] = (this.log.blows[id] ?? 0) + 1; this.run.blows.warn(id, { from: this.actor, secs, hint: HINTS[id], trick, lasts }); }
 
   // --- being hit -------------------------------------------------------------------------
 
@@ -109,6 +109,7 @@ export class Keeper implements Him {
   }
   thrown(how: string, dmg: number, secs: number): void {
     if (this.away) return;
+    if (how === 'hand' || how === 'shears') this.run.blows.off(how);
     this.log.opens++; this.thrownBy = how; this.put(); this.long = secs; this.pack.time.give(1.6); this.hearts(4);
     if (!reducedMotion()) this.run.combat.stop = Math.max(this.run.combat.stop, 0.14);
     this.at('break'); this.at('gate', 5, 0.7); this.scatter(34); this.run.shake(0.6, 0.3); this.run.punch(0, 7);
@@ -143,6 +144,7 @@ export class Keeper implements Him {
     if (this.trick > (this.tricks ? 4 : 2) && !this.arena.hands && !this.arena.bell) { this.trick = 0; pick = f === 1 ? 'hand' : f === 2 ? 'bell' : this.tricks % 3 === 1 ? 'hand' : 'shears'; } else {
       const all: Blow[] = f === 1 ? (d < 5 ? ['swing', 'slam', 'hours'] : ['slam', 'hours']) : f === 2 ? (d < 5 ? ['swing', 'slam', 'cog', 'rush'] : ['rush', 'cog', 'slam', 'hours']) : d < 5 ? ['swing', 'slam', 'rush', 'hours'] : ['rush', 'cog', 'slam', 'hours'];
       const can = all.filter((q) => q !== this.last && !(q === 'hours' && this.arena.weights.length > 3));
+      if (!can.length) { this.n--; this.trick--; this.wait = 0.4; return; } // (nothing fits from here: he comes nearer)
       pick = can[Math.floor(Math.random() * can.length)];
     }
     this.last = pick;
@@ -158,9 +160,9 @@ export class Keeper implements Him {
     else if (b === 'rush') { this.enter('aim'); this.lane = this.signs.get(SIGN.LANE, 0, 0, 1.5, 7); this.warn('rush', 0.85 * quick); this.at('warnSweep', 0, 1, 0); }
     else {
       const t = this.pack.time; this.tricks++; t.sand = Math.max(t.sand, Math.min(t.max, b === 'hand' ? 2.4 : 3.4)); // (the glass is turned over for you)
-      if (b === 'hand') { const dir = Math.random() < 0.5 ? 1 : -1; this.sway = dir; this.arena.hand(a - dir * 1.9, dir, this.phase === 3 ? 2.7 : 3.1); this.enter('point'); this.warn('hand', HAND_WARN + 0.9, true); this.at('warnWind', 0, 1, Math.max(0, HAND_WARN - WARN_SECS.warnWind)); }
-      else if (b === 'shears') { this.arena.shears(a, 2.5); this.enter('spread'); this.warn('shears', SHEAR_WARN + 1.9, true); this.at('warnWind', -3, 1, Math.max(0, SHEAR_WARN - WARN_SECS.warnWind)); }
-      else { this.enter('toll'); this.warn('bell', 2.1, true); this.at('warnWind', -5, 1, 0); }
+      if (b === 'hand') { const dir = Math.random() < 0.5 ? 1 : -1; this.sway = dir; this.arena.hand(a - dir * 1.9, dir, this.phase === 3 ? 2.7 : 3.1); this.enter('point'); this.warn('hand', HAND_WARN + 0.9, true, 2.6); this.at('warnWind', 0, 1, Math.max(0, HAND_WARN - WARN_SECS.warnWind)); }
+      else if (b === 'shears') { this.arena.shears(a, 2.5); this.enter('spread'); this.warn('shears', SHEAR_WARN + 1.9, true, 1.4); this.at('warnWind', -3, 1, Math.max(0, SHEAR_WARN - WARN_SECS.warnWind)); }
+      else { this.enter('toll'); this.warn('bell', 3.2, true, 3); this.at('warnWind', -5, 1, 0); }
     }
   }
   /** The hours come down: where you stand, between you and him, and round about. */

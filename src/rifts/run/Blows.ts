@@ -18,6 +18,8 @@ export interface Warning {
   secs: number;
   /** no step to the side helps: it takes the rule of this rift (true of the blow from now on, however late it lands) */
   trick?: boolean;
+  /** seconds it goes on after it first lands (0.9 where nothing is said) */
+  lasts?: number;
   /** what helps, in a few words: said to whoever keeps being caught */
   hint?: Msg;
 }
@@ -62,7 +64,7 @@ export class Blows {
       const t = this.now[i];
       t.t += dt;
       if ('pos' in t.from && t.from.dead) { this.now.splice(i, 1); continue; } // (nothing comes of it any more)
-      if (t.t < t.secs + 0.9) continue;
+      if (t.t < t.secs + Math.max(0.9, t.lasts ?? 0)) continue;
       if (!t.hit) { if (t.slow) this.learnt++; this.caught.delete(t.id); }
       this.now.splice(i, 1);
     }
