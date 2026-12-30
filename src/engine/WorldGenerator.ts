@@ -15,8 +15,7 @@ import type { DoorState } from './World';
 import { LM_CELL, planLandmark, drawLandmark, type Landmark } from './Landmarks';
 import { NetherGen, type NetherBiome } from './NetherGen';
 import { drawNetherStructures } from './NetherStructures';
-import { TerrainV2, V2_LABELS } from './TerrainV2';
-import { drawWideLandmark } from './LandmarksWorld';
+import { TerrainV2, V2_LABELS, V_AUTUMN, V_CHERRY, V_HOT, V_MUSHROOM } from './TerrainV2';
 
 // Raised well above bedrock (y=0) so there's a deep stone column to mine through.
 export const SEA_LEVEL = 64;
@@ -135,6 +134,14 @@ const STYLE_DESERT: Style = {
   found: B.SANDSTONE, floor: B.SANDSTONE, wall: B.SANDSTONE, wallAlt: B.SANDSTONE, base: B.SANDSTONE, post: B.SANDSTONE,
   roof: B.SANDSTONE, ridge: B.SANDSTONE, path: B.SANDSTONE, pathAlt: B.GRAVEL, farmEdge: B.SANDSTONE, flat: true,
   accent: B.JUNGLE_LOG,
+};
+/** version-2 worlds: villages of the cherry groves and the maple woods */
+const STYLE_CHERRY: Style = {
+  ...STYLE_OAK, found: B.STONE_BRICKS, base: B.STONE_BRICKS, floor: B.CHERRY_PLANKS, wall: B.CHERRY_PLANKS, post: B.CHERRY_LOG, roof: B.ROOF_TILES, ridge: B.CHERRY_LOG,
+  path: B.ANDESITE, pathAlt: B.GRAVEL, farmEdge: B.CHERRY_LOG,
+};
+const STYLE_MAPLE: Style = {
+  ...STYLE_OAK, floor: B.MAPLE_PLANKS, wall: B.MAPLE_PLANKS, post: B.MAPLE_LOG, roof: B.ROOF_TILES, ridge: B.MAPLE_LOG, farmEdge: B.MAPLE_LOG,
 };
 
 export class WorldGenerator {
@@ -960,7 +967,7 @@ export class WorldGenerator {
         const underFrom = fillFrom - this.sUnderDepth, under = this.sUnder;
         // caves may breach dry surface (hillside entrances) but never near water;
         // big caverns stay a few blocks down so they don't swallow meadows
-        const tunnelCeil = h < SEA_LEVEL + 2 ? h - 8 : h;
+        const tunnelCeil = h < SEA_LEVEL + 2 ? h - 8 : this.v2 ? this.v2.caveRoof(wx, wz, h) : h;
         const cavernCeil = h - 7;
         // ravine: a deep open slot. Only on dry land; the floor rises toward the
         // rim (high rvFloor at the edges) so the walls step down into a canyon.
@@ -1894,7 +1901,9 @@ export class WorldGenerator {
     // the plaza needs gentle ground
     const [plo, phi] = this.groundRange(cx - 5, cz - 5, 11, 11);
     if (phi - plo > 4 || plo <= SEA_LEVEL) return null;
-    const style = b === DESERT ? STYLE_DESERT : b === TAIGA || b === SNOW ? STYLE_SPRUCE : STYLE_OAK;
+    const vr = this.v2 ? this.cV[this.slot(cx, cz)] : 0;
+    if (vr === V_HOT || vr === V_MUSHROOM) return null; // (never in version-1 worlds)
+    const style = b === DESERT ? STYLE_DESERT : b === TAIGA || b === SNOW ? STYLE_SPRUCE : vr === V_CHERRY ? STYLE_CHERRY : vr === V_AUTUMN ? STYLE_MAPLE : STYLE_OAK;
     const rnd = mulberry32((S ^ Math.imul(gx, 73856093) ^ Math.imul(gz, 19349663)) | 0);
     const v: Village = { cx, cz, style, pieces: [], roads: [], minX: cx - 5, maxX: cx + 5, minZ: cz - 5, maxZ: cz + 5 };
     const taken: number[][] = [[cx - 4, cz - 4, cx + 4, cz + 4]]; // occupied rects x0,z0,x1,z1
@@ -2368,8 +2377,9 @@ export class WorldGenerator {
       const b = this.biomeIdx(ox + 3, oz + 3);
       const [lo, hi] = this.groundRange(ox, oz, sx, sz);
       if (lo > SEA_LEVEL && hi - lo <= 4 && hi <= SEA_LEVEL + 34 && b !== SWAMP && b !== MOUNTAINS &&
-        !this.blocked(ox, oz, 12)) {
-        const st = b === DESERT ? STYLE_DESERT : b === TAIGA || b === SNOW ? STYLE_SPRUCE : STYLE_OAK;
+        !this.blocked(ox, oz, 12) && !this.v2?.wild(ox + 3, oz + 3)) {
+        const vr = this.cV[this.slot(ox + 3, oz + 3)];
+        const st = b === DESERT ? STYLE_DESERT : b === TAIGA || b === SNOW ? STYLE_SPRUCE : vr === V_CHERRY ? STYLE_CHERRY : vr === V_AUTUMN ? STYLE_MAPLE : STYLE_OAK;
         this.clearTrees(chunk, ox - 2, oz - 2, ox + sx + 1, oz + sz + 1, lo);
         this.buildHouse(chunk, { kind: 'house', x0: ox, z0: oz, sx, sz, y: Math.ceil((lo + hi) / 2), side, v: roll(0xbef1) }, st);
       }

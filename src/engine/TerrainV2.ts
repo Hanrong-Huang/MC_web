@@ -289,7 +289,7 @@ export class TerrainV2 {
       if (p === undefined) {
         const S = this.S ^ 0x6a57, cx = gx + dx, cz = gz + dz, u = hash2(S, cx, cz);
         const tall = hash2(S ^ 3, cx, cz);
-        p = u > 0.62 ? null : { x: (cx + 0.2 + hash2(S ^ 1, cx, cz) * 0.6) * PILLAR, z: (cz + 0.2 + hash2(S ^ 2, cx, cz) * 0.6) * PILLAR, r: 3.6 + tall * 3.6 + u * 3.4, h: 16 + tall * tall * 42, a: u * 40 };
+        p = u > 0.6 ? null : { x: (cx + 0.2 + hash2(S ^ 1, cx, cz) * 0.6) * PILLAR, z: (cz + 0.2 + hash2(S ^ 2, cx, cz) * 0.6) * PILLAR, r: 3.2 + tall * 2.6 + u * 5.2, h: 14 + tall * 24 + tall * tall * 26, a: u * 40 };
         if (this.pillars.size > 8192) this.pillars.clear();
         this.pillars.set(key, p);
       }
@@ -311,12 +311,12 @@ export class TerrainV2 {
     m = null;
     const S = this.S ^ 0x407a;
     if (hash2(S, gx, gz) < 0.72) {
-      const r = 8 + hash2(S ^ 1, gx, gz) * 6;
+      const r = 8.5 + hash2(S ^ 1, gx, gz) * 5.5;
       const x = Math.floor((gx + 0.5) * MOUND + (hash2(S ^ 2, gx, gz) - 0.5) * (MOUND - 2 * r - 6));
       const z = Math.floor((gz + 0.5) * MOUND + (hash2(S ^ 3, gx, gz) - 0.5) * (MOUND - 2 * r - 6));
       const ground = Math.floor(this.raw(x, z, false));
       if (this.reg.k.v === V_HOT && ground > SEA + 1 && ground < SEA + 26 && this.g.rRv === 0 && this.g.rPeak < 0.3) {
-        m = { x, z, r, n: 3 + Math.floor(hash2(S ^ 4, gx, gz) * 2), g: ground, step: hash2(S ^ 5, gx, gz) < 0.5 ? 1 : 2, a: hash2(S ^ 6, gx, gz) * 40 };
+        m = { x, z, r, n: 2 + Math.floor(hash2(S ^ 4, gx, gz) * 2), g: ground, step: hash2(S ^ 5, gx, gz) < 0.5 ? 1 : 2, a: hash2(S ^ 6, gx, gz) * 40 };
       }
     }
     if (this.mounds.size > 4096) this.mounds.clear();
@@ -327,7 +327,7 @@ export class TerrainV2 {
   private mPool = 0;
   private tier(m: Mound, wx: number, wz: number): number {
     const ex = wx - m.x, ez = wz - m.z, a = Math.atan2(ez, ex);
-    const q = Math.hypot(ex, ez) / (m.r * (1 + 0.15 * Math.sin(a * 3 + m.a) + 0.07 * Math.sin(a * 7 - m.a)));
+    const q = Math.hypot(ex, ez) / (m.r * (1 + 0.13 * Math.sin(a * 2 + m.a) + 0.07 * Math.sin(a * 5 - m.a)));
     return q < 1 ? Math.min(m.n - 1, Math.floor((1 - q) * m.n)) : -q;
   }
   /** Travertine terraces: stepped basins, each brim-full behind a thin calcite rim. */
@@ -386,6 +386,18 @@ export class TerrainV2 {
   /** Is this column under water (sea, river, lake or terrace pool)? */
   private flooded(i: number): boolean { return this.g.cH[i] < SEA || this.g.cL[i] < 0; }
 
+  /** Highest cave cell of a dry column: karst towers and spring terraces stay whole. */
+  caveRoof(wx: number, wz: number, h: number): number {
+    const v = this.g.cV[this.g.slot(wx, wz)];
+    return v === V_KARST ? SEA - 12 : v === V_HOT && this.moundGround(wx, wz) < 1.7 ? h - 9 : h;
+  }
+
+  /** Nobody builds here: terraces, karst towers, the mushroom island. */
+  wild(wx: number, wz: number): boolean {
+    const v = this.g.cV[this.g.slot(wx, wz)];
+    return v === V_HOT || v === V_KARST || v === V_MUSHROOM;
+  }
+
   // --- tint -------------------------------------------------------------------------
 
   /** Grass/foliage multiplier: a muted palette per biome, softened across borders.
@@ -414,7 +426,7 @@ export class TerrainV2 {
     const v = this.g.cV[i], b = this.g.cB[i], t = this.g.cT[i];
     if (this.g.cL[i] < 0 || v === V_REEF) return [1.15, 1, 0.38];
     if (v === V_LOTUS) return [0.95, 0.925, 0.6];
-    if (v === V_KARST) return [1.02, 0.985, 0.55];
+    if (v === V_KARST) return [1.05, 0.985, 0.46];
     if (b === SWAMP) return [0.86, 0.88, 0.5];
     if (v === V_KELP) return [0.92, 0.985, 0.74];
     if (b === SNOW || t < 0.3) return [0.8, 1, 0.98];
@@ -461,8 +473,10 @@ export class TerrainV2 {
       case V_LOTUS: set(h <= SEA && pat < 0.25 ? B.MUD : pat > 0.5 ? B.MOSS_BLOCK : B.GRASS, B.MUD); return;
       case V_HOT:
         if (g.sTop === B.GRASS || g.sTop === B.SNOW_GRASS) {
-          if (this.moundGround(wx, wz) < 1.5) set(r < 0.03 ? B.STEAM_VENT : r < 0.6 ? B.CALCITE : r < 0.75 ? B.MUD : B.GRAVEL, B.CALCITE, 3);
-          else if (pat > 0.52) set(r < 0.5 ? B.CALCITE : B.TUFF, B.CALCITE, 3);
+          const q = this.moundGround(wx, wz);
+          if (q < 1.12) set(B.CALCITE, B.CALCITE, 5);
+          else if (q < 1.42 + pat * 0.22) set(r < 0.035 ? B.STEAM_VENT : pat > 0.25 ? B.TUFF : B.CALCITE, B.CALCITE, 3);
+          else if (pat > 0.6) set(r < 0.04 ? B.STEAM_VENT : B.TUFF, B.CALCITE, 3);
           else if (pat < -0.5 && slope <= 1) set(B.MOSS_BLOCK, B.DIRT);
         }
         return;
@@ -737,11 +751,11 @@ export class TerrainV2 {
   /** Farmed-looking rows of lavender, with tulip fields in bands of colour. */
   private flowerField(wx: number, wz: number, r: number, r2: number, put: (id: number) => void): void {
     const f = this.g.flora, field = f.noise(wx * 0.0085 + 500, wz * 0.0085 - 500);
-    if (field < -0.38) { // the wild edges between fields
+    if (field < -0.6) { // the wild edges between fields
       if (r2 < 0.24) put(B.TALL_GRASS); else if (r2 < 0.3) put(B.LARGE_GRASS); else if (r2 < 0.33) put(B.POPPY); else if (r2 < 0.36) put(B.CORNFLOWER); else if (r2 < 0.4) put(B.OXEYE_DAISY);
       return;
     }
-    const tulips = f.noise(wx * 0.006 - 210, wz * 0.006 + 90) > 0.12;
+    const tulips = f.noise(wx * 0.006 - 210, wz * 0.006 + 90) > 0.2;
     const s = (tulips ? wx * 0.94 + wz * 0.34 : wx * 0.42 + wz * 0.91) + f.noise(wx * 0.016, wz * 0.016) * 5;
     const row = Math.floor(s / (tulips ? 6 : 4)), u = s - row * (tulips ? 6 : 4);
     if (u < 1) { if (r2 < 0.12) put(B.TALL_GRASS); return; } // a walkable furrow

@@ -29,7 +29,7 @@ function crown(s: TreeSink, seed: number, cx: number, cy: number, cz: number, rh
 /** Cherry: a short trunk forking into two or three rising boughs, each under a
  *  wide, low cloud of blossom with strands drooping off its rim. */
 export function cherryTree(s: TreeSink, seed: number, x: number, y: number, z: number, v: number): void {
-  const H = 4 + Math.floor(v * 2.6);
+  const H = 4 + Math.floor(v * 3.4);
   const boughs = v < 0.35 ? 2 : 3;
   const a0 = v * 6.283;
   for (let k = 0; k < boughs; k++) {
@@ -43,7 +43,7 @@ export function cherryTree(s: TreeSink, seed: number, x: number, y: number, z: n
       s.put(ex, ey - 1, ez, B.CHERRY_LOG);
     }
     const r = 2.9 + hash3(seed ^ 0xce3, x, k, z) * 0.9;
-    crown(s, seed, ex, ey + 1, ez, r, 1.75, B.CHERRY_LEAVES, 0.3);
+    crown(s, seed, ex, ey + 1, ez, r, 2.25, B.CHERRY_LEAVES, 0.4);
     // weeping strands under the rim
     const R = Math.ceil(r);
     for (let dx = -R; dx <= R; dx++) {
@@ -56,7 +56,7 @@ export function cherryTree(s: TreeSink, seed: number, x: number, y: number, z: n
       }
     }
   }
-  crown(s, seed, x, y + H + 1, z, 2.6, 1.6, B.CHERRY_LEAVES);
+  crown(s, seed, x, y + H + 1, z, 2.8, 2.6, B.CHERRY_LEAVES, 0.4);
   for (let i = 0; i < H; i++) s.put(x, y + i, z, B.CHERRY_LOG);
 }
 
