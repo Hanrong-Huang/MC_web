@@ -104,6 +104,9 @@ export class View {
     return w;
   }
 
+  /** -1 .. 1: which way along the picture the player leans on the keys. */
+  get lean(): number { return this.wish.strafe; }
+
   /** Where a blow or a throw goes: to the mouse, else to whoever is near, else ahead. */
   aim(): Vec3 | null {
     const s = this.shot, d = this.dir, p = this.run.player;

@@ -11,5 +11,5 @@ export type RiftId = typeof RIFT_IDS[number];
 
 /** English names (Chinese in i18n/zh/rifts.ts) */
 export const RIFT_NAMES: Record<RiftId, string> = {
-  city: 'The Inverted City', ink: 'Ink Landscape', clock: 'The Stopped Clocktower', giant: "The Giant's Room", patch: 'The Unfinished World',
+  city: 'The Inverted City', ink: 'The Living Scroll', clock: 'The Stopped Clocktower', giant: "The Giant's Room", patch: 'The Unfinished World',
 };

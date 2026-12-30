@@ -97,6 +97,8 @@ export class Actor {
   flash = 0;
   /** glows warm while it gets ready to strike (0..1, set by the kind; fades by itself) */
   heat = 0;
+  /** a tint over its own colours (null: none) */
+  dye: [number, number, number] | null = null;
   readonly group: THREE.Group;
   readonly joints: Joints;
   readonly meta: ModelMeta;
@@ -169,6 +171,7 @@ export class Actor {
     for (let i = 0; i < this.mats.length; i++) {
       const m = this.mats[i];
       m.color.setRGB(c + h * 1.2, c + h * 0.12, c * (1 - h * 0.5));
+      if (this.dye) { m.color.r *= this.dye[0]; m.color.g *= this.dye[1]; m.color.b *= this.dye[2]; }
       // (paint that shines keeps its own colour, only brighter)
       if (m.emissiveMap) m.emissive.copy(this.glow[i]).multiplyScalar(1.6 + e + h * 1.4); else m.emissive.copy(this.glow[i]).lerp(WHITE, e * 0.85);
     }

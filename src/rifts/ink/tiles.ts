@@ -1,0 +1,99 @@
+// The pigments of the painted scroll: azurite, malachite, ochre, cinnabar and
+// gamboge, laid on thin over ink. (Uncoloured, the shader makes ink of them:
+// what is dark here is dark there too.)
+
+import { mulberry32 } from '../../engine/Noise';
+import type { TexKit } from '../../engine/Textures';
+
+type Ctx = CanvasRenderingContext2D;
+
+export function registerInkTextures(k: TexKit, tiles: Record<string, (c: Ctx, x: number, y: number) => void>): void {
+  const { Px, pal, mixC, hex, clampI, fbm } = k;
+  type P = InstanceType<typeof Px>;
+  const tile = (name: string, make: () => P): void => { tiles[`ink_${name}`] = (c, x, y) => { c.clearRect(x, y, 16, 16); make().put(c, x, y); }; };
+  /** a soft wash over a few tones */
+  const wash = (cols: string[], seed: number, oct: [number, number, number?][], contrast = 1.5, grain = 0.25): P => {
+    const g = pal(cols), f = fbm(seed, oct, contrast), r = mulberry32(seed + 9);
+    return new Px().fill((x, y) => { const v = f(x, y) * g.length + (r() - 0.5) * grain, i = clampI(v, g.length), j = clampI(v + 1, g.length); return mixC(g[i], g[j], Math.max(0, Math.min(1, v - i)) * 0.7); });
+  };
+  /** dabs of a dry brush, leaning */
+  const dabs = (p: P, seed: number, n: number, len: number, c: string, a: number, lean = 0.5): P => {
+    const r = mulberry32(seed);
+    for (let i = 0; i < n; i++) {
+      let x = r() * 16; const y = (r() * 16) | 0, l = len * (0.6 + r() * 0.8);
+      for (let j = 0; j < l; j++) { const X = Math.floor(x) & 15, Y = (y + j) & 15; p.set(X, Y, mixC(p.get(X, Y), hex(c), a * (1 - j / l * 0.6))); x -= lean * r(); }
+    }
+    return p;
+  };
+  tile('rock', () => dabs(dabs(wash(['#5a9aa6', '#66a5a8', '#74b0a6', '#86b9a2'], 8101, [[8, 0.5], [16, 0.5]], 1.2), 8102, 8, 5, '#2f5f74', 0.34), 8103, 5, 4, '#d6d2a8', 0.26));
+  tile('rock_top', () => dabs(wash(['#3f9d84', '#55ae8e', '#6dbd97', '#8dcaa1'], 8111, [[4, 0.6], [8, 0.4]], 1.4), 8112, 9, 2, '#23705f', 0.35, 0.2));
+  tile('earth', () => {
+    const p = dabs(wash(['#b98a55', '#c69a63', '#d1a972', '#dcb985'], 8121, [[4, 0.7], [8, 0.3]], 1.4), 8122, 10, 3, '#8a5c34', 0.4), r = mulberry32(8123);
+    for (let x = 0; x < 16; x++) { const d = 3 + ((r() * 3) | 0); for (let y = 0; y < d; y++) p.set(x, y, mixC(hex('#7fae5e'), hex(y > 1 ? '#5a8f4d' : '#a2c674'), r() * 0.6)); }
+    return p;
+  });
+  tile('earth_top', () => dabs(wash(['#79a95a', '#8ab865', '#9cc673', '#aed084'], 8131, [[4, 0.6], [8, 0.4]], 1.4), 8132, 12, 2, '#578a48', 0.4, 0));
+  tile('stone', () => {
+    const p = wash(['#a9a698', '#b7b3a3', '#c4bfae', '#cfcab8'], 8141, [[4, 0.7], [8, 0.3]], 1.2);
+    for (let i = 0; i < 16; i++) { p.mul(i, 7, 0.62); p.mul(i, 15, 0.62); p.mul(i, 0, 1.08); p.mul(i, 8, 1.08); }
+    for (let i = 0; i < 7; i++) { p.mul(4, i, 0.66); p.mul(12, 8 + i, 0.66); }
+    return p;
+  });
+  tile('slate', () => {
+    const p = dabs(wash(['#3a3f52', '#444a60', '#50586e', '#5d667c'], 8151, [[2, 0.6], [8, 0.4]], 1.3), 8152, 6, 5, '#23273a', 0.5), r = mulberry32(8153);
+    for (let i = 0; i < 5; i++) p.set((r() * 16) | 0, (r() * 16) | 0, '#c9a85a');
+    return p;
+  });
+  tile('plank', () => {
+    const p = dabs(wash(['#c08a4e', '#cc9859', '#d6a566', '#dfb276'], 8161, [[2, 0.6, 8], [16, 0.4, 4]], 1.3), 8162, 8, 2, '#8f5e30', 0.4, 2);
+    for (let i = 0; i < 16; i++) for (const y of [3, 7, 11, 15]) p.mul(i, y, 0.6);
+    for (const [x, y] of [[2, 1], [10, 5], [5, 9], [13, 13]]) p.set(x, y, '#6d4522');
+    return p;
+  });
+  tile('post', () => { const p = wash(['#8e5e38', '#9b6b42', '#a8784c', '#b58758'], 8171, [[8, 0.7, 2], [16, 0.3, 4]], 1.4); for (let y = 0; y < 16; y++) { p.mul(0, y, 0.66); p.mul(15, y, 0.7); p.mul(5, y, 0.86); } return p; });
+  tile('post_top', () => new Px().fill((x, y) => { const d = Math.hypot(x - 7.5, y - 7.5); return d % 3 < 1 ? '#8a5a34' : '#c08f5c'; }));
+  tile('lacquer', () => { const p = wash(['#a8291c', '#b93221', '#c83d27', '#d44d33'], 8181, [[8, 0.6, 2], [4, 0.4]], 1.2); for (let y = 0; y < 16; y++) { p.mul(0, y, 0.68); p.mul(15, y, 0.72); p.mul(4, y, 1.1); } return p; });
+  tile('tile', () => new Px().fill((x, y) => { const u = x % 4, v = (y + (x >> 2) * 2) % 8, g = ['#1f6f66', '#2f8d7c', '#4aa98f', '#2a7d70'][u]; return v === 7 ? '#154a46' : v === 0 ? mixC(hex(g), hex('#a8dcc0'), 0.45) : g; }));
+  tile('jade', () => {
+    const p = wash(['#4f9f8e', '#62b19d', '#7ac2ac', '#96d0bb'], 8191, [[2, 0.5], [4, 0.5]], 1.4), g = '#cfa24a';
+    // a wave cut into it, gilded
+    for (let x = 0; x < 16; x++) { const w = Math.round(2.4 * Math.sin((x / 16) * Math.PI * 4)); p.set(x, 8 + w, g); p.mul(x, 9 + w, 0.62); }
+    for (let i = 0; i < 16; i++) { p.mul(i, 0, 1.15); p.mul(i, 15, 0.7); }
+    return p;
+  });
+  tile('paper', () => {
+    const p = wash(['#e6dabf', '#ebe0c8', '#f0e7d2', '#f4eddb'], 8201, [[8, 0.5], [16, 0.5]], 1.1);
+    for (let i = 0; i < 16; i++) { p.set(i, 0, '#8d6239'); p.set(0, i, '#8d6239'); p.set(i, 15, '#75502d'); p.set(15, i, '#75502d'); p.set(i, 8, '#a57a4c'); p.set(8, i, '#a57a4c'); }
+    return p;
+  });
+  tile('lantern', () => new Px().fill((x, y) => { const e = Math.abs(x - 7.5) / 7.5; if (y < 2 || y > 13) return '#7c2415'; return mixC(hex(x % 4 === 0 ? '#e0582c' : '#ff9d45'), hex('#fff0b4'), Math.max(0, 1 - e * 1.3) * (1 - Math.abs(y - 8) / 11)); }));
+  tile('lantern_top', () => new Px().fill((x, y) => { const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)); return d > 6 ? '#8a2c1a' : d > 3 ? '#c9923e' : '#5e1c10'; }));
+  tile('cloud', () => {
+    const p = wash(['#d9e6ea', '#e6eef0', '#f1f4f1', '#fbf8ee'], 8211, [[2, 0.6], [4, 0.4]], 1.4);
+    // curls, as clouds are drawn on robes and roof beams
+    for (const [cx, cy, r, s] of [[5, 6, 3.6, 0.4], [12, 12, 3, 2.6]]) for (let t = 0; t < 10; t += 0.12) { const q = r * (1 - t / 11); p.set(Math.round(cx + Math.cos(t + s) * q) & 15, Math.round(cy + Math.sin(t + s) * q) & 15, mixC(hex('#6fa8c0'), hex('#f2c9a0'), t / 12)); }
+    return p;
+  });
+  tile('vine', () => {
+    const p = new Px(), r = mulberry32(8221);
+    for (let y = 0; y < 16; y++) {
+      const x = 7 + Math.round(2.2 * Math.sin(y / 16 * Math.PI * 2)); p.set(x, y, '#3f6f38'); p.set(x + 1, y, '#5b8f47');
+      if (y % 4 === 1) { const s = y % 8 === 1 ? 1 : -1; for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) if (i + j < 5 && r() < 0.92) p.set((x + s * (i + 1) + 16) & 15, (y + j) & 15, ['#4f9a4e', '#6fb45c', '#93cc72'][(i + j) % 3]); }
+    }
+    return p;
+  });
+  tile('bamboo', () => {
+    const p = wash(['#5f9f4c', '#74b058', '#8bc168', '#a4cf7c'], 8231, [[8, 0.8, 1], [16, 0.2, 4]], 1.5);
+    for (let x = 0; x < 16; x++) { p.mul(x, 15, 0.52); p.set(x, 0, '#d8e4a4'); p.mul(x, 1, 0.8); }
+    for (let y = 0; y < 16; y++) for (const x of [0, 5, 10, 15]) p.mul(x, y, 0.72);
+    return p;
+  });
+  tile('bamboo_top', () => new Px().fill((x, y) => { const d = Math.hypot((x % 5) - 2, (y % 5) - 2); return d > 2.4 ? '#4c7f3e' : d > 1.4 ? '#c9d88e' : '#86a65c'; }));
+  const leaves = (name: string, cols: string[], seed: number, holes: number): void => tile(name, () => {
+    const p = wash(cols, seed, [[4, 0.4], [8, 0.6]], 1.8, 0.8), r = mulberry32(seed + 1);
+    for (let i = 0; i < holes; i++) { const x = (r() * 16) | 0, y = (r() * 16) | 0; p.clear(x, y); if (r() < 0.5) p.clear(x + 1, y); }
+    return p;
+  });
+  leaves('pine', ['#1f4f3c', '#2b6549', '#3a7c56', '#54966a'], 8241, 26);
+  leaves('blossom', ['#d9688a', '#e88aa4', '#f3adc0', '#fbd3dc', '#fff0f2'], 8251, 24);
+}

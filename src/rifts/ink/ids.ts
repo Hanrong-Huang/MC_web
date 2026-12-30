@@ -1,0 +1,11 @@
+// Blocks of the painted scroll (760-819). No imports: the workers and
+// Blocks.ts read this.
+
+export const K = {
+  /** blue-green mountain rock, earth with moss on it, cut stone, the dragon's ink stone */
+  ROCK: 760, EARTH: 761, STONE: 762, SLATE: 763,
+  PLANK: 764, POST: 765, LACQUER: 766, TILE: 767, JADE: 768,
+  /** burns when ink reaches it */
+  PAPER: 769,
+  LANTERN: 770, CLOUD: 771, VINE: 772, BAMBOO: 773, PINE: 774, BLOSSOM: 775,
+} as const;

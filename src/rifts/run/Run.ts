@@ -26,6 +26,7 @@ import { View } from './View';
 type Make = (run: Run) => Level;
 const LEVELS: Partial<Record<RiftId, () => Promise<Make>>> = {
   city: async () => { const { City } = await import('../city/level'); return (run) => new City(run); },
+  ink: async () => { const { Ink } = await import('../ink/level'); return (run) => new Ink(run); },
 };
 export const level = (id: RiftId): Promise<Make> => LEVELS[id]?.() ?? Promise.reject(new Error(`No rift "${id}"`));
 

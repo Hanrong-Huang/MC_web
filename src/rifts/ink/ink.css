@@ -1,0 +1,15 @@
+.ink-pot { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 20; pointer-events: none; opacity: 0; transition: opacity 0.25s; }
+.ink-pot.show { opacity: 1; }
+.ink-pot i { position: absolute; top: -8px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 0 60% 60% 60%; transform: rotate(45deg); background: rgba(250, 242, 222, 0.6); border: 1.5px solid #17161a; box-shadow: 0 0 0 1px rgba(250, 242, 222, 0.75); }
+.ink-pot i:nth-child(1) { left: -28px; } .ink-pot i:nth-child(2) { left: -14px; } .ink-pot i:nth-child(3) { left: 0; } .ink-pot i:nth-child(4) { left: 14px; } .ink-pot i:nth-child(5) { left: 28px; }
+.ink-pot i.full { background: #17161a; }
+.ink-pot.none i:first-child { background: linear-gradient(135deg, rgba(250, 242, 222, 0.6) calc(100% - var(--k, 0) * 100%), #17161a 0); }
+.ink-edge { position: absolute; inset: 0; z-index: 19; pointer-events: none; opacity: 0; background: radial-gradient(ellipse 72% 72% at 50% 46%, rgba(8, 8, 12, 0) 55%, rgba(8, 8, 12, 0.55) 82%, rgba(6, 6, 9, 0.94) 100%); }
+/* the brush on the phone's button */
+.rift-glyph.ink { width: 40%; height: 66%; background: linear-gradient(#e9c98d 0 46%, #b63320 46% 58%, #1b1a1e 58%); clip-path: polygon(38% 0, 62% 0, 62% 44%, 78% 56%, 74% 76%, 50% 100%, 26% 76%, 22% 56%, 38% 44%); transform: rotate(28deg); }
+.rift-ability.kick .rift-glyph.ink { animation: inkflick 0.35s cubic-bezier(.4, 1.4, .5, 1); }
+@keyframes inkflick { from { transform: rotate(-50deg) scale(0.9); } to { transform: rotate(28deg); } }
+/* dark words on pale paper */
+.ink-rift .rift-title { color: #221d1a; text-shadow: 0 0 10px rgba(250, 242, 222, 0.95), 0 0 3px rgba(250, 242, 222, 0.9); }
+.ink-rift .rift-aim { border-color: #221d1a; box-shadow: 0 0 0 1px rgba(250, 242, 222, 0.8); }
+.ink-rift .rift-foe { color: #221d1a; text-shadow: 0 0 6px rgba(250, 242, 222, 0.95), 0 0 2px #faf2de; }

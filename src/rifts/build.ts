@@ -65,7 +65,7 @@ const BUILDERS: Record<string, (m: RiftMap) => void> = { city: buildCity, ink: b
 /** the ones that can be walked into (one line each, so that each can be added by itself) */
 const OPEN: Record<string, boolean> = {
   city: true,
-  ink: false,
+  ink: true,
   clock: false,
   giant: false,
 };
