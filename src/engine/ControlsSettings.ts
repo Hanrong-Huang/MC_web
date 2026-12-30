@@ -24,12 +24,32 @@ export interface ControlSettings {
   autoJump: boolean;
   /** go fullscreen (and lock landscape where allowed) on the first touch in a world */
   fullscreen: boolean;
+  /** 0–1 smoothing of the touch look (0 = raw finger motion) */
+  lookSmooth: number;
+  /** 0–1 extra turn for quick flicks (0 = strictly linear) */
+  lookAccel: number;
+  /** push the stick up to the lock mark and let go: keep running */
+  sprintLock: boolean;
+  /** mirror the thumb controls: stick on the right, buttons on the left */
+  leftHanded: boolean;
+  /** show separate Attack and Use buttons that act at the crosshair */
+  actionButtons: boolean;
+  /** show the button that flips back to the item held before */
+  swapButton: boolean;
+  /** short vibrations on presses (where the browser allows it) */
+  haptics: boolean;
+  /** aim by turning the device, on top of dragging */
+  gyro: boolean;
+  /** 0.3–3 multiplier on gyro aiming (1 = the view turns as far as the device) */
+  gyroSens: number;
 }
 
 const DEFAULTS: ControlSettings = {
   mouseSens: 1, touchLook: 1,
   touchScheme: 'joystick', touchAim: 'tap', touchSize: 1, touchOpacity: 0.7,
   autoJump: true, fullscreen: true,
+  lookSmooth: 0.3, lookAccel: 0.3, sprintLock: true, leftHanded: false,
+  actionButtons: false, swapButton: true, haptics: true, gyro: false, gyroSens: 1,
 };
 
 let cached: ControlSettings | null = null;
@@ -40,6 +60,7 @@ function clamp(n: number, lo: number, hi: number): number {
 
 function sanitize(p: Partial<ControlSettings>, base: ControlSettings): ControlSettings {
   const num = (v: unknown, d: number): number => (typeof v === 'number' && isFinite(v) ? v : d);
+  const bool = (v: unknown, d: boolean): boolean => (typeof v === 'boolean' ? v : d);
   return {
     mouseSens: clamp(num(p.mouseSens, base.mouseSens), 0.5, 2),
     touchLook: clamp(num(p.touchLook, base.touchLook), 0.6, 2.2),
@@ -47,8 +68,17 @@ function sanitize(p: Partial<ControlSettings>, base: ControlSettings): ControlSe
     touchAim: p.touchAim === 'crosshair' || p.touchAim === 'tap' ? p.touchAim : base.touchAim,
     touchSize: clamp(num(p.touchSize, base.touchSize), 0.7, 1.5),
     touchOpacity: clamp(num(p.touchOpacity, base.touchOpacity), 0.25, 1),
-    autoJump: typeof p.autoJump === 'boolean' ? p.autoJump : base.autoJump,
-    fullscreen: typeof p.fullscreen === 'boolean' ? p.fullscreen : base.fullscreen,
+    autoJump: bool(p.autoJump, base.autoJump),
+    fullscreen: bool(p.fullscreen, base.fullscreen),
+    lookSmooth: clamp(num(p.lookSmooth, base.lookSmooth), 0, 1),
+    lookAccel: clamp(num(p.lookAccel, base.lookAccel), 0, 1),
+    sprintLock: bool(p.sprintLock, base.sprintLock),
+    leftHanded: bool(p.leftHanded, base.leftHanded),
+    actionButtons: bool(p.actionButtons, base.actionButtons),
+    swapButton: bool(p.swapButton, base.swapButton),
+    haptics: bool(p.haptics, base.haptics),
+    gyro: bool(p.gyro, base.gyro),
+    gyroSens: clamp(num(p.gyroSens, base.gyroSens), 0.3, 3),
   };
 }
 

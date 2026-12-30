@@ -3,7 +3,7 @@
 // events through CDP — stick, look-drag, tap-to-place at the finger, hold to
 // break, tap a mob to hit it, the context button, jump / sneak / flight, the
 // hotbar (hold to drop, "…"), inventory double-tap quick-move, chat, pause,
-// Touch Controls options (D-pad), the portrait hint, and the switch to mouse
+// the Touch options tab (D-pad), the portrait hint, and the switch to mouse
 // + keyboard and back. Asserts each step; screenshots unless NO_SHOTS=1.
 // Env: PORT (5201), SHOT_DIR (.), VW/VH (844×390).
 import { chromium } from 'playwright';
@@ -485,22 +485,20 @@ await shot('hud-hidden');
 await tapEl('.tb-showhud');
 check('the eye brings the HUD back', await until(() => !document.getElementById('app').classList.contains('hud-off')));
 
-// --- pause + options → Touch Controls → D-pad
+// --- pause + options → Touch tab → D-pad
 await tapEl('.tb-pause');
 await wait(400);
 check('pause button pauses', await g(() => window.__game.state === 'paused'));
 await shot('pause');
 await page.locator('#pause-overlay button', { hasText: 'Options' }).tap();
 await wait(300);
-await page.locator('#pause-overlay button', { hasText: 'Touch Controls' }).tap();
-await wait(300);
+check('options open on the Touch tab', await page.locator('.tab-touch.on').isVisible());
 await shot('touch-options');
-await page.locator('#pause-overlay button', { hasText: 'Movement:' }).tap();
+const dpadPick = page.locator('.touch-opts .seg-btn', { hasText: 'D-pad' });
+await dpadPick.tap();
 await wait(150);
-check('movement setting switches to D-pad', /D-pad/.test(await page.locator('#pause-overlay button', { hasText: 'Movement:' }).innerText()));
-await page.locator('#pause-overlay .touch-opts button', { hasText: 'Done' }).tap();
-await wait(200);
-await page.locator('#pause-overlay button', { hasText: 'Done' }).first().tap();
+check('movement setting switches to D-pad', (await dpadPick.getAttribute('aria-checked')) === 'true');
+await page.locator('.opt-done').tap();
 await wait(200);
 await page.locator('#pause-overlay button', { hasText: 'Back to Game' }).tap();
 await wait(400);

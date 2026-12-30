@@ -15,6 +15,8 @@ import { EntityManager } from './engine/EntityManager';
 import { AudioEngine } from './engine/Audio';
 import type { AmbientEnv } from './engine/Audio';
 import { TouchControls, isTouchDevice, touchUI, onInputMode, initInputMode, armFullscreen, needsHomeScreen } from './ui/TouchControls';
+import { TouchTutorial, tutorialSeen } from './ui/TouchTutorial';
+import { showProblem, webglProblem } from './ui/Problem';
 import { HUD, ContainerView, recordWorldMeta, readWorldMeta } from './ui/HUD';
 import { StatusHUD } from './ui/StatusHUD';
 import type { LoadColumn } from './ui/LoadingScreen';
@@ -146,6 +148,10 @@ class Game {
   private wasUnderwater = false;
   private touch: TouchControls | null = null;
   private touchVisible = false;
+  private tutorial: TouchTutorial | null = null;
+  private infoT = 0;
+  /** the browser took the graphics context away: rendering and thumbnails wait */
+  private glLost = false;
   private unsubInputMode: (() => void) | null = null;
   private ambientPT = 0;
   /** golden hearts, effect badges, attack meter, spyglass vignette */
@@ -207,7 +213,9 @@ class Game {
     // a world keeps the terrain generator it was created with; multiplayer
     // worlds are shared with every client, so they stay on version 1
     this.world = new World(seed, net ? 1 : save ? save.genV ?? 1 : GEN_VERSION);
+    this.world.viewDist = this.hud.settings.view;
     this.renderer = new Renderer(app.root, this.atlas);
+    this.watchGraphics();
     this.renderer.setViewDistance(this.world.viewDist);
     this.renderer.blockAt = (x, y, z) => this.world.getBlock(x, y, z); // outline shape
     this.input = new Input(this.renderer.canvas);
@@ -928,7 +936,7 @@ class Game {
         let seen = 0;
         try { seen = Number(localStorage.getItem('voxelcraft-homescreen-tip')) || 0; } catch { /* storage blocked */ }
         if (seen < 3) {
-          this.hud.toast('Fullscreen on iPhone: tap the ⛶ button (top left) for how');
+          this.hud.toast('Fullscreen on iPhone: tap the four-corners button (top left) for how');
           try { localStorage.setItem('voxelcraft-homescreen-tip', String(seen + 1)); } catch { /* storage blocked */ }
         }
       }
@@ -1008,7 +1016,8 @@ class Game {
     }
     if (location.hash.includes('fluidtest')) this.setupFluidTestScene();
     if (location.hash.includes('bowtest')) this.setupBowTest();
-    this.hud.toast('Click to capture the mouse');
+    if (!touchUI()) this.hud.toast('Click to capture the mouse');
+    else if (!tutorialSeen() && !/nointro|debug|test/.test(location.hash)) this.startTutorial();
     this.lastFrame = performance.now();
     this.loop(this.lastFrame);
   }
@@ -1219,6 +1228,8 @@ class Game {
         onShowHud: () => this.setHudHidden(false),
         tapAction: () => (this.player.touchTapAttacks() ? 'attack' : 'use'),
         holdAction: () => (this.player.touchHoldUses() ? 'use' : 'mine'),
+        onSwap: () => { if (this.state === 'playing') this.player.selectSlot(this.hud.previousSlot); },
+        swapItem: () => this.hud.previousItem(this.player.inventory),
       });
       this.setTouchMode(touchUI());
       this.unsubInputMode = onInputMode((on) => this.setTouchMode(on));
@@ -1239,8 +1250,40 @@ class Game {
       breaking: p.breaking ? p.breaking.progress : -1,
       context: centred ? this.entities.interactLabel(centred, p.heldId()) : null,
       multiplayer: !!this.net,
+      creative: p.mode === 'creative',
+      sprinting: p.sprinting,
     });
     if (t.mining && p.attackCharge() >= 1 && p.aimedEntity()) this.input.onMouseDown(0);
+  }
+
+  /** The first-time touch guide (or again, from the options). */
+  startTutorial(): void {
+    if (!this.touch) return;
+    this.tutorial?.end();
+    this.tutorial = new TouchTutorial(this.touch);
+  }
+
+  /** The browser can take the graphics away (a phone short of memory, a driver
+   *  reset). Pause and say so; carry on when it gives them back. */
+  private watchGraphics(): void {
+    const cv = this.renderer.canvas;
+    let clear: (() => void) | null = null;
+    cv.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault(); // or it never comes back
+      if (this.disposed) return;
+      this.glLost = true;
+      if (this.state === 'playing') this.openPause();
+      clear = showProblem(this.app.root, 'Graphics interrupted',
+        'The browser stopped the 3D view, usually because the device ran short of memory. It often comes back by itself in a moment. You can also save and reload the page.', [
+          { label: 'Save and Reload', primary: true, run: () => { void this.saveGame().finally(() => location.reload()); } },
+          { label: 'Keep Waiting', run: () => clear?.() },
+        ]);
+    });
+    cv.addEventListener('webglcontextrestored', () => {
+      this.glLost = false;
+      clear?.();
+      if (!this.disposed) this.hud.toast('Graphics are back');
+    });
   }
 
   /** F1 / pause menu "Hide HUD": the HUD and the hand go (touch keeps an eye button to undo it). */
@@ -1321,13 +1364,19 @@ class Game {
   /** Title-card extras: a small thumbnail of the current view, play time, dimension. */
   private recordWorldCard(): void {
     // a card-sized JPEG of the current view (small enough for localStorage)
-    const thumb = this.withFreshFrame((src) => {
+    const thumb = this.glLost ? null : this.withFreshFrame((src) => {
       const c = document.createElement('canvas');
       c.width = 128; c.height = 72;
       const ar = src.width / src.height, tr = 128 / 72;
       const sw = ar > tr ? src.height * tr : src.width, sh = ar > tr ? src.height : src.width / tr;
-      c.getContext('2d')!.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, 128, 72);
-      return c.toDataURL('image/jpeg', 0.72);
+      const cx = c.getContext('2d')!;
+      cx.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, 128, 72);
+      // some browsers hand back an empty frame while the page is being closed:
+      // keep the last good picture then
+      const px = cx.getImageData(0, 0, 128, 72).data;
+      let lit = false;
+      for (let i = 0; i < px.length && !lit; i += 52) lit = px[i] + px[i + 1] + px[i + 2] > 0;
+      return lit ? c.toDataURL('image/jpeg', 0.72) : null;
     });
     if (thumb) recordWorldMeta(this.slot, { thumb });
     recordWorldMeta(this.slot, {
@@ -1378,6 +1427,7 @@ class Game {
       onAdvancements: () => this.hud.toggleAdvancements(this.adv.list()),
       onScreenshot: () => this.takeScreenshot(),
       onHideHud: () => { this.resume(); this.setHudHidden(true); },
+      onTutorial: () => { this.resume(); this.startTutorial(); },
     };
   }
 
@@ -2521,10 +2571,19 @@ class Game {
           } else { out.r = c[0]; out.g = c[1]; out.b = c[2]; }
           return true;
         },
-        this.dayTime,
-        this.player.inventory.count(I.COMPASS) > 0 || this.player.mode === 'creative',
-        this.player.inventory.count(I.CLOCK) > 0 || this.player.mode === 'creative',
       );
+    }
+    // the corner chip and biome titles
+    this.infoT -= dt;
+    if (this.infoT <= 0 && this.state !== 'loading') {
+      this.infoT = 0.25;
+      const p = this.player.pos;
+      this.hud.updateInfo({
+        biome: this.world.generator.biomeLabel(Math.floor(p.x), Math.floor(p.z)),
+        dayTime: this.dayTime, day: Math.floor(this.worldDays) + 1, nether: this.world.dimension === 'nether',
+        x: p.x, y: p.y, z: p.z, yaw: this.player.yaw, compass: showMinimap,
+        clock: this.player.inventory.count(I.CLOCK) > 0 || this.player.mode === 'creative',
+      });
     }
     if (this.hud.isDebugVisible()) this.updateDebug();
 
@@ -3413,9 +3472,31 @@ class App {
       ...(Array.isArray(you.pets) ? { pets: you.pets as SaveState['pets'] } : {}),
       lastPlayed: Date.now(),
     } : null;
-    this.hud.hideMenu();
-    this.audio.setMenuMusic(false);
-    this.game = new Game(this, `mp:${w.world}`, save, save ? null : { seed: w.seed, mode: w.mode }, net);
+    this.openWorld(() => new Game(this, `mp:${w.world}`, save, save ? null : { seed: w.seed, mode: w.mode }, net), () => net.close());
+  }
+
+  /** Swap the menu for a world, or explain why the 3D view can't start and
+   *  come back to the menu (instead of leaving a black screen). */
+  private openWorld(make: () => Game, abort: () => void = () => {}): void {
+    let why = webglProblem();
+    const before = new Set(this.root.children);
+    if (!why) {
+      this.hud.hideMenu();
+      this.audio.setMenuMusic(false);
+      try { this.game = make(); return; } catch (err) {
+        console.error('Could not start the world', err);
+        why = 'Something went wrong while starting the 3D view. Your worlds are safe. Reloading the page usually fixes it.';
+      }
+    }
+    // take down whatever the half-built world had put on the page
+    for (const c of [...this.root.children]) if (!before.has(c)) c.remove();
+    abort();
+    this.hud.hideGameUI();
+    this.hud.hideLoading();
+    const clear = showProblem(this.root, 'The 3D view can’t start', why, [
+      { label: 'Back to Menu', primary: true, run: () => { clear(); void this.showMenu(); } },
+      { label: 'Reload', run: () => location.reload() },
+    ]);
   }
 
   /** Download a saved world as a portable .json file. */
@@ -3470,10 +3551,7 @@ class App {
       }
       if (!save) return;
     }
-    this.hud.hideMenu();
-    this.audio.setMenuMusic(false);
-    this.game = new Game(this, slot, save, fresh);
-    void this.game;
+    this.openWorld(() => new Game(this, slot, save, fresh));
   }
 }
 

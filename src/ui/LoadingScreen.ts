@@ -6,6 +6,7 @@
 import type { Atlas } from '../engine/Textures';
 import { B, I, def, hasDef, TINTED_TILES } from '../engine/Blocks';
 import { pixelText, scaled } from './Pixel';
+import { touchUI } from './TouchControls';
 
 /** One sampled terrain column (world units). */
 export interface LoadColumn {
@@ -50,20 +51,29 @@ const STAGES: { label: string; icon: number }[] = [
 
 const TIPS = [
   'Punch a tree to get wood, then craft planks and a crafting table.',
-  'Hold Shift while clicking a slot to quick-move the whole stack.',
-  'Hover a slot and press 1-9 to swap it with that hotbar slot.',
   'Sleep in a bed at night to skip to morning and set your spawn.',
   'Torches keep monsters from spawning nearby.',
-  'Carry a compass to see the minimap; a clock shows the time.',
-  'Right-click a wolf with a bone to tame it.',
+  'Carry a compass to see the minimap; a clock tells the time.',
+  'Give a wolf a bone to tame it.',
   'Throw a mob catcher at a hostile mob to capture it as a pet.',
-  'Double-tap W to sprint; sprinting drains hunger faster.',
-  'Press F3 for coordinates, F1 to hide the HUD, F2 for a screenshot.',
-  'The recipe book fills the crafting grid for you - just click a recipe.',
+  'Sprinting drains hunger faster.',
+  'The recipe book lays out the crafting grid for you. Green recipes are ready.',
   'Water cancels fall damage. Jump in!',
   'Build a 4x5 obsidian frame and light it to reach the Nether.',
-  'Press L to see your advancements.',
-  'Press H any time for the controls reference.',
+];
+const KEY_TIPS = [
+  'Hold Shift while clicking a slot to quick-move the whole stack.',
+  'Hover a slot and press 1-9 to swap it with that hotbar slot.',
+  'Drag a held stack over several slots to share it out.',
+  'Press F3 for coordinates, F1 to hide the HUD, F2 for a screenshot.',
+  'Press L to see your advancements, H for every key.',
+];
+const TOUCH_TIPS = [
+  'Push the stick up to the lock and let go to keep running.',
+  'Tap a stack twice to send it across, hold it to take half.',
+  'Hold a hotbar slot and let go to throw an item.',
+  'Move and resize the buttons in Settings, Touch, Edit Layout.',
+  'Hold a crafting result to make as many as you can.',
 ];
 
 const easeOutBack = (t: number): number => {
@@ -175,12 +185,13 @@ export class LoadingScreen {
       this.pctEl = el('span', 'load-pct', line);
       this.tipEl = el('div', 'load-tip', box);
       let ti = Math.floor(Math.random() * TIPS.length);
+      const tips = [...TIPS, ...(touchUI() ? TOUCH_TIPS : KEY_TIPS)];
       const setTip = (): void => {
         const tip = this.tipEl;
         if (!tip) return;
         tip.classList.remove('in');
         void tip.offsetWidth;
-        tip.textContent = `Tip: ${TIPS[ti % TIPS.length]}`;
+        tip.textContent = `Tip: ${tips[ti % tips.length]}`;
         tip.classList.add('in');
         ti++;
       };

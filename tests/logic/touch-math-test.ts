@@ -1,0 +1,130 @@
+// Touch controls without a browser: stick zones, look filter, gyro axes, the
+// button layout (defaults, moved, mirrored, on every screen size) and the
+// generated pixel font file. Bundle with esbuild and run in Node.
+import {
+  stickState, LookFilter, LOCK_REACH, attitude, gyroTurn, placeControl, dropControl, controlShown, cleanLayout,
+  ControlId, Screen, Spot, TouchLayout,
+} from '../../src/ui/touchMath';
+import { buildPixelFont } from '../../src/ui/PixelFont';
+import { textWidth } from '../../src/ui/Pixel';
+
+let failed = 0;
+const check = (name: string, ok: boolean, extra = ''): void => {
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${extra ? ` (${extra})` : ''}`);
+  if (!ok) failed++;
+};
+const near = (a: number, b: number, e = 1e-3): boolean => Math.abs(a - b) < e;
+
+// --- stick
+check('inside the dead zone nothing moves', stickState(4, -4, 50).axis === null);
+const creep = stickState(0, -14, 50).axis!;
+check('a light push creeps', creep.y > 0 && creep.y < 0.3, creep.y.toFixed(2));
+const full = stickState(0, -50, 50);
+check('the rim is full speed and sprints', near(full.axis!.y, 1) && full.sprint && !full.lock);
+check('past the rim the speed stays 1', near(Math.hypot(stickState(80, -80, 50).axis!.x, stickState(80, -80, 50).axis!.y), 1));
+check('sideways and back never sprint', !stickState(60, 0, 50).sprint && !stickState(0, 60, 50).sprint);
+check('the run lock needs a long push straight up', stickState(0, -50 * LOCK_REACH, 50).lock && !stickState(-100, -100, 50).lock && !stickState(0, -100, 50).lock);
+
+// --- look filter: whatever goes in comes out, only later
+for (const smooth of [0, 0.3, 1]) {
+  const f = new LookFilter();
+  let out = 0, frames = 0;
+  for (let i = 0; i < 10; i++) { f.push(2, 0, i * 16, 0); out += f.take(1 / 60, smooth)[0]; }
+  while (frames++ < 120) out += f.take(1 / 60, smooth)[0];
+  check(`smoothing ${smooth} loses no travel`, near(out, 20, 0.01), out.toFixed(3));
+}
+{
+  const f = new LookFilter();
+  f.push(5, 0, 0, 0);
+  check('smoothing 0 is immediate', f.take(1 / 60, 0)[0] === 5);
+  const slow = new LookFilter(), quick = new LookFilter();
+  slow.push(1, 0, 0, 1); slow.push(1, 0, 16, 1);
+  quick.push(40, 0, 0, 1); quick.push(40, 0, 16, 1);
+  check('slow drags are linear, flicks go further', near(slow.take(1, 0)[0], 2) && quick.take(1, 0)[0] > 100);
+  f.push(9, 9, 5, 0); f.clear();
+  check('clear drops what was pending', f.take(1, 0)[0] === 0);
+}
+
+// --- gyro: a phone held upright in landscape (screen turned 90°), camera at the horizon
+{
+  // landscape, facing the player: beta 0, gamma -90
+  const base = attitude(30, 0, -89), d = 2;
+  const rad = Math.PI / 180;
+  const left = gyroTurn(base, attitude(30 + d, 0, -89), 90);
+  check('turning the phone left turns the view left', left.yaw > 0.9 * d * rad && Math.abs(left.pitch) < 0.2 * d * rad, JSON.stringify(left));
+  const up = gyroTurn(base, attitude(30, 0, -89 - d), 90);
+  const down = gyroTurn(base, attitude(30, 0, -89 + d), 90);
+  check('tilting is pitch, and opposite ways differ', Math.abs(up.pitch) > 0.9 * d * rad && Math.sign(up.pitch) !== Math.sign(down.pitch) && Math.abs(up.yaw) < 0.2 * d * rad, JSON.stringify([up, down]));
+  // tilting the screen's top towards the player looks up: in portrait that is beta going up
+  const p = gyroTurn(attitude(0, 80, 0), attitude(0, 80 + d, 0), 0);
+  check('portrait: raising beta looks up', near(p.pitch, d * rad, 1e-4) && near(p.yaw, 0, 1e-4), JSON.stringify(p));
+  const same = gyroTurn(base, base, 90);
+  check('no motion, no turn', near(same.yaw, 0) && near(same.pitch, 0));
+}
+
+// --- layout
+const base = { touchSize: 1, leftHanded: false, actionButtons: false, swapButton: true, touchScheme: 'joystick' as const };
+const IDS: ControlId[] = ['stick', 'dpad', 'jump', 'sneak', 'attack', 'use', 'swap', 'ctx', 'bar'];
+const phone = (w: number, h: number, l = 0, r = 0, b = 0): Screen => ({ w, h, safe: { l, r, t: 0, b } });
+const hit = (a: Spot, b: Spot): boolean => Math.abs(a.cx - b.cx) < (a.w + b.w) / 2 - 1 && Math.abs(a.cy - b.cy) < (a.h + b.h) / 2 - 1;
+const SCREENS: [string, Screen][] = [
+  ['844×390', phone(844, 390)], ['844×390 notch', phone(844, 390, 47, 47, 21)], ['667×375', phone(667, 375)],
+  ['812×292', phone(812, 292)], ['1180×820', phone(1180, 820)], ['390×844 upright', phone(390, 844, 0, 0, 34)],
+];
+for (const [name, scr] of SCREENS) {
+  for (const set of [base, { ...base, actionButtons: true }, { ...base, leftHanded: true }, { ...base, touchScheme: 'dpad' as const, touchSize: 1.15 }]) {
+    const label = `${name}${set.actionButtons ? ' +attack/use' : ''}${set.leftHanded ? ' left-handed' : ''}${set.touchScheme === 'dpad' ? ' d-pad 115%' : ''}`;
+    const shown = IDS.filter((id) => controlShown(id, set));
+    const spots = shown.map((id) => [id, placeControl(id, scr, set, {}, id === 'bar' ? { w: 5 * 44 + 20, h: 44 } : undefined)] as const);
+    const off = spots.filter(([, p]) => p.cx - p.w / 2 < scr.safe.l || p.cx + p.w / 2 > scr.w - scr.safe.r || p.cy - p.h / 2 < 0 || p.cy + p.h / 2 > scr.h - scr.safe.b).map(([id]) => id);
+    const clash: string[] = [];
+    spots.forEach(([a, p], i) => spots.slice(i + 1).forEach(([b, q]) => { if (hit(p, q)) clash.push(`${a}×${b}`); }));
+    check(`${label}: on screen, nothing overlaps`, !off.length && !clash.length, [...off, ...clash].join(' '));
+    const small = spots.filter(([, p]) => Math.min(p.w, p.h) < 40).map(([id]) => id);
+    check(`${label}: targets are 40px or more`, !small.length, small.join(' '));
+  }
+}
+{
+  const scr = phone(844, 390);
+  const own: TouchLayout = { jump: dropControl('jump', 600, 200, 1.4, scr, false) };
+  const p = placeControl('jump', scr, base, own);
+  check('a dropped button stays where it was put', near(p.cx, 600, 1) && near(p.cy, 200, 1) && near(p.w, 72 * 1.4, 1));
+  const q = placeControl('jump', phone(844, 330), base, own);
+  check('…and keeps its distance to its corner when the bars take height', near(330 - q.cy, 390 - p.cy, 1));
+  const m = placeControl('jump', scr, { ...base, leftHanded: true }, own);
+  check('left-handed mirrors it', near(m.cx, 844 - 600, 1));
+  const back = dropControl('jump', m.cx, m.cy, 1.4, scr, true);
+  check('dropping in the mirrored layout round-trips', back.x === own.jump!.x && back.h === own.jump!.h);
+  const far = placeControl('jump', phone(400, 300), base, { jump: { h: 'l', v: 't', x: 9999, y: -50, s: 1 } });
+  check('a layout from another screen is pulled back on screen', far.cx <= 400 - 36 && far.cy >= 36);
+  check('damaged saves are ignored', Object.keys(cleanLayout({ jump: { h: 'x' }, use: 3, sneak: { h: 'l', v: 'b', x: 1, y: 2, s: 99 } })).join() === 'sneak' && cleanLayout(null) !== null);
+}
+
+// --- the font file
+{
+  const f = buildPixelFont(), v = new DataView(f.buffer);
+  const tables = new Map<string, [number, number]>();
+  for (let i = 0; i < v.getUint16(4); i++) {
+    const o = 12 + i * 16;
+    tables.set(String.fromCharCode(...f.slice(o, o + 4)), [v.getUint32(o + 8), v.getUint32(o + 12)]);
+  }
+  check('font has every required table inside the file', ['OS/2', 'cmap', 'glyf', 'head', 'hhea', 'hmtx', 'loca', 'maxp', 'name', 'post'].every((t) => {
+    const e = tables.get(t); return !!e && e[0] % 4 === 0 && e[0] + e[1] <= f.length;
+  }));
+  const [cm] = tables.get('cmap')!, sub = cm + v.getUint32(cm + 8), n = v.getUint16(sub + 6) / 2;
+  const glyphOf = (c: number): number => {
+    for (let i = 0; i < n; i++) {
+      const end = v.getUint16(sub + 14 + i * 2), start = v.getUint16(sub + 16 + n * 2 + i * 2);
+      if (c <= end) return c >= start ? (c + v.getUint16(sub + 16 + n * 4 + i * 2)) & 0xffff : 0;
+    }
+    return 0;
+  };
+  const [hm] = tables.get('hmtx')!;
+  const width = (s: string): number => [...s].reduce((w, c) => w + v.getUint16(hm + glyphOf(c.charCodeAt(0)) * 4), 0) / 128 - 1;
+  const samples = ['Voxelcraft', 'Save and Quit', '0123456789%', 'Zz(…)✕→'];
+  check('cmap and widths agree with the bitmap font', samples.every((s) => width(s) === textWidth(s)), samples.map((s) => `${width(s)}/${textWidth(s)}`).join(' '));
+  check('unknown characters fall through to the next font', glyphOf('世'.charCodeAt(0)) === 0);
+}
+
+console.log(failed ? `${failed} FAILED` : 'ALL PASSED');
+process.exit(failed ? 1 : 0);

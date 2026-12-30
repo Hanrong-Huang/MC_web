@@ -1,0 +1,234 @@
+// The arithmetic behind the touch controls, kept free of the DOM so it can be
+// tested in Node: the stick, look smoothing and acceleration, gyro aiming, and
+// where every on-screen control goes for a given screen.
+
+import type { ControlSettings } from '../engine/ControlsSettings';
+
+// --- stick ------------------------------------------------------------------------
+
+/** stick dead zone, as a fraction of its throw */
+export const DEAD = 0.16;
+/** how far (in throws) the thumb must travel up to reach the run-lock mark */
+export const LOCK_REACH = 2.5;
+
+export interface StickState {
+  /** analog strafe (right +) and forward, each -1..1; null inside the dead zone */
+  axis: { x: number; y: number } | null;
+  /** pushed to the rim, mostly forward */
+  sprint: boolean;
+  /** pushed on past the rim to the run-lock mark */
+  lock: boolean;
+}
+
+/** Thumb travel (screen px, y down) on a stick with throw `r`. */
+export function stickState(dx: number, dy: number, r: number): StickState {
+  const reach = Math.hypot(dx, dy) / r;
+  const m = Math.min(1, reach);
+  if (m < DEAD) return { axis: null, sprint: false, lock: false };
+  const k = Math.hypot(dx, dy) || 1;
+  // rescale past the dead zone so a light push still creeps
+  const s = Math.min(1, (m - DEAD) / (1 - DEAD));
+  const forward = -dy > Math.abs(dx) * 0.9;
+  return {
+    axis: { x: dx / k * s, y: -dy / k * s },
+    sprint: reach > 0.94 && forward,
+    lock: reach >= LOCK_REACH && -dy > Math.abs(dx) * 1.6,
+  };
+}
+
+// --- look -------------------------------------------------------------------------
+
+/** Turns raw finger travel into camera travel: quick flicks go a little
+ *  further, and the motion is spread over a few milliseconds so uneven touch
+ *  sampling (60 Hz fingers on a 90/120 Hz screen) doesn't judder. */
+export class LookFilter {
+  private px = 0;
+  private py = 0;
+  private t = -1;
+
+  /** `t` in ms. Returns what to apply right away when smoothing is off. */
+  push(dx: number, dy: number, t: number, accel: number): void {
+    const dt = this.t < 0 ? 16 : Math.max(4, Math.min(60, t - this.t));
+    this.t = t;
+    const speed = Math.hypot(dx, dy) / dt * 1000; // px per second
+    const gain = 1 + accel * 1.2 * Math.max(0, Math.min(1, (speed - 350) / 1600));
+    this.px += dx * gain;
+    this.py += dy * gain;
+  }
+
+  /** Camera travel for a frame of `dt` seconds; `smooth` 0 releases it all. */
+  take(dt: number, smooth: number): [number, number] {
+    if (!this.px && !this.py) return [0, 0];
+    const tau = smooth * 0.07;
+    const k = tau < 0.002 ? 1 : 1 - Math.exp(-dt / tau);
+    let x = this.px * k, y = this.py * k;
+    if (Math.hypot(this.px - x, this.py - y) < 0.05) { x = this.px; y = this.py; }
+    this.px -= x; this.py -= y;
+    return [x, y];
+  }
+
+  clear(): void { this.px = 0; this.py = 0; this.t = -1; }
+}
+
+// --- gyro -------------------------------------------------------------------------
+
+type Quat = [number, number, number, number]; // x y z w
+
+/** Device attitude from DeviceOrientation angles (degrees; intrinsic Z-X'-Y''). */
+export function attitude(alpha: number, beta: number, gamma: number): Quat {
+  const h = Math.PI / 360;
+  const [cx, cy, cz] = [Math.cos(beta * h), Math.cos(gamma * h), Math.cos(alpha * h)];
+  const [sx, sy, sz] = [Math.sin(beta * h), Math.sin(gamma * h), Math.sin(alpha * h)];
+  return [
+    sx * cy * cz - cx * sy * sz,
+    cx * sy * cz + sx * cy * sz,
+    cx * cy * sz + sx * sy * cz,
+    cx * cy * cz - sx * sy * sz,
+  ];
+}
+
+/** How far the view should turn (radians; yaw + = left, pitch + = up) between
+ *  two device attitudes, for a screen turned `angle` degrees. Working from the
+ *  attitude rather than rotation rates avoids the browsers' disagreement about
+ *  which axis is which. */
+export function gyroTurn(a: Quat, b: Quat, angle: number): { yaw: number; pitch: number } {
+  // a⁻¹·b: the turn as seen by the device itself
+  const [ax, ay, az, aw] = [-a[0], -a[1], -a[2], a[3]];
+  let x = aw * b[0] + ax * b[3] + ay * b[2] - az * b[1];
+  let y = aw * b[1] - ax * b[2] + ay * b[3] + az * b[0];
+  const z = aw * b[2] + ax * b[1] - ay * b[0] + az * b[3];
+  const w = aw * b[3] - ax * b[0] - ay * b[1] - az * b[2];
+  const s = Math.hypot(x, y, z);
+  const k = s < 1e-6 ? 2 : 2 * Math.atan2(s, Math.abs(w)) / s * Math.sign(w || 1);
+  x *= k; y *= k;
+  const c = Math.cos(angle * Math.PI / 180), n = Math.sin(angle * Math.PI / 180);
+  return { pitch: c * x - n * y, yaw: n * x + c * y };
+}
+
+// --- layout -----------------------------------------------------------------------
+
+export type ControlId = 'stick' | 'dpad' | 'jump' | 'sneak' | 'attack' | 'use' | 'swap' | 'ctx' | 'bar';
+
+/** A control the player moved: its centre as an offset from the nearest
+ *  corner (so it stays put when the browser's bars come and go) and its scale.
+ *  Saved for the right-handed layout; left-handed play mirrors it. */
+export interface Placed { h: 'l' | 'r'; v: 't' | 'b'; x: number; y: number; s: number }
+export type TouchLayout = Partial<Record<ControlId, Placed>>;
+
+export interface Screen { w: number; h: number; safe: { l: number; r: number; t: number; b: number } }
+export interface Spot { cx: number; cy: number; w: number; h: number; s: number }
+
+type LayoutSettings = Pick<ControlSettings, 'touchSize' | 'leftHanded' | 'actionButtons' | 'touchScheme' | 'swapButton'>;
+
+/** Default centre (px from the safe corner) and size of each control on a phone held sideways. */
+function defaults(id: ControlId, set: LayoutSettings): { h: 'l' | 'r'; v: 't' | 'b'; x: number; y: number; w: number; hh: number } {
+  const act = set.actionButtons;
+  switch (id) {
+    case 'stick': return { h: 'l', v: 'b', x: 82, y: 84, w: 116, hh: 116 };
+    case 'dpad': return { h: 'l', v: 'b', x: 88, y: 88, w: 144, hh: 144 };
+    case 'jump': return { h: 'r', v: 'b', x: 58, y: 72, w: 72, hh: 72 };
+    case 'sneak': return { h: 'r', v: 'b', x: 134, y: 82, w: 56, hh: 56 };
+    case 'use': return { h: 'r', v: 'b', x: 58, y: 152, w: 64, hh: 64 };
+    case 'attack': return { h: 'r', v: 'b', x: 134, y: 150, w: 64, hh: 64 };
+    case 'swap': return act ? { h: 'r', v: 'b', x: 204, y: 124, w: 46, hh: 46 } : { h: 'r', v: 'b', x: 134, y: 142, w: 46, hh: 46 };
+    case 'ctx': return act ? { h: 'r', v: 'b', x: 164, y: 214, w: 100, hh: 44 } : { h: 'r', v: 'b', x: 62, y: 138, w: 92, hh: 44 };
+    case 'bar': return { h: 'l', v: 't', x: 118, y: 28, w: 220, hh: 44 };
+  }
+}
+
+/** Is a control on screen with these settings? */
+export function controlShown(id: ControlId, set: LayoutSettings): boolean {
+  if (id === 'stick') return set.touchScheme === 'joystick';
+  if (id === 'dpad') return set.touchScheme === 'dpad';
+  if (id === 'attack' || id === 'use') return set.actionButtons;
+  if (id === 'swap') return set.swapButton;
+  return true;
+}
+
+/** Where a control's centre goes and how big it is, clamped to the screen. */
+export function placeControl(id: ControlId, scr: Screen, set: LayoutSettings, layout: TouchLayout, size?: { w: number; h: number }): Spot {
+  const d = defaults(id, set);
+  const own = layout[id];
+  // tablets get bigger buttons, spaced to match; the Button Size option scales both
+  const base = (Math.min(scr.w, scr.h) >= 600 ? 1.2 : 1) * (id === 'bar' ? 1 : set.touchSize);
+  const s = (own?.s ?? 1) * (id === 'bar' ? set.touchSize : 1);
+  const w = (size?.w ?? d.w * (id === 'bar' ? 1 : base)) * s, h = (size?.h ?? d.hh * (id === 'bar' ? 1 : base)) * s;
+  // held upright, the hotbar spans the bottom: lift the thumb controls over it
+  const lift = scr.h > scr.w && (own?.v ?? d.v) === 'b' && !own ? 84 : 0;
+  // on the narrowest phones the second column tucks in, clear of the hunger bar
+  const tuck = scr.w < 700 && (id === 'sneak' || id === 'attack' || (id === 'swap' && set.actionButtons)) ? 11 : 0;
+  const a = own ?? { h: d.h, v: d.v, x: (d.x - tuck) * base, y: d.y * base };
+  let cx = a.h === 'l' ? scr.safe.l + a.x : scr.w - scr.safe.r - a.x;
+  let cy = a.v === 't' ? scr.safe.t + a.y : scr.h - scr.safe.b - a.y - lift;
+  // the toolbar and the mob button hug their edge whatever their width
+  if (!own && id === 'bar') { cx = scr.safe.l + 8 + w / 2; cy = scr.safe.t + 6 + h / 2; }
+  if (!own && id === 'ctx') cx = scr.w - scr.safe.r - (set.actionButtons ? 112 * base : 16) - w / 2;
+  if (set.leftHanded && id !== 'bar') cx = scr.w - cx + (scr.safe.l - scr.safe.r);
+  cx = Math.max(scr.safe.l + w / 2 + 2, Math.min(scr.w - scr.safe.r - w / 2 - 2, cx));
+  cy = Math.max(scr.safe.t + h / 2 + 2, Math.min(scr.h - scr.safe.b - h / 2 - 2, cy));
+  return { cx, cy, w, h, s };
+}
+
+/** Record a control dropped with its centre at (cx, cy). */
+export function dropControl(id: ControlId, cx: number, cy: number, s: number, scr: Screen, leftHanded: boolean): Placed {
+  if (leftHanded && id !== 'bar') cx = scr.w - cx + (scr.safe.l - scr.safe.r);
+  const h = cx < scr.w / 2 ? 'l' : 'r', v = cy < scr.h / 2 ? 't' : 'b';
+  return {
+    h, v, s: Math.max(0.6, Math.min(1.8, s)),
+    x: Math.round(h === 'l' ? cx - scr.safe.l : scr.w - scr.safe.r - cx),
+    y: Math.round(v === 't' ? cy - scr.safe.t : scr.h - scr.safe.b - cy),
+  };
+}
+
+const LAYOUT_KEY = 'voxelcraft-touch-layout';
+const IDS: ControlId[] = ['stick', 'dpad', 'jump', 'sneak', 'attack', 'use', 'swap', 'ctx', 'bar'];
+let cached: TouchLayout | null = null;
+const listeners = new Set<() => void>();
+
+/** Keep only well-formed entries (the file could be hand-edited or from a newer version). */
+export function cleanLayout(raw: unknown): TouchLayout {
+  const out: TouchLayout = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const id of IDS) {
+    const p = (raw as Record<string, Partial<Placed> | undefined>)[id];
+    if (!p || (p.h !== 'l' && p.h !== 'r') || (p.v !== 't' && p.v !== 'b')) continue;
+    if (![p.x, p.y, p.s].every((n) => typeof n === 'number' && isFinite(n))) continue;
+    out[id] = { h: p.h, v: p.v, x: p.x!, y: p.y!, s: Math.max(0.6, Math.min(1.8, p.s!)) };
+  }
+  return out;
+}
+
+export function getTouchLayout(): TouchLayout {
+  if (!cached) {
+    try { cached = cleanLayout(JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '{}')); } catch { cached = {}; }
+  }
+  return cached;
+}
+
+export function setTouchLayout(l: TouchLayout): void {
+  cached = cleanLayout(l);
+  try {
+    if (Object.keys(cached).length) localStorage.setItem(LAYOUT_KEY, JSON.stringify(cached));
+    else localStorage.removeItem(LAYOUT_KEY);
+  } catch { /* storage blocked */ }
+  for (const fn of [...listeners]) fn();
+}
+
+export function onTouchLayout(fn: () => void): () => void { listeners.add(fn); return () => { listeners.delete(fn); }; }
+
+let probe: HTMLElement | null = null;
+/** The screen and its safe area (notch, home bar), read through CSS env(). */
+export function readScreen(): Screen {
+  if (!probe) {
+    probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;width:0;height:0;' +
+      'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+    document.body.appendChild(probe);
+  }
+  const c = getComputedStyle(probe);
+  const n = (v: string): number => parseFloat(v) || 0;
+  return {
+    w: window.innerWidth, h: window.innerHeight,
+    safe: { l: n(c.paddingLeft), r: n(c.paddingRight), t: n(c.paddingTop), b: n(c.paddingBottom) },
+  };
+}

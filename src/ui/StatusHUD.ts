@@ -167,7 +167,7 @@ export class StatusHUD {
   private fireRedrawAt = 0;
   private lastAbsorbKey = '';
   private absorbFrames = 0;
-  private lastEffectsKey = '';
+  private rows = new Map<EffectId, { el: HTMLDivElement; name: HTMLSpanElement; time: HTMLSpanElement; bar: HTMLElement; key: string }>();
   private iconCache = new Map<string, HTMLCanvasElement>();
 
   constructor(root: HTMLElement) {
@@ -180,22 +180,12 @@ export class StatusHUD {
 
     this.effectsEl = document.createElement('div');
     this.effectsEl.id = 'effect-list';
-    Object.assign(this.effectsEl.style, {
-      position: 'absolute', left: '10px', top: '10px', zIndex: '12',
-      display: 'flex', flexDirection: 'column', gap: '4px', pointerEvents: 'none',
-    });
     root.appendChild(this.effectsEl);
 
     // attack recharge meter: a thin bar under the crosshair, vanilla-style
     this.attackEl = document.createElement('div');
     this.attackEl.id = 'attack-meter';
-    Object.assign(this.attackEl.style, {
-      position: 'absolute', left: '50%', top: 'calc(50% + 14px)', width: '18px', height: '4px',
-      transform: 'translateX(-50%)', background: 'rgba(0,0,0,0.55)', border: '1px solid rgba(0,0,0,0.7)',
-      pointerEvents: 'none', zIndex: '6', display: 'none',
-    });
     this.attackFill = document.createElement('div');
-    Object.assign(this.attackFill.style, { height: '100%', width: '0%', background: '#e8e8e8' });
     this.attackEl.appendChild(this.attackFill);
     root.appendChild(this.attackEl);
 
@@ -263,37 +253,38 @@ export class StatusHUD {
 
     // --- effect badges ---------------------------------------------------------
     const effects = show && v.survival ? v.effects : [];
-    const eKey = effects.map((e) => `${e.id}${e.amp}:${Math.ceil(e.t)}`).join(',');
-    if (eKey !== this.lastEffectsKey) {
-      this.lastEffectsKey = eKey;
-      this.effectsEl.innerHTML = '';
-      for (const e of effects) {
+    for (const [id, r] of this.rows) {
+      if (!effects.some((e) => e.id === id)) { r.el.remove(); this.rows.delete(id); }
+    }
+    for (const e of effects) {
+      let r = this.rows.get(e.id);
+      if (!r) {
         const row = document.createElement('div');
-        Object.assign(row.style, {
-          display: 'flex', alignItems: 'center', gap: '6px', padding: '3px 8px 3px 4px',
-          background: 'rgba(16,14,20,0.62)', border: `1px solid ${EFFECT_COLORS[e.id]}`,
-          boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.06)',
-          // the last few seconds blink, like vanilla's expiring icon
-          opacity: e.t < 5 && Math.ceil(e.t * 2) % 2 === 0 ? '0.55' : '1',
-        });
+        row.className = 'effect-row';
+        row.style.setProperty('--ec', EFFECT_COLORS[e.id]);
         const [ic, ictx] = canvas(7, 7);
         ictx.drawImage(this.icon(e.id), 0, 0);
-        Object.assign(ic.style, { width: '21px', height: '21px', imageRendering: 'pixelated' });
-        row.appendChild(ic);
+        ic.className = 'pix';
         const txt = document.createElement('div');
-        Object.assign(txt.style, {
-          display: 'flex', flexDirection: 'column', lineHeight: '1.15',
-          fontSize: '10px', color: '#fff', textShadow: '1px 1px 0 rgba(0,0,0,0.85)',
-        });
-        const name = document.createElement('span');
-        name.textContent = EFFECT_NAMES[e.id] + (ROMAN[e.amp] ?? ` ${e.amp + 1}`);
-        const time = document.createElement('span');
-        time.textContent = fmtTime(e.t);
-        time.style.color = '#bdb8c8';
+        txt.className = 'effect-text';
+        const name = document.createElement('span'), time = document.createElement('span');
+        time.className = 'effect-time';
+        const track = document.createElement('div'); track.className = 'effect-bar';
+        const bar = document.createElement('i'); track.appendChild(bar);
         txt.append(name, time);
-        row.appendChild(txt);
+        row.append(ic, txt, track);
         this.effectsEl.appendChild(row);
+        r = { el: row, name, time, bar, key: '' };
+        this.rows.set(e.id, r);
       }
+      const key = `${e.amp}:${Math.ceil(e.t)}`;
+      if (key === r.key) continue;
+      r.key = key;
+      r.name.textContent = EFFECT_NAMES[e.id] + (ROMAN[e.amp] ?? ` ${e.amp + 1}`);
+      r.time.textContent = fmtTime(e.t);
+      r.bar.style.width = `${Math.round(Math.max(0, Math.min(1, e.total > 0 ? e.t / e.total : 1)) * 100)}%`;
+      // the last few seconds blink, like vanilla's expiring icon
+      r.el.classList.toggle('ending', e.t < 6);
     }
 
     // --- attack meter ----------------------------------------------------------

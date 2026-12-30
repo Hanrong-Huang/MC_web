@@ -77,7 +77,8 @@ async function join(name) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: ${m.text()}`); });
   page.on('pageerror', (e) => errors.push(`${name} PAGEERROR: ${e.message}`));
   await page.goto(PAGE, { timeout: 180000 });
-  await page.waitForSelector('#mp-name', { timeout: 120000 });
+  await page.waitForSelector('#mp-name', { timeout: 120000, state: 'attached' });
+  await page.locator('.nav-mp').click();
   await page.fill('#mp-address', ADDRESS);
   await page.fill('#mp-name', name);
   await page.locator('.mp-card .join-btn').click();
