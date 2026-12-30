@@ -12,6 +12,7 @@ export type Shelter = 'open' | 'leaves' | 'roof' | 'deep';
 
 export abstract class Beds extends Wildlife {
   protected beds = new Map<string, Bed>();
+  private sweptAt = 0;
   protected gust = 0.5;        // shared wind-gust signal (random walk): drives wind, leaves, bamboo
 
   // ---- beds: long-lived loops glided toward a level --------------------------
@@ -84,6 +85,7 @@ export abstract class Beds extends Wildlife {
 
   /** Beds that have sat silent for a while are torn down to save CPU. */
   protected reapBeds(now: number): void {
+    if (now - this.sweptAt > 5) { this.sweptAt = now; this.sweep(now); }
     for (const [k, b] of this.beds) if (b.quiet && now - b.quiet > 6) this.bedStop(k, 0.3);
   }
 

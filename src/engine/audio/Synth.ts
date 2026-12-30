@@ -8,7 +8,7 @@
 
 export type Pool = 'sfx' | 'amb' | 'music';
 /** One live sound: an output gain, its helper nodes, and a count of running sources. */
-export interface Ev { t: number; out: GainNode; nodes: AudioNode[]; live: number; pool: Pool; srcs?: AudioScheduledSourceNode[]; to?: AudioNode; done?: boolean }
+export interface Ev { t: number; out: GainNode; nodes: AudioNode[]; live: number; pool: Pool; srcs: AudioScheduledSourceNode[]; to: AudioNode; until: number; done?: boolean }
 
 
 const CAP: Record<Pool, number> = { sfx: 36, amb: 20, music: 80 };
@@ -129,11 +129,11 @@ export abstract class Synth {
     const ctx = this.ctx;
     const bus = o.to ?? (pool === 'sfx' ? this.sfx : pool === 'amb' ? this.amb : this.musicBus);
     if (!ctx || !bus || vol <= 0.0003) return null;
-    if (this.live[pool] >= CAP[pool]) return null;
+    if (this.live[pool] >= CAP[pool]) { this.sweep(ctx.currentTime); if (this.live[pool] >= CAP[pool]) return null; }
     const out = ctx.createGain();
     out.gain.value = vol;
-    const e: Ev = { t: o.at ?? ctx.currentTime + 0.005, out, nodes: [], live: 0, pool };
-    if (pool === 'music') { e.srcs = []; e.to = bus; this.sounding.add(e); }
+    const e: Ev = { t: o.at ?? ctx.currentTime + 0.005, out, nodes: [], live: 0, pool, srcs: [], to: bus, until: 0 };
+    this.sounding.add(e);
     let tail: AudioNode = out;
     if (o.lp) {
       // distance: air and leaves eat the highs
@@ -158,7 +158,8 @@ export abstract class Synth {
   /** Start a source inside an event; the event tears itself down after the last one ends. */
   protected run(e: Ev, src: AudioScheduledSourceNode, start: number, stop: number, offset?: number): void {
     e.live++;
-    e.srcs?.push(src);
+    e.srcs.push(src);
+    e.until = Math.max(e.until, stop);
     src.onended = () => {
       src.disconnect();
       if (--e.live <= 0) this.close(e);
@@ -175,6 +176,7 @@ export abstract class Synth {
     for (const n of e.nodes) n.disconnect();
     e.out.disconnect();
     e.nodes.length = 0;
+    e.srcs.length = 0;
     this.live[e.pool] = Math.max(0, this.live[e.pool] - 1);
   }
 
@@ -184,11 +186,21 @@ export abstract class Synth {
   protected release(to: AudioNode): void {
     for (const e of [...this.sounding]) {
       if (e.to !== to) continue;
-      for (const s of e.srcs ?? []) { s.onended = null; try { s.stop(); } catch { /* not started */ } s.disconnect(); }
+      for (const s of e.srcs) { s.onended = null; try { s.stop(); } catch { /* not started */ } s.disconnect(); }
       this.close(e);
     }
   }
   private sounding = new Set<Ev>();
+
+  /** Close events whose last source should have stopped a while ago but never
+   *  said so: a lost 'ended' must not cost a place in the voice cap for good. */
+  protected sweep(now: number): void {
+    for (const e of [...this.sounding]) {
+      if (!e.until || now < e.until + 1) continue;
+      for (const s of e.srcs) { s.onended = null; s.disconnect(); }
+      this.close(e);
+    }
+  }
 
   /** Release an event that ended up with no sources. */
   protected seal(e: Ev | null): void { if (e && e.live === 0) this.close(e); }
