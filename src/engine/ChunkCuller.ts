@@ -23,6 +23,8 @@ interface Entry {
   /** the frame it came in: drawn once wherever it is, so its buffers go to the
    *  GPU now and not all at once when you turn round */
   fresh: boolean;
+  /** when it has faded in (ms): until then you see through it */
+  solidAt: number;
 }
 
 /** what a chunk mesh carries for the culler */
@@ -44,6 +46,8 @@ export class ChunkCuller {
   private map = new Map<string, Entry>();
   private dirty = true;
   private lookedAt = -1e9;
+  /** when the next chunk is done fading in */
+  private solidNext = Infinity;
   private camCx = NaN; private camCz = NaN; private camS = NaN;
   private entered = new Uint8Array(SIDE * SIDE * LEVELS);
   private seen = new Uint8Array(SIDE * SIDE * LEVELS);
@@ -52,13 +56,13 @@ export class ChunkCuller {
   private pm = new THREE.Matrix4();
   private box = new THREE.Box3();
 
-  set(key: string, cx: number, cz: number, meshes: THREE.Mesh[], graph: Uint8Array | null): void {
+  set(key: string, cx: number, cz: number, meshes: THREE.Mesh[], graph: Uint8Array | null, solidAt = 0): void {
     const old = this.map.get(key);
     // the same openings as before (most edits): what is seen stays the same
     const same = !!old && !!old.graph && !!graph && old.graph.every((v, i) => v === graph[i]);
     // an edit may have opened a wall: look again this very frame
     if (old && !same) this.lookedAt = -1e9;
-    const e: Entry = { cx, cz, graph, meshes, lo: same ? old.lo : 0, hi: same ? old.hi : SECTIONS - 1, mask: same ? old.mask : -1, fresh: true };
+    const e: Entry = { cx, cz, graph, meshes, lo: same ? old.lo : 0, hi: same ? old.hi : SECTIONS - 1, mask: same ? old.mask : -1, fresh: true, solidAt };
     this.map.set(key, e);
     this.range(e);
     if (!same) this.dirty = true;
@@ -83,6 +87,7 @@ export class ChunkCuller {
     const s = Math.max(0, Math.min(SECTIONS, Math.floor(p.y / 16)));
     // (while chunks stream in, new ones count as seen whole until the next look)
     const now = performance.now();
+    if (now > this.solidNext) this.dirty = true;
     if ((this.dirty && now - this.lookedAt > 120) || cx !== this.camCx || cz !== this.camCz || s !== this.camS) {
       this.lookedAt = now;
       this.camCx = cx; this.camCz = cz; this.camS = s;
@@ -141,6 +146,9 @@ export class ChunkCuller {
       for (const e of this.map.values()) { e.lo = 0; e.hi = SECTIONS - 1; e.mask = -1; this.range(e); }
       return;
     }
+    const now = performance.now();
+    this.solidNext = Infinity;
+    for (const e of this.map.values()) if (e.solidAt > now && e.solidAt < this.solidNext) this.solidNext = e.solidAt;
     seen.fill(0);
     const s0 = this.camS;
     for (let o = 0; o < 8; o++) {
@@ -153,13 +161,13 @@ export class ChunkCuller {
       for (let iz = 0; iz <= reach; iz++) {
         for (let ix = 0; ix <= reach; ix++) {
           const col = (MID + sz * iz) * SIDE + MID + sx * ix;
-          const g = cols[col]?.graph;
+          const c = cols[col], g = c && c.solidAt <= now ? c.graph : null;
           for (let s = s0; s >= 0 && s < LEVELS; s += sy) {
             const i = col * LEVELS + s;
             const m = entered[i];
             if (m === 0) continue;
             seen[i] = 1;
-            let out = 63; // above the world, or a chunk without a mesh yet: open
+            let out = 63; // above the world, or a chunk not (quite) there yet: open
             if (g && s < SECTIONS && m !== HERE) {
               out = 0;
               const b = s * 6;

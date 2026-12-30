@@ -1279,7 +1279,8 @@ export class Renderer {
       this.updateChunkFades(0);
     }
     this.chunkMeshes.set(key, list);
-    this.culler.set(key, cx, cz, list, geo.graph ?? null);
+    const from = list[0]?.userData.fadeStart as number | undefined;
+    this.culler.set(key, cx, cz, list, geo.graph ?? null, list[0] && this.fading.has(list[0]) ? from! + Renderer.FADE_TIME * 1000 : 0);
   }
 
   private makeChunkMesh(geo: THREE.BufferGeometry, mat: THREE.ShaderMaterial, cx: number, cz: number, fade: boolean): THREE.Mesh {
