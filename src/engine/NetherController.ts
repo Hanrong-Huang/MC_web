@@ -163,7 +163,7 @@ export class NetherController {
   /** Where the Portal Compass points: the remembered portal nearest you in this dimension. */
   private compassTarget(): { x: number; z: number } | null {
     const { world, player } = this.host;
-    const list = this.portals[world.dimension as Dim];
+    const list = this.portals[world.dimension as Dim] ?? []; // (none in a rift)
     const r = nearestRec(list, player.pos.x, player.pos.y, player.pos.z, 1e6);
     if (!r) return null;
     const [ax, az] = r.axis === 'x' ? [1, 0] : [0, 1];

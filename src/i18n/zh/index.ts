@@ -3,6 +3,7 @@ import ui from './ui';
 import things from './things';
 import play from './play';
 import net from './net';
+import rifts from './rifts';
 
-const zh: Record<string, string> = { ...things, ...play, ...net, ...ui };
+const zh: Record<string, string> = { ...things, ...play, ...net, ...rifts, ...ui };
 export default zh;
