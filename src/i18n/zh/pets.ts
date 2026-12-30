@@ -32,6 +32,7 @@ const pets: Record<string, string> = {
   '{mob} can take its last form. See the pet page.': '{mob}可以进化成最后的形态了，去宠物页看看。',
   '{mob} grew into a {form}!': '{mob}进化成了{form}！',
   '{mob} {n}': '{mob} {n}级', '{mob}': '{mob}',
+  'It flies where you look. Jump to climb, sneak to get off.': '它朝你看的方向飞。跳跃升高，潜行下来。',
   'It is out of breath and comes down to land.': '它飞累了，要落地歇一下。',
   'It has to catch its breath: {n} s': '它还没缓过来：{n} 秒',
   'Look at the rock it should blast.': '看着想炸开的石头再点它。',
