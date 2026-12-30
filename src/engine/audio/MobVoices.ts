@@ -1,12 +1,12 @@
 // Mob voices: formant synthesis tuned per creature (idle, hurt, death).
 
-import { Instruments } from './Instruments';
+import { Critters } from './Critters';
 import { Ev, chance, rand } from './Synth';
 
 /** Mob vocalisation kind. */
 export type MobVoice = 'idle' | 'hurt' | 'death';
 
-export abstract class MobVoices extends Instruments {
+export abstract class MobVoices extends Critters {
   // ==========================================================================
   // mob voices
   // ==========================================================================
@@ -89,8 +89,8 @@ export abstract class MobVoices extends Instruments {
         let at = 0;
         for (let i = 0; i < n; i++) {
           const f = rand(1100, 2200) * p * (death ? 1 - i / (n * 2) : 1);
-          this.nz(e, { at, dur: 0.03, vol: 0.4, type: 'bandpass', f, q: 9 });
-          this.tn(e, { at, dur: 0.035, f: f * 0.5, f1: f * 0.45, vol: 0.06, type: 'triangle' });
+          this.nz(e, { at, dur: 0.03, vol: 0.85, type: 'bandpass', f, q: 9 });
+          this.tn(e, { at, dur: 0.045, f: f * 0.5, f1: f * 0.45, vol: 0.13, type: 'triangle', attack: 0.002 });
           at += rand(0.035, 0.07) * (death ? 1.3 : 1);
         }
         if (!hurt) this.nz(e, { at: 0.05, dur: 0.5, vol: 0.06, color: 'pink', type: 'bandpass', f: 1000, q: 1.5, attack: 0.15 });
@@ -334,8 +334,8 @@ export abstract class MobVoices extends Instruments {
         let at = 0;
         for (let i = 0; i < n; i++) {
           const f = rand(650, 1300) * p * (death ? 1 - i / (n * 2) : 1);
-          this.nz(e, { at, dur: 0.04, vol: 0.38, type: 'bandpass', f, q: 7 });
-          this.tn(e, { at, dur: 0.05, f: f * 0.4, f1: f * 0.35, vol: 0.06, type: 'triangle' });
+          this.nz(e, { at, dur: 0.04, vol: 0.75, type: 'bandpass', f, q: 7 });
+          this.tn(e, { at, dur: 0.06, f: f * 0.4, f1: f * 0.35, vol: 0.14, type: 'triangle', attack: 0.002 });
           at += rand(0.05, 0.09) * (death ? 1.3 : 1);
         }
         this.vox(e, { dur: 0.5 * dl, vol: 0.08, pitch: [70 * p, 64 * p], formants: [[[400], 4, 1]], rough: [30, 90], breath: 0.3 });
@@ -350,6 +350,7 @@ export abstract class MobVoices extends Instruments {
         this.bubbles(e, death ? 5 : 2, 0.3, 0.04);
         break;
       }
+      default: this.critterVoice(e, kind, hurt, death, p, dl); // (an unknown name is silent)
     }
   }
 

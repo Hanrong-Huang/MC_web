@@ -18,7 +18,7 @@ export type SfxName =
   | 'jump' | 'death' | 'drink' | 'ignite' | 'bell' | 'crackle'
   | 'orbThrow' | 'orbOpen' | 'orbWobble' | 'orbClick' | 'orbRelease' | 'orbRecall'
   | 'portalTravel' | 'portalLight' | 'portalFizz' | 'anchorCharge' | 'anchorSet' | 'anchorDeplete'
-  | 'fireCharge' | 'smith';
+  | 'fireCharge' | 'smith' | 'paddle';
 
 
 /** Footstep gait: sprinting lands harder and brighter, sneaking barely scuffs. */
@@ -48,7 +48,7 @@ const SAMPLED: ReadonlySet<Inst> = new Set<Inst>(['piano', 'harp', 'flute', 'cel
 export const SFX_GAIN: Partial<Record<SfxName, number>> = {
   pop: 4.5, hit: 1.7, click: 3.5, select: 5, fail: 0.7, plateOn: 1.4, plateOff: 1.4, bow: 1.9,
   snap: 1.8, arrowHit: 1.8, hoof: 1.2, doorOpen: 0.6, doorClose: 0.4, ironDoorOpen: 0.6, ironDoorClose: 0.4, chestClose: 0.35, mount: 0.35,
-  submerge: 1.6, emerge: 1.6, splash: 0.6, whoosh: 1.6, lavaPop: 3, bubble: 5, hurt: 1.6,
+  submerge: 1.6, emerge: 1.6, splash: 0.6, paddle: 0.45, whoosh: 1.6, lavaPop: 3, bubble: 5, hurt: 1.6,
   thunder: 0.8, jump: 1.6, drink: 1.4, ignite: 1.2, bell: 0.9, crackle: 1.6,
 };
 // material trims: [break/place/hit, step] — evens out how loud each texture reads
@@ -81,16 +81,16 @@ export abstract class Foley extends MobVoices {
   private matOf(cls: SoundClass, n: string): Mat {
     if (/amethyst|crystal|geode/.test(n)) return 'amethyst';
     if (/bamboo/.test(n)) return 'bamboo';
-    if (/^(dirt|farmland|grass_path|podzol|rooted)/.test(n)) return 'dirt';
+    if (/^(dirt|farmland|grass_path|podzol|rooted|mycelium)/.test(n)) return 'dirt';
     if (/mud|clay|peat|silt/.test(n)) return 'mud';
     if (n === 'gravel' || /coral_block|cobbled_shell/.test(n)) return 'gravel';
     if (/^snow|powder_snow/.test(n)) return 'snow';
-    if (/leaves|leaf_litter|petals/.test(n)) return 'leaves';
-    if (/moss|wool|carpet|cactus|^bed|cake|sponge/.test(n)) return 'wool';
+    if (/leaves|leaf_litter|petals|hay_/.test(n)) return 'leaves';
+    if (/moss|wool|carpet|paper_lantern|cactus|^bed|cake|sponge/.test(n)) return 'wool';
     if (/mushroom_(block|stem)|_cap$|shroomlight|wart_block/.test(n)) return 'fungus';
-    if (/ice$|^ice/.test(n)) return 'ice';
+    if (/(^|_)ice$/.test(n)) return 'ice';
     if (n === 'glass_pane') return 'glass';
-    if (/^(anvil|lantern|soul_lantern|iron_|gold_block|diamond_block|emerald_block|netherite_block|chain|copper)/.test(n)) return 'metal';
+    if (/^(anvil|lantern|soul_lantern|iron_|gold_block|diamond_block|emerald_block|netherite_block|chain|copper_block)/.test(n)) return 'metal';
     if (/netherrack|nether_quartz|^magma|nether_bricks|nylium|nether_gold/.test(n)) return 'nether';
     if (/^soul_(sand|soil)/.test(n)) return 'soul';
     if (cls === 'grass' && n !== 'grass_block' && n !== 'tnt') return 'plant';
@@ -408,7 +408,9 @@ export abstract class Foley extends MobVoices {
     const e = this.open('sfx', (SFX_GAIN[name] ?? 1) * clamp(vol, 0, 1.5));
     if (!e) return;
     this.level = clamp(vol, 0, 1);
-    this.buildSfx(e, name);
+    // a very quiet splash is an oar or a wading leg, not a body going in
+    if (name === 'splash' && vol < 0.25) e.out.gain.value *= 3.4;
+    this.buildSfx(e, name === 'splash' && vol < 0.25 ? 'paddle' : name);
     this.seal(e);
   }
 
@@ -655,6 +657,15 @@ export abstract class Foley extends MobVoices {
         }
         this.tn(e, { at: 0.1, dur: 3.2, f: 46, f1: 29, vol: 0.28, attack: 0.5 });
         this.duck(0.35 * this.level, 1.6, 3.5);
+        break;
+      }
+      case 'paddle': {
+        // an oar: the blade bites, the water folds round it, drips off the return
+        const p = [0.88, 1, 1.12][this.turn('paddle', 3)];
+        this.nz(e, { dur: 0.42, vol: 0.32, type: 'bandpass', f: 420 * p, f1: 950 * p, q: 0.8, attack: 0.07 });
+        this.tn(e, { at: 0.03, dur: 0.16, f: 150 * p, f1: 300 * p, glide: 0.13, vol: 0.12, attack: 0.03 });
+        this.creak(e, 0, 0.16, 48, 60, 0.03, 0.8); // the rowlock
+        for (let i = 0; i < 4; i++) { const f = rand(900, 1900); this.tn(e, { at: rand(0.35, 0.75), dur: 0.045, f, f1: f * 1.5, glide: 0.02, vol: rand(0.015, 0.035), attack: 0.002 }); }
         break;
       }
       case 'splash': {

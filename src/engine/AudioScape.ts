@@ -76,7 +76,7 @@ function tagOf(id: number): number {
   if (t === undefined) {
     const n = hasDef(id) ? def(id).name : '';
     t = (/amethyst|crystal|geode/.test(n) ? CRYSTAL : 0) | (/bamboo/.test(n) && !/plank|door|slab|stair|fence/.test(n) ? BAMBOO : 0)
-      | (/^magma|geyser|hot_spring|sinter/.test(n) ? HOT : 0);
+      | (/^magma$|geyser|steam_vent/.test(n) ? HOT : 0);
     tags.set(id, t);
   }
   return t;
@@ -84,7 +84,7 @@ function tagOf(id: number): number {
 
 const HOSTILE = new Set(['zombie', 'skeleton', 'spider', 'creeper', 'phantom', 'cinderling', 'ashstalker', 'emberghast',
   'piglin', 'zombified_piglin', 'hoglin', 'blaze', 'wither_skeleton', 'magma_cube',
-  'drowned', 'husk', 'stray', 'slime', 'cave_spider', 'guardian']);
+  'drowned', 'husk', 'stray', 'slime', 'cave_spider', 'gloomlure', 'stone_guardian', 'guardian']);
 const COLD = new Set(['snow', 'taiga']);
 // 18 probe directions: 6 axes + 12 edge diagonals (normalised)
 const RAYS: [number, number, number][] = [];
@@ -201,7 +201,7 @@ export function probeScape(w: ScapeWorld, p: ScapePlayer, mobs: readonly ScapeMo
     threat: p.mode === 'creative' || p.dead ? 0 : Math.min(1, threat),
     weather: nether ? 'clear' : kind,
     intensity: nether ? 0 : weather?.intensity ?? 0,
-    cold: COLD.has(biome), // matches Weather's isColdAt: these biomes snow instead of rain
+    cold: COLD.has(biome) && label !== 'hot_springs', // matches Weather's isColdAt: these biomes snow instead of rain
     creative: p.mode === 'creative',
     hpFrac: p.mode === 'survival' ? Math.max(0, p.hp / 20) : 1,
   };
