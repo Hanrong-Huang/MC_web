@@ -5025,8 +5025,8 @@ export class EntityManager {
     host.add(chest);
     // neck plate rides the neck group so it follows head turns
     const neckGroup = e.limbs?.neck ?? host;
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.62, 0.48), iron);
-    plate.position.set(0, 0.2, -0.1);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.52, 0.58), iron);
+    plate.position.set(0, 0.2, -0.05);
     neckGroup.add(plate);
   }
 

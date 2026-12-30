@@ -2379,7 +2379,7 @@ export class Player {
       return;
     }
 
-    if (!heldDef?.block) return;
+    if (!heldDef || (!heldDef.block && held.id !== I.REDSTONE)) return;
     // a slab laid onto the open half of the same slab fills out the whole block
     if (SLAB_IDS.has(held.id) && this.target.id === held.id) {
       const tm = world.bedFacings.get(`${this.target.x},${this.target.y},${this.target.z}`) ?? 0;

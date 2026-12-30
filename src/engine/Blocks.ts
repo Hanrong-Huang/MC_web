@@ -2549,6 +2549,7 @@ plantDef(B.WILD_RICE, 'wild_rice', 'Wild Rice', { drop: { id: I.RICE, min: 1, ma
 plantDef(B.BERRY_BUSH, 'berry_bush', 'Berry Bush', { hardness: 0.2, drop: { id: I.SWEET_BERRIES, min: 1, max: 3 } });
 plantDef(B.LOTUS_PAD, 'lotus_pad', 'Lotus Pad', { solid: true });
 plantDef(B.LOTUS_FLOWER, 'lotus_flower', 'Lotus Flower', { solid: true });
+def(B.LOTUS_FLOWER).faces = { top: 'lotus_bloom', bottom: 'lotus_bloom', sides: 'lotus_bloom' }; // the bloom is the tile, 'lotus_flower' only the icon
 plantDef(B.VINES, 'vines', 'Vines', { hardness: 0.2, drop: null });
 plantDef(B.GLOW_LICHEN, 'glow_lichen', 'Glow Lichen', { hardness: 0.2 });
 plantDef(B.GLOW_BERRY_VINES, 'glow_berry_vines', 'Glow Berry Vines', { drop: { id: I.GLOW_BERRIES, min: 1, max: 2 } });
