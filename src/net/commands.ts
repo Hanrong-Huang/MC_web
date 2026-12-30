@@ -191,10 +191,12 @@ export function suggest(line: string, data: SuggestData, max = 40): SuggestResul
   if (!c || !visible.includes(c)) return null;
   // the word being typed is the last one; everything before it stays as it is
   const rest = line.slice(sp + 1);
-  const m = /(?:"[^"]*|[^\s"]*)$/.exec(rest)!;
-  const word = m[0].replace(/^"/, '').toLowerCase();
-  const head = line.slice(0, line.length - m[0].length);
-  const done = splitWords(rest.slice(0, rest.length - m[0].length)).length;
+  const words = [...rest.matchAll(/"([^"]*)("?)|\S+/g)];
+  const end = words[words.length - 1];
+  const open = end && end.index + end[0].length === rest.length && !end[2] ? end[0] : '';
+  const word = open.replace(/^"/, '').toLowerCase();
+  const head = line.slice(0, line.length - open.length);
+  const done = words.length - (open ? 1 : 0);
   const args = argsOf(c, single);
   const arg = args[Math.min(done, args.length - 1)];
   const usage = usageOf(c, single);

@@ -147,9 +147,10 @@ export class NetClient {
   private tok: string | undefined;
   private sid: string | undefined;
 
-  private constructor(private ws: WebSocket, welcome: Welcome, private address: string, private remember: boolean) {
+  private constructor(private ws: WebSocket, welcome: Welcome, early: string[], private address: string, private remember: boolean) {
     this.welcome = welcome;
     this.adopt(ws, welcome);
+    for (const d of early) this.arrived(d);
     this.pinger = setInterval(() => this.keepAlive(), PING_MS);
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.onVisible);
     if (typeof window !== 'undefined') window.addEventListener?.('online', this.onVisible);
@@ -167,20 +168,22 @@ export class NetClient {
    *  NeedsPassword when the player has to type one (or confirm a new name). */
   static async connect(address: string, name: string, opts: JoinOptions = {}): Promise<NetClient> {
     const tok = opts.password ? undefined : savedToken(address, name);
-    const { ws, welcome } = await NetClient.dial(address, { t: 'hello', v: PROTOCOL, rev: NET_REV, name, ...(tok ? { tok } : {}) }, opts, (need) => {
+    const { ws, welcome, early } = await NetClient.dial(address, { t: 'hello', v: PROTOCOL, rev: NET_REV, name, ...(tok ? { tok } : {}) }, opts, (need) => {
       if (need === 'password' && tok) saveToken(address, name, null); // it ran out
     });
-    return new NetClient(ws, welcome, address, opts.remember !== false);
+    return new NetClient(ws, welcome, early, address, opts.remember !== false);
   }
 
   /** One attempt: open a socket, say hello, answer `auth`, wait for `welcome`. */
-  private static dial(address: string, hello: ClientMsg, opts: JoinOptions, onNeed?: (n: NameState) => void): Promise<{ ws: WebSocket; welcome: Welcome }> {
+  private static dial(address: string, hello: ClientMsg, opts: JoinOptions, onNeed?: (n: NameState) => void): Promise<{ ws: WebSocket; welcome: Welcome; early: string[] }> {
     return new Promise((resolve, reject) => {
       let url: string;
       try { url = serverUrl(address); } catch { reject(new Error('That does not look like a server address.')); return; }
       let ws: WebSocket;
       try { ws = new WebSocket(url); } catch { reject(new Error('Could not open a connection.')); return; }
       let settled = false, answered = false;
+      // (the world follows right behind the welcome: keep it for whoever takes over)
+      const early: string[] = [];
       const fail = (err: Error): void => {
         if (settled) return;
         settled = true;
@@ -193,9 +196,9 @@ export class NetClient {
       ws.onerror = () => fail(new Error(`Could not reach ${url}`));
       ws.onclose = () => fail(new Error('The server closed the connection.'));
       ws.onmessage = (e) => {
+        if (settled) { early.push(String(e.data)); return; }
         let m: ServerMsg;
         try { m = JSON.parse(String(e.data)) as ServerMsg; } catch { return; }
-        if (settled) return;
         if (m.t === 'error') { fail(new Refused(m.code, m.msg)); return; }
         if (m.t === 'auth') {
           onNeed?.(m.need);
@@ -212,7 +215,7 @@ export class NetClient {
         if (m.t !== 'welcome') return;
         settled = true;
         clearTimeout(timer);
-        resolve({ ws, welcome: m });
+        resolve({ ws, welcome: m, early });
       };
     });
   }
@@ -226,17 +229,18 @@ export class NetClient {
       saveToken(this.address, w.name, this.remember ? w.tok : null);
     }
     if (w.sid) this.sid = w.sid;
-    ws.onmessage = (e) => {
-      this.heard = Date.now();
-      const text = String(e.data);
-      this.stats.in++; this.stats.inBytes += text.length;
-      if (text === 'pong') { this.ponged(); return; }
-      let m: ServerMsg;
-      try { m = JSON.parse(text) as ServerMsg; } catch { return; }
-      this.receive(m);
-    };
+    ws.onmessage = (e) => this.arrived(String(e.data));
     ws.onerror = () => { /* close follows */ };
     ws.onclose = () => { if (this.ws === ws) this.dropped(); };
+  }
+
+  private arrived(text: string): void {
+    this.heard = Date.now();
+    this.stats.in++; this.stats.inBytes += text.length;
+    if (text === 'pong') { this.ponged(); return; }
+    let m: ServerMsg;
+    try { m = JSON.parse(text) as ServerMsg; } catch { return; }
+    this.receive(m);
   }
 
   private receive(m: ServerMsg): void {
@@ -446,7 +450,7 @@ export class NetClient {
     this.tries++;
     const modern = this.modern, name = this.name;
     try {
-      const { ws, welcome } = await NetClient.dial(this.address, {
+      const { ws, welcome, early } = await NetClient.dial(this.address, {
         t: 'hello', v: PROTOCOL, rev: NET_REV, name,
         ...(this.tok ? { tok: this.tok } : {}), ...(this.sid ? { sid: this.sid } : {}), ...(this.cellSeen >= 0 ? { since: this.cellSeen } : {}),
       }, { timeoutMs: 10_000 });
@@ -455,6 +459,7 @@ export class NetClient {
       if (!modern && (welcome.rev ?? 1) < 2 && welcome.name !== name) { ws.close(); throw new Error('still there'); }
       this.dialing = false;
       this.reconnected(ws, welcome);
+      for (const d of early) this.arrived(d);
     } catch (err) {
       this.dialing = false;
       if (this.closedByUs) return;
