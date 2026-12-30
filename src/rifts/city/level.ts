@@ -124,7 +124,7 @@ export class City extends Level {
     setPack(run, this.pack);
     this.pull = new Pull(run, this.pack);
     this.riddles = RIDDLES.map((q) => new Riddle(q, run));
-    this.court = new Court(run, this.pack, () => { this.won_ = true; this.place.way(true); }, (hp) => this.hearts(hp));
+    this.court = new Court(run, this.pack, () => { this.won_ = true; this.place.way(true); }, (hp) => this.hearts(hp), this.pull);
     this.air = this.court.air;
     this.parts = [{ name: m('The Broken Bridge'), camp: 'start' }];
     if (map.all('camp:market').length) this.parts.push({ name: m('The Night Market'), camp: 'camp:market' });

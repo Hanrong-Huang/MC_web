@@ -61,6 +61,8 @@ export class Pull {
   readonly seen = { turns: 0, taken: 0, crashed: 0, crushed: 0, home: 0 };
   /** something passed on its way across (the ray wants to know) */
   passed: ((a: Actor) => void) | null = null;
+  /** where loose things are drawn to while they fall */
+  drawn: ((a: Actor) => { x: number; z: number } | null) | null = null;
   private side: 1 | -1 = 1;
   private group = 0;
   constructor(private run: Run, private pack: Pack) { this.side = run.player.up; }
@@ -122,6 +124,8 @@ export class Pull {
     a.stun = Math.max(a.stun, 0.2); a.n.came += dt;
     if (!a.n.half && Math.abs(a.my - (LOW + HIGH) / 2) < 2) { a.n.half = 1; this.passed?.(a); }
     // (a body that falls finds somebody to fall on, if there is one about)
+    const to = loose(a) && !a.n.half ? this.drawn?.(a) : null;
+    if (to) { const l = Math.hypot(to.x - a.pos.x, to.z - a.pos.z) || 1, v = Math.min(15, l * 4), k = Math.min(1, dt * 9); a.vel.x += ((to.x - a.pos.x) / l * v - a.vel.x) * k; a.vel.z += ((to.z - a.pos.z) / l * v - a.vel.z) * k; }
     if (!loose(a) && a.n.came > 0.35) {
       let b: Actor | null = null, d = 4.2;
       for (const c of this.run.actors.list) { if (c === a || c.dead || c.up !== a.up || c.n.over || loose(c)) continue; const l = Math.hypot(c.pos.x - a.pos.x, c.pos.z - a.pos.z); if (l < d) { d = l; b = c; } }

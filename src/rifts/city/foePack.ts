@@ -184,8 +184,8 @@ export class Pack {
     const p = this.run.player, d = Math.hypot(p.pos.x - x, p.pos.z - z), feet = p.up > 0 ? p.pos.y : p.pos.y + 1.8, h = (feet - y) * up;
     return p.up === up ? d < r && h > -1.2 && h < high : d < r && h > -1 && h < high + 1.8;
   }
-  strike(dmg: number, x: number, z: number, push: number): boolean {
-    const hurt = this.run.strike(dmg, x, z, push);
+  strike(dmg: number, x: number, z: number, push: number, blow = ''): boolean {
+    const hurt = this.run.strike(dmg, x, z, push, undefined, blow);
     if (hurt) this.seen.hits++;
     return hurt;
   }

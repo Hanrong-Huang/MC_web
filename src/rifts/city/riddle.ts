@@ -31,6 +31,7 @@ export class Riddle {
   private floor(up: number): number { return up > 0 ? LOW - 1 : HIGH; }
   /** Set up: the loads where they belong, the scales dark. */
   begin(done: boolean): void {
+    if (this.set && done === this.done) return; // (a part begins, or you came back: what you moved stays moved)
     for (const a of this.own) { a.dead = true; a.gone = 1; }
     this.own.length = 0; this.done = done; this.t = 0; this.wall.shut = !done;
     this.set = false; this.lit.fill(done);
@@ -44,8 +45,9 @@ export class Riddle {
     this.set = true;
     const H = half(this.plan.need);
     this.plan.scales.forEach(([x, z, up]) => { for (let dx = -H; dx <= H; dx++) for (let dz = -H; dz <= H; dz++) this.run.world.setBlock(Math.floor(x) + dx, this.floor(up), Math.floor(z) + dz, dx || dz ? B.GOLD_BLOCK : done ? B.REDSTONE_LAMP_LIT : B.REDSTONE_LAMP); });
-    if (!done) for (const [x, z, up] of this.plan.loads) this.own.push(this.run.actors.add(load, x, up > 0 ? LOW : HIGH, z, up, (x + z) % 0.7));
+    if (!done) for (const q of this.plan.loads) this.own.push(this.bring(q));
   }
+  private bring([x, z, up]: At): Actor { return (this.run.actors.add(load, x, up > 0 ? LOW : HIGH, z, up, (x + z) % 0.7)); }
   get near(): boolean { const z = this.run.player.pos.z; return !this.done && z < this.plan.from && z > this.plan.z - 2; }
   /** how many scales hold what they need */
   get held(): number { return this.lit.filter(Boolean).length; }
@@ -58,6 +60,8 @@ export class Riddle {
     if (p.pos.z < q.z + 0.45 && p.pos.z > q.z - 3) { p.pos.z = q.z + 0.45; p.vel.z = Math.max(0, p.vel.z); }
     if (!this.near) return;
     if (open) this.t += dt;
+    // (one that went over the edge is back where it was)
+    this.own.forEach((a, i) => { if (a.dead && a.gone > 0.8 || !run.actors.list.includes(a)) this.own[i] = this.bring(q.loads[i]); });
     const HOLD = half(q.need) + 0.5;
     q.scales.forEach(([x, z, up], i) => {
       let n = 0;

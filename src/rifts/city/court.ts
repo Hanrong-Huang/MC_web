@@ -16,6 +16,8 @@ import { HIGH, LOW } from './kit';
 import { Lamps } from './lamps';
 import { COURT } from './map2';
 import { Ray } from './ray';
+import { load, type Pull } from './pull';
+import { B } from '../../engine/Blocks';
 import { Signs } from './signs';
 
 /** What the coordinating code may know of the boss (name, bar, music, the sealing throw). */
@@ -63,7 +65,7 @@ export class Court {
   private hall: { x: number; z: number; r: number; posts: { x: number; z: number }[] };
   private gone = 0;
 
-  constructor(private run: Run, private pack: Pack, private opened: () => void, private hearts: (hp: number) => void) {
+  constructor(private run: Run, private pack: Pack, private opened: () => void, private hearts: (hp: number) => void, private pull: Pull) {
     this.lamps = new Lamps(run);
     this.signs = new Signs(run.scene);
     const posts = this.lamps.all.filter((l) => l.post && l.up > 0).map((l) => ({ x: l.x, z: l.z }));
@@ -84,6 +86,26 @@ export class Court {
     };
   }
 
+  /** what was there before the ray tore it out, and what is still to be torn */
+  private torn: [number, number, number, number][] = [];
+  private todo: [number, number, number][] = [];
+  /** The next stage: the middle of the lower street goes, then of the upper one too; what is left of it lies about, loose. */
+  private tear(stage: number): void {
+    const h = this.hall, up = stage === 2 ? 1 : -1, R = 4.2;
+    const at: [number, number, number, number][] = [];
+    for (let x = -5; x <= 5; x++) for (let z = -5; z <= 5; z++) { const d = Math.hypot(x, z) + ((x * 7 + z * 13) & 3) * 0.22; if (d < R) for (let k = 0; k < 9; k++) at.push([Math.floor(h.x) + x, up > 0 ? LOW - 1 - k : HIGH + k, Math.floor(h.z) + z, d]); }
+    at.sort((a, b) => a[3] - b[3]);
+    this.todo = at.map(([x, y, z]) => [x, y, z]);
+    this.run.sfx('fall', { x: h.x, y: up > 0 ? LOW : HIGH, z: h.z, pitch: -4 });
+    for (let i = 0; i < 3; i++) { const u = i * 2.09 + stage, s = i % 2 ? -1 : 1; this.run.actors.add(load, h.x + Math.cos(u) * 8, s > 0 ? LOW : HIGH, h.z + Math.sin(u) * 8, s as 1 | -1, u); }
+  }
+  private rip(all = false): void {
+    const w = this.run.world;
+    for (let n = 0; this.todo.length && (all || n < 26);) { const [x, y, z] = this.todo.shift()!, id = w.getBlock(x, y, z); if (id === B.AIR) continue; n++; this.torn.push([x, y, z, id]); w.setBlock(x, y, z, B.AIR); if (n % 4 === 0) for (let i = 0; i < 2; i++) particles.add({ kind: P.PIXEL, x: x + 0.5, y: y + 0.5, z: z + 0.5, vx: (Math.random() - 0.5) * 3, vy: (y < 57 ? -1 : 1) * 2, vz: (Math.random() - 0.5) * 3, life: 1, size: 0.4, grow: 0.2, r: 0.3, g: 0.27, b: 0.26, grav: y < 57 ? 14 : -14, outT: 0.3 }); }
+  }
+  /** Whole again. */
+  private mend(): void { this.todo.length = 0; for (const [x, y, z, id] of this.torn) this.run.world.setBlock(x, y, z, id); this.torn.length = 0; for (const a of this.run.actors.list) if (a.kind === load && Math.hypot(a.pos.x - this.hall.x, a.pos.z - this.hall.z) < this.hall.r + 3) { a.dead = true; a.gone = 1; } }
+
   private bag(): Record<string, number> { return this.run.save.bag ??= {}; }
 
   /** The camp to start from: the last fire, or, once you have met it, its door. */
@@ -92,6 +114,7 @@ export class Court {
   /** Set up afresh (a new part, or another try). */
   begin(): void {
     this.ray?.leave(); this.ray = null;
+    this.mend();
     this.signs.clear();
     this.t = this.gone = 0;
     for (const w of this.walls) w.shut = false;
@@ -115,6 +138,7 @@ export class Court {
     this.breathe(real);
     if (z > -200 && this.state === 'wait') return;
     this.t += dt;
+    if (this.todo.length) this.rip();
     if (this.state === 'wait') this.approach(z);
     else if (this.state === 'intro' || this.state === 'fight') this.fight(dt);
     else if (this.state === 'spent') { this.ray!.update(dt); this.hold(); } else this.after(dt);
@@ -144,7 +168,7 @@ export class Court {
     this.run.sfx('gate');
     for (const l of this.lamps.all) l.want = l.post ? 0.12 : 0;
     this.pack.clear();
-    this.ray = new Ray(this.run, this.pack, this.signs, this.hall, this.hearts);
+    this.ray = new Ray(this.run, this.pack, this.signs, this.hall, this.hearts, this.pull, (n) => this.tear(n));
     this.ray.begin(again);
     if (!again) this.run.host.save();
   }
@@ -185,6 +209,7 @@ export class Court {
     const run = this.run, c = this.ray!.pos;
     this.ray!.leave(); this.ray = null;
     this.state = 'won'; this.t = 0; this.gone = 0;
+    this.mend();
     this.bag().court = 2;
     this.pack.clear();
     for (const w of this.walls) w.shut = false;
