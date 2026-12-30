@@ -26,7 +26,7 @@ export function hold(a: Actor, run: Run): void {
   // oiled paper: ink runs off it
   if (a.kind.id === 'brolly' && !a.n.bare) { a.n.wet = 0.5; run.sfx('wash', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: 7, vol: 0.5 }); for (let i = 0; i < 9; i++) particles.add({ kind: P.DOT, x: a.pos.x + ahead(a) * 0.9, y: a.pos.y + 0.6 + Math.random() * 1.6, z: 9.5, vx: ahead(a) * (2 + Math.random() * 3), vy: 1 + Math.random() * 3, life: 0.5, size: 0.14, grow: 0.05, r: 0.02, g: 0.02, b: 0.03, a: 0.9, grav: 12, lit: LIT.SELF, outT: 0.2 }); return; }
   // (more ink on somebody it already holds leaves the blows you struck there)
-  if (!(a.n.held > 0 && a.stun > 0)) a.n.marks = 0;
+  if (!(a.n.held > 0 && a.stun > 0) && a.state !== 'stuck') a.n.marks = 0;
   a.n.pull = 0; a.n.solid = SOLID;
   run.blows.off(a.kind.id, a);
   free(a, 0.4);
