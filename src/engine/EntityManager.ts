@@ -236,6 +236,7 @@ function mobBody(kind: MobKind, variant: number): { box: { w: number; h: number 
   }
   return { box: { ...st.box }, hp: st.hp };
 }
+const OFF: Vec3 = { x: 0, y: 0, z: 0 };
 /** Shared by every entity that isn't a rigged mob. */
 const NO_MOBX = new MobX();
 
@@ -2998,7 +2999,22 @@ export class EntityManager {
   /** Push a ground mob's transform to its mesh: the shown body yaw eases toward
    *  the AI's (so turns read as turns, not snaps) and a fresh hit tips the mob
    *  away from the blow while the red flash lasts. */
+  /** Nobody stands inside you: whoever got too close (or was walked into) is
+   *  eased back out, so a zombie's face never fills the view from within. */
+  private keepOff(e: Entity, dt: number): void {
+    const p = this.player;
+    if (!p || p.dead || e.remote || e.ridden || e.sitting || p.isRiding()) return;
+    const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, r = e.box.w / 2 + 0.42;
+    if (dx > r || dx < -r || dz > r || dz < -r || e.pos.y > p.pos.y + 1.8 || p.pos.y > e.pos.y + e.box.h) return;
+    const d = Math.hypot(dx, dz);
+    if (d >= r) return;
+    const v = Math.min((r - d) / dt, 5), k = d > 0.01 ? v / d : 0;
+    OFF.x = k ? dx * k : v; OFF.y = 0; OFF.z = dz * k;
+    moveEntity(this.world, e.pos, OFF, dt, e.box);
+  }
+
   private placeMob(e: Entity, dt: number, yOff = 0): void {
+    this.keepOff(e, dt);
     let d = e.yaw - e.visYaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     const rate = e.state === 'chase' || e.state === 'flee' || e.ridden ? 14 : 7;

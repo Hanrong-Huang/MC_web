@@ -1225,7 +1225,13 @@ export class Game {
         const id = w.getBlock(Math.floor(p.x - Math.sin(a) * d), y, Math.floor(p.z - Math.cos(a) * d));
         if (isSolid(id)) { if (isLog(id) || LEAF_BLOCKS.has(id)) tree = 1; break; }
       }
-      clear.push(d + (tree && d > 8 ? 8 : 0));
+      // land is more of a welcome than open sea
+      let land = 0;
+      for (const r of [8, 16, 26]) {
+        const x = Math.floor(p.x - Math.sin(a) * r), z = Math.floor(p.z - Math.cos(a) * r);
+        if (!isLiquid(w.getBlock(x, this.surfaceY(x, z) - 1, z))) land++;
+      }
+      clear.push(d * (0.3 + 0.7 * land / 3) + (tree && d > 8 ? 8 : 0));
     }
     let best = -1;
     for (let i = 0; i < N; i++) {

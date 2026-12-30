@@ -2593,8 +2593,10 @@ export class HUD {
         .map((r) => ({ r, label: def(r.out).label, k: this.canFillRecipe(r, inv, view.craftW, view.craftGrid) ? 0 : this.recipeFitsGrid(r, view.craftW) ? 1 : 2,
           have: r.counts.reduce((n, c) => n + Math.min(1, this.haveCount(inv, c.id, r.out, view.craftGrid) / c.count), 0) / r.counts.length,
           basic: BASICS.get(def(r.out).name) ?? 99 }))
-        // what you can make, what you nearly can, what everyone starts with, the rest by name
-        .sort((a, b) => (a.k ? 1 : 0) - (b.k ? 1 : 0) || (a.k ? b.have - a.have : 0) || a.basic - b.basic || a.k - b.k || a.label.localeCompare(b.label));
+        // what you can make, what only lacks a table, what everyone starts with, the rest by how much of it you have
+        .sort((a, b) => (a.k ? 1 : 0) - (b.k ? 1 : 0) || (a.k ? (b.have === 1 ? 1 : 0) - (a.have === 1 ? 1 : 0) : 0) || a.basic - b.basic || (a.k ? b.have - a.have : 0) || a.k - b.k || a.label.localeCompare(b.label))
+        // (one line for planks, not one for every kind of log you don't have)
+        .filter((x, i, all) => x.k === 0 || x.basic === 99 || !!this.recipeSearchQuery || all.findIndex((y) => y.r.out === x.r.out) === i);
       if (recipes.length === 0) {
         el('div', 'recipe-empty', bookGrid, this.recipeFilter === 'ready' ? 'Nothing to craft yet. Gather more materials!' : 'No recipes match');
       }
