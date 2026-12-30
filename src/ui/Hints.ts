@@ -18,7 +18,7 @@ export interface HintView {
   wrongTool: string;
   riding: string; bobber: boolean; bite: boolean; swimmingLow: boolean;
   /** was here before (a saved world): skip the very first steps */
-  veteran: boolean; tableNear: boolean; died: boolean; gliderWorn: boolean; pets: boolean;
+  veteran: boolean; tableNear: boolean; died: boolean; gliderWorn: boolean; pets: boolean; catcher: boolean; caught: boolean;
 }
 
 const KEY = 'voxelcraft-hints';
@@ -43,6 +43,8 @@ const HINTS: Hint[] = [
   { id: 'furnace', when: (v) => v.survival && v.ore && v.furnace === 0, until: (v) => v.furnace > 0, hold: 10, text: () => 'Raw ore has to be smelted. Eight cobblestone make a furnace; coal, logs or planks fire it.' },
   { id: 'died', when: (v) => v.died, hold: 10, text: () => 'Your things lie where you fell and vanish five minutes after you get near. A bed sets where you wake up.' },
   { id: 'glide', when: (v) => v.gliderWorn, hold: 8, text: (t) => `Jump off something high and ${t ? 'tap jump' : `press ${k('jump')}`} again while falling to spread the glider.` },
+  { id: 'catcher', when: (v) => v.catcher, hold: 9, text: (t) => `${t ? 'Tap' : 'Right-click'} with the Mob Catcher in hand to throw it at a monster. A hit catches it.` },
+  { id: 'caught', when: (v) => v.caught, hold: 9, text: (t) => `There is a monster in that orb. ${t ? 'Tap' : 'Right-click'} to let it out: it will fight for you.` },
   { id: 'pet', when: (v) => v.pets, hold: 8, text: (t) => `${t ? 'Tap' : 'Right-click'} your companion to make it stay or follow. Its favourite food heals it.` },
   { id: 'creative', when: (v) => !v.survival && v.playing && v.t > 2, hold: 9, text: (t) => (t ? 'Tap jump twice to fly. The bag holds every block there is.' : `Press ${k('jump')} twice to fly. ${k('inventory')} opens every block there is.`) },
 ];
