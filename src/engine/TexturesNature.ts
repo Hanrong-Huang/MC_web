@@ -174,7 +174,7 @@ export function gravelPx(n = 0): Px {
 export const DIRT_R = pal(['#4a3228', '#5d3f2e', '#704d36', '#815b3f', '#91694a', '#a37a57']);
 export function dirtPx(n = 0): Px {
   const seed = 1401 + n * 43, c = cells(seed, 17, 0.9, 1.15), r = mulberry32(seed + 7);
-  const s = lumps(c, seed + 1, { tone: 2.6, vary: 0.65, light: 1.0 }).clean();
+  const s = lumps(c, seed + 1, { tone: 2.6, vary: 0.95, light: 0.85 }).clean();
   // dark hollows between a few clods
   for (let k = 0; k < 256; k++) if (c.edge[k] < 0.55 && c.dx[k] + c.dy[k] > 0 && c.id[k] % 3 !== 0) s.v[k] = Math.min(s.v[k], 1);
   const p = s.px(DIRT_R);
@@ -235,7 +235,7 @@ export function snowPx(n = 0): Px {
 }
 export const snowSidePx = (n = 0): Px => fringe(dirtPx(n), 1751 + n, SNOW_R, SNOW_FRINGE[n & 1], false);
 
-export const SAND_R = pal(['#cbb581', '#d6c18c', '#dfcc97', '#e6d5a2', '#eddeae', '#f6eabf']);
+export const SAND_R = pal(['#d0bb88', '#d9c591', '#e0ce9a', '#e6d5a3', '#ecdeae', '#f5e9bf']);
 /** Wind ripples: short crescents, lit along the crest and shaded in the lee. */
 export function sandPx(n = 0, ramp = SAND_R): Px {
   const seed = 1801 + n * 59, r = mulberry32(seed), s = new Steps(3);
@@ -246,7 +246,7 @@ export function sandPx(n = 0, ramp = SAND_R): Px {
     for (let i = 0; i < len; i++) {
       const yy = y + (bow ? (i > 0 && i < len - 1 ? 0 : 1) : (i > len / 2 ? 1 : 0));
       if (i > 0 && i < len - 1) s.set(x + i, yy, 4);
-      s.set(x + i, yy + 1, i === 0 || i === len - 1 ? 2 : 1);
+      s.set(x + i, yy + 1, i > 1 && i < len - 2 ? 1 : 2);
     }
   }
   return s.px(ramp);

@@ -267,7 +267,7 @@ export function columnsPx(ramp: RGB[], seed: number, w: number[], joints = 0.8):
     const t = W / 2 - 0.6 + (r() - 0.5) * 1.3, j = (r() * 16) | 0, has = r() < joints;
     for (let y = 0; y < 16; y++) for (let i = 0; i < cw; i++) {
       let s = i === cw - 1 ? 0 : i === 0 ? t + 1.6 : i === cw - 2 ? t - 0.9 : t;
-      if (has && i < cw - 1) { const v = (y - j + 16) & 15; if (v === 0) s = Math.min(s, 0.6); else if (v === 1) s += 1; }
+      if (has && i < cw - 1) { const v = (y - j + 16) & 15; if (v === 0) s = Math.min(s, 0.6); else if (v === 1) s += 0.6; }
       p.set(x0 + i, y, ramp[clampI(s + 0.5, W)]);
     }
     x0 += cw;
@@ -307,7 +307,7 @@ export function magmaPx(n = 0): Px {
 }
 export function glowstonePx(): Px {
   // lumps of lit crystal in a brown crust
-  const c = cells(2221, 9), s = lumps(c, 2222, { tone: 3, vary: 1.1, light: 1.5, gap: 0.7 });
+  const c = cells(2229, 12, 1, 0.8), s = lumps(c, 2222, { tone: 3, vary: 1.1, light: 1.5, gap: 0.7 });
   const p = s.px(pal(['#5e3a12', '#8f5c22', '#bb8236', '#dda650', '#f3c96f', '#fee39a', '#fff4cc']));
   for (let k = 0; k < 256; k++) if (c.id[k] % 2 && Math.abs(c.dx[k] + c.r * 0.3) < 0.6 && Math.abs(c.dy[k] + c.r * 0.3) < 0.6) p.set(k & 15, k >> 4, '#fffdf0');
   return p;
@@ -321,14 +321,14 @@ export function soulSandPx(n = 0): Px {
   return s.px(SOUL_R.slice(1).concat([hex('#836a55')]));
 }
 export function soulSoilPx(n = 0): Px {
-  const c = cells(2231 + n * 7, 15, 0.9, 1.15), s = lumps(c, 2232, { tone: 2.6, vary: 0.6, light: 1 }).clean();
-  const p = s.px(SOUL_R);
+  const c = cells(2231 + n * 7, 15, 0.9, 1.15), s = lumps(c, 2232, { tone: 2.7, vary: 0.9, light: 0.8 }).clean();
+  const p = s.px(SOUL_R.slice(1).concat([hex('#7d6652')]));
   // pale ash settled in a few hollows
   for (const [x, y] of n ? [[7, 8]] : []) { p.set(x, y, '#93806c'); p.set(x + 1, y, '#a5927c'); p.set(x + 2, y, '#93806c'); p.set(x + 1, y + 1, '#7a6856'); }
   return p;
 }
 export const BLACKSTONE_R = pal(['#0f0d13', '#1c1922', '#28242f', '#35303d', '#453f4e', '#5a5363']);
-export const blackstonePx = (n = 0): Px => slabs(2241 + n * 7, { n: 9, tone: 2.2, tilt: 1, vary: 0.6, kx: 1, ky: 1.1, rim: 1.3, cracks: n ? [] : [[3, 6, 'eerre']], dark: 0, lip: 4 }).px(BLACKSTONE_R);
+export const blackstonePx = (n = 0): Px => slabs(2241 + n * 7, { n: 9, tone: 2.2, tilt: 1, vary: 0.6, kx: 1, ky: 1.1, rim: 1.3, cracks: n ? [] : [[3, 6, 'rrerrurr']], dark: 0, lip: 4 }).px(BLACKSTONE_R);
 export const blackstoneTopPx = (): Px => lumps(cells(2251, 7), 2252, { tone: 2.8, vary: 0.4, light: 1, gap: 0.9 }).clean().px(BLACKSTONE_R);
 /** Swollen flesh: round knots with a dimple in each. */
 export function wartPx(ramp: RGB[], seed: number): Px {

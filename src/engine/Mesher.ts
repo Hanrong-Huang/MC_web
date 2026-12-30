@@ -332,9 +332,9 @@ function faceRect(atlas: MeshAtlas, id: number, face: number): UVRect {
     FACE_RECT[k] = r;
     FACE_TINTED[k] = TINTED_TILES.has(tile) ? 1 : 0;
     const vary = VARIETY[tile], turn = vary ? (face === 2 || face === 3 ? vary.top : vary.side) : 0;
-    FACE_TURN[k] = turn;
+    FACE_TURN[k] = turn || (vary?.alts ? 16 : 0); // 16: other versions, never turned
     FACE_ALTS[k] = null;
-    if (vary && (vary.alts || turn)) { FACE_ALTS[k] = [r]; for (let n = 1; n <= vary.alts; n++) FACE_ALTS[k]!.push(atlas.rect(altName(tile, n))); }
+    if (FACE_TURN[k]) { FACE_ALTS[k] = [r]; for (let n = 1; n <= vary!.alts; n++) FACE_ALTS[k]!.push(atlas.rect(altName(tile, n))); }
   }
   return r;
 }
@@ -721,11 +721,11 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
 
           const geo = FACE_GEO[face];
           let rect = faceRect(atlas, id, face), turn = 0;
-          const alts = FACE_ALTS[id * 6 + face];
-          if (alts) {
-            const t = FACE_TURN[id * 6 + face], h = placeHash(bx + x, t & 8 ? 0 : y, bz + z, face);
+          const vary = FACE_TURN[id * 6 + face];
+          if (vary) {
+            const alts = FACE_ALTS[id * 6 + face]!, h = placeHash(bx + x, vary & 8 ? 0 : y, bz + z, face);
             rect = alts[(h & 255) % alts.length];
-            turn = (h >>> 8) & t & 7;
+            turn = (h >>> 8) & vary & 7;
           }
           const shade = FACE_SHADE[face];
           const base = target.vertCount;

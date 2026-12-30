@@ -4,7 +4,7 @@
 import { mulberry32 } from './Noise';
 import { Px, hex, mixC, pal, type RGB } from './TexturesKit';
 import {
-  COBBLE_R, GRASS_R, LEAF, SAND_R, SNOW_R, Steps, barkPx, bladeSteps, cells, cobbleSteps, dirtPx, fringe, grassSidePx, grassTopPx,
+  COBBLE_R, GRASS_R, LEAF, barkPx, bladeSteps, cells, cobbleSteps, dirtPx, fringe, grassSidePx, grassTopPx,
   gravelPx, leavesPx, lumps, planksPx, ringsPx, sandPx, snowPx, snowSidePx, stonePx,
 } from './TexturesNature';
 import {
@@ -119,7 +119,7 @@ const GROUND: Record<string, Make> = {
 };
 
 // --- rock and ores --------------------------------------------------------------------
-const TERRA = (cols: string[], seed: number, bands = false): Make => () => (bands ? strataPx(pal(cols), seed, [[0, 6, 0], [6, 4, -0.4], [10, 6, 0.3]], 2.4) : smearPx(pal(cols), seed, 2));
+const TERRA = (cols: string[], seed: number): Make => () => smearPx(pal(cols), seed, 2);
 const coral = (cols: string[], seed: number): Make => () => {
   // folded like a brain: round ridges with a dimple running along each
   const c = cells(seed, 11), s = lumps(c, seed + 1, { tone: 3, vary: 0.5, light: 1.3, gap: 0.85 });
@@ -132,11 +132,11 @@ const ROCK: Record<string, Make> = {
   dripstone_block: () => barkPx(pal(['#5d463b', '#725748', '#876a59', '#9b7d6a', '#af917d', '#c2a692']), 2161, { n: 7, ky: 0.3, gap: 0.4, light: 1 }),
   netherrack: netherrackPx, magma: magmaPx, glowstone: glowstonePx, soul_sand: soulSandPx, soul_soil: soulSoilPx, blackstone: blackstonePx, blackstone_top: blackstoneTopPx, shroomlight: shroomlightPx,
   nether_wart_block: (n) => wartPx(pal(['#470405', '#5c0807', '#751010', '#8f1a17', '#a82722', '#c23a30']), 8520 + n * 7), warped_wart_block: (n) => wartPx(pal(['#063d3a', '#0a514c', '#106860', '#178076', '#22988c', '#38b3a5']), 8521 + n * 7),
-  basalt_side: () => columnsPx(pal(['#232429', '#34353b', '#44454c', '#55565d', '#686970', '#7e7f84']), 9, [4, 5, 3, 4]),
+  basalt_side: () => columnsPx(pal(['#232429', '#34353b', '#44454c', '#55565d', '#686970', '#7e7f84']), 9, [4, 5, 3, 4], 0.45),
   // the columns seen from above
   basalt_top: () => lumps(cells(2283, 9), 2284, { tone: 3, vary: 0.4, light: 0.5, gap: 0.95 }).clean().px(pal(['#26272c', '#393a40', '#494a51', '#5a5b62', '#6b6c73', '#7e7f84'])),
   ancient_debris_side: () => debrisSidePx(pal(['#2f1f1a', '#443029', '#594138', '#6f5347', '#876858', '#a2806d'])), ancient_debris_top: () => debrisTopPx(pal(['#2f1f1a', '#443029', '#594138', '#6f5347', '#876858', '#a2806d'])),
-  terracotta: TERRA(['#7f4430', '#8d4f38', '#9a5b41', '#a7684b', '#b57858'], 6), red_terracotta: TERRA(['#75291f', '#853326', '#933f2f', '#a24c3a', '#b25c48'], 12, true), yellow_terracotta: TERRA(['#9b6a20', '#ae7c28', '#be8c32', '#cd9c40', '#dcae55'], 14, true),
+  terracotta: TERRA(['#7f4430', '#8d4f38', '#9a5b41', '#a7684b', '#b57858'], 6), red_terracotta: TERRA(['#75291f', '#853326', '#933f2f', '#a24c3a', '#b25c48'], 12), yellow_terracotta: TERRA(['#9b6a20', '#ae7c28', '#be8c32', '#cd9c40', '#dcae55'], 14),
   pink_coral_block: coral(['#7f3059', '#a04472', '#c05c8b', '#da7aa5', '#ee9dbe', '#fcc6db'], 4130), orange_coral_block: coral(['#8a3a1e', '#ab4c29', '#ca6536', '#e4824a', '#f5a268', '#ffc795'], 4131),
   yellow_coral_block: coral(['#83681f', '#a68628', '#c5a334', '#deba46', '#f0d364', '#fdea94'], 4132), purple_coral_block: coral(['#4a2b70', '#633d90', '#7f54ae', '#9b70c8', '#b892de', '#d6baf0'], 4133),
   blue_coral_block: coral(['#1f3f7c', '#2c569c', '#3c70bb', '#558ed3', '#7baee6', '#acd0f6'], 4134),
@@ -185,4 +185,3 @@ export function dyedWoolPx(col: string): Px {
 }
 
 export const MATERIAL_TILES: Record<string, Make> = { ...GROUND, ...ROCK, ...WOODS, ...BUILT };
-export { SAND_R, SNOW_R, Steps };
