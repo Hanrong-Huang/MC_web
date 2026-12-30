@@ -246,6 +246,9 @@ export class Player {
   untouchable = false;
   /** a dodge or a dash sets the speed over the ground this frame: neither keys nor friction take from it */
   driven = false;
+  /** a jump still counts this many seconds after walking off an edge (a rift seen from the side) */
+  late = 0;
+  private sinceG = 9;
   /** ... and no farther than this in that frame, however long it turns out to be */
   drivenFar = 0;
   /** eye height on its way between standing and crouching */
@@ -868,7 +871,9 @@ export class Player {
       // the way covered is that of the mean speed, so a jump is just as high
       // at 20 frames a second as at 144 (at 15 it no longer cleared a block)
       half = GRAVITY * this.gait.weight * dt / 2;
-      if (space && this.onGround) {
+      this.sinceG = this.onGround ? 0 : this.sinceG + dt;
+      if (space && (this.onGround || (this.sinceG < this.late && this.vel.y <= 0))) {
+        this.sinceG = 9;
         const leap = this.effects.get('jump_boost');
         this.vel.y = leap ? Math.sqrt(2 * GRAVITY * (1.25 + 0.55 * (leap.amp + 1))) : JUMP_VELOCITY;
         this.vel.y *= this.gait.jump;
