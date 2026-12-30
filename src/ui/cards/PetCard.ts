@@ -33,7 +33,7 @@ function stones(n: number): HTMLCanvasElement {
   c.width = 31; c.height = 7; c.className = 'pix pc-stones'; c.setAttribute('aria-hidden', 'true');
   for (let i = 0; i < 4; i++) for (let b = 0; b < 7; b++) {
     const w = 3 - Math.abs(b - 3), lit = i <= n;
-    x.fillStyle = lit ? STONES[n][0] : 'rgba(10,8,6,0.7)'; x.fillRect(i * 8 + 3 - w, b, w * 2 + 1, 1);
+    x.fillStyle = lit ? STONES[n][0] : 'rgba(255,244,220,0.24)'; x.fillRect(i * 8 + 3 - w, b, w * 2 + 1, 1);
     if (lit) { x.fillStyle = STONES[n][1]; x.fillRect(i * 8 + 3, b, w + 1, 1); if (b === 2) { x.fillStyle = '#ffffff'; x.fillRect(i * 8 + 2, b, 1, 1); } }
   }
   return c;
@@ -160,12 +160,15 @@ export class PetCard {
     a.getContext('2d')!.drawImage(p, 0, 0);
     return a;
   }
+  /** Once it is on the page: set the back smaller if its text would run out of it. */
+  fit(): void { const l = this.el.querySelector('.pc-list')!; this.el.classList.remove('tight'); if (l.clientHeight && l.scrollHeight > l.clientHeight + 1) this.el.classList.add('tight'); }
   /** Turn it over. */
   turn(back = !this.back): void { this.back = back; this.turner.classList.toggle('over', back); }
   /** Every frame: the figure turns once in nine seconds. */
   frame(dt: number): void {
-    if (!this.strip) return;
+    if (this.t < 0.3 && this.t + dt >= 0.3) this.fit(); // (the letters are in by now)
     this.t += dt;
+    if (!this.strip) return;
     const i = Math.floor(this.t / 9 * TURNS) % TURNS;
     if (i === this.at) return;
     this.at = i;

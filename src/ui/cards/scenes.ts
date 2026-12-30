@@ -106,7 +106,7 @@ const scroll = (form: number): Setting => {
     },
     up: 0xf4ecd8, down: 0xa89c88, amb: 0.72, key: { dir: old ? [0.9, 1.1, 0.35] : [-0.8, 1.2, 0.5], col: 0xffe6c0, k: 0.62 }, rim: { dir: [0.4, 0.9, -1.4], col: 0xffe0b0, k: 0.7 },
     fog: { col: 0xd8cdb4, near: 9, far: 22 }, eye: old ? [-1.2, 2.6, 11.4] : [-0.5, 1.5, 7.6], at: old ? [0.3, 2.7, -1] : [0.1, 1.35, -1], fov: 40,
-    who: old ? { at: [0.1, 1.75, 0.9], yaw: -0.98, scale: 1.45, tilt: [0.22, 0.05], phase: 2.2, orb: 1.3,
+    who: old ? { at: [0.1, 1.75, 0.9], yaw: -0.98, scale: 1.45, tilt: [0.22, 0.05], phase: 2.2, orb: 1.55,
       pose: (J) => { const bend = [0.35, 0.2, -0.5, -0.75, -0.5], rise = [0.5, 0.35, -0.55, -0.6, -0.2]; bend.forEach((b, i) => J[`seg${i}`]?.rotation.set(rise[i], b, 0)); J.neck?.rotation.set(0.1, 0.4, 0); J.head?.rotation.set(-0.35, 0.42, 0); if (J.jaw) J.jaw.rotation.x = -0.34; } }
       : { at: [0.05, form ? 0.45 : 0.55, 0], yaw: -0.85, act: 'swim', phase: 2, scale: form ? 1.9 : 2.7, tilt: [0.3, -0.12] },
     lift: 1.1,

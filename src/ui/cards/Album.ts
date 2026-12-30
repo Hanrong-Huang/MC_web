@@ -52,6 +52,7 @@ export class Album {
     const b = el('button', 'album-hold', over); b.type = 'button';
     putAttr(b, 'aria-label', 'Turn the card over');
     this.big = new PetCard(b, c, pics, c.pet ? pets.nameOf(c.pet) : '');
+    this.big.fit();
     const hint = txt('div', 'album-hint', over, 'Press the card to turn it over');
     b.onclick = (e) => { e.stopPropagation(); audio.play('click'); hint.classList.add('gone'); this.big?.turn(); };
     over.onclick = () => this.putBack();

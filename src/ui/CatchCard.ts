@@ -76,6 +76,7 @@ export class CatchCard {
     const hold = el('div', 'deal-hold', box);
     el('div', 'deal-light', hold);
     this.card = new PetCard(hold, { sp: c.pet.sp, pet: c.pet }, this.pics, this.pets.nameOf(c.pet));
+    this.card.fit();
     for (let i = 0; i < 14; i++) { const s = el('i', 'deal-spark', hold), a = i / 14 * Math.PI * 2; s.style.setProperty('--x', `${Math.cos(a) * (70 + i * 37 % 50)}%`); s.style.setProperty('--y', `${Math.sin(a) * (58 + i * 23 % 34)}%`); s.style.animationDelay = `${0.62 + i % 4 * 0.04}s`; }
     if (!no && (touch || key)) put(el('div', 'deal-do', box), touch ? m('Tap here to call it out') : m('{key}: call it out now', { key: keyMsg(key) }));
     else if (no) put(el('div', 'deal-do off', box), no);

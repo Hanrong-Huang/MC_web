@@ -346,7 +346,7 @@ export const TURNS = 72, TURN_COLS = 9;
 export function* turntable(gl: THREE.WebGLRenderer, s: Setting, kind: string, form: number, size: number, unknown = false, rare = false): Work<HTMLCanvasElement> {
   const b = stand(kind, form, '', 0.6, rare);
   if (b.J) s.who.pose?.(b.J);
-  if (unknown) for (const x of b.mats) { x.color.setHex(0x07060c); x.emissive.setScalar(0); x.emissiveMap = null; }
+  if (unknown) for (const x of b.mats) { x.map = null; x.color.setHex(0x59628a); x.emissive.setHex(0x20263c); x.emissiveMap = null; } // (paler than the card it lies on)
   const R = 1, fig = fitFigurine(b.mesh, R), rig = buildOrbRig(R, unknown ? 0x55506a : ORB_GLOW[kind] ?? ORB_IDLE_GLOW, fig), pi = Math.PI;
   // (clearer glass than in the hand: this one is for looking at what stands in it)
   rig.lid.traverse((o) => { const x = (o as THREE.Mesh).material as THREE.MeshPhongMaterial | undefined; if (x?.isMeshPhongMaterial && x.transparent) { x.opacity *= 0.34; x.shininess = 260; } });
