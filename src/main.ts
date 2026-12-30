@@ -3133,7 +3133,7 @@ export class Game {
     // (in a fight only a crumb of each frame; in a menu there is time)
     this.foresee(dt);
     this.pictures.frame(this.state !== 'playing' ? 10 : this.catchCard.waiting ? 4 : 2);
-    this.catchCard.frame(dt, this.state === 'playing');
+    this.catchCard.frame(dt, this.state === 'playing' && !this.map.open);
     const inGame = this.state === 'playing' || this.state === 'container' || this.state === 'paused';
     this.xpBar.update(inGame && this.player.mode === 'survival', this.player.xpLevel, this.player.xpProgress);
     // Night Vision lifts the darkness floor (and brightens caves)
