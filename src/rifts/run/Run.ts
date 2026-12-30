@@ -153,6 +153,7 @@ export class Run implements PlayerRules {
   reach(part: number, cold = false): void {
     if (part <= this.part) return;
     this.part = part;
+    this.save.far = Math.max(part, this.save.far ?? 0);
     this.t = 0;
     if (cold) { this.ui.part(this.level.parts[part].name, true); this.level.begin(part); this.ui.guide.again(); this.crew.begin(); return; }
     this.save.part = part;
@@ -407,8 +408,10 @@ export class Run implements PlayerRules {
     const s = this.save;
     if (!s.bag?.paid) this.cleared(); // (the game was closed between the throw and the click)
     const r = this.result;
-    this.part = s.part = 0; s.bag = {}; s.time = s.falls = 0;
+    // (as things stand now, not as they were when the boss fell: what lies about is handed over)
+    this.camps!.keep(); this.rifts.sweep(s);
     if (this.mode === 'again') { this.rifts.salvage(s); delete this.base.again; }
+    this.part = s.part = 0; s.bag = {}; s.time = s.falls = 0; delete s.far;
     if (!r) { void this.rifts.leave(); return; } // (closed after that: the numbers of the fight are gone)
     this.player.untouchable = true;
     this.host.panel(true);

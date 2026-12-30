@@ -37,6 +37,8 @@ export interface RiftSave {
   cleared?: { time: number; falls: number; day: number; medal?: number; hard?: number };
   /** what stands at the camps of the run under way, and what lies about in it */
   camp?: CampSave;
+  /** the farthest camp that was walked to, lit or not */
+  far?: number;
   drops?: GroundDropSave[];
   /** another go at a beaten rift: a run of its own, with what makes it harder */
   again?: RiftSave;
@@ -211,8 +213,7 @@ export class Rifts {
       run.keep();
       if (run.home) this.fold(run);
       else { // what lay about comes along
-        delete run.save.drops;
-        for (const d of entities.saveDrops(RIFT)) this.owed.push({ id: d.id, count: d.count, ...(d.dur ? { dur: d.dur } : {}), ...(d.mob ? { mob: d.mob } : {}), ...(d.ench ? { ench: d.ench } : {}) });
+        this.sweep(run.save);
       }
     }
     entities.clearLoose(RIFT);
@@ -225,6 +226,14 @@ export class Rifts {
     entities.mobsEnabled = true;
     player.up = 1;
     player.rules = null;
+  }
+
+  /** What lies about in the run comes along, once. */
+  sweep(s: RiftSave): void {
+    const e = this.host.entities;
+    delete s.drops;
+    for (const d of e.saveDrops(RIFT)) this.owed.push({ id: d.id, count: d.count, ...(d.dur ? { dur: d.dur } : {}), ...(d.mob ? { mob: d.mob } : {}), ...(d.ench ? { ench: d.ench } : {}) });
+    e.clearLoose(RIFT);
   }
 
   /** Things from a run that is over or thrown away: the player gets them back. */

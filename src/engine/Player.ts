@@ -246,6 +246,8 @@ export class Player {
   untouchable = false;
   /** a dodge or a dash sets the speed over the ground this frame: neither keys nor friction take from it */
   driven = false;
+  /** ... and no farther than this in that frame, however long it turns out to be */
+  drivenFar = 0;
   /** eye height on its way between standing and crouching */
   private eyeNow = EYE_HEIGHT;
   private fallDist = 0;
@@ -814,6 +816,7 @@ export class Player {
     const accelK = this.flying ? 9 : this.onGround ? (onIce ? (underFeet === B.PACKED_ICE ? 0.8 : 1.3) : 16)
       : wasInWater ? 7 : wasInLava ? 4 : this.sprinting ? 1.8 : 4.2;
     const blend = this.driven ? 0 : share60(accelK, dt);
+    if (this.driven) { const far = Math.hypot(this.vel.x, this.vel.z) * dt; if (far > this.drivenFar) { this.vel.x *= this.drivenFar / far; this.vel.z *= this.drivenFar / far; } }
     this.driven = false;
     if (!this.gliding) {
       this.vel.x += (wx * speed + pushX - this.vel.x) * blend;
