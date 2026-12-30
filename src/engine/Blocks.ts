@@ -2462,7 +2462,7 @@ export const PLANT_MODELS = new Set<number>([...GROUND_COVER, ...CLINGING, ...FL
 export const SKY_THIN = new Set<number>([...PLANT_MODELS, B.PAPER_LANTERN, B.BLUE_PAPER_LANTERN]);
 /** Block light of the new emitters. */
 export const WIDE_LIGHTS = new Map<number, number>([
-  [B.SEA_LANTERN, 15], [B.SEA_PICKLE, 9], [B.GLOW_LICHEN, 7], [B.GLOW_BERRY_VINES, 12], [B.AMETHYST_CLUSTER, 6],
+  [B.SEA_LANTERN, 15], [B.SEA_PICKLE, 9], [B.GLOW_LICHEN, 9], [B.GLOW_BERRY_VINES, 12], [B.AMETHYST_CLUSTER, 10],
   [B.PAPER_LANTERN, 14], [B.BLUE_PAPER_LANTERN, 13], [B.STONE_LANTERN, 13],
 ]);
 
@@ -2617,7 +2617,7 @@ blockDef({
 });
 SHAPED.add(B.STONE_LANTERN); META_BLOCKS.add(B.STONE_LANTERN);
 for (const id of PLANT_MODELS) SHAPED.add(id); // outline + collision boxes come from shapeBoxes
-SOUL_LIGHTS.add(B.BLUE_PAPER_LANTERN); // its glow is tinted cool
+SOUL_LIGHTS.add(B.BLUE_PAPER_LANTERN); SOUL_LIGHTS.add(B.AMETHYST_CLUSTER); SOUL_LIGHTS.add(B.GLOW_LICHEN); // their glow is tinted cool
 
 // --- items ---
 itemDef({ id: I.COPPER_INGOT, name: 'copper_ingot', label: 'Copper Ingot', sprite: 'copper_ingot' });

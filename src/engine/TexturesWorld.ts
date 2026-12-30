@@ -402,11 +402,14 @@ export function registerWorldTextures(k: TexKit, tiles: Tiles, items: Items): vo
   spike('stalactite_base', 5, 3.2, false); spike('stalactite_tip', 3.2, 0.4, false);
   spike('stalagmite_base', 5, 3.2, true); spike('stalagmite_tip', 4, 0.4, true);
   tile('amethyst_block', () => {
-    const g = pal(['#4c3480', '#5f4498', '#7557b0', '#8c6ec6', '#a68bda', '#c7b1ee']);
-    const v = voronoi(4215, 9, 1), r = mulberry32(4216), tone = Array.from({ length: 9 }, () => 1 + r() * 3);
-    const p = new Px().fill((x, y) => g[clampI(tone[cellAt(v, x, y)] + (r() - 0.5) * 0.9, 6)]);
-    bevelRegions(p, v, 1.25, 0.8, g[0], false);
-    return p;
+    // broad crystal facets: each a flat tone with one lit and one shaded edge
+    const g = pal(['#6a4aa6', '#7c5bb8', '#8f6eca', '#a384da', '#ba9de8', '#d9c6f8']);
+    const N = 7, v = voronoi(4215, N, 1), r = mulberry32(4216), tone = Array.from({ length: N }, (_, i) => 1 + ((i * 5) % N) / N * 2.6);
+    return new Px().fill((x, y) => {
+      const c = cellAt(v, x, y), at = (dx: number, dy: number): number => cellAt(v, (x + dx + 16) & 15, (y + dy + 16) & 15);
+      const lit = at(-1, 0) !== c || at(0, -1) !== c, dark = at(1, 0) !== c || at(0, 1) !== c;
+      return g[clampI(tone[c] + (lit ? 1.5 : dark ? -1 : 0) + ((x + y) % 7 === 0 ? 0.5 : 0) + (r() - 0.5) * 0.5, 6)];
+    });
   });
   plant('amethyst_cluster', [
     '................', '.......h........', '......hhm.......', '......hLm.......',

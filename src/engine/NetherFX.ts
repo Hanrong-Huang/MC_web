@@ -351,7 +351,7 @@ export class NetherFX {
           if (!c || !c.ready) continue;
           for (const idx of c.glowers) {
             const id = c.data[idx];
-            if (!SOUL_LIGHTS.has(id)) continue;
+            if (id !== B.SOUL_TORCH && id !== B.SOUL_LANTERN) continue; // (other cool lights have no flame)
             if (this.soulSpots.length > 180) break;
             this.soulSpots.push(c.cx * CX + (idx & 15), idx >> 8, c.cz * CZ + ((idx >> 4) & 15), id);
           }

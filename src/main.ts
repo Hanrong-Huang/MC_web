@@ -2766,8 +2766,7 @@ class Game {
           // still water freezes over in snowy biomes
           if (hm > 0 && this.world.dimension === 'overworld' && this.world.getBlock(wx, hm - 1, wz) === B.WATER &&
             Math.random() < 0.05 && this.world.waterLevel(wx, hm - 1, wz) === 0) {
-            const biome = this.world.generator.biomeAt(wx, wz);
-            if (biome === 'snow' || biome === 'taiga') this.world.setBlock(wx, hm - 1, wz, B.ICE);
+            if (this.world.generator.freezes(wx, wz)) this.world.setBlock(wx, hm - 1, wz, B.ICE);
             continue;
           }
           if (plant === B.WHEAT_0 || plant === B.WHEAT_1 ||

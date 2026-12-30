@@ -624,6 +624,12 @@ export class WorldGenerator {
     }
   }
 
+  /** Still water ices over here (cold country, but never a hot spring). */
+  freezes(wx: number, wz: number): boolean {
+    const b = this.biomeAt(wx, wz);
+    return (b === 'snow' || b === 'taiga') && !(this.v2 && this.biomeLabel(wx, wz) === 'hot_springs');
+  }
+
   biomeAt(wx: number, wz: number): BiomeId {
     return BIOMES[this.cB[this.slot(wx, wz)]];
   }

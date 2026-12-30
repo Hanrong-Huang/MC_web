@@ -497,11 +497,11 @@ export class TerrainV2 {
     const steep = slope >= 4 || (slope === 3 && h > SEA + 22);
     const settles = drop <= 1 || (drop === 2 && pat > 0);
     g.sStrata = true;
-    if (h >= snowLine && settles && !steep) { set(h > snowLine + 7 ? B.SNOW_BLOCK : B.SNOW_GRASS, B.STONE, 2); g.sStrata = true; return; }
+    if (h >= snowLine && settles && !steep) { set(B.SNOW_BLOCK, B.STONE, 2); g.sStrata = true; return; }
     if (steep) { set(this.rockRow(h, wx, wz), B.STONE, 6); g.sStrata = true; return; }
     const rockLine = 92 + (t - 0.5) * 14 + pat * 8;
     if (h >= rockLine || b === SNOW) {
-      if (b === SNOW && settles) { set(B.SNOW_GRASS, B.STONE, 2); g.sStrata = true; return; }
+      if (b === SNOW && settles) { set(B.SNOW_BLOCK, B.STONE, 2); g.sStrata = true; return; }
       // scree fans on the easier ground between cliffs
       set(pat > 0.25 ? (r < 0.65 ? B.GRAVEL : B.COBBLE) : pat < -0.45 && h < rockLine + 8 ? B.GRASS : this.rockRow(h, wx, wz), B.STONE, 3);
       g.sStrata = true;
@@ -526,7 +526,7 @@ export class TerrainV2 {
     if (!this.beds) {
       const rnd = mulberry32(this.S ^ 0x57a7), tab = new Uint16Array(96);
       let k = 0, last = -1;
-      const layers: [number, number, number][] = [[B.STONE, 4, 5], [B.ANDESITE, 2, 4], [B.TUFF, 2, 3], [B.CALCITE, 1, 2], [B.STONE, 3, 4], [B.LIMESTONE, 1, 2]];
+      const layers: [number, number, number][] = [[B.STONE, 5, 7], [B.ANDESITE, 3, 5], [B.TUFF, 3, 4], [B.STONE, 4, 6], [B.ANDESITE, 4, 4], [B.LIMESTONE, 2, 2], [B.CALCITE, 1, 1]];
       while (k < 96) {
         let j = Math.floor(rnd() * layers.length);
         if (j === last) j = (j + 1) % layers.length;
@@ -537,7 +537,7 @@ export class TerrainV2 {
     }
     if (wx !== this.foldX || wz !== this.foldZ) {
       this.foldX = wx; this.foldZ = wz;
-      this.fold = Math.round(this.g.detail.noise(wx * 0.009, wz * 0.009) * 7 + this.g.detail.noise(wx * 0.05 + 9, wz * 0.05) * 1.1 + wx * 0.06);
+      this.fold = Math.round(this.g.detail.noise(wx * 0.009, wz * 0.009) * 7 + this.g.detail.noise(wx * 0.05 + 9, wz * 0.05) * 1.8 + wx * 0.06);
     }
     return this.beds[(((y + this.fold) % 96) + 96) % 96];
   }
@@ -614,7 +614,7 @@ export class TerrainV2 {
           const q = hash3(S ^ 3, wx, y, wz);
           if (q < 0.17) for (let k = 0; k < 1 + (q < 0.09 ? 1 : 0) + (q < 0.035 ? 1 : 0) && chunk.get(x, y - k, z) === B.AIR; k++) chunk.setRaw(x, y - k, z, B.STALACTITE);
         }
-      } else if (r < 0.055) chunk.setRaw(x, y, z, B.GLOW_LICHEN);
+      } else if (r < 0.085) chunk.setRaw(x, y, z, B.GLOW_LICHEN);
     }
   }
 
@@ -892,7 +892,7 @@ export class TerrainV2 {
         const d = Math.hypot(x - cx, (y - cy) * 1.25, z - cz) + wob(x, y, z);
         if (d > R + 2.4) continue;
         const inside = d < R - 0.6;
-        const id = inside ? (y < floorY ? (y < floorY - 1 ? B.AMETHYST_BLOCK : B.CALCITE) : B.AIR) : d < R + 0.5 ? (hash3(S ^ 5, x, y, z) < 0.12 ? B.CALCITE : B.AMETHYST_BLOCK) : d < R + 1.5 ? B.CALCITE : B.TUFF;
+        const id = inside ? (y < floorY ? (y < floorY - 1 ? B.AMETHYST_BLOCK : B.CALCITE) : B.AIR) : d < R + 0.5 ? (g.detail.noise(x * 0.16 + y * 0.31, z * 0.16 - y * 0.27) > 0.62 ? B.CALCITE : B.AMETHYST_BLOCK) : d < R + 1.5 ? B.CALCITE : B.TUFF;
         chunk.setRaw(x - bx, y, z - bz, id);
       }
     }
