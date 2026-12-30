@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>Book view</title><body style="margin:0;background:#222"><script>
+const q=new URLSearchParams(location.search),w=+(q.get('w')||844),h=+(q.get('h')||390),page=q.get('p')||'creatures',lang=q.get('l')||'en',all=q.has('all');
+const js=`localStorage.setItem('harocraft.lang','${lang}');const a=g.almanac,b=a.book;
+${q.has('empty')?'':`'pig cow sheep chicken fox deer zombie skeleton spider creeper slime lampwick hornstove ash_fox gloomlure drowned cod panda villager city:imp city:guard city:house city:ray ink:man clock:guard'.split(' ').forEach(x=>b.seen(x));
+'zombie spider creeper zombie lampwick city:imp city:imp city:guard city:ray cod'.split(' ').forEach(x=>b.beaten(x));'pig cow fox zombie ash_fox city:ray'.split(' ').forEach(x=>b.caught(x));
+g.entities.pets.add('eaves_ray',12);b.grown('eaves_ray',0);b.grown('eaves_ray',1);b.grown('zombie',0);b.grown('ash_fox',0);
+'rift:city rift:ink nether:glass nether:bone'.split(' ').forEach(x=>b.found(x));g.rifts.known.city={part:0,falls:0,time:0,cleared:{time:1432,falls:2,day:3,medal:2}};
+${all?'for(const c of ["city","ink","clock","giant","nether","patch"])for(let i=1;i<6;i++)b.piece(c+":"+i);':"'city:1 city:2 city:3 city:4 city:5 ink:1 ink:2 clock:3 nether:1 giant:3 giant:4 patch:1'.split(' ').forEach(x=>b.piece(x));"}`}
+${page==='pause'?"g.hud.showPause(g.pauseHandlers(),'survival',8);g.state='paused';":`a.show('${page}');`}${q.get('s')?`setTimeout(()=>{a.ui.sel['${page}']='${q.get('s')}';a.ui.draw(false)},1500);`:''}`;
+localStorage.setItem('harocraft.lang',lang);
+const f=document.createElement('iframe');f.style.cssText=`width:${w}px;height:${h}px;border:0;display:block`;f.src=`../codex/stub.html?${w<1000?'touch&':''}play=Survival&run=${encodeURIComponent(js)}#dev-nointro`;document.body.append(f);</script>
