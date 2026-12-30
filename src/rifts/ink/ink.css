@@ -13,3 +13,4 @@
 .ink-rift .rift-title { color: #221d1a; text-shadow: 0 0 10px rgba(250, 242, 222, 0.95), 0 0 3px rgba(250, 242, 222, 0.9); }
 .ink-rift .rift-aim { border-color: #221d1a; box-shadow: 0 0 0 1px rgba(250, 242, 222, 0.8); }
 .ink-rift .rift-foe { color: #221d1a; text-shadow: 0 0 6px rgba(250, 242, 222, 0.95), 0 0 2px #faf2de; }
+.ink-pot i[hidden] { display: none; }

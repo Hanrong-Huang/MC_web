@@ -72,6 +72,11 @@ export class RiftUI {
     put(this.name, name); put(this.sub, m('Camp reached. You start again from here.'));
     this.big.className = 'rift-title small show'; this.titleT = 3;
   }
+  /** Something worth a name was found. */
+  found(name: Msg, note: Msg | null): void {
+    put(this.name, name); if (note) put(this.sub, note); else this.sub.textContent = '';
+    this.big.className = 'rift-title small show'; this.titleT = 4;
+  }
   /** The strength of a big one: its name over a bar, or null to take it away. */
   foe(name: Msg | null, k = 0): void {
     if (!name) { this.bar?.classList.remove('show'); return; }

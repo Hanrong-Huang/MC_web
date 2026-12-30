@@ -1,0 +1,123 @@
+// What the rifts' own weapons do in a rift: each changes how you fight there by
+// the rift's rule. Combat.ts asks for the one in hand with every blow. (In the
+// main world: abroad.ts.)
+
+import type { Actor } from '../run/Actors';
+import type { Run } from '../run/Run';
+import { LIT, P, particles } from '../../engine/gfx/Particles';
+import { GREAT_BRUSH, IRON_FAN, PAPER_KNIFE } from './items';
+
+type Dir = { x: number; y: number; z: number };
+export interface Arm {
+  /** how much harder a blow falls on this one (default 1) */
+  cut?(a: Actor, run: Run, third: boolean): number;
+  /** after a swing: the third one is the wide one; `n` were hit */
+  swung?(run: Run, third: boolean, d: Dir, n: number): void;
+  /** after coming down on them */
+  slam?(run: Run, n: number): void;
+  /** the attack held and let go: `k` 0..1 how long, `hit` strikes one of them
+   *  (times the weapon's strength) and says whether it landed */
+  charged?(run: Run, d: Dir, k: number, hit: Strike): void;
+  /** somebody who couldn't move was beaten by it */
+  finish?(run: Run, a: Actor, d: Dir): void;
+}
+export type Strike = (a: Actor, times: number, push: number, lift: number) => boolean;
+/** seconds the button is held before it counts, and until it is full */
+export const HOLD = 0.3, FULL = 0.55;
+
+/** everybody within `r` of the line from here, `l` long */
+function along(run: Run, x: number, y: number, z: number, d: Dir, l: number, r: number): Actor[] {
+  return run.actors.list.filter((a) => {
+    if (a.dead) return false;
+    const X = a.pos.x - x, Y = a.my - y, Z = a.pos.z - z, t = Math.max(0, Math.min(l, X * d.x + Y * d.y + Z * d.z));
+    return Math.hypot(X - d.x * t, (Y - d.y * t) * 0.8, Z - d.z * t) < r + a.kind.box.w / 2;
+  });
+}
+
+/** can't move: held by ink, knocked silly */
+export const stuck = (a: Actor): boolean => a.stun > 0.25 || a.n.held > 0 || a.n.ink > 0;
+
+const ARMS: Record<number, Arm> = {
+  // the third swing is a stroke of ink: it holds whoever it meets, colours what is drawn, and costs no drop
+  [GREAT_BRUSH]: {
+    swung(run, third, d) {
+      if (!third) return;
+      const p = run.player, y = p.pos.y + p.eyeHeight() - 0.4;
+      stroke(p.pos.x, y, p.pos.z, d);
+      if (run.level.daub(p.pos.x + d.x * 2.6, y + d.y * 2.6, p.pos.z + d.z * 2.6)) return;
+      for (const a of run.actors.list) if (!a.dead && Math.hypot(a.pos.x - p.pos.x - d.x * 2.6, a.my - y - d.y * 2.6, a.pos.z - p.pos.z - d.z * 2.6) < 3) { a.stun = Math.max(a.stun, 1.1 * (1 - a.kind.weight * 0.7)); a.flash = 1; }
+    },
+    slam(run) { const p = run.player; run.level.daub(p.pos.x, p.pos.y + 0.6 * p.up, p.pos.z); },
+    // held: one long line. It goes through everybody, and in the scroll it stays for a while and carries you
+    charged(run, d, k, hit) {
+      const p = run.player, y = p.pos.y + p.eyeHeight() - 0.5, l = 4 + 5 * k;
+      for (let i = 0, n = particles.amount(60); i < n; i++) { const t = i / n * l; particles.add({ kind: P.DOT, x: p.pos.x + d.x * t, y: y + d.y * t + (Math.random() - 0.5) * 0.5, z: p.pos.z + d.z * t, vx: d.x * 2, vy: -0.6, vz: d.z * 2, life: 0.35 + t * 0.03, size: 0.42 - t * 0.02, grow: 0.12, r: 0.02, g: 0.022, b: 0.03, a: 0.95, grav: 2, lit: LIT.SELF, inT: 0.01 + t * 0.012, outT: 0.25 }); }
+      for (const a of along(run, p.pos.x, y, p.pos.z, d, l, 1.3)) { hit(a, 1.3 + 0.7 * k, 3, 3); a.stun = Math.max(a.stun, 0.9 * (1 - a.kind.weight * 0.6)); }
+      run.level.line(p.pos.x, y, p.pos.z, d, l);
+    },
+    finish(run, a) { run.level.daub(a.pos.x, a.my, a.pos.z); },
+  },
+  // the third swing is a gust: it hardly cuts, but nobody near stays where they are
+  [IRON_FAN]: {
+    swung(run, third, d) {
+      if (!third) return;
+      const p = run.player, y = p.pos.y + p.eyeHeight() - 0.4;
+      gust(p.pos.x, y, p.pos.z, d);
+      for (const a of run.actors.list) {
+        if (a.dead) continue;
+        const x = a.pos.x - p.pos.x, h = a.my - y, z = a.pos.z - p.pos.z, l = Math.hypot(x, h, z) || 1;
+        if (l > 8 || (x * d.x + h * d.y + z * d.z) / l < 0.4) continue;
+        const k = (1 - l / 12) * (1 - a.kind.weight * 0.8) * (stuck(a) ? 1.5 : 1);
+        a.vel.x += d.x * 21 * k; a.vel.z += d.z * 21 * k; a.vel.y = Math.max(a.vel.y, 7.5 * k); a.onGround = false;
+        a.stun = Math.max(a.stun, 0.7 * k);
+      }
+      run.level.gust(p.pos.x, y, p.pos.z, d, 8);
+    },
+    // held: it opens. Up you go, and whoever stands near goes with you: strike as you fall
+    charged(run, _d, k, hit) {
+      const p = run.player, u = p.up;
+      for (let i = 0, n = particles.amount(40); i < n; i++) { const a = i / n * 6.28 * 3, r = 0.6 + (i / n) * 2.4; particles.add({ kind: i % 3 ? P.PUFF : P.DOT, x: p.pos.x + Math.cos(a) * r, y: p.pos.y + (u > 0 ? 0.1 : p.box.h), z: p.pos.z + Math.sin(a) * r, vx: -Math.sin(a) * 4, vy: (7 + Math.random() * 7) * u, vz: Math.cos(a) * 4, life: 0.45 + Math.random() * 0.3, size: 0.34, grow: 1, r: 0.86, g: 0.9, b: 0.93, a: 0.45, drag: 1.6, lit: LIT.SELF, inT: 0.02, outT: 0.3 }); }
+      for (const a of run.actors.list) {
+        if (a.dead || Math.hypot(a.pos.x - p.pos.x, a.my - p.pos.y - 1, a.pos.z - p.pos.z) > 4.6) continue;
+        hit(a, 0.6, 1.5, 0);
+        const w = 1 - a.kind.weight * 0.85; a.vel.y = (9.5 + 3 * k) * w * a.up; a.onGround = false; a.stun = Math.max(a.stun, 1.1 * w);
+      }
+      p.vel.y = (12 + 3.5 * k) * u; p.onGround = false;
+      run.level.gust(p.pos.x, p.pos.y + 1, p.pos.z, { x: 1, y: 0, z: 0 }, 5); run.level.gust(p.pos.x, p.pos.y + 1, p.pos.z, { x: -1, y: 0, z: 0 }, 5);
+    },
+    // the beaten one bowls over the others
+    finish(run, a, d) { for (const o of run.actors.list) if (o !== a && !o.dead && Math.hypot(o.pos.x - a.pos.x, o.my - a.my, o.pos.z - a.pos.z) < 5) { const w = 1 - o.kind.weight * 0.8; o.vel.x += d.x * 13 * w; o.vel.z += d.z * 13 * w; o.vel.y = Math.max(o.vel.y, 6 * w); o.stun = Math.max(o.stun, 0.8 * w); } },
+  },
+  // cuts what stands still
+  [PAPER_KNIFE]: {
+    cut: (a) => (stuck(a) ? 2 : 1),
+    // held: one cut right through them, and you stand behind them
+    charged(run, d, k, hit) {
+      const p = run.player, y = p.pos.y + p.eyeHeight() - 0.5, x = p.pos.x, z = p.pos.z, h = Math.hypot(d.x, d.z) || 1, f = { x: d.x / h, y: 0, z: d.z / h };
+      let l = 0;
+      const free = (t: number): boolean => { for (const s of [-0.3, 0.3]) for (const q of [0.1, 1, 1.7]) if (run.world.isSolidAt(Math.floor(x + f.x * t + (f.x ? s : 0)), Math.floor(p.pos.y + q * p.size), Math.floor(z + f.z * t + (f.z ? s : 0)))) return false; return true; };
+      for (const far = 4 + 3 * k; l < far && free(l + 0.35); l += 0.35);
+      for (const a of along(run, x, y, z, f, l + 1.2, 1.1)) hit(a, (1.4 + 0.8 * k) * (stuck(a) ? 2 : 1), 1, 2);
+      run.combat.dash(f, l);
+      for (let i = 0, n = particles.amount(26); i < n; i++) { const t = i / n * (l + 1); particles.add({ kind: P.SPARK, x: x + f.x * t, y: y + 0.12 * Math.sin(i), z: z + f.z * t, vx: f.x * 5, vy: 0, vz: f.z * 5, life: 0.22, size: 0.2, grow: 0, r: 0.95, g: 0.97, b: 1, a: 0.9, add: true, lit: LIT.SELF, outT: 0.16 }); }
+    },
+    finish(run) { run.flip.refill(); run.player.hp = Math.min(20, run.player.hp + 1); },
+  },
+};
+export const armOf = (id: number): Arm | undefined => ARMS[id];
+
+/** A broad stroke left in the air ahead. */
+export function stroke(x: number, y: number, z: number, d: Dir): void {
+  const yaw = Math.atan2(d.x, d.z);
+  for (let i = 0, n = particles.amount(34); i < n; i++) {
+    const k = i / n * 2 - 1, u = yaw + k * 1.05, r = 2.5 + Math.random() * 0.8;
+    particles.add({ kind: P.DOT, x: x + Math.sin(u) * r, y: y + d.y * r + k * 0.9 + (Math.random() - 0.5) * 0.35, z: z + Math.cos(u) * r, vx: Math.sin(u) * 1.6, vy: -0.4, vz: Math.cos(u) * 1.6, life: 0.3 + Math.random() * 0.3, size: 0.34, grow: 0.1, r: 0.02, g: 0.022, b: 0.03, a: 0.92, grav: 3, drag: 2, lit: LIT.SELF, inT: 0.01, outT: 0.25 });
+  }
+}
+/** Wind you can see. */
+export function gust(x: number, y: number, z: number, d: Dir): void {
+  for (let i = 0, n = particles.amount(26); i < n; i++) {
+    const a = Math.random() * 6.28, q = Math.random() * 0.9, s = 13 + Math.random() * 8;
+    particles.add({ kind: i % 3 ? P.PUFF : P.DOT, x: x + d.x * 0.8 + Math.cos(a) * q, y: y + d.y * 0.8 + Math.sin(a) * q, z: z + d.z * 0.8 + Math.sin(a * 1.7) * q, vx: d.x * s, vy: d.y * s + (Math.random() - 0.4) * 2, vz: d.z * s, life: 0.3 + Math.random() * 0.25, size: i % 3 ? 0.3 : 0.12, grow: 1, r: 0.86, g: 0.9, b: 0.93, a: 0.42, drag: 2.2, lit: LIT.SELF, inT: 0.02, outT: 0.25 });
+  }
+}

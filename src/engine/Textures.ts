@@ -21,6 +21,7 @@ import { MATERIAL_TILES, OAK_R, OAK_SEAM, CRIMSON_R, CRIMSON_SEAM, WARPED_R, WAR
 import { VARIETY, altName } from './TileVariety';
 import { paintBoat, MOB_OCCUPANTS } from './mobs/sprites';
 import { PET_ITEM_PAINTERS } from './pets/sprites';
+import { FOLK_PAINTERS } from '../rifts/folk/sprites';
 import { BED_BOXES } from './pets/bed';
 import { registerBedTextures } from './pets/bedTiles';
 import { PET_BED } from './pets/items';
@@ -2964,7 +2965,7 @@ Object.assign(ITEM_PAINTERS, {
 // newcomers (src/engine/mobs): their boat, and their faces inside the orb
 Object.assign(ORB_OCCUPANTS, MOB_OCCUPANTS);
 ITEM_PAINTERS.oak_boat = paintBoat;
-Object.assign(ITEM_PAINTERS, PET_ITEM_PAINTERS);
+Object.assign(ITEM_PAINTERS, PET_ITEM_PAINTERS, FOLK_PAINTERS);
 for (const kind of Object.keys(MOB_OCCUPANTS)) ITEM_PAINTERS[`mob_catcher_filled_${kind}`] = (c) => filledCatcher(c, kind);
 
 Object.assign(ORB_OCCUPANTS, {

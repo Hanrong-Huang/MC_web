@@ -6,11 +6,11 @@
 import type { Face, Kit, Paint } from '../../engine/mobs/rig';
 import { SIDES, type Model } from '../../engine/mobs/parts';
 
-const INK = '#1b1a1e', PAPER = '#f4ecd8', SHADE = '#cfc4a8', RED = '#c0331f', GREY = '#77736c';
-const PAL: Record<string, string> = { o: INK, w: PAPER, s: SHADE, r: RED, g: GREY, y: '#d9a441', d: '#3a3a42', b: '#3f7f9c', p: '#e98aa2', k: '#8e5e38' };
+export const INK = '#1b1a1e', PAPER = '#f4ecd8', SHADE = '#cfc4a8', RED = '#c0331f', GREY = '#77736c';
+export const PAL: Record<string, string> = { o: INK, w: PAPER, s: SHADE, r: RED, g: GREY, y: '#d9a441', d: '#3a3a42', b: '#3f7f9c', p: '#e98aa2', k: '#8e5e38' };
 
 /** A flat shape from rows of texels, seen from either side; x = 0 is its front. */
-function cut(k: Kit, bone: string, x: number, y: number, z: number, rows: string[], thick = 0.8): void {
+export function cut(k: Kit, bone: string, x: number, y: number, z: number, rows: string[], thick = 0.8): void {
   const w = rows[0].length, none = (f: Face): void => { f.clear(0, 0, f.w, f.h); };
   k.box(bone, x, y, z, thick, rows.length, w, PAPER, { f: none, b: none, t: none, u: none, s: (f) => { f.clear(0, 0, f.w, f.h); f.map(rows, PAL); } }, { cut: true });
 }

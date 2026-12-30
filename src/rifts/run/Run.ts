@@ -15,6 +15,7 @@ import { homeOf, riftMap, type RiftMap, type Spot } from '../build';
 import { RIFT_NAMES, RIFT_PETS, type RiftId } from '../ids';
 import type { PlayerRules } from '../gravity';
 import type { Hard, Rifts, RiftHost, RiftSave } from '../Rifts';
+import { Crew } from '../folk/Crew';
 import { Camps } from '../home/Camps';
 import { Home } from '../home/Home';
 import { Actor, Actors } from './Actors';
@@ -53,6 +54,8 @@ export class Run implements PlayerRules {
   readonly ui: RiftUI;
   readonly audio: RiftAudio;
   readonly level: Level;
+  /** the people here, their wares, and what lies hidden (folk/) */
+  readonly crew: Crew;
   /** the run is over and the place is the player's own */
   readonly home: boolean;
   /** (then) its two gates, its panel and where you wake up */
@@ -84,6 +87,7 @@ export class Run implements PlayerRules {
     this.audio = new RiftAudio(h.audio as AudioEngine, id);
     this.ui = new RiftUI(this);
     this.level = make(this);
+    this.crew = new Crew(this);
     this.part = Math.min(this.part, this.level.parts.length - 1);
     if (this.home) this.place = new Home(this); else this.camps = new Camps(this);
   }
@@ -100,6 +104,7 @@ export class Run implements PlayerRules {
       const w = at ?? this.map.at('start');
       this.stand(w, w === at ? at.up ?? 1 : 1);
       this.level.home();
+      this.crew.begin();
       this.audio.enter();
       this.ui.title(m(RIFT_NAMES[this.id]), m('It is yours now. Build where you like.'));
       this.sfx('title', { vol: 0.6 });
@@ -109,6 +114,7 @@ export class Run implements PlayerRules {
     this.camps!.open();
     this.stand();
     this.level.begin(this.part);
+    this.crew.begin();
     this.audio.enter();
     this.ui.title(m(RIFT_NAMES[this.id]), this.level.parts[this.part].name);
     this.sfx('title');
@@ -141,6 +147,7 @@ export class Run implements PlayerRules {
     this.sfx('camp');
     this.ui.part(this.level.parts[part].name);
     this.level.begin(part);
+    this.crew.begin();
     this.host.save();
   }
 
@@ -179,6 +186,17 @@ export class Run implements PlayerRules {
       return this.host.lift(0.3);
     });
   }
+  /** Somebody takes you to a place by name, behind a curtain. */
+  go(mark: string): void {
+    const at = this.map.marks.get(mark)?.[0];
+    if (!at || this.retrying) return;
+    this.retrying = true;
+    void this.host.cover(0.35).then(() => {
+      if (!this.over) { this.stand(at, 1); this.host.arrive(); }
+      this.retrying = false;
+      return this.host.lift(0.6);
+    });
+  }
   private async again(): Promise<void> {
     const p = this.player, hunger = p.hunger;
     p.dead = true; // (no control and no blows until you stand again)
@@ -192,6 +210,7 @@ export class Run implements PlayerRules {
         this.stand();
         this.actors.clear();
         this.level.begin(this.part);
+        this.crew.begin();
       }
       this.host.arrive();
     }
@@ -202,6 +221,7 @@ export class Run implements PlayerRules {
   // --- the player's part --------------------------------------------------------------------
 
   swing(): boolean {
+    if (this.crew.tap()) return true;
     if (this.home) return false;
     if (this.seal.press()) return true;
     this.combat.press();
@@ -216,6 +236,7 @@ export class Run implements PlayerRules {
   /** The ability key: in this rift, whatever its rule is. */
   ability(): void {
     if (this.player.dead || !this.host.playing()) return;
+    this.crew.end();
     const own = this.level.ability();
     if (own !== null) { if (own) this.ui.used(); return; }
     const was = this.player.up;
@@ -227,6 +248,7 @@ export class Run implements PlayerRules {
     this.flip.refill();
     this.sfx('beaten', { x: a.pos.x, y: a.my, z: a.pos.z });
     this.level.beaten(a);
+    this.crew.beaten(a);
   }
 
   /** A blow to the player from somewhere. Returns whether it hurt. */
@@ -263,6 +285,7 @@ export class Run implements PlayerRules {
     this.view.update(dt);
     this.body.update(dt);
     this.seal.update(dt);
+    this.crew.update(dt, playing);
     const [lo, hi] = this.level.bounds();
     if (!p.dead && (p.pos.y < lo || p.pos.y > hi)) this.lost();
     // camps ahead
@@ -289,6 +312,7 @@ export class Run implements PlayerRules {
     p.rules = p.up < 0 ? this : null;
     if (p.up < 0) p.gliding = false;
     this.place!.update(dt, playing && !p.dead);
+    this.crew.update(dt, playing);
     this.ui.update(dt, playing);
     this.audio.update(dt, { part: 0, foes: 0, heat: 0, boss: null, up: p.up, hp: p.hp / 20, ...this.level.mood(), camp: true },
       { x: p.pos.x, y: p.pos.y + p.eyeHeight(), z: p.pos.z, yaw: p.yaw });
@@ -360,6 +384,7 @@ export class Run implements PlayerRules {
   dispose(): void {
     this.over = true;
     this.audio.leave();
+    this.crew.dispose();
     this.actors.clear();
     this.level.dispose();
     this.place?.dispose();

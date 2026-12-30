@@ -31,6 +31,8 @@ export interface RiftSave {
   falls: number; time: number;
   /** what the level wants to remember of itself */
   bag?: Record<string, number>;
+  /** what the people here remember, clues, things found and bought (folk/Crew.ts) */
+  folk?: Record<string, number>;
   /** the best of all runs; medal 1 bronze .. 3 gold */
   cleared?: { time: number; falls: number; day: number; medal?: number; hard?: number };
   /** what stands at the camps of the run under way, and what lies about in it */
@@ -44,6 +46,8 @@ type Place = { x: number; y: number; z: number; yaw: number; pitch: number; dim:
 export interface RiftsSave {
   v: 1;
   known: Partial<Record<RiftId, RiftSave>>;
+  /** buttons, the money of the rifts */
+  purse?: number;
   /** the abilities chosen (src/abilities) */
   able?: { chosen?: string; second?: string };
   /** in a rift when the game was closed: which one, and where its gate stands */
@@ -76,6 +80,8 @@ export class Rifts {
   private back: Place | null = null;
   private wanted: RiftsSave['inside'] | null = null;
   run: Run | null = null;
+  /** buttons, the money of the rifts */
+  purse = 0;
   private busy = false;
 
   /** the lands that are the player's own, folded up, and those the save hasn't got yet */
@@ -267,6 +273,8 @@ export class Rifts {
     this.run?.update(dt);
   }
   ability(): void { if (this.inside) this.run?.ability(); }
+  /** The use button: true when somebody near took it for a word. */
+  use(): boolean { return this.inside && !!this.run?.crew.use(); }
   /** The player's health ran out: true when the rift deals with it. */
   fell(): boolean { return this.inside && !!this.run?.fell(); }
   /** No digging or building while the run is on, but for some furniture at the
@@ -299,7 +307,7 @@ export class Rifts {
       inside = { id: run.id, back: this.back, ...(run.mode === 'again' ? { again: true } : {}),
         ...(run.home && !p.dead ? { at: { x: p.pos.x, y: p.up > 0 ? p.pos.y : p.pos.y + 1.8, z: p.pos.z, yaw: p.yaw, up: p.up } } : {}) };
     }
-    return JSON.parse(JSON.stringify({ v: 1, known: this.known, ...(inside ? { inside } : {}) })) as RiftsSave;
+    return JSON.parse(JSON.stringify({ v: 1, known: this.known, ...(this.purse ? { purse: this.purse } : {}), ...(inside ? { inside } : {}) })) as RiftsSave;
   }
 
   /** The lands a save has to write: those that changed since the last one that
@@ -323,6 +331,7 @@ export class Rifts {
       const k = readSave(o.known[id]);
       if (k) this.known[id] = k;
     }
+    if (typeof o.purse === 'number' && o.purse > 0) this.purse = Math.min(9999, Math.floor(o.purse));
     const i = o.inside, b = i?.back;
     if (!i || !this.known[i.id] || !b || ![b.x, b.y, b.z].every(Number.isFinite)) return;
     const a = i.at;
@@ -342,6 +351,7 @@ function readSave(k: RiftSave | undefined, deep = true): RiftSave | null {
   return {
     part: n(k.part), falls: n(k.falls), time: n(k.time),
     ...(k.bag && typeof k.bag === 'object' ? { bag: Object.fromEntries(Object.entries(k.bag).filter((e) => typeof e[1] === 'number')) } : {}),
+    ...(k.folk && typeof k.folk === 'object' ? { folk: Object.fromEntries(Object.entries(k.folk).filter((e) => typeof e[1] === 'number')) } : {}),
     ...(k.cleared ? { cleared: { time: n(k.cleared.time), falls: n(k.cleared.falls), day: n(k.cleared.day), medal: n(k.cleared.medal), hard: n(k.cleared.hard) } } : {}),
     ...(cells.length ? { camp: { cells, be: k.camp!.be && typeof k.camp!.be === 'object' ? k.camp!.be : {} } } : {}),
     ...(Array.isArray(k.drops) && k.drops.length ? { drops: k.drops } : {}),

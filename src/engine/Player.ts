@@ -17,6 +17,8 @@ import { AudioEngine } from './Audio';
 import { RIFT } from '../rifts/ids';
 import { UNSEEN } from '../rifts/giant/blocks';
 import { hopMirrored, moveMirrored, type PlayerRules } from '../rifts/gravity';
+import { isRiftArm } from '../rifts/folk/items';
+import { abroadDamage, abroadHit } from '../rifts/folk/abroad';
 import { moveEntity, hasSupport, overlapsAny, wayOut, inWater, inLava, fluidPush, eyeInWater, boxIntersectsBlock, canHopUp, Vec3, type EntBox } from './Physics';
 import { waterFX } from './WaterFX';
 import {
@@ -146,6 +148,8 @@ export interface PlayerDeps {
   isUIOpen: () => boolean;
   openContainer: (kind: 'table' | 'furnace' | 'chest', x: number, y: number, z: number) => void;
   openTrade: (villager: Entity) => void;
+  /** a click before all others: true when somebody in a rift took it for a word */
+  talk?: () => boolean;
   useBed: (x: number, y: number, z: number) => void;
   /** the page of pets, at a pet bed */
   usePetBed?: (x: number, y: number, z: number) => void;
@@ -2181,6 +2185,7 @@ export class Player {
     const held = this.inventory.getSelected();
     const heldDef = held ? def(held.id) : null;
 
+    if (clicked && this.placeCooldown <= 0 && this.deps.talk?.()) { this.placeCooldown = 0.15; return; }
     // whatever answers a click comes before the item in hand, as in vanilla:
     // a creature first, then a chest, door or lever (sneak with something in
     // hand to place against it instead)
@@ -2985,6 +2990,7 @@ export class Player {
       const crit = charge > 0.9 && !this.onGround && this.vel.y < -0.15 && !this.flying &&
         !this.onLadder && !this.swimming;
       if (crit) dmg *= 1.5;
+      if (charge > 0.9 && isRiftArm(heldId)) dmg *= abroadDamage(heldId, target);
       dmg = Math.max(1, Math.round(dmg));
       // hurt immunity: a repeat hit inside the window only deals what it exceeds
       const last = this.lastHits.get(target);
@@ -3001,6 +3007,7 @@ export class Player {
         this.deps.onAdvance?.('critical');
       }
       ent.hurt(target, dmg, d.x, d.z, this, crit);
+      if (charge > 0.9 && isRiftArm(heldId)) abroadHit(heldId, ent, target, { x: this.pos.x, y: ey, z: this.pos.z }, d);
       // sprint-hit: extra knockback, and the sprint ends (vanilla)
       const kb = Math.hypot(d.x, d.z) || 1;
       const knock = enchLevel(this.inventory.getSelected(), 'knockback');
@@ -3021,6 +3028,7 @@ export class Player {
       this.damageHeldTool();
       if (kind && kind !== 'sword' && this.heldId() === heldId) this.damageHeldTool();
     } else if (!this.target && (!hit || hit.entity === this.riding)) {
+      if (charge > 0.9 && isRiftArm(this.heldId())) abroadHit(this.heldId(), ent, null, { x: this.pos.x, y: ey, z: this.pos.z }, d);
       // swung at empty air (nothing to break, nothing to hit) — a soft swish
       this.deps.audio.play('whoosh');
     }

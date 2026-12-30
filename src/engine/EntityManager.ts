@@ -285,6 +285,8 @@ export class Entity {
   walkCycle = 0;
   limbs: LimbSet | null = null;
   hurtFlash = 0;
+  /** seconds left of going slowly (ink on it: rifts/folk/abroad.ts) */
+  slowT = 0;
   /** tintMob: 1 once the plain (unhurt, unlit) tint is on the materials */
   tintPlain = 0;
   attackCooldown = 0;
@@ -2291,7 +2293,8 @@ export class EntityManager {
           break;
         default:
           // no ground under it yet (its chunk isn't here): wait, don't fall
-          if (e.ridden || this.keeper.ready(e.pos.x, e.pos.z)) this.updateMob(e, dt);
+          if (e.ridden || this.keeper.ready(e.pos.x, e.pos.z)) this.updateMob(e, e.slowT > 0 && e.onGround ? dt * 0.4 : dt);
+          if (e.slowT > 0) e.slowT -= dt;
           break;
       }
     }

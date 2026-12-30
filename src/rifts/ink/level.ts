@@ -17,12 +17,15 @@ import { Level, type Air, type Cue, type Part } from '../run/Level';
 import type { Run } from '../run/Run';
 import { RiftUI } from '../run/UI';
 import type { Shot } from '../run/View';
+import { Blank } from './blank';
 import { Blots } from './blots';
 import { Colour } from './colour';
 import { Dragon } from './dragon';
 import { Carps } from './carps';
 import { field, hold, KINDS, splash } from './foes';
+import { inkCast } from './folk';
 import { FULL, Pot } from './hud';
+import type { Cast } from '../folk/cast';
 import { Pieces, type Live } from './pieces';
 import { InkScene } from './scene';
 import { K } from './ids';
@@ -38,6 +41,7 @@ const DRIP = 2.2;
 const RAIN = 3.1, LEAD = 15;
 
 const bagOf = (run: Run): Record<string, number> => (run.save.bag ??= {});
+interface Drawn { x: number; y: number; t: number }
 interface Fight { g: Group; state: 'wait' | 'on' | 'done'; wave: number; t: number; queue: { k: Group['waves'][0][0]; }[] }
 
 export class Ink extends Level {
@@ -67,6 +71,8 @@ export class Ink extends Level {
   gloom = 0;
   /** throws left, and how much of the next */
   ink = FULL;
+  /** as many as go in: one more with the pedlar's pouch */
+  get full(): number { return FULL + (this.run.crew?.has('had:pouch') ? 1 : 0); }
   private drip = 0;
   private wait = 0;
   private fly: { u: number; y: number; t: number; x0: number; y0: number } | null = null;
@@ -152,8 +158,8 @@ export class Ink extends Level {
     if (i > 0) this.colour.fill(0, Math.round(at) + 6, 0, 200, 1);
     this.pieces.reset(i, () => false);
     for (const f of this.fights) { f.state = f.g.part < i ? 'done' : 'wait'; f.wave = -1; f.t = 0; f.queue.length = 0; }
-    this.blots.clear();
-    this.ink = FULL; this.drip = 0; this.fly = null; this.safe = null;
+    this.blots.clear(); this.dry(0, true);
+    this.ink = this.full; this.drip = 0; this.fly = null; this.safe = null;
     this.lit.length = 0;
     for (const b of this.boats) { const past = b.l.p.part < i; b.u = past ? b.to : b.from; b.on = 0; if (past) this.pieces.make(b.l, true); }
     this.rain = 0; this.rainK = 0;
@@ -179,7 +185,40 @@ export class Ink extends Level {
 
   // --- throwing ink ------------------------------------------------------------------------------------
 
+  /** The picture is finished: all of it has its colour, and depth. Beyond its left end the paper goes on. */
+  override home(): void {
+    this.pieces.reset(99, () => true);
+    this.colour.fill(0, 9999, 0, 200, 1);
+    for (const l of this.pieces.all) if (!l.real) { if (l.p.kind === 'paper') this.pieces.burn(l, true); else { this.pieces.make(l, true); l.left = 1e9; } }
+    for (const f of this.fights) f.state = 'done';
+    this.bank(); this.place.round(true);
+    this.blank = new Blank(this.run);
+  }
+  private blank: Blank | null = null;
+  /** The boats, streams and bent bamboo still carry you. */
+  override dwell(dt: number): void {
+    this.wait = Math.max(0, this.wait - dt);
+    if (!this.run.player.flying) { this.ferry(dt); this.lifts(dt); }
+    this.pieces.update(dt, dt);
+    this.colour.update(dt); this.place.update(dt, 1);
+    this.blank?.update(dt);
+    this.lastY = this.run.player.pos.y;
+  }
+  /** At home ink is for the blank paper. */
+  private pour(): boolean {
+    const run = this.run, p = run.player, d = p.aimDir(), y = p.pos.y + p.eyeHeight();
+    if (!this.blank?.over(p.pos.x) || this.wait > 0) return false;
+    const l = d.y < -0.1 ? Math.min(13, (137 - y) / d.y) : 11, h = Math.hypot(d.x, d.z) || 1, r = Math.max(8, l * (d.y < -0.1 ? h : 1));
+    const x = p.pos.x + d.x / h * r, z = p.pos.z + d.z / h * r;
+    this.wait = 0.5;
+    run.host.renderer.triggerSwing(); run.sfx('splash');
+    for (let i = 0, c = particles.amount(40); i < c; i++) { const a = Math.random() * 6.28, q = Math.sqrt(Math.random()) * 5, T = 0.25 + Math.random() * 0.25, ex = x + Math.cos(a) * q, ez = z + Math.sin(a) * q; particles.add({ kind: P.DOT, x: p.pos.x, y: y - 0.3, z: p.pos.z, vx: (ex - p.pos.x) / T, vy: (137 - y) / T + 5 * T, vz: (ez - p.pos.z) / T, life: T, size: 0.34, grow: 0.16, r: 0.02, g: 0.022, b: 0.03, a: 0.92, grav: 10, lit: LIT.SELF, inT: 0, outT: 0.05 }); }
+    this.blank.splash(x, z);
+    return true;
+  }
+
   override ability(): boolean {
+    if (this.run.home) return this.pour();
     const run = this.run, p = run.player, eye = this.dragon.stroke();
     if (eye !== null) return eye;
     if (run.view.moving || !run.view.away || this.wait > 0) return false;
@@ -193,7 +232,10 @@ export class Ink extends Level {
       // somebody close by, else the nearest drawing, else straight ahead
       let best: Actor | null = null, d = 7;
       for (const a of run.actors.list) { if (a.dead || a.stun > 0.4 || a.n.ink > 0 || a.n.dragon || this.pieces.walled(u, uOf(a.pos.x), p.pos.y)) continue; const e = Math.hypot(a.pos.x - p.pos.x, a.my - y) + ((uOf(a.pos.x) - u) * face < 0 ? 3 : 0); if (e < d) { d = e; best = a; } }
-      const line = this.pieces.target(u, y - 0.8, face, 9.5, n), dl = line ? Math.hypot(n.u - u, n.y - y) : 99;
+      let line = this.pieces.target(u, y - 0.8, face, 9.5, n) as unknown, dl = line ? Math.hypot(n.u - u, n.y - y) : 99;
+      // (people who are still a drawing count as one)
+      const who = this.run.crew.target(p.pos.x, y, Math.min(9.5, dl + 1.5));
+      if (who) { line = who; n.u = uOf(who.x); n.y = who.y; dl = Math.hypot(n.u - u, n.y - y); }
       if (best && (d < 5 || !line || dl > 7)) { n.u = uOf(best.pos.x) + face * 0.8; n.y = best.my; } else if (!line) { n.u = u + face * 6; n.y = y; }
       const l = Math.hypot(n.u - u, n.y - y) || 1;
       du = (n.u - u) / l; dy = (n.y - y) / l; far = Math.max(3.2, Math.min(5.6, l));
@@ -210,6 +252,32 @@ export class Ink extends Level {
     return true;
   }
   override get charged(): boolean { return this.ink > 0; }
+  override get cast(): Cast { return inkCast; }
+  override daub(x: number, y: number): boolean { this.land(uOf(x), y); return true; }
+  /** ... and what it leaves can be stood on for a few seconds, if it runs level. */
+  override line(x: number, y: number, z: number, d: { x: number; y: number; z: number }, l: number): void {
+    super.line(x, y, z, d, l);
+    if (!this.run.view.away || Math.abs(d.y) > 0.55) return;
+    const w = this.run.world, p = this.run.player, s = d.x < 0 ? -1 : 1, y0 = Math.floor(p.pos.y + 0.05) - 1, x0 = Math.floor(x);
+    for (let i = 1; i <= Math.min(7, l); i++) {
+      const X = x0 + s * i, Y = y0 + Math.round(d.y * i * 0.9);
+      if (w.getBlock(X, Y, 8) || w.getBlock(X, Y + 1, 8)) { if (i > 2) break; continue; }
+      const c: Drawn = { x: X, y: Y, t: 4.2 + i * 0.12 };
+      for (let q = 7; q <= 9; q++) w.setBlock(X, Y, q, K.SLATE);
+      this.drawn.push(c);
+    }
+  }
+  /** what the brush has drawn and will run off again */
+  private drawn: Drawn[] = [];
+  private dry(dt: number, all = false): void {
+    for (let i = this.drawn.length - 1; i >= 0; i--) {
+      const c = this.drawn[i];
+      if (!all && (c.t -= dt) > 0) { if (c.t < 1 && Math.random() < dt * 8) particles.add({ kind: P.DOT, x: c.x + Math.random(), y: c.y, z: 9.6, vx: 0, vy: -1, life: 0.6, size: 0.16, grow: 0.05, r: 0.02, g: 0.022, b: 0.03, a: 0.9, grav: 8, lit: LIT.SELF, outT: 0.2 }); continue; }
+      for (let q = 7; q <= 9; q++) if (this.run.world.getBlock(c.x, c.y, q) === K.SLATE) this.run.world.setBlock(c.x, c.y, q, 0);
+      this.drawn.splice(i, 1);
+    }
+  }
+  override gust(x: number, y: number, _z: number, d: { x: number }, reach: number): void { this.blots.blow(x, y, d.x < 0 ? -1 : 1, reach); }
 
   /** It comes down: what is there takes its colour, who is there is held. */
   private land(u: number, y: number): void {
@@ -217,6 +285,7 @@ export class Ink extends Level {
     this.colour.splash(u, y, RX, RY);
     this.pieces.ink(u, y, RX, RY);
     this.dragon.inked(wx(u), y, RX, RY);
+    run.crew.reach(wx(u), y, RX, RY);
     let n = 0;
     for (const a of run.actors.list) {
       if (a.dead || a.n.dragon) continue;
@@ -230,7 +299,7 @@ export class Ink extends Level {
   }
 
   override beaten(a: Actor): void {
-    if (this.ink < FULL) this.ink++;
+    if (this.ink < this.full) this.ink++;
     splash(a.pos.x, a.my, 8);
     // where it fell, the paper keeps a little colour
     this.colour.splash(uOf(a.pos.x), a.my, 1.8, 1.4, 0.2);
@@ -259,6 +328,7 @@ export class Ink extends Level {
     }
     this.ferry(dt);
     this.lifts(real);
+    this.dry(dt);
     this.fighting(dt);
     this.pieces.update(dt, real);
     this.raining(dt);
@@ -270,7 +340,7 @@ export class Ink extends Level {
     this.air.open = run.view.away;
     this.colour.update(real);
     this.place.update(real, Math.min(1, this.shareK * 1.5));
-    this.pot.update(real, this.ink, this.drip, run.host.playing() && run.view.away && !p.dead);
+    this.pot.update(real, this.ink, this.drip, run.host.playing() && run.view.away && !p.dead, this.full);
     if ((this.shareT -= real) < 0) { this.shareT = 0.3; this.shareNow = this.colour.share(this.u, p.pos.y); }
     this.shareK = damp(this.shareK, this.shareNow, 1.2, real);
     // solid ground under you: where you are put back after a fall
@@ -417,7 +487,7 @@ export class Ink extends Level {
   // --- the rest -----------------------------------------------------------------------------------------------------
 
   /** Backs of carp and boats are like ground: the level says when you stand on one. */
-  hopped(): void { this.did.hop++; if (this.ink < FULL) this.ink++; }
+  hopped(): void { this.did.hop++; if (this.ink < this.full) this.ink++; }
 
   override bounds(): [number, number] {
     if (this.dragon.riding) return [-99, 999];
@@ -448,7 +518,7 @@ export class Ink extends Level {
     for (const [a, b] of [[f.u - f.r, f.u - was + 1], [f.u + was - 1, f.u + f.r]]) this.colour.fill(Math.round(a), Math.round(b), 0, 200, 1);
     // everything that was still a line is real, a few at a time
     let n = 0;
-    for (const l of this.pieces.all) if (!l.real && !l.gone && Math.abs(l.p.u0 - f.u) < f.r) { if (l.p.kind === 'paper') { this.pieces.burn(l, true); continue; } l.p.fade = 0; this.pieces.make(l, true); if (++n > 2) break; }
+    for (const l of this.pieces.all) if (!l.real && !l.gone && Math.abs(l.p.u0 - f.u) < f.r) { if (l.p.kind === 'paper') { this.pieces.burn(l, true); continue; } this.pieces.make(l, true); l.left = 1e9; if (++n > 2) break; }
     if (f.r > 1700 && !n) this.flow_ = null;
   }
   /** The bank you came from has room on this side too, once the picture has depth. */
@@ -458,7 +528,7 @@ export class Ink extends Level {
 
   dispose(): void {
     this.run.host.root.classList.remove('ink-rift');
-    this.colour.dispose(); this.place.dispose(); this.blots.dispose(); this.carps.dispose(); this.pot.dispose(); this.dragon.dispose();
+    this.colour.dispose(); this.place.dispose(); this.blots.dispose(); this.blank?.dispose(); this.carps.dispose(); this.pot.dispose(); this.dragon.dispose();
     field.blots = null; field.run = null;
   }
 }

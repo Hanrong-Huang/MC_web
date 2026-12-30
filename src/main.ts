@@ -497,6 +497,7 @@ export class Game {
       isUIOpen: () => this.state !== 'playing',
       openContainer: (kind, x, y, z) => this.openBlockContainer(kind, x, y, z),
       openTrade: (villager) => this.openTrade(villager),
+      talk: () => !!this.rifts?.use(),
       useBed: (x, y, z) => this.useBed(x, y, z),
       usePetBed: (x, y, z) => { this.openInventory(); this.petPage.show({ x, y, z, dim: this.world.dimension }, () => this.closeContainer()); },
       igniteTnt: (x, y, z) => {
