@@ -108,11 +108,12 @@ vec2 rainRings(vec2 p, float t) {
 }
 // one tile of the atlas, wrapped in world space with explicit gradients so
 // the fract() wrap doesn't drop to the smallest mip along tile seams
-float tileLum(vec4 r, vec2 p) {
+float tileLumG(vec4 r, vec2 p, vec2 gx, vec2 gy) {
   vec2 sz = r.zw - r.xy;
-  vec3 c = textureGrad(map, r.xy + fract(p) * sz, dFdx(p) * sz, dFdy(p) * sz).rgb;
+  vec3 c = textureGrad(map, r.xy + fract(p) * sz, gx * sz, gy * sz).rgb;
   return dot(c, vec3(0.2126, 0.7152, 0.0722)) / uWaterLum;
 }
+float tileLum(vec4 r, vec2 p) { return tileLumG(r, p, dFdx(p), dFdy(p)); }
 const vec3 SHALLOW0 = vec3(0.045, 0.3, 0.46);
 const vec3 DEEP0 = vec3(0.008, 0.05, 0.17);
 const vec3 FOAM = vec3(0.86, 0.93, 0.97);
@@ -155,7 +156,8 @@ void main() {
     vec2 fd = spd > 0.001 ? vFlow.xy / spd : vec2(0.0, 1.0);
     vec2 q = vec2(dot(p, vec2(fd.y, -fd.x)), dot(p, fd) - t * (0.9 + spd * 0.7));
 #ifdef LITE
-    float flowing = spd > 0.02 ? tileLum(uFlowRect, q) : 1.0;
+    vec2 qx = dFdx(q), qy = dFdy(q); // (not inside the choice: see surface() in TerrainShader)
+    float flowing = spd > 0.02 ? tileLumG(uFlowRect, q, qx, qy) : 1.0;
 #else
     float flowing = tileLum(uFlowRect, q);
 #endif
@@ -233,7 +235,7 @@ void main() {
       vec2 hit = vWorld.xz + r.xz * th;
       float cf = 1.0 - smoothstep(136.0, 340.0, length(hit - cameraPosition.xz));
       if (cf > 0.0) {
-        float cell = texture2D(uCloudMap, (hit - uCloudInfo.xy) / 768.0).r;
+        float cell = textureLod(uCloudMap, (hit - uCloudInfo.xy) / 768.0, 0.0).r;
         refl = mix(refl, uCloudCol, cell * cf * uCloudInfo.z);
       }
     }

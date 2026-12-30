@@ -59,9 +59,11 @@ float vnoise(vec2 p) {
 }
 #endif
 struct Surf { vec3 n; vec3 g; vec3 v; float gloss; float metal; float glow; float puddle; };
-Surf surface(vec3 wdx, vec3 wdy, vec2 udx, vec2 udy) {
+// (m is read outside the branch this runs in: where only some pixels of a 2x2
+// group take a branch the GPU has no sizes to pick a mip by, and Windows drivers
+// then answer with not-a-number: black dashes along the edge)
+Surf surface(vec4 m, vec3 wdx, vec3 wdy, vec2 udx, vec2 udy) {
   Surf s;
-  vec4 m = texture2D(uMatMap, vUv2);
   s.g = normalize(cross(wdx, wdy));
   // the way u and v run across this face (turned and mirrored tiles included)
   float det = udx.x * udy.y - udy.x * udx.y, sd = det < 0.0 ? -1.0 : 1.0;
@@ -310,7 +312,8 @@ void main() {
   float key = vKey.y;
 #endif
 #ifdef MATERIALS
-  // (derivatives have to be taken outside the branch)
+  // (derivatives have to be taken outside the branch, and so has a read that uses them)
+  vec4 mm = texture2D(uMatMap, vUv2);
   vec3 wdx = dFdx(vWorld), wdy = dFdy(vWorld);
   vec2 udx = dFdx(vUv2), udy = dFdy(vUv2);
 #if MATERIALS > 1
@@ -333,7 +336,7 @@ void main() {
   vec3 up = vec3(0.0);
   vec3 base = tex.rgb * vTint;
   if (fine) {
-    sf = surface(wdx, wdy, udx, udy);
+    sf = surface(mm, wdx, wdy, udx, udy);
     vec3 tilt = sf.n - sf.g;
     float ng = dot(sf.g, uKeyDir);
     float raised = clamp(1.0 + dot(tilt, uKeyDir) / max(ng, 0.28), 0.1, 2.1);
