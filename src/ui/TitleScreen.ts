@@ -231,9 +231,9 @@ export class TitleScreen {
         () => { this.host.forgetMeta(info.slot); h.onDelete(info.slot); },
         { title: 'Delete World', yes: 'Delete', detail: 'It will be lost forever! (A long time!)' },
       );
-      const exp = key(btns, 'Export', () => h.onExport(info.slot), audio, 'small');
+      const exp = key(btns, 'Export', () => h.onExport(info.slot), audio, 'small', 'save');
       exp.title = 'Download this world as a .json file you can import elsewhere';
-      key(btns, 'Delete', askDelete, audio, 'small danger');
+      key(btns, 'Delete', askDelete, audio, 'small danger', 'trash').title = 'Delete this world';
       key(btns, 'Play', () => play(), audio, 'small go play-btn');
       const play = (): void => { audio.ensure(); h.onPlay(info.slot, null); };
       // keyboard + double-click: Enter / double-click plays, Delete asks to delete

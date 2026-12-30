@@ -543,7 +543,7 @@ export class HUD {
     else if (h > 1150 && w > 1700) v = 1.25;
     // touch: the centred hotbar (9 × 46 px) plus the "…" hanging off its
     // right end must fit a narrow portrait phone
-    if (touchUI()) v = Math.min(v, (w / 2 - 8) / 268);
+    if (touchUI()) v = Math.min(h < 460 ? Math.max(v, w < 700 ? 0.87 : 0.9) : v, (w / 2 - 8) / 268);
     return v;
   }
 
@@ -739,7 +739,7 @@ export class HUD {
         el('span', 'controls-desc', r).textContent = v;
       }
     }
-    setTimeout(() => close.focus({ preventScroll: true }), 0);
+    if (!touchUI()) setTimeout(() => close.focus({ preventScroll: true }), 0);
   }
 
   /** Tapping a hotbar slot selects it (mobile-friendly; harmless on desktop). */
@@ -1356,7 +1356,7 @@ export class HUD {
       const row = el('div', `adv-row${a.done ? ' done' : ''}`, listEl);
       const ic = el('span', 'adv-row-icon', row);
       if (a.done) ic.textContent = a.icon;
-      else ic.appendChild(scaled(GUI_ICONS.lock(), 3));
+      else ic.appendChild(icon('lock'));
       const text = el('div', 'adv-row-text', row);
       const name = el('div', 'adv-row-name', text);
       name.textContent = a.label;
@@ -1392,7 +1392,7 @@ export class HUD {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); no.click(); }
     };
     document.addEventListener('keydown', this.confirmKey, true);
-    setTimeout(() => no.focus(), 0);
+    if (!touchUI()) setTimeout(() => no.focus(), 0);
   }
 
   hideAdvancements(): void {
@@ -1475,7 +1475,7 @@ export class HUD {
       // (the menu is reused across worlds: re-arm a quit button left "Saving...")
       if (this.pauseQuit) this.pauseQuit.disabled = false;
       this.closeOptions();
-      setTimeout(() => (this.pauseMainEl?.querySelector('button') as HTMLButtonElement | null)?.focus({ preventScroll: true }), 0);
+      if (!touchUI()) setTimeout(() => (this.pauseMainEl?.querySelector('button') as HTMLButtonElement | null)?.focus({ preventScroll: true }), 0);
     }
     this.syncPauseUi();
   }
@@ -1572,7 +1572,7 @@ export class HUD {
     // doesn't respawn you before you've read the screen
     r.disabled = true; q.disabled = true;
     if (this.deathTimer) clearTimeout(this.deathTimer);
-    this.deathTimer = setTimeout(() => { r.disabled = false; q.disabled = false; r.focus({ preventScroll: true }); }, 1000);
+    this.deathTimer = setTimeout(() => { r.disabled = false; q.disabled = false; if (!touchUI()) r.focus({ preventScroll: true }); }, 1000);
   }
   hideDeath(): void { this.deathEl.classList.add('hidden'); }
 

@@ -221,6 +221,9 @@ html.touch-ui .mc-slot:not(.pressing, .drop-to, .spread):hover::after, html.touc
 html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: none; }
 #app:has(#pause-overlay:not(.hidden), #death-overlay:not(.hidden), #container-screen:not(.hidden), #layout-editor) :is(#crosshair, #cross-ring) { display: none; }
 
+/* the open bags already show the hotbar */
+#app:has(#container-screen:not(.hidden)) :is(#hud-bottom, .world-info, #biome-title) { opacity: 0; }
+
 #hitmarker { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; transform: translate(-50%, -50%); opacity: 0; z-index: 11; }
 #hitmarker::before, #hitmarker::after { content: ''; position: absolute; left: 11px; top: 0; width: 4px; height: 26px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,0.5); }
 #hitmarker::before { transform: rotate(45deg); } #hitmarker::after { transform: rotate(-45deg); }
@@ -545,7 +548,7 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 /* the panel is as tall as the menu beside it, whatever is in it */
 .menu-main { height: 0; min-height: 100%; }
 .menu-main .menu-card { height: 100%; }
-.menu-logo-wrap { position: relative; align-self: center; margin-bottom: 14px; animation: logodrop 0.7s cubic-bezier(.25,1.4,.5,1) both; }
+.menu-logo-wrap { position: relative; z-index: 1; align-self: center; margin-bottom: 14px; animation: logodrop 0.7s cubic-bezier(.25,1.4,.5,1) both; }
 @keyframes logodrop { from { opacity: 0; transform: translateY(-50px); } to { opacity: 1; transform: none; } }
 .menu-logo { display: block; max-width: 100%; height: auto; filter: drop-shadow(0 4px 0 rgba(20,15,12,0.4)); }
 .menu-splash {
@@ -608,6 +611,7 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 .wseed { font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wmode { margin-right: 7px; } .wmode.survival { color: var(--grass-hi); } .wmode.creative { color: var(--sky); }
 .wbtns { display: flex; gap: 4px; flex: none; }
+.wbtns .icon { display: none; }
 .world-row:not(:hover, :focus-within) .wbtns .mc-btn:not(.play-btn) { opacity: 0.75; }
 
 /* ---------- container screens ---------- */
@@ -754,7 +758,7 @@ html.touch-ui #container-screen:not(.compact) .palette-panel { height: min(520px
 
 .touch-stick {
   position: absolute; pointer-events: none; image-rendering: pixelated; background: var(--stick) center / 100% 100% no-repeat;
-  opacity: var(--tb-a); transition: opacity 0.15s;
+  opacity: calc(0.25 + 0.75 * var(--tb-a)); transition: opacity 0.15s;
 }
 .touch-stick.active, .touch-stick.locked { opacity: 1; }
 .touch-stick.sprint, .touch-stick.locked { background-image: var(--stick-run); }
@@ -762,7 +766,7 @@ html.touch-ui #container-screen:not(.compact) .palette-panel { height: min(520px
 :is(.touch-stick.sprint, .touch-stick.locked) .touch-knob { background-image: var(--knob-run); }
 .touch-stick.locked .touch-knob { transform: translateY(-88%); }
 /* direction marks light up on the side being pushed */
-.st-mark { position: absolute; width: 14px; height: 8px; background: var(--cream); opacity: 0.35; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.st-mark { position: absolute; width: 14px; height: 8px; background: var(--cream); opacity: 0.6; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .st-u { left: calc(50% - 7px); top: 9%; } .st-d { left: calc(50% - 7px); bottom: 9%; transform: rotate(180deg); }
 .st-l { left: 6%; top: calc(50% - 4px); transform: rotate(-90deg); } .st-r { right: 6%; top: calc(50% - 4px); transform: rotate(90deg); }
 .go-u .st-u, .go-d .st-d, .go-l .st-l, .go-r .st-r { opacity: 1; background: var(--amber); }
@@ -786,7 +790,7 @@ html.touch-ui #container-screen:not(.compact) .palette-panel { height: min(520px
 
 .tb {
   position: absolute; pointer-events: auto; touch-action: none; display: flex; align-items: center; justify-content: center;
-  border: 8px solid transparent; border-image: var(--f-touch) 16 fill / 8px; opacity: var(--tb-a); transition: opacity 0.1s, transform 0.07s;
+  border: 8px solid transparent; border-image: var(--f-touch) 16 fill / 8px; opacity: calc(0.35 + 0.65 * var(--tb-a)); transition: opacity 0.1s, transform 0.07s;
 }
 .tb.off { display: none; }
 .tb .icon { width: 72%; height: 72%; max-width: 48px; max-height: 48px; margin: -8px; pointer-events: none; }
@@ -981,10 +985,14 @@ html.touch-ui #app.has-minimap .world-info { top: calc(8px + var(--st)); right: 
   .menu-inner { grid-template-rows: minmax(0, 1fr); align-content: stretch; } .menu-side { align-self: center; }
   .menu-main { height: 100%; min-height: 0; }
   .menu-nav { gap: 4px; } .nav-btn { min-height: 44px; }
-  .menu-help { display: none; }
+  .menu-help { display: none; } .menu-inner:not(.no-worlds) .menu-splash { display: none; }
   .continue-card { min-height: 68px; } .cont-pic { width: 84px; height: 48px; } .cont-label { font-size: 16px; } .cont-play { width: 24px; height: 24px; }
   .card-head { margin-bottom: 4px; } .card-form { gap: 8px; } .mode-card { min-height: 64px; padding: 0 2px; } .mode-card canvas { width: 32px; height: 32px; }
   .card-form > .mc-btn { min-height: 46px; }
+  /* Export and Delete shrink to their pictures */
+  .wbtns .mc-btn:not(.play-btn) { padding: 0 0 3px; } .wbtns .mc-btn:not(.play-btn) .icon { display: block; }
+  .wbtns .mc-btn:not(.play-btn) .btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .wbtns .mc-btn { min-height: 42px; }
   .wseed { display: none; } .wicon.thumb { width: 80px; height: 46px; } .world-row { gap: 10px; }
 }
 @media (max-height: 400px) and (max-width: 720px) {

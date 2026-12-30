@@ -33,8 +33,11 @@ export function openLayoutEditor(root: HTMLElement, audio: AudioEngine, onClose:
   const boxes = new Map<ControlId, HTMLElement>();
 
   // where the hotbar and the minimap sit, so buttons can keep clear of them
-  el('div', 'le-ghost le-hotbar', ov, 'Hotbar');
-  el('div', 'le-ghost le-map', ov, 'Map');
+  // (in a world the real ones are in view behind the editor)
+  if (document.getElementById('hud')?.classList.contains('hidden') !== false) {
+    el('div', 'le-ghost le-hotbar', ov, 'Hotbar');
+    el('div', 'le-ghost le-map', ov, 'Map');
+  }
 
   const panel = el('div', 'mc-panel le-panel', ov);
   const title = el('div', 'panel-title', panel, 'Edit Layout');

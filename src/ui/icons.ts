@@ -7,7 +7,7 @@ const PAL: Record<string, string> = {
 };
 
 const ART: Record<string, string[]> = {
-  jump: ['.......ww.......', '......wwww......', '.....wwwwww.....', '....wwwwwwww....', '...wwwwwwwwww...', '..wwwwwwwwwwww..', '..nnnnwwwwnnnn..', '......wwww......', '......wwww......', '......nnnn......', '................', '...wwwwwwwwww...', '...nnnnnnnnnn...'],
+  jump: ['.......ww.......', '......wwww......', '.....wwwwww.....', '....wwwwwwww....', '...wwwwwwwwww...', '..wwwwwwwwwwww..', '..nnnnwwwwnnnn..', '......wwww......', '......wwww......', '......wwww......', '......nnnn......'],
   up: ['.......cc.......', '......cccc......', '.....cccccc.....', '....cccccccc....', '...cccccccccc...', '..cccccccccccc..', '..CCCCccccCCCC..', '......cccc......', '......cccc......', '......cccc......', '......CCCC......'],
   down: ['......cccc......', '......cccc......', '......cccc......', '......cccc......', '..cccccccccccc..', '..CccccccccccC..', '...CccccccccC...', '....CccccccC....', '.....CccccC.....', '......CccC......', '.......CC.......'],
   sneak: ['.......wwww.....', '.......wwww.....', '.......wwww.....', '.......nwwn.....', '....wwwwww......', '...wwwwwwww.....', '..www.wwwwww....', '..ww..wwww.ww...', '......wwww......', '....wwwwwww.....', '...www...www....', '...ww.....ww....', '..www....www....'],
@@ -45,6 +45,7 @@ const ART: Record<string, string[]> = {
   trophy: ['...yyyyyyyyyy...', '.yyyyWyyyyyyyyy.', '.y.yyWyyyyyYy.y.', '.y.yyWyyyyyYy.y.', '.yyyyyyyyyYYyyy.', '...yyyyyyyYYy...', '....yyyyyYYy....', '.....yyyYYy.....', '.......yY.......', '.......yY.......', '.....bbbbbb.....', '....BBBBBBBB....'],
   camera: ['.....wwwwww.....', '.wwwwwwwwwwwwww.', '.wwwwwkkkkwwyyw.', '.wwwwkkcckkwwww.', '.wwwkkcWcckkwww.', '.wwwkkccccCkwww.', '.wwwwkkCCkkwwww.', '.wwwwwkkkkwwwww.', '.nnnnnnnnnnnnnn.'],
   save: ['.wwwwwwwwwwwww..', '.wCCWWWWWWCCwww.', '.wCCWWkkWWCCCww.', '.wCCWWkkWWCCCCw.', '.wCCCCCCCCCCCCw.', '.wCwwwwwwwwwwCw.', '.wCwnnnnnnnnwCw.', '.wCwwwwwwwwwwCw.', '.wCwnnnnnnnnwCw.', '.wwwwwwwwwwwwww.'],
+  trash: ['.....wwwwww.....', '..wwwwwwwwwwww..', '..nnnnnnnnnnnn..', '................', '...wwwwwwwwww...', '...wwkwwkwwkw...', '...wwkwwkwwkw...', '...wwkwwkwwkw...', '...wwkwwkwwkw...', '...wwkwwkwwkw...', '...wwwwwwwwww...', '....nnnnnnnn....'],
   door: ['...BBBBBBBBBB...', '...BbbbbbbbbB...', '...BbccbbccbB...', '...BbccbbccbB...', '...BbbbbbbbbB...', '...BbbbbbbbbB...', '...BbbbbbyybB...', '...BbbbbbyybB...', '...BbbbbbbbbB...', '...BbbbbbbbbB...', '...BbbbbbbbbB...', '...BBBBBBBBBB...'],
   mode: ['....pppppppp....', '...ppWppppppp...', '..ppWppppppppp..', '..pppppppppppP..', '..ppppppppppPP..', '...pppppppPPP...', '....PPpPPPPP....', '......yyyy......', '......YYYY......', '......yyyy......', '.......YY.......'],
   sun: ['.......yy.......', '..y....yy....y..', '...y........y...', '.....yyyyyy.....', '....yyWWyyyy....', '....yWWyyyyy....', 'yy..yWyyyyyY..yy', 'yy..yyyyyyyY..yy', '....yyyyyyYY....', '....yyyyyYYY....', '.....yYYYYY.....', '...y........y...', '..y....yy....y..', '.......yy.......'],

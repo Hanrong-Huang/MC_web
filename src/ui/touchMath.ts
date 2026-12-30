@@ -155,7 +155,9 @@ export function placeControl(id: ControlId, scr: Screen, set: LayoutSettings, la
   const w = (size?.w ?? d.w * (id === 'bar' ? 1 : base)) * s, h = (size?.h ?? d.hh * (id === 'bar' ? 1 : base)) * s;
   // held upright, the hotbar spans the bottom: lift the thumb controls over it
   const lift = scr.h > scr.w && (own?.v ?? d.v) === 'b' && !own ? 84 : 0;
-  const a = own ?? { h: d.h, v: d.v, x: d.x * base, y: d.y * base };
+  // on the narrowest phones the second column tucks in, clear of the hunger bar
+  const tuck = scr.w < 700 && (id === 'sneak' || id === 'attack' || id === 'swap') ? 11 : 0;
+  const a = own ?? { h: d.h, v: d.v, x: (d.x - tuck) * base, y: d.y * base };
   let cx = a.h === 'l' ? scr.safe.l + a.x : scr.w - scr.safe.r - a.x;
   let cy = a.v === 't' ? scr.safe.t + a.y : scr.h - scr.safe.b - a.y - lift;
   // the toolbar and the mob button hug their edge whatever their width
