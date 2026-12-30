@@ -1,0 +1,219 @@
+// The Courtyard: the quiet walk to it, the round court between the two cities,
+// the fight with the ray, and what comes after. City asks it each frame.
+
+import * as THREE from 'three';
+import { damp } from '../../engine/ease';
+import type { Msg } from '../../i18n';
+import { m } from '../../i18n';
+import { LIT, P, particles } from '../../engine/gfx/Particles';
+import type { Spot } from '../build';
+import type { Air } from '../run/Level';
+import type { Run } from '../run/Run';
+import { CITY_AIR } from './air';
+import { Curtain } from './foeLights';
+import type { Pack } from './foePack';
+import { HIGH, LOW } from './kit';
+import { Lamps } from './lamps';
+import { COURT } from './map2';
+import { Ray } from './ray';
+import { Signs } from './signs';
+
+/** What the coordinating code may know of the boss (name, bar, music, the sealing throw). */
+export interface CityBoss {
+  readonly name: Msg;
+  readonly hp: number; readonly maxHp: number;
+  /** 0 before it begins, then 1, 2, 3 */
+  readonly phase: number;
+  /** nothing left: it lies there and breathes, waiting to be sealed */
+  readonly spent: boolean;
+  /** 0..1 on the walk to its door (for the music to thin out) */
+  readonly omen: number;
+  readonly pos: { x: number; y: number; z: number };
+  /** sealed: it is gone into the light, and the evening comes in */
+  sealed(): void;
+}
+
+/** the air of each stage: fog, top, low, ambient, sky, key */
+type Mood = [number, number, number][];
+const MOODS: Record<'road' | 'walk' | 'court' | 'two' | 'three' | 'won', Mood> = {
+  road: [[0.42, 0.17, 0.13], [0.075, 0.045, 0.15], [0.085, 0.045, 0.14], [0.13, 0.095, 0.14], [0.4, 0.27, 0.38], [1, 0.42, 0.18]],
+  walk: [[0.27, 0.11, 0.12], [0.05, 0.032, 0.11], [0.055, 0.032, 0.105], [0.115, 0.09, 0.14], [0.3, 0.21, 0.32], [0.6, 0.26, 0.14]],
+  court: [[0.2, 0.085, 0.11], [0.045, 0.03, 0.1], [0.045, 0.03, 0.1], [0.2, 0.15, 0.2], [0.3, 0.21, 0.32], [0.5, 0.22, 0.13]],
+  two: [[0.13, 0.085, 0.22], [0.035, 0.03, 0.13], [0.035, 0.03, 0.13], [0.17, 0.15, 0.27], [0.27, 0.22, 0.4], [0.35, 0.2, 0.3]],
+  three: [[0.32, 0.045, 0.035], [0.09, 0.02, 0.05], [0.09, 0.02, 0.05], [0.26, 0.12, 0.13], [0.36, 0.18, 0.22], [0.8, 0.2, 0.08]],
+  won: [[0.95, 0.46, 0.18], [0.3, 0.18, 0.26], [0.3, 0.18, 0.24], [0.56, 0.38, 0.27], [0.75, 0.5, 0.4], [2.6, 1.3, 0.55]],
+};
+
+type State = 'wait' | 'intro' | 'fight' | 'spent' | 'won';
+
+export class Court {
+  /** the run's air; its colours move with the fight */
+  readonly air: Air = { ...CITY_AIR, fog: CITY_AIR.fog.clone(), top: CITY_AIR.top.clone(), low: CITY_AIR.low.clone(), ambient: CITY_AIR.ambient.clone(), sky: CITY_AIR.sky.clone(), key: CITY_AIR.key.clone() };
+  state: State = 'wait';
+  ray: Ray | null = null;
+  readonly lamps: Lamps;
+  readonly signs: Signs;
+  readonly boss: CityBoss;
+  private walls: Curtain[];
+  private t = 0;
+  private omen = 0;
+  private hall: { x: number; z: number; r: number; posts: { x: number; z: number }[] };
+  private gone = 0;
+
+  constructor(private run: Run, private pack: Pack, private opened: () => void, private hearts: (hp: number) => void) {
+    this.lamps = new Lamps(run);
+    this.signs = new Signs(run.scene);
+    const posts = this.lamps.all.filter((l) => l.post && l.up > 0).map((l) => ({ x: l.x, z: l.z }));
+    this.hall = { x: COURT.x, z: COURT.z, r: COURT.r, posts };
+    this.walls = [1, -1].map((s) => new Curtain(run.scene, COURT.x, (LOW + HIGH) / 2, COURT.z + s * (COURT.r + 1.4), 9, HIGH - LOW));
+    const c = this;
+    this.boss = {
+      name: m('Roofback Ray'),
+      get hp() { return c.ray?.hp ?? 0; }, get maxHp() { return c.ray?.maxHp ?? 1; },
+      get phase() { return c.state === 'fight' || c.state === 'spent' ? c.ray!.phase : 0; },
+      get spent() { return c.state === 'spent' && c.ray!.t > 1.6; },
+      get omen() { return c.state === 'wait' ? c.omen : 0; },
+      get pos() { return c.ray?.pos ?? c.hall as unknown as { x: number; y: number; z: number }; },
+      sealed: () => this.sealed(),
+    };
+  }
+
+  private bag(): Record<string, number> { return this.run.save.bag ??= {}; }
+
+  /** The camp to start from: the last fire, or, once you have met it, its door. */
+  get camp(): string { return this.bag().court ? 'door' : 'camp:court'; }
+
+  /** Set up afresh (a new part, or another try). */
+  begin(): void {
+    this.ray?.leave(); this.ray = null;
+    this.signs.clear();
+    this.t = this.gone = 0;
+    for (const w of this.walls) w.shut = false;
+    if (this.bag().court === 2) { this.state = 'won'; for (const l of this.lamps.all) l.want = 1; this.opened(); return; }
+    this.state = 'wait';
+    // (a second try finds the walk already dark)
+    for (const l of this.lamps.all) l.want = this.bag().court ? (l.post ? 0.3 : 0) : 1;
+  }
+
+  update(dt: number, real: number): void {
+    const p = this.run.player, z = p.pos.z, h = this.hall;
+    this.lamps.update(real, z);
+    this.breathe(real);
+    if (z > -200 && this.state === 'wait') return;
+    this.t += dt;
+    if (this.state === 'wait') this.approach(z);
+    else if (this.state === 'intro' || this.state === 'fight') this.fight(dt);
+    else if (this.state === 'spent') { this.ray!.update(dt); this.hold(); } else this.after(dt);
+    this.signs.update(dt, real);
+    for (const w of this.walls) w.update(real, p.pos.x, p.pos.y, z);
+    if (this.state === 'wait' && !p.dead && Math.hypot(p.pos.x - h.x, z - h.z) < h.r - 2.5) this.meet();
+  }
+
+  /** One lamp after the other goes out ahead of you. */
+  private approach(z: number): void {
+    const first = !this.bag().court;
+    this.omen = first ? Math.min(1, Math.max(0, (-241 - z) / 22)) : 1;
+    if (!first) return;
+    for (const l of this.lamps.all) {
+      if (l.want === 0 || l.post ? !(l.post && z < -252 && l.want === 1) : z > l.z + 7.5) continue;
+      l.want = l.post ? 0.12 : 0;
+      if (!l.post && l.up > 0) this.run.sfx('flipDud', { x: l.x, y: l.y, z: l.z, vol: 0.6 });
+    }
+  }
+
+  /** You are in; the way back is shut, and there it comes. */
+  private meet(): void {
+    const again = !!this.bag().court;
+    this.bag().court = 1;
+    this.state = 'intro'; this.t = 0;
+    for (const w of this.walls) w.shut = true;
+    this.run.sfx('gate');
+    for (const l of this.lamps.all) l.want = l.post ? 0.12 : 0;
+    this.pack.clear();
+    this.ray = new Ray(this.run, this.pack, this.signs, this.hall, () => this.poked(), this.hearts);
+    this.ray.begin(again);
+    if (!again) this.run.host.save();
+  }
+
+  /** Nobody leaves by the doors while it lasts. */
+  private hold(): void {
+    const p = this.run.player, a = this.hall.z + this.hall.r + 1, b = this.hall.z - this.hall.r - 1;
+    if (Math.abs(p.pos.x - this.hall.x) > 4) return;
+    if (p.pos.z > a) { p.pos.z = a; p.vel.z = Math.min(0, p.vel.z); } else if (p.pos.z < b) { p.pos.z = b; p.vel.z = Math.max(0, p.vel.z); }
+  }
+
+  private fight(dt: number): void {
+    const run = this.run, ray = this.ray!, was = ray.phase;
+    this.hold();
+    // the entrance: two seconds of nothing, then it is over you
+    const quiet = this.state === 'intro' && !this.bag().met ? 1.6 : 0.2;
+    if (this.state === 'intro' && this.t < quiet) return;
+    ray.update(dt);
+    if (this.state === 'intro') {
+      const k = ray.t / ray.entrance;
+      if (ray.phase > 0) { this.state = 'fight'; this.bag().met = 1; } else if (k > 0.42 && !this.gone) {
+        this.gone = 1;
+        run.sfx('warn', { pitch: -9 }); run.sfx('slam', { x: ray.pos.x, y: ray.pos.y, z: ray.pos.z, pitch: -8 }); run.shake(1, 0.3);
+        run.ui.title(m('Roofback Ray'), m('Its back is a roof. Its belly is soft.'));
+      }
+    }
+    if (ray.phase > 1 && ray.phase !== was) { this.hearts(8); if (run.player.hunger < 14) run.player.hunger = 14; }
+    // lamps gutter where it passes; they are bright when they are what counts
+    const bell = ray.beat > 0;
+    for (const l of this.lamps.all) if (l.post) l.want = this.state === 'intro' && ray.t < ray.entrance * 0.5 ? 0.12 : bell ? 1.5 : Math.hypot(l.x - ray.pos.x, l.z - ray.pos.z) < 8 ? 0.12 : 0.75;
+    if (ray.spent) { this.state = 'spent'; this.t = 0; for (const l of this.lamps.all) if (l.post) l.want = 0.5; }
+  }
+
+  /** Until the sealing throw is there: a blow at the beaten ray does it. */
+  private poked(): void { if (this.boss.spent && this.t > 2.2) this.sealed(); }
+
+  /** It shrinks into the light; the lamps of both cities come up, the sun comes in. */
+  sealed(): void {
+    if (this.state !== 'spent') return;
+    const run = this.run, c = this.ray!.pos;
+    this.ray!.leave(); this.ray = null;
+    this.state = 'won'; this.t = 0; this.gone = 0;
+    this.bag().court = 2;
+    this.pack.clear();
+    for (const w of this.walls) w.shut = false;
+    run.sfx('camp'); run.sfx('title');
+    for (let i = 0, n = particles.amount(120); i < n; i++) {
+      const u = Math.random() * 6.28, r = 2 + Math.random() * 7;
+      particles.add({ kind: P.DOT, x: c.x + Math.cos(u) * r, y: c.y + (Math.random() - 0.5) * 3, z: c.z + Math.sin(u) * r, vx: -Math.cos(u) * r * 0.9, vy: (Math.random() - 0.3) * 2, vz: -Math.sin(u) * r * 0.9, life: 1.2 + Math.random(), size: 0.4, grow: 0.05, r: 1, g: 0.72, b: 0.32, a: 0.9, add: true, lit: LIT.SELF, inT: 0.1, outT: 0.6 });
+    }
+    this.hearts(20);
+    this.opened();
+    run.host.save();
+  }
+  private after(dt: number): void {
+    // from the middle of the court outward, and back along the walk
+    for (const l of this.lamps.all) if (l.want < 1.1 && this.t > 0.5 + (l.post ? 0 : (l.z - this.hall.z) * 0.06)) l.want = 1.15;
+    this.gone += dt;
+    if (this.gone < 9 && particles.room(0.6) && Math.random() < dt * 26) {
+      const u = Math.random() * 6.28, r = Math.random() * 16, up = Math.random() < 0.5 ? 1 : -1;
+      particles.ember(this.hall.x + Math.cos(u) * r, up > 0 ? LOW + 0.3 : HIGH - 0.3, this.hall.z + Math.sin(u) * r, 1.6 * up);
+    }
+  }
+
+  /** The colours of the air go over slowly. */
+  private breathe(dt: number): void {
+    const z = this.run.player.pos.z, p = this.ray?.phase ?? 0;
+    const w = this.state === 'won' ? MOODS.won : this.state === 'wait' ? (z < -241 ? MOODS.walk : MOODS.road) : p >= 3 && !this.ray?.spent ? MOODS.three : p === 2 && !this.ray?.spent ? MOODS.two : MOODS.court;
+    const a = this.air, rate = this.state === 'won' ? 0.9 : 1.4;
+    const mix = (c: THREE.Color, q: [number, number, number]): void => { c.r = damp(c.r, q[0], rate, dt); c.g = damp(c.g, q[1], rate, dt); c.b = damp(c.b, q[2], rate, dt); };
+    mix(a.fog, w[0]); mix(a.top, w[1]); mix(a.low, w[2]); mix(a.ambient, w[3]); mix(a.sky, w[4]); mix(a.key, w[5]);
+  }
+
+  /** Somewhere in the court to stand after a fall off its roofs. */
+  rescue(): (Spot & { up: 1 | -1 }) | null {
+    if (this.state === 'wait' || this.state === 'won') return this.run.player.pos.z < -240 ? { ...this.run.map.at('door'), up: 1 } : null;
+    const up = this.run.player.up;
+    return { x: this.hall.x, y: up > 0 ? LOW : HIGH, z: this.hall.z + 9, up };
+  }
+
+  dispose(): void {
+    this.ray?.leave();
+    this.lamps.dispose(this.run); this.signs.dispose();
+    for (const w of this.walls) w.dispose(this.run.scene);
+  }
+}
