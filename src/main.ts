@@ -319,6 +319,7 @@ export class Game {
       give: (items) => { this.restorePendingItems(items); },
       campfires: (put) => this.campfires.of(RIFT, put),
     });
+    if (this.rifts) { const r = this.rifts; this.entities.pets.riftOpen = () => r.home; }
     if (this.rifts && !bench) {
       this.abilities = new Abilities({
         root: app.root, scene: this.renderer.scene, world: this.world, player: this.player, audio: this.audio, entities: this.entities, input: this.input, rifts: this.rifts,

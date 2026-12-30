@@ -193,7 +193,7 @@ export class Abilities {
       this.tire('rewind', i.rest);
       this.badge.kick();
       return true;
-    } else if (!body.set?.(p, true)) return this.no();
+    } else if (!body.set?.(p, true, this.host.world)) return this.no();
     this.on = { id: a, t: i.secs, total: i.secs };
     this.over = null;
     this.badge.kick();
@@ -241,7 +241,7 @@ export class Abilities {
   end(): void {
     const on = this.on, p = this.host.player;
     if (!on) return;
-    if (on.id === 'shrink' && !body.set?.(p, false)) { on.t = 0.4; return; } // (no room to grow yet)
+    if (on.id === 'shrink' && !body.set?.(p, false, this.host.world)) { on.t = 0.4; return; } // (no room to grow yet)
     if (p.up < 0) this.turn();
     for (const b of this.bridges) b.t = Math.min(b.t, 0.6);
     const o = this.over;
@@ -254,7 +254,7 @@ export class Abilities {
   private drop(): void {
     const p = this.host.player;
     if (this.on) {
-      if (this.on.id === 'shrink') body.set?.(p, false);
+      if (this.on.id === 'shrink' && !body.set?.(p, false, this.host.world)) p.resize(1);
       this.tire(this.on.id, this.over ? PAIR_REST : ABILITIES[this.on.id].rest);
       if (this.over) this.tire(this.over, PAIR_REST);
       this.on = null; this.over = null;
