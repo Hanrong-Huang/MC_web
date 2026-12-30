@@ -73,7 +73,7 @@ export interface Desk {
   harm: Harmony[];          // chords of this pass (beats relative to the pass)
   line(name: string): Tone[]; // a tune of this pass (beats relative to the pass)
   mem: Map<string, number[]>; // last voicing per part, so harmony connects across passes
-  put(b: number, i: Inst, m: number, v: number, d: number, o?: { p?: number; s?: number; loose?: number; ring?: number }): void;
+  put(b: number, i: Inst, m: number, v: number, d: number, o?: { p?: number; s?: number; loose?: number; top?: boolean }): void;
 }
 export type Part = (d: Desk) => void;
 
@@ -90,6 +90,13 @@ const sustained = (i: Inst): boolean => SUSTAINED.has(i);
 /** nearest octave of a pitch class to a target */
 const near = (pc: number, to: number): number => to + ((mod12(pc - to) + 5) % 12) - 5;
 
+/** How far a tune has to lean forward to sit on top of its accompaniment,
+ *  measured per instrument (a struck note fades, a blown one doesn't). */
+const FRONT: Partial<Record<Inst, number>> = {
+  piano: 1.6, felt: 1.45, epiano: 1.15, celesta: 1.3, musicbox: 1.35, guzheng: 1.75, harp: 1.5, fiddle: 1.9, cello: 1.2,
+  xiao: 0.85, horn: 0.78, flute: 0.92, ocarina: 0.88,
+};
+
 // ---- parts -------------------------------------------------------------------
 
 interface LeadOpt { line?: string; o?: number; p?: number; harm?: Inst; hv?: number; echo?: Inst; ring?: number; from?: number; to?: number }
@@ -97,6 +104,7 @@ interface LeadOpt { line?: string; o?: number; p?: number; harm?: Inst; hv?: num
 /** The tune. `harm` adds a second voice a third to a sixth below from the
  *  chord; `echo` answers the end of each phrase an octave up. */
 export const lead = (i: Inst, v: number, o: LeadOpt = {}): Part => (d) => {
+  v *= FRONT[i] ?? 1;
   const tones = d.line(o.line ?? 'mel').filter((t) => t.b >= (o.from ?? 0) - 1e-6 && t.b < (o.to ?? 1e9) - 1e-6);
   if (!tones.length) return;
   const mean = tones.reduce((a, t) => a + t.m, 0) / tones.length;
@@ -106,20 +114,22 @@ export const lead = (i: Inst, v: number, o: LeadOpt = {}): Part => (d) => {
     const next = tones[k + 1];
     const gap = next ? next.b - t.b : 99;
     const m = t.m + 12 * (o.o ?? 0) + d.key;
-    const len = sustained(i) ? t.d * (gap > t.d + 0.1 ? 0.95 : 1.01) : t.d * 1.3 + (o.ring ?? 0.6);
-    d.put(d.b0 + t.b, i, m, vv, len, { p: o.p ?? 0, s: t.slide ? -2 : undefined, loose: 0.6 });
+    // struck strings ring on, but a neighbour's step damps them, as a hand would
+    const step = !!next && gap < t.d + 0.01 && Math.abs(next.m - t.m) <= 2;
+    const len = sustained(i) ? t.d * (gap > t.d + 0.1 ? 0.95 : 1.01) : step && o.ring === undefined ? t.d + 0.12 : t.d * 1.3 + (o.ring ?? 0.6);
+    d.put(d.b0 + t.b, i, m, vv, len, { p: o.p ?? 0, s: t.slide ? -2 : undefined, loose: 0.6, top: true });
     if (o.harm && t.d >= 1) {
       const h = chordAt(d.harm, t.b);
       let best = 0;
       for (let x = 3; x <= 9; x++) if (h.pcs.includes(mod12(t.m - x))) { best = x; if (x !== 5) break; }
-      if (best) d.put(d.b0 + t.b, o.harm, m - best, vv * (o.hv ?? 0.55), len, { p: (o.p ?? 0) - 0.25 });
+      if (best) d.put(d.b0 + t.b, o.harm, m - best, (vv / (FRONT[i] ?? 1)) * (o.hv ?? 0.55) * (FRONT[o.harm] ?? 1), len, { p: (o.p ?? 0) - 0.25 });
     }
     // answer a phrase end (a long note, or one followed by a rest) from afar
     if (o.echo && (t.d >= 2.5 || gap > t.d + 0.9) && t.b > d.meter) {
       const h = chordAt(d.harm, t.b + Math.min(1, t.d / 2));
       const up = h.pcs.map((pc) => near(pc, t.m + 12)).sort((a, b) => a - b);
       const q = [up[up.length - 1], up[Math.max(0, up.length - 2)]];
-      q.forEach((mm, j) => d.put(d.b0 + t.b + Math.min(t.d, 3) * 0.5 + j * 0.5, o.echo!, mm + d.key, v * (0.42 - j * 0.1), 2.5, { p: 0.4 - j * 0.7 }));
+      q.forEach((mm, j) => d.put(d.b0 + t.b + Math.min(t.d, 3) * 0.5 + j * 0.5, o.echo!, mm + d.key, (v / (FRONT[i] ?? 1)) * (0.42 - j * 0.1), 2.5, { p: 0.4 - j * 0.7 }));
     }
   });
 };
@@ -152,6 +162,7 @@ interface ArpOpt { n?: number; c?: number; ring?: number; spread?: number; low?:
  *  restarts with each chord; every note rings to the end of its chord. */
 export const arp = (i: Inst, pat: string, span: number, v: number, o: ArpOpt = {}): Part => (d) => {
   const steps = pat.split(' ');
+  if (i === 'felt') v *= 0.85;
   const step = span / steps.length;
   const n = o.n ?? 3;
   for (const h of d.harm) {
@@ -185,7 +196,7 @@ export const pad = (i: Inst, v: number, o: { n?: number; c?: number; bass?: bool
     });
     held = now;
   }
-  for (const h of out) d.put(d.b0 + h.b, i, h.m, v, h.e - h.b + 0.15, { p: h.p, loose: 0.3 });
+  for (const h of out) d.put(d.b0 + h.b, i, h.m, i === 'strings' ? v * 1.35 : v, h.e - h.b + 0.15, { p: h.p, loose: 0.3 });
 };
 
 /** Struck or strummed chords at the given beats of every bar. */
@@ -299,7 +310,7 @@ export function perform(def: PieceDef, seed: number, opts: { slow?: number; soft
   const Q = 4;
   const at: number[] = [0];
   const bars: Composition['bars'] = [];
-  interface Raw { b: number; d: number; i: Inst; m: number; v: number; p?: number; s?: number; loose: number }
+  interface Raw { b: number; d: number; i: Inst; m: number; v: number; p?: number; s?: number; loose: number; top: boolean }
   const raw: Raw[] = [];
   const mem = new Map<string, number[]>();
   const gauss = (): number => (r() + r() + r() - 1.5) / 1.5;
@@ -334,7 +345,7 @@ export function perform(def: PieceDef, seed: number, opts: { slow?: number; soft
       put: (b, i, m, v, d, o = {}) => {
         const phrase = ((b - b0) % (meter * 4)) / (meter * 4);
         const arc = 0.93 + 0.12 * Math.sin(Math.PI * Math.min(1, Math.max(0, phrase * 1.1)));
-        raw.push({ b, d, i, m, v: v * dyn * arc * (1 + 0.07 * gauss()), p: o.p, s: o.s, loose: o.loose ?? 1 });
+        raw.push({ b, d, i, m, v: v * dyn * arc * (1 + 0.07 * gauss()), p: o.p, s: o.s, loose: o.loose ?? 1, top: !!o.top });
       },
     };
     for (const part of st.parts) part(desk);
@@ -347,7 +358,39 @@ export function perform(def: PieceDef, seed: number, opts: { slow?: number; soft
     if (i >= at.length - 1) return at[at.length - 1] + ((x - at.length + 1) / Q) * beatSec * 1.25;
     return at[i] + (at[i + 1] - at[i]) * (x - i);
   };
-  const notes: MNote[] = raw.map((n) => {
+  // the layers are voiced one by one, so an inner part can land a semitone from
+  // its neighbour (or crowd the bass): give way to the tune, then to whoever
+  // spoke first, by moving to another chord tone or resting
+  raw.sort((a, b) => a.b - b.b || +b.top - +a.top);
+  const RING: Partial<Record<Inst, number>> = { harp: 2.5, guzheng: 2.5, piano: 3, felt: 3, epiano: 3, kalimba: 1, musicbox: 1.5, celesta: 1.5, pizz: 0.2 };
+  const endOf = (n: Raw): number => n.b + Math.min(n.d, RING[n.i] ?? 1e3);
+  const rubs = (m: number, n: Raw, other: Raw): boolean => {
+    const gap = Math.abs(m - other.m);
+    if (gap !== 1 && !(gap === 2 && m < 52 && other.m < 52)) return false;
+    return Math.min(endOf(n), endOf(other)) - Math.max(n.b, other.b) > 0.6;
+  };
+  const DRY = new Set<Inst>(['shaker', 'block', 'frame', 'tom', 'drone', 'bowl', 'bass']);
+  const kept: Raw[] = [];
+  let bi = 0;
+  for (let k = 0; k < raw.length; k++) {
+    const n = raw[k];
+    if (n.top || DRY.has(n.i)) { kept.push(n); continue; }
+    const near: Raw[] = [];
+    for (let j = kept.length - 1; j >= 0 && kept[j].b > n.b - meter * 3; j--) if (!DRY.has(kept[j].i) || kept[j].i === 'bass') near.push(kept[j]);
+    for (let j = k + 1; j < raw.length && raw[j].b < endOf(n); j++) if (raw[j].top) near.push(raw[j]);
+    if (near.some((o) => rubs(n.m, n, o))) {
+      while (bi + 1 < bars.length && bars[bi + 1].t <= n.b + 1e-6) bi++;
+      let to = 0;
+      for (const x of [2, 3, -2, -3, 4, 5, -4, -5]) {
+        const m = n.m + x;
+        if (bars[bi].pcs.includes(mod12(m)) && !near.some((o) => rubs(m, n, o) || (o.m === m && Math.abs(o.b - n.b) < 0.1))) { to = x; break; }
+      }
+      if (!to) continue;
+      n.m += to;
+    }
+    kept.push(n);
+  }
+  const notes: MNote[] = kept.map((n) => {
     const t = Math.max(0, sec(n.b) + 0.014 * n.loose * gauss());
     return { t, i: n.i, m: n.m, v: Math.max(0.02, Math.min(1, n.v * (opts.soft ?? 1))), d: Math.max(0.05, sec(n.b + n.d) - sec(n.b)), p: n.p, s: n.s };
   });

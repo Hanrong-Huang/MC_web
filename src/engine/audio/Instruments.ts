@@ -39,7 +39,8 @@ export abstract class Instruments extends Synth {
       case 'musicbox': this.musicbox(at, f, n.v, to, pan); break;
       case 'flute': case 'dizi': this.flute(at, f, n.v, n.d, to, pan, false); break;
       case 'ocarina': case 'xiao': this.flute(at, f, n.v, n.d, to, pan, true); break;
-      case 'strings': case 'fiddle': this.strings(at, f, n.v, n.d, to, pan); break;
+      case 'strings': this.strings(at, f, n.v, n.d, to, pan); break;
+      case 'fiddle': this.strings(at, f, n.v * 1.8, n.d, to, pan); break;
       case 'cello': this.cello(at, f, n.v, n.d, to, pan); break;
       case 'tom': this.tom(at, f, n.v, to); break;
       case 'kalimba': this.kalimba(at, f, n.v, to, pan); break;

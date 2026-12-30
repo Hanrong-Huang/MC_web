@@ -32,7 +32,7 @@ def({
     },
   },
   form: (r) => {
-    const bed = pad('pad', 0.4, { n: 3, c: 55 });
+    const bed = pad('pad', 0.31, { n: 3, c: 55 });
     const hand = arp('felt', '0 1 2 3 4 3', 4, 0.21, { n: 3, c: 57, ring: 0.8, v0: 1.5 });
     const second = r() < 0.5;
     return [
@@ -146,9 +146,9 @@ def({
     return [
       { s: 'A', bars: [0, 4], parts: [tick, glints('harp', 0.24, 0.15, 79)] },
       { s: 'A', parts: [tick, lead(l, 0.44)] },
-      { s: 'A2', parts: [tick, lead(l, 0.44), pad('pad', 0.24, { c: 57 }), beat('shaker', 60, 'o.oxo.ox', 0.22, 0.3)] },
+      { s: 'A2', parts: [tick, lead(l, 0.44), pad('pad', 0.24, { c: 57 }), beat('shaker', 60, 'o.oxo.ox', 0.5, 0.3)] },
       { s: 'B', parts: [arp('harp', '0 1 2 3 2 3 2 1', 4, 0.27, { c: 60 }), pad('strings', 0.24, { c: 57 }), bass('bass', 0.28), lead('celesta', 0.36)], dyn: 1.02 },
-      { s: 'A', parts: [tick, bass('bass', 0.24), lead(l, 0.42), pad('pad', 0.24, { c: 57 }), beat('shaker', 60, 'o.oxo.ox', 0.2, 0.3)] },
+      { s: 'A', parts: [tick, bass('bass', 0.24), lead(l, 0.42), pad('pad', 0.24, { c: 57 }), beat('shaker', 60, 'o.oxo.ox', 0.45, 0.3)] },
       { s: 'A2', parts: [tick, lead(l, 0.42, { harm: 'kalimba', hv: 0.6 }), close('harp', 'C6', 0.32, { top: 'celesta' })], dyn: 0.95 },
     ];
   },
@@ -271,9 +271,9 @@ def({
   },
   form: () => [
     { s: 'A', bars: [0, 2], parts: [pad('air', 0.4, { n: 4, c: 55 }), drone(9, 0.24)], dyn: 0.8 },
-    { s: 'A', parts: [pad('pad', 0.4, { n: 4, c: 56 }), bass('bass', 0.26), lead('piano', 0.38)] },
+    { s: 'A', parts: [pad('pad', 0.3, { n: 4, c: 56 }), bass('bass', 0.26), lead('piano', 0.38)] },
     { s: 'B', parts: [pad('strings', 0.28, { n: 4, c: 57 }), bass('bass', 0.26), lead('piano', 0.4, { echo: 'harp' })], dyn: 1.05 },
-    { s: 'A', parts: [pad('pad', 0.4, { n: 4, c: 56 }), bass('bass', 0.26), lead('cello', 0.38, { o: -1 }), glints('felt', 0.24, 0.12, 78), close('felt', 'Am9', 0.28)], dyn: 0.95 },
+    { s: 'A', parts: [pad('pad', 0.3, { n: 4, c: 56 }), bass('bass', 0.26), lead('cello', 0.38, { o: -1 }), glints('felt', 0.24, 0.12, 78), close('felt', 'Am9', 0.28)], dyn: 0.95 },
   ],
 });
 
@@ -409,8 +409,8 @@ def({
   form: (r) => {
     const l = pick(r, ['flute', 'xiao'] as const);
     const pool = arp('kalimba', '1 3 4 3 5 3 4 2', 4, 0.26, { c: 60, ring: 0.2 });
-    const wood = beat('block', 67, 'x..o..x...o.o...', 0.16, -0.35);
-    const shake = beat('shaker', 60, 'o.xoo.xo', 0.16, 0.35);
+    const wood = beat('block', 67, 'x..o..x...o.o...', 0.34, -0.35);
+    const shake = beat('shaker', 60, 'o.xoo.xo', 0.4, 0.35);
     return [
       { s: 'A', bars: [0, 4], parts: [pool, shake], dyn: 0.85 },
       { s: 'A', parts: [pool, shake, drone(0, 0.3), lead(l, 0.4)] },
@@ -471,7 +471,7 @@ def({
       { s: 'A', bars: [0, 2], parts: [sweep('guzheng', 0.24, [1], false, 48), drone(9, 0.24)], dyn: 0.85, tempo: 0.92 },
       { s: 'A', parts: [arp('guzheng', '0 . 3 .', 4, 0.27, { c: 57 }), lead('xiao', 0.44, { o: 1 })] },
       { s: 'B', parts: [zither, pad('air', 0.3, { n: 2, c: 57 }), lead('xiao', 0.44), sweep('guzheng', 0.18, [4], true, 60)], dyn: 1.05, rit: 0.12 },
-      { s: 'A', parts: [zither, pad('strings', 0.22, { n: 2, c: 57 }), lead('guzheng', 0.4, { o: 1, ring: 1.2 }), beat('block', 72, 'x.......', 0.12, 0.4)] },
+      { s: 'A', parts: [zither, pad('strings', 0.22, { n: 2, c: 57 }), lead('guzheng', 0.4, { o: 1, ring: 1.2 }), beat('block', 72, 'x.......', 0.26, 0.4)] },
       { s: 'A', bars: [4, 8], parts: [zither, lead('xiao', 0.4, { o: 1 }), close('guzheng', 'Am7', 0.34)], dyn: 0.9 },
     ];
   },
@@ -527,10 +527,10 @@ def({
     return [
       { s: 'A', bars: [0, 4], parts: oom, dyn: 0.85 },
       { s: 'A', parts: [...oom, lead('ocarina', 0.4)] },
-      { s: 'A', parts: [...oom, lead('ocarina', 0.38), lead('kalimba', 0.32, { o: 1 }), beat('block', 74, 'x..o..', 0.14, 0.4)] },
+      { s: 'A', parts: [...oom, lead('ocarina', 0.38), lead('kalimba', 0.32, { o: 1 }), beat('block', 74, 'x..o..', 0.32, 0.4)] },
       { s: 'B', parts: [...oom, pad('pad', 0.24, { c: 57 }), lead('celesta', 0.38)], dyn: 1.04, rit: 0.14, breath: 0.35 },
-      { s: 'A', parts: [...oom, lead('ocarina', 0.38), beat('block', 74, 'x..o..', 0.14, 0.4)] },
-      { s: 'B', parts: [...oom, pad('strings', 0.2, { c: 57 }), lead('kalimba', 0.42), beat('block', 74, 'x..o..', 0.12, 0.4)], rit: 0.2, breath: 0.5 },
+      { s: 'A', parts: [...oom, lead('ocarina', 0.38), beat('block', 74, 'x..o..', 0.32, 0.4)] },
+      { s: 'B', parts: [...oom, pad('strings', 0.2, { c: 57 }), lead('kalimba', 0.42), beat('block', 74, 'x..o..', 0.3, 0.4)], rit: 0.2, breath: 0.5 },
       { s: 'A', parts: [...oom, lead('ocarina', 0.36), lead('celesta', 0.22, { o: 1 }), close('pizz', 'C6', 0.45, { n: 3 })], dyn: 0.92 },
     ];
   },

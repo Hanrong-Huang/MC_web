@@ -8,7 +8,7 @@
 
 export type Pool = 'sfx' | 'amb' | 'music';
 /** One live sound: an output gain, its helper nodes, and a count of running sources. */
-export interface Ev { t: number; out: GainNode; nodes: AudioNode[]; live: number; pool: Pool }
+export interface Ev { t: number; out: GainNode; nodes: AudioNode[]; live: number; pool: Pool; srcs?: AudioScheduledSourceNode[]; to?: AudioNode; done?: boolean }
 
 
 const CAP: Record<Pool, number> = { sfx: 36, amb: 20, music: 80 };
@@ -133,6 +133,7 @@ export abstract class Synth {
     const out = ctx.createGain();
     out.gain.value = vol;
     const e: Ev = { t: o.at ?? ctx.currentTime + 0.005, out, nodes: [], live: 0, pool };
+    if (pool === 'music') { e.srcs = []; e.to = bus; this.sounding.add(e); }
     let tail: AudioNode = out;
     if (o.lp) {
       // distance: air and leaves eat the highs
@@ -157,6 +158,7 @@ export abstract class Synth {
   /** Start a source inside an event; the event tears itself down after the last one ends. */
   protected run(e: Ev, src: AudioScheduledSourceNode, start: number, stop: number, offset?: number): void {
     e.live++;
+    e.srcs?.push(src);
     src.onended = () => {
       src.disconnect();
       if (--e.live <= 0) this.close(e);
@@ -167,11 +169,26 @@ export abstract class Synth {
   }
 
   protected close(e: Ev): void {
+    if (e.done) return;
+    e.done = true;
+    this.sounding.delete(e);
     for (const n of e.nodes) n.disconnect();
     e.out.disconnect();
     e.nodes.length = 0;
     this.live[e.pool] = Math.max(0, this.live[e.pool] - 1);
   }
+
+  /** A finished piece's output is going away: silence whatever still sounds
+   *  into it. (A source cut off from the speakers may never report its end, and
+   *  a long drone or pad would then hold its place in the voice cap for good.) */
+  protected release(to: AudioNode): void {
+    for (const e of [...this.sounding]) {
+      if (e.to !== to) continue;
+      for (const s of e.srcs ?? []) { s.onended = null; try { s.stop(); } catch { /* not started */ } s.disconnect(); }
+      this.close(e);
+    }
+  }
+  private sounding = new Set<Ev>();
 
   /** Release an event that ended up with no sources. */
   protected seal(e: Ev | null): void { if (e && e.live === 0) this.close(e); }

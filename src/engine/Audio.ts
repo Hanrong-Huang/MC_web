@@ -832,7 +832,7 @@ export class AudioEngine extends Habitat {
     // pieces fading under a crossfade keep playing (quieter and quieter) until done
     if (this.old.length) {
       this.old = this.old.filter((q) => {
-        if (now > q.end) { q.out.disconnect(); this.samples?.drop(q.out); return false; }
+        if (now > q.end) { this.release(q.out); q.out.disconnect(); this.samples?.drop(q.out); return false; }
         this.schedule(q, now, Math.min(now + ahead, q.end - 0.3));
         return true;
       });
@@ -842,6 +842,7 @@ export class AudioEngine extends Habitat {
     if (p) {
       this.schedule(p, now, now + ahead);
       if (now > p.end) {
+        this.release(p.out);
         p.out.disconnect();
         this.samples?.drop(p.out);
         this.piece = null;
