@@ -19,6 +19,7 @@ import type { Run } from '../run/Run';
 import { RiftUI } from '../run/UI';
 import type { Shot } from '../run/View';
 import { Blank } from './blank';
+import { bankInk } from './blankMap';
 import { Blots } from './blots';
 import { Colour } from './colour';
 import { Dragon } from './dragon';
@@ -227,14 +228,16 @@ export class Ink extends Level {
 
   // --- throwing ink ------------------------------------------------------------------------------------
 
-  /** The picture is finished: all of it has its colour, and depth. Beyond its left end the paper goes on. */
+  /** The picture is finished: all of it has its colour, and depth. Beyond its left end the paper goes on.
+   *  (Its blocks are in the land from the start, so what you build or dig here stays.) */
   override home(): void {
+    this.pieces.settled = true;
     this.pieces.reset(99, () => true);
     this.colour.fill(0, 9999, 0, 200, 1);
     for (const l of this.pieces.all) if (!l.real) { if (l.p.kind === 'paper') this.pieces.burn(l, true); else { this.pieces.make(l, true); l.left = 1e9; } }
     for (const l of this.pieces.all) if (l.p.kind === 'ink') this.pieces.burn(l, true);
     for (const f of this.fights) f.state = 'done';
-    this.bank(); this.place.round(true);
+    this.place.round(true);
     this.blank = new Blank(this.run);
   }
   private blank: Blank | null = null;
@@ -607,7 +610,7 @@ export class Ink extends Level {
   }
   /** The bank you came from has room on this side too, once the picture has depth. */
   bank(): void {
-    for (let z = 10; z <= 17; z++) for (let u = 0; u <= 14; u++) for (let k = 0; k < Math.min(5, 18 - z); k++) this.run.world.setBlock(wx(u) - 0.5, 47 - k, z, k ? K.ROCK : K.EARTH);
+    bankInk((x, y, z, id) => this.run.world.setBlock(x, y, z, id));
   }
 
   dispose(): void {

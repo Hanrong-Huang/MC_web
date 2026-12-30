@@ -197,16 +197,20 @@ export function fitBottom(want: number, scr: Screen, set: LayoutSettings, layout
  *  nothing, whatever buttons are up and wherever the player put them. */
 export function placeRift(scr: Screen, set: LayoutSettings, layout: TouchLayout): { ability: Spot; dodge: Spot } {
   const j = placeControl('jump', scr, set, layout), q = placeControl('sneak', scr, set, layout), w = Math.min(Math.max(56, j.w * 0.86), 74);
-  const taken = IDS.filter((id) => controlShown(id, set)).map((id) => ({ ...placeControl(id, scr, set, layout), round: id !== 'ctx' && id !== 'bar' && id !== 'dpad' }));
+  const taken = IDS.filter((id) => controlShown(id, set)).map((id) => ({ ...placeControl(id, scr, set, layout, id === 'bar' ? { w: 5 * 44 + 20, h: 44 } : undefined), round: id !== 'ctx' && id !== 'bar' && id !== 'dpad' }));
   const bar = fitBottom(1, scr, set, layout); // (nor the hotbar and what stands on it)
-  const free = (x: number, y: number): boolean => x - w / 2 >= scr.safe.l + 4 && x + w / 2 <= scr.w - scr.safe.r - 4 && y - w / 2 >= scr.safe.t + 4 && y + w / 2 <= scr.h - scr.safe.b - 4 &&
+  const free = (x: number, y: number, w: number): boolean => x - w / 2 >= scr.safe.l + 4 && x + w / 2 <= scr.w - scr.safe.r - 4 && y - w / 2 >= scr.safe.t + 4 && y + w / 2 <= scr.h - scr.safe.b - 4 &&
     (Math.abs(x - scr.w / 2) >= 274 * bar + w / 2 || y + w / 2 <= scr.h - scr.safe.b - 5 - 110 * bar) &&
     taken.every((t) => (t.round ? Math.hypot(t.cx - x, t.cy - y) >= (t.w + w) / 2 + 5 : Math.abs(t.cx - x) >= (t.w + w) / 2 + 4 || Math.abs(t.cy - y) >= (t.h + w) / 2 + 4));
   const put = (x0: number, y0: number): Spot => {
-    let best = { x: x0, y: y0 }, d = Infinity;
-    // (rather higher or lower than far over the picture)
-    for (let dy = -260; dy <= 260; dy += 4) for (let dx = -260; dx <= 260; dx += 4) { const c = dx * dx * 1.3 + dy * dy; if (c < d && free(x0 + dx, y0 + dy)) { d = c; best = { x: x0 + dx, y: y0 + dy }; } }
-    const s: Spot = { cx: best.x, cy: best.y, w, h: w, s: 1 };
+    x0 = Math.max(scr.safe.l + w / 2 + 4, Math.min(scr.w - scr.safe.r - w / 2 - 4, x0)); y0 = Math.max(scr.safe.t + w / 2 + 4, Math.min(scr.h - scr.safe.b - w / 2 - 4, y0));
+    let best = { x: x0, y: y0, w }, d = Infinity;
+    // (rather higher or lower than far over the picture; smaller only where a small screen is full of big buttons)
+    for (const k of [w, Math.max(48, w * 0.8), 44]) {
+      for (let dy = -400; dy <= 400; dy += 4) for (let dx = -400; dx <= 400; dx += 4) { const c = dx * dx * 1.3 + dy * dy; if (c < d && free(x0 + dx, y0 + dy, k)) { d = c; best = { x: x0 + dx, y: y0 + dy, w: k }; } }
+      if (d < 215 * 215) break;
+    }
+    const s: Spot = { cx: best.x, cy: best.y, w: best.w, h: best.w, s: 1 };
     taken.push({ ...s, round: true });
     return s;
   };

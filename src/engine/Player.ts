@@ -401,6 +401,12 @@ export class Player {
     return { x: dx / l, y: dy / l, z: dz / l };
   }
 
+  /** Is there a block that way, nearer than `dist`? */
+  walled(d: Vec3, dist: number): boolean {
+    const hit = this.deps.world.raycast(this.pos.x, this.pos.y + this.eyeHeight(), this.pos.z, d.x, d.y, d.z, dist);
+    return !!hit && hit.dist < dist;
+  }
+
   /** The mob or cart a ray hits before any block, within melee reach. */
   aimedEntity(dir: Vec3 = this.aimDir()): Entity | null {
     const ey = this.pos.y + this.eyeHeight();

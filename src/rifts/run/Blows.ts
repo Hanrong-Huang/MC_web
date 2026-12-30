@@ -69,5 +69,5 @@ export class Blows {
       this.now.splice(i, 1);
     }
   }
-  clear(): void { this.now.length = 0; }
+  clear(): void { this.now.length = 0; this.tricks.clear(); }
 }

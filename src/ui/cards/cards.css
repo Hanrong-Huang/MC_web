@@ -35,7 +35,7 @@
 .pc-body { position: absolute; inset: 5.4% 7%; display: flex; flex-direction: column; gap: 0.55em; }
 .pcard.boss .pc-body { inset: 6.4% 7%; }
 .pc-top { display: flex; align-items: center; gap: 0.8em; }
-.pc-orb { flex: none; width: 8em; height: 8em; margin: -0.3em -0.2em -0.4em -0.3em; opacity: 0; transition: opacity 0.25s; }
+.pc-orb { flex: none; width: 10em; height: 10em; margin: -0.7em -0.5em -0.4em -0.9em; opacity: 0; transition: opacity 0.25s; } .pcard.dark .pc-orb { width: 8.6em; height: 8.6em; margin: -0.4em -0.45em -0.4em -0.5em; }
 .pc-orb.in { opacity: 1; }
 .pc-nums { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.55em; }
 .pc-num-top { display: flex; align-items: center; gap: 0.3em; font-size: 1em; line-height: 1.2; white-space: nowrap; }

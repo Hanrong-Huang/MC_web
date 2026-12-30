@@ -1701,7 +1701,9 @@ export class Game {
       creative: p.mode === 'creative',
       sprinting: p.sprinting,
     });
-    if (t.mining && !p.digging && p.attackCharge() >= 1 && p.aimedEntity()) this.input.onMouseDown(0);
+    // (held down it goes on at what fights you, not at a pet or a villager who walks by)
+    const foe = t.mining && !p.digging && p.attackCharge() >= 1 ? p.aimedEntity() : null;
+    if (foe && this.entities.isFoe(foe)) this.input.onMouseDown(0);
   }
 
   /** The first-time touch guide (or again, from the options). */
