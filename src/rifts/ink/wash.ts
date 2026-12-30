@@ -25,6 +25,11 @@ uniform vec4 uInk;
 uniform vec4 uInkBox;
 uniform sampler2D uInkMap;
 const vec3 PAPER = vec3(0.835, 0.765, 0.625);
+#ifdef POST
+const vec3 BARE = PAPER;
+#else
+const vec3 BARE = vec3(0.979, 0.804, 0.637); // (comes out as PAPER after the shoulder)
+#endif
 const vec3 SOOT = vec3(0.030, 0.034, 0.042);
 float inkGrain(vec2 p) {
   float a = sin(p.x * 2.1 + sin(p.y * 1.7) * 1.4) * sin(p.y * 2.6 + sin(p.x * 1.3) * 1.8);
@@ -47,6 +52,6 @@ vec3 inkPaint(vec3 c, vec3 t, vec3 wp) {
   // pigment: azurite and malachite run into one another
   vec3 pig = c * mix(vec3(1.06, 1.05, 0.86), vec3(0.88, 0.98, 1.2), big * 0.5 + 0.5) * (1.0 + 0.06 * n);
   vec3 o = mix(ink, pig, a.x) * (1.0 - 0.5 * a.y);
-  return mix(PAPER, o, smoothstep(0.0, 0.75, a.z + n * 0.1 * step(a.z, 0.97)));
+  return mix(BARE, o, smoothstep(0.0, 0.75, a.z + n * 0.1 * step(a.z, 0.97)));
 }
 `;

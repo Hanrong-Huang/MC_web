@@ -70,7 +70,17 @@ function to(j: Joint | undefined, k: number, x: number, y = 0, z = 0): void {
 
 // --- paper people ----------------------------------------------------------------------------------------------
 
-const WIND = 0.55, AIM = 0.75;
+const WIND = 0.55, AIM = 0.75, GAP = 0.85;
+/** how near the next one in front stands (99: nobody): they keep a line, so each can be seen */
+function next(a: Actor, run: Run, s: number): number {
+  let m = 99;
+  for (const b of run.actors.list) {
+    if (b === a || b.dead || b.kind.flies || Math.abs(b.pos.y - a.pos.y) > 1.2) continue;
+    const q = (b.pos.x - a.pos.x) * s;
+    if (q > 0 && q < m || q === 0 && b.n.seed > a.n.seed) m = Math.max(0, q);
+  }
+  return m;
+}
 function soldier(id: string, o: { hp: number; reach: number; wind: number; dmg: number; keep: number; speed: number; model: Kind['model'] }): Kind {
   return {
     id, hp: o.hp, box: { w: 0.7, h: 1.6 }, weight: id === 'lancer' ? 0.2 : 0, speed: o.speed, model: o.model, scale: 1.12, burst: 0xe9dcc0, start,
@@ -80,7 +90,8 @@ function soldier(id: string, o: { hp: number; reach: number; wind: number; dmg: 
       if (a.state !== 'cut') look(a, s);
       switch (a.state) {
         case 'idle':
-          if (far > o.reach - 0.5) { if (far < 34) walk(a, run, s, o.speed * (far > 7 ? 1.25 : 1)); } else if (level && ask(a, run)) { a.enter('wind'); warn(a, run, id === 'lancer' ? 1 : 5); } else if (far < o.keep) walk(a, run, -s, 1.4);
+          a.n.gap = next(a, run, s);
+          if (a.n.gap < GAP) { if (level && far < o.reach + 0.4 && ask(a, run)) { a.enter('wind'); warn(a, run, id === 'lancer' ? 1 : 5); } else if (a.n.gap < GAP - 0.25) walk(a, run, -s, 1.6); } else if (far > o.reach - 0.5) { if (far < 34) walk(a, run, s, o.speed * (far > 7 ? 1.25 : 1)); } else if (level && ask(a, run)) { a.enter('wind'); warn(a, run, id === 'lancer' ? 1 : 5); } else if (far < o.keep) walk(a, run, -s, 1.4);
           break;
         case 'wind':
           a.heat = Math.max(a.heat, clamp01(a.t / o.wind));

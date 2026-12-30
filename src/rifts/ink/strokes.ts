@@ -65,7 +65,7 @@ void main() {
   float dry = smoothstep(0.45, 1.0, vS.x) * 0.75 + 0.12;
   if (vS.w < 0.5) a *= 1.0 - dry * h * smoothstep(0.05, 0.14, vZ);
   else if (vS.w < 1.5) a *= 0.88 + 0.12 * h;
-  else if (vS.w < 2.5) a *= (0.55 + 0.45 * h) * (1.0 - e * e);
+  else if (vS.w < 2.5) a *= (0.55 + 0.45 * h) * (1.0 - e * e) * smoothstep(0.0, 0.2, vS.x) * smoothstep(1.0, 0.8, vS.x);
   else if (vS.w < 3.5) a *= smoothstep(0.15, 0.5, sin(vS.x * vL * 1.15 - uInk.y * 5.0 + vS.z * 6.0) * 0.5 + 0.5) * (1.0 - 0.5 * h);
   else a *= 1.0 - 0.4 * h;
   a *= vC.a;

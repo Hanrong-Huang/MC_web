@@ -47,6 +47,8 @@ export interface Grow { kind: GrowKind; u: number; y: number; z: number; s: numb
 
 export class Sheet {
   readonly land = new Uint16Array(LEN * TALL);
+  /** how thin the ink has become there: ground runs out into bare paper */
+  readonly thin = new Uint8Array(LEN * TALL);
   readonly pieces: Piece[] = [];
   readonly groups: Group[] = [];
   readonly grows: Grow[] = [];
@@ -69,7 +71,7 @@ export class Sheet {
   ground(u0: number, u1: number, y: number, deep = 9, top: number = K.EARTH): void {
     for (let u = u0; u <= u1; u++) {
       const e = Math.min(u - u0, u1 - u) + 1, d = Math.min(deep, 2 + e * 1.7) + this.rnd() * 1.6 - 0.8;
-      for (let k = 0; k < d; k++) this.put(u, y - 1 - k, k === 0 ? top : K.ROCK);
+      for (let k = 0; k < d; k++) { const v = this.at(u + this.o, y - 1 - k + this.h); this.put(u, y - 1 - k, k === 0 ? top : K.ROCK); if (!v && k > 0) this.thin[u + this.o + (y - 1 - k + this.h - LOW) * LEN] = Math.min(255, 255 * k / Math.min(d, 8)); }
     }
   }
   /** A block of rock; `top` is what lies on it. */

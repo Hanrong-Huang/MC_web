@@ -48,7 +48,7 @@ export class Ink extends Level {
   readonly air: Air = {
     fog: PAPER.clone(), top: PAPER.clone().multiplyScalar(1.02), low: PAPER.clone().multiplyScalar(1.01),
     ambient: new THREE.Color(0.5, 0.48, 0.44), sky: new THREE.Color(1.02, 1, 0.95),
-    key: new THREE.Color(0, 0, 0), dir: new THREE.Vector3(-0.3, 0.8, 0.5).normalize(), near: 70, far: 150,
+    key: new THREE.Color(0, 0, 0), dir: new THREE.Vector3(-0.3, 0.8, 0.5).normalize(), near: 70, far: 150, open: true,
   };
   override readonly glyph = 'ink';
   override readonly par: [number, number] = [1500, 4];
@@ -266,6 +266,7 @@ export class Ink extends Level {
     this.dragon.update(dt, real);
     this.flowing(real);
     this.pot.gloom(this.gloom);
+    this.air.open = run.view.away;
     this.colour.update(real);
     this.place.update(real, Math.min(1, this.shareK * 1.5));
     this.pot.update(real, this.ink, this.drip, run.host.playing() && run.view.away && !p.dead);

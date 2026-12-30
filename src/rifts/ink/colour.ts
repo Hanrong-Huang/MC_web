@@ -29,12 +29,21 @@ export class Colour {
     }
     while (i < n) {
       const q = queue[i++], u = q % W, y = (q / W) | 0, f = far[q];
-      d[(col(u) + y * W) * 2 + 1] = Math.max(0, Math.min(255, 272 - f * 50));
+      d[(col(u) + y * W) * 2 + 1] = Math.max(0, Math.min(255 - s.thin[q], 272 - f * 50));
       for (const [du, dy] of [[1, 0], [-1, 0], [0, -1], [0, 1]]) {
         const a = u + du, b = y + dy, r = a + b * W;
         if (a < 0 || a >= W || b < 0 || b >= H || far[r] !== 255 || !s.at(a, b + LOW)) continue;
         far[r] = f + 1; queue[n++] = r;
       }
+    }
+    // the air beside ground that has run out is bare as well, or its edge would show as a rim
+    const held = new Set<number>();
+    for (const p of s.pieces) for (let k = 0; k < p.cells.length; k += 3) held.add(p.cells[k] + (p.cells[k + 1] - LOW) * W);
+    for (let y = 0; y < H; y++) for (let u = 0; u < W; u++) {
+      if (s.at(u, y + LOW) || held.has(u + y * W)) continue;
+      let t = 0;
+      for (let b = Math.max(0, y - 1); b <= Math.min(H - 1, y + 1); b++) for (let a = Math.max(0, u - 1); a <= Math.min(W - 1, u + 1); a++) t = Math.max(t, s.thin[a + b * W]);
+      d[(col(u) + y * W) * 2 + 1] = 255 - t;
     }
     this.tex = new THREE.DataTexture(d, W, H, THREE.RGFormat, THREE.UnsignedByteType);
     this.tex.magFilter = this.tex.minFilter = THREE.LinearFilter;

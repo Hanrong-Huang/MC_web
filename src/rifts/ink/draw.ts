@@ -9,7 +9,7 @@ const GREEN = 0x4f8f48, LEAF = 0x6da653, DEEP = 0x2f6f4e, RED = 0xb63320, PINK =
 type Occ = (u: number, y: number) => boolean;
 
 /** Strokes round a shape made of cells: long ones, a little past their ends. */
-function outline(b: Brush, occ: Occ, u0: number, u1: number, y0: number, y1: number, w: number, under: boolean, z = 10.02): void {
+function outline(b: Brush, occ: Occ, u0: number, u1: number, y0: number, y1: number, w: number, under: boolean, z = 10.02, skip?: Occ): void {
   const r = b.rnd, wob = (k: number): number => (r() - 0.5) * k;
   const runs = (n0: number, n1: number, edge: (i: number) => boolean, draw: (a: number, c: number) => void): void => {
     for (let i = n0; i <= n1; i++) {
@@ -25,16 +25,17 @@ function outline(b: Brush, occ: Occ, u0: number, u1: number, y0: number, y1: num
   }
   for (let u = u0; u <= u1; u++) for (const s of [-1, 1]) {
     const x = s < 0 ? bx(u) + 1 : bx(u);
-    runs(y0, y1, (y) => occ(u, y) && !occ(u + s, y), (a, c) => b.line(x + wob(0.08), c + 1.05, x + wob(0.12), a - 0.05, w * (0.6 + r() * 0.5), { bend: wob(0.14), z }));
+    runs(y0, y1, (y) => occ(u, y) && !occ(u + s, y) && !skip?.(u, y), (a, c) => b.line(x + wob(0.08), c + 1.05, x + wob(0.12), a - 0.05, w * (0.6 + r() * 0.5), { bend: wob(0.14), z }));
   }
 }
 
 /** The land: its edge, and the dry strokes that model the rock. */
 export function drawLand(b: Brush): void {
   const s = sheet(), r = b.rnd, occ: Occ = (u, y) => s.at(u, y) !== 0;
-  outline(b, occ, 0, LEN - 1, LOW, LOW + TALL - 1, 0.17, false);
+  const thin = (u: number, y: number): number => s.thin[u + (y - LOW) * LEN];
+  outline(b, occ, 0, LEN - 1, LOW, LOW + TALL - 1, 0.17, false, 10.02, (u, y) => thin(u, y) > 100);
   for (let y = LOW + 1; y < LOW + TALL - 1; y++) for (let u = 1; u < LEN - 1; u++) {
-    if (s.at(u, y) !== K.ROCK || !occ(u, y + 1) || r() > 0.3) continue;
+    if (s.at(u, y) !== K.ROCK || !occ(u, y + 1) || r() > 0.3 || thin(u, y) > 130) continue;
     const x = bx(u) + r(), l = 0.6 + r() * 1.5, lean = 0.25 + r() * 0.5;
     b.line(x, y + r(), x - lean * l, y + r() - l, 0.07 + r() * 0.1, { bend: 0.12 + r() * 0.12, dark: 0.34 + r() * 0.3 });
   }
@@ -198,7 +199,7 @@ const GROW: Record<Grow['kind'], Paint> = {
   fall(b, x, y, z, s) {
     const r = b.rnd, W = 13;
     // three broad washes of water with paper between them, and the threads in them
-    for (const [q, w] of [[-3.6, 4.4], [0.4, 3.2], [4.2, 4.6]]) for (let h = 0; h < s; h += 11) b.line(x + q + r() - 0.5, y - h + 1, x + q + r() - 0.5, Math.max(y - s, y - h - 12), w, { z: z - 0.4, kind: S.WET, dark: 0.3, pigment: 0x79b4c8, bend: (r() - 0.5) * 0.6 });
+    for (const [q, w] of [[-3.6, 4.4], [0.4, 3.2], [4.2, 4.6]]) for (let h = 0; h < s; h += 9) b.line(x + q + r() - 0.5, y - h + 2, x + q + r() - 0.5, Math.max(y - s, y - h - 13), w, { z: z - 0.4, kind: S.WET, dark: 0.3, pigment: 0x79b4c8, bend: (r() - 0.5) * 0.6 });
     for (let i = 0; i < 64; i++) { const X = x + (r() - 0.5) * W; for (let h = r() * 6; h < s; h += 6 + r() * 8) { const l = 5 + r() * 8; b.line(X + (r() - 0.5) * 0.5, y - h, X, Math.max(y - s, y - h - l), 0.07 + r() * 0.1, { z: z + r() * 1.5, kind: i % 3 ? S.RUN : S.LINE, dark: i % 3 ? 0.8 : 0.42, pigment: WATER, bend: (r() - 0.5) * 0.4 }); } }
     // where it breaks: foam in curls
     for (let i = 0; i < 9; i++) curl(b, x - W / 2 + i * 1.6, y - s + 0.5 + r() * 0.9, 0.6 + r() * 0.4, r() < 0.5 ? 1 : -1, z + 2.6, 0.6, BLUE);
