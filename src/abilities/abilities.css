@@ -26,6 +26,7 @@
 .touch-ui .abi-badge { left: var(--x); top: var(--y); bottom: auto; width: var(--w); height: var(--w); transform: none; pointer-events: auto; touch-action: none; display: flex; }
 .touch-ui .abi-key { display: none; }
 .touch-ui .abi:not(.shown) .abi-badge { pointer-events: none; }
+.touch-ui.abi-up #touch-controls .tb-ctx { translate: 0 var(--abi-lift, 0); }
 .abi-two { display: none; }
 .touch-ui .abi-two.shown {
   display: flex; align-items: center; justify-content: center; position: absolute; left: var(--x); top: var(--y); width: var(--w); height: var(--w); padding: 0; border: 0; border-radius: 50%;
@@ -44,5 +45,5 @@
 .abi-name { font-family: var(--pf); font-size: 16px; color: #fff; text-shadow: var(--sh); }
 .abi-line { font-size: 12px; line-height: 1.3; color: #e6d9be; margin-top: 2px; }
 .abi-foot { position: absolute; left: 50%; top: 100%; transform: translate(-50%, 6px); width: max-content; max-width: min(88vw, 420px); text-align: center; font-size: 13px; color: #efe6d6; text-shadow: 0 1px 2px #000, 0 0 5px #000; }
-@media (max-height: 430px) { .abi-wheel { top: 44%; } }
+@media (max-height: 430px) { .abi-wheel { top: 44%; } .abi-foot { left: auto; right: 100%; top: 50%; transform: translate(-10px, -50%); max-width: 130px; text-align: right; text-wrap: balance; } }
 @media (prefers-reduced-motion: reduce) { .abi-badge.kick .abi-face, .abi-badge.dud { animation: none; } .abi-wheel { transition: none; } }

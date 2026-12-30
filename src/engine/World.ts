@@ -148,6 +148,9 @@ export function emptyDim(): DimData {
  *  the largest view), which spares building a string key for every read */
 const GRID = 64;
 
+/** 1 below the split, -1 over it. A world without one is 1 all over. */
+export function sideOf(split: number | null | undefined, y: number): 1 | -1 { return split != null && y >= split ? -1 : 1; }
+
 export class World {
   readonly generator: WorldGenerator;
   readonly seed: number;
@@ -203,7 +206,7 @@ export class World {
   /** in a rift with two cities face to face: from this height up everything falls up */
   split: number | null = null;
   /** 1 where things fall down, -1 where they fall up */
-  side(y: number): 1 | -1 { return this.split !== null && y >= this.split ? -1 : 1; }
+  side(y: number): 1 | -1 { return sideOf(this.split, y); }
 
   dimension: Dimension = 'overworld';
   dimData: Record<Dimension, DimData>;

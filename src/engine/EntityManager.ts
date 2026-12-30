@@ -6,7 +6,7 @@
 import { m, type Msg } from '../i18n';
 import { share60 } from './ease';
 import * as THREE from 'three';
-import { World } from './World';
+import { World, sideOf } from './World';
 import { moveBody } from '../rifts/gravity';
 import { RIFT } from '../rifts/ids';
 import { moveEntity, inWater, fluidPush, rayAABB, Vec3, MoveResult } from './Physics';
@@ -579,7 +579,7 @@ export class EntityManager {
     if (dur !== undefined) e.dmg = dur; // reuse field for tool durability passthrough
     if (mob !== undefined) e.mob = mob;
     if (ench) e.ench = ench;
-    if (dim === this.world.dimension) e.up = this.world.side(y);
+    if (dim === this.world.dimension) e.up = sideOf(this.world.split, y);
     e.vel = { x: (Math.random() - 0.5) * 2.4, y: 3.2, z: (Math.random() - 0.5) * 2.4 };
     this.register(e);
     this.scene.add(mesh);
@@ -1349,7 +1349,7 @@ export class EntityManager {
     const mesh = new THREE.Group();
     mesh.add(this.makeBlockMesh(blockId, 0.98));
     const e = new Entity('falling', { x: x + 0.5, y, z: z + 0.5 }, { w: 0.98, h: 0.98 }, mesh);
-    e.up = this.world.side(y);
+    e.up = sideOf(this.world.split, y);
     e.itemId = blockId;
     this.entities.push(e);
     this.scene.add(mesh);
@@ -2339,7 +2339,7 @@ export class EntityManager {
   private updateDrop(e: Entity, dt: number, elapsed: number): void {
     const p = this.player!;
     // (between two cities a thing falls to the nearer one; vel.y counts away from its ground)
-    const up = this.world.side(e.pos.y);
+    const up = sideOf(this.world.split, e.pos.y);
     if (up !== e.up) { e.up = up; e.vel.y = -e.vel.y; }
     if (e.reelT > 0) {
       e.reelT -= dt;

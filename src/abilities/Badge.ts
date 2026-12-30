@@ -7,7 +7,7 @@ import { getControls, onControlsChange } from '../engine/ControlsSettings';
 import { m, put } from '../i18n';
 import { el } from '../ui/dom';
 import { touchUI } from '../ui/TouchControls';
-import { getTouchLayout, onTouchLayout, placeControl, readScreen } from '../ui/touchMath';
+import { getTouchLayout, onTouchLayout, placeControl, readScreen, type ControlId, type Spot } from '../ui/touchMath';
 import { LIGHT, SIGN, css, drawSign, type SignId } from '../rifts/gate/signs';
 import type { Abilities } from './Abilities';
 import { ABILITIES, type AbilityId } from './ids';
@@ -84,12 +84,17 @@ export class Badge {
     place();
   }
 
-  /** On a phone: over jump, on the thumb's side; the second one beside it, further in. */
+  /** On a phone: over jump (over Use, if that is up), the second one over the last-item button. The mob button moves up for it. */
   private place(): void {
-    const s = getControls(), scr = readScreen(), j = placeControl('jump', scr, s, getTouchLayout()), w = Math.max(56, j.w * 0.86), x = j.cx, y = j.cy - j.h / 2 - w / 2 - 12;
+    const s = getControls(), scr = readScreen(), lay = getTouchLayout(), at = (id: ControlId): Spot => placeControl(id, scr, s, lay);
+    const j = at('jump'), use = at('use'), sw = at('swap'), ctx = at('ctx'), w = Math.max(56, j.w * 0.86), x = j.cx;
+    const under = s.actionButtons && Math.abs(use.cx - x) < (use.w + w) / 2 ? use : j, y = under.cy - under.h / 2 - w / 2 - 12;
     const put_ = (e: HTMLElement, cx: number, cy: number, size: number): void => { e.style.setProperty('--x', `${Math.round(cx - size / 2)}px`); e.style.setProperty('--y', `${Math.round(cy - size / 2)}px`); e.style.setProperty('--w', `${Math.round(size)}px`); };
     put_(this.btn, x, y, w);
-    put_(this.two, x + (x > scr.w / 2 ? -1 : 1) * (w / 2 + 34), y - w * 0.28, 48);
+    if (s.actionButtons) put_(this.two, x + (x > scr.w / 2 ? -1 : 1) * (w / 2 + 34), y - 44, 48); else put_(this.two, sw.cx, sw.cy - sw.h / 2 - 34, 48);
+    // the seconds stand over the button: leave them room too
+    const top = y - w / 2 - 24, meet = Math.abs(ctx.cx - x) < (ctx.w + w) / 2 && ctx.cy - ctx.h / 2 < y + w / 2;
+    document.documentElement.style.setProperty('--abi-lift', `${meet ? Math.round(Math.min(0, top - ctx.cy - ctx.h / 2)) : 0}px`);
   }
 
   /** Another one is chosen, or learnt. */
@@ -153,7 +158,7 @@ export class Badge {
     const state = `${show ? 1 : 0}${touch ? 1 : 0}${on ? on.id : ''}${a.over ?? ''}${rest > 0 ? 'r' : ''}${two ?? ''}${own ? 'o' : ''}`;
     if (state !== this.drawn) {
       this.drawn = state;
-      this.box.classList.toggle('shown', show);
+      this.box.classList.toggle('shown', show); document.documentElement.classList.toggle('abi-up', show && touch);
       this.btn.classList.toggle('tb', touch); this.btn.classList.toggle('tb-round', touch);
       this.btn.classList.toggle('on', !!on);
       this.btn.classList.toggle('spent', !on && rest > 0);
@@ -167,6 +172,6 @@ export class Badge {
     if (this.cardT > 0) { if (show) this.cardT -= dt; this.card.classList.toggle('hidden', !show || this.cardT <= 0); }
   }
 
-  dispose(): void { for (const f of this.off) f(); this.box.remove(); }
+  dispose(): void { for (const f of this.off) f(); this.box.remove(); document.documentElement.classList.remove('abi-up'); }
 }
 
