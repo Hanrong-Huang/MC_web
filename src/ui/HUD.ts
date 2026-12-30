@@ -65,6 +65,8 @@ export interface MenuHandlers {
   onRestore: (slot: string) => void;
   /** the title screen was built: its box for notices (updates, reminders) */
   onNotes: (box: HTMLElement) => void;
+  /** measure how fast this device draws */
+  onSpeedTest: () => void;
   /** import a previously exported world file */
   onImport: (file: File) => void;
 }
@@ -89,6 +91,8 @@ export interface PauseHandlers {
   onHideHud: () => void;
   /** show the touch guide again */
   onTutorial: () => void;
+  /** measure how fast this device draws (not in multiplayer) */
+  onSpeedTest?: () => void;
 }
 
 /** Client-side display preferences (persisted in localStorage). */
@@ -583,9 +587,11 @@ export class HUD {
 
   showMenu(saves: SaveSummary[], handlers: MenuHandlers): void {
     this.menuPack = handlers.onPack;
+    this.menuTest = handlers.onSpeedTest;
     this.title.show(saves, handlers);
   }
   private menuPack: (files: File[]) => void = () => {};
+  private menuTest: () => void = () => {};
 
   hideMenu(): void {
     this.closeTitleOptions();
@@ -623,6 +629,7 @@ export class HUD {
       musicOn: () => a.musicOn, soundOn: () => a.soundOn,
       onToggleMusic: () => (h ? h.onToggleMusic() : a.setMusic(!a.musicOn)),
       onToggleSound: () => (h ? h.onToggleSound() : a.setSound(!a.soundOn)),
+      onSpeedTest: h ? h.onSpeedTest : () => this.menuTest(), inWorld: !!h,
       onControls: () => this.toggleControls(),
       onEditLayout: () => {
         page.classList.add('hidden');

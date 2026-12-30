@@ -65,6 +65,7 @@ import { placeName } from './engine/Places';
 import { m, msg, t } from './i18n';
 import type { NetClient } from './net/NetClient';
 import type { App } from './app';
+import type { Bench } from './Bench';
 import { NetGame } from './net/NetGame';
 import { runLocal, type LocalHost } from './net/localCommands';
 import { showHelp } from './ui/HelpPanel';
@@ -224,8 +225,11 @@ export class Game {
   /** the seed's spawn point, worked out once (for /spawn) */
   private seedSpawn: { x: number; y: number; z: number } | null = null;
 
-  constructor(app: App, slot: string, save: SaveState | null, fresh: { seed: number; mode: GameMode } | null, net: NetClient | null = null) {
+  constructor(app: App, slot: string, save: SaveState | null, fresh: { seed: number; mode: GameMode } | null, net: NetClient | null = null,
+    /** the Speed Test runs in this world, which is never saved */
+    private bench: Bench | null = null) {
     this.app = app;
+    this.saveOff = !!bench;
     this.net = net;
     this.chat = new Chat(app.root);
     app.hud.multiplayer = !!net;
@@ -353,7 +357,7 @@ export class Game {
     });
     this.adv.onChange = () => {
       let t: { id: string; label: string; icon: string } | null;
-      while ((t = this.adv.popToast())) { this.hud.showAdvancementToast(t.icon, t.label); this.audio.play('advancement'); }
+      while ((t = this.adv.popToast())) { if (!this.bench) this.hud.showAdvancementToast(t.icon, t.label); this.audio.play('advancement'); }
     };
 
     this.world.onChunkRemoved = (key) => {
@@ -581,7 +585,7 @@ export class Game {
     } else {
       this.player.mode = fresh!.mode;
       this.isNew = true;
-      const spawn = this.world.generator.findSpawn();
+      const spawn = bench ? { x: bench.centre.x, y: 70, z: bench.centre.z } : this.world.generator.findSpawn();
       this.player.pos = spawn;
       if (this.player.mode === 'creative') {
         const starter = [B.GRASS, B.DIRT, B.STONE, B.COBBLE, B.PLANKS, B.LOG, B.GLASS, B.TORCH, B.TNT];
@@ -1098,7 +1102,7 @@ export class Game {
       await new Promise((r) => requestAnimationFrame(r));
     }
     if (this.disposed) return;
-    if (this.isNew) this.faceOpenLand();
+    if (this.isNew && !this.bench) this.faceOpenLand();
     this.app.worldReady(this);
     this.warmUp();
     // the world goes on coming in behind the end of the loading screen
@@ -1116,7 +1120,8 @@ export class Game {
     this.state = 'playing';
     // touch: the next lifted finger goes fullscreen again (if the setting is on);
     // iPhone Safari has no fullscreen for pages — point at Add to Home Screen
-    if (touchUI()) {
+    if (this.bench) this.startBench(this.bench);
+    else if (touchUI()) {
       armFullscreen();
       if (needsHomeScreen()) {
         let seen = 0;
@@ -1129,7 +1134,7 @@ export class Game {
     }
     // sweep the camera down into the player's eyes (dev/test hooks skip it so
     // harness screenshots keep their framing)
-    this.introT = /nointro|debug|test/.test(location.hash) ? INTRO_TIME : 0;
+    this.introT = this.bench || /nointro|debug|test/.test(location.hash) ? INTRO_TIME : 0;
     // dev helper: #dev only exposes the game to harnesses (multiplayer tests)
     if (location.hash.includes('dev') && !location.hash.includes('debugmobs')) {
       (window as unknown as { __game: unknown; __B: unknown }).__game = this;
@@ -1202,11 +1207,22 @@ export class Game {
     }
     if (location.hash.includes('fluidtest')) this.setupFluidTestScene();
     if (location.hash.includes('bowtest')) this.setupBowTest();
-    if (!touchUI()) this.hud.toast('Click to capture the mouse');
+    if (this.bench) { /* nobody plays */ } else if (!touchUI()) this.hud.toast('Click to capture the mouse');
     else if (!tutorialSeen() && !/nointro|debug|test/.test(location.hash)) this.startTutorial();
     const now = performance.now();
     this.pacer.reset(now);
     this.loop(now);
+  }
+
+  /** Hand the scene to the Speed Test, with the few things it may touch. */
+  private startBench(b: Bench): void {
+    this.weather.netControlled = true; // (no weather of its own: it stays clear)
+    b.attach({
+      renderer: this.renderer, world: this.world, entities: this.entities, player: this.player,
+      settled: () => this.world.streaming === 0 && this.meshes.inFlight.size === 0 && this.reach === this.world.viewDist && !this.renderer.easing,
+      cut: () => this.rig.cut(),
+      setTime: (t) => { this.dayTime = t; },
+    });
   }
 
   /** A first look at a new world: along the clearest line, towards trees if
@@ -1532,6 +1548,7 @@ export class Game {
       if (this.disposed) return;
       this.glLost = true;
       this.renderer.dropChunks(); // their buffers are gone; fresh ones follow
+      if (this.bench) return; // (it says so itself)
       if (this.state === 'playing') this.openPause();
       clear = showProblem(this.app.root, t('Graphics interrupted'),
         t('The browser stopped the 3D view, usually because the device ran short of memory. It often comes back by itself in a moment. You can also save and reload the page.'), [
@@ -1675,7 +1692,7 @@ export class Game {
   }
 
   private openPause(): void {
-    if (this.state !== 'playing') return;
+    if (this.state !== 'playing' || this.bench) return;
     this.state = 'paused';
     this.input.exitLock();
     this.hud.showPause(this.pauseHandlers(), this.player.mode, this.world.viewDist);
@@ -1686,6 +1703,7 @@ export class Game {
       onResume: () => this.resume(),
       onSave: () => this.saveGame(),
       onSaveQuit: () => void this.saveAndQuit(),
+      ...(this.net ? {} : { onSpeedTest: () => void this.saveAndTest() }),
       onToggleMode: () => {
         if (this.netGame && this.net) {
           // on a server the mode is the admins' business
@@ -2678,12 +2696,25 @@ export class Game {
     void this.app.showMenu();
   }
 
+  /** The Speed Test needs the device to itself: put this world away, and come
+   *  back to it afterwards. */
+  private async saveAndTest(): Promise<void> {
+    if (!(await this.saveGame(true))) { if (!this.disposed) this.app.saveFailed(this, this.saveErr, () => void this.saveAndTest()); return; }
+    if (this.disposed) return;
+    await this.app.veil.cover(0.12);
+    this.dispose();
+    void this.app.speedTest(this.slot);
+  }
+
   // --- per-frame ---------------------------------------------------------------------
 
   private loop = (now: number): void => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
+    const bench = this.bench;
+    if (bench?.resting) { this.pacer.reset(now); bench.idle(now); return; }
     const dt = this.pacer.begin(now);
+    bench?.pose(dt);
     this.elapsed += dt;
     if (this.waiters.length) {
       const clock = performance.now();
@@ -2722,7 +2753,8 @@ export class Game {
       // chunks come in on the time the frame has left; behind the veil they
       // have the frame to themselves
       this.world.lookX = -Math.sin(this.player.yaw); this.world.lookZ = -Math.cos(this.player.yaw);
-      this.world.update(this.player.pos.x, this.player.pos.z, this.jumping ? 14 : this.pacer.spare(5));
+      const at = bench ? bench.centre : this.player.pos;
+      this.world.update(at.x, at.z, this.jumping ? 14 : this.pacer.spare(5));
       this.world.updateDoorSwings(dt);
       this.processMeshing(this.jumping ? 14 : this.pacer.spare(6));
       if (this.remotes) this.entities.setRemotePlayers(this.remotes.list());
@@ -2773,7 +2805,7 @@ export class Game {
       this.audio.heartbeatTick(dt, hpFrac);
       this.hud.setLowHealth(hpFrac);
 
-      this.autosaveT += dt;
+      if (!bench) this.autosaveT += dt;
       // edited chunks are packed a little each frame before the save is due
       if (this.autosaveT >= AUTOSAVE_SECONDS - 6 && !this.net) this.world.stashSome(this.pacer.spare(1.2));
       if (this.autosaveT >= AUTOSAVE_SECONDS && !this.jumping) {
@@ -2950,14 +2982,16 @@ export class Game {
 
     const eye = this.renderer.camera.position;
     const inLava = this.world.getBlock(Math.floor(eye.x), Math.floor(eye.y), Math.floor(eye.z)) === B.LAVA;
+    bench?.before();
     this.renderer.render(this.player.underwaterEye() ? 'water' : inLava ? 'lava' : 'air');
+    bench?.after();
     if (this.cardWanted) {
       this.cardWanted = false;
       this.recordStats();
       void this.recordWorldCardLater(); // (the canvas can only be read in this very task)
     }
     this.pacer.end();
-    this.settleIn();
+    if (bench) bench.frame(this.pacer); else this.settleIn();
   };
 
   /** Quiet moments: prepare what will be needed, and let the picture settings

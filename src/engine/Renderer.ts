@@ -584,6 +584,9 @@ export class Renderer {
     }
   }
 
+  /** Is a new chunk still fading in? */
+  get easing(): boolean { return this.fading.size > 0; }
+
   removeChunk(key: string): void {
     this.removeMeshes(key);
     this.culler.delete(key);

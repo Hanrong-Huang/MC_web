@@ -32,6 +32,7 @@ import type { TitleNote } from './ui/TitleNotes';
 import { initInputMode } from './ui/TouchControls';
 import { deliver, fileName } from './ui/download';
 import type { Game } from './main';
+import type { Bench } from './Bench';
 
 /** What to tell the player about failed storage. */
 const TROUBLE: Record<StorageTrouble, Msg> = {
@@ -61,6 +62,8 @@ export class App {
   private opening = false;
   private engine: Promise<typeof import('./main')> | null = null;
   private notes: TitleNotes;
+  /** the Speed Test, while its scene is open */
+  private testing: Bench | null = null;
   private saves: SaveSummary[] = [];
   private storage: StorageTrouble | null = null;
   private savesDone = 0;
@@ -101,9 +104,14 @@ export class App {
     void this.showMenu().then(() => {
       // the first screen is up: now fetch what the first world will need, then
       // store it all for playing without a network
-      setTimeout(() => {
+      const fetchRest = (): void => void setTimeout(() => {
         void this.loadEngine().catch(() => { /* asked again on Play */ }).then(() => offline.start());
       }, 200);
+      // …/?bench goes straight to the Speed Test (and nothing is fetched beside it)
+      const asked = new URLSearchParams(location.search).get('bench');
+      if (asked === null) { fetchRest(); return; }
+      this.afterTest = fetchRest;
+      void this.speedTest(null, Number(asked) || 1);
     });
   }
 
@@ -111,7 +119,7 @@ export class App {
 
   /** `notice` = why a multiplayer game ended, shown on the Multiplayer card. */
   async showMenu(notice: string | Msg = ''): Promise<void> {
-    const played = !!this.game;
+    const played = !!this.game && !this.testing;
     this.game = null;
     this.closeWorld();
     this.audio.setMenuMusic(true);
@@ -145,6 +153,7 @@ export class App {
       onExportAll: () => void this.exportAll(),
       onImport: (file) => void this.importFile(file),
       onNotes: (box) => this.notes.mount(box),
+      onSpeedTest: () => void this.speedTest(),
       onJoin: (to, password) => this.joinWorld(to, password),
       notice,
     });
@@ -252,8 +261,48 @@ export class App {
     } finally { clearTimeout(slow); }
   }
 
+  /** What runs once the Speed Test that the address asked for is over. */
+  private afterTest: (() => void) | null = null;
+
+  /** The Speed Test, in a world that exists only for it. `from`: the world to
+   *  open again afterwards (its Game has saved and closed itself). */
+  async speedTest(from: string | null = null, pace = 1): Promise<void> {
+    if (this.opening) return;
+    if (from) { this.game = null; this.closeWorld(); }
+    if (this.game) return;
+    this.opening = true;
+    try {
+      const main = await this.engineOrSay();
+      const kit = main && await import('./Bench').catch((err) => { console.error('The Speed Test did not load', err); return null; });
+      if (!main || !kit) {
+        if (from) await this.showMenu();
+        if (main) this.hud.toast('The game did not load.');
+        return;
+      }
+      await this.veil.cover(0.16);
+      this.openWorld(() => {
+        const b = this.testing = new kit.Bench(this.root, this.audio, this.hud.settings, offline.build, () => void this.endTest(from), pace);
+        return new main.Game(this, b.slot, null, { seed: kit.SCENE.seed, mode: 'creative' }, null, b);
+      }, () => {});
+    } finally { this.opening = false; }
+  }
+
+  private async endTest(back: string | null): Promise<void> {
+    if (!this.testing) return;
+    await this.veil.cover(0.12);
+    this.game?.dispose();
+    await this.showMenu();
+    // (a reload shouldn't start it again)
+    if (location.search.includes('bench')) history.replaceState(null, '', location.pathname + location.hash);
+    this.afterTest?.();
+    this.afterTest = null;
+    if (back) void this.startGame(back, null);
+  }
+
   /** Let go of the world that was open. */
   private closeWorld(): void {
+    this.testing?.end();
+    this.testing = null;
     this.lock?.release();
     this.lock = null;
     this.opened = null;
