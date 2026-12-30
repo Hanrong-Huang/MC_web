@@ -59,7 +59,7 @@ export interface GeoArrays {
   minY?: number; maxY?: number;
   /** index offset where each 16-high section starts (+ the end), see ChunkCuller.
    *  Solid geometry holds its opaque quads first, then those with holes, each
-   *  from the top section down, so there the offsets fall. */
+   *  from the top down, so there the offsets fall. */
   starts?: Uint32Array;
   /** the same for the quads with holes in them (only solid geometry has these) */
   cutStarts?: Uint32Array;
@@ -205,12 +205,12 @@ export class GeoBuilder {
   private p: Pool;
   vertCount = 0;
   idxCount = 0;
-  private starts = new Uint32Array(SECTIONS + 1);
-  private section = 0;
+  private layers = new Uint32Array(CY + 1);
+  private layer = 0;
 
-  /** The cells from here on lie in section `s` (they come in order of height). */
-  startSection(s: number): void {
-    while (this.section < s) this.starts[++this.section] = this.idxCount;
+  /** The cells from here on lie at height `y` (they come in order of height). */
+  startLayer(y: number): void {
+    while (this.layer < y) this.layers[++this.layer] = this.idxCount;
   }
 
   constructor(poolIdx: number) {
@@ -281,18 +281,16 @@ export class GeoBuilder {
   buildSolid(opaque?: TileOpacity): GeoArrays | null {
     if (this.vertCount === 0) return null;
     this.markFaces();
-    this.startSection(SECTIONS);
+    this.startLayer(CY);
     const { pos, lit, tint, uv, idx } = this.p, n = this.vertCount, ni = this.idxCount;
     // every quad has four vertices of its own, one after the other: its tile
     // (looked up at its middle) says whether it can have holes
     const quads = n >> 2;
     if (QUAD_TO.length < quads) { QUAD_TO = new Uint32Array(quads * 2); QUAD_OPAQUE = new Uint8Array(quads * 2); }
-    let vo = 0;
     if (opaque) {
       const { cols, rows, tiles } = opaque, ku = cols / 2, kv = rows / 2;
       for (let q = 0, i = 0; q < quads; q++, i += 8) {
-        const o = tiles[((uv[i + 1] + uv[i + 5]) * kv | 0) * cols + ((uv[i] + uv[i + 4]) * ku | 0)];
-        QUAD_OPAQUE[q] = o; vo += o;
+        QUAD_OPAQUE[q] = tiles[((uv[i + 1] + uv[i + 5]) * kv | 0) * cols + ((uv[i] + uv[i + 4]) * ku | 0)];
       }
     } else QUAD_OPAQUE.fill(0, 0, quads);
     let io = 0;
@@ -302,20 +300,23 @@ export class GeoBuilder {
     const indices = n <= 65535 ? new Uint16Array(ni) : new Uint32Array(ni);
     const starts = new Uint32Array(SECTIONS + 1), cutStarts = new Uint32Array(SECTIONS + 1);
     QUAD_TO.fill(NONE, 0, quads);
-    let a = 0, c = io, va = 0, vc = vo;
     starts[SECTIONS] = 0; cutStarts[SECTIONS] = io;
-    // top section first: from above ground the surface then hides the caves
-    for (let s = SECTIONS - 1; s >= 0; s--) {
-      for (let i = this.starts[s], end = this.starts[s + 1]; i < end; i += 6) {
-        const q = idx[i] >> 2, o = QUAD_OPAQUE[q];
-        let to = QUAD_TO[q];
-        if (to === NONE) QUAD_TO[q] = to = o ? va++ : vc++;
-        const d = (to - q) * 4, k = o ? a : c;
-        indices[k] = idx[i] + d; indices[k + 1] = idx[i + 1] + d; indices[k + 2] = idx[i + 2] + d;
-        indices[k + 3] = idx[i + 3] + d; indices[k + 4] = idx[i + 4] + d; indices[k + 5] = idx[i + 5] + d;
-        if (o) a += 6; else c += 6;
+    // From the top down, so from above ground the surface goes before the caves
+    // it hides: the opaque quads layer by layer, those with holes by section
+    // (trees are mostly seen from below)
+    let k = 0, next = 0;
+    for (let part = 1; part >= 0; part--) {
+      const step = part ? 1 : 16, at = part ? starts : cutStarts;
+      for (let y = CY - step; y >= 0; y -= step) {
+        for (let i = this.layers[y], end = this.layers[y + step]; i < end; i += 6) {
+          const q = idx[i] >> 2;
+          if (QUAD_OPAQUE[q] !== part) continue;
+          if (QUAD_TO[q] === NONE) QUAD_TO[q] = next++;
+          const d = (QUAD_TO[q] - q) * 4;
+          for (let e = i + 6, f = i; f < e; f++) indices[k++] = idx[f] + d;
+        }
+        if ((y & 15) === 0) at[y >> 4] = k;
       }
-      starts[s] = a; cutStarts[s] = c;
     }
     const positions = new Float32Array(n * 3), lights = new Float32Array(n * 2), tints = new Float32Array(n * 3), uvs = new Float32Array(n * 2);
     let minY = Infinity, maxY = -Infinity;
@@ -337,10 +338,10 @@ export class GeoBuilder {
     const indices = n <= 65535 ? new Uint16Array(p.idx.subarray(0, this.idxCount)) : p.idx.slice(0, this.idxCount);
     let minY = Infinity, maxY = -Infinity;
     for (let i = 1; i < n * 3; i += 3) { const y = p.pos[i]; if (y < minY) minY = y; if (y > maxY) maxY = y; }
-    this.startSection(SECTIONS);
+    this.startLayer(CY);
     return {
       minY, maxY,
-      starts: this.starts,
+      starts: Uint32Array.from({ length: SECTIONS + 1 }, (_, s) => this.layers[s * 16]),
       positions: p.pos.slice(0, n * 3),
       lights: p.lit.slice(0, n * 2),
       tints: p.tint.slice(0, n * 3),
@@ -594,7 +595,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
   // --- geometry --------------------------------------------------------------
   let emitFrom = -1; // first vertex of the glowing block just drawn, if any
   for (let y = 0; y < maxY; y++) {
-    if ((y & 15) === 0) { solid.startSection(y >> 4); water.startSection(y >> 4); }
+    solid.startLayer(y); water.startLayer(y);
     for (let z = 0; z < CZ; z++) {
       for (let x = 0; x < CX; x++) {
         const pi = padIdx(x, y, z);

@@ -540,12 +540,8 @@ export class Renderer {
     const list: THREE.Mesh[] = [];
     if (geo.solid) {
       const { starts, cutStarts } = geo.solid.userData;
-      if (starts[0] > 0) {
-        const m = this.makeChunkMesh(geo.solid, this.opaqueMat, starts, cx, cz, isNew);
-        m.renderOrder = -1; // before all else, so it hides what it can
-        list.push(m);
-      }
-      if (cutStarts[0] > starts[0]) list.push(this.makeChunkMesh(geo.solid, this.solidMat, cutStarts, cx, cz, isNew));
+      if (starts[0] > 0) list.push(this.makeChunkMesh(geo.solid, this.opaqueMat, starts, cx, cz, isNew, 0));
+      if (cutStarts[0] > starts[0]) list.push(this.makeChunkMesh(geo.solid, this.solidMat, cutStarts, cx, cz, isNew, 1));
       this.castChunk(key, list[0]);
     }
     if (geo.water) {
@@ -582,7 +578,7 @@ export class Renderer {
     this.shadows.distrustTiles();
   }
 
-  private makeChunkMesh(geo: THREE.BufferGeometry, mat: THREE.ShaderMaterial, starts: Uint32Array | null, cx: number, cz: number, fade: boolean): THREE.Mesh {
+  private makeChunkMesh(geo: THREE.BufferGeometry, mat: THREE.ShaderMaterial, starts: Uint32Array | null, cx: number, cz: number, fade: boolean, part?: 0 | 1): THREE.Mesh {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(cx * 16, 0, cz * 16);
     m.matrixAutoUpdate = false;
@@ -591,7 +587,7 @@ export class Renderer {
     // (only a chunk that eases in has one: a second edit soon after the first
     // must not make the ground see-through again)
     if (fade) m.userData.fadeStart = performance.now();
-    m.userData.range = { starts, from: 0, count: Infinity } satisfies SectionRange;
+    m.userData.range = { starts, from: 0, count: Infinity, part } satisfies SectionRange;
     m.userData.culler = this.culler;
     m.onBeforeRender = chunkBeforeRender;
     m.onBeforeShadow = chunkBeforeShadow;
