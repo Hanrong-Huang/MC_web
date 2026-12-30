@@ -389,5 +389,5 @@ export class Clock extends Level {
     return Math.abs(this.s - s) < 6 && Math.abs(p.pos.y - y) < 3 && p.onGround && this.fights.every((f) => f.state !== 'on' && (f.plan.s0 > s || f.state === 'done' || !!f.plan.open));
   }
   beaten(a: Actor): void { a.n.tok = 0; }
-  dispose(): void { this.face.dispose(); this.pack.clear(); this.draw.dispose(); this.place.dispose(); }
+  dispose(): void { this.quiet?.dispose(); this.face.dispose(); this.pack.clear(); this.draw.dispose(); this.place.dispose(); }
 }

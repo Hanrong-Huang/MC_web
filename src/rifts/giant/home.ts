@@ -98,7 +98,7 @@ function den(r: Room): void {
   for (const [x, z] of [[-18, 65], [-4, 56]]) { m.put(x, F, z, TOY.CREAM); m.put(x, F + 1, z, TOY.NIGHT); }
   m.put(-10, F + 8, 64, TOY.NIGHT);
   // the hollow behind: its door is the mouse's best plank
-  r.box(-21, F - 1, z1 + 1, -5, F, 92, T.BOARDS, { c: 0x7a5236, skip: 'nsewb' }).box(-21, F + 7, z1 + 1, -5, F + 8, 92, T.CARD, { c: 0x7c623f, skip: 'nsewt' });
+  r.box(-21, F - 1, z1, -5, F, 92, T.BOARDS, { c: 0x7a5236, skip: 'nsewb' }).box(-21, F + 7, z1 + 1, -5, F + 8, 92, T.CARD, { c: 0x7c623f, skip: 'nsewt' });
   r.box(-22, F, z1 + 1, -21, F + 7, 92, T.CARD, { c: 0x8c6e4a, skip: 'nswtb' }).box(-5, F, z1 + 1, -4, F + 7, 92, T.CARD, { c: 0x8c6e4a, skip: 'nsetb' }).box(-21, F, 91, -5, F + 7, 92, T.CARD, { c: 0x8c6e4a, skip: 'sewtb' });
   for (let x = -15; x < -11; x++) for (let y = F; y < F + 4; y++) { m.put(x, y, z1, TOY.PLUM); m.mark('paw', x, y, z1); }
   m.put(-13, F, 89, B.CHEST); m.mark('chest:giant:vault', -13, F, 89);

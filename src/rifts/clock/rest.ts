@@ -12,7 +12,7 @@ import type { Run } from '../run/Run';
 import { T, type Draw } from './draw';
 import type { Face } from './face';
 import { GARDEN, STOPS } from './home';
-import { baseAt, OUT, R, ROUND, sOf, TOP } from './plan';
+import { baseAt, OUT, R, ROUND, sOf, TOP, WALL } from './plan';
 import type { Scene } from './scene';
 import type { Time } from './time';
 
@@ -47,7 +47,23 @@ export class Rest {
     a.ambient.setRGB(0.38, 0.32, 0.29); a.sky.setRGB(0.92, 0.76, 0.6); a.key.setRGB(0.95, 0.6, 0.32); a.dir.set(-0.5, 0.5, -0.62).normalize();
     a.near = 48; a.far = 140;
     place.alive = TOP + 20;
+    run.host.renderer.culler.hidden = this.hidden;
   }
+  dispose(): void { this.run.host.renderer.culler.hidden = null; }
+
+  /** From the streets the tower stands before half the town, and nobody sees its
+   *  innermost rooms: no chunk behind it is drawn, nor those four. (The camera's
+   *  own way over the wall counts, not the player's feet.) */
+  private hidden = (cx: number, cz: number): boolean => {
+    const p = this.run.host.renderer.camera.position, d = Math.hypot(p.x, p.z);
+    if (d < OUT + 1 || p.y > 44) return false;
+    if (cx >= -1 && cx <= 0 && cz >= -1 && cz <= 0) return d > OUT + 10;
+    for (let k = 0; k < 4; k++) {
+      const x = (cx + (k & 1)) * 16 - p.x, z = (cz + (k >> 1)) * 16 - p.z, l2 = x * x + z * z, t = -(p.x * x + p.z * z) / l2; // (the nearest the line of sight comes to the axis)
+      if (t <= 0 || t >= 1 || Math.hypot(p.x + x * t, p.z + z * t) > WALL - 3) return false;
+    }
+    return true;
+  };
 
   // --- the lift ----------------------------------------------------------------------------------
 
