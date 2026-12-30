@@ -10,6 +10,10 @@ export interface Stage {
   title: Msg; sub?: Msg;
   /** what the picture goes to, and from how far */
   at: { x: number; y: number; z: number }; far?: number; high?: number;
+  /** the way it faces (its yaw), for one so large that you may be under it: the picture goes round to its face, that far off whatever there is between */
+  face?: number;
+  /** how far above `at` the picture looks (1) */
+  look?: number;
   /** what changes, while everybody looks */
   act?: () => void;
   secs?: number;
@@ -57,11 +61,19 @@ export class Scene {
     if (!s || reducedMotion()) return from;
     const p = this.run.player, a = from ?? { x: p.pos.x, y: p.pos.y + p.eyeHeight(), z: p.pos.z, yaw: p.yaw, pitch: p.pitch };
     const e = smoother(Math.min(1, this.t / 0.55)) * smoother(Math.min(1, Math.max(0, this.secs - this.t) / 0.5)), o = this.out;
-    const dx = a.x - s.at.x, dz = a.z - s.at.z, l = Math.hypot(dx, dz) || 1, far = Math.min(l, (s.far ?? 9)), x = s.at.x + dx / l * far, z = s.at.z + dz / l * far, y = s.at.y + (s.high ?? 2.5);
+    let dx = a.x - s.at.x, dz = a.z - s.at.z, l = Math.hypot(dx, dz) || 1, far = Math.min(l, s.far ?? 9);
+    const y = s.at.y + (s.high ?? 2.5);
+    if (s.face !== undefined && !from) { // three quarters of its face, from the side you are on
+      const side = dx * -Math.cos(s.face) + dz * Math.sin(s.face) > 0 ? 1 : -1, u = s.face + 0.35 * side;
+      dx = -Math.sin(u); dz = -Math.cos(u); l = 1; far = s.far ?? 9;
+      const wall = this.run.world.raycast(s.at.x, y, s.at.z, dx, 0, dz, far);
+      if (wall) far = Math.max(2, wall.dist - 0.6);
+    }
+    const x = s.at.x + dx / l * far, z = s.at.z + dz / l * far;
     // (as near as it can come without going through anything)
     const vx = x - a.x, vy = y - a.y, vz = z - a.z, d = Math.hypot(vx, vy, vz) || 1, hit = from ? null : this.run.world.raycast(a.x, a.y, a.z, vx / d, vy / d, vz / d, d), k = e * (hit ? Math.max(0, hit.dist - 0.5) / d : 1);
     o.x = a.x + vx * k; o.y = a.y + vy * k; o.z = a.z + vz * k;
-    const yaw = Math.atan2(o.x - s.at.x, o.z - s.at.z), flat = Math.hypot(o.x - s.at.x, o.z - s.at.z), pitch = Math.atan2(s.at.y + 1 - o.y, Math.max(0.5, flat));
+    const yaw = Math.atan2(o.x - s.at.x, o.z - s.at.z), flat = Math.hypot(o.x - s.at.x, o.z - s.at.z), pitch = Math.atan2(s.at.y + (s.look ?? 1) - o.y, Math.max(0.5, flat));
     o.yaw = a.yaw + turnTo(a.yaw, yaw) * e; o.pitch = a.pitch + (pitch - a.pitch) * e;
     return o;
   }
