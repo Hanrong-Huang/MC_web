@@ -26,25 +26,17 @@ export class MapOverlay {
   constructor(root: HTMLElement, private atlas: Atlas) {
     this.mapEl = document.createElement('div');
     this.mapEl.id = 'explorer-map';
-    Object.assign(this.mapEl.style, {
-      // sits under the compass minimap in the top-right corner
-      position: 'absolute', right: '12px', top: '160px', width: '236px', height: '236px', padding: '10px',
-      background: '#d9c89c', border: '3px solid #6f5a3a', boxShadow: 'inset 0 0 0 2px #efe2bd, 0 4px 14px rgba(0,0,0,0.45)',
-      display: 'none', pointerEvents: 'none', zIndex: '12', boxSizing: 'border-box',
-    } as CSSStyleDeclaration);
+    this.mapEl.style.display = 'none';
     this.mapCanvas = document.createElement('canvas');
     this.mapCanvas.width = SPAN; this.mapCanvas.height = SPAN;
-    Object.assign(this.mapCanvas.style, { width: '100%', height: '100%', imageRendering: 'pixelated', display: 'block' } as CSSStyleDeclaration);
+    this.mapCanvas.className = 'pix';
     this.mapEl.appendChild(this.mapCanvas);
     root.appendChild(this.mapEl);
 
     this.compassEl = document.createElement('div');
     this.compassEl.id = 'recovery-compass';
-    Object.assign(this.compassEl.style, {
-      position: 'absolute', left: '50%', top: '18px', transform: 'translateX(-50%)', display: 'none',
-      alignItems: 'center', gap: '8px', padding: '4px 10px 4px 4px', background: 'rgba(8,24,28,0.62)',
-      border: '1px solid #3de8e0', color: '#bff8f4', font: 'bold 14px monospace', pointerEvents: 'none', zIndex: '12',
-    } as CSSStyleDeclaration);
+    this.compassEl.className = 'needle-chip';
+    this.compassEl.style.display = 'none';
     this.needle = document.createElement('canvas');
     this.needle.width = 32; this.needle.height = 32;
     this.compassText = document.createElement('div');

@@ -38,11 +38,8 @@ export class NetherOverlay {
 
     this.compassEl = document.createElement('div');
     this.compassEl.id = 'portal-compass';
-    Object.assign(this.compassEl.style, {
-      position: 'absolute', left: '50%', top: '18px', transform: 'translateX(-50%)', display: 'none',
-      alignItems: 'center', gap: '8px', padding: '4px 10px 4px 4px', background: 'rgba(26,8,38,0.66)',
-      border: '1px solid #b25cff', color: '#ead2ff', font: 'bold 14px monospace', pointerEvents: 'none', zIndex: '12',
-    } as CSSStyleDeclaration);
+    this.compassEl.className = 'needle-chip';
+    this.compassEl.style.display = 'none';
     this.needle = document.createElement('canvas');
     this.needle.width = 32; this.needle.height = 32;
     this.compassText = document.createElement('div');

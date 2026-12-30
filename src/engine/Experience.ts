@@ -121,26 +121,17 @@ export class XpBar {
   private canvas: HTMLCanvasElement;
   private label: HTMLDivElement;
   private last = '';
+  private level = -1;
+  private progress = 0;
 
   constructor() {
     this.el = document.createElement('div');
     this.el.id = 'xp-bar';
-    Object.assign(this.el.style, {
-      position: 'relative', width: '100%', height: '12px', marginBottom: '3px', pointerEvents: 'none',
-      display: 'none',
-    } as CSSStyleDeclaration);
     this.canvas = document.createElement('canvas');
+    this.canvas.className = 'pix';
     this.canvas.width = 182; this.canvas.height = 5;
-    Object.assign(this.canvas.style, {
-      position: 'absolute', left: '2px', right: '2px', bottom: '0', width: 'calc(100% - 4px)', height: '10px',
-      imageRendering: 'pixelated',
-    } as CSSStyleDeclaration);
     this.label = document.createElement('div');
-    Object.assign(this.label.style, {
-      position: 'absolute', left: '50%', bottom: '4px', transform: 'translateX(-50%)',
-      color: '#80ff20', fontSize: '15px', fontWeight: 'bold', lineHeight: '1',
-      textShadow: '1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000, 1px 1px #000',
-    } as CSSStyleDeclaration);
+    this.label.className = 'xp-level';
     this.el.append(this.canvas, this.label);
     this.attach();
   }
@@ -159,12 +150,20 @@ export class XpBar {
     if (key === this.last) return;
     this.last = key;
     this.el.style.display = visible ? 'block' : 'none';
-    if (!visible) return;
+    if (!visible) { this.level = -1; return; }
+    // a gain glints along the bar; a new level makes the number jump
+    if (this.level >= 0 && (level > this.level || (level === this.level && progress > this.progress))) {
+      const cls = level > this.level ? 'level-up' : 'gain';
+      this.el.classList.remove('gain', 'level-up');
+      void this.el.offsetWidth;
+      this.el.classList.add(cls);
+    }
+    this.level = level; this.progress = progress;
     const ctx = this.canvas.getContext('2d')!;
     ctx.clearRect(0, 0, 182, 5);
-    ctx.fillStyle = '#1a1a1a';
+    ctx.fillStyle = '#140f0c';
     ctx.fillRect(0, 0, 182, 5);
-    ctx.fillStyle = '#3a4a2a';
+    ctx.fillStyle = '#2f3a22';
     ctx.fillRect(1, 1, 180, 3);
     const w = Math.round(progress * 180);
     if (w > 0) {

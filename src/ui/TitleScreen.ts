@@ -1,0 +1,354 @@
+// The title screen: the drifting landscape, the block logo, one big "Continue"
+// card for the last world, and four places to go (worlds, a new world, playing
+// online, settings), each opening in the panel beside the menu. Built to fit a
+// phone held sideways without scrolling the page.
+
+import type { Atlas } from '../engine/Textures';
+import type { AudioEngine } from '../engine/Audio';
+import type { GameMode } from '../engine/Player';
+import type { SaveSummary } from '../engine/Persistence';
+import { B, I } from '../engine/Blocks';
+import type { MenuHandlers, WorldMeta } from './HUD';
+import { el, key } from './dom';
+import { icon } from './icons';
+import { drawLogo } from './Pixel';
+import { TitleBackdrop } from './TitleBackdrop';
+import { touchUI, needsHomeScreen, showIphoneFullscreenHelp } from './TouchControls';
+
+export type TitleTab = 'worlds' | 'create' | 'mp';
+
+export interface TitleHost {
+  atlas: Atlas;
+  audio: AudioEngine;
+  metas: () => Record<string, WorldMeta>;
+  forgetMeta: (slot: string) => void;
+  confirm: (message: string, yes: () => void, opts: { title: string; yes: string; detail: string }) => void;
+  pickPack: (h: MenuHandlers) => void;
+  pickWorld: (h: MenuHandlers) => void;
+  openOptions: () => void;
+  openControls: () => void;
+}
+
+const SPLASHES = [
+  'Punch a tree!', 'Now with beds!', 'Also try the Nether!', 'Creepers go boom!', 'Tame a wolf!',
+  'Every pixel is code!', 'Diamonds!', 'Watch out for lava!', 'Sleep through the night!', 'Pets fight back!',
+  'Built from scratch!', 'Craft away!', 'Never dig straight down!', 'Blocky and proud!', 'Mind the skeletons!',
+  'Chunk by chunk!', 'Moo!', 'Villagers trade!', 'Hold to run!', 'Look behind you!',
+];
+
+/** "3 minutes ago"-style relative time for world cards. */
+function timeAgo(ms: number): string {
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  const fmt = (n: number, u: string): string => `${n} ${u}${n === 1 ? '' : 's'} ago`;
+  if (s < 60) return 'just now';
+  if (s < 3600) return fmt(Math.floor(s / 60), 'minute');
+  if (s < 86400) return fmt(Math.floor(s / 3600), 'hour');
+  if (s < 86400 * 30) return fmt(Math.floor(s / 86400), 'day');
+  return new Date(ms).toLocaleDateString();
+}
+
+function playTime(sec: number): string {
+  if (sec < 60) return 'under a minute played';
+  const m = Math.round(sec / 60);
+  if (m < 60) return `${m} min played`;
+  return `${(m / 60).toFixed(m < 600 ? 1 : 0)} h played`;
+}
+
+/** A stand-in picture for a world that has none yet: hills from its seed. */
+function seedPicture(atlas: Atlas, seed: number, creative: boolean): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 72;
+  const x = c.getContext('2d')!;
+  let s = (seed ^ 0x9e3779b9) >>> 0;
+  const r = (): number => { s = (Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) >>> 0; return s / 4294967296; };
+  const dusk = !creative && r() < 0.35;
+  const g = x.createLinearGradient(0, 0, 0, 72);
+  g.addColorStop(0, dusk ? '#3f4c86' : '#6ea2ee'); g.addColorStop(1, dusk ? '#f0a878' : '#cfe3f8');
+  x.fillStyle = g; x.fillRect(0, 0, 128, 72);
+  x.fillStyle = dusk ? '#ffd9a0' : '#fffbe0';
+  x.fillRect(20 + Math.floor(r() * 80), 8 + Math.floor(r() * 10), 9, 9);
+  const tile = (n: string): HTMLCanvasElement | null => { try { return atlas.tileCanvas(n); } catch { return null; } };
+  const grass = tile('grass_side'), dirt = tile('dirt'), stone = tile('stone');
+  const a = r() * 6, b = r() * 6;
+  for (let layer = 0; layer < 2; layer++) {
+    for (let i = 0; i < 16; i++) {
+      const h = Math.round((layer ? 5.6 : 3.6) + Math.sin(i * 0.5 + a + layer * 2) * 1.3 + Math.sin(i * 1.1 + b) * 0.7);
+      for (let y = h; y < 9; y++) {
+        const t = y === h ? grass : y < h + 2 ? dirt : stone;
+        if (t) x.drawImage(t, i * 8, y * 8, 8, 8);
+      }
+    }
+    if (!layer) { x.fillStyle = dusk ? 'rgba(120,96,130,0.5)' : 'rgba(168,200,236,0.55)'; x.fillRect(0, 0, 128, 72); }
+  }
+  return c;
+}
+
+export class TitleScreen {
+  private backdrop: TitleBackdrop;
+  private tabs = new Map<TitleTab, { nav: HTMLElement; card: HTMLElement }>();
+  private lastTab: TitleTab | null = null;
+
+  constructor(private root: HTMLElement, private host: TitleHost) {
+    this.backdrop = new TitleBackdrop(host.atlas);
+  }
+
+  hide(): void { this.root.classList.add('hidden'); this.backdrop.unmount(); }
+
+  show(saves: SaveSummary[], h: MenuHandlers): void {
+    const { atlas, audio } = this.host;
+    const root = this.root;
+    root.classList.remove('hidden');
+    root.innerHTML = '';
+    this.tabs.clear();
+    // plain dirt behind the live backdrop, in case it can't draw
+    root.style.backgroundImage = `linear-gradient(rgba(0,0,0,0.62), rgba(0,0,0,0.62)), url(${atlas.tileCanvas('dirt').toDataURL()})`;
+    root.style.backgroundSize = 'auto, 64px 64px';
+    this.backdrop.mount(root);
+    const sorted = [...saves].sort((a, b) => b.lastPlayed - a.lastPlayed);
+    const metas = this.host.metas();
+    const inner = el('div', `menu-inner${sorted.length ? '' : ' no-worlds'}`, root);
+
+    // --- left: logo, continue, menu ------------------------------------------------
+    const side = el('div', 'menu-side', inner);
+    const logoWrap = el('div', 'menu-logo-wrap', side);
+    let stone: HTMLCanvasElement | null = null;
+    try { stone = atlas.tileCanvas('stone'); } catch { /* resource pack without stone */ }
+    // whole-pixel letter blocks, as big as the column allows
+    const short = window.innerHeight < 500;
+    const P = window.innerWidth < 700 && window.innerHeight > window.innerWidth ? 5 : short ? 4 : window.innerWidth >= 1500 && window.innerHeight >= 900 ? 8 : 6;
+    const logo = drawLogo('Voxelcraft', stone, P);
+    logo.style.width = `${logo.width}px`;
+    logoWrap.appendChild(logo);
+    el('h1', 'menu-title sr-only', logoWrap, 'VOXELCRAFT');
+    el('div', 'menu-splash', logoWrap, SPLASHES[Math.floor(Math.random() * SPLASHES.length)]);
+
+    const play = (slot: string): void => { audio.ensure(); h.onPlay(slot, null); };
+    if (sorted.length) {
+      const last = sorted[0], wm = metas[last.slot] ?? {};
+      const c = el('button', 'continue-card', side);
+      c.type = 'button';
+      c.setAttribute('aria-label', `Continue ${last.slot}`);
+      this.picture(el('span', 'cont-pic', c), last, wm);
+      const t = el('span', 'cont-text', c);
+      el('span', 'cont-label', t, 'Continue');
+      el('span', 'cont-name', t, last.slot);
+      el('span', 'cont-meta', t, `${wm.day !== undefined ? `Day ${wm.day}, ` : ''}${timeAgo(last.lastPlayed)}`);
+      c.appendChild(icon('play', 0, 'cont-play'));
+      c.addEventListener('mouseenter', () => audio.ui('hover'));
+      c.onclick = () => { audio.ensure(); audio.play('click'); play(last.slot); };
+    }
+
+    const nav = el('div', 'menu-nav', side);
+    nav.setAttribute('role', 'tablist');
+    const main = el('div', 'menu-main', inner);
+    const add = (id: TitleTab, label: string, ico: string, cls: string, cardCls: string): HTMLElement => {
+      const b = key(nav, label, () => this.go(id), audio, `nav-btn ${cls}`, ico);
+      b.setAttribute('role', 'tab');
+      const card = el('div', `mc-panel menu-card ${cardCls} hidden`, main);
+      card.setAttribute('role', 'tabpanel');
+      this.tabs.set(id, { nav: b, card });
+      return card;
+    };
+    this.worlds(add('worlds', 'Worlds', 'worlds', 'nav-worlds', 'worlds-card'), sorted, metas, h);
+    this.create(add('create', 'New World', 'plus', 'nav-create', 'create-card'), saves, h);
+    this.multiplayer(add('mp', 'Multiplayer', 'players', 'nav-mp', 'mp-card'), h);
+    key(nav, 'Settings', () => this.host.openOptions(), audio, 'nav-btn nav-settings', 'gear');
+
+    if (needsHomeScreen()) {
+      const b = key(side, 'Fullscreen on iPhone… / iPhone 全屏…', () => showIphoneFullscreenHelp(), audio, 'ios-fs-link');
+      b.classList.add('small');
+    }
+    const help = el('div', 'menu-help', side);
+    help.innerHTML = touchUI()
+      ? '<b>Left thumb</b> moves, <b>drag</b> looks around. <b>Tap</b> places, uses or hits. <b>Hold</b> breaks blocks.'
+      : '<b>WASD</b> moves, <b>Space</b> jumps, <b>E</b> opens the inventory. <b>Left click</b> breaks, <b>right click</b> places. <b>H</b> lists every key.';
+
+    const link = new URLSearchParams(location.search).get('server');
+    this.go(this.lastTab && (this.lastTab !== 'worlds' || sorted.length) && this.lastTab !== 'create' ? this.lastTab
+      : link ? 'mp' : sorted.length ? 'worlds' : 'create', false);
+
+    // retire the index.html boot splash once the real title screen exists
+    const boot = document.getElementById('boot');
+    if (boot) { boot.style.opacity = '0'; boot.style.pointerEvents = 'none'; setTimeout(() => boot.remove(), 350); }
+  }
+
+  private go(id: TitleTab, scroll = true): void {
+    this.lastTab = id;
+    for (const [k, t] of this.tabs) {
+      t.nav.classList.toggle('on', k === id);
+      t.nav.setAttribute('aria-selected', String(k === id));
+      t.card.classList.toggle('hidden', k !== id);
+    }
+    // stacked layout (portrait): bring the panel into view
+    if (scroll && window.innerHeight > window.innerWidth) this.tabs.get(id)!.card.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  private picture(box: HTMLElement, info: SaveSummary, wm: WorldMeta): void {
+    if (wm.thumb) {
+      // last view of the world, captured when it was saved
+      const img = el('img', '', box);
+      img.src = wm.thumb; img.alt = '';
+    } else box.appendChild(seedPicture(this.host.atlas, info.seed, info.gameMode === 'creative'));
+  }
+
+  // --- worlds ------------------------------------------------------------------------
+
+  private worlds(card: HTMLElement, sorted: SaveSummary[], metas: Record<string, WorldMeta>, h: MenuHandlers): void {
+    const { audio, atlas } = this.host;
+    const head = el('div', 'card-head', card);
+    el('h2', 'panel-title', head, 'Your Worlds');
+    const imp = key(head, 'Import…', () => this.host.pickWorld(h), audio, 'small');
+    imp.title = 'Load a world .json file exported from here or another device';
+    const list = el('div', 'world-list', card);
+    list.setAttribute('role', 'list');
+    if (sorted.length === 0) {
+      const empty = el('div', 'world-empty', list);
+      const c = el('canvas', 'pix', empty);
+      c.width = 32; c.height = 32;
+      c.getContext('2d')!.drawImage(atlas.icon(B.GRASS), 0, 0);
+      el('div', '', empty, 'No worlds yet. Make your first one!');
+      key(empty, 'New World', () => this.go('create'), audio, 'go');
+    }
+    sorted.forEach((info, idx) => {
+      const row = el('div', 'world-row', list);
+      row.style.setProperty('--i', String(Math.min(8, idx)));
+      row.tabIndex = 0;
+      row.setAttribute('role', 'listitem');
+      const creative = info.gameMode === 'creative';
+      const wm = metas[info.slot] ?? {};
+      this.picture(el('div', 'wicon thumb', row), info, wm);
+      const text = el('div', 'wtext', row);
+      el('div', 'wname', text, info.slot);
+      const meta = el('div', 'wmeta', text);
+      el('span', `wmode ${creative ? 'creative' : 'survival'}`, meta, creative ? 'Creative' : 'Survival');
+      const bits = [wm.dim === 'nether' ? 'in the Nether' : '', wm.day !== undefined ? `day ${wm.day}` : '', timeAgo(info.lastPlayed)].filter(Boolean);
+      el('span', '', meta, bits.join(', '));
+      row.title = `${info.slot}\nSeed ${info.seed}${wm.playSec ? `\n${playTime(wm.playSec)}` : ''}`;
+      el('div', 'wseed', text, `Seed ${info.seed}${wm.playSec ? `, ${playTime(wm.playSec)}` : ''}`);
+      const btns = el('div', 'wbtns', row);
+      const askDelete = (): void => this.host.confirm(
+        `Are you sure you want to delete "${info.slot}"?`,
+        () => { this.host.forgetMeta(info.slot); h.onDelete(info.slot); },
+        { title: 'Delete World', yes: 'Delete', detail: 'It will be lost forever! (A long time!)' },
+      );
+      const exp = key(btns, 'Export', () => h.onExport(info.slot), audio, 'small');
+      exp.title = 'Download this world as a .json file you can import elsewhere';
+      key(btns, 'Delete', askDelete, audio, 'small danger');
+      key(btns, 'Play', () => play(), audio, 'small go play-btn');
+      const play = (): void => { audio.ensure(); h.onPlay(info.slot, null); };
+      // keyboard + double-click: Enter / double-click plays, Delete asks to delete
+      row.addEventListener('dblclick', (e) => { if (!(e.target as HTMLElement).closest('button')) play(); });
+      row.addEventListener('keydown', (e) => {
+        if (e.target !== row) return;
+        if (e.key === 'Enter') { e.preventDefault(); play(); }
+        else if (e.key === 'Delete') { e.preventDefault(); askDelete(); }
+        else if (e.key === 'ArrowDown') { e.preventDefault(); (row.nextElementSibling as HTMLElement | null)?.focus(); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); (row.previousElementSibling as HTMLElement | null)?.focus(); }
+      });
+    });
+  }
+
+  // --- a new world ---------------------------------------------------------------------
+
+  private create(card: HTMLElement, saves: SaveSummary[], h: MenuHandlers): void {
+    const { audio, atlas } = this.host;
+    let mode: GameMode = 'survival';
+    el('h2', 'panel-title', el('div', 'card-head', card), 'New World');
+    const form = el('div', 'card-form', card);
+    const used = new Set(saves.map((s) => s.slot));
+    let next = 1; while (used.has(`World ${next}`)) next++;
+    const field = (label: string, id: string, placeholder: string): HTMLInputElement => {
+      const f = el('div', 'field', form);
+      const l = el('label', 'field-label', f, label);
+      const inp = el('input', 'menu-input', f);
+      inp.type = 'text'; inp.id = id; inp.placeholder = placeholder; l.htmlFor = id;
+      inp.autocomplete = 'off';
+      return inp;
+    };
+    const nameInput = field('World Name', 'new-world-name', `World ${next}`);
+    nameInput.maxLength = 32;
+    const seedInput = field('Seed', 'new-world-seed', 'Leave blank for a random seed');
+    const pick = el('div', 'mode-pick', form);
+    pick.setAttribute('role', 'radiogroup');
+    pick.setAttribute('aria-label', 'Game Mode');
+    const mk = (m: GameMode, label: string, desc: string, item: number): void => {
+      const b = el('button', `mode-card${m === mode ? ' on' : ''}`, pick);
+      b.type = 'button';
+      const c = el('canvas', 'pix', b);
+      c.width = 32; c.height = 32;
+      c.getContext('2d')!.drawImage(atlas.icon(item), 0, 0);
+      const t = el('span', 'mode-text', b);
+      el('span', 'mode-name', t, label);
+      el('span', 'mode-desc', t, desc);
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(m === mode));
+      b.onclick = () => {
+        audio.ensure(); audio.ui('tab');
+        mode = m;
+        for (const x of pick.children) { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', String(x === b)); }
+      };
+    };
+    mk('survival', 'Survival', 'Gather, craft and make it through the nights.', I.IRON_PICK);
+    mk('creative', 'Creative', 'Every block, free flight and nothing to fear.', B.GRASS);
+    const createBtn = key(form, 'Create World', () => {
+      let name = nameInput.value.trim() || `World ${next}`;
+      if (used.has(name)) { let k = 2; while (used.has(`${name} (${k})`)) k++; name = `${name} (${k})`; }
+      const raw = seedInput.value.trim();
+      let seed: number;
+      if (!raw) seed = (Math.random() * 0x7fffffff) | 0;
+      else if (/^-?\d+$/.test(raw)) seed = parseInt(raw, 10) | 0;
+      else { seed = 0; for (const ch of raw) seed = (Math.imul(seed, 31) + ch.charCodeAt(0)) | 0; }
+      audio.ui('created');
+      h.onPlay(name, { seed, mode });
+    }, audio, 'go create-btn');
+    for (const inp of [nameInput, seedInput]) {
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); createBtn.click(); } });
+    }
+  }
+
+  // --- multiplayer -----------------------------------------------------------------------
+
+  private multiplayer(card: HTMLElement, h: MenuHandlers): void {
+    const { audio } = this.host;
+    el('h2', 'panel-title', el('div', 'card-head', card), 'Multiplayer');
+    const form = el('div', 'card-form', card);
+    let prefs: { address?: string; name?: string } = {};
+    try { prefs = JSON.parse(localStorage.getItem('voxelcraft-mp') ?? '{}'); } catch { /* none yet */ }
+    const f1 = el('div', 'field', form);
+    const l1 = el('label', 'field-label', f1, 'Your Name');
+    const playerInput = el('input', 'menu-input', f1);
+    playerInput.type = 'text'; playerInput.maxLength = 16; playerInput.id = 'mp-name'; l1.htmlFor = playerInput.id;
+    playerInput.placeholder = 'Steve';
+    playerInput.value = prefs.name ?? '';
+    const f2 = el('div', 'field', form);
+    const l2 = el('label', 'field-label', f2, 'Server Address');
+    const addrInput = el('input', 'menu-input', f2);
+    addrInput.type = 'text'; addrInput.id = 'mp-address'; l2.htmlFor = addrInput.id;
+    addrInput.inputMode = 'url'; addrInput.autocapitalize = 'off'; addrInput.spellcheck = false;
+    // a shared link (?server=wss://…) wins, then what this player used last,
+    // then the server the site was built with (VITE_MP_SERVER on GitHub Pages)
+    const linkServer = new URLSearchParams(location.search).get('server') ?? '';
+    const builtIn = import.meta.env.VITE_MP_SERVER ?? '';
+    addrInput.placeholder = builtIn ? 'Blank: the shared online world' : 'Blank: the server this page came from';
+    if (builtIn) addrInput.title = `Blank joins ${builtIn}`;
+    addrInput.value = linkServer || prefs.address || '';
+    const status = el('div', 'mp-status', form);
+    status.textContent = builtIn
+      ? 'Join the shared online world. Your things are kept under your name.'
+      : 'Play together: run "npm run server", then everyone joins its address.';
+    const joinBtn = key(form, 'Join Server', () => {
+      const address = addrInput.value.trim() || builtIn;
+      const name = playerInput.value.trim() || 'Steve';
+      try { localStorage.setItem('voxelcraft-mp', JSON.stringify({ address: addrInput.value.trim(), name })); } catch { /* storage blocked */ }
+      joinBtn.disabled = true;
+      h.onJoin(address, name, (msg, error) => {
+        status.textContent = msg;
+        status.classList.toggle('err', !!error);
+        if (error) joinBtn.disabled = false;
+      });
+    }, audio, 'go join-btn');
+    for (const inp of [addrInput, playerInput]) {
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); joinBtn.click(); } });
+    }
+  }
+}

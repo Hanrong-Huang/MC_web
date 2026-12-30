@@ -10,14 +10,20 @@ import { def, CREATIVE_ITEMS, I, B, spriteNameFor, mobLabel, enchantLabel, DOOR_
 import { SaveSummary, SlotData } from '../engine/Persistence';
 import { AudioEngine, SfxName, MobVoice } from '../engine/Audio';
 import type { GameMode } from '../engine/Player';
-import { touchUI, onInputMode, enterFullscreen, exitFullscreen, needsHomeScreen, showIphoneFullscreenHelp, followPointer } from './TouchControls';
-import { getControls, setControls } from '../engine/ControlsSettings';
-import { ACTIONS, Action, RESERVED, bindingFor, keyLabel, keySettings, normalizeCode, resetBindings, setBinding, setSneakToggle } from '../engine/Keybinds';
+import { touchUI, onInputMode, followPointer, buzz } from './TouchControls';
+import { getControls } from '../engine/ControlsSettings';
+import { Action, bindingFor, keyLabel, keySettings, normalizeCode } from '../engine/Keybinds';
 import {
-  pixelText, scaled, countCanvas, drawLogo, heartIcon, shankIcon, armorIcon, bubbleIcon,
+  scaled, countCanvas, heartIcon, shankIcon, armorIcon, bubbleIcon,
   GUI_ICONS, drawPlayerFigure, Fill,
 } from './Pixel';
-import { TitleBackdrop } from './TitleBackdrop';
+import { el, key, relabel, closeKey } from './dom';
+import { icon } from './icons';
+import { installTheme } from './theme';
+import { TitleScreen } from './TitleScreen';
+import { OptionsScreen, OptionsHost } from './Options';
+import { openLayoutEditor } from './LayoutEditor';
+import { forgetTutorial } from './TouchTutorial';
 import { LoadingScreen, LoadSampler } from './LoadingScreen';
 
 export type ContainerKind = 'inventory' | 'table' | 'furnace' | 'chest' | 'creative' | 'trade';
@@ -68,6 +74,8 @@ export interface PauseHandlers {
   onAdvancements: () => void;
   onScreenshot: () => void;
   onHideHud: () => void;
+  /** show the touch guide again */
+  onTutorial: () => void;
 }
 
 /** Client-side display preferences (persisted in localStorage). */
@@ -88,18 +96,44 @@ export interface UiSettings {
   scale: number;
   /** Graphics: Fancy (water caustics/reflections, underwater light, heat haze) or Fast */
   fancy: boolean;
+  /** shadow quality: 0 off, 1 low, 2 high */
+  shadows: 0 | 1 | 2;
+  /** bloom and colour grading */
+  post: boolean;
+  /** how many particles: 0 few, 1 some, 2 all */
+  particles: 0 | 1 | 2;
+  /** render distance in chunks */
+  view: number;
+  /** time, day and biome in the corner */
+  info: boolean;
+  /** coordinates beside the world info */
+  coords: boolean;
+  /** a title when entering a new biome */
+  biomes: boolean;
+  /** notes listing what was picked up */
+  pickups: boolean;
+}
+
+/** Phones and tablets start with the lighter picture settings. */
+function coarsePointer(): boolean {
+  try { return matchMedia('(pointer: coarse)').matches; } catch { return false; }
 }
 
 const UI_KEY = 'voxelcraft.ui';
-const UI_DEFAULTS: UiSettings = { fov: 70, gui: 0, bob: true, fps: false, book: true, subs: false, scale: 0, fancy: true };
+const UI_DEFAULTS: UiSettings = {
+  fov: 70, gui: 0, bob: true, fps: false, book: true, subs: false, scale: 0, fancy: true,
+  ...(coarsePointer() ? { shadows: 0, post: false, particles: 1 } as const : { shadows: 2, post: true, particles: 2 } as const),
+  view: 8, info: true, coords: false, biomes: true, pickups: true,
+};
 const SCALE_STEPS = [0, 1, 0.75, 0.5];
-const GUI_NAMES = ['Auto', 'Small', 'Normal', 'Large'];
 
 function loadUiSettings(): UiSettings {
   try {
     const raw = localStorage.getItem(UI_KEY);
     if (raw) {
       const p = JSON.parse(raw) as Partial<UiSettings>;
+      const bool = (k: 'post' | 'info' | 'coords' | 'biomes' | 'pickups'): boolean => (typeof p[k] === 'boolean' ? p[k]! : UI_DEFAULTS[k]);
+      const level = (k: 'shadows' | 'particles'): 0 | 1 | 2 => (p[k] === 0 || p[k] === 1 || p[k] === 2 ? p[k]! : UI_DEFAULTS[k]);
       return {
         fov: typeof p.fov === 'number' ? Math.max(50, Math.min(110, p.fov)) : UI_DEFAULTS.fov,
         gui: typeof p.gui === 'number' ? Math.max(0, Math.min(3, p.gui | 0)) : UI_DEFAULTS.gui,
@@ -109,6 +143,9 @@ function loadUiSettings(): UiSettings {
         subs: typeof p.subs === 'boolean' ? p.subs : UI_DEFAULTS.subs,
         scale: SCALE_STEPS.includes(p.scale as number) ? p.scale as number : UI_DEFAULTS.scale,
         fancy: typeof p.fancy === 'boolean' ? p.fancy : UI_DEFAULTS.fancy,
+        shadows: level('shadows'), post: bool('post'), particles: level('particles'),
+        view: typeof p.view === 'number' && p.view >= 6 && p.view <= 12 ? Math.round(p.view / 2) * 2 : UI_DEFAULTS.view,
+        info: bool('info'), coords: bool('coords'), biomes: bool('biomes'), pickups: bool('pickups'),
       };
     }
   } catch { /* private mode / corrupt value: fall back to defaults */ }
@@ -116,15 +153,7 @@ function loadUiSettings(): UiSettings {
 }
 
 type RecipeFilter = 'all' | 'ready' | 'tools' | 'blocks' | 'food' | 'utility';
-type CreativeTab = 'all' | 'blocks' | 'tools' | 'food' | 'utility' | 'inventory';
-
-const SPLASHES = [
-  'Made in TypeScript!', 'Zero asset files!', '100% procedural!', 'Now with beds!', 'Punch a tree!',
-  'Also try the Nether!', 'Creepers go boom!', 'Tame a wolf!', 'Every pixel is code!', 'Diamonds!',
-  'Watch out for lava!', 'Sleep through the night!', 'Pets fight back!', 'Three.js powered!',
-  'Now with water physics!', 'Built from scratch!', 'Craft away!', 'Don\'t dig straight down!',
-  'Blocky and proud!', 'Mind the skeletons!', 'Chunk by chunk!', 'Moo!', 'Villagers trade!',
-];
+type CreativeTab = 'all' | 'blocks' | 'tools' | 'food' | 'utility';
 
 /** Subtitle captions per sound effect (UI clicks are deliberately silent). */
 const SFX_CAPTIONS: Partial<Record<SfxName, string>> = {
@@ -139,24 +168,6 @@ const MOB_VERBS: Record<string, string> = {
   zombie: 'groans', skeleton: 'rattles', spider: 'hisses', creeper: 'hisses', cow: 'moos', pig: 'oinks',
   sheep: 'baas', chicken: 'clucks', wolf: 'pants', cat: 'meows', horse: 'neighs', villager: 'mumbles',
 };
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, parent?: HTMLElement): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (parent) parent.appendChild(e);
-  return e;
-}
-
-/** "3 minutes ago"-style relative time for world cards. */
-function timeAgo(ms: number): string {
-  const s = Math.max(0, (Date.now() - ms) / 1000);
-  const fmt = (n: number, u: string): string => `${n} ${u}${n === 1 ? '' : 's'} ago`;
-  if (s < 60) return 'just now';
-  if (s < 3600) return fmt(Math.floor(s / 60), 'minute');
-  if (s < 86400) return fmt(Math.floor(s / 3600), 'hour');
-  if (s < 86400 * 30) return fmt(Math.floor(s / 86400), 'day');
-  return new Date(ms).toLocaleDateString();
-}
 
 /** Title-card extras per world (thumbnail, play time, where you are), kept in
  *  localStorage beside the IndexedDB save so the save format stays untouched. */
@@ -188,25 +199,25 @@ function forgetWorldMeta(slot: string): void {
   try { localStorage.setItem(META_KEY, JSON.stringify(all)); } catch { /* ignore */ }
 }
 
-function playTime(sec: number): string {
-  if (sec < 60) return '<1 min played';
-  const m = Math.round(sec / 60);
-  if (m < 60) return `${m} min played`;
-  return `${(m / 60).toFixed(m < 600 ? 1 : 0)} h played`;
-}
-
 /** Hovered player slot, for 1-9 hotbar swaps and Q drops. */
 interface HoverSlot { arr: Slot[]; i: number }
 
-interface MouseSlotDrag {
-  pointerId: number;
-  startX: number;
-  startY: number;
-  sourceAction: (button: number, shift: boolean) => void;
-  sourceHadItem: boolean;
-  hadCursor: boolean;
-  shift: boolean;
-  dragging: boolean;
+/** One pointer working on the slots: a press, a stack being carried to another
+ *  slot, or a held stack being spread over several. */
+interface SlotGesture {
+  id: number; touch: boolean; button: number; x0: number; y0: number;
+  el: HTMLElement;
+  act: (button: number, shift: boolean) => void;
+  item: Slot; hover?: HoverSlot; result: boolean; hadCursor: boolean; shift: boolean;
+  mode: 'press' | 'carry' | 'spread' | 'done';
+  timer: ReturnType<typeof setTimeout> | null;
+  visited: HoverSlot[];
+}
+
+/** What the HUD's corner chip and biome titles need, a few times a second. */
+export interface WorldInfo {
+  biome: string; dayTime: number; day: number; nether: boolean;
+  x: number; y: number; z: number; yaw: number; clock: boolean; compass: boolean;
 }
 
 export class HUD {
@@ -219,8 +230,8 @@ export class HUD {
   multiplayer = false;
 
   private menu: HTMLElement;
-  private backdrop: TitleBackdrop | null = null;
-  private splashEl: HTMLElement | null = null;
+  private title: TitleScreen;
+  private titleOpts: HTMLElement | null = null;
   private hud: HTMLElement;
   private bottomEl: HTMLElement;
   private hotbarEl: HTMLElement;
@@ -235,8 +246,14 @@ export class HUD {
   private fpsEl: HTMLElement;
   private minimapEl: HTMLElement;
   private minimapCanvas: HTMLCanvasElement;
-  private compassEl: HTMLElement;
-  private clockEl: HTMLElement;
+  private infoEl: HTMLElement;
+  private infoIcon: HTMLElement;
+  private infoTop: HTMLElement;
+  private infoBiome: HTMLElement;
+  private infoPos: HTMLElement;
+  private biomeTitleEl: HTMLElement;
+  private pickupsEl: HTMLElement;
+  private crossRingEl!: HTMLElement;
   private pauseEl: HTMLElement;
   private deathEl: HTMLElement;
   private containerEl: HTMLElement;
@@ -277,6 +294,14 @@ export class HUD {
   private lastHp = -1;
   private hurtUntil = 0;
   private lastHotbarSel = -1;
+  /** the slot selected before this one (the touch "last item" button) */
+  previousSlot = 0;
+  /** what the hotbar slots showed last, to bump the ones that grew */
+  private hotbarSeen: string[] = [];
+  /** item totals at the last refresh, for the pickup notes (null = start afresh) */
+  private pickBase: Map<number, number> | null = null;
+  private pickRows = new Map<number, { el: HTMLElement; n: number; timer: ReturnType<typeof setTimeout> }>();
+  private lastHunger = -1;
   /** the white selection frame that slides along the hotbar */
   private hotbarSelEl: HTMLElement = el('div', 'hotbar-sel');
   /** touch: the hotbar slot a finger is resting on (hold = drop), or -1 */
@@ -286,9 +311,12 @@ export class HUD {
   private hotbarHoldRaf = 0;
   private healUntil = 0;
   private hoverSlot: HoverSlot | null = null;
-  /** Desktop pointer drag in progress; slot actions survive container rerenders. */
-  private mouseSlotDrag: MouseSlotDrag | null = null;
+  private gesture: SlotGesture | null = null;
   private readonly slotActions = new WeakMap<HTMLElement, (button: number, shift: boolean) => void>();
+  private readonly slotRefs = new WeakMap<HTMLElement, HoverSlot>();
+  /** phone layout: what the detail strip is showing */
+  private detail: { item?: SlotData; recipe?: RecipeView } = {};
+  private searchOpen = false;
   /** last touch tap on a slot, for double-tap quick-move */
   private lastSlotTap: { arr: Slot[]; i: number; t: number; picked: boolean } | null = null;
   private recipeFilter: RecipeFilter = 'all';
@@ -301,13 +329,11 @@ export class HUD {
   private confirmKey: ((e: KeyboardEvent) => void) | null = null;
   private pauseBuilt = false;
   private pauseQuit: HTMLButtonElement | null = null;
-  /** tears down an open Key Binds page (and any key capture in progress) */
-  private keyBindsCleanup: (() => void) | null = null;
   private pauseH: PauseHandlers | null = null;
   private pauseMode: GameMode = 'survival';
-  private pauseViewDist = 8;
   private pauseMainEl: HTMLElement | null = null;
-  private pauseOptsEl: HTMLElement | null = null;
+  private pauseInfoEl: HTMLElement | null = null;
+  private options: OptionsScreen | null = null;
   private pauseSyncers: Array<() => void> = [];
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private subsEl: HTMLElement;
@@ -334,14 +360,24 @@ export class HUD {
     this.root = root;
     this.atlas = atlas;
     this.audio = audio;
+    installTheme();
 
     this.menu = el('div', 'hidden', root);
     this.menu.id = 'menu';
+    this.title = new TitleScreen(this.menu, {
+      atlas, audio, metas: readWorldMetas, forgetMeta: forgetWorldMeta,
+      confirm: (m, yes, o) => this.showConfirm(m, yes, o),
+      pickPack: (h) => { this.packHandler = h.onPack; this.packInput.click(); },
+      pickWorld: (h) => { this.importHandler = h.onImport; this.worldInput.click(); },
+      openOptions: () => this.openTitleOptions(),
+      openControls: () => this.toggleControls(),
+    });
 
     this.hud = el('div', 'hidden', root);
     this.hud.id = 'hud';
     const cross = el('div', '', this.hud); cross.id = 'crosshair';
     this.crosshairEl = cross;
+    this.crossRingEl = el('div', '', this.hud); this.crossRingEl.id = 'cross-ring';
     const hm = el('div', '', this.hud); hm.id = 'hitmarker';
     this.hitmarkerEl = hm;
     // bottom-centre cluster (item name, stat rows, hotbar) scales as one unit
@@ -355,13 +391,13 @@ export class HUD {
     const hotbarWrap = el('div', '', this.bottomEl); hotbarWrap.id = 'hotbar-wrap';
     this.hotbarEl = el('div', '', hotbarWrap); this.hotbarEl.id = 'hotbar';
     this.wireHotbar();
-    // touch: Bedrock's "…" at the end of the hotbar opens the inventory
-    const more = el('button', 'hotbar-more', hotbarWrap) as HTMLButtonElement;
+    // touch: the bag at the end of the hotbar opens the inventory
+    const more = el('button', 'hotbar-more', hotbarWrap);
     more.type = 'button';
     more.setAttribute('aria-label', 'Inventory');
     more.title = 'Inventory';
-    for (let i = 0; i < 3; i++) el('i', '', more);
-    more.addEventListener('pointerdown', (e) => { e.preventDefault(); this.onHotbarMore(); });
+    more.appendChild(icon('bag'));
+    more.addEventListener('pointerdown', (e) => { e.preventDefault(); buzz(); this.onHotbarMore(); });
     this.debugEl = el('div', 'hidden', this.hud); this.debugEl.id = 'debug';
     this.fpsEl = el('div', 'hidden', this.hud); this.fpsEl.id = 'fps';
     this.subsEl = el('div', '', this.hud); this.subsEl.id = 'subtitles';
@@ -372,9 +408,16 @@ export class HUD {
     this.minimapCanvas = el('canvas') as HTMLCanvasElement;
     this.minimapCanvas.width = 96; this.minimapCanvas.height = 96;
     this.minimapEl.appendChild(this.minimapCanvas);
-    // compass + clock readouts below the minimap
-    this.compassEl = el('div', 'compass-readout', this.minimapEl);
-    this.clockEl = el('div', 'clock-readout', this.minimapEl);
+    // the chip beside it: time of day, day count, biome (and coordinates)
+    this.infoEl = el('div', 'world-info hidden', this.hud);
+    this.infoIcon = el('div', 'wi-icon', this.infoEl);
+    const wi = el('div', 'wi-text', this.infoEl);
+    this.infoTop = el('div', 'wi-top', wi);
+    this.infoBiome = el('div', 'wi-biome', wi);
+    this.infoPos = el('div', 'wi-pos', wi);
+    this.biomeTitleEl = el('div', '', this.hud); this.biomeTitleEl.id = 'biome-title';
+    this.pickupsEl = el('div', '', this.hud); this.pickupsEl.id = 'pickups';
+    this.pickupsEl.setAttribute('aria-live', 'polite');
 
     this.lowhpEl = el('div', '', root); this.lowhpEl.id = 'lowhp';
     this.vignette = el('div', '', root); this.vignette.id = 'vignette';
@@ -445,19 +488,20 @@ export class HUD {
       this.worldInput.value = '';
     });
 
-    // the held "cursor" item follows the pointer (pointermove covers touch-drag
-    // too, so on a phone you can see the stack you've picked up)
-    const followCursor = (x: number, y: number): void => {
+    // the held "cursor" item follows the pointer; under a finger it floats
+    // above the fingertip, so on a phone you can see the stack you hold
+    const followCursor = (x: number, y: number, touch = false): void => {
       this.cursorEl.style.left = `${x - 18}px`;
-      this.cursorEl.style.top = `${y - 18}px`;
+      this.cursorEl.style.top = `${y - (touch ? 52 : 18)}px`;
     };
-    document.addEventListener('mousemove', (e) => followCursor(e.clientX, e.clientY));
+    document.addEventListener('mousemove', (e) => { if (!touchUI()) followCursor(e.clientX, e.clientY); });
     document.addEventListener('pointermove', (e) => {
-      followCursor(e.clientX, e.clientY);
-      this.moveMouseSlotDrag(e);
+      if (this.view) followCursor(e.clientX, e.clientY, e.pointerType === 'touch');
+      this.slotMove(e);
     });
-    document.addEventListener('pointerup', (e) => this.finishMouseSlotDrag(e));
-    document.addEventListener('pointercancel', (e) => this.cancelMouseSlotDrag(e));
+    document.addEventListener('pointerup', (e) => this.slotUp(e));
+    document.addEventListener('pointercancel', (e) => this.slotCancel(e.pointerId));
+    window.addEventListener('blur', () => this.slotCancel());
     this.followCursor = followCursor;
 
     // container hotkeys: 1-9 swaps the hovered slot with that hotbar slot, Q
@@ -466,31 +510,17 @@ export class HUD {
 
     this.hookSubtitles();
 
-    // procedural button grain (a faint stone noise) shared by every .mc-btn
-    document.documentElement.style.setProperty('--btn-noise', `url(${this.noiseTile()})`);
     this.applyGuiScale();
-    window.addEventListener('resize', () => this.applyGuiScale());
-    onInputMode(() => this.applyGuiScale()); // the touch layout caps it for the "…" button
+    window.addEventListener('resize', () => {
+      this.applyGuiScale();
+      this.placeHotbarSel();
+      // a phone turned (or its browser bars moved): the slot panels re-flow
+      if (this.view && !this.gesture && !(document.activeElement instanceof HTMLInputElement)) { this.renderContainer(this.viewMode); }
+    });
+    onInputMode(() => this.applyGuiScale()); // the touch layout caps it for the bag button
   }
 
-  private followCursor: (x: number, y: number) => void = () => {};
-
-  /** A 32x32 greyscale noise tile, used as a subtle texture on buttons. */
-  private noiseTile(): string {
-    const c = document.createElement('canvas');
-    c.width = 32; c.height = 32;
-    const ctx = c.getContext('2d')!;
-    let s = 1234567;
-    for (let y = 0; y < 32; y += 2) {
-      for (let x = 0; x < 32; x += 2) {
-        s = (Math.imul(s, 1103515245) + 12345) >>> 0;
-        const v = (s >>> 24) / 255;
-        ctx.fillStyle = v > 0.5 ? `rgba(255,255,255,${(v - 0.5) * 0.16})` : `rgba(0,0,0,${(0.5 - v) * 0.2})`;
-        ctx.fillRect(x, y, 2, 2);
-      }
-    }
-    return c.toDataURL();
-  }
+  private followCursor: (x: number, y: number, touch?: boolean) => void = () => {};
 
   // =========================================================================
   // Settings
@@ -526,266 +556,50 @@ export class HUD {
   // =========================================================================
 
   showMenu(saves: SaveSummary[], handlers: MenuHandlers): void {
-    this.menu.classList.remove('hidden');
-    this.menu.innerHTML = '';
-    // dirt fallback behind the live backdrop (and for reduced-motion users)
-    const dirtURL = this.atlas.tileCanvas('dirt').toDataURL();
-    this.menu.style.backgroundImage = `linear-gradient(rgba(0,0,0,0.62), rgba(0,0,0,0.62)), url(${dirtURL})`;
-    this.menu.style.backgroundSize = 'auto, 64px 64px';
-    if (!this.backdrop) this.backdrop = new TitleBackdrop(this.atlas);
-    this.backdrop.mount(this.menu);
-
-    const inner = el('div', 'menu-inner', this.menu);
-
-    // --- logo + pulsing splash ---------------------------------------------
-    const logoWrap = el('div', 'menu-logo-wrap', inner);
-    let stone: HTMLCanvasElement | null = null;
-    try { stone = this.atlas.tileCanvas('stone'); } catch { /* resource pack without stone */ }
-    // integer block size keeps the logo's pixels even: bigger on big screens
-    const big = window.innerWidth >= 1600 && window.innerHeight >= 950;
-    const logo = drawLogo('Voxelcraft', stone, big ? 12 : 8);
-    logo.style.width = `${logo.width}px`;
-    logoWrap.appendChild(logo);
-    const title = el('h1', 'menu-title sr-only', logoWrap);
-    title.textContent = 'VOXELCRAFT';
-    this.splashEl = el('div', 'menu-splash', logoWrap);
-    this.splashEl.textContent = SPLASHES[Math.floor(Math.random() * SPLASHES.length)];
-    const sub = el('div', 'menu-sub', inner);
-    sub.textContent = 'TypeScript + Three.js, from scratch!';
-
-    // attach UI sounds: a soft tick on hover, a click on press
-    const wire = <T extends HTMLElement>(b: T): T => {
-      b.addEventListener('mouseenter', () => this.audio.ui('hover'));
-      b.addEventListener('mousedown', () => { this.audio.ensure(); this.audio.play('click'); });
-      return b;
-    };
-
-    const col = el('div', `menu-col menu-grid${saves.length ? '' : ' no-worlds'}`, inner);
-
-    // --- existing worlds ------------------------------------------------------
-    const worldsCard = el('div', 'menu-card worlds-card', col);
-    const listHead = el('div', 'card-head', worldsCard);
-    listHead.textContent = `Select World${saves.length ? `  (${saves.length})` : ''}`;
-    const list = el('div', 'world-list', worldsCard);
-    list.setAttribute('role', 'list');
-    const sorted = [...saves].sort((a, b) => b.lastPlayed - a.lastPlayed);
-    if (sorted.length === 0) {
-      const empty = el('div', 'world-empty', list);
-      const ic = this.atlas.icon(B.GRASS);
-      const c = document.createElement('canvas');
-      c.width = 32; c.height = 32; c.className = 'pix';
-      c.getContext('2d')!.drawImage(ic, 0, 0);
-      empty.appendChild(c);
-      el('div', '', empty).textContent = 'No worlds yet - create your first one!';
-    }
-    const metas = readWorldMetas();
-    sorted.forEach((info, idx) => {
-      const row = el('div', 'world-row', list);
-      row.style.setProperty('--i', String(idx));
-      row.tabIndex = 0;
-      row.setAttribute('role', 'listitem');
-      const creative = info.gameMode === 'creative';
-      const wm = metas[info.slot] ?? {};
-      const icon = el('div', `wicon${creative ? ' creative' : ''}${wm.thumb ? ' thumb' : ''}`, row);
-      if (wm.thumb) {
-        // last view of the world, captured when it was saved
-        const img = el('img', '', icon) as HTMLImageElement;
-        img.src = wm.thumb; img.alt = '';
-      } else {
-        const ic = document.createElement('canvas');
-        ic.width = 32; ic.height = 32; ic.className = 'pix';
-        ic.getContext('2d')!.drawImage(this.atlas.icon(creative ? B.DIAMOND_BLOCK : B.GRASS), 0, 0);
-        icon.appendChild(ic);
-      }
-      const name = el('div', 'wname', row);
-      name.textContent = info.slot;
-      const meta = el('span', 'wmeta', name);
-      const modeTag = el('span', `wmode ${creative ? 'creative' : 'survival'}`, meta);
-      modeTag.textContent = creative ? 'Creative' : 'Survival';
-      meta.append(` · ${timeAgo(info.lastPlayed)}`);
-      const seedLine = el('span', 'wmeta wseed', name);
-      const extra: string[] = [];
-      if (wm.dim === 'nether') extra.push('In the Nether');
-      if (wm.day !== undefined) extra.push(`Day ${wm.day}`);
-      if (wm.playSec) extra.push(playTime(wm.playSec));
-      seedLine.textContent = [...extra, `Seed ${info.seed}`].join(' · ');
-      name.title = `${info.slot} — ${creative ? 'Creative' : 'Survival'}, ${timeAgo(info.lastPlayed)}
-${seedLine.textContent}`;
-      const btns = el('div', 'wbtns', row);
-      const play = wire(el('button', 'mc-btn small play-btn', btns));
-      play.textContent = 'Play';
-      play.onclick = () => { this.audio.ensure(); handlers.onPlay(info.slot, null); };
-      const exp = wire(el('button', 'mc-btn small', btns));
-      exp.textContent = 'Export';
-      exp.title = 'Download this world as a .json file you can re-import elsewhere';
-      exp.onclick = () => handlers.onExport(info.slot);
-      const del = wire(el('button', 'mc-btn small danger', btns));
-      del.textContent = 'Delete';
-      const askDelete = (): void => {
-        this.showConfirm(
-          `Are you sure you want to delete "${info.slot}"?`,
-          () => { forgetWorldMeta(info.slot); handlers.onDelete(info.slot); },
-          { title: 'Delete World', yes: 'Delete', detail: 'It will be lost forever! (A long time!)' },
-        );
-      };
-      del.onclick = askDelete;
-      // keyboard + double-click: Enter/double-click plays, Delete asks to delete
-      row.addEventListener('dblclick', (e) => {
-        if ((e.target as HTMLElement).closest('button')) return;
-        this.audio.ensure(); handlers.onPlay(info.slot, null);
-      });
-      row.addEventListener('keydown', (e) => {
-        if (e.target !== row) return;
-        if (e.key === 'Enter') { e.preventDefault(); this.audio.ensure(); handlers.onPlay(info.slot, null); }
-        else if (e.key === 'Delete') { e.preventDefault(); askDelete(); }
-        else if (e.key === 'ArrowDown') { e.preventDefault(); (row.nextElementSibling as HTMLElement | null)?.focus(); }
-        else if (e.key === 'ArrowUp') { e.preventDefault(); (row.previousElementSibling as HTMLElement | null)?.focus(); }
-      });
-    });
-
-    // --- create a new world ---------------------------------------------------
-    let mode: GameMode = 'survival';
-    const create = el('div', 'menu-card create-card', col);
-    const ch = el('div', 'card-head', create); ch.textContent = 'Create New World';
-    const used = new Set(saves.map((s) => s.slot));
-    let next = 1; while (used.has(`World ${next}`)) next++;
-    const nameLbl = el('label', 'field-label', create); nameLbl.textContent = 'World Name';
-    const nameInput = el('input', 'menu-input', create) as HTMLInputElement;
-    nameInput.type = 'text'; nameInput.maxLength = 32; nameInput.placeholder = `World ${next}`;
-    nameInput.id = 'new-world-name'; nameLbl.htmlFor = nameInput.id;
-    const seedLbl = el('label', 'field-label', create); seedLbl.textContent = 'Seed';
-    const seedInput = el('input', 'menu-input', create) as HTMLInputElement;
-    seedInput.type = 'text'; seedInput.placeholder = 'Leave blank for a random seed';
-    seedInput.id = 'new-world-seed'; seedLbl.htmlFor = seedInput.id;
-    const modeLbl = el('div', 'field-label', create); modeLbl.textContent = 'Game Mode';
-    const modePick = el('div', 'mode-pick', create);
-    modePick.setAttribute('role', 'radiogroup');
-    const modeDesc = el('div', 'mode-desc', create);
-    const describe = (): void => {
-      modeDesc.textContent = mode === 'survival'
-        ? 'Search for resources, craft, gain health and hunger. Mobs come out at night.'
-        : 'Unlimited resources, free flying and instant breaking.';
-    };
-    const mkMode = (m: GameMode, label: string): HTMLButtonElement => {
-      const b = wire(el('button', `mc-btn small${m === mode ? ' on' : ''}`, modePick));
-      b.textContent = label;
-      b.setAttribute('role', 'radio');
-      b.setAttribute('aria-checked', String(m === mode));
-      b.onclick = () => {
-        mode = m;
-        modePick.querySelectorAll('.mc-btn').forEach((x) => { x.classList.remove('on'); x.setAttribute('aria-checked', 'false'); });
-        b.classList.add('on');
-        b.setAttribute('aria-checked', 'true');
-        describe();
-      };
-      return b;
-    };
-    mkMode('survival', 'Survival');
-    mkMode('creative', 'Creative');
-    describe();
-    const createBtn = wire(el('button', 'mc-btn create-btn', create));
-    createBtn.textContent = 'Create New World';
-    createBtn.onclick = () => {
-      this.audio.ensure();
-      let name = nameInput.value.trim() || `World ${next}`;
-      if (used.has(name)) { let k = 2; while (used.has(`${name} (${k})`)) k++; name = `${name} (${k})`; }
-      const raw = seedInput.value.trim();
-      let seed: number;
-      if (!raw) seed = (Math.random() * 0x7fffffff) | 0;
-      else if (/^-?\d+$/.test(raw)) seed = parseInt(raw, 10) | 0;
-      else { seed = 0; for (const ch of raw) seed = (Math.imul(seed, 31) + ch.charCodeAt(0)) | 0; }
-      this.audio.ui('created');
-      handlers.onPlay(name, { seed, mode });
-    };
-    for (const inp of [nameInput, seedInput]) {
-      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); createBtn.click(); } });
-    }
-
-    // --- multiplayer -----------------------------------------------------------
-    const mp = el('div', 'menu-card mp-card', col);
-    el('div', 'card-head', mp).textContent = 'Multiplayer';
-    let mpPrefs: { address?: string; name?: string } = {};
-    try { mpPrefs = JSON.parse(localStorage.getItem('voxelcraft-mp') ?? '{}'); } catch { /* none yet */ }
-    const addrLbl = el('label', 'field-label', mp); addrLbl.textContent = 'Server Address';
-    const addrInput = el('input', 'menu-input', mp) as HTMLInputElement;
-    addrInput.type = 'text'; addrInput.id = 'mp-address'; addrLbl.htmlFor = addrInput.id;
-    // a shared link (?server=wss://…) wins, then what this player used last,
-    // then the server the site was built with (VITE_MP_SERVER on GitHub Pages)
-    const linkServer = new URLSearchParams(location.search).get('server') ?? '';
-    const builtIn = import.meta.env.VITE_MP_SERVER ?? '';
-    addrInput.placeholder = builtIn ? `Blank = ${builtIn}` : 'Blank = the server this page came from';
-    addrInput.value = linkServer || mpPrefs.address || '';
-    const nameLbl2 = el('label', 'field-label', mp); nameLbl2.textContent = 'Your Name';
-    const playerInput = el('input', 'menu-input', mp) as HTMLInputElement;
-    playerInput.type = 'text'; playerInput.maxLength = 16; playerInput.id = 'mp-name'; nameLbl2.htmlFor = playerInput.id;
-    playerInput.placeholder = 'Steve';
-    playerInput.value = mpPrefs.name ?? '';
-    const mpStatus = el('div', 'mode-desc mp-status', mp);
-    mpStatus.textContent = builtIn
-      ? 'Join the shared online world — pick a name and go.'
-      : 'Play together: run `npm run server`, then everyone joins its address.';
-    const joinBtn = wire(el('button', 'mc-btn join-btn', mp));
-    joinBtn.textContent = 'Join Server';
-    joinBtn.onclick = () => {
-      this.audio.ensure();
-      const address = addrInput.value.trim() || builtIn;
-      const name = playerInput.value.trim() || 'Steve';
-      try { localStorage.setItem('voxelcraft-mp', JSON.stringify({ address: addrInput.value.trim(), name })); } catch { /* storage blocked */ }
-      joinBtn.disabled = true;
-      handlers.onJoin(address, name, (msg, error) => {
-        mpStatus.textContent = msg;
-        mpStatus.classList.toggle('err', !!error);
-        if (error) joinBtn.disabled = false;
-      });
-    };
-    for (const inp of [addrInput, playerInput]) {
-      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); joinBtn.click(); } });
-    }
-
-    const toolRow = el('div', 'menu-row menu-tools', inner);
-    const packBtn = wire(el('button', 'mc-btn small', toolRow));
-    packBtn.textContent = 'Texture Pack…';
-    packBtn.title = 'Apply an unzipped Minecraft Java texture-pack FOLDER (changes how blocks look — not a world or seed)';
-    packBtn.onclick = () => { this.packHandler = handlers.onPack; this.packInput.click(); };
-    const importBtn = wire(el('button', 'mc-btn small', toolRow));
-    importBtn.textContent = 'Import World (.json)…';
-    importBtn.title = 'Load a world .json FILE exported with the Export button (here or from another machine)';
-    importBtn.onclick = () => { this.importHandler = handlers.onImport; this.worldInput.click(); };
-    const ctlBtn = wire(el('button', 'mc-btn small', toolRow));
-    ctlBtn.textContent = 'Controls';
-    ctlBtn.title = 'Every key and gesture at a glance (H in game)';
-    ctlBtn.onclick = () => this.toggleControls();
-
-    // concise control hints (full details live in F3 / tooltips)
-    const help = el('div', 'menu-help', inner);
-    if (touchUI()) {
-      help.innerHTML =
-        '<b>Left stick</b> move (push to the rim to sprint) · <b>Drag</b> look · <b>Jump / Sneak</b> buttons<br>' +
-        '<b>Tap</b> place / use / hit · <b>Hold</b> break · hold a hotbar slot, let go to drop · <b>…</b> inventory';
-      if (needsHomeScreen()) {
-        const b = el('button', 'mc-btn small ios-fs-link', help) as HTMLButtonElement;
-        b.type = 'button';
-        b.textContent = 'Fullscreen on iPhone… · iPhone 全屏…';
-        b.onclick = () => showIphoneFullscreenHelp();
-      }
-    } else {
-      help.innerHTML =
-        '<b>WASD</b> move · <b>Space</b> jump · <b>Shift</b> sneak · <b>W W</b> sprint · <b>F</b> fly · <b>E</b> inventory<br>' +
-        '<b>LMB</b> break · <b>RMB</b> place / use · <b>1–9</b> + scroll hotbar · <b>Esc</b> pause · <b>H</b> all controls';
-    }
-
-    const foot = el('div', 'menu-foot', this.menu);
-    el('span', '', foot).textContent = 'Voxelcraft';
-    el('span', '', foot).textContent = 'Every texture, sound & world is generated in code.';
-
-    // retire the index.html boot splash once the real title screen exists
-    const boot = document.getElementById('boot');
-    if (boot) { boot.style.opacity = '0'; boot.style.pointerEvents = 'none'; setTimeout(() => boot.remove(), 350); }
+    this.menuPack = handlers.onPack;
+    this.title.show(saves, handlers);
   }
+  private menuPack: (files: File[]) => void = () => {};
 
   hideMenu(): void {
-    this.menu.classList.add('hidden');
-    this.backdrop?.unmount();
+    this.closeTitleOptions();
+    this.title.hide();
+  }
+
+  /** Settings, from the title screen. */
+  private openTitleOptions(): void {
+    if (this.titleOpts) return;
+    const ov = el('div', 'overlay', this.root);
+    ov.id = 'title-options';
+    this.titleOpts = ov;
+    new OptionsScreen(ov, this.optionsHost(ov, () => {
+      forgetTutorial();
+      this.toast('The guide will show in the next world you open');
+    }), () => this.closeTitleOptions());
+    ov.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.closeTitleOptions(); } });
+    ov.addEventListener('pointerdown', (e) => { if (e.target === ov) this.closeTitleOptions(); });
+  }
+  private closeTitleOptions(): void { this.titleOpts?.remove(); this.titleOpts = null; }
+
+  private optionsHost(page: HTMLElement, tutorial: () => void, h?: PauseHandlers): OptionsHost {
+    const a = this.audio;
+    return {
+      settings: this.settings, audio: a,
+      save: () => this.saveSettings(),
+      guiChanged: () => this.applyGuiScale(),
+      onPack: () => { this.packHandler = h ? h.onPack : this.menuPack; this.packInput.click(); },
+      ...(h ? { onViewDist: (n: number) => h.onViewDist(n) } : {}),
+      musicOn: () => a.musicOn, soundOn: () => a.soundOn,
+      onToggleMusic: () => (h ? h.onToggleMusic() : a.setMusic(!a.musicOn)),
+      onToggleSound: () => (h ? h.onToggleSound() : a.setSound(!a.soundOn)),
+      onControls: () => this.toggleControls(),
+      onEditLayout: () => {
+        page.classList.add('hidden');
+        openLayoutEditor(this.root, a, () => page.classList.remove('hidden'));
+      },
+      onTutorial: tutorial,
+      toast: (m) => this.toast(m),
+    };
   }
 
   // =========================================================================
@@ -795,6 +609,9 @@ ${seedLine.textContent}`;
   showGameUI(): void {
     this.hud.classList.remove('hidden');
     this.shadeEl.classList.remove('hidden');
+    this.pickBase = null;
+    this.previousSlot = 0;
+    this.biomeSeen.clear(); this.biomeNow = ''; this.biomeNext = ''; this.biomeTitleEl.classList.remove('show');
     this.placeHotbarSel(); // layout exists only once the HUD is displayed
   }
   hideGameUI(): void {
@@ -802,6 +619,9 @@ ${seedLine.textContent}`;
     this.shadeEl.classList.add('hidden');
     this.setHudHidden(false);
     this.hideControls();
+    this.hidePause();
+    for (const r of this.pickRows.values()) { clearTimeout(r.timer); r.el.remove(); }
+    this.pickRows.clear();
     this.pauseEl.classList.add('hidden');
     this.deathEl.classList.add('hidden');
     this.containerEl.classList.add('hidden');
@@ -850,12 +670,9 @@ ${seedLine.textContent}`;
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', 'Controls');
     const head = el('div', 'ctr-header', panel);
-    const t = el('div', 'ctr-label', head);
-    t.appendChild(scaled(pixelText('Controls', '#404040', false), 2));
-    const close = el('button', 'ctr-close', head) as HTMLButtonElement;
-    close.type = 'button'; close.textContent = '✕'; close.title = 'Close'; close.setAttribute('aria-label', 'Close');
+    el('h2', 'panel-title', head, 'Controls');
+    const close = closeKey(head, () => done());
     const done = (): void => { this.hideControls(); this.audio.ui('close'); onClose?.(); };
-    close.onclick = done;
     // Esc / H close it wherever it was opened from (title, pause or in game)
     this.controlsKey = (e: KeyboardEvent): void => {
       if (e.code !== 'Escape' && normalizeCode(e.code) !== bindingFor('controls')) return;
@@ -866,43 +683,48 @@ ${seedLine.textContent}`;
     ov.addEventListener('pointerdown', (e) => { if (e.target === ov) done(); });
     const touch = touchUI();
     const K = (a: Action): string => keyLabel(bindingFor(a));
+    const c = getControls();
     const groups: [string, [string, string][]][] = touch ? [
       ['Moving', [
-        [getControls().touchScheme === 'dpad' ? 'D-pad' : 'Left stick', getControls().touchScheme === 'dpad' ? 'Walk · double-tap ▲ to sprint' : 'Walk · push to the rim to sprint'],
-        ['Jump', 'Jump · swim / fly up · double-tap: fly (creative)'],
-        ['Sneak', 'Toggle sneaking · descend while flying · dismount'],
-        ['Wings', 'Toggle flight']]],
-      ['Looking & acting', [
+        c.touchScheme === 'dpad' ? ['D-pad', 'Walk. Tap forward twice to run'] : ['Stick', 'Walk. Push to the edge to run'],
+        ...(c.sprintLock && c.touchScheme === 'joystick' ? [['Lock mark', 'Push on up to it and let go to keep running'] as [string, string]] : []),
+        ['Jump', 'Jump, swim up, fly up. Twice: fly (creative)'],
+        ['Sneak', 'Crouch on or off. Down while flying, off a mount'],
+        ['Wings', 'Fly or land (creative)']]],
+      ['Looking and acting', [
         ['Drag', 'Look around'],
-        ['Tap', 'Place a block · use an item · open doors and chests · hit a mob'],
-        ['Hold', 'Break blocks · keep attacking · eat · draw a bow'],
+        ['Tap', 'Place a block, use an item, open doors, hit a mob'],
+        ['Hold', 'Break blocks, keep attacking, eat, draw a bow'],
+        ...(c.actionButtons ? [['Sword / Hand', 'Attack and use at the crosshair'] as [string, string]] : []),
         ['Mob button', 'Ride, trade, feed or tame the mob in the middle'],
-        ['Pick', getControls().touchAim === 'tap' ? 'Pick block: press, then tap a block' : 'Pick the block at the crosshair']]],
-      ['Hotbar & screens', [
-        ['Tap / slide', 'Choose a hotbar slot'],
-        ['Hold a slot', 'Let go when white: drop one · when red: the whole stack'],
-        ['…', 'Inventory & crafting'],
-        ['Top left', 'Pause · chat · flight · pick · fullscreen'],
-        ['Pause menu', 'Advancements · screenshot · hide HUD']]],
-      ['In menus', [
-        ['Tap', 'Pick up / put down a stack'],
-        ['Hold', 'Split a stack / place one'],
-        ['Double-tap', 'Quick-move a stack'],
-        ['Hold result', 'Craft as many as possible'],
+        ['Pick', c.touchAim === 'tap' ? 'Press it, then tap a block to hold one like it' : 'Hold a block like the one you look at']]],
+      ['Hotbar and screens', [
+        ['Tap / Slide', 'Choose a hotbar slot'],
+        ['Hold a slot', 'Let go when white: throw one. When red: the stack'],
+        ['Last item', 'Back to the item you held before'],
+        ['Bag', 'Inventory and crafting'],
+        ['Pause menu', 'Settings, advancements, screenshot, hide HUD']]],
+      ['In the inventory', [
+        ['Tap', 'Pick up or put down a stack'],
+        ['Drag', 'Carry a stack, or spread the one you hold'],
+        ['Hold', 'Take half, or put down one'],
+        ['Tap twice', 'Send a stack across'],
+        ['Hold result', 'Craft as many as you can'],
         ['Tap outside', 'Throw the stack you hold']]],
     ] : [
       ['Movement', [
         [[K('forward'), K('left'), K('back'), K('right')].join(' '), 'Walk'],
-        [K('jump'), 'Jump · double-tap to fly (creative)'],
-        [K('sneak'), `Sneak (won't fall off edges) · dismount${keySettings().sneakToggle ? ' · toggles' : ''}`],
-        [bindingFor('sprint') ? `${K('sprint')} / ${K('forward')} ${K('forward')}` : `${K('forward')} ${K('forward')}`, 'Sprint (double-tap forward)'],
-        [K('fly'), 'Toggle flight']]],
-      ['Actions', [['Left click', 'Break / attack'], ['Right click', 'Place · use · eat · interact'], ['Middle click', 'Pick block'],
+        [K('jump'), 'Jump. Twice to fly (creative)'],
+        [K('sneak'), `Sneak (won't fall off edges), dismount${keySettings().sneakToggle ? '. Press again to stand' : ''}`],
+        [bindingFor('sprint') ? `${K('sprint')} / ${K('forward')} ${K('forward')}` : `${K('forward')} ${K('forward')}`, 'Sprint (press forward twice)'],
+        [K('fly'), 'Fly or land']]],
+      ['Actions', [['Left click', 'Break, attack'], ['Right click', 'Place, use, eat, open'], ['Middle click', 'Pick block'],
         [K('drop'), `Drop item (Ctrl+${K('drop')}: stack)`], ['1 – 9 / wheel', 'Choose hotbar slot'],
         [K('chat'), 'Chat'], [K('players'), 'Player list (hold)']]],
-      ['Screens', [[K('inventory'), 'Inventory & crafting'], [K('advancements'), 'Advancements'], ['Esc', 'Pause · close menus'], [K('controls'), 'This controls page']]],
-      ['Display', [['F1', 'Hide the HUD'], ['F2', 'Save a screenshot'], ['F3', 'Debug info & coordinates']]],
-      ['In menus', [['Shift + click', 'Quick-move a stack'], ['Right click', 'Split a stack / place one'], ['1 – 9 over slot', 'Swap with hotbar'], ['Q over slot', 'Drop it'], ['Click outside', 'Throw the held stack (right click: one)']]],
+      ['Screens', [[K('inventory'), 'Inventory and crafting'], [K('advancements'), 'Advancements'], ['Esc', 'Pause, close menus'], [K('controls'), 'This page']]],
+      ['Display', [['F1', 'Hide the HUD'], ['F2', 'Save a screenshot'], ['F3', 'Debug info and coordinates']]],
+      ['In menus', [['Shift + click', 'Quick-move a stack'], ['Right click', 'Split a stack, place one'], ['Drag', 'Move a stack, or spread the one you hold'],
+        ['1 – 9 over slot', 'Swap with hotbar'], ['Q over slot', 'Drop it'], ['Click outside', 'Throw the held stack (right click: one)']]],
     ];
     const grid = el('div', 'controls-grid', panel);
     for (const [name, rows] of groups) {
@@ -917,7 +739,6 @@ ${seedLine.textContent}`;
         el('span', 'controls-desc', r).textContent = v;
       }
     }
-    el('div', 'adv-hint', panel).textContent = touch ? 'Tap ✕ to close' : 'Press H, Esc or ✕ to close';
     setTimeout(() => close.focus({ preventScroll: true }), 0);
   }
 
@@ -933,7 +754,9 @@ ${seedLine.textContent}`;
 
   refreshHotbar(inv: Inventory, mode: GameMode): void {
     const selChanged = inv.selected !== this.lastHotbarSel;
+    if (selChanged && this.lastHotbarSel >= 0) this.previousSlot = this.lastHotbarSel;
     this.lastHotbarSel = inv.selected;
+    if (!this.view) this.notePickups(inv, mode);
     // slots are rebuilt, the selection frame persists so it can glide between them
     for (const c of [...this.hotbarEl.children]) if (c !== this.hotbarSelEl) c.remove();
     for (let i = 0; i < 9; i++) {
@@ -941,6 +764,9 @@ ${seedLine.textContent}`;
       const s = el('div', `hotbar-slot${i === inv.selected ? ' selected' : ''}${picked ? ' picked' : ''}${i === this.hotbarHold ? (this.hotbarHoldAll ? ' holding holding-all' : ' holding') : ''}`, this.hotbarEl);
       s.dataset.i = String(i);
       const item = inv.slots[i];
+      const [wasId, wasN] = (this.hotbarSeen[i] ?? '0:0').split(':').map(Number);
+      this.hotbarSeen[i] = item ? `${item.id}:${item.count}` : '0:0';
+      if (item && this.pickBase && (item.id !== wasId || item.count > wasN) && !picked) s.classList.add('bump');
       if (item) {
         s.appendChild(this.iconCanvas(item));
         if (item.count > 1 && mode !== 'creative') this.countEl(s, item.count);
@@ -948,6 +774,52 @@ ${seedLine.textContent}`;
     }
     this.hotbarEl.appendChild(this.hotbarSelEl);
     this.placeHotbarSel();
+  }
+
+  /** Compare the bags with the last refresh and note what came in. */
+  private notePickups(inv: Inventory, mode: GameMode): void {
+    const now = new Map<number, number>();
+    for (const s of inv.slots) if (s) now.set(s.id, (now.get(s.id) ?? 0) + s.count);
+    const was = this.pickBase;
+    this.pickBase = now;
+    if (!was || mode !== 'survival' || !this.settings.pickups || this.hud.classList.contains('hidden')) return;
+    for (const [id, n] of now) {
+      const got = n - (was.get(id) ?? 0);
+      if (got > 0) this.notePickup(id, got);
+    }
+  }
+
+  private notePickup(id: number, n: number): void {
+    let r = this.pickRows.get(id);
+    if (r) {
+      clearTimeout(r.timer);
+      r.n += n;
+      r.el.classList.remove('again'); void r.el.offsetWidth; r.el.classList.add('again');
+    } else {
+      if (this.pickRows.size >= 4) this.dropPickup(this.pickRows.keys().next().value!);
+      const e = el('div', 'pick-row', this.pickupsEl);
+      e.appendChild(this.iconCanvas({ id, count: 1 }));
+      el('span', 'pick-text', e);
+      r = { el: e, n, timer: 0 as unknown as ReturnType<typeof setTimeout> };
+      this.pickRows.set(id, r);
+    }
+    r.el.querySelector('.pick-text')!.textContent = `+${r.n} ${def(id).label}`;
+    r.timer = setTimeout(() => this.dropPickup(id), 2600);
+  }
+
+  private dropPickup(id: number): void {
+    const r = this.pickRows.get(id);
+    if (!r) return;
+    clearTimeout(r.timer);
+    this.pickRows.delete(id);
+    r.el.classList.add('gone');
+    setTimeout(() => r.el.remove(), 260);
+  }
+
+  /** The item the touch "last item" button would bring back. */
+  previousItem(inv: Inventory): { key: string; draw: () => HTMLCanvasElement | null } {
+    const s = this.previousSlot === inv.selected ? null : inv.slots[this.previousSlot];
+    return { key: s ? `${s.id}:${s.mob ?? ''}` : '', draw: () => (s ? this.iconCanvas({ ...s, dur: undefined }) : null) };
   }
 
   /** Hotbar pointer handling, on the persistent bar (slots are rebuilt on
@@ -1001,6 +873,7 @@ ${seedLine.textContent}`;
       if (e.button !== 0) return;
       this.onHotbarSelect(i);
       if (e.pointerType !== 'touch') return;
+      buzz(5);
       unfollow?.();
       cur = i;
       // followed on window: iOS Safari may not keep the touch captured here
@@ -1011,7 +884,7 @@ ${seedLine.textContent}`;
       const i = slotAt(e.clientX, e.clientY);
       // a slide only selects: once the finger has left its first slot this
       // touch never drops (a slow swipe must not throw stacks on the way)
-      if (i >= 0 && i !== cur) { cur = i; this.onHotbarSelect(i); stop(); }
+      if (i >= 0 && i !== cur) { cur = i; this.onHotbarSelect(i); buzz(5); stop(); }
     };
     const end = (e: PointerEvent): void => {
       unfollow = null;
@@ -1019,6 +892,7 @@ ${seedLine.textContent}`;
       stop();
       if (i < 0 || e.type !== 'pointerup') return;
       const held = e.timeStamp - t0;
+      if (held >= 550) buzz(14);
       if (held >= 1300) this.onHotbarDrop(i, true);
       else if (held >= 550) this.onHotbarDrop(i, false);
     };
@@ -1046,7 +920,7 @@ ${seedLine.textContent}`;
     if (mode === 'creative') {
       this.statsEl.style.visibility = 'hidden';
       this.hungerEl.classList.remove('shake');
-      this.lastHp = -1;
+      this.lastHp = this.lastHunger = -1;
       return;
     }
     this.statsEl.style.visibility = 'visible';
@@ -1076,6 +950,13 @@ ${seedLine.textContent}`;
       this.heartsEl.classList.add('hurt');
     }
     this.lastHp = hp;
+    // eating fills the shanks with a little hop
+    if (this.lastHunger >= 0 && hunger > this.lastHunger) {
+      this.hungerEl.classList.remove('fed');
+      void this.hungerEl.offsetWidth;
+      this.hungerEl.classList.add('fed');
+    }
+    this.lastHunger = hunger;
     const blink = now < this.hurtUntil && Math.floor((this.hurtUntil - now) / 120) % 2 === 0;
     const key = `${hp}|${hunger}|${air}|${armor}|${blink}|${withered}`;
     if (key === this.lastHearts) return;
@@ -1183,13 +1064,18 @@ ${seedLine.textContent}`;
 
   /** Item-name popup shown above the hotbar when the selection changes. */
   showItemName(label: string, id?: number): void {
-    this.itemNameEl.textContent = label;
-    this.itemNameEl.style.color = id !== undefined ? this.itemAccent(id) : '#fff';
+    const cut = label.indexOf(' - ');
+    this.itemNameEl.textContent = '';
+    el('span', 'in-name', this.itemNameEl, cut > 0 ? label.slice(0, cut) : label).style.color = id !== undefined ? this.itemAccent(id) : '#fff';
+    if (cut > 0) {
+      const tip = label.slice(cut + 3);
+      el('span', 'in-tip', this.itemNameEl, touchUI() ? tip.replace(/hold right-click/g, 'hold').replace(/right-click/g, 'tap') : tip);
+    }
     this.itemNameEl.classList.remove('show');
     void this.itemNameEl.offsetWidth;
     this.itemNameEl.classList.add('show');
     if (this.itemNameTimer) clearTimeout(this.itemNameTimer);
-    this.itemNameTimer = setTimeout(() => this.itemNameEl.classList.remove('show'), 1800);
+    this.itemNameTimer = setTimeout(() => this.itemNameEl.classList.remove('show'), cut > 0 ? 3200 : 1800);
   }
 
   /** Sleep blackout, driven frame-by-frame from the game loop so getting out of
@@ -1211,14 +1097,8 @@ ${seedLine.textContent}`;
     cl.toggle('on-target', mode !== 'idle');
     cl.toggle('breaking', mode === 'breaking');
     cl.toggle('on-mob', mode === 'mob');
-    if (mode === 'breaking') {
-      const s = 1 + Math.min(1, breakFrac) * 0.14;
-      this.crosshairEl.style.transform = `translate(-50%, -50%) scale(${s})`;
-      this.crosshairEl.style.setProperty('--break', `${Math.round(Math.min(1, breakFrac) * 100)}%`);
-    } else {
-      this.crosshairEl.style.transform = 'translate(-50%, -50%)';
-      this.crosshairEl.style.setProperty('--break', '0%');
-    }
+    this.crossRingEl.classList.toggle('on', mode === 'breaking');
+    if (mode === 'breaking') this.crossRingEl.style.setProperty('--break', `${Math.round(Math.min(1, breakFrac) * 360)}deg`);
   }
 
   /** "Sleeping…" banner with a Leave Bed button (vanilla's bed screen). */
@@ -1266,12 +1146,12 @@ ${seedLine.textContent}`;
       }
       const meta = el('div', 'pet-meta', row);
       const label = el('div', 'pet-name', meta);
-      label.textContent = mobLabel(p.kind) + (p.sitting ? ' · staying' : p.fighting ? ' · fighting' : '');
+      label.textContent = mobLabel(p.kind) + (p.sitting ? ' (staying)' : p.fighting ? ' (fighting)' : '');
       const bar = el('div', 'pet-bar', meta);
       const fill = el('div', 'pet-bar-fill', bar);
       const frac = Math.max(0, Math.min(1, p.hp / p.maxHp));
       fill.style.width = `${Math.round(frac * 100)}%`;
-      fill.style.background = frac > 0.5 ? '#4ad24a' : frac > 0.25 ? '#e0c341' : '#e34a4a';
+      fill.style.background = frac > 0.5 ? '#6fb046' : frac > 0.25 ? '#f5bd4f' : '#e2574a';
     }
   }
 
@@ -1308,14 +1188,10 @@ ${seedLine.textContent}`;
    *  arrow, and compass/clock text readouts. */
   private minimapImg: ImageData | null = null;
   private minimapHeights = new Int16Array(96);
-  private compassText = '';
-  private clockText = '';
   updateMinimap(
     px: number, pz: number, yaw: number,
     /** surface at a column: writes rgb (0..255) + height into `out`; false = not loaded */
     sample: (wx: number, wz: number, out: { r: number; g: number; b: number; h: number }) => boolean,
-    dayTime: number,
-    hasCompass: boolean, hasClock: boolean,
   ): void {
     const ctx = this.minimapCanvas.getContext('2d')!;
     const W = 96, RADIUS = 48, SCALE = 2; // 1 pixel per 2 blocks -> 96-block view
@@ -1361,34 +1237,56 @@ ${seedLine.textContent}`;
     ctx.font = 'bold 9px monospace';
     ctx.textAlign = 'center';
     ctx.fillText('N', RADIUS, 9);
-    // frame
-    ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 2;
-    ctx.strokeRect(1, 1, W - 2, W - 2);
+  }
 
-    // compass + clock text
-    if (hasCompass) {
-      const yawDeg = ((yaw * 180 / Math.PI) % 360 + 360) % 360;
-      const dirs = ['N', 'W', 'S', 'E'];
-      const txt = `Compass ${dirs[Math.round(yawDeg / 90) % 4]}`;
-      if (txt !== this.compassText) { this.compassText = txt; this.compassEl.textContent = txt; }
-      this.compassEl.title = 'Compass: carry one to show your heading on the minimap';
-      this.compassEl.style.display = 'block';
-    } else {
-      this.compassEl.style.display = 'none';
+  // --- world info chip + biome titles ------------------------------------------
+
+  private infoKey = '';
+  private biomeNow = '';
+  private biomeNext = '';
+  private biomeSince = 0;
+  /** when each biome's title last showed (walking its edge shouldn't repeat it) */
+  private biomeSeen = new Map<string, number>();
+
+  /** Called a few times a second while playing. */
+  updateInfo(i: WorldInfo): void {
+    const s = this.settings;
+    const pretty = i.biome.replace(/_/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
+    this.infoEl.classList.toggle('hidden', !s.info && !s.coords);
+    // dayTime: 0 = sunrise, 0.25 = noon, 0.5 = sunset, 0.75 = midnight
+    const hours = (i.dayTime * 24 + 6) % 24;
+    const night = hours < 6 || hours >= 18.5;
+    const h = Math.floor(hours), m = Math.floor((hours - h) * 6) * 10;
+    const top = [
+      s.info ? `Day ${i.day}` : '',
+      s.info && i.clock && !i.nether ? `${h}:${String(m).padStart(2, '0')}` : '',
+      s.info && i.compass ? 'NWSE'[Math.round((((i.yaw * 180 / Math.PI) % 360) + 360) % 360 / 90) % 4] : '',
+    ].filter(Boolean).join('  ');
+    const pos = s.coords ? `${Math.floor(i.x)} ${Math.floor(i.y)} ${Math.floor(i.z)}` : '';
+    const key = `${top}|${pretty}|${pos}|${night}|${i.nether}|${s.info}`;
+    if (key !== this.infoKey) {
+      this.infoKey = key;
+      this.infoTop.textContent = top;
+      this.infoBiome.textContent = s.info ? pretty : '';
+      this.infoPos.textContent = pos;
+      const ico = !s.info || i.nether ? '' : night ? 'moon' : 'sun';
+      if (this.infoIcon.dataset.i !== ico) {
+        this.infoIcon.dataset.i = ico;
+        this.infoIcon.innerHTML = '';
+        if (ico) this.infoIcon.appendChild(icon(ico));
+      }
     }
-    if (hasClock) {
-      // dayTime: 0=sunrise, 0.25=noon, 0.5=sunset, 0.75=midnight
-      const hours = (dayTime * 24 + 6) % 24; // shift so sunrise ~6am
-      const h = Math.floor(hours);
-      const m = Math.floor((hours - h) * 60);
-      const night = hours < 6 || hours >= 18.5;
-      const txt = `${night ? '☾' : '☀'} ${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-      if (txt !== this.clockText) { this.clockText = txt; this.clockEl.textContent = txt; }
-      this.clockEl.title = 'Clock: carry one to show world time';
-      this.clockEl.style.display = 'block';
-    } else {
-      this.clockEl.style.display = 'none';
-    }
+    // a biome has to hold for a moment before it gets its title
+    const now = performance.now();
+    if (pretty !== this.biomeNext) { this.biomeNext = pretty; this.biomeSince = now; return; }
+    if (pretty === this.biomeNow || now - this.biomeSince < 1400) return;
+    this.biomeNow = pretty;
+    if (!s.biomes || now - (this.biomeSeen.get(pretty) ?? -1e9) < 120_000) return;
+    this.biomeSeen.set(pretty, now);
+    this.biomeTitleEl.textContent = pretty;
+    this.biomeTitleEl.classList.remove('show');
+    void this.biomeTitleEl.offsetWidth;
+    this.biomeTitleEl.classList.add('show');
   }
 
   toast(msg: string): void {
@@ -1446,17 +1344,10 @@ ${seedLine.textContent}`;
     this.advPanel.id = 'adv-panel';
     const panel = el('div', 'mc-panel', this.advPanel);
     const head = el('div', 'ctr-header', panel);
-    const title = el('div', 'ctr-label', head);
-    title.style.fontSize = '16px';
-    title.style.marginBottom = '0';
     const done = list.filter((a) => a.done).length;
-    title.textContent = `Advancements  (${done}/${list.length})`;
-    const close = el('button', 'ctr-close', head) as HTMLButtonElement;
-    close.type = 'button';
-    close.textContent = '✕';
-    close.title = 'Close';
-    close.setAttribute('aria-label', 'Close');
-    close.onclick = () => { this.audio.play('click'); this.hideAdvancements(); };
+    el('h2', 'panel-title', head, 'Advancements');
+    el('span', 'adv-count', head, `${done} of ${list.length}`);
+    closeKey(head, () => { this.audio.play('click'); this.hideAdvancements(); });
     const prog = el('div', 'adv-progress', panel);
     const pf = el('div', 'fill', prog);
     pf.style.width = `${list.length ? Math.round((done / list.length) * 100) : 0}%`;
@@ -1472,8 +1363,6 @@ ${seedLine.textContent}`;
       const desc = el('div', 'adv-row-desc', text);
       desc.textContent = a.desc;
     }
-    const hint = el('div', 'adv-hint', panel);
-    hint.textContent = 'Press L or ✕ to close';
   }
 
   /** In-menu confirm dialog (world delete, etc.). Enter confirms, Esc cancels. */
@@ -1483,7 +1372,7 @@ ${seedLine.textContent}`;
     const panel = el('div', 'mc-panel confirm-panel', this.confirmEl);
     panel.setAttribute('role', 'alertdialog');
     panel.setAttribute('aria-modal', 'true');
-    if (opts.title) el('div', 'confirm-title', panel).appendChild(scaled(pixelText(opts.title, '#404040', false), 2));
+    if (opts.title) el('h2', 'panel-title confirm-title', panel, opts.title);
     const msg = el('div', 'confirm-msg', panel);
     msg.textContent = message;
     if (opts.detail) el('div', 'confirm-detail', panel).textContent = opts.detail;
@@ -1575,367 +1464,89 @@ ${seedLine.textContent}`;
   // Pause + Options
   // =========================================================================
 
-  showPause(h: PauseHandlers, mode: GameMode, viewDist: number): void {
+  showPause(h: PauseHandlers, mode: GameMode, _viewDist: number): void {
     const wasOpen = this.isPauseOpen();
     this.pauseH = h;
     this.pauseMode = mode;
-    this.pauseViewDist = viewDist;
     this.pauseEl.classList.remove('hidden');
     if (!this.pauseBuilt) this.buildPauseMenu();
     if (!wasOpen) {
       // always reopen on the main page, with keyboard focus on "Back to Game"
       // (the menu is reused across worlds: re-arm a quit button left "Saving...")
       if (this.pauseQuit) this.pauseQuit.disabled = false;
-      this.keyBindsCleanup?.();
-      this.pauseMainEl?.classList.remove('hidden');
-      this.pauseOptsEl?.classList.add('hidden');
+      this.closeOptions();
       setTimeout(() => (this.pauseMainEl?.querySelector('button') as HTMLButtonElement | null)?.focus({ preventScroll: true }), 0);
     }
     this.syncPauseUi();
   }
 
-  private pauseButton(parent: HTMLElement, label: string, onClick: () => void, cls = ''): HTMLButtonElement {
-    const b = el('button', `mc-btn${cls ? ` ${cls}` : ''}`, parent) as HTMLButtonElement;
-    b.textContent = label;
-    b.addEventListener('mouseenter', () => this.audio.ui('hover'));
-    b.onclick = () => { this.audio.play('click'); onClick(); };
-    return b;
+  private closeOptions(): void {
+    this.options?.close();
+    this.options = null;
+    this.pauseMainEl?.classList.remove('hidden');
   }
 
-  /** Vanilla-style slider: the label sits inside the bar, the thumb is a button. */
-  private mcSlider(parent: HTMLElement, min: number, max: number, step: number,
-    get: () => number, label: (v: number) => string, onInput: (v: number) => void, cls = ''): void {
-    const wrap = el('div', `mc-slider${cls ? ` ${cls}` : ''}`, parent);
-    const input = el('input', '', wrap) as HTMLInputElement;
-    input.type = 'range';
-    input.min = String(min); input.max = String(max); input.step = String(step);
-    const lbl = el('span', 'mc-slider-label', wrap);
-    const sync = (): void => {
-      const v = get();
-      input.value = String(v);
-      lbl.textContent = label(v);
-      input.setAttribute('aria-valuetext', lbl.textContent);
-      wrap.style.setProperty('--pos', `${((v - min) / (max - min)) * 100}%`);
-    };
-    input.oninput = () => { onInput(parseFloat(input.value)); sync(); };
-    input.onchange = () => this.audio.play('click');
-    this.pauseSyncers.push(sync);
-    sync();
+  private openOptions(): void {
+    const h = this.pauseH;
+    if (!h) return;
+    this.pauseMainEl?.classList.add('hidden');
+    this.audio.ui('swipe');
+    this.options = new OptionsScreen(this.pauseEl, this.optionsHost(this.pauseEl, () => h.onTutorial(), h), () => {
+      this.closeOptions();
+      this.audio.ui('swipe');
+      (this.pauseMainEl?.querySelector('.pause-options') as HTMLButtonElement | null)?.focus({ preventScroll: true });
+    });
   }
 
   private buildPauseMenu(): void {
     this.pauseEl.innerHTML = '';
     this.pauseSyncers = [];
-
-    // --- main page ----------------------------------------------------------
-    const main = el('div', 'pause-screen', this.pauseEl);
+    const a = this.audio;
+    const main = el('div', 'pause-screen pause-main', this.pauseEl);
     this.pauseMainEl = main;
-    const t1 = el('h2', 'pause-title', main);
-    t1.appendChild(scaled(pixelText('Game Menu', '#ffffff'), 3));
-    t1.setAttribute('aria-label', 'Game Menu');
-    const col = el('div', 'menu-col pause-col', main);
-    this.pauseButton(col, 'Back to Game', () => this.pauseH?.onResume(), 'wide');
-    const opts = this.pauseButton(col, 'Options…', () => {
-      main.classList.add('hidden');
-      this.pauseOptsEl?.classList.remove('hidden');
-      this.audio.ui('swipe');
-      this.syncPauseUi();
-      setTimeout(() => (this.pauseOptsEl?.querySelector('button, input') as HTMLElement | null)?.focus({ preventScroll: true }), 0);
-    }, 'wide');
-    void opts;
-    // Controls + Advancements side by side (the latter is L on a keyboard; on
-    // a phone this is the way in, as in Bedrock's pause menu)
-    const pair = el('div', 'pause-pair', col);
-    this.pauseButton(pair, 'Controls…', () => this.toggleControls());
-    this.pauseButton(pair, 'Advancements', () => this.pauseH?.onAdvancements());
-    // F2 / F1 as buttons (the only way on a phone)
-    const pair2 = el('div', 'pause-pair', col);
-    this.pauseButton(pair2, 'Screenshot', () => this.pauseH?.onScreenshot());
-    this.pauseButton(pair2, 'Hide HUD', () => this.pauseH?.onHideHud());
-    const save = this.pauseButton(col, 'Save Game', () => {
-      save.textContent = 'Saving...';
+    const panel = el('div', 'mc-panel pause-panel', main);
+    const head = el('div', 'pause-head', panel);
+    el('h2', 'panel-title', head, 'Game Menu');
+    this.pauseInfoEl = el('div', 'pause-info', head);
+    key(panel, 'Back to Game', () => this.pauseH?.onResume(), a, 'go wide back-btn', 'play');
+    const grid = el('div', 'pause-grid', panel);
+    key(grid, 'Options…', () => this.openOptions(), a, 'pause-options', 'gear');
+    key(grid, 'Controls…', () => this.toggleControls(), a, '', 'keys');
+    // the ways in that a phone has no keys for (L, F2, F1)
+    key(grid, 'Advancements', () => this.pauseH?.onAdvancements(), a, '', 'trophy');
+    key(grid, 'Screenshot', () => this.pauseH?.onScreenshot(), a, '', 'camera');
+    key(grid, 'Hide HUD', () => this.pauseH?.onHideHud(), a, '', 'eye');
+    const save = key(grid, 'Save Game', () => {
+      relabel(save, 'Saving…');
       save.disabled = true;
       void this.pauseH?.onSave().then((ok) => {
-        save.textContent = ok ? 'Saved ✓' : 'Save failed';
-        setTimeout(() => { save.textContent = 'Save Game'; save.disabled = false; }, 1200);
+        relabel(save, ok ? 'Saved ✓' : 'Save failed');
+        setTimeout(() => { relabel(save, 'Save Game'); save.disabled = false; }, 1200);
       });
-    }, 'wide');
-    const modeBtn = this.pauseButton(col, '', () => this.pauseH?.onToggleMode(), 'wide');
-    this.pauseSyncers.push(() => { modeBtn.textContent = `Game Mode: ${this.pauseMode === 'survival' ? 'Survival' : 'Creative'}`; });
-    const quit = this.pauseButton(col, 'Save and Quit to Title', () => {
-      quit.textContent = this.multiplayer ? 'Disconnecting...' : 'Saving...';
+    }, a, '', 'save');
+    const foot = el('div', 'pause-foot', panel);
+    const modeBtn = key(foot, '', () => this.pauseH?.onToggleMode(), a, '', 'mode');
+    this.pauseSyncers.push(() => relabel(modeBtn, `Game Mode: ${this.pauseMode === 'survival' ? 'Survival' : 'Creative'}`));
+    const quit = key(foot, 'Save and Quit', () => {
+      relabel(quit, this.multiplayer ? 'Disconnecting…' : 'Saving…');
       quit.disabled = true;
       this.showLoading('Saving world', false);
       this.pauseH?.onSaveQuit();
-    }, 'wide quit-btn');
+    }, a, 'danger quit-btn', 'door');
     this.pauseQuit = quit;
-    this.pauseSyncers.push(() => { if (!quit.disabled) quit.textContent = this.multiplayer ? 'Disconnect' : 'Save and Quit to Title'; });
-
-    // --- options page -------------------------------------------------------
-    const optsEl = el('div', 'pause-screen options hidden', this.pauseEl);
-    this.pauseOptsEl = optsEl;
-    const t2 = el('h2', 'pause-title', optsEl);
-    t2.appendChild(scaled(pixelText('Options', '#ffffff'), 3));
-    t2.setAttribute('aria-label', 'Options');
-    const grid = el('div', 'opt-grid', optsEl);
-    const section = (name: string): void => { el('div', 'opt-section', grid).textContent = name; };
-
-    section('Video');
-    this.mcSlider(grid, 50, 110, 1, () => this.settings.fov,
-      (v) => `FOV: ${v === 70 ? 'Normal' : v >= 110 ? 'Quake Pro' : v}`,
-      (v) => { this.settings.fov = v; this.saveSettings(); });
-    this.mcSlider(grid, 6, 12, 2, () => this.pauseViewDist,
-      (v) => `Render Distance: ${v} chunks`,
-      (v) => { this.pauseViewDist = v; this.pauseH?.onViewDist(v); });
-    const guiBtn = this.pauseButton(grid, '', () => {
-      this.settings.gui = (this.settings.gui + 1) % 4;
-      this.saveSettings(); this.applyGuiScale(); this.syncPauseUi();
-    });
-    this.pauseSyncers.push(() => { guiBtn.textContent = `GUI Scale: ${GUI_NAMES[this.settings.gui]}`; });
-    const bobBtn = this.pauseButton(grid, '', () => {
-      this.settings.bob = !this.settings.bob; this.audio.ui(this.settings.bob ? 'toggleOn' : 'toggleOff'); this.saveSettings(); this.syncPauseUi();
-    });
-    this.pauseSyncers.push(() => { bobBtn.textContent = `View Bobbing: ${this.settings.bob ? 'ON' : 'OFF'}`; });
-    const fpsBtn = this.pauseButton(grid, '', () => {
-      this.settings.fps = !this.settings.fps; this.audio.ui(this.settings.fps ? 'toggleOn' : 'toggleOff'); this.fpsT0 = performance.now(); this.fpsFrames = 0;
-      this.saveSettings(); this.syncPauseUi();
-    });
-    this.pauseSyncers.push(() => { fpsBtn.textContent = `Show FPS: ${this.settings.fps ? 'ON' : 'OFF'}`; });
-    const scaleBtn = this.pauseButton(grid, '', () => {
-      const i = SCALE_STEPS.indexOf(this.settings.scale);
-      this.settings.scale = SCALE_STEPS[(i + 1) % SCALE_STEPS.length];
-      this.audio.ui('tab'); this.saveSettings(); this.syncPauseUi();
-    });
-    scaleBtn.title = 'Auto lowers the resolution while the frame rate drops (phones, big screens) and raises it again when there is headroom';
+    this.pauseSyncers.push(() => { if (!quit.disabled) relabel(quit, this.multiplayer ? 'Disconnect' : 'Save and Quit'); });
     this.pauseSyncers.push(() => {
-      const s = this.settings.scale;
-      scaleBtn.textContent = `Render Scale: ${s === 0 ? 'Auto' : `${Math.round(s * 100)}%`}`;
+      this.pauseInfoEl!.textContent = [this.infoKey ? this.infoTop.textContent!.split('  ')[0] : '', this.biomeNext].filter(Boolean).join(', ');
     });
-    const fancyBtn = this.pauseButton(grid, '', () => {
-      this.settings.fancy = !this.settings.fancy;
-      this.audio.ui(this.settings.fancy ? 'toggleOn' : 'toggleOff'); this.saveSettings(); this.syncPauseUi();
-    });
-    fancyBtn.title = 'Fast skips water caustics and reflections, underwater light and heat haze';
-    this.pauseSyncers.push(() => { fancyBtn.textContent = `Graphics: ${this.settings.fancy ? 'Fancy' : 'Fast'}`; });
-    this.pauseButton(grid, 'Resource Pack…', () => { this.packHandler = this.pauseH!.onPack; this.packInput.click(); });
-
-    section('Music & Sounds');
-    this.mcSlider(grid, 0, 100, 5, () => Math.round(this.audio.volume * 100),
-      (v) => `Master Volume: ${v === 0 ? 'OFF' : `${v}%`}`,
-      (v) => this.audio.setVolume(v / 100), 'span2');
-    // per-bus loudness (relative to master), each paired with its on/off toggle
-    const pct = (label: string) => (v: number): string => `${label}: ${v === 0 ? 'OFF' : `${v}%`}`;
-    this.mcSlider(grid, 0, 100, 5, () => Math.round(this.audio.musicVolume * 100),
-      pct('Music Volume'), (v) => this.audio.setMusicVolume(v / 100));
-    const musicBtn = this.pauseButton(grid, '', () => this.pauseH?.onToggleMusic());
-    this.pauseSyncers.push(() => { musicBtn.textContent = `Music: ${this.pauseH?.musicOn() ? 'ON' : 'OFF'}`; });
-    this.mcSlider(grid, 0, 100, 5, () => Math.round(this.audio.soundVolume * 100),
-      pct('Sounds Volume'), (v) => this.audio.setSoundVolume(v / 100));
-    const soundBtn = this.pauseButton(grid, '', () => this.pauseH?.onToggleSound());
-    this.pauseSyncers.push(() => { soundBtn.textContent = `Sounds: ${this.pauseH?.soundOn() ? 'ON' : 'OFF'}`; });
-    const subsBtn = this.pauseButton(grid, '', () => {
-      this.settings.subs = !this.settings.subs; this.audio.ui(this.settings.subs ? 'toggleOn' : 'toggleOff'); this.saveSettings(); this.syncPauseUi();
-    }, 'span2');
-    this.pauseSyncers.push(() => { subsBtn.textContent = `Show Subtitles: ${this.settings.subs ? 'ON' : 'OFF'}`; });
-
-    section('Controls');
-    this.mcSlider(grid, 50, 200, 5, () => Math.round((this.pauseH?.mouseSens() ?? 1) * 100),
-      (v) => `Mouse Sensitivity: ${v}%`,
-      (v) => this.pauseH?.onMouseSens(v / 100));
-    this.mcSlider(grid, 60, 220, 5, () => Math.round((this.pauseH?.touchLook() ?? 1) * 100),
-      (v) => `Touch Look: ${v}%`,
-      (v) => this.pauseH?.onTouchLook(v / 100));
-    this.pauseButton(grid, 'Key Binds…', () => {
-      optsEl.classList.add('hidden');
-      this.buildKeyBinds(optsEl);
-      this.audio.ui('swipe');
-    });
-    const sneakBtn = this.pauseButton(grid, '', () => {
-      setSneakToggle(!keySettings().sneakToggle);
-      this.audio.ui(keySettings().sneakToggle ? 'toggleOn' : 'toggleOff');
-      this.syncPauseUi();
-    });
-    this.pauseSyncers.push(() => { sneakBtn.textContent = `Sneak: ${keySettings().sneakToggle ? 'Toggle' : 'Hold'}`; });
-    this.pauseButton(grid, 'Touch Controls…', () => {
-      optsEl.classList.add('hidden');
-      this.buildTouchSettings(optsEl);
-      this.audio.ui('swipe');
-    }, 'span2');
-
-    // vanilla-style tooltips: a description line for whatever is hovered/focused
-    const HINTS = [
-      'How wide your view is. Higher shows more at the edges; sprinting widens it a little.',
-      'How many chunks are drawn around you. Lower it if the game stutters.',
-      'Size of the HUD and menus. Auto fits your screen.',
-      'Gently bobs the camera while you walk.',
-      'Shows frames per second in the corner.',
-      'Load an unzipped Minecraft Java texture-pack folder.',
-      'Overall loudness of everything.',
-      'Loudness of the generative soundtrack.',
-      'Turn the music on or off.',
-      'Loudness of effects, footsteps, mobs and ambience.',
-      'Turn sound effects on or off.',
-      'Captions for sounds, with arrows showing where they come from.',
-      'How fast the camera turns with the mouse.',
-      'How fast the camera turns when dragging on a touch screen.',
-      'Change which key does what.',
-      'Hold: sneak while the key is held. Toggle: press once to crouch, again to stand.',
-      'Phone and tablet layout: stick or D-pad, tap at the finger or the crosshair, button size.',
-    ];
-    const hint = el('div', 'opt-hint', optsEl);
-    const idle = 'Hover an option to see what it does.';
-    hint.textContent = idle;
-    [...grid.children].filter((c) => !c.classList.contains('opt-section')).forEach((w, i) => {
-      const text = HINTS[i];
-      if (!text) return;
-      const show = (): void => { hint.textContent = text; hint.classList.add('on'); };
-      const hide = (): void => { hint.textContent = idle; hint.classList.remove('on'); };
-      w.addEventListener('mouseenter', show);
-      w.addEventListener('focusin', show);
-      w.addEventListener('mouseleave', hide);
-      w.addEventListener('focusout', hide);
-    });
-    const done = el('div', 'menu-col pause-col', optsEl);
-    this.pauseButton(done, 'Done', () => {
-      optsEl.classList.add('hidden');
-      main.classList.remove('hidden');
-      this.audio.ui('swipe');
-      (main.querySelectorAll('button')[1] as HTMLButtonElement | undefined)?.focus({ preventScroll: true });
-    }, 'wide');
-
     this.pauseBuilt = true;
-  }
-
-  /** Options → Key Binds: every rebindable action with its key. Click a key,
-   *  then press the new one (Esc cancels, Backspace unbinds). Keys shared by
-   *  two actions show red; Ctrl on a movement key gets a warning, since Ctrl+W
-   *  closes the browser tab. */
-  private buildKeyBinds(back: HTMLElement): void {
-    this.keyBindsCleanup?.();
-    const page = el('div', 'pause-screen keybinds', this.pauseEl);
-    const t = el('h2', 'pause-title', page);
-    t.appendChild(scaled(pixelText('Key Binds', '#ffffff'), 3));
-    t.setAttribute('aria-label', 'Key Binds');
-    const grid = el('div', 'opt-grid kb-grid', page);
-    const hint = el('div', 'opt-hint', page);
-    const idle = 'Click a key, then press the new one. Esc cancels, Backspace unbinds.';
-    hint.textContent = idle;
-    const buttons = new Map<Action, HTMLButtonElement>();
-    let capture: ((e: KeyboardEvent) => void) | null = null;
-    const stopCapture = (): void => {
-      if (capture) document.removeEventListener('keydown', capture, true);
-      capture = null;
-    };
-    const paint = (): void => {
-      const counts = new Map<string, number>();
-      for (const a of ACTIONS) { const c = bindingFor(a.id); if (c) counts.set(c, (counts.get(c) ?? 0) + 1); }
-      let warn = '';
-      for (const a of ACTIONS) {
-        const b = buttons.get(a.id)!;
-        const c = bindingFor(a.id);
-        b.textContent = keyLabel(c);
-        b.classList.toggle('kb-clash', !!c && (counts.get(c) ?? 0) > 1);
-        b.classList.toggle('kb-none', !c);
-        if (c === 'ControlLeft' && a.group === 'Movement') warn = 'Careful: Ctrl + W closes the browser tab. Ctrl is a risky movement key.';
-      }
-      hint.textContent = warn || idle;
-      hint.classList.toggle('on', !!warn);
-    };
-    let group = '';
-    for (const a of ACTIONS) {
-      if (a.group !== group) { group = a.group; el('div', 'opt-section', grid).textContent = group; }
-      const row = el('div', 'kb-row', grid);
-      el('span', 'kb-label', row).textContent = a.label;
-      const b = this.pauseButton(row, '', () => {
-        stopCapture();
-        paint();
-        b.textContent = '> ? <';
-        b.classList.add('kb-wait');
-        capture = (e: KeyboardEvent): void => {
-          e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
-          if (e.repeat) return;
-          stopCapture();
-          b.classList.remove('kb-wait');
-          if (e.code === 'Escape') { paint(); return; }
-          const code = e.code === 'Backspace' || e.code === 'Delete' ? '' : normalizeCode(e.code);
-          if (RESERVED.has(code)) { paint(); hint.textContent = `${keyLabel(code)} is kept for the game (hotbar, menus, debug).`; return; }
-          setBinding(a.id, code);
-          this.audio.ui('toggleOn');
-          paint();
-        };
-        document.addEventListener('keydown', capture, true);
-      }, 'kb-key');
-      buttons.set(a.id, b);
-    }
-    paint();
-    const col = el('div', 'menu-col pause-col', page);
-    this.pauseButton(col, 'Reset Keys', () => { stopCapture(); resetBindings(); paint(); }, 'wide');
-    this.keyBindsCleanup = () => { stopCapture(); page.remove(); this.keyBindsCleanup = null; };
-    this.pauseButton(col, 'Done', () => {
-      this.keyBindsCleanup?.();
-      back.classList.remove('hidden');
-      this.audio.ui('swipe');
-    }, 'wide');
-  }
-
-  /** Options → Touch Controls: Bedrock's touch settings (movement scheme,
-   *  where a tap acts, button size/opacity, auto-jump, fullscreen). */
-  private buildTouchSettings(back: HTMLElement): void {
-    this.keyBindsCleanup?.();
-    const page = el('div', 'pause-screen touch-opts', this.pauseEl);
-    const t = el('h2', 'pause-title', page);
-    t.appendChild(scaled(pixelText('Touch Controls', '#ffffff'), 3));
-    t.setAttribute('aria-label', 'Touch Controls');
-    const grid = el('div', 'opt-grid', page);
-    const keep = this.pauseSyncers.length; // the page's sliders sync only while it lives
-    const toggle = (label: () => string, flip: () => void, cls = ''): void => {
-      const b = this.pauseButton(grid, '', () => { flip(); this.syncPauseUi(); }, cls);
-      this.pauseSyncers.push(() => { b.textContent = label(); });
-    };
-    toggle(() => `Movement: ${getControls().touchScheme === 'dpad' ? 'D-pad' : 'Joystick'}`,
-      () => setControls({ touchScheme: getControls().touchScheme === 'dpad' ? 'joystick' : 'dpad' }));
-    toggle(() => `Tap Acts: ${getControls().touchAim === 'tap' ? 'At Finger' : 'At Crosshair'}`,
-      () => setControls({ touchAim: getControls().touchAim === 'tap' ? 'crosshair' : 'tap' }));
-    this.mcSlider(grid, 70, 150, 5, () => Math.round(getControls().touchSize * 100),
-      (v) => `Button Size: ${v}%`, (v) => setControls({ touchSize: v / 100 }));
-    this.mcSlider(grid, 25, 100, 5, () => Math.round(getControls().touchOpacity * 100),
-      (v) => `Button Opacity: ${v}%`, (v) => setControls({ touchOpacity: v / 100 }));
-    this.mcSlider(grid, 60, 220, 5, () => Math.round(getControls().touchLook * 100),
-      (v) => `Look Speed: ${v}%`, (v) => setControls({ touchLook: v / 100 }), 'span2');
-    toggle(() => `Auto-Jump: ${getControls().autoJump ? 'ON' : 'OFF'}`,
-      () => { setControls({ autoJump: !getControls().autoJump }); this.audio.ui(getControls().autoJump ? 'toggleOn' : 'toggleOff'); });
-    toggle(() => needsHomeScreen() ? 'Fullscreen: Add to Home Screen' : `Fullscreen: ${getControls().fullscreen ? 'ON' : 'OFF'}`,
-      () => {
-        if (needsHomeScreen()) { showIphoneFullscreenHelp(); return; } // no fullscreen for pages on iPhone
-        const on = !getControls().fullscreen;
-        setControls({ fullscreen: on });
-        this.audio.ui(on ? 'toggleOn' : 'toggleOff');
-        if (on) enterFullscreen(); else exitFullscreen(); // this click is a user gesture
-      });
-    toggle(() => `Show Coordinates: ${this.isDebugVisible() ? 'ON' : 'OFF'}`,
-      () => this.setDebugVisible(!this.isDebugVisible()), 'span2');
-    const hint = el('div', 'opt-hint on', page);
-    this.pauseSyncers.push(() => {
-      hint.textContent = getControls().touchAim === 'tap'
-        ? 'Tap where you want to place or use; hold where you want to break. Drag anywhere to look.'
-        : 'Aim with the crosshair; tap anywhere to place or use, hold to break.';
-    });
-    const col = el('div', 'menu-col pause-col', page);
-    this.keyBindsCleanup = () => { this.pauseSyncers.length = keep; page.remove(); this.keyBindsCleanup = null; };
-    this.pauseButton(col, 'Done', () => {
-      this.keyBindsCleanup?.();
-      back.classList.remove('hidden');
-      this.audio.ui('swipe');
-      this.syncPauseUi();
-    }, 'wide');
-    this.syncPauseUi();
   }
 
   private syncPauseUi(): void {
     for (const s of this.pauseSyncers) s();
+    this.options?.sync();
   }
 
-  hidePause(): void { this.pauseEl.classList.add('hidden'); }
+  hidePause(): void { this.pauseEl.classList.add('hidden'); this.closeOptions(); }
   isPauseOpen(): boolean { return !this.pauseEl.classList.contains('hidden'); }
 
   // =========================================================================
@@ -1946,25 +1557,17 @@ ${seedLine.textContent}`;
     this.deathEl.classList.remove('hidden');
     this.deathEl.innerHTML = '';
     const box = el('div', 'death-box', this.deathEl);
-    const t = el('div', 'death-title', box);
-    t.appendChild(scaled(pixelText('You Died!', '#ffffff'), 6));
-    t.setAttribute('aria-label', 'You died!');
+    const t = el('div', 'death-title', box, 'You Died!');
     t.setAttribute('role', 'heading');
-    if (cause) {
-      const c = el('div', 'death-cause', box);
-      c.textContent = cause;
-    }
+    if (cause) el('div', 'death-cause', box, cause);
     if (at) {
       const p = el('div', 'death-pos', box);
-      p.textContent = `Died at ${Math.floor(at.x)}, ${Math.floor(at.y)}, ${Math.floor(at.z)}`;
+      el('span', '', p, `Your things are at ${Math.floor(at.x)}, ${Math.floor(at.y)}, ${Math.floor(at.z)}`);
+      el('span', '', p, 'They stay there for a few minutes');
     }
-    const col = el('div', 'menu-col death-col', box);
-    const r = el('button', 'mc-btn wide', col) as HTMLButtonElement;
-    r.textContent = 'Respawn';
-    r.onclick = () => { this.audio.play('click'); onRespawn(); };
-    const q = el('button', 'mc-btn wide', col) as HTMLButtonElement;
-    q.textContent = 'Title Screen';
-    q.onclick = () => { this.audio.play('click'); this.showLoading('Saving world', false); onTitle(); };
+    const col = el('div', 'death-col', box);
+    const r = key(col, 'Respawn', () => onRespawn(), this.audio, 'go', 'heart');
+    const q = key(col, 'Title Screen', () => { this.showLoading('Saving world', false); onTitle(); }, this.audio, '', 'door');
     // like vanilla, the buttons wake up after a beat so a panicked click
     // doesn't respawn you before you've read the screen
     r.disabled = true; q.disabled = true;
@@ -2012,6 +1615,8 @@ ${seedLine.textContent}`;
     this.view = view;
     this.inv = inv;
     this.viewMode = mode;
+    this.detail = {};
+    this.searchOpen = false;
     const opening = this.containerEl.classList.contains('hidden');
     this.containerEl.classList.remove('hidden');
     if (opening) {
@@ -2039,7 +1644,8 @@ ${seedLine.textContent}`;
     this.view = null;
     this.inv = null;
     this.hoverSlot = null;
-    this.mouseSlotDrag = null;
+    this.slotCancel();
+    this.pickBase = null; // what comes back from the grid was not picked up
     this.containerEl.classList.add('hidden');
     this.cursorEl.classList.add('hidden');
     this.hideTooltip();
@@ -2099,7 +1705,7 @@ ${seedLine.textContent}`;
   /** A short category label, shown in blue-italic like vanilla's mod line. */
   private itemCategory(id: number): string {
     const d = def(id);
-    if (d.armor) return `Armor · ${['Head', 'Chest', 'Legs', 'Feet'][d.armor.slot] ?? 'Body'}`;
+    if (d.armor) return `Armor (${['Head', 'Chest', 'Legs', 'Feet'][d.armor.slot] ?? 'Body'})`;
     if (d.toolInfo) return d.toolInfo.kind === 'sword' ? 'Weapon' : 'Tool';
     if (d.bow) return 'Ranged Weapon';
     if (d.food) return 'Food';
@@ -2402,154 +2008,256 @@ ${seedLine.textContent}`;
     inv.onChange();
   }
 
-  private moveMouseSlotDrag(e: PointerEvent): void {
-    const drag = this.mouseSlotDrag;
-    if (!drag || e.pointerId !== drag.pointerId || drag.dragging) return;
-    if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 5) return;
-    drag.dragging = true;
-    // Pick the source up once movement proves this is a drag. A plain click is
-    // still handled on pointerup, so the established click-to-pick UI remains.
-    if (!drag.hadCursor && drag.sourceHadItem) drag.sourceAction(0, false);
+  // --- one pointer on the slots ----------------------------------------------------
+
+  /** Can the held stack be spread onto this slot? */
+  private spreadable(h: HoverSlot | undefined): h is HoverSlot {
+    const c = this.cursor;
+    if (!h || !c) return false;
+    const s = h.arr[h.i];
+    if (!s) return true;
+    return s.id === c.id && s.dur === undefined && s.mob === undefined && !s.ench && s.count < def(s.id).stack;
   }
 
-  private finishMouseSlotDrag(e: PointerEvent): void {
-    const drag = this.mouseSlotDrag;
-    if (!drag || e.pointerId !== drag.pointerId) return;
-    this.mouseSlotDrag = null;
-    if (!drag.dragging) {
-      drag.sourceAction(0, drag.shift);
+  private slotAt(x: number, y: number): HTMLElement | null {
+    return (document.elementFromPoint(x, y) as HTMLElement | null)?.closest('.mc-slot') as HTMLElement | null;
+  }
+
+  private slotDown(e: PointerEvent, s: HTMLElement, item: Slot, act: SlotGesture['act'], result: boolean, hover?: HoverSlot): void {
+    e.preventDefault();
+    this.hideTooltip();
+    const touch = e.pointerType === 'touch';
+    if (this.gesture) return; // a second finger waits for the first
+    if (e.button !== 0 && e.button !== 2) return;
+    // hit-test every move ourselves: iOS keeps a touch captured to its element
+    try { s.releasePointerCapture?.(e.pointerId); } catch { /* not captured */ }
+    this.followCursor(e.clientX, e.clientY, touch);
+    // a right click with empty hands halves the stack at once
+    if (e.button === 2 && !this.cursor) { act(2, e.shiftKey); return; }
+    const g: SlotGesture = {
+      id: e.pointerId, touch, button: e.button, x0: e.clientX, y0: e.clientY, el: s, act, item, hover, result,
+      hadCursor: !!this.cursor, shift: e.shiftKey, mode: 'press', timer: null, visited: [],
+    };
+    this.gesture = g;
+    if (!touch) return;
+    s.classList.add('pressing');
+    if (item) this.touchedItem(item, e.clientX, e.clientY);
+    g.timer = setTimeout(() => {
+      g.timer = null;
+      g.mode = 'done';
+      s.classList.remove('pressing');
+      buzz(12);
+      // holding a result slot takes all of it (a touch shift-click: craft as
+      // many as fit / empty the furnace); elsewhere it splits a stack
+      act(2, e.shiftKey || result);
+    }, 420);
+  }
+
+  private slotMove(e: PointerEvent): void {
+    const g = this.gesture;
+    if (!g || e.pointerId !== g.id) return;
+    if (g.mode === 'press') {
+      if (Math.hypot(e.clientX - g.x0, e.clientY - g.y0) < (g.touch ? 12 : 5)) return;
+      if (g.timer) { clearTimeout(g.timer); g.timer = null; }
+      g.el.classList.remove('pressing');
+      if (g.hadCursor) {
+        g.mode = 'spread';
+        this.visit(g, g.el);
+      } else if (g.item && g.button === 0) {
+        // only shown as lifted: the stack really moves when it is let go, so
+        // the slots aren't rebuilt under a finger that is still down
+        g.mode = 'carry';
+        g.el.classList.add('lifted');
+        this.cursorEl.innerHTML = '';
+        this.cursorEl.classList.remove('hidden');
+        this.cursorEl.appendChild(this.iconCanvas(g.item));
+        if (g.item.count > 1) this.countEl(this.cursorEl, g.item.count);
+      } else g.mode = 'done';
+    }
+    const over = this.slotAt(e.clientX, e.clientY);
+    if (g.mode === 'spread' && over) this.visit(g, over);
+    if (g.mode === 'carry') {
+      for (const x of this.containerEl.querySelectorAll('.drop-to')) if (x !== over) x.classList.remove('drop-to');
+      if (over && over !== g.el) over.classList.add('drop-to');
+    }
+  }
+
+  private visit(g: SlotGesture, s: HTMLElement): void {
+    const h = this.slotRefs.get(s);
+    if (!this.cursor || !this.spreadable(h) || g.visited.some((v) => v.arr === h.arr && v.i === h.i)) return;
+    if (g.visited.length >= this.cursor.count) return;
+    g.visited.push(h);
+    s.classList.add('spread');
+  }
+
+  private slotUp(e: PointerEvent): void {
+    const g = this.gesture;
+    if (!g || e.pointerId !== g.id) return;
+    this.gesture = null;
+    if (g.timer) clearTimeout(g.timer);
+    g.el.classList.remove('pressing', 'lifted');
+    if (g.mode === 'press') {
+      if (g.touch) this.slotTapped(g, e.timeStamp); else g.act(g.button, g.shift);
       return;
     }
-    if (!drag.hadCursor && !drag.sourceHadItem) return;
-    const hit = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
-    const target = hit?.closest('.mc-slot') as HTMLElement | null;
-    const targetAction = target ? this.slotActions.get(target) : undefined;
-    // If the source action could no longer pick anything up, do not turn a
-    // drag into an accidental click on the destination.
-    if (targetAction && this.cursor) targetAction(0, false);
+    if (g.mode === 'carry') {
+      const over = this.slotAt(e.clientX, e.clientY);
+      const same = over === g.el;
+      // where it is dropped, by place: picking it up rebuilds the slots
+      if (g.touch && (!over || same)) { this.renderCursor(); this.clearMarks(); return; }
+      g.act(0, false);
+      const target = same ? null : this.slotAt(e.clientX, e.clientY);
+      const put = target && this.slotActions.get(target);
+      if (put && this.cursor) put(0, false);
+      // two different stacks: finish the swap instead of leaving one in hand
+      if (this.cursor && put && !g.result) {
+        const back = this.slotAt(g.x0, g.y0);
+        if (back && this.slotRefs.get(back)?.i === g.hover?.i && g.hover && !g.hover.arr[g.hover.i]) this.slotActions.get(back)?.(0, false);
+      }
+      return;
+    }
+    if (g.mode === 'spread') {
+      if (g.visited.length > 1) { this.spread(g); return; }
+      const over = this.slotAt(e.clientX, e.clientY);
+      this.clearMarks();
+      if (over) this.slotActions.get(over)?.(g.button, false);
+    }
   }
 
-  private cancelMouseSlotDrag(e: PointerEvent): void {
-    if (this.mouseSlotDrag?.pointerId === e.pointerId) this.mouseSlotDrag = null;
+  private clearMarks(): void {
+    for (const x of this.containerEl.querySelectorAll('.spread, .drop-to, .lifted, .pressing')) x.classList.remove('spread', 'drop-to', 'lifted', 'pressing');
+  }
+
+  /** A lost pointer (another app, a palm) changes nothing. */
+  private slotCancel(id?: number): void {
+    const g = this.gesture;
+    if (!g || (id !== undefined && g.id !== id)) return;
+    if (g.timer) clearTimeout(g.timer);
+    this.gesture = null;
+    this.clearMarks();
+    this.renderCursor();
+  }
+
+  private slotTapped(g: SlotGesture, now: number): void {
+    // double-tap = quick-move (a touch shift-click): the first tap picked the
+    // stack up, so put it back and send it across
+    const lt = this.lastSlotTap, h = g.hover;
+    if (h && lt && lt.arr === h.arr && lt.i === h.i && lt.picked && now - lt.t < 350) {
+      this.lastSlotTap = null;
+      g.act(0, false);
+      g.act(0, true);
+      return;
+    }
+    const picked = !this.cursor && !!g.item;
+    g.act(0, g.shift);
+    this.lastSlotTap = h ? { arr: h.arr, i: h.i, t: now, picked } : null;
+  }
+
+  /** Share the held stack over the slots the pointer crossed: evenly, or one
+   *  each with the right button. */
+  private spread(g: SlotGesture): void {
+    const c = this.cursor;
+    if (!c || !this.inv || !this.view) return;
+    const each = g.button === 2 ? 1 : Math.max(1, Math.floor(c.count / g.visited.length));
+    const max = def(c.id).stack;
+    for (const { arr, i } of g.visited) {
+      const s = arr[i];
+      const n = Math.min(each, c.count, max - (s?.count ?? 0));
+      if (n <= 0) continue;
+      if (s) s.count += n;
+      else arr[i] = { id: c.id, count: n, ...(c.dur !== undefined ? { dur: c.dur } : {}), ...(c.mob !== undefined ? { mob: c.mob } : {}), ...(c.ench ? { ench: c.ench } : {}) };
+      c.count -= n;
+      if (c.count <= 0) { this.cursor = null; break; }
+    }
+    this.audio.ui('place');
+    this.inv.onChange();
+    if (this.view.kind === 'chest' || this.view.kind === 'furnace') this.onContainerChange();
+    this.renderContainer(this.viewMode);
+    this.renderCursor();
+  }
+
+  /** A finger landed on a stack: say what it is (there is no hover on touch). */
+  private touchedItem(item: SlotData, x: number, y: number): void {
+    const box = this.containerEl.querySelector('.item-detail') as HTMLElement | null;
+    if (!box || box.offsetHeight === 0) { this.flashTouchTooltip(item, x, y); return; }
+    this.detail = { item: { ...item } };
+    this.fillDetail(box);
+  }
+
+  /** The strip under the phone inventory: the touched item, the touched
+   *  recipe's ingredients, or how the slots work. */
+  private fillDetail(box: HTMLElement): void {
+    const { item, recipe } = this.detail;
+    box.innerHTML = '';
+    if (recipe && this.view && this.inv) {
+      box.classList.add('recipe');
+      this.showRecipeDetail(box, recipe, this.inv, this.view.craftW, this.view.craftGrid);
+      return;
+    }
+    box.classList.remove('recipe');
+    if (item) {
+      const ic = el('div', 'id-icon', box);
+      ic.appendChild(this.iconCanvas(item));
+      this.fillTooltip(el('div', 'id-text', box), item);
+      return;
+    }
+    const h = el('div', 'id-help', box);
+    for (const [k, v] of [['Tap', 'pick up, put down'], ['Drag', 'carry or spread'], ['Hold', 'take half'], ['Tap twice', 'send across']]) {
+      const r = el('span', '', h);
+      el('b', '', r, k);
+      r.append(` ${v}`);
+    }
   }
 
   private slotEl(parent: HTMLElement, item: Slot, onClick: (button: number, shift: boolean) => void,
     extra = '', hover?: HoverSlot): HTMLElement {
     const s = el('div', `mc-slot${extra ? ` ${extra}` : ''}`, parent);
     this.slotActions.set(s, onClick);
+    if (hover) this.slotRefs.set(s, hover);
     if (item) {
       s.appendChild(this.iconCanvas(item));
       if (item.count > 1) this.countEl(s, item.count);
       s.setAttribute('aria-label', `${item.mob ? `Captured ${mobLabel(item.mob)}` : def(item.id).label}${item.count > 1 ? ` x${item.count}` : ''}`);
-      // styled tooltip on hover (mouse only; touch uses tap-to-pick)
+      // styled tooltip on hover (mouse only; touch has the detail strip)
       s.addEventListener('pointerenter', (e) => {
-        if (e.pointerType !== 'touch' && !this.cursor) this.showTooltip(item, e.clientX, e.clientY);
+        if (e.pointerType !== 'touch' && !this.cursor && !this.gesture) this.showTooltip(item, e.clientX, e.clientY);
       });
       s.addEventListener('pointermove', (e) => {
-        if (e.pointerType !== 'touch' && !this.tooltipEl.classList.contains('hidden')) {
-          this.moveTooltip(e.clientX, e.clientY);
-        }
+        if (e.pointerType !== 'touch' && !this.tooltipEl.classList.contains('hidden')) this.moveTooltip(e.clientX, e.clientY);
       });
-      s.addEventListener('pointerleave', () => this.hideTooltip());
+      s.addEventListener('pointerleave', () => { if (!this.touchTipTimer) this.hideTooltip(); });
     }
     if (hover) {
       s.addEventListener('pointerenter', () => { this.hoverSlot = hover; });
       s.addEventListener('pointerleave', () => { if (this.hoverSlot === hover) this.hoverSlot = null; });
     }
-    // pointerdown fires reliably on touch (a tap) and mouse; move the held-item
-    // cursor to the tap point first so it's visible where the finger is
-    let pressTimer: ReturnType<typeof setTimeout> | null = null;
-    let longFired = false;
-    let touchMoved = false;
-    let touchOx = 0;
-    let touchOy = 0;
-    const TOUCH_LONG_PRESS_CANCEL_PX = 12;
-    const cancelPress = (): void => {
-      if (pressTimer !== null) {
-        clearTimeout(pressTimer);
-        pressTimer = null;
-      }
-    };
-    s.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      this.hideTooltip();
-      this.followCursor(e.clientX, e.clientY);
-      if (e.button === 2) {
-        onClick(2, e.shiftKey);
-        return;
-      }
-      if (e.button !== 0) return;
-      longFired = false;
-      if (e.pointerType === 'touch') {
-        touchMoved = false;
-        touchOx = e.clientX;
-        touchOy = e.clientY;
-        s.classList.add('pressing');
-        // touch has no hover: flash the tooltip above the finger instead
-        if (item) this.flashTouchTooltip(item, e.clientX, e.clientY);
-        pressTimer = setTimeout(() => {
-          pressTimer = null;
-          longFired = true;
-          s.classList.remove('pressing');
-          // holding a result slot takes all of it (a touch shift-click: craft
-          // as many as fit / empty the furnace); elsewhere it splits a stack
-          onClick(2, e.shiftKey || /\bresult\b/.test(extra));
-        }, 480);
-      } else {
-        this.mouseSlotDrag = {
-          pointerId: e.pointerId,
-          startX: e.clientX,
-          startY: e.clientY,
-          sourceAction: onClick,
-          sourceHadItem: !!item,
-          hadCursor: !!this.cursor,
-          shift: e.shiftKey,
-          dragging: false,
-        };
-      }
-    });
-    s.addEventListener('pointerup', (e) => {
-      if (e.button !== 0 || e.pointerType !== 'touch') return;
-      s.classList.remove('pressing');
-      cancelPress();
-      if (!longFired && !touchMoved) {
-        // double-tap = quick-move (a touch shift-click): the first tap picked
-        // the stack up, so put it back and send it across
-        const now = e.timeStamp; // event time: a slow frame between taps still counts
-        const lt = this.lastSlotTap;
-        if (hover && lt && lt.arr === hover.arr && lt.i === hover.i && lt.picked && now - lt.t < 350) {
-          this.lastSlotTap = null;
-          onClick(0, false);
-          onClick(0, true);
-        } else {
-          const picked = !this.cursor && !!item;
-          onClick(0, e.shiftKey);
-          this.lastSlotTap = hover ? { arr: hover.arr, i: hover.i, t: now, picked } : null;
+    s.addEventListener('pointerdown', (e) => this.slotDown(e, s, item, onClick, /\bresult\b/.test(extra), hover));
+    return s;
+  }
+
+  /** Tidy the backpack (not the hotbar): merge part stacks, then group by kind. */
+  private sortBackpack(inv: Inventory): void {
+    const items: SlotData[] = [];
+    for (let i = 9; i < 36; i++) {
+      const s = inv.slots[i];
+      inv.slots[i] = null;
+      if (!s) continue;
+      const plain = s.dur === undefined && s.mob === undefined && !s.ench;
+      if (plain) {
+        const max = def(s.id).stack;
+        for (const t of items) {
+          if (t.id !== s.id || t.count >= max || t.dur !== undefined || t.mob !== undefined || t.ench) continue;
+          const n = Math.min(max - t.count, s.count);
+          t.count += n; s.count -= n;
+          if (!s.count) break;
         }
       }
-      longFired = false;
-      touchMoved = false;
-    });
-    s.addEventListener('pointermove', (e) => {
-      if (e.pointerType !== 'touch' || pressTimer === null) return;
-      if (Math.hypot(e.clientX - touchOx, e.clientY - touchOy) > TOUCH_LONG_PRESS_CANCEL_PX) {
-        touchMoved = true;
-        cancelPress();
-        s.classList.remove('pressing');
-      }
-    });
-    s.addEventListener('pointerleave', (e) => {
-      cancelPress();
-      s.classList.remove('pressing');
-      if (e.pointerType === 'touch') touchMoved = true;
-    });
-    s.addEventListener('pointercancel', () => {
-      cancelPress();
-      s.classList.remove('pressing');
-      longFired = false;
-      touchMoved = false;
-    });
-    return s;
+      if (s.count > 0) items.push(s);
+    }
+    const rank = (id: number): number => { const d = def(id); return d.toolInfo || d.bow ? 0 : d.armor ? 1 : d.food ? 2 : d.block ? 3 : 4; };
+    items.sort((a, b) => rank(a.id) - rank(b.id) || def(a.id).label.localeCompare(def(b.id).label) || b.count - a.count);
+    items.forEach((s, i) => { inv.slots[9 + i] = s; });
+    inv.onChange();
   }
 
   private recipeFitsGrid(r: RecipeView, craftW: number): boolean {
@@ -2723,7 +2431,9 @@ ${seedLine.textContent}`;
     craftW: number, craftGrid: Slot[]): void {
     box.innerHTML = '';
     if (!r) {
-      el('div', 'recipe-hint', box).textContent = 'Hover a recipe to see its ingredients. Click to fill the grid.';
+      el('div', 'recipe-hint', box).textContent = touchUI()
+        ? 'Tap a recipe to lay it out. Green ones are ready to make.'
+        : 'Hover a recipe to see its ingredients. Click to fill the grid.';
       return;
     }
     const top = el('div', 'recipe-detail-top', box);
@@ -2740,106 +2450,123 @@ ${seedLine.textContent}`;
     this.recipeNeedsEl(r, inv, craftGrid, text);
     const why = this.recipeBlockedReason(r, inv, craftW, craftGrid);
     const st = el('div', `recipe-status${why === 'Ready' ? ' ok' : ''}`, text);
-    st.textContent = why === 'Ready' ? 'Click to place in the grid' : why;
+    st.textContent = why === 'Ready' ? (touchUI() ? 'Ready: tap to lay it out' : 'Click to place in the grid') : why;
+  }
+
+  /** Category tabs (icons) with a search box that opens in their place on phones. */
+  private filterBar<T extends string>(parent: HTMLElement, compact: boolean, tabs: { id: T; label: string; icon: number | string }[],
+    cur: T, pick: (id: T) => void, search: { value: string; label: string; focused: boolean; on: (v: string) => void; focus: (f: boolean) => void },
+    rerender: () => void): void {
+    const bar = el('div', `filter-bar${compact && this.searchOpen ? ' searching' : ''}`, parent);
+    const box = (into: HTMLElement): void => {
+      const inp = el('input', 'recipe-search menu-input', into);
+      inp.type = 'search';
+      inp.placeholder = search.label;
+      inp.setAttribute('aria-label', search.label);
+      inp.value = search.value;
+      inp.enterKeyHint = 'done';
+      inp.onfocus = () => search.focus(true);
+      inp.onblur = () => search.focus(false);
+      inp.oninput = () => search.on(inp.value);
+      this.guardTyping(inp);
+      if (search.focused) {
+        setTimeout(() => {
+          inp.focus({ preventScroll: true });
+          inp.selectionStart = inp.selectionEnd = inp.value.length;
+        }, 0);
+      }
+    };
+    if (!compact) box(bar);
+    if (compact && this.searchOpen) {
+      box(bar);
+      const x = el('button', 'filter-tab filter-x', bar, '✕');
+      x.type = 'button'; x.setAttribute('aria-label', 'Close search');
+      x.onclick = () => { this.searchOpen = false; search.on(''); this.audio.ui('tab'); rerender(); };
+      return;
+    }
+    const row = el('div', 'filter-tabs', bar);
+    row.setAttribute('role', 'tablist');
+    for (const t of tabs) {
+      const b = el('button', `filter-tab${cur === t.id ? ' on' : ''}`, row);
+      b.type = 'button';
+      b.title = t.label;
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-label', t.label);
+      b.setAttribute('aria-selected', String(cur === t.id));
+      b.appendChild(typeof t.icon === 'number' ? this.iconCanvas({ id: t.icon, count: 1 }) : icon(t.icon));
+      b.onclick = () => { this.audio.ui('tab'); pick(t.id); rerender(); };
+    }
+    if (compact) {
+      const b = el('button', `filter-tab${search.value ? ' on' : ''}`, row);
+      b.type = 'button'; b.title = search.label; b.setAttribute('aria-label', search.label);
+      b.appendChild(icon('search'));
+      // focus inside the tap, or a phone won't raise its keyboard
+      b.onclick = () => { this.searchOpen = true; this.audio.ui('tab'); rerender(); (this.containerEl.querySelector('.recipe-search') as HTMLElement | null)?.focus(); };
+    }
   }
 
   /** The recipe book: search, category tabs, an icon grid and a detail pane. */
-  private renderRecipeBook(parent: HTMLElement, view: ContainerView, inv: Inventory, rerender: () => void): void {
-    const book = el('div', 'mc-panel book-panel', parent);
-    const head = el('div', 'book-head', book);
-    head.appendChild(scaled(GUI_ICONS.book(), 2));
-    el('div', 'ctr-label', head).textContent = 'Recipe Book';
-
-    const searchBox = el('input', 'recipe-search menu-input', book) as HTMLInputElement;
-    searchBox.type = 'search';
-    searchBox.placeholder = 'Search recipes…';
-    searchBox.setAttribute('aria-label', 'Search recipes');
-    searchBox.value = this.recipeSearchQuery;
-    searchBox.onfocus = () => { this.recipeSearchFocused = true; };
-    searchBox.onblur = () => { this.recipeSearchFocused = false; };
-    searchBox.oninput = () => {
-      this.recipeSearchQuery = searchBox.value.toLowerCase();
-      fillGrid();
-    };
-    this.guardTyping(searchBox);
-    if (this.recipeSearchFocused) {
-      setTimeout(() => {
-        searchBox.focus();
-        searchBox.selectionStart = searchBox.selectionEnd = searchBox.value.length;
-      }, 0);
+  private renderRecipeBook(book: HTMLElement, view: ContainerView, inv: Inventory, compact: boolean, rerender: () => void): void {
+    let countLbl: HTMLElement | null = null;
+    if (!compact) {
+      const head = el('div', 'book-head', book);
+      el('div', 'panel-title', head, 'Recipes');
+      countLbl = el('div', 'recipe-count', head);
     }
-
-    const filters = el('div', 'recipe-filters', book);
-    filters.setAttribute('role', 'tablist');
-    const filterLabels: { id: RecipeFilter; label: string }[] = [
-      { id: 'all', label: 'All' },
-      { id: 'ready', label: 'Craftable' },
-      { id: 'tools', label: 'Tools' },
-      { id: 'blocks', label: 'Blocks' },
-      { id: 'food', label: 'Food' },
-      { id: 'utility', label: 'Misc' },
-    ];
-    for (const f of filterLabels) {
-      const b = el('button', `recipe-filter${this.recipeFilter === f.id ? ' on' : ''}`, filters);
-      b.textContent = f.label;
-      b.setAttribute('role', 'tab');
-      b.setAttribute('aria-selected', String(this.recipeFilter === f.id));
-      b.onclick = () => {
-        this.recipeFilter = f.id;
-        this.audio.ui('tab');
-        rerender();
-      };
-    }
+    this.filterBar<RecipeFilter>(book, compact, [
+      { id: 'all', label: 'All recipes', icon: 'all' },
+      { id: 'ready', label: 'Craftable now', icon: 'hammer' },
+      { id: 'tools', label: 'Tools and combat', icon: I.IRON_PICK },
+      { id: 'blocks', label: 'Blocks', icon: B.STONE_BRICKS },
+      { id: 'food', label: 'Food', icon: I.APPLE },
+      { id: 'utility', label: 'Everything else', icon: I.BUCKET },
+    ], this.recipeFilter, (id) => { this.recipeFilter = id; }, {
+      value: this.recipeSearchQuery, label: 'Search recipes…', focused: this.recipeSearchFocused,
+      on: (v) => { this.recipeSearchQuery = v.trim().toLowerCase(); fillGrid(); },
+      focus: (f) => { this.recipeSearchFocused = f; },
+    }, rerender);
     const bookGrid = el('div', 'recipe-grid', book);
-    const detail = el('div', 'recipe-detail', book);
-    const countLbl = el('div', 'recipe-count', head);
+    const detail = compact ? null : el('div', 'recipe-detail', book);
     // only the icon grid re-renders while typing, so the search box keeps focus
     const fillGrid = (): void => {
       bookGrid.innerHTML = '';
       const recipes = allRecipes()
         .filter((r) => this.recipeVisible(r, inv, view.craftW, view.craftGrid))
-        .sort((a, b) => {
-          const ar = this.canFillRecipe(a, inv, view.craftW, view.craftGrid) ? 0 : this.recipeFitsGrid(a, view.craftW) ? 1 : 2;
-          const br = this.canFillRecipe(b, inv, view.craftW, view.craftGrid) ? 0 : this.recipeFitsGrid(b, view.craftW) ? 1 : 2;
-          return ar - br || def(a.out).label.localeCompare(def(b.out).label);
-        });
+        .map((r) => ({ r, label: def(r.out).label, k: this.canFillRecipe(r, inv, view.craftW, view.craftGrid) ? 0 : this.recipeFitsGrid(r, view.craftW) ? 1 : 2 }))
+        .sort((a, b) => a.k - b.k || a.label.localeCompare(b.label));
       if (recipes.length === 0) {
-        const empty = el('div', 'recipe-empty', bookGrid);
-        empty.textContent = this.recipeFilter === 'ready' ? 'Nothing craftable yet - gather more materials!' : 'No recipes match';
+        el('div', 'recipe-empty', bookGrid, this.recipeFilter === 'ready' ? 'Nothing to craft yet. Gather more materials!' : 'No recipes match');
       }
-      const ready = recipes.filter((r) => this.canFillRecipe(r, inv, view.craftW, view.craftGrid)).length;
-      countLbl.textContent = `${ready} craftable`;
-      for (const r of recipes) {
-        const canMake = this.canFillRecipe(r, inv, view.craftW, view.craftGrid);
-        const fits = this.recipeFitsGrid(r, view.craftW);
-        const cell = el('button', `recipe-card${canMake ? ' avail' : fits ? ' missing' : ' locked'}`, bookGrid);
+      if (countLbl) countLbl.textContent = `${recipes.filter((x) => x.k === 0).length} ready`;
+      for (const { r, label, k } of recipes) {
+        const cell = el('button', `recipe-card${k === 0 ? ' avail' : k === 1 ? ' missing' : ' locked'}`, bookGrid);
         cell.type = 'button';
         cell.appendChild(this.iconCanvas({ id: r.out, count: r.n }));
         if (r.n > 1) this.countEl(cell, r.n);
-        if (!fits) {
-          const badge = el('span', 'recipe-badge', cell);
-          badge.appendChild(scaled(GUI_ICONS.table(), 1));
-        }
+        if (k === 2) el('span', 'recipe-badge', cell).appendChild(scaled(GUI_ICONS.table(), 1));
         // screen-reader / harness friendly name (visually the icon speaks for it)
-        const name = el('span', 'recipe-name sr-only', cell);
-        name.textContent = def(r.out).label;
-        cell.setAttribute('aria-label', `${def(r.out).label}: ${this.recipeBlockedReason(r, inv, view.craftW, view.craftGrid)}`);
-        const show = (): void => this.showRecipeDetail(detail, r, inv, view.craftW, view.craftGrid);
+        el('span', 'recipe-name sr-only', cell, label);
+        cell.setAttribute('aria-label', `${label}: ${this.recipeBlockedReason(r, inv, view.craftW, view.craftGrid)}`);
+        const show = (): void => { if (detail) this.showRecipeDetail(detail, r, inv, view.craftW, view.craftGrid); };
         cell.addEventListener('pointerenter', show);
         cell.addEventListener('focus', show);
         cell.onclick = (): void => {
+          this.detail = { recipe: r };
           if (this.fillRecipe(r, view, inv)) {
             this.audio.play('select');
+            buzz(8);
           } else {
             this.audio.play('fail');
-            this.toast(this.recipeBlockedReason(r, inv, view.craftW, view.craftGrid));
+            // the phone's detail strip already spells out what is missing
+            const strip = this.containerEl.querySelector('.item-detail') as HTMLElement | null;
+            if (!strip || strip.offsetHeight === 0 || this.cursor) this.toast(this.recipeBlockedReason(r, inv, view.craftW, view.craftGrid));
           }
           rerender();
         };
       }
     };
     fillGrid();
-    this.showRecipeDetail(detail, null, inv, view.craftW, view.craftGrid);
+    if (detail) this.showRecipeDetail(detail, this.detail.recipe ?? null, inv, view.craftW, view.craftGrid);
   }
 
   /** Stop in-game hotkeys (E closes, digits swap…) firing while typing. */
@@ -2864,6 +2591,11 @@ ${seedLine.textContent}`;
     return g;
   }
 
+  /** Phones held sideways get two short panels side by side. */
+  private compactLayout(): boolean {
+    return touchUI() && window.innerHeight < 520 && window.innerWidth > window.innerHeight;
+  }
+
   private renderContainer(mode: GameMode): void {
     if (!this.view || !this.inv) return;
     const view = this.view;
@@ -2871,48 +2603,51 @@ ${seedLine.textContent}`;
     this.viewMode = mode;
     if (!this.touchTipTimer) this.hideTooltip(); // a tapped stack's tooltip outlives the re-render
     this.hoverSlot = null;
-    const scroll = (this.containerEl.querySelector('.main-panel') as HTMLElement | null)?.scrollTop ?? 0;
-    const bookScroll = (this.containerEl.querySelector('.book-panel .recipe-grid') as HTMLElement | null)?.scrollTop ?? 0;
-    const creativeScroll = (this.containerEl.querySelector('.creative-grid') as HTMLElement | null)?.scrollTop ?? 0;
+    if (this.gesture) { if (this.gesture.timer) clearTimeout(this.gesture.timer); this.gesture = null; }
+    const scrollOf = (sel: string): number => (this.containerEl.querySelector(sel) as HTMLElement | null)?.scrollTop ?? 0;
+    const scroll = scrollOf('.main-panel'), bookScroll = scrollOf('.recipe-grid'), creativeScroll = scrollOf('.creative-grid');
+    const compact = this.compactLayout();
     this.containerEl.innerHTML = '';
+    this.containerEl.classList.toggle('compact', compact);
     const wrap = el('div', `ctr-wrap kind-${view.kind}`, this.containerEl);
     const hasBook = view.kind === 'inventory' || view.kind === 'table';
     const rerender = (): void => { this.renderContainer(mode); this.renderCursor(); };
-    if (hasBook && this.settings.book) this.renderRecipeBook(wrap, view, inv, rerender);
+    // beside the bags: the recipe book, the creative palette, or (on a very
+    // short phone) the chest
+    const chestAside = compact && view.kind === 'chest' && window.innerHeight < 356;
+    const side = (hasBook && (compact || this.settings.book)) || view.kind === 'creative' || chestAside
+      ? el('div', `mc-panel side-panel ${view.kind === 'creative' ? 'palette-panel' : chestAside ? 'chest-panel' : 'book-panel'}`, wrap) : null;
     const panel = el('div', 'mc-panel main-panel', wrap);
     panel.setAttribute('role', 'dialog');
 
-    // sticky header with the title + a tap/click close button (the only way to
-    // close on touch, where there's no E/Esc key)
+    // header with the title + a tap/click close button (the only way to close
+    // on touch, where there's no E/Esc key)
     const header = el('div', 'ctr-header', panel);
-    const title = el('div', 'ctr-label ctr-title', header);
+    const title = el('div', 'panel-title ctr-title', header);
     title.textContent =
       view.kind === 'table' ? 'Crafting Table' :
       view.kind === 'furnace' ? 'Furnace' :
       view.kind === 'chest' ? 'Chest' :
-      view.kind === 'trade' ? 'Villager Trades' :
-      view.kind === 'creative' ? 'Creative Inventory' : 'Inventory';
+      view.kind === 'trade' ? 'Villager Trades' : 'Inventory';
     panel.setAttribute('aria-label', title.textContent);
     const hbtns = el('div', 'ctr-hbtns', header);
-    if (hasBook) {
-      const bk = el('button', `ctr-book${this.settings.book ? ' on' : ''}`, hbtns);
-      bk.type = 'button';
-      bk.title = this.settings.book ? 'Hide recipe book' : 'Show recipe book';
-      bk.setAttribute('aria-label', bk.title);
+    const hbtn = (cls: string, tip: string, ico: string, run: () => void): HTMLButtonElement => {
+      const b = el('button', cls, hbtns);
+      b.type = 'button'; b.title = tip; b.setAttribute('aria-label', tip);
+      b.appendChild(icon(ico));
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); this.audio.play('click'); run(); rerender(); });
+      return b;
+    };
+    hbtn('ctr-tool', 'Sort the backpack', 'sort', () => {
+      this.sortBackpack(inv);
+      if (view.kind === 'chest' || view.kind === 'furnace') this.onContainerChange();
+    });
+    if (hasBook && !compact) {
+      const bk = hbtn(`ctr-tool ctr-book${this.settings.book ? ' on' : ''}`, this.settings.book ? 'Hide recipe book' : 'Show recipe book', 'hammer',
+        () => { this.settings.book = !this.settings.book; this.saveSettings(); });
       bk.setAttribute('aria-pressed', String(this.settings.book));
-      bk.appendChild(scaled(GUI_ICONS.book(), 2));
-      bk.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        this.settings.book = !this.settings.book;
-        this.saveSettings();
-        this.audio.play('click');
-        rerender();
-      });
     }
-    const close = el('button', 'ctr-close', hbtns);
-    close.textContent = '✕';
-    close.title = 'Close';
-    close.setAttribute('aria-label', 'Close');
+    const close = closeKey(hbtns, () => {});
     close.addEventListener('pointerdown', (e) => { e.preventDefault(); this.onCloseContainer(); });
 
     const playerSlot = (parent: HTMLElement, i: number): void => {
@@ -2922,6 +2657,18 @@ ${seedLine.textContent}`;
         if (view.kind === 'chest' || view.kind === 'furnace') this.onContainerChange();
         rerender();
       }, '', { arr: inv.slots, i });
+    };
+    const armorSlots = (parent: HTMLElement, cls: string): void => {
+      const col = el('div', `armor-col ${cls}`, parent);
+      const names = ['Helmet', 'Chestplate', 'Leggings', 'Boots'];
+      for (let i = 0; i < 4; i++) {
+        const s = this.slotEl(col, inv.armor[i], (btn, shift) => {
+          if (shift) { if (this.transfer(inv.armor, i, inv.slots, 0, 36)) inv.onChange(); }
+          else this.clickArmorSlot(inv, i, btn);
+          rerender();
+        }, `armor-slot${inv.armor[i] ? '' : ` empty-${i}`}`);
+        if (!inv.armor[i]) s.title = `${names[i]} slot`;
+      }
     };
 
     // --- trade section (villager) -------------------------------------------
@@ -2948,7 +2695,7 @@ ${seedLine.textContent}`;
         el('div', 'trade-name', info).textContent = def(t.get).label;
         el('div', 'trade-uses', info).textContent = lockedOut ? 'Out of stock'
           : !hasRoom ? 'Inventory full'
-          : `${t.max - t.uses} trades left · you have ${inv.count(t.give)} ${def(t.give).label}`;
+          : `${t.max - t.uses} left, you have ${inv.count(t.give)} ${def(t.give).label}`;
         if (canTrade) {
           row.style.cursor = 'pointer';
           row.tabIndex = 0;
@@ -2992,7 +2739,7 @@ ${seedLine.textContent}`;
     // --- chest section --------------------------------------------------------
     if (view.kind === 'chest' && view.chest) {
       const chest = view.chest;
-      const sec = el('div', 'ctr-section', panel);
+      const sec = el('div', 'ctr-section chest-section', chestAside ? side! : panel);
       const grid = this.grid(sec, 9);
       for (let i = 0; i < chest.slots.length; i++) {
         this.slotEl(grid, chest.slots[i], (btn, shift) => {
@@ -3007,27 +2754,20 @@ ${seedLine.textContent}`;
 
     // --- crafting section ---------------------------------------------------
     if (view.kind === 'inventory' || view.kind === 'table') {
-      const craftArea = el('div', 'craft-area', panel);
-      // worn-armor column + player preview (player inventory only)
+      const craftArea = el('div', 'craft-area', compact ? side! : panel);
+      // worn armor + player preview (player inventory only)
       if (view.kind === 'inventory') {
-        const armorCol = el('div', 'armor-col', craftArea);
-        const armorNames = ['Helmet', 'Chestplate', 'Leggings', 'Boots'];
-        for (let i = 0; i < 4; i++) {
-          const s = this.slotEl(armorCol, inv.armor[i], (btn, shift) => {
-            if (shift) { if (this.transfer(inv.armor, i, inv.slots, 0, 36)) inv.onChange(); }
-            else this.clickArmorSlot(inv, i, btn);
-            rerender();
-          }, `armor-slot${inv.armor[i] ? '' : ` empty-${i}`}`);
-          if (!inv.armor[i]) s.title = `${armorNames[i]} slot`;
+        armorSlots(craftArea, compact ? 'square' : '');
+        if (!compact) {
+          const preview = el('div', 'player-preview', craftArea);
+          const names = inv.armor.map((a) => (a ? def(a.id).name : null));
+          preview.appendChild(scaled(drawPlayerFigure(names), 4));
+          const pts = inv.armorPoints();
+          if (pts > 0) el('div', 'preview-armor', preview, `Armor ${pts}`);
         }
-        const preview = el('div', 'player-preview', craftArea);
-        const names = inv.armor.map((a) => (a ? def(a.id).name : null));
-        preview.appendChild(scaled(drawPlayerFigure(names), 3));
-        const pts = inv.armorPoints();
-        if (pts > 0) el('div', 'preview-armor', preview).textContent = `Armor ${pts}`;
       }
       const craftBlock = el('div', 'craft-block', craftArea);
-      this.sectionLabel(craftBlock, 'Crafting');
+      if (!compact && view.kind === 'inventory') this.sectionLabel(craftBlock, 'Crafting');
       const sec = el('div', 'craft-main', craftBlock);
       const grid = this.grid(sec, view.craftW);
       for (let i = 0; i < view.craftGrid.length; i++) {
@@ -3079,6 +2819,7 @@ ${seedLine.textContent}`;
         this.audio.play('craft');
         rerender();
       }, `result${result ? ' ready' : ''}`);
+      if (side) this.renderRecipeBook(side, view, inv, compact, rerender);
     }
 
     // --- furnace section ------------------------------------------------------
@@ -3135,105 +2876,52 @@ ${seedLine.textContent}`;
       (arrow.firstElementChild as HTMLElement).style.width = `${Math.min(100, (f.cook / SMELT_TIME) * 100)}%`;
     }
 
-    // --- creative panel ---------------------------------------------------------
-    if (view.kind === 'creative') {
-      const tabs = el('div', 'creative-tabs', panel);
-      tabs.setAttribute('role', 'tablist');
-      const ctabs: { id: CreativeTab; label: string; icon: number }[] = [
-        { id: 'all', label: 'Search Items', icon: I.COMPASS },
-        { id: 'blocks', label: 'Building Blocks', icon: B.STONE_BRICKS },
-        { id: 'tools', label: 'Tools & Combat', icon: I.IRON_PICK },
-        { id: 'food', label: 'Foodstuffs', icon: I.APPLE },
-        { id: 'utility', label: 'Miscellaneous', icon: I.LAVA_BUCKET },
-        { id: 'inventory', label: 'Survival Inventory', icon: B.CHEST },
-      ];
-      for (const t of ctabs) {
-        const b = el('button', `creative-tab${this.creativeFilter === t.id ? ' on' : ''}`, tabs);
-        b.type = 'button';
-        b.title = t.label;
-        b.setAttribute('role', 'tab');
-        b.setAttribute('aria-label', t.label);
-        b.setAttribute('aria-selected', String(this.creativeFilter === t.id));
-        b.appendChild(this.iconCanvas({ id: t.icon, count: 1 }));
-        b.onclick = () => {
-          this.audio.ui('tab');
-          this.creativeFilter = t.id;
-          rerender();
-        };
-      }
-      const sec = el('div', 'ctr-section', panel);
-      if (this.creativeFilter !== 'inventory') {
-        const tabName = ctabs.find((t) => t.id === this.creativeFilter)?.label ?? '';
-        const row = el('div', 'creative-head', sec);
-        this.sectionLabel(row, tabName);
-        const searchBox = el('input', 'recipe-search menu-input', row) as HTMLInputElement;
-        searchBox.type = 'search';
-        searchBox.placeholder = 'Search blocks & items…';
-        searchBox.setAttribute('aria-label', 'Search blocks and items');
-        searchBox.value = this.creativeSearchQuery;
-        searchBox.onfocus = () => { this.creativeSearchFocused = true; };
-        searchBox.onblur = () => { this.creativeSearchFocused = false; };
-        searchBox.oninput = () => {
-          this.creativeSearchQuery = searchBox.value;
-          fillPalette();
-        };
-        this.guardTyping(searchBox);
-        if (this.creativeSearchFocused) {
-          setTimeout(() => {
-            searchBox.focus();
-            searchBox.selectionStart = searchBox.selectionEnd = searchBox.value.length;
-          }, 0);
+    // --- creative palette -------------------------------------------------------
+    if (view.kind === 'creative' && side) {
+      if (!compact) el('div', 'panel-title', el('div', 'book-head', side), 'All Items');
+      this.filterBar<CreativeTab>(side, compact, [
+        { id: 'all', label: 'Everything', icon: 'all' },
+        { id: 'blocks', label: 'Blocks', icon: B.STONE_BRICKS },
+        { id: 'tools', label: 'Tools and combat', icon: I.IRON_PICK },
+        { id: 'food', label: 'Food', icon: I.APPLE },
+        { id: 'utility', label: 'Everything else', icon: I.LAVA_BUCKET },
+      ], this.creativeFilter, (id) => { this.creativeFilter = id; }, {
+        value: this.creativeSearchQuery, label: 'Search blocks and items…', focused: this.creativeSearchFocused,
+        on: (v) => { this.creativeSearchQuery = v; fillPalette(); },
+        focus: (f) => { this.creativeSearchFocused = f; },
+      }, rerender);
+      const grid = el('div', 'creative-grid', side);
+      // only the palette re-renders while typing, so the search box keeps focus
+      const fillPalette = (): void => {
+        grid.innerHTML = '';
+        const q = this.creativeSearchQuery.trim().toLowerCase();
+        let shown = 0;
+        for (const id of CREATIVE_ITEMS) {
+          const d = def(id);
+          if (q && !d.label.toLowerCase().includes(q) && !d.name.toLowerCase().includes(q)) continue;
+          const cat = d.toolInfo || d.bow || d.armor || id === I.FISHING_ROD ? 'tools'
+            : d.food ? 'food'
+            : d.block || DOOR_ITEMS.has(id) ? 'blocks'
+            : 'utility';
+          if (this.creativeFilter !== 'all' && cat !== this.creativeFilter) continue;
+          shown++;
+          this.slotEl(grid, { id, count: 1 }, (btn, shift) => {
+            this.audio.play('click');
+            if (shift) { inv.add(id, d.stack); inv.onChange(); rerender(); return; }
+            // clicking the palette while holding something just deletes it (vanilla)
+            if (this.cursor && this.cursor.id !== id) { this.cursor = null; this.renderCursor(); return; }
+            this.cursor = { id, count: btn === 2 ? 1 : d.stack };
+            this.renderCursor();
+          }, 'palette');
         }
-        const grid = this.grid(sec, 9, 'creative-grid');
-        // only the palette re-renders while typing, so the search box keeps focus
-        const fillPalette = (): void => {
-          grid.innerHTML = '';
-          const q = this.creativeSearchQuery.trim().toLowerCase();
-          let shown = 0;
-          for (const id of CREATIVE_ITEMS) {
-            const d = def(id);
-            const label = d.label.toLowerCase();
-            if (q && !label.includes(q) && !d.name.toLowerCase().includes(q)) continue;
-            const cat = d.toolInfo || d.bow || d.armor || id === I.FISHING_ROD ? 'tools'
-              : d.food ? 'food'
-              : d.block || DOOR_ITEMS.has(id) ? 'blocks'
-              : 'utility';
-            if (this.creativeFilter !== 'all' && cat !== this.creativeFilter) continue;
-            shown++;
-            this.slotEl(grid, { id, count: 1 }, (btn, shift) => {
-              this.audio.play('click');
-              const d = def(id);
-              if (shift) { inv.add(id, d.stack); inv.onChange(); rerender(); return; }
-              // clicking the palette while holding something just deletes it (vanilla)
-              if (this.cursor && this.cursor.id !== id) { this.cursor = null; this.renderCursor(); return; }
-              this.cursor = { id, count: btn === 2 ? 1 : d.stack };
-              this.renderCursor();
-            });
-          }
-          if (shown === 0) el('div', 'recipe-empty', grid).textContent = 'No items match your search';
-        };
-        fillPalette();
-        setTimeout(() => { grid.scrollTop = creativeScroll; }, 0);
-      } else {
-        // survival inventory tab: armor + the full 27-slot grid
-        const top = el('div', 'craft-area', sec);
-        const armorCol = el('div', 'armor-col horizontal', top);
-        for (let i = 0; i < 4; i++) {
-          this.slotEl(armorCol, inv.armor[i], (btn, shift) => {
-            if (shift) { if (this.transfer(inv.armor, i, inv.slots, 0, 36)) inv.onChange(); }
-            else this.clickArmorSlot(inv, i, btn);
-            rerender();
-          }, `armor-slot${inv.armor[i] ? '' : ` empty-${i}`}`);
-        }
-        this.sectionLabel(sec, 'Inventory');
-        const mainGrid = this.grid(sec, 9);
-        for (let i = 9; i < 36; i++) playerSlot(mainGrid, i);
-      }
-      // hotbar row + the destroy-item slot (vanilla bottom-right trash)
-      // (trash comes first in the DOM, CSS order puts it on the right, so the
-      // hotbar stays the panel's last nine slots like every other screen)
-      const hotRow = el('div', 'creative-hotrow', panel);
-      const trash = this.slotEl(hotRow, null, () => {
+        if (shown === 0) el('div', 'recipe-empty', grid, 'No items match your search');
+      };
+      fillPalette();
+      grid.scrollTop = creativeScroll;
+      // armor and the bin sit above the bags
+      const top = el('div', 'craft-area creative-top', panel);
+      armorSlots(top, 'row');
+      const trash = this.slotEl(top, null, () => {
         if (this.cursor) this.audio.play('click');
         this.cursor = null;
         this.renderCursor();
@@ -3241,23 +2929,21 @@ ${seedLine.textContent}`;
       trash.title = 'Destroy Item';
       trash.setAttribute('aria-label', 'Destroy item');
       trash.appendChild(scaled(GUI_ICONS.trash(), 2));
-      const hotGrid = this.grid(hotRow, 9, 'hotbar-grid');
-      for (let i = 0; i < 9; i++) playerSlot(hotGrid, i);
-      this.renderCursor();
-      return;
     }
 
     // --- main inventory (27) + hotbar (9) ----------------------------------------
     const mainSec = el('div', 'ctr-section inv-section', panel);
-    this.sectionLabel(mainSec, 'Inventory');
+    if (!compact && view.kind !== 'inventory' && view.kind !== 'creative') this.sectionLabel(mainSec, 'Inventory');
     const mainGrid = this.grid(mainSec, 9);
     for (let i = 9; i < 36; i++) playerSlot(mainGrid, i);
     const hotSec = el('div', 'ctr-section hot-section', panel);
     const hotGrid = this.grid(hotSec, 9, 'hotbar-grid');
     for (let i = 0; i < 9; i++) playerSlot(hotGrid, i);
+    // what the last touched stack is, in the room left under a phone's bags
+    if (compact && (hasBook || view.kind === 'creative')) this.fillDetail(el('div', 'item-detail', panel));
 
     panel.scrollTop = scroll;
-    const bg = this.containerEl.querySelector('.book-panel .recipe-grid') as HTMLElement | null;
+    const bg = this.containerEl.querySelector('.recipe-grid') as HTMLElement | null;
     if (bg) bg.scrollTop = bookScroll;
     this.renderCursor();
   }
