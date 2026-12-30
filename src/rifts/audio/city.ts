@@ -52,7 +52,7 @@ function road(now: Now): LayeredScore {
       {
         // the evening itself: held chords, half lit
         id: 'bed', from: 0, until: 0.62, level: 1.5, fader: 1, play: (b) => {
-          hold(BED, part(b.n).chord, (m, i, at, d) => { if (i < 2 || !(now.camp || now.lean)) b.put(at + i * 0.08, 'pad', m + moved(b), 0.3 - i * 0.03, d - 0.3, [-0.35, 0.35, 0][i]); });
+          hold(BED, part(b.n).chord, (m, i, at, d) => { if (i < (now.lean && now.danger > 0.4 ? 1 : 2) || !(now.camp || now.lean)) b.put(at + i * 0.08, 'pad', m + moved(b), 0.3 - i * 0.03, d - 0.3, [-0.35, 0.35, 0][i]); });
         },
       },
       {
@@ -79,7 +79,7 @@ function road(now: Now): LayeredScore {
         if (p.sing === 1) {
           // quick bows for the edge of each note, slow ones for its body
           sing(b, CALL, p.bar, 'fiddle', 0.6, { pan: -0.15 });
-          sing(b, CALL, p.bar, 'strings', 1, { pan: 0.1 });
+          if (!now.lean || b.heat < 0.6) sing(b, CALL, p.bar, 'strings', 1, { pan: 0.1 });
           if (p.bar > 7 && !now.lean) sing(b, CALL, p.bar, 'fiddle', 0.16, { oct: 1, pan: 0.2 });
         }
         if (p.sing === 2) sing(b, CALL, p.bar, 'fiddle', 0.74, { pan: -0.1 });

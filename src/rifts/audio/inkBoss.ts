@@ -23,6 +23,8 @@ export function inkBoss(now: Now): LayeredScore {
     const row = fiveNotes(b.n, low, high);
     [0, 2, 1, 3, 2, 1, 3, 2].forEach((k, i) => (now.lean && i % 3 ? undefined : b.put(i * 0.5, 'guzheng', row[k % row.length] + moved(b), i % 3 === 0 ? v : v * 0.62, 0.35, i % 2 ? 0.35 : -0.35)));
   };
+  /** a phone doesn't write for the ones who aren't in (they come back with the next bar) */
+  const away = (i: number): boolean => now.lean && ease(now.colour, i * 0.19 + 0.02, i * 0.19 + 0.12) === 0;
   const root = (b: Bar, v: number): void => {
     const r = lowFive(b.n, 38) + moved(b);
     b.put(0, 'basses', r > 41 ? r - 12 : r, v, 3.7, 0.1);
@@ -53,21 +55,25 @@ export function inkBoss(now: Now): LayeredScore {
         root(b, 0.5);
       } },
       // one more with every stretch of it that you have coloured
-      { id: 'one', from: 0, phases: [1, 2], level: 1.1, fader: 0, play: (b) => strum(b, b.phase === 2 ? 50 : 57, b.phase === 2 ? 69 : 79, 0.62) },
+      { id: 'one', from: 0, phases: [1, 2], level: 1.1, fader: 0, play: (b) => (away(0) ? undefined : strum(b, b.phase === 2 ? 50 : 57, b.phase === 2 ? 69 : 79, 0.62)) },
       { id: 'two', from: 0, phases: [1, 2], level: 0.95, fader: 0, play: (b) => {
+        if (away(1)) return;
         const r = lowFive(b.n, 38) + moved(b);
         for (const [s, o, v] of [[0, 0, 0.6], [1.5, 0, 0.44], [2.5, 12, 0.5], [3.5, 0, 0.4]]) b.put(s, 'celli', r + o, v, s === 0 ? 1.3 : 0.8, -0.25);
       } },
       { id: 'three', from: 0, phases: [1, 2], level: 0.8, fader: 0, play: (b) => {
+        if (away(2)) return;
         const row = fiveNotes(b.n, b.phase === 2 ? 57 : 65, 81);
         row.slice(0, now.lean ? 1 : 2).forEach((m, i) => b.put(0, 'trem', m + moved(b), 0.36, 3.8, i ? 0.35 : -0.35));
       } },
       { id: 'four', from: 0, phases: [1, 2], level: 1, fader: 0, play: (b) => {
+        if (away(3)) return;
         if (b.phase === 2) { sing(b, BRUSH, at16(b.n), 'horn', 0.7, { oct: -1, pan: 0.2 }); if (!now.lean) sing(b, BRUSH, at16(b.n), 'brass', 0.44, { oct: -1, legato: 0.5, pan: -0.1 }); } else sing(b, BRUSH, at16(b.n), 'fiddle', 0.8, { pan: 0.15 });
       } },
       { id: 'five', from: 0, phases: [1, 2], level: 1, fader: 0, play: (b) => {
+        if (away(4)) return;
         sing(b, BRUSH, at16(b.n), 'dizi', 0.62, { oct: b.phase === 2 ? 0 : 1, pan: -0.2 });
-        if (b.n % 4 === 3) brush(b, 3, 57, now.lean ? 6 : 11, 0.5, now.lean ? 0.15 : 0.08);
+        if (b.n % 4 === 3 && !now.lean) brush(b, 3, 57, 11, 0.5, 0.08);
       } },
 
       doubled(now, 3, 16, 0.72),
@@ -94,7 +100,7 @@ export function inkBoss(now: Now): LayeredScore {
         sing(b, BRUSH, k, 'strings', 1, { oct: 1, pan: -0.25 });
         sing(b, BRUSH, k, 'dizi', 0.62, { oct: 1, pan: 0.25 });
         if (!now.lean) sing(b, BRUSH, k, 'horn', 0.56, { pan: 0.05 });
-        strum(b, 62, 84, 0.52);
+        if (!now.lean || b.n % 2) strum(b, 62, 84, 0.52);
         fiveNotes(b.n, 57, 69).slice(0, now.lean ? 1 : 2).forEach((m, i) => b.put(0, 'trem', m + u, 0.26, 3.8, i ? 0.3 : -0.3));
         if (b.n % 8 === 4) b.put(0, 'chime', 62 + u, 0.36, 4);
       } },
@@ -112,7 +118,7 @@ export function inkBoss(now: Now): LayeredScore {
         bar.put(0, 'tom', 38, 0.6, 1);
       }
       for (const [m, i, v] of [[38, 'basses', 0.55], [50, 'celli', 0.44], [57, 'celli', 0.36], [62, 'horn', 0.5], [69, 'strings', 0.6], [74, 'strings', 0.85], [78, 'strings', 0.6], [86, 'dizi', 0.5]] as const) b.put(8, i, m + u, v, 4, (m - 62) * 0.01);
-      [50, 57, 62, 66, 69, 74, 78, 81, 86].forEach((m, i) => b.put(8 + i * 0.12, 'guzheng', m + u, 0.55, 3, -0.3 + i * 0.07));
+      (now.lean ? [50, 62, 69, 74, 81] : [50, 57, 62, 66, 69, 74, 78, 81, 86]).forEach((m, i) => b.put(8 + i * 0.12, 'guzheng', m + u, 0.55, 3, -0.3 + i * 0.07));
       b.put(8, 'timp', 50 + u, 0.6, 2);
       b.put(8, 'chime', 74 + u, 0.36, 4);
     } } },

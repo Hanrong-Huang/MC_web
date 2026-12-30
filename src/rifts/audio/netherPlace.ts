@@ -97,7 +97,7 @@ export const netherPlace = placeOf({
     k.bed('netherDrip', 'cave', 0.075 * is('moss'), { pan: 0.2, lp: 3600, tc: slow }, 1.4);
     // a wind that has to find its way through ribs
     k.bed('netherBone', 'wind', 0.075 * is('bone') * (0.7 + 0.3 * Math.sin(t * 0.19)), { pan: 0.35 * Math.sin(t * 0.09), lp: 1000, tc: slow }, 1.4);
-    k.bed('netherFall', null, 0.13 * is('upflow'), { pan: 0.3, lp: 1300, tc: slow }, 1, (into, b) => {
+    k.bed('netherFall', null, 0.085 * is('upflow'), { pan: 0.3, lp: 1300, tc: slow }, 1, (into, b) => {
       const src = k.loopSrc('brown', 1.4), low = k.filt('bandpass', 170, 0.6), g = k.ctx.createGain();
       const wash = k.loopSrc('pink', 0.6), bp = k.filt('bandpass', 560, 0.8), wg = k.ctx.createGain();
       g.gain.value = 1.1; wg.gain.value = 0.42;

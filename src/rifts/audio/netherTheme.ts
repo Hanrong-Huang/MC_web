@@ -47,7 +47,7 @@ function road(now: Now): LayeredScore {
     id: 'nether', bpm: 76, meter: 4, phrase: 4, needs: [...CALM, ...FIGHT],
     layers: [
       { id: 'bed', from: 0, until: now.lean ? 0.4 : 0.7, level: 1.5, fader: 1, play: (b) => {
-        BED[at8(b.n)].forEach((m, i) => { if (i < 2 || !now.lean) b.put(i * 0.1, 'pad', m + moved(b), 0.28 - i * 0.03, 3.7, [-0.35, 0.35, 0][i]); });
+        BED[at8(b.n)].forEach((m, i) => { if (i < 1 || !now.lean || (i < 2 && b.n % 2 === 0)) b.put(i * 0.1, 'pad', m + moved(b), 0.28 - i * 0.03, 3.7, [-0.35, 0.35, 0][i]); });
         b.put(0, 'bass', over(b, 36), 0.18, 3.7, 0);
       } },
       { id: 'lead', from: 0, level: 0.85, fader: 1, play: (b) => {
@@ -64,10 +64,10 @@ function road(now: Now): LayeredScore {
       { id: 'glint', from: 0, until: now.lean ? 0.35 : 0.6, level: 0.9, fader: 1, play: (b) => {
         const row = notes(b, 76, 93);
         const at = [[0.5, 2.5], [1.5], [0, 3], [2]][b.n & 3];
-        at.forEach((t, i) => b.put(t, 'bell', row[(b.n * 5 + i * 2) % row.length], 0.2, 1.5, i ? 0.55 : -0.55));
+        at.forEach((t, i) => (now.lean && i ? undefined : b.put(t, 'bell', row[(b.n * 5 + i * 2) % row.length], 0.2, 1.5, i ? 0.55 : -0.55)));
       } },
       // --- the tide ---------------------------------------------------------------
-      { id: 'rise', from: 0, level: 1.1, fader: 0, play: (b) => {
+      { id: 'rise', from: 0, until: now.lean ? 0.5 : 1, level: 1.1, fader: 0, play: (b) => {
         b.put(0, 'celli', over(b, 38), 0.38, 3.8, -0.25);
         if (!now.lean) b.put(0, 'celli', over(b, 38) + 7 - (chord(b).pcs.includes(mod12(chord(b).root + 7)) ? 0 : 7), 0.26, 3.8, -0.1);
         b.put(0, 'basses', over(b, 33), 0.34, 3.8, 0.1);
@@ -125,7 +125,7 @@ const CALM = ['pad', 'bass', 'bell', 'glass', 'horn', 'flute', 'cello', 'timp', 
 const FIGHT = ['tom', 'bdrum', 'anvil', 'celli', 'basses', 'spic', 'trem', 'roll', 'gong'] as const;
 
 export const NETHER: Theme = {
-  road, gain: 1.9, space: 'nether',
+  road, gain: 1.6, space: 'nether',
   calm: CALM, fight: FIGHT, fx: NETHER_FX,
   faders(now, set) {
     const t = now.tide, secs = 4, room = 1 - 0.4 * now.danger; // (in a fight the tide leaves the drums their place)
