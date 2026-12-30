@@ -219,6 +219,8 @@ export class Combat {
 
   /** `how`: a charged blow or a counter says so; `a`: the first it met. */
   private landed(n: number, heavy: boolean, a: Actor | null = null, how: 'charged' | 'counter' | null = null): void {
+    if (n === 1 && this.blunt) { this.blunt = false; this.run.punch(-0.006, 0); return; } // (off armour: its own clank is all there is, and it belongs to no run of hits)
+    this.blunt = false;
     this.combo += n; this.comboT = COMBO;
     this.run.punch(this.shown === 1 ? -0.008 : 0.008, heavy ? 3 : 0.8);
     this.tally.hits += n; this.tally.best = Math.max(this.tally.best, this.combo);
@@ -247,12 +249,14 @@ export class Combat {
     return this.run.actors.list.some((a) => !a.dead && a.up === p.up && Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) < 5 && (p.pos.y - a.pos.y) * p.up > 1.5);
   }
 
+  /** Set down by something that is no ground of the world (the back of a beast): a dive ends there. */
+  down(): void { if (this.slam) this.land(); }
   private land(): void {
     const run = this.run, p = run.player, y = p.up > 0 ? p.pos.y : p.pos.y + p.box.h;
     this.slam = false;
     let n = 0;
     for (const a of [...run.actors.list]) {
-      if (a.dead || Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) > 3.4 + a.kind.box.w / 2 || Math.abs(a.my - Flip.mid(p)) > 2.4) continue;
+      if (a.dead || Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) > 3.4 + a.kind.box.w / 2 || Math.abs(a.my - Flip.mid(p)) > Math.max(2.4, 1.5 + a.kind.box.h / 2)) continue;
       if (run.actors.hit(a, { dmg: this.power() * 2 * (armOf(p.heldId())?.cut?.(a, run, true) ?? 1), x: p.pos.x, z: p.pos.z, push: 7, lift: 8, heavy: true, stop: 0.09, from: 'slam' })) { n++; this.spark(a, true); }
     }
     for (let i = 0, c = particles.amount(26); i < c; i++) {
@@ -285,7 +289,9 @@ export class Combat {
 
   /** What a blow looks like where it lands. A charged one and a counter are bigger,
    *  in a colour of their own, with a ring round the feet; on paper it is ink that flies. */
+  private blunt = false;
   private spark(a: Actor, big: boolean, how: 'charged' | 'counter' | null = null): void {
+    if (a.dull) { this.blunt = true; return; }
     const run = this.run, p = run.player, paper = run.level.paper, dx = p.pos.x - a.pos.x, dz = p.pos.z - a.pos.z, l = Math.hypot(dx, dz) || 1, w = Math.min(a.kind.box.w / 2, l);
     let x = a.pos.x + dx / l * w, z = a.pos.z + dz / l * w, y = Math.max(a.pos.y + 0.3, Math.min(a.pos.y + a.kind.box.h - 0.2, a.kind.box.h > 3 ? p.pos.y + p.eyeHeight() - 0.2 * p.up : a.my));
     // (seen from outside it has to be larger, and on the side of it that shows)

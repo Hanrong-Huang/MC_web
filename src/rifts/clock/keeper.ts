@@ -103,10 +103,11 @@ export class Keeper implements Him {
     if (this.spent || this.state === 'enter' || this.state === 'shift') return 0;
     const echo = h.from === 'world', open = this.open;
     if (open && !echo) this.pack.past.blow(a, this.pack.time.w, dmg, h.heavy);
+    a.dull = !open && !echo && this.state !== 'rest';
     if (!open && !echo) {
-      this.clang = 1; this.at('block');
+      this.clang = 1; this.at('block', a.dull ? -6 : 0);
       const l = Math.hypot(h.x - this.x, h.z - this.z) || 1;
-      for (let i = 0, n = particles.amount(8); i < n; i++) particles.add({ kind: P.SPARK, x: this.x + (h.x - this.x) / l, y: TOP + 1.6 + Math.random(), z: this.z + (h.z - this.z) / l, vx: (Math.random() - 0.5) * 7, vy: Math.random() * 4, vz: (Math.random() - 0.5) * 7, life: 0.3, size: 0.1, grow: 0.01, r: 0.8, g: 0.9, b: 1, add: true, lit: LIT.SELF, outT: 0.2 });
+      for (let i = 0, n = particles.amount(8); i < n; i++) particles.add({ kind: P.SPARK, x: this.x + (h.x - this.x) / l, y: TOP + 1.6 + Math.random(), z: this.z + (h.z - this.z) / l, vx: (Math.random() - 0.5) * 7, vy: Math.random() * 4, vz: (Math.random() - 0.5) * 7, life: 0.3, size: 0.1, grow: 0.01, ...(a.dull ? { r: 0.42, g: 0.43, b: 0.46 } : { r: 0.8, g: 0.9, b: 1 }), add: true, lit: LIT.SELF, outT: 0.2 });
       dmg *= this.state === 'rest' ? BREATH : h.breaks ? WHOLE * 1.6 : WHOLE;
     }
     if (this.state === 'reel' && !echo) dmg *= REEL;
@@ -241,6 +242,8 @@ export class Keeper implements Him {
         this.look(px, pz, 5, dt);
         const v = this.phase === 3 ? 3.9 : this.phase === 2 ? 3.3 : 2.9;
         if (this.pd() > 3) this.step(px, pz, step < 0 ? v * 1.25 : v, dt); // (he makes for you while you are busy)
+        else if (this.thin < 0.7) this.step(this.x + (this.x < px ? -4 : 4), this.z, v, dt); // (out of the picture's way)
+        else if (this.pd() < 2.3) this.step(this.x * 2 - px, this.z * 2 - pz, v * 0.8, dt); // (and leaves you room to stand)
         if (step >= 0 && (this.wait -= dt) <= 0 && !p.dead) this.next();
         break;
       }
@@ -328,8 +331,20 @@ export class Keeper implements Him {
         break;
       case 'gone': break;
     }
-    this.walked += this.moved * dt;
+    this.walked += this.moved * dt; this.bare(dt);
     this.pos.x = this.x; this.pos.z = this.z; this.pos.y = TOP + 2.4 + this.y;
+  }
+  /** 1 .. 0.2: how solid he looks. You are seen through him when he stands between you and the camera. */
+  private thin = 1; private drawn = 0;
+  private bare(dt: number): void {
+    const p = this.run.player.pos, c = this.run.host.renderer.camera.position, foot = TOP + this.y; let over = false;
+    for (const h of [0.4, 1.4]) {
+      const x = p.x - this.x, z = p.z - this.z, dx = c.x - p.x, dy = c.y - p.y - h, dz = c.z - p.z, k = Math.max(0, Math.min(1, -(x * dx + z * dz) / (dx * dx + dz * dz || 1))), y = p.y + h + dy * k;
+      if (k > 0 && y > foot && y < foot + 5.2 && Math.hypot(x + dx * k, z + dz * k) < 1.25) over = true;
+    }
+    this.thin = damp(this.thin, over && !this.spent && !this.run.show.on ? 0.2 : 1, over ? 12 : 6, dt); if (this.thin > 0.995) this.thin = 1;
+    this.actor.see(this.thin); const q = this.thin < 1 ? 6 : 0;
+    if (this.drawn !== q) { this.drawn = q; this.actor.group.traverse((o) => { o.renderOrder = q; }); } // (drawn after you, or you would not show)
   }
   private slide(dt: number, brake: number): void { const f = Math.exp(-brake * dt); this.x += this.vx * dt; this.z += this.vz * dt; this.vx *= f; this.vz *= f; const r = Math.hypot(this.x, this.z), most = this.arena.loose ? RIM - 1.2 : 16; if (r > most) { this.x *= most / r; this.z *= most / r; } }
   private resume(wait: number): void { this.wait = wait * (this.phase === 3 ? 0.45 : 1); this.enter('walk'); }
