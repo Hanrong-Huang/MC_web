@@ -80,6 +80,8 @@ function left(gen: WorldGenerator, s: RuinSpot, u: number, v: number): number {
   return Math.max(0, Math.min(8, Math.round(h * 1.25)));
 }
 
+const EARTH = new Set<number>([B.GRASS, B.SAND, B.RED_SAND, B.TERRACOTTA, B.YELLOW_TERRACOTTA, B.RED_TERRACOTTA, B.MUD]);
+
 /** What the land shows of it by day. */
 export function drawRuin(gen: WorldGenerator, c: Chunk, s: RuinSpot): void {
   const S = gen.seed ^ 0x51e6, y0 = s.y;
@@ -91,12 +93,13 @@ export function drawRuin(gen: WorldGenerator, c: Chunk, s: RuinSpot): void {
     const [x, z] = ruinXZ(s, u, v);
     if (!inside(x, z)) continue;
     const q = hash3(S, x, 2, z), h = gen.heightAt(x, z), edge = Math.abs(u) === A || Math.abs(v) === F;
+    const own = c.get(x - c.cx * CX, h, z - c.cz * CZ), soil = own === B.SNOW_GRASS || own === B.DIRT || !EARTH.has(own) ? B.GRASS : own; // (what the land about it is made of)
     gen.underpin(c, x, z, y0 - 2, B.DIRT);
     gen.clearCol(c, x, z, y0, Math.max(y0 + 6, h + 2));
-    gen.put(c, x, y0 - 1, z, edge || q < 0.42 ? (q < 0.2 ? B.MOSSY_STONE_BRICKS : B.CRACKED_STONE_BRICKS) : q < 0.5 ? B.GRAVEL : B.GRASS);
-    if (!edge && q > 0.8) at(u, 0, v, q > 0.96 ? B.OXEYE_DAISY : q > 0.93 ? B.MOSSY_COBBLE : B.TALL_GRASS);
+    gen.put(c, x, y0 - 1, z, edge || q < 0.42 ? (q < 0.2 ? B.MOSSY_STONE_BRICKS : B.CRACKED_STONE_BRICKS) : q < 0.5 ? B.GRAVEL : soil);
+    if (!edge && q > 0.8 && soil === B.GRASS) at(u, 0, v, q > 0.96 ? B.OXEYE_DAISY : q > 0.93 ? B.MOSSY_COBBLE : B.TALL_GRASS);
   }
-  const worn = (id: number, q: number): number => (id === B.STONE_BRICKS || id === CT.BRICK ? (q < 0.35 ? (id === CT.BRICK ? CT.BRICK_OLD : B.MOSSY_STONE_BRICKS) : q < 0.6 ? B.CRACKED_STONE_BRICKS : id) : id === B.GLASS || id === B.SEA_LANTERN || id === CT.LAMP ? B.AIR : id);
+  const worn = (id: number, q: number): number => (id === B.STONE_BRICKS || id === CT.BRICK ? (q < 0.35 ? (id === CT.BRICK ? CT.BRICK_OLD : B.MOSSY_STONE_BRICKS) : q < 0.6 ? B.CRACKED_STONE_BRICKS : id) : id === B.GLASS || id === B.SEA_LANTERN || id === B.PLANKS || id === CT.LAMP ? B.AIR : id);
   bellHouse(s, (u, y, v, id) => {
     if (y < 0 || y > 7 || id === B.AIR || (Math.abs(u) !== A && Math.abs(v) !== F) || Math.abs(u) > A || Math.abs(v) > F) return;
     const [x, z] = ruinXZ(s, u, v);

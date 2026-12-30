@@ -369,7 +369,7 @@ export class Echoes {
       s.aimed = true;
       const far = (q: Spot | null): boolean => !q || Math.hypot(q.x - p.pos.x, q.z - p.pos.z) > 110;
       let at: { x: number; y: number; z: number } | null = null;
-      if (s.id === 'clock') { if (world.dimension === 'nether' && this.plan.hold) { s.cells = dialPiece(g, { ...this.plan, hold: undefined }).sort((a, b) => a[1] - b[1]); const c = s.cells[0]; if (c && Math.hypot(c[0] - p.pos.x, c[2] - p.pos.z) < 60) at = { ...riftPlaces(g).gates.clock }, at.y += 4; else s.cells = undefined; } } else if (s.id !== 'ink' && world.dimension === 'overworld') {
+      if (s.id === 'clock') { if (world.dimension === 'nether' && this.plan.hold) { s.cells = dialPiece(g, { ...this.plan, hold: undefined }).sort((a, b) => a[1] - b[1]); const c = s.cells[0]; if (c && Math.hypot(c[0] - p.pos.x, c[2] - p.pos.z) < 60) at = this.stepBack(riftPlaces(g).gates.clock); else s.cells = undefined; } } else if (s.id !== 'ink' && world.dimension === 'overworld') {
         s.spot = firstOf(g, { ...this.plan, hold: undefined }, s.id === 'city' ? 'i' : 'c');
         if (far(s.spot)) s.spot = null;
         at = s.spot;
@@ -412,6 +412,17 @@ export class Echoes {
       if (past(3)) this.cranes.send(true);
       if (past(3.6)) this.news(s.id);
     }
+  }
+  /** Far enough from the dial to have all of it in view, where the way there allows it. */
+  private stepBack(d: { x: number; y: number; z: number }): { x: number; y: number; z: number } {
+    const { world: w, player: p } = this.h, dx = p.pos.x - d.x, dz = p.pos.z - d.z, l = Math.hypot(dx, dz) || 1, free = (x: number, y: number, z: number): boolean => !isSolid(w.getBlock(Math.floor(x), Math.floor(y), Math.floor(z)));
+    const x0 = p.pos.x, z0 = p.pos.z;
+    for (let k = 0.5; k <= 11 - l; k += 0.5) {
+      const x = x0 + dx / l * k, z = z0 + dz / l * k, y = p.pos.y + 0.01;
+      if (!free(x, y, z) || !free(x, y + 1, z) || !free(x, y + 2.5, z) || free(x, y - 0.5, z) || overlapsAny(w, { x, y, z }, p.box)) break;
+      p.pos.x = x; p.pos.z = z;
+    }
+    return { x: d.x, y: d.y + 4.5, z: d.z };
   }
   private news(id: EchoId): void { this.h.toast(NEWS[id]); this.show = null; }
   /** From now on it is there, for good. */

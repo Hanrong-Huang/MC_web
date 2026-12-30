@@ -8,6 +8,7 @@ import { B } from '../../engine/Blocks';
 import { CX, CZ, type Chunk } from '../../engine/Chunk';
 import { hash2, hash3 } from '../../engine/Noise';
 import type { WorldGenerator } from '../../engine/WorldGenerator';
+import { CT } from '../clock/ids';
 import { DX, DZ, GATE_R, RING_R, cellX, cellZ, riftPlaces, type GateSpot, type Ring } from '../places';
 
 const S = 0x6a7e;
@@ -199,7 +200,12 @@ export function dial(g: GateSpot, missing: boolean): [x: number, y: number, z: n
     const hour = Math.atan2(du, dk) / (Math.PI / 6), mark = Math.abs(hour - Math.round(hour)) < 0.15 && d > 5;
     out.push([cellX(g, u, 0), g.y + k, cellZ(g, u, 0), d < 5 && !mark ? B.BLACKSTONE : mark ? B.GLOWSTONE : B.COPPER_BLOCK]);
   }
-  if (missing) for (let h = -3; h <= 3; h++) { const u = Math.round(0.5 + 7.2 * Math.sin(h * Math.PI / 6)), k = Math.round(3 + 7.2 * Math.cos(h * Math.PI / 6)); out.push([cellX(g, u, 0), g.y + k, cellZ(g, u, 0), B.SEA_LANTERN]); }
+  if (missing) for (let h = -3; h <= 3; h++) for (let r = 5.6; ; r += 0.2) { // the first cell outside the rim
+    const u = Math.round(0.5 + r * Math.sin(h * Math.PI / 6)), k = Math.round(3 + r * Math.cos(h * Math.PI / 6));
+    if (Math.hypot(u - 0.5, k - 3) <= 6.1) continue;
+    out.push([cellX(g, u, 0), g.y + k, cellZ(g, u, 0), CT.LAMP]);
+    break;
+  }
   return out;
 }
 
