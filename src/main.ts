@@ -2872,7 +2872,7 @@ export class Game {
     // video settings + the auto render scale (fed while actually in game)
     this.renderer.setRenderScale(this.hud.settings.scale);
     this.renderer.setFancy(this.hud.settings.fancy);
-    if (!paused && this.state !== 'loading' && !this.jumping && !this.pacer.returned) this.renderer.adaptResolution(dt);
+    if (!paused && this.state !== 'loading' && !this.jumping && !this.pacer.returned) this.renderer.adaptResolution(this.pacer.raw, this.pacer.busy, this.pacer.target);
     this.renderer.updateHeld(dt, this.player.isMoving());
     if (this.state === 'playing') {
       const br = this.player.breaking;
@@ -3003,7 +3003,7 @@ export class Game {
     const spare = this.pacer.refresh - this.pacer.lastBusy;
     if (this.toBake.length && spare > 8 && this.elapsed > this.bakeAt) { this.bakeAt = this.elapsed + 0.3; this.bakeAhead(1); } else if (this.bakedFor !== this.world.dimension) this.bakeAhead(0);
     if (!quiet || this.introT < INTRO_TIME || navigator.webdriver) return;
-    if (this.quality.tick(this.pacer.raw, this.pacer.refresh, this.pacer.busy, this.renderer.renderScale())) {
+    if (this.quality.tick(this.pacer.raw, this.pacer.target, this.pacer.busy, this.renderer.renderScale(), this.renderer.scaleSpent)) {
       this.world.viewDist = this.hud.settings.view;
     }
   }

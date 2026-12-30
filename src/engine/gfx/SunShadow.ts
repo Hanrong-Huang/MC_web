@@ -22,8 +22,12 @@ const SUN_STEP = 0.22 * Math.PI / 180;
 const STRAY = 5;
 const DEPTH = 190;
 
-function makeMap(size: number): THREE.WebGLRenderTarget {
-  const depth = new THREE.DepthTexture(size, size, THREE.UnsignedIntType);
+/** ... and on a phone: a smaller, nearer map, refreshed a little at a time (16 bits
+ *  over this depth still tell three millimetres apart) */
+const PHONE = { perFrame: 4, sunStep: 0.6 * Math.PI / 180, stray: 7 };
+
+function makeMap(size: number, phone: boolean): THREE.WebGLRenderTarget {
+  const depth = new THREE.DepthTexture(size, size, phone ? THREE.UnsignedShortType : THREE.UnsignedIntType);
   depth.compareFunction = THREE.LessEqualCompare;
   depth.minFilter = depth.magFilter = THREE.LinearFilter;
   return new THREE.WebGLRenderTarget(size, size, {
@@ -46,6 +50,7 @@ export class SunShadow {
   private chunkMat: THREE.ShaderMaterial;
   /** leaves, plants, glass: light falls through their holes */
   private cutMat: THREE.ShaderMaterial;
+  private phone = false;
   private radius = 64;
   private entRadius = 24;
   /** build in progress: casters still to draw */
@@ -87,16 +92,17 @@ export class SunShadow {
   }
 
   /** 0 off, 1 low, 2 high. Returns true when shaders have to be rebuilt. */
-  setLevel(l: 0 | 1 | 2): boolean {
+  setLevel(l: 0 | 1 | 2, phone = false): boolean {
     if (l === this.level) return false;
     this.level = l;
+    this.phone = phone;
     this.freeMaps();
     if (l > 0) {
-      const size = l === 2 ? 2048 : 1024, es = l === 2 ? 1024 : 512;
-      this.radius = l === 2 ? 64 : 48;
-      this.entRadius = l === 2 ? 24 : 20;
-      this.maps = [makeMap(size), makeMap(size)];
-      this.ent = makeMap(es);
+      const size = l === 2 ? (phone ? 1536 : 2048) : 1024, es = l === 2 && !phone ? 1024 : 512;
+      this.radius = phone ? (l === 2 ? 48 : 36) : l === 2 ? 64 : 48;
+      this.entRadius = phone ? 14 : l === 2 ? 24 : 20;
+      this.maps = [makeMap(size, phone), makeMap(size, phone)];
+      this.ent = makeMap(es, phone);
       ENV.uShT.value.set(1 / size, 1 / es, 0, 0);
       bindShared(ENV.uShEnt, this.ent.depthTexture!);
     }
@@ -202,15 +208,15 @@ export class SunShadow {
     // --- terrain: start a redraw?
     const first = this.shownDir.lengthSq() === 0;
     if (!this.building) {
-      const far = Math.max(Math.abs(eye.x - this.center.x), Math.abs(eye.z - this.center.z), Math.abs(eye.y - this.center.y) * 0.5) > STRAY;
-      const turned = this.shownDir.angleTo(dir) > SUN_STEP;
+      const far = Math.max(Math.abs(eye.x - this.center.x), Math.abs(eye.z - this.center.z), Math.abs(eye.y - this.center.y) * 0.5) > (this.phone ? PHONE.stray : STRAY);
+      const turned = this.shownDir.angleTo(dir) > (this.phone ? PHONE.sunStep : SUN_STEP);
       if (first || far || turned || (this.stale && now > this.changedT)) this.begin(eye, dir);
     }
     if (this.building) {
       const spare = this.maps[1];
       gl.setRenderTarget(spare);
       if (this.queue.length === this.total) gl.clear(true, true, false);
-      const n = first ? this.queue.length : Math.min(this.queue.length, PER_FRAME);
+      const n = first ? this.queue.length : Math.min(this.queue.length, this.phone ? PHONE.perFrame : PER_FRAME);
       const batch = this.queue.splice(0, n);
       for (const c of batch) for (const m of c.meshes) { m.visible = true; this.lastDraws++; }
       if (batch.length) gl.render(this.terrain, this.cam);

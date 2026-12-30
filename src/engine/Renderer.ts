@@ -4,6 +4,7 @@
 // TerrainShader, WaterShader, SunShadow, LitPatch (creatures), Post.
 
 import * as THREE from 'three';
+import { Governor } from './Governor';
 import { ALPHA_TEST, Atlas, extrudeSpriteGeometry, shapedItemGeometry, hasShapedItemModel, BLOCK_SPRITE_ICONS } from './Textures';
 import type { ChunkMeshData, GeoArrays } from './Mesher';
 import { ChunkCuller, type SectionRange } from './ChunkCuller';
@@ -250,13 +251,19 @@ export class Renderer {
     // and headless test browsers keep the cheaper aliased path. The renderer is
     // rebuilt per world, so a changed setting applies from the next world.
     // (with Effects on, the smoothing happens in the effects' own target.)
-    const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    const coarse = this.phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     let ui: { fancy?: boolean; post?: boolean; shadows?: number } = {};
     try { ui = JSON.parse(localStorage.getItem('voxelcraft.ui') ?? '{}') ?? {}; } catch { /* default */ }
     const fancy = ui.fancy !== false, post = ui.post ?? !coarse, shadows = ui.shadows ?? (coarse ? 0 : 2);
     const msaa = fancy && !post && !coarse && !navigator.webdriver;
+    this.governor = this.newGovernor();
     patchLambert();
-    this.three = new THREE.WebGLRenderer({ antialias: msaa, powerPreference: 'high-performance' });
+    // (an opaque canvas: THREE would ask for a see-through one, which the page
+    // then has to blend over its background every frame)
+    const canvas = document.createElement('canvas');
+    const attrs: WebGLContextAttributes = { alpha: false, depth: true, stencil: false, antialias: msaa, powerPreference: 'high-performance' };
+    const context = canvas.getContext('webgl2', attrs) as WebGL2RenderingContext | null;
+    this.three = new THREE.WebGLRenderer({ canvas, ...(context ? { context } : {}), antialias: msaa, powerPreference: 'high-performance' });
     this.three.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.three.setSize(window.innerWidth, window.innerHeight);
     this.three.autoClear = false;
@@ -350,23 +357,35 @@ export class Renderer {
 
   // --- render resolution ------------------------------------------------------
   // Render Scale: a fixed fraction of the (2x-capped) device pixel ratio, or
-  // auto: the scale steps down while frames run slow and back up when there
-  // is headroom. A step that didn't make frames faster (CPU-bound, not fill-
-  // bound) is undone and auto stops lowering for a while, so a slow CPU never
-  // just blurs the picture for nothing.
+  // auto: the Governor finds what the device can hold.
   private scaleMode = 0; // 0 = auto, else a fixed fraction (1, 0.75, 0.5)
+  private held: number | null = null;
   private scale = 1;
-  private frameEma = 16;
-  private adaptT = 0;
-  private lastStep: { from: number; ms: number } | null = null;
-  private noDropT = 0;
+  private governor: Governor;
 
   /** 0 = auto, otherwise a fixed fraction of the device pixel ratio. */
   setRenderScale(mode: number): void {
     if (mode === this.scaleMode) return;
     this.scaleMode = mode;
-    this.applyScale(mode > 0 ? mode : 1);
-    this.lastStep = null;
+    this.rescale();
+  }
+  /** Keep to a scale whatever the setting says (null: as set). */
+  holdScale(s: number | null): void {
+    if (s === this.held) return;
+    this.held = s;
+    this.rescale();
+  }
+  private rescale(): void {
+    const s = this.held ?? (this.scaleMode > 0 ? this.scaleMode : this.governor.scale);
+    if (s !== this.scale) this.applyScale(s);
+  }
+  /** Drawing fewer pixels can't help any more: time to switch something off. */
+  get scaleSpent(): boolean { return this.held !== null || this.scaleMode !== 0 || this.governor.spent; }
+
+  /** Where the automatic resolution starts: a phone with effects on begins a
+   *  little lower and climbs, rather than stutter first. */
+  private newGovernor(): Governor {
+    return new Governor(!this.phone ? 1 : this.postOn || this.shadowLevel ? 0.8 : 0.9, this.phone ? 0.5 : 0.5);
   }
 
   /** Graphics: Fancy (water caustics + cloud reflections, underwater light,
@@ -381,27 +400,38 @@ export class Renderer {
   setEffects(shadows: 0 | 1 | 2, post: boolean): void {
     if (post && !Post.supported(this.three)) post = false;
     const first = !this.fxReady;
-    if (!first && shadows === this.shadowLevel && post === this.postOn) return;
+    const smooth = this.smooth;
+    if (!first && shadows === this.shadowLevel && post === this.postOn && smooth === this.smoothOn) return;
+    if (!first && shadows === this.shadowLevel && post === this.postOn) { this.smoothOn = smooth; if (this.post) this.post.smooth = smooth; return; }
+    this.smoothOn = smooth;
     this.fxReady = true;
     this.shadowLevel = shadows;
     this.postOn = post;
-    if (post) this.post ??= new Post(this.three); else this.post?.release();
-    if (this.shadows.setLevel(shadows)) for (const [key, list] of this.chunkMeshes) this.castChunk(key, list[0]);
+    if (post) { this.post ??= new Post(this.three, this.phone); this.post.smooth = smooth; } else this.post?.release();
+    if (this.shadows.setLevel(shadows, this.phone)) for (const [key, list] of this.chunkMeshes) this.castChunk(key, list[0]);
     const defs: Record<string, string> = {};
     if (shadows) defs.SHADOWS = String(shadows);
     if (post) defs.POST = '';
+    if (this.phone) defs.LITE = '';
     for (const m of [this.opaqueMat, this.solidMat, this.waterMat]) { m.defines = { ...defs }; m.needsUpdate = true; }
     this.opaqueMat.defines.NO_HOLES = '';
-    setLitDefines(shadows, post);
+    setLitDefines(shadows, post, this.phone);
     this.scene.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
       for (const x of Array.isArray(m) ? m : m ? [m] : []) if ((x as THREE.MeshLambertMaterial).isMeshLambertMaterial) x.needsUpdate = true;
     });
-    this.sky.setQuality(post || shadows > 0, post);
+    this.sky.setQuality(!this.phone && (post || shadows > 0), post);
     ENV.uLightP.value.z = post ? 1.05 : 0.15;
     if (post) this.post!.warm();
+    this.governor = this.newGovernor();
+    this.rescale();
   }
   private fxReady = false;
+  /** a touch device: the effects come in versions made for phone GPUs */
+  readonly phone: boolean;
+  /** smooth block edges in the effects' target */
+  smooth = true;
+  private smoothOn = true;
 
   /** Compile everything in the scene, plus `extra` (one of each kind of thing
    *  that can turn up later), so nothing has to be built mid-game. */
@@ -425,32 +455,12 @@ export class Renderer {
     this.sky.setPixelRatio(this.three.getPixelRatio());
   }
 
-  /** Feed the frame time (s) while in game; steers the auto scale. */
-  adaptResolution(dt: number): void {
-    if (this.scaleMode !== 0 || dt <= 0 || dt >= 0.1) return;
+  /** Feed a frame (ms, and its script time) while in game; steers the auto scale. */
+  adaptResolution(ms: number, busy: number, target: number): void {
+    if (this.scaleMode !== 0 || this.held !== null) return;
     // headless test browsers render in software: keep their output stable
     if (navigator.webdriver) return;
-    this.frameEma += (dt * 1000 - this.frameEma) * 0.05;
-    this.noDropT = Math.max(0, this.noDropT - dt);
-    if ((this.adaptT += dt) < 1.5) return;
-    this.adaptT = 0;
-    const ms = this.frameEma;
-    if (this.lastStep) {
-      // judge the last step down: no real gain means we're not fill-bound
-      const st = this.lastStep;
-      this.lastStep = null;
-      if (st.from > this.scale && ms > st.ms * 0.92) {
-        this.applyScale(st.from);
-        this.noDropT = 30;
-        return;
-      }
-    }
-    if (ms > 21 && this.scale > 0.5 && this.noDropT <= 0) {
-      this.lastStep = { from: this.scale, ms };
-      this.applyScale(Math.max(0.5, Math.round((this.scale - 0.1) * 100) / 100));
-    } else if (ms < 13 && this.scale < 1) {
-      this.applyScale(Math.min(1, Math.round((this.scale + 0.05) * 100) / 100));
-    }
+    if (this.governor.feed(ms, busy, target)) this.applyScale(this.governor.scale);
   }
 
   private onResize = (): void => {
@@ -1292,6 +1302,8 @@ export class Renderer {
     gl.info.reset();
     this.shadows.update(this.camera.position, this.creatures, m !== 'lava' && flat === 0);
     const target = this.postOn ? this.post!.begin() : null;
+    // (from the air nobody sees the water's far side; a phone needn't draw it)
+    this.waterBackMat.visible = !this.phone || m === 'water';
     this.culler.apply(this.camera);
     gl.setRenderTarget(target);
     gl.clear();

@@ -84,7 +84,7 @@ class Picture {
   }
 
   restore(): void {
-    if (this.can.smooth) this.r.smooth = this.smooth;
+    if (this.smooth !== undefined) this.r.smooth = this.smooth;
     this.r.holdScale?.(null);
   }
 }
