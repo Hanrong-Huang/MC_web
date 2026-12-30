@@ -312,7 +312,7 @@ export const house: Kind = {
         if (a.t > POUND - 0.4) a.face = a.yaw;
         a.heat = Math.max(a.heat, clamp01(a.t / POUND) * 0.55);
         let mk = marks.get(a);
-        if (!mk && a.t > 0.15) { mk = pk.mark(0, a.soles, 0, a.up, 2.8, POUND - 0.15) ?? undefined; if (mk) marks.set(a, mk); }
+        if (!mk && a.t > 0.15) { mk = pk.mark(0, a.soles, 0, a.up, 2.8, POUND - 0.15, true) ?? undefined; if (mk) marks.set(a, mk); }
         mk?.move(a.pos.x + fx * 2.1, a.soles, a.pos.z + fz * 2.1);
         if (a.t >= POUND) {
           const x = a.pos.x + fx * 2.1, z = a.pos.z + fz * 2.1;

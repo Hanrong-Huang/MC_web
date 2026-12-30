@@ -97,7 +97,7 @@ export class Court {
     const at: [number, number, number, number][] = [];
     for (let x = -5; x <= 5; x++) for (let z = -5; z <= 5; z++) { const d = Math.hypot(x, z) + ((x * 7 + z * 13) & 3) * 0.22; if (d < R) for (let k = 0; k < 9; k++) at.push([Math.floor(h.x) + x, up > 0 ? LOW - 1 - k : HIGH + k, Math.floor(h.z) + z, d]); }
     at.sort((a, b) => a[3] - b[3]);
-    this.todo = at.map(([x, y, z]) => [x, y, z]);
+    this.todo.push(...at.map(([x, y, z]): [number, number, number] => [x, y, z]));
     this.run.sfx('fall', { x: h.x, y: up > 0 ? LOW : HIGH, z: h.z, pitch: -4 });
     for (let i = 0; i < 3; i++) { const u = i * 2.09 + stage, s = i % 2 ? -1 : 1; this.run.actors.add(load, h.x + Math.cos(u) * 8, s > 0 ? LOW : HIGH, h.z + Math.sin(u) * 8, s as 1 | -1, u); }
   }
@@ -179,7 +179,7 @@ export class Court {
     for (const l of this.lamps.all) l.want = l.post ? 0.12 : 0;
     this.pack.clear();
     this.ray = new Ray(this.run, this.pack, this.signs, this.hall, this.hearts, this.pull, (n) => this.tear(n));
-    this.ray.begin(again); this.paid = 1;
+    { const stage = Math.min(2, this.bag().stage ?? 0); this.ray.begin(again, stage); this.paid = 1 + stage; }
     if (!again) this.run.host.save();
   }
 
@@ -205,6 +205,7 @@ export class Court {
         run.ui.title(m('Roofback Ray'), m('Its back is a roof. Its belly is soft.'));
       }
     }
+    if (ray.phase - 1 > (this.bag().stage ?? 0)) this.bag().stage = ray.phase - 1; // (another try begins there)
     if (ray.phase > this.paid) { this.paid = ray.phase; this.hearts(8); if (run.player.hunger < 14) run.player.hunger = 14; }
     // lamps gutter where it passes; they are bright when they are what counts
     const bell = ray.beat > 0;
@@ -220,7 +221,7 @@ export class Court {
     this.ray!.leave(); this.ray = null;
     this.state = 'won'; this.t = 0; this.gone = 0;
     this.mend();
-    this.bag().court = 2;
+    this.bag().court = 2; delete this.bag().stage;
     this.pack.clear();
     for (const w of this.walls) w.shut = false;
     for (let i = 0, n = particles.amount(120); i < n; i++) {

@@ -327,7 +327,7 @@ export class Clock extends Level {
     if ((run.host.renderer.camera.aspect < 1) !== this.wide) { this.shot = this.frame(); run.view.set(this.shot, 0.4); }
     const t = this.time, fight = this.fights.some((f) => f.state === 'on') || this.face.state === 'fight';
     this.asked = Math.max(0, this.asked - real);
-    const want = !p.dead && !run.show.on && run.host.playing() && (this.asked > 0 || run.host.input.held('ability') || run.ui.held);
+    const want = !p.dead && !run.show.on && run.host.playing() && (this.asked > 0 || run.host.input.held('ability') || run.ui.held || !!this.face.keeper?.helping);
     if (t.run(real, want, fight, real > 0 ? dt / real : 0)) { this.pack.turned(); if (this.high) this.face.turned(); }
     else if (this.held && !t.back && t.flow >= 0) { this.pack.released(); if (want) run.sfx('flipDud'); }
     this.held = t.back || (this.held && t.flow < 0); // (let go, it still runs back for a breath: they come to when it has stopped)

@@ -36,7 +36,9 @@ class Mark {
     this.group.renderOrder = 5;
     for (const c of this.group.children) c.renderOrder = 5;
   }
-  show(x: number, y: number, z: number, up: 1 | -1, r: number, dur: number): this {
+  /** `own`: the creature itself comes down there (red). Otherwise something it threw: blue, for that goes along when you turn over */
+  show(x: number, y: number, z: number, up: 1 | -1, r: number, dur: number, own: boolean): this {
+    (own ? [0xff3a14, 0xff2a08, 0xff4a1a] : [0x37b4ff, 0x1c86e8, 0x48bcff]).forEach((c, i) => this.mats[i].color.setHex(c));
     this.on = true; this.t = 0; this.dur = dur; this.up = up; this.r = r;
     this.move(x, y, z);
     return this;
@@ -133,9 +135,9 @@ export class Pack {
 
   // --- marks, shots, waves ------------------------------------------------------------------
 
-  mark(x: number, y: number, z: number, up: 1 | -1, r: number, dur: number): Mark | null {
+  mark(x: number, y: number, z: number, up: 1 | -1, r: number, dur: number, own = false): Mark | null {
     const m = this.marks.find((o) => !o.on);
-    return m ? m.show(x, y, z, up, r, dur) : null;
+    return m ? m.show(x, y, z, up, r, dur, own) : null;
   }
   unmark(m: Mark | null): void { if (m) m.on = false; }
 
@@ -169,7 +171,7 @@ export class Pack {
       if (!s.on || s.home || (Math.hypot(g.x - x, g.y - y, g.z - z) > r && !(s.t > s.dur * 0.45 && Math.hypot(s.tx - x, s.tz - z) < r))) continue;
       const b = s.by, on = b && !b.dead;
       s.home = true; s.x = g.x; s.y = g.y; s.z = g.z; s.tx = on ? b.pos.x : s.x; s.tz = on ? b.pos.z : s.z; s.ty = on ? b.soles : s.from > 0 ? 48 : 66;
-      s.up = s.from as 1 | -1; s.t = 0; s.dur = 0.62; s.mark.show(s.tx, s.ty, s.tz, s.up, 2.6, 0.62); n++;
+      s.up = s.from as 1 | -1; s.t = 0; s.dur = 0.62; s.mark.show(s.tx, s.ty, s.tz, s.up, 2.6, 0.62, false); n++;
       this.run.sfx('swish', { x: s.x, y: s.y, z: s.z, pitch: 6 });
     }
     return n;

@@ -93,7 +93,7 @@ export class Face {
     const again = !!this.bag().dial;
     this.bag().dial = 1; this.state = 'intro'; this.t = 0;
     this.run.sfx('bossGate'); this.pack.clear();
-    this.keeper = new Keeper(this.run, this.pack, this.signs, this.hearts); this.keeper.begin(again && !!this.bag().met);
+    this.keeper = new Keeper(this.run, this.pack, this.signs, this.hearts); this.keeper.begin(again && !!this.bag().met, Math.min(2, this.bag().stage ?? 0));
     if (!again) this.run.host.save();
   }
   private hold(): void { const p = this.run.player, r = Math.hypot(p.pos.x, p.pos.z), R = ARENA - 0.5; if (r > R) { p.pos.x *= R / r; p.pos.z *= R / r; } }
@@ -107,6 +107,7 @@ export class Face {
     if (this.state === 'intro') {
       if (k.phase > 0) { this.state = 'fight'; this.bag().met = 1; } else if (!this.named && k.t > k.entrance * 0.62) { this.named = true; run.sfx('roar', { x: 0, y: TOP, z: 0 }); run.ui.title(m('The Timekeeper'), m('Everything here runs back. He does not')); }
     }
+    if (k.phase - 1 > (this.bag().stage ?? 0)) this.bag().stage = k.phase - 1; // (another try begins there)
     if (k.spent) { this.state = 'spent'; this.t = 0; run.view.wide = 1; }
   }
 
@@ -116,7 +117,7 @@ export class Face {
     const c = this.keeper!.pos;
     for (let i = 0, n = particles.amount(90); i < n; i++) { const u = Math.random() * 6.28, r = 1 + Math.random() * 4; particles.add({ kind: P.DOT, x: c.x + Math.cos(u) * r, y: TOP + 0.5 + Math.random() * 3, z: c.z + Math.sin(u) * r, vx: -Math.cos(u) * r * 0.9, vy: Math.random() * 2, vz: -Math.sin(u) * r * 0.9, life: 1.1 + Math.random(), size: 0.35, grow: 0.05, r: 1, g: 0.76, b: 0.36, a: 0.9, add: true, lit: LIT.SELF, inT: 0.1, outT: 0.6 }); }
     this.floor = this.keeper!.arena; this.floor.part(false); this.keeper!.leave(); this.keeper = null;
-    this.state = 'won'; this.t = 0; this.going = 0; this.hand = 0; this.bag().dial = 2; this.pack.clear(); this.hearts(20);
+    this.state = 'won'; this.t = 0; this.going = 0; this.hand = 0; this.bag().dial = 2; delete this.bag().stage; this.pack.clear(); this.hearts(20);
   }
   private after(dt: number): void {
     this.floor?.update(dt, dt);

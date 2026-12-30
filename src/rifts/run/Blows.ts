@@ -23,7 +23,7 @@ export interface Warning {
   /** what helps, in a few words: said to whoever keeps being caught */
   hint?: Msg;
 }
-export interface Tell extends Warning { id: string; t: number; slow: boolean; hit: boolean }
+export interface Tell extends Warning { id: string; t: number; slow: boolean; hit: boolean; /** the place shows the answer this time */ shown?: boolean }
 
 /** caught this often running: the next one is shown slowly */
 const TWICE = 2;
@@ -34,13 +34,16 @@ export class Blows {
   readonly now: Tell[] = [];
   private caught = new Map<string, number>();
   private tricks = new Set<string>();
+  /** how often each was the end of you, and which have had their answer shown */
+  private ends = new Map<string, number>();
+  private taught = new Set<string>();
   /** blows shown slowly, and got out of afterwards (tests) */
   shown = 0; learnt = 0;
   constructor(private run: Run) {}
 
   /** It is about to strike. Says whether it is being shown slowly. */
   warn(id: string, w: Warning): boolean {
-    const slow = (this.caught.get(id) ?? 0) >= TWICE;
+    const slow = (this.caught.get(id) ?? 0) >= TWICE || this.stuck(id);
     const old = this.now.findIndex((t) => t.id === id && t.from === w.from);
     if (old >= 0) this.now.splice(old, 1);
     this.now.push({ ...w, id, t: 0, slow, hit: false });
@@ -55,6 +58,16 @@ export class Blows {
   /** It landed on the player. */
   hit(id: string): void { for (const t of this.now) if (t.id === id) t.hit = true; this.caught.set(id, (this.caught.get(id) ?? 0) + 1); }
 
+  /** It was the end of the player. From the second time on its warning is longer, until they get out of it. */
+  ended(id: string): void { this.ends.set(id, (this.ends.get(id) ?? 0) + 1); }
+  stuck(id: string): boolean { return (this.ends.get(id) ?? 0) >= TWICE; }
+  /** Said once for each blow somebody died of twice, right after its `warn`: now is the time for the place to show what helps. */
+  show(id: string): boolean {
+    if (!this.stuck(id) || this.taught.has(id)) return false;
+    this.taught.add(id); for (const t of this.now) if (t.id === id) t.shown = true;
+    return true;
+  }
+
   /** how fast time goes for everybody else */
   get pace(): number { return this.now.some((t) => t.slow && t.t < t.secs) ? SLOW : 1; }
 
@@ -65,7 +78,7 @@ export class Blows {
       t.t += dt;
       if ('pos' in t.from && t.from.dead) { this.now.splice(i, 1); continue; } // (nothing comes of it any more)
       if (t.t < t.secs + Math.max(0.9, t.lasts ?? 0)) continue;
-      if (!t.hit) { if (t.slow) this.learnt++; this.caught.delete(t.id); }
+      if (!t.hit && !t.shown) { if (t.slow) this.learnt++; this.caught.delete(t.id); this.ends.delete(t.id); }
       this.now.splice(i, 1);
     }
   }

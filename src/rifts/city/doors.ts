@@ -76,7 +76,7 @@ export const doors: Kind = {
         if (a.rest <= 0 && !p.dead && a.onGround && pk.busy() < 2) {
           if (a.n.away > 0.8 && run.flip.since > 0.8 && p.onGround) { // over there? then so am I
             pk.ground(V);
-            const mk = pk.mark(V.x, V.y, V.z, p.up, 3, AFTER + 1.05);
+            const mk = pk.mark(V.x, V.y, V.z, p.up, 3, AFTER + 1.05, true);
             if (mk) { marks.set(a, mk); a.n.tok = 1; a.enter('crouch'); pk.warn(a, AFTER + 1.05, -6, 'slab'); }
           } else if (same && d < 3.7) { a.n.tok = 1; a.enter('wind'); pk.warn(a, CLAP, -4); } else if (same && d > 5 && room(a, run, pk.pen, fx, fz, 5) >= 5) { a.n.tok = 1; a.enter('scrape'); pk.warn(a, RUSH, -8); }
         }
