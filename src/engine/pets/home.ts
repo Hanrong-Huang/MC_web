@@ -35,6 +35,7 @@ export class Home {
   private t = 0;
   /** who has this morning's present */
   private giver: Pet | null = null;
+  private missing = 0;
   constructor(private h: PetHost, private pets: Pets) {}
 
   private far(s: Spot): number { const p = this.h.player; return p ? hypot(p.pos.x - s.x - 0.5, p.pos.z - s.z - 0.5) : Infinity; }
@@ -54,7 +55,7 @@ export class Home {
   door(p: Pet): { x: number; y: number; z: number } | null {
     const s = p.home!, w = this.h.world;
     if (!this.h.keeper.ready(s.x, s.z)) return null;
-    if (w.getBlock(s.x, s.y, s.z) !== PET_BED) { this.gone(p); return null; }
+    if (w.getBlock(s.x, s.y, s.z) !== PET_BED) return null;
     const at = this.place(s, this.number(p));
     return at && this.pets.floats(this.pets.form(p).kind!) ? { ...at, y: at.y + 0.6 } : at;
   }
@@ -74,14 +75,17 @@ export class Home {
     if ((this.t += dt) < 0.5) return;
     const step = this.t, w = this.h.world, dim = w.dimension as string;
     this.t = 0;
-    let near = Infinity, any = false;
+    let near = Infinity, any = false, lost: Pet | null = null;
     for (const p of this.pets.list) {
       const s = p.home;
       if (!s || s.dim !== dim) continue;
       any = true;
       near = min(near, this.far(s));
-      if (near < SEEN && this.h.keeper.ready(s.x, s.z) && w.getBlock(s.x, s.y, s.z) !== PET_BED) { this.gone(p); return; }
+      if (near < SEEN && this.h.keeper.ready(s.x, s.z) && w.getBlock(s.x, s.y, s.z) !== PET_BED) lost = p;
     }
+    // (missing for a few seconds, not just while a chunk settles)
+    this.missing = lost ? this.missing + step : 0;
+    if (lost && this.missing > 3) { this.gone(lost); this.missing = 2.5; return; }
     if (!any || near > 20) { this.away += step; return; }
     if (near > 11) return;
     if (this.away > 45) this.greet = 7;

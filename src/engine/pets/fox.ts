@@ -117,7 +117,7 @@ export class Fox {
     // while it hangs there, they see somebody who isn't in reach: you as you were, untouchable
     this.ghost = Object.create(p, { pos: { value: { ...p.pos } }, mode: { value: 'creative' }, damage: { value: () => false }, applyKnockback: { value: () => undefined } }) as Player;
     for (const o of this.h.mobList) if (o.state === 'chase' && !o.tamed && !o.foe) { o.state = 'wander'; o.stateTime = 3; o.angryT = 0; }
-    for (let i = 0; i < 26; i++) this.puff(p, 2.6);
+    for (let i = 0; i < 44; i++) this.puff(p, 2.6);
     this.h.audio.play('fizz', 0.7);
     this.h.audio.mobSound('ash_fox', 0.9, 'hurt');
     this.h.onToast?.(m('{mob} hides you in its smoke.', { mob: this.pets.nameOf(e.pet!) }));
@@ -126,9 +126,9 @@ export class Fox {
   hides(): Player | null { return this.cloudT > 0 ? this.ghost : null; }
 
   private puff(p: { pos: { x: number; y: number; z: number } }, r: number): void {
-    const a = random() * 6.28, d = r * (0.42 + 0.58 * sqrt(random())), c = 0.34 + random() * 0.2; // (round you rather than in your eyes)
+    const a = random() * 6.28, d = r * (0.42 + 0.58 * sqrt(random())), c = 0.17 + random() * 0.17; // (round you rather than in your eyes)
     particles.add({ kind: P.PUFF, x: p.pos.x + cos(a) * d, y: p.pos.y + 0.2 + random() * 1.5, z: p.pos.z + sin(a) * d, vx: (random() - 0.5) * 0.5, vy: 0.1 + random() * 0.25, vz: (random() - 0.5) * 0.5,
-      life: 1.4 + random() * 1.2, size: 0.9, grow: 1.9, r: c, g: c * 0.94, b: c * 0.96, a: 0.7, lit: LIT.WORLD, drag: 0.8, spin: random() - 0.5, inT: 0.12, outT: 1 });
+      life: 1.4 + random() * 1.2, size: 0.9, grow: 1.9, r: c, g: c * 0.94, b: c * 0.96, a: 0.95, lit: LIT.WORLD, drag: 0.8, spin: random() - 0.5, inT: 0.12, outT: 1 });
   }
 
   // --- at heel -----------------------------------------------------------------------------------------------
