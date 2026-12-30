@@ -103,7 +103,7 @@ const fired = await page.evaluate(async (SCAPE) => {
   // stingers + the combat layer
   a.lastAt.clear();
   out.stingers = ['village', 'peak', 'cave', 'sunrise', 'nightfall', 'nether', 'discover', 'eastern', 'crystal', 'frost', 'sea', 'survived', 'death'].map((k) => { a.lastAt.delete('sting'); return a.playStinger(k, 0); });
-  a.setRain('thunder', 0.9); a.setUnderwater(true); a.weatherLoop('snow', 0.8, true);
+  a.setRain('thunder', 0.9); a.setUnderwater(true); a.setSnow(0.8);
   for (const env of ['day', 'night', 'cave', 'nether']) {
     for (let i = 0; i < 8; i++) { a.atmosphereT = 0; a.ambientTick(0.016, env, 'plains'); }
   }

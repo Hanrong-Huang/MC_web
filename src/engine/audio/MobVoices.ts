@@ -15,7 +15,7 @@ export abstract class MobVoices extends Critters {
   mobSound(kind: string, vol: number, variant: MobVoice = 'idle', pan = 0): void {
     if (!this.ctx || vol <= 0.02) return;
     if (!this.gate(`mob:${kind}:${variant}`, variant === 'idle' ? 0.25 : 0.08)) return;
-    const e = this.open('sfx', vol, { pan });
+    const e = this.open('mob', vol, { pan });
     if (!e) return;
     const hurt = variant === 'hurt';
     const death = variant === 'death';

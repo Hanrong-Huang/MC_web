@@ -6,12 +6,14 @@
 // filters. The chain disconnects itself when its last source ends, and each
 // bus has a voice cap so a TNT chain or a mob crowd can't swamp the CPU.
 
-export type Pool = 'sfx' | 'amb' | 'music';
+/** effects, creatures, ambience, interface, music: a bus and a voice cap each */
+export type Pool = 'sfx' | 'mob' | 'amb' | 'ui' | 'music';
 /** One live sound: an output gain, its helper nodes, and a count of running sources. */
 export interface Ev { t: number; out: GainNode; nodes: AudioNode[]; live: number; pool: Pool; srcs: AudioScheduledSourceNode[]; to: AudioNode; until: number; done?: boolean }
 
 
-const CAP: Record<Pool, number> = { sfx: 36, amb: 20, music: 80 };
+const CAP: Record<Pool, number> = { sfx: 34, mob: 14, amb: 20, ui: 10, music: 72 };
+const LEAN: Record<Pool, number> = { sfx: 20, mob: 8, amb: 14, ui: 8, music: 40 }; // phones
 
 export const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 export const rand = (a: number, b: number): number => a + Math.random() * (b - a);
@@ -48,14 +50,16 @@ export interface VoxOpt {
 export abstract class Synth {
   protected ctx: BaseAudioContext | null = null;
   protected sfx: GainNode | null = null;
+  protected mob: GainNode | null = null;
   protected amb: GainNode | null = null;
+  protected ui_: GainNode | null = null;
   protected musicBus: GainNode | null = null;
-  protected musicDuck: GainNode | null = null;
+  protected lean = false;        // a phone: fewer voices
   protected white: AudioBuffer | null = null;
   protected pink: AudioBuffer | null = null;
   protected brown: AudioBuffer | null = null;
-  protected live: Record<Pool, number> = { sfx: 0, amb: 0, music: 0 };
-  protected livePeak: Record<Pool, number> = { sfx: 0, amb: 0, music: 0 };
+  protected live: Record<Pool, number> = { sfx: 0, mob: 0, amb: 0, ui: 0, music: 0 };
+  protected livePeak: Record<Pool, number> = { sfx: 0, mob: 0, amb: 0, ui: 0, music: 0 };
   protected lastAt = new Map<string, number>();
   protected level = 1;           // loudness of the effect being built (scales ducking)
 
@@ -93,32 +97,6 @@ export abstract class Synth {
     return ctx.createPeriodicWave(real, imag);
   }
 
-  /** Procedural reverb impulse: pre-delay, a few early reflections, then a
-   *  decorrelated stereo tail whose highs die away faster than its lows. */
-  protected makeImpulse(dur: number, decay: number): AudioBuffer {
-    const ctx = this.ctx!;
-    const sr = ctx.sampleRate;
-    const len = Math.floor(sr * dur);
-    const buf = ctx.createBuffer(2, len, sr);
-    const pre = Math.floor(sr * 0.018);
-    for (let ch = 0; ch < 2; ch++) {
-      const d = buf.getChannelData(ch);
-      let lp = 0;
-      for (let i = pre; i < len; i++) {
-        const x = i / len;
-        const k = 0.75 - 0.68 * x; // lowpass coefficient: bright start, dark tail
-        lp += (Math.random() * 2 - 1 - lp) * k;
-        d[i] = lp * Math.pow(1 - x, decay);
-      }
-      for (let r = 0; r < 7; r++) {
-        const at = pre + Math.floor(sr * (0.006 + Math.random() * 0.07));
-        if (at < len) d[at] += (Math.random() < 0.5 ? -1 : 1) * (0.7 - r * 0.07);
-      }
-    }
-    return buf;
-  }
-
-
   // ==========================================================================
   // event plumbing
   // ==========================================================================
@@ -127,9 +105,10 @@ export abstract class Synth {
    *  the extra sound is simply skipped. `at` is an absolute context time. */
   protected open(pool: Pool, vol: number, o: { pan?: number; at?: number; to?: AudioNode; lp?: number } = {}): Ev | null {
     const ctx = this.ctx;
-    const bus = o.to ?? (pool === 'sfx' ? this.sfx : pool === 'amb' ? this.amb : this.musicBus);
+    const bus = o.to ?? (pool === 'sfx' ? this.sfx : pool === 'mob' ? this.mob : pool === 'amb' ? this.amb : pool === 'ui' ? this.ui_ : this.musicBus);
     if (!ctx || !bus || vol <= 0.0003) return null;
-    if (this.live[pool] >= CAP[pool]) { this.sweep(ctx.currentTime); if (this.live[pool] >= CAP[pool]) return null; }
+    const cap = (this.lean ? LEAN : CAP)[pool];
+    if (this.live[pool] >= cap) { this.sweep(ctx.currentTime); if (this.live[pool] >= cap) return null; }
     const out = ctx.createGain();
     out.gain.value = vol;
     const e: Ev = { t: o.at ?? ctx.currentTime + 0.005, out, nodes: [], live: 0, pool, srcs: [], to: bus, until: 0 };
@@ -215,17 +194,7 @@ export abstract class Synth {
   }
 
   /** Temporarily lower the music under a loud event, then recover smoothly. */
-  protected duck(depth: number, hold: number, release = 1.8): void {
-    const g = this.musicDuck?.gain;
-    if (!g || !this.ctx) return;
-    const t = this.ctx.currentTime;
-    const target = Math.min(g.value, 1 - depth);
-    g.cancelScheduledValues(t);
-    g.setValueAtTime(g.value, t);
-    g.linearRampToValueAtTime(target, t + 0.05);
-    g.setValueAtTime(target, t + 0.05 + hold);
-    g.linearRampToValueAtTime(1, t + 0.05 + hold + release);
-  }
+  protected abstract duck(depth: number, hold: number, release?: number): void;
 
   // ==========================================================================
   // synthesis primitives

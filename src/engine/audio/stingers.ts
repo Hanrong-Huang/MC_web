@@ -25,11 +25,11 @@ export function stinger(kind: StingerKind, seed: number, tonic?: number): Compos
       break;
     case 'peak':
       chord('strings', LYD, [0, 4, 7, 9], 0.34, 5.5, 0, 0);
-      n(0, 'bass', k - 12, 0.4, 5);
+      n(0, 'bass', k - 12, 0.4, 5); n(0, 'swell', 60, 0.1, 6); n(0.4, 'horn', k, 0.26, 1.2, 0.2); n(1.6, 'horn', deg(LYD, 4), 0.3, 3.4, 0.2);
       [[2, 1], [4, 1.6], [7, 2.2], [10, 3.1]].forEach(([d, t], i) => n(t, 'bell', deg(LYD, d) + 12, 0.16, 4, (i - 1.5) * 0.35));
       break;
     case 'cave':
-      n(0, 'cello', k - 12, 0.4, 3.4); n(0.3, 'air', k, 0.3, 5); n(0.3, 'air', deg(MIN, 1) + 12, 0.14, 5);
+      n(0, 'cello', k - 12, 0.36, 3.4); n(0, 'basses', k - 24, 0.26, 4.5); n(0.2, 'gong', k, 0.1, 6, 0.3); n(0.3, 'air', k, 0.3, 5); n(0.3, 'air', deg(MIN, 1) + 12, 0.14, 5);
       n(1.6, 'bowl', deg(MIN, 4), 0.28, 8, -0.4); n(2.9, 'felt', deg(MIN, 9), 0.26, 5, 0.4);
       break;
     case 'sunrise':
@@ -44,7 +44,7 @@ export function stinger(kind: StingerKind, seed: number, tonic?: number): Compos
       chord('pad', MIN, [0, 2, 4], 0.36, 6, 0, 0); n(0, 'cello', k - 12, 0.28, 4.5);
       break;
     case 'nether':
-      n(0, 'drone', k - 24, 0.6, 7); n(0.5, 'cello', k - 11, 0.4, 3.4); n(0.2, 'choir', k, 0.26, 5); n(0.2, 'choir', k + 1 + 12, 0.12, 5); n(2.6, 'bell', k + 18, 0.13, 4, 0.4);
+      n(0, 'basses', k - 24, 0.4, 5); n(0, 'gong', k, 0.24, 7); n(0, 'bdrum', 36, 0.5, 2); n(0.5, 'cello', k - 11, 0.4, 3.4); n(0.2, 'choir', k, 0.26, 5); n(0.2, 'choir', k + 1 + 12, 0.12, 5); n(2.6, 'bell', k + 18, 0.13, 4, 0.4);
       break;
     case 'eastern':
       [0, 1, 2, 3, 4, 5, 6, 7].forEach((d, i) => n(Math.pow(i / 8, 0.8) * 1, 'guzheng', deg(PENT, d), 0.2 + i * 0.022, 2.6, -0.4 + i * 0.1));
@@ -88,7 +88,7 @@ export function stinger(kind: StingerKind, seed: number, tonic?: number): Compos
   notes.sort((a, b) => a.t - b.t);
   const len = notes.reduce((m, x) => Math.max(m, x.t + Math.min(x.d, 4)), 0);
   const dark = kind === 'nightfall' || kind === 'cave' || kind === 'death' || kind === 'nether';
-  return { id: `sting:${kind}`, name: `stinger:${kind}`, notes, len, beat: 0.42, tonic: 48 + mod12(k), minor: dark, gain: 1, bars: [] };
+  return { id: `sting:${kind}`, name: `stinger:${kind}`, notes, len, beat: 0.42, bar: 1.7, tonic: 48 + mod12(k), minor: dark, coll: mod12(k + (dark ? 3 : 0)), gain: 1, bars: [] };
 }
 
 /** A few notes for the long silences between pieces: a scrap of a tune half
@@ -110,5 +110,5 @@ export function fragment(dark: boolean, seed: number, voices: readonly Inst[]): 
     notes.push({ t: t + r() * 0.03, i, m: deg(d + (root ? root - (root === 5 ? 7 : 0) : 0)) + 12, v: 0.32 - j * 0.02, d: 3.2, p: -0.3 + j * 0.15 });
     t += beat * (quick ? 0.5 : 1);
   });
-  return { id: 'fragment', name: 'fragment', notes, len: t + beat * 4, beat, tonic: 48 + mod12(k), minor: dark, gain: 1, bars: [] };
+  return { id: 'fragment', name: 'fragment', notes, len: t + beat * 4, beat, bar: beat * 4, tonic: 48 + mod12(k), minor: dark, coll: mod12(k + (dark ? 3 : 0)), gain: 1, bars: [] };
 }

@@ -10,12 +10,18 @@ import type { Harmony, Rng, Tone } from './theory';
 export type Inst = 'piano' | 'felt' | 'epiano' | 'bell' | 'celesta' | 'pad' | 'bass' | 'drone'
   | 'harp' | 'musicbox' | 'flute' | 'ocarina' | 'strings' | 'cello' | 'tom'
   | 'guzheng' | 'xiao' | 'dizi' | 'fiddle' | 'pizz' | 'air'          // made from the harp, flute, violin and cello samples
-  | 'kalimba' | 'glass' | 'choir' | 'bowl' | 'horn' | 'shaker' | 'block' | 'frame';
+  | 'kalimba' | 'glass' | 'choir' | 'bowl' | 'horn' | 'shaker' | 'block' | 'frame'
+  | 'clarinet' | 'oboe' | 'celli' | 'basses' | 'spic' | 'trem'           // the orchestra: full celli, contrabasses, short bows, tremolo
+  | 'timp' | 'roll' | 'bdrum' | 'gong' | 'swell' | 'bowed';               // timpani (and a roll), bass drum, tam-tam, cymbal swell, bowed cymbal
+
+/** What a note is for, so the desk can thin a piece out or fill it up while it
+ *  plays: 0 the bed (pads, bass), 1 motion (broken chords), 2 the tune, 3 colour. */
+export type Layer = 0 | 1 | 2 | 3;
 
 /** One scheduled note: time (s from piece start), instrument, MIDI pitch,
  *  velocity 0..1, hold time (s), optional stereo pan, optional slide (the
- *  pitch starts this many semitones off and glides in). */
-export interface MNote { t: number; i: Inst; m: number; v: number; d: number; p?: number; s?: number }
+ *  pitch starts this many semitones off and glides in), and its layer. */
+export interface MNote { t: number; i: Inst; m: number; v: number; d: number; p?: number; s?: number; l?: Layer }
 
 export interface Composition {
   id: string;
@@ -23,11 +29,26 @@ export interface Composition {
   notes: MNote[];
   len: number;     // seconds until the last note starts ringing out
   beat: number;    // seconds per beat (the delay line is synced to it)
+  bar: number;     // seconds per bar
   tonic: number;   // MIDI tonic (octave 3): stingers and the combat layer play in key
   minor: boolean;  // the piece's third is flat
+  coll: number;    // its seven notes, named by the major scale they make (pitch class)
   gain: number;    // level trim, measured so every piece sits equally loud
   /** bar lines (s) with the chord sounding there, for the score checks */
   bars: { t: number; d: number; pcs: number[]; sym: string }[];
+}
+
+/** Steps apart on the circle of fifths: how many notes two scales don't share. */
+export function fifths(a: number, b: number): number {
+  const d = mod12((b - a) * 7);
+  return Math.min(d, 12 - d);
+}
+/** Out of some transpositions, the one whose notes sit closest to another
+ *  piece's (`near` = its `coll`), so one can follow the other without a jolt. */
+export function closest(options: readonly number[], coll: (k: number) => number, near: number): number {
+  let best = options[0], cost = 1e9;
+  options.forEach((k, i) => { const c = fifths(coll(k), near) + i * 0.01; if (c < cost) { cost = c; best = k; } });
+  return best;
 }
 
 /** A written section: chords plus any number of named lines. */
@@ -73,7 +94,7 @@ export interface Desk {
   harm: Harmony[];          // chords of this pass (beats relative to the pass)
   line(name: string): Tone[]; // a tune of this pass (beats relative to the pass)
   mem: Map<string, number[]>; // last voicing per part, so harmony connects across passes
-  put(b: number, i: Inst, m: number, v: number, d: number, o?: { p?: number; s?: number; loose?: number; top?: boolean }): void;
+  put(b: number, i: Inst, m: number, v: number, d: number, o?: { p?: number; s?: number; loose?: number; top?: boolean; l?: Layer }): void;
 }
 export type Part = (d: Desk) => void;
 
@@ -85,7 +106,7 @@ function parsed(sec: Section, meter: number): { ch: Harmony[]; lines: Map<string
   return c as { ch: Harmony[]; lines: Map<string, Tone[]> };
 }
 
-const SUSTAINED = new Set<Inst>(['flute', 'ocarina', 'strings', 'cello', 'xiao', 'dizi', 'fiddle', 'horn', 'choir', 'pad', 'air', 'glass']);
+const SUSTAINED = new Set<Inst>(['clarinet', 'oboe', 'celli', 'basses', 'trem', 'flute', 'ocarina', 'strings', 'cello', 'xiao', 'dizi', 'fiddle', 'horn', 'choir', 'pad', 'air', 'glass']);
 const sustained = (i: Inst): boolean => SUSTAINED.has(i);
 /** nearest octave of a pitch class to a target */
 const near = (pc: number, to: number): number => to + ((mod12(pc - to) + 5) % 12) - 5;
@@ -94,7 +115,7 @@ const near = (pc: number, to: number): number => to + ((mod12(pc - to) + 5) % 12
  *  measured per instrument (a struck note fades, a blown one doesn't). */
 const FRONT: Partial<Record<Inst, number>> = {
   piano: 1.6, felt: 1.45, epiano: 1.15, celesta: 1.3, musicbox: 1.35, guzheng: 1.75, harp: 1.5, fiddle: 1.9, cello: 1.2,
-  xiao: 0.85, horn: 0.78, flute: 0.92, ocarina: 0.88,
+  clarinet: 0.95, oboe: 0.85, celli: 0.9, xiao: 0.85, horn: 0.78, flute: 0.92, ocarina: 0.88,
 };
 
 // ---- parts -------------------------------------------------------------------
@@ -117,19 +138,19 @@ export const lead = (i: Inst, v: number, o: LeadOpt = {}): Part => (d) => {
     // struck strings ring on, but a neighbour's step damps them, as a hand would
     const step = !!next && gap < t.d + 0.01 && Math.abs(next.m - t.m) <= 2;
     const len = sustained(i) ? t.d * (gap > t.d + 0.1 ? 0.95 : 1.01) : step && o.ring === undefined ? t.d + 0.12 : t.d * 1.3 + (o.ring ?? 0.6);
-    d.put(d.b0 + t.b, i, m, vv, len, { p: o.p ?? (i === 'piano' || i === 'felt' ? -0.2 : 0), s: t.slide ? -2 : undefined, loose: 0.6, top: true });
+    d.put(d.b0 + t.b, i, m, vv, len, { p: o.p ?? (i === 'piano' || i === 'felt' ? -0.2 : 0), s: t.slide ? -2 : undefined, loose: 0.6, top: true, l: 2 });
     if (o.harm && t.d >= 1) {
       const h = chordAt(d.harm, t.b);
       let best = 0;
       for (let x = 3; x <= 9; x++) if (h.pcs.includes(mod12(t.m - x))) { best = x; if (x !== 5) break; }
-      if (best) d.put(d.b0 + t.b, o.harm, m - best, (vv / (FRONT[i] ?? 1)) * (o.hv ?? 0.55) * (FRONT[o.harm] ?? 1), len, { p: (o.p ?? 0) - 0.25 });
+      if (best) d.put(d.b0 + t.b, o.harm, m - best, (vv / (FRONT[i] ?? 1)) * (o.hv ?? 0.55) * (FRONT[o.harm] ?? 1), len, { p: (o.p ?? 0) - 0.25, l: 2 });
     }
     // answer a phrase end (a long note, or one followed by a rest) from afar
     if (o.echo && (t.d >= 2.5 || gap > t.d + 0.9) && t.b > d.meter) {
       const h = chordAt(d.harm, t.b + Math.min(1, t.d / 2));
       const up = h.pcs.map((pc) => near(pc, t.m + 12)).sort((a, b) => a - b);
       const q = [up[up.length - 1], up[Math.max(0, up.length - 2)]];
-      q.forEach((mm, j) => d.put(d.b0 + t.b + Math.min(t.d, 3) * 0.5 + j * 0.5, o.echo!, mm + d.key, (v / (FRONT[i] ?? 1)) * (0.42 - j * 0.1), 2.5, { p: 0.4 - j * 0.7 }));
+      q.forEach((mm, j) => d.put(d.b0 + t.b + Math.min(t.d, 3) * 0.5 + j * 0.5, o.echo!, mm + d.key, (v / (FRONT[i] ?? 1)) * (0.42 - j * 0.1), 2.5, { p: 0.4 - j * 0.7, l: 3 }));
     }
   });
 };
@@ -175,7 +196,7 @@ export const arp = (i: Inst, pat: string, span: number, v: number, o: ArpOpt = {
       const m = x === 0 ? low : vo[(x - 1) % n] + 12 * Math.floor((x - 1) / n);
       const at = k * step;
       const accent = x === 0 ? (o.v0 ?? 1.3) : k % 2 ? 0.86 : 1;
-      d.put(d.b0 + h.b + at, i, m, v * accent, Math.max(step, h.d - at) + (o.ring ?? 0.4), { p: ((k % steps.length) / steps.length - 0.5) * (o.spread ?? 0.5) });
+      d.put(d.b0 + h.b + at, i, m, v * accent, Math.max(step, h.d - at) + (o.ring ?? 0.4), { p: ((k % steps.length) / steps.length - 0.5) * (o.spread ?? 0.5), l: 1 });
     }
   }
 };
@@ -208,7 +229,7 @@ export const block = (i: Inst, beats: number[], v: number, o: { n?: number; c?: 
       beats.forEach((bt, k) => {
         const b = bar + bt;
         if (b < h.b - 1e-6 || b >= h.b + h.d - 1e-6) return;
-        vo.forEach((m, j) => d.put(d.b0 + b + j * (o.roll ?? 0.03), i, m, v * (k ? 0.85 : 1), o.len ?? h.b + h.d - b, { p: (j - n / 2) * 0.12 }));
+        vo.forEach((m, j) => d.put(d.b0 + b + j * (o.roll ?? 0.03), i, m, v * (k ? 0.85 : 1), o.len ?? h.b + h.d - b, { p: (j - n / 2) * 0.12, l: 1 }));
       });
     }
   }
@@ -257,8 +278,19 @@ export const beat = (i: Inst, m: number, pat: string, v: number, p = 0): Part =>
     [...pat].forEach((c, k) => {
       if (c === '.') return;
       if (c === 'o' && d.r() < 0.12) return;
-      d.put(d.b0 + b + k * slot, i, m, v * (c === 'x' ? 1 : 0.55), 0.4, { p });
+      d.put(d.b0 + b + k * slot, i, m, v * (c === 'x' ? 1 : 0.55), 0.4, { p, l: 3 });
     });
+  }
+};
+
+/** Something struck or swelling at given beats of the pass (negative = before
+ *  it): a gong, a cymbal, a timpani roll into the next section. Without a pitch
+ *  it speaks at the bass note of the moment. */
+export const strike = (i: Inst, beats: number[], v: number, d = 4, m = 0, p = 0): Part => (d2) => {
+  for (const b of beats) {
+    let pitch = m;
+    if (!pitch) { const h = chordAt(d2.harm, Math.max(0, b)); pitch = near(h.root, 50 - d2.key) + d2.key; }
+    d2.put(Math.max(0, d2.b0 + b), i, pitch, v, d, { p, l: 3 });
   }
 };
 
@@ -267,7 +299,7 @@ export const glints = (i: Inst, v: number, chance: number, c = 84): Part => (d) 
   for (const h of d.harm) for (let b = 0; b < h.d; b++) {
     if (d.r() > chance) continue;
     const pc = h.pcs[(d.r() * h.pcs.length) | 0];
-    d.put(d.b0 + h.b + b + (d.r() < 0.4 ? 0.5 : 0), i, near(pc, c - d.key) + d.key, v * (0.7 + d.r() * 0.5), 3, { p: d.r() * 1.2 - 0.6 });
+    d.put(d.b0 + h.b + b + (d.r() < 0.4 ? 0.5 : 0), i, near(pc, c - d.key) + d.key, v * (0.7 + d.r() * 0.5), 3, { p: d.r() * 1.2 - 0.6, l: 3 });
   }
 };
 
@@ -281,7 +313,7 @@ export const sweep = (i: Inst, v: number, bars: number[], down = false, lo = 55,
     const n = seq.length;
     seq.forEach((m, k) => {
       const x = k / n;
-      d.put(d.b0 + bar * d.meter - (down ? 0 : 1.1) + 1.05 * Math.pow(x, 0.8), i, m + d.key, v * (0.45 + 0.55 * (down ? 1 - x : x)), 2.5, { p: (x - 0.5) * 0.9, loose: 0.3 });
+      d.put(d.b0 + bar * d.meter - (down ? 0 : 1.1) + 1.05 * Math.pow(x, 0.8), i, m + d.key, v * (0.45 + 0.55 * (down ? 1 - x : x)), 2.5, { p: (x - 0.5) * 0.9, loose: 0.3, l: 1 });
     });
   }
 };
@@ -299,10 +331,12 @@ export const close = (i: Inst, sym: string, v: number, o: { top?: Inst; n?: numb
 // ---- performance -------------------------------------------------------------
 
 /** Play a written piece through. Same seed, same performance. */
-export function perform(def: PieceDef, seed: number, opts: { slow?: number; soft?: number; keyShift?: number } = {}): Composition {
+export function perform(def: PieceDef, seed: number, opts: { slow?: number; soft?: number; near?: number } = {}): Composition {
   const r = rng(seed);
   const meter = def.meter ?? 4;
-  const key = def.keys[(r() * def.keys.length) | 0] + (opts.keyShift ?? 0);
+  // following another piece, it is transposed to share as many notes as it can
+  let key = def.keys[(r() * def.keys.length) | 0];
+  if (opts.near !== undefined) key = closest([key, ...def.keys.filter((k) => k !== key), ...def.keys.flatMap((k) => [k - 1, k + 1, k - 2, k + 2])], mod12, opts.near);
   const steps = def.form(r);
   const beatSec = 60 / (def.bpm * (opts.slow ?? 1) * (0.98 + r() * 0.04));
 
@@ -310,7 +344,7 @@ export function perform(def: PieceDef, seed: number, opts: { slow?: number; soft
   const Q = 4;
   const at: number[] = [0];
   const bars: Composition['bars'] = [];
-  interface Raw { b: number; d: number; i: Inst; m: number; v: number; p?: number; s?: number; loose: number; top: boolean }
+  interface Raw { b: number; d: number; i: Inst; m: number; v: number; p?: number; s?: number; loose: number; top: boolean; l: Layer }
   const raw: Raw[] = [];
   const mem = new Map<string, number[]>();
   const gauss = (): number => (r() + r() + r() - 1.5) / 1.5;
@@ -345,7 +379,7 @@ export function perform(def: PieceDef, seed: number, opts: { slow?: number; soft
       put: (b, i, m, v, d, o = {}) => {
         const phrase = ((b - b0) % (meter * 4)) / (meter * 4);
         const arc = 0.93 + 0.12 * Math.sin(Math.PI * Math.min(1, Math.max(0, phrase * 1.1)));
-        raw.push({ b, d, i, m, v: v * dyn * arc * (1 + 0.07 * gauss()), p: o.p, s: o.s, loose: o.loose ?? 1, top: !!o.top });
+        raw.push({ b, d, i, m, v: v * dyn * arc * (1 + 0.07 * gauss()), p: o.p, s: o.s, loose: o.loose ?? 1, top: !!o.top, l: o.l ?? 0 });
       },
     };
     for (const part of st.parts) part(desk);
@@ -369,7 +403,7 @@ export function perform(def: PieceDef, seed: number, opts: { slow?: number; soft
     if (gap !== 1 && !(gap === 2 && m < 52 && other.m < 52)) return false;
     return Math.min(endOf(n), endOf(other)) - Math.max(n.b, other.b) > 0.6;
   };
-  const DRY = new Set<Inst>(['shaker', 'block', 'frame', 'tom', 'drone', 'bowl', 'bass']);
+  const DRY = new Set<Inst>(['shaker', 'block', 'frame', 'tom', 'drone', 'bowl', 'bass', 'timp', 'roll', 'bdrum', 'gong', 'swell', 'bowed']);
   const kept: Raw[] = [];
   let bi = 0;
   for (let k = 0; k < raw.length; k++) {
@@ -392,12 +426,12 @@ export function perform(def: PieceDef, seed: number, opts: { slow?: number; soft
   }
   const notes: MNote[] = kept.map((n) => {
     const t = Math.max(0, sec(n.b) + 0.014 * n.loose * gauss());
-    return { t, i: n.i, m: n.m, v: Math.max(0.02, Math.min(1, n.v * (opts.soft ?? 1))), d: Math.max(0.05, sec(n.b + n.d) - sec(n.b)), p: n.p, s: n.s };
+    return { t, i: n.i, m: n.m, v: Math.max(0.02, Math.min(1, n.v * (opts.soft ?? 1))), d: Math.max(0.05, sec(n.b + n.d) - sec(n.b)), p: n.p, s: n.s, l: n.l };
   });
   notes.sort((a, b) => a.t - b.t);
   const home = mod12((def.home ?? 0) + key);
   return {
-    id: def.id, name: def.title, notes, len: sec(b0) + 2, beat: beatSec * ((def.echo ?? 0.75) / 0.75), tonic: 48 + home, minor: [9, 2, 4, 11].includes(def.home ?? 0), gain: 1,
+    id: def.id, name: def.title, notes, len: sec(b0) + 2, bar: beatSec * meter, beat: beatSec * ((def.echo ?? 0.75) / 0.75), tonic: 48 + home, minor: [9, 2, 4, 11].includes(def.home ?? 0), coll: mod12(key), gain: 1,
     bars: bars.map((x) => ({ ...x, t: sec(x.t), d: sec(x.t + x.d) - sec(x.t) })),
   };
 }

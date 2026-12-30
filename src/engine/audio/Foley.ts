@@ -41,8 +41,8 @@ type Mat = 'grass' | 'plant' | 'leaves' | 'dirt' | 'gravel' | 'mud' | 'sand' | '
 type Act = 'hit' | 'break' | 'place';
 
 
-/** voices the sample bank can play (the rest are always synthesized) */
-const SAMPLED: ReadonlySet<Inst> = new Set<Inst>(['piano', 'harp', 'flute', 'cello', 'strings']);
+/** effects that belong to the menus, not the world: no room, no water over them */
+const MENU = new Set<SfxName>(['click', 'select', 'fail', 'lowdur', 'advancement']);
 
 // per-sound loudness trims, balanced against each other by offline renders
 export const SFX_GAIN: Partial<Record<SfxName, number>> = {
@@ -95,6 +95,12 @@ export abstract class Foley extends MobVoices {
     if (/^soul_(sand|soil)/.test(n)) return 'soul';
     if (cls === 'grass' && n !== 'grass_block' && n !== 'tnt') return 'plant';
     return cls;
+  }
+
+  /** A recorded drum under an effect, for weight no oscillator has. Silent until
+   *  the drums have loaded (the painted layers carry the effect alone). */
+  protected boom(file: string, at: number, vol: number, o: { pan?: number; rate?: number; hold?: number; rel?: number; lp?: number } = {}): void {
+    if (this.sfx) this.samples?.hit(file, 'drums', at, vol, this.sfx, o);
   }
 
   private popRun = 0;
@@ -226,6 +232,7 @@ export abstract class Foley extends MobVoices {
     if (!e) return;
     this.tn(e, { dur: 0.16 + 0.1 * k, f: 95, f1: 42, vol: 0.4 });
     this.nz(e, { dur: 0.12, vol: 0.25, color: 'brown', type: 'lowpass', f: 380 });
+    if (k > 0.2) this.boom('bd1', e.t, 0.5 * k, { rate: 1.15, lp: 900 });
     // a sharp exhale on a hard landing
     if (k > 0.25) this.nz(e, { at: 0.04, dur: 0.18, vol: 0.06 * k, color: 'pink', type: 'bandpass', f: 1300, q: 1.4, attack: 0.03 });
     this.seal(e);
@@ -360,7 +367,8 @@ export abstract class Foley extends MobVoices {
     if (!ctx || !to || vol <= 0.01) return;
     const at = ctx.currentTime + 0.01;
     const m = 54 + clamp(Math.round(pitch), 0, 24), v = 0.5 * clamp(vol, 0, 1.2);
-    const sampled = this.samples ? SAMPLED : NONE;
+    const sampled = this.samples?.ready() ?? NONE;
+    if (inst === 'flute' || inst === 'harp' || inst === 'bell') void this.samples?.need([inst === 'bell' ? 'bell' : inst]);
     const n = (i: Inst, mm: number, d: number, vv = v): void => this.note({ t: 0, i, m: mm, v: vv, d, p: 0 }, at, to, sampled);
     switch (inst) {
       case 'bass': n('bass', m - 24, 0.45, v * 1.3); break;
@@ -405,7 +413,7 @@ export abstract class Foley extends MobVoices {
     const g = gaps[name];
     if (g !== undefined && !this.gate(name, g)) return;
     if (name === 'rain') { this.setRain('rain', 0.5); return; }
-    const e = this.open('sfx', (SFX_GAIN[name] ?? 1) * clamp(vol, 0, 1.5));
+    const e = this.open(MENU.has(name) ? 'ui' : 'sfx', (SFX_GAIN[name] ?? 1) * clamp(vol, 0, 1.5));
     if (!e) return;
     this.level = clamp(vol, 0, 1);
     // a very quiet splash is an oar or a wading leg, not a body going in
@@ -450,6 +458,7 @@ export abstract class Foley extends MobVoices {
         this.nz(e, { dur: 0.025, vol: 0.2, type: 'bandpass', f: 2300 * p, q: 1.2 });
         this.nz(e, { dur: 0.1, vol: 0.06, type: 'bandpass', f: 900, f1: 2400, q: 1.5, attack: 0.03 });
         if (v === 2) this.tn(e, { at: 0.012, dur: 0.05, f: 320, f1: 160, vol: 0.12, attack: 0.002 }); // a knuckle of bone
+        this.boom('taiko1', e.t, 0.3 * this.level, { rate: 1.5 + v * 0.12, lp: 1500, hold: 0.12, rel: 0.12 });
         break;
       }
       case 'eat': {
@@ -585,7 +594,11 @@ export abstract class Foley extends MobVoices {
         this.tn(e, { dur: 0.9, f: 70, f1: 26, vol: 0.85 });
         this.nz(e, { at: 0.05, dur: 2.6, vol: 0.55, color: 'brown', type: 'lowpass', f: 320, f1: 90, curve: this.grains(10, 0.3, 1.3, 0.5) });
         this.nz(e, { at: 0.1, dur: 1.4, vol: 0.18, color: 'pink', type: 'bandpass', f: 1600, q: 0.8, curve: this.grains(26, 0.95, 1.4, 0.05) });
-        this.duck(0.7 * this.level, 0.6, 2.5);
+        const k = this.level;
+        this.boom('taiko3', e.t, 0.85 * k, { rate: rand(0.55, 0.62), lp: 3200 });
+        this.boom('bd2', e.t + 0.01, 0.95 * k, { rate: 0.6 });
+        this.boom('bd2', e.t + 0.16, 0.45 * k, { rate: 0.44, lp: 300 });
+        this.duck(0.7 * k, 0.6, 2.5);
         break;
       }
       case 'bow': {
@@ -1013,7 +1026,7 @@ export abstract class Foley extends MobVoices {
     this.ensure();
     if (!this.ctx) return;
     if (!this.gate(`ui:${name}`, UI_GAP[name] ?? 0.03)) return;
-    const e = this.open('sfx', (UI_GAIN[name] ?? 1) * clamp(vol, 0, 1.5));
+    const e = this.open('ui', (UI_GAIN[name] ?? 1) * clamp(vol, 0, 1.5));
     if (!e) return;
     const p = rand(0.97, 1.03);
     switch (name) {

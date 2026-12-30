@@ -10,14 +10,14 @@
 
 import { PIECES } from './audio/pieces';
 import { perform } from './audio/score';
-import type { Composition, Inst, MNote } from './audio/score';
+import type { Composition, Inst, Layer, MNote } from './audio/score';
 import { fragment as scrap, stinger } from './audio/stingers';
 import type { StingerKind } from './audio/stingers';
 import { mtof, rng } from './audio/theory';
 import { caveMusic, netherMusic } from './audio/wild';
 
 export { mtof, stinger };
-export type { Composition, Inst, MNote, StingerKind };
+export type { Composition, Inst, Layer, MNote, StingerKind };
 
 export type MusicEnv = 'day' | 'night' | 'cave' | 'nether' | 'menu' | 'underwater' | 'creative';
 /** A biome family, a finer biome label (generator.biomeLabel), a place
@@ -27,6 +27,10 @@ export type DayPart = 'dawn' | 'day' | 'dusk' | 'night';
 
 export interface ComposeOpts {
   rain?: boolean;
+  /** thunder: the rain pieces give way to darker ones */
+  storm?: boolean;
+  /** the scale of the piece this one follows (Composition.coll): it is put in the nearest key */
+  near?: number;
   part?: DayPart;
   /** underground: 0 just below the surface .. 1 bedrock */
   depth?: number;
@@ -50,6 +54,7 @@ const SEA: Pool = { tide: 3, clouds: 1, wander: 1 };
 const HIGH: Pool = { above: 3, clouds: 1.6, grass: 0.5 };
 const NIGHT: Pool = { stars: 3, moth: 2, embers: 2 };
 const RAIN: Pool = { rain: 3, gutters: 2.5 };
+const STORM: Pool = { storm: 4, rain: 0.6 };
 
 /** Each place's own pieces. `own` marks the ones that give it its character:
  *  they still turn up at night and in the rain. */
@@ -61,7 +66,7 @@ const PLACES: Record<string, { pool: Pool; own: string[] }> = {
   forest: { pool: WOODS, own: [] },
   birch_forest: { pool: WOODS, own: [] },
   flower_forest: { pool: { ...WOODS, petals: 1 }, own: [] },
-  dark_forest: { pool: { grove: 2, amber: 1.5, marsh: 1 }, own: [] },
+  dark_forest: { pool: { roots: 3.5, marsh: 1, amber: 1 }, own: ['roots'] },
   autumn_forest: { pool: { amber: 4, grove: 1, clouds: 0.8 }, own: ['amber'] },
   cherry_grove: { pool: { petals: 4, karst: 1, bamboo: 0.8, wander: 0.5 }, own: ['petals', 'bamboo'] },
   bamboo_grove: { pool: { bamboo: 4, karst: 1.4, petals: 0.5 }, own: ['bamboo'] },
@@ -72,7 +77,7 @@ const PLACES: Record<string, { pool: Pool; own: string[] }> = {
   snowy_taiga: { pool: COLD, own: ['snow'] },
   ice_spikes: { pool: COLD, own: ['snow'] },
   taiga: { pool: { snow: 1.5, amber: 1.5, grove: 1.5, clouds: 1 }, own: [] },
-  old_growth_taiga: { pool: { amber: 2, grove: 1.5, snow: 0.8, clouds: 0.8 }, own: [] },
+  old_growth_taiga: { pool: { roots: 2.5, amber: 1.5, grove: 1, snow: 0.6 }, own: ['roots'] },
   desert: { pool: DRY, own: ['mirage'] },
   badlands: { pool: { mirage: 2, clouds: 1, above: 0.8 }, own: ['mirage'] },
   volcano: { pool: { mirage: 1, above: 1.5, clouds: 1 }, own: [] },
@@ -109,6 +114,7 @@ export function poolFor(env: MusicEnv, biome: MusicBiomeKey | undefined, o: Comp
     return out;
   };
   const part = o.part ?? (env === 'night' ? 'night' : 'day');
+  if (o.storm) return mix(STORM, 0.1);
   if (o.rain) return mix(RAIN, 0.35);
   if (part === 'night') return mix(NIGHT, 0.6);
   if (part === 'dawn') return mix({ dawn: 5 }, 0.3);
@@ -124,12 +130,12 @@ export function suits(id: string, env: MusicEnv, biome: MusicBiomeKey | undefine
 }
 
 /** Level trims in dB, from offline loudness measurements: written pieces land
- *  at about -31 LUFS at the default volume, the dark ones a little under. */
+ *  at about -28 LUFS at the default volume, the dark ones a little under. */
 const LEVEL: Record<string, number> = {
-  above: 4.2, amber: 2.8, bamboo: 6.7, blue: 4.8, canopy: 3.2, clouds: 5.3, dawn: 4.0, embers: 4.6, geode: 4.7, grass: 1.6,
-  grove: 3.5, gutters: 3.8, hollow: 7.0, home: 1.3, karst: 5.7, lamps: 3.0, lightless: 5.4, marsh: 5.8, mirage: 4.4, moth: 4.5,
-  'nether:basalt': 5.1, 'nether:crimson': 6.2, 'nether:soul': 6.9, 'nether:warped': 5.8, 'nether:wastes': 5.0, petals: 3.5,
-  rain: 3.4, snow: 4.7, spore: 3.7, stars: 4.0, tide: 1.1, tinker: 4.0, village: 3.2, wander: 2.5, whale: 4.6,
+  above: 4.1, amber: 3.9, bamboo: 7.6, blue: 5.2, canopy: 3.5, clouds: 5.3, dawn: 4.3, embers: 5.4, geode: 4.5, grass: 1.8, grove: 4.4,
+  gutters: 4.7, hollow: 7.2, home: 1.5, karst: 6.0, lamps: 4.1, lightless: 6.4, marsh: 6.4, mirage: 5.9, moth: 3.6, 'nether:basalt': 6.9,
+  'nether:crimson': 7.1, 'nether:soul': 7.3, 'nether:warped': 8.1, 'nether:wastes': 4.5, petals: 3.7, rain: 3.7, roots: 4.3, snow: 5.0,
+  spore: 4.2, stars: 4.3, storm: 4.2, tide: 1.0, tinker: 4.8, village: 3.1, wander: 2.7, whale: 5.6,
 };
 
 /** Choose and perform a piece for the mood. Deterministic for a given seed. */
@@ -148,9 +154,9 @@ export function compose(env: MusicEnv, biome: MusicBiomeKey | undefined, seed: n
     id = fresh[fresh.length - 1][0];
     for (const [k, w] of fresh) { x -= w; if (x <= 0) { id = k; break; } }
   }
-  const c = id === 'hollow' || id === 'lightless' ? caveMusic(seed, id === 'hollow' ? 0.2 : 0.9)
-    : id.startsWith('nether') ? netherMusic(seed, biome)
-      : perform(PIECES[id], seed, { slow: env === 'cave' && id === 'embers' ? 0.9 : 1 });
+  const c = id === 'hollow' || id === 'lightless' ? caveMusic(seed, id === 'hollow' ? 0.2 : 0.9, opts.near)
+    : id.startsWith('nether') ? netherMusic(seed, biome, opts.near)
+      : perform(PIECES[id], seed, { slow: env === 'cave' && id === 'embers' ? 0.9 : 1, near: opts.near });
   c.gain = Math.pow(10, (LEVEL[c.id] ?? 3) / 20);
   return c;
 }

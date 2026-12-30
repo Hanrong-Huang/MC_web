@@ -6,7 +6,7 @@
 // cello in the autumn woods, in lydian among the crystals, broken in the Nether.
 
 import { pick } from './theory';
-import { arp, bass, beat, block, close, drone, glints, guide, lead, pad, sweep } from './score';
+import { arp, bass, beat, block, close, drone, glints, guide, lead, pad, strike, sweep } from './score';
 import type { PieceDef } from './score';
 
 export const PIECES: Record<string, PieceDef> = {};
@@ -39,8 +39,8 @@ def({
       { s: 'A', bars: [0, 2], parts: [hand, pad('pad', 0.3, { n: 3, c: 55 })], dyn: 0.8 },
       { s: 'A', parts: [hand, bed, lead('piano', 0.42)], dyn: 0.92, rit: 0.08 },
       { s: 'A2', parts: [hand, bed, bass('bass', 0.3), lead('piano', 0.44, { harm: 'piano', hv: 0.42 })], rit: 0.1, breath: 0.3 },
-      { s: 'B', parts: [arp('felt', '0 2 3 4 3 2', 4, 0.2, { n: 3, c: 59, ring: 0.6, v0: 1.5 }), bed, bass('bass', 0.3), lead(second ? 'epiano' : 'piano', 0.42), guide('strings', 0.26, 55)], dyn: 1.05, rit: 0.12 },
-      { s: 'A2', parts: [hand, bed, bass('bass', 0.32), lead('piano', 0.45, { echo: 'celesta' }), lead('cello', 0.3, { line: 'ctr', p: -0.25 }), close('felt', 'Cadd9', 0.32, { top: 'celesta' })], dyn: 1.04, rit: 0.24 },
+      { s: 'B', parts: [arp('felt', '0 2 3 4 3 2', 4, 0.2, { n: 3, c: 59, ring: 0.6, v0: 1.5 }), bed, bass('bass', 0.3), lead(second ? 'epiano' : 'piano', 0.42), pad('strings', 0.17, { n: 3, c: 60 }), guide('horn', 0.2, 55, 0.25)], dyn: 1.05, rit: 0.12 },
+      { s: 'A2', parts: [hand, bed, bass('bass', 0.32), lead('piano', 0.45, { echo: 'celesta' }), lead('cello', 0.3, { line: 'ctr', p: -0.25 }), pad('strings', 0.18, { n: 3, c: 64 }), close('felt', 'Cadd9', 0.32, { top: 'celesta' })], dyn: 1.04, rit: 0.24 },
     ];
   },
 });
@@ -60,14 +60,14 @@ def({
     C: { ch: 'Fmaj7 | C/E | Fmaj7 | C/E | Dm7 | G | Cadd9 | Cadd9', mel: "0 3' 2' 1' | 5-- 3_5_ | 6- 1'- | 5--- | 4 6 1'- | 7_6_ 5-- | 3--- | 0---" },
   },
   form: (r) => {
-    const l = pick(r, ['piano', 'piano', 'flute'] as const);
+    const l = pick(r, ['piano', 'flute', 'oboe', 'clarinet'] as const);
     const soft = block('felt', [0], 0.27, { n: 3, c: 57, roll: 0.06 });
     return [
       { s: 'A', bars: [0, 4], parts: [soft, glints('felt', 0.24, 0.12, 76)], dyn: 0.85 },
       { s: 'A', parts: [soft, bass('felt', 0.36), lead('piano', 0.46)], breath: 0.4 },
-      { s: 'B', parts: [arp('felt', '0 2 3 1', 4, 0.26, { c: 58 }), pad('strings', 0.26, { c: 57 }), bass('bass', 0.28), lead(l, l === 'flute' ? 0.4 : 0.47)], dyn: 1.04 },
+      { s: 'B', parts: [arp('felt', '0 2 3 1', 4, 0.26, { c: 58 }), pad('strings', 0.26, { c: 57 }), bass('bass', 0.28), lead(l, l === 'piano' ? 0.47 : 0.4)], dyn: 1.04 },
       { s: 'A', parts: [soft, pad('pad', 0.34, { c: 55 }), bass('bass', 0.3), lead('piano', 0.46, { echo: 'harp' })], breath: 0.6 },
-      ...(r() < 0.6 ? [{ s: 'B', parts: [arp('harp', '0 1 2 3 4 3 2 3', 4, 0.24, { c: 60 }), pad('strings', 0.28, { c: 57 }), guide('cello', 0.32), lead('piano', 0.46, { harm: 'piano', hv: 0.4 })], dyn: 1.08 }] : []),
+      ...(r() < 0.6 ? [{ s: 'B', parts: [arp('harp', '0 1 2 3 4 3 2 3', 4, 0.24, { c: 60 }), pad('strings', 0.28, { c: 57 }), guide('horn', 0.24, 53, 0.25), bass('bass', 0.3), strike('swell', [-7], 0.07, 8), lead('piano', 0.46, { harm: 'piano', hv: 0.4 })], dyn: 1.08 }] : []),
       { s: 'C', parts: [soft, pad('pad', 0.3, { c: 55 }), lead('piano', 0.42), close('felt', 'Cadd9', 0.3, { top: 'harp' })], dyn: 0.92 },
     ];
   },
@@ -87,7 +87,7 @@ def({
     },
   },
   form: (r) => {
-    const l = pick(r, ['flute', 'flute', 'ocarina'] as const);
+    const l = pick(r, ['flute', 'oboe', 'ocarina'] as const);
     const walk = arp('harp', '0 1 2 3 2 1', 3, 0.3, { c: 60, ring: 0.5 });
     const bs = bass('bass', 0.3);
     return [
@@ -96,7 +96,7 @@ def({
       { s: 'A2', parts: [walk, bs, lead(l, 0.42, { harm: 'harp', hv: 0.6 })], breath: 0.4 },
       { s: 'B', parts: [arp('harp', '0 2 3 4 3 2', 3, 0.28, { c: 62 }), pad('strings', 0.28, { c: 57 }), bs, lead('piano', 0.46)], dyn: 1.05 },
       { s: 'A', parts: [walk, bs, guide('cello', 0.3), lead('piano', 0.42, { o: 1 }), lead(l, 0.26, { o: 0 })] },
-      { s: 'B', parts: [arp('harp', '0 2 3 4 3 2', 3, 0.28, { c: 62 }), pad('strings', 0.3, { c: 57 }), bs, lead(l, 0.42)], dyn: 1.08, rit: 0.12 },
+      { s: 'B', parts: [arp('harp', '0 2 3 4 3 2', 3, 0.28, { c: 62 }), pad('strings', 0.3, { c: 57 }), bs, guide('horn', 0.22, 55, 0.3), lead(l, 0.42)], dyn: 1.08, rit: 0.12 },
       { s: 'A2', parts: [walk, bs, pad('pad', 0.26, { c: 55 }), lead(l, 0.4), close('harp', 'Cadd9', 0.36, { top: 'celesta' })], dyn: 0.94 },
     ];
   },
@@ -115,7 +115,7 @@ def({
     },
   },
   form: (r) => {
-    const [a, b] = r() < 0.5 ? (['flute', 'ocarina'] as const) : (['ocarina', 'flute'] as const);
+    const [a, b] = pick(r, [['flute', 'clarinet'], ['ocarina', 'flute'], ['clarinet', 'oboe'], ['oboe', 'clarinet']] as const);
     const web = arp('harp', '0 1 3 2 4 2 3 1', 4, 0.27, { c: 60 });
     return [
       { s: 'A', bars: [0, 4], parts: [web], dyn: 1.05 },
@@ -163,7 +163,7 @@ def({
   form: () => [
     { s: 'A', bars: [0, 4], parts: [pad('strings', 0.46, { n: 4, c: 57 }), pad('pad', 0.2, { c: 55 }), glints('felt', 0.3, 0.2, 77)] },
     { s: 'A', parts: [pad('strings', 0.3, { n: 4, c: 57 }), bass('bass', 0.24), lead('piano', 0.42)] },
-    { s: 'B', parts: [pad('strings', 0.32, { n: 4, c: 58 }), bass('bass', 0.26), arp('felt', '. 1 3 2', 4, 0.22, { c: 62 }), lead('piano', 0.44, { echo: 'celesta' })], dyn: 1.08 },
+    { s: 'B', parts: [pad('strings', 0.32, { n: 4, c: 58 }), bass('bass', 0.26), arp('felt', '. 1 3 2', 4, 0.22, { c: 62 }), strike('swell', [-7], 0.07, 8), lead('piano', 0.44, { echo: 'celesta' })], dyn: 1.08 },
     { s: 'A', parts: [pad('strings', 0.34, { n: 4, c: 57 }), bass('bass', 0.24), lead('horn', 0.36), glints('celesta', 0.16, 0.14, 86), close('felt', 'Cmaj9', 0.32, { top: 'celesta' })] },
   ],
 });
@@ -177,7 +177,7 @@ def({
   form: () => [
     { s: 'A', bars: [0, 2], parts: [pad('strings', 0.42, { n: 4, c: 58 }), drone(0, 0.3)] },
     { s: 'A', parts: [pad('strings', 0.33, { n: 4, c: 58 }), bass('bass', 0.36), lead('horn', 0.36, { o: -1 }), glints('bell', 0.12, 0.08, 86)] },
-    { s: 'B', parts: [pad('strings', 0.38, { n: 4, c: 60 }), bass('bass', 0.4), arp('harp', '0 1 2 3 4 5 4 3', 4, 0.26, { c: 60 }), lead('horn', 0.34, { o: -1 }), lead('flute', 0.32)], dyn: 1.1 },
+    { s: 'B', parts: [pad('strings', 0.38, { n: 4, c: 60 }), bass('bass', 0.4), arp('harp', '0 1 2 3 4 5 4 3', 4, 0.26, { c: 60 }), pad('celli', 0.2, { n: 2, c: 46 }), strike('swell', [-8], 0.11, 9), strike('roll', [-3], 0.12, 3), strike('timp', [0, 16], 0.3, 3), lead('horn', 0.36, { o: -1 }), lead('flute', 0.32)], dyn: 1.1 },
     { s: 'A', parts: [pad('strings', 0.34, { n: 4, c: 58 }), bass('bass', 0.36), lead('piano', 0.42), glints('bell', 0.12, 0.1, 86), close('harp', 'Cadd9', 0.36, { top: 'bell' })], dyn: 0.95 },
   ],
 });
@@ -189,10 +189,10 @@ def({
     A: { ch: 'C5 | C5 | Fmaj7/C | C | Am7 | Fmaj7 | Dm7 | G7sus4', mel: "0- 3 5 | 1'--- | 7_5_ 6-- | 5--- | 0 3 5 3' | 2'_1'_ 6-- | 4- 6- | 2'---" },
     B: { ch: 'C/E | F | G/F | Em7 | Am7 | Dm7 | Fmaj7 G | C', mel: "5'-- 3' | 4'- 3'_1'_ 6 | 2'-- 1'_2'_ | 7--- | 1'- 3'- | 2'- 1'_6_ 4 | 6 1' 2' 7 | 1'---" },
   },
-  form: () => [
+  form: (r) => [
     { s: 'A', bars: [0, 2], parts: [pad('air', 0.36, { n: 2, c: 57 }), glints('harp', 0.26, 0.2, 79)], dyn: 0.7 },
-    { s: 'A', parts: [pad('strings', 0.27, { c: 57 }), drone(0, 0.24), lead('flute', 0.36)], dyn: 0.85 },
-    { s: 'B', parts: [arp('harp', '0 1 2 3 4 3 2 1', 4, 0.27, { c: 60 }), pad('strings', 0.32, { c: 58 }), bass('bass', 0.32), lead('piano', 0.44)], dyn: 1.05, rit: 0.1 },
+    { s: 'A', parts: [pad('strings', 0.27, { c: 57 }), drone(0, 0.24), lead(pick(r, ['flute', 'oboe'] as const), 0.36)], dyn: 0.85 },
+    { s: 'B', parts: [arp('harp', '0 1 2 3 4 3 2 1', 4, 0.27, { c: 60 }), pad('strings', 0.32, { c: 58 }), bass('bass', 0.32), guide('horn', 0.24, 55, 0.25), strike('swell', [-8], 0.09, 9), lead('piano', 0.44)], dyn: 1.05, rit: 0.1 },
     { s: 'A', bars: [4, 8], parts: [pad('strings', 0.3, { c: 58 }), bass('bass', 0.3), arp('harp', '. 1 2 3', 4, 0.24, { c: 62 }), lead('piano', 0.42), lead('flute', 0.24)], dyn: 1 },
     { s: 'B', bars: [4, 8], parts: [pad('strings', 0.3, { c: 58 }), bass('bass', 0.3), lead('flute', 0.36), close('harp', 'Cadd9', 0.34, { top: 'celesta' })], dyn: 0.95 },
   ],
@@ -205,7 +205,7 @@ def({
     B: { ch: 'Bbmaj7 | Am7 | Dm7 | G7sus4 | Bbmaj7 | Am7 | Dm7 G7sus4 | C6', mel: "2'-- 1'_b7_ | 1'- 5- | 6-- 5_4_ | 5--- | 2'-- 3'_4'_ | 3'- 1'- | 6_1'_ 2' 5- | 3---" },
   },
   form: (r) => {
-    const l = pick(r, ['ocarina', 'piano'] as const);
+    const l = pick(r, ['clarinet', 'ocarina', 'piano'] as const);
     const warm = block('epiano', [0, 2.5], 0.26, { n: 3, c: 58, roll: 0.04 });
     return [
       { s: 'A', bars: [0, 4], parts: [warm, bass('bass', 0.32)], dyn: 0.85 },
@@ -289,7 +289,7 @@ def({
     return [
       { s: 'A', bars: [0, 4], parts: [drops], dyn: 0.85 },
       { s: 'A', parts: [drops, lead('piano', 0.4)] },
-      { s: 'B', parts: [drops, pad('pad', 0.34, { c: 55 }), bass('bass', 0.3), lead('epiano', 0.36)], dyn: 1.03 },
+      { s: 'B', parts: [drops, pad('pad', 0.34, { c: 55 }), bass('bass', 0.3), lead('clarinet', 0.36)], dyn: 1.03 },
       { s: 'A', parts: [drops, pad('air', 0.32, { c: 55 }), guide('cello', 0.32, 50), lead('piano', 0.4)] },
       { s: 'B', parts: [drops, pad('pad', 0.32, { c: 55 }), bass('bass', 0.28), lead('piano', 0.38), close('felt', 'C6', 0.28)], dyn: 0.93 },
     ];
@@ -308,7 +308,7 @@ def({
       { s: 'A', bars: [0, 4], parts: [ep, bass('bass', 0.3)], dyn: 0.85 },
       { s: 'A', parts: [ep, bass('bass', 0.32), lead('felt', 0.44)] },
       { s: 'B', parts: [ep, bass('bass', 0.32), pad('strings', 0.22, { c: 57 }), lead('felt', 0.46)], dyn: 1.04 },
-      { s: 'A', parts: [ep, bass('bass', 0.32), pad('pad', 0.3, { c: 55 }), lead('cello', 0.4, { o: -1 }), close('epiano', 'Cmaj9', 0.28)], dyn: 0.95 },
+      { s: 'A', parts: [ep, bass('bass', 0.32), pad('pad', 0.3, { c: 55 }), lead('clarinet', 0.36, { o: -1 }), close('epiano', 'Cmaj9', 0.28)], dyn: 0.95 },
     ];
   },
 });
@@ -357,7 +357,7 @@ def({
   form: () => [
     { s: 'A', bars: [0, 2], parts: [pad('air', 0.42, { n: 3, c: 54 }), drone(2, 0.26)], dyn: 0.8 },
     { s: 'A', parts: [pad('choir', 0.3, { n: 3, c: 57 }), bass('bass', 0.32), lead('cello', 0.36, { o: -1 }), glints('harp', 0.22, 0.12, 80)] },
-    { s: 'B', parts: [pad('glass', 0.34, { n: 3, c: 60 }), bass('bass', 0.32), arp('epiano', '. 1 3 2', 4, 0.2, { c: 62 }), lead('horn', 0.3)], dyn: 1.05 },
+    { s: 'B', parts: [pad('glass', 0.34, { n: 3, c: 60 }), bass('bass', 0.32), arp('epiano', '. 1 3 2', 4, 0.2, { c: 62 }), strike('bowed', [0, 18], 0.07, 7, 77, 0.4), lead('horn', 0.3)], dyn: 1.05 },
     { s: 'A', bars: [0, 4], parts: [pad('choir', 0.3, { n: 3, c: 57 }), bass('bass', 0.3), lead('epiano', 0.34), close('harp', 'Dm9', 0.3)], dyn: 0.9 },
   ],
 });
@@ -387,7 +387,7 @@ def({
     B: { ch: 'Am | G | F | E | Am | Dm | F | E', mel: "6_1'_ 3'- 2'_1'_ | 7-- 5 | 6_1'_ 2' 1'_6_ 4 | #5--- | 3'- 4'_3'_ 2'_1'_ | 2'- 6- | 1'_7_ 6 #5_4_ 6 | #5---" },
   },
   form: (r) => {
-    const l = pick(r, ['ocarina', 'flute'] as const);
+    const l = pick(r, ['oboe', 'ocarina', 'flute'] as const);
     const oud = arp('guzheng', '0 . 2 3 0 2 . 3', 4, 0.27, { c: 57, ring: 0.2 });
     const hand = beat('frame', 45, 'x..o.ox.', 0.42);
     return [
@@ -427,11 +427,12 @@ def({
     A: { ch: 'Dm9 | G/D | Dm9 | G/D | Fmaj7 | C | Em7 | Am7', mel: '4-- 3_2_ | 7,--- | 4-- 3_5_ | 2--- | 6- 5_4_ 3 | 5--- | 7- 6_5_ 3 | 6---' },
     B: { ch: 'Fmaj7 | C/E | Dm9 | Am7 | Fmaj7 | G | Dm9 | Dm9', mel: "6- 1'- | 5-- 3 | 4_5_ 6 5- | 3--- | 1'- 2'_1'_ 6 | 7-- 5 | 6--- | 0---" },
   },
-  form: () => {
+  form: (r) => {
+    const l = pick(r, ['clarinet', 'ocarina'] as const);
     const ripple = arp('harp', '0 1 2 3 2 . 1 .', 4, 0.24, { c: 57 });
     return [
       { s: 'A', bars: [0, 4], parts: [ripple, drone(2, 0.36)], dyn: 1.1 },
-      { s: 'A', parts: [ripple, drone(2, 0.28), lead('ocarina', 0.38, { o: 1 })] },
+      { s: 'A', parts: [ripple, drone(2, 0.28), lead(l, 0.38, { o: l === 'ocarina' ? 1 : 0 })] },
       { s: 'B', parts: [block('epiano', [0, 2.5], 0.22, { c: 58 }), bass('bass', 0.32), pad('air', 0.32, { c: 56 }), lead('cello', 0.4, { o: -1 })], dyn: 1.04 },
       { s: 'A', parts: [ripple, pad('strings', 0.24, { c: 57 }), bass('bass', 0.28), lead('epiano', 0.36), close('harp', 'Dm9', 0.3, { top: 'celesta' })], dyn: 0.95 },
     ];
@@ -451,7 +452,7 @@ def({
       { s: 'A', parts: [leaves, lead('cello', 0.46, { p: -0.12 })] },
       { s: 'B', parts: [leaves, bass('bass', 0.3), pad('strings', 0.26, { c: 58 }), lead('piano', 0.44)], dyn: 1.05, rit: 0.1 },
       { s: 'A', parts: [leaves, bass('bass', 0.28), pad('strings', 0.24, { c: 60 }), lead('cello', 0.46, { p: -0.12 }), lead('felt', 0.24, { o: 1 })], breath: 0.3 },
-      { s: 'B', parts: [leaves, pad('strings', 0.26, { c: 58 }), guide('cello', 0.3, 50), lead('fiddle', 0.3), close('piano', 'C6', 0.32)], dyn: 0.96 },
+      { s: 'B', parts: [leaves, pad('strings', 0.26, { c: 58 }), guide('cello', 0.3, 50), lead('oboe', 0.34), close('piano', 'C6', 0.32)], dyn: 0.96 },
     ];
   },
 });
@@ -569,4 +570,42 @@ def({
     { s: 'B', parts: [pad('choir', 0.3, { n: 3, c: 59 }), pad('glass', 0.2, { n: 2, c: 70 }), bass('bass', 0.3), lead('harp', 0.4, { ring: 1.6 }), glints('bell', 0.1, 0.1, 91)], dyn: 1.05 },
     { s: 'A', parts: [pad('glass', 0.38, { n: 4, c: 58 }), pad('choir', 0.18, { n: 2, c: 64 }), bass('bass', 0.28), lead('celesta', 0.34, { harm: 'harp', hv: 0.7 }), close('harp', 'Cmaj9', 0.32, { top: 'bell' })], dyn: 0.95 },
   ],
+});
+
+// ---- under the weather, under the trees ------------------------------------------------
+def({
+  id: 'storm', title: 'The Long Thunder', keys: [2, 0, -3], home: 9, bpm: 72,
+  sect: {
+    A: { ch: 'Am | Am | F | G | Am | Dm7 | F | E7sus4 E', mel: '6,-- 1_2_ | 3--- | 4- 3_1_ 6, | 2--- | 3-- 5_6_ | 4- 2_1_ 6, | 1- 2_3_ 4 | 3---' },
+    B: { ch: 'F | C/E | Dm7 | Am | F | G | Am | E7sus4 E', mel: "1'-- 7_6_ | 5- 3- | 4 6 1' 6 | 3--- | 1'-- 2'_3'_ | 2'- 7- | 1'_7_ 6 3- | 3---" },
+  },
+  form: () => {
+    const run = arp('spic', '0 1 2 1 0 1 3 1', 4, 0.3, { n: 3, c: 52, ring: 0, v0: 1.5, spread: 0.3 });
+    const low = bass('basses', 0.34);
+    return [
+      { s: 'A', bars: [0, 4], parts: [pad('strings', 0.26, { n: 2, c: 52 }), low, strike('roll', [0, 8], 0.16, 4), glints('felt', 0.24, 0.12, 76)], dyn: 0.8 },
+      { s: 'A', parts: [run, low, pad('air', 0.3, { n: 2, c: 57 }), lead('horn', 0.4, { p: 0.15 })], dyn: 0.95 },
+      { s: 'B', parts: [run, low, pad('trem', 0.22, { n: 3, c: 62 }), strike('timp', [0, 14, 15, 16, 30], 0.3, 2), strike('swell', [-8], 0.1, 9), lead('celli', 0.4, { o: -1, p: -0.2 }), lead('piano', 0.36)], dyn: 1.05, rit: 0.1 },
+      { s: 'A', parts: [run, low, pad('strings', 0.28, { n: 3, c: 60 }), strike('timp', [0, 16], 0.28, 2), lead('horn', 0.4, { p: 0.15, harm: 'horn', hv: 0.5 })], dyn: 1.04 },
+      { s: 'B', bars: [4, 8], parts: [low, pad('strings', 0.26, { n: 3, c: 57 }), lead('piano', 0.38), strike('gong', [15], 0.12, 8), close('felt', 'Am', 0.3)], dyn: 0.85 },
+    ];
+  },
+});
+
+def({
+  id: 'roots', title: 'Under the Old Trees', keys: [0, -2, 3], home: 2, bpm: 54,
+  sect: {
+    A: { ch: 'Dm9 | Am7 | Fmaj7 | Em7 | Dm9 | Am7 | G | Dm7', mel: "6-- 5_3_ | 5--- | 1'-- 7_6_ | 7--- | 6- 4_3_ 2 | 3- 1- | 2- 7,_1_ 2 | 2---" },
+    B: { ch: 'Fmaj7 | C/E | Dm7 | Am7 | Fmaj7 | G | Dm9 | Dm9', mel: "1'- 3'_2'_ 1' | 5--- | 6- 5_4_ 2 | 3--- | 6- 1'- | 7-- 5 | 6--- | 0---" },
+  },
+  form: (r) => {
+    const l = pick(r, ['clarinet', 'xiao'] as const);
+    const moss = arp('harp', '0 . 2 . 3 . 1 .', 4, 0.24, { c: 55, ring: 1 });
+    return [
+      { s: 'A', bars: [0, 2], parts: [pad('pad', 0.32, { n: 3, c: 50 }), drone(2, 0.26)], dyn: 0.8 },
+      { s: 'A', parts: [pad('pad', 0.3, { n: 3, c: 52 }), bass('bass', 0.34), lead(l, 0.4, { o: -1 }), glints('harp', 0.2, 0.1, 74)], dyn: 0.9 },
+      { s: 'B', parts: [moss, pad('strings', 0.24, { c: 55 }), bass('bass', 0.34), lead('cello', 0.4, { o: -1, p: -0.2 }), guide('horn', 0.18, 53, 0.3)], dyn: 1.02 },
+      { s: 'A', parts: [moss, pad('choir', 0.2, { n: 2, c: 60 }), bass('bass', 0.32), lead(l, 0.38, { o: -1 }), lead('felt', 0.22, { o: 0 }), close('harp', 'Dm9', 0.3)], dyn: 0.95 },
+    ];
+  },
 });

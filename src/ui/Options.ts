@@ -161,10 +161,11 @@ export class OptionsScreen {
     this.group('Volume');
     this.slider('Master Volume', 'Everything at once.', [0, 100, 5], () => Math.round(a.volume * 100), pct, (v) => a.setVolume(v / 100));
     this.slider('Music Volume', 'The composed soundtrack.', [0, 100, 5], () => Math.round(a.musicVolume * 100), pct, (v) => a.setMusicVolume(v / 100));
-    this.slider('Sounds Volume', 'Effects, footsteps, animals and weather.', [0, 100, 5], () => Math.round(a.soundVolume * 100), pct, (v) => a.setSoundVolume(v / 100));
+    this.slider('Ambience Volume', 'Wind, water, weather, birds and insects.', [0, 100, 5], () => Math.round(a.ambienceVolume * 100), pct, (v) => a.setAmbienceVolume(v / 100));
+    this.slider('Effects Volume', 'Mining, footsteps, fights, animals and menus.', [0, 100, 5], () => Math.round(a.soundVolume * 100), pct, (v) => a.setSoundVolume(v / 100));
     this.group('On and off');
     this.toggle('Music', '', () => this.host.musicOn(), (v) => { if (v !== this.host.musicOn()) this.host.onToggleMusic(); });
-    this.toggle('Sounds', '', () => this.host.soundOn(), (v) => { if (v !== this.host.soundOn()) this.host.onToggleSound(); });
+    this.toggle('Sounds', 'Effects and ambience together.', () => this.host.soundOn(), (v) => { if (v !== this.host.soundOn()) this.host.onToggleSound(); });
     this.toggle('Show Subtitles', 'Captions for sounds, with arrows to where they come from.', ...this.ui('subs'));
   }
 

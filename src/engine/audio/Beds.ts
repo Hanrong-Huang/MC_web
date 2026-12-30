@@ -1,6 +1,7 @@
 // Continuous ambience: named noise and tone loops that glide toward a level, a
 // pan and a brightness, and are torn down when they have been silent a while.
 
+import type { LoopName } from '../AudioSamples';
 import { clamp } from './Synth';
 import { Wildlife } from './Wildlife';
 
@@ -60,6 +61,23 @@ export abstract class Beds extends Wildlife {
     if (o.lp !== undefined) b.lp.frequency.setTargetAtTime(o.lp, t, 0.5);
     b.quiet = level <= 0.0005 ? b.quiet || t : 0;
     return b;
+  }
+
+  /** A bed played from a recorded loop. Until the loop has arrived (`build`
+   *  given) a painted stand-in plays; then the two change places. `gain` evens
+   *  the recording's level against the painting's. */
+  protected recBed(name: string, loop: LoopName, level: number, o: { pan?: number; lp?: number; tc?: number }, gain: number,
+    build?: (into: AudioNode, b: Bed) => void): void {
+    const real = `${name}~`;
+    const buf = level > 0.0005 ? this.samples?.loop(loop) ?? null : null;
+    if (buf || this.beds.has(real)) {
+      if (build) this.bedSet(name, 0, o, build);
+      this.bedSet(real, level * gain, o, (into, bed) => {
+        const src = this.loopSrc(buf!);
+        src.connect(into);
+        bed.srcs.push(src);
+      });
+    } else if (build) this.bedSet(name, level, o, build);
   }
 
   /** Fade a bed out and release all of its nodes. */
