@@ -37,7 +37,17 @@ export class CatchCard {
 
   get up(): boolean { return this.box !== null; }
 
-  show(c: Caught): void { if (this.box) this.queue.push(c); else this.open(c); }
+  show(c: Caught): void {
+    if (this.box || this.soon) { this.queue.push(c); return; }
+    if (!hasCard(c.pet.sp)) { this.open(c); return; }
+    this.wait(c);
+  }
+  /** Its picture has been in the making since the orb closed: the card comes with it, or without after a moment. */
+  private soon: { c: Caught; t: number } | null = null;
+  private wait(c: Caught): void {
+    const w = this.soon = { c, t: 1.6 };
+    this.pics.ask('face', c.pet.sp, c.pet.form, false, () => { w.t = 0; }, true);
+  }
 
   private open(c: Caught): void {
     this.now = c; this.left = STAY;
@@ -128,6 +138,7 @@ export class CatchCard {
 
   /** (over a menu it steps aside, and waits) */
   frame(dt: number, playing = true): void {
+    if (this.soon && playing && (this.soon.t -= dt) <= 0) { const { c } = this.soon; this.soon = null; this.open(c); }
     if (!this.box) return;
     this.box.style.display = playing ? '' : 'none';
     if (this.book) this.book.style.display = playing ? '' : 'none';
@@ -140,7 +151,7 @@ export class CatchCard {
     this.box?.remove(); this.box = null; this.now = null; this.card = null; this.stage = '';
     if (this.book) { const b = this.book; this.book = null; b.classList.add('gone'); setTimeout(() => b.remove(), 400); }
     const n = this.queue.shift();
-    if (n) this.open(n);
+    if (n) this.show(n);
   }
-  dispose(): void { this.queue.length = 0; this.close(); }
+  dispose(): void { this.queue.length = 0; this.soon = null; this.close(); }
 }
