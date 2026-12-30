@@ -36,6 +36,8 @@ export interface TouchHooks {
   onChat: () => void;
   onFly: () => void;
   onPlayers: () => void;
+  /** put the tip away, or bring the last one back */
+  onTip: () => void;
   /** double-tap jump (creative flight toggle, like double-tapping Space) */
   onJumpDouble: () => void;
   /** contextual button pressed (interact with the centred mob) */
@@ -775,6 +777,7 @@ export class TouchControls {
     this.pickBtn = this.tap(top, 'tb tb-pick', 'pick', () => this.pressPick(), 'Pick block');
     this.flyBtn = this.tap(top, 'tb tb-fly hidden', 'fly', () => this.hooks.onFly(), 'Toggle flight');
     this.playersBtn = this.tap(top, 'tb tb-players hidden', 'players', () => this.hooks.onPlayers(), 'Player list');
+    this.tap(top, 'tb tb-tip', 'tip', () => this.hooks.onTip(), 'Show or Hide the Tip');
     this.fsBtn = this.tap(top, 'tb tb-fs hidden', 'fs',
       () => (needsHomeScreen() ? showIphoneFullscreenHelp() : enterFullscreen()), 'Fullscreen', true);
     this.tap(top, 'tb tb-showhud', 'eye', () => this.hooks.onShowHud(), 'Show HUD');

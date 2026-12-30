@@ -33,7 +33,7 @@ import { FramePacer } from './engine/FramePacer';
 import { CameraRig, noEvents } from './engine/CameraRig';
 import { AutoQuality } from './engine/AutoQuality';
 import { groundOf } from './engine/gfx/SunShadow';
-import { canLockKeys, keyLock, leaveFreely } from './engine/KeyLock';
+import { keyLock, leaveFreely } from './engine/KeyLock';
 import { damp, reducedMotion, smooth, smoother } from './engine/ease';
 import { Veil, type VeilLook } from './ui/Veil';
 import { buildRigged, warmMobs } from './engine/mobs/registry';
@@ -241,7 +241,7 @@ export class Game {
     this.audio = app.audio;
     this.atlas = app.atlas;
     this.status = new StatusHUD(app.root);
-    this.hints = new Hints(app.root);
+    this.hints = new Hints(app.root, this.audio);
     this.hud.speaking = () => this.showingOff() || !!this.hints.showing;
     this.veteran = !!save;
     this.mapOverlay = new MapOverlay(app.root, app.atlas);
@@ -1500,6 +1500,7 @@ export class Game {
           else if (this.state === 'paused') this.resume();
         },
         onChat: () => this.openChat(true),
+        onTip: () => this.onAction('tip', false),
         onPlayers: () => {
           if (this.input.keys.has('@players')) { this.input.keys.delete('@players'); return; }
           this.input.keys.add('@players');
@@ -1803,6 +1804,9 @@ export class Game {
         break;
       case 'chat':
         if (playing) this.openChat();
+        break;
+      case 'tip':
+        if (playing) this.hints.toggle();
         break;
       case 'players':
         if (playing) { const l = this.playerListRows(); this.chat.showPlayers(l.title, l.rows); }
@@ -3400,7 +3404,7 @@ export class Game {
       swimmingLow: p.air < 12 && p.underwaterEye() && p.mode === 'survival',
       veteran: this.veteran, tableNear: false, died: this.diedNow, gliderWorn: inv.armor.some((a) => a?.id === I.GLIDER),
       pets: this.entities.petStatus().length > 0, catcher, caught,
-      ctrl: performance.now() - keyLock.missed < 5000, keysInFull: canLockKeys(),
+      ctrl: performance.now() - keyLock.missed < 5000,
     });
   }
 

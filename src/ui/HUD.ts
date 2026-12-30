@@ -427,7 +427,7 @@ export class HUD {
     more.appendChild(icon('bag'));
     more.addEventListener('pointerdown', (e) => { e.preventDefault(); buzz(); this.onHotbarMore(); });
     this.debugEl = el('div', 'hidden', this.hud); this.debugEl.id = 'debug';
-    this.fpsEl = el('div', 'hidden', this.hud); this.fpsEl.id = 'fps';
+    this.fpsEl = el('div', 'hidden', hudStack(this.root, 'side')); this.fpsEl.id = 'fps';
     const side = hudStack(root, 'side'), mid = hudStack(root, 'mid');
     this.stacks = side.parentElement!;
     this.stacks.classList.add('hidden');
@@ -792,7 +792,7 @@ export class HUD {
       [m('Actions'), [[[m('Left click')], m('Break, attack')], [[m('Right click')], m('Place, use, eat, open')], [[m('Middle click')], m('Pick block')],
         [[K('drop')], m('Drop item (Ctrl+{key}: stack)', { key: K('drop') })], [[m('1 – 9'), m('wheel')], m('Choose hotbar slot')],
         [[K('chat')], m('Chat')], [[K('players')], m('Player list (hold)')]]],
-      [m('Screens'), [[[K('inventory')], m('Inventory and crafting')], [[K('advancements')], m('Advancements')], [[m('Esc')], m('Pause, close menus')], [[K('controls')], m('This page')]]],
+      [m('Screens'), [[[K('inventory')], m('Inventory and crafting')], [[K('advancements')], m('Advancements')], [[m('Esc')], m('Pause, close menus')], [[K('controls')], m('This page')], [[K('tip')], m('Hide the tip, or show the last one again')]]],
       [m('Display'), [[[m('F1')], m('Hide the HUD')], [[m('F2')], m('Save a screenshot')], ...(canFullscreen() ? [[[m('F11')], m('Fullscreen')] as [Msg[], Msg]] : []), [[m('F3')], m('Debug info and coordinates')]]],
       [m('In menus'), [[[m('Shift + click')], m('Quick-move a stack')], [[m('Right click')], m('Split a stack, place one')], [[m('Drag')], m('Move a stack, or spread the one you hold')],
         [[m('1 – 9 over slot')], m('Swap with hotbar')], [[m('Q over slot')], m('Drop it')], [[m('Click outside')], m('Throw the held stack (right click: one)')]]],
