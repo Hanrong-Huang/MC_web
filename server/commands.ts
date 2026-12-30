@@ -1,305 +1,471 @@
-// Chat commands for the multiplayer server (run by WorldCore for any chat line
-// starting with "/"). Everyone gets the travel and social commands; admins —
-// players who ran `/login <password>` (the server's ADMIN_PASSWORD) or were
-// /op'd by one — also get the world and moderation commands. `/help` lists
-// exactly what the asking player may use; `/help <command>` shows its usage.
+// What the chat commands do on a server (run by WorldCore for any chat line
+// starting with "/"). Their names, usage, help and who may use them are in
+// src/net/commands.ts, the one table the game's help panel and suggestions
+// read too. Admins are players who gave the server's ADMIN_PASSWORD or were
+// /op'd by one.
 //
 // Anything that has to happen inside a player's game (moving them, changing
 // their mode, handing them items) goes to that client as a `cmd` action.
 
 import type { Conn, WorldCore, Place } from './core';
-import type { NetAction, NetMode, NetWeather } from '../src/net/protocol';
+import type { Claim, NetAction } from '../src/net/protocol';
+import {
+  findCommand, helpOf, parseCoord, parseMode, parseTime, parseWeather, quoteWord, splitWords, usageOf, visibleCommands,
+  type CommandName,
+} from '../src/net/commands';
+import { CLAIM_RADIUS, CLAIM_RADIUS_MAX, CLAIMS_PER_PLAYER, SPAWN_CLEAR, claimAt, overlaps, sameName } from '../src/net/claims';
+import { setPassword, tempPassword } from './accounts';
 
-interface Command {
-  name: string;
-  aliases?: string[];
-  usage: string;
-  help: string;
-  admin?: boolean;
-  run(core: WorldCore, c: Conn, args: string[]): void;
-}
+type Run = (core: WorldCore, c: Conn, args: string[], usage: () => void) => void;
 
-const say = (core: WorldCore, c: Conn, text: string): void => core.send(c, { t: 'chat', from: null, text });
+const ASK_SECS = 60;
+const MAX_WARPS = 60;
+const MAX_TRUST = 30;
+
 const act = (core: WorldCore, c: Conn, a: NetAction): void => core.send(c, { t: 'cmd', a });
-
-function placeOf(c: Conn): Place | null {
-  const p = c.pose;
-  return p ? { x: p.x, y: p.y, z: p.z, dim: p.dim } : null;
-}
-
-/** A coordinate: a number, or ~ / ~n relative to `base`. */
-function coord(raw: string, base: number): number | null {
-  if (raw.startsWith('~')) {
-    const off = raw.length > 1 ? Number(raw.slice(1)) : 0;
-    return Number.isFinite(off) ? base + off : null;
-  }
-  const v = Number(raw);
-  return Number.isFinite(v) ? v : null;
-}
-
-function teleport(core: WorldCore, who: Conn, to: Place, note: string): void {
-  act(core, who, { do: 'teleport', x: to.x, y: to.y, z: to.z, dim: to.dim });
-  say(core, who, note);
-}
-
 const round = (p: Place): string => `${Math.floor(p.x)}, ${Math.floor(p.y)}, ${Math.floor(p.z)}${p.dim === 'nether' ? ' (Nether)' : ''}`;
 
-/** The target of an admin command: the named player, or the admin themself. */
-function targetOf(core: WorldCore, c: Conn, name: string | undefined): Conn | null {
-  if (!name) return c;
-  const t = core.findPlayer(name);
-  if (!t) say(core, c, `No player called "${name}" is online.`);
-  return t;
-}
-
-const COMMANDS: Command[] = [
-  {
-    name: 'help', usage: '/help [command]', help: 'List the commands you can use, or how to use one.',
-    run(core, c, [which]) {
-      const mine = COMMANDS.filter((k) => !k.admin || c.admin);
-      if (which) {
-        const k = find(which.replace(/^\//, ''));
-        if (!k || (k.admin && !c.admin)) { say(core, c, `Unknown command /${which}. Type /help for the list.`); return; }
-        say(core, c, `${k.usage} — ${k.help}${k.aliases ? ` (also /${k.aliases.join(', /')})` : ''}`);
-        return;
-      }
-      say(core, c, `Commands${c.admin ? ' (you are an admin)' : ''}:`);
-      for (const k of mine) say(core, c, `${k.usage} — ${k.help}${k.admin ? ' [admin]' : ''}`);
-      if (!c.admin) say(core, c, 'Admins: /login <password> unlocks the admin commands.');
-    },
-  },
-  {
-    name: 'list', aliases: ['who', 'online'], usage: '/list', help: 'Who is online (and where).',
-    run(core, c) {
-      const on = core.online();
-      say(core, c, `Online (${on.length}): ${on.map((o) => `${o.name}${o.admin ? '*' : ''}${o.pose?.dim === 'nether' ? ' [Nether]' : ''}`).join(', ')}`);
-    },
-  },
-  {
-    name: 'tp', aliases: ['teleport'], usage: '/tp <player>',
-    help: 'Teleport to a player. Admins: /tp <player> <player>, /tp [player] <x> <y> <z> (~ = relative).',
-    run(core, c, args) {
-      if (args.length === 1) {
-        const t = core.findPlayer(args[0]);
-        if (!t) { say(core, c, `No player called "${args[0]}" is online.`); return; }
-        if (t === c) { say(core, c, 'You are already here.'); return; }
-        const to = placeOf(t);
-        if (!to) { say(core, c, `${t.name} is still loading in — try again in a moment.`); return; }
-        teleport(core, c, to, `Teleported to ${t.name}.`);
-        say(core, t, `${c.name} teleported to you.`);
-        return;
-      }
-      if (!c.admin) { say(core, c, 'Only admins can move other players or teleport to coordinates. Usage: /tp <player>'); return; }
-      if (args.length === 2) {
-        const who = core.findPlayer(args[0]), t = core.findPlayer(args[1]);
-        if (!who || !t) { say(core, c, 'Both players must be online. Usage: /tp <player> <player>'); return; }
-        const to = placeOf(t);
-        if (!to) { say(core, c, `${t.name} is still loading in.`); return; }
-        teleport(core, who, to, `${c.name} teleported you to ${t.name}.`);
-        if (who !== c) say(core, c, `Teleported ${who.name} to ${t.name}.`);
-        return;
-      }
-      if (args.length === 3 || args.length === 4) {
-        const who = args.length === 4 ? core.findPlayer(args[0]) : c;
-        if (!who) { say(core, c, `No player called "${args[0]}" is online.`); return; }
-        const base = placeOf(who) ?? { x: 0, y: 80, z: 0, dim: 'overworld' as const };
-        const [xs, ys, zs] = args.slice(-3);
-        const x = coord(xs, base.x), y = coord(ys, base.y), z = coord(zs, base.z);
-        if (x === null || y === null || z === null) { say(core, c, 'Coordinates must be numbers (or ~ for relative).'); return; }
-        const to: Place = { x, y, z, dim: base.dim };
-        teleport(core, who, to, `Teleported to ${round(to)}.`);
-        if (who !== c) say(core, c, `Teleported ${who.name} to ${round(to)}.`);
-        return;
-      }
-      say(core, c, 'Usage: /tp <player>');
-    },
-  },
-  {
-    name: 'tphere', usage: '/tphere <player>', help: 'Bring a player to you.', admin: true,
-    run(core, c, [name]) {
-      const t = name ? core.findPlayer(name) : null;
-      if (!t) { say(core, c, 'Usage: /tphere <player> (they must be online)'); return; }
-      const to = placeOf(c);
-      if (!to) return;
-      teleport(core, t, to, `${c.name} brought you to them.`);
-      say(core, c, `Brought ${t.name} to you.`);
-    },
-  },
-  {
-    name: 'sethome', usage: '/sethome', help: 'Make where you stand your home.',
-    run(core, c) {
-      const here = placeOf(c);
-      if (!here) { say(core, c, 'Try again in a moment.'); return; }
-      core.data.homes.set(c.name, here);
-      core.dirtyMeta = true;
-      say(core, c, `Home set at ${round(here)}. Use /home to come back.`);
-    },
-  },
-  {
-    name: 'home', usage: '/home', help: 'Go to your home (set it with /sethome).',
-    run(core, c) {
-      const h = core.data.homes.get(c.name);
-      if (!h) { say(core, c, 'You have no home yet — stand somewhere and type /sethome. Sending you to spawn.'); spawnOf(core, c); return; }
-      teleport(core, c, h, 'Welcome home.');
-    },
-  },
-  {
-    name: 'spawn', usage: '/spawn', help: 'Go to the world spawn.',
-    run(core, c) { spawnOf(core, c); say(core, c, 'Teleported to spawn.'); },
-  },
-  {
-    name: 'msg', aliases: ['tell', 'w'], usage: '/msg <player> <message>', help: 'Whisper to one player.',
-    run(core, c, [name, ...words]) {
-      const t = name ? core.findPlayer(name) : null;
-      const text = words.join(' ').trim();
-      if (!t || !text) { say(core, c, 'Usage: /msg <player> <message>'); return; }
-      core.send(t, { t: 'chat', from: `${c.name} → you`, text });
-      core.send(c, { t: 'chat', from: `you → ${t.name}`, text });
-    },
-  },
-  {
-    name: 'login', usage: '/login <password>', help: 'Become an admin (the server owner has the password).',
-    run(core, c, [pw]) {
-      const want = core.opts.adminPassword;
-      if (!want) { say(core, c, 'This server has no admin password set.'); return; }
-      if (c.admin) { say(core, c, 'You are already an admin.'); return; }
-      const now = Date.now();
-      if (now < (c.loginLockUntil ?? 0)) { say(core, c, 'Too many tries — wait a few seconds.'); return; }
-      if (pw !== want) { c.loginLockUntil = now + 3000; say(core, c, 'Wrong password.'); return; }
-      c.admin = true;
-      say(core, c, 'You are now an admin. /help shows the admin commands.');
-      core.log(`[admin] ${c.name} logged in`);
-    },
-  },
-  {
-    name: 'logout', usage: '/logout', help: 'Stop being an admin.', admin: true,
-    run(core, c) { c.admin = false; say(core, c, 'You are no longer an admin.'); },
-  },
-  {
-    name: 'time', usage: '/time set day|noon|night|midnight|<0-1>', help: 'Set the time of day for everyone.', admin: true,
-    run(core, c, [sub, value]) {
-      const named: Record<string, number> = { day: 0.05, noon: 0.25, sunset: 0.48, night: 0.6, midnight: 0.75 };
-      const v = sub === 'set' && value !== undefined ? named[value] ?? Number(value) : NaN;
-      if (!Number.isFinite(v) || v < 0 || v > 1) { say(core, c, 'Usage: /time set day|noon|night|midnight|<0-1>'); return; }
-      core.data.dayTime = v % 1;
-      core.dirtyMeta = true;
-      core.broadcast({ t: 'time', dayTime: core.data.dayTime });
-      core.system(`${c.name} set the time to ${value}`);
-    },
-  },
-  {
-    name: 'weather', usage: '/weather clear|rain|thunder [seconds]', help: 'Change the weather for everyone.', admin: true,
-    run(core, c, [kind, secs]) {
-      if (kind !== 'clear' && kind !== 'rain' && kind !== 'thunder') { say(core, c, 'Usage: /weather clear|rain|thunder [seconds]'); return; }
-      const s = secs !== undefined ? Number(secs) : undefined;
-      core.setWeather(kind as NetWeather, s !== undefined && Number.isFinite(s) && s > 0 ? s : undefined);
-      core.system(`${c.name} set the weather to ${kind}`);
-    },
-  },
-  {
-    name: 'gamemode', aliases: ['gm'], usage: '/gamemode survival|creative [player]', help: 'Switch a game mode.', admin: true,
-    run(core, c, [raw, name]) {
-      const mode: NetMode | null = raw === 'survival' || raw === 's' || raw === '0' ? 'survival'
-        : raw === 'creative' || raw === 'c' || raw === '1' ? 'creative' : null;
-      if (!mode) { say(core, c, 'Usage: /gamemode survival|creative [player]'); return; }
-      const t = targetOf(core, c, name);
-      if (!t) return;
-      act(core, t, { do: 'gamemode', mode });
-      say(core, t, `Your game mode is now ${mode}.`);
-      if (t !== c) say(core, c, `${t.name} is now in ${mode}.`);
-    },
-  },
-  {
-    name: 'give', usage: '/give <player> <item> [count]', help: 'Give items by name (e.g. /give Alex diamond 5).', admin: true,
-    run(core, c, [name, item, count]) {
-      const t = name ? core.findPlayer(name) : null;
-      const n = count !== undefined ? Math.floor(Number(count)) : 1;
-      if (!t || !item || !Number.isFinite(n) || n < 1) { say(core, c, 'Usage: /give <player> <item> [count]'); return; }
-      act(core, t, { do: 'give', item: item.toLowerCase(), count: Math.min(n, 64 * 36), by: c.name });
-      if (t !== c) say(core, c, `Gave ${n} ${item} to ${t.name}.`);
-    },
-  },
-  {
-    name: 'heal', usage: '/heal [player]', help: 'Refill health and hunger.', admin: true,
-    run(core, c, [name]) {
-      const t = targetOf(core, c, name);
-      if (!t) return;
-      act(core, t, { do: 'heal' });
-      say(core, t, 'You feel refreshed.');
-      if (t !== c) say(core, c, `Healed ${t.name}.`);
-    },
-  },
-  {
-    name: 'setspawn', usage: '/setspawn', help: 'Make where you stand the world spawn.', admin: true,
-    run(core, c) {
-      const here = placeOf(c);
-      if (!here || here.dim !== 'overworld') { say(core, c, 'Stand somewhere in the Overworld first.'); return; }
-      core.data.spawn = here;
-      core.dirtyMeta = true;
-      core.system(`${c.name} moved the world spawn to ${round(here)}`);
-    },
-  },
-  {
-    name: 'kick', usage: '/kick <player> [reason]', help: 'Disconnect a player.', admin: true,
-    run(core, c, [name, ...why]) {
-      const t = name ? core.findPlayer(name) : null;
-      if (!t) { say(core, c, 'Usage: /kick <player> [reason]'); return; }
-      if (t === c) { say(core, c, 'You cannot kick yourself.'); return; }
-      core.send(t, { t: 'error', msg: `You were kicked by ${c.name}${why.length ? `: ${why.join(' ')}` : ''}` });
-      t.sock.close();
-      core.system(`${t.name} was kicked by ${c.name}`);
-    },
-  },
-  {
-    name: 'op', usage: '/op <player>', help: 'Make an online player an admin (until they leave).', admin: true,
-    run(core, c, [name]) {
-      const t = name ? core.findPlayer(name) : null;
-      if (!t) { say(core, c, 'Usage: /op <player>'); return; }
-      t.admin = true;
-      say(core, t, `${c.name} made you an admin. /help shows the admin commands.`);
-      say(core, c, `${t.name} is now an admin.`);
-    },
-  },
-  {
-    name: 'deop', usage: '/deop <player>', help: 'Take admin away from a player.', admin: true,
-    run(core, c, [name]) {
-      const t = name ? core.findPlayer(name) : null;
-      if (!t) { say(core, c, 'Usage: /deop <player>'); return; }
-      t.admin = false;
-      say(core, t, 'You are no longer an admin.');
-      say(core, c, `${t.name} is no longer an admin.`);
-    },
-  },
-  {
-    name: 'say', usage: '/say <message>', help: 'Announce something to everyone.', admin: true,
-    run(core, c, words) {
-      const text = words.join(' ').trim();
-      if (!text) { say(core, c, 'Usage: /say <message>'); return; }
-      core.system(`[${c.name}] ${text}`);
-    },
-  },
-  {
-    name: 'seed', usage: '/seed', help: 'Show the world seed.', admin: true,
-    run(core, c) { say(core, c, `Seed: ${core.data.seed}`); },
-  },
-];
-
-function find(name: string): Command | undefined {
-  const n = name.toLowerCase();
-  return COMMANDS.find((k) => k.name === n || k.aliases?.includes(n));
+function teleport(core: WorldCore, who: Conn, to: Place, note: string): void {
+  core.sendTo(who, { do: 'teleport', x: to.x, y: to.y, z: to.z, dim: to.dim });
+  core.say(who, note);
 }
 
 function spawnOf(core: WorldCore, c: Conn): void {
   const s = core.data.spawn;
-  act(core, c, { do: 'spawn', ...(s ? { at: { x: s.x, y: s.y, z: s.z } } : {}) });
+  core.sendTo(c, { do: 'spawn', ...(s ? { at: { x: s.x, y: s.y, z: s.z } } : {}) });
 }
 
+/** The online player called that, or a line saying there is none. */
+function online(core: WorldCore, c: Conn, name: string | undefined, usage: () => void): Conn | null {
+  if (!name) { usage(); return null; }
+  const t = core.findPlayer(name);
+  if (!t) core.say(c, `No player called "${name}" is online.`);
+  return t;
+}
+const orSelf = (core: WorldCore, c: Conn, name: string | undefined): Conn | null => (name ? online(core, c, name, () => {}) : c);
+
+/** Any character by name, online or not (a name nobody has comes back as typed). */
+const anyName = (core: WorldCore, name: string): string => core.findPlayer(name)?.name ?? core.knownName(name) ?? name;
+
+const ago = (ms: number): string => {
+  const m = Math.floor(ms / 60_000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} minute${m === 1 ? '' : 's'} ago`;
+  const h = Math.floor(m / 60);
+  return h < 48 ? `${h} hour${h === 1 ? '' : 's'} ago` : `${Math.floor(h / 24)} days ago`;
+};
+
+function whisper(core: WorldCore, c: Conn, t: Conn, text: string): void {
+  if (!core.mayTalk(c)) return;
+  core.send(t, { t: 'chat', from: `${c.name} → you`, text });
+  core.send(c, { t: 'chat', from: `you → ${t.name}`, text });
+  t.whisper = c.name;
+  c.whisper = t.name;
+}
+
+/** Take the teleport request the player means: the named one, or the newest. */
+function takeRequest(core: WorldCore, c: Conn, name: string | undefined): Conn | null {
+  const now = core.now();
+  const list = (core.requests.get(c.id) ?? []).filter((r) => r.until > now && core.conns.get(r.from)?.joined);
+  const who = name ? core.findPlayer(name) : null;
+  const r = name ? list.find((x) => x.from === who?.id) : list[list.length - 1];
+  core.requests.set(c.id, list.filter((x) => x !== r));
+  if (!r) { core.say(c, name ? `${name} has not asked to teleport to you.` : 'Nobody is asking to teleport to you.'); return null; }
+  return core.conns.get(r.from) ?? null;
+}
+
+const size = (l: Claim): string => `${l.x2 - l.x1 + 1} by ${l.z2 - l.z1 + 1} blocks around ${Math.round((l.x1 + l.x2) / 2)}, ${Math.round((l.z1 + l.z2) / 2)}${l.d === 'nether' ? ' (Nether)' : ''}`;
+const ownLand = (core: WorldCore, name: string): Claim[] => core.data.claims.filter((l) => sameName(l.o, name));
+function landChanged(core: WorldCore): void { core.dirtyMeta = true; core.info('claims'); }
+const warpKey = (core: WorldCore, name: string): string | undefined => [...core.data.warps.keys()].find((k) => sameName(k, name));
+
+const RUN: Record<CommandName, Run> = {
+  // --- travel ---
+  home(core, c) {
+    const h = core.data.homes.get(c.name);
+    if (!h) { core.say(c, 'You have no home yet. Stand somewhere and type /sethome. Sending you to spawn.'); spawnOf(core, c); return; }
+    teleport(core, c, h, 'Welcome home.');
+  },
+  sethome(core, c) {
+    const here = core.placeOf(c);
+    if (!here) { core.say(c, 'Try again in a moment.'); return; }
+    core.data.homes.set(c.name, here);
+    core.dirtyMeta = true;
+    core.say(c, `Home set at ${round(here)}. Use /home to come back.`);
+  },
+  spawn(core, c) { spawnOf(core, c); core.say(c, 'Teleported to spawn.'); },
+  back(core, c) {
+    const b = c.back;
+    if (!b) { core.say(c, 'Nowhere to go back to yet.'); return; }
+    teleport(core, c, b, 'Back where you were.');
+  },
+  tpa(core, c, [name], usage) {
+    const t = online(core, c, name, usage);
+    if (!t) return;
+    if (t === c) { core.say(c, 'You are already here.'); return; }
+    const now = core.now();
+    const list = (core.requests.get(t.id) ?? []).filter((r) => r.until > now);
+    if (list.some((r) => r.from === c.id)) { core.say(c, `You already asked ${t.name}. Wait for an answer.`); return; }
+    if (list.length >= 5) { core.say(c, `${t.name} has too many requests right now.`); return; }
+    core.requests.set(t.id, [...list, { from: c.id, until: now + ASK_SECS * 1000 }]);
+    core.say(c, `Asked ${t.name}. They have a minute to answer.`);
+    core.say(t, `${c.name} wants to teleport to you. Type /tpaccept or /tpdeny.`);
+    core.send(t, { t: 'ask', id: `tpa:${c.id}`, text: `${c.name} wants to teleport to you`, yes: `/tpaccept ${quoteWord(c.name)}`, no: `/tpdeny ${quoteWord(c.name)}`, secs: ASK_SECS });
+  },
+  tpaccept(core, c, [name]) {
+    const who = takeRequest(core, c, name);
+    if (!who) return;
+    const to = core.placeOf(c);
+    if (!to) { core.say(c, 'Try again in a moment.'); return; }
+    teleport(core, who, to, `${c.name} said yes. Teleported to ${c.name}.`);
+    core.say(c, `${who.name} is here.`);
+  },
+  tpdeny(core, c, [name]) {
+    const who = takeRequest(core, c, name);
+    if (!who) return;
+    core.say(who, `${c.name} said no.`);
+    core.say(c, `Told ${who.name} no.`);
+  },
+  warp(core, c, [name], usage) {
+    if (!name) { usage(); return; }
+    const key = warpKey(core, name), to = key && core.data.warps.get(key);
+    if (!to) { core.say(c, `There is no warp called "${name}". /warps lists them.`); return; }
+    teleport(core, c, to, `Teleported to ${key}.`);
+  },
+  warps(core, c) {
+    const all = [...core.data.warps.keys()];
+    core.say(c, all.length ? `Warps: ${all.join(', ')}. Go to one with /warp <name>.` : 'There are no warps yet. Admins make them with /setwarp <name>.');
+  },
+
+  // --- friends ---
+  msg(core, c, [name, ...words], usage) {
+    const text = words.join(' ').trim();
+    if (!name || !text) { usage(); return; }
+    const t = online(core, c, name, usage);
+    if (t) whisper(core, c, t, text);
+  },
+  r(core, c, words, usage) {
+    const text = words.join(' ').trim();
+    if (!text) { usage(); return; }
+    const t = c.whisper ? core.online().find((o) => o.name === c.whisper) : undefined;
+    if (!t) { core.say(c, c.whisper ? `${c.whisper} is not online any more.` : 'Nobody has whispered to you yet.'); return; }
+    whisper(core, c, t, text);
+  },
+  who(core, c, [name]) {
+    if (!name) {
+      const on = core.online();
+      core.say(c, `Online (${on.length}): ${on.map((o) => `${o.name}${o.admin ? '*' : ''}${o.pose?.dim === 'nether' ? ' [Nether]' : ''}`).join(', ')}`);
+      return;
+    }
+    const real = anyName(core, name), t = core.online().find((o) => o.name === real);
+    const land = ownLand(core, real).length;
+    const more = land ? `, ${land} claim${land === 1 ? '' : 's'}` : '';
+    if (t) {
+      core.say(c, `${t.name}: online${t.admin ? ', admin' : ''}, ${t.mode}, in the ${t.pose?.dim === 'nether' ? 'Nether' : 'Overworld'}${c.admin && t.pose ? ` at ${round(core.placeOf(t)!)}` : ''}${more}.`);
+      return;
+    }
+    const a = core.data.accounts.get(real);
+    if (!a && !core.knownName(name)) { core.say(c, `Nobody called "${name}" has played here.`); return; }
+    core.say(c, `${real}: offline${a ? `, last here ${ago(core.now() - a.seen)}` : ''}${more}${core.data.bans.has(real.toLowerCase()) ? ', banned' : ''}.`);
+  },
+
+  // --- land ---
+  claim(core, c, [raw]) {
+    const here = core.placeOf(c);
+    const r = raw === undefined ? CLAIM_RADIUS : Math.floor(Number(raw));
+    if (!here) { core.say(c, 'Try again in a moment.'); return; }
+    if (!Number.isFinite(r) || r < 2 || r > CLAIM_RADIUS_MAX) { core.say(c, `The radius can be 2 to ${CLAIM_RADIUS_MAX} blocks (${CLAIM_RADIUS} if you leave it out).`); return; }
+    const mine = ownLand(core, c.name);
+    if (mine.length >= CLAIMS_PER_PLAYER && !c.admin) { core.say(c, `You already have ${mine.length} claims, the most anyone can have. /unclaim one first.`); return; }
+    const x = Math.floor(here.x), z = Math.floor(here.z);
+    const land: Claim = {
+      id: core.data.claims.reduce((n, l) => Math.max(n, l.id), 0) + 1, o: c.name, d: here.dim,
+      x1: x - r, z1: z - r, x2: x + r, z2: z + r, t: mine[0]?.t.slice() ?? [],
+    };
+    const other = core.data.claims.find((l) => overlaps(l, land));
+    if (other) { core.say(c, other.o === c.name ? 'That overlaps land you already have.' : `Too close to ${other.o}'s land. Move away or use a smaller radius.`); return; }
+    const s = core.data.spawn ?? core.data.seedSpawn;
+    if (s && !c.admin && here.dim === 'overworld' && x + r >= s.x - SPAWN_CLEAR && x - r <= s.x + SPAWN_CLEAR && z + r >= s.z - SPAWN_CLEAR && z - r <= s.z + SPAWN_CLEAR) {
+      core.say(c, 'The land around the world spawn is for everyone. Claim a bit farther away.');
+      return;
+    }
+    core.data.claims.push(land);
+    landChanged(core);
+    core.say(c, `This land is yours now: ${size(land)}, from the bottom to the sky. Let friends in with /trust <player>.`);
+  },
+  unclaim(core, c) {
+    const here = core.placeOf(c);
+    const land = here && claimAt(core.data.claims, here.dim, here.x, here.z);
+    if (!land) { core.say(c, 'Nobody owns this spot. Stand inside the claim you want to give up.'); return; }
+    if (!sameName(land.o, c.name) && !c.admin) { core.say(c, `This is ${land.o}'s land.`); return; }
+    core.data.claims = core.data.claims.filter((l) => l !== land);
+    landChanged(core);
+    core.say(c, sameName(land.o, c.name) ? 'This land is free again.' : `${land.o}'s claim is gone.`);
+  },
+  trust(core, c, [name], usage) {
+    if (!name) { usage(); return; }
+    const real = core.findPlayer(name)?.name ?? core.knownName(name);
+    if (!real) { core.say(c, `Nobody called "${name}" has played here.`); return; }
+    if (sameName(real, c.name)) { core.say(c, 'It is your own land already.'); return; }
+    const mine = ownLand(core, c.name);
+    if (!mine.length) { core.say(c, 'You have no land yet. Stand where you want it and type /claim.'); return; }
+    for (const l of mine) if (!l.t.some((t) => sameName(t, real)) && l.t.length < MAX_TRUST) l.t.push(real);
+    landChanged(core);
+    core.say(c, `${real} can now build on your land.`);
+    const t = core.online().find((o) => o.name === real);
+    if (t) core.say(t, `${c.name} lets you build on their land.`);
+  },
+  untrust(core, c, [name], usage) {
+    if (!name) { usage(); return; }
+    let n = 0;
+    const real = anyName(core, name);
+    for (const l of ownLand(core, c.name)) { const was = l.t.length; l.t = l.t.filter((t) => !sameName(t, real)); n += was - l.t.length; }
+    if (!n) { core.say(c, `${real} was not trusted on your land.`); return; }
+    landChanged(core);
+    core.say(c, `${real} can no longer build on your land.`);
+  },
+  claims(core, c) {
+    const here = core.placeOf(c), at = here && claimAt(core.data.claims, here.dim, here.x, here.z);
+    if (at && !sameName(at.o, c.name)) core.say(c, `You are on ${at.o}'s land${at.t.some((t) => sameName(t, c.name)) ? ', and you may build here' : ''}.`);
+    const mine = ownLand(core, c.name);
+    if (!mine.length) { core.say(c, `You have no land of your own. /claim protects the ${CLAIM_RADIUS} blocks around you.`); return; }
+    mine.forEach((l, i) => core.say(c, `Claim ${i + 1} of ${CLAIMS_PER_PLAYER}: ${size(l)}${l === at ? ' (you are here)' : ''}`));
+    core.say(c, mine[0].t.length ? `Trusted: ${mine[0].t.join(', ')}` : 'Trusted: nobody yet (/trust <player>)');
+  },
+
+  // --- account ---
+  password(core, c) { core.say(c, 'Type /password alone in the game: a private box opens. Never type a password into the chat.'); },
+  login(core, c, [pw]) {
+    if (pw === undefined) { core.say(c, 'Type /login alone in the game: a private box opens.'); return; }
+    void core.becomeAdmin(c, pw);
+  },
+  logout(core, c) { core.setAdmin(c, false); core.say(c, 'You are no longer an admin.'); },
+
+  // --- info ---
+  help(core, c, [which]) {
+    const scope = { single: false, admin: c.admin };
+    if (which) {
+      const k = findCommand(which);
+      if (!k || !visibleCommands(scope).includes(k)) { core.say(c, `Unknown command /${which}. Type /help for the list.`); return; }
+      core.say(c, `${usageOf(k)} — ${helpOf(k, false)}${k.aliases ? ` (also /${k.aliases.join(', /')})` : ''}`);
+      return;
+    }
+    core.say(c, `Commands${c.admin ? ' (you are an admin)' : ''}:`);
+    for (const k of visibleCommands(scope)) core.say(c, `${usageOf(k)} — ${helpOf(k, false)}${k.admin ? ' [admin]' : ''}`);
+  },
+  ping(core, c) { core.say(c, 'Pong!'); },
+  seed(core, c) { core.say(c, `Seed: ${core.data.seed}`); },
+
+  // --- the world ---
+  time(core, c, args, usage) {
+    const v = parseTime(args);
+    if (v === null) { usage(); return; }
+    core.data.dayTime = v;
+    core.dirtyMeta = true;
+    core.broadcast({ t: 'time', dayTime: v });
+    core.system(`${c.name} set the time to ${args[1]}`);
+  },
+  weather(core, c, [raw, secs], usage) {
+    const kind = parseWeather(raw);
+    if (!kind) { usage(); return; }
+    const s = secs !== undefined ? Number(secs) : undefined;
+    core.setWeather(kind, s !== undefined && Number.isFinite(s) && s > 0 ? Math.min(s, 86400) : undefined);
+    core.system(`${c.name} set the weather to ${kind}`);
+  },
+  setspawn(core, c) {
+    const here = core.placeOf(c);
+    if (!here || here.dim !== 'overworld') { core.say(c, 'Stand somewhere in the Overworld first.'); return; }
+    core.data.spawn = here;
+    core.dirtyMeta = true;
+    core.system(`${c.name} moved the world spawn to ${round(here)}`);
+  },
+  setwarp(core, c, [name], usage) {
+    const here = core.placeOf(c);
+    if (!name || !here) { usage(); return; }
+    if (!/^[\p{L}\p{N}_-]{1,20}$/u.test(name)) { core.say(c, 'A warp name is one word: letters, numbers, _ and -, 20 at most.'); return; }
+    const old = warpKey(core, name);
+    if (!old && core.data.warps.size >= MAX_WARPS) { core.say(c, 'There are too many warps already.'); return; }
+    if (old) core.data.warps.delete(old);
+    core.data.warps.set(name, here);
+    core.dirtyMeta = true;
+    core.info('warps');
+    core.say(c, `${old ? 'Moved' : 'Made'} the warp ${name}. Everyone can use /warp ${name}.`);
+  },
+  delwarp(core, c, [name], usage) {
+    if (!name) { usage(); return; }
+    const key = warpKey(core, name);
+    if (!key) { core.say(c, `There is no warp called "${name}".`); return; }
+    core.data.warps.delete(key);
+    core.dirtyMeta = true;
+    core.info('warps');
+    core.say(c, `Removed the warp ${key}.`);
+  },
+
+  // --- players ---
+  tp(core, c, args, usage) {
+    if (args.length === 1) {
+      const t = online(core, c, args[0], usage);
+      if (!t) return;
+      if (t === c) { core.say(c, 'You are already here.'); return; }
+      const to = core.placeOf(t);
+      if (!to) { core.say(c, `${t.name} is still loading in. Try again in a moment.`); return; }
+      teleport(core, c, to, `Teleported to ${t.name}.`);
+      return;
+    }
+    if (args.length === 2) {
+      const who = core.findPlayer(args[0]), t = core.findPlayer(args[1]);
+      if (!who || !t) { core.say(c, 'Both players must be online. Usage: /tp <player> <player>'); return; }
+      const to = core.placeOf(t);
+      if (!to) { core.say(c, `${t.name} is still loading in.`); return; }
+      teleport(core, who, to, `${c.name} teleported you to ${t.name}.`);
+      if (who !== c) core.say(c, `Teleported ${who.name} to ${t.name}.`);
+      return;
+    }
+    if (args.length === 3 || args.length === 4) {
+      const who = args.length === 4 ? online(core, c, args[0], usage) : c;
+      if (!who) return;
+      const base = core.placeOf(who) ?? { x: 0, y: 80, z: 0, dim: 'overworld' as const };
+      const [xs, ys, zs] = args.slice(-3);
+      const x = parseCoord(xs, base.x), y = parseCoord(ys, base.y), z = parseCoord(zs, base.z);
+      if (x === null || y === null || z === null) { core.say(c, 'Coordinates must be numbers (or ~ for relative).'); return; }
+      if (Math.max(Math.abs(x), Math.abs(z)) > 29_000_000 || y < -64 || y > 1000) { core.say(c, 'That is outside the world.'); return; }
+      const to: Place = { x, y, z, dim: base.dim };
+      teleport(core, who, to, `Teleported to ${round(to)}.`);
+      if (who !== c) core.say(c, `Teleported ${who.name} to ${round(to)}.`);
+      return;
+    }
+    usage();
+  },
+  tphere(core, c, [name], usage) {
+    const t = online(core, c, name, usage), to = core.placeOf(c);
+    if (!t || !to || t === c) return;
+    teleport(core, t, to, `${c.name} brought you to them.`);
+    core.say(c, `Brought ${t.name} to you.`);
+  },
+  gamemode(core, c, [raw, name], usage) {
+    const mode = parseMode(raw);
+    if (!mode) { usage(); return; }
+    const t = orSelf(core, c, name);
+    if (!t) return;
+    core.setMode(t, mode);
+    core.say(t, `Your game mode is now ${mode}.`);
+    if (t !== c) core.say(c, `${t.name} is now in ${mode}.`);
+  },
+  give(core, c, [name, item, count], usage) {
+    const n = count !== undefined ? Math.floor(Number(count)) : 1;
+    if (!name || !item || !Number.isFinite(n) || n < 1) { usage(); return; }
+    const t = online(core, c, name, usage);
+    if (!t) return;
+    act(core, t, { do: 'give', item: item.toLowerCase().slice(0, 60), count: Math.min(n, 64 * 36), by: c.name });
+    if (t !== c) core.say(c, `Gave ${n} ${item} to ${t.name}.`);
+  },
+  heal(core, c, [name]) {
+    const t = orSelf(core, c, name);
+    if (!t) return;
+    act(core, t, { do: 'heal' });
+    core.say(t, 'You feel refreshed.');
+    if (t !== c) core.say(c, `Healed ${t.name}.`);
+  },
+  say(core, c, words, usage) {
+    const text = words.join(' ').trim();
+    if (!text) { usage(); return; }
+    core.system(`[${c.name}] ${text}`);
+  },
+
+  // --- moderation ---
+  kick(core, c, [name, ...why], usage) {
+    const t = online(core, c, name, usage);
+    if (!t) return;
+    if (t === c) { core.say(c, 'You cannot kick yourself.'); return; }
+    core.kick(t.name, `You were kicked by ${c.name}${why.length ? `: ${why.join(' ')}` : '.'}`, 'kicked');
+    core.system(`${t.name} was kicked by ${c.name}`);
+  },
+  ban(core, c, [name, ...why], usage) {
+    if (!name) { usage(); return; }
+    const t = core.findPlayer(name), real = t?.name ?? core.knownName(name) ?? name;
+    if (t === c || sameName(real, c.name)) { core.say(c, 'You cannot ban yourself.'); return; }
+    const reason = why.join(' ').slice(0, 120);
+    core.data.bans.set(real.toLowerCase(), {
+      name: real, by: c.name, at: core.now(), ...(reason ? { reason } : {}),
+      // friends in one house share an address: the admin's own is never blocked
+      ...(t && t.ip !== '?' && t.ip !== c.ip ? { ip: t.ip } : {}),
+    });
+    core.dirtyMeta = true;
+    core.kick(real, `You were banned by ${c.name}${reason ? `: ${reason}` : '.'}`, 'banned');
+    if (t) core.system(`${real} was banned by ${c.name}`); else core.say(c, `${real} is banned.`);
+    core.log(`[admin] ${c.name} banned ${real}`);
+  },
+  unban(core, c, [name], usage) {
+    if (!name) { usage(); return; }
+    const b = core.data.bans.get(anyName(core, name).toLowerCase()) ?? core.data.bans.get(name.toLowerCase());
+    if (!b) { core.say(c, `"${name}" is not banned.`); return; }
+    core.data.bans.delete(b.name.toLowerCase());
+    core.dirtyMeta = true;
+    core.say(c, `${b.name} can come back.`);
+  },
+  bans(core, c) {
+    const all = [...core.data.bans.values()];
+    core.say(c, all.length ? `Banned (${all.length}):` : 'Nobody is banned.');
+    for (const b of all.slice(-30)) core.say(c, `${b.name}, by ${b.by} ${ago(core.now() - b.at)}${b.reason ? `: ${b.reason}` : ''}`);
+  },
+  mute(core, c, [name, mins], usage) {
+    const m = mins !== undefined ? Number(mins) : 10;
+    if (!Number.isFinite(m) || m <= 0) { usage(); return; }
+    const t = online(core, c, name, usage);
+    if (!t) return;
+    if (t === c) { core.say(c, 'You cannot mute yourself.'); return; }
+    const n = Math.min(60 * 24 * 30, m);
+    core.data.mutes.set(t.name.toLowerCase(), { by: c.name, until: core.now() + n * 60_000 });
+    core.dirtyMeta = true;
+    core.say(t, `${c.name} muted you for ${n} minute${n === 1 ? '' : 's'}.`);
+    core.say(c, `${t.name} is muted for ${n} minute${n === 1 ? '' : 's'}.`);
+  },
+  unmute(core, c, [name], usage) {
+    if (!name) { usage(); return; }
+    const real = anyName(core, name);
+    if (!core.data.mutes.delete(real.toLowerCase())) { core.say(c, `${real} is not muted.`); return; }
+    core.dirtyMeta = true;
+    core.say(c, `${real} can chat again.`);
+    const t = core.findPlayer(real);
+    if (t) core.say(t, 'You can chat again.');
+  },
+  resetpw(core, c, [name], usage) {
+    if (!name) { usage(); return; }
+    const real = core.knownName(name), a = real ? core.data.accounts.get(real) : undefined;
+    if (!real) { core.say(c, `Nobody called "${name}" has played here.`); return; }
+    if (!a?.pw) { core.say(c, `${real} has no password yet: whoever joins with that name next sets one.`); return; }
+    const pw = tempPassword();
+    void setPassword(a, pw, true).then(() => {
+      core.dirtyAccounts.add(a.name);
+      core.say(c, `Temporary password for ${real}: ${pw}`);
+      core.say(c, 'Only you can see this. Tell them privately: the game asks them for a new one when they join.');
+      core.log(`[admin] ${c.name} reset the password of ${real}`);
+    });
+  },
+  op(core, c, [name], usage) {
+    const t = online(core, c, name, usage);
+    if (!t) return;
+    core.setAdmin(t, true);
+    core.say(t, `${c.name} made you an admin. /help shows the admin commands.`);
+    core.say(c, `${t.name} is now an admin.`);
+  },
+  deop(core, c, [name], usage) {
+    const t = online(core, c, name, usage);
+    if (!t) return;
+    core.setAdmin(t, false);
+    core.say(t, 'You are no longer an admin.');
+    core.say(c, `${t.name} is no longer an admin.`);
+  },
+};
+
 export function runCommand(core: WorldCore, c: Conn, text: string): void {
-  const [head, ...args] = text.slice(1).trim().split(/\s+/);
-  const k = find(head ?? '');
+  const [head = '', ...args] = splitWords(text.slice(1).trim());
+  const k = findCommand(head);
   if (!k || (k.admin && !c.admin)) {
-    say(core, c, k ? `/${k.name} is an admin command. Type /help for yours.` : `Unknown command /${head}. Type /help for the list.`);
+    core.say(c, !k ? `Unknown command /${head.slice(0, 40)}. Type /help for the list.`
+      : k.name === 'tp' ? 'Only admins can teleport straight away. Ask with /tpa <player>.'
+        : `/${k.name} is an admin command. Type /help for yours.`);
     return;
   }
-  k.run(core, c, args);
+  RUN[k.name as CommandName](core, c, args, () => core.say(c, `Usage: ${usageOf(k)}`));
 }

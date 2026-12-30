@@ -1,0 +1,216 @@
+// The one list of chat commands: names, usage, help text, who may use them and
+// where they work. The server (server/commands.ts), single player
+// (localCommands.ts), the help panel and the typing suggestions all read it,
+// and both runners are typed by it, so none of them can drift from the others.
+
+/** What a word of a command is, for the suggestions. */
+export type ArgKind =
+  /** someone online / anyone the server knows (free text, online names offered) */
+  | 'player' | 'anyone'
+  | 'item' | 'warp' | 'command' | 'text' | 'number'
+  | readonly string[];
+
+export interface CommandArg { name: string; kind: ArgKind; opt?: boolean }
+
+export type Category = 'Travel' | 'Friends' | 'Your land' | 'Account' | 'Info' | 'World' | 'Players' | 'Moderation';
+/** Order of the sections in the help panel. */
+export const CATEGORIES: Category[] = ['Travel', 'Friends', 'Your land', 'Account', 'Info', 'World', 'Players', 'Moderation'];
+
+export interface CommandSpec {
+  name: string;
+  aliases?: readonly string[];
+  args: readonly CommandArg[];
+  help: string;
+  cat: Category;
+  admin?: boolean;
+  /** works in single player too (`true` = the same way) */
+  sp?: true | { args?: readonly CommandArg[]; help?: string };
+  /** only in single player / only on a server */
+  only?: 'sp' | 'mp';
+}
+
+const player: CommandArg = { name: 'player', kind: 'player' };
+const anyone: CommandArg = { name: 'player', kind: 'anyone' };
+const optPlayer: CommandArg = { ...player, opt: true };
+const coords: CommandArg[] = [{ name: 'x', kind: 'number' }, { name: 'y', kind: 'number' }, { name: 'z', kind: 'number' }];
+const reason: CommandArg = { name: 'reason', kind: 'text', opt: true };
+const mode: CommandArg = { name: 'survival|creative', kind: ['survival', 'creative'] };
+const item: CommandArg = { name: 'item', kind: 'item' };
+const count: CommandArg = { name: 'count', kind: 'number', opt: true };
+
+const TABLE = [
+  // travel
+  { name: 'home', args: [], cat: 'Travel', sp: true, help: 'Go to your home (set it with /sethome).' },
+  { name: 'sethome', args: [], cat: 'Travel', sp: true, help: 'Make where you stand your home.' },
+  { name: 'spawn', args: [], cat: 'Travel', sp: true, help: 'Go to the world spawn.' },
+  { name: 'back', args: [], cat: 'Travel', sp: true, help: 'Go back to where you died or teleported from.' },
+  { name: 'tpa', args: [player], cat: 'Travel', help: 'Ask to teleport to a player. They have a minute to answer.' },
+  { name: 'tpaccept', aliases: ['tpyes'], args: [optPlayer], cat: 'Travel', help: 'Say yes to a teleport request.' },
+  { name: 'tpdeny', aliases: ['tpno'], args: [optPlayer], cat: 'Travel', help: 'Say no to a teleport request.' },
+  { name: 'warp', args: [{ name: 'name', kind: 'warp' }], cat: 'Travel', help: 'Go to a public place an admin set up.' },
+  { name: 'warps', args: [], cat: 'Travel', help: 'List the public places.' },
+  // friends
+  { name: 'msg', aliases: ['tell', 'w'], args: [player, { name: 'message', kind: 'text' }], cat: 'Friends', help: 'Whisper to one player.' },
+  { name: 'r', aliases: ['reply'], args: [{ name: 'message', kind: 'text' }], cat: 'Friends', help: 'Answer the last whisper.' },
+  { name: 'who', aliases: ['list', 'online'], args: [{ ...anyone, opt: true }], cat: 'Friends', help: 'Who is online, or more about one player.' },
+  // land
+  { name: 'claim', args: [{ name: 'radius', kind: 'number', opt: true }], cat: 'Your land', help: 'Protect the land around you: only you and people you trust can build, open chests or blow things up there.' },
+  { name: 'unclaim', args: [], cat: 'Your land', help: 'Give up the claim you are standing in.' },
+  { name: 'trust', args: [anyone], cat: 'Your land', help: 'Let a friend build on all your land.' },
+  { name: 'untrust', args: [anyone], cat: 'Your land', help: 'Stop a player building on your land.' },
+  { name: 'claims', args: [], cat: 'Your land', help: 'Your land, who you trust, and whose land this is.' },
+  // account
+  { name: 'password', args: [], cat: 'Account', help: 'Change your password (a private box opens).' },
+  { name: 'login', args: [], cat: 'Account', help: 'Become an admin with the server owner\'s password (a private box opens).' },
+  { name: 'logout', args: [], cat: 'Account', admin: true, help: 'Stop being an admin.' },
+  // info
+  { name: 'help', aliases: ['?', 'commands'], args: [{ name: 'command', kind: 'command', opt: true }], cat: 'Info', sp: true, help: 'Show the commands you can use, or how to use one.' },
+  { name: 'ping', args: [], cat: 'Info', sp: { help: 'How fast the server answers (there is none in single player).' }, help: 'How fast the server answers you.' },
+  { name: 'seed', args: [], cat: 'Info', admin: true, sp: true, help: 'Show the world seed.' },
+  // the world
+  { name: 'time', args: [{ name: 'set', kind: ['set'] }, { name: 'day|noon|sunset|night|midnight|0-1', kind: ['day', 'noon', 'sunset', 'night', 'midnight'] }], cat: 'World', admin: true, sp: true, help: 'Set the time of day.' },
+  { name: 'weather', args: [{ name: 'clear|rain|thunder', kind: ['clear', 'rain', 'thunder'] }, { name: 'seconds', kind: 'number', opt: true }], cat: 'World', admin: true, sp: { args: [{ name: 'clear|rain|thunder', kind: ['clear', 'rain', 'thunder'] }] }, help: 'Change the weather.' },
+  { name: 'setspawn', args: [], cat: 'World', admin: true, help: 'Make where you stand the world spawn.' },
+  { name: 'setwarp', args: [{ name: 'name', kind: 'warp' }], cat: 'World', admin: true, help: 'Make where you stand a public place for /warp.' },
+  { name: 'delwarp', args: [{ name: 'name', kind: 'warp' }], cat: 'World', admin: true, help: 'Remove a public place.' },
+  // players
+  { name: 'tp', aliases: ['teleport'], args: [optPlayer, { ...player, name: 'player | x y z' }], cat: 'Players', admin: true, sp: { args: coords, help: 'Teleport to coordinates (~ means from where you are).' }, help: 'Teleport to a player or to coordinates, or move someone (~ means from where they are).' },
+  { name: 'tphere', args: [player], cat: 'Players', admin: true, help: 'Bring a player to you.' },
+  { name: 'gamemode', aliases: ['gm'], args: [mode, optPlayer], cat: 'Players', admin: true, sp: { args: [mode] }, help: 'Switch a game mode.' },
+  { name: 'give', args: [player, item, count], cat: 'Players', admin: true, sp: { args: [item, count] }, help: 'Give items by name.' },
+  { name: 'heal', args: [optPlayer], cat: 'Players', admin: true, sp: { args: [] }, help: 'Refill health and hunger.' },
+  { name: 'say', args: [{ name: 'message', kind: 'text' }], cat: 'Players', admin: true, help: 'Announce something to everyone.' },
+  // moderation
+  { name: 'kick', args: [player, reason], cat: 'Moderation', admin: true, help: 'Disconnect a player. They can come back after a minute.' },
+  { name: 'ban', args: [anyone, reason], cat: 'Moderation', admin: true, help: 'Keep a player out until /unban.' },
+  { name: 'unban', aliases: ['pardon'], args: [anyone], cat: 'Moderation', admin: true, help: 'Let a banned player back in.' },
+  { name: 'bans', args: [], cat: 'Moderation', admin: true, help: 'List who is banned.' },
+  { name: 'mute', args: [player, { name: 'minutes', kind: 'number', opt: true }], cat: 'Moderation', admin: true, help: 'Stop a player chatting (10 minutes unless you say how long).' },
+  { name: 'unmute', args: [anyone], cat: 'Moderation', admin: true, help: 'Let a player chat again.' },
+  { name: 'resetpw', args: [anyone], cat: 'Moderation', admin: true, help: 'Give a player who forgot their password a temporary one.' },
+  { name: 'op', args: [player], cat: 'Moderation', admin: true, help: 'Make a player an admin until they leave.' },
+  { name: 'deop', args: [player], cat: 'Moderation', admin: true, help: 'Take admin away from a player.' },
+] as const satisfies readonly CommandSpec[];
+
+export type CommandName = typeof TABLE[number]['name'];
+/** The commands that also work in single player. */
+export type LocalCommandName = Extract<typeof TABLE[number], { sp: unknown }>['name'];
+
+export const COMMANDS: readonly CommandSpec[] = TABLE;
+
+export function findCommand(raw: string): CommandSpec | undefined {
+  const n = raw.replace(/^\//, '').toLowerCase();
+  return COMMANDS.find((c) => c.name === n || c.aliases?.includes(n));
+}
+
+export interface CommandScope { single: boolean; admin: boolean }
+
+/** The arguments and help text as they are here (single player or a server). */
+export function argsOf(c: CommandSpec, single: boolean): readonly CommandArg[] {
+  return single && typeof c.sp === 'object' && c.sp.args ? c.sp.args : c.args;
+}
+export function helpOf(c: CommandSpec, single: boolean): string {
+  return single && typeof c.sp === 'object' && c.sp.help ? c.sp.help : c.help;
+}
+export function usageOf(c: CommandSpec, single = false): string {
+  return [`/${c.name}`, ...argsOf(c, single).map((a) => a.name === 'set' ? 'set' : a.opt ? `[${a.name}]` : `<${a.name}>`)].join(' ');
+}
+export function visibleCommands(s: CommandScope): CommandSpec[] {
+  return COMMANDS.filter((c) => s.single ? !!c.sp : !c.admin || s.admin);
+}
+
+/** Split a command line into words; "two words" in quotes stay together (an
+ *  older character's name can have a space). */
+export function splitWords(line: string): string[] {
+  const out: string[] = [];
+  for (const m of line.matchAll(/"([^"]*)"?|(\S+)/g)) out.push(m[1] ?? m[2]);
+  return out;
+}
+export const quoteWord = (w: string): string => (/\s/.test(w) ? `"${w}"` : w);
+
+export const TIMES: Record<string, number> = { day: 0.05, noon: 0.25, sunset: 0.48, night: 0.6, midnight: 0.75 };
+
+/** `/time set <value>` → the day fraction, or null. */
+export function parseTime(args: string[]): number | null {
+  const [sub, value] = args;
+  const v = sub === 'set' && value !== undefined ? TIMES[value] ?? Number(value) : NaN;
+  return Number.isFinite(v) && v >= 0 && v <= 1 ? v % 1 : null;
+}
+export function parseMode(raw: string | undefined): 'survival' | 'creative' | null {
+  return raw === 'survival' || raw === 's' || raw === '0' ? 'survival'
+    : raw === 'creative' || raw === 'c' || raw === '1' ? 'creative' : null;
+}
+export function parseWeather(raw: string | undefined): 'clear' | 'rain' | 'thunder' | null {
+  return raw === 'clear' || raw === 'rain' || raw === 'thunder' ? raw : null;
+}
+/** A coordinate: a number, or ~ / ~n relative to `base`. */
+export function parseCoord(raw: string, base: number): number | null {
+  if (raw.startsWith('~')) {
+    const off = raw.length > 1 ? Number(raw.slice(1)) : 0;
+    return Number.isFinite(off) ? base + off : null;
+  }
+  const v = raw === '' ? NaN : Number(raw);
+  return Number.isFinite(v) ? v : null;
+}
+
+// --- typing suggestions ----------------------------------------------------------
+
+export interface SuggestData {
+  scope: CommandScope;
+  players: string[];
+  warps: string[];
+  /** item names (loaded when first needed) */
+  items: () => string[];
+}
+export interface Suggestion { text: string; note: string }
+export interface SuggestResult {
+  /** what the line reads once a suggestion is taken = head + text + space */
+  head: string;
+  list: Suggestion[];
+  /** usage of the command being typed, and which argument the cursor is on */
+  usage: string | null;
+  arg: number;
+}
+
+/** What could come next in a command line. */
+export function suggest(line: string, data: SuggestData, max = 40): SuggestResult | null {
+  if (!line.startsWith('/')) return null;
+  const { single } = data.scope;
+  const visible = visibleCommands(data.scope);
+  const sp = line.search(/\s/);
+  if (sp < 0) {
+    const typed = line.slice(1).toLowerCase();
+    const starts = visible.filter((c) => c.name.startsWith(typed));
+    const alias = visible.filter((c) => !starts.includes(c) && c.aliases?.some((a) => a.startsWith(typed)));
+    return {
+      head: '/', usage: null, arg: -1,
+      list: [...starts, ...alias].slice(0, max).map((c) => ({ text: c.name, note: helpOf(c, single) })),
+    };
+  }
+  const c = findCommand(line.slice(1, sp));
+  if (!c || !visible.includes(c)) return null;
+  // the word being typed is the last one; everything before it stays as it is
+  const rest = line.slice(sp + 1);
+  const m = /(?:"[^"]*|[^\s"]*)$/.exec(rest)!;
+  const word = m[0].replace(/^"/, '').toLowerCase();
+  const head = line.slice(0, line.length - m[0].length);
+  const done = splitWords(rest.slice(0, rest.length - m[0].length)).length;
+  const args = argsOf(c, single);
+  const arg = args[Math.min(done, args.length - 1)];
+  const usage = usageOf(c, single);
+  if (!arg || (done >= args.length && arg.kind !== 'text')) return { head, list: [], usage, arg: args.length ? done : -1 };
+  let pool: string[] = [];
+  let notes: ((s: string) => string) | null = null;
+  const k = arg.kind;
+  if (typeof k !== 'string') pool = [...k];
+  else if (k === 'player' || k === 'anyone') pool = data.players;
+  else if (k === 'warp') pool = data.warps;
+  else if (k === 'command') { pool = visible.map((v) => v.name); notes = (s) => helpOf(findCommand(s)!, single); }
+  else if (k === 'item' && word) pool = data.items();
+  const low = pool.map((p) => [p, p.toLowerCase()] as const);
+  const list = [
+    ...low.filter(([, l]) => l.startsWith(word)),
+    ...(word ? low.filter(([, l]) => !l.startsWith(word) && l.includes(word)) : []),
+  ].slice(0, max).map(([text]) => ({ text: quoteWord(text), note: notes ? notes(text) : '' }));
+  return { head, list, usage, arg: done };
+}
