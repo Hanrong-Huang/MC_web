@@ -5,7 +5,6 @@
 // in at a few points and keeps the shared parts (ground walking, combat,
 // taming, breeding, the network).
 
-import type * as THREE from 'three';
 import type { World } from '../World';
 import type { AudioEngine } from '../Audio';
 import type { Player } from '../Player';
@@ -18,7 +17,6 @@ import {
   AIR_KINDS, COMPANIONS, COMPANION_FIGHTS, HERDERS, Herd, LAND_TABLE, NEW_DIET, NEW_LOOT, NEW_STATS, NO_BREED, NOCTURNAL, NewKind,
   SCHOOL_KINDS, SLEEPERS, TAME_CHANCE, WADERS, WATER_KINDS, biomeCoat, isSnowy, waterHerds,
 } from './kinds';
-import type { MobX } from './state';
 
 /** What the brain needs from the entity manager. */
 export interface Host {
@@ -392,8 +390,9 @@ export class MobBrain {
     const dx = tx - e.pos.x, dy = ty - e.pos.y, dz = tz - e.pos.z, d = hypot(dx, dz) || 1;
     let wx = 0, wz = 0, vy = -1.6;
     if (e.state === 'chase') {
-      wx = dx / d; wz = dz / d; vy = max(-2, min(2, dy * 1.2));
-      e.yaw = atan2(-wx, -wz);
+      const near = d < 0.75 ? 0 : 1;
+      wx = dx / d * near; wz = dz / d * near; vy = max(-2, min(2, dy * 1.2));
+      e.yaw = atan2(-dx, -dz);
       if (e.attackCooldown <= 0 && d < 1.3 && abs(dy) < 2 && (foe || !p.dead)) {
         e.attackCooldown = 1; e.swingT = 0.3;
         if (foe) h.hurt(foe, 3, dx, dz, e); else if (p.mode === 'survival') { p.damage(3, e, 'Dragged under by a Drowned'); p.applyKnockback(dx, dz, 3); }
@@ -872,4 +871,3 @@ export class MobBrain {
 }
 
 function h_lured(h: Host, e: Entity, p: PlayerLike): boolean { return h.isLureFood(e.kind as MobKind, p.heldId()); }
-export type { MobX, THREE };

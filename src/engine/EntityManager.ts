@@ -2800,7 +2800,7 @@ export class EntityManager {
     } else if (e.state === 'chase') {
       const dx = qx - e.pos.x, dz = qz - e.pos.z;
       const d = Math.hypot(dx, dz) || 1;
-      let dir = 1;
+      let dir = d < e.box.w * 0.5 + 0.4 ? 0 : 1; // toe to toe is close enough
       if (ARCHERS.has(e.kind)) {
         // keep bow range: retreat when close, hold at mid range
         if (d < 6) dir = -1;

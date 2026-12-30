@@ -54,3 +54,10 @@ export function buildRigged(kind: string, variant: number): Rigged | null {
   const b = instantiate(c.t, c.meta.jelly);
   return { mesh: b.group, joints: b.joints, meta: c.meta, mats: b.mats, faces: b.faces };
 }
+
+/** One mob of each material flavour (plain, cut-out, glowing, see-through):
+ *  draw them once behind the loading screen so their shader programs are ready
+ *  before the first animal walks into view. */
+export function warmMobs(): THREE.Object3D[] {
+  return ['fox', 'villager', 'drowned', 'slime', 'jellyfish'].map((k) => buildRigged(k, 0)!.mesh);
+}

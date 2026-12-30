@@ -62,7 +62,7 @@ const LEG = LEGS4.map((l) => `leg${l}`), KNEE = LEGS4.map((l) => `knee${l}`);
 function quad(e: Entity, J: Joints, x: MobX, dt: number, q: Quad, swing: number): void {
   const a = e.limbAmt, w = e.walkCycle, run = x.run, t = e.age + x.seed;
   // animals that don't sit like a dog fold their legs and lie down instead
-  const down = x.act === 'sit' || e.sitting, lying = x.act === 'sleep' || (down && !q.sit), sitting = down && !lying;
+  const down = x.act === 'sit' || x.act === 'eat' || e.sitting, lying = x.act === 'sleep' || (down && !q.sit), sitting = down && !lying;
   x.rest += ((sitting || lying ? 1 : 0) - x.rest) * min(1, 5 * dt);
   const r = x.rest, A = (q.a ?? 0.6) * (1 + run * 0.35);
   // legs: a walking pair moves diagonally; at a run fore and hind pairs bunch and stretch
@@ -594,7 +594,9 @@ export function animateRig(e: Entity, dt: number, p: PlayerLike, tempted: boolea
       show(J.snack, eat);
       if (eat || (x.act === 'sit' && x.rest > 0.5)) { // sat back, stem to its mouth
         const c = eat ? sin(e.age * 7) * 0.05 : 0;
-        to(J.legFR, min(1, 8 * dt), 1.0 + c, 0.5); to(J.legFL, min(1, 8 * dt), 0.75 - c, -0.45);
+        J.legFR.rotation.set(1.25 * x.rest + c, 0.5 * x.rest, 0); J.legFL.rotation.set(1.05 * x.rest - c, -0.45 * x.rest, 0);
+        J.legFR.position.y += 0.44 * x.rest; J.legFL.position.y += 0.44 * x.rest; // shoulders rise with the chest
+        J.legFR.position.z += 0.05 * x.rest; J.legFL.position.z += 0.05 * x.rest;
         J.head.rotation.x += eat ? -0.1 + abs(sin(e.age * 7)) * 0.08 : 0;
       }
       break;

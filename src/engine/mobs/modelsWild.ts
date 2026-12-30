@@ -83,7 +83,7 @@ export const panda: Model = (k) => {
   }
   legs4(k, { x: 5, zf: -5, zb: 8.4, h: 8.4, w: 5.6, fur: K, foot: '#101014', footH: 1, paw: 0.8 });
   // a stem of bamboo it brings out to chew
-  k.bone('snack', 'legFR', 5, 0.6, -8);
+  k.bone('snack', 'legFR', 5, 0.6, -8, -1.0, 0.5, 0);
   k.box('snack', 5, 0.4, -9, 1.2, 1.2, 12, { base: '#7fb84a', alt: '#5f9434', rate: 0.1 }, { s: (f) => { for (let x = 2; x < f.w; x += 4) f.p('#4c7a28', x, 0, 1, f.h); }, t: (f) => { for (let y = 2; y < f.h; y += 4) f.p('#4c7a28', 0, y, f.w, 1); } });
   k.box('snack', 6.4, 1, -13, 3, 0.4, 1.4, '#6fae3e').box('snack', 3.6, 1.2, -11.6, 3, 0.4, 1.4, '#6fae3e');
   return { legLen: 8 / 16, babyHead: 1.25 };
