@@ -240,7 +240,7 @@ export class TideFolk {
       if (e.onGround && x.actT < 0.7) { x.act = 'flip'; x.actT = 2.8; this.h.audio.play('snap', this.vol(e)); this.h.spawnPoof(e.pos.x, e.pos.y, e.pos.z); }
       this.crabPose(e, J, 4, 0.8); return;
     }
-    if (x.act === 'hide') { this.walk(e, dt, 0, 0, 0); this.crabPose(e, J, 0, 0, 1); return; }
+    if (x.act === 'hide') { if (x.actT <= 0) x.act = ''; this.walk(e, dt, 0, 0, 0); this.crabPose(e, J, 0, 0, 1); return; }
     if (x.act === 'coil') { // sinks low before it jumps
       this.walk(e, dt, 0, 0, 0); this.crabPose(e, J, 0, 0, 0.6);
       if (x.actT <= 0) { const dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z, l = hypot(dx, dz) || 1; x.tx = dx / l; x.tz = dz / l; e.vel.y = 8.4; e.vel.x = x.tx * 7; e.vel.z = x.tz * 7; x.act = 'leap'; x.actT = 1; }
@@ -405,7 +405,7 @@ export class TideFolk {
   private whale(e: Entity, dt: number, J: Joints): void {
     const w = this.h.world, t = w.tide!, x = e.mx, p = this.h.player, on = this.aboard === e;
     e.mesh.scale.setScalar(WHALE_SCALE);
-    const up = t.height > 0.62 && !(t.phase === 'falling'), deep = t.level - 1.95 + sin(e.age * 0.8) * 0.12;
+    const up = t.height > 0.62 && !(t.phase === 'falling'), deep = t.level - 1.35 + sin(e.age * 0.8) * 0.12;
     const dir = (a: number, r: number): boolean => { const X = e.pos.x - sin(a) * r, Z = e.pos.z - cos(a) * r; return this.open(X, Z) && this.open(X + cos(a) * 2.4, Z - sin(a) * 2.4) && this.open(X - cos(a) * 2.4, Z + sin(a) * 2.4); };
     let want = 1.5, turn = 0;
     if (on && p) {

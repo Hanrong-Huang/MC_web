@@ -121,11 +121,13 @@ export const bone_whale: Model = (k) => {
   k.box('body', 0, 15, 2, 14, 1.4, 32, bone, { t: (f) => { for (let y = 3; y < f.h; y += 5) f.p('#a8946c', 0, y, f.w, 1); f.p('#f4ead0', 6, 0, 2, f.h); } });
   for (let i = 0; i < 5; i++) { const z = -11 + i * 6.4; for (const [sx] of SIDES) k.box('body', sx * 10.6, 3.4, z, 1.8, 12, 2.4, bone, undefined, { key: 'rib' }).box('body', sx * 9, 14, z, 5, 1.8, 2.4, bone, undefined, { key: 'rib2' }); }
   k.bone('head', 'body', 0, 8, -15);
-  k.box('head', 0, 2, -22, 19, 13, 14, hide, { s: (f) => { f.p('#171a28', 5, 6, 3, 2).glow('#ffe39a', 5, 6, 2, 1); } }).box('head', 0, 13.6, -22, 15, 2.4, 13, bone, { t: (f) => { f.p('#a8946c', 7, 0, 1, f.h).p('#5a4a3a', 6, 8, 3, 2); } }).box('head', 0, 5, -29.6, 17, 9, 2.6, bone, { f: (f) => { for (let x = 1; x < f.w; x += 2) f.p('#6e5c48', x, 4, 1, 5); } });
+  k.box('head', 0, 2, -22, 19, 13, 14, hide, { s: (f) => { f.p('#171a28', 3, 2, 4, 3).glow('#ffe39a', 4, 2, 2, 2); } }).box('head', 0, 13.6, -22, 15, 2.4, 13, bone, { t: (f) => { f.p('#a8946c', 7, 0, 1, f.h).p('#5a4a3a', 6, 8, 3, 2); } }).box('head', 0, 5, -29.6, 17, 9, 2.6, bone, { f: (f) => { for (let x = 1; x < f.w; x += 2) f.p('#6e5c48', x, 4, 1, 5); } });
+  // a crown of old spines, and brows over the eyes
+  for (const [sx] of SIDES) { k.box('head', sx * 7, 15, -17, 2.4, 6, 3, bone, undefined, { rot: [-0.4, 0, sx * 0.3], key: 'sp' }).box('head', sx * 4, 15.4, -17.6, 2, 4.4, 2.4, bone, undefined, { rot: [-0.4, 0, sx * 0.15], key: 'sp2' }).box('head', sx * 9.8, 11, -25, 1.6, 2.6, 7, bone, undefined, { key: 'br' }); }
   k.bone('jaw', 'head', 0, 3, -15); k.box('jaw', 0, -0.6, -21.6, 17, 3, 14.6, bone, { s: (f) => f.p('#6e5c48', 0, 0, f.w, 1) });
   for (const [sx, S] of SIDES) { k.bone(`fin${S}`, 'body', sx * 10, 4, -7, 0, 0, sx * -0.2); k.box(`fin${S}`, sx * 17, 3, -5, 14, 1.8, 8, hide, { t: (f) => { for (let x = 2; x < f.w; x += 3) f.p('#c6b591', x, 1, 1, f.h - 2); } }); }
   k.bone('tail', 'body', 0, 8, 19).bone('tail2', 'tail', 0, 8, 31);
-  k.box('tail', 0, 2.6, 25, 14, 10.6, 13, hide).box('tail', 0, 13, 25, 8, 1.4, 12, bone).box('tail2', 0, 5, 36, 8, 6.4, 11, hide).box('tail2', 0, 7, 44, 27, 2, 8, hide, { t: (f) => { f.p('#c6b591', 12, 0, 3, f.h); for (let x = 1; x < f.w; x += 4) f.p('#c6b591', x, 2, 1, f.h - 3); } });
+  k.box('tail', 0, 2.6, 25, 14, 10.6, 13, hide).box('tail', 0, 13, 25, 8, 1.4, 12, bone).box('tail2', 0, 6, 36, 8, 6.4, 11, hide).box('tail2', 0, 12, 36, 5, 1.4, 10, bone).box('tail2', 0, 12, 45, 29, 2.2, 9, hide, { t: (f) => { f.p('#c6b591', 12, 0, 3, f.h); for (let x = 1; x < f.w; x += 4) f.p('#c6b591', x, 2, 1, f.h - 3); } });
   return { legLen: 0.5 };
 };
 

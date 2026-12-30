@@ -69,10 +69,10 @@ void main() {
     vec2 w = p * 0.105 + vec2(sin(p.y * 0.09 + t * 0.05), cos(p.x * 0.08 - t * 0.04)) * 0.7 + vec2(t * 0.012, -t * 0.017);
     float raft = sin(w.x * 2.1 + sin(w.y * 1.7) * 1.4) * sin(w.y * 2.3 - sin(w.x * 1.3) * 1.2);
     float seam = 1.0 - smoothstep(0.0, 0.2, abs(raft - 0.18));
-    vec3 a = tex(uStill, p * 0.5 + vec2(t * 0.012, -t * 0.009));
-    vec3 e = tex(uStill, p + vec2(0.31 - t * 0.02, 0.57 + t * 0.015));
-    c = max(a, e) * 0.62 + min(a, e) * 0.38;
-    c *= mix(1.08, 0.5, smoothstep(0.18, 0.7, raft));
+    vec3 a = tex(uStill, p * 0.25 + vec2(t * 0.008, -t * 0.006));
+    vec3 e = tex(uStill, vec2(p.x * 0.41 + p.y * 0.28, p.y * 0.41 - p.x * 0.28) + vec2(0.31 - t * 0.012, 0.57 + t * 0.01));
+    c = max(a, e) * 0.5 + min(a, e) * 0.5;
+    c = mix(c * 0.92, c * vec3(0.4, 0.3, 0.32) + vec3(0.03, 0.012, 0.014), smoothstep(0.16, 0.62, raft));
     c += vec3(1.0, 0.5, 0.12) * seam * (0.2 + 0.14 * sin(t * 1.3 + p.x * 0.4 + p.y * 0.3));
   } else if (vKind.x < 1.5) {
     // running up: long bright threads, faster than any fall
