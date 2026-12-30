@@ -25,32 +25,45 @@ import { Court, type CityBoss } from './court';
 import { Curtain, shimmer } from './foeLights';
 import { Pack } from './foePack';
 import { KINDS, setPack, type FoeId } from './foes';
+import { heap, load, loose, Pull } from './pull';
+import { Riddle, type At, type RiddlePlan } from './riddle';
 
 const LOW = 48, HIGH = 66;
 
 /** who comes, how many, and on which street: the player's own or the other one */
 type Group = [FoeId, number, 'here' | 'across'];
 const FIGHTS: Group[][][] = [
-  // one: they are all over there, and can't get at you; you can get at them
-  [[['imp', 4, 'across']], [['imp', 3, 'across']]],
-  // two: both streets at once
-  [[['imp', 3, 'here'], ['imp', 2, 'across'], ['bearer', 1, 'across']],
+  // one: they are all over there, and can't get at you; you can get at them. Then on both sides: take these along to those
+  [[['imp', 4, 'across']], [['imp', 3, 'here'], ['imp', 3, 'across']]],
+  // two: lanterns fly over the gap, and go home when you turn; a shield digs its heels in
+  [[['imp', 3, 'here'], ['bearer', 1, 'across']],
     [['guard', 1, 'here'], ['imp', 3, 'across'], ['bearer', 1, 'across']],
-    [['imp', 3, 'here'], ['guard', 1, 'across'], ['bearer', 2, 'across']]],
-  // three: waves, then the house
+    [['guard', 1, 'here'], ['guard', 1, 'across'], ['imp', 3, 'here']]],
+  // three: then the house, which goes over only on its knees
   [[['imp', 4, 'here'], ['bearer', 2, 'across']],
-    [['guard', 2, 'here'], ['imp', 4, 'across']],
-    [['imp', 3, 'here'], ['guard', 1, 'across'], ['bearer', 2, 'across']],
     [['house', 1, 'here'], ['imp', 2, 'across']]],
   // four, by the mills: a short one
-  [[['imp', 3, 'across'], ['bearer', 1, 'across']],
-    [['guard', 1, 'here'], ['imp', 3, 'across']],
-    [['imp', 3, 'here'], ['guard', 1, 'across'], ['bearer', 1, 'across']]],
+  [[['guard', 2, 'across'], ['imp', 3, 'here'], ['bearer', 1, 'across']]],
   // five, shut in at the gatehouse: both faces at once, and the gate itself last
   [[['imp', 3, 'here'], ['imp', 3, 'across'], ['bearer', 1, 'across']],
-    [['guard', 1, 'here'], ['guard', 1, 'across'], ['imp', 2, 'here'], ['bearer', 2, 'across']],
+    [['guard', 1, 'here'], ['guard', 1, 'across'], ['imp', 2, 'here'], ['bearer', 1, 'across']],
     [['doors', 1, 'here'], ['imp', 2, 'across'], ['bearer', 1, 'across']]],
 ];
+/** won in so many seconds: a medal, and your pull reaches further */
+const PAR = [14, 26, 45, 16, 60];
+/** between the fights */
+const RIDDLES: RiddlePlan[] = [
+  // a load up there, a scale right under it
+  { id: 'under', z: 151.5, x: 48.5, w: 27, from: 166, scales: [[48.5, 158.5, 1]], loads: [[48.5, 158.5, -1]] },
+  // a load down here, the scale up there, but not over it
+  { id: 'shove', z: 114.5, x: 52.5, w: 27, from: 125.6, scales: [[54.5, 118.5, -1]], loads: [[50.5, 122.5, 1]] },
+  // one for each street, and each on the wrong one
+  { id: 'both', z: 17.6, x: 48.5, w: 39, from: 38, scales: [[45.5, 24.5, -1], [51.5, 24.5, 1]], loads: [[43.5, 31.5, 1], [53.5, 31.5, -1]] },
+  // it takes two at once
+  { id: 'pair', z: -132.4, x: 48.5, w: 40, from: -109, after: 4, need: 2, scales: [[48.5, -124.5, 1]], loads: [[44.5, -119.5, 1], [51.5, -119.5, -1]] },
+];
+/** loads that lie about: by the first gap, to be come upon, and in the squares, to be used */
+const STRAY: At[] = [[45.6, 341.8, 1], [51.4, 341.8, 1], [46.5, 293.6, 1], [42.5, 143.5, 1], [55.5, 135.5, -1], [51.5, 106.5, 1], [62.5, 98.5, -1], [42.5, 58.5, 1], [54.5, 65.5, -1], [43.5, -205.5, 1], [53.5, -214.5, -1]];
 const BIG: Partial<Record<string, Msg>> = { house: m('The Walking House'), doors: m('The Twin Doors') };
 
 interface Fight {
@@ -64,6 +77,8 @@ interface Fight {
   queue: { id: FoeId; up: 1 | -1 }[];
   next: number;
   walls: Curtain[];
+  /** seconds the whole of it has lasted */
+  took: number;
 }
 
 export class City extends Level {
@@ -72,8 +87,11 @@ export class City extends Level {
   readonly court: Court;
   private place = new CityScene(this.run);
   /** (for tests) */
-  override readonly kinds = KINDS;
+  override readonly kinds = { ...KINDS, load, heap };
   readonly pack: Pack;
+  readonly pull: Pull;
+  readonly riddles: Riddle[];
+  private stray: Actor[] = [];
   readonly fights: Fight[] = [];
   readonly barrels: Barrels;
   /** rows of the portcullis that are up, and the time to the next */
@@ -92,6 +110,7 @@ export class City extends Level {
   /** the ray lies still and the lamps are lit */
   private won_ = false;
   private stood = 0;
+  private left = false;
   private leaving = 0;
   private safe: Spot | null = null;
   private treats: Spot[];
@@ -101,6 +120,8 @@ export class City extends Level {
     const map = run.map;
     this.pack = new Pack(run);
     setPack(run, this.pack);
+    this.pull = new Pull(run, this.pack);
+    this.riddles = RIDDLES.map((q) => new Riddle(q, run));
     this.court = new Court(run, this.pack, () => { this.won_ = true; this.place.way(true); }, (hp) => this.hearts(hp));
     this.air = this.court.air;
     this.parts = [{ name: m('The Broken Bridge'), camp: 'start' }];
@@ -123,7 +144,7 @@ export class City extends Level {
       let z0 = c.z - 8, z1 = c.z + 8, w = 9;
       for (const f of foes) { w = Math.max(w, Math.abs(f.x - c.x)); z0 = Math.min(z0, f.z - 3); z1 = Math.max(z1, f.z + 3); }
       if (edge.length > 1) { z0 = Math.min(edge[0].z, edge[1].z); z1 = Math.max(edge[0].z, edge[1].z); }
-      this.fights.push({ n, c, z0, z1, waves: FIGHTS[n - 1], state: 'wait', wave: -1, t: 0, queue: [], next: 0,
+      this.fights.push({ n, c, z0, z1, waves: FIGHTS[n - 1], state: 'wait', wave: -1, t: 0, queue: [], next: 0, took: 0,
         walls: [z0, z1].map((z) => new Curtain(run.scene, c.x, (LOW + HIGH) / 2, z, w * 2 + 13, HIGH - LOW)) });
     }
     const end = map.all('end')[0];
@@ -171,9 +192,10 @@ export class City extends Level {
 
   begin(i: number): void {
     const from = this.run.map.at(this.parts[i].camp).z; // (the court is behind the last of them)
+    const bag = this.run.save.bag ??= {};
     this.pack.clear();
     this.barrels.clear();
-    this.won_ = false; this.place.way(false);
+    this.won_ = false; this.left = false; this.place.way(false);
     this.court.begin();
     while (i < 5 && this.port > 0) this.bars(--this.port, B.CRIMSON_FENCE);
     this.pack.pen = { z0: -1e9, z1: 1e9 };
@@ -182,9 +204,15 @@ export class City extends Level {
     for (const f of this.fights) {
       if (f.c.z > from) f.state = 'done'; // behind this camp
       else if (f.state !== 'wait') { f.state = 'wait'; f.wave = -1; f.queue.length = 0; }
-      f.t = 0;
+      f.t = f.took = 0;
       for (const w of f.walls) w.shut = false;
     }
+    // (what lies about lies where it belongs again; what was solved on the way here stays solved)
+    for (const a of this.stray) { a.dead = true; a.gone = 1; }
+    this.stray = STRAY.filter((q) => q[1] < from + 4).map(([x, z, up]) => this.run.actors.add(load, x, up > 0 ? LOW : HIGH, z, up, x % 0.6));
+    for (const r of this.riddles) r.begin(r.plan.z > from);
+    let n = 0; for (const k in bag) if (k.startsWith('fast')) n++;
+    this.pull.medals = n;
   }
 
   override home(): void { this.court.settle(); this.place.way(false); }
@@ -243,6 +271,7 @@ export class City extends Level {
     const big = run.actors.list.find((a) => !!BIG[a.kind.id] && !a.dead);
     const boss = this.court.state === 'fight';
     run.ui.foe(boss ? this.boss.name : big ? BIG[big.kind.id]! : null, boss ? this.boss.hp / this.boss.maxHp : big ? big.hp / big.maxHp : 0);
+    this.pull.update(dt);
     this.barrels.update(dt);
     this.wade(dt);
     this.gates(real);
@@ -253,6 +282,7 @@ export class City extends Level {
       else if (f.state === 'over' && (f.t += dt) > 1.1) { f.state = 'done'; this.pack.pen = { z0: -1e9, z1: 1e9 }; run.sfx('gate'); for (const w of f.walls) w.shut = false; }
       for (const w of f.walls) w.update(real, p.pos.x, p.pos.y, p.pos.z);
     }
+    for (const r of this.riddles) r.update(real, !r.plan.after || this.fights[r.plan.after - 1]?.state === 'done');
     for (let i = 0; i < this.treats.length; i++) this.treasure(real, i);
     this.court.update(dt, real);
     this.finish(real);
@@ -296,23 +326,28 @@ export class City extends Level {
     // the curtains are as good as a wall
     if (p.pos.z > f.z1 - 0.4) { p.pos.z = f.z1 - 0.4; p.vel.z = Math.min(0, p.vel.z); }
     if (p.pos.z < f.z0 + 0.4) { p.pos.z = f.z0 + 0.4; p.vel.z = Math.max(0, p.vel.z); }
+    f.took += dt;
     for (const a of run.actors.list) {
+      if (loose(a) && (a.pos.z > f.z1 + 3 || a.pos.z < f.z0 - 3)) continue;
       const w = a.kind.box.w / 2;
       if (a.pos.z > f.z1 - w) { a.pos.z = f.z1 - w; a.vel.z = Math.min(0, a.vel.z); } else if (a.pos.z < f.z0 + w) { a.pos.z = f.z0 + w; a.vel.z = Math.max(0, a.vel.z); }
       // thrown onto a roof: it doesn't stay up there, or the fight would never end
-      if (a.dead || a.n.tok > 0 || (a.soles - a.floor) * a.up < 1.6) a.n.high = 0;
+      if (a.dead || a.n.over || loose(a) || a.n.tok > 0 || (a.soles - a.floor) * a.up < 1.6) a.n.high = 0;
       else if ((a.n.high = (a.n.high ?? 0) + dt) > 2.5) this.down(f, a);
     }
     f.t += dt;
     while (this.pack.calls > 0) { this.pack.calls--; for (let i = 0; i < 3; i++) f.queue.push({ id: 'imp', up: -p.up as 1 | -1 }); }
     if (f.queue.length) {
-      if ((f.next -= dt) <= 0 && run.actors.count() < 12) { this.raise(f); f.next = 0.18; }
+      if ((f.next -= dt) <= 0 && this.foes() < 12) { this.raise(f); f.next = 0.18; }
       return;
     }
-    const left = run.actors.count(), last = f.wave >= f.waves.length - 1;
+    const left = this.foes(), last = f.wave >= f.waves.length - 1;
     if (!last && f.t > 1.5 && left <= (f.wave === 0 && f.n === 1 ? 0 : 1)) this.wave(f, f.wave + 1);
     else if (last && left === 0) this.won(f);
   }
+
+  /** those who fight (a load is nobody) */
+  private foes(): number { let n = 0; for (const a of this.run.actors.list) if (!a.dead && !loose(a) && a.kind !== cask) n++; return n; }
 
   /** Clean: hearts back, a breath, and the way opens. */
   private won(f: Fight): void {
@@ -322,6 +357,9 @@ export class City extends Level {
     this.hearts(10);
     if (p.hunger < 14) p.hunger = 14;
     this.run.sfx('camp');
+    // quick work earns a medal: from now on your turn takes more along
+    const par = PAR[f.n - 1], bag = this.run.save.bag ??= {}, secs = Math.round(f.took * 10) / 10;
+    if (f.took <= par && !bag[`fast${f.n}`]) { bag[`fast${f.n}`] = 1; this.pull.medals++; this.run.ui.say(m('{n} seconds. So quick that your turn reaches further from now on', { n: secs }), 3); } else this.run.ui.say(m('{n} seconds. Under {par}, and your turn would reach further', { n: secs, par }), 3);
   }
   private hearts(hp: number): void {
     const p = this.run.player;
@@ -359,9 +397,9 @@ export class City extends Level {
   /** Into the light at the end, once the city is won. */
   private finish(dt: number): void {
     const e = this.exit, p = this.run.player;
-    if (!this.won_) return;
+    if (!this.won_ || this.left) return;
     if (this.leaving > 0) {
-      if ((this.leaving -= dt) <= 0) this.run.finish();
+      if ((this.leaving -= dt) <= 0) { this.left = true; this.run.finish(); }
       return;
     }
     if (Math.abs(p.pos.z - e.z) < 30) shimmer(e.x, e.y, e.z, 1.4, dt, 20);
@@ -384,7 +422,7 @@ export class City extends Level {
   }
   override ready(i: number): boolean { return this.fights.every((f) => f.state !== 'on' && (f.c.z < this.run.map.at(this.parts[i].camp).z || f.state !== 'wait')); }
 
-  beaten(a: Actor): void { if (a.kind !== cask) { this.kills++; this.killT = 0; } }
+  beaten(a: Actor): void { if (a.kind !== cask && !loose(a)) { this.kills++; this.killT = 0; } }
   slammed(n: number): void { if (n) this.slams++; }
 
   dispose(): void {
@@ -393,5 +431,6 @@ export class City extends Level {
     this.barrels.clear();
     this.pack.dispose();
     for (const f of this.fights) for (const w of f.walls) w.dispose(this.run.scene);
+    for (const r of this.riddles) r.dispose();
   }
 }

@@ -132,7 +132,7 @@ export const doors: Kind = {
   },
   guard(a, dmg, h) {
     if (open(a)) return dmg;
-    if (h.from === 'slam') { a.n.open = 1.5; return dmg; } // hit from above, they burst open
+    if (h.from === 'slam' || h.from === 'world') { a.n.open = 1.8; return dmg; } // hit from above, they burst open
     const dx = h.x - a.pos.x, dz = h.z - a.pos.z, [x, z] = fwd(a);
     if ((dx * x + dz * z) / (Math.hypot(dx, dz) || 1) < -0.1) return dmg * 0.6;
     a.n.clang = 1;

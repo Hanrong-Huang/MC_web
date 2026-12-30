@@ -1,0 +1,62 @@
+// The scales in the streets between two fights: a curtain of light hangs across
+// both cities until something heavy lies on every scale. You are too light, and
+// the loads stand where they are no use. (What to do with them: pull.ts.)
+
+import { B } from '../../engine/Blocks';
+import { LIT, P, particles } from '../../engine/gfx/Particles';
+import type { Actor } from '../run/Actors';
+import type { Run } from '../run/Run';
+import { Curtain } from './foeLights';
+import { HIGH, LOW } from './kit';
+import { load, loose } from './pull';
+
+/** a place on a street: x, z, and which of the two */
+export type At = [number, number, 1 | -1];
+export interface RiddlePlan { id: string; /** the curtain */ z: number; x: number; w: number; /** you are in it from here */ from: number; scales: At[]; loads: At[]; /** loads it takes on one scale */ need?: number; /** not before this fight is won */ after?: number }
+
+const HOLD = 1.45;
+
+export class Riddle {
+  done = false;
+  /** seconds somebody has been looking at it */
+  t = 0;
+  private wall: Curtain;
+  private lit: boolean[];
+  private own: Actor[] = [];
+  constructor(readonly plan: RiddlePlan, private run: Run) {
+    this.wall = new Curtain(run.scene, plan.x, (LOW + HIGH) / 2, plan.z, plan.w, HIGH - LOW);
+    this.lit = plan.scales.map(() => false);
+  }
+  private floor(up: number): number { return up > 0 ? LOW - 1 : HIGH; }
+  /** Set up: the loads where they belong, the scales dark. */
+  begin(done: boolean): void {
+    for (const a of this.own) { a.dead = true; a.gone = 1; }
+    this.own.length = 0; this.done = done; this.t = 0; this.wall.shut = !done;
+    this.plan.scales.forEach(([x, z, up], i) => { this.lit[i] = done; for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) this.run.world.setBlock(Math.floor(x) + dx, this.floor(up), Math.floor(z) + dz, dx || dz ? B.GOLD_BLOCK : done ? B.REDSTONE_LAMP_LIT : B.REDSTONE_LAMP); });
+    if (!done) for (const [x, z, up] of this.plan.loads) this.own.push(this.run.actors.add(load, x, up > 0 ? LOW : HIGH, z, up, (x + z) % 0.7));
+  }
+  get near(): boolean { const z = this.run.player.pos.z; return !this.done && z < this.plan.from && z > this.plan.z - 2; }
+  /** how many scales hold what they need */
+  get held(): number { return this.lit.filter(Boolean).length; }
+
+  update(dt: number, open: boolean): void {
+    const run = this.run, p = run.player, q = this.plan;
+    this.wall.update(dt, p.pos.x, p.pos.y, p.pos.z);
+    if (this.done) return;
+    if (p.pos.z < q.z + 0.45 && p.pos.z > q.z - 3) { p.pos.z = q.z + 0.45; p.vel.z = Math.max(0, p.vel.z); }
+    if (!this.near) return;
+    if (open) this.t += dt;
+    q.scales.forEach(([x, z, up], i) => {
+      let n = 0;
+      for (const a of run.actors.list) if (!a.dead && loose(a) && a.up === up && a.onGround && !a.n.over && Math.abs(a.pos.x - x) < HOLD && Math.abs(a.pos.z - z) < HOLD) n++;
+      const on = n >= (q.need ?? 1);
+      if (on === this.lit[i]) return;
+      this.lit[i] = on;
+      run.world.setBlock(Math.floor(x), this.floor(up), Math.floor(z), on ? B.REDSTONE_LAMP_LIT : B.REDSTONE_LAMP);
+      run.sfx(on ? 'camp' : 'flipDud', { x, y: this.floor(up), z, vol: on ? 0.6 : 1 });
+      if (on) for (let k = 0, c = particles.amount(18); k < c; k++) { const u = k / c * 6.28; particles.add({ kind: P.DOT, x: x + Math.cos(u) * 1.5, y: (up > 0 ? LOW : HIGH) + 0.1 * up, z: z + Math.sin(u) * 1.5, vx: 0, vy: 3 * up, vz: 0, life: 0.6, size: 0.26, grow: 0.02, r: 1, g: 0.72, b: 0.3, add: true, lit: LIT.SELF, outT: 0.4 }); }
+    });
+    if (open && this.lit.every(Boolean)) { this.done = true; this.wall.shut = false; run.sfx('gate'); run.sfx('title', { vol: 0.5 }); run.shake(0.25, 0.1); }
+  }
+  dispose(): void { this.wall.dispose(this.run.scene); }
+}
