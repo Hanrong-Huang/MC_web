@@ -10,7 +10,7 @@ const GLAZE = '#3aa198', CLAY: Coat = { base: '#b8653c', alt: '#9c4f2d', rate: 0
 const AMBER = '#ffb545', HOT = '#ff7a2c';
 
 /** rows of glazed tiles */
-const tiles = (c: string): Paint => ({
+export const tiles = (c: string): Paint => ({
   a: (f) => { for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) { if (y % 3 === 2) f.p(shade(c, 0.62), x, y); else if ((x + (y / 3 | 0) * 2) % 4 === 3) f.p(shade(c, 0.76), x, y); else if (y % 3 === 0 && (x + (y / 3 | 0) * 2) % 4 === 1) f.p(mix(c, '#ffffff', 0.3), x, y); } },
 });
 

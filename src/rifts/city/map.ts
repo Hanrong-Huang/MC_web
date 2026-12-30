@@ -1,4 +1,4 @@
-// The Inverted City, first two parts: the Broken Bridge and the Night Market.
+// The Inverted City: the Broken Bridge and the Night Market.
 // Two cities face each other over 18 blocks of air; the player walks toward -z,
 // now on one, now on the other. Everything is placed by hand here with the
 // builders in kit.ts; the named marks are what level.ts and scene.ts go by.
@@ -6,84 +6,22 @@
 //   z 376..352 arrival   351..312 bridge (fallen 339..326)   311..264 courtyard, wall house
 //   263..246 covered bridge   245..226 garden   225..184 islands   190..166 camp
 //   169..150 lane   149..126 arena 1   125..114   113..90 arena 2   89..76 (fallen 87..78)
-//   75..50 arena 3   49..40   39..10 end square and the city gate
+//   75..50 arena 3   49..40   39..10 end square and the city gate   (on: map2.ts)
 
 import { B } from '../../engine/Blocks';
 import type { RiftMap } from '../build';
-import { Face, rnd, type Style } from './kit';
-
-/** Grey stone, white plaster, slate roofs, red lacquer. */
-const LOWER: Style = {
-  walls: [B.CALCITE, B.QUARTZ_BLOCK, B.LIMESTONE, B.CALCITE], post: B.SPRUCE_LOG, beam: B.SPRUCE_LOG, base: B.STONE_BRICKS,
-  roof: B.ROOF_TILES, stairs: B.ROOF_TILE_STAIRS, slab: B.ROOF_TILE_SLAB, trim: B.CHISELED_STONE_BRICKS, fence: B.CRIMSON_FENCE, plank: B.PLANKS,
-  cloth: [B.RED_WOOL, B.ORANGE_WOOL, B.RED_WOOL, B.CYAN_WOOL], leaves: [B.ORANGE_MAPLE_LEAVES, B.GOLDEN_MAPLE_LEAVES, B.MAPLE_LEAVES], log: B.MAPLE_LOG, path: B.SMOOTH_STONE,
-  pave: (x, z) => { const r = rnd(x, z, 1); return z % 8 === 0 ? B.SMOOTH_STONE : r < 0.74 ? B.STONE_BRICKS : r < 0.92 ? B.ANDESITE : r < 0.97 ? B.CRACKED_STONE_BRICKS : B.MOSSY_STONE_BRICKS; },
-  body: (x, z, h) => { const r = rnd(x + h * 7, z, 2); return h > -4 ? B.STONE_BRICKS : r < 0.5 ? B.STONE : r < 0.8 ? B.ANDESITE : B.COBBLE; },
-};
-/** Warm clay underfoot, ochre walls, green glazed roofs: the other city. */
-const UPPER: Style = {
-  walls: [B.YELLOW_TERRACOTTA, B.SANDSTONE, B.TERRACOTTA, B.YELLOW_TERRACOTTA], post: B.CHERRY_LOG, beam: B.CHERRY_LOG, base: B.LIMESTONE,
-  roof: B.PRISMARINE_BRICKS, stairs: B.WARPED_STAIRS, slab: B.WARPED_SLAB, trim: B.LIMESTONE, fence: B.CHERRY_FENCE, plank: B.CHERRY_PLANKS,
-  cloth: [B.PURPLE_WOOL, B.YELLOW_WOOL, B.BLUE_WOOL, B.YELLOW_WOOL], leaves: [B.CHERRY_LEAVES], log: B.CHERRY_LOG, path: B.SANDSTONE,
-  pave: (x, z) => (z % 8 === 0 ? B.SANDSTONE : (x + z) & 1 || rnd(x, z, 3) < 0.2 ? B.RED_SANDSTONE : B.TERRACOTTA),
-  body: (x, z, h) => { const r = rnd(x + h * 5, z, 4); return h > -4 ? B.SANDSTONE : r < 0.6 ? B.TUFF : B.LIMESTONE; },
-};
-
-/** Houses in a row along one side of the street, from z0 to z1. */
-function row(f: Face, x0: number, x1: number, z0: number, z1: number, side: 1 | 3, seed: number): void {
-  f.pave(x0, z0, x1, z1, f.s.base);
-  let z = z0, n = 0;
-  while (z <= z1) {
-    let w = 6 + Math.floor(rnd(seed, n) * 4);
-    if (z1 - z + 1 - w < 5) w = z1 - z + 1;
-    f.house(x0, x1, z, z + w - 1, side, w > 6 && rnd(seed, n, 1) < 0.72 ? 2 : 1, seed * 7 + n);
-    z += w; n++;
-  }
-}
-
-/** A house right across the street, too high to climb: the way on is the other face. */
-function across(f: Face, x0: number, x1: number, z0: number, z1: number): void {
-  const s = f.s, mid = (x0 + x1) >> 1;
-  f.pave(x0, z0, x1, z1, s.base);
-  f.box(x0, 0, z0, x1, 6, z1, s.base);
-  for (const z of [z0, z1]) {
-    const out = z === z0 ? -1 : 1;
-    for (let x = x0; x <= x1; x++) for (let h = 0; h <= 6; h++) {
-      const post = (x - mid) % 4 === 2 || (x - mid) % 4 === -2 || x === x0 || x === x1;
-      f.put(x, h, z, post ? s.post : h === 0 ? s.base : h === 3 || h === 6 ? s.beam : (h === 1 || h === 4 || h === 5) && (h !== 5 || (x & 1)) ? B.REDSTONE_LAMP_LIT : s.walls[0]);
-    }
-    // great doors, shut
-    f.box(mid - 1, 0, z, mid + 1, 2, z, s.plank);
-    for (let x = mid - 3; x <= mid + 3; x++) f.put(x, 3, z + out, s.stairs, z === z0 ? 2 : 0);
-    f.put(mid - 3, 2, z + out, B.PAPER_LANTERN); f.put(mid + 3, 2, z + out, B.PAPER_LANTERN);
-    for (let x = x0; x <= x1; x++) f.put(x, 7, z + out, s.slab);
-  }
-  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
-    const e = Math.min(z - z0, z1 - z);
-    if (e === 0) f.put(x, 7, z, s.stairs, z === z0 ? 2 : 0); else f.put(x, 7, z, s.roof);
-    if (e >= 2) f.put(x, 8, z, s.slab);
-  }
-}
-
-/** A frame for a light gate; the curtain in it is CityScene's. */
-function gate(f: Face, x: number, z: number, name: string): void {
-  for (const dx of [-2, 2]) { f.box(x + dx, 0, z, x + dx, 4, z, B.AMETHYST_BLOCK); f.put(x + dx * 1.5, 0, z, f.s.trim); f.put(x + dx * 1.5, 1, z, f.s.slab); }
-  for (let dx = -3; dx <= 3; dx++) f.put(x + dx, 5, z, Math.abs(dx) < 3 ? B.AMETHYST_BLOCK : f.s.slab, 1);
-  f.put(x, 6, z, f.s.trim); f.put(x - 1, 6, z, f.s.slab); f.put(x + 1, 6, z, f.s.slab);
-  f.pave(x - 3, z - 1, x + 3, z + 1, B.SMOOTH_STONE);
-  f.mark(name, x + 0.5, 0, z + 0.5);
-}
-
-/** Broken ends: single stones left out along a torn edge, row by row. */
-function torn(f: Face, x0: number, x1: number, z: number, dir: 1 | -1, seed: number): void {
-  for (let x = x0; x <= x1; x++) { const r = rnd(x, seed, 9); if (r < 0.45) f.hole(x, z); if (r < 0.18) f.hole(x, z + dir); }
-}
+import { Face, rnd } from './kit';
+import { LOWER, UPPER, across, campfire, ends, foes, gate, lane, row, square, torn } from './streets';
+import { courtyard, gatehouse, waterway } from './map2';
 
 export function buildCity(m: RiftMap): void {
   const L = new Face(m, 1, LOWER), U = new Face(m, -1, UPPER);
   bridge(L, U);
   market(L, U);
-  const all: [number, number][] = [[48, 371], [48, 150], [48, 126], [52, 125], [52, 114], [57, 112], [57, 90], [55, 89], [55, 76], [48, 74], [48, 21]];
+  waterway(L, U);
+  gatehouse(L, U);
+  courtyard(L, U);
+  const all: [number, number][] = [[48, 371], [48, 150], [48, 126], [52, 125], [52, 114], [57, 112], [57, 90], [55, 89], [55, 76], [48, 74], [48, -8]];
   L.way(...all); U.way(...all);
   L.foundations(8);
   U.foundations(8);
@@ -194,7 +132,7 @@ function bridge(L: Face, U: Face): void {
   L.parapet(37, 190, 41, 190); L.parapet(55, 190, 59, 190);
   L.box(37, 0, 166, 42, 0, 171, B.STONE_BRICKS); L.box(54, 0, 166, 58, 0, 171, B.STONE_BRICKS);
   L.house(37, 42, 166, 171, 3, 2, 60); L.house(54, 58, 166, 171, 1, 2, 61);
-  L.put(41, 0, 180, B.CAMPFIRE); m4(L, 41, 180);
+  campfire(L, 41, 180);
   L.box(39, 0, 178, 39, 0, 182, B.OAK_STAIRS, 1);
   L.put(41, 0, 183, B.OAK_STAIRS, 2); L.put(42, 0, 183, B.OAK_STAIRS, 2);
   L.tree(56, 184, 1); L.crates(56, 176, 17); L.crook(39, 185, 3); L.lamp(44, 173); L.lamp(52, 173);
@@ -202,15 +140,9 @@ function bridge(L: Face, U: Face): void {
   L.arch(43, 53, 169, 5);
   L.mark('camp:market', 48.5, 0, 172.5, 0);
   L.mark('camp:gate', 55.5, 0, 88.5, 0);
-  L.m.mark('fire', 41.5, L.soles(0), 180.5);
   // above it the way is barred, so everyone comes past the fire
   U.pave(38, 177, 58, 183); across(U, 38, 58, 170, 176);
   row(U, 30, 37, 170, 183, 3, 14); row(U, 59, 66, 170, 183, 1, 15);
-}
-
-/** Stones around a fire. */
-function m4(f: Face, x: number, z: number): void {
-  for (const [dx, dz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) f.put(x + dx, 0, z + dz, B.COBBLE_SLAB);
 }
 
 /** A bridge with a roof: posts, rails, lit from inside. */
@@ -256,47 +188,6 @@ function sunken(f: Face, x0: number, x1: number, z0: number, z1: number): void {
 }
 
 // --- the Night Market ---------------------------------------------------------------------
-
-/** A square with houses around it, the same outline on both faces. */
-function square(L: Face, U: Face, x0: number, x1: number, z0: number, z1: number, seed: number): void {
-  for (const f of [L, U]) {
-    f.pave(x0, z0, x1, z1);
-    const k = f.up > 0 ? 0 : 50, cx = (x0 + x1) >> 1, cz = (z0 + z1) >> 1;
-    row(f, x0 - 8, x0 - 1, z0, z1, 3, seed + k); row(f, x1 + 1, x1 + 8, z0, z1, 1, seed + k + 1);
-    // a ring in the paving
-    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
-      const d = Math.hypot(x - cx, z - cz);
-      if (d > 7.4 && d < 8.6) f.put(x, -1, z, f.up > 0 ? B.SMOOTH_STONE : B.SANDSTONE);
-    }
-  }
-}
-
-/** Walls closing a square's end on both sides of the way through. */
-function ends(L: Face, U: Face, x0: number, x1: number, z: number, a: number, b: number, seed: number): void {
-  for (const f of [L, U]) {
-    for (const [p, q] of [[x0, a - 1], [b + 1, x1]]) {
-      if (q < p) continue;
-      f.box(p, 0, z, q, 2, z, f.s.walls[0]);
-      for (let x = p; x <= q; x++) { f.put(x, 0, z, f.s.base); f.put(x, 3, z, f.s.stairs, 2); if ((x + seed) % 4 === 0) f.put(x, 1, z, B.REDSTONE_LAMP_LIT); if (x === p || x === q) for (let h = 0; h < 3; h++) f.put(x, h, z, f.s.post); }
-    }
-  }
-}
-
-function foes(L: Face, U: Face, n: number, cx: number, cz: number, low: [number, number][], high: [number, number][]): void {
-  L.mark(`arena:${n}`, cx + 0.5, 0, cz + 0.5);
-  for (const [x, z] of low) L.mark(`foe:${n}+`, cx + x + 0.5, 0, cz + z + 0.5);
-  for (const [x, z] of high) U.mark(`foe:${n}-`, cx + x + 0.5, 0, cz + z + 0.5);
-}
-
-/** A narrower street with houses on both sides. `open`: none on the upper left. */
-function lane(L: Face, U: Face, x0: number, x1: number, z0: number, z1: number, seed: number, open = false): void {
-  for (const f of [L, U]) {
-    f.pave(x0, z0, x1, z1);
-    const k = f.up > 0 ? 0 : 50;
-    if (!open || f === L) row(f, x0 - 8, x0 - 1, z0, z1, 3, seed + k);
-    row(f, x1 + 1, x1 + 8, z0, z1, 1, seed + k + 1);
-  }
-}
 
 function market(L: Face, U: Face): void {
   // --- the lane in: stalls on both faces
@@ -365,8 +256,7 @@ function market(L: Face, U: Face): void {
     for (const x of [42, 54]) { f.tree(x, 34, x); f.lamp(x, 28); f.lamp(x, 21); }
   }
   ends(L, U, 37, 59, 39, 43, 53, 7);
-  gate(L, 48, 19, 'gate');
-  L.mark('end', 48.5, 0, 20.5, 0);
+  L.mark('camp:water', 48.5, 0, 23.5, 0);
   L.rope(36, 7, 36, 60, 7, 35); L.rope(36, 7, 27, 60, 7, 26); U.rope(36, 7, 31, 60, 7, 32);
 }
 
@@ -431,7 +321,7 @@ function loft(f: Face, x0: number, x1: number, z0: number, z1: number): void {
   f.mark('treasure', x0 + 4.5, 6, z0 + 5.5, 0);
 }
 
-/** The city's gate, shut: what lies behind it is for later. */
+/** The city's gate, standing open: the way to the water. */
 function cityGate(f: Face): void {
   const s = f.s;
   f.pave(29, 8, 67, 15, s.base);
@@ -449,4 +339,8 @@ function cityGate(f: Face): void {
     if (x > 41 && x < 55) for (const h of [8]) f.put(x, h, 15, x % 3 ? B.REDSTONE_LAMP_LIT : s.post);
   }
   f.put(44, 5, 17, B.PAPER_LANTERN); f.put(52, 5, 17, B.PAPER_LANTERN);
+  // the leaves are folded back along the way through
+  f.box(46, 0, 8, 50, 4, 16, B.AIR);
+  for (const x of [45, 51]) for (let z = 11; z <= 15; z++) for (let h = 0; h <= 4; h++) f.put(x, h, z, h === 2 && z % 2 ? B.GOLD_BLOCK : B.CRIMSON_PLANKS);
+  f.put(48, 4, 12, B.PAPER_LANTERN);
 }

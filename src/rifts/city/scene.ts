@@ -9,8 +9,11 @@ import { ENV, FOG_GLSL, SKY_GLSL, TONE_GLSL } from '../../engine/gfx/Env';
 import type { Run } from '../run/Run';
 import { CITY_AIR } from './air';
 import { HIGH, LOW, rnd } from './kit';
+import { CityWater } from './water';
 
 const MID = (LOW + HIGH) / 2;
+/** the far quarters repeat after this many blocks (a multiple of their spacing) */
+const ROW = 667;
 /** where the sun goes down: a little left of the way ahead, where the void lies open */
 const SUN = new THREE.Vector3(CITY_AIR.dir.x, 0.045, CITY_AIR.dir.z).normalize().multiplyScalar(700);
 type Uniforms = Record<string, THREE.IUniform>;
@@ -61,6 +64,9 @@ export class CityScene {
   private sun: THREE.Mesh;
   private eye: THREE.Vector3;
   private mats: THREE.Material[] = [];
+  private water: CityWater;
+  /** the light that leads out, dark until the city is won */
+  private out: THREE.Mesh | null = null;
 
   constructor(private run: Run) {
     this.eye = run.host.renderer.camera.position;
@@ -73,7 +79,11 @@ export class CityScene {
     this.petals();
     this.embers();
     this.gates();
+    this.water = new CityWater(this.root, run.map, this.time);
   }
+
+  /** The gate at the far end: lit, or only a frame. */
+  way(open: boolean): void { if (this.out) this.out.visible = open; }
 
   update(dt: number): void {
     this.time.value += dt;
@@ -81,6 +91,7 @@ export class CityScene {
   }
 
   dispose(): void {
+    this.water.dispose();
     this.root.removeFromParent();
     this.root.traverse((o) => { (o as THREE.Mesh).geometry?.dispose(); });
     for (const m of this.mats) m.dispose();
@@ -133,16 +144,21 @@ void main() {
       // middle of the air, so the sun keeps its window
       const tall = rnd(k, 4) < 0.16, w = tall ? 8 + rnd(k, 1) * 4 : 14 + rnd(k, 1) * 16, d = tall ? w : 14 + rnd(k, 2) * 16;
       const deck = 20 + rnd(k, 5) * 12 - near * 7 - (x < 50 ? 5 : 0), h = tall ? 18 + rnd(k, 3) * 5 : 9 + rnd(k, 3) * 7;
-      at.push(x, face > 0 ? deck - 40 : 2 * MID - deck + 40, z, face);
+      at.push(x, face > 0 ? deck - 40 : 2 * MID - deck + 40, z, face * (still ? 2 : 1));
       size.push(w, h, d, k);
     };
+    // the rows beside the streets go along with you (they move up behind the haze);
+    // the ones across the ends stay where they are
+    let still = false;
     for (const face of [1, -1]) {
-      for (let z = 480; z > -160; z -= 23) for (const s of [-1, 1]) {
+      for (let z = 0; z < ROW; z += 23) for (const s of [-1, 1]) {
         put(50 + s * (52 + rnd(z, s + face, 5) * 14), z + rnd(z, s + face, 6) * 10, face, 1);
         put(50 + s * (82 + rnd(z, s + face, 7) * 20), z + rnd(z, s + face, 8) * 14, face, 0);
         put(50 + s * (124 + rnd(z, s + face, 10) * 60), z + rnd(z, s + face, 9) * 14, face, 0);
       }
-      for (let x = -30; x <= 130; x += 21) { put(x, -45 - rnd(x, face, 11) * 50, face, 0); put(x + 9, 440 + rnd(x, face, 12) * 40, face, 0); }
+      still = true;
+      for (let x = -30; x <= 130; x += 21) { put(x, -372 - rnd(x, face, 11) * 50, face, 0); put(x + 9, 440 + rnd(x, face, 12) * 40, face, 0); }
+      still = false;
     }
     // one block: a 40 high rock, then three storeys (each a third of the height) under wide hipped roofs
     const pos: number[] = [], kind: number[] = [];
@@ -168,7 +184,9 @@ varying vec3 vL; varying vec3 vW; varying float vKind; varying float vSeed;
 void main() {
   vec3 q = vec3(position.x * iSize.x, position.y < 0.0 ? 0.0 : 40.0 + position.y * iSize.y, position.z * iSize.z);
   vL = vec3(q.x, position.y * 3.0, q.z); vKind = aKind; vSeed = iSize.w;
-  vW = vec3(iAt.x + q.x, iAt.y + q.y * iAt.w, iAt.z + q.z);
+  float row = step(abs(iAt.w), 1.5), z = mix(iAt.z, cameraPosition.z - 330.0 + mod(iAt.z - cameraPosition.z + 330.0, ${ROW.toFixed(1)}), row);
+  float in1 = mix(1.0, smoothstep(330.0, 270.0, abs(z - cameraPosition.z)), row); // (sunk into the haze where it comes and goes)
+  vW = vec3(iAt.x + q.x, iAt.y + (q.y - (1.0 - in1) * 60.0) * sign(iAt.w), z + q.z);
   gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
 }`, /* glsl */ `
 ${SKY_GLSL}
@@ -240,7 +258,7 @@ void main() {
     const n = 64, a = new Float32Array(n * 4), b = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
       const s = i & 1 ? 1 : -1;
-      a.set([50 + s * (24 + rnd(i, 1, 20) * 42), rnd(i, 2, 20), 400 - rnd(i, 3, 20) * 420, i % 4 < 2 ? 1 : -1], i * 4);
+      a.set([50 + s * (24 + rnd(i, 1, 20) * 42), rnd(i, 2, 20), rnd(i, 3, 20) * 300, i % 4 < 2 ? 1 : -1], i * 4);
       b.set(i % 4 < 2 ? [1.3, 0.45, 0.12] : [1.2, 0.7, 0.3], i * 3);
     }
     this.add(instanced(lampGeometry(), n, { iAt: [a, 4], iCol: [b, 3] }), this.mat(/* glsl */ `
@@ -252,7 +270,8 @@ ${FOG_GLSL}
 void main() {
   float k = fract(iAt.y + uT * (0.006 + 0.004 * fract(iAt.y * 7.3)));
   float ph = iAt.y * 40.0, grow = smoothstep(0.0, 0.1, k) * smoothstep(1.0, 0.86, k);
-  vec3 c = vec3(iAt.x + sin(uT * 0.21 + ph) * 2.0, ${MID.toFixed(1)} + iAt.w * (k * 62.0 - 40.0), iAt.z + cos(uT * 0.17 + ph) * 2.0);
+  vec3 c = vec3(iAt.x + sin(uT * 0.21 + ph) * 2.0, ${MID.toFixed(1)} + iAt.w * (k * 62.0 - 40.0), cameraPosition.z - 150.0 + mod(iAt.z - cameraPosition.z + 150.0, 300.0) + cos(uT * 0.17 + ph) * 2.0);
+  grow *= smoothstep(150.0, 130.0, abs(c.z - cameraPosition.z));
   vec3 wp = c + position * vec3(1.5, 1.7 * iAt.w, 1.5) * grow;
   vCol = iCol * (0.9 + 0.1 * sin(uT * 3.0 + ph)); vH = position.y; vRib = 0.5; vFog = envFog(wp);
   vFog.a *= 0.55; // (lights carry further than walls)
@@ -290,19 +309,18 @@ void main() {
 }`, { side: THREE.DoubleSide }));
   }
 
-  /** Sparks over the camp fire. */
+  /** Sparks over the camp fires. */
   private embers(): void {
-    const fire = this.run.map.all('fire')[0];
-    if (!fire) return;
-    const n = 18, a = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) a.set([rnd(i, 1, 40), rnd(i, 2, 40), rnd(i, 3, 40), 0], i * 4);
-    this.add(instanced(quad(0.055, 0.055), n, { iAt: [a, 4] }), this.mat(/* glsl */ `
-attribute vec4 iAt;
-uniform float uT; uniform vec3 uAt;
+    const fires = this.run.map.all('fire'), m = 18, n = m * fires.length, a = new Float32Array(n * 4), at = new Float32Array(n * 3);
+    if (!n) return;
+    for (let i = 0; i < n; i++) { const f = fires[Math.floor(i / m)]; a.set([rnd(i, 1, 40), rnd(i, 2, 40), rnd(i, 3, 40), 0], i * 4); at.set([f.x, f.y, f.z], i * 3); }
+    this.add(instanced(quad(0.055, 0.055), n, { iAt: [a, 4], iFire: [at, 3] }), this.mat(/* glsl */ `
+attribute vec4 iAt; attribute vec3 iFire;
+uniform float uT;
 varying float vA;
 void main() {
   float k = fract(iAt.x + uT * (0.22 + 0.2 * iAt.y)), a = iAt.z * 6.28 + uT * 0.8;
-  vec3 c = uAt + vec3(cos(a) * (0.15 + k * 0.7), 0.4 + k * 3.4, sin(a * 1.3) * (0.15 + k * 0.7));
+  vec3 c = iFire + vec3(cos(a) * (0.15 + k * 0.7), 0.4 + k * 3.4, sin(a * 1.3) * (0.15 + k * 0.7));
   vA = 1.0 - k;
   vec4 v = viewMatrix * vec4(c, 1.0);
   v.xy += position.xy * (0.5 + vA);
@@ -311,7 +329,7 @@ void main() {
 varying float vA;
 void main() { gl_FragColor = vec4(vec3(1.5, 0.55, 0.12) * vA, 1.0); 
   #include <colorspace_fragment>
-}`, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }, { uAt: { value: new THREE.Vector3(fire.x, fire.y, fire.z) } }));
+}`, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
   }
 
   /** The light in the gates: a curtain with slow streaks, and its glow. */
@@ -343,5 +361,10 @@ void main() {
   gl_FragColor = vec4(gl_FragColor.rgb * a, a * inside * 0.8);
 }`, { transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
     for (const g of at) this.add(quad(8, 10), m, 3).position.set(g.x, g.y + 2.5, g.z);
+    const o = this.run.map.all('gate:out')[0];
+    if (!o) return;
+    this.out = this.add(quad(8, 10), m, 3);
+    this.out.position.set(o.x, o.y + 2.5, o.z);
+    this.out.visible = false;
   }
 }

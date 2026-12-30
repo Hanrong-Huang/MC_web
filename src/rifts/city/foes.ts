@@ -12,23 +12,24 @@ import type { Actor, Kind } from '../run/Actors';
 import type { Run } from '../run/Run';
 import { bearerModel, guardModel, houseModel, impModel } from './foeModels';
 import type { Mark, Pack } from './foePack';
+import { doors } from './doors';
 import { hop, run as room, toward, walk } from './foeWalk';
 
 const packs = new WeakMap<Run, Pack>();
 export const setPack = (run: Run, p: Pack): void => { packs.set(run, p); };
-const pack = (run: Run): Pack => packs.get(run)!;
+export const pack = (run: Run): Pack => packs.get(run)!;
 const marks = new WeakMap<Actor, Mark>();
 
 const V = new THREE.Vector3();
-const dist = (a: Actor, run: Run): number => Math.hypot(run.player.pos.x - a.pos.x, run.player.pos.z - a.pos.z);
+export const dist = (a: Actor, run: Run): number => Math.hypot(run.player.pos.x - a.pos.x, run.player.pos.z - a.pos.z);
 /** on the same street, and not far over its head */
-const near = (a: Actor, run: Run): boolean => {
+export const near = (a: Actor, run: Run): boolean => {
   const p = run.player, feet = p.up > 0 ? p.pos.y : p.pos.y + 1.8;
   return p.up === a.up && Math.abs(feet - a.soles) < 5;
 };
-const fwd = (a: Actor): [number, number] => [-Math.sin(a.yaw), -Math.cos(a.yaw)];
+export const fwd = (a: Actor): [number, number] => [-Math.sin(a.yaw), -Math.cos(a.yaw)];
 /** does a body at `a` reach the player with this much to spare? */
-const touches = (a: Actor, run: Run, r: number): boolean => {
+export const touches = (a: Actor, run: Run, r: number): boolean => {
   const p = run.player;
   return dist(a, run) < r + a.kind.box.w / 2 + 0.3 && a.my + a.kind.box.h / 2 > p.pos.y - 0.2 && a.my - a.kind.box.h / 2 < p.pos.y + 2;
 };
@@ -43,14 +44,14 @@ function circle(a: Actor, run: Run, r: number, speed: number): void {
 
 // --- how they move their parts --------------------------------------------------------
 
-function to(j: Joint | undefined, k: number, rx: number, ry = 0, rz = 0): void {
+export function to(j: Joint | undefined, k: number, rx: number, ry = 0, rz = 0): void {
   if (!j) return;
   j.rotation.x += (j.r0.x + rx - j.rotation.x) * k;
   j.rotation.y += (j.r0.y + ry - j.rotation.y) * k;
   j.rotation.z += (j.r0.z + rz - j.rotation.z) * k;
 }
 /** (pixels) */
-function lift(j: Joint, k: number, y: number, x = 0, z = 0): void {
+export function lift(j: Joint, k: number, y: number, x = 0, z = 0): void {
   j.position.x += (j.p0.x + x * PX - j.position.x) * k;
   j.position.y += (j.p0.y + y * PX - j.position.y) * k;
   j.position.z += (j.p0.z + z * PX - j.position.z) * k;
@@ -377,7 +378,7 @@ export const house: Kind = {
 };
 function arms(j: Joints, k: number, up: number, fore: number, out: number): void { to(j.armL, k, up, 0, -out); to(j.armR, k, up, 0, out); to(j.foreL, k, fore); to(j.foreR, k, fore); }
 const turned = (a: Actor, x: number, z: number): number => { const d = toward(a, x, z) - a.yaw; return Math.atan2(Math.sin(d), Math.cos(d)); };
-function dust(x: number, y: number, z: number, up: number, n: number, v: number): void {
+export function dust(x: number, y: number, z: number, up: number, n: number, v: number): void {
   for (let i = 0, c = particles.amount(n); i < c; i++) {
     const u = i / c * 6.28;
     particles.add({ kind: P.PUFF, x: x + Math.cos(u), y: y + 0.2 * up, z: z + Math.sin(u), vx: Math.cos(u) * v, vy: 0.6 * up, vz: Math.sin(u) * v, life: 0.7, size: 0.4, grow: 1.2, r: 0.55, g: 0.48, b: 0.4, a: 0.5, drag: 3, inT: 0.01, outT: 0.5 });
@@ -392,5 +393,5 @@ function tilesOff(a: Actor, n: number): void {
   }
 }
 
-export const KINDS = { imp, guard, bearer, house } as const;
+export const KINDS = { imp, guard, bearer, house, doors } as const;
 export type FoeId = keyof typeof KINDS;
