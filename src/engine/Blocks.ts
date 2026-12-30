@@ -2817,4 +2817,4 @@ defineNether(REG);
 defineClock(REG); // the clocktower (rifts/clock/blocks.ts, ids 820-859)
 // the painted scroll (rifts/ink, ids 760-819)
 defineInk({ ...REG, climb: CLIMBABLE });
-definePatch(REG); // the unfinished world (rifts/patch, ids 950-989)
+definePatch({ ...REG, slabs: SLAB_IDS, shaped: [SHAPED, META_BLOCKS] }); // the unfinished world (rifts/patch, ids 950-989)

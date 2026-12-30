@@ -18,4 +18,6 @@ export const PB = {
   FELT: 964,
   /** the block that was missing */
   LAST: 965,
+  /** half a step of the ink road */
+  ROAD_SLAB: 966,
 } as const;
