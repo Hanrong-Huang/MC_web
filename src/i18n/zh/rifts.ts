@@ -49,7 +49,7 @@ const rifts: Record<string, string> = {
   Teleport: '传送', 'Not now': '现在不行', 'Not in a fight. {n} s to go': '打架时不能传送，还要等 {n} 秒', 'Not in lava': '泡在岩浆里不能传送',
   'Not while falling': '正在掉落，不能传送', 'Ready again in {n} s': '{n} 秒后才能再次传送',
   // the end of a run
-  'Cleared for the first time': '首次通关', 'Cleared again': '再次通关', Falls: '倒下', 'Longest combo': '最长连击', 'New best': '新纪录',
+  Time: '用时', 'Cleared for the first time': '首次通关', 'Cleared again': '再次通关', Falls: '倒下', 'Longest combo': '最长连击', 'New best': '新纪录',
   'Dodges at the last moment': '极限闪避', 'Rift Shards##end': '裂晶', '{name} is on your pet page now': '{name}已经在你的宠物页里',
   'This rift is yours now. Come back whenever you like, build here, and look for what is still hidden': '这个裂缝归你了。随时能回来，可以在这里盖房子，也还有没找到的秘密',
   'Your own place here is as you left it': '你在这里盖的东西都还在', 'Back to the World': '回主世界',

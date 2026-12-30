@@ -271,7 +271,7 @@ export class Actors {
     let dmg = a.kind.guard ? a.kind.guard(a, h.dmg, h) : h.dmg;
     if (dmg <= 0 && h.breaks && a.kind.weight < 0.8 && !a.kind.open) { // the shield goes, and the balance with it
       a.kind.guard!(a, h.dmg, { ...h, from: 'slam' });
-      dmg = h.dmg * 0.6; a.shaken = 1; run.sfx('hitHeavy', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: -5 });
+      dmg = h.dmg * 0.6; a.shaken = 1; run.sfx('break', { x: a.pos.x, y: a.my, z: a.pos.z });
     }
     if (dmg <= 0) { a.sore = 0; return false; }
     if (a.reeling > 0) dmg *= h.breaks ? 2.2 : 1.5;
@@ -286,7 +286,7 @@ export class Actors {
     if (h.heavy) a.stun = Math.max(a.stun, 0.55 * w + 0.15); else if (a.kind.weight < 0.5) a.stun = Math.max(a.stun, 0.16);
     if (a.shaken >= 1 && a.reeling <= 0) {
       a.shaken = 0; a.reeling = a.stun = Math.max(a.stun, 1.9); a.heat = 0; a.kind.reels?.(a, run);
-      run.sfx('block', { pitch: -4, x: a.pos.x, y: a.my, z: a.pos.z }); run.shake(0.2, 0.12);
+      run.sfx('break', { x: a.pos.x, y: a.my, z: a.pos.z }); run.shake(0.2, 0.12);
     }
     const beat = a.hp <= 0;
     run.host.entities.onPlayerHit?.({ x: a.pos.x, y: a.pos.y + (a.up > 0 ? 0 : a.kind.box.h - 1), z: a.pos.z }, Math.round(dmg), h.heavy, false);

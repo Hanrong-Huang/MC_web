@@ -13,6 +13,8 @@ export interface Stage {
   /** what changes, while everybody looks */
   act?: () => void;
   secs?: number;
+  /** no roar with it */
+  quiet?: boolean;
 }
 type Pose = { x: number; y: number; z: number; yaw: number; pitch: number };
 
@@ -37,6 +39,7 @@ export class Scene {
     run.combat.free(); run.blows.clear();
     run.ui.act(s.title, s.sub ?? null, this.secs);
     run.shake(0.5, 0.16);
+    if (!s.quiet) run.sfx('roar', { ...s.at });
     if (!reducedMotion()) this.hand(false);
   }
   update(dt: number): void {

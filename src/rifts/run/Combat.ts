@@ -162,7 +162,7 @@ export class Combat {
     this.charges++;
     run.host.renderer.triggerSwing();
     this.shown = 2; this.age = 0; run.view.face(d);
-    run.sfx('sweep', { pitch: -3 });
+    run.sfx('heave');
     run.punch(0.03, 5 + 4 * k); run.host.renderer.hand.sweep(-1, 2.4);
     this.step_(d, 4.4 * this.arm(), 2.6);
     (arm?.charged ?? this.heave)(run, d, k, (a, times, push, lift) => {

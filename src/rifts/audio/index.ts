@@ -21,6 +21,7 @@ import { LayerPlayer } from '../../engine/audio/Layers';
 import type { Inst } from '../../engine/audio/score';
 import type { RiftId } from '../ids';
 import { CITY } from './city';
+import { APART, CLIPS, gainOf, LIKE, STRAYS, type Clip } from './clips';
 import { FX } from './fx';
 import type { FxTable, RiftSfx } from './fx';
 import { BOSS_FX, WARN_SECS } from './fxBoss';
@@ -170,6 +171,7 @@ export class RiftAudio implements Guest {
   private beatT = 0;
   private dullAt = 18000;
   private levelAt = 1;
+  private warnTo = 0;
   private roomSmall = false;
 
   constructor(private engine: AudioEngine, readonly id: Where) {
@@ -236,6 +238,7 @@ export class RiftAudio implements Guest {
     this.player = new LayerPlayer({ ctx, bus: this.song, note: k.note, free: k.free, leave: k.forget });
     k.need(th.calm);
     k.need(th.fight);
+    k.fetch('rift');
   }
 
   private ask(): void {
@@ -297,6 +300,7 @@ export class RiftAudio implements Guest {
     this.body(dt, m, k);
     const t = k.ctx.currentTime, still = t < this.stillTo ? 1 : this.scene === 'spent' ? 0.9 : this.scene === 'fight' ? 0.8 : n.omen;
     this.scenery?.tick(dt, n, still, m.water ?? 0);
+    this.strays(dt, k);
     if (this.theme!.timed && this.scene !== 'fight' && this.scene !== 'spent') {
       const go = n.camp || Math.abs(n.time) > 0.12 ? (n.time < -0.12 && !n.camp ? -1 : 1) : 0;
       if (go !== p.direction && t > this.turnAt && p.playing) { this.turnAt = t + 0.3; p.go(go); }
@@ -450,7 +454,8 @@ export class RiftAudio implements Guest {
     this.hurt += (want - this.hurt) * Math.min(1, dt * (want > this.hurt ? 2.2 : 0.45));
     if (this.hurt > 0.12 && hp > 0 && this.scene !== 'over' && k.soundOn() && t >= this.stillTo) {
       const every = 60 / (62 + 58 * this.hurt);
-      if ((this.beatT -= dt) <= 0) { this.beatT = every; this.sound('heart', { vol: 0.35 + 0.65 * this.hurt, pitch: Math.min(260, every * 290) }); }
+      if ((this.beatT -= dt) <= 0) { this.beatT = every; this.sound('heart', { vol: 1.78 * (0.35 + 0.65 * this.hurt), // (5 dB up: it has to be heard over the fight)
+         pitch: Math.min(260, every * 290) }); }
     } else this.beatT = 0;
     // a room the size of a hall
     const th = this.theme!, tiny = n.small > 0.5;
@@ -464,7 +469,8 @@ export class RiftAudio implements Guest {
       this.tone!.frequency.setTargetAtTime(f, t, 0.22);
       this.haze!.frequency.setTargetAtTime(Math.max(900, f), t, 0.22);
     }
-    const g = (1 - 0.38 * n.small) * (1 - 0.3 * n.inside);
+    // (badly hurt: 4 dB less music. A warning: 2 dB less, for as long as it lasts)
+    const g = (1 - 0.38 * n.small) * (1 - 0.3 * n.inside) * (1 - 0.37 * Math.min(1, this.hurt * 1.6)) * (t < this.warnTo ? 0.8 : 1);
     if (Math.abs(g - this.levelAt) > 0.03) { this.levelAt = g; this.song!.gain.setTargetAtTime(th.gain * g, t, 0.2); }
   }
 
@@ -482,15 +488,16 @@ export class RiftAudio implements Guest {
     if (name === 'roar' && this.scene === 'hush') this.playAt = Math.max(this.playAt, t + 1.1); // (its music waits for it to finish)
     // (a blow falls into a tenth of a second of nothing: its warning knows when)
     const lead = (WARN_SECS as Partial<Record<RiftSfx, number>>)[name];
+    if (lead || name === 'warn') this.warnTo = Math.max(this.warnTo, t + (at.in ?? 0) + (lead ?? 0.6));
     if (lead) this.rest(t + (at.in ?? 0) + lead - 0.1, t + (at.in ?? 0) + lead, 0.03, 0.4);
     if (name === 'impact' && at.in) this.rest(t + at.in - 0.1, t + at.in, 0.03, 0.4);
     this.sound(name, at);
   }
 
   private sound(name: RiftSfx, at: SfxAt): void {
-    const k = this.kit, f = this.theme?.fx?.[name] ?? EFFECTS[name];
+    const k = this.kit, like = LIKE[name], f = this.theme?.fx?.[name] ?? EFFECTS[name] ?? (like && EFFECTS[like[0]]);
     if (!k || !f || !k.soundOn()) return;
-    let vol = at.vol ?? 1, pan = 0, lp = 18000;
+    let vol = (at.vol ?? 1) * (like && !CLIPS[name] ? like[1] : 1), pan = 0, lp = 18000;
     if (at.x !== undefined) {
       const e = this.ear, dx = at.x - e.x, dy = (at.y ?? e.y) - e.y, dz = (at.z ?? e.z) - e.z, d = Math.hypot(dx, dy, dz);
       if (d >= FAR) return;
@@ -503,10 +510,46 @@ export class RiftAudio implements Guest {
       lp = 18000 / (1 + d * (plain ? 0.06 : 0.14)) * (behind > 0.2 ? 1 - 0.4 * behind * near : 1);
     }
     if (vol <= 0.02 || (f.gap && !k.gate(`rift:${name}`, f.gap))) return;
+    // a recording, where there is one
+    const c = CLIPS[name];
+    if (c && this.clip(k, c, vol, pan, lp, at)) { if (!c.under) return; vol *= c.under; }
     const e = k.open('sfx', f.gain * vol, { pan, lp: lp < 15000 ? lp : undefined, to: this.stage!, at: at.in ? k.ctx.currentTime + Math.max(0.005, at.in) : undefined });
     if (!e) return;
     f.build({ k, e, out: this.stage!, vol: Math.min(1, vol), pan, lp, step: Math.max(0, Math.round(at.pitch ?? 0)), key: this.key, turn: (n) => k.turn(`rift:${name}`, n) });
     k.seal(e);
+  }
+
+  private turns = new Map<Clip, number>();
+  /** Play a recording. False while it hasn't come. */
+  private clip(k: Kit, c: Clip, vol: number, pan: number, lp: number, at: SfxAt): boolean {
+    const i = ((this.turns.get(c) ?? Math.floor(Math.random() * c.files.length)) + 1 + (c.files.length > 2 && Math.random() < 0.4 ? 1 : 0)) % c.files.length, file = c.files[i];
+    if (!k.has(file, 'rift')) return false;
+    this.turns.set(c, i);
+    const r = (n = 0): number => (Math.random() * 2 - 1) * n;
+    k.strike(file, 'rift', k.ctx.currentTime + Math.max(0.005, at.in ?? 0), gainOf(c.db + r(c.jitter)) * vol, k.sfx, { pan, lp: Math.min(16000, lp), rate: Math.pow(2, (r(c.tune)) / 12) });
+    if (c.duck) k.duck(c.duck[0] * vol, c.duck[1], 0.8);
+    return true;
+  }
+
+  /** What is heard far off now and then, one at a time, and nothing new while a boss is there. */
+  private strayT = 0;
+  private due = new Map<string, number>();
+  private last = new Map<string, string>();
+  private strays(dt: number, k: Kit): void {
+    const l = STRAYS[this.id];
+    if (!l) return;
+    this.strayT = Math.max(0, this.strayT - dt);
+    const quiet = this.scene === 'none' || this.scene === 'over';
+    for (const s of l) {
+      const t = (this.due.get(s.id) ?? s.every[0] * (0.4 + Math.random())) - dt;
+      if (t > 0 || !quiet || this.strayT > 0 || !k.soundOn()) { this.due.set(s.id, Math.max(0, t)); continue; }
+      this.due.set(s.id, s.every[0] + Math.random() * (s.every[1] - s.every[0]));
+      const can = s.files.filter((f) => k.has(f.file, 'rift') && (s.id !== 'chain' || f.file !== this.last.get(s.id)));
+      if (!can.length) continue;
+      const f = can[Math.floor(Math.random() * can.length)], r = (n: number): number => (Math.random() * 2 - 1) * n;
+      this.last.set(s.id, f.file); this.strayT = APART;
+      k.strike(f.file, 'rift', k.ctx.currentTime + 0.01, gainOf(f.db + r(s.jitter)), this.air!, { pan: r(s.pan), lp: 12000, rate: Math.pow(2, r(s.tune) / 12) });
+    }
   }
 
   /** Down: the music goes dull and small, and begins again from its quietest. */

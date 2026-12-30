@@ -13,6 +13,8 @@ export type RiftSfx =
   | 'swish' | 'sweep' | 'hit' | 'hitHeavy' | 'dive' | 'slam' | 'flip' | 'flipBack' | 'flipDud' | 'camp' | 'retry' | 'beaten'
   | 'warn' | 'block' | 'gate' | 'title'
   | BossSfx
+  // the player's own moves, and the courtyard going round (clips.ts: what stands in for them)
+  | 'dodge' | 'close' | 'heave' | 'break' | 'turnOver'
   // the ink scroll: a throw of ink, colour washed away, the last dot of the eye
   | 'splash' | 'wash' | 'dot'
   // the clocktower: time takes hold (forwards, backwards), the hour, a wheel that has caught something
@@ -65,7 +67,7 @@ export const FX: FxTable = {
     k.nz(e, { at: 0.14, dur: 0.24, vol: 0.42, color: 'pink', type: 'bandpass', f: 1700 * p, f1: 380 * p, q: 1, attack: 0.02 });
     k.tn(e, { dur: 0.32, f: 105 * p, f1: 72, vol: 0.09, attack: 0.12 });
   } },
-  hit: { gain: 0.62, gap: 0.03, build: (x) => {
+  hit: { gain: 0.45, gap: 0.03, build: (x) => {
     const { k, e, key, step } = x, v = x.turn(4), p = vary() * (0.94 + v * 0.04), f = rung(key, Math.min(step, 10));
     k.nz(e, { dur: 0.028, vol: 0.6, type: 'bandpass', f: 2500 * p, q: 1.1 });
     k.nz(e, { dur: 0.1, vol: 1.9, color: 'pink', type: 'bandpass', f: (900 + v * 100) * p, f1: 520, q: 0.8 });
@@ -74,7 +76,7 @@ export const FX: FxTable = {
     k.tn(e, { dur: 0.26, f, vol: 0.22, attack: 0.002 });
     k.tn(e, { dur: 0.12, f: f * 2.76, vol: 0.045, attack: 0.001 });
   } },
-  hitHeavy: { gain: 0.68, gap: 0.05, build: (x) => {
+  hitHeavy: { gain: 0.5, gap: 0.05, build: (x) => {
     const { k, e, key, step } = x, v = x.turn(3), p = vary() * (0.94 + v * 0.05), f = rung(key, Math.min(step, 10));
     k.nz(e, { dur: 0.035, vol: 0.7, type: 'bandpass', f: 2900 * p, q: 0.9 });
     k.nz(e, { at: 0.004, dur: 0.17, vol: 2.4, attack: 0.006, color: 'pink', type: 'bandpass', f: (820 + v * 90) * p, f1: 420, q: 0.7 });
