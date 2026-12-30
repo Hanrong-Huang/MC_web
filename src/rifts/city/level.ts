@@ -5,7 +5,7 @@
 //   arena:n      middle of a fight, on the lower street
 //   foe:n+ foe:n- where its creatures come up, lower and upper street
 //   edge:n       (optional, two) where its light curtains hang
-//   treasure, end
+//   treasure (any number), end, gate (if the map lights the end itself)
 
 import * as THREE from 'three';
 import { m, type Msg } from '../../i18n';
@@ -67,11 +67,12 @@ export class City extends Level {
   private killT = 9;
   private back = 0;
   private wasReady = true;
-  /** the light gate at the end */
+  /** the light gate at the end: its foot, and its light if the map has none */
+  private exit: THREE.Vector3 | null = null;
   private gate: Curtain | null = null;
   private stood = 0;
   private leaving = 0;
-  private treat: Spot | null;
+  private treats: Spot[];
   // TODO(coordinator): private place = new CityScene(this.run) from './scene' once the map branch is in,
   // with place.update(real) at the end of update() and place.dispose() in dispose()
 
@@ -79,7 +80,7 @@ export class City extends Level {
     super(run);
     const map = run.map;
     this.parts = [{ name: m('The Broken Bridge'), camp: 'start' }];
-    if (map.all('camp:market').length) this.parts.push({ name: m('The Hanging Market'), camp: 'camp:market' });
+    if (map.all('camp:market').length) this.parts.push({ name: m('The Night Market'), camp: 'camp:market' });
     if (map.all('camp:gate').length) this.parts.push({ name: m('The Market Gate'), camp: 'camp:gate' });
     this.pack = new Pack(run);
     setPack(run, this.pack);
@@ -94,8 +95,10 @@ export class City extends Level {
         walls: [z0, z1].map((z) => new Curtain(run.scene, c.x, (LOW + HIGH) / 2, z, 46, HIGH - LOW)) });
     }
     const end = map.all('end')[0];
-    if (end) { this.gate = new Curtain(run.scene, end.x, end.y + 2, end.z, 3, 4); this.gate.shut = true; }
-    this.treat = map.all('treasure')[0] ?? null;
+    // (the map's own gate has its light already)
+    if (end) { this.exit = new THREE.Vector3(end.x, end.y, end.z); }
+    if (end && !map.all('gate').length) { this.gate = new Curtain(run.scene, end.x, end.y + 2, end.z, 3, 4); this.gate.shut = true; }
+    this.treats = map.all('treasure');
     this.cues = this.hints();
   }
 
@@ -108,10 +111,8 @@ export class City extends Level {
       { id: 'flip', when: () => (!!gap && p.up > 0 && this.flips === 0 && Math.abs(p.pos.z - gap.z) < 9) || (on(1) && this.flips === 0),
         done: () => this.flips > 0,
         text: (touch) => light(touch ? m('Jump, then tap the round button') : m('Jump, then press {key}', { key: RiftUI.key() }), touch) },
-      { id: 'over', when: () => on(1) && p.up > 0 && this.slams === 0 && run.actors.count() > 0,
-        done: () => p.up < 0 || this.slams > 0,
-        text: (touch) => light(m('They are on the other side. Turn over above them'), touch) },
-      { id: 'slam', when: () => on(1) && this.slams === 0 && (run.flip.since < 1.5 || p.up < 0), done: () => this.slams > 0, text: () => m('Strike while you fall') },
+      { id: 'slam', when: () => on(1) && this.flips > 0, done: () => this.slams > 0,
+        text: (touch) => light(m('Turn over, then strike while you fall'), touch) },
       { id: 'kill', when: () => this.kills > 0 && (on(1) || on(2)) && this.killT < 6, done: () => this.back > 1,
         text: (touch) => light(m('Every one you beat gives your turn back, even in the air'), touch) },
     ];
@@ -174,7 +175,7 @@ export class City extends Level {
       else if (f.state === 'over' && (f.t += dt) > 1.1) { f.state = 'done'; this.pack.pen = { z0: -1e9, z1: 1e9 }; run.sfx('gate'); for (const w of f.walls) w.shut = false; }
       for (const w of f.walls) w.update(real, p.pos.x, p.pos.y, p.pos.z);
     }
-    this.treasure(real);
+    for (let i = 0; i < this.treats.length; i++) this.treasure(real, i);
     this.finish(real);
   }
 
@@ -220,40 +221,38 @@ export class City extends Level {
     }
   }
 
-  /** Four yellow hearts for whoever finds the room. Once a run. */
-  private treasure(dt: number): void {
-    const s = this.treat, p = this.run.player, bag = this.run.save.bag ??= {};
-    if (!s || bag.treasure) return;
+  /** Four yellow hearts for whoever finds a hidden room. Each once a run. */
+  private treasure(dt: number, i: number): void {
+    const s = this.treats[i], p = this.run.player, bag = this.run.save.bag ??= {}, key = `treasure${i + 1}`;
     const up = s.y > (LOW + HIGH) / 2 ? -1 : 1, d = Math.hypot(p.pos.x - s.x, p.pos.y + 0.9 - s.y - up, p.pos.z - s.z);
-    if (d > 30) return;
+    if (d > 30 || bag[key]) return;
     shimmer(s.x, s.y, s.z, 0.6, dt, 26, up);
     if (d > 1.7 || p.dead) return;
-    bag.treasure = 1;
+    bag[key] = 1;
     p.addEffect('absorption', 240, 1);
     p.hp = 20;
     this.run.sfx('camp');
     this.run.host.toast(m('Four yellow hearts, for looking around'));
-    for (let i = 0; i < 24; i++) shimmer(s.x, s.y, s.z, 1.2, 1, 99, up);
+    for (let n = 0; n < 24; n++) shimmer(s.x, s.y, s.z, 1.2, 1, 99, up);
   }
 
   /** Into the light at the end: this is as far as the city goes for now. */
   private finish(dt: number): void {
-    const g = this.gate, p = this.run.player;
-    if (!g) return;
-    g.update(dt, p.pos.x, p.pos.y, p.pos.z);
+    const e = this.exit, p = this.run.player;
+    if (!e) return;
+    this.gate?.update(dt, p.pos.x, p.pos.y, p.pos.z);
     if (this.leaving > 0) {
-      if ((this.leaving -= dt) <= 0) { this.run.part = this.run.save.part = 0; delete this.run.save.bag?.treasure; void this.run.rifts.leave(); }
+      if ((this.leaving -= dt) <= 0) { this.run.part = this.run.save.part = 0; this.run.save.bag = {}; void this.run.rifts.leave(); }
       return;
     }
-    const e = g.mesh.position;
-    shimmer(e.x, e.y - 2, e.z, 1.4, dt, 20);
-    const in_ = !p.dead && Math.abs(p.pos.x - e.x) < 1.7 && Math.abs(p.pos.z - e.z) < 1.1 && Math.abs(p.pos.y + 0.9 - e.y) < 2.6;
+    if (Math.abs(p.pos.z - e.z) < 30) shimmer(e.x, e.y, e.z, 1.4, dt, 20);
+    const in_ = !p.dead && Math.abs(p.pos.x - e.x) < 1.7 && Math.abs(p.pos.z - e.z) < 1.2 && p.up > 0 && Math.abs(p.pos.y - e.y) < 3;
     this.stood = in_ ? this.stood + dt : 0;
     if (this.stood < 0.35) return;
     this.leaving = 3.2;
     const s = Math.round(this.run.save.time);
     this.run.sfx('title');
-    this.run.ui.title(m('The Hanging Market is behind you'), m('{time}, longest combo {n}. The rest of the city is still being built', { time: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, n: this.run.combat.tally.best }));
+    this.run.ui.title(m('The market is behind you'), m('{time}, longest combo {n}. The rest of the city is still being built', { time: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, n: this.run.combat.tally.best }));
   }
 
   beaten(_a: Actor): void { this.kills++; this.killT = 0; }

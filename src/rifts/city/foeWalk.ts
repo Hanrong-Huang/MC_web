@@ -1,23 +1,29 @@
 // Getting about on a street, either way up: go round stalls, hop over a crate,
 // never step off an edge and never leave the fight.
 
+import { FENCE_IDS, GATE_IDS, isSolid, SHAPED } from '../../engine/Blocks';
 import type { Actor } from '../run/Actors';
 import type { Run } from '../run/Run';
 import type { Pen } from './foePack';
 
-/** Is there something `h` above the soles at this place (below them if h < 0)? */
-function solid(a: Actor, run: Run, x: number, z: number, h: number): boolean {
+/** What is `h` above the soles at this place (below them if h < 0)? */
+function cell(a: Actor, run: Run, x: number, z: number, h: number): number {
   const s = a.soles;
-  return run.world.isSolidAt(Math.floor(x), a.up > 0 ? Math.floor(s + h) : Math.ceil(s - h) - 1, Math.floor(z));
+  return run.world.getBlock(Math.floor(x), a.up > 0 ? Math.floor(s + h) : Math.ceil(s - h) - 1, Math.floor(z));
 }
 
-/** 0 no way, 1 clear, 2 with a hop */
+/** 0 no way, 1 clear (a slab or a stair counts), 2 with a hop */
 function step(a: Actor, run: Run, x: number, z: number, pen: Pen): number {
   if (z < pen.z0 + 0.6 || z > pen.z1 - 0.6) return 0;
   const h = a.kind.box.h;
-  for (let y = 1.25; y < h + 0.2; y += 1) if (solid(a, run, x, z, y)) return 0;
-  if (solid(a, run, x, z, 0.25)) return h > 2.5 || solid(a, run, x, z, h + 1) ? 0 : 2;
-  for (let d = 0.25; d < 3; d++) if (solid(a, run, x, z, -d)) return 1;
+  for (let y = 1.25; y < h + 0.2; y += 1) if (isSolid(cell(a, run, x, z, y))) return 0;
+  const low = cell(a, run, x, z, 0.25);
+  if (isSolid(low)) {
+    if (FENCE_IDS.has(low) || GATE_IDS.has(low)) return 0;
+    if (SHAPED.has(low)) return 1;
+    return h > 2.5 || isSolid(cell(a, run, x, z, h + 1)) ? 0 : 2;
+  }
+  for (let d = 0.25; d < 3; d++) if (isSolid(cell(a, run, x, z, -d))) return 1;
   return 0;
 }
 

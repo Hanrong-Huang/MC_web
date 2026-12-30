@@ -58,9 +58,9 @@ const flat = (g: THREE.BufferGeometry): THREE.BufferGeometry => { g.rotateX(-Mat
 const RING = flat(new THREE.RingGeometry(0.93, 1, 40)), DISC = flat(new THREE.CircleGeometry(1, 32));
 // a low wall of light round it, so it shows from the inside without looking down
 const WALL = ((): THREE.BufferGeometry => {
-  const g = new THREE.CylinderGeometry(1, 1, 1.15, 40, 1, true), n = g.attributes.position.count, c = new Float32Array(n * 3);
-  g.translate(0, 0.575, 0);
-  for (let i = 0; i < n; i++) c.fill(g.attributes.position.getY(i) > 0.5 ? 0 : 0.8, i * 3, i * 3 + 3);
+  const g = new THREE.CylinderGeometry(1, 1, 0.85, 40, 1, true), n = g.attributes.position.count, c = new Float32Array(n * 3);
+  g.translate(0, 0.425, 0);
+  for (let i = 0; i < n; i++) c.fill(g.attributes.position.getY(i) > 0.4 ? 0 : 0.8, i * 3, i * 3 + 3);
   g.setAttribute('color', new THREE.BufferAttribute(c, 3));
   g.userData.shared = true;
   return g;
@@ -116,10 +116,10 @@ export class Pack {
     const run = this.run, p = run.player;
     if (a.rest > 0 || this.gap > 0 || p.dead || run.flip.since < 0.9 || run.t < 1.2) return false;
     const dx = a.pos.x - p.pos.x, dz = a.pos.z - p.pos.z, l = Math.hypot(dx, dz) || 1;
-    if (-(dx * Math.sin(p.yaw) + dz * Math.cos(p.yaw)) / l < 0.45 && (a.n.lurk = (a.n.lurk ?? 0) + dt) < 1.6) return false;
+    if (-(dx * Math.sin(p.yaw) + dz * Math.cos(p.yaw)) / l < 0.45 && (a.n.lurk = (a.n.lurk ?? 0) + dt) < 1.1) return false;
     if (this.busy() >= 2) return false;
     a.n.lurk = 0; a.n.tok = 1;
-    this.gap = 0.55;
+    this.gap = 0.42;
     return true;
   }
   /** It is done (or was stopped); it rests this long. */

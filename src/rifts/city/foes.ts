@@ -32,7 +32,7 @@ const touches = (a: Actor, run: Run, r: number): boolean => {
   const p = run.player;
   return dist(a, run) < r + a.kind.box.w / 2 + 0.3 && a.my + a.kind.box.h / 2 > p.pos.y - 0.2 && a.my - a.kind.box.h / 2 < p.pos.y + 2;
 };
-const first = (a: Actor): void => { a.n.side = Math.random() < 0.5 ? -1 : 1; a.n.seed = Math.random() * 6.28; a.n.tok = 0; a.rest = 0.6 + Math.random() * 1.2; };
+const first = (a: Actor): void => { a.n.side = Math.random() < 0.5 ? -1 : 1; a.n.seed = Math.random() * 6.28; a.n.tok = 0; a.rest = 0.3 + Math.random() * 0.8; };
 
 /** Keep to a place on a circle round the player, drifting along it. */
 function circle(a: Actor, run: Run, r: number, speed: number): void {
@@ -101,11 +101,11 @@ export const imp: Kind = {
       }
       case 'dazed':
         a.face = a.yaw;
-        if (a.t > 0.65) { pk.free(a, 1.3 + Math.random()); a.enter('idle'); }
+        if (a.t > 0.65) { pk.free(a, 0.9 + Math.random()); a.enter('idle'); }
         break;
     }
   },
-  hurt(a, run) { if (a.state !== 'idle') { pack(run).free(a, 0.7); a.enter('idle'); } a.rest = Math.max(a.rest, 0.5); },
+  hurt(a, run) { if (a.state !== 'idle') { pack(run).free(a, 0.7); a.enter('idle'); } a.rest = Math.max(a.rest, 0.35); },
   pose(a, dt) {
     const j = a.joints, k = share(16, dt), w = a.walked * 7, go = a.onGround ? Math.min(1, Math.hypot(a.vel.x, a.vel.z) / 3) : 0, s = Math.sin(w) * go;
     if (thrown(a)) {
@@ -232,7 +232,7 @@ export const guard: Kind = {
 const AIM = 0.75, LOCK = 0.4, FLY = 1.15;
 export const bearer: Kind = {
   id: 'bearer', hp: 12, box: { w: 0.75, h: 1.95 }, weight: 0.12, speed: 3, model: bearerModel, burst: 0xffb545,
-  start(a) { first(a); a.awake = true; a.n.lit = 1; a.rest += 0.8; },
+  start(a) { first(a); a.awake = true; a.n.lit = 1; a.rest += 0.6; },
   think(a, run, dt) {
     const pk = pack(run), p = run.player, d = dist(a, run), same = near(a, run);
     a.face = toward(a, p.pos.x, p.pos.z);
@@ -249,7 +249,7 @@ export const bearer: Kind = {
       }
       return;
     }
-    if (a.state === 'thrown') { if (a.t > 0.5) { pk.free(a, 2.4 + Math.random() * 1.4); a.enter('idle'); } return; }
+    if (a.state === 'thrown') { if (a.t > 0.5) { pk.free(a, 2.2 + Math.random() * 1.4); a.enter('idle'); } return; }
     // on the player's own street it backs away, but slower than you walk
     if (same && d < 5) { const l = d || 1; walk(a, run, pk.pen, a.pos.x + (a.pos.x - p.pos.x) / l * 3, a.pos.z + (a.pos.z - p.pos.z) / l * 3, 2.7); }
     else if (d > (same ? 10 : 8)) walk(a, run, pk.pen, p.pos.x, p.pos.z, 3);
