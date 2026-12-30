@@ -74,7 +74,9 @@ export class RiftLayer {
     const at = this.spot() ?? this.pins[this.pins.length - 1] ?? { x: this.pic.width / 2, y: this.pic.height / 2 }, wide = this.pic.width / this.pic.height > this.w / this.h * 1.3;
     this.least = Math.min(this.w / this.pic.width, this.h / this.pic.height) * 0.92;
     this.zoom = wide ? Math.max(this.least, (this.h - 96) / this.pic.height * 0.92) : Math.max(this.least, Math.min((this.h - 80) / this.pic.height, (this.w - 40) / this.pic.width));
-    this.x = wide ? at.x : this.pic.width / 2; this.y = wide ? this.pic.height / 2 : this.pic.height / 2 - 26 / this.zoom;
+    // (and leaning to the side you came from)
+    const from1 = this.pins[this.pins.length - 2], lean = me || !from1 ? 0 : Math.max(-0.3, Math.min(0.3, (from1.x - at.x) / 2 * this.zoom / this.w)) * this.w / this.zoom;
+    this.x = wide ? at.x + lean : this.pic.width / 2; this.y = wide ? this.pic.height / 2 : this.pic.height / 2 - 26 / this.zoom;
     this.hold();
     this.wire();
     if (from) { box.style.setProperty('--ox', `${from.x}px`); box.style.setProperty('--oy', `${from.y}px`); box.classList.add('opening'); }
