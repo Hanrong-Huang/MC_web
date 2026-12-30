@@ -28,7 +28,7 @@ interface Drop { s: Sign; at: number; dur: number }
 interface Ring { s: Sign; r: number; max: number; hit: boolean }
 
 export class Keeper {
-  readonly maxHp = 450;
+  readonly maxHp = 420;
   hp = this.maxHp;
   phase = 0;
   spent = false;
@@ -81,7 +81,7 @@ export class Keeper {
   }
 
   /** Noon strikes: he is whole again, and does things another way. */
-  private shift(): void { this.phase++; this.clear(); this.enter('shift'); this.at('roar'); this.at('hour', -5); this.run.shake(0.7, 0.25); this.n = 0; this.hearts(8); }
+  private shift(): void { this.phase++; this.clear(); this.enter('shift'); this.at('roar'); this.at('hour', -5); this.run.shake(0.7, 0.25); this.n = 0; this.hearts(10); }
   private fall(): void {
     this.spent = true; this.clear(); this.enter('spent');
     if (!reducedMotion()) this.run.combat.stop = 0.5;
@@ -136,7 +136,7 @@ export class Keeper {
       if (this.state === 'run') to += 0.62; else if (this.state === 'rest') to = 0.05; else if (this.state === 'turned') to = 0;
       this.hour = Math.max(5.6, Math.min(12, this.hour + turned + to * dt));
       const v = (this.hour - was) / dt; this.pull = damp(this.pull, v > 0.05 ? 1 : v < -0.05 ? -1 : this.open ? -1 : 1, 5, dt);
-      if (!this.open && this.hour <= BARE) { this.open = true; this.log.opens++; this.clear(); this.enter('turned'); this.at('turnBack'); this.at('gate', 5, 0.5); this.scatter(26); run.shake(0.35, 0.16); } else if (this.open && this.hour >= SHUT) { this.open = false; this.at('gate', 2, 0.7); this.at('turnOn', -4); if (this.state === 'rest') this.enter('walk'); }
+      if (!this.open && this.hour <= BARE) { this.open = true; this.log.opens++; this.hearts(2); this.clear(); this.enter('turned'); this.at('turnBack'); this.at('gate', 5, 0.5); this.scatter(26); run.shake(0.35, 0.16); } else if (this.open && this.hour >= SHUT) { this.open = false; this.at('gate', 2, 0.7); this.at('turnOn', -4); if (this.state === 'rest') this.enter('walk'); }
     }
     if (this.state === 'shift') this.hour = damp(this.hour, 12, 4, dt);
     const px = p.pos.x, pz = p.pos.z, quick = this.open ? 1.35 : 1;
@@ -155,7 +155,7 @@ export class Keeper {
         if ((this.wait -= dt * quick) <= 0 && !p.dead) this.next();
         break;
       case 'raise': { // the hand goes up, a dial fills under where it will fall
-        const W = this.open ? 0.75 : 1.05, k = clamp01(this.t / W);
+        const W = this.open ? 0.85 : 1.05, k = clamp01(this.t / W);
         if (!this.mark) { this.mark = this.signs.get(SIGN.DISC, px, pz, 3); this.at('warnSweep', -5, 1, W - WARN_SECS.warnSweep); }
         const m = this.mark;
         if (this.t < W * 0.55) { this.look(px, pz, 9, dt); const d = Math.min(4.4, this.pd()), l = this.pd() || 1; if (m) { m.x = this.x + (px - this.x) / l * d; m.z = this.z + (pz - this.z) / l * d; } if (this.pd() > 4) this.step(px, pz, 5, dt); }
@@ -164,7 +164,7 @@ export class Keeper {
         if (k >= 1) {
           const x = m?.x ?? px, z = m?.z ?? pz; if (m) m.on = false; this.mark = null;
           this.enter('down'); run.sfx('impact', { x, y: TOP, z }); run.shake(0.4, 0.26); this.dust(x, z, 26, 7);
-          if (Math.hypot(px - x, pz - z) < 3 && p.pos.y - TOP < 1.6) this.hit(4, this.x, this.z, 9, 'hand'); else this.ring(x, z, 9, 2);
+          if (Math.hypot(px - x, pz - z) < 3 && p.pos.y - TOP < 1.6) this.hit(3, this.x, this.z, 9, 'hand'); else this.ring(x, z, 9, 2);
         }
         break;
       }

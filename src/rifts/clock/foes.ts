@@ -34,7 +34,7 @@ export class Pack {
   busy(): number { let n = 0; for (const a of this.run.actors.list) if (!a.dead && a.n.tok > 0) n++; return n; }
   ask(a: Actor, most = 2): boolean {
     if (a.rest > 0 || this.gap > 0 || this.run.player.dead || this.busy() >= most || this.run.view.moving) return false;
-    a.n.tok = 1; this.gap = 0.34;
+    a.n.tok = 1; this.gap = 0.22;
     return true;
   }
   free(a: Actor, rest: number): void { a.n.tok = 0; a.rest = Math.max(a.rest, rest); }
@@ -67,7 +67,7 @@ export class Pack {
         for (const a of this.run.actors.list) if (!a.dead && Math.abs(this.of(a) - q.s) < a.kind.box.w / 2 + 0.25 + Math.abs(v) / 2 && q.y > a.pos.y - 0.2 && q.y < a.pos.y + a.kind.box.h + 0.3) { hit = a; break; }
         if (hit) {
           this.seen.home++;
-          this.run.actors.hit(hit, { dmg: 13, x: hit.pos.x + (px(q.s + q.dir) - px(q.s)) * 2, z: hit.pos.z + (pz(q.s + q.dir) - pz(q.s)) * 2, push: 7, lift: 5, heavy: true, from: 'world' });
+          this.run.actors.hit(hit, { dmg: 18, x: hit.pos.x + (px(q.s + q.dir) - px(q.s)) * 2, z: hit.pos.z + (pz(q.s + q.dir) - pz(q.s)) * 2, push: 7, lift: 5, heavy: true, from: 'world' });
           this.run.sfx('hitHeavy', { x: hit.pos.x, y: hit.my, z: hit.pos.z, pitch: 3 }); this.run.combat.stop = Math.max(this.run.combat.stop, 0.05); this.burst(q); this.arrows.splice(i, 1); continue;
         }
         if (q.age < -1.5) { this.burst(q); this.arrows.splice(i, 1); continue; }
@@ -123,14 +123,14 @@ function go(a: Actor, k: Pack, dir: number, v: number): boolean {
   return true;
 }
 function look(a: Actor, k: Pack, dir: number): void { const q = k.of(a) / R; a.face = Math.atan2(-Math.cos(q) * dir, -Math.sin(q) * dir); }
-const first = (a: Actor): void => { a.awake = true; a.n.tok = 0; a.n.dir = -1; a.n.seed = Math.random() * 6; a.rest = 0.4 + Math.random() * 0.7; };
+const first = (a: Actor): void => { a.awake = true; a.n.tok = 0; a.n.dir = -1; a.n.seed = Math.random() * 6; a.rest = 0.15 + Math.random() * 0.4; };
 const wound = (a: Actor, dt: number, v: number): void => { if (a.joints.key) { a.n.key = (a.n.key ?? 0) + dt * v; } };
 
 // --- the guard --------------------------------------------------------------------------------------
 
-const PIKE = 0.62;
+const PIKE = 0.55;
 const guard: Kind = {
-  id: 'guard', hp: 21, box: { w: 0.8, h: 1.9 }, weight: 0.25, speed: 3.2, model: guardModel, burst: 0xb98a38, scale: 1.02,
+  id: 'guard', hp: 27, box: { w: 0.8, h: 1.9 }, weight: 0.25, speed: 3.2, model: guardModel, burst: 0xb98a38, scale: 1.02,
   start: first,
   think(a, run, dt) {
     const k = pack(run), d = far(a, k), w = way(a, k);
@@ -154,7 +154,7 @@ const guard: Kind = {
         look(a, k, a.n.dir); go(a, k, a.n.dir, a.t < 0.16 ? 8 : 0);
         const ahead = (k.s - k.of(a)) * a.n.dir;
         if (!a.n.hit && a.t < 0.24 && ahead > -0.5 && ahead < 2.2 && k.caught(k.s, a.pos.y, 9, 1.5)) { a.n.hit = 1; k.strike(3, a.pos.x, a.pos.z, 6); }
-        if (a.t > 0.95) { k.free(a, 0.6 + Math.random() * 0.8); a.enter('idle'); }
+        if (a.t > 0.8) { k.free(a, 0.3 + Math.random() * 0.6); a.enter('idle'); }
         break;
       }
     }
@@ -174,7 +174,7 @@ const guard: Kind = {
 
 const DRAW = 0.8;
 const bow: Kind = {
-  id: 'bow', hp: 14, box: { w: 0.75, h: 2.1 }, weight: 0.1, speed: 3, model: bowModel, burst: 0x6a3d26,
+  id: 'bow', hp: 18, box: { w: 0.75, h: 2.1 }, weight: 0.1, speed: 3, model: bowModel, burst: 0x6a3d26,
   start: first,
   think(a, run, dt) {
     const k = pack(run), d = far(a, k), w = way(a, k);
@@ -212,7 +212,7 @@ const bow: Kind = {
 
 const SPIN = 0.75;
 const beetle: Kind = {
-  id: 'beetle', hp: 22, box: { w: 0.95, h: 0.95 }, weight: 0.35, speed: 3, model: beetleModel, burst: 0x5f8f80, scale: 1.15,
+  id: 'beetle', hp: 28, box: { w: 0.95, h: 0.95 }, weight: 0.35, speed: 3, model: beetleModel, burst: 0x5f8f80, scale: 1.15,
   start: first,
   think(a, run, dt) {
     const k = pack(run), d = far(a, k), w = way(a, k);
