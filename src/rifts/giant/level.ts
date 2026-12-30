@@ -363,7 +363,7 @@ export class Giant extends Level {
   override mood(): { small: number; inside: number } { this.heard.small = this.size.k; this.heard.inside = this.cat.within ? 1 : 0; return this.heard; }
   override bounds(): [number, number] { return [FLOOR - 14, 150]; }
   override rescue(): Spot | null { return this.cat.rescue() ?? this.safe; }
-  override ready(i: number): boolean { return this.run.player.onGround && !this.plane.flying && this.fights.ready(i); }
+  override ready(i: number): boolean { const p = this.run.player; return p.onGround && !this.plane.flying && Math.abs(p.pos.y - this.run.map.at(this.parts[i].camp).y) < 6 && this.fights.ready(i); }
   override beaten(a: Actor): void { if (a.kind.weight > 0.9) cogs(a.pos.x, a.my, a.pos.z, 20); }
 
   dispose(): void {

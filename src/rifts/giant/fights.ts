@@ -66,6 +66,7 @@ export class Fights {
     for (const s of this.run.map.all(`foe:${f.d.n}`)) {
       const d = Math.hypot(s.x - p.pos.x, s.z - p.pos.z);
       let v = Math.random() * 3 - Math.abs(d - (big ? 11 : 8)) * 0.4 - (d < 4 ? 20 : 0);
+      if (big) for (const [x, z] of [[1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]]) if (this.run.world.isSolidAt(Math.floor(s.x + x), Math.floor(s.y + 0.5), Math.floor(s.z + z))) v -= 50; // (room for all of him)
       for (const a of this.run.actors.list) if (!a.dead && Math.hypot(a.pos.x - s.x, a.pos.z - s.z) < 1.5) v -= 12;
       if (v > score) { score = v; best = s; }
     }

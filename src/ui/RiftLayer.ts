@@ -15,7 +15,8 @@ import { onSheet, sheet, SHEETS, type Walked } from './riftSheet';
 
 export interface LayerHost {
   audio: AudioEngine; paint: Paint; walked: Walked;
-  rift(id: GateId): RiftSave | undefined;
+  /** how far you have come; `beaten`: this is another run through a beaten one */
+  rift(id: GateId): (RiftSave & { beaten?: boolean }) | undefined;
   /** you, if you are in this rift */
   inside(id: GateId): { x: number; y: number; z: number; up: number; yaw: number } | null;
   wait(): Msg | null;
@@ -100,7 +101,7 @@ export class RiftLayer {
     p.el.classList.add('sel');
     txt('div', 'wm-name', el('div', 'wm-card-top', c), p.name);
     const s = this.host.rift(this.id);
-    if (!s?.cleared) { txt('div', 'wm-line dim', c, p.camp === (s?.part ?? 0) ? 'You start here when you walk in' : 'Reached. Once the rift is beaten you can travel here'); this.seat(); return; }
+    if (!s?.cleared) { txt('div', 'wm-line dim', c, s?.beaten ? 'On a run you walk. In your home there you can teleport' : p.camp === (s?.part ?? 0) ? 'You start here when you walk in' : 'Reached. Once the rift is beaten you can travel here'); this.seat(); return; }
     const go = key(c, 'Teleport', () => this.travel(p.camp), this.host.audio, 'go wm-go'), why = el('div', 'wm-line dim wm-why', c);
     this.refresh = () => { const w = this.host.wait(); go.disabled = !!w; why.classList.toggle('hidden', !w); if (w) put(why, w); };
     this.refresh(); this.seat();

@@ -166,6 +166,10 @@ export class Combat {
 
   /** Held and let go: the weapon's own blow. */
   private charge = 0;
+  /** the weapon it began with: another one in the hand begins anew */
+  private with = 0;
+  /** thrown up by a weapon, and on nothing since: once is all until you land */
+  aloft = false;
   private cleared = 0;
   /** how many were let go */
   charges = 0;
@@ -322,7 +326,9 @@ export class Combat {
     this.dodge.update(dt);
     this.run.host.renderer.hand.raise = Math.max(0, this.full);
     if ((this.comboT -= dt) <= 0) this.combo = 0;
-    const p = this.run.player;
+    const p = this.run.player, held = p.heldId();
+    if (p.onGround || p.onLadder || p.swimming || p.flying) this.aloft = false;
+    if (held !== this.with) { this.with = held; this.charge = 0; }
     if (this.lunge.on) { if (p.onGround && !p.dead) this.toward(this.lunge, dt); else if ((this.lunge.t -= dt) <= 0) this.lunge.on = false; }
     if (this.slam && (p.onGround || p.flying || p.dead)) { if (p.onGround && !p.dead) this.land(); else this.slam = false; }
     // (while the button is down a click made early waits: it may yet be a charged blow)
