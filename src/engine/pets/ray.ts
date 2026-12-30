@@ -193,6 +193,8 @@ export class Ray {
     h.animateMob(e, dt, p);
     e.visYaw = yaw; // the rider's view steers: no lag
     h.placeMob(e, dt);
+    e.mesh.position.x -= s * 0.55; // drawn a little ahead, so that the rider sees its head and wings
+    e.mesh.position.z -= c * 0.55;
     return false;
   }
 }

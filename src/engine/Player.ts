@@ -780,9 +780,10 @@ export class Player {
       this.vel.y -= GRAVITY * dt;
       if (this.vel.y < -TERMINAL) this.vel.y = -TERMINAL;
       // a ray that is along with you spreads itself over a long fall
-      if (this.fallDist > 3 && this.vel.y < -SINK && !this.sneaking && !this.rules && this.deps.entities.pets.ray.sinks()) {
-        this.vel.y += (-SINK - this.vel.y) * share60(7, dt);
-        if (this.vel.y > -SINK - 1.5) this.fallDist = 3.01;
+      if (this.fallDist > 3 && this.vel.y < -SINK + 0.1 && !this.sneaking && !this.rules && this.deps.entities.pets.ray.sinks()) {
+        const v = this.vel.y + GRAVITY * dt; // (it carries your weight)
+        this.vel.y = v + (-SINK - v) * share60(6, dt);
+        if (v > -SINK - 2) this.fallDist = 3.01;
       }
       // the way covered is that of the mean speed, so a jump is just as high
       // at 20 frames a second as at 144 (at 15 it no longer cleared a block)
@@ -1019,7 +1020,7 @@ export class Player {
   /** In the saddle you duck under what the mount fits below but you don't. */
   private seatEye(): number {
     const world = this.deps.world, { pos, vel } = this;
-    let eye = EYE_HEIGHT;
+    let eye = this.riding?.pet ? 1 : EYE_HEIGHT; // (lying low on a ray)
     for (const t of [0, 0.15]) { // here, and where you are about to be
       const x = Math.floor(pos.x + vel.x * t), z = Math.floor(pos.z + vel.z * t);
       for (let y = Math.floor(pos.y + 1); y <= Math.floor(pos.y + EYE_HEIGHT + 0.2); y++) {
