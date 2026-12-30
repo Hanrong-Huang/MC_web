@@ -28,6 +28,8 @@ export interface Composition {
   name: string;
   notes: MNote[];
   len: number;     // seconds until the last note starts ringing out
+  /** where the piece proper begins, past its introduction: a hand-over starts here */
+  enter?: number;
   beat: number;    // seconds per beat (the delay line is synced to it)
   bar: number;     // seconds per bar
   tonic: number;   // MIDI tonic (octave 3): stingers and the combat layer play in key
@@ -348,8 +350,9 @@ export function perform(def: PieceDef, seed: number, opts: { slow?: number; soft
   const raw: Raw[] = [];
   const mem = new Map<string, number[]>();
   const gauss = (): number => (r() + r() + r() - 1.5) / 1.5;
-  let b0 = 0;
+  let b0 = 0, intro = 0;
   steps.forEach((st, si) => {
+    if (si === 1) intro = b0;
     const sec = def.sect[st.s];
     const p = parsed(sec, meter);
     const total = Math.round(p.ch.reduce((m, h) => Math.max(m, h.b + h.d), 0));
@@ -431,7 +434,7 @@ export function perform(def: PieceDef, seed: number, opts: { slow?: number; soft
   notes.sort((a, b) => a.t - b.t);
   const home = mod12((def.home ?? 0) + key);
   return {
-    id: def.id, name: def.title, notes, len: sec(b0) + 2, bar: beatSec * meter, beat: beatSec * ((def.echo ?? 0.75) / 0.75), tonic: 48 + home, minor: [9, 2, 4, 11].includes(def.home ?? 0), coll: mod12(key), gain: 1,
+    id: def.id, name: def.title, notes, len: sec(b0) + 2, enter: sec(intro), bar: beatSec * meter, beat: beatSec * ((def.echo ?? 0.75) / 0.75), tonic: 48 + home, minor: [9, 2, 4, 11].includes(def.home ?? 0), coll: mod12(key), gain: 1,
     bars: bars.map((x) => ({ ...x, t: sec(x.t), d: sec(x.t + x.d) - sec(x.t) })),
   };
 }

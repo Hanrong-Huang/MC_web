@@ -229,8 +229,9 @@ export abstract class Director extends Habitat {
     if (!this.ctx || !this.musicBus) return '';
     const c = seed === undefined ? this.choose() : compose(this.musicEnv(), this.musicMode === 'menu' ? undefined : this.musicBiome(), seed, { ...this.moodOpts(), recent: this.recent });
     this.menuCount++;
+    const handover = this.next?.near !== undefined;
     this.next = null;
-    return this.startComposed(c, now);
+    return this.startComposed(c, now, handover);
   }
 
   private stage(c: Composition, at: number, gain = c.gain): Piece {
@@ -255,11 +256,17 @@ export abstract class Director extends Habitat {
   }
 
   /** Put a composed piece on the desk and let the scheduler play it. */
-  startComposed(c: Composition, now: number): string {
+  startComposed(c: Composition, now: number, handover = false): string {
     if (!this.ctx || !this.musicBus) return '';
     this.recent = [c.id, ...this.recent.filter((x) => x !== c.id)].slice(0, 3);
     this.desk?.echo.delayTime.setTargetAtTime(clamp(c.beat * 0.75, 0.25, 1.2), now, 0.3);
     this.piece = this.stage(c, now + 0.2);
+    const p = this.piece, skip = handover ? c.enter ?? 0 : 0;
+    if (skip) { // straight to the tune: the bridge was its introduction
+      p.t0 -= skip;
+      p.end -= skip;
+      while (p.i < p.notes.length && p.notes[p.i].t < skip - 0.05) p.i++;
+    }
     this.lastColl = c.coll;
     return c.name;
   }
@@ -341,7 +348,7 @@ export abstract class Director extends Habitat {
     const pcs = common(p.coll, c.coll, c.tonic);
     const g = this.scene.ground;
     const [i, j] = BRIDGE[g];
-    const len = enter - at + Math.min(6, c.bar * 1.5);
+    const len = enter - at + Math.min(7, c.bar * 1.75);
     const near = (pc: number, to: number): number => to + ((((pc - to) % 12) + 17) % 12) - 5;
     const notes: MNote[] = [
       { t: 0, i, m: near(pcs[0], 50), v: 0.36, d: len, p: -0.2 },

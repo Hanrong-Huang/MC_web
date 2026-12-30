@@ -99,7 +99,7 @@ export class Desk {
     this.amb = gain();
     this.ambDuck = gain();
     this.amb.connect(this.ambDuck).connect(this.world);
-    this.ui = gain(2.2); // (level with the glue's make-up gain)
+    this.ui = gain(1.2); // (no glue here, so its short clicks need no more)
     this.ui.connect(this.master);
 
     // the place
