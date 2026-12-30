@@ -5,7 +5,7 @@
 // ledge up to STEP_HEIGHT (a slab or a stair) without jumping.
 
 import { World } from './World';
-import { B, def, hasDef, SHAPED, FENCE_IDS, GATE_IDS, shapeBoxes, connectsTo } from './Blocks';
+import { B, def, hasDef, isWet, SHAPED, FENCE_IDS, GATE_IDS, shapeBoxes, connectsTo } from './Blocks';
 import type { Box } from './Blocks';
 
 export interface Vec3 { x: number; y: number; z: number }
@@ -28,7 +28,7 @@ const NONE: Box[] = [];
  *  Includes door leaves / trapdoors (their slab) and shaped blocks' partial boxes. */
 function cellBoxes(world: World, x: number, y: number, z: number): Box[] {
   const id = world.getBlock(x, y, z);
-  if (id === B.AIR || id === B.WATER) return NONE;
+  if (id === B.AIR || isWet(id)) return NONE;
   if (SHAPED.has(id)) {
     const key = `${x},${y},${z}`;
     if (GATE_IDS.has(id)) {
@@ -270,7 +270,7 @@ export function boxIntersectsBlock(pos: Vec3, box: EntBox, bx: number, by: numbe
 
 /** Center of the entity is inside water? */
 export function inWater(world: World, pos: Vec3, box: EntBox): boolean {
-  return world.getBlock(Math.floor(pos.x), Math.floor(pos.y + box.h * 0.5), Math.floor(pos.z)) === B.WATER;
+  return isWet(world.getBlock(Math.floor(pos.x), Math.floor(pos.y + box.h * 0.5), Math.floor(pos.z)));
 }
 
 /** Center of the entity is inside lava? */
@@ -295,7 +295,7 @@ export function fluidPush(world: World, fluid: number, pos: Vec3, box: EntBox, o
   for (let y = y0; y <= y1; y++) {
     for (let z = z0; z <= z1; z++) {
       for (let x = x0; x <= x1; x++) {
-        if (world.getBlock(x, y, z) !== fluid) continue;
+        if (world.fluidAt(x, y, z) !== fluid) continue;
         touched = true;
         world.fluidFlow(fluid, x, y, z, FLOW_TMP);
         out.x += FLOW_TMP.x; out.y += FLOW_TMP.y; out.z += FLOW_TMP.z;
@@ -308,7 +308,7 @@ export function fluidPush(world: World, fluid: number, pos: Vec3, box: EntBox, o
 }
 
 export function eyeInWater(world: World, pos: Vec3, eyeHeight: number): boolean {
-  return world.getBlock(Math.floor(pos.x), Math.floor(pos.y + eyeHeight), Math.floor(pos.z)) === B.WATER;
+  return isWet(world.getBlock(Math.floor(pos.x), Math.floor(pos.y + eyeHeight), Math.floor(pos.z)));
 }
 
 /** Slab-method ray vs AABB; returns entry distance or null. */

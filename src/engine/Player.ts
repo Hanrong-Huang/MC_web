@@ -28,6 +28,9 @@ import { DOOR_IDS, DOOR_LOWERS, DOOR_UPPERS, TRAPDOOR_IDS, REDSTONE_ONLY_DOORS, 
 import { PORTAL_TIME_CREATIVE, PORTAL_TIME_SURVIVAL } from './NetherPortal';
 import { buttonTicks } from './Redstone';
 import { RAIL_IDS, railShapeFor, railRelinks } from './Blocks';
+import { isWet, emptyContainer } from './Blocks';
+import { wideDrops, wideFoodEffects, canPlant, pickBerries, useWideItem, WIDE_COMPOST, WIDE_POTTABLE } from './WideWorld';
+import type { UseCtx } from './WideWorld';
 
 export type GameMode = 'survival' | 'creative';
 
@@ -93,12 +96,14 @@ const COMPOST_CHANCE = new Map<number, number>([
   [B.BROWN_MUSHROOM, 0.65], [B.RED_MUSHROOM, 0.65], [B.PUMPKIN, 0.65], [B.MELON, 0.65],
   [I.BREAD, 0.85], [I.BAKED_POTATO, 0.85], [I.COOKIE, 0.85], [B.HAY_BALE, 0.85],
   [I.PUMPKIN_PIE, 1], [B.CAKE, 1],
+  ...WIDE_COMPOST,
 ]);
 
 /** Plants that fit in a flower pot. */
 const POTTABLE = new Set<number>([
   B.POPPY, B.DANDELION, B.CORNFLOWER, B.ALLIUM, B.OXEYE_DAISY, B.SAPLING,
   B.BROWN_MUSHROOM, B.RED_MUSHROOM, B.TALL_GRASS, B.CACTUS,
+  ...WIDE_POTTABLE,
 ]);
 
 export interface PlayerDeps {
@@ -441,9 +446,10 @@ export class Player {
       this.deps.onAdvance?.('potion');
     } else if (id === I.EXPERIENCE_BOTTLE) {
       this.addXp(3 + Math.floor(Math.random() * 9));
-    } else if (id === I.PUMPKIN_PIE || id === I.COOKIE || id === I.MUSHROOM_STEW) {
+    } else if (id === I.PUMPKIN_PIE || id === I.COOKIE || id === I.MUSHROOM_STEW || id === I.BERRY_PIE || id === I.MOONCAKE) {
       this.deps.onAdvance?.('baker');
     }
+    for (const [fx, t, amp] of wideFoodEffects(id)) this.addEffect(fx, t, amp);
   }
 
   // --- experience --------------------------------------------------------------
@@ -1150,7 +1156,7 @@ export class Player {
    *  bubbles under water, and a dripping exit after a proper soak. */
   private updateWaterFx(dt: number, bodyWet: boolean, vy: number): void {
     const world = this.deps.world, audio = this.deps.audio, p = this.pos;
-    const feet = world.getBlock(Math.floor(p.x), Math.floor(p.y + 0.05), Math.floor(p.z)) === B.WATER;
+    const feet = isWet(world.getBlock(Math.floor(p.x), Math.floor(p.y + 0.05), Math.floor(p.z)));
     const under = this.underwaterEye();
     this.swimSoundT = Math.max(0, this.swimSoundT - dt);
     this.rippleT -= dt;
@@ -1372,6 +1378,11 @@ export class Player {
         if (vineDrops(shears)) entities.spawnDrop(x + 0.5, y + 0.5, z + 0.5, id, 1);
         return;
       }
+      const wide = wideDrops(id, shears);
+      if (wide) {
+        for (const [what, n] of wide) if (n > 0) entities.spawnDrop(x + 0.5, y + 0.5, z + 0.5, what, n);
+        return;
+      }
       if (LEAF_BLOCKS.has(id)) {
         const r = Math.random();
         if (r < 0.06) entities.spawnDrop(x + 0.5, y + 0.5, z + 0.5, B.SAPLING, 1);
@@ -1423,7 +1434,7 @@ export class Player {
       const d = def(id);
       // ores give up a little experience when mined
       const oreXp = id === B.COAL_ORE ? [0, 2] : id === B.DIAMOND_ORE ? [3, 7]
-        : id === B.AMETHYST_ORE || id === B.QUARTZ_ORE ? [2, 5] : null;
+        : id === B.AMETHYST_ORE || id === B.QUARTZ_ORE || id === B.LAPIS_ORE ? [2, 5] : id === B.EMERALD_ORE ? [3, 7] : null;
       if (oreXp) {
         const n = oreXp[0] + Math.floor(Math.random() * (oreXp[1] - oreXp[0] + 1));
         if (n > 0) this.deps.onXp?.(x + 0.5, y + 0.5, z + 0.5, n);
@@ -1613,6 +1624,17 @@ export class Player {
     return true;
   }
 
+  /** What the usable items of WideWorld.ts may touch. */
+  private useCtx(): UseCtx {
+    const { world, entities, audio, renderer } = this.deps;
+    return {
+      world, entities, audio, player: this,
+      consume: () => { if (this.mode === 'survival') this.inventory.consumeSelected(); },
+      wear: () => this.damageHeldTool(),
+      swing: () => renderer.triggerSwing(),
+    };
+  }
+
   /** Glass bottle: fill from any water along the view ray (the water stays). */
   private tryFillBottle(): boolean {
     const world = this.deps.world;
@@ -1620,7 +1642,7 @@ export class Player {
     const ex = this.pos.x, ey = this.pos.y + this.eyeHeight(), ez = this.pos.z;
     for (let t = 0; t <= 5; t += 0.1) {
       const id = world.getBlock(Math.floor(ex + d.x * t), Math.floor(ey + d.y * t), Math.floor(ez + d.z * t));
-      if (id === B.WATER) {
+      if (isWet(id)) {
         this.swapHeldBucket(I.WATER_BOTTLE);
         if (this.mode === 'creative') this.inventory.add(I.WATER_BOTTLE, 1);
         this.placeCooldown = 0.3;
@@ -2103,7 +2125,7 @@ export class Player {
         }
         // containers come back: bowls from stews, bottles from potions + water
         const empty = eaten === I.BEETROOT_SOUP || eaten === I.VEGETABLE_STEW || eaten === I.MUSHROOM_STEW ? I.BOWL
-          : isPotion(eaten) || eaten === I.WATER_BOTTLE ? I.GLASS_BOTTLE : 0;
+          : isPotion(eaten) || eaten === I.WATER_BOTTLE ? I.GLASS_BOTTLE : emptyContainer(eaten);
         if (empty) {
           const left = this.inventory.add(empty, 1);
           if (left > 0) this.deps.entities.spawnDrop(this.pos.x, this.pos.y + 1, this.pos.z, empty, left);
@@ -2235,8 +2257,15 @@ export class Player {
       }
     }
 
+    // berry bushes are picked by hand; fans, horns and lotus pads act on their own
+    if (this.target?.id === B.BERRY_BUSH && pickBerries(this.useCtx(), this.target.x, this.target.y, this.target.z)) { this.placeCooldown = 0.35; return; }
+    if (held) {
+      const wait = useWideItem(this.useCtx(), held.id, this.pos.y + this.eyeHeight(), this.aimDir());
+      if (wait > 0) { this.placeCooldown = wait; return; }
+    }
+
     // throwables: warp pearls teleport you where they land, snowballs knock mobs back
-    if (held && (held.id === I.WARP_PEARL || held.id === I.SNOWBALL) && this.deps.throwItem) {
+    if (held && (held.id === I.WARP_PEARL || held.id === I.SNOWBALL || held.id === I.FIRECRACKER) && this.deps.throwItem) {
       const d = this.aimDir();
       const ey = this.pos.y + this.eyeHeight();
       this.deps.throwItem(held.id, this.pos.x + d.x * 0.4, ey + d.y * 0.4 - 0.1, this.pos.z + d.z * 0.4, d.x, d.y, d.z);
@@ -2476,7 +2505,10 @@ export class Player {
     if (held.id === I.REDSTONE) placeId = B.REDSTONE_WIRE;
 
     // plants/torches need a floor (cane and cactus may stack on themselves)
-    if (HANGING_PLANTS.has(placeId)) {
+    const planted = canPlant(world, placeId, px, py, pz);
+    if (planted !== null) {
+      if (!planted) return;
+    } else if (HANGING_PLANTS.has(placeId)) {
       // weeping vines hang from a ceiling or the end of another vine
       const above = world.getBlock(px, py + 1, pz);
       if (!isSolid(above) && above !== placeId) return;

@@ -4,7 +4,7 @@
 import { Chunk, chunkKey, CX, CZ, CY, isGlower, nextChunkVersion } from './Chunk';
 import { WorldGenerator } from './WorldGenerator';
 import { B, isSolid, def, hasDef, DOOR_IDS, DOOR_LOWERS, DOOR_UPPERS, TRAPDOOR_IDS, doorBox, trapdoorBox, REDSTONE_IDS, PLATE_IDS, POLL_IDS, RAIL_IDS } from './Blocks';
-import { CROSS_BLOCKS, CLIMBABLE } from './Blocks';
+import { CROSS_BLOCKS, CLIMBABLE, AQUATIC, GROUND_COVER, isWet } from './Blocks';
 import type { Box } from './Blocks';
 import { BlockEntity } from './Inventory';
 import { rleDecode, rleEncode, rleIsLegacy } from './Persistence';
@@ -100,7 +100,8 @@ export interface RayHit {
 /** Blocks flowing fluid washes away (vanilla canHoldFluid: no collision, not
  *  a door/sign/ladder/sugar cane/portal): plants, crops, torches, dust, fire. */
 const FLUID_WASHABLE = new Set<number>([
-  ...[...CROSS_BLOCKS].filter((id) => id !== B.SUGAR_CANE && !CLIMBABLE.has(id)),
+  ...[...CROSS_BLOCKS].filter((id) => id !== B.SUGAR_CANE && !CLIMBABLE.has(id) && !AQUATIC.has(id)),
+  ...GROUND_COVER, B.LARGE_GRASS, B.GLOW_LICHEN,
   B.TORCH, B.SOUL_TORCH, B.REDSTONE_TORCH, B.REDSTONE_TORCH_OFF, B.REDSTONE_WIRE,
 ]);
 
@@ -282,6 +283,12 @@ export class World {
     return c.data[(wx & 15) | ((wz & 15) << 4) | (wy << 8)];
   }
 
+  /** The block at a cell as the fluids see it: a water plant is water. */
+  fluidAt(wx: number, wy: number, wz: number): number {
+    const id = this.getBlock(wx, wy, wz);
+    return isWet(id) ? B.WATER : id;
+  }
+
   isSolidAt(wx: number, wy: number, wz: number): boolean {
     return isSolid(this.getBlock(wx, wy, wz));
   }
@@ -300,12 +307,14 @@ export class World {
     if (!c || !c.ready) return false;
     const lx = wx & 15, lz = wz & 15;
     const oldId = c.get(lx, wy, lz);
+    // a water plant grew in its own water: removing it leaves the water
+    if (id === B.AIR && AQUATIC.has(oldId)) id = B.WATER;
     c.set(lx, wy, lz, id);
     c.modified = true;
 
     // torch light spans chunks: remesh the whole 3x3 neighborhood when the
     // edit involves a torch or happens near existing torch light
-    if (id === B.TORCH || oldId === B.TORCH || isGlower(id) || isGlower(oldId) || this.lightsNear(cx, cz)) {
+    if (id === B.TORCH || oldId === B.TORCH || isGlower(id) || isGlower(oldId) || this.lightsNear(cx, cz, wx, wy, wz)) {
       for (let dz = -1; dz <= 1; dz++) {
         for (let dx = -1; dx <= 1; dx++) this.markDirty(cx + dx, cz + dz);
       }
@@ -340,11 +349,17 @@ export class World {
     return true;
   }
 
-  private lightsNear(cx: number, cz: number): boolean {
+  /** Does any block light reach within a block of this cell? Only then can an
+   *  edit change the light in neighbouring chunks (light travels 15 steps). */
+  private lightsNear(cx: number, cz: number, wx: number, wy: number, wz: number): boolean {
     for (let dz = -1; dz <= 1; dz++) {
       for (let dx = -1; dx <= 1; dx++) {
         const c = this.chunks.get(chunkKey(cx + dx, cz + dz));
-        if (c && (c.torches.size > 0 || c.glowers.size > 0)) return true;
+        if (!c) continue;
+        const ox = c.cx * CX - wx, oz = c.cz * CZ - wz;
+        for (const set of [c.torches, c.glowers]) {
+          for (const i of set) if (Math.abs(ox + (i & 15)) + Math.abs(oz + ((i >> 4) & 15)) + Math.abs((i >> 8) - wy) <= 16) return true;
+        }
       }
     }
     return false;
@@ -556,7 +571,7 @@ export class World {
       const nx = x + (i === 1 ? 1 : i === 2 ? -1 : 0);
       const ny = y + (i === 3 ? 1 : i === 4 ? -1 : 0);
       const nz = z + (i === 5 ? 1 : i === 6 ? -1 : 0);
-      const id = this.getBlock(nx, ny, nz);
+      const id = this.fluidAt(nx, ny, nz);
       if (id === B.WATER) this.scheduleFluid(B.WATER, nx, ny, nz);
       else if (id === B.LAVA && !this.hardenLava(nx, ny, nz)) this.scheduleFluid(B.LAVA, nx, ny, nz);
     }
@@ -566,9 +581,9 @@ export class World {
    *  it turns to obsidian (source) or cobblestone (flowing). */
   private hardenLava(x: number, y: number, z: number): boolean {
     const W = B.WATER;
-    if (this.getBlock(x + 1, y, z) !== W && this.getBlock(x - 1, y, z) !== W &&
-      this.getBlock(x, y, z + 1) !== W && this.getBlock(x, y, z - 1) !== W &&
-      this.getBlock(x, y + 1, z) !== W) return false;
+    if (this.fluidAt(x + 1, y, z) !== W && this.fluidAt(x - 1, y, z) !== W &&
+      this.fluidAt(x, y, z + 1) !== W && this.fluidAt(x, y, z - 1) !== W &&
+      this.fluidAt(x, y + 1, z) !== W) return false;
     const source = !this.lavaLevels.has(`${x},${y},${z}`);
     if (!this.setBlock(x, y, z, source ? B.OBSIDIAN : B.COBBLE)) return false;
     this.onFluidFizz(x, y, z);
@@ -650,13 +665,13 @@ export class World {
   /** Vanilla amount: 8 for a source or a falling cell, 8 - level when
    *  flowing, 0 when the fluid isn't there. */
   private fluidAmount(fluid: number, x: number, y: number, z: number): number {
-    if (this.getBlock(x, y, z) !== fluid) return 0;
+    if (this.fluidAt(x, y, z) !== fluid) return 0;
     const l = this.levelsFor(fluid).get(`${x},${y},${z}`);
     return l === undefined || l >= World.FALLING ? 8 : 8 - l;
   }
 
   private isFluidSource(fluid: number, x: number, y: number, z: number): boolean {
-    return this.getBlock(x, y, z) === fluid && !this.levelsFor(fluid).has(`${x},${y},${z}`);
+    return this.fluidAt(x, y, z) === fluid && !this.levelsFor(fluid).has(`${x},${y},${z}`);
   }
 
   /** Can fluid flow into a cell holding `id` (air or a block it washes away)? */
@@ -678,17 +693,17 @@ export class World {
       if (a > maxAmt) maxAmt = a;
     }
     if (fluid === B.WATER && sources >= 2) {
-      const below = this.getBlock(x, y - 1, z);
+      const below = this.fluidAt(x, y - 1, z);
       if (isSolid(below) || this.isFluidSource(B.WATER, x, y - 1, z)) return 0;
     }
-    if (this.getBlock(x, y + 1, z) === fluid) return World.FALLING;
+    if (this.fluidAt(x, y + 1, z) === fluid) return World.FALLING;
     const k = maxAmt - this.dropOff(fluid);
     return k <= 0 ? -1 : 8 - k;
   }
 
   /** One scheduled fluid tick at a cell (vanilla FlowingFluid.tick). */
   private updateFluidCell(fluid: number, x: number, y: number, z: number): void {
-    if (this.getBlock(x, y, z) !== fluid) return;
+    if (this.fluidAt(x, y, z) !== fluid) return;
     if (fluid === B.LAVA && this.hardenLava(x, y, z)) return;
     const key = `${x},${y},${z}`;
     const levels = this.levelsFor(fluid);
@@ -715,7 +730,7 @@ export class World {
     if (lx === 15) this.markDirty(cx + 1, cz);
     if (lz === 0) this.markDirty(cx, cz - 1);
     if (lz === 15) this.markDirty(cx, cz + 1);
-    const id = this.getBlock(x, y, z);
+    const id = this.fluidAt(x, y, z);
     this.onBlockChanged(x, y, z, id, id); // multiplayer: the cell's new level goes out
     this.fluidNeighbourChanged(x, y, z);
   }
@@ -723,7 +738,7 @@ export class World {
   /** Vanilla spread: down if it can, else (sources, or anything not resting
    *  on more of itself) sideways toward the nearest drop. */
   private spreadFluid(fluid: number, x: number, y: number, z: number, level: number): void {
-    const below = this.getBlock(x, y - 1, z);
+    const below = this.fluidAt(x, y - 1, z);
     if (this.canHoldFluid(below) || (fluid === B.LAVA && below === B.WATER)) {
       this.spreadTo(fluid, x, y - 1, z, World.FALLING, true);
       // a source with 3+ source neighbours also feeds its sides (lake edges)
@@ -758,7 +773,7 @@ export class World {
     for (let d = 0; d < 4; d++) {
       if (!(dirs & (1 << d))) continue;
       const nx = x + World.DIRS[d][0], nz = z + World.DIRS[d][1];
-      const id = this.getBlock(nx, y, nz);
+      const id = this.fluidAt(nx, y, nz);
       if (id === fluid || !this.canHoldFluid(id)) continue; // existing fluid re-derives itself
       const nl = this.newLiquid(fluid, nx, y, nz);
       if (nl >= 0) this.spreadTo(fluid, nx, y, nz, nl, false);
@@ -768,14 +783,14 @@ export class World {
   /** Can the fluid pass into this cell at all (free, or flowing — not a
    *  source — of the same fluid)? */
   private canPassThrough(fluid: number, x: number, y: number, z: number): boolean {
-    const id = this.getBlock(x, y, z);
+    const id = this.fluidAt(x, y, z);
     if (id === fluid) return this.levelsFor(fluid).has(`${x},${y},${z}`);
     return this.canHoldFluid(id);
   }
 
   /** Would fluid standing above this cell fall into it? */
   private isHole(fluid: number, x: number, y: number, z: number): boolean {
-    const id = this.getBlock(x, y, z);
+    const id = this.fluidAt(x, y, z);
     return id === fluid || this.canHoldFluid(id);
   }
 
@@ -799,7 +814,7 @@ export class World {
   /** Put fluid into a free cell (washing away what's there). Lava pouring
    *  down onto water turns it to stone. */
   private spreadTo(fluid: number, x: number, y: number, z: number, level: number, down: boolean): void {
-    const id = this.getBlock(x, y, z);
+    const id = this.fluidAt(x, y, z);
     if (fluid === B.LAVA && id === B.WATER) {
       if (down && this.setBlock(x, y, z, B.STONE)) this.onFluidFizz(x, y, z);
       return;
@@ -817,23 +832,23 @@ export class World {
    *  pressed against a wall). Zero for still water. */
   fluidFlow(fluid: number, x: number, y: number, z: number, out: { x: number; y: number; z: number }): void {
     out.x = 0; out.y = 0; out.z = 0;
-    if (this.getBlock(x, y, z) !== fluid) return;
+    if (this.fluidAt(x, y, z) !== fluid) return;
     const own = this.fluidHeight(fluid, x, y, z);
     for (const [dx, dz] of World.DIRS) {
       const nx = x + dx, nz = z + dz;
-      const nid = this.getBlock(nx, y, nz);
+      const nid = this.fluidAt(nx, y, nz);
       let diff = 0;
       if (nid === fluid) diff = own - this.fluidHeight(fluid, nx, y, nz);
       else if (nid === B.AIR || FLUID_WASHABLE.has(nid)) {
         // open neighbour: water runs toward it if it pours off a ledge there
-        if (this.getBlock(nx, y - 1, nz) === fluid) diff = own - (this.fluidHeight(fluid, nx, y - 1, nz) - 8 / 9);
+        if (this.fluidAt(nx, y - 1, nz) === fluid) diff = own - (this.fluidHeight(fluid, nx, y - 1, nz) - 8 / 9);
       }
       out.x += dx * diff; out.z += dz * diff;
     }
     const lvl = this.levelsFor(fluid).get(`${x},${y},${z}`);
     if (lvl !== undefined && lvl >= World.FALLING) {
       for (const [dx, dz] of World.DIRS) {
-        if (isSolid(this.getBlock(x + dx, y, z + dz)) || isSolid(this.getBlock(x + dx, y + 1, z + dz))) { out.y = -6; break; }
+        if (isSolid(this.fluidAt(x + dx, y, z + dz)) || isSolid(this.fluidAt(x + dx, y + 1, z + dz))) { out.y = -6; break; }
       }
     }
     const len = Math.hypot(out.x, out.y, out.z);
@@ -1090,7 +1105,7 @@ export class World {
 
     for (let i = 0; i < 256; i++) {
       const id = this.getBlock(x, y, z);
-      if (id !== B.AIR && id !== B.WATER && t <= maxDist) {
+      if (id !== B.AIR && id !== B.WATER && t <= maxDist) { // water plants can be aimed at
         // thin blocks are hit by their shape (aim past an open door, at a cart on a rail)
         const shape = this.doorShape(x, y, z, id) ?? this.railShape(x, y, z, id);
         if (!shape) return { x, y, z, nx, ny, nz, id, dist: t };

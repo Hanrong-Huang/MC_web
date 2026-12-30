@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { World } from './World';
 import { moveEntity, inWater, fluidPush, rayAABB, Vec3, MoveResult } from './Physics';
-import { B, I, def, hasDef, allDefs, CROSS_BLOCKS, spriteNameFor, CAPTURABLE, mobLabel, BLAST_PROOF } from './Blocks';
+import { B, I, def, hasDef, allDefs, CROSS_BLOCKS, PLANT_MODELS, isWet, spriteNameFor, CAPTURABLE, mobLabel, BLAST_PROOF } from './Blocks';
 import { isFireproof, RAIL_IDS, RAIL_ENDS, RAIL_Y, isSolid } from './Blocks';
 import { Atlas, extrudeSpriteGeometry, shapedItemGeometry, BLOCK_SPRITE_ICONS } from './Textures';
 import { AudioEngine } from './Audio';
@@ -1425,7 +1425,7 @@ export class EntityManager {
 
   /** Update a fishing bobber: arc into the water, then wait for a random bite. */
   private updateBobber(e: Entity, dt: number): void {
-    const inWaterNow = this.world.getBlock(Math.floor(e.pos.x), Math.floor(e.pos.y), Math.floor(e.pos.z)) === B.WATER;
+    const inWaterNow = isWet(this.world.getBlock(Math.floor(e.pos.x), Math.floor(e.pos.y), Math.floor(e.pos.z)));
     if (inWaterNow) {
       if (e.inWaterT === 0) this.audio.play('splash');
       // floats + waits for a bite
@@ -5408,7 +5408,7 @@ export class EntityManager {
       // cake, flower pot, campfire: tumble as their item sprite
       const sprite = this.atlas.sprite(d.name);
       if (sprite) g.add(new THREE.Mesh(extrudeSpriteGeometry(sprite, 0.34), new THREE.MeshLambertMaterial({ vertexColors: true })));
-    } else if (d.block && (CROSS_BLOCKS.has(itemId) || itemId === B.TORCH || itemId === B.LANTERN || itemId === B.SOUL_TORCH || itemId === B.SOUL_LANTERN)) {
+    } else if (d.block && (CROSS_BLOCKS.has(itemId) || PLANT_MODELS.has(itemId) || itemId === B.TORCH || itemId === B.LANTERN || itemId === B.SOUL_TORCH || itemId === B.SOUL_LANTERN)) {
       // plants and torches drop as flat sprites of their tile
       const tex = new THREE.CanvasTexture(this.atlas.tileCanvas(d.faces!.sides));
       tex.magFilter = THREE.NearestFilter;

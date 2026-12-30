@@ -1,7 +1,7 @@
 // Inventory slots, shaped crafting recipes (2x2 and 3x3), furnace smelting,
 // and chest storage.
 
-import { B, B2, I, def, hasDef, SLAB_KINDS, WOOL_COLORS, registryId } from './Blocks';
+import { B, B2, I, def, hasDef, SLAB_KINDS, WOOL_COLORS, registryId, NEW_WOODS, CORALS } from './Blocks';
 import { MaybeSlot, FurnaceSave, ChestSave } from './Persistence';
 
 export type Slot = MaybeSlot;
@@ -287,8 +287,87 @@ const NETHER_RECIPES: Recipe[] = ((): Recipe[] => {
   return out;
 })();
 
+// --- "wide world" pass: new woods, copper, tiles + lanterns, dyes, the bigger kitchen
+const WIDE_RECIPES: Recipe[] = ((): Recipe[] => {
+  const CU = I.COPPER_INGOT, LA = I.LAPIS, RI = I.RICE, KE = I.DRIED_KELP, BB = B.BAMBOO, MO = B.MOSS_BLOCK;
+  const cube9 = (m: number): number[][] => [[m, m, m], [m, m, m], [m, m, m]];
+  const out: Recipe[] = [];
+  // woods: a log saws into 4 planks, then the whole joinery set
+  for (const [, , log, NP, , , , fence, gate, , , trap, door] of NEW_WOODS) {
+    out.push({ shape: [[log]], out: NP, n: 4 },
+      { shape: [[NP, S, NP], [NP, S, NP]], out: fence, n: 3 },
+      { shape: [[S, NP, S], [S, NP, S]], out: gate, n: 1 },
+      { shape: [[NP, NP], [NP, NP], [NP, NP]], out: door, n: 3 },
+      { shape: [[NP, NP, NP], [NP, NP, NP]], out: trap, n: 2 });
+    if (log !== B.BAMBOO_BLOCK) out.push({ shape: [[0, S, 0], [S, I.COAL, S], [log, log, log]], out: B.CAMPFIRE, n: 1 });
+  }
+  out.push(
+    // bamboo + paper crafts
+    { shape: cube9(BB), out: B.BAMBOO_BLOCK, n: 1 },
+    { shape: [[BB], [BB]], out: S, n: 1 },
+    { shape: [[BB, BB, BB]], out: I.PAPER, n: 2 },
+    { shape: [[BB, I.PAPER, BB], [I.PAPER, B.TORCH, I.PAPER], [BB, I.RED_DYE, BB]], out: B.PAPER_LANTERN, n: 2 },
+    { shape: [[BB, I.PAPER, BB], [I.PAPER, B.TORCH, I.PAPER], [BB, I.BLUE_DYE, BB]], out: B.BLUE_PAPER_LANTERN, n: 2 },
+    { shape: [[I.PAPER, I.PAPER, I.PAPER], [BB, BB, BB], [0, ST, 0]], out: I.PAPER_FAN, n: 1 },
+    { shape: [[I.PAPER, I.RED_DYE], [G, G], [ST, 0]], out: I.FIRECRACKER, n: 4 },
+    // copper, lapis, amethyst
+    ...toolRecipes(CU, I.COPPER_PICK, I.COPPER_AXE, I.COPPER_SHOVEL, I.COPPER_SWORD),
+    ...armorRecipes(CU, I.COPPER_HELMET, I.COPPER_CHEST, I.COPPER_LEGS, I.COPPER_BOOTS),
+    { shape: cube9(CU), out: B.COPPER_BLOCK, n: 1 }, { shape: [[B.COPPER_BLOCK]], out: CU, n: 9 },
+    { shape: cube9(LA), out: B.LAPIS_BLOCK, n: 1 }, { shape: [[B.LAPIS_BLOCK]], out: LA, n: 9 },
+    { shape: [[AM, AM], [AM, AM]], out: B.AMETHYST_BLOCK, n: 1 },
+    { shape: [[0, AM, 0], [AM, B.AMETHYST_BLOCK, AM]], out: B.AMETHYST_CLUSTER, n: 1 },
+    { shape: [[0, CU, 0], [CU, B.TORCH, CU], [0, CU, 0]], out: B.LANTERN, n: 1 },
+    { shape: [[I.TURTLE_SCUTE, I.TURTLE_SCUTE, I.TURTLE_SCUTE], [I.TURTLE_SCUTE, 0, I.TURTLE_SCUTE]], out: I.TURTLE_HELMET, n: 1 },
+    // rock, tiles, lights
+    { shape: [[B.RED_SAND, B.RED_SAND], [B.RED_SAND, B.RED_SAND]], out: B.RED_SANDSTONE, n: 1 },
+    { shape: [[I.RED_DYE, B.TERRACOTTA]], out: B.RED_TERRACOTTA, n: 1 },
+    { shape: [[I.YELLOW_DYE, B.TERRACOTTA]], out: B.YELLOW_TERRACOTTA, n: 1 },
+    { shape: [[I.BRICK, I.BRICK], [I.COAL, I.COAL]], out: B.ROOF_TILES, n: 2 },
+    { shape: [[I.LIME_DYE, I.BRICK], [I.BRICK, B.CALCITE]], out: B.CELADON_TILES, n: 4 },
+    { shape: [[I.CYAN_DYE, B.STONE_BRICKS, I.CYAN_DYE], [B.STONE_BRICKS, I.QUARTZ, B.STONE_BRICKS], [I.CYAN_DYE, B.STONE_BRICKS, I.CYAN_DYE]], out: B.PRISMARINE_BRICKS, n: 8 },
+    { shape: [[B.PRISMARINE_BRICKS, B.SEA_PICKLE, B.PRISMARINE_BRICKS], [B.SEA_PICKLE, FG, B.SEA_PICKLE], [B.PRISMARINE_BRICKS, B.SEA_PICKLE, B.PRISMARINE_BRICKS]], out: B.SEA_LANTERN, n: 4 },
+    { shape: [[B.PRISMARINE_BRICKS, I.GLOW_INK_SAC, B.PRISMARINE_BRICKS]], out: B.SEA_LANTERN, n: 2 },
+    { shape: [[B.STONE_SLAB], [B.TORCH], [B.STONE]], out: B.STONE_LANTERN, n: 2 },
+    { shape: [[B.ANDESITE], [B.TORCH], [B.ANDESITE]], out: B.STONE_LANTERN, n: 2 },
+    { shape: [[B.MUD, WH]], out: B.CLAY, n: 1 },
+    { shape: [[B.STALAGMITE, B.STALAGMITE], [B.STALAGMITE, B.STALAGMITE]], out: B.DRIPSTONE_BLOCK, n: 1 },
+    { shape: [[B.STALACTITE]], out: B.STALAGMITE, n: 1 }, { shape: [[B.STALAGMITE]], out: B.STALACTITE, n: 1 },
+    { shape: [[MO, MO]], out: B.MOSS_CARPET, n: 3 },
+    { shape: [[C, MO]], out: B.MOSSY_COBBLE, n: 1 }, { shape: [[B.STONE_BRICKS, MO]], out: B.MOSSY_STONE_BRICKS, n: 1 },
+    // dyes
+    { shape: [[B.RED_TULIP]], out: I.RED_DYE, n: 1 }, { shape: [[B.PINK_PETALS]], out: I.RED_DYE, n: 1 }, { shape: [[B.PINK_TULIP]], out: I.RED_DYE, n: 1 },
+    { shape: [[B.YELLOW_TULIP]], out: I.YELLOW_DYE, n: 1 }, { shape: [[B.LEAF_LITTER]], out: I.ORANGE_DYE, n: 1 },
+    { shape: [[B.LAVENDER]], out: I.PURPLE_DYE, n: 1 }, { shape: [[LA]], out: I.BLUE_DYE, n: 1 },
+    { shape: [[B.SEA_PICKLE]], out: I.LIME_DYE, n: 1 }, { shape: [[I.INK_SAC]], out: I.BLACK_DYE, n: 1 }, { shape: [[I.GLOW_INK_SAC]], out: I.CYAN_DYE, n: 2 },
+    ...CORALS.map(([block, fan]): Recipe => ({ shape: [[fan, fan], [fan, fan]], out: block, n: 1 })),
+    // uses for what animals drop
+    { shape: [[I.SLIME_BALL], [B.PISTON]], out: B.STICKY_PISTON, n: 1 },
+    { shape: [[I.HONEYCOMB], [I.GLASS_BOTTLE]], out: I.HONEY_BOTTLE, n: 1 },
+    { shape: [[I.HONEY_BOTTLE]], out: I.SUGAR, n: 3 },
+    // the kitchen
+    { shape: [[B.MAPLE_LOG], [I.GLASS_BOTTLE]], out: I.MAPLE_SYRUP, n: 1 },
+    { shape: [[RI, RI], [KE, 0]], out: I.RICE_BALL, n: 1 },
+    ...[I.RAW_SALMON, I.RAW_FISH, I.TROPICAL_FISH].map((fish): Recipe => ({ shape: [[RI, fish, RI], [KE, KE, KE]], out: I.SUSHI_ROLL, n: 3 })),
+    { shape: [[RI, B.BROWN_MUSHROOM, RI], [0, BB, 0]], out: I.BAMBOO_RICE, n: 2 },
+    { shape: [[RI, B.BAMBOO_SHOOT, RI], [0, BB, 0]], out: I.BAMBOO_RICE, n: 2 },
+    ...[I.BEEF, I.MUTTON, I.VENISON, I.CHICKEN, I.RAW_DUCK].map((meat): Recipe => ({ shape: [[meat, B.BROWN_MUSHROOM, KE], [CA, BO, I.LOTUS_ROOT]], out: I.HOT_POT, n: 1 })),
+    { shape: [[I.LOTUS_ROOT, I.PORKCHOP, I.LOTUS_ROOT], [0, BO, 0]], out: I.LOTUS_SOUP, n: 1 },
+    { shape: [[I.LOTUS_ROOT, B.BROWN_MUSHROOM, I.LOTUS_ROOT], [0, BO, 0]], out: I.LOTUS_SOUP, n: 1 },
+    { shape: [[I.SWEET_BERRIES, SU, WH]], out: I.BERRY_PIE, n: 1 }, { shape: [[I.CHERRIES, SU, WH]], out: I.BERRY_PIE, n: 1 },
+    { shape: [[0, I.HONEYCOMB, 0], [WH, I.ROASTED_CHESTNUT, WH], [0, SU, 0]], out: I.MOONCAKE, n: 4 },
+    { shape: [[0, I.MAPLE_SYRUP, 0], [WH, I.ROASTED_CHESTNUT, WH], [0, SU, 0]], out: I.MOONCAKE, n: 4 },
+    { shape: [[I.MAPLE_SYRUP], [WH], [WH]], out: I.PANCAKES, n: 2 },
+    { shape: [[B.PINK_PETALS, RI, SU]], out: I.SAKURA_MOCHI, n: 2 },
+    { shape: [[WB, B.LAVENDER]], out: I.FLOWER_TEA, n: 1 }, { shape: [[WB, B.PINK_PETALS]], out: I.FLOWER_TEA, n: 1 }, { shape: [[WB, B.WHITE_TULIP]], out: I.FLOWER_TEA, n: 1 },
+    { shape: [[WB, I.GLOW_BERRIES]], out: I.POTION_NIGHT_VISION, n: 1 }, { shape: [[WB, B.KELP]], out: I.POTION_WATER_BREATHING, n: 1 },
+  );
+  return out;
+})();
+
 /** Containers handed back when a recipe uses up their contents (milk -> bucket). */
 export function craftRemainders(out: number): { id: number; count: number }[] {
+  if (out === I.PANCAKES) return [{ id: I.GLASS_BOTTLE, count: 1 }];
   return out === B.CAKE ? [{ id: I.BUCKET, count: 3 }] : [];
 }
 
@@ -409,6 +488,7 @@ const RECIPES: Recipe[] = [
   { shape: [[P, P, P], [I.BOOK, I.BOOK, I.BOOK], [P, P, P]], out: B.BOOKSHELF, n: 1 },
   ...DECOR_RECIPES,
   ...NETHER_RECIPES,
+  ...WIDE_RECIPES,
 ];
 
 function mirror(shape: number[][]): number[][] {
@@ -453,6 +533,7 @@ function shapeEquals(a: number[][], b: number[][]): boolean {
 const TAG_OF = new Map<number, number>([
   [B.CRIMSON_PLANKS, B.PLANKS], [B.WARPED_PLANKS, B.PLANKS],
   [B.CRIMSON_SLAB, B.OAK_SLAB], [B.WARPED_SLAB, B.OAK_SLAB],
+  ...NEW_WOODS.flatMap((w): [number, number][] => [[w[3], B.PLANKS], [w[5], B.OAK_SLAB]]),
 ]);
 
 /** Outputs that belong to one wood (oak slab, crimson door ...). Their recipes
@@ -462,6 +543,7 @@ const WOOD_SPECIFIC = new Set<number>([
   B.OAK_SLAB, B.OAK_STAIRS, B.OAK_FENCE, B.FENCE_GATE, I.WOOD_DOOR, B.TRAPDOOR,
   B.CRIMSON_SLAB, B.CRIMSON_STAIRS, B.CRIMSON_FENCE, B.CRIMSON_FENCE_GATE, I.CRIMSON_DOOR, B.CRIMSON_TRAPDOOR,
   B.WARPED_SLAB, B.WARPED_STAIRS, B.WARPED_FENCE, B.WARPED_FENCE_GATE, I.WARPED_DOOR, B.WARPED_TRAPDOOR,
+  ...NEW_WOODS.flatMap((w) => [w[5], w[6], w[7], w[8], w[11], w[12]]),
 ]);
 
 /** Is this recipe output a particular wood's own block (no plank substitution)? */
@@ -530,6 +612,11 @@ const SMELT = new Map<number, number>([
   [B.CLAY, B.TERRACOTTA],
   [B.STONE_BRICKS, B.CRACKED_STONE_BRICKS],
   [B.CACTUS, I.LIME_DYE],
+  [B.CHERRY_LOG, I.COAL], [B.MAPLE_LOG, I.COAL],
+  [B.COPPER_ORE, I.COPPER_INGOT], [B.LAPIS_ORE, I.LAPIS], [B.EMERALD_ORE, I.EMERALD],
+  [B.RED_SAND, B.GLASS],
+  [B.KELP, I.DRIED_KELP], [I.CHESTNUT, I.ROASTED_CHESTNUT],
+  [I.RAW_SALMON, I.COOKED_SALMON], [I.VENISON, I.COOKED_VENISON], [I.RAW_DUCK, I.COOKED_DUCK], [I.TROPICAL_FISH, I.COOKED_FISH],
   // ancient debris (a Nether-biome block, when present) melts down to scrap
   ...(registryId('ancient_debris') ? [[registryId('ancient_debris'), I.NETHERITE_SCRAP] as [number, number]] : []),
 ]);

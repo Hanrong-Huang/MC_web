@@ -4,12 +4,13 @@
 
 import * as THREE from 'three';
 import { mulberry32 } from './Noise';
+import { registerWorldTextures, WORLD_PACK } from './TexturesWorld';
 import { def, TINTED_TILES } from './Blocks';
-import { B, hasDef, SHAPED, FENCE_IDS, GATE_IDS, shapeBoxes, SLAB_KINDS, WOOL_COLORS, POTIONS } from './Blocks';
+import { B, hasDef, SHAPED, FENCE_IDS, GATE_IDS, shapeBoxes, SLAB_KINDS, WOOL_COLORS, POTIONS, NEW_WOODS } from './Blocks';
 
 const TILE = 16;
 const COLS = 8;
-const ROWS = 32;
+const ROWS = 64;
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -273,7 +274,7 @@ const BIG_BLOBS: string[][] = [
 
 const STONE_R = pal(['#5c5c5c', '#686868', '#737373', '#7c7c7c', '#858585', '#8f8f8f', '#9a9a9a']);
 const DIRT_R = pal(['#5a3e2b', '#684832', '#76533a', '#835d41', '#8f6848', '#9b7352']);
-const GRASS_R = pal(['#4a8a2c', '#529533', '#5a9f39', '#63a940', '#6cb247', '#78bc50']);
+const GRASS_R = pal(['#578340', '#5f8d47', '#67964e', '#70a056', '#7aaa5f', '#87b46b']);
 const SAND_R = pal(['#cbbf88', '#d3c892', '#dad09b', '#e0d7a5', '#e6deaf', '#ece5b9']);
 const SNOW_R = pal(['#dfe8ec', '#e8f0f2', '#f0f6f7', '#f7fbfb', '#ffffff']);
 const NETHERRACK_R = pal(['#3c0f0f', '#4d1414', '#5e1b1a', '#6e2321', '#7d2c29', '#8d3a35', '#9c4640']);
@@ -598,7 +599,7 @@ const TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => void> = 
     const f = fbm(105, [[4, 0.5], [16, 0.5]], 1.4);
     rampFill(new Px(), SNOW_R, f, 106, 0.35).put(c, x, y);
   },
-  leaves: (c, x, y) => leavesPx(pal(['#1d4a12', '#265c18', '#306e1f', '#3a7f26', '#458f2e', '#52a038']), 206, 46, 0.55).put(c, x, y),
+  leaves: (c, x, y) => leavesPx(pal(['#27461c', '#325625', '#3e662e', '#4b7738', '#598843', '#699951']), 206, 46, 0.55).put(c, x, y),
   water: (c, x, y) => {
     // still water: soft swells crossed by a wobbly web of lighter wave crests
     // (tileable; the water shader drifts two copies of it against each other)
@@ -791,7 +792,7 @@ const TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => void> = 
     rampFill(new Px(), ramp, f, 109, 0.6).put(c, x, y);
   },
   grass_side: (c, x, y) => lipSidePx(209, GRASS_R.map((g) => [g[0] * SIDE_TINT[0], g[1], g[2] * SIDE_TINT[2]] as RGB),
-    hex('#3f7424'), 3).put(c, x, y),
+    hex('#4c7434'), 3).put(c, x, y),
   snow_side: (c, x, y) => lipSidePx(210, SNOW_R, hex('#c9d6db'), 3).put(c, x, y),
   cobble: (c, x, y) => cobblePx().put(c, x, y),
   planks: (c, x, y) => planksPx(OAK_R, OAK_SEAM).put(c, x, y),
@@ -1009,7 +1010,7 @@ const TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => void> = 
   spruce_log_side: (c, x, y) => barkPx(pal(['#22170b', '#2c1e0f', '#362613', '#402e18', '#4b371d', '#564023']), 333).put(c, x, y),
   spruce_log_top: (c, x, y) => ringsPx(pal(['#22170b', '#362613', '#402e18', '#4b371d']),
     pal(['#5e4527', '#765a35', '#84663d', '#907246']), 334).put(c, x, y),
-  birch_leaves: (c, x, y) => leavesPx(pal(['#3e6a28', '#4b7a31', '#588a3a', '#669a44', '#75aa50', '#85b95e']), 435, 48, 0.5).put(c, x, y),
+  birch_leaves: (c, x, y) => leavesPx(pal(['#48662f', '#557439', '#638344', '#719250', '#81a15d', '#93b06d']), 435, 48, 0.5).put(c, x, y),
   spruce_leaves: (c, x, y) => leavesPx(pal(['#152a1a', '#1d3824', '#26462d', '#2f5436', '#3a6240', '#46704b']), 436, 44, 0.5).put(c, x, y),
   jungle_log_side: (c, x, y) => {
     const p = barkPx(pal(['#3c2c12', '#4a3717', '#57421d', '#644d23', '#71582a', '#7e6431']), 337);
@@ -1021,10 +1022,10 @@ const TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => void> = 
   jungle_log_top: (c, x, y) => ringsPx(pal(['#3c2c12', '#57421d', '#644d23', '#71582a']),
     pal(['#8f6a3a', '#a57c47', '#b48a52', '#c0975d']), 338).put(c, x, y),
   jungle_leaves: (c, x, y) => {
-    const p = leavesPx(pal(['#164a14', '#1d5b1a', '#246c20', '#2d7e27', '#38902f', '#46a23a']), 439, 58, 0.35);
+    const p = leavesPx(pal(['#1f4319', '#285322', '#32632a', '#3d7433', '#4a853d', '#5a9649']), 439, 58, 0.35);
     // a few broad sunlit leaves
     const r = mulberry32(539);
-    for (let i = 0; i < 4; i++) { const lx = (r() * 16) | 0, ly = (r() * 16) | 0; p.set(lx, ly, '#62b84a'); p.set(lx + 1, ly, '#52a83e'); }
+    for (let i = 0; i < 4; i++) { const lx = (r() * 16) | 0, ly = (r() * 16) | 0; p.set(lx, ly, '#73ab5a'); p.set(lx + 1, ly, '#649c4c'); }
     p.put(c, x, y);
   },
   poppy: (c, x, y) => {
@@ -1048,7 +1049,7 @@ const TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => void> = 
   tall_grass: (c, x, y) => {
     c.clearRect(x, y, 16, 16);
     const rand = mulberry32(337);
-    const cols = ['#2f5e20', '#3f7a2a', '#4c8c32', '#5a9e3a', '#68ae44', '#7cc052'];
+    const cols = ['#3c5c2a', '#4b7234', '#58823d', '#679348', '#77a354', '#8cb566'];
     // a tuft: short blades behind, tall arching ones in front, shaded dark at
     // the root and catching light toward the tips
     for (let pass = 0; pass < 2; pass++) {
@@ -3908,7 +3909,7 @@ for (const [, , stem] of WOOL_COLORS) {
 // --- inventory icons + held/dropped geometry for shaped blocks ------------------
 
 /** Blocks shown in the inventory by their hand-drawn item sprite (like the bed). */
-export const BLOCK_SPRITE_ICONS = new Set<string>(['cake', 'flower_pot', 'campfire']);
+export const BLOCK_SPRITE_ICONS = new Set<string>(['cake', 'flower_pot', 'campfire', 'bamboo', 'lotus_pad', 'lotus_flower']);
 
 /** Isometric icon shapes for partial blocks: boxes [p0,p1,q0,q1,h0,h1], drawn in order. */
 export const ICON_SHAPES: Record<string, number[][]> = {
@@ -3918,8 +3919,15 @@ export const ICON_SHAPES: Record<string, number[][]> = {
   oak_fence_gate: [[0, 0.12, 0.44, 0.56, 0.31, 1], [0.12, 0.88, 0.44, 0.56, 0.38, 0.56], [0.12, 0.88, 0.44, 0.56, 0.75, 0.94],
     [0.38, 0.62, 0.44, 0.56, 0.38, 0.94], [0.88, 1, 0.44, 0.56, 0.31, 1]],
   composter: [[0, 1, 0, 1, 0, 1]],
+  paper_lantern: [[0.38, 0.62, 0.38, 0.62, 0.06, 0.2], [0.19, 0.81, 0.19, 0.81, 0.2, 0.8], [0.38, 0.62, 0.38, 0.62, 0.8, 0.9]],
+  blue_paper_lantern: [[0.38, 0.62, 0.38, 0.62, 0.06, 0.2], [0.19, 0.81, 0.19, 0.81, 0.2, 0.8], [0.38, 0.62, 0.38, 0.62, 0.8, 0.9]],
+  stone_lantern: [[0.19, 0.81, 0.19, 0.81, 0, 0.12], [0.34, 0.66, 0.34, 0.66, 0.12, 0.44], [0.25, 0.75, 0.25, 0.75, 0.44, 0.75], [0.12, 0.88, 0.12, 0.88, 0.75, 0.88], [0.31, 0.69, 0.31, 0.69, 0.88, 1]],
   glass_pane: [[0, 1, 0.44, 0.56, 0, 1]],
 };
+for (const [, , , , , , , fence, gate] of NEW_WOODS) {
+  ICON_SHAPES[def(fence).name] = ICON_SHAPES.oak_fence;
+  ICON_SHAPES[def(gate).name] = ICON_SHAPES.oak_fence_gate;
+}
 for (const [slab, stairs] of SLAB_KINDS) {
   ICON_SHAPES[def(slab).name] = [[0, 1, 0, 1, 0, 0.5]];
   if (stairs) ICON_SHAPES[def(stairs).name] = [[0, 1, 0, 1, 0, 0.5], [0, 1, 0.5, 1, 0.5, 1]];
@@ -4966,3 +4974,16 @@ Object.assign(ITEM_PAINTERS, {
     p.set(7, 7, '#1a0c28'); p.set(8, 8, '#12081e');
   }).put(c, 0, 0),
 });
+
+// =============================================================================
+// "Wide world" tiles + sprites live in TexturesWorld.ts; it paints with the
+// helpers of this file, handed over as a kit.
+// =============================================================================
+const KIT = {
+  Px, pal, hex, shade, mixC, clampI, fbm, tileNoise, voronoi, cellAt, bevelRegions, rampFill, oreBlob, stonePx, sandPx, lipSidePx,
+  planksPx, barkPx, ringsPx, leavesPx, bricksPx, metalPx, woodDoorPx, spritePx, outlinePx, pixmap, bottlePx,
+  pickaxePx, axePx, shovelPx, swordPx, HANDLE, HELMET_MAP, CHEST_MAP, LEGS_MAP, BOOTS_MAP,
+};
+export type TexKit = typeof KIT;
+registerWorldTextures(KIT, TILE_PAINTERS, ITEM_PAINTERS);
+for (const [name, path, kind, tint] of WORLD_PACK) if (!PACK_MAP[name]) PACK_MAP[name] = { paths: [path], kind, ...(tint ? { tint } : {}) };

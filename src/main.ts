@@ -29,7 +29,8 @@ import { chunkGeometryFromArrays } from './engine/Renderer';
 import type { MeshJob, MeshChunkSnap } from './engine/mesh-worker';
 import { chunkKey, CX, CY, CZ } from './engine/Chunk';
 import { B, I, GRAVITY_BLOCKS, FLOOR_BLOCKS, SELF_STACKING, HANGING_PLANTS, def, hasDef, isSolid, mobLabel, ID_LIMIT } from './engine/Blocks';
-import { SHAPED, META_BLOCKS, FENCE_IDS, GATE_IDS, VINE_BLOCKS, vineDrops, shapeBoxes, connectsTo, enchantLabel } from './engine/Blocks';
+import { SHAPED, META_BLOCKS, FENCE_IDS, GATE_IDS, VINE_BLOCKS, vineDrops, shapeBoxes, connectsTo, enchantLabel, isWet, plantSupported } from './engine/Blocks';
+import { tickWidePlant, boneMealWide, WIDE_LOOT } from './engine/WideWorld';
 import { DOOR_LOWERS, DOOR_UPPERS, doorItemFor, RAIL_IDS } from './engine/Blocks';
 import { craftRemainders } from './engine/Inventory';
 import { ExperienceOrbs, XpBar } from './engine/Experience';
@@ -234,6 +235,7 @@ class Game {
     };
     this.xpOrbs = new ExperienceOrbs(this.renderer.scene, this.world);
     this.throwables = new Throwables(this.renderer.scene, this.world, this.atlas, this.entities);
+    this.throwables.audio = this.audio;
     this.throwables.onWarp = (x, y, z) => this.warpPlayer(x, y, z);
     this.throwables.onIgnite = (x, y, z) => { this.fire.ignite(x, y, z); };
     this.entities.onIgnite = (x, y, z) => { this.fire.ignite(x, y, z); }; // blaze fireballs
@@ -1585,6 +1587,7 @@ class Game {
       [I.POTION_HEALING, 1, 1, 1],
       [I.POTION_NIGHT_VISION, 1, 1, 1],
     ];
+    if (this.world.generator.genV >= 2) pool.push(...WIDE_LOOT);
     const totalWeight = pool.reduce((s, e) => s + e[3], 0);
     const stacks = 3 + Math.floor(Math.random() * 3);
     for (let i = 0; i < stacks; i++) {
@@ -2635,7 +2638,7 @@ class Game {
         const id = this.world.getBlock(x, y, z);
         if (GRAVITY_BLOCKS.has(id)) {
           const below = this.world.getBlock(x, y - 1, z);
-          if (below === B.AIR || below === B.WATER) {
+          if (below === B.AIR || isWet(below)) {
             this.world.setBlock(x, y, z, B.AIR);
             this.entities.spawnFallingBlock(x, y, z, id);
           }
@@ -2660,6 +2663,8 @@ class Game {
             const wx = facing === 0 ? x - 1 : facing === 1 ? x + 1 : x;
             const wz = facing === 2 ? z - 1 : facing === 3 ? z + 1 : z;
             supported = this.world.isSolidAt(wx, y, wz);
+          } else if (plantSupported((a, b, c) => this.world.getBlock(a, b, c), x, y, z, id) !== null) {
+            supported = plantSupported((a, b, c) => this.world.getBlock(a, b, c), x, y, z, id)!;
           } else if (HANGING_PLANTS.has(id)) {
             // weeping vines hang from a ceiling (or from more vine)
             const above = this.world.getBlock(x, y + 1, z);
@@ -2749,6 +2754,7 @@ class Game {
 
           // plant layer sits just above the heightmap surface
           const plant = this.world.getBlock(wx, hm, wz);
+          if (tickWidePlant(this.world, wx, hm, wz, plant)) continue;
           if (plant === B.SAPLING) {
             if (Math.random() < 0.06) this.growTree(wx, hm, wz);
             continue;
@@ -2856,6 +2862,8 @@ class Game {
       return true;
     }
     if (id === B.SAPLING) { this.growTree(x, y, z); return true; }
+    const wide = boneMealWide(this.world, x, y, z, id);
+    if (wide !== null) return wide;
     if (id === B.WEEPING_VINES || id === B.TWISTING_VINES) return this.growVine(x, y, z, id);
     if (id === B.PUMPKIN_STEM || id === B.MELON_STEM) {
       return this.growFruit(x, y, z, id === B.PUMPKIN_STEM ? B.PUMPKIN : B.MELON);
