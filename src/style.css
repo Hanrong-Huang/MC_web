@@ -920,7 +920,7 @@ html.touch-ui .hotbar-more:active { border-image-source: var(--f-touch-dn); }
 /* first-hour hints */
 .hint-card { position: absolute; left: 50%; top: calc(14px + var(--st)); transform: translateX(-50%); width: max-content; max-width: min(440px, calc(100vw - 260px)); pointer-events: none; padding: 2px 8px; font-size: 14px; line-height: 1.4; text-align: center; z-index: 40; animation: guidein 0.3s cubic-bezier(.3,1.4,.5,1) both; }
 .hint-card.hidden { display: none; }
-:has(.adv-toast.show) .hint-card { top: calc(68px + var(--st)); }
+html:not(.touch-ui) .adv-toast.show ~ .hint-card, html:not(.touch-ui) #app:has(.adv-toast.show) .hint-card { top: calc(68px + var(--st)); }
 /* (one that is in no stack: a row of its own under the buttons, never squeezed between them) */
 .touch-ui .hint-card { top: calc(56px + var(--st)); left: calc(8px + var(--sl)); right: calc(8px + var(--sr)); width: fit-content; max-width: min(440px, 100%); margin: 0 auto; transform: none; animation-name: fadein; }
 
@@ -1065,8 +1065,8 @@ html.touch-ui #app.has-minimap .world-info { top: calc(8px + var(--st)); right: 
   html.touch-ui #hud-stacks .pet-row.fighting { box-shadow: 0 2px 0 #ff7a68; }
   html.touch-ui #hud-stacks .pet-meta { min-width: 44px; }
   /* one message at a time where there is no height for two */
-  html.touch-ui #hud-stacks:has(.adv-toast.show) .hint-card, html.touch-ui #app:has(#toast.show) #item-name { visibility: hidden; }
-  html.touch-ui #hud-stacks:has(.adv-toast.show) .hint-card { position: absolute; }
+  html.touch-ui #hud-stacks .adv-toast.show ~ .hint-card { position: absolute; visibility: hidden; }
+  html.touch-ui #app:has(#toast.show) #item-name { visibility: hidden; }
   html.touch-ui #app:has(#item-name.show) > #toast { bottom: calc(112px * var(--gui) + var(--sb)); }
   /* (between the thumbs) */
   html.touch-ui #app:has(#touch-controls:not(.hidden)) > #toast { max-width: calc(100vw - 336px - 2 * max(var(--sl), var(--sr))); }

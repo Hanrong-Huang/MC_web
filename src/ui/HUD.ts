@@ -1449,7 +1449,9 @@ export class HUD {
       return;
     }
     if (!this.advToastEl) {
-      this.advToastEl = el('div', 'adv-toast', hudStack(this.root, 'mid'));
+      // (first in its stack: a hint after it makes room, see style.css)
+      this.advToastEl = el('div', 'adv-toast');
+      hudStack(this.root, 'mid').prepend(this.advToastEl);
       this.advToastEl.setAttribute('role', 'status');
     }
     this.advToastEl.innerHTML = '';
