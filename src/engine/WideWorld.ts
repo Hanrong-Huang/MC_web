@@ -174,6 +174,20 @@ export function boneMealWide(world: World, x: number, y: number, z: number, id: 
   return n > 0;
 }
 
+// --- fishing --------------------------------------------------------------------
+
+/** What bites here: [item, weight]. Mostly the local fish, some junk, and now and then a find. */
+export function fishingLoot(label: string, temp: number): [number, number][] {
+  const warm = label === 'coral_reef' || temp > 0.62, cold = temp < 0.36 || /snow|ice|taiga/.test(label);
+  const river = label === 'river' || label === 'lotus_marsh' || label === 'swamp';
+  const fish: [number, number][] = warm ? [[I.TROPICAL_FISH, 50], [I.RAW_FISH, 35]]
+    : cold ? [[I.RAW_SALMON, 60], [I.RAW_FISH, 28]] : river ? [[I.RAW_SALMON, 48], [I.RAW_FISH, 40]] : [[I.RAW_FISH, 62], [I.RAW_SALMON, 22], [I.TROPICAL_FISH, 3]];
+  const junk: [number, number][] = [[I.STRING, 2], [I.BONE, 2], [I.STICK, 2], [I.LEATHER, 1.5], [river ? I.LOTUS_ROOT : B.KELP, 2.5]];
+  const finds: [number, number][] = [[I.EMERALD, 1.4], [I.GOLD_NUGGET, 1.4], [I.INK_SAC, 1], [I.EXPERIENCE_BOTTLE, 0.8], [I.SADDLE, 0.5], [I.MAP, 0.4], [I.WARP_PEARL, 0.4], [I.DIAMOND, 0.15]];
+  return [...fish, ...junk, ...finds];
+}
+export const FISHING_FINDS = new Set<number>([I.EMERALD, I.SADDLE, I.MAP, I.WARP_PEARL, I.DIAMOND, I.EXPERIENCE_BOTTLE]);
+
 // --- using things -------------------------------------------------------------
 
 export interface UseCtx {
@@ -228,7 +242,7 @@ export function useWideItem(c: UseCtx, id: number, eyeY: number, d: { x: number;
     return 0.9;
   }
   if (id === I.GOAT_HORN) {
-    c.swing(); c.audio.play('bell', 1);
+    c.swing(); c.audio.play('goatHorn', 1);
     return 4;
   }
   return 0;

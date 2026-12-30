@@ -167,6 +167,11 @@ const SFX_CAPTIONS: Partial<Record<SfxName, string>> = {
 const MOB_VERBS: Record<string, string> = {
   zombie: 'groans', skeleton: 'rattles', spider: 'hisses', creeper: 'hisses', cow: 'moos', pig: 'oinks',
   sheep: 'baas', chicken: 'clucks', wolf: 'pants', cat: 'meows', horse: 'neighs', villager: 'mumbles',
+  bat: 'squeaks', phantom: 'screeches', blaze: 'crackles', blaze_shoot: 'spits fire', emberghast: 'wails', cinderling: 'crackles', ashstalker: 'growls',
+  piglin: 'snorts', piglin_admire: 'admires gold', zombified_piglin: 'grunts', hoglin: 'growls', strider: 'warbles', wither_skeleton: 'rattles', magma_cube: 'squelches',
+  dolphin: 'clicks', turtle: 'chirps', fox: 'yips', deer: 'grunts', panda: 'huffs', goat: 'bleats', polar_bear: 'growls', penguin: 'honks', duck: 'quacks', frog: 'croaks',
+  hedgehog: 'snuffles', red_panda: 'twitters', parrot: 'squawks', bee: 'buzzes', capybara: 'chirrups', camel: 'grumbles', shroomling: 'squeaks', squid: 'swishes', glow_squid: 'swishes',
+  drowned: 'gurgles', husk: 'rasps', stray: 'rattles', slime: 'squishes', cave_spider: 'hisses', gloomlure: 'whispers', stone_guardian: 'grinds',
 };
 
 /** Title-card extras per world (thumbnail, play time, where you are), kept in
@@ -1136,7 +1141,16 @@ export class HUD {
       const row = el('div', `pet-row${p.fighting ? ' fighting' : ''}`, this.petsEl);
       const icon = el('div', 'pet-icon', row);
       const sprite = this.atlas.sprite(`mob_catcher_filled_${p.kind}`);
-      if (sprite) {
+      if (!sprite) { // a tame animal, not an orb-kept one: a paw print
+        const c = document.createElement('canvas');
+        c.width = c.height = 12;
+        const ctx = c.getContext('2d')!;
+        ctx.fillStyle = '#f2dfc2';
+        for (const [x, y, w, h] of [[4, 6, 4, 4], [3, 7, 6, 2], [1, 4, 2, 2], [4, 2, 2, 2], [6, 2, 2, 2], [9, 4, 2, 2]]) ctx.fillRect(x, y, w, h);
+        c.style.width = c.style.height = '24px';
+        c.style.imageRendering = 'pixelated';
+        icon.appendChild(c);
+      } else {
         const c = document.createElement('canvas');
         c.width = 24; c.height = 24;
         const ctx = c.getContext('2d')!;

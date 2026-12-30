@@ -2544,6 +2544,7 @@ export class Player {
       if (hit && hit.dist < (this.target?.dist ?? 4.5) && !hit.entity.baby) {
         if (hit.entity.kind === 'cow') {
           this.swapHeldBucket(I.MILK_BUCKET);
+          hit.entity.kept = true;
           this.deps.onAdvance?.('milk');
           this.placeCooldown = 0.4;
           this.deps.renderer.triggerSwing();

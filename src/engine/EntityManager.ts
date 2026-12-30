@@ -17,6 +17,10 @@ import { ENT_FLAGS, type EntState, type GoneWhy, type PlayerHit, type NetFx, typ
 import { netherFX } from './NetherFX';
 import { MobModels, LimbSet, MOB_EXPOSURE, MAGMA_SIZES, rollVariant } from './MobModels';
 import { NEW_KINDS, NEW_STATS, NEW_MELEE, NEW_ORB_GLOW, HOPPERS, OAK_BOAT, WATER_KINDS, AIR_KINDS, type NewKind } from './mobs/kinds';
+import { waterFX } from './WaterFX';
+import { fishingLoot } from './WideWorld';
+import { Keeper } from './mobs/keep';
+import type { PetSave } from './mobs/keep';
 import { MobBrain, dietOf, type Host } from './mobs/brain';
 import { MobX, ACTS } from './mobs/state';
 import { animateRig } from './mobs/anim';
@@ -239,6 +243,8 @@ export class Entity {
   mesh: THREE.Group;
   hp = 1;
   age = 0;
+  /** seconds left of being flung to the angler (no drag, no pull) */
+  reelT = 0;
   onGround = false;
   dead = false;
   // drop / falling fields
@@ -283,6 +289,8 @@ export class Entity {
   tamed = false;
   ownerName: string | null = null;
   sitting = false;
+  /** the player has fed, bred, sheared, milked or led it: it never despawns and is saved */
+  kept = false;
   /** coat/breed variant index (horse, cat) */
   variant = 0;
   // minecart fields
@@ -510,6 +518,7 @@ export class EntityManager {
     this.atlas = atlas;
     this.audio = audio;
     this.brain = new MobBrain(this as unknown as Host);
+    this.keeper = new Keeper(this as unknown as ConstructorParameters<typeof Keeper>[0]);
     this.brain.isFoe = (m) => MOB_STATS[m.kind as MobKind]?.hostile === true && !this.isPet(m);
   }
 
@@ -626,46 +635,29 @@ export class EntityManager {
 
   /** Is this entity a captured pet belonging to the player? (Excludes tamed
    *  wolves/cats/horses, which have their own mechanics.) */
+  /** Does it take the player's side in a fight: a pet, or a tame wolf? */
+  fights(e: Entity): boolean { return this.isPet(e) || (e.kind === 'wolf' && e.tamed && e.ownerName === 'player'); }
   isPet(e: Entity): boolean {
     return this.isMob(e) && e.tamed && e.ownerName === 'player'
       && e.kind !== 'wolf' && e.kind !== 'cat' && e.kind !== 'horse';
   }
 
-  /** Save shape for the player's pets (wild mobs are not persisted). */
-  savePets(): { kind: string; x: number; y: number; z: number; hp: number; sitting: boolean; v?: number }[] {
-    const out: ReturnType<EntityManager['savePets']> = [];
-    for (const e of this.entities) {
-      if (!this.isPet(e) || e.dead) continue;
-      out.push({
-        kind: e.kind as string, x: e.pos.x, y: e.pos.y, z: e.pos.z,
-        hp: e.hp, sitting: e.sitting, ...(e.variant ? { v: e.variant } : {}),
-      });
-    }
-    return out;
-  }
-
-  /** Re-create pets from a save. Unknown kinds are skipped. */
-  loadPets(pets: { kind: string; x: number; y: number; z: number; hp: number; sitting: boolean; v?: number }[]): void {
-    for (const s of pets) {
-      if (!MOB_KINDS.has(s.kind as MobKind)) continue;
-      const e = this.spawnMob(s.kind as MobKind, s.x, s.y, s.z, Number.isInteger(s.v) ? s.v : undefined);
-      e.tamed = true;
-      e.ownerName = 'player';
-      e.sitting = s.sitting;
-      e.hp = Math.max(1, Math.min(MOB_STATS[s.kind as MobKind].hp, s.hp));
-      e.target = null;
-    }
-  }
+  /** Tame, fed and bred creatures that outlive distance and saving (mobs/keep.ts). */
+  readonly keeper: Keeper;
+  known(kind: string): boolean { return MOB_KINDS.has(kind as MobKind); }
+  fullHp(e: Entity): number { return mobBody(e.kind as MobKind, e.variant).hp; }
+  savePets(): PetSave[] { return this.keeper.save(); }
+  loadPets(pets: PetSave[]): void { this.keeper.load(pets); }
 
   /** Live roster of the player's captured pets, for the HUD strip. */
   petStatus(): { kind: string; hp: number; maxHp: number; sitting: boolean; fighting: boolean }[] {
     const out: { kind: string; hp: number; maxHp: number; sitting: boolean; fighting: boolean }[] = [];
     for (const e of this.entities) {
-      if (!this.isPet(e) || e.dead) continue;
+      if (e.dead || !(this.isPet(e) || (e.tamed && e.ownerName === 'player' && !e.remote))) continue;
       out.push({
         kind: e.kind as string,
         hp: Math.max(0, e.hp),
-        maxHp: MOB_STATS[e.kind as MobKind].hp,
+        maxHp: this.fullHp(e),
         sitting: e.sitting,
         fighting: !!(e.target && !e.target.dead),
       });
@@ -726,7 +718,7 @@ export class EntityManager {
     e.ownerName = 'player';
     e.sitting = false;
     e.target = null;
-    e.hp = MOB_STATS[kind].hp;     // release at full health
+    e.hp = this.fullHp(e);         // release at full health
     e.yaw = yaw;
     e.visYaw = yaw;
     this.startReleaseFx(e);
@@ -1437,6 +1429,13 @@ export class EntityManager {
       new THREE.MeshLambertMaterial({ color: 0xd8d8c8 }),
     );
     mesh.add(cork);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.075, 6, 4, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xd2382c }));
+    tip.position.y = 0.02;
+    mesh.add(tip);
+    const line = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 12), 3)), new THREE.LineBasicMaterial({ color: 0x1c1c20 }));
+    line.frustumCulled = false;
+    mesh.userData.line = line;
+    mesh.add(line);
     const e = new Entity('bobber', { x, y, z }, { w: 0.1, h: 0.1 }, mesh);
     const len = Math.hypot(dx, dy, dz) || 1;
     e.vel = { x: (dx / len) * 14, y: (dy / len) * 14 + 2, z: (dz / len) * 14 };
@@ -1445,58 +1444,77 @@ export class EntityManager {
     return e;
   }
 
+  /** a fish is on the hook (first-time hint) */
+  onBite: (() => void) | null = null;
+
   /** Reel in a bobber: if it was sitting in water long enough to get a bite,
    *  roll the fishing loot table and spawn the drop. Returns the caught item id (0 = nothing). */
   reelBobber(e: Entity): number {
     if (e.kind !== 'bobber') return 0;
     e.dead = true;
     if (e.biteT <= 0) return 0; // no bite yet
-    // weighted loot: mostly fish, sometimes junk/treasure
-    const pool: [id: number, weight: number][] = [
-      [I.RAW_FISH, 60],
-      [I.RAW_FISH, 60], // double weight for fish
-      [I.EMERALD, 3],
-      [I.BONE, 6],
-      [I.ARROW, 4],
-      [I.STRING, 5],
-      [B.SAND, 8],
-      [I.FEATHER, 5],
-    ];
-    const total = pool.reduce((s, p) => s + p[1], 0);
-    let r = Math.random() * total;
-    let id = I.RAW_FISH;
+    const g = this.world.generator, bx = Math.floor(e.pos.x), bz = Math.floor(e.pos.z);
+    const pool = this.world.dimension === 'nether' ? [[I.RAW_FISH, 1] as [number, number]] : fishingLoot(g.biomeLabel(bx, bz), g.temperatureAt(bx, bz));
+    let r = Math.random() * pool.reduce((s, p) => s + p[1], 0);
+    let id = pool[0][0];
     for (const p of pool) { r -= p[1]; if (r <= 0) { id = p[0]; break; } }
-    if (id) this.spawnDrop(e.pos.x, e.pos.y + 0.3, e.pos.z, id, 1);
+    // the catch flies out of the water to your feet
+    const d = this.spawnDrop(e.pos.x, e.pos.y + 0.4, e.pos.z, id, 1), p = this.player;
+    if (p) {
+      const dx = p.pos.x - e.pos.x, dy = p.pos.y + 0.5 - e.pos.y, dz = p.pos.z - e.pos.z;
+      d.reelT = Math.min(0.9, 0.35 + Math.hypot(dx, dy, dz) / 22);
+      d.vel = { x: dx / d.reelT, y: dy / d.reelT + 0.5 * GRAVITY * 0.55 * d.reelT, z: dz / d.reelT };
+    }
+    waterFX.splash(e.pos.x, e.pos.y + 0.1, e.pos.z, 0.25, 0.4);
     this.audio.play('pop');
     return id;
   }
 
-  /** Update a fishing bobber: arc into the water, then wait for a random bite. */
+  /** Update a fishing bobber: arc into the water, then wait for a random bite.
+   *  It goes when the rod is put away or the line would be too long. */
   private updateBobber(e: Entity, dt: number): void {
-    const inWaterNow = isWet(this.world.getBlock(Math.floor(e.pos.x), Math.floor(e.pos.y), Math.floor(e.pos.z)));
-    if (inWaterNow) {
-      if (e.inWaterT === 0) this.audio.play('splash');
-      // floats + waits for a bite
-      e.vel.y = 0;
-      e.vel.x *= 0.8; e.vel.z *= 0.8;
+    const p = this.player;
+    if (!p || p.dead || p.bobber !== e || p.heldId() !== I.FISHING_ROD || Math.hypot(p.pos.x - e.pos.x, p.pos.z - e.pos.z) > 32) { e.dead = true; return; }
+    const x = Math.floor(e.pos.x), y = Math.floor(e.pos.y), z = Math.floor(e.pos.z);
+    if (isWet(this.world.getBlock(x, y, z))) {
+      if (e.inWaterT === 0) { this.audio.play('splash', 0.6); waterFX.splash(e.pos.x, e.pos.y + 0.3, e.pos.z, 0.08, 0.3); e.shootCooldown = 2 + Math.random() * 6; }
       e.inWaterT += dt;
-      // bite after 2-8s in water
-      if (e.biteT <= 0 && e.inWaterT > 2 && Math.random() < dt * 0.25) {
-        e.biteT = 1.0; // 1s window to reel
-        this.audio.play('pop');
-      }
+      // ride the surface
+      const top = isWet(this.world.getBlock(x, y + 1, z)) ? y + 1.9 : y + 0.82;
+      const dip = e.biteT > 0 ? -0.34 + Math.sin(e.age * 26) * 0.09 : Math.sin(e.age * 2.4) * 0.03;
+      e.pos.y += Math.max(-3 * dt, Math.min(3 * dt, top + dip - e.pos.y));
+      e.vel.y = 0;
+      const k = Math.max(0, 1 - 5 * dt);
+      e.vel.x *= k; e.vel.z *= k;
+      const nx = e.pos.x + e.vel.x * dt, nz = e.pos.z + e.vel.z * dt;
+      if (isWet(this.world.getBlock(Math.floor(nx), y, Math.floor(nz)))) { e.pos.x = nx; e.pos.z = nz; }
+      // a bite: a plop, a splash, and a second or so to reel it in
       if (e.biteT > 0) {
         e.biteT -= dt;
-        // splash wiggle while biting
-        e.vel.y = Math.sin(e.age * 20) * 0.5;
-      }
+        if (e.biteT <= 0) e.shootCooldown = 2 + Math.random() * 6;
+      } else if ((e.shootCooldown -= dt) <= 0) {
+        e.biteT = 1.3;
+        this.audio.play('splash', 0.9);
+        this.audio.play('bubble');
+        waterFX.splash(e.pos.x, e.pos.y + 0.3, e.pos.z, 0.3, 0.5);
+        waterFX.ripple(e.pos.x, e.pos.y + 0.3, e.pos.z, 0.9);
+        this.onBite?.();
+      } else if (Math.random() < dt * 0.5) waterFX.ripple(e.pos.x, e.pos.y + 0.2, e.pos.z, 0.3);
     } else {
-      e.vel.y -= GRAVITY * dt;
+      e.vel.y -= GRAVITY * 0.7 * dt;
       const res = moveEntity(this.world, e.pos, e.vel, dt, e.box);
       if (res.onGround) { e.vel.x *= 0.5; e.vel.z *= 0.5; }
     }
     e.mesh.position.set(e.pos.x, e.pos.y, e.pos.z);
-    if (e.age > 60) e.dead = true;
+    // the line sags from the rod's tip to the float
+    const line = e.mesh.userData.line as THREE.Line | undefined;
+    if (line) {
+      const a = line.geometry.attributes.position as THREE.BufferAttribute, d = p.lookDir(), cy = Math.cos(p.yaw), sy = Math.sin(p.yaw);
+      const tx = p.pos.x + d.x * 1.1 + cy * 0.42 - e.pos.x, ty = p.pos.y + p.eyeHeight() + d.y * 1.1 + 0.12 - e.pos.y, tz = p.pos.z + d.z * 1.1 - sy * 0.42 - e.pos.z;
+      const sag = e.inWaterT > 0 && e.biteT <= 0 ? Math.min(0.9, Math.hypot(tx, tz) * 0.08) : 0.05;
+      for (let i = 0; i < a.count; i++) { const k = i / (a.count - 1); a.setXYZ(i, tx * k, 0.1 + (ty - 0.1) * k - Math.sin(Math.PI * k) * sag, tz * k); }
+      a.needsUpdate = true;
+    }
   }
 
   /** Minecraft's arrow entity: two identical side-view arrows crossed along
@@ -2016,6 +2034,27 @@ export class EntityManager {
     this.remoteTargets.clear();
   }
 
+  private hereDim = '';
+  /** Single player: shots, lit TNT and falling sand don't follow you through a portal. */
+  private dimCheck(): void {
+    const dim = this.world.dimension;
+    if (dim === this.hereDim) return;
+    const first = this.hereDim === '', from = this.hereDim as Dim;
+    this.hereDim = dim;
+    if (first || this.net) return;
+    for (const s of this.pendingCatcherItems()) {
+      if (this.player?.mode === 'creative' && s.id === I.MOB_CATCHER) continue;
+      const left = this.giveItems(s.id, s.count, undefined, s.mob);
+      if (left > 0) this.spawnDrop(this.player!.pos.x, this.player!.pos.y + 1, this.player!.pos.z, s.id, left, undefined, s.mob);
+    }
+    this.discardActiveCatchers();
+    for (const e of this.entities) {
+      if (e.dead || e.kind === 'drop' || isVehicle(e.kind) || this.isMob(e)) continue;
+      if (e.kind === 'falling') this.spawnDrop(e.pos.x, e.pos.y, e.pos.z, e.itemId, 1, undefined, undefined, undefined, from);
+      e.dead = true;
+    }
+  }
+
   /** Another player's entities moved / changed. */
   netApply(list: EntState[]): void {
     const now = this.now();
@@ -2327,6 +2366,8 @@ export class EntityManager {
   update(dt: number, elapsed: number, camQ: THREE.Quaternion): void {
     this.camF.set(0, 0, -1).applyQuaternion(camQ);
     if (this.net) this.netDimCheck();
+    this.dimCheck();
+    this.keeper.update(dt);
     this.refreshMobList();
     for (const e of this.entities) {
       if (e.kind === 'drop') {
@@ -2349,9 +2390,12 @@ export class EntityManager {
         case 'minecart': this.updateCart(e, dt); break;
         case 'boat':
           e.mesh.visible = e.cartDim === this.world.dimension;
-          if (e.mesh.visible && !e.ridden) updateBoat(e, dt, this.world, false, this.player);
+          if (e.mesh.visible && !e.ridden && this.keeper.ready(e.pos.x, e.pos.z)) updateBoat(e, dt, this.world, false, this.player);
           break;
-        default: this.updateMob(e, dt); break;
+        default:
+          // no ground under it yet (its chunk isn't here): wait, don't fall
+          if (e.ridden || this.keeper.ready(e.pos.x, e.pos.z)) this.updateMob(e, dt);
+          break;
       }
     }
     for (let i = this.entities.length - 1; i >= 0; i--) {
@@ -2400,6 +2444,14 @@ export class EntityManager {
 
   private updateDrop(e: Entity, dt: number, elapsed: number): void {
     const p = this.player!;
+    if (e.reelT > 0) {
+      e.reelT -= dt;
+      e.vel.y -= GRAVITY * 0.55 * dt;
+      moveEntity(this.world, e.pos, e.vel, dt, e.box);
+      e.mesh.position.set(e.pos.x, e.pos.y + 0.12, e.pos.z);
+      e.mesh.rotation.y = elapsed * 6;
+      return;
+    }
     const dx = p.pos.x - e.pos.x;
     const dy = (p.pos.y + 0.9) - e.pos.y;
     const dz = p.pos.z - e.pos.z;
@@ -2553,6 +2605,7 @@ export class EntityManager {
           p.applyKnockback(e.vel.x, e.vel.z, 5);
           // a blaze's fireball sets you alight (Fire Resistance / a shield keep it off)
           if (small && landed) p.setOnFire(5, who);
+          if (e.shooter === 'stray' && landed) p.addEffect('slowness', 8, 0); // frost-tipped
           e.dead = true;
           if (fireball) this.fireballBurst(e, e.pos.x, e.pos.y, e.pos.z);
           return;
@@ -2726,9 +2779,9 @@ export class EntityManager {
     // tamed wolf/cat + captured pets: follow the owner (sit = stay put)
     const petFollow = tamedFollow;
     if (petFollow) {
-      if (this.isPet(e)) this.retargetPet(e);
+      if (this.fights(e)) this.retargetPet(e);
       // a pet with a live (wild) target chases it instead of sticking to the owner
-      if (this.isPet(e) && e.target && !e.target.dead && this.isMob(e.target)
+      if (this.fights(e) && e.target && !e.target.dead && this.isMob(e.target)
         && !e.target.tamed && !e.sitting) {
         this.petChase(e, dt);
         if (e.kind === 'magma_cube' && this.magmaHop(e, dt, true)) { e._wishX = 0; e._wishZ = 0; }
@@ -2743,9 +2796,8 @@ export class EntityManager {
         wishX = 0; wishZ = 0;
       } else if (distToPlayer > 24) {
         // teleport to the owner if left far behind (MC pet behavior)
-        e.pos.x = p.pos.x + (Math.random() - 0.5) * 2;
-        e.pos.z = p.pos.z + (Math.random() - 0.5) * 2;
-        e.pos.y = p.pos.y;
+        const at = this.keeper.besidePlayer(e.box.w);
+        if (at) { e.pos.x = at.x; e.pos.y = at.y; e.pos.z = at.z; e.vel.x = e.vel.y = e.vel.z = 0; }
       } else if (distToPlayer > 2.6) {
         const dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z;
         const d = Math.hypot(dx, dz) || 1;
@@ -2776,6 +2828,24 @@ export class EntityManager {
       const d = Math.hypot(dx, dz) || 1;
       e.yaw = Math.atan2(-dx, -dz); // look at the player
       if (distToPlayer > 2.2) { wishX = dx / d; wishZ = dz / d; }
+      if (distToPlayer < 4) e.kept = true; // you led it here: it is yours to fence in
+    }
+
+    // two animals in the mood walk over to each other
+    if (e.loveT > 0 && e.state !== 'flee') {
+      let mate: Entity | null = null, md = 10;
+      for (const m of this.mobList) {
+        if (m === e || m.kind !== e.kind || m.dead || m.baby || m.loveT <= 0) continue;
+        const d = Math.hypot(m.pos.x - e.pos.x, m.pos.z - e.pos.z);
+        if (d < md) { md = d; mate = m; }
+      }
+      if (mate) {
+        lured = true;
+        e.grazeT = 0;
+        const dx = mate.pos.x - e.pos.x, dz = mate.pos.z - e.pos.z, d = Math.hypot(dx, dz) || 1;
+        e.yaw = Math.atan2(-dx, -dz);
+        wishX = md > 1.2 ? dx / d : 0; wishZ = md > 1.2 ? dz / d : 0;
+      }
     }
 
     // a hostile trading blows with a pet chases the pet instead of the player
@@ -2896,6 +2966,7 @@ export class EntityManager {
           const landed = p.damage(dmg, e, `Slain by ${mobWithArticle(e.kind as string)}`);
           p.applyKnockback(dx, dz, e.kind === 'ashstalker' ? 7 : e.kind === 'hoglin' || e.kind === 'stone_guardian' ? 11 : e.kind === 'goat' ? 10 : 5);
           if (e.kind === 'husk' && landed) p.addEffect('hunger', 8, 0);
+          if (e.kind === 'cave_spider' && landed) p.addEffect('poison', 6, 0);
           if (e.kind === 'goat') e.angryT = 0; // one good butt settles it
           // a hoglin tosses you skyward with its tusks; wither skeletons wither
           // (vanilla: 10 s of Wither I per landed cut)
@@ -3271,6 +3342,7 @@ export class EntityManager {
       const bx = (e.pos.x + m.pos.x) / 2, bz = (e.pos.z + m.pos.z) / 2;
       const by = Math.max(e.pos.y, m.pos.y);
       const baby = this.spawnBaby(e.kind as MobKind, bx, by, bz);
+      baby.kept = true;
       if (e.tamed && m.tamed) { baby.tamed = true; baby.ownerName = 'player'; }
       this.spawnHearts(bx, by + 0.4, bz);
       this.audio.play('pop');
@@ -3308,6 +3380,7 @@ export class EntityManager {
     if (kind === 'piglin' || kind === 'zombified_piglin' || kind === 'wither_skeleton') return 5;
     if (kind === 'magma_cube') return 4;
     if (kind === 'gloomlure' || kind === 'panda') return 5;
+    if (kind === 'wolf') return 4;
     return 3;
   }
 
@@ -3762,11 +3835,11 @@ export class EntityManager {
       this.tickNether(e);
       if (e.dead) continue;
       // captured pets slowly auto-heal back to full (unless killed outright)
-      if (this.isPet(e)) {
+      if (this.fights(e) || (e.tamed && e.ownerName === 'player')) {
         e.attackCooldown = Math.max(0, e.attackCooldown - 0.05);
         if (e.regenT > 0) e.regenT -= 0.05;
-        if (e.regenT <= 0 && e.hp < stats.hp) {
-          e.hp = Math.min(stats.hp, e.hp + 1);
+        if (e.regenT <= 0 && e.hp < this.fullHp(e)) {
+          e.hp = Math.min(this.fullHp(e), e.hp + 1);
           e.regenT = 4;
         }
       }
@@ -3800,11 +3873,11 @@ export class EntityManager {
         const aggressive = this.wantsPlayer(e, isNight, dark, p);
         // a pet that has engaged this mob becomes its quarry (they brawl while
         // the owner keeps their distance); dropped when it dies or runs off
-        if (e.foe && (e.foe.dead || !this.isPet(e.foe)
+        if (e.foe && (e.foe.dead || !this.fights(e.foe)
           || Math.hypot(e.foe.pos.x - e.pos.x, e.foe.pos.z - e.pos.z) > 18)) e.foe = null;
         if (!e.foe) {
           for (const pet of this.mobList) {
-            if (!this.isPet(pet) || pet.dead || pet.target !== e) continue;
+            if (!this.fights(pet) || pet.dead || pet.target !== e) continue;
             e.foe = pet;
             break;
           }
@@ -3910,7 +3983,7 @@ export class EntityManager {
       this.brain.calmDown(e, d, p);
       if (this.brain.tick(e, isNight, d, p)) {
         if (e.stateTime <= 0) e.stateTime = 1;
-        if (d > 72 && !e.tamed) { e.dead = true; this.clearFoe(e); }
+        if (d > 72 && !this.keeper.keeps(e)) { e.dead = true; this.clearFoe(e); }
         continue;
       }
       if (e.dead) continue;
@@ -3958,7 +4031,7 @@ export class EntityManager {
         }
       }
 
-      if (d > 72 && !e.tamed && !e.ridden) { e.dead = true; this.clearFoe(e); }
+      if (d > 72 && !this.keeper.keeps(e) && !e.tamed && !e.ridden) { e.dead = true; this.clearFoe(e); }
     }
 
     // spawn attempts once per second
@@ -4231,7 +4304,7 @@ export class EntityManager {
       if (!this.isMob(e)) continue;
       if (WATER_KINDS.has(e.kind) || AIR_KINDS.has(e.kind)) continue; // these have caps of their own
       if (MOB_STATS[e.kind as MobKind].hostile) hostile++;
-      else if (e.kind in NEW_STATS) continue;
+      else if (e.kind in NEW_STATS || this.keeper.keeps(e)) continue; // a full barn doesn't empty the meadows
       else passive++;
     }
 
@@ -4280,6 +4353,7 @@ export class EntityManager {
       const stock = pool[Math.floor(Math.random() * pool.length)];
       const kind = MOB_STATS[stock].hostile ? this.brain.regional(stock, label) : stock;
       if (!kind) return;
+      if (MOB_STATS[stock].hostile && this.world.anyTorchNear(wx, h, wz, 9)) return; // a lit camp stays safe
       const variant = this.climateVariant(kind, wx, wz, label);
       // farm animals and rabbits arrive as a small group
       const group = kind === 'rabbit' ? 1 + Math.floor(Math.random() * 3)
@@ -4523,7 +4597,7 @@ export class EntityManager {
       e.angryT = 12;
     }
     // a hit pet pauses regen briefly before healing again
-    if (this.isPet(e)) e.regenT = 6;
+    if (e.tamed) e.regenT = 6;
     const len = Math.hypot(kbX, kbZ) || 1;
     e.vel.x += (kbX / len) * 7;
     e.vel.z += (kbZ / len) * 7;
@@ -4557,13 +4631,13 @@ export class EntityManager {
     // owner (or an owned pet) hit this mob -> all idle pets lock onto it
     const byOwner = attacker === this.player
       || (attacker !== undefined && this.isMob(attacker as Entity) && (attacker as Entity).tamed);
-    if (byOwner && !this.isPet(e)) {
+    if (byOwner && !this.fights(e) && !(e.tamed && e.ownerName === 'player')) {
       for (const pet of this.mobList) {
-        if (this.isPet(pet) && !pet.target && !pet.sitting) pet.target = e;
+        if (this.fights(pet) && !pet.target && !pet.sitting) pet.target = e;
       }
     }
     // a wild mob mauled a pet -> the pet fights back and the pair lock on
-    if (this.isPet(e) && attacker !== undefined && attacker !== this.player
+    if (this.fights(e) && attacker !== undefined && attacker !== this.player
       && this.isMob(attacker as Entity) && !(attacker as Entity).tamed) {
       const wild = attacker as Entity;
       if (!e.sitting) e.target = wild;
@@ -4576,7 +4650,7 @@ export class EntityManager {
   /** A mob's health hit zero: loot, forget it as anyone's quarry, and hand its
    *  mesh to the death topple (the poof comes when that finishes). */
   private killMob(e: Entity): void {
-    const wasPet = this.isPet(e);
+    const wasPet = e.tamed && e.ownerName === 'player';
     e.dead = true;
     this.dropLoot(e);
     // a slain magma cube bursts into two to four of the next size down
@@ -4604,7 +4678,7 @@ export class EntityManager {
   onOwnerHurt(source: Entity): void {
     if (!this.isMob(source)) return;
     for (const pet of this.mobList) {
-      if (this.isPet(pet) && !pet.target && !pet.sitting) pet.target = source;
+      if (this.fights(pet) && !pet.target && !pet.sitting) pet.target = source;
     }
   }
 
@@ -4619,7 +4693,11 @@ export class EntityManager {
       case 'chicken': at(I.CHICKEN, 1, 1); at(I.FEATHER, 0, 2); break;
       case 'sheep': at(I.MUTTON, 1, 2); at(B.WOOL, 1, 1); break;
       case 'cow': at(I.BEEF, 1, 2); at(I.LEATHER, 0, 2); break;
-      case 'horse': at(I.LEATHER, 0, 2); break;
+      case 'horse':
+        at(I.LEATHER, 0, 2);
+        if (e.saddled) at(I.SADDLE, 1, 1);
+        if (e.armorTier > 0) at(I.HORSE_ARMOR, 1, 1);
+        break;
       case 'zombie': at(I.ROTTEN_FLESH, 0, 2); break;
       case 'skeleton': at(I.ARROW, 0, 2); at(I.BONE, 0, 2); break;
       case 'spider': at(I.STRING, 0, 2); break;
@@ -4662,7 +4740,7 @@ export class EntityManager {
     const r2 = r * r;
     for (const e of this.mobList) {
       if (!this.isMob(e) || e.dead) continue;
-      if (!MOB_STATS[e.kind as MobKind].hostile) continue;
+      if (!MOB_STATS[e.kind as MobKind].hostile || this.isPet(e)) continue;
       const dx = e.pos.x - x, dy = e.pos.y - y, dz = e.pos.z - z;
       if (dx * dx + dy * dy + dz * dz <= r2) return true;
     }
@@ -4703,6 +4781,12 @@ export class EntityManager {
   interactMob(e: Entity, heldId: number):
     'tamed' | 'sit' | 'trade' | 'mount' | 'love' | 'saddle' | 'armor' | null {
     if (!this.claim(e)) return null; // another player's pet or mount
+    // a hurt companion or mount is fed back to health before anything else
+    if (e.tamed && e.ownerName === 'player' && e.hp < this.fullHp(e) && heldId && this.foodsFor(e.kind as MobKind)?.includes(heldId)) {
+      e.hp = Math.min(this.fullHp(e), e.hp + 4);
+      this.spawnHearts(e.pos.x, e.pos.y + e.box.h * 0.7, e.pos.z);
+      return 'love';
+    }
     // a captured pet obeys stay/follow like a tamed wolf does
     if (this.isPet(e) && !this.canBreed(e, heldId)) {
       e.sitting = !e.sitting;
@@ -4722,12 +4806,13 @@ export class EntityManager {
     }
     // striders take a saddle, then carry you across the lava
     if (e.kind === 'strider' && !e.baby) {
-      if (heldId === I.SADDLE && !e.saddled) { this.saddleStrider(e); return 'saddle'; }
+      if (heldId === I.SADDLE && !e.saddled) { this.saddleStrider(e); this.spawnHearts(e.pos.x, e.pos.y + 2, e.pos.z); return 'saddle'; }
       if (e.saddled && !this.canBreed(e, heldId)) return 'mount';
     }
     const shears = (I as unknown as Record<string, number | undefined>).SHEARS;
     if (e.kind === 'sheep' && shears !== undefined && heldId === shears && !e.sheared && !e.baby) {
       e.sheared = true;
+      e.kept = true;
       this.spawnDrop(e.pos.x, e.pos.y + 1, e.pos.z, B.WOOL, 1 + Math.floor(Math.random() * 3));
       this.audio.play('snap');
       return 'sit'; // same feedback as sit/stay: a click and a short use cooldown
@@ -4735,6 +4820,7 @@ export class EntityManager {
     // feeding an adult its breeding food puts it into love mode
     if (this.canBreed(e, heldId)) {
       e.loveT = 22;
+      e.kept = true;
       this.spawnHearts(e.pos.x, e.pos.y + e.box.h * 0.7, e.pos.z);
       return 'love';
     }
@@ -4766,8 +4852,8 @@ export class EntityManager {
     }
     if (e.kind === 'horse') {
       // a tamed horse can be saddled / armored; otherwise right-click mounts
-      if (e.tamed && heldId === I.SADDLE && !e.saddled) { this.saddleHorse(e); return 'saddle'; }
-      if (e.tamed && heldId === I.HORSE_ARMOR && e.armorTier === 0) { this.armorHorse(e, 1); return 'armor'; }
+      if (e.tamed && heldId === I.SADDLE && !e.saddled) { this.saddleHorse(e); this.spawnHearts(e.pos.x, e.pos.y + 1.6, e.pos.z); return 'saddle'; }
+      if (e.tamed && heldId === I.HORSE_ARMOR && e.armorTier === 0) { this.armorHorse(e, 1); this.spawnHearts(e.pos.x, e.pos.y + 1.6, e.pos.z); return 'armor'; }
       return 'mount';
     }
     if (e.kind === 'villager') {
@@ -4784,6 +4870,7 @@ export class EntityManager {
   interactLabel(e: Entity, heldId: number): string | null {
     if (isVehicle(e.kind)) return e.ridden ? null : 'Ride';
     if (e.remote && e.tamed) return null; // someone else's pet
+    if (e.tamed && e.ownerName === 'player' && e.hp < this.fullHp(e) && heldId && this.foodsFor(e.kind as MobKind)?.includes(heldId)) return 'Feed';
     if (this.isPet(e) && !this.canBreed(e, heldId)) return e.sitting ? 'Follow' : 'Stay';
     const own = this.brain.interactLabel(e, heldId);
     if (own) return own;
@@ -4868,7 +4955,6 @@ export class EntityManager {
     box(0.3, 0.1, 0.08, dark, 0, 1.47, 0.38);       // cantle
     box(0.68, 0.62, 0.1, dark, 0, 1.1, 0.02);       // girth strap
     for (const sx of [-1, 1]) box(0.04, 0.1, 0.1, metal, sx * 0.36, 0.86, 0.02); // stirrups
-    this.spawnHearts(e.pos.x, e.pos.y + 1.6, e.pos.z);
   }
 
   /** Saddle a strider: a leather seat strapped on its back. It needs no
@@ -4891,7 +4977,6 @@ export class EntityManager {
     box(0.3, 0.1, 0.08, dark, 0, 1.97, 0.34);       // cantle
     box(1.04, 0.5, 0.1, dark, 0, 1.66, 0.05);       // girth strap
     for (const sx of [-1, 1]) box(0.05, 0.1, 0.1, metal, sx * 0.53, 1.42, 0.05); // stirrups
-    this.spawnHearts(e.pos.x, e.pos.y + 2, e.pos.z);
   }
 
   /** Can the player ride this mob (horse, or a saddled strider)? */
@@ -4917,7 +5002,6 @@ export class EntityManager {
     const plate = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.62, 0.48), iron);
     plate.position.set(0, 0.2, -0.1);
     neckGroup.add(plate);
-    this.spawnHearts(e.pos.x, e.pos.y + 1.6, e.pos.z);
   }
 
   /** Spawn a baby animal (scaled down, grows up after a delay). */
@@ -5129,7 +5213,7 @@ export class EntityManager {
     const w = this.world;
     const here = e.cartDim === w.dimension;
     e.mesh.visible = here;
-    if (!here) return;
+    if (!here || (!e.ridden && !this.keeper.ready(e.pos.x, e.pos.z))) return;
     e.hurtFlash = Math.max(0, e.hurtFlash - dt);
     let rem = Math.min(dt, 0.25); // sub-stepped below, so slow frames don't slow the cart
     let yaw = e.yaw, pitch = 0;
