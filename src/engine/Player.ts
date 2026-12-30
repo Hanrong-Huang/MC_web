@@ -15,6 +15,7 @@ import { Input } from './Input';
 import { Renderer } from './Renderer';
 import { AudioEngine } from './Audio';
 import { RIFT } from '../rifts/ids';
+import { UNSEEN } from '../rifts/giant/blocks';
 import { hopMirrored, moveMirrored, type PlayerRules } from '../rifts/gravity';
 import { moveEntity, hasSupport, overlapsAny, wayOut, inWater, inLava, fluidPush, eyeInWater, boxIntersectsBlock, canHopUp, Vec3, type EntBox } from './Physics';
 import { waterFX } from './WaterFX';
@@ -1062,7 +1063,7 @@ export class Player {
       this.eatT = 0;
       this.bowCharge = 0;
     }
-    this.deps.renderer.setOutline(this.target ? { x: this.target.x, y: this.target.y, z: this.target.z } : null);
+    this.deps.renderer.setOutline(this.target && !(this.target.id >= UNSEEN[0] && this.target.id <= UNSEEN[1]) ? { x: this.target.x, y: this.target.y, z: this.target.z } : null);
   }
 
   /** In the saddle you duck under what the mount fits below but you don't. */

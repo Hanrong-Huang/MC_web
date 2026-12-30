@@ -133,12 +133,12 @@ export function rug(r: Room): void {
   r.box(42, F, 29.5, 97, F + 0.12, 76, T.WEAVE, { c: 0xffffff, print: M.RUG, air: true, skip: 'b' });
   r.m.mark('camp:rug', 72.5, F, 73.5, 0);
   // the south: huts to hide under, towers to push
-  hut(r, 67, 63, 75, 70, C.BLUE, 0);
-  hut(r, 51, 60, 59, 68, C.RED, 1);
+  hut(r, 68, 63, 74, 68, C.BLUE, 0);
+  hut(r, 51, 61, 57, 67, C.RED, 1);
   hut(r, 44, 70, 50, 75, C.SAGE, 2);
-  r.brick(79, F, 58, 4, C.PLUM, 35).brick(80, F, 66, 3, C.GOLD, 8).brick(63, F, 56, 3, C.CREAM, 37);
+  r.brick(81, F, 57, 4, C.PLUM, 35).brick(82, F, 68, 3, C.GOLD, 8).brick(63, F, 54, 3, C.CREAM, 37);
   r.tower('t1', 62, F, 65, 65, F + 9, 68, ['w', 'n', 's'], () => { for (let i = 0; i < 3; i++) r.brick(62, F + i * 3, 65, 3, [C.RED, C.CREAM, C.BLUE][i], [2, 0, 19][i], 3, { air: true, yaw: (i - 1) * 0.06 }); });
-  r.tower('t2', 47, F, 57, 50, F + 9, 60, ['s', 'e', 'w'], () => { for (let i = 0; i < 3; i++) r.brick(47, F + i * 3, 57, 3, [C.GOLD, C.SAGE, C.PLUM][i], [32, 33, 34][i], 3, { air: true, yaw: (1 - i) * 0.05 }); });
+  r.tower('t2', 43, F, 57, 46, F + 9, 60, ['s', 'e'], () => { for (let i = 0; i < 3; i++) r.brick(43, F + i * 3, 57, 3, [C.GOLD, C.SAGE, C.PLUM][i], [32, 33, 34][i], 3, { air: true, yaw: (1 - i) * 0.05 }); });
   // the wall across: a pencil case, a row of bricks; one hole at the foot of the fort
   wall(r, 60, 50, 88, 54, 4, 2, 200);
   // the fort: big soft bricks, four high, crenels on top
@@ -151,12 +151,12 @@ export function rug(r: Room): void {
   for (const [x, z] of [[44, 38], [56, 38], [44, 50], [55, 49], [50, 37.5], [44, 44], [56, 46]]) r.m.mark('foe:2', x + 0.5, F, z + 0.5);
   r.m.mark('arena:2', 51, F, 44);
   r.box(47, F, 41, 50, F + 1, 44, T.PLAIN, { c: C.GOLD, print: M.PRINT, sign: 2 }).rod('z', 54, F, 39, 55, F + 1, 47, T.PLAIN, { c: C.BLUE });
-  r.m.mark('hide', 50.5, F, 47.5); r.m.mark('hide', 62.5, F, 43.5);
+  r.m.mark('hide', 50.5, F, 47.5);
   // the north side
-  hut(r, 70, 40, 78, 47, C.PLUM, 9);
+  hut(r, 69, 38, 76, 43, C.PLUM, 9);
   hut(r, 80, 32, 86, 37, C.GOLD, 0);
-  r.brick(64, F, 33, 4, C.BLUE, 38).brick(68, F, 33, 3, C.RED, 40);
-  r.tower('t3', 64, F, 45, 67, F + 9, 48, ['n', 'e'], () => { for (let i = 0; i < 3; i++) r.brick(64, F + i * 3, 45, 3, [C.CREAM, C.RED, C.GOLD][i], [18, 14, 13][i], 3, { air: true, yaw: (i - 1) * 0.07 }); });
+  r.brick(60, F, 30, 4, C.BLUE, 38).brick(64, F, 30, 2, C.RED, 40);
+  r.tower('t3', 62, F, 46, 65, F + 9, 49, ['n', 'e'], () => { for (let i = 0; i < 3; i++) r.brick(62, F + i * 3, 46, 3, [C.CREAM, C.RED, C.GOLD][i], [18, 14, 13][i], 3, { air: true, yaw: (i - 1) * 0.07 }); });
   // a row of books along the shelf's foot: the edge of this place
   let x = 42; for (let k = 0; x < 98; k++) { const w = 2 + Math.floor(rnd(k, 71) * 3); r.book(x, F, 26, Math.min(98, x + w), 8 + Math.floor(rnd(k, 72) * 3), 30, hue(k + 40), k % 8); x += w; }
   // the toy fence before the cat's corner
@@ -166,7 +166,6 @@ export function rug(r: Room): void {
   // the lane down the east side, and the tower that shuts it
   wall(r, 85, 54, 88, 76, 3, 2, 300); wall(r, 84, 46, 88, 50, 4, 2, 330);
   r.tower('lane', 90, F, 58, 94, F + 9, 61, ['n'], () => { r.brick(90, F, 58, 4, C.RED, 34, 3, { air: true }); r.shapes[r.shapes.length - 1].z1 = 61; r.brick(90, F + 3, 58, 4, C.CREAM, 35, 3, { air: true }); r.shapes[r.shapes.length - 1].z1 = 61; r.brick(90, F + 6, 58, 4, C.BLUE, 32, 3, { air: true }); r.shapes[r.shapes.length - 1].z1 = 61; });
-  r.m.mark('hide', 92.5, F, 44.5);
   r.m.mark('lane', 92.5, F, 65.5);
   // under the desk: boxes, no way through
   r.box(98, F, 30, 126, F + 12, 60, T.CARD, { c: 0x84683f }).box(98, F + 12, 30, 104, F + 17, 44, T.CARD, { c: 0x9c7a50, print: M.PRINT, sign: 3 });
@@ -175,5 +174,5 @@ export function rug(r: Room): void {
   r.box(88.6, F, 69, 96, F + 3, 75, T.TIN, { c: 0xa8a49a }).box(89.4, F + 3, 69.8, 95.2, F + 3.1, 74.2, T.TIN, { c: 0x2c2a2c, glow: 0.05, air: true });
   for (let i = 0; i < 6; i++) r.box(89.8 + i, F + 3.05, 70, 90.2 + i, F + 3.3, 74, T.PLAIN, { c: 0xff7a30, glow: 0.8, air: true });
   r.box(88.4, F, 65, 93, F + 1, 69, T.PLAIN, { c: C.GOLD, print: M.PRINT, sign: 6 }).box(88.4, F + 1, 67, 91.5, F + 2, 69, T.PLAIN, { c: C.SAGE, print: M.PRINT, sign: 2 });
-  r.wind('heater', 89, F + 3, 69, 96, F + 22, 75, [0, 7, 0]);
+  r.wind('heater', 89, F + 3, 69, 96.4, F + 22.5, 75, [0.9, 7, 0]);
 }

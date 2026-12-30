@@ -14,17 +14,28 @@ import { shimmer } from '../city/foeLights';
 import { Band } from './band';
 import { BIG, Fights } from './fights';
 import { cogs, setBand, setRun } from './foes';
+import { CatBody } from './cat';
+import { Keys } from './desk';
+import { Hunt } from './hunt';
+import { DESK } from './mapDesk';
+import { LOWER, UPPER } from './mapShelf';
 import { Props } from './props';
 import { FLOOR, roomOf } from './room';
 import { GiantScene } from './scene';
 import { prepare, RoomSet, U } from './set';
+import { ALONG, Plane, ShelfLife } from './shelf';
 import { Size } from './size';
 import './giant.css';
+
+/** the desk from above, the window at the top of the picture */
+const ABOVE = { kind: 'top' as const, yaw: -Math.PI / 2, dist: 27, pitch: -1.17, wide: 15 };
 
 export class Giant extends Level {
   readonly parts: Part[] = [
     { name: m('The Gap Under the Door'), camp: 'start' },
     { name: m('The Rug'), camp: 'camp:rug' },
+    { name: m('The Desk'), camp: 'camp:desk' },
+    { name: m('The Shelf'), camp: 'camp:shelf' },
   ];
   readonly air: Air = {
     fog: new THREE.Color(0.03, 0.045, 0.085), top: new THREE.Color(0.02, 0.03, 0.06), low: new THREE.Color(0.02, 0.022, 0.035),
@@ -37,6 +48,10 @@ export class Giant extends Level {
   readonly fights: Fights;
   readonly place: GiantScene;
   readonly set: RoomSet;
+  readonly hunt: Hunt;
+  readonly keys: Keys;
+  readonly plane: Plane;
+  readonly shelf: ShelfLife;
   /** a breath of the map: where the player last stood safely, for what falls off the edge */
   private safe: Spot | null = null;
   private treats: Spot[];
@@ -50,15 +65,24 @@ export class Giant extends Level {
     setBand(run, this.band); setRun(run);
     this.set = new RoomSet(run.scene, run.host.renderer, room);
     this.place = new GiantScene(run);
-    this.props = new Props(run, room, this.size, { pad: (id) => this.pressed(id), fell: (t) => { if (t.def.id === 'grille') this.wind('grille', true); }, pushing: () => { /* */ } });
+    this.props = new Props(run, room, this.size, { pad: (id) => this.pressed(id), fell: (t, b) => { if (t.def.id === 'grille') this.wind('grille', true); this.hunt.bonk(b, t); }, pushing: () => { /* */ } });
     this.fights = new Fights(run, this.band, [
       { n: 1, part: 0, asked: true, y: FLOOR, pen: { x0: 56, z0: 91, x1: 86, z1: 103.8 }, waves: [[['beetle', 3]], [['beetle', 2], ['soldier', 1]]], gates: [[72.5, 90.9, 3.4, false, 4]] },
-      { n: 2, part: 1, y: FLOOR, pen: { x0: 42, z0: 36, x1: 58, z1: 52 }, waves: [[['soldier', 2], ['beetle', 2]], [['top', 1], ['beetle', 3]], [['soldier', 2], ['top', 2]]] },
+      { n: 2, part: 1, y: FLOOR, pen: { x0: 42, z0: 36, x1: 58, z1: 52 }, waves: [[['soldier', 2], ['beetle', 2]], [['top', 1], ['beetle', 3]], [['soldier', 2], ['top', 2]]], gates: [[50.5, 53, 1.4, false, 1.2], [59, 43.5, 1.4, true, 1.2]] },
+      { n: 3, part: 2, asked: true, y: DESK, pen: { x0: 97, z0: 80, x1: 124, z1: 91 }, waves: [[['beetle', 3], ['top', 1]], [['top', 2], ['soldier', 1]]] },
+      { n: 4, part: 2, y: DESK, pen: { x0: 97, z0: 42, x1: 124, z1: 67 }, waves: [[['beetle', 4], ['soldier', 1]], [['soldier', 2], ['top', 2], ['beetle', 2]], [['beetle', 3], ['top', 2], ['soldier', 2]], [['major', 1], ['beetle', 1]]] },
+      { n: 5, part: 3, y: UPPER, pen: { x0: 69, z0: 4, x1: 86, z1: 11 }, waves: [[['beetle', 3]], [['soldier', 2], ['beetle', 1]]], gates: [[69.2, 7.5, 7, true, 9], [85.8, 7.5, 7, true, 9]], most: 5 },
+      { n: 6, part: 3, y: LOWER, pen: { x0: 73, z0: 4, x1: 90, z1: 11 }, waves: [[['top', 1], ['beetle', 2]], [['soldier', 2], ['top', 1]], [['beetle', 2], ['soldier', 1], ['top', 1]]], gates: [[73.2, 7.5, 7, true, 9], [89.8, 7.5, 7, true, 9]], most: 5 },
     ], (n) => this.won(n));
+    this.hunt = new Hunt(run, this.place, this.size);
+    this.keys = new Keys(run);
+    this.plane = new Plane(run, this.size);
+    this.shelf = new ShelfLife(run);
     this.treats = run.map.all('treasure');
     this.cues = this.hints();
   }
 
+  testCat(): CatBody { return new CatBody(this.run, this.place); }
   private wind(id: string, on: boolean): void { for (const w of this.props.winds) if (w.id === id) w.on = on; }
 
   // --- hints -----------------------------------------------------------------------------------------
@@ -75,25 +99,71 @@ export class Giant extends Level {
       { id: 'push', when: () => run.part === 0 && by('grille') && p.pos.z < 90, done: () => this.props.pushed > 0, text: () => m('Full size is strong. Walk against the big brick to push it over') },
       { id: 'air', when: () => run.part === 0 && this.props.tower('grille').state === 'down' && p.pos.z < 90 && p.pos.z > 79, done: () => p.pos.y > FLOOR + 6,
         text: (touch) => light(touch ? m('Small, you weigh nothing. Shrink over the grille and let the warm air lift you') : m('Small, you weigh nothing. Press {key} over the grille and let the warm air lift you', key()), touch) },
+      { id: 'cat', when: () => run.part === 1 && this.hunt.shows, done: () => this.hunt.fooled > 0 || this.hunt.gone,
+        text: (touch) => light(m('Small and under something, the cat can\'t see you. Run from one hiding place to the next'), touch) },
+      { id: 'tower', when: () => run.part === 1 && ['t1', 't2', 't3'].some((t) => by(t)) && !sz.small, done: () => this.hunt.hits > 0, text: () => m('A tower on its head sends the cat off for a while') },
+      { id: 'hole', when: () => run.part === 1 && Math.hypot(p.pos.x - 50.5, p.pos.z - 55) < 5, done: () => p.pos.z < 52, text: (touch) => light(m('In by the mouse hole. The cat can\'t follow'), touch) },
+      { id: 'lane', when: () => this.hunt.state === 'lane' || this.hunt.state === 'wiggle', done: () => this.hunt.gone, text: () => m('It is right behind you. Get past the tower and push it over on the cat') },
+      { id: 'heater', when: () => run.part === 1 && p.pos.x > 88 && p.pos.z > 62 && p.pos.z < 76, done: () => p.pos.y > FLOOR + 8, text: (touch) => light(m('Warm air goes up to the desk. Be small'), touch) },
+      { id: 'crack', when: () => run.part === 2 && p.pos.z > 74 && p.pos.z < 80 && this.fights.get(3).state === 'wait', done: () => p.pos.z > 81, text: (touch) => light(m('There is a crack under the eraser'), touch) },
+      { id: 'keys', when: () => this.fights.get(4).state === 'on', done: () => this.keys.flung > 2, text: () => m('A key springs up when you step off it. Lead them over the keys') },
+      { id: 'heavy', when: () => run.part === 2 && this.plane.state === 'wait' && this.fights.get(4).state === 'done' && p.pos.z < 43, done: () => this.plane.state !== 'wait', text: (touch) => light(m('The plane carries only what weighs nothing. Shrink on it'), touch) },
+      { id: 'fly', when: () => this.plane.state === 'fly', done: () => this.plane.state === 'there', text: () => m('Hold jump to climb, let go to sink') },
+      { id: 'bridge', when: () => run.part === 3 && !this.low && by('bridge'), done: () => this.props.tower('bridge').state !== 'stand', text: () => m('Push the tall book over and it is a bridge') },
+      { id: 'bob', when: () => run.part === 3 && !this.low && p.pos.x > 90 && p.pos.x < 100 && this.shelf.hits > 0, done: () => p.pos.x > 101, text: (touch) => light(m('It swings over the heads of the small'), touch) },
+      { id: 'out', when: () => run.part === 3 && this.low && p.pos.x < 49, done: () => p.pos.x < 36, text: (touch) => light(m('A keyhole. It leads out'), touch) },
     ];
   }
 
   // --- setting up -------------------------------------------------------------------------------------
 
   begin(i: number): void {
-    this.size.reset();
+    if (!this.size.small || this.size.room()) this.size.reset();
     this.band.clear();
     this.fights.begin(i);
     this.safe = null;
-    this.props.reset((id) => (id === 'yard' || id === 'grille' ? i === 0 : i <= 1));
-    if (i > 0) { this.props.shut('yard', false, true); }
+    this.props.reset((id) => (id === 'yard' || id === 'grille' ? i === 0 : id === 'desk' || id === 'plane' ? i <= 2 : id === 'bridge' ? i <= 3 : i <= 1));
+    if (i > 0) this.props.shut('yard', false, true);
+    if (i > 2) { this.props.shut('desk', false, true); this.props.shut('plane', false, true); }
+    this.keys.reset();
+    this.plane.reset(i > 2);
+    this.shelf.reset();
+    this.low = false;
+    // (at a camp by the curtain the picture is there at once; on the way it glides)
+    const c = this.run.map.at(this.parts[i].camp), p = this.run.player.pos, now = Math.hypot(p.x - c.x, p.z - c.z) < 0.3;
+    this.run.view.set(i === 2 ? ABOVE : i === 3 ? ALONG : null, now ? 0 : undefined);
+    if (now) this.run.view.cut();
     this.wind('grille', this.props.tower('grille').state === 'down');
+    this.hunt.begin(i === 1);
   }
 
   private pressed(id: string): void {
     if (id === 'yard') { this.props.shut('yard', false); this.fights.start(1); }
+    if (id === 'desk') this.fights.start(3);
   }
-  private won(_n: number): void { /* the way is open */ }
+  private won(n: number): void {
+    if (n === 3) this.props.shut('desk', false);
+    if (n === 4) this.props.shut('plane', false);
+  }
+  /** on the lower board of the shelf already */
+  private low = false;
+
+  /** Off the desk, or through a hole in the shelf: back a little way. */
+  private edges(): void {
+    const run = this.run, p = run.player, q = p.pos;
+    if (p.dead || p.untouchable) return;
+    if (run.part === 2) {
+      if (p.onGround && q.y > DESK - 0.1 && q.x > 97.5) this.safe = { x: q.x, y: DESK, z: q.z };
+      if (!this.plane.flying && q.y < DESK - 4) run.back(this.safe && this.free(this.safe) ? this.safe : run.camp(), 2);
+    } else if (run.part === 3 && q.x > 36 && q.z < 13) {
+      if (q.x > 117.5 && q.y < UPPER + 0.5) { this.low = true; p.clearFall(); }
+      const y = this.low ? LOWER : UPPER;
+      let best: Spot | null = null;
+      for (const s of run.map.all('safe')) if (s.y === y && (this.low ? s.x > q.x - 0.5 : s.x < q.x + 0.5) && (!best || Math.abs(s.x - q.x) < Math.abs(best.x - q.x))) best = s;
+      if (q.y < y - 3) run.back(best ?? run.camp(), 2);
+    }
+  }
+  private free(s: Spot): boolean { const w = this.run.world; return w.isSolidAt(Math.floor(s.x), s.y - 1, Math.floor(s.z)) && !w.isSolidAt(Math.floor(s.x), s.y, Math.floor(s.z)); }
 
   // --- each frame ---------------------------------------------------------------------------------------
 
@@ -103,10 +173,15 @@ export class Giant extends Level {
     this.band.update(dt, real);
     this.props.update(dt);
     this.fights.update(dt, real);
+    this.hunt.update(dt, !!this.fights.on);
     const big = run.actors.list.find((a) => !!BIG[a.kind.id] && !a.dead);
     run.ui.foe(big ? BIG[big.kind.id]! : null, big ? big.hp / big.maxHp : 0);
     for (let i = 0; i < this.treats.length; i++) this.treasure(real, i);
-    if (p.onGround && p.pos.y >= FLOOR - 0.1) this.safe = null;
+    this.keys.update(dt, run.part >= 1 && run.part <= 3);
+    this.plane.update(dt, run.part === 2 || run.part === 3);
+    this.shelf.update(dt, run.part === 3 || this.plane.flying);
+    this.edges();
+    if (run.view.shot) run.view.wide = this.plane.flying ? 1 : this.size.small ? 0.74 : 1;
     const g = this.size.small ? 'giant-big' : 'giant-small';
     if (this.glyph !== g) (this as { glyph: string }).glyph = g;
     this.place.update(real);
@@ -136,13 +211,13 @@ export class Giant extends Level {
   override mood(): { small: number; inside: number } { this.heard.small = this.size.k; this.heard.inside = 0; return this.heard; }
   override bounds(): [number, number] { return [FLOOR - 14, 150]; }
   override rescue(): Spot | null { return this.safe; }
-  override ready(i: number): boolean { return this.fights.ready(i); }
+  override ready(i: number): boolean { return this.run.player.onGround && this.fights.ready(i); }
   override beaten(a: Actor): void { if (a.kind.weight > 0.9) cogs(a.pos.x, a.my, a.pos.z, 20); }
 
   dispose(): void {
     this.run.player.resize(1);
     setRun(null);
-    this.fights.dispose(); this.band.dispose(); this.props.dispose(); this.place.dispose(); this.set.dispose();
+    this.fights.dispose(); this.band.dispose(); this.props.dispose(); this.hunt.dispose(); this.keys.dispose(); this.plane.dispose(); this.shelf.dispose(); this.place.dispose(); this.set.dispose();
     U.uFlash.value = 0;
   }
 }

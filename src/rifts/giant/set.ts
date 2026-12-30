@@ -39,6 +39,7 @@ const E = new THREE.Euler(), Q = new THREE.Quaternion(), P = new THREE.Vector3()
 export class Geo {
   private pos: number[] = []; private nor: number[] = []; private uv: number[] = []; private tx: number[] = []; private mat: number[] = []; private tint: number[] = []; private idx: number[] = [];
   get triangles(): number { return this.idx.length / 3; }
+  get count(): number { return this.pos.length / 3; }
   /** the turn of the shape at hand */
   private turn: { x: number; y: number; z: number } | null = null;
 
@@ -150,7 +151,7 @@ const v3 = (v: readonly number[]): { value: THREE.Vector3 } => ({ value: new THR
 export const U = {
   uTex: { value: null as THREE.Texture | null }, uShade: { value: null as THREE.Texture | null },
   uOrg: v3(ORG), uDim: v3([DIM[0] * 2, DIM[1] * 2, DIM[2] * 2]),
-  uMoonDir: v3(MOON), uMoon: c3(0.62, 0.86, 1.25), uLampAt: v3(LAMP), uLamp: c3(3.4, 1.9, 0.8), uDimAt: v3(NIGHT), uDimCol: c3(1.5, 0.62, 0.36), uHallAt: v3(HALL), uHall: c3(1.5, 0.95, 0.5),
+  uMoonDir: v3(MOON), uMoon: c3(0.62, 0.86, 1.25), uLampAt: v3(LAMP), uLamp: c3(2.7, 1.55, 0.72), uDimAt: v3(NIGHT), uDimCol: c3(1.5, 0.62, 0.36), uHallAt: v3(HALL), uHall: c3(1.5, 0.95, 0.5),
   uSky: c3(0.19, 0.245, 0.38), uGround: c3(0.1, 0.09, 0.13),
   uAir: c3(0.03, 0.045, 0.085), uAirP: { value: new THREE.Vector2(26, 190) },
   /** a flash outside; how hard it rains */
@@ -196,7 +197,7 @@ vec3 roomLight(vec3 p, vec3 n) {
     return vec3(0.1, 0.055, 0.05) + uInCol * (0.3 + 0.7 * max(dot(n, v) * inversesqrt(d + 0.01), 0.0)) / (1.0 + d * 0.018);
   }
   vec4 s = texture(uShade, (p + n * 1.3 - uOrg) / uDim);
-  float open = 0.16 + 0.84 * s.b * s.b;
+  float open = 0.26 + 0.74 * s.b * s.b;
   vec3 l = mix(uGround, uSky, n.y * 0.5 + 0.5) * open * (1.0 + uFlash * 2.5 * max(0.3, n.x));
   if (p.z > 106.0) { vec3 h = uHallAt - p; float d = dot(h, h); return l + uHall * s.a * (0.3 + 0.7 * max(dot(n, h) * inversesqrt(d), 0.0)) / (1.0 + d * 0.0011); }
   float nm = max(dot(n, uMoonDir), 0.0);
