@@ -155,6 +155,8 @@ export class Face {
     if (won && this.t > 2.8) { const e = smooth((this.t - 2.8) / 1.2); d.glowing = 1; d.tint(1.2 * e, 0.8 * e, 0.36 * e); d.at(T.glow, 0, TOP + 2.1, -23, 1, 0, 3.2, 4.1, 0.1); d.plain(); d.glow(0, TOP + 2.2, -22.7, 5, 0.8 * e, 0.5 * e, 0.2 * e); }
     k?.draw(d);
   }
+  /** Long after: every clock goes, the hands turn, and nobody waits here (`hour`: what they show). */
+  rest(hour: number): void { this.state = 'won'; this.going = 12; this.t = 0; this.hand = hour / 12 * 6.283; this.min = hour * 6.283; }
   dispose(): void { this.keeper?.leave(); this.signs.dispose(); void this.c; }
 }
 const CENTRE = { x: 0, y: TOP + 2, z: 0 };

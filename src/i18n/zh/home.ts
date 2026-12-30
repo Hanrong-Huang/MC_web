@@ -57,5 +57,10 @@ const home: Record<string, string> = {
   'Eaves Ray': '檐鳐', 'Ink Carp': '墨鲤', 'Cog Owl': '齿鸮', 'Fluffling': '绒团',
   '{pet} knows this door': '{pet}认得这扇门',
   'A paw mark. It opens for {pet}': '门上有个爪印，{pet}能打开它',
+
+  // the clocktower as your own
+  '{up} takes the lift up a storey, {down} takes it down': '按 {up} 升一层，按 {down} 降一层',
+  'Walk round the garden with the clock, to the right, and what is sown here grows up to four times as fast': '绕着园子顺时针走，也就是往右，种在这里的东西最多快四倍',
+  'Something shines at the bottom of the tank': '水箱底下有东西在发光',
 };
 export default home;

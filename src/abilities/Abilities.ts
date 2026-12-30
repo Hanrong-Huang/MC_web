@@ -173,7 +173,7 @@ export class Abilities {
       this.end();
       return true;
     }
-    if (a === this.own()) { this.host.rifts.ability(); return true; }
+    if (a === this.own() && a !== 'rewind') { this.host.rifts.ability(); return true; } // (the way back is the same everywhere)
     if (this.rest[a] > 0) return this.no(m('Ready again in {n} s', { n: Math.ceil(this.rest[a]) }));
     return this.start(a);
   }

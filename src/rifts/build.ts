@@ -7,6 +7,7 @@ import { CX, CY, CZ, CHUNK_VOLUME, type Chunk } from '../engine/Chunk';
 import type { DoorState } from '../engine/World';
 import { buildCity } from './city/map';
 import { homeCity } from './city/home';
+import { homeClock } from './clock/home';
 import { buildClock } from './clock/map';
 import { buildGiant } from './giant/map';
 import { homeInk } from './ink/home';
@@ -88,6 +89,7 @@ const BUILDERS: Record<string, (m: RiftMap) => void> = { city: buildCity, ink: b
 const HOMES: Record<string, (m: RiftMap) => void> = {
   city: homeCity,
   ink: homeInk,
+  clock: homeClock,
 };
 /** the ones that can be walked into (one line each, so that each can be added by itself) */
 const OPEN: Record<string, boolean> = {

@@ -27,7 +27,7 @@ export interface HouseLook { wall: number; post: number; base: number; floor: nu
 /** A house on the ground at `y` (the first row over the floor): walls from
  *  (x0,z0) to (x1,z1), `h` high, a door in side `door`, a roof with its ridge
  *  along the longer way. Inside: a light, and what `fit` asks for. */
-export function house(m: RiftMap, x0: number, z0: number, x1: number, z1: number, y: number, h: number, door: Side, k: HouseLook, fit: { bed?: boolean; chest?: string; shelf?: boolean } = {}): void {
+export function house(m: RiftMap, x0: number, z0: number, x1: number, z1: number, y: number, h: number, door: Side, k: HouseLook, fit: { bed?: boolean; chest?: string; shelf?: boolean; loft?: boolean } = {}): void {
   const cx = Math.floor((x0 + x1) / 2), cz = Math.floor((z0 + z1) / 2), along = x1 - x0 >= z1 - z0; // (ridge along x)
   for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
     const ex = x === x0 || x === x1, ez = z === z0 || z === z1, corner = ex && ez;
@@ -41,6 +41,14 @@ export function house(m: RiftMap, x0: number, z0: number, x1: number, z1: number
     if (s === door) { const x = wx < 0 && s % 2 === 0 ? cx : wx, z = s % 2 ? cz : wz; hole(x, z, 0, 1); m.put(x, y - 1, z, k.floor); if (h > 3) m.put(x, y + 2, z, k.beam ?? k.post); continue; }
     if (long < 4) continue;
     for (const q of long > 7 ? [Math.round(long * 0.3), Math.round(long * 0.7)] : [Math.round(long / 2)]) { const x = s % 2 === 0 ? x0 + q : wx, z = s % 2 ? z0 + q : wz; hole(x, z, 1, Math.min(2, h - 2), k.window ?? B.GLASS_PANE); }
+  }
+  // a second floor (for walls of seven and more), and steps up to it along the back
+  if (fit.loft && h >= 7) {
+    const side = door % 2 === 0, bx = side ? x0 + 1 : door === 1 ? x1 - 1 : x0 + 1, bz = side ? (door === 0 ? z1 - 1 : z0 + 1) : z0 + 1, dx = side ? 1 : 0, dz = side ? 0 : 1;
+    for (let z = z0 + 1; z < z1; z++) for (let x = x0 + 1; x < x1; x++) m.put(x, y + 3, z, k.floor);
+    for (let i = 0; i < 4; i++) { const x = bx + dx * i, z = bz + dz * i; for (let j = i; j < 6; j++) m.put(x, y + j, z, j === i ? k.stairs : 0, j === i ? (side ? 3 : 2) : undefined); }
+    for (let q = side ? x0 + 2 : z0 + 2; q < (side ? x1 : z1) - 1; q += 3) for (const s of side ? [z0, z1] : [x0, x1]) hole(side ? q : s, side ? s : q, 4, 5, k.window ?? B.GLASS_PANE);
+    m.put(cx, y + 2, cz, k.light);
   }
   // the roof: eaves one block out, up to the ridge
   const a0 = along ? z0 : x0, a1 = along ? z1 : x1, b0 = (along ? x0 : z0) - 1, b1 = (along ? x1 : z1) + 1, at = (a: number, b: number, j: number, id: number, meta?: number): void => { if (along) m.put(b, y + j, a, id, meta); else m.put(a, y + j, b, id, meta); };
@@ -56,10 +64,10 @@ export function house(m: RiftMap, x0: number, z0: number, x1: number, z1: number
     if (lo + 1 === hi) { for (let b = b0; b <= b1; b++) { at(lo, b, j + 1, k.roof); at(hi, b, j + 1, k.roof); } break; }
   }
   m.put(cx, y + h - 1, cz, k.light);
-  const back = ((door + 2) % 4) as Side, sx = s2(DX[back], x0, x1, cx), sz = s2(DZ[back], z0, z1, cz);
+  const back = ((door + 2) % 4) as Side, up = fit.loft && h >= 7 ? 4 : 0, sx = s2(DX[back], x0, x1, cx), sz = s2(DZ[back], z0, z1, cz);
   if (fit.bed) { // along the wall opposite the door
     const side = door % 2 === 0; const fx = side ? x0 + 1 : sx, fz = side ? sz : z0 + 1, hx = fx + (side ? 1 : 0), hz = fz + (side ? 0 : 1);
-    bed(m, hx, y, hz, side ? 1 : 0);
+    bed(m, hx, y + up, up ? (side ? (door === 0 ? z0 + 1 : z1 - 1) : hz) : hz, side ? 1 : 0);
   }
   if (fit.chest) { const side = door % 2 === 0, x = side ? x1 - 1 : sx, z = side ? sz : z1 - 1; m.put(x, y, z, B.CHEST); if (fit.chest !== '-') m.mark(`chest:${fit.chest}`, x, y, z); }
   if (fit.shelf) { const side = door % 2 === 0, x = side ? x1 - 1 : (door === 1 ? x0 + 1 : x1 - 1), z = side ? (door === 0 ? z0 + 1 : z1 - 1) : z0 + 1; for (let j = 0; j < Math.min(3, h - 1); j++) m.put(x, y + j, z, B.BOOKSHELF); }

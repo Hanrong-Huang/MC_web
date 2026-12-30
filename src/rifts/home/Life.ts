@@ -30,12 +30,12 @@ export function lit(w: World, x: number, y: number, z: number, r: number): boole
 
 export interface Dweller { kind: Kind; /** what it leaves behind: item, how many at most, how often */ drop?: [number, number, number][] }
 /** The same creature, walking about freely instead of keeping to the picture it fought in. */
-export function roam(k: Kind, o: { hp?: number; dmg: number; reach: number; speed: number; wind?: number }): Kind {
-  const wind = o.wind ?? 0.6;
+export function roam(k: Kind, o: { hp?: number; dmg: number; reach: number; speed: number; wind?: number; /** what its model calls the blow */ blow?: string }): Kind {
+  const wind = o.wind ?? 0.6, blow = o.blow ?? 'cut';
   return {
     ...k, id: k.id, hp: o.hp ?? k.hp, speed: o.speed, guard: undefined, beaten: undefined,
     start(a) { a.rest = 0.6 + Math.random(); a.n.way = Math.random() * 6.28; a.n.seed = Math.random() * 6.28; },
-    hurt(a) { if (a.state !== 'cut') a.enter('idle'); a.rest = Math.max(a.rest, 0.35); },
+    hurt(a) { if (a.state !== blow) a.enter('idle'); a.rest = Math.max(a.rest, 0.35); },
     think(a, run, dt) {
       const p = run.player, dx = p.pos.x - a.pos.x, dz = p.pos.z - a.pos.z, d = Math.hypot(dx, dz) || 1, level = Math.abs(p.pos.y - a.pos.y) < 2.2, far = Math.hypot(a.pos.x - a.home.x, a.pos.z - a.home.z);
       if (!a.awake && d < 9 && level && !p.dead) { a.awake = true; run.sfx('warn', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: 5, vol: 0.5 }); }
@@ -53,11 +53,11 @@ export function roam(k: Kind, o: { hp?: number; dmg: number; reach: number; spee
         if (a.n.go) step(Math.cos(a.n.way), Math.sin(a.n.way), o.speed * 0.35);
         return;
       }
-      if (a.state !== 'cut') a.face = Math.atan2(-dx, -dz);
+      if (a.state !== blow) a.face = Math.atan2(-dx, -dz);
       if (a.state === 'wind') {
         a.heat = Math.max(a.heat, clamp01(a.t / wind));
-        if (a.t > wind) { a.enter('cut'); a.n.hit = 0; a.vel.x = dx / d * 5; a.vel.z = dz / d * 5; run.sfx('swish', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: 3 }); }
-      } else if (a.state === 'cut') {
+        if (a.t > wind) { a.enter(blow); a.n.hit = 0; a.vel.x = dx / d * 5; a.vel.z = dz / d * 5; run.sfx('swish', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: 3 }); }
+      } else if (a.state === blow) {
         if (!a.n.hit && a.t < 0.24 && d < o.reach && level) { a.n.hit = 1; run.strike(o.dmg, a.pos.x, a.pos.z, 4); }
         if (a.t > 0.6) { a.rest = 0.9 + Math.random() * 0.8; a.enter('idle'); }
       } else if (d > o.reach - 0.4) step(dx, dz, o.speed);

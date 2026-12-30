@@ -16,6 +16,11 @@ import { Draw, lamps, T } from './draw';
 import { damp } from '../../engine/ease';
 import { CAMPS, floorAt, HOUR, px, pz, R, sOf, TOP, LAST } from './plan';
 import { Face } from './face';
+import { I } from '../../engine/Blocks';
+import { roam, type Dweller } from '../home/Life';
+import { CT } from './ids';
+import { KINDS } from './foes';
+import { Rest } from './rest';
 import { Fight, type FightPlan } from './fight';
 import { Pack, setPack } from './foes';
 import { Candles, Flowers, Grinder, Tree } from './grow';
@@ -358,6 +363,15 @@ export class Clock extends Level {
     this.run.ui.title(m('The clocks are going again'), m('{time}, longest combo {n}', { time: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, n: this.run.combat.tally.best }));
   }
 
+  // --- your own -----------------------------------------------------------------------------------
+
+  private quiet: Rest | null = null;
+  override home(): void { this.pack.clear(); this.quiet = new Rest(this.run, this.time, this.draw, this.place, this.face, this.air); this.cues = this.quiet.cues(); }
+  override dwell(dt: number): void { this.quiet!.update(dt); }
+  override dwellers(): Dweller[] {
+    return [{ kind: roam(KINDS.beetle, { hp: 18, dmg: 3, reach: 1.7, speed: 3.6 }), drop: [[I.REDSTONE, 3, 0.6], [CT.BRASS, 1, 0.5]] }, { kind: roam(KINDS.guard, { hp: 24, dmg: 4, reach: 2.4, speed: 2.8, wind: 0.75, blow: 'stab' }), drop: [[I.GOLD_NUGGET, 4, 0.7], [CT.CASE, 1, 0.4]] }];
+  }
+
   // --- what Run asks ------------------------------------------------------------------------------
 
   override ability(): boolean { this.place.ask = 2.2; this.run.sfx('hour', { vol: 0.5 }); const h = ((Math.floor(this.time.h) % 12) + 12) % 12 || 12; this.run.host.toast(m('{h} o\'clock in the tower', { h })); return true; }
@@ -366,10 +380,10 @@ export class Clock extends Level {
   override readonly par: [number, number] = [1080, 3];
   override pace(): number { return this.pace_; }
   override get boss(): RiftBoss { return this.face.boss; }
-  override mood(): { time: number } { const k = this.face.keeper; this.heard.time = k ? k.pull : this.time.way; return this.heard; }
+  override mood(): { time: number } { if (this.quiet) { this.heard.time = this.quiet.way; return this.heard; } const k = this.face.keeper; this.heard.time = k ? k.pull : this.time.way; return this.heard; }
   private heard = { time: 0 };
-  override bounds(): [number, number] { return [this.safe.y - 9, 166]; }
-  override rescue(): Spot { if (this.high) return { x: 0, y: TOP, z: 15, yaw: 0 }; const { s, y } = this.safe; return { x: px(s), y, z: pz(s), yaw: -s / R }; }
+  override bounds(): [number, number] { if (this.quiet) return [2.5, 999]; return [this.safe.y - 9, 166]; }
+  override rescue(): Spot | null { if (this.quiet) return null; if (this.high) return { x: 0, y: TOP, z: 15, yaw: 0 }; const { s, y } = this.safe; return { x: px(s), y, z: pz(s), yaw: -s / R }; }
   override ready(i: number): boolean {
     const [, s, y] = CAMPS[i], p = this.run.player;
     return Math.abs(this.s - s) < 6 && Math.abs(p.pos.y - y) < 3 && p.onGround && this.fights.every((f) => f.state !== 'on' && (f.plan.s0 > s || f.state === 'done' || !!f.plan.open));
