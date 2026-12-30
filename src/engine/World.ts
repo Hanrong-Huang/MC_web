@@ -182,9 +182,9 @@ export class World {
     };
   };
 
-  constructor(seed: number) {
+  constructor(seed: number, genV = 1) {
     this.seed = seed | 0;
-    this.generator = new WorldGenerator(this.seed);
+    this.generator = new WorldGenerator(this.seed, genV);
     this.dimData = {
       overworld: {
         savedChunks: this.savedChunks,
@@ -995,7 +995,7 @@ export class World {
       const pool: Worker[] = [];
       for (let i = 0; i < n; i++) {
         const w = new Worker(new URL('./gen-worker.ts', import.meta.url), { type: 'module' });
-        w.postMessage({ type: 'init', seed: this.seed });
+        w.postMessage({ type: 'init', seed: this.seed, genV: this.generator.genV });
         w.onmessage = (e: MessageEvent) => { if (e.data?.type === 'done') this.onGenDone(e.data.res as GenResult); };
         w.onerror = () => this.dropGenWorkers();
         pool.push(w);

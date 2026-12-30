@@ -19,6 +19,13 @@ import { drawNetherStructures } from './NetherStructures';
 // Raised well above bedrock (y=0) so there's a deep stone column to mine through.
 export const SEA_LEVEL = 64;
 
+/** Terrain generator version. Unedited chunks are never saved, they are
+ *  generated again from the seed, so a world keeps the version it was created
+ *  with: anything that moves the ground, biomes or structures must be gated on
+ *  `genV >= 2`. 1 = worlds from before the version existed, and every
+ *  multiplayer world (the server only stores edited cells). */
+export const GEN_VERSION = 2;
+
 export type BiomeId = 'plains' | 'forest' | 'desert' | 'snow' | 'taiga' | 'swamp' | 'mountains' | 'jungle';
 const BIOMES: readonly BiomeId[] = ['plains', 'forest', 'desert', 'snow', 'taiga', 'swamp', 'mountains', 'jungle'];
 const PLAINS = 0, FOREST = 1, DESERT = 2, SNOW = 3, TAIGA = 4, SWAMP = 5, MOUNTAINS = 6, JUNGLE = 7;
@@ -190,7 +197,7 @@ export class WorldGenerator {
   private craters = new Map<number, Crater | null>();
   private sinkholes = new Map<number, Sinkhole | null>();
 
-  constructor(seed: number) {
+  constructor(seed: number, readonly genV = 1) {
     this.seed = seed | 0;
     this.nether = new NetherGen(this.seed);
     this.hills = new Simplex2(this.seed ^ 0x1357);

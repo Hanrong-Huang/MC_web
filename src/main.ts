@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { Atlas } from './engine/Textures';
 import { World } from './engine/World';
 import type { DoorState } from './engine/World';
+import { GEN_VERSION } from './engine/WorldGenerator';
 import { Renderer } from './engine/Renderer';
 import { Player, GameMode } from './engine/Player';
 import { Input } from './engine/Input';
@@ -202,7 +203,9 @@ class Game {
     this.mapOverlay = new MapOverlay(app.root, app.atlas);
 
     const seed = save ? save.seed : fresh!.seed;
-    this.world = new World(seed);
+    // a world keeps the terrain generator it was created with; multiplayer
+    // worlds are shared with every client, so they stay on version 1
+    this.world = new World(seed, net ? 1 : save ? save.genV ?? 1 : GEN_VERSION);
     this.renderer = new Renderer(app.root, this.atlas);
     this.renderer.setViewDistance(this.world.viewDist);
     this.renderer.blockAt = (x, y, z) => this.world.getBlock(x, y, z); // outline shape
@@ -2167,7 +2170,7 @@ class Game {
 
     return {
       version: SAVE_VERSION,
-      seed: this.world.seed,
+      seed: this.world.seed, genV: this.world.generator.genV,
       gameMode: this.player.mode,
       player: this.player.serialize(),
       inventory: this.player.inventory.serialize(),

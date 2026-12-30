@@ -30,7 +30,7 @@ const ctx = self as unknown as {
 
 ctx.onmessage = (e: MessageEvent) => {
   const msg = e.data;
-  if (msg.type === 'init') { gen = new WorldGenerator(msg.seed as number); return; }
+  if (msg.type === 'init') { gen = new WorldGenerator(msg.seed as number, (msg.genV as number | undefined) ?? 1); return; }
   if (msg.type !== 'job' || !gen) return;
   const job = msg.job as GenJob;
   const t0 = performance.now();

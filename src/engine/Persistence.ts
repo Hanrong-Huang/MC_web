@@ -51,6 +51,8 @@ export interface PlayerSave {
 export interface SaveState {
   version: number;
   seed: number;
+  /** WorldGenerator version the terrain was made with (absent = 1) */
+  genV?: number;
   gameMode: 'survival' | 'creative';
   player: PlayerSave;
   inventory: { slots: MaybeSlot[]; selected: number; armor?: MaybeSlot[] };
