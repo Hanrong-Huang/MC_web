@@ -377,8 +377,9 @@ export class Game {
       this.world.torchFacings.delete(`${x},${y},${z}`);
       if (fluid === B.LAVA) { this.fluidFizz(x, y, z); return; }
       if (id === B.FIRE) { this.fluidFizz(x, y, z); return; }
-      // what a spring washes off some cave wall out of sight is just gone:
-      // hundreds of tufts nobody will ever pick up aren't worth keeping
+      // what a spring washes off its cave as the land comes in is just gone:
+      // only water someone let loose leaves things lying about
+      if (!this.world.touched(x, z, 7)) return;
       const p = this.player.pos;
       if (Math.abs(x - p.x) > 40 || Math.abs(z - p.z) > 40 || Math.abs(y - p.y) > 24) return;
       const d = def(id);
@@ -591,6 +592,7 @@ export class Game {
       }
     } else {
       this.player.mode = fresh!.mode;
+      this.isNew = true;
       const spawn = this.world.generator.findSpawn();
       this.player.pos = spawn;
       if (this.player.mode === 'creative') {
@@ -933,6 +935,7 @@ export class Game {
       if (!this.jumping) void veil.lift(back);
     }
   }
+  private isNew = false;
   /** a teleport asked for while another one was under way */
   private nextTrip: (() => void) | null = null;
 
@@ -1099,6 +1102,7 @@ export class Game {
       await new Promise((r) => requestAnimationFrame(r));
     }
     if (this.disposed) return;
+    if (this.isNew) this.faceOpenLand();
     this.app.worldReady(this);
     this.warmUp();
     // the world goes on coming in behind the end of the loading screen
@@ -1207,6 +1211,29 @@ export class Game {
     const now = performance.now();
     this.pacer.reset(now);
     this.loop(now);
+  }
+
+  /** A first look at a new world: along the clearest line, towards trees if
+   *  there are any that way, not into the nearest trunk. */
+  private faceOpenLand(): void {
+    const w = this.world, p = this.player.pos, y = Math.floor(p.y + 0.6);
+    const N = 24, clear: number[] = [];
+    for (let i = 0; i < N; i++) {
+      const a = i / N * Math.PI * 2;
+      let d = 1, tree = 0;
+      for (; d < 40; d++) {
+        const id = w.getBlock(Math.floor(p.x - Math.sin(a) * d), y, Math.floor(p.z - Math.cos(a) * d));
+        if (isSolid(id)) { if (isLog(id) || LEAF_BLOCKS.has(id)) tree = 1; break; }
+      }
+      clear.push(d + (tree && d > 8 ? 8 : 0));
+    }
+    let best = -1;
+    for (let i = 0; i < N; i++) {
+      // the whole width of the screen counts, the middle most
+      let score = clear[i];
+      for (const k of [1, 2]) score += Math.min(clear[(i + k) % N], clear[(i + N - k) % N]) * 1.2;
+      if (score > best) { best = score; this.player.yaw = i / N * Math.PI * 2; }
+    }
   }
 
   /** Draw one of each kind of creature material behind the loading screen, so
@@ -3186,7 +3213,9 @@ export class Game {
     for (let dz = -3; dz <= 3; dz++) {
       for (let dx = -3; dx <= 3; dx++) {
         const chunk = this.world.getChunk(pcx + dx, pcz + dz);
-        if (!chunk || !chunk.ready) continue;
+        // land nobody has touched stays as it was made: grass creeping over every
+        // bare patch and ice over every pond meant remeshing (and saving) it all
+        if (!chunk || !chunk.ready || !chunk.modified) continue;
         for (let n = 0; n < 3; n++) {
           const lx = (Math.random() * 16) | 0;
           const lz = (Math.random() * 16) | 0;
@@ -3280,7 +3309,7 @@ export class Game {
       const id = w.getBlock(x, y, z);
       if (id === B.AIR || def(id).solid || y < 1) continue;
       const c = w.getChunk(Math.floor(x / CX), Math.floor(z / CZ));
-      if (!c?.ready || c.heightmap[(z & 15) * 16 + (x & 15)] <= y) continue; // the open sky is randomTicks' job
+      if (!c?.ready || !c.modified || c.heightmap[(z & 15) * 16 + (x & 15)] <= y) continue; // the open sky is randomTicks' job
       const next = this.nextCropStage(id), stem = id === B.PUMPKIN_STEM || id === B.MELON_STEM;
       const wide = id === B.CHERRY_SAPLING || id === B.MAPLE_SAPLING || id === B.BAMBOO_SHOOT || id === B.BAMBOO || id === B.BERRY_BUSH;
       if (next === id && !stem && !wide && id !== B.SAPLING && id !== B.SUGAR_CANE) continue;

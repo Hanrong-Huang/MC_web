@@ -323,6 +323,14 @@ export class World {
     return isSolid(this.getBlock(wx, wy, wz));
   }
 
+  /** Has anyone changed the land within `r` (up to 16) blocks of here? */
+  touched(wx: number, wz: number, r: number): boolean {
+    for (const dx of [-r, r]) for (const dz of [-r, r]) {
+      if (this.getChunk(Math.floor((wx + dx) / CX), Math.floor((wz + dz) / CZ))?.modified) return true;
+    }
+    return false;
+  }
+
   skyLight(wx: number, wy: number, wz: number): number {
     if (wy >= CY) return 1;
     const c = this.getChunk(Math.floor(wx / CX), Math.floor(wz / CZ));
