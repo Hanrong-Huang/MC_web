@@ -42,6 +42,7 @@ const rifts: Record<string, string> = {
   'The map is no use in here': '在这里地图派不上用场',
   // looking into a rift from the map, and the flag
   'Map': '地图', 'Back to the map': '回到地图', 'Beaten': '已打通', 'Part {n} of {max}': '走到第 {n} 段，共 {max} 段', 'To the gate': '传送到门口', 'Look inside': '看里面',
+  'On a run you walk. In your home there you can teleport': '挑战途中要自己走过去，回到你的家园才能传送',
   'You start here when you walk in': '再进去就从这里开始', 'Reached. Once the rift is beaten you can travel here': '到过了。打通以后可以直接传送过来',
   'Your flag': '你的标旗', 'Take it down': '拔掉', 'At {x}, {z}': '坐标 {x}, {z}', 'You are at your flag': '到标旗这里了',
   'Unknown rift': '未知裂缝', 'Not explored yet': '还没探索',
