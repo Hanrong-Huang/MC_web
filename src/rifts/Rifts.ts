@@ -137,7 +137,10 @@ export class Rifts {
   resume(): void {
     const w = this.wanted;
     this.wanted = null;
-    if (w) void this.enter(w.id, w.back);
+    if (w) { void this.enter(w.id, w.back); return; }
+    // (a link with #rift=city goes straight in, to try one without the walk)
+    const id = /rift=(\w+)/.exec(location.hash)?.[1];
+    if (RIFT_IDS.includes(id as RiftId)) void this.enter(id as RiftId);
   }
 
   // --- what main.ts asks -------------------------------------------------------------
