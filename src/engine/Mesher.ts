@@ -10,6 +10,7 @@
 // face shade x corner occlusion apart: x = 2 * round(31 * k) + sky.
 
 import { CX, CZ, CY, isGlower } from './Chunk';
+import { VARIETY, altName, placeHash } from './TileVariety';
 import { B, def, hasDef, ID_LIMIT, OPAQUE_LUT, OCCLUDE_LUT, CROSS_BLOCKS, TINTED_TILES, SHAPED, SLAB_IDS, STAIR_IDS, FENCE_IDS, GATE_IDS, DOOR_IDS, DOOR_LOWERS, REDSTONE_ONLY_DOORS, TRAPDOOR_IDS, connectsTo, crossTile, SOUL_LIGHTS, emitLevel, doorFootprints, DOOR_THICK, trapdoorBox, dustShape, H4, RAIL_IDS, WET_LUT, PLANT_MODELS } from './Blocks';
 import { emitPlantModel, wideParts } from './MesherPlants';
 import { skyLight, beginLight, seedLight, floodLight, regionIdx, RX0, RX1, RW, SKYR, TORCHR, SOULR, TORCH_LEVEL } from './MesherLight';
@@ -318,6 +319,9 @@ function kindOf(id: number): number {
 let rectAtlas: MeshAtlas | null = null;
 const FACE_RECT: (UVRect | undefined)[] = new Array(ID_LIMIT * 6);
 const FACE_TINTED = new Uint8Array(ID_LIMIT * 6);
+// tiles with several versions, and how the face may be turned (TileVariety)
+const FACE_ALTS: (UVRect[] | null)[] = new Array(ID_LIMIT * 6).fill(null);
+const FACE_TURN = new Uint8Array(ID_LIMIT * 6);
 function faceRect(atlas: MeshAtlas, id: number, face: number): UVRect {
   if (atlas !== rectAtlas) { rectAtlas = atlas; FACE_RECT.fill(undefined); }
   const k = id * 6 + face;
@@ -327,6 +331,10 @@ function faceRect(atlas: MeshAtlas, id: number, face: number): UVRect {
     r = atlas.rect(tile);
     FACE_RECT[k] = r;
     FACE_TINTED[k] = TINTED_TILES.has(tile) ? 1 : 0;
+    const vary = VARIETY[tile], turn = vary ? (face === 2 || face === 3 ? vary.top : vary.side) : 0;
+    FACE_TURN[k] = turn;
+    FACE_ALTS[k] = null;
+    if (vary && (vary.alts || turn)) { FACE_ALTS[k] = [r]; for (let n = 1; n <= vary.alts; n++) FACE_ALTS[k]!.push(atlas.rect(altName(tile, n))); }
   }
   return r;
 }
@@ -712,7 +720,13 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
           }
 
           const geo = FACE_GEO[face];
-          const rect = faceRect(atlas, id, face);
+          let rect = faceRect(atlas, id, face), turn = 0;
+          const alts = FACE_ALTS[id * 6 + face];
+          if (alts) {
+            const t = FACE_TURN[id * 6 + face], h = placeHash(bx + x, t & 8 ? 0 : y, bz + z, face);
+            rect = alts[(h & 255) % alts.length];
+            turn = (h >>> 8) & t & 7;
+          }
           const shade = FACE_SHADE[face];
           const base = target.vertCount;
           const tint = FACE_TINTED[id * 6 + face] ? tintAt(x, z) : id === B.GRASS && face !== 3 ? grassSideTint(tintAt(x, z)) : WHITE;
@@ -804,8 +818,8 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
             }
             target.v(x + px, y + py, z + pz, skyK, k * torch + flag + soul * FLAG_SOUL,
               tint[0], tint[1], tint[2],
-              a ? rect.u1 : rect.u0,
-              b ? rect.v0 : rect.v1); // b=1 is the face top -> image top (flipY=false)
+              (turn & 4 ? b : a) ^ (turn & 1) ? rect.u1 : rect.u0,
+              (turn & 4 ? a : b) ^ ((turn >> 1) & 1) ? rect.v0 : rect.v1); // b=1 is the face top -> image top (flipY=false)
           }
 
           // flip the quad diagonal when AO is anisotropic

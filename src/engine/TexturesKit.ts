@@ -1,5 +1,5 @@
 // Pixel toolkit of the texture painters: colours, tileable noise, a 16x16 RGBA
-// scratch buffer and a few shading helpers (bevels, ore clusters).
+// scratch buffer and noise-driven ramp fills.
 
 import { mulberry32 } from './Noise';
 
@@ -101,45 +101,3 @@ export function voronoi(seed: number, n: number, jitter = 1): Int16Array {
   return out;
 }
 export const cellAt = (v: Int16Array, x: number, y: number): number => v[((y & 15) * TILE) + (x & 15)];
-
-/**
- * Bevel a region map: pixels on a region's top/left rim get `hi`, the
- * bottom/right rim gets `lo`, and the seam (right/bottom neighbour differs)
- * becomes `gap` — the chiselled look of cobble, bricks and gravel.
- */
-export function bevelRegions(p: Px, v: Int16Array, hi: number, lo: number, gap: RGB | null, wide = true): void {
-  const src = p.copy();
-  for (let y = 0; y < TILE; y++) {
-    for (let x = 0; x < TILE; x++) {
-      const me = cellAt(v, x, y);
-      const edgeR = cellAt(v, x + 1, y) !== me, edgeD = cellAt(v, x, y + 1) !== me;
-      const edgeL = cellAt(v, x - 1, y) !== me, edgeU = cellAt(v, x, y - 1) !== me;
-      if (gap && (edgeR || edgeD)) { p.set(x, y, gap); continue; }
-      if (edgeU || edgeL) p.set(x, y, shade(src.get(x, y), hi));
-      else if (cellAt(v, x + 1, y + 1) !== me || (wide && (cellAt(v, x + 2, y) !== me || cellAt(v, x, y + 2) !== me))) {
-        p.set(x, y, shade(src.get(x, y), lo));
-      }
-    }
-  }
-}
-
-/** One ore cluster: lit top-left, shaded bottom-right, darkened stone rim. */
-export function oreBlob(p: Px, bx: number, by: number, shape: string[], hi: RGB, mid: RGB, lo: RGB, rim = 0.72): void {
-  const on = (x: number, y: number): boolean => y >= 0 && y < shape.length && x >= 0 && x < shape[y].length && shape[y][x] !== '.';
-  // darken the stone just below/right of the ore so it sits *in* the rock
-  for (let y = 0; y <= shape.length; y++) {
-    for (let x = 0; x <= shape[0].length; x++) {
-      if (!on(x, y) && (on(x - 1, y) || on(x, y - 1) || on(x - 1, y - 1))) p.mul(bx + x, by + y, rim);
-    }
-  }
-  for (let y = 0; y < shape.length; y++) {
-    for (let x = 0; x < shape[y].length; x++) {
-      if (!on(x, y)) continue;
-      const ch = shape[y][x];
-      let col = mid;
-      if (ch === 'h' || (!on(x - 1, y) && !on(x, y - 1))) col = hi;
-      else if (ch === 'l' || (!on(x + 1, y) && !on(x, y + 1)) || (!on(x, y + 1) && !on(x + 1, y + 1))) col = lo;
-      p.set(bx + x, by + y, col);
-    }
-  }
-}

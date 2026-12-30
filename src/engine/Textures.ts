@@ -11,7 +11,11 @@ import { B, hasDef, SHAPED, FENCE_IDS, GATE_IDS, shapeBoxes, SLAB_KINDS, WOOL_CO
 const COLS = 8;
 const ROWS = 64;
 
-import { TILE, Px, hex, shade, mixC, pal, clampI, tileNoise, fbm, rampFill, voronoi, cellAt, bevelRegions, oreBlob, type Ctx, type RGB } from './TexturesKit';
+import { TILE, Px, hex, shade, mixC, pal, clampI, tileNoise, fbm, rampFill, voronoi, cellAt, type Ctx, type RGB } from './TexturesKit';
+import { STONE_R, planksPx, ringsPx, stonePx } from './TexturesNature';
+import { casingPx, cobblePx, pumpkinSidePx, stoneBricksPx } from './TexturesBuilt';
+import { MATERIAL_TILES, OAK_R, OAK_SEAM, CRIMSON_R, CRIMSON_SEAM, WARPED_R, WARPED_SEAM, dyedWoolPx } from './TexturesTiles';
+import { VARIETY, altName } from './TileVariety';
 import { paintBoat, MOB_OCCUPANTS } from './mobs/sprites';
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, Ctx] {
@@ -22,30 +26,9 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, Ctx] {
   return [c, ctx];
 }
 
-/** Fill a 16x16 region with per-pixel picks from a palette using value-ish noise. */
-function noiseFill(ctx: Ctx, x0: number, y0: number, palette: string[], seed: number, blockiness = 0): void {
-  const rand = mulberry32(seed);
-  const img = ctx.createImageData(TILE, TILE);
-  const cells: number[] = [];
-  if (blockiness > 0) {
-    for (let i = 0; i < 64; i++) cells.push(rand() * palette.length);
-  }
-  for (let y = 0; y < TILE; y++) {
-    for (let x = 0; x < TILE; x++) {
-      let pick: number;
-      if (blockiness > 0) {
-        const base = cells[((y >> 1) & 7) * 8 + ((x >> 1) & 7)];
-        pick = Math.min(palette.length - 1, Math.floor(base + (rand() - 0.5) * 1.2));
-        pick = Math.max(0, pick);
-      } else {
-        pick = (rand() * palette.length) | 0;
-      }
-      const [r, g, b] = hex(palette[pick]);
-      const o = (y * TILE + x) * 4;
-      img.data[o] = r; img.data[o + 1] = g; img.data[o + 2] = b; img.data[o + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, x0, y0);
+/** Woven cloth in three close tones: pairs of threads passing over and under. */
+function clothFill(ctx: Ctx, x0: number, y0: number, mid: string, dark: string, light: string): void {
+  new Px().fill((x, y) => (((x >> 1) + (y >> 1)) & 1 ? (y & 1 ? dark : mid) : y & 1 ? mid : x & 1 ? mid : light)).put(ctx, x0, y0);
 }
 
 /** Draw a pixel map; keys in palette map chars to colors, '.' = transparent. */
@@ -110,284 +93,6 @@ export function extrudeSpriteGeometry(sprite: HTMLCanvasElement, sizeAcross = 0.
   return geo;
 }
 
-const BLOB_SHAPES: string[][] = [
-  ['.##', '###', '##.'],
-  ['##', '##'],
-  ['.#.', '###', '.#.'],
-  ['###', '.##'],
-  ['##.', '###', '.#.'],
-  ['#.', '##'],
-];
-// chunkier seams for common ores (coal, iron) — vanilla packs those denser
-const BIG_BLOBS: string[][] = [
-  ['.##.', '####', '.##.'],
-  ['###', '###', '.#.'],
-  ['.##', '###', '##.'],
-  ['##.', '###', '.##'],
-];
-
-// ---- shared palettes (dark -> light ramps) --------------------------------
-
-const STONE_R = pal(['#5c5c5c', '#686868', '#737373', '#7c7c7c', '#858585', '#8f8f8f', '#9a9a9a']);
-const DIRT_R = pal(['#5a3e2b', '#684832', '#76533a', '#835d41', '#8f6848', '#9b7352']);
-const GRASS_R = pal(['#578340', '#5f8d47', '#67964e', '#70a056', '#7aaa5f', '#87b46b']);
-const SAND_R = pal(['#cbbf88', '#d3c892', '#dad09b', '#e0d7a5', '#e6deaf', '#ece5b9']);
-const SNOW_R = pal(['#dfe8ec', '#e8f0f2', '#f0f6f7', '#f7fbfb', '#ffffff']);
-const NETHERRACK_R = pal(['#3c0f0f', '#4d1414', '#5e1b1a', '#6e2321', '#7d2c29', '#8d3a35', '#9c4640']);
-// average biome tint applied to the untinted grass-side lip so it matches the tinted top
-const SIDE_TINT: RGB = [0.94, 1, 0.74];
-
-const stoneCache = new Map<number, Px>();
-/** Base stone (shared by every overworld ore so they sit flush with plain stone). */
-function stonePx(seed = 101): Px {
-  let p = stoneCache.get(seed);
-  if (!p) { p = paintStone(seed); stoneCache.set(seed, p); }
-  return p.copy();
-}
-
-function paintStone(seed: number): Px {
-  const f = fbm(seed, [[4, 0.14], [8, 0.46], [16, 0.4]], 1.55);
-  const p = rampFill(new Px(), STONE_R, f, seed + 1, 0.26);
-  // vanilla stone's faint horizontal chisel strokes: dark dash, lit pixel above
-  const r = mulberry32(seed + 2);
-  for (let i = 0; i < 7; i++) {
-    const x = (r() * 16) | 0, y = (r() * 16) | 0, len = 2 + ((r() * 3) | 0);
-    for (let k = 0; k < len; k++) {
-      p.set(x + k, y, STONE_R[1]);
-      if (r() < 0.7) p.set(x + k, y - 1, STONE_R[5]);
-    }
-  }
-  return p;
-}
-
-function dirtPx(seed = 102): Px {
-  const f = fbm(seed, [[4, 0.28], [8, 0.42], [16, 0.3]], 1.55);
-  const p = rampFill(new Px(), DIRT_R, f, seed + 1, 0.32);
-  const r = mulberry32(seed + 2);
-  // little buried pebbles + clods, each lit on top
-  for (let i = 0; i < 7; i++) {
-    const x = (r() * 16) | 0, y = (r() * 16) | 0;
-    p.set(x, y, DIRT_R[0]);
-    if (r() < 0.5) p.set(x + 1, y, DIRT_R[1]);
-    p.set(x, y - 1, DIRT_R[5]);
-  }
-  // one small buried stone
-  const x = (r() * 16) | 0, y = (r() * 16) | 0;
-  p.set(x, y, '#7a6e60'); p.set(x + 1, y, '#665a4c'); p.set(x, y - 1, '#8c806f');
-  return p;
-}
-
-function grassTopPx(): Px {
-  const f = fbm(103, [[8, 0.5], [16, 0.5]], 1.6);
-  return rampFill(new Px(), GRASS_R, f, 104, 0.55);
-}
-
-/** Dirt with a hanging lip of `lip` colours (grass/snow) on the top edge. */
-function lipSidePx(seed: number, lip: RGB[], edge: RGB, minDepth: number): Px {
-  const p = dirtPx(109);
-  const r = mulberry32(seed);
-  // lip edge wanders smoothly along the block, with the odd single drip
-  const wave = tileNoise(seed + 3, 4, 1);
-  const depth: number[] = [];
-  for (let x = 0; x < 16; x++) depth.push(minDepth + Math.round(wave(x, 0) * 1.6 - 0.3) + (r() < 0.14 ? 1 : 0));
-  const f = fbm(seed + 5, [[8, 0.5], [16, 0.5]], 1.6);
-  for (let x = 0; x < 16; x++) {
-    for (let y = 0; y < depth[x]; y++) {
-      const idx = clampI((f(x, y) + (r() - 0.5) * 0.5) * lip.length, lip.length);
-      p.set(x, y, y === depth[x] - 1 ? edge : lip[idx]);
-    }
-    p.mul(x, depth[x], 0.8); // soft shadow just under the overhang
-  }
-  return p;
-}
-
-function sandPx(seed = 104, ramp = SAND_R): Px {
-  const f = fbm(seed, [[8, 0.4], [16, 0.6]], 1.5);
-  const p = rampFill(new Px(), ramp, f, seed + 1, 0.45);
-  const r = mulberry32(seed + 2);
-  for (let i = 0; i < 6; i++) p.set((r() * 16) | 0, (r() * 16) | 0, shade(ramp[0], 0.94));
-  return p;
-}
-
-const COBBLE_R = pal(['#666666', '#727272', '#7e7e7e', '#8a8a8a', '#969696', '#a3a3a3', '#b0b0b0']);
-function cobblePx(seed = 111, ramp = COBBLE_R, gap: RGB = hex('#505050')): Px {
-  const v = voronoi(seed, 11, 1);
-  const r = mulberry32(seed + 1);
-  const base = Array.from({ length: 11 }, () => 2 + ((r() * 3.5) | 0));
-  const f = fbm(seed + 2, [[8, 0.5], [16, 0.5]], 1.2);
-  const p = new Px().fill((x, y) => ramp[clampI(base[cellAt(v, x, y)] + (f(x, y) - 0.5) * 2.2, ramp.length)]);
-  bevelRegions(p, v, 1.14, 0.84, gap, false);
-  return p;
-}
-
-/** Oak-style planks: four boards, dark seams, staggered butt joints, grain. */
-function planksPx(ramp: RGB[], seam: RGB, seed = 112): Px {
-  const r = mulberry32(seed);
-  const f = fbm(seed + 1, [[4, 0.5, 16], [8, 0.5, 16]], 1.3);
-  const p = new Px();
-  const boardShift = [0, 1, -1, 0];
-  const joints = [[5], [12], [2, 10], [7]];
-  for (let y = 0; y < 16; y++) {
-    const b = y >> 2, row = y & 3;
-    for (let x = 0; x < 16; x++) {
-      let i = 2 + boardShift[b] + (f(x + b * 4, y) - 0.5) * 2.4;
-      if (row === 0) i += 1;            // lit top edge of each board
-      if (row === 3) { p.set(x, y, seam); continue; }
-      p.set(x, y, ramp[clampI(i, ramp.length)]);
-    }
-    for (const jx of joints[y >> 2]) if ((y & 3) !== 3) p.set(jx, y, seam);
-  }
-  // grain streaks
-  for (let i = 0; i < 9; i++) {
-    const y = ((r() * 4) | 0) * 4 + 1 + ((r() * 2) | 0);
-    const x = (r() * 16) | 0, len = 2 + ((r() * 4) | 0);
-    for (let k = 0; k < len; k++) p.set(x + k, y, ramp[0]);
-  }
-  return p;
-}
-const OAK_R = pal(['#7e6337', '#8d7042', '#9c7f4e', '#a88b57', '#b49660', '#bfa26b']);
-const OAK_SEAM = hex('#5f4a28');
-
-/** Vertical bark: furrowed columns that drift a little down the log. */
-function barkPx(ramp: RGB[], seed: number): Px {
-  const f = fbm(seed, [[8, 0.6, 1], [16, 0.4, 4]], 2.0);
-  const p = rampFill(new Px(), ramp, f, seed + 1, 0.25);
-  const r = mulberry32(seed + 2);
-  // deep furrows with a lit ridge beside them
-  for (let i = 0; i < 5; i++) {
-    let x = (r() * 16) | 0;
-    const y0 = (r() * 16) | 0, len = 4 + ((r() * 8) | 0);
-    for (let k = 0; k < len; k++) {
-      p.set(x, y0 + k, ramp[0]);
-      p.set(x + 1, y0 + k, ramp[ramp.length - 2]);
-      if (r() < 0.15) x += r() < 0.5 ? -1 : 1;
-    }
-  }
-  return p;
-}
-
-/** Log end grain: bark rim, rounded-square growth rings, dark pith. */
-function ringsPx(bark: RGB[], wood: RGB[], seed: number): Px {
-  const n = tileNoise(seed, 4);
-  const r = mulberry32(seed + 1);
-  const p = new Px();
-  for (let y = 0; y < 16; y++) {
-    for (let x = 0; x < 16; x++) {
-      const dx = Math.abs(x - 7.5), dy = Math.abs(y - 7.5);
-      if (dx > 6.5 || dy > 6.5) { p.set(x, y, bark[clampI(1 + r() * (bark.length - 2), bark.length)]); continue; }
-      const d = Math.max(dx, dy) * 0.6 + Math.hypot(dx, dy) * 0.4 + (n(x, y) - 0.5) * 0.5;
-      const ring = Math.floor(d / 2);
-      let col = wood[ring % 2 === 0 ? 2 : 1];
-      if (d / 2 - ring > 0.72) col = wood[0];                     // thin dark ring line
-      else if (r() < 0.08) col = wood[3];
-      p.set(x, y, col);
-    }
-  }
-  // inner lip of the bark catches light on top/left, shadow bottom/right
-  for (let i = 1; i < 15; i++) {
-    p.set(i, 1, shade(p.get(i, 1), 0.85)); p.set(1, i, shade(p.get(1, i), 0.85));
-  }
-  p.set(7, 7, wood[0]); p.set(8, 8, wood[0]); p.set(8, 7, shade(wood[0], 0.85));
-  return p;
-}
-
-/**
- * Leaves: a dark canopy stamped with lit leaf clumps; the darkest gaps
- * become see-through holes (the alpha cutout keeps the rest).
- */
-function leavesPx(ramp: RGB[], seed: number, clumps: number, holeFrac: number, needles = false): Px {
-  const r = mulberry32(seed);
-  const p = new Px().fill(() => ramp[0]);
-  const depth = new Uint8Array(TILE * TILE);
-  const put = (x: number, y: number, i: number): void => {
-    const k = ((y & 15) * TILE) + (x & 15);
-    if (i >= depth[k]) { depth[k] = i; p.set(x, y, ramp[i]); }
-  };
-  for (let c = 0; c < clumps; c++) {
-    const x = (r() * 16) | 0, y = (r() * 16) | 0;
-    const tone = 2 + ((r() * (ramp.length - 3)) | 0);
-    if (needles) {
-      // a short diagonal sprig of needles
-      const dir = r() < 0.5 ? 1 : -1;
-      for (let k = 0; k < 3; k++) put(x + k * dir, y + k, k === 0 ? Math.min(ramp.length - 1, tone + 1) : tone);
-      put(x + dir, y, tone - 1);
-    } else {
-      put(x, y, Math.min(ramp.length - 1, tone + 1)); // lit crown
-      put(x + 1, y, tone);
-      put(x - 1, y + 1, tone); put(x, y + 1, tone); put(x + 1, y + 1, tone - 1);
-      put(x, y + 2, tone - 1);
-    }
-  }
-  // shade pixels directly under a brighter one (self-shadowing clumps)
-  for (let y = 15; y >= 0; y--) {
-    for (let x = 0; x < 16; x++) {
-      const k = y * TILE + x, up = ((y - 1) & 15) * TILE + x;
-      if (depth[k] === 0 && depth[up] >= 2) { depth[k] = 1; p.set(x, y, ramp[1]); }
-    }
-  }
-  for (let k = 0; k < TILE * TILE; k++) {
-    if (depth[k] === 0 && r() < holeFrac) p.clear(k & 15, k >> 4);
-  }
-  return p;
-}
-
-/** Brick courses: `h`-tall rows of `w`-wide bricks, alternate rows offset. */
-function bricksPx(ramp: RGB[], mortar: RGB, w: number, h: number, seed: number, hi = 1.16, lo = 0.82): Px {
-  const r = mulberry32(seed);
-  const tone = new Map<number, number>();
-  const f = fbm(seed + 1, [[8, 0.5], [16, 0.5]], 1.2);
-  const p = new Px();
-  for (let y = 0; y < 16; y++) {
-    const row = Math.floor(y / h), ry = y % h, off = row % 2 === 0 ? 0 : w / 2;
-    for (let x = 0; x < 16; x++) {
-      const bx = ((x + off) % 16) % w, id = row * 16 + Math.floor(((x + off) % 16) / w);
-      if (!tone.has(id)) tone.set(id, 1.5 + r() * (ramp.length - 3));
-      let col = ramp[clampI(tone.get(id)! + (f(x, y) - 0.5) * 2, ramp.length)];
-      if (ry === h - 1 || bx === w - 1) col = mortar;
-      else if (ry === 0 || bx === 0) col = shade(col, hi);
-      else if (ry === h - 2 || bx === w - 2) col = shade(col, lo);
-      p.set(x, y, col);
-    }
-  }
-  return p;
-}
-
-function metalPx(ramp: RGB[], seed: number): Px {
-  // vanilla metal blocks: bright bevelled plate, faint brushed noise, rivet-ish corners
-  const f = fbm(seed, [[8, 0.5, 4], [16, 0.5, 8]], 1.1);
-  const n = ramp.length;
-  const p = rampFill(new Px(), ramp.slice(2, n - 1), f, seed + 1, 0.2);
-  for (let i = 0; i < 16; i++) {
-    p.set(i, 0, ramp[n - 1]); p.set(0, i, ramp[n - 1]);
-    p.set(i, 15, ramp[0]); p.set(15, i, ramp[0]);
-  }
-  for (let i = 1; i < 15; i++) {
-    p.set(i, 1, ramp[n - 2]); p.set(1, i, ramp[n - 2]);
-    p.set(i, 14, ramp[1]); p.set(14, i, ramp[1]);
-  }
-  p.set(0, 15, ramp[1]); p.set(15, 0, ramp[1]);
-  const r = mulberry32(seed + 2);
-  for (let i = 0; i < 3; i++) {
-    const x = 3 + ((r() * 10) | 0), y = 3 + ((r() * 10) | 0);
-    p.set(x, y, ramp[n - 2]); p.set(x + 1, y + 1, ramp[2]);
-  }
-  return p;
-}
-
-function oreTile(c: Ctx, x: number, y: number, seed: number, cols: string[], big = false): void {
-  const p = stonePx(101);
-  const [hi, mid, lo] = pal(cols);
-  const r = mulberry32(seed);
-  const spots: [number, number][] = [[2, 2], [9, 1], [5, 7], [12, 7], [1, 11], [8, 12]];
-  for (const [sx, sy] of spots) {
-    if (r() < 0.12) continue;
-    const shapes = big ? BIG_BLOBS : BLOB_SHAPES;
-    const shape = shapes[(r() * shapes.length) | 0];
-    oreBlob(p, sx + ((r() * 2) | 0), sy + ((r() * 2) | 0), shape, hi, mid, lo);
-  }
-  p.put(c, x, y);
-}
-
 function cropTile(c: Ctx, x: number, y: number, seed: number, leaf: string, light: string, root: string, stage: 0 | 1 | 2): void {
   c.clearRect(x, y, 16, 16);
   const rand = mulberry32(seed);
@@ -447,15 +152,6 @@ function lavaPx(flow: boolean): Px {
 }
 
 const TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => void> = {
-  stone: (c, x, y) => stonePx().put(c, x, y),
-  dirt: (c, x, y) => dirtPx().put(c, x, y),
-  grass_top: (c, x, y) => grassTopPx().put(c, x, y),
-  sand: (c, x, y) => sandPx().put(c, x, y),
-  snow_top: (c, x, y) => {
-    const f = fbm(105, [[4, 0.5], [16, 0.5]], 1.4);
-    rampFill(new Px(), SNOW_R, f, 106, 0.35).put(c, x, y);
-  },
-  leaves: (c, x, y) => leavesPx(pal(['#27461c', '#325625', '#3e662e', '#4b7738', '#598843', '#699951']), 206, 46, 0.55).put(c, x, y),
   water: (c, x, y) => {
     // still water: soft swells crossed by a wobbly web of lighter wave crests
     // (tileable; the water shader drifts two copies of it against each other)
@@ -491,18 +187,6 @@ const TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => void> = 
   },
   lava: (c, x, y) => lavaPx(false).put(c, x, y),
   lava_flow: (c, x, y) => lavaPx(true).put(c, x, y),
-  obsidian: (c, x, y) => {
-    const ramp = pal(['#08060d', '#0f0b17', '#151020', '#1c1529', '#241b35', '#2f2244', '#3b2c55']);
-    const f = fbm(1199, [[4, 0.5], [8, 0.3], [16, 0.2]], 2.0);
-    const p = rampFill(new Px(), ramp, f, 1200, 0.2);
-    const r = mulberry32(2299);
-    for (let i = 0; i < 6; i++) {
-      // glassy purple sheen streaks
-      const bx = (r() * 16) | 0, by = (r() * 16) | 0;
-      p.set(bx, by, '#5d4088'); p.set(bx + 1, by + 1, '#46306a'); if (r() < 0.5) p.set(bx + 2, by + 2, '#35264f');
-    }
-    p.put(c, x, y);
-  },
   portal: (c, x, y) => {
     const ramp = pal(['#2d0858', '#40107a', '#56189a', '#6d24b8', '#8836d2', '#a452ea', '#c07af8']);
     const n = tileNoise(7001, 4);
@@ -513,73 +197,6 @@ const TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => void> = 
     for (let i = 3; i < p.d.length; i += 4) p.d[i] = 170;
     p.put(c, x, y);
   },
-  netherrack: (c, x, y) => {
-    const f = fbm(7002, [[4, 0.4], [8, 0.35], [16, 0.25]], 2.0);
-    const p = rampFill(new Px(), NETHERRACK_R, f, 7003, 0.35);
-    const r = mulberry32(7004);
-    for (let i = 0; i < 6; i++) {
-      let cx = (r() * 16) | 0, cy = (r() * 16) | 0;
-      for (let k = 0; k < 4; k++) {
-        p.set(cx, cy, '#2c0909');
-        p.set(cx, cy - 1, NETHERRACK_R[6]);
-        cx += 1; if (r() < 0.4) cy += r() < 0.5 ? 1 : -1;
-      }
-    }
-    p.put(c, x, y);
-  },
-  glowstone: (c, x, y) => {
-    const ramp = pal(['#b07a32', '#d19a4a', '#e8b764', '#f6d283', '#fde6a6', '#fff6d2']);
-    const v = voronoi(7005, 12, 1);
-    const r = mulberry32(7006);
-    const tone = Array.from({ length: 12 }, () => 1 + ((r() * 5) | 0));
-    const p = new Px().fill((px, py) => ramp[clampI(tone[cellAt(v, px, py)] + (r() - 0.5) * 1.2, ramp.length)]);
-    bevelRegions(p, v, 1.12, 0.8, hex('#6e4618'));
-    p.put(c, x, y);
-  },
-  soul_sand: (c, x, y) => {
-    const ramp = pal(['#2e2016', '#382719', '#432f1f', '#4e3826', '#59412d', '#644a34']);
-    const f = fbm(7006, [[8, 0.5], [16, 0.5]], 1.6);
-    const p = rampFill(new Px(), ramp, f, 7007, 0.4);
-    // the trapped faces: two hollow eyes over a gaping mouth, rimmed with light
-    const face = (fx: number, fy: number): void => {
-      for (const [ex, ey, w, h] of [[0, 0, 2, 2], [4, 0, 2, 2], [1, 3, 4, 2]] as const) {
-        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) p.set(fx + ex + i, fy + ey + j, '#1b120b');
-        for (let i = 0; i < w; i++) p.set(fx + ex + i, fy + ey - 1, ramp[5]);
-        for (let i = 0; i < w; i++) p.set(fx + ex + i, fy + ey + h, ramp[1]);
-      }
-    };
-    face(1, 2); face(9, 9);
-    p.put(c, x, y);
-  },
-  nether_quartz_ore: (c, x, y) => {
-    const f = fbm(7002, [[4, 0.4], [8, 0.35], [16, 0.25]], 2.0);
-    const p = rampFill(new Px(), NETHERRACK_R, f, 7003, 0.35);
-    const hi = hex('#fffdf8'), mid = hex('#e6dfd6'), lo = hex('#b5a89f');
-    oreBlob(p, 2, 2, ['###.', '.###'], hi, mid, lo, 0.7);
-    oreBlob(p, 10, 3, ['#', '#', '#'], hi, mid, lo, 0.7);
-    oreBlob(p, 5, 8, ['##', '.##', '..#'], hi, mid, lo, 0.7);
-    oreBlob(p, 11, 11, ['###'], hi, mid, lo, 0.7);
-    oreBlob(p, 1, 12, ['#.', '##'], hi, mid, lo, 0.7);
-    p.put(c, x, y);
-  },
-  magma: (c, x, y) => {
-    const v = voronoi(7050, 9, 1);
-    const r = mulberry32(7051);
-    const ramp = pal(['#2a0e06', '#3a1508', '#4a1c0a', '#5a240d']);
-    const tone = Array.from({ length: 9 }, () => (r() * 4) | 0);
-    const p = new Px().fill((px, py) => ramp[clampI(tone[cellAt(v, px, py)] + (r() - 0.5), 4)]);
-    for (let py = 0; py < 16; py++) {
-      for (let px = 0; px < 16; px++) {
-        const me = cellAt(v, px, py);
-        const e = cellAt(v, px + 1, py) !== me || cellAt(v, px, py + 1) !== me;
-        const junction = e && cellAt(v, px + 1, py + 1) !== me && cellAt(v, px + 1, py) !== cellAt(v, px, py + 1);
-        if (junction) p.set(px, py, '#ffd24a');
-        else if (e) p.set(px, py, r() < 0.5 ? '#ff8a1e' : '#f06a14');
-      }
-    }
-    p.put(c, x, y);
-  },
-  nether_bricks: (c, x, y) => bricksPx(pal(['#241014', '#2c1418', '#34181d', '#3c1d22', '#452227']), hex('#12070a'), 8, 4, 7052, 1.3, 0.8).put(c, x, y),
   redstone_dust: (c, x, y) => {
     // cross of dust reaching every edge; red channel carries the brightness
     // because the mesher tints wire by (power, 0, 0)
@@ -642,22 +259,6 @@ const TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => void> = 
     for (let j = 6; j < 16; j++) { p.set(7, j, '#4a4a4a'); p.set(8, j, '#5e5e5e'); }
     p.put(c, x, y);
   },
-  bedrock: (c, x, y) => {
-    const ramp = pal(['#161616', '#262626', '#3a3a3a', '#505050', '#686868', '#828282', '#9a9a9a']);
-    const f = fbm(108, [[8, 0.6], [16, 0.4]], 2.4);
-    rampFill(new Px(), ramp, f, 109, 0.6).put(c, x, y);
-  },
-  grass_side: (c, x, y) => lipSidePx(209, GRASS_R.map((g) => [g[0] * SIDE_TINT[0], g[1], g[2] * SIDE_TINT[2]] as RGB),
-    hex('#4c7434'), 3).put(c, x, y),
-  snow_side: (c, x, y) => lipSidePx(210, SNOW_R, hex('#c9d6db'), 3).put(c, x, y),
-  cobble: (c, x, y) => cobblePx().put(c, x, y),
-  planks: (c, x, y) => planksPx(OAK_R, OAK_SEAM).put(c, x, y),
-  log_side: (c, x, y) => barkPx(pal(['#3a2a16', '#48351d', '#554026', '#634b2d', '#705634', '#7d623c']), 113).put(c, x, y),
-  log_top: (c, x, y) => ringsPx(pal(['#3a2a16', '#554026', '#634b2d', '#705634']),
-    pal(['#8a6b3e', '#a4844f', '#b5935c', '#c2a169']), 114).put(c, x, y),
-  // Minecraft-style glass: a light blue-white border frame around a fully
-  // transparent pane (the alpha-test pass keeps the opaque frame, drops the
-  // clear centre), with the signature corner glint + diagonal reflection.
   glass: (c, x, y) => {
     c.clearRect(x, y, 16, 16);
     // border frame (opaque so it survives the alpha cutout)
@@ -679,125 +280,15 @@ const TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => void> = 
     c.fillStyle = '#cfe8ef';
     for (let i = 0; i < 3; i++) c.fillRect(x + 12 - i, y + 4 + i, 1, 1);
   },
-  table_top: (c, x, y) => {
-    const p = planksPx(OAK_R, OAK_SEAM, 115);
-    const frame = hex('#5a4225'), lit = hex('#c9ab74');
-    for (let i = 0; i < 16; i++) { p.set(i, 0, frame); p.set(0, i, frame); p.set(i, 15, frame); p.set(15, i, frame); }
-    for (let i = 1; i < 15; i++) { p.set(i, 1, lit); p.set(1, i, lit); }
-    // 3x3 crafting grid scored into the top
-    for (let i = 2; i < 14; i++) for (const g of [5, 10]) { p.set(i, g, frame); p.set(g, i, frame); }
-    p.put(c, x, y);
-  },
-  table_side: (c, x, y) => {
-    const p = planksPx(OAK_R, OAK_SEAM, 116);
-    for (let j = 0; j < 3; j++) for (let i = 0; i < 16; i++) p.set(i, j, j === 0 ? '#c9ab74' : j === 2 ? '#4a3620' : '#7a5c34');
-    // hanging saw + hammer
-    const tools = [
-      '................', '................', '................', '................',
-      '..ss.......hh...', '..sS......hHHh..', '..sS.......Wh...', '..sS.......W....',
-      '..sS.......W....', '..sS.......W....', '..sS.......W....', '..ww.......W....',
-      '..ww............', '................', '................', '................',
-    ];
-    const tp: Record<string, string> = { s: '#8a8a8a', S: '#c8c8c8', w: '#5e4020', h: '#4a4a4a', H: '#9a9a9a', W: '#6e4c26' };
-    for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) { const ch = tools[j][i]; if (ch !== '.' && tp[ch]) p.set(i, j, tp[ch]); }
-    p.put(c, x, y);
-  },
-  table_front: (c, x, y) => {
-    const p = planksPx(OAK_R, OAK_SEAM, 117);
-    for (let j = 0; j < 3; j++) for (let i = 0; i < 16; i++) p.set(i, j, j === 0 ? '#c9ab74' : j === 2 ? '#4a3620' : '#7a5c34');
-    const tools = [
-      '................', '................', '................', '................',
-      '...ccc......p...', '..c...c....pPp..', '..c...c.....W...', '...ccc......W...',
-      '....W.......W...', '....W......pPp..', '....W.......W...', '....W.......W...',
-      '...WW...........', '................', '................', '................',
-    ];
-    const tp: Record<string, string> = { c: '#9a9a9a', W: '#6e4c26', p: '#5e5e5e', P: '#b0b0b0' };
-    for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) { const ch = tools[j][i]; if (ch !== '.' && tp[ch]) p.set(i, j, tp[ch]); }
-    p.put(c, x, y);
-  },
-  furnace_top: (c, x, y) => furnaceStonePx(118, true).put(c, x, y),
-  furnace_side: (c, x, y) => furnaceStonePx(119, false).put(c, x, y),
-  furnace_front: (c, x, y) => furnaceFrontPx(false).put(c, x, y),
-  furnace_front_on: (c, x, y) => furnaceFrontPx(true).put(c, x, y),
-  coal_ore: (c, x, y) => oreTile(c, x, y, 218, ['#4c4c4c', '#2a2a2a', '#141414'], true),
-  iron_ore: (c, x, y) => oreTile(c, x, y, 318, ['#f1d9c4', '#d8af93', '#a4775a'], true),
-  gold_ore: (c, x, y) => oreTile(c, x, y, 418, ['#fffab0', '#fcdd3a', '#c4901a']),
-  diamond_ore: (c, x, y) => oreTile(c, x, y, 518, ['#d6fff8', '#4aedd9', '#1d9f96']),
-  amethyst_ore: (c, x, y) => {
-    const p = stonePx(101);
-    // small faceted amethyst crystals embedded in the stone (highlight -> shadow)
-    const hi = hex('#e2cbff'), mid = hex('#a97ee6'), lo = hex('#5f3f92');
-    for (const [gx, gy, s] of [[3, 3, 0], [10, 2, 1], [6, 8, 2], [12, 9, 1], [2, 12, 3], [10, 13, 0]] as const) {
-      oreBlob(p, gx, gy, [['.#', '##'], ['#', '#'], ['#.', '##', '.#'], ['##']][s], hi, mid, lo);
-    }
-    p.put(c, x, y);
-  },
-  gravel: (c, x, y) => {
-    const v = voronoi(119, 15, 1);
-    const cols = pal(['#8c8784', '#7a7571', '#9d9894', '#827d79', '#a39e99', '#877468', '#78797a', '#95908b']);
-    const r = mulberry32(219);
-    const tone = Array.from({ length: 15 }, () => cols[(r() * cols.length) | 0]);
-    const p = new Px().fill((px, py) => shade(tone[cellAt(v, px, py)], 0.95 + r() * 0.1));
-    bevelRegions(p, v, 1.12, 0.86, hex('#5a5652'));
-    p.put(c, x, y);
-  },
-  sandstone_top: (c, x, y) => sandPx(120, pal(['#cdbf86', '#d5c891', '#dbcf9a', '#e0d5a2', '#e5dba9'])).put(c, x, y),
-  sandstone_side: (c, x, y) => {
-    const ramp = pal(['#bdb07a', '#cbbe86', '#d4c790', '#dbcf99', '#e1d6a2', '#e8dfae']);
-    const p = sandPx(121, ramp);
-    // smooth cap band on top, layered strata below, rough foot at the base
-    for (let i = 0; i < 16; i++) {
-      p.set(i, 0, ramp[5]); p.set(i, 1, ramp[4]); p.set(i, 2, ramp[4]); p.set(i, 3, ramp[1]);
-      p.mul(i, 4, 0.92);
-      if ((i * 7) % 5 < 2) p.set(i, 8, ramp[2]);
-      p.set(i, 12, ramp[1]); p.set(i, 13, ramp[3]);
-      p.set(i, 15, ramp[0]);
-    }
-    p.put(c, x, y);
-  },
-  stone_bricks: (c, x, y) => bricksPx(STONE_R, hex('#4a4a4a'), 16, 8, 122, 1.14, 0.84).put(c, x, y),
-  wool: (c, x, y) => {
-    // woven fibres: a diagonal weave pattern in soft whites
-    const ramp = pal(['#cfcfcf', '#dadada', '#e3e3e3', '#ececec', '#f5f5f5']);
-    const n = tileNoise(123, 8);
-    const r = mulberry32(223);
-    new Px().fill((px, py) => {
-      const weave = ((px + (py >> 1) * 2) & 3) < 2 ? 0.14 : -0.06;
-      return ramp[clampI((n(px, py) * 0.7 + 0.15 + weave + (r() - 0.5) * 0.3) * ramp.length, ramp.length)];
-    }).put(c, x, y);
-  },
-  iron_block: (c, x, y) => metalPx(pal(['#8e8e8e', '#a8a8a8', '#c6c6c6', '#d6d6d6', '#e2e2e2', '#f2f2f2', '#ffffff']), 124).put(c, x, y),
-  gold_block: (c, x, y) => metalPx(pal(['#b07e12', '#d19c1c', '#f0c22c', '#f8d43c', '#fde154', '#fff08a', '#fffbd0']), 125).put(c, x, y),
-  diamond_block: (c, x, y) => metalPx(pal(['#1b9d94', '#2fc2b6', '#50dccf', '#62e9d8', '#7ff0e2', '#b0f8ee', '#e6fffb']), 126).put(c, x, y),
-  tnt_top: (c, x, y) => {
-    const p = new Px().fill((px, py) => ((px + py) & 3) === 0 ? '#8e2418' : '#b3382b');
-    for (let j = 3; j <= 12; j++) for (let i = 3; i <= 12; i++) p.set(i, j, j === 3 || i === 3 ? '#efe6c8' : j === 12 || i === 12 ? '#a89c7a' : '#d8cba3');
-    for (let j = 6; j <= 9; j++) for (let i = 6; i <= 9; i++) p.set(i, j, '#3a2a1a');
-    p.set(6, 6, '#1e140a'); p.set(9, 9, '#5a4a36');
-    p.put(c, x, y);
-  },
-  tnt_side: (c, x, y) => {
-    // bundle of red sticks (vertical banding) with the paper wrapper
-    const p = new Px().fill((px) => {
-      const s = px % 4;
-      return s === 0 ? '#e0584a' : s === 3 ? '#8a2016' : '#b3382b';
-    });
-    for (let j = 5; j <= 10; j++) for (let i = 0; i < 16; i++) p.set(i, j, j === 5 ? '#f2ead0' : j === 10 ? '#b0a37e' : '#ddd0aa');
-    p.put(c, x, y);
-    c.fillStyle = '#1f1f1f';
-    c.fillRect(x + 2, y + 6, 3, 1); c.fillRect(x + 3, y + 6, 1, 4);
-    c.fillRect(x + 6, y + 6, 1, 4); c.fillRect(x + 9, y + 6, 1, 4); c.fillRect(x + 7, y + 7, 1, 1); c.fillRect(x + 8, y + 8, 1, 1);
-    c.fillRect(x + 11, y + 6, 3, 1); c.fillRect(x + 12, y + 6, 1, 4);
-  },
   // full bed top (icon / held item): red blanket with a white pillow at one end
   bed_top: (c, x, y) => {
-    noiseFill(c, x, y, ['#b02e2e', '#a02828', '#bd3737'], 126, 0);
+    clothFill(c, x, y, '#b02e2e', '#a02828', '#bd3737');
     c.fillStyle = '#ededed'; c.fillRect(x + 2, y + 1, 12, 5);
     c.fillStyle = '#cfcfcf'; c.fillRect(x + 2, y + 5, 12, 1);
   },
   // foot half top: red quilted blanket, seams in a 2x2 quilt grid
   bed_foot_top: (c, x, y) => {
-    noiseFill(c, x, y, ['#b02e2e', '#a02828', '#bd3737'], 126, 0);
+    clothFill(c, x, y, '#b02e2e', '#a02828', '#bd3737');
     c.fillStyle = 'rgba(122,26,26,0.55)';
     c.fillRect(x + 7, y, 2, 16); c.fillRect(x, y + 7, 16, 2);
     c.fillStyle = 'rgba(214,96,96,0.30)';                     // lit side of each seam
@@ -807,9 +298,9 @@ const TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => void> = 
   // width, matching the raised pillow box in Mesher.emitBed exactly. The mesher
   // rotates this by `facing` so the pillow always points away from the foot half.
   bed_head_top: (c, x, y) => {
-    noiseFill(c, x, y, ['#b02e2e', '#a02828', '#bd3737'], 126, 0);
+    clothFill(c, x, y, '#b02e2e', '#a02828', '#bd3737');
     c.fillStyle = 'rgba(122,26,26,0.55)'; c.fillRect(x, y + 13, 16, 1); // blanket seam
-    noiseFill(c, x, y, ['#ededed', '#e7e7e7', '#f4f4f4'], 134, 0);      // pillow body
+    clothFill(c, x, y, '#ededed', '#e7e7e7', '#f4f4f4');      // pillow body
     c.fillStyle = '#b02e2e'; c.fillRect(x, y + 11, 16, 5);              // blanket below it
     c.fillStyle = 'rgba(122,26,26,0.55)'; c.fillRect(x, y + 13, 16, 1);
     c.fillStyle = '#f8f8f6'; c.fillRect(x + 1, y, 14, 4);               // top-lit crown
@@ -818,20 +309,20 @@ const TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => void> = 
   },
   // bed leg: a small solid oak post (cleaner than plank lines at leg scale)
   bed_leg: (c, x, y) => {
-    noiseFill(c, x, y, ['#6b4f2a', '#5e4524', '#735730'], 131, 0);
+    clothFill(c, x, y, '#6b4f2a', '#5e4524', '#735730');
     c.fillStyle = 'rgba(255,236,194,0.20)'; c.fillRect(x, y, 16, 3);
     c.fillStyle = 'rgba(0,0,0,0.24)'; c.fillRect(x, y + 13, 16, 3);
   },
   // soft white pillow: top-lit with a faint seam, for the bed's head end
   pillow: (c, x, y) => {
-    noiseFill(c, x, y, ['#ededed', '#e6e6e6', '#f4f4f4'], 134, 0);
+    clothFill(c, x, y, '#ededed', '#e6e6e6', '#f4f4f4');
     c.fillStyle = '#f8f8f8'; c.fillRect(x, y, 16, 2);
     c.fillStyle = '#d6d6d6'; c.fillRect(x, y + 14, 16, 2);
     c.fillStyle = 'rgba(200,200,200,0.5)'; c.fillRect(x + 7, y, 1, 16); // centre crease
   },
   // mattress side: red blanket with a brighter top edge and a darker base seam
   bed_side: (c, x, y) => {
-    noiseFill(c, x, y, ['#b02e2e', '#a02828', '#bd3737'], 126, 0);
+    clothFill(c, x, y, '#b02e2e', '#a02828', '#bd3737');
     c.fillStyle = '#c64141'; c.fillRect(x, y, 16, 2);       // lit top edge
     c.fillStyle = '#7e1f1f'; c.fillRect(x, y + 14, 16, 2);  // shaded lower seam
   },
@@ -846,43 +337,6 @@ const TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => void> = 
     c.fillStyle = '#fffbe0'; c.fillRect(x + 7, y + 6, 1, 1);
     c.fillStyle = '#ffb030'; c.fillRect(x + 8, y + 7, 1, 1);
     c.fillStyle = '#e0701c'; c.fillRect(x + 7, y + 8, 2, 1);
-  },
-  chest_top: (c, x, y) => chestPx('top').put(c, x, y),
-  chest_side: (c, x, y) => chestPx('side').put(c, x, y),
-  chest_front: (c, x, y) => chestPx('front').put(c, x, y),
-  birch_log_side: (c, x, y) => {
-    const p = barkPx(pal(['#b8b5a8', '#c6c3b6', '#d0cdc1', '#d9d6cb', '#e2e0d6', '#eceae2']), 331);
-    // black lenticel scars, lit edge above, soft grey fringe at the ends
-    const r = mulberry32(431);
-    for (let i = 0; i < 9; i++) {
-      const sx = (r() * 16) | 0, sy = (r() * 16) | 0, w = 2 + ((r() * 4) | 0), h = r() < 0.3 ? 2 : 1;
-      for (let j = 0; j < h; j++) for (let k = 0; k < w; k++) p.set(sx + k, sy + j, j === 0 && (k === 0 || k === w - 1) ? '#5a5850' : '#2c2b26');
-      p.set(sx - 1, sy, '#8f8c82'); p.set(sx + w, sy, '#8f8c82');
-    }
-    p.put(c, x, y);
-  },
-  birch_log_top: (c, x, y) => ringsPx(pal(['#8f8c82', '#d0cdc1', '#dcd9ce', '#e6e4db']),
-    pal(['#a8966a', '#c6b584', '#d4c392', '#e0d1a2']), 332).put(c, x, y),
-  spruce_log_side: (c, x, y) => barkPx(pal(['#22170b', '#2c1e0f', '#362613', '#402e18', '#4b371d', '#564023']), 333).put(c, x, y),
-  spruce_log_top: (c, x, y) => ringsPx(pal(['#22170b', '#362613', '#402e18', '#4b371d']),
-    pal(['#5e4527', '#765a35', '#84663d', '#907246']), 334).put(c, x, y),
-  birch_leaves: (c, x, y) => leavesPx(pal(['#48662f', '#557439', '#638344', '#719250', '#81a15d', '#93b06d']), 435, 48, 0.5).put(c, x, y),
-  spruce_leaves: (c, x, y) => leavesPx(pal(['#152a1a', '#1d3824', '#26462d', '#2f5436', '#3a6240', '#46704b']), 436, 44, 0.5).put(c, x, y),
-  jungle_log_side: (c, x, y) => {
-    const p = barkPx(pal(['#3c2c12', '#4a3717', '#57421d', '#644d23', '#71582a', '#7e6431']), 337);
-    // mossy flecks climbing the trunk
-    const r = mulberry32(437);
-    for (let i = 0; i < 8; i++) p.set((r() * 16) | 0, (r() * 16) | 0, r() < 0.5 ? '#4e6b24' : '#5f7d2c');
-    p.put(c, x, y);
-  },
-  jungle_log_top: (c, x, y) => ringsPx(pal(['#3c2c12', '#57421d', '#644d23', '#71582a']),
-    pal(['#8f6a3a', '#a57c47', '#b48a52', '#c0975d']), 338).put(c, x, y),
-  jungle_leaves: (c, x, y) => {
-    const p = leavesPx(pal(['#1f4319', '#285322', '#32632a', '#3d7433', '#4a853d', '#5a9649']), 439, 58, 0.35);
-    // a few broad sunlit leaves
-    const r = mulberry32(539);
-    for (let i = 0; i < 4; i++) { const lx = (r() * 16) | 0, ly = (r() * 16) | 0; p.set(lx, ly, '#73ab5a'); p.set(lx + 1, ly, '#649c4c'); }
-    p.put(c, x, y);
   },
   poppy: (c, x, y) => {
     c.clearRect(x, y, 16, 16);
@@ -925,33 +379,6 @@ const TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => void> = 
       }
     }
   },
-  cactus_side: (c, x, y) => {
-    const rand = mulberry32(338);
-    for (let px = 0; px < 16; px++) {
-      for (let py = 0; py < 16; py++) {
-        const rib = px % 4 === 1;
-        const r = rand();
-        c.fillStyle = px === 0 || px === 15 ? '#0c5418'
-          : rib ? (r < 0.7 ? '#0f6420' : '#1a7a2e')
-          : px % 4 === 2 ? (r < 0.75 ? '#27a344' : '#35b552')
-          : (r < 0.75 ? '#1a8a35' : r < 0.9 ? '#27a344' : '#0f6420');
-        c.fillRect(x + px, y + py, 1, 1);
-      }
-    }
-    // paired spines with a dark socket
-    c.fillStyle = '#0a3a12';
-    for (const [sx, sy] of [[3, 2], [9, 6], [5, 11], [13, 13], [11, 1]]) c.fillRect(x + sx, y + sy + 1, 1, 1);
-    c.fillStyle = '#e8f0d8';
-    for (const [sx, sy] of [[3, 2], [9, 6], [5, 11], [13, 13], [11, 1]]) c.fillRect(x + sx, y + sy, 1, 1);
-  },
-  cactus_top: (c, x, y) => {
-    const p = new Px().fill((px, py) => {
-      const d = Math.max(Math.abs(px - 7.5), Math.abs(py - 7.5));
-      return d > 6.5 ? '#0c5418' : d > 5.5 ? '#1a8a35' : (px + py) % 3 === 0 ? '#35b552' : '#27a344';
-    });
-    for (const [sx, sy] of [[4, 4], [11, 4], [4, 11], [11, 11], [7, 7]]) p.set(sx, sy, '#e8f0d8');
-    p.put(c, x, y);
-  },
   sugar_cane: (c, x, y) => {
     c.clearRect(x, y, 16, 16);
     const rand = mulberry32(340);
@@ -965,17 +392,6 @@ const TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => void> = 
         if (joint && rand() < 0.5) { c.fillStyle = '#7fae4a'; c.fillRect(x + bx + 2, y + py - 1, 1, 1); }
       }
     }
-  },
-  farmland_top: (c, x, y) => {
-    // tilled, moist soil: dark furrows with lit ridges
-    const ramp = pal(['#2e1d0e', '#3b2614', '#48301b', '#553a22', '#62452a']);
-    const f = fbm(341, [[8, 0.5], [16, 0.5]], 1.4);
-    const p = rampFill(new Px(), ramp, f, 342, 0.4);
-    for (const row of [0, 4, 8, 12]) {
-      for (let i = 0; i < 16; i++) { p.set(i, row, ramp[4]); p.set(i, row + 3, ramp[0]); }
-    }
-    for (let i = 0; i < 16; i++) { p.set(0, i, shade(p.get(0, i), 1.15)); p.set(15, i, shade(p.get(15, i), 0.8)); }
-    p.put(c, x, y);
   },
   wheat_0: (c, x, y) => {
     c.clearRect(x, y, 16, 16);
@@ -1070,43 +486,6 @@ const TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => void> = 
   },
 };
 
-/** Furnace shell: smooth stone plate with a lit rim (top has a darker inner ring). */
-function furnaceStonePx(seed: number, top: boolean): Px {
-  const ramp = pal(['#5a5a5a', '#686868', '#747474', '#7e7e7e', '#888888', '#949494']);
-  const f = fbm(seed, [[8, 0.5], [16, 0.5]], 1.4);
-  const p = rampFill(new Px(), ramp, f, seed + 1, 0.4);
-  for (let i = 0; i < 16; i++) {
-    p.set(i, 0, ramp[5]); p.set(0, i, ramp[5]); p.set(i, 15, ramp[0]); p.set(15, i, ramp[0]);
-  }
-  if (top) {
-    for (let i = 3; i < 13; i++) { p.set(i, 3, ramp[0]); p.set(3, i, ramp[0]); p.set(i, 12, ramp[5]); p.set(12, i, ramp[5]); }
-  } else {
-    for (let i = 1; i < 15; i++) { p.set(i, 5, ramp[1]); p.set(i, 6, ramp[4]); }
-  }
-  return p;
-}
-
-function furnaceFrontPx(lit: boolean): Px {
-  const p = furnaceStonePx(120, false);
-  // the firebox mouth: dark recess, iron lintel, grate bars
-  for (let j = 8; j <= 13; j++) for (let i = 3; i <= 12; i++) p.set(i, j, '#141414');
-  for (let i = 3; i <= 12; i++) { p.set(i, 7, '#3a3a3a'); p.set(i, 14, '#9a9a9a'); }
-  for (let j = 7; j <= 14; j++) { p.set(2, j, '#3a3a3a'); p.set(13, j, '#9a9a9a'); }
-  // small smoke vent up top
-  for (let i = 5; i <= 10; i++) { p.set(i, 2, '#2a2a2a'); p.set(i, 3, '#1a1a1a'); }
-  if (lit) {
-    const r = mulberry32(117);
-    for (let i = 4; i <= 11; i++) {
-      const h = 2 + ((r() * 4) | 0);
-      for (let k = 0; k < h; k++) p.set(i, 13 - k, k === h - 1 ? '#ffe070' : k === h - 2 ? '#ffae2e' : '#e0621a');
-    }
-    for (let i = 4; i <= 11; i++) p.set(i, 13, '#fff0a0');
-  } else {
-    for (let i = 4; i <= 11; i += 2) p.set(i, 13, '#2a2a2a');
-  }
-  return p;
-}
-
 function lampPx(lit: boolean): Px {
   const frame = lit ? pal(['#5a3418', '#7a4c24', '#9a6632']) : pal(['#2a1a0e', '#3e2816', '#523620']);
   const glow = lit ? pal(['#d8822a', '#f0a840', '#fcca62', '#ffe6a0', '#fff8dc']) : pal(['#4a3018', '#5a3c20', '#6a4828', '#7a5430', '#8a6038']);
@@ -1118,26 +497,6 @@ function lampPx(lit: boolean): Px {
     for (const k of [7, 8]) { p.set(i, k, frame[k === 7 ? 2 : 0]); p.set(k, i, frame[k === 7 ? 2 : 0]); }
   }
   for (let i = 1; i < 15; i++) { p.set(i, 1, frame[0]); p.set(1, i, frame[0]); p.set(i, 14, frame[2]); p.set(14, i, frame[2]); }
-  return p;
-}
-
-function chestPx(face: 'top' | 'side' | 'front'): Px {
-  const ramp = pal(['#6e4a22', '#7e5628', '#8e6230', '#9c6e38', '#a87a40', '#b48648']);
-  const f = fbm(face === 'top' ? 130 : 131, [[4, 0.5, 16], [8, 0.5, 16]], 1.5);
-  const p = rampFill(new Px(), ramp, f, 132, 0.3);
-  const rim = hex('#3a2610');
-  for (let i = 0; i < 16; i++) { p.set(i, 0, rim); p.set(0, i, rim); p.set(i, 15, rim); p.set(15, i, rim); }
-  for (let i = 1; i < 15; i++) { p.set(i, 1, ramp[5]); p.set(1, i, ramp[4]); p.set(14, i, ramp[0]); }
-  if (face !== 'top') {
-    // lid seam
-    for (let i = 1; i < 15; i++) { p.set(i, 5, rim); p.set(i, 6, ramp[5]); }
-  }
-  if (face === 'front') {
-    // iron latch hanging from the lid
-    for (let j = 3; j <= 8; j++) for (let i = 7; i <= 8; i++) p.set(i, j, j === 3 ? '#e4e4e4' : j === 8 ? '#5e5e5e' : '#b8b8b8');
-    p.set(6, 4, '#2a2a2a'); p.set(9, 4, '#2a2a2a'); for (let j = 4; j <= 8; j++) { p.set(6, j, '#2a2a2a'); p.set(9, j, '#2a2a2a'); }
-    p.set(7, 9, '#2a2a2a'); p.set(8, 9, '#2a2a2a');
-  }
   return p;
 }
 
@@ -1491,6 +850,17 @@ function bucketPx(inner: string[], glint?: string): Px {
   return outlinePx(p, 0.32);
 }
 
+/** A sprite from rows of letters with the hue-keeping outline round it. */
+const rough = (rows: string[], cols: Record<string, string>, dark = 0.34) => (c: Ctx): void => outlinePx(spritePx(rows, cols), dark).put(c, 0, 0);
+const INGOT_MAP = [
+  '................', '................', '................', '................', '.....wwwwhhhh...', '....wLLLLLLLd...', '...hLLLLLLLdd...', '..hLLLLLLLddd...',
+  '..hhhhhhhhdde...', '..MMMMMMMMde....', '..MMMMMMMMe.....', '..mmmmmmmm......', '................', '................', '................', '................',
+];
+const POTATO_MAP = [
+  '................', '................', '................', '.......hhLL.....', '.....hhLLLLM....', '....hLLeLLMMM...', '...hLLLLLMMMm...', '..hLLLLMMMeMm...',
+  '..LLeLMMMMMmm...', '..LLLMMMMMmmd...', '..MMMMMeMmmd....', '...MMMMmmmd.....', '....mmmmdd......', '................', '................', '................',
+];
+
 const ITEM_PAINTERS: Record<string, (ctx: Ctx) => void> = {
   bucket: (c) => bucketPx(['#3c3c3c', '#2a2a2a']).put(c, 0, 0),
   water_bucket: (c) => bucketPx(['#2f5fd8', '#4a7ae8'], '#9ab8ff').put(c, 0, 0),
@@ -1509,12 +879,27 @@ const ITEM_PAINTERS: Record<string, (ctx: Ctx) => void> = {
   diamond_boots: (c) => pixmap(c, 0, 0, BOOTS_MAP, DIAMONDAC),
   stick: (c) => outlinePx(diagPx((a, cc) => (a >= -11 && a <= 11 ? (cc === 15 ? 'H' : cc === 16 ? 'h' : null) : null), HANDLE)).put(c, 0, 0),
   // a faceted lump: lit upper-left facets, a glassy glint, shadowed underside
-  coal: (c) => outlinePx(spritePx([
-    '................', '................', '......hhh.......', '....hhwhKKK.....',
-    '...hwhKKKKKK....', '..hhKKKKKKKKK...', '..hKKKhKKKKKk...', '.hKKKhwhKKKKk...',
-    '.hKKKKhKKKKkk...', '.KKKKKKKKKkkk...', '..KKKKKKkkkk....', '...kKKkkkkk.....',
-    '.....kkkk.......', '................', '................', '................',
-  ], { h: '#565656', w: '#8c8c8c', K: '#303030', k: '#1c1c1c' }), 0.45).put(c, 0, 0),
+  coal: rough([
+    '................', '................', '.......hh.......', '.....hhwwhK.....', '....hwwhhKKK....', '...hhhhKKKKkk...', '...hKKKKhhKkk...', '..hKKKKhwwhkkk..',
+    '..KKKKhwwhKkkk..', '..KKKKhhKKkkkk..', '...KKKKKKkkkk...', '...kKKKkkkkk....', '.....kkkkk......', '................', '................', '................',
+  ], { w: '#7d8798', h: '#4e5663', K: '#2c2f37', k: '#16171c' }, 0.5),
+  iron_ingot: rough(INGOT_MAP, { w: '#ffffff', h: '#f3f3f1', L: '#dcdedf', M: '#b9bdc1', m: '#9aa0a7', d: '#7b828a', e: '#666d75' }),
+  gold_ingot: rough(INGOT_MAP, { w: '#fffbe0', h: '#fff0a0', L: '#fbd957', M: '#eeb62e', m: '#d29820', d: '#ad7614', e: '#8c5c0e' }),
+  netherite_ingot: rough(INGOT_MAP, { w: '#a89a8a', h: '#7d7680', L: '#5e5863', M: '#4a454e', m: '#3a363e', d: '#2c2930', e: '#211f25' }, 0.5),
+  diamond: rough([
+    '................', '................', '.......w........', '......hww.......', '.....hhwwb......', '....hhhwbbb.....', '...hhhhwbbbb....', '..hhhhwwbbbbb...',
+    '..bbbbwwddddd...', '...bbbbwdddd....', '....bbbwddd.....', '.....bbwdd......', '......bwd.......', '.......d........', '................', '................',
+  ], { w: '#eafffb', h: '#94f2e6', b: '#45cfc3', d: '#1f918a' }),
+  flint: rough([
+    '................', '................', '.........hh.....', '.......hhLLm....', '......hLLmmm....', '.....hLmLLmm....', '....hLLLmmmd....', '....hLmmLmdd....',
+    '...hLLLLmmd.....', '...hLmmmmdd.....', '..hLLLmmdd......', '..hLmmmdd.......', '...mmddd........', '....dd..........', '................', '................',
+  ], { h: '#8b93a0', L: '#5f6672', m: '#434853', d: '#2b2e36' }, 0.45),
+  quartz: rough([
+    '................', '................', '........h.......', '...h....hh......', '...hh...hLm.....', '...hLm.hhLm..h..', '...hLm.hLLm.hh..', '....hLmhLLm.hLm.',
+    '....hLmhLLmhLLm.', '.....hLhLLmhLm..', '.....hLhLLhLLm..', '......LLLLLLm...', '......mLLLLmm...', '.......mmmm.....', '................', '................',
+  ], { h: '#fffdf8', L: '#e6ddd4', m: '#bcaca3' }, 0.42),
+  potato: rough(POTATO_MAP, { h: '#e3c38a', L: '#c9a061', M: '#b1864a', m: '#8f6836', d: '#6d4c26', e: '#6d4c26' }),
+  baked_potato: rough(POTATO_MAP, { h: '#ffe9a6', L: '#efc46a', M: '#cf9340', m: '#a86c2a', d: '#7d4a1c', e: '#fff6cf' }),
   wood_pickaxe: (c) => pickaxePx(WOOD).put(c, 0, 0),
   wood_axe: (c) => axePx(WOOD).put(c, 0, 0),
   wood_shovel: (c) => shovelPx(WOOD).put(c, 0, 0),
@@ -1537,12 +922,6 @@ const ITEM_PAINTERS: Record<string, (ctx: Ctx) => void> = {
     '..FFF...........', '.FfFFF..........', '.FFFfFF.........', '.FFFFFg.........',
     '..FFFgg.........', '...ggg..........', '................', '................',
   ], { S: '#e4e4e4', s: '#9a9a9a', F: '#4e4e56', f: '#74747e', g: '#34343a' })).put(c, 0, 0),
-  quartz: (c) => outlinePx(spritePx([
-    '................', '................', '................', '.........LW.....',
-    '........LWQq....', '.......LWQQq....', '......LWQQqq....', '.....LQQQQq.....',
-    '....LQQQQqq.....', '....QQQQqq......', '...QQQqqq.......', '...QQqq.........',
-    '....qq..........', '................', '................', '................',
-  ], { W: '#ffffff', L: '#f4efea', Q: '#ddd4cd', q: '#b3a69e' }), 0.45).put(c, 0, 0),
   nether_brick: (c) => outlinePx(spritePx([
     '................', '................', '................', '................',
     '.....TTTTTTTTT..', '....TTLTTTTTTSs.', '...FFFFFFFFFFss.', '...FlFFFFFFfFs..',
@@ -1555,30 +934,6 @@ const ITEM_PAINTERS: Record<string, (ctx: Ctx) => void> = {
     '..RRRRRRRLRRR...', '.rRRRRRRRRRRRr..', '.RRLRRRRRRRRRR..', '..RRRRRRRRRRr...',
     '...rrRRRRRrr....', '................', '................', '................',
   ], { R: '#e8201a', L: '#ff8870', r: '#a8100c' }), 0.35).put(c, 0, 0),
-  iron_ingot: (c) => pixmap(c, 0, 0, [
-    '................', '................', '................', '................',
-    '................', '....OOOOOOO.....', '...OLLLLLLMO....', '..OLLMMMMMMMO...',
-    '..OLMMMMMMMmO...', '.OMMMMMMMmmO....', '.OMmmmmmmmmO....', '..OOOOOOOOO.....',
-    '................', '................', '................', '................',
-  ], { O: '#3f3f3f', M: '#d8d8d8', m: '#a8a8a8', L: '#efefef' }),
-  gold_ingot: (c) => pixmap(c, 0, 0, [
-    '................', '................', '................', '................',
-    '................', '....OOOOOOO.....', '...OLLLLLLMO....', '..OLLMMMMMMMO...',
-    '..OLMMMMMMMmO...', '.OMMMMMMMmmO....', '.OMmmmmmmmmO....', '..OOOOOOOOO.....',
-    '................', '................', '................', '................',
-  ], { O: '#5d4a10', M: '#f5d93f', m: '#c7a51e', L: '#fcee8a' }),
-  diamond: (c) => pixmap(c, 0, 0, [
-    '................', '................', '................', '.....OOOOO......',
-    '....OLLLLDO.....', '...OLLMMMDDO....', '...OLMMMMMDO....', '...ODMMMMMDO....',
-    '....ODMMMDO.....', '.....ODMDO......', '......ODO.......', '.......O........',
-    '................', '................', '................', '................',
-  ], { O: '#1f5f5a', M: '#4aedd9', D: '#33c7c2', L: '#a5f4ea' }),
-  flint: (c) => pixmap(c, 0, 0, [
-    '................', '................', '................', '.....OOOO.......',
-    '....OGGGGO......', '...OGGgGGGO.....', '...OGGGGGGGO....', '....OGGgGGGO....',
-    '.....OGGGGO.....', '......OGGO......', '.......OO.......', '................',
-    '................', '................', '................', '................',
-  ], { O: '#1a1a1a', G: '#3f3f44', g: '#5a5a60' }),
   feather: (c) => pixmap(c, 0, 0, [
     '................', '..........OO....', '........OOWWO...', '.......OWWWWO...',
     '......OWWWWWO...', '.....OWWWWWO....', '....OWWWWWWO....', '....OWWWWWO.....',
@@ -1639,18 +994,6 @@ const ITEM_PAINTERS: Record<string, (ctx: Ctx) => void> = {
     '....OLLLO.......', '...OLLLLO.......', '...OLLLLO.......', '..OLLLLO........',
     '..OLLOO.........', '...OO...........', '................', '................',
   ], { O: '#8a5a10', L: '#ffd83d', G: '#6fa838' }),
-  potato: (c) => pixmap(c, 0, 0, [
-    '................', '................', '................', '.....OOOO.......',
-    '....OBBBBO......', '...OBBbBBBO.....', '...OBBBBBBO.....', '..OBBBbBBBBO....',
-    '..OBBBBBBBBO....', '...OBBBbBBO.....', '....OBBBBO......', '.....OOOO.......',
-    '................', '................', '................', '................',
-  ], { O: '#5d3a1f', B: '#b88a4a', b: '#8f6839' }),
-  baked_potato: (c) => pixmap(c, 0, 0, [
-    '................', '................', '................', '.....OOOO.......',
-    '....OCCCCO......', '...OCCcCCCO.....', '...OCCCCCCO.....', '..OCCCcCCCCO....',
-    '..OCCCCCCCCO....', '...OCCCcCCO.....', '....OCCCCO......', '.....OOOO.......',
-    '................', '................', '................', '................',
-  ], { O: '#3a2010', C: '#d0a05a', c: '#f0c06a' }),
   beetroot: (c) => pixmap(c, 0, 0, [
     '................', '......GG........', '.....GGGG.......', '......GG........',
     '.....ORRO.......', '....ORRRRO......', '...ORRLRRO......', '...ORRRRRO......',
@@ -2706,6 +2049,12 @@ export class Atlas {
           const [x, y] = this.slotXY(idx);
           this.ctx.clearRect(x, y, TILE, TILE);
           this.ctx.drawImage(tmp, x, y);
+          // a pack has one picture per block: every version of the tile takes it
+          for (let n = 1; n <= (VARIETY[name]?.alts ?? 0); n++) {
+            const [ax, ay] = this.slotXY(this.tiles.get(altName(name, n))!);
+            this.ctx.clearRect(ax, ay, TILE, TILE);
+            this.ctx.drawImage(tmp, ax, ay);
+          }
           if (name === 'water' || name === 'water_flow') {
             // ensure water stays translucent
             const img2 = this.ctx.getImageData(x, y, TILE, TILE);
@@ -2957,124 +2306,7 @@ Object.assign(PACK_MAP, {
   fire: { paths: ['block/fire_0', 'block/fire_layer_0'], kind: 'tile' },
 } satisfies Record<string, PackEntry>);
 
-// --- decorative / storage block tiles (bookshelf, hay, coal/quartz/emerald
-// blocks, smooth stone) and the paper + book sprites ------------------------
-
-/** Fill a tile from a per-pixel colour function. */
-function tileFrom(ctx: Ctx, x0: number, y0: number, px: (x: number, y: number) => string | null): void {
-  for (let y = 0; y < TILE; y++) {
-    for (let x = 0; x < TILE; x++) {
-      const col = px(x, y);
-      if (!col) continue;
-      ctx.fillStyle = col;
-      ctx.fillRect(x0 + x, y0 + y, 1, 1);
-    }
-  }
-}
-
-function shadeHex(hex: string, k: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  const f = (v: number): number => Math.max(0, Math.min(255, Math.round(v * k)));
-  return `rgb(${f((n >> 16) & 255)},${f((n >> 8) & 255)},${f(n & 255)})`;
-}
-
-function paintBookshelf(ctx: Ctx, x0: number, y0: number): void {
-  const rnd = mulberry32(4411);
-  const spines = ['#8e2b24', '#2f4f8a', '#3f6e2f', '#7a5a1c', '#6a2e6e', '#a8742a', '#2d6a6a', '#b23c2c'];
-  // per shelf row: a run of book spines of random widths/heights
-  const books: { col: string; top: number }[][] = [[], []];
-  for (let r = 0; r < 2; r++) {
-    let x = 1;
-    while (x < 15) {
-      const w = 1 + ((rnd() * 2.4) | 0);
-      const col = spines[(rnd() * spines.length) | 0];
-      const top = (rnd() * 2.2) | 0;
-      for (let i = 0; i < w && x < 15; i++, x++) books[r][x] = { col, top };
-      if (x < 15 && rnd() < 0.18) { books[r][x] = { col: '', top: 9 }; x++; } // a gap
-    }
-  }
-  tileFrom(ctx, x0, y0, (x, y) => {
-    const wood = (k: number): string => shadeHex('#9c7a48', k + (rnd() - 0.5) * 0.08);
-    if (y === 0 || y === 15) return wood(0.78);
-    if (y === 1 || y === 7 || y === 8) return wood(y === 8 ? 0.72 : 1);
-    if (x === 0 || x === 15) return wood(0.85);
-    const r = y < 7 ? 0 : 1;
-    const rowTop = r === 0 ? 2 : 9;
-    const b = books[r][x];
-    if (!b || !b.col || y < rowTop + b.top) return '#2a1c10'; // shadowed shelf back
-    const edge = x > 1 && books[r][x - 1]?.col !== b.col ? 1.18 : 1;
-    const band = y === rowTop + b.top + 1 || y === rowTop + 4 ? 0.7 : 1; // spine bands
-    return shadeHex(b.col, edge * band * (1 - (y - rowTop) * 0.03));
-  });
-}
-
-function paintHaySide(ctx: Ctx, x0: number, y0: number): void {
-  const rnd = mulberry32(7823);
-  tileFrom(ctx, x0, y0, (x, y) => {
-    if (y === 3 || y === 4 || y === 11 || y === 12) {
-      return shadeHex('#8a3e1c', y === 4 || y === 12 ? 0.8 : 1.05 + (rnd() - 0.5) * 0.1); // binding twine
-    }
-    const strand = ((x * 7 + (y >> 2) * 3) % 5) === 0 ? 0.8 : 1;
-    return shadeHex('#c9a62c', strand * (0.9 + rnd() * 0.22));
-  });
-}
-
-function paintHayTop(ctx: Ctx, x0: number, y0: number): void {
-  const rnd = mulberry32(9127);
-  tileFrom(ctx, x0, y0, (x, y) => {
-    const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
-    const ring = (Math.floor(d) % 3 === 0) ? 0.82 : 1;
-    return shadeHex('#c4a02c', ring * (0.88 + rnd() * 0.24));
-  });
-}
-
-function paintCoalBlock(ctx: Ctx, x0: number, y0: number): void {
-  const rnd = mulberry32(3301);
-  tileFrom(ctx, x0, y0, (x, y) => {
-    const facet = ((x + y * 3) % 7 === 0 || (x * 5 + y) % 11 === 0) ? 1.9 : 1;
-    const edge = x === 0 || y === 0 ? 1.3 : x === 15 || y === 15 ? 0.7 : 1;
-    return shadeHex('#1e1e22', facet * edge * (0.85 + rnd() * 0.35));
-  });
-}
-
-function paintQuartzBlock(ctx: Ctx, x0: number, y0: number): void {
-  const rnd = mulberry32(5519);
-  tileFrom(ctx, x0, y0, (x, y) => {
-    const edge = x === 0 || y === 0 ? 1.03 : x === 15 || y === 15 ? 0.9 : 1;
-    const vein = ((x + y) % 9 === 0 && rnd() < 0.5) ? 0.94 : 1;
-    return shadeHex('#ece6dc', edge * vein * (0.97 + rnd() * 0.05));
-  });
-}
-
-function paintEmeraldBlock(ctx: Ctx, x0: number, y0: number): void {
-  const rnd = mulberry32(6143);
-  tileFrom(ctx, x0, y0, (x, y) => {
-    if (x === 0 || y === 0) return '#7df0a6';
-    if (x === 15 || y === 15) return '#0f7a3c';
-    // a cut-gem lattice of diamond facets
-    const u = (x + y) % 8, v = (x - y + 16) % 8;
-    const k = u === 0 || v === 0 ? 0.72 : (u < 4) === (v < 4) ? 1.12 : 0.95;
-    return shadeHex('#2fc865', k * (0.95 + rnd() * 0.1));
-  });
-}
-
-function paintSmoothStone(ctx: Ctx, x0: number, y0: number): void {
-  const rnd = mulberry32(2203);
-  tileFrom(ctx, x0, y0, (x, y) => {
-    if (x === 0 || x === 15 || y === 0 || y === 15) return shadeHex('#8e8e8e', 0.92 + rnd() * 0.06);
-    return shadeHex('#a9a9a9', 0.96 + rnd() * 0.07);
-  });
-}
-
-Object.assign(TILE_PAINTERS, {
-  bookshelf: paintBookshelf,
-  hay_side: paintHaySide,
-  hay_top: paintHayTop,
-  coal_block: paintCoalBlock,
-  quartz_block: paintQuartzBlock,
-  emerald_block: paintEmeraldBlock,
-  smooth_stone: paintSmoothStone,
-});
+// --- paper + book sprites -------------------------------------------------------
 
 const PAPER_MAP = [
   '................',
@@ -3139,22 +2371,6 @@ Object.assign(PACK_MAP, {
 /** `col` scaled by k as an RGB triple (Px.set wants hex or RGB, not shadeHex's rgb() string). */
 const shadeRGB = (col: string, k: number): RGB => shade(hex(col), k).map((v) => Math.max(0, Math.min(255, v))) as RGB;
 
-/** Speckle moss over a tile (mossy cobble / stone bricks). */
-function mossOver(p: Px, seed: number, amount: number): Px {
-  const f = fbm(seed, [[4, 0.55], [8, 0.3], [16, 0.15]], 1.9);
-  const r = mulberry32(seed + 7);
-  const moss = pal(['#3c5a1e', '#4a6b24', '#58802c', '#679334', '#78a43e']);
-  for (let y = 0; y < 16; y++) {
-    for (let x = 0; x < 16; x++) {
-      const v = f(x, y) + (r() - 0.5) * 0.28 + (y / 15) * 0.12; // moss pools low
-      if (v < 1 - amount) continue;
-      const k = (v - (1 - amount)) / amount;
-      p.set(x, y, moss[clampI(k * moss.length + (r() - 0.5) * 1.4, moss.length)]);
-    }
-  }
-  return p;
-}
-
 /** Random-walk cracks: a dark fissure with a lit lip above it. */
 function cracksOver(p: Px, seed: number, n: number, dark: RGB, lip: RGB): Px {
   const r = mulberry32(seed);
@@ -3171,42 +2387,10 @@ function cracksOver(p: Px, seed: number, n: number, dark: RGB, lip: RGB): Px {
   return p;
 }
 
-const BRICK_R = pal(['#6e2c1e', '#7d3424', '#8c3c2a', '#994630', '#a55037', '#b05b40']);
-const PUMPKIN_R = pal(['#8e470a', '#a4560d', '#bb6710', '#cf7815', '#df8b1d', '#eca028']);
-const MELON_R = pal(['#3f6612', '#4d7a17', '#5b8c1c', '#6b9e22', '#7eb02a']);
-const ICE_R = pal(['#7fa8f0', '#8db3f3', '#9bbdf5', '#a9c7f7', '#b8d2fa', '#cadefc']);
 const IRON_DARK = pal(['#23262b', '#2f3338', '#3b4046', '#4a5058', '#5c636c', '#737b85']);
 
-function pumpkinSidePx(seed: number): Px {
-  const r = mulberry32(seed);
-  const n = tileNoise(seed + 1, 4, 8);
-  return new Px().fill((x, y) => {
-    const k = x & 3; // four ribs across the face, a groove between each
-    let i = k === 0 ? 0.6 : k === 1 ? 2.6 : k === 2 ? 3.6 : 2.2;
-    i += (n(x, y) - 0.5) * 1.4 + (r() - 0.5) * 0.6;
-    if (y === 0 || y === 15) i -= 1.2; // rounded top/bottom shade
-    else if (y === 1 || y === 14) i -= 0.5;
-    return PUMPKIN_R[clampI(i, PUMPKIN_R.length)];
-  });
-}
-
-function pumpkinTopPx(): Px {
-  const r = mulberry32(8811);
-  const p = new Px().fill((x, y) => {
-    const a = Math.atan2(y - 7.5, x - 7.5), d = Math.hypot(x - 7.5, y - 7.5);
-    const rib = ((a / (Math.PI * 2) + 1) * 8) % 1; // eight segments meeting at the stem
-    let i = 1.5 + Math.sin(rib * Math.PI) * 2.6 - d * 0.08 + (r() - 0.5) * 0.7;
-    if (rib < 0.12 || rib > 0.88) i -= 1.4;
-    return PUMPKIN_R[clampI(i, PUMPKIN_R.length)];
-  });
-  // woody stem in the middle
-  for (const [x, y, c] of [[7, 7, '#5b6b1c'], [8, 7, '#4a5816'], [7, 8, '#6f7f22'], [8, 8, '#3c4712'],
-    [6, 7, '#73481c'], [9, 8, '#73481c'], [7, 6, '#73481c'], [8, 9, '#5a3814']] as [number, number, string][]) p.set(x, y, c);
-  return p;
-}
-
 function jackFacePx(): Px {
-  const p = pumpkinSidePx(8812);
+  const p = pumpkinSidePx();
   const face = [
     '................', '................', '................', '....#......#....',
     '...###....###...', '..#####..#####..', '................', '.......##.......',
@@ -3230,46 +2414,6 @@ function jackFacePx(): Px {
   return p;
 }
 
-function melonSidePx(): Px {
-  const r = mulberry32(8813);
-  const wob = tileNoise(8814, 1, 4);
-  return new Px().fill((x, y) => {
-    const s = (x + Math.round((wob(0, y) - 0.5) * 3) + 16) % 5;
-    if (s === 0) return mixC(MELON_R[4], hex('#c9d964'), 0.55 + r() * 0.2);
-    if (s === 1) return MELON_R[3];
-    return MELON_R[clampI(1 + r() * 2.2, MELON_R.length)];
-  });
-}
-
-function melonTopPx(): Px {
-  const r = mulberry32(8815);
-  const p = new Px().fill((x, y) => {
-    const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
-    const ring = Math.floor(d) % 3 === 0;
-    return ring ? mixC(MELON_R[4], hex('#c9d964'), 0.4) : MELON_R[clampI(1 + r() * 2.4, MELON_R.length)];
-  });
-  p.set(7, 7, '#6b5a1c'); p.set(8, 8, '#4f4214'); p.set(8, 7, '#7d6a24'); p.set(7, 8, '#5a4b18');
-  return p;
-}
-
-/** Recolour the white wool tile to `col`, keeping its weave. */
-function dyedWool(ctx: Ctx, x0: number, y0: number, col: string): void {
-  const [tmp, tctx] = makeCanvas(16, 16);
-  TILE_PAINTERS.wool(tctx, 0, 0);
-  const img = tctx.getImageData(0, 0, 16, 16);
-  const d = img.data;
-  const [cr, cg, cb] = hex(col);
-  for (let i = 0; i < d.length; i += 4) {
-    const t = Math.max(0, Math.min(1, (d[i] / 255 - 0.79) / 0.18)); // weave brightness 0..1
-    const k = 0.78 + t * 0.36;
-    d[i] = Math.min(255, cr * k + t * 10);
-    d[i + 1] = Math.min(255, cg * k + t * 10);
-    d[i + 2] = Math.min(255, cb * k + t * 10);
-  }
-  tctx.putImageData(img, 0, 0);
-  ctx.drawImage(tmp, x0, y0);
-}
-
 /** Crossed-billboard plant from a pixel map (transparent background). */
 function plantTile(rows: string[], colors: Record<string, string>): (c: Ctx, x: number, y: number) => void {
   return (c, x, y) => { c.clearRect(x, y, 16, 16); pixmap(c, x, y, rows, colors); };
@@ -3285,20 +2429,10 @@ function campLogPx(): Px {
 }
 
 const DECOR_TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => void> = {
-  bricks: (c, x, y) => bricksPx(BRICK_R, hex('#a9a095'), 8, 4, 8801, 1.14, 0.84).put(c, x, y),
-  clay: (c, x, y) => {
-    const ramp = pal(['#8b91a0', '#939aa8', '#9aa1ae', '#a1a7b4', '#a8aeba', '#afb5c1']);
-    const p = rampFill(new Px(), ramp, fbm(8802, [[4, 0.5], [8, 0.3], [16, 0.2]], 1.3), 8803, 0.3);
-    const r = mulberry32(8804);
-    for (let i = 0; i < 6; i++) { const px = (r() * 16) | 0, py = (r() * 16) | 0; p.set(px, py, ramp[0]); p.set(px, py - 1, ramp[5]); }
-    p.put(c, x, y);
-  },
-  mossy_cobble: (c, x, y) => mossOver(cobblePx(8805), 8806, 0.42).put(c, x, y),
-  mossy_stone_bricks: (c, x, y) => mossOver(bricksPx(STONE_R, hex('#4a4a4a'), 16, 8, 122, 1.14, 0.84), 8807, 0.36).put(c, x, y),
-  cracked_stone_bricks: (c, x, y) => cracksOver(bricksPx(STONE_R, hex('#4a4a4a'), 16, 8, 122, 1.14, 0.84), 8808, 4,
-    hex('#3a3a3a'), hex('#9c9c9c')).put(c, x, y),
+  cracked_stone_bricks: (c, x, y) => cracksOver(stoneBricksPx(), 8808, 4,
+    hex('#34363d'), hex('#a6a49c')).put(c, x, y),
   chiseled_stone_bricks: (c, x, y) => {
-    const p = stonePx(8809);
+    const p = stonePx();
     for (let i = 0; i < 16; i++) {
       p.set(i, 0, STONE_R[6]); p.set(0, i, STONE_R[6]); p.set(i, 15, '#4a4a4a'); p.set(15, i, '#4a4a4a');
       p.set(i, 1, STONE_R[5]); p.set(1, i, STONE_R[5]); p.set(i, 14, STONE_R[1]); p.set(14, i, STONE_R[1]);
@@ -3313,30 +2447,7 @@ const DECOR_TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => vo
     }
     p.put(c, x, y);
   },
-  ice: (c, x, y) => {
-    const f = fbm(8830, [[2, 0.5, 4], [8, 0.3], [16, 0.2]], 0.7);
-    const p = rampFill(new Px(), ICE_R, f, 8831, 0.12);
-    // two soft diagonal glints, lit on their upper edge
-    for (let i = 0; i < 5; i++) { p.set(2 + i, 11 - i, ICE_R[4]); p.set(2 + i, 10 - i, ICE_R[5]); }
-    for (let i = 0; i < 3; i++) { p.set(10 + i, 6 - i, ICE_R[4]); p.set(11 + i, 6 - i, ICE_R[5]); }
-    p.put(c, x, y);
-  },
-  packed_ice: (c, x, y) => {
-    const ramp = pal(['#7c9fe0', '#86a8e6', '#90b1eb', '#9abaef', '#a4c2f2']);
-    const p = rampFill(new Px(), ramp, fbm(8833, [[8, 0.5], [16, 0.5]], 1.1), 8834, 0.5);
-    const r = mulberry32(8835);
-    for (let i = 0; i < 9; i++) p.set((r() * 16) | 0, (r() * 16) | 0, '#c4d8f8');
-    p.put(c, x, y);
-  },
-  terracotta: (c, x, y) => {
-    const ramp = pal(['#8a4a31', '#935036', '#99563a', '#9f5c3f', '#a66343']);
-    rampFill(new Px(), ramp, fbm(8836, [[4, 0.5], [16, 0.5]], 1.1), 8837, 0.4).put(c, x, y);
-  },
-  pumpkin_side: (c, x, y) => pumpkinSidePx(8810).put(c, x, y),
-  pumpkin_top: (c, x, y) => pumpkinTopPx().put(c, x, y),
   jack_o_lantern: (c, x, y) => jackFacePx().put(c, x, y),
-  melon_side: (c, x, y) => melonSidePx().put(c, x, y),
-  melon_top: (c, x, y) => melonTopPx().put(c, x, y),
   pumpkin_stem: plantTile([
     '................', '................', '................', '........ll......',
     '.......lGGl.....', '......lGg..l....', '.......G..G.....', '.......G...Gg...',
@@ -3404,49 +2515,6 @@ const DECOR_TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => vo
   }).put(c, x, y),
   glass_pane_top: (c, x, y) => new Px().fill((xx, yy) =>
     (xx === 7 || xx === 8 || yy === 7 || yy === 8) ? (xx === 7 || yy === 7 ? '#e8f4f8' : '#bcd8e0') : '#a7c9d4').put(c, x, y),
-  smooth_stone_slab_side: (c, x, y) => {
-    const r = mulberry32(8840);
-    new Px().fill((xx, yy) => {
-      const h = yy & 7; // two stacked half-height plates
-      if (h === 0) return shadeRGB('#b8b8b8', 0.98 + r() * 0.04);
-      if (h === 7) return shadeRGB('#7c7c7c', 0.96 + r() * 0.06);
-      if (xx === 0) return shadeRGB('#b0b0b0', 1);
-      if (xx === 15) return shadeRGB('#8a8a8a', 1);
-      return shadeRGB('#a4a4a4', 0.96 + r() * 0.07);
-    }).put(c, x, y);
-  },
-  anvil: (c, x, y) => {
-    const f = fbm(8841, [[4, 0.5], [8, 0.5]], 1.2);
-    const p = rampFill(new Px(), IRON_DARK.slice(1), f, 8842, 0.35);
-    for (let i = 0; i < 16; i++) { p.set(i, 0, IRON_DARK[5]); p.set(i, 15, IRON_DARK[0]); }
-    p.put(c, x, y);
-  },
-  anvil_top: (c, x, y) => {
-    const f = fbm(8843, [[8, 0.5], [16, 0.5]], 1.1);
-    const p = rampFill(new Px(), IRON_DARK.slice(2), f, 8844, 0.3);
-    for (let yy = 4; yy <= 11; yy++) for (let xx = 2; xx <= 13; xx++) p.set(xx, yy, yy === 4 ? IRON_DARK[1] : yy === 11 ? IRON_DARK[5] : IRON_DARK[3]);
-    p.put(c, x, y);
-  },
-  enchanting_table_top: (c, x, y) => {
-    const p = new Px().fill((xx, yy) => ((xx + yy) & 1 ? '#a32b2b' : '#b53434'));
-    for (let i = 0; i < 16; i++) {
-      p.set(i, 0, '#6e1a1a'); p.set(0, i, '#6e1a1a'); p.set(i, 15, '#4d1010'); p.set(15, i, '#4d1010');
-    }
-    for (const [cx, cy] of [[2, 2], [13, 2], [2, 13], [13, 13]]) { // diamond corners
-      p.set(cx, cy, '#6ef3e0'); p.set(cx + 1, cy, '#2ec0b0'); p.set(cx, cy + 1, '#2ec0b0'); p.set(cx - 1, cy, '#b8fff4'); p.set(cx, cy - 1, '#b8fff4');
-    }
-    for (let i = 5; i <= 10; i++) { p.set(i, 5, '#d8b24a'); p.set(i, 10, '#a8842a'); p.set(5, i, '#d8b24a'); p.set(10, i, '#a8842a'); }
-    p.put(c, x, y);
-  },
-  enchanting_table_side: (c, x, y) => {
-    const ob = pal(['#0c0913', '#141020', '#1c162a', '#241d36', '#2f2544']);
-    const p = rampFill(new Px(), ob, fbm(8845, [[4, 0.5], [8, 0.5]], 1.8), 8846, 0.25);
-    // the red cloth drapes over the top quarter, with a gold hem
-    for (let yy = 4; yy <= 7; yy++) for (let xx = 0; xx < 16; xx++) p.set(xx, yy, yy === 7 ? '#d8b24a' : (xx + yy) & 1 ? '#a32b2b' : '#b53434');
-    for (const xx of [1, 5, 10, 14]) { p.set(xx, 8, '#8a2020'); p.set(xx, 9, '#6e1a1a'); }
-    p.set(3, 12, '#6ef3e0'); p.set(12, 12, '#6ef3e0'); p.set(4, 12, '#2ec0b0'); p.set(13, 12, '#2ec0b0');
-    p.put(c, x, y);
-  },
   ench_book: (c, x, y) => new Px().fill((xx, yy) => {
     if (xx === 7 || xx === 8) return '#5a1a10';
     const edge = xx === 0 || xx === 15 || yy === 0 || yy === 15;
@@ -3474,13 +2542,6 @@ const DECOR_TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => vo
   campfire_log: (c, x, y) => campLogPx().put(c, x, y),
   campfire_log_end: (c, x, y) => ringsPx(pal(['#2e2012', '#3d2b18', '#4b361e', '#5a4326']),
     pal(['#6a4a26', '#8a6436', '#9c7442', '#a8804c']), 8822).put(c, x, y),
-  campfire_ash: (c, x, y) => {
-    const r = mulberry32(8823);
-    new Px().fill(() => {
-      const v = r();
-      return v < 0.12 ? '#ff8a1e' : v < 0.2 ? '#c24a12' : v < 0.55 ? '#3a3533' : '#57504c';
-    }).put(c, x, y);
-  },
   cake_top: (c, x, y) => {
     const r = mulberry32(8850);
     const p = new Px().fill(() => (r() < 0.2 ? '#e9e3de' : '#f7f3ef'));
@@ -3529,23 +2590,9 @@ const DECOR_TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => vo
     return rim ? ((xx + yy) & 1 ? '#946a38' : '#886031') : '#2a1c0c';
   }).put(c, x, y),
   composter_bottom: (c, x, y) => planksPx(pal(['#6b4a24', '#7a552a', '#886031', '#946a38', '#a0743f', '#aa7e46']), hex('#4c3418'), 8855).put(c, x, y),
-  compost: (c, x, y) => {
-    const r = mulberry32(8856);
-    new Px().fill(() => {
-      const v = r();
-      return v < 0.15 ? '#6a8a2a' : v < 0.3 ? '#4f6a1e' : v < 0.65 ? '#4a3420' : '#5c4228';
-    }).put(c, x, y);
-  },
-  compost_ready: (c, x, y) => {
-    const r = mulberry32(8857);
-    new Px().fill(() => {
-      const v = r();
-      return v < 0.28 ? '#ecebe4' : v < 0.4 ? '#c8c6bc' : v < 0.7 ? '#4a3420' : '#5c4228';
-    }).put(c, x, y);
-  },
 };
 for (const [, , stem, , col] of WOOL_COLORS) {
-  DECOR_TILE_PAINTERS[`${stem}_wool`] = (c, x, y) => dyedWool(c, x, y, col);
+  DECOR_TILE_PAINTERS[`${stem}_wool`] = (c, x, y) => dyedWoolPx(col).put(c, x, y);
 }
 Object.assign(TILE_PAINTERS, DECOR_TILE_PAINTERS);
 
@@ -3948,228 +2995,6 @@ Object.assign(ORB_OCCUPANTS, {
 // blue soul fire (fire burning on soul sand/soil, picked by the mesher).
 // =============================================================================
 
-/** Plain netherrack, painted exactly like its own tile so nylium sides and
- *  the nether ores sit flush against it. */
-function netherrackPx(): Px {
-  const f = fbm(7002, [[4, 0.4], [8, 0.35], [16, 0.25]], 2.0);
-  const p = rampFill(new Px(), NETHERRACK_R, f, 7003, 0.35);
-  const r = mulberry32(7004);
-  for (let i = 0; i < 6; i++) {
-    let cx = (r() * 16) | 0, cy = (r() * 16) | 0;
-    for (let k = 0; k < 4; k++) {
-      p.set(cx, cy, '#2c0909');
-      p.set(cx, cy - 1, NETHERRACK_R[6]);
-      cx += 1; if (r() < 0.4) cy += r() < 0.5 ? 1 : -1;
-    }
-  }
-  return p;
-}
-
-/** Nylium top: a dense fungal moss with bright hyphae tips over dark roots. */
-function nyliumTopPx(ramp: RGB[], tip: RGB, seed: number): Px {
-  const f = fbm(seed, [[4, 0.3], [8, 0.4], [16, 0.3]], 1.9);
-  const p = rampFill(new Px(), ramp, f, seed + 1, 0.55);
-  const r = mulberry32(seed + 2);
-  for (let i = 0; i < 12; i++) {
-    const x = (r() * 16) | 0, y = (r() * 16) | 0;
-    p.set(x, y, tip);
-    p.set(x, y + 1, ramp[0]);
-    if (r() < 0.4) p.set(x + 1, y, ramp[ramp.length - 1]);
-  }
-  return p;
-}
-
-/** Nylium side: netherrack under a ragged moss lip with a few hanging strands. */
-function nyliumSidePx(ramp: RGB[], seed: number): Px {
-  const p = netherrackPx();
-  const r = mulberry32(seed);
-  const wave = tileNoise(seed + 3, 4, 1);
-  const f = fbm(seed + 5, [[8, 0.5], [16, 0.5]], 1.6);
-  for (let x = 0; x < 16; x++) {
-    let d = 3 + Math.round(wave(x, 0) * 2 - 0.4);
-    if (r() < 0.22) d += 1;
-    if (r() < 0.1) d += 2 + ((r() * 3) | 0); // a hyphae strand creeping down
-    for (let y = 0; y < d; y++) {
-      const idx = clampI((f(x, y) + (r() - 0.5) * 0.5) * ramp.length, ramp.length);
-      p.set(x, y, y === d - 1 ? shade(ramp[0], 0.8) : ramp[idx]);
-    }
-    p.mul(x, d, 0.72); // soft shadow under the lip
-  }
-  return p;
-}
-
-/** Fungus stem side: furrowed bark shot through with glowing hyphae veins. */
-function stemSidePx(ramp: RGB[], glow: RGB[], seed: number): Px {
-  const p = barkPx(ramp, seed);
-  const r = mulberry32(seed + 9);
-  for (let i = 0; i < 8; i++) {
-    const x = (r() * 16) | 0, y0 = (r() * 16) | 0, len = 2 + ((r() * 4) | 0);
-    for (let k = 0; k < len; k++) p.set(x, y0 + k, glow[k === 0 || k === len - 1 ? 0 : 1]);
-  }
-  for (let i = 0; i < 5; i++) p.set((r() * 16) | 0, (r() * 16) | 0, glow[2]);
-  return p;
-}
-
-/** Wart block: lumpy fungal flesh, each knot lit on top and shaded below. */
-function wartPx(ramp: RGB[], seed: number): Px {
-  const n = 15;
-  const v = voronoi(seed, n, 1);
-  const r = mulberry32(seed + 1);
-  const tone = Array.from({ length: n }, () => 1.5 + r() * (ramp.length - 3));
-  const f = fbm(seed + 2, [[8, 0.5], [16, 0.5]], 1.5);
-  const p = new Px().fill((x, y) => ramp[clampI(tone[cellAt(v, x, y)] + (f(x, y) - 0.5) * 2 + (r() - 0.5) * 0.9, ramp.length)]);
-  bevelRegions(p, v, 1.18, 0.74, null);
-  // a few dark pores
-  for (let i = 0; i < 6; i++) p.set((r() * 16) | 0, (r() * 16) | 0, shade(ramp[0], 0.8));
-  return p;
-}
-
-/** Shroomlight: glowing orange globules with white-hot cores in dark seams. */
-function shroomlightPx(): Px {
-  const ramp = pal(['#a2400f', '#c4561a', '#df7224', '#f08f31', '#f8ac42', '#fcc85c', '#ffe188', '#fff3c4']);
-  const n = 11;
-  const v = voronoi(8710, n, 1);
-  // per-cell centroids (wrap-aware) so each globule brightens toward its core
-  const sx = new Float32Array(n), sy = new Float32Array(n), cnt = new Float32Array(n);
-  const ax = new Float32Array(n), ay = new Float32Array(n);
-  for (let y = 0; y < 16; y++) {
-    for (let x = 0; x < 16; x++) {
-      const k = cellAt(v, x, y);
-      if (!cnt[k]) { ax[k] = x; ay[k] = y; }
-      let dx = x - ax[k], dy = y - ay[k];
-      if (dx > 8) dx -= 16; if (dx < -8) dx += 16; if (dy > 8) dy -= 16; if (dy < -8) dy += 16;
-      sx[k] += dx; sy[k] += dy; cnt[k]++;
-    }
-  }
-  const r = mulberry32(8711);
-  const p = new Px().fill((x, y) => {
-    const k = cellAt(v, x, y);
-    let dx = x - (ax[k] + sx[k] / cnt[k]), dy = y - (ay[k] + sy[k] / cnt[k]);
-    dx = ((dx % 16) + 24) % 16 - 8; dy = ((dy % 16) + 24) % 16 - 8;
-    const rad = Math.sqrt(cnt[k] / Math.PI) + 0.5;
-    const t = 1 - Math.min(1, Math.hypot(dx, dy) / rad);
-    return ramp[clampI(1.5 + t * 6 + (r() - 0.5) * 1.1, ramp.length)];
-  });
-  bevelRegions(p, v, 1.05, 0.82, hex('#7a2c0c'), false);
-  return p;
-}
-
-const BASALT_R = pal(['#2a2a2f', '#333338', '#3c3c42', '#46464c', '#515157', '#5c5c63', '#6a6a71']);
-
-/** Basalt side: tall columnar striations with dark grooves and lit ridges. */
-function basaltSidePx(): Px {
-  const r = mulberry32(8601);
-  const colTone = Array.from({ length: 16 }, () => r());
-  const f = fbm(8602, [[8, 0.6, 2], [16, 0.4, 4]], 1.8);
-  const p = new Px().fill((x, y) =>
-    BASALT_R[clampI((colTone[x] * 0.5 + f(x, y) * 0.6) * BASALT_R.length + (r() - 0.5) * 0.7, BASALT_R.length)]);
-  for (const gx of [1, 5, 8, 12, 14]) {
-    for (let y = 0; y < 16; y++) {
-      if (r() < 0.88) p.set(gx, y, BASALT_R[0]);
-      if (r() < 0.55) p.set(gx + 1, y, BASALT_R[5]);
-    }
-  }
-  // the odd horizontal crack across a column
-  for (let i = 0; i < 4; i++) {
-    const x = (r() * 16) | 0, y = (r() * 16) | 0;
-    p.set(x, y, BASALT_R[0]); p.set(x + 1, y, BASALT_R[0]); p.set(x, y - 1, BASALT_R[6]);
-  }
-  return p;
-}
-
-/** Basalt top: the column's cut end, a rounded swirl of grey growth rings. */
-function basaltTopPx(): Px {
-  return ringsPx(BASALT_R, pal(['#35353b', '#4a4a51', '#57575e', '#66666d']), 8603);
-}
-
-const BLACKSTONE_R = pal(['#131016', '#1a171e', '#211d26', '#28232e', '#302a37', '#393241', '#443c4d']);
-
-/** Blackstone: near-black volcanic rock with faint violet grain and flecks. */
-function blackstonePx(): Px {
-  const f = fbm(8620, [[4, 0.25], [8, 0.45], [16, 0.3]], 2.0);
-  const p = rampFill(new Px(), BLACKSTONE_R, f, 8621, 0.3);
-  const r = mulberry32(8622);
-  for (let i = 0; i < 8; i++) {
-    const x = (r() * 16) | 0, y = (r() * 16) | 0, len = 2 + ((r() * 3) | 0);
-    for (let k = 0; k < len; k++) {
-      p.set(x + k, y, BLACKSTONE_R[0]);
-      if (r() < 0.6) p.set(x + k, y - 1, BLACKSTONE_R[5]);
-    }
-  }
-  for (let i = 0; i < 5; i++) p.set((r() * 16) | 0, (r() * 16) | 0, '#5a5068');
-  return p;
-}
-
-/** Blackstone top: the same rock split into chunky bevelled slabs. */
-function blackstoneTopPx(): Px {
-  const v = voronoi(8630, 7, 1);
-  const r = mulberry32(8631);
-  const base = Array.from({ length: 7 }, () => 1.5 + r() * 3.5);
-  const f = fbm(8632, [[8, 0.5], [16, 0.5]], 1.4);
-  const p = new Px().fill((x, y) => BLACKSTONE_R[clampI(base[cellAt(v, x, y)] + (f(x, y) - 0.5) * 2 + (r() - 0.5) * 0.8, BLACKSTONE_R.length)]);
-  bevelRegions(p, v, 1.25, 0.75, hex('#0c0a0e'), false);
-  return p;
-}
-
-/** Soul soil: dark packed ash-brown earth, pale grains, no faces. */
-function soulSoilPx(): Px {
-  const ramp = pal(['#2c2018', '#35271d', '#3f2e23', '#483629', '#523e30', '#5c4737', '#685141']);
-  const f = fbm(8640, [[4, 0.4], [8, 0.35], [16, 0.25]], 1.9);
-  const p = rampFill(new Px(), ramp, f, 8641, 0.4);
-  const r = mulberry32(8642);
-  for (let i = 0; i < 8; i++) {
-    const x = (r() * 16) | 0, y = (r() * 16) | 0;
-    p.set(x, y, '#7a6552'); p.set(x, y + 1, ramp[0]);
-  }
-  // shallow dark hollows
-  for (let i = 0; i < 3; i++) {
-    const x = (r() * 16) | 0, y = (r() * 16) | 0;
-    p.set(x, y, '#1f1610'); p.set(x + 1, y, '#241a13'); p.set(x, y - 1, ramp[5]);
-  }
-  return p;
-}
-
-/** Nether gold ore: netherrack studded with bright gold nuggets. */
-function netherGoldOrePx(): Px {
-  const p = netherrackPx();
-  const hi = hex('#fff39a'), mid = hex('#f6c936'), lo = hex('#b8801a');
-  const spots: [number, number, string[]][] = [
-    [2, 2, ['##']], [7, 1, ['#', '#']], [12, 3, ['##', '.#']], [4, 6, ['#']], [9, 7, ['##']],
-    [1, 10, ['#.', '##']], [13, 9, ['#']], [6, 12, ['##']], [11, 13, ['#', '#']], [3, 14, ['#']],
-  ];
-  for (const [x, y, s] of spots) oreBlob(p, x, y, s, hi, mid, lo, 0.7);
-  return p;
-}
-
-const DEBRIS_R = pal(['#2f1f1a', '#3b2721', '#48302a', '#553a32', '#62443b', '#6f4f45', '#7d5b51']);
-
-/** Ancient debris side: scorched brown slag in wavy compressed layers. */
-function debrisSidePx(): Px {
-  const wave = tileNoise(8650, 4, 2);
-  const f = fbm(8651, [[8, 0.5], [16, 0.5]], 1.5);
-  const r = mulberry32(8652);
-  const p = new Px().fill((x, y) => {
-    const band = (y + wave(x, y) * 5) % 4;
-    const t = band < 0.9 ? 0.5 : band < 1.6 ? 5.5 : 2.5 + f(x, y) * 2.5;
-    return DEBRIS_R[clampI(t + (r() - 0.5) * 1.2, DEBRIS_R.length)];
-  });
-  for (let i = 0; i < 6; i++) p.set((r() * 16) | 0, (r() * 16) | 0, '#8f6e62');
-  return p;
-}
-
-/** Ancient debris top: tight concentric swirls around a bright core. */
-function debrisTopPx(): Px {
-  const n = tileNoise(8660, 4);
-  const r = mulberry32(8661);
-  return new Px().fill((x, y) => {
-    const dx = x - 7.5, dy = y - 7.5;
-    const d = Math.max(Math.abs(dx), Math.abs(dy)) * 0.55 + Math.hypot(dx, dy) * 0.45 + (n(x, y) - 0.5) * 1.3;
-    const ring = d % 2.4;
-    const t = ring < 0.8 ? 0.6 : 3 + (1 - d / 11) * 3;
-    return DEBRIS_R[clampI(t + (r() - 0.5) * 1.1, DEBRIS_R.length)];
-  });
-}
-
 /** Crossed-plant tuft of curling stalks (crimson/warped roots). */
 function rootsPx(cols: string[], seed: number, bulbs: boolean): Px {
   const p = new Px();
@@ -4246,31 +3071,7 @@ function paintSoulFire(ctx: Ctx, x0: number, y0: number): void {
   }
 }
 
-const CRIMSON_NYLIUM_R = pal(['#560909', '#6b0e0e', '#801414', '#941b1a', '#a82422', '#b92f2b']);
-const WARPED_NYLIUM_R = pal(['#0d4540', '#12554e', '#17655b', '#1c7568', '#238576', '#2c9583']);
-const CRIMSON_BARK_R = pal(['#3a0f20', '#4a1529', '#5a1c33', '#6a233d', '#7a2b47', '#8b3552']);
-const WARPED_BARK_R = pal(['#241b33', '#2c2240', '#342a4b', '#3c3257', '#453b63', '#50466f']);
-
 const NETHER_TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => void> = {
-  crimson_nylium_top: (c, x, y) => nyliumTopPx(CRIMSON_NYLIUM_R, hex('#dd4436'), 8501).put(c, x, y),
-  crimson_nylium_side: (c, x, y) => nyliumSidePx(CRIMSON_NYLIUM_R, 8502).put(c, x, y),
-  warped_nylium_top: (c, x, y) => nyliumTopPx(WARPED_NYLIUM_R, hex('#4fd1b8'), 8503).put(c, x, y),
-  warped_nylium_side: (c, x, y) => nyliumSidePx(WARPED_NYLIUM_R, 8504).put(c, x, y),
-  crimson_stem_side: (c, x, y) => stemSidePx(CRIMSON_BARK_R, pal(['#b3263f', '#d8364f', '#ff6a7a']), 8510).put(c, x, y),
-  crimson_stem_top: (c, x, y) => ringsPx(CRIMSON_BARK_R, pal(['#5c2238', '#7e3350', '#91405f', '#a8526f']), 8511).put(c, x, y),
-  warped_stem_side: (c, x, y) => stemSidePx(WARPED_BARK_R, pal(['#1f8c83', '#2fb3a5', '#6ff0da']), 8512).put(c, x, y),
-  warped_stem_top: (c, x, y) => ringsPx(WARPED_BARK_R, pal(['#1a5552', '#287470', '#318a84', '#43a39a']), 8513).put(c, x, y),
-  nether_wart_block: (c, x, y) => wartPx(pal(['#470405', '#5c0807', '#710c0b', '#861211', '#9a1a17', '#ae241f', '#c03129']), 8520).put(c, x, y),
-  warped_wart_block: (c, x, y) => wartPx(pal(['#063d3a', '#0a514c', '#0f655f', '#147972', '#1b8c83', '#239e93', '#31b0a2']), 8521).put(c, x, y),
-  shroomlight: (c, x, y) => shroomlightPx().put(c, x, y),
-  basalt_side: (c, x, y) => basaltSidePx().put(c, x, y),
-  basalt_top: (c, x, y) => basaltTopPx().put(c, x, y),
-  blackstone: (c, x, y) => blackstonePx().put(c, x, y),
-  blackstone_top: (c, x, y) => blackstoneTopPx().put(c, x, y),
-  soul_soil: (c, x, y) => soulSoilPx().put(c, x, y),
-  nether_gold_ore: (c, x, y) => netherGoldOrePx().put(c, x, y),
-  ancient_debris_side: (c, x, y) => debrisSidePx().put(c, x, y),
-  ancient_debris_top: (c, x, y) => debrisTopPx().put(c, x, y),
   crimson_roots: (c, x, y) => rootsPx(CRIMSON_ROOT_C, 8680, false).put(c, x, y),
   warped_roots: (c, x, y) => rootsPx(WARPED_ROOT_C, 8681, true).put(c, x, y),
   weeping_vines: (c, x, y) => vinePx(WEEPING_C, 8682, true, -1).put(c, x, y),
@@ -4278,9 +3079,6 @@ const NETHER_TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => v
   twisting_vines: (c, x, y) => vinePx(TWISTING_C, 8683, false, -1).put(c, x, y),
   twisting_vines_tip: (c, x, y) => vinePx(TWISTING_C, 8683, false, 9).put(c, x, y),
   soul_fire: paintSoulFire,
-  // Nether-wood planks: the oak board layout in the stems' magenta / teal
-  crimson_planks: (c, x, y) => planksPx(pal(['#4f2438', '#5e2b43', '#6a344b', '#763b55', '#82425e', '#8f4b69']), hex('#3a1929'), 8690).put(c, x, y),
-  warped_planks: (c, x, y) => planksPx(pal(['#1d4b48', '#235a55', '#2a6962', '#30776f', '#39877d', '#43978b']), hex('#153835'), 8691).put(c, x, y),
 };
 Object.assign(TILE_PAINTERS, NETHER_TILE_PAINTERS);
 Object.assign(PACK_MAP, {
@@ -4326,11 +3124,11 @@ for (const stem of ['crimson', 'warped']) {
 interface NetherWood { ramp: RGB[]; seam: RGB; frame: string; lit: string; dark: string; vein: string; seed: number }
 const NETHER_WOOD: Record<'crimson' | 'warped', NetherWood> = {
   crimson: {
-    ramp: pal(['#4f2438', '#5e2b43', '#6a344b', '#763b55', '#82425e', '#8f4b69']), seam: hex('#3a1929'),
+    ramp: CRIMSON_R, seam: CRIMSON_SEAM,
     frame: '#3a1929', lit: '#a45a7c', dark: '#2a0f1c', vein: '#c0527e', seed: 8692,
   },
   warped: {
-    ramp: pal(['#1d4b48', '#235a55', '#2a6962', '#30776f', '#39877d', '#43978b']), seam: hex('#153835'),
+    ramp: WARPED_R, seam: WARPED_SEAM,
     frame: '#153835', lit: '#58ad9f', dark: '#0c2422', vein: '#3fd0b4', seed: 8694,
   },
 };
@@ -4491,8 +3289,7 @@ function redstoneTorchTile(lit: boolean): (c: Ctx, x: number, y: number) => void
 }
 
 function repeaterTopPx(lit: boolean): Px {
-  const p = new Px().fill((xx, yy) => ((xx * 7 + yy * 13) % 11 === 0 ? '#9c9c9c' : (xx + yy) % 5 === 0 ? '#b2b2b2' : '#a8a8a8'));
-  for (let i = 0; i < 16; i++) { p.set(i, 0, '#c4c4c4'); p.set(0, i, '#c4c4c4'); p.set(i, 15, '#7c7c7c'); p.set(15, i, '#7c7c7c'); }
+  const p = casingPx(true);
   const line = lit ? ['#ff3a20', '#ff8060'] : ['#6a1a12', '#8a2a1e'];
   for (let j = 2; j <= 13; j++) { p.set(7, j, line[0]); p.set(8, j, line[j % 3 === 0 ? 1 : 0]); }
   // arrowhead at the output (top) edge
@@ -4503,8 +3300,6 @@ function repeaterTopPx(lit: boolean): Px {
 Object.assign(TILE_PAINTERS, {
   redstone_torch: redstoneTorchTile(true),
   redstone_torch_off: redstoneTorchTile(false),
-  redstone_block: (c: Ctx, x: number, y: number) =>
-    metalPx(pal(['#4e0804', '#6c0e08', '#8e140c', '#b01c10', '#cc2616', '#e8442c', '#ff7a5c']), 7401).put(c, x, y),
   repeater: (c: Ctx, x: number, y: number) => repeaterTopPx(false).put(c, x, y),
   repeater_on: (c: Ctx, x: number, y: number) => repeaterTopPx(true).put(c, x, y),
   note_block: (c: Ctx, x: number, y: number) => {
@@ -4536,11 +3331,9 @@ Object.assign(PACK_MAP, {
 
 // Comparator top (dust arrow + three torch sockets), observer faces, daylight
 // detector (quartz-framed glass cells; the inverted one is night blue).
-const STONE_GREY = (xx: number, yy: number): string => ((xx * 7 + yy * 13) % 11 === 0 ? '#9c9c9c' : (xx + yy) % 5 === 0 ? '#b2b2b2' : '#a8a8a8');
 
 function comparatorTopPx(lit: boolean): Px {
-  const p = new Px().fill(STONE_GREY);
-  for (let i = 0; i < 16; i++) { p.set(i, 0, '#c4c4c4'); p.set(0, i, '#c4c4c4'); p.set(i, 15, '#7c7c7c'); p.set(15, i, '#7c7c7c'); }
+  const p = casingPx(true);
   const line = lit ? ['#ff3a20', '#ff8060'] : ['#6a1a12', '#8a2a1e'];
   // dust from the two rear sockets meeting at the front one, and the arrow tip
   for (let j = 5; j <= 12; j++) p.set(7, j, line[0]);
@@ -4552,10 +3345,7 @@ function comparatorTopPx(lit: boolean): Px {
 }
 
 function observerPx(face: 'front' | 'back' | 'back_on' | 'top' | 'side'): Px {
-  const dark = ['#3a3a3a', '#444444', '#4e4e4e', '#585858'];
-  const r = mulberry32(face === 'front' ? 7501 : face === 'top' ? 7502 : 7503);
-  const p = new Px().fill(() => dark[(r() * 4) | 0]); // rough cobbled casing
-  for (let i = 0; i < 16; i++) { p.set(i, 0, '#6a6a6a'); p.set(0, i, '#6a6a6a'); p.set(i, 15, '#2a2a2a'); p.set(15, i, '#2a2a2a'); }
+  const p = casingPx(false);
   if (face === 'front') {
     // a grim little face: two slit eyes and a grille mouth
     for (let i = 3; i <= 12; i++) { p.set(i, 4, '#1a1a1a'); p.set(i, 11, '#1a1a1a'); }
@@ -4702,7 +3492,6 @@ Object.assign(PACK_MAP, {
 // the portal compass. Self-contained: reads only the shared pixel toolkit.
 // =============================================================================
 
-const NETHERITE_R = pal(['#1e1b1f', '#2a262b', '#353036', '#403a41', '#4d464d', '#5c545c', '#6d656e']);
 const NETHERITEC: ToolMat = { L: '#7a717c', M: '#4d464d', m: '#352f35', d: '#221e22', ...HANDLE };
 const NETHERITEAC = { O: '#141114', L: '#7a717c', M: '#4d464d', m: '#302b30' };
 const CRYING_R = pal(['#0b0712', '#120b1d', '#190f28', '#211535', '#2c1c46', '#3a2658']);
@@ -4721,16 +3510,6 @@ function cryingPx(seed: number): Px {
 }
 
 Object.assign(TILE_PAINTERS, {
-  netherite_block: (c: Ctx, x: number, y: number) => {
-    // dark bevelled plates with faint smelted streaks, like a block of ingots
-    const p = metalPx(NETHERITE_R, 9101);
-    const r = mulberry32(9102);
-    for (let i = 0; i < 5; i++) {
-      const sx = 2 + ((r() * 11) | 0), sy = 2 + ((r() * 11) | 0);
-      p.set(sx, sy, '#6d656e'); p.set(sx + 1, sy, '#5c545c'); p.set(sx, sy + 1, '#2a262b');
-    }
-    p.put(c, x, y);
-  },
   soul_torch: (c: Ctx, x: number, y: number) => {
     // same stick as the torch (the mesher crops columns 7-8), cold blue flame
     c.clearRect(x, y, 16, 16);
@@ -4808,12 +3587,6 @@ Object.assign(ITEM_PAINTERS, {
     '..MMdMMMMMMm....', '..hMMMMMdMmm....', '...mMMMMMmm.....', '....mmmmm.......',
     '................', '................', '................', '................',
   ], { h: '#6d656e', L: '#8a7f86', M: '#5a4a45', d: '#3a2c28', m: '#2e2320' }), 0.4).put(c, 0, 0),
-  netherite_ingot: (c: Ctx) => pixmap(c, 0, 0, [
-    '................', '................', '................', '................',
-    '................', '....OOOOOOO.....', '...OLLLLLLMO....', '..OLLMMMMMMMO...',
-    '..OLMMMMMMMmO...', '.OMMMMMMMmmO....', '.OMmmmmmmmmO....', '..OOOOOOOOO.....',
-    '................', '................', '................', '................',
-  ], { O: '#121012', M: '#4d464d', m: '#302b30', L: '#7a717c' }),
   netherite_pickaxe: (c: Ctx) => pickaxePx(NETHERITEC).put(c, 0, 0),
   netherite_axe: (c: Ctx) => axePx(NETHERITEC).put(c, 0, 0),
   netherite_shovel: (c: Ctx) => shovelPx(NETHERITEC).put(c, 0, 0),
@@ -4841,10 +3614,13 @@ Object.assign(ITEM_PAINTERS, {
 // helpers of this file, handed over as a kit.
 // =============================================================================
 const KIT = {
-  Px, pal, hex, shade, mixC, clampI, fbm, tileNoise, voronoi, cellAt, bevelRegions, rampFill, oreBlob, stonePx, sandPx, lipSidePx,
-  planksPx, barkPx, ringsPx, leavesPx, bricksPx, metalPx, woodDoorPx, spritePx, outlinePx, pixmap, bottlePx,
-  pickaxePx, axePx, shovelPx, swordPx, HANDLE, HELMET_MAP, CHEST_MAP, LEGS_MAP, BOOTS_MAP,
+  Px, pal, hex, shade, mixC, clampI, fbm, tileNoise, rampFill,
+  planksPx, woodDoorPx, spritePx, outlinePx, pixmap, bottlePx,
+  pickaxePx, axePx, shovelPx, swordPx, HANDLE, HELMET_MAP, CHEST_MAP, LEGS_MAP, BOOTS_MAP, INGOT_MAP, rough,
 };
 export type TexKit = typeof KIT;
 registerWorldTextures(KIT, TILE_PAINTERS, ITEM_PAINTERS);
+for (const [name, make] of Object.entries(MATERIAL_TILES)) {
+  for (let n = 0; n <= (VARIETY[name]?.alts ?? 0); n++) TILE_PAINTERS[altName(name, n)] = (c, x, y) => make(n).put(c, x, y);
+}
 for (const [name, path, kind, tint] of WORLD_PACK) if (!PACK_MAP[name]) PACK_MAP[name] = { paths: [path], kind, ...(tint ? { tint } : {}) };
