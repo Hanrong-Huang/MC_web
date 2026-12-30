@@ -223,6 +223,7 @@ export class MultiplayerCard {
     const pick = el('button', 'mc-btn small mp-server', head);
     pick.type = 'button';
     const dot = el('i', 'mp-dot', pick), text = el('span', 'mp-server-text', pick);
+    pick.appendChild(icon('drop', 0, 'mp-drop'));
     pick.onclick = () => { this.audio.play('click'); this.serversPage(); };
     const again = key(head, 'Refresh', () => { again.classList.add('busy'); void this.ask().finally(() => again.classList.remove('busy')); void this.askMine(); }, this.audio, 'small mp-icon', 'refresh');
     again.title = 'Refresh';
@@ -393,7 +394,7 @@ export class MultiplayerCard {
     const keep = el('div', 'mp-remember', form);
     toggle(keep, 'Stay signed in on this device', () => stay, (v) => { stay = v; }, this.audio);
     el('span', '', keep, 'Stay signed in on this device');
-    const first = why || `One account for every world on ${this.where}. New here? Pick a name and a password.`;
+    const first = why || `${this.where}: one account for all its worlds. New here? Pick a name and a password.`;
     this.statusLine(form, first, why ? 'err' : '');
     const label = (make: boolean): string => (make ? (what ? `Create Account and ${what}` : 'Create Account') : what ? `Sign In and ${what}` : 'Sign In');
     /** what the name needs, as far as the server has said */
@@ -452,7 +453,7 @@ export class MultiplayerCard {
     this.open(this.server.name ?? 'Account', () => this.worldsPage());
     const form = this.form();
     const p = el('div', 'mp-text', form);
-    el('p', '', p, `You are signed in to ${this.where}. This account works in all its worlds; what you carry stays in each world.`);
+    el('p', '', p, `You are signed in to ${HOME && isHome(this.server.address) ? 'the Official Server' : this.where}. This account works in all its worlds; what you carry stays in each world.`);
     if (this.me?.admin) el('p', 'mp-good', p, 'You are an admin of this server: you can change and delete every world here. /logout in a world ends that.');
     el('p', '', p, 'To change your password, type /password in a world. If you forget it, an admin of the server can give you a new one.');
     key(form, 'Sign Out', () => {
@@ -544,7 +545,7 @@ export class MultiplayerCard {
         this.worldsPage();
         this.say(`${w.name} is deleted. You can bring it back for ${days} days.`, 'good');
       });
-    }, this.audio, 'danger', 'trash');
+    }, this.audio, 'danger mp-delete', 'trash');
     const sync = (): void => { go.disabled = !sameWorldName(name.value, w.name); };
     name.addEventListener('input', sync);
     sync();
@@ -606,10 +607,10 @@ export class MultiplayerCard {
         for (const x of pick.children) { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', String(x === b)); }
       };
     };
-    mk('survival', 'Survival', 'Gather, craft and make it through the nights together.', I.IRON_PICK);
+    mk('survival', 'Survival', 'Gather, craft and survive the nights together.', I.IRON_PICK);
     mk('creative', 'Creative', 'Every block and free flight for everyone.', B.GRASS);
     const pw = this.secret(form, 'Password (optional)', 'mp-new-password', 'None: everyone on this server can join', true);
-    this.statusLine(form, `It keeps going online, and you run it: you can kick, ban, set the time and change its settings.${info && info.each < 20 && !this.me?.admin ? ` ${have} of your ${info.each} worlds used.` : ''}`);
+    this.statusLine(form, `You run it: you can kick, ban, set the time and change its settings.${info && info.each < 20 && !this.me?.admin ? ` ${have} of your ${info.each} worlds used.` : ''}`);
     const go = key(form, 'Create World', () => {
       const name = title.value.trim() || title.placeholder;
       const bad = worldNameProblem(name) ?? (pw.value ? passwordProblem(pw.value) : null);
@@ -632,7 +633,7 @@ export class MultiplayerCard {
 
   private serversPage(): void {
     const { head } = this.open('Servers', () => this.worldsPage());
-    key(head, 'Add Server', () => this.serverForm(null), this.audio, 'small go mp-add', 'plus');
+    key(head, 'Add', () => this.serverForm(null), this.audio, 'small go mp-add', 'plus').title = 'Add a server';
     const list = el('div', 'world-list mp-list', this.card);
     list.setAttribute('role', 'list');
     const all = knownServers();
@@ -649,7 +650,7 @@ export class MultiplayerCard {
         const text = el('div', 'wtext', row);
         el('div', 'wname', text, s.label || (home ? (HOME ? 'Official Server' : 'This Server') : shortAddress(s.address)));
         const online = state?.worlds.reduce((n, w) => n + w.players, 0) ?? 0;
-        el('div', `wmeta${err ? ' mp-bad' : ''}`, text, state ? `${online} online, ${state.worlds.length} world${state.worlds.length === 1 ? '' : 's'}, ${state.ms} ms` : err ? (err.code === 'old' ? 'Needs an update' : err.code === 'newer' ? 'Newer than this page: reload' : err.code === 'mixed' ? 'Only on its own page' : 'Not reachable') : 'Checking…');
+        el('div', `wmeta${err ? ' mp-bad' : ''}`, text, state ? `${online} online, ${state.worlds.length} world${state.worlds.length === 1 ? '' : 's'}, ${state.ms} ms` : err ? (err.code === 'old' ? 'Needs an update' : err.code === 'newer' ? 'Newer than this page: reload' : err.code === 'mixed' ? 'Plays on its own page' : 'Not reachable') : 'Checking…');
         if (s.label || home) el('div', 'wseed', text, shortAddress(s.address));
         const btns = el('div', 'wbtns', row);
         if (!home) key(btns, 'Edit', () => this.serverForm(s), this.audio, 'small', 'more').title = 'Rename or remove this server';

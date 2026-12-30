@@ -65,6 +65,7 @@ html.touch-ui .cs-note { display: none; }
 
 .mp-card .card-form { min-height: 0; }
 .mp-card .wide { grid-column: 1 / -1; }
+.mp-card .mode-pick { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .mp-card .card-head .panel-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mp-card .card-head > .mp-back + .panel-title { flex: 1; min-width: 0; }
 .mp-card .mp-back, .mp-card .mp-icon { flex: none; width: 44px; min-height: 44px; padding: 0 0 3px; justify-content: center; }
@@ -77,13 +78,19 @@ html.touch-ui .cs-note { display: none; }
 .mp-dot.wait { background: var(--amber); animation: netblink 1s steps(2, jump-none) infinite; }
 .mp-note { flex: none; font-size: 13px; line-height: 1.35; color: #e6d9be; padding: 0 4px 6px; overflow-wrap: anywhere; }
 .mp-note.err, .mp-bad { color: #ff9d8f; } .mp-note.good, .mp-good, .mp-status.good { color: #b6e08a; }
+/* the key that goes on is always in sight, however long the form */
+.mp-card .card-form > .create-btn, .mp-card .card-form > .mp-keys:last-child { position: sticky; bottom: -2px; z-index: 1; }
+.mp-card .card-form > .mp-keys:last-child { background: #33281f; padding-top: 4px; }
+.mp-card .mp-delete:not(:disabled) { border-image-source: var(--f-bad); }
+.mp-card .join-btn { white-space: normal; line-height: 1.2; overflow-wrap: anywhere; }
 .mp-find { flex: none; margin-bottom: 4px; }
 .mp-find.hidden, .mp-note.hidden, .mp-new.hidden { display: none; }
 .mp-list { flex: 1 1 auto; }
 .mp-row { min-height: 52px; } .mp-row .wbtns .mc-btn { min-height: 44px; }
 .mp-row .wbtns .mc-btn:not(.play-btn) { width: 44px; }
 .mp-row.live { border-image-source: var(--f-on); }
-.mp-lock { margin-right: 6px; vertical-align: -2px; }
+.mp-row .mp-lock { display: inline-block; width: 16px; height: 16px; margin-right: 6px; vertical-align: -2px; }
+.mp-server .mp-drop { width: 16px; height: 16px; flex: none; }
 .mp-count { color: var(--muted); margin-right: 2px; } .mp-count.on { color: #b6e08a; } .mp-count.full { color: #ff9d8f; }
 .mp-ghost { min-height: 52px; opacity: 0.6; }
 .mp-bar { width: 45%; height: 14px; background: var(--wood-4); animation: netblink 1.2s steps(2, jump-none) infinite; }
@@ -96,13 +103,17 @@ html.touch-ui .cs-note { display: none; }
 .mp-text { grid-column: 1 / -1; font-size: 14px; line-height: 1.5; color: #e6d9be; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .mp-text p + p { margin-top: 8px; }
 .mp-remember { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); align-self: end; min-height: 44px; grid-column: 1 / -1; }
-.mp-card .mp-status { min-height: 20px; line-height: 1.4; overflow-wrap: anywhere; }
+.mp-card .mp-status { min-height: auto; line-height: 1.4; overflow-wrap: anywhere; }
 @media (max-height: 560px) {
   .mp-list .world-empty { padding: 8px 14px; } .mp-list .world-empty canvas { display: none; }
   .mp-row, .mp-ghost { min-height: 44px; }
 }
 @media (max-width: 760px) and (orientation: portrait) {
   .mp-card .card-head { flex-wrap: nowrap; }
+  /* (the lit Multiplayer key above says it already) */
+  .mp-card .card-head > .panel-title:first-child { position: absolute; clip: rect(0 0 0 0); }
+  .mp-server { flex: 1; margin-left: 0; } .mp-server-text { flex: 1; text-align: left; }
+  .mp-card .mode-card { gap: 6px; padding: 2px 0; } .mp-card .mode-card canvas { width: 32px; height: 32px; }
   .mp-row { flex-wrap: nowrap; } .mp-row .wbtns { width: auto; }
 }
 
