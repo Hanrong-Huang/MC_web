@@ -49,7 +49,7 @@ export class Props {
     for (const def of room.towers) this.towers.push({ def, mesh: add(def.look), state: 'stand', t: 0, way: def.ways[0], lean: 0, hit: null });
     for (const def of room.shutters) this.shutters.push({ def, mesh: add(def.look), open: false, k: 0 });
     for (const def of room.pads) {
-      const w = def.x1 - def.x0, d = def.z1 - def.z0, look = (h: number, i: number, c: number, glow = 0): Shape => ({ form: 'box', x0: i, y0: 0, z0: i, x1: w - i, y1: h, z1: d - i, t: T.PLAIN, o: { c, glow, print: i ? M.SIGNS : undefined, sign: 36 }, n: 4, taper: 1 });
+      const w = def.x1 - def.x0, d = def.z1 - def.z0, look = (h: number, i: number, c: number, glow = 0): Shape => ({ form: 'box', x0: i, y0: 0, z0: i, x1: w - i, y1: h, z1: d - i, t: T.PLAIN, o: { c, glow, print: i ? M.SIGNS : undefined, sign: def.hard ? 38 : 36 }, n: 4, taper: 1 });
       const m = add([look(0.42, 0.35, def.c, 0.25)]), rim = add([look(0.16, 0, 0x5a5f68)]);
       m.position.set(def.x0, def.y, def.z0); rim.position.copy(m.position);
       rim.updateMatrix(); rim.matrixAutoUpdate = false;
@@ -151,18 +151,28 @@ export class Props {
   // --- buttons and shutters ------------------------------------------------------------------------
 
   isDown(id: string): boolean { return !!this.pads.find((q) => q.def.id === id)?.down; }
+  private press(q: PadThing): void {
+    const p = this.run.player;
+    q.down = true;
+    this.run.sfx('hour', { x: p.pos.x, y: p.pos.y, z: p.pos.z, pitch: 4, vol: 0.55 });
+    this.run.shake(0.15, 0.06);
+    this.on.pad(q.def.id);
+  }
+  /** stood on a stiff button to no avail */
+  stiff = 0;
+  /** Something heavy came down here from `far` up. */
+  struck(x: number, y: number, z: number, far: number): void {
+    if (far < 2.4) return;
+    for (const q of this.pads) { const d = q.def; if (!q.down && x > d.x0 - 0.8 && x < d.x1 + 0.8 && z > d.z0 - 0.8 && z < d.z1 + 0.8 && Math.abs(y - d.y) < 0.7) this.press(q); }
+  }
   private presses(dt: number): void {
     const p = this.run.player;
     for (const q of this.pads) {
       const d = q.def, over = !p.dead && p.pos.x > d.x0 && p.pos.x < d.x1 && p.pos.z > d.z0 && p.pos.z < d.z1 && p.pos.y < d.y + 0.4 && p.pos.y > d.y - 0.3;
       if (over && !q.down && this.size.small && p.onGround && (this.no -= dt) <= 0) { this.no = 1.4; this.weak++; this.run.sfx('flipDud', { vol: 0.5, pitch: 5 }); }
-      if (over && !q.down && !this.size.small && p.onGround) {
-        q.down = true;
-        this.run.sfx('hour', { x: p.pos.x, y: p.pos.y, z: p.pos.z, pitch: 4, vol: 0.55 });
-        this.run.shake(0.15, 0.06);
-        this.on.pad(d.id);
-      }
-      q.k += ((q.down ? 1 : 0) - q.k) * (1 - Math.exp(-14 * dt));
+      if (over && d.hard && !q.down && !this.size.small && p.onGround && (this.no -= dt) <= 0) { this.no = 1.4; this.stiff++; this.run.sfx('flipDud', { vol: 0.5, pitch: 2 }); }
+      if (over && !d.hard && !q.down && !this.size.small && p.onGround) this.press(q);
+      q.k += ((q.down ? 1 : over && !this.size.small ? 0.35 : 0) - q.k) * (1 - Math.exp(-14 * dt));
       q.mesh.position.y = d.y - 0.3 * q.k;
     }
   }
