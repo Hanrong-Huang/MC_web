@@ -16,7 +16,7 @@ const CAPS = [320, 900, 2300];
 
 /** What a particle looks like. */
 export const P = {
-  TEX: 0, DOT: 1, PIXEL: 2, PETAL: 3, LEAF: 4, WINGS: 5, BIRD: 6, PUFF: 7, SPARK: 8, HEART: 9, RING: 10, NOTE: 11, FLUFF: 12, ANGRY: 13,
+  TEX: 0, DOT: 1, PIXEL: 2, PETAL: 3, LEAF: 4, WINGS: 5, BIRD: 6, PUFF: 7, SPARK: 8, HEART: 9, RING: 10, NOTE: 11, FLUFF: 12, ANGRY: 13, ZED: 14,
 } as const;
 
 /** How it is lit: by the world, by itself, or a silhouette against the sky. */
@@ -163,6 +163,9 @@ void main() {
     float hair = smoothstep(0.75, 1.0, abs(cos(an * 4.0))) * step(rr, 0.75) * step(-0.1, vC.y);
     a = max(hair * 0.75, step(q.x, 0.08) * step(-0.8, vC.y) * step(vC.y, 0.2));
     if (a < 0.05) discard;
+  } else if (k > 13.5) {
+    vec2 g = floor((vC * 0.5 + 0.5) * 6.0); // a drowsy letter
+    if (!(g.y > 4.5 || g.y < 0.5 || abs(g.x - g.y) < 0.5)) discard;
   } else {
     vec2 g = floor((vC * 0.5 + 0.5) * 8.0);
     if (g.y < 2.5) { if (abs(g.x - 3.5 - (g.y - 1.0) * 0.8) > 0.6) discard; col = vec3(0.8, 0.05, 0.03); }
@@ -437,6 +440,28 @@ export class Particles {
   angry(x: number, y: number, z: number): void {
     for (let i = 0; i < 3; i++) {
       this.add({ kind: P.ANGRY, x: x + rnd(-0.3, 0.3), y: y + rnd(0, 0.3), z: z + rnd(-0.3, 0.3), vy: rnd(0.3, 0.6), life: rnd(0.8, 1.3), size: rnd(0.24, 0.32), r: 0.06, g: 0.06, b: 0.08, drag: 0.6, outT: 0.3 });
+    }
+  }
+
+  /** Dust falling off a bee that has been at a flower. */
+  pollen(x: number, y: number, z: number): void {
+    for (let i = 0; i < 4; i++) {
+      this.add({ kind: P.PIXEL, x: x + rnd(-0.2, 0.2), y: y + rnd(-0.1, 0.1), z: z + rnd(-0.2, 0.2), vx: rnd(-0.1, 0.1), vy: rnd(-0.35, -0.1), vz: rnd(-0.1, 0.1),
+        life: rnd(0.9, 1.6), size: rnd(0.035, 0.06), r: 1, g: 0.8, b: 0.14, drag: 0.6, swirl: 0.4, outT: 0.5 });
+    }
+  }
+
+  /** A sleeper's Z drifting up. */
+  zzz(x: number, y: number, z: number): void {
+    this.add({ kind: P.ZED, x, y, z, vx: rnd(0.05, 0.2), vy: 0.42, vz: rnd(-0.1, 0.1), life: 2, size: 0.1, grow: 0.24, r: 0.8, g: 0.88, b: 1, a: 0.9, lit: LIT.SELF, drag: 0.2, swirl: 0.6, inT: 0.2, outT: 0.8 });
+  }
+
+  /** A squid's cloud, dark or glowing. */
+  ink(x: number, y: number, z: number, glow: boolean): void {
+    const c = glow ? [0.1, 0.8, 0.7] : [0.012, 0.01, 0.02];
+    for (let i = 0, n = this.amount(22); i < n; i++) {
+      this.add({ kind: P.PUFF, x: x + rnd(-0.6, 0.6), y: y + rnd(-0.4, 0.4), z: z + rnd(-0.6, 0.6), vx: rnd(-0.7, 0.7), vy: rnd(-0.4, 0.5), vz: rnd(-0.7, 0.7),
+        life: rnd(1.4, 3), size: rnd(0.3, 0.5), grow: rnd(0.9, 1.5), r: c[0], g: c[1], b: c[2], a: glow ? 0.4 : 0.75, add: glow, lit: glow ? LIT.SELF : LIT.WORLD, drag: 1.6, spin: rnd(-0.6, 0.6), inT: 0.05, outT: 1.2 });
     }
   }
 

@@ -141,7 +141,7 @@ void main() {
   float detail;
   float foam = 0.0;
   vec2 ripple = vec2(0.0);
-  float fade = 1.0 / (1.0 + dist * 0.045); // ripple detail eases off with distance
+  float fade = 1.0 / (1.0 + dist * 0.07); // ripple detail eases off with distance
   if (kind < 0.5) {
     float spd = length(vFlow.xy);
     // still: two layers drifting against each other
@@ -177,6 +177,9 @@ void main() {
   } else {
     detail = tileLum(uStillRect, p + vec2(t * 0.03, 0.0));
   }
+
+  // the tile's pattern melts away before it can line up into bands far off
+  detail = mix(detail, 1.0, smoothstep(12.0, 56.0, dist) * 0.85);
 
   // --- body colour: depth-graded, lit, caustic sparkle in the shallows ------
   float depth = vDS.x;

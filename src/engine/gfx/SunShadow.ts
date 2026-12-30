@@ -15,7 +15,7 @@ interface Caster { key: string; mesh: THREE.Mesh; cx: number; cz: number; y0: nu
 /** chunks drawn into the spare map per frame */
 const PER_FRAME = 14;
 /** the light turns in notches of this many radians */
-const SUN_STEP = 0.35 * Math.PI / 180;
+const SUN_STEP = 0.22 * Math.PI / 180;
 /** distance the camera may stray from the map's centre before it is redrawn */
 const STRAY = 5;
 const DEPTH = 190;

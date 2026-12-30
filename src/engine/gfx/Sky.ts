@@ -87,11 +87,11 @@ void main() {
     // milky way: a ragged band of starlight with a dark lane down its middle
     vec3 q = uStarRot * d;
     float b = dot(q, vec3(0.36, 0.48, 0.8));
-    float band = exp(-b * b * 14.0);
+    float band = exp(-b * b * 17.0);
     if (band > 0.02) {
-      float n = vn(q * 5.0) * 0.55 + vn(q * 11.0) * 0.3 + vn(q * 24.0) * 0.15;
+      float n = vn(q * 7.0) * 0.4 + vn(q * 17.0) * 0.3 + vn(q * 41.0) * 0.2 + vn(q * 90.0) * 0.1;
       float lane = smoothstep(0.02, 0.14, abs(b + (vn(q * 7.0 + 9.0) - 0.5) * 0.2));
-      col += mix(vec3(0.05, 0.075, 0.17), vec3(0.17, 0.13, 0.2), n) * band * (0.1 + n * n * 2.2) * (0.25 + 0.75 * lane) * uNight * up * 0.95;
+      col += mix(vec3(0.045, 0.07, 0.16), vec3(0.15, 0.14, 0.19), n) * band * (0.16 + n * n * n * 2.6) * (0.25 + 0.75 * lane) * uNight * up * 0.95;
     }
     if (uAurora > 0.01 && d.y > 0.02) {
       vec2 p = d.xz / (d.y + 0.25);
@@ -125,9 +125,9 @@ void main() {
     float inside = (1.0 - smoothstep(0.66, 0.7, a)) * 0.05;
     col += (hue * w * 0.3 + hue2 * w2 * 0.3 + inside) * uRainbow * smoothstep(-0.02, 0.12, d.y);
   }
-#endif
   // a grain of dither keeps the long gradients from banding
   col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.0025 * (0.2 + col);
+#endif
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }
@@ -278,8 +278,9 @@ export class Sky {
     let seed = 12345;
     const rng = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     const bn = new THREE.Vector3(0.36, 0.48, 0.8).normalize(), v = new THREE.Vector3();
-    for (let i = 0; i < 1700; i++) {
-      const milky = i >= 1000;
+    const many = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 1250 : 1900;
+    for (let i = 0; i < many; i++) {
+      const milky = i >= 900;
       for (;;) {
         v.set(rng() * 2 - 1, rng() * 2 - 1, rng() * 2 - 1);
         const l = v.length();

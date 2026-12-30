@@ -13,6 +13,7 @@ import { B, allDefs, def, hasDef, registryId } from '../Blocks';
 import { moveEntity, type MoveResult } from '../Physics';
 import { SEA_LEVEL } from '../WorldGenerator';
 import { waterFX } from '../WaterFX';
+import { particles } from '../gfx/Particles';
 import {
   AIR_KINDS, COMPANIONS, COMPANION_FIGHTS, HERDERS, Herd, LAND_TABLE, NEW_DIET, NEW_LOOT, NEW_STATS, NO_BREED, NOCTURNAL, NewKind,
   SCHOOL_KINDS, SLEEPERS, TAME_CHANCE, WADERS, WATER_KINDS, biomeCoat, isSnowy, waterHerds,
@@ -28,7 +29,6 @@ export interface Host {
   spawnSmoke(x: number, y: number, z: number, n?: number): void;
   spawnPoof(x: number, y: number, z: number): void;
   spawnAngry(x: number, y: number, z: number): void;
-  spriteParticles(key: string, paint: (c: CanvasRenderingContext2D) => void, n: number, x: number, y: number, z: number, spread: number, size: number, vy: number, life: number, grav: number): void;
   hurt(e: Entity, dmg: number, kx: number, kz: number, by?: Entity | Player): void;
   animateMob(e: Entity, dt: number, p: PlayerLike): void;
   placeMob(e: Entity, dt: number, yOff?: number): void;
@@ -487,7 +487,7 @@ export class MobBrain {
       if (lured) { x.gx = p.pos.x + sin(e.age) * 1.4; x.gz = p.pos.z + cos(e.age) * 1.4; x.gy = p.pos.y + 1.2; x.hasGoal = false; } else if (x.retarget <= 0) {
         if (x.hasGoal && hypot(x.gx - e.pos.x, x.gz - e.pos.z) < 1) { // just finished with a flower
           e.sheared = true;
-          h.spriteParticles('pollen', (c) => { c.fillStyle = '#ffe86a'; c.fillRect(2, 2, 4, 4); c.fillStyle = '#fff8c0'; c.fillRect(3, 3, 2, 2); }, 3, e.pos.x, e.pos.y, e.pos.z, 0.4, 0.09, -0.3, 1.2, 0.8);
+          particles.pollen(e.pos.x, e.pos.y, e.pos.z);
         }
         x.hasGoal = false; x.retarget = 2.5 + random() * 3;
         const fl = flowerIds();
@@ -595,8 +595,7 @@ export class MobBrain {
     return id === B.ICE || id === B.PACKED_ICE || id === B.SNOW_BLOCK || id === B.SNOW_GRASS;
   }
   private zzz(e: Entity): void {
-    this.h.spriteParticles('zzz', (c) => { c.fillStyle = '#e8f0ff'; c.fillRect(1, 1, 5, 1); c.fillRect(4, 2, 1, 1); c.fillRect(3, 3, 1, 1); c.fillRect(2, 4, 1, 1); c.fillRect(1, 5, 5, 1); },
-      1, e.pos.x - sin(e.yaw) * e.box.w * 0.5, e.pos.y + e.box.h * 0.7, e.pos.z - cos(e.yaw) * e.box.w * 0.5, 0.2, 0.17, 0.45, 1.8, -0.15);
+    particles.zzz(e.pos.x - sin(e.yaw) * e.box.w * 0.5, e.pos.y + e.box.h * 0.7, e.pos.z - cos(e.yaw) * e.box.w * 0.5);
   }
 
   /** The guardian picks out monsters near the village and walks them down. */
@@ -663,8 +662,7 @@ export class MobBrain {
     x.act = ''; x.hasGoal = false;
     if ((kind === 'squid' || kind === 'glow_squid') && x.wet) {
       const glow = kind === 'glow_squid';
-      this.h.spriteParticles(glow ? 'ink_glow' : 'ink', (c) => { c.fillStyle = glow ? 'rgba(90,240,220,0.8)' : 'rgba(18,14,24,0.85)'; c.fillRect(1, 2, 6, 4); c.fillRect(2, 1, 4, 6); },
-        14, e.pos.x, e.pos.y, e.pos.z, 1.1, 0.42, 0.05, 1.7, -0.05);
+      particles.ink(e.pos.x, e.pos.y, e.pos.z, glow);
       x.beat = 0.54;
     }
     if (byPlayer && !e.tamed && (kind === 'polar_bear' || kind === 'bee' || kind === 'stone_guardian' || (kind === 'goat' && !e.baby))) {

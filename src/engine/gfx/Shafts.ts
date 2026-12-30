@@ -34,7 +34,7 @@ varying vec2 vU;
 varying float vA;
 void main() {
   float x = 1.0 - abs(vU.x);
-  float a = x * x * (3.0 - 2.0 * x) * smoothstep(0.0, 0.7, vU.y) * smoothstep(1.0, 0.9, vU.y) * vA;
+  float a = x * x * (3.0 - 2.0 * x) * smoothstep(0.0, 0.7, vU.y) * smoothstep(1.0, 0.55, vU.y) * vA;
   gl_FragColor = vec4(uCol, 1.0);
   #include <colorspace_fragment>
   gl_FragColor = vec4(gl_FragColor.rgb * a, 0.0);

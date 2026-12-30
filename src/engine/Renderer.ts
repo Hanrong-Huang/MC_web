@@ -683,7 +683,7 @@ export class Renderer {
     }
     const night = 1 - dayK, dusk = Math.max(0, 1 - Math.abs(sun.y) / 0.34);
     g.exposure = 1 + 0.16 * night;
-    g.saturation = 1.04 - 0.14 * night - dark * 0.2;
+    g.saturation = 0.99 - 0.1 * night - dark * 0.2;
     g.contrast = 0.14 - 0.06 * night;
     g.vignette = 0.11 + 0.11 * night;
     g.bloom = 0.42 + 0.14 * night + 0.08 * dusk;
