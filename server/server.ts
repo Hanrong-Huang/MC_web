@@ -18,11 +18,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
 import { DEFAULT_PORT, type CellState, type EntState, type PlayerSave } from '../src/net/protocol';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, webcrypto } from 'node:crypto';
 import { WorldCore, newWorld, parseSeed, type WorldData } from './core';
 import { assemble, meta1, meta2, type Meta1, type Meta2 } from './storage';
 import { cleanIp } from './limits';
 import type { Account } from './accounts';
+
+// (Node 18 has WebCrypto, but not as a global)
+(globalThis as { crypto?: unknown }).crypto ??= webcrypto;
 
 const PORT = Number(process.env.PORT ?? DEFAULT_PORT);
 const HOST = process.env.HOST ?? '0.0.0.0';

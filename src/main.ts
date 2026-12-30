@@ -647,6 +647,7 @@ class Game {
         if (this.state === 'container' && this.containerDim) this.closeContainer();
       },
       panel: (open) => this.panelOver(open),
+      sleeping: () => this.state === 'sleeping',
       save: () => this.buildPlayerSave(),
       restore: (s) => {
         this.player.inventory.load(s.inventory as Parameters<typeof this.player.inventory.load>[0]);

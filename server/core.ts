@@ -107,6 +107,8 @@ export interface Conn {
   sid: string;
   /** the connection dropped at this time; the session waits for it to come back */
   away: number;
+  /** ... for so long that the others were told and took over what it simulated */
+  handed: boolean;
   /** this socket was handed to an earlier session */
   into?: Conn;
   /** signing in: the name asked for, and whether an answer is being checked */
@@ -149,6 +151,12 @@ const PARK_DIST = 128;
 const MAX_VEHICLES = 500;
 /** a dropped connection can carry on with its session for this long */
 export const RESUME_MS = 45_000;
+/** a drop shorter than this goes unnoticed by the others */
+const BLIP_MS = 4000;
+/** no word on where they are for this long: their game is in the background and simulates nothing */
+const ASLEEP_MS = 6000;
+/** connections from one address (a household, a school) */
+const PER_ADDRESS = 16;
 /** nothing at all heard for this long: the connection is dead */
 export const DEAD_MS = 40_000;
 const LEGACY_DEAD_MS = 5 * 60_000;
@@ -252,7 +260,7 @@ export class WorldCore {
     const now = this.now();
     const c: Conn = {
       id: this.data.nextId++, sock, ip, rev: 1, name: '', pose: null, poseV: 0, view: new View(), sleeping: false, joined: false, admin: false,
-      mode: this.data.mode, sid: '', away: 0, wants: '', busy: false, tempPw: false, since: now, seen: now, q: 0, acked: 0, limits: new Limits(), over: 0,
+      mode: this.data.mode, sid: '', away: 0, handed: false, wants: '', busy: false, tempPw: false, since: now, seen: now, q: 0, acked: 0, limits: new Limits(), over: 0,
       poseAt: 0, jumpUntil: 0, pulls: 0, pullAt: 0, joinedAt: 0, told: {},
     };
     this.conns.set(c.id, c);
@@ -268,10 +276,10 @@ export class WorldCore {
     if (!s.joined) { this.conns.delete(s.id); return; }
     if (s.away) return;
     if (s.rev < 2) { this.end(s); return; }
+    // (most drops are over in a second: nobody else has to notice, see sweep)
     s.away = this.now();
+    s.handed = false;
     s.sleeping = false;
-    this.orphan(s, true);
-    this.broadcast({ t: 'leave', id: s.id, name: s.name });
     this.updateSleepers();
     s.onSave?.();
   }
@@ -283,7 +291,7 @@ export class WorldCore {
     this.releaseContainer(c.id);
     this.orphan(c, false);
     this.requests.delete(c.id);
-    if (!c.away) this.broadcast({ t: 'leave', id: c.id, name: c.name });
+    if (!c.handed) this.broadcast({ t: 'leave', id: c.id, name: c.name });
     if (!quiet) this.system(`${c.name} left the game`);
     const a = this.data.accounts.get(c.name);
     if (a) { a.seen = this.now(); this.dirtyAccounts.add(a.name); }
@@ -369,7 +377,15 @@ export class WorldCore {
   /** Close connections that went silent, and sessions nobody came back to. */
   private sweep(now: number): void {
     for (const c of [...this.conns.values()]) {
-      if (c.away) { if (now - c.away > RESUME_MS) this.end(c); continue; }
+      if (c.away) {
+        if (now - c.away > RESUME_MS) this.end(c);
+        else if (!c.handed && now - c.away > BLIP_MS) {
+          c.handed = true;
+          this.orphan(c, true);
+          this.broadcast({ t: 'leave', id: c.id, name: c.name });
+        }
+        continue;
+      }
       const heard = Math.max(c.seen, c.sock.lastPing?.() ?? 0);
       const quiet = now - heard > (c.joined && c.rev < 2 ? LEGACY_DEAD_MS : DEAD_MS);
       if (quiet || (!c.joined && now - c.since > SIGNIN_MS)) { c.sock.close(); this.disconnect(c); }
@@ -390,10 +406,13 @@ export class WorldCore {
     return !!((e.s.f ?? 0) & ENT_FLAGS.ridden) && e.owner !== c.id && e.owner !== 0;
   }
 
+  /** Is their game running, not just their connection? */
+  private running(c: Conn): boolean { return !c.away && (c.rev < 2 || this.now() - c.poseAt < ASLEEP_MS); }
+
   private nearestTo(s: EntState, except?: Conn): { c: Conn; d: number } | null {
     let best: { c: Conn; d: number } | null = null;
     for (const o of this.here()) {
-      if (o === except) continue;
+      if (o === except || !this.running(o)) continue;
       const d = this.dist2(o, s);
       if (d < (best?.d ?? Infinity)) best = { c: o, d };
     }
@@ -471,7 +490,8 @@ export class WorldCore {
         if (best && best.d < WAKE_DIST) this.setOwner(id, e, best.c);
         continue;
       }
-      const ownerD = owner.away ? Infinity : this.dist2(owner, e.s);
+      if (owner.away && !owner.handed) continue; // back in a moment, most likely
+      const ownerD = this.running(owner) ? this.dist2(owner, e.s) : Infinity;
       if (ownerD < HANDOFF_DIST) continue;
       const best = this.nearestTo(e.s, owner);
       if (best && best.d <= ownerD - HANDOFF_MARGIN && !this.protectedFrom(e, best.c) && best.d < ENT_RELAY_RANGE) this.setOwner(id, e, best.c);
@@ -536,7 +556,7 @@ export class WorldCore {
   // --- sleeping: the night skips once everyone in the Overworld is in bed ------------
 
   private awakeCandidates(): Conn[] {
-    return this.here().filter((c) => (c.pose?.dim ?? 'overworld') === 'overworld' && !c.pose?.dead);
+    return this.here().filter((c) => (c.pose?.dim ?? 'overworld') === 'overworld' && !c.pose?.dead && (!c.pose || this.running(c)));
   }
 
   private updateSleepers(): void {
@@ -580,6 +600,10 @@ export class WorldCore {
       }
     }
     if (c.busy) return;
+    if (c.ip !== '?' && [...this.conns.values()].filter((o) => o.ip === c.ip).length > PER_ADDRESS) {
+      this.refuse(c, 'full', 'Too many connections from your network.');
+      return;
+    }
     const st = this.nameState(String(msg.name ?? ''));
     if (st.need === 'bad') { this.refuse(c, 'name', st.msg!); return; }
     c.wants = st.name;
@@ -760,8 +784,9 @@ export class WorldCore {
     s.sock = c.sock;
     s.ip = c.ip;
     if (old !== c.sock) old.close();
-    const now = this.now(), was = !!s.away;
+    const now = this.now(), was = s.handed;
     s.away = 0;
+    s.handed = false;
     s.seen = now;
     s.joinedAt = now;
     s.jumpUntil = now + 30_000;

@@ -27,6 +27,8 @@ export interface NetHost {
   closeContainers(): void;
   /** a panel opens over the game / closes again (mouse, keys) */
   panel(open: boolean): void;
+  /** lying in bed right now? */
+  sleeping(): boolean;
   save(): PlayerSave;
   /** the server's copy of our things is the one that counts */
   restore(save: PlayerSave): void;
@@ -96,6 +98,7 @@ export class NetGame {
     this.h.setClock(w);
     // (goes out after the edits that are sent again, so it is the newest state)
     if (fresh) this.net.send({ t: 'save', save: this.h.save() });
+    if (this.h.sleeping()) this.net.send({ t: 'sleep', on: true });
   }
 
   // --- messages this side of the game handles -------------------------------------------

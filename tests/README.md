@@ -20,5 +20,10 @@ $env:NO_SHOTS = '1'
 node tests/e2e/fluid-shots.mjs
 ```
 
+`tests/e2e/net-protocol-test.mjs` needs no browser: it runs the real server
+(or, with `MP_BACKEND=worker`, the Worker under a local `wrangler dev`) and
+joins it with the game's own network client, including cut connections, a
+crash, and every mix of old and new client and server.
+
 Use `SHOT_DIR=tests/artifacts` for browser harnesses that support screenshot
 output selection. Keep generated files out of the repository.

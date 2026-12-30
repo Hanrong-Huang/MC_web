@@ -104,55 +104,59 @@ Options → Video has **Render Scale** (Auto lowers the resolution while the fra
 There is one shared, always-on world everyone can join. Nothing to install:
 
 1. Open **[the game](https://hanrong-huang.github.io/MC_web/)**.
-2. On the **Multiplayer** card, type **Your Name** and press **Join Server**. Leave **Server Address** blank to join the online world.
+2. On the **Multiplayer** card, type **Your Name** and a **Password**, then press **Join Server**. A new name creates your character; next time the same name and password bring you back. Leave **Server Address** blank to join the online world.
 3. You spawn in the shared world. Anyone else online shows up with their name above their head.
 
-In game: **T** to chat and hold **Tab** for the player list. Type commands in chat; `/help` lists the ones you can use:
+If the connection drops, a small *Reconnecting…* tag appears and you keep playing; what you did meanwhile is sent when it is back.
+
+In game: **T** to chat and hold **Tab** for the player list. Type `/` for suggestions (**Tab** or a tap picks one) or `/help` for the full list, which stays open. The ones you'll use most:
 
 | Command | What it does |
 |---|---|
-| `/tp <player>` | Teleport to a player |
-| `/sethome` · `/home` | Save this spot as your home · go back to it |
-| `/spawn` | Go to the world spawn |
-| `/msg <player> <text>` | Whisper to one player |
-| `/list` | Who's online |
-| `/login <password>` | Become an admin (the server owner has the password) |
+| `/tpa <player>` | Ask to teleport to a player (they answer with a tap, or `/tpaccept` / `/tpdeny`) |
+| `/sethome`, `/home`, `/spawn` | Save this spot as your home, go back to it, go to the world spawn |
+| `/back` | Back to where you died or teleported from |
+| `/warp <name>`, `/warps` | Public places the admins set up |
+| `/claim [radius]` | Protect the land around you: only you and people you `/trust` can build, open chests or blow things up there. Three claims each; `/unclaim` gives one up, `/claims` shows them |
+| `/msg <player> <text>`, `/r <text>` | Whisper, answer the last whisper |
+| `/who`, `/ping` | Who's online, how fast the server answers |
+| `/password`, `/login` | Change your password, become an admin (a private box opens; nothing goes through the chat) |
 
-Admins also get: `/tp <player> <player>`, `/tp [player] <x> <y> <z>` (`~` = relative), `/tphere <player>`, `/time set day|noon|night|midnight`, `/weather clear|rain|thunder`, `/gamemode survival|creative [player]`, `/give <player> <item> [count]`, `/heal [player]`, `/setspawn`, `/kick <player>`, `/op` · `/deop <player>`, `/say <text>`, `/seed`.
-
-Single-player worlds have the same kind of commands (`/help` in chat): `/tp <x> <y> <z>`, `/sethome`, `/home`, `/spawn`, `/time`, `/weather`, `/gamemode`, `/give <item> [count]`, `/heal`, `/seed`.
+Admins also get teleports (`/tp`, `/tphere`), `/time`, `/weather`, `/gamemode`, `/give`, `/heal`, `/say`, `/setspawn`, `/setwarp`, `/delwarp`, `/seed`, and for keeping order `/kick`, `/ban`, `/unban`, `/bans`, `/mute`, `/unmute`, `/resetpw`, `/op`, `/deop`. Single-player worlds have the ones that make sense there.
 
 **What is shared:** everything you see. That means the world (every block anyone places, breaks or uses: doors, levers, chests and their contents, TNT craters), mobs and animals, dropped items, arrows and fireballs, lit TNT and minecarts, the day/night clock and the weather, chat, and each other's players with name tags. A zombie chasing your friend is the same zombie on your screen; hit it and it's the same fight. Each dropped item can be picked up by one player only. The night is skipped once everyone in the Overworld is in bed.
 
-**Your progress:** your inventory, position and spawn are saved on the server under **your name**. Use the same name next time to carry on. There are no passwords, so anyone typing your name gets your character.
-
+**Your progress:** your inventory, position and spawn are saved on the server under your name and password (kept only as a salted hash). Characters from before there were passwords are still there: the first person to join with that name sets its password, so claim yours soon. Forgot it? An admin can give you a temporary one with `/resetpw`. Signing in on another device moves you there.
 
 > **Mainland China:** if **Join Server** can't connect, the server's `*.workers.dev` address is being blocked on your network. See [Hosting the online world](#hosting-the-online-world-cloudflare) for serving it from a custom domain.
 
 #### 联机玩法（中文）
 
 1. 打开 **[游戏页面](https://hanrong-huang.github.io/MC_web/)**。
-2. 在 **Multiplayer** 卡片里填上 **Your Name**（你的名字），点 **Join Server**。Server Address 留空，就是加入在线世界。
+2. 在 **Multiplayer** 卡片里填上 **Your Name**（你的名字）和 **Password**（密码），点 **Join Server**。新名字会创建新角色，下次用同样的名字和密码就能接着玩。Server Address 留空，就是加入在线世界。
 3. 进去后就在同一个世界里了，其他玩家头顶会显示名字。生物、动物、掉落物、箭、TNT、矿车、天气和昼夜全部同步：朋友身边的僵尸在你屏幕上也是同一只，每个掉落物只能被一个人捡到。
 
-游戏里按 **T** 聊天，按住 **Tab** 看在线玩家。在聊天框输入命令，`/help` 会列出你能用的命令：
+掉线时会出现 *Reconnecting…*，可以继续玩，连上后会自动补发。
 
-- `/tp <玩家名>` 传送到某个玩家身边
-- `/sethome` 把当前位置设为家，`/home` 回家
-- `/spawn` 回到出生点
-- `/msg <玩家名> <内容>` 私聊
-- `/list` 看谁在线
-- `/login <密码>` 成为管理员（密码在服主那里）。管理员还能用 `/time`、`/weather`、`/gamemode`、`/give`、`/heal`、`/tphere`、`/kick`、`/setspawn` 等，输入 `/help` 查看全部。
-你的背包、位置和出生点按**名字**保存在服务器上，下次用同一个名字就能接着玩。没有密码，别人用你的名字也能进你的角色。
+游戏里按 **T** 聊天，按住 **Tab** 看在线玩家。输入 `/` 会出现提示（按 **Tab** 或点一下选中），`/help` 会打开完整的命令列表：
+
+- `/tpa <玩家名>` 请求传送到某个玩家身边，对方点一下或输入 `/tpaccept` 同意、`/tpdeny` 拒绝
+- `/sethome` 把当前位置设为家，`/home` 回家，`/spawn` 回到出生点，`/back` 回到死亡或传送前的地方
+- `/claim` 圈一块自己的地，别人不能在里面拆建、开箱子或炸；`/trust <玩家名>` 让朋友也能建造
+- `/msg <玩家名> <内容>` 私聊，`/r` 回复，`/who` 看谁在线
+- `/password` 修改密码，`/login` 成为管理员（密码在服主那里），都会弹出单独的输入框，不会出现在聊天里
+
+以前没有密码的角色都还在：第一个用那个名字进入的人设置密码，所以请尽快进去设好自己的。忘了密码可以找管理员用 `/resetpw` 给一个临时密码。
 
 ### Hosting the online world (Cloudflare)
 
 The game is served from GitHub Pages and the world runs on Cloudflare as a Worker + Durable Object (`worker/index.ts`), on the free plan. It is live at `wss://voxelcraft.voxelcraft.workers.dev`. The Pages build bakes that address in from the repo variable `VITE_MP_SERVER`, which is why the Multiplayer card needs no address.
 
-- **Deploy server changes:** `npx wrangler login` once, then `npm run worker:deploy`. To make pushes to `main` deploy it automatically, add the repo secrets `CLOUDFLARE_API_TOKEN` (a token from the *Edit Cloudflare Workers* template) and `CLOUDFLARE_ACCOUNT_ID`. Without them the *Deploy multiplayer server* workflow only type-checks.
+- **Deploy server changes:** `npx wrangler login` once, then `npm run worker:deploy`. To make pushes to `main` deploy it automatically, add the repo secrets `CLOUDFLARE_API_TOKEN` (a token from the *Edit Cloudflare Workers* template) and `CLOUDFLARE_ACCOUNT_ID`. Without them the *Deploy multiplayer server* workflow only type-checks. Deploy the server before (or together with) the site. Everyone online is dropped for a moment and comes back by themselves.
+- **The stored world is kept** when the server is updated: tables are only added. A world keeps the terrain version it was made with, so the land doesn't change; a world made on a new server (another `WORLD_NAME`) gets the newest terrain.
 - **Move the world to another server:** change the `VITE_MP_SERVER` variable (Settings → Secrets and variables → Actions → Variables) and re-run *Deploy site*. A direct link also works: `https://hanrong-huang.github.io/MC_web/?server=wss://…`.
 - **Admin password** (for `/login`) is the Worker secret `ADMIN_PASSWORD`: set or change it with `npx wrangler secret put ADMIN_PASSWORD`.
-- **World settings** live in `wrangler.toml` (`MODE`, `SEED`, `MAX_PLAYERS`, `WORLD_NAME`). With nobody online the world sleeps and the day clock pauses. The free plan comfortably covers a group of friends playing a few hours a day; see Cloudflare's pricing page for the daily request and storage-write limits.
+- **World settings** live in `wrangler.toml` (`MODE`, `SEED`, `MAX_PLAYERS`, `WORLD_NAME`). With nobody online the world sleeps and the day clock pauses. The free plan covers a group of friends easily: a player near others costs about 9 small messages a second, one alone about 1, and 20 messages count as one of the 100,000 requests a day. See Cloudflare's pricing page for the daily request and storage-write limits.
 - **Mainland China:** `*.workers.dev` is often blocked there. Add a domain to the Cloudflare account and attach it to the Worker under *Workers & Pages → voxelcraft → Settings → Domains & Routes → Custom domain* (e.g. `mc.example.com`). Then point `VITE_MP_SERVER` at `wss://mc.example.com` and re-run *Deploy site*.
 - `npm run worker:dev` runs the same server locally on port 8787.
 
@@ -175,7 +179,7 @@ It prints something like `play: http://localhost:8080/`. The world is saved in `
 - **Over the internet:** forward TCP port 8080 on the router to the host, or expose it with a tunnel such as `cloudflared tunnel --url http://localhost:8080` or `ngrok http 8080`, then share the https link it prints. It can also run on any small VPS or container host (Fly.io, Railway, …) with `npm run server`.
 - The Play-now page on GitHub Pages can also join a server: type its address (e.g. `wss://your-tunnel.example.com`) into **Server Address**.
 
-Server options (environment variables): `PORT` (8080), `WORLD` (world file name), `SEED`, `MODE` (`survival`/`creative` for new players), `MAX_PLAYERS` (16), `DATA_DIR`, `ADMIN_PASSWORD` (for `/login`; if unset, a random one is printed when the server starts). The chat commands are the ones listed above.
+Server options (environment variables): `PORT` (8080), `WORLD` (world file name), `SEED`, `MODE` (`survival`/`creative` for new players), `MAX_PLAYERS` (16), `DATA_DIR`, `ADMIN_PASSWORD` (for `/login`; if unset, a random one is printed when the server starts). Behind a tunnel or reverse proxy also set `TRUST_PROXY=1`, so that bans and wrong-password locks see the players' own addresses. Over plain `http://` passwords cross the network readable, so use one of the https tunnels outside your home. The chat commands are the ones listed above.
 
 ## Run it locally
 
