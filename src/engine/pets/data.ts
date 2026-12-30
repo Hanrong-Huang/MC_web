@@ -8,7 +8,7 @@ import { GOLDEN_ORB, HEART_ORB } from './items';
 
 /** 0 ordinary, 1 strong, 2 elite (the ones that live in rifts) */
 export type Rank = 0 | 1 | 2;
-const STRONG = new Set<string>(['hoglin', 'wither_skeleton', 'whale_calf']);
+const STRONG = new Set<string>(['hoglin', 'wither_skeleton', 'hornstove', 'forge_guard', 'whale_calf']);
 const ELITE = new Set<string>();
 /** More strong or elite creatures from other modules. */
 export function setRank(kind: string, rank: Rank): void { STRONG.delete(kind); ELITE.delete(kind); if (rank) (rank === 2 ? ELITE : STRONG).add(kind); }
@@ -81,26 +81,26 @@ export const LINES: Species[] = [
     ['Eaves Ray', 'Falling from a height, you sink slowly under it. Sneak to drop.'],
     ['Soaring Ray', 'Glide without wings: press jump while you fall.'],
     ['Roofback Ray', 'Ride it and fly for 20 seconds; it is fresh again when it lands.']),
-  line('ink_carp', true, null,
-    ['Ink Carp', 'You breathe under water.'],
-    ['Leaping Carp', 'You walk on water.'],
+  line('ink_carp', true, 'ink_carp',
+    ['Ink Carp', 'You breathe under water beside it.'],
+    ['Leaping Carp', 'You walk on water. Sneak to sink.'],
     ['Ink Dragon', 'Ride it low over the water; it slides a way on land too.']),
-  line('cog_owl', true, null,
+  line('cog_owl', true, 'cog_owl',
     ['Cog Owl', 'It lights the night and the caves around you.'],
-    ['Chiming Owl', 'It warns you of nightfall, the rising tide and the midnight bell.'],
-    ['Timekeeper Owl', 'It hears the ore behind a wall.']),
-  line('fluffling', true, null,
+    ['Chiming Owl', 'It calls before nightfall and before the lava tide rises.'],
+    ['Timekeeper Owl', 'It hears the nearest ore behind the rock. Press it to ask.']),
+  line('fluffling', true, 'fluffling',
     ['Fluffling', 'It fetches what lies around you.'],
-    ['Fluffcat', 'It carries 9 stacks.'],
-    ['Clockwork Cat', 'It carries 27 stacks, and you can ride it.']),
-  line('whale_calf', false, null,
-    ['Bone Whale Calf', 'It tows you a short way through lava.'],
+    ['Fluffcat', 'It carries 9 stacks. Press it to open its bag.'],
+    ['Clockwork Cat', 'It carries 27 stacks, and you can ride it. Sneak and press it for the bag.']),
+  line('whale_calf', false, 'whale_calf',
+    ['Bone Whale Calf', 'In lava it holds you up and tows you for 6 seconds.'],
     ['Bone Whale', 'Ride it across the lava sea.'],
-    ['Ancient Bone Whale', 'It dives to the ruins under the lava.']),
+    ['Ancient Bone Whale', 'It dives into the lava with you: look down and go.']),
   line('ash_fox', false, 'ash_fox',
     ['Ash Fox', 'It steals one more drop from every monster.'],
-    ['Smoketail Fox', 'It scents buried treasure.'],
-    ['Blazetail Fox', 'Surrounded, it lets out smoke and nothing can find you.']),
+    ['Smoketail Fox', 'It scents buried chests and shows you the way.'],
+    ['Blazetail Fox', 'With three monsters around you, it lets out smoke and they lose you.']),
 ];
 const BY_ID = new Map(LINES.map((s) => [s.id, s]));
 
@@ -108,6 +108,8 @@ const BY_ID = new Map(LINES.map((s) => [s.id, s]));
 export const SKILLS: Record<string, string> = {
   spider: 'You climb walls: walk into one and hold jump.',
   creeper: 'Hold a pickaxe and press it: it blasts a tunnel the way you look, and lives.',
+  shellcrab: 'It turns aside arrows and fireballs meant for you.',
+  lampwick: 'It lights the dark around you. Press it with raw food in hand to cook it.',
 };
 export const FIGHTS = 'It fights beside you.';
 
@@ -125,7 +127,19 @@ export const speciesFor = (kind: string): string => LINES.find((s) => s.forms.so
 /** Can it be shown yet? */
 export const playable = (id: string): boolean => speciesOf(id).forms.every((f) => !!f.kind);
 
-/** The rays' bodies by form: width and height of the box, and how high its rider sits. */
-export const RAY_BODY = [{ w: 0.7, h: 0.35, seat: 0.4 }, { w: 1.1, h: 0.45, seat: 0.5 }, { w: 1.7, h: 0.6, seat: 0.62 }];
-/** seconds the last form flies before it has to land */
+/** The bodies by form: width and height of the box, and how high a rider sits. */
+export const BODY: Record<string, { w: number; h: number; seat: number }[]> = {
+  eaves_ray: [{ w: 0.7, h: 0.35, seat: 0.4 }, { w: 1.1, h: 0.45, seat: 0.5 }, { w: 1.7, h: 0.6, seat: 0.62 }],
+  ink_carp: [{ w: 0.5, h: 0.5, seat: 0.4 }, { w: 0.65, h: 0.65, seat: 0.5 }, { w: 1.1, h: 0.95, seat: 0.98 }],
+  cog_owl: [{ w: 0.5, h: 0.85, seat: 0.8 }, { w: 0.65, h: 1.15, seat: 1 }, { w: 0.95, h: 1.55, seat: 1.4 }],
+  fluffling: [{ w: 0.55, h: 0.55, seat: 0.5 }, { w: 0.65, h: 1, seat: 0.8 }, { w: 1.1, h: 1.6, seat: 1.5 }],
+  ash_fox: [{ w: 0.6, h: 0.7, seat: 0.6 }, { w: 0.65, h: 0.85, seat: 0.7 }, { w: 0.85, h: 1.1, seat: 0.9 }],
+  whale_calf: [{ w: 0.85, h: 0.65, seat: 0.6 }, { w: 1.5, h: 0.95, seat: 0.92 }, { w: 1.8, h: 1.2, seat: 1.18 }],
+};
+export const bodyOf = (kind: string, form: number): { w: number; h: number; seat: number } | null => { const b = BODY[kind]; return b ? b[form] ?? b[0] : null; };
+/** seconds the ray's last form flies before it has to land */
 export const RIDE_AIR = 20;
+/** stacks a cat carries, by form */
+export const BAG = [0, 9, 27];
+/** pets that can live at a pet bed */
+export const MAX_HOME = 8;

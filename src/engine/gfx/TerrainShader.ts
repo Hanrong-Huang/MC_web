@@ -7,6 +7,7 @@
 // the shadow lookup when sun shadows are on. With NO_HOLES it never discards, so
 // phone GPUs can skip every pixel that something nearer covers.
 
+import { PET_GLOW_GLSL } from '../pets/glow';
 import { SKY_GLSL, FOG_GLSL, TONE_GLSL, SHADOW_GLSL, LIGHT_UNIFORMS_GLSL } from './Env';
 
 // Cheap animated caustic web (iterated domain warp), roughly 0..1 with thin
@@ -62,6 +63,7 @@ varying vec3 vShE;
 #endif
 uniform vec4 uShP;
 ${LIGHT_UNIFORMS_GLSL}
+${PET_GLOW_GLSL}
 ${WOBBLE_GLSL}
 ${SKY_GLSL}
 ${FOG_GLSL}
@@ -91,6 +93,7 @@ void main() {
     wp.z += cos(uTime * 1.3 + ph * 1.21) * 0.022 * gust;
   }
   vWorld = wp.xyz;
+  torch = petGlow(torch, wp.xyz);
 
   float ax = floor((face - 1.0) * 0.5);
   vec3 N = face < 0.5 ? vec3(0.0) : vec3(ax < 0.5, ax > 0.5 && ax < 1.5, ax > 1.5) * (1.0 - 2.0 * mod(face - 1.0, 2.0));

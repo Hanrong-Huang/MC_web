@@ -1,8 +1,11 @@
 // What monsters learn at level 15. The spider's is a line in Player (it takes
-// you up walls); the creeper's is here: a tunnel blasted the way you look.
+// you up walls); here are the creeper's tunnel, blasted the way you look, the
+// shellcrab's shell between you and a shot, and the lampwick's flame for meat
+// (its light is in owl.ts).
 
 import { B, BLAST_PROOF, canHarvest, def, hasDef, isLiquid } from '../Blocks';
 import type { Entity } from '../EntityManager';
+import { smeltResult } from '../Inventory';
 import { m } from '../../i18n';
 import { particles } from '../gfx/Particles';
 import { SKILL_LEVEL } from './data';
@@ -15,7 +18,55 @@ interface Job { e: Entity; t: number; sat: boolean; x: number; y: number; z: num
 export class Skills {
   private job: Job | null = null;
   private cool = 0;
+  private shell = 0;
+  private fire = 0;
   constructor(private h: PetHost, private pets: Pets) {}
+
+  // --- the shellcrab -------------------------------------------------------------------
+
+  /** A monster's shot is about to hit you: does the crab jump in? Then it flies back. */
+  blocks(shot: Entity): boolean {
+    if (this.shell > 0) return false;
+    const h = this.h, p = h.player!, e = this.pets.along('shellcrab', SKILL_LEVEL);
+    if (!e || Math.hypot(e.pos.x - p.pos.x, e.pos.y - p.pos.y, e.pos.z - p.pos.z) > 12) return false;
+    this.shell = 1.5;
+    const v = shot.vel, l = Math.hypot(v.x, v.z) || 1;
+    // the crab is there, shell first
+    const x = p.pos.x - v.x / l * 0.9, z = p.pos.z - v.z / l * 0.9;
+    if (!h.world.isSolidAt(Math.floor(x), Math.floor(p.pos.y), Math.floor(z))) { e.pos.x = x; e.pos.y = p.pos.y; e.pos.z = z; e.vel.x = e.vel.z = 0; e.vel.y = 3; }
+    e.yaw = e.visYaw = Math.atan2(v.x, v.z);
+    e.swingT = 0.3;
+    shot.pos.x -= v.x / l * 0.6; shot.pos.z -= v.z / l * 0.6;
+    shot.owner = 'pet';
+    v.x *= -0.8; v.z *= -0.8; v.y = Math.abs(v.y) * 0.3 + (shot.proj === 'arrow' ? 2 : 0);
+    h.audio.play('hit', 0.9); h.audio.play('arrowHit', 0.8);
+    particles.glint(shot.pos.x, shot.pos.y, shot.pos.z, 7);
+    return true;
+  }
+
+  // --- the lampwick ------------------------------------------------------------------------
+
+  /** Raw food in hand, and a flame to hold it over? */
+  cooks(e: Entity, held: number): boolean {
+    const out = held && e.pet?.sp === 'lampwick' && e.pet.lvl >= SKILL_LEVEL ? smeltResult(held) : undefined;
+    return out !== undefined && !!def(out).food;
+  }
+  /** Up to eight at a time. */
+  cook(e: Entity): void {
+    const h = this.h, p = h.player!, inv = p.inventory, s = inv.getSelected(), out = s && smeltResult(s.id);
+    if (!s || !out) return;
+    if (this.fire > 0) { h.onToast?.(m('It has to catch its breath: {n} s', { n: Math.ceil(this.fire) })); return; }
+    this.fire = 3;
+    const n = Math.min(8, s.count);
+    s.count -= n;
+    if (s.count <= 0) inv.slots[inv.selected] = null;
+    const left = inv.add(out, n);
+    if (left > 0) h.spawnDrop(p.pos.x, p.pos.y + 1, p.pos.z, out, left);
+    inv.onChange();
+    e.swingT = 0.3;
+    h.audio.play('fizz', 0.5);
+    for (let i = 0; i < 9; i++) particles.flame(e.pos.x + (Math.random() - 0.5) * 0.5, e.pos.y + e.box.h * (0.5 + Math.random() * 0.6), e.pos.z + (Math.random() - 0.5) * 0.5, 0.1);
+  }
 
   /** Pressing this creeper with a pickaxe in hand sets it off. */
   blastReady(e: Entity, held: number): boolean {
@@ -47,6 +98,8 @@ export class Skills {
 
   update(dt: number): void {
     this.cool = Math.max(0, this.cool - dt);
+    this.shell = Math.max(0, this.shell - dt);
+    this.fire = Math.max(0, this.fire - dt);
     const j = this.job;
     if (!j) return;
     if (j.e.dead) { this.job = null; return; }

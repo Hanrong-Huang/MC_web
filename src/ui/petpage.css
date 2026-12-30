@@ -29,6 +29,9 @@
 .pp-kind { font-size: 13px; color: var(--muted); }
 .pp-form { display: flex; gap: 6px; margin-bottom: 4px; }
 .pp-form .menu-input { flex: 1; min-width: 0; font-size: 16px; }
+.pp-do { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.pp-do:empty { display: none; }
+.pp-do .mc-btn { flex: 1 1 110px; max-width: 220px; min-height: 44px; }
 .pp-nums { margin: 10px 0 8px; display: grid; gap: 4px; }
 .pp-num { display: grid; grid-template-columns: 78px 1fr 60px; align-items: center; gap: 8px; font-size: 13px; }
 .pp-num-val { text-align: right; color: var(--muted); }

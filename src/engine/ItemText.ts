@@ -1,7 +1,7 @@
 // What items are called, and the line under the name when one is taken in hand.
 
 import { getLang, m, t, type Msg } from '../i18n';
-import { GOLDEN_ORB, HEART_ORB, RIFT_SHARD } from './pets/items';
+import { GOLDEN_ORB, HEART_ORB, PET_BED, RIFT_SHARD } from './pets/items';
 import { TIDE_TIPS } from './nether/blocks';
 import { allDefs, B, I, CREATIVE_ITEMS, ENCHANTS, ROMAN, def, mobLabel, type Def } from './Blocks';
 
@@ -43,6 +43,7 @@ export const TIPS: Record<number, string> = {
   [B.ENCHANTING_TABLE]: '{use} it holding a tool; bookshelves make it stronger',
   [B.ANVIL]: '{use} it holding a worn tool to mend it',
   [B.CAMPFIRE]: '{use} it with raw food to cook',
+  [PET_BED]: 'place it and {use} it: up to eight pets can live there',
   [B.COMPOSTER]: 'fill it with plants to make bone meal',
   [I.SEEDS]: 'plant on farmland', [I.BEETROOT_SEEDS]: 'plant on farmland',
   [I.CARROT]: 'eat it, or plant it on farmland', [I.POTATO]: 'eat it, or plant it on farmland',

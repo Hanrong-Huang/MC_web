@@ -150,7 +150,7 @@ export class TideFolk {
   update(e: Entity, dt: number, p: PlayerLike): boolean {
     const x = e.mx, J = e.limbs?.rig;
     if (!J) return false;
-    if (e.kind === 'ash_fox' && e.tamed) return false; // (a pet: the shared code brings it along)
+    if (e.pet) return false; // (moved by pets/Pets.ts)
     x.actT -= dt; x.cool -= dt;
     this.h.tintMob(e);
     const far = hypot(p.pos.x - e.pos.x, p.pos.z - e.pos.z) > 44;
@@ -501,6 +501,7 @@ export class TideFolk {
   }
 
   onHurt(e: Entity, byPlayer: boolean): boolean {
+    if (e.pet) return true;
     const x = e.mx;
     if (e.kind === 'lampwick' && x.act !== 'out') { x.act = 'out'; x.actT = 5; e.vel.y = 0; this.h.spawnSmoke(e.pos.x, e.pos.y + 1.2, e.pos.z, 6); this.h.audio.play('fizz', this.vol(e)); }
     else if (e.kind === 'charcoal_trader' && byPlayer) for (const o of this.h.mobList) if (o.kind === e.kind && !o.dead && hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) < 14) { if (o.angryT <= 0) this.h.spawnAngry(o.pos.x, o.pos.y + 2.1, o.pos.z); o.angryT = 20; }
@@ -511,7 +512,7 @@ export class TideFolk {
 
   /** Half-second thoughts that need no frame rate: who has wandered too far. */
   tick(e: Entity, d: number): boolean {
-    if (e.kind === 'ash_fox' && e.tamed) return false;
+    if (e.pet) return false;
     if (d > (e.kind === 'bone_whale' ? 90 : 60) && !e.tamed && !e.kept && !e.ridden) e.dead = true;
     e.hp = min(e.hp, TIDE_STATS[e.kind as TideKind].hp);
     return true;

@@ -1,12 +1,12 @@
 // The rays among the pets: how they float along, spread themselves over a
 // falling player, glide, and (grown up) carry one.
 
-import { isLiquid, isSolid } from '../Blocks';
+import { isLiquid } from '../Blocks';
 import { moveEntity } from '../Physics';
 import type { Entity } from '../EntityManager';
 import { m } from '../../i18n';
 import { damp } from '../ease';
-import { petHit, RAY_BODY, RIDE_AIR } from './data';
+import { RIDE_AIR } from './data';
 import type { PetHost, Pets } from './Pets';
 
 const { sin, cos, min, max, hypot, atan2 } = Math;
@@ -42,18 +42,6 @@ export class Ray {
   /** The moment after a change of form: it swells into its new size. */
   grow(e: Entity): void { this.grown = { e, t: 0 }; }
 
-  /** Open air beside the player's head, for something that floats. */
-  room(): { x: number; y: number; z: number } | null {
-    const p = this.h.player, w = this.h.world;
-    if (!p) return null;
-    for (let i = 0; i < 9; i++) {
-      const a = p.yaw + 0.8 + i * 0.7, r = i < 8 ? 1.7 : 0, y = p.pos.y + (i < 8 ? 1.2 : 2);
-      const x = p.pos.x - sin(a) * r, z = p.pos.z - cos(a) * r;
-      if (!isSolid(w.getBlock(Math.floor(x), Math.floor(y), Math.floor(z)))) return { x, y, z };
-    }
-    return null;
-  }
-
   private near(form: number): Entity | null {
     const p = this.h.player, e = this.pets.along('eaves_ray', 1, form);
     return p && e && !e.ridden && hypot(e.pos.x - p.pos.x, e.pos.y - p.pos.y, e.pos.z - p.pos.z) < 40 ? e : null;
@@ -73,8 +61,7 @@ export class Ray {
 
   /** Move one that nobody rides. */
   drive(e: Entity, dt: number): void {
-    const h = this.h, p = h.player!, x = e.mx, body = RAY_BODY[e.variant] ?? RAY_BODY[0];
-    h.tintMob(e);
+    const h = this.h, p = h.player!, x = e.mx;
     const step = min(dt, 0.1);
     if (this.carry > 0 && !e.sitting && this.pets.along('eaves_ray') === e) {
       // spread over your head, a little ahead so that you see it
@@ -87,67 +74,14 @@ export class Ray {
       e.yaw = p.yaw;
       e.onGround = false;
       e.target = null;
-      this.lean(e, step, p.gliding ? -p.pitch * 0.5 : 0);
+      h.tintMob(e);
+      this.pets.move.lean(e, step, p.gliding ? -p.pitch * 0.5 : 0);
       x.fly = damp(x.fly, 1, 8, step);
       h.animateMob(e, dt, p);
       h.placeMob(e, dt);
       return;
     }
-    x.fly = damp(x.fly, 0, 3, step);
-    h.retargetPet(e);
-    const t = e.sitting ? null : e.target;
-    let gx = e.pos.x, gy = e.pos.y, gz = e.pos.z, top = 5;
-    if (e.sitting) {
-      // floats a hand's breadth off the ground
-      let y = Math.floor(e.pos.y);
-      for (let i = 0; i < 12 && !isSolid(h.world.getBlock(Math.floor(gx), y - 1, Math.floor(gz))) && !isLiquid(h.world.getBlock(Math.floor(gx), y - 1, Math.floor(gz))); i++) y--;
-      gy = y + 0.35 + sin(e.age * 1.4) * 0.06;
-      top = 2;
-    } else if (t) {
-      gx = t.pos.x; gy = t.pos.y + t.box.h * 0.5; gz = t.pos.z;
-      top = 9;
-      const d = hypot(gx - e.pos.x, gz - e.pos.z), reach = 0.9 + body.w / 2 + t.box.w / 2;
-      if (e.attackCooldown <= 0 && d < reach && Math.abs(gy - e.pos.y) < 1.6) {
-        e.attackCooldown = 1;
-        e.swingT = 0.3;
-        h.hurt(t, petHit(e.pet?.lvl ?? 1), gx - e.pos.x, gz - e.pos.z, e);
-        e.vel.y = 5; // and up again for the next pass
-      }
-      if (e.attackCooldown > 0.35) { gy += 2.2; gx += sin(e.age * 2) * 2; gz += cos(e.age * 2) * 2; }
-    } else {
-      // at your shoulder, drifting about its place
-      const side = p.yaw + 2.2, out = 1.3 + body.w * 0.7;
-      gx = p.pos.x - sin(side) * out + sin(e.age * 0.7) * 0.3;
-      gz = p.pos.z - cos(side) * out + cos(e.age * 0.9) * 0.3;
-      gy = p.pos.y + 1.45 + sin(e.age * 1.3) * 0.16;
-    }
-    const dx = gx - e.pos.x, dy = gy - e.pos.y, dz = gz - e.pos.z, d = hypot(dx, dy, dz) || 1;
-    if (!e.sitting && !t && d > 16) {
-      const at = this.room();
-      if (at) { e.pos.x = at.x; e.pos.y = at.y; e.pos.z = at.z; e.vel.x = e.vel.y = e.vel.z = 0; }
-    } else {
-      const v = min(d > 6 ? 12 : top, d * 2.6);
-      e.vel.x = damp(e.vel.x, dx / d * v, 4.5, step);
-      e.vel.y = damp(e.vel.y, dy / d * v, 4.5, step);
-      e.vel.z = damp(e.vel.z, dz / d * v, 4.5, step);
-      const r = moveEntity(h.world, e.pos, e.vel, step, e.box);
-      if ((r.hitX || r.hitZ) && !e.sitting) e.vel.y = max(e.vel.y, 3); // over the wall in its way
-      e.onGround = false;
-    }
-    const hs = hypot(e.vel.x, e.vel.z);
-    if (hs > 0.7) e.yaw = atan2(-e.vel.x, -e.vel.z);
-    else if (!e.sitting) e.yaw = t ? atan2(-dx, -dz) : p.yaw;
-    this.lean(e, step, max(-0.5, min(0.5, e.vel.y * 0.08)) * min(1, hs));
-    h.animateMob(e, dt, p);
-    h.placeMob(e, dt);
-  }
-
-  /** Bank into turns, tip with the climb. */
-  private lean(e: Entity, dt: number, pitch: number): void {
-    let d = e.yaw - e.visYaw;
-    d = atan2(sin(d), cos(d));
-    e.mx.roll = damp(e.mx.roll, max(-0.5, min(0.5, d * 0.7)), 5, dt);
-    e.mx.pitch = damp(e.mx.pitch, pitch, 5, dt);
+    this.pets.move.fly(e, dt);
   }
 
   /** Carry its rider: forward is where they look, up and down included. */

@@ -2,7 +2,7 @@
 // breaking with crack progress, placing, eating, attacking, health/hunger,
 // fall damage, sneaking edge-guard, sprinting, and flight.
 
-import { isOrb } from './pets/items';
+import { isOrb, PET_BED } from './pets/items';
 import { SKILL_LEVEL } from './pets/data';
 import { SINK } from './pets/ray';
 import { m, type Msg } from '../i18n';
@@ -144,6 +144,8 @@ export interface PlayerDeps {
   openContainer: (kind: 'table' | 'furnace' | 'chest', x: number, y: number, z: number) => void;
   openTrade: (villager: Entity) => void;
   useBed: (x: number, y: number, z: number) => void;
+  /** the page of pets, at a pet bed */
+  usePetBed?: (x: number, y: number, z: number) => void;
   igniteTnt: (x: number, y: number, z: number) => void;
   useDoor: (x: number, y: number, z: number) => void;
   /** Multiplayer lease guard: true when another player has this container open. */
@@ -719,7 +721,8 @@ export class Player {
     else if (this.sprinting) speed = SPRINT_SPEED;
     else speed = WALK_SPEED;
     if (wasInWater && !this.flying) speed *= 0.5;
-    if (wasInLava && !this.flying) speed *= 0.3;
+    const towed = wasInLava && !this.rules && this.deps.entities.pets.whale.tows();
+    if (wasInLava && !this.flying && !towed) speed *= 0.3;
     if ((this.blocking || this.scoping) && !this.flying) speed *= 0.3;
     const swift = this.effects.get('speed');
     if (swift && !this.flying) speed *= 1 + 0.2 * (swift.amp + 1);
@@ -782,7 +785,7 @@ export class Player {
       this.fallDist = 0;
     } else if (wasInLava) {
       // lava is thick: you sink slowly and paddle up slowly
-      const targetVy = space ? 2.2 : -1.3;
+      const targetVy = towed ? (space ? 4 : world.getBlock(Math.floor(this.pos.x), Math.floor(this.pos.y + 0.9), Math.floor(this.pos.z)) === B.LAVA ? 2.5 : 0) : space ? 2.2 : -1.3;
       this.vel.y += (targetVy - this.vel.y) * share60(3, dt);
       this.fallDist = 0;
     } else if (this.onLadder) {
@@ -829,6 +832,7 @@ export class Player {
     this.vel.y += half;
     const res = (this.up > 0 ? moveEntity : moveMirrored)(world, this.pos, this.vel, dt, BOX, this.sneaking, wasOnGround);
     if (!res.hitY) this.vel.y -= half;
+    if (!res.onGround && !this.rules && this.deps.entities.pets.carp.bears(y0)) res.onGround = true; // (on water)
     const rose = (this.pos.y - y0) * this.up;
     if (wasOnGround && res.onGround && rose > 0.05 && rose < 1.1) this.view.step += rose; // up a slab or a stair, or lifted by what fell at your feet
     if (!wasOnGround && res.onGround && !wasInWater && !this.flying) this.view.land = Math.max(this.view.land, -preVy);
@@ -943,7 +947,7 @@ export class Player {
         this.setOnFire(8);
         this.damage(1, undefined, 'Went up in flames');
       }
-      if (inLava && this.lavaCover?.()) {
+      if (inLava && (this.lavaCover?.() || this.deps.entities.pets.whale.covers())) {
         this.lavaT = 0.5;
       } else if (inLava) {
         this.lavaT = 0.5;
@@ -1040,7 +1044,7 @@ export class Player {
   /** In the saddle you duck under what the mount fits below but you don't. */
   private seatEye(): number {
     const world = this.deps.world, { pos, vel } = this;
-    let eye = this.riding?.pet ? 1 : EYE_HEIGHT; // (lying low on a ray)
+    let eye = this.riding?.pet && this.riding.pet.sp !== 'fluffling' ? 1 : EYE_HEIGHT; // (lying low on a ray)
     for (const t of [0, 0.15]) { // here, and where you are about to be
       const x = Math.floor(pos.x + vel.x * t), z = Math.floor(pos.z + vel.z * t);
       for (let y = Math.floor(pos.y + 1); y <= Math.floor(pos.y + EYE_HEIGHT + 0.2); y++) {
@@ -1198,7 +1202,7 @@ export class Player {
     this.fallDist = 0; // the horse absorbs the fall
 
     if (thrown) { this.dismount(true); return; }
-    if (dismount) this.dismount(true);
+    if (dismount && entities.pets.mayLeave(horse)) this.dismount(true);
   }
 
   /** Sit in a minecart: W nudges it toward where you look, a tapped shift
@@ -2662,12 +2666,12 @@ export class Player {
     }
 
     // mob interaction: tame wolves / open villager trades (before generic use)
-    if (!this.sneaking && this.placeCooldown <= 0) {
+    if (this.placeCooldown <= 0) {
       const ad = this.aimDir();
       const hit = this.deps.entities.raycastMobs(
         this.pos.x, this.pos.y + this.eyeHeight(), this.pos.z, ad.x, ad.y, ad.z, 3.5,
       );
-      if (hit && hit.dist < (this.target?.dist ?? 4.5)) {
+      if (hit && hit.dist < (this.target?.dist ?? 4.5) && (!this.sneaking || hit.entity.pet)) { // (sneaking: a pet's other answer)
         const woolly = hit.entity.kind === 'sheep' && !hit.entity.sheared;
         const res = this.deps.entities.interactMob(hit.entity, held?.id ?? 0);
         // shears clipped the fleece: wear the shears and count the milestone
@@ -2727,7 +2731,7 @@ export class Player {
     }
     if (this.useDecorBlock(t.x, t.y, t.z, t.id)) return true;
     const answers = t.id === B.TABLE || t.id === B.FURNACE || t.id === B.FURNACE_LIT || t.id === B.CHEST || t.id === B.CHEST_LOOT ||
-      t.id === B.BED || t.id === B.BED_HEAD || t.id === B.REPEATER || t.id === B.NOTE_BLOCK || t.id === B.COMPARATOR ||
+      t.id === B.BED || t.id === B.BED_HEAD || t.id === PET_BED || t.id === B.REPEATER || t.id === B.NOTE_BLOCK || t.id === B.COMPARATOR ||
       t.id === B.DAYLIGHT_DETECTOR || t.id === B.LEVER || t.id === B.WOODEN_BUTTON || t.id === B.STONE_BUTTON || t.id === B.TNT ||
       ((DOOR_IDS.has(t.id) || TRAPDOOR_IDS.has(t.id)) && !REDSTONE_ONLY_DOORS.has(t.id));
     if (!answers) {
@@ -2754,6 +2758,11 @@ export class Player {
       if (t.id === B.CHEST || t.id === B.CHEST_LOOT) {
         this.placeCooldown = 0.3;
         this.deps.openContainer('chest', t.x, t.y, t.z);
+        return true;
+      }
+      if (t.id === PET_BED) {
+        this.placeCooldown = 0.4;
+        this.deps.usePetBed?.(t.x, t.y, t.z);
         return true;
       }
       if (t.id === B.BED || t.id === B.BED_HEAD) {
@@ -3017,7 +3026,7 @@ export class Player {
 
     // drowning: lose a half-bubble every 0.75s underwater, then 1 dmg/s
     // (Water Breathing stops it; Respiration stretches each breath)
-    if (this.underwaterEye() && !this.effects.has('water_breathing')) {
+    if (this.underwaterEye() && !this.effects.has('water_breathing') && !this.deps.entities.pets.carp.breathes()) {
       this.airT += dts;
       if (this.airT >= 0.75 * (1 + enchLevel(this.inventory.armor[ARMOR_HEAD], 'respiration'))) {
         this.airT = 0;

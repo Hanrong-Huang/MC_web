@@ -10,16 +10,17 @@ export const NEW_KINDS = [
   'fox', 'deer', 'panda', 'goat', 'polar_bear', 'penguin', 'duck', 'frog', 'hedgehog', 'red_panda',
   'parrot', 'bee', 'capybara', 'camel', 'shroomling',
   'drowned', 'husk', 'stray', 'slime', 'cave_spider', 'gloomlure', 'stone_guardian',
-  'eaves_ray', // a pet only (src/engine/pets); its coat is its form
+  'eaves_ray', 'ink_carp', 'cog_owl', 'fluffling', // pets only (src/engine/pets); their coat is their form
+  'whale_calf', // wild in the lava at high tide, too
   ...TIDE_KINDS,
 ] as const;
 export type NewKind = typeof NEW_KINDS[number];
 
 /** Hostile newcomers, and the thieving fox, that a catcher orb can hold (the rest are befriended instead). */
-export const NEW_CAPTURABLE: NewKind[] = ['drowned', 'husk', 'stray', 'slime', 'cave_spider', 'gloomlure', 'ash_fox'];
+export const NEW_CAPTURABLE: NewKind[] = ['drowned', 'husk', 'stray', 'slime', 'cave_spider', 'gloomlure', 'ash_fox', 'lampwick', 'shellcrab', 'hornstove', 'forge_guard', 'whale_calf'];
 
 /** What the touch button beside the crosshair offers to do with a mob (EntityManager.interactLabel). */
-export const INTERACTIONS = ['Ride', 'Feed', 'Follow', 'Stay', 'Milk', 'Barter', 'Saddle##do', 'Shear', 'Tame', 'Stand', 'Sit', 'Equip', 'Trade', 'Collect', 'Blast'] as const;
+export const INTERACTIONS = ['Ride', 'Feed', 'Follow', 'Stay', 'Milk', 'Barter', 'Saddle##do', 'Shear', 'Tame', 'Stand', 'Sit', 'Equip', 'Trade', 'Collect', 'Blast', 'Open Bag', 'Listen', 'Cook', 'Pat'] as const;
 export type Interaction = typeof INTERACTIONS[number];
 
 export const MOB_LABELS: Record<string, string> = {
@@ -30,13 +31,14 @@ export const MOB_LABELS: Record<string, string> = {
   polar_bear: 'Polar Bear', penguin: 'Penguin', duck: 'Duck', frog: 'Frog', hedgehog: 'Hedgehog', red_panda: 'Red Panda',
   parrot: 'Parrot', bee: 'Bee', capybara: 'Capybara', camel: 'Camel', shroomling: 'Shroomling',
   drowned: 'Drowned', husk: 'Husk', stray: 'Stray', slime: 'Slime', cave_spider: 'Cave Spider', gloomlure: 'Gloomlure',
-  stone_guardian: 'Stone Guardian', eaves_ray: 'Eaves Ray',
+  stone_guardian: 'Stone Guardian', eaves_ray: 'Eaves Ray', ink_carp: 'Ink Carp', cog_owl: 'Cog Owl', fluffling: 'Fluffling', whale_calf: 'Bone Whale Calf',
   ...TIDE_LABELS,
 };
 
 /** Capture-orb glow colours for the newcomers. */
 export const NEW_ORB_GLOW: Record<string, number> = {
   drowned: 0x7ff0f0, husk: 0xf0d890, stray: 0xa8e4ff, slime: 0x8af06a, cave_spider: 0x4fd8d0, gloomlure: 0xffd070, eaves_ray: 0xffc76a,
+  ink_carp: 0x9fb4c8, cog_owl: 0xffd884, fluffling: 0xd9c4e6, whale_calf: 0xffb870,
   ...TIDE_GLOW,
 };
 
@@ -79,6 +81,10 @@ export const NEW_STATS: Record<NewKind, NewStats> = {
   gloomlure: { box: { w: 0.7, h: 2.4 }, hp: 28, speed: 2.7, hostile: true },
   stone_guardian: { box: { w: 1.3, h: 2.5 }, hp: 80, speed: 1.1, hostile: false },
   eaves_ray: { box: { w: 0.7, h: 0.35 }, hp: 20, speed: 4, hostile: false },
+  ink_carp: { box: { w: 0.5, h: 0.5 }, hp: 20, speed: 4, hostile: false },
+  cog_owl: { box: { w: 0.5, h: 0.85 }, hp: 20, speed: 4, hostile: false },
+  fluffling: { box: { w: 0.55, h: 0.55 }, hp: 20, speed: 3, hostile: false },
+  whale_calf: { box: { w: 0.85, h: 0.65 }, hp: 24, speed: 3, hostile: false },
   ...TIDE_STATS,
 };
 

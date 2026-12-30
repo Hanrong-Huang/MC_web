@@ -1,7 +1,8 @@
 // Block + item registry: the single source of truth for every id in the game.
 
 import { MOB_ITEMS, MOB_LABELS, NEW_CAPTURABLE } from './mobs/kinds';
-import { PET_ITEMS } from './pets/items';
+import { PET_BED, PET_ITEMS } from './pets/items';
+import { bedShape, defineBed } from './pets/bed';
 import { defineNether } from './nether/blocks';
 
 export enum B {
@@ -1433,6 +1434,7 @@ export function shapeBoxes(id: number, meta: number, conn: number, open: boolean
       : [[3 * P16, 0, 0, 13 * P16, 1, 1]];
     case B.ENCHANTING_TABLE: return [[0, 0, 0, 1, 0.75, 1]];
     case B.CAMPFIRE: return [[0, 0, 0, 1, 7 * P16, 1]];
+    case PET_BED: return bedShape(collide);
     case B.CAKE: return [[(1 + 2 * Math.min(6, meta)) * P16, 0, P16, 15 * P16, 0.5, 15 * P16]];
     case B.FLOWER_POT: return [[5 * P16, 0, 5 * P16, 11 * P16, 6 * P16, 11 * P16]];
     case B.DAYLIGHT_DETECTOR: return [[0, 0, 0, 1, 6 * P16, 1]];
@@ -2793,3 +2795,5 @@ if (WIDE_BLOCKS.some((id) => !doorHalves.has(id) && !PLACEABLE.includes(id))) th
 
 // the tide lands (nether/blocks.ts, ids 700-749)
 defineNether({ block: blockDef, item: itemDef, opaque: OPAQUE_LUT, occlude: OCCLUDE_LUT, cross: CROSS_BLOCKS, floor: FLOOR_BLOCKS, lights: WIDE_LIGHTS, placeable: PLACEABLE, creative: CREATIVE_ITEMS, quartz: I.QUARTZ, nugget: I.GOLD_NUGGET });
+// where pets live (pets/bed.ts)
+defineBed({ block: blockDef, opaque: OPAQUE_LUT, occlude: OCCLUDE_LUT, shaped: [SHAPED, META_BLOCKS], placeable: PLACEABLE, creative: CREATIVE_ITEMS, after: B.BED });

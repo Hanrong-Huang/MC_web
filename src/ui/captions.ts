@@ -22,10 +22,11 @@ export const MOB_VERBS: Record<string, Msg> = {
   dolphin: m('{mob} clicks'), turtle: m('{mob} chirps'), fox: m('{mob} yips'), deer: m('{mob} grunts'), panda: m('{mob} huffs'), goat: m('{mob} bleats'), polar_bear: m('{mob} growls'), penguin: m('{mob} honks'), duck: m('{mob} quacks'), frog: m('{mob} croaks'),
   hedgehog: m('{mob} snuffles'), red_panda: m('{mob} twitters'), parrot: m('{mob} squawks'), bee: m('{mob} buzzes'), capybara: m('{mob} chirrups'), camel: m('{mob} grumbles'), shroomling: m('{mob} squeaks'), squid: m('{mob} swishes'), glow_squid: m('{mob} swishes'),
   drowned: m('{mob} gurgles'), husk: m('{mob} rasps'), stray: m('{mob} rattles'), slime: m('{mob} squishes'), cave_spider: m('{mob} hisses'), gloomlure: m('{mob} whispers'), stone_guardian: m('{mob} grinds'),
+  eaves_ray: m('{mob} swishes'), ink_carp: m('{mob} swishes'), cog_owl: m('{mob} hoots'), cog_owl_call: m('{mob} hoots'), fluffling: m('{mob} squeaks'), fluffcat: m('{mob} meows'), clockwork_cat: m('{mob} meows'), ash_fox: m('{mob} yips'), whale_calf: m('{mob} wails'),
 };
 
 export function mobCaption(kind: string, voice: MobVoice): Msg {
   const verb = voice === 'hurt' ? m('{mob} hurts') : voice === 'death' ? m('{mob} dies') : MOB_VERBS[kind] ?? m('{mob} makes a noise');
-  const who = mobLabel(kind.replace(/_(admire|shoot)$/, ''));
+  const who = mobLabel(kind.replace(/_(admire|shoot|call|ore)$/, '').replace(/^fluffcat$|^clockwork_cat$/, 'fluffling'));
   return m(verb.t, { mob: m(who.charAt(0).toUpperCase() + who.slice(1)) });
 }

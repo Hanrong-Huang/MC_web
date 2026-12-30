@@ -5,8 +5,8 @@
 import './petpage.css';
 import type { AudioEngine } from '../engine/Audio';
 import type { Atlas } from '../engine/Textures';
-import type { Pet, Pets } from '../engine/pets/Pets';
-import { FIGHTS, MAX_LEVEL, MAX_OUT, SKILL_LEVEL, petHealth, petHit, xpFor } from '../engine/pets/data';
+import type { Pet, Pets, Spot } from '../engine/pets/Pets';
+import { FIGHTS, MAX_HOME, MAX_LEVEL, MAX_OUT, SKILL_LEVEL, petHealth, petHit, xpFor } from '../engine/pets/data';
 import { m, put, putAttr, type Msg } from '../i18n';
 import { bindingFor } from '../engine/Keybinds';
 import { closeKey, el, key, txt } from './dom';
@@ -32,6 +32,9 @@ export class PetPage {
   private t = 0;
   /** things that move while the page is open */
   private ticks: (() => void)[] = [];
+  /** opened at this pet bed */
+  private bed: Spot | null = null;
+  private closed: (() => void) | null = null;
   private airEl: HTMLElement;
   private airFill: HTMLElement;
   private airOn = false;
@@ -46,8 +49,10 @@ export class PetPage {
 
   get open(): boolean { return this.el !== null; }
 
-  show(): void {
+  show(bed: Spot | null = null, closed: (() => void) | null = null): void {
     if (this.el) return;
+    this.bed = bed;
+    this.closed = closed;
     const h = this.h;
     this.el = el('div', 'overlay', h.root);
     this.el.id = 'pet-page';
@@ -55,7 +60,7 @@ export class PetPage {
     panel.setAttribute('role', 'dialog');
     putAttr(panel, 'aria-label', 'Pets');
     const head = el('div', 'ctr-header', panel);
-    txt('h2', 'panel-title', head, 'Pets');
+    txt('h2', 'panel-title', head, bed ? 'Pet Bed' : 'Pets');
     this.countEl = el('span', 'adv-count', head);
     closeKey(head, () => { h.audio.play('click'); this.close(); });
     const body = el('div', 'pp-body', panel);
@@ -75,6 +80,9 @@ export class PetPage {
     this.el = null;
     this.ticks = [];
     this.h.audio.ui('close');
+    const f = this.closed;
+    this.closed = null;
+    f?.();
   }
 
   dispose(): void { this.close(); this.airEl.remove(); this.h.pets.onChange = () => {}; }
@@ -127,6 +135,7 @@ export class PetPage {
 
   private where(p: Pet): Msg {
     if (p.rest) return m('Resting {time}', { time: clock(p.rest) });
+    if (this.h.pets.atHome(p)) return m('At its bed');
     if (!p.out) return m('In its orb');
     const e = this.h.pets.entity(p);
     return p.stay || e?.sitting ? m('Out, staying put') : m('Out with you');
@@ -138,7 +147,8 @@ export class PetPage {
     this.listEl.innerHTML = '';
     this.infoEl.innerHTML = '';
     this.el!.classList.toggle('none', !pets.list.length);
-    put(this.countEl, '{n} of {max} out', { n: pets.list.filter((p) => p.out).length, max: MAX_OUT });
+    if (this.bed) put(this.countEl, '{n} of {max} live at home', { n: pets.list.filter((p) => p.home).length, max: MAX_HOME });
+    else put(this.countEl, '{n} of {max} out', { n: pets.list.filter((p) => p.out).length, max: MAX_OUT });
     if (this.sel && !pets.list.includes(this.sel)) this.sel = pets.list[0] ?? null;
     if (!pets.list.length) {
       txt('div', 'pp-empty-title', this.infoEl, 'No pets yet');
@@ -146,7 +156,8 @@ export class PetPage {
       return;
     }
     // those that are out first, then the furthest grown
-    const list = [...pets.list].sort((a, b) => Number(!!b.out) - Number(!!a.out) || b.lvl - a.lvl || a.id - b.id);
+    const here = new Set(this.bed ? pets.home.at(this.bed) : []);
+    const list = [...pets.list].sort((a, b) => Number(here.has(b)) - Number(here.has(a)) || Number(!!b.out) - Number(!!a.out) || b.lvl - a.lvl || a.id - b.id);
     for (const p of list) {
       const b = el('button', `pp-cell${p === this.sel ? ' on' : ''}${p.out ? ' out' : ''}${p.rest ? ' rest' : ''}`, this.listEl);
       b.type = 'button';
@@ -175,6 +186,8 @@ export class PetPage {
     if (this.naming) this.nameField(who, p);
     else put(el('div', 'pp-name', who), m('{mob}', { mob: pets.nameOf(p) }));
     put(el('div', 'pp-kind', who), s.boss ? 'Level {n} {form}, a boss\'s young' : 'Level {n} {form}', { n: p.lvl, form: m(pets.form(p).name) });
+
+    this.orders(p, el('div', 'pp-do', box));
 
     const nums = el('div', 'pp-nums', box);
     const row = (name: string, cls: string, part: () => number, value: () => Msg): void => {
@@ -223,6 +236,18 @@ export class PetPage {
     if (why) { go.disabled = true; put(el('div', 'pp-why', box), why); }
     key(foot, 'Rename', () => { this.naming = true; this.draw(); }, audio, '');
     key(foot, 'Set Free', () => this.free(p), audio, 'danger');
+  }
+
+  /** What it can be told to do right now. */
+  private orders(p: Pet, row: HTMLElement): void {
+    const { pets, audio } = this.h, e = pets.entity(p), redraw = (): void => this.draw();
+    if (this.bed) {
+      const at = this.bed, here = pets.home.at(at).includes(p);
+      if (here) key(row, 'Move Out', () => { pets.settleAt(p, null); redraw(); }, audio);
+      else key(row, 'Live Here', () => { const no = pets.settleAt(p, at); if (no) this.h.toast(no); redraw(); }, audio, 'go', 'heart');
+    } else if (p.home) key(row, 'Move Out', () => { pets.settleAt(p, null); redraw(); }, audio);
+    if (p.out && e && !e.ridden) key(row, e.sitting ? 'Follow' : 'Stay', () => { pets.hold(p); redraw(); }, audio, '', e.sitting ? 'run' : 'sit');
+    if (pets.fluff.bag(p)) key(row, 'Open Bag', () => pets.openBag(p), audio, '', 'bag');
   }
 
   private nameField(parent: HTMLElement, p: Pet): void {

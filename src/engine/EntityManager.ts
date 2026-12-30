@@ -41,7 +41,8 @@ import { buildOrbRig, setOrbOpen, disposeOrb, orbGlowTexture, orbSkin, orbStarTe
 import { Pets, type Pet, type PetHost } from './pets/Pets';
 import { breakOut, flyBack, flyingOrbs, goBack, letGo, touch, type CatchHost } from './pets/catch';
 import { CatchRing } from './pets/ring';
-import { petHealth, petHit, RAY_BODY } from './pets/data';
+import { voiceOf } from './pets/voice';
+import { bodyOf, petHealth, petHit } from './pets/data';
 import type { GroundDropSave } from './Persistence';
 
 /** scratch flow vector for water currents (drops, swimming mobs) */
@@ -217,7 +218,7 @@ const SUNBURNT = new Set<string>(['zombie', 'skeleton', 'phantom', 'drowned', 's
 const ARCHERS = new Set<string>(['skeleton', 'stray']);
 /** Nether natives that shrug off fire: never set alight (vanilla fire immunity). */
 const FIRE_IMMUNE = new Set<string>(['blaze', 'magma_cube', 'wither_skeleton', 'zombified_piglin', 'strider',
-  'emberghast', 'cinderling', 'ashstalker', ...TIDE_KINDS]);
+  'emberghast', 'cinderling', 'ashstalker', 'whale_calf', ...TIDE_KINDS]);
 /** "a Blaze" / "an Emberghast" for death messages. */
 function mobWithArticle(kind: string): Msg {
   const label = mobLabel(kind);
@@ -235,7 +236,8 @@ const MELEE: Partial<Record<MobKind, [number, number, number]>> = {
 /** Hitbox + health for a mob of this kind/variant (magma cubes by size). */
 function mobBody(kind: MobKind, variant: number): { box: { w: number; h: number }; hp: number } {
   const st = MOB_STATS[kind];
-  if (kind === 'eaves_ray') { const b = RAY_BODY[variant] ?? RAY_BODY[0]; return { box: { w: b.w, h: b.h }, hp: st.hp }; }
+  const own = bodyOf(kind, variant);
+  if (own) return { box: { w: own.w, h: own.h }, hp: st.hp };
   if (kind === 'magma_cube') {
     const s = MAGMA_SIZES[variant] ?? 1;
     return { box: { w: 0.52 * s, h: 0.52 * s }, hp: s * s };
@@ -1670,7 +1672,8 @@ export class EntityManager {
 
   /** The player a mob pays attention to: the nearest living one. */
   private focus(e: Entity): PlayerLike {
-    const me = this.player!;
+    const me = this.player!, ghost = this.pets.fox.hides(); // (lost in the fox's smoke)
+    if (ghost && !e.tamed) return ghost;
     if (!this.remoteTargets.size) return me;
     let best: PlayerLike = me;
     let bd = me.dead ? Infinity : Math.hypot(me.pos.x - e.pos.x, me.pos.z - e.pos.z);
@@ -2506,6 +2509,7 @@ export class EntityManager {
             !(e.pos.x > p.pos.x - hw && e.pos.x < p.pos.x + hw &&
               e.pos.y > p.pos.y && e.pos.y < p.pos.y + 1.8 &&
               e.pos.z > p.pos.z - hw && e.pos.z < p.pos.z + hw)) continue;
+          if (p === this.player && this.pets.skills.blocks(e)) return;
           const who = mobWithArticle(e.shooter);
           const landed = p.damage(e.dmg, undefined, fireball ? m('Fireballed by {who}', { who }) : m('Shot by {who}', { who }));
           p.applyKnockback(e.vel.x, e.vel.z, 5);
@@ -2643,7 +2647,7 @@ export class EntityManager {
     e.angryT = Math.max(0, e.angryT - dt);
     e.swingT = Math.max(0, e.swingT - dt);
 
-    if (e.kind === 'eaves_ray') { if (!e.ridden) this.pets.ray.drive(e, dt); return; }
+    if ((e.pet || e.kind === 'whale_calf') && this.pets.drive(e, dt)) return;
     // captured flyers escort their owner instead of hunting them
     if ((e.kind === 'phantom' || e.kind === 'emberghast' || e.kind === 'blaze') && this.isPet(e)) {
       this.updateFlyingPet(e, dt);
@@ -3784,7 +3788,7 @@ export class EntityManager {
       const dv = Math.hypot(me.pos.x - e.pos.x, me.pos.z - e.pos.z);
       if (dv < 24 && Math.random() < (e.state === 'chase' ? 0.008 : 0.0035) && e.mx.act !== 'sleep') {
         e.mx.voice = 0.6; // opens its mouth
-        this.audio.mobSound(e.kind, (1 - dv / 24) * 0.9, 'idle', ((e.pos.x - me.pos.x) * Math.cos(me.yaw) - (e.pos.z - me.pos.z) * Math.sin(me.yaw)) / Math.max(1, dv) * 0.7);
+        this.audio.mobSound(e.pet ? voiceOf(e) : e.kind, (1 - dv / 24) * 0.9, 'idle', ((e.pos.x - me.pos.x) * Math.cos(me.yaw) - (e.pos.z - me.pos.z) * Math.sin(me.yaw)) / Math.max(1, dv) * 0.7);
       }
 
       if (stats.hostile && e.state !== 'fuse' && !this.isPet(e)) {
@@ -4533,6 +4537,7 @@ export class EntityManager {
   hurt(e: Entity, dmg: number, kbX: number, kbZ: number, attacker?: Entity | Player, crit = false): void {
     if (e.dead || !this.isMob(e)) return;
     if (!this.claim(e)) return; // another player's pet or mount
+    if (e.pet && this.pets.atHome(e.pet)) return; // (nothing hurts them at their bed)
     if (e.armorTier > 0) dmg *= 0.5; // iron horse barding halves damage
     if (isTideKind(e.kind) && (dmg = this.brain.tide.armor(e, dmg, kbX, kbZ, attacker)) <= 0) return; // turned aside
     e.hp -= dmg;
@@ -4550,7 +4555,7 @@ export class EntityManager {
     e.kbX = kbX / len; e.kbZ = kbZ / len;
     e.grazeT = 0;
     this.audio.play('hit');
-    this.audio.mobSound(e.kind as string, 0.85, e.hp <= 0 ? 'death' : 'hurt');
+    this.audio.mobSound(e.pet ? voiceOf(e) : e.kind as string, 0.85, e.hp <= 0 ? 'death' : 'hurt');
     // where the blow met it, on the side it came from
     if (attacker) effects.play(crit ? 'crit' : 'hit', e.pos.x - e.kbX * e.box.w * 0.5, e.pos.y + e.box.h * 0.6, e.pos.z - e.kbZ * e.box.w * 0.5, { dx: e.kbX, dz: e.kbZ, size: crit || dmg > 3 ? 1 : 0.7 });
     if (e.kind === 'wolf' && !e.tamed && attacker === this.player) {
@@ -4602,7 +4607,7 @@ export class EntityManager {
     this.pets.killed(e, MOB_STATS[e.kind as MobKind].hostile, this.fullHp(e));
     const wasPet = e.tamed && e.ownerName === 'player';
     e.dead = true;
-    this.dropLoot(e);
+    this.pets.fox.share(e, () => this.dropLoot(e));
     // a slain magma cube bursts into two to four of the next size down
     if (e.kind === 'magma_cube' && e.variant > 0) {
       const n = 2 + Math.floor(Math.random() * 3);
@@ -4939,7 +4944,7 @@ export class EntityManager {
 
   /** Rider seat height above the mount's feet. */
   mountSeat(e: Entity): number {
-    if (e.kind === 'eaves_ray') return RAY_BODY[2].seat;
+    if (e.pet) return bodyOf(e.kind, e.variant)?.seat ?? 1;
     return e.kind === 'strider' ? 1.62 * e.mesh.scale.y : e.kind === 'camel' ? 1.42 : e.kind === 'wavestrider' ? 1.32 : 0.9;
   }
 
@@ -4989,7 +4994,7 @@ export class EntityManager {
   /** Drive a ridden horse from player input. Returns true if the rider was
    *  bucked off (an untamed horse that finished its buck without taming). */
   rideHorse(e: Entity, dt: number, fwd: number, strafe: number, lookYaw: number, jump: boolean): boolean {
-    if (e.pet) return this.pets.ray.ride(e, dt, fwd, strafe, lookYaw, jump);
+    if (e.pet) return this.pets.ride(e, dt, fwd, strafe, lookYaw, jump);
     const p = this.player!;
     // untamed: rear + hop in place, then either tame or throw the rider
     if (e.bucking > 0) {

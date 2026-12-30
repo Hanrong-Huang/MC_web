@@ -62,7 +62,7 @@ while (a.lvl < 30 && kills < 5000) { g.pets.gain(a, D.xpOf(20)); kills++; }
 ok(a.lvl === 30 && kills > 150 && kills < 400, `${kills} monsters from 1 to 30`);
 g.pets.gain(a, 1e6);
 ok(a.lvl === 30 && a.xp === 0, 'and no further');
-ok(g.pets.add('nothing') === null && g.pets.add('ink_carp') === null && g.pets.add('cow') === null, 'nothing without a body, no cows');
+ok(g.pets.add('nothing') === null && g.pets.add('cow') === null, 'nothing without a body, no cows');
 
 // --- out: three, one of them from a boss
 ok(!g.pets.callOut(a) && !g.pets.callOut(b), 'two called out');

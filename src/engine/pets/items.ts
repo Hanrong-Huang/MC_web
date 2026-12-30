@@ -7,6 +7,8 @@ export const RIFT_ORB = 182;
 export const GOLDEN_ORB = 650;
 export const HEART_ORB = 651;
 export const RIFT_SHARD = 652;
+/** the basket pets live at */
+export const PET_BED = 655;
 
 const ORBS = new Set<number>([RIFT_ORB, GOLDEN_ORB, HEART_ORB]);
 /** An empty orb, ready to throw? */

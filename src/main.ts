@@ -64,7 +64,7 @@ import { Redstone } from './engine/Redstone';
 import { Action, actionsFor, bindingFor, keyLabel, keyMsg } from './engine/Keybinds';
 import { findItem, itemByEnglish, itemHint, itemNames } from './engine/ItemText';
 import { placeName } from './engine/Places';
-import { m, msg, t } from './i18n';
+import { m, msg, t, type Msg as Line } from './i18n';
 import type { NetClient } from './net/NetClient';
 import type { App } from './app';
 import type { Bench } from './Bench';
@@ -323,6 +323,10 @@ export class Game {
       toast: (text) => this.hud.toast(text), confirm: (text, yes, opts) => this.hud.showConfirm(text, yes, opts),
     });
     this.hud.onPets = () => this.petPage.show();
+    const pets = this.entities.pets;
+    // (a shared world counts no days: there a present may come once in the time a day takes)
+    pets.clock = () => (this.net ? Math.floor(Date.now() / (DAY_LENGTH * 1000)) : Math.floor(this.worldDays)) + this.dayTime;
+    pets.onBag = (p, bag) => this.openPetBag(pets.nameOf(p), bag);
     this.map = this.makeMap();
     // outline hugs slabs, stairs, fences and other shaped blocks
     this.renderer.outlineShape = (x, y, z) => this.outlineBoxFor(x, y, z);
@@ -480,6 +484,7 @@ export class Game {
       openContainer: (kind, x, y, z) => this.openBlockContainer(kind, x, y, z),
       openTrade: (villager) => this.openTrade(villager),
       useBed: (x, y, z) => this.useBed(x, y, z),
+      usePetBed: (x, y, z) => { this.openInventory(); this.petPage.show({ x, y, z, dim: this.world.dimension }, () => this.closeContainer()); },
       igniteTnt: (x, y, z) => {
         this.world.setBlock(x, y, z, B.AIR);
         this.entities.spawnTnt(x, y, z);
@@ -1985,6 +1990,22 @@ export class Game {
     this.hud.openContainer(this.container, this.player.inventory, this.player.mode);
   }
 
+  /** What a cat carries, like a chest that goes with you. */
+  private openPetBag(name: Line | string, bag: ChestState): void {
+    this.petPage.close();
+    if (this.state === 'container') this.dismissContainer(true);
+    this.resume();
+    if (this.state !== 'playing') return;
+    this.container = { kind: 'chest', craftW: 0, craftGrid: [], furnace: null, chest: bag, trades: [], title: m("{mob}'s Bag", { mob: name }) };
+    this.containerPos = null;
+    this.containerDim = null;
+    this.state = 'container';
+    this.input.clearClicks();
+    this.audio.play('chestOpen');
+    this.input.exitLock();
+    this.hud.openContainer(this.container, this.player.inventory, this.player.mode);
+  }
+
   /** Open the villager trade screen. Trades mutate the villager entity directly. */
   private openTrade(villager: Entity): void {
     this.container = {
@@ -2840,7 +2861,7 @@ export class Game {
       // mounting hint when the player climbs onto a horse
       if (this.player.isRiding() !== this.wasRiding) {
         this.wasRiding = this.player.isRiding();
-        if (this.wasRiding) this.hud.toast(this.player.riding?.pet ? m('It flies where you look. Jump to climb, sneak to get off.') : touchUI() ? 'Mounted — push the stick to ride; the sneak button gets you off' : m('Mounted — {keys} to ride, {jump} to jump, {sneak} to dismount', { keys: (['forward', 'left', 'back', 'right'] as const).map((a) => keyLabel(bindingFor(a))).join(''), jump: keyMsg(bindingFor('jump')), sneak: keyMsg(bindingFor('sneak')) }));
+        if (this.wasRiding) this.hud.toast(this.player.riding?.pet ? this.entities.pets.rideHint(this.player.riding) : touchUI() ? 'Mounted — push the stick to ride; the sneak button gets you off' : m('Mounted — {keys} to ride, {jump} to jump, {sneak} to dismount', { keys: (['forward', 'left', 'back', 'right'] as const).map((a) => keyLabel(bindingFor(a))).join(''), jump: keyMsg(bindingFor('jump')), sneak: keyMsg(bindingFor('sneak')) }));
       }
       // chunks come in on the time the frame has left; behind the veil they
       // have the frame to themselves
@@ -3820,6 +3841,7 @@ export class Game {
     this.gates.dispose();
     this.map.dispose();
     this.petPage.dispose();
+    this.entities.pets.owl.dispose();
     this.xpBar.dispose();
     this.mapOverlay.dispose();
     this.weather.dispose();

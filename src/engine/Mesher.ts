@@ -11,6 +11,8 @@
 
 import { CX, CZ, CY, isGlower } from './Chunk';
 import { VARIETY, altName, placeHash } from './TileVariety';
+import { BED_BOXES } from './pets/bed';
+import { PET_BED } from './pets/items';
 import { B, def, hasDef, ID_LIMIT, OPAQUE_LUT, OCCLUDE_LUT, CROSS_BLOCKS, TINTED_TILES, SHAPED, SLAB_IDS, STAIR_IDS, FENCE_IDS, GATE_IDS, DOOR_IDS, DOOR_LOWERS, REDSTONE_ONLY_DOORS, TRAPDOOR_IDS, connectsTo, crossTile, SOUL_LIGHTS, emitLevel, doorFootprints, DOOR_THICK, trapdoorBox, dustShape, H4, RAIL_IDS, WET_LUT, PLANT_MODELS } from './Blocks';
 import { emitPlantModel, wideParts } from './MesherPlants';
 import { skyLight, beginLight, seedLight, floodLight, regionIdx, RX0, RX1, RW, SKYR, TORCHR, SOULR, TORCH_LEVEL } from './MesherLight';
@@ -1656,6 +1658,7 @@ function shapedParts(id: number, meta: number, conn: number, open: boolean): { p
       crosses.push({ tile: 'fire', x0: 0.1, x1: 0.9, y0: S16, y1: 1, glow: true });
       break;
     }
+    case PET_BED: for (const b of BED_BOXES) parts.push({ b, t: std }); break;
     case B.CAKE: {
       const bites = Math.min(6, meta);
       const t = tiles6('cake_side', 'cake_top', 'cake_bottom');

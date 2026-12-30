@@ -51,6 +51,8 @@ export interface ContainerView {
   chest: ChestState | null;
   /** villager trade offers (kind === 'trade') */
   trades: TradeOffer[];
+  /** instead of "Chest" */
+  title?: Msg | string;
 }
 
 export interface MenuHandlers {
@@ -2743,7 +2745,7 @@ export class HUD {
     const title = el('div', 'panel-title ctr-title', header);
     const name = view.kind === 'table' ? 'Crafting Table' :
       view.kind === 'furnace' ? 'Furnace' :
-      view.kind === 'chest' && !chestAside ? 'Chest' :
+      view.kind === 'chest' && !chestAside ? view.title ?? 'Chest' :
       view.kind === 'trade' ? 'Villager Trades' : 'Inventory';
     put(title, name);
     putAttr(panel, 'aria-label', name);
@@ -2857,7 +2859,7 @@ export class HUD {
     if (view.kind === 'chest' && view.chest) {
       const chest = view.chest;
       const sec = el('div', 'ctr-section chest-section', chestAside ? side! : panel);
-      if (chestAside) side!.prepend(el('div', 'ctr-header')), txt('div', 'panel-title', side!.firstElementChild as HTMLElement, 'Chest');
+      if (chestAside) side!.prepend(el('div', 'ctr-header')), txt('div', 'panel-title', side!.firstElementChild as HTMLElement, view.title ?? 'Chest');
       const grid = this.grid(sec, 9);
       for (let i = 0; i < chest.slots.length; i++) {
         this.slotEl(grid, chest.slots[i], (btn, shift) => {
