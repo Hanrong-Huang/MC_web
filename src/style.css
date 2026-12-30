@@ -317,13 +317,15 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 
 /* top-right: minimap, then the world-info chip */
 .minimap { position: absolute; top: calc(8px + var(--st)); right: calc(8px + var(--sr)); border: 8px solid transparent; border-image: var(--f-chip) 16 fill / 8px; }
-.minimap canvas { width: 96px; height: 96px; image-rendering: pixelated; display: block; margin: -4px; }
+.minimap canvas { width: var(--map, 96px); height: var(--map, 96px); image-rendering: pixelated; display: block; margin: -4px; }
 .world-info {
   position: absolute; top: calc(8px + var(--st)); right: calc(8px + var(--sr)); width: max-content; max-width: calc(100vw - 16px - var(--sl) - var(--sr));
   display: flex; align-items: center; gap: 6px; padding: 0 2px;
   border: 8px solid transparent; border-image: var(--f-chip) 16 fill / 8px; line-height: 1.15;
 }
-#app.has-minimap .world-info { top: calc(118px + var(--st)); }
+.minimap kbd { position: absolute; right: 0; bottom: 0; min-width: 18px; padding: 1px 4px; font-family: var(--pf); font-size: 16px; line-height: 1; text-align: center; color: var(--cream); background: rgba(20,15,12,0.75); }
+html.touch-ui .minimap kbd { display: none; }
+#app.has-minimap .world-info { top: calc(22px + var(--map, 96px) + var(--st)); }
 .wi-icon .icon { width: 24px; height: 24px; }
 .wi-icon:empty { display: none; }
 .wi-top, .wi-pos { font-family: var(--pf); font-size: 16px; color: var(--cream); text-shadow: var(--sh); white-space: pre-wrap; }
@@ -375,11 +377,12 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
   position: absolute; right: calc(8px + var(--sr)); top: calc(172px + var(--st)); z-index: 12; pointer-events: none;
   width: min(236px, 42vh); padding: 8px; background: #d9c89c; box-shadow: inset 0 0 0 2px #efe2bd, 0 0 0 3px #6f5a3a, 0 0 0 5px var(--ink);
 }
+html:not(.touch-ui) #app.has-minimap #explorer-map { top: calc(78px + var(--map, 96px) + var(--st)); }
 #explorer-map canvas { width: 100%; display: block; }
 
 #debug { position: absolute; left: calc(6px + var(--sl)); top: calc(6px + var(--st)); color: #fff; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; text-shadow: 1px 1px #000; }
 #debug span { background: rgba(20,15,12,0.6); padding: 0 5px; display: inline-block; margin-bottom: 1px; }
-#fps { position: absolute; left: calc(8px + var(--sl)); bottom: calc(8px + var(--sb)); font-family: var(--pf); font-size: 16px; color: var(--cream); text-shadow: var(--sh); }
+#fps { white-space: pre-line; line-height: 1.2; position: absolute; left: calc(8px + var(--sl)); bottom: calc(8px + var(--sb)); font-family: var(--pf); font-size: 16px; color: var(--cream); text-shadow: var(--sh); }
 #fps.slow { color: var(--amber); }
 #debug:not(.hidden) ~ #fps { display: none; }
 
@@ -1108,7 +1111,7 @@ html.touch-ui #app.has-minimap .world-info { top: calc(8px + var(--st)); right: 
   html.touch-ui #app:has(.chat-root.open) .minimap { opacity: 0; }
   /* messages stand over the thumbs' controls, not on them */
   html.touch-ui #app:has(#touch-controls:not(.hidden)) > #toast { bottom: calc(256px + var(--sb)); max-width: calc(100vw - 16px); }
-  html.touch-ui #fps { bottom: auto; top: calc(var(--stack-top) - 28px + var(--st)); }
+  html.touch-ui #fps { bottom: auto; top: calc(var(--stack-top) - 28px + var(--st)); font-size: 12px; }
   #biome-title { top: 42%; font-size: 24px; text-shadow: 3px 3px 0 rgba(20,15,12,0.75); }
 }
 /* (a small tablet upright: between its thumbs) */

@@ -258,8 +258,9 @@ export class Renderer {
     try { ui = JSON.parse(localStorage.getItem('voxelcraft.ui') ?? '{}') ?? {}; } catch { /* default */ }
     const fancy = ui.fancy !== false, post = ui.post ?? !coarse, materials = ui.materials ?? !coarse, shadows = ui.shadows ?? (coarse ? 0 : 2);
     const msaa = fancy && !post && !coarse && !navigator.webdriver;
-    // (on a phone's fine screen steps this small don't show; the pixels saved do)
-    this.smooth = !(coarse && window.devicePixelRatio >= 2.5);
+    // (several samples a pixel are the dearest thing of all on a phone, which gets
+    // its edges smoothed in the last pass instead)
+    this.smooth = !coarse;
     this.governor = this.newGovernor();
     patchLambert();
     // (an opaque canvas: THREE would ask for a see-through one, which the page
@@ -389,7 +390,7 @@ export class Renderer {
   /** Where the automatic resolution starts: a phone with effects on begins a
    *  little lower and climbs, rather than stutter first. */
   private newGovernor(): Governor {
-    return new Governor(!this.phone ? 1 : this.postOn || this.shadowLevel ? 0.8 : 0.9, this.phone ? 0.5 : 0.5);
+    return new Governor(!this.phone ? 1 : this.postOn || this.shadowLevel ? 0.8 : 0.9, 0.5);
   }
 
   /** Graphics: Fancy (water caustics + cloud reflections, underwater light,
@@ -472,12 +473,12 @@ export class Renderer {
     this.sky.setPixelRatio(this.three.getPixelRatio());
   }
 
-  /** Feed a frame (ms, and its script time) while in game; steers the auto scale. */
-  adaptResolution(ms: number, busy: number, target: number): void {
+  /** Feed a frame (ms) while in game; steers the auto scale. */
+  adaptResolution(ms: number, target: number): void {
     if (this.scaleMode !== 0 || this.held !== null) return;
     // headless test browsers render in software: keep their output stable
     if (navigator.webdriver) return;
-    if (this.governor.feed(ms, busy, target)) this.applyScale(this.governor.scale);
+    if (this.governor.feed(ms, target)) this.applyScale(this.governor.scale);
   }
 
   private onResize = (): void => {

@@ -9,10 +9,12 @@
 
 import * as THREE from 'three';
 import { ALPHA_TEST } from '../Textures';
+import { CY, chunkKey, type Chunk } from '../Chunk';
+import { OPAQUE_LUT } from '../Blocks';
 import { ENV, bindShared } from './Env';
 
 /** a chunk's opaque part and its part with holes, as far as it has them */
-interface Caster { key: string; meshes: THREE.Mesh[]; cx: number; cz: number; y0: number; y1: number }
+interface Caster { key: string; meshes: THREE.Mesh[]; cx: number; cz: number; y0: number; y1: number; floor: number; /** the lowest section worth drawing */ low: number }
 
 /** chunks drawn into the spare map per frame */
 const PER_FRAME = 14;
@@ -25,6 +27,24 @@ const DEPTH = 190;
 /** ... and on a phone: a smaller, nearer map, refreshed a little at a time (16 bits
  *  over this depth still tell three millimetres apart) */
 const PHONE = { perFrame: 4, sunStep: 0.6 * Math.PI / 180, stray: 7 };
+
+const SIDE_X = [1, -1, 0, 0], SIDE_Z = [0, 0, 1, -1];
+
+/** The lowest of a chunk's ground that the sky can see, looking through leaves,
+ *  plants, glass and water. Every other column will do: the cut is made at whole
+ *  sections of sixteen. */
+export function groundOf(c: Chunk): number {
+  let low = CY;
+  for (let z = 0; z < 16; z += 2) {
+    for (let x = 0; x < 16; x += 2) {
+      const col = x | (z << 4);
+      let y = Math.min(c.heightmap[z * 16 + x], CY) - 1;
+      while (y > 0 && !OPAQUE_LUT[c.data[col | (y << 8)]]) y--;
+      if (y < low) low = y;
+    }
+  }
+  return low;
+}
 
 function makeMap(size: number, phone: boolean): THREE.WebGLRenderTarget {
   const depth = new THREE.DepthTexture(size, size, phone ? THREE.UnsignedShortType : THREE.UnsignedIntType);
@@ -121,6 +141,11 @@ export class SunShadow {
 
   // --- casters ---------------------------------------------------------------------
 
+  /** Height of a chunk's lowest ground under the open sky (see `groundOf`).
+   *  Sunlight comes in no lower than that and its neighbours', so the caves
+   *  below throw no shadow and needn't be drawn. */
+  ground: (cx: number, cz: number) => number = () => 0;
+
   /** A chunk's solid geometry appeared or was rebuilt. */
   setChunk(key: string, cx: number, cz: number, geo: THREE.BufferGeometry): void {
     this.dropChunk(key);
@@ -136,12 +161,14 @@ export class SunShadow {
       mesh.frustumCulled = false;
       mesh.visible = false;
       // (the eye's pass draws only the bands it can see of this same geometry)
-      mesh.onBeforeRender = (_r, _s, _c, g) => { g.drawRange.start = from; g.drawRange.count = to - from; };
+      // (indices run from the top down)
+      const starts = (mat === this.chunkMat ? geo.userData.starts : geo.userData.cutStarts) as Uint32Array;
+      mesh.onBeforeRender = (_r, _s, _c, g) => { g.drawRange.start = from; g.drawRange.count = Math.max(0, starts[this.casters.get(key)?.low ?? 0] - from); };
       this.terrain.add(mesh);
       meshes.push(mesh);
     }
     const b = geo.boundingBox!;
-    this.casters.set(key, { key, meshes, cx, cz, y0: b.min.y, y1: b.max.y });
+    this.casters.set(key, { key, meshes, cx, cz, y0: b.min.y, y1: b.max.y, floor: this.ground(cx, cz), low: 0 });
     this.touched(cx, cz);
   }
 
@@ -219,7 +246,7 @@ export class SunShadow {
       const n = first ? this.queue.length : Math.min(this.queue.length, this.phone ? PHONE.perFrame : PER_FRAME);
       const batch = this.queue.splice(0, n);
       for (const c of batch) for (const m of c.meshes) { m.visible = true; this.lastDraws++; }
-      if (batch.length) gl.render(this.terrain, this.cam);
+      if (batch.length) { gl.render(this.terrain, this.cam); this.forget(); }
       for (const c of batch) for (const m of c.meshes) m.visible = false;
       if (!this.queue.length) this.finish();
     }
@@ -235,6 +262,7 @@ export class SunShadow {
         this.creatures.children = creatures as THREE.Object3D[];
         const c0 = gl.info.render.calls;
         gl.render(this.creatures, this.entCam);
+        this.forget();
         this.lastDraws += gl.info.render.calls - c0;
         this.creatures.children = [];
         this.entCount = creatures.length;
@@ -244,6 +272,12 @@ export class SunShadow {
     gl.setRenderTarget(target);
     // the light is weak near the horizon: let its shadows go with it
     p.x = Math.min(1, (dir.y - 0.04) / 0.1);
+  }
+
+  /** Only the depths matter: a tiled GPU needn't write the colours out. */
+  private forget(): void {
+    const gl = this.gl.getContext() as WebGL2RenderingContext;
+    gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
   }
 
   private total = -1;
@@ -262,6 +296,9 @@ export class SunShadow {
       const x = c.cx * 16 + 8 - o.x, z = c.cz * 16 + 8 - o.z, y = (c.y0 + c.y1) / 2 - o.y, h = (c.y1 - c.y0) / 2;
       if (Math.abs(x * this.x.x + y * this.x.y + z * this.x.z) > r + hx + h * Math.abs(this.x.y)) continue;
       if (Math.abs(x * this.y.x + y * this.y.y + z * this.y.z) > r + hy + h * Math.abs(this.y.y)) continue;
+      let low = c.floor;
+      for (let i = 0; i < 4; i++) low = Math.min(low, this.casters.get(chunkKey(c.cx + SIDE_X[i], c.cz + SIDE_Z[i]))?.floor ?? low);
+      c.low = Math.max(0, low - 1) >> 4;
       this.queue.push(c);
     }
     this.total = this.queue.length;

@@ -32,6 +32,7 @@ import { meshLanes, deviceHints } from './engine/Device';
 import { FramePacer } from './engine/FramePacer';
 import { CameraRig, noEvents } from './engine/CameraRig';
 import { AutoQuality } from './engine/AutoQuality';
+import { groundOf } from './engine/gfx/SunShadow';
 import { damp, reducedMotion, smooth, smoother } from './engine/ease';
 import { Veil, type VeilLook } from './ui/Veil';
 import { buildRigged, warmMobs } from './engine/mobs/registry';
@@ -235,6 +236,7 @@ export class Game {
     app.hud.multiplayer = !!net;
     this.slot = slot;
     this.hud = app.hud;
+    this.hud.frameInfo = () => ({ scale: this.renderer.renderScale(), busy: this.pacer.busy });
     this.audio = app.audio;
     this.atlas = app.atlas;
     this.status = new StatusHUD(app.root);
@@ -254,6 +256,7 @@ export class Game {
     this.rig = new CameraRig(this.renderer.camera);
     this.quality = app.quality;
     this.watchGraphics();
+    this.renderer.shadows.ground = (cx, cz) => { const c = this.world.getChunk(cx, cz); return c?.ready ? groundOf(c) : 0; };
     this.renderer.blockAt = (x, y, z) => this.world.getBlock(x, y, z); // outline shape
     this.input = new Input(this.renderer.canvas);
     if (net) {
@@ -2873,7 +2876,7 @@ export class Game {
     // video settings + the auto render scale (fed while actually in game)
     this.renderer.setRenderScale(this.hud.settings.scale);
     this.renderer.setFancy(this.hud.settings.fancy);
-    if (!paused && this.state !== 'loading' && !this.jumping && !this.pacer.returned) this.renderer.adaptResolution(this.pacer.raw, this.pacer.busy, this.pacer.target);
+    if (!paused && this.state !== 'loading' && !this.jumping && !this.pacer.returned) this.renderer.adaptResolution(this.pacer.raw, this.pacer.target);
     this.renderer.updateHeld(dt, this.player.isMoving());
     if (this.state === 'playing') {
       const br = this.player.breaking;

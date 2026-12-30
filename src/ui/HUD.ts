@@ -125,6 +125,8 @@ export interface UiSettings {
   particles: 0 | 1 | 2;
   /** render distance in chunks */
   view: number;
+  /** the map in the corner, with a mouse: 0 small, 1 normal, 2 large */
+  map: 0 | 1 | 2;
   /** time, day and biome in the corner */
   info: boolean;
   /** coordinates beside the world info */
@@ -146,7 +148,7 @@ const UI_KEY = 'voxelcraft.ui';
 const UI_DEFAULTS: UiSettings = {
   fov: 70, gui: 0, bob: true, fps: false, book: true, subs: false, scale: 0, fancy: true,
   ...(coarsePointer() ? { shadows: 0, post: false, materials: false, particles: 1 } as const : { shadows: 2, post: true, materials: true, particles: 2 } as const),
-  view: 8, info: true, coords: false, biomes: true, pickups: true, hints: true,
+  view: 8, map: 1, info: true, coords: false, biomes: true, pickups: true, hints: true,
 };
 const SCALE_STEPS = [0, 1, 0.75, 0.5];
 
@@ -161,7 +163,7 @@ function loadUiSettings(): UiSettings {
     if (raw) {
       const p = JSON.parse(raw) as Partial<UiSettings>;
       const bool = (k: 'post' | 'materials' | 'info' | 'coords' | 'biomes' | 'pickups' | 'hints'): boolean => (typeof p[k] === 'boolean' ? p[k]! : UI_DEFAULTS[k]);
-      const level = (k: 'shadows' | 'particles'): 0 | 1 | 2 => (p[k] === 0 || p[k] === 1 || p[k] === 2 ? p[k]! : UI_DEFAULTS[k]);
+      const level = (k: 'shadows' | 'particles' | 'map'): 0 | 1 | 2 => (p[k] === 0 || p[k] === 1 || p[k] === 2 ? p[k]! : UI_DEFAULTS[k]);
       return {
         fov: typeof p.fov === 'number' ? Math.max(50, Math.min(110, p.fov)) : UI_DEFAULTS.fov,
         gui: typeof p.gui === 'number' ? Math.max(0, Math.min(3, p.gui | 0)) : UI_DEFAULTS.gui,
@@ -173,7 +175,7 @@ function loadUiSettings(): UiSettings {
         fancy: typeof p.fancy === 'boolean' ? p.fancy : UI_DEFAULTS.fancy,
         shadows: level('shadows'), post: bool('post'), materials: bool('materials'), particles: level('particles'),
         view: typeof p.view === 'number' && p.view >= 6 && p.view <= 12 ? Math.round(p.view / 2) * 2 : UI_DEFAULTS.view,
-        info: bool('info'), coords: bool('coords'), biomes: bool('biomes'), pickups: bool('pickups'), hints: bool('hints'),
+        map: level('map'), info: bool('info'), coords: bool('coords'), biomes: bool('biomes'), pickups: bool('pickups'), hints: bool('hints'),
       };
     }
   } catch { /* private mode / corrupt value: fall back to defaults */ }
@@ -268,6 +270,7 @@ export class HUD {
   private fpsEl: HTMLElement;
   private minimapEl: HTMLElement;
   private minimapCanvas: HTMLCanvasElement;
+  private minimapKey: HTMLElement;
   private infoEl: HTMLElement;
   private infoIcon: HTMLElement;
   private infoTop: HTMLElement;
@@ -433,8 +436,8 @@ export class HUD {
     // minimap: small canvas top-right showing nearby terrain + facing arrow
     this.minimapEl = el('div', 'minimap', this.hud);
     this.minimapCanvas = el('canvas') as HTMLCanvasElement;
-    this.minimapCanvas.width = 96; this.minimapCanvas.height = 96;
     this.minimapEl.appendChild(this.minimapCanvas);
+    this.minimapKey = el('kbd', 'hidden', this.minimapEl);
     // the chip beside it: time of day, day count, biome (and coordinates)
     this.infoEl = el('div', 'world-info hidden', this.hud);
     this.infoIcon = el('div', 'wi-icon', this.infoEl);
@@ -595,6 +598,7 @@ export class HUD {
 
   private applyGuiScale(): void {
     document.documentElement.style.setProperty('--gui', String(this.guiScaleValue()));
+    this.sizeMinimap();
     this.placeStacks();
   }
 
@@ -1048,6 +1052,9 @@ export class HUD {
     }
   }
 
+  /** what the readout adds: the share of the screen's resolution drawn, and the game's own time a frame */
+  frameInfo: (() => { scale: number; busy: number }) | null = null;
+
   /** Rolling frames-per-second readout (only when enabled in Options). */
   private tickFps(): void {
     if (!this.settings.fps) {
@@ -1058,7 +1065,8 @@ export class HUD {
     this.fpsFrames++;
     if (now - this.fpsT0 >= 500) {
       const fps = Math.round((this.fpsFrames * 1000) / Math.max(1, now - this.fpsT0));
-      this.fpsEl.textContent = t('{n} fps', { n: fps });
+      const i = this.frameInfo?.();
+      this.fpsEl.textContent = t('{n} fps', { n: fps }) + (i ? '\n' + t('sharpness {p}%, script {ms} ms', { p: Math.round(i.scale * 100), ms: i.busy.toFixed(0) }) : '');
       this.fpsEl.classList.toggle('slow', fps < 30);
       this.fpsEl.classList.remove('hidden');
       this.fpsFrames = 0;
@@ -1267,6 +1275,27 @@ export class HUD {
     this.debugEl.innerHTML = lines.map((l) => `<span>${l}</span>`).join('<br>');
   }
 
+  /** With a mouse the map in the corner grows with the window (touch screens
+   *  have fixed sizes, see style.css), and its picture with it: a block a pixel. */
+  private sizeMinimap(): void {
+    const w = window.innerWidth, h = window.innerHeight, c = this.minimapCanvas, touch = touchUI();
+    const part = [0.13, 0.2, 0.3][this.settings.map];
+    const size = touch ? 96 : Math.round(Math.max(96, Math.min(h * part, w * part * 0.75, 420)));
+    const px = size > 120 ? 192 : 96;
+    document.documentElement.style.setProperty('--map', `${size}px`);
+    c.style.imageRendering = (size * window.devicePixelRatio) % px < 0.01 || px === 96 ? 'pixelated' : 'auto';
+    if (c.width === px) return;
+    c.width = c.height = px;
+    this.minimapImg = this.minimapBase = null;
+    this.minimapRow = 0; this.minimapAt = '';
+  }
+
+  /** The key that opens the whole map, shown in the small one's corner (null: none). */
+  setMapKey(label: string | null): void {
+    this.minimapKey.textContent = label ?? '';
+    setClass(this.minimapKey, 'hidden', !label);
+  }
+
   /** Show the minimap chrome only while carrying a compass (or in creative). */
   setMinimapVisible(visible: boolean): void {
     setClass(this.minimapEl, 'hidden', !visible);
@@ -1278,10 +1307,12 @@ export class HUD {
   /** Redraw the minimap: a top-down block sample around the player, a facing
    *  arrow, and compass/clock text readouts. */
   private minimapImg: ImageData | null = null;
-  private minimapHeights = new Int16Array(96);
+  private minimapHeights = new Int16Array(192);
   private minimapRow = 0;
   /** the last whole map, drawn under the arrow */
   private minimapBase: HTMLCanvasElement | null = null;
+  /** the block in the middle of it */
+  private minimapMid: [number, number] = [0, 0];
   private minimapX = 0;
   private minimapZ = 0;
   /** where, when and how it was last drawn */
@@ -1291,6 +1322,7 @@ export class HUD {
   /** Called about 18 times a second. The map is sampled in quarters (a whole
    *  one is thousands of columns, too much for one frame), and only when there
    *  is news: a step, or a second gone by (land coming in, blocks changed).
+   *  (A big one has four times the columns and takes four times the turns.)
    *  Nothing at all is drawn while the player stands and looks ahead. */
   updateMinimap(
     px: number, pz: number, yaw: number,
@@ -1303,17 +1335,17 @@ export class HUD {
     if (sampling && this.minimapRow === 0) { this.minimapAt = at; this.minimapT0 = now; }
     this.minimapYaw = yaw;
     const ctx = this.minimapCanvas.getContext('2d')!;
-    const W = 96, RADIUS = 48, SCALE = 2; // 1 pixel per 2 blocks -> 96-block view
+    const W = this.minimapCanvas.width, k = W / 96, SCALE = 2 / k; // 192 blocks across
     const first = !this.minimapImg;
     const img = this.minimapImg ??= ctx.createImageData(W, W);
     const d = img.data;
     const up = this.minimapHeights; // the row above (north), for relief shading
     const s = { r: 0, g: 0, b: 0, h: 0 };
     if (this.minimapRow === 0) {
-      this.minimapX = Math.floor(px) - RADIUS * SCALE; this.minimapZ = Math.floor(pz) - RADIUS * SCALE;
+      this.minimapX = Math.floor(px) - 96; this.minimapZ = Math.floor(pz) - 96;
     }
     const x0 = this.minimapX, z0 = this.minimapZ;
-    const rowEnd = !sampling ? 0 : first ? W : this.minimapRow + W / 4;
+    const rowEnd = !sampling ? 0 : first ? W : this.minimapRow + 2304 / W;
     for (let py = this.minimapRow; py < rowEnd; py++) {
       const wz = z0 + py * SCALE;
       for (let pxx = 0; pxx < W; pxx++) {
@@ -1324,21 +1356,28 @@ export class HUD {
         }
         // vanilla map relief: lighter where the ground rises from the north
         const prev = py > 0 ? up[pxx] : -1;
-        const k = prev < 0 ? 1 : s.h > prev ? 1.14 : s.h < prev ? 0.82 : 1;
+        const hill = prev < 0 ? 1 : s.h > prev ? 1.14 : s.h < prev ? 0.82 : 1;
         up[pxx] = s.h;
-        d[o] = Math.min(255, s.r * k); d[o + 1] = Math.min(255, s.g * k); d[o + 2] = Math.min(255, s.b * k); d[o + 3] = 255;
+        d[o] = Math.min(255, s.r * hill); d[o + 1] = Math.min(255, s.g * hill); d[o + 2] = Math.min(255, s.b * hill); d[o + 3] = 255;
       }
     }
     this.minimapRow = rowEnd % W;
     if (sampling && this.minimapRow === 0) {
       const base = this.minimapBase ??= Object.assign(document.createElement('canvas'), { width: W, height: W });
       base.getContext('2d')!.putImageData(img, 0, 0);
+      this.minimapMid = [x0 + 96, z0 + 96];
     }
-    ctx.drawImage(this.minimapBase!, 0, 0);
+    // (you have walked on since it was drawn: it moves along under the arrow)
+    const [mx, mz] = this.minimapMid;
+    ctx.fillStyle = '#28282c';
+    ctx.fillRect(0, 0, W, W);
+    ctx.drawImage(this.minimapBase!, Math.round((mx - Math.floor(px)) / SCALE), Math.round((mz - Math.floor(pz)) / SCALE));
     // player arrow at center (pointing the look direction)
     const ang = yaw; // player yaw; 0 = -z (north)
     ctx.save();
-    ctx.translate(RADIUS, RADIUS);
+    ctx.scale(k, k);
+    ctx.save();
+    ctx.translate(48, 48);
     ctx.rotate(-ang);
     ctx.fillStyle = '#000000';
     ctx.beginPath();
@@ -1351,11 +1390,12 @@ export class HUD {
     ctx.restore();
     // north marker
     ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.fillRect(RADIUS - 5, 1, 10, 10);
+    ctx.fillRect(43, 1, 10, 10);
     ctx.fillStyle = '#ff5555';
     ctx.font = 'bold 9px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(t('N##north on the map'), RADIUS, 9);
+    ctx.fillText(t('N##north on the map'), 48, 9);
+    ctx.restore();
   }
 
   // --- world info chip + biome titles ------------------------------------------
