@@ -26,13 +26,14 @@ const EFFECT_NAMES: Record<EffectId, string> = {
   fire_resistance: 'Fire Resistance', hunger: 'Hunger',
   speed: 'Speed', night_vision: 'Night Vision', water_breathing: 'Water Breathing',
   strength: 'Strength', jump_boost: 'Jump Boost', wither: 'Wither',
+  poison: 'Poison', slowness: 'Slowness',
 };
 /** badge accent per effect (vanilla potion colours) */
 const EFFECT_COLORS: Record<EffectId, string> = {
   regeneration: '#cd5cab', absorption: '#2552a5', resistance: '#99453a',
   fire_resistance: '#e49a3a', hunger: '#587653',
   speed: '#7cafc6', night_vision: '#4a4af0', water_breathing: '#2e5299', strength: '#b8322a', jump_boost: '#22ff4c',
-  wither: '#6e5d68',
+  wither: '#6e5d68', poison: '#6fae3a', slowness: '#6b7f96',
 };
 
 function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -104,6 +105,8 @@ function effectIcon(id: EffectId): HTMLCanvasElement {
     case 'water_breathing': pix(ctx, ['..OOO..', '.OLLLO.', 'OLWLLLO', 'OLLLLLO', 'OLLLLLO', '.OLLLO.', '..OOO..'], { O: '#10244a', L: '#5a8ae8', W: '#e8f2ff' }); break;
     case 'strength': pix(ctx, ['.......', 'O.....O', 'OMO.OMO', 'OMMMMMO', 'OMLLLMO', '.OMMMO.', '..OOO..'], { O: '#2a0a08', M: '#b8322a', L: '#f07a6a' }); break;
     case 'wither': pix(ctx, ['.OOOOO.', 'OBBBBBO', 'OBKBKBO', 'OBKBKBO', 'OBBBBBO', '.OBKBO.', '..OOO..'], { O: '#050505', B: '#3a3438', K: '#0c0a0b' }); break;
+    case 'poison': pix(ctx, ['...O...', '..OGO..', '..OGO..', '.OLGGO.', 'OLGGGDO', 'OGGGDDO', '.OOOOO.'], { O: '#10260a', G: '#5fae34', L: '#c4f08a', D: '#3b7a20' }); break;
+    case 'slowness': pix(ctx, ['.OOO...', '.OLLO..', '.OLLO..', '.OLLOO.', '.OLLLLO', 'OBBBBBO', '.OOOOO.'], { O: '#1a222c', L: '#8296b0', B: '#4d5c70' }); break;
     case 'jump_boost': pix(ctx, ['...O...', '..OLO..', '.OLLLO.', 'OOOLOOO', '..OLO..', '..OLO..', '..OOO..'], { O: '#0a3a14', L: '#6cff8a' }); break;
   }
   return c;

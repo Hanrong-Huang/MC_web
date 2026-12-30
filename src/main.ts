@@ -1454,6 +1454,7 @@ class Game {
         break;
       case 'fly':
         if (playing) {
+          if (this.player.mode !== 'creative') { this.hud.toast('Flying is for Creative mode'); break; }
           this.player.toggleFly();
           this.hud.toast(this.player.flying ? 'Flying enabled' : 'Flying disabled');
         }

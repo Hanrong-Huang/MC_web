@@ -2703,6 +2703,11 @@ CLIMBABLE.add(B.VINES).add(B.GLOW_BERRY_VINES);
 GRAVITY_BLOCKS.add(B.RED_SAND);
 for (const t of ['fern', 'large_grass', 'large_grass_top', 'vines']) TINTED_TILES.add(t);
 
+/** Give way when something is placed on them: tufts, litter, fire, lava. */
+export const REPLACEABLE = new Set<number>([
+  B.TALL_GRASS, B.FERN, B.LARGE_GRASS, B.SEAGRASS, B.LEAF_LITTER, B.VINES, B.GLOW_LICHEN, B.CRIMSON_ROOTS, B.WARPED_ROOTS, B.FIRE, B.LAVA,
+]);
+
 /** Which half of a stacked plant this cell shows (crossTile for the new ones). */
 function wideCrossTile(id: number, below: number, above: number): string | null {
   if (id === B.KELP) return above === B.KELP ? 'kelp_body' : 'kelp';
