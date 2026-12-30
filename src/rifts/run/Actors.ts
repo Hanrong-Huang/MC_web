@@ -169,7 +169,7 @@ export class Actor {
       const m = this.mats[i];
       m.color.setRGB(c + h * 1.2, c + h * 0.12, c * (1 - h * 0.5));
       // (paint that shines keeps its own colour, only brighter)
-      if (m.emissiveMap) m.emissive.copy(this.glow[i]).multiplyScalar(1 + e + h * 1.4); else m.emissive.copy(this.glow[i]).lerp(WHITE, e * 0.85);
+      if (m.emissiveMap) m.emissive.copy(this.glow[i]).multiplyScalar(1.6 + e + h * 1.4); else m.emissive.copy(this.glow[i]).lerp(WHITE, e * 0.85);
     }
   }
 
@@ -256,7 +256,7 @@ export class Actors {
         const wa = 1.05 - a.kind.weight, wb = 1.05 - b.kind.weight, s = want / (wa + wb);
         a.vel.x -= dx * s * wa; a.vel.z -= dz * s * wa; b.vel.x += dx * s * wb; b.vel.z += dz * s * wb;
       }
-      const r = a.kind.box.w / 2 + 0.38, dx = a.pos.x - pl.pos.x, dz = a.pos.z - pl.pos.z, d = Math.hypot(dx, dz);
+      const r = a.kind.box.w / 2 + 0.48, dx = a.pos.x - pl.pos.x, dz = a.pos.z - pl.pos.z, d = Math.hypot(dx, dz);
       if (d < r && d > 0.01 && !pl.dead && a.my > pl.pos.y - a.kind.box.h / 2 && a.my < pl.pos.y + 1.8 + a.kind.box.h / 2) {
         const want = (r - d) * 9 - (a.vel.x * dx + a.vel.z * dz) / d;
         if (want > 0) { const s = want / d * (1.05 - a.kind.weight * 0.8); a.vel.x += dx * s; a.vel.z += dz * s; }

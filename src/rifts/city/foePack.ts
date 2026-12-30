@@ -82,6 +82,8 @@ export class Pack {
   pen: Pen = { z0: -1e9, z1: 1e9 };
   /** seconds until somebody may start the next attack */
   gap = 0;
+  /** seconds until the next lantern may fly: one at a time is enough to watch */
+  quiet = 0;
   /** the house called for help */
   calls = 0;
   /** blows announced, thrown and landed (for tests) */
@@ -188,7 +190,7 @@ export class Pack {
   }
 
   update(dt: number): void {
-    this.gap = Math.max(0, this.gap - dt);
+    this.gap = Math.max(0, this.gap - dt); this.quiet = Math.max(0, this.quiet - dt);
     for (const m of this.marks) m.update(dt);
     for (const s of this.shots) {
       if (!s.on) continue;
@@ -215,7 +217,7 @@ export class Pack {
       w.mesh.material.opacity = clamp01((w.max - w.r) / 2);
       if (!w.hit) {
         const p = this.run.player, d = Math.hypot(p.pos.x - w.x, p.pos.z - w.z);
-        if (Math.abs(d - w.r) < 0.55 && this.caught(w.x, w.y, w.z, w.up, w.max, 0.55)) { w.hit = true; this.strike(w.dmg, w.x, w.z, 6); }
+        if (Math.abs(d - w.r) < 0.55 && this.caught(w.x, w.y, w.z, w.up, w.max, 0.55)) { w.hit = true; this.strike(w.dmg, w.x, w.z, 4); }
       }
       if (w.r >= w.max) w.on = false;
     }
@@ -223,7 +225,7 @@ export class Pack {
 
   /** Nothing in the air, nothing on the ground. */
   clear(): void {
-    this.calls = 0; this.gap = 0;
+    this.calls = 0; this.gap = this.quiet = 0;
     for (const m of this.marks) { m.on = false; m.group.visible = false; }
     for (const s of this.shots) { s.on = false; s.group.visible = false; }
     for (const w of this.waves) { w.on = false; w.mesh.visible = false; }

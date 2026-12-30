@@ -243,7 +243,7 @@ export const bearer: Kind = {
       if (mk && a.t < LOCK) { pk.ground(V); mk.move(V.x, V.y, V.z); mk.up = p.up; } // follows for a moment, then stays put
       if (a.t >= AIM) {
         const [x, z] = fwd(a);
-        if (mk) pk.toss(a, a.pos.x + x * 1.2, a.soles + 1.9 * a.up, a.pos.z + z * 1.2, mk, FLY, 4, false);
+        if (mk) pk.toss(a, a.pos.x + x * 1.2, a.soles + 1.9 * a.up, a.pos.z + z * 1.2, mk, FLY, 3, false); pk.quiet = 1.6;
         marks.delete(a);
         a.n.lit = 0; a.enter('thrown');
       }
@@ -255,11 +255,11 @@ export const bearer: Kind = {
     else if (d > (same ? 10 : 8)) walk(a, run, pk.pen, p.pos.x, p.pos.z, 3);
     else if (!same && d < 3.5) walk(a, run, pk.pen, p.pos.x + Math.sin(a.n.seed) * 6, p.pos.z + Math.cos(a.n.seed) * 6, 2);
     else circle(a, run, same ? 7.5 : 6, 1.2);
-    if (a.n.lit >= 1 && d < 16 && a.onGround && pk.ask(a, dt)) {
+    if (a.n.lit >= 1 && pk.quiet <= 0 && d < 16 && a.onGround && pk.ask(a, dt)) {
       pk.ground(V);
       const mk = pk.mark(V.x, V.y, V.z, p.up, 2.1, AIM + FLY);
       if (!mk) { pk.free(a, 0.6); return; }
-      marks.set(a, mk); a.enter('aim'); pk.warn(a, 9);
+      marks.set(a, mk); a.enter('aim'); pk.warn(a, 9); pk.quiet = 1.2;
     }
   },
   hurt(a, run) { drop(a, run); if (a.state !== 'idle') { pack(run).free(a, 1.6); a.enter('idle'); } },
@@ -282,7 +282,7 @@ function drop(a: Actor, run: Run): void { const mk = marks.get(a); if (mk) { pac
 // --- the walking house: closes the last fight ---------------------------------------------------------
 
 /** seconds of warning before each of its blows */
-const POUND = 0.9, CHARGE = 0.85, HURL = 1.05;
+const POUND = 1.1, CHARGE = 0.85, HURL = 1.05;
 /** this many slams bring it to its knees */
 const CRACKS = 3;
 export const house: Kind = {
@@ -307,15 +307,15 @@ export const house: Kind = {
         if (d > 3) walk(a, run, pk.pen, p.pos.x, p.pos.z, angry ? 3.1 : 2.5, 2.6);
         break;
       case 'pound': {
-        if (a.t > POUND - 0.3) a.face = a.yaw;
+        if (a.t > POUND - 0.4) a.face = a.yaw;
         a.heat = Math.max(a.heat, clamp01(a.t / POUND) * 0.55);
         let mk = marks.get(a);
-        if (!mk && a.t > 0.15) { mk = pk.mark(0, a.soles, 0, a.up, 3.1, POUND - 0.15) ?? undefined; if (mk) marks.set(a, mk); }
+        if (!mk && a.t > 0.15) { mk = pk.mark(0, a.soles, 0, a.up, 2.8, POUND - 0.15) ?? undefined; if (mk) marks.set(a, mk); }
         mk?.move(a.pos.x + fx * 2.1, a.soles, a.pos.z + fz * 2.1);
         if (a.t >= POUND) {
           const x = a.pos.x + fx * 2.1, z = a.pos.z + fz * 2.1;
           drop(a, run); a.enter('down');
-          if (pk.caught(x, a.soles, z, a.up, 3.2, 1.3)) pk.strike(6, a.pos.x, a.pos.z, 9);
+          if (pk.caught(x, a.soles, z, a.up, 2.9, 1.3)) pk.strike(5, a.pos.x, a.pos.z, 9);
           pk.wave(x, a.soles, z, a.up, 10, 3);
           run.sfx('slam', { x, y: a.soles, z, pitch: -4 }); run.shake(0.35, 0.22); dust(x, a.soles, z, a.up, 24, 6);
         }
@@ -332,7 +332,7 @@ export const house: Kind = {
         a.face = a.yaw;
         const free = room(a, run, pk.pen, fx, fz, 1.6);
         a.go.x = fx * 9.5; a.go.z = fz * 9.5;
-        if (!a.n.hit && touches(a, run, 0.5)) { a.n.hit = 1; pk.strike(5, a.pos.x - fx * 2, a.pos.z - fz * 2, 12); }
+        if (!a.n.hit && touches(a, run, 0.5)) { a.n.hit = 1; pk.strike(4, a.pos.x - fx * 2, a.pos.z - fz * 2, 12); }
         if (free < 1.2 || a.n.wall > 0) { a.go.x = a.go.z = 0; a.vel.x = a.vel.z = 0; a.n.tok = 0; a.enter('dizzy'); run.shake(0.4, 0.2); tilesOff(a, 14); run.sfx('slam', { x: a.pos.x, y: a.my, z: a.pos.z }); } else if (a.t > 1.15) a.enter('stop');
         break;
       }
@@ -343,7 +343,7 @@ export const house: Kind = {
         const mk = marks.get(a);
         if (mk && a.t < HURL - 0.45) { pk.ground(V); mk.move(V.x, V.y, V.z); mk.up = p.up; }
         if (a.t >= HURL) {
-          if (mk) pk.toss(a, a.pos.x + fx, a.soles + 4 * a.up, a.pos.z + fz, mk, 1.2, 5, true);
+          if (mk) pk.toss(a, a.pos.x + fx, a.soles + 4 * a.up, a.pos.z + fz, mk, 1.2, 4, true);
           marks.delete(a); a.enter('stop');
         }
         break;

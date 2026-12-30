@@ -88,11 +88,11 @@ export class City extends Level {
       const c = map.all(`arena:${n}`)[0];
       if (!c) continue;
       const edge = map.all(`edge:${n}`), foes = [...map.all(`foe:${n}+`), ...map.all(`foe:${n}-`)];
-      let z0 = c.z - 8, z1 = c.z + 8;
-      for (const f of foes) { z0 = Math.min(z0, f.z - 3); z1 = Math.max(z1, f.z + 3); }
+      let z0 = c.z - 8, z1 = c.z + 8, w = 9;
+      for (const f of foes) { w = Math.max(w, Math.abs(f.x - c.x)); z0 = Math.min(z0, f.z - 3); z1 = Math.max(z1, f.z + 3); }
       if (edge.length > 1) { z0 = Math.min(edge[0].z, edge[1].z); z1 = Math.max(edge[0].z, edge[1].z); }
       this.fights.push({ n, c, z0, z1, waves: FIGHTS[n - 1], state: 'wait', wave: -1, t: 0, queue: [], next: 0,
-        walls: [z0, z1].map((z) => new Curtain(run.scene, c.x, (LOW + HIGH) / 2, z, 46, HIGH - LOW)) });
+        walls: [z0, z1].map((z) => new Curtain(run.scene, c.x, (LOW + HIGH) / 2, z, w * 2 + 13, HIGH - LOW)) });
     }
     const end = map.all('end')[0];
     // (the map's own gate has its light already)
@@ -136,6 +136,7 @@ export class City extends Level {
   private wave(f: Fight, n: number): void {
     f.wave = n; f.t = 0; f.next = 0.15;
     const mine = this.run.player.up;
+    if (f.waves[n][0][0] === 'house') { this.hearts(8); f.next = 1.8; } // a breath before the big one
     for (const [id, count, where] of f.waves[n]) for (let i = 0; i < count; i++) f.queue.push({ id, up: where === 'here' ? mine : -mine as 1 | -1 });
   }
 
@@ -158,6 +159,18 @@ export class City extends Level {
       particles.add({ kind: P.PUFF, x: best.x, y: best.y + 0.2 * q.up, z: best.z, vx: Math.cos(u) * v, vy: 0.8 * q.up, vz: Math.sin(u) * v, life: 0.6, size: 0.3, grow: big ? 1.3 : 0.7, r: 0.6, g: 0.5, b: 0.4, a: 0.5, drag: 3, outT: 0.45 });
     }
     if (big) { this.run.shake(0.5, 0.25); this.run.sfx('slam', { x: best.x, y: best.y, z: best.z, pitch: -6 }); } else this.run.sfx('swish', { x: best.x, y: a.my, z: best.z, pitch: 3, vol: 0.6 });
+  }
+
+  /** Back to the street, at the nearest of its spots. */
+  private down(f: Fight, a: Actor): void {
+    let best: Spot | null = null, d = 1e9;
+    for (const s of this.run.map.all(`foe:${f.n}${a.up > 0 ? '+' : '-'}`)) { const l = Math.hypot(s.x - a.pos.x, s.z - a.pos.z); if (l < d) { d = l; best = s; } }
+    a.n.high = 0;
+    if (!best) return;
+    particles.poof(a.pos.x, a.pos.y, a.pos.z);
+    a.pos = { x: best.x, y: a.up > 0 ? best.y : best.y - a.kind.box.h, z: best.z };
+    a.vel.x = a.vel.y = a.vel.z = 0;
+    particles.poof(a.pos.x, a.pos.y, a.pos.z);
   }
 
   // --- each frame -----------------------------------------------------------------------------------
@@ -195,6 +208,9 @@ export class City extends Level {
     for (const a of run.actors.list) {
       const w = a.kind.box.w / 2;
       if (a.pos.z > f.z1 - w) { a.pos.z = f.z1 - w; a.vel.z = Math.min(0, a.vel.z); } else if (a.pos.z < f.z0 + w) { a.pos.z = f.z0 + w; a.vel.z = Math.max(0, a.vel.z); }
+      // thrown onto a roof: it doesn't stay up there, or the fight would never end
+      if (a.dead || a.n.tok > 0 || (a.soles - a.floor) * a.up < 1.6) a.n.high = 0;
+      else if ((a.n.high = (a.n.high ?? 0) + dt) > 2.5) this.down(f, a);
     }
     f.t += dt;
     while (this.pack.calls > 0) { this.pack.calls--; for (let i = 0; i < 3; i++) f.queue.push({ id: 'imp', up: -p.up as 1 | -1 }); }
@@ -212,12 +228,16 @@ export class City extends Level {
     const p = this.run.player;
     f.state = 'over'; f.t = 0;
     this.pack.clear();
-    p.hp = Math.min(20, p.hp + 10);
+    this.hearts(10);
     if (p.hunger < 14) p.hunger = 14;
     this.run.sfx('camp');
+  }
+  private hearts(hp: number): void {
+    const p = this.run.player;
+    p.hp = Math.min(20, p.hp + hp);
     for (let i = 0, n = particles.amount(12); i < n; i++) {
       const u = i / n * 6.28;
-      particles.add({ kind: P.HEART, x: p.pos.x + Math.cos(u) * 1.1, y: p.pos.y + 0.6 + Math.random(), z: p.pos.z + Math.sin(u) * 1.1, vx: 0, vy: 0.7, vz: 0, life: 1.2, size: 0.22, r: 1, g: 1, b: 1, lit: LIT.SELF, outT: 0.5 });
+      particles.add({ kind: P.HEART, x: p.pos.x + Math.cos(u) * 1.1, y: p.pos.y + 0.6 + Math.random(), z: p.pos.z + Math.sin(u) * 1.1, vx: 0, vy: 0.7, vz: 0, life: 1.2, size: 0.22, r: 1, g: 0.16, b: 0.14, lit: LIT.SELF, outT: 0.5 });
     }
   }
 
