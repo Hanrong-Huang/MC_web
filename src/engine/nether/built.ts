@@ -5,7 +5,7 @@ import { Chunk } from '../Chunk';
 import { B } from '../Blocks';
 import { hash3 } from '../Noise';
 import { HIGH_Y, LOW_Y, N } from './ids';
-import { drawCities } from './cities';
+import { cityNear, drawCities } from './cities';
 import { clear, put, squares } from './grow';
 import { GLASS, type LandGen } from './LandGen';
 
@@ -58,7 +58,7 @@ export function choirIn(g: LandGen, gx: number, gz: number): Choir | null {
   v = null;
   for (let t = 0; t < 14 && !v; t++) {
     const h = (a: number): number => hash3(g.seed ^ 0x7700, gx * 31 + t, a, gz), x = gx * CHOIR + 12 + Math.floor(h(1) * (CHOIR - 24)), z = gz * CHOIR + 12 + Math.floor(h(2) * (CHOIR - 24));
-    if (g.indexAt(x, z) !== GLASS || g.nearClock(x, z, 12)) continue;
+    if (g.indexAt(x, z) !== GLASS || g.nearClock(x, z, 12) || g.nearRoad(x, z, 16) || cityNear(g, x, z, 14)) continue;
     const y = g.floorAt(x, z, 62);
     if (y < 0 || g.densityAt(x, y + 9, z) > 0) continue;
     let bad = 0;

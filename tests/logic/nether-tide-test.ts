@@ -3,6 +3,7 @@
 // tide and a ledge that stays dry, and the two cities open where they should be.
 import { WorldGenerator } from '../../src/engine/WorldGenerator';
 import { Chunk } from '../../src/engine/Chunk';
+import { rleDecode, rleEncode } from '../../src/engine/Persistence';
 import { B, isSolid } from '../../src/engine/Blocks';
 import { HIGH_Y, LOW_Y, N } from '../../src/engine/nether/ids';
 import { cityIn, type City } from '../../src/engine/nether/cities';
@@ -95,6 +96,9 @@ const SEEDS = [1, 2, 3, 12345, 777, -987654321, 424242, 99];
   const one = at.map(([x, z]) => { const c = new Chunk(x, z); a.generate(c); return hash(c); });
   const two = [...at].reverse().map(([x, z]) => { const c = new Chunk(x, z); b.generate(c); return hash(c); }).reverse();
   check('the same chunks in any order', one.join() === two.join());
+  const c = new Chunk(1, 2); a.generate(c);
+  const back = rleDecode(rleEncode(c.data), c.data.length);
+  check('a chunk of the sea comes back from a save', c.data.includes(N.TIDE) && c.data.every((v, i) => v === back[i]));
 }
 
 // --- the clock tower's ground
