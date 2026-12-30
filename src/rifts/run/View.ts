@@ -7,13 +7,14 @@ import type { Vec3 } from '../../engine/Physics';
 import { clamp01, damp, reducedMotion, smoother, turnTo } from '../../engine/ease';
 import type { Run } from './Run';
 
+/** (`wide`: blocks that must fit across; `tall`: the opening of the lens on an upright screen, to stay near all the same) */
 export type Shot =
   /** from the side: the camera looks along `yaw`; everybody stays on the plane through `on` */
-  | { kind: 'side'; yaw: number; on: { x: number; z: number }; dist: number; lift?: number; fov?: number; wide?: number }
+  | { kind: 'side'; yaw: number; on: { x: number; z: number }; dist: number; lift?: number; fov?: number; wide?: number; tall?: number }
   /** from the middle of a round tower outward; everybody stays `r` from the middle */
-  | { kind: 'tower'; x: number; z: number; r: number; dist: number; lift?: number; fov?: number; wide?: number }
+  | { kind: 'tower'; x: number; z: number; r: number; dist: number; lift?: number; fov?: number; wide?: number; tall?: number }
   /** from above (`pitch` down, default nearly straight), the top of the screen along `yaw` */
-  | { kind: 'top'; yaw: number; dist: number; pitch?: number; fov?: number; wide?: number };
+  | { kind: 'top'; yaw: number; dist: number; pitch?: number; fov?: number; wide?: number; tall?: number };
 
 type Pose = { x: number; y: number; z: number; yaw: number; pitch: number };
 /** Seconds from one view to the next. */
@@ -159,7 +160,7 @@ export class View {
     o.x = f.x + (goal.x - f.x) * e; o.y = f.y + (goal.y - f.y) * e; o.z = f.z + (goal.z - f.z) * e;
     o.yaw = f.yaw + turnTo(f.yaw, goal.yaw) * e; o.pitch = f.pitch + (goal.pitch - f.pitch) * e;
     this.k = s ? Math.max(this.k, e) : 1 - e;
-    this.fovNow = s ? this.fromFov + ((s.fov ?? 38) - this.fromFov) * e : NaN;
+    this.fovNow = s ? this.fromFov + (this.lens(s) - this.fromFov) * e : NaN;
     if (s) {
       this.hold(p.pos, p.vel, dt);
       const a = this.aimT > 0 ? this.aim()! : null, want = a && Math.hypot(a.x, a.z) > 0.3 ? Math.atan2(-a.x, -a.z) : this.facing;
@@ -181,13 +182,14 @@ export class View {
     if (this.t <= 0.02) this.lastYaw = yaw;
     this.wideNow = damp(this.wideNow, this.wide, 2.5, dt);
     // enough to either side on a narrow screen too
-    const fov = (s.fov ?? 38) * Math.PI / 180, half = (s.wide ?? 17) / 2;
+    const fov = this.lens(s) * Math.PI / 180, half = (s.wide ?? 17) / 2;
     const dist = Math.max(s.dist, half / (Math.tan(fov / 2) * cam.aspect)) * this.wideNow;
     const pitch = s.kind === 'top' ? s.pitch ?? -1.3 : -Math.atan2(s.lift ?? 1.5, dist), y = this.lastYaw;
     const c = Math.cos(pitch) * dist;
     this.dist = dist;
     return { x: a.x + Math.sin(y) * c, y: a.y - Math.sin(pitch) * dist, z: a.z + Math.cos(y) * c, yaw: y, pitch };
   }
+  private lens(s: Shot): number { return (this.run.host.renderer.camera.aspect < 0.8 ? s.tall : 0) || s.fov || 38; }
   /** how far the camera stands off (the haze starts behind that) */
   dist = 0;
 

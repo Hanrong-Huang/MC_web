@@ -9,7 +9,8 @@ import { B, def, hasDef, isWet, SHAPED, FENCE_IDS, GATE_IDS, shapeBoxes, connect
 import type { Box } from './Blocks';
 
 export interface Vec3 { x: number; y: number; z: number }
-export interface EntBox { w: number; h: number } // full width (x=z) and height
+/** full width (x=z) and height; `step`: walks up ledges this high (default STEP_HEIGHT) */
+export interface EntBox { w: number; h: number; step?: number }
 
 export interface MoveResult {
   onGround: boolean;
@@ -196,13 +197,13 @@ export function wayOut(world: World, pos: Vec3, box: EntBox, reach = 1.1): Vec3 
 /** Try to walk `delta` along `axis` by first lifting up to STEP_HEIGHT onto a
  *  low ledge (slab, stair). Commits and returns true only if it fits. */
 function tryStep(world: World, pos: Vec3, box: EntBox, axis: 'x' | 'z', delta: number): boolean {
-  const start = { ...pos };
-  pos.y += STEP_HEIGHT;
+  const start = { ...pos }, high = box.step ?? STEP_HEIGHT;
+  pos.y += high;
   if (overlapsAny(world, pos, box)) { Object.assign(pos, start); return false; }
   if (axis === 'x') pos.x += delta; else pos.z += delta;
   if (overlapsAny(world, pos, box)) { Object.assign(pos, start); return false; }
   // settle back down onto whatever we stepped up on
-  const down = { x: 0, y: -STEP_HEIGHT - 0.01, z: 0 };
+  const down = { x: 0, y: -high - 0.01, z: 0 };
   pos.y += down.y;
   if (collideAxis(world, pos, box, 'y', down, down.y) && pos.y >= start.y + EPS) return true;
   Object.assign(pos, start); // nothing to climb onto

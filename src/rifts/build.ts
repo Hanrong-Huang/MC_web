@@ -90,7 +90,7 @@ const OPEN: Record<string, boolean> = {
   city: true,
   ink: false,
   clock: false,
-  giant: false,
+  giant: true,
 };
 const built = new Map<string, RiftMap>();
 /** Is there anything behind this gate yet? */

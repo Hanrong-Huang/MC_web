@@ -29,6 +29,7 @@ import { View } from './View';
 type Make = (run: Run) => Level;
 const LEVELS: Partial<Record<RiftId, () => Promise<Make>>> = {
   city: async () => { const { City } = await import('../city/level'); return (run) => new City(run); },
+  giant: async () => { const { Giant } = await import('../giant/level'); return (run) => new Giant(run); },
 };
 export const level = (id: RiftId): Promise<Make> => LEVELS[id]?.() ?? Promise.reject(new Error(`No rift "${id}"`));
 
@@ -115,7 +116,7 @@ export class Run implements PlayerRules {
   stand(c: Spot = this.camp(), up: 1 | -1 = this.level.parts[this.part].up ?? 1): void {
     const p = this.player;
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) this.world.ensureChunk(Math.floor(c.x / 16) + dx, Math.floor(c.z / 16) + dz);
-    p.pos = { x: c.x, y: up > 0 ? c.y + 0.01 : c.y - 1.81, z: c.z };
+    p.pos = { x: c.x, y: up > 0 ? c.y + 0.01 : c.y - p.box.h - 0.01, z: c.z };
     p.vel = { x: 0, y: 0, z: 0 };
     p.yaw = c.yaw ?? 0; p.pitch = 0;
     p.flying = p.sprinting = false;
@@ -153,8 +154,14 @@ export class Run implements PlayerRules {
   /** Fell out of the place: back to the last safe spot for a heart, or, with no
    *  such spot or no heart to spare, to the camp. */
   private lost(): void {
-    const at = this.home ? null : this.level.rescue(), p = this.player;
+    const at = this.home ? null : this.level.rescue();
     if (!at || this.retrying) { this.fell(); return; }
+    this.back(at, 2);
+  }
+  /** Behind a quick curtain to a place, for some health (never the last of it). */
+  back(at: Spot & { up?: 1 | -1 }, cost: number): void {
+    const p = this.player;
+    if (this.retrying) return;
     this.retrying = true;
     this.save.falls++;
     this.sfx('retry');
@@ -162,7 +169,7 @@ export class Run implements PlayerRules {
     void this.host.cover(0.2).then(() => {
       if (!this.over) {
         this.stand(at, at.up ?? 1);
-        if (p.mode === 'survival') p.hp = Math.max(2, p.hp - 2);
+        if (p.mode === 'survival') p.hp = Math.max(2, p.hp - cost);
         this.host.arrive();
       }
       p.untouchable = false;
