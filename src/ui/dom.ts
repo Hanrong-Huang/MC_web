@@ -12,6 +12,17 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, 
   return e;
 }
 
+/** "3 minutes ago"-style relative time for the lists of worlds. */
+export function timeAgo(ms: number): string {
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  const fmt = (n: number, u: string): string => `${n} ${u}${n === 1 ? '' : 's'} ago`;
+  if (s < 60) return 'just now';
+  if (s < 3600) return fmt(Math.floor(s / 60), 'minute');
+  if (s < 86400) return fmt(Math.floor(s / 3600), 'hour');
+  if (s < 86400 * 30) return fmt(Math.floor(s / 86400), 'day');
+  return new Date(ms).toLocaleDateString();
+}
+
 /** A pressable key, with an optional icon in front of its label. */
 export function key(parent: HTMLElement, label: string, onClick: () => void, audio: AudioEngine, cls = '', ico = ''): HTMLButtonElement {
   const b = el('button', `mc-btn${cls ? ` ${cls}` : ''}`, parent);

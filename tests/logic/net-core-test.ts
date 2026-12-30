@@ -1,22 +1,21 @@
-// The multiplayer core without a network: accounts and tokens, taking over a
-// session, resuming, bans, kicks, mutes, teleport requests, warps, claims,
-// rate limits, validation, what is stored and how an older world loads, who
-// hears about which entity, and the shared command table.
+// One multiplayer world without a network: taking over a session, resuming,
+// bans, kicks, mutes, teleport requests, warps, claims, rate limits,
+// validation, what is stored, who hears about which entity, and the shared
+// command table. (Accounts and the list of worlds: worlds-test.ts.)
 
 import assert from 'node:assert/strict';
-import { RESUME_MS, DEAD_MS, WorldCore, newWorld, type Conn, type Socket, type WorldData } from '../../server/core';
-import { assemble, meta1, meta2 } from '../../server/storage';
+import { RESUME_MS, DEAD_MS, WorldCore, newWorld, type Conn, type CoreOptions, type Host, type Socket, type Who, type WorldData } from '../../server/core';
+import { assemble, metaOf } from '../../server/storage';
 import { Bucket, PasswordGuard, cleanIp } from '../../server/limits';
 import { cleanEnt, cleanSave, validCell } from '../../server/validate';
 import { B, I } from '../../src/engine/Blocks';
 import { GEN_VERSION } from '../../src/engine/WorldGenerator';
 import { CY } from '../../src/engine/Chunk';
 import { COMMANDS, CATEGORIES, suggest, usageOf, visibleCommands } from '../../src/net/commands';
-import { NEW_WORLD_GENV, NET_REV, PROTOCOL, nameProblem, type CellState, type EntState, type PlayerSave, type Pose, type ServerMsg } from '../../src/net/protocol';
+import { NEW_WORLD_GENV, PROTOCOL, nameProblem, type CellState, type EntState, type PlayerSave, type Pose, type ServerMsg } from '../../src/net/protocol';
 import { cellHash, packPose, pushMove, unpackPose } from '../../src/net/pack';
 
 let clock = 1_000_000;
-const PW = 'hunter22';
 
 class Sock implements Socket {
   open = true;
@@ -30,7 +29,7 @@ type Msg<T extends ServerMsg['t']> = Extract<ServerMsg, { t: T }>;
 class Peer {
   sock = new Sock();
   c: Conn;
-  constructor(readonly core: WorldCore, readonly name: string, ip = '1.1.1.1') { this.c = core.connect(this.sock, ip); }
+  constructor(readonly core: WorldCore, readonly name: string, ip = '1.1.1.1', who: Partial<Who> = {}) { this.c = core.connect(this.sock, { name, ...who }, ip); }
   send(...m: object[]): void { this.core.message(this.c, JSON.stringify(m.length === 1 ? m[0] : m)); }
   last<T extends ServerMsg['t']>(t: T): Msg<T> | undefined { return this.sock.got.filter((m) => m.t === t).pop() as Msg<T> | undefined; }
   all<T extends ServerMsg['t']>(t: T): Msg<T>[] { return this.sock.got.filter((m) => m.t === t) as Msg<T>[]; }
@@ -40,7 +39,7 @@ class Peer {
     for (let i = 0; i < 1500; i++) { const m = this.last(t); if (m) return m; await new Promise((r) => setTimeout(r, 2)); }
     throw new Error(`${this.name} never got ${t}: ${JSON.stringify(this.sock.got).slice(0, 400)}`);
   }
-  hello(extra: object = {}): void { this.send({ t: 'hello', v: PROTOCOL, rev: NET_REV, name: this.name, ...extra }); }
+  hello(extra: object = {}): void { this.send({ t: 'hello', v: PROTOCOL, ...extra }); }
   pose(x: number, z: number, more: Partial<Pose> = {}): void { this.send({ t: 'p', p: packPose(at(x, z, more)) }); }
   say(text: string): void { clock += 1500; this.send({ t: 'chat', text }); }
   drop(): void { this.sock.open = false; this.core.disconnect(this.c); }
@@ -48,13 +47,20 @@ class Peer {
 const at = (x: number, z: number, more: Partial<Pose> = {}): Pose => ({
   x, y: 70, z, yaw: 0, pitch: 0, dim: 'overworld', view: 8, sneak: false, held: 0, swing: 0, dead: false, riding: false, sleeping: false, mode: 'survival', ...more,
 });
-const makeCore = (data: WorldData = newWorld(7, 'survival'), maxPlayers = 8): WorldCore =>
-  new WorldCore(data, { world: 't', maxPlayers, adminPassword: 'boss-pass', now: () => clock });
-async function join(core: WorldCore, name: string, pw = PW, ip?: string): Promise<Peer> {
-  const p = new Peer(core, name, ip);
+const calls: string[] = [];
+const host: Host = {
+  presence: (names) => { calls.push(`here ${names.join(',')}`); },
+  passwd: async (name, old) => (old === 'right' ? { ok: true, msg: 'done', tok: 'new-token' } : { ok: false, msg: 'wrong' }),
+  resetPassword: async (name) => (name === 'Nobody' ? null : 'kite-1234-moss-567'),
+  admin: async (_n, pw) => (pw === 'boss-pass' ? { ok: true, msg: 'admin' } : { ok: false, msg: 'Wrong password.' }),
+  adminOff: async (name) => { calls.push(`off ${name}`); },
+  bar: async (name, by, reason, on) => { calls.push(`bar ${name} ${by} ${reason} ${on}`); return 'barred'; },
+};
+const makeCore = (data: WorldData = newWorld(7, 'survival'), more: Partial<CoreOptions> = {}): WorldCore =>
+  new WorldCore(data, { id: 'w1', world: 't', maxPlayers: 8, host, now: () => clock, ...more });
+async function join(core: WorldCore, name: string, ip?: string, who?: Partial<Who>): Promise<Peer> {
+  const p = new Peer(core, name, ip, who);
   p.hello();
-  await p.wait('auth');
-  p.send({ t: 'auth', pw });
   await p.wait('welcome');
   return p;
 }
@@ -110,128 +116,90 @@ assert(!cleanEnt({ n: '1.1', k: 'drop', d: 'overworld', x: 1, y: 1, z: 1, i: I.D
 assert.deepEqual(unpackPose(packPose(at(-10.5, 3.25, { dead: true, dim: 'nether', held: 5, swing: 3 })))!.dim, 'nether');
 assert.equal(unpackPose([1, 2, 3]), null);
 
-// --- accounts -----------------------------------------------------------------------------------
+// --- the door ---------------------------------------------------------------------------------
 {
-  const core = makeCore();
+  const core = makeCore(undefined, { maxPlayers: 2, awayMs: 10 * 60_000 });
   const a = new Peer(core, 'Alice');
   a.hello();
-  const q = await a.wait('auth');
-  assert.equal(q.need, 'new');
-  a.send({ t: 'auth', pw: 'abc' });
-  assert.match((await a.wait('auth')).err ?? '', /at least 4/);
-  a.send({ t: 'auth', pw: PW });
   const w = await a.wait('welcome');
-  assert(w.tok && w.sid && w.genV === GEN_VERSION && w.you === null && w.rev === NET_REV);
-  const stored = JSON.stringify([...core.data.accounts.values()]);
-  assert(!stored.includes(PW) && !stored.includes(w.tok!), 'neither the password nor the token is stored');
-  a.send({ t: 'save', save: save(I.DIAMOND, 3), q: 1 });
-  a.send({ t: 'bye' });
-  assert.equal(core.online().length, 0);
-
-  // wrong password, then a lock for this name + address
-  const m = new Peer(core, 'alice', '6.6.6.6');
-  m.hello();
-  assert.equal((await m.wait('auth')).name, 'Alice', 'upper and lower case are the same person');
-  for (let i = 0; i < 5; i++) { m.clear(); clock += 6000; m.send({ t: 'auth', pw: 'wrong' }); assert.match((await m.wait('auth')).err!, /Wrong password/); }
-  m.clear(); clock += 6000; m.send({ t: 'auth', pw: PW });
-  assert.match((await m.wait('auth')).err!, /Too many wrong/, 'even the right one has to wait now');
-  const home = await join(core, 'Alice', PW, '1.1.1.1');
-  assert.deepEqual(invOf(home.last('welcome')!.you), { id: I.DIAMOND, count: 3 }, 'the owner still gets in from home');
-  home.send({ t: 'bye' });
-
-  // the token signs in without a password; a made-up one doesn't
-  const b = new Peer(core, 'Alice');
-  b.hello({ tok: w.tok });
-  assert.equal((await b.wait('welcome')).name, 'Alice');
-  b.send({ t: 'bye' });
-  const f = new Peer(core, 'Alice');
-  f.hello({ tok: 'x'.repeat(43) });
-  assert.equal((await f.wait('auth')).need, 'password');
-  f.drop();
-
-  // changing the password signs other devices out
-  const c = await join(core, 'Alice');
-  c.send({ t: 'passwd', old: 'nope', pw: 'newer-pass' });
-  assert.equal((await c.wait('pwres')).ok, false);
-  c.clear(); clock += 6000;
-  c.send({ t: 'passwd', old: PW, pw: 'newer-pass' });
-  assert.equal((await c.wait('pwres')).ok, true);
-  const tok = (await c.wait('tok')).tok;
-  c.send({ t: 'bye' });
-  const d = new Peer(core, 'Alice'); d.hello({ tok: w.tok });
-  assert.equal((await d.wait('auth')).need, 'password', 'the old token is dead');
-  d.drop();
-  const e = new Peer(core, 'Alice'); e.hello({ tok });
-  await e.wait('welcome');
-  // chat never shows a password line
-  clock += 5000; e.say('/password hunter3 hunter4');
-  assert.match(e.chat(), /private box/);
-  assert(!e.chat().includes('hunter'));
-  // /resetpw by an admin
-  const boss = await join(core, 'Boss', 'bosspass1', '2.2.2.2');
-  boss.say('/resetpw Alice');
-  assert.match(boss.chat(), /admin command/);
-  boss.send({ t: 'admin', pw: 'nope' });
-  assert.equal((await boss.wait('pwres')).ok, false);
-  boss.clear(); clock += 6000;
-  boss.send({ t: 'admin', pw: 'boss-pass' });
-  assert.equal((await boss.wait('pwres')).ok, true);
-  assert.equal((await boss.wait('info')).admin, true);
-  boss.clear(); boss.say('/resetpw Alice');
-  for (let i = 0; i < 500 && !/Temporary/.test(boss.chat()); i++) await new Promise((r) => setTimeout(r, 2));
-  const temp = /: (\S+-\S+)/.exec(boss.chat())![1];
-  assert(!e.chat().includes(temp), 'only the admin sees it');
-  e.send({ t: 'bye' });
-  const g = await join(core, 'Alice', temp);
-  assert.equal(g.last('welcome')!.newpw, true, 'asked for a new one');
+  assert(w.sid && w.wid === 'w1' && w.genV === GEN_VERSION && w.you === null && !w.admin && !w.boss);
+  assert.equal(calls.pop(), 'here Alice', 'the directory hears who is in here');
+  const old = new Peer(core, 'Zed'); old.send({ t: 'hello', v: 5, name: 'Zed' });
+  assert(old.last('error')!.code === 'version' && /Reload/.test(old.last('error')!.msg) && !old.sock.open);
+  const b = await join(core, 'Bob');
+  const c = new Peer(core, 'Cat'); c.hello();
+  assert.equal((await c.wait('error')).code, 'full');
+  const o = await join(core, 'Olga', '3.3.3.3', { owner: true });
+  assert(o.last('welcome')!.admin && !o.last('welcome')!.boss, 'its creator always gets in, and moderates');
+  // settings change while people play
+  core.settings({ name: 'New name', mode: 'creative', max: 5 });
+  assert.equal(b.last('info')!.world, 'New name'); assert.match(b.chat(), /now called New name/);
+  await join(core, 'Cat'); assert.equal(core.data.mode, 'creative');
+  // doing nothing for too long
+  a.pose(0, 0); b.pose(0, 0); o.pose(0, 0);
+  for (let i = 0; i < 25; i++) { clock += 30_000; a.pose(0, 0); b.pose(i / 10, 0); o.pose(0, 0); o.send({ t: 'chat', text: `hi${i}` }); core.tick(1); }
+  assert.equal(a.last('error')!.code, 'away', 'standing still is not playing');
+  assert(b.sock.open && o.sock.open, 'walking and talking are');
+  assert.match(a.last('error')!.msg, /10 minutes/);
+  // the world goes
+  core.closeAll('gone', 'New name was deleted by Olga.');
+  assert(b.last('error')!.code === 'gone' && !b.sock.open && !core.online().length);
+  assert.equal(calls.pop(), 'here ');
 }
 
-// --- characters from before passwords; clients from before them ------------------------------------
+// --- what belongs to the account goes to the directory; who may moderate whom ------------------------
 {
-  const old: WorldData = assemble({ seed: 5, mode: 'survival', dayTime: 0.3, homes: { Old: { x: 1, y: 2, z: 3, dim: 'overworld' } } }, undefined, {
-    cells: new Map([['overworld|0,70,0', cell(0, 70, 0, B.STONE)]]), players: new Map([['Old Joe', save(I.DIAMOND, 7)]]), accounts: new Map(), vehicles: new Map(),
-  });
-  assert.equal(old.genV, 1, 'a world without a version keeps its land');
-  const core = makeCore(old);
-  assert.equal(core.nameState('old joe').need, 'claim');
-  const legacy = new Peer(core, 'Old Joe');
-  legacy.send({ t: 'hello', v: PROTOCOL, name: 'Old Joe' });
-  const w = legacy.last('welcome')!;
-  assert.deepEqual(invOf(w.you), { id: I.DIAMOND, count: 7 }, 'an old client still gets in until a new one has joined');
-  const l2 = new Peer(core, 'Old Joe'); l2.send({ t: 'hello', v: PROTOCOL, name: 'Old Joe' });
-  assert.equal(l2.last('welcome')!.name, 'Old Joe2');
-  // old clients still see each other
-  legacy.send({ t: 'pose', p: at(0, 0) }); l2.send({ t: 'pose', p: at(3, 0) });
-  assert.equal(legacy.all('pose').length, 1);
-  legacy.send({ t: 'ents', list: [{ n: '9.1', k: 'cow', d: 'overworld', x: 1, y: 70, z: 1, yw: 0, hp: 5 }] });
-  assert.equal(l2.last('ents')!.list[0].k, 'cow');
-  const joe = new Peer(core, 'old joe'); joe.hello();
-  assert.equal((await joe.wait('auth')).need, 'claim');
-  joe.send({ t: 'auth', pw: PW });
-  const jw = await joe.wait('welcome');
-  assert.equal(jw.name, 'Old Joe');
-  assert.deepEqual([jw.genV, invOf(jw.you)], [1, { id: I.DIAMOND, count: 7 }]);
-  assert(!legacy.sock.open && !l2.sock.open && l2.last('error')!.msg.includes('Reload'), 'old clients are told to reload once the new game is in');
-  const l3 = new Peer(core, 'Zed'); l3.send({ t: 'hello', v: PROTOCOL, name: 'Zed' });
-  assert(l3.last('error')!.msg.includes('Reload') && !l3.sock.open);
-  const future = new Peer(core, 'Zed'); future.send({ t: 'hello', v: 6, name: 'Zed' });
-  assert.equal(future.last('error')!.code, 'version');
+  const core = makeCore();
+  const olga = await join(core, 'Olga', '3.3.3.3', { owner: true }), al = await join(core, 'Al'), boss = await join(core, 'Boss', '2.2.2.2');
+  al.send({ t: 'passwd', old: 'nope', pw: 'newer-pass' });
+  assert.equal((await al.wait('pwres')).ok, false);
+  al.clear(); clock += 6000; al.send({ t: 'passwd', old: 'right', pw: 'newer-pass' });
+  assert.equal((await al.wait('tok')).tok, 'new-token');
+  al.say('/password hunter3 hunter4'); assert.match(al.chat(), /private box/); assert(!al.chat().includes('hunter'));
+  boss.say('/resetpw Al'); assert.match(boss.chat(), /admin command/);
+  olga.say('/resetpw Al'); assert.match(olga.chat(), /admin command/, 'running one world is not running the server');
+  boss.send({ t: 'admin', pw: 'nope' }); assert.equal((await boss.wait('pwres')).ok, false);
+  boss.clear(); clock += 6000; boss.send({ t: 'admin', pw: 'boss-pass' });
+  assert.equal((await boss.wait('pwres')).ok, true);
+  assert(boss.last('info')!.admin && boss.last('info')!.boss);
+  boss.clear(); boss.say('/resetpw Al'); await new Promise((r) => setTimeout(r, 5));
+  assert.match(boss.chat(), /kite-1234/); assert(!al.chat().includes('kite') && !olga.chat().includes('kite'), 'only the admin sees it');
+  boss.say('/serverban Al being loud'); await new Promise((r) => setTimeout(r, 5));
+  assert.equal(calls.pop(), 'bar Al Boss being loud true');
+  olga.say('/op Al');
+  assert(al.last('info')!.admin && !al.last('info')!.boss);
+  for (const cmd of ['/kick Olga', '/ban Olga', '/mute Olga', '/deop Olga', '/kick Boss']) al.say(cmd);
+  assert(olga.sock.open && boss.sock.open && olga.c.admin && !core.data.bans.size && !core.data.mutes.size, 'nobody throws the creator or an admin out');
+  olga.say('/kick Boss'); assert(boss.sock.open);
+  al.say('/time set noon'); assert.equal(core.data.dayTime, 0.25);
+  boss.say('/kick Olga'); assert.equal(olga.last('error')!.code, 'kicked');
+  boss.say('/logout'); assert(!boss.c.admin); assert(calls.includes('off Boss'));
+  assert.deepEqual([visibleCommands({ single: false, admin: true }).some((c) => c.name === 'serverban'), visibleCommands({ single: false, admin: true, boss: true }).some((c) => c.name === 'serverban')], [false, true]);
   // what is written down comes back the same
-  joe.pose(0, 0); joe.say('/sethome');
-  const back = assemble(meta1(core.data), JSON.parse(JSON.stringify(meta2(core.data))), { cells: core.data.cells, players: core.data.players, accounts: core.data.accounts, vehicles: core.data.vehicles });
-  assert.deepEqual({ ...back, nextId: 0 }, { ...core.data, nextId: 0 });
-  assert(back.modern && back.homes.has('Old'));
+  al.pose(0, 0); al.say('/sethome');
+  const back = assemble(JSON.parse(JSON.stringify(metaOf(core.data))), { cells: core.data.cells, players: core.data.players, people: core.data.people, vehicles: core.data.vehicles });
+  assert.deepEqual(back, core.data);
+}
+
+// --- a world with no room for more changed blocks --------------------------------------------------------
+{
+  const core = makeCore(undefined, { maxCells: 3 });
+  const a = await join(core, 'Ann'); a.pose(0, 0);
+  a.send({ t: 'cells', cells: [cell(1, 70, 1, B.STONE), cell(1, 70, 2, B.STONE), cell(1, 70, 3, B.STONE), cell(1, 70, 4, B.STONE)] });
+  assert(core.data.cells.size === 3 && a.last('revert')!.ks[0] === '1,70,4'); assert.match(a.chat(), /world is full/);
+  a.send({ t: 'cells', cells: [cell(1, 70, 1, B.DIRT)] });
+  assert.equal(core.data.cells.get('overworld|1,70,1')!.id, B.DIRT, 'what was changed before still can be');
 }
 
 // --- one character, two devices; dropped connections -------------------------------------------------
 {
   const core = makeCore();
-  const a = await join(core, 'Alice'), b = await join(core, 'Bob', PW, '2.2.2.2');
+  const a = await join(core, 'Alice'), b = await join(core, 'Bob', '2.2.2.2');
   a.pose(0, 0); b.pose(5, 0);
   const first = a.last('welcome')!;
   // a second device: the first hands in its things, then is told
   const a2 = new Peer(core, 'Alice');
-  a2.hello(); await a2.wait('auth'); a2.send({ t: 'auth', pw: PW });
+  a2.hello();
   await a.wait('flush');
   a.send({ t: 'save', save: save(I.DIAMOND, 11), q: 1 });
   const w2 = await a2.wait('welcome');
@@ -241,7 +209,7 @@ assert.equal(unpackPose([1, 2, 3]), null);
   assert(!/Alice left/.test(b.chat()), 'no leave and join noise');
   // the old page wakes up and tries to come back by itself: it must not steal the character
   const ghost = new Peer(core, 'Alice');
-  ghost.hello({ tok: first.tok, sid: first.sid });
+  ghost.hello({ sid: first.sid });
   assert.equal((await ghost.wait('error')).code, 'replaced');
 
   // a dropped line: the session waits, others see the player go, chests stay locked
@@ -261,13 +229,16 @@ assert.equal(unpackPose([1, 2, 3]), null);
   b.send({ t: 'cells', cells: [cell(3, 70, 3, B.STONE)], q: 1 });
   clock += 2000;
   const a3 = new Peer(core, 'Alice', '9.9.9.9');
-  a3.hello({ tok: w2.tok, sid: w2.sid, since: 1 });
+  a3.hello({ sid: w2.sid, since: 1 });
   const w3 = a3.last('welcome')!;
-  assert(w3.resumed && w3.id === id && w3.q === 2, 'the same session, no password, and it says what had arrived');
+  assert(w3.resumed && w3.id === id && w3.q === 2, 'the same session, and it says what had arrived');
   const missed = a3.all('cells').flatMap((m) => m.cells);
   assert.deepEqual(missed.map((c) => c.k), ['3,70,3'], 'only what changed meanwhile');
   assert(a3.last('synced') && core.data.cells.size === seen + 1);
   assert.equal(b.last('join')!.id, id);
+  const thief = new Peer(core, 'Eve', '9.9.9.9'); thief.hello({ sid: w2.sid }); await thief.wait('welcome');
+  assert(!thief.last('welcome')!.resumed && a3.sock.open, 'a session only goes on for its own player');
+  thief.send({ t: 'bye' });
   // the commit that was lost on the way is sent again and counts once
   const emptied = cell(1, 70, 0, B.CHEST, { be: { type: 'chest', slots: [] } });
   const again = { t: 'containerCommit', cell: emptied, save: save(I.DIAMOND, 16), q: 3, b: 0 };
@@ -283,7 +254,7 @@ assert.equal(unpackPose([1, 2, 3]), null);
   assert.match(b.chat(), /Alice left the game/);
   // nobody else played the character: the page carries on with what it has
   const a4 = new Peer(core, 'Alice');
-  a4.hello({ tok: w2.tok, sid: w2.sid });
+  a4.hello({ sid: w2.sid });
   const w4 = await a4.wait('welcome');
   assert(!w4.resumed && w4.same === true);
   // container edits made meanwhile: fine while the chest is as it was ...
@@ -304,7 +275,7 @@ assert.equal(unpackPose([1, 2, 3]), null);
 // --- moderation -----------------------------------------------------------------------------------------
 {
   const core = makeCore();
-  const boss = await join(core, 'Boss', PW, '1.1.1.1'), eve = await join(core, 'Eve', PW, '6.6.6.6'), kim = await join(core, 'Kim', PW, '6.6.6.6');
+  const boss = await join(core, 'Boss', '1.1.1.1'), eve = await join(core, 'Eve', '6.6.6.6'), kim = await join(core, 'Kim', '6.6.6.6');
   core.setAdmin(boss.c, true);
   for (const p of [boss, eve, kim]) p.pose(0, 0);
   eve.say('/ban Boss'); assert.match(eve.chat(), /admin command/);
@@ -322,7 +293,7 @@ assert.equal(unpackPose([1, 2, 3]), null);
   const e2 = new Peer(core, 'Eve', '6.6.6.6'); e2.hello();
   assert.match((await e2.wait('error')).msg, /come back in \d+ seconds/);
   clock += 61_000;
-  const e3 = await join(core, 'Eve', PW, '6.6.6.6');
+  const e3 = await join(core, 'Eve', '6.6.6.6');
   boss.say('/ban eve griefing');
   assert.match(e3.last('error')!.msg, /banned by Boss: griefing/);
   const e4 = new Peer(core, 'EVE', '7.7.7.7'); e4.hello();
@@ -330,7 +301,7 @@ assert.equal(unpackPose([1, 2, 3]), null);
   const e5 = new Peer(core, 'Evil', '6.6.6.6'); e5.hello();
   assert.match((await e5.wait('error')).msg, /New characters/, 'no new name from the same address');
   assert(kim.sock.open, 'a friend at the same address keeps playing');
-  boss.say('/unban Eve'); await join(core, 'Eve', PW, '6.6.6.6');
+  boss.say('/unban Eve'); await join(core, 'Eve', '6.6.6.6');
   boss.say('/gamemode creative Kim');
   kim.send({ t: 'save', save: save(1, 1) });
   assert.equal(core.data.players.get('Kim')!.gameMode, 'creative', 'the server decides the mode');

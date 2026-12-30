@@ -9,17 +9,23 @@ const ITERATIONS = 100_000;
 const ROUNDS = 3;
 const MAX_TOKENS = 6;
 /** a remembered device is forgotten after this long without playing */
-const TOKEN_LIFE = 90 * 24 * 3600_000;
+const DAY = 24 * 3600_000;
+const TOKEN_LIFE = 90 * DAY;
 
+/** A password as it is stored. */
+export interface Secret { salt: string; hash: string; it: number; r: number }
+
+/** One per server; it works in all its worlds. */
 export interface Account {
   name: string;
   created: number;
-  seen: number;
-  /** none yet for characters from before there were passwords */
-  pw?: { salt: string; hash: string; it: number; r: number; temp?: true };
-  tokens?: { h: string; at: number }[];
-  /** the session that played the character last */
-  by?: string;
+  pw: Secret;
+  /** set by an admin: ask for a new one */
+  temp?: true;
+  tokens: { h: string; at: number }[];
+  /** gave the server's admin password (a digest of it: a new one ends the rights) */
+  admin?: string;
+  barred?: { by: string; at: number; reason?: string };
 }
 
 const enc = new TextEncoder();
@@ -47,17 +53,13 @@ function queued<T>(job: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/** Set (or replace) the password; every remembered device is signed out. */
-export async function setPassword(a: Account, pw: string, temp = false): Promise<void> {
+export async function hashPassword(pw: string): Promise<Secret> {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const hash = await queued(() => derive(pw, salt, ITERATIONS, ROUNDS));
-  a.pw = { salt: b64(salt), hash: b64(hash), it: ITERATIONS, r: ROUNDS, ...(temp ? { temp: true as const } : {}) };
-  a.tokens = [];
+  return { salt: b64(salt), hash: b64(hash), it: ITERATIONS, r: ROUNDS };
 }
 
-export async function checkPassword(a: Account, pw: string): Promise<boolean> {
-  const p = a.pw;
-  if (!p) return false;
+export async function checkPassword(p: Secret, pw: string): Promise<boolean> {
   const got = await queued(() => derive(pw, unb64(p.salt), p.it, p.r));
   return same(got, unb64(p.hash));
 }
@@ -69,27 +71,29 @@ function same(a: Uint8Array, b: Uint8Array): boolean {
   return d === 0;
 }
 
-const digest = async (s: string): Promise<string> => b64(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s))));
-
-/** Compare two short secrets without giving away where they differ. */
-export async function sameSecret(a: string, b: string): Promise<boolean> {
-  return (await digest(`x${a}`)) === (await digest(`x${b}`));
-}
+export const digest = async (s: string): Promise<string> => b64(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s))));
 
 export async function issueToken(a: Account, now: number): Promise<string> {
   const tok = randomId(32);
   const h = await digest(tok);
-  a.tokens = [...(a.tokens ?? []).filter((t) => now - t.at < TOKEN_LIFE), { h, at: now }].slice(-MAX_TOKENS);
+  a.tokens = [...a.tokens.filter((t) => now - t.at < TOKEN_LIFE), { h, at: now }].slice(-MAX_TOKENS);
   return tok;
 }
 
-export async function checkToken(a: Account, tok: string, now: number): Promise<boolean> {
-  if (!a.tokens?.length || tok.length > 100) return false;
+/** `kept` = the token's date moved on and wants storing (at most once a day). */
+export async function checkToken(a: Account, tok: unknown, now: number): Promise<{ ok: boolean; kept?: true }> {
+  if (typeof tok !== 'string' || !a.tokens.length || tok.length > 100) return { ok: false };
   const h = await digest(tok);
   const t = a.tokens.find((x) => x.h === h && now - x.at < TOKEN_LIFE);
-  if (!t) return false;
+  if (!t) return { ok: false };
+  if (now - t.at < DAY) return { ok: true };
   t.at = now;
-  return true;
+  return { ok: true, kept: true };
+}
+
+export async function dropToken(a: Account, tok: string): Promise<void> {
+  const h = await digest(tok);
+  a.tokens = a.tokens.filter((t) => t.h !== h);
 }
 
 /** An easy to read out temporary password, like `kite-4821-moss`. */

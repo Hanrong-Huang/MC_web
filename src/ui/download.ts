@@ -30,6 +30,31 @@ export async function deliver(blob: Blob, name: string, title: string): Promise<
   return 'saved';
 }
 
+/** Put a text on the clipboard; false when the browser won't have it. */
+export async function copyText(text: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* not on a page without https: the old way */ }
+  const t = document.createElement('textarea');
+  t.value = text;
+  t.style.cssText = 'position:fixed;top:0;opacity:0';
+  t.readOnly = true;
+  document.body.appendChild(t);
+  t.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { /* no */ }
+  t.remove();
+  return ok;
+}
+
+/** Pass a link on: the share sheet on a phone, the clipboard elsewhere. */
+export async function shareUrl(url: string, title: string): Promise<'shared' | 'copied' | 'cancelled' | 'no'> {
+  if (touchUI() && typeof navigator.share === 'function') {
+    try { await navigator.share({ url, title }); return 'shared'; } catch (err) {
+      if ((err as { name?: string } | null)?.name === 'AbortError') return 'cancelled';
+    }
+  }
+  return (await copyText(url)) ? 'copied' : 'no';
+}
+
 /** "World 1" → "World 1.harocraft.json"-style names every system accepts. */
 export function fileName(s: string): string {
   return s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').replace(/^\.+/, '').trim().slice(0, 80) || 'World';

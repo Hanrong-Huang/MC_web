@@ -14,9 +14,8 @@ import type { SaveState, SaveSummary, SlotData, StorageTrouble } from './engine/
 import { checkSave, DamagedSave } from './engine/SaveCheck';
 import { askToKeep, noteExport, remindLater, reminderDue } from './engine/SaveSafety';
 import { WorldLock } from './engine/WorldLock';
-import { NetClient, NeedsPassword } from './net/NetClient';
-import type { JoinOptions } from './net/NetClient';
-import type { NameState } from './net/protocol';
+import { NetClient } from './net/NetClient';
+import type { JoinTo } from './net/NetClient';
 import { GEN_VERSION } from './engine/genVersion';
 import { offline } from './offline/offline';
 import { HUD, readWorldMeta, recordWorldMeta, hasUiSettings } from './ui/HUD';
@@ -144,7 +143,7 @@ export class App {
       onExportAll: () => void this.exportAll(),
       onImport: (file) => void this.importFile(file),
       onNotes: (box) => this.notes.mount(box),
-      onJoin: (address, name, opts, status) => this.joinServer(address, name, opts, status),
+      onJoin: (to, password) => this.joinWorld(to, password),
       notice,
     });
     this.syncNotes();
@@ -330,25 +329,16 @@ export class App {
     return ok;
   }
 
-  /** Multiplayer: connect and sign in, then start a game in the server's world. */
-  private async joinServer(address: string, name: string, opts: JoinOptions, status: (msg: string, error?: boolean, need?: NameState) => void): Promise<void> {
+  /** Multiplayer: join a world, then start a game in it. Rejects with what went wrong. */
+  private async joinWorld(to: JoinTo, password?: string): Promise<void> {
     if (this.opening || this.game) return;
     this.opening = true;
     try {
-      status(opts.password ? 'Signing in…' : 'Connecting…');
-      const main = await this.engineOrSay();
-      if (!main) { status('The game did not load.', true); return; }
-      let net: NetClient;
-      try {
-        net = await NetClient.connect(address, name, opts);
-      } catch (err) {
-        status((err as Error).message || 'Could not connect', true, err instanceof NeedsPassword ? err.need : undefined);
-        return;
-      }
-      if ((net.welcome.genV ?? 1) > GEN_VERSION) {
+      if (!(await this.engineOrSay())) throw new Error('The game did not load.');
+      const net = await NetClient.connect(to, password ? { password } : {});
+      if (net.welcome.genV > GEN_VERSION) {
         net.close();
-        status('This server runs a newer version of the game. Reload the page to update.', true);
-        return;
+        throw new Error('This world was made with a newer version of the game. Reload the page to update.');
       }
       await this.enterServer(net);
     } finally { this.opening = false; }
@@ -371,7 +361,7 @@ export class App {
       ...(Array.isArray(you.pets) ? { pets: you.pets as SaveState['pets'] } : {}),
       lastPlayed: Date.now(),
     } : null;
-    this.openWorld(() => new main.Game(this, `mp:${w.world}`, save, save ? null : { seed: w.seed, mode: w.mode }, net), () => net.close());
+    this.openWorld(() => new main.Game(this, `mp:${w.wid}`, save, save ? null : { seed: w.seed, mode: w.mode }, net), () => net.close());
   }
 
   /** Swap the menu for a world, or explain why the 3D view can't start and

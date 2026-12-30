@@ -57,7 +57,7 @@ export function showHelp(h: HelpHost): () => void {
     groups.push({ box, rows });
   }
   el('p', 'help-foot', list, single ? 'On a server there are more: friends, teleport requests, land claims and warps.'
-    : h.scope.admin ? 'You are an admin.' : 'Server owners: /login opens a box for the admin password.');
+    : h.scope.boss ? 'You are an admin of this server.' : h.scope.admin ? 'You moderate this world.' : 'Server owners: /login opens a box for the admin password.');
   const filter = (): void => {
     const q = search.value.trim().replace(/^\//, '').toLowerCase();
     let any = false;
