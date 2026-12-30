@@ -77,6 +77,7 @@ import { Abilities } from './abilities/Abilities';
 import { Gates, type GateMark } from './rifts/gate/Gates';
 import { Travel } from './rifts/gate/Travel';
 import { WorldMap } from './ui/WorldMap';
+import { CatchCard } from './ui/CatchCard';
 import { PetPage } from './ui/PetPage';
 import { runLocal, type LocalHost } from './net/localCommands';
 import { showHelp } from './ui/HelpPanel';
@@ -160,6 +161,7 @@ export class Game {
   /** block positions whose supports must be re-checked (sand falls, torches pop) */
   private supportQueue = new Set<string>();
   private autosaveT = 0;
+  private softSave = false;
   /** how the last autosave went, null before the first */
   private autosaveOk: boolean | null = null;
   /** the save in flight (autosave / Save / Save & Quit), if any */
@@ -222,6 +224,7 @@ export class Game {
   private gates: Gates;
   private travel: Travel;
   private petPage: PetPage;
+  private catchCard: CatchCard;
   private map: WorldMap;
   private campfireHurtT = 0;
   /** explorer map + recovery compass overlays */
@@ -319,6 +322,7 @@ export class Game {
       cover: (s) => app.veil.cover(s, 'light'), lift: (s) => app.veil.lift(s),
       arrive: () => { this.rig.cut(); this.player.view = noEvents(); this.input.clearClicks(); },
       save: () => { void this.saveGame(false, false); },
+      saveSoon: () => { this.softSave = true; this.autosaveT = Math.max(this.autosaveT, AUTOSAVE_SECONDS - 3); }, // (packed bit by bit first, so no frame has it all)
       day: () => Math.floor(this.worldDays) + 1,
       panel: (open) => this.panelOver(open),
       give: (items) => { this.restorePendingItems(items); },
@@ -342,6 +346,8 @@ export class Game {
       toast: (text) => this.hud.toast(text), confirm: (text, yes, opts) => this.hud.showConfirm(text, yes, opts),
     });
     this.hud.onPets = () => this.petPage.show();
+    this.catchCard = new CatchCard(app.root, this.atlas, this.entities.pets, (t) => this.hud.toast(t));
+    this.entities.pets.onCaught = (pet, fresh, boss) => this.catchCard.show({ pet, fresh, boss });
     const pets = this.entities.pets;
     // (a shared world counts no days: there a present may come once in the time a day takes)
     pets.clock = () => (this.net ? Math.floor(Date.now() / (DAY_LENGTH * 1000)) : Math.floor(this.worldDays)) + this.dayTime;
@@ -1909,7 +1915,7 @@ export class Game {
         if (playing) this.openChat();
         break;
       case 'tip':
-        if (playing) { if (this.rifts?.run && !this.rifts.home) this.rifts.run.ui.toggle(); else this.hints.toggle(); }
+        if (playing) { if (this.catchCard.callOut()) break; if (this.rifts?.run && !this.rifts.home) this.rifts.run.ui.toggle(); else this.hints.toggle(); }
         break;
       case 'players':
         if (playing) { const l = this.playerListRows(); this.chat.showPlayers(l.title, l.rows); }
@@ -2965,9 +2971,10 @@ export class Game {
       if (this.autosaveT >= AUTOSAVE_SECONDS - 6 && !this.net) this.world.stashSome(this.pacer.spare(1.2));
       if (this.autosaveT >= AUTOSAVE_SECONDS && !this.jumping) {
         this.autosaveT = 0;
-        this.cardWanted = !this.net;
+        this.cardWanted = !this.net && !this.softSave;
+        const quiet = this.softSave; this.softSave = false;
         void this.saveGame(false, false).then((ok) => {
-          if (this.net || ok === this.autosaveOk) return; // said when it starts to work or stops working
+          if (this.net || ok === this.autosaveOk || (ok && quiet)) return; // said when it starts to work or stops working
           this.autosaveOk = ok;
           this.hud.toast(ok ? 'Autosaved' : m('Could not save. {why}', { why: this.app.whyNot(this.saveErr) }));
         });
@@ -3051,8 +3058,9 @@ export class Game {
       scoping,
       onFire: this.player.fireT > 0 && this.player.mode === 'survival',
     });
-    this.hud.updatePets(this.entities.petStatus());
+    this.hud.updatePets(this.entities.petStatus(), this.entities.pets.unseen);
     this.petPage.frame(dt);
+    if (this.state === 'playing') this.catchCard.frame(dt);
     const inGame = this.state === 'playing' || this.state === 'container' || this.state === 'paused';
     this.xpBar.update(inGame && this.player.mode === 'survival', this.player.xpLevel, this.player.xpProgress);
     // Night Vision lifts the darkness floor (and brightens caves)
@@ -3892,6 +3900,7 @@ export class Game {
     this.gates.dispose();
     this.map.dispose();
     this.petPage.dispose();
+    this.catchCard.dispose();
     this.entities.pets.owl.dispose();
     this.xpBar.dispose();
     this.mapOverlay.dispose();

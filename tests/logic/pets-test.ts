@@ -139,7 +139,7 @@ orb(RIFT_ORB); t.em.update(0.05, 0, Q); for (let i = 0; i < 100 && flying(); i++
 ok(!zombie.dead && t.inv.count(RIFT_ORB) === 1 && t.said.some((s) => /raging/.test(s)), 'a raging one cannot be thrown at');
 zombie.calmAt = 0; zombie.pos.x = 8; zombie.pos.z = 4; zombie.vel.x = zombie.vel.z = 0; t.inv.slots.fill(null);
 orb(GOLDEN_ORB); for (let i = 0; i < 200 && (flying() || i < 5); i++) t.em.update(0.05, 0, Q);
-ok(zombie.dead && t.pets.list.length === 1 && t.inv.count(GOLDEN_ORB) === 0 && t.pets.list[0].out, 'held: a pet, the orb is used up, and it comes along');
+ok(zombie.dead && t.pets.list.length === 1 && t.inv.count(GOLDEN_ORB) === 0 && !t.pets.list[0].out && t.pets.unseen === 1, 'held: a pet, the orb is used up, and it waits on the page');
 t.inv.slots.fill(null);
 t.em.throwCatcher(8, 61.4, 7.6, 0, 0, 1, RIFT_ORB, true); for (let i = 0; i < 300 && (flying() || i < 5); i++) t.em.update(0.05, 0, Q);
 ok(t.inv.count(RIFT_ORB) === 1, 'thrown at nothing it comes back too');

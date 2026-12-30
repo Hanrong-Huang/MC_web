@@ -62,6 +62,8 @@ export interface RiftHost {
   cover(seconds: number): Promise<void>; lift(seconds: number): Promise<void>;
   arrive(): void;
   save(): void;
+  /** in a few seconds, without a dropped frame */
+  saveSoon(): void;
   day(): number;
   /** a panel opens over the game, or closes */
   panel(open: boolean): void;

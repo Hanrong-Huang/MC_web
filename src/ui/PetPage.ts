@@ -51,6 +51,7 @@ export class PetPage {
 
   show(bed: Spot | null = null, closed: (() => void) | null = null): void {
     if (this.el) return;
+    this.h.pets.unseen = 0;
     this.bed = bed;
     this.closed = closed;
     const h = this.h;

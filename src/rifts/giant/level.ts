@@ -9,6 +9,7 @@ import { riftMap, type Spot } from '../build';
 import type { Actor } from '../run/Actors';
 import { Level, type Air, type Cue, type Part } from '../run/Level';
 import type { Run } from '../run/Run';
+import { KINDS } from './foes';
 import { RiftUI } from '../run/UI';
 import { Curtain, shimmer } from '../city/foeLights';
 import { Band } from './band';
@@ -33,6 +34,7 @@ const LIT = new THREE.Color();
 const ABOVE = { kind: 'top' as const, yaw: -Math.PI / 2, dist: 20, pitch: -1.15, wide: 15, tall: 52 };
 
 export class Giant extends Level {
+  override readonly kinds = KINDS;
   readonly parts: Part[] = [
     { name: m('The Gap Under the Door'), camp: 'start' },
     { name: m('The Rug'), camp: 'camp:rug' },

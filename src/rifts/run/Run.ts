@@ -108,6 +108,7 @@ export class Run implements PlayerRules {
     this.player.rules = this;
     this.camps!.open();
     this.stand();
+    this.actors.rehearse(Object.values(this.level.kinds));
     this.level.begin(this.part);
     this.audio.enter();
     this.ui.title(m(RIFT_NAMES[this.id]), this.level.parts[this.part].name);
@@ -141,7 +142,7 @@ export class Run implements PlayerRules {
     this.sfx('camp');
     this.ui.part(this.level.parts[part].name);
     this.level.begin(part);
-    this.host.save();
+    this.host.saveSoon();
   }
 
   /** The player's health ran out, or the player fell out of the place. */
@@ -318,7 +319,8 @@ export class Run implements PlayerRules {
     pets.giveShards(shards);
     pets.reward(first ? 60 : 30, true);
     const pet = first ? pets.add(RIFT_PETS[this.id]) : null;
-    this.host.toast(pet ? m('{pet} is yours. It waits on your pet page.', { pet: pets.nameOf(pet) }) : m('Rift Shards: {n}', { n: shards }));
+    if (pet) pets.settle(pet);
+    this.host.toast(m('Rift Shards: {n}', { n: shards }));
     this.host.save();
   }
 

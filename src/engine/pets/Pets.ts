@@ -178,12 +178,17 @@ export class Pets {
     return this.add(speciesFor(e.kind as string), 1, e.variant ? { v: e.variant } : {});
   }
 
-  /** The orb clicked shut: say so, and let the pet out if there is room beside you. */
+  /** The orb is home again with someone in it: show who. It stays on the pet page
+   *  until it is called out. */
   settle(p: Pet): void {
-    const out = this.refuse(p) === null;
-    if (out) this.callOut(p);
-    this.h.onToast?.(m(out ? 'Captured {mob}! It comes along with you.' : 'Captured {mob}! It waits on your pet page.', { mob: this.nameOf(p) }));
+    const fresh = !this.list.some((o) => o !== p && o.sp === p.sp);
+    this.unseen++;
+    if (this.onCaught) this.onCaught(p, fresh, !!speciesOf(p.sp).boss);
+    else this.h.onToast?.(m('Captured {mob}! It waits on your pet page.', { mob: this.nameOf(p) }));
   }
+  onCaught: ((p: Pet, fresh: boolean, boss: boolean) => void) | null = null;
+  /** caught since the page was last open */
+  unseen = 0;
 
   /** Orbs with a creature inside, from older saves: each becomes a pet. */
   openOrbs(inv: Inventory): void {

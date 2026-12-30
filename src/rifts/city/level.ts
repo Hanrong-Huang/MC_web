@@ -71,7 +71,7 @@ export class City extends Level {
   readonly court: Court;
   private place = new CityScene(this.run);
   /** (for tests) */
-  readonly kinds = KINDS;
+  override readonly kinds = KINDS;
   readonly pack: Pack;
   readonly fights: Fight[] = [];
   readonly barrels: Barrels;

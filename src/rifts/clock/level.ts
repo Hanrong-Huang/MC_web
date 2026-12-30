@@ -10,6 +10,7 @@ import type { Actor } from '../run/Actors';
 import { Level, type Air, type Cue, type Part } from '../run/Level';
 import type { RiftBoss } from '../run/Boss';
 import type { Run } from '../run/Run';
+import { KINDS } from './foes';
 import type { Shot } from '../run/View';
 import './clock.css';
 import { Draw, lamps, T } from './draw';
@@ -44,6 +45,7 @@ const FIGHTS: FightPlan[] = [
 ];
 
 export class Clock extends Level {
+  override readonly kinds = KINDS;
   readonly parts: Part[] = [
     { name: m('The Hall'), camp: 'start' }, { name: m('The Glasshouse'), camp: 'camp:glass' }, { name: m('The Candle Gallery'), camp: 'camp:candle' }, { name: m('The Gear Well'), camp: 'camp:gear' }, { name: m('The Great Face'), camp: 'camp:face' },
   ];

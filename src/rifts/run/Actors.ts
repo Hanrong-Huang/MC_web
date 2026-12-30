@@ -224,6 +224,21 @@ export class Actors {
     return a;
   }
 
+  private extras: { g: THREE.Object3D; mats: THREE.Material[] }[] = [];
+  private shown = 0;
+  /** Everybody in front of the lens for a few frames behind the curtain, so that
+   *  neither model nor shader is made in the middle of a fight. */
+  rehearse(kinds: Kind[]): void {
+    const p = this.run.player.pos;
+    for (const k of kinds) {
+      const c = template(k), b = instantiate(c.t, c.meta.jelly);
+      b.group.position.set(p.x, p.y, p.z); b.group.traverse((o) => { o.frustumCulled = false; });
+      this.run.scene.add(b.group); this.extras.push({ g: b.group, mats: b.mats });
+    }
+    this.shown = 5;
+  }
+  private dismiss(): void { for (const x of this.extras) { this.run.scene.remove(x.g); for (const m of x.mats) m.dispose(); } this.extras.length = 0; }
+
   /** alive, of one kind or all */
   count(id?: string): number { let n = 0; for (const a of this.list) if (!a.dead && (!id || a.kind.id === id)) n++; return n; }
 
@@ -289,6 +304,7 @@ export class Actors {
    *  the player's clock (the creatures' own may be standing still), and never
    *  into a wall. Someone who rushes goes through. */
   apart(dt: number): void {
+    if (this.extras.length && --this.shown <= 0) this.dismiss();
     const run = this.run, l = this.list, p = run.player;
     if (dt <= 0) return;
     for (let i = 0; i < l.length; i++) {
@@ -345,5 +361,5 @@ export class Actors {
     }
   }
 
-  clear(): void { for (const a of this.list) { this.run.scene.remove(a.group); a.dispose(); } this.list.length = 0; }
+  clear(): void { this.dismiss(); for (const a of this.list) { this.run.scene.remove(a.group); a.dispose(); } this.list.length = 0; }
 }

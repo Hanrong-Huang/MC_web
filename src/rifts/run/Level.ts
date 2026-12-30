@@ -4,7 +4,7 @@ import type * as THREE from 'three';
 import type { Msg } from '../../i18n';
 import type { Spot } from '../build';
 import type { Mood } from '../audio';
-import type { Actor } from './Actors';
+import type { Actor, Kind } from './Actors';
 import type { RiftBoss } from './Boss';
 import type { Run } from './Run';
 
@@ -37,6 +37,8 @@ export abstract class Level {
   abstract readonly parts: Part[];
   abstract readonly air: Air;
   cues: Cue[] = [];
+  /** everyone who may turn up here: drawn once behind the curtain on the way in */
+  readonly kinds: Readonly<Record<string, Kind>> = {};
   constructor(protected run: Run) {}
   /** Set part `i` up from the start: on entering, on reaching it, after a fall. */
   abstract begin(i: number): void;

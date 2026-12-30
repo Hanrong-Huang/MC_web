@@ -1051,7 +1051,7 @@ export class EntityManager {
     // click: latched shut
     this.audio.play('orbClick', this.orbVol(e.pos.x, e.pos.y, e.pos.z));
     this.orbStarBurst(e.pos.x, e.pos.y + 0.1, e.pos.z, glow);
-    if (o.won) this.pets.settle(o.won);
+    if (o.won) { o.paid = false; goBack(this as unknown as CatchHost, e, o); return; } // home to the hand with it (catch.ts, land)
     this.killOrbEntity(e);
   }
 

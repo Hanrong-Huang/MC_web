@@ -1228,8 +1228,8 @@ export class HUD {
   }
 
   /** Roster strip for captured pets: icon + health pips + stay/fight state. */
-  updatePets(pets: { kind: string; hp: number; maxHp: number; sitting: boolean; fighting: boolean; name?: Msg; icon?: string }[]): void {
-    if (pets.length === 0) {
+  updatePets(pets: { kind: string; hp: number; maxHp: number; sitting: boolean; fighting: boolean; name?: Msg; icon?: string }[], fresh = 0): void {
+    if (pets.length === 0 && !fresh) {
       if (!this.petsEl.classList.contains('hidden')) {
         this.petsEl.classList.add('hidden');
         this.petsEl.innerHTML = '';
@@ -1237,14 +1237,15 @@ export class HUD {
       }
       return;
     }
-    const sig = pets.map((p) => `${p.icon ?? p.kind}${p.name ? msg(p.name) : ''}:${Math.ceil(p.hp)}/${p.maxHp}:${p.sitting}${p.fighting}`).join('|');
+    const sig = pets.map((p) => `${p.icon ?? p.kind}${p.name ? msg(p.name) : ''}:${Math.ceil(p.hp)}/${p.maxHp}:${p.sitting}${p.fighting}`).join('|') + `+${fresh}`;
     if (sig === this.petSig) return;   // nothing changed: skip the DOM churn
     this.petSig = sig;
     this.petsEl.classList.remove('hidden');
     this.petsEl.innerHTML = '';
+    if (fresh) { const n = el('div', 'pet-row pet-fresh', this.petsEl); n.appendChild(icon('paw')); put(el('span', '', n), m('New on your pet page: {n}', { n: fresh })); }
     for (const p of pets) {
       const row = el('div', `pet-row${p.fighting ? ' fighting' : ''}`, this.petsEl);
-      const icon = el('div', 'pet-icon', row);
+      const face = el('div', 'pet-icon', row);
       const sprite = this.atlas.sprite(p.icon ?? `mob_catcher_filled_${p.kind}`);
       if (!sprite) { // a tame animal, not an orb-kept one: a paw print
         const c = document.createElement('canvas');
@@ -1254,14 +1255,14 @@ export class HUD {
         for (const [x, y, w, h] of [[4, 6, 4, 4], [3, 7, 6, 2], [1, 4, 2, 2], [4, 2, 2, 2], [6, 2, 2, 2], [9, 4, 2, 2]]) ctx.fillRect(x, y, w, h);
         c.style.width = c.style.height = '24px';
         c.style.imageRendering = 'pixelated';
-        icon.appendChild(c);
+        face.appendChild(c);
       } else {
         const c = document.createElement('canvas');
         c.width = 24; c.height = 24;
         const ctx = c.getContext('2d')!;
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(sprite, 0, 0, 16, 16, 0, 0, 24, 24);
-        icon.appendChild(c);
+        face.appendChild(c);
       }
       const meta = el('div', 'pet-meta', row);
       const label = el('div', 'pet-name', meta);

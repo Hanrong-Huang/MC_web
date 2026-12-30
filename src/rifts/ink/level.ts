@@ -41,6 +41,7 @@ const bagOf = (run: Run): Record<string, number> => (run.save.bag ??= {});
 interface Fight { g: Group; state: 'wait' | 'on' | 'done'; wave: number; t: number; queue: { k: Group['waves'][0][0]; }[] }
 
 export class Ink extends Level {
+  override readonly kinds = KINDS;
   readonly parts: Part[] = [
     { name: m('The Ferry'), camp: 'start' }, { name: m('The Bamboo'), camp: 'camp:bamboo' }, { name: m('The Falls'), camp: 'camp:falls' },
     { name: m('The Sea of Cloud'), camp: 'camp:cloud' }, { name: m('The Dragon Gate'), camp: 'camp:gate' }, { name: m('The Ink Dragon'), camp: 'camp:dragon' },

@@ -18,7 +18,9 @@ const pets: Record<string, string> = {
   'It is raging. Give it a moment.': '它正在气头上，等一会儿再丢。',
   'Your pet page is full. Set one free first.': '宠物页满了，先放走一只。',
   '{mob} broke free!': '{mob}挣脱了！',
-  'Captured {mob}! It comes along with you.': '收服了{mob}！它跟着你走了。',
+  'Caught!': '收服了', 'New': '新伙伴', 'It is on your pet page now (open the bag, press the paw).': '它在宠物页里（打开背包，点爪印）。',
+  'Health {hp}   Attack {hit}   Level {n}': '生命 {hp}   攻击 {hit}   {n} 级', 'At level {n}: {does}': '{n} 级学会：{does}',
+  'Tap here to call it out': '点这里，现在就叫它出来', '{key}: call it out now': '按 {key} 现在就叫它出来', 'New on your pet page: {n}': '宠物页有新伙伴：{n}',
   'Captured {mob}! It waits on your pet page.': '收服了{mob}！去宠物页可以叫它出来。',
 
   // out and about
