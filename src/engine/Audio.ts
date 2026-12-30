@@ -10,6 +10,7 @@
 //   audio/Habitat.ts      who lives here and at what hour; places with a sound of their own
 //   audio/Director.ts     which piece plays, how one gives way to the next, the chase
 //   audio/Ambience.ts     weather, wind, water, fire, caves, the Nether
+//   audio/Guest.ts        a place with sound of its own (a rift) moves in
 //   Audio.ts (here)       context, settings, timer
 //
 // Everything lands on audio/Desk.ts: buses, the room the world sounds in, the
@@ -18,9 +19,9 @@
 
 import type { MusicBiomeKey } from './AudioMusic';
 import type { SampledInst } from './AudioSamples';
-import { Ambience } from './audio/Ambience';
 import { Desk } from './audio/Desk';
 import { FIRST } from './audio/Director';
+import { Lodge } from './audio/Guest';
 import { Pool, clamp } from './audio/Synth';
 
 export type { Gait, SfxName, UiSfx } from './audio/Foley';
@@ -33,7 +34,7 @@ export type MusicBiome = MusicBiomeKey;
 interface AudioSettings { music: boolean; sound: boolean; volume: number; musicVol: number; soundVol: number; ambVol: number }
 const SETTINGS_KEY = 'voxelcraft-audio';
 
-export class AudioEngine extends Ambience {
+export class AudioEngine extends Lodge {
   private settings: AudioSettings = { music: true, sound: true, volume: 0.7, musicVol: 1, soundVol: 1, ambVol: 1 };
   private pumpTimer = 0;
   // sampled instruments (AudioSamples.ts, imported lazily)

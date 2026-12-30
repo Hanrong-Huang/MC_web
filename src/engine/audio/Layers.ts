@@ -14,6 +14,7 @@
 //                           'now' = cut: whatever sounds stops and n starts on a new downbeat)
 //   cue(name, when)         a stinger 'now', on the next 'beat' or 'bar'; the layers make room
 //   hush(secs)              instant silence; the score comes back in on a downbeat
+//   fade(id, v)             one layer's own fader, moved at once: which of two voices leads
 //   duck(depth, hold)       step back for a moment (a roar, a line of text)
 //   pulse(bpm)              a heartbeat under everything, on through a hush; 0 stops it
 //   end('won' | 'lost' | 'calm')  the score's own ending, then silence
@@ -46,6 +47,8 @@ export interface Layer {
   until?: number;
   phases?: readonly number[];
   level?: number;
+  /** where its own fader starts, if it has one (see fade()) */
+  fader?: number;
   play(b: Bar): void;
 }
 export type Ending = 'won' | 'lost' | 'calm';
@@ -73,7 +76,7 @@ export interface LayerHost {
   leave(to: AudioNode): void;
 }
 
-interface Take { out: GainNode; layers: GainNode[]; cue: GainNode; end: number }
+interface Take { out: GainNode; layers: GainNode[]; faders: (GainNode | null)[]; cue: GainNode; end: number }
 
 export class LayerPlayer {
   private score: LayeredScore | null = null;
@@ -82,6 +85,7 @@ export class LayerPlayer {
   private beatNode: GainNode | null = null;
   private on_: boolean[] = [];
   private level: number[] = [];
+  private faders: number[] = [];
   private nextBar = 0;
   private barAt = 0;                      // when the newest written bar starts, and its beat
   private beatSec = 0.5;
@@ -101,6 +105,8 @@ export class LayerPlayer {
   get playing(): boolean { return !!this.score && !this.endAt; }
   /** still sounding, endings included */
   get busy(): boolean { return !!this.score; }
+  /** nothing of it is left on the desk */
+  get idle(): boolean { return !this.score && !this.gone.length; }
   get id(): string { return this.score?.id ?? ''; }
   get currentPhase(): number { return this.ph; }
 
@@ -111,8 +117,9 @@ export class LayerPlayer {
     out.connect(bus);
     const cue = ctx.createGain();
     cue.connect(bus);
-    const layers = this.score!.layers.map(() => { const g = ctx.createGain(); g.gain.value = 0; g.connect(out); return g; });
-    return { out, layers, cue, end: Infinity };
+    const faders = this.score!.layers.map((l, i) => { if (l.fader === undefined) return null; const g = ctx.createGain(); g.gain.value = this.faders[i]; g.connect(out); return g; });
+    const layers = this.score!.layers.map((_l, i) => { const g = ctx.createGain(); g.gain.value = 0; g.connect(faders[i] ?? out); return g; });
+    return { out, layers, faders, cue, end: Infinity };
   }
   /** the whole score leans in a little as it heats up */
   private swell(): number { return 0.72 + 0.28 * this.hot; }
@@ -130,6 +137,7 @@ export class LayerPlayer {
     this.bars = 0;
     this.on_ = score.layers.map(() => false);
     this.level = score.layers.map(() => 0);
+    this.faders = score.layers.map((l) => l.fader ?? 1);
     this.take = this.newTake();
     this.barAt = 0;
     this.nextBar = this.host.ctx.currentTime + (o.in ?? 0.12);
@@ -177,6 +185,17 @@ export class LayerPlayer {
   }
 
   hush(secs: number): void { if (this.playing) this.cut(0.04, Math.max(0.1, secs)); }
+
+  fade(id: string, v: number, secs = 0.4): void {
+    const i = this.score?.layers.findIndex((l) => l.id === id) ?? -1;
+    if (i < 0 || this.faders[i] === v) return;
+    this.faders[i] = v;
+    const g = this.take?.faders[i]?.gain, t = this.host.ctx.currentTime;
+    if (!g || this.endAt) return;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(v, t + secs);
+  }
 
   duck(depth: number, hold: number, release = 0.8): void {
     if (!this.playing) return;
@@ -294,6 +313,7 @@ export class LayerPlayer {
 
   private dispose(k: Take): void {
     for (const g of [...k.layers, k.cue]) { this.host.free(g); g.disconnect(); }
+    for (const g of k.faders) g?.disconnect();
     k.out.disconnect();
   }
 
@@ -304,7 +324,7 @@ export class LayerPlayer {
       const t = this.host.ctx.currentTime;
       b.gain.setValueAtTime(1, t);
       b.gain.linearRampToValueAtTime(0, t + 0.3);
-      this.gone.push({ out: b, layers: [], cue: b, end: t + 0.35 });
+      this.gone.push({ out: b, layers: [], faders: [], cue: b, end: t + 0.35 });
       this.beatNode = null;
     }
     this.score = null;
