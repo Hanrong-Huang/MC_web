@@ -125,7 +125,7 @@ export class Ink extends Level {
   /** Along the scroll to the next camp; the dragon says for itself what it wants. */
   override goal(): Goal | null {
     const run = this.run;
-    if (bagOf(run).paid && run.seal.state !== 'draw' && run.seal.state !== 'shake') return { id: 'out', text: OUT, at: run.map.at('end'), straight: true };
+    if (bagOf(run).paid && run.seal.state !== 'draw' && run.seal.state !== 'shake') return { id: 'out', text: OUT, at: this.dragon.end?.at ?? run.map.at('end'), straight: true };
     const g = super.goal();
     return g && { ...g, straight: true };
   }

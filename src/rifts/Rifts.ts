@@ -13,7 +13,7 @@ import type { Msg } from '../i18n';
 import { B } from '../engine/Blocks';
 import type { GroundDropSave, LandSave, SlotData } from '../engine/Persistence';
 import { emptyDim, type Dimension } from '../engine/World';
-import { RIFT, RIFT_IDS, type RiftId } from './ids';
+import { RIFT, RIFT_IDS, RIFT_PETS, type RiftId } from './ids';
 import { homeOf, riftMap, type Spot } from './build';
 import { salvaged } from './home/Camps';
 import { firstLand, openLand, packLand, sameLand, type CampSave } from './home/land';
@@ -240,7 +240,11 @@ export class Rifts {
     // (a link with #rift=city goes straight in, to try one without the walk)
     const id = /rift=(\w+)/.exec(location.hash)?.[1];
     // (... and with `after` as well, to the place as it is once its boss is beaten)
-    if (RIFT_IDS.includes(id as RiftId) && /after/.test(location.hash) && !this.known[id as RiftId]) this.known[id as RiftId] = { part: 0, falls: 0, time: 0, cleared: { time: 0, falls: 0, day: 1, medal: 1 } };
+    if (RIFT_IDS.includes(id as RiftId) && /after/.test(location.hash) && !this.known[id as RiftId]) {
+      this.known[id as RiftId] = { part: 0, falls: 0, time: 0, cleared: { time: 0, falls: 0, day: 1, medal: 1 } };
+      const pets = this.host.entities.pets, pet = pets.add(RIFT_PETS[id as RiftId]);
+      if (pet) pets.settle(pet);
+    }
     if (RIFT_IDS.includes(id as RiftId)) void this.enter(id as RiftId);
   }
 

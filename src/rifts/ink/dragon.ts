@@ -20,6 +20,7 @@ import type { RiftBoss } from '../run/Boss';
 import type { Shot } from '../run/View';
 import type { Ink } from './level';
 import { Body, GAP, NODES } from './dragonModel';
+import { Ending } from './ending';
 import { KINDS, splash } from './foes';
 import type { Live } from './pieces';
 import { COURT, uOf, WALK, wx } from './scroll';
@@ -65,7 +66,6 @@ export class Dragon implements RiftBoss {
   private twice = false;
   private curve: THREE.CatmullRomCurve3 | null = null;
   private yaw0 = 0;
-  private light: THREE.Mesh | null = null;
 
   constructor(private lv: Ink) { this.slabs = lv.pieces.named('slab'); }
   private get run(): Ink['host'] { return this.lv.host; }
@@ -99,7 +99,7 @@ export class Dragon implements RiftBoss {
     this.tears.length = 0;
     this.lv.place.round(false);
   }
-  dispose(): void { this.clear(); this.light?.removeFromParent(); this.light?.geometry.dispose(); (this.light?.material as THREE.Material | undefined)?.dispose(); }
+  dispose(): void { this.clear(); this.end?.dispose(); this.end = null; }
 
   private meet(): void {
     this.again_ = !!this.bag.met;
@@ -524,21 +524,14 @@ export class Dragon implements RiftBoss {
     this.way();
   }
   /** The way out stands open. */
-  private way(): void {
-    if (this.light) return;
-    const e = this.run.map.at('end'), mt = new THREE.ShaderMaterial({ uniforms: { uT: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `varying vec2 vP; uniform float uT;
-void main() { float x = abs(vP.x + 0.06 * sin(vP.y * 3.0 + uT * 2.0)), a = exp(-x * x * 9.0) + 0.5 * exp(-x * 2.4); a *= smoothstep(2.6, 1.6, abs(vP.y)); vec3 c = mix(vec3(0.7, 0.12, 0.04), vec3(1.0, 0.93, 0.78), exp(-x * x * 26.0)); gl_FragColor = vec4(c, min(1.0, a)); }` });
-    this.light = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 5.4), mt);
-    this.light.position.set(e.x, e.y + 2.6, e.z); this.light.renderOrder = 4;
-    this.run.scene.add(this.light);
-  }
+  private way(): void { this.end ??= new Ending(this.run); }
+  end: Ending | null = null;
   private leaving = 0;
   private after(dt: number): void {
-    const p = this.run.player;
-    if (!this.light) return;
-    const e = this.light.position; (this.light.material as THREE.ShaderMaterial).uniforms.uT.value += dt;
-    this.light.rotation.y = Math.atan2(p.pos.x - e.x, p.pos.z - e.z);
-    if (Math.hypot(p.pos.x - e.x, p.pos.z - e.z) < 1.5 && !this.leaving && this.run.seal.state !== 'draw' && this.run.seal.state !== 'shake') { this.leaving = 1; this.run.finish(); }
+    const e = this.end, s = this.run.seal.state;
+    if (!e) return;
+    if (s === 'done') e.leap(this.pos.x, this.pos.y + 0.6, this.pos.z);
+    e.update(dt);
+    if (e.entered && !this.leaving && s !== 'draw' && s !== 'shake') { this.leaving = 1; this.run.finish(); }
   }
 }
