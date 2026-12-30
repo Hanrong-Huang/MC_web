@@ -313,9 +313,9 @@ export class NetSync {
   }
 
   /** Cells from the server (a peer's edits, or the whole log on joining). */
-  applyRemote(cells: CellState[]): void {
+  applyRemote(cells: CellState[], from = 0): void {
     for (const c of cells) {
-      if (this.newer?.has(`${c.d}|${c.k}`)) continue;
+      if (from === 0 && this.newer?.has(`${c.d}|${c.k}`)) continue;
       // (a log repeated after a reconnect: nothing to redo for what we have)
       const have = this.known[c.d]?.get(chunkOf(c.k))?.get(c.k);
       if (have && this.newer && cellHash(have) === cellHash(c)) continue;

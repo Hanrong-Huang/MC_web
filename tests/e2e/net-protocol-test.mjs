@@ -86,12 +86,12 @@ class Player {
     net.onClose = (r, code) => { this.closed = { r, code }; };
     if ('onState' in net) {
       net.onState = (s) => this.states.push(s);
-      net.onBack = (w, fresh) => { this.back = { w, fresh }; this.newer = net.waitingCells(); };
+      net.onBack = (w, fresh) => { this.back = { w, fresh }; this.newer = net.waitingCells(w, fresh); };
       net.onRestart = () => { this.restarted = true; };
     }
     net.listen((m) => {
       this.got.push(m);
-      if (m.t === 'cells') for (const c of m.cells) if (!this.newer?.has(`${c.d}|${c.k}`)) this.cells.set(c.k, c);
+      if (m.t === 'cells') for (const c of m.cells) if (m.from !== 0 || !this.newer?.has(`${c.d}|${c.k}`)) this.cells.set(c.k, c);
       if (m.t === 'synced') this.newer = null;
       if (m.t === 'flush') net.saveNow(this.save ?? save(1, 1));
     });
@@ -134,11 +134,10 @@ try {
     await sleep(5);
   }
   await sleep(600);
-  // (a client's own later edit can cross someone else's on the way: the server's last word wins on rejoining)
   const dan = await Player.join('Dan');
   await until(() => dan.last('synced'));
-  const agree = [...dan.cells.keys()].filter((k) => [ann, ben, cat].filter((p) => id(p, k) === id(dan, k)).length >= 2).length;
-  check('simultaneous edits: at least two of three agree with the server on every cell', agree === dan.cells.size && dan.cells.size === 20, `${agree}/${dan.cells.size}`);
+  const agree = [...dan.cells.keys()].filter((k) => [ann, ben, cat].every((p) => id(p, k) === id(dan, k))).length;
+  check('simultaneous edits: all three and the server agree on every cell', agree === dan.cells.size && dan.cells.size === 20, `${agree}/${dan.cells.size}`);
   await dan.leave();
 
   // container locks over real sockets

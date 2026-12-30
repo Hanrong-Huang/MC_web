@@ -205,7 +205,7 @@ export class WorldCore {
   dirtyMeta = false;
   /** counts cell changes, so a client that was away gets just what it missed */
   private cellSeq = 0;
-  private readonly cellAt = new Map<string, number>();
+  private readonly cellAt = new Map<string, { s: number; by: number; t: number }>();
   readonly guard = new PasswordGuard();
   private readonly kicked = new Map<string, number>();
   /** teleport requests: who is asked → who asks, until when */
@@ -723,7 +723,7 @@ export class WorldCore {
     let batch: CellState[] = [];
     const out = (): void => { if (batch.length) this.send(c, { t: 'cells', from: 0, cells: batch, s: this.cellSeq }); batch = []; };
     for (const [key, cell] of this.data.cells) {
-      if (since >= 0 && (this.cellAt.get(key) ?? 0) <= since) continue;
+      if (since >= 0 && (this.cellAt.get(key)?.s ?? 0) <= since) continue;
       batch.push(cell);
       if (batch.length >= CELLS_PER_BATCH) out();
     }
@@ -1018,10 +1018,14 @@ export class WorldCore {
 
   // --- the world's blocks ----------------------------------------------------------------
 
-  private setCell(key: string, cell: CellState): void {
+  /** Store a cell. True = someone else changed it moments ago: their change and
+   *  this one may have crossed on the way, so the sender must hear the outcome too. */
+  private setCell(key: string, cell: CellState, c: Conn, now: number): boolean {
     this.data.cells.set(key, cell);
     this.dirtyCells.add(key);
-    this.cellAt.set(key, ++this.cellSeq);
+    const was = this.cellAt.get(key);
+    this.cellAt.set(key, { s: ++this.cellSeq, by: c.id, t: now });
+    return !!was && was.by !== c.id && now - was.t < 5000;
   }
 
   private cells(c: Conn, list: unknown, now: number): void {
@@ -1056,7 +1060,7 @@ export class WorldCore {
         else if (c.rev >= 2) { const ks = revert.get(cell.d) ?? []; ks.push(cell.k); revert.set(cell.d, ks); }
         continue;
       }
-      this.setCell(key, cell);
+      if (this.setCell(key, cell, c, now) && c.rev >= 2) corrections.push(cell);
       accepted.push(cell);
     }
     if (accepted.length) this.broadcast({ t: 'cells', from: c.id, cells: accepted, s: this.cellSeq }, c);
@@ -1088,7 +1092,7 @@ export class WorldCore {
     // One message and one synchronous core operation make the two halves
     // inseparable. Both persistence adapters later flush these dirty rows
     // together (the Worker adapter does so in a SQLite transaction).
-    this.setCell(key, cell);
+    this.setCell(key, cell, c, now);
     this.keepSave(c, save.save);
     this.broadcast({ t: 'cells', from: c.id, cells: [cell], s: this.cellSeq }, c);
   }

@@ -501,10 +501,11 @@ export class NetClient {
     this.onState('online');
   }
 
-  /** Keys of the cells waiting to be sent again (the server's older state must not undo them). */
-  waitingCells(): Set<string> {
+  /** Keys of the cells about to be sent again (the server's older state must not undo them). */
+  waitingCells(w: Welcome, fresh: boolean): Set<string> {
     const out = new Set<string>();
-    for (const { m } of this.kept) {
+    for (const { q, m } of this.kept) {
+      if (!fresh && q <= (w.q ?? 0)) continue; // that one had arrived
       if (m.t === 'cells') for (const c of m.cells) out.add(`${c.d}|${c.k}`);
       else if (m.t === 'containerCommit') out.add(`${m.cell.d}|${m.cell.k}`);
     }

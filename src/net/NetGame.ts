@@ -88,7 +88,7 @@ export class NetGame {
 
   private back(w: Welcome, fresh: boolean): void {
     this.adopt(w);
-    this.sync.beginResync(this.net.waitingCells(), fresh);
+    this.sync.beginResync(this.net.waitingCells(w, fresh), fresh);
     this.sync.applyRemote(w.cells);
     this.remotes.clear();
     for (const p of w.players) this.remotes.add(p.id, p.name, p.pose);

@@ -706,7 +706,7 @@ class Game {
       case 'join': this.remotes?.add(m.id, m.name); break;
       case 'leave': this.remotes?.remove(m.id); break;
       case 'pose': this.remotes?.pose(m.id, m.p); break;
-      case 'cells': this.sync?.applyRemote(m.cells); break;
+      case 'cells': this.sync?.applyRemote(m.cells, m.from); break;
       case 'container': this.sync?.handleContainer(m); break;
       case 'containerLock': this.sync?.handleContainerLock(m); break;
       case 'chat':
