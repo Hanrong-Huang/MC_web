@@ -504,7 +504,7 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 .ctr-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 .ctr-hbtns { display: flex; gap: 4px; }
 #adv-panel .mc-panel { width: min(620px, 100%); display: flex; flex-direction: column; overflow: hidden; }
-.adv-count { margin-left: auto; font-family: var(--pf); font-size: 16px; color: var(--amber); }
+.adv-count { margin-left: auto; white-space: nowrap; font-family: var(--pf); font-size: 16px; color: var(--amber); }
 .adv-progress { height: 10px; background: var(--wood-0); border: 2px solid var(--ink); margin-bottom: 8px; flex: none; }
 .adv-progress .fill { height: 100%; background: var(--grass); }
 .adv-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px; overflow-y: auto; overscroll-behavior: contain; min-height: 0; touch-action: pan-y; }
@@ -757,6 +757,16 @@ html.touch-ui #container-screen:not(.compact) .palette-panel { height: min(520px
   #container-screen:not(.compact) .side-panel { width: calc(9 * var(--slot) + 32px); height: min(330px, 40vh); order: 2; }
   #container-screen:not(.compact) .palette-panel { height: 300px; order: 0; }
   #container-screen:not(.compact) .recipe-detail { height: 92px; }
+}
+/* upright: slots as wide as the screen allows, the book takes the height that is left */
+@media (max-width: 760px) and (orientation: portrait) {
+  /* (fingers: the panel is scaled down here, these are not) */
+  html.touch-ui #container-screen:not(.compact) .ctr-hbtns > button { width: calc(40px / var(--gui)); height: calc(40px / var(--gui)); }
+  html.touch-ui #container-screen:not(.compact) .filter-tab { height: calc(38px / var(--gui)); }
+  html.touch-ui #container-screen:not(.compact) { --slot: min(58px, calc((100vw - 50px) / 9 / var(--gui))); }
+  #container-screen:not(.compact) .side-panel, html.touch-ui #container-screen:not(.compact) .palette-panel {
+    height: clamp(260px, calc((100vh - 24px - var(--st) - var(--sb)) / var(--gui) - 8 * var(--slot) - 152px), 620px);
+  }
 }
 
 /* ---------- touch controls ---------- */
