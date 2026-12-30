@@ -1,4 +1,4 @@
-// Other players in a multiplayer world: a Steve-proportioned model per player
+// Other players in a multiplayer world: a traveller model per player
 // (clothes coloured from their name), a floating name tag, and smooth motion.
 // Poses arrive ~12 times a second; each model is drawn ~120 ms in the past,
 // interpolating between the two snapshots around that moment, so movement
