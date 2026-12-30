@@ -781,6 +781,7 @@ export class Player {
     // ice: barely any grip, so you glide on and skid to a stop
     const onIce = this.onGround && !this.flying && (underFeet === B.ICE || underFeet === B.PACKED_ICE);
     if (onIce && this.sprinting) speed *= 1.3;
+    if (this.portalTimer > 0 && !this.flying) { speed *= 0.12; const v = Math.hypot(this.vel.x, this.vel.z); if (v > 0.6) { this.vel.x *= 0.6 / v; this.vel.z *= 0.6 / v; } } // (a gate takes hold of you: walking in is going in)
 
     // glider: a fresh jump press mid-fall deploys it; landing or water folds it
     const spaceEdge = space && !this.prevSpace;
