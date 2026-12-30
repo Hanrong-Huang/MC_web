@@ -7,7 +7,7 @@
 
 import * as THREE from 'three';
 import { PET_GLOW_GLSL } from '../pets/glow';
-import { ENV, SKY_GLSL, FOG_GLSL, TONE_GLSL, SHADOW_GLSL, VOLUME_GLSL, LIGHT_UNIFORMS_GLSL } from './Env';
+import { ENV, SKY_GLSL, FOG_GLSL, TONE_GLSL, SHADOW_GLSL, VOLUME_GLSL, LIGHT_UNIFORMS_GLSL, TINT_GLSL } from './Env';
 
 let done = false;
 
@@ -26,12 +26,20 @@ export function patchLambert(): void {
 varying vec3 vVol;
 varying vec4 vHaze;
 varying vec3 vWp;
+#ifndef LITE
+varying vec3 vBlk;
+uniform vec3 uTorchCol;
+uniform vec3 uSoulCol;
+#endif
 #ifdef SHADOWS
 uniform mat4 uShMat;
 varying vec3 vSh;
 #endif
 uniform vec3 uKeyDir;
 ${VOLUME_GLSL}
+#ifndef LITE
+${TINT_GLSL}
+#endif
 ${SKY_GLSL}
 ${FOG_GLSL}
 ${PET_GLOW_GLSL}
@@ -48,6 +56,9 @@ void main() {`);
     vWp = wp4.xyz;
     // light a little above the feet, so nothing darkens where it meets the floor
     vVol = volLight(wp4.xyz + vec3(0.0, 0.35, 0.0)); vVol.y = petGlow(vVol.y, wp4.xyz);
+    #ifndef LITE
+      vBlk = blockColor(wp4.xyz + vec3(0.0, 0.35, 0.0), mix(uTorchCol, uSoulCol, vVol.z));
+    #endif
     vHaze = envFog(wp4.xyz);
     #ifdef SHADOWS
       vSh = (uShMat * vec4(wp4.xyz + uKeyDir * 0.18, 1.0)).xyz;
@@ -60,6 +71,9 @@ void main() {`);
 varying vec3 vVol;
 varying vec4 vHaze;
 varying vec3 vWp;
+#ifndef LITE
+varying vec3 vBlk;
+#endif
 uniform vec3 uTintMul;
 ${LIGHT_UNIFORMS_GLSL}
 ${TONE_GLSL}
@@ -76,7 +90,12 @@ vec3 worldLight(vec3 n) {
   #endif
   vec3 l = uKeyCol * nl * gate;
   l += mix(uFillLow, uFillHigh, n.y * 0.5 + 0.5) * (1.0 - 0.1 * abs(n.x)) * (vVol.x + uNetherGlow.a);
-  l += mix(uTorchCol, uSoulCol, vVol.z) * vVol.y * (1.0 - 0.62 * vVol.x * uLightP.x) * (0.82 + 0.18 * n.y);
+  #ifdef LITE
+  vec3 blk = mix(uTorchCol, uSoulCol, vVol.z);
+  #else
+  vec3 blk = vBlk;
+  #endif
+  l += blk * vVol.y * (1.0 - 0.62 * vVol.x * uLightP.x) * (0.82 + 0.18 * n.y);
   l += uNetherGlow.rgb * uNetherGlow.a * (0.3 - 0.22 * n.y);
   return max(l, uAmbient);
 }

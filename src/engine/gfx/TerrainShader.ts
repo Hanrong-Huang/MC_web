@@ -9,7 +9,7 @@
 
 import { PET_GLOW_GLSL } from '../pets/glow';
 import { INK_GLSL } from '../../rifts/ink/wash';
-import { SKY_GLSL, FOG_GLSL, TONE_GLSL, SHADOW_GLSL, LIGHT_UNIFORMS_GLSL } from './Env';
+import { SKY_GLSL, FOG_GLSL, TONE_GLSL, SHADOW_GLSL, LIGHT_UNIFORMS_GLSL, TINT_GLSL, VOLUME_GLSL } from './Env';
 
 // Cheap animated caustic web (iterated domain warp), roughly 0..1 with thin
 // bright filaments: underwater light on terrain, light dancing on shallows.
@@ -42,6 +42,58 @@ float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75)))
 float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
 `;
 
+// SURFACE: what the material map (Materials.ts) adds, near the eye only.
+// MATERIALS 1 is the phone's: relief and the glint of sun or moon. 2 adds the
+// grain that torches raise, the sky mirrored in smooth things, and puddles.
+const SURFACE_GLSL = /* glsl */ `
+#ifdef MATERIALS
+uniform sampler2D uMatMap;
+uniform vec3 uKeyDir;
+uniform vec3 uFillHigh;
+#if MATERIALS > 1
+${SKY_GLSL}
+float hash2(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y);
+}
+#endif
+struct Surf { vec3 n; vec3 g; vec3 v; float gloss; float metal; float glow; float puddle; };
+Surf surface(vec3 wdx, vec3 wdy, vec2 udx, vec2 udy) {
+  Surf s;
+  vec4 m = texture2D(uMatMap, vUv2);
+  s.g = normalize(cross(wdx, wdy));
+  // the way u and v run across this face (turned and mirrored tiles included)
+  float det = udx.x * udy.y - udy.x * udx.y, sd = det < 0.0 ? -1.0 : 1.0;
+  vec3 tu = (wdx * udy.y - wdy * udx.y) * sd, tv = (wdy * udx.x - wdx * udy.x) * sd;
+  vec2 q = m.rg * 2.0 - 1.00392;
+  float ease = 1.0 - smoothstep(18.0, 40.0, vKey.z);
+  q *= ease;
+  s.v = normalize(cameraPosition - vWorld);
+  s.gloss = m.b;
+  float a = m.a * 255.0;
+  s.metal = a < 127.5 ? a / 127.0 : 0.0;
+  s.glow = a > 128.5 ? (a - 128.0) / 127.0 : 0.0;
+  s.puddle = 0.0;
+#if MATERIALS > 1
+  float open = smoothstep(0.6, 0.95, vMat.z) * uLightP.y;
+  if (open > 0.0) {
+    // rain: everything a little smoother, and water standing in the hollows
+    s.gloss = max(s.gloss, open * 0.38);
+    if (s.g.y > 0.5 && vMat.z > 0.5) {
+      vec2 p = floor(vWorld.xz * 16.0) / 16.0;
+      s.puddle = open * smoothstep(0.56, 0.66, vnoise(p * 0.42) * 0.75 + vnoise(p * 1.7 + 7.0) * 0.25);
+      q *= 1.0 - s.puddle;
+      s.gloss = mix(s.gloss, 0.97, s.puddle);
+    }
+  }
+#endif
+  s.n = normalize(s.g + normalize(tu + 1e-6) * q.x + normalize(tv + 1e-6) * q.y);
+  return s;
+}
+#endif
+`;
+
 export const CHUNK_VERT = /* glsl */ `
 attribute vec2 alight;
 attribute vec3 atint;
@@ -55,7 +107,7 @@ varying vec3 vKey;    // key light: hard-gated, soft-gated share, distance from 
 varying vec3 vTint;
 varying vec3 vWorld;
 varying vec4 vFog;    // rgb = sky behind this vertex, a = fog amount
-varying vec3 vMat;    // lava, glow, caustic share
+varying vec4 vMat;    // lava, glow, caustic share (how open to the sky), block light
 #ifdef SHADOWS
 uniform mat4 uShMat;
 uniform mat4 uShEntMat;
@@ -65,6 +117,10 @@ varying vec3 vShE;
 uniform vec4 uShP;
 ${LIGHT_UNIFORMS_GLSL}
 ${PET_GLOW_GLSL}
+#ifndef LITE
+${VOLUME_GLSL}
+${TINT_GLSL}
+#endif
 ${WOBBLE_GLSL}
 ${SKY_GLSL}
 ${FOG_GLSL}
@@ -121,7 +177,11 @@ void main() {
   float skyAmt = sky * k;
   vec3 lit = fill * skyAmt;
   // block light, drowned out by full daylight; shifts to cyan by its soul share
-  lit += mix(uTorchCol, uSoulCol, soul) * (torch * (1.0 - 0.62 * sky * uLightP.x));
+  vec3 bc = mix(uTorchCol, uSoulCol, soul);
+#ifndef LITE
+  if (torch > 0.02) bc = blockColor(wp.xyz + (plant ? vec3(0.0) : N * 0.5), bc);
+#endif
+  lit += bc * (torch * (1.0 - 0.62 * sky * uLightP.x));
   if (uNetherGlow.a > 0.0) {
     // the lava sea lights the Nether from below: strongest on faces turned down
     // toward it (so the cavern roof glows), plus a faint bounce everywhere
@@ -139,7 +199,7 @@ void main() {
     float n = sin(wp.x * 0.37 + wp.z * 0.21) + sin(wp.z * 0.43 - wp.x * 0.17 + 1.7) + sin((wp.x + wp.z) * 0.093 + wp.y * 0.41);
     vTint *= 1.0 + n * vec3(0.026, 0.012, -0.022);
   }
-  vMat = vec3(lava, emit, (N.y > 0.5 ? 1.0 : 0.4) * max(sky, 0.25));
+  vMat = vec4(lava, emit, (N.y > 0.5 ? 1.0 : 0.4) * max(sky, 0.25), torch * (1.0 - 0.8 * sky * uLightP.x));
 
   gl_Position = projectionMatrix * viewMatrix * wp;
   gl_Position.xy += underwaterWobble(gl_Position, uTime) * uUnder;
@@ -166,7 +226,7 @@ void main() {
   vec3 off = plant ? uKeyDir * 0.12 : N * uShP.w + uKeyDir * 0.02;
   vSh = (uShMat * vec4(wp.xyz + off, 1.0)).xyz;
   vShE = (uShEntMat * vec4(wp.xyz + off, 1.0)).xyz;
-#else
+#elif !defined(MATERIALS)
   vLit += uKeyCol * vKey.y;
 #endif
 }
@@ -190,7 +250,8 @@ varying vec3 vKey;
 varying vec3 vTint;
 varying vec3 vWorld;
 varying vec4 vFog;
-varying vec3 vMat;
+varying vec4 vMat;
+${SURFACE_GLSL}
 ${SHADOW_GLSL}
 #ifdef SHADOWS
 varying vec3 vSh;
@@ -245,8 +306,18 @@ void main() {
   if (tex.a < uAlphaTest) discard;
 #endif
   vec3 light = vLit;
-#ifdef SHADOWS
+#if defined(SHADOWS) || defined(MATERIALS)
   float key = vKey.y;
+#endif
+#ifdef MATERIALS
+  // (derivatives have to be taken outside the branch)
+  vec3 wdx = dFdx(vWorld), wdy = dFdy(vWorld);
+  vec2 udx = dFdx(vUv2), udy = dFdy(vUv2);
+#if MATERIALS > 1
+  vec2 tdx = vec2(dFdx(vMat.w), dFdy(vMat.w));
+#endif
+#endif
+#ifdef SHADOWS
   if (vKey.x > 0.004) {
     float r = shRange(vKey.z);
     if (r > 0.0) {
@@ -255,9 +326,63 @@ void main() {
       key = mix(key, vKey.x * s, r);
     }
   }
+#endif
+#ifdef MATERIALS
+  bool fine = vKey.z < 40.0 && vMat.x < 0.5;
+  Surf sf;
+  vec3 up = vec3(0.0);
+  vec3 base = tex.rgb * vTint;
+  if (fine) {
+    sf = surface(wdx, wdy, udx, udy);
+    vec3 tilt = sf.n - sf.g;
+    float ng = dot(sf.g, uKeyDir);
+    float raised = clamp(1.0 + dot(tilt, uKeyDir) / max(ng, 0.28), 0.1, 2.1);
+    light *= 1.0 + dot(tilt, vec3(0.22, 0.8, 0.14)) * 0.42;
+#if MATERIALS > 1
+    // which way the block light comes from: up its slope across the face
+    vec3 r1 = cross(wdy, sf.g), r2 = cross(sf.g, wdx);
+    up = (tdx.x * r1 + tdx.y * r2) / max(abs(dot(wdx, r1)), 1e-7);
+    float ul = length(up);
+    up *= min(ul * 5.0, 1.0) / max(ul, 1e-5);
+    light *= clamp(1.0 + dot(tilt, up) * 0.95 * min(vMat.w * 1.6, 1.0), 0.35, 1.8);
+#endif
+    light += uKeyCol * key * raised;
+    base *= 1.0 - 0.15 * sf.metal * sf.gloss;
+    base *= 1.0 - 0.45 * sf.puddle;
+  } else light += uKeyCol * key;
+  vec3 col = base * light;
+  if (fine && sf.gloss > 0.02) {
+    float g = sf.gloss, nv = max(dot(sf.n, sf.v), 0.0);
+    vec3 own = mix(vec3(0.5), tex.rgb * 1.7, sf.metal);
+    float nh = max(dot(sf.n, normalize(sf.v + uKeyDir)), 0.0), e = exp2(2.5 + 5.5 * g);
+    vec3 shine = uKeyCol * key * pow(nh, e) * g * g * (0.5 + e * 0.022);
+#if MATERIALS > 1
+    // block light glints too, from up its slope
+    float nt = max(dot(sf.n, normalize(sf.v + sf.g * 0.6 + up * 1.4)), 0.0);
+    shine += vLit * vMat.w * pow(nt, 4.0 + 28.0 * g) * g * 0.9;
+    float f1 = 1.0 - nv, f2 = f1 * f1, fr = mix(0.03 + 0.7 * f2 * f2 * f1, 0.4 + 0.4 * f2 * f1, sf.metal) * smoothstep(0.12, 0.8, g);
+    if (fr > 0.01) {
+      vec3 r = reflect(-sf.v, sf.n);
+      float open = smoothstep(0.32, 0.9, vMat.z * (sf.g.y > 0.5 ? 1.0 : 2.5));
+      vec3 sky = skyColor(normalize(vec3(r.x, abs(r.y) + 0.02, r.z)));
+      // below the horizon it mirrors the ground, in a cave the dim room
+      sky = mix(sky, uFillHigh * 0.35, smoothstep(0.05, -0.35, r.y)) * open + vLit * 0.4 * (1.0 - open);
+      // metal throws back its own colour, so a blue sky must not turn gold green
+      sky = mix(sky, vec3(dot(sky, vec3(0.3, 0.55, 0.15))) * tex.rgb * 2.1, sf.metal * 0.85);
+      col = mix(col, sky, fr);
+    }
+#else
+    shine += uFillHigh * sf.metal * g * 0.3 * (0.5 + 0.5 * sf.n.y) * vMat.z;
+#endif
+    col += shine * own;
+  }
+  if (fine) col += tex.rgb * tex.rgb * sf.glow * 0.55;
+#else
+#ifdef SHADOWS
   light += uKeyCol * key;
 #endif
   vec3 col = tex.rgb * vTint * light;
+#endif
   if (vMat.x > 0.5) col = lavaColor(); // self-lit, animated, follows its flow
   else if (vMat.y > 0.5) {
     // lamps, embers, glowing plants: their bright texels shine by themselves

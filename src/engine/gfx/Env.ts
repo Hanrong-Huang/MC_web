@@ -71,6 +71,8 @@ export const ENV = {
   uShT: v4(1 / 2048, 1 / 1024, 0, 0),
   // --- light volume (sky, block light, soul share around the camera) ----------
   uVol: { value: share(emptyVolume()) } as U<THREE.Texture>,
+  /** colour of the block light, cell for cell (uVolDim.w = 1 when kept) */
+  uVolCol: { value: share(emptyVolume()) } as U<THREE.Texture>,
   uVolOrg: v4(0, 0, 0, 0),    // corner of the volume in world space, w = 1 when filled
   uVolDim: v4(1, 1, 1, 0),
   /** the cast over everything while the eye is in a liquid */
@@ -202,6 +204,21 @@ vec3 volLight(vec3 wp) {
   vec3 e = abs(q - 0.5) * 2.0;
   float out0 = smoothstep(0.9, 1.0, max(e.x, max(e.y, e.z)));
   return mix(textureLod(uVol, clamp(q.yxz, 0.0, 1.0), 0.0).rgb, vec3(1.0, 0.0, 0.0), out0);
+}
+`;
+
+/** What colour the block light has at a place: `warm` (by torch and soul share)
+ *  unless the volume knows better. Needs VOLUME_GLSL before it. */
+export const TINT_GLSL = /* glsl */ `
+uniform highp sampler3D uVolCol;
+vec3 blockColor(vec3 wp, vec3 warm) {
+  if (uVolDim.w < 0.5 || uVolOrg.w < 0.5) return warm;
+  vec3 q = (wp - uVolOrg.xyz) / uVolDim.xyz;
+  vec3 e = abs(q - 0.5) * 2.0;
+  float inside = 1.0 - smoothstep(0.8, 0.98, max(e.x, max(e.y, e.z)));
+  if (inside <= 0.0) return warm;
+  vec3 c = textureLod(uVolCol, q.yxz, 0.0).rgb;
+  return mix(warm, c * max(uTorchCol.r, uSoulCol.b) , inside);
 }
 `;
 

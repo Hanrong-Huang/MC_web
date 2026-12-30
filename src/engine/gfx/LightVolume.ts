@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import { CY, isGlower } from '../Chunk';
-import { B, OPAQUE_LUT, SOUL_LIGHTS, WET_LUT, emitLevel } from '../Blocks';
+import { B, LIGHT_COLOR, OPAQUE_LUT, SOUL_LIGHTS, WET_LUT, emitLevel } from '../Blocks';
 import type { World } from '../World';
 import { ENV, bindShared } from './Env';
 
@@ -15,6 +15,10 @@ const SX = NY, SZ = NX * NY; // index = z * NX * NY + x * NY + y
 export class LightVolume {
   private tex: THREE.Data3DTexture;
   private data = new Uint8Array(N * 4);
+  /** the colour of the block light in each cell, where it is asked for */
+  private tint: { tex: THREE.Data3DTexture; data: Uint8Array; order: Int32Array } | null = null;
+  private unpainted = false;
+  private seeds: number[] = []; // cell, block, cell, block ...
   private sky = new Uint8Array(N);
   private warm = new Uint8Array(N);
   private soul = new Uint8Array(N);
@@ -34,6 +38,21 @@ export class LightVolume {
     ENV.uVolOrg.value.w = 0;
   }
 
+  /** Keep the lights' colours too (desktops; phones do with warm and soul blue). */
+  colours(on: boolean): void {
+    if (on === !!this.tint) return;
+    this.tint?.tex.dispose();
+    this.tint = null;
+    this.unpainted = false;
+    ENV.uVolDim.value.w = 0;
+    if (!on) return;
+    const data = new Uint8Array(N * 4), tex = new THREE.Data3DTexture(data, NY, NX, NZ);
+    tex.format = THREE.RGBAFormat;
+    tex.minFilter = tex.magFilter = THREE.LinearFilter;
+    this.tint = { tex, data, order: new Int32Array(N) };
+    this.sig = 0; // (fill it at the next look)
+  }
+
   /** Sky, block light and soul share (0..1 each) of a cell, or null outside. */
   sample(x: number, y: number, z: number, out: { sky: number; block: number }): boolean {
     const lx = Math.floor(x) - this.ox, ly = Math.floor(y) - this.oy, lz = Math.floor(z) - this.oz;
@@ -45,6 +64,8 @@ export class LightVolume {
 
   /** Refresh when the camera has moved on or a chunk nearby has changed. */
   update(dt: number, world: World, eye: THREE.Vector3): void {
+    // (the colours follow a frame later: neither frame pays for both)
+    if (this.unpainted) { this.unpainted = false; this.paint(); this.show(); return; }
     this.t -= dt;
     if (this.t > 0) return;
     this.t = 0.12;
@@ -69,6 +90,7 @@ export class LightVolume {
   private fill(world: World): void {
     const { sky, warm, soul, block, queue, data, ox, oy, oz } = this;
     sky.fill(0); warm.fill(0); soul.fill(0);
+    this.seeds.length = 0;
     let ns = 0, nw = 0, nu = 0;
     const seedsW: number[] = [], seedsU: number[] = [];
     for (let cz = oz >> 4; cz <= (oz + NZ - 1) >> 4; cz++) {
@@ -86,6 +108,8 @@ export class LightVolume {
               const id = wy < 0 ? B.BEDROCK : wy >= CY ? 0 : d[col | (wy << 8)];
               block[i] = OPAQUE_LUT[id] ? 1 : WET_LUT[id] ? 2 : 0;
               if (wy >= h) sky[i] = 15;
+              if (id === B.LAVA && (wy + 1 >= CY || !OPAQUE_LUT[d[col | ((wy + 1) << 8)]] && d[col | ((wy + 1) << 8)] !== B.LAVA)) { seedsW.push(i, 14); if (this.tint) this.seeds.push(i, id); }
+              if (this.tint && (id === B.TORCH || (id && isGlower(id)))) this.seeds.push(i, id);
               if (id === B.TORCH) seedsW.push(i, 14);
               else if (id && isGlower(id)) (SOUL_LIGHTS.has(id) ? seedsU : seedsW).push(i, emitLevel(id, 3));
             }
@@ -126,11 +150,56 @@ export class LightVolume {
       data[o + 2] = u ? (255 * CURVE[u]) / (CURVE[u] + CURVE[w]) : 0;
       data[o + 3] = block[i] === 1 ? 0 : 255; // where the walls are (Effects.ts fades against them)
     }
+    this.unpainted = !!this.tint;
+    if (!this.tint) this.show();
+  }
+
+  /** Hand the finished volume to the shaders, all of it in one frame. */
+  private show(): void {
     this.tex.needsUpdate = true;
     if (ENV.uVol.value !== this.tex) bindShared(ENV.uVol, this.tex);
     // (the texture's fast axis is y, so the shader swizzles; see VOLUME_GLSL)
-    ENV.uVolOrg.value.set(ox, oy, oz, 1);
-    ENV.uVolDim.value.set(NX, NY, NZ, 0);
+    ENV.uVolOrg.value.set(this.ox, this.oy, this.oz, 1);
+    ENV.uVolDim.value.set(NX, NY, NZ, this.tint ? 1 : 0);
+  }
+
+  /** Let each light's colour run out along its flood: a cell takes the mean of
+   *  the brighter cells beside it, brightest cells first. */
+  private paint(): void {
+    const { warm, soul, block } = this, { data, order, tex } = this.tint!;
+    for (let i = 0; i < data.length; i += 4) { data[i] = 255; data[i + 1] = 182; data[i + 2] = 107; data[i + 3] = 0; }
+    const lit = (i: number): number => (warm[i] > soul[i] ? warm[i] : soul[i]);
+    const count = new Int32Array(17);
+    for (let i = 0; i < N; i++) count[lit(i)]++;
+    if (count[0] < N) {
+      const at = new Int32Array(17);
+      for (let l = 15, sum = 0; l >= 0; l--) { at[l] = sum; sum += count[l]; }
+      for (let i = 0; i < N; i++) order[at[lit(i)]++] = i;
+      for (let k = 0; k < this.seeds.length; k += 2) {
+        const c = LIGHT_COLOR.get(this.seeds[k + 1]), o = this.seeds[k] * 4;
+        if (c) { data[o] = 255 * c[0]; data[o + 1] = 255 * c[1]; data[o + 2] = 255 * c[2]; }
+        data[o + 3] = 255;
+      }
+      const mix = (i: number, over: number): void => {
+        const y = i % NY, x = ((i / SX) | 0) % NX, z = (i / SZ) | 0;
+        let r = 0, g = 0, b = 0, w = 0;
+        for (let k = 0; k < 6; k++) {
+          const j = k === 0 ? (y < NY - 1 ? i + 1 : -1) : k === 1 ? (y > 0 ? i - 1 : -1) : k === 2 ? (x < NX - 1 ? i + SX : -1)
+            : k === 3 ? (x > 0 ? i - SX : -1) : k === 4 ? (z < NZ - 1 ? i + SZ : -1) : (z > 0 ? i - SZ : -1);
+          if (j < 0) continue;
+          const l = lit(j);
+          if (l <= over || !data[j * 4 + 3]) continue;
+          r += data[j * 4] * l; g += data[j * 4 + 1] * l; b += data[j * 4 + 2] * l; w += l;
+        }
+        if (w) { const o = i * 4; data[o] = r / w; data[o + 1] = g / w; data[o + 2] = b / w; data[o + 3] = 255; }
+      };
+      const n = N - count[0];
+      for (let k = 0; k < n; k++) if (!data[order[k] * 4 + 3]) mix(order[k], lit(order[k]));
+      // walls take their open neighbours', for the smooth lookup beside them
+      for (let i = 0; i < N; i++) if (block[i] === 1 && !data[i * 4 + 3]) mix(i, 0);
+    }
+    tex.needsUpdate = true;
+    if (ENV.uVolCol.value !== tex) bindShared(ENV.uVolCol, tex);
   }
 
   private flood(L: Uint8Array, tail: number): void {
@@ -149,7 +218,7 @@ export class LightVolume {
     }
   }
 
-  dispose(): void { this.tex.dispose(); ENV.uVolOrg.value.w = 0; }
+  dispose(): void { this.tex.dispose(); this.tint?.tex.dispose(); ENV.uVolDim.value.w = 0; ENV.uVolOrg.value.w = 0; }
 }
 
 /** same falloff as the mesher's */

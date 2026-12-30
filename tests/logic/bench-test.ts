@@ -37,9 +37,9 @@ assert.ok(halved(30) && !halved(60) && !halved(0) && !halved(48));
 
 // the list: only what a build can do, everything at a fixed resolution but the last
 {
-  const now = steps({ materials: false, smooth: false }, 10), full = steps({ materials: true, smooth: true }, 10);
+  const now = steps({ materials: false, smooth: false, smoothed: true }, 10), full = steps({ materials: true, smooth: true, smoothed: true }, 10);
   assert.deepEqual(now.map((s) => s.id), ['off', 'shadows', 'light', 'all', 'small', 'far', 'auto']);
-  assert.deepEqual(full.map((s) => s.id), ['off', 'shadows', 'light', 'detail', 'all', 'rough', 'small', 'far', 'auto']);
+  assert.deepEqual(full.map((s) => s.id), ['off', 'shadows', 'light', 'detail', 'all', 'edges', 'small', 'far', 'auto']);
   assert.ok(full.every((s) => (s.look.scale === 0) === (s.id === 'auto')));
   assert.equal(full.find((s) => s.id === 'far')!.look.view, 10);
   const time = full.reduce((n, s) => n + s.settle + s.count + 1.5, 0);
