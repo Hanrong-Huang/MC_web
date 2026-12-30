@@ -34,7 +34,7 @@ const Q = new THREE.Quaternion();
 const make = () => {
   const world = newWorld();
   const inventory = new Inventory();
-  const player = { pos: { x: 8, y: 60, z: 8 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, up: 1, onGround: true, dead: false, mode: 'survival', sneaking: false, gliding: false, heldId: () => 0, lookDir: () => ({ x: 0, y: 0, z: -1 }), aimDir: () => ({ x: 0, y: 0, z: -1 }), eyeHeight: () => 1.6, damage: () => false, applyKnockback() { /* */ }, riding: null, effects: new Map(), inventory };
+  const player = { pos: { x: 8, y: 60, z: 8 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, up: 1, onGround: true, dead: false, mode: 'survival', sneaking: false, gliding: false, heldId: () => 0, lookDir: () => ({ x: 0, y: 0, z: -1 }), aimDir: () => ({ x: 0, y: 0, z: -1 }), eyeHeight: () => 1.6, damage: () => false, applyKnockback() { /* */ }, clearFall() { /* */ }, riding: null, effects: new Map(), inventory };
   const em = new EntityManager(new THREE.Scene(), world as never, { sprite: () => null } as never, audio as never);
   em.setPlayer(player as never);
   const said: string[] = [];

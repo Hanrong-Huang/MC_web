@@ -29,7 +29,7 @@ export function isOre(id: number): boolean {
 
 export class Owl {
   /** a search under way: a cube of cells, gone through a few hundred a frame */
-  private scan: { x: number; y: number; z: number; i: number; best: number; at: number[] | null; id: number; asked: boolean } | null = null;
+  private scan: { x: number; y: number; z: number; i: number; best: number; at: number[] | null; id: number; asked: Entity | null } | null = null;
   private wait = 6;
   private told: string[] = [];
   private mark: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial> | null = null;
@@ -58,8 +58,9 @@ export class Owl {
 
   private light(dt: number): void {
     const p = this.h.player, g = PET_GLOW.value;
-    const e = p && (this.pets.along('cog_owl') ?? this.pets.along('lampwick', SKILL_LEVEL));
-    if (!e) { if (g.w > 0) g.w = max(0, g.w - dt * 1.5); return; }
+    // (one told to stay is a lamp where it stands)
+    const e = p && (this.pets.along('cog_owl', 1, 0, true) ?? this.pets.along('lampwick', SKILL_LEVEL, 0, true));
+    if (!e || (e.sitting && hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) > 14)) { if (g.w > 0) g.w = max(0, g.w - dt * 1.5); return; }
     if ((this.darkT -= dt) <= 0) {
       this.darkT = 0.4;
       const w = this.h.world, sky = w.dimension === 'overworld' ? w.skyLight(floor(p.pos.x), floor(p.pos.y + 1), floor(p.pos.z)) : 0;
@@ -69,7 +70,7 @@ export class Owl {
     g.w = damp(g.w, 0.92 * this.dark, 2.5, dt);
     if (g.w < 0.01) return;
     // between the two of you, so that you see where you put your feet
-    const x = (e.pos.x + p.pos.x) / 2, y = (e.pos.y + p.pos.y) / 2 + 1, z = (e.pos.z + p.pos.z) / 2, far = hypot(x - g.x, y - g.y, z - g.z) > 12, k = far ? 1e3 : 8;
+    const s = e.sitting ? 1 : 0.5, x = p.pos.x + (e.pos.x - p.pos.x) * s, y = p.pos.y + (e.pos.y - p.pos.y) * s + 1, z = p.pos.z + (e.pos.z - p.pos.z) * s, far = hypot(x - g.x, y - g.y, z - g.z) > 12, k = far ? 1e3 : 8;
     g.x = damp(g.x, x, k, dt); g.y = damp(g.y, y, k, dt); g.z = damp(g.z, z, k, dt);
   }
   /** Nothing of it stays behind when the world is left. */
@@ -101,11 +102,11 @@ export class Owl {
   ask(e: Entity): void {
     if (this.scan) return;
     if (this.wait > EVERY - ASKED) { this.h.onToast?.(m('It has to catch its breath: {n} s', { n: Math.ceil(this.wait - EVERY + ASKED) })); return; }
-    this.begin(true);
+    this.begin(e);
     this.h.audio.mobSound('cog_owl', 0.7);
     e.mx.act = 'listen';
   }
-  private begin(asked: boolean): void {
+  private begin(asked: Entity | null): void {
     const p = this.h.player!;
     this.scan = { x: floor(p.pos.x) - EAR, y: floor(p.pos.y + 0.8) - EAR, z: floor(p.pos.z) - EAR, i: 0, best: (EAR + 0.5) ** 2, at: null, id: 0, asked };
     this.wait = EVERY;
@@ -115,7 +116,7 @@ export class Owl {
     this.wait = max(0, this.wait - dt);
     if (!p || w.dimension === RIFT) { this.scan = null; return; }
     if (!s) {
-      if (this.wait <= 0) { this.wait = 1; if (this.pets.along('cog_owl', 1, 2) && w.skyLight(floor(p.pos.x), floor(p.pos.y + 1), floor(p.pos.z)) < 0.4) this.begin(false); }
+      if (this.wait <= 0) { this.wait = 1; if (this.pets.along('cog_owl', 1, 2) && w.skyLight(floor(p.pos.x), floor(p.pos.y + 1), floor(p.pos.z)) < 0.4) this.begin(null); }
       return;
     }
     const N = EAR * 2 + 1, end = min(N * N * N, s.i + 700);
@@ -129,7 +130,7 @@ export class Owl {
     }
     if (s.i < N * N * N) return;
     this.scan = null;
-    const e = this.pets.along('cog_owl', 1, 2);
+    const e = s.asked && !s.asked.dead ? s.asked : this.pets.along('cog_owl', 1, 2);
     if (!e) return;
     if (!s.at) { if (s.asked) this.h.onToast?.(m('{mob} hears no ore near here.', { mob: this.pets.nameOf(e.pet!) })); return; }
     this.point(e, s.at, s.id);
@@ -184,6 +185,6 @@ export class Owl {
       return;
     }
     if (x.act === 'perch') x.act = '';
-    mv.fly(e, dt, null, 1.7, 2.3);
+    mv.fly(e, dt, null, [1.4, 1.1, 0.7][e.variant] ?? 1.4, 2.3);
   }
 }

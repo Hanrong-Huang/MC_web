@@ -15,10 +15,14 @@ export function voiceOf(e: Entity): string {
   return k === 'fluffling' && e.variant ? ['', 'fluffcat', 'clockwork_cat'][e.variant] : LIKE[k] ?? k;
 }
 
+/** level trims, measured: as loud as a cow */
+const LOUD: Record<string, number> = { fluffcat: 2.3, clockwork_cat: 2.6, ash_fox: 2.1, whale_calf: 0.62, eaves_ray: 0.75, cog_owl: 0.75, cog_owl_ore: 1.3 };
+
 const rand = (a: number, b: number): number => a + Math.random() * (b - a);
 
 export function petVoice(a: V, e: Ev, kind: string, hurt: boolean, death: boolean, p: number, dl: number): boolean {
   const bad = hurt || death;
+  e.out.gain.value *= LOUD[kind] ?? 1;
   switch (kind) {
     // an airy, falling whistle and a clink of roof tiles
     case 'eaves_ray':

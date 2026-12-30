@@ -120,7 +120,7 @@ export class Mover {
       speed = max(5, slow * 1.8);
       if (e.attackCooldown <= 0 && hypot(dx, dz) < reach && abs(g.y - e.pos.y) < 1.8) { this.strike(e, t, dx, dz, 0.8); if (e.onGround) e.vel.y = 4.5; }
     } else if (at) { g.x = at.x; g.y = at.y; g.z = at.z; g.near = at.near; g.yaw = at.yaw; speed = at.top; } else {
-      g.x = p.pos.x; g.y = p.pos.y; g.z = p.pos.z; g.near = 2 + e.box.w * 0.7; g.yaw = null;
+      g.x = p.pos.x; g.y = p.pos.y; g.z = p.pos.z; g.near = 1.5 + e.box.w * 1.6; g.yaw = null;
       const far = hypot(g.x - e.pos.x, g.z - e.pos.z);
       speed = far > 8 ? max(9, slow * 2.4) : far > 4 ? max(5.4, slow * 1.6) : slow;
       if (far > 24 || abs(g.y - e.pos.y) > 14) {

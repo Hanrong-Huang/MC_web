@@ -29,23 +29,29 @@ export class Carp {
 
   private near(form: number): Entity | null {
     const p = this.h.player, e = this.pets.along('ink_carp', 1, form);
-    return p && e && !e.ridden && hypot(e.pos.x - p.pos.x, e.pos.y - p.pos.y, e.pos.z - p.pos.z) < NEAR ? e : null;
+    return p && e && !e.ridden && hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < NEAR && Math.abs(e.pos.y - p.pos.y) < 40 ? e : null;
   }
   /** Do you breathe under water? */
   breathes(): boolean { return this.h.player?.riding?.pet?.sp === 'ink_carp' || this.near(0) !== null; }
 
   /** The player has just moved from `y0`: is the water under them a floor?
-   *  Then they are set on it. (Only from above: you still come up through it.) */
+   *  Then they are set on it. (Only from above; swimming up, you leap out onto it.) */
   bears(y0: number): boolean {
     const p = this.h.player!, w = this.h.world, y = p.pos.y;
-    if (p.vel.y > 0.01 || p.sneaking || p.flying) return false;
+    if (p.sneaking || p.flying) return false;
     const X = floor(p.pos.x), Z = floor(p.pos.z), Y = floor(y);
+    if (p.vel.y > 0.01) {
+      // swimming up: a leap out of it, and you stand on it
+      if (p.vel.y > 2 && y - Y > 0.3 && isWet(w.getBlock(X, Y, Z)) && !isWet(w.getBlock(X, Y + 1, Z)) && !isSolid(w.getBlock(X, Y + 1, Z)) && this.near(1)) p.vel.y = Math.max(p.vel.y, 6.5);
+      return false;
+    }
     if (!isWet(w.getBlock(X, Y, Z)) || isWet(w.getBlock(X, Y + 1, Z)) || y0 < Y + 0.7 || isSolid(w.getBlock(X, Y + 2, Z)) || !this.near(1)) {
       // just above it, on the way down by less than a hair
       if (!(y - Y < 0.02 && isWet(w.getBlock(X, Y - 1, Z)) && !isWet(w.getBlock(X, Y, Z)) && p.vel.y <= 0 && this.near(1))) return false;
       p.pos.y = Y + 0.001;
     } else p.pos.y = Y + 1.001;
     p.vel.y = 0;
+    p.clearFall();
     this.walked = 0.2;
     return true;
   }

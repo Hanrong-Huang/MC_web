@@ -145,8 +145,8 @@ export class Pets {
   atHome(p: Pet): boolean { return !!p.home && !p.out && !p.rest; }
   full(): boolean { return this.list.length >= MAX_PETS; }
   /** The first of a species that is up and about, not told to stay, from a level or form on. */
-  along(sp: string, level = 1, form = 0): Entity | null {
-    for (const [p, e] of this.live) if (p.sp === sp && p.lvl >= level && p.form >= form && !e.dead && !e.sitting && !this.atHome(p)) return e;
+  along(sp: string, level = 1, form = 0, sat = false): Entity | null {
+    for (const [p, e] of this.live) if (p.sp === sp && p.lvl >= level && p.form >= form && !e.dead && (sat || !e.sitting) && !this.atHome(p)) return e;
     return null;
   }
 
