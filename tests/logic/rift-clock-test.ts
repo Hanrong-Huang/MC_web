@@ -5,7 +5,9 @@ import { isSolid } from '../../src/engine/Blocks';
 import { riftMap } from '../../src/rifts/build';
 import { CAMPS, FLOORS, floorAt, px, pz, R, ROUND, sOf, TOP } from '../../src/rifts/clock/plan';
 import { Past } from '../../src/rifts/clock/past';
+import { HALL, Plate, Shade, Weighed } from '../../src/rifts/clock/shade';
 import { Dial, Time } from '../../src/rifts/clock/time';
+import { Gate } from '../../src/rifts/clock/works';
 
 let failed = 0;
 const check = (name: string, ok: boolean, detail = ''): void => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`); if (!ok) failed++; };
@@ -59,4 +61,16 @@ past.back(list, w - 0.5, 1 / 60, () => {}); check('after going back to the begin
 const k = { ...a, kind: { id: 'keeper' }, pos: { x: 0, y: 0, z: 0 } }, his = new Past(), him = [k] as unknown as Parameters<Past['note']>[0]; let again = 0;
 for (let i = 0; i < 60; i++) { k.pos.x = i; his.note(him, i / 60); if (i === 30) his.blow(him[0], 0.5, 5, false); }
 his.back(him, 0.2, 1 / 60, (_a, dmg) => { again += dmg; }); check('he stays where he is, the blow lands again', k.pos.x === 59 && again === 5, `${k.pos.x} ${again}`);
+// the hall of mirrors: you a moment ago walk back the way you came, and weigh something
+const T2 = new Time(), sh = new Shade(); let s2 = 594, seenBack = true;
+const walk = (to: number, secs: number): void => { const from = s2; for (let i = 0, k = Math.round(secs * 60); i < k; i++) { s2 = from + (to - from) * (i + 1) / k; T2.run(1 / 60, false, false); sh.update(T2, true, s2, HALL.y, 1 / 60); } };
+walk(594, 1); walk(598.8, 1.2); walk(598.8, 0.5);
+check('nobody but you while time runs on', !sh.weighs() && !sh.now);
+const two = new Weighed([new Plate(594), new Plate(598.8)], new Gate(600.9, HALL.y)), one = new Weighed([new Plate(594)], new Gate(599, HALL.y)); let last = 999, when = -1;
+two.update(1 / 60, [[s2, HALL.y, true]], s2); check('one of you: the door for two stays shut', !two.open && two.plates[1].down);
+for (let i = 0; i < 150; i++) { T2.run(1 / 60, true, false); sh.update(T2, true, s2, HALL.y, 1 / 60); if (sh.now) { if (sh.now.s > last + 1e-6) seenBack = false; last = sh.now.s; } const by: [number, number, boolean][] = [[s2, HALL.y, true]]; if (sh.weighs()) by.push([sh.now!.s, sh.now!.y, true]); two.update(1 / 60, by, s2); one.update(1 / 60, by, 597); two.gate.update(1 / 60); one.gate.update(1 / 60); if (when < 0 && two.open) when = i; }
+check('it walks back the way you came', seenBack && last < 594.5, last.toFixed(1));
+check('the two of you open it, for good', two.open && when > 20 && when < 90, `${when} frames`);
+for (let i = 0; i < 60; i++) { T2.run(1 / 60, false, false); sh.update(T2, true, s2, HALL.y, 1 / 60); two.update(1 / 60, [[s2, HALL.y, true]], s2); one.update(1 / 60, [[597, HALL.y, true]], 597); two.gate.update(1 / 60); one.gate.update(1 / 60); }
+check('time runs on: it is gone, and a door nobody weighs down is shut', !sh.now && two.gate.k === 1 && one.gate.shut());
 process.exit(failed ? 1 : 0);

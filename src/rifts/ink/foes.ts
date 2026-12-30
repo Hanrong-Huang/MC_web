@@ -25,8 +25,10 @@ export function hold(a: Actor, run: Run): void {
   if (a.dead) return;
   // oiled paper: ink runs off it
   if (a.kind.id === 'brolly' && !a.n.bare) { a.n.wet = 0.5; run.sfx('wash', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: 7, vol: 0.5 }); for (let i = 0; i < 9; i++) particles.add({ kind: P.DOT, x: a.pos.x + ahead(a) * 0.9, y: a.pos.y + 0.6 + Math.random() * 1.6, z: 9.5, vx: ahead(a) * (2 + Math.random() * 3), vy: 1 + Math.random() * 3, life: 0.5, size: 0.14, grow: 0.05, r: 0.02, g: 0.02, b: 0.03, a: 0.9, grav: 12, lit: LIT.SELF, outT: 0.2 }); return; }
-  a.n.marks = 0; a.n.pull = 0; a.n.solid = SOLID;
-  run.blows.off(a.kind.id);
+  // (more ink on somebody it already holds leaves the blows you struck there)
+  if (!(a.n.held > 0 && a.stun > 0) && a.state !== 'stuck') a.n.marks = 0;
+  a.n.pull = 0; a.n.solid = SOLID;
+  run.blows.off(a.kind.id, a);
   free(a, 0.4);
   a.awake = true;
   if (a.kind.id === 'seal') { a.n.ink = 1; a.dye = [1.25, 0.72, 0.62]; return; }
@@ -121,7 +123,7 @@ function soldier(id: string, o: { hp: number; reach: number; wind: number; dmg: 
         }
       }
     },
-    hurt(a, run) { if (a.state !== 'idle') { run.blows.off(id); free(a, 0.7); a.enter('idle'); } a.rest = Math.max(a.rest, 0.4); },
+    hurt(a, run) { if (a.state !== 'idle') { run.blows.off(id, a); free(a, 0.7); a.enter('idle'); } a.rest = Math.max(a.rest, 0.4); },
     pose(a, dt) {
       const j = a.joints, k = share(18, dt), w = a.walked * 5.5, go = a.onGround ? Math.min(1, Math.abs(a.vel.x) / 2) : 0, s = Math.sin(w) * go, held = a.n.held > 0 && a.stun > 0;
       if (held) return; // stiff as it stood
@@ -146,8 +148,8 @@ function fade(a: Actor, dt: number): void {
   a.n.seen = k; a.see(k);
 }
 const faint = soldier('faint', { hp: 16, reach: 2.3, wind: 0.62, dmg: 4, keep: 1.4, speed: 3.6, model: faintModel, more: {
-  guard(a, dmg) {
-    if (real(a)) return dmg;
+  guard(a, dmg, h) {
+    if (real(a) || h.from === 'world') return dmg;
     if ((a.n.miss ?? 0) < a.age - 0.2) { a.n.miss = a.age; const run = field.run; run?.sfx('swish', { ...at(a), pitch: 9, vol: 0.5 }); for (let i = 0; i < 6; i++) particles.add({ kind: P.DOT, x: a.pos.x + (Math.random() - 0.5), y: a.my + (Math.random() - 0.5) * 1.2, z: 9.2, vx: (Math.random() - 0.5) * 3, vy: Math.random() * 2, life: 0.35, size: 0.1, grow: 0.1, r: 0.12, g: 0.14, b: 0.2, a: 0.6, lit: LIT.SELF, outT: 0.2 }); }
     a.n.dull = (a.n.dull ?? 0) + 1;
     return 0;
@@ -168,7 +170,7 @@ const brolly = soldier('brolly', { hp: 18, reach: 2.7, wind: 0.7, dmg: 4, keep: 
 export function strip(a: Actor, run: Run): void {
   if (a.kind.id !== 'brolly' || a.n.bare || a.dead) return;
   a.n.bare = 1; a.joints.umb.visible = false;
-  run.blows.off('brolly'); free(a, 1); a.enter('idle'); a.stun = Math.max(a.stun, 1.3); a.vel.x += ahead(a) * 3;
+  run.blows.off('brolly', a); free(a, 1); a.enter('idle'); a.stun = Math.max(a.stun, 1.3); a.vel.x += ahead(a) * 3;
   run.sfx('sweep', { ...at(a), pitch: 4 });
   for (let i = 0, n = particles.amount(20); i < n; i++) particles.add({ kind: P.PIXEL, x: a.pos.x + ahead(a) * 0.8, y: a.my + (Math.random() - 0.5) * 1.4, z: 9, vx: ahead(a) * (2 + Math.random() * 5), vy: 2 + Math.random() * 4, vz: Math.random() * 2, life: 0.8, size: 0.13, grow: 0.02, r: 0.55, g: 0.06, b: 0.03, a: 1, grav: 8, drag: 1, lit: 1, outT: 0.2 });
 }

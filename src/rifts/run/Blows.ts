@@ -48,8 +48,8 @@ export class Blows {
     if (slow) { this.shown++; if (w.hint) this.run.ui.say(w.hint, Math.max(2.4, w.secs / SLOW)); }
     return slow;
   }
-  /** It was stopped before it came to anything. */
-  off(id: string): void { for (let i = this.now.length - 1; i >= 0; i--) if (this.now[i].id === id) this.now.splice(i, 1); }
+  /** It was stopped before it came to anything (`from`: only this one's, where several of a kind are about). */
+  off(id: string, from?: Warning['from']): void { for (let i = this.now.length - 1; i >= 0; i--) if (this.now[i].id === id && (!from || this.now[i].from === from)) this.now.splice(i, 1); }
   /** Is this one that only the rift's own rule gets you out of? */
   trick(id: string): boolean { return this.tricks.has(id); }
   /** It landed on the player. */

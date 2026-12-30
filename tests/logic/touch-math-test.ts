@@ -2,7 +2,7 @@
 // button layout (defaults, moved, mirrored, on every screen size) and the
 // generated pixel font file. Bundle with esbuild and run in Node.
 import {
-  stickState, LookFilter, LOCK_REACH, attitude, gyroTurn, placeControl, dropControl, controlShown, fitBottom, cleanLayout,
+  stickState, LookFilter, LOCK_REACH, attitude, gyroTurn, placeControl, placeRift, dropControl, controlShown, fitBottom, cleanLayout,
   ControlId, Screen, Spot, TouchLayout,
 } from '../../src/ui/touchMath';
 import { buildPixelFont } from '../../src/ui/PixelFont';
@@ -80,6 +80,12 @@ for (const [name, scr] of SCREENS) {
     const clash: string[] = [];
     spots.forEach(([a, p], i) => spots.slice(i + 1).forEach(([b, q]) => { if (hit(p, q)) clash.push(`${a}×${b}`); }));
     check(`${label}: on screen, nothing overlaps`, !off.length && !clash.length, [...off, ...clash].join(' '));
+    { // the rifts' two buttons
+      const r = placeRift(scr, set, {}), two: [string, Spot][] = [['ability', r.ability], ['dodge', r.dodge]], bad: string[] = [];
+      two.forEach(([a, p], i) => [...spots, ...two.slice(i + 1)].forEach(([b, q]) => { const box = b === 'ctx' || b === 'bar' || b === 'dpad'; if (box ? hit(p, q) : Math.hypot(p.cx - q.cx, p.cy - q.cy) < (p.w + q.w) / 2) bad.push(`${a}×${b}`); }));
+      const j = placeControl('jump', scr, set, {}), far = two.map(([, p]) => Math.round(Math.hypot(p.cx - j.cx, p.cy - j.cy)));
+      check(`${label}: ability and dodge cover nothing and are near the thumb`, !bad.length && Math.max(...far) < 215 * (Math.min(scr.w, scr.h) >= 600 ? 1.35 : 1) && two.every(([, p]) => p.cx - p.w / 2 >= 0 && p.cx + p.w / 2 <= scr.w && p.cy - p.h / 2 >= 0), `${bad.join(' ')} ${far.join(',')} at ${two.map(([, p]) => `${p.cx.toFixed(0)},${p.cy.toFixed(0)}`).join(' ')}`);
+    }
     const small = spots.filter(([, p]) => Math.min(p.w, p.h) < 40).map(([id]) => id);
     check(`${label}: targets are 40px or more`, !small.length, small.join(' '));
     const k = [0.8, 1, 1.25].map((v) => fitBottom(v, scr, set, {}));

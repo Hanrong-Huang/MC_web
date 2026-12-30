@@ -170,7 +170,7 @@ export class Pieces {
     // a chunk that was away when its drawing changed
     if ((this.t += real) > 0.4) {
       this.t = 0;
-      for (const l of this.all) if (l.late && Math.abs((l.p.u0 + l.p.u1) / 2 - pu) < 90) { l.late = false; this.blocks(l, l.p.kind === 'paper' ? !l.gone : l.real); }
+      for (const l of this.all) if (l.late && Math.abs((l.p.u0 + l.p.u1) / 2 - pu) < 90) { l.late = false; this.blocks(l, !l.gone && (l.p.kind === 'paper' || l.real)); }
     }
   }
 

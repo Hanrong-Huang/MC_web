@@ -39,12 +39,16 @@ const SIDE: Shot = { kind: 'side', yaw: 0, on: { x: 0, z: WALK }, dist: 18.5, li
 const AHEAD = 4.3, RX = 5, RY = 4.3;
 /** seconds for a drop to come back when there are none left */
 const DRIP = 2.2;
+/** this far from where a fight is, it is over */
+const AWAY = 22;
 /** the rain: blocks a second, and how close it may start */
 const RAIN = 3.1, LEAD = 15;
+/** in a fight it waits at this distance, for so long */
+const WAITS = 8, PATIENT = 14;
 
 const bagOf = (run: Run): Record<string, number> => (run.save.bag ??= {});
 interface Drawn { x: number; y: number; t: number }
-interface Fight { g: Group; state: 'wait' | 'on' | 'done'; wave: number; t: number; queue: { k: Group['waves'][0][0]; }[] }
+interface Fight { g: Group; state: 'wait' | 'on' | 'done'; wave: number; t: number; /** those of this wave who are there already */ queue: number[] }
 
 export class Ink extends Level {
   override readonly kinds = KINDS;
@@ -84,6 +88,8 @@ export class Ink extends Level {
   private fly: { u: number; y: number; t: number; x0: number; y0: number; big: number } | null = null;
   private seen = false;
   private safe: Spot | null = null;
+  /** ... on a cloud: it is painted again for you */
+  private perch: Live | null = null;
   private lastY = 0;
   /** seconds off the ground */
   private off = 0;
@@ -93,6 +99,8 @@ export class Ink extends Level {
   rain = 0;
   private rainK = 0;
   private wet = 0;
+  /** seconds the fight lasts that it waits for */
+  private held = 0;
   /** lanterns about to set something alight */
   private lit: { l: Live; t: number }[] = [];
   /** lowest ground anywhere near, for every 16 blocks of the way */
@@ -186,7 +194,7 @@ export class Ink extends Level {
     this.pieces.reset(i, () => false);
     for (const f of this.fights) { f.state = f.g.part < i ? 'done' : 'wait'; f.wave = -1; f.t = 0; f.queue.length = 0; }
     this.blots.clear(); this.dry(0, true);
-    this.ink = this.full; this.drip = 0; this.rich = 0; this.drink.stop(); this.fly = null; this.safe = null;
+    this.ink = this.full; this.drip = 0; this.rich = 0; this.drink.stop(); this.fly = null; this.safe = this.perch = null;
     this.lit.length = 0;
     for (const b of this.boats) { const past = b.l.p.part < i; b.u = past ? b.to : b.from; b.on = 0; if (past) this.pieces.make(b.l, true); }
     this.rain = 0; this.rainK = 0;
@@ -400,9 +408,15 @@ export class Ink extends Level {
     this.pot.update(real, this.ink, this.drip, run.host.playing() && run.view.away && !p.dead, this.full, this.rich > 0);
     if ((this.shareT -= real) < 0) { this.shareT = 0.3; this.shareNow = this.colour.share(this.u, p.pos.y); }
     this.shareK = damp(this.shareK, this.shareNow, 1.2, real);
-    // solid ground under you: where you are put back after a fall
+    // solid ground under you, or a cloud you painted: where you are put back after a fall
     const u = Math.floor(this.u + 0.5), y = Math.round(p.pos.y);
-    if (p.onGround && Math.abs(p.pos.y - y) < 0.05 && sheet().at(u, y - 1) && sheet().at(u + 1, y - 1) && sheet().at(u - 1, y - 1) && this.rainK < 0.5) this.safe = { x: wx(u), y, z: WALK, yaw: Math.PI / 2 };
+    if (p.onGround && Math.abs(p.pos.y - y) < 0.05) {
+      if (sheet().at(u, y - 1) && sheet().at(u + 1, y - 1) && sheet().at(u - 1, y - 1)) { this.safe = { x: wx(u), y, z: WALK, yaw: Math.PI / 2 }; this.perch = null; }
+      else if (!this.dragon.fighting) {
+        const l = this.pieces.all.find((q) => q.real && q.p.kind === 'cloud' && !q.p.fade && q.p.y1 === y - 1 && u > q.p.u0 && u < q.p.u1);
+        if (l) { this.safe = { x: wx(l.p.u0 + 1.5), y, z: WALK, yaw: Math.PI / 2 }; this.perch = l; }
+      }
+    }
     this.lastY = p.pos.y;
   }
   private shareT = 0;
@@ -488,30 +502,41 @@ export class Ink extends Level {
       if (f.state === 'done' || run.player.dead) continue;
       if (f.state === 'wait') {
         if (f.g.part !== this.leg || u < f.g.u || u > f.g.u1 + 6 || Math.abs(run.player.pos.y - f.g.y) > 9) continue;
-        f.state = 'on'; f.wave = 0; f.t = 0;
+        f.state = 'on'; f.wave = 0; f.t = 0; f.queue.length = 0;
+      } else if (u < Math.min(f.g.u, f.g.u0) - AWAY || u > f.g.u1 + AWAY || Math.abs(run.player.pos.y - f.g.y) > AWAY) {
+        // gone past it: it begins again for whoever comes back, and nobody of it stays behind to fill the scroll
+        f.state = 'wait'; f.wave = -1; f.queue.length = 0;
+        for (const a of list) if (!a.dead && a.n.group === this.mark(f)) { if (this.afar(a)) this.dismiss(a); else a.n.group = -1; }
+        continue;
       }
       const w = f.g.waves[f.wave];
-      const was = f.t; f.t += dt;
+      f.t += dt;
       let left = 0;
-      for (const [k, au, ay, at = 0] of w) {
-        const when = 0.1 + at;
-        if (f.t < when) left++;
-        else if (was < when || (was === 0 && when <= 0)) { if (run.actors.count() < 12) this.raise(k, au, ay, f); else { f.t = was; left++; } }
-      }
+      w.forEach(([k, au, ay, at = 0], i) => {
+        if (f.queue.includes(i)) return;
+        if (f.t < 0.1 + at) { left++; return; }
+        // (never more than twelve at once: then somebody from further back has to go)
+        if (run.actors.count() >= 12) { const o = list.find((a) => !a.dead && !a.n.dragon && a.n.group !== this.mark(f) && this.afar(a)); if (!o) { left++; return; } this.dismiss(o); }
+        f.queue.push(i); this.raise(k, au, ay, f);
+      });
       if (left) continue;
       let alive = 0;
-      for (const a of list) if (!a.dead && a.n.group === f.g.waves.length * 1000 + this.fights.indexOf(f)) alive++;
+      for (const a of list) if (!a.dead && a.n.group === this.mark(f)) alive++;
       if (alive > (f.wave < f.g.waves.length - 1 ? 1 : 0)) continue;
-      if (f.wave < f.g.waves.length - 1) { f.wave++; f.t = 0; } else {
+      if (f.wave < f.g.waves.length - 1) { f.wave++; f.t = 0; f.queue.length = 0; } else {
         f.state = 'done';
         for (const l of this.pieces.all) if (l.p.lock === f.g.id) this.pieces.burn(l);
         if (this.pieces.all.some((l) => l.p.lock === f.g.id)) { run.sfx('gate'); run.player.hp = Math.min(20, run.player.hp + 6); }
       }
     }
   }
+  private mark(f: Fight): number { return f.g.waves.length * 1000 + this.fights.indexOf(f); }
+  /** out of the picture, or shut off from you */
+  private afar(a: Actor): boolean { const p = this.run.player.pos; return Math.abs(a.pos.x - p.x) > 19 || Math.abs(a.my - p.y) > 14 || (Math.abs(a.pos.x - p.x) > 9 && this.pieces.walled(this.u, uOf(a.pos.x), p.y)); }
+  private dismiss(a: Actor): void { a.dead = true; a.gone = 9; this.run.blows.off(a.kind.id, a); }
   private raise(k: Group['waves'][0][0][0], u: number, y: number, f: Fight): void {
     const run = this.run, x = wx(u), a = run.actors.add(KINDS[k], x, y + (k === 'crane' ? 0 : 0.02), WALK, 1, run.player.pos.x < x ? Math.PI / 2 : -Math.PI / 2);
-    a.n.group = f.g.waves.length * 1000 + this.fights.indexOf(f);
+    a.n.group = this.mark(f);
     splash(x, y, k === 'seal' ? 30 : 9);
     run.sfx('swish', { x, y, z: WALK, pitch: 2, vol: 0.5 });
   }
@@ -526,9 +551,10 @@ export class Ink extends Level {
     if (on && this.rainK < 0.02) this.rain = u - LEAD;
     this.rainK = damp(this.rainK, on ? 1 : 0, on ? 1.6 : 2.4, dt);
     if (on) {
-      const gap = u - this.rain;
+      const gap = u - this.rain, fight = this.fights.some((f) => f.state === 'on');
+      this.held = fight ? this.held + dt : 0;
       // it never falls far behind, and holds back a little when it has nearly got you
-      this.rain += dt * (gap > 17 ? RAIN * 1.9 : gap < 4 ? RAIN * 0.5 : gap < 8 ? RAIN * 0.8 : RAIN);
+      if (!fight || gap > WAITS || this.held > PATIENT) this.rain += dt * (gap > 17 ? RAIN * 1.9 : gap < 4 ? RAIN * 0.5 : gap < 8 ? RAIN * 0.8 : RAIN);
     }
     this.place.setRain(this.rain, this.rainK);
     if (this.rainK < 0.4) return;
@@ -557,6 +583,7 @@ export class Ink extends Level {
     if (this.dragon.tamed) return { ...this.run.map.at('start'), up: 1 };
     // the boat is waiting where you can get at it
     if (this.safe) for (const b of this.boats) if (uOf(this.safe.x) < b.u) { b.u = b.from; b.on = 0; }
+    if (this.perch) this.pieces.make(this.perch, true);
     return this.safe ? { ...this.safe, up: 1 } : null;
   }
   override mood(): Partial<Mood> { return { colour: this.dragon.phase > 0 ? this.dragon.tint : this.shareK * 1.3 }; }
