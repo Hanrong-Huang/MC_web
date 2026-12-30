@@ -448,7 +448,7 @@ const RECIPES: Recipe[] = [
   { shape: [[ST, ST], [ST, ST]], out: B.WOOL, n: 1 },
   // buildable interactivity
   { shape: [[P, P], [P, P], [P, P]], out: I.WOOD_DOOR, n: 3 },
-  { shape: [[P, P, P], [0, S, 0], [0, S, 0]], out: B.LADDER, n: 3 },
+  { shape: [[S, 0, S], [S, S, S], [S, 0, S]], out: B.LADDER, n: 3 },
   // 3x2 like vanilla (the old ring shape was the chest's, so it never crafted)
   { shape: [[P, P, P], [P, P, P]], out: B.TRAPDOOR, n: 2 },
   { shape: [[FE, FE], [FE, FE], [FE, FE]], out: I.IRON_DOOR, n: 3 },

@@ -1135,6 +1135,7 @@ export class WorldGenerator {
     }
     this.placeVillages(chunk, bx, bz);
     this.placeSprings(chunk, bx, bz, maxH);
+    this.v2?.tidy(chunk, maxH);
 
     chunk.computeHeightmap();
     chunk.scanTorches();

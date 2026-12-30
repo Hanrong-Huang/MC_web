@@ -2581,7 +2581,7 @@ cube(B.MUD, 'mud', 'Mud', 'mud', { hardness: 0.5, tool: 'shovel', minTier: undef
 cube(B.MOSS_BLOCK, 'moss_block', 'Moss Block', 'moss_block', { hardness: 0.1, tool: 'hoe', minTier: undefined, sound: 'grass' });
 blockDef({
   id: B.MYCELIUM, name: 'mycelium', label: 'Mycelium', hardness: 0.6, tool: 'shovel', sound: 'grass',
-  faces: { top: 'mycelium_top', bottom: 'dirt', sides: 'mycelium_side' }, drop: { id: B.DIRT, min: 1, max: 1 },
+  faces: { top: 'mycelium_top', bottom: 'dirt', sides: 'mycelium_side' },
 });
 blockDef({
   id: B.STEAM_VENT, name: 'steam_vent', label: 'Steam Vent', hardness: 1.5, tool: 'pickaxe', minTier: 2, sound: 'stone',

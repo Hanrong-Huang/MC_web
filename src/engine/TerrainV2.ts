@@ -10,7 +10,7 @@
 // WorldGenerator owns the column cache, the shared passes (caves, villages,
 // older structures) and calls in here wherever the two versions differ.
 
-import { B, CORALS } from './Blocks';
+import { AQUATIC, B, CORALS, GROUND_COVER, ID_LIMIT, isSolid } from './Blocks';
 import { Chunk, CX, CZ, CY } from './Chunk';
 import { Simplex2, hash2, hash3, mulberry32, smoothstep, spline } from './Noise';
 import type { WorldGenerator } from './WorldGenerator';
@@ -67,6 +67,14 @@ const CONT: ReadonlyArray<readonly [number, number]> = [
   [-1, SEA - 34], [-0.6, SEA - 27], [-0.42, SEA - 17], [-0.33, SEA - 10], [-0.22, SEA - 5.5], [-0.16, SEA - 1],
   [-0.12, SEA + 1.6], [-0.02, SEA + 4], [0.18, SEA + 8], [0.45, SEA + 13], [1, SEA + 20],
 ];
+
+/** Plants that need the block under them (1) or over them (2). */
+const ROOTED = new Uint8Array(ID_LIMIT);
+/** … and may stand on themselves. */
+const STACKS = new Set<number>([B.BAMBOO, B.SUGAR_CANE, B.KELP, B.STALAGMITE]);
+for (const id of [...STACKS, ...GROUND_COVER, B.FERN, B.LARGE_GRASS, B.TALL_GRASS, B.LAVENDER, B.RED_TULIP, B.PINK_TULIP, B.YELLOW_TULIP, B.WHITE_TULIP, B.WILD_RICE,
+  B.BERRY_BUSH, B.BAMBOO_SHOOT, B.AMETHYST_CLUSTER, B.SEAGRASS]) ROOTED[id] = 1;
+for (const id of [B.STALACTITE, B.GLOW_BERRY_VINES]) ROOTED[id] = 2;
 
 interface Region { x: number; z: number; k: Kind; t: number; m: number; h: number }
 interface Pillar { x: number; z: number; r: number; h: number; a: number }
@@ -200,7 +208,7 @@ export class TerrainV2 {
             h = mix(h, dune, w * (1 - smoothstep(0.1, 0.35, peak)) * inland);
           } else if (k.fam === SWAMP) h = mix(h, SEA - 0.3 + hills * 2.2 + detail * 1.7, w * inlandK(cont));
           break;
-        case V_LOTUS: h = mix(h, SEA - 0.55 + hills * 2 + detail * 1.9, w * inlandK(cont)); break;
+        case V_LOTUS: h = mix(h, SEA - 0.05 + hills * 2.6 + detail * 1.9, w * inlandK(cont)); break;
         case V_SAVANNA: {
           // table lands: a few broad steps
           const s = (h + 3) / 9, f = s - Math.floor(s);
@@ -915,6 +923,28 @@ export class TerrainV2 {
       for (let y = floorY; y < cy + R; y++) {
         const below = chunk.get(lx, y - 1, lz);
         if (chunk.get(lx, y, lz) === B.AIR && (below === B.AMETHYST_BLOCK || below === B.CALCITE) && Math.hypot(d2, (y - cy) * 1.25) < R + 1 && hash3(S ^ 8, x, y, z) < 0.26) chunk.setRaw(lx, y, lz, B.AMETHYST_CLUSTER);
+      }
+    }
+  }
+
+  /** Structures and ponds are dug after the plants went in: clear what they left
+   *  hanging in the air (standing plants bottom-up, hanging ones top-down). */
+  tidy(chunk: Chunk, maxH: number): void {
+    const top = Math.min(CY - 2, Math.max(maxH, SEA) + 22);
+    const firm = (id: number): boolean => id !== B.AIR && ROOTED[id] === 0 && isSolid(id);
+    for (let z = 0; z < CZ; z++) for (let x = 0; x < CX; x++) {
+      let below = chunk.get(x, 0, z), hanging = false;
+      for (let y = 1; y <= top; y++) {
+        const id = chunk.get(x, y, z), k = ROOTED[id];
+        if (k === 1 && !(firm(below) || (below === id && STACKS.has(id)))) { chunk.setRaw(x, y, z, AQUATIC.has(id) ? B.WATER : B.AIR); below = B.AIR; continue; }
+        if (k === 2) hanging = true;
+        below = id;
+      }
+      if (!hanging) continue;
+      let above: number = B.AIR;
+      for (let y = top; y > 0; y--) {
+        const id = chunk.get(x, y, z);
+        if (ROOTED[id] === 2 && !(firm(above) || above === id)) { chunk.setRaw(x, y, z, B.AIR); above = B.AIR; } else above = id;
       }
     }
   }

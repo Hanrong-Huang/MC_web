@@ -24,6 +24,7 @@ export function wideDrops(id: number, shears: boolean, rnd: () => number = Math.
     case B.FERN: case B.LARGE_GRASS: case B.SEAGRASS:
       if (shears) return [[id, 1]];
       return id !== B.SEAGRASS && r < 0.14 ? [[I.SEEDS, 1]] : [];
+    case B.WILD_RICE: case B.GLOW_BERRY_VINES: return shears ? [[id, 1]] : null;
     case B.LOTUS_FLOWER: return [[B.LOTUS_FLOWER, 1], ...(r < 0.75 ? [[I.LOTUS_ROOT, 1 + (r < 0.3 ? 1 : 0)] as Drop] : [])];
     case B.LOTUS_PAD: return [[B.LOTUS_PAD, 1], ...(r < 0.3 ? [[I.LOTUS_ROOT, 1] as Drop] : [])];
     case B.BERRY_BUSH: return [[I.SWEET_BERRIES, 1 + Math.floor(r * 3)], ...(rnd() < 0.5 ? [[B.BERRY_BUSH, 1] as Drop] : [])];
