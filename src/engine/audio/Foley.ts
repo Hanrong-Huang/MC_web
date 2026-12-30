@@ -36,9 +36,9 @@ const UI_GAP: Partial<Record<UiSfx, number>> = { hover: 0.04, pickup: 0.03, plac
 
 
 /** Finer material than Blocks' SoundClass, resolved per block id. */
-type Mat = 'grass' | 'plant' | 'gravel' | 'sand' | 'snow' | 'wood' | 'stone' | 'metal' | 'glass'
-  | 'wool' | 'nether' | 'soul' | 'amethyst' | 'none';
-type Act = 'step' | 'hit' | 'break' | 'place';
+type Mat = 'grass' | 'plant' | 'leaves' | 'dirt' | 'gravel' | 'mud' | 'sand' | 'snow' | 'wood' | 'bamboo' | 'stone' | 'metal' | 'glass' | 'ice'
+  | 'wool' | 'fungus' | 'nether' | 'soul' | 'amethyst' | 'none';
+type Act = 'hit' | 'break' | 'place';
 
 
 /** voices the sample bank can play (the rest are always synthesized) */
@@ -48,14 +48,14 @@ const SAMPLED: ReadonlySet<Inst> = new Set<Inst>(['piano', 'harp', 'flute', 'cel
 export const SFX_GAIN: Partial<Record<SfxName, number>> = {
   pop: 4.5, hit: 1.7, click: 3.5, select: 5, fail: 0.7, plateOn: 1.4, plateOff: 1.4, bow: 1.9,
   snap: 1.8, arrowHit: 1.8, hoof: 1.2, doorOpen: 0.6, doorClose: 0.4, ironDoorOpen: 0.6, ironDoorClose: 0.4, chestClose: 0.35, mount: 0.35,
-  submerge: 1.6, emerge: 1.6, splash: 0.6, whoosh: 0.6, lavaPop: 3, bubble: 5, hurt: 1.6,
-  thunder: 0.8, jump: 0.8, drink: 1.4, ignite: 1.2, bell: 0.9, crackle: 1.6,
+  submerge: 1.6, emerge: 1.6, splash: 0.6, whoosh: 1.6, lavaPop: 3, bubble: 5, hurt: 1.6,
+  thunder: 0.8, jump: 1.6, drink: 1.4, ignite: 1.2, bell: 0.9, crackle: 1.6,
 };
-// material trims: [break/hit, step] — evens out how loud each texture reads
+// material trims: [break/place/hit, step] — evens out how loud each texture reads
 const MAT_GAIN: Record<Mat, [number, number]> = {
-  stone: [0.9, 1.7], wood: [1.25, 1.6], grass: [0.56, 0.9], plant: [1, 1], gravel: [1, 1],
-  sand: [0.4, 0.63], soul: [0.45, 0.63], snow: [1.4, 1.25], wool: [1, 1.4], metal: [0.8, 1.4],
-  glass: [0.5, 1.7], nether: [0.8, 1], amethyst: [0.56, 1.25], none: [0, 0],
+  stone: [0.95, 1.89], wood: [0.87, 1.05], bamboo: [0.79, 1.17], grass: [0.85, 1.23], plant: [0.89, 1.23], leaves: [0.99, 1.62], dirt: [1.04, 1.42], gravel: [1.50, 1.98], mud: [0.66, 1.05],
+  sand: [0.50, 0.80], soul: [0.50, 0.85], snow: [1.64, 2.26], wool: [1.10, 1.27], fungus: [0.78, 1.11], metal: [0.57, 0.94],
+  glass: [0.63, 2.22], ice: [0.71, 2.18], nether: [0.76, 1.20], amethyst: [0.70, 1.55], none: [0, 0],
 };
 
 
@@ -68,25 +68,45 @@ export abstract class Foley extends MobVoices {
   // block materials: dig / break / place / step
   // ==========================================================================
 
-  /** Refine a SoundClass into a material using the block's name. */
+  private mats = new Map<string, Mat>();
+  /** Refine a SoundClass into a material using the block's name (by pattern, so
+   *  blocks added later land on something sensible). */
   protected matFor(cls: SoundClass, id?: number): Mat {
-    if (id !== undefined && hasDef(id)) {
-      const n = def(id).name;
-      if (n === 'dirt' || n === 'farmland' || n === 'gravel') return 'gravel';
-      if (n === 'snow_grass') return 'snow';
-      if (n.endsWith('_leaves')) return 'grass';
-      if (n.endsWith('_wool') || n === 'cactus' || n.startsWith('bed') || n === 'cake') return 'wool';
-      if (n === 'snow_block') return 'snow';
-      if (n === 'clay') return 'gravel';
-      if (n === 'ice' || n === 'packed_ice' || n === 'glass_pane') return 'glass';
-      if (n === 'anvil' || n === 'lantern') return 'metal';
-      if (n === 'iron_block' || n === 'gold_block' || n === 'diamond_block' || n === 'emerald_block') return 'metal';
-      if (n === 'netherrack' || n === 'nether_quartz_ore' || n === 'magma' || n === 'nether_bricks') return 'nether';
-      if (n === 'soul_sand') return 'soul';
-      if (n === 'amethyst_ore') return 'amethyst';
-      if (cls === 'grass' && n !== 'grass_block' && n !== 'tnt') return 'plant';
-    }
-    return cls === 'none' ? 'none' : cls;
+    if (id === undefined || !hasDef(id)) return cls;
+    const key = `${id}:${cls}`;
+    let m = this.mats.get(key);
+    if (!m) { m = this.matOf(cls, def(id).name); this.mats.set(key, m); }
+    return m;
+  }
+  private matOf(cls: SoundClass, n: string): Mat {
+    if (/amethyst|crystal|geode/.test(n)) return 'amethyst';
+    if (/bamboo/.test(n)) return 'bamboo';
+    if (/^(dirt|farmland|grass_path|podzol|rooted)/.test(n)) return 'dirt';
+    if (/mud|clay|peat|silt/.test(n)) return 'mud';
+    if (n === 'gravel' || /coral_block|cobbled_shell/.test(n)) return 'gravel';
+    if (/^snow|powder_snow/.test(n)) return 'snow';
+    if (/leaves|leaf_litter|petals/.test(n)) return 'leaves';
+    if (/moss|wool|carpet|cactus|^bed|cake|sponge/.test(n)) return 'wool';
+    if (/mushroom_(block|stem)|_cap$|shroomlight|wart_block/.test(n)) return 'fungus';
+    if (/ice$|^ice/.test(n)) return 'ice';
+    if (n === 'glass_pane') return 'glass';
+    if (/^(anvil|lantern|soul_lantern|iron_|gold_block|diamond_block|emerald_block|netherite_block|chain|copper)/.test(n)) return 'metal';
+    if (/netherrack|nether_quartz|^magma|nether_bricks|nylium|nether_gold/.test(n)) return 'nether';
+    if (/^soul_(sand|soil)/.test(n)) return 'soul';
+    if (cls === 'grass' && n !== 'grass_block' && n !== 'tnt') return 'plant';
+    return cls;
+  }
+
+  private popRun = 0;
+  private popAt = -9;
+  private turns = new Map<string, number>();
+  /** Round robin with a shuffle: one of 0..n-1, never the same twice running. */
+  protected turn(key: string, n: number): number {
+    const last = this.turns.get(key) ?? -1;
+    let k = (Math.random() * (n - 1)) | 0;
+    if (k >= last && last >= 0) k++;
+    this.turns.set(key, k);
+    return k;
   }
 
   /** Dig/place sound for a block sound class. vol ≤ 0.3 reads as a mining hit,
@@ -98,20 +118,91 @@ export abstract class Foley extends MobVoices {
     this.material(this.matFor(cls, id), act, vol, pitch);
   }
 
-  /** Footstep on a block; sprinting steps land harder, sneaking ones barely scuff. */
+  /** How wet the ground is where the player stands, 0..1. */
+  protected wetness(): number { return 0; }
+  private foot = 1;
+
+  /** Footstep on a block: a heel, then the ball of the foot a moment later, left
+   *  and right in turn. Sprinting lands harder and closer together with a scuff;
+   *  sneaking barely rolls the foot down. */
   step(cls: SoundClass, id?: number, gait: Gait = 'walk'): void {
     if (!this.gate('step', 0.06)) return;
     this.ensure();
-    const m = this.matFor(cls, id);
-    const vol = gait === 'sprint' ? 0.22 : gait === 'sneak' ? 0.075 : 0.16;
-    const p = gait === 'sprint' ? rand(0.98, 1.16) : gait === 'sneak' ? rand(0.84, 0.96) : rand(0.9, 1.1);
-    this.material(m === 'none' ? 'stone' : m, 'step', vol, p);
-    // a sprinting foot also scuffs: a short swish of the material's grit
-    if (gait === 'sprint' && m !== 'none' && chance(0.6)) {
-      const e = this.open('sfx', 0.05 * MAT_GAIN[m][1], { pan: rand(-0.1, 0.1) });
-      if (e) {
-        this.nz(e, { at: 0.03, dur: 0.1, vol: 1, color: 'pink', type: 'bandpass', f: rand(1400, 2400), q: 0.8, attack: 0.02 });
-        this.seal(e);
+    if (!this.ctx) return;
+    let m = this.matFor(cls, id);
+    if (m === 'none') m = 'stone';
+    this.foot = -this.foot;
+    const vol = (gait === 'sprint' ? 0.21 : gait === 'sneak' ? 0.07 : 0.15) * rand(0.86, 1.1);
+    const e = this.open('sfx', vol * MAT_GAIN[m][1], { pan: this.foot * 0.09 + rand(-0.03, 0.03) });
+    if (!e) return;
+    const v = this.turn('step:' + m, 5);
+    const p = (0.93 + v * 0.035) * (1 + this.foot * 0.018) * (gait === 'sprint' ? 1.06 : gait === 'sneak' ? 0.9 : 1);
+    const roll = gait === 'sprint' ? rand(0.028, 0.042) : gait === 'sneak' ? rand(0.09, 0.13) : rand(0.055, 0.08);
+    this.contact(e, 0, m, p, 1, v);
+    this.contact(e, roll, m, p * 1.16, gait === 'sneak' ? 0.75 : 0.55, (v + 2) % 5);
+    if (gait === 'sprint' && chance(0.6)) this.nz(e, { at: roll + 0.02, dur: 0.1, vol: 0.28, color: 'pink', type: 'bandpass', f: rand(1300, 2300), q: 0.8, attack: 0.025 });
+    const wet = this.wetness();
+    if (wet > 0.2 && m !== 'snow') {
+      // the ground is running with rain: a small slap and a spatter
+      this.nz(e, { at: 0.012, dur: 0.12, vol: 0.4 * wet, type: 'bandpass', f: 1500 * p, f1: 700, q: 0.8, attack: 0.008 });
+      this.nz(e, { at: 0.05, dur: 0.12, vol: 0.16 * wet, type: 'highpass', f: 3400, curve: this.grains(5, 0.85) });
+    }
+    this.seal(e);
+  }
+
+  /** One touch of a sole on a material. */
+  private contact(e: Ev, at: number, m: Mat, p: number, k: number, v: number): void {
+    const thud = (f: number, vol: number, dur = 0.07): void => { this.tn(e, { at, dur, f: f * p, f1: f * 0.55, vol: vol * k, attack: 0.003 }); };
+    const grit = (o: { f: number; q?: number; vol: number; dur: number; n: number; sharp: number; f1?: number; floor?: number; type?: BiquadFilterType; color?: 'white' | 'pink' }): void =>
+      this.nz(e, { at, dur: o.dur, vol: o.vol * k, color: o.color ?? 'pink', type: o.type ?? 'bandpass', f: o.f * p, f1: o.f1, q: o.q ?? 0.8, curve: this.grains(o.n, o.sharp, 1.2, o.floor ?? 0.1) });
+    switch (m) {
+      case 'stone': grit({ f: 1900 + v * 160, vol: 0.75, dur: 0.075, n: 2, sharp: 0.85, f1: 900 }); this.nz(e, { at, dur: 0.02, vol: 0.4 * k, type: 'bandpass', f: 2500 * p, q: 1.2 }); thud(165, 0.16, 0.055); break;
+      case 'wood':
+        this.tn(e, { at, dur: 0.1, f: (185 + v * 14) * p, f1: 160 * p, vol: 0.34 * k, attack: 0.003 });
+        this.tn(e, { at, dur: 0.055, f: (440 + v * 22) * p, vol: 0.13 * k, attack: 0.002 });
+        grit({ f: 950, vol: 0.32, dur: 0.06, n: 2, sharp: 0.8 });
+        if (v === 3 && at === 0 && chance(0.3)) this.creak(e, 0.04, 0.12, 60, 78, 0.05, 0.9); // a board that gives
+        break;
+      case 'bamboo':
+        for (const [mm, vv] of [[1, 0.26], [2.8, 0.1]]) this.tn(e, { at, dur: 0.09 / mm + 0.03, f: (300 + v * 24) * mm * p, vol: vv * k, attack: 0.002 });
+        grit({ f: 1500, vol: 0.25, dur: 0.05, n: 2, sharp: 0.9 });
+        break;
+      case 'grass': case 'plant': grit({ f: 2300 + v * 200, vol: 0.75, dur: 0.13, n: 7, sharp: 0.85, color: 'white' }); this.nz(e, { at, dur: 0.09, vol: 0.34 * k, color: 'pink', type: 'lowpass', f: 520 * p, attack: 0.01 }); thud(105, 0.1, 0.08); break;
+      case 'leaves': grit({ f: 2700 + v * 260, vol: 0.85, dur: 0.16, n: 10, sharp: 0.94, color: 'white', floor: 0.04 }); grit({ f: 1100, vol: 0.4, dur: 0.12, n: 5, sharp: 0.8 }); break;
+      case 'dirt': grit({ f: 820 + v * 70, vol: 0.85, dur: 0.1, n: 5, sharp: 0.7 }); this.nz(e, { at, dur: 0.08, vol: 0.5 * k, color: 'brown', type: 'lowpass', f: 330 * p }); thud(115, 0.17, 0.08); break;
+      case 'gravel': grit({ f: 1500 + v * 140, vol: 0.95, dur: 0.14, n: 9, sharp: 0.96, floor: 0.03 }); grit({ f: 3300, vol: 0.22, dur: 0.1, n: 5, sharp: 0.97, floor: 0 }); thud(110, 0.1); break;
+      case 'mud':
+        this.nz(e, { at, dur: 0.13, vol: 0.6 * k, color: 'pink', type: 'lowpass', f: 620 * p, f1: 240, attack: 0.012 });
+        this.tn(e, { at: at + 0.05, dur: 0.07, f: (190 + v * 20) * p, f1: 420 * p, glide: 0.05, vol: 0.12 * k, attack: 0.012 }); // the foot pulling free
+        thud(90, 0.18, 0.09);
+        break;
+      case 'sand': case 'soul':
+        this.nz(e, { at, dur: 0.15, vol: 0.5 * k, type: 'bandpass', f: (3300 + v * 250) * p, f1: 2300, q: 0.5, curve: this.grains(9, 0.4, 1, 0.35) });
+        this.nz(e, { at, dur: 0.1, vol: 0.42 * k, color: 'pink', type: 'lowpass', f: 640 * p, attack: 0.015 });
+        if (m === 'soul' && at === 0 && chance(0.25)) this.vox(e, { dur: 0.45, vol: 0.05, pitch: [rand(170, 220), rand(140, 170)], type: 'triangle', formants: [[[400, 700], 4, 1]], vib: [5, 20], attack: 0.1 });
+        break;
+      case 'snow': // the crust gives with a creaking crunch
+        this.nz(e, { at, dur: 0.15, vol: 0.75 * k, color: 'pink', type: 'bandpass', f: (900 + v * 90) * p, f1: 1500, q: 1.7, curve: this.grains(9, 0.55, 0.9, 0.25) });
+        this.nz(e, { at, dur: 0.1, vol: 0.13 * k, type: 'bandpass', f: 3600 * p, q: 1, curve: this.grains(7, 0.8) });
+        this.nz(e, { at, dur: 0.08, vol: 0.24 * k, color: 'brown', type: 'lowpass', f: 380 });
+        break;
+      case 'wool': this.nz(e, { at, dur: 0.11, vol: 0.6 * k, color: 'pink', type: 'lowpass', f: (560 + v * 40) * p, attack: 0.012 }); thud(95, 0.12, 0.08); break;
+      case 'fungus': this.tn(e, { at, dur: 0.11, f: (210 + v * 18) * p, f1: 130 * p, vol: 0.22 * k, attack: 0.008 }); this.nz(e, { at, dur: 0.09, vol: 0.4 * k, color: 'pink', type: 'lowpass', f: 700 * p, attack: 0.008 }); break;
+      case 'metal':
+        [[1, 0.17], [2.76, 0.08], [5.4, 0.035]].forEach(([mm, vv], q) => this.tn(e, { at, dur: (0.16 + v * 0.02) / (1 + q * 0.6), f: (390 + v * 26) * mm * p, vol: vv * k, attack: 0.002 }));
+        this.nz(e, { at, dur: 0.018, vol: 0.3 * k, type: 'highpass', f: 2600 }); thud(150, 0.16);
+        break;
+      case 'glass': case 'ice':
+        this.nz(e, { at, dur: 0.02, vol: 0.4 * k, type: 'bandpass', f: 3000 * p, q: 1.6 });
+        this.tn(e, { at, dur: 0.06, f: (m === 'ice' ? 1500 : 2300 + v * 160) * p, vol: 0.06 * k, attack: 0.001 });
+        grit({ f: m === 'ice' ? 2200 : 1500, vol: 0.35, dur: 0.06, n: 2, sharp: 0.85 }); thud(190, 0.1, 0.05);
+        break;
+      case 'nether': grit({ f: 700 + v * 70, vol: 0.8, dur: 0.1, n: 3, sharp: 0.7 }); thud(120, 0.24, 0.08); break;
+      case 'amethyst': {
+        this.nz(e, { at, dur: 0.02, vol: 0.35 * k, type: 'bandpass', f: 2600 * p, q: 1.3 });
+        const f = 1318.5 * Math.pow(2, [0, 3, 5, 7, 10][v] / 12);
+        this.fm(e, { at, f, ratio: 2.76, index: 0.8, dur: 0.55, vol: 0.07 * k });
+        break;
       }
     }
   }
@@ -123,7 +214,14 @@ export abstract class Foley extends MobVoices {
     if (!this.ctx) return;
     const m = this.matFor(cls, id);
     const k = clamp((fall - 1.5) / 10, 0, 1);
-    this.material(m === 'none' ? 'stone' : m, 'step', 0.22 + 0.2 * k, rand(0.82, 0.92));
+    const f = this.open('sfx', (0.24 + 0.24 * k) * MAT_GAIN[m === 'none' ? 'stone' : m][1]);
+    if (f) { // both feet, not quite together
+      const mm = m === 'none' ? 'stone' : m;
+      this.contact(f, 0, mm, rand(0.8, 0.88), 1, this.turn('step:' + mm, 5));
+      this.contact(f, rand(0.015, 0.03), mm, rand(0.86, 0.94), 0.85, this.turn('step:' + mm, 5));
+      if (k > 0.3) this.nz(f, { at: 0.06, dur: 0.3, vol: 0.5 * k, color: 'pink', type: 'bandpass', f: 1500, curve: this.grains(10, 0.9, 1.3, 0.02) });
+      this.seal(f);
+    }
     const e = this.open('sfx', 0.35 + 0.65 * k);
     if (!e) return;
     this.tn(e, { dur: 0.16 + 0.1 * k, f: 95, f1: 42, vol: 0.4 });
@@ -133,98 +231,116 @@ export abstract class Foley extends MobVoices {
     this.seal(e);
   }
 
+  /** A block being struck, broken or set down. Breaking has a crack and then the
+   *  pieces falling; placing has a thunk that settles; mining taps come in five
+   *  shades so a long dig never machine-guns. */
   protected material(mat: Mat, act: Act, vol: number, pitch: number): void {
     if (mat === 'none' || !this.ctx) return;
     const [gBreak, gStep] = MAT_GAIN[mat];
-    const trim = act === 'step' || (mat === 'glass' && act !== 'break') ? gStep : gBreak;
-    const e = this.open('sfx', vol * trim * (act === 'hit' ? 3.4 : 1), { pan: rand(-0.06, 0.06) });
+    const e = this.open('sfx', vol * (mat === 'glass' && act !== 'break' ? gStep : gBreak) * (act === 'hit' ? 3.2 : 1), { pan: rand(-0.06, 0.06) });
     if (!e) return;
-    const p = pitch * rand(0.92, 1.08);
-    const big = act === 'break' || act === 'place';
-    const len = act === 'step' ? 0.7 : act === 'hit' ? 0.6 : 1;
+    const v = this.turn(`${act}:${mat}`, 5);
+    const p = pitch * (0.92 + v * 0.04) * rand(0.98, 1.02);
+    const big = act !== 'hit', broke = act === 'break';
+    const len = act === 'hit' ? 0.62 : act === 'place' ? 0.85 : 1;
+    const grit = (at: number, dur: number, vv: number, f: number, n: number, sharp: number, o: Partial<{ q: number; f1: number; color: 'white' | 'pink' | 'brown'; type: BiquadFilterType; floor: number }> = {}): void =>
+      this.nz(e, { at, dur, vol: vv, color: o.color ?? 'pink', type: o.type ?? 'bandpass', f: f * p, f1: o.f1, q: o.q ?? 0.8, curve: this.grains(n, sharp, 1.3, o.floor ?? 0.06) });
+    const body = (f: number, vv: number, dur = 0.09): void => { this.tn(e, { dur, f: f * p, f1: f * 0.5, vol: vv, attack: 0.003 }); };
+    if (act === 'place') body(130, 0.2, 0.1);
     switch (mat) {
-      case 'stone': {
-        this.nz(e, { dur: 0.03, vol: 0.5, type: 'bandpass', f: 2600 * p, q: 1.3 });
-        this.nz(e, { dur: 0.17 * len, vol: 0.9, color: 'pink', type: 'bandpass', f: 2100 * p, f1: 900, q: 0.6, curve: this.grains(big ? 8 : 3, 0.85) });
-        this.tn(e, { dur: 0.07, f: 170 * p, f1: 70, vol: big ? 0.25 : 0.15 });
+      case 'stone':
+        this.nz(e, { dur: 0.03, vol: 0.5, type: 'bandpass', f: (2300 + v * 160) * p, q: 1.3 });
+        grit(0, 0.17 * len, 0.9, 2000, broke ? 7 : 3, 0.85, { f1: 900, q: 0.6 });
+        if (broke) { grit(0.07, 0.3, 0.42, 1500, 9, 0.93, { floor: 0 }); body(150, 0.28, 0.1); } else body(170, act === 'hit' ? 0.15 : 0.22, 0.07);
         break;
-      }
-      case 'nether': {
+      case 'nether':
         this.nz(e, { dur: 0.2 * len, vol: 0.8, color: 'pink', type: 'lowpass', f: 1100 * p, f1: 380, curve: this.grains(big ? 9 : 4, 0.7) });
         this.nz(e, { dur: 0.08, vol: 0.3, type: 'bandpass', f: 520 * p, q: 3 });
-        this.tn(e, { dur: 0.1, f: 120 * p, f1: 55, vol: 0.3 });
+        body(120, 0.3, 0.1);
+        if (broke) grit(0.08, 0.26, 0.4, 900, 7, 0.9, { floor: 0 });
         break;
-      }
-      case 'wood': {
-        this.knock(e, 0, (act === 'step' ? 240 : 330) * p, big ? 0.6 : 0.45, 0.13 * len + 0.02);
-        this.nz(e, { dur: 0.1 * len, vol: 0.35, color: 'pink', type: 'bandpass', f: 900 * p, q: 0.9, curve: this.grains(big ? 5 : 2, 0.75) });
-        if (big) this.nz(e, { at: 0.02, dur: 0.16, vol: 0.28, type: 'bandpass', f: 1800 * p, q: 1.5, curve: this.grains(6, 0.9, 1.2) });
+      case 'wood':
+        this.knock(e, 0, (290 + v * 18) * p, big ? 0.5 : 0.4, 0.12 * len + 0.02);
+        grit(0, 0.1 * len, 0.3, 900, big ? 5 : 2, 0.75);
+        if (broke) { grit(0.02, 0.18, 0.3, 1900, 6, 0.93, { q: 1.4, color: 'white' }); this.knock(e, rand(0.07, 0.11), 210 * p, 0.2, 0.09); }
         break;
-      }
+      case 'bamboo':
+        for (const [mm, vv, d] of [[1, 0.36, 0.14], [2.85, 0.14, 0.07], [5.1, 0.05, 0.04]]) this.tn(e, { dur: d * len, f: (330 + v * 22) * mm * p, vol: vv, attack: 0.002 });
+        grit(0, 0.08, 0.25, 1700, 3, 0.9);
+        if (broke) { grit(0.03, 0.22, 0.35, 2600, 7, 0.95, { color: 'white', floor: 0 }); this.tn(e, { at: 0.1, dur: 0.1, f: 410 * p, vol: 0.12, attack: 0.002 }); }
+        break;
       case 'grass': case 'plant': {
         const hi = mat === 'plant' ? 1.3 : 1;
-        this.nz(e, { dur: 0.2 * len, vol: 0.9, type: 'bandpass', f: 2600 * p * hi, q: 0.8, curve: this.grains(big ? 16 : 8, 0.85, 1.2) });
+        grit(0, 0.2 * len, 0.9, 2500 * hi, big ? 15 : 7, 0.85, { color: 'white' });
         this.nz(e, { dur: 0.12 * len, vol: 0.28, color: 'pink', type: 'lowpass', f: 600 * p, attack: 0.01 });
-        if (big && mat === 'plant') this.tn(e, { dur: 0.03, f: 1400 * p, f1: 700, vol: 0.06 });
+        if (big && mat === 'plant') this.tn(e, { dur: 0.03, f: 1400 * p, f1: 700, vol: 0.06 }); // the stem snapping
+        if (mat === 'grass' && broke) grit(0.06, 0.18, 0.4, 900, 6, 0.8);
         break;
       }
-      case 'gravel': {
-        this.nz(e, { dur: 0.19 * len, vol: 0.95, color: 'pink', type: 'bandpass', f: 1300 * p, q: 0.7, curve: this.grains(big ? 16 : 9, 0.95, 1.3) });
+      case 'leaves':
+        grit(0, 0.26 * len, 0.9, 2800, big ? 20 : 8, 0.94, { color: 'white', floor: 0.03 });
+        grit(0.02, 0.22 * len, 0.35, 1200, big ? 8 : 3, 0.85);
+        break;
+      case 'dirt':
+        grit(0, 0.16 * len, 0.95, 900, big ? 10 : 5, 0.75);
+        this.nz(e, { dur: 0.1, vol: 0.55, color: 'brown', type: 'lowpass', f: 360 * p });
+        body(110, big ? 0.24 : 0.14, 0.09);
+        if (broke) grit(0.09, 0.2, 0.35, 1400, 8, 0.93, { floor: 0 });
+        break;
+      case 'gravel':
+        grit(0, 0.19 * len, 0.95, 1350, big ? 16 : 8, 0.95, { q: 0.7, floor: 0.04 });
         this.nz(e, { dur: 0.08, vol: 0.4, color: 'brown', type: 'lowpass', f: 380 * p });
+        if (broke) grit(0.1, 0.28, 0.4, 2100, 12, 0.97, { floor: 0 });
         break;
-      }
-      case 'sand': case 'soul': {
-        this.nz(e, { dur: 0.24 * len, vol: 0.55, type: 'highpass', f: 2200 * p, type2: 'lowpass', f2: 7500, curve: this.grains(big ? 22 : 12, 0.55, 1.1, 0.25) });
-        this.nz(e, { dur: 0.12 * len, vol: 0.3, color: 'pink', type: 'lowpass', f: 900 * p, attack: 0.015 });
-        if (mat === 'soul' && chance(act === 'step' ? 0.25 : 0.6)) {
-          // soul sand: a faint ghostly exhale under the grit
-          this.vox(e, { dur: 0.45, vol: 0.05, pitch: [rand(170, 220), rand(140, 170)], type: 'triangle', formants: [[[400, 700], 4, 1]], vib: [5, 20], attack: 0.1 });
-        }
+      case 'mud':
+        this.nz(e, { dur: 0.2 * len, vol: 0.75, color: 'pink', type: 'lowpass', f: 800 * p, f1: 240, attack: 0.01 });
+        this.tn(e, { at: 0.05, dur: 0.1, f: 180 * p, f1: 480 * p, glide: 0.07, vol: 0.16, attack: 0.015 });
+        body(95, 0.22, 0.12);
         break;
-      }
-      case 'snow': {
-        this.nz(e, { dur: 0.18 * len, vol: 0.85, color: 'pink', type: 'bandpass', f: 1100 * p, q: 1.4, type2: 'lowpass', f2: 3000, curve: this.grains(big ? 12 : 7, 0.6, 1.2, 0.2) });
-        this.nz(e, { dur: 0.1 * len, vol: 0.2, color: 'brown', type: 'lowpass', f: 400 });
+      case 'sand': case 'soul':
+        this.nz(e, { dur: 0.24 * len, vol: 0.55, type: 'highpass', f: 2000 * p, type2: 'lowpass', f2: 7000, curve: this.grains(big ? 22 : 11, 0.55, 1.1, 0.25) });
+        this.nz(e, { dur: 0.12 * len, vol: 0.34, color: 'pink', type: 'lowpass', f: 900 * p, attack: 0.015 });
+        if (broke) this.nz(e, { at: 0.1, dur: 0.3, vol: 0.2, type: 'bandpass', f: 3800, f1: 2400, q: 0.6, attack: 0.05 }); // grains running back in
+        if (mat === 'soul' && chance(0.6)) this.vox(e, { dur: 0.45, vol: 0.05, pitch: [rand(170, 220), rand(140, 170)], type: 'triangle', formants: [[[400, 700], 4, 1]], vib: [5, 20], attack: 0.1 });
         break;
-      }
-      case 'wool': {
+      case 'snow':
+        this.nz(e, { dur: 0.18 * len, vol: 0.85, color: 'pink', type: 'bandpass', f: 1050 * p, q: 1.4, type2: 'lowpass', f2: 3000, curve: this.grains(big ? 12 : 7, 0.6, 1.2, 0.2) });
+        this.nz(e, { dur: 0.12 * len, vol: 0.24, color: 'brown', type: 'lowpass', f: 380 });
+        break;
+      case 'wool':
         this.nz(e, { dur: 0.16 * len, vol: 0.55, color: 'pink', type: 'lowpass', f: 750 * p, curve: this.grains(4, 0.3, 1.2, 0.35) });
-        this.nz(e, { dur: 0.1, vol: 0.12, type: 'bandpass', f: 1800 * p, q: 0.8, curve: this.grains(5, 0.5) });
+        grit(0, 0.1, 0.12, 1800, 5, 0.5, { color: 'white' });
         break;
-      }
+      case 'fungus':
+        this.tn(e, { dur: 0.16 * len, f: 230 * p, f1: 120 * p, vol: 0.3, attack: 0.006 });
+        this.nz(e, { dur: 0.13 * len, vol: 0.5, color: 'pink', type: 'lowpass', f: 800 * p, f1: 350, attack: 0.006 });
+        if (broke) this.nz(e, { at: 0.05, dur: 0.3, vol: 0.12, type: 'bandpass', f: 3000, q: 0.7, attack: 0.06 }); // a puff of spores
+        break;
       case 'metal': {
         this.nz(e, { dur: 0.025, vol: 0.45, type: 'highpass', f: 2800 });
-        const base = (act === 'step' ? 420 : 560) * p;
-        const ring = (big ? 0.55 : 0.22) * len;
-        [[1, 0.2], [2.76, 0.12], [5.4, 0.07], [8.93, 0.04]].forEach(([m, v], k) =>
-          this.tn(e, { dur: ring / (1 + k * 0.5), f: base * m, vol: v }));
-        this.tn(e, { dur: 0.07, f: 160 * p, f1: 80, vol: 0.2 });
+        const base = (520 + v * 24) * p, ring = (big ? 0.6 : 0.25) * len;
+        [[1, 0.2], [2.76, 0.12], [5.4, 0.06], [8.93, 0.03]].forEach(([m, vv], k) => this.tn(e, { dur: ring / (1 + k * 0.5), f: base * m, vol: vv, attack: 0.002 }));
+        body(160, 0.2, 0.07);
         break;
       }
-      case 'glass': {
-        if (act === 'break') {
-          // shatter: a burst of bright shards over a gritty hiss
-          this.nz(e, { dur: 0.42, vol: 0.55, type: 'highpass', f: 3200, curve: this.grains(18, 0.95, 1.8) });
-          for (let i = 0; i < 7; i++) {
-            this.tn(e, { at: Math.pow(Math.random(), 2) * 0.22, dur: rand(0.06, 0.28), f: rand(2400, 6800) * p, vol: rand(0.03, 0.08) });
-          }
-          this.tn(e, { dur: 0.06, f: 220, f1: 90, vol: 0.18 });
+      case 'glass': case 'ice': {
+        if (broke) {
+          // shatter: a burst of bright shards over a gritty hiss, the last ones late
+          this.nz(e, { dur: 0.42, vol: 0.5, type: 'highpass', f: 3000, curve: this.grains(18, 0.95, 1.8) });
+          for (let i = 0; i < 8; i++) this.tn(e, { at: Math.pow(Math.random(), 1.7) * 0.36, dur: rand(0.06, 0.28), f: rand(2000, 5800) * p * (mat === 'ice' ? 0.7 : 1), vol: rand(0.025, 0.07), attack: 0.002 });
+          body(220, 0.2, 0.06);
         } else {
-          // place/step/hit on glass: a stone click with a glassy tick
-          this.nz(e, { dur: 0.03, vol: 0.45, type: 'bandpass', f: 3000 * p, q: 1.5 });
+          this.nz(e, { dur: 0.03, vol: 0.45, type: 'bandpass', f: 2900 * p, q: 1.5 });
           this.nz(e, { dur: 0.1 * len, vol: 0.4, color: 'pink', type: 'lowpass', f: 1700 * p, curve: this.grains(3, 0.8) });
-          this.tn(e, { dur: 0.05, f: 3400 * p, vol: 0.05 });
+          this.tn(e, { dur: 0.07, f: (mat === 'ice' ? 1700 : 3000) * p, vol: 0.05, attack: 0.001 });
         }
         break;
       }
       case 'amethyst': {
         this.nz(e, { dur: 0.03, vol: 0.4, type: 'bandpass', f: 2600 * p, q: 1.3 });
         const notes = [0, 3, 5, 7, 10, 12];
-        const n = act === 'step' ? 1 : big ? 3 : 2;
-        for (let i = 0; i < n; i++) {
-          const f = 1320 * Math.pow(2, notes[(Math.random() * notes.length) | 0] / 12) * p;
-          this.fm(e, { at: i * 0.045, f, ratio: 2.76, index: 0.9, dur: big ? 1.1 : 0.6, vol: 0.09 });
-        }
+        const n = broke ? 4 : big ? 3 : 1;
+        for (let i = 0; i < n; i++) this.fm(e, { at: i * 0.05, f: 1318.5 * Math.pow(2, notes[(v + i * 2) % 6] / 12), ratio: 2.76, index: 0.9, dur: big ? 1.1 : 0.6, vol: 0.09 });
         break;
       }
     }
@@ -299,10 +415,15 @@ export abstract class Foley extends MobVoices {
   protected buildSfx(e: Ev, name: SfxName): void {
     switch (name) {
       case 'pop': {
-        // item pickup: a soft bubbly blip at a wide random pitch, like MC
-        const p = rand(0.75, 1.6);
-        this.tn(e, { dur: 0.07, f: 540 * p, f1: 1150 * p, glide: 0.035, vol: 0.2, attack: 0.002 });
-        this.tn(e, { dur: 0.05, f: 1080 * p, f1: 2100 * p, glide: 0.03, vol: 0.05 });
+        // item pickup: a soft bubble. Scooping up several in a row climbs a
+        // pentatonic ladder, so clearing a floor of drops plays a little run
+        const now = this.ctx!.currentTime;
+        this.popRun = now - this.popAt < 0.7 ? Math.min(this.popRun + 1, 9) : 0;
+        this.popAt = now;
+        const PENTA = [0, 2, 4, 7, 9];
+        const f = 494 * Math.pow(2, (PENTA[this.popRun % 5] + 12 * Math.floor(this.popRun / 5)) / 12) * rand(0.985, 1.015);
+        this.tn(e, { dur: 0.075, f, f1: f * 2, glide: 0.035, vol: 0.18, attack: 0.002 });
+        this.tn(e, { dur: 0.05, f: f * 2, f1: f * 3.9, glide: 0.03, vol: 0.045 });
         this.nz(e, { dur: 0.012, vol: 0.05, type: 'highpass', f: 3000 });
         break;
       }
@@ -320,20 +441,22 @@ export abstract class Foley extends MobVoices {
         break;
       }
       case 'hit': {
-        // a meaty punch on a mob: sub thump, flesh slap, a little swish
-        const p = rand(0.9, 1.1);
+        // a blow landing: sub thump, flesh slap, a little swish; three weights in rotation
+        const v = this.turn('hit', 3), p = 0.92 + v * 0.08;
         this.tn(e, { dur: 0.13, f: 150 * p, f1: 52, vol: 0.42 });
-        this.nz(e, { dur: 0.09, vol: 0.45, color: 'pink', type: 'lowpass', f: 1600 * p, f1: 350 });
+        this.nz(e, { dur: 0.09, vol: 0.45, color: 'pink', type: 'lowpass', f: (1300 + v * 300) * p, f1: 350 });
         this.nz(e, { dur: 0.025, vol: 0.2, type: 'bandpass', f: 2300 * p, q: 1.2 });
         this.nz(e, { dur: 0.1, vol: 0.06, type: 'bandpass', f: 900, f1: 2400, q: 1.5, attack: 0.03 });
+        if (v === 2) this.tn(e, { at: 0.012, dur: 0.05, f: 320, f1: 160, vol: 0.12, attack: 0.002 }); // a knuckle of bone
         break;
       }
       case 'eat': {
-        // a crunchy munch with a little mouth resonance
-        const p = rand(0.85, 1.15);
-        this.nz(e, { dur: 0.16, vol: 0.55, color: 'pink', type: 'bandpass', f: 1500 * p, q: 1.1, curve: this.grains(7, 0.85, 1.1, 0.15) });
-        this.nz(e, { dur: 0.1, vol: 0.18, type: 'highpass', f: 3500, curve: this.grains(5, 0.9) });
-        this.tn(e, { dur: 0.07, f: 190 * p, f1: 110, vol: 0.12, attack: 0.01 });
+        // a munch: crunch, then the jaw closing; bites differ in wetness and size
+        const v = this.turn('eat', 4), p = [1, 0.86, 1.14, 0.94][v];
+        this.nz(e, { dur: 0.15, vol: 0.55, color: 'pink', type: 'bandpass', f: 1450 * p, q: 1.1, curve: this.grains(5 + v * 2, 0.86, 1.1, 0.12) });
+        this.nz(e, { dur: 0.09, vol: 0.14, type: 'highpass', f: 3300, curve: this.grains(4, 0.9) });
+        this.tn(e, { dur: 0.07, f: 190 * p, f1: 110, vol: 0.13, attack: 0.01 });
+        if (v & 1) this.nz(e, { at: 0.13, dur: 0.07, vol: 0.2, color: 'pink', type: 'bandpass', f: 700 * p, f1: 1100, q: 2.2, attack: 0.02 });
         break;
       }
       case 'burp': {
@@ -369,19 +492,24 @@ export abstract class Foley extends MobVoices {
         break;
       }
       case 'level': {
-        // bright two-note chime (xp / success)
-        this.fm(e, { f: 1046.5, ratio: 2, index: 1.2, dur: 0.9, vol: 0.12, idxDur: 0.2 });
-        this.fm(e, { at: 0.11, f: 1568, ratio: 2, index: 1.1, dur: 1.1, vol: 0.1, idxDur: 0.25 });
-        this.fm(e, { at: 0.11, f: 2093, ratio: 3.5, index: 0.5, dur: 1.0, vol: 0.04 });
+        // two bright notes, a fifth apart, in the key of the music
+        const k = 440 * Math.pow(2, (this.songKey() + 24 - 69) / 12);
+        this.fm(e, { f: k, ratio: 2, index: 1.1, dur: 0.9, vol: 0.12, idxDur: 0.2 });
+        this.fm(e, { at: 0.11, f: k * 1.4983, ratio: 2, index: 1, dur: 1.1, vol: 0.1, idxDur: 0.25 });
+        this.fm(e, { at: 0.22, f: k * 2.5198, ratio: 3.5, index: 0.4, dur: 1.2, vol: 0.035 });
         break;
       }
       case 'advancement': {
-        // a toast sliding in + a rising major arpeggio with shimmer
-        this.nz(e, { dur: 0.35, vol: 0.06, type: 'bandpass', f: 700, f1: 3000, q: 1.2, attack: 0.2 });
-        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
-          this.fm(e, { at: 0.12 + i * 0.1, f, ratio: 2, index: 0.9, dur: 1.4 - i * 0.1, vol: 0.09, idxDur: 0.3 }));
-        this.fm(e, { at: 0.5, f: 2093, ratio: 3.5, index: 0.4, dur: 1.4, vol: 0.035 });
-        this.duck(0.3, 0.8, 1.2);
+        // a toast sliding in, and the home motif's rise sung in the key of the music
+        this.nz(e, { dur: 0.35, vol: 0.05, type: 'bandpass', f: 700, f1: 2600, q: 1.2, attack: 0.2 });
+        const k = 440 * Math.pow(2, (this.songKey() + 12 - 69) / 12);
+        [[4, 0.1], [7, 0.23], [12, 0.36], [16, 0.56], [19, 0.6]].forEach(([d, at], i) => {
+          const f = k * Math.pow(2, d / 12);
+          this.fm(e, { at, f, ratio: 2, index: 0.8, dur: 1.5 - i * 0.08, vol: 0.08 - i * 0.008, idxDur: 0.3 });
+          this.fm(e, { at: at + 0.004, f: f * 2, ratio: 4, index: 0.5, dur: 1.1, vol: 0.022 });
+        });
+        for (const d of [0, 7, 12]) this.tn(e, { at: 0.36, dur: 1.7, f: k * 0.5 * Math.pow(2, d / 12), vol: 0.035, wave: this.padWave ?? undefined, attack: 0.2, lp: 1500 });
+        this.duck(0.35, 1, 1.4);
         break;
       }
       case 'equip': {
@@ -459,10 +587,12 @@ export abstract class Foley extends MobVoices {
         break;
       }
       case 'bow': {
-        // string twang + arrow whoosh
-        this.tn(e, { dur: 0.16, f: 190, f1: 165, vol: 0.2, type: 'triangle', lp: 1400 });
-        this.tn(e, { dur: 0.08, f: 380, f1: 330, vol: 0.08, type: 'sawtooth', lp: 1800 });
-        this.nz(e, { dur: 0.22, vol: 0.22, type: 'bandpass', f: 2800, f1: 700, q: 1.4, attack: 0.01 });
+        // the limbs snap straight, the string sings, the arrow hisses away
+        const p = rand(0.95, 1.06);
+        this.tn(e, { dur: 0.06, f: 130 * p, f1: 80, vol: 0.2, attack: 0.002 });
+        this.tn(e, { dur: 0.2, f: 196 * p, f1: 178 * p, vol: 0.2, type: 'triangle', lp: 1400 });
+        this.tn(e, { dur: 0.09, f: 392 * p, f1: 350 * p, vol: 0.07, type: 'sawtooth', lp: 1800 });
+        this.nz(e, { dur: 0.26, vol: 0.2, type: 'bandpass', f: 2700, f1: 600, q: 1.4, attack: 0.012 });
         break;
       }
       case 'arrowHit': {
@@ -494,8 +624,10 @@ export abstract class Foley extends MobVoices {
         break;
       }
       case 'whoosh': {
-        const p = rand(0.85, 1.2);
-        this.nz(e, { dur: 0.2, vol: 0.13, type: 'bandpass', f: 700 * p, f1: 2400 * p, q: 1.6, attack: 0.07 });
+        // a swing: forehand and backhand in turn
+        const v = this.turn('whoosh', 3), p = [0.86, 1, 1.16][v];
+        this.nz(e, { dur: 0.22, vol: 0.24, color: 'pink', type: 'bandpass', f: 520 * p, f1: 1900 * p, q: 1.5, attack: 0.09 });
+        this.nz(e, { at: 0.05, dur: 0.13, vol: 0.05, type: 'bandpass', f: 2600 * p, f1: 1500, q: 1.2, attack: 0.05 });
         break;
       }
       case 'lowdur': {

@@ -1016,6 +1016,9 @@ export class AudioEngine extends Habitat {
       this.playStinger('death', 6);
     }
   }
+  protected override wetness(): number {
+    return this.rainState !== 'off' && this.rainShelter === 'open' ? this.rainK : 0;
+  }
   protected override songKey(): number { return this.piece?.tonic ?? 53; }
 
   /** Combat layer: a low pulse of toms and a tense cello ostinato in the key of
