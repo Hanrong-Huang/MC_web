@@ -13,6 +13,7 @@
 
 import * as THREE from 'three';
 import { TONE_GLSL } from './Env';
+import { SOUND_GLSL } from './TerrainShader';
 
 const VERT = 'varying vec2 vU; void main() { vU = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
@@ -22,9 +23,11 @@ const BRIGHT = /* glsl */ `
 uniform sampler2D src;
 uniform vec2 px;
 varying vec2 vU;
+${SOUND_GLSL}
 vec3 take(vec2 o) {
   vec3 c = texture2D(src, vU + o * px).rgb;
-  c = (c.r >= 0.0 && c.r < 1000.0) ? min(max(c, 0.0), 24.0) : vec3(0.0);
+  if (!sound(c)) return vec3(0.0);
+  c = clamp(c, 0.0, 24.0);
   float l = max(c.r, max(c.g, c.b));
   float k = clamp(l - 0.75, 0.0, 0.7);
   return c * max(k * k * 0.72, l - 1.1) / max(l, 0.001);
@@ -107,7 +110,19 @@ uniform vec3 uTint;
 uniform vec3 uShadow; // colour of the darks
 varying vec2 vU;
 ${TONE_GLSL}
-vec3 clean(vec3 c) { return (c.r >= 0.0 && c.r < 60000.0) ? max(c, 0.0) : vec3(0.0); }
+${SOUND_GLSL}
+vec3 clean(vec3 c) { return sound(c) ? clamp(c, 0.0, 60000.0) : vec3(0.0); }
+// a pixel that came out as no colour at all takes its neighbours', never black
+vec3 mend(vec2 u) {
+  ivec2 size = textureSize(src, 0), at = ivec2(u * vec2(size));
+  vec3 c = vec3(0.0); float n = 0.0;
+  for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+    vec3 q = texelFetch(src, clamp(at + ivec2(x, y), ivec2(0), size - 1), 0).rgb;
+    float w = sound(q) ? 1.0 / float(1 + x * x + y * y) : 0.0;
+    if (w > 0.0) { c += max(q, 0.0) * w; n += w; }
+  }
+  return c / max(n, 0.001);
+}
 #ifdef LITE
 uniform vec2 px;
 float lum(vec2 o) { float l = dot(clean(texture2D(src, vU + o * px).rgb), vec3(0.3, 0.59, 0.11)); return sqrt(l / (1.0 + l)); }
@@ -127,7 +142,8 @@ vec3 edges(vec3 c) {
 }
 #endif
 void main() {
-  vec3 c = clean(texture2D(src, vU).rgb);
+  vec3 c = texture2D(src, vU).rgb;
+  c = sound(c) ? clean(c) : mend(vU);
 #ifdef LITE
   c = edges(c);
   // (the glow right at the light: the passes below only have it spread out)
