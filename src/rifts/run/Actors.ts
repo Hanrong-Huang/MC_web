@@ -116,6 +116,8 @@ export class Actor {
   awake = false;
   walked = 0;
   /** 1 just hit, fading */
+  /** the last blow hardly got through (its guard says so): no bright hit for that */
+  dull = false;
   flash = 0;
   /** glows warm while it gets ready to strike (0..1, set by the kind; fades by itself) */
   heat = 0;
@@ -233,7 +235,7 @@ export class Actor {
   }
 
   /** how much of it is to be seen: 1 all, near 0 only a shade */
-  see(k: number): void { for (const m of this.mats) { if (!m.transparent) { m.transparent = true; m.needsUpdate = true; } m.opacity = k; } }
+  see(k: number): void { for (const m of this.mats) { if (!m.transparent) { m.transparent = true; m.needsUpdate = true; m.userData.cut = m.alphaTest; } m.opacity = k; if (m.userData.cut) m.alphaTest = m.userData.cut * k; } }
 
   dispose(): void { for (const m of this.mats) m.dispose(); }
 }
@@ -288,11 +290,11 @@ export class Actors {
     const need = a.kind.poise ?? (a.kind.open || a.maxHp >= 120 || a.maxHp < 30 ? 0 : 9);
     if (need > 0 && a.reeling <= 0) a.shaken = Math.min(1, a.shaken + (h.breaks ? 4 : h.heavy ? 2.5 : 1) / need);
     a.sore = 0;
-    a.hp -= dmg; a.flash = 1; a.awake = true;
+    a.hp -= dmg; a.flash = a.dull ? 0.12 : 1; a.awake = true;
     const dx = a.pos.x - h.x, dz = a.pos.z - h.z, l = Math.hypot(dx, dz) || 1, w = 1 - a.kind.weight * 0.85;
     a.vel.x += dx / l * h.push * w; a.vel.z += dz / l * h.push * w;
     if (h.lift > 0) { a.vel.y = Math.max(a.vel.y, h.lift * w); if (w > 0.4) a.onGround = false; }
-    a.held = Math.max(a.held, h.stop ?? 0);
+    if (!a.dull) a.held = Math.max(a.held, h.stop ?? 0);
     if (h.heavy) a.stun = Math.max(a.stun, 0.55 * w + 0.15); else if (a.kind.weight < 0.5) a.stun = Math.max(a.stun, 0.16);
     if (a.shaken >= 1 && a.reeling <= 0) {
       a.shaken = 0; a.reeling = a.stun = Math.max(a.stun, 1.9); a.heat = 0; a.kind.reels?.(a, run);

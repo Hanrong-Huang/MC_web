@@ -215,6 +215,8 @@ export class Combat {
 
   /** `how`: a charged blow or a counter says so; `a`: the first it met. */
   private landed(n: number, heavy: boolean, a: Actor | null = null, how: 'charged' | 'counter' | null = null): void {
+    if (n === 1 && this.blunt) { this.blunt = false; this.run.punch(-0.006, 0); return; } // (off armour: its own clank is all there is, and it belongs to no run of hits)
+    this.blunt = false;
     this.combo += n; this.comboT = COMBO;
     this.run.punch(this.shown === 1 ? -0.008 : 0.008, heavy ? 3 : 0.8);
     this.tally.hits += n; this.tally.best = Math.max(this.tally.best, this.combo);
@@ -283,7 +285,9 @@ export class Combat {
 
   /** What a blow looks like where it lands. A charged one and a counter are bigger,
    *  in a colour of their own, with a ring round the feet; on paper it is ink that flies. */
+  private blunt = false;
   private spark(a: Actor, big: boolean, how: 'charged' | 'counter' | null = null): void {
+    if (a.dull) { this.blunt = true; return; }
     const run = this.run, p = run.player, paper = run.level.paper, dx = p.pos.x - a.pos.x, dz = p.pos.z - a.pos.z, l = Math.hypot(dx, dz) || 1, w = Math.min(a.kind.box.w / 2, l);
     let x = a.pos.x + dx / l * w, z = a.pos.z + dz / l * w, y = Math.max(a.pos.y + 0.3, Math.min(a.pos.y + a.kind.box.h - 0.2, a.kind.box.h > 3 ? p.pos.y + p.eyeHeight() - 0.2 * p.up : a.my));
     // (seen from outside it has to be larger, and on the side of it that shows)
