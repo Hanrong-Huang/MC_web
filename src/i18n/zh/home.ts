@@ -38,5 +38,24 @@ const home: Record<string, string> = {
   'You learnt {ability}. Press {key}. {line}': '学会了{ability}。按 {key}。{line}',
   'Slide to one and let go': '滑到想要的那个，松手',
   'Move the mouse and let go. With sneak held you pick the second one': '移动鼠标，松开就选中。按住潜行选的是第二个',
+
+  // the scroll as your own: painted blocks, the brush, gateways, who lives there
+  'Scroll Plaster': '画卷粉墙', 'Rim of the Rift': '裂缝的边',
+  'Azurite Plaster': '石青粉墙', 'Azurite Stone': '石青石砖', 'Azurite Timber': '石青木板', 'Azurite Tiles': '石青瓦', 'Azurite Earth': '石青泥土',
+  'Malachite Plaster': '石绿粉墙', 'Malachite Stone': '石绿石砖', 'Malachite Timber': '石绿木板', 'Malachite Roof Tiles': '染绿瓦', 'Malachite Earth': '石绿泥土',
+  'Ochre Plaster': '赭石粉墙', 'Ochre Stone': '赭石石砖', 'Ochre Timber': '赭石木板', 'Ochre Tiles': '赭石瓦', 'Ochre Earth': '赭石泥土',
+  'Cinnabar Plaster': '朱砂粉墙', 'Cinnabar Stone': '朱砂石砖', 'Cinnabar Timber': '朱砂木板', 'Cinnabar Tiles': '朱砂瓦', 'Cinnabar Earth': '朱砂泥土',
+  'Gamboge Plaster': '藤黄粉墙', 'Gamboge Stone': '藤黄石砖', 'Gamboge Timber': '藤黄木板', 'Gamboge Tiles': '藤黄瓦', 'Gamboge Earth': '藤黄泥土',
+  'Paint holds on walls, stone, wood, tiles and earth': '颜料只能画在墙、石头、木头、瓦和泥土上',
+  'Tap the brush to paint what you look at': '点画笔按钮，给你看着的方块上色',
+  '{key} paints what you look at': '按 {key}，给你看着的方块上色',
+  'Paint it again for the next of the five colours. Sneak and paint to take it off': '再画一下就换下一种颜色，一共五种。潜行时画，颜色就擦掉',
+  'Through this gate the picture is flat. The next one turns it back': '穿过这座牌坊，画面就变平；穿过下一座又变回来',
+  'The river goes on under the hill, to a village nobody painted': '河从山底下穿过去，后面有一个没人画过的村子',
+
+  // doors for a pet from another rift
+  'Eaves Ray': '檐鳐', 'Ink Carp': '墨鲤', 'Cog Owl': '齿鸮', 'Fluffling': '绒团',
+  '{pet} knows this door': '{pet}认得这扇门',
+  'A paw mark. It opens for {pet}': '门上有个爪印，{pet}能打开它',
 };
 export default home;

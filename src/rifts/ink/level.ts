@@ -19,8 +19,11 @@ import { RiftUI } from '../run/UI';
 import type { Shot } from '../run/View';
 import { Blots } from './blots';
 import { Colour } from './colour';
+import { Deep } from './deep';
 import { Dragon } from './dragon';
 import { Carps } from './carps';
+import { I } from '../../engine/Blocks';
+import { roam, type Dweller } from '../home/Life';
 import { field, hold, KINDS, splash } from './foes';
 import { FULL, Pot } from './hud';
 import { Pieces, type Live } from './pieces';
@@ -37,6 +40,7 @@ const DRIP = 2.2;
 /** the rain: blocks a second, and how close it may start */
 const RAIN = 3.1, LEAD = 15;
 
+const CALM: Partial<Mood> = { colour: 1 };
 const bagOf = (run: Run): Record<string, number> => (run.save.bag ??= {});
 interface Fight { g: Group; state: 'wait' | 'on' | 'done'; wave: number; t: number; queue: { k: Group['waves'][0][0]; }[] }
 
@@ -180,6 +184,7 @@ export class Ink extends Level {
   // --- throwing ink ------------------------------------------------------------------------------------
 
   override ability(): boolean {
+    if (this.deep) return this.deep.paint();
     const run = this.run, p = run.player, eye = this.dragon.stroke();
     if (eye !== null) return eye;
     if (run.view.moving || !run.view.away || this.wait > 0) return false;
@@ -281,6 +286,36 @@ export class Ink extends Level {
   private shareT = 0;
   private shareNow = 0;
   private shareK = 0;
+
+  // --- your own ----------------------------------------------------------------------------------------
+
+  private deep: Deep | null = null;
+
+  /** The dragon is awake: the picture has depth, and everything in it is there. */
+  override home(): void {
+    const a = this.air;
+    this.colour.full(); this.place.deepen(); this.carps.begin(-1);
+    for (const l of this.pieces.all) { if (l.p.kind === 'paper') l.gone = true; else { l.real = l.keep = true; l.rows = 999; if (l.p.kind === 'flow') this.place.setFlow(l.p, 1); } }
+    // morning: mist in the valleys, a low sun
+    a.fog.setRGB(0.86, 0.8, 0.67); a.top.setRGB(0.62, 0.74, 0.76); a.low.setRGB(0.88, 0.82, 0.69);
+    a.ambient.setRGB(0.36, 0.37, 0.38); a.sky.setRGB(0.74, 0.78, 0.76); a.key.setRGB(0.92, 0.74, 0.5); a.dir.set(-0.62, 0.52, -0.42).normalize();
+    a.near = 46; a.far = 150; a.open = false;
+    this.deep = new Deep(this.run, SIDE);
+    this.cues = this.deep.cues();
+  }
+  override dwellers(): Dweller[] {
+    return [{ kind: roam(KINDS.man, { hp: 16, dmg: 3, reach: 1.7, speed: 3.4 }), drop: [[K.PAPER, 2, 0.7], [I.INK_SAC, 1, 0.35]] }, { kind: roam(KINDS.imp, { hp: 10, dmg: 2, reach: 1.5, speed: 4.6, wind: 0.45 }), drop: [[I.INK_SAC, 2, 0.6]] }];
+  }
+  override dwell(dt: number): void {
+    const p = this.run.player, d = this.deep!;
+    d.update(dt);
+    if (d.flat && !p.onGround && !p.onLadder) p.vel.x = damp(p.vel.x, this.run.view.push * 6.5, Math.abs(this.run.view.push) > 0.2 ? 5 : 3.5, dt);
+    if (d.flat) p.clearFall();
+    if (Math.abs(p.pos.z - WALK) < 2 && !p.dead) { this.ferry(dt); this.lifts(dt); } else for (const b of this.boats) this.place.boats[b.l.p.name].at.position.set(wx(b.u), b.l.p.y1 + 0.55, WALK);
+    this.colour.update(dt); this.place.update(dt, 1);
+    if (p.onGround && Math.abs(p.pos.z - WALK) < 1.6) { const u = Math.floor(this.u + 0.5), y = Math.round(p.pos.y); if (Math.abs(p.pos.y - y) < 0.05 && this.run.world.isSolidAt(Math.floor(p.pos.x), y - 1, 8) && this.sheet.at(u, y - 1)) this.safe = { x: wx(u), y, z: WALK, yaw: Math.PI / 2 }; } else if (p.onGround) this.safe = null;
+    this.lastY = p.pos.y;
+  }
 
   /** Boats: they go when you are on them, wait when you are not, and come back if they left without you. */
   private ferry(dt: number): void {
@@ -420,11 +455,13 @@ export class Ink extends Level {
   hopped(): void { this.did.hop++; if (this.ink < FULL) this.ink++; }
 
   override bounds(): [number, number] {
+    if (this.deep) return [this.deep.flat ? (this.lows[Math.max(0, Math.round(this.u / 16))] ?? 60) - 14 : 30, 999];
     if (this.dragon.riding) return [-99, 999];
     if (this.dragon.state === 'home') return [34, 999];
     return [(this.lows[Math.max(0, Math.round(this.u / 16))] ?? 100) - 8, 178];
   }
   override rescue(): (Spot & { up?: 1 | -1 }) | null {
+    if (this.deep) return this.safe;
     this.rainK = 0; this.ink = Math.max(this.ink, 3);
     if (this.dragon.fighting) { const l = this.pieces.named('slab')[3]; this.pieces.make(l); return { ...this.run.map.at('eye'), up: 1 }; }
     if (this.dragon.tamed) return { ...this.run.map.at('start'), up: 1 };
@@ -432,7 +469,7 @@ export class Ink extends Level {
     if (this.safe) for (const b of this.boats) if (uOf(this.safe.x) < b.u) { b.u = b.from; b.on = 0; }
     return this.safe ? { ...this.safe, up: 1 } : null;
   }
-  override mood(): Partial<Mood> { return { colour: this.dragon.phase > 0 ? this.dragon.tint : this.shareK * 1.3 }; }
+  override mood(): Partial<Mood> { if (this.deep) return CALM; return { colour: this.dragon.phase > 0 ? this.dragon.tint : this.shareK * 1.3 }; }
   override get boss(): RiftBoss | null { return this.dragon.phase > 0 || this.dragon.omen > 0 ? this.dragon : null; }
   override pace(): number { return this.dragon.stopped ? 0 : 1; }
 
@@ -448,7 +485,7 @@ export class Ink extends Level {
     for (const [a, b] of [[f.u - f.r, f.u - was + 1], [f.u + was - 1, f.u + f.r]]) this.colour.fill(Math.round(a), Math.round(b), 0, 200, 1);
     // everything that was still a line is real, a few at a time
     let n = 0;
-    for (const l of this.pieces.all) if (!l.real && !l.gone && Math.abs(l.p.u0 - f.u) < f.r) { if (l.p.kind === 'paper') { this.pieces.burn(l, true); continue; } l.p.fade = 0; this.pieces.make(l, true); if (++n > 2) break; }
+    for (const l of this.pieces.all) if (!l.real && !l.gone && Math.abs(l.p.u0 - f.u) < f.r) { if (l.p.kind === 'paper') { this.pieces.burn(l, true); continue; } l.keep = true; this.pieces.make(l, true); if (++n > 2) break; }
     if (f.r > 1700 && !n) this.flow_ = null;
   }
   /** The bank you came from has room on this side too, once the picture has depth. */
@@ -458,7 +495,7 @@ export class Ink extends Level {
 
   dispose(): void {
     this.run.host.root.classList.remove('ink-rift');
-    this.colour.dispose(); this.place.dispose(); this.blots.dispose(); this.carps.dispose(); this.pot.dispose(); this.dragon.dispose();
+    this.colour.dispose(); this.place.dispose(); this.blots.dispose(); this.carps.dispose(); this.pot.dispose(); this.dragon.dispose(); this.deep?.dispose();
     field.blots = null; field.run = null;
   }
 }

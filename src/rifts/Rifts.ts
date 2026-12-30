@@ -272,7 +272,8 @@ export class Rifts {
   /** No digging or building while the run is on, but for some furniture at the
    *  camps (`held`: what would be put into the cell; without it the cell is dug). */
   locked(x?: number, y?: number, z?: number, held?: number): boolean {
-    if (!this.inside || this.run?.home) return false;
+    if (!this.inside) return false;
+    if (this.run?.home) return this.run.view.away || (held !== undefined && this.host.player.size < 1); // (in a flat picture the hands are for walking, and tiny ones build nothing)
     return x === undefined || y === undefined || z === undefined || !this.run?.camps?.may(x, y, z, held);
   }
   /** Colours of the air (Renderer), roll of the head and offset of the eyes. */

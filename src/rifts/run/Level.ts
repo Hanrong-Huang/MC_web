@@ -5,6 +5,7 @@ import type { Msg } from '../../i18n';
 import type { Spot } from '../build';
 import type { Mood } from '../audio';
 import type { Actor } from './Actors';
+import type { Dweller } from '../home/Life';
 import type { RiftBoss } from './Boss';
 import type { Run } from './Run';
 
@@ -48,6 +49,8 @@ export abstract class Level {
   home(): void { /* as the map has it */ }
   /** Then once a frame, in place of update(). */
   dwell(_dt: number): void { /* nothing moves */ }
+  /** Who still lives in the dark places of it then (home/Life.ts). */
+  dwellers(): Dweller[] { return []; }
   /** May camp `i` be taken now? */
   ready(_i: number): boolean { return true; }
   beaten(_a: Actor): void { /* a creature was beaten */ }

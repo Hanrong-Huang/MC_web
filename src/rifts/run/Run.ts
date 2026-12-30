@@ -17,6 +17,8 @@ import type { PlayerRules } from '../gravity';
 import type { Hard, Rifts, RiftHost, RiftSave } from '../Rifts';
 import { Camps } from '../home/Camps';
 import { Home } from '../home/Home';
+import { Life } from '../home/Life';
+import { Paw } from '../home/Paw';
 import { Actor, Actors } from './Actors';
 import { Combat } from './Combat';
 import { Body } from './Body';
@@ -57,6 +59,9 @@ export class Run implements PlayerRules {
   readonly home: boolean;
   /** (then) its two gates, its panel and where you wake up */
   readonly place: Home | null = null;
+  /** (and) who lives there, and the door for a pet */
+  readonly life: Life | null = null;
+  readonly paw: Paw | null = null;
   /** what the player put down at the camps of a run */
   readonly camps: Camps | null = null;
   /** what makes another go harder */
@@ -85,7 +90,7 @@ export class Run implements PlayerRules {
     this.ui = new RiftUI(this);
     this.level = make(this);
     this.part = Math.min(this.part, this.level.parts.length - 1);
-    if (this.home) this.place = new Home(this); else this.camps = new Camps(this);
+    if (this.home) { this.place = new Home(this); this.life = new Life(this, this.level.dwellers()); this.paw = new Paw(this); } else this.camps = new Camps(this);
   }
 
   camp(): Spot { return this.map.at(this.level.parts[this.part].camp); }
@@ -100,6 +105,7 @@ export class Run implements PlayerRules {
       const w = at ?? this.map.at('start');
       this.stand(w, w === at ? at.up ?? 1 : 1);
       this.level.home();
+      this.level.cues.push(this.paw!.cue());
       this.audio.enter();
       this.ui.title(m(RIFT_NAMES[this.id]), m('It is yours now. Build where you like.'));
       this.sfx('title', { vol: 0.6 });
@@ -156,7 +162,7 @@ export class Run implements PlayerRules {
   /** Fell out of the place: back to the last safe spot for a heart, or, with no
    *  such spot or no heart to spare, to the camp. */
   private lost(): void {
-    const at = this.home ? null : this.level.rescue();
+    const at = this.level.rescue();
     if (!at || this.retrying) { this.fell(); return; }
     this.back(at, 2);
   }
@@ -165,7 +171,7 @@ export class Run implements PlayerRules {
     const p = this.player;
     if (this.retrying) return;
     this.retrying = true;
-    this.save.falls++;
+    if (!this.home) this.save.falls++;
     this.sfx('retry');
     p.untouchable = true;
     void this.host.cover(0.2).then(() => {
@@ -202,13 +208,14 @@ export class Run implements PlayerRules {
   // --- the player's part --------------------------------------------------------------------
 
   swing(): boolean {
-    if (this.home) return false;
+    // (at home the hand digs and builds, unless somebody is after you or the picture is flat)
+    if (this.home) { if (!this.view.away && !this.life!.near) return false; this.combat.press(); return true; }
     if (this.seal.press()) return true;
     this.combat.press();
     return true;
   }
   /** A finger on the world hits, rather than uses what is in the hand. */
-  fights(): boolean { return !this.home && (this.view.away || this.seal.state !== 'none' || this.combat.near(5)); }
+  fights(): boolean { return this.home ? this.view.away || this.combat.near(5) : (this.view.away || this.seal.state !== 'none' || this.combat.near(5)); }
   turn(dx: number, dy: number): boolean { return this.view.turn(dx, dy); }
   steer(fwd: number, strafe: number): ReturnType<View['steer']> { return this.view.steer(fwd, strafe); }
   aim(): ReturnType<View['aim']> { return this.view.aim(); }
@@ -226,7 +233,7 @@ export class Run implements PlayerRules {
   beaten(a: Actor): void {
     this.flip.refill();
     this.sfx('beaten', { x: a.pos.x, y: a.my, z: a.pos.z });
-    this.level.beaten(a);
+    if (this.life) this.life.beaten(a); else this.level.beaten(a);
   }
 
   /** A blow to the player from somewhere. Returns whether it hurt. */
@@ -279,18 +286,22 @@ export class Run implements PlayerRules {
       { x: p.pos.x, y: p.pos.y + p.eyeHeight(), z: p.pos.z, yaw: p.yaw });
   }
 
-  /** A frame in a place of your own: no creatures, no score, the quiet music. */
+  /** A frame in a place of your own: no score, the quiet music, and creatures only where it is dark. */
   private dwell(dt: number, playing: boolean): void {
     const p = this.player, [lo, hi] = this.level.bounds();
     this.t += dt;
     this.level.dwell(dt);
-    if (!p.dead && !p.flying && (p.up > 0 ? p.pos.y < lo : p.pos.y > hi)) this.fell();
+    this.life!.update(dt);
+    this.paw!.update(dt);
+    this.view.update(dt);
+    this.body.update(dt);
+    if (!p.dead && !p.flying && (p.up > 0 ? p.pos.y < lo : p.pos.y > hi)) this.lost();
     // (upside down the body goes by this rift's rules; on your feet by the usual ones, wings and all)
-    p.rules = p.up < 0 ? this : null;
-    if (p.up < 0) p.gliding = false;
+    p.rules = p.up < 0 || this.view.away || this.life!.near ? this : null;
+    if (p.up < 0 || this.view.away) p.gliding = false;
     this.place!.update(dt, playing && !p.dead);
     this.ui.update(dt, playing);
-    this.audio.update(dt, { part: 0, foes: 0, heat: 0, boss: null, up: p.up, hp: p.hp / 20, ...this.level.mood(), camp: true },
+    this.audio.update(dt, { part: 0, foes: 0, heat: this.life!.near ? 0.25 : 0, boss: null, up: p.up, hp: p.hp / 20, ...this.level.mood(), camp: true },
       { x: p.pos.x, y: p.pos.y + p.eyeHeight(), z: p.pos.z, yaw: p.yaw });
   }
 
@@ -363,6 +374,7 @@ export class Run implements PlayerRules {
     this.actors.clear();
     this.level.dispose();
     this.place?.dispose();
+    this.paw?.dispose();
     this.camps?.dispose();
     this.ui.dispose();
     this.view.shot = null;

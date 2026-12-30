@@ -3,7 +3,7 @@
 
 import type { Def } from '../../engine/Blocks';
 import type { BlockReg } from '../../engine/nether/blocks';
-import { K } from './ids';
+import { K, washed } from './ids';
 
 export function defineInk(r: BlockReg & { climb: Set<number> }): void {
   const add = (id: number, name: string, label: string, hardness: number, sound: Def['sound'], extra: Partial<Def> = {}, caps?: string): void => {
@@ -29,6 +29,10 @@ export function defineInk(r: BlockReg & { climb: Set<number> }): void {
   add(K.BAMBOO, 'bamboo', 'Scroll Bamboo', 0.8, 'wood', axe, 'bamboo_top');
   add(K.PINE, 'pine', 'Painted Pine', 0.3, 'grass', { opaque: false });
   add(K.BLOSSOM, 'blossom', 'Painted Blossom', 0.3, 'grass', { opaque: false });
+  add(K.PLASTER, 'plaster', 'Scroll Plaster', 0.8, 'stone', pick);
+  // painted (tiles.ts lays the colours over the plain pictures)
+  const names = [['Azurite Plaster', 'Azurite Stone', 'Azurite Timber', 'Azurite Tiles', 'Azurite Earth'], ['Malachite Plaster', 'Malachite Stone', 'Malachite Timber', 'Malachite Roof Tiles', 'Malachite Earth'], ['Ochre Plaster', 'Ochre Stone', 'Ochre Timber', 'Ochre Tiles', 'Ochre Earth'], ['Cinnabar Plaster', 'Cinnabar Stone', 'Cinnabar Timber', 'Cinnabar Tiles', 'Cinnabar Earth'], ['Gamboge Plaster', 'Gamboge Stone', 'Gamboge Timber', 'Gamboge Tiles', 'Gamboge Earth']];
+  names.forEach((l, c) => l.forEach((label, s) => add(washed(s, c), `wash_${s}_${c}`, label, [0.8, 1.4, 1.2, 1.4, 0.6][s], (['stone', 'stone', 'wood', 'stone', 'grass'] as const)[s], s === 2 ? axe : s === 4 ? { tool: 'shovel', faces: { top: `ink_wash_4_${c}`, bottom: 'ink_rock', sides: `ink_wash_5_${c}` } } : pick)));
   r.cross.add(K.VINE); r.climb.add(K.VINE);
   r.lights.set(K.LANTERN, 14);
 }

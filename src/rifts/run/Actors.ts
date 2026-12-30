@@ -238,6 +238,9 @@ export class Actors {
   /** It went over the edge and is gone: as good as beaten. */
   lost(a: Actor): void { if (!a.dead) this.beat(a); }
 
+  /** Let go of one that nobody sees any more. */
+  away(a: Actor): void { const i = this.list.indexOf(a); if (i < 0) return; this.list.splice(i, 1); this.run.scene.remove(a.group); a.dispose(); }
+
   update(dt: number): void {
     const run = this.run, l = this.list;
     for (let i = 0; i < l.length; i++) l[i].update(run, dt);
