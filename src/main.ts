@@ -2379,6 +2379,7 @@ export class Game {
   private async applyPack(files: File[]): Promise<void> {
     const n = await this.atlas.loadResourcePack(files);
     if (n > 0) {
+      this.meshes.tilesChanged();
       // held item + hotbar use cached canvases; force a rebuild
       const held = this.player.heldId();
       const mob = this.player.heldMob();

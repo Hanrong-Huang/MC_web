@@ -1719,6 +1719,9 @@ const ICON_BOXES: Record<string, number[]> = {
 
 export interface UVRect { u0: number; v0: number; u1: number; v1: number }
 
+/** texels fainter than this are holes, in the world and in its shadows */
+export const ALPHA_TEST = 0.35;
+
 export class Atlas {
   canvas: HTMLCanvasElement;
   private ctx: Ctx;
@@ -1730,6 +1733,9 @@ export class Atlas {
   private iconCache = new Map<number, HTMLCanvasElement>();
   /** bumped whenever textures change so UI can refresh icons */
   generation = 0;
+  /** the tiles without a single hole, read off their pixels: their faces are
+   *  drawn by a shader without the alpha test (see Mesher, Renderer) */
+  readonly opaque = { cols: COLS, rows: ROWS, tiles: new Uint8Array(COLS * ROWS) };
 
   constructor() {
     [this.canvas, this.ctx] = makeCanvas(COLS * TILE, ROWS * TILE);
@@ -1793,14 +1799,16 @@ export class Atlas {
     const coverage = new Float32Array(tilesX * tilesY).fill(-1);
     for (let ty = 0; ty < tilesY; ty++) {
       for (let tx = 0; tx < tilesX; tx++) {
-        let on = 0, partial = 0;
+        let on = 0, partial = 0, holes = 0;
         for (let y = 0; y < TILE; y++) {
           for (let x = 0; x < TILE; x++) {
             const a = base[((ty * TILE + y) * W + tx * TILE + x) * 4 + 3];
             if (a >= 128) on++;
+            if (a < ALPHA_TEST * 255) holes++;
             if (a > 8 && a < 247) partial++;
           }
         }
+        this.opaque.tiles[ty * tilesX + tx] = holes === 0 ? 1 : 0;
         if (partial === 0 && on > 0 && on < TILE * TILE) coverage[ty * tilesX + tx] = on / (TILE * TILE);
       }
     }

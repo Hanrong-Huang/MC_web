@@ -4,7 +4,7 @@
 // TerrainShader, WaterShader, SunShadow, LitPatch (creatures), Post.
 
 import * as THREE from 'three';
-import { Atlas, extrudeSpriteGeometry, shapedItemGeometry, hasShapedItemModel, BLOCK_SPRITE_ICONS } from './Textures';
+import { ALPHA_TEST, Atlas, extrudeSpriteGeometry, shapedItemGeometry, hasShapedItemModel, BLOCK_SPRITE_ICONS } from './Textures';
 import type { ChunkMeshData, GeoArrays } from './Mesher';
 import { ChunkCuller, type SectionRange } from './ChunkCuller';
 import { B, def, hasDef, spriteNameFor, I, CROSS_BLOCKS, TRAPDOOR_IDS } from './Blocks';
@@ -52,6 +52,7 @@ export function geometryFromArrays(a: GeoArrays): THREE.BufferGeometry {
   g.setAttribute('uv', gpuOnly(a.uvs, 2));
   g.setIndex(gpuOnly(a.indices, 1));
   g.userData.starts = a.starts ?? null;
+  g.userData.cutStarts = a.cutStarts ?? null;
   // the mesher reports the vertical extent, so the culling volume is tight
   // without a per-vertex computeBoundingSphere pass on the main thread
   const y0 = a.minY ?? -1, y1 = a.maxY ?? 161;
@@ -110,6 +111,9 @@ export class Renderer {
   private overlayScene = new THREE.Scene();
   private overlayCamera: THREE.PerspectiveCamera;
 
+  /** blocks without holes: never discards a pixel (much cheaper on phones) */
+  private opaqueMat: THREE.ShaderMaterial;
+  /** blocks with holes (leaves, plants, glass), and any chunk still easing in */
   solidMat: THREE.ShaderMaterial;
   waterMat: THREE.ShaderMaterial;
 
@@ -271,7 +275,9 @@ export class Renderer {
     this.scene.background = null;
 
     this.three.info.autoReset = false; // counted per frame, across all passes
+    this.opaqueMat = this.makeChunkMaterial();
     this.solidMat = this.makeChunkMaterial();
+    this.solidMat.uniforms = this.opaqueMat.uniforms;
     this.waterMat = this.makeWaterMaterial();
     this.waterMat.side = THREE.FrontSide;
     this.waterBackMat = this.waterMat.clone();
@@ -330,7 +336,7 @@ export class Renderer {
       g.setAttribute('alight', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0], 2));
       g.setAttribute('atint', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0], 2));
-      const warm = [new THREE.Mesh(g, this.solidMat), new THREE.Mesh(g, this.waterBackMat), new THREE.Mesh(g, this.waterMat)];
+      const warm = [new THREE.Mesh(g, this.opaqueMat), new THREE.Mesh(g, this.solidMat), new THREE.Mesh(g, this.waterBackMat), new THREE.Mesh(g, this.waterMat)];
       for (const m of warm) m.frustumCulled = false;
       this.scene.add(...warm);
       this.render('air');
@@ -380,11 +386,12 @@ export class Renderer {
     this.shadowLevel = shadows;
     this.postOn = post;
     if (post) this.post ??= new Post(this.three); else this.post?.release();
-    if (this.shadows.setLevel(shadows)) for (const [key, list] of this.chunkMeshes) this.castChunk(key, list[0]?.material === this.solidMat ? list[0] : undefined);
+    if (this.shadows.setLevel(shadows)) for (const [key, list] of this.chunkMeshes) this.castChunk(key, list[0]);
     const defs: Record<string, string> = {};
     if (shadows) defs.SHADOWS = String(shadows);
     if (post) defs.POST = '';
-    for (const m of [this.solidMat, this.waterMat]) { m.defines = { ...defs }; m.needsUpdate = true; }
+    for (const m of [this.opaqueMat, this.solidMat, this.waterMat]) { m.defines = { ...defs }; m.needsUpdate = true; }
+    this.opaqueMat.defines.NO_HOLES = '';
     setLitDefines(shadows, post);
     this.scene.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
@@ -459,7 +466,7 @@ export class Renderer {
       uniforms: {
         ...this.env,
         map: { value: this.atlas.texture },
-        uAlphaTest: { value: 0.35 },
+        uAlphaTest: { value: ALPHA_TEST },
         uFade: { value: 1 },
       },
       vertexShader: CHUNK_VERT,
@@ -531,17 +538,25 @@ export class Renderer {
     const fadeStart = this.chunkMeshes.get(key)?.[0]?.userData.fadeStart as number | undefined;
     this.removeMeshes(key);
     const list: THREE.Mesh[] = [];
-    if (geo.solid) list.push(this.makeChunkMesh(geo.solid, this.solidMat, cx, cz, isNew));
-    this.castChunk(key, geo.solid ? list[0] : undefined);
+    if (geo.solid) {
+      const { starts, cutStarts } = geo.solid.userData;
+      if (starts[0] > 0) {
+        const m = this.makeChunkMesh(geo.solid, this.opaqueMat, starts, cx, cz, isNew);
+        m.renderOrder = -1; // before all else, so it hides what it can
+        list.push(m);
+      }
+      if (cutStarts[0] > starts[0]) list.push(this.makeChunkMesh(geo.solid, this.solidMat, cutStarts, cx, cz, isNew));
+      this.castChunk(key, list[0]);
+    }
     if (geo.water) {
       for (const mat of [this.waterBackMat, this.waterMat]) {
-        const m = this.makeChunkMesh(geo.water, mat, cx, cz, isNew);
+        const m = this.makeChunkMesh(geo.water, mat, geo.water.userData.starts, cx, cz, isNew);
         m.renderOrder = 1;
         list.push(m);
       }
     }
     if (fadeStart !== undefined && performance.now() - fadeStart < Renderer.FADE_TIME * 1000) {
-      for (const m of list) { m.userData.fadeStart = fadeStart; this.fading.add(m); }
+      for (const m of list) { m.userData.fadeStart = fadeStart; this.fading.add(m); this.dither(m, true); }
       this.updateChunkFades(0);
     }
     this.chunkMeshes.set(key, list);
@@ -551,10 +566,23 @@ export class Renderer {
 
   /** Let a chunk throw shadows (no-op while they are off). */
   private castChunk(key: string, m: THREE.Mesh | undefined): void {
-    if (this.shadowLevel && m) this.shadows.setChunk(key, m.position.x / 16, m.position.z / 16, m.geometry);
+    if (this.shadowLevel && m?.geometry.userData.cutStarts) this.shadows.setChunk(key, m.position.x / 16, m.position.z / 16, m.geometry);
   }
 
-  private makeChunkMesh(geo: THREE.BufferGeometry, mat: THREE.ShaderMaterial, cx: number, cz: number, fade: boolean): THREE.Mesh {
+  /** Opaque blocks need the shader with holes in it while they ease in. */
+  private dither(m: THREE.Mesh, on: boolean): void {
+    if (on && m.material === this.opaqueMat) { m.material = this.solidMat; m.userData.opaque = true; }
+    else if (!on && m.userData.opaque) m.material = this.opaqueMat;
+  }
+
+  /** The tiles changed under the meshes: treat every block as if it had holes
+   *  until its chunk is meshed again. */
+  distrustTiles(): void {
+    for (const list of this.chunkMeshes.values()) for (const m of list) { this.dither(m, true); m.userData.opaque = false; }
+    this.shadows.distrustTiles();
+  }
+
+  private makeChunkMesh(geo: THREE.BufferGeometry, mat: THREE.ShaderMaterial, starts: Uint32Array | null, cx: number, cz: number, fade: boolean): THREE.Mesh {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(cx * 16, 0, cz * 16);
     m.matrixAutoUpdate = false;
@@ -563,12 +591,12 @@ export class Renderer {
     // (only a chunk that eases in has one: a second edit soon after the first
     // must not make the ground see-through again)
     if (fade) m.userData.fadeStart = performance.now();
-    m.userData.range = { starts: geo.userData.starts, from: 0, count: Infinity } satisfies SectionRange;
+    m.userData.range = { starts, from: 0, count: Infinity } satisfies SectionRange;
     m.userData.culler = this.culler;
     m.onBeforeRender = chunkBeforeRender;
     m.onBeforeShadow = chunkBeforeShadow;
     this.scene.add(m);
-    if (fade) this.fading.add(m);
+    if (fade) { this.fading.add(m); this.dither(m, true); }
     return m;
   }
 
@@ -580,7 +608,7 @@ export class Renderer {
     for (const m of this.fading) {
       const f = Math.min(1, (now - (m.userData.fadeStart as number)) / (Renderer.FADE_TIME * 1000));
       m.userData.fade = f;
-      if (f >= 1) this.fading.delete(m);
+      if (f >= 1) { this.fading.delete(m); this.dither(m, false); }
     }
   }
 
@@ -1300,16 +1328,22 @@ function chunkBeforeRender(this: THREE.Mesh, _r: THREE.WebGLRenderer, _s: THREE.
   geometry: THREE.BufferGeometry, material: THREE.Material): void {
   const mat = material as THREE.ShaderMaterial;
   const f = this.userData.fade as number;
-  // (kept per material: the two water sides share their uniforms)
+  // (kept per material: they share their uniforms)
   if (mat.userData.fade !== f) { mat.userData.fade = f; mat.uniformsNeedUpdate = true; }
   if (mat.uniforms.uFade) mat.uniforms.uFade.value = f;
   const r = this.userData.range as SectionRange;
-  const own = (this.userData.culler as ChunkCuller).camera === camera;
-  geometry.drawRange.start = own ? r.from : 0;
-  geometry.drawRange.count = own ? r.count : Infinity;
+  if ((this.userData.culler as ChunkCuller).camera !== camera) { wholePart(this, geometry); return; }
+  geometry.drawRange.start = r.from;
+  geometry.drawRange.count = r.count;
 }
 function chunkBeforeShadow(this: THREE.Mesh, _r: THREE.WebGLRenderer, _o: THREE.Object3D, _c: THREE.Camera, _l: THREE.Camera,
   geometry: THREE.BufferGeometry): void {
-  geometry.drawRange.start = 0;
-  geometry.drawRange.count = Infinity;
+  wholePart(this, geometry);
+}
+/** All sections of this mesh's share of the geometry. */
+function wholePart(m: THREE.Mesh, geometry: THREE.BufferGeometry): void {
+  const { starts } = m.userData.range as SectionRange;
+  const a = starts ? starts[0] : 0, b = starts ? starts[starts.length - 1] : Infinity;
+  geometry.drawRange.start = Math.min(a, b);
+  geometry.drawRange.count = Math.abs(b - a);
 }

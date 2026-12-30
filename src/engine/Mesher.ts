@@ -47,16 +47,22 @@ export interface MeshWorld {
   redstonePower: ReadMap<number>;
   generator: { grassTint(wx: number, wz: number, out: { r: number; g: number; b: number }): void };
 }
-export interface MeshAtlas { rect(name: string): UVRect; }
+export interface MeshAtlas { rect(name: string): UVRect; opaque?: TileOpacity }
+/** Which atlas tiles have no see-through texel (1), by grid cell. */
+export interface TileOpacity { cols: number; rows: number; tiles: Uint8Array }
 
-/** Raw geometry arrays for one material (solid or water) — transferable to/from a worker. */
+/** Raw geometry arrays (solid or water) — transferable to/from a worker. */
 export interface GeoArrays {
   positions: Float32Array; lights: Float32Array; tints: Float32Array;
   uvs: Float32Array; indices: Uint32Array | Uint16Array;
   /** vertical extent of the vertices, for a tight culling volume */
   minY?: number; maxY?: number;
-  /** index offset where each 16-high section starts (+ the end), see ChunkCuller */
+  /** index offset where each 16-high section starts (+ the end), see ChunkCuller.
+   *  Solid geometry holds its opaque quads first, then those with holes, each
+   *  from the top section down, so there the offsets fall. */
   starts?: Uint32Array;
+  /** the same for the quads with holes in them (only solid geometry has these) */
+  cutStarts?: Uint32Array;
 }
 export interface ChunkMeshData {
   solid: GeoArrays | null; water: GeoArrays | null;
@@ -190,6 +196,11 @@ const GEO_POOLS: Pool[] = [0, 1].map(() => ({
   uv: new Float32Array(2 * 8192), idx: new Uint32Array(12288),
 }));
 
+// buildSolid's notes per quad: is it opaque, and its new place
+let QUAD_OPAQUE = new Uint8Array(4096);
+let QUAD_TO = new Uint32Array(4096);
+const NONE = 0xffffffff;
+
 export class GeoBuilder {
   private p: Pool;
   vertCount = 0;
@@ -266,9 +277,61 @@ export class GeoBuilder {
     }
   }
 
-  build(faces = false): GeoArrays | null {
+  /** The solid geometry, its opaque quads apart from those with holes. */
+  buildSolid(opaque?: TileOpacity): GeoArrays | null {
     if (this.vertCount === 0) return null;
-    if (faces) this.markFaces();
+    this.markFaces();
+    this.startSection(SECTIONS);
+    const { pos, lit, tint, uv, idx } = this.p, n = this.vertCount, ni = this.idxCount;
+    // every quad has four vertices of its own, one after the other: its tile
+    // (looked up at its middle) says whether it can have holes
+    const quads = n >> 2;
+    if (QUAD_TO.length < quads) { QUAD_TO = new Uint32Array(quads * 2); QUAD_OPAQUE = new Uint8Array(quads * 2); }
+    let vo = 0;
+    if (opaque) {
+      const { cols, rows, tiles } = opaque, ku = cols / 2, kv = rows / 2;
+      for (let q = 0, i = 0; q < quads; q++, i += 8) {
+        const o = tiles[((uv[i + 1] + uv[i + 5]) * kv | 0) * cols + ((uv[i] + uv[i + 4]) * ku | 0)];
+        QUAD_OPAQUE[q] = o; vo += o;
+      }
+    } else QUAD_OPAQUE.fill(0, 0, quads);
+    let io = 0;
+    for (let i = 0; i < ni; i += 6) io += QUAD_OPAQUE[idx[i] >> 2];
+    io *= 6;
+    // 16-bit indices whenever they fit: half the index upload for most chunks
+    const indices = n <= 65535 ? new Uint16Array(ni) : new Uint32Array(ni);
+    const starts = new Uint32Array(SECTIONS + 1), cutStarts = new Uint32Array(SECTIONS + 1);
+    QUAD_TO.fill(NONE, 0, quads);
+    let a = 0, c = io, va = 0, vc = vo;
+    starts[SECTIONS] = 0; cutStarts[SECTIONS] = io;
+    // top section first: from above ground the surface then hides the caves
+    for (let s = SECTIONS - 1; s >= 0; s--) {
+      for (let i = this.starts[s], end = this.starts[s + 1]; i < end; i += 6) {
+        const q = idx[i] >> 2, o = QUAD_OPAQUE[q];
+        let to = QUAD_TO[q];
+        if (to === NONE) QUAD_TO[q] = to = o ? va++ : vc++;
+        const d = (to - q) * 4, k = o ? a : c;
+        indices[k] = idx[i] + d; indices[k + 1] = idx[i + 1] + d; indices[k + 2] = idx[i + 2] + d;
+        indices[k + 3] = idx[i + 3] + d; indices[k + 4] = idx[i + 4] + d; indices[k + 5] = idx[i + 5] + d;
+        if (o) a += 6; else c += 6;
+      }
+      starts[s] = a; cutStarts[s] = c;
+    }
+    const positions = new Float32Array(n * 3), lights = new Float32Array(n * 2), tints = new Float32Array(n * 3), uvs = new Float32Array(n * 2);
+    let minY = Infinity, maxY = -Infinity;
+    for (let q = 0; q < quads; q++) {
+      const to = QUAD_TO[q];
+      let f = q * 12, t = to * 12;
+      for (let i = 0; i < 12; i++) { positions[t + i] = pos[f + i]; tints[t + i] = tint[f + i]; }
+      for (let i = 1; i < 12; i += 3) { const y = pos[f + i]; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+      f = q * 8; t = to * 8;
+      for (let i = 0; i < 8; i++) { lights[t + i] = lit[f + i]; uvs[t + i] = uv[f + i]; }
+    }
+    return { minY, maxY, starts, cutStarts, positions, lights, tints, uvs, indices };
+  }
+
+  build(): GeoArrays | null {
+    if (this.vertCount === 0) return null;
     const p = this.p, n = this.vertCount;
     // 16-bit indices whenever they fit: half the index upload for most chunks
     const indices = n <= 65535 ? new Uint16Array(p.idx.subarray(0, this.idxCount)) : p.idx.slice(0, this.idxCount);
@@ -831,7 +894,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
   }
 
   if (emitFrom >= 0) solid.markEmit(emitFrom);
-  return { solid: solid.build(true), water: water.build(), graph: sectionGraph(chunk.data) };
+  return { solid: solid.buildSolid(atlas.opaque), water: water.build(), graph: sectionGraph(chunk.data) };
 }
 
 /** Crossed billboards for plants (flowers, grass, sugar cane). Both windings

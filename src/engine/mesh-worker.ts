@@ -4,7 +4,7 @@
 // transfers the raw geometry arrays back.
 
 import { buildChunkGeometry } from './Mesher';
-import type { MeshWorld, MeshChunk, MeshDoor, MeshRedstone, GeoArrays } from './Mesher';
+import type { MeshWorld, MeshChunk, MeshDoor, MeshRedstone, GeoArrays, TileOpacity } from './Mesher';
 import { B, DOOR_LOWERS, DOOR_UPPERS } from './Blocks';
 import { CX, CY, chunkKey } from './Chunk';
 
@@ -33,7 +33,7 @@ export interface MeshJob {
 
 type Rects = Record<string, { u0: number; v0: number; u1: number; v1: number }>;
 let RECTS: Rects = {};
-const atlasShim = { rect: (name: string) => RECTS[name] };
+const atlasShim: { rect(name: string): Rects[string]; opaque?: TileOpacity } = { rect: (name) => RECTS[name] };
 
 const CACHE = new Map<string, { ver: number; data: Uint16Array; heightmap: Uint8Array; torches: Set<number>; glowers: Set<number> }>();
 /** Fill a snapshot's block data from the cache (or cache what it brought);
@@ -114,7 +114,9 @@ const ctx = self as unknown as {
 
 ctx.onmessage = (e: MessageEvent) => {
   const msg = e.data;
-  if (msg.type === 'init') { RECTS = msg.rects as Rects; return; }
+  if (msg.type === 'init') { RECTS = msg.rects as Rects; atlasShim.opaque = msg.opaque as TileOpacity; return; }
+  // (a resource pack brought new tiles)
+  if (msg.type === 'opaque') { atlasShim.opaque = msg.opaque as TileOpacity; return; }
   if (msg.type === 'drop') { CACHE.delete(msg.key as string); return; }
   if (msg.type !== 'job') return;
   const job: MeshJob = msg.job;

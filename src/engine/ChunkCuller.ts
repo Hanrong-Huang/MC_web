@@ -1,6 +1,7 @@
-// Which chunk geometry is worth drawing. A chunk is one mesh, its triangles in
-// order of height, so any band of its 16-high sections is one index range and
-// culling below a chunk's surface costs no extra draw calls.
+// Which chunk geometry is worth drawing. A chunk's triangles lie in order of
+// height, so any band of its 16-high sections is one index range and culling
+// below a chunk's surface costs no extra draw calls. (Its opaque part and the
+// part with holes are two such runs in the same buffers.)
 //
 // Occlusion: a line of sight only ever runs one way along each axis, so per
 // octant around the camera the sections are visited outwards, and one is seen
@@ -126,8 +127,10 @@ export class ChunkCuller {
       const r = m.userData.range as SectionRange;
       if (!r.starts) { r.from = 0; r.count = Infinity; continue; }
       if (e.hi < e.lo) { r.from = 0; r.count = 0; continue; }
-      r.from = r.starts[e.lo];
-      r.count = r.starts[e.hi + 1] - r.from;
+      // (solid geometry runs from the top down, water from the bottom up)
+      const a = r.starts[e.lo], b = r.starts[e.hi + 1];
+      r.from = Math.min(a, b);
+      r.count = Math.abs(b - a);
     }
   }
 
