@@ -6,10 +6,12 @@
 // piece, so a piece never changes timbre halfway through.
 //
 // What is sampled and why: the acoustic instruments whose synth versions
-// sounded thin — piano, harp, flute, cello and the string ensemble. The pads,
-// sub bass, drones, the FM e-piano / bell / celesta / music box, the ocarina
-// (a near-sine anyway) and the tense combat layer stay procedural, as do all
-// SFX and ambience (they're parameter-driven and react to the world).
+// sounded thin — piano, harp, flute, cello and the string ensemble — and the
+// relatives made from the same recordings (see VOICES): felt piano, guzheng,
+// pizzicato, xiao, dizi, fiddle and a slowed-cello pad. The other pads, sub
+// bass, drones, the FM e-piano / bell / celesta / music box, the ocarina (a
+// near-sine anyway) and the tense combat layer stay procedural, as do all SFX
+// and ambience (they're parameter-driven and react to the world).
 //
 // Routing: one voice group (lowpass → panner) per (instrument, destination,
 // pan bucket); each note is a buffer source + an envelope gain feeding it, so
@@ -31,17 +33,45 @@ type State = 'idle' | 'loading' | 'ready' | 'failed';
 
 interface Spec {
   notes: number[];   // MIDI pitches that have a <Note>.mp3
-  gain: number;      // velocity → level, matched by tests/e2e/sample-test.mjs
-  lp: number;        // voice-group lowpass (Hz): a warmer, felt-hammer top end
-  bowed?: boolean;   // sustained: swell in / out, re-bowed past the sample's length
 }
 
 const SPECS: Record<SampledInst, Spec> = {
-  piano: { notes: [24, 30, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 90, 96], gain: 0.5, lp: 5200 },
-  harp: { notes: [38, 45, 52, 55, 59, 62, 65, 69, 72, 76, 79, 83, 86], gain: 0.37, lp: 6000 },
-  flute: { notes: [60, 64, 69, 72, 76, 81, 84, 88], gain: 0.8, lp: 4200, bowed: true },
-  cello: { notes: [36, 40, 43, 47, 50, 53, 57, 60, 64], gain: 0.47, lp: 2600, bowed: true },
-  strings: { notes: [43, 47, 50, 52, 55, 59, 62, 65, 69, 72, 76, 79], gain: 0.15, lp: 2500, bowed: true },
+  piano: { notes: [24, 30, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 90, 96] },
+  harp: { notes: [38, 45, 52, 55, 59, 62, 65, 69, 72, 76, 79, 83, 86] },
+  flute: { notes: [60, 64, 69, 72, 76, 81, 84, 88] },
+  cello: { notes: [36, 40, 43, 47, 50, 53, 57, 60, 64] },
+  strings: { notes: [43, 47, 50, 52, 55, 59, 62, 65, 69, 72, 76, 79] },
+};
+
+/** How an instrument of the score is played from the recordings. Besides the
+ *  five recorded ones there are relatives made from the same files: a sample
+ *  recorded higher and slowed down sounds bigger and darker, one sped up
+ *  smaller and brighter, and the envelope and tone filter do the rest. */
+interface Voicing {
+  from: SampledInst;
+  gain: number;            // velocity → level, matched by tests/e2e/sample-test.mjs
+  lp: number;              // voice-group lowpass (Hz): a warmer top end
+  peak?: [number, number, number]; // resonance: Hz, Q, dB
+  shift?: number;          // choose the recording this many semitones away
+  bowed?: boolean;         // sustained: swell in / out, re-bowed past the sample's length
+  atk?: number;            // fixed attack (s)
+  rel?: number;            // fixed release (s)
+  ring?: number;           // plucked: seconds it rings past the written length (negative = damped)
+  vib?: number;            // cents of late vibrato (a finger on the string)
+}
+const VOICES: Partial<Record<Inst, Voicing>> = {
+  piano: { from: 'piano', gain: 0.5, lp: 5200 },
+  felt: { from: 'piano', gain: 0.56, lp: 1900, atk: 0.006 },                                   // a cloth between hammer and string
+  harp: { from: 'harp', gain: 0.37, lp: 6000 },
+  guzheng: { from: 'harp', gain: 0.32, lp: 8500, peak: [2300, 0.9, 6], shift: -4, vib: 16, ring: 0.6 }, // steel-strung zither
+  pizz: { from: 'harp', gain: 0.62, lp: 1700, peak: [240, 1, 3], shift: 5, ring: -9, rel: 0.16 },    // damped at once
+  flute: { from: 'flute', gain: 0.8, lp: 4200, bowed: true },
+  xiao: { from: 'flute', gain: 0.95, lp: 2300, shift: 7, bowed: true, atk: 0.13, rel: 0.32 },     // end-blown bamboo: dark and breathy
+  dizi: { from: 'flute', gain: 0.56, lp: 6500, peak: [2700, 1.2, 5], shift: -5, bowed: true, atk: 0.035, rel: 0.14 },
+  cello: { from: 'cello', gain: 0.47, lp: 2600, bowed: true },
+  air: { from: 'cello', gain: 0.42, lp: 1100, shift: 9, bowed: true, atk: 2.4, rel: 2.6 },          // slowed cellos: a grainy pad
+  strings: { from: 'strings', gain: 0.15, lp: 2500, bowed: true },
+  fiddle: { from: 'strings', gain: 0.3, lp: 4200, shift: -2, bowed: true, atk: 0.05, rel: 0.16 },
 };
 /** load order: the title theme's piano first */
 export const SAMPLED_ORDER: readonly SampledInst[] = ['piano', 'harp', 'flute', 'cello', 'strings'];
@@ -110,7 +140,7 @@ export class SampleBank {
   /** the instruments that play sampled right now (snapshotted per piece) */
   ready(): Set<Inst> {
     const s = new Set<Inst>();
-    for (const k of SAMPLED_ORDER) if (this.state[k] === 'ready') s.add(k);
+    for (const [i, v] of Object.entries(VOICES) as [Inst, Voicing][]) if (this.state[v.from] === 'ready') s.add(i);
     return s;
   }
   voices(now: number): number {
@@ -121,7 +151,7 @@ export class SampleBank {
     return n;
   }
 
-  private group(k: SampledInst, dest: AudioNode, pan: number): Group {
+  private group(k: Inst, vc: Voicing, dest: AudioNode, pan: number): Group {
     let byDest = this.groups.get(dest);
     if (!byDest) { byDest = new Map(); this.groups.set(dest, byDest); }
     const key = `${k}:${pan}`;
@@ -129,31 +159,54 @@ export class SampleBank {
     if (g) return g;
     const lp = this.ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = SPECS[k].lp;
+    lp.frequency.value = vc.lp;
     lp.Q.value = 0.5;
     const pn = this.ctx.createStereoPanner();
     pn.pan.value = pan;
-    lp.connect(pn).connect(dest);
     g = { input: lp, nodes: [lp, pn] };
+    if (vc.peak) {
+      const pk = this.ctx.createBiquadFilter();
+      pk.type = 'peaking';
+      [pk.frequency.value, pk.Q.value, pk.gain.value] = vc.peak;
+      lp.connect(pk).connect(pn).connect(dest);
+      g.nodes.push(pk);
+    } else lp.connect(pn).connect(dest);
     byDest.set(key, g);
     return g;
   }
 
   /** The loaded sample nearest a pitch (ties go up) and its playback rate. */
-  private pick(k: SampledInst, midi: number): { buf: AudioBuffer; rate: number } {
+  private pick(k: SampledInst, midi: number, shift = 0): { buf: AudioBuffer; rate: number } {
     const b = this.banks[k]!;
+    const want = midi + shift;
     let best = 0;
-    for (let i = 1; i < b.midi.length; i++) if (Math.abs(b.midi[i] - midi) <= Math.abs(b.midi[best] - midi)) best = i;
+    for (let i = 1; i < b.midi.length; i++) if (Math.abs(b.midi[i] - want) <= Math.abs(b.midi[best] - want)) best = i;
     return { buf: b.buf[best], rate: Math.pow(2, (midi - b.midi[best]) / 12) };
   }
 
-  /** One voice: the sample from \`at\`, rising to \`vel\` over \`atk\` (0 =
-   *  struck), held for \`dur\`, then an exponential release. Returns its end. */
-  private voice(buf: AudioBuffer, rate: number, input: AudioNode, at: number, vel: number, atk: number, dur: number, rel: number): number {
+  /** One voice: the sample from `at`, rising to `vel` over `atk` (0 =
+   *  struck), held for `dur`, then an exponential release. Returns its end. */
+  private voice(buf: AudioBuffer, rate: number, input: AudioNode, at: number, vel: number, atk: number, dur: number, rel: number, bend = 0, vib = 0): number {
     const ctx = this.ctx;
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.playbackRate.value = rate;
+    const r = src.playbackRate;
+    r.value = rate;
+    if (bend) {
+      r.setValueAtTime(rate * Math.pow(2, bend / 12), at);
+      r.setValueAtTime(rate * Math.pow(2, bend / 12), at + 0.07);
+      r.linearRampToValueAtTime(rate, at + 0.2);
+    }
+    if (vib && dur > 0.9) {
+      // the left hand rocks the string once the note has settled
+      let t = at + 0.38;
+      r.setValueAtTime(rate, t);
+      for (let i = 0; i < 8 && t < at + dur; i++) {
+        t += 0.095;
+        r.linearRampToValueAtTime(rate * Math.pow(2, ((i % 2 ? -0.6 : 1) * vib * Math.min(1, (i + 1) / 3) * (1 - i / 11)) / 1200), t);
+      }
+      r.linearRampToValueAtTime(rate, t + 0.1);
+    }
     const g = ctx.createGain();
     const p = g.gain;
     if (atk > 0) { p.setValueAtTime(0, at); p.linearRampToValueAtTime(vel, at + atk); } else p.setValueAtTime(vel, at);
@@ -170,24 +223,26 @@ export class SampleBank {
 
   /** Play one scored note. Returns false when the caller should use its synth
    *  voice instead; true when handled (or dropped at the polyphony cap). */
-  play(k: SampledInst, at: number, midi: number, v: number, hold: number, pan: number, dest: AudioNode): boolean {
-    if (this.state[k] !== 'ready') return false;
+  play(k: Inst, at: number, midi: number, v: number, hold: number, pan: number, dest: AudioNode, slide = 0): boolean {
+    const vc = VOICES[k];
+    if (!vc || this.state[vc.from] !== 'ready') return false;
     const now = this.ctx.currentTime;
     if (this.voices(now) >= MAX_VOICES) return true;
-    const spec = SPECS[k];
-    const g = this.group(k, dest, Math.round(clamp(pan, -0.6, 0.6) * 5) / 5);
-    const vel = spec.gain * v * (0.96 + Math.random() * 0.08); // a touch of human unevenness
-    const { buf, rate } = this.pick(k, midi);
-    if (!spec.bowed) {
+    const g = this.group(k, vc, dest, Math.round(clamp(pan, -0.6, 0.6) * 5) / 5);
+    const vel = vc.gain * v * (0.96 + Math.random() * 0.08); // a touch of human unevenness
+    const { buf, rate } = this.pick(vc.from, midi, vc.shift);
+    if (!vc.bowed) {
       // struck/plucked: ring for the hold like a pedalled note, then damp smoothly
-      const ring = k === 'harp' ? hold + 0.9 : hold + 0.25;
-      const rel = k === 'harp' ? 0.7 : clamp(0.25 + hold * 0.06, 0.3, 0.8);
-      this.ends.push(this.voice(buf, rate, g.input, at, vel, 0, ring, rel));
+      const harp = vc.from === 'harp';
+      const ring = vc.ring !== undefined && vc.ring < 0 ? Math.min(hold, 0.12) : hold + (vc.ring ?? (harp ? 0.9 : 0.25));
+      const rel = vc.rel ?? (harp ? 0.7 : clamp(0.25 + hold * 0.06, 0.3, 0.8));
+      this.ends.push(this.voice(buf, rate, g.input, at, vel, vc.atk ?? 0, ring, rel, slide, vc.vib));
     } else {
       // bowed / blown: swell in, hold, fade — re-bow if longer than the sample
       const short = hold < 0.5;
-      const atk = k === 'strings' ? clamp(hold * 0.3, 0.12, 1.1) : k === 'flute' ? 0.05 : short ? 0.02 : 0.1;
-      const rel = k === 'strings' ? clamp(hold * 0.3, 0.15, 1.2) : k === 'flute' ? 0.2 : short ? 0.12 : 0.35;
+      const ens = k === 'strings';
+      const atk = Math.min(hold * 0.6, vc.atk ?? (ens ? clamp(hold * 0.3, 0.12, 1.1) : k === 'flute' ? 0.05 : short ? 0.02 : 0.1));
+      const rel = vc.rel ?? (ens ? clamp(hold * 0.3, 0.15, 1.2) : k === 'flute' ? 0.2 : short ? 0.12 : 0.35);
       const usable = Math.max(1.5, (buf.duration - 1.6) / rate);
       const xf = 0.9;
       let t = at;
@@ -196,7 +251,7 @@ export class SampleBank {
       while (left > 0) {
         const seg = left + rel <= usable ? left : usable - xf;
         // the next bow swells in while this one fades out
-        this.ends.push(this.voice(buf, rate, g.input, t, vel, first ? atk : xf, seg, left === seg ? rel : xf));
+        this.ends.push(this.voice(buf, rate, g.input, t, vel, first ? atk : xf, seg, left === seg ? rel : xf, first ? slide : 0));
         first = false;
         t += seg;
         left -= seg;
