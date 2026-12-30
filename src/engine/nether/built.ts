@@ -5,12 +5,14 @@ import { Chunk } from '../Chunk';
 import { B } from '../Blocks';
 import { hash3 } from '../Noise';
 import { HIGH_Y, LOW_Y, N } from './ids';
+import { drawCities } from './cities';
 import { clear, put, squares } from './grow';
 import { GLASS, type LandGen } from './LandGen';
 
 export function drawBuilt(g: LandGen, c: Chunk): void {
   flatRuins(g, c);
   choirs(g, c);
+  drawCities(g, c);
   if (g.site) clockGround(g, c);
 }
 

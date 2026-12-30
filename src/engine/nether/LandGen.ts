@@ -12,6 +12,7 @@ import { DRY_Y, HIGH_Y, LOW_Y, N, PLACES, type Place } from './ids';
 import type { NetherBiome } from '../NetherGen';
 import { growPlaces } from './grow';
 import { drawBuilt } from './built';
+import { cityNear, type City } from './cities';
 
 /** the names the older systems (music, ambience, map) know these places by */
 const SLOT: readonly NetherBiome[] = ['wastes', 'crimson', 'warped', 'soul_valley', 'basalt'];
@@ -87,6 +88,8 @@ export class LandGen {
   placeAt(wx: number, wz: number): Place { return PLACES[this.indexAt(Math.floor(wx), Math.floor(wz))]; }
   /** The same place under the name the older systems know it by. */
   biomeAt(wx: number, wz: number): NetherBiome { return SLOT[this.indexAt(Math.floor(wx), Math.floor(wz))]; }
+  /** The built place about a spot, if any. */
+  city(wx: number, wz: number): City | null { return cityNear(this, wx, wz); }
   label(wx: number, wz: number): string { return LABELS[this.indexAt(Math.floor(wx), Math.floor(wz))]; }
 
   private weights(x: number, z: number): Float32Array {

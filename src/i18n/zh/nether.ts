@@ -9,6 +9,9 @@ const nether: Record<string, string> = {
   'The lava is about to rise. Get above the shore stones.': '岩浆马上要涨了，快到岸边石头的线上面去。',
   'The wind plays a tune. Step it on the glass.': '风里有段旋律，照着它踩玻璃。',
 
+  'The Sunken Forge. Its lower halls are dry at low tide only.': '沉没的锻炉城。底层只有退潮时才进得去。',
+  'The Rope Market. The traders here take tide glass.': '悬索集市。这里的商人收潮汐玻璃。',
+
   // blocks and things
   'Lava Tide': '岩浆潮', 'Upflow': '逆流岩浆', 'Cinderstone': '烬石', 'Shore Stone': '潮线石', 'Glass Sand': '琉璃沙',
   'Amber Singing Glass': '琥珀色鸣音玻璃', 'Rose Singing Glass': '玫瑰色鸣音玻璃', 'Violet Singing Glass': '紫色鸣音玻璃', 'Blue Singing Glass': '蓝色鸣音玻璃', 'Green Singing Glass': '绿色鸣音玻璃',

@@ -1,9 +1,12 @@
 // What lies in the chests of the tide lands: the tide's own things down on the
-// flats, better ones up high, in the skulls and under the singing glass.
+// flats, better ones up high, in the skulls, the cities and under the singing glass.
 
 import { B, I, registryId } from '../Blocks';
 import type { SlotData } from '../Persistence';
+import type { World } from '../World';
+import { cityNear } from './cities';
 import { HIGH_Y, N } from './ids';
+import type { LandGen } from './LandGen';
 
 type Row = [number | string, number, number, number, Record<string, number>?];
 const FLATS: Row[] = [
@@ -17,9 +20,10 @@ const HIGH: Row[] = [
 ];
 
 /** Roll a chest's things into its slots, the first time it is opened. */
-export function fillTideChest(slots: (SlotData | null)[], y: number): void {
-  const pool = (y <= HIGH_Y - 2 ? FLATS : HIGH).map((r): [number, Row] => [typeof r[0] === 'number' ? r[0] : registryId(r[0], 0), r]).filter(([id]) => id > 0);
-  const total = pool.reduce((s, [, r]) => s + r[3], 0), n = 4 + Math.floor(Math.random() * 3);
+export function fillTideChest(slots: (SlotData | null)[], w: World, x: number, y: number, z: number): void {
+  const rich = !!cityNear(w.generator.nether as LandGen, x, z);
+  const pool = (y <= HIGH_Y - 2 && !rich ? FLATS : HIGH).map((r): [number, Row] => [typeof r[0] === 'number' ? r[0] : registryId(r[0], 0), r]).filter(([id]) => id > 0);
+  const total = pool.reduce((s, [, r]) => s + r[3], 0), n = (rich ? 6 : 4) + Math.floor(Math.random() * 3);
   for (let i = 0; i < n; i++) {
     let q = Math.random() * total, e = pool[0];
     for (const c of pool) { q -= c[1][3]; if (q <= 0) { e = c; break; } }

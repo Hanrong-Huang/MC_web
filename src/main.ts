@@ -1922,7 +1922,7 @@ export class Game {
         st = kind === 'furnace' ? new FurnaceState() : new ChestState();
         // generated chests roll loot on first open, then become normal chests
         if (kind === 'chest' && this.world.getBlock(x, y, z) === B.CHEST_LOOT) {
-          if (this.world.dimension === 'nether' && this.world.tide) fillTideChest((st as ChestState).slots, y);
+          if (this.world.dimension === 'nether' && this.world.tide) fillTideChest((st as ChestState).slots, this.world, x, y, z);
           else if (this.world.dimension === 'nether') fillNetherChest((st as ChestState).slots, this.world.generator.seed, x, y, z);
           else this.rollLoot(st as ChestState);
           this.world.setBlock(x, y, z, B.CHEST);

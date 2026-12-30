@@ -4,6 +4,10 @@
 .tide-sign canvas { width: 26px; height: 26px; image-rendering: pixelated; display: block; }
 .tide-left { font-family: var(--pf); font-size: 16px; color: var(--cream); text-shadow: var(--sh); }
 .tide-left:empty { display: none; }
+/* the name of the place you walked into */
+.tide-place { font-family: var(--pf); font-size: 16px; color: var(--cream); text-shadow: var(--sh); white-space: nowrap; overflow: hidden; max-width: 0; opacity: 0; margin-left: -5px; transition: max-width .5s ease, opacity .5s ease, margin .5s ease; }
+.tide-place.on { max-width: 170px; opacity: 1; margin-left: 0; }
+@media (prefers-reduced-motion: reduce) { .tide-place { transition: none; } }
 .tide-sign.soon .tide-left { color: var(--amber); }
 .tide-sign.alone {
   position: absolute; top: calc(8px + var(--st)); right: calc(8px + var(--sr)); padding: 0 2px;

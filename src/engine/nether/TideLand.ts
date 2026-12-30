@@ -8,7 +8,8 @@ import type { EntityManager } from '../EntityManager';
 import type { Player } from '../Player';
 import type { Renderer } from '../Renderer';
 import type { World } from '../World';
-import { N } from './ids';
+import { CITY_NAMES, cityNear } from './cities';
+import { N, PLACE_NAMES, type Place } from './ids';
 import { Cloak } from './gear';
 import type { LandGen } from './LandGen';
 import { PlaceLife } from './PlaceLife';
@@ -31,10 +32,12 @@ export class TideLand {
   readonly life: PlaceLife;
   private cloak: Cloak;
   private sign: TideSign;
-  /** bits: 1 been here, 2 told about the rising tide, 4 about the tunes */
+  /** bits: 1 been here, 2 told about the rising tide, 4 about the tunes, 8 the forge, 16 the market */
   private seen = 0;
   private signT = 0;
   private called = false;
+  private at = '';
+  private atT = 0;
 
   constructor(private host: LandHost, root: HTMLElement) {
     this.tide = host.world.tide!;
@@ -74,7 +77,18 @@ export class TideLand {
       this.signT = 0.12;
       const clock = player.inventory.count(N.TIDE_CLOCK) > 0;
       this.sign.update(here || clock ? tide : null, clock);
+      if (here) this.where(player.pos.x, player.pos.z); else this.at = '';
     }
+  }
+
+  /** Names the place you walk into, once you are well inside it. */
+  private where(x: number, z: number): void {
+    const g = this.host.world.generator.nether as LandGen, city = cityNear(g, x, z, 4), to = city ? city.kind : g.placeAt(x, z);
+    if (to === this.at) { this.atT = 0; return; }
+    if (this.at && ++this.atT < 12) return;
+    this.at = to; this.atT = 0;
+    this.sign.enter(city ? CITY_NAMES[city.kind] : PLACE_NAMES[to as Place]);
+    if (city) this.tell(city.kind === 'forge' ? 8 : 16, city.kind === 'forge' ? 'The Sunken Forge. Its lower halls are dry at low tide only.' : 'The Rope Market. The traders here take tide glass.');
   }
 
   /** Say something once per world. */

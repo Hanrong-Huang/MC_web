@@ -16,6 +16,7 @@ import { ChestState } from '../Inventory';
 import type { MoveResult } from '../Physics';
 import { particles } from '../gfx/Particles';
 import { DRY_Y, HIGH_Y, LOW_Y, N, type Place } from './ids';
+import { cityNear, type CityKind } from './cities';
 import type { LandGen } from './LandGen';
 import { TIDE_KINDS, TIDE_STATS, type TideKind } from './kinds';
 import { WHALE_SCALE } from './models';
@@ -27,12 +28,13 @@ export const isTideKind = (k: string): boolean => IS.has(k);
 const CAP = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 11 : 16;
 
 /** [kind, weight, fewest, most] by place; `flats` is the sea bed at low tide */
-const TABLE: Record<Place | 'flats', [TideKind, number, number, number][]> = {
+const TABLE: Record<Place | 'flats' | CityKind, [TideKind, number, number, number][]> = {
   glass: [['hornstove', 6, 1, 1], ['lampwick', 3, 1, 2], ['ash_fox', 2, 1, 1]],
   hearth: [['lampwick', 6, 1, 3], ['ash_fox', 3, 1, 1], ['charcoal_trader', 3, 1, 2]],
   glowmoss: [['shellcrab', 4, 1, 1], ['charcoal_trader', 2, 1, 1], ['ash_fox', 2, 1, 1]],
   bone: [['ash_fox', 4, 1, 1], ['hornstove', 3, 1, 1], ['shellcrab', 2, 1, 2], ['forge_guard', 1, 1, 1]],
   upflow: [['shellcrab', 5, 1, 2], ['lampwick', 4, 1, 2], ['forge_guard', 1, 1, 1]],
+  forge: [['forge_guard', 7, 1, 2], ['lampwick', 2, 1, 2]], market: [['charcoal_trader', 1, 1, 2]],
   flats: [['shellcrab', 6, 1, 2], ['forge_guard', 2, 1, 1], ['hornstove', 1, 1, 1]],
 };
 /** What a trader may offer: [asks, how many, gives, how many]. */
@@ -552,7 +554,8 @@ export class TideFolk {
       if (!isSolid(id) || id === N.CRUST || w.getBlock(x, y, z) !== B.AIR || w.getBlock(x, y + 1, z) !== B.AIR || w.getBlock(x, y + 2, z) !== B.AIR) continue;
       if (y < DRY_Y && (t.phase !== 'low' || t.left < 60)) return;
       if (w.anyTorchNear(x, y, z, 7)) return;
-      const list = TABLE[y < DRY_Y ? 'flats' : (w.generator.nether as LandGen).placeAt(x, z)];
+      const g = w.generator.nether as LandGen, city = cityNear(g, x, z);
+      const list = TABLE[city ? city.kind : y < DRY_Y ? 'flats' : g.placeAt(x, z)];
       let q = random() * list.reduce((s, k) => s + k[1], 0), pick = list[0];
       for (const k of list) { q -= k[1]; if (q <= 0) { pick = k; break; } }
       let same = 0; for (const e of this.h.mobList) if (e.kind === pick[0]) same++;

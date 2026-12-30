@@ -1,7 +1,7 @@
 // The tide sign beside the world-info chip: how high the lava stands, which way
 // it is about to go, and the seconds left when that matters.
 
-import { m, putAttr } from '../../i18n';
+import { m, put, putAttr } from '../../i18n';
 import { el } from '../../ui/dom';
 import { TIDE_WARN, type Tide } from './tide';
 import './nether.css';
@@ -13,6 +13,8 @@ export class TideSign {
   private box: HTMLElement;
   private pic: HTMLCanvasElement;
   private text: HTMLElement;
+  private name: HTMLElement;
+  private nameT = 0;
   private key = '';
 
   constructor(private root: HTMLElement) {
@@ -20,14 +22,19 @@ export class TideSign {
     this.pic = el('canvas', 'pix', this.box);
     this.pic.width = W; this.pic.height = H;
     this.text = el('span', 'tide-left', this.box);
+    this.name = el('span', 'tide-place', this.box);
     this.box.setAttribute('role', 'img');
   }
+
+  /** You have come to another place: its name stands beside the sign a while. */
+  enter(name: string): void { put(this.name, name); this.name.classList.add('on'); this.nameT = 34; }
 
   /** `clock`: a tide clock in the pack keeps the count up all the time. */
   update(tide: Tide | null, clock: boolean): void {
     this.box.classList.toggle('hidden', !tide);
     if (!tide) return;
     this.place();
+    if (this.nameT > 0 && --this.nameT === 0) this.name.classList.remove('on');
     const ph = tide.phase, left = Math.ceil(tide.left), soon = ph === 'low' && left <= TIDE_WARN;
     const say = clock || soon || ph === 'rising' || (ph === 'high' && left <= TIDE_WARN) || ph === 'falling';
     const h = Math.round(tide.height * 6), blink = soon || ph === 'rising' ? Math.floor(tide.t * 2) & 1 : 0;
