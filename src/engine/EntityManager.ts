@@ -290,6 +290,8 @@ export class Entity {
   attackCooldown = 0;
   /** seconds it stands stock-still, or goes slowly (src/gear) */
   still = 0; slow = 0;
+  /** it is here for a while only: no save keeps it (src/echoes) */
+  lent = false;
   angryT = 0;        // spiders stay aggressive a while after being hit
   fuseT = 0;         // creeper / tnt
   shootCooldown = 0; // skeleton
@@ -601,7 +603,7 @@ export class EntityManager {
   saveDrops(dim?: Dim): GroundDropSave[] {
     const out: GroundDropSave[] = [];
     for (const e of this.entities) {
-      if (e.kind !== 'drop' || (dim ? e.dropDim !== dim : e.dropDim === RIFT) || e.dead || e.remote || !hasDef(e.itemId) || e.count <= 0) continue;
+      if (e.kind !== 'drop' || (dim ? e.dropDim !== dim : e.dropDim === RIFT) || e.dead || e.lent || e.remote || !hasDef(e.itemId) || e.count <= 0) continue;
       out.push({
         id: e.itemId,
         count: Math.floor(e.count),

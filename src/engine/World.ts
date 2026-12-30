@@ -16,6 +16,7 @@ import { REDSTONE_LUT, redstoneCells } from './RedstoneCells';
 import { N, HIGH_Y } from './nether/ids';
 import { Tide } from './nether/tide';
 import { lidsOf, type EchoPlan } from '../echoes/plan';
+import type { Lent } from '../echoes/midnight';
 
 const TIDE = N.TIDE;
 
@@ -1360,6 +1361,12 @@ export class World {
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) this.markDirty(cx + dx, cz + dz);
   }
 
+  /** Cells of the land that are something else for a while (echoes/midnight.ts):
+   *  a save gets them as they were. */
+  lent: Lent | null = null;
+  /** The facings a save gets. */
+  facingsToSave(dim: Dimension): Map<string, number> { return (dim === 'overworld' ? this.lent?.metas(this.dimData.overworld.bedFacings) : null) ?? this.dimData[dim].bedFacings; }
+
   /** Forget chunks made ahead for a jump that isn't coming. */
   dropSpares(): void { this.spares.clear(); this.spareWant.length = 0; this.spareFlight.clear(); }
 
@@ -1427,7 +1434,7 @@ export class World {
    *  still right. */
   private stash(c: Chunk): boolean {
     if (!c.modified || c.stashed === c.version) return false;
-    this.savedChunks.set(c.key, rleEncode(c.data));
+    this.savedChunks.set(c.key, rleEncode(this.lent?.data(c) ?? c.data));
     c.stashed = c.version;
     return true;
   }

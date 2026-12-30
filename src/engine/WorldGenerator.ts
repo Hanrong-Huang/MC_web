@@ -16,7 +16,7 @@ import { LM_CELL, planLandmark, drawLandmark, type Landmark } from './Landmarks'
 import { generateRift, riftTint } from '../rifts/build';
 import { RIFT, RIFT_NAMES, type RiftId } from '../rifts/ids';
 import { RIFT_LAND, keptClear, keptFrom, riftPlaces } from '../rifts/places';
-import { drawEchoes, lidsOf, type EchoPlan } from '../echoes/plan';
+import { drawDial, drawEchoes, lidsOf, type EchoPlan } from '../echoes/plan';
 import { drawRiftLand, drawRiftNether } from '../rifts/gate/ruins';
 import { NetherGen, type NetherBiome } from './NetherGen';
 import { drawNetherStructures } from './NetherStructures';
@@ -980,6 +980,7 @@ export class WorldGenerator {
       // --- Nether structures (fortresses, bastions, ruined portals, small features) ---
       if (!(this.nether instanceof LandGen)) drawNetherStructures(this, chunk);
       if (this.riftLand) drawRiftNether(this, chunk);
+      if (this.riftLand && this.echo) drawDial(this, chunk, this.echo);
       chunk.computeHeightmap(); // mark ready like the overworld path does at the end
       chunk.scanTorches();
       chunk.ready = true;

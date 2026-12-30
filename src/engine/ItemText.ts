@@ -3,6 +3,7 @@
 import { getLang, m, t, type Msg } from '../i18n';
 import { GOLDEN_ORB, HEART_ORB, PET_BED, RIFT_SHARD } from './pets/items';
 import { TIDE_TIPS } from './nether/blocks';
+import { E } from '../echoes/ids';
 import { allDefs, B, I, CREATIVE_ITEMS, ENCHANTS, ROMAN, def, mobLabel, type Def } from './Blocks';
 
 /** "Sharpness III, Unbreaking II": goes into a text as a list. */
@@ -48,6 +49,12 @@ export const TIPS: Record<number, string> = {
   [I.SEEDS]: 'plant on farmland', [I.BEETROOT_SEEDS]: 'plant on farmland',
   [I.CARROT]: 'eat it, or plant it on farmland', [I.POTATO]: 'eat it, or plant it on farmland',
   ...TIDE_TIPS,
+  [E.TILE_LANTERN]: 'falls near it do no harm', [E.LIVING_PICTURE]: 'dyeing near it uses up no dye', [E.HOUSE_CLOCK]: 'furnaces near it work twice as fast', [E.TIN_CAT]: 'burstpods keep away from it',
+  [E.BLANK_BLOCK]: 'set all five trophies near it for a light of your own',
+  [E.TILE_BOOTS]: 'a high fall hits everything round you and hurts you half as much',
+  [E.STRAW_CLOAK]: 'a hit on you splashes ink and slows what is close',
+  [E.POCKET_WATCH]: '{hold} to stop everything close for 3 seconds',
+  [E.PIN_LANCE]: 'reaches further than a sword',
 };
 
 /** The same for whole groups of items. */

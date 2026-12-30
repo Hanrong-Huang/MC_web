@@ -8,6 +8,7 @@ import { CX, CZ, CY, type Chunk } from '../engine/Chunk';
 import { hash2 } from '../engine/Noise';
 import type { WorldGenerator } from '../engine/WorldGenerator';
 import { CUP_CELL, DX, DZ, ISLE_CELL, RIFT_LAND, cupAt, freeCup, freeIsle, islandAt, riftPlaces, type CupSpot, type GateSpot, type IslandSpot } from '../rifts/places';
+import { dial } from '../rifts/gate/ruins';
 import { drawCup, drawSewing } from './cups';
 import { drawIsle } from './isles';
 import { RUIN_R, drawRuin, type RuinSpot } from './ruins';
@@ -109,7 +110,12 @@ export function firstSpots(gen: WorldGenerator): { i: IslandSpot | null; c: CupS
   return f;
 }
 /** the keys of those two: they lie in no square */
-export const FIRST = { city: 'i*', giant: 'c*' } as const;
+export const FIRST = { city: 'i*', giant: 'c*', /** the Nether gate's dial, whole again */ clock: 'n*' } as const;
+/** The missing piece of the dial over the Clocktower's gate, or none where it isn't due. */
+export const dialPiece = (gen: WorldGenerator, plan: EchoPlan): ReturnType<typeof dial> => (plan.on.clock && !ask(plan).off.has(FIRST.clock) ? dial(riftPlaces(gen).gates.clock, true) : []);
+export function drawDial(gen: WorldGenerator, c: Chunk, plan: EchoPlan): void {
+  for (const [x, y, z, id] of dialPiece(gen, plan)) if (gen.inChunk(c, x, z)) gen.put(c, x, y, z, id);
+}
 
 /** The spot of one square, moved or not, or null where there is none (any more). */
 export function spotIn(gen: WorldGenerator, plan: EchoPlan, kind: EchoKind, gx: number, gz: number): Spot | null {
@@ -180,11 +186,14 @@ export function lidsOf(gen: WorldGenerator, cx: number, cz: number): Uint8Array 
 
 /** Begin a rift's echo. `edited` are the chunks of the main world somebody has
  *  changed: a spot on one of them moves, or is given up. */
-export function begin(gen: WorldGenerator, plan: EchoPlan, id: 'city' | 'ink' | 'clock' | 'giant', edited: Iterable<string>, hold = true): EchoPlan {
+export function begin(gen: WorldGenerator, plan: EchoPlan, id: 'city' | 'ink' | 'clock' | 'giant', edited: Iterable<string>, hold = true, editedNether: ReadonlySet<string> = new Set()): EchoPlan {
   const p: EchoPlan = { on: { ...plan.on, [id]: 1 }, off: plan.off.slice(), at: { ...plan.at } };
   if (plan.on[id]) return plan;
   const kind: EchoKind | null = id === 'city' ? 'i' : id === 'giant' ? 'c' : id === 'clock' ? 'r' : null;
   if (!kind) return p;
+  if (id === 'clock') { // (its first change is in the Nether)
+    if (dial(riftPlaces(gen).gates.clock, true).some(([x, , z]) => editedNether.has(`${Math.floor(x / CX)},${Math.floor(z / CZ)}`))) p.off.push(FIRST.clock); else if (hold) p.hold = FIRST.clock;
+  }
   const set = new Set(edited), c = CELL[kind];
   const free = (x: number, z: number, r: number): boolean => {
     for (let cz = Math.floor((z - r) / CZ); cz <= Math.floor((z + r) / CZ); cz++) for (let cx = Math.floor((x - r) / CX); cx <= Math.floor((x + r) / CX); cx++) if (set.has(`${cx},${cz}`)) return false;
@@ -212,7 +221,7 @@ export function readPlan(v: unknown): EchoPlan {
   const o = v as Partial<EchoPlan> | undefined, p = emptyPlan();
   if (!o || typeof o !== 'object') return p;
   for (const id of ['city', 'ink', 'clock', 'giant'] as const) if (o.on?.[id]) p.on[id] = 1;
-  if (Array.isArray(o.off)) p.off = o.off.filter((k) => typeof k === 'string' && /^[icr](\*|-?\d+,-?\d+)$/.test(k));
+  if (Array.isArray(o.off)) p.off = o.off.filter((k) => typeof k === 'string' && /^[icrn](\*|-?\d+,-?\d+)$/.test(k));
   if (o.at && typeof o.at === 'object') for (const [k, a] of Object.entries(o.at)) if (/^[icr]-?\d+,-?\d+$/.test(k) && Array.isArray(a) && a.length >= 4 && a.every((n) => Number.isInteger(n))) p.at[k] = [a[0], a[1], a[2], a[3]];
   return p; // (what was held back is simply there after a reload)
 }

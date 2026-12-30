@@ -39,6 +39,9 @@ export interface AbilityHost {
   rifts: Rifts;
   playing(): boolean;
   toast(x: string | Msg): void;
+  /** under an island that hangs upside down (src/echoes): how far up it may be, and
+   *  that you may stay; and the brush over something that waits for it */
+  reach?(): number; free?(): boolean; brushed?(): boolean;
 }
 interface Running { id: AbilityId; t: number; total: number }
 
@@ -187,6 +190,7 @@ export class Abilities {
       if (!this.ceiling()) return this.no(m('No ceiling within {n} blocks', { n: UPTO }));
       this.turn();
     } else if (a === 'brush') {
+      if (this.host.brushed?.()) { this.tire('brush', 1.5); this.badge.kick(); return true; }
       if (!this.stroke(i.secs)) return this.no(m('No room to paint here'));
     } else if (a === 'rewind') {
       if (!this.goBack()) return this.no(m('Nothing to go back to yet'));
@@ -281,11 +285,11 @@ export class Abilities {
   }
   /** Something to land on overhead, near enough, with nothing burning before it. */
   private ceiling(): boolean {
-    const { world, player: p } = this.host, y0 = Math.floor(p.pos.y + BOX.h + 0.01);
+    const { world, player: p } = this.host, y0 = Math.floor(p.pos.y + BOX.h + 0.01), upto = Math.max(UPTO, this.host.reach?.() ?? 0);
     if (this.inkOver() !== null) return true;
     for (const [dx, dz] of [[0, 0], [-0.29, -0.29], [0.29, 0.29], [0.29, -0.29], [-0.29, 0.29]]) {
       const x = Math.floor(p.pos.x + dx), z = Math.floor(p.pos.z + dz);
-      for (let y = y0; y <= y0 + UPTO && y < CY - 1; y++) {
+      for (let y = y0; y <= y0 + upto && y < CY - 1; y++) {
         const id = world.getBlock(x, y, z);
         if (id === B.LAVA || id === B.FIRE) return false;
         if (isWet(id)) break;
@@ -418,7 +422,8 @@ export class Abilities {
     for (let i = this.bridges.length - 1; i >= 0; i--) if (!this.bridges[i].update(dt)) this.bridges.splice(i, 1)[0].dispose();
     const on = this.on;
     if (on) {
-      if ((on.t -= dt) <= 0) this.end();
+      if (on.id === 'flip' && this.host.free?.()) on.t = Math.max(on.t, on.total - 0.01); // (as long as you like)
+      else if ((on.t -= dt) <= 0) this.end();
       // slowed: you drift rather than drop
       else if (this.over === 'rewind' && on.id === 'flip' && !p.onGround) p.vel.y = Math.max(p.vel.y, -6);
     }

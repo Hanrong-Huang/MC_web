@@ -67,7 +67,7 @@ export class Gear {
     if (this.inkRest > 0 || !wears(p, E.STRAW_CLOAK) || p.dead) return;
     const run = this.run();
     let n = 0;
-    if (run) { for (const a of run.actors.list) if (!a.dead && Math.hypot(a.pos.x - p.pos.x, a.my - p.pos.y - 0.9, a.pos.z - p.pos.z) < CLOAK.reach + a.kind.box.w / 2) { a.slow = CLOAK.secs; n++; } } else for (const e of this.foes(CLOAK.reach)) { e.slow = CLOAK.secs; n++; }
+    if (run) { for (const a of run.actors.list) if (!a.dead && a.kind.hp < 1000 && Math.hypot(a.pos.x - p.pos.x, a.my - p.pos.y - 0.9, a.pos.z - p.pos.z) < CLOAK.reach + a.kind.box.w / 2) { a.slow = CLOAK.secs; n++; } } else for (const e of this.foes(CLOAK.reach)) { e.slow = CLOAK.secs; n++; }
     this.inkRest = n ? CLOAK.rest : 1.5;
     this.h.audio.play('splash', 0.5);
     for (let i = 0, c = particles.amount(34); i < c; i++) {
@@ -87,7 +87,7 @@ export class Gear {
     this.held = 0; this.spent = true; this.watchRest = WATCH.rest;
     renderer.triggerSwing();
     const run = this.run();
-    if (run) { for (const a of run.actors.list) if (!a.dead && Math.hypot(a.pos.x - p.pos.x, a.my - p.pos.y - 0.9, a.pos.z - p.pos.z) < WATCH.reach) { a.still = a.kind.weight > 0.7 ? WATCH.big : WATCH.secs; this.stopped(a.pos.x, a.my, a.pos.z); } } else for (const e of this.foes(WATCH.reach)) { e.still = e.box.h > 2.4 ? WATCH.big : WATCH.secs; this.stopped(e.pos.x, e.pos.y + e.box.h / 2, e.pos.z); }
+    if (run) { for (const a of run.actors.list) if (!a.dead && a.kind.hp < 1000 && Math.hypot(a.pos.x - p.pos.x, a.my - p.pos.y - 0.9, a.pos.z - p.pos.z) < WATCH.reach) { a.still = a.kind.weight > 0.7 ? WATCH.big : WATCH.secs; this.stopped(a.pos.x, a.my, a.pos.z); } } else for (const e of this.foes(WATCH.reach)) { e.still = e.box.h > 2.4 ? WATCH.big : WATCH.secs; this.stopped(e.pos.x, e.pos.y + e.box.h / 2, e.pos.z); }
     audio.play('anchorDeplete', 0.7);
     for (let i = 0, c = particles.amount(40); i < c; i++) { // a ring of light runs out to where it reaches
       const u = i / c * 6.283;

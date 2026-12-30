@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import type { AudioEngine } from '../engine/Audio';
 import { def } from '../engine/Blocks';
-import type { EntityManager } from '../engine/EntityManager';
+import { disposeGroup, type EntityManager } from '../engine/EntityManager';
 import { LIT, P, particles } from '../engine/gfx/Particles';
 import { Kit, bake, instantiate, type Built3, type Template } from '../engine/mobs/rig';
 import type { SlotData } from '../engine/Persistence';
@@ -19,7 +19,7 @@ import { HUNG, metaOf } from '../echoes/shapes';
 import { m, type Msg } from '../i18n';
 import { RIFT, RIFT_IDS, type RiftId } from '../rifts/ids';
 import type { Rifts } from '../rifts/Rifts';
-import { felt, readPlaced, RIFT_OF, TROPHY_OF, type Boon, type Placed } from './data';
+import { REACH, felt, readPlaced, RIFT_OF, TROPHY_OF, type Boon, type Placed } from './data';
 import { HomeLight } from './HomeLight';
 import { blank, cat, flame, works } from './models';
 import { Picture } from './picture';
@@ -56,6 +56,12 @@ export class Trophies {
 
   /** Is one of this kind near enough to a place in the player's world? */
   near(boon: Boon, x: number, y: number, z: number): boolean { return this.list.length > 0 && felt(this.list, boon, this.where(), x, y, z); }
+  /** The purring cat a burstpod keeps away from. */
+  cat(x: number, y: number, z: number): { pos: { x: number; y: number; z: number } } | null {
+    if (!this.near('cat', x, y, z)) return null;
+    const dim = this.where(), c = this.list.find((p) => p.id === E.TIN_CAT && p.dim === dim && Math.hypot(p.x + 0.5 - x, p.y + 0.5 - y, p.z + 0.5 - z) <= REACH);
+    return c ? { pos: { x: c.x + 0.5, y: c.y, z: c.z + 0.5 } } : null;
+  }
   mine(boon: Boon): boolean { const p = this.h.player.pos; return this.near(boon, p.x, p.y + 0.9, p.z); }
 
   // --- set up and taken down -----------------------------------------------------------------
@@ -158,7 +164,7 @@ export class Trophies {
   private drop(i: number): void {
     const l = this.live[i];
     l.group.removeFromParent();
-    if (l.built) for (const x of l.built.mats) x.dispose();
+    if (l.built) { disposeGroup(l.built.group); for (const x of l.built.mats) x.dispose(); }
     l.picture?.dispose();
     this.live.splice(i, 1);
   }

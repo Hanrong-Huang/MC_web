@@ -318,6 +318,7 @@ export class Run implements PlayerRules {
     pets.reward(first ? 60 : 30, true);
     const pet = first ? pets.add(RIFT_PETS[this.id]) : null;
     this.host.toast(pet ? m('{pet} is yours. It waits on your pet page.', { pet: pets.nameOf(pet) }) : m('Rift Shards: {n}', { n: shards }));
+    this.host.won?.(this.id);
     this.host.save();
   }
 
