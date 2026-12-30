@@ -37,6 +37,8 @@ const ink: Record<string, string> = {
   'It is only lines. Ink gives it a body': '它只是线条，泼上墨才有身体', 'Hold {key}: pull the umbrella out of its hand': '按住 {key}，把它手里的伞吸走',
   'Ink it as it passes': '趁它掠过时泼墨', 'Out from under the red line': '从红线下面躲开', 'Strike its throat': '打它的喉咙',
   'Ink. Hold {key} and drink it': '这是墨。按住 {key}，把它吸掉', 'A ring of ink. Hold {key} and draw a gap in it': '它盘成了一圈墨。按住 {key}，吸出一个缺口', 'Ink a stone and get behind it': '泼出一块石碑，躲到它后面',
+  'Hold {key} and drink the ink out of its breath': '它喷的全是墨。按住 {key} 不放，对着它把墨吸干', 'Hold the brush button and drink the ink out of its breath': '它喷的全是墨。按住毛笔按钮不放，对着它把墨吸干',
+  'Hold {key}: draw the ink out of the ring round you': '按住 {key} 不放，把围住你的墨圈吸出一个缺口', 'Hold the brush button: draw the ink out of the ring round you': '按住毛笔按钮不放，把围住你的墨圈吸出一个缺口',
   // the dragon's stages
   'It is thirsty': '它渴了', 'It tears the night open': '它撕开了夜色',
 
