@@ -9,9 +9,8 @@
 .cx-tab.on { padding: 0 5px 2px; }
 .cx-tab .icon { width: 20px; height: 20px; flex: none; }
 /* something new: a small light, and that is all */
-.cx-tab.new::after, .cx-cell.new::after, .adv-row.new::after, .mc-btn.news::after { content: ''; position: absolute; right: 1px; top: 1px; width: 6px; height: 6px; background: var(--amber); box-shadow: 0 0 0 1px var(--ink); }
-.adv-row, .mc-btn.news { position: relative; }
-.mc-btn.news::after { right: -1px; top: -1px; }
+.cx-tab.new::after, .cx-cell.new::after, .adv-row.new::after { content: ''; position: absolute; right: 1px; top: 1px; width: 6px; height: 6px; background: var(--amber); box-shadow: 0 0 0 1px var(--ink); }
+.adv-row { position: relative; }
 
 .cx-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 11fr) minmax(230px, 7fr); gap: 8px; }
 .cx-progress .cx-body { grid-template-columns: 1fr; } .cx-progress .cx-info { display: none; }

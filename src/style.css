@@ -63,6 +63,9 @@ canvas.pix, .mc-slot canvas, .hotbar-slot canvas, #cursor-item canvas, .stat-ico
 }
 .mc-btn:hover:not(:disabled), .mc-btn:focus-visible:not(:disabled) { border-image-source: var(--f-key-hi); color: #fff; }
 .mc-btn:active:not(:disabled) { border-image-source: var(--f-key-dn); padding: 3px 8px 0; }
+/* something new behind it */
+.mc-btn.news { position: relative; }
+.mc-btn.news::after { content: ''; position: absolute; right: -1px; top: -1px; width: 6px; height: 6px; background: var(--amber); box-shadow: 0 0 0 1px var(--ink); }
 .mc-btn.go { border-image-source: var(--f-go); color: #fff; }
 .mc-btn.go:hover:not(:disabled), .mc-btn.go:focus-visible:not(:disabled) { border-image-source: var(--f-go-hi); }
 .mc-btn.go:active:not(:disabled) { border-image-source: var(--f-go-dn); }

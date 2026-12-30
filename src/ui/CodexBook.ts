@@ -127,7 +127,7 @@ export class CodexBook {
   }
   dispose(): void { this.close(); }
 
-  private pages(): PageId[] { return this.h.alone ? [...PAGES] : PAGES.filter((p) => p !== 'story'); }
+  private pages(): PageId[] { return PAGES.filter((p) => (p === 'story' ? this.h.alone : p !== 'places' || this.places().length > 0)); }
 
   private turn(page: PageId): void {
     if (page === this.page) return;
@@ -340,7 +340,6 @@ export class CodexBook {
   }
   private drawPlaces(list: HTMLElement, info: HTMLElement): void {
     const { book, atlas } = this.h, all = this.places();
-    if (!all.length) { txt('p', 'cx-text dim', list, "Rifts open in single player only, so a server's book has no story and no rifts."); return; }
     if (!this.sel.places || !all.includes(this.sel.places)) this.sel.places = all.find((p) => book.isNew(`l:${p}`)) ?? all[0];
     for (const [name, k] of PLACE_GROUPS) {
       const l = all.filter((p) => p.startsWith(`${k}:`));
