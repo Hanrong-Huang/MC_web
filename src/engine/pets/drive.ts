@@ -130,7 +130,9 @@ export class Mover {
     }
     let dx = g.x - e.pos.x, dz = g.z - e.pos.z;
     const d = hypot(dx, dz);
-    if (d > g.near && !e.sitting) { dx /= d; dz /= d; e.yaw = atan2(-dx, -dz); } else { dx = dz = 0; if (g.yaw !== null) e.yaw = g.yaw; }
+    // (a big one makes room when you come too close)
+    const back = !t && !at && !e.sitting && e.box.w > 0.8 && d > 0.05 && d < 0.6 + e.box.w * 1.2;
+    if (back) { dx /= -d; dz /= -d; e.yaw = atan2(-dx, -dz); speed = slow; } else if (d > g.near && !e.sitting) { dx /= d; dz /= d; e.yaw = atan2(-dx, -dz); } else { dx = dz = 0; if (g.yaw !== null) e.yaw = g.yaw; }
     const r = h.applyGroundMove(e, dt, dx, dz, speed);
     if ((r.hitX || r.hitZ) && e.onGround && (dx || dz)) e.vel.y = 8.4;
     h.animateMob(e, dt, p);
