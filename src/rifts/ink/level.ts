@@ -39,12 +39,14 @@ const SIDE: Shot = { kind: 'side', yaw: 0, on: { x: 0, z: WALK }, dist: 18.5, li
 const AHEAD = 4.3, RX = 5, RY = 4.3;
 /** seconds for a drop to come back when there are none left */
 const DRIP = 2.2;
+/** this far from where a fight is, it is over */
+const AWAY = 22;
 /** the rain: blocks a second, and how close it may start */
 const RAIN = 3.1, LEAD = 15;
 
 const bagOf = (run: Run): Record<string, number> => (run.save.bag ??= {});
 interface Drawn { x: number; y: number; t: number }
-interface Fight { g: Group; state: 'wait' | 'on' | 'done'; wave: number; t: number; queue: { k: Group['waves'][0][0]; }[] }
+interface Fight { g: Group; state: 'wait' | 'on' | 'done'; wave: number; t: number; /** those of this wave who are there already */ queue: number[] }
 
 export class Ink extends Level {
   override readonly kinds = KINDS;
@@ -488,30 +490,41 @@ export class Ink extends Level {
       if (f.state === 'done' || run.player.dead) continue;
       if (f.state === 'wait') {
         if (f.g.part !== this.leg || u < f.g.u || u > f.g.u1 + 6 || Math.abs(run.player.pos.y - f.g.y) > 9) continue;
-        f.state = 'on'; f.wave = 0; f.t = 0;
+        f.state = 'on'; f.wave = 0; f.t = 0; f.queue.length = 0;
+      } else if (u < Math.min(f.g.u, f.g.u0) - AWAY || u > f.g.u1 + AWAY || Math.abs(run.player.pos.y - f.g.y) > AWAY) {
+        // gone past it: it begins again for whoever comes back, and nobody of it stays behind to fill the scroll
+        f.state = 'wait'; f.wave = -1; f.queue.length = 0;
+        for (const a of list) if (!a.dead && a.n.group === this.mark(f)) { if (this.afar(a)) this.dismiss(a); else a.n.group = -1; }
+        continue;
       }
       const w = f.g.waves[f.wave];
-      const was = f.t; f.t += dt;
+      f.t += dt;
       let left = 0;
-      for (const [k, au, ay, at = 0] of w) {
-        const when = 0.1 + at;
-        if (f.t < when) left++;
-        else if (was < when || (was === 0 && when <= 0)) { if (run.actors.count() < 12) this.raise(k, au, ay, f); else { f.t = was; left++; } }
-      }
+      w.forEach(([k, au, ay, at = 0], i) => {
+        if (f.queue.includes(i)) return;
+        if (f.t < 0.1 + at) { left++; return; }
+        // (never more than twelve at once: then somebody from further back has to go)
+        if (run.actors.count() >= 12) { const o = list.find((a) => !a.dead && !a.n.dragon && a.n.group !== this.mark(f) && this.afar(a)); if (!o) { left++; return; } this.dismiss(o); }
+        f.queue.push(i); this.raise(k, au, ay, f);
+      });
       if (left) continue;
       let alive = 0;
-      for (const a of list) if (!a.dead && a.n.group === f.g.waves.length * 1000 + this.fights.indexOf(f)) alive++;
+      for (const a of list) if (!a.dead && a.n.group === this.mark(f)) alive++;
       if (alive > (f.wave < f.g.waves.length - 1 ? 1 : 0)) continue;
-      if (f.wave < f.g.waves.length - 1) { f.wave++; f.t = 0; } else {
+      if (f.wave < f.g.waves.length - 1) { f.wave++; f.t = 0; f.queue.length = 0; } else {
         f.state = 'done';
         for (const l of this.pieces.all) if (l.p.lock === f.g.id) this.pieces.burn(l);
         if (this.pieces.all.some((l) => l.p.lock === f.g.id)) { run.sfx('gate'); run.player.hp = Math.min(20, run.player.hp + 6); }
       }
     }
   }
+  private mark(f: Fight): number { return f.g.waves.length * 1000 + this.fights.indexOf(f); }
+  /** out of the picture, or shut off from you */
+  private afar(a: Actor): boolean { const p = this.run.player.pos; return Math.abs(a.pos.x - p.x) > 19 || Math.abs(a.my - p.y) > 14 || (Math.abs(a.pos.x - p.x) > 9 && this.pieces.walled(this.u, uOf(a.pos.x), p.y)); }
+  private dismiss(a: Actor): void { a.dead = true; a.gone = 9; this.run.blows.off(a.kind.id, a); }
   private raise(k: Group['waves'][0][0][0], u: number, y: number, f: Fight): void {
     const run = this.run, x = wx(u), a = run.actors.add(KINDS[k], x, y + (k === 'crane' ? 0 : 0.02), WALK, 1, run.player.pos.x < x ? Math.PI / 2 : -Math.PI / 2);
-    a.n.group = f.g.waves.length * 1000 + this.fights.indexOf(f);
+    a.n.group = this.mark(f);
     splash(x, y, k === 'seal' ? 30 : 9);
     run.sfx('swish', { x, y, z: WALK, pitch: 2, vol: 0.5 });
   }
