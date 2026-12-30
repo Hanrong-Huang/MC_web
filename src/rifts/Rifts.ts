@@ -48,6 +48,8 @@ export interface RiftsSave {
   known: Partial<Record<RiftId, RiftSave>>;
   /** buttons, the money of the rifts */
   purse?: number;
+  /** things still to be handed over (from a camp whose run is over) */
+  owed?: SlotData[];
   /** the abilities chosen (src/abilities) */
   able?: { chosen?: string; second?: string };
   /** in a rift when the game was closed: which one, and where its gate stands */
@@ -242,6 +244,7 @@ export class Rifts {
     // (... and with `after` as well, to the place as it is once its boss is beaten)
     if (RIFT_IDS.includes(id as RiftId) && /after/.test(location.hash) && !this.known[id as RiftId]) this.known[id as RiftId] = { part: 0, falls: 0, time: 0, cleared: { time: 0, falls: 0, day: 1, medal: 1 } };
     if (RIFT_IDS.includes(id as RiftId)) void this.enter(id as RiftId);
+    else this.settle();
   }
 
   // --- the lands -----------------------------------------------------------------------
@@ -308,10 +311,10 @@ export class Rifts {
     if (this.inside && run && this.back) {
       run.keep();
       if (!run.home) { const d = this.host.entities.saveDrops(RIFT); if (d.length) run.save.drops = d; else delete run.save.drops; }
-      inside = { id: run.id, back: this.back, ...(run.mode === 'again' ? { again: true } : {}),
+      inside = { id: run.id, back: this.back, ...(run.mode === 'again' && !run.done ? { again: true } : {}),
         ...(run.home && !p.dead ? { at: { x: p.pos.x, y: p.up > 0 ? p.pos.y : p.pos.y + 1.8, z: p.pos.z, yaw: p.yaw, up: p.up } } : {}) };
     }
-    return JSON.parse(JSON.stringify({ v: 1, known: this.known, ...(this.purse ? { purse: this.purse } : {}), ...(inside ? { inside } : {}) })) as RiftsSave;
+    return JSON.parse(JSON.stringify({ v: 1, known: this.known, ...(this.purse ? { purse: this.purse } : {}), ...(this.owed.length ? { owed: this.owed } : {}), ...(inside ? { inside } : {}) })) as RiftsSave;
   }
 
   /** The lands a save has to write: those that changed since the last one that
@@ -336,6 +339,7 @@ export class Rifts {
       if (k) this.known[id] = k;
     }
     if (typeof o.purse === 'number' && o.purse > 0) this.purse = Math.min(9999, Math.floor(o.purse));
+    if (Array.isArray(o.owed)) this.owed = o.owed.filter((d) => d && Number.isInteger(d.id) && d.id > 0 && Number.isInteger(d.count) && d.count > 0 && d.count <= 64);
     const i = o.inside, b = i?.back;
     if (!i || !this.known[i.id] || !b || ![b.x, b.y, b.z].every(Number.isFinite)) return;
     const a = i.at;

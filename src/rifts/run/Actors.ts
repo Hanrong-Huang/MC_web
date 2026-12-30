@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { bake, EXPOSURE, instantiate, Kit, type Joints, type Template } from '../../engine/mobs/rig';
 import type { Model, ModelMeta } from '../../engine/mobs/parts';
-import type { EntBox, Vec3 } from '../../engine/Physics';
+import { settled, type EntBox, type Vec3 } from '../../engine/Physics';
 import { easeOut, turnTo } from '../../engine/ease';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import { moveBody } from '../gravity';
@@ -63,13 +63,14 @@ export interface Hit {
   from: 'swing' | 'slam' | 'arrow' | 'world';
 }
 
-/** (by the kind itself: two rifts may each have a creature of the same name) */
-const templates = new Map<Kind, { t: Template; meta: ModelMeta }>();
+/** (by what makes the model: two rifts may each have a creature of the same name,
+ *  and a level may add a kind of its own with more health) */
+const templates = new Map<Model, { t: Template; meta: ModelMeta }>();
 function template(k: Kind): { t: Template; meta: ModelMeta } {
-  let c = templates.get(k);
+  let c = templates.get(k.model);
   if (!c) {
     const kit = new Kit(), meta = k.model(kit, 0);
-    templates.set(k, c = { t: bake(kit, !!meta.angry), meta });
+    templates.set(k.model, c = { t: bake(kit, !!meta.angry), meta });
   }
   return c;
 }
@@ -169,7 +170,7 @@ export class Actor {
     v.x += (this.go.x - v.x) * k;
     v.z += (this.go.z - v.z) * k;
     if (fly) v.y += (this.go.y * this.up - v.y) * k;
-    else v.y = Math.max(-40, v.y - GRAVITY * dt);
+    else { v.y = Math.max(-40, v.y - GRAVITY * dt); if (this.onGround) v.y = settled(v.y, dt); }
     const r = moveBody(run.world, this.up, this.pos, v, dt, this.kind.box, this.onGround);
     this.onGround = r.onGround;
     run.view.hold(this.pos, v, dt);
@@ -384,19 +385,23 @@ export class Actors {
   /** which way two in one spot part: along the picture, away from where the player looks */
   private aside(o: Vec3): void { const y = this.run.view.away ? this.run.view.heading : this.run.player.yaw; o.x = -Math.sin(y); o.z = -Math.cos(y); }
 
-  /** The player's arrows are the main world's: look whom they pass through. */
+  /** where each arrow was in the frame before */
+  private flown = new WeakMap<object, { x: number; y: number; z: number; stuck: boolean }>();
+  /** The player's arrows are the main world's: look whom they passed through
+   *  since the last frame, all the way (also one that then hit the wall behind). */
   private arrows(): void {
+    const p = this.run.player;
     for (const e of this.run.host.entities.entities) {
-      if (e.kind !== 'arrow' || e.dead || e.stuckT >= 0 || e.owner !== 'player') continue;
-      const back = Math.min(0.03, e.age), hit = this.list.find((a) => {
-        if (a.dead) return false;
-        const w = a.kind.box.w / 2 + 0.2;
-        for (let k = 0; k < 3; k++) {
-          const t = back * k / 2, x = e.pos.x - e.vel.x * t, y = e.pos.y - e.vel.y * t, z = e.pos.z - e.vel.z * t;
-          if (Math.abs(x - a.pos.x) < w && Math.abs(z - a.pos.z) < w && y > a.pos.y - 0.2 && y < a.pos.y + a.kind.box.h + 0.2) return true;
-        }
-        return false;
-      });
+      if (e.kind !== 'arrow' || e.dead || e.owner !== 'player') continue;
+      const was = this.flown.get(e) ?? { x: p.pos.x, y: p.pos.y + p.eyeHeight(), z: p.pos.z, stuck: false }, { x, y, z } = e.pos, stuck = e.stuckT >= 0;
+      this.flown.set(e, { x, y, z, stuck });
+      if (was.stuck) continue;
+      const n = Math.max(1, Math.ceil(Math.hypot(x - was.x, y - was.y, z - was.z) / 0.4));
+      let hit: Actor | undefined;
+      for (let k = 1; k <= n && !hit; k++) {
+        const X = was.x + (x - was.x) * k / n, Y = was.y + (y - was.y) * k / n, Z = was.z + (z - was.z) * k / n;
+        hit = this.list.find((a) => { const w = a.kind.box.w / 2 + 0.2; return !a.dead && Math.abs(X - a.pos.x) < w && Math.abs(Z - a.pos.z) < w && Y > a.pos.y - 0.2 && Y < a.pos.y + a.kind.box.h + 0.2; });
+      }
       if (!hit) continue;
       this.hit(hit, { dmg: Math.max(2, e.dmg), x: hit.pos.x - e.vel.x, z: hit.pos.z - e.vel.z, push: 3, lift: 0, heavy: false, from: 'arrow' });
       e.dead = true;

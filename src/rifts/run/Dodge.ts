@@ -6,6 +6,7 @@
 
 import { reducedMotion } from '../../engine/ease';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
+import { keySettings } from '../../engine/Keybinds';
 import type { Run } from './Run';
 
 /** how long and how far, when the next may come, how short a tap is */
@@ -24,6 +25,8 @@ export class Dodge {
   private down = -1;
   private far = FAR;
   private aired = false;
+  /** what is left of that: on everybody else's clock, so that a blow you slipped away from is over before it ends */
+  private kept = 0;
   private slowT = 0;
   /** the next blow is a counter, for this long */
   counter = 0;
@@ -34,7 +37,7 @@ export class Dodge {
 
   /** on the way */
   get on(): boolean { return this.age < TIME; }
-  get safe(): boolean { return this.age < SAFE; }
+  get safe(): boolean { return this.kept > 0; }
   /** 0 just gone .. 1 ready again */
   get ready(): number { return 1 - Math.max(0, this.rest) / (TIME + REST); }
   /** how fast time goes for everybody else */
@@ -46,10 +49,16 @@ export class Dodge {
   duck(): boolean {
     const p = this.run.player;
     if (this.run.home || p.dead || p.flying || p.riding) return false;
+    const fight = this.fighting();
+    if (keySettings().sneakToggle) { // (there a press is crouching for good: in a fight never that, elsewhere never a step)
+      if (!fight) return false;
+      p.sneakLatched = false; this.down = 0; this.go();
+      return true;
+    }
     this.down = 0;
-    return this.fighting() && this.go();
+    return fight && this.go();
   }
-  private fighting(): boolean { const p = this.run.player.pos; return this.run.actors.list.some((a) => a.awake && !a.dead && Math.abs(a.pos.x - p.x) + Math.abs(a.pos.z - p.z) < 18 && Math.abs(a.pos.y - p.y) < 7); }
+  private fighting(): boolean { const p = this.run.player.pos, b = this.run.level.boss; if (b && b.phase > 0 && b.hp > 0 && !b.spent && Math.hypot(b.pos.x - p.x, b.pos.z - p.z) < 45) return true; return this.run.actors.list.some((a) => a.awake && !a.dead && Math.abs(a.pos.x - p.x) + Math.abs(a.pos.z - p.z) < 18 && Math.abs(a.pos.y - p.y) < 7); }
 
   go(): boolean {
     const run = this.run, p = run.player, c = run.combat;
@@ -59,7 +68,7 @@ export class Dodge {
     const l = Math.hypot(x, z) || 1;
     this.dir.x = x / l; this.dir.z = z / l;
     this.from.x = p.pos.x; this.from.z = p.pos.z;
-    this.age = 0; this.rest = TIME + REST; this.down = -1;
+    this.age = 0; this.kept = SAFE; this.rest = TIME + REST; this.down = -1;
     this.aired = !p.onGround; this.far = FAR * (p.onGround ? 1 : 0.8) * (0.45 + 0.55 * p.size);
     if (!p.onGround) { p.vel.y = Math.max(p.up > 0 ? p.vel.y : p.vel.y, 1.5); p.softFall(); }
     c.free(); this.times++;
@@ -85,9 +94,12 @@ export class Dodge {
     return true;
   }
 
+  /** The key was taken away rather than let go. */
+  forget(): void { this.down = -1; }
+
   update(dt: number): void {
     const run = this.run, p = run.player, input = run.host.input;
-    this.age += dt; this.rest = Math.max(0, this.rest - dt);
+    this.age += dt; this.rest = Math.max(0, this.rest - dt); this.kept = Math.max(0, this.kept - dt * this.pace);
     this.slowT = Math.max(0, this.slowT - dt); this.counter = Math.max(0, this.counter - dt);
     if (p.onGround && !this.on) this.aired = false;
     // a short tap, away from any fight
@@ -95,10 +107,14 @@ export class Dodge {
     if (!this.on || p.dead) return;
     // (from where it has got to, to where it should be after this frame: as far at 30 frames a second as at 144)
     const d = this.dir, k = Math.min(1, (this.age + dt) / TIME), want = this.far * (1.52 * k - 0.52 * k * k);
-    const went = (p.pos.x - this.from.x) * d.x + (p.pos.z - this.from.z) * d.z, v = Math.max(4, Math.min(34, (want - went) / Math.max(dt, 0.004)));
-    // (never over an edge you stood on)
-    if (p.onGround && !this.ground(d.x * 0.7, d.z * 0.7) && this.ground(0, 0)) { this.age = Math.max(this.age, TIME); p.vel.x = p.vel.z = 0; return; }
-    p.vel.x = d.x * v; p.vel.z = d.z * v;
+    const went = (p.pos.x - this.from.x) * d.x + (p.pos.z - this.from.z) * d.z, way = Math.max(0, Math.min(34 * dt, want - went));
+    let v = way / Math.max(dt, 0.004);
+    // (never over an edge you stood on, however far one frame goes: there it is a step on the spot, and as safe)
+    if (p.onGround && this.ground(0, 0)) for (let s = 0.7; ; s = Math.min(s + 0.5, way + 0.7)) {
+      if (!this.ground(d.x * s, d.z * s)) { v = Math.min(v, Math.max(0, s - 1.2) / Math.max(dt, 0.004)); break; }
+      if (s >= way + 0.7) break;
+    }
+    p.vel.x = d.x * v; p.vel.z = d.z * v; p.driven = true;
   }
   private ground(x: number, z: number): boolean {
     const w = this.run.world, p = this.run.player, X = Math.floor(p.pos.x + x), Z = Math.floor(p.pos.z + z), y = p.up > 0 ? p.pos.y - 0.3 : p.pos.y + p.box.h + 0.3;
@@ -106,5 +122,5 @@ export class Dodge {
     return this.run.level.footing(p.pos.x + x, p.pos.y, p.pos.z + z);
   }
 
-  reset(): void { this.age = 9; this.rest = 0; this.slowT = 0; this.counter = 0; this.down = -1; this.aired = false; }
+  reset(): void { this.age = 9; this.kept = 0; this.rest = 0; this.slowT = 0; this.counter = 0; this.down = -1; this.aired = false; }
 }

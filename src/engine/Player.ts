@@ -19,7 +19,7 @@ import { UNSEEN } from '../rifts/giant/blocks';
 import { hopMirrored, moveMirrored, type PlayerRules } from '../rifts/gravity';
 import { isRiftArm } from '../rifts/folk/items';
 import { abroadDamage, abroadHit } from '../rifts/folk/abroad';
-import { moveEntity, hasSupport, overlapsAny, wayOut, inWater, inLava, fluidPush, eyeInWater, boxIntersectsBlock, canHopUp, Vec3, type EntBox } from './Physics';
+import { moveEntity, settled, hasSupport, overlapsAny, wayOut, inWater, inLava, fluidPush, eyeInWater, boxIntersectsBlock, canHopUp, Vec3, type EntBox } from './Physics';
 import { waterFX } from './WaterFX';
 import {
   B, I, def, hasDef, breakTime, attackDamage, isSolid, canHarvest, FLOOR_BLOCKS, SELF_STACKING, mobLabel,
@@ -244,6 +244,8 @@ export class Player {
   view: ViewEvents = noEvents();
   /** nothing can hurt the player: the world is being swapped around them */
   untouchable = false;
+  /** a dodge or a dash sets the speed over the ground this frame: neither keys nor friction take from it */
+  driven = false;
   /** eye height on its way between standing and crouching */
   private eyeNow = EYE_HEIGHT;
   private fallDist = 0;
@@ -803,7 +805,8 @@ export class Player {
     // the take-off boost through the air (that's what makes sprint-jumping fast)
     const accelK = this.flying ? 9 : this.onGround ? (onIce ? (underFeet === B.PACKED_ICE ? 0.8 : 1.3) : 16)
       : wasInWater ? 7 : wasInLava ? 4 : this.sprinting ? 1.8 : 4.2;
-    const blend = share60(accelK, dt);
+    const blend = this.driven ? 0 : share60(accelK, dt);
+    this.driven = false;
     if (!this.gliding) {
       this.vel.x += (wx * speed + pushX - this.vel.x) * blend;
       this.vel.z += (wz * speed + pushZ - this.vel.z) * blend;
@@ -870,6 +873,7 @@ export class Player {
     const preVy = this.vel.y; // impact speed for a splash (collision zeroes it)
     const y0 = this.pos.y;
     this.vel.y += half;
+    if (wasOnGround && !this.flying) this.vel.y = settled(this.vel.y, dt);
     const res = (this.up > 0 ? moveEntity : moveMirrored)(world, this.pos, this.vel, dt, this.box, this.sneaking, wasOnGround);
     if (!res.hitY) this.vel.y -= half;
     if (!res.onGround && !this.rules && this.deps.entities.pets.carp.bears(y0)) res.onGround = true; // (on water)
@@ -925,7 +929,7 @@ export class Player {
           this.addExhaustion(0.3);
         }
         this.fallDist = 0;
-      }
+      } else if (this.onGround) this.fallDist = 0; // (a soft fall ends where it lands)
     } else {
       this.fallDist = 0;
     }
