@@ -19,6 +19,8 @@ on:
       - src/net/pack.ts
       - src/net/claims.ts
       - src/net/commands.ts
+      - src/net/items.ts
+      - src/i18n/msg.ts
       - src/engine/Blocks.ts
       - src/engine/mobs/kinds.ts
       - wrangler.toml

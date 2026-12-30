@@ -3,7 +3,8 @@
 // from other players with two answers.
 
 import type { AudioEngine } from '../engine/Audio';
-import { el, key } from './dom';
+import { el, key, txt } from './dom';
+import { putAttr, t, type Msg } from '../i18n';
 
 export class NetStatus {
   private tag: HTMLElement;
@@ -38,10 +39,10 @@ export class NetStatus {
     ov.id = 'net-lost';
     const panel = el('div', 'mc-panel confirm-panel', ov);
     panel.setAttribute('role', 'alertdialog');
-    panel.setAttribute('aria-label', 'Connection lost');
-    el('h2', 'panel-title confirm-title', panel, 'Connection lost');
-    el('div', 'confirm-msg', panel, 'The server can\'t be reached right now.');
-    el('div', 'confirm-detail', panel, unsaved ? 'What you did since it dropped is kept here and sent when it comes back. If you leave now, it is lost.'
+    putAttr(panel, 'aria-label', 'Connection lost');
+    txt('h2', 'panel-title confirm-title', panel, 'Connection lost');
+    txt('div', 'confirm-msg', panel, 'The server can\'t be reached right now.');
+    txt('div', 'confirm-detail', panel, unsaved ? 'What you did since it dropped is kept here and sent when it comes back. If you leave now, it is lost.'
       : 'Everything you did is saved on the server.');
     const row = el('div', 'menu-row', panel);
     const again = key(row, 'Keep Trying', () => { ov.remove(); this.lost = null; onRetry(); }, this.audio, 'go');
@@ -49,17 +50,17 @@ export class NetStatus {
     setTimeout(() => again.focus({ preventScroll: true }), 0);
   }
 
-  ask(id: string, text: string, secs: number, keys: string, yes: () => void, no: () => void): void {
+  ask(id: string, text: string | Msg, secs: number, keys: string, yes: () => void, no: () => void): void {
     this.cards.get(id)?.el.remove();
     const card = el('div', 'mc-panel net-ask', this.asks);
     card.setAttribute('role', 'alertdialog');
-    card.setAttribute('aria-label', text);
-    el('div', 'net-ask-text', card, text);
+    putAttr(card, 'aria-label', text);
+    txt('div', 'net-ask-text', card, text);
     const row = el('div', 'net-ask-row', card);
     const done = (then: () => void) => (): void => { this.cards.delete(id); card.remove(); then(); };
     const c = { el: card as HTMLElement, left: card as HTMLElement, until: Date.now() + secs * 1000, yes: done(yes), no: done(no) };
-    key(row, `Accept${keys ? ' (Y)' : ''}`, () => c.yes(), this.audio, 'go small');
-    key(row, `Decline${keys ? ' (N)' : ''}`, () => c.no(), this.audio, 'small');
+    key(row, keys ? 'Accept (Y)' : 'Accept', () => c.yes(), this.audio, 'go small');
+    key(row, keys ? 'Decline (N)' : 'Decline', () => c.no(), this.audio, 'small');
     c.left = el('span', 'net-ask-left', row);
     this.cards.set(id, c);
     this.audio.ui('created');
@@ -82,14 +83,14 @@ export class NetStatus {
     const now = Date.now();
     if (this.since) {
       const s = Math.floor((now - this.since) / 1000);
-      const t = s < 4 ? 'Reconnecting…' : `Reconnecting… ${s} s`;
-      if (t !== this.shown) { this.shown = t; this.tagText.textContent = t; }
+      const say = s < 4 ? t('Reconnecting…') : t('Reconnecting… {n} s', { n: s });
+      if (say !== this.shown) { this.shown = say; this.tagText.textContent = say; }
     }
     for (const [id, c] of this.cards) {
       const s = Math.ceil((c.until - now) / 1000);
       if (s <= 0) { this.settled(id); continue; }
-      const t = `${s} s`;
-      if (c.left.textContent !== t) c.left.textContent = t;
+      const left = t('{n} s', { n: s });
+      if (c.left.textContent !== left) c.left.textContent = left;
     }
   }
 

@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import type TS from 'typescript';
 import zh from '../../src/i18n/zh';
 import { allDefs } from '../../src/engine/Blocks';
+import { CATEGORIES, CHOICES, COMMANDS, argsOf, helpOf } from '../../src/net/commands';
 
 const ts = createRequire(path.resolve('package.json'))('typescript') as typeof TS;
 
@@ -16,10 +17,21 @@ const SOURCES: Record<string, number[]> = {
   t: [0], m: [0], tn: [2], put: [1], putAttr: [2],
   key: [1], relabel: [1], toggle: [1], slider: [1], toast: [0],
 };
+// what a server says, and the parts of the game that talk to one
+Object.assign(SOURCES, {
+  txt: [3], tip: [1], say: [0, 1], tell: [0], system: [0], refuse: [2], turnAway: [1], closeAll: [1], shut: [1], oops: [1], answer: [1], statusLine: [1], field: [1], secret: [1, 3], busy: [1], open: [0], empty: [1],
+});
 /** Tables whose texts are translated where they are shown: [name of the text, the text]. */
 const tables: [string, string][] = [
   ...allDefs().map((d): [string, string] => [`item ${d.name}`, d.label]),
 ];
+tables.push(
+  ...CATEGORIES.map((c): [string, string] => ['command category', c]),
+  ...Object.entries(CHOICES).map(([w, s]): [string, string] => [`command word ${w}`, s]),
+  ...COMMANDS.flatMap((c): [string, string][] => [true, false].flatMap((sp): [string, string][] => [
+    [`help of /${c.name}`, helpOf(c, sp)], ...argsOf(c, sp).filter((a) => typeof a.kind === 'string' && a.name.length > 1).map((a): [string, string] => [`argument of /${c.name}`, a.name]),
+  ])),
+);
 
 const files = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true })
   .flatMap((f) => f.isDirectory() ? files(`${d}/${f.name}`) : f.name.endsWith('.ts') ? [`${d}/${f.name}`] : []);
@@ -50,6 +62,11 @@ for (const file of [...files('src'), ...files('server'), 'worker/index.ts']) {
       }
       // el('div', 'x', parent, 'English')
       if (fn === 'el' && n.arguments[3]) strings(n.arguments[3], (s, w) => { if (wordy(s)) raw.push(`${at(w)} "${s}"`); }, (w) => raw.push(`${at(w)} ${w.getText().slice(0, 70)}`));
+    }
+    // { error: 'full', msg: 'English' }, and a line of the game's in the chat
+    if (ts.isPropertyAssignment(n) && ts.isIdentifier(n.name) && n.name.text === 'msg') strings(n.initializer, (s, w) => { if (wordy(s)) used.set(s, at(w)); }, (w) => raw.push(`${at(w)} put together in code: use {values}`));
+    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'add' && n.arguments[0]?.kind === ts.SyntaxKind.NullKeyword && n.arguments[1]) {
+      strings(n.arguments[1], (s, w) => { if (wordy(s)) used.set(s, at(w)); }, (w) => raw.push(`${at(w)} put together in code: use {values}`));
     }
     if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(n.left)
       && ['textContent', 'innerText', 'title', 'placeholder'].includes(n.left.name.text)) {

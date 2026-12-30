@@ -9,9 +9,11 @@ import type { NetClient, Welcome } from './NetClient';
 import type { NetSync } from './NetSync';
 import type { RemotePlayers } from './RemotePlayers';
 import type { Claim, Dim, EndCode, PlayerSave, ServerMsg } from './protocol';
+import { m, t, type Text } from '../i18n';
 import { passwordProblem } from './protocol';
 import { claimAt, mayEdit } from './claims';
-import { findCommand, splitWords, type SuggestData } from './commands';
+import { findCommand, quoteWord, splitWords, type SuggestData } from './commands';
+import { findItem, readItem } from './items';
 import { unpackPose } from './pack';
 import { askWorlds, shareLink } from './servers';
 import { copyText } from '../ui/download';
@@ -22,8 +24,10 @@ export interface NetHost {
   root: HTMLElement;
   audio: AudioEngine;
   entities: EntityManager;
-  say(text: string): void;
-  toast(text: string): void;
+  say(text: Text): void;
+  /** what another player said to us alone, or we to them */
+  whisper(from: Text, text: string): void;
+  toast(text: Text): void;
   here(): { x: number; z: number; dim: Dim };
   /** put open containers away: nothing can be moved in them now */
   closeContainers(): void;
@@ -38,7 +42,7 @@ export interface NetHost {
   /** save, leave and show the list of worlds */
   toWorlds(): void;
   /** leave for the title screen, with a reason to show there */
-  leave(reason: string): void;
+  leave(reason: Text): void;
   /** the character was played elsewhere meanwhile: start over from the server's copy */
   restart(): void;
   allItems(): string[];
@@ -58,7 +62,7 @@ export class NetGame {
   private landT = 0;
   private toldLand = 0;
   private boxes = new Set<() => void>();
-  private waiting: ((r: { ok: boolean; msg: string }) => void) | null = null;
+  private waiting: ((r: { ok: boolean; msg: Text }) => void) | null = null;
 
   constructor(private net: NetClient, private sync: NetSync, private remotes: RemotePlayers, private h: NetHost) {
     this.status = new NetStatus(h.root, h.audio);
@@ -73,7 +77,7 @@ export class NetGame {
     };
     net.onBack = (w, fresh) => this.back(w, fresh);
     net.onRestart = () => h.restart();
-    net.onClose = (reason: string, code?: EndCode) => h.leave(code === 'auth' ? 'The server needs you to sign in again.' : reason);
+    net.onClose = (reason: Text, code?: EndCode) => h.leave(code === 'auth' ? m('The server needs you to sign in again.') : reason);
   }
 
   private adopt(w: Welcome): void {
@@ -109,28 +113,30 @@ export class NetGame {
 
   // --- messages this side of the game handles -------------------------------------------
 
-  handle(m: ServerMsg): boolean {
-    switch (m.t) {
+  handle(x: ServerMsg): boolean {
+    switch (x.t) {
       case 's':
-        for (const p of m.p ?? []) { const pose = unpackPose(p.slice(1)); if (pose) this.remotes.pose(p[0], pose); }
-        if (m.e) this.h.entities.netApply(m.e);
-        if (m.m) this.h.entities.netMoves(m.m);
-        if (m.o) this.h.entities.netGone(m.o, 'despawn');
+        for (const p of x.p ?? []) { const pose = unpackPose(p.slice(1)); if (pose) this.remotes.pose(p[0], pose); }
+        if (x.e) this.h.entities.netApply(x.e);
+        if (x.m) this.h.entities.netMoves(x.m);
+        if (x.o) this.h.entities.netGone(x.o, 'despawn');
         return true;
       case 'info':
-        if (m.admin !== undefined) this.admin = m.admin;
-        if (m.boss !== undefined) this.boss = m.boss;
-        if (m.warps) this.warps = m.warps;
-        if (m.claims) { this.claims = m.claims; this.landT = 0; }
+        if (x.admin !== undefined) this.admin = x.admin;
+        if (x.boss !== undefined) this.boss = x.boss;
+        if (x.warps) this.warps = x.warps;
+        if (x.claims) { this.claims = x.claims; this.landT = 0; }
         return true;
       case 'synced': this.sync.endResync(); return true;
-      case 'revert': this.sync.revert(m.d, m.ks); return true;
-      case 'restore': this.h.restore(m.save); return true;
+      case 'revert': this.sync.revert(x.d, x.ks); return true;
+      case 'restore': this.h.restore(x.save); return true;
       case 'flush': this.net.saveNow(this.h.save()); return true;
-      case 'pwres': this.waiting?.(m); this.waiting = null; if (m.ok) this.h.say(m.msg); return true;
+      case 'say': this.h.say(x.m); return true;
+      case 'whisper': this.h.whisper(m(x.mine ? 'you → {name}' : '{name} → you', { name: x.name }), x.text); return true;
+      case 'pwres': this.waiting?.(x); this.waiting = null; if (x.ok) this.h.say(x.msg); return true;
       case 'ask': {
         const answer = (text: string) => () => { this.net.send({ t: 'chat', text }); };
-        this.status.ask(m.id, m.text, m.secs, document.documentElement.classList.contains('touch-ui') ? '' : 'yn', answer(m.yes), answer(m.no));
+        this.status.ask(x.id, x.text, x.secs, document.documentElement.classList.contains('touch-ui') ? '' : 'yn', answer(x.yes), answer(x.no));
         return true;
       }
       case 'ack': case 'tok': return true;
@@ -171,7 +177,7 @@ export class NetGame {
     const o = this.landOwner(x, z);
     if (!o) return false;
     const now = Date.now();
-    if (now - this.toldLand > 1500) { this.toldLand = now; this.h.toast(`This is ${o}'s land`); }
+    if (now - this.toldLand > 1500) { this.toldLand = now; this.h.toast(m('This is {name}\'s land', { name: o })); }
     return true;
   }
 
@@ -184,7 +190,7 @@ export class NetGame {
     const now = c ? c.o : '';
     if (now === this.onLand) return;
     this.onLand = now;
-    if (c && c.o.toLowerCase() !== this.net.name.toLowerCase()) this.h.toast(mayEdit(c, this.net.name) ? `${c.o}'s land. You may build here` : `Entering ${c.o}'s land`);
+    if (c && c.o.toLowerCase() !== this.net.name.toLowerCase()) this.h.toast(m(mayEdit(c, this.net.name) ? '{name}\'s land. You may build here' : 'Entering {name}\'s land', { name: c.o }));
     else if (c) this.h.toast('Your land');
   }
 
@@ -199,7 +205,7 @@ export class NetGame {
     switch (c.name) {
       case 'help': later(() => this.h.help(args[0])); return true;
       case 'ping':
-        void this.net.ping().then((ms) => this.h.say(ms < 0 ? 'No answer from the server.' : `The server answers in ${ms} ms.`));
+        void this.net.ping().then((ms) => this.h.say(ms < 0 ? m('No answer from the server.') : m('The server answers in {n} ms.', { n: ms })));
         return true;
       case 'worlds': later(() => this.h.toWorlds()); return true;
       case 'link': void this.copyLink(); return true;
@@ -208,6 +214,13 @@ export class NetGame {
         if (args[0]) { this.net.send({ t: 'admin', pw: args.join(' ') }); return true; }
         later(() => this.askAdmin());
         return true;
+      case 'give': {
+        // an item can be written the way this game calls it: the server gets its real name
+        const [who, ...words] = args, { item, count } = readItem(words), it = item ? findItem(item, t) : null;
+        if (!it) return false;
+        if (!this.net.send({ t: 'chat', text: `/give ${quoteWord(who)} ${it.name}${count === undefined ? '' : ` ${count}`}` })) this.h.say('Not connected right now: that was not sent.');
+        return true;
+      }
       case 'tpaccept': case 'tpdeny': this.status.settleAll(); return false;
       default: return false;
     }
@@ -217,7 +230,9 @@ export class NetGame {
     const { address, world } = this.net.to, lan = address ? undefined : (await askWorlds(address).catch(() => null))?.server.lan;
     const link = shareLink(address, world, lan), here = /^https?:\/\/(localhost|127\.)/.test(link);
     const copied = await copyText(link);
-    this.h.say(copied ? `Copied the link to ${this.net.welcome.world}. Send it to your friends${here ? ' (it only works on this computer)' : ''}.` : `The link to ${this.net.welcome.world}: ${link}`);
+    const w = this.net.welcome.world;
+    this.h.say(!copied ? m('The link to {world}: {link}', { world: w, link })
+      : m(here ? 'Copied the link to {world}. It only works on this computer.' : 'Copied the link to {world}. Send it to your friends.', { world: w }));
   }
 
   private box(o: Omit<Parameters<typeof showPasswordBox>[2], 'onClose'>): void {
@@ -226,28 +241,28 @@ export class NetGame {
     this.boxes.add(shut);
   }
 
-  private request(send: () => boolean): Promise<string | null> {
-    if (!send()) return Promise.resolve('Not connected right now.');
+  private request(send: () => boolean): Promise<Text | null> {
+    if (!send()) return Promise.resolve(m('Not connected right now.'));
     return new Promise((done) => {
-      const t = setTimeout(() => { this.waiting = null; done('The server did not answer.'); }, 12_000);
+      const t = setTimeout(() => { this.waiting = null; done(m('The server did not answer.')); }, 12_000);
       this.waiting = (r) => { clearTimeout(t); done(r.ok ? null : r.msg); };
     });
   }
 
   private askAdmin(): void {
     this.box({
-      title: 'Admin password', text: 'It makes you an admin of the whole server. Its owner has it. Nothing is shown in the chat.', yes: 'Become Admin', no: 'Cancel',
-      fields: [{ label: 'Admin password', kind: 'off' }],
+      title: m('Admin password'), text: m('It makes you an admin of the whole server. Its owner has it. Nothing is shown in the chat.'), yes: m('Become Admin'), no: m('Cancel'),
+      fields: [{ label: m('Admin password'), kind: 'off' }],
       submit: ([pw]) => this.request(() => this.net.send({ t: 'admin', pw })),
     });
   }
 
   private changePassword(temp: boolean): void {
     this.box({
-      title: temp ? 'Choose a new password' : 'Change password',
-      text: temp ? 'You signed in with a temporary password. Pick your own now.' : `For ${this.net.name} on this server. Other devices will have to sign in again.`,
-      yes: 'Save', no: temp ? 'Later' : 'Cancel',
-      fields: [{ label: temp ? 'Temporary password' : 'Current password', kind: 'current-password' }, { label: 'New password', kind: 'new-password' }],
+      title: m(temp ? 'Choose a new password' : 'Change password'),
+      text: temp ? m('You signed in with a temporary password. Pick your own now.') : m('For {name} on this server. Other devices will have to sign in again.', { name: this.net.name }),
+      yes: m('Save'), no: m(temp ? 'Later' : 'Cancel'),
+      fields: [{ label: m(temp ? 'Temporary password' : 'Current password'), kind: 'current-password' }, { label: m('New password'), kind: 'new-password' }],
       submit: ([old, pw]) => {
         const bad = passwordProblem(pw);
         return bad ? Promise.resolve(bad) : this.request(() => this.net.send({ t: 'passwd', old, pw }));

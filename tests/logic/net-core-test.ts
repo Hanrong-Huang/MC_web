@@ -13,6 +13,8 @@ import { GEN_VERSION } from '../../src/engine/WorldGenerator';
 import { CY } from '../../src/engine/Chunk';
 import { COMMANDS, CATEGORIES, suggest, usageOf, visibleCommands } from '../../src/net/commands';
 import { NEW_WORLD_GENV, PROTOCOL, nameProblem, type CellState, type EntState, type PlayerSave, type Pose, type ServerMsg } from '../../src/net/protocol';
+import { findItem, readItem } from '../../src/net/items';
+import { english, msg, setLang } from '../../src/i18n';
 import { cellHash, packPose, pushMove, unpackPose } from '../../src/net/pack';
 
 let clock = 1_000_000;
@@ -33,7 +35,8 @@ class Peer {
   send(...m: object[]): void { this.core.message(this.c, JSON.stringify(m.length === 1 ? m[0] : m)); }
   last<T extends ServerMsg['t']>(t: T): Msg<T> | undefined { return this.sock.got.filter((m) => m.t === t).pop() as Msg<T> | undefined; }
   all<T extends ServerMsg['t']>(t: T): Msg<T>[] { return this.sock.got.filter((m) => m.t === t) as Msg<T>[]; }
-  chat(): string { return this.all('chat').map((m) => m.text).join('\n'); }
+  /** all that shows in the chat, in English */
+  chat(): string { return this.sock.got.flatMap((x) => (x.t === 'say' ? [english(x.m)] : x.t === 'chat' || x.t === 'whisper' ? [x.text] : [])).join('\n'); }
   clear(): void { this.sock.got = []; }
   async wait<T extends ServerMsg['t']>(t: T): Promise<Msg<T>> {
     for (let i = 0; i < 1500; i++) { const m = this.last(t); if (m) return m; await new Promise((r) => setTimeout(r, 2)); }
@@ -87,7 +90,11 @@ assert.deepEqual(suggest('/warp ', sd)!.list.map((s) => s.text), ['shop']);
 assert.equal(suggest('/give Alex coal 3', sd)!.arg, 2);
 assert.equal(suggest('hello', sd), null);
 assert.deepEqual(suggest('/ban', { ...sd, scope: { single: false, admin: false } })!.list, []);
-assert.equal(usageOf(COMMANDS.find((c) => c.name === 'give')!, true), '/give <item> [count]');
+assert.equal(english(usageOf(COMMANDS.find((c) => c.name === 'give')!, true)), '/give <item> [count]');
+assert.deepEqual(suggest('/give Alex 钻', { ...sd, label: (i) => (i.startsWith('diamond') ? `钻石${i.slice(7)}` : i) })!.list.map((x) => [x.text, english(x.note)]), [['diamond', '钻石'], ['diamond_pickaxe', '钻石_pickaxe']], 'items are found by their name in the player\'s language');
+assert.equal(findItem('Iron Sword')?.name, 'iron_sword'); assert.equal(findItem('minecraft:iron-sword')?.name, 'iron_sword');
+assert.equal(findItem('铁剑', (l) => (l === 'Iron Sword' ? '铁剑' : l))?.name, 'iron_sword'); assert.equal(findItem('铁剑'), null);
+assert.deepEqual([readItem(['Iron', 'Sword', '3']), readItem(['7']), readItem([])], [{ item: 'Iron Sword', count: '3' }, { item: '7', count: undefined }, { item: '', count: undefined }]);
 
 // --- names, limits, addresses -------------------------------------------------------------
 for (const bad of ['', ' ', 'a', 'Server', 'two words', 'x'.repeat(17), '<b>', '--']) assert(nameProblem(bad), `"${bad}" should be refused`);
@@ -125,7 +132,7 @@ assert.equal(unpackPose([1, 2, 3]), null);
   assert(w.sid && w.wid === 'w1' && w.genV === GEN_VERSION && w.you === null && !w.admin && !w.boss);
   assert.equal(calls.pop(), 'here Alice', 'the directory hears who is in here');
   const old = new Peer(core, 'Zed'); old.send({ t: 'hello', v: 5, name: 'Zed' });
-  assert(old.last('error')!.code === 'version' && /Reload/.test(old.last('error')!.msg) && !old.sock.open);
+  assert(old.last('error')!.code === 'version' && /Reload/.test(old.last('error')!.msg as string) && !old.sock.open);
   const b = await join(core, 'Bob');
   const c = new Peer(core, 'Cat'); c.hello();
   assert.equal((await c.wait('error')).code, 'full');
@@ -140,7 +147,7 @@ assert.equal(unpackPose([1, 2, 3]), null);
   for (let i = 0; i < 25; i++) { clock += 30_000; a.pose(0, 0); b.pose(i / 10, 0); o.pose(0, 0); o.send({ t: 'chat', text: `hi${i}` }); core.tick(1); }
   assert.equal(a.last('error')!.code, 'away', 'standing still is not playing');
   assert(b.sock.open && o.sock.open, 'walking and talking are');
-  assert.match(a.last('error')!.msg, /10 minutes/);
+  assert.match(english(a.last('error')!.msg), /10 minutes/);
   // the world goes
   core.closeAll('gone', 'New name was deleted by Olga.');
   assert(b.last('error')!.code === 'gone' && !b.sock.open && !core.online().length);
@@ -281,7 +288,7 @@ assert.equal(unpackPose([1, 2, 3]), null);
   eve.say('/ban Boss'); assert.match(eve.chat(), /admin command/);
   boss.say('/mute eve 5');
   kim.clear(); eve.say('spam');
-  assert.equal(kim.chat(), ''); assert.match(eve.chat(), /muted for 5 more/);
+  assert.equal(kim.chat(), ''); assert.match(eve.chat(), /muted for another 5 minutes/);
   eve.say('/msg Kim hi'); assert.equal(kim.chat(), '', 'no whispering either');
   boss.say('/unmute Eve'); eve.say('sorry'); assert.match(kim.chat(), /sorry/);
   // chat flood
@@ -291,15 +298,15 @@ assert.equal(unpackPose([1, 2, 3]), null);
   boss.say('/kick Eve being loud');
   assert.equal(eve.last('error')!.code, 'kicked');
   const e2 = new Peer(core, 'Eve', '6.6.6.6'); e2.hello();
-  assert.match((await e2.wait('error')).msg, /come back in \d+ seconds/);
+  assert.match(english((await e2.wait('error')).msg), /come back in \d+ seconds/);
   clock += 61_000;
   const e3 = await join(core, 'Eve', '6.6.6.6');
   boss.say('/ban eve griefing');
-  assert.match(e3.last('error')!.msg, /banned from this world by Boss: griefing/);
+  assert.match(english(e3.last('error')!.msg), /banned from this world by Boss: griefing/);
   const e4 = new Peer(core, 'EVE', '7.7.7.7'); e4.hello();
   assert.equal((await e4.wait('error')).code, 'banned');
   const e5 = new Peer(core, 'Evil', '6.6.6.6'); e5.hello();
-  assert.match((await e5.wait('error')).msg, /New players/, 'no new name from the same address');
+  assert.match(english((await e5.wait('error')).msg), /New players/, 'no new name from the same address');
   assert(kim.sock.open, 'a friend at the same address keeps playing');
   boss.say('/unban Eve'); await join(core, 'Eve', '6.6.6.6');
   boss.say('/gamemode creative Kim');
@@ -315,7 +322,7 @@ assert.equal(unpackPose([1, 2, 3]), null);
   a.say('/tp Ben'); assert.match(a.chat(), /Ask with \/tpa/);
   a.say('/tpa Ben');
   const ask = b.last('ask')!;
-  assert.match(ask.text, /Ann wants/); assert.equal(ask.yes, '/tpaccept Ann');
+  assert.match(english(ask.text), /Ann wants/); assert.equal(ask.yes, '/tpaccept Ann');
   c.say('/tpaccept Ann'); assert.match(c.chat(), /has not asked/);
   a.clear(); b.say('/tpaccept');
   const go = a.last('cmd')!.a;
@@ -333,7 +340,7 @@ assert.equal(unpackPose([1, 2, 3]), null);
   assert.deepEqual(a.last('info')!.warps, ['shop']);
   a.clear(); a.say('/warp SHOP'); assert.equal(Math.round((a.last('cmd')!.a as { x: number }).x), 50);
   a.say('/msg Ben hey'); b.clear(); b.say('/r yo');
-  assert(a.all('chat').some((m) => m.from === 'Ben → you' && m.text === 'yo'));
+  assert(a.all('whisper').some((x) => x.name === 'Ben' && !x.mine && x.text === 'yo') && b.all('whisper').some((x) => x.name === 'Ann' && x.mine));
   // jumping across the world without a teleport is undone
   clock += 60_000; b.pose(100, 0); b.clear(); clock += 1000; b.pose(5000, 0);
   assert(b.last('cmd')?.a.do === 'teleport' && Math.round(b.c.pose!.x) === 100);
@@ -441,6 +448,48 @@ assert.equal(unpackPose([1, 2, 3]), null);
   // parked again when its keeper walks away
   c.send({ t: 'ents', list: [ent('8.1', 'boat', 10)] }); c.c.jumpUntil = clock + 9000; c.pose(400, 0); next.tick(2);
   assert.equal(next.ents.get('8.1')!.owner, 0);
+}
+
+// --- every player reads the server in their own language; what players type stays as typed --------------------
+{
+  (globalThis as { document?: unknown }).document = { documentElement: {}, querySelectorAll: () => [] };
+  const core = makeCore();
+  /** the lines of the game itself, as a Chinese player reads them */
+  const zh = (p: Peer): string[] => p.all('say').map((x) => msg(x.m));
+  // names that are words of the game, a chat line and a reason that look like templates
+  const boss = await join(core, 'Nether', '1.1.1.1', { boss: true }), eve = await join(core, 'online'), kim = await join(core, 'Kim');
+  for (const [i, x] of [boss, eve, kim].entries()) x.pose(i, 0);
+  await setLang('zh', false);
+  assert.deepEqual(zh(boss), ['Nether 加入了游戏', 'online 加入了游戏', 'Kim 加入了游戏'], 'a name is never translated');
+  for (const x of [boss, eve, kim]) x.clear();
+  const odd = ['Seed: {seed}', 'Welcome home.', '{name} joined the game', '{n}'];
+  for (const text of odd) eve.say(text);
+  assert.deepEqual(kim.all('chat'), odd.map((text) => ({ t: 'chat', from: 'online', text })), 'typed lines arrive as typed, under their name');
+  assert.equal(kim.all('say').length, 0);
+  // no way to send a line of the game, or a text for others to translate
+  eve.send({ t: 'say', m: 'You were banned from this server.' }, { t: 'chat', from: null, text: 'x' }, { t: 'chat', text: { t: 'Welcome home.' } }, { t: 'chat', text: { toString: 1, valueOf: 1 } },
+    { t: 'whisper', name: 'Kim', text: 'x' }, { t: 'take', id: { toString: 1, valueOf: 1 } }, { t: 'pick', id: ['1.1'] }, { t: 'ask', id: '1', text: 'x', yes: '/x', no: '/x', secs: 9 });
+  assert.deepEqual(kim.sock.got.filter((x) => x.t !== 's').slice(odd.length), [{ t: 'chat', from: 'online', text: 'x' }]);
+  for (const x of [boss, eve, kim]) x.clear();
+  eve.say('/msg Kim Welcome home. {n}');
+  assert.deepEqual([kim.last('whisper'), eve.last('whisper')], [{ t: 'whisper', name: 'online', text: 'Welcome home. {n}' }, { t: 'whisper', name: 'Kim', text: 'Welcome home. {n}', mine: true }]);
+  boss.say('/say Welcome home. {name}'); assert.equal(zh(kim).pop(), '[Nether] Welcome home. {name}');
+  boss.say('/time set noon'); assert.equal(zh(kim).pop(), 'Nether 把时间设为正午'); assert.match(kim.chat(), /Nether set the time to noon$/);
+  boss.say('/weather thunder'); assert.equal(zh(kim).pop(), 'Nether 把天气设为雷雨');
+  boss.say('/gamemode creative Kim'); assert.equal(zh(kim).pop(), '你的游戏模式现在是创造。'); assert.match(kim.chat(), /Your game mode is now Creative\.$/);
+  boss.say('/mute Kim 5'); assert.equal(zh(kim).pop(), 'Nether 禁言了你5分钟。'); boss.say('/unmute Kim');
+  kim.say('/who'); assert.equal(zh(kim).pop(), '在线（3）：Nether*、online、Kim');
+  boss.say('/who Kim'); assert.equal(zh(boss).pop(), 'Kim：在线、创造、在主世界的2, 70, 0。');
+  boss.say('/give'); assert.equal(zh(boss).pop(), '用法：/give <玩家> <物品> [数量]'); assert.match(boss.chat(), /Usage: \/give <player> <item> \[count\]$/);
+  boss.say('/give Kim Iron Sword 2');
+  assert.deepEqual(kim.last('cmd')!.a, { do: 'give', item: 'iron_sword', count: 2, by: 'Nether' });
+  assert.match(boss.chat(), /Gave 2 × Iron Sword to Kim\.$/);
+  kim.clear(); boss.say('/give Kim {n} 2'); assert.equal(zh(boss).pop(), '没有叫“{n}”的物品。'); assert(!kim.last('cmd'));
+  eve.say('/warp Welcome'); assert.equal(zh(eve).pop(), '没有叫“Welcome”的传送点。输入 /warps 查看列表。');
+  boss.say('/kick online {name} Welcome home.');
+  assert.equal(msg(eve.last('error')!.msg), '你被 Nether 踢出了：{name} Welcome home.');
+  await setLang('en', false);
+  assert.equal(msg(eve.last('error')!.msg), 'You were kicked by Nether: {name} Welcome home.');
 }
 console.log('net core tests passed');
 process.exit(0);

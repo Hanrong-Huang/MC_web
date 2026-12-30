@@ -3,6 +3,7 @@
 // who may do what, every limit, and how changed blocks are packed for storage.
 
 import assert from 'node:assert/strict';
+import { english, type Text } from '../../src/i18n/msg';
 import { Directory, type DirStore, type DirectoryOptions, type WorldRow } from '../../server/directory';
 import type { Account } from '../../server/accounts';
 import { boxOf, packBox, unpackBox } from '../../server/storage';
@@ -26,19 +27,19 @@ const calls: string[] = [];
 let deaf = false;
 const link = {
   settings: async (w: { id: string; name: string; max: number }) => { calls.push(`settings ${w.name} ${w.max}`); },
-  close: async (_id: string, code: string, msg: string) => { if (deaf) throw new Error('no answer'); calls.push(`close ${code} ${msg}`); },
+  close: async (_id: string, code: string, msg: Text) => { if (deaf) throw new Error('no answer'); calls.push(`close ${code} ${english(msg)}`); },
   purge: async (id: string) => { if (deaf) throw new Error('no answer'); calls.push(`purge ${id}`); },
   kick: async (_id: string, name: string) => { calls.push(`kick ${name}`); },
 };
 const make = (store = new Mem(), more: Partial<DirectoryOptions> = {}): Directory => new Directory(store, link, {
   adminPassword: 'boss-pass', create: 'everyone', each: 3, most: 100, maxPlayers: 16, keepDays: KEEP_DAYS, first: { name: 'Main World', mode: 'survival', seed: 'abc' }, now: () => clock, ...more,
 });
-type Any = Record<string, unknown> & { error?: string; msg?: string };
+type Any = Record<string, unknown> & { error?: string; msg?: Text };
 const post = async <T = Any>(d: Directory, path: string, body: object, ip = '1.1.1.1'): Promise<T> => { clock += 1000; return await d.api('POST', path, new URLSearchParams(), JSON.stringify(body), ip) as T; };
 const list = async (d: Directory): Promise<WorldList> => await d.api('GET', '/worlds', new URLSearchParams(), '', '9.9.9.9') as WorldList;
 const signUp = async (d: Directory, name: string, ip = '1.1.1.1'): Promise<{ name: string; token: string }> => {
   const me = await post<Me & Any>(d, '/signin', { name, password: `${name}-pw`, create: true }, ip);
-  assert(me.token, `${name}: ${me.msg}`);
+  assert(me.token, `${name}: ${english(me.msg ?? '')}`);
   return { name: me.name, token: me.token! };
 };
 const create = async (d: Directory, as: object, title: string, more: object = {}, ip?: string): Promise<WorldsChanged & Any> => post(d, '/create', { ...as, title, ...more }, ip);
@@ -64,7 +65,7 @@ for (const good of ['小明的世界', 'Ann\'s World!', '1']) assert.equal(world
   assert.equal(d.nameState('Alice').need, 'new'); assert.equal(d.nameState('two words').need, 'bad');
   assert.equal((await post(d, '/signin', { name: 'Alice' })).error, 'new');
   assert.equal((await post(d, '/signin', { name: 'Alice', password: 'alice-pw' })).error, 'new', 'only made once the player knows it is new');
-  assert.match((await post(d, '/signin', { name: 'Alice', password: 'abc', create: true })).msg!, /at least 4/);
+  assert.match(english((await post(d, '/signin', { name: 'Alice', password: 'abc', create: true })).msg!), /at least 4/);
   assert.equal((await post(d, '/signin', { name: 'two words', password: 'abcd', create: true })).error, 'name');
   const alice = await signUp(d, 'Alice');
   const kept = [...store.a.values()].join();
@@ -115,7 +116,7 @@ for (const good of ['小明的世界', 'Ann\'s World!', '1']) assert.equal(world
   const door = await d.redeem(t4, w.id) as { who: object; world: { seed: number } };
   assert.deepEqual([door.who, door.world.seed], [{ name: 'Ann', owner: true }, 42], 'its creator needs no password, and runs it');
   assert.equal((await post(d, '/join', { ...ben, world: w.id }, '2.2.2.2')).error, 'locked');
-  assert.match((await post(d, '/join', { ...ben, world: w.id, password: 'guess' }, '2.2.2.2')).msg!, /not the password/);
+  assert.match(english((await post(d, '/join', { ...ben, world: w.id, password: 'guess' }, '2.2.2.2')).msg!), /not the password/);
   assert((await post(d, '/join', { ...ben, world: w.id, password: 'open-up' }, '2.2.2.2')).ticket);
   assert((await post(d, '/join', { ...ben, world: w.id }, '2.2.2.2')).ticket, 'once is enough');
   const cat = await signUp(d, 'Cat', '3.3.3.3');
@@ -178,14 +179,14 @@ for (const good of ['小明的世界', 'Ann\'s World!', '1']) assert.equal(world
   assert.equal(d.nextPurge(), null);
   // out of the whole server
   d.presence(main, ['Ben']);
-  assert.match(await d.bar('ben', 'Boss', 'spam', true, '2.2.2.2'), /every world/);
+  assert.match(english(await d.bar('ben', 'Boss', 'spam', true, '2.2.2.2')), /every world/);
   assert.equal(calls.pop(), 'kick Ben');
   assert.equal((await post(d, '/me', ben)).error, 'auth');
-  assert.match((await post(d, '/signin', { name: 'Ben', password: 'Ben-pw' }, '2.2.2.2')).msg!, /banned from this server: spam/);
+  assert.match(english((await post(d, '/signin', { name: 'Ben', password: 'Ben-pw' }, '2.2.2.2')).msg!), /banned from this server: spam/);
   assert.equal((await post(d, '/signin', { name: 'Ben2', password: 'Ben-pw', create: true }, '2.2.2.2')).error, 'banned');
   await d.bar('Ben', 'Boss', '', false);
   assert((await post(d, '/signin', { name: 'Ben', password: 'Ben-pw' }, '2.2.2.2')).token);
-  assert.match(await d.bar('Boss', 'Ann', '', true), /is an admin/);
+  assert.match(english(await d.bar('Boss', 'Ann', '', true)), /is an admin/);
 }
 
 // --- limits ----------------------------------------------------------------------------------------------------
@@ -193,7 +194,7 @@ for (const good of ['小明的世界', 'Ann\'s World!', '1']) assert.equal(world
   const d = make(new Mem(), { most: 6, maxOpen: 2 }), ann = await signUp(d, 'Ann'), ben = await signUp(d, 'Ben', '2.2.2.2'), cat = await signUp(d, 'Cat', '3.3.3.3');
   const ids: string[] = [];
   for (const n of ['A1', 'A2', 'A3']) ids.push((await create(d, ann, n)).id);
-  assert.match((await create(d, ann, 'A4')).msg!, /already have 3 worlds/);
+  assert.match(english((await create(d, ann, 'A4')).msg!), /already have 3 worlds/);
   await post(d, '/delete', { ...ann, world: ids[0], confirm: 'A1' });
   await create(d, ann, 'A4');
   assert.equal((await post(d, '/restore', { ...ann, world: ids[0] })).error, 'limit');
@@ -201,12 +202,12 @@ for (const good of ['小明的世界', 'Ann\'s World!', '1']) assert.equal(world
   const race = await Promise.all([create(d, ben, 'B1', { password: 'abcd' }, '2.2.2.2'), create(d, ben, 'b1', { password: 'abcd' }, '2.2.2.2')]);
   assert.equal(race.filter((r) => !r.error).length, 1);
   await create(d, ben, 'B2', {}, '2.2.2.2');
-  assert.match((await create(d, cat, 'C1', {}, '3.3.3.3')).msg!, /no room/);
+  assert.match(english((await create(d, cat, 'C1', {}, '3.3.3.3')).msg!), /no room/);
   // a world nobody ever played makes way after a week, a played one after two months, the server's own never
   d.presence(ids[1], ['Ann']); d.presence(ids[1], []);
   clock += 8 * DAY;
   const c1 = await create(d, cat, 'C1', {}, '3.3.3.3');
-  assert(!c1.error && c1.worlds.length === 6 && c1.worlds.some((w) => w.name === 'A2') && c1.worlds.some((w) => w.name === 'Main World'), c1.msg);
+  assert(!c1.error && c1.worlds.length === 6 && c1.worlds.some((w) => w.name === 'A2') && c1.worlds.some((w) => w.name === 'Main World'), english(c1.msg ?? ''));
   // only so many run at once
   d.presence(ids[1], ['Ann']); d.presence(c1.id, ['Cat']);
   const main = c1.worlds.find((w) => !w.by)!.id;

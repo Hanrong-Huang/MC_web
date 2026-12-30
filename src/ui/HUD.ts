@@ -19,7 +19,8 @@ import {
   scaled, countCanvas, heartIcon, shankIcon, armorIcon, bubbleIcon,
   GUI_ICONS, drawPlayerFigure, Fill,
 } from './Pixel';
-import { el, key, relabel, closeKey } from './dom';
+import { el, key, relabel, closeKey, txt } from './dom';
+import { msg, put, type Msg } from '../i18n';
 import { icon } from './icons';
 import { installTheme } from './theme';
 import { GAME_FILE } from '../brand';
@@ -52,7 +53,7 @@ export interface MenuHandlers {
   /** join a multiplayer world (`password` = the world's own); rejects with what to say */
   onJoin: (to: JoinTo, password?: string) => Promise<void>;
   /** why the last multiplayer game ended */
-  notice?: string;
+  notice?: string | Msg;
   onDelete: (slot: string) => void;
   onPack: (files: File[]) => void;
   /** download a saved world as a portable .json file */
@@ -1346,8 +1347,8 @@ export class HUD {
     this.biomeTitleEl.classList.add('show');
   }
 
-  toast(msg: string): void {
-    this.toastEl.textContent = msg;
+  toast(text: string | Msg): void {
+    this.toastEl.textContent = msg(text);
     this.toastEl.className = 'plain';
     void this.toastEl.offsetWidth; // restart the pop-in when messages repeat
     this.toastEl.className = 'show plain';
@@ -1423,26 +1424,25 @@ export class HUD {
   }
 
   /** In-menu confirm dialog (world delete, etc.). Enter confirms, Esc cancels. */
-  showConfirm(message: string, onConfirm: () => void, opts: { title?: string; yes?: string; no?: string; detail?: string } = {}): void {
+  showConfirm(message: string | Msg, onConfirm: () => void, opts: { title?: string | Msg; yes?: string | Msg; no?: string | Msg; detail?: string | Msg } = {}): void {
     this.confirmEl.classList.remove('hidden');
     this.confirmEl.innerHTML = '';
     const panel = el('div', 'mc-panel confirm-panel', this.confirmEl);
     panel.setAttribute('role', 'alertdialog');
     panel.setAttribute('aria-modal', 'true');
-    if (opts.title) el('h2', 'panel-title confirm-title', panel, opts.title);
-    const msg = el('div', 'confirm-msg', panel);
-    msg.textContent = message;
-    if (opts.detail) el('div', 'confirm-detail', panel).textContent = opts.detail;
+    if (opts.title) txt('h2', 'panel-title confirm-title', panel, opts.title);
+    txt('div', 'confirm-msg', panel, message);
+    if (opts.detail) txt('div', 'confirm-detail', panel, opts.detail);
     const row = el('div', 'menu-row', panel);
     const close = (): void => {
       this.confirmEl.classList.add('hidden');
       if (this.confirmKey) { document.removeEventListener('keydown', this.confirmKey, true); this.confirmKey = null; }
     };
     const yes = el('button', 'mc-btn danger', row) as HTMLButtonElement;
-    yes.textContent = opts.yes ?? 'Delete';
+    put(yes, opts.yes ?? 'Delete');
     yes.onclick = () => { this.audio.play('click'); close(); onConfirm(); };
     const no = el('button', 'mc-btn', row) as HTMLButtonElement;
-    no.textContent = opts.no ?? 'Cancel';
+    put(no, opts.no ?? 'Cancel');
     no.onclick = () => { this.audio.play('click'); close(); };
     if (this.confirmKey) document.removeEventListener('keydown', this.confirmKey, true);
     this.confirmKey = (e: KeyboardEvent): void => {

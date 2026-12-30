@@ -5,9 +5,10 @@
 // player-list key is held. While a command is typed, ChatSuggest offers what
 // could come next.
 
+import { put, putAttr, type Text } from '../i18n';
 import type { SuggestData } from '../net/commands';
 import { ChatSuggest } from './ChatSuggest';
-import { el } from './dom';
+import { el, tip } from './dom';
 
 /** Lines with a password in them: sent, but never kept or shown. */
 const SECRET = /^\/(login|password|passwd|register)\b/i;
@@ -44,21 +45,21 @@ export class Chat {
     this.root.appendChild(inputWrap);
     this.input.type = 'text';
     this.input.maxLength = 256;
-    this.input.placeholder = 'Say something, or / for commands';
-    this.input.setAttribute('aria-label', 'Chat message');
+    putAttr(this.input, 'placeholder', 'Say something, or / for commands');
+    putAttr(this.input, 'aria-label', 'Chat message');
     // send / close buttons: a phone keyboard has no Esc (and Enter may say "Go")
     const send = el('button', 'chat-btn chat-send', this.inputWrap);
-    send.type = 'button'; send.textContent = '➤'; send.title = 'Send'; send.setAttribute('aria-label', 'Send');
+    send.type = 'button'; send.textContent = '➤'; tip(send, 'Send');
     send.addEventListener('pointerdown', (e) => { e.preventDefault(); this.submit(); });
     const x = el('button', 'chat-btn chat-close', this.inputWrap);
-    x.type = 'button'; x.textContent = '✕'; x.title = 'Close'; x.setAttribute('aria-label', 'Close chat');
+    x.type = 'button'; x.textContent = '✕'; tip(x, 'Close chat');
     x.addEventListener('pointerdown', (e) => { e.preventDefault(); this.close(); });
     this.input.enterKeyHint = 'send';
     this.input.autocomplete = 'off'; this.input.autocapitalize = 'sentences';
     this.input.addEventListener('input', () => { this.histIdx = -1; this.suggest.refresh(); });
     // phones: "/" is two taps away on their keyboards
     const slash = el('button', 'chat-btn chat-slash');
-    slash.type = 'button'; slash.textContent = '/'; slash.title = 'Commands'; slash.setAttribute('aria-label', 'Commands');
+    slash.type = 'button'; slash.textContent = '/'; tip(slash, 'Commands');
     slash.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       this.input.value = this.input.value.startsWith('/') ? '' : '/';
@@ -115,13 +116,16 @@ export class Chat {
 
   get isOpen(): boolean { return !this.inputWrap.classList.contains('hidden'); }
 
-  /** Add a line: `from` null = a system message (yellow). */
-  add(from: string | null, text: string): void {
+  /** Add a line. `from` null = the game itself (yellow): that is the only text
+   *  that is translated, and it changes with the language. What a player typed
+   *  shows as they typed it. */
+  add(from: Text | null, text: Text): void {
     const line = el('div', `chat-line${from === null ? ' sys' : ''}`, this.log);
     if (from !== null) {
-      el('span', 'chat-name', line).textContent = `<${from}> `;
-      line.appendChild(document.createTextNode(text));
-    } else line.textContent = text;
+      const name = el('span', 'chat-name', line);
+      if (typeof from === 'string') name.textContent = `<${from}> `; else put(name, { t: '<{from}> ', v: { from } });
+      line.appendChild(document.createTextNode(String(text)));
+    } else put(line, text);
     this.lines.push({ el: line, t: 0 });
     if (this.isOpen && this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight < 60) this.log.scrollTop = this.log.scrollHeight;
     while (this.lines.length > 100) this.lines.shift()!.el.remove();

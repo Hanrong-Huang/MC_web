@@ -2,8 +2,9 @@
 // command puts it in the chat line, ready to finish and send.
 
 import type { AudioEngine } from '../engine/Audio';
+import { msg, putAttr, t } from '../i18n';
 import { CATEGORIES, helpOf, usageOf, visibleCommands, type CommandScope } from '../net/commands';
-import { closeKey, el } from './dom';
+import { closeKey, el, txt } from './dom';
 
 export interface HelpHost {
   root: HTMLElement;
@@ -24,39 +25,39 @@ export function showHelp(h: HelpHost): () => void {
   ov.id = 'help-overlay';
   const panel = el('div', 'mc-panel help-panel', ov);
   panel.setAttribute('role', 'dialog');
-  panel.setAttribute('aria-label', 'Commands');
+  putAttr(panel, 'aria-label', 'Commands');
   const head = el('div', 'ctr-header', panel);
-  el('h2', 'panel-title', head, 'Commands');
+  txt('h2', 'panel-title', head, 'Commands');
   const search = el('input', 'menu-input help-search', head);
   search.type = 'search';
-  search.placeholder = 'Find a command';
-  search.setAttribute('aria-label', 'Find a command');
+  putAttr(putAttr(search, 'placeholder', 'Find a command'), 'aria-label', 'Find a command');
   search.autocapitalize = 'off'; search.spellcheck = false;
   search.value = h.find ?? '';
   const shut = (then?: () => void): void => { document.removeEventListener('keydown', onKey, true); ov.remove(); then?.(); };
   closeKey(head, () => { h.audio.play('click'); shut(h.onClose); });
 
   const list = el('div', 'help-list', panel);
-  const none = el('div', 'help-none hidden', panel, 'No command like that.');
+  const none = txt('div', 'help-none hidden', panel, 'No command like that.');
   const groups: { box: HTMLElement; rows: { el: HTMLElement; text: string }[] }[] = [];
   for (const cat of CATEGORIES) {
     const cmds = visibleCommands(h.scope).filter((c) => c.cat === cat);
     if (!cmds.length) continue;
     const box = el('section', 'help-group', list);
-    el('h3', 'help-cat', box, cat);
+    txt('h3', 'help-cat', box, cat);
     const rows = cmds.map((c) => {
       const b = el('button', 'help-row', box);
       b.type = 'button';
       const top = el('span', 'help-top', b);
-      el('span', 'help-usage', top, usageOf(c, single));
-      if (c.admin && !single) el('span', 'help-admin', top, 'Admin');
-      el('span', 'help-text', b, helpOf(c, single));
+      const use = usageOf(c, single), help = helpOf(c, single);
+      txt('span', 'help-usage', top, use);
+      if (c.admin && !single) txt('span', 'help-admin', top, 'Admin');
+      txt('span', 'help-text', b, help);
       b.onclick = () => { h.audio.play('click'); shut(() => h.onPick(`/${c.name}`)); };
-      return { el: b, text: `${c.name} ${(c.aliases ?? []).join(' ')} ${helpOf(c, single)} ${cat}`.toLowerCase() };
+      return { el: b, text: [c.name, ...(c.aliases ?? []), msg(use), help, t(help), cat, t(cat)].join(' ').toLowerCase() };
     });
     groups.push({ box, rows });
   }
-  el('p', 'help-foot', list, single ? 'On a server there are more: friends, teleport requests, land claims and warps.'
+  txt('p', 'help-foot', list, single ? 'On a server there are more: friends, teleport requests, land claims and warps.'
     : h.scope.boss ? 'You are an admin of this server.' : h.scope.admin ? 'You moderate this world.' : 'Server owners: /login opens a box for the admin password.');
   const filter = (): void => {
     const q = search.value.trim().replace(/^\//, '').toLowerCase();

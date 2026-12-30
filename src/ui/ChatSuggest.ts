@@ -2,6 +2,8 @@
 // arrow keys or by tapping. A list above the line on a computer; one row that
 // scrolls sideways on a phone, where the keyboard leaves little room.
 
+import { msg, putAttr, t } from '../i18n';
+import { labelOf } from '../net/items';
 import { suggest, type SuggestData, type SuggestResult } from '../net/commands';
 import { el } from './dom';
 
@@ -22,7 +24,7 @@ export class ChatSuggest {
     this.list = el('div', 'cs-list', this.root);
     this.list.setAttribute('role', 'listbox');
     this.list.id = 'chat-suggestions';
-    this.list.setAttribute('aria-label', 'Suggestions');
+    putAttr(this.list, 'aria-label', 'Suggestions');
     this.usage = el('div', 'cs-usage', this.root);
     input.setAttribute('aria-autocomplete', 'list');
     input.setAttribute('aria-controls', this.list.id);
@@ -34,7 +36,7 @@ export class ChatSuggest {
   /** Look again: the line changed. */
   refresh(): void {
     const line = this.input.value;
-    const r = this.data && line !== this.quiet ? suggest(line, this.data) : null;
+    const r = this.data && line !== this.quiet ? suggest(line, { label: (item) => t(labelOf(item)), ...this.data }) : null;
     this.result = r;
     this.at = -1;
     this.input.removeAttribute('aria-activedescendant');
@@ -46,13 +48,13 @@ export class ChatSuggest {
     if (!show || !r) return;
     this.list.innerHTML = '';
     this.rows = (only ? [] : r.list).map((s, i) => {
-      const b = el('button', 'cs-item', this.list);
+      const b = el('button', `cs-item${s.named ? ' named' : ''}`, this.list), note = msg(s.note);
       b.type = 'button';
       b.tabIndex = -1;
       b.id = `cs-${i}`;
       b.setAttribute('role', 'option');
       el('span', 'cs-text', b, r.usage === null ? `/${s.text}` : s.text);
-      if (s.note) el('span', 'cs-note', b, s.note);
+      if (note && note.toLowerCase().replace(/ /g, '_') !== s.text) el('span', 'cs-note', b, note);
       // (pointerdown would take the focus, and with it a phone's keyboard)
       b.addEventListener('pointerdown', (e) => e.preventDefault());
       b.addEventListener('mousedown', (e) => e.preventDefault());
@@ -61,14 +63,7 @@ export class ChatSuggest {
     });
     this.list.scrollTop = 0; this.list.scrollLeft = 0;
     this.usage.innerHTML = '';
-    if (r.usage) {
-      r.usage.split(' ').reduce<string[]>((words, w) => {
-        // "<player | x y z>" is one argument
-        if (words.length && /^[<[]/.test(words[words.length - 1]) && !/[>\]]$/.test(words[words.length - 1])) words[words.length - 1] += ` ${w}`;
-        else words.push(w);
-        return words;
-      }, []).forEach((w, i) => el('span', i === r.arg + 1 ? 'on' : '', this.usage, w));
-    }
+    r.usage?.forEach((w, i) => el('span', i === r.arg + 1 ? 'on' : '', this.usage, msg(w)));
   }
 
   /** Put suggestion `i` into the line. */

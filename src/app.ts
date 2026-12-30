@@ -6,7 +6,7 @@
 import './style.css';
 import './ui/multiplayer.css';
 import { GAME, GAME_FILE } from './brand';
-import { preferred, setLang } from './i18n';
+import { preferred, setLang, type Msg } from './i18n';
 import { Atlas } from './engine/Textures';
 import { AudioEngine } from './engine/Audio';
 import type { GameMode } from './engine/Player';
@@ -109,7 +109,7 @@ export class App {
   // --- the menu -------------------------------------------------------------------
 
   /** `notice` = why a multiplayer game ended, shown on the Multiplayer card. */
-  async showMenu(notice = ''): Promise<void> {
+  async showMenu(notice: string | Msg = ''): Promise<void> {
     const played = !!this.game;
     this.game = null;
     this.closeWorld();

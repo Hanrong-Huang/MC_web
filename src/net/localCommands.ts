@@ -2,14 +2,16 @@
 // admin ones are open too. Names, usage and help come from the shared table
 // (commands.ts), the same one the server uses.
 
-import type { NetMode, NetWeather, Place } from './protocol';
+import { m, t, type Text } from '../i18n';
+import { modeName, placeText, type NetMode, type NetWeather, type Place } from './protocol';
+import { findItem, readItem } from './items';
 import {
-  findCommand, parseCoord, parseMode, parseTime, parseWeather, splitWords, usageOf, type LocalCommandName,
+  CHOICES, findCommand, parseCoord, parseMode, parseTime, parseWeather, splitWords, usageOf, type LocalCommandName,
 } from './commands';
 
 /** The parts of the game a command can touch. */
 export interface LocalHost {
-  say(text: string): void;
+  say(text: Text): void;
   here(): Place;
   /** no y = the surface there */
   teleport(to: Place): void;
@@ -46,37 +48,40 @@ const RUN: Record<LocalCommandName, Run> = {
   },
   help(h, [which]) { h.help(which); },
   ping(h) { h.say('Single player: there is no server to ask.'); },
-  seed(h) { h.say(`Seed: ${h.seed()}`); },
+  seed(h) { h.say(m('Seed: {seed}', { seed: h.seed() })); },
   time(h, args, usage) {
     const v = parseTime(args);
     if (v === null) { usage(); return; }
     h.setTime(v);
-    h.say(`Time set to ${args[1]}.`);
+    h.say(m('Time set to {time}.', { time: CHOICES[args[1]] ? m(CHOICES[args[1]]) : args[1] }));
   },
   weather(h, [raw], usage) {
     const kind = parseWeather(raw);
     if (!kind) { usage(); return; }
     h.setWeather(kind);
-    h.say(`Weather set to ${kind}.`);
+    h.say(m('Weather set to {weather}.', { weather: m(CHOICES[kind]) }));
   },
   tp(h, args, usage) {
-    if (args.length !== 3) { usage(); h.say('(There are no other players to teleport to in single player.)'); return; }
+    if (args.length !== 3) { usage(); h.say('There are no other players to teleport to in single player.'); return; }
     const p = h.here();
     const x = parseCoord(args[0], p.x), y = parseCoord(args[1], p.y), z = parseCoord(args[2], p.z);
     if (x === null || y === null || z === null) { h.say('Coordinates must be numbers (or ~ for relative).'); return; }
-    jump(h, () => h.teleport({ x, y, z, dim: p.dim }));
-    h.say(`Teleported to ${Math.floor(x)}, ${Math.floor(y)}, ${Math.floor(z)}.`);
+    const to: Place = { x, y, z, dim: p.dim };
+    jump(h, () => h.teleport(to));
+    h.say(m('Teleported to {place}.', { place: placeText(to) }));
   },
   gamemode(h, [raw], usage) {
     const mode = parseMode(raw);
     if (!mode) { usage(); return; }
     h.setMode(mode);
-    h.say(`Game mode: ${mode}.`);
+    h.say(m('Your game mode is now {mode}.', { mode: modeName(mode) }));
   },
-  give(h, [item, count], usage) {
-    const n = count !== undefined ? Math.floor(Number(count)) : 1;
-    if (!item || !Number.isFinite(n) || n < 1) { usage(); return; }
-    h.give(item.toLowerCase(), Math.min(n, 64 * 36));
+  give(h, args, usage) {
+    const { item, count } = readItem(args), n = count !== undefined ? Math.floor(Number(count)) : 1;
+    if (!item || n < 1) { usage(); return; }
+    const it = findItem(item, t);
+    if (!it) { h.say(m('There is no item called "{item}".', { item })); return; }
+    h.give(it.name, Math.min(n, 64 * 36));
   },
   heal(h) { h.heal(); h.say('You feel refreshed.'); },
 };
@@ -84,7 +89,7 @@ const RUN: Record<LocalCommandName, Run> = {
 export function runLocal(text: string, h: LocalHost): void {
   const [head = '', ...args] = splitWords(text.slice(1).trim());
   const c = findCommand(head);
-  if (!c) { h.say(`Unknown command /${head}. Type /help for the list.`); return; }
-  if (!c.sp) { h.say(`/${c.name} only works on a server.`); return; }
-  RUN[c.name as LocalCommandName](h, args, () => h.say(`Usage: ${usageOf(c, true)}`));
+  if (!c) { h.say(m('Unknown command /{name}. Type /help for the list.', { name: head })); return; }
+  if (!c.sp) { h.say(m('/{name} only works on a server.', { name: c.name })); return; }
+  RUN[c.name as LocalCommandName](h, args, () => h.say(m('Usage: {usage}', { usage: usageOf(c, true) })));
 }

@@ -11,6 +11,7 @@ import { B, I } from '../engine/Blocks';
 import type { MenuHandlers, WorldMeta } from './HUD';
 import { el, key, timeAgo } from './dom';
 import { linked } from '../net/servers';
+import type { Msg } from '../i18n';
 import { MultiplayerCard } from './Multiplayer';
 import { icon } from './icons';
 import { drawLogo } from './Logo';
@@ -25,7 +26,7 @@ export interface TitleHost {
   audio: AudioEngine;
   metas: () => Record<string, WorldMeta>;
   forgetMeta: (slot: string) => void;
-  confirm: (message: string, yes: () => void, opts: { title: string; yes: string; detail: string }) => void;
+  confirm: (message: string | Msg, yes: () => void, opts: { title: string | Msg; yes: string | Msg; detail: string | Msg }) => void;
   pickPack: (h: MenuHandlers) => void;
   pickWorld: (h: MenuHandlers) => void;
   openOptions: () => void;

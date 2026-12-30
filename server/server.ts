@@ -22,7 +22,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomBytes, webcrypto } from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
-import { DEFAULT_PORT, type ServerInfo } from '../src/net/protocol';
+import type { Text } from '../src/i18n/msg';
+import { DEFAULT_PORT, type EndCode, type ServerInfo } from '../src/net/protocol';
 import { GAME } from '../src/brand';
 import type { Host, Socket } from './core';
 import { Directory } from './directory';
@@ -133,7 +134,7 @@ wss.on('connection', (ws, req) => {
     close: () => { ws.close(); setTimeout(() => ws.terminate(), 2000).unref(); },
     get open() { return ws.readyState === WebSocket.OPEN; },
   };
-  const turnAway = (code: string, msg: string): void => { ws.send(JSON.stringify({ t: 'error', code, msg })); sock.close(); };
+  const turnAway = (code: EndCode, msg: Text): void => { ws.send(JSON.stringify({ t: 'error', code, msg })); sock.close(); };
   ws.on('error', () => ws.close());
   const q = new URL(req.url ?? '/', 'http://x').searchParams, id = q.get('w'), ticket = q.get('t');
   if (!id || !ticket) { turnAway('version', 'The game has been updated. Reload the page to join.'); return; }

@@ -15,9 +15,10 @@
 //   commands.ts   the chat commands
 //   storage.ts    how a world is written down
 
+import { english, m, type Text } from '../src/i18n/msg';
 import {
   PROTOCOL, NEW_WORLD_GENV, NET_DAY_LENGTH, cleanChat, isDim,
-  ENT_FLAGS,
+  ENT_FLAGS, minutesText,
   type CellState, type Claim, type ClientMsg, type EndCode, type GoneWhy, type Place, type ServerMsg, type Pose,
   type PlayerSave, type NetAction, type NetMode, type NetWeather, type EntState,
 } from '../src/net/protocol';
@@ -64,14 +65,14 @@ export interface Who {
 export interface Host {
   /** who is in here now (called whenever that changes, and every few minutes) */
   presence(names: string[]): void;
-  passwd(name: string, old: string, pw: string, ip: string): Promise<{ ok: boolean; msg: string; tok?: string }>;
+  passwd(name: string, old: string, pw: string, ip: string): Promise<{ ok: boolean; msg: Text; tok?: string }>;
   /** a temporary password for someone who forgot theirs (null = no such account) */
   resetPassword(name: string): Promise<string | null>;
   /** the server's admin password; `off` gives the rights up again */
-  admin(name: string, pw: string, ip: string): Promise<{ ok: boolean; msg: string }>;
+  admin(name: string, pw: string, ip: string): Promise<{ ok: boolean; msg: Text }>;
   adminOff(name: string): Promise<void>;
   /** keep an account out of every world here, or let it back in; answers with what to say */
-  bar(name: string, by: string, reason: string, on: boolean, ip?: string): Promise<string>;
+  bar(name: string, by: string, reason: string, on: boolean, ip?: string): Promise<Text>;
 }
 
 export interface WorldData {
@@ -325,7 +326,7 @@ export class WorldCore {
     this.orphan(c, false);
     this.requests.delete(c.id);
     if (!c.handed) this.broadcast({ t: 'leave', id: c.id, name: c.name });
-    if (!quiet) this.system(`${c.name} left the game`);
+    if (!quiet) this.system(m('{name} left the game', { name: c.name }));
     const p = this.data.people.get(c.name);
     if (p) { p.seen = this.now(); this.dirtyPeople.add(c.name); }
     this.updateSleepers();
@@ -338,10 +339,10 @@ export class WorldCore {
   private present(): void { this.presentAt = this.now(); this.opts.host.presence(this.online().map((c) => c.name)); }
 
   /** Everyone out (the world is deleted or closed). */
-  closeAll(code: EndCode, msg: string): void { for (const c of [...this.conns.values()]) this.refuse(c, code, msg, true); }
+  closeAll(code: EndCode, msg: Text): void { for (const c of [...this.conns.values()]) this.refuse(c, code, msg, true); }
 
   /** Tell a client why it has to go, and close its connection. */
-  refuse(c: Conn, code: EndCode, msg: string, quiet = code === 'replaced' || code === 'kicked' || code === 'banned'): void {
+  refuse(c: Conn, code: EndCode, msg: Text, quiet = code === 'replaced' || code === 'kicked' || code === 'banned'): void {
     this.send(c, { t: 'error', msg, code });
     c.sock.close();
     if (c.joined) this.end(c, quiet); else this.conns.delete(c.id);
@@ -379,12 +380,13 @@ export class WorldCore {
     }
   }
 
-  /** A line from the game itself to one player. */
-  say(c: Conn, text: string): void { this.send(c, { t: 'chat', from: null, text }); }
+  /** A line from the game itself to one player. (What players typed goes in as a value, never as the text.) */
+  say(c: Conn, text: Text): void { this.send(c, { t: 'say', m: text }); }
 
-  system(text: string): void {
-    this.broadcast({ t: 'chat', from: null, text });
-    this.log(`[chat] * ${text}`);
+  /** ... and to everyone. */
+  system(text: Text): void {
+    this.broadcast({ t: 'say', m: text });
+    this.log(`[chat] * ${english(text)}`);
   }
 
   // --- the clock (call about once a second) --------------------------------------
@@ -432,8 +434,7 @@ export class WorldCore {
       if (now - heard > DEAD_MS || (!c.joined && !c.busy && now - c.since > HELLO_MS)) { c.sock.close(); this.disconnect(c); continue; }
       const away = this.opts.awayMs;
       if (away && c.joined && now - c.actedAt > away) {
-        const mins = Math.round(away / 60_000);
-        this.refuse(c, 'away', `You did nothing for ${mins} minute${mins === 1 ? '' : 's'}, so you left the world. Everything is saved.`);
+        this.refuse(c, 'away', m('You did nothing for {time}, so you left the world. Everything is saved.', { time: minutesText(Math.round(away / 60_000)) }));
       }
     }
   }
@@ -600,7 +601,7 @@ export class WorldCore {
         for (const c of still) c.sleeping = false;
         this.broadcast({ t: 'time', dayTime: 0, skip: true });
         if (this.data.weather !== 'clear') this.setWeather('clear'); // vanilla: sleeping clears the storm
-        this.system('Everyone slept — good morning!');
+        this.system('Everyone slept. Good morning!');
       }, 1500);
     } else if (!allAsleep && this.skipTimer) {
       clearTimeout(this.skipTimer);
@@ -636,9 +637,9 @@ export class WorldCore {
     if (c.who.boss || c.who.owner) return false;
     const now = this.now(), name = c.name.toLowerCase();
     const ban = this.data.bans.get(name);
-    if (ban) { this.refuse(c, 'banned', `You are banned from this world${ban.reason ? `: ${ban.reason}` : '.'}`); return true; }
+    if (ban) { this.refuse(c, 'banned', ban.reason ? m('You are banned from this world: {reason}', { reason: ban.reason }) : m('You are banned from this world.')); return true; }
     const until = this.kicked.get(name) ?? 0;
-    if (until > now) { this.refuse(c, 'kicked', `You were kicked. You can come back in ${Math.ceil((until - now) / 1000)} seconds.`); return true; }
+    if (until > now) { this.refuse(c, 'kicked', m('You were kicked. You can come back in {n} seconds.', { n: Math.ceil((until - now) / 1000) })); return true; }
     if (!this.data.people.has(c.name)) {
       for (const b of this.data.bans.values()) {
         if (b.ip && b.ip === c.ip && now - b.at < BAN_IP_MS) { this.refuse(c, 'banned', 'New players can\'t join from your network right now.'); return true; }
@@ -652,7 +653,7 @@ export class WorldCore {
     c.busy = true;
     const other = this.online().find((o) => o !== c && o.name === c.name);
     if (other) {
-      if (sid && !other.away) { this.refuse(c, 'replaced', `${c.name} is playing on another device.`); return; }
+      if (sid && !other.away) { this.refuse(c, 'replaced', m('{name} is playing on another device.', { name: c.name })); return; }
       if (!other.away) {
         // let it hand in what it has not saved yet
         this.send(other, { t: 'flush' });
@@ -669,7 +670,7 @@ export class WorldCore {
       }
       if (c.joined || !this.conns.has(c.id) || !c.sock.open) return;
     }
-    if (this.online().length >= this.opts.maxPlayers && !c.who.boss && !c.who.owner) { this.refuse(c, 'full', `This world is full (${this.opts.maxPlayers} players).`); return; }
+    if (this.online().length >= this.opts.maxPlayers && !c.who.boss && !c.who.owner) { this.refuse(c, 'full', m('This world is full ({n} players).', { n: this.opts.maxPlayers })); return; }
     const p = this.data.people.get(c.name);
     c.sid = randomId(18);
     const same = !!sid && p?.by === sid; // nobody has played this character since that session
@@ -718,7 +719,7 @@ export class WorldCore {
     this.welcome(c, { ...(c.who.temp ? { newpw: true } : {}), ...(same ? { same: true } : {}) });
     this.sendCells(c, -1);
     this.broadcast({ t: 'join', id: c.id, name }, c);
-    if (!quiet) this.system(`${name} joined the game`);
+    if (!quiet) this.system(m('{name} joined the game', { name }));
     this.present();
   }
 
@@ -818,7 +819,7 @@ export class WorldCore {
       case 'cells': this.cells(c, msg.cells, now); break;
       case 'containerCommit': this.commit(c, msg, now); break;
       case 'chat': {
-        const text = cleanChat(msg.text ?? '');
+        const text = cleanChat(msg.text);
         if (!text) return;
         if (text.startsWith('/')) {
           if (!c.limits.commands.take(now)) { this.say(c, 'Slow down a little.'); return; }
@@ -872,8 +873,9 @@ export class WorldCore {
         break;
       }
       case 'take': {
+        if (typeof msg.id !== 'string') return;
         const e = this.ents.get(msg.id);
-        if (!e) { this.send(c, { t: 'egone', ids: [String(msg.id)], why: 'despawn' }); return; }
+        if (!e) { this.send(c, { t: 'egone', ids: [msg.id], why: 'despawn' }); return; }
         if (e.owner === c.id) return;
         if (this.protectedFrom(e, c) || !c.limits.takes.take(now) || this.dist2(c, e.s) > ENT_RELAY_RANGE) {
           this.send(c, { t: 'owner', id: msg.id, owner: e.owner, s: e.s });
@@ -883,8 +885,9 @@ export class WorldCore {
         break;
       }
       case 'pick': {
+        if (typeof msg.id !== 'string') return;
         const e = this.ents.get(msg.id);
-        if (!e || e.s.k !== 'drop') { this.send(c, { t: 'egone', ids: [String(msg.id)], why: 'pick' }); return; }
+        if (!e || e.s.k !== 'drop') { this.send(c, { t: 'egone', ids: [msg.id], why: 'pick' }); return; }
         if (this.dist2(c, e.s) > REACH) return;
         this.relay.delete(msg.id);
         c.view.known.delete(msg.id);
@@ -1099,10 +1102,9 @@ export class WorldCore {
 
   /** Chat allowed? (muted, or too fast) Tells them why not. */
   mayTalk(c: Conn, now = this.now()): boolean {
-    const m = this.data.mutes.get(c.name.toLowerCase());
-    if (m && m.until > now) {
-      const mins = Math.ceil((m.until - now) / 60_000);
-      this.say(c, `You are muted for ${mins} more minute${mins === 1 ? '' : 's'}.`);
+    const mute = this.data.mutes.get(c.name.toLowerCase());
+    if (mute && mute.until > now) {
+      this.say(c, m('You are muted for another {time}.', { time: minutesText(Math.ceil((mute.until - now) / 60_000)) }));
       return false;
     }
     if (!c.limits.chat.take(now)) {
@@ -1112,7 +1114,7 @@ export class WorldCore {
     return true;
   }
 
-  kick(name: string, msg: string, code: 'kicked' | 'banned'): void {
+  kick(name: string, msg: Text, code: 'kicked' | 'banned'): void {
     if (code === 'kicked') this.kicked.set(name.toLowerCase(), this.now() + KICK_COOLDOWN);
     for (const t of this.online()) if (sameName(t.name, name)) this.refuse(t, code, msg);
   }
@@ -1136,7 +1138,7 @@ export class WorldCore {
 
   /** The server's admin password, typed into its own box. */
   async becomeAdmin(c: Conn, pw: unknown): Promise<void> {
-    const answer = (ok: boolean, msg: string): void => this.send(c, { t: 'pwres', for: 'admin', ok, msg });
+    const answer = (ok: boolean, msg: Text): void => this.send(c, { t: 'pwres', for: 'admin', ok, msg });
     if (c.who.boss) { answer(true, 'You are already an admin of this server.'); return; }
     if (typeof pw !== 'string' || !c.limits.secrets.take(this.now())) { answer(false, 'Too many tries. Wait a few seconds.'); return; }
     const r = await this.ask(this.opts.host.admin(c.name, pw.slice(0, 200), c.ip));
@@ -1149,16 +1151,16 @@ export class WorldCore {
   }
 
   private async changePassword(c: Conn, old: unknown, pw: unknown): Promise<void> {
-    const answer = (ok: boolean, msg: string): void => this.send(c, { t: 'pwres', for: 'passwd', ok, msg });
+    const answer = (ok: boolean, msg: Text): void => this.send(c, { t: 'pwres', for: 'passwd', ok, msg });
     if (typeof old !== 'string' || typeof pw !== 'string') { answer(false, 'That did not work.'); return; }
     if (!c.limits.secrets.take(this.now())) { answer(false, 'Too many tries. Wait a few seconds.'); return; }
-    const r: { ok: boolean; msg: string; tok?: string } = await this.ask(this.opts.host.passwd(c.name, old.slice(0, 200), pw.slice(0, 200), c.ip));
+    const r: { ok: boolean; msg: Text; tok?: string } = await this.ask(this.opts.host.passwd(c.name, old.slice(0, 200), pw.slice(0, 200), c.ip));
     if (r.ok) c.who = { ...c.who, temp: false };
     answer(r.ok, r.msg);
     if (r.tok && c.joined) this.send(c, { t: 'tok', tok: r.tok });
   }
 
-  private async ask<T extends { ok: boolean; msg: string }>(q: Promise<T>): Promise<T | { ok: false; msg: string }> {
+  private async ask<T extends { ok: boolean; msg: Text }>(q: Promise<T>): Promise<T | { ok: false; msg: Text }> {
     try { return await q; } catch (err) { this.log(`[server] ${String(err)}`); return { ok: false, msg: 'The server is busy. Try again in a moment.' }; }
   }
 
@@ -1167,7 +1169,7 @@ export class WorldCore {
     if (s.name !== this.opts.world) {
       this.opts.world = s.name;
       this.broadcast({ t: 'info', world: s.name });
-      this.system(`This world is now called ${s.name}`);
+      this.system(m('This world is now called {name}', { name: s.name }));
     }
     this.opts.maxPlayers = s.max;
     if (s.mode !== this.data.mode) { this.data.mode = s.mode; this.dirtyMeta = true; }

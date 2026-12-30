@@ -690,8 +690,9 @@ export class Game {
     for (const p of w.players) this.remotes!.add(p.id, p.name, p.pose);
     this.netGame = new NetGame(net, this.sync!, this.remotes!, {
       root: this.app.root, audio: this.audio, entities: this.entities,
-      say: (t) => this.chat.add(null, t),
-      toast: (t) => this.hud.toast(t),
+      say: (text) => this.chat.add(null, text),
+      whisper: (from, text) => { this.chat.add(from, text); this.audio.ui('hover'); },
+      toast: (text) => this.hud.toast(text),
       here: () => ({ x: this.player.pos.x, z: this.player.pos.z, dim: this.world.dimension }),
       closeContainers: () => {
         this.openingContainer = null;

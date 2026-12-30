@@ -14,6 +14,14 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, 
   return e;
 }
 
+/** An element with a text of the game in it, kept in the player's language. */
+export function txt<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: HTMLElement, text: string | Msg): HTMLElementTagNameMap[K] {
+  return put(el(tag, cls, parent), text);
+}
+
+/** The name of a control, for the pointer's tooltip and for screen readers. */
+export function tip<E extends Element>(e: E, text: string | Msg): E { return putAttr(putAttr(e, 'title', text), 'aria-label', text); }
+
 /** "3 minutes ago"-style relative time for the lists of worlds. */
 export function timeAgo(ms: number): string {
   const s = Math.max(0, (Date.now() - ms) / 1000);
@@ -60,7 +68,7 @@ export function toggle(parent: HTMLElement, name: string, get: () => boolean, se
 }
 
 /** A row of mutually exclusive keys. */
-export function choice<T>(parent: HTMLElement, name: string, options: [T, string][], get: () => T, set: (v: T) => void, audio: AudioEngine): Control {
+export function choice<T>(parent: HTMLElement, name: string, options: [T, string | Msg][], get: () => T, set: (v: T) => void, audio: AudioEngine): Control {
   const g = el('div', 'mc-seg', parent);
   g.setAttribute('role', 'radiogroup');
   putAttr(g, 'aria-label', name);

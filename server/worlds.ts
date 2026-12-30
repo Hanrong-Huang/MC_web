@@ -5,6 +5,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import type { Text } from '../src/i18n/msg';
 import type { CellState, EndCode, EntState, PlayerSave } from '../src/net/protocol';
 import { WorldCore, newWorld, type Conn, type Host, type Person, type Socket, type Who, type WorldData } from './core';
 import type { Account } from './accounts';
@@ -109,8 +110,8 @@ export class Worlds implements WorldLink {
   // --- what the directory asks ---
 
   async settings(w: OpenWorld): Promise<void> { this.open.get(w.id)?.settings(w); }
-  async kick(id: string, name: string, msg: string): Promise<void> { this.open.get(id)?.kick(name, msg, 'banned'); }
-  async close(id: string, code: EndCode, msg: string): Promise<void> {
+  async kick(id: string, name: string, msg: Text): Promise<void> { this.open.get(id)?.kick(name, msg, 'banned'); }
+  async close(id: string, code: EndCode, msg: Text): Promise<void> {
     this.open.get(id)?.closeAll(code, msg);
     this.save(id);
     this.open.delete(id);

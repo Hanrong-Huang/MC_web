@@ -2,18 +2,19 @@
 // sees them there, and they don't end up in its history.
 
 import type { AudioEngine } from '../engine/Audio';
-import { el, key } from './dom';
+import { put, putAttr, type Text } from '../i18n';
+import { el, key, relabel, txt } from './dom';
 
-export interface PasswordField { label: string; kind: 'current-password' | 'new-password' | 'off' }
+export interface PasswordField { label: Text; kind: 'current-password' | 'new-password' | 'off' }
 export interface PasswordBoxOptions {
-  title: string;
-  text: string;
+  title: Text;
+  text: Text;
   fields: PasswordField[];
-  yes: string;
+  yes: Text;
   /** left out = the box can't be put off */
-  no?: string;
+  no?: Text;
   /** resolves to what went wrong, or null when done */
-  submit: (values: string[]) => Promise<string | null>;
+  submit: (values: string[]) => Promise<Text | null>;
   onClose: () => void;
 }
 
@@ -26,7 +27,7 @@ export function passwordInput(parent: HTMLElement, id: string, audio: AudioEngin
   const eye = key(wrap, 'Show', () => {
     const show = input.type === 'password';
     input.type = show ? 'text' : 'password';
-    eye.textContent = show ? 'Hide' : 'Show';
+    relabel(eye, show ? 'Hide' : 'Show');
     eye.setAttribute('aria-pressed', String(show));
   }, audio, 'small pw-eye');
   eye.setAttribute('aria-pressed', 'false');
@@ -40,12 +41,12 @@ export function showPasswordBox(root: HTMLElement, audio: AudioEngine, o: Passwo
   const panel = el('div', 'mc-panel pw-panel', ov);
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-modal', 'true');
-  panel.setAttribute('aria-label', o.title);
-  el('h2', 'panel-title', panel, o.title);
-  el('p', 'pw-text', panel, o.text);
+  putAttr(panel, 'aria-label', o.title);
+  txt('h2', 'panel-title', panel, o.title);
+  txt('p', 'pw-text', panel, o.text);
   const inputs = o.fields.map((f, i) => {
     const box = el('div', 'field', panel);
-    const l = el('label', 'field-label', box, f.label);
+    const l = txt('label', 'field-label', box, f.label);
     const input = passwordInput(box, `pw-box-${i}`, audio);
     l.htmlFor = input.id;
     input.autocomplete = f.kind;
@@ -69,13 +70,13 @@ export function showPasswordBox(root: HTMLElement, audio: AudioEngine, o: Passwo
     const empty = values.findIndex((v) => !v);
     if (empty >= 0) { inputs[empty].focus(); return; }
     go.disabled = true;
-    err.textContent = 'One moment…';
+    put(err, 'One moment…');
     err.classList.remove('err');
     void o.submit(values).then((bad) => {
       if (gone) return;
       go.disabled = false;
       if (bad === null) { shut(); return; }
-      err.textContent = bad;
+      put(err, bad);
       err.classList.add('err');
       inputs[0].select();
     });
