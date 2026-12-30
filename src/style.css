@@ -1113,6 +1113,8 @@ html.touch-ui #app.has-minimap .world-info { top: calc(8px + var(--st)); right: 
   html.touch-ui #fps { bottom: auto; top: calc(var(--stack-top) - 28px + var(--st)); }
   #biome-title { top: 42%; font-size: 24px; text-shadow: 3px 3px 0 rgba(20,15,12,0.75); }
 }
+/* (a small tablet upright: between its thumbs) */
+@media (min-width: 621px) and (max-width: 1000px) and (orientation: portrait) { html.touch-ui #toast { max-width: 380px; } }
 @media (max-width: 380px) and (orientation: portrait) {
   html.touch-ui .minimap canvas { width: 88px; height: 88px; }
 }
