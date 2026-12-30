@@ -4,7 +4,6 @@
 // (player 2x2 crafting, 3x3 crafting table, furnace, chest, trades, creative)
 // with full cursor-stack slot interactions and a side-panel recipe book.
 
-import { msg, type Msg } from '../i18n';
 import { setClass, setStyle } from './frameDom';
 import type { JoinTo } from '../net/NetClient';
 import { Atlas } from '../engine/Textures';
@@ -21,6 +20,7 @@ import {
   GUI_ICONS, drawPlayerFigure, Fill,
 } from './Pixel';
 import { el, key, relabel, closeKey } from './dom';
+import { msg, type Msg } from '../i18n';
 import { icon } from './icons';
 import { installTheme } from './theme';
 import { GAME_FILE } from '../brand';

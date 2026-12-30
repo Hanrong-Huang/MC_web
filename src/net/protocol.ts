@@ -17,8 +17,13 @@
 // so an item can only be picked up once. Mobs hunt the nearest player, and
 // damage to someone else's player travels as a `phurt`. Weather and the day
 // clock are the server's.
+//
+// Whatever a server says is a Text: the English source plus the values in it
+// (i18n/msg.ts), and each game shows it in its player's language. Lines of the
+// game itself (`say`) and what players type (`chat`, `whisper`) are different
+// messages, so no player's words can pass for the server's or be translated.
 
-import type { Msg } from '../i18n/msg';
+import { m, type Msg, type Text } from '../i18n/msg';
 
 /** Wire version. Both ends must match: a page that is older than the server is
  *  told to reload, and the title screen says so when a server is older. */

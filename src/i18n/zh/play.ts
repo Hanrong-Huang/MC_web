@@ -100,7 +100,7 @@ const play: Record<string, string> = {
   'Pricked to death by a cactus': '被仙人掌扎死了',
   'Drowned##death': '淹死了',
   'Starved to death': '饿死了',
-  'Withered away': '枯萎而死',
+  'Withered away': '凋零而死',
   'Poisoned': '中毒身亡',
 
   // creatures
@@ -179,14 +179,14 @@ const play: Record<string, string> = {
   '{world} — {n} online': '{world}：{n}人在线',
   'You': '你', 'Single player': '单人游戏', 'Survival': '生存', 'Creative': '创造',
   '{n} m': '{n}米',
-  'Not connected right now: that was not sent.': '连接断开了，这条消息没有发出去。',
+  'Not connected right now: that was not sent.': '现在没有连接，刚才的内容没有发出去。',
   'Not connected right now': '现在没有连接',
   'There is no item called "{item}".': '没有叫“{item}”的物品。',
   '{name} gave you {n} × {item}.': '{name}给了你{item} ×{n}。',
   'You got {n} × {item}.': '你得到了{item} ×{n}。',
   'Your things were put back as the server has them': '你的物品已恢复成服务器上的样子',
   'Only whoever runs this world can switch the game mode': '只有管理这个世界的人才能切换游戏模式',
-  "This is {name}'s land": '这里是{name}的领地',
+  "This is {name}'s land": '这是{name}的领地',
   '{name} is using that container': '{name}正在用这个箱子',
   'Could not open container': '打不开这个箱子',
   'That container is no longer there': '这个箱子已经不在了',
@@ -200,11 +200,11 @@ const play: Record<string, string> = {
 
   // keys and what they do
   'Movement': '移动', 'Gameplay': '游戏', 'Screens': '界面',
-  'Walk Forwards': '前进', 'Walk Backwards': '后退', 'Strafe Left': '左移', 'Strafe Right': '右移', 'Jump': '跳跃', 'Sneak': '潜行', 'Sprint': '疾跑',
-  'Toggle Flight': '开关飞行', 'Drop Selected Item': '丢弃手上的物品', 'Open Chat': '打开聊天', 'List Players': '玩家列表', 'Open Inventory': '打开背包',
-  'Advancements': '进度', 'Controls Help': '操作帮助',
+  'Walk Forwards': '向前走', 'Walk Backwards': '向后走', 'Strafe Left': '向左走', 'Strafe Right': '向右走', 'Jump': '跳跃', 'Sneak': '潜行', 'Sprint': '疾跑',
+  'Toggle Flight': '切换飞行', 'Drop Selected Item': '丢弃手中物品', 'Open Chat': '打开聊天', 'List Players': '玩家列表', 'Open Inventory': '打开背包',
+  'Advancements': '进度', 'Controls Help': '操作说明',
   'Not bound': '未设置', 'Space##key': '空格键', 'Num {key}': '小键盘{key}',
-  'Up Arrow': '↑键', 'Down Arrow': '↓键', 'Left Arrow': '←键', 'Right Arrow': '→键',
+  'Up Arrow': '↑', 'Down Arrow': '↓', 'Left Arrow': '←', 'Right Arrow': '→',
 
   // the debug screen
   '{fps} fps, script {ms} ms': '{fps}帧，脚本{ms}毫秒',
@@ -223,7 +223,7 @@ const play: Record<string, string> = {
   'Time to Mine!': '准备开工！', 'Craft a crafting table': '做一个工作台',
   'Stone Age': '石器时代', 'Craft a stone pickaxe': '做一把石镐',
   'Iron Age': '铁器时代', 'Smelt an iron ingot': '炼出一块铁锭',
-  'Diamonds!': '钻石！', 'Mine a diamond ore': '挖到钻石矿石',
+  'Diamonds!': '是钻石！', 'Mine a diamond ore': '挖到钻石矿石',
   'Home Sweet Home': '温暖的家', 'Set your spawn with a bed': '用床设置重生点',
   'Sow the Seeds': '播下种子', 'Plant wheat seeds on farmland': '在耕地上种下小麦种子',
   'Bake Bread': '烤面包', 'Craft a loaf of bread': '做一个面包',

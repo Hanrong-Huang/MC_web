@@ -80,7 +80,7 @@ const things: Record<string, string> = {
   'Explorer Map': '探险地图', 'Recovery Compass': '寻回指南针', 'Portal Compass': '传送门指南针', 'Glider': '滑翔翼', 'Firework Rocket': '烟花火箭', 'Warp Pearl': '瞬移珍珠',
   'Fire Charge': '火焰弹', 'Firecrackers': '鞭炮', 'Paper Fan': '纸扇', 'Bottle o\' Enchanting': '经验瓶', 'Potion of Healing': '治疗药水',
   'Potion of Swiftness': '迅捷药水', 'Potion of Night Vision': '夜视药水', 'Potion of Water Breathing': '水下呼吸药水', 'Potion of Fire Resistance': '抗火药水',
-  'Potion of Strength': '力量药水', 'Potion of Leaping': '跳跃药水', 'Potion of Regeneration': '再生药水',
+  'Potion of Strength': '力量药水', 'Potion of Leaping': '跳跃药水', 'Potion of Regeneration': '生命恢复药水',
   // food and crops
   'Raw Porkchop': '生猪排', 'Cooked Porkchop': '熟猪排', 'Raw Beef': '生牛肉', 'Steak': '牛排', 'Raw Chicken': '生鸡肉', 'Cooked Chicken': '熟鸡肉',
   'Raw Mutton': '生羊肉', 'Cooked Mutton': '熟羊肉', 'Raw Venison': '生鹿肉', 'Cooked Venison': '熟鹿肉', 'Raw Duck': '生鸭肉', 'Roast Duck': '烤鸭',
@@ -111,7 +111,7 @@ const things: Record<string, string> = {
   'Sharpness': '锋利', 'Knockback': '击退', 'Efficiency': '效率', 'Fortune': '幸运', 'Power': '强弓', 'Protection': '保护', 'Feather Falling': '轻盈落地',
   'Respiration': '水下长息', 'Unbreaking': '耐久',
   // effects
-  'Regeneration': '再生', 'Absorption': '伤害吸收', 'Resistance': '伤害减免', 'Fire Resistance': '抗火', 'Hunger': '饥饿', 'Speed': '迅捷', 'Night Vision': '夜视',
-  'Water Breathing': '水下呼吸', 'Strength': '力量', 'Jump Boost': '跳跃提升', 'Wither': '枯萎', 'Poison': '中毒', 'Slowness': '缓慢',
+  'Regeneration': '生命恢复', 'Absorption': '伤害吸收', 'Resistance': '抗性提升', 'Fire Resistance': '抗火', 'Hunger': '饥饿', 'Speed': '迅捷', 'Night Vision': '夜视',
+  'Water Breathing': '水下呼吸', 'Strength': '力量', 'Jump Boost': '跳跃提升', 'Wither': '凋零', 'Poison': '中毒', 'Slowness': '缓慢',
 };
 export default things;
