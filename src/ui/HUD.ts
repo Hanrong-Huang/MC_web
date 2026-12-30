@@ -1330,7 +1330,7 @@ export class HUD {
   updateInfo(i: WorldInfo): void {
     this.lastInfo = i;
     const s = this.settings;
-    const pretty = i.biome.replace(/_/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
+    const pretty = i.biome.replace(/_/g, ' ').replace(/(^| )[a-z]/g, (c) => c.toUpperCase());
     this.infoEl.classList.toggle('hidden', !s.info && !s.coords);
     // dayTime: 0 = sunrise, 0.25 = noon, 0.5 = sunset, 0.75 = midnight
     const hours = (i.dayTime * 24 + 6) % 24;

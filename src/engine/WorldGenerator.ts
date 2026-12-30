@@ -14,7 +14,7 @@ import { B, def, hasDef } from './Blocks';
 import type { DoorState } from './World';
 import { LM_CELL, planLandmark, drawLandmark, type Landmark } from './Landmarks';
 import { generateRift, riftTint } from '../rifts/build';
-import { RIFT } from '../rifts/ids';
+import { RIFT, RIFT_NAMES, type RiftId } from '../rifts/ids';
 import { RIFT_LAND, keptClear, keptFrom, riftPlaces } from '../rifts/places';
 import { drawRiftLand, drawRiftNether } from '../rifts/gate/ruins';
 import { NetherGen, type NetherBiome } from './NetherGen';
@@ -649,7 +649,7 @@ export class WorldGenerator {
    *  (the Nether biome while in the Nether). */
   biomeLabel(wx: number, wz: number): string {
     if (this.dimension === 'nether') return this.nether.label(wx, wz);
-    if (this.dimension === RIFT) return 'rift';
+    if (this.dimension === RIFT) return RIFT_NAMES[this.rift as RiftId] ?? 'rift';
     const i = this.slot(wx, wz);
     const f = this.cF[i];
     if (f === F_VOLCANO) return 'volcano';

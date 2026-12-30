@@ -107,7 +107,7 @@ export class City extends Level {
     return [
       { id: 'flip', when: () => (!!gap && p.up > 0 && this.flips === 0 && Math.abs(p.pos.z - gap.z) < 9) || (on(1) && this.flips === 0),
         done: () => this.flips > 0,
-        text: (touch) => light(touch ? m('Jump, then tap the round button') : m('Jump, then press {key}', { key: RiftUI.key() }), touch) },
+        text: (touch) => light(touch ? m('Jump, then tap the arrows button') : m('Jump, then press {key}', { key: RiftUI.key() }), touch) },
       { id: 'slam', when: () => on(1) && this.flips > 0, done: () => this.slams > 0,
         text: (touch) => light(m('Turn over, then strike while you fall'), touch) },
       { id: 'kill', when: () => this.kills > 0 && (on(1) || on(2)) && this.killT < 6, done: () => this.back > 1,

@@ -13,7 +13,7 @@ const rifts: Record<string, string> = {
   // The Inverted City: the market, its fights and hints
   'The Night Market': '市集', 'The Market Gate': '市集门口',
   'Jump, then press {key}': '跳起来，再按 {key}',
-  'Jump, then tap the round button': '跳起来，再点圆按钮',
+  'Jump, then tap the arrows button': '跳起来，再点右边的上下箭头',
   'Turn over, then strike while you fall': '翻过去，落下时按攻击',
   'Every one you beat gives your turn back, even in the air': '每打倒一只，就能马上再翻一次，在空中也行',
   'Four yellow hearts, for looking around': '找到了：多四颗黄心',
