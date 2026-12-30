@@ -1,0 +1,1 @@
+class u{constructor(r){this.run=r}cues=[];home(){}dwell(r){}ready(r){return!0}beaten(r){}slammed(r){}bounds(){return[-6,166]}rescue(){return null}pose(){return null}get boss(){return null}ability(){return null}get charged(){return this.run.flip.ready}glyph="flip";pace(){return 1}mood(){return null}par=[1500,2]}export{u as L};
