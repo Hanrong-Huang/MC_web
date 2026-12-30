@@ -44,6 +44,8 @@ type Place = { x: number; y: number; z: number; yaw: number; pitch: number; dim:
 export interface RiftsSave {
   v: 1;
   known: Partial<Record<RiftId, RiftSave>>;
+  /** the abilities chosen (src/abilities) */
+  able?: { chosen?: string; second?: string };
   /** in a rift when the game was closed: which one, and where its gate stands */
   inside?: { id: RiftId; back: Place; /** in another go; or where in the home (soles) */ again?: boolean; at?: Spot & { up?: 1 | -1 } };
 }

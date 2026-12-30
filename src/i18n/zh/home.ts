@@ -21,11 +21,22 @@ const home: Record<string, string> = {
   'Each one you pick pays one Rift Shard more': '每选一条，多给 1 块裂缝晶石',
   'Rift Shards on top of the medal: {n}': '在奖牌之外，多给 {n} 块裂缝晶石',
 
+  // on the map
+  'Medal': '奖牌', 'Bronze': '铜', 'Silver': '银', 'Gold': '金', 'Ability': '能力', 'Pet': '宠物',
+
   // abilities
   'Flip': '翻转', 'Brushstroke': '落笔', 'Rewind': '回溯', 'Shrink': '缩小',
   'Walk on the ceiling for 6 seconds. It has to be within 24 blocks.': '在天花板上走 6 秒。头顶 24 格内要有落脚的地方。',
   'Paint a bridge 8 blocks long. It lasts 10 seconds.': '画一座 8 格长的墨桥，10 秒后消失。',
   'Back to where you were 4 seconds ago, with the health you had.': '回到 4 秒前的位置，血量也变回去。',
   'Small enough for a gap one block high, for 30 seconds.': '变小 30 秒，能钻一格高的洞。',
+  'Get off first': '先下来', 'Not while flying': '飞着的时候不行', 'Not in water': '在水里不行',
+  'No ceiling within {n} blocks': '头顶 {n} 格内没有落脚的地方',
+  'No room to paint here': '这里没有地方画',
+  'Nothing to go back to yet': '还没有可以回去的地方',
+  'You learnt {ability}. Tap the button over jump. {line}': '学会了{ability}。点跳跃键上面的按钮。{line}',
+  'You learnt {ability}. Press {key}. {line}': '学会了{ability}。按 {key}。{line}',
+  'Slide to one and let go': '滑到想要的那个，松手',
+  'Move the mouse and let go. With sneak held you pick the second one': '移动鼠标，松开就选中。按住潜行选的是第二个',
 };
 export default home;
