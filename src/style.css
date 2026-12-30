@@ -305,7 +305,7 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 .minimap { position: absolute; top: calc(8px + var(--st)); right: calc(8px + var(--sr)); border: 8px solid transparent; border-image: var(--f-chip) 16 fill / 8px; }
 .minimap canvas { width: 96px; height: 96px; image-rendering: pixelated; display: block; margin: -4px; }
 .world-info {
-  position: absolute; top: calc(8px + var(--st)); right: calc(8px + var(--sr)); max-width: 190px;
+  position: absolute; top: calc(8px + var(--st)); right: calc(8px + var(--sr)); max-width: 240px;
   display: flex; align-items: center; gap: 6px; padding: 0 2px;
   border: 8px solid transparent; border-image: var(--f-chip) 16 fill / 8px; line-height: 1.15;
 }
@@ -876,7 +876,7 @@ html.touch-ui .hotbar-more:active { border-image-source: var(--f-touch-dn); }
 .hint-card { position: absolute; left: 50%; top: calc(14px + var(--st)); transform: translateX(-50%); width: max-content; max-width: min(440px, calc(100vw - 260px)); pointer-events: none; padding: 2px 8px; font-size: 14px; line-height: 1.4; text-align: center; z-index: 40; animation: guidein 0.3s cubic-bezier(.3,1.4,.5,1) both; }
 .hint-card.hidden { display: none; }
 /* between the buttons and the day card; an advancement pushes it down a row */
-.touch-ui .hint-card { top: calc(8px + var(--st)); left: calc(204px + var(--sl)); right: calc(164px + var(--sr)); width: fit-content; max-width: none; margin: 0 auto; transform: none; animation-name: fadein; }
+.touch-ui .hint-card { top: calc(8px + var(--st)); left: calc(204px + var(--sl)); right: calc(200px + var(--sr)); width: fit-content; max-width: none; margin: 0 auto; transform: none; animation-name: fadein; }
 :has(> .adv-toast.show) .hint-card { top: calc(68px + var(--st)); }
 .touch-ui :has(> .adv-toast.show) .hint-card { top: calc(98px + var(--st)); }
 
