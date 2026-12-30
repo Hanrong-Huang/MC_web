@@ -959,6 +959,7 @@ export class TerrainV2 {
       if (h < SEA + 2 || h > SEA + 26 || g.cL[i] !== 0 || g.cF[i] !== 0 || g.inVillage(x, z, 3) || g.nearLandmark(x, z, 3)) return -1;
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const n = g.heightAt(x + dx, z + dz); if (Math.abs(n - h) > 1 || n < SEA + 1) return -1; }
       const v = g.cV[i], b = g.cB[i];
+      if (v === V_MUSHROOM) return -1; // not a tree in sight
       if (v === V_CHERRY || v === V_LAVENDER || v === V_MEADOW) return 3;
       if (b === PLAINS && v !== V_SAVANNA || v === V_AUTUMN || v === V_FLOWER || v === V_BIRCH) return 2;
       return b === SNOW || b === SWAMP || b === DESERT || v === V_DARK || v === V_BAMBOO || v === V_KARST ? 0 : 1;
@@ -971,10 +972,38 @@ export class TerrainV2 {
         const s = score(x, z);
         if (s > best) { best = s; bx = x; bz = z; }
         // take what is close; look further only for something nicer
-        if (best >= 3 || (best >= 2 && r > 96) || (best >= 1 && r > 320) || (best >= 0 && r > 800)) return { x: bx + 0.5, y: g.heightAt(bx, bz) + 2, z: bz + 0.5 };
+        if (best >= 3 || (best >= 2 && r > 96) || (best >= 1 && r > 320) || (best >= 0 && r > 800)) {
+          const [sx, sz] = this.underSky(bx, bz, (px, pz) => score(px, pz) >= 0);
+          return { x: sx + 0.5, y: g.heightAt(sx, sz) + 2, z: sz + 0.5 };
+        }
       }
     }
     return { x: bx + 0.5, y: Math.max(g.heightAt(bx, bz), SEA) + 2, z: bz + 0.5 };
+  }
+
+  /** The nearest spot that isn't in a tree or under one (the trees only show
+   *  once the chunk is made, so a few are made here). */
+  private underSky(x: number, z: number, ok: (x: number, z: number) => boolean): [number, number] {
+    const made = new Map<string, Chunk>();
+    const clear = (wx: number, wz: number): boolean => {
+      const cx = Math.floor(wx / CX), cz = Math.floor(wz / CZ), k = `${cx},${cz}`;
+      let c = made.get(k);
+      if (!c) { c = new Chunk(cx, cz); this.g.generate(c); made.set(k, c); }
+      const h = this.g.heightAt(wx, wz), lx = wx - cx * CX, lz = wz - cz * CZ;
+      if (!isSolid(c.get(lx, h, lz))) return false;
+      for (let y = h + 1; y < CY; y++) { const id = c.get(lx, y, lz); if (id !== B.AIR && (y > h + 1 || isSolid(id) || id === B.WATER || id === B.LAVA)) return false; }
+      return true;
+    };
+    for (let r = 0; r <= 14; r++) {
+      for (let dz = -r; dz <= r; dz++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.abs(dx) !== r && Math.abs(dz) !== r) continue;
+          // room to look around in, not a chimney between the leaves
+          if (ok(x + dx, z + dz) && clear(x + dx, z + dz) && clear(x + dx + 1, z + dz) && clear(x + dx - 1, z + dz) && clear(x + dx, z + dz + 1) && clear(x + dx, z + dz - 1)) return [x + dx, z + dz];
+        }
+      }
+    }
+    return [x, z];
   }
 }
 

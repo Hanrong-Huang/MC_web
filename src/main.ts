@@ -37,7 +37,7 @@ import { Veil, type VeilLook } from './ui/Veil';
 import { buildRigged, warmMobs } from './engine/mobs/registry';
 import { rollVariant } from './engine/MobModels';
 import { chunkKey, CX, CY, CZ } from './engine/Chunk';
-import { allDefs, B, I, GRAVITY_BLOCKS, FLOOR_BLOCKS, SELF_STACKING, HANGING_PLANTS, def, hasDef, isSolid, mobLabel, CAPTURABLE, ID_LIMIT, canHarvest } from './engine/Blocks';
+import { isLiquid, allDefs, B, I, GRAVITY_BLOCKS, FLOOR_BLOCKS, SELF_STACKING, HANGING_PLANTS, def, hasDef, isSolid, mobLabel, CAPTURABLE, ID_LIMIT, canHarvest } from './engine/Blocks';
 import { Canopy, isLog, leafDrops, orphanLeaves } from './engine/Canopy';
 import { LEAF_BLOCKS, SHAPED, META_BLOCKS, FENCE_IDS, GATE_IDS, VINE_BLOCKS, vineDrops, shapeBoxes, connectsTo, enchantLabel, isWet, plantSupported } from './engine/Blocks';
 import { tickWidePlant, boneMealWide, WIDE_LOOT } from './engine/WideWorld';
@@ -1012,6 +1012,20 @@ export class Game {
     this.audio.play('whoosh');
   }
 
+  /** `y`, if there is room and a floor soon below it, else the surface. */
+  private footing(x: number, y: number, z: number): number {
+    const w = this.world, bx = Math.floor(x), bz = Math.floor(z);
+    let by = Math.floor(y);
+    if (!isSolid(w.getBlock(bx, by, bz)) && !isSolid(w.getBlock(bx, by + 1, bz))) {
+      for (let i = 0; i < 4; i++, by--) {
+        const below = w.getBlock(bx, by - 1, bz);
+        if (isLiquid(below)) break;
+        if (isSolid(below)) return by;
+      }
+    }
+    return this.surfaceY(bx, bz);
+  }
+
   /** Where to stand at (x,z): the top surface in the Overworld; in the Nether
    *  the lowest two-high gap over solid, non-lava ground under the roof. */
   private surfaceY(x: number, z: number): number {
@@ -1024,7 +1038,8 @@ export class Game {
       }
       return 64;
     }
-    for (let y = CY - 2; y > 1; y--) if (isSolid(w.getBlock(x, y, z))) return y + 1;
+    // (over water: at its surface, not on the sea bed)
+    for (let y = CY - 2; y > 1; y--) { const id = w.getBlock(x, y, z); if (isSolid(id) || isLiquid(id)) return y + 1; }
     return 80;
   }
 
@@ -2282,6 +2297,8 @@ export class Game {
           this.hud.toast('You have no home bed, or it was obstructed');
         }
       }
+      // built over, dug out or flooded since: stand on whatever is there now
+      if (!this.spawnPoint) spawn = { ...spawn, y: this.footing(spawn.x, spawn.y, spawn.z) + 0.01 };
       this.player.respawn({ ...spawn });
     }
     this.hud.hideDeath();
