@@ -66,7 +66,7 @@ export class Flowers implements Work {
   readonly tops: Top[] = [];
   readonly dial: Dial;
   /** (a wave to be called back by a little, not by a lot) */
-  readonly heavy = 0.6;
+  readonly heavy = 0.8;
   private open: number[] = [];
   /** `lag` from one to the next, `stay` how long each is open */
   constructor(private at: { s: number; y: number }[], private lag: number, private stay: number, private rest = 1.6) {
