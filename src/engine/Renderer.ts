@@ -922,7 +922,7 @@ export class Renderer {
       this.heldMesh = this.vanillaItem(mesh);
       if (isBow) { this.heldScale = ITEM_SCALE / 0.36; mesh.scale.setScalar(this.heldScale); }
     } else {
-      // bare arm: a Steve-sleeve box poking in from the lower right
+      // bare arm: poking in from the lower right
       const arm = new THREE.Group();
       const skin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.62), new THREE.MeshLambertMaterial({ color: 0xc99672 }));
       arm.add(skin);
