@@ -76,7 +76,8 @@ const click: LayeredScore = {
   ok(!!horn && a.concat(heard.filter((h) => h.n.m === 40).map((h) => h.at)).some((t) => Math.abs(t - horn.at) < 0.02), 'heat did not enter on a bar line');
   p.phase(1, 'phrase'); const asked = ctx.currentTime; run(p, 20);
   const b = heard.filter((h) => h.n.m === 50 && h.n.i === 'tom').map((h) => h.at);
-  ok(b.length > 1 && Math.abs(((b[0] - a[0]) / 8) % 1) < 0.02 && b[0] > asked, `phase came in at ${b[0]?.toFixed(2)}, not on a phrase`);
+  const phrases = (b[0] - a[0]) / 8; // (a hair early is as good as a hair late)
+  ok(b.length > 1 && Math.abs(phrases - Math.round(phrases)) < 0.02 && b[0] > asked, `phase came in at ${b[0]?.toFixed(2)}, not on a phrase`);
   ok(Math.abs(b[1] - b[0] - 4) < 0.02, 'the second phase has its own tempo');
   p.cue('hit', 'beat');
   const cue = heard.find((h) => h.n.i === 'gong')!;
