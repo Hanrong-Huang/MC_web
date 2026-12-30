@@ -32,10 +32,14 @@ export function inside(r: Room): void {
   IN.x.forEach((X, n) => {
     const iron = { c: 0x4a4650 }, brass = { c: 0x9c7434 };
     // ribs and plates behind, floor and ceiling
-    r.box(X - 2, Y - 1, 3, X + IN.long, Y, 11, T.TIN, brass).box(X - 2, Y + 11, 1, X + IN.long, Y + 13, 11, T.TIN, iron);
+    r.box(X - 2, Y - 1, 0.5, X + IN.long, Y, 11, T.TIN, brass).box(X - 2, Y + 11, 1, X + IN.long, Y + 13, 11, T.TIN, iron);
     r.box(X - 2, Y, 0, X + IN.long, Y + 11, 1, T.TIN, { c: 0x57434a, air: true, skip: 'newtb' });
     r.box(X - 3, Y, 3, X - 2, Y + 11, 11, T.TIN, iron).box(X + IN.long, Y, 3, X + IN.long + 1, Y + 11, 11, T.TIN, iron);
+    for (const [a, b] of [[X - 14, X - 3], [X + IN.long + 1, X + IN.long + 12]]) r.box(a, Y - 6, 0, b, Y + 13, 9.5, T.TIN, { c: 0x2a2730, air: true });
     r.box(X - 2, Y - 6, 3, X + IN.long, Y - 1, 10.5, T.TIN, { c: 0x33303a, air: true });
+    // and on up and down, for an upright screen: plates and pipes in the dark
+    r.box(X - 14, Y - 32, 2, X + IN.long + 12, Y - 6, 9.5, T.TIN, { c: 0x2a2730, air: true }).box(X - 14, Y + 13, 0, X + IN.long + 12, Y + 38, 9.5, T.TIN, { c: 0x2a2730, air: true });
+    for (let i = 0; i < 6; i++) { const y = i < 3 ? Y - 8 - i * 4 : Y + 5 + i * 5, q = 0.5 + rnd(i, n + 7) * 0.5; r.rod('x', X - 14, y - q, 9.6 - q, X + IN.long + 12, y + q, 9.6 + q, T.TIN, { c: [0x5a3428, 0x5e4826, 0x3e4048][(i + n) % 3], air: true }, 6); }
     for (let i = 0; i < 7; i++) { const x = X + 1 + i * 5.6; r.box(x, Y, 1, x + 0.9, Y + 11, 2, T.TIN, { c: 0x7a5a30, air: true, up: true }); }
     for (let i = 0; i < 5; i++) r.rod('x', X - 2, Y + 8.4 - (i % 2) * 1.3, 1.6 + rnd(i, n) * 0.6, X + IN.long, Y + 9 - (i % 2) * 1.3, 2.2 + rnd(i, n) * 0.6, T.TIN, { c: i & 1 ? 0x8a4a34 : 0x9c7434, air: true }, 6);
     r.m.mark('in', X + 0.5, Y, IN.z);
