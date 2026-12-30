@@ -213,7 +213,7 @@ export function begin(gen: WorldGenerator, plan: EchoPlan, id: 'city' | 'ink' | 
     const s = firstOf(gen, p, kind as 'i' | 'c');
     if (s && !free(s.x, s.z, s.r + 1)) p.off.push(first); else if (s && hold) p.hold = first;
   }
-  return p;
+  return { ...p }; // (a new one: what was asked of it on the way is remembered by the old)
 }
 
 /** What a save says, with only what makes sense left in it. */

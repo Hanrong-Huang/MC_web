@@ -32,7 +32,7 @@ void main() {
 `;
 
 /** earth, sand and snow take a print; what somebody laid doesn't */
-const SOFT = new Set<number>([B.GRASS, B.DIRT, B.SAND, B.GRAVEL, B.SNOW_BLOCK, B.SNOW_GRASS, B.CLAY, B.MOSS_BLOCK, B.MYCELIUM]);
+const SOFT = new Set<number>([B.GRASS, B.DIRT, B.SAND, B.GRAVEL, B.SNOW_BLOCK, B.SNOW_GRASS, B.CLAY, B.STONE, B.MOSS_BLOCK, B.MYCELIUM]);
 
 /** The height you stand at in a column near `y`, or null where nothing lies flat. */
 export function groundAt(world: World, x: number, z: number, y: number, up = 5, down = 7): number | null {
@@ -99,7 +99,7 @@ export function sole(i: number, j: number): 0 | 1 | 2 {
 }
 /** Press one into the ground. Answers whether enough of the ground took it. */
 export function print(d: Decal, world: World, x: number, y: number, z: number, yaw: number, left: boolean, born = 0): boolean {
-  const fx = -Math.sin(yaw), fz = -Math.cos(yaw), n0 = d.cells, done = new Set<string>();
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw), n0 = d.cells, done = new Set<string>(), rim = new Set<string>();
   for (let i = -1; i <= SOLE.long * 2; i++) for (let j = -1; j <= SOLE.wide * 2; j++) { // (twice as fine as the squares: no holes when turned)
     const s = sole(Math.floor(i / 2), left ? Math.floor(j / 2) : SOLE.wide - 1 - Math.floor(j / 2));
     if (!s) continue;
@@ -109,7 +109,18 @@ export function print(d: Decal, world: World, x: number, y: number, z: number, y
     done.add(k);
     const h = groundAt(world, qx + 0.25, qz + 0.25, y);
     if (h === null) continue;
-    if (s === 2) d.cell(qx, h, qz, 0.5, 0.05, 0.035, 0.02, 0.36, born); else d.cell(qx, h, qz, 0.5, 0.035, 0.025, 0.015, 0.58, born);
+    // bare wet earth, darker where the tread bit
+    if (s === 2) d.cell(qx, h, qz, 0.5, 0.03, 0.017, 0.008, 0.9, born); else d.cell(qx, h, qz, 0.5, 0.085, 0.05, 0.024, 0.86, born);
+  }
+  for (const k of done) { // and the edge it pushed up
+    const [qx, qz] = k.split(',').map(Number);
+    for (const [dx, dz] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) {
+      const e = `${qx + dx},${qz + dz}`;
+      if (done.has(e) || rim.has(e)) continue;
+      rim.add(e);
+      const h = groundAt(world, qx + dx + 0.25, qz + dz + 0.25, y);
+      if (h !== null) d.cell(qx + dx, h, qz + dz, 0.5, 0.24, 0.16, 0.085, 0.6, born);
+    }
   }
   return d.cells - n0 > 60;
 }

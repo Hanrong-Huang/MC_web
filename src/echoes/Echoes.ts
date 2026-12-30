@@ -17,7 +17,7 @@ import { GEAR_OF } from '../gear/data';
 import { Gear } from '../gear/Gear';
 import { m, type Msg } from '../i18n';
 import { RIFT_IDS, type RiftId } from '../rifts/ids';
-import { RIFT_LAND } from '../rifts/places';
+import { RIFT_LAND, riftPlaces } from '../rifts/places';
 import { TROPHY_OF, type Placed } from '../trophies/data';
 import { Trophies, type TrophyHost } from '../trophies/Trophies';
 import { Cranes } from './Cranes';
@@ -183,7 +183,8 @@ export class Echoes {
     return spotsNear(this.h.world.generator, this.plan, 'i', x, z, 30).some((s) => Math.hypot(s.x - x, s.z - z) <= s.r && Math.abs(s.y - y) < 12) ? gift('isle') : null;
   }
   private scatter(what: keyof typeof GIFTS, x: number, y: number, z: number): Entity[] {
-    return gift(what).map((g) => this.h.entities.spawnDrop(x, y, z, g.id, g.count));
+    const small = this.h.player.size < 0.5; // (in a tiny room they come to the hand by themselves)
+    return gift(what).map((g) => { const e = this.h.entities.spawnDrop(x, y, z, g.id, g.count); if (small) { e.vel.x = e.vel.z = 0; e.vel.y = 0.5; } return e; });
   }
 
   // --- every frame ----------------------------------------------------------------------------------------
@@ -209,7 +210,7 @@ export class Echoes {
     }
     if (this.family) this.visit(dt, day);
     const c = this.cup, k = c ? dawn(this.h.time()) : 0;
-    if (c && k > 0) mist(dt, c.x, c.y, c.z, 26, k);
+    if (c && k > 0) mist(dt, c.x, c.y, c.z, 26, k, player.pos);
     if (this.prints) this.prints.update(dt, this.show?.id === 'giant' || this.freshPrints > 0 ? 1 : k, this.h.audio, this.eye());
     if (this.freshPrints > 0) this.freshPrints -= dt;
   }
@@ -258,7 +259,7 @@ export class Echoes {
     const f = this.family!, p = this.h.player, small = p.size < 0.5;
     f.update(dt, p.pos, small);
     if (!small || !f.inside(p.pos)) { this.greetT = 0; return; }
-    const was = this.greetT, at = f.middle;
+    const was = this.greetT, at = { x: p.pos.x, y: p.pos.y + 0.1, z: p.pos.z };
     this.greetT += dt;
     if (was < 1.1 && this.greetT >= 1.1) {
       const key = f.s.key, inv = p.inventory, today = this.days[key] === day;
@@ -368,7 +369,7 @@ export class Echoes {
       s.aimed = true;
       const far = (q: Spot | null): boolean => !q || Math.hypot(q.x - p.pos.x, q.z - p.pos.z) > 110;
       let at: { x: number; y: number; z: number } | null = null;
-      if (s.id === 'clock') { if (world.dimension === 'nether' && this.plan.hold) { s.cells = dialPiece(g, { ...this.plan, hold: undefined }).sort((a, b) => a[1] - b[1]); const c = s.cells[0]; if (c && Math.hypot(c[0] - p.pos.x, c[2] - p.pos.z) < 60) at = { x: c[0], y: c[1] + 2, z: c[2] }; else s.cells = undefined; } } else if (s.id !== 'ink' && world.dimension === 'overworld') {
+      if (s.id === 'clock') { if (world.dimension === 'nether' && this.plan.hold) { s.cells = dialPiece(g, { ...this.plan, hold: undefined }).sort((a, b) => a[1] - b[1]); const c = s.cells[0]; if (c && Math.hypot(c[0] - p.pos.x, c[2] - p.pos.z) < 60) at = { ...riftPlaces(g).gates.clock }, at.y += 4; else s.cells = undefined; } } else if (s.id !== 'ink' && world.dimension === 'overworld') {
         s.spot = firstOf(g, { ...this.plan, hold: undefined }, s.id === 'city' ? 'i' : 'c');
         if (far(s.spot)) s.spot = null;
         at = s.spot;
@@ -386,14 +387,14 @@ export class Echoes {
     if (past(0.4)) { void this.phrase.play(s.id, 9); if (s.id === 'ink' && world.dimension === 'overworld') this.h.weather.setKind('rain'); }
     if (s.id === 'city') {
       const q = s.spot;
-      if (q && s.t > 0.6 && s.t < 3) for (let i = 0; i < 3; i++) if (particles.room(0.9)) { const a = Math.random() * 6.283, r = Math.random() * (q.r + 3); particles.add({ kind: P.PUFF, x: q.x + Math.cos(a) * r, y: q.y - 5 + Math.random() * 9, z: q.z + Math.sin(a) * r, vx: -Math.sin(a) * 1.5, vy: 0.2, vz: Math.cos(a) * 1.5, life: 2.4 + Math.random() * 1.6, size: 4.5, grow: 7, r: 0.9, g: 0.9, b: 0.95, a: 0.55, inT: 0.5, outT: 1.4 }); }
+      if (q && s.t > 0.4 && s.t < 3) for (let i = 0; i < 5; i++) if (particles.room(0.95)) { const a = Math.random() * 6.283, r = Math.random() * (q.r + 3); particles.add({ kind: P.PUFF, x: q.x + Math.cos(a) * r, y: q.y - 5 + Math.random() * 9, z: q.z + Math.sin(a) * r, vx: -Math.sin(a) * 1.5, vy: 0.2, vz: Math.cos(a) * 1.5, life: 2.4 + Math.random() * 1.6, size: 4.5, grow: 7, r: 0.9, g: 0.9, b: 0.95, a: 0.55, inT: 0.5, outT: 1.4 }); }
       if (past(2.2)) this.release(q);
       if (past(2.3) && q) { audio.play('whoosh', 0.8); for (let i = 0, n = particles.amount(40); i < n; i++) { const a = Math.random() * 6.283, r = Math.random() * q.r; particles.add({ kind: P.PIXEL, x: q.x + Math.cos(a) * r, y: q.y - 6, z: q.z + Math.sin(a) * r, vx: 0, vy: -1, vz: 0, life: 2.5, size: 0.16, r: 0.16, g: 0.24, b: 0.32, grav: 9, hit: 3 }); } }
       if (past(3.6)) this.news(s.id);
     } else if (s.id === 'giant') {
       const q = s.spot;
       if (past(0.5) && q) { this.prints?.dispose(); this.prints = new Prints(this.h.scene, world, q, this.h.day(), true); }
-      if (q) mist(dt, q.x, q.y, q.z, 14, 2);
+      if (q) mist(dt, q.x, q.y, q.z, 14, 2, p.pos);
       if (q && s.t > 4.4 && s.t < 6) for (let i = 0; i < 2; i++) if (particles.room(0.9)) particles.add({ kind: P.PUFF, x: q.x + (Math.random() - 0.5) * 9, y: q.y + Math.random() * 6, z: q.z + (Math.random() - 0.5) * 9, vx: 0, vy: 0.3, vz: 0, life: 1.8, size: 3, grow: 4.4, r: 0.9, g: 0.9, b: 0.92, a: 0.6, inT: 0.3, outT: 1 });
       if (past(5.4)) { this.release(q); if (q) audio.dig('stone', 1.1, 0.5, B.STONE); this.freshPrints = 60; }
       if (past(6.6)) this.news(s.id);

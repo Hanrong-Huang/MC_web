@@ -62,11 +62,12 @@ export class Prints {
   dispose(): void { this.d.dispose(); }
 }
 
-/** Mist low over the grass round a place. */
-export function mist(dt: number, x: number, y: number, z: number, reach: number, k: number): void {
+/** Mist low over the grass round a place, not right before the eyes. */
+export function mist(dt: number, x: number, y: number, z: number, reach: number, k: number, eye: { x: number; z: number }): void {
   if (Math.random() > dt * 9 * k || !particles.room(0.5)) return;
-  const a = Math.random() * 2 * PI, d = Math.sqrt(Math.random()) * reach;
-  particles.add({ kind: P.PUFF, x: x + cos(a) * d, y: y + 0.3 + Math.random() * 0.8, z: z + sin(a) * d, vx: 0.25, vy: 0.02, vz: 0.12, life: 6 + Math.random() * 3, size: 3, grow: 4.4, r: 0.86, g: 0.88, b: 0.92, a: 0.16 * k, inT: 2, outT: 2.5 });
+  const a = Math.random() * 2 * PI, d = Math.sqrt(Math.random()) * reach, px = x + cos(a) * d, pz = z + sin(a) * d;
+  if (hypot(px - eye.x, pz - eye.z) < 7) return;
+  particles.add({ kind: P.PUFF, x: px, y: y + 1 + Math.random(), z: pz, vx: 0.25, vy: 0.02, vz: 0.12, life: 6 + Math.random() * 3, size: 2.4, grow: 3.4, r: 0.86, g: 0.88, b: 0.92, a: 0.13 * min(1, k), inT: 2, outT: 2.5 });
 }
 
 // --- the family ----------------------------------------------------------------------------
@@ -91,8 +92,6 @@ export class Family {
   }
   /** Is somebody in the room (small enough to be)? */
   inside(p: { x: number; y: number; z: number }): boolean { return abs(p.x - this.s.x - 0.5) < 1.5 && abs(p.z - this.s.z - 0.5) < 1.5 && abs(p.y - this.s.y) < 0.9; }
-  /** the middle of the room, a little up */
-  get middle(): { x: number; y: number; z: number } { return { x: this.s.x + 0.5, y: this.s.y + 0.4, z: this.s.z + 0.5 }; }
 
   update(dt: number, p: { x: number; y: number; z: number }, small: boolean): void {
     this.t += dt;

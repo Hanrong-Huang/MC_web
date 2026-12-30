@@ -189,7 +189,8 @@ function clock(gen: WorldGenerator, c: Chunk, g: GateSpot): void {
   at(6, y, 2, B.COPPER_BLOCK); at(5, y, 3, B.COPPER_BLOCK); at(-5, y, -3, B.LANTERN, 0); at(6, y, -3, B.LANTERN, 0);
 }
 
-/** The dial's cells: those that stand, or the piece that is missing. */
+/** The dial's cells: those that stand, or the piece that is missing, with a lamp
+ *  for each hour round it (it has those once the clock goes again). */
 export function dial(g: GateSpot, missing: boolean): [x: number, y: number, z: number, id: number][] {
   const out: [number, number, number, number][] = [];
   for (let u = -6; u <= 7; u++) for (let k = 0; k <= 9; k++) {
@@ -198,6 +199,7 @@ export function dial(g: GateSpot, missing: boolean): [x: number, y: number, z: n
     const hour = Math.atan2(du, dk) / (Math.PI / 6), mark = Math.abs(hour - Math.round(hour)) < 0.15 && d > 5;
     out.push([cellX(g, u, 0), g.y + k, cellZ(g, u, 0), d < 5 && !mark ? B.BLACKSTONE : mark ? B.GLOWSTONE : B.COPPER_BLOCK]);
   }
+  if (missing) for (let h = -3; h <= 3; h++) { const u = Math.round(0.5 + 7.2 * Math.sin(h * Math.PI / 6)), k = Math.round(3 + 7.2 * Math.cos(h * Math.PI / 6)); out.push([cellX(g, u, 0), g.y + k, cellZ(g, u, 0), B.SEA_LANTERN]); }
   return out;
 }
 
