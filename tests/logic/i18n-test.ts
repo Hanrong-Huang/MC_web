@@ -47,7 +47,7 @@ const files = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }
 
 const used = new Map<string, string>(); // text -> where
 const raw: string[] = [];
-const wordy = (s: string): boolean => /[a-z]{2}/i.test(s);
+const wordy = (s: string): boolean => /[a-z]{2}/i.test(s.replace(/\{\w+\}/g, ''));
 
 for (const file of [...files('src'), ...files('server'), 'worker/index.ts']) {
   if (file.startsWith('src/i18n/')) continue;
