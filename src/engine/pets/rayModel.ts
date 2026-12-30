@@ -58,14 +58,18 @@ export const ray: Model = (k, v) => {
   const hw = [6.4, 8, 11][n], hh = [2.8, 3, 4][n], hz = -s.bd / 2 - 1.4, e = old ? 3 : 2;
   k.bone('head', 'body', 0, mid, hz + 1);
   k.box('head', 0, y + 0.2, hz - 1.6, hw, hh, 3.4, hide, {
-    f: (f) => { f.p(CREAM, 0, f.h - 1, f.w, 1); f.p(MOUTH, f.w / 2 - 1, f.h - 1, 2, 1).p(MOUTH, f.w / 2 - 2, f.h - 2, 1, 1).p(MOUTH, f.w / 2 + 1, f.h - 2, 1, 1); },
+    f: (f) => { f.p(CREAM, 0, f.h - 1, f.w, 1); f.p(MOUTH, f.w / 2 - 1, f.h - 1, 2, 1); if (n) f.p(MOUTH, f.w / 2 - 2, f.h - 2, 1, 1).p(MOUTH, f.w / 2 + 1, f.h - 2, 1, 1); },
   });
+  const eye = (f: Face): void => {
+    const y0 = f.h - 2;
+    f.eyes('#3a5568', (g) => {
+      g.p('#171b22', 0, y0, f.w, 2);
+      if (old) g.glow('#ffe6a0', 1, y0, 1, 1).glow('#ffd070', 1, y0 + 1, 1, 1); else g.p('#ffffff', 0, y0);
+    }, (g) => g.p('#3a5568', 0, f.h - 1, f.w, 1));
+  };
   for (const [sx] of SIDES) {
-    k.box('head', sx * (hw / 2 - 0.3), y + hh - (old ? 1.6 : 1.4), hz - 1.8, e, e, e, hide, {
-      a: (f) => f.eyes('#4d6d83', (g) => {
-        g.p('#171b22', 0, 0, f.w, f.h);
-        if (old) g.glow('#ffe6a0', 1, 1, 1, 1); else g.p('#ffffff', 0, 0);
-      }, (g) => { g.p('#5f8199', 0, 0, f.w, f.h).p('#3a5568', 0, f.h - 1, f.w, 1); }),
+    k.box('head', sx * (hw / 2 - 0.3), y + hh - (old ? 1.8 : 1.5), hz - 1.8, e, e, e, hide, {
+      f: eye, s: eye, // (the lids keep the colour of the hide)
     });
     if (n === 0) k.box('head', sx * (hw / 2 - 0.9), y + 0.5, hz - 3.4, 1, 0.8, 0.3, '#f0a58a'); // cheeks
     // the two horns a ray steers its food with
