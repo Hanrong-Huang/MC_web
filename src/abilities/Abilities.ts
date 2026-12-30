@@ -88,8 +88,18 @@ export class Abilities {
   own(): AbilityId | null { const r = this.host.rifts; return r.home && r.run ? ABILITY_OF[r.run.id] ?? null : null; }
 
   choose(a: AbilityId, second = false): void {
+    this.guest = false; // (picked by hand: it stays)
     if (second) { if (a !== this.chosen) this.second = a; } else if (a !== this.chosen) { if (this.chosen) this.second = this.chosen; this.chosen = a; }
     this.badge.draw();
+  }
+  /** in a home the key is that place's own rule to begin with; what was chosen before comes back outside */
+  private guest = false;
+  private entered = true;
+  private before_: AbilityId | null = null;
+  private atHome(): void {
+    const own = this.own();
+    if (own && this.list.includes(own) && own !== this.chosen) { this.before_ = this.chosen; this.chosen = own; this.guest = true; this.badge.draw(); }
+    else if (!own && this.guest) { this.chosen = this.before_ ?? this.chosen; this.guest = false; this.badge.draw(); }
   }
   /** Something was learnt since: say so, once. */
   private look(): void {
@@ -101,7 +111,7 @@ export class Abilities {
     const news = l.find((a) => !old.includes(a));
     if (news) this.badge.hint(news);
   }
-  save(): { chosen?: string; second?: string } { return { ...(this.chosen ? { chosen: this.chosen } : {}), ...(this.second ? { second: this.second } : {}) }; }
+  save(): { chosen?: string; second?: string } { const c = this.guest ? this.before_ : this.chosen; return { ...(c ? { chosen: c } : {}), ...(this.second ? { second: this.second } : {}) }; }
   load(s: { chosen?: string; second?: string } | undefined): void {
     const l = this.count(), pick = (v: unknown): AbilityId | null => (l.includes(v as AbilityId) ? v as AbilityId : null);
     this.chosen = pick(s?.chosen) ?? this.chosen; this.second = pick(s?.second) ?? this.second;
@@ -382,12 +392,13 @@ export class Abilities {
     if ((this.lookT -= dt) <= 0) { this.lookT = 0.5; this.look(); }
     if (!this.chosen) return;
     if (world.dimension !== this.dim || !live || p.dead || run || p.isRiding()) {
-      this.dim = world.dimension;
+      this.dim = world.dimension; this.entered = true;
       this.drop();
       if (this.held >= 0) { this.held = -1; this.open = false; this.badge.wheel(false); }
       this.badge.update(dt, !run && !p.dead && this.host.playing());
       return;
     }
+    if (this.entered) { this.entered = false; this.atHome(); }
     for (const a of ABILITY_IDS) if (this.rest[a] > 0) this.rest[a] = Math.max(0, this.rest[a] - dt);
     // the key
     if (this.held >= 0) {

@@ -275,7 +275,7 @@ export class Run implements PlayerRules {
     const p = this.player, [lo, hi] = this.level.bounds();
     this.t += dt;
     this.level.dwell(dt);
-    if (!p.dead && (p.pos.y < lo || p.pos.y > hi)) this.fell();
+    if (!p.dead && !p.flying && (p.up > 0 ? p.pos.y < lo : p.pos.y > hi)) this.fell();
     // (upside down the body goes by this rift's rules; on your feet by the usual ones, wings and all)
     p.rules = p.up < 0 ? this : null;
     if (p.up < 0) p.gliding = false;

@@ -1105,7 +1105,7 @@ export class Game {
     const g = this, p = this.player;
     return {
       say: (text) => this.chat.add(null, text),
-      here: () => ({ x: p.pos.x, y: p.pos.y, z: p.pos.z, dim: this.world.dimension }),
+      here: () => { const o = this.rifts?.outside() ?? p.pos; return { x: o.x, y: o.y, z: o.z, dim: this.rifts?.outside()?.dim ?? this.world.dimension }; }, // (from inside a rift: its gate)
       teleport: (to) => this.travelTo(to.x, to.y, to.z, to.dim),
       toSpawn: () => this.runAction({ do: 'spawn' }),
       get home() { return g.home; }, set home(v) { g.home = v; },

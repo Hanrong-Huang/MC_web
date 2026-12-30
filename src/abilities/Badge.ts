@@ -149,7 +149,7 @@ export class Badge {
   update(dt: number, show: boolean): void {
     const { a } = this, c = a.chosen;
     if (!c) return;
-    const on = a.on, own = a.own() === c, touch = touchUI(), rest = a.rest[c], two = touch && show ? a.partner() : null;
+    const on = a.on, own = a.own() === c, touch = touchUI(), rest = own ? 0 : a.rest[c], two = touch && show ? a.partner() : null;
     const state = `${show ? 1 : 0}${touch ? 1 : 0}${on ? on.id : ''}${a.over ?? ''}${rest > 0 ? 'r' : ''}${two ?? ''}${own ? 'o' : ''}`;
     if (state !== this.drawn) {
       this.drawn = state;
