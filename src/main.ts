@@ -32,7 +32,8 @@ import { chunkGeometryFromArrays } from './engine/Renderer';
 import type { MeshJob, MeshChunkSnap } from './engine/mesh-worker';
 import { chunkKey, CX, CY, CZ } from './engine/Chunk';
 import { B, I, GRAVITY_BLOCKS, FLOOR_BLOCKS, SELF_STACKING, HANGING_PLANTS, def, hasDef, isSolid, mobLabel, CAPTURABLE, ID_LIMIT, canHarvest } from './engine/Blocks';
-import { SHAPED, META_BLOCKS, FENCE_IDS, GATE_IDS, VINE_BLOCKS, vineDrops, shapeBoxes, connectsTo, enchantLabel, isWet, plantSupported } from './engine/Blocks';
+import { Canopy, isLog, leafDrops, orphanLeaves } from './engine/Canopy';
+import { LEAF_BLOCKS, SHAPED, META_BLOCKS, FENCE_IDS, GATE_IDS, VINE_BLOCKS, vineDrops, shapeBoxes, connectsTo, enchantLabel, isWet, plantSupported } from './engine/Blocks';
 import { tickWidePlant, boneMealWide, WIDE_LOOT } from './engine/WideWorld';
 import { DOOR_LOWERS, DOOR_UPPERS, doorItemFor, RAIL_IDS } from './engine/Blocks';
 import { craftRemainders } from './engine/Inventory';
@@ -374,6 +375,8 @@ class Game {
         this.supportQueue.add(`${x},${y},${z - 1}`);
         this.supportQueue.add(`${x},${y - 1},${z}`); // hanging lanterns
       }
+      // a crown without a trunk withers (the shared world keeps its trees as they are)
+      if (!this.net && newId !== _oldId && isLog(_oldId) && !isLog(newId)) this.canopy.add(orphanLeaves((a, b, c) => this.world.getBlock(a, b, c), x, y, z));
       // half a door or half a bed never stays behind (explosions, fire, pistons)
       if (_oldId !== newId) this.removeOtherHalf(x, y, z, _oldId, newId);
       // a shaped block's facing/state entry goes with it (explosions, pistons, fire ...)
@@ -417,7 +420,7 @@ class Game {
       containerLocked: (x, y, z) =>
         this.sync?.isContainerProtected(this.world.dimension, `${x},${y},${z}`) ?? false,
       onBreak: (id) => {
-        if (/_(log|stem)$/.test(def(id).name)) this.adv.unlock('punch_wood');
+        if (isLog(id) || id === B.CRIMSON_STEM || id === B.WARPED_STEM) this.adv.unlock('punch_wood');
         if (id === B.DIAMOND_ORE) this.adv.unlock('diamonds');
       },
       onPlantSeed: () => this.adv.unlock('farm'),
@@ -2694,6 +2697,8 @@ class Game {
       }
     }
 
+    this.canopy.update(0.05, (x, y, z) => this.witherLeaf(x, y, z));
+
     // One client advances each unleased multiplayer furnace. A player holding
     // its edit lease takes over while the panel is open; everyone else follows
     // the authoritative cell updates instead of independently producing fuel,
@@ -2749,7 +2754,7 @@ class Game {
     }
 
     // redstone: buttons spring back, plates sense, torch/repeater delays fire
-    if (this.world.dimension !== this.redstoneDim) { this.redstone.reset(); this.redstoneDim = this.world.dimension; }
+    if (this.world.dimension !== this.redstoneDim) { this.redstone.reset(); this.canopy.clear(); this.redstoneDim = this.world.dimension; }
     this.redstone.tick();
 
     // support checks: sand/gravel fall, unsupported plants/torches pop off
@@ -2923,6 +2928,20 @@ class Game {
         }
       }
     }
+  }
+
+  private canopy = new Canopy();
+  /** One leaf of a felled tree lets go. */
+  private witherLeaf(x: number, y: number, z: number): void {
+    const w = this.world, id = w.getBlock(x, y, z);
+    if (!LEAF_BLOCKS.has(id)) return;
+    w.setBlock(x, y, z, B.AIR);
+    const p = this.player.pos;
+    if (Math.hypot(p.x - x, p.y - y, p.z - z) < 24) {
+      this.entities.spawnBlockParticles(x, y, z, id, 4);
+      if (Math.random() < 0.3) this.audio.dig('grass', 0.25, 0.9, id);
+    }
+    for (const [what, n] of leafDrops(id)) if (n > 0) this.entities.spawnDrop(x + 0.5, y + 0.3, z + 0.5, what, n);
   }
 
   /** Sugar cane and cactus grow to three high. True when this column holds one. */

@@ -2,6 +2,7 @@
 // breaking with crack progress, placing, eating, attacking, health/hunger,
 // fall damage, sneaking edge-guard, sprinting, and flight.
 
+import { leafDrops } from './Canopy';
 import { OAK_BOAT } from './mobs/kinds';
 import { World } from './World';
 import { CY } from './Chunk';
@@ -1483,9 +1484,7 @@ export class Player {
         return;
       }
       if (LEAF_BLOCKS.has(id)) {
-        const r = Math.random();
-        if (r < 0.06) entities.spawnDrop(x + 0.5, y + 0.5, z + 0.5, B.SAPLING, 1);
-        else if (id === B.LEAVES && r < 0.1) entities.spawnDrop(x + 0.5, y + 0.5, z + 0.5, I.APPLE, 1);
+        for (const [what, n] of leafDrops(id)) entities.spawnDrop(x + 0.5, y + 0.5, z + 0.5, what, n);
         return;
       }
       if (id === B.TALL_GRASS) {
