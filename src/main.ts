@@ -3573,31 +3573,17 @@ export class Game {
 
     if (!pushable || count >= 12) return;
 
-    const pushPos = (px: number, py: number, pz: number) => {
-      const p = this.player.pos;
-      if (p.x + 0.3 > px && p.x - 0.3 < px + 1 &&
-          p.y + 1.8 > py && p.y < py + 1 &&
-          p.z + 0.3 > pz && p.z - 0.3 < pz + 1) {
-        this.player.pos.x += dx;
-        this.player.pos.y += dy;
-        this.player.pos.z += dz;
-      }
+    // whoever stands where a block is about to be goes ahead of it
+    const pushPos = (px: number, py: number, pz: number): void => {
+      this.shove(this.player.pos, 0.6, 1.8, px, py, pz, dx, dy, dz);
       for (const mob of this.entities.entities) {
-        if (!this.entities.isMob(mob)) continue;
-        const hw = mob.box.w / 2;
-        if (mob.pos.x + hw > px && mob.pos.x - hw < px + 1 &&
-            mob.pos.y + mob.box.h > py && mob.pos.y < py + 1 &&
-            mob.pos.z + hw > pz && mob.pos.z - hw < pz + 1) {
-          mob.pos.x += dx;
-          mob.pos.y += dy;
-          mob.pos.z += dz;
-        }
+        if (this.entities.isMob(mob)) this.shove(mob.pos, mob.box.w, mob.box.h, px, py, pz, dx, dy, dz);
       }
     };
 
     for (let i = line.length - 1; i >= 0; i--) {
       const [bx, by, bz, id] = line[i];
-      pushPos(bx, by, bz);
+      pushPos(bx + dx, by + dy, bz + dz);
       const meta = this.world.bedFacings.get(`${bx},${by},${bz}`), gate = this.world.doorStates.get(`${bx},${by},${bz}`);
       this.world.setBlock(bx + dx, by + dy, bz + dz, id);
       // a pushed stair, slab or gate keeps facing the way it did
@@ -3611,6 +3597,16 @@ export class Game {
     this.world.setBlock(headX, headY, headZ, B.PISTON_HEAD);
     this.world.pistonFacings.set(`${headX},${headY},${headZ}`, facing);
     this.audio.play('doorOpen');
+  }
+
+  /** Move a body out of the cell (px,py,pz), along (dx,dy,dz) and no further. */
+  private shove(pos: { x: number; y: number; z: number }, w: number, h: number, px: number, py: number, pz: number, dx: number, dy: number, dz: number): void {
+    const hw = w / 2, gap = 0.002;
+    if (pos.x + hw <= px || pos.x - hw >= px + 1 || pos.y + h <= py || pos.y >= py + 1 || pos.z + hw <= pz || pos.z - hw >= pz + 1) return;
+    if (dx) pos.x = dx > 0 ? px + 1 + hw + gap : px - hw - gap;
+    else if (dy) pos.y = dy > 0 ? py + 1 + gap : py - h - gap;
+    else pos.z = dz > 0 ? pz + 1 + hw + gap : pz - hw - gap;
+    if (pos === this.player.pos) this.player.view.glide = true;
   }
 
   retractPiston(x: number, y: number, z: number): void {
@@ -3627,14 +3623,7 @@ export class Game {
         const pullX = x + 2 * dx, pullY = y + 2 * dy, pullZ = z + 2 * dz;
         const pullId = this.world.getBlock(pullX, pullY, pullZ);
         if (pullId !== B.AIR && def(pullId).solid && !DOOR_LOWERS.has(pullId) && !DOOR_UPPERS.has(pullId) && pullId !== B.BED && pullId !== B.BED_HEAD && pullId !== B.BEDROCK && pullId !== B.OBSIDIAN && pullId !== B.PORTAL && pullId !== B.FURNACE && pullId !== B.FURNACE_LIT && pullId !== B.CHEST && pullId !== B.CHEST_LOOT && pullId !== B.BARREL) {
-          const p = this.player.pos;
-          if (p.x + 0.3 > pullX && p.x - 0.3 < pullX + 1 &&
-              p.y + 1.8 > pullY && p.y < pullY + 1 &&
-              p.z + 0.3 > pullZ && p.z - 0.3 < pullZ + 1) {
-            this.player.pos.x -= dx;
-            this.player.pos.y -= dy;
-            this.player.pos.z -= dz;
-          }
+          this.shove(this.player.pos, 0.6, 1.8, headX, headY, headZ, -dx, -dy, -dz);
           const meta = this.world.bedFacings.get(`${pullX},${pullY},${pullZ}`), gate = this.world.doorStates.get(`${pullX},${pullY},${pullZ}`);
           this.world.setBlock(headX, headY, headZ, pullId);
           if (META_BLOCKS.has(pullId) && meta !== undefined) this.world.bedFacings.set(`${headX},${headY},${headZ}`, meta);

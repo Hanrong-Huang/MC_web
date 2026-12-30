@@ -9,7 +9,7 @@ import { CY } from './Chunk';
 import { Input } from './Input';
 import { Renderer } from './Renderer';
 import { AudioEngine } from './Audio';
-import { moveEntity, hasSupport, inWater, inLava, fluidPush, eyeInWater, boxIntersectsBlock, canHopUp, Vec3 } from './Physics';
+import { moveEntity, hasSupport, overlapsAny, wayOut, inWater, inLava, fluidPush, eyeInWater, boxIntersectsBlock, canHopUp, Vec3 } from './Physics';
 import { waterFX } from './WaterFX';
 import {
   B, I, def, hasDef, breakTime, attackDamage, isSolid, canHarvest, FLOOR_BLOCKS, SELF_STACKING, mobLabel,
@@ -609,7 +609,7 @@ export class Player {
     this.scoping = useHeld && heldNow === I.SPYGLASS;
 
     this.shakeT = Math.max(0, this.shakeT - dt);
-    this.eyeNow = damp(this.eyeNow, this.sneaking && !this.riding ? EYE_SNEAK : EYE_HEIGHT, 18, dt);
+    this.eyeNow = damp(this.eyeNow, this.riding ? this.seatEye() : this.sneaking ? EYE_SNEAK : EYE_HEIGHT, 18, dt);
     // the land here isn't loaded yet (a fast glide on a slow phone): hang on
     // for it rather than fall through a world that isn't there
     if (!world.getChunk(Math.floor(this.pos.x / 16), Math.floor(this.pos.z / 16))?.ready && !this.dead) {
@@ -621,6 +621,7 @@ export class Player {
 
     // riding a horse: the horse is driven instead of the player's own body
     if (this.riding) { input.takeRightClick(); this.updateRiding(dt); return; }
+    this.freeBody();
 
     // movement intent
     let fwd = 0, strafe = 0;
@@ -801,7 +802,7 @@ export class Player {
     const res = moveEntity(world, this.pos, this.vel, dt, BOX, this.sneaking, wasOnGround);
     if (!res.hitY) this.vel.y -= half;
     const rose = this.pos.y - y0;
-    if (wasOnGround && res.onGround && rose > 0.05 && rose < 0.7) this.view.step += rose; // up a slab or a stair
+    if (wasOnGround && res.onGround && rose > 0.05 && rose < 1.1) this.view.step += rose; // up a slab or a stair, or lifted by what fell at your feet
     if (!wasOnGround && res.onGround && !wasInWater && !this.flying) this.view.land = Math.max(this.view.land, -preVy);
     // flying into a wall on a glider hurts (vanilla "kinetic energy")
     if (this.gliding && (res.hitX || res.hitZ) && glideSpeed > 9 && this.mode === 'survival') {
@@ -1003,6 +1004,30 @@ export class Player {
       this.bowCharge = 0;
     }
     this.deps.renderer.setOutline(this.target ? { x: this.target.x, y: this.target.y, z: this.target.z } : null);
+  }
+
+  /** In the saddle you duck under what the mount fits below but you don't. */
+  private seatEye(): number {
+    const world = this.deps.world, { pos, vel } = this;
+    let eye = EYE_HEIGHT;
+    for (const t of [0, 0.15]) { // here, and where you are about to be
+      const x = Math.floor(pos.x + vel.x * t), z = Math.floor(pos.z + vel.z * t);
+      for (let y = Math.floor(pos.y + 0.5); y <= Math.floor(pos.y + EYE_HEIGHT + 0.2); y++) {
+        if (isSolid(world.getBlock(x, y, z))) { eye = Math.min(eye, y - pos.y - 0.2); break; }
+      }
+    }
+    return Math.max(0.35, eye);
+  }
+
+  /** A door shut on you, a block was pushed or grew into you, a mount left you
+   *  under a beam: step to the nearest free place, the view glides along. */
+  private freeBody(): void {
+    const world = this.deps.world;
+    if (!overlapsAny(world, this.pos, BOX)) return;
+    const to = wayOut(world, this.pos, BOX);
+    if (!to) return;
+    if (Math.abs(to.x - this.pos.x) + Math.abs(to.y - this.pos.y) + Math.abs(to.z - this.pos.z) > 0.15) this.view.glide = true;
+    this.pos = to;
   }
 
   /** Wearing a glider with some life left in it? */
