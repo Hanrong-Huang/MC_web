@@ -244,7 +244,7 @@ void main() {
     k.z = this.colour;
     for (const h of this.hills) h.m.position.y = c.y + h.base - (c.y - 84) * (1 - h.follow) * 0.22;
     // the sun hangs over the way ahead
-    this.sun.position.set(c.x - 62, c.y + 30, -170);
+    this.sun.position.set(c.x - 62, c.y + 39, -170);
   }
 
   dispose(): void {

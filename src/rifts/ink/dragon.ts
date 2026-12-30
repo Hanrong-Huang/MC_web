@@ -73,6 +73,8 @@ export class Dragon implements RiftBoss {
   get again(): boolean { return this.again_; }
   /** is it tamed already (the game was closed on the way home)? */
   get tamed(): boolean { return !!this.bag.tamed; }
+  /** stages won stay won when you go down (0 .. 2) */
+  private get won(): number { return Math.min(2, this.bag.stage ?? 0); }
   get fighting(): boolean { return this.phase > 0 && this.hp > 0; }
   /** the world stands still for the beat before it wakes */
   get stopped(): boolean { return this.state === 'dot' && this.t < 1; }
@@ -85,7 +87,7 @@ export class Dragon implements RiftBoss {
 
   begin(): void {
     this.clear();
-    this.hp = this.maxHp; this.phase = 0; this.spent = false; this.omen = 0; this.tint = 0;
+    this.hp = this.maxHp * (1 - this.won / 3); this.phase = 0; this.spent = false; this.omen = 0; this.tint = 0;
     this.enter('away');
     if (this.run.part === 5) for (const l of this.slabs) this.lv.pieces.make(l, true);
     if (this.tamed) this.wait_();
@@ -124,7 +126,7 @@ export class Dragon implements RiftBoss {
     return Math.min(dmg, 1);
   }
   private shift(): void {
-    this.phase++; this.tint = Math.max(0.25, this.tint);
+    this.phase++; this.bag.stage = this.phase - 1; this.tint = Math.max(0.25, this.tint);
     this.shed(); this.enter('shift');
     this.at('roar'); this.run.shake(0.8, 0.28);
     const p = this.run.player; p.hp = Math.min(20, p.hp + 8); if (p.hunger < 14) p.hunger = 14;
@@ -171,6 +173,7 @@ export class Dragon implements RiftBoss {
     this.tint = Math.min(1, this.tint + 0.24);
     this.at('impact', 2); this.run.shake(0.3, 0.16);
     if (this.lv.ink < 5) this.lv.ink++;
+    const p = this.run.player; if (!p.dead) p.hp = Math.min(20, p.hp + 1);
   }
   private n0 = 10;
 
@@ -179,7 +182,7 @@ export class Dragon implements RiftBoss {
     if (this.state !== 'still') return null;
     if (this.t < 1.2) return false;
     this.enter('dot');
-    this.bag.tamed = 1;
+    this.bag.tamed = 1; this.bag.stage = 0;
     const p = this.run.player; p.vel.x = 0;
     this.run.sfx('dot');
     this.run.host.renderer.triggerSwing();
@@ -248,7 +251,7 @@ export class Dragon implements RiftBoss {
         this.lead(b, cx + 24 * Math.cos(w) + far * 5, y + 8 + 3.4 * Math.sin(w * 1.6), 2 - 34 * far * (this.again_ ? 0.4 : 1));
         if (!this.again_ && this.got === 0 && k > 0.5) { this.got = 1; this.at('roar'); run.shake(1, 0.26); run.ui.title(m('The Ink Dragon'), m('Only what has colour can be struck.')); jaw = 1; }
         if (k > 0.5 && k < 0.8) jaw = 1;
-        if (k >= 1) { this.phase = 1; this.bag.met = 1; this.wait = 1; this.ang = 0; this.enter('swim'); }
+        if (k >= 1) { this.phase = 1 + this.won; this.bag.met = 1; this.wait = 1; this.ang = 0; this.enter('swim'); }
         break;
       }
       case 'swim': {
@@ -472,6 +475,7 @@ export class Dragon implements RiftBoss {
     b.jaw = damp(b.jaw, 0.1, 5, dt); this.lv.gloom = damp(this.lv.gloom, 0, 2, dt);
     this.pos.x = a[0]; this.pos.y = a[1]; this.pos.z = a[2];
     // you sit behind its horns; looking about is yours
+    run.host.renderer.setHeldVisible(false); // (the change of view shows it again)
     const mount = smooth(this.t / 0.8);
     p.pos.x += (a[12] - p.pos.x) * mount; p.pos.y += (a[13] + 0.85 - p.pos.y) * mount; p.pos.z += (a[14] - p.pos.z) * mount;
     p.vel.x = p.vel.y = p.vel.z = 0; p.clearFall(); p.untouchable = true;
@@ -479,7 +483,7 @@ export class Dragon implements RiftBoss {
     if (Math.hypot(a[12] - ox, a[14] - oz) > 0.02) {
       const go = Math.atan2(-(a[12] - ox), -(a[14] - oz));
       if (Math.abs(turnTo(this.set, p.yaw)) > 0.03 && this.t > 0.3) this.own = true;
-      if (this.own) p.yaw += turnTo(this.yaw0, go); else { p.yaw += turnTo(p.yaw, go + 0.42) * (1 - Math.exp(-2.6 * dt)); p.pitch = damp(p.pitch, -0.16, 2, dt); }
+      if (this.own) p.yaw += turnTo(this.yaw0, go); else { p.yaw += turnTo(p.yaw, go + 0.42 * Math.min(1, run.host.renderer.camera.aspect / 1.5)) * (1 - Math.exp(-2.6 * dt)); p.pitch = damp(p.pitch, -0.16, 2, dt); }
       this.set = p.yaw; this.yaw0 = go;
     }
     if (Math.random() < dt * 20) { const i = 3 + (Math.random() * 26 | 0); particles.add({ kind: P.PETAL, x: a[i * 3], y: a[i * 3 + 1], z: a[i * 3 + 2], vx: Math.random() - 0.5, vy: 0.5, vz: Math.random() - 0.5, life: 2, size: 0.2, r: 0.9, g: 0.35, b: 0.45, a: 0.9, grav: 0.8, drag: 0.5, lit: LIT.SELF, outT: 0.6 }); }
