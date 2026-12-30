@@ -14,10 +14,11 @@ let g,W,D;
 const S={
  plain(){},
  start(l){ g.startTutorial(); g.hud.toast('x'); },
- hint(l){ hint(l); title(); effects(2); },
+ hint(l){ hint(l); effects(2); },
+ title(){ title(); effects(2); pets(1); },
  busy(l){ hint(l); effects(4); pets(2); chat(l,3); subs(2); toast(l); fps(); g.hud.showItemName('Diamond Sword',undefined,'Hits hard and lasts long'); },
  guidechat(l){ g.startTutorial(); chat(l,4); effects(3); pets(1); },
- adv(l){ g.hud.showAdvancementToast('⛏',l==='en'?'Getting an Upgrade and More Things':'获得升级与更多东西'); hint(l); title(); pickups(4); chat(l,1); },
+ adv(l){ g.hud.showAdvancementToast('⛏',l==='en'?'Getting an Upgrade and More Things':'获得升级与更多东西'); hint(l); pickups(4); chat(l,1); },
  map(l){ keep.map=1; chat(l,2); hint(l); subs(3); effects(3); fps(); pickups(4); },
  compass(l){ keep.map=0; keep.comp=1; title(); toast(l); chat(l,4); ctx(); },
  chat(l){ chat(l,6); g.openChat(true); hint(l); effects(3); }
@@ -64,7 +65,7 @@ function scan(z){
  const ui=H.updateInfo.bind(H);H.updateInfo=(i)=>ui({...i,biome:keep.long?(q.get('biome')||'old_growth_taiga'):'Plains',day:keep.long?100:1,dayTime:(23.99-6)/24,x:-12345.5,y:128,z:-23456.5,clock:true,compass:true,nether:false});
  H.speaking=()=>true;
  const mo=g.mapOverlay,mu=mo.update.bind(mo);mo.update=(d,a,b,...r)=>mu(d,!!keep.map,!!keep.comp,...r);
- H.settings.coords=true;
+ H.settings.coords=q.get('coords')!=='0';
  const run=async(z,l,s,gui,m)=>{
   clear();const [w,h,sl,st,sr,sb]=z;f.style.width=w+'px';f.style.height=h+'px';const de=D.documentElement.style;
   de.setProperty('--env-left',sl+'px');de.setProperty('--env-top',st+'px');de.setProperty('--env-right',sr+'px');de.setProperty('--env-bottom',sb+'px');
