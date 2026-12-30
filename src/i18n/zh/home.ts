@@ -74,5 +74,14 @@ const home: Record<string, string> = {
   'Toy blocks, cloth and buttons are yours to dig and build with. The furniture stays': '积木、布和纽扣都可以挖来盖东西，家具不能动',
   'Somebody lived in the wall': '墙里住过谁',
   'The window is up. Climb out to the flowerpots': '窗户开着，可以爬出去看花盆',
+
+  // the inverted city as your own
+  'Slate Drift Tiles': '青灰轻瓦', 'Green Drift Tiles': '绿轻瓦', 'Drift Lantern': '轻灯',
+  'Over the bridge is a ward with a house for you. West stands the temple, north drift the isles': '过桥是一片街坊，有一间屋子给你住。西边是庙，北边漂着浮岛',
+  'Gardens hang over you. Jump, then tap the arrows button': '头顶上挂着花园。跳起来，再点箭头按钮',
+  'Gardens hang over you. Jump, then press {key}': '头顶上挂着花园。跳起来，再按 {key}',
+  'Drift tiles weigh next to nothing. Let go of, they float down to the nearer city': '轻瓦几乎没有重量，没东西托着就会慢慢飘向近的那座城',
+  'Beds and crops need ground under them: the lower city, or the top of an isle': '床和庄稼要有地面托着：放在下面的城里，或者浮岛的正面',
+  'This isle has another side. Step off its edge and turn over': '这座岛还有另一面。从边上走出去，再翻个身',
 };
 export default home;

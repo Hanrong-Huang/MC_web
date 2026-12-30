@@ -10,7 +10,7 @@
 
 import { B } from '../../engine/Blocks';
 import type { RiftMap } from '../build';
-import { Face, HIGH, LOW, rnd } from './kit';
+import { Face, HIGH, hush, LOW, rnd } from './kit';
 import { LOWER, UPPER, across, campfire, ends, foes, gate, lane, row, square, torn } from './streets';
 import { courtyard, gatehouse, waterway } from './map2';
 
@@ -26,6 +26,9 @@ export function buildCity(m: RiftMap): void {
   L.way(...all); U.way(...all);
   L.foundations(8);
   U.foundations(8);
+  hush(m);
+  // two pieces of the story lie on the way
+  L.mark('shard:1', 40.5, 0, 303.5); L.mark('shard:2', 38.5, 0, 186.5);
 }
 
 function bridge(L: Face, U: Face): void {

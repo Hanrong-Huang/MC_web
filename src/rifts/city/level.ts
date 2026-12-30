@@ -12,7 +12,8 @@
 import * as THREE from 'three';
 import { m, type Msg } from '../../i18n';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
-import { B } from '../../engine/Blocks';
+import { B, def, I } from '../../engine/Blocks';
+import { roam, type Dweller } from '../home/Life';
 import type { Spot } from '../build';
 import type { Actor } from '../run/Actors';
 import { Level, type Air, type Cue, type Part } from '../run/Level';
@@ -24,8 +25,10 @@ import { Court, type CityBoss } from './court';
 import { Curtain, shimmer } from './foeLights';
 import { Pack } from './foePack';
 import { KINDS, setPack, type FoeId } from './foes';
+import { DRIFT, drifts } from './tiles';
 
 const LOW = 48, HIGH = 66;
+const heldName = (id: number | undefined): string => (id === undefined ? '' : def(id).name);
 
 /** who comes, how many, and on which street: the player's own or the other one */
 type Group = [FoeId, number, 'here' | 'across'];
@@ -179,8 +182,38 @@ export class City extends Level {
     }
   }
 
-  override home(): void { this.court.settle(); this.place.way(false); }
-  override dwell(dt: number): void { this.court.rest(dt); this.place.update(dt); }
+  override home(): void {
+    this.court.settle(); this.place.way(false);
+    this.air.near = 70; this.air.far = 215;
+    this.stand = { ...this.run.map.at('start'), up: 1 };
+    this.cues = this.around();
+  }
+  /** at home: where a fall ends */
+  private stand: (Spot & { up: 1 | -1 }) | null = null;
+  private still = 0;
+  override dwell(dt: number): void {
+    this.court.rest(dt); this.place.update(dt);
+    const p = this.run.player, s = this.stand!;
+    if (this.wasReady && !this.run.flip.ready) this.flips++;
+    this.wasReady = this.run.flip.ready;
+    // (really on something: in the moment of turning over the feet still think so)
+    if (!p.onGround || p.pos.y < 30 || p.pos.y > 92 || !this.run.world.isSolidAt(Math.floor(p.pos.x), p.below(0.2), Math.floor(p.pos.z))) this.still = 0;
+    else if ((this.still += dt) > 0.7) { this.still = 0; s.x = p.pos.x; s.y = p.up > 0 ? p.pos.y : p.pos.y + p.box.h; s.z = p.pos.z; s.yaw = p.yaw; s.up = p.up; }
+  }
+  override dwellers(): Dweller[] {
+    return [{ kind: roam(KINDS.imp, { hp: 14, dmg: 2, reach: 1.6, speed: 3.6, blow: 'leap' }), drop: [[DRIFT.SLATE, 3, 0.7], [I.REDSTONE, 2, 0.4]] }, { kind: roam(KINDS.guard, { hp: 22, dmg: 3, reach: 2.2, speed: 2.4, wind: 0.8, blow: 'bash' }), drop: [[DRIFT.GREEN, 4, 0.7], [I.IRON_INGOT, 1, 0.5]] }];
+  }
+  /** What is new, once it is yours. */
+  private around(): Cue[] {
+    const p = this.run.player, near = (x: number, z: number, d: number): boolean => Math.hypot(p.pos.x - x, p.pos.z - z) < d, had = this.flips;
+    return [
+      { id: 'east', when: () => near(56, 364, 6) && this.run.t > 2, done: () => p.pos.x > 72, text: () => m('Over the bridge is a ward with a house for you. West stands the temple, north drift the isles') },
+      { id: 'over', when: () => p.up > 0 && p.pos.x > 78 && p.pos.z < 340 && p.pos.z > 300, done: () => p.up < 0 || this.flips > had, text: (t) => (t ? m('Gardens hang over you. Jump, then tap the arrows button') : m('Gardens hang over you. Jump, then press {key}', { key: RiftUI.key() })) },
+      { id: 'drift', when: () => near(104, 325, 9) && p.up > 0, done: () => p.inventory.slots.some((s) => !!s && drifts(s.id)), text: () => m('Drift tiles weigh next to nothing. Let go of, they float down to the nearer city') },
+      { id: 'bed', when: () => p.up < 0 && (p.inventory.getSelected()?.id === B.BED || /_hoe$/.test(heldName(p.inventory.getSelected()?.id))), done: () => p.up > 0, text: () => m('Beds and crops need ground under them: the lower city, or the top of an isle') },
+      { id: 'isle', when: () => near(66, 405, 9), done: () => p.up < 0 && p.pos.z > 380, text: () => m('This isle has another side. Step off its edge and turn over') },
+    ];
+  }
 
   private wave(f: Fight, n: number): void {
     f.wave = n; f.t = 0; f.next = 0.15;
@@ -373,6 +406,7 @@ export class City extends Level {
   override bounds(): [number, number] { return [16, 98]; }
   /** The last place before a hole that was reached, on the street it is on. */
   override rescue(): (Spot & { up?: 1 | -1 }) | null {
+    if (this.stand) return this.stand;
     const s = this.safe, c = this.court.rescue();
     if (c) return c;
     return s ? { ...s, up: s.y > (LOW + HIGH) / 2 ? -1 : 1 } : null;

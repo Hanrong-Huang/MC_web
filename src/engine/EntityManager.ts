@@ -44,6 +44,7 @@ import { Pets, type Pet, type PetHost } from './pets/Pets';
 import { breakOut, flyBack, flyingOrbs, goBack, letGo, touch, type CatchHost } from './pets/catch';
 import { CatchRing } from './pets/ring';
 import { voiceOf } from './pets/voice';
+import { DRIFT_FALL, drifts } from '../rifts/city/tiles';
 import { bodyOf, petHealth, petHit } from './pets/data';
 import type { GroundDropSave } from './Persistence';
 
@@ -2637,8 +2638,11 @@ export class EntityManager {
 
   private updateFalling(e: Entity, dt: number): void {
     e.vel.y -= GRAVITY * dt;
+    const light = drifts(e.itemId); // (these sway down like a leaf)
+    if (light) e.vel.y = Math.max(e.vel.y, -DRIFT_FALL);
     const res = moveBody(this.world, e.up, e.pos, e.vel, dt, e.box);
     e.mesh.position.set(e.pos.x, e.pos.y + 0.49, e.pos.z);
+    if (light) { e.mesh.rotation.set(Math.sin(e.age * 2.1) * 0.16, 0, Math.sin(e.age * 1.7 + 1) * 0.16); e.mesh.position.x += Math.sin(e.age * 1.7) * 0.12; }
     if (res.onGround) {
       e.dead = true;
       const bx = Math.floor(e.pos.x), by = Math.floor(e.pos.y + (e.up > 0 ? 0.01 : 0.97)), bz = Math.floor(e.pos.z);

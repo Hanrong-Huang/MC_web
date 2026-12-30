@@ -22,7 +22,7 @@ export const soft = (a: number, b: number, v: number): number => { const t = Mat
 export type Side = 0 | 1 | 2 | 3;
 export const DX = [0, -1, 0, 1], DZ = [-1, 0, 1, 0];
 
-export interface HouseLook { wall: number; post: number; base: number; floor: number; roof: number; stairs: number; light: number; window?: number; beam?: number }
+export interface HouseLook { wall: number; post: number; base: number; floor: number; roof: number; stairs: number; light: number; window?: number; beam?: number; /** the steps inside */ step?: number }
 
 /** A house on the ground at `y` (the first row over the floor): walls from
  *  (x0,z0) to (x1,z1), `h` high, a door in side `door`, a roof with its ridge
@@ -46,7 +46,7 @@ export function house(m: RiftMap, x0: number, z0: number, x1: number, z1: number
   if (fit.loft && h >= 7) {
     const side = door % 2 === 0, bx = side ? x0 + 1 : door === 1 ? x1 - 1 : x0 + 1, bz = side ? (door === 0 ? z1 - 1 : z0 + 1) : z0 + 1, dx = side ? 1 : 0, dz = side ? 0 : 1;
     for (let z = z0 + 1; z < z1; z++) for (let x = x0 + 1; x < x1; x++) m.put(x, y + 3, z, k.floor);
-    for (let i = 0; i < 4; i++) { const x = bx + dx * i, z = bz + dz * i; for (let j = i; j < 6; j++) m.put(x, y + j, z, j === i ? k.stairs : 0, j === i ? (side ? 3 : 2) : undefined); }
+    for (let i = 0; i < 4; i++) { const x = bx + dx * i, z = bz + dz * i; for (let j = i; j < 6; j++) m.put(x, y + j, z, j === i ? k.step ?? k.stairs : 0, j === i ? (side ? 3 : 2) : undefined); }
     for (let q = side ? x0 + 2 : z0 + 2; q < (side ? x1 : z1) - 1; q += 3) for (const s of side ? [z0, z1] : [x0, x1]) hole(side ? q : s, side ? s : q, 4, 5, k.window ?? B.GLASS_PANE);
     m.put(cx, y + 2, cz, k.light);
   }

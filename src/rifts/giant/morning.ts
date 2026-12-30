@@ -45,7 +45,7 @@ export class Morning {
     const dark = (q.x < 34 && q.z > 48 && q.z < 80 && q.y < F + 6) || q.x < 0 ? 1 : 0;
     this.dim = damp(this.dim, dark, 2.5, dt);
     U.uIn.value.set(q.x, q.y + 2.2, q.z); U.uYou.value.copy(this.you.setRGB(0.95, 0.72, 0.46)).multiplyScalar(this.dim);
-    if (p.onGround && (this.still += dt) > 0.6 && q.y >= F) { this.still = 0; this.safe.x = q.x; this.safe.y = q.y; this.safe.z = q.z; this.safe.yaw = p.yaw; }
+    if (p.onGround && (this.still += dt) > 0.6 && q.y >= F && this.run.world.isSolidAt(Math.floor(q.x), p.below(0.2), Math.floor(q.z))) { this.still = 0; this.safe.x = q.x; this.safe.y = q.y; this.safe.z = q.z; this.safe.yaw = p.yaw; }
     if (this.size.small) p.clearFall(); // (who weighs nothing falls softly)
   }
 

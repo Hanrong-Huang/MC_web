@@ -5,6 +5,7 @@
 
 import { B, SLAB_IDS, STAIR_IDS } from '../../engine/Blocks';
 import type { RiftMap } from '../build';
+import { RIM } from '../giant/blocks';
 
 /** The lower street's soles, and the upper street's (upside down). */
 export const LOW = 48, HIGH = 66;
@@ -294,5 +295,21 @@ export class Face {
       h++;
     }
     this.put(x, h, z, s.trim); this.put(x, h + 1, z, B.LANTERN);
+  }
+}
+
+/** Nobody ever sees the lower city from below, nor the upper one from above: an
+ *  undrawn cell under each column (over it, up there) spares those faces, about
+ *  a sixth of all there are. */
+export function hush(m: RiftMap): void {
+  for (const [k, c] of m.chunks) {
+    const i = k.indexOf(','), x0 = +k.slice(0, i) * 16, z0 = +k.slice(i + 1) * 16;
+    for (let z = 0; z < 16; z++) for (let x = 0; x < 16; x++) {
+      let lo = 1, hi = 158;
+      while (lo < LOW && !c[x + z * 16 + lo * 256]) lo++;
+      while (hi >= HIGH && !c[x + z * 16 + hi * 256]) hi--;
+      if (lo < LOW - 1 && c[x + z * 16 + lo * 256] !== RIM) m.put(x0 + x, lo - 1, z0 + z, RIM);
+      if (hi > HIGH && c[x + z * 16 + hi * 256] !== RIM) m.put(x0 + x, hi + 1, z0 + z, RIM);
+    }
   }
 }
