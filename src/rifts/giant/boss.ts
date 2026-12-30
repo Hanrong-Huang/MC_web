@@ -74,7 +74,7 @@ export class CatBoss implements RiftBoss {
   private from = { x: 0, z: 0 }; private to = { x: 0, z: 0 }; private crate: Crate | null = null;
   private sign: Sign | null = null; private hole: Sign | null = null;
   private busy = false; private twice = false; private helpers = 0;
-  private hot = new THREE.Vector3();
+  private hot = new THREE.Vector3(); private losses = 0;
 
   constructor(private run: Run, private place: GiantScene, private sizes: Size, private band: Band, private props: Props, private hearts: (hp: number) => void) {
     this.body = new CatBody(run, place);
@@ -100,7 +100,9 @@ export class CatBoss implements RiftBoss {
   // --- setting up -------------------------------------------------------------------------------------
 
   begin(on: boolean): void {
-    this.phase = this.cogs = 0; this.spent = this.won = this.busy = false; this.omen = 0; this.wait = 1.4; this.n = 0; this.crate = null; this.helpers = 0;
+    // after two losses the wheels already knocked out stay out
+    if (!on) this.losses = this.cogs = 0; else if (this.phase > 0 && !this.won) { if (++this.losses < 2) this.cogs = 0; } else this.cogs = 0;
+    this.phase = 0; this.spent = this.won = this.busy = false; this.omen = 0; this.wait = 1.4; this.n = 0; this.crate = null; this.helpers = 0;
     this.drop(); this.works.leave(); this.show(on);
     this.place.rain = 1;
     this.props.shut('quilt', false, true);
@@ -200,7 +202,7 @@ export class CatBoss implements RiftBoss {
         const l = Math.hypot(p.pos.x - NEST.x, p.pos.z - NEST.z);
         this.omen = p.pos.y < F + 8 && !p.dead ? clamp01((20 - l) / 11) : 0;
         w.lie = 1; w.lids = this.omen > 0.35 ? (this.t % 4 < 0.2 ? 1 : 0.35 - this.omen * 0.35) : 1; w.lookX = 0.1; w.tail = 0; c.watch(p.pos.x, p.pos.y, p.pos.z); w.lookX = 0.2;
-        if (l < 9.5 && p.onGround && !p.dead && run.t > 0.5) { this.enter('out'); this.phase = 1; this.omen = 1; run.sfx('warnPurr', { ...this.at(), pitch: -3 }); run.ui.title(this.name, m('Nothing hurts it from outside')); this.gone = run.save.bag?.metcat === 1; (run.save.bag ??= {}).metcat = 1; this.again = this.gone; }
+        if (l < 9.5 && p.onGround && !p.dead && run.t > 0.5) { this.enter('out'); this.phase = this.cogs + 1; this.omen = 1; run.sfx('warnPurr', { ...this.at(), pitch: -3 }); run.ui.title(this.name, m('Nothing hurts it from outside')); this.gone = run.save.bag?.metcat === 1; (run.save.bag ??= {}).metcat = 1; this.again = this.gone; }
         break;
       }
       case 'out': { // two eyes; then all of it
@@ -231,8 +233,9 @@ export class CatBoss implements RiftBoss {
       case 'gather': {
         const secs = this.twice ? 0.75 : WARN_SECS.warnPurr, s = this.sign, k = clamp01(this.t / secs);
         w.crouch = 1; w.shake = 1; w.ears = 1; w.reach = -0.7; w.tail = 0.1;
-        c.turn(c.toward(p.pos.x, p.pos.z), this.t < secs - 0.28 ? 5 : 0, dt);
-        if (s && this.t < secs - 0.28) { s.x = p.pos.x; s.z = p.pos.z; }
+        c.turn(c.toward(p.pos.x, p.pos.z), this.t < secs - 0.36 ? 5 : 0, dt);
+        if (d < 9 && this.t < 0.55 && !this.twice) { const v = 9 * dt / (d || 1); c.pos.x += (c.pos.x - p.pos.x) * v; c.pos.z += (c.pos.z - p.pos.z) * v; this.clear(c.pos); }
+        if (s && this.t < secs - 0.36) { s.x = p.pos.x; s.z = p.pos.z; }
         if (s) s.k = k;
         if (k >= 1) this.leaps(s?.x ?? p.pos.x, s?.z ?? p.pos.z);
         break;
@@ -241,7 +244,7 @@ export class CatBoss implements RiftBoss {
         const T = 0.46, k = clamp01(this.t / T);
         w.reach = 1; w.jaw = 1; w.ears = 1;
         c.pos.x = this.from.x + (this.to.x - this.from.x) * k; c.pos.z = this.from.z + (this.to.z - this.from.z) * k; c.pos.y = F + Math.sin(k * Math.PI) * 2.6;
-        if (k > 0.4 && this.touch(3) && run.strike(5, this.from.x, this.from.z, 11)) this.log.hits++;
+        if (k > 0.4 && this.touch(2.6) && run.strike(5, this.from.x, this.from.z, 11)) this.log.hits++;
         if (k < 1) break;
         c.pos.y = F; this.drop();
         if (this.crate) { this.stick(); break; }
@@ -309,7 +312,7 @@ export class CatBoss implements RiftBoss {
   private next(d: number): void {
     this.n++;
     // a paw, a paw or the tail, then the leap: the leap is what you wait for
-    if (this.n % 3 === 0) { this.gather(); return; }
+    if (this.n % (this.cogs > 1 ? 4 : 3) === 0) { this.gather(); return; }
     if (d > 7) { this.enter('stalk'); return; }
     this.hits();
   }
@@ -331,7 +334,7 @@ export class CatBoss implements RiftBoss {
     for (const k of this.crates) {
       if (k.state !== 'up') continue;
       const s = (k.x - c.x) * ux + (k.z - c.z) * uz, off = Math.abs((k.x - c.x) * uz - (k.z - c.z) * ux);
-      if (s > 2 && s < l + 5.5 && off < CATCH && (!this.crate || s < go)) { this.crate = k; go = s; }
+      if (s > 2 && s < l + 6.5 && off < CATCH && (!this.crate || s < go)) { this.crate = k; go = s; }
     }
     this.from.x = c.x; this.from.z = c.z;
     if (this.crate) { const k = this.crate, a = k.x - c.x, b = k.z - c.z, m2 = Math.hypot(a, b) || 1; this.to.x = k.x - a / m2 * 5.6; this.to.z = k.z - b / m2 * 5.6; this.body.yaw = Math.atan2(-a, -b); } else {
