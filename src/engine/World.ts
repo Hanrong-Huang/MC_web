@@ -975,6 +975,9 @@ export class World {
   /** finished chunks from the workers, waiting for a frame with room */
   private arrived: GenResult[] = [];
 
+  /** Chunks still to be made or put in. */
+  get streaming(): number { return this.genQueue.length + this.genInFlight.size + this.arrived.length; }
+
   /** How soon a chunk should come in: nearer first, and what is in view well
    *  before what is behind. */
   streamOrder(dx: number, dz: number): number {

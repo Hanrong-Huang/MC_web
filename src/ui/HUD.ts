@@ -128,6 +128,11 @@ const UI_DEFAULTS: UiSettings = {
 };
 const SCALE_STEPS = [0, 1, 0.75, 0.5];
 
+/** Has this browser kept settings from an earlier visit? */
+export function hasUiSettings(): boolean {
+  try { return localStorage.getItem(UI_KEY) !== null; } catch { return true; }
+}
+
 function loadUiSettings(): UiSettings {
   try {
     const raw = localStorage.getItem(UI_KEY);
@@ -527,7 +532,7 @@ export class HUD {
   // Settings
   // =========================================================================
 
-  private saveSettings(): void {
+  saveSettings(): void {
     try { localStorage.setItem(UI_KEY, JSON.stringify(this.settings)); } catch { /* storage blocked */ }
   }
 

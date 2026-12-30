@@ -3,6 +3,7 @@
 // sine-wave walk cycles and state-tree AI, plus arrows, primed TNT, falling
 // sand/gravel, block-break particles, and the shared explosion routine.
 
+import { share60 } from './ease';
 import * as THREE from 'three';
 import { World } from './World';
 import { moveEntity, inWater, fluidPush, rayAABB, Vec3, MoveResult } from './Physics';
@@ -3041,7 +3042,8 @@ export class EntityManager {
    *  barrier hop). Returns the collision result for caller-specific hops. */
   private applyGroundMove(e: Entity, dt: number, wishX: number, wishZ: number, speed: number): MoveResult {
     const swimming = inWater(this.world, e.pos, e.box);
-    const blend = Math.min(1, (e.onGround ? 10 : 3) * dt);
+    const blend = share60(e.onGround ? 10 : 3, dt);
+    let half = 0; // (falls by the mean speed over the frame, like the player)
     let px = 0, pz = 0;
     if (swimming && fluidPush(this.world, B.WATER, e.pos, e.box, FLOW_PUSH, true)) { px = FLOW_PUSH.x * 1.4; pz = FLOW_PUSH.z * 1.4; }
     e.vel.x += (wishX * speed + px - e.vel.x) * blend;
@@ -3053,8 +3055,11 @@ export class EntityManager {
     } else {
       e.vel.y -= GRAVITY * dt;
       if (e.vel.y < -70) e.vel.y = -70;
+      half = GRAVITY * dt / 2;
     }
+    e.vel.y += half;
     const res = moveEntity(this.world, e.pos, e.vel, dt, e.box);
+    if (!res.hitY) e.vel.y -= half;
     // striders walk on lava: its surface is a floor, and one that sank bobs up
     if (e.kind === 'strider') {
       const x = Math.floor(e.pos.x), z = Math.floor(e.pos.z);

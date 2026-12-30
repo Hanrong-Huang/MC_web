@@ -32,6 +32,8 @@ import { RAIL_IDS, railShapeFor, railRelinks } from './Blocks';
 import { isWet, emptyContainer } from './Blocks';
 import { wideDrops, wideFoodEffects, canPlant, pickBerries, useWideItem, WIDE_COMPOST, WIDE_POTTABLE } from './WideWorld';
 import type { UseCtx } from './WideWorld';
+import { damp, share60 } from './ease';
+import { noEvents, type ViewEvents } from './CameraRig';
 
 export type GameMode = 'survival' | 'creative';
 
@@ -202,6 +204,12 @@ export class Player {
   private prevSneak = false;
 
   private deps!: PlayerDeps;
+  /** what the camera should answer to since it last looked (CameraRig) */
+  view: ViewEvents = noEvents();
+  /** nothing can hurt the player: the world is being swapped around them */
+  untouchable = false;
+  /** eye height on its way between standing and crouching */
+  private eyeNow = EYE_HEIGHT;
   private fallDist = 0;
   /** Forget any fall in progress (a teleport shouldn't land as fall damage). */
   clearFall(): void { this.fallDist = 0; }
@@ -265,7 +273,7 @@ export class Player {
   }
 
   eyeHeight(): number {
-    return this.sneaking ? EYE_SNEAK : EYE_HEIGHT;
+    return this.eyeNow;
   }
 
   lookDir(): Vec3 {
@@ -563,7 +571,8 @@ export class Player {
     // mouse look (pointer-lock on desktop, touch-drag on mobile)
     if (input.active && !uiOpen) {
       const [dx, dy] = input.consumeMouse();
-      const sens = mouseLookSens();
+      // (through a spyglass the same hand movement turns the view less)
+      const sens = mouseLookSens() * (this.scoping ? Math.max(0.15, Math.min(1, this.deps.renderer.camera.fov / 70)) : 1);
       this.yaw -= dx * sens;
       this.pitch -= dy * sens;
       const lim = Math.PI / 2 - 0.001;
@@ -584,6 +593,9 @@ export class Player {
     this.blocking = useHeld && heldNow === I.SHIELD;
     this.blockT = this.blocking ? this.blockT + dt : 0;
     this.scoping = useHeld && heldNow === I.SPYGLASS;
+
+    this.shakeT = Math.max(0, this.shakeT - dt);
+    this.eyeNow = damp(this.eyeNow, this.sneaking && !this.riding ? EYE_SNEAK : EYE_HEIGHT, 18, dt);
 
     // riding a horse: the horse is driven instead of the player's own body
     if (this.riding) { this.updateRiding(dt); return; }
@@ -702,28 +714,29 @@ export class Player {
     // the take-off boost through the air (that's what makes sprint-jumping fast)
     const accelK = this.flying ? 9 : this.onGround ? (onIce ? (underFeet === B.PACKED_ICE ? 0.8 : 1.3) : 16)
       : wasInWater ? 7 : wasInLava ? 4 : this.sprinting ? 1.8 : 4.2;
-    const blend = Math.min(1, accelK * dt);
+    const blend = share60(accelK, dt);
     if (!this.gliding) {
       this.vel.x += (wx * speed + pushX - this.vel.x) * blend;
       this.vel.z += (wz * speed + pushZ - this.vel.z) * blend;
     }
 
     // vertical
+    let half = 0;
     if (this.gliding) {
       this.glidePhysics(dt);
       this.fallDist = 0;
     } else if (this.flying) {
       const upWish = (space ? FLY_VERT : 0) + (this.deps.input.held('sneak') ? -FLY_VERT : 0);
-      this.vel.y += (upWish - this.vel.y) * Math.min(1, 10 * dt);
+      this.vel.y += (upWish - this.vel.y) * share60(10, dt);
       this.fallDist = 0;
     } else if (wasInWater) {
       const targetVy = (space ? 3.9 : -2.2) + pushY;
-      this.vel.y += (targetVy - this.vel.y) * Math.min(1, 5 * dt);
+      this.vel.y += (targetVy - this.vel.y) * share60(5, dt);
       this.fallDist = 0;
     } else if (wasInLava) {
       // lava is thick: you sink slowly and paddle up slowly
       const targetVy = space ? 2.2 : -1.3;
-      this.vel.y += (targetVy - this.vel.y) * Math.min(1, 3 * dt);
+      this.vel.y += (targetVy - this.vel.y) * share60(3, dt);
       this.fallDist = 0;
     } else if (this.onLadder) {
       // ladder: hold to climb up, sneak to descend, otherwise slow slide
@@ -731,15 +744,19 @@ export class Player {
       if (space) targetVy = LADDER_SPEED;
       else if (this.deps.input.held('sneak')) targetVy = -LADDER_SPEED * 0.6;
       else targetVy = Math.min(this.vel.y, -0.6); // gentle cling
-      this.vel.y += (targetVy - this.vel.y) * Math.min(1, 10 * dt);
+      this.vel.y += (targetVy - this.vel.y) * share60(10, dt);
       this.fallDist = 0;
       // no fall damage while on a ladder
     } else {
       this.vel.y -= GRAVITY * dt;
       if (this.vel.y < -TERMINAL) this.vel.y = -TERMINAL;
+      // the way covered is that of the mean speed, so a jump is just as high
+      // at 20 frames a second as at 144 (at 15 it no longer cleared a block)
+      half = GRAVITY * dt / 2;
       if (space && this.onGround) {
         const leap = this.effects.get('jump_boost');
         this.vel.y = leap ? Math.sqrt(2 * GRAVITY * (1.25 + 0.55 * (leap.amp + 1))) : JUMP_VELOCITY;
+        this.vel.y -= GRAVITY * dt;
         this.deps.audio.play('jump');
         this.onGround = false;
         this.addExhaustion(this.sprinting ? 0.2 : 0.05);
@@ -755,7 +772,13 @@ export class Player {
     const wasOnGround = this.onGround;
     const glideSpeed = this.gliding ? Math.hypot(this.vel.x, this.vel.z) : 0;
     const preVy = this.vel.y; // impact speed for a splash (collision zeroes it)
+    const y0 = this.pos.y;
+    this.vel.y += half;
     const res = moveEntity(world, this.pos, this.vel, dt, BOX, this.sneaking, wasOnGround);
+    if (!res.hitY) this.vel.y -= half;
+    const rose = this.pos.y - y0;
+    if (wasOnGround && res.onGround && rose > 0.05 && rose < 0.7) this.view.step += rose; // up a slab or a stair
+    if (!wasOnGround && res.onGround && !wasInWater && !this.flying) this.view.land = Math.max(this.view.land, -preVy);
     // flying into a wall on a glider hurts (vanilla "kinetic energy")
     if (this.gliding && (res.hitX || res.hitZ) && glideSpeed > 9 && this.mode === 'survival') {
       this.damage(Math.max(1, Math.floor((glideSpeed - 9) * 0.6)), undefined, 'Experienced kinetic energy');
@@ -782,7 +805,7 @@ export class Player {
 
     // fall damage + landing dust on hard impacts
     if (!this.flying && !wasInWater && !inWaterNow && !wasInLava) {
-      if (this.vel.y < 0) this.fallDist += -this.vel.y * dt;
+      if (rose < 0) this.fallDist -= rose;
       if (this.onGround && this.fallDist > 0) {
         if (this.fallDist > 2.5) {
           const below = world.getBlock(Math.floor(this.pos.x), Math.floor(this.pos.y - 0.5), Math.floor(this.pos.z));
@@ -1043,6 +1066,7 @@ export class Player {
     // multiplayer: riding means simulating it; another player's mount stays theirs
     if (!this.deps.entities.claim(horse)) { this.deps.toast('Someone else is using that'); return; }
     this.riding = horse;
+    this.view.glide = true;
     this.sneakLatched = false;
     this.prevSneak = true; // ignore the shift that may still be held from sneaking
     if (horse.kind === 'minecart' || horse.kind === 'boat') horse.ridden = true;
@@ -1182,6 +1206,7 @@ export class Player {
     this.riding = null;
     this.prevSneak = false;
     if (!horse) return;
+    if (stepOff) this.view.glide = true;
     this.deps.entities.dismountHorse(horse);
     if (stepOff && (horse.kind === 'minecart' || horse.kind === 'boat')) {
       const { world } = this.deps;
@@ -2817,7 +2842,6 @@ export class Player {
   // --- health & hunger (20 Hz tick) -------------------------------------------
 
   tick(dts: number): void {
-    this.shakeT = Math.max(0, this.shakeT - dts);
     if (this.mode === 'creative') {
       this.hp = 20;
       this.hunger = 20;
@@ -2928,7 +2952,7 @@ export class Player {
   /** Hurt the player; true when the blow landed (not creative, not inside the
    *  hurt-immunity window, not shrugged off by Fire Resistance or a shield). */
   damage(amount: number, source?: Entity, cause?: string): boolean {
-    if (this.mode === 'creative' || this.dead) return false;
+    if (this.mode === 'creative' || this.dead || this.untouchable) return false;
     if (this.hurtCooldown > 0) return false;
     // Fire Resistance shrugs off lava, magma and fireballs entirely
     if (this.effects.has('fire_resistance') && cause && /lava|magma|fireball|flames|burn/i.test(cause)) return false;
@@ -2975,9 +2999,14 @@ export class Player {
     this.addExhaustion(0.1);
     this.hp = Math.max(0, this.hp - amount);
     this.deps.audio.play('hurt');
-    // screen shake scaled by the blow (capped so explosions don't nauseate)
-    this.shakeT = this.shakeDur = 0.3;
-    this.shakeMag = Math.min(0.5, 0.14 + amount * 0.04);
+    // the view answers: a blast shakes it, any other blow tips the head away
+    if (!source && cause && /blown|game design|fireball/i.test(cause)) {
+      this.shakeT = this.shakeDur = 0.45;
+      this.shakeMag = Math.min(0.5, 0.14 + amount * 0.04);
+    } else {
+      const from = source ? Math.atan2(this.pos.x - source.pos.x, this.pos.z - source.pos.z) : this.yaw;
+      this.view.hurt = { yaw: from, k: Math.min(1, amount / 8) };
+    }
     document.getElementById('vignette')?.classList.remove('flash');
     void document.getElementById('vignette')?.offsetWidth;
     document.getElementById('vignette')?.classList.add('flash');
@@ -3042,6 +3071,7 @@ export class Player {
     this.flying = false;
     this.lastDamageCause = '';
     this.shakeT = 0;
+    this.view = noEvents();
   }
 
   serialize(): PlayerSave {

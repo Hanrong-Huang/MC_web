@@ -17,7 +17,7 @@ import type { AmbientEnv } from './engine/Audio';
 import { TouchControls, isTouchDevice, touchUI, onInputMode, initInputMode, armFullscreen, needsHomeScreen } from './ui/TouchControls';
 import { TouchTutorial, tutorialSeen } from './ui/TouchTutorial';
 import { showProblem, webglProblem } from './ui/Problem';
-import { HUD, ContainerView, recordWorldMeta, readWorldMeta } from './ui/HUD';
+import { HUD, ContainerView, recordWorldMeta, readWorldMeta, hasUiSettings } from './ui/HUD';
 import { StatusHUD } from './ui/StatusHUD';
 import type { LoadColumn } from './ui/LoadingScreen';
 import { SaveDB, SaveState, ChestSave, FurnaceSave, exportWorld, importWorld } from './engine/Persistence';
@@ -26,7 +26,14 @@ import { FurnaceState, ChestState } from './engine/Inventory';
 import type { BlockEntity } from './engine/Inventory';
 import type { Slot } from './engine/Inventory';
 import { MeshPipeline } from './engine/MeshPipeline';
-import { meshLanes } from './engine/Device';
+import { meshLanes, deviceHints } from './engine/Device';
+import { FramePacer } from './engine/FramePacer';
+import { CameraRig, noEvents } from './engine/CameraRig';
+import { AutoQuality } from './engine/AutoQuality';
+import { damp, reducedMotion, smooth, smoother } from './engine/ease';
+import { Veil, type VeilLook } from './ui/Veil';
+import { buildRigged, warmMobs } from './engine/mobs/registry';
+import { rollVariant } from './engine/MobModels';
 import { chunkKey, CX, CY, CZ } from './engine/Chunk';
 import { B, I, GRAVITY_BLOCKS, FLOOR_BLOCKS, SELF_STACKING, HANGING_PLANTS, def, hasDef, isSolid, mobLabel, CAPTURABLE, ID_LIMIT } from './engine/Blocks';
 import { SHAPED, META_BLOCKS, FENCE_IDS, GATE_IDS, VINE_BLOCKS, vineDrops, shapeBoxes, connectsTo, enchantLabel, isWet, plantSupported } from './engine/Blocks';
@@ -44,7 +51,7 @@ import { AdvancementTracker } from './engine/Advancements';
 import { FireSystem } from './engine/Fire';
 import { waterFX } from './engine/WaterFX';
 import { NetherController } from './engine/NetherController';
-import type { Entity } from './engine/EntityManager';
+import type { Entity, MobKind } from './engine/EntityManager';
 import { Redstone } from './engine/Redstone';
 import { Action, actionsFor, bindingFor, keyLabel } from './engine/Keybinds';
 import { NetClient } from './net/NetClient';
@@ -106,9 +113,22 @@ class Game {
   private dayTime = 0.1; // mid-morning, fully lit
   private tickAcc = 0;
   private elapsed = 0;
-  private lastFrame = 0;
-  private fps = 60;
+  private pacer = new FramePacer();
+  private rig!: CameraRig;
   private meshes: MeshPipeline;
+  private quality: AutoQuality;
+  /** the world is being swapped behind the veil: the body waits */
+  private jumping = false;
+  private waiters: { cond: () => boolean; until: number; done: () => void }[] = [];
+  /** how far the world is complete (chunks), while it streams in after a jump:
+   *  the haze keeps to it, so the edge of what's there never shows */
+  private reach = 0;
+  private reachT = 0;
+  /** degrees the view widens for a moment (a warp) */
+  private fovKick = 0;
+  private cardWanted = false;
+  /** animal models still to be prepared in quiet moments */
+  private toBake: MobKind[] = [];
   /** minimap biome tints per 8x8-block cell (hashed key) */
   private minimapTints = new Map<number, [number, number, number]>();
   private raf = 0;
@@ -119,7 +139,6 @@ class Game {
   private sleepBed: { cx: number; cz: number; y: number; yaw: number } | null = null;
   private sleepT = 0;
   private sleepSkipped = false;
-  private camBob = 0;
   private lastSelected = -1;
   private lastHeldId = -1;
   private lastHeldMob: string | undefined = undefined;
@@ -207,8 +226,10 @@ class Game {
     this.world.viewDist = this.hud.settings.view;
     this.renderer = new Renderer(app.root, this.atlas);
     this.meshes = new MeshPipeline(this.world, this.renderer, this.atlas, meshLanes());
+    if (deviceHints().coarse) this.meshes.uploadCap = 600_000;
+    this.rig = new CameraRig(this.renderer.camera);
+    this.quality = app.quality;
     this.watchGraphics();
-    this.renderer.setViewDistance(this.world.viewDist);
     this.renderer.blockAt = (x, y, z) => this.world.getBlock(x, y, z); // outline shape
     this.input = new Input(this.renderer.canvas);
     if (net) {
@@ -406,7 +427,7 @@ class Game {
       onTameWolf: () => this.adv.unlock('wolf'),
       onTrade: () => this.adv.unlock('trade'),
       onDeath: () => this.onDeath(),
-      onTeleport: () => this.teleportPlayerDimension(),
+      onTeleport: () => this.portalJump(),
       toast: (msg) => this.hud.toast(msg),
       onAdvance: (id) => this.adv.unlock(id),
       ignite: (x, y, z) => this.fire.ignite(x, y, z),
@@ -731,10 +752,10 @@ class Game {
   private runAction(a: NetAction): void {
     const p = this.player;
     switch (a.do) {
-      case 'teleport': this.teleportTo(a.x, a.y, a.z, a.dim); break;
+      case 'teleport': this.travelTo(a.x, a.y, a.z, a.dim); break;
       case 'spawn': {
         const s = a.at ?? this.worldSpawn();
-        this.teleportTo(s.x, a.at ? s.y : undefined, s.z, 'overworld');
+        this.travelTo(s.x, a.at ? s.y : undefined, s.z, 'overworld');
         break;
       }
       case 'gamemode':
@@ -769,6 +790,100 @@ class Game {
     return this.seedSpawn;
   }
 
+  // --- jumps: the world is swapped behind a veil and shown once it stands -------
+
+  /** Resolves when `cond` holds (looked at once a frame) or time is up. */
+  private until(cond: () => boolean, ms: number): Promise<void> {
+    if (cond()) return Promise.resolve();
+    return new Promise((done) => { this.waiters.push({ cond, until: performance.now() + ms, done }); });
+  }
+
+  /** Are the chunks within `r` of the player on screen? */
+  private around(r: number): boolean {
+    const cx = Math.floor(this.player.pos.x / CX), cz = Math.floor(this.player.pos.z / CZ);
+    for (let dz = -r; dz <= r; dz++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (dx * dx + dz * dz <= r * r + 1 && !this.world.getChunk(cx + dx, cz + dz)?.meshed) return false;
+      }
+    }
+    return true;
+  }
+
+  /** Close the veil, wait for the far side to be made, go there (`act`), and
+   *  open it when the surroundings are built. */
+  private async jump(to: { dim: Dim; x: number; z: number }, act: () => void,
+    look: VeilLook = 'black', out = 0.22, back = 0.45): Promise<void> {
+    if (this.jumping || this.disposed) return;
+    this.jumping = true;
+    this.player.untouchable = true;
+    const veil = this.app.veil;
+    this.world.prepare(to.dim, to.x, to.z, 3);
+    await veil.cover(out, look);
+    await this.until(() => this.world.isPrepared(to.dim, to.x, to.z, 1), 4000);
+    if (this.disposed) return;
+    try {
+      act();
+    } finally {
+      this.arrive();
+      await this.until(() => this.around(Math.min(3, this.world.viewDist - 2)), 3500);
+      this.world.dropSpares();
+      this.jumping = false;
+      this.player.untouchable = false;
+      void veil.lift(back);
+    }
+  }
+
+  /** A new place: nothing of the old view carries over, and the haze starts
+   *  close and draws back as the land comes in. */
+  private arrive(): void {
+    this.rig.cut();
+    this.player.view = noEvents();
+    this.reach = this.reachT = 0;
+    this.input.clearClicks();
+  }
+
+  /** Keep the haze inside what is built while the view fills up. */
+  private updateReach(dt: number): void {
+    const view = this.world.viewDist;
+    if (this.reach === view) return;
+    if (this.reach > view) { this.reach = view; this.renderer.setViewDistance(view); return; }
+    if ((this.reachT -= dt) <= 0) {
+      this.reachT = 0.1;
+      const cx = Math.floor(this.player.pos.x / CX), cz = Math.floor(this.player.pos.z / CZ);
+      let gap = Infinity; // distance to the nearest chunk still missing
+      for (let dz = -view; dz <= view; dz++) {
+        for (let dx = -view; dx <= view; dx++) {
+          const d = Math.hypot(dx, dz);
+          if (d < gap && d <= view - 1.5 && !this.world.getChunk(cx + dx, cz + dz)?.meshed) gap = d;
+        }
+      }
+      this.built = gap === Infinity ? view : Math.max(2.5, gap);
+    }
+    if (this.reach === 0) this.reach = Math.min(view, this.built);
+    // (only ever outwards: streaming while you walk doesn't move it)
+    if (this.built > this.reach) this.reach = Math.min(view, damp(this.reach, this.built + 0.3, 2.2, dt));
+    this.renderer.setViewDistance(this.reach);
+  }
+  private built = 2.5;
+
+  /** Go somewhere by command: a blink when it is close by and built already,
+   *  a short fade otherwise. */
+  private travelTo(x: number, y: number | undefined, z: number, dim: Dim): void {
+    if (this.player.dead) return;
+    const near = dim === this.world.dimension && Math.hypot(x - this.player.pos.x, z - this.player.pos.z) < 40;
+    if (near) { this.fovKick = 14; this.teleportTo(x, y, z, dim); this.rig.cut(); return; }
+    void this.jump({ dim, x, z }, () => this.teleportTo(x, y, z, dim));
+  }
+
+  /** Through the portal: the swirl closes over the view while the other side is
+   *  put together, and opens on it. */
+  private portalJump(): void {
+    if (this.state === 'container') this.dismissContainer(true);
+    const to = this.nether.destination();
+    this.nether.crossing = true;
+    void this.jump(to, () => this.nether.travel(), 'portal', 0.3, 0.7).finally(() => { this.nether.crossing = false; });
+  }
+
   /** Move the player (switching dimension if needed). Without a y, land on
    *  the ground there; with one, step up out of any block in the way. */
   private teleportTo(x: number, y: number | undefined, z: number, dim: Dim): void {
@@ -788,6 +903,7 @@ class Game {
     p.pos = { x, y: ty + 0.01, z };
     p.vel = { x: 0, y: 0, z: 0 };
     p.clearFall();
+    this.rig.cut();
     this.audio.play('whoosh');
   }
 
@@ -834,7 +950,7 @@ class Game {
         if (args.length !== 3) { say('Usage: /tp <x> <y> <z> (players to teleport to only exist in multiplayer)'); break; }
         const x = rel(args[0], p.pos.x), y = rel(args[1], p.pos.y), z = rel(args[2], p.pos.z);
         if (![x, y, z].every(Number.isFinite)) { say('Coordinates must be numbers (or ~ for relative).'); break; }
-        this.teleportTo(x, y, z, this.world.dimension);
+        this.travelTo(x, y, z, this.world.dimension);
         say(`Teleported to ${Math.floor(x)}, ${Math.floor(y)}, ${Math.floor(z)}.`);
         break;
       }
@@ -844,7 +960,7 @@ class Game {
         break;
       case 'home':
         if (!this.home) { say('You have no home yet — type /sethome where you want it. Going to spawn.'); this.runAction({ do: 'spawn' }); break; }
-        this.teleportTo(this.home.x, this.home.y, this.home.z, this.home.dim);
+        this.travelTo(this.home.x, this.home.y, this.home.z, this.home.dim);
         say('Welcome home.');
         break;
       case 'spawn': this.runAction({ do: 'spawn' }); say('Teleported to spawn.'); break;
@@ -912,10 +1028,21 @@ class Game {
       }
       this.hud.setLoadingDetail(gen / 25, meshed / 25);
       if (meshed === 25) break;
+      this.bakeAhead(1); // a few animals, so the first ones don't cost a frame
       await new Promise((r) => requestAnimationFrame(r));
     }
     if (this.disposed) return;
-    await this.hud.finishLoading();
+    this.warmUp();
+    // the world goes on coming in behind the end of the loading screen
+    let ending = true;
+    void (async () => {
+      while (ending && !this.disposed) {
+        this.world.update(px, pz, 8);
+        this.processMeshing(8);
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+    })();
+    try { await this.hud.finishLoading(); } finally { ending = false; }
     if (this.disposed) return;
     this.hud.showGameUI();
     this.state = 'playing';
@@ -1009,19 +1136,52 @@ class Game {
     if (location.hash.includes('bowtest')) this.setupBowTest();
     if (!touchUI()) this.hud.toast('Click to capture the mouse');
     else if (!tutorialSeen() && !/nointro|debug|test/.test(location.hash)) this.startTutorial();
-    this.lastFrame = performance.now();
-    this.loop(this.lastFrame);
+    const now = performance.now();
+    this.pacer.reset(now);
+    this.loop(now);
   }
+
+  /** Draw one of each kind of creature material behind the loading screen, so
+   *  the graphics driver has built their programs before one walks into view. */
+  private warmUp(): void {
+    const { scene, camera, three } = this.renderer;
+    const p = this.player.pos;
+    camera.position.set(p.x, p.y + this.player.eyeHeight(), p.z);
+    camera.rotation.set(0, this.player.yaw, 0);
+    const some = warmMobs();
+    for (const m of some) {
+      m.position.set(p.x - Math.sin(this.player.yaw) * 4, p.y, p.z - Math.cos(this.player.yaw) * 4);
+      m.traverse((o) => { o.frustumCulled = false; });
+      scene.add(m);
+    }
+    try { three.render(scene, camera); } catch { /* they get built when needed */ }
+    for (const m of some) scene.remove(m);
+  }
+
+  /** Prepare the models of the creatures around here, a few at a time: painting
+   *  and baking one takes several milliseconds, a dropped frame on a phone. */
+  private bakeAhead(n: number): void {
+    if (this.bakedFor !== this.world.dimension) {
+      this.bakedFor = this.world.dimension;
+      const kinds: MobKind[] = this.world.dimension === 'nether'
+        ? [] // (the Nether's cast is built from parts, there is nothing to bake)
+        : ['pig', 'cow', 'sheep', 'chicken', 'zombie', 'skeleton', 'spider', 'creeper', 'rabbit', 'wolf', 'horse', 'cat', 'villager', 'bat', 'cod', 'squid', 'bee', 'fox'];
+      this.toBake = [...kinds, ...kinds, ...kinds.filter((k) => k === 'horse' || k === 'cat' || k === 'villager' || k === 'sheep')].reverse();
+    }
+    for (; n > 0 && this.toBake.length; n--) {
+      const kind = this.toBake.pop()!;
+      try { buildRigged(kind, rollVariant(kind)); } catch { /* unknown here */ }
+    }
+  }
+  private bakedFor = '';
 
   /** After loading, the view starts high behind the player looking down at the
    *  spawn and eases into first person (skipped for reduced-motion users). */
   private applyIntroSweep(cam: THREE.PerspectiveCamera, dt: number): void {
     this.introT += dt;
-    let reduced = false;
-    try { reduced = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { /* old browser */ }
-    if (reduced || this.player.mode === 'creative' && this.player.flying) { this.introT = INTRO_TIME; return; }
+    if (reducedMotion() || this.player.mode === 'creative' && this.player.flying) { this.introT = INTRO_TIME; return; }
     const x = Math.min(1, this.introT / INTRO_TIME);
-    const k = 1 - x * x * x * (x * (x * 6 - 15) + 10); // 1 → 0, smootherstep
+    const k = 1 - smoother(x); // 1 → 0
     if (k <= 0) return;
     const yaw = this.player.yaw + k * 0.9;
     let back = 8 * k, up = 7 * k;
@@ -1372,6 +1532,33 @@ class Game {
       return lit ? c.toDataURL('image/jpeg', 0.72) : null;
     });
     if (thumb) recordWorldMeta(this.slot, { thumb });
+    this.recordStats();
+  }
+
+  /** The same for an autosave, without holding up the game: a copy of the frame
+   *  that was just drawn is shrunk by the browser on its own time. */
+  private async recordWorldCardLater(): Promise<void> {
+    const src = this.renderer.canvas;
+    if (this.glLost || typeof createImageBitmap !== 'function' || !src.width || !src.height) return;
+    const ar = src.width / src.height, tr = 128 / 72;
+    const sw = ar > tr ? src.height * tr : src.width, sh = ar > tr ? src.height : src.width / tr;
+    try {
+      const small = await createImageBitmap(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh,
+        { resizeWidth: 128, resizeHeight: 72, resizeQuality: 'medium' });
+      if (this.disposed) return;
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 72;
+      const cx = c.getContext('2d', { willReadFrequently: true })!;
+      cx.drawImage(small, 0, 0);
+      small.close();
+      const px = cx.getImageData(0, 0, 128, 72).data;
+      let lit = false;
+      for (let i = 0; i < px.length && !lit; i += 52) lit = px[i] + px[i + 1] + px[i + 2] > 0;
+      if (lit) recordWorldMeta(this.slot, { thumb: c.toDataURL('image/jpeg', 0.72) });
+    } catch { /* the last good picture stays */ }
+  }
+
+  private recordStats(): void {
     recordWorldMeta(this.slot, {
       playSec: (this.playSecBase ?? 0) + this.elapsed,
       dim: this.world.dimension,
@@ -1398,8 +1585,7 @@ class Game {
         this.hud.showPause(this.pauseHandlers(), this.player.mode, this.world.viewDist);
       },
       onViewDist: (n: number) => {
-        this.world.viewDist = n;
-        this.renderer.setViewDistance(n);
+        this.world.viewDist = n; // (the haze follows as the chunks come in)
         this.hud.showPause(this.pauseHandlers(), this.player.mode, this.world.viewDist);
       },
       onToggleMusic: () => {
@@ -1746,8 +1932,9 @@ class Game {
     this.input.requestLock();
   }
 
-  /** Sleep timeline (seconds): 0–1.2 lying awake, 1.2–1.9 fade to black, the
-   *  night skips at 1.9, 1.9–2.7 fade back in, wake at 2.7. */
+  /** Sleep timeline (seconds): 0–1.2 lying down and awake (the view settles onto
+   *  the pillow), 1.2–1.9 fade to black, the night skips at 1.9, 1.9–2.7 fade
+   *  back in, wake at 2.7. */
   private updateSleep(dt: number): void {
     if (!this.sleepBed) return;
     this.sleepT += dt;
@@ -1764,7 +1951,7 @@ class Game {
       return;
     }
     if (t < 1.9) {
-      this.hud.setSleepFade((t - 1.2) / 0.7);
+      this.hud.setSleepFade(smooth((t - 1.2) / 0.7));
       return;
     }
     if (!this.sleepSkipped) {
@@ -1778,7 +1965,7 @@ class Game {
       this.audio.play('level');
     }
     if (t < 2.7) {
-      this.hud.setSleepFade(1 - (t - 1.9) / 0.8);
+      this.hud.setSleepFade(1 - smooth((t - 1.9) / 0.8));
       return;
     }
     this.leaveBed();
@@ -1957,54 +2144,64 @@ class Game {
     this.player.gliding = false;
     this.state = 'dead';
     this.input.exitLock();
+    // while the screen is read, the place to wake up in is made ready
+    const back = this.respawnSpot();
+    this.world.prepare(back.dim, back.x, back.z, 3);
     this.hud.showDeath(
-      () => {
-        // a charged respawn anchor brings you back in the Nether
-        const anchorSpot = this.nether.respawnAtAnchor();
-        if (anchorSpot) {
-          this.player.respawn(anchorSpot);
-          this.hud.hideDeath();
-          this.state = 'playing';
-          this.input.requestLock();
-          return;
-        }
-        // otherwise dying returns you to the Overworld (the Nether is a one-way
-        // trip on death, like Minecraft)
-        if (this.world.dimension !== 'overworld') {
-          this.world.switchDimension('overworld');
-          this.hud.setNetherTint(false);
-        }
-        let spawn = this.spawnPoint ?? this.world.generator.findSpawn();
-        // force-generate the landing chunks so the player doesn't free-fall
-        const ensureAround = (p: { x: number; z: number }): void => {
-          const scx = Math.floor(p.x / CX), scz = Math.floor(p.z / CZ);
-          for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) this.world.ensureChunk(scx + dx, scz + dz);
-        };
-        ensureAround(spawn);
-        // a bed spawn only holds while the bed survives and isn't walled in
-        if (this.spawnPoint) {
-          const bx = Math.floor(spawn.x), by = Math.floor(spawn.y), bz = Math.floor(spawn.z);
-          const bed = this.world.getBlock(bx, by - 1, bz);
-          const blocked = isSolid(this.world.getBlock(bx, by, bz)) || isSolid(this.world.getBlock(bx, by + 1, bz));
-          if ((bed !== B.BED && bed !== B.BED_HEAD) || blocked) {
-            this.spawnPoint = null;
-            spawn = this.world.generator.findSpawn();
-            ensureAround(spawn);
-            this.hud.toast('You have no home bed, or it was obstructed');
-          }
-        }
-        this.player.respawn({ ...spawn });
-        this.hud.hideDeath();
-        this.state = 'playing';
-        this.input.requestLock();
-      },
+      () => void this.jump(back, () => this.respawn(), 'black', 0.25, 0.6),
       () => void this.saveAndQuit(),
       this.player.lastDamageCause,
       deathPos,
     );
   }
 
-  /** Portal travel: linking, landing and the transition live in NetherController. */
+  /** Where dying takes you: a charged anchor in the Nether, else your bed, else
+   *  the world spawn. (respawn() has the last word.) */
+  private respawnSpot(): { dim: Dim; x: number; z: number } {
+    if (this.nether.anchor) return { dim: 'nether', x: this.nether.anchor.x, z: this.nether.anchor.z };
+    const p = this.spawnPoint ?? this.worldSpawn();
+    return { dim: 'overworld', x: p.x, z: p.z };
+  }
+
+  private respawn(): void {
+    // a charged respawn anchor brings you back in the Nether
+    const anchorSpot = this.nether.respawnAtAnchor();
+    if (anchorSpot) {
+      this.player.respawn(anchorSpot);
+    } else {
+      // otherwise dying returns you to the Overworld (the Nether is a one-way
+      // trip on death, like Minecraft)
+      if (this.world.dimension !== 'overworld') {
+        this.world.switchDimension('overworld');
+        this.hud.setNetherTint(false);
+      }
+      let spawn = this.spawnPoint ?? this.worldSpawn();
+      // force-generate the landing chunks so the player doesn't free-fall
+      const ensureAround = (p: { x: number; z: number }): void => {
+        const scx = Math.floor(p.x / CX), scz = Math.floor(p.z / CZ);
+        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) this.world.ensureChunk(scx + dx, scz + dz);
+      };
+      ensureAround(spawn);
+      // a bed spawn only holds while the bed survives and isn't walled in
+      if (this.spawnPoint) {
+        const bx = Math.floor(spawn.x), by = Math.floor(spawn.y), bz = Math.floor(spawn.z);
+        const bed = this.world.getBlock(bx, by - 1, bz);
+        const blocked = isSolid(this.world.getBlock(bx, by, bz)) || isSolid(this.world.getBlock(bx, by + 1, bz));
+        if ((bed !== B.BED && bed !== B.BED_HEAD) || blocked) {
+          this.spawnPoint = null;
+          spawn = this.worldSpawn();
+          ensureAround(spawn);
+          this.hud.toast('You have no home bed, or it was obstructed');
+        }
+      }
+      this.player.respawn({ ...spawn });
+    }
+    this.hud.hideDeath();
+    this.state = 'playing';
+    this.input.requestLock();
+  }
+
+  /** Through the portal at once, without the transition (test harnesses). */
   private teleportPlayerDimension(): void {
     if (this.state === 'container') this.dismissContainer(true);
     this.nether.travel();
@@ -2265,7 +2462,7 @@ class Game {
   }
 
   /** Save without quitting (pause-menu Save button + autosave). */
-  async saveGame(includeActiveCatchers = false): Promise<boolean> {
+  async saveGame(includeActiveCatchers = false, card = true): Promise<boolean> {
     // a save already in flight was built from older state (say an autosave
     // just before Save & Quit): let it land, then write the current state
     while (this.saving) await this.saving;
@@ -2274,7 +2471,7 @@ class Game {
       return this.net.send({ t: 'save', save: this.buildPlayerSave(includeActiveCatchers) });
     }
     const run = (async (): Promise<boolean> => {
-      if (this.state !== 'loading') this.recordWorldCard();
+      if (card && this.state !== 'loading') this.recordWorldCard();
       try {
         // Ground drops are part of the world snapshot. A still-flying catcher
         // additionally needs the pending-item handoff because its animation is
@@ -2315,6 +2512,7 @@ class Game {
       await new Promise((r) => setTimeout(r, 150)); // let the save frame leave
       if (this.disposed) return;
     }
+    await this.app.veil.cover(0.12); // (behind "Saving world")
     this.dispose();
     void this.app.showMenu();
   }
@@ -2324,14 +2522,16 @@ class Game {
   private loop = (now: number): void => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
-    let dt = (now - this.lastFrame) / 1000;
-    this.lastFrame = now;
-    if (dt > 0.1) dt = 0.1;
-    // a rAF timestamp can predate the performance.now() the loop was seeded
-    // with (long frames, e.g. right after loading): negative dt tunnels physics
-    if (dt < 0) dt = 0;
+    const dt = this.pacer.begin(now);
     this.elapsed += dt;
-    this.fps = this.fps * 0.95 + (1 / Math.max(dt, 1e-4)) * 0.05;
+    if (this.waiters.length) {
+      const clock = performance.now();
+      this.waiters = this.waiters.filter((w) => {
+        if (!w.cond() && clock < w.until) return true;
+        w.done();
+        return false;
+      });
+    }
 
     // show the touch overlay only while actually playing in touch mode
     if (this.touch) {
@@ -2347,7 +2547,9 @@ class Game {
       if (this.dayTime < prevDay) this.worldDays++;
 
       if (this.state === 'sleeping') this.updateSleep(dt);
-      this.capture(() => this.player.update(dt));
+      // (between two places the body waits for the ground to be there)
+      if (this.jumping) this.input.consumeMouse();
+      else this.capture(() => this.player.update(dt));
       if (location.hash.includes('bowtest')) this.player.bowCharge = 0.9;
       const devBow = (window as unknown as { __bowCharge?: number }).__bowCharge;
       if (devBow !== undefined) this.player.bowCharge = devBow; // dev: harnesses hold a bow draw
@@ -2356,9 +2558,12 @@ class Game {
         this.wasRiding = this.player.isRiding();
         if (this.wasRiding) this.hud.toast(`Mounted — ${keyLabel(bindingFor('forward'))}${keyLabel(bindingFor('left'))}${keyLabel(bindingFor('back'))}${keyLabel(bindingFor('right'))} to ride, ${keyLabel(bindingFor('jump'))} to jump, ${keyLabel(bindingFor('sneak'))} to dismount`);
       }
-      this.world.update(this.player.pos.x, this.player.pos.z, 5);
+      // chunks come in on the time the frame has left; behind the veil they
+      // have the frame to themselves
+      this.world.lookX = -Math.sin(this.player.yaw); this.world.lookZ = -Math.cos(this.player.yaw);
+      this.world.update(this.player.pos.x, this.player.pos.z, this.jumping ? 14 : this.pacer.spare(5));
       this.world.updateDoorSwings(dt);
-      this.processMeshing(8);
+      this.processMeshing(this.jumping ? 14 : this.pacer.spare(6));
       if (this.remotes) this.entities.setRemotePlayers(this.remotes.list());
       this.capture(() => this.entities.update(dt, this.elapsed, this.renderer.camera.quaternion));
       waterFX.update(dt, this.world, this.renderer.camera.position, this.renderer.daylight, this.entities.entities);
@@ -2415,43 +2620,25 @@ class Game {
       }
 
       this.autosaveT += dt;
-      if (this.autosaveT >= AUTOSAVE_SECONDS) {
+      // edited chunks are packed a little each frame before the save is due
+      if (this.autosaveT >= AUTOSAVE_SECONDS - 6 && !this.net) this.world.stashSome(this.pacer.spare(1.2));
+      if (this.autosaveT >= AUTOSAVE_SECONDS && !this.jumping) {
         this.autosaveT = 0;
-        void this.saveGame().then((ok) => { if (ok) this.hud.toast('Autosaved'); });
+        this.cardWanted = !this.net;
+        void this.saveGame(false, false).then((ok) => { if (ok) this.hud.toast('Autosaved'); });
       }
     }
 
-    // camera (with subtle view bobbing while walking)
     const cam = this.renderer.camera;
-    const hSpeed = Math.hypot(this.player.vel.x, this.player.vel.z);
-    let bobY = 0;
-    if (this.hud.settings.bob && this.player.onGround && !this.player.flying && hSpeed > 0.5) {
-      this.camBob += hSpeed * dt * 1.7;
-      bobY = Math.sin(this.camBob * 2) * 0.045 * Math.min(1, hSpeed / 4.3);
-    }
-    if (this.sleepBed) {
-      // lying on the pillow: the view sits above the bed looking down its length
-      const b = this.sleepBed;
-      cam.position.set(b.cx, b.y + 1.45, b.cz);
-      cam.rotation.set(-0.38, b.yaw, 0);
-    } else {
-      cam.position.set(this.player.pos.x, this.player.pos.y + this.player.eyeHeight() + bobY, this.player.pos.z);
-      cam.rotation.set(this.player.pitch, this.player.yaw, 0);
-      if (this.introT < INTRO_TIME) this.applyIntroSweep(cam, dt);
-      cam.rotation.z += this.nether.cameraRoll(); // portal nausea
-    }
-    // damage screen shake: a decaying random offset while shakeT counts down
-    if (this.player.shakeT > 0) {
-      const k = this.player.shakeT / this.player.shakeDur;
-      const m = this.player.shakeMag * k;
-      cam.position.x += (Math.random() - 0.5) * m;
-      cam.position.y += (Math.random() - 0.5) * m;
-      cam.position.z += (Math.random() - 0.5) * m;
-    }
     const baseFov = this.hud.settings.fov;
     let targetFov = this.player.sprinting ? baseFov + 10.5 : baseFov;
     targetFov += this.nether.fovOffset();
     targetFov -= 12 * Math.min(1, this.player.bowCharge / 0.9); // bow-draw zoom
+    if (!reducedMotion()) {
+      if (this.player.underwaterEye()) targetFov *= 0.93; // water draws things nearer
+      this.fovKick = damp(this.fovKick, 0, 7, dt);
+      if (this.fovKick > 0.2) targetFov += this.fovKick;
+    }
     // spyglass: a hard 10x-ish zoom with the hand tucked away
     const scoping = this.player.scoping && this.state === 'playing';
     if (scoping) targetFov = 9;
@@ -2460,10 +2647,21 @@ class Game {
       this.renderer.setHeldVisible(!scoping);
       if (scoping) { this.audio.play('click'); this.adv.unlock('spyglass'); }
     }
-    if (Math.abs(cam.fov - targetFov) > 0.1) {
-      cam.fov += (targetFov - cam.fov) * Math.min(1, (scoping ? 18 : 10) * dt);
-      cam.updateProjectionMatrix();
-    }
+    const p0 = this.player;
+    const bed = this.sleepBed;
+    this.rig.update(dt, {
+      x: p0.pos.x, y: p0.pos.y + p0.eyeHeight(), z: p0.pos.z, yaw: p0.yaw, pitch: p0.pitch,
+      walk: p0.onGround && !p0.flying ? Math.hypot(p0.vel.x, p0.vel.z) : 0,
+      bob: this.hud.settings.bob && !p0.isRiding(),
+      shake: p0.shakeT / p0.shakeDur, shakeSize: p0.shakeMag,
+      roll: reducedMotion() ? 0 : this.nether.cameraRoll(), // portal nausea
+      fov: targetFov, fovRate: scoping || this.fovKick > 0.2 ? 18 : 10,
+      // lying on the pillow: the view sits above the bed looking down its length
+      bed: bed ? { x: bed.cx, y: bed.y + 1.45, z: bed.cz, yaw: bed.yaw, pitch: -0.38 } : null,
+    }, p0.view);
+    p0.view = noEvents();
+    if (!bed && this.introT < INTRO_TIME) this.applyIntroSweep(cam, dt);
+    this.updateReach(dt);
 
     this.renderer.updateEnvironment(
       this.dayTime, cam.position.x, cam.position.z, this.elapsed,
@@ -2481,7 +2679,7 @@ class Game {
     // video settings + the auto render scale (fed while actually in game)
     this.renderer.setRenderScale(this.hud.settings.scale);
     this.renderer.setFancy(this.hud.settings.fancy);
-    if (!paused && this.state !== 'loading') this.renderer.adaptResolution(dt);
+    if (!paused && this.state !== 'loading' && !this.jumping && !this.pacer.returned) this.renderer.adaptResolution(dt);
     this.renderer.updateHeld(dt, this.player.isMoving());
     if (this.state === 'playing') {
       const br = this.player.breaking;
@@ -2590,7 +2788,28 @@ class Game {
     const eye = this.renderer.camera.position;
     const inLava = this.world.getBlock(Math.floor(eye.x), Math.floor(eye.y), Math.floor(eye.z)) === B.LAVA;
     this.renderer.render(this.player.underwaterEye() ? 'water' : inLava ? 'lava' : 'air');
+    if (this.cardWanted) {
+      this.cardWanted = false;
+      this.recordStats();
+      void this.recordWorldCardLater(); // (the canvas can only be read in this very task)
+    }
+    this.pacer.end();
+    this.settleIn();
   };
+
+  /** Quiet moments: prepare what will be needed, and let the picture settings
+   *  find the level this device holds. */
+  private settleIn(): void {
+    if (this.state !== 'playing' || this.jumping || document.hidden) return;
+    const quiet = this.world.streaming === 0 && this.meshes.inFlight.size < 2 && this.reach === this.world.viewDist;
+    const spare = this.pacer.refresh - this.pacer.lastBusy;
+    if (this.toBake.length && spare > 8 && this.elapsed > this.bakeAt) { this.bakeAt = this.elapsed + 0.3; this.bakeAhead(1); } else if (this.bakedFor !== this.world.dimension) this.bakeAhead(0);
+    if (!quiet || this.introT < INTRO_TIME || navigator.webdriver) return;
+    if (this.quality.tick(this.pacer.raw, this.pacer.refresh, this.pacer.busy, this.renderer.renderScale())) {
+      this.world.viewDist = this.hud.settings.view;
+    }
+  }
+  private bakeAt = 0;
 
   private tick20(): void {
     const isNight = Math.sin(this.dayTime * Math.PI * 2) < -0.06;
@@ -2994,6 +3213,8 @@ class Game {
     this.entities.spawnPoof(p.pos.x, p.pos.y + 1, p.pos.z);
     p.pos = { x: Math.floor(x) + 0.5, y: ty + 0.01, z: Math.floor(z) + 0.5 };
     p.vel = { x: 0, y: 0, z: 0 };
+    this.fovKick = 16;
+    this.rig.cut();
     this.audio.play('whoosh');
     this.audio.play('emerge');
     if (p.mode === 'survival') p.damage(2, undefined, 'Fell victim to a warp pearl');
@@ -3073,7 +3294,7 @@ class Game {
     const c = this.entities.counts();
     const biome = this.world.generator.biomeAt(Math.floor(p.x), Math.floor(p.z));
     this.hud.updateDebug([
-      `Voxelcraft (${this.fps.toFixed(0)} fps)`,
+      `Voxelcraft (${(1000 / this.pacer.frame).toFixed(0)} fps, script ${this.pacer.busy.toFixed(1)} ms)`,
       `XYZ: ${p.x.toFixed(3)} / ${p.y.toFixed(3)} / ${p.z.toFixed(3)}`,
       `Chunk: ${Math.floor(p.x / 16)} ${Math.floor(p.z / 16)}  in ${Math.floor(p.x) & 15} ${Math.floor(p.z) & 15}`,
       `Facing: ${facing} (yaw ${yawDeg.toFixed(1)})`,
@@ -3238,12 +3459,22 @@ class App {
   audio = new AudioEngine();
   db = new SaveDB();
   hud: HUD;
+  /** the curtain for every change of place (Veil) */
+  veil: Veil;
+  /** picture settings that suit the device, until the player picks their own */
+  quality: AutoQuality;
   private game: Game | null = null;
 
   constructor() {
     this.root = document.getElementById('app')!;
     initInputMode(); // phones start in the touch layout (the title screen reads it)
+    const firstRun = !hasUiSettings();
     this.hud = new HUD(this.root, this.atlas, this.audio);
+    this.veil = new Veil(this.root);
+    this.quality = new AutoQuality(this.hud.settings, {
+      get: () => { try { return localStorage.getItem('voxelcraft.quality'); } catch { return null; } },
+      set: (v) => { try { localStorage.setItem('voxelcraft.quality', v); } catch { /* not kept */ } this.hud.saveSettings(); },
+    }, firstRun && !navigator.webdriver);
     // resume audio on the first user gesture (mobile needs a touch to unlock the
     // AudioContext; the menu buttons help, but this guarantees it everywhere)
     // A touch *press* grants no user activation (the lift does), so Safari
@@ -3291,6 +3522,7 @@ class App {
       onImport: (file) => void this.uploadWorld(file),
       onJoin: (address, name, status) => this.joinServer(address, name, status),
     });
+    void this.veil.lift(0.35);
   }
 
   /** Multiplayer: connect, then start a game in the server's world (with the
@@ -3328,11 +3560,12 @@ class App {
     if (!why) {
       this.hud.hideMenu();
       this.audio.setMenuMusic(false);
-      try { this.game = make(); return; } catch (err) {
+      try { this.game = make(); void this.veil.lift(0.3); return; } catch (err) {
         console.error('Could not start the world', err);
         why = 'Something went wrong while starting the 3D view. Your worlds are safe. Reloading the page usually fixes it.';
       }
     }
+    void this.veil.lift(0.2);
     // take down whatever the half-built world had put on the page
     for (const c of [...this.root.children]) if (!before.has(c)) c.remove();
     abort();
@@ -3396,6 +3629,7 @@ class App {
       }
       if (!save) return;
     }
+    await this.veil.cover(0.16);
     this.openWorld(() => new Game(this, slot, save, fresh));
   }
 }
