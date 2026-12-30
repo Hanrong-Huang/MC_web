@@ -135,8 +135,11 @@ export class Input {
     this.clearClicks();
   };
 
+  /** the page went to the background (another tab, a locked phone) */
+  onHidden: () => void = () => {};
+
   private visibilityChange = (): void => {
-    if (document.hidden) this.clearHeld();
+    if (document.hidden) { this.clearHeld(); this.onHidden(); }
   };
 
   /** Returns accumulated mouse deltas and clears them. */

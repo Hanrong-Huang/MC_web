@@ -1154,6 +1154,8 @@ class Game {
       if (this.state === 'playing' && !this.input.pointerLocked) this.input.requestLock();
     });
 
+    // back from a call or another app: the game waits at the pause screen (the shared world never stops)
+    this.input.onHidden = () => { if (!this.net) this.openPause(); };
     this.input.onPointerLockChange = (locked) => {
       if (!locked && this.input.touchActive) return; // switched to the touch layout
       if (!locked) {
