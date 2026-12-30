@@ -73,7 +73,7 @@ const halfstroke: Person = {
   id: 'halfstroke', name: m('Halfstroke the Ferryman'), model: ferrymanModel, tall: 2.35, scale: 1.16, pose: paper, asleep: true, flat: true,
   stands: [
     // (he is wherever you are, at one end or the other)
-    { when: (h) => h.home && h.run.player.pos.x < wx(700), x: wx(1291), y: 137, z: 6.4 },
+    { when: (h) => h.home && h.run.player.pos.x < wx(700), x: wx(1291), y: 137, z: Z },
     { when: home, x: wx(12), y: 48, z: 4.5 },
     ...ROAD.map(({ part, from, u, y }): Stand => ({ when: (h) => at(part)(h) && uOf(h.run.player.pos.x) >= from, x: wx(u), y, z: Z })).reverse(),
   ],
@@ -137,7 +137,7 @@ const threefold: Person = {
     { id: 'buttons', label: m('Where do the buttons come from?'), text: [m('They fall. Now and then one comes down out of the sky and squashes a pavilion.'), m('A pedlar I met swore they use them in other worlds too. Worlds that never heard of us. Odd, isn\'t it?')] },
   ],
   goods: [
-    { id: 'fan', item: IRON_FAN, once: true, price: 60, line: m('The third swing blows them away, over the edge if there is one') },
+    { id: 'fan', item: IRON_FAN, once: true, price: 60, line: m('The third swing blows them off. Hold and let go: up you go, and they with you') },
     { id: 'pouch', name: m('Ink Pouch'), once: true, price: 80, line: m('Room for a sixth throw of ink, for good'), draw: pic(['................', '......kkkk......', '.....krrrrk.....', '......kRRk......', '.....kkkkkk.....', '....kddddddk....', '...kddhddddddk..'.slice(0, 16), '...kdhhdddddk...', '..kddhddddddDk..', '..kdddddddddDk..', '..kddddddddDDk..', '..kddddddddDDk..', '...kddddddDDk...', '....kkDDDDkk....', '......kkkk......', '................'], { k: '#14141a', r: '#d2432a', R: '#94281a', d: '#33343f', D: '#1f2028', h: '#8f93ad' }) },
     { id: 'tea', name: m('Hot Tea'), price: 8, line: m('Drunk on the spot: five hearts'), when: (h) => !h.home, take: (h) => { const p = h.run.player; p.hp = Math.min(20, p.hp + 10); }, draw: pic(['................', '.....w...w......', '......w...w.....', '.....w...w......', '................', '..kkkkkkkkkk....', '..kggggggggkkk..', '..kwGGGGGGwk.k..', '..kwwwwwwwwk.k..', '..kwbwwbwwbkk...', '..kwwbwwbwwk....', '...kwwwwwwk.....', '....kkkkkk......', '..kWWWWWWWWk....', '...kkkkkkkk.....', '................'], { k: '#2a2622', w: '#f8f1e0', W: '#d8ccb0', g: '#8fae4c', G: '#6f8f38', b: '#4a8fae' }) },
     { id: 'gossip', name: m('A piece of gossip'), once: true, price: 10, line: m('About the dragon. Heard it from a crane'), take: (h) => { h.set('clue:rule'); h.run.host.toast(m('"Give a painted dragon its eyes and it flies away." Everybody knows that, says Threefold.')); }, draw: pic(['................', '..kkkkkkkkkkk...', '.kwwwwwwwwwwwk..', '.kwooowoowooowk.'.slice(0, 16), '.kwwwwwwwwwwwk..', '.kwoowooowoowk..', '.kwwwwwwwwwwwk..', '.kwooowoowwwwk..', '.kwwwwwwwwwwwk..', '..kkkkwwkkkkk...', '.....kwk........', '.....kk.........', '................'], { k: '#2a2622', w: '#f8f1e0', o: '#8a8276' }) },
@@ -208,11 +208,11 @@ let called = 0;
 export const inkCast: Cast = {
   people: [halfstroke, threefold, azurite, dot, became('bird', dotBirdModel, 1.1, bird), became('fish', dotFishModel, 1, fish, 48.5), became('tree', dotTreeModel, 1.8, tree)],
   finds: [
-    { id: 'brush', x: wx(417), y: 82.1, z: 8.5, item: GREAT_BRUSH, asleep: true, note: m('The third swing paints: it holds them and colours what is drawn') },
+    { id: 'brush', x: wx(417), y: 82.1, z: 8.5, item: GREAT_BRUSH, asleep: true, note: m('The third swing paints. Hold and let go: a long stroke you can stand on') },
     { id: 'isle', x: wx(116.5), y: 50.6, z: 8.5, buttons: 12, asleep: true },
     { id: 'roof', x: wx(226), y: 66.7, z: 8.5, buttons: 14, asleep: true },
     { id: 'cellar', x: wx(501), y: 75.7, z: 8.5, buttons: 14, asleep: true },
-    { id: 'ledge', x: wx(611), y: 94.7, z: 8.5, buttons: 14, asleep: true },
+    { id: 'ledge', x: wx(615), y: 94.7, z: 8.5, buttons: 14, asleep: true },
     { id: 'cloud', x: wx(981.5), y: 127.7, z: 8.5, buttons: 16, asleep: true },
     { id: 'hill', when: home, x: -38.5, y: 139.4, z: 8.5, buttons: 20 },
     { id: 'gallery', x: wx(1207), y: 143.7, z: 8.5, buttons: 18, asleep: true },

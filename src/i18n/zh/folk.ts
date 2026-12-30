@@ -108,7 +108,7 @@ const folk: Record<string, string> = {
   'Where do the buttons come from?': '纽扣是从哪儿来的？',
   'They fall. Now and then one comes down out of the sky and squashes a pavilion.': '天上掉的。隔三差五就掉一颗下来，砸扁一座亭子。',
   'A pedlar I met swore they use them in other worlds too. Worlds that never heard of us. Odd, isn\'t it?': '我碰见过一个同行，他发誓说别的世界也用纽扣，那些世界根本没听说过我们。你说怪不怪？',
-  'The third swing blows them away, over the edge if there is one': '第三下把敌人扇飞，边上有悬崖就直接掉下去',
+  'The third swing blows them off. Hold and let go: up you go, and they with you': '第三下把敌人扇飞。按住攻击再松开，连自己带敌人一起扇上天',
   'Ink Pouch': '墨囊', 'Room for a sixth throw of ink, for good': '永久多装一次墨，从五次变成六次',
   'Hot Tea': '热茶', 'Drunk on the spot: five hearts': '当场喝掉，回复五颗心',
   'A piece of gossip': '一条小道消息', 'About the dragon. Heard it from a crane': '关于那条龙，从一只鹤那儿听来的',
@@ -157,7 +157,7 @@ const folk: Record<string, string> = {
   'Be a bird': '变成鸟', 'A bird! Then I can fall as often as I like.': '鸟！那我想掉下来几次都行了。',
   'Be a fish': '变成鱼', 'A fish! In the air? Nobody has painted the water here. I won\'t tell if you don\'t.': '鱼！在空中游？这儿没人画水呀。你不说，我也不说。',
   'Be a tree': '变成树', 'A tree! Then I will stay where I am. And whoever comes by has shade.': '树！那我就待在这儿不走了，谁路过都能乘凉。',
-  'The third swing paints: it holds them and colours what is drawn': '第三下会泼墨：定住敌人，也给线稿上色',
+  'The third swing paints. Hold and let go: a long stroke you can stand on': '第三下会泼墨。按住攻击再松开，画出一道能踩上去的墨',
   'Up there! I can smell it! Ink it!': '在上面！我闻到了！快泼墨！',
 
   // what you find out
