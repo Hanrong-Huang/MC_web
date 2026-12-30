@@ -1,7 +1,7 @@
-// Rendering: chunk meshes (custom 2-channel light shader), a gradient sky dome
-// with sunrise/sunset glow, sun/moon with phases, twinkling stars, Minecraft-
-// style blocky clouds, distance fog that dissolves terrain into the exact sky
-// color behind it, block outline + crack overlay, and the first-person held item.
+// Rendering: chunk meshes, block outline + crack overlay, the first-person held
+// item, and the frame itself (render scale, liquids, shadows, effects). The
+// shaders and the light of the hour live in gfx/: Env (shared uniforms), Sky,
+// TerrainShader, WaterShader, SunShadow, LitPatch (creatures), Post.
 
 import * as THREE from 'three';
 import { Atlas, extrudeSpriteGeometry, shapedItemGeometry, hasShapedItemModel, BLOCK_SPRITE_ICONS } from './Textures';
@@ -11,6 +11,14 @@ import { B, def, hasDef, spriteNameFor, I, CROSS_BLOCKS, TRAPDOOR_IDS } from './
 import { buildOrbRig, disposeOrb, fitFigurine, ORB_GLOW, ORB_IDLE_GLOW, OrbRig } from './CatcherOrb';
 import { MobModels } from './MobModels';
 import type { MobKind } from './EntityManager';
+import { ENV } from './gfx/Env';
+import { CHUNK_VERT, CHUNK_FRAG } from './gfx/TerrainShader';
+import { WATER_VERT, WATER_FRAG } from './gfx/WaterShader';
+import { Sky } from './gfx/Sky';
+import { SunShadow } from './gfx/SunShadow';
+import { Post } from './gfx/Post';
+import { patchLambert, setLitDefines } from './gfx/LitPatch';
+import { HandMotion } from './gfx/Motion';
 
 /** Held-orb throw timeline (fractions of ORB_THROW_TIME): the wind-up ends and
  *  the orb leaves the hand at ORB_RELEASE (EntityManager.CATCHER_WINDUP s). */
@@ -60,533 +68,16 @@ export function chunkGeometryFromArrays(d: ChunkMeshData): ChunkGeometry {
   };
 }
 
-// --- palette (sRGB hex; THREE.Color converts to the linear working space) ----
-const DAY_ZENITH = new THREE.Color(0x5f97ec);
-const DAY_HORIZON = new THREE.Color(0xb4d2f6);
-const NIGHT_ZENITH = new THREE.Color(0x020309);
-const NIGHT_HORIZON = new THREE.Color(0x0b1024);
-const DUSK_HAZE = new THREE.Color(0xe4a878);
-const SUNSET_GLOW = new THREE.Color(0xff7a38);
-const RAIN_ZENITH = new THREE.Color(0x626a78);
-const RAIN_HORIZON = new THREE.Color(0x868d98);
-const FLASH_WHITE = new THREE.Color(0xf4f4ff);
-const NETHER_FOG = new THREE.Color(0x3a0f0b);
-const WATER_FOG = new THREE.Color(0x1d4a8c);
 const LAVA_FOG = new THREE.Color(0xd2410a);
-
-const SKY_DAY_LIGHT = new THREE.Color(1, 0.98, 0.95);
-const SKY_DUSK_LIGHT = new THREE.Color(1.0, 0.72, 0.52);
-const SKY_NIGHT_LIGHT = new THREE.Color(0.05, 0.06, 0.1);
-const TORCH_LIGHT = new THREE.Color(1.0, 0.78, 0.5);
-const SOUL_LIGHT = new THREE.Color(0.42, 0.86, 1.0);
-const CLOUD_DAY = new THREE.Color(1, 1, 1);
-const CLOUD_DUSK = new THREE.Color(1.0, 0.66, 0.52);
-const CLOUD_NIGHT = new THREE.Color(0.055, 0.06, 0.09);
-const CLOUD_RAIN = new THREE.Color(0.36, 0.38, 0.42);
+const WARM_SEA = new THREE.Color(0.05, 0.4, 0.45);
+const MURKY_SEA = new THREE.Color(0.075, 0.12, 0.06);
+const CAVE_FOG = new THREE.Color(0.012, 0.015, 0.024);
+const NETHER_FOG = new THREE.Color(0x4a1a12);
 
 const smooth = (a: number, b: number, x: number): number => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
-
-// Shared sky-color function: the dome, the terrain/water/cloud fog and the
-// water reflections all call it, so fully-fogged terrain is *exactly* the sky
-// behind it (no ghost silhouettes at any time of day). Uniforms are shared
-// objects, set once per frame in updateEnvironment.
-const SKY_GLSL = /* glsl */ `
-uniform vec3 uZenith;
-uniform vec3 uHorizon;
-uniform vec3 uSunDir;
-uniform vec3 uGlow;
-uniform float uGlowAmt;
-uniform vec3 uFlatCol;
-uniform float uFlat;
-vec3 skyColor(vec3 d) {
-  float up = clamp(d.y, 0.0, 1.0);
-  vec3 c = mix(uHorizon, uZenith, 1.0 - pow(1.0 - up, 3.0));
-  float s = max(dot(d, uSunDir), 0.0);
-  // sunrise / sunset: a warm glow fanning out from the sun along the horizon
-  float low = 1.0 - smoothstep(-0.1, 0.42, d.y);
-  float glow = uGlowAmt * (pow(s, 6.0) * 0.85 + s * s * 0.16) * low;
-  c = mix(c, uGlow, clamp(glow, 0.0, 0.92));
-  return mix(c, uFlatCol, uFlat);
-}
-`;
-
-// Cheap animated caustic web (iterated domain warp), roughly 0..1 with thin
-// bright filaments. Used for the underwater light on terrain and the light
-// dancing on shallow water.
-const CAUSTIC_GLSL = /* glsl */ `
-float caustic(vec2 uv, float t) {
-  vec2 p = mod(uv * 6.28318, 6.28318) - 250.0;
-  vec2 i = p;
-  float c = 1.0;
-  for (int n = 0; n < 4; n++) {
-    float tt = t * (1.0 - 3.5 / float(n + 1));
-    i = p + vec2(cos(tt - i.x) + sin(tt + i.y), sin(tt - i.y) + cos(tt + i.x));
-    c += 1.0 / length(vec2(p.x / (sin(i.x + tt) / 0.005), p.y / (cos(i.y + tt) / 0.005)));
-  }
-  c = 1.17 - pow(c * 0.25, 1.4);
-  return clamp(pow(abs(c), 8.0), 0.0, 1.5);
-}
-`;
-
-// Screen-space sway applied to clip positions while the eye is under water.
-const WOBBLE_GLSL = /* glsl */ `
-vec2 underwaterWobble(vec4 clip, float t) {
-  vec2 s = clip.xy / max(clip.w, 0.001);
-  return vec2(sin(t * 1.7 + s.y * 5.0), cos(t * 1.3 + s.x * 4.0)) * 0.006 * clip.w;
-}
-`;
-
-// Water: its own shader so the fluid can be rich without taxing terrain.
-// The mesher packs per-vertex water data (see Mesher's WATER VERTEX note):
-//   atint = (flow x, flow z | fall speed, face kind 0 top / 1 side / 2 under)
-//   uv    = (water depth below the surface, shoreline 0..1)
-// The fragment picks the still or flowing tile straight from the atlas with
-// world-space, flow-scrolled coordinates (textureGrad keeps the per-tile mips
-// seam-free), colours by depth (turquoise shallows -> deep blue), and adds
-// ripple normals, Fresnel sky + cloud reflection, sun/moon glints, shoreline
-// and waterfall foam, and caustic sparkle in the shallows.
-const WATER_VERT = /* glsl */ `
-attribute vec2 alight;
-attribute vec3 atint;
-uniform float uTime;
-uniform float uFogNear;
-uniform float uFogFar;
-uniform float uFogVert;
-uniform float uUnder;
-varying vec2 vLight;
-varying vec3 vFlow;
-varying vec2 vDS;
-varying vec3 vWorld;
-varying vec4 vFog;
-varying vec3 vClimate; // warm, cold, murk 0..1 from the column's biome tint
-${WOBBLE_GLSL}
-${SKY_GLSL}
-void main() {
-  vLight = alight;
-  // atint.z = face kind + 4 x packed biome tint (4 bits per channel)
-  float packed = floor(atint.z / 4.0);
-  vFlow = vec3(atint.xy, atint.z - packed * 4.0);
-  vec3 gt = vec3(mod(packed, 16.0) / 15.0 * 0.65 + 0.6,
-    mod(floor(packed / 16.0), 16.0) / 15.0 * 0.3 + 0.75,
-    floor(packed / 256.0) / 15.0 * 0.75 + 0.3);
-  // vanilla-style water colours by climate: dry/hot -> turquoise, cold ->
-  // deep blue, swampy/dark woods -> murky olive
-  vClimate = vec3(clamp((gt.r - gt.b - 0.25) * 2.0, 0.0, 1.0),
-    clamp((gt.b - 0.8) * 4.0, 0.0, 1.0),
-    clamp((0.97 - gt.g) * 9.0, 0.0, 1.0));
-  vDS = uv;
-  vec4 wp = modelMatrix * vec4(position, 1.0);
-  // long crossing swells (a function of world position, so shared corners stay
-  // welded); the whole sheet sits a touch low so waves never poke through
-  float sw = sin(uTime * 1.25 + wp.x * 0.55 + wp.z * 0.23) * 0.5
-    + sin(uTime * 1.65 - wp.x * 0.31 + wp.z * 0.64) * 0.33
-    + sin(uTime * 2.7 + wp.x * 1.13 + wp.z * 0.87) * 0.17;
-  wp.y += sw * 0.04 - 0.045;
-  vWorld = wp.xyz;
-  gl_Position = projectionMatrix * viewMatrix * wp;
-  gl_Position.xy += underwaterWobble(gl_Position, uTime) * uUnder;
-  vec3 toV = wp.xyz - cameraPosition;
-  float dist = max(length(toV.xz), abs(toV.y) * uFogVert);
-  vFog = vec4(0.0, 0.0, 0.0, smoothstep(uFogNear, uFogFar, dist));
-  if (vFog.a > 0.0) vFog.rgb = skyColor(normalize(toV));
-}
-`;
-
-const WATER_FRAG = /* glsl */ `
-uniform sampler2D map;
-uniform sampler2D uCloudMap;
-uniform vec4 uStillRect;
-uniform vec4 uFlowRect;
-uniform float uWaterLum;
-uniform float uFade;
-uniform float uTime;
-uniform float uGlint;
-uniform float uUnder;
-uniform vec3 uSkyLight;
-uniform vec3 uTorchCol;
-uniform vec3 uAmbient;
-uniform vec3 uTintMul;
-uniform vec3 uCloudCol;
-uniform vec3 uCloudInfo; // layer origin x, z, visibility
-uniform float uFancy;    // Graphics: Fancy (1) / Fast (0)
-varying vec2 vLight;
-varying vec3 vFlow;
-varying vec2 vDS;
-varying vec3 vWorld;
-varying vec4 vFog;
-varying vec3 vClimate;
-${SKY_GLSL}
-${CAUSTIC_GLSL}
-float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
-float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
-// one tile of the atlas, wrapped in world space with explicit gradients so
-// the fract() wrap doesn't drop to the smallest mip along tile seams
-float tileLum(vec4 r, vec2 p) {
-  vec2 sz = r.zw - r.xy;
-  vec3 c = textureGrad(map, r.xy + fract(p) * sz, dFdx(p) * sz, dFdy(p) * sz).rgb;
-  return dot(c, vec3(0.2126, 0.7152, 0.0722)) / uWaterLum;
-}
-const vec3 SHALLOW0 = vec3(0.05, 0.31, 0.56);
-const vec3 DEEP0 = vec3(0.007, 0.036, 0.19);
-const vec3 FOAM = vec3(0.86, 0.93, 0.97);
-void main() {
-  if (uFade < 0.999 && bayer4(gl_FragCoord.xy) >= uFade) discard;
-  float t = uTime;
-  float kind = vFlow.z;
-  vec3 SHALLOW = mix(mix(mix(SHALLOW0, vec3(0.06, 0.5, 0.6), vClimate.x), vec3(0.04, 0.2, 0.55), vClimate.y),
-    vec3(0.17, 0.25, 0.16), vClimate.z * 0.85);
-  vec3 DEEP = mix(mix(mix(DEEP0, vec3(0.01, 0.09, 0.26), vClimate.x), vec3(0.01, 0.02, 0.15), vClimate.y),
-    vec3(0.03, 0.055, 0.035), vClimate.z * 0.85);
-  vec2 p = vWorld.xz;
-  vec3 toCam = cameraPosition - vWorld;
-  float dist = length(toCam);
-  vec3 v = toCam / dist;
-  vec3 light = max(max(vLight.x * uSkyLight, vLight.y * uTorchCol), uAmbient);
-  float skyVis = smoothstep(0.15, 0.75, vLight.x);
-
-  // --- texture: still shimmer / flowing streaks / falling sheets -------------
-  float detail;
-  float foam = 0.0;
-  vec2 ripple = vec2(0.0);
-  float fade = 1.0 / (1.0 + dist * 0.045); // ripple detail eases off with distance
-  if (kind < 0.5) {
-    float spd = length(vFlow.xy);
-    // still: two layers drifting against each other
-    float still = 0.5 * (tileLum(uStillRect, p + vec2(t * 0.045, t * 0.02))
-      + tileLum(uStillRect, p * 0.5 + vec2(0.37 - t * 0.03, 0.61 + t * 0.041)));
-    // flowing: the streak tile rotated onto the flow and scrolled downstream
-    vec2 fd = spd > 0.001 ? vFlow.xy / spd : vec2(0.0, 1.0);
-    vec2 q = vec2(dot(p, vec2(fd.y, -fd.x)), dot(p, fd) - t * (0.9 + spd * 0.7));
-    float flowing = tileLum(uFlowRect, q);
-    float fk = smoothstep(0.02, 0.35, spd);
-    detail = mix(still, flowing, fk);
-    // ripple normals: crossing wavelets, advected downstream on moving water
-    vec2 pa = p - fd * t * spd * 1.4;
-    ripple += vec2(0.8, 0.6) * cos(dot(pa, vec2(0.8, 0.6)) * 3.3 + t * 2.1);
-    ripple += vec2(-0.5, 0.87) * cos(dot(pa, vec2(-0.5, 0.87)) * 4.7 - t * 2.6) * 0.7;
-    ripple += vec2(0.28, -0.96) * cos(dot(pa, vec2(0.28, -0.96)) * 7.3 + t * 3.4) * 0.45;
-    ripple += vec2(-0.93, -0.36) * cos(dot(pa, vec2(-0.93, -0.36)) * 11.0 - t * 4.1) * 0.3;
-    ripple *= (0.05 + fk * 0.05) * fade;
-    // lapping shoreline foam: a wobbly band hugging solid edges, plus a
-    // little white water on fast flows
-    // (vDS.y is 1 at corners touching a shore or a plunging waterfall); the
-    // texture's lighter crests break the band into lapping patches
-    float lap = 0.5 + 0.5 * sin(t * 1.6 + p.x * 1.3 - p.y * 0.9);
-    foam = smoothstep(0.35, 0.95, vDS.y) * smoothstep(0.85, 1.3, still + lap * 0.35) * 0.8;
-    foam += fk * smoothstep(1.25, 1.6, flowing) * 0.2;
-  } else if (kind < 1.5) {
-    // side faces: sheets sliding down (fast on waterfalls, lazy on lake edges)
-    float spd = vFlow.y;
-    vec2 q = vec2(vWorld.x + vWorld.z, vWorld.y + t * (0.35 + spd * 1.6));
-    detail = tileLum(uFlowRect, q);
-    foam = spd * smoothstep(1.15, 1.5, detail) * 0.35;
-  } else {
-    detail = tileLum(uStillRect, p + vec2(t * 0.03, 0.0));
-  }
-
-  // --- body colour: depth-graded, lit, caustic sparkle in the shallows ------
-  float depth = vDS.x;
-  float dk = 1.0 - exp(-depth * 0.42);
-  vec3 body = mix(SHALLOW, DEEP, dk) * light * mix(0.8, 1.25, clamp(detail - 0.3, 0.0, 1.0));
-  if (kind < 0.5 && uFancy > 0.5) body += SHALLOW * light * caustic(p * 0.22, t * 0.5) * (1.0 - dk) * 0.9 * skyVis;
-  else if (kind < 1.5) body = mix(body, SHALLOW * light * 1.7, 0.4 * vFlow.y); // aerated falls
-  float alpha = kind < 0.5 ? mix(0.42, 0.9, dk) : kind < 1.5 ? 0.78 : 0.7;
-
-  // --- surface normal -------------------------------------------------------
-  vec3 gn = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
-  bool below = false;
-  if (dot(gn, v) < 0.0) gn = -gn;
-  if (kind < 0.5 && gn.y < 0.0) below = true; // looking up at the surface
-  vec3 n = normalize(gn + vec3(-ripple.x, 0.0, -ripple.y) * (below ? -1.0 : 1.0));
-  float cv = clamp(dot(n, v), 0.0, 1.0);
-
-  vec3 col;
-  if (below) {
-    // from under water: a bright Snell's window straight up, total internal
-    // reflection (dark water) toward the edges
-    float win = smoothstep(0.55, 0.8, cv);
-    vec3 up = mix(uHorizon, uZenith, 0.45) * (0.35 + 0.65 * skyVis) + SHALLOW * light * 0.5;
-    col = mix(body * 0.7, up * 1.1 + body * 0.3, win);
-    alpha = mix(0.92, 0.55, win);
-  } else {
-    // Fresnel: glassy looking down, a mirror of sky and clouds at grazing angles
-    // (capped: a full mirror at grazing angles washed whole lakes out to sky-white)
-    float F = min(0.6, 0.02 + 0.98 * pow(1.0 - cv, 5.0));
-    if (kind > 0.5) F *= 0.35;
-    vec3 r = reflect(-v, n);
-    r.y = abs(r.y);
-    vec3 refl = skyColor(r);
-    if (r.y > 0.015 && uCloudInfo.z > 0.0 && uFancy > 0.5) {
-      // the real cloud layer, intersected along the reflected ray
-      float th = (172.0 - vWorld.y) / r.y;
-      vec2 hit = vWorld.xz + r.xz * th;
-      float cf = 1.0 - smoothstep(136.0, 340.0, length(hit - cameraPosition.xz));
-      if (cf > 0.0) {
-        float cell = texture2D(uCloudMap, (hit - uCloudInfo.xy) / 768.0).r;
-        refl = mix(refl, uCloudCol, cell * cf * uCloudInfo.z);
-      }
-    }
-    // under an overhang or deep in a cave the sky isn't there to reflect
-    refl = mix(body * 0.6, refl, skyVis);
-    col = mix(body, refl, F);
-    alpha = mix(alpha, 1.0, F);
-    // sun glint (sharp sparkle + soft sheen) and a faint moon path at night
-    float sunUp = smoothstep(-0.05, 0.1, uSunDir.y);
-    vec3 hs = normalize(uSunDir + v);
-    float ns = max(dot(n, hs), 0.0);
-    // the sharp term only fires on scattered twinkling texels, so the sun
-    // path breaks into pixel glitter (tying it to the texture's crest lines
-    // drew a white web across the water seen from above)
-    vec2 gc = floor(p * 8.0);
-    float gh = fract(sin(dot(gc, vec2(12.9898, 78.233)) + floor(t * 3.0 + fract(gc.x * 0.37 + gc.y * 0.61) * 7.0)) * 43758.5453);
-    float glitter = step(0.9, gh) * smoothstep(0.85, 1.2, detail);
-    float spec = (pow(ns, 700.0) * 2.6 * glitter + pow(ns, 160.0) * 0.12) * uGlint * sunUp;
-    vec3 hm = normalize(-uSunDir + v);
-    float moon = pow(max(dot(n, hm), 0.0), 300.0) * 1.6 * (1.0 - uGlint) * step(uSunDir.y, 0.0);
-    col += (uSkyLight * spec + vec3(0.55, 0.62, 0.8) * moon) * skyVis;
-    alpha = max(alpha, min(1.0, spec + moon));
-  }
-
-  // foam rides on top of everything
-  col = mix(col, FOAM * light, foam);
-  alpha = max(alpha, foam * 0.95);
-
-  col *= uTintMul;
-  col = mix(col, vFog.rgb, vFog.a);
-  gl_FragColor = vec4(col, alpha);
-  #include <colorspace_fragment>
-}
-`;
-
-// Chunk shader: vertex 'alight' = (sky-lit, torch-lit). Sky light is tinted
-// by the time of day (warm at dusk, blue moonlight at night); torch light is a
-// warm, gently flickering color. The torch channel carries flag bits (+2 sway,
-// +4 lava, +8 per eighth of soul-fire share) that the vertex shader strips.
-const CHUNK_VERT = /* glsl */ `
-attribute vec2 alight;
-attribute vec3 atint;
-uniform float uTime;
-uniform float uFogNear;
-uniform float uFogFar;
-uniform float uFogVert;
-uniform vec4 uHeat; // Nether heat haze: x = strength, y = lava-sea level
-uniform float uFancy;
-varying vec2 vLight;
-varying vec3 vTint;
-varying vec2 vUv2;
-varying vec3 vWorld;
-varying float vLava;
-varying float vSoul;
-varying vec4 vFog; // rgb = sky color behind this vertex, a = fog amount
-uniform float uUnder;
-${WOBBLE_GLSL}
-${SKY_GLSL}
-void main() {
-  vUv2 = uv;
-  vTint = atint;
-  float flag = floor(alight.y * 0.5);
-  vLight = vec2(alight.x, alight.y - flag * 2.0);
-  float sway = mod(flag, 2.0);
-  vLava = mod(floor(flag * 0.5), 2.0);
-  vSoul = floor(flag * 0.25) / 7.0;
-  vec4 wp = modelMatrix * vec4(position, 1.0);
-  if (sway > 0.5) {
-    // leaves / plant tops sway in the wind (a function of world position, so
-    // shared corners move together and never crack apart)
-    float ph = wp.x * 0.61 + wp.z * 0.83 + wp.y * 0.29;
-    float gust = 0.6 + 0.4 * sin(uTime * 0.35 + wp.x * 0.05);
-    wp.x += sin(uTime * 1.7 + ph) * 0.028 * gust;
-    wp.z += cos(uTime * 1.3 + ph * 1.21) * 0.022 * gust;
-  }
-  vWorld = wp.xyz;
-  gl_Position = projectionMatrix * viewMatrix * wp;
-  gl_Position.xy += underwaterWobble(gl_Position, uTime) * uUnder;
-  vec3 toV = wp.xyz - cameraPosition;
-  if (uHeat.x > 0.0 && uFancy > 0.5) {
-    // heat haze: whatever sits in the hot air over the lava sea ripples a
-    // little once it's a few blocks off (up close it would read as a quake)
-    float band = 1.0 - smoothstep(0.0, 14.0, wp.y - uHeat.y);
-    float far = smoothstep(7.0, 30.0, length(toV));
-    float k = uHeat.x * band * far * step(uHeat.y - 2.0, wp.y);
-    gl_Position.x += sin(uTime * 2.3 + wp.y * 3.1 + wp.x * 0.35) * 0.0045 * k * gl_Position.w;
-    gl_Position.y += sin(uTime * 1.7 + wp.y * 2.3 + wp.z * 0.41) * 0.0028 * k * gl_Position.w;
-  }
-  // fog evaluated per vertex (chunk faces are 1 block, so it interpolates
-  // cleanly) — keeps the per-pixel cost at a texture fetch + a few MADs
-  // cylindrical fog (chunks stream in a horizontal circle); height only counts
-  // a little in air so the ground stays visible when flying high
-  float dist = max(length(toV.xz), abs(toV.y) * uFogVert);
-  vec3 dir = normalize(toV);
-  vFog = vec4(0.0, 0.0, 0.0, smoothstep(uFogNear, uFogFar, dist));
-  if (vFog.a > 0.0) vFog.rgb = skyColor(dir); // near geometry skips the sky math
-}
-`;
-
-const CHUNK_FRAG = /* glsl */ `
-uniform sampler2D map;
-uniform float uOpacity;
-uniform float uAlphaTest;
-uniform float uFade;
-uniform float uTime;
-uniform float uGlint;
-uniform vec3 uSunDir;
-uniform vec3 uSkyLight;
-uniform vec3 uTorchCol;
-uniform vec3 uAmbient;
-uniform vec3 uTintMul;
-uniform vec3 uSoulCol;
-uniform vec4 uNetherGlow; // rgb = lava-sea glow colour, a = strength (0 outside the Nether)
-uniform vec4 uHeat;
-uniform vec4 uLavaStill;
-uniform vec4 uLavaFlow;
-uniform float uFancy;
-varying vec2 vLight;
-varying vec3 vTint;
-varying vec2 vUv2;
-varying vec3 vWorld;
-varying float vLava;
-varying float vSoul;
-varying vec4 vFog;
-uniform float uUnder;
-${CAUSTIC_GLSL}
-// 4x4 ordered (Bayer) dither for the chunk fade-in (stays in the opaque pass)
-float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
-float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
-// one atlas tile wrapped in world space (explicit gradients keep the mips
-// seam-free across the fract() wrap)
-vec3 lavaTex(vec4 r, vec2 p) {
-  vec2 sz = r.zw - r.xy;
-  return textureGrad(map, r.xy + fract(p) * sz, dFdx(p) * sz, dFdy(p) * sz).rgb;
-}
-// LAVA: vTint = (flow x, flow z | fall speed, face kind 0 top / 1 side / 2 under)
-vec3 lavaColor() {
-  float t = uTime;
-  float kind = vTint.z;
-  vec3 lc;
-  if (kind < 0.5) {
-    vec2 p = vWorld.xz;
-    float spd = length(vTint.xy);
-    vec2 fd = spd > 0.001 ? vTint.xy / spd : vec2(0.0, 1.0);
-    // still: two slow layers churning against each other
-    vec3 a = lavaTex(uLavaStill, p + vec2(t * 0.021, t * 0.013));
-    vec3 b = lavaTex(uLavaStill, p * 0.5 + vec2(0.31 - t * 0.016, 0.57 + t * 0.011));
-    vec3 still = max(a, b) * 0.62 + min(a, b) * 0.38;
-    // flowing: the streaked tile turned downstream, crawling along
-    vec2 q = vec2(dot(p, vec2(fd.y, -fd.x)), dot(p, fd) - t * (0.1 + spd * 0.22));
-    lc = mix(still, lavaTex(uLavaFlow, q), smoothstep(0.02, 0.35, spd));
-  } else if (kind < 1.5) {
-    // sides: sheets oozing down (faster where it pours off a ledge)
-    lc = lavaTex(uLavaFlow, vec2(vWorld.x + vWorld.z, vWorld.y + t * (0.08 + vTint.y * 0.3)));
-  } else {
-    lc = lavaTex(uLavaStill, vWorld.xz + vec2(t * 0.01, 0.0));
-  }
-  // the hottest spots throb brighter, slowly and out of step
-  float lum = dot(lc, vec3(0.3, 0.59, 0.11));
-  float throb = 0.5 + 0.5 * sin(t * 1.1 + vWorld.x * 0.7 + vWorld.z * 0.9 + lum * 4.0);
-  return lc * (0.96 + 0.24 * smoothstep(0.5, 0.85, lum) * throb);
-}
-void main() {
-  if (uFade < 0.999 && bayer4(gl_FragCoord.xy) >= uFade) discard;
-  vec4 tex = texture2D(map, vUv2);
-  if (tex.a < uAlphaTest) discard;
-  // block light shifts toward cold cyan by its soul-fire share
-  vec3 torchCol = mix(uTorchCol, uSoulCol, vSoul);
-  vec3 light = max(max(vLight.x * uSkyLight, vLight.y * torchCol), uAmbient);
-  if (uNetherGlow.a > 0.0) {
-    // the lava sea lights the Nether from below: a warm uplight that fades
-    // with height, strongest on faces turned down toward it (so the cavern
-    // roof glows), plus a faint bounce everywhere
-    vec3 fn = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
-    float down = clamp(-fn.y, 0.0, 1.0);
-    float h = max(0.0, vWorld.y - uHeat.y);
-    float up = exp(-h * 0.085) * (0.35 + 0.65 * (1.0 - clamp(fn.y, 0.0, 1.0)));
-    float roof = down * (0.25 + 0.75 * smoothstep(20.0, 70.0, h));
-    light += uNetherGlow.rgb * uNetherGlow.a * (up * 0.55 + roof * 0.3);
-  }
-  vec3 col = tex.rgb * vTint * light;
-  if (vLava > 0.5) col = lavaColor(); // self-lit, animated, follows its flow
-  float alpha = tex.a * uOpacity;
-  if (uUnder > 0.5 && vLava < 0.5) {
-    // eye under water: sunlight caustics dance over everything in view
-    float c = uFancy > 0.5 ? caustic(vWorld.xz * 0.2 + vWorld.y * 0.05, uTime * 0.6) : 0.35;
-    col += tex.rgb * vTint * uSkyLight * max(vLight.x, 0.3) * c * 2.2;
-  }
-  col *= uTintMul; // e.g. the blue cast when the eye is under water
-  col = mix(col, vFog.rgb, vFog.a);
-  gl_FragColor = vec4(col, alpha);
-  #include <colorspace_fragment>
-}
-`;
-
-const SKY_VERT = /* glsl */ `
-varying vec3 vCol;
-${SKY_GLSL}
-void main() {
-  vCol = skyColor(normalize(position));
-  vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  gl_Position = p.xyww; // pinned to the far plane
-}
-`;
-const SKY_FRAG = /* glsl */ `
-varying vec3 vCol;
-void main() {
-  gl_FragColor = vec4(vCol, 1.0);
-  #include <colorspace_fragment>
-}
-`;
-
-const STAR_VERT = /* glsl */ `
-attribute float aSize;
-attribute float aPhase;
-uniform float uTime;
-uniform float uStarAlpha;
-uniform float uPixelRatio;
-varying float vA;
-void main() {
-  vec4 wp = modelMatrix * vec4(position, 1.0);
-  gl_Position = projectionMatrix * viewMatrix * wp;
-  gl_PointSize = aSize * uPixelRatio;
-  float tw = 0.6 + 0.4 * sin(uTime * (1.1 + aPhase * 2.3) + aPhase * 37.0);
-  vec3 d = normalize(wp.xyz - cameraPosition);
-  vA = uStarAlpha * tw * smoothstep(-0.02, 0.22, d.y) * (0.45 + aPhase * 0.55);
-}
-`;
-const STAR_FRAG = /* glsl */ `
-varying float vA;
-void main() {
-  gl_FragColor = vec4(vec3(1.0, 0.97, 0.9), vA);
-  #include <colorspace_fragment>
-}
-`;
-
-const CLOUD_VERT = /* glsl */ `
-attribute float shade;
-varying float vShade;
-varying vec3 vWorld;
-void main() {
-  vShade = shade;
-  vec4 wp = modelMatrix * vec4(position, 1.0);
-  vWorld = wp.xyz;
-  gl_Position = projectionMatrix * viewMatrix * wp;
-}
-`;
-const CLOUD_FRAG = /* glsl */ `
-uniform vec3 uCloudCol;
-uniform float uCloudAlpha;
-uniform float uCloudFar;
-varying float vShade;
-varying vec3 vWorld;
-void main() {
-  // distant clouds thin out into the sky dome behind them
-  vec2 d = vWorld.xz - cameraPosition.xz;
-  float fade = 1.0 - smoothstep(uCloudFar * 0.4, uCloudFar, length(d));
-  gl_FragColor = vec4(uCloudCol * vShade, uCloudAlpha * fade);
-  #include <colorspace_fragment>
-}
-`;
 
 type U<T> = { value: T };
 
@@ -599,6 +90,11 @@ const DEG = Math.PI / 180;
 // so the head leans away toward the crosshair and the face shows at ~50
 // degrees, tipped 20 degrees upright. Blocks get a 45 degree turn with a
 // little forward tip so the top and two sides show.
+/** the hand's own key light, from the upper left of the view */
+const HAND_KEY = new THREE.Vector3(-0.45, 0.8, 0.65);
+const TORCH_LIGHT = new THREE.Color(1.12, 0.8, 0.47);
+const SOUL_LIGHT = new THREE.Color(0.42, 0.86, 1.0);
+const SWING_TIME = 0.28;
 const ARM_POS = new THREE.Vector3(0.44, -0.45, -0.82);
 const ITEM_POS = new THREE.Vector3(1.13 / 16, 3.2 / 16, 1.13 / 16);
 const ITEM_ROT = new THREE.Euler(0, 105 * DEG, 20 * DEG);
@@ -641,39 +137,45 @@ export class Renderer {
   /** floor on the ambient light (Night Vision potion), 0 = off */
   minAmbient = 0;
 
-  // shared environment uniforms (sky function, fog, light colors)
+  // the shared light and air (gfx/Env) plus what only chunks and water use
   private env = {
-    uZenith: { value: new THREE.Color() } as U<THREE.Color>,
-    uHorizon: { value: new THREE.Color() } as U<THREE.Color>,
-    uSunDir: { value: new THREE.Vector3(1, 0, 0) } as U<THREE.Vector3>,
-    uGlow: { value: SUNSET_GLOW.clone() } as U<THREE.Color>,
-    uGlowAmt: { value: 0 } as U<number>,
-    uFlatCol: { value: new THREE.Color() } as U<THREE.Color>,
-    uFlat: { value: 0 } as U<number>,
-    uFogNear: { value: 66 } as U<number>,
-    uFogFar: { value: 120 } as U<number>,
-    uSkyLight: { value: new THREE.Color(1, 1, 1) } as U<THREE.Color>,
-    uTorchCol: { value: TORCH_LIGHT.clone() } as U<THREE.Color>,
-    uAmbient: { value: new THREE.Color(0.026, 0.026, 0.034) } as U<THREE.Color>,
+    ...ENV,
     uTime: { value: 0 } as U<number>,
-    uGlint: { value: 0 } as U<number>,
-    uTintMul: { value: new THREE.Color(1, 1, 1) } as U<THREE.Color>,
-    uFogVert: { value: 0.4 } as U<number>,
     uUnder: { value: 0 } as U<number>, // 1 while the eye is under water
-    uSoulCol: { value: SOUL_LIGHT.clone() } as U<THREE.Color>,
-    uNetherGlow: { value: new THREE.Vector4(0, 0, 0, 0) } as U<THREE.Vector4>,
     uHeat: { value: new THREE.Vector4(0, 32, 0, 0) } as U<THREE.Vector4>,
     // atlas rects (u0, v0, u1, v1) of the lava still / flowing tiles
     uLavaStill: { value: new THREE.Vector4() } as U<THREE.Vector4>,
     uLavaFlow: { value: new THREE.Vector4() } as U<THREE.Vector4>,
     uFancy: { value: 1 } as U<number>, // Graphics: Fancy (1) / Fast (0)
   };
+  /** The air of the place, eased along by gfx/Director. */
+  readonly air = {
+    haze: 0.34, mist: 0, mistY: 64, mistH: 9,
+    wet: 0, storm: 0, aurora: 0, rainbow: 0,
+    /** light where the eye is: sky and block light 0..1 */
+    eyeSky: 1, eyeBlock: 0,
+    /** 0 under the sky .. 1 deep in a cave */
+    cave: 0,
+    /** water above the eye (blocks), and how warm / murky the water is here */
+    depth: 3, warmWater: 0, murk: 0,
+  };
+  /** the graphics context came back empty: whoever warms the shaders does it again */
+  onRestored: (() => void) | null = null;
+  readonly sky: Sky;
+  readonly shadows: SunShadow;
+  /** roots of the moving things that throw shadows this frame (gfx/Director fills it) */
+  readonly creatures: THREE.Object3D[] = [];
+  private post: Post | null = null;
+  private postOn = false;
+  private shadowLevel: 0 | 1 | 2 = 0;
+  /** inertia, sway and landing dip of the hand */
+  readonly hand = new HandMotion();
   /** Nether air, steered per biome by NetherAtmosphere (main copies it in each frame). */
   readonly netherAir = {
     fog: NETHER_FOG.clone(),
-    ambient: new THREE.Color(0.1, 0.065, 0.05),
+    ambient: new THREE.Color(0.2, 0.12, 0.09),
     glow: new THREE.Color(1.0, 0.36, 0.1),
-    glowK: 0.5,
+    glowK: 0.8,
     heat: 1,
     near: 14,
     far: 80,
@@ -682,29 +184,7 @@ export class Renderer {
   private viewNear = 66;
   private viewFar = 120;
 
-  private skyDome: THREE.Mesh;
-  private sun: THREE.Mesh;
-  private sunHalo: THREE.Mesh;
-  private moon: THREE.Mesh;
-  private moonTex: THREE.CanvasTexture;
-  private moonCanvas: HTMLCanvasElement;
-  private moonPhase = -1;
-  private dayCount = 0;
-  private lastT = -1;
-  private stars: THREE.Points;
-  private starsMat: THREE.ShaderMaterial;
-  private clouds: THREE.Group;
-  /** cloud cell coverage (1 texel per cell, repeating), for water reflections */
-  private cloudMap: THREE.DataTexture | null = null;
-  private cloudTiles: { cx: number; cz: number; meshes: THREE.Mesh[] }[] = [];
-  private cloudMat: THREE.ShaderMaterial;
-  private static readonly CLOUD_CELL = 12;
-  private static readonly CLOUD_N = 64; // cells per repeat period
-  private static readonly CLOUD_Y = 172;
-  private static readonly CLOUD_TILE = 16; // cells per tile side
-  private static readonly CLOUD_FAR = 340;
   private fog: THREE.Fog;
-  private skyObjs: THREE.Object3D[];
 
   private hemi: THREE.HemisphereLight;
   private dir: THREE.DirectionalLight;
@@ -765,10 +245,13 @@ export class Renderer {
     // Fancy graphics on a desktop get MSAA (smooth block silhouettes); phones
     // and headless test browsers keep the cheaper aliased path. The renderer is
     // rebuilt per world, so a changed setting applies from the next world.
-    let fancy = true;
-    try { fancy = (JSON.parse(localStorage.getItem('voxelcraft.ui') ?? '{}') as { fancy?: boolean }).fancy !== false; } catch { /* default */ }
+    // (with Effects on, the smoothing happens in the effects' own target.)
     const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-    const msaa = fancy && !coarse && !navigator.webdriver;
+    let ui: { fancy?: boolean; post?: boolean; shadows?: number } = {};
+    try { ui = JSON.parse(localStorage.getItem('voxelcraft.ui') ?? '{}') ?? {}; } catch { /* default */ }
+    const fancy = ui.fancy !== false, post = ui.post ?? !coarse, shadows = ui.shadows ?? (coarse ? 0 : 2);
+    const msaa = fancy && !post && !coarse && !navigator.webdriver;
+    patchLambert();
     this.three = new THREE.WebGLRenderer({ antialias: msaa, powerPreference: 'high-performance' });
     this.three.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.three.setSize(window.innerWidth, window.innerHeight);
@@ -783,19 +266,17 @@ export class Renderer {
 
     // three's own fog only affects entity materials (mobs, drops); chunks,
     // clouds and the sky use the shared sky-color fog in their shaders
-    this.fog = new THREE.Fog(DAY_HORIZON.clone(), 66, 120);
+    this.fog = new THREE.Fog(0xb4d2f6, 66, 120);
     this.scene.fog = this.fog;
     this.scene.background = null;
 
-    this.solidMat = this.makeChunkMaterial({ alphaTest: 0.35, opacity: 1, transparent: false });
+    this.three.info.autoReset = false; // counted per frame, across all passes
+    this.solidMat = this.makeChunkMaterial();
     this.waterMat = this.makeWaterMaterial();
     this.waterMat.side = THREE.FrontSide;
     this.waterBackMat = this.waterMat.clone();
     this.waterBackMat.uniforms = this.waterMat.uniforms;
     this.waterBackMat.side = THREE.BackSide;
-    // passes from another viewpoint (shadow maps) see every chunk
-    const shadows = this.three.shadowMap, drawShadows = shadows.render.bind(shadows);
-    shadows.render = (...a) => { if (shadows.enabled) this.culler.showAll(); drawShadows(...a); };
 
     // entity lights (chunk lighting is baked; these affect Lambert mob materials)
     this.hemi = new THREE.HemisphereLight(0xbfd6ff, 0x6b5a45, 0.95);
@@ -821,95 +302,12 @@ export class Renderer {
     this.outline.renderOrder = 5;
     this.scene.add(this.outline);
 
-    // sky dome (drawn first, pinned to the far plane)
-    const e = this.env;
-    this.skyDome = new THREE.Mesh(
-      new THREE.SphereGeometry(10, 64, 48),
-      new THREE.ShaderMaterial({
-        uniforms: {
-          uZenith: e.uZenith, uHorizon: e.uHorizon, uSunDir: e.uSunDir, uGlow: e.uGlow,
-          uGlowAmt: e.uGlowAmt, uFlatCol: e.uFlatCol, uFlat: e.uFlat,
-        },
-        vertexShader: SKY_VERT, fragmentShader: SKY_FRAG,
-        side: THREE.BackSide, depthWrite: false, depthTest: false,
-      }),
-    );
-    this.skyDome.renderOrder = -10;
-    this.skyDome.frustumCulled = false;
-    this.scene.add(this.skyDome);
-
-    // sun (square core + soft additive halo) and moon (pixel art with phases)
-    this.sun = this.makeSkyQuad(this.makeSunTexture(), 46, THREE.AdditiveBlending);
-    this.sunHalo = this.makeSkyQuad(this.makeHaloTexture(), 190, THREE.AdditiveBlending);
-    this.sunHalo.renderOrder = -3;
-    this.moonCanvas = document.createElement('canvas');
-    this.moonCanvas.width = 16; this.moonCanvas.height = 16;
-    this.moonTex = new THREE.CanvasTexture(this.moonCanvas);
-    this.moonTex.magFilter = THREE.NearestFilter;
-    this.moonTex.minFilter = THREE.NearestFilter;
-    this.moonTex.colorSpace = THREE.SRGBColorSpace;
-    this.drawMoon(0);
-    this.moon = this.makeSkyQuad(this.moonTex, 34, THREE.NormalBlending);
-    this.scene.add(this.sunHalo, this.sun, this.moon);
-
-    // stars: tiny square points that twinkle and wheel with the sky
-    const starGeo = new THREE.BufferGeometry();
-    const starPos: number[] = [], starSize: number[] = [], starPhase: number[] = [];
-    const rng = (() => { let s = 12345; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; })();
-    for (let i = 0; i < 900; i++) {
-      const t = rng() * Math.PI * 2, p = Math.acos(rng() * 2 - 1);
-      const r = 450;
-      starPos.push(r * Math.sin(p) * Math.cos(t), r * Math.cos(p), r * Math.sin(p) * Math.sin(t));
-      const b = rng();
-      starSize.push(b > 0.93 ? 2.6 : b > 0.6 ? 1.7 : 1.15);
-      starPhase.push(rng());
-    }
-    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
-    starGeo.setAttribute('aSize', new THREE.Float32BufferAttribute(starSize, 1));
-    starGeo.setAttribute('aPhase', new THREE.Float32BufferAttribute(starPhase, 1));
-    this.starsMat = new THREE.ShaderMaterial({
-      uniforms: { uTime: e.uTime, uStarAlpha: { value: 0 }, uPixelRatio: { value: this.three.getPixelRatio() } },
-      vertexShader: STAR_VERT, fragmentShader: STAR_FRAG,
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    });
-    this.stars = new THREE.Points(starGeo, this.starsMat);
-    this.stars.renderOrder = -4;
-    this.stars.frustumCulled = false;
-    this.scene.add(this.stars);
-
-    // clouds: a blocky 12x12-cell layer with shaded sides. A depth-only pass
-    // first, then color with depthFunc LEQUAL, so only the nearest cloud
-    // surface blends over the sky (no see-through stacking of cloud faces).
-    this.cloudMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uCloudCol: { value: new THREE.Color(1, 1, 1) }, uCloudAlpha: { value: 0.8 }, uCloudFar: { value: Renderer.CLOUD_FAR },
-      },
-      vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG,
-      transparent: true, depthWrite: false, depthFunc: THREE.LessEqualDepth,
-    });
-    const depthMat = new THREE.ShaderMaterial({
-      vertexShader: CLOUD_VERT,
-      fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }',
-      transparent: true, colorWrite: false, depthWrite: true,
-    });
-    // the layer is split into tiles so only those near the camera (and in
-    // view) are drawn: at a grazing angle the far cloud faces stack up into a
-    // lot of overdraw for fragments the distance fade makes invisible anyway
-    this.clouds = new THREE.Group();
-    this.clouds.matrixAutoUpdate = false;
-    for (const t of this.buildCloudTiles()) {
-      const dm = new THREE.Mesh(t.geo, depthMat);
-      dm.renderOrder = 3;
-      const cm = new THREE.Mesh(t.geo, this.cloudMat);
-      cm.renderOrder = 4;
-      this.clouds.add(dm, cm);
-      this.cloudTiles.push({ cx: t.cx, cz: t.cz, meshes: [dm, cm] });
-    }
-    this.scene.add(this.clouds);
+    this.shadows = new SunShadow(this.three, atlas.texture);
+    this.sky = new Sky(this.scene, this.three.getPixelRatio());
     // water reflects the same cloud layer (same map, color and drift)
-    this.waterMat.uniforms.uCloudMap.value = this.cloudMap;
-    this.waterMat.uniforms.uCloudCol = this.cloudMat.uniforms.uCloudCol;
-    this.skyObjs = [this.clouds, this.stars, this.sun, this.sunHalo, this.moon];
+    this.waterMat.uniforms.uCloudMap.value = this.sky.cloudMap;
+    this.waterMat.uniforms.uCloudCol.value = this.sky.cloudCol;
+    this.waterMat.uniforms.uCloudInfo.value = this.sky.cloudInfo;
 
     // held-item overlay: soft sky fill + a key light from the upper left so the
     // extruded pixel edges read as 3D
@@ -917,14 +315,15 @@ export class Renderer {
     this.heldDir = new THREE.DirectionalLight(0xffffff, 1.4);
     this.heldDir.position.set(-0.6, 1, 0.8);
     this.overlayScene.add(this.heldLight, this.heldDir);
-    this.overlayScene.add(this.heldGroup);
+    this.hand.root.add(this.heldGroup);
+    this.overlayScene.add(this.hand.root);
     this.setHeldItem(0);
 
-    // compile both chunk programs and draw them once now (during the loading
-    // screen) instead of stalling a frame mid-flight the first time water
-    // scrolls into view: it must be this scene (three keys programs on its
-    // lights + fog), and a real draw lets the driver finish its pipeline
-    // setup for the blend state too (a 0.4 s hitch under SwiftShader).
+    // build the shaders this device will use now (during the loading screen)
+    // and draw both chunk programs once: a real draw lets the driver finish its
+    // pipeline setup instead of stalling the first frame with water in it
+    this.env.uFancy.value = fancy ? 1 : 0;
+    this.setEffects(shadows === 1 || shadows === 2 ? shadows : 0, post);
     {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute([-0.01, -0.01, -1, 0.01, -0.01, -1, 0, 0.01, -1], 3));
@@ -934,12 +333,12 @@ export class Renderer {
       const warm = [new THREE.Mesh(g, this.solidMat), new THREE.Mesh(g, this.waterBackMat), new THREE.Mesh(g, this.waterMat)];
       for (const m of warm) m.frustumCulled = false;
       this.scene.add(...warm);
-      this.three.compile(this.scene, this.camera);
-      this.three.render(this.scene, this.camera);
+      this.render('air');
       this.scene.remove(...warm);
       g.dispose();
     }
 
+    this.canvas.addEventListener('webglcontextrestored', () => { this.shadows.reset(); this.onRestored?.(); });
     window.addEventListener('resize', this.onResize);
   }
 
@@ -972,6 +371,43 @@ export class Renderer {
     this.env.uFancy.value = on ? 1 : 0;
   }
 
+  /** Sun shadows (0 off, 1 low, 2 high) and the effects chain. */
+  setEffects(shadows: 0 | 1 | 2, post: boolean): void {
+    if (post && !Post.supported(this.three)) post = false;
+    const first = !this.fxReady;
+    if (!first && shadows === this.shadowLevel && post === this.postOn) return;
+    this.fxReady = true;
+    this.shadowLevel = shadows;
+    this.postOn = post;
+    if (post) this.post ??= new Post(this.three); else this.post?.release();
+    if (this.shadows.setLevel(shadows)) for (const [key, list] of this.chunkMeshes) this.castChunk(key, list[0]?.material === this.solidMat ? list[0] : undefined);
+    const defs: Record<string, string> = {};
+    if (shadows) defs.SHADOWS = String(shadows);
+    if (post) defs.POST = '';
+    for (const m of [this.solidMat, this.waterMat]) { m.defines = { ...defs }; m.needsUpdate = true; }
+    setLitDefines(shadows, post);
+    this.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+      for (const x of Array.isArray(m) ? m : m ? [m] : []) if ((x as THREE.MeshLambertMaterial).isMeshLambertMaterial) x.needsUpdate = true;
+    });
+    this.sky.setQuality(post || shadows > 0, post);
+    ENV.uLightP.value.z = post ? 1.05 : 0.15;
+    if (post) this.post!.warm();
+  }
+  private fxReady = false;
+
+  /** Compile everything in the scene, plus `extra` (one of each kind of thing
+   *  that can turn up later), so nothing has to be built mid-game. */
+  warm(extra: THREE.Object3D[]): void {
+    this.shadows.warm(extra);
+    this.scene.add(...extra);
+    this.three.setRenderTarget(this.postOn ? this.post!.begin() : null);
+    this.three.compile(this.scene, this.camera);
+    this.three.compile(this.overlayScene, this.overlayCamera);
+    this.three.setRenderTarget(null);
+    this.scene.remove(...extra);
+  }
+
   /** The current render scale (0.5..1) for the debug overlay. */
   renderScale(): number { return this.scale; }
 
@@ -979,6 +415,7 @@ export class Renderer {
     this.scale = s;
     this.three.setPixelRatio(Math.min(window.devicePixelRatio, 2) * s);
     this.three.setSize(window.innerWidth, window.innerHeight);
+    this.sky.setPixelRatio(this.three.getPixelRatio());
   }
 
   /** Feed the frame time (s) while in game; steers the auto scale. */
@@ -1017,21 +454,16 @@ export class Renderer {
     this.three.setSize(window.innerWidth, window.innerHeight);
   };
 
-  private makeChunkMaterial(opts: { alphaTest: number; opacity: number; transparent: boolean; wave?: boolean }): THREE.ShaderMaterial {
-    const e = this.env;
+  private makeChunkMaterial(): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
       uniforms: {
-        ...e,
+        ...this.env,
         map: { value: this.atlas.texture },
-        uOpacity: { value: opts.opacity },
-        uAlphaTest: { value: opts.alphaTest },
+        uAlphaTest: { value: 0.35 },
         uFade: { value: 1 },
       },
-      defines: opts.wave ? { WATER_WAVE: '' } : {},
       vertexShader: CHUNK_VERT,
       fragmentShader: CHUNK_FRAG,
-      transparent: opts.transparent,
-      side: opts.transparent ? THREE.DoubleSide : THREE.FrontSide,
     });
   }
 
@@ -1081,178 +513,11 @@ export class Renderer {
     u.uWaterLum.value = Math.max(0.01, sum / (w * h));
   }
 
-  private makeSkyQuad(tex: THREE.Texture, size: number, blending: THREE.Blending): THREE.Mesh {
-    const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(size, size),
-      new THREE.MeshBasicMaterial({ map: tex, fog: false, depthWrite: false, transparent: true, blending }),
-    );
-    m.renderOrder = -2;
-    m.frustumCulled = false;
-    return m;
-  }
-
-  /** Minecraft-style square sun: a hot white core inside a yellow rim. */
-  private makeSunTexture(): THREE.CanvasTexture {
-    const c = document.createElement('canvas');
-    c.width = 16; c.height = 16;
-    const ctx = c.getContext('2d')!;
-    ctx.fillStyle = '#fff3a0'; ctx.fillRect(1, 1, 14, 14);
-    ctx.fillStyle = '#fffbd8'; ctx.fillRect(3, 3, 10, 10);
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(5, 5, 6, 6);
-    const tex = new THREE.CanvasTexture(c);
-    tex.magFilter = THREE.NearestFilter;
-    tex.minFilter = THREE.NearestFilter;
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-  }
-
-  /** Soft radial glow around the sun (additive). */
-  private makeHaloTexture(): THREE.CanvasTexture {
-    const c = document.createElement('canvas');
-    c.width = 64; c.height = 64;
-    const ctx = c.getContext('2d')!;
-    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-    g.addColorStop(0, 'rgba(255,240,200,0.55)');
-    g.addColorStop(0.25, 'rgba(255,220,150,0.22)');
-    g.addColorStop(0.6, 'rgba(255,200,120,0.06)');
-    g.addColorStop(1, 'rgba(255,190,110,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 64, 64);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-  }
-
-  /** Pixel moon with craters; `phase` 0..7 (0 = full, 4 = new) shades the lit part. */
-  private drawMoon(phase: number): void {
-    const ctx = this.moonCanvas.getContext('2d')!;
-    ctx.clearRect(0, 0, 16, 16);
-    // rounded pixel disc
-    const lit = '#e9edf5', rim = '#c9cfdb', crater = '#b3bac9', dark = '#2a2e3a';
-    for (let y = 0; y < 16; y++) {
-      for (let x = 0; x < 16; x++) {
-        const dx = x - 7.5, dy = y - 7.5;
-        const r = Math.sqrt(dx * dx + dy * dy);
-        if (r > 7.2) continue;
-        ctx.fillStyle = r > 6.2 ? rim : lit;
-        ctx.fillRect(x, y, 1, 1);
-      }
-    }
-    ctx.fillStyle = crater;
-    for (const [x, y, w, h] of [[4, 4, 3, 2], [9, 3, 2, 2], [10, 8, 3, 3], [5, 9, 2, 2], [7, 12, 2, 1], [3, 7, 1, 1]]) {
-      ctx.fillRect(x, y, w, h);
-    }
-    // phase: darken a sliding portion of the disc (waxing/waning terminator)
-    if (phase !== 0) {
-      const k = phase <= 4 ? phase / 4 : (8 - phase) / 4; // 0 full .. 1 new
-      const fromLeft = phase < 4;
-      for (let y = 0; y < 16; y++) {
-        for (let x = 0; x < 16; x++) {
-          const dx = x - 7.5, dy = y - 7.5;
-          if (dx * dx + dy * dy > 7.2 * 7.2) continue;
-          const half = Math.sqrt(Math.max(0, 7.2 * 7.2 - dy * dy));
-          const u = (dx + half) / (2 * half || 1); // 0..1 across this row
-          const shadowed = fromLeft ? u < k : 1 - u < k;
-          if (shadowed) { ctx.fillStyle = dark; ctx.fillRect(x, y, 1, 1); }
-        }
-      }
-    }
-    this.moonTex.needsUpdate = true;
-  }
-
-  /** Tileable blocky cloud map (value noise on a torus) meshed as merged runs,
-   *  cut into square tiles (local coords relative to the layer origin). */
-  private buildCloudTiles(): { geo: THREE.BufferGeometry; cx: number; cz: number }[] {
-    const N = Renderer.CLOUD_N, S = Renderer.CLOUD_CELL, H = 4;
-    let seed = 20231;
-    const rnd = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-    const lattice = (f: number): Float32Array => { const a = new Float32Array(f * f); for (let i = 0; i < a.length; i++) a[i] = rnd(); return a; };
-    const oct = [[8, 0.6], [16, 0.3], [32, 0.14]] as const;
-    const lats = oct.map(([f]) => lattice(f));
-    const val = (x: number, z: number): number => {
-      let v = 0;
-      oct.forEach(([f, amp], k) => {
-        const gx = (x / N) * f, gz = (z / N) * f;
-        const x0 = Math.floor(gx), z0 = Math.floor(gz);
-        const tx = gx - x0, tz = gz - z0;
-        const sx = tx * tx * (3 - 2 * tx), sz = tz * tz * (3 - 2 * tz);
-        const L = lats[k];
-        const at = (i: number, j: number): number => L[((j % f + f) % f) * f + ((i % f + f) % f)];
-        const a = at(x0, z0) + (at(x0 + 1, z0) - at(x0, z0)) * sx;
-        const b = at(x0, z0 + 1) + (at(x0 + 1, z0 + 1) - at(x0, z0 + 1)) * sx;
-        v += (a + (b - a) * sz) * amp;
-      });
-      return v;
-    };
-    const cell = new Uint8Array(N * N);
-    for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) cell[z * N + x] = val(x, z) > 0.58 ? 1 : 0;
-    this.cloudMap = cloudMapTexture(cell, N);
-    const filled = (x: number, z: number): boolean => cell[((z % N + N) % N) * N + ((x % N + N) % N)] === 1;
-
-    // mesh a 2x2 repeat so the layer always covers +-N/2 cells around the camera
-    const M = N * 2, T = Renderer.CLOUD_TILE;
-    const tiles: { geo: THREE.BufferGeometry; cx: number; cz: number }[] = [];
-    for (let tz = 0; tz < M; tz += T) {
-      for (let tx = 0; tx < M; tx += T) {
-        const pos: number[] = [], shade: number[] = [], idx: number[] = [];
-        const quad = (a: number[], b: number[], c: number[], d: number[], sh: number): void => {
-          const base = pos.length / 3;
-          pos.push(...a, ...b, ...c, ...d);
-          shade.push(sh, sh, sh, sh);
-          idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-        };
-        const x1t = tx + T, z1t = tz + T;
-        for (let z = tz; z < z1t; z++) {
-          // top/bottom faces as merged runs along x
-          for (let x = tx; x < x1t;) {
-            if (!filled(x, z)) { x++; continue; }
-            let x1 = x; while (x1 < x1t && filled(x1, z)) x1++;
-            const X0 = x * S, X1 = x1 * S, Z0 = z * S, Z1 = (z + 1) * S;
-            quad([X0, H, Z1], [X1, H, Z1], [X1, H, Z0], [X0, H, Z0], 1.0);      // top (+y)
-            quad([X0, 0, Z0], [X1, 0, Z0], [X1, 0, Z1], [X0, 0, Z1], 0.7);      // bottom (-y)
-            x = x1;
-          }
-          // +z / -z walls as merged runs along x
-          for (const dz of [1, -1]) {
-            for (let x = tx; x < x1t;) {
-              if (!filled(x, z) || filled(x, z + dz)) { x++; continue; }
-              let x1 = x; while (x1 < x1t && filled(x1, z) && !filled(x1, z + dz)) x1++;
-              const X0 = x * S, X1 = x1 * S, Zf = (dz > 0 ? z + 1 : z) * S;
-              if (dz > 0) quad([X0, 0, Zf], [X1, 0, Zf], [X1, H, Zf], [X0, H, Zf], 0.86);
-              else quad([X1, 0, Zf], [X0, 0, Zf], [X0, H, Zf], [X1, H, Zf], 0.86);
-              x = x1;
-            }
-          }
-        }
-        for (let x = tx; x < x1t; x++) {
-          for (const dx of [1, -1]) {
-            for (let z = tz; z < z1t;) {
-              if (!filled(x, z) || filled(x + dx, z)) { z++; continue; }
-              let z1 = z; while (z1 < z1t && filled(x, z1) && !filled(x + dx, z1)) z1++;
-              const Z0 = z * S, Z1 = z1 * S, Xf = (dx > 0 ? x + 1 : x) * S;
-              if (dx > 0) quad([Xf, 0, Z1], [Xf, 0, Z0], [Xf, H, Z0], [Xf, H, Z1], 0.78);
-              else quad([Xf, 0, Z0], [Xf, 0, Z1], [Xf, H, Z1], [Xf, H, Z0], 0.78);
-              z = z1;
-            }
-          }
-        }
-        if (!pos.length) continue;
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        g.setAttribute('shade', new THREE.Float32BufferAttribute(shade, 1));
-        g.setIndex(idx);
-        g.computeBoundingSphere();
-        tiles.push({ geo: g, cx: (tx + T / 2) * S, cz: (tz + T / 2) * S });
-      }
-    }
-    return tiles;
-  }
-
   setViewDistance(chunks: number): void {
     const d = chunks * 16;
     // a wide near..far band so terrain dissolves into the sky gradually; far
     // stays inside the meshed radius so the frontier is always fully fogged
-    this.viewNear = Math.max(20, d * 0.6);
+    this.viewNear = Math.max(20, d * 0.64);
     this.viewFar = Math.max(40, d - 14);
   }
 
@@ -1267,6 +532,7 @@ export class Renderer {
     this.removeMeshes(key);
     const list: THREE.Mesh[] = [];
     if (geo.solid) list.push(this.makeChunkMesh(geo.solid, this.solidMat, cx, cz, isNew));
+    this.castChunk(key, geo.solid ? list[0] : undefined);
     if (geo.water) {
       for (const mat of [this.waterBackMat, this.waterMat]) {
         const m = this.makeChunkMesh(geo.water, mat, cx, cz, isNew);
@@ -1281,6 +547,11 @@ export class Renderer {
     this.chunkMeshes.set(key, list);
     const from = list[0]?.userData.fadeStart as number | undefined;
     this.culler.set(key, cx, cz, list, geo.graph ?? null, list[0] && this.fading.has(list[0]) ? from! + Renderer.FADE_TIME * 1000 : 0);
+  }
+
+  /** Let a chunk throw shadows (no-op while they are off). */
+  private castChunk(key: string, m: THREE.Mesh | undefined): void {
+    if (this.shadowLevel && m) this.shadows.setChunk(key, m.position.x / 16, m.position.z / 16, m.geometry);
   }
 
   private makeChunkMesh(geo: THREE.BufferGeometry, mat: THREE.ShaderMaterial, cx: number, cz: number, fade: boolean): THREE.Mesh {
@@ -1319,6 +590,7 @@ export class Renderer {
   private removeMeshes(key: string): void {
     const list = this.chunkMeshes.get(key);
     if (!list) return;
+    this.shadows.dropChunk(key);
     for (const m of list) { this.fading.delete(m); this.scene.remove(m); m.geometry.dispose(); }
     this.chunkMeshes.delete(key);
   }
@@ -1370,172 +642,146 @@ export class Renderer {
    */
   updateEnvironment(t: number, camX: number, camZ: number, elapsed: number,
     weatherDark = 0, flash = 0, isNether = false): number {
-    const e = this.env;
+    const e = this.env, air = this.air, cam = this.camera.position;
+    void camX; void camZ;
     this.refreshWaterTiles();
-    const ang = t * Math.PI * 2;
-    const sunY = Math.sin(ang);
-    const sunX = Math.cos(ang);
-    let light = Math.max(0.16, Math.min(1, sunY * 2.4 + 0.42));
-    // precipitation dims the world
-    light = Math.max(0.1, light * (1 - weatherDark * 0.6));
-    this.daylight = light;
     e.uTime.value = elapsed;
-    this.skyDome.position.copy(this.camera.position);
-
-    // moon phase advances once per in-game day
-    if (this.lastT >= 0 && t < this.lastT - 0.5) this.dayCount++;
-    this.lastT = t;
-    const phase = this.dayCount % 8;
-    if (phase !== this.moonPhase) { this.moonPhase = phase; this.drawMoon(phase); }
-
     // torch light: warm with a subtle flicker
-    const flick = 0.96 + 0.025 * Math.sin(elapsed * 9.3) + 0.015 * Math.sin(elapsed * 23.1 + 1.3);
+    const flick = 0.98 + 0.02 * Math.sin(elapsed * 9.3) + 0.012 * Math.sin(elapsed * 23.1 + 1.3);
     e.uTorchCol.value.copy(TORCH_LIGHT).multiplyScalar(flick);
     e.uSoulCol.value.copy(SOUL_LIGHT).multiplyScalar(0.97 + 0.03 * Math.sin(elapsed * 5.1 + 0.7));
 
     if (isNether) {
-      // biome-tinted haze (NetherAtmosphere blends netherAir between biomes)
-      const na = this.netherAir;
-      e.uFlat.value = 1;
+      // biome-tinted haze (NetherAtmosphere blends netherAir between biomes):
+      // hot glow low over the lava sea, dark smoke under the roof
+      const na = this.netherAir, pulse = 0.94 + 0.04 * Math.sin(elapsed * 0.7) + 0.02 * Math.sin(elapsed * 2.3 + 1.1);
+      e.uSkyP.value.set(0, 1, 0, 0);
       e.uFlatCol.value.copy(na.fog);
-      e.uZenith.value.copy(na.fog);
-      e.uHorizon.value.copy(na.fog);
-      e.uGlowAmt.value = 0;
-      e.uGlint.value = 0;
+      const g = na.glowK * pulse;
+      e.uFlatLow.value.copy(na.fog).multiplyScalar(1.25);
+      e.uFlatLow.value.r += na.glow.r * g * 0.34; e.uFlatLow.value.g += na.glow.g * g * 0.3; e.uFlatLow.value.b += na.glow.b * g * 0.26;
+      e.uFlatTop.value.copy(na.fog).multiplyScalar(0.42);
       this.viewNearOverride = Math.min(na.near, this.viewNear); this.viewFarOverride = Math.min(na.far, this.viewFar);
-      e.uSkyLight.value.setRGB(0.2, 0.2, 0.2);
-      e.uAmbient.value.copy(na.ambient);
+      e.uKeyCol.value.setRGB(0, 0, 0);
+      e.uSkyLight.value.copy(na.ambient).multiplyScalar(1.4);
+      e.uFillHigh.value.copy(na.ambient);
+      e.uFillLow.value.copy(na.ambient);
+      e.uAmbient.value.copy(na.ambient).multiplyScalar(0.6);
+      e.uLightP.value.x = 0; e.uLightP.value.y = 0;
       // the lava sea glows up the cavern and shimmers the air above it
-      const pulse = 0.92 + 0.05 * Math.sin(elapsed * 0.7) + 0.03 * Math.sin(elapsed * 2.3 + 1.1);
-      e.uNetherGlow.value.set(na.glow.r, na.glow.g, na.glow.b, na.glowK * pulse);
+      e.uNetherGlow.value.set(na.glow.r, na.glow.g, na.glow.b, g);
       e.uHeat.value.set(na.heat, na.lavaY, 0, 0);
+      e.uMist.value.x = 0; e.uMist.value.w = 0;
+      e.uFogP.value.w = 0.5;
       this.fog.color.copy(na.fog);
-      this.hemi.intensity = 0.45;
-      this.dir.intensity = 0.15;
-      this.setHeldLightLevel(0.55);
-
-      this.sun.visible = false;
-      this.sunHalo.visible = false;
-      this.moon.visible = false;
-      this.stars.visible = false;
-      this.clouds.visible = false;
-      (this.waterMat.uniforms.uCloudInfo.value as THREE.Vector3).z = 0;
+      this.hemi.intensity = 0.7;
+      this.dir.intensity = 0.2;
+      this.lightHand(this.tmpC.copy(na.ambient).multiplyScalar(1.5));
+      this.sky.hideAll();
+      this.sky.dome.position.copy(cam);
+      this.setGrade(0, 0, true);
+      this.daylight = 0.2;
       return 0.2;
     }
     this.viewNearOverride = -1; this.viewFarOverride = -1;
-    e.uFlat.value = 0;
     e.uNetherGlow.value.w = 0;
     e.uHeat.value.x = 0;
-    this.clouds.visible = true;
+    this.sky.update({ t, elapsed, weatherDark, flash, storm: air.storm, haze: air.haze, aurora: air.aurora, rainbow: air.rainbow }, cam);
+    e.uLightP.value.y = air.wet;
 
-    // --- sky colors -----------------------------------------------------------
-    const dayK = smooth(-0.22, 0.28, sunY);           // 0 night .. 1 day
-    const duskK = Math.pow(Math.max(0, 1 - Math.abs(sunY) / 0.42), 1.4); // sunrise/sunset
-    const clear = 1 - Math.min(1, weatherDark * 1.6);
-    const zen = e.uZenith.value, hor = e.uHorizon.value;
-    zen.copy(NIGHT_ZENITH).lerp(DAY_ZENITH, dayK);
-    hor.copy(NIGHT_HORIZON).lerp(DAY_HORIZON, dayK);
-    hor.lerp(DUSK_HAZE, duskK * 0.3 * clear * (0.4 + 0.6 * dayK));
-    if (weatherDark > 0) {
-      const w = Math.min(1, weatherDark * 1.7);
-      const lvl = 0.25 + 0.75 * dayK;
-      zen.lerp(this.tmpC.copy(RAIN_ZENITH).multiplyScalar(lvl), w * 0.85);
-      hor.lerp(this.tmpC.copy(RAIN_HORIZON).multiplyScalar(lvl), w * 0.85);
-    }
-    if (flash > 0) { zen.lerp(FLASH_WHITE, flash); hor.lerp(FLASH_WHITE, flash); }
-    e.uSunDir.value.set(sunX, sunY, 0);
-    e.uGlowAmt.value = duskK * clear * (sunY > -0.3 ? 1 : 0);
-    e.uGlow.value.copy(SUNSET_GLOW);
-    e.uGlint.value = dayK * clear;
+    // light level other systems go by (mob spawning, sprites), as it always was
+    const sunY = Math.sin(t * Math.PI * 2);
+    let light = Math.max(0.16, Math.min(1, sunY * 2.4 + 0.42));
+    light = Math.max(0.1, light * (1 - weatherDark * 0.6)); // precipitation dims the world
+    this.daylight = light;
 
-    // --- light colors ---------------------------------------------------------
-    const sl = e.uSkyLight.value;
-    sl.copy(SKY_NIGHT_LIGHT).lerp(SKY_DAY_LIGHT, dayK);
-    sl.lerp(this.tmpC.copy(SKY_DUSK_LIGHT).multiplyScalar(0.25 + 0.75 * dayK), duskK * 0.55 * clear);
-    sl.multiplyScalar(1 - weatherDark * 0.55);
-    if (flash > 0) sl.lerp(FLASH_WHITE, flash * 0.6);
-    e.uAmbient.value.setRGB(0.026, 0.026, 0.034);
+    // haze thickens in rain; mist lies in the low ground and pales the horizon
+    e.uFogP.value.w = Math.min(0.85, air.haze + weatherDark * 0.9);
+    const cave = air.cave;
+    e.uMist.value.set(air.mist * (1 - cave), air.mistY, air.mistH, cave);
+    e.uMistCol.value.copy(e.uHorizon.value).lerp(this.tmpC.copy(e.uFillHigh.value).multiplyScalar(1.45), 0.35);
+    // without cast shadows the shaded sides have to carry the shape by themselves
+    if (!this.shadowLevel) { e.uFillHigh.value.multiplyScalar(0.84); e.uFillLow.value.multiplyScalar(0.74); }
+    e.uSkyP.value.z = Math.min(0.9, air.mist * 0.55);
     this.hemi.intensity = 0.25 + light * 0.75;
     this.dir.intensity = 0.1 + light * 0.5;
-    this.setHeldLightLevel(0.3 + light * 0.7);
+    this.lightHand(e.uFillHigh.value);
 
-    // entity fog (three's Fog): the sky color along the current view heading
+    // fog for THREE's own unlit materials: the sky along the current heading
     this.camera.getWorldDirection(this.tmpV);
     this.tmpV.y = 0;
     if (this.tmpV.lengthSq() < 1e-6) this.tmpV.set(1, 0, 0);
     this.tmpV.normalize();
-    this.skyColorCPU(this.tmpV, this.fog.color);
-
-    // sun and moon ride a great circle around the camera
-    const R = 400;
-    const cp = this.camera.position;
-    this.sun.position.set(cp.x + sunX * R, cp.y + sunY * R, cp.z);
-    this.sun.lookAt(cp);
-    this.sunHalo.position.copy(this.sun.position);
-    this.sunHalo.quaternion.copy(this.sun.quaternion);
-    this.moon.position.set(cp.x - sunX * R, cp.y - sunY * R, cp.z);
-    this.moon.lookAt(cp);
-    const skyVis = weatherDark < 0.6;
-    this.sun.visible = sunY > -0.2 && skyVis;
-    this.sunHalo.visible = this.sun.visible;
-    this.moon.visible = sunY < 0.2 && skyVis;
-    // the sun warms and swells toward the horizon
-    const sm = this.sun.material as THREE.MeshBasicMaterial;
-    sm.color.setRGB(1, 0.85 + 0.15 * (1 - duskK), 0.7 + 0.3 * (1 - duskK)).multiplyScalar(clear * 0.8 + 0.2);
-    (this.sunHalo.material as THREE.MeshBasicMaterial).color.setRGB(1, 0.8 + 0.2 * (1 - duskK), 0.6 + 0.4 * (1 - duskK))
-      .multiplyScalar((0.7 + duskK * 0.8) * clear);
-    this.sunHalo.scale.setScalar(1 + duskK * 0.6);
-    (this.moon.material as THREE.MeshBasicMaterial).opacity = clear * (1 - dayK * 0.7);
-
-    // stars fade in at dusk, twinkle, and wheel with the sun
-    this.stars.visible = true;
-    this.starsMat.uniforms.uStarAlpha.value = Math.max(0, 1 - dayK * 1.6) * clear;
-    this.stars.position.copy(cp);
-    this.stars.rotation.set(0, 0, ang);
-
-    // clouds: world-anchored, drifting, tinted by the day cycle
-    const S = Renderer.CLOUD_CELL, P = Renderer.CLOUD_N * S;
-    const drift = (elapsed * 1.1) % P;
-    const ox = Math.floor((camX - drift - P / 2) / P) * P + drift;
-    const oz = Math.floor((camZ - P / 2) / P) * P;
-    this.clouds.position.set(ox, Renderer.CLOUD_Y, oz);
-    this.clouds.updateMatrix();
-    const reach = Renderer.CLOUD_FAR + Renderer.CLOUD_TILE * S * 0.72;
-    for (const t of this.cloudTiles) {
-      const vis = Math.hypot(ox + t.cx - camX, oz + t.cz - camZ) < reach;
-      t.meshes[0].visible = vis; t.meshes[1].visible = vis;
-    }
-    const cu = this.cloudMat.uniforms;
-    const cc = cu.uCloudCol.value as THREE.Color;
-    cc.copy(CLOUD_NIGHT).lerp(CLOUD_DAY, dayK);
-    cc.lerp(this.tmpC.copy(CLOUD_DUSK).multiplyScalar(0.3 + 0.7 * dayK), duskK * 0.6 * clear);
-    if (weatherDark > 0) cc.lerp(this.tmpC.copy(CLOUD_RAIN).multiplyScalar(0.2 + 0.8 * dayK), Math.min(1, weatherDark * 1.8));
-    if (flash > 0) cc.lerp(FLASH_WHITE, flash);
-    cu.uCloudAlpha.value = 0.8 + weatherDark * 0.35;
-    (this.waterMat.uniforms.uCloudInfo.value as THREE.Vector3).set(ox, oz, Math.min(1, cu.uCloudAlpha.value) * 0.85);
+    this.skyColorCPU(this.tmpV, this.fog.color).lerp(CAVE_FOG, cave);
+    this.setGrade(this.sky.dayK, weatherDark, false);
     return light;
   }
 
   private viewNearOverride = -1;
   private viewFarOverride = -1;
 
+  /** Colour grading, glow and light shafts for the hour. */
+  private setGrade(dayK: number, dark: number, nether: boolean): void {
+    if (!this.postOn) return;
+    const g = this.post!.grade, sun = ENV.uSunDir.value;
+    if (nether) {
+      g.exposure = 1.08; g.saturation = 0.93; g.contrast = 0.12; g.vignette = 0.26; g.bloom = 0.6;
+      g.tint.setRGB(1, 1, 1); g.shadow.setRGB(0.004, 0.0015, 0.002); g.rays.setRGB(0, 0, 0);
+      return;
+    }
+    const night = 1 - dayK, dusk = Math.max(0, 1 - Math.abs(sun.y) / 0.34);
+    g.exposure = 1 + 0.16 * night;
+    g.saturation = 0.99 - 0.1 * night - dark * 0.2;
+    g.contrast = 0.14 - 0.06 * night;
+    g.vignette = 0.11 + 0.11 * night;
+    g.bloom = 0.42 + 0.14 * night + 0.08 * dusk;
+    g.tint.setRGB(1 + 0.05 * dusk - 0.03 * night, 1, 1 - 0.04 * dusk + 0.05 * night);
+    g.shadow.setRGB(0.0008 + 0.001 * dusk, 0.0012, 0.0024 + 0.002 * night);
+    // shafts only from a sun in view, and mostly when it stands low
+    const clear = Math.max(0, 1 - dark * 3.4), s = this.post!.sun;
+    this.tmpV.copy(sun).multiplyScalar(100).add(this.camera.position);
+    this.camera.updateMatrixWorld();
+    this.camera.matrixWorldInverse.copy(this.camera.matrixWorld).invert();
+    this.tmpV.applyMatrix4(this.camera.matrixWorldInverse);
+    const front = -this.tmpV.z / 100;
+    this.tmpV.applyMatrix4(this.camera.projectionMatrix);
+    s.set(this.tmpV.x * 0.5 + 0.5, this.tmpV.y * 0.5 + 0.5, front > 0.15 ? 1 : 0);
+    const off = Math.max(Math.abs(s.x - 0.5), Math.abs(s.y - 0.5));
+    const k = clear * Math.max(0, 1 - Math.max(0, off - 0.5) * 2.2) * Math.min(1, Math.max(0, sun.y + 0.06) * 12) * (0.12 + 0.34 * dusk) * Math.min(1, (front - 0.15) * 3);
+    g.rays.copy(ENV.uGlow.value).lerp(this.tmpC.setRGB(1, 1, 1), 0.35).multiplyScalar(Math.max(0, k));
+  }
+
   /** CPU mirror of the GLSL skyColor(), for three's entity fog. */
   private skyColorCPU(d: THREE.Vector3, out: THREE.Color): THREE.Color {
-    const e = this.env;
-    const up = Math.max(0, Math.min(1, d.y));
-    out.copy(e.uHorizon.value).lerp(e.uZenith.value, 1 - Math.pow(1 - up, 3));
-    const s = Math.max(0, d.dot(e.uSunDir.value));
-    const low = 1 - smooth(-0.1, 0.42, d.y);
-    const glow = e.uGlowAmt.value * (Math.pow(s, 6) * 0.85 + s * s * 0.16) * low;
-    out.lerp(e.uGlow.value, Math.max(0, Math.min(0.92, glow)));
-    if (e.uFlat.value > 0) out.lerp(e.uFlatCol.value, e.uFlat.value);
+    const e = this.env, p = e.uSkyP.value;
+    const q = 1 - Math.max(0, Math.min(1, d.y));
+    out.copy(e.uHorizon.value).lerp(e.uZenith.value, 1 - q * q * q);
+    const sd = d.dot(e.uSunDir.value), s2 = Math.max(0, sd) ** 2;
+    out.lerp(e.uGlow2.value, p.w * (1 - smooth(-0.05, 0.6, d.y)) * (0.3 + 0.35 * (sd + 1) * (sd + 1) * 0.5));
+    out.lerp(e.uGlow.value, Math.min(0.92, p.x * (s2 * s2 * s2 * 0.85 + s2 * 0.14) * (1 - smooth(-0.1, 0.45, d.y))));
+    out.lerp(e.uMistCol.value, p.z * (1 - smooth(0, 0.32, d.y)));
+    if (p.y > 0) out.lerp(e.uFlatCol.value, p.y);
     return out;
   }
 
-  private setHeldLightLevel(k: number): void {
-    this.heldLight.intensity = 1.5 * k;
-    this.heldDir.intensity = 1.3 * k;
+  /** Light the hand like the place it is in: sky fill, sun or moon from its
+   *  real direction, block light, and enough to see it by in the dark. */
+  private lightHand(fill: THREE.Color): void {
+    const e = this.env, a = this.air;
+    const sky = a.eyeSky, open = smooth(0.35, 0.9, sky), b = a.eyeBlock * (1 - 0.6 * sky * e.uLightP.value.x);
+    const t = e.uTorchCol.value, k = e.uKeyCol.value, n = e.uNetherGlow.value, low = 0.075;
+    const s = n.w > 0 ? 1 : sky;
+    this.heldLight.color.setRGB(fill.r * s + t.r * b + n.x * n.w * 0.2 + low, fill.g * s + t.g * b + n.y * n.w * 0.2 + low, fill.b * s + t.b * b + n.z * n.w * 0.2 + low * 1.1);
+    this.heldLight.groundColor.copy(this.heldLight.color).multiplyScalar(0.55);
+    this.heldLight.intensity = Math.PI * 0.95;
+    // half the light keeps coming from the upper left, so the item always models well
+    this.heldDir.color.setRGB(k.r * open + t.r * b * 0.5 + low, k.g * open + t.g * b * 0.5 + low, k.b * open + t.b * b * 0.5 + low);
+    this.heldDir.intensity = Math.PI * 0.72;
+    this.camera.getWorldQuaternion(this.tmpQ).invert();
+    this.tmpV.copy(e.uKeyDir.value).applyQuaternion(this.tmpQ).multiplyScalar(0.7 * open).add(HAND_KEY);
+    this.heldDir.position.copy(this.tmpV);
   }
+  private tmpQ = new THREE.Quaternion();
 
   // --- held item / arm ------------------------------------------------------
 
@@ -1673,8 +919,12 @@ export class Renderer {
   }
 
   triggerSwing(): void {
+    if (this.swingT > 0.6) this.hand.kick();
     this.swingT = 0;
   }
+
+  /** Seconds since the hand last started a swing. */
+  swingAge(): number { return this.swingT >= 1 ? 9 : this.swingT * SWING_TIME; }
 
   /** Hide the first-person hand rig (used while lying in a bed). */
   setHeldVisible(v: boolean): void {
@@ -1697,7 +947,8 @@ export class Renderer {
 
   /** Update held-item animation; `moving` drives view bob. */
   updateHeld(dt: number, moving: boolean): void {
-    if (this.swingT < 1) this.swingT = Math.min(1, this.swingT + dt / 0.28);
+    this.hand.update(dt, this.camera);
+    if (this.swingT < 1) this.swingT = Math.min(1, this.swingT + dt / SWING_TIME);
     if (this.raiseT < 1) this.raiseT = Math.min(1, this.raiseT + dt / 0.16);
     this.bobT += dt * (moving ? 7 : 2);
     const s = this.swingT;
@@ -1976,49 +1227,66 @@ export class Renderer {
     const m = medium === true ? 'water' : medium === false ? 'air' : medium;
     let near = this.viewNearOverride >= 0 ? this.viewNearOverride : this.viewNear;
     let far = this.viewFarOverride >= 0 ? this.viewFarOverride : this.viewFar;
-    const savedFlat = e.uFlat.value;
-    const savedFlatCol = this.tmpC2.copy(e.uFlatCol.value);
+    const flat = e.uSkyP.value.y, haze = e.uFogP.value.w, mist = e.uMist.value.x, cave = e.uMist.value.w;
+    const mid = this.tmpC2.copy(e.uFlatCol.value), top = this.tmpC3.copy(e.uFlatTop.value), low = this.tmpC4.copy(e.uFlatLow.value);
     if (m === 'water') {
-      e.uFlat.value = 1;
-      e.uFlatCol.value.copy(WATER_FOG).multiplyScalar(0.12 + this.daylight * 0.88);
-      e.uTintMul.value.setRGB(0.55, 0.8, 1.0);
+      // blue-green light from above, deep blue below; darker the deeper you are
+      const a = this.air, s = e.uSkyLight.value, l = Math.min(1, (s.r + s.g + s.b) / 2.6) * Math.exp(-Math.min(a.depth, 30) * 0.045) + 0.02;
+      e.uSkyP.value.y = 1;
+      e.uFlatCol.value.setRGB(0.012, 0.13, 0.27).lerp(WARM_SEA, a.warmWater * 0.6).lerp(MURKY_SEA, a.murk).multiplyScalar(l);
+      e.uFlatTop.value.setRGB(0.06, 0.36, 0.5).lerp(WARM_SEA, a.warmWater * 0.5).lerp(MURKY_SEA, a.murk * 0.8).multiplyScalar(l * 1.15);
+      e.uFlatLow.value.setRGB(0.003, 0.035, 0.11).lerp(MURKY_SEA, a.murk * 0.7).multiplyScalar(l);
+      e.uTintMul.value.setRGB(0.55, 0.85, 1.0).lerp(this.tmpC.setRGB(0.8, 0.9, 0.7), a.murk);
       e.uUnder.value = 1;
-      near = 0; far = 26;
+      e.uMist.value.x = 0; e.uMist.value.w = 0;
+      near = 2; far = Math.min(this.viewFar, 46 - 24 * a.murk);
+      e.uFogP.value.w = 0.55;
     } else if (m === 'lava') {
-      e.uFlat.value = 1;
-      e.uFlatCol.value.copy(LAVA_FOG);
+      e.uSkyP.value.y = 1;
+      for (const u of [e.uFlatCol, e.uFlatTop, e.uFlatLow]) u.value.copy(LAVA_FOG);
       e.uTintMul.value.setRGB(1.0, 0.55, 0.3);
+      e.uMist.value.x = 0; e.uMist.value.w = 0;
       near = 0; far = 3;
     }
-    e.uFogNear.value = near;
-    e.uFogFar.value = far;
-    e.uFogVert.value = m === 'air' ? 0.4 : 1;
+    const fp = e.uFogP.value;
+    fp.x = near; fp.y = far; fp.z = m === 'air' ? 0.4 : 1;
     this.fog.near = near;
     this.fog.far = far;
     if (m !== 'air') this.fog.color.copy(e.uFlatCol.value);
     // sky objects can't be seen from inside a liquid
-    const skyObjs = this.skyObjs;
+    const skyObjs = this.sky.objs;
     let hidden = 0;
     if (m !== 'air') {
       for (let i = 0; i < skyObjs.length; i++) if (skyObjs[i].visible) { skyObjs[i].visible = false; hidden |= 1 << i; }
     }
-    this.three.clear();
+    const gl = this.three;
+    gl.info.reset();
+    this.shadows.update(this.camera.position, this.creatures, m !== 'lava' && flat === 0);
+    const target = this.postOn ? this.post!.begin() : null;
     this.culler.apply(this.camera);
-    this.three.render(this.scene, this.camera);
+    gl.setRenderTarget(target);
+    gl.clear();
+    gl.render(this.scene, this.camera);
     if (m !== 'air') {
-      e.uFlat.value = savedFlat;
-      e.uFlatCol.value.copy(savedFlatCol);
+      e.uSkyP.value.y = flat; fp.w = haze; e.uMist.value.x = mist; e.uMist.value.w = cave;
+      e.uFlatCol.value.copy(mid); e.uFlatTop.value.copy(top); e.uFlatLow.value.copy(low);
       e.uTintMul.value.setRGB(1, 1, 1);
       e.uUnder.value = 0;
       for (let i = 0; i < skyObjs.length; i++) if (hidden & (1 << i)) skyObjs[i].visible = true;
     }
-    this.three.clearDepth();
-    this.three.render(this.overlayScene, this.overlayCamera);
+    gl.clearDepth();
+    gl.render(this.overlayScene, this.overlayCamera);
+    if (target) this.post!.finish();
   }
+  private tmpC3 = new THREE.Color();
+  private tmpC4 = new THREE.Color();
 
   dispose(): void {
     window.removeEventListener('resize', this.onResize);
     this.dropChunks();
+    this.shadows.dispose();
+    this.sky.dispose();
+    this.post?.dispose();
     this.three.dispose();
     this.canvas.remove();
   }
@@ -2042,16 +1310,4 @@ function chunkBeforeShadow(this: THREE.Mesh, _r: THREE.WebGLRenderer, _o: THREE.
   geometry: THREE.BufferGeometry): void {
   geometry.drawRange.start = 0;
   geometry.drawRange.count = Infinity;
-}
-
-/** Repeating nearest-filtered map of the cloud cells (red 1 = cloud). */
-function cloudMapTexture(cell: Uint8Array, n: number): THREE.DataTexture {
-  const data = new Uint8Array(n * n * 4);
-  for (let i = 0; i < n * n; i++) { data[i * 4] = cell[i] ? 255 : 0; data[i * 4 + 3] = 255; }
-  const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.magFilter = THREE.NearestFilter;
-  tex.minFilter = THREE.NearestFilter;
-  tex.needsUpdate = true;
-  return tex;
 }

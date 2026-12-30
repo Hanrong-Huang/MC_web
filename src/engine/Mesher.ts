@@ -4,10 +4,12 @@
 // Each vertex carries a 2-channel "alight" attribute: x = sky-lit component
 // (scaled by the day/night uniform in the shader), y = torch-lit component.
 // The torch channel also smuggles a small per-vertex flag (+2 = sway in the
-// wind, +4 = self-lit animated lava) that the vertex shader strips off, so the
-// light model stays 2-channel without another attribute.
+// wind, +4 = self-lit animated lava, soul share, which way the face points, a
+// glow bit) that the vertex shader strips off, so the light model stays
+// 2-channel without another attribute. Full cubes keep their sky light and the
+// face shade x corner occlusion apart: x = 2 * round(31 * k) + sky.
 
-import { CX, CZ, CY } from './Chunk';
+import { CX, CZ, CY, isGlower } from './Chunk';
 import { B, def, hasDef, ID_LIMIT, OPAQUE_LUT, OCCLUDE_LUT, CROSS_BLOCKS, TINTED_TILES, SHAPED, SLAB_IDS, STAIR_IDS, FENCE_IDS, GATE_IDS, DOOR_IDS, DOOR_LOWERS, REDSTONE_ONLY_DOORS, TRAPDOOR_IDS, connectsTo, crossTile, SOUL_LIGHTS, emitLevel, doorFootprints, DOOR_THICK, trapdoorBox, dustShape, H4, RAIL_IDS, WET_LUT, PLANT_MODELS } from './Blocks';
 import { emitPlantModel, wideParts } from './MesherPlants';
 import { skyLight, beginLight, seedLight, floodLight, regionIdx, RX0, RX1, RW, SKYR, TORCHR, SOULR, TORCH_LEVEL } from './MesherLight';
@@ -67,6 +69,11 @@ export const FLAG_LAVA = 4;
 /** Soul-light share of the block light, 0..7 steps of this: the shader shifts
  *  the torch colour toward soul-fire cyan by that much. */
 export const FLAG_SOUL = 8;
+/** Which way the quad faces (1..6 = +x -x +y -y +z -z, 0 = thin plants and
+ *  anything slanted), written by GeoBuilder.build() for every quad. */
+export const FLAG_FACE = 64;
+/** The block gives off light: its bright texels shine by themselves. */
+export const FLAG_EMIT = 512;
 
 // face order: +x, -x, +y, -y, +z, -z
 const FACE_NORMALS = [
@@ -74,9 +81,9 @@ const FACE_NORMALS = [
 ] as const;
 
 // per-face shading: top 100%, bottom 50%, z (north/south) 80%, x (east/west) 60%.
-// Squared-ish because the shader lights in linear space: a 0.6 multiplier in
-// linear reads as ~0.8 on screen, which flattened every hillside.
-const FACE_SHADE = [0.6, 0.6, 1.0, 0.5, 0.8, 0.8].map((s) => Math.pow(s, 1.7));
+// Only a gentle version is baked (linear light): the shader's sun, sky and
+// ground bounce do the real shaping.
+const FACE_SHADE = [0.78, 0.78, 1.0, 0.62, 0.88, 0.88];
 // vanilla fluid surface: amount / 9 (a source sits at 8/9, the last flowing
 // cell at 1/9); a cell under more of the same fluid is full
 const LIQUID_SOURCE_HEIGHT = 8 / 9;
@@ -91,7 +98,7 @@ const FACE_GEO: { o: number[]; u: number[]; v: number[] }[] = [
   { o: [1, 0, 0], u: [-1, 0, 0], v: [0, 1, 0] }, // -z
 ];
 
-const AO_SHADE = [0.36, 0.56, 0.78, 1.0];
+const AO_SHADE = [0.46, 0.65, 0.84, 1.0];
 
 /** Light level (0..15) -> brightness, a softened version of Minecraft's
  *  l / (3(1-l) + 1) table so light fades quickly away from torches and into
@@ -235,8 +242,32 @@ export class GeoBuilder {
     this.idxCount = i + 6;
   }
 
-  build(): GeoArrays | null {
+  /** Mark every vertex from `from` on as belonging to a glowing block. */
+  markEmit(from: number): void {
+    const L = this.p.lit;
+    for (let i = from; i < this.vertCount; i++) L[i * 2 + 1] += FLAG_EMIT;
+  }
+
+  /** Write each axis-aligned quad's facing into its vertices' flag bits. */
+  private markFaces(): void {
+    const { pos, lit, idx } = this.p;
+    for (let i = 0; i < this.idxCount; i += 6) {
+      const a = idx[i], b = idx[i + 1], c = idx[i + 2], d = idx[i + 4] === a || idx[i + 4] === b || idx[i + 4] === c ? idx[i + 5] : idx[i + 4];
+      if (lit[a * 2 + 1] % FLAG_EMIT >= FLAG_FACE) continue; // (second winding of a two-sided quad)
+      const ux = pos[b * 3] - pos[a * 3], uy = pos[b * 3 + 1] - pos[a * 3 + 1], uz = pos[b * 3 + 2] - pos[a * 3 + 2];
+      const vx = pos[c * 3] - pos[a * 3], vy = pos[c * 3 + 1] - pos[a * 3 + 1], vz = pos[c * 3 + 2] - pos[a * 3 + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const m = 0.9 * Math.hypot(nx, ny, nz);
+      const face = nx > m ? 1 : -nx > m ? 2 : ny > m ? 3 : -ny > m ? 4 : nz > m ? 5 : -nz > m ? 6 : 0;
+      if (!face) continue;
+      const f = face * FLAG_FACE;
+      lit[a * 2 + 1] += f; lit[b * 2 + 1] += f; lit[c * 2 + 1] += f; lit[d * 2 + 1] += f;
+    }
+  }
+
+  build(faces = false): GeoArrays | null {
     if (this.vertCount === 0) return null;
+    if (faces) this.markFaces();
     const p = this.p, n = this.vertCount;
     // 16-bit indices whenever they fit: half the index upload for most chunks
     const indices = n <= 65535 ? new Uint16Array(p.idx.subarray(0, this.idxCount)) : p.idx.slice(0, this.idxCount);
@@ -253,6 +284,13 @@ export class GeoBuilder {
       indices,
     };
   }
+}
+
+// blocks that give off light (lava has its own look), per id: 1 yes, 2 no, 0 not asked yet
+const GLOW_LUT = new Uint8Array(ID_LIMIT);
+function glows(id: number): boolean {
+  if (!GLOW_LUT[id]) GLOW_LUT[id] = id !== B.LAVA && id !== B.PORTAL && (isGlower(id) || id === B.TORCH) ? 1 : 2;
+  return GLOW_LUT[id] === 1;
 }
 
 /** Crossed plants that are really stone: no swaying in the wind. */
@@ -483,13 +521,16 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
   };
 
   // --- geometry --------------------------------------------------------------
+  let emitFrom = -1; // first vertex of the glowing block just drawn, if any
   for (let y = 0; y < maxY; y++) {
     if ((y & 15) === 0) { solid.startSection(y >> 4); water.startSection(y >> 4); }
     for (let z = 0; z < CZ; z++) {
       for (let x = 0; x < CX; x++) {
         const pi = padIdx(x, y, z);
         let id = PAD[pi];
+        if (emitFrom >= 0) { solid.markEmit(emitFrom); emitFrom = -1; }
         if (id === B.AIR) continue;
+        if (glows(id)) emitFrom = solid.vertCount;
         const kind = kindOf(id);
         // buried opaque cube: nothing to draw (the common case, so bail early)
         if (kind === 1 && OPAQUE_LUT[id] &&
@@ -722,6 +763,8 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
             const aoc = corner === 0 ? ao0 : corner === 1 ? ao1 : corner === 2 ? ao2 : ao3;
             const k = shade * AO_SHADE[aoc];
             if (isLava) torch = 1 / k; // self-lit: full brightness after shading
+            // sky light and its shade x occlusion stay apart (see the header)
+            const skyK = 2 * Math.round(k * 31) + sky;
             if (isWater) {
               // WATER VERTEX: atint = (flow x, flow z | fall speed, face kind
               // 0 top / 1 side / 2 underside + 4 x packed biome tint),
@@ -755,11 +798,11 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
               // LAVA VERTEX: atint = (flow x, flow z | fall speed, face kind)
               const kindF = face === 2 ? 0 : face === 3 ? 2 : 1;
               const lr = kindF === 1 ? 0 : flowX, lg = kindF === 1 ? (fall ? 1 : Math.hypot(flowX, flowZ) * 0.5) : flowZ;
-              target.v(x + px, y + py, z + pz, k * sky, k * torch + flag, lr, lg, kindF,
+              target.v(x + px, y + py, z + pz, skyK, k * torch + flag, lr, lg, kindF,
                 a ? rect.u1 : rect.u0, b ? rect.v0 : rect.v1);
               continue;
             }
-            target.v(x + px, y + py, z + pz, k * sky, k * torch + flag + soul * FLAG_SOUL,
+            target.v(x + px, y + py, z + pz, skyK, k * torch + flag + soul * FLAG_SOUL,
               tint[0], tint[1], tint[2],
               a ? rect.u1 : rect.u0,
               b ? rect.v0 : rect.v1); // b=1 is the face top -> image top (flipY=false)
@@ -773,7 +816,8 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
     }
   }
 
-  return { solid: solid.build(), water: water.build(), graph: sectionGraph(chunk.data) };
+  if (emitFrom >= 0) solid.markEmit(emitFrom);
+  return { solid: solid.build(true), water: water.build(), graph: sectionGraph(chunk.data) };
 }
 
 /** Crossed billboards for plants (flowers, grass, sugar cane). Both windings

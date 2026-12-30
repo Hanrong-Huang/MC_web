@@ -53,6 +53,7 @@ import { getControls, setControls } from './engine/ControlsSettings';
 import { AdvancementTracker } from './engine/Advancements';
 import { FireSystem } from './engine/Fire';
 import { waterFX } from './engine/WaterFX';
+import { Director } from './engine/gfx/Director';
 import { NetherController } from './engine/NetherController';
 import type { Entity, MobKind } from './engine/EntityManager';
 import { Redstone } from './engine/Redstone';
@@ -144,6 +145,8 @@ export class Game {
   private sleepT = 0;
   private sleepSkipped = false;
   private sleepHp = 20;
+  /** haze, light volume, shadows, ambient life, the hand */
+  private gfx: Director;
   private lastSelected = -1;
   private lastHeldId = -1;
   private lastHeldMob: string | undefined = undefined;
@@ -173,7 +176,6 @@ export class Game {
   /** the browser took the graphics context away: rendering and thumbnails wait */
   private glLost = false;
   private unsubInputMode: (() => void) | null = null;
-  private ambientPT = 0;
   /** golden hearts, effect badges, attack meter, spyglass vignette */
   private status: StatusHUD;
   private hints: Hints;
@@ -418,6 +420,10 @@ export class Game {
 
       this.redstone.blockChanged(x, y, z, _oldId, newId);
     };
+    this.gfx = new Director({
+      renderer: this.renderer, world: this.world, entities: this.entities, weather: this.weather, player: this.player,
+      atlas: this.atlas, settings: () => this.hud.settings,
+    });
 
     this.player.init({
       world: this.world,
@@ -2714,13 +2720,6 @@ export class Game {
       this.audio.heartbeatTick(dt, hpFrac);
       this.hud.setLowHealth(hpFrac);
 
-      // ambient particles: torch embers + night fireflies near the player
-      this.ambientPT -= dt;
-      if (this.ambientPT <= 0) {
-        this.ambientPT = 0.12;
-        this.emitAmbientParticles();
-      }
-
       this.autosaveT += dt;
       // edited chunks are packed a little each frame before the save is due
       if (this.autosaveT >= AUTOSAVE_SECONDS - 6 && !this.net) this.world.stashSome(this.pacer.spare(1.2));
@@ -2732,6 +2731,7 @@ export class Game {
     }
 
     const cam = this.renderer.camera;
+    if (!paused) this.gfx.camera(dt); // the hand, the dust of a landing, the lean
     const baseFov = this.hud.settings.fov;
     let targetFov = this.player.sprinting ? baseFov + 10.5 : baseFov;
     targetFov += this.nether.fovOffset();
@@ -2756,7 +2756,7 @@ export class Game {
       walk: p0.onGround && !p0.flying ? Math.hypot(p0.vel.x, p0.vel.z) : 0,
       bob: this.hud.settings.bob && !p0.isRiding(),
       shake: p0.shakeT / p0.shakeDur, shakeSize: p0.shakeMag,
-      roll: reducedMotion() ? 0 : this.nether.cameraRoll(), // portal nausea
+      roll: reducedMotion() ? 0 : this.nether.cameraRoll() + this.gfx.feel.roll, // portal nausea, a lean into sideways steps
       fov: targetFov, fovRate: scoping || this.fovKick > 0.2 ? 18 : 10,
       // lying on the pillow: the view sits above the bed looking down its length
       bed: bed ? { x: bed.cx, y: bed.y + 1.45, z: bed.cz, yaw: bed.yaw, pitch: -0.38 } : null,
@@ -2778,6 +2778,7 @@ export class Game {
     this.renderer.setEating(this.player.eating);
     this.renderer.setBlocking(this.player.blocking && this.state === 'playing');
     this.renderer.updateChunkFades(dt);
+    this.gfx.update(dt, this.elapsed, this.dayTime, paused);
     // video settings + the auto render scale (fed while actually in game)
     this.renderer.setRenderScale(this.hud.settings.scale);
     this.renderer.setFancy(this.hud.settings.fancy);
@@ -3254,38 +3255,6 @@ export class Game {
     }
   }
 
-  /** Light ambient life: torch embers and night fireflies near the player. */
-  private emitAmbientParticles(): void {
-    const p = this.player.pos;
-    // (Nether embers, spores, ash and wisps come from NetherFX)
-    const pcx = Math.floor(p.x / CX), pcz = Math.floor(p.z / CZ);
-    for (let dz = -1; dz <= 1; dz++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const c = this.world.getChunk(pcx + dx, pcz + dz);
-        if (!c || c.torches.size === 0 || Math.random() > 0.5) continue;
-        const arr = [...c.torches];
-        const idx = arr[(Math.random() * arr.length) | 0];
-        const tx = c.cx * CX + (idx & 15);
-        const tz = c.cz * CZ + ((idx >> 4) & 15);
-        const ty = idx >> 8;
-        if (Math.hypot(tx + 0.5 - p.x, tz + 0.5 - p.z) < 18) {
-          this.entities.spawnTorchFlame(tx + 0.5, ty + 0.62, tz + 0.5);
-        }
-      }
-    }
-    if (Math.sin(this.dayTime * Math.PI * 2) < -0.12 && Math.random() < 0.4) {
-      const fx = Math.floor(p.x + (Math.random() - 0.5) * 14);
-      const fz = Math.floor(p.z + (Math.random() - 0.5) * 14);
-      const c = this.world.getChunk(Math.floor(fx / CX), Math.floor(fz / CZ));
-      if (c && c.ready) {
-        const h = c.heightmap[(fz & 15) * 16 + (fx & 15)];
-        if (this.world.getBlock(fx, h - 1, fz) === B.GRASS) {
-          this.entities.spawnFirefly(fx + 0.5, h + 0.4 + Math.random() * 1.2, fz + 0.5);
-        }
-      }
-    }
-  }
-
   /** Feed the first-hour hints (Hints.ts) what they look at. */
   private updateHints(dt: number): void {
     const p = this.player, inv = p.inventory;
@@ -3666,6 +3635,7 @@ export class Game {
     this.hints.dispose();
     this.hud.hideGameUI();
     this.hud.hideLoading();
+    this.gfx.dispose();
     this.renderer.dispose();
   }
 }
