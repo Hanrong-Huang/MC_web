@@ -25,9 +25,24 @@ const ink: Record<string, string> = {
   'Step into the light to leave': '走进光里离开',
   'Washed out by the ink rain': '被墨雨洗掉了',
 
+  'Only ink. Hold {key} and draw it out': '这只是墨。按住 {key}，把它吸走', 'Only ink. Hold the brush button and draw it out': '这只是墨。按住毛笔按钮，把它吸走',
+  'The lantern is in there. Draw the ink out, then light it before it closes': '灯笼就裹在里面。先吸走墨，再趁它合上前把灯泼亮',
+  'You strike only lines. Ink gives it a body': '你砍到的只是线条。泼上墨，它才有身体',
+  'Ink runs off it. Hold {key} and pull the umbrella away': '墨会从伞上滑掉。按住 {key}，把伞吸过来', 'Ink runs off it. Hold the brush button and pull the umbrella away': '墨会从伞上滑掉。按住毛笔按钮，把伞吸过来',
+  'They are full of ink. Strike, then hold {key}: draw it out of all of them at once': '它们身上吸饱了墨。先砍，再按住 {key}，一口气全吸回来', 'They are full of ink. Strike, then hold the brush button: draw it out of all of them at once': '它们身上吸饱了墨。先砍，再按住毛笔按钮，一口气全吸回来',
+
+  // what helps against a blow (said to whoever keeps being caught)
+  'Step back or dodge, then strike': '先退开或闪避，再还手', 'Dodge through the lance': '迎着长枪闪过去', 'Hold {key}: drink the blot out of the air': '按住 {key}，把飞来的墨团吸掉',
+  'Ink it before it dives': '在它俯冲前泼墨', 'Ink it in the air and it lies there': '趁它跳在半空时泼墨，它就会摔在地上', 'Ink it before it drops: it sticks': '在它砸下来前泼墨，它会粘住',
+  'It is only lines. Ink gives it a body': '它只是线条，泼上墨才有身体', 'Hold {key}: pull the umbrella out of its hand': '按住 {key}，把它手里的伞吸走',
+  'Ink it as it passes': '趁它掠过时泼墨', 'Out from under the red line': '从红线下面躲开', 'Strike its throat': '打它的喉咙',
+  'Ink. Hold {key} and drink it': '这是墨。按住 {key}，把它吸掉', 'A ring of ink. Hold {key} and draw a gap in it': '它盘成了一圈墨。按住 {key}，吸出一个缺口', 'Ink a stone and get behind it': '泼出一块石碑，躲到它后面',
+  // the dragon's stages
+  'It is thirsty': '它渴了', 'It tears the night open': '它撕开了夜色',
+
   // blocks
   'Azurite Rock': '石青岩', 'Scroll Earth': '画卷泥土', 'Scroll Stone': '画卷石砖', 'Ink Stone': '砚石', 'Scroll Planks': '画卷木板', 'Scroll Timber': '画卷木料',
-  'Cinnabar Lacquer': '朱漆木', 'Malachite Tiles': '石绿瓦', 'Dragon Gate Stone': '龙门石', 'Rice Paper': '宣纸', 'Blank Paper': '白纸', 'Scroll Lantern': '画卷灯笼', 'Painted Cloud': '画中云',
+  'Cinnabar Lacquer': '朱漆木', 'Malachite Tiles': '石绿瓦', 'Dragon Gate Stone': '龙门石', 'Rice Paper': '宣纸', 'Blank Paper': '白纸', 'Thick Ink': '浓墨', 'Scroll Lantern': '画卷灯笼', 'Painted Cloud': '画中云',
   'Brush Vine': '墨藤', 'Scroll Bamboo': '画卷竹', 'Painted Pine': '画中松', 'Painted Blossom': '画中花',
 };
 export default ink;

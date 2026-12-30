@@ -113,7 +113,7 @@ export class Drink {
   /** The ink goes, and takes them along. */
   private pop(a: Actor): void {
     const lv = this.lv, run = lv.host, p = run.player, marks = a.n.marks ?? 0;
-    a.n.held = 0; a.n.pull = 0; a.dye = null; a.stun = 0.25; a.n.ink = 0;
+    a.n.held = 0; a.n.popped = 1; a.n.pull = 0; a.dye = null; a.stun = 0.25; a.n.ink = 0;
     this.burst++; this.log.burst++;
     this.gain();
     const s = Math.sign(a.pos.x - p.pos.x) || 1;

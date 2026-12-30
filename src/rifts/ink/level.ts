@@ -348,6 +348,12 @@ export class Ink extends Level {
   }
 
   override beaten(a: Actor): void {
+    // full of ink when it goes: that splashes whoever stands beside it, and so on
+    if (a.n.held > 0 && !a.n.popped) {
+      let n = 0;
+      for (const o of this.run.actors.list) if (o !== a && !o.dead && !o.n.dragon && !(o.n.held > 0) && Math.hypot(o.pos.x - a.pos.x, o.my - a.my) < 3.4) { hold(o, this.run); n++; }
+      if (n) { this.run.sfx('splash', { x: a.pos.x, y: a.my, z: WALK, vol: 0.6 }); splash(a.pos.x, a.my, 14); this.did.held += n; }
+    }
     if (this.ink < this.full) this.ink++;
     splash(a.pos.x, a.my, 8);
     // where it fell, the paper keeps a little colour

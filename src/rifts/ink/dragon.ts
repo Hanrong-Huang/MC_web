@@ -131,7 +131,7 @@ export class Dragon implements RiftBoss {
   private guard(a: Actor, dmg: number): number {
     const dive = this.state === 'dive';
     if (this.state !== 'caught' && this.state !== 'gorged' && !dive) return 0;
-    if (dive) dmg *= 0.3; else if (this.great) dmg *= HARDER;
+    if (dive) dmg *= 0.7; else if (this.great) dmg *= HARDER;
     if (this.time - this.hitAt < 0.06) return 0; // (one blow, however many places it touches)
     this.hitAt = this.time;
     this.log.hits++; this.got++;
@@ -445,7 +445,7 @@ export class Dragon implements RiftBoss {
         let end = far; if (stone !== undefined) end = Math.min(end, (a[0] - stone) * this.hand - 0.8); if (drunk) end = Math.min(end, Math.max(0.5, (a[0] - p.pos.x) * this.hand - 0.6));
         if (particles.room(0.9)) for (let i = 0; i < 14; i++) { const T = 0.2 + Math.random() * 0.28, l = Math.max(1, end) * (0.55 + Math.random() * 0.45); particles.add({ kind: P.DOT, x: a[0] - this.hand * (1 + Math.random() * end * 0.6), y: y + 0.4 + Math.random() * 2.6, z: 8.4 + Math.random() * 1.6, vx: -this.hand * l / T * 0.8, vy: (Math.random() - 0.5) * 3, life: T, size: 0.9 + Math.random() * 0.7, grow: 0.6, r: 0.015, g: 0.017, b: 0.03, a: 0.9, lit: LIT.SELF, inT: 0.03, outT: 0.1 }); }
         if (drunk) for (let i = 0; i < 2; i++) particles.add({ kind: P.DOT, x: p.pos.x + this.hand * (1 + Math.random() * 1.6), y: p.pos.y + 0.4 + Math.random() * 1.8, z: 9.7, vx: -this.hand * 9, vy: 0, life: 0.14, size: 0.34, grow: -0.15, r: 0.1, g: 0.3, b: 0.42, a: 0.95, lit: LIT.SELF, inT: 0.01, outT: 0.04 });
-        if ((this.tick -= dt) <= 0) { this.tick = 0.5; this.at('sweep', -9, 0.6); run.shake(0.3, 0.08); if (!drunk && !run.player.dead && this.inJet()) run.strike(3, a[0], WALK, 7, undefined, 'breath'); }
+        if ((this.tick -= dt) <= 0) { this.tick = 0.6; this.at('sweep', -9, 0.6); run.shake(0.3, 0.08); if (!drunk && !run.player.dead && this.inJet()) run.strike(3, a[0], WALK, 7, undefined, 'breath'); }
         if (this.t > BREATH) { this.wait = 0.8; this.enter('swim'); }
         break;
       }
@@ -650,7 +650,7 @@ void main() {
       const t = this.tears[i], was = t.t; t.t += dt;
       const mt = t.m.material as THREE.MeshBasicMaterial;
       if (t.t < 0.62) t.m.scale.x = 0.07 + 0.05 * Math.sin(t.t * 40); else {
-        if (was < 0.62) { mt.color.set(0x07080b); this.run.sfx('impact', { x: t.x, y: this.y, z: WALK }); this.run.shake(0.25, 0.14); if (Math.abs(this.run.player.pos.x - t.x) < 1.25) this.run.strike(4, t.x + Math.sign(t.x - this.run.player.pos.x) * 0.5, WALK, 6); }
+        if (was < 0.62) { mt.color.set(0x07080b); this.run.sfx('impact', { x: t.x, y: this.y, z: WALK }); this.run.shake(0.25, 0.14); if (Math.abs(this.run.player.pos.x - t.x) < 1.25) this.run.strike(4, t.x + Math.sign(t.x - this.run.player.pos.x) * 0.5, WALK, 6, undefined, 'tear'); }
         const k = (t.t - 0.62) / 0.6; t.m.scale.x = 2 * easeOut(k * 5) * (1 - smooth(k)); mt.opacity = 1 - smooth(k * 1.2 - 0.2);
         if (k >= 1) { t.m.removeFromParent(); t.m.geometry.dispose(); mt.dispose(); this.tears.splice(i, 1); }
       }

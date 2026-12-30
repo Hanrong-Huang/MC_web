@@ -166,5 +166,7 @@ const folk: Record<string, string> = {
   'The Hand held the brush over the eye until dark. It trembled, and it never made the last stroke.': '那只手把笔悬在龙眼上方，一直到天黑。它在发抖，最后一笔始终没有落下。',
   'You made it. The dragon flew one round and came back. It was never going to leave.': '最后一笔是你点的。龙飞了一圈又回来了，它本来就没打算走。',
   'At the left end somebody drew a room in pencil: a bed, a window with rain on it, a cat. Whose room is it?': '画卷最左边，有人用铅笔画了一个房间：一张床，一扇落着雨的窗，一只猫。这是谁的房间？',
+  'A wall of ink. No lantern will help you there. What was put on can be taken off again, I say.': '一堵墨墙。灯笼可帮不了你。要我说，涂得上去的东西，就拿得下来。',
+  'Through the black wall. It is only ink: hold the brush out to it until it has drunk it.': '穿过那堵黑墙。它不过是墨，把笔伸过去按住，等笔把它喝干。',
 };
 export default folk;
