@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import type TS from 'typescript';
 import zh from '../../src/i18n/zh';
 import { allDefs } from '../../src/engine/Blocks';
-import { ACTIONS } from '../../src/engine/Keybinds';
+import { ACTIONS, keyLabel } from '../../src/engine/Keybinds';
 
 const ts = createRequire(path.resolve('package.json'))('typescript') as typeof TS;
 
@@ -23,6 +23,7 @@ const SOURCES: Record<string, number[]> = {
 const FIELDS = new Set(['label', 'title', 'text', 'yes', 'no', 'detail']);
 /** Tables whose texts are translated where they are shown: [name of the text, the text]. */
 const tables: [string, string][] = [
+  ...['', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].map((c): [string, string] => ['key name', keyLabel(c)]),
   ...ACTIONS.flatMap((a): [string, string][] => [[`key ${a.id}`, a.label], [`key group ${a.id}`, a.group]]),
   ...allDefs().map((d): [string, string] => [`item ${d.name}`, d.label]),
 ];
@@ -50,7 +51,8 @@ for (const file of [...files('src'), ...files('server'), 'worker/index.ts']) {
   };
   const visit = (n: TS.Node): void => {
     if (ts.isCallExpression(n)) {
-      const fn = ts.isIdentifier(n.expression) ? n.expression.text : ts.isPropertyAccessExpression(n.expression) ? n.expression.name.text : '';
+      const on = ts.isPropertyAccessExpression(n.expression) ? n.expression : null;
+      const fn = ts.isIdentifier(n.expression) ? n.expression.text : on && !/\bclassList$|\bcl$/.test(on.expression.getText()) ? on.name.text : '';
       for (const i of Object.hasOwn(SOURCES, fn) ? SOURCES[fn] : []) {
         if (n.arguments[i]) strings(n.arguments[i], (s, w) => { if (wordy(s)) used.set(s, at(w)); }, (w) => raw.push(`${at(w)} put together in code: use {values}`));
       }

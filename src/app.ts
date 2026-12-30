@@ -93,7 +93,7 @@ export class App {
       else this.audio.ensure();
     });
     window.addEventListener('pagehide', () => this.game?.saveOnHide());
-    (window as unknown as { __audio: AudioEngine }).__audio = this.audio; // dev: title-screen music harnesses
+    Object.assign(window, { __audio: this.audio, __setLang: setLang }); // dev: harnesses for the title music and the languages
 
     setSavesApi({ exportAll: () => this.exportAll(), importFile: (f) => void this.importFile(f), toast: (x) => this.hud.toast(x) });
     offline.idle = () => !this.game && !this.opening;

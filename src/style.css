@@ -18,6 +18,10 @@
   --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
 }
 
+/* Chinese: no pixel glyphs, so the system font at the same size, a little heavier
+   to stand beside the pixel digits, with room above and below */
+html[lang='zh-CN'] { --pf: 'Voxel', var(--cjk), 'Lucida Console', ui-monospace, monospace; }
+
 html, body {
   width: 100%; height: 100%; overflow: hidden;
   background: #000; color: var(--cream);
@@ -89,7 +93,7 @@ canvas.pix, .mc-slot canvas, .hotbar-slot canvas, #cursor-item canvas, .stat-ico
 
 .mc-seg { display: flex; border: 8px solid transparent; border-image: var(--f-well) 16 fill / 8px; }
 .seg-btn {
-  flex: 1; min-height: 36px; margin: -6px 0; padding: 0 10px 2px; min-width: 44px;
+  flex: 1 0 auto; min-height: 36px; margin: -6px 0; padding: 0 10px 2px; min-width: 44px;
   font-family: var(--pf); font-size: 16px; line-height: 1; color: var(--muted); white-space: nowrap; cursor: pointer; outline: none;
   border: 6px solid transparent; border-width: 6px 2px;
 }
@@ -462,7 +466,7 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 .opt-body { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 8px 8px; border: 8px solid transparent; border-image: var(--f-card) 16 fill / 8px; touch-action: pan-y; }
 .opt-section { font-family: var(--pf); font-size: 16px; color: var(--amber); padding: 10px 0 4px; }
 .opt-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 5px 0; border-top: 2px solid rgba(255,236,205,0.07); }
-.opt-section + .opt-row { border-top: 0; }
+.opt-section + .opt-row, .opt-row:first-child { border-top: 0; }
 .opt-text { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; }
 .opt-name { font-family: var(--pf); font-size: 16px; line-height: 1.3; }
 .opt-desc { font-size: 12px; line-height: 1.35; color: var(--muted); }
@@ -583,6 +587,7 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 
 .menu-nav { display: flex; flex-direction: column; gap: 6px; animation: fadeup 0.4s 0.2s ease both; }
 .nav-btn { justify-content: flex-start; gap: 12px; min-height: 50px; }
+.nav-row { display: flex; gap: 6px; } .nav-settings { flex: 1; } .nav-lang { flex: none; gap: 8px; }
 .nav-btn.on { border-image-source: var(--f-on); color: #fff; }
 .menu-help { font-size: 13px; line-height: 1.5; color: #fff6e2; text-shadow: 0 1px 2px #000, 0 0 6px rgba(0,0,0,0.6); padding: 0 4px; animation: fadeup 0.4s 0.3s ease both; }
 .menu-help b { color: #ffe08a; font-weight: 600; }
@@ -764,6 +769,9 @@ html.touch-ui #container-screen:not(.compact) .palette-panel { height: min(520px
   /* (fingers: the panel is scaled down here, these are not) */
   html.touch-ui #container-screen:not(.compact) .ctr-hbtns > button { width: calc(40px / var(--gui)); height: calc(40px / var(--gui)); }
   html.touch-ui #container-screen:not(.compact) .filter-tab { height: calc(38px / var(--gui)); }
+  /* (and the words stay readable) */
+  html.touch-ui #container-screen:not(.compact) :is(.panel-title, .recipe-count) { font-size: calc(16px / var(--gui)); }
+  html.touch-ui #container-screen:not(.compact) :is(.ctr-label, .recipe-hint, .recipe-needs, .recipe-status, .trade-uses, .recipe-empty) { font-size: calc(12px / var(--gui)); }
   html.touch-ui #container-screen:not(.compact) { --slot: min(58px, calc((100vw - 50px) / 9 / var(--gui))); }
   #container-screen:not(.compact) .side-panel, html.touch-ui #container-screen:not(.compact) .palette-panel {
     height: clamp(260px, calc((100vh - 24px - var(--st) - var(--sb)) / var(--gui) - 8 * var(--slot) - 152px), 620px);
@@ -961,7 +969,7 @@ html.touch-ui .chat-log { max-height: 30vh; }
 #loading.fade-out { opacity: 0; pointer-events: none; }
 #loading.fade-out .load-diorama { transform: scale(1.35); opacity: 0; }
 .load-box { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px; animation: pagein 0.45s ease-out; }
-.load-title { line-height: 0; }
+.load-title { font-family: var(--pf); font-size: 24px; line-height: 1.2; color: #fff; text-shadow: 3px 3px 0 #3f3f3f; }
 .load-stage { position: relative; display: flex; justify-content: center; }
 .load-diorama { display: block; position: relative; width: min(460px, 86vw, 62vh); height: min(300px, 56vw, 40vh); transition: transform 0.7s cubic-bezier(.5,0,.9,.4), opacity 0.6s ease; }
 .load-box.spinner .load-diorama { width: min(160px, 40vw); height: min(150px, 38vw); }
@@ -1005,6 +1013,7 @@ html.touch-ui #app.has-minimap .world-info { top: calc(8px + var(--st)); right: 
   html.touch-ui .world-info { max-width: 160px; }
   #biome-title { font-size: 24px; text-shadow: 3px 3px 0 rgba(20,15,12,0.75); top: 24%; }
   .death-title { font-size: 48px; } .death-cause { margin: 4px 0 8px; } .death-pos { margin-bottom: 14px; }
+  .load-title { font-size: 16px; text-shadow: 2px 2px 0 #3f3f3f; }
   .load-box { gap: 7px; padding: 8px; } .load-diorama { height: min(170px, 42vh); } .load-tip { min-height: 20px; }
   .pause-panel { gap: 6px; } .back-btn { min-height: 46px; }
   .opt-tabs { width: 144px; gap: 2px; } .opt-tab { gap: 6px; padding: 0; }
@@ -1022,7 +1031,8 @@ html.touch-ui #app.has-minimap .world-info { top: calc(8px + var(--st)); right: 
   /* (a notice is one line here, and never pushes a form's button out of sight) */
   .menu-main:not([data-tab="worlds"]) .title-note:not(.warn) { display: none; }
   .tn-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; } .title-note { gap: 6px; } .title-note .icon { width: 24px; height: 24px; }
-  .menu-nav { gap: 4px; } .nav-btn { min-height: 44px; }
+  .menu-nav, .nav-row { gap: 4px; } .nav-btn { min-height: 44px; }
+  .nav-lang .icon { display: none; }
   .menu-help { display: none; } .menu-inner:not(.no-worlds) .menu-splash { display: none; }
   .continue-card { min-height: 68px; } .cont-pic { width: 84px; height: 48px; } .cont-label { font-size: 16px; } .cont-play { width: 24px; height: 24px; }
   .card-head { margin-bottom: 4px; } .card-form { gap: 8px; } .mode-card { min-height: 64px; padding: 0 2px; } .mode-card canvas { width: 32px; height: 32px; }
@@ -1039,6 +1049,7 @@ html.touch-ui #app.has-minimap .world-info { top: calc(8px + var(--st)); right: 
   .menu-logo-wrap { margin-bottom: 4px; } .menu-splash { display: none; }
   .menu-nav { display: grid; grid-template-columns: 1fr 1fr; }
   .nav-btn { padding: 0 0 3px; justify-content: center; } .nav-btn .icon { display: none; }
+  .nav-lang { min-width: 56px; }
   .continue-card { min-height: 60px; }
   .mode-card { min-height: 52px; } .mode-desc { line-height: 1.2; }
   .pause-panel { gap: 4px; } .back-btn { min-height: 44px; }
@@ -1050,8 +1061,9 @@ html.touch-ui #app.has-minimap .world-info { top: calc(8px + var(--st)); right: 
 @media (max-width: 760px) and (orientation: portrait) {
   .menu-inner { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 12px; padding: calc(18px + var(--st)) 12px calc(12px + var(--sb)); align-items: start; }
   .menu-main { height: 100%; min-height: 0; } .menu-main .menu-card { flex: 0 1 auto; }
-  .card-head { flex-wrap: wrap; } .title-note { flex-wrap: wrap; } .tn-text { flex: 1 1 200px; }
+  .card-head { flex-wrap: wrap; } .title-note { flex-wrap: wrap; } .tn-text { flex: 1 1 100px; }
   .menu-nav { display: grid; grid-template-columns: 1fr 1fr; } .nav-btn { padding: 0 0 3px; gap: 8px; }
+  .nav-row { gap: 4px; } .nav-lang .icon, .nav-row .nav-settings .icon { display: none; }
   .menu-help { display: none; }
   .card-form { grid-template-columns: minmax(0, 1fr); }
   .world-row { flex-wrap: wrap; } .wbtns { width: 100%; justify-content: flex-end; }
