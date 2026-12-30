@@ -61,7 +61,7 @@ export class Fox {
   update(dt: number): void {
     this.rest = max(0, this.rest - dt);
     const p = this.h.player;
-    if (this.cloudT > 0) { this.cloudT -= dt; if (p && random() < dt * 26) this.puff(p, 2.2); if (this.cloudT <= 0) this.ghost = null; }
+    if (this.cloudT > 0) { this.cloudT -= dt; if (p && random() < dt * 34) this.puff(p, 2.3); if (this.cloudT <= 0) this.ghost = null; }
     if (!p) return;
     if (this.h.world.dimension === RIFT || !this.pets.along('ash_fox', 1, 1)) { this.scent = null; this.step = 0; this.best = Infinity; this.bestAt = null; } else this.sniff(dt, p);
     if ((this.watchT -= dt) <= 0) { this.watchT = 0.3; this.guard(p); }
@@ -126,9 +126,9 @@ export class Fox {
   hides(): Player | null { return this.cloudT > 0 ? this.ghost : null; }
 
   private puff(p: { pos: { x: number; y: number; z: number } }, r: number): void {
-    const a = random() * 6.28, d = sqrt(random()) * r;
+    const a = random() * 6.28, d = r * (0.42 + 0.58 * sqrt(random())), c = 0.34 + random() * 0.2; // (round you rather than in your eyes)
     particles.add({ kind: P.PUFF, x: p.pos.x + cos(a) * d, y: p.pos.y + 0.2 + random() * 1.5, z: p.pos.z + sin(a) * d, vx: (random() - 0.5) * 0.5, vy: 0.1 + random() * 0.25, vz: (random() - 0.5) * 0.5,
-      life: 1.4 + random() * 1.2, size: 0.7, grow: 1.7, r: 0.2, g: 0.18, b: 0.2, a: 0.5, lit: LIT.WORLD, drag: 0.8, spin: random() - 0.5, inT: 0.12, outT: 1 });
+      life: 1.4 + random() * 1.2, size: 0.9, grow: 1.9, r: c, g: c * 0.94, b: c * 0.96, a: 0.7, lit: LIT.WORLD, drag: 0.8, spin: random() - 0.5, inT: 0.12, outT: 1 });
   }
 
   // --- at heel -----------------------------------------------------------------------------------------------

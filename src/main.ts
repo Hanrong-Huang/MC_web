@@ -3105,6 +3105,7 @@ export class Game {
 
     const eye = this.renderer.camera.position;
     const inLava = this.world.getBlock(Math.floor(eye.x), Math.floor(eye.y), Math.floor(eye.z)) === B.LAVA;
+    this.renderer.lavaSight = this.entities.pets.whale.skim.under && this.player.riding ? 24 : 3;
     bench?.before();
     if (!this.map.open) this.renderer.render(this.player.underwaterEye() ? 'water' : inLava ? 'lava' : 'air'); // (the map covers it all)
     bench?.after();

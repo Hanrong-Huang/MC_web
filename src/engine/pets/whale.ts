@@ -54,8 +54,8 @@ export class Whale {
     const p = this.h.player!, mv = this.pets.move;
     if (this.wet > 0 && this.left > 0 && !e.sitting && this.near() === e) {
       // under your chest, a little ahead
-      const k = min(dt, 0.1), gx = p.pos.x - sin(p.yaw) * 0.9, gz = p.pos.z - cos(p.yaw) * 0.9, far = hypot(gx - e.pos.x, gz - e.pos.z) > 7;
-      e.pos.x = far ? gx : damp(e.pos.x, gx, 13, k); e.pos.z = far ? gz : damp(e.pos.z, gz, 13, k); e.pos.y = damp(e.pos.y, p.pos.y + 0.35, 13, k);
+      const k = min(dt, 0.1), gx = p.pos.x - sin(p.yaw) * 1.35, gz = p.pos.z - cos(p.yaw) * 1.35, far = hypot(gx - e.pos.x, gz - e.pos.z) > 7;
+      e.pos.x = far ? gx : damp(e.pos.x, gx, 13, k); e.pos.z = far ? gz : damp(e.pos.z, gz, 13, k); e.pos.y = damp(e.pos.y, p.pos.y + 0.6, 13, k);
       e.vel.x = p.vel.x; e.vel.y = 0; e.vel.z = p.vel.z;
       e.yaw = p.yaw; e.target = null; e.onGround = false;
       this.h.tintMob(e);
@@ -85,9 +85,13 @@ export class Whale {
     const h = this.h, w = h.world, p = h.player, t = w.dimension === 'nether' ? w.tide : null;
     if (!p || p.dead || !t || t.phase !== 'high' || t.left < 45 || !h.mobsEnabled || random() > 0.4) return;
     for (const e of h.mobList) if (e.kind === 'whale_calf' && !e.pet) return;
-    for (let i = 0; i < 6; i++) {
-      const a = random() * PI * 2, r = 12 + random() * 14, x = p.pos.x + cos(a) * r, z = p.pos.z + sin(a) * r;
+    for (let i = 0; i < 12; i++) {
+      const a = random() * PI * 2, r = 12 + random() * 12, x = p.pos.x + cos(a) * r, z = p.pos.z + sin(a) * r;
       if (!this.sea(x, z, 2)) continue;
+      // with a clear way to you, or it would stay out of reach
+      let k = r - 2;
+      while (k > 7 && this.sea(p.pos.x + cos(a) * k, p.pos.z + sin(a) * k, 0.8)) k -= 2;
+      if (k > 7) continue;
       const e = h.spawnMob('whale_calf' as MobKind, x, t.level - 4, z, 0);
       if (e.shadow) e.shadow.visible = false;
       return;
@@ -112,7 +116,7 @@ export class Whale {
     if (e.state === 'flee' && (e.stateTime -= dt) <= 0) e.state = 'idle';
     if ((x.retarget -= dt) <= 0) {
       x.retarget = 2.5 + random() * 3;
-      const near = away < 26 && !p.dead, a = near ? atan2(e.pos.z - p.pos.z, e.pos.x - p.pos.x) + (random() - 0.5) * 1.6 : random() * PI * 2, r = near ? 4.5 + random() * 3 : 7;
+      const near = away < 26 && !p.dead, a = near ? atan2(e.pos.z - p.pos.z, e.pos.x - p.pos.x) + (random() - 0.5) * 0.9 : random() * PI * 2, r = near ? 4.5 + random() * 3 : 7;
       x.gx = (near ? p.pos.x : e.pos.x) + cos(a) * r; x.gz = (near ? p.pos.z : e.pos.z) + sin(a) * r;
       if (e.hurtFlash > 0 || e.state === 'flee') { x.gx = e.pos.x + (e.pos.x - p.pos.x) * 0.6; x.gz = e.pos.z + (e.pos.z - p.pos.z) * 0.6; }
     }

@@ -1276,6 +1276,9 @@ export class Renderer {
 
   // --- frame ----------------------------------------------------------------
 
+  /** how far you see in lava (the old bone whale carries you with open eyes) */
+  lavaSight = 3;
+
   /** Draw the frame. `medium` is where the eye is: under water, in lava, or
    *  in air (a boolean `true` still means water, for older callers). */
   render(medium: boolean | 'water' | 'lava' | 'air'): void {
@@ -1303,10 +1306,10 @@ export class Renderer {
       e.uFogP.value.w = 0.55;
     } else if (m === 'lava') {
       e.uSkyP.value.y = 1;
-      for (const u of [e.uFlatCol, e.uFlatTop, e.uFlatLow]) u.value.copy(LAVA_FOG);
+      for (const u of [e.uFlatCol, e.uFlatTop, e.uFlatLow]) u.value.copy(LAVA_FOG).multiplyScalar(this.lavaSight > 3 ? 0.5 : 1);
       e.uTintMul.value.setRGB(1.0, 0.55, 0.3);
       e.uMist.value.x = 0; e.uMist.value.w = 0;
-      near = 0; far = 3;
+      near = 0; far = this.lavaSight;
     }
     const fp = e.uFogP.value;
     fp.x = near; fp.y = far; fp.z = m === 'air' ? 0.4 : 1;
