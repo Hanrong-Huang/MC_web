@@ -701,7 +701,7 @@ export class EntityManager {
   /** Tame, fed and bred creatures that outlive distance and saving (mobs/keep.ts). */
   readonly keeper: Keeper;
   known(kind: string): boolean { return MOB_KINDS.has(kind as MobKind); }
-  fullHp(e: Entity): number { return e.pet ? petHealth(e.pet.lvl) : mobBody(e.kind as MobKind, e.variant).hp; }
+  fullHp(e: Entity): number { return e.pet ? petHealth(e.pet.sp, e.pet.lvl) : mobBody(e.kind as MobKind, e.variant).hp; }
   savePets(): PetSave[] { return [...this.pets.save(), ...this.keeper.save()]; }
   loadPets(pets: PetSave[]): void { this.keeper.load(this.pets.load(pets)); }
 
@@ -3315,7 +3315,7 @@ export class EntityManager {
 
   /** Per-pet melee damage (reuses the wild-mob contact-damage table). */
   private petDamage(e: Entity): number {
-    if (e.pet) return petHit(e.pet.lvl);
+    if (e.pet) return petHit(e.pet.sp, e.pet.lvl);
     const kind = e.kind;
     if (kind === 'spider') return 2;
     if (kind === 'cinderling') return 2;

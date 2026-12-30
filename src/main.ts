@@ -72,18 +72,25 @@ import type { App } from './app';
 import type { Bench } from './Bench';
 import { NetGame } from './net/NetGame';
 import { Rifts } from './rifts/Rifts';
-import { RIFT } from './rifts/ids';
+import { RIFT, RIFT_NAMES } from './rifts/ids';
+import { riftMap } from './rifts/build';
 import { Abilities } from './abilities/Abilities';
 import { Gates, type GateMark } from './rifts/gate/Gates';
 import type { GateId } from './rifts/places';
 import { Travel } from './rifts/gate/Travel';
 import { WorldMap } from './ui/WorldMap';
 import { CatchCard } from './ui/CatchCard';
+import { Album } from './ui/cards/Album';
+import { MapFlag } from './ui/MapFlag';
+import { SHEETS, Walked } from './ui/riftSheet';
+import { hasCard } from './ui/cards/PetCard';
+import { Pictures } from './ui/cards/pictures';
 import { PetPage } from './ui/PetPage';
 import { runLocal, type LocalHost } from './net/localCommands';
 import { showHelp } from './ui/HelpPanel';
 import { NetSync } from './net/NetSync';
 import { isOrb } from './engine/pets/items';
+import { speciesFor } from './engine/pets/data';
 import { RemotePlayers } from './net/RemotePlayers';
 import type { ServerMsg, Pose, PlayerSave, NetAction, Dim, NameState } from './net/protocol';
 import { Chat } from './ui/Chat';
@@ -226,6 +233,10 @@ export class Game {
   private travel: Travel;
   private petPage: PetPage;
   private catchCard: CatchCard;
+  private pictures: Pictures;
+  private album: Album;
+  private walked = new Walked();
+  private flag: MapFlag;
   private map: WorldMap;
   private campfireHurtT = 0;
   /** explorer map + recovery compass overlays */
@@ -341,18 +352,27 @@ export class Game {
       playing: () => this.state === 'playing' && !this.jumping, hum: (v, pan) => this.nether.hum(v, pan),
     }, this.rifts);
     this.travel = new Travel(this.world, this.player);
+    this.pictures = new Pictures(() => (this.glLost ? null : this.renderer.three), this.atlas);
+    this.album = new Album({ root: app.root, audio: this.audio, pets: this.entities.pets, pics: this.pictures });
     this.petPage = new PetPage({
       root: app.root, audio: this.audio, atlas: this.atlas, pets: this.entities.pets,
       may: () => this.state === 'paused' || this.state === 'container',
       toast: (text) => this.hud.toast(text), confirm: (text, yes, opts) => this.hud.showConfirm(text, yes, opts),
+      album: (sp) => this.album.show(sp),
     });
     this.hud.onPets = () => this.petPage.show();
-    this.catchCard = new CatchCard(app.root, this.atlas, this.entities.pets, (t) => this.hud.toast(t));
+    this.catchCard = new CatchCard(app.root, this.atlas, this.entities.pets, (t) => this.hud.toast(t), this.pictures, this.audio);
     this.entities.pets.onCaught = (pet, fresh, boss) => this.catchCard.show({ pet, fresh, boss });
     const pets = this.entities.pets;
+    pets.placeNow = () => (this.rifts?.run ? RIFT_NAMES[this.rifts.run.id] : this.world.dimension === 'nether' ? 'Nether' : placeName(this.world.generator.biomeLabel(Math.floor(this.player.pos.x), Math.floor(this.player.pos.z))));
+    pets.onHeld = (sp) => { if (hasCard(sp)) { this.pictures.ask('face', sp, 0, false, () => {}, true); this.pictures.ask('orb', sp, 0, false, () => {}); } };
     // (a shared world counts no days: there a present may come once in the time a day takes)
     pets.clock = () => (this.net ? Math.floor(Date.now() / (DAY_LENGTH * 1000)) : Math.floor(this.worldDays)) + this.dayTime;
     pets.onBag = (p, bag) => this.openPetBag(pets.nameOf(p), bag);
+    this.flag = new MapFlag(app.root, {
+      ground: (x, z) => { const c = this.world.getChunk(Math.floor(x / CX), Math.floor(z / CZ)); return c?.ready && this.world.dimension === 'overworld' ? c.heightmap[(z & 15) * 16 + (x & 15)] : null; },
+      there: () => { this.hud.toast('You are at your flag'); this.audio.play('pop', 0.6); },
+    });
     this.map = this.makeMap();
     // outline hugs slabs, stairs, fences and other shaped blocks
     this.renderer.outlineShape = (x, y, z) => this.outlineBoxFor(x, y, z);
@@ -566,6 +586,9 @@ export class Game {
       this.rifts?.load(save.rifts, save.lands);
       this.abilities?.load(save.rifts?.able);
       this.map.seen.load(save.seen);
+      this.walked.load(save.seen?.r);
+      const f = save.seen?.f;
+      if (Array.isArray(f) && Number.isFinite(f[0]) && Number.isFinite(f[1]) && (f[2] === 'overworld' || f[2] === 'nether')) this.flag.set({ x: f[0], z: f[1], dim: f[2] });
 
       const ow = this.world.dimData.overworld;
       for (const [k, v] of Object.entries(save.world ?? {})) ow.savedChunks.set(k, v);
@@ -1152,15 +1175,53 @@ export class Game {
       budget: () => (this.net ? 4 : 9), // (alone, the game stands still behind it)
       wait: () => this.travel.wait(),
       travel: (g) => this.travelToGate(g),
+      layer: {
+        walked: this.walked, rift: (id) => this.rifts?.progress(id), wait: () => this.travel.wait(!!this.rifts?.home),
+        inside: (id) => (this.rifts?.run?.id === id ? { ...p.pos, up: p.up, yaw: p.yaw } : null),
+        go: (id, camp) => { if (camp === null) { const g = this.gates.marks('overworld').concat(this.gates.marks('nether')).find((q) => q.id === id); if (g) this.travelToGate(g); } else this.travelToCamp(id, camp); },
+      },
+      inside: () => { const id = this.rifts?.run?.id; return id && id in SHEETS ? id as GateMark['id'] : null; },
+      picture: (id, done) => this.pictures.place(id, done),
+      flag: () => this.flag.at, setFlag: (f) => this.flag.set(f),
       onToggle: (open) => {
         if (open) { this.suppressPauseOnUnlock = this.input.pointerLocked; this.input.keys.clear(); this.input.clearClicks(); this.input.exitLock(); } else if (this.state === 'playing' && !this.disposed) { this.input.clearClicks(); this.input.requestLock(); }
       },
     });
   }
+  /** To a camp of a beaten rift: in through its gate, as it were, and on to that place. */
+  private travelToCamp(id: GateMark['id'], camp: number): void {
+    const at = riftMap(id).all(SHEETS[id].camps[camp].mark)[0], r = this.rifts;
+    if (!at || !r) return;
+    // (at home you go about as you like)
+    if (r.run?.id === id) { void this.jump({ dim: this.world.dimension, x: at.x, z: at.z }, () => { const p = this.player; p.up = 1; p.pos = { x: at.x, y: at.y + 0.01, z: at.z }; p.vel = { x: 0, y: 0, z: 0 }; p.clearFall(); this.rig.cut(); }); return; }
+    if (r.inside) return;
+    this.travel.went();
+    const g = this.gates.stand(id);
+    void r.enter(id, { x: g.x, y: g.y, z: g.z, yaw: g.yaw, pitch: g.pitch, dim: g.dim }, { at: { x: at.x, y: at.y, z: at.z, yaw: at.yaw } });
+  }
   private travelToGate(g: GateMark): void {
     this.travel.went();
     const to = this.gates.stand(g.id);
     this.travelTo(to.x, to.y, to.z, to.dim);
+  }
+
+  /** An orb in the hand and something with a card near: its picture is begun, so that it is there when it's caught. */
+  private foresee(dt: number): void {
+    if ((this.foreseeT -= dt) > 0) return;
+    this.foreseeT = 1;
+    const p = this.player, o = p.heldId();
+    if (this.state !== 'playing' || !isOrb(o)) return;
+    for (const e of this.entities.entities) {
+      if (e.dead || e.tamed || !this.entities.isMob(e) || Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) > 16) continue;
+      const sp = speciesFor(e.kind as string);
+      if (hasCard(sp)) { this.pictures.ask('face', sp, 0, false, () => {}); return; }
+    }
+  }
+  private foreseeT = 1;
+
+  private seenSave(): SaveState['seen'] {
+    const s = this.map.seen.save(), r = this.walked.save(), f = this.flag.at;
+    return s || r || f ? { ...s, ...(r ? { r: r as Record<string, string> } : {}), ...(f ? { f: [f.x, f.z, f.dim] } : {}) } : undefined;
   }
 
   /** Gates for the little maps, looked up a few times a second. */
@@ -1895,7 +1956,7 @@ export class Game {
       case 'map':
         if (this.map.open) this.map.close();
         else if (playing && !this.jumping && !this.hud.isAdvancementsOpen() && !this.hud.isControlsOpen()) {
-          if (this.rifts?.inside) this.hud.toast('The map is no use in here');
+          if (this.rifts?.inside && !(this.rifts.run && this.rifts.run.id in SHEETS)) this.hud.toast('The map is no use in here');
           else this.map.show();
         }
         break;
@@ -2030,6 +2091,7 @@ export class Game {
 
   /** What a cat carries, like a chest that goes with you. */
   private openPetBag(name: Line | string, bag: ChestState): void {
+    this.album.close();
     this.petPage.close();
     if (this.state === 'container') this.dismissContainer(true);
     this.resume();
@@ -2744,7 +2806,7 @@ export class Game {
       campfires: this.campfires.serialize().filter((e) => !e.k.startsWith(RIFT)),
       nether: this.nether.serialize(),
       ...(rifts ? { rifts: { ...rifts, able: this.abilities?.save() } } : {}), ...(lands ? { lands } : {}),
-      seen: this.map.seen.save(),
+      seen: this.seenSave(),
       ...(this.spawnPoint ? { spawn: { ...this.spawnPoint } } : {}),
       ...(this.home ? { home: { ...this.home } } : {}),
       lastPlayed: Date.now(),
@@ -2891,7 +2953,7 @@ export class Game {
     }
 
     const paused = (this.state === 'paused' || this.map.open) && !this.net; // a shared world keeps running
-    if (paused) this.player.rest();
+    if (paused) { this.player.rest(); if (this.map.open) this.travel.idle(dt); }
     if (!paused) {
       const prevDay = this.dayTime;
       this.dayTime = (this.dayTime + dt / DAY_LENGTH) % 1;
@@ -2926,6 +2988,8 @@ export class Game {
       this.gates.update(dt, this.elapsed);
       this.travel.update(dt);
       if (!this.jumping) this.map.seen.tick(dt, this.player.pos.x, this.player.pos.z);
+      const rift = this.rifts?.run?.id;
+      if (rift && rift in SHEETS && !this.jumping) this.walked.tick(dt, rift as GateMark['id'], this.player.pos.x, this.player.pos.y, this.player.pos.z, this.player.up);
       this.xpOrbs.update(dt, this.player.dead || this.player.mode !== 'survival' ? null : this.player.pos, (n) => {
         this.player.addXp(n);
         this.audio.play('pop', 0.6);
@@ -3063,8 +3127,13 @@ export class Game {
       onFire: this.player.fireT > 0 && this.player.mode === 'survival',
     });
     this.hud.updatePets(this.entities.petStatus(), this.entities.pets.unseen);
+    this.flag.frame(this.renderer.camera, this.player.pos, this.world.dimension, this.state === 'playing' && !this.map.open);
     this.petPage.frame(dt);
-    this.catchCard.frame(dt, this.state === 'playing');
+    this.album.frame(dt);
+    // (in a fight only a crumb of each frame; in a menu there is time)
+    this.foresee(dt);
+    this.pictures.frame(this.state !== 'playing' ? 10 : this.catchCard.waiting ? 4 : 2);
+    this.catchCard.frame(dt, this.state === 'playing' && !this.map.open);
     const inGame = this.state === 'playing' || this.state === 'container' || this.state === 'paused';
     this.xpBar.update(inGame && this.player.mode === 'survival', this.player.xpLevel, this.player.xpProgress);
     // Night Vision lifts the darkness floor (and brightens caves)
@@ -3904,6 +3973,9 @@ export class Game {
     this.rifts?.dispose();
     this.gates.dispose();
     this.map.dispose();
+    this.album.close();
+    this.pictures.dispose();
+    this.flag.dispose();
     this.petPage.dispose();
     this.catchCard.dispose();
     this.entities.pets.owl.dispose();

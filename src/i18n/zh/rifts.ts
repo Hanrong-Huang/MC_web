@@ -40,6 +40,10 @@ const rifts: Record<string, string> = {
   // the map
   'Zoom in': '放大', 'Zoom out': '缩小', 'Show where I am': '回到我的位置',
   'The map is no use in here': '在这里地图派不上用场',
+  // looking into a rift from the map, and the flag
+  'Map': '地图', 'Back to the map': '回到地图', 'Beaten': '已打通', 'Part {n} of {max}': '走到第 {n} 段，共 {max} 段', 'To the gate': '传送到门口', 'Look inside': '看里面',
+  'You start here when you walk in': '再进去就从这里开始', 'Reached. Once the rift is beaten you can travel here': '到过了。打通以后可以直接传送过来',
+  'Your flag': '你的标旗', 'Take it down': '拔掉', 'At {x}, {z}': '坐标 {x}, {z}', 'You are at your flag': '到标旗这里了',
   'Unknown rift': '未知裂缝', 'Not explored yet': '还没探索',
   'Where you began': '出生点', 'Where you wake up': '你的床', 'The Old Gate to the Nether': '通往下界的古门', 'Where you last died': '上次倒下的地方',
   'You are here': '你就在这里', '{n} blocks to the {wind}': '往{wind}走 {n} 格', 'At {x}, {y}, {z}': '坐标 {x}, {y}, {z}',

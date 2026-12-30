@@ -101,7 +101,7 @@ export class Mover {
   private strike(e: Entity, t: Entity, dx: number, dz: number, wait: number): void {
     e.attackCooldown = wait;
     e.swingT = 0.3;
-    this.h.hurt(t, petHit(e.pet?.lvl ?? 1), dx, dz, e);
+    this.h.hurt(t, petHit(e.pet?.sp ?? '', e.pet?.lvl ?? 1), dx, dz, e);
   }
 
   // --- on foot -----------------------------------------------------------------------------
