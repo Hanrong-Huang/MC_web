@@ -16,8 +16,8 @@ import type { Size } from './size';
 const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, t: number, o: Shape['o']): Shape => ({ form: 'box', x0, y0, z0, x1, y1, z1, t, o, n: 4, taper: 1 });
 const DX = LANDING.x - PLANE.x, DZ = LANDING.z - PLANE.z, LEN = Math.hypot(DX, DZ), UX = DX / LEN, UZ = DZ / LEN;
 /** the camera of the flight looks north-east, so the plane goes left */
-export const FLIGHT = { kind: 'side' as const, yaw: Math.atan2(UZ, -UX), on: { x: PLANE.x, z: PLANE.z }, dist: 23, lift: 4, wide: 22 };
-export const ALONG = { kind: 'side' as const, yaw: 0, on: { x: 0, z: LINE }, dist: 20, lift: 3.4, wide: 18 };
+export const FLIGHT = { kind: 'side' as const, yaw: Math.atan2(UZ, -UX), on: { x: PLANE.x, z: PLANE.z }, dist: 23, lift: 4, wide: 22, tall: 62 };
+export const ALONG = { kind: 'side' as const, yaw: 0, on: { x: 0, z: LINE }, dist: 20, lift: 3.4, wide: 17, tall: 58 };
 const SPEED = 6.4;
 
 /** The paper plane. */

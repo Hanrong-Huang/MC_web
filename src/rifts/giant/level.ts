@@ -30,7 +30,7 @@ import './giant.css';
 
 /** the desk from above, the window at the top of the picture */
 const LIT = new THREE.Color();
-const ABOVE = { kind: 'top' as const, yaw: -Math.PI / 2, dist: 23, pitch: -1.15, wide: 15 };
+const ABOVE = { kind: 'top' as const, yaw: -Math.PI / 2, dist: 20, pitch: -1.15, wide: 15, tall: 52 };
 
 export class Giant extends Level {
   readonly parts: Part[] = [

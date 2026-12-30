@@ -150,7 +150,7 @@ export class CatBoss implements RiftBoss {
       p.pos = { x: s.x, y: s.y + 0.01, z: s.z }; p.vel = { x: 0, y: 0, z: 0 }; p.clearFall();
       run.actors.clear();
       this.works.enter(n);
-      run.view.set({ kind: 'side', yaw: 0, on: { x: 0, z: IN.z }, dist: 17, lift: 2.6, wide: 15 }, 0); run.view.cut();
+      run.view.set({ kind: 'side', yaw: 0, on: { x: 0, z: IN.z }, dist: 17, lift: 2.6, wide: 15, tall: 56 }, 0); run.view.cut();
     } else {
       this.cogs++;
       this.works.leave(); run.actors.clear();
