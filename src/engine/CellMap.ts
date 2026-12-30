@@ -45,6 +45,14 @@ export class CellMap<V> extends Map<string, V> {
   }
   override clear(): void { super.clear(); this.buckets.clear(); }
 
+  /** Forget a chunk's entries. */
+  dropChunk(cx: number, cz: number): void {
+    const s = this.buckets.of(cx, cz);
+    if (s) for (const k of [...s.keys()]) this.delete(k);
+  }
+
+  keysIn(cx: number, cz: number): Iterable<string> { return this.buckets.of(cx, cz)?.keys() ?? []; }
+
   /** Does the chunk hold any entry? */
   hasChunk(cx: number, cz: number): boolean { return this.buckets.of(cx, cz) !== undefined; }
 

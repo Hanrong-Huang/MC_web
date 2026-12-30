@@ -53,7 +53,7 @@ export class FramePacer {
     }
     const count = Math.round(raw / this.refresh), even = count * this.refresh;
     let dt = raw;
-    if (count >= 1 && Math.abs(raw - even) < Math.min(2, this.refresh * 0.12)) {
+    if (count >= 1 && Math.abs(raw - even) < Math.min(2.5, this.refresh * 0.25)) {
       this.owed += raw - even;
       const back = Math.max(-even * 0.02, Math.min(even * 0.02, this.owed));
       this.owed -= back;
@@ -75,9 +75,14 @@ export class FramePacer {
     const s = this.sorted.subarray(0, n);
     s.set(this.steps.subarray(0, n));
     s.sort();
-    const quick = s[Math.floor(n * 0.2)];
-    let best = quick;
-    for (const k of KNOWN) if (Math.abs(k - quick) < k * 0.05) best = k;
+    // (one interval as the quicker ones have it, then the mean over them all,
+    // each counting for as many refreshes as it lasted)
+    const quick = s[Math.floor(n * 0.3)];
+    let time = 0, shown = 0;
+    for (let i = 0; i < n; i++) { const c = Math.max(1, Math.round(s[i] / quick)); if (c <= 3) { time += s[i]; shown += c; } }
+    const mean = shown ? time / shown : quick;
+    let best = mean;
+    for (const k of KNOWN) if (Math.abs(k - mean) < k * 0.04) best = k;
     this.refresh = Math.max(4, Math.min(34, best));
   }
 

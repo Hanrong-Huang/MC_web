@@ -345,6 +345,10 @@ class Game {
       this.world.torchFacings.delete(`${x},${y},${z}`);
       if (fluid === B.LAVA) { this.fluidFizz(x, y, z); return; }
       if (id === B.FIRE) { this.fluidFizz(x, y, z); return; }
+      // what a spring washes off some cave wall out of sight is just gone:
+      // hundreds of tufts nobody will ever pick up aren't worth keeping
+      const p = this.player.pos;
+      if (Math.abs(x - p.x) > 40 || Math.abs(z - p.z) > 40 || Math.abs(y - p.y) > 24) return;
       const d = def(id);
       if (d.drop === null) return;
       const drop = d.drop ?? { id, min: 1, max: 1 };
@@ -2427,8 +2431,8 @@ class Game {
       doors: serializeDoors(ow.doorStates),
       torches: mapToRecord(ow.torchFacings),
       beds: mapToRecord(ow.bedFacings),
-      water: mapToRecord(ow.waterLevels),
-      lava: mapToRecord(ow.lavaLevels),
+      water: this.world.savedLevels('overworld', 'water'),
+      lava: this.world.savedLevels('overworld', 'lava'),
       fluidV: 2,
       redstonePower: mapToRecord(ow.redstonePower),
       redstoneStates: mapToRecord(ow.redstoneStates),
@@ -2439,8 +2443,8 @@ class Game {
       doorsNether: serializeDoors(ne.doorStates),
       torchesNether: mapToRecord(ne.torchFacings),
       bedsNether: mapToRecord(ne.bedFacings),
-      waterNether: mapToRecord(ne.waterLevels),
-      lavaNether: mapToRecord(ne.lavaLevels),
+      waterNether: this.world.savedLevels('nether', 'water'),
+      lavaNether: this.world.savedLevels('nether', 'lava'),
       redstonePowerNether: mapToRecord(ne.redstonePower),
       redstoneStatesNether: mapToRecord(ne.redstoneStates),
       pistonFacingsNether: mapToRecord(ne.pistonFacings),

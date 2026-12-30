@@ -336,7 +336,9 @@ export class World {
     // a water plant grew in its own water: removing it leaves the water
     if (id === B.AIR && AQUATIC.has(oldId)) id = B.WATER;
     c.set(lx, wy, lz, id);
-    c.modified = true;
+    // springs running by themselves are no one's work: a chunk only they
+    // changed is made again from the seed, and they run again
+    if (this.flowing) c.flowed = true; else c.modified = true;
 
     this.softNear(wy);
     this.markDirty(cx, cz);
@@ -701,6 +703,7 @@ export class World {
     // cells scheduled meanwhile append behind it and wait for the next step,
     // so a flood advances one block per step like vanilla's scheduled ticks
     const n = Math.min(queue.length, maxOps);
+    this.flowing = true;
     this.unhurried(() => {
       for (let i = 0; i < n; i++) {
         const key = queue[i];
@@ -709,6 +712,7 @@ export class World {
         this.updateFluidCell(fluid, +key.slice(0, c1), +key.slice(c1 + 1, c2), +key.slice(c2 + 1));
       }
     });
+    this.flowing = false;
     queue.splice(0, n);
   }
 
@@ -922,6 +926,8 @@ export class World {
     return this.fluidAmount(fluid, x, y, z) / 9;
   }
 
+  /** set while the fluids step */
+  private flowing = false;
   /** set while the world changes by itself */
   private softEdits = false;
   /** ... the sections the edit under way touches (bits) */
@@ -1050,6 +1056,7 @@ export class World {
       const dx = c.cx - pcx, dz = c.cz - pcz;
       if (dx * dx + dz * dz <= U * U) continue;
       this.stash(c);
+      this.forgetFlow(c);
       this.forgetRedstoneInChunk(c.cx, c.cz);
       this.dropChunk(c);
       this.dirtySet.delete(c.key);
@@ -1079,8 +1086,7 @@ export class World {
     for (let i = 0; i < springs.length; i += 4) {
       this.scheduleFluid(springs[i + 3] ? B.LAVA : B.WATER, springs[i], springs[i + 1], springs[i + 2]);
     }
-    if (this.waterLevels.size === 0 && this.lavaLevels.size === 0) return;
-    const flowsIn = (c: Chunk): boolean => this.waterLevels.hasChunk(c.cx, c.cz) || this.lavaLevels.hasChunk(c.cx, c.cz);
+    const flowsIn = (c: Chunk): boolean => c.modified || this.waterLevels.hasChunk(c.cx, c.cz) || this.lavaLevels.hasChunk(c.cx, c.cz);
     const here = flowsIn(chunk);
     for (const [dx, dz] of World.DIRS) {
       const nb = this.getChunk(chunk.cx + dx, chunk.cz + dz);
@@ -1092,7 +1098,8 @@ export class World {
     }
   }
 
-  /** Wake the flowing fluid in the edge columns of `c` that face (dx, dz). */
+  /** Wake the flowing fluid in the edge columns of `c` that face (dx, dz), and
+   *  a source there (someone's bucket) with room to run across the seam. */
   private wakeEdge(c: Chunk, dx: number, dz: number): void {
     for (let k = 0; k < 16; k++) {
       const lx = dx > 0 ? 15 : dx < 0 ? 0 : k, lz = dz > 0 ? 15 : dz < 0 ? 0 : k;
@@ -1101,7 +1108,7 @@ export class World {
         const id = c.data[base | (y << 8)];
         if (id !== B.WATER && id !== B.LAVA) continue;
         const wx = c.cx * CX + lx, wz = c.cz * CZ + lz;
-        if (this.levelsFor(id).has(`${wx},${y},${wz}`)) this.scheduleFluid(id, wx, y, wz);
+        if (this.levelsFor(id).has(`${wx},${y},${wz}`) || (c.modified && this.getBlock(wx + dx, y, wz + dz) === B.AIR)) this.scheduleFluid(id, wx, y, wz);
       }
     }
   }
@@ -1287,6 +1294,25 @@ export class World {
     for (const c of this.chunks.values()) this.stash(c);
   }
 
+  /** A chunk that isn't kept takes the levels of what flowed there with it. */
+  private forgetFlow(c: Chunk): void {
+    if (c.modified || !c.flowed) return;
+    this.waterLevels.dropChunk(c.cx, c.cz);
+    this.lavaLevels.dropChunk(c.cx, c.cz);
+  }
+
+  /** The fluid levels that belong in a save: those of the chunks that are kept. */
+  savedLevels(dim: Dimension, fluid: 'water' | 'lava'): Record<string, number> {
+    const m = this.dimData[dim][fluid === 'water' ? 'waterLevels' : 'lavaLevels'];
+    const skip = new Set<string>();
+    if (dim === this.dimension) {
+      for (const c of this.chunks.values()) if (!c.modified && c.flowed) for (const k of m.keysIn(c.cx, c.cz)) skip.add(k);
+    }
+    const rec: Record<string, number> = {};
+    for (const [k, v] of m) if (!skip.has(k)) rec[k] = v;
+    return rec;
+  }
+
   /** Keep a chunk's edits as a compressed snapshot, unless the one there is
    *  still right. */
   private stash(c: Chunk): boolean {
@@ -1344,8 +1370,9 @@ export class World {
   switchDimension(dim: Dimension): void {
     if (this.dimension === dim) return;
     this.stashModified();
-    for (const key of this.chunks.keys()) {
-      this.onChunkRemoved(key);
+    for (const c of this.chunks.values()) {
+      this.forgetFlow(c);
+      this.onChunkRemoved(c.key);
     }
     this.chunks.clear();
     this.grid.fill(undefined); this.gridClash = false;

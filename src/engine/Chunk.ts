@@ -66,6 +66,8 @@ export class Chunk {
   stashed = 0;
   /** edited since generation (must be persisted) */
   modified = false;
+  /** changed only by fluid finding its way (made again from the seed) */
+  flowed = false;
   /** generation finished */
   ready = false;
   /** cached biome grass/foliage tint per column (256 x rgb), filled lazily */

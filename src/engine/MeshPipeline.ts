@@ -188,8 +188,8 @@ export class MeshPipeline {
     this.ready.push(d);
   }
 
-  /** Put finished meshes on screen: edits at once, the rest within the frame's
-   *  upload and time budget (always at least one). */
+  /** Put finished meshes on screen within the frame's upload and time budget
+   *  (always at least one); edits get twice the room. */
   private show(budgetMs: number): void {
     const t0 = performance.now();
     let bytes = 0, shown = 0;
@@ -197,7 +197,7 @@ export class MeshPipeline {
     for (const d of this.ready) {
       const urgent = this.urgentJobs.has(d.id);
       const size = meshBytes(d);
-      if (!urgent && shown > 0 && (bytes + size > this.uploadCap || performance.now() - t0 > budgetMs)) { keep.push(d); continue; }
+      if (shown > 0 && (bytes + size > this.uploadCap * (urgent ? 2 : 1) || (!urgent && performance.now() - t0 > budgetMs))) { keep.push(d); continue; }
       this.urgentJobs.delete(d.id);
       const c = this.world.chunks.get(d.key);
       // unloaded meanwhile (or unloaded and back): not this chunk's mesh
