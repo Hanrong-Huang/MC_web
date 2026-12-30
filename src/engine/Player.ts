@@ -936,7 +936,7 @@ export class Player {
         }
         const leap = this.effects.get('jump_boost');
         let dmg = Math.floor(this.fallDist - 3 - (leap ? leap.amp + 1 : 0));
-        if (this.rules) dmg = 0; // (in a rift you fall for the fun of it: its own rules say what hurts)
+        if (this.rules?.soft) dmg = 0; // (in a rift you fall for the fun of it: its own rules say what hurts)
         // a hay bale breaks the fall (80% less damage, like vanilla)
         const landedOn = world.getBlock(Math.floor(this.pos.x), this.below(0.5), Math.floor(this.pos.z));
         if (landedOn === B.HAY_BALE) dmg = Math.floor(dmg * 0.2);

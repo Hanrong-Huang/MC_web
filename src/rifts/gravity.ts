@@ -18,6 +18,8 @@ export interface PlayerRules {
   steer?(fwd: number, strafe: number): { fwd: number; strafe: number; yaw: number } | null;
   /** where a blow or a throw goes then */
   aim?(): Vec3 | null;
+  /** a fall never hurts here */
+  soft?: boolean;
 }
 
 const M: Vec3 = { x: 0, y: 0, z: 0 };

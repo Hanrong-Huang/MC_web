@@ -6,6 +6,8 @@ import type { Player } from '../../engine/Player';
 import { reducedMotion, smoother } from '../../engine/ease';
 
 const TURN = 0.35, H = 1.8;
+/** after coming down from a turn the horizon keeps still this long: the eyes find their level */
+const SETTLE = 0.5;
 
 export class Flip {
   /** head roll (radians) and how far the eyes still are from their new place */
@@ -14,6 +16,10 @@ export class Flip {
   ready = true;
   /** seconds since the last turn */
   since = 99;
+  /** how much of a shake or a nudge gets through to the head: little from a turn until the feet have settled */
+  calm = 1;
+  /** turned over, and not down yet */
+  private over = false;
   private from = 0;
   private to = 0;
   private t = 1;
@@ -39,6 +45,7 @@ export class Flip {
     this.t = 0;
     this.since = 0;
     this.ready = false;
+    this.over = true; this.calm = 0;
     if (reducedMotion()) { this.t = 1; this.roll = this.to % (Math.PI * 2); this.shift = 0; }
     return true;
   }
@@ -47,14 +54,18 @@ export class Flip {
   set(up: 1 | -1): void {
     this.p.up = up;
     this.roll = up > 0 ? 0 : Math.PI;
-    this.shift = 0; this.t = 1; this.ready = true; this.since = 99;
+    this.shift = 0; this.t = 1; this.ready = true; this.since = 99; this.over = false; this.calm = 1;
   }
 
   refill(): void { this.ready = true; }
 
   update(dt: number): void {
     this.since += dt;
-    if (this.p.onGround && this.since > 0.12) this.ready = true;
+    if (this.p.onGround && this.since > 0.12) {
+      this.ready = true;
+      if (this.over) { this.over = false; this.p.view.land = 0; } // (the knees don't give after a turn)
+    }
+    if (!this.over && this.calm < 1) this.calm = Math.min(1, this.calm + dt / SETTLE);
     if (this.t >= 1) return;
     this.t = Math.min(1, this.t + dt / TURN);
     const k = smoother(this.t);
