@@ -153,7 +153,7 @@ export class City extends Level {
 
   override goal(): Goal | null {
     if (this.won_) return { id: 'out', text: OUT, at: this.exit };
-    if (this.fights.some((f) => f.state === 'on')) return { id: 'fight', text: m('Beat them all and the way opens') };
+    if (this.fights.some((f) => f.state === 'on')) { const up = this.run.player.up, l = this.run.actors.list.filter((a) => !a.dead && !loose(a) && a.kind !== cask); return { id: 'fight', text: l.length && l.every((a) => a.up !== up) ? m('They are on the other street. Turn over') : m('Beat them all and the way opens') }; }
     if (this.riddles.some((r) => r.near)) return { id: 'scales', text: m('Something heavy on every golden scale') };
     if (this.run.part < this.parts.length - 1) return super.goal();
     return this.boss.phase > 0 ? null : { id: 'court', text: m('Go into the courtyard'), at: this.run.map.at('court') };
@@ -179,10 +179,10 @@ export class City extends Level {
         text: (touch) => light(m('Every one you beat gives your turn back, even in the air'), touch) },
       { id: 'row', when: () => run.actors.list.some((a) => a.kind === cask && !a.dead && a.pos.z > p.pos.z - 24 && a.pos.z < p.pos.z && a.up === p.up), done: () => p.pos.z < -48,
         text: (touch) => light(m('Step into the gap. No gap? Turn over'), touch) },
-      { id: 'home', when: () => this.fights.some((f) => f.state === 'on') && this.pack.seen.hits > 1 && this.pull.seen.home === 0 && run.actors.list.some((a) => a.kind.id === 'bearer' && !a.dead), done: () => this.pull.seen.home > 0,
-        text: (touch) => light(m('Turn over as a lantern comes down, and it flies home'), touch) },
       { id: 'house', when: () => run.actors.list.some((a) => a.kind.id === 'house' && !a.dead && a.age > 7), done: () => this.pull.seen.house > 0,
         text: (touch) => light(m('Strike it as you fall, three times: then it goes down on its knees, and falls with you'), touch) },
+      { id: 'home', when: () => this.fights.some((f) => f.state === 'on') && this.pack.seen.hits > 0 && this.pull.seen.home === 0 && run.actors.list.some((a) => a.kind.id === 'bearer' && !a.dead), done: () => this.pull.seen.home > 0,
+        text: (touch) => light(m('Turn over as a lantern comes down, and it flies home'), touch) },
       { id: 'shield', when: () => run.actors.list.some((a) => a.kind.id === 'guard' && !a.dead && !!a.n.clang), done: () => this.pull.seen.taken > 24,
         text: () => m('A shield holds on. Knock it off its feet, then turn over') },
       ...this.riddles.map((q): Cue => ({ id: `scale:${q.plan.id}`, when: () => q.near && q.t > 16, done: () => q.done, text: (touch) => light(TIPS[q.plan.id], touch) })),

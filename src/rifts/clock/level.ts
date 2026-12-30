@@ -214,6 +214,8 @@ export class Clock extends Level {
       { id: 'cracker', when: () => wave(2) && this.fights[2].took > 8, done: () => k.home > 0, text: () => m('Send the cracker back to where it came from') },
       { id: 'arrow', when: () => wave(3) && this.fights[3].took > 9, done: () => k.home > 2, text: () => m('Let the arrow fly past, then call it back') },
       { id: 'dot', when: () => wave(4) && k.dots === 0, done: () => k.dots > 0, text: () => m('Run time back at the very last moment before a blow: your sand comes back, and the next blow is a counter') },
+      { id: 'bell', when: () => { const q = this.face.keeper; return !!q?.arena.bell && q.arena.bell.t > 1 && !q.arena.did.bell && (q.log.blows.bell ?? 0) > 1; }, done: () => (this.face.keeper?.arena.did.bell ?? 0) > 0,
+        text: (touch) => (touch ? m('Hold the clock button until the whole floor is back: then his stroke never fell') : m('Hold {key} until the whole floor is back: then his stroke never fell', { key: RiftUI.key() })) },
       { id: 'seal', when: () => this.face.boss.spent, done: () => this.face.state === 'won', text: (touch) => (touch ? m('Tap to throw the orb of light') : m('Attack to throw the orb of light')) },
     ];
   }
@@ -515,7 +517,7 @@ export class Clock extends Level {
   override mood(): { time: number } { this.heard.time = this.time.way; return this.heard; }
   private heard = { time: 0 };
   override bounds(): [number, number] { return [this.safe.y - 9, 166]; }
-  override rescue(): Spot { if (this.high) { const k = this.face.keeper, a = k && k.phase > 1 ? Math.atan2(-k.x, -k.z) : 0, r = k && k.phase > 1 ? 9 : 15; return { x: Math.sin(a) * r, y: TOP, z: Math.cos(a) * r, yaw: a }; } const y = this.safe.y, s = inland(this.safe.s, y); return { x: px(s), y, z: pz(s), yaw: -s / R }; }
+  override rescue(): Spot { if (this.high) { this.face.keeper?.arena.mercy(); const k = this.face.keeper, a = k && k.phase > 1 ? Math.atan2(-k.x, -k.z) : 0, r = k && k.phase > 1 ? 9 : 15; return { x: Math.sin(a) * r, y: TOP, z: Math.cos(a) * r, yaw: a }; } const y = this.safe.y, s = inland(this.safe.s, y); return { x: px(s), y, z: pz(s), yaw: -s / R }; }
   override ready(i: number): boolean {
     const [, s, y] = CAMPS[i], p = this.run.player;
     return Math.abs(this.s - s) < 4.4 && Math.abs(p.pos.y - y) < 3 && p.onGround && this.fights.every((f) => f.state !== 'on' && (f.plan.s0 > s || f.state === 'done' || !!f.plan.open));

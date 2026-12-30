@@ -57,7 +57,7 @@ export class Arena {
   /** the outer hours are loose: they are slabs now, not floor */
   loose = false;
   /** the bell is ringing the floor away: seconds of it, and how much of the floor had gone at most */
-  bell: { t: number; most: number; s: Sign | null; hurt: number } | null = null;
+  bell: { t: number; most: number; s: Sign | null; hurt: number; hits: number } | null = null;
   /** what got at him, by name (tests) */
   readonly did: Record<string, number> = {};
   private cut = -1; private beat = 0; private whole = true;
@@ -79,7 +79,7 @@ export class Arena {
   shade(kind: Shade['kind'], x: number, z: number, yaw: number, bx: number, bz: number, r: number, after = SHADE): void { this.shades.push({ kind, x, z, yaw, bx, bz, r, t: -after, s: null, done: false }); }
   startBell(from: number): void {
     const s = this.signs.get(SIGN.DISC, 0, 0, RIM - 0.2); if (s) s.a = 2.6;
-    this.bell = { t: 0, most: 0, s, hurt: 0 };
+    this.bell = { t: 0, most: 0, s, hurt: 0, hits: 0 };
     for (let i = 0; i < 12; i++) this.drop((from + 1 + i) % 12, 0.35 + i * 0.13);
   }
   /** An hour of the floor breaks loose. */
@@ -236,7 +236,7 @@ export class Arena {
     b.t = Math.max(0, b.t + step); b.most = Math.max(b.most, this.fallen); b.hurt = Math.max(0, b.hurt - dt);
     const hot = clamp01((b.t - 1.9) / 0.4);
     if (b.s) b.s.k = clamp01(b.t / 2.1);
-    if (hot >= 1 && step > 0 && b.hurt <= 0 && Math.hypot(p.pos.x, p.pos.z) < RIM + 0.5 && p.pos.y > TOP - 1.2) { b.hurt = 0.55; this.hurt('bell', 4, 0, 0, 13); }
+    if (hot >= 1 && step > 0 && b.hurt <= 0 && Math.hypot(p.pos.x, p.pos.z) < RIM + 0.5 && p.pos.y > TOP - 1.2) { const h = this.hurt('bell', b.hits ? 3 : 4, 0, 0, 13); b.hurt = 0.8; if (h) b.hits++; }
     if (hot > 0 && particles.room(0.5)) for (let i = 0; i < 2; i++) { const u = Math.random() * 6.28, r = Math.sqrt(Math.random()) * RIM; particles.add({ kind: P.DOT, x: Math.sin(u) * r, y: TOP + 0.1, z: Math.cos(u) * r, vx: 0, vy: 3 + Math.random() * 3, vz: 0, life: 0.5, size: 0.2, grow: 0.02, r: 0.75, g: 0.4, b: 1.2, add: true, lit: LIT.SELF, outT: 0.3 }); }
     // every hour back in its place: the stroke he put all his weight in never fell. The more of
     // the floor had gone by then, the harder he is thrown; the very start of it only trips him
@@ -246,6 +246,8 @@ export class Arena {
       if (!this.him.away) { if (b.most >= 5) this.him.thrown('bell', 36, 5.6); else this.him.stagger('bell', 14 + b.most * 3); }
     } else if (b.t > 5.2) this.endBell();
   }
+  /** Somebody went down with the floor: that was the price of it. It is over, and the floor comes back. */
+  mercy(): void { if (!this.bell) return; this.endBell(); for (const q of this.slabs) if (q.on) q.home = true; }
   private endBell(): void { if (this.bell?.s) this.bell.s.on = false; this.bell = null; }
 
   /** The shadows of his blows: they fall a second time, on whoever is there, him as well. */
@@ -310,7 +312,7 @@ export class Arena {
     d.plain(); d.light = 1; d.at(TILE.iron, ux * 9.2, TOP + 1.25, uz * 9.2, ux, uz, 15.6, 2.3, 0.55); d.at(TILE.brass, ux * 14.2, TOP + 1.3, uz * 14.2, ux, uz, 3.6, 2.7, 1); d.at(TILE.brass_old, ux * 17.7, TOP + 1.2, uz * 17.7, ux, uz, 2, 2, 0.6); d.at(TILE.brass, ux * 9.2, TOP + 2.45, uz * 9.2, ux, uz, 15.8, 0.24, 0.8);
     d.glowing = 1; d.tint(0.75 - 0.4 * c, 0.3 + 0.4 * c, 1.3); d.at(TILE.glow, ux * 9.8 + nx * 0.32, TOP + 1.2, uz * 9.8 + nz * 0.32, ux, uz, 17, 0.2, 0.08); d.at(TILE.glow, ux * 9.8 + nx * 0.32, TOP + 0.4, uz * 9.8 + nz * 0.32, ux, uz, 17, 0.14, 0.08);
     for (let i = 0; i < 6; i++) { // (the light it draws behind it)
-      const q = a - dir * (0.05 + i * 0.085), k = (1 - i / 6) * 0.5, sn = Math.sin(q), cs = -Math.cos(q); d.tint(0.5 * k, 0.2 * k + 0.2 * c * k, k);
+      const q = a - dir * (0.05 + i * 0.085), k = (1 - i / 6) * 0.26, sn = Math.sin(q), cs = -Math.cos(q); d.tint(0.5 * k, 0.2 * k + 0.2 * c * k, k);
       for (const [r, l, w] of [[5.5, 6, 0.66], [11.4, 6, 1.12], [16.6, 4.6, 1.55]] as const) d.at(TILE.glow, sn * r, TOP + 0.05 + i * 0.004, cs * r, sn, cs, l, 0.04, w);
     }
     d.plain(); for (let j = 4; j < 19; j += 3) d.glow(ux * j + nx * 0.5, TOP + 1.2, uz * j + nz * 0.5, 1.5, 0.28, 0.12 + 0.12 * c, 0.6);

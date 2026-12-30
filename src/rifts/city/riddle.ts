@@ -66,7 +66,7 @@ export class Riddle {
       const n = a.n, moved = Math.hypot(a.pos.x - (n.lx ?? x), a.pos.z - (n.lz ?? z)) + (a.up === (n.lu ?? up) ? 0 : 9);
       if (moved > 0.4) { n.lx = a.pos.x; n.lz = a.pos.z; n.lu = a.up; n.idle = 0; } else n.idle = (n.idle ?? 0) + dt;
       const off = a.onGround && Math.abs(a.soles - (a.up > 0 ? LOW : HIGH)) > 1.3, away = Math.hypot(a.pos.x - x, a.pos.z - z) > 2 || a.up !== up, on = q.scales.some((s) => s[2] === a.up && Math.abs(s[0] - a.pos.x) < half(q.need) + 0.6 && Math.abs(s[1] - a.pos.z) < half(q.need) + 0.6);
-      if ((a.dead && a.gone > 0.8) || !run.actors.list.includes(a) || (away && !on && n.idle > (off ? 4 : 40))) { if (!a.dead) { a.dead = true; dust(a.pos.x, a.soles, a.pos.z, a.up, 10, 4); } this.own[i] = this.bring(q.loads[i]); if (open) run.ui.say(m('The stone is back where it stood'), 2.6); dust(x, up > 0 ? LOW : HIGH, z, up, 12, 4); }
+      if ((a.dead && a.gone > 0.8) || !run.actors.list.includes(a) || (away && !on && n.idle > (off ? 4 : 40))) { if (!a.dead) { a.dead = true; dust(a.pos.x, a.soles, a.pos.z, a.up, 10, 4); } this.own[i] = this.bring(q.loads[i]); if (open && n.lx !== undefined && Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) < 22) run.ui.say(m('The stone is back where it stood'), 2.6); dust(x, up > 0 ? LOW : HIGH, z, up, 12, 4); }
     });
     const HOLD = half(q.need) + 0.5;
     // light trickles from a dark scale to the street over against it: from there it falls right

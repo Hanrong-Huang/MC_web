@@ -81,7 +81,7 @@ export const imp: Kind = {
       case 'close':
         if (!near(a, run) || a.t > 2.6) { pk.free(a, 0.8); a.enter('idle'); break; }
         walk(a, run, pk.pen, p.pos.x, p.pos.z, 4.9, 1);
-        if (d < 3 && a.onGround) { a.enter('wind'); pk.warn(a, 5); }
+        if (d < 3 && a.onGround) { a.enter('wind'); pk.warn(a, IMP_WIND, 5); }
         break;
       case 'wind':
         if (a.t > IMP_WIND - 0.14) a.face = a.yaw; // the last moment it has made up its mind: step aside
@@ -167,7 +167,7 @@ export const guard: Kind = {
       case 'close':
         if (!near(a, run) || a.t > 2.5) { pk.free(a, 0.8); a.enter('idle'); break; }
         walk(a, run, pk.pen, p.pos.x, p.pos.z, 3.1, 1.6);
-        if (d < 2.5) { a.enter('wind'); pk.warn(a, -3); }
+        if (d < 2.5) { a.enter('wind'); pk.warn(a, GUARD_WIND, -3); }
         break;
       case 'wind':
         if (a.t > GUARD_WIND - 0.15) a.face = a.yaw;
@@ -261,7 +261,7 @@ export const bearer: Kind = {
       pk.ground(V);
       const mk = pk.mark(V.x, V.y, V.z, p.up, 2.1, AIM + FLY);
       if (!mk) { pk.free(a, 0.6); return; }
-      marks.set(a, mk); a.enter('aim'); pk.warn(a, 9); pk.quiet = 1.2;
+      marks.set(a, mk); a.enter('aim'); pk.warn(a, AIM + FLY, 9, 'lamp'); pk.quiet = 1.2;
     }
   },
   hurt(a, run) { drop(a, run); if (a.state !== 'idle') { pack(run).free(a, 1.6); a.enter('idle'); } },
@@ -279,7 +279,7 @@ export const bearer: Kind = {
     else { to(j.body, k, -0.2 * go + a.flash * 0.6, 0, sway * 0.05); to(j.head, k, sway * 0.05, sway * 0.2); to(j.armR, k, -0.5 + sway * 0.04, 0, 0.1); to(j.armL, k, 0.1 + sway * 0.08, 0, -0.12); to(j.pole, k, 0.35 + sway * 0.05); to(j.lamp, share(5, dt), 0.2 + go * 0.4 - sway * 0.12, 0, sway * 0.15); }
   },
 };
-function drop(a: Actor, run: Run): void { const mk = marks.get(a); if (mk) { pack(run).unmark(mk); marks.delete(a); } }
+function drop(a: Actor, run: Run): void { run.blows.off('blow', a); const mk = marks.get(a); if (mk) { run.blows.off('lamp', a); run.blows.off('slab', a); pack(run).unmark(mk); marks.delete(a); } }
 
 // --- the walking house: closes the last fight ---------------------------------------------------------
 
@@ -298,13 +298,13 @@ export const house: Kind = {
     if (a.n.crack >= CRACKS && a.state !== 'kneel') { a.n.crack = 0; drop(a, run); a.n.tok = 0; a.enter('kneel'); if (!a.n.told) { a.n.told = 1; run.ui.say(m('It is on its knees. Turn over beside it!'), 2.6); } run.shake(0.4, 0.2); tilesOff(a, 30); run.sfx('slam', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: -5 }); }
     switch (a.state) {
       case 'idle':
-        if (angry && !a.n.called) { a.n.called = 1; a.enter('call'); pk.warn(a, -7); break; }
+        if (angry && !a.n.called) { a.n.called = 1; a.enter('call'); pk.warn(a, 1.3, -7); break; }
         if (a.rest <= 0 && !p.dead && run.flip.since > 0.5 && pk.busy() < 2) {
           if (!same) { // you are on the other street: a piece of its own roof
             pk.ground(V);
             const mk = pk.mark(V.x, V.y, V.z, p.up, 2.7, HURL + 1.2);
-            if (mk) { marks.set(a, mk); a.n.tok = 1; a.enter('hurl'); pk.warn(a, -5); } else a.rest = 0.5;
-          } else if (d < 4.4) { a.n.tok = 1; a.enter('pound'); pk.warn(a, -7); } else if (d > 5.5 && Math.abs(turned(a, p.pos.x, p.pos.z)) < 0.4 && room(a, run, pk.pen, fx, fz, 5) >= 5) { a.n.tok = 1; a.enter('scrape'); pk.warn(a, -9); }
+            if (mk) { marks.set(a, mk); a.n.tok = 1; a.enter('hurl'); pk.warn(a, HURL + 1.2, -5, 'slab'); } else a.rest = 0.5;
+          } else if (d < 4.4) { a.n.tok = 1; a.enter('pound'); pk.warn(a, POUND, -7); } else if (d > 5.5 && Math.abs(turned(a, p.pos.x, p.pos.z)) < 0.4 && room(a, run, pk.pen, fx, fz, 5) >= 5) { a.n.tok = 1; a.enter('scrape'); pk.warn(a, CHARGE, -9); }
         }
         if (d > 3) walk(a, run, pk.pen, p.pos.x, p.pos.z, angry ? 3.1 : 2.5, 2.6);
         break;

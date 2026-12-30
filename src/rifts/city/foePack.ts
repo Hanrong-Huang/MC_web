@@ -8,6 +8,7 @@ import type { Model } from '../../engine/mobs/parts';
 import { clamp01, easeOut } from '../../engine/ease';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import type { Actor } from '../run/Actors';
+import { m } from '../../i18n';
 import type { Run } from '../run/Run';
 import { lampModel, slabModel } from './foeModels';
 
@@ -125,10 +126,10 @@ export class Pack {
     return true;
   }
   /** It is done (or was stopped); it rests this long. */
-  free(a: Actor, rest: number): void { a.n.tok = 0; a.rest = Math.max(a.rest, rest); }
+  free(a: Actor, rest: number): void { a.n.tok = 0; a.rest = Math.max(a.rest, rest); this.run.blows.off('blow', a); }
 
-  /** The sound that goes before every blow. */
-  warn(a: Actor, pitch = 0): void { this.seen.warned++; this.run.sfx('warn', { x: a.pos.x, y: a.my, z: a.pos.z, pitch }); }
+  /** What goes before every blow, `secs` ahead: the sound, and the sign over whoever it is (at the edge of the picture while they are behind you). */
+  warn(a: Actor, secs: number, pitch = 0, id = 'blow'): void { this.seen.warned++; this.run.blows.warn(id, { from: a, secs, hint: id === 'lamp' ? m('Turn over as a lantern comes down, and it flies home') : undefined }); this.run.sfx('warn', { x: a.pos.x, y: a.my, z: a.pos.z, pitch }); }
 
   // --- marks, shots, waves ------------------------------------------------------------------
 
@@ -196,7 +197,7 @@ export class Pack {
     this.run.sfx('beaten', { x, y, z, vol: 0.7 });
     if (s.home) {
       for (const a of this.run.actors.list) if (!a.dead && a.up === up && a.kind.hp < 9000 && Math.hypot(a.pos.x - x, a.pos.z - z) < 2.7 + a.kind.box.w / 2) { if (a === s.by && s.heavy) a.n.crack = (a.n.crack ?? 0) + 1; this.run.actors.hit(a, { dmg: s.heavy ? 40 : 20, x, z, push: 6, lift: 7, heavy: true, breaks: true, stop: 0.08, from: 'world' }); }
-    } else if (this.caught(x, y, z, up, s.r + 0.2, 1.5)) this.strike(s.dmg, x, z, s.heavy ? 9 : 6);
+    } else if (this.caught(x, y, z, up, s.r + 0.2, 1.5)) this.strike(s.dmg, x, z, s.heavy ? 9 : 6, s.heavy ? 'slab' : 'lamp');
     for (let i = 0, n = particles.amount(s.heavy ? 34 : 24); i < n; i++) {
       const u = i / n * 6.28, v = (0.4 + Math.random() * 0.8) * s.r * 2.2, h = 1 + Math.random() * 4;
       if (s.heavy && i % 2) particles.add({ kind: P.PIXEL, x, y: y + 0.3 * up, z, vx: Math.cos(u) * v, vy: h * up, vz: Math.sin(u) * v, life: 0.5 + Math.random() * 0.4, size: 0.2, grow: 0.06, r: 0.07, g: 0.09, b: 0.14, grav: 14 * up, drag: 0.8, outT: 0.2 });

@@ -39,6 +39,8 @@ const clock: Record<string, string> = {
   'A step back, or behind him': '退一步，或者绕到他身后',
   'What fell can rise. What rose falls again': '掉下来的能升回去，升上去的还会再掉',
   'It knows the way home': '它认得回去的路',
+  'Hold the clock button until the whole floor is back: then his stroke never fell': '按住时钟按钮，直到地面全部回来：他这一击就等于没发生',
+  'Hold {key} until the whole floor is back: then his stroke never fell': '按住 {key}，直到地面全部回来：他这一击就等于没发生',
   'Jump over the ring as it reaches you': '圆环到脚边时，跳过去',
   'He cannot stop. See what he runs across': '他停不下来。看看他会冲过什么地方',
   'Where was that hand a moment ago? And who walks behind it?': '那根指针刚才在哪儿？跟在它后面的又是谁？',
