@@ -173,7 +173,7 @@ export class Dragon implements RiftBoss {
     this.tint = Math.min(1, this.tint + 0.24);
     this.at('impact', 2); this.run.shake(0.3, 0.16);
     if (this.lv.ink < 5) this.lv.ink++;
-    const p = this.run.player; if (!p.dead) p.hp = Math.min(20, p.hp + 1);
+    const p = this.run.player; if (!p.dead) p.hp = Math.min(20, p.hp + 2);
   }
   private n0 = 10;
 

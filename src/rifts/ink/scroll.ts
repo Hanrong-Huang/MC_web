@@ -75,7 +75,10 @@ export class Sheet {
     }
   }
   /** A block of rock; `top` is what lies on it. */
-  rock(u0: number, u1: number, y0: number, y1: number, top: number = K.ROCK): void { this.box(u0, u1, y0, y1, K.ROCK); if (top !== K.ROCK) this.box(u0, u1, y1, y1, top); }
+  rock(u0: number, u1: number, y0: number, y1: number, top: number = K.ROCK): void { this.box(u0, u1, y0, y1, K.ROCK); if (top !== K.ROCK) this.box(u0, u1, y1, y1, top);
+    // one that stands in the water or the mist has no foot either
+    if (y0 <= -5) for (let k = 0; k < 6; k++) for (let u = u0 + this.o; u <= u1 + this.o; u++) { const y = y0 + k + this.h - LOW; if (y >= 0) this.thin[u + y * LEN] = 255 - k * 42; }
+  }
 
   private add(kind: PieceKind, u0: number, u1: number, y0: number, y1: number, o: Partial<Piece> & { block?: number } = {}): Piece {
     const cells: number[] = [], { o: du, h: dy } = this;
@@ -275,7 +278,7 @@ function falls(s: Sheet): void {
   s.ground(17, 24, 1, 6); s.group('pool', 9, 17, 24, 1, [...row('man', 3, 21, 1), ['imp', 24, 1, 0.5]]);
   s.lamp(20, 5, 'fire'); s.peach(23, 1);
   s.step(27, 29, 1, K.STONE, { fade: F, name: 'wet' }); s.step(32, 34, 2, K.STONE, { fade: F, name: 'wet' }); s.step(37, 39, 1, K.STONE, { fade: F, name: 'wet' });
-  s.group('pool2', 26, 17, 48, 2, [['crane', 34, 8], ['crane', 40, 8, 1.3]]);
+  s.group('pool-far', 26, 17, 48, 2, [['crane', 34, 8], ['crane', 40, 8, 1.3]]);
   s.grow('willow', 19, 1, 5.4, 1); s.grow('reed', 25, -3, 9.8, 1.2); s.grow('reed', 10, -4, 6, 1.4); s.grow('lotus', 5, -4, 10, 0.9); s.grow('lotus', 30, -4, 7, 1); s.grow('lotus', 36, -4, 10, 0.8);
   // behind paper a second lantern, and a vine to see over it
   s.ground(42, 60, 0, 12);
@@ -327,9 +330,9 @@ function falls(s: Sheet): void {
   s.rock(62, 97, 6, 13, K.EARTH); s.box(64, 95, 14, 15, K.EARTH);
   s.grow('pine', 72, 16, 6.4, 1.1); s.grow('pine', 88, 16, 7.4, 0.8); s.grow('grass', 57, 0, 9.6);
   for (const [i, u] of [65, 77, 89].entries()) { s.lamp(u - 3, 4, `cave${i}`); s.paper(u, u + 1, 0, 5, { name: `cave${i}` }); }
-  s.group('cave0', 55, 53, 76, 0, [...row('man', 4, 67, 0)]);
-  s.group('cave1', 69, 66, 88, 0, [...row('man', 3, 79, 0), ['lancer', 83, 0, 0.3]]);
-  s.group('cave2', 81, 78, 104, 0, [...row('man', 4, 91, 0), ['lancer', 96, 0, 0.3], ['imp', 98, 0, 0.6]]);
+  s.group('cave-a', 55, 53, 76, 0, [...row('man', 4, 67, 0)]);
+  s.group('cave-b', 69, 66, 88, 0, [...row('man', 3, 79, 0), ['lancer', 83, 0, 0.3]]);
+  s.group('cave-c', 81, 78, 104, 0, [...row('man', 4, 91, 0), ['lancer', 96, 0, 0.3], ['imp', 98, 0, 0.6]]);
   s.next(94, 0);
 }
 
@@ -342,13 +345,13 @@ function clouds(s: Sheet): void {
   s.grow('arrow', 8, 2.4, 6.5, 0.9);
   // first stretch: only clouds
   for (const [a, b, d] of [[12, 17, 0], [20, 24, 1], [27, 32, 0], [35, 38, 1], [41, 46, 2], [49, 54, 1]]) s.cloud(a, b, d);
-  s.group('sky1', 26, 20, 54, 1, [['crane', 38, 7], ['crane', 44, 8, 1.2]]);
+  s.group('sky-a', 26, 20, 54, 1, [['crane', 38, 7], ['crane', 44, 8, 1.2]]);
   curls([15, -7, 2, 1.4], [30, 6, -3, 1.6], [46, -6, 3, 1.2]);
   shelter(56, 63, 1);
   s.next(64, 1);
   // islands with somebody on them
   s.cloud(1, 5, 0); s.ground(8, 17, 0, 8); s.group('isle', 2, 8, 17, 0, row('man', 4, 13, 0));
-  s.cloud(20, 22, 1); s.cloud(25, 28, 2); s.ground(30, 39, 2, 8); s.group('isle2', 23, 30, 39, 2, [['lancer', 35, 2], ...row('man', 3, 36, 2, 0.1)]);
+  s.cloud(20, 22, 1); s.cloud(25, 28, 2); s.ground(30, 39, 2, 8); s.group('isle-b', 23, 30, 39, 2, [['lancer', 35, 2], ...row('man', 3, 36, 2, 0.1)]);
   s.cloud(42, 44, 1); s.cloud(47, 52, 0); s.peach(50, 0);
   curls([4, 7, -4, 1.7], [21, -7, 1, 1.4], [45, 8, -3, 1.3]);
   s.grow('pine', 14, 0, 5.4, 0.9); s.grow('pine', 33, 2, 5.4, 0.8);
@@ -362,10 +365,10 @@ function clouds(s: Sheet): void {
   s.next(68, 0);
   // up on a bent bamboo, and over
   s.cloud(2, 5, 0); s.spring(8, 0, 6); s.cloud(13, 16, 5); s.cloud(19, 22, 4); s.cloud(25, 28, 3);
-  s.group('sky2', 10, 12, 40, 4, [['crane', 22, 10], ['imp', 27, 3, 0.4], ['crane', 30, 9, 1.8]]);
-  s.ground(31, 40, 1, 8); s.group('isle3', 26, 31, 40, 1, [...row('man', 4, 35, 1), ['lancer', 40, 1, 0.4]]);
+  s.group('sky-b', 10, 12, 40, 4, [['crane', 22, 10], ['imp', 27, 3, 0.4], ['crane', 30, 9, 1.8]]);
+  s.ground(31, 40, 1, 8); s.group('isle-c', 26, 31, 40, 1, [...row('man', 4, 35, 1), ['lancer', 40, 1, 0.4]]);
   s.cloud(43, 46, 1); s.cloud(49, 52, 0); s.spring(55, 0, 5); s.cloud(59, 63, 4); s.cloud(66, 70, 3); s.cloud(73, 77, 2);
-  s.group('sky3', 57, 59, 80, 3, [['crane', 68, 9], ['crane', 74, 9, 0.9], ['imp', 76, 2, 0.6]]);
+  s.group('sky-c', 57, 59, 80, 3, [['crane', 68, 9], ['crane', 74, 9, 0.9], ['imp', 76, 2, 0.6]]);
   curls([4, -7, 2, 1.6], [20, 12, -5, 1.6], [40, -6, 2, 1.3], [50, 7, -3, 1.5], [66, -5, 2, 1.5]);
   s.grow('pine', 35, 1, 5.6, 0.9);
   s.ground(80, 96, 0, 9); s.spot('shelter', 80, 92, 0); s.grow('pavilion', 87, 0, 4, 1);

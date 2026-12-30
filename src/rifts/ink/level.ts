@@ -420,7 +420,8 @@ export class Ink extends Level {
   hopped(): void { this.did.hop++; if (this.ink < FULL) this.ink++; }
 
   override bounds(): [number, number] {
-    if (this.dragon.riding || this.dragon.state === 'home') return [-99, 999];
+    if (this.dragon.riding) return [-99, 999];
+    if (this.dragon.state === 'home') return [34, 999];
     return [(this.lows[Math.max(0, Math.round(this.u / 16))] ?? 100) - 8, 178];
   }
   override rescue(): (Spot & { up?: 1 | -1 }) | null {
