@@ -1,0 +1,25 @@
+// The Inverted City: the pull, the scales, and the Roofback Ray's three stages.
+const city: Record<string, string> = {
+  'You are too light for the scale. What stands right above it?': '你太轻了，压不动这杆秤。它正上方有什么？',
+  'Push the stone until it stands under the scale, then turn over beside it': '把石块推到秤的正对面，再在它旁边翻过去',
+  'One stone for each city, and each stands in the wrong one': '两座城各要一块石头，可它们都站错了城',
+  'This scale takes two at once. Bring the one from up there down to the other': '这杆秤要两块一起压。把上面那块带下来，和这块凑到一处',
+  'Something heavy on every golden scale': '每杆金色的秤上都压一样重东西',
+  'Whoever glows blue falls with you. Turn over beside them': '泛蓝光的会跟着你一起掉过去，在它们旁边翻身',
+  'Turn over as a lantern comes down, and it flies home': '灯笼落下来时翻身，它会飞回去砸扔它的人',
+  'A shield holds on. Knock it off its feet, then turn over': '举盾的站得稳，先把它打离地，再翻过去',
+  'Its tiles lie in heaps. Turn over beside one, under its belly': '它掉的瓦堆在地上。到它肚皮这一面，在瓦堆旁边翻身',
+  '{n} seconds. So quick that your turn reaches further from now on': '{n} 秒。够快，从现在起你翻身能带走更远的东西',
+  '{n} seconds. Under {par}, and your turn would reach further': '{n} 秒。{par} 秒以内打完，翻身就能带走更远的东西',
+  'Get out of its lane, or turn over': '离开它冲过来的那条道，或者翻过去',
+  'Keep moving. The heaps are yours to throw: turn over beside one': '别站着不动。地上的瓦堆归你用：在旁边翻身就能砸它',
+  'Step out of the ring': '走出那个圈',
+  'Too wide to run from. Turn over, then come down on its back': '这么宽，跑不掉。先翻过去，再落到它背上',
+  'The violet street is struck next. Be on the other one': '下一下砸紫色那面，站到另一面去',
+  'Turn over on the very last beat, together with the city': '在最后一拍，和整座城一起翻身',
+  'It tears up the street': '它掀翻了街面',
+  'What lies loose falls with you': '松动的东西，都会跟着你掉',
+  'It rings for the end': '它敲响了终钟',
+  'Everything at once, and then the bell': '所有招式一起来，最后是钟声',
+};
+export default city;
