@@ -32,7 +32,7 @@ export class HomeLight {
     const here = dim === 'overworld' || dim === 'nether' ? gathered(list.filter((p) => p.dim === dim)) : null, p = this.h.player.pos;
     const b = here && Math.hypot(here.x - p.x, here.z - p.z) < 60 ? here : null, k = b ? `${b.x},${b.y},${b.z}` : '';
     if (k === this.key && (!b || this.at)) return;
-    this.key = k; this.at = b ? this.room(b) : null; this.armed = false; this.t = 0;
+    this.key = k; this.at = b ? this.room(b, list) : null; this.armed = false; this.t = 0;
     if (!this.at) { this.fx?.hide(); return; }
     const fx = this.fx ??= new GateFX(this.h.scene), a = this.at;
     fx.begin();
@@ -42,11 +42,12 @@ export class HomeLight {
     fx.done();
   }
   /** Two or three steps from the block, on a floor with air over it. */
-  private room(b: Placed): { x: number; y: number; z: number } | null {
+  private room(b: Placed, list: readonly Placed[]): { x: number; y: number; z: number } | null {
     const w = this.h.world, clear = (x: number, y: number, z: number): boolean => !isSolid(w.getBlock(x, y, z)) && !isSolid(w.getBlock(x, y + 1, z)) && !isSolid(w.getBlock(x, y + 2, z)) && isSolid(w.getBlock(x, y - 1, z));
-    for (const r of [2, 3, 1, 4, 5]) for (let i = 0; i < 8; i++) for (const dy of [0, -1, 1, -2]) {
+    const taken = (x: number, z: number): boolean => list.some((p) => Math.max(Math.abs(p.x - x), Math.abs(p.z - z)) < 2 && Math.abs(p.y - b.y) < 5);
+    for (const r of [3, 2, 4, 5, 6]) for (let i = 0; i < 8; i++) for (const dy of [0, -1, 1, -2]) {
       const x = b.x + Math.round(Math.cos(i * Math.PI / 4) * r), z = b.z + Math.round(Math.sin(i * Math.PI / 4) * r), y = b.y + dy;
-      if (clear(x, y, z) && [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => !isSolid(w.getBlock(x + dx, y, z + dz)) && !isSolid(w.getBlock(x + dx, y + 1, z + dz))).length >= 3) return { x: x + 0.5, y, z: z + 0.5 };
+      if (!taken(x, z) && clear(x, y, z) && [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => !isSolid(w.getBlock(x + dx, y, z + dz)) && !isSolid(w.getBlock(x + dx, y + 1, z + dz))).length >= 3) return { x: x + 0.5, y, z: z + 0.5 };
     }
     return null;
   }
