@@ -15,7 +15,7 @@ import { RiftUI } from '../run/UI';
 import { Curtain, shimmer } from '../city/foeLights';
 import { Band } from './band';
 import { BIG, Fights } from './fights';
-import { cogs, setBand, setRun } from './foes';
+import { cogs, setBand, setRun, setTricks } from './foes';
 import { CatBoss } from './boss';
 import { Keys } from './desk';
 import { NEST } from './mapCat';
@@ -28,6 +28,7 @@ import { GiantScene } from './scene';
 import { prepare, RoomSet, U } from './set';
 import { ALONG, Plane, ShelfLife } from './shelf';
 import { Size } from './size';
+import { Tricks } from './tricks';
 import './giant.css';
 
 /** the desk from above, the window at the top of the picture */
@@ -51,6 +52,7 @@ export class Giant extends Level {
     key: new THREE.Color(0.32, 0.44, 0.66), dir: new THREE.Vector3(0.8232, 0.5659, -0.0515), near: 40, far: 120,
   };
   readonly size: Size;
+  readonly tricks: Tricks;
   readonly band: Band;
   readonly props: Props;
   readonly fights: Fights;
@@ -74,18 +76,23 @@ export class Giant extends Level {
     super(run);
     const room = roomOf(run.map);
     this.size = new Size(run);
+    this.tricks = new Tricks(run, this.size); setTricks(this.tricks);
+    this.size.onTurn = (big) => (big ? this.tricks.grown() : this.tricks.shrunk());
+    this.tricks.onFall = (x, y, z, far) => { this.props.struck(x, y, z, far); this.cat.fallen(x, z, far); if (run.part === 1 && far > 2) this.hunt.tripped(4.4); };
+    this.tricks.under = () => (this.cat.on ? this.cat.grown() : run.part === 1 && this.hunt.tripped(3.2));
+    this.tricks.ram = (x, z) => this.cat.rammed(x, z);
     this.band = new Band(run);
     setBand(run, this.band); setRun(run);
     this.set = new RoomSet(run.scene, run.host.renderer, room);
     this.place = new GiantScene(run);
     this.props = new Props(run, room, this.size, { pad: (id) => this.pressed(id), fell: (t, b) => { if (t.def.id === 'grille') this.wind('grille', true); this.hunt.bonk(b, t); }, pushing: () => { /* */ } });
     this.fights = new Fights(run, this.band, [
-      { n: 1, part: 0, asked: true, y: FLOOR, pen: { x0: 56, z0: 91, x1: 86, z1: 103.8 }, waves: [[['beetle', 3]], [['beetle', 2], ['soldier', 1]]], gates: [[72.5, 90.9, 3.4, false, 4]] },
-      { n: 2, part: 1, y: FLOOR, pen: { x0: 42, z0: 36, x1: 58, z1: 52 }, waves: [[['soldier', 2], ['beetle', 2]], [['top', 1], ['beetle', 3]], [['soldier', 2], ['top', 2]]], gates: [[50.5, 53, 1.4, false, 1.2], [59, 43.5, 1.4, true, 1.2]] },
-      { n: 3, part: 2, asked: true, y: DESK, pen: { x0: 97, z0: 80, x1: 124, z1: 91 }, waves: [[['beetle', 3], ['top', 1]], [['top', 2], ['soldier', 1]]] },
-      { n: 4, part: 2, y: DESK, pen: { x0: 97, z0: 42, x1: 124, z1: 67 }, waves: [[['beetle', 4], ['soldier', 1]], [['soldier', 2], ['top', 2], ['beetle', 2]], [['beetle', 3], ['top', 2], ['soldier', 2]], [['major', 1], ['beetle', 1]]] },
-      { n: 5, part: 3, y: UPPER, pen: { x0: 69, z0: 4, x1: 86, z1: 11 }, waves: [[['beetle', 4]], [['soldier', 2], ['beetle', 2]], [['top', 2], ['soldier', 2]]], gates: [[69.2, 7.5, 7, true, 9], [85.8, 7.5, 7, true, 9]], most: 5 },
-      { n: 6, part: 3, y: LOWER, pen: { x0: 73, z0: 4, x1: 90, z1: 11 }, waves: [[['top', 2], ['beetle', 2]], [['soldier', 3], ['beetle', 2]], [['beetle', 3], ['soldier', 2], ['top', 2]]], gates: [[73.2, 7.5, 7, true, 9], [89.8, 7.5, 7, true, 9]], most: 5 },
+      { n: 1, part: 0, asked: true, y: FLOOR, pen: { x0: 56, z0: 91, x1: 86, z1: 103.8 }, waves: [[['beetle', 3]], [['soldier', 2], ['beetle', 2]]], gates: [[72.5, 90.9, 3.4, false, 4]] },
+      { n: 2, part: 1, y: FLOOR, pen: { x0: 42, z0: 36, x1: 58, z1: 52 }, waves: [[['soldier', 3], ['beetle', 2]], [['top', 2], ['beetle', 3], ['soldier', 1]]], gates: [[50.5, 53, 1.4, false, 1.2], [59, 43.5, 1.4, true, 1.2]] },
+      { n: 3, part: 2, asked: true, y: DESK, pen: { x0: 97, z0: 80, x1: 124, z1: 91 }, waves: [[['top', 2], ['beetle', 4]]] },
+      { n: 4, part: 2, y: DESK, pen: { x0: 97, z0: 42, x1: 124, z1: 67 }, waves: [[['soldier', 4], ['beetle', 2]], [['beetle', 4], ['top', 3], ['soldier', 1]], [['major', 1], ['beetle', 3]]] },
+      { n: 5, part: 3, y: UPPER, pen: { x0: 69, z0: 4, x1: 86, z1: 11 }, waves: [[['beetle', 3], ['soldier', 1]], [['top', 2], ['soldier', 2]]], gates: [[69.2, 7.5, 7, true, 9], [85.8, 7.5, 7, true, 9]], most: 5 },
+      { n: 6, part: 3, y: LOWER, pen: { x0: 73, z0: 4, x1: 90, z1: 11 }, waves: [[['soldier', 2], ['beetle', 2]], [['beetle', 2], ['soldier', 1], ['top', 2]]], gates: [[73.2, 7.5, 7, true, 9], [89.8, 7.5, 7, true, 9]], most: 5 },
     ], (n) => this.won(n));
     this.hunt = new Hunt(run, this.place, this.size);
     this.keys = new Keys(run);
@@ -104,7 +111,8 @@ export class Giant extends Level {
   private hints(): Cue[] {
     const run = this.run, p = run.player, sz = this.size, key = (): { key: Msg } => ({ key: RiftUI.key() });
     const light = (x: Msg, touch: boolean): Msg => { if (touch) run.ui.glow(true); return x; };
-    const by = (id: string): boolean => { const t = this.props.tower(id); return t.state === 'stand' && Math.hypot(p.pos.x - (t.def.x0 + t.def.x1) / 2, p.pos.z - (t.def.z0 + t.def.z1) / 2) < 8; };
+    const t = this.tricks.log, near = (d: number): boolean => run.actors.list.some((a) => !a.dead && Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) < d);
+    const by = (id: string): boolean => { const q = this.props.tower(id); return q.state === 'stand' && Math.hypot(p.pos.x - (q.def.x0 + q.def.x1) / 2, p.pos.z - (q.def.z0 + q.def.z1) / 2) < 8; };
     return [
       { id: 'shrink', when: () => run.part === 0 && p.pos.z > 107 && p.pos.z < 119 && !sz.small, done: () => sz.changes > 0,
         text: (touch) => light(touch ? m('The gap is low. Tap the arrows button to shrink') : m('The gap is low. Press {key} to shrink', key()), touch) },
@@ -113,8 +121,17 @@ export class Giant extends Level {
       { id: 'push', when: () => run.part === 0 && by('grille') && p.pos.z < 90, done: () => this.props.pushed > 0, text: () => m('Full size is strong. Walk against the big brick to push it over') },
       { id: 'air', when: () => run.part === 0 && this.props.tower('grille').state === 'down' && p.pos.z < 90 && p.pos.z > 79, done: () => p.pos.y > FLOOR + 6,
         text: (touch) => light(touch ? m('Small, you weigh nothing. Shrink over the grille and let the warm air lift you') : m('Small, you weigh nothing. Press {key} over the grille and let the warm air lift you', key()), touch) },
+      { id: 'pop', when: () => !!this.fights.on && t.flung === 0 && sz.small && near(2.2), done: () => t.flung > 0,
+        text: (touch) => light(touch ? m('Right beside them, tap again and grow: they fly') : m('Right beside them, press {key} and grow: they fly', key()), touch) },
+      { id: 'small', when: () => !!this.fights.on && t.flung === 0 && !sz.small && this.fights.on.t > 4, done: () => t.flung > 0, text: (touch) => light(touch ? m('Get small in the middle of them, then grow') : m('Get small in the middle of them, then grow with {key}', key()), touch) },
+      { id: 'steam', when: () => run.part === 2 && this.props.stiff > 0 && !this.props.isDown('desk'), done: () => this.props.isDown('desk'),
+        text: (touch) => light(touch ? m('Small, the steam of the tea carries you up. Grow over the button and you fall like a cupboard') : m('Small, the steam of the tea carries you up. Press {key} over the button and you fall like a cupboard', key()), touch) },
+      { id: 'pull', when: () => !!this.fights.on && this.fights.on.d.n > 1 && t.flung > 0 && t.keys === 0, done: () => t.keys > 0, text: () => m('Each has a key in its back. Small and behind it, strike the key and it runs wild into the others') },
+      { id: 'ride', when: () => !!this.fights.on && this.fights.on.d.n > 2 && t.keys > 0 && t.rides === 0 && run.actors.count('beetle') > 0, done: () => t.rides > 0, text: () => m('Small, jump on a beetle\'s back and steer it into the others') },
+      { id: 'feet', when: () => t.flung > 0 && run.actors.count('major') > 0, done: () => run.actors.list.some((a) => a.kind.id === 'major' && a.state === 'dizzy'), text: () => m('He is too heavy to throw. Small, run between his feet, and grow there') },
       { id: 'cat', when: () => run.part === 1 && this.hunt.shows, done: () => this.hunt.fooled > 0 || this.hunt.gone,
         text: (touch) => light(m('Small and under something, the cat can\'t see you. Run from one hiding place to the next'), touch) },
+      { id: 'legs', when: () => run.part === 1 && this.hunt.caught > 0 && this.hunt.tripped_ === 0 && this.hunt.shows, done: () => this.hunt.tripped_ > 0, text: (touch) => light(m('It is big, but its legs are thin. Small, run in between them, and grow'), touch) },
       { id: 'tower', when: () => run.part === 1 && ['t1', 't2', 't3'].some((t) => by(t)) && !sz.small, done: () => this.hunt.hits > 0, text: () => m('A tower on its head sends the cat off for a while') },
       { id: 'hole', when: () => run.part === 1 && Math.hypot(p.pos.x - 50.5, p.pos.z - 55) < 5, done: () => p.pos.z < 52, text: (touch) => light(m('In by the mouse hole. The cat can\'t follow'), touch) },
       { id: 'lane', when: () => this.hunt.state === 'lane' || this.hunt.state === 'wiggle', done: () => this.hunt.gone, text: () => m('It is right behind you. Get past the tower and push it over on the cat') },
@@ -126,8 +143,10 @@ export class Giant extends Level {
       { id: 'bridge', when: () => run.part === 3 && !this.low && by('bridge'), done: () => this.props.tower('bridge').state !== 'stand', text: () => m('Push the tall book over and it is a bridge') },
       { id: 'bob', when: () => run.part === 3 && !this.low && p.pos.x > 90 && p.pos.x < 100 && this.shelf.hits > 0, done: () => p.pos.x > 101, text: (touch) => light(m('It swings over the heads of the small'), touch) },
       { id: 'out', when: () => run.part === 3 && this.low && p.pos.x < 49, done: () => p.pos.x < 36, text: (touch) => light(m('A keyhole. It leads out'), touch) },
-      { id: 'boxes', when: () => this.cat.phase === 1 && (this.cat.state === 'prowl' || this.cat.state === 'gather' || this.cat.state === 'land') && this.cat.log.stuck === 0, done: () => this.cat.log.stuck > 0, text: () => m('Stand by a shoebox when it is about to leap, then get out of the way') },
-      { id: 'in', when: () => this.cat.state === 'stuck', done: () => this.cat.log.ins > 0, text: (touch) => light(m('It is stuck. Shrink in the ring and its breath takes you in'), touch) },
+      { id: 'boxes', when: () => this.cat.phase === 1 && !this.cat.within && this.cat.log.knocks === 0 && this.cat.log.stuck === 0 && this.cat.log.leaps > 0, done: () => this.cat.log.stuck > 0, text: () => m('It can\'t resist a box. Knock on one, and step aside when it leaps') },
+      { id: 'in', when: () => this.cat.state === 'stuck' || this.cat.state === 'over', done: () => this.cat.log.ins > 0, text: (touch) => light(this.cat.state === 'stuck' ? m('It is stuck. Shrink in the ring and its breath takes you in') : m('On its back. Shrink in the ring and its breath takes you in'), touch) },
+      { id: 'belly', when: () => this.cat.phase === 2 && this.cat.log.rears > 1 && this.cat.log.flips === 0, done: () => this.cat.log.flips > 0, text: (touch) => light(m('It rears up over you. Small, under its belly, and then grow'), touch) },
+      { id: 'steamed', when: () => this.cat.phase === 3 && this.cat.state === 'steam' && this.cat.log.flips < 2, done: () => this.cat.log.ins > 2, text: (touch) => light(m('It is steaming. Small, the steam carries you up. Grow above it'), touch) },
       { id: 'wheel', when: () => this.cat.within && sz.small && !!this.cat.works.wheel && Math.abs(this.cat.works.wheel.pos.x - p.pos.x) < 9, done: () => this.cat.cogs > 0 || (this.cat.works.wheel?.hp ?? 99) < 30, text: (touch) => light(m('Full size, and knock the wheel out'), touch) },
       { id: 'seal', when: () => this.cat.spent, done: () => this.cat.won, text: (touch) => (touch ? m('Tap to throw the orb of light') : m('Attack to throw the orb of light')) },
     ];
@@ -140,7 +159,7 @@ export class Giant extends Level {
     const run = this.run, p = run.player.pos, f = (n: number): string => this.fights.get(n).state, down = (id: string): boolean => this.props.tower(id).state !== 'stand';
     const to = (id: string, text: Msg, x: number, y: number, z: number, straight = false): Goal => ({ id, text, at: { x, y, z }, straight });
     if (this.cat.won) return to('out', OUT, NEST.x, FLOOR, 44);
-    if (this.fights.on) return this.size.small ? { id: 'grow', text: m('Grow, and beat them all') } : { id: 'fight', text: m('Beat them all and the way opens') };
+    if (this.fights.on) return { id: 'fight', text: m('Beat them all and the way opens') };
     const past = (n: number, there: boolean): boolean => { if (there && this.step === n - 1) this.step = n; return this.step >= n; };
     if (run.part === 0) {
       if (!past(1, p.z < 105.5)) return to('gap', m('Shrink, and go in under the door'), 71.5, FLOOR, 103);
@@ -156,42 +175,42 @@ export class Giant extends Level {
         if (!past(1, Math.hypot(p.x - 71, p.z - 65.5) < 2 || p.x < 66)) return to('hut1', m('The cat! Run under the blue table and shrink: it cannot see you there'), 71, FLOOR, 65.5);
         if (!past(2, Math.hypot(p.x - 54, p.z - 64) < 2 || p.z < 57)) return to('hut2', m('Now run under the red table and shrink'), 54, FLOOR, 64);
       }
-      if (f(2) === 'wait') return p.z > 53 ? to('hole', m('Through the mouse hole by the red table, small'), 50.5, FLOOR, 55) : to('fort', m('Through the mouse hole into the fort'), 50.5, FLOOR, 46);
+      if (f(2) === 'wait') return p.z > 53 ? to('hole', m('Through the mouse hole by the red table, small'), 50.5, FLOOR, 51.4) : to('fort', m('Through the mouse hole into the fort'), 50.5, FLOOR, 46);
       if (p.x < 60 && p.z < 53) return to('north', m('Shrink, and out of the fort by the other mouse hole'), 61, FLOOR, 43.5);
       this.step = Math.max(this.step, 2);
       const c = this.hunt.body.pos;
       if (this.step > 2 && this.step < 5 && this.size.small && this.hides.some((h) => Math.abs(h.x - p.x) < 2.6 && Math.abs(h.z - p.z) < 2.6) && Math.hypot(c.x - p.x, c.z - p.z) < 12) return { id: 'wait', text: m('Keep still, the cat is close') };
       if (!past(3, Math.hypot(p.x - 72.5, p.z - 40.5) < 2 || p.x > 79)) return to('hut3', m('Grow and run under the purple table, then shrink'), 72.5, FLOOR, 40.5);
       if (!past(4, Math.hypot(p.x - 83, p.z - 34.5) < 2 || p.x > 87)) return to('hut4', m('Now run under the yellow table and shrink'), 83, FLOOR, 34.5);
-      return p.z < 52 || p.x < 88 ? to('lane', m('Grow and run to the lane, the cat after you'), 90, FLOOR, 46) : to('drop', m('Get past the tower and push it over on the cat'), 92, FLOOR, 62.6);
+      return p.z < 52 || p.x < 88 ? to('lane', m('Grow and run to the lane, the cat after you'), 91, FLOOR, 54.5) : to('drop', m('Get past the tower and push it over on the cat'), 92, FLOOR, 62.6);
     }
     if (run.part === 2) {
       if (this.plane.flying) return null;
-      if (f(3) === 'wait') return p.z < 80.5 ? to('crack', m('Shrink, and go through the crack under the eraser'), 108.5, DESK, 81.5) : to('pad', m('Grow, and step on the button'), 105.5, DESK, 86.5);
+      if (f(3) === 'wait') return p.z < 80.5 ? to('crack', m('Shrink, and go through the crack under the eraser'), 108.5, DESK, 81.5) : this.props.stiff ? to('pad', m('Too stiff to step on: something heavy has to fall on the button'), 105.5, DESK, 86.5) : to('pad', m('Grow, and step on the button'), 105.5, DESK, 86.5);
       if (f(4) !== 'done') return !past(1, p.z < 77.5) ? to('back', m('Shrink, and go back through the crack'), 108.5, DESK, 76) : to('keys', m('Go to the keyboard in the middle of the desk'), 110, DESK, 64);
-      return to('plane', m('Shrink on the paper plane, and it takes off'), 103.5, DESK, 38.6);
+      return to('plane', m('Shrink on the paper plane, and it takes off'), 103.5, DESK + 2, 38.6);
     }
     if (run.part === 3) {
       if (this.low && p.x > 91.5) return p.x > 107 ? to('wagon', m('Wait for the toy wagon and ride it across'), 107.6, LOWER, 7.5, true) : { id: 'wagon', text: m('Wait for the toy wagon and ride it across') };
       if (this.low) return p.x > 49 ? to('back', m('Go left along the lower board, to the keyhole'), 47, LOWER, 7.5, true) : to('key', m('Shrink, and go out by the keyhole'), this.size.small ? 33 : 45.5, LOWER, 7.5, true);
-      if (p.x < 68) return to('books', m('Shrink, and go in between the books'), p.x < 55 ? 56 : 69, UPPER, 7.5, true);
+      if (p.x < 68) return to('books', m('Shrink, and go in between the books'), p.x < 55 ? 56 : 69, UPPER + (p.x < 55 ? 3 : 0), 7.5, true);
       if (p.x < 88 && !down('bridge')) return to('bridge', m('Push the tall book over, it makes a bridge'), 87, UPPER, 7.5, true);
       if (p.x > 95 && p.x < 101.5) return to('bob', m('Shrink, and pass under the swinging ball'), 102.6, UPPER, 7.5, true);
       if (p.x > 101 && p.x < 107.5 && p.y < UPPER + 7) return to('fan', m('Stay small and let the fan lift you'), 103, UPPER + 8, 7.5, true);
-      return p.x > 105 ? to('hop', m('Drop down to the lower board'), 119.5, LOWER, 7.5, true) : to('along', m('Go right along the books'), 106, UPPER, 7.5, true);
+      return p.x > 105 ? to('hop', m('Drop down to the lower board'), 119.5, LOWER, 7.5, true) : to('along', m('Go right along the books'), p.y > UPPER + 6 ? 108 : 100, UPPER + (p.y > UPPER + 6 ? 8 : 0), 7.5, true);
     }
     const c = this.cat;
     if (c.within) return c.works.wheel ? to('cog', m('Get to the wheel and knock it out'), c.works.wheel.pos.x, 60, 8, true) : null;
-    if (c.state === 'stuck') return { id: 'in', text: m('It is stuck: shrink at the ring and get inside') };
+    if (c.state === 'stuck' || c.state === 'over') return { id: 'in', text: m('Shrink at the ring and get inside') };
     if (c.spent) return null;
-    return c.on ? { id: 'box', text: m('Make it leap into a shoebox') } : to('nest', m('Step into the middle of the corner'), NEST.x, FLOOR, NEST.z);
+    return c.on ? { id: `box${c.phase}`, text: c.phase === 1 ? m('Find out what the cat can\'t resist') : c.phase === 2 ? m('Bring it down from below') : m('Bring it down from above') } : to('nest', m('Step into the middle of the corner'), NEST.x, FLOOR, NEST.z);
   }
 
   // --- setting up -------------------------------------------------------------------------------------
 
   begin(i: number): void {
     if (!this.size.small || this.size.room()) this.size.reset();
-    this.band.clear();
+    this.band.clear(); this.tricks.begin();
     this.fights.begin(i);
     this.safe = null;
     this.props.reset((id) => (id === 'yard' || id === 'grille' ? i === 0 : id === 'desk' || id === 'plane' ? i <= 2 : id === 'bridge' ? i <= 3 : i <= 1));
@@ -244,6 +263,7 @@ export class Giant extends Level {
   update(dt: number, real: number): void {
     const run = this.run, p = run.player;
     this.size.update(real);
+    this.tricks.update(dt);
     this.band.update(dt, real);
     this.props.update(dt);
     this.fights.update(dt, real);
@@ -320,7 +340,7 @@ export class Giant extends Level {
 
   dispose(): void {
     this.run.player.resize(1);
-    setRun(null);
+    setRun(null); setTricks(null);
     this.fights.dispose(); this.band.dispose(); this.props.dispose(); this.hunt.dispose(); this.keys.dispose(); this.plane.dispose(); this.shelf.dispose(); this.cat.dispose(); this.door.dispose(this.run.scene); this.place.dispose(); this.set.dispose();
     U.uFlash.value = 0; U.uYou.value.setRGB(0, 0, 0);
   }

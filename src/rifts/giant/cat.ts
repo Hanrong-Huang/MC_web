@@ -15,8 +15,8 @@ const V = new THREE.Vector3();
 export class CatBody {
   readonly pos = { x: 0, y: 0, z: 0 };
   yaw = 0;
-  /** What it is asked to be; it gets there by itself. crouch 0..1, reach -1 (gathered) .. 1 (stretched out in a leap), look: turn and tilt of the head, lids 1 shut, jaw 0..1, ears 1 laid back, tail 0..1 up, rear 1 = head down and hind end up (stuck), lie 1 = down on its side of sleep, tension: how it trembles */
-  readonly want = { crouch: 0, reach: 0, lookY: 0, lookX: 0, lids: 0.12, jaw: 0, ears: 0, tail: 0.3, rear: 0, lie: 0, shake: 0, key: 1.5, paw: 0, hatch: 0 };
+  /** What it is asked to be; it gets there by itself. crouch 0..1, reach -1 (gathered) .. 1 (stretched out in a leap), look: turn and tilt of the head, lids 1 shut, jaw 0..1, ears 1 laid back, tail 0..1 up, rear 1 = head down and hind end up (stuck), lie 1 = down on its side of sleep, over 1 = on its back with its legs in the air, rise 1 = up on its hind legs, tension: how it trembles */
+  readonly want = { crouch: 0, reach: 0, lookY: 0, lookX: 0, lids: 0.12, jaw: 0, ears: 0, tail: 0.3, rear: 0, lie: 0, over: 0, rise: 0, shake: 0, key: 1.5, paw: 0, hatch: 0 };
   readonly now = { ...this.want };
   readonly group: THREE.Group;
   readonly joints: Joints;
@@ -64,11 +64,13 @@ export class CatBody {
     const go = clamp01(v / 2.5) * (1 - Math.abs(n.reach)), run = clamp01((v - 4) / 4);
     if (go > 0.3) { const s = Math.floor(this.gait / Math.PI * 2); if (s !== this.step) { this.step = s; this.onStep?.(); } }
     const g = this.group;
-    g.position.set(this.pos.x, this.pos.y, this.pos.z);
-    g.rotation.set(0, this.yaw, n.lie * 0.0);
+    g.rotation.order = 'YXZ';
+    const up = (1 - Math.cos(n.over * Math.PI)) / 2;
+    g.position.set(this.pos.x, this.pos.y + up * 6.6 + Math.sin(n.over * Math.PI) * 2.2, this.pos.z);
+    g.rotation.set(0, this.yaw, n.over * Math.PI);
     const s = Math.sin, breathe = s(this.t * 1.6) * 0.012, sh = n.shake * s(this.t * 47) * 0.02, low = n.crouch * 13 + n.lie * 24 + Math.max(0, -n.reach) * 5;
-    j.body.position.y = j.body.p0.y - (low + Math.abs(s(this.gait * 2)) * go * -1.6) * PX;
-    j.body.rotation.x = -n.reach * 0.12 - n.rear * 0.42 + s(this.gait * 2) * 0.03 * run; j.body.rotation.z = s(this.gait) * 0.03 * go + sh;
+    j.body.position.y = j.body.p0.y + n.rise * 9 * PX - (low + Math.abs(s(this.gait * 2)) * go * -1.6) * PX;
+    j.body.rotation.x = -n.reach * 0.12 - n.rear * 0.42 + n.rise * 0.95 + s(this.gait * 2) * 0.03 * run; j.body.rotation.z = s(this.gait) * 0.03 * go + sh;
     j.chest.rotation.x = n.crouch * 0.1 - n.reach * 0.08 - n.rear * 0.2 + breathe; j.chest.rotation.y = s(this.gait) * 0.06 * go;
     // legs: front and hind of opposite sides together; bent by as much as it is low
     const legs = [['FL', 0, 1], ['FR', Math.PI, 1], ['BL', Math.PI * (1 - run * 0.8), -1], ['BR', run * 0.6, -1]] as const;
@@ -79,6 +81,8 @@ export class CatBody {
       if (front > 0) { hip += bend * 0.95; knee = -bend * 1.9 - up * 0.7; } else { hip += -bend * 0.95; knee = bend * 1.9 - up * 0.5; }
       hip += n.reach > 0 ? n.reach * (front > 0 ? 1.5 : -1.2) : 0; knee *= 1 - Math.max(0, n.reach);
       if (id === 'FR') { hip += n.paw * 1.3; knee -= n.paw * 0.5; }
+      if (front > 0) { hip += n.rise * (0.9 + 0.12 * s(this.t * 9 + off)); knee -= n.rise * 0.9; } else hip -= n.rise * 0.95;
+      if (n.over > 0.3) { hip += s(this.t * 11 + off) * 0.45 * n.over; knee += (front > 0 ? -0.9 : 0.9) * n.over; }
       if (front > 0) { hip += n.rear * 0.95; } else { hip += n.rear * 0.42 + n.rear * s(this.t * 13 + off) * 0.3; knee += n.rear * 0.3 * Math.max(0, s(this.t * 13 + off)); }
       j[id].rotation.x = hip; j[`k${id}`].rotation.x = knee; j[`p${id}`].rotation.x = -(hip + knee) * (1 - Math.max(0, n.reach) * 0.7) - (front > 0 ? j.chest.rotation.x : 0) - j.body.rotation.x;
     }
