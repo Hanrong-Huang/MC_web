@@ -5,9 +5,11 @@
 import type { RiftMap } from '../build';
 import { BACK, bx, FRONT, LEN, LOW, TALL, WALK, wx } from '../ink/scroll';
 import { page } from './page';
+import { street } from './ring';
 
 export function buildPatch(m: RiftMap): void {
   drawing(m);
+  street(m);
   m.tint = [0.75, 0.95, 0.6];
 }
 
