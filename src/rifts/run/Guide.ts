@@ -91,7 +91,7 @@ export class Guide {
 
   /** The mark on the place, or at the edge on the side it lies. */
   private point(at: V3, d: number): void {
-    const run = this.run, root = run.host.root, on = !this.fight && d > 3.5 && !run.view.moving;
+    const run = this.run, root = run.host.root, on = (!this.fight || !!this.goal!.foe) && d > 3.5 && !run.view.moving;
     this.mark.classList.toggle('show', on);
     if (!on) return;
     const w = root.clientWidth, h = root.clientHeight, cam = run.host.renderer.camera, v = this.v.set(at.x, at.y + 1.3 * run.player.up, at.z);

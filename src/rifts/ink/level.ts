@@ -110,6 +110,8 @@ export class Ink extends Level {
   /** how long you have stood before thick ink, and before a lantern shut up in it */
   private thickT = 0;
   private caseT = 0;
+  /** seconds by the first lantern and by the first bent bamboo without a use for them */
+  private lampT = 0; private bentT = 0;
   /** for the hints */
   readonly did = { ink: 0, held: 0, spring: 0, climb: 0, hop: 0, empty: 0, fire: 0, thick: 0, pulled: 0 };
   private near = { u: 0, y: 0 };
@@ -160,9 +162,9 @@ export class Ink extends Level {
       { id: 'ink', when: () => this.u > 10 && !run.view.moving && !this.boats[0].l.real, done: () => this.boats[0].l.real,
         text: (t) => light(t ? m('Only a drawing. Tap the brush to throw ink') : m('Only a drawing. Press {key} to throw ink', { key: key() }), t) },
       { id: 'board', when: () => this.boats[0].l.real && this.boats[0].on <= 0 && this.u < 20 && this.leg === 0, done: () => this.boats[0].on > 0, text: () => m('What has colour is real. Step aboard') },
-      { id: 'lamp', when: () => this.lamps.some((l) => l.p.name === 'screen' && !l.real && close(l, 9)), done: () => this.lamps[0].real, text: (t) => light(m('Ink the lantern and it lights. Paper burns'), t) },
+      { id: 'lamp', when: () => this.lampT > 9, done: () => this.lamps[0].real, text: (t) => light(m('Ink the lantern and it lights. Paper burns'), t) },
       { id: 'behind', when: () => this.lamps.some((l) => l.p.name === 'yard' && !l.real) && this.leg === 0 && this.pieces.all.some((l) => l.p.kind === 'paper' && l.p.name === 'yard' && close(l, 5)), done: () => this.lamps.some((l) => l.p.name === 'yard' && l.real), text: () => m('The lantern for this wall hangs over the last one') },
-      { id: 'thick', when: () => this.thickT > 6, done: () => this.did.thick > 0, text: (t) => light(t ? m('Only ink. Hold the brush button and draw it out') : m('Only ink. Hold {key} and draw it out', { key: key() }), t) },
+      { id: 'thick', when: () => this.thickT > 11, done: () => this.did.thick > 0, text: (t) => light(t ? m('Only ink. Hold the brush button and draw it out') : m('Only ink. Hold {key} and draw it out', { key: key() }), t) },
       { id: 'case', when: () => this.caseT > 7, done: () => this.lamps.some((l) => l.p.name === 'cave1' && l.real), text: () => m('The lantern is in there. Draw the ink out, then light it before it closes') },
       { id: 'faint', when: () => run.actors.list.some((a) => a.kind.id === 'faint' && !a.dead && (a.n.dull ?? 0) > 1 && !(a.n.solid > 0)), done: () => run.actors.list.some((a) => a.kind.id === 'faint' && a.n.solid > 0), text: (t) => light(m('You strike only lines. Ink gives it a body'), t) },
       { id: 'brolly', when: () => run.actors.list.some((a) => a.kind.id === 'brolly' && !a.dead && !a.n.bare && (a.n.dull ?? 0) > 2), done: () => this.did.pulled > 0, text: (t) => light(t ? m('Ink runs off it. Hold the brush button and pull the umbrella away') : m('Ink runs off it. Hold {key} and pull the umbrella away', { key: key() }), t) },
@@ -170,8 +172,8 @@ export class Ink extends Level {
       { id: 'hold', when: () => on('first') || on('row') || on('both'), done: () => this.did.held > 4, text: (t) => light(m('Ink holds them for two seconds. Then sweep them away'), t) },
       { id: 'fire', when: () => on('lanterns'), done: () => this.did.fire > 0, text: (t) => light(m('A lantern over their heads: ink it, and paper burns'), t) },
       { id: 'climb', when: () => some('vine', true, 3) && this.did.climb < 1.2, done: () => this.did.climb >= 1.2, text: (t) => (t ? m('Hold the jump button to climb') : m('Hold {key} to climb', { key: jump() })) },
-      { id: 'spring', when: () => some('spring', true, 4) && this.did.spring === 0, done: () => this.did.spring > 0, text: () => m('Step on the bent bamboo. It throws you up') },
-      { id: 'wet', when: () => this.pieces.all.some((l) => l.p.name === 'wet' && l.real && close(l, 6)), done: () => this.leg > 2, text: () => m('The falls wash the colour off again. Be quick') },
+      { id: 'spring', when: () => this.bentT > 4 && some('spring', true, 4) && this.did.spring === 0, done: () => this.did.spring > 0, text: () => m('Jump onto the bent bamboo. It throws you up') },
+      { id: 'wet', when: () => this.pieces.all.some((l) => l.p.name === 'wet' && l.real && close(l, 6)), done: () => this.leg > 2, text: () => m('On wet stone colour doesn\'t last. Be quick') },
       { id: 'rain', when: () => this.rainK > 0.1, done: () => this.leg > 3, text: () => m('Ink rain is behind you and washes the way out. Keep going') },
       { id: 'carp', when: () => this.leg === 4 && some('solid', false, 5) && run.t > 1, done: () => this.did.hop > 1, text: () => m('Land on their backs and they throw you up') },
       { id: 'stamp', when: () => run.actors.list.some((a) => a.kind.id === 'seal' && !a.dead && (a.n.dull ?? 0) > 1), done: () => run.actors.list.some((a) => a.kind.id === 'seal' && a.state === 'stuck'), text: (t) => light(m('Hard as stone. Ink it, and it sticks to its own print'), t) },
@@ -390,6 +392,8 @@ export class Ink extends Level {
       if (l.p.name === 'fire') this.fire(l); else for (const q of this.pieces.all) if (q.p.kind === 'paper' && q.p.name === l.p.name) { this.pieces.burn(q); this.scorch(q); }
     }
     this.drink.update(real);
+    if (!this.lamps[0].real && this.lamps.some((l) => l.p.name === 'screen' && !l.real && Math.abs((l.p.u0 + l.p.u1) / 2 - this.u) < 9)) this.lampT += dt;
+    if (this.did.spring === 0 && this.pieces.all.some((l) => l.p.kind === 'spring' && l.real && Math.abs((l.p.u0 + l.p.u1) / 2 - this.u) < 4)) this.bentT += dt;
     if (this.did.thick < 1 || this.leg === 2) { let a = false, c = false; for (const l of this.pieces.all) if (l.p.kind === 'ink' && l.real && Math.abs((l.p.u0 + l.p.u1) / 2 - this.u) < 6 && Math.abs(l.p.y0 - p.pos.y) < 6) { a = true; if (l.p.name === 'case') c = true; } this.thickT = a ? this.thickT + real : 0; this.caseT = c ? this.caseT + real : 0; }
     this.ferry(dt);
     this.lifts(real);

@@ -38,6 +38,8 @@ export interface Cue { id: string; when(): boolean; done(): boolean; text(touch:
 export interface Goal {
   /** another id = something new to do (said large once) */
   id: string; text: Msg; at?: { x: number; y: number; z: number };
+  /** somebody to beat: the mark shows in a fight too, while they are out of sight */
+  foe?: boolean;
   /** no way over the ground: the lights go as the crow flies */
   straight?: boolean;
   /** how far it still is, where that isn't the distance to `at` */

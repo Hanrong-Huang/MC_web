@@ -143,14 +143,14 @@ export function rug(r: Room): void {
   wall(r, 60, 50, 88, 54, 4, 2, 200);
   // the fort: big soft bricks, four high, crenels on top
   const fort = (x0: number, z0: number, x1: number, z1: number): void => { r.box(x0, F, z0, x1, F + 6, z1, T.CARD, { c: 0xb08a5a, print: M.PRINT, sign: 7 }); for (let x = x0; x < x1 - 1; x += 4) for (let z = z0; z < z1 - 1; z += 4) r.box(x, F + 6, z, x + 2, F + 8, z + 2, T.CARD, { c: 0xb08a5a }); };
-  fort(42, 52, 50, 54); r.box(50, F + 1, 52, 51, F + 6, 54, T.CARD, { c: 0xb08a5a }); fort(51, 52, 60, 54); // (a hole at 50)
-  r.box(49.8, F + 1, 51.8, 51.2, F + 1.3, 54.2, T.PLAIN, { c: C.RED, air: true });
-  fort(58, 36, 60, 43); r.box(58, F + 1, 43, 60, F + 6, 44, T.CARD, { c: 0xb08a5a }); fort(58, 44, 60, 52); // (and one at 43)
-  r.box(57.8, F + 1, 42.8, 60.2, F + 1.3, 44.2, T.PLAIN, { c: C.RED, air: true });
+  fort(42, 52, 50, 54); r.box(50, F + 1, 52, 52, F + 6, 54, T.CARD, { c: 0xb08a5a }); fort(52, 52, 60, 54); // (a hole at 50, two wide: small bodies slide past a narrow one)
+  r.box(49.8, F + 1, 51.8, 52.2, F + 1.3, 54.2, T.PLAIN, { c: C.RED, air: true });
+  fort(58, 36, 60, 42); r.box(58, F + 1, 42, 60, F + 6, 44, T.CARD, { c: 0xb08a5a }); fort(58, 44, 60, 52); // (and one at 43)
+  r.box(57.8, F + 1, 41.8, 60.2, F + 1.3, 44.2, T.PLAIN, { c: C.RED, air: true });
   fort(42, 34, 60, 36);
   for (const [x, z] of [[44, 38], [56, 38], [44, 50], [55, 49], [50, 37.5], [44, 44], [56, 46]]) r.m.mark('foe:2', x + 0.5, F, z + 0.5);
   r.m.mark('arena:2', 51, F, 44);
-  r.box(47, F, 41, 50, F + 1, 44, T.PLAIN, { c: C.GOLD, print: M.PRINT, sign: 2 }).rod('z', 54, F, 39, 55, F + 1, 47, T.PLAIN, { c: C.BLUE });
+  r.box(47, F, 41, 50, F + 1, 44, T.PLAIN, { c: C.GOLD, print: M.PRINT, sign: 2 }).rod('z', 53, F, 45, 54, F + 1, 51, T.PLAIN, { c: C.BLUE });
   r.m.mark('hide', 50.5, F, 47.5);
   // the north side
   hut(r, 69, 38, 76, 43, C.PLUM, 9);

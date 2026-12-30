@@ -209,7 +209,7 @@ let called = 0;
 export const inkCast: Cast = {
   people: [halfstroke, threefold, azurite, dot, became('bird', dotBirdModel, 1.1, bird), became('fish', dotFishModel, 1, fish, 48.5), became('tree', dotTreeModel, 1.8, tree)],
   finds: [
-    { id: 'brush', x: wx(417), y: 82.1, z: 8.5, item: GREAT_BRUSH, asleep: true, note: m('The third swing paints. Hold and let go: a long stroke you can stand on') },
+    { id: 'brush', x: wx(417), y: 82.1, z: 8.5, item: GREAT_BRUSH, asleep: true, note: m('The third swing paints. Hold and let go: a long stroke that carries you for a moment') },
     { id: 'isle', x: wx(116.5), y: 50.6, z: 8.5, buttons: 12, asleep: true },
     { id: 'roof', x: wx(226), y: 66.7, z: 8.5, buttons: 14, asleep: true },
     { id: 'cellar', x: wx(501), y: 75.7, z: 8.5, buttons: 14, asleep: true },

@@ -157,7 +157,7 @@ const folk: Record<string, string> = {
   'Be a bird': '变成鸟', 'A bird! Then I can fall as often as I like.': '鸟！那我想掉下来几次都行了。',
   'Be a fish': '变成鱼', 'A fish! In the air? Nobody has painted the water here. I won\'t tell if you don\'t.': '鱼！在空中游？这儿没人画水呀。你不说，我也不说。',
   'Be a tree': '变成树', 'A tree! Then I will stay where I am. And whoever comes by has shade.': '树！那我就待在这儿不走了，谁路过都能乘凉。',
-  'The third swing paints. Hold and let go: a long stroke you can stand on': '第三下会泼墨。按住攻击再松开，画出一道能踩上去的墨',
+  'The third swing paints. Hold and let go: a long stroke that carries you for a moment': '第三下会泼墨。按住攻击再松开，画出一道墨，能站上去一小会儿',
   'Up there! I can smell it! Ink it!': '在上面！我闻到了！快泼墨！',
 
   // what you find out
