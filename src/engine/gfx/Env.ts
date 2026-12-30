@@ -153,10 +153,10 @@ uniform vec4 uShP;
 uniform highp sampler2DShadow uShMap;
 uniform highp sampler2DShadow uShEnt;
 uniform vec4 uShT;
-float shTap(sampler2DShadow m, vec2 uv, float z) { return texture(m, vec3(uv, z)); }
+float shTap(sampler2DShadow m, vec2 uv, float z) { return textureLod(m, vec3(uv, z), 0.0); } // (read inside branches: no derivatives)
 #ifdef LITE
 // phones: one lookup, which the GPU blends over four texels by itself
-float shSoft4(sampler2DShadow m, vec3 p, float t) { return texture(m, p); }
+float shSoft4(sampler2DShadow m, vec3 p, float t) { return textureLod(m, p, 0.0); }
 #else
 float shSoft4(sampler2DShadow m, vec3 p, float t) {
   vec2 q = p.xy / t + 0.5, f = fract(q), b = (floor(q) - 0.5) * t;
