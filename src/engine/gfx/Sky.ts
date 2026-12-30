@@ -123,7 +123,11 @@ void main() {
     float w2 = smoothstep(0.0, 0.3, x2) * (1.0 - smoothstep(0.7, 1.0, x2)) * 0.3;
     vec3 hue2 = clamp(abs(fract(0.78 - x2 * 0.78 + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
     float inside = (1.0 - smoothstep(0.66, 0.7, a)) * 0.05;
-    col += (hue * w * 0.3 + hue2 * w2 * 0.3 + inside) * uRainbow * smoothstep(-0.02, 0.12, d.y);
+    float k = uRainbow * smoothstep(-0.02, 0.12, d.y);
+    // colours laid over the sky (added to it, a bright blue swallows the reds)
+    col = mix(col, col * 0.45 + hue * 0.62, w * 0.5 * k);
+    col = mix(col, col * 0.45 + hue2 * 0.62, w2 * 0.5 * k);
+    col += inside * k;
   }
   // a grain of dither keeps the long gradients from banding
   col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.0025 * (0.2 + col);

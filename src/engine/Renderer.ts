@@ -138,6 +138,8 @@ export class Renderer {
     /** water above the eye (blocks), and how warm / murky the water is here */
     depth: 3, warmWater: 0, murk: 0,
   };
+  /** the graphics context came back empty: whoever warms the shaders does it again */
+  onRestored: (() => void) | null = null;
   readonly sky: Sky;
   readonly shadows: SunShadow;
   /** roots of the moving things that throw shadows this frame (gfx/Director fills it) */
@@ -311,7 +313,7 @@ export class Renderer {
       g.dispose();
     }
 
-    this.canvas.addEventListener('webglcontextrestored', () => this.shadows.reset());
+    this.canvas.addEventListener('webglcontextrestored', () => { this.shadows.reset(); this.onRestored?.(); });
     window.addEventListener('resize', this.onResize);
   }
 

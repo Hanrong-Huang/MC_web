@@ -75,6 +75,7 @@ export class Director {
     pickups.attach(s);
     this.ambience = new Ambience(h.world);
     this.self = ownShadow();
+    h.renderer.onRestored = () => { this.first = true; };
     // a block set down by the player's own hand kicks up a ring of dust
     const prev = h.world.onBlockChanged;
     h.world.onBlockChanged = (x, y, z, a, b) => { prev(x, y, z, a, b); this.placed(x, y, z, a, b); };
@@ -239,7 +240,10 @@ export class Director {
     for (const e of entities.entities as Entity[]) {
       if (e.dead || !e.mesh.visible || e.kind === 'arrow' || e.kind === 'bobber' || e.kind === 'orbfx') continue;
       const dx = e.pos.x - eye.x, dz = e.pos.z - eye.z;
-      if (dx * dx + dz * dz > 40 * 40) continue;
+      if (dx * dx + dz * dz > 40 * 40) {
+        if (e.kind === 'drop') e.mesh.visible = false; // a speck from here, but a draw call each (shown again next frame when near)
+        continue;
+      }
       b.put(world, e.pos.x, e.pos.y, e.pos.z, e.kind === 'drop' ? 0.3 : e.box.w * e.mesh.scale.x, e.kind === 'drop' ? k * 0.8 : k);
     }
     b.end();
