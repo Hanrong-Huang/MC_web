@@ -464,7 +464,7 @@ export class Dragon implements RiftBoss {
     this.curve.arcLengthDivisions = 400; this.curve.getLengths();
   }
   /** Seconds of the flight. */
-  static readonly FLIGHT = 21;
+  static readonly FLIGHT = 25;
   private ride(b: Body, dt: number): void {
     const run = this.run, p = run.player, T = Dragon.FLIGHT, k = clamp01(this.t / T), e = k < 0.06 ? smoother(k / 0.06) * 0.03 + 0 : 0.03 + (k - 0.06) / 0.94 * 0.97, q = k > 0.9 ? 1 - Math.pow((1 - k) / 0.1, 1.6) * (1 - (0.03 + 0.84 / 0.94 * 0.97)) : e, a = b.at;
     this.curve!.getPointAt(clamp01(q), V);

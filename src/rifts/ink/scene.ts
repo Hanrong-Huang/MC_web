@@ -8,7 +8,7 @@ import { damp } from '../../engine/ease';
 import { mulberry32 } from '../../engine/Noise';
 import type { Run } from '../run/Run';
 import { INK_GLSL, INK_U } from './wash';
-import { LEN, sheet, wx, bx, type Piece } from './scroll';
+import { LEN, sheet, wx, bx, X0, type Piece } from './scroll';
 import { Brush, ON, strokeMaterial, type Strokes, S } from './strokes';
 import { drawBoat, drawCloudBoat, drawGrows, drawLand, drawPieces } from './draw';
 
@@ -57,7 +57,7 @@ export class InkScene {
     this.far.visible = false;
     this.root.add(this.far);
     this.sun = this.disc();
-    for (const [name, draw, body] of [['ferry', drawBoat, this.planks()], ['reeds', drawBoat, this.planks()], ['cloud', drawCloudBoat, this.puffs()]] as const) {
+    for (const [name, draw, body] of [['ferry', drawBoat, this.planks()], ['reeds', drawBoat, this.planks()], ['river', drawBoat, this.planks()], ['cloud', drawCloudBoat, this.puffs()]] as const) {
       const b = new Brush(5), at = new THREE.Group(); draw(b);
       const lines = b.make(true);
       body.visible = false; at.add(lines.root, body); this.root.add(at);
@@ -75,7 +75,7 @@ export class InkScene {
 
   /** One range of hills: its ridge, and paper below it. */
   private range(i: number, wild: number, dark: number, side: number): THREE.Mesh {
-    const a = noise(31 + i * 7 + side), b = noise(57 + i * 5 + side), n = 840, x0 = -190, x1 = 1290, pos: number[] = [], idx: number[] = [], w = [13, 12, 19, 31][i];
+    const a = noise(31 + i * 7 + side), b = noise(57 + i * 5 + side), n = 976, x0 = -190, x1 = X0 + 190, pos: number[] = [], idx: number[] = [], w = [13, 12, 19, 31][i];
     for (let k = 0; k <= n; k++) {
       const x = x0 + (x1 - x0) * k / n;
       // steep pillars with flat shoulders, as such hills are painted

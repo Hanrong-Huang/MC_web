@@ -104,6 +104,11 @@ export class Pieces {
     return n;
   }
 
+  /** Is there a paper wall between the two? */
+  walled(a: number, b: number, y: number): boolean {
+    for (const l of this.all) if (l.p.kind === 'paper' && !l.gone && l.p.u0 > Math.min(a, b) && l.p.u0 < Math.max(a, b) && y > l.p.y0 - 2 && y < l.p.y1 + 1) return true;
+    return false;
+  }
   /** The nearest drawing without colour: where to throw when nobody points. */
   target(u: number, y: number, dir: number, reach: number, out: { u: number; y: number }): boolean {
     let best = 1e9;

@@ -125,6 +125,7 @@ export class Ink extends Level {
         text: (t) => light(t ? m('Only a drawing. Tap the brush to throw ink') : m('Only a drawing. Press {key} to throw ink', { key: key() }), t) },
       { id: 'board', when: () => this.boats[0].l.real && this.boats[0].on <= 0 && this.u < 20 && run.part === 0, done: () => this.boats[0].on > 0, text: () => m('What has colour is real. Step aboard') },
       { id: 'lamp', when: () => this.lamps.some((l) => l.p.name === 'screen' && !l.real && close(l, 9)), done: () => this.lamps[0].real, text: (t) => light(m('Ink the lantern and it lights. Paper burns'), t) },
+      { id: 'behind', when: () => this.lamps.some((l) => l.p.name === 'yard' && !l.real) && run.part === 0 && this.pieces.all.some((l) => l.p.kind === 'paper' && l.p.name === 'yard' && close(l, 5)), done: () => this.lamps.some((l) => l.p.name === 'yard' && l.real), text: () => m('The lantern for this wall hangs over the last one') },
       { id: 'hold', when: () => on('first') || on('row') || on('both'), done: () => this.did.held > 4, text: (t) => light(m('Ink holds them for two seconds. Then sweep them away'), t) },
       { id: 'fire', when: () => on('lanterns'), done: () => this.did.fire > 0, text: (t) => light(m('A lantern over their heads: ink it, and paper burns'), t) },
       { id: 'climb', when: () => some('vine', true, 3) && this.did.climb < 1.2, done: () => this.did.climb >= 1.2, text: (t) => (t ? m('Hold the jump button to climb') : m('Hold {key} to climb', { key: jump() })) },
@@ -191,7 +192,7 @@ export class Ink extends Level {
     if (seen) { du = -seen.x; dy = seen.y; } else {
       // somebody close by, else the nearest drawing, else straight ahead
       let best: Actor | null = null, d = 7;
-      for (const a of run.actors.list) { if (a.dead || a.stun > 0.4 || a.n.ink > 0 || a.n.dragon) continue; const e = Math.hypot(a.pos.x - p.pos.x, a.my - y) + ((uOf(a.pos.x) - u) * face < 0 ? 3 : 0); if (e < d) { d = e; best = a; } }
+      for (const a of run.actors.list) { if (a.dead || a.stun > 0.4 || a.n.ink > 0 || a.n.dragon || this.pieces.walled(u, uOf(a.pos.x), p.pos.y)) continue; const e = Math.hypot(a.pos.x - p.pos.x, a.my - y) + ((uOf(a.pos.x) - u) * face < 0 ? 3 : 0); if (e < d) { d = e; best = a; } }
       const line = this.pieces.target(u, y - 0.8, face, 9.5, n), dl = line ? Math.hypot(n.u - u, n.y - y) : 99;
       if (best && (d < 5 || !line || dl > 7)) { n.u = uOf(best.pos.x) + face * 0.8; n.y = best.my; } else if (!line) { n.u = u + face * 6; n.y = y; }
       const l = Math.hypot(n.u - u, n.y - y) || 1;
@@ -254,7 +255,7 @@ export class Ink extends Level {
       const { l } = this.lit[i];
       if ((this.lit[i].t -= real) > 0) continue;
       this.lit.splice(i, 1);
-      if (l.p.name === 'fire') this.fire(l); else for (const q of this.pieces.all) if (q.p.kind === 'paper' && q.p.name === l.p.name) this.pieces.burn(q);
+      if (l.p.name === 'fire') this.fire(l); else for (const q of this.pieces.all) if (q.p.kind === 'paper' && q.p.name === l.p.name) { this.pieces.burn(q); this.scorch(q); }
     }
     this.ferry(dt);
     this.lifts(real);
@@ -303,6 +304,9 @@ export class Ink extends Level {
         const o = this.u - b.u;
         if (b.u > b.from + 0.3 && b.u < b.to - 0.05 && Math.abs(o) > 3) { p.pos.x = wx(b.u + Math.sign(o) * 3); p.vel.x = 0; }
       }
+      // a knock doesn't put you overboard; only you do
+      const o = this.u - b.u, lean = -this.run.view.lean;
+      if (!on && b.on > 0 && b.u > b.from + 0.3 && b.u < b.to - 0.3 && Math.abs(o) > 3.2 && Math.abs(o) < 4.5 && lean * o <= 0.1) { p.pos.x = wx(b.u + Math.sign(o) * 3.2); p.vel.x = 0; }
       if (v && Math.random() < dt * 14) particles.add({ kind: P.PUFF, x: wx(b.u) + 3 * Math.sign(v), y: q.y1 + 0.1, z: 9 + Math.random() * 1.5, vx: 1, vy: 0.6, life: 0.7, size: 0.2, grow: 0.5, r: 0.5, g: 0.72, b: 0.8, a: 0.5, lit: LIT.SELF, outT: 0.4 });
     }
   }
@@ -314,6 +318,12 @@ export class Ink extends Level {
     for (let i = 0, n = particles.amount(46); i < n; i++) { const u = Math.random() * Math.PI, v = 3 + Math.random() * 6; particles.add({ kind: P.DOT, x: x + (Math.random() - 0.5), y: y + 0.2, z: 8 + Math.random() * 2.4, vx: Math.cos(u) * v, vy: -Math.sin(u) * v * 0.9, life: 0.35 + Math.random() * 0.4, size: 0.6, grow: 0.15, r: 1, g: 0.4 + Math.random() * 0.3, b: 0.07, a: 0.85, add: 0.6, lit: LIT.SELF, drag: 1.5, outT: 0.3 }); }
     for (const a of run.actors.list) if (!a.dead && Math.abs(a.pos.x - x) < 4.4 && a.my < y + 1.5 && a.my > y - 6) run.actors.hit(a, { dmg: 14, x, z: WALK, push: 5, lift: 6, heavy: true, from: 'world' });
     this.did.fire++;
+  }
+
+  /** Whoever stands right behind a wall that goes up. */
+  private scorch(q: Live): void {
+    const run = this.run, x = wx(q.p.u0);
+    for (const a of run.actors.list) if (!a.dead && Math.abs(a.pos.x - x) < 3.2 && Math.abs(a.pos.y - q.p.y0) < 5) { run.actors.hit(a, { dmg: 14, x, z: WALK, push: 5, lift: 6, heavy: true, from: 'world' }); this.did.fire++; }
   }
 
   /** Streams that carry you up, bamboo that throws you, vines. */
@@ -438,7 +448,7 @@ export class Ink extends Level {
     // everything that was still a line is real, a few at a time
     let n = 0;
     for (const l of this.pieces.all) if (!l.real && !l.gone && Math.abs(l.p.u0 - f.u) < f.r) { if (l.p.kind === 'paper') { this.pieces.burn(l, true); continue; } l.p.fade = 0; this.pieces.make(l, true); if (++n > 2) break; }
-    if (f.r > 1400 && !n) this.flow_ = null;
+    if (f.r > 1700 && !n) this.flow_ = null;
   }
   /** The bank you came from has room on this side too, once the picture has depth. */
   bank(): void {

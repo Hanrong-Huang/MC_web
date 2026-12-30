@@ -7,6 +7,7 @@ const ink: Record<string, string> = {
   // hints
   'Only a drawing. Press {key} to throw ink': '只是线稿，按 {key} 泼墨', 'Only a drawing. Tap the brush to throw ink': '只是线稿，点毛笔按钮泼墨',
   'What has colour is real. Step aboard': '上了色就是真的，上船吧',
+  'The lantern for this wall hangs over the last one': '这面墙的灯笼挂在上一面墙的顶上',
   'Ink the lantern and it lights. Paper burns': '给灯笼泼墨，它就会亮。纸会烧掉',
   'Ink holds them for two seconds. Then sweep them away': '泼墨能定住它们两秒，再一剑扫平',
   'A lantern over their heads: ink it, and paper burns': '它们头顶有灯笼，泼亮它，纸人就会烧起来',

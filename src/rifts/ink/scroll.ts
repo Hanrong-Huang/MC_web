@@ -12,8 +12,8 @@ import { mulberry32 } from '../../engine/Noise';
 import { K } from './ids';
 
 /** block x of the cell u = 0 */
-const X0 = 1099;
-export const LEN = 1052;
+export const X0 = 1339;
+export const LEN = 1292;
 /** the rows of blocks the picture is made of, and the line you walk along */
 export const BACK = 7, FRONT = 9, WALK = 8.5;
 /** lowest and highest row of the sheet */
@@ -184,8 +184,21 @@ function ferry(s: Sheet): void {
   s.rock(19, 21, 6, 14, K.EARTH); s.box(18, 18, 6, 14, K.ROCK); s.paper(19, 20, 0, 5, { name: 'loft' });
   s.grow('pine', 7, 0, 5, 1.1); s.grow('plum', 20, 15, 7.4, 0.8);
   s.ground(23, 44, 0, 12);
-  s.grow('pavilion', 33, 0, 3, 1); s.grow('bamboo', 40, 0, 4.6, 1); s.grow('bamboo', 43, 0, 6, 1.2);
-  s.next(24, 0);
+  s.grow('pavilion', 33, 0, 3, 1);
+  // a street of paper walls. The first one's lantern hangs over a roof, the second one's over the wall behind you
+  s.next(45, 0);
+  s.ground(0, 65, 0, 11, K.STONE);
+  s.vine(4, 0, 6); s.box(5, 14, 5, 5, K.TILE); s.box(6, 13, 4, 4, K.LACQUER);
+  s.grow('post', 6, 0, 6.4, 4); s.grow('post', 13, 0, 6.4, 4);
+  s.group('eaves', 1, 0, 15, 2, [['imp', 12, 6, 0.3], ...row('man', 2, 9, 6, 0.2), ...row('man', 2, 10, 0, 0.6)]);
+  s.lamp(12, 10, 'street');
+  s.box(17, 20, 6, 11, K.ROCK); s.box(16, 21, 11, 11, K.TILE); s.paper(18, 19, 0, 5, { name: 'street' });
+  s.group('yard', 24, 21, 45, 0, [...row('man', 4, 33, 0)], [['lancer', 38, 0], ...row('man', 3, 36, 0, 0.4), ['man', 23, 0, 0.9]]);
+  s.lamp(31, 4, 'fire'); s.grow('plum', 27, 0, 5.4, 1.1); s.grow('grass', 36, 0, 9.6);
+  s.vine(22, 0, 12); s.lamp(20, 17, 'yard'); s.peach(40, 0);
+  s.box(45, 48, 6, 12, K.ROCK); s.box(44, 49, 12, 12, K.TILE); s.paper(46, 47, 0, 5, { name: 'yard' });
+  s.grow('pine', 51, 0, 5, 1); s.grow('bamboo', 60, 0, 4.6, 1); s.grow('bamboo', 63, 0, 6, 1.2);
+  s.next(46, 0);
 }
 
 // --- 2 the bamboo: hold them, then sweep -----------------------------------------------------------
@@ -300,7 +313,24 @@ function falls(s: Sheet): void {
   s.group('top', 3, 0, 24, 0, [...row('man', 4, 13, 0), ['lancer', 18, 0, 0.6], ['imp', 20, 0, 0.8]], [...row('man', 2, 1, 0), ['lancer', 17, 0], ['lancer', 19, 0, 0.6], ...row('man', 2, 21, 0, 0.8)]);
   s.lamp(14, 4, 'fire');
   s.grow('pine', 8, 0, 5.2, 1.3); s.grow('grass', 12, 0, 9.6); s.grow('plum', 28, 0, 5.6, 1);
-  s.next(24, 0);
+  // the river above, with imps on every rock of it
+  s.next(35, 0);
+  s.raft(1, 6, 0, 45, 3.4, 'river');
+  s.spot('water', 0, 52, -2);
+  for (const u of [14, 26, 37]) s.ground(u, u + 3, -1, 4);
+  for (const [u, z, k] of [[5, 9.8, 1.1], [13, 6, 1.4], [24, 9.9, 1.2], [34, 5.8, 1.4], [47, 9.8, 1.1]]) s.grow('reed', u, -2, z, k);
+  for (const [u, z] of [[9, 7], [21, 10], [32, 6.5], [43, 10.2]]) s.grow('lotus', u, -2, z, 0.9);
+  s.grow('boat', 30, -2, -13, 1.5);
+  s.group('river', 3, 0, 50, 0, [['imp', 16, -1], ['imp', 28, -1, 0.6]], [['crane', 34, 7], ['imp', 39, -1, 0.3]]);
+  // a cave: paper walls with somebody behind each. The wall burns, and so do they
+  s.ground(52, 104, 0, 12);
+  s.rock(62, 97, 6, 13, K.EARTH); s.box(64, 95, 14, 15, K.EARTH);
+  s.grow('pine', 72, 16, 6.4, 1.1); s.grow('pine', 88, 16, 7.4, 0.8); s.grow('grass', 57, 0, 9.6);
+  for (const [i, u] of [65, 77, 89].entries()) { s.lamp(u - 3, 4, `cave${i}`); s.paper(u, u + 1, 0, 5, { name: `cave${i}` }); }
+  s.group('cave0', 55, 53, 76, 0, [...row('man', 4, 67, 0)]);
+  s.group('cave1', 69, 66, 88, 0, [...row('man', 3, 79, 0), ['lancer', 83, 0, 0.3]]);
+  s.group('cave2', 81, 78, 104, 0, [...row('man', 4, 91, 0), ['lancer', 96, 0, 0.3], ['imp', 98, 0, 0.6]]);
+  s.next(94, 0);
 }
 
 // --- 4 the sea of cloud: the rain is behind you ---------------------------------------------------------
@@ -369,6 +399,19 @@ function gate(s: Sheet): void {
   s.paper(23, 24, 0, 5, { lock: 'gate' });
   s.grow('post', 21, 0, 6.4, 8); s.grow('post', 26, 0, 6.4, 8);
   s.next(27, 0);
+  // beyond it the water still climbs
+  s.spot('water', 0, 34, -5);
+  [[2, 1], [7, 2], [12, 3], [17, 4], [22, 5], [27, 6]].forEach(([u, y], i) => { s.spot('carp', u + 3, i, y); if (i % 2) s.step(u, u + 2, y, K.JADE, { fade: 5, name: 'pad' }); else s.cloud(u, u + 2, y, { fade: 5, name: 'pad' }); });
+  s.group('leapers', 4, 0, 32, 4, [['crane', 16, 10], ['crane', 24, 12, 1.4]]);
+  s.rock(32, 36, -9, 5, K.STONE); s.ground(32, 72, 6, 14, K.STONE);
+  s.next(32, 6);
+  // the gallery: a crowd below, a roof to get away to, two lanterns
+  s.vine(9, 0, 6); s.box(10, 28, 5, 5, K.TILE); s.box(11, 27, 4, 4, K.LACQUER);
+  for (const u of [11, 19, 27]) s.grow('post', u, 0, 6.4, 4);
+  s.peach(6, 0); s.peach(31, 0); s.lamp(15, 3, 'fire'); s.lamp(23, 3, 'fire');
+  s.group('gallery', 8, 2, 33, 1, [...row('man', 5, 19, 0), ['imp', 30, 0, 0.6]], [['carp', 29, 0], ['lancer', 25, 0, 0.3], ...row('man', 4, 21, 0, 0.5), ['man', 3, 0, 0.8]], [['lancer', 27, 0], ['lancer', 4, 0, 0.4], ['imp', 30, 0, 0.6], ...row('man', 3, 22, 0, 1)]);
+  s.box(34, 37, 6, 12, K.ROCK); s.box(33, 38, 12, 12, K.TILE); s.paper(35, 36, 0, 5, { lock: 'gallery' });
+  s.next(41, 0);
 }
 
 // --- and the dragon ---------------------------------------------------------------------------------------------

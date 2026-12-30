@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { INK_U, NO_MAP } from './wash';
-import { LEN, LOW, sheet, TALL, uOf } from './scroll';
+import { LEN, LOW, sheet, TALL, uOf, X0 } from './scroll';
 
 const W = LEN, H = TALL;
 /** texel column of u: the map runs left to right, the scroll right to left */
@@ -50,8 +50,8 @@ export class Colour {
     this.tex.unpackAlignment = 1;
     const t = this.tex; (t as unknown as { clone: () => unknown }).clone = () => t;
     INK_U.uInkMap.value = t;
-    // (texel k covers the block x = 1100 - W + k)
-    INK_U.uInkBox.value.set(1100 - W, LOW, 1 / W, 1 / H);
+    // (texel k covers the block x = X0 + 1 - W + k)
+    INK_U.uInkBox.value.set(X0 + 1 - W, LOW, 1 / W, 1 / H);
     INK_U.uInk.value.set(1, 0, 0, 0);
   }
 
