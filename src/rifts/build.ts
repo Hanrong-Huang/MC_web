@@ -20,12 +20,21 @@ export class RiftMap {
   readonly marks = new Map<string, Spot[]>();
   /** grass and leaves are tinted with this */
   tint: [number, number, number] = [0.8, 1, 0.55];
+  /** the chunk written last: building goes on next to it */
+  private last: Uint16Array | null = null;
+  private lx = 0;
+  private lz = 0;
 
   put(x: number, y: number, z: number, id: number, meta?: number): void {
     if (y < 0 || y >= CY) return;
-    const k = `${x >> 4},${z >> 4}`;
-    let c = this.chunks.get(k);
-    if (!c) this.chunks.set(k, c = new Uint16Array(CHUNK_VOLUME));
+    const cx = x >> 4, cz = z >> 4;
+    let c = this.last ?? undefined;
+    if (!c || cx !== this.lx || cz !== this.lz) {
+      const k = `${cx},${cz}`;
+      c = this.chunks.get(k);
+      if (!c) this.chunks.set(k, c = new Uint16Array(CHUNK_VOLUME));
+      this.last = c; this.lx = cx; this.lz = cz;
+    }
     c[(x & 15) | ((z & 15) << 4) | (y << 8)] = id;
     if (meta !== undefined) this.meta.set(`${x},${y},${z}`, meta);
     else if (this.meta.size) this.meta.delete(`${x},${y},${z}`);

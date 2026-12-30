@@ -13,3 +13,9 @@
 .rift-ability.glow { box-shadow: 0 0 0 3px rgba(255,207,122,0.7), 0 0 24px rgba(255,190,90,0.8); }
 @keyframes riftkick { from { transform: rotate(-180deg) scale(0.8); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .rift-ability.kick .rift-glyph { animation: none; } }
+.rift-foe { position: absolute; left: 50%; bottom: calc(118px * var(--gui, 1) + var(--sb, 0px)); transform: translateX(-50%); width: min(420px, 52vw); text-align: center; color: #ffe9c4; text-shadow: 0 2px 0 rgba(30,14,8,0.8); opacity: 0; transition: opacity 0.4s; }
+.rift-foe.show { opacity: 1; }
+.rift-foe-name { font-size: 15px; margin-bottom: 4px; }
+.rift-foe-bar { height: 9px; background: rgba(28,14,10,0.75); border: 2px solid #2a1710; box-shadow: 0 0 0 1px rgba(255,214,150,0.35); }
+.rift-foe-bar i { display: block; height: 100%; background: linear-gradient(#ffb765, #d8552c); transform-origin: left; transition: transform 0.18s ease-out; }
+.touch-ui .rift-foe { bottom: auto; top: calc(58px + var(--st, 0px)); width: min(340px, 44vw); }

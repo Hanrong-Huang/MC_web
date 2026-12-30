@@ -201,6 +201,7 @@ function bridge(L: Face, U: Face): void {
   L.rope(37, 6, 183, 58, 6, 180); L.rope(37, 6, 176, 58, 6, 174);
   L.arch(43, 53, 169, 5);
   L.mark('camp:market', 48.5, 0, 172.5, 0);
+  L.mark('camp:gate', 55.5, 0, 88.5, 0);
   L.m.mark('fire', 41.5, L.soles(0), 180.5);
   // above it the way is barred, so everyone comes past the fire
   U.pave(38, 177, 58, 183); across(U, 38, 58, 170, 176);

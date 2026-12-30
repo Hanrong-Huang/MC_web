@@ -27,6 +27,10 @@ export class RiftUI {
   private left = 0;
   private rest = 1.5;
   private titleT = 0;
+  private last = '';
+  private bar: HTMLElement | null = null;
+  private barName!: HTMLElement;
+  private barFill!: HTMLElement;
   private off: (() => void)[] = [];
 
   constructor(private run: Run) {
@@ -63,6 +67,17 @@ export class RiftUI {
     put(this.name, name); put(this.sub, m('Camp reached. You start again from here.'));
     this.big.className = 'rift-title small show'; this.titleT = 3;
   }
+  /** The strength of a big one: its name over a bar, or null to take it away. */
+  foe(name: Msg | null, k = 0): void {
+    if (!name) { this.bar?.classList.remove('show'); return; }
+    if (!this.bar) {
+      this.bar = el('div', 'rift-foe', this.box);
+      this.barName = el('div', 'rift-foe-name', this.bar);
+      this.barFill = el('i', '', el('div', 'rift-foe-bar', this.bar));
+    }
+    if (!this.bar.classList.contains('show')) { put(this.barName, name); this.bar.classList.add('show'); }
+    this.barFill.style.transform = `scaleX(${Math.max(0, Math.min(1, k)).toFixed(3)})`;
+  }
   /** The ability was used: the button answers. */
   used(): void { this.btn.classList.remove('kick'); void this.btn.offsetWidth; this.btn.classList.add('kick'); }
 
@@ -86,9 +101,12 @@ export class RiftUI {
       this.btn.classList.remove('glow');
       return;
     }
-    if ((this.rest -= dt) > 0 || this.titleT > 1.5) return;
-    const c = this.run.level.cues.find((x) => !this.done.has(x.id) && x.when() && !x.done());
+    this.rest -= dt;
+    if (this.titleT > 1.5) return;
+    // (the wait is for the hint that went out; another one may come at once)
+    const c = this.run.level.cues.find((x) => (this.rest <= 0 || x.id !== this.last) && !this.done.has(x.id) && x.when() && !x.done());
     if (!c) return;
+    this.last = c.id;
     this.cue = c; this.left = SHOW;
     put(this.hint, c.text(touch));
     this.hint.classList.remove('hidden');

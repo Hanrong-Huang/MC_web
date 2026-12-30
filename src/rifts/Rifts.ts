@@ -66,7 +66,7 @@ export class Rifts {
   /** Get a rift's code and land ready, so stepping in has nothing to wait for. */
   async preload(id: RiftId): Promise<typeof import('./run/Run')> {
     const code = import('./run/Run');
-    void code.then((c) => c.level(id)).catch(() => { /* asked for again on entering */ });
+    void code.then((c) => { c.RiftAudio.preload(this.host.audio, id); return c.level(id); }).catch(() => { /* asked for again on entering */ });
     if (!this.inside && this.host.world.generator.rift !== id) {
       this.host.world.generator.rift = id;
       this.host.world.dropSpares();

@@ -2,6 +2,7 @@
 
 import type * as THREE from 'three';
 import type { Msg } from '../../i18n';
+import type { Spot } from '../build';
 import type { Actor } from './Actors';
 import type { Run } from './Run';
 
@@ -37,10 +38,14 @@ export abstract class Level {
   abstract begin(i: number): void;
   /** Once a frame, before the creatures move. `dt` stops while they do. */
   abstract update(dt: number, real: number): void;
+  /** May camp `i` be taken now? */
+  ready(_i: number): boolean { return true; }
   beaten(_a: Actor): void { /* a creature was beaten */ }
   slammed(_n: number): void { /* the player came down on n creatures */ }
   /** Below or above this the player has fallen out of the place. */
   bounds(): [number, number] { return [-6, 166]; }
+  /** Where to be put back after falling out, without starting the part again. */
+  rescue(): (Spot & { up?: 1 | -1 }) | null { return null; }
   /** where the camera is, when the player's eyes aren't it */
   pose(): { x: number; y: number; z: number; yaw: number; pitch: number } | null { return null; }
   abstract dispose(): void;

@@ -70,6 +70,7 @@ export class City extends Level {
   private gate: Curtain | null = null;
   private stood = 0;
   private leaving = 0;
+  private safe: Spot | null = null;
   private treats: Spot[];
 
   constructor(run: Run) {
@@ -121,6 +122,7 @@ export class City extends Level {
     this.pack.clear();
     this.pack.pen = { z0: -1e9, z1: 1e9 };
     this.stood = this.leaving = 0;
+    this.safe = null;
     for (const f of this.fights) {
       if (f.c.z > from) f.state = 'done'; // behind this camp
       else if (f.state !== 'wait') { f.state = 'wait'; f.wave = -1; f.queue.length = 0; }
@@ -177,6 +179,13 @@ export class City extends Level {
     this.killT += dt;
     if (this.wasReady && !run.flip.ready) { this.flips++; if (this.killT < 2.5) this.back++; }
     this.wasReady = run.flip.ready;
+    if (p.onGround) for (let i = 1; ; i++) {
+      const g = run.map.all(`gap${i}`)[0];
+      if (!g) break;
+      if (Math.abs(p.pos.z - g.z) < 2.5 && (g.y > (LOW + HIGH) / 2) === (p.up < 0)) this.safe = g;
+    }
+    const big = run.actors.list.find((a) => a.kind.id === 'house' && !a.dead);
+    run.ui.foe(big ? m('The Walking House') : null, big ? big.hp / big.maxHp : 0);
     this.pack.update(dt);
     for (const f of this.fights) {
       if (f.state === 'wait' && !p.dead && p.pos.z < f.z1 - 2.2 && p.pos.z > f.z0) this.close(f);
@@ -271,6 +280,15 @@ export class City extends Level {
     this.run.sfx('title');
     this.run.ui.title(m('The market is behind you'), m('{time}, longest combo {n}. The rest of the city is still being built', { time: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, n: this.run.combat.tally.best }));
   }
+
+  /** Below the lower street and above the upper one there is only sky. */
+  override bounds(): [number, number] { return [16, 98]; }
+  /** The last place before a hole that was reached, on the street it is on. */
+  override rescue(): (Spot & { up?: 1 | -1 }) | null {
+    const s = this.safe;
+    return s ? { ...s, up: s.y > (LOW + HIGH) / 2 ? -1 : 1 } : null;
+  }
+  override ready(i: number): boolean { return this.fights.every((f) => f.state !== 'on' && (f.c.z < this.run.map.at(this.parts[i].camp).z || f.state !== 'wait')); }
 
   beaten(_a: Actor): void { this.kills++; this.killT = 0; }
   slammed(n: number): void { if (n) this.slams++; }

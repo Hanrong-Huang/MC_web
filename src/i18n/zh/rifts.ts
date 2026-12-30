@@ -17,6 +17,7 @@ const rifts: Record<string, string> = {
   'Turn over, then strike while you fall': '翻过去，落下时按攻击',
   'Every one you beat gives your turn back, even in the air': '每打倒一只，就能马上再翻一次，在空中也行',
   'Four yellow hearts, for looking around': '找到了：多四颗黄心',
+  'The Walking House': '走屋',
   'The market is behind you': '市集闯过去了',
   '{time}, longest combo {n}. The rest of the city is still being built': '用时 {time}，最长连击 {n}。城里剩下的地方还在建',
   // the gates

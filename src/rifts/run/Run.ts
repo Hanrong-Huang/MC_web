@@ -26,6 +26,7 @@ const LEVELS: Partial<Record<RiftId, () => Promise<Make>>> = {
 };
 export const level = (id: RiftId): Promise<Make> => LEVELS[id]?.() ?? Promise.reject(new Error(`No rift "${id}"`));
 
+export { RiftAudio };
 export class Run implements PlayerRules {
   readonly host: RiftHost;
   readonly world: World;
@@ -75,9 +76,9 @@ export class Run implements PlayerRules {
     this.sfx('title');
   }
 
-  /** On your feet at the last camp. */
-  private stand(): void {
-    const p = this.player, c = this.camp(), up = this.level.parts[this.part].up ?? 1;
+  /** On your feet, at the last camp or another safe spot. */
+  private stand(c: Spot = this.camp(), up: 1 | -1 = this.level.parts[this.part].up ?? 1): void {
+    const p = this.player;
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) this.world.ensureChunk(Math.floor(c.x / 16) + dx, Math.floor(c.z / 16) + dz);
     p.pos = { x: c.x, y: up > 0 ? c.y + 0.01 : c.y - 1.81, z: c.z };
     p.vel = { x: 0, y: 0, z: 0 };
@@ -112,6 +113,26 @@ export class Run implements PlayerRules {
     this.sfx('retry');
     void this.again();
     return true;
+  }
+  /** Fell out of the place: back to the last safe spot for a heart, or, with no
+   *  such spot or no heart to spare, to the camp. */
+  private lost(): void {
+    const at = this.level.rescue(), p = this.player;
+    if (!at || this.retrying) { this.fell(); return; }
+    this.retrying = true;
+    this.save.falls++;
+    this.sfx('retry');
+    p.untouchable = true;
+    void this.host.cover(0.2).then(() => {
+      if (!this.over) {
+        this.stand(at, at.up ?? 1);
+        if (p.mode === 'survival') p.hp = Math.max(2, p.hp - 2);
+        this.host.arrive();
+      }
+      p.untouchable = false;
+      this.retrying = false;
+      return this.host.lift(0.3);
+    });
   }
   private async again(): Promise<void> {
     const p = this.player, hunger = p.hunger;
@@ -181,16 +202,16 @@ export class Run implements PlayerRules {
     this.level.update(live, dt);
     if (live > 0) this.actors.update(live);
     const [lo, hi] = this.level.bounds();
-    if (!p.dead && (p.pos.y < lo || p.pos.y > hi)) this.fell();
+    if (!p.dead && (p.pos.y < lo || p.pos.y > hi)) this.lost();
     // camps ahead
     if (!p.dead) for (let i = this.part + 1; i < this.level.parts.length; i++) {
       const c = this.map.at(this.level.parts[i].camp);
-      if (Math.hypot(p.pos.x - c.x, p.pos.z - c.z) < 4 && Math.abs(p.pos.y + 0.9 - c.y) < 4) { this.reach(i); break; }
+      if (Math.hypot(p.pos.x - c.x, p.pos.z - c.z) < 5.5 && this.level.ready(i)) { this.reach(i); break; }
     }
     this.ui.update(dt, playing);
     let foes = 0;
     for (const a of this.actors.list) if (a.awake && !a.dead) foes++;
-    this.audio.update(dt, { part: this.part, foes, heat: Math.max(0, 1 - p.hp / 14) * 0.6 + Math.min(0.4, foes * 0.08), boss: 0, camp: foes === 0 && this.t < 6 },
+    this.audio.update(dt, { part: this.part, foes, heat: Math.max(0, 1 - p.hp / 14) * 0.6 + Math.min(0.4, foes * 0.08), boss: 0, up: p.up, camp: foes === 0 && Math.hypot(p.pos.x - this.camp().x, p.pos.z - this.camp().z) < 7 && this.part > 0 },
       { x: p.pos.x, y: p.pos.y + p.eyeHeight(), z: p.pos.z, yaw: p.yaw });
   }
 

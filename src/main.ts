@@ -3422,7 +3422,7 @@ export class Game {
     }
     const br = p.breaking, bid = br ? this.world.getBlock(br.x, br.y, br.z) : 0;
     this.hints.update(dt, this.hud.settings.hints, !!this.tutorial?.active || this.introT < INTRO_TIME, {
-      playing: this.state === 'playing', survival: p.mode === 'survival', nether: this.world.dimension === 'nether',
+      playing: this.state === 'playing' && !this.rifts?.inside, survival: p.mode === 'survival', nether: this.world.dimension === 'nether',
       t: this.worldT, dayTime: this.dayTime, day: Math.floor(this.worldDays) + 1,
       logs, planks, table, pick, stone, torch, food, ore, furnace, bed: bed || !!this.spawnPoint,
       hunger: p.hunger, hp: p.hp,
