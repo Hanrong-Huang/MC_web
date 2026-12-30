@@ -5,6 +5,7 @@
 // player-list key is held. While a command is typed, ChatSuggest offers what
 // could come next.
 
+import { msg, type Msg } from '../i18n';
 import type { SuggestData } from '../net/commands';
 import { ChatSuggest } from './ChatSuggest';
 import { el } from './dom';
@@ -116,12 +117,12 @@ export class Chat {
   get isOpen(): boolean { return !this.inputWrap.classList.contains('hidden'); }
 
   /** Add a line: `from` null = a system message (yellow). */
-  add(from: string | null, text: string): void {
+  add(from: string | null, text: string | Msg): void {
     const line = el('div', `chat-line${from === null ? ' sys' : ''}`, this.log);
     if (from !== null) {
       el('span', 'chat-name', line).textContent = `<${from}> `;
-      line.appendChild(document.createTextNode(text));
-    } else line.textContent = text;
+      line.appendChild(document.createTextNode(String(text)));
+    } else line.textContent = msg(text);
     this.lines.push({ el: line, t: 0 });
     if (this.isOpen && this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight < 60) this.log.scrollTop = this.log.scrollHeight;
     while (this.lines.length > 100) this.lines.shift()!.el.remove();

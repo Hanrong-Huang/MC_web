@@ -2,7 +2,9 @@
 // breaking with crack progress, placing, eating, attacking, health/hunger,
 // fall damage, sneaking edge-guard, sprinting, and flight.
 
+import { m, type Msg } from '../i18n';
 import { leafDrops } from './Canopy';
+import { enchantList } from './ItemText';
 import { OAK_BOAT } from './mobs/kinds';
 import { World } from './World';
 import { CY } from './Chunk';
@@ -14,7 +16,7 @@ import { waterFX } from './WaterFX';
 import {
   B, I, def, hasDef, breakTime, attackDamage, isSolid, canHarvest, FLOOR_BLOCKS, SELF_STACKING, mobLabel,
   attackCooldown, attackStrength, foodSaturation, pickItemFor, LEAF_BLOCKS,
-  SLAB_IDS, STAIR_IDS, META_BLOCKS, slabFullBlock, isPotion, isDrink, enchLevel, enchantsFor, enchantLabel,
+  SLAB_IDS, STAIR_IDS, META_BLOCKS, slabFullBlock, isPotion, isDrink, enchLevel, enchantsFor,
   repairMaterial, toolSpeed, ARMOR_CHEST, ARMOR_FEET, ARMOR_HEAD,
 } from './Blocks';
 import type { SlotData } from './Persistence';
@@ -148,7 +150,7 @@ export interface PlayerDeps {
   /** right-click a repeater (delay) / note block (tune); true when used */
   useRedstone?: (x: number, y: number, z: number, id: number) => boolean;
   /** brief on-screen message (tool warnings, etc.) */
-  toast: (msg: string) => void;
+  toast: (msg: string | Msg) => void;
   /** a gameplay milestone happened (advancement id) */
   onAdvance?: (id: string) => void;
   /** light a fire in an air cell (flint & steel); false if it can't burn there */
@@ -195,7 +197,7 @@ export class Player {
   /** seconds left on fire (set by fire/lava, put out by water or rain) */
   fireT = 0;
   /** who set the player alight ("a Blaze"), for the burn death message */
-  private fireBy = '';
+  private fireBy: string | Msg = '';
   private burnTickT = 0;
   /** remaining air bubbles (x2 half-bubbles like hearts), 20 = full */
   air = 20;
@@ -244,7 +246,7 @@ export class Player {
   private starveT = 0;
   private hurtCooldown = 0;
   /** human-readable cause of the last damage taken (shown on the death screen) */
-  lastDamageCause = '';
+  lastDamageCause: string | Msg = '';
   /** camera shake: remaining time, total duration, and max offset in blocks */
   shakeT = 0;
   shakeDur = 0.3;
@@ -438,7 +440,7 @@ export class Player {
   /** Set the player alight for `seconds` (fireballs, blazes, fire, lava);
    *  Fire Resistance, water and creative mode keep the flames off. `by`
    *  ("a Blaze") names the attacker if the flames finish the job. */
-  setOnFire(seconds: number, by = ''): void {
+  setOnFire(seconds: number, by: string | Msg = ''): void {
     if (this.mode !== 'survival' || this.dead || this.effects.has('fire_resistance')) return;
     if (this.fireT <= 0 || by) this.fireBy = by;
     this.fireT = Math.max(this.fireT, seconds);
@@ -936,7 +938,7 @@ export class Player {
       if (this.burnTickT >= 1) {
         this.burnTickT = 0;
         if (!this.effects.has('fire_resistance')) {
-          this.damage(1, undefined, this.fireBy ? `Burnt to a crisp whilst fighting ${this.fireBy}` : 'Burned to death');
+          this.damage(1, undefined, this.fireBy ? m('Burnt to a crisp whilst fighting {who}', { who: this.fireBy }) : 'Burned to death');
         }
       }
     } else {
@@ -1616,14 +1618,14 @@ export class Player {
     if (slot.dur <= 0) {
       this.inventory.slots[this.inventory.selected] = null;
       this.deps.audio.play('snap');
-      this.deps.toast(`Your ${d.label} broke!`);
+      this.deps.toast(m('Your {item} broke!', { item: m(d.label) }));
     } else {
       // one-shot warning the moment durability dips under 10% — gives the player
       // time to craft a replacement before it snaps mid-task
       const warn = Math.max(1, Math.ceil(d.durability * 0.1));
       if (prev > warn && slot.dur <= warn) {
         this.deps.audio.play('lowdur');
-        this.deps.toast(`${d.label} is almost broken!`);
+        this.deps.toast(m('{item} is almost broken!', { item: m(d.label) }));
       }
     }
     this.inventory.onChange();
@@ -1657,7 +1659,7 @@ export class Player {
       if (ub > 0 && Math.random() > 0.6 + 0.4 / (ub + 1)) continue;
       s.dur = (s.dur ?? max) - 1;
       if (s.dur <= 0) {
-        this.deps.toast(`Your ${def(s.id).label} broke!`);
+        this.deps.toast(m('Your {item} broke!', { item: m(def(s.id).label) }));
         this.inventory.armor[i] = null;
         this.deps.audio.play('snap');
       }
@@ -1921,7 +1923,7 @@ export class Player {
     if (!s || !to) return false;
     if (this.mode === 'survival' && this.inventory.count(I.NETHERITE_INGOT) < 1) {
       if ((s.dur ?? def(s.id).durability) === def(s.id).durability) {
-        toast(`Bring a Netherite Ingot to forge this ${def(s.id).label} into netherite`);
+        toast(m('Bring a Netherite Ingot to forge this {item} into netherite', { item: m(def(s.id).label) }));
         return true;
       }
       return false; // no ingot: fall through to mending
@@ -1934,7 +1936,7 @@ export class Player {
     audio.play('smith');
     for (let i = 0; i < 4; i++) entities.spawnCritParticles(x + 0.5, y + 1.1 + i * 0.1, z + 0.5);
     this.deps.renderer.triggerSwing();
-    toast(`Forged a ${def(to).label}`);
+    toast(m('Forged a {item}', { item: m(def(to).label) }));
     this.deps.onAdvance?.('netherite_upgrade');
     this.inventory.onChange();
     return true;
@@ -1947,10 +1949,10 @@ export class Player {
     const d = s ? def(s.id) : null;
     if (!s || !d?.durability) { toast('Hold a worn tool, weapon or armor piece to mend it on the anvil'); return; }
     const cur = s.dur ?? d.durability;
-    if (cur >= d.durability) { toast(`Your ${d.label} is already in top shape`); return; }
+    if (cur >= d.durability) { toast(m('Your {item} is already in top shape', { item: m(d.label) })); return; }
     const mat = repairMaterial(s.id);
-    if (!mat) { toast(`A ${d.label} can't be mended on an anvil`); return; }
-    if (this.mode === 'survival' && this.inventory.count(mat) < 1) { toast(`Mending needs ${def(mat).label}`); audio.play('fail'); return; }
+    if (!mat) { toast(m("A {item} can't be mended on an anvil", { item: m(d.label) })); return; }
+    if (this.mode === 'survival' && this.inventory.count(mat) < 1) { toast(m('Mending needs {item}', { item: m(def(mat).label) })); audio.play('fail'); return; }
     if (!this.spendLevels(1)) { toast('Mending costs 1 experience level'); audio.play('fail'); return; }
     if (this.mode === 'survival') this.inventory.removeOne(mat);
     const next = Math.min(d.durability, cur + Math.ceil(d.durability * 0.25));
@@ -1958,7 +1960,7 @@ export class Player {
     audio.dig('stone', 1, 1.3, B.IRON_BLOCK);
     entities.spawnCritParticles(x + 0.5, y + 1.1, z + 0.5);
     this.deps.renderer.triggerSwing();
-    toast(`Mended ${d.label} (${next} / ${d.durability})`);
+    toast(m('Mended {item} ({n} / {max})', { item: m(d.label), n: next, max: d.durability }));
     this.deps.onAdvance?.('anvil');
     this.inventory.onChange();
   }
@@ -1989,7 +1991,7 @@ export class Player {
     if (power < 1) { toast('Enchanting needs experience - mine ores, smelt and fight to earn levels'); audio.play('fail'); return; }
     const tier = power >= 20 ? 3 : power >= 10 ? 2 : 1;
     if (this.mode === 'survival' && this.inventory.count(I.AMETHYST) < tier) {
-      toast(`Enchanting at power ${power} needs ${tier} amethyst`);
+      toast(m('Enchanting at power {power} needs {n} amethyst', { power, n: tier }));
       audio.play('fail');
       return;
     }
@@ -2010,7 +2012,7 @@ export class Player {
     audio.dig('stone', 1, 1.2, B.AMETHYST_ORE);
     for (let i = 0; i < 3; i++) entities.spawnCritParticles(x + 0.5, y + 1.2 + i * 0.2, z + 0.5);
     this.deps.renderer.triggerSwing();
-    toast(`Enchanted: ${Object.entries(ench).map(([k, v]) => enchantLabel(k, v)).join(', ')}`);
+    toast(m('Enchanted: {list}', { list: enchantList(ench) }));
     this.deps.onAdvance?.('enchant');
     this.inventory.onChange();
   }
@@ -2189,7 +2191,7 @@ export class Player {
           this.fillHeldCatcher(kind);
           this.placeCooldown = 0.4;
           this.deps.renderer.triggerSwing();
-          this.deps.toast(`Recalled ${mobLabel(kind)}`);
+          this.deps.toast(m('Recalled {mob}', { mob: m(mobLabel(kind)) }));
           this.inventory.onChange();
           return;
         }
@@ -2279,7 +2281,7 @@ export class Player {
       // conversion also applies in creative so one filled catcher cannot clone
       // the same pet indefinitely.
       this.inventory.slots[this.inventory.selected] = { id: I.MOB_CATCHER, count: 1 };
-      this.deps.toast(`Released ${mobLabel(kind)} — it will fight for you`);
+      this.deps.toast(m('Released {mob} — it will fight for you', { mob: m(mobLabel(kind)) }));
       this.inventory.onChange();
       return;
     }
@@ -3017,7 +3019,7 @@ export class Player {
         this.drownT += dts;
         if (this.drownT >= 1) {
           this.drownT = 0;
-          this.damage(2, undefined, 'Drowned');
+          this.damage(2, undefined, 'Drowned##death');
         }
       }
     } else {
@@ -3117,7 +3119,8 @@ export class Player {
 
   /** Hurt the player; true when the blow landed (not creative, not inside the
    *  hurt-immunity window, not shrugged off by Fire Resistance or a shield). */
-  damage(amount: number, source?: Entity, cause?: string): boolean {
+  damage(amount: number, source?: Entity, why?: string | Msg): boolean {
+    const cause = typeof why === 'object' ? why.t : why; // the English source, for the rules below
     if (this.mode === 'creative' || this.dead || this.untouchable) return false;
     if (this.hurtCooldown > 0) return false;
     // Fire Resistance shrugs off lava, magma and fireballs entirely
@@ -3133,7 +3136,7 @@ export class Player {
       return false;
     }
     this.hurtCooldown = 0.5;
-    if (cause) this.lastDamageCause = cause;
+    if (why) this.lastDamageCause = why;
     // pets retaliate against whatever just hurt their owner
     if (source) this.deps.entities.onOwnerHurt(source);
     // armor absorbs a share of the blow (MC: 4% per defense point, capped at 80%)
@@ -3206,7 +3209,7 @@ export class Player {
     if (s.dur <= 0) {
       this.inventory.slots[sel] = null;
       this.deps.audio.play('snap');
-      this.deps.toast('Your Shield broke!');
+      this.deps.toast(m('Your {item} broke!', { item: m(def(I.SHIELD).label) }));
     }
     this.inventory.onChange();
   }

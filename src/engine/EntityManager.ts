@@ -3,6 +3,7 @@
 // sine-wave walk cycles and state-tree AI, plus arrows, primed TNT, falling
 // sand/gravel, block-break particles, and the shared explosion routine.
 
+import { m, type Msg } from '../i18n';
 import { share60 } from './ease';
 import * as THREE from 'three';
 import { World } from './World';
@@ -19,7 +20,7 @@ import { netherFX } from './NetherFX';
 import { particles } from './gfx/Particles';
 import { pickups } from './gfx/Pickups';
 import { MobModels, LimbSet, MOB_EXPOSURE, MAGMA_SIZES, rollVariant } from './MobModels';
-import { NEW_KINDS, NEW_STATS, NEW_MELEE, NEW_ORB_GLOW, HOPPERS, OAK_BOAT, WATER_KINDS, AIR_KINDS, type NewKind } from './mobs/kinds';
+import { type Interaction, NEW_KINDS, NEW_STATS, NEW_MELEE, NEW_ORB_GLOW, HOPPERS, OAK_BOAT, WATER_KINDS, AIR_KINDS, type NewKind } from './mobs/kinds';
 import { waterFX } from './WaterFX';
 import { fishingLoot } from './WideWorld';
 import { Keeper } from './mobs/keep';
@@ -166,7 +167,7 @@ interface MobStats {
   hostile: boolean;
 }
 
-const MOB_STATS: Record<MobKind, MobStats> = {
+export const MOB_STATS: Record<MobKind, MobStats> = {
   pig: { box: { w: 0.9, h: 0.9 }, hp: 10, speed: 1.2, hostile: false },
   chicken: { box: { w: 0.4, h: 0.72 }, hp: 4, speed: 1.1, hostile: false },
   sheep: { box: { w: 0.9, h: 1.15 }, hp: 8, speed: 1.1, hostile: false },
@@ -210,9 +211,9 @@ const ARCHERS = new Set<string>(['skeleton', 'stray']);
 const FIRE_IMMUNE = new Set<string>(['blaze', 'magma_cube', 'wither_skeleton', 'zombified_piglin', 'strider',
   'emberghast', 'cinderling', 'ashstalker']);
 /** "a Blaze" / "an Emberghast" for death messages. */
-function mobWithArticle(kind: string): string {
+function mobWithArticle(kind: string): Msg {
   const label = mobLabel(kind);
-  return (/^[AEIOU]/.test(label) ? 'an ' : 'a ') + label;
+  return m(/^[AEIOU]/.test(label) ? 'an {mob}' : 'a {mob}', { mob: m(label) });
 }
 /** Contact hit [damage, reach, cooldown] per melee mob (zombie-ish default). */
 const MELEE: Partial<Record<MobKind, [number, number, number]>> = {
@@ -452,7 +453,7 @@ export class RemotePlayerTarget {
   constructor(readonly id: number, readonly name: string) {}
   heldId(): number { return this.held; }
   private h(): PlayerHit { return (this.hit ??= { dmg: 0, cause: '', kx: 0, kz: 0, kb: 0 }); }
-  damage(dmg: number, src?: Entity, cause = ''): boolean {
+  damage(dmg: number, src?: Entity, cause: string | Msg = ''): boolean {
     const h = this.h();
     h.dmg += dmg;
     h.cause = cause;
@@ -464,7 +465,7 @@ export class RemotePlayerTarget {
     h.kx = dx; h.kz = dz; h.kb = strength;
   }
   addEffect(name: string, secs: number, amp: number): void { this.h().effect = { name, secs, amp }; }
-  setOnFire(secs: number, who: string): void { this.h().fire = { secs, who }; }
+  setOnFire(secs: number, who: string | Msg): void { this.h().fire = { secs, who }; }
 }
 
 /** Whoever a mob pays attention to: you, or (multiplayer) another player. */
@@ -490,7 +491,7 @@ export class EntityManager {
   /** fired when any mob dies (mobKind string) */
   onKill: ((mobKind: string) => void) | null = null;
   /** HUD toast hook (thrown-catcher feedback happens outside the input path) */
-  onToast: ((msg: string) => void) | null = null;
+  onToast: ((text: string | Msg) => void) | null = null;
   /** fired when a mob is captured into a catcher (mobKind string) */
   onCapture: ((mobKind: string) => void) | null = null;
   /** fired when the player damages a mob (hit marker + damage number feedback) */
@@ -903,34 +904,34 @@ export class EntityManager {
 
   /** A thrown orb reached a mob: recall a pet, capture a hostile, or bounce off
    *  a peaceful animal (which keeps the orb, dropped at its feet). */
-  private resolveCatcherHit(e: Entity, m: Entity): void {
+  private resolveCatcherHit(e: Entity, hit: Entity): void {
     const p = this.player;
     const o = e.orb!;
-    if (this.isPet(m) && CAPTURABLE.has(m.kind)) {
+    if (this.isPet(hit) && CAPTURABLE.has(hit.kind)) {
       // your own pet: it streams back to your hand along a beam
-      const kind = this.recallPet(m);
+      const kind = this.recallPet(hit);
       this.orbBurst(e.pos.x, e.pos.y, e.pos.z, ORB_IDLE_GLOW, 8);
       this.killOrbEntity(e);
       if (kind && p) {
         p.giveFilledCatcher(kind);
         p.inventory.onChange();
-        this.onToast?.(`Recalled ${mobLabel(kind)}`);
+        this.onToast?.(m('Recalled {mob}', { mob: m(mobLabel(kind)) }));
       }
       return;
     }
     // the victim's mesh outlives it: the orb draws it in (see absorbCatcher)
-    const mesh = m.mesh, mats = m.materials;
-    const kind = this.captureMob(m, false);
+    const mesh = hit.mesh, mats = hit.materials;
+    const kind = this.captureMob(hit, false);
     if (kind) {
-      m.corpse = true;             // keep the mesh; the orb owns it now
-      if (m.shadow) m.shadow.visible = false;
+      hit.corpse = true;             // keep the mesh; the orb owns it now
+      if (hit.shadow) hit.shadow.visible = false;
       o.phase = 'absorb';
       o.t = 0;
       o.mob = kind as string;
       o.victim = mesh;
       o.victimMats = mats;
-      o.vFrom = { x: m.pos.x, y: m.pos.y, z: m.pos.z };
-      o.vH = m.box.h;
+      o.vFrom = { x: hit.pos.x, y: hit.pos.y, z: hit.pos.z };
+      o.vH = hit.box.h;
       o.hover = { x: e.pos.x, y: e.pos.y, z: e.pos.z };
       // bounce back off the mob a little and hang there while it opens
       const hl = Math.hypot(e.vel.x, e.vel.z) || 1;
@@ -938,7 +939,7 @@ export class EntityManager {
       e.vel = { x: 0, y: 0, z: 0 };
       // face the open dome at the mob
       if (o.rig) {
-        o.rig.root.rotation.set(0, Math.atan2(m.pos.x - e.pos.x, m.pos.z - e.pos.z), 0);
+        o.rig.root.rotation.set(0, Math.atan2(hit.pos.x - e.pos.x, hit.pos.z - e.pos.z), 0);
         o.rig.spin.rotation.set(0, 0, 0);
       }
       e.mesh.add(mesh);            // reparent: offsets are set each frame
@@ -948,7 +949,7 @@ export class EntityManager {
     // peaceful mob: bounces off, orb recoverable on the ground
     this.audio.play('fail');
     this.orbBurst(e.pos.x, e.pos.y, e.pos.z, ORB_IDLE_GLOW, 5);
-    this.spawnDrop(m.pos.x, m.pos.y + m.box.h * 0.5, m.pos.z, I.MOB_CATCHER, 1);
+    this.spawnDrop(hit.pos.x, hit.pos.y + hit.box.h * 0.5, hit.pos.z, I.MOB_CATCHER, 1);
     this.killOrbEntity(e);
     this.onToast?.('Catchers only work on hostile mobs');
   }
@@ -1114,7 +1115,7 @@ export class EntityManager {
     this.orbStarBurst(e.pos.x, e.pos.y + 0.1, e.pos.z, glow);
     const d = this.spawnDrop(e.pos.x, e.pos.y, e.pos.z, I.MOB_CATCHER_FILLED, 1, undefined, kind);
     d.vel = { x: 0, y: 2.6, z: 0 };
-    this.onToast?.(`Captured ${mobLabel(kind)}!`);
+    this.onToast?.(m('Captured {mob}!', { mob: m(mobLabel(kind)) }));
     this.killOrbEntity(e);
   }
 
@@ -2571,7 +2572,7 @@ export class EntityManager {
               e.pos.y > p.pos.y && e.pos.y < p.pos.y + 1.8 &&
               e.pos.z > p.pos.z - hw && e.pos.z < p.pos.z + hw)) continue;
           const who = mobWithArticle(e.shooter);
-          const landed = p.damage(e.dmg, undefined, fireball ? `Fireballed by ${who}` : `Shot by ${who}`);
+          const landed = p.damage(e.dmg, undefined, fireball ? m('Fireballed by {who}', { who }) : m('Shot by {who}', { who }));
           p.applyKnockback(e.vel.x, e.vel.z, 5);
           // a blaze's fireball sets you alight (Fire Resistance / a shield keep it off)
           if (small && landed) p.setOnFire(5, who);
@@ -2919,7 +2920,7 @@ export class EntityManager {
         if (foe) {
           this.hurt(foe, dmg, dx, dz, e);
         } else if (p.mode === 'survival') {
-          const landed = p.damage(dmg, e, `Slain by ${mobWithArticle(e.kind as string)}`);
+          const landed = p.damage(dmg, e, m('Slain by {who}', { who: mobWithArticle(e.kind as string) }));
           p.applyKnockback(dx, dz, e.kind === 'ashstalker' ? 7 : e.kind === 'hoglin' || e.kind === 'stone_guardian' ? 11 : e.kind === 'goat' ? 10 : 5);
           if (e.kind === 'husk' && landed) p.addEffect('hunger', 8, 0);
           if (e.kind === 'cave_spider' && landed) p.addEffect('poison', 6, 0);
@@ -3512,7 +3513,7 @@ export class EntityManager {
       if (!foe && e.attackCooldown <= 0 && Math.hypot(p.pos.x - e.pos.x, p.pos.z - e.pos.z) < 0.9
         && Math.abs(p.pos.y - e.pos.y) < 1.6) {
         e.attackCooldown = 1;
-        if (p.damage(4, e, 'Burned by a Blaze')) p.setOnFire(4, 'a Blaze');
+        if (p.damage(4, e, m('Burned by {who}', { who: mobWithArticle('blaze') }))) p.setOnFire(4, mobWithArticle('blaze'));
         p.applyKnockback(p.pos.x - e.pos.x, p.pos.z - e.pos.z, 4);
       }
     } else {
@@ -4650,7 +4651,7 @@ export class EntityManager {
     e.corpse = true;
     e.mesh.traverse((o) => { if (o.userData.shadow) o.visible = false; });
     this.corpses.push({ mesh: e.mesh, mats: e.materials, t: 0, w: e.box.w, x: e.pos.x, y: e.pos.y, z: e.pos.z });
-    if (wasPet) this.onToast?.(`Your ${mobLabel(e.kind as string)} was slain`);
+    if (wasPet) this.onToast?.(m('Your {mob} was slain', { mob: m(mobLabel(e.kind as string)) }));
     this.onKill?.(e.kind as string);
   }
 
@@ -4847,7 +4848,7 @@ export class EntityManager {
    *  the touch context button (Bedrock's "Ride" / "Feed" / "Trade"), or null
    *  when it would do nothing. Mirrors interactMob (and Player's milking)
    *  without side effects. */
-  interactLabel(e: Entity, heldId: number): string | null {
+  interactLabel(e: Entity, heldId: number): Interaction | null {
     if (isVehicle(e.kind)) return e.ridden ? null : 'Ride';
     if (e.remote && e.tamed) return null; // someone else's pet
     if (e.tamed && e.ownerName === 'player' && e.hp < this.fullHp(e) && heldId && this.foodsFor(e.kind as MobKind)?.includes(heldId)) return 'Feed';
@@ -4858,7 +4859,7 @@ export class EntityManager {
     if (e.kind === 'cow' && heldId === I.BUCKET && !e.baby) return 'Milk';
     if (e.kind === 'piglin' && heldId === I.GOLD_INGOT && !e.baby && e.admireT <= 0 && !e.tamed) return 'Barter';
     if (e.kind === 'strider' && !e.baby) {
-      if (heldId === I.SADDLE && !e.saddled) return 'Saddle';
+      if (heldId === I.SADDLE && !e.saddled) return 'Saddle##do';
       if (e.saddled && !this.canBreed(e, heldId)) return 'Ride';
     }
     const shears = (I as unknown as Record<string, number | undefined>).SHEARS;
@@ -4873,7 +4874,7 @@ export class EntityManager {
       return e.tamed ? (e.sitting ? 'Stand' : 'Sit') : null;
     }
     if (e.kind === 'horse') {
-      if (e.tamed && heldId === I.SADDLE && !e.saddled) return 'Saddle';
+      if (e.tamed && heldId === I.SADDLE && !e.saddled) return 'Saddle##do';
       if (e.tamed && heldId === I.HORSE_ARMOR && e.armorTier === 0) return 'Equip';
       return e.ridden ? null : 'Ride';
     }

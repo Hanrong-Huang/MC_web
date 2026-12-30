@@ -4,11 +4,13 @@
 // (player 2x2 crafting, 3x3 crafting table, furnace, chest, trades, creative)
 // with full cursor-stack slot interactions and a side-panel recipe book.
 
+import { msg, type Msg } from '../i18n';
 import { setClass, setStyle } from './frameDom';
 import type { JoinTo } from '../net/NetClient';
 import { Atlas } from '../engine/Textures';
 import { Inventory, Slot, matchRecipe, FurnaceState, ChestState, SMELT_TIME, allRecipes, RecipeView, furnaceSlotFor, ingredientOptions } from '../engine/Inventory';
-import { def, CREATIVE_ITEMS, I, B, spriteNameFor, mobLabel, enchantLabel, DOOR_ITEMS } from '../engine/Blocks';
+import { def, CREATIVE_ITEMS, I, B, spriteNameFor, mobLabel, DOOR_ITEMS } from '../engine/Blocks';
+import { enchantLabel } from '../engine/ItemText';
 import { SaveSummary, SlotData } from '../engine/Persistence';
 import { AudioEngine, SfxName, MobVoice } from '../engine/Audio';
 import type { GameMode } from '../engine/Player';
@@ -1346,8 +1348,8 @@ export class HUD {
     this.biomeTitleEl.classList.add('show');
   }
 
-  toast(msg: string): void {
-    this.toastEl.textContent = msg;
+  toast(text: string | Msg): void {
+    this.toastEl.textContent = msg(text);
     this.toastEl.className = 'plain';
     void this.toastEl.offsetWidth; // restart the pop-in when messages repeat
     this.toastEl.className = 'show plain';

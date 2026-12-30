@@ -3,10 +3,11 @@ import { rleEncode, rleDecode, rleIsLegacy, rleEncodeLegacy } from '../../src/en
 import { matchRecipe, FurnaceState, ChestState, Slot, smeltResult, furnaceSlotFor, SMELT_TIME } from '../../src/engine/Inventory.ts';
 import {
   B, B2, I, breakTime, canHarvest, attackCooldown, attackStrength, foodSaturation, pickItemFor, def,
-  CREATIVE_ITEMS, shapeBoxes, slabFullBlock, connectsTo, enchantsFor, enchantLabel, repairMaterial,
+  CREATIVE_ITEMS, shapeBoxes, slabFullBlock, connectsTo, enchantsFor, repairMaterial,
   ID_LIMIT, allDefs, crossTile, CLIMBABLE, vineDrops,
   DOOR_IDS, DOOR_LOWERS, DOOR_UPPERS, TRAPDOOR_IDS, doorBlocksFor, doorItemFor, FLAMMABLE,
 } from '../../src/engine/Blocks.ts';
+import { enchantLabel } from '../../src/engine/ItemText.ts';
 import { craftRemainders, ingredientOptions, isWoodSpecific } from '../../src/engine/Inventory.ts';
 import { xpForLevel } from '../../src/engine/Player.ts';
 import { campfireCooks } from '../../src/engine/Campfires.ts';

@@ -4,6 +4,7 @@
 // happened; it keeps broken or absurd data away from everyone else's game.
 
 import { B, I, CAPTURABLE, ENCHANTS, def, hasDef } from '../src/engine/Blocks';
+import type { Msg, Vals } from '../src/i18n/msg';
 import { isDim, type CellState, type EntState, type NetFx, type NetMode, type PlayerHit, type PlayerSave } from '../src/net/protocol';
 
 /** world height (Chunk.CY) */
@@ -275,16 +276,26 @@ export function cleanEnt(raw: unknown): EntState | null {
   return s;
 }
 
+/** A text for another player: English, or a Msg whose values may be texts too. */
+function cleanText(raw: unknown, depth = 0): string | Msg {
+  if (str(raw, 80)) return raw;
+  if (!objectRecord(raw) || !str(raw.t, 80) || depth > 2) return '';
+  if (!objectRecord(raw.v)) return { t: raw.t };
+  const v: Vals = {};
+  for (const [k, x] of Object.entries(raw.v).slice(0, 4)) if (/^[a-z]\w{0,15}$/i.test(k)) v[k] = finite(x) ? x : cleanText(x, depth + 1);
+  return { t: raw.t, v };
+}
+
 export function cleanHit(raw: unknown): PlayerHit | null {
   if (!objectRecord(raw) || !finite(raw.dmg)) return null;
   const num = (v: unknown, lim: number): number => (finite(v) ? Math.max(-lim, Math.min(lim, v)) : 0);
   const e = raw.effect, f = raw.fire;
   return {
-    dmg: Math.max(0, Math.min(100, raw.dmg)), cause: str(raw.cause, 80) ? raw.cause : '',
+    dmg: Math.max(0, Math.min(100, raw.dmg)), cause: cleanText(raw.cause),
     kx: num(raw.kx, 100), kz: num(raw.kz, 100), kb: num(raw.kb, 40),
     ...(raw.up !== undefined ? { up: num(raw.up, 20) } : {}),
     ...(objectRecord(e) && str(e.name, 24) ? { effect: { name: e.name, secs: Math.max(0, num(e.secs, 120)), amp: Math.max(0, num(e.amp, 4)) } } : {}),
-    ...(objectRecord(f) && str(f.who, 80) ? { fire: { secs: Math.max(0, num(f.secs, 20)), who: f.who } } : {}),
+    ...(objectRecord(f) ? { fire: { secs: Math.max(0, num(f.secs, 20)), who: cleanText(f.who) } } : {}),
     ...(str(raw.src, 24) ? { src: raw.src } : {}),
   };
 }

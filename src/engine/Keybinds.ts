@@ -3,6 +3,8 @@
 // no gameplay code hard-codes a key. Left/right modifiers are folded together
 // by Input (ShiftRight arrives as ShiftLeft), so bindings store the Left code.
 
+import { m, msg, type Msg } from '../i18n';
+
 const KEY = 'voxelcraft-keybinds';
 
 export type Action =
@@ -103,14 +105,28 @@ export function actionsFor(code: string): Action[] {
 }
 
 /** Short on-screen name for a key code: 'KeyW' → 'W', 'ShiftLeft' → 'Shift'. */
-export function keyLabel(code: string): string {
-  if (!code) return 'Not bound';
+export function keyLabel(code: string): string { return msg(keyMsg(code)); }
+
+/** The same, to go into a text that stays when the language changes. */
+export function keyMsg(code: string): Msg {
+  if (!code) return m('Not bound');
+  if (code.startsWith('Numpad')) return m('Num {key}', { key: code.slice(6) });
+  switch (code) {
+    case 'Space': return m('Space##key');
+    case 'ArrowUp': return m('Up Arrow');
+    case 'ArrowDown': return m('Down Arrow');
+    case 'ArrowLeft': return m('Left Arrow');
+    case 'ArrowRight': return m('Right Arrow');
+    default: return m(keyCap(code));
+  }
+}
+
+/** What is printed on the key itself, the same in every language. */
+function keyCap(code: string): string {
   if (code.startsWith('Key')) return code.slice(3);
   if (code.startsWith('Digit')) return code.slice(5);
-  if (code.startsWith('Numpad')) return `Num ${code.slice(6)}`;
-  if (code.startsWith('Arrow')) return `${code.slice(5)} Arrow`;
   const named: Record<string, string> = {
-    ShiftLeft: 'Shift', ControlLeft: 'Ctrl', AltLeft: 'Alt', MetaLeft: 'Meta', Space: 'Space',
+    ShiftLeft: 'Shift', ControlLeft: 'Ctrl', AltLeft: 'Alt', MetaLeft: 'Meta',
     CapsLock: 'Caps Lock', Tab: 'Tab', Enter: 'Enter', Backspace: 'Backspace', Backquote: '`',
     Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';',
     Quote: "'", Comma: ',', Period: '.', Slash: '/',

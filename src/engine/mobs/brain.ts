@@ -17,6 +17,7 @@ import { particles } from '../gfx/Particles';
 import {
   AIR_KINDS, COMPANIONS, COMPANION_FIGHTS, HERDERS, Herd, LAND_TABLE, NEW_DIET, NEW_LOOT, NEW_STATS, NO_BREED, NOCTURNAL, NewKind,
   SCHOOL_KINDS, SLEEPERS, TAME_CHANCE, WADERS, WATER_KINDS, biomeCoat, isSnowy, waterHerds,
+  type Interaction,
 } from './kinds';
 
 /** What the brain needs from the entity manager. */
@@ -734,7 +735,7 @@ export class MobBrain {
     if (kind === 'dolphin' && dietOf(kind)?.includes(held)) { h.spawnHearts(e.pos.x, e.pos.y + 0.6, e.pos.z); e.mx.cool = 0; e.hp = min(14, e.hp + 4); return 'saddle'; }
     return undefined;
   }
-  interactLabel(e: Entity, held: number): string | undefined {
+  interactLabel(e: Entity, held: number): Interaction | undefined {
     const kind = e.kind as string;
     if (COMPANIONS.has(kind) && !e.tamed && !e.baby && dietOf(kind)?.includes(held)) return 'Tame';
     if (kind === 'bee' && e.sheared && held > 0 && held === idOf('glass_bottle') && idOf('honey_bottle') > 0) return 'Collect';

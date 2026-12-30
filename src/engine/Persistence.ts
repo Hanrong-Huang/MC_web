@@ -1,6 +1,7 @@
 // Run-length chunk compression + promise-wrapped IndexedDB save-slot store.
 // (localStorage is deliberately not used: its ~5MB cap is too small for worlds.)
 
+import { t } from '../i18n';
 import { looksWhole } from './SaveCheck';
 
 /** `ench`: enchantments on the stack ({ sharpness: 3 }); absent on plain items. */
@@ -272,7 +273,7 @@ export function importWorlds(text: string): WorldFile[] {
     const s = e?.state;
     if (!s || typeof s !== 'object') continue;
     out.push({
-      slot: typeof e.slot === 'string' && e.slot ? e.slot : 'Imported World',
+      slot: typeof e.slot === 'string' && e.slot ? e.slot : t('Imported World'),
       state: {
         ...(s as unknown as SaveState),
         world: decodeChunks(s.world as unknown as Record<string, string>),

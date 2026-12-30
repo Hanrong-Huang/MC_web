@@ -18,6 +18,8 @@
 // damage to someone else's player travels as a `phurt`. Weather and the day
 // clock are the server's.
 
+import type { Msg } from '../i18n/msg';
+
 /** Wire version. Both ends must match: a page that is older than the server is
  *  told to reload, and the title screen says so when a server is older. */
 export const PROTOCOL = 6;
@@ -233,13 +235,14 @@ export type GoneWhy = 'die' | 'pick' | 'despawn' | 'capture';
 /** Damage one client's mob (or blast) deals to another client's player. */
 export interface PlayerHit {
   dmg: number;
-  cause: string;
+  /** the English source (see i18n): each player reads it in their own language */
+  cause: string | Msg;
   /** knockback direction + strength */
   kx: number; kz: number; kb: number;
   /** upward launch (hoglin toss) */
   up?: number;
   effect?: { name: string; secs: number; amp: number };
-  fire?: { secs: number; who: string };
+  fire?: { secs: number; who: string | Msg };
   /** the attacker, so the victim's pets can retaliate */
   src?: string;
 }
