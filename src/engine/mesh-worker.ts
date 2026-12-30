@@ -12,10 +12,11 @@ export interface MeshChunkSnap {
   cx: number; cz: number;
   /** Chunk.version of the block data. The worker keeps every chunk it has
    *  been sent (until a 'drop'), so data/heightmap only travel when the
-   *  version changed — a 3x3 job usually ships one chunk, not nine. */
+   *  version changed — a 3x3 job usually ships one chunk, not nine. The
+   *  light sources follow from the blocks and travel with them. */
   ver: number;
   data?: Uint16Array; heightmap?: Uint8Array;
-  torches: Uint32Array; glowers: Uint32Array;
+  torches?: Uint32Array; glowers?: Uint32Array;
 }
 export interface MeshJob {
   id: number; key: string; cx: number; cz: number;
@@ -34,24 +35,25 @@ type Rects = Record<string, { u0: number; v0: number; u1: number; v1: number }>;
 let RECTS: Rects = {};
 const atlasShim = { rect: (name: string) => RECTS[name] };
 
-const CACHE = new Map<string, { ver: number; data: Uint16Array; heightmap: Uint8Array }>();
+const CACHE = new Map<string, { ver: number; data: Uint16Array; heightmap: Uint8Array; torches: Set<number>; glowers: Set<number> }>();
 /** Fill a snapshot's block data from the cache (or cache what it brought);
  *  false when the cache can't supply that version (main resends). */
 function resolve(s: MeshChunkSnap): boolean {
   const key = chunkKey(s.cx, s.cz);
-  if (s.data && s.heightmap) { CACHE.set(key, { ver: s.ver, data: s.data, heightmap: s.heightmap }); return true; }
+  if (s.data && s.heightmap) {
+    CACHE.set(key, { ver: s.ver, data: s.data, heightmap: s.heightmap, torches: new Set(s.torches), glowers: new Set(s.glowers) });
+    return true;
+  }
   const c = CACHE.get(key);
-  if (!c || c.ver !== s.ver) return false;
-  s.data = c.data; s.heightmap = c.heightmap;
-  return true;
+  return !!c && c.ver === s.ver;
 }
 
 function makeChunk(s: MeshChunkSnap): MeshChunk {
-  const data = s.data!, heightmap = s.heightmap!;
+  const { data, heightmap, torches, glowers } = CACHE.get(chunkKey(s.cx, s.cz))!;
   return {
     cx: s.cx, cz: s.cz, ready: true,
     data, heightmap,
-    torches: new Set<number>(s.torches), glowers: new Set<number>(s.glowers),
+    torches, glowers,
     skyLight(lx: number, y: number, lz: number): number {
       const h = heightmap[lz * CX + lx];
       if (y >= h) return 1;
@@ -129,7 +131,7 @@ ctx.onmessage = (e: MessageEvent) => {
     return g;
   };
   ctx.postMessage(
-    { type: 'done', id: job.id, key: job.key, cx: job.cx, cz: job.cz, ms: performance.now() - t0, solid: pack(out.solid), water: pack(out.water) },
+    { type: 'done', id: job.id, key: job.key, cx: job.cx, cz: job.cz, ms: performance.now() - t0, solid: pack(out.solid), water: pack(out.water), graph: out.graph },
     transfers,
   );
 };

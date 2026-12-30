@@ -86,7 +86,7 @@ export class PortalFX {
       fragmentShader: FRAG,
       transparent: true,
       depthWrite: false,
-      side: THREE.DoubleSide,
+      side: THREE.DoubleSide, forceSinglePass: true,
       fog: true,
     });
   }

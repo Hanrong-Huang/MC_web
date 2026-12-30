@@ -152,7 +152,7 @@ export class NetherFX {
     this.mat = new THREE.ShaderMaterial({
       uniforms: { uLight: { value: 1 }, uFog: { value: new THREE.Vector2(20, 40) } },
       vertexShader: VERT, fragmentShader: FRAG,
-      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
       blending: THREE.CustomBlending,
       blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,

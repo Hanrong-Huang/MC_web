@@ -15,7 +15,9 @@ import { askToKeep, noteExport, remindLater, reminderDue } from './engine/SaveSa
 import { WorldLock } from './engine/WorldLock';
 import { NetClient } from './net/NetClient';
 import { offline } from './offline/offline';
-import { HUD, readWorldMeta, recordWorldMeta } from './ui/HUD';
+import { HUD, readWorldMeta, recordWorldMeta, hasUiSettings } from './ui/HUD';
+import { Veil } from './ui/Veil';
+import { AutoQuality } from './engine/AutoQuality';
 import type { WorldMeta } from './ui/HUD';
 import { showProblem, webglProblem } from './ui/Problem';
 import type { ProblemAction } from './ui/Problem';
@@ -42,6 +44,10 @@ export class App {
   audio = new AudioEngine();
   db = new SaveDB();
   hud: HUD;
+  /** the curtain for every change of place */
+  veil: Veil;
+  /** picture settings that suit the device, until the player picks their own */
+  quality: AutoQuality;
   private game: Game | null = null;
   /** the open world's hold on its save, and the save it was opened from */
   private lock: WorldLock | null = null;
@@ -57,7 +63,13 @@ export class App {
   constructor() {
     this.root = document.getElementById('app')!;
     initInputMode(); // phones start in the touch layout (the title screen reads it)
+    const firstRun = !hasUiSettings();
     this.hud = new HUD(this.root, this.atlas, this.audio);
+    this.veil = new Veil(this.root);
+    this.quality = new AutoQuality(this.hud.settings, {
+      get: () => { try { return localStorage.getItem('voxelcraft.quality'); } catch { return null; } },
+      set: (v) => { try { localStorage.setItem('voxelcraft.quality', v); } catch { /* not kept */ } this.hud.saveSettings(); },
+    }, firstRun && !navigator.webdriver);
     this.notes = new TitleNotes(this.audio);
     // resume audio on the first user gesture (mobile needs a touch to unlock the
     // AudioContext; the menu buttons help, but this guarantees it everywhere)
@@ -130,6 +142,7 @@ export class App {
       onJoin: (address, name, status) => this.joinServer(address, name, status),
     });
     this.syncNotes();
+    void this.veil.lift(0.35);
     if (played) {
       offline.check();
       void this.keepWorlds(true);
@@ -206,6 +219,7 @@ export class App {
       this.opened = save ? { slot, save } : null;
       lock.onAsked = () => void this.game?.handOver(false);
       lock.onLost = () => void this.game?.handOver(true);
+      await this.veil.cover(0.16);
       this.openWorld(() => new main.Game(this, slot, save, fresh), () => {});
     } finally { this.opening = false; }
   }
@@ -354,12 +368,13 @@ export class App {
       this.hud.hideMenu();
       this.audio.setMenuMusic(false);
       setSavesApi({ exportAll: () => this.exportAll(), importFile: null, toast: (m) => this.hud.toast(m) });
-      try { this.game = make(); return; } catch (err) {
+      try { this.game = make(); void this.veil.lift(0.3); return; } catch (err) {
         console.error('Could not start the world', err);
         broke = err;
         why = 'Something went wrong while starting the 3D view. Your worlds are safe. Reloading the page usually fixes it.';
       }
     }
+    void this.veil.lift(0.2);
     // take down whatever the half-built world had put on the page
     for (const c of [...this.root.children]) if (!before.has(c)) c.remove();
     abort();

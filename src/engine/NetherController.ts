@@ -48,6 +48,8 @@ export class NetherController {
   private owEntry: { x: number; z: number } | null = null;
   /** 1 right after a trip, fading: the swirl clears and the wobble settles */
   private travelFade = 0;
+  /** the trip is under way: the swirl closes and stays until the far side stands */
+  crossing = false;
   private wobbleT = 0;
   private roll = 0;
   private fovOff = 0;
@@ -116,9 +118,14 @@ export class NetherController {
     const need = player.mode === 'creative' ? PORTAL_TIME_CREATIVE : PORTAL_TIME_SURVIVAL;
     const charge = Math.min(1, player.portalTimer / need);
     const inPortal = player.portalTimer > 0.01;
-    if (inPortal && !this.wasInPortal) audio.portalTrigger();
+    if (inPortal && !this.wasInPortal) {
+      audio.portalTrigger();
+      // the other side is made while the portal charges up
+      const d = this.destination();
+      world.prepare(d.dim, d.x, d.z, 3);
+    }
     this.wasInPortal = inPortal;
-    this.travelFade = Math.max(0, this.travelFade - dt / 1.6);
+    this.travelFade = this.crossing ? Math.min(1, this.travelFade + dt / 0.3) : Math.max(0, this.travelFade - dt / 1.6);
     const swirl = Math.max(charge * charge * 0.95, this.travelFade);
     this.overlay.setSwirl(dt, playing ? swirl : 0);
     this.wobbleT += dt;
@@ -210,6 +217,18 @@ export class NetherController {
     portalFX.reset();
     netherFX.clear();
     this.atmo.snap(world, x, y + 1, z);
+  }
+
+  /** Where the portal at the player's feet will most likely lead. */
+  destination(): { dim: Dim; x: number; z: number } {
+    const { world, player } = this.host;
+    const from = world.dimension as Dim, to: Dim = from === 'overworld' ? 'nether' : 'overworld';
+    const p = player.pos;
+    const here = nearestRec(this.portals[from], p.x, p.y, p.z, 6);
+    if (here?.link) return { dim: to, x: here.link.x, z: here.link.z };
+    const t = scaleToDim(to, p.x, p.y, p.z);
+    const known = nearestRec(this.portals[to], t.x, t.y, t.z, to === 'overworld' ? 128 : 16);
+    return { dim: to, x: (known ?? t).x, z: (known ?? t).z };
   }
 
   /** Take the player through the portal they're standing in. */
