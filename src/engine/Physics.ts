@@ -295,7 +295,8 @@ export function fluidPush(world: World, fluid: number, pos: Vec3, box: EntBox, o
   for (let y = y0; y <= y1; y++) {
     for (let z = z0; z <= z1; z++) {
       for (let x = x0; x <= x1; x++) {
-        if (world.fluidAt(x, y, z) !== fluid) continue;
+        const id = world.getBlock(x, y, z);
+        if ((isWet(id) ? B.WATER : id) !== fluid) continue;
         touched = true;
         world.fluidFlow(fluid, x, y, z, FLOW_TMP);
         out.x += FLOW_TMP.x; out.y += FLOW_TMP.y; out.z += FLOW_TMP.z;

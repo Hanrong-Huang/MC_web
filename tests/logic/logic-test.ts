@@ -263,8 +263,8 @@ check('pick stone -> stone', pickItemFor(B.STONE) === B.STONE);
     const d = def(id);
     if (!(d.faces || d.sprite)) check(`${d.name} has a texture`, false);
   }
-  // id ranges: blocks 1-99, 200-299, 1000-4095; items 100-199, 300-999
-  const blockRange = (id: number): boolean => (id > 0 && id < 100) || (id >= 200 && id < 300) || (id >= 1000 && id < ID_LIMIT);
+  // id ranges: blocks 1-99, 200-299, 400-499, 1000-4095; items 100-199, 300-399, 500-999
+  const blockRange = (id: number): boolean => (id > 0 && id < 100) || (id >= 200 && id < 300) || (id >= 400 && id < 500) || (id >= 1000 && id < ID_LIMIT);
   check('block ids sit in the block ranges', allDefs().filter((d) => d.block).every((d) => blockRange(d.id)));
   check('item ids stay out of the block ranges', allDefs().filter((d) => !d.block).every((d) => !blockRange(d.id)));
   // shapes + physics tables
