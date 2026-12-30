@@ -298,6 +298,8 @@ function falls(g: LandGen, c: Chunk): void {
         if (y < f.y0) put(c, X, y, Z, y > HIGH_Y ? B.LAVA : N.TIDE, true);
         else put(c, X, y, Z, N.UPFLOW);
       }
+      // room to fly out of the top
+      for (let q = 0; q < 7; q++) for (let y = Math.max(DRY_Y, f.y1 - (q ? 1 : 0)); y < f.y1 + 9; y++) put(c, X - f.dx * q, y, Z - f.dz * q, B.AIR, true);
     }
     // the platform: off to the open side, a jump from the top of the flow
     const px = f.x - f.dx * 7, pz = f.z - f.dz * 7, py = f.y1 - 1;

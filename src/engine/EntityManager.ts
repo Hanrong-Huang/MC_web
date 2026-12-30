@@ -4300,7 +4300,7 @@ export class EntityManager {
     // consumed) and persisted, so a village keeps its villagers after they
     // despawn or after a save/reload — it just won't double up on an occupied one.
     const vs = this.world.generator.villageSpawns;
-    if (vs.length) {
+    if (vs.length && !(this.world.tide && this.world.dimension === 'nether')) { // (their villages are in the other world)
       let villagerCount = 0;
       for (const e of this.entities) if (e.kind === 'villager') villagerCount++;
       for (const s of vs) {

@@ -107,8 +107,9 @@ export class PlaceLife {
     if (w.getBlock(x, Math.floor(p.pos.y + 0.9), z) !== N.UPFLOW && w.getBlock(x, Math.floor(p.pos.y + 0.1), z) !== N.UPFLOW) return;
     p.vel.y = Math.min(13, p.vel.y + 90 * dt);
     p.softFall();
-    if (this.burnT > 0 || p.mode !== 'survival' || this.cover()) return;
+    if (this.burnT > 0 || p.mode !== 'survival') return;
     this.burnT = 0.5;
+    if (this.cover()) return;
     p.setOnFire(3);
     p.damage(1, undefined, 'Tried to swim in lava');
   }

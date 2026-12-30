@@ -559,7 +559,7 @@ export class TideFolk {
       let q = random() * list.reduce((s, k) => s + k[1], 0), pick = list[0];
       for (const k of list) { q -= k[1]; if (q <= 0) { pick = k; break; } }
       let same = 0; for (const e of this.h.mobList) if (e.kind === pick[0]) same++;
-      if (same >= 5) return;
+      if (same >= (FEW[pick[0]] ?? 5)) return;
       const c = pick[2] + floor(random() * (pick[3] - pick[2] + 1));
       for (let i = 0; i < c; i++) {
         const X = x + (i ? floor(random() * 5) - 2 : 0), Z = z + (i ? floor(random() * 5) - 2 : 0);
@@ -573,6 +573,8 @@ export class TideFolk {
   }
 }
 
+/** no more of these about at once */
+const FEW: Partial<Record<TideKind, number>> = { hornstove: 3, ash_fox: 2, forge_guard: 4 };
 const TURNS = [0.6, -0.6, 1.2, -1.2, 1.9, -1.9, 2.7, PI];
 const VOICE: Record<TideKind, string> = { lampwick: 'blaze', shellcrab: 'magma_cube', hornstove: 'hoglin', charcoal_trader: 'piglin', wavestrider: 'strider', ash_fox: 'fox', bone_whale: 'dolphin', forge_guard: 'stone_guardian' };
 const idOf = (v: number | string): number => (typeof v === 'number' ? v : registryId(v));

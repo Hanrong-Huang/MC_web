@@ -118,7 +118,8 @@ const FLUID_WASHABLE = new Set<number>([
 ]);
 
 const SIDES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const;
-const WILD_LIGHTS = new Set<number>([B.LAVA, B.FIRE, B.MAGMA, B.PORTAL, B.GLOW_LICHEN, B.GLOW_BERRY_VINES, B.AMETHYST_CLUSTER, B.SEA_PICKLE]);
+const WILD_LIGHTS = new Set<number>([B.LAVA, B.FIRE, B.MAGMA, B.PORTAL, B.GLOW_LICHEN, B.GLOW_BERRY_VINES, B.AMETHYST_CLUSTER, B.SEA_PICKLE,
+  N.UPFLOW, N.CRUST, N.TIDE_GLASS_ORE, N.GLASS_CRACKED, N.GLOWCAP, N.HEARTH_VENT, N.HEARTH_CROWN, N.GLASS_0, N.GLASS_1, N.GLASS_2, N.GLASS_3, N.GLASS_4]);
 export type Dimension = 'overworld' | 'nether';
 /** Everything a dimension keeps while you are in the other one. */
 export interface DimData {
