@@ -7,6 +7,7 @@ import { CX, CY, CZ, CHUNK_VOLUME, type Chunk } from '../engine/Chunk';
 import type { DoorState } from '../engine/World';
 import { buildCity } from './city/map';
 import { homeCity } from './city/home';
+import { homePatch } from './patch/home';
 import { buildClock } from './clock/map';
 import { buildGiant } from './giant/map';
 import { buildInk } from './ink/map';
@@ -85,7 +86,10 @@ export class RiftMap {
 const BUILDERS: Record<string, (m: RiftMap) => void> = { city: buildCity, ink: buildInk, clock: buildClock, giant: buildGiant, patch: buildPatch };
 /** What is different once a rift is the player's own: ways that were shut stand
  *  open, new places begin. (One line each; a rift without one stays as it was.) */
-const HOMES: Record<string, (m: RiftMap) => void> = { city: homeCity };
+const HOMES: Record<string, (m: RiftMap) => void> = {
+  city: homeCity,
+  patch: homePatch,
+};
 /** the ones that can be walked into (one line each, so that each can be added by itself) */
 const OPEN: Record<string, boolean> = {
   city: true,

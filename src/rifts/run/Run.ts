@@ -203,7 +203,7 @@ export class Run implements PlayerRules {
   // --- the player's part --------------------------------------------------------------------
 
   swing(): boolean {
-    if (this.home) return false;
+    if (this.home) return this.view.away; // (in a flat picture the hands are for walking)
     if (this.seal.press()) return true;
     this.combat.press();
     return true;
@@ -285,10 +285,12 @@ export class Run implements PlayerRules {
     const p = this.player, [lo, hi] = this.level.bounds();
     this.t += dt;
     this.level.dwell(dt);
+    this.view.update(dt);
+    this.body.update(dt);
     if (!p.dead && !p.flying && (p.up > 0 ? p.pos.y < lo : p.pos.y > hi)) this.fell();
     // (upside down the body goes by this rift's rules; on your feet by the usual ones, wings and all)
-    p.rules = p.up < 0 ? this : null;
-    if (p.up < 0) p.gliding = false;
+    p.rules = p.up < 0 || this.view.away ? this : null;
+    if (p.up < 0 || this.view.away) p.gliding = false;
     this.place!.update(dt, playing && !p.dead);
     this.ui.update(dt, playing);
     this.audio.update(dt, { part: 0, foes: 0, heat: 0, boss: null, up: p.up, hp: p.hp / 20, ...this.level.mood(), camp: true },

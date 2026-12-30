@@ -16,6 +16,7 @@ import type { Run } from '../run/Run';
 import { Drawing } from './drawing';
 import { Clearing } from './elites';
 import { ClockFace } from './face';
+import { Homeland } from './homeland';
 import { Last } from './last';
 import { Sheet } from './sheet';
 import type { Stage } from './stage';
@@ -46,7 +47,8 @@ export class Patch extends Level {
   constructor(run: Run) {
     super(run);
     this.exit = new GateFX(run.scene);
-    this.stage = this.build(run.home ? 0 : Math.min(run.part, MAKE.length - 1));
+    this.stage = run.home ? new Homeland(run) : this.build(Math.min(run.part, MAKE.length - 1));
+    this.cues = this.stage.cues;
   }
 
   private build(i: number): Stage {
@@ -64,6 +66,10 @@ export class Patch extends Level {
     this.passing = -1; this.stood = 0;
     this.sign(-1);
   }
+
+  /** Yours: nothing of the parts, only the page to build on and the tiles that set its rules. */
+  override home(): void { this.stage.begin(); }
+  override dwell(dt: number): void { this.stage.update(dt, dt); }
 
   // --- from one to the next ------------------------------------------------------------------------
 
