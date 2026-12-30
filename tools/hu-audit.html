@@ -15,7 +15,7 @@ const S={
  plain(){},
  start(l){ g.startTutorial(); g.hud.toast('x'); },
  hint(l){ hint(l); title(); effects(2); },
- busy(l){ hint(l); effects(4); pets(2); chat(l,3); subs(2); toast(l); fps(); g.hud.showItemName?.(); },
+ busy(l){ hint(l); effects(4); pets(2); chat(l,3); subs(2); toast(l); fps(); g.hud.showItemName('Diamond Sword',undefined,'Hits hard and lasts long'); },
  guidechat(l){ g.startTutorial(); chat(l,4); effects(3); pets(1); },
  adv(l){ g.hud.showAdvancementToast('⛏',l==='en'?'Getting an Upgrade and More Things':'获得升级与更多东西'); hint(l); title(); pickups(4); chat(l,1); },
  map(l){ keep.map=1; chat(l,2); hint(l); subs(3); effects(3); fps(); pickups(4); },
@@ -36,7 +36,7 @@ const ctx=()=>{g.entities.interactLabel=()=>'Trade';g.player.aimedEntity=()=>({k
 function clear(){
  g.tutorial?.dispose?.();g.tutorial?.end?.();D.querySelectorAll('.touch-guide').forEach(e=>e.remove());D.querySelector('.hint-card').classList.add('hidden');g.player.effects.clear();pet=[];keep.map=keep.comp=0;
  D.querySelectorAll('.chat-line').forEach(e=>e.remove());g.chat.lines.length=0;if(g.chat.isOpen)g.chat.close();D.querySelectorAll('.sub-row').forEach(e=>e.remove());g.hud.subRows?.clear?.();g.hud.settings.subs=false;g.hud.settings.fps=false;
- g.hud.titleUntil=0;const b=D.getElementById('biome-title');b.classList.remove('show');b.style.animation=b.style.opacity='';D.getElementById('toast').classList.remove('show');
+ g.hud.titleUntil=0;const b=D.getElementById('biome-title');b.classList.remove('show');b.style.animation=b.style.opacity='';D.getElementById('toast').classList.remove('show');D.getElementById('item-name').classList.remove('show');
  for(const id of [...g.hud.pickRows.keys()]){g.hud.pickRows.get(id).el.remove();g.hud.pickRows.delete(id)}
  const a=D.querySelector('.adv-toast');if(a)a.classList.remove('show');if(g.hud.advToastTimer){W.clearTimeout(g.hud.advToastTimer);g.hud.advToastTimer=null}g.hud.advToastQueue.length=0;
  g.player.aimedEntity=()=>null;
@@ -45,7 +45,7 @@ const BOX='.touch-top .tb,.minimap,.world-info,.touch-guide,.hint-card,.adv-toas
 const nm=(e)=>e.id||e.className.split(' ').filter(c=>!/^(tb|mc-panel|show|plain|hidden|held)$/.test(c))[0]||e.className;
 const vis=(e)=>{const c=W.getComputedStyle(e);if(c.display==='none'||c.visibility==='hidden')return false;for(let p=e;p&&p!==D.body;p=p.parentElement)if(+W.getComputedStyle(p).opacity<0.05)return false;const r=e.getBoundingClientRect();return r.width>1&&r.height>1};
 function scan(z){
- const [w,h,sl,st,sr,sb]=z,E=[...D.querySelectorAll(BOX)].filter(vis).filter(e=>!(e.id==='fps'&&!e.textContent)),R=E.map(e=>e.getBoundingClientRect()),bad=[];
+ const [w,h,sl,st,sr,sb]=z,E=[...D.querySelectorAll(BOX)].filter(vis).filter(e=>!(e.id==='fps'&&!e.textContent)),R=E.map(e=>{if(e.id==='biome-title'){const r=D.createRange();r.selectNodeContents(e);return r.getBoundingClientRect()}return e.getBoundingClientRect()}),bad=[];
  for(let i=0;i<E.length;i++){const a=R[i];
   if(a.left<sl-1||a.right>w-sr+1||a.top<st-1||a.bottom>h-sb+1)bad.push(`OFF ${nm(E[i])} [${[a.left,a.top,a.right,a.bottom].map(Math.round)}]`);
   for(let j=i+1;j<E.length;j++){if(E[i].contains(E[j])||E[j].contains(E[i]))continue;const b=R[j],x=Math.min(a.right,b.right)-Math.max(a.left,b.left),y=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);if(x>1.5&&y>1.5)bad.push(`${nm(E[i])} x ${nm(E[j])} ${Math.round(x)}x${Math.round(y)}`)}
@@ -68,7 +68,7 @@ function scan(z){
  const run=async(z,l,s,gui,m)=>{
   clear();const [w,h,sl,st,sr,sb]=z;f.style.width=w+'px';f.style.height=h+'px';const de=D.documentElement.style;
   de.setProperty('--env-left',sl+'px');de.setProperty('--env-top',st+'px');de.setProperty('--env-right',sr+'px');de.setProperty('--env-bottom',sb+'px');
-  if(D.documentElement.lang!==l)await W.__setLang(l==='en'?'en':'zh',false);
+  if(!D.documentElement.lang.startsWith(l.slice(0,2)))await W.__setLang(l==='en'?'en':'zh',false);
   H.settings.gui=gui;H.applyGuiScale();keep.mm=m;g.player.hp=11;W.dispatchEvent(new W.Event('resize'));
   g.touch.frame&&(g.net=null);S[s](l);H.updateInfo(H.lastInfo||{biome:'plains',day:1,dayTime:0,x:0,y:0,z:0,yaw:0});
   await wait(+q.get('ms')||420);return scan(z)};
