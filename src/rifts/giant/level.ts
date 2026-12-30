@@ -188,7 +188,7 @@ export class Giant extends Level {
       if (this.plane.flying) return null;
       if (f(3) === 'wait') return p.z < 80.5 ? to('crack', m('Shrink, and go through the crack under the eraser'), 108.5, DESK, 81.5) : this.props.stiff ? to('pad', m('Too stiff to step on: something heavy has to fall on the button'), 105.5, DESK, 86.5) : to('pad', m('Grow, and step on the button'), 105.5, DESK, 86.5);
       if (f(4) !== 'done') return !past(1, p.z < 77.5) ? to('back', m('Shrink, and go back through the crack'), 108.5, DESK, 76) : to('keys', m('Go to the keyboard in the middle of the desk'), 110, DESK, 64);
-      return to('plane', m('Shrink on the paper plane, and it takes off'), 103.5, DESK, 38.6);
+      return to('plane', m('Shrink on the paper plane, and it takes off'), 103.5, DESK + 2, 38.6);
     }
     if (run.part === 3) {
       if (this.low && p.x > 91.5) return p.x > 107 ? to('wagon', m('Wait for the toy wagon and ride it across'), 107.6, LOWER, 7.5, true) : { id: 'wagon', text: m('Wait for the toy wagon and ride it across') };

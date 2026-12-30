@@ -160,7 +160,7 @@ export class Hunt {
     this.survey();
     if (this.state === 'off') return;
     const p = this.body.pos, m = 2.6, on = p.x > b[0] - m && p.x < b[3] + m && p.z > b[2] - 4.5 && p.z < b[5] + 4.5;
-    if (t.def.id === 'lane' && (this.state === 'lane' || this.state === 'wiggle' || this.state === 'spring' || on)) { this.stars(); this.flee(); return; }
+    if (t.def.id === 'lane') { if (on || this.state === 'lane' || this.state === 'wiggle' || this.state === 'spring') this.stars(); this.flee(); return; } // (that shuts the lane: with nobody under it too)
     if (!on || this.state === 'over') return;
     this.stars();
     this.enter('dazed');
