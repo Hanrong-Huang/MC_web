@@ -189,6 +189,12 @@ export class RiftLayer {
     c.imageSmoothingEnabled = z < 1.5; c.imageSmoothingQuality = 'high';
     c.setTransform(z, 0, 0, z, this.cv.width / 2 - this.x * z, this.cv.height / 2 - this.y * z);
     c.drawImage(this.pic, 0, 0);
+    // (the sheet has no edges: it runs out into what is behind it)
+    const { width: W, height: H } = this.pic, E = Math.min(W, H) * 0.09, back = SHEETS[this.id].back;
+    for (const [x, y, w, h, x0, y0, x1, y1] of [[-1, -1, W + 2, E, 0, 0, 0, E], [-1, H - E, W + 2, E + 1, 0, H, 0, H - E], [-1, -1, E, H + 2, 0, 0, E, 0], [W - E, -1, E + 1, H + 2, W, 0, W - E, 0]]) {
+      const g = c.createLinearGradient(x0, y0, x1, y1);
+      g.addColorStop(0, back); g.addColorStop(1, `${back}00`); c.fillStyle = g; c.fillRect(x, y, w, h);
+    }
     const me = this.spot();
     if (me) {
       const [px, py] = this.on(me);

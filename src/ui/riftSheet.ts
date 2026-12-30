@@ -102,6 +102,8 @@ export const SHEETS: Record<GateId, Kind> = {
       cells(c, g, k.K, (u, v, id) => {
         if (!id) { deep[u] = 0; return null; }
         if (deep[u] > 2 && at(g, u - 1, v) && at(g, u + 1, v) && !(at(g, u - 1, v - 1) && at(g, u + 1, v - 1))) deep[u] = 1; // (a trunk goes into the ground: the ground begins here)
+        const thin = !(at(g, u - 3, v) && at(g, u - 2, v)) && !(at(g, u + 3, v) && at(g, u + 2, v)) && !(at(g, u - 2, v) && at(g, u + 2, v));
+        if (thin && deep[u] > 7) deep[u] = 7; // (trunks and posts keep their ink to the foot)
         const t = deep[u]++, col = g.paint.colorOf(id), grey = (col[0] + col[1] + col[2]) / 3, body = mix([grey * 0.72, grey * 0.76, grey * 0.8], [col[0] * 0.86, col[1] * 0.92, col[2] * 0.9], 0.72);
         const side = !at(g, u - 1, v) || !at(g, u + 1, v);
         if (t === 0 || (side && t < 9)) return [[34, 38, 44], 0.88 - t * 0.06];
@@ -133,7 +135,7 @@ export const SHEETS: Record<GateId, Kind> = {
     U: 96, V: 132, K: 7, sight: 24, back: '#142430', ink: '#f0d9a4',
     flat: (x, y, z) => (z > 1 || y > 131 ? null : [x + 48, 131 - y, z + 60]),
     stand: (x, y) => (y > 131 ? null : [x + 48, 131 - y, 0]), // (whoever is in the half that was cut away shows all the same)
-    camps: [{ mark: 'start', name: 'The Hall' }, { mark: 'camp:glass', name: 'The Glasshouse' }, { mark: 'camp:candle', name: 'The Candle Gallery' }, { mark: 'camp:gear', name: 'The Gear Well' }, { mark: 'camp:face', name: 'The Clock Face' }, { mark: 'camp:dial', name: 'The Dial' }],
+    camps: [{ mark: 'start', name: 'The Hall' }, { mark: 'camp:glass', name: 'The Glasshouse' }, { mark: 'camp:candle', name: 'The Candle Gallery' }, { mark: 'camp:gear', name: 'The Gear Well' }, { mark: 'camp:face', name: 'The Great Face' }],
     ground(c, w, h) {
       c.fillStyle = '#142430'; c.fillRect(0, 0, w, h); grid(c, w, h, 14, 'rgba(140,190,210,0.05)', 'rgba(140,190,210,0.12)');
       c.strokeStyle = 'rgba(212,166,84,0.12)'; c.lineWidth = 3; // wheels on the drawing board
