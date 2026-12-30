@@ -1464,7 +1464,7 @@ export const CAPTURABLE = new Set<string>([
 /** Friendly label for a captured mob kind. */
 export function mobLabel(kind: string): string {
   const m: Record<string, string> = {
-    zombie: 'Zombie', skeleton: 'Skeleton', spider: 'Spider', creeper: 'Creeper',
+    zombie: 'Zombie', skeleton: 'Skeleton', spider: 'Spider', creeper: 'Burstpod',
     cinderling: 'Cinderling', ashstalker: 'Ashstalker',
     emberghast: 'Emberghast', phantom: 'Phantom',
     piglin: 'Piglin', zombified_piglin: 'Zombified Piglin', hoglin: 'Hoglin', strider: 'Strider',
@@ -2549,6 +2549,7 @@ plantDef(B.WILD_RICE, 'wild_rice', 'Wild Rice', { drop: { id: I.RICE, min: 1, ma
 plantDef(B.BERRY_BUSH, 'berry_bush', 'Berry Bush', { hardness: 0.2, drop: { id: I.SWEET_BERRIES, min: 1, max: 3 } });
 plantDef(B.LOTUS_PAD, 'lotus_pad', 'Lotus Pad', { solid: true });
 plantDef(B.LOTUS_FLOWER, 'lotus_flower', 'Lotus Flower', { solid: true });
+def(B.LOTUS_FLOWER).faces = { top: 'lotus_bloom', bottom: 'lotus_bloom', sides: 'lotus_bloom' }; // the bloom is the tile, 'lotus_flower' only the icon
 plantDef(B.VINES, 'vines', 'Vines', { hardness: 0.2, drop: null });
 plantDef(B.GLOW_LICHEN, 'glow_lichen', 'Glow Lichen', { hardness: 0.2 });
 plantDef(B.GLOW_BERRY_VINES, 'glow_berry_vines', 'Glow Berry Vines', { drop: { id: I.GLOW_BERRIES, min: 1, max: 2 } });
@@ -2702,6 +2703,11 @@ VINE_BLOCKS.add(B.VINES);
 CLIMBABLE.add(B.VINES).add(B.GLOW_BERRY_VINES);
 GRAVITY_BLOCKS.add(B.RED_SAND);
 for (const t of ['fern', 'large_grass', 'large_grass_top', 'vines']) TINTED_TILES.add(t);
+
+/** Give way when something is placed on them: tufts, litter, fire, lava. */
+export const REPLACEABLE = new Set<number>([
+  B.TALL_GRASS, B.FERN, B.LARGE_GRASS, B.SEAGRASS, B.LEAF_LITTER, B.VINES, B.GLOW_LICHEN, B.CRIMSON_ROOTS, B.WARPED_ROOTS, B.FIRE, B.LAVA,
+]);
 
 /** Which half of a stacked plant this cell shows (crossTile for the new ones). */
 function wideCrossTile(id: number, below: number, above: number): string | null {

@@ -31,7 +31,7 @@ export interface TitleHost {
 }
 
 const SPLASHES = [
-  'Punch a tree!', 'Now with beds!', 'Also try the Nether!', 'Creepers go boom!', 'Tame a wolf!',
+  'Punch a tree!', 'Now with beds!', 'Also try the Nether!', 'Mind the burstpods!', 'Tame a wolf!',
   'Every pixel is code!', 'Diamonds!', 'Watch out for lava!', 'Sleep through the night!', 'Pets fight back!',
   'Built from scratch!', 'Craft away!', 'Never dig straight down!', 'Blocky and proud!', 'Mind the skeletons!',
   'Chunk by chunk!', 'Moo!', 'Villagers trade!', 'Hold to run!', 'Look behind you!',

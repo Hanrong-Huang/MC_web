@@ -2,8 +2,10 @@
 // breaking with crack progress, placing, eating, attacking, health/hunger,
 // fall damage, sneaking edge-guard, sprinting, and flight.
 
+import { leafDrops } from './Canopy';
 import { OAK_BOAT } from './mobs/kinds';
 import { World } from './World';
+import { CY } from './Chunk';
 import { Input } from './Input';
 import { Renderer } from './Renderer';
 import { AudioEngine } from './Audio';
@@ -25,6 +27,7 @@ import { mouseLookSens, getControls } from './ControlsSettings';
 import { keySettings } from './Keybinds';
 import type { PlayerSave } from './Persistence';
 import { netheriteUpgrade, GATE_IDS, SHAPED, CLIMBABLE, HANGING_PLANTS, VINE_BLOCKS, vineDrops } from './Blocks';
+import { REPLACEABLE } from './Blocks';
 import { DOOR_IDS, DOOR_LOWERS, DOOR_UPPERS, TRAPDOOR_IDS, REDSTONE_ONLY_DOORS, doorBlocksFor, doorItemFor } from './Blocks';
 import { PORTAL_TIME_CREATIVE, PORTAL_TIME_SURVIVAL } from './NetherPortal';
 import { buttonTicks } from './Redstone';
@@ -64,14 +67,18 @@ const BREAK_DELAY = 0.25;
 /** Timed status effects (golden apples, potions, spoiled food, wither skeleton
  *  cuts; milk clears them). */
 export type EffectId = 'regeneration' | 'absorption' | 'resistance' | 'fire_resistance' | 'hunger'
-  | 'speed' | 'night_vision' | 'water_breathing' | 'strength' | 'jump_boost' | 'wither';
+  | 'speed' | 'night_vision' | 'water_breathing' | 'strength' | 'jump_boost' | 'wither' | 'poison' | 'slowness';
 export interface ActiveEffect { amp: number; t: number; total: number }
 export const EFFECT_LABELS: Record<EffectId, string> = {
   regeneration: 'Regeneration', absorption: 'Absorption', resistance: 'Resistance',
   fire_resistance: 'Fire Resistance', hunger: 'Hunger',
   speed: 'Speed', night_vision: 'Night Vision', water_breathing: 'Water Breathing',
   strength: 'Strength', jump_boost: 'Jump Boost', wither: 'Wither',
+  poison: 'Poison', slowness: 'Slowness',
 };
+
+/** Damage armour can't soften (vanilla): it comes from inside, or from the ground. */
+const UNARMOURED = /^(Drowned|Starved|Fell|Withered|Poisoned|Burned to death|Burnt to a crisp|Experienced kinetic)/;
 
 /** What each potion does when drunk: an effect (seconds, level) or instant healing. */
 const POTION_EFFECTS: Partial<Record<number, { id?: EffectId; t?: number; amp?: number; heal?: number }>> = {
@@ -213,6 +220,7 @@ export class Player {
   private shieldKnockT = 0;
   private regenEffT = 0;
   private witherEffT = 0;
+  private poisonEffT = 0;
   /** running clock for per-mob hurt immunity */
   private clock = 0;
   private lastHits = new WeakMap<Entity, { t: number; dmg: number }>();
@@ -380,6 +388,9 @@ export class Player {
     if (next !== this.inventory.selected) {
       this.deps.audio.play('select');
       this.attackTimer = 0; // switching weapons resets the swing charge (vanilla)
+      this.bowCharge = 0;   // and drops a half-drawn bow or a half-eaten meal
+      this.eatT = 0;
+      this.eating = false;
     }
     this.inventory.selected = next;
     this.inventory.onChange();
@@ -411,6 +422,7 @@ export class Player {
     this.absorb = 0;
     this.regenEffT = 0;
     this.witherEffT = 0;
+    this.poisonEffT = 0;
   }
 
   /** Set the player alight for `seconds` (fireballs, blazes, fire, lava);
@@ -585,8 +597,17 @@ export class Player {
     this.blockT = this.blocking ? this.blockT + dt : 0;
     this.scoping = useHeld && heldNow === I.SPYGLASS;
 
+    // the land here isn't loaded yet (a fast glide on a slow phone): hang on
+    // for it rather than fall through a world that isn't there
+    if (!world.getChunk(Math.floor(this.pos.x / 16), Math.floor(this.pos.z / 16))?.ready && !this.dead) {
+      input.takeRightClick();
+      this.target = null;
+      this.cancelBreaking();
+      return;
+    }
+
     // riding a horse: the horse is driven instead of the player's own body
-    if (this.riding) { this.updateRiding(dt); return; }
+    if (this.riding) { input.takeRightClick(); this.updateRiding(dt); return; }
 
     // movement intent
     let fwd = 0, strafe = 0;
@@ -666,6 +687,8 @@ export class Player {
     if ((this.blocking || this.scoping) && !this.flying) speed *= 0.3;
     const swift = this.effects.get('speed');
     if (swift && !this.flying) speed *= 1 + 0.2 * (swift.amp + 1);
+    const slow = this.effects.get('slowness');
+    if (slow && !this.flying) speed *= Math.max(0.3, 1 - 0.15 * (slow.amp + 1));
 
     const underFeet = world.getBlock(Math.floor(this.pos.x), Math.floor(this.pos.y - 0.1), Math.floor(this.pos.z));
     // ice: barely any grip, so you glide on and skid to a stop
@@ -935,6 +958,7 @@ export class Player {
       if (this.mode === 'survival') this.damage(4, undefined, 'Fell out of the world');
       this.pos.y = 130;
       this.vel.y = 0;
+      this.fallDist = -200; // set down gently
     }
 
     // interaction
@@ -943,6 +967,7 @@ export class Player {
       this.updateBreaking(dt);
       this.updateRightClick(dt);
       // releasing a drawn bow fires
+      if (this.bowCharge > 0 && !(this.heldId() && def(this.heldId()).bow)) this.bowCharge = 0; // dropped mid-draw
       if (!input.rightDown && this.bowCharge > 0) {
         this.fireBow();
         this.bowCharge = 0;
@@ -1195,10 +1220,24 @@ export class Player {
       this.pos.x = cx + s[0] + 0.5; this.pos.y = cy + s[1] + 0.01; this.pos.z = cz + s[2] + 0.5;
       this.vel = { x: 0, y: 0, z: 0 };
     } else if (stepOff) {
-      // a side vector perpendicular to the look direction
-      this.pos.x = horse.pos.x + Math.cos(this.yaw) * 1.0;
-      this.pos.z = horse.pos.z - Math.sin(this.yaw) * 1.0;
-      this.pos.y = horse.pos.y + 0.2;
+      // to the right, the left, ahead or behind: wherever there is room and a floor
+      const { world } = this.deps;
+      const c = Math.cos(this.yaw), n = Math.sin(this.yaw), h = horse.pos;
+      const open = (x: number, y: number, z: number): boolean => ![-0.3, 0.3].some((a) => [-0.3, 0.3].some((b) =>
+        [0.05, 1, 1.75].some((k) => isSolid(world.getBlock(Math.floor(x + a), Math.floor(y + k), Math.floor(z + b))))));
+      let best: Vec3 | null = null, bestCost = Infinity;
+      for (const [i, [dx, dz]] of ([[c, -n], [-c, n], [-n, -c], [n, c], [0, 0]] as [number, number][]).entries()) {
+        for (const dy of [0.2, 1.05, -0.9]) {
+          const x = h.x + dx, y = h.y + dy, z = h.z + dz;
+          if (!open(x, y, z)) continue;
+          let drop = 0;
+          while (drop < 5 && !isSolid(world.getBlock(Math.floor(x), Math.floor(y - 0.3 - drop), Math.floor(z)))) drop++;
+          const lava = world.getBlock(Math.floor(x), Math.floor(y - drop), Math.floor(z)) === B.LAVA;
+          const cost = i + drop * 4 + (lava ? 100 : 0) + (dy === 0.2 ? 0 : 1);
+          if (cost < bestCost) { bestCost = cost; best = { x, y, z }; }
+        }
+      }
+      this.pos = best ?? { x: h.x, y: h.y + 0.2, z: h.z };
       this.vel = { x: 0, y: 0, z: 0 };
     }
   }
@@ -1416,19 +1455,20 @@ export class Player {
     }
 
     if (withDrops && this.mode === 'survival') {
+      const tool = this.heldId(), toolSlot = this.inventory.getSelected(); // it may snap on this very block
       if (def(id).hardness > 0) {
         // vanilla wear: a sword used as a pick loses two points per block
         this.damageHeldTool(true);
         if (this.inventory.getSelected() && def(this.heldId()).toolInfo?.kind === 'sword') this.damageHeldTool(true);
       }
-      if (!canHarvest(id, this.heldId())) return; // wrong tool tier: no drops
+      if (!canHarvest(id, tool)) return; // wrong tool tier: no drops
       // special drop tables
       if (id === B.GRAVEL) {
         entities.spawnDrop(x + 0.5, y + 0.5, z + 0.5, Math.random() < 0.25 ? I.FLINT : B.GRAVEL, 1);
         return;
       }
       // shears clip leaves and grass tufts off whole instead of shredding them
-      const shears = this.heldId() === I.SHEARS;
+      const shears = tool === I.SHEARS;
       if (shears && (LEAF_BLOCKS.has(id) || id === B.TALL_GRASS)) {
         entities.spawnDrop(x + 0.5, y + 0.5, z + 0.5, id, 1);
         return;
@@ -1444,9 +1484,7 @@ export class Player {
         return;
       }
       if (LEAF_BLOCKS.has(id)) {
-        const r = Math.random();
-        if (r < 0.06) entities.spawnDrop(x + 0.5, y + 0.5, z + 0.5, B.SAPLING, 1);
-        else if (id === B.LEAVES && r < 0.1) entities.spawnDrop(x + 0.5, y + 0.5, z + 0.5, I.APPLE, 1);
+        for (const [what, n] of leafDrops(id)) entities.spawnDrop(x + 0.5, y + 0.5, z + 0.5, what, n);
         return;
       }
       if (id === B.TALL_GRASS) {
@@ -1503,7 +1541,7 @@ export class Player {
       const drop = d.drop ?? { id, min: 1, max: 1 };
       let count = drop.min + Math.floor(Math.random() * (drop.max - drop.min + 1));
       // Fortune multiplies gem drops (never a block dropping itself)
-      const fortune = enchLevel(this.inventory.getSelected(), 'fortune');
+      const fortune = enchLevel(toolSlot, 'fortune');
       if (fortune > 0 && drop.id !== id && !def(drop.id).block) {
         count *= 1 + Math.max(0, Math.floor(Math.random() * (fortune + 2)) - 1);
       }
@@ -1991,6 +2029,19 @@ export class Player {
     const held = this.inventory.getSelected();
     const heldDef = held ? def(held.id) : null;
 
+    // whatever answers a click comes before the item in hand, as in vanilla:
+    // a creature first, then a chest, door or lever (sneak with something in
+    // hand to place against it instead)
+    if (clicked && this.placeCooldown <= 0 && held?.id !== I.MOB_CATCHER && this.useCreature()) return;
+    if (this.eatT <= 0 && this.bowCharge <= 0 && !(this.sneaking && held) && !(held?.id === I.MOB_CATCHER && this.creatureInReach()) &&
+      this.useBlock(clicked)) {
+      this.eatT = 0;
+      this.eating = false;
+      return;
+    }
+    // seeds and roots go into the ground before they go into your mouth
+    if (this.eatT <= 0 && this.plantCrop()) return;
+
     // shield / spyglass are "hold to use" items driven from update()
     if (held?.id === I.SHIELD || held?.id === I.SPYGLASS) return;
 
@@ -2013,11 +2064,13 @@ export class Player {
     if (heldDef?.bow) {
       const hasAmmo = this.mode === 'creative' || this.inventory.count(I.ARROW) > 0;
       if (hasAmmo) this.bowCharge += dt;
+      else if (clicked) { this.deps.toast('You need arrows to shoot'); audio.play('fail'); }
       return;
     }
 
     // fishing rod: right-click casts (or reels if already out)
     if (heldDef?.id === I.FISHING_ROD) {
+      if (!clicked) return; // one press, one cast or reel: a held button must not do both
       if (this.bobber && !this.bobber.dead) {
         // reel in
         const caught = this.deps.entities.reelBobber(this.bobber);
@@ -2042,7 +2095,8 @@ export class Player {
 
     // mob catcher: point-blank recall of your own pet, otherwise throw the orb
     // at whatever you are aiming at (see EntityManager.throwCatcher)
-    if (heldDef?.id === I.MOB_CATCHER && !this.sneaking && this.placeCooldown <= 0) {
+    if (heldDef?.id === I.MOB_CATCHER) {
+      if (!clicked || this.placeCooldown > 0) return;
       const ent = this.deps.entities;
       const d = this.aimDir();
       const hit = ent.raycastMobs(
@@ -2071,95 +2125,9 @@ export class Player {
       return;
     }
 
-    // bucket on a cow -> milk (shearing lives in EntityManager.interactMob)
-    if (held?.id === I.BUCKET && this.placeCooldown <= 0) {
-      const d = this.aimDir();
-      const hit = this.deps.entities.raycastMobs(
-        this.pos.x, this.pos.y + this.eyeHeight(), this.pos.z, d.x, d.y, d.z, 3.5,
-      );
-      if (hit && hit.dist < (this.target?.dist ?? 4.5) && !hit.entity.baby) {
-        if (hit.entity.kind === 'cow') {
-          this.swapHeldBucket(I.MILK_BUCKET);
-          this.deps.onAdvance?.('milk');
-          this.placeCooldown = 0.4;
-          this.deps.renderer.triggerSwing();
-          audio.play('splash');
-          return;
-        }
-      }
-    }
-
-    // a minecart: climb in
-    if (!this.riding && !this.sneaking && this.placeCooldown <= 0) {
-      const d = this.aimDir();
-      const ch = this.deps.entities.raycastCarts(this.pos.x, this.pos.y + this.eyeHeight(), this.pos.z, d.x, d.y, d.z, 3.5);
-      if (ch && !ch.entity.ridden && ch.dist < (this.target?.dist ?? 4.5)) {
-        this.placeCooldown = 0.4;
-        this.mount(ch.entity);
-        return;
-      }
-    }
-
-    // mob interaction: tame wolves / open villager trades (before generic use)
-    if (!this.sneaking && this.placeCooldown <= 0) {
-      const ad = this.aimDir();
-      const hit = this.deps.entities.raycastMobs(
-        this.pos.x, this.pos.y + this.eyeHeight(), this.pos.z, ad.x, ad.y, ad.z, 3.5,
-      );
-      if (hit && hit.dist < (this.target?.dist ?? 4.5)) {
-        const woolly = hit.entity.kind === 'sheep' && !hit.entity.sheared;
-        const res = this.deps.entities.interactMob(hit.entity, held?.id ?? 0);
-        // shears clipped the fleece: wear the shears and count the milestone
-        if (woolly && hit.entity.sheared) {
-          this.placeCooldown = 0.4;
-          this.deps.renderer.triggerSwing();
-          this.damageHeldTool();
-          this.deps.onAdvance?.('shear');
-          return;
-        }
-        if (res === 'tamed') {
-          this.placeCooldown = 0.4;
-          if (this.mode === 'survival') this.inventory.consumeSelected(); // consume the bone
-          audio.play('level');
-          this.deps.onTameWolf();
-          return;
-        }
-        if (res === 'sit') { this.placeCooldown = 0.3; audio.play('click'); return; }
-        if (res === 'love') {
-          this.placeCooldown = 0.4;
-          if (this.mode === 'survival') this.inventory.consumeSelected(); // eat the food
-          audio.play('eat');
-          return;
-        }
-        if (res === 'saddle' || res === 'armor') {
-          this.placeCooldown = 0.4;
-          if (this.mode === 'survival') this.inventory.consumeSelected();
-          audio.play('level');
-          return;
-        }
-        if (res === 'mount') {
-          this.placeCooldown = 0.4;
-          this.mount(hit.entity);
-          return;
-        }
-        if (res === 'trade') {
-          this.placeCooldown = 0.4;
-          this.deps.openTrade(hit.entity);
-          return;
-        }
-      }
-    }
-
-    // workshop + decoration blocks (campfire, composter, anvil, enchanting table,
-    // cake ...) take the click before held armor is worn or food is eaten
-    if (this.target && !this.sneaking && this.useDecorBlock(this.target.x, this.target.y, this.target.z, this.target.id)) {
-      this.eatT = 0;
-      this.eating = false;
-      return;
-    }
-
     // equip wearable armor onto the body (right-click swaps with the worn piece)
-    if (heldDef?.armor && this.placeCooldown <= 0) {
+    if (heldDef?.armor) {
+      if (!clicked || this.placeCooldown > 0) return;
       this.equipArmor();
       return;
     }
@@ -2208,7 +2176,7 @@ export class Player {
     if (held?.id === I.WATER_BUCKET && this.tryPlaceWater()) return;
     if (held?.id === I.LAVA_BUCKET && this.tryPlaceLava()) return;
     if (held?.id === I.GLASS_BOTTLE && this.tryFillBottle()) return;
-    if (held?.id === OAK_BOAT) { if (this.placeCooldown <= 0) this.placeBoat(); return; }
+    if (held?.id === OAK_BOAT) { if (clicked) this.placeBoat(); return; }
 
     // filled mob catcher: release the captured pet in front of the player. Step
     // the spot back toward the player if the far one is inside terrain, so a pet
@@ -2235,89 +2203,6 @@ export class Player {
       return;
     }
 
-    // interactive blocks
-    if (this.target && !this.sneaking) {
-      const t = this.target;
-      if (t.id === B.TABLE) {
-        this.placeCooldown = 0.3;
-        this.deps.openContainer('table', t.x, t.y, t.z);
-        return;
-      }
-      if (t.id === B.FURNACE || t.id === B.FURNACE_LIT) {
-        this.placeCooldown = 0.3;
-        this.deps.openContainer('furnace', t.x, t.y, t.z);
-        return;
-      }
-      if (t.id === B.CHEST || t.id === B.CHEST_LOOT) {
-        this.placeCooldown = 0.3;
-        this.deps.openContainer('chest', t.x, t.y, t.z);
-        return;
-      }
-      if (t.id === B.BED || t.id === B.BED_HEAD) {
-        this.placeCooldown = 0.4;
-        this.deps.useBed(t.x, t.y, t.z);
-        return;
-      }
-      // repeaters cycle their delay, note blocks step their pitch (sneak to place against them)
-      if ((t.id === B.REPEATER || t.id === B.NOTE_BLOCK || t.id === B.COMPARATOR || t.id === B.DAYLIGHT_DETECTOR) &&
-        !this.sneaking && this.placeCooldown <= 0 &&
-        this.deps.useRedstone?.(t.x, t.y, t.z, t.id)) {
-        this.placeCooldown = 0.25;
-        this.deps.renderer.triggerSwing();
-        return;
-      }
-      if (t.id === B.LEVER) {
-        const key = `${t.x},${t.y},${t.z}`;
-        const state = world.redstoneStates.get(key) ?? { active: false };
-        state.active = !state.active;
-        world.redstoneStates.set(key, state);
-        this.placeCooldown = 0.25;
-        this.deps.renderer.triggerSwing();
-        audio.play('click');
-        this.deps.onRedstoneUpdate(t.x, t.y, t.z);
-        world.markDirty(Math.floor(t.x / 16), Math.floor(t.z / 16));
-        return;
-      }
-      if (t.id === B.WOODEN_BUTTON || t.id === B.STONE_BUTTON) {
-        const key = `${t.x},${t.y},${t.z}`;
-        const state = world.redstoneStates.get(key) ?? { active: false };
-        if (!state.active) {
-          state.active = true;
-          state.ticksLeft = buttonTicks(t.id); // stone 1 s, wood 1.5 s
-          world.redstoneStates.set(key, state);
-          this.placeCooldown = 0.25;
-          this.deps.renderer.triggerSwing();
-          audio.play('click');
-          this.deps.onRedstoneUpdate(t.x, t.y, t.z);
-          world.markDirty(Math.floor(t.x / 16), Math.floor(t.z / 16));
-        }
-        return;
-      }
-      if (t.id === B.TNT) {
-        this.placeCooldown = 0.4;
-        this.deps.igniteTnt(t.x, t.y, t.z);
-        return;
-      }
-      if (t.id === B.RESPAWN_ANCHOR && this.placeCooldown <= 0 && this.deps.useAnchor?.(t.x, t.y, t.z, held?.id ?? 0)) {
-        this.placeCooldown = 0.35;
-        this.deps.renderer.triggerSwing();
-        return;
-      }
-      // doors + trapdoors toggle on use (iron ones only answer to redstone)
-      if ((DOOR_IDS.has(t.id) || TRAPDOOR_IDS.has(t.id)) && !REDSTONE_ONLY_DOORS.has(t.id)) {
-        const wasOpen = TRAPDOOR_IDS.has(t.id)
-          ? world.isTrapdoorOpen(t.x, t.y, t.z)
-          : !!world.doorStateAt(t.x, t.y, t.z)?.open;
-        if (world.toggleDoor(t.x, t.y, t.z) || TRAPDOOR_IDS.has(t.id)) {
-          this.placeCooldown = 0.3;
-          this.deps.renderer.triggerSwing();
-          audio.play(wasOpen ? 'doorClose' : 'doorOpen');
-          this.deps.useDoor(t.x, t.y, t.z);
-          return;
-        }
-      }
-    }
-
     // berry bushes are picked by hand; fans, horns and lotus pads act on their own
     if (this.target?.id === B.BERRY_BUSH && pickBerries(this.useCtx(), this.target.x, this.target.y, this.target.z)) { this.placeCooldown = 0.35; return; }
     if (held) {
@@ -2326,6 +2211,7 @@ export class Player {
     }
 
     // throwables: warp pearls teleport you where they land, snowballs knock mobs back
+    if (held?.id === I.WARP_PEARL && !clicked) return;
     if (held && (held.id === I.WARP_PEARL || held.id === I.SNOWBALL || held.id === I.FIRECRACKER) && this.deps.throwItem) {
       const d = this.aimDir();
       const ey = this.pos.y + this.eyeHeight();
@@ -2415,23 +2301,16 @@ export class Player {
       return;
     }
 
-    // crops: plant wheat, carrots, potatoes, and beetroots on farmland
-    if (this.target && held && this.plantedCropFor(held.id) !== 0) {
-      const crop = this.plantedCropFor(held.id);
-      if (this.target.id === B.FARMLAND && this.target.ny === 1 &&
-        world.getBlock(this.target.x, this.target.y + 1, this.target.z) === B.AIR) {
-        world.setBlock(this.target.x, this.target.y + 1, this.target.z, crop);
-        this.placeCooldown = 0.22;
-        this.deps.renderer.triggerSwing();
-        audio.dig('grass', 0.6);
-        if (this.mode === 'survival') this.inventory.consumeSelected();
-        this.deps.onPlantSeed();
-      }
-      return;
-    }
+    if (held && this.plantedCropFor(held.id) !== 0) return; // seeds only go into farmland (see plantCrop)
 
     // placement
     if (!this.target || !held) return;
+    // grass tufts, ferns, fire and lava give way to what you put there
+    if (REPLACEABLE.has(this.target.id) && this.target.id !== held.id) {
+      const t = this.target;
+      this.target = { ...t, y: t.y - 1, nx: 0, ny: 1, nz: 0, id: world.getBlock(t.x, t.y - 1, t.z) };
+    }
+    const free = (id: number): boolean => id === B.AIR || REPLACEABLE.has(id);
 
     // door item: place a 2-tall door; broad face points back toward the player
     const doorHalves = doorBlocksFor(held.id);
@@ -2439,8 +2318,7 @@ export class Player {
       const px = this.target.x + this.target.nx;
       const py = this.target.y + this.target.ny;
       const pz = this.target.z + this.target.nz;
-      if (world.getBlock(px, py, pz) !== B.AIR) return;
-      if (world.getBlock(px, py + 1, pz) !== B.AIR) return; // need headroom
+      if (!free(world.getBlock(px, py, pz)) || !free(world.getBlock(px, py + 1, pz))) return; // needs headroom
       if (!isSolid(world.getBlock(px, py - 1, pz))) return; // needs a floor
       // facing: 0=-z,1=-x,2=+z,3=+x — derived from the closest cardinal yaw
       const yawDeg = ((this.yaw * 180 / Math.PI) % 360 + 360) % 360;
@@ -2472,7 +2350,7 @@ export class Player {
       const hx = fx + dvx, hz = fz + dvz;
       const freeCell = (bx: number, by: number, bz: number): boolean => {
         const e = world.getBlock(bx, by, bz);
-        return (e === B.AIR || e === B.WATER) && isSolid(world.getBlock(bx, by - 1, bz));
+        return (free(e) || e === B.WATER) && isSolid(world.getBlock(bx, by - 1, bz));
       };
       if (!freeCell(fx, fy, fz) || !freeCell(hx, fy, hz)) return;
       if (boxIntersectsBlock(this.pos, BOX, fx, fy, fz) || boxIntersectsBlock(this.pos, BOX, hx, fy, hz)) return;
@@ -2500,7 +2378,7 @@ export class Player {
       return;
     }
 
-    if (!heldDef?.block) return;
+    if (!heldDef || (!heldDef.block && held.id !== I.REDSTONE)) return;
     // a slab laid onto the open half of the same slab fills out the whole block
     if (SLAB_IDS.has(held.id) && this.target.id === held.id) {
       const tm = world.bedFacings.get(`${this.target.x},${this.target.y},${this.target.z}`) ?? 0;
@@ -2514,7 +2392,7 @@ export class Player {
     const pz = this.target.z + this.target.nz;
     const existing = world.getBlock(px, py, pz);
     if (SLAB_IDS.has(held.id) && existing === held.id) { this.mergeSlab(px, py, pz, held.id); return; }
-    if (existing !== B.AIR && existing !== B.WATER) return;
+    if (!free(existing) && existing !== B.WATER) return;
     // orientation for shaped blocks: which way the player faces, and whether the
     // click landed on the upper half of a side face (or a block's underside)
     const yawDeg = ((this.yaw * 180 / Math.PI) % 360 + 360) % 360;
@@ -2653,7 +2531,228 @@ export class Player {
       audio.dig(heldDef.sound, 0.8, 1, placeId);
       if (this.mode === 'survival') this.inventory.consumeSelected();
       else this.inventory.onChange();
+    } else if (py >= CY && clicked) {
+      this.deps.toast("You can't build any higher");
     }
+  }
+
+  /** The mob or cart you are looking at, if nothing solid is in the way. */
+  private creatureInReach(): boolean { return this.aimedEntity() !== null; }
+
+  /** A click on a creature or a cart: milk, ride, feed, tame, shear, trade ... */
+  private useCreature(): boolean {
+    const { audio } = this.deps;
+    const held = this.inventory.getSelected();
+    // bucket on a cow -> milk (shearing lives in EntityManager.interactMob)
+    if (held?.id === I.BUCKET && this.placeCooldown <= 0) {
+      const d = this.aimDir();
+      const hit = this.deps.entities.raycastMobs(
+        this.pos.x, this.pos.y + this.eyeHeight(), this.pos.z, d.x, d.y, d.z, 3.5,
+      );
+      if (hit && hit.dist < (this.target?.dist ?? 4.5) && !hit.entity.baby) {
+        if (hit.entity.kind === 'cow') {
+          this.swapHeldBucket(I.MILK_BUCKET);
+          hit.entity.kept = true;
+          this.deps.onAdvance?.('milk');
+          this.placeCooldown = 0.4;
+          this.deps.renderer.triggerSwing();
+          audio.play('splash');
+          return true;
+        }
+      }
+    }
+
+    // a minecart: climb in
+    if (!this.riding && !this.sneaking && this.placeCooldown <= 0) {
+      const d = this.aimDir();
+      const ch = this.deps.entities.raycastCarts(this.pos.x, this.pos.y + this.eyeHeight(), this.pos.z, d.x, d.y, d.z, 3.5);
+      if (ch && !ch.entity.ridden && ch.dist < (this.target?.dist ?? 4.5)) {
+        this.placeCooldown = 0.4;
+        this.mount(ch.entity);
+        return true;
+      }
+    }
+
+    // mob interaction: tame wolves / open villager trades (before generic use)
+    if (!this.sneaking && this.placeCooldown <= 0) {
+      const ad = this.aimDir();
+      const hit = this.deps.entities.raycastMobs(
+        this.pos.x, this.pos.y + this.eyeHeight(), this.pos.z, ad.x, ad.y, ad.z, 3.5,
+      );
+      if (hit && hit.dist < (this.target?.dist ?? 4.5)) {
+        const woolly = hit.entity.kind === 'sheep' && !hit.entity.sheared;
+        const res = this.deps.entities.interactMob(hit.entity, held?.id ?? 0);
+        // shears clipped the fleece: wear the shears and count the milestone
+        if (woolly && hit.entity.sheared) {
+          this.placeCooldown = 0.4;
+          this.deps.renderer.triggerSwing();
+          this.damageHeldTool();
+          this.deps.onAdvance?.('shear');
+          return true;
+        }
+        if (res === 'tamed') {
+          this.placeCooldown = 0.4;
+          if (this.mode === 'survival') this.inventory.consumeSelected(); // consume the bone
+          audio.play('level');
+          this.deps.onTameWolf();
+          return true;
+        }
+        if (res === 'sit') { this.placeCooldown = 0.3; audio.play('click'); return true; }
+        if (res === 'love') {
+          this.placeCooldown = 0.4;
+          if (this.mode === 'survival') this.inventory.consumeSelected(); // eat the food
+          audio.play('eat');
+          return true;
+        }
+        if (res === 'saddle' || res === 'armor') {
+          this.placeCooldown = 0.4;
+          if (this.mode === 'survival') this.inventory.consumeSelected();
+          audio.play('level');
+          return true;
+        }
+        if (res === 'mount') {
+          this.placeCooldown = 0.4;
+          this.mount(hit.entity);
+          return true;
+        }
+        if (res === 'trade') {
+          this.placeCooldown = 0.4;
+          this.deps.openTrade(hit.entity);
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
+  /** A click on a block that does something. Doors, chests and switches want a
+   *  fresh press (holding the button must not flap them); the rest may repeat. */
+  private useBlock(clicked: boolean): boolean {
+    const t = this.target;
+    if (!t) return false;
+    const { world, audio } = this.deps;
+    const held = this.inventory.getSelected();
+    if (GATE_IDS.has(t.id) || t.id === B.BARREL) {
+      if (clicked && this.placeCooldown <= 0) this.useDecorBlock(t.x, t.y, t.z, t.id);
+      return clicked || !this.holdsToUse();
+    }
+    if (this.useDecorBlock(t.x, t.y, t.z, t.id)) return true;
+    const answers = t.id === B.TABLE || t.id === B.FURNACE || t.id === B.FURNACE_LIT || t.id === B.CHEST || t.id === B.CHEST_LOOT ||
+      t.id === B.BED || t.id === B.BED_HEAD || t.id === B.REPEATER || t.id === B.NOTE_BLOCK || t.id === B.COMPARATOR ||
+      t.id === B.DAYLIGHT_DETECTOR || t.id === B.LEVER || t.id === B.WOODEN_BUTTON || t.id === B.STONE_BUTTON || t.id === B.TNT ||
+      ((DOOR_IDS.has(t.id) || TRAPDOOR_IDS.has(t.id)) && !REDSTONE_ONLY_DOORS.has(t.id));
+    if (!answers) {
+      if (t.id === B.RESPAWN_ANCHOR && clicked && this.placeCooldown <= 0 && this.deps.useAnchor?.(t.x, t.y, t.z, held?.id ?? 0)) {
+        this.placeCooldown = 0.35;
+        this.deps.renderer.triggerSwing();
+        return true;
+      }
+      return false;
+    }
+    if (!clicked) return !this.holdsToUse(); // still held from opening it: don't build against it
+    if (this.placeCooldown > 0) return true;
+    {
+      if (t.id === B.TABLE) {
+        this.placeCooldown = 0.3;
+        this.deps.openContainer('table', t.x, t.y, t.z);
+        return true;
+      }
+      if (t.id === B.FURNACE || t.id === B.FURNACE_LIT) {
+        this.placeCooldown = 0.3;
+        this.deps.openContainer('furnace', t.x, t.y, t.z);
+        return true;
+      }
+      if (t.id === B.CHEST || t.id === B.CHEST_LOOT) {
+        this.placeCooldown = 0.3;
+        this.deps.openContainer('chest', t.x, t.y, t.z);
+        return true;
+      }
+      if (t.id === B.BED || t.id === B.BED_HEAD) {
+        this.placeCooldown = 0.4;
+        this.deps.useBed(t.x, t.y, t.z);
+        return true;
+      }
+      // repeaters cycle their delay, note blocks step their pitch (sneak to place against them)
+      if ((t.id === B.REPEATER || t.id === B.NOTE_BLOCK || t.id === B.COMPARATOR || t.id === B.DAYLIGHT_DETECTOR) &&
+        !this.sneaking && this.placeCooldown <= 0 &&
+        this.deps.useRedstone?.(t.x, t.y, t.z, t.id)) {
+        this.placeCooldown = 0.25;
+        this.deps.renderer.triggerSwing();
+        return true;
+      }
+      if (t.id === B.LEVER) {
+        const key = `${t.x},${t.y},${t.z}`;
+        const state = world.redstoneStates.get(key) ?? { active: false };
+        state.active = !state.active;
+        world.redstoneStates.set(key, state);
+        this.placeCooldown = 0.25;
+        this.deps.renderer.triggerSwing();
+        audio.play('click');
+        this.deps.onRedstoneUpdate(t.x, t.y, t.z);
+        world.markDirty(Math.floor(t.x / 16), Math.floor(t.z / 16));
+        return true;
+      }
+      if (t.id === B.WOODEN_BUTTON || t.id === B.STONE_BUTTON) {
+        const key = `${t.x},${t.y},${t.z}`;
+        const state = world.redstoneStates.get(key) ?? { active: false };
+        if (!state.active) {
+          state.active = true;
+          state.ticksLeft = buttonTicks(t.id); // stone 1 s, wood 1.5 s
+          world.redstoneStates.set(key, state);
+          this.placeCooldown = 0.25;
+          this.deps.renderer.triggerSwing();
+          audio.play('click');
+          this.deps.onRedstoneUpdate(t.x, t.y, t.z);
+          world.markDirty(Math.floor(t.x / 16), Math.floor(t.z / 16));
+        }
+        return true;
+      }
+      if (t.id === B.TNT) {
+        this.placeCooldown = 0.4;
+        this.deps.igniteTnt(t.x, t.y, t.z);
+        return true;
+      }
+      if (t.id === B.RESPAWN_ANCHOR && this.placeCooldown <= 0 && this.deps.useAnchor?.(t.x, t.y, t.z, held?.id ?? 0)) {
+        this.placeCooldown = 0.35;
+        this.deps.renderer.triggerSwing();
+        return true;
+      }
+      // doors + trapdoors toggle on use (iron ones only answer to redstone)
+      if ((DOOR_IDS.has(t.id) || TRAPDOOR_IDS.has(t.id)) && !REDSTONE_ONLY_DOORS.has(t.id)) {
+        const wasOpen = TRAPDOOR_IDS.has(t.id)
+          ? world.isTrapdoorOpen(t.x, t.y, t.z)
+          : !!world.doorStateAt(t.x, t.y, t.z)?.open;
+        if (world.toggleDoor(t.x, t.y, t.z) || TRAPDOOR_IDS.has(t.id)) {
+          this.placeCooldown = 0.3;
+          this.deps.renderer.triggerSwing();
+          audio.play(wasOpen ? 'doorClose' : 'doorOpen');
+          this.deps.useDoor(t.x, t.y, t.z);
+          return true;
+        }
+      }
+    }
+
+    return true;
+  }
+
+  /** Is the item in hand one you hold the button for (a bow, a shield, a meal)? */
+  private holdsToUse(): boolean { return this.touchHoldUses(); }
+
+  /** Sow wheat, carrots, potatoes, beetroot ... on the farmland you look at. */
+  private plantCrop(): boolean {
+    const { world, audio } = this.deps;
+    const t = this.target, held = this.inventory.getSelected();
+    const crop = held ? this.plantedCropFor(held.id) : 0;
+    if (!t || !crop || t.id !== B.FARMLAND || t.ny !== 1 || world.getBlock(t.x, t.y + 1, t.z) !== B.AIR) return false;
+    if (this.placeCooldown > 0) return true;
+    world.setBlock(t.x, t.y + 1, t.z, crop);
+    this.placeCooldown = 0.22;
+    this.deps.renderer.triggerSwing();
+    audio.dig('grass', 0.6);
+    if (this.mode === 'survival') this.inventory.consumeSelected();
+    this.deps.onPlantSeed();
+    return true;
   }
 
   /** Vanilla hinge side for a door placed at (px, py, pz) by a player facing
@@ -2881,6 +2980,17 @@ export class Player {
     } else {
       this.witherEffT = 0;
     }
+    // Poison: a point every 1.25 s, but it never takes the last one
+    const poison = this.effects.get('poison');
+    if (poison) {
+      this.poisonEffT += dts;
+      if (this.poisonEffT >= 1.25 / (1 << Math.min(4, poison.amp)) && this.hurtCooldown <= 0) {
+        this.poisonEffT = 0;
+        if (this.hp > 1) this.damage(1, undefined, 'Poisoned');
+      }
+    } else {
+      this.poisonEffT = 0;
+    }
 
     // exhaustion drains the hidden saturation buffer before the hunger bar
     while (this.exhaustion >= 4) {
@@ -2948,7 +3058,7 @@ export class Player {
     if (source) this.deps.entities.onOwnerHurt(source);
     // armor absorbs a share of the blow (MC: 4% per defense point, capped at 80%)
     // and each worn piece loses a point of durability.
-    const ap = this.inventory.armorPoints();
+    const ap = cause && UNARMOURED.test(cause) ? 0 : this.inventory.armorPoints();
     if (ap > 0) {
       amount = Math.max(0, Math.round(amount * (1 - Math.min(20, ap) * 0.04)));
       // netherite toughness: each worn piece turns aside a further 4%

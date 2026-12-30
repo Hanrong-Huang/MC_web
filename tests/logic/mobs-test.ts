@@ -54,7 +54,7 @@ const world = {
   bedFacings: new Map(), doorStates: new Map(), waterLevels: new Map(), redstoneStates: new Map(),
   getBlock: (x: number, y: number, z: number): number => (y < 50 ? B.STONE : y < 63 ? (inPool(x, z) ? B.WATER : B.SAND) : B.AIR),
   isSolidAt(x: number, y: number, z: number): boolean { const id = this.getBlock(x, y, z); return id !== B.AIR && id !== B.WATER; },
-  getChunk: () => null, skyLight: () => 1, doorShape: () => null, anyTorchNear: () => false, raycast: () => null, fluidFlow: (_f: number, _x: number, _y: number, _z: number, o: THREE.Vector3) => { o.x = o.y = o.z = 0; }, setBlock: () => true, isTrapdoorOpen: () => false,
+  getChunk: (cx: number): unknown => (cx > 40 ? null : { ready: true, heightmap: new Uint8Array(256).fill(63) }), skyLight: () => 1, doorShape: () => null, anyTorchNear: () => false, raycast: () => null, fluidFlow: (_f: number, _x: number, _y: number, _z: number, o: THREE.Vector3) => { o.x = o.y = o.z = 0; }, setBlock: () => true, isTrapdoorOpen: () => false,
 };
 const audio = new Proxy({}, { get: () => () => undefined });
 const player = { pos: { x: 12, y: 66, z: 40 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, dead: false, mode: 'creative', sneaking: false, heldId: () => 0, damage: () => false, applyKnockback() { /* */ }, riding: null, effects: new Map(), inventory: { armor: [] } };
@@ -124,6 +124,34 @@ const saved = JSON.parse(JSON.stringify(t.savePets()));
 const t2 = make(); t2.loadPets([...saved, { kind: 'nothing_known', x: 0, y: 0, z: 0, hp: 1, sitting: false }]);
 ok(t2.entities.length === 1 && t2.entities[0].kind === 'fox' && t2.entities[0].variant === 2 && t2.isPet(t2.entities[0]), 'a befriended fox comes back from a save in its own coat');
 ok(t2.recallPet(t2.entities[0]) === null, 'and an orb will not swallow it');
+
+
+// --- kept animals: saved with their gear, parked where no chunk is, back when there is one
+const k1 = make(), nag = k1.spawnMob('horse', 5, 64, 45, 1), cow = k1.spawnMob('cow', 6, 64, 46), wild = k1.spawnMob('sheep', 6, 64, 47), hound = k1.spawnMob('wolf', 7, 64, 46);
+nag.tamed = true; nag.ownerName = 'player'; k1.interactMob(nag, registryId('saddle', 0)); nag.hp = 9;
+hound.tamed = true; hound.ownerName = 'player'; hound.sitting = true;
+ok(k1.interactMob(cow, registryId('wheat', 0)) === 'love' && cow.kept && !wild.kept, 'feeding an animal makes it yours to keep');
+const snap = JSON.parse(JSON.stringify(k1.savePets())) as { kind: string; saddle?: boolean }[];
+ok(snap.length === 3 && snap.find((s) => s.kind === 'horse')!.saddle === true, 'horse, wolf and fed cow are saved; the wild sheep is not');
+const k2 = make(); k2.loadPets(snap as never); k2.update(0.05, 0, Q);
+const nag2 = k2.entities.find((e) => e.kind === 'horse')!, hound2 = k2.entities.find((e) => e.kind === 'wolf')!;
+ok(k2.entities.length === 3 && nag2.saddled && nag2.tamed && nag2.hp === 9 && nag2.variant === 1 && hound2.sitting, 'and come back with saddle, coat, health and stay order');
+nag2.pos.x = 5000; const y5 = nag2.pos.y;
+for (let i = 0; i < 20; i++) k2.update(0.05, i, Q);
+ok(!k2.entities.includes(nag2) && k2.keeper.parked.length === 1 && Math.abs(k2.keeper.parked[0].y - y5) < 1, 'where no chunk is loaded it waits instead of falling out of the world');
+ok(k2.savePets().length === 3, 'and is still in the save');
+k2.keeper.parked[0].x = 5; for (let i = 0; i < 10; i++) k2.update(0.05, i, Q);
+ok(k2.keeper.parked.length === 0 && k2.entities.some((e) => e.kind === 'horse' && e.saddled), 'then stands up again when its chunk is back');
+// through a portal: the one at heel comes, the sitting one waits
+const k3 = make(); k3.loadPets(snap as never); k3.update(0.05, 0, Q);
+k3.entities.find((e) => e.kind === 'wolf')!.sitting = false; k3.spawnMob('zombie', 8, 64, 48);
+(player as { onGround?: boolean }).onGround = true; (player as { flying?: boolean }).flying = false; player.pos = { x: 12, y: 63, z: 40 };
+world.dimension = 'nether';
+for (let i = 0; i < 20; i++) k3.update(0.05, i, Q);
+ok(k3.entities.map((e) => e.kind).join() === 'wolf' && k3.keeper.parked.length === 2 && k3.keeper.parked.every((s) => !s.dim), `the wolf follows you to the Nether, horse and cow wait, the zombie stays behind (${k3.entities.map((e) => e.kind).join()})`);
+world.dimension = 'overworld'; k3.entities[0].sitting = true;
+for (let i = 0; i < 20; i++) k3.update(0.05, i, Q);
+ok(k3.entities.map((e) => e.kind).sort().join() === 'cow,horse' && k3.keeper.parked[0].dim === 'nether', 'coming home alone, the wolf told to sit waits over there');
 
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exit(fails ? 1 : 0);

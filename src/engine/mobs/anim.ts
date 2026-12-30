@@ -312,10 +312,13 @@ function undead(e: Entity, J: Joints, x: MobX, dt: number): void {
   rot(J.body, sin(w * 2) * 0.03 * a - (hunt ? 0.08 : 0) - (swim ? 0.7 : 0), sin(w) * 0.09 * a, sin(w + 0.4) * 0.08 * a + sin(t * 0.7) * 0.02);
   J.body.position.y = J.body.p0.y - abs(sin(w)) * 0.03 * a;
   const lunge = e.attackCooldown > 0.7 || e.swingT > 0 ? max(max(0, e.attackCooldown - 0.7) / 0.3, e.swingT > 0 ? sin((1 - min(1, e.swingT / 0.3)) * PI) : 0) : 0;
-  const reach = hunt ? 1.55 : 0.55 + sin(t * 0.5) * 0.15;
-  to(J.armL, k, reach + sin(t * 1.7) * 0.08 - lunge * 0.9 + sin(w) * 0.12 * a, 0.08, -0.04);
-  to(J.armR, k, reach * 0.94 + sin(t * 1.5 + 1) * 0.1 - lunge * 0.7 - sin(w) * 0.12 * a, -0.1, 0.06);
-  to(J.foreL, k, hunt ? 0.06 + lunge * 0.5 : 0.45); to(J.foreR, k, hunt ? 0.14 + lunge * 0.4 : 0.5);
+  // idle arms hang and drag; on the hunt one claw gropes ahead while the other
+  // hangs back, and they trade places as it swipes
+  const lead = sin(t * 0.8) > 0 ? 1 : 0;
+  const gl = hunt ? (lead ? 1.25 : 0.35) : 0.16, gr = hunt ? (lead ? 0.3 : 1.2) : 0.1;
+  to(J.armL, k, gl + sin(t * 1.7) * 0.07 + lunge * (lead ? -0.7 : 1.3) - sin(w) * 0.4 * a, 0.12, -0.1 - (hunt ? 0.12 : 0));
+  to(J.armR, k, gr + sin(t * 1.5 + 1) * 0.08 + lunge * (lead ? 1.3 : -0.7) + sin(w) * 0.3 * a, -0.12, 0.1 + (hunt ? 0.12 : 0));
+  to(J.foreL, k, 0.28 + (hunt && lead ? 0.35 : 0) - lunge * 0.2); to(J.foreR, k, 0.36 + (hunt && !lead ? 0.35 : 0) - lunge * 0.2);
   if (swim) { const s = sin(t * 5); to(J.armL, k, 2.4 + s * 0.5, 0, -0.5); to(J.armR, k, 2.4 - s * 0.5, 0, 0.5); rot(J.legL, s * 0.5 - 0.2); rot(J.legR, -s * 0.5 - 0.2); }
   look(J);
   J.head.rotation.z += sin(t * 0.6) * 0.1; // lolling
@@ -351,15 +354,35 @@ function archer(e: Entity, J: Joints, x: MobX, dt: number): void {
 }
 
 function villager(e: Entity, J: Joints, x: MobX, dt: number): void {
-  const t = e.age + x.seed, a = e.limbAmt, w = e.walkCycle;
-  walkLegs(e, J, 0.55);
+  const t = e.age + x.seed, a = e.limbAmt, w = e.walkCycle, k = min(1, 8 * dt);
+  walkLegs(e, J, 0.6);
   J.body.position.y = J.body.p0.y + abs(sin(w)) * 0.025 * a + sin(t * 1.8) * 0.005;
-  rot(J.body, x.run * -0.12, sin(w) * 0.05 * a, sin(w) * 0.035 * a);
+  rot(J.body, x.run * -0.12, sin(w) * 0.06 * a, sin(w) * 0.035 * a);
   rot(J.skirt, sin(w * 2) * 0.03 * a, 0, sin(w) * 0.05 * a);
-  const talk = x.voice > 0;
-  to(J.arms, min(1, 8 * dt), talk ? 0.12 + sin(x.voice * 9) * 0.1 : sin(t * 1.8) * 0.015);
+  if (J.cloth) rot(J.cloth, -0.12 * a, 0, sin(w) * 0.08 * a);
+  if (J.scarf) rot(J.scarf, 0.2 * a + sin(t * 1.6) * 0.04, 0, sin(t * 1.2) * 0.05);
   look(J);
-  if (talk) { J.head.rotation.x += sin(x.voice * 12) * 0.12; J.head.rotation.z += sin(x.voice * 7) * 0.06; }
+  const talk = x.voice > 0, s = sin(w) * 0.6 * a;
+  // standing about, a villager works, scratches a chin, stretches: one thing at
+  // a time, a few seconds each, and never two neighbours in step
+  const beat = t % 17, idle = a < 0.15 && !talk && e.state !== 'flee';
+  let al = -s, ar = s * 0.8, fl = 0.22 + a * 0.15, fr = 0.3 + a * 0.2, zl = -0.03, zr = 0.03;
+  if (e.state === 'flee') { al = 2.3 + sin(t * 14) * 0.3; ar = 2.3 - sin(t * 14) * 0.3; fl = fr = 0.5; } else if (talk) {
+    // open hands, talking with them
+    al = 0.55 + sin(x.voice * 8) * 0.25; ar = 0.75 + sin(x.voice * 9 + 1) * 0.3; fl = fr = 0.9; zl = -0.2; zr = 0.2;
+    J.head.rotation.x += sin(x.voice * 12) * 0.1; J.head.rotation.z += sin(x.voice * 7) * 0.06;
+  } else if (idle && beat < 5) { // at work with the tool
+    const v = e.variant % 6, q = sin(t * 5);
+    if (v === 2) { ar = 0.85; fr = 0.95; al = 0.75; fl = 1.15 + max(0, sin(t * 2)) * 0.15; zl = 0.25; J.head.rotation.x -= 0.35; } // reading
+    else if (v === 0 || v === 4) { ar = 0.9 + q * 0.5; fr = 0.5 - q * 0.2; al = 0.6 + q * 0.3; fl = 0.7; J.head.rotation.x -= 0.2; } // hoeing, hammering
+    else if (v === 1) { ar = 0.9 + q * 0.18; al = 0.9 + q * 0.18; fl = fr = 0.5; zl = 0.12; zr = -0.12; J.head.rotation.x -= 0.3; } // rolling dough
+    else if (v === 5) { ar = 1.05 + max(0, sin(t * 1.2) - 0.8) * 2; fr = 0.25; } // fishing
+    else { ar = 0.5; fr = 1.1; al = 0.65 + q * 0.15; fl = 1.2; zl = 0.35; J.head.rotation.x -= 0.25; } // sorting herbs
+  } else if (idle && beat > 8 && beat < 10) { al = 1.1; fl = 1.75; zl = 0.35; J.head.rotation.z += 0.1; } // hand to the chin
+  else if (idle && beat > 12.5 && beat < 14) { al = 2.7; zl = -0.35; fl = 0.35 + sin(t * 11) * 0.35; } // a wave
+  to(J.armL, k, al, 0, zl); to(J.armR, k, ar, 0, zr);
+  to(J.foreL, k, fl); to(J.foreR, k, fr);
+  if (e.variant % 6 === 3) rot(J.tool, -J.armR.rotation.x - J.foreR.rotation.x, 0, sin(w * 2) * 0.1 * a); // a basket hangs level
 }
 
 function gloomlure(e: Entity, J: Joints, x: MobX, dt: number): void {
@@ -414,12 +437,27 @@ function shroomling(e: Entity, J: Joints, x: MobX, dt: number): void {
   to(J.armL, k, sin(w) * 0.5 * a, 0, -a * 0.6 - (x.voice > 0 ? 1.4 : 0)); to(J.armR, k, -sin(w) * 0.5 * a, 0, a * 0.6 + (x.voice > 0 ? 1.4 : 0));
 }
 
-function creeper(e: Entity, J: Joints, x: MobX): void {
-  const w = e.walkCycle, a = e.limbAmt, t = e.age + x.seed;
-  for (let i = 0; i < 4; i++) rot(J[LEG[i]], (i % 2 ? -1 : 1) * sin(w) * a * 0.75);
-  J.body.position.y = J.body.p0.y + abs(sin(w)) * 0.03 * a + sin(t * 1.9) * 0.006;
-  rot(J.body, 0, sin(w) * 0.05 * a, sin(w) * 0.03 * a);
+/** The burstpod scuttles on root-toes; when it lights up it squats, throws its
+ *  leaves open and stares, trembling. */
+function creeper(e: Entity, J: Joints, x: MobX, dt: number): void {
+  const w = e.walkCycle * 1.3, a = e.limbAmt, t = e.age + x.seed, lit = e.state === 'fuse';
+  const f = lit ? clamp(1 - e.fuseT / 1.5, 0, 1) : 0;
+  x.rest += ((lit ? 1 : 0) - x.rest) * min(1, 7 * dt);
+  const r = x.rest;
+  for (let i = 0; i < 4; i++) {
+    const ph = w + (i % 2 ? PI : 0), side = i === 0 || i === 3 ? -1 : 1;
+    rot(J[LEG[i]], sin(ph) * a * 0.8, 0, side * (max(0, cos(ph)) * a * 0.35 + r * 0.3));
+  }
+  J.body.position.y = J.body.p0.y + abs(sin(w)) * 0.05 * a + sin(t * 1.9) * 0.008 - r * 0.05;
+  rot(J.body, 0, sin(w) * 0.08 * a, sin(w) * 0.09 * a + sin(e.age * 46) * f * 0.03);
+  const breath = 1 + sin(t * 1.9) * 0.015;
+  J.body.scale.set(breath, 1 / breath, breath);
   look(J);
+  J.head.position.y = J.head.p0.y + r * (0.06 + f * 0.1);
+  // the collar: flutters as it goes, opens like a flower before the burst
+  const flap = sin(w * 2) * 0.1 * a + sin(t * 1.4) * 0.03, open = r * (0.75 + f * 0.7);
+  rot(J.leafF, open + flap); rot(J.leafB, open - flap); rot(J.leafL, open + flap * 0.7); rot(J.leafR, open - flap * 0.7);
+  rot(J.fuse, sin(t * 2.2) * 0.08 - a * 0.15, 0, sin(t * 1.7) * 0.1 + f * sin(e.age * 40) * 0.2);
 }
 
 const SPL = [0, 1, 2, 3].map((i) => [`leg${i}L`, `leg${i}R`, `shin${i}L`, `shin${i}R`]);
@@ -630,7 +668,7 @@ export function animateRig(e: Entity, dt: number, p: PlayerLike, tempted: boolea
     case 'gloomlure': gloomlure(e, J, x, dt); break;
     case 'stone_guardian': guardian(e, J, x, dt); break;
     case 'shroomling': shroomling(e, J, x, dt); break;
-    case 'creeper': creeper(e, J, x); break;
+    case 'creeper': creeper(e, J, x, dt); break;
     case 'spider': case 'cave_spider': spider(e, J, x); break;
     case 'bat': case 'phantom': flapper(e, J, x); break;
     case 'bee': bee(e, J, x); break;
@@ -679,7 +717,7 @@ export function preview(kind: string, m: { joints: Joints; faces: unknown[]; met
   const e = {
     kind, variant, mx: x, limbs: { rig: m.joints, faces: m.faces, legLen: m.meta.legLen, legs: [] }, age: phase * 0.3 + 1, blinkT: 3, walkCycle: phase, limbAmt: act === 'walk' || act === 'run' || act === 'chase' ? 1 : 0,
     vel: { x: 0, y: act === 'air' ? 4 : 0, z: act === 'walk' ? -1.2 : act === 'run' ? -5 : act === 'chase' ? -2 : act === 'swim' ? -1.2 : 0 }, pos: { x: 0, y: 0, z: 0 }, box: { w: 1, h: 1 }, onGround: act !== 'air', moveSpeed: act === 'run' ? 2 : 1.2, visYaw: 0,
-    state: act === 'chase' ? 'chase' : 'idle', hurtFlash: 0, angryT: 0, swingT: act === 'attack' ? 0.15 : 0, attackCooldown: 0, shootCooldown: 0.4, grazeT: act === 'graze' ? 1 : 0, hp: 8, tamed: false, sitting: false, sheared: false, baby: false, bucking: 0, ridden: false, lookT: 9, watching: false, lookYaw: 0, lookPitch: 0, fuseT: 0,
+    state: act === 'chase' ? 'chase' : act === 'fuse' ? 'fuse' : 'idle', hurtFlash: 0, angryT: 0, swingT: act === 'attack' ? 0.15 : 0, attackCooldown: 0, shootCooldown: 0.4, grazeT: act === 'graze' ? 1 : 0, hp: 8, tamed: false, sitting: false, sheared: false, baby: false, bucking: 0, ridden: false, lookT: 9, watching: false, lookYaw: 0, lookPitch: 0, fuseT: 0.4,
   } as unknown as Entity;
   const p = { pos: { x: 0, y: 0, z: -30 }, dead: true } as unknown as PlayerLike;
   const wc = phase;

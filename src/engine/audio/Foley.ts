@@ -18,7 +18,7 @@ export type SfxName =
   | 'jump' | 'death' | 'drink' | 'ignite' | 'bell' | 'crackle'
   | 'orbThrow' | 'orbOpen' | 'orbWobble' | 'orbClick' | 'orbRelease' | 'orbRecall'
   | 'portalTravel' | 'portalLight' | 'portalFizz' | 'anchorCharge' | 'anchorSet' | 'anchorDeplete'
-  | 'fireCharge' | 'smith' | 'paddle';
+  | 'fireCharge' | 'smith' | 'paddle' | 'goatHorn';
 
 
 /** Footstep gait: sprinting lands harder and brighter, sneaking barely scuffs. */
@@ -49,7 +49,7 @@ export const SFX_GAIN: Partial<Record<SfxName, number>> = {
   pop: 4.5, hit: 1.7, click: 3.5, select: 5, fail: 0.7, plateOn: 1.4, plateOff: 1.4, bow: 1.9,
   snap: 1.8, arrowHit: 1.8, hoof: 1.2, doorOpen: 0.6, doorClose: 0.4, ironDoorOpen: 0.6, ironDoorClose: 0.4, chestClose: 0.35, mount: 0.35,
   submerge: 1.6, emerge: 1.6, splash: 0.6, paddle: 0.45, whoosh: 1.6, lavaPop: 3, bubble: 5, hurt: 1.6,
-  thunder: 0.8, jump: 1.6, drink: 1.4, ignite: 1.2, bell: 0.9, crackle: 1.6,
+  thunder: 0.8, jump: 1.6, drink: 1.4, ignite: 1.2, bell: 0.9, crackle: 1.6, goatHorn: 1.3,
 };
 // material trims: [break/place/hit, step] — evens out how loud each texture reads
 const MAT_GAIN: Record<Mat, [number, number]> = {
@@ -753,6 +753,16 @@ export abstract class Foley extends MobVoices {
         this.tn(e, { dur: 0.08, f: rand(3800, 4600), vol: 0.04 });
         this.nz(e, { at: 0.06, dur: 0.5, vol: 0.3, color: 'brown', type: 'lowpass', f: 300, f1: 900, attack: 0.08 });
         this.nz(e, { at: 0.12, dur: 0.6, vol: 0.12, type: 'bandpass', f: 2600, q: 1, curve: this.grains(14, 0.9, 1, 0.1) });
+        break;
+      }
+      case 'goatHorn': {
+        // a blown horn: a breathy low note that leaps a fifth and hangs over the hills
+        const f = [147, 165, 175, 196][(Math.random() * 4) | 0];
+        this.vox(e, {
+          dur: 2.7, vol: 0.3, pitch: [f * 0.96, f, f, f * 1.01, f * 1.5, f * 1.5, f * 1.5, f * 1.44], attack: 0.14, release: 0.9,
+          formants: [[[380, 620, 700, 560], 2.5, 1], [[1050, 1250, 1100], 4, 0.45], [[2300], 6, 0.1]], vib: [4.6, 9], rough: [26, 14], breath: 0.05, direct: 0.5,
+        });
+        this.nz(e, { dur: 0.25, vol: 0.05, color: 'pink', type: 'bandpass', f: 900, q: 1, attack: 0.03 });
         break;
       }
       case 'bell': {

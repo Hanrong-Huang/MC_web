@@ -119,6 +119,8 @@ export interface UiSettings {
   biomes: boolean;
   /** notes listing what was picked up */
   pickups: boolean;
+  /** short tips at the moment they help (Hints.ts) */
+  hints: boolean;
 }
 
 /** Phones and tablets start with the lighter picture settings. */
@@ -130,7 +132,7 @@ const UI_KEY = 'voxelcraft.ui';
 const UI_DEFAULTS: UiSettings = {
   fov: 70, gui: 0, bob: true, fps: false, book: true, subs: false, scale: 0, fancy: true,
   ...(coarsePointer() ? { shadows: 0, post: false, particles: 1 } as const : { shadows: 2, post: true, particles: 2 } as const),
-  view: 8, info: true, coords: false, biomes: true, pickups: true,
+  view: 8, info: true, coords: false, biomes: true, pickups: true, hints: true,
 };
 const SCALE_STEPS = [0, 1, 0.75, 0.5];
 
@@ -139,7 +141,7 @@ function loadUiSettings(): UiSettings {
     const raw = localStorage.getItem(UI_KEY);
     if (raw) {
       const p = JSON.parse(raw) as Partial<UiSettings>;
-      const bool = (k: 'post' | 'info' | 'coords' | 'biomes' | 'pickups'): boolean => (typeof p[k] === 'boolean' ? p[k]! : UI_DEFAULTS[k]);
+      const bool = (k: 'post' | 'info' | 'coords' | 'biomes' | 'pickups' | 'hints'): boolean => (typeof p[k] === 'boolean' ? p[k]! : UI_DEFAULTS[k]);
       const level = (k: 'shadows' | 'particles'): 0 | 1 | 2 => (p[k] === 0 || p[k] === 1 || p[k] === 2 ? p[k]! : UI_DEFAULTS[k]);
       return {
         fov: typeof p.fov === 'number' ? Math.max(50, Math.min(110, p.fov)) : UI_DEFAULTS.fov,
@@ -152,7 +154,7 @@ function loadUiSettings(): UiSettings {
         fancy: typeof p.fancy === 'boolean' ? p.fancy : UI_DEFAULTS.fancy,
         shadows: level('shadows'), post: bool('post'), particles: level('particles'),
         view: typeof p.view === 'number' && p.view >= 6 && p.view <= 12 ? Math.round(p.view / 2) * 2 : UI_DEFAULTS.view,
-        info: bool('info'), coords: bool('coords'), biomes: bool('biomes'), pickups: bool('pickups'),
+        info: bool('info'), coords: bool('coords'), biomes: bool('biomes'), pickups: bool('pickups'), hints: bool('hints'),
       };
     }
   } catch { /* private mode / corrupt value: fall back to defaults */ }
@@ -172,8 +174,13 @@ const SFX_CAPTIONS: Partial<Record<SfxName, string>> = {
   advancement: 'Advancement made', equip: 'Gear equips', lavaPop: 'Lava pops', bubble: 'Bubbles',
 };
 const MOB_VERBS: Record<string, string> = {
-  zombie: 'groans', skeleton: 'rattles', spider: 'hisses', creeper: 'hisses', cow: 'moos', pig: 'oinks',
+  zombie: 'groans', skeleton: 'rattles', spider: 'hisses', creeper: 'crackles', cow: 'moos', pig: 'oinks',
   sheep: 'baas', chicken: 'clucks', wolf: 'pants', cat: 'meows', horse: 'neighs', villager: 'mumbles',
+  bat: 'squeaks', phantom: 'screeches', blaze: 'crackles', blaze_shoot: 'spits fire', emberghast: 'wails', cinderling: 'crackles', ashstalker: 'growls',
+  piglin: 'snorts', piglin_admire: 'admires gold', zombified_piglin: 'grunts', hoglin: 'growls', strider: 'warbles', wither_skeleton: 'rattles', magma_cube: 'squelches',
+  dolphin: 'clicks', turtle: 'chirps', fox: 'yips', deer: 'grunts', panda: 'huffs', goat: 'bleats', polar_bear: 'growls', penguin: 'honks', duck: 'quacks', frog: 'croaks',
+  hedgehog: 'snuffles', red_panda: 'twitters', parrot: 'squawks', bee: 'buzzes', capybara: 'chirrups', camel: 'grumbles', shroomling: 'squeaks', squid: 'swishes', glow_squid: 'swishes',
+  drowned: 'gurgles', husk: 'rasps', stray: 'rattles', slime: 'squishes', cave_spider: 'hisses', gloomlure: 'whispers', stone_guardian: 'grinds',
 };
 
 /** Title-card extras per world (thumbnail, play time, where you are), kept in
@@ -1143,7 +1150,16 @@ export class HUD {
       const row = el('div', `pet-row${p.fighting ? ' fighting' : ''}`, this.petsEl);
       const icon = el('div', 'pet-icon', row);
       const sprite = this.atlas.sprite(`mob_catcher_filled_${p.kind}`);
-      if (sprite) {
+      if (!sprite) { // a tame animal, not an orb-kept one: a paw print
+        const c = document.createElement('canvas');
+        c.width = c.height = 12;
+        const ctx = c.getContext('2d')!;
+        ctx.fillStyle = '#f2dfc2';
+        for (const [x, y, w, h] of [[4, 6, 4, 4], [3, 7, 6, 2], [1, 4, 2, 2], [4, 2, 2, 2], [6, 2, 2, 2], [9, 4, 2, 2]]) ctx.fillRect(x, y, w, h);
+        c.style.width = c.style.height = '24px';
+        c.style.imageRendering = 'pixelated';
+        icon.appendChild(c);
+      } else {
         const c = document.createElement('canvas');
         c.width = 24; c.height = 24;
         const ctx = c.getContext('2d')!;

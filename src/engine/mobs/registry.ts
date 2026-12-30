@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Kit, Template, bake, instantiate, Joints, Built3 } from './rig';
 import { Model, ModelMeta } from './parts';
 import * as farm from './modelsFarm';
+import * as folk from './modelsFolk';
 import * as foe from './modelsHostile';
 import * as sea from './modelsWater';
 import * as wild from './modelsWild';
@@ -10,8 +11,8 @@ import * as wild from './modelsWild';
 const MODELS: Record<string, Model> = {
   pig: farm.pig, cow: farm.cow, sheep: farm.sheep, chicken: farm.chicken, rabbit: farm.rabbit,
   wolf: farm.wolf, cat: farm.cat, horse: farm.horse, bat: farm.bat,
-  villager: foe.villager, zombie: foe.zombie, husk: foe.husk, drowned: foe.drowned,
-  skeleton: foe.skeleton, stray: foe.stray, creeper: foe.creeper, spider: foe.spider, cave_spider: foe.cave_spider,
+  villager: folk.villager, zombie: folk.zombie, husk: folk.husk, drowned: folk.drowned,
+  skeleton: foe.skeleton, stray: foe.stray, creeper: folk.creeper, spider: foe.spider, cave_spider: foe.cave_spider,
   phantom: foe.phantom, slime: foe.slime, gloomlure: foe.gloomlure, stone_guardian: foe.stone_guardian,
   cod: sea.cod, salmon: sea.salmon, tropical_fish: sea.tropical_fish, squid: sea.squid, glow_squid: sea.glow_squid,
   dolphin: sea.dolphin, turtle: sea.turtle, jellyfish: sea.jellyfish,

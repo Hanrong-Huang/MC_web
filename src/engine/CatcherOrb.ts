@@ -8,7 +8,7 @@ import * as THREE from 'three';
 
 /** Signature glow per capturable mob: filled-orb button, inner light, beams. */
 export const ORB_GLOW: Record<string, number> = {
-  zombie: 0x8fdc76, skeleton: 0xe8e4ff, creeper: 0x9ae884, spider: 0xff6a50,
+  zombie: 0xffc97a, skeleton: 0xe8e4ff, creeper: 0xffa04a, spider: 0xff6a50,
   phantom: 0xa6f28e, cinderling: 0xffa050, ashstalker: 0xff8a3a, emberghast: 0xff7a30,
 };
 /** Idle glow of an empty orb's button. */

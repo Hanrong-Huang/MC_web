@@ -95,8 +95,8 @@ export interface SaveState {
   villageSpawns?: { x: number; y: number; z: number }[];
   /** bed spawn point, if set */
   spawn?: { x: number; y: number; z: number };
-  /** captured pets following the player (wild mobs are not persisted) */
-  pets?: { kind: string; x: number; y: number; z: number; hp: number; sitting: boolean; v?: number }[];
+  /** tame, fed and bred creatures (other wild mobs are not persisted) */
+  pets?: import('./mobs/keep').PetSave[];
   /** single-player ground item entities; multiplayer drops live on the server */
   drops?: GroundDropSave[];
   /** placed minecarts (each remembers its dimension) */
