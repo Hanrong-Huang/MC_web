@@ -6,6 +6,8 @@
 export const GREAT_BRUSH = 670;
 export const IRON_FAN = 671;
 export const PAPER_KNIFE = 672;
+export const MATCH_STAFF = 673;
+export const SLINGSHOT = 674;
 
 interface Item { id: number; name: string; label: string; sprite: string; stack: number; toolInfo: { kind: 'sword'; tier: number; damage: number; speed: number }; durability: number }
 const arm = (id: number, name: string, label: string, damage: number): Item =>
@@ -15,6 +17,8 @@ export const FOLK_ITEMS: Item[] = [
   arm(GREAT_BRUSH, 'great_brush', 'Great Brush', 6),
   arm(IRON_FAN, 'iron_fan', 'Iron Fan', 5),
   arm(PAPER_KNIFE, 'paper_knife', 'Paper Knife', 6),
+  arm(MATCH_STAFF, 'match_staff', 'Match Staff', 6),
+  arm(SLINGSHOT, 'slingshot', 'Slingshot', 5),
 ];
 const RIFT_ARMS = new Set(FOLK_ITEMS.map((i) => i.id));
 export const isRiftArm = (id: number): boolean => RIFT_ARMS.has(id);
@@ -24,6 +28,8 @@ export const FOLK_TIPS: Record<number, string> = {
   [GREAT_BRUSH]: 'its blows leave ink that slows; held and let go, one long stroke through everybody',
   [IRON_FAN]: 'blows them away, arrows too; held and let go, it lifts you off the ground',
   [PAPER_KNIFE]: 'cuts deep into whatever is held or slowed; held and let go, it carries you through them',
+  [MATCH_STAFF]: 'sets them alight; held and let go, a tongue of fire, and its hot air lifts you while you are small',
+  [SLINGSHOT]: 'a button jumps from one to the next; held and let go it goes further, and while you are small you are the shot',
 };
 
 /** made once a rift is yours: a blade of ink stone, its grip wrapped in rice paper */

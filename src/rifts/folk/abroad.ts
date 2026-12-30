@@ -7,8 +7,8 @@ import { LIT, P, particles } from '../../engine/gfx/Particles';
 import { overlapsAny } from '../../engine/Physics';
 import type { Player } from '../../engine/Player';
 import type { World } from '../../engine/World';
-import { FULL, gust, HOLD, stroke } from './arms';
-import { GREAT_BRUSH, IRON_FAN, PAPER_KNIFE } from './items';
+import { FULL, gust, HOLD, stroke, tongue } from './arms';
+import { GREAT_BRUSH, IRON_FAN, isRiftArm, MATCH_STAFF, PAPER_KNIFE, SLINGSHOT } from './items';
 
 /** seconds ink slows somebody down */
 const SLOW = 2;
@@ -27,9 +27,33 @@ export function abroadDamage(id: number, e: Entity): number {
   return id === PAPER_KNIFE && e.slowT > 0 ? 1.5 : 1;
 }
 
+/** A button off the Slingshot: from here to the first of `foes` along `d`, and on to the next near it. */
+function button(em: EntityManager, w: World, foes: Entity[], x: number, y: number, z: number, d: { x: number; y: number; z: number }, far: number, jumps: number, dmg: number, p: Player | null): void {
+  const hit = new Set<Entity>();
+  let at = { x, y, z }, ahead = d.x || d.y || d.z ? 0.94 : -1;
+  for (let n = 0; n <= jumps; n++) {
+    let best: Entity | null = null, score = 1e9;
+    for (const m of foes) {
+      if (m.dead || hit.has(m) || (ahead < 0 && !em.isFoe(m))) continue; // (it jumps on only to who means harm: never into your sheep)
+      const X = m.pos.x - at.x, Y = m.pos.y + m.box.h * 0.6 - at.y, Z = m.pos.z - at.z, l = Math.hypot(X, Y, Z) || 1;
+      if (l > far || l > score || (X * d.x + Y * d.y + Z * d.z) / l < ahead || !open(w, at.x, at.y, at.z, m)) continue;
+      best = m; score = l;
+    }
+    const to = best ? { x: best.pos.x, y: best.pos.y + best.box.h * 0.6, z: best.pos.z } : null;
+    const L = to ? score : n ? 0 : 5;
+    for (let i = 0, c = particles.amount(Math.ceil(L * 3)); i < c; i++) { const t = i / c, X = to ? to.x - at.x : d.x * L, Y = to ? to.y - at.y : d.y * L, Z = to ? to.z - at.z : d.z * L; particles.add({ kind: P.DOT, x: at.x + X * t, y: at.y + Y * t + Math.sin(t * 3.14) * 0.15, z: at.z + Z * t, vx: 0, vy: 0, vz: 0, life: 0.2 + t * 0.06, size: 0.12, grow: -0.05, r: 1, g: 0.5, b: 0.32, a: 0.8, lit: LIT.SELF, inT: 0.01 + n * 0.05 + t * 0.05, outT: 0.12 }); }
+    if (!best || !to) return;
+    hit.add(best);
+    em.hurt(best, dmg, to.x - at.x, to.z - at.z, p ?? undefined);
+    at = to; ahead = -1; far = 7;
+  }
+}
+
 /** After a full blow with the weapon `id`, `d` being where it went. */
 export function abroadHit(id: number, em: EntityManager, w: World, e: Entity | null, from: { x: number; y: number; z: number }, d: { x: number; y: number; z: number }): void {
   if (id === GREAT_BRUSH && e) { e.slowT = Math.max(e.slowT, SLOW); stroke(from.x, from.y - 0.3, from.z, d); }
+  if (id === MATCH_STAFF && e) { em.setMobOnFire(e, 3); tongue(null, from.x, from.y - 0.3, from.z, d, 2.6, 16); }
+  if (id === SLINGSHOT && e) { const near = em.entities.filter((m) => m !== e && !m.dead && em.isMob(m) && !m.tamed && !m.pet && m.kind !== 'villager'); button(em, w, near, e.pos.x, e.pos.y + e.box.h * 0.6, e.pos.z, { x: 0, y: 0, z: 0 }, 6, 0, 4, null); }
   if (id !== IRON_FAN) return;
   gust(from.x, from.y - 0.3, from.z, d);
   for (const m of em.entities) {
@@ -68,7 +92,7 @@ export class HeldBlow {
   /** Each frame. True while the button belongs to the weapon and not to digging. */
   update(p: Player, em: EntityManager, w: World, down: boolean, block: { dist: number } | null, dt: number): boolean {
     if (p.onGround || p.onLadder || p.swimming || p.flying) this.aloft = false;
-    const id = p.heldId(), arm = id === GREAT_BRUSH || id === IRON_FAN || id === PAPER_KNIFE;
+    const id = p.heldId(), arm = isRiftArm(id);
     if (!arm || p.dead || p.rules || p.riding || (this.on && id !== this.with)) { this.on = false; this.t = 0; this.was = down; if (!down) this.cut = null; return false; }
     if (down && !this.was) {
       const d = p.aimDir(), hit = em.raycastMobs(p.pos.x, p.pos.y + p.eyeHeight(), p.pos.z, d.x, d.y, d.z, 4.5);
@@ -110,6 +134,18 @@ export class HeldBlow {
       for (const m of foes) { const l = Math.hypot(m.pos.x - x, m.pos.y - p.pos.y, m.pos.z - z); if (l > 3.6) continue; if (cut(m, dmg * 0.4, m.pos.x - x, m.pos.z - z)) m.vel.y = Math.max(m.vel.y, 7 + 2 * k); }
       // (once for every time you have stood on something)
       if (!p.flying && !this.aloft) { this.aloft = true; p.vel.y = 10 + 3 * k; p.onGround = false; p.softFall(); }
+    } else if (id === MATCH_STAFF) {
+      const l = 3.5 + 2 * k;
+      tongue(null, x, y, z, d, l, 44);
+      for (const m of line(l, 1.1)) if (cut(m, dmg * (0.8 + 0.4 * k), d.x, d.z)) em.setMobOnFire(m, 4);
+      // (small, you rise on its hot air)
+      if (p.size < 1 && !p.flying && !this.aloft) { this.aloft = true; p.vel.y = 7 + 2 * k; p.onGround = false; p.softFall(); }
+    } else if (id === SLINGSHOT) {
+      const h = Math.hypot(d.x, d.z) || 1;
+      if (p.size < 1 && !p.flying) { // (small, the shot is you)
+        if (!this.aloft) { const v = 11 + 5 * k; p.vel.x = d.x / h * v; p.vel.z = d.z / h * v; p.vel.y = Math.max(3.5, d.y * v); this.aloft = true; p.onGround = false; p.softFall(); }
+        for (const m of line(3, 0.8)) cut(m, dmg * (0.7 + 0.4 * k), d.x, d.z);
+      } else button(em, w, em.entities.filter((m) => !m.dead && em.isMob(m) && !m.tamed && !m.pet && m.kind !== 'villager' && m !== p.riding && Math.hypot(m.pos.x - x, m.pos.z - z) < 20), x, y, z, d, 14 + 4 * k, 1 + Math.round(2 * k), dmg * (0.9 + 0.5 * k), p);
     } else {
       const h = Math.hypot(d.x, d.z) || 1;
       for (const m of line(4 + 1.5 * k, 0.9)) cut(m, dmg * (1 + 0.5 * k) * (m.slowT > 0 ? 1.5 : 1), d.x, d.z);

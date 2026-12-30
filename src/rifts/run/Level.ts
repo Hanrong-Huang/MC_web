@@ -109,6 +109,10 @@ export abstract class Level {
   line(x: number, y: number, z: number, d: { x: number; y: number; z: number }, l: number): void { for (let t = 2; t < l; t += 3) this.daub(x + d.x * t, y + d.y * t, z + d.z * t); }
   /** A gust from here along `d`, `reach` blocks far: what flies turns round. */
   gust(_x: number, _y: number, _z: number, _d: { x: number; y: number; z: number }, _reach: number): void { /* nothing flies */ }
+  /** The player shot themselves off, small (the Slingshot). */
+  launched(): void { /* nothing more to it */ }
+  /** something hunts the player that isn't one of the creatures: no time for a talk */
+  get tense(): boolean { return false; }
   /** what the phone button shows (a class of its own in the level's css) */
   readonly glyph: string = 'flip';
   /** how fast time goes for the creatures (0 = they stand still) */

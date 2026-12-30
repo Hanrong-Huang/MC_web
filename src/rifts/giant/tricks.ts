@@ -9,6 +9,7 @@ import type { Actor } from '../run/Actors';
 import type { Run } from '../run/Run';
 import { shimmer } from '../city/foeLights';
 import { band, cogs, ring } from './foes';
+import { armOf } from '../folk/arms';
 import { wish } from './props';
 import type { Size } from './size';
 
@@ -28,6 +29,8 @@ export class Tricks {
   private low = 0;
   private w = { x: 0, z: 0 };
   private jump = false;
+  /** shot off by the Slingshot, seconds left: grow now and you hit like a cannonball */
+  shot = 0;
   /** a heavy landing: what lies there answers */
   onFall: ((x: number, y: number, z: number, far: number) => void) | null = null;
   /** who else flies when you grow under it (the cat), or falls over a toy running wild: true when it did */
@@ -35,7 +38,7 @@ export class Tricks {
   ram: ((x: number, z: number) => boolean) | null = null;
   constructor(private run: Run, private size: Size) {}
 
-  begin(): void { this.mount = null; this.from = null; this.low = 0; }
+  begin(): void { this.mount = null; this.from = null; this.low = 0; this.shot = 0; }
 
   /** free ground below the feet, up to `max` */
   private drop(max = 14): number {
@@ -49,6 +52,7 @@ export class Tricks {
     const run = this.run, p = run.player;
     if (this.mount) { const a = this.mount; this.mount = null; a.n.ride = 0; a.n.wild = 0; this.burst(a); p.vel.y = 9; p.softFall(); }
     const h = this.drop();
+    if (this.shot > 0 && h <= HIGH) { this.shot = 0; p.clearFall(); this.land(5); return; }
     if (!p.onGround && h > HIGH) { this.from = p.pos.y; p.vel.y = Math.min(p.vel.y, -9); p.softFall(); run.sfx('dive'); return; }
     let n = 0;
     for (const a of [...run.actors.list]) {
@@ -170,12 +174,13 @@ export class Tricks {
     run.shake(0.34, 0.16 + 0.14 * k); run.punch(0, 5 + 5 * k);
     for (const q of [r * 0.6, r]) ring(p.pos.x, p.pos.y, p.pos.z, q);
     p.vel.y = 5.5; p.clearFall();
+    armOf(p.heldId())?.slam?.(run, n);
     this.onFall?.(p.pos.x, p.pos.y, p.pos.z, far);
   }
 
   update(dt: number): void {
     const run = this.run, p = run.player;
-    this.low = this.size.small ? this.low + dt : 0;
+    this.low = this.size.small ? this.low + dt : 0; this.shot = Math.max(0, this.shot - dt);
     if (p.dead) { this.from = null; if (this.mount) this.off(false); return; }
     if (this.from !== null) {
       if (this.size.small || p.flying) this.from = null;
