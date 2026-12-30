@@ -18,7 +18,7 @@ import { RIFT } from '../rifts/ids';
 import { UNSEEN } from '../rifts/giant/blocks';
 import { hopMirrored, moveMirrored, type PlayerRules } from '../rifts/gravity';
 import { isRiftArm } from '../rifts/folk/items';
-import { abroadDamage, abroadHit } from '../rifts/folk/abroad';
+import { abroadDamage, abroadHit, HeldBlow } from '../rifts/folk/abroad';
 import { moveEntity, hasSupport, overlapsAny, wayOut, inWater, inLava, fluidPush, eyeInWater, boxIntersectsBlock, canHopUp, Vec3, type EntBox } from './Physics';
 import { waterFX } from './WaterFX';
 import {
@@ -253,6 +253,10 @@ export class Player {
   /** seconds since the last swing: attack strength recharges over attackCooldown() */
   private attackTimer = 10;
   private placeCooldown = 0;
+  /** a rift's weapon held to strike harder (rifts/folk/abroad.ts) */
+  readonly heldBlow = new HeldBlow();
+  /** ... and what that costs: the arm swings, the edge wears */
+  swung(): void { this.deps.renderer.triggerSwing(); this.deps.audio.play('whoosh'); this.attackTimer = 0; this.addExhaustion(0.15); this.damageHeldTool(); }
   private breakDelay = 0;
   private blockT = 0;
   private shieldKnockT = 0;
@@ -1060,7 +1064,7 @@ export class Player {
     // interaction
     if (!uiOpen && input.active) {
       this.updateTarget();
-      this.updateBreaking(dt);
+      if (this.heldBlow.update(this, this.deps.entities, this.deps.input.leftDown && this.deps.input.active, this.target, dt)) this.cancelBreaking(); else this.updateBreaking(dt);
       this.updateRightClick(dt);
       // releasing a drawn bow fires
       if (this.bowCharge > 0 && !(this.heldId() && def(this.heldId()).bow)) this.bowCharge = 0; // dropped mid-draw

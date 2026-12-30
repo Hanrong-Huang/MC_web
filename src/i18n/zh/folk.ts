@@ -7,9 +7,9 @@ const folk: Record<string, string> = {
 
   // the weapons
   'Great Brush': '大毫', 'Iron Fan': '铁骨扇', 'Paper Knife': '裁纸刀',
-  'a full blow leaves ink on them and slows them down': '蓄满力打中会染上墨，让对方变慢',
-  'a full blow blows them away, arrows too': '蓄满力会把对方扇飞，连箭也能扇回去',
-  'cuts deep into whatever is held or slowed': '对动不了或变慢的敌人伤害更高',
+  'its blows leave ink that slows; held and let go, one long stroke through everybody': '打中会染上墨，让对方变慢；按住再松手，一笔贯穿前面所有人',
+  'blows them away, arrows too; held and let go, it lifts you off the ground': '把对方扇飞，连箭也能扇回去；按住再松手，把你托上半空',
+  'cuts deep into whatever is held or slowed; held and let go, it carries you through them': '对动不了或变慢的敌人伤害更高；按住再松手，带你从他们中间穿过去',
 
   // 水墨山河: the ferryman
   'Halfstroke the Ferryman': '摆渡人半笔',
