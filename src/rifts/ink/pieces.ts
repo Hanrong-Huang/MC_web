@@ -79,7 +79,7 @@ export class Pieces {
   reset(part: number, burnt: (p: Piece) => boolean): void {
     for (const l of this.all) {
       const { p } = l;
-      l.burn = 0; l.late = false; l.out = 0;
+      l.burn = 0; l.out = 0;
       if (p.kind === 'ink') { if (!l.real) this.make(l, true); continue; }
       if (p.kind === 'paper') {
         const done = p.part < part || burnt(p);

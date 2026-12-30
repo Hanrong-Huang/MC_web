@@ -248,7 +248,7 @@ function bamboo(s: Sheet): void {
   s.spring(7, 1, 6.5); s.step(11, 15, 6, K.BAMBOO); s.peach(13, 6);
   clump(4, 0, 4.6, 1.1); clump(10, 0, 2.6, 1.4); clump(22, 0, 5, 1.2); grass(24, 0);
   // over the void on bent stalks
-  s.spring(29, 0, 5); s.step(35, 37, 3, K.BAMBOO); s.spring(41, 1, 6); s.step(46, 48, 5, K.BAMBOO); s.step(51, 53, 4, K.BAMBOO); s.spring(57, 2, 6); s.step(62, 64, 6, K.BAMBOO);
+  s.spring(29, 0, 5); s.step(33, 37, 3, K.BAMBOO); s.spring(41, 1, 6); s.step(44, 48, 5, K.BAMBOO); s.step(51, 53, 4, K.BAMBOO); s.spring(57, 2, 6); s.step(60, 64, 6, K.BAMBOO);
   s.group('crane', 33, 28, 66, 4, [['crane', 44, 10], ['crane', 54, 11, 1.5]]);
   clump(33, -11, 4, 1.7); clump(40, -11, 2, 1.9); clump(49, -9, 4.5, 1.7); clump(60, -10, 3, 1.9);
   s.next(68, 4);

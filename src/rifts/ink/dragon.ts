@@ -31,7 +31,7 @@ import { KINDS, splash } from './foes';
 import type { Live } from './pieces';
 import { COURT, uOf, WALK, wx } from './scroll';
 
-const AIM = 1.15, DIVE = 1.7, HOLD = 2.8, GULP = 1.35, GORGED = 3.1, INHALE = 1.15, BREATH = 2.9, COIL = 2.1, SWELL = 1.5;
+const AIM = 1.15, DIVE = 1.7, HOLD = 2.8, GULP = 1.35, GORGED = 3.1, INHALE = 1.5, BREATH = 2.9, COIL = 2.1, SWELL = 1.5;
 /** the opening after one of its great blows came to nothing: this much longer, and blows count more */
 const LONGER = 2, HARDER = 1.6;
 /** seconds of drinking that empty its breath, and that take a stroke out of its ring */
@@ -441,11 +441,11 @@ export class Dragon implements RiftBoss {
       case 'breath': { // all along the floor
         this.seek(b, this.low, y + 2 + Math.sin(this.time * 23) * 0.12, WALK, 6, 20, dt);
         jaw = 1; this.sipped -= dt;
-        const far = Math.min(46, this.t * 34), stone = this.lv.pieces.named('stele').filter((l) => l.real).map((l) => wx((l.p.u0 + l.p.u1) / 2)).sort((q, w) => (w - q) * this.hand)[0], drunk = this.sipped > 0;
+        const far = Math.min(46, this.t * 34), stone = this.lv.pieces.named('stele').filter((l) => l.real).map((l) => wx((l.p.u0 + l.p.u1) / 2)).filter((q) => (a[0] - q) * this.hand > 0).sort((q, w) => (w - q) * this.hand)[0], drunk = this.sipped > 0;
         let end = far; if (stone !== undefined) end = Math.min(end, (a[0] - stone) * this.hand - 0.8); if (drunk) end = Math.min(end, Math.max(0.5, (a[0] - p.pos.x) * this.hand - 0.6));
         if (particles.room(0.9)) for (let i = 0; i < 14; i++) { const T = 0.2 + Math.random() * 0.28, l = Math.max(1, end) * (0.55 + Math.random() * 0.45); particles.add({ kind: P.DOT, x: a[0] - this.hand * (1 + Math.random() * end * 0.6), y: y + 0.4 + Math.random() * 2.6, z: 8.4 + Math.random() * 1.6, vx: -this.hand * l / T * 0.8, vy: (Math.random() - 0.5) * 3, life: T, size: 0.9 + Math.random() * 0.7, grow: 0.6, r: 0.015, g: 0.017, b: 0.03, a: 0.9, lit: LIT.SELF, inT: 0.03, outT: 0.1 }); }
         if (drunk) for (let i = 0; i < 2; i++) particles.add({ kind: P.DOT, x: p.pos.x + this.hand * (1 + Math.random() * 1.6), y: p.pos.y + 0.4 + Math.random() * 1.8, z: 9.7, vx: -this.hand * 9, vy: 0, life: 0.14, size: 0.34, grow: -0.15, r: 0.1, g: 0.3, b: 0.42, a: 0.95, lit: LIT.SELF, inT: 0.01, outT: 0.04 });
-        if ((this.tick -= dt) <= 0) { this.tick = 0.6; this.at('sweep', -9, 0.6); run.shake(0.3, 0.08); if (!drunk && !run.player.dead && this.inJet()) run.strike(3, a[0], WALK, 7, undefined, 'breath'); }
+        if ((this.tick -= dt) <= 0) { this.tick = 0.6; this.at('sweep', -9, 0.6); run.shake(0.3, 0.08); if (!drunk && !run.player.dead && this.inJet()) run.strike(2, a[0], WALK, 4, undefined, 'breath'); }
         if (this.t > BREATH) { this.wait = 0.8; this.enter('swim'); }
         break;
       }
@@ -457,7 +457,7 @@ export class Dragon implements RiftBoss {
         jaw = 0.4 + 0.3 * k;
         if (this.t > 0.35) { const m0 = Math.max(0.6, r - 1.3), d = p.pos.x - this.low; if (Math.abs(d) > m0) { p.pos.x = this.low + Math.sign(d) * m0; p.vel.x = 0; } }
         if (this.state === 'coil') { if (k >= 1) { this.enter('squeeze'); this.tick = 0; this.at('impact'); } break; }
-        if ((this.tick -= dt) <= 0) { this.tick = 0.26; run.strike(3, this.low + (p.pos.x > this.low ? -1 : 1), WALK, 1, undefined, 'coil'); run.shake(0.2, 0.14); }
+        if ((this.tick -= dt) <= 0) { this.tick = 0.3; run.strike(2, this.low + (p.pos.x > this.low ? -1 : 1), WALK, 1, undefined, 'coil'); run.shake(0.2, 0.14); }
         if (this.t > 0.6) { this.shed(); this.enter('loose'); }
         break;
       }
