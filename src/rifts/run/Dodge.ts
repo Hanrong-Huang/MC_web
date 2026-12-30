@@ -37,7 +37,8 @@ export class Dodge {
 
   /** on the way */
   get on(): boolean { return this.age < TIME; }
-  get safe(): boolean { return this.kept > 0; }
+  /** (from the press on, also while the direction is still to come) */
+  get safe(): boolean { return this.kept > 0 || this.soon > 0; }
   /** 0 just gone .. 1 ready again */
   get ready(): number { return 1 - Math.max(0, this.rest) / (TIME + REST); }
   /** how fast time goes for everybody else */
