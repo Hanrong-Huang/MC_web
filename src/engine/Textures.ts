@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from './Noise';
 import { registerWorldTextures, WORLD_PACK } from './TexturesWorld';
+import { registerNetherTextures } from './nether/tiles';
 import { def, TINTED_TILES } from './Blocks';
 import { B, hasDef, SHAPED, FENCE_IDS, GATE_IDS, shapeBoxes, SLAB_KINDS, WOOL_COLORS, POTIONS, NEW_WOODS } from './Blocks';
 
@@ -4993,4 +4994,5 @@ const KIT = {
 };
 export type TexKit = typeof KIT;
 registerWorldTextures(KIT, TILE_PAINTERS, ITEM_PAINTERS);
+registerNetherTextures(KIT, TILE_PAINTERS, ITEM_PAINTERS);
 for (const [name, path, kind, tint] of WORLD_PACK) if (!PACK_MAP[name]) PACK_MAP[name] = { paths: [path], kind, ...(tint ? { tint } : {}) };

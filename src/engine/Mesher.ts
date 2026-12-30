@@ -14,6 +14,7 @@ import { B, def, hasDef, ID_LIMIT, OPAQUE_LUT, OCCLUDE_LUT, CROSS_BLOCKS, TINTED
 import { emitPlantModel, wideParts } from './MesherPlants';
 import { skyLight, beginLight, seedLight, floodLight, regionIdx, RX0, RX1, RW, SKYR, TORCHR, SOULR, TORCH_LEVEL } from './MesherLight';
 import { SECTIONS, sectionGraph } from './Sections';
+import { N } from './nether/ids';
 import type { Box } from './Blocks';
 import type { UVRect } from './Textures';
 
@@ -386,7 +387,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
       else {
         const col = (x & 15) | ((z & 15) << 4);
         const d = c.data;
-        for (let y = 0; y < padTop; y++) PAD[base + y] = d[col | (y << 8)];
+        for (let y = 0; y < padTop; y++) { const id = d[col | (y << 8)]; PAD[base + y] = id === N.TIDE || id === N.UPFLOW ? B.AIR : id; } // (drawn by nether/SeaMesh.ts)
       }
       PAD.fill(B.AIR, base + padTop, base + CY + 1);
     }

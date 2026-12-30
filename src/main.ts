@@ -2909,7 +2909,7 @@ export class Game {
     this.rifts?.look(this.renderer);
     // biome haze, particles, portal sheets + swirl + hum, compass (the old
     // flat portal fade and red tint are superseded by NetherController)
-    this.nether.update(dt, this.elapsed, this.state === 'playing' || this.state === 'container' || this.state === 'paused');
+    this.nether.update(dt, this.elapsed, this.state === 'playing' || this.state === 'container' || this.state === 'paused', paused);
     this.renderer.setBowCharge(Math.min(1, this.player.bowCharge / 0.9));
     this.renderer.setEating(this.player.eating);
     this.renderer.setBlocking(this.player.blocking && this.state === 'playing');

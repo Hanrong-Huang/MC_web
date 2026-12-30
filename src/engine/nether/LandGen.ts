@@ -1,0 +1,393 @@
+// The land of the tide: a cavern over a lava sea whose floor was made to be
+// walked on. The sea's own cells (N.TIDE) fill every hollow up to the high-water
+// line and are lava or air by the tide, so at low tide wide flats, old roads and
+// causeways lie open that high tide takes back. Five places by climate. Like
+// NetherGen.ts (which older worlds keep) all of it follows from seed and place,
+// chunk by chunk, so it runs in the workers.
+
+import { Chunk, CX, CY, CZ } from '../Chunk';
+import { B } from '../Blocks';
+import { Simplex2, Simplex3, hash2, hash3, mulberry32, smoothstep } from '../Noise';
+import { DRY_Y, HIGH_Y, LOW_Y, N, PLACES, type Place } from './ids';
+import type { NetherBiome } from '../NetherGen';
+import { growPlaces } from './grow';
+import { drawBuilt } from './built';
+
+/** the names the older systems (music, ambience, map) know these places by */
+const SLOT: readonly NetherBiome[] = ['wastes', 'crimson', 'warped', 'soul_valley', 'basalt'];
+export const GLASS = 0, HEARTH = 1, MOSS = 2, BONE = 3, UPFLOW = 4;
+/** where each sits by heat and wet */
+const PT_H = [0.02, 0.42, 0.02, -0.02, -0.42], PT_W = [0.02, 0, 0.44, -0.44, 0], PT_BIAS = [-0.055, 0, 0, 0, 0];
+const LAND = [44.5, 46.5, 43.5, 44, 44];     // the dry ground
+const ROLL = [2.6, 5, 0.5, 1.6, 1.5];        // how much it rolls
+const CEIL = [112, 108, 104, 110, 124];
+const CRAG = [0.5, 0.65, 0.3, 0.45, 0.95];   // ledges and overhangs above the tide
+const ISLES = [0.5, 0.2, 0.15, 0.25, 1];
+const LY = (CY >> 2) + 1;
+const PILLAR = 60;
+
+type Col = Float32Array;
+
+/** The clock tower's ground: a round floor bare at low tide, and a shelf over
+ *  the high-water line behind it. */
+export interface ClockSite {
+  /** middle of the tower's foot; `base` is the height you stand at there */
+  x: number; z: number; base: number; r: number;
+  /** the side the low road comes from (0 = -z, 1 = -x, 2 = +z, 3 = +x); the shelf is opposite */
+  dir: number;
+  /** where the lower door goes, and the middle of the high shelf */
+  door: { x: number; y: number; z: number };
+  ledge: { x: number; y: number; z: number };
+}
+const DX = [0, -1, 0, 1], DZ = [-1, 0, 1, 0];
+
+export class LandGen {
+  readonly seed: number;
+  private n: Record<'heat' | 'wet' | 'warp' | 'roll' | 'ceil' | 'sea' | 'road' | 'ridge' | 'patch' | 'pool', Simplex2>;
+  private jit: Simplex2;
+  private d1: Simplex3;
+  private d2: Simplex3;
+  private isleN: Simplex3;
+  private cols = new Map<number, Col>();
+  private ch = 0; private cw = 0;
+  private wts = new Float32Array(5);
+  readonly colPlace = new Uint8Array(CX * CZ);
+  /** the clock tower's ground, once the world's gates have been worked out */
+  site: ClockSite | null = null;
+  /** works them out (WorldGenerator sets it) */
+  settle: (() => void) | null = null;
+  private settling = false;
+
+  constructor(seed: number) {
+    const s = this.seed = seed | 0, k = (a: number): Simplex2 => new Simplex2(s ^ a);
+    this.n = { heat: k(0x7e01), wet: k(0x7e02), warp: k(0x7e03), roll: k(0x7e05), ceil: k(0x7e06), sea: k(0x7e07), road: k(0x7e08), ridge: k(0x7e09), patch: k(0x7e0a), pool: k(0x7e0b) };
+    this.jit = k(0x7e04);
+    this.d1 = new Simplex3(s ^ 0x7e11); this.d2 = new Simplex3(s ^ 0x7e12); this.isleN = new Simplex3(s ^ 0x7e13);
+  }
+
+  // --- places -------------------------------------------------------------------
+
+  private climate(x: number, z: number): void {
+    const n = this.n, wx = x + n.warp.noise(x * 0.011, z * 0.011) * 24, wz = z + n.warp.noise(x * 0.011 + 71.3, z * 0.011 - 13.7) * 24;
+    this.ch = n.heat.noise(wx * 0.0046, wz * 0.0046) * 0.88 + n.heat.noise(wx * 0.019 + 40, wz * 0.019) * 0.12;
+    this.cw = n.wet.noise(wx * 0.0046, wz * 0.0046) * 0.88 + n.wet.noise(wx * 0.019, wz * 0.019 + 40) * 0.12;
+  }
+
+  /** Which place a column belongs to, 0..4. */
+  indexAt(x: number, z: number): number {
+    this.climate(x, z);
+    const j = this.jit.noise(x * 0.19, z * 0.19) * 0.025, h = this.ch + j, w = this.cw - j;
+    let best = 0, bd = 1e9;
+    for (let b = 0; b < 5; b++) {
+      const d = (h - PT_H[b]) * (h - PT_H[b]) + (w - PT_W[b]) * (w - PT_W[b]) + PT_BIAS[b];
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best;
+  }
+  placeAt(wx: number, wz: number): Place { return PLACES[this.indexAt(Math.floor(wx), Math.floor(wz))]; }
+  /** The same place under the name the older systems know it by. */
+  biomeAt(wx: number, wz: number): NetherBiome { return SLOT[this.indexAt(Math.floor(wx), Math.floor(wz))]; }
+  label(wx: number, wz: number): string { return LABELS[this.indexAt(Math.floor(wx), Math.floor(wz))]; }
+
+  private weights(x: number, z: number): Float32Array {
+    this.climate(x, z);
+    const w = this.wts;
+    let dmin = 1e9, sum = 0;
+    for (let b = 0; b < 5; b++) { const d = (this.ch - PT_H[b]) ** 2 + (this.cw - PT_W[b]) ** 2 + PT_BIAS[b]; w[b] = d; if (d < dmin) dmin = d; }
+    for (let b = 0; b < 5; b++) { w[b] = Math.exp(-(w[b] - dmin) / 0.014); sum += w[b]; }
+    for (let b = 0; b < 5; b++) w[b] /= sum;
+    return w;
+  }
+
+  // --- the ground ---------------------------------------------------------------
+
+  /** How far from the sea: under -0.28 deep lava, up to 0.12 the flats, over 0.2 dry land. */
+  private inland(x: number, z: number): number {
+    const n = this.n.sea;
+    return n.noise(x * 0.0044, z * 0.0044) * 0.74 + n.noise(x * 0.0135 + 60, z * 0.0135 - 20) * 0.26 + 0.05;
+  }
+
+  /** Height of the ground before crags, shaped for the tide. */
+  private ground(x: number, z: number, w: Float32Array): number {
+    const n = this.n, T = this.inland(x, z);
+    let land = 0, roll = 0;
+    for (let b = 0; b < 5; b++) { land += w[b] * LAND[b]; roll += w[b] * ROLL[b]; }
+    const r = n.roll.noise(x * 0.016, z * 0.016) * 0.7 + n.roll.noise(x * 0.05 + 31, z * 0.05 - 17) * 0.3;
+    // out to sea, across the flats, up the shore
+    let f = 16 + 15.5 * smoothstep(-0.46, -0.26, T);
+    f += (3 + r * 1.6) * smoothstep(-0.26, 0.1, T);
+    f += (land - 34.5 + r * roll - r * 1.6) * smoothstep(0.1, 0.2, T);
+    // the cliffs: a second step, straight up
+    if (w[UPFLOW] > 0.02) f += w[UPFLOW] * (24 + 6 * r) * smoothstep(0.27, 0.33, T + r * 0.05);
+    // causeways over the deep, bare at low tide only
+    const c = Math.abs(n.road.noise(x * 0.0068, z * 0.0068) + 0.12 * n.road.noise(x * 0.03 + 9, z * 0.03));
+    if (c < 0.1) f = Math.max(f, 16 + 16.6 * smoothstep(0.1, 0.045, c));
+    // and spines of rock that stay dry
+    const s = Math.abs(n.ridge.noise(x * 0.0056 + 7, z * 0.0056) + 0.1 * n.ridge.noise(x * 0.034, z * 0.034 + 5));
+    if (s < 0.075) f = Math.max(f, 16 + 28.2 * smoothstep(0.075, 0.03, s));
+    return f;
+  }
+
+  /** On the old road that runs along the causeways? */
+  onRoad(x: number, z: number): boolean {
+    const n = this.n.road;
+    return Math.abs(n.noise(x * 0.0068, z * 0.0068) + 0.12 * n.noise(x * 0.03 + 9, z * 0.03)) < 0.013;
+  }
+
+  private buildCol(x: number, z: number): Col {
+    const w = this.weights(x, z);
+    let floor = this.ground(x, z, w), ceil = 0, crag = 0, isles = 0;
+    for (let b = 0; b < 5; b++) { ceil += w[b] * CEIL[b]; crag += w[b] * CRAG[b]; isles += w[b] * ISLES[b]; }
+    ceil += 9 * this.n.ceil.noise(x * 0.014, z * 0.014);
+    // the clock tower's ground
+    let calm = 1;
+    const st = this.site;
+    if (st) {
+      const ax = x - st.x, az = z - st.z, d = Math.hypot(ax, az);
+      if (d < 74) {
+        const out = ax * DX[st.dir] + az * DZ[st.dir], off = Math.abs(ax * DZ[st.dir] - az * DX[st.dir]);
+        const mix = (h: number, k: number): void => { floor += (h - floor) * k; calm = Math.min(calm, 1 - k); };
+        // the road down to it, the shelf and the way along it, then the round floor itself
+        if (out > 0) mix(32.4, (1 - smoothstep(3.5, 8, off)) * (1 - smoothstep(50, 74, out)) * (floor > 32.4 && floor < 36 ? 0 : 1));
+        if (out < -9) mix(DRY_Y + 2.4, (1 - smoothstep(12, 18, off)) * (1 - smoothstep(28, 46, -out)) * smoothstep(9, 13, -out) * (floor > DRY_Y + 2.4 && floor < DRY_Y + 8 && -out > 26 ? 0 : 1));
+        if (out > -13) mix(st.base - 0.6, 1 - smoothstep(st.r + 1, st.r + 5, d));
+        ceil = Math.max(ceil, 104);
+        if (d < 40) isles = 0;
+      }
+    }
+    const isleY = 80 + 12 * this.n.ceil.noise(x * 0.006 + 90, z * 0.006 - 40);
+    const [pd, pr] = this.pillar(x, z);
+    const mid = (floor + ceil) * 0.5, half = Math.max(8, (ceil - floor) * 0.5), out = new Float32Array(LY);
+    for (let j = 0; j < LY; j++) {
+      const y = j * 4;
+      let d = Math.max((floor - y) / 6, (y - ceil) / 9);
+      // rough above the tide, smooth where it runs: the flats are for walking
+      const k = crag * calm * (0.22 + 0.78 * smoothstep(HIGH_Y - 1, HIGH_Y + 13, y));
+      if (d > -k - 0.1 && d < k + 0.1) d += (this.d1.noise(x * 0.017, y * 0.03, z * 0.017) * 0.7 + this.d2.noise(x * 0.05, y * 0.075, z * 0.05) * 0.3) * k;
+      if (isles > 0 && y > isleY - 16 && y < isleY + 10) {
+        const t = (y - isleY) / (y < isleY ? 9 : 4.5);
+        d = Math.max(d, ((this.isleN.noise(x * 0.021, y * 0.04, z * 0.021) - 0.42) * 5 - t * t) * isles);
+      }
+      if (pr > 0 && pd < pr * 2 + 6) { const q = (y - mid) / half; d = Math.max(d, (pr * (0.6 + 0.55 * q * q) - pd) / 3); }
+      if (y < 5) d = Math.max(d, (5 - y) * 0.6);
+      if (y > CY - 7) d = Math.max(d, (y - (CY - 7)) * 0.6);
+      out[j] = d;
+    }
+    return out;
+  }
+
+  /** The nearest great pillar: distance and radius (0 = none). */
+  private pillar(x: number, z: number): [number, number] {
+    const gx = Math.floor(x / PILLAR), gz = Math.floor(z / PILLAR);
+    let bd = 1e9, br = 0;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const cx = gx + dx, cz = gz + dz;
+      if (hash2(this.seed ^ 0x7911, cx, cz) > 0.28) continue;
+      const px = cx * PILLAR + 8 + hash2(this.seed ^ 0x7912, cx, cz) * (PILLAR - 16), pz = cz * PILLAR + 8 + hash2(this.seed ^ 0x7913, cx, cz) * (PILLAR - 16);
+      if (this.site && Math.hypot(px - this.site.x, pz - this.site.z) < 40) continue;
+      const r = 2.8 + hash2(this.seed ^ 0x7914, cx, cz) * 3.2, d = Math.hypot(x - px, z - pz);
+      if (d - r < bd - br) { bd = d; br = r; }
+    }
+    return [bd, br];
+  }
+
+  private col(ix: number, iz: number): Col {
+    if (!this.site && this.settle && !this.settling) { this.settling = true; try { this.settle(); } finally { this.settling = false; } }
+    const key = ix * 4194304 + iz;
+    let c = this.cols.get(key);
+    if (!c) {
+      if (this.cols.size > 8000) this.cols.clear();
+      this.cols.set(key, c = this.buildCol(ix * 4, iz * 4));
+    }
+    return c;
+  }
+
+  /** Rock (>0) or open, before anything was put on it. */
+  densityAt(wx: number, y: number, wz: number): number {
+    if (y <= 0 || y >= CY - 1) return 1;
+    const ix = wx >> 2, iz = wz >> 2;
+    return tri(this.col(ix, iz), this.col(ix + 1, iz), this.col(ix, iz + 1), this.col(ix + 1, iz + 1), (wx & 3) * 0.25, (wz & 3) * 0.25, y);
+  }
+
+  /** The first place to stand above the high-water line, or -1. */
+  floorAt(wx: number, wz: number, maxY = 104): number { return this.standAt(wx, wz, DRY_Y, maxY); }
+
+  /** The lowest open cell on solid ground from `lo` up, or -1. */
+  standAt(wx: number, wz: number, lo = 2, maxY = 104): number {
+    let below = this.densityAt(wx, lo - 1, wz) > 0;
+    for (let y = lo; y < maxY; y++) {
+      const solid = this.densityAt(wx, y, wz) > 0;
+      if (below && !solid) return y;
+      below = solid;
+    }
+    return -1;
+  }
+
+  // --- the clock tower ------------------------------------------------------------
+
+  /** Pick the clock tower's ground for a world whose portals come out near
+   *  (ox, oz), and shape the land round it. */
+  chooseSite(ox: number, oz: number): ClockSite {
+    if (this.site) return this.site;
+    const turn = hash2(this.seed ^ 0x51c4, 3, 4) * Math.PI * 2;
+    let best = -1e9, bx = ox + 270, bz = oz;
+    for (let k = 0; k < 220; k++) {
+      const r = 225 + 145 * ((k * 0.618034) % 1), a = turn + k * 2.399963, x = Math.round(ox + Math.cos(a) * r), z = Math.round(oz + Math.sin(a) * r);
+      const ux = (ox - x) / r, uz = (oz - z) / r, T = this.inland(x, z);
+      // flats underfoot and on the way back, dry land behind it, the deep close by
+      let s = -Math.abs(T + 0.08) * 6 - Math.abs(r - 290) / 90;
+      s += Math.min(this.inland(x - ux * 38, z - uz * 38), 0.25) * 8;
+      for (const q of [25, 55, 90]) { const v = this.inland(x + ux * q, z + uz * q); if (v < -0.28) s -= 1.6; }
+      if (this.indexAt(x, z) === UPFLOW) s -= 2;
+      if (s > best) { best = s; bx = x; bz = z; }
+    }
+    const dx = ox - bx, dz = oz - bz, dir = Math.abs(dx) > Math.abs(dz) ? (dx < 0 ? 1 : 3) : dz < 0 ? 0 : 2, base = 31, r = 13;
+    this.site = {
+      x: bx, z: bz, base, r, dir,
+      door: { x: bx + DX[dir] * 9, y: base, z: bz + DZ[dir] * 9 },
+      ledge: { x: bx - DX[dir] * 22, y: DRY_Y + 3, z: bz - DZ[dir] * 22 },
+    };
+    this.cols.clear();
+    return this.site;
+  }
+  /** Is this column part of that ground? Nothing grows or is built there. */
+  nearClock(x: number, z: number, pad = 0): boolean {
+    const s = this.site;
+    return !!s && Math.hypot(x - s.x + DX[s.dir] * 6, z - s.z + DZ[s.dir] * 6) < 32 + pad;
+  }
+
+  // --- generation -----------------------------------------------------------------
+
+  generate(chunk: Chunk): void {
+    const bx = chunk.cx * CX, bz = chunk.cz * CZ;
+    this.col(bx >> 2, bz >> 2); // (settles the clock's ground first)
+    this.fill(chunk, bx, bz);
+    const rand = mulberry32((hash2(this.seed ^ 0x7e20, chunk.cx, chunk.cz) * 4294967296) | 0);
+    this.ores(chunk, rand);
+    const floors: number[] = [], ceils: number[] = [];
+    this.surface(chunk, bx, bz, floors, ceils);
+    growPlaces(this, chunk, floors, ceils, rand);
+    drawBuilt(this, chunk);
+  }
+
+  private fill(chunk: Chunk, bx: number, bz: number): void {
+    const ix0 = bx >> 2, iz0 = bz >> 2, L: Col[] = [], data = chunk.data;
+    for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) L.push(this.col(ix0 + i, iz0 + j));
+    for (let z = 0; z < CZ; z++) for (let x = 0; x < CX; x++) {
+      const wx = bx + x, wz = bz + z, i = x | (z << 4);
+      this.colPlace[i] = this.indexAt(wx, wz);
+      const k = (z >> 2) * 5 + (x >> 2), a = L[k], b = L[k + 1], c = L[k + 5], d = L[k + 6], fx = (x & 3) * 0.25, fz = (z & 3) * 0.25;
+      let lo = bil(a[0], b[0], c[0], d[0], fx, fz);
+      for (let j = 0; j < LY - 1; j++) {
+        const hi = bil(a[j + 1], b[j + 1], c[j + 1], d[j + 1], fx, fz), y0 = j * 4;
+        for (let q = 0; q < 4; q++) {
+          const y = y0 + q;
+          data[i | (y << 8)] = lo + (hi - lo) * q * 0.25 > 0 ? N.CINDERSTONE : y <= HIGH_Y ? N.TIDE : B.AIR;
+        }
+        lo = hi;
+      }
+      data[i] = data[i | ((CY - 1) << 8)] = B.BEDROCK;
+      for (let q = 1; q <= 4; q++) {
+        if (hash3(this.seed ^ 0xbed1, wx, q, wz) < 0.85 - q * 0.2) data[i | (q << 8)] = B.BEDROCK;
+        if (hash3(this.seed ^ 0xbed2, wx, CY - 1 - q, wz) < 0.85 - q * 0.2) data[i | ((CY - 1 - q) << 8)] = B.BEDROCK;
+      }
+    }
+  }
+
+  private ores(chunk: Chunk, rand: () => number): void {
+    const d = chunk.data;
+    const vein = (id: number, count: number, size: number, y0: number, y1: number): void => {
+      for (let i = 0; i < count; i++) {
+        let x = (rand() * 16) | 0, y = y0 + ((rand() * (y1 - y0)) | 0), z = (rand() * 16) | 0;
+        for (let s = 0; s < size; s++) {
+          if (x >= 0 && x < CX && z >= 0 && z < CZ && y > 0 && y < CY - 1 && d[x | (z << 4) | (y << 8)] === N.CINDERSTONE) d[x | (z << 4) | (y << 8)] = id;
+          const r = rand();
+          if (r < 0.34) x += r < 0.17 ? 1 : -1; else if (r < 0.67) z += r < 0.5 ? 1 : -1; else y += r < 0.85 ? 1 : -1;
+        }
+      }
+    };
+    vein(N.CINDER_QUARTZ, 14, 7, 10, 130);
+    vein(N.CINDER_GOLD, 9, 5, 10, 120);
+    vein(B.GRAVEL, 2, 12, 5, 45);
+    vein(B.BLACKSTONE, 3, 10, 5, 60);
+    // ancient debris: deep, rare and never in sight
+    for (const [y0, y1, n] of [[8, 22, 1 + ((rand() * 3) | 0)], [8, 100, rand() < 0.4 ? 1 : 0]]) {
+      let x = 1 + ((rand() * 14) | 0), z = 1 + ((rand() * 14) | 0);
+      const y = y0 + ((rand() * (y1 - y0)) | 0);
+      for (let s = 0; s < n; s++) {
+        const i = x | (z << 4) | (y << 8), open = (v: number): boolean => v === B.AIR || v === N.TIDE;
+        if (x > 0 && x < 15 && z > 0 && z < 15 && d[i] === N.CINDERSTONE && ![1, -1, 16, -16, 256, -256].some((o) => open(d[i + o]))) d[i] = B.ANCIENT_DEBRIS;
+        if (rand() < 0.5) x += rand() < 0.5 ? 1 : -1; else z += rand() < 0.5 ? 1 : -1;
+      }
+    }
+  }
+
+  /** Skin every face for its place; collect floors (packed) and ceilings. */
+  private surface(chunk: Chunk, bx: number, bz: number, floors: number[], ceils: number[]): void {
+    const d = chunk.data;
+    for (let z = 0; z < CZ; z++) for (let x = 0; x < CX; x++) {
+      const i = x | (z << 4), wx = bx + x, wz = bz + z, b = this.colPlace[i];
+      const patch = this.n.patch.noise(wx * 0.06, wz * 0.06), road = this.onRoad(wx, wz);
+      let run = 0, open = 0, inSolid = true;
+      for (let y = CY - 2; y >= 1; y--) {
+        const id = d[i | (y << 8)];
+        if (id === B.AIR || id === N.TIDE) {
+          if (inSolid && id === B.AIR && y < CY - 7 && d[i | ((y + 1) << 8)] !== B.BEDROCK) {
+            ceils.push(i | ((y + 1) << 8));
+            if (b === UPFLOW) for (let k = 0; k < 3; k++) if (d[i | ((y + 1 + k) << 8)] === N.CINDERSTONE) d[i | ((y + 1 + k) << 8)] = N.COLUMN_ROCK;
+          }
+          inSolid = false; open = id === B.AIR || y > LOW_Y ? 1 : 2; run = 0;
+          continue;
+        }
+        if (id === B.BEDROCK) { inSolid = true; open = 0; run = 99; continue; }
+        if (!inSolid) { inSolid = true; run = 0; } else run++;
+        if (open === 0 || run > 4) continue;
+        if (run === 0 && open === 1) floors.push(i | (y << 8));
+        if (id !== N.CINDERSTONE && (run !== 0 || id === B.ANCIENT_DEBRIS)) continue;
+        const m = this.skin(b, run, open, y, patch, road, wx, wz);
+        if (m) d[i | (y << 8)] = m;
+      }
+    }
+  }
+
+  private skin(b: number, run: number, open: number, y: number, patch: number, road: boolean, wx: number, wz: number): number {
+    const h = hash3(this.seed ^ 0x7f1, wx, y, wz);
+    if (open === 2) return run === 0 ? (h < 0.35 ? B.MAGMA : B.BASALT) : 0;
+    if (y === HIGH_Y && run === 0) return h < 0.9 ? N.SHORE_STONE : N.CINDERSTONE;
+    if (y <= HIGH_Y) {
+      // the flats: black gravel, glass sand, the old road, and the ore the tide leaves
+      if (run > 1) return 0;
+      if (run === 0) {
+        if (road && h < 0.72) return N.FORGE_BRICK;
+        if (y > LOW_Y + 1 && y < HIGH_Y - 3 && h < 0.3 && this.n.pool.noise(wx * 0.11 + 50, wz * 0.11) > 0.62) return N.TIDE_GLASS_ORE;
+        if (y <= LOW_Y + 1) return h < 0.5 ? B.MAGMA : B.BASALT;
+      }
+      return patch > 0.3 ? N.GLASS_SAND : patch < -0.35 ? B.GRAVEL : patch < -0.1 ? B.BASALT : 0;
+    }
+    switch (b) {
+      case GLASS: return run <= 2 ? N.GLASS_SAND : 0;
+      case HEARTH: return run === 0 ? N.HEARTH_SOIL : 0;
+      case MOSS: return run === 0 ? (patch + (h - 0.5) * 0.4 < -0.5 ? B.BASALT : N.GLOWMOSS) : 0;
+      case BONE: return run <= 2 ? N.ASH_SOIL : 0;
+      default: return N.COLUMN_ROCK;
+    }
+  }
+
+  /** Is this cell rock on all four sides, so that lava put into it stays? */
+  held(wx: number, y: number, wz: number): boolean {
+    return this.densityAt(wx + 1, y, wz) > 0 && this.densityAt(wx - 1, y, wz) > 0 && this.densityAt(wx, y, wz + 1) > 0 && this.densityAt(wx, y, wz - 1) > 0;
+  }
+  poolNoise(x: number, z: number): number { return this.n.pool.noise(x * 0.034, z * 0.034) + this.n.pool.noise(x * 0.12, z * 0.12) * 0.18; }
+  patchNoise(x: number, z: number): number { return this.n.patch.noise(x, z); }
+}
+
+const LABELS = ['glass_waste', 'hearthwood', 'glowmoss_sea', 'bone_valley', 'upflow_cliffs'];
+
+function tri(a: Col, b: Col, c: Col, d: Col, fx: number, fz: number, y: number): number {
+  const iy = y >> 2, fy = (y & 3) * 0.25, lo = bil(a[iy], b[iy], c[iy], d[iy], fx, fz), hi = bil(a[iy + 1], b[iy + 1], c[iy + 1], d[iy + 1], fx, fz);
+  return lo + (hi - lo) * fy;
+}
+function bil(a: number, b: number, c: number, d: number, fx: number, fz: number): number {
+  const ab = a + (b - a) * fx, cd = c + (d - c) * fx;
+  return ab + (cd - ab) * fz;
+}
