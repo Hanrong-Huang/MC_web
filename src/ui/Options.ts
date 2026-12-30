@@ -245,7 +245,7 @@ export class OptionsScreen {
     el('div', 'opt-section', bar, 'Key Binds');
     const reset = key(bar, 'Reset Keys', () => { stopCapture(); resetBindings(); paint(); }, audio);
     void reset;
-    key(bar, 'Done', () => this.show('controls'), audio, 'go');
+    key(bar, 'Back', () => this.show('controls'), audio);
     const hint = el('div', 'opt-hint', this.body);
     const grid = el('div', 'kb-grid', this.body);
     const idle = 'Click a key, then press the new one. Esc cancels, Backspace unbinds.';

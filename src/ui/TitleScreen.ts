@@ -329,7 +329,7 @@ export class TitleScreen {
     // then the server the site was built with (VITE_MP_SERVER on GitHub Pages)
     const linkServer = new URLSearchParams(location.search).get('server') ?? '';
     const builtIn = import.meta.env.VITE_MP_SERVER ?? '';
-    addrInput.placeholder = builtIn ? 'Blank: the shared online world' : 'Blank: the server this page came from';
+    addrInput.placeholder = builtIn ? 'Blank: the shared online world' : 'Blank: this page’s server';
     if (builtIn) addrInput.title = `Blank joins ${builtIn}`;
     addrInput.value = linkServer || prefs.address || '';
     const status = el('div', 'mp-status', form);

@@ -1366,8 +1366,14 @@ class Game {
       c.width = 128; c.height = 72;
       const ar = src.width / src.height, tr = 128 / 72;
       const sw = ar > tr ? src.height * tr : src.width, sh = ar > tr ? src.height : src.width / tr;
-      c.getContext('2d')!.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, 128, 72);
-      return c.toDataURL('image/jpeg', 0.72);
+      const cx = c.getContext('2d')!;
+      cx.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, 128, 72);
+      // some browsers hand back an empty frame while the page is being closed:
+      // keep the last good picture then
+      const px = cx.getImageData(0, 0, 128, 72).data;
+      let lit = false;
+      for (let i = 0; i < px.length && !lit; i += 52) lit = px[i] + px[i + 1] + px[i + 2] > 0;
+      return lit ? c.toDataURL('image/jpeg', 0.72) : null;
     });
     if (thumb) recordWorldMeta(this.slot, { thumb });
     recordWorldMeta(this.slot, {

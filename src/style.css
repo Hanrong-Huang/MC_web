@@ -746,8 +746,9 @@ html.touch-ui #container-screen:not(.compact) { --slot: min(46px, calc((100vw - 
 html.touch-ui #container-screen:not(.compact) .palette-panel { height: min(520px, calc((100vh - 16px) / var(--gui))); }
 @media (max-width: 760px) {
   .ctr-wrap { flex-wrap: wrap; }
-  #container-screen:not(.compact) .side-panel { width: calc(9 * var(--slot) + 32px); height: 230px; order: 2; }
+  #container-screen:not(.compact) .side-panel { width: calc(9 * var(--slot) + 32px); height: min(330px, 40vh); order: 2; }
   #container-screen:not(.compact) .palette-panel { height: 300px; order: 0; }
+  #container-screen:not(.compact) .recipe-detail { height: 92px; }
 }
 
 /* ---------- touch controls ---------- */
@@ -857,7 +858,7 @@ html.touch-ui .hotbar-more:active { border-image-source: var(--f-touch-dn); }
 @media (orientation: portrait) and (max-width: 820px) {
   #touch-controls:not(.rotate-ok) .touch-rotate { display: flex; position: absolute; inset: 0; z-index: 5; pointer-events: auto; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: rgba(20,15,12,0.9); text-align: center; padding: 24px; font-size: 15px; }
 }
-.touch-rotate-icon { width: 46px; height: 76px; border: 4px solid var(--cream); animation: rotphone 1.8s ease-in-out infinite; }
+.touch-rotate-icon { width: 46px; height: 76px; border: 4px solid var(--cream); border-width: 8px 4px 12px; box-shadow: 0 0 0 2px var(--ink, #140f0c), inset 0 0 0 40px rgba(130,190,90,0.55); animation: rotphone 1.8s ease-in-out infinite; }
 @keyframes rotphone { 0%, 30% { transform: none; } 60%, 100% { transform: rotate(-90deg); } }
 
 /* first-time guide */
@@ -1021,8 +1022,9 @@ html.touch-ui #app.has-minimap .world-info { top: calc(8px + var(--st)); right: 
   .card-form { grid-template-columns: minmax(0, 1fr); }
   .world-row { flex-wrap: wrap; } .wbtns { width: 100%; justify-content: flex-end; }
   .opt-main { flex-direction: column; } .opt-tabs { width: 100%; flex-direction: row; } .opt-tab { flex: 1; justify-content: center; min-width: 0; } .opt-tab span { display: none; }
-  .opt-row.wide { flex-direction: column; align-items: stretch; gap: 2px; } .opt-row.wide .opt-ctl { max-width: none; flex: none; }
-  .pause-grid { grid-template-columns: 1fr 1fr; } .pause-foot { grid-template-columns: 1fr; }
+  .opt-row.wide { flex-direction: column; align-items: stretch; gap: 2px; } .opt-row.wide .opt-ctl { max-width: none; flex: none; } .opt-row.wide .opt-text { flex: none; }
+  .menu-inner:not(.no-worlds) .menu-splash { display: none; }
+  .pause-grid { grid-template-columns: 1fr 1fr; } .pause-grid .mc-btn { gap: 5px; padding-left: 2px; padding-right: 2px; } .pause-foot { grid-template-columns: 1fr; }
   .death-col { flex-direction: column; }
 }
 

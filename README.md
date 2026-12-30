@@ -28,6 +28,7 @@ Your worlds are saved in your browser automatically (every 60 s, and when you ch
 | **E** | Inventory and crafting |
 | **1–9** / scroll | Choose hotbar slot |
 | **Q** / **Ctrl+Q** | Drop one item / the whole stack |
+| In the inventory | Click to pick up or put down, right-click for half or one. Drag a stack to another slot, or drag a held stack over several slots to share it out (one each with the right button). Shift-click to quick-move |
 | **T** | Chat |
 | **Tab** (hold) | Player list |
 | **F** | Fly (Creative) |
@@ -36,7 +37,7 @@ Your worlds are saved in your browser automatically (every 60 s, and when you ch
 | **F3** | Debug info |
 | **Esc** | Pause, options and save |
 
-Every key above except the hotbar, Esc and F1–F3 can be rebound in **Options → Key Binds**. There is also **Sneak: Hold / Toggle**, and an optional Sprint key (unbound by default). Ctrl is deliberately not used for movement, because the browser closes the tab on Ctrl+W.
+Every key above except the hotbar, Esc and F1–F3 can be rebound in **Options → Controls → Key Binds**. There is also **Sneak: Hold / Toggle**, and an optional Sprint key (unbound by default). Ctrl is deliberately not used for movement, because the browser closes the tab on Ctrl+W.
 
 ### Phones and tablets
 
@@ -44,37 +45,39 @@ The touch layout follows Minecraft Bedrock on a phone. Play in landscape. The ga
 
 | Touch | Action |
 |---|---|
-| **Left stick** | Walk (a light push walks slowly). Push to the rim to sprint |
+| **Left stick** | Walk (a light push walks slowly). Push to the rim to sprint. Push on up to the lock and let go to keep running |
 | **Drag** anywhere else | Look around |
 | **Tap** | Place a block, use an item, open doors and chests, or hit the mob you tapped |
 | **Hold** | Break the block under your finger, keep attacking, eat, draw a bow, raise a shield |
 | **Jump** | Jump, swim up, fly up. Double-tap to fly (Creative) |
 | **Sneak** | Toggle sneaking. While flying or swimming it means *down*; while riding it dismounts |
-| **Mob button** (Feed / Ride / Trade / Tame…) | Appears when a mob is in the middle of the screen |
-| **Hotbar** | Tap or slide to choose. Hold a slot and let go to throw: once it has filled white, one item; once it has turned red, the whole stack. Sliding never drops. **…** opens the inventory |
+| **Action button** (Feed / Ride / Trade / Tame…) | Appears when a mob is in the middle of the screen |
+| **Swap button** | Goes back to the item you held before |
+| **Hotbar** | Tap or slide to choose. Hold a slot and let go to throw: once it has filled white, one item; once it has turned red, the whole stack. Sliding never drops. The **bag** opens the inventory |
 | **Top left** | Pause, chat, flight, **pick block** (press it, then tap a block; with crosshair aim it picks at once), fullscreen |
 | **Pause menu** | Options, controls, advancements, **screenshot** (opens the share sheet so you can save it to your photos), **hide HUD** (the eye button brings it back) |
-| In the inventory | Tap to pick up or put down. Hold to split. Double-tap to quick-move. Hold a crafting result to craft as many as you can. Tap outside the panels to throw the stack you are holding |
+| In the inventory | Tap to pick up or put down. Drag to carry a stack, or to share out the one you are holding. Hold to split. Double-tap to quick-move. Hold a crafting result to craft as many as you can. Tap outside the panels to throw the stack you are holding |
 
-**Options → Touch Controls** lets you switch to the classic **D-pad**, have taps act at the **crosshair** (Bedrock's split controls), and change button size and opacity, look speed, auto-jump, fullscreen and the coordinates display. On a laptop with a touch screen, the game switches to whichever you used last, finger or mouse.
+**Options → Touch** has a **layout editor**: drag every button where your thumbs are, resize it, or reset it. The same page has left-handed mode, the classic **D-pad**, separate **attack and use buttons**, taps at the **crosshair** (Bedrock's split controls), button size and opacity, look speed, smoothing and flick boost, **gyro aiming** (off until you turn it on), run lock, auto-jump, vibration and fullscreen. A short guide shows the basics the first time you play; you can show it again from there. On a laptop with a touch screen, the game switches to whichever you used last, finger or mouse.
 
 #### 手机 / 平板操作（中文）
 
 触屏布局参照手机版 Minecraft（基岩版）。请横屏游玩。手指第一次抬起时自动全屏（安卓上同时锁定横屏）；退出全屏后，左上角的 **⛶** 按钮可以重新进入。**iPhone：** Safari 不允许网页全屏，所以 **⛶** 按钮会弹出说明。推荐：**分享 → 添加到主屏幕**，之后从主屏幕图标启动，完全没有浏览器栏（主屏幕应用的存档与 Safari 分开，可用 **Export / Import World** 转移世界）。快速：点地址栏左边的页面菜单 → **隐藏工具栏**。手机开着静音键也有游戏声音。
 
-- **左侧摇杆**：移动，轻推慢走，推到边缘冲刺
+- **左侧摇杆**：移动，轻推慢走，推到边缘冲刺；继续往上推到锁标再松手，会一直向前跑
 - **其他区域拖动**：转动视角
 - **点按**：放置方块、使用物品、开门和箱子，点到生物就攻击
 - **长按**：挖掘手指下的方块、持续攻击、吃东西、拉弓、举盾
 - **跳跃键**：跳跃、上浮、飞行时上升，创造模式双击开启飞行
 - **潜行键**：切换潜行；飞行或游泳时为下降，骑乘时为下坐骑
-- **生物按钮**（喂食 / 骑乘 / 交易 / 驯服…）：生物在屏幕中央时出现
-- **快捷栏**：点按或滑动切换；按住格子再松手丢出：变白后松手丢一个，变红后松手丢整组；滑动时不会丢东西；**…** 打开背包
+- **动作按钮**（喂食 / 骑乘 / 交易 / 驯服…）：生物在屏幕中央时出现
+- **交换按钮**：切回上一个拿着的物品
+- **快捷栏**：点按或滑动切换；按住格子再松手丢出：变白后松手丢一个，变红后松手丢整组；滑动时不会丢东西；**背包图标** 打开背包
 - **左上角**：暂停、聊天、飞行、**选取方块**（先按它再点一个方块；准星模式下直接选取）、全屏
 - **暂停菜单**：选项、操作说明、进度、**截图**（弹出分享面板，可保存到相册）、**隐藏界面**（点眼睛按钮恢复）
-- **背包里**：点按拿起或放下，长按分堆，双击快速转移，长按合成结果一次合成全部，点面板外面把手上的物品丢出去
+- **背包里**：点按拿起或放下，拖动可以搬走一组，手上有物品时拖过多个格子会平均分开，长按分堆，双击快速转移，长按合成结果一次合成全部，点面板外面把手上的物品丢出去
 
-在 **选项 → Touch Controls** 里可以切换经典 **十字键（D-pad）**、让点按作用于准星（基岩版的“分离控制”），以及调整按键大小、透明度、视角速度、自动跳跃、全屏和坐标显示。带触屏的笔记本会自动切换到你最近使用的方式（手指或鼠标）。
+在 **选项 → Touch** 里可以打开 **布局编辑器**，把每个按钮拖到顺手的位置、调整大小或恢复默认。同一页还有左手模式、经典 **十字键（D-pad）**、单独的 **攻击和使用按钮**、让点按作用于准星（基岩版的“分离控制”）、按键大小和透明度、视角速度、平滑和快速滑动加速、**陀螺仪瞄准**（默认关闭）、锁定奔跑、自动跳跃、振动和全屏。第一次游玩时会有简短的操作引导，之后也可以在这里重新打开。带触屏的笔记本会自动切换到你最近使用的方式（手指或鼠标）。
 
 ## What you can do
 
@@ -92,7 +95,7 @@ The touch layout follows Minecraft Bedrock on a phone. Play in landscape. The ga
 
 ### Graphics and performance
 
-Options → Video has **Render Scale** (Auto lowers the resolution while the frame rate drops and raises it again when there's headroom, or pick 100 / 75 / 50 %) and **Graphics: Fancy / Fast** (Fast skips water caustics and reflections, underwater light and heat haze). Fancy on a desktop also smooths block edges (MSAA, from the next world you open). Lowering Render Distance helps most on older phones.
+Options → Video has **Render Scale** (Auto lowers the resolution while the frame rate drops and raises it again when there's headroom, or pick 100 / 75 / 50 %) and **Graphics: Fancy / Fast** (Fast skips water caustics and reflections, underwater light and heat haze). **Shadows**, **Effects** (glow and colour grading) and **Particles** start high on a computer and low on a phone, and can be set one by one. Fancy on a desktop also smooths block edges (MSAA, from the next world you open). Lowering Render Distance helps most on older phones; the game remembers it.
 
 ## Play together (multiplayer)
 
