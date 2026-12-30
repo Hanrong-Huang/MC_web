@@ -20,6 +20,7 @@ import { clamp01 } from '../../engine/ease';
 import { el } from '../../ui/dom';
 import { RiftUI } from '../run/UI';
 import { CAMPS, floorAt, px, pz, R, sOf, TOP, LAST } from './plan';
+import { RIM } from './arena';
 import { Face } from './face';
 import { Fight, type FightPlan } from './fight';
 import { Pack, setPack } from './foes';
@@ -267,11 +268,20 @@ export class Clock extends Level {
     if (p.onGround) { const f = floorAt(this.s, y); if (Math.abs(f - y) < 0.7) { this.safe.s = this.s; this.safe.y = f; } }
   }
 
-  /** On the great face: free to go anywhere. */
+  /** On the great face: free to go anywhere there is a floor. */
+  private slab = -1;
   private stroll(): void {
-    const p = this.run.player, r = Math.hypot(p.pos.x, p.pos.z);
+    const p = this.run.player, f = this.face, r = Math.hypot(p.pos.x, p.pos.z);
     // (the hatch you came up by is shut again)
     if (r > R - 3 && p.pos.y < TOP && p.pos.y > TOP - 2 && p.vel.y <= 0) { p.pos.y = TOP; p.vel.y = 0; p.onGround = true; p.clearFall(); }
+    if (f.loose && r > RIM - 0.7) {
+      // an hour of the floor: it carries you, down and up again
+      const y = TOP + f.level(p.pos.x, p.pos.z), a = f.keeper!.arena, i = a.hour(p.pos.x, p.pos.z);
+      if (this.slab === i && p.vel.y <= 0.02) p.pos.y += a.slabs[i].y - a.slabs[i].was;
+      this.slab = -1;
+      if (p.vel.y <= 0.02 && p.pos.y <= y + 0.07 && p.pos.y >= y - Math.max(0.6, -p.vel.y * 0.03 + 0.2)) { p.pos.y = y; p.vel.y = 0; p.onGround = true; p.clearFall(); this.slab = i; }
+    } else this.slab = -1;
+    if (p.vel.y < -4) p.clearFall();
     this.safe.s = sOf(0, 1, LAST); this.safe.y = TOP;
   }
 
@@ -288,12 +298,12 @@ export class Clock extends Level {
     const t = this.time, fight = this.fights.some((f) => f.state === 'on') || this.face.state === 'fight';
     this.asked = Math.max(0, this.asked - real);
     const want = !p.dead && !run.show.on && run.host.playing() && (this.asked > 0 || run.host.input.held('ability') || run.ui.held);
-    if (t.run(real, want, fight, real > 0 ? dt / real : 0)) this.pack.turned();
+    if (t.run(real, want, fight, real > 0 ? dt / real : 0)) { this.pack.turned(); if (this.high) this.face.turned(); }
     else if (this.held && !t.back) { this.pack.released(); if (want) run.sfx('flipDud'); }
     this.held = t.back;
     this.walk(real); this.strike(); this.shoot();
     if (!this.high && p.pos.y > TOP - 0.08 && !p.dead) this.climb();
-    if (this.s > 575 && p.pos.y > 80) { this.face.walk(this.s); if (this.high) this.face.update(dt, real); }
+    if (this.s > 575 && p.pos.y > 80) { this.face.walk(this.s); if (this.high) this.face.update(t.step, dt, real); }
     this.out(real); this.treats(real);
     const on = Math.max(0, t.step);
     for (const g of this.gates) g.update(real);
@@ -439,7 +449,7 @@ export class Clock extends Level {
     this.asked = 0.13; return true;
   }
   override get charged(): boolean { return this.time.sand > 0.3; }
-  override footing(x: number, y: number, z: number): boolean { const s = sOf(x, z, this.s); return !this.high && this.works.some((w) => s > w.s0 && s < w.s1 && w.tops.some((t) => t.on && Math.abs(t.s - s) < t.w + 0.1 && Math.abs(t.y - y) < 0.7)); }
+  override footing(x: number, y: number, z: number): boolean { const s = sOf(x, z, this.s); if (this.high) { const l = this.face.level(x, z); return this.face.loose && l > -0.35 && Math.abs(y - TOP - l) < 0.8; } return this.works.some((w) => s > w.s0 && s < w.s1 && w.tops.some((t) => t.on && Math.abs(t.s - s) < t.w + 0.1 && Math.abs(t.y - y) < 0.7)); }
   override readonly glyph = 'clock';
   override readonly par: [number, number] = [1080, 3];
   override pace(): number { return Math.max(0, this.time.flow); }
@@ -447,7 +457,7 @@ export class Clock extends Level {
   override mood(): { time: number } { this.heard.time = this.time.way; return this.heard; }
   private heard = { time: 0 };
   override bounds(): [number, number] { return [this.safe.y - 9, 166]; }
-  override rescue(): Spot { if (this.high) return { x: 0, y: TOP, z: 15, yaw: 0 }; const { s, y } = this.safe; return { x: px(s), y, z: pz(s), yaw: -s / R }; }
+  override rescue(): Spot { if (this.high) { const k = this.face.keeper, a = k && k.phase > 1 ? Math.atan2(-k.x, -k.z) : 0, r = k && k.phase > 1 ? 9 : 15; return { x: Math.sin(a) * r, y: TOP, z: Math.cos(a) * r, yaw: a }; } const { s, y } = this.safe; return { x: px(s), y, z: pz(s), yaw: -s / R }; }
   override ready(i: number): boolean {
     const [, s, y] = CAMPS[i], p = this.run.player;
     return Math.abs(this.s - s) < 4.4 && Math.abs(p.pos.y - y) < 3 && p.onGround && this.fights.every((f) => f.state !== 'on' && (f.plan.s0 > s || f.state === 'done' || !!f.plan.open));

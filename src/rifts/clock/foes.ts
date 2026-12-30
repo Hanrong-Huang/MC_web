@@ -107,7 +107,7 @@ export class Pack {
   /** The key was let go: they come to, dizzy, each in its own way. */
   released(): void {
     for (const a of this.run.actors.list) {
-      if (a.dead) continue;
+      if (a.dead || a.kind.id === 'keeper') continue; // (he was never taken back)
       const { far, from } = this.past.gone(a);
       this.free(a, 0.5); a.heat = 0; a.n.lane = a.n.spot = 0; a.n.due = 99; a.n.hit = 0; a.n.ran = 0;
       if (far < NOTICE && !a.n.dot) { if (a.state !== 'idle' && a.state !== 'back' && a.state !== 'dazed') a.enter('idle'); continue; }

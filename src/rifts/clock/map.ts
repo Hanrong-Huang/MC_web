@@ -122,11 +122,11 @@ function lid(m: RiftMap, x: number, z: number, r: number): void {
     // (a hatch where the last lift comes up)
     const s = Math.atan2(x + 0.5, -(z + 0.5)) * R, a = ((LAST - s) % ROUND + ROUND) % ROUND, hatch = (a < 3.7 || a > ROUND - 3.7) && Math.abs(r - R) < 2.2;
     if (hatch) m.put(x, TOP - 2, z, B.AIR);
-    else m.put(x, TOP - 1, z, face(x + 0.5, z + 0.5, r));
+    else m.put(x, TOP - 1, z, faceBlock(x + 0.5, z + 0.5, r));
   }
   if (r >= 31.4 && r < 32.6) { m.put(x, TOP - 2, z, CT.BRASS_OLD); m.put(x, TOP - 1, z, CT.BRASS); m.put(x, TOP, z, Math.floor(Math.atan2(x, z) * 12) % 4 === 0 ? CT.LAMP : CT.BRASS_OLD); if (r > 31.9) m.put(x, TOP + 1, z, CT.BRASS_OLD); }
 }
-function face(x: number, z: number, r: number): number {
+export function faceBlock(x: number, z: number, r: number): number {
   const a = Math.atan2(x, -z) / (Math.PI / 6), off = Math.abs(a - Math.round(a)) * (Math.PI / 6) * r, big = ((Math.round(a) % 3) + 3) % 3 === 0;
   if (r > 20.6) return Math.abs(r - R) < 1.6 ? CT.FLOOR : r > 29.5 ? CT.BRASS_OLD : CT.IRON;
   if (r > ARENA + 0.4) return CT.BRASS;
