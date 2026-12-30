@@ -76,7 +76,10 @@ void main() {
   }
   a *= vCol.a;
   if (a < 0.01) discard;
-  gl_FragColor = vec4(col * a, a * (1.0 - vAdd));
+  // colours are written as they look on screen: to linear, then whatever the target wants
+  gl_FragColor = vec4(pow(col, vec3(2.2)), 1.0);
+  #include <colorspace_fragment>
+  gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1.0 - vAdd));
 }
 `;
 

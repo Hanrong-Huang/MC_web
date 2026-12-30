@@ -15,6 +15,8 @@ import { netherStructureAt } from './NetherStructures';
 import type { Player } from './Player';
 import { ENT_FLAGS, type EntState, type GoneWhy, type PlayerHit, type NetFx, type ClientMsg, type Dim, type Pose } from '../net/protocol';
 import { netherFX } from './NetherFX';
+import { particles } from './gfx/Particles';
+import { pickups } from './gfx/Pickups';
 import { MobModels, LimbSet, MOB_EXPOSURE, MAGMA_SIZES, rollVariant } from './MobModels';
 import { NEW_KINDS, NEW_STATS, NEW_MELEE, NEW_ORB_GLOW, HOPPERS, OAK_BOAT, WATER_KINDS, AIR_KINDS, type NewKind } from './mobs/kinds';
 import { MobBrain, dietOf, type Host } from './mobs/brain';
@@ -459,8 +461,6 @@ export class EntityManager {
    *  (nearest cat, breeding partner, pet quarry ...) walk this, not every
    *  drop, arrow and particle as well */
   private mobList: Entity[] = [];
-  /** shared block-fleck quads: "<tile>#<variant>" -> geometry */
-  private fleckGeos = new Map<string, THREE.BufferGeometry>();
   private scene: THREE.Scene;
   private world: World;
   private atlas: Atlas;
@@ -484,7 +484,6 @@ export class EntityManager {
   /** dying mobs' meshes playing the topple-over before their poof */
   private corpses: { mesh: THREE.Group; mats: THREE.MeshLambertMaterial[]; t: number; w: number; x: number; y: number; z: number }[] = [];
   private shadowTex: THREE.CanvasTexture | null = null;
-  private particleMats = new Map<string, THREE.MeshBasicMaterial>();
   private arrowSprite: HTMLCanvasElement | null = null;
   private spawnTick = 0;
   mobsEnabled = true;
@@ -1386,6 +1385,7 @@ export class EntityManager {
     m.position.y = 0.02;
     m.renderOrder = 1;
     m.userData.shadow = true;
+    m.visible = false; // drawn by gfx/ContactShadows, all of them in one call
     return m;
   }
 
@@ -1560,168 +1560,29 @@ export class EntityManager {
     if (!this.netApplying) this.audio.play('bow');
   }
 
-  /** One textured fleck sampled from the block's tile. */
-  private makeParticle(tile: string, x: number, y: number, z: number,
-    vel: { x: number; y: number; z: number }, life: number, grav = 18): void {
-    let mat = this.particleMats.get(tile);
-    if (!mat) {
-      mat = new THREE.MeshBasicMaterial({ map: this.atlas.texture, side: THREE.DoubleSide });
-      this.particleMats.set(tile, mat);
-    }
-    // a random quarter-size patch of the tile, from 16 shared variants
-    const vi = (Math.random() * 16) | 0;
-    const gk = `${tile}#${vi}`;
-    let geo = this.fleckGeos.get(gk);
-    if (!geo) {
-      const rect = this.atlas.rect(tile);
-      geo = new THREE.PlaneGeometry(1, 1);
-      geo.userData.shared = true;
-      const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
-      const u = rect.u0 + ((vi & 3) / 4) * 0.75 * (rect.u1 - rect.u0);
-      const v = rect.v0 + ((vi >> 2) / 4) * 0.75 * (rect.v1 - rect.v0);
-      const du = (rect.u1 - rect.u0) * 0.25, dv = (rect.v1 - rect.v0) * 0.25;
-      uv.setXY(0, u, v); uv.setXY(1, u + du, v); uv.setXY(2, u, v + dv); uv.setXY(3, u + du, v + dv);
-      this.fleckGeos.set(gk, geo);
-    }
-    const mesh = quadParticle(mat, 0.13, geo);
-    const e = new Entity('particle', { x, y, z }, { w: 0.08, h: 0.08 }, mesh);
-    e.vel = vel;
-    e.maxLife = e.life = life;
-    e.pGrav = grav;
-    this.entities.push(e);
-    this.scene.add(mesh);
-  }
-
   /** MC-style block-break particles: textured flecks from the block's tile. */
   spawnBlockParticles(x: number, y: number, z: number, blockId: number, count: number): void {
-    if (!hasDef(blockId) || !def(blockId).faces) return;
-    if (this.particleCount() >= 64) return;
-    const tile = def(blockId).faces!.sides;
-    const n = Math.min(count, 64 - this.particleCount());
-    for (let i = 0; i < n; i++) {
-      this.makeParticle(tile,
-        x + 0.2 + Math.random() * 0.6,
-        y + 0.15 + Math.random() * 0.35,
-        z + 0.2 + Math.random() * 0.6,
-        {
-          x: (Math.random() - 0.5) * 2.2,
-          y: 0.4 + Math.random() * 1.2,
-          z: (Math.random() - 0.5) * 2.2,
-        },
-        0.28 + Math.random() * 0.3);
-    }
-  }
-
-  private particleCount(): number {
-    let n = 0;
-    for (const e of this.entities) if (e.kind === 'particle') n++;
-    return n;
+    particles.blockBurst(x, y, z, blockId, count);
   }
 
   /** Small puffs at the mined face while a block is being broken. */
   spawnHitParticles(x: number, y: number, z: number, nx: number, ny: number, nz: number, blockId: number): void {
-    if (!hasDef(blockId) || !def(blockId).faces) return;
-    const tile = def(blockId).faces!.sides;
-    for (let i = 0; i < 2; i++) {
-      const jx = (Math.random() - 0.5) * 0.7 * (1 - Math.abs(nx));
-      const jy = (Math.random() - 0.5) * 0.7 * (1 - Math.abs(ny));
-      const jz = (Math.random() - 0.5) * 0.7 * (1 - Math.abs(nz));
-      this.makeParticle(tile,
-        x + 0.5 + nx * 0.56 + jx,
-        y + 0.5 + ny * 0.56 + jy,
-        z + 0.5 + nz * 0.56 + jz,
-        {
-          x: nx * (1 + Math.random()) + (Math.random() - 0.5) * 1.2,
-          y: Math.abs(ny) * 1.5 + 0.8 + Math.random(),
-          z: nz * (1 + Math.random()) + (Math.random() - 0.5) * 1.2,
-        },
-        0.25 + Math.random() * 0.25);
-    }
+    particles.hitChips(x, y, z, nx, ny, nz, blockId);
   }
 
   /** White smoke poof (mob deaths). */
   spawnPoof(x: number, y: number, z: number): void {
-    for (let i = 0; i < 9; i++) {
-      this.makeParticle('wool',
-        x + (Math.random() - 0.5) * 0.7,
-        y + Math.random() * 1.2,
-        z + (Math.random() - 0.5) * 0.7,
-        {
-          x: (Math.random() - 0.5) * 1.2,
-          y: 0.8 + Math.random() * 1.4,
-          z: (Math.random() - 0.5) * 1.2,
-        },
-        0.5 + Math.random() * 0.4,
-        -1.5); // smoke drifts upward
-    }
+    particles.poof(x, y, z);
   }
 
   /** A rising ember from a torch flame. */
   spawnTorchFlame(x: number, y: number, z: number): void {
-    if (this.particleCount() >= 80) return;
-    let mat = this.particleMats.get('ember');
-    if (!mat) {
-      const c = document.createElement('canvas');
-      c.width = 4; c.height = 4;
-      const ctx = c.getContext('2d')!;
-      ctx.fillStyle = '#ffb24a';
-      ctx.fillRect(0, 0, 4, 4);
-      const tex = new THREE.CanvasTexture(c);
-      tex.magFilter = THREE.NearestFilter;
-      tex.minFilter = THREE.NearestFilter;
-      mat = new THREE.MeshBasicMaterial({
-        map: tex, color: 0xffc05a, transparent: true, opacity: 0.95,
-        blending: THREE.AdditiveBlending, depthWrite: false,
-      });
-      this.particleMats.set('ember', mat);
-    }
-    const mesh = quadParticle(mat, 0.07);
-    const e = new Entity('particle',
-      { x: x + (Math.random() - 0.5) * 0.12, y, z: z + (Math.random() - 0.5) * 0.12 },
-      { w: 0.03, h: 0.03 }, mesh);
-    e.vel = { x: (Math.random() - 0.5) * 0.15, y: 0.4 + Math.random() * 0.35, z: (Math.random() - 0.5) * 0.15 };
-    e.maxLife = e.life = 0.5 + Math.random() * 0.4;
-    e.pGrav = -0.5; // drifts upward
-    this.entities.push(e);
-    this.scene.add(mesh);
+    particles.flame(x, y, z);
   }
 
   /** A single glowing firefly mote — warm pixel that drifts + fades. */
   spawnFirefly(x: number, y: number, z: number): void {
-    let mat = this.particleMats.get('firefly');
-    if (!mat) {
-      // bright yellow-green emissive fleck
-      const c = document.createElement('canvas');
-      c.width = 4; c.height = 4;
-      const ctx = c.getContext('2d')!;
-      ctx.fillStyle = '#d8f08a';
-      ctx.fillRect(0, 0, 4, 4);
-      const tex = new THREE.CanvasTexture(c);
-      tex.magFilter = THREE.NearestFilter;
-      tex.minFilter = THREE.NearestFilter;
-      mat = new THREE.MeshBasicMaterial({ map: tex, color: 0xd8f08a, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
-      this.particleMats.set('firefly', mat);
-    }
-    const mesh = quadParticle(mat, 0.08);
-    const e = new Entity('particle', { x, y, z }, { w: 0.05, h: 0.05 }, mesh);
-    e.vel = {
-      x: (Math.random() - 0.5) * 0.5,
-      y: 0.2 + Math.random() * 0.4,
-      z: (Math.random() - 0.5) * 0.5,
-    };
-    e.maxLife = e.life = 2.5 + Math.random() * 2;
-    e.pGrav = -0.4; // drifts upward gently
-    this.entities.push(e);
-    this.scene.add(mesh);
-  }
-
-  /** A single falling leaf — drifts down with a side-to-side sway. */
-  spawnLeaf(x: number, y: number, z: number): void {
-    this.makeParticle('birch_leaves',
-      x, y, z,
-      { x: (Math.random() - 0.5) * 1.2, y: -0.8 - Math.random() * 0.6, z: (Math.random() - 0.5) * 1.2 },
-      3 + Math.random() * 2,
-      0.8);
+    particles.firefly(x, y, z);
   }
 
   // --- explosions -----------------------------------------------------------------
@@ -1767,6 +1628,7 @@ export class EntityManager {
       }
     }
     this.spawnBlockParticles(cx, cy, cz, B.STONE, 26);
+    particles.blast(x, y, z, power);
 
     // entity + player damage with distance falloff (other players included:
     // their game takes the hit, and everyone nearby sees and hears the blast)
@@ -1806,12 +1668,7 @@ export class EntityManager {
       if (d < range) this.hurt(e, 8, e.pos.x - x, e.pos.z - z);
     }
     // a quick flash poof
-    for (let i = 0; i < 14; i++) {
-      this.makeParticle('wool',
-        x + (Math.random() - 0.5) * 1.2, y + Math.random() * 2, z + (Math.random() - 0.5) * 1.2,
-        { x: (Math.random() - 0.5) * 3, y: 1 + Math.random() * 3, z: (Math.random() - 0.5) * 3 },
-        0.4 + Math.random() * 0.3, -2);
-    }
+    particles.blast(x, y + 0.5, z, 1.4);
   }
 
   // --- networked entities (multiplayer) ----------------------------------------------
@@ -2342,7 +2199,6 @@ export class EntityManager {
         case 'arrow': this.updateArrow(e, dt, camQ); break;
         case 'tnt': this.updateTnt(e, dt); break;
         case 'falling': this.updateFalling(e, dt); break;
-        case 'particle': this.updateParticle(e, dt, camQ); break;
         case 'bobber': this.updateBobber(e, dt); break;
         case 'catcher': this.updateCatcher(e, dt); break;
         case 'orbfx': this.updateOrbFx(e, dt); break;
@@ -2415,6 +2271,7 @@ export class EntityManager {
         const leftover = this.pickupDrop(e);
         if (leftover <= 0) {
           e.dead = true;
+          pickups.take(e.mesh, p.pos);
           this.audio.play('pop');
           return;
         }
@@ -2674,19 +2531,6 @@ export class EntityManager {
     if (e.pos.y < -8) e.dead = true;
   }
 
-  private updateParticle(e: Entity, dt: number, camQ: THREE.Quaternion): void {
-    e.life -= dt;
-    if (e.life <= 0) { e.dead = true; return; }
-    e.vel.y -= e.pGrav * dt;
-    e.vel.x *= 1 - Math.min(1, 3 * dt);
-    e.vel.z *= 1 - Math.min(1, 3 * dt);
-    moveEntity(this.world, e.pos, e.vel, dt, e.box);
-    e.mesh.position.set(e.pos.x, e.pos.y, e.pos.z);
-    e.mesh.quaternion.copy(camQ);
-    const s = Math.min(1, e.life / (e.maxLife * 0.5));
-    e.mesh.scale.setScalar(Math.max(0.05, s));
-  }
-
   private updateMob(e: Entity, dt: number): void {
     const owner = this.player!;
     const tamedFollow = (e.kind === 'wolf' || e.kind === 'cat') ? e.tamed : this.isPet(e);
@@ -2860,8 +2704,7 @@ export class EntityManager {
     }
     // a big slime splats goo where it lands
     if (e.kind === 'slime' && airborne && e.onGround && e.variant > 0) {
-      this.spriteParticles('goo', (c) => { c.fillStyle = '#6cc452'; c.fillRect(2, 2, 4, 4); c.fillStyle = '#a8f08c'; c.fillRect(2, 2, 2, 1); },
-        2 + e.variant * 3, e.pos.x, e.pos.y + 0.1, e.pos.z, e.box.w, 0.12, 1.6, 0.5, 9);
+      particles.goo(e.pos.x, e.pos.y + 0.1, e.pos.z, 2 + e.variant * 3, e.box.w);
     }
     // hop single-block barriers; spiders just climb straight up walls
     if ((res.hitX || res.hitZ) && (wishX !== 0 || wishZ !== 0)) {
@@ -3531,12 +3374,7 @@ export class EntityManager {
     const p = this.player;
     if (!p || p.dead || !p.effects.has('wither')) return;
     if (Math.random() < 0.35) {
-      this.spriteParticles('wither', (ctx) => {
-        ctx.fillStyle = 'rgba(20,16,20,0.9)';
-        ctx.fillRect(2, 1, 4, 6); ctx.fillRect(1, 2, 6, 4);
-        ctx.fillStyle = 'rgba(60,50,60,0.9)'; ctx.fillRect(2, 2, 2, 2);
-      }, 1, p.pos.x + (Math.random() - 0.5) * 0.8, p.pos.y + 0.2 + Math.random(), p.pos.z + (Math.random() - 0.5) * 0.8,
-      0.3, 0.2, 0.6, 0.8, -1);
+      particles.smoke(p.pos.x, p.pos.y + 0.2 + Math.random(), p.pos.z, 1);
     }
   }
 
@@ -4999,74 +4837,13 @@ export class EntityManager {
 
   /** Floating heart particles shown when an animal is tamed. */
   spawnHearts(x: number, y: number, z: number): void {
-    let mat = this.particleMats.get('heart');
-    if (!mat) {
-      const c = document.createElement('canvas');
-      c.width = 8; c.height = 8;
-      const ctx = c.getContext('2d')!;
-      ctx.clearRect(0, 0, 8, 8);
-      ctx.fillStyle = '#e23a4a';
-      const rows = ['01101100', '11111110', '11111110', '11111110', '01111100', '00111000', '00010000', '00000000'];
-      for (let yy = 0; yy < 8; yy++) {
-        for (let xx = 0; xx < 8; xx++) if (rows[yy][xx] === '1') ctx.fillRect(xx, yy, 1, 1);
-      }
-      const tex = new THREE.CanvasTexture(c);
-      tex.magFilter = THREE.NearestFilter;
-      tex.minFilter = THREE.NearestFilter;
-      mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
-      this.particleMats.set('heart', mat);
-    }
-    for (let i = 0; i < 5; i++) {
-      const mesh = quadParticle(mat, 0.22);
-      const e = new Entity('particle',
-        { x: x + (Math.random() - 0.5) * 0.5, y: y + Math.random() * 0.4, z: z + (Math.random() - 0.5) * 0.5 },
-        { w: 0.05, h: 0.05 }, mesh);
-      e.vel = { x: (Math.random() - 0.5) * 0.4, y: 0.7 + Math.random() * 0.5, z: (Math.random() - 0.5) * 0.4 };
-      e.maxLife = e.life = 0.9 + Math.random() * 0.4;
-      e.pGrav = -1.4; // float upward
-      this.entities.push(e);
-      this.scene.add(mesh);
-    }
-  }
-
-  /** Billboard particles from a small painted sprite (cached per key). */
-  private spriteParticles(key: string, paint: (ctx: CanvasRenderingContext2D) => void, n: number,
-    x: number, y: number, z: number, spread: number, size: number, vy: number, life: number, grav: number): void {
-    let mat = this.particleMats.get(key);
-    if (!mat) {
-      const c = document.createElement('canvas');
-      c.width = 8; c.height = 8;
-      const ctx = c.getContext('2d')!;
-      ctx.clearRect(0, 0, 8, 8);
-      paint(ctx);
-      const tex = new THREE.CanvasTexture(c);
-      tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
-      mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
-      this.particleMats.set(key, mat);
-    }
-    for (let i = 0; i < n; i++) {
-      const mesh = quadParticle(mat, size * (0.8 + Math.random() * 0.4));
-      const e = new Entity('particle',
-        { x: x + (Math.random() - 0.5) * spread, y: y + Math.random() * spread * 0.5, z: z + (Math.random() - 0.5) * spread },
-        { w: 0.05, h: 0.05 }, mesh);
-      e.vel = { x: (Math.random() - 0.5) * 0.5, y: vy * (0.7 + Math.random() * 0.6), z: (Math.random() - 0.5) * 0.5 };
-      e.maxLife = e.life = life * (0.8 + Math.random() * 0.4);
-      e.pGrav = grav;
-      this.entities.push(e);
-      this.scene.add(mesh);
-    }
+    particles.hearts(x, y, z);
   }
 
   /** A music note rising off a note block, coloured by pitch like vanilla
    *  (green at the bottom, round through blue and red, green again at the top). */
   spawnNote(x: number, y: number, z: number, pitch: number): void {
-    const hue = ((0.33 - (pitch / 24)) % 1 + 1) % 1;
-    const bucket = Math.round(hue * 24);
-    this.spriteParticles(`note${bucket}`, (ctx) => {
-      ctx.fillStyle = `hsl(${(bucket / 24) * 360}, 90%, 58%)`;
-      ctx.fillRect(4, 0, 1, 6); ctx.fillRect(5, 0, 2, 1); ctx.fillRect(6, 1, 1, 1); // stem + flag
-      ctx.fillRect(2, 5, 3, 2); ctx.fillRect(1, 6, 1, 1); ctx.fillRect(2, 7, 2, 1); // head
-    }, 1, x, y, z, 0.1, 0.3, 0.9, 0.9, -0.2);
+    particles.note(x, y, z, ((0.33 - pitch / 24) % 1 + 1) % 1);
   }
 
   // --- minecarts -------------------------------------------------------------------
@@ -5297,84 +5074,23 @@ export class EntityManager {
 
   /** Angry storm-cloud puffs over a mob that has turned on the player. */
   spawnAngry(x: number, y: number, z: number): void {
-    this.spriteParticles('angry', (ctx) => {
-      ctx.fillStyle = '#3a3a40';
-      ctx.fillRect(1, 2, 6, 3); ctx.fillRect(2, 1, 4, 5); ctx.fillRect(0, 3, 8, 1);
-      ctx.fillStyle = '#56565e'; ctx.fillRect(2, 1, 2, 1); ctx.fillRect(1, 2, 2, 1);
-      ctx.fillStyle = '#e8322a'; ctx.fillRect(3, 5, 1, 1); ctx.fillRect(4, 6, 1, 1); ctx.fillRect(3, 7, 1, 1); // lightning jag
-    }, 3, x, y, z, 0.6, 0.3, 0.5, 1.1, -0.6);
+    particles.angry(x, y, z);
   }
 
   /** Grey smoke puffs (creeper hiss, snuffed flames). */
   spawnSmoke(x: number, y: number, z: number, n = 5): void {
-    this.spriteParticles('smoke', (ctx) => {
-      ctx.fillStyle = 'rgba(90,90,90,0.85)';
-      ctx.fillRect(2, 1, 4, 6); ctx.fillRect(1, 2, 6, 4);
-      ctx.fillStyle = 'rgba(140,140,140,0.9)'; ctx.fillRect(2, 2, 2, 2);
-    }, n, x, y, z, 0.5, 0.26, 0.9, 0.9, -1.2);
+    particles.smoke(x, y, z, n);
   }
 
   /** Gold sparkle burst for a critical hit. */
   spawnCritParticles(x: number, y: number, z: number): void {
-    let mat = this.particleMats.get('crit');
-    if (!mat) {
-      const c = document.createElement('canvas');
-      c.width = 6; c.height = 6;
-      const ctx = c.getContext('2d')!;
-      ctx.clearRect(0, 0, 6, 6);
-      ctx.fillStyle = '#ffd24a';
-      ctx.fillRect(2, 0, 2, 6); ctx.fillRect(0, 2, 6, 2); // a small spark/plus
-      const tex = new THREE.CanvasTexture(c);
-      tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
-      mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
-      this.particleMats.set('crit', mat);
-    }
-    for (let i = 0; i < 8; i++) {
-      const mesh = quadParticle(mat, 0.14);
-      const e = new Entity('particle',
-        { x: x + (Math.random() - 0.5) * 0.4, y: y + (Math.random() - 0.5) * 0.4, z: z + (Math.random() - 0.5) * 0.4 },
-        { w: 0.04, h: 0.04 }, mesh);
-      const a = Math.random() * Math.PI * 2, sp = 0.7 + Math.random() * 0.9;
-      e.vel = { x: Math.cos(a) * sp, y: 0.5 + Math.random() * 0.6, z: Math.sin(a) * sp };
-      e.maxLife = e.life = 0.4 + Math.random() * 0.25;
-      e.pGrav = 8; // arc up then fall back
-      this.entities.push(e);
-      this.scene.add(mesh);
-    }
+    particles.crit(x, y, z);
   }
 
   /** Amethyst swirl burst for capturing / recalling a mob into a catcher.
    *  `n` trades burst size for trail sparkles (a thrown orb emits 1 at a time). */
   spawnCaptureSparkle(x: number, y: number, z: number, n = 12): void {
-    let mat = this.particleMats.get('capture');
-    if (!mat) {
-      const c = document.createElement('canvas');
-      c.width = 6; c.height = 6;
-      const ctx = c.getContext('2d')!;
-      ctx.clearRect(0, 0, 6, 6);
-      ctx.fillStyle = '#c9a4ff';
-      ctx.fillRect(2, 0, 2, 6); ctx.fillRect(0, 2, 6, 2); // amethyst spark
-      ctx.fillStyle = '#f3ecff'; ctx.fillRect(2, 2, 2, 2);
-      const tex = new THREE.CanvasTexture(c);
-      tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
-      mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
-      this.particleMats.set('capture', mat);
-    }
-    // particles spiral up out of the capture point in a tight amethyst ring
-    for (let i = 0; i < n; i++) {
-      const mesh = quadParticle(mat, 0.16);
-      const a = n === 1 ? Math.random() * Math.PI * 2 : (i / n) * Math.PI * 2;
-      const sp = 1.2 + Math.random() * 0.6;
-      const rad = n === 1 ? 0.12 : 0.5; // trail sparks hug the orb
-      const e = new Entity('particle',
-        { x: x + Math.cos(a) * rad, y: y + Math.random() * 0.3, z: z + Math.sin(a) * rad },
-        { w: 0.04, h: 0.04 }, mesh);
-      e.vel = { x: -Math.cos(a) * sp, y: 1.1 + Math.random() * 0.5, z: -Math.sin(a) * sp };
-      e.maxLife = e.life = 0.45 + Math.random() * 0.25;
-      e.pGrav = -3; // drift upward as they converge
-      this.entities.push(e);
-      this.scene.add(mesh);
-    }
+    particles.capture(x, y, z, n);
   }
 
   /** Generate 3–4 randomized emerald trades for a villager. */
@@ -5504,16 +5220,6 @@ function disposeGroup(g: THREE.Object3D): void {
  *  which showed up as GPU-buffer churn and GC in busy scenes. */
 const UNIT_QUAD = new THREE.PlaneGeometry(1, 1);
 UNIT_QUAD.userData.shared = true;
-/** A billboard of side `size` on the shared quad, in its own group (the
- *  group carries position / facing / the fade-out scale). */
-function quadParticle(mat: THREE.Material, size: number, geo: THREE.BufferGeometry = UNIT_QUAD): THREE.Group {
-  const g = new THREE.Group();
-  const m = new THREE.Mesh(geo, mat);
-  m.scale.setScalar(size);
-  g.add(m);
-  return g;
-}
-
 /** Thrown-catcher phases + the capture/release/recall effects' state. */
 interface OrbState {
   phase: 'windup' | 'fly' | 'absorb' | 'fall' | 'wobble' | 'spark' | 'recall' | 'release';

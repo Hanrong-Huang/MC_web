@@ -7,7 +7,7 @@
 // where falls plunge in), lava surfaces and drip spots.
 
 import * as THREE from 'three';
-import { B } from './Blocks';
+import { B, WET_LUT } from './Blocks';
 import type { World } from './World';
 import type { AudioEngine } from './Audio';
 
@@ -163,16 +163,16 @@ export class WaterFX {
   }
 
   /** Height of the water surface above the water cell at (x, y, z), or NaN. */
-  surfaceY(x: number, y: number, z: number): number {
+  surfaceY(x: number, y: number, z: number, up = 6): number {
     const w = this.world;
     if (!w) return NaN;
     let by = Math.floor(y);
     const bx = Math.floor(x), bz = Math.floor(z);
-    if (w.getBlock(bx, by, bz) !== B.WATER) {
-      if (w.getBlock(bx, by - 1, bz) !== B.WATER) return NaN;
+    if (!WET_LUT[w.getBlock(bx, by, bz)]) {
+      if (!WET_LUT[w.getBlock(bx, by - 1, bz)]) return NaN;
       by--;
     }
-    for (let i = 0; i < 6 && w.getBlock(bx, by + 1, bz) === B.WATER; i++) by++;
+    for (let i = 0; i < up && WET_LUT[w.getBlock(bx, by + 1, bz)]; i++) by++;
     return by + SURFACE;
   }
 
@@ -281,21 +281,22 @@ export class WaterFX {
         this.vy[i] -= 16 * dt;
         this.px[i] += this.vx[i] * dt; this.py[i] += this.vy[i] * dt; this.pz[i] += this.vz[i] * dt;
         const id = world.getBlock(Math.floor(this.px[i]), Math.floor(this.py[i]), Math.floor(this.pz[i]));
-        if (id === B.WATER && this.vy[i] < 0 && this.py[i] - Math.floor(this.py[i]) < SURFACE) dead = true;
-        else if (id !== B.AIR && id !== B.WATER) dead = true;
+        const wet = WET_LUT[id] === 1;
+        if (wet && this.vy[i] < 0 && this.py[i] - Math.floor(this.py[i]) < SURFACE) dead = true;
+        else if (id !== B.AIR && !wet) dead = true;
       } else if (!dead && k === K_BUBBLE) {
         const t = this.life[i];
         this.px[i] += (this.vx[i] + Math.sin(t * 9 + i) * 0.25) * dt;
         this.py[i] += this.vy[i] * dt;
         this.pz[i] += (this.vz[i] + Math.cos(t * 7 + i) * 0.25) * dt;
         const bx = Math.floor(this.px[i]), by = Math.floor(this.py[i]), bz = Math.floor(this.pz[i]);
-        const id = world.getBlock(bx, by, bz);
-        const above = id === B.WATER && world.getBlock(bx, by + 1, bz) !== B.WATER && this.py[i] - by > SURFACE - 0.05;
-        if (id !== B.WATER || above) {
+        const wet = WET_LUT[world.getBlock(bx, by, bz)] === 1;
+        const above = wet && !WET_LUT[world.getBlock(bx, by + 1, bz)] && this.py[i] - by > SURFACE - 0.05;
+        if (!wet || above) {
           dead = true;
           // pop at the surface into a tiny ring
-          if (id === B.WATER || world.getBlock(bx, by - 1, bz) === B.WATER) {
-            const sy = id === B.WATER ? by + SURFACE : by - 1 + SURFACE;
+          if (wet || WET_LUT[world.getBlock(bx, by - 1, bz)]) {
+            const sy = wet ? by + SURFACE : by - 1 + SURFACE;
             if (this.n < MAX - 8) this.add(K_RIPPLE, this.px[i], sy + 0.01, this.pz[i], 0, 0, 0, 0.5, 0.05, 0.35);
           }
         }
@@ -314,7 +315,7 @@ export class WaterFX {
           if (id !== B.AIR) {
             dead = true;
             // landing: a ring on water, a couple of droplets/sparks on the ground
-            if (id === B.WATER) { if (this.n < MAX - 4) this.add(K_RIPPLE, this.px[i], by + SURFACE + 0.01, this.pz[i], 0, 0, 0, 0.7, 0.05, 0.45); }
+            if (WET_LUT[id]) { if (this.n < MAX - 4) this.add(K_RIPPLE, this.px[i], by + SURFACE + 0.01, this.pz[i], 0, 0, 0, 0.7, 0.05, 0.45); }
             else if (this.n < MAX - 4) {
               for (let s = 0; s < 2; s++) {
                 this.add(k === K_DRIP_L ? K_LAVA : K_DROP, this.px[i], by + 1.02, this.pz[i], (Math.random() - 0.5) * 1.2, 1 + Math.random(), (Math.random() - 0.5) * 1.2,
@@ -370,7 +371,8 @@ export class WaterFX {
       const e = ents[i];
       if (e.kind === 'particle' || e.dead) continue;
       const p = e.pos;
-      const inW = world.getBlock(Math.floor(p.x), Math.floor(p.y + Math.min(0.3, e.box.h * 0.5)), Math.floor(p.z)) === B.WATER;
+      const cell = world.getBlock(Math.floor(p.x), Math.floor(p.y + Math.min(0.3, e.box.h * 0.5)), Math.floor(p.z));
+      const inW = WET_LUT[cell] === 1;
       const was = this.wet.get(e);
       this.wet.set(e, inW);
       if (was !== false || !inW) continue; // unknown (first sight) or not an entry
@@ -394,18 +396,17 @@ export class WaterFX {
     this.falls.length = 0;
     this.lavaTops.length = 0;
     this.dripSpots.length = 0;
-    const W = B.WATER;
     for (let x = cx - R; x <= cx + R; x++) {
       for (let z = cz - R; z <= cz + R; z++) {
         const hd2 = (x - cx) * (x - cx) + (z - cz) * (z - cz);
         if (hd2 > R * R) continue;
         for (let y = cy - 7; y <= cy + 7; y++) {
-          const id = world.getBlock(x, y, z);
-          if (id !== W && id !== B.LAVA) continue;
+          const id = world.getBlock(x, y, z), wet = WET_LUT[id] === 1;
+          if (!wet && id !== B.LAVA) continue;
           // fluid seeping through the block under it drips from its underside
           if (this.dripSpots.length < 24 * 4 && world.getBlock(x, y - 2, z) === B.AIR) {
             const under = world.getBlock(x, y - 1, z);
-            if (under !== B.AIR && under !== W && under !== B.LAVA && world.isSolidAt(x, y - 1, z)) this.dripSpots.push(x, y - 1, z, id === B.LAVA ? 1 : 0);
+            if (under !== B.AIR && !WET_LUT[under] && under !== B.LAVA && world.isSolidAt(x, y - 1, z)) this.dripSpots.push(x, y - 1, z, id === B.LAVA ? 1 : 0);
           }
           if (id === B.LAVA) {
             if (this.lavaTops.length < 48 * 3 && world.getBlock(x, y + 1, z) === B.AIR) this.lavaTops.push(x, y, z);
@@ -413,7 +414,7 @@ export class WaterFX {
           }
           const d2 = hd2 + (y - cy) * (y - cy);
           const wgt = 1 / (1 + d2 / 25);
-          const above = world.getBlock(x, y + 1, z) === W;
+          const above = WET_LUT[world.getBlock(x, y + 1, z)] === 1;
           if (!above) {
             // surface cell: flowing if it has a level
             if (world.waterLevels.has(`${x},${y},${z}`)) flow += wgt;
@@ -425,7 +426,7 @@ export class WaterFX {
           if (!open) continue;
           fall += wgt;
           // bottom of the sheet: the cell below isn't part of it
-          const bOpen = world.getBlock(x, y - 1, z) === W && !(world.getBlock(x + 1, y - 1, z) === B.AIR ||
+          const bOpen = WET_LUT[world.getBlock(x, y - 1, z)] === 1 && !(world.getBlock(x + 1, y - 1, z) === B.AIR ||
             world.getBlock(x - 1, y - 1, z) === B.AIR || world.getBlock(x, y - 1, z + 1) === B.AIR ||
             world.getBlock(x, y - 1, z - 1) === B.AIR);
           if (bOpen && this.falls.length < 18) this.falls.push(x, y, z);

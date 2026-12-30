@@ -1,0 +1,204 @@
+// The light and air every shader in the world shares: sun / moon key light, sky
+// fill, torch colours, sky gradient, fog and mist, sun shadows and the little
+// light volume around the player. The uniform objects are singletons (one world
+// is rendered at a time): Renderer writes them once a frame and the terrain,
+// water, sky, particle and (patched) Lambert shaders all read the same ones.
+
+import * as THREE from 'three';
+
+type U<T> = { value: T };
+
+/** Make a uniform value survive THREE's per-material uniform cloning by
+ *  reference, so built-in materials see the shared value. */
+function share<T extends object>(v: T): T {
+  (v as unknown as { clone: () => T }).clone = () => v;
+  return v;
+}
+const col = (r = 0, g = 0, b = 0): U<THREE.Color> => ({ value: share(new THREE.Color(r, g, b)) });
+const v3 = (x = 0, y = 0, z = 0): U<THREE.Vector3> => ({ value: share(new THREE.Vector3(x, y, z)) });
+const v4 = (x = 0, y = 0, z = 0, w = 0): U<THREE.Vector4> => ({ value: share(new THREE.Vector4(x, y, z, w)) });
+
+/** 1x1 white "always lit" depth map, bound while shadows are off. */
+function emptyShadow(): THREE.DepthTexture {
+  const t = new THREE.DepthTexture(1, 1);
+  t.compareFunction = THREE.LessEqualCompare;
+  return t;
+}
+function emptyVolume(): THREE.Data3DTexture {
+  const t = new THREE.Data3DTexture(new Uint8Array([255, 0, 0, 255]), 1, 1, 1);
+  t.needsUpdate = true;
+  return t;
+}
+
+export const ENV = {
+  // --- sky -------------------------------------------------------------------
+  uZenith: col(), uHorizon: col(),
+  uSunDir: v3(1, 0, 0),
+  uGlow: col(1, 0.4, 0.15),   // near the low sun
+  uGlow2: col(1, 0.5, 0.45),  // the wide pink band of dusk
+  uMistCol: col(0.7, 0.75, 0.8),
+  uFlatCol: col(), uFlatTop: col(), uFlatLow: col(), // under water / Nether: middle, up, down
+  /** sun glow, flat (1 = no sky), mist on the horizon, dusk band */
+  uSkyP: v4(),
+  // --- fog -------------------------------------------------------------------
+  /** near, far, vertical weight, haze (how much the middle distance pales) */
+  uFogP: v4(66, 120, 0.4, 0.3),
+  /** ground mist: density, base height, falloff height, 0 */
+  uMist: v4(0, 64, 8, 0),
+  // --- light -----------------------------------------------------------------
+  uKeyDir: v3(0, 1, 0),       // toward the sun or the moon, whichever lights the world
+  uKeyCol: col(1, 1, 1),
+  uFillHigh: col(0.4, 0.45, 0.6), // sky light on faces turned up / down
+  uFillLow: col(0.3, 0.3, 0.3),
+  uSkyLight: col(1, 1, 1),    // all of the sky's light together (water, sprites)
+  uTorchCol: col(1, 0.78, 0.5),
+  uSoulCol: col(0.42, 0.86, 1),
+  uAmbient: col(0.03, 0.03, 0.04),
+  uNetherGlow: v4(),
+  /** daylight 0..1, wetness, emissive boost, translucency */
+  uLightP: v4(1, 0, 0.3, 0.5),
+  // --- sun shadows -----------------------------------------------------------
+  uShMap: { value: share(emptyShadow()) } as U<THREE.Texture>,
+  uShMat: { value: share(new THREE.Matrix4()) } as U<THREE.Matrix4>,
+  uShEnt: { value: share(emptyShadow()) } as U<THREE.Texture>,
+  uShEntMat: { value: share(new THREE.Matrix4()) } as U<THREE.Matrix4>,
+  /** strength, terrain radius, creature radius, normal offset */
+  uShP: v4(0, 64, 24, 0.08),
+  /** 1 / map size: terrain, creatures */
+  uShT: v4(1 / 2048, 1 / 1024, 0, 0),
+  // --- light volume (sky, block light, soul share around the camera) ----------
+  uVol: { value: share(emptyVolume()) } as U<THREE.Texture>,
+  uVolOrg: v4(0, 0, 0, 0),    // corner of the volume in world space, w = 1 when filled
+  uVolDim: v4(1, 1, 1, 0),
+  /** the cast over everything while the eye is in a liquid */
+  uTintMul: col(1, 1, 1),
+};
+
+/** Point a shared texture uniform somewhere else (keeps the by-reference trick). */
+export function bindShared(u: U<THREE.Texture>, t: THREE.Texture): void { u.value = share(t); }
+
+/** Sky colour in a direction. The dome, the fog on everything and the water's
+ *  mirror all call it, so far terrain dissolves into exactly the sky behind it. */
+export const SKY_GLSL = /* glsl */ `
+uniform vec3 uZenith;
+uniform vec3 uHorizon;
+uniform vec3 uSunDir;
+uniform vec3 uGlow;
+uniform vec3 uGlow2;
+uniform vec3 uMistCol;
+uniform vec3 uFlatCol;
+uniform vec3 uFlatTop;
+uniform vec3 uFlatLow;
+uniform vec4 uSkyP;
+vec3 skyColor(vec3 d) {
+  float up = clamp(d.y, 0.0, 1.0);
+  float q = 1.0 - up;
+  vec3 c = mix(uHorizon, uZenith, 1.0 - q * q * q);
+  float sd = dot(d, uSunDir);
+  float s = max(sd, 0.0), s2 = s * s, s4 = s2 * s2;
+  // dusk: a pink band all round, strongest on the sun's side
+  float band = 1.0 - smoothstep(-0.05, 0.6, d.y);
+  c = mix(c, uGlow2, uSkyP.w * band * (0.3 + 0.35 * (sd + 1.0) * (sd + 1.0) * 0.5));
+  // and the fire around the sun itself, fanning out along the horizon
+  float low = 1.0 - smoothstep(-0.1, 0.45, d.y);
+  c = mix(c, uGlow, min(uSkyP.x * (s4 * s2 * 0.85 + s2 * 0.14) * low, 0.92));
+  c = mix(c, uMistCol, uSkyP.z * (1.0 - smoothstep(0.0, 0.32, d.y)));
+  if (uSkyP.y > 0.0) {
+    vec3 f = mix(uFlatCol, d.y > 0.0 ? uFlatTop : uFlatLow, smoothstep(0.0, 0.95, abs(d.y)));
+    c = mix(c, f, uSkyP.y);
+  }
+  return c;
+}
+`;
+
+/** Distance haze + the far wall + ground mist: rgb = sky behind, a = amount. */
+export const FOG_GLSL = /* glsl */ `
+uniform vec4 uFogP;
+uniform vec4 uMist;
+vec4 envFog(vec3 wp) {
+  vec3 toV = wp - cameraPosition;
+  // cylindrical (chunks stream in a circle); height counts a little in air so
+  // the ground stays in view from high up
+  float dist = max(length(toV.xz), abs(toV.y) * uFogP.z);
+  float t = min(dist / uFogP.y, 1.0);
+  float a = mix(uFogP.w * t * t, 1.0, smoothstep(uFogP.x, uFogP.y, dist));
+  if (uMist.x > 0.0) {
+    float m = uMist.x * exp(-max(wp.y - uMist.y, 0.0) / uMist.z) * (1.0 - exp(-dist * 0.028));
+    a = 1.0 - (1.0 - a) * (1.0 - m);
+  }
+  return vec4(a > 0.002 ? skyColor(toV / max(length(toV), 0.001)) : vec3(0.0), a);
+}
+`;
+
+/** Soft shoulder for the direct (no post) path: identity up to 0.7, then rolls
+ *  off instead of clipping. The post chain applies the same curve at the end. */
+export const TONE_GLSL = /* glsl */ `
+vec3 shoulder(vec3 c) {
+  vec3 x = max(c - 0.7, 0.0);
+  return min(c, 0.7) + x / (1.0 + x * 3.3333);
+}
+`;
+
+/** Shadow lookups. SHADOWS = 1: four taps (3x3 texels), 2: nine taps (5x5 tent). */
+export const SHADOW_GLSL = /* glsl */ `
+uniform vec4 uShP;
+#ifdef SHADOWS
+uniform highp sampler2DShadow uShMap;
+uniform highp sampler2DShadow uShEnt;
+uniform vec4 uShT;
+float shTap(sampler2DShadow m, vec2 uv, float z) { return texture(m, vec3(uv, z)); }
+float shSoft4(sampler2DShadow m, vec3 p, float t) {
+  vec2 q = p.xy / t + 0.5, f = fract(q), b = (floor(q) - 0.5) * t;
+  vec2 w0 = 3.0 - 2.0 * f, w1 = 1.0 + 2.0 * f; // 3x3 tent as four bilinear taps
+  vec2 o0 = ((2.0 - f) / w0 - 1.0) * t, o1 = (f / w1 + 1.0) * t;
+  return (w0.x * w0.y * shTap(m, b + o0, p.z) + w1.x * w0.y * shTap(m, b + vec2(o1.x, o0.y), p.z)
+    + w0.x * w1.y * shTap(m, b + vec2(o0.x, o1.y), p.z) + w1.x * w1.y * shTap(m, b + o1, p.z)) / 16.0;
+}
+float shSoft9(sampler2DShadow m, vec3 p, float t) {
+  vec2 q = p.xy / t + 0.5, f = fract(q), b = (floor(q) - 0.5) * t;
+  vec3 wu = vec3(4.0 - 3.0 * f.x, 7.0, 1.0 + 3.0 * f.x), wv = vec3(4.0 - 3.0 * f.y, 7.0, 1.0 + 3.0 * f.y);
+  vec3 u = vec3((3.0 - 2.0 * f.x) / wu.x - 2.0, (3.0 + f.x) / 7.0, f.x / wu.z + 2.0) * t;
+  vec3 v = vec3((3.0 - 2.0 * f.y) / wv.x - 2.0, (3.0 + f.y) / 7.0, f.y / wv.z + 2.0) * t;
+  float s = wu.x * wv.x * shTap(m, b + vec2(u.x, v.x), p.z) + wu.y * wv.x * shTap(m, b + vec2(u.y, v.x), p.z)
+    + wu.z * wv.x * shTap(m, b + vec2(u.z, v.x), p.z);
+  s += wu.x * wv.y * shTap(m, b + vec2(u.x, v.y), p.z) + wu.y * wv.y * shTap(m, b + vec2(u.y, v.y), p.z)
+    + wu.z * wv.y * shTap(m, b + vec2(u.z, v.y), p.z);
+  s += wu.x * wv.z * shTap(m, b + vec2(u.x, v.z), p.z) + wu.y * wv.z * shTap(m, b + vec2(u.y, v.z), p.z)
+    + wu.z * wv.z * shTap(m, b + vec2(u.z, v.z), p.z);
+  return s / 144.0;
+}
+#if SHADOWS > 1
+#define SH_SOFT shSoft9
+#else
+#define SH_SOFT shSoft4
+#endif
+/** 1 inside the shadowed circle, easing to 0 at its rim */
+float shRange(float d) { return uShP.x * (1.0 - smoothstep(uShP.y * 0.72, uShP.y * 0.92, d)); }
+#endif
+`;
+
+/** Read the light volume at a world position: sky, block light, soul share. */
+export const VOLUME_GLSL = /* glsl */ `
+uniform highp sampler3D uVol;
+uniform vec4 uVolOrg;
+uniform vec4 uVolDim;
+vec3 volLight(vec3 wp) {
+  if (uVolOrg.w < 0.5) return vec3(1.0, 0.0, 0.0);
+  vec3 q = (wp - uVolOrg.xyz) / uVolDim.xyz;
+  vec3 e = abs(q - 0.5) * 2.0;
+  float out0 = smoothstep(0.9, 1.0, max(e.x, max(e.y, e.z)));
+  return mix(textureLod(uVol, clamp(q.yxz, 0.0, 1.0), 0.0).rgb, vec3(1.0, 0.0, 0.0), out0);
+}
+`;
+
+export const LIGHT_UNIFORMS_GLSL = /* glsl */ `
+uniform vec3 uKeyDir;
+uniform vec3 uKeyCol;
+uniform vec3 uFillHigh;
+uniform vec3 uFillLow;
+uniform vec3 uTorchCol;
+uniform vec3 uSoulCol;
+uniform vec3 uAmbient;
+uniform vec4 uNetherGlow;
+uniform vec4 uLightP;
+`;

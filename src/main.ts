@@ -45,6 +45,7 @@ import { getControls, setControls } from './engine/ControlsSettings';
 import { AdvancementTracker } from './engine/Advancements';
 import { FireSystem } from './engine/Fire';
 import { waterFX } from './engine/WaterFX';
+import { Director } from './engine/gfx/Director';
 import { NetherController } from './engine/NetherController';
 import type { Entity } from './engine/EntityManager';
 import { Redstone } from './engine/Redstone';
@@ -129,6 +130,9 @@ class Game {
   private sleepT = 0;
   private sleepSkipped = false;
   private camBob = 0;
+  private camBobK = 0;
+  /** haze, light volume, shadows, ambient life, camera feel */
+  private gfx: Director;
   private lastSelected = -1;
   private lastHeldId = -1;
   private lastHeldMob: string | undefined = undefined;
@@ -153,7 +157,6 @@ class Game {
   /** the browser took the graphics context away: rendering and thumbnails wait */
   private glLost = false;
   private unsubInputMode: (() => void) | null = null;
-  private ambientPT = 0;
   /** golden hearts, effect badges, attack meter, spyglass vignette */
   private status: StatusHUD;
   private wasScoping = false;
@@ -380,6 +383,10 @@ class Game {
 
       this.redstone.blockChanged(x, y, z, _oldId, newId);
     };
+    this.gfx = new Director({
+      renderer: this.renderer, world: this.world, entities: this.entities, weather: this.weather, player: this.player,
+      atlas: this.atlas, settings: () => this.hud.settings,
+    });
 
     this.player.init({
       world: this.world,
@@ -2413,13 +2420,6 @@ class Game {
       this.audio.heartbeatTick(dt, hpFrac);
       this.hud.setLowHealth(hpFrac);
 
-      // ambient particles: torch embers + night fireflies near the player
-      this.ambientPT -= dt;
-      if (this.ambientPT <= 0) {
-        this.ambientPT = 0.12;
-        this.emitAmbientParticles();
-      }
-
       this.autosaveT += dt;
       if (this.autosaveT >= AUTOSAVE_SECONDS) {
         this.autosaveT = 0;
@@ -2430,11 +2430,12 @@ class Game {
     // camera (with subtle view bobbing while walking)
     const cam = this.renderer.camera;
     const hSpeed = Math.hypot(this.player.vel.x, this.player.vel.z);
-    let bobY = 0;
-    if (this.hud.settings.bob && this.player.onGround && !this.player.flying && hSpeed > 0.5) {
-      this.camBob += hSpeed * dt * 1.7;
-      bobY = Math.sin(this.camBob * 2) * 0.045 * Math.min(1, hSpeed / 4.3);
-    }
+    const walking = this.hud.settings.bob && this.player.onGround && !this.player.flying && hSpeed > 0.5;
+    if (walking) this.camBob += hSpeed * dt * 1.7;
+    // the bob swells and dies away instead of snapping off when you stop
+    this.camBobK += ((walking ? Math.min(1, hSpeed / 4.3) : 0) - this.camBobK) * Math.min(1, dt * 9);
+    if (!paused) this.gfx.camera(dt);
+    const bobY = Math.sin(this.camBob * 2) * 0.045 * this.camBobK + this.gfx.feel.dip;
     if (this.sleepBed) {
       // lying on the pillow: the view sits above the bed looking down its length
       const b = this.sleepBed;
@@ -2442,7 +2443,7 @@ class Game {
       cam.rotation.set(-0.38, b.yaw, 0);
     } else {
       cam.position.set(this.player.pos.x, this.player.pos.y + this.player.eyeHeight() + bobY, this.player.pos.z);
-      cam.rotation.set(this.player.pitch, this.player.yaw, 0);
+      cam.rotation.set(this.player.pitch, this.player.yaw, this.gfx.feel.roll);
       if (this.introT < INTRO_TIME) this.applyIntroSweep(cam, dt);
       cam.rotation.z += this.nether.cameraRoll(); // portal nausea
     }
@@ -2467,7 +2468,7 @@ class Game {
       if (scoping) { this.audio.play('click'); this.adv.unlock('spyglass'); }
     }
     if (Math.abs(cam.fov - targetFov) > 0.1) {
-      cam.fov += (targetFov - cam.fov) * Math.min(1, (scoping ? 18 : 10) * dt);
+      cam.fov += (targetFov - cam.fov) * (1 - Math.exp(-(scoping ? 18 : 9) * dt));
       cam.updateProjectionMatrix();
     }
 
@@ -2484,6 +2485,7 @@ class Game {
     this.renderer.setEating(this.player.eating);
     this.renderer.setBlocking(this.player.blocking && this.state === 'playing');
     this.renderer.updateChunkFades(dt);
+    this.gfx.update(dt, this.elapsed, this.dayTime, paused);
     // video settings + the auto render scale (fed while actually in game)
     this.renderer.setRenderScale(this.hud.settings.scale);
     this.renderer.setFancy(this.hud.settings.fancy);
@@ -2872,38 +2874,6 @@ class Game {
       case B.BEETROOT_0: return B.BEETROOT_1;
       case B.BEETROOT_1: return B.BEETROOT_2;
       default: return id;
-    }
-  }
-
-  /** Light ambient life: torch embers and night fireflies near the player. */
-  private emitAmbientParticles(): void {
-    const p = this.player.pos;
-    // (Nether embers, spores, ash and wisps come from NetherFX)
-    const pcx = Math.floor(p.x / CX), pcz = Math.floor(p.z / CZ);
-    for (let dz = -1; dz <= 1; dz++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const c = this.world.getChunk(pcx + dx, pcz + dz);
-        if (!c || c.torches.size === 0 || Math.random() > 0.5) continue;
-        const arr = [...c.torches];
-        const idx = arr[(Math.random() * arr.length) | 0];
-        const tx = c.cx * CX + (idx & 15);
-        const tz = c.cz * CZ + ((idx >> 4) & 15);
-        const ty = idx >> 8;
-        if (Math.hypot(tx + 0.5 - p.x, tz + 0.5 - p.z) < 18) {
-          this.entities.spawnTorchFlame(tx + 0.5, ty + 0.62, tz + 0.5);
-        }
-      }
-    }
-    if (Math.sin(this.dayTime * Math.PI * 2) < -0.12 && Math.random() < 0.4) {
-      const fx = Math.floor(p.x + (Math.random() - 0.5) * 14);
-      const fz = Math.floor(p.z + (Math.random() - 0.5) * 14);
-      const c = this.world.getChunk(Math.floor(fx / CX), Math.floor(fz / CZ));
-      if (c && c.ready) {
-        const h = c.heightmap[(fz & 15) * 16 + (fx & 15)];
-        if (this.world.getBlock(fx, h - 1, fz) === B.GRASS) {
-          this.entities.spawnFirefly(fx + 0.5, h + 0.4 + Math.random() * 1.2, fz + 0.5);
-        }
-      }
     }
   }
 
@@ -3381,6 +3351,7 @@ class Game {
     this.status.dispose();
     this.hud.hideGameUI();
     this.hud.hideLoading();
+    this.gfx.dispose();
     this.renderer.dispose();
   }
 }
