@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><title>sheet</title><body style="margin:0;background:#222;display:flex;flex-wrap:wrap;gap:4px">
+<script>
+// TEST PAGE ONLY: several screens side by side. ?lang &set &w &h &touch &s=scene,scene (a+b walks through a to b)
+const q = new URLSearchParams(location.search), w = +(q.get('w') || 844), h = +(q.get('h') || 390), z = +(q.get('z') || 1);
+localStorage.setItem('harocraft.lang', q.get('lang') || 'zh');
+const fs = q.get('s').split(',').map((s) => {
+  const d = document.createElement('div'), f = document.createElement('iframe');
+  d.style.cssText = `width:${w * z}px;height:${h * z}px;overflow:hidden`;
+  f.style.cssText = `border:0;width:${w}px;height:${h}px;transform:scale(${z});transform-origin:0 0`;
+  setTimeout(() => { f.src = `li-view.html?lang=${q.get('lang') || 'zh'}&set=${q.get('set') || 'title'}&w=${w}&h=${h}${q.has('touch') ? '&touch' : ''}&only=${s.replaceAll(' ', ',').replaceAll('+', ',')}`; }, 4000);
+  d.setAttribute('aria-hidden', 'true'); f.setAttribute('aria-hidden', 'true'); d.append(f); document.body.append(d);
+  return [f, s.split(/[ +]/).pop()];
+});
+document.body.style.overflow = 'hidden';
+(async () => {
+  await new Promise((r) => setTimeout(r, 5000));
+  for (const [f, last] of fs) for (let k = 0; k < 300; k++) {
+    await new Promise((r) => setTimeout(r, 200));
+    const t = f.contentDocument?.title;
+    if (t === 'at ' + last) break;
+    if (t?.startsWith('at ')) { f.contentDocument.getElementById('next').click(); await new Promise((r) => setTimeout(r, 700)); }
+  }
+  await new Promise((r) => setTimeout(r, 600));
+  document.body.append(Object.assign(document.createElement('span'), { textContent: 'SHEET READY' }));
+})();
+</script>
