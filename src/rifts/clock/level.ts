@@ -100,7 +100,7 @@ export class Clock extends Level {
     this.cold = el('div', 'clock-cold', run.host.root);
     this.face = new Face(run, this.pack, (n) => this.hearts(n));
     const face = this.face;
-    Object.defineProperty(this.parts[4], 'camp', { get: () => face.camp, enumerable: true });
+    Object.defineProperty(this.parts[4], 'camp', { get: () => face.camp, enumerable: true }); this.parts[4].was = ['camp:face', 'camp:dial'];
     this.hall(); this.glass(); this.candle(); this.gear();
     for (const f of FIGHTS) {
       const g: [Gate, Gate] | null = f.open ? null : [new Gate(f.s0, f.y), new Gate(f.s1, f.y)];

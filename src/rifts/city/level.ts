@@ -128,7 +128,7 @@ export class City extends Level {
     this.parts.push({ name: m('The Waterway'), camp: 'camp:water' }, { name: m('The Gatehouse'), camp: 'camp:fort' }, { name: m('The Courtyard'), camp: 'camp:court' });
     // (once the ray has been met, its door is where you start again)
     const court = this.court;
-    Object.defineProperty(this.parts[this.parts.length - 1], 'camp', { get: () => court.camp, enumerable: true });
+    Object.defineProperty(this.parts[this.parts.length - 1], 'camp', { get: () => court.camp, enumerable: true }); this.parts[this.parts.length - 1].was = ['camp:court', 'door'];
     this.barrels = new Barrels(run);
     // (lanes: 1 left, 2 middle, 4 right) first single ones, then rows with a gap, then full ones
     this.barrels.add(1, -45.5, -8, [2, 5, 3, 7, 6, 5, 7], 2.7);

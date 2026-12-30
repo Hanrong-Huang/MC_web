@@ -176,7 +176,7 @@ export class Pack {
 
   wave(x: number, y: number, z: number, up: 1 | -1, max: number, dmg: number): void {
     const w = this.waves.find((o) => !o.on) ?? this.waves[0];
-    w.on = true; w.hit = false; w.x = x; w.y = y; w.z = z; w.up = up; w.r = 1.5; w.max = max; w.dmg = dmg;
+    w.on = true; w.hit = !dmg; w.x = x; w.y = y; w.z = z; w.up = up; w.r = 1.5; w.max = max; w.dmg = dmg;
   }
 
   /** Is the player within `r` of a place on a face, no higher than `high` over it? */

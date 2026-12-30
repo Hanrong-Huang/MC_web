@@ -30,7 +30,7 @@ export interface Him {
 export interface Weight { x: number; z: number; t: number; s: Sign | null; hit: boolean; up: number; kept: number; /** it was up again: whoever stands under it did not see it coming */ rose: boolean }
 interface Ring { x: number; z: number; r: number; max: number; dmg: number; hit: boolean; s: Sign | null }
 interface Cog { x: number; z: number; dx: number; dz: number; t: number; hit: boolean; back: boolean }
-export interface Hands { kind: 'hand' | 'shears'; at: number; dir: 1 | -1; t: number; dur: number; s: Sign | null; s2: Sign | null; hit: number; gone: boolean; lag: number }
+export interface Hands { kind: 'hand' | 'shears'; at: number; dir: 1 | -1; t: number; dur: number; s: Sign | null; s2: Sign | null; /** the hub: it turns with them */ hub: Sign | null; hit: number; gone: boolean; lag: number }
 interface Slab { t: number; on: boolean; gone: number; y: number; was: number; home: boolean }
 interface Shade { kind: 'slam' | 'swing'; x: number; z: number; yaw: number; bx: number; bz: number; r: number; t: number; s: Sign | null; done: boolean }
 
@@ -42,6 +42,9 @@ const SHAKE = 0.8, DEEP = 2.5, HOURS = Math.PI / 6;
 const PLUNGE = 13;
 /** how long before it lands a great hand is shown, in the tower's seconds */
 export const HAND_WARN = 1.35, SHEAR_WARN = 1.25;
+/** they reach whoever stands on their hub, or far round the face, only so much later */
+export const HAND_ON = 0.9, SHEAR_ON = 1.9;
+const HUB = 1.7;
 const SHADE = 1.7;
 
 export class Arena {
@@ -69,8 +72,8 @@ export class Arena {
   weight(x: number, z: number, late = 0): void { const s = this.signs.get(SIGN.DISC, x, z, 2.3); this.weights.push({ x, z, t: -late, s, hit: false, up: 40, kept: 0, rose: false }); }
   ring(x: number, z: number, max: number, dmg: number): void { const s = this.signs.get(SIGN.RING, x, z, 1); if (s) s.k = dmg ? 0.6 : 0; this.rings.push({ x, z, r: 1, max, dmg, hit: !dmg, s }); }
   cog(x: number, z: number, dx: number, dz: number): void { this.cogs.push({ x, z, dx, dz, t: 0, hit: false, back: false }); }
-  hand(at: number, dir: 1 | -1, dur: number): void { this.hands = { kind: 'hand', at, dir, t: -HAND_WARN, dur, s: this.lane(at), s2: null, hit: 0, gone: false, lag: 0.55 }; }
-  shears(at: number, dur: number): void { this.hands = { kind: 'shears', at, dir: 1, t: -SHEAR_WARN, dur, s: this.lane(at + Math.PI - 0.2), s2: this.lane(at + Math.PI + 0.2), hit: 0, gone: false, lag: 0 }; }
+  hand(at: number, dir: 1 | -1, dur: number): void { this.hands = { kind: 'hand', at, dir, t: -HAND_WARN, dur, s: this.lane(at), s2: null, hub: this.signs.get(SIGN.DISC, 0, 0, HUB), hit: 0, gone: false, lag: 0.55 }; }
+  shears(at: number, dur: number): void { this.hands = { kind: 'shears', at, dir: 1, t: -SHEAR_WARN, dur, s: this.lane(at + Math.PI - 0.2), s2: this.lane(at + Math.PI + 0.2), hub: this.signs.get(SIGN.DISC, 0, 0, HUB), hit: 0, gone: false, lag: 0 }; }
   private lane(a: number): Sign | null { const r = ARENA / 2, s = this.signs.get(SIGN.LANE, Math.sin(a) * r, -Math.cos(a) * r, 0.9, r, Math.atan2(Math.sin(a), -Math.cos(a))); if (s) s.a = 2.95; return s; }
   /** He struck here. A moment later he strikes here once more: it is still in the air. */
   shade(kind: Shade['kind'], x: number, z: number, yaw: number, bx: number, bz: number, r: number, after = SHADE): void { this.shades.push({ kind, x, z, yaw, bx, bz, r, t: -after, s: null, done: false }); }
@@ -153,7 +156,7 @@ export class Arena {
       const q = this.rings[i];
       q.r += step * 8.6;
       if (q.s) { q.s.rx = q.s.rz = Math.max(0.1, q.r); q.s.a = clamp01((q.max - q.r) / 2); }
-      if (step > 0 && !q.hit && Math.abs(Math.hypot(p.pos.x - q.x, p.pos.z - q.z) - q.r) < 0.55 && p.pos.y - TOP < 0.5) { q.hit = true; this.hurt('ring', q.dmg, q.x, q.z, 5); }
+      if (step > 0 && !q.hit && Math.abs(Math.hypot(p.pos.x - q.x, p.pos.z - q.z) - q.r) < 0.55 && p.pos.y - TOP < 0.5) { q.hit = true; this.hurt('round', q.dmg, q.x, q.z, 5); }
       const home = q.r < 0.7 && step < 0;
       if (home && q.dmg && !me.away && Math.hypot(me.x - q.x, me.z - q.z) < 5.5) { this.done('ring'); me.stagger('ring', 16); }
       if (home || q.r >= q.max) { if (q.s) q.s.on = false; this.rings.splice(i, 1); }
@@ -181,6 +184,7 @@ export class Arena {
     const k = clamp01(h.t / h.dur), open = (Math.PI - 0.2) * (1 - k ** 1.25) + 0.02;
     return [h.at + open, h.at - open];
   }
+  private unhand(): void { for (const s of [this.hands?.s, this.hands?.s2, this.hands?.hub]) if (s) s.on = false; this.hands = null; }
   private turning(step: number, dt: number): void {
     const h = this.hands, p = this.run.player, me = this.him;
     if (!h) return;
@@ -189,24 +193,26 @@ export class Arena {
     h.t += step * (step < 0 && h.kind === 'shears' ? 0.72 : 1);
     if (h.t < 0 && was >= 0) h.t = 0;
     const warn = h.kind === 'hand' ? HAND_WARN : SHEAR_WARN;
+    const on = h.kind === 'hand' ? HAND_ON : SHEAR_ON;
+    if (h.hub) { if (h.t < on) h.hub.k = clamp01((h.t + warn) / (on + warn)); else { h.hub.on = false; h.hub = null; } }
     if (h.t < 0) { const k = 1 + h.t / warn; for (const s of [h.s, h.s2]) if (s) s.k = k; if (h.t < -warn) h.t = -warn; return; }
     if (was < 0) { for (const s of [h.s, h.s2]) if (s) s.on = false; h.s = h.s2 = null; this.sfx('hand', 0, 0); this.sfx('slam', 0, 0, 3, 0.6); run.shake(0.3, 0.14); }
     const [a, b] = this.angles(h), pa = Math.atan2(p.pos.x, -p.pos.z), r = Math.hypot(p.pos.x, p.pos.z);
     h.hit = Math.max(0, h.hit - dt);
     if (h.kind === 'hand') {
       // (its hub turns with it: nobody stands there)
-      if (step > 0 && h.hit <= 0 && h.t > 0.12) { const d = r < 1.7 ? 0 : turnTo(a, pa) * h.dir; if (d > -0.5 && d < 1.0 / Math.max(3, r) + 0.03) { h.hit = 0.26; if (this.hurt('hand', 5, p.pos.x - Math.cos(a) * 2 * h.dir, p.pos.z - Math.sin(a) * 2 * h.dir, 9)) h.hit = 9; } }
+      if (step > 0 && h.hit <= 0 && h.t > 0.12) { const d = r < HUB ? (h.t > on ? 0 : 9) : turnTo(a, pa) * h.dir; if (d > -0.5 && d < 1.0 / Math.max(3, r) + 0.03) { h.hit = 0.26; if (this.hurt('hand', 5, p.pos.x - Math.cos(a) * 2 * h.dir, p.pos.z - Math.sin(a) * 2 * h.dir, 9)) h.hit = 9; } }
       // he comes along behind it. Swung back, it finds him
       const ha = Math.atan2(me.x, -me.z);
       if (step < 0 && !h.gone && Math.hypot(me.x, me.z) > 2) { const d0 = turnTo(a0, ha) * h.dir, d = turnTo(a, ha) * h.dir; if (d0 < 0.05 && d >= -0.12 || Math.abs(d) < 0.12) { h.gone = true; this.done('hand'); me.thrown('hand', 70, 5.4); } }
-      if (h.t >= h.dur || h.gone && step >= 0) this.hands = null;
+      if (h.t >= h.dur || h.gone && step >= 0) this.unhand();
       return;
     }
     const open = Math.abs(turnTo(h.at, a));
-    if (step > 0 && h.hit <= 0 && h.t > 0.12) { const d = Math.abs(turnTo(h.at, pa)); if (r < 1.7 || Math.abs(d - open) < 1.1 / Math.max(3, r) || (open < 0.12 && d < 0.3)) { h.hit = 0.26; if (this.hurt('shears', 6, p.pos.x + (d ? Math.sin(h.at + Math.PI) : 0), p.pos.z - Math.cos(h.at + Math.PI), 9)) h.hit = 9; } }
+    if (step > 0 && h.hit <= 0 && h.t > 0.12) { const d = Math.abs(turnTo(h.at, pa)); if (r < HUB ? h.t > on : Math.abs(d - open) < 1.1 / Math.max(3, r) || (open < 0.12 && d < 0.3)) { h.hit = 0.26; if (this.hurt('shears', 6, p.pos.x + (d ? Math.sin(h.at + Math.PI) : 0), p.pos.z - Math.cos(h.at + Math.PI), 9)) h.hit = 9; } }
     if (step < 0 && h.t <= 0.05 && was > 0.25 * 0 && !h.gone && h.lag > 0) { h.gone = true; this.done('shears'); me.thrown('shears', 90, 5.8); }
     if (h.t > 0.45) h.lag = 1; // (they have to have come some way)
-    if (h.t >= h.dur) { if (was < h.dur) { const x = Math.sin(h.at) * 12, z = -Math.cos(h.at) * 12; this.sfx('impact', x, z); run.shake(0.5, 0.25); } this.hands = null; } else if (h.gone && step >= 0) this.hands = null;
+    if (h.t >= h.dur) { if (was < h.dur) { const x = Math.sin(h.at) * 12, z = -Math.cos(h.at) * 12; this.sfx('impact', x, z); run.shake(0.5, 0.25); } this.unhand(); } else if (h.gone && step >= 0) this.unhand();
     void b;
   }
 
@@ -226,16 +232,17 @@ export class Arena {
   private ringing(step: number, dt: number): void {
     const b = this.bell, p = this.run.player;
     if (!b) return;
-    b.t += dt; b.most = Math.max(b.most, this.fallen); b.hurt = Math.max(0, b.hurt - dt);
+    b.t = Math.max(0, b.t + step); b.most = Math.max(b.most, this.fallen); b.hurt = Math.max(0, b.hurt - dt);
     const hot = clamp01((b.t - 1.9) / 0.4);
     if (b.s) b.s.k = clamp01(b.t / 2.1);
-    if (hot >= 1 && b.hurt <= 0 && Math.hypot(p.pos.x, p.pos.z) < RIM + 0.5 && p.pos.y > TOP - 1.2) { b.hurt = 0.55; this.hurt('bell', 4, 0, 0, 13); }
+    if (hot >= 1 && step > 0 && b.hurt <= 0 && Math.hypot(p.pos.x, p.pos.z) < RIM + 0.5 && p.pos.y > TOP - 1.2) { b.hurt = 0.55; this.hurt('bell', 4, 0, 0, 13); }
     if (hot > 0 && particles.room(0.5)) for (let i = 0; i < 2; i++) { const u = Math.random() * 6.28, r = Math.sqrt(Math.random()) * RIM; particles.add({ kind: P.DOT, x: Math.sin(u) * r, y: TOP + 0.1, z: Math.cos(u) * r, vx: 0, vy: 3 + Math.random() * 3, vz: 0, life: 0.5, size: 0.2, grow: 0.02, r: 0.75, g: 0.4, b: 1.2, add: true, lit: LIT.SELF, outT: 0.3 }); }
-    // every hour back in its place: the stroke he put all his weight in never fell
-    if (step < 0 && b.most >= 5 && this.slabs.every((q) => !q.on || q.t <= 0)) {
+    // every hour back in its place: the stroke he put all his weight in never fell. The more of
+    // the floor had gone by then, the harder he is thrown; the very start of it only trips him
+    if (step < 0 && this.slabs.every((q) => !q.on || q.t <= 0)) {
       for (const q of this.slabs) { q.on = false; q.y = 0; }
       this.endBell(); this.done('bell'); this.sfx('impact', 0, 0); this.run.shake(0.6, 0.3); this.dust(0, 0, 30, 11);
-      if (!this.him.away) this.him.thrown('bell', 36, 5.6);
+      if (!this.him.away) { if (b.most >= 5) this.him.thrown('bell', 36, 5.6); else this.him.stagger('bell', 14 + b.most * 3); }
     } else if (b.t > 5.2) this.endBell();
   }
   private endBell(): void { if (this.bell?.s) this.bell.s.on = false; this.bell = null; }
@@ -265,8 +272,8 @@ export class Arena {
   clear(floor = false): void {
     if (this.busy) { this.late = Math.max(this.late, floor ? 2 : 1); return; } // (one of them just did it: once all have been gone through)
     for (const w of this.weights) if (w.s) w.s.on = false; for (const q of this.rings) if (q.s) q.s.on = false; for (const q of this.shades) if (q.s) q.s.on = false;
-    for (const s of [this.hands?.s, this.hands?.s2]) if (s) s.on = false;
-    this.weights.length = this.rings.length = this.cogs.length = this.shades.length = 0; this.hands = null; this.endBell();
+    this.unhand();
+    this.weights.length = this.rings.length = this.cogs.length = this.shades.length = 0; this.endBell();
     if (floor) for (const b of this.slabs) { b.on = false; b.y = b.was = b.t = 0; }
   }
   dust(x: number, z: number, n: number, v: number): void { for (let i = 0, c = particles.amount(n); i < c; i++) { const u = i / c * 6.28; particles.add({ kind: P.PUFF, x: x + Math.cos(u) * 0.8, y: TOP + 0.3, z: z + Math.sin(u) * 0.8, vx: Math.cos(u) * v, vy: 0.6, vz: Math.sin(u) * v, life: 0.6, size: 0.4, grow: 1.3, r: 0.6, g: 0.6, b: 0.62, a: 0.4, drag: 3, outT: 0.45 }); } }
