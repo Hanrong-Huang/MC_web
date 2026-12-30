@@ -312,7 +312,9 @@ export class Actors {
       particles.add({ kind: P.PIXEL, x: a.pos.x, y: a.my, z: a.pos.z, vx: Math.cos(u) * s, vy: y * s * a.up, vz: Math.sin(u) * s, life: 0.35 + Math.random() * 0.5,
         size: 0.13, grow: 0.03, r: r * r, g: g * g, b: b * b, a: 1, lit: 1, grav: 9 * a.up, drag: 1, outT: 0.2 });
     }
-    particles.poof(a.pos.x, a.pos.y, a.pos.z);
+    // (right in front of your eyes a smaller one: the next is already coming at you)
+    const p = this.run.player.pos;
+    particles.poof(a.pos.x, a.pos.y + (this.run.view.away ? 0 : 0.25), a.pos.z, this.run.view.away ? 1 : Math.max(0.42, Math.min(1, Math.hypot(a.pos.x - p.x, a.pos.z - p.z) / 7)));
     this.run.beaten(a);
     a.kind.beaten?.(a, this.run);
   }
