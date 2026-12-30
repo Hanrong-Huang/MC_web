@@ -118,7 +118,7 @@ export class LandGen {
     f += (3 + r * 1.6) * smoothstep(-0.26, 0.1, T);
     f += (land - 34.5 + r * roll - r * 1.6) * smoothstep(0.1, 0.2, T);
     // the cliffs: a second step, straight up
-    if (w[UPFLOW] > 0.02) f += w[UPFLOW] * (24 + 6 * r) * smoothstep(0.27, 0.33, T + r * 0.05);
+    if (w[UPFLOW] > 0.02) f += w[UPFLOW] * (25 + 6 * r) * smoothstep(0.262, 0.28, T + r * 0.04);
     // causeways over the deep, bare at low tide only
     const c = Math.abs(n.road.noise(x * 0.0068, z * 0.0068) + 0.12 * n.road.noise(x * 0.03 + 9, z * 0.03));
     if (c < 0.1) f = Math.max(f, 16 + 16.6 * smoothstep(0.1, 0.045, c));
@@ -266,6 +266,7 @@ export class LandGen {
     this.ores(chunk, rand);
     const floors: number[] = [], ceils: number[] = [];
     this.surface(chunk, bx, bz, floors, ceils);
+    this.waterline(chunk, bx, bz);
     growPlaces(this, chunk, floors, ceils, rand);
     drawBuilt(this, chunk);
   }
@@ -347,6 +348,16 @@ export class LandGen {
         const m = this.skin(b, run, open, y, patch, road, wx, wz);
         if (m) d[i | (y << 8)] = m;
       }
+    }
+  }
+
+  /** The high-water line on banks too steep to walk: shore stones in the rock face. */
+  private waterline(chunk: Chunk, bx: number, bz: number): void {
+    const d = chunk.data, Y = HIGH_Y << 8, rock = (x: number, z: number): boolean => x >= 0 && z >= 0 && x < CX && z < CZ ? d[x | (z << 4) | Y] !== N.TIDE : this.densityAt(bx + x, HIGH_Y, bz + z) > 0;
+    for (let z = 0; z < CZ; z++) for (let x = 0; x < CX; x++) {
+      const i = x | (z << 4) | Y, id = d[i];
+      if (id === N.TIDE || id === N.SHORE_STONE || (rock(x + 1, z) && rock(x - 1, z) && rock(x, z + 1) && rock(x, z - 1))) continue;
+      if (hash3(this.seed ^ 0x7f2, bx + x, 1, bz + z) < 0.8) d[i] = N.SHORE_STONE;
     }
   }
 

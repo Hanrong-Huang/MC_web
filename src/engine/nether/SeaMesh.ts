@@ -33,8 +33,8 @@ void main() {
   if (k < 0.5) p += vec3(q.x * b.x, uLevel - a.y, q.y * b.y);
   else if (k < 1.5) { // a side of a fall: the two corners along x or z, and its height
     p += vec3(q.x * b.x, q.y * b.z, q.x * b.y);
-  } else { // a shore stone's top
-    p += vec3(q.x, 0.015, q.y);
+  } else { // a shore stone's top, or a side of it
+    p += k < 2.5 ? vec3(q.x, 0.015, q.y) : vec3(q.x * b.x, q.y, q.x * b.y);
     float d = distance(p.xz, uShore.yz);
     float on = step(0.001, uShore.x) * step(d, uShore.w);
     vKind.y = on * (0.55 + 0.45 * sin(d * 0.55 - uTime * 5.0));
@@ -82,8 +82,8 @@ void main() {
   } else {
     // the carved wave lights up along its line
     vec2 q = fract(vP.xz) - 0.5;
-    float m = max(abs(q.x), abs(q.y));
-    if (m < 0.34) discard;
+    if (vKind.x < 2.5) { if (max(abs(q.x), abs(q.y)) < 0.34) discard; }
+    else { float s = fract(vP.y) - 0.68 - 0.09 * sin((vP.x + vP.z) * 12.566); if (abs(s) > 0.075) discard; }
     c = mix(vec3(1.0, 0.42, 0.1), vec3(1.0, 0.86, 0.5), vKind.y) * (0.55 + 0.75 * vKind.y);
   }
   float lum = dot(c, vec3(0.3, 0.59, 0.11));
@@ -221,6 +221,13 @@ function read(c: Chunk): Float32Array {
     const x = i & 15, z = i >> 4;
     // shore stones with open air on them
     if (d[i | (HIGH_Y << 8)] === N.SHORE_STONE && d[i | ((HIGH_Y + 1) << 8)] === 0) out.push(bx + x, HIGH_Y + 1, bz + z, 2, 0, 0, 0, 0);
+    else if (d[i | (HIGH_Y << 8)] === N.SHORE_STONE) {
+      const X = bx + x, Z = bz + z, sea = (ax: number, az: number): boolean => ax >= 0 && az >= 0 && ax < 16 && az < 16 && d[ax | (az << 4) | (HIGH_Y << 8)] === N.TIDE;
+      if (sea(x + 1, z)) out.push(X + 1.015, HIGH_Y, Z, 3, 0, 1, 0, 0);
+      if (sea(x - 1, z)) out.push(X - 0.015, HIGH_Y, Z, 3, 0, 1, 0, 0);
+      if (sea(x, z + 1)) out.push(X, HIGH_Y, Z + 1.015, 3, 1, 0, 0, 0);
+      if (sea(x, z - 1)) out.push(X, HIGH_Y, Z - 0.015, 3, 1, 0, 0, 0);
+    }
     // falls: each run of cells as four thin walls, a little inside their column
     for (let y = 1; y < 159; y++) {
       if (d[i | (y << 8)] !== N.UPFLOW) continue;

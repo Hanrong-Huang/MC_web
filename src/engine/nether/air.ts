@@ -14,7 +14,7 @@ export const TIDE_AIR: Record<NetherBiome, Air> = {
   // the one cool place
   warped: { fog: new THREE.Color(0x14525a), ambient: c(0.085, 0.19, 0.2), glow: c(0.7, 0.62, 0.42), glowK: 0.42, near: 18, far: 104, heat: 0.25, tint: 'rgba(6,66,74,0.45)' },
   // pale dust over bones
-  soul: { fog: new THREE.Color(0x8a6a58), ambient: c(0.235, 0.195, 0.165), glow: c(1.0, 0.58, 0.32), glowK: 0.55, near: 16, far: 96, heat: 0.5, tint: 'rgba(96,66,46,0.42)' },
+  soul: { fog: new THREE.Color(0x6e554a), ambient: c(0.235, 0.195, 0.165), glow: c(1.0, 0.58, 0.32), glowK: 0.55, near: 22, far: 108, heat: 0.5, tint: 'rgba(96,66,46,0.42)' },
   // black rock and red smoke
-  basalt: { fog: new THREE.Color(0x5a1c14), ambient: c(0.175, 0.125, 0.13), glow: c(1.0, 0.36, 0.1), glowK: 1.0, near: 16, far: 100, heat: 1.2, tint: 'rgba(98,14,8,0.5)' },
+  basalt: { fog: new THREE.Color(0x5a1c14), ambient: c(0.25, 0.175, 0.175), glow: c(1.0, 0.36, 0.1), glowK: 1.15, near: 16, far: 100, heat: 1.2, tint: 'rgba(98,14,8,0.5)' },
 };

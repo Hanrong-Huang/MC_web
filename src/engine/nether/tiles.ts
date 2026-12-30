@@ -60,19 +60,20 @@ export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): v
   GLASS.forEach(([name, cols], n) => {
     const g = pal(cols);
     tile(name, () => {
-      const r = mulberry32(7031 + n), edges = [0, 3 + rnd(r, 2), 8 + rnd(r, 2), 12 + rnd(r, 2)], f = fbm(7041 + n, [[4, 0.6, 1], [8, 0.4, 2]], 1.6);
+      // three broad faces, each a soft slope of light; one thin bright edge
+      const f = fbm(7041 + n, [[4, 0.7, 1], [8, 0.3, 4]], 1.5);
       const p = new Px().fill((x, y) => {
-        let i = 0; while (i < 3 && x >= edges[i + 1]) i++;
-        const a = edges[i], b = i < 3 ? edges[i + 1] : 16, u = (x - a) / (b - a - 0.01);
-        const v = u < 0.2 ? 4.4 : 1.2 + 2.6 * (1 - Math.abs(u - 0.5) * 1.4) + (f(x, y) - 0.5) * 2 - (x === b - 1 ? 1.6 : 0);
-        return g[clampI(v, 6)];
+        const u = x < 6 ? x / 6 : x < 11 ? (x - 6) / 5 : (x - 11) / 5, base = x < 6 ? 2.7 : x < 11 ? 2.0 : 1.3;
+        return mixC(g[clampI(base + 0.9 * (1 - u) + (f(x, y) - 0.5) * 1.3, 6)], g[2], 0.45);
       });
-      for (let i = 0; i < 3; i++) { const x = rnd(r, 16), y = rnd(r, 12); for (let j = 0; j < 4; j++) p.set(x, y + j, g[5]); }
+      for (let y = 0; y < 16; y++) { p.set(6, y, mixC(p.get(6, y), g[4], 0.7)); p.mul(5, y, 0.86); p.mul(15, y, 0.8); }
+      const r = mulberry32(7031 + n);
+      for (let i = 0; i < 2; i++) { const x = 1 + rnd(r, 13), y = rnd(r, 11); for (let j = 0; j < 4; j++) p.set(x, y + j, mixC(p.get(x, y + j), g[5], 0.6 - j * 0.12)); }
       return p;
     });
     tile(`${name}_top`, () => {
       const v = voronoi(7051 + n, 6, 1);
-      return new Px().fill((x, y) => { const c = cellAt(v, x, y), e = cellAt(v, (x + 1) & 15, y) !== c || cellAt(v, x, (y + 1) & 15) !== c; const d = Math.hypot(x - 7.5, y - 7.5); return g[clampI(e ? 5 : 4.2 - d * 0.22 + (c % 3) * 0.5, 6)]; });
+      return new Px().fill((x, y) => { const c = cellAt(v, x, y), e = cellAt(v, (x + 1) & 15, y) !== c || cellAt(v, x, (y + 1) & 15) !== c; const d = Math.hypot(x - 7.5, y - 7.5); return mixC(g[clampI(3.4 - d * 0.14 + (c % 3) * 0.5, 6)], g[2], e ? 0 : 0.35); });
     });
   });
   tile('cracked_glass', () => {
@@ -124,8 +125,8 @@ export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): v
     return p;
   });
   tile('hearth_crown', () => {
-    const p = k.leavesPx(pal(['#5a1a10', '#7e2814', '#a63c18', '#cc581e', '#e87a2c', '#f8a448']), 7101, 50, 0.45), r = mulberry32(7102);
-    for (let i = 0; i < 6; i++) p.set(rnd(r, 16), rnd(r, 16), '#ffdf8c');
+    const p = k.leavesPx(pal(['#3a1410', '#521c12', '#6e2814', '#8c3818', '#a84c1e', '#c4662a']), 7101, 46, 0.4), r = mulberry32(7102);
+    for (let i = 0; i < 5; i++) { const x = rnd(r, 16), y = rnd(r, 16); p.set(x, y, '#ffb648'); p.set(x + 1, y, '#e0702a'); }
     return p;
   });
   tile('embergrass', () => spritePx([
@@ -150,11 +151,11 @@ export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): v
     '...mmsssmm..hh..', '......s....hwLh.', '......s....mLLm.', '..hh..s.....s...', '.hwLm.s.....s...', '..sm..s....s....', '..s...ss...s....', '..s...ss..ss....',
   ], { h: '#c8fff0', w: '#ffffff', L: '#5fe6d0', m: '#1f9c94', s: '#7fb8ae' }));
   tile('lava_crust', () => {
-    // plates of cooling rock, the lava bright in the gaps
-    const v = voronoi(7121, 7, 1), f = tileNoise(7122, 8);
+    // broad plates of cooling rock, the lava showing in a few of the gaps
+    const v = voronoi(7121, 4, 1), f = fbm(7122, [[4, 0.4], [8, 0.6]], 1.7);
     return new Px().fill((x, y) => {
-      const c = cellAt(v, x, y), e1 = cellAt(v, (x + 1) & 15, y) !== c || cellAt(v, x, (y + 1) & 15) !== c, e2 = cellAt(v, (x + 15) & 15, y) !== c || cellAt(v, x, (y + 15) & 15) !== c;
-      return hex(e1 ? '#ff9a2e' : e2 ? '#a83a16' : f(x, y) < 0.4 ? '#2a2226' : f(x, y) < 0.7 ? '#372c2f' : '#45383a');
+      const c = cellAt(v, x, y), e1 = cellAt(v, (x + 1) & 15, y) !== c || cellAt(v, x, (y + 1) & 15) !== c, e2 = cellAt(v, (x + 15) & 15, y) !== c || cellAt(v, x, (y + 15) & 15) !== c, n = f(x, y);
+      return hex(e1 ? (n > 0.5 ? '#f08a2c' : '#a84418') : e2 ? '#5c2a1e' : n < 0.35 ? '#2c2327' : n < 0.65 ? '#392d30' : '#473a3b');
     });
   });
 
@@ -178,13 +179,13 @@ export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): v
   // --- upflow cliffs: six-sided columns seen from the side and from above
   tile('column_rock', () => {
     const f = fbm(7151, [[8, 0.5, 1], [16, 0.5, 3]], 1.6), p = new Px();
-    const g = pal(['#1b1a21', '#25242c', '#302e38', '#3c3a45', '#494653', '#595664']);
-    p.fill((x, y) => { const u = x % 8; return u === 7 ? hex('#111015') : g[clampI(1 + (u < 2 ? 2.4 : u < 5 ? 1 : 0) + (f(x, y) - 0.5) * 2.4, 6)]; });
+    const g = pal(['#26242e', '#33313c', '#413e4b', '#504d5b', '#615d6d', '#757082']);
+    p.fill((x, y) => { const u = x % 8; return u === 7 ? hex('#191720') : g[clampI(1 + (u < 2 ? 2.4 : u < 5 ? 1 : 0) + (f(x, y) - 0.5) * 2.4, 6)]; });
     for (const [x, y] of [[0, 5], [8, 12]]) for (let i = 0; i < 7; i++) { p.set(x + i, y, '#141318'); p.mul(x + i, y + 1, 1.22); }
     return p;
   });
   tile('column_rock_top', () => {
-    const p = new Px().fill(() => '#111015'), g = pal(['#2a2831', '#35333d', '#413f4a', '#4d4a56']);
+    const p = new Px().fill(() => '#1a1821'), g = pal(['#393643', '#46434f', '#54505e', '#625e6e']);
     for (const [cx, cy, n] of [[4, 4, 1], [12, 4, 3], [0, 12, 2], [8, 12, 0], [16, 12, 2]]) for (let y = -4; y < 4; y++) for (let x = -4; x < 4; x++) {
       if (Math.abs(x + 0.5) + Math.abs(y + 0.5) * 0.5 > 4.1 || cx + x < 0 || cx + x > 15) continue;
       p.set(cx + x, cy + y, g[(n + (y < -2 ? 1 : 0)) & 3]);

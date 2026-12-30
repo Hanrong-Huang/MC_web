@@ -57,7 +57,7 @@ export function defineNether(r: BlockReg): void {
 
   for (const id of [N.EMBERGRASS, N.GLOWCAP]) { r.cross.add(id); r.floor.add(id); }
   for (const id of GLASS_NOTES) r.lights.set(id, 9);
-  r.lights.set(N.TIDE_GLASS_ORE, 7).set(N.HEARTH_VENT, 13).set(N.GLOWCAP, 11).set(N.HEARTH_CROWN, 6).set(N.CRUST, 8).set(N.TIDE_GLASS_BLOCK, 10).set(N.GLASS_CRACKED, 5);
+  r.lights.set(N.UPFLOW, 12).set(N.TIDE_GLASS_ORE, 7).set(N.HEARTH_VENT, 13).set(N.GLOWCAP, 11).set(N.HEARTH_CROWN, 4).set(N.CRUST, 5).set(N.TIDE_GLASS_BLOCK, 10).set(N.GLASS_CRACKED, 5);
 
   r.item({ id: N.TIDE_GLASS, name: 'tide_glass', label: 'Tide Glass', sprite: 'tide_glass' });
   r.item({ id: N.MOLTEN_SCALE, name: 'molten_scale', label: 'Molten Scale', sprite: 'molten_scale' });

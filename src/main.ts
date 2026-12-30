@@ -47,6 +47,7 @@ import { ExperienceOrbs, XpBar } from './engine/Experience';
 import { Throwables } from './engine/Throwables';
 import { Campfires } from './engine/Campfires';
 import { fillNetherChest } from './engine/NetherStructures';
+import { fillTideChest } from './engine/nether/loot';
 import { MapOverlay } from './ui/MapOverlay';
 import { Weather } from './engine/Weather';
 import { getControls, setControls } from './engine/ControlsSettings';
@@ -1920,7 +1921,8 @@ export class Game {
         st = kind === 'furnace' ? new FurnaceState() : new ChestState();
         // generated chests roll loot on first open, then become normal chests
         if (kind === 'chest' && this.world.getBlock(x, y, z) === B.CHEST_LOOT) {
-          if (this.world.dimension === 'nether') fillNetherChest((st as ChestState).slots, this.world.generator.seed, x, y, z);
+          if (this.world.dimension === 'nether' && this.world.tide) fillTideChest((st as ChestState).slots, y);
+          else if (this.world.dimension === 'nether') fillNetherChest((st as ChestState).slots, this.world.generator.seed, x, y, z);
           else this.rollLoot(st as ChestState);
           this.world.setBlock(x, y, z, B.CHEST);
           this.audio.play('level');

@@ -9,6 +9,8 @@ import type { Player } from '../Player';
 import type { Renderer } from '../Renderer';
 import type { World } from '../World';
 import { N } from './ids';
+import type { LandGen } from './LandGen';
+import { PlaceLife } from './PlaceLife';
 import { SeaMesh } from './SeaMesh';
 import { TideSign } from './TideSign';
 import type { Tide } from './tide';
@@ -18,13 +20,16 @@ export interface TideSave { t: number; n: number; seen?: number }
 export interface LandHost {
   world: World; player: Player; renderer: Renderer; audio: AudioEngine; entities: EntityManager;
   toast(msg: string | Msg): void;
+  /** the wind has begun a tune nearby (a hint, the first time) */
+  tune?(): void;
 }
 
 export class TideLand {
   readonly tide: Tide;
   readonly sea: SeaMesh;
+  readonly life: PlaceLife;
   private sign: TideSign;
-  /** bits: 1 been here, 2 told about the rising tide */
+  /** bits: 1 been here, 2 told about the rising tide, 4 about the tunes */
   private seen = 0;
   private signT = 0;
   private called = false;
@@ -34,6 +39,7 @@ export class TideLand {
     this.sea = new SeaMesh(host.renderer.scene, host.renderer.env, host.renderer.atlasTexture);
     host.renderer.addMaterial(this.sea.mesh.material);
     this.sign = new TideSign(root);
+    this.life = new PlaceLife({ ...host, tune: () => this.tell(4, 'The wind plays a tune. Step it on the glass.') }, host.world.generator.nether as LandGen);
   }
 
   save(): TideSave | undefined {
@@ -56,8 +62,8 @@ export class TideLand {
       const p = player.pos;
       renderer.netherAir.lavaY = tide.level;
       this.sea.update(dt, world, tide.level, tide.warning || (tide.phase === 'rising' ? 1 : 0), p.x, p.z);
-      if (run) this.call();
-    } else this.sea.hide();
+      if (run) { this.call(); this.life.update(dt); }
+    } else { this.sea.hide(); this.life.clear(); }
     this.signT -= dt;
     if (this.signT <= 0) {
       this.signT = 0.12;
@@ -66,13 +72,20 @@ export class TideLand {
     }
   }
 
+  /** Say something once per world. */
+  private tell(bit: number, text: string): void {
+    if (this.seen & bit) return;
+    this.seen |= bit;
+    this.host.toast(text);
+  }
+
   /** Half a minute before the lava climbs: a long call from far off. */
   private call(): void {
     const w = this.tide.warning > 0;
     if (w && !this.called) {
       const a = this.host.audio as AudioEngine & { tideCall?: () => void }; // (the music helper's own call, once there is one)
       if (a.tideCall) a.tideCall(); else a.play('goatHorn', 0.5);
-      if (!(this.seen & 2)) { this.seen |= 2; this.host.toast('The lava is about to rise. Get above the shore stones.'); }
+      this.tell(2, 'The lava is about to rise. Get above the shore stones.');
     }
     this.called = w;
   }

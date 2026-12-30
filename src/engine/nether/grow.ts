@@ -211,11 +211,21 @@ export function skeletonIn(g: LandGen, x: number, z: number, r: () => number): S
   if (g.indexAt(x, z) !== BONE) return null;
   const y = g.floorAt(x, z, 70);
   if (y < 0 || y > DRY_Y + 12 || g.densityAt(x, y + 18, z) > 0) return null;
-  return { x, y, z, alongX: r() < 0.5, len: 34 + ((r() * 14) | 0), tall: 11 + ((r() * 4) | 0), head: r() < 0.5 ? 1 : -1 };
+  const len = 34 + ((r() * 12) | 0), tall = 11 + ((r() * 4) | 0), first = r() < 0.5, head = r() < 0.5 ? 1 : -1;
+  // it lies where the ground is level enough from tail to skull
+  for (const alongX of [first, !first]) {
+    let ok = true;
+    for (const a of [-(len >> 1) * head, -(len >> 2) * head, (len >> 2) * head, ((len >> 1) + 6) * head]) {
+      const px = alongX ? x + a : x, pz = alongX ? z : z + a, f = g.floorAt(px, pz, 70);
+      if (f < 0 || Math.abs(f - y) > 3 || g.indexAt(px, pz) !== BONE) { ok = false; break; }
+    }
+    if (ok) return { x, y, z, alongX, len, tall, head };
+  }
+  return null;
 }
 /** A giant's bones: the spine is a bridge, the ribs a hall, the skull a small maze. */
 function skeletons(g: LandGen, c: Chunk): void {
-  squares(g, c, 0x7400, 84, 34, 0.8, (x, z, r) => {
+  squares(g, c, 0x7400, 48, 34, 1, (x, z, r) => {
     const s = skeletonIn(g, x, z, r);
     if (!s) return;
     const at = (a: number, y: number, p: number, id: number, force = true): void => put(c, s.alongX ? s.x + a : s.x + p, y, s.alongX ? s.z + p : s.z + a, id, force && y >= s.y - 2);
@@ -261,26 +271,27 @@ function skeletons(g: LandGen, c: Chunk): void {
 export interface Fall { x: number; z: number; y0: number; y1: number; dx: number; dz: number }
 export function fallIn(g: LandGen, x: number, z: number): Fall | null {
   if (g.indexAt(x, z) !== UPFLOW) return null;
-  const y0 = g.standAt(x, z, LOW_Y - 6, 62);
-  if (y0 < 0) return null;
+  const foot = g.standAt(x, z, LOW_Y - 6, 62);
+  if (foot < 0) return null;
   for (const [dx, dz] of SIDES) {
     // the wall must be near and tall, the shaft in front of it open
     let k = 0;
-    while (k < 7 && g.densityAt(x + dx * (k + 1), y0 + 9, z + dz * (k + 1)) <= 0) k++;
+    while (k < 7 && g.densityAt(x + dx * (k + 1), foot + 11, z + dz * (k + 1)) <= 0) k++;
     if (k >= 7 || k < 1) continue;
-    const fx = x + dx * k, fz = z + dz * k;
+    const fx = x + dx * k, fz = z + dz * k, y0 = g.standAt(fx, fz, foot - 1, foot + 11);
+    if (y0 < 0) continue;
     let y1 = y0;
     while (y1 < 104 && g.densityAt(fx, y1, fz) <= 0 && (y1 < y0 + 10 || g.densityAt(fx + dx * 2, y1 - 3, fz + dz * 2) > 0)) y1++;
-    if (y1 - y0 < 15 || g.densityAt(fx, y1 + 7, fz) > 0) continue;
+    if (y1 - y0 < 12 || g.densityAt(fx, y1 + 7, fz) > 0) continue;
     return { x: fx, z: fz, y0, y1, dx, dz };
   }
   return null;
 }
 function falls(g: LandGen, c: Chunk): void {
-  squares(g, c, 0x7500, 22, 18, 0.9, (x, z, r) => {
+  squares(g, c, 0x7500, 14, 18, 0.95, (x, z, r) => {
     const f = fallIn(g, x, z);
     if (!f) return;
-    const wide = 1 + ((r() * 2) | 0);
+    const wide = 1 + ((r() * 3) | 0);
     for (let p = -1; p <= wide; p++) {
       const X = f.x + f.dz * p, Z = f.z + f.dx * p;
       for (let y = f.y0 - 1; y < f.y1; y++) {
