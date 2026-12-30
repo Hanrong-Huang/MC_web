@@ -30,7 +30,8 @@ export interface HintView {
   ctrl: boolean;
 }
 
-const KEY = 'voxelcraft-hints';
+// (a new name: under the old one a hint counted as seen the moment it appeared)
+const KEY = 'voxelcraft-hints-done';
 interface Hint extends Step<HintView> { text: (touch: boolean) => string | Msg }
 
 const k = (a: Parameters<typeof bindingFor>[0]): Msg => keyMsg(bindingFor(a));
