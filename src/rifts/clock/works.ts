@@ -183,7 +183,7 @@ export class Lift implements Work {
     this.tops = [t];
   }
   /** It is one of six seats on a great wheel. */
-  hang(hub: { s: number; y: number; r: number }): void { this.hub = hub; for (let i = 1; i < 6; i++) this.tops.push(top(hub.s, hub.y, 1.5)); this.seats(); }
+  hang(hub: { s: number; y: number; r: number }): void { this.hub = hub; this.tops[0].mid = false; /* (from its edge you can hop to the seat behind) */ for (let i = 1; i < 6; i++) this.tops.push(top(hub.s, hub.y, 1.5)); this.seats(); }
   private seats(): void {
     const h = this.hub, m = this.tops[0];
     if (h) for (let i = 1; i < this.tops.length; i++) { const b = Math.atan2(m.y - h.y, m.s - h.s) + i * 1.0472; move(this.tops[i], h.s + Math.cos(b) * h.r, h.y + Math.sin(b) * h.r); }
