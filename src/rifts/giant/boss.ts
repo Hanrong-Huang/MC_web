@@ -113,7 +113,7 @@ export class CatBoss implements RiftBoss {
   begin(on: boolean): void {
     // after two losses the wheels already knocked out stay out
     if (!on) this.losses = this.cogs = 0; else if (this.phase > 0 && !this.won) { if (++this.losses < 2) this.cogs = 0; } else this.cogs = 0;
-    this.bag = []; this.fresh = true; this.last = ''; this.twice = 0; this.then = this.shown = false; this.phase = 0; this.spent = this.won = this.busy = false; this.omen = 0; this.wait = 1.4; this.n = 0; this.crate = null; this.helpers = 0;
+    this.bag = []; this.fresh = true; this.last = this.did = ''; this.twice = 0; this.then = this.shown = false; this.phase = 0; this.spent = this.won = this.busy = false; this.omen = 0; this.wait = 1.4; this.n = 0; this.crate = null; this.helpers = 0;
     this.drop(); this.works.leave(); this.show(on);
     this.place.rain = 1;
     this.props.shut('quilt', false, true);
@@ -235,10 +235,10 @@ export class CatBoss implements RiftBoss {
         if ((this.wait -= dt * q) <= 0 && !p.dead) this.next(d);
         break;
       }
-      case 'stalk': { // low, and straight at you
+      case 'stalk': { // low, and straight at you; who only runs is run down
         w.crouch = 0.45; w.tail = 0.15; w.ears = 0.6; c.watch(p.pos.x, p.pos.y, p.pos.z); c.turn(c.toward(p.pos.x, p.pos.z), 3.4, dt);
-        const v = Math.min(d - 4.5, 7.4 * q * dt); if (v > 0) { c.pos.x += (p.pos.x - c.pos.x) / d * v; c.pos.z += (p.pos.z - c.pos.z) / d * v; this.clear(c.pos); }
-        if (d < (this.want_ === 'swipe' ? 6.2 : this.want_ === 'rear' ? 4.8 : 7.4)) { if (this.want_ === 'swipe') this.hits(); else if (this.want_ === 'rear') this.rears(); else this.tailed(); } else if (this.t > 2.4) { if (this.cogs) this.breathe(); else this.gather(); }
+        const v = Math.min(d - 4.5, 7.4 * (this.t > 2.4 ? 1.7 : 1) * q * dt); if (v > 0) { c.pos.x += (p.pos.x - c.pos.x) / d * v; c.pos.z += (p.pos.z - c.pos.z) / d * v; this.clear(c.pos); }
+        if (d < (this.want_ === 'swipe' ? 6.2 : this.want_ === 'rear' ? 4.8 : 7.4)) { if (this.want_ === 'swipe') this.hits(); else if (this.want_ === 'rear') this.rears(); else this.tailed(); } else if (this.t > (this.did === 'leap' || this.cogs ? 4.5 : 2.4)) { if (this.cogs && this.did !== 'inhale') this.breathe(); else this.gather(); }
         break;
       }
       case 'gather': {
@@ -382,11 +382,11 @@ export class CatBoss implements RiftBoss {
   /** the tail comes right after the breath */
   private then = false;
   private tailed(): void {
-    this.enter('tail'); this.log.tails++; this.sign = this.band.disc(this.body.pos.x, F, this.body.pos.z, 9);
+    this.enter('tail'); this.did = 'tail'; this.log.tails++; this.sign = this.band.disc(this.body.pos.x, F, this.body.pos.z, 9);
     this.run.sfx('warnWind', this.at()); this.run.blows.warn('tail', { from: this.spotAt, secs: TAIL, trick: true, hint: m('Shrink: the tail goes over you') });
   }
-  private breathe(): void { this.enter('inhale'); this.log.breaths++; this.tick = 0; this.run.sfx('warnWind', { ...this.at(), pitch: -5 }); this.run.blows.warn('inhale', { from: this.spotAt, secs: 0.9, trick: true, hint: m('Be big: its breath carries off what weighs nothing') }); }
-  private rears(): void { this.enter('rear'); this.log.rears++; this.sign = this.band.disc(this.body.pos.x, F, this.body.pos.z, 7); this.run.sfx('warnPurr', this.at()); this.run.blows.warn('rear', { from: this.spotAt, secs: REAR, trick: true, hint: m('Small, and right under its belly') }); }
+  private breathe(): void { this.enter('inhale'); this.did = 'inhale'; this.log.breaths++; this.tick = 0; this.run.sfx('warnWind', { ...this.at(), pitch: -5 }); this.run.blows.warn('inhale', { from: this.spotAt, secs: 0.9, trick: true, hint: m('Be big: its breath carries off what weighs nothing') }); }
+  private rears(): void { this.enter('rear'); this.did = 'rear'; this.log.rears++; this.sign = this.band.disc(this.body.pos.x, F, this.body.pos.z, 7); this.run.sfx('warnPurr', this.at()); this.run.blows.warn('rear', { from: this.spotAt, secs: REAR, trick: true, hint: m('Small, and right under its belly') }); }
   private tick = 0;
   /** its head, for the signs (moves along) */
   private spotAt = { x: 0, y: F + 6, z: 0 };
@@ -443,7 +443,8 @@ export class CatBoss implements RiftBoss {
 
   private next(d: number): void {
     this.n++;
-    switch (this.pick()) {
+    let w = this.pick(); if (w === this.did) w = this.pick(); // (it leapt already, when it couldn't reach you)
+    switch (w) {
       case 'leap': this.twice = this.cogs > 1 ? 2 : 0; this.gather(); break;
       case 'tail': if (d > 8) { this.want_ = 'tail'; this.enter('stalk'); } else this.tailed(); break;
       case 'rear': if (d > 5) { this.want_ = 'rear'; this.enter('stalk'); } else this.rears(); break;
@@ -452,16 +453,18 @@ export class CatBoss implements RiftBoss {
       default: if (d > 7) { this.want_ = 'swipe'; this.enter('stalk'); } else this.hits();
     }
   }
+  /** what it did last */
+  private did = '';
   /** what it creeps up for */
   private want_ = 'swipe';
   private hits(): void {
     this.run.blows.warn('swipe', { from: this.spotAt, secs: 0.85, hint: m('Dodge behind it') });
-    this.enter('swipe'); this.sign = this.band.disc(this.body.pos.x, F, this.body.pos.z, 3.4); this.run.sfx('warnSweep', { ...this.at(), in: 0.1 });
+    this.enter('swipe'); this.did = 'swipe'; this.sign = this.band.disc(this.body.pos.x, F, this.body.pos.z, 3.4); this.run.sfx('warnSweep', { ...this.at(), in: 0.1 });
   }
   private gather(quick = false): void {
     const p = this.run.player.pos;
     this.drop();
-    this.quick = quick || (this.cogs > 1 && this.twice < 2);
+    this.quick = quick || (this.cogs > 1 && this.twice < 2); this.did = 'leap';
     this.enter('gather'); this.sign = this.band.disc(p.x, F, p.z, 2.8);
     if (this.quick) this.run.sfx('warnSweep', this.at()); else this.run.sfx('warnPurr', this.at());
     this.run.blows.warn('leap', { from: this.spotAt, secs: (this.quick ? 0.85 : WARN_SECS.warnPurr) + 0.2, hint: this.cogs ? m('Dodge out of the ring at the last moment') : m('Stand by a shoebox and step aside') });

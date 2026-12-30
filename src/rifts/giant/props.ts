@@ -199,6 +199,8 @@ export class Props {
         particles.add({ kind: P.DOT, x: up ? w.x0 + Math.random() * (w.x1 - w.x0) : w.v[0] > 0 ? w.x0 : w.x1, y: up ? w.y0 + Math.random() * (w.y1 - w.y0) * 0.6 : w.y0 + Math.random() * (w.y1 - w.y0), z: w.z0 + Math.random() * (w.z1 - w.z0),
           vx: w.v[0], vy: w.v[1], vz: w.v[2], life: 1.1, size: 0.09, grow: 0.02, r: 1, g: 0.8, b: 0.55, a: 0.5, add: true, lit: LIT.SELF, inT: 0.2, outT: 0.5 });
       }
+      if (near && w.id !== 'fan' && w.v[1] > 0 && Math.random() < dt * 9) particles.add({ kind: P.PUFF, x: (w.x0 + w.x1) / 2 + (Math.random() - 0.5) * 2, y: w.y0 + 0.6, z: (w.z0 + w.z1) / 2 + (Math.random() - 0.5) * 2, // steam: something that goes up
+        vx: w.v[0] * 0.3, vy: w.v[1] * 0.55, vz: w.v[2] * 0.3, life: 1.8, size: 0.35, grow: 0.7, r: 0.95, g: 0.93, b: 0.9, a: 0.3, lit: LIT.SELF, inT: 0.3, outT: 1 });
       if (p.pos.x < w.x0 || p.pos.x > w.x1 || p.pos.z < w.z0 || p.pos.z > w.z1 || p.pos.y < w.y0 - 0.2 || p.pos.y > w.y1) continue;
       w.seen += dt;
       this.inWind = w;
