@@ -2,6 +2,7 @@
 
 import { MOB_ITEMS, MOB_LABELS, NEW_CAPTURABLE } from './mobs/kinds';
 import { PET_ITEMS } from './pets/items';
+import { defineClock } from '../rifts/clock/blocks';
 import { defineNether } from './nether/blocks';
 
 export enum B {
@@ -2792,4 +2793,6 @@ const doorHalves = new Set<number>(NEW_WOODS.flatMap((w) => [w[9], w[10]]));
 if (WIDE_BLOCKS.some((id) => !doorHalves.has(id) && !PLACEABLE.includes(id))) throw new Error('a new block is missing from the creative panel');
 
 // the tide lands (nether/blocks.ts, ids 700-749)
-defineNether({ block: blockDef, item: itemDef, opaque: OPAQUE_LUT, occlude: OCCLUDE_LUT, cross: CROSS_BLOCKS, floor: FLOOR_BLOCKS, lights: WIDE_LIGHTS, placeable: PLACEABLE, creative: CREATIVE_ITEMS, quartz: I.QUARTZ, nugget: I.GOLD_NUGGET });
+const REG = { block: blockDef, item: itemDef, opaque: OPAQUE_LUT, occlude: OCCLUDE_LUT, cross: CROSS_BLOCKS, floor: FLOOR_BLOCKS, lights: WIDE_LIGHTS, placeable: PLACEABLE, creative: CREATIVE_ITEMS, quartz: I.QUARTZ, nugget: I.GOLD_NUGGET };
+defineNether(REG);
+defineClock(REG); // the clocktower (rifts/clock/blocks.ts, ids 820-859)

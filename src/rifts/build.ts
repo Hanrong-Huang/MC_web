@@ -66,7 +66,7 @@ const BUILDERS: Record<string, (m: RiftMap) => void> = { city: buildCity, ink: b
 const OPEN: Record<string, boolean> = {
   city: true,
   ink: false,
-  clock: false,
+  clock: true,
   giant: false,
 };
 const built = new Map<string, RiftMap>();
