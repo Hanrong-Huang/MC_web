@@ -155,9 +155,10 @@ export class Combat {
     }
     const go = Math.min(far, gap - 1.3);
     if (go < 0.25 || gap > reach + far) return HERE;
-    // (ground under the feet all the way there)
-    const w = run.world, fy = Math.floor(p.up > 0 ? p.pos.y - 0.5 : p.pos.y + p.box.h + 0.5);
+    // (ground under the feet all the way there, and nothing in the way of the body)
+    const w = run.world, r = p.box.w / 2, low = p.pos.y + (p.up > 0 ? 0.6 : 0.1), high = p.pos.y + p.box.h - (p.up > 0 ? 0.1 : 0.6), fy = Math.floor(p.up > 0 ? p.pos.y - 0.5 : p.pos.y + p.box.h + 0.5);
     for (let k = 0.5; k <= go + 0.5; k += 0.5) if (!w.isSolidAt(Math.floor(p.pos.x + x * k), fy, Math.floor(p.pos.z + z * k))) return HERE;
+    for (let k = 0.3; k <= go + r; k += 0.3) for (const side of [-0.8 * r, 0.8 * r]) for (const h of [low, high]) if (w.isSolidAt(Math.floor(p.pos.x + x * k - z * side), Math.floor(h), Math.floor(p.pos.z + z * k + x * side))) return HERE;
     this.lunge = { on: true, t: 0.11, x: p.pos.x + x * go, z: p.pos.z + z * go };
     return { x: x * go, z: z * go };
   }
@@ -204,7 +205,7 @@ export class Combat {
   private toward(q: Way, dt: number): void {
     const p = this.run.player, s = 1 / Math.max(dt, q.t);
     if (q.t <= 0) { q.on = false; p.vel.x *= 0.12; p.vel.z *= 0.12; return; }
-    p.vel.x = (q.x - p.pos.x) * s; p.vel.z = (q.z - p.pos.z) * s; p.driven = true;
+    p.vel.x = (q.x - p.pos.x) * s; p.vel.z = (q.z - p.pos.z) * s; p.driven = true; p.drivenFar = Math.hypot(q.x - p.pos.x, q.z - p.pos.z);
     q.t -= dt;
   }
 
@@ -313,7 +314,7 @@ export class Combat {
     } else { this.charge = 0; if (p.dead) this.queued = 0; }
     if (this.wait > 0 || this.slam) return;
     // a click made a little early
-    if (this.queued > 0 && !this.dodge.on) { this.queued = 0; this.swing(); }
+    if (this.queued > 0 && !this.dodge.on) { this.queued = 0; if (this.run.host.playing()) this.swing(); }
   }
 
   /** What you see of it: light drawn in, and a flash when it is full. */

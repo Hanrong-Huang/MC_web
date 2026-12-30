@@ -15,11 +15,13 @@ const FURNITURE = new Set<number>([B.CHEST, B.BARREL, B.BED, B.BED_HEAD, B.TABLE
 
 export class Camps {
   constructor(private run: Run) {}
+  /** the last camp walked to: one without a fire keeps its things too, though you start again from the one before */
+  private get far(): number { return Math.min(this.run.level.parts.length - 1, Math.max(this.run.part, this.run.save.far ?? 0)); }
 
   /** The camp this cell belongs to, or -1. */
   private at(x: number, y: number, z: number): number {
-    const { level, part, map } = this.run;
-    for (let i = 0; i <= part && i < level.parts.length; i++) {
+    const { level, map } = this.run;
+    for (let i = 0; i <= this.far; i++) {
       const c = map.at(level.parts[i].camp), up = level.parts[i].up ?? 1, h = up > 0 ? y - Math.floor(c.y) : Math.ceil(c.y) - 1 - y;
       if (h >= -1 && h <= 3 && Math.hypot(x + 0.5 - c.x, z + 0.5 - c.z) <= REACH) return i;
     }
@@ -70,7 +72,7 @@ export class Camps {
       out.cells.push([x, y, z, w.getBlock(x, y, z), ...(meta !== undefined || torch !== undefined ? [meta ?? 0] : []), ...(torch !== undefined ? [torch] : [])] as CampSave['cells'][number]);
       if (be && !be.isEmpty()) out.be[k] = be.serialize();
     };
-    for (let i = 0; i <= this.run.part && i < this.run.level.parts.length; i++) this.cells(i, (x, y, z) => { if (loaded(x, z) && !out.cells.some((c) => c[0] === x && c[1] === y && c[2] === z)) note(x, y, z); });
+    for (let i = 0; i <= this.far; i++) this.cells(i, (x, y, z) => { if (loaded(x, z) && !out.cells.some((c) => c[0] === x && c[1] === y && c[2] === z)) note(x, y, z); });
     for (const c of was?.cells ?? []) if (!loaded(c[0], c[2])) { out.cells.push(c); const k = `${c[0]},${c[1]},${c[2]}`; if (was!.be[k]) out.be[k] = was!.be[k]; }
     if (out.cells.length) this.run.save.camp = out; else delete this.run.save.camp;
   }

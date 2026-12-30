@@ -114,7 +114,7 @@ export class Dodge {
       if (!this.ground(d.x * s, d.z * s)) { v = Math.min(v, Math.max(0, s - 1.2) / Math.max(dt, 0.004)); break; }
       if (s >= way + 0.7) break;
     }
-    p.vel.x = d.x * v; p.vel.z = d.z * v; p.driven = true;
+    p.vel.x = d.x * v; p.vel.z = d.z * v; p.driven = true; p.drivenFar = v * Math.max(dt, 0.004);
   }
   private ground(x: number, z: number): boolean {
     const w = this.run.world, p = this.run.player, X = Math.floor(p.pos.x + x), Z = Math.floor(p.pos.z + z), y = p.up > 0 ? p.pos.y - 0.3 : p.pos.y + p.box.h + 0.3;
