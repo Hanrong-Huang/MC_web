@@ -2164,6 +2164,12 @@ export function netheriteUpgrade(id: number): number {
 }
 /** Soul-fire light sources: their block light is tinted a cold cyan. */
 export const SOUL_LIGHTS = new Set<number>([B.SOUL_TORCH, B.SOUL_LANTERN]);
+/** The colour each light throws, brightest channel 1 (gfx/LightVolume); the rest burn like a torch. */
+export const LIGHT_COLOR = new Map<number, readonly [number, number, number]>([
+  [B.LAVA, [1, 0.46, 0.17]], [B.MAGMA, [1, 0.42, 0.18]], [B.GLOWSTONE, [1, 0.83, 0.5]], [B.SHROOMLIGHT, [1, 0.62, 0.32]],
+  [B.REDSTONE_TORCH, [1, 0.2, 0.1]], [B.SOUL_TORCH, [0.36, 0.84, 1]], [B.SOUL_LANTERN, [0.36, 0.84, 1]], [B.PORTAL, [0.68, 0.32, 1]],
+  [B.RESPAWN_ANCHOR, [0.74, 0.42, 1]],
+]);
 /** Block-light level (0..15) of an emitter; the respawn anchor glows by charge. */
 export function emitLevel(id: number, meta = 0): number {
   switch (id) {
@@ -2466,6 +2472,10 @@ export const PLANT_MODELS = new Set<number>([...GROUND_COVER, ...CLINGING, ...FL
 /** New blocks daylight passes through untouched (Chunk's heightmap skips them). */
 export const SKY_THIN = new Set<number>([...PLANT_MODELS, B.PAPER_LANTERN, B.BLUE_PAPER_LANTERN]);
 /** Block light of the new emitters. */
+for (const [id, c] of [
+  [B.SEA_LANTERN, [0.66, 0.95, 1]], [B.SEA_PICKLE, [0.72, 1, 0.55]], [B.GLOW_LICHEN, [0.45, 1, 0.78]], [B.GLOW_BERRY_VINES, [1, 0.7, 0.26]],
+  [B.AMETHYST_CLUSTER, [0.74, 0.46, 1]], [B.BLUE_PAPER_LANTERN, [0.45, 0.72, 1]], [B.PAPER_LANTERN, [1, 0.55, 0.34]],
+] as const) LIGHT_COLOR.set(id, c);
 export const WIDE_LIGHTS = new Map<number, number>([
   [B.SEA_LANTERN, 15], [B.SEA_PICKLE, 9], [B.GLOW_LICHEN, 9], [B.GLOW_BERRY_VINES, 12], [B.AMETHYST_CLUSTER, 10],
   [B.PAPER_LANTERN, 14], [B.BLUE_PAPER_LANTERN, 13], [B.STONE_LANTERN, 13],

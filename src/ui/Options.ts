@@ -149,8 +149,9 @@ export class OptionsScreen {
     const pct = (v: number): string => `${v}`;
     this.group('Quality');
     this.choice('Graphics', 'Fast skips water caustics, reflections and heat haze.', [[false, 'Fast'], [true, 'Fancy']], ...this.ui('fancy'));
-    this.choice('Shadows', 'Sun and moon shadows. Off is easiest on phones.', [[0, 'Off'], [1, 'Low'], [2, 'High']] as [0 | 1 | 2, string][], ...this.ui('shadows'));
+    this.choice('Shadows', 'Sun and moon shadows. Phones get a lighter kind.', [[0, 'Off'], [1, 'Low'], [2, 'High']] as [0 | 1 | 2, string][], ...this.ui('shadows'));
     this.toggle('Effects', 'Glow around bright things and colour grading.', ...this.ui('post'));
+    this.toggle('Surface Detail', 'Metal and ice shine, wood and stone show their grain in the light.', ...this.ui('materials'));
     this.choice('Particles', 'Dust, sparks, leaves and splashes.', [[0, 'Few'], [1, 'Some'], [2, 'All']] as [0 | 1 | 2, string][], ...this.ui('particles'));
     this.choice('Render Scale', 'Auto lowers the resolution while the game runs slow.', SCALES, ...this.ui('scale'));
     this.slider('Render Distance', 'Chunks drawn around you. Lower it if the game stutters.', [6, 12, 2],

@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { Governor } from './Governor';
+import { materialMap } from './gfx/Materials';
 import { ALPHA_TEST, Atlas, extrudeSpriteGeometry, shapedItemGeometry, hasShapedItemModel, BLOCK_SPRITE_ICONS } from './Textures';
 import type { ChunkMeshData, GeoArrays } from './Mesher';
 import { ChunkCuller, type SectionRange } from './ChunkCuller';
@@ -252,9 +253,9 @@ export class Renderer {
     // rebuilt per world, so a changed setting applies from the next world.
     // (with Effects on, the smoothing happens in the effects' own target.)
     const coarse = this.phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-    let ui: { fancy?: boolean; post?: boolean; shadows?: number } = {};
+    let ui: { fancy?: boolean; post?: boolean; shadows?: number; materials?: boolean } = {};
     try { ui = JSON.parse(localStorage.getItem('voxelcraft.ui') ?? '{}') ?? {}; } catch { /* default */ }
-    const fancy = ui.fancy !== false, post = ui.post ?? !coarse, shadows = ui.shadows ?? (coarse ? 0 : 2);
+    const fancy = ui.fancy !== false, post = ui.post ?? !coarse, materials = ui.materials ?? !coarse, shadows = ui.shadows ?? (coarse ? 0 : 2);
     const msaa = fancy && !post && !coarse && !navigator.webdriver;
     this.governor = this.newGovernor();
     patchLambert();
@@ -336,7 +337,7 @@ export class Renderer {
     // and draw both chunk programs once: a real draw lets the driver finish its
     // pipeline setup instead of stalling the first frame with water in it
     this.env.uFancy.value = fancy ? 1 : 0;
-    this.setEffects(shadows === 1 || shadows === 2 ? shadows : 0, post);
+    this.setEffects(shadows === 1 || shadows === 2 ? shadows : 0, post, materials);
     {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute([-0.01, -0.01, -1, 0.01, -0.01, -1, 0, 0.01, -1], 3));
@@ -397,16 +398,18 @@ export class Renderer {
   }
 
   /** Sun shadows (0 off, 1 low, 2 high) and the effects chain. */
-  setEffects(shadows: 0 | 1 | 2, post: boolean): void {
+  setEffects(shadows: 0 | 1 | 2, post: boolean, materials = this.materialsOn): void {
     if (post && !Post.supported(this.three)) post = false;
     const first = !this.fxReady;
     const smooth = this.smooth;
-    if (!first && shadows === this.shadowLevel && post === this.postOn && smooth === this.smoothOn) return;
-    if (!first && shadows === this.shadowLevel && post === this.postOn) { this.smoothOn = smooth; if (this.post) this.post.smooth = smooth; return; }
+    if (!first && shadows === this.shadowLevel && post === this.postOn && materials === this.materialsOn && smooth === this.smoothOn) return;
+    if (!first && shadows === this.shadowLevel && post === this.postOn && materials === this.materialsOn) { this.smoothOn = smooth; if (this.post) this.post.smooth = smooth; return; }
     this.smoothOn = smooth;
     this.fxReady = true;
     this.shadowLevel = shadows;
     this.postOn = post;
+    this.materialsOn = materials;
+    if (materials) this.surfaces();
     if (post) { this.post ??= new Post(this.three, this.phone); this.post.smooth = smooth; } else this.post?.release();
     if (this.shadows.setLevel(shadows, this.phone)) for (const [key, list] of this.chunkMeshes) this.castChunk(key, list[0]);
     const defs: Record<string, string> = {};
@@ -415,6 +418,7 @@ export class Renderer {
     if (this.phone) defs.LITE = '';
     for (const m of [this.opaqueMat, this.solidMat, this.waterMat]) { m.defines = { ...defs }; m.needsUpdate = true; }
     this.opaqueMat.defines.NO_HOLES = '';
+    if (materials) for (const m of [this.opaqueMat, this.solidMat]) m.defines!.MATERIALS = this.phone ? 1 : 2;
     setLitDefines(shadows, post, this.phone);
     this.scene.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
@@ -427,6 +431,16 @@ export class Renderer {
     this.rescale();
   }
   private fxReady = false;
+  private materialsOn = false;
+  private matMap = { value: null as THREE.Texture | null };
+  private matGen = -1;
+  /** The material map, made when first wanted and again when the textures change. */
+  private surfaces(): void {
+    if (this.matGen === this.atlas.generation) return;
+    this.matGen = this.atlas.generation;
+    this.matMap.value?.dispose();
+    this.matMap.value = materialMap(this.atlas);
+  }
   /** a touch device: the effects come in versions made for phone GPUs */
   readonly phone: boolean;
   /** smooth block edges in the effects' target */
@@ -476,6 +490,7 @@ export class Renderer {
       uniforms: {
         ...this.env,
         map: { value: this.atlas.texture },
+        uMatMap: this.matMap,
         uAlphaTest: { value: ALPHA_TEST },
         uFade: { value: 1 },
       },

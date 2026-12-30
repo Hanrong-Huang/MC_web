@@ -13,7 +13,7 @@ import { CX, CZ, CY, isGlower } from './Chunk';
 import { VARIETY, altName, placeHash } from './TileVariety';
 import { B, def, hasDef, ID_LIMIT, OPAQUE_LUT, OCCLUDE_LUT, CROSS_BLOCKS, TINTED_TILES, SHAPED, SLAB_IDS, STAIR_IDS, FENCE_IDS, GATE_IDS, DOOR_IDS, DOOR_LOWERS, REDSTONE_ONLY_DOORS, TRAPDOOR_IDS, connectsTo, crossTile, SOUL_LIGHTS, emitLevel, doorFootprints, DOOR_THICK, trapdoorBox, dustShape, H4, RAIL_IDS, WET_LUT, PLANT_MODELS } from './Blocks';
 import { emitPlantModel, wideParts } from './MesherPlants';
-import { skyLight, beginLight, seedLight, floodLight, regionIdx, RX0, RX1, RW, SKYR, TORCHR, SOULR, TORCH_LEVEL } from './MesherLight';
+import { skyLight, beginLight, seedLight, floodLight, regionIdx, RX0, RX1, RW, SKYR, TORCHR, SOULR, TORCH_LEVEL, LAVA_LEVEL, openLava } from './MesherLight';
 import { SECTIONS, sectionGraph } from './Sections';
 import type { Box } from './Blocks';
 import type { UVRect } from './Textures';
@@ -31,6 +31,8 @@ export interface MeshChunk {
   skyLight(lx: number, y: number, lz: number): number;
   torches: Set<number>;
   glowers: Set<number>;
+  /** counts up with every change, where `data` stays the same array */
+  version?: number;
 }
 export interface MeshDoor { facing: number; hingeRight?: boolean; swing?: number; open?: boolean; top?: boolean; }
 export interface MeshRedstone { active?: boolean; facing?: number; delay?: number; level?: number; sub?: boolean; }
@@ -537,7 +539,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
 
   // --- block-light flood fill (torches + glowstone/lit lamps) ----------------
   let hasLights = false;
-  for (const c of refs) if (c && (c.torches.size > 0 || c.glowers.size > 0)) { hasLights = true; break; }
+  for (const c of refs) if (c && (c.torches.size > 0 || c.glowers.size > 0 || openLava(c.data, c.version ?? 0, B.LAVA).length > 0)) { hasLights = true; break; }
   let hasSoul = false;
   if (hasLights) {
     beginLight(TORCHR, refs);
@@ -561,7 +563,8 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
       return emitLevel(id);
     };
     for (const c of refs) {
-      if (!c || (c.torches.size === 0 && c.glowers.size === 0)) continue;
+      if (!c) continue;
+      for (const t of openLava(c.data, c.version ?? 0, B.LAVA)) seed(c, t, LAVA_LEVEL);
       for (const t of c.torches) seed(c, t, TORCH_LEVEL);
       for (const t of c.glowers) {
         if (soulSource(c, t)) { hasSoul = true; continue; } // flooded separately below

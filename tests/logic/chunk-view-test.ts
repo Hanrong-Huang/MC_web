@@ -65,6 +65,8 @@ for (const [dim, ox, oz] of [['overworld', 19, -12], ['overworld', -3, 0], ['net
       for (let y = c.heightmap[(z & 15) * 16 + (x & 15)]; y < CY; y++) sky.push([x, y, z, 15]);
       for (let y = 0; y < CY; y++) {
         const id = at(x, y, z), below = at(x, y - 1, z);
+        const lit = (dx: number, dy: number, dz: number): boolean => { const n = world.getBlock(ox * 16 + x + dx, y + dy, oz * 16 + z + dz); return n !== B.LAVA && !OPAQUE_LUT[n]; };
+        if (id === B.LAVA && (lit(0, 1, 0) || lit(1, 0, 0) || lit(-1, 0, 0) || lit(0, 0, 1) || lit(0, 0, -1))) warm.push([x, y, z, 14]);
         if (id === B.TORCH) warm.push([x, y, z, 14]);
         else if (isGlower(id) && !SOUL_LIGHTS.has(id) && !(id === B.FIRE && (below === B.SOUL_SAND || below === B.SOUL_SOIL))) warm.push([x, y, z, emitLevel(id)]);
       }
@@ -75,7 +77,7 @@ for (const [dim, ox, oz] of [['overworld', 19, -12], ['overworld', -3, 0], ['net
   for (let z = -1; z <= 16; z++) for (let x = -1; x <= 16; x++) for (let y = 0; y < CY; y++) {
     const i = regionIdx(x, z, y);
     if (S[i] !== SKYR[i]) badS++;
-    if (T[i] !== TORCHR[i]) badT++;
+    if (T[i] !== TORCHR[i] && at(x, y, z) !== B.LAVA) badT++; // (lava shines by itself)
     if (T[i]) lit++;
   }
   check(`${dim} ${ox},${oz}: sky light as a plain flood gives it`, badS === 0, `${badS} cells`);

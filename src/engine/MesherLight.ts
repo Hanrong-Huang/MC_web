@@ -67,6 +67,23 @@ export function seedLight(arr: Uint8Array, rx: number, rz: number, y: number, le
   if (arr[ri] < level) { arr[ri] = level; if (qTail < QLEN - 1) QUEUE[qTail++] = ri; }
 }
 
+export const LAVA_LEVEL = 14;
+const LAVA = new WeakMap<Uint16Array, { ver: number; at: number[] }>();
+/** The cells of a chunk where lava meets the open (that is where it gives light):
+ *  looked up once for each version of the chunk. */
+export function openLava(data: Uint16Array, ver: number, lava: number): readonly number[] {
+  const kept = LAVA.get(data);
+  if (kept && kept.ver === ver) return kept.at;
+  const at: number[] = [], open = (id: number): boolean => id !== lava && !OPAQUE_LUT[id];
+  for (let i = data.indexOf(lava); i >= 0; i = data.indexOf(lava, i + 1)) {
+    const x = i & 15, z = (i >> 4) & 15;
+    if ((i + 256 < data.length && open(data[i + 256])) || x === 0 || x === 15 || z === 0 || z === 15 || // (what lies across the border isn't known here)
+      open(data[i - 1]) || open(data[i + 1]) || open(data[i - 16]) || open(data[i + 16])) at.push(i);
+  }
+  LAVA.set(data, { ver, at });
+  return at;
+}
+
 /** Clear a block-light array before seeding it. */
 export function beginLight(arr: Uint8Array, refs: readonly (LightChunk | undefined)[]): void {
   useRefs(refs);

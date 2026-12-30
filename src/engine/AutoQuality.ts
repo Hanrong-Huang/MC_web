@@ -9,23 +9,23 @@
 import { deviceHints, type DeviceHints } from './Device';
 
 /** The settings it looks after (they live with the rest of the UI settings). */
-export interface Quality { view: number; shadows: 0 | 1 | 2; post: boolean; particles: 0 | 1 | 2; fancy: boolean; scale: number }
+export interface Quality { view: number; shadows: 0 | 1 | 2; post: boolean; materials: boolean; particles: 0 | 1 | 2; fancy: boolean; scale: number }
 
 export const LEVELS: readonly Quality[] = [
-  { view: 6, shadows: 0, post: false, particles: 0, fancy: false, scale: 0 },
-  { view: 6, shadows: 0, post: false, particles: 1, fancy: true, scale: 0 },
-  { view: 8, shadows: 1, post: false, particles: 1, fancy: true, scale: 0 },
-  { view: 8, shadows: 2, post: true, particles: 2, fancy: true, scale: 0 },
-  { view: 10, shadows: 2, post: true, particles: 2, fancy: true, scale: 0 },
+  { view: 6, shadows: 0, post: false, materials: false, particles: 0, fancy: false, scale: 0 },
+  { view: 6, shadows: 0, post: false, materials: false, particles: 1, fancy: true, scale: 0 },
+  { view: 8, shadows: 1, post: false, materials: false, particles: 1, fancy: true, scale: 0 },
+  { view: 8, shadows: 2, post: true, materials: true, particles: 2, fancy: true, scale: 0 },
+  { view: 10, shadows: 2, post: true, materials: true, particles: 2, fancy: true, scale: 0 },
 ];
 
 /** Phones: here the light effects are the versions made for them, so they come
  *  before the longer view. */
 export const PHONE_LEVELS: readonly Quality[] = [
-  { view: 6, shadows: 0, post: false, particles: 0, fancy: false, scale: 0 },
-  { view: 6, shadows: 0, post: false, particles: 1, fancy: true, scale: 0 },
-  { view: 6, shadows: 1, post: true, particles: 1, fancy: true, scale: 0 },
-  { view: 8, shadows: 1, post: true, particles: 1, fancy: true, scale: 0 },
+  { view: 6, shadows: 0, post: false, materials: false, particles: 0, fancy: false, scale: 0 },
+  { view: 6, shadows: 0, post: false, materials: false, particles: 1, fancy: true, scale: 0 },
+  { view: 6, shadows: 1, post: true, materials: false, particles: 1, fancy: true, scale: 0 },
+  { view: 8, shadows: 1, post: true, materials: true, particles: 1, fancy: true, scale: 0 },
 ];
 
 /** Where to start on a device nobody has measured yet. */

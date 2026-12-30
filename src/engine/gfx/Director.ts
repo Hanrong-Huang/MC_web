@@ -31,7 +31,7 @@ interface PlayerView {
 }
 export interface GfxHost {
   renderer: Renderer; world: World; entities: EntityManager; weather: Weather; player: PlayerView; atlas: Atlas;
-  settings(): { shadows: 0 | 1 | 2; post: boolean; particles: 0 | 1 | 2; bob: boolean };
+  settings(): { shadows: 0 | 1 | 2; post: boolean; materials: boolean; particles: 0 | 1 | 2; bob: boolean };
 }
 
 const ease = (a: number, b: number, k: number): number => a + (b - a) * k;
@@ -114,7 +114,7 @@ export class Director {
 
   update(dt: number, elapsed: number, dayTime: number, paused: boolean): void {
     const { renderer: r, world, player, weather } = this.h, set = this.h.settings();
-    r.setEffects(set.shadows, set.post);
+    r.setEffects(set.shadows, set.post, set.materials);
     particles.level = effects.level = set.particles;
     const eye = r.camera.position, air = r.air, nether = world.dimension === 'nether';
 
@@ -151,6 +151,7 @@ export class Director {
 
     air.cave = ease(air.cave, nether ? 0 : smooth(0.3, 0.05, air.eyeSky) * smooth(66, 56, eye.y), this.snap ? 1 : Math.min(1, dt * 1.2));
     // --- light around the eye --------------------------------------------------------------
+    this.vol.colours(!r.phone);
     this.vol.update(dt, world, eye);
     this.vol.sample(eye.x, eye.y, eye.z, this.light);
     const q = this.snap ? 1 : Math.min(1, dt * 6);
