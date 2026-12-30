@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { ENV, SKY_GLSL, FOG_GLSL, VOLUME_GLSL } from './Env';
 import { skyUniforms } from './Sky';
+import { effects } from './Effects';
 import { WET_LUT, hasDef, def, TINTED_TILES } from '../Blocks';
 import type { World } from '../World';
 import type { Atlas } from '../Textures';
@@ -370,8 +371,9 @@ export class Particles {
   }
 
   /** White smoke where a creature vanished. */
-  poof(x: number, y: number, z: number): void {
-    for (let i = 0, n = this.amount(16); i < n; i++) {
+  poof(x: number, y: number, z: number, size = 1): void {
+    const drawn = effects.play('poof', x, y + 0.55 * size, z, { size });
+    for (let i = 0, n = this.amount(drawn ? 5 : 16); i < n; i++) {
       this.add({ kind: P.PUFF, x: x + rnd(-0.35, 0.35), y: y + rnd(0, 1.1), z: z + rnd(-0.35, 0.35), vx: rnd(-0.6, 0.6), vy: rnd(0.3, 1.1), vz: rnd(-0.6, 0.6),
         life: rnd(0.6, 1.2), size: rnd(0.2, 0.35), grow: rnd(0.5, 0.75), r: 0.95, g: 0.95, b: 0.97, a: 0.55, drag: 1.8, spin: rnd(-1, 1), outT: 0.6 });
     }
@@ -394,10 +396,15 @@ export class Particles {
     }
   }
 
-  /** An explosion: a flash, a rolling ball of smoke, sparks. */
+  /** An explosion: a flash, a fireball, rolling smoke, sparks, a ring over the ground. */
   blast(x: number, y: number, z: number, power: number): void {
+    const size = 0.35 + power * 0.22, drawn = effects.play('blast', x, y + 0.3, z, { size });
+    if (drawn && this.world) {
+      const by = Math.floor(y), bx = Math.floor(x), bz = Math.floor(z);
+      for (let d = 0; d < 5; d++) if (this.world.isSolidAt(bx, by - d - 1, bz)) { effects.play('shock', x, by - d, z, { size: size * 1.35, color: 0xffd9a0, alpha: 0.8 }); break; }
+    }
     this.add({ kind: P.DOT, x, y, z, life: 0.22, size: power * 3.2, grow: power * 1.2, r: 1, g: 0.72, b: 0.4, a: 0.9, add: true, lit: LIT.SELF, inT: 0.01, outT: 0.2 });
-    for (let i = 0, n = this.amount(26 + power * 8); i < n; i++) {
+    for (let i = 0, n = this.amount((26 + power * 8) * (drawn ? 0.6 : 1)); i < n; i++) {
       const a = Math.random() * 6.28, u = rnd(-0.5, 1), sp = rnd(1.5, 4) * Math.sqrt(power / 3), h = Math.sqrt(Math.max(0, 1 - u * u)), g = rnd(0.16, 0.5);
       this.add({ kind: P.PUFF, x: x + rnd(-0.6, 0.6), y: y + rnd(-0.4, 0.6), z: z + rnd(-0.6, 0.6), vx: Math.cos(a) * h * sp, vy: u * sp + 0.6, vz: Math.sin(a) * h * sp,
         life: rnd(0.9, 2.2), size: rnd(0.6, 1.1), grow: rnd(1.5, 2.6), r: g, g, b: g * 1.03, a: 0.6, drag: 2.2, spin: rnd(-0.8, 0.8), inT: 0.02, outT: 1 });
@@ -427,7 +434,8 @@ export class Particles {
 
   /** Hearts over a tamed or fed animal. */
   hearts(x: number, y: number, z: number): void {
-    for (let i = 0; i < 6; i++) {
+    const drawn = effects.play('love', x, y + 0.35, z);
+    for (let i = 0; i < (drawn ? 3 : 6); i++) {
       this.add({ kind: P.HEART, x: x + rnd(-0.35, 0.35), y: y + rnd(0, 0.4), z: z + rnd(-0.35, 0.35), vx: rnd(-0.15, 0.15), vy: rnd(0.45, 0.85), vz: rnd(-0.15, 0.15),
         life: rnd(0.9, 1.4), size: rnd(0.16, 0.25), r: 0.85, g: 0.06, b: 0.1, lit: LIT.SELF, drag: 0.9, swirl: 0.5, inT: 0.1, outT: 0.4 });
     }
@@ -477,6 +485,16 @@ export class Particles {
     }
   }
 
+  /** Lightning comes down here: the bolt, what runs through the ground, sparks. */
+  strike(x: number, y: number, z: number): void {
+    effects.play('strike', x, y, z);
+    effects.play('crackle', x, y, z, { size: 1.2 });
+    effects.play('crackle', x, y, z, { size: 0.8, delay: 0.22, alpha: 0.8 });
+    this.add({ kind: P.DOT, x, y: y + 0.8, z, life: 0.3, size: 9, grow: 4, r: 0.6, g: 0.8, b: 1, a: 0.8, add: true, lit: LIT.SELF, inT: 0.01, outT: 0.28 });
+    for (let i = 0, n = this.amount(24); i < n; i++) this.ember(x + rnd(-0.5, 0.5), y + 0.2, z + rnd(-0.5, 0.5), rnd(2, 6));
+    this.smoke(x, y + 0.3, z, 8);
+  }
+
   /** Green-gold sparks climbing round the player on a new level. */
   levelUp(x: number, y: number, z: number): void {
     const n = this.amount(46), g = lin(0x9cff5a), o = lin(0xffe37a);
@@ -485,6 +503,8 @@ export class Particles {
       this.add({ kind: P.SPARK, x: x + Math.cos(a) * d, y: y + (i / n) * 0.5, z: z + Math.sin(a) * d, vx: -Math.sin(a) * 1.5, vy: 1 + (i / n) * 1.9, vz: Math.cos(a) * 1.5,
         life: 0.7 + (i / n) * 0.7, size: rnd(0.08, 0.15), grow: 0.03, r: c[0], g: c[1], b: c[2], add: 0.35, lit: LIT.SELF, drag: 1.1, blink: 2, outT: 0.4 });
     }
+    effects.play('column', x, y, z, { size: 1.1 });
+    if (effects.play('shock', x, y, z, { size: 0.9, color: 0xc8ff6a, time: 0.55 })) return;
     this.add({ kind: P.RING, x, y: y + 0.06, z, life: 0.6, size: 0.6, grow: 4, r: g[0], g: g[1], b: g[2], a: 0.7, add: 0.35, lit: LIT.SELF, inT: 0.02, outT: 0.5 });
   }
 

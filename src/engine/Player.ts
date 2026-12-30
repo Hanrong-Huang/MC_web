@@ -39,6 +39,7 @@ import { wideDrops, wideFoodEffects, canPlant, pickBerries, useWideItem, WIDE_CO
 import type { UseCtx } from './WideWorld';
 import { damp, share60 } from './ease';
 import { noEvents, type ViewEvents } from './CameraRig';
+import { effects } from './gfx/Effects';
 
 export type GameMode = 'survival' | 'creative';
 
@@ -94,6 +95,12 @@ const POTION_EFFECTS: Partial<Record<number, { id?: EffectId; t?: number; amp?: 
   [I.POTION_STRENGTH]: { id: 'strength', t: 180 },
   [I.POTION_LEAPING]: { id: 'jump_boost', t: 180 },
   [I.POTION_REGENERATION]: { id: 'regeneration', t: 45 },
+};
+
+/** The colour each potion's sparkles rise in. */
+const POTION_COLOR: Partial<Record<number, number>> = {
+  [I.POTION_HEALING]: 0xff4a5e, [I.POTION_SWIFTNESS]: 0x7cc8ff, [I.POTION_NIGHT_VISION]: 0x5a6cff, [I.POTION_WATER_BREATHING]: 0x3ca8e0,
+  [I.POTION_FIRE_RESISTANCE]: 0xff9a2a, [I.POTION_STRENGTH]: 0xd43a3a, [I.POTION_LEAPING]: 0x6adc4a, [I.POTION_REGENERATION]: 0xff7ac0,
 };
 
 /** Experience points needed to go from `level` to the next (vanilla curve). */
@@ -471,6 +478,7 @@ export class Player {
       const fx = POTION_EFFECTS[id];
       if (fx?.heal) this.hp = Math.min(20, this.hp + fx.heal);
       if (fx?.id) this.addEffect(fx.id, fx.t ?? 60, fx.amp ?? 0);
+      effects.play('rising', this.pos.x, this.pos.y + 0.3, this.pos.z, { color: POTION_COLOR[id], follow: this.pos });
       this.deps.onAdvance?.('potion');
     } else if (id === I.EXPERIENCE_BOTTLE) {
       this.addXp(3 + Math.floor(Math.random() * 9));
@@ -1935,6 +1943,7 @@ export class Player {
     if (worn > 0) s.dur = Math.max(1, toMax - worn); else delete s.dur;
     audio.play('smith');
     for (let i = 0; i < 4; i++) entities.spawnCritParticles(x + 0.5, y + 1.1 + i * 0.1, z + 0.5);
+    effects.play('crit', x + 0.5, y + 1.15, z + 0.5);
     this.deps.renderer.triggerSwing();
     toast(m('Forged a {item}', { item: m(def(to).label) }));
     this.deps.onAdvance?.('netherite_upgrade');
@@ -1959,6 +1968,7 @@ export class Player {
     if (next >= d.durability) delete s.dur; else s.dur = next;
     audio.dig('stone', 1, 1.3, B.IRON_BLOCK);
     entities.spawnCritParticles(x + 0.5, y + 1.1, z + 0.5);
+    effects.play('hit', x + 0.5, y + 1.1, z + 0.5);
     this.deps.renderer.triggerSwing();
     toast(m('Mended {item} ({n} / {max})', { item: m(d.label), n: next, max: d.durability }));
     this.deps.onAdvance?.('anvil');
@@ -2011,6 +2021,9 @@ export class Player {
     audio.play('level');
     audio.dig('stone', 1, 1.2, B.AMETHYST_ORE);
     for (let i = 0; i < 3; i++) entities.spawnCritParticles(x + 0.5, y + 1.2 + i * 0.2, z + 0.5);
+    effects.play('runes', x + 0.5, y, z + 0.5, { size: 0.65 });
+    effects.play('gather', x + 0.5, y + 1.4, z + 0.5, { size: 0.6 });
+    effects.play('burst', x + 0.5, y + 1.4, z + 0.5, { delay: 0.36, color: 0xb98cff });
     this.deps.renderer.triggerSwing();
     toast(m('Enchanted: {list}', { list: enchantList(ench) }));
     this.deps.onAdvance?.('enchant');
@@ -2379,6 +2392,7 @@ export class Player {
         audio.dig('grass', 0.5);
         // green sparkle from the foliage tile
         this.deps.entities.spawnBlockParticles(this.target.x, this.target.y, this.target.z, B.LEAVES, 8);
+        effects.play('rising', this.target.x + 0.5, this.target.y + (this.target.id === B.GRASS ? 1 : 0), this.target.z + 0.5, { size: this.target.id === B.GRASS ? 1.3 : 0.8 });
         if (this.mode === 'survival') this.inventory.consumeSelected();
       }
       return;
@@ -2984,6 +2998,7 @@ export class Player {
    *  animals and villagers are spared. */
   private sweep(primary: Entity, dx: number, dz: number): void {
     const ent = this.deps.entities;
+    effects.play('sweep', this.pos.x, this.pos.y + 0.6, this.pos.z, { dx, dz, size: 0.9 });
     let swept = false;
     for (const m of ent.entities) {
       if (m === primary || m.dead || !ent.isMob(m) || m.tamed || m.kind === 'villager' || m === this.riding) continue;
@@ -3132,6 +3147,8 @@ export class Player {
       this.wearShield(amount);
       this.deps.onAdvance?.('shield_block');
       this.deps.audio.play('arrowHit');
+      const d = this.lookDir();
+      effects.play('block', this.pos.x + d.x * 1.3, this.pos.y + this.eyeHeight() - 0.2 + d.y * 1.3, this.pos.z + d.z * 1.3);
       if (source) this.deps.entities.onOwnerHurt(source);
       return false;
     }

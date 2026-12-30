@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { B, WET_LUT } from './Blocks';
 import type { World } from './World';
 import type { AudioEngine } from './Audio';
+import { effects } from './gfx/Effects';
 
 const MAX = 384;
 const K_DROP = 0, K_BUBBLE = 1, K_RIPPLE = 2, K_LAVA = 3, K_DRIP_W = 4, K_DRIP_L = 5;
@@ -180,6 +181,8 @@ export class WaterFX {
   splash(x: number, y: number, z: number, k: number, width = 0.6): void {
     const sy = this.surfaceY(x, y, z);
     const s = Number.isNaN(sy) ? y : sy;
+    // the crown a real plunge throws up
+    if (k > 0.22 && !Number.isNaN(sy)) effects.play('splash', x, s - 0.06, z, { size: Math.min(1.3, 0.45 + k * 0.6 + width * 0.25), alpha: 0.9 });
     const drops = Math.round(6 + 34 * k);
     for (let i = 0; i < drops; i++) {
       const a = Math.random() * Math.PI * 2, r = Math.random() * width * 0.6;
