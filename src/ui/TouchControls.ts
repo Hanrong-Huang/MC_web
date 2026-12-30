@@ -1,20 +1,34 @@
 // On-screen touch controls for phones/tablets, laid out like Minecraft Bedrock
 // on a phone:
-//   - LEFT: a floating analog stick (or the classic D-pad). Push it to the rim
-//     to sprint; on the D-pad double-tap forward.
+//   - LEFT: a floating analog stick that lands under the thumb (or the classic
+//     D-pad). Push it to the rim to sprint, on up to the lock mark to keep
+//     running hands-free; on the D-pad double-tap forward.
 //   - Everywhere else: drag to look. Tap = use / place (or hit the mob you
 //     tapped), press-and-hold = break / attack (or eat, draw a bow, raise a
 //     shield). In "tap" aim mode the action lands where the finger is; in
 //     "crosshair" mode (Bedrock's split controls) it lands on the crosshair.
 //   - RIGHT: jump (double-tap toggles creative flight) and sneak (a toggle).
 //     Flying or swimming turns them into up/down; riding makes sneak dismount.
-//     A context button ("Ride", "Trade", "Feed"…) shows when a mob is centred.
-//   - TOP-LEFT: pause, chat, flight (and the player list in multiplayer).
+//     A context button ("Ride", "Trade", "Feed"…) shows when a mob is centred,
+//     the swap button flips back to the item held before, and Attack / Use
+//     buttons (an option) act at the crosshair while you drag to look.
+//   - TOP-LEFT: pause, chat, flight, pick block (and the player list online).
+// Where each control sits comes from touchMath.placeControl: the defaults, plus
+// whatever the player moved in the layout editor, mirrored for left-handers.
 // Everything drives the same Input fields the keyboard/mouse path uses, via
 // '@action' virtual keys, so rebinding the keyboard never touches touch play.
 
+import { fullscreenWithKeys } from '../engine/KeyLock';
+import { GAME } from '../brand';
 import { Input } from '../engine/Input';
-import { touchLookSens, getControls, onControlsChange, ControlSettings } from '../engine/ControlsSettings';
+import { touchLookSens, mouseLookSens, getControls, onControlsChange, ControlSettings } from '../engine/ControlsSettings';
+import { icon, contextIcon } from './icons';
+import { rich, tip } from './dom';
+import { m, msg, onLang, put, putAttr, t, type Msg } from '../i18n';
+import {
+  LookFilter, stickState, LOCK_REACH, attitude, gyroTurn, placeControl, controlShown, readScreen,
+  getTouchLayout, onTouchLayout, ControlId, Spot,
+} from './touchMath';
 
 export interface TouchHooks {
   onInventory: () => void;
@@ -22,6 +36,8 @@ export interface TouchHooks {
   onChat: () => void;
   onFly: () => void;
   onPlayers: () => void;
+  /** put the tip away, or bring the last one back */
+  onTip: () => void;
   /** double-tap jump (creative flight toggle, like double-tapping Space) */
   onJumpDouble: () => void;
   /** contextual button pressed (interact with the centred mob) */
@@ -34,7 +50,14 @@ export interface TouchHooks {
   tapAction: () => 'attack' | 'use';
   /** a press-and-hold: keep using the held item (eat, bow, shield) or break */
   holdAction: () => 'use' | 'mine';
+  /** go back to the hotbar slot selected before this one */
+  onSwap: () => void;
+  /** that slot's item: a key that changes with it, and a way to draw it */
+  swapItem: () => { key: string; draw: () => HTMLCanvasElement | null };
 }
+
+/** Things the player just did with a finger (the tutorial listens). */
+export type TouchSignal = 'move' | 'look' | 'tap' | 'hold' | 'jump' | 'sprint';
 
 /** Per-frame state from the game, so buttons can change role. */
 export interface TouchFrame {
@@ -44,8 +67,12 @@ export interface TouchFrame {
   /** 0..1 progress of the block being broken, < 0 when not breaking */
   breaking: number;
   /** label of the contextual mob action, or null to hide the button */
-  context: string | null;
+  context: string | Msg | null;
   multiplayer: boolean;
+  /** creative mode: the flight button is only useful there */
+  creative: boolean;
+  /** the player is actually sprinting (hungry players can't) */
+  sprinting: boolean;
 }
 
 /** Can this device do touch at all? (The UI itself follows the last input used.) */
@@ -146,7 +173,7 @@ export function enterFullscreen(): void {
     try { o?.lock?.('landscape').catch(() => { /* not allowed here */ }); } catch { /* unsupported */ }
   };
   try {
-    if (de.requestFullscreen) de.requestFullscreen({ navigationUI: 'hide' }).then(lock, () => { /* refused */ });
+    if (de.requestFullscreen) (touchUI() ? de.requestFullscreen({ navigationUI: 'hide' }) : fullscreenWithKeys(de)).then(lock, () => { /* refused */ });
     else { de.webkitRequestFullscreen?.(); lock(); }
   } catch { /* unsupported */ }
 }
@@ -155,33 +182,29 @@ export function enterFullscreen(): void {
  *  button explains the two ways to lose the browser bars instead. */
 export function showIphoneFullscreenHelp(): void {
   if (document.getElementById('ios-fs-help')) return;
-  const ov = document.createElement('div');
+  const ov = el('div', 'overlay', document.getElementById('app') ?? document.body);
   ov.id = 'ios-fs-help';
-  ov.className = 'overlay';
-  const panel = document.createElement('div');
-  panel.className = 'mc-panel ios-fs-panel';
+  const panel = el('div', 'mc-panel ios-fs-panel', ov);
   panel.setAttribute('role', 'dialog');
-  panel.setAttribute('aria-label', 'Fullscreen on iPhone');
-  panel.innerHTML =
-    '<div class="ios-fs-title">Fullscreen on iPhone · iPhone 全屏</div>' +
-    '<ol>' +
-    '<li><b>Best: Add to Home Screen.</b> Tap <span class="ios-share" aria-label="Share"></span> <b>Share</b> → <b>Add to Home Screen</b>, then start Voxelcraft from the new icon: no browser bars at all.' +
-    '<div class="ios-zh">推荐：点 <b>分享</b> → <b>添加到主屏幕</b>，以后从主屏幕图标打开，完全没有浏览器栏。</div></li>' +
-    '<li><b>Quick: hide Safari\'s bars.</b> Tap the page menu at the left of the address bar (<b>aA</b> or <b>≡</b>) → <b>Hide Toolbar</b>.' +
-    '<div class="ios-zh">快速：点地址栏左边的页面菜单（<b>aA</b> 或 <b>≡</b>）→ <b>隐藏工具栏</b>。</div></li>' +
-    '</ol>' +
-    '<div class="ios-note">The home-screen app keeps its own saves: to take a world along, use <b>Export</b> on the title screen here, then <b>Import World</b> in the app.' +
-    '<div class="ios-zh">主屏幕应用的存档和 Safari 分开：要带走世界，先在这里的标题界面点 <b>Export</b>，再到应用里 <b>Import World</b>。</div></div>';
-  const ok = document.createElement('button');
-  ok.type = 'button';
-  ok.className = 'mc-btn wide';
-  ok.textContent = 'Got it · 知道了';
-  const close = (): void => ov.remove();
-  ok.addEventListener('click', close);
+  const list = (tag: string, cls: string, into: HTMLElement, text: Msg): void =>
+    rich(el(tag, cls, into), text, { share: () => { const i = document.createElement('span'); i.className = 'ios-share'; return i; } });
+  const fill = (): void => {
+    panel.innerHTML = '';
+    panel.setAttribute('aria-label', t('Fullscreen on iPhone'));
+    el('div', 'ios-fs-title', panel).textContent = t('Fullscreen on iPhone');
+    const ol = el('ol', '', panel);
+    list('li', '', ol, m('**Best: Add to Home Screen.** Tap [share] **Share**, then **Add to Home Screen**, and start {game} from the new icon: no browser bars at all.', { game: GAME }));
+    list('li', '', ol, m('**Quick: hide Safari\'s bars.** Tap the page menu at the left of the address bar (**aA** or **≡**), then **Hide Toolbar**.'));
+    list('div', 'ios-note', panel, m('The home-screen app keeps its own saves. To take a world along, use **Export** on the title screen here, then **Import…** in the app.'));
+    const ok = el('button', 'mc-btn wide go', panel) as HTMLButtonElement;
+    ok.type = 'button';
+    ok.textContent = t('Got it');
+    ok.addEventListener('click', close);
+  };
+  const stop = onLang(() => fill());
+  const close = (): void => { stop(); ov.remove(); };
   ov.addEventListener('pointerdown', (e) => { if (e.target === ov) close(); });
-  panel.appendChild(ok);
-  ov.appendChild(panel);
-  (document.getElementById('app') ?? document.body).appendChild(ov);
+  fill();
 }
 
 export function exitFullscreen(): void {
@@ -202,7 +225,6 @@ export function onInputMode(fn: (touch: boolean) => void): () => void {
 const HOLD_MS = 280;        // press this long without dragging = hold (break / use)
 const SLOP_PX = 10;         // finger travel that turns a press into a look-drag
 const DOUBLE_MS = 300;      // double-tap window (jump → fly, forward → sprint)
-const DEAD = 0.16;          // stick dead zone (fraction of its throw)
 
 /** Follow one finger from its press to its lift, wherever it goes: moves and
  *  the lift are read on `window`, filtered by pointer id, instead of on the
@@ -224,6 +246,31 @@ export function followPointer(id: number, onMove: (e: PointerEvent) => void, onE
   return stop;
 }
 
+/** A short vibration, when the player wants them and the browser has them. */
+export function buzz(ms = 8): void {
+  if (!getControls().haptics) return;
+  try { navigator.vibrate?.(ms); } catch { /* unsupported */ }
+}
+
+type OrientationPermission = { requestPermission?: () => Promise<string> };
+
+/** Ask for the motion sensors (iOS needs a tap for this). Resolves false when
+ *  the player says no or the device has no gyroscope to offer. */
+export async function requestGyro(): Promise<boolean> {
+  if (typeof DeviceOrientationEvent === 'undefined') return false;
+  const ask = (DeviceOrientationEvent as unknown as OrientationPermission).requestPermission;
+  if (ask) {
+    try { if (await ask.call(DeviceOrientationEvent) !== 'granted') return false; } catch { return false; }
+  }
+  // a laptop fires one event with null angles, or none at all
+  return new Promise((resolve) => {
+    const done = (ok: boolean): void => { window.removeEventListener('deviceorientation', on); clearTimeout(t); resolve(ok); };
+    const on = (e: DeviceOrientationEvent): void => { if (e.beta !== null) done(true); };
+    const t = setTimeout(() => done(false), 900);
+    window.addEventListener('deviceorientation', on);
+  });
+}
+
 function el(tag: string, cls: string, parent: HTMLElement): HTMLElement {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -231,164 +278,31 @@ function el(tag: string, cls: string, parent: HTMLElement): HTMLElement {
   return e;
 }
 
-/** 16×16 procedural button icon (one char per pixel, '.' = transparent). */
-function touchPix(rows: string[], pal: Record<string, string>): HTMLCanvasElement {
+/** A pixel disc: `paint(d)` gives the colour at distance d (0 centre – 1 rim). */
+function disc(n: number, paint: (d: number, y: number) => string | null): string {
   const c = document.createElement('canvas');
-  c.width = 16; c.height = 16;
-  c.className = 'touch-pix';
-  const ctx = c.getContext('2d')!;
-  let minY = 16; let maxY = -1;
-  for (let y = 0; y < rows.length; y++) {
-    const row = rows[y];
-    for (let x = 0; x < row.length; x++) {
-      if (!pal[row[x]]) continue;
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
+  c.width = c.height = n;
+  const x = c.getContext('2d')!;
+  const m = (n - 1) / 2;
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const col = paint(Math.hypot(i - m, j - m) / (n / 2), j / n);
+      if (col) { x.fillStyle = col; x.fillRect(i, j, 1, 1); }
     }
   }
-  const dy = maxY >= minY ? Math.floor((16 - (maxY - minY + 1)) / 2) - minY : 0;
-  for (let y = 0; y < rows.length; y++) {
-    const row = rows[y];
-    for (let x = 0; x < row.length; x++) {
-      const col = pal[row[x]];
-      if (!col) continue;
-      ctx.fillStyle = col;
-      ctx.fillRect(x, y + dy, 1, 1);
-    }
-  }
-  return c;
+  return `url(${c.toDataURL()})`;
 }
 
-const W = '#ece6d2';
-const D = '#3a3226';
-const I = '#c8c8d0';
-const B = '#7fb8ff';
-
-const UP = [
-  '.......ww.......',
-  '......wwww......',
-  '.....wwwwww.....',
-  '....wwwwwwww....',
-  '...wwwwwwwwww...',
-  '..wwwwwwwwwwww..',
-  '......wwww......',
-  '......wwww......',
-  '......wwww......',
-  '......wwww......',
-];
-const DOWN = [...UP].reverse();
-
-function icons() {
-  return {
-    jump: touchPix(UP, { w: W }),
-    up: touchPix(UP, { w: B }),
-    down: touchPix(DOWN, { w: B }),
-    // a crouching figure
-    sneak: touchPix([
-      '................',
-      '.....wwww.......',
-      '.....wwww.......',
-      '.....wwww.......',
-      '......ww........',
-      '....wwwwww......',
-      '...wwwwwwww.....',
-      '...ww.wwww......',
-      '......wwww......',
-      '.....wwwwww.....',
-      '....ww....ww....',
-      '...ww......ww...',
-    ], { w: W }),
-    // stepping off a mount: an arrow out of a saddle
-    dismount: touchPix([
-      '..........ww....',
-      '..........www...',
-      '.wwwwwwwwwwwww..',
-      '.wwwwwwwwwwwwww.',
-      '.wwwwwwwwwwwww..',
-      '..........www...',
-      '..........ww....',
-      '................',
-      '..dddddddddd....',
-      '.dddddddddddd...',
-      '.dd........dd...',
-    ], { w: W, d: '#a0703a' }),
-    pause: touchPix([
-      '...ww....ww.....',
-      '...ww....ww.....',
-      '...ww....ww.....',
-      '...ww....ww.....',
-      '...ww....ww.....',
-      '...ww....ww.....',
-      '...ww....ww.....',
-      '...ww....ww.....',
-    ], { w: W }),
-    chat: touchPix([
-      '.wwwwwwwwwwwww..',
-      'wwwwwwwwwwwwwww.',
-      'wwddwwddwwddwww.',
-      'wwddwwddwwddwww.',
-      'wwwwwwwwwwwwwww.',
-      '.wwwwwwwwwwwww..',
-      '...www..........',
-      '..ww............',
-    ], { w: W, d: D }),
-    fly: touchPix([
-      '..ii........ii..',
-      '.iiii......iiii.',
-      'iiiiii.ww.iiiiii',
-      '.iiiiiwwwwiiiii.',
-      '..iii.wwww.iii..',
-      '.......ww.......',
-    ], { i: I, w: W }),
-    // pick block: a block with an arrow down into a hotbar slot
-    pick: touchPix([
-      '...gggggggg.....',
-      '...gggggggg.....',
-      '...dddddddd.....',
-      '...dddddddd.....',
-      '...dddddddd.....',
-      '.......w........',
-      '.....wwwww......',
-      '......www.......',
-      '.......w........',
-      '..wwwwwwwwwww...',
-      '..w.........w...',
-      '..wwwwwwwwwww...',
-    ], { g: '#6aa84f', d: '#8b5a2b', w: W }),
-    // fullscreen: four corners
-    fs: touchPix([
-      'wwwww....wwwww..',
-      'w............w..',
-      'w............w..',
-      'w............w..',
-      '................',
-      '................',
-      'w............w..',
-      'w............w..',
-      'w............w..',
-      'wwwww....wwwww..',
-    ], { w: W }),
-    // show the HUD again: an eye
-    eye: touchPix([
-      '.....wwwwww.....',
-      '...ww......ww...',
-      '.ww....dd....ww.',
-      'w.....dddd.....w',
-      '.ww....dd....ww.',
-      '...ww......ww...',
-      '.....wwwwww.....',
-    ], { w: W, d: B }),
-    players: touchPix([
-      '...ww......ww...',
-      '..wwww....wwww..',
-      '..wwww....wwww..',
-      '...ww......ww...',
-      '.wwwwww..wwwwww.',
-      'wwwwwwwwwwwwwwww',
-      'wwwwwwwwwwwwwwww',
-      'wwwwwwwwwwwwwwww',
-    ], { w: W }),
-  };
+/** The stick's plate and knob, painted once and handed to CSS. */
+export function paintStickArt(root: HTMLElement): void {
+  const plate = (rim: string, body: string): string => disc(39, (d) =>
+    d > 1 ? null : d > 0.94 ? 'rgba(12,9,7,0.7)' : d > 0.86 ? rim : d > 0.81 ? 'rgba(12,9,7,0.45)' : d > 0.45 ? body : 'rgba(22,16,12,0.22)');
+  const knob = (hi: string, mid: string, lo: string): string => disc(17, (d, y) =>
+    d > 1 ? null : d > 0.86 ? 'rgba(12,9,7,0.85)' : y < 0.24 ? hi : y > 0.76 ? lo : mid);
+  root.style.setProperty('--stick', plate('rgba(244,234,212,0.62)', 'rgba(22,16,12,0.42)'));
+  root.style.setProperty('--stick-run', plate('rgba(245,189,79,0.95)', 'rgba(60,40,14,0.5)'));
+  root.style.setProperty('--knob', knob('#fffaf0', '#e6d8bb', '#b3a180'));
+  root.style.setProperty('--knob-run', knob('#fff0c0', '#f5bd4f', '#c2841f'));
 }
 
 type HoldMode = 'pending' | 'look' | 'mine' | 'use';
@@ -398,39 +312,71 @@ export class TouchControls {
   private input: Input;
   private hooks: TouchHooks;
   private resets: Array<() => void> = [];
-  private ico = icons();
   private visible = false;
   /** frames left before a lifted finger's aim is dropped (the tap's click
    *  must be consumed with it first) */
   private aimRelease = 0;
-  private frameState: TouchFrame = { flying: false, swimming: false, riding: false, breaking: -1, context: null, multiplayer: false };
+  private frameState: TouchFrame = {
+    flying: false, swimming: false, riding: false, breaking: -1, context: null, multiplayer: false, creative: false, sprinting: false,
+  };
+  private lastFrame = 0;
+  private filter = new LookFilter();
+  /** the tutorial (and tests) hear what the fingers did */
+  onSignal: (s: TouchSignal) => void = () => {};
 
   // sneak button: a latch on the ground, a hold while flying / swimming / riding
   private sneakLatched = false;
   private sneakHeld = false;
   private sneakBtn!: HTMLElement;
+  private sneakName = 'Sneak';
   private jumpBtn!: HTMLElement;
+  private attackBtn!: HTMLElement;
+  private useBtn!: HTMLElement;
+  private swapBtn!: HTMLElement;
+  private swapKey = '';
   private ctxBtn!: HTMLElement;
+  private ctxLabel!: HTMLElement;
+  private ctxWord = '';
+  private topEl!: HTMLElement;
+  private flyBtn!: HTMLElement;
   private playersBtn!: HTMLElement;
   private fsBtn!: HTMLElement;
   private pickBtn!: HTMLElement;
+  private stickBase!: HTMLElement;
+  private stickZone!: HTMLElement;
+  private dpadEl!: HTMLElement;
+  /** run lock: the stick was let go at the lock mark, keep sprinting forward */
+  private runLocked = false;
   /** tap-aim pick block: the next tap on the world picks instead of using */
   private pickArmed = false;
   private ring: HTMLElement;
   private ringFill: HTMLElement;
   /** primary look pointer: where it is, and what its press turned into */
   private primary: { id: number; x: number; y: number; mode: HoldMode; t0: number } | null = null;
-  private unsub: () => void;
+  /** a finger on the Attack / Use button */
+  private attackHeld = false;
+  private useHeld = false;
+  private unsub: Array<() => void> = [];
   /** the last touch event said no finger is on the screen */
   private allLifted = false;
   private onTouchEnd = (e: TouchEvent): void => { if (e.touches.length === 0) this.allLifted = true; };
   private onTouchStart = (): void => { this.allLifted = false; };
+  /** the page lost the fingers (a call, a gesture bar, another tab): nothing may stay held */
+  private onLost = (): void => { if (document.hidden || !document.hasFocus || !document.hasFocus()) this.reset(); };
+  private onResize = (): void => { if (this.visible) { this.releaseHeld(); this.layout(); } };
+
+  // gyro aiming
+  private attitude: ReturnType<typeof attitude> | null = null;
+  private gyroOn = false;
+  private gx = 0;
+  private gy = 0;
 
   constructor(root: HTMLElement, input: Input, hooks: TouchHooks) {
     this.input = input;
     this.hooks = hooks;
     const c = el('div', 'hidden', root); c.id = 'touch-controls';
     this.el = c;
+    paintStickArt(c);
 
     this.buildLook();
     this.ring = el('div', 'touch-ring hidden', c);
@@ -442,43 +388,115 @@ export class TouchControls {
     // portrait phones: Bedrock is landscape-only, so ask to rotate (dismissable)
     const rot = el('div', 'touch-rotate', c);
     el('div', 'touch-rotate-icon', rot);
-    el('div', 'touch-rotate-text', rot).textContent = 'Turn your device sideways for the best controls';
-    const keep = el('button', 'mc-btn small', rot) as HTMLButtonElement;
+    put(el('div', 'touch-rotate-text', rot), 'Turn your device sideways for the best controls');
+    const keep = el('button', 'mc-btn', rot) as HTMLButtonElement;
     keep.type = 'button';
-    keep.textContent = 'Play in portrait';
+    put(keep, 'Play in portrait');
     keep.addEventListener('click', () => c.classList.add('rotate-ok'));
 
     this.applySettings(getControls());
-    this.unsub = onControlsChange((s) => this.applySettings(s));
+    this.unsub.push(onControlsChange((s) => this.applySettings(s)), onTouchLayout(() => this.layout()));
     // a backstop for lifts that never arrive as pointer events: once a touch
     // event reports no fingers at all, the next frame lets go of everything
     document.addEventListener('touchstart', this.onTouchStart, { capture: true, passive: true });
     document.addEventListener('touchend', this.onTouchEnd, { capture: true, passive: true });
     document.addEventListener('touchcancel', this.onTouchEnd, { capture: true, passive: true });
+    document.addEventListener('visibilitychange', this.onLost);
+    window.addEventListener('blur', this.onLost);
+    window.addEventListener('pagehide', this.onLost);
+    window.addEventListener('resize', this.onResize);
+    // Safari still pinch-zooms a page that forbids it: the overlay eats those
+    for (const t of ['gesturestart', 'touchmove'] as const) {
+      c.addEventListener(t, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+    }
   }
 
-  // --- settings -------------------------------------------------------------------
+  // --- settings + layout ----------------------------------------------------------
 
   private applySettings(s: ControlSettings): void {
     const c = this.el;
     c.classList.toggle('scheme-dpad', s.touchScheme === 'dpad');
     c.classList.toggle('scheme-joystick', s.touchScheme === 'joystick');
-    c.style.setProperty('--tb-s', String(s.touchSize));
+    c.classList.toggle('action-buttons', s.actionButtons);
+    c.classList.toggle('left-handed', s.leftHanded);
     c.style.setProperty('--tb-a', String(s.touchOpacity));
-    document.documentElement.classList.toggle('aim-tap', s.touchAim === 'tap');
+    // the crosshair hides while taps act at the finger, unless buttons aim with it
+    document.documentElement.classList.toggle('aim-tap', s.touchAim === 'tap' && !s.actionButtons);
+    if (!s.sprintLock) this.setRunLock(false);
+    this.setGyro(s.gyro);
+    this.layout();
     this.syncAim();
   }
 
+  /** Put every control where the settings and the player's own layout say. */
+  private layout(): void {
+    const set = getControls(), own = getTouchLayout(), scr = readScreen();
+    const put = (id: ControlId, e: HTMLElement, size?: { w: number; h: number }): Spot => {
+      const p = placeControl(id, scr, set, own, size);
+      e.style.left = `${Math.round(p.cx - p.w / 2)}px`;
+      e.style.top = `${Math.round(p.cy - p.h / 2)}px`;
+      e.style.width = `${Math.round(p.w)}px`;
+      e.style.height = `${Math.round(p.h)}px`;
+      return p;
+    };
+    put('jump', this.jumpBtn); put('sneak', this.sneakBtn);
+    put('attack', this.attackBtn); put('use', this.useBtn); put('swap', this.swapBtn);
+    put('dpad', this.dpadEl);
+    put('ctx', this.ctxBtn);
+    for (const [id, e] of [['attack', this.attackBtn], ['use', this.useBtn], ['swap', this.swapBtn]] as const) {
+      e.classList.toggle('off', !controlShown(id, set));
+    }
+    // the toolbar sizes itself; only its corner is set
+    const n = [...this.topEl.children].filter((b) => !b.classList.contains('hidden') && !b.classList.contains('tb-showhud')).length;
+    // held upright, what doesn't fit beside the map starts a second row
+    const row = own.bar || scr.w >= 480 ? n : Math.min(n, Math.floor(((scr.w - 128 - scr.safe.l - scr.safe.r) / set.touchSize + 5) / 49));
+    const bar = placeControl('bar', scr, set, own, { w: row * 44 + (row - 1) * 5, h: 44 });
+    this.topEl.style.width = `${Math.ceil(bar.w + 1)}px`;
+    this.topEl.style.setProperty('--bs', String(bar.s));
+    this.topEl.style.left = `${Math.round(bar.cx - bar.w / 2)}px`;
+    this.topEl.style.top = `${Math.round(bar.cy - bar.h / 2)}px`;
+    // (the day card and the stacks under it keep clear)
+    const at = (name: string, v: number): void => this.el.parentElement?.style.setProperty(name, `${own.bar ? 0 : Math.round(v)}px`);
+    at('--bar-end', bar.cx + bar.w / 2);
+    at('--bar-low', bar.cy - bar.h / 2 + bar.s * (Math.ceil(n / row) * 49 - 5));
+    // the stick rests at its spot; its zone is that whole corner of the screen
+    const st = placeControl('stick', scr, set, own);
+    const left = st.cx < scr.w / 2;
+    const zw = Math.max(scr.w * 0.42, (left ? st.cx : scr.w - st.cx) + st.w * 0.8);
+    const zh = Math.max(scr.h * (scr.h > scr.w ? 0.5 : 0.66), scr.h - st.cy + st.h * 0.8);
+    const z = this.stickZone.style;
+    z.width = `${Math.round(zw)}px`; z.height = `${Math.round(zh)}px`;
+    z.left = left ? '0' : `${Math.round(scr.w - zw)}px`; z.top = `${Math.round(scr.h - zh)}px`;
+    this.stickRest = { x: st.cx - (left ? 0 : scr.w - zw) - st.w / 2, y: st.cy - (scr.h - zh) - st.h / 2 };
+    const b = this.stickBase.style;
+    b.width = `${Math.round(st.w)}px`; b.height = `${Math.round(st.h)}px`;
+    if (!this.stickBase.classList.contains('active')) this.restStick();
+    this.stickR = st.w * 0.4;
+    this.el.style.setProperty('--lock-y', `${Math.round(-LOCK_REACH * this.stickR)}px`);
+  }
+
+  private stickRest = { x: 0, y: 0 };
+  private stickR = 46;
+  private restStick(): void {
+    this.stickBase.style.left = `${Math.round(this.stickRest.x)}px`;
+    this.stickBase.style.top = `${Math.round(this.stickRest.y)}px`;
+  }
+
   private tapAim(): boolean { return getControls().touchAim === 'tap'; }
+  /** With no finger on the world, does anything get aimed at? Tap aim targets
+   *  nothing between touches, unless Attack / Use buttons need the crosshair. */
+  private idleAimOff(): boolean { return this.visible && this.tapAim() && !getControls().actionButtons; }
 
   /** Idle aim: tap-mode aims at nothing between touches; crosshair mode at the centre. */
   private syncAim(): void {
     if (this.primary && this.primary.mode !== 'look') return;
-    if (!this.visible) { this.input.aimNDC = null; this.input.aimOff = false; return; }
-    if (!this.tapAim()) { this.input.aimNDC = null; this.input.aimOff = false; }
+    this.input.aimNDC = null;
+    this.input.aimOff = this.idleAimOff();
   }
 
   // --- look + act (the whole screen behind the buttons) ---------------------------------
+
+  private turn(dx: number, dy: number, t: number): void { this.filter.push(dx, dy, t, getControls().lookAccel); }
 
   private buildLook(): void {
     const look = el('div', 'touch-look', this.el);
@@ -511,10 +529,8 @@ export class TouchControls {
     });
     const move = (e: PointerEvent): void => {
       const o = others.get(e.pointerId);
-      const scale = touchLookSens();
       if (o) {
-        input.mouseDX += (e.clientX - o.x) * scale;
-        input.mouseDY += (e.clientY - o.y) * scale;
+        this.turn(e.clientX - o.x, e.clientY - o.y, e.timeStamp);
         o.x = e.clientX; o.y = e.clientY;
         return;
       }
@@ -527,16 +543,13 @@ export class TouchControls {
         endAction();
         p.mode = 'pending';
       }
-      if (p.mode === 'pending' && far) p.mode = 'look';
+      if (p.mode === 'pending' && far) { p.mode = 'look'; this.onSignal('look'); }
       // the camera turns with the drag even mid-hold, as on Bedrock; the
       // pending press only starts turning once it is clearly a drag
-      if (p.mode !== 'pending') {
-        input.mouseDX += (e.clientX - p.x) * scale;
-        input.mouseDY += (e.clientY - p.y) * scale;
-      }
+      if (p.mode !== 'pending') this.turn(e.clientX - p.x, e.clientY - p.y, e.timeStamp);
       p.x = e.clientX; p.y = e.clientY;
       if (p.mode !== 'look') setAim(e.clientX, e.clientY);
-      else if (this.tapAim()) { input.aimNDC = null; input.aimOff = true; }
+      else if (this.tapAim()) { input.aimNDC = null; input.aimOff = this.idleAimOff(); }
     };
     const up = (e: PointerEvent): void => {
       unfollow.delete(e.pointerId);
@@ -552,12 +565,13 @@ export class TouchControls {
       if (p.mode === 'pending' && e.type === 'pointerup') {
         // a tap: hit the mob under the finger, otherwise use / place
         setAim(p.x, p.y);
+        this.ripple(p.x, p.y);
         if (this.pickArmed) {
-          this.pickArmed = false;
-          this.pickBtn.classList.remove('on');
+          this.setPickArmed(false);
           this.hooks.onPick();
         } else if (this.hooks.tapAction() === 'attack') input.onMouseDown(0);
         else input.queueRightClick();
+        this.onSignal('tap');
       }
       endAction();
       this.primary = null;
@@ -570,8 +584,17 @@ export class TouchControls {
       endAction();
       this.primary = null;
       others.clear();
+      this.filter.clear();
       this.ring.classList.add('hidden');
     });
+  }
+
+  /** A small square ring where a tap landed. */
+  private ripple(x: number, y: number): void {
+    const r = el('div', 'touch-tap', this.el);
+    r.style.left = `${x}px`; r.style.top = `${y}px`;
+    r.addEventListener('animationend', () => r.remove());
+    setTimeout(() => r.remove(), 600);
   }
 
   /** A press held still past HOLD_MS turns into breaking / attacking, or —
@@ -588,14 +611,15 @@ export class TouchControls {
       this.input.leftDown = true;
       this.input.onMouseDown(0); // the swing / attack a left press makes
     }
-    this.buzz(12);
+    buzz(12);
+    this.onSignal('hold');
   }
 
   private endHold(): void {
     const p = this.primary;
     if (!p) return;
-    if (p.mode === 'mine') this.input.leftDown = false;
-    if (p.mode === 'use') this.input.rightDown = false;
+    if (p.mode === 'mine' && !this.attackHeld) this.input.leftDown = false;
+    if (p.mode === 'use' && !this.useHeld) this.input.rightDown = false;
   }
 
   // --- movement: floating analog stick ---------------------------------------------
@@ -603,71 +627,91 @@ export class TouchControls {
   private buildStick(): void {
     const zone = el('div', 'touch-move-zone', this.el);
     const base = el('div', 'touch-stick', zone);
+    for (const d of ['u', 'd', 'l', 'r']) el('i', `st-mark st-${d}`, base);
     const knob = el('div', 'touch-knob', base);
+    // the run-lock mark, above the plate: shows while sprinting, fills when reached
+    const lock = el('div', 'touch-lock', base);
+    lock.appendChild(icon('lock'));
+    this.stickZone = zone; this.stickBase = base;
     let id = -1, cx = 0, cy = 0;
+    let atLock = false;
     let unfollow: (() => void) | null = null;
-    const radius = (): number => base.offsetWidth * 0.42 || 52;
     const rest = (): void => {
-      base.classList.remove('active', 'sprint');
-      base.style.left = ''; base.style.top = '';
-      knob.style.transform = 'translate(0,0)';
+      base.classList.remove('active', 'sprint', 'at-lock', 'go-u', 'go-d', 'go-l', 'go-r');
+      this.restStick();
+      knob.style.transform = '';
     };
     zone.addEventListener('pointerdown', (e) => {
       if (id >= 0) return;
       e.preventDefault();
       id = e.pointerId;
+      atLock = false;
+      this.setRunLock(false); // a new touch takes over from a locked run
       unfollow = followPointer(id, move, end);
       const zr = zone.getBoundingClientRect();
-      cx = e.clientX; cy = e.clientY;
       // the stick jumps under the thumb (kept fully on screen)
       const r = base.offsetWidth / 2;
-      cx = Math.max(zr.left + r, cx); cy = Math.min(zr.bottom - r, cy);
+      cx = Math.max(zr.left + r, Math.min(zr.right - r * 0.4, e.clientX));
+      cy = Math.min(zr.bottom - r, Math.max(zr.top + r * 0.4, e.clientY));
       base.style.left = `${cx - zr.left - r}px`;
       base.style.top = `${cy - zr.top - r}px`;
       base.classList.add('active');
-      this.setStick(0, 0);
+      this.applyStick(null, false);
     });
     const move = (e: PointerEvent): void => {
-      let dx = e.clientX - cx, dy = e.clientY - cy;
-      const R = radius();
-      const d = Math.hypot(dx, dy);
-      if (d > R) { dx = dx / d * R; dy = dy / d * R; }
-      knob.style.transform = `translate(${dx}px, ${dy}px)`;
-      const sprint = this.setStick(dx / R, dy / R, d / R);
-      base.classList.toggle('sprint', sprint);
+      const dx = e.clientX - cx, dy = e.clientY - cy;
+      const R = this.stickR;
+      const st = stickState(dx, dy, R);
+      const d = Math.hypot(dx, dy), k = d > R ? R / d : 1;
+      knob.style.transform = `translate(${(dx * k).toFixed(1)}px, ${(dy * k).toFixed(1)}px)`;
+      this.applyStick(st.axis, st.sprint);
+      const a = st.axis;
+      base.classList.toggle('go-u', !!a && a.y > 0.38); base.classList.toggle('go-d', !!a && a.y < -0.38);
+      base.classList.toggle('go-l', !!a && a.x < -0.38); base.classList.toggle('go-r', !!a && a.x > 0.38);
+      if (st.sprint && !base.classList.contains('sprint')) { buzz(10); this.onSignal('sprint'); }
+      base.classList.toggle('sprint', st.sprint);
+      if (a) this.onSignal('move');
+      const now = st.lock && getControls().sprintLock;
+      if (now && !atLock) buzz(16);
+      atLock = now;
+      base.classList.toggle('at-lock', now);
     };
-    const end = (): void => { id = -1; unfollow = null; rest(); this.setStick(0, 0); };
+    const end = (e?: PointerEvent): void => {
+      id = -1; unfollow = null;
+      const keep = atLock && e?.type === 'pointerup';
+      atLock = false;
+      rest();
+      this.applyStick(null, false);
+      if (keep) this.setRunLock(true);
+    };
     this.resets.push(() => { unfollow?.(); end(); });
   }
 
-  /** Stick vector (screen axes, -1..1) → analog movement + direction keys.
-   *  Returns true when it is pushed past the rim, which sprints. */
-  private setStick(nx: number, ny: number, reach = Math.hypot(nx, ny)): boolean {
+  /** Stick vector → analog movement + direction keys (riding and sprint read those). */
+  private applyStick(axis: { x: number; y: number } | null, sprint: boolean): void {
     const k = this.input.keys;
     const set = (code: string, on: boolean): void => { if (on) k.add(code); else k.delete(code); };
-    const m = Math.hypot(nx, ny);
-    if (m < DEAD) {
-      this.input.moveAxis = null;
-      for (const c of ['@forward', '@back', '@left', '@right', '@sprint']) k.delete(c);
-      return false;
-    }
-    // rescale past the dead zone so a light push still creeps
-    const s = Math.min(1, (m - DEAD) / (1 - DEAD)) / m;
-    this.input.moveAxis = { x: nx * s, y: -ny * s };
-    set('@forward', ny < -0.35);
-    set('@back', ny > 0.35);
-    set('@left', nx < -0.35);
-    set('@right', nx > 0.35);
-    // past the rim and mostly forward: sprint
-    const sprint = reach > 0.94 && -ny > Math.abs(nx) * 0.9;
+    this.input.moveAxis = axis;
+    set('@forward', !!axis && axis.y > 0.24);
+    set('@back', !!axis && axis.y < -0.24);
+    set('@left', !!axis && axis.x < -0.24);
+    set('@right', !!axis && axis.x > 0.24);
     set('@sprint', sprint);
-    return sprint;
+  }
+
+  /** Hands-free running: on when the stick was let go at the lock mark. */
+  private setRunLock(on: boolean): void {
+    if (!on && !this.runLocked) return;
+    this.runLocked = on;
+    this.stickBase.classList.toggle('locked', on);
+    this.applyStick(on ? { x: 0, y: 1 } : null, on);
   }
 
   // --- movement: classic D-pad ---------------------------------------------------------
 
   private buildDpad(): void {
     const pad = el('div', 'touch-dpad', this.el);
+    this.dpadEl = pad;
     // 3×3 grid; the forward diagonals appear while forward is held (Bedrock)
     const names = ['ul', 'u', 'ur', 'l', 'c', 'r', '', 'd', ''];
     const cells = names.map((n) => {
@@ -689,7 +733,9 @@ export class TouchControls {
       if (!fwd) sprintLatch = false;
       set('@sprint', fwd && sprintLatch);
       pad.classList.toggle('fwd', fwd);
+      pad.classList.toggle('sprint', fwd && sprintLatch);
       cells.forEach((c, i) => c.classList.toggle('held', i === cell && !!n && n !== 'c'));
+      if (n && n !== 'c') this.onSignal('move');
     };
     const cellAt = (x: number, y: number): number => {
       const r = pad.getBoundingClientRect();
@@ -708,11 +754,11 @@ export class TouchControls {
       unfollow = followPointer(id, (m) => apply(cellAt(m.clientX, m.clientY)), end);
       const cell = cellAt(e.clientX, e.clientY);
       if (cell === 1) {
-        if (e.timeStamp - lastFwdDown < DOUBLE_MS) sprintLatch = true; // double-tap forward sprints
+        if (e.timeStamp - lastFwdDown < DOUBLE_MS) { sprintLatch = true; this.onSignal('sprint'); } // double-tap forward sprints
         lastFwdDown = e.timeStamp;
       }
       apply(cell);
-      this.buzz(6);
+      buzz(6);
     });
     function end(): void { id = -1; unfollow = null; sprintLatch = false; apply(4); }
     this.resets.push(() => { unfollow?.(); end(); });
@@ -723,26 +769,30 @@ export class TouchControls {
   private buildButtons(): void {
     const keys = this.input.keys;
     const top = el('div', 'touch-top', this.el);
-    this.tap(top, 'tb tb-pause', this.ico.pause, () => this.hooks.onPause(), 'Pause');
+    this.topEl = top;
+    this.tap(top, 'tb tb-pause', 'pause', () => this.hooks.onPause(), 'Pause');
     // chat and fullscreen act on the lift: the phone keyboard and the
     // fullscreen request both need a user activation, which a touch press lacks
-    this.tap(top, 'tb tb-chat', this.ico.chat, () => this.hooks.onChat(), 'Chat', true);
-    this.tap(top, 'tb tb-fly', this.ico.fly, () => this.hooks.onFly(), 'Toggle flight');
-    this.pickBtn = this.tap(top, 'tb tb-pick', this.ico.pick, () => this.pressPick(), 'Pick block');
-    this.playersBtn = this.tap(top, 'tb tb-players hidden', this.ico.players, () => this.hooks.onPlayers(), 'Player list');
-    this.fsBtn = this.tap(top, 'tb tb-fs hidden', this.ico.fs,
+    this.tap(top, 'tb tb-chat', 'chat', () => this.hooks.onChat(), 'Chat', true);
+    this.pickBtn = this.tap(top, 'tb tb-pick', 'pick', () => this.pressPick(), 'Pick block');
+    this.flyBtn = this.tap(top, 'tb tb-fly hidden', 'fly', () => this.hooks.onFly(), 'Toggle flight');
+    this.playersBtn = this.tap(top, 'tb tb-players hidden', 'players', () => this.hooks.onPlayers(), 'Player list');
+    this.tap(top, 'tb tb-tip', 'tip', () => this.hooks.onTip(), 'Show or Hide the Tip');
+    this.fsBtn = this.tap(top, 'tb tb-fs hidden', 'fs',
       () => (needsHomeScreen() ? showIphoneFullscreenHelp() : enterFullscreen()), 'Fullscreen', true);
-    this.tap(top, 'tb tb-showhud', this.ico.eye, () => this.hooks.onShowHud(), 'Show HUD');
+    this.tap(top, 'tb tb-showhud', 'eye', () => this.hooks.onShowHud(), 'Show HUD');
 
     // jump: hold to jump / swim up / fly up; double-tap toggles creative flight
     let lastJump = -1e9;
-    this.jumpBtn = this.hold('tb tb-jump', this.ico.jump, (e) => {
+    this.jumpBtn = this.hold('tb tb-round tb-jump', 'jump', (e) => {
       keys.add('@jump');
+      this.onSignal('jump');
       if (e.timeStamp - lastJump < DOUBLE_MS) { lastJump = -1e9; this.hooks.onJumpDouble(); } else lastJump = e.timeStamp;
     }, () => keys.delete('@jump'), 'Jump');
 
     // sneak: toggles on the ground, held while flying / swimming / riding
-    this.sneakBtn = this.hold('tb tb-sneak', this.ico.sneak, () => {
+    this.sneakBtn = this.hold('tb tb-round tb-sneak', 'sneak', () => {
+      this.setRunLock(false);
       if (this.sneakHoldMode()) { this.sneakHeld = true; keys.add('@sneak'); return; }
       this.sneakLatched = !this.sneakLatched;
       this.syncSneakKey();
@@ -752,14 +802,38 @@ export class TouchControls {
       this.syncSneakKey();
     }, 'Sneak');
 
-    // contextual mob action ("Ride", "Trade", "Feed"…) — text, Bedrock-style
+    // attack / use at the crosshair; dragging off the button still turns the view
+    const aimCentre = (): void => { this.aimRelease = 0; this.input.aimNDC = null; this.input.aimOff = false; };
+    this.attackBtn = this.hold('tb tb-round tb-attack', 'attack', () => {
+      aimCentre();
+      this.attackHeld = true;
+      this.input.leftDown = true;
+      this.input.onMouseDown(0);
+      this.onSignal('hold');
+    }, () => {
+      this.attackHeld = false;
+      if (this.primary?.mode !== 'mine') this.input.leftDown = false;
+    }, 'Attack', true);
+    this.useBtn = this.hold('tb tb-round tb-use', 'use', () => {
+      aimCentre();
+      this.useHeld = true;
+      this.input.rightDown = true;
+      this.input.queueRightClick();
+      this.onSignal('tap');
+    }, () => {
+      this.useHeld = false;
+      if (this.primary?.mode !== 'use') this.input.rightDown = false;
+    }, 'Use', true);
+
+    this.swapBtn = this.tap(this.el, 'tb tb-round tb-swap', 'swap', () => this.hooks.onSwap(), 'Last item');
+
+    // contextual mob action ("Ride", "Trade", "Feed"…): an icon and its word
     this.ctxBtn = el('div', 'tb tb-ctx hidden', this.el);
     this.ctxBtn.setAttribute('role', 'button');
+    this.ctxLabel = el('span', '', this.ctxBtn);
     this.ctxBtn.addEventListener('pointerdown', (e) => {
-      e.preventDefault(); this.ctxBtn.classList.add('held'); this.buzz(8);
-      // it acts on the centred mob, whatever the finger last aimed at
-      this.aimRelease = 0;
-      this.input.aimNDC = null; this.input.aimOff = false;
+      e.preventDefault(); this.ctxBtn.classList.add('held'); buzz(8);
+      aimCentre(); // it acts on the centred mob, whatever the finger last aimed at
       this.hooks.onContext();
       followPointer(e.pointerId, () => {}, () => this.ctxBtn.classList.remove('held'));
     });
@@ -776,13 +850,16 @@ export class TouchControls {
     this.sneakBtn.classList.toggle('on', this.sneakLatched && !this.sneakHoldMode());
   }
 
-  private buzz(ms = 8): void { try { navigator.vibrate?.(ms); } catch { /* unsupported */ } }
+  private label(b: HTMLElement, name: string): void {
+    tip(b, name); b.setAttribute('role', 'button');
+  }
 
-  private hold(cls: string, icon: HTMLCanvasElement, onDown: (e: PointerEvent) => void, onUp: () => void, tip: string): HTMLElement {
+  /** A button held down for as long as the finger stays; `look`: dragging it turns the view. */
+  private hold(cls: string, ico: string, onDown: (e: PointerEvent) => void, onUp: () => void, tip: string, look = false): HTMLElement {
     const b = el('div', cls, this.el);
-    b.appendChild(icon);
-    b.title = tip; b.setAttribute('aria-label', tip); b.setAttribute('role', 'button');
-    let held = false;
+    b.appendChild(icon(ico)); b.dataset.icon = ico;
+    this.label(b, tip);
+    let held = false, x = 0, y = 0;
     let unfollow: (() => void) | null = null;
     const up = (): void => {
       if (!held) return;
@@ -793,9 +870,12 @@ export class TouchControls {
     b.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       up(); // a press whose lift went missing never blocks the next one
-      held = true;
-      unfollow = followPointer(e.pointerId, () => {}, up);
-      b.classList.add('held'); this.buzz(); onDown(e);
+      held = true; x = e.clientX; y = e.clientY;
+      unfollow = followPointer(e.pointerId, (m) => {
+        if (look) this.turn(m.clientX - x, m.clientY - y, m.timeStamp);
+        x = m.clientX; y = m.clientY;
+      }, up);
+      b.classList.add('held'); buzz(); onDown(e);
     });
     this.resets.push(up);
     return b;
@@ -803,12 +883,12 @@ export class TouchControls {
 
   /** A press button; `onLift` fires it when the finger lifts (inside the
    *  button) instead of on the press — for actions needing user activation. */
-  private tap(parent: HTMLElement, cls: string, icon: HTMLCanvasElement, onTap: () => void, tip: string, onLift = false): HTMLElement {
+  private tap(parent: HTMLElement, cls: string, ico: string, onTap: () => void, tip: string, onLift = false): HTMLElement {
     const b = el('div', cls, parent);
-    b.appendChild(icon);
-    b.title = tip; b.setAttribute('aria-label', tip); b.setAttribute('role', 'button');
+    b.appendChild(icon(ico)); b.dataset.icon = ico;
+    this.label(b, tip);
     b.addEventListener('pointerdown', (e) => {
-      e.preventDefault(); b.classList.add('held'); this.buzz();
+      e.preventDefault(); b.classList.add('held'); buzz();
       if (!onLift) onTap();
       followPointer(e.pointerId, () => {}, (u) => {
         b.classList.remove('held');
@@ -824,28 +904,77 @@ export class TouchControls {
    *  tap on the world (press again to cancel). */
   private pressPick(): void {
     if (!this.tapAim()) { this.hooks.onPick(); return; }
-    this.pickArmed = !this.pickArmed;
-    this.pickBtn.classList.toggle('on', this.pickArmed);
+    this.setPickArmed(!this.pickArmed);
   }
 
-  private swapIcon(b: HTMLElement, icon: HTMLCanvasElement): void {
-    const cur = b.querySelector('canvas');
-    if (cur !== icon) { cur?.remove(); b.insertBefore(icon, b.firstChild); }
+  private setPickArmed(on: boolean): void {
+    this.pickArmed = on;
+    this.pickBtn?.classList.toggle('on', on);
+  }
+
+  private swapIcon(b: HTMLElement, name: string): void {
+    if (b.dataset.icon === name) return;
+    b.dataset.icon = name;
+    b.querySelector('canvas')?.remove();
+    b.insertBefore(icon(name), b.firstChild);
+  }
+
+  // --- gyro ------------------------------------------------------------------------------
+
+  private onOrientation = (e: DeviceOrientationEvent): void => {
+    if (e.alpha === null || e.beta === null || e.gamma === null) return;
+    const q = attitude(e.alpha, e.beta, e.gamma);
+    const last = this.attitude;
+    this.attitude = q;
+    if (!last || !this.visible) return;
+    const angle = screen.orientation?.angle ?? Number((window as unknown as { orientation?: number }).orientation ?? 0);
+    const t = gyroTurn(last, q, angle);
+    // a jump this big is the sensor re-centring, not a hand
+    if (Math.hypot(t.yaw, t.pitch) > 0.5) return;
+    this.gx -= t.yaw; this.gy -= t.pitch;
+  };
+
+  private setGyro(on: boolean): void {
+    if (on === this.gyroOn) return;
+    this.gyroOn = on;
+    this.attitude = null; this.gx = this.gy = 0;
+    if (on) window.addEventListener('deviceorientation', this.onOrientation);
+    else window.removeEventListener('deviceorientation', this.onOrientation);
   }
 
   // --- per frame ------------------------------------------------------------------------
 
   /** Called every rendered frame while playing: buttons follow the player's state. */
   frame(f: TouchFrame): void {
+    const now = performance.now();
+    const dt = Math.min(0.1, Math.max(0.001, (now - this.lastFrame) / 1000));
+    this.lastFrame = now;
     // every finger is off the screen: release anything a lost lift left held
     // (pointer lifts are handled before this frame; this only mops up)
-    if (this.allLifted) { this.allLifted = false; this.releaseHeld(); }
+    if (this.allLifted) {
+      this.allLifted = false;
+      const run = this.runLocked;
+      this.releaseHeld();
+      if (run) this.setRunLock(true); // a locked run is meant to outlive the finger
+    }
+    const set = getControls();
+    // spread the finger's travel over the frame, then the gyro on top
+    const [lx, ly] = this.filter.take(dt, set.lookSmooth);
+    if (lx || ly) {
+      const k = touchLookSens();
+      this.input.mouseDX += lx * k; this.input.mouseDY += ly * k;
+    }
+    if (this.gx || this.gy) {
+      const k = set.gyroSens / mouseLookSens();
+      this.input.mouseDX += this.gx * k; this.input.mouseDY += this.gy * k;
+      this.gx = this.gy = 0;
+    }
     const pr = this.primary;
-    if (pr && pr.mode === 'pending' && performance.now() - pr.t0 >= HOLD_MS) this.startHold();
+    if (pr && pr.mode === 'pending' && now - pr.t0 >= HOLD_MS) this.startHold();
     // a lifted finger stops aiming once its click has been used (tap aim)
     if (!pr && this.aimRelease > 0 && !this.input.rightClickPending && --this.aimRelease === 0 && this.tapAim()) {
       this.input.aimNDC = null;
-      this.input.aimOff = true;
+      this.input.aimOff = this.idleAimOff();
     }
     const was = this.frameState;
     this.frameState = f;
@@ -855,40 +984,74 @@ export class TouchControls {
       this.sneakLatched = false;
       this.syncSneakKey();
     }
-    this.swapIcon(this.jumpBtn, vertical ? this.ico.up : this.ico.jump);
-    this.swapIcon(this.sneakBtn, f.riding ? this.ico.dismount : vertical ? this.ico.down : this.ico.sneak);
-    const sneakTip = f.riding ? 'Dismount' : vertical ? 'Descend' : 'Sneak';
-    if (this.sneakBtn.title !== sneakTip) { this.sneakBtn.title = sneakTip; this.sneakBtn.setAttribute('aria-label', sneakTip); }
-    this.playersBtn.classList.toggle('hidden', !f.multiplayer);
-    // iPhone: always offer it, as the way to the Add to Home Screen guide
-    this.fsBtn.classList.toggle('hidden', !needsHomeScreen() && (!canFullscreen() || isFullscreen()));
+    this.swapIcon(this.jumpBtn, vertical ? 'up' : 'jump');
+    this.swapIcon(this.sneakBtn, f.riding ? 'dismount' : vertical ? 'down' : 'sneak');
+    const down = f.riding ? 'Dismount' : vertical ? 'Descend' : 'Sneak';
+    if (down !== this.sneakName) { this.sneakName = down; tip(this.sneakBtn, down); }
+    // iPhone: always offer fullscreen, as the way to the Add to Home Screen guide
+    const show: [HTMLElement, boolean][] = [
+      [this.flyBtn, f.creative], [this.playersBtn, f.multiplayer],
+      [this.fsBtn, needsHomeScreen() || (canFullscreen() && !isFullscreen())],
+    ];
+    let moved = false;
+    for (const [b, on] of show) if (b.classList.contains('hidden') === on) { b.classList.toggle('hidden', !on); moved = true; }
+    if (moved) this.layout();
+    this.flyBtn.classList.toggle('on', f.flying);
+
+    // the swap button wears the item it would bring back
+    if (set.swapButton) {
+      const it = this.hooks.swapItem();
+      if (it.key !== this.swapKey) {
+        this.swapKey = it.key;
+        this.swapBtn.querySelector('.swap-item')?.remove();
+        const c = it.draw();
+        if (c) { c.classList.add('swap-item'); this.swapBtn.appendChild(c); }
+        this.swapBtn.classList.toggle('has-item', !!c);
+      }
+    }
 
     // contextual mob button
     const label = f.context;
     this.ctxBtn.classList.toggle('hidden', !label);
-    if (label && this.ctxBtn.textContent !== label) this.ctxBtn.textContent = label;
+    const word = label ? msg(label) : '';
+    if (label && word !== this.ctxWord) {
+      this.ctxWord = word;
+      put(this.ctxLabel, label);
+      putAttr(this.ctxBtn, 'aria-label', label);
+      this.swapIcon(this.ctxBtn, contextIcon(typeof label === 'string' ? label : label.t));
+    }
 
-    // breaking progress ring under the finger (tap aim; the crosshair shows it otherwise)
+    // the ring at the finger: first the hold filling up, then the block breaking
     const p = this.primary;
-    const showRing = !!p && p.mode === 'mine' && f.breaking > 0 && this.tapAim();
+    const waited = p && p.mode === 'pending' ? now - p.t0 : 0;
+    const arming = waited > 90;
+    const breaking = !!p && p.mode === 'mine' && f.breaking > 0;
+    const showRing = arming || breaking;
     this.ring.classList.toggle('hidden', !showRing);
     if (showRing && p) {
+      this.ring.classList.toggle('arming', arming && !breaking);
       this.ring.style.transform = `translate(${p.x}px, ${p.y}px)`;
-      this.ringFill.style.setProperty('--p', `${Math.round(f.breaking * 360)}deg`);
+      const v = breaking ? f.breaking : Math.min(1, (waited - 90) / (HOLD_MS - 90));
+      this.ringFill.style.setProperty('--p', `${Math.round(v * 360)}deg`);
     }
+    const onButton = this.attackHeld && f.breaking > 0;
+    this.attackBtn.classList.toggle('breaking', onButton);
+    if (onButton) this.attackBtn.style.setProperty('--p', `${Math.round(f.breaking * 360)}deg`);
   }
 
-  /** The finger is held on the world, breaking / attacking (main repeats hits on mobs). */
-  get mining(): boolean { return this.primary?.mode === 'mine'; }
+  /** The finger is held on the world or on Attack (main repeats hits on mobs). */
+  get mining(): boolean { return this.primary?.mode === 'mine' || this.attackHeld; }
 
   /** Let go of every held control (stick, D-pad, jump, sneak-hold, a
    *  hold on the world) — the sneak latch and armed pick survive. */
   private releaseHeld(): void {
+    this.setRunLock(false);
     for (const r of this.resets) r();
     for (const c of ['@forward', '@back', '@left', '@right', '@jump', '@sprint']) this.input.keys.delete(c);
     this.input.moveAxis = null;
     this.input.leftDown = false;
     this.input.rightDown = false;
+    this.attackHeld = this.useHeld = false;
     this.sneakHeld = false;
     this.syncSneakKey();
   }
@@ -896,18 +1059,24 @@ export class TouchControls {
   /** Clear any held inputs (called when hiding / opening a menu). */
   private reset(): void {
     this.releaseHeld();
-    this.pickArmed = false;
-    this.pickBtn?.classList.remove('on');
+    this.setPickArmed(false);
     this.aimRelease = 0;
+    this.gx = this.gy = 0;
   }
 
   setVisible(on: boolean): void {
     this.visible = on;
     this.el.classList.toggle('hidden', !on);
     if (!on) this.reset();
+    else { this.lastFrame = performance.now(); this.attitude = null; this.layout(); }
     // idle aim: tap-mode aims at nothing until a finger lands
     this.input.aimNDC = null;
-    this.input.aimOff = on && this.tapAim();
+    this.input.aimOff = this.idleAimOff();
+  }
+
+  /** The card that asks to turn the phone sideways covers the screen. */
+  get asking(): boolean {
+    return this.visible && !this.el.classList.contains('rotate-ok') && matchMedia('(orientation: portrait) and (max-width: 820px)').matches;
   }
 
   /** Forget the sneak latch (death, new world). */
@@ -915,10 +1084,15 @@ export class TouchControls {
 
   dispose(): void {
     this.setVisible(false);
-    this.unsub();
+    this.setGyro(false);
+    for (const u of this.unsub) u();
     document.removeEventListener('touchstart', this.onTouchStart, true);
     document.removeEventListener('touchend', this.onTouchEnd, true);
     document.removeEventListener('touchcancel', this.onTouchEnd, true);
+    document.removeEventListener('visibilitychange', this.onLost);
+    window.removeEventListener('blur', this.onLost);
+    window.removeEventListener('pagehide', this.onLost);
+    window.removeEventListener('resize', this.onResize);
     this.el.remove();
   }
 }

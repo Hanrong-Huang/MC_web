@@ -27,7 +27,8 @@ check('surface found', h > 1 && h < 120);
 
 // generated terrain can hold its own glowers (lava, glowstone, magma, lush
 // caves), so light far from the torch is measured against this baseline
-const lit = (L: Float32Array | number[], i: number): number => (L[i * 2 + 1] >= 4 ? 0 : L[i * 2 + 1] % 2);
+// (the light value sits under flag bits: +2 sway, +4 lava, +8.. soul, +64.. facing, +512 glow)
+const lit = (L: Float32Array | number[], i: number): number => (L[i * 2 + 1] % 64 >= 4 ? 0 : L[i * 2 + 1] % 2);
 const geo0 = buildChunkGeometry(world, chunk, mockAtlas);
 const P0 = geo0.solid!.positions, L0 = geo0.solid!.lights;
 let baseFar = 0, baseAny = 0;
@@ -49,7 +50,7 @@ check('solid mesh built', !!geo.solid);
 const P = geo.solid!.positions, L = geo.solid!.lights;
 check('alight pairs present', L.length === (P.length / 3) * 2);
 const pos = { count: P.length / 3, getX: (i: number) => P[i * 3], getY: (i: number) => P[i * 3 + 1], getZ: (i: number) => P[i * 3 + 2] };
-const light = { getY: (i: number) => (L[i * 2 + 1] >= 4 ? 0 : L[i * 2 + 1] % 2) }; // lava is self-lit
+const light = { getY: (i: number) => (L[i * 2 + 1] % 64 >= 4 ? 0 : L[i * 2 + 1] % 2) }; // lava is self-lit
 
 // scan vertices: those near the torch should carry block light
 let nearLit = 0, nearTotal = 0, farLit = 0, maxNear = 0;
@@ -80,8 +81,8 @@ check('light removed with torch', anyLit === baseAny);
 
 // soul light reaches the special emitters too: a soul lantern beside a flower,
 // a slab and a plain torch tints their vertices (FLAG_SOUL eighths above the
-// sway/lava bits: soul share = floor(L / 8) / 7)
-const soulShare = (v: number): number => Math.floor(v / 8) / 7;
+// sway/lava bits: soul share = floor((L % 64) / 8) / 7)
+const soulShare = (v: number): number => Math.floor((v % 64) / 8) / 7;
 world.setBlock(8, h, 8, B.SOUL_LANTERN);
 world.setBlock(9, h, 8, B.POPPY);
 world.setBlock(8, h, 9, B.STONE_SLAB);

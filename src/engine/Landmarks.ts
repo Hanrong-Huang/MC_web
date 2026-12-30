@@ -13,13 +13,16 @@ import { B } from './Blocks';
 import { Chunk, CX, CZ } from './Chunk';
 import { hash2, hash3 } from './Noise';
 import type { WorldGenerator } from './WorldGenerator';
+import { drawWideLandmark } from './LandmarksWorld';
 
 export const LM_CELL = 112;
 const SEA = 64;
 
 export type LandmarkKind =
   'outpost' | 'mansion' | 'windmill' | 'lighthouse' | 'bridge' | 'camp' | 'trail_ruins' |
-  'sunken_ruins' | 'library' | 'ancient_city';
+  'sunken_ruins' | 'library' | 'ancient_city' |
+  // version-2 biomes (LandmarksWorld.ts)
+  'shrine' | 'tea_house' | 'bath_house' | 'lotus_pavilion' | 'coral_ruin';
 
 export interface Landmark {
   kind: LandmarkKind;
@@ -41,7 +44,7 @@ const DZ = [-1, 0, 1, 0];
 
 /** A rotated local frame: u runs across the front, v runs front→back, and the
  *  front faces world direction `dir` (0=-z, 1=-x, 2=+z, 3=+x). */
-class Frame {
+export class Frame {
   constructor(
     readonly g: WorldGenerator, readonly c: Chunk,
     readonly ox: number, readonly oz: number, readonly w: number, readonly d: number, readonly dir: number,
@@ -121,7 +124,19 @@ export function planLandmark(g: WorldGenerator, rx: number, rz: number): Landmar
   };
 
   if (label === 'volcano' || label === 'impact_crater' || label === 'sinkhole') return null;
-  if (label === 'ocean' || label === 'deep_ocean') {
+  if (label === 'coral_reef') {
+    const [lo, hi] = g.groundRange(ax - 8, az - 8, 17, 17);
+    if (hi > SEA - 6 || lo < SEA - 20 || hi - lo > 6) return null;
+    return inCell({ kind: 'coral_ruin', ox: ax - 8, oz: az - 8, w: 17, d: 17, dir, y: Math.round((lo + hi) / 2), v, x0: ax - 9, z0: az - 9, x1: ax + 9, z1: az + 9, underground: true });
+  }
+  if (label === 'lotus_marsh' || label === 'karst') {
+    // on stilts, in the shallows
+    const ox = ax - 7, oz = az - 9, sw = dir & 1 ? 18 : 15, sd = dir & 1 ? 15 : 18;
+    const [lo, hi] = g.groundRange(ox, oz, sw, sd);
+    if (h >= SEA || hi > SEA || lo < SEA - 7) return null;
+    return inCell({ kind: 'lotus_pavilion', ox, oz, w: 15, d: 18, dir, y: SEA + 1, v, x0: ox - 2, z0: oz - 2, x1: ox + sw + 1, z1: oz + sd + 1, underground: false });
+  }
+  if (label === 'ocean' || label === 'deep_ocean' || label === 'kelp_forest') {
     if (h <= SEA - 5 && h >= SEA - 22) {
       const [lo, hi] = g.groundRange(ax - 9, az - 9, 18, 18);
       if (hi < SEA - 2 && hi - lo <= 6) {
@@ -154,6 +169,11 @@ export function planLandmark(g: WorldGenerator, rx: number, rz: number): Landmar
     case 'forest': case 'birch_forest': case 'taiga': case 'old_growth_taiga':
       lm = v < 0.5 ? surface('camp', 15, 15, 4) : surface('trail_ruins', 13, 13, 5); break;
     case 'jungle': lm = surface('trail_ruins', 13, 13, 5); break;
+    case 'cherry_grove': lm = surface('shrine', 11, 17, 5); break;
+    case 'autumn_forest': lm = v < 0.65 ? surface('tea_house', 13, 14, 5) : surface('camp', 15, 15, 4); break;
+    case 'bamboo_grove': lm = surface('tea_house', 13, 14, 5); break;
+    case 'hot_springs': lm = surface('bath_house', 15, 15, 5); break;
+    case 'lavender_fields': lm = surface('windmill', 22, 20, 5); break;
   }
   if (lm) return lm;
   // nothing fits up top: the square may hide something underground instead
@@ -210,10 +230,11 @@ export function drawLandmark(g: WorldGenerator, c: Chunk, lm: Landmark): void {
     case 'sunken_ruins': return sunkenRuins(g, c, lm);
     case 'library': return library(g, c, lm);
     case 'ancient_city': return ancientCity(g, c, lm);
+    default: return drawWideLandmark(g, c, lm);
   }
 }
 
-const frameOf = (g: WorldGenerator, c: Chunk, lm: Landmark): Frame => new Frame(g, c, lm.ox, lm.oz, lm.w, lm.d, lm.dir);
+export const frameOf = (g: WorldGenerator, c: Chunk, lm: Landmark): Frame => new Frame(g, c, lm.ox, lm.oz, lm.w, lm.d, lm.dir);
 
 /** Wool A-frame tent lying along v, entrance facing -v, on local ground. */
 function tent(f: Frame, u0: number, v0: number, len: number): void {

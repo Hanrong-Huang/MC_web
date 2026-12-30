@@ -3,7 +3,21 @@
 // in a portal and washes over the screen as you travel), and the Portal
 // Compass readout (a needle + distance to the portal you last used).
 
+import { setStyle } from './frameDom';
+import { hudStack } from './hudStack';
+import { t } from '../i18n';
+
 const SW = 128, SH = 72; // swirl canvas; CSS scales it smoothly to the screen
+
+/** radius and angle of every swirl pixel */
+const POLAR = new Float32Array(SW * SH * 2);
+for (let y = 0; y < SH; y++) {
+  for (let x = 0; x < SW; x++) {
+    const nx = (x - SW / 2) / (SH / 2), ny = (y - SH / 2) / (SH / 2);
+    POLAR[(y * SW + x) * 2] = Math.sqrt(nx * nx + ny * ny);
+    POLAR[(y * SW + x) * 2 + 1] = Math.atan2(ny, nx);
+  }
+}
 
 export class NetherOverlay {
   private vignette: HTMLDivElement;
@@ -14,14 +28,15 @@ export class NetherOverlay {
   private needle: HTMLCanvasElement;
   private compassText: HTMLDivElement;
   private t = 0;
+  private drawnAt = -1;
   private shown = 0;
 
   constructor(root: HTMLElement) {
     this.vignette = document.createElement('div');
     this.vignette.id = 'nether-air';
     Object.assign(this.vignette.style, {
-      position: 'absolute', inset: '0', pointerEvents: 'none', zIndex: '50', opacity: '0',
-      transition: 'opacity 1.2s ease, background 2.5s ease',
+      position: 'absolute', inset: '0', pointerEvents: 'none', zIndex: '50', opacity: '0', visibility: 'hidden',
+      transition: 'opacity 1.2s ease, visibility 1.2s, background 2.5s ease',
     } as CSSStyleDeclaration);
     root.appendChild(this.vignette);
 
@@ -38,23 +53,21 @@ export class NetherOverlay {
 
     this.compassEl = document.createElement('div');
     this.compassEl.id = 'portal-compass';
-    Object.assign(this.compassEl.style, {
-      position: 'absolute', left: '50%', top: '18px', transform: 'translateX(-50%)', display: 'none',
-      alignItems: 'center', gap: '8px', padding: '4px 10px 4px 4px', background: 'rgba(26,8,38,0.66)',
-      border: '1px solid #b25cff', color: '#ead2ff', font: 'bold 14px monospace', pointerEvents: 'none', zIndex: '12',
-    } as CSSStyleDeclaration);
+    this.compassEl.className = 'needle-chip';
+    this.compassEl.style.display = 'none';
     this.needle = document.createElement('canvas');
     this.needle.width = 32; this.needle.height = 32;
     this.compassText = document.createElement('div');
     this.compassEl.append(this.needle, this.compassText);
-    root.appendChild(this.compassEl);
+    hudStack(root, 'mid').appendChild(this.compassEl);
   }
 
   /** Edge tint: `css` is an rgba() for the rim, or null to fade it away. */
   setVignette(css: string | null): void {
-    if (!css) { this.vignette.style.opacity = '0'; return; }
-    this.vignette.style.background = `radial-gradient(circle, rgba(0,0,0,0) 46%, ${css} 100%)`;
-    this.vignette.style.opacity = '1';
+    if (!css) { setStyle(this.vignette, 'opacity', '0'); setStyle(this.vignette, 'visibility', 'hidden'); return; }
+    setStyle(this.vignette, 'background', `radial-gradient(circle, rgba(0,0,0,0) 46%, ${css} 100%)`);
+    setStyle(this.vignette, 'opacity', '1');
+    setStyle(this.vignette, 'visibility', 'visible');
   }
 
   /**
@@ -71,14 +84,16 @@ export class NetherOverlay {
     if (!this.shown) this.swirl.style.display = 'block';
     this.shown = a;
     this.swirl.style.opacity = String(Math.min(0.85, a * 1.1)); // the world stays faintly visible through it
+    // the vortex itself at 30 a second: it turns slowly, and it often runs
+    // while a new world loads behind it
+    if (this.t - this.drawnAt < 1 / 32) return;
+    this.drawnAt = this.t;
     const d = this.img.data;
     const t = this.t;
     const reach = 1.25 - a * 1.1; // radius where the swirl starts (closes in as a rises)
     for (let y = 0; y < SH; y++) {
       for (let x = 0; x < SW; x++) {
-        const nx = (x - SW / 2) / (SH / 2), ny = (y - SH / 2) / (SH / 2);
-        const r = Math.sqrt(nx * nx + ny * ny);
-        const ang = Math.atan2(ny, nx);
+        const r = POLAR[(y * SW + x) * 2], ang = POLAR[(y * SW + x) * 2 + 1];
         const tw = ang + r * 2.6 - t * (1.2 + a * 2.2);
         const v = 0.5 + 0.5 * Math.sin(tw * 3 + Math.sin(r * 5 - t * 2) * 1.2);
         const v2 = 0.5 + 0.5 * Math.sin(tw * 5 - r * 7 + t * 1.3);
@@ -96,7 +111,7 @@ export class NetherOverlay {
 
   /** Portal Compass readout; `target` null = no portal remembered here (needle spins). */
   setCompass(show: boolean, px: number, pz: number, yaw: number, target: { x: number; z: number } | null): void {
-    this.compassEl.style.display = show ? 'flex' : 'none';
+    setStyle(this.compassEl, 'display', show ? 'flex' : 'none');
     if (!show) return;
     const ctx = this.needle.getContext('2d')!;
     ctx.clearRect(0, 0, 32, 32);
@@ -106,13 +121,13 @@ export class NetherOverlay {
     let angle: number;
     if (!target) {
       angle = performance.now() / 160;
-      this.compassText.textContent = 'No portal remembered here';
+      this.compassText.textContent = t('No portal remembered here');
     } else {
       const dx = target.x - px, dz = target.z - pz;
       const bearing = Math.atan2(dx, -dz);
       const heading = Math.atan2(-Math.sin(yaw), Math.cos(yaw));
       angle = bearing - heading;
-      this.compassText.textContent = `${Math.round(Math.hypot(dx, dz))} m to portal`;
+      this.compassText.textContent = t('{n} m to portal', { n: Math.round(Math.hypot(dx, dz)) });
     }
     ctx.save();
     ctx.translate(16, 16);

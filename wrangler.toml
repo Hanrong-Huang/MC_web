@@ -1,5 +1,5 @@
-# Voxelcraft multiplayer on Cloudflare: a Worker in front of one Durable
-# Object that holds the shared world (worker/index.ts, server/core.ts).
+# Multiplayer on Cloudflare: a Worker in front of one Durable Object for the
+# accounts and the list of worlds, and one more per world (worker/index.ts).
 # Deploys from GitHub Actions (.github/workflows/deploy-worker.yml) or with
 # `npx wrangler deploy`; `npm run worker:dev` runs it locally on :8787.
 name = "voxelcraft"
@@ -7,17 +7,39 @@ main = "worker/index.ts"
 compatibility_date = "2025-09-01"
 
 [[durable_objects.bindings]]
+name = "DIRECTORY"
+class_name = "DirectoryRoom"
+
+[[durable_objects.bindings]]
 name = "WORLD"
-class_name = "WorldRoom"
+class_name = "World"
 
 # SQLite-backed Durable Objects are the kind the Workers Free plan includes
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["WorldRoom"]
 
+# v2: many worlds. Deploying it removes the single world of v1 for good.
+[[migrations]]
+tag = "v2"
+deleted_classes = ["WorldRoom"]
+new_sqlite_classes = ["DirectoryRoom", "World"]
+
 [vars]
-WORLD_NAME = "world"
-# game mode for new players: survival | creative
+# the world a new server starts with: name, survival | creative, seed (random if unset)
+WORLD_NAME = "Main World"
 MODE = "survival"
+# SEED = "my seed"
+# players per world (a world's creator can set fewer)
 MAX_PLAYERS = "16"
-# SEED = "my seed"   # seed for a brand-new world (random if unset)
+# worlds on this server, and per player; who may make them: everyone | admins
+MAX_WORLDS = "100"
+WORLDS_PER_PLAYER = "3"
+NEW_WORLDS = "everyone"
+# days a deleted world can be brought back
+KEEP_DAYS = "7"
+# The free plan pays for about 28 world-hours a day (13,000 GB-s, 128 MB per
+# running world): so only so many worlds run at once, and someone who does
+# nothing for this many minutes leaves the world (0 = never).
+MAX_OPEN_WORLDS = "12"
+AWAY_MINUTES = "20"

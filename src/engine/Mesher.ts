@@ -4,11 +4,17 @@
 // Each vertex carries a 2-channel "alight" attribute: x = sky-lit component
 // (scaled by the day/night uniform in the shader), y = torch-lit component.
 // The torch channel also smuggles a small per-vertex flag (+2 = sway in the
-// wind, +4 = self-lit animated lava) that the vertex shader strips off, so the
-// light model stays 2-channel without another attribute.
+// wind, +4 = self-lit animated lava, soul share, which way the face points, a
+// glow bit) that the vertex shader strips off, so the light model stays
+// 2-channel without another attribute. Full cubes keep their sky light and the
+// face shade x corner occlusion apart: x = 2 * round(31 * k) + sky.
 
-import { CX, CZ, CY } from './Chunk';
-import { B, def, hasDef, ID_LIMIT, OPAQUE_LUT, OCCLUDE_LUT, CROSS_BLOCKS, TINTED_TILES, SHAPED, SLAB_IDS, STAIR_IDS, FENCE_IDS, GATE_IDS, DOOR_IDS, DOOR_LOWERS, REDSTONE_ONLY_DOORS, TRAPDOOR_IDS, connectsTo, crossTile, SOUL_LIGHTS, emitLevel, doorFootprints, DOOR_THICK, trapdoorBox, dustShape, H4, RAIL_IDS } from './Blocks';
+import { CX, CZ, CY, isGlower } from './Chunk';
+import { VARIETY, altName, placeHash } from './TileVariety';
+import { B, def, hasDef, ID_LIMIT, OPAQUE_LUT, OCCLUDE_LUT, CROSS_BLOCKS, CROPS, TINTED_TILES, SHAPED, SLAB_IDS, STAIR_IDS, FENCE_IDS, GATE_IDS, DOOR_IDS, DOOR_LOWERS, REDSTONE_ONLY_DOORS, TRAPDOOR_IDS, connectsTo, crossTile, SOUL_LIGHTS, emitLevel, doorFootprints, DOOR_THICK, trapdoorBox, dustShape, H4, RAIL_IDS, WET_LUT, PLANT_MODELS } from './Blocks';
+import { emitPlantModel, wideParts } from './MesherPlants';
+import { skyLight, beginLight, seedLight, floodLight, regionIdx, RX0, RX1, RW, SKYR, TORCHR, SOULR, TORCH_LEVEL, LAVA_LEVEL, openLava } from './MesherLight';
+import { SECTIONS, sectionGraph } from './Sections';
 import type { Box } from './Blocks';
 import type { UVRect } from './Textures';
 
@@ -25,6 +31,8 @@ export interface MeshChunk {
   skyLight(lx: number, y: number, lz: number): number;
   torches: Set<number>;
   glowers: Set<number>;
+  /** counts up with every change, where `data` stays the same array */
+  version?: number;
 }
 export interface MeshDoor { facing: number; hingeRight?: boolean; swing?: number; open?: boolean; top?: boolean; }
 export interface MeshRedstone { active?: boolean; facing?: number; delay?: number; level?: number; sub?: boolean; }
@@ -41,16 +49,28 @@ export interface MeshWorld {
   redstonePower: ReadMap<number>;
   generator: { grassTint(wx: number, wz: number, out: { r: number; g: number; b: number }): void };
 }
-export interface MeshAtlas { rect(name: string): UVRect; }
+export interface MeshAtlas { rect(name: string): UVRect; opaque?: TileOpacity }
+/** Which atlas tiles have no see-through texel (1), by grid cell. */
+export interface TileOpacity { cols: number; rows: number; tiles: Uint8Array }
 
-/** Raw geometry arrays for one material (solid or water) — transferable to/from a worker. */
+/** Raw geometry arrays (solid or water) — transferable to/from a worker. */
 export interface GeoArrays {
   positions: Float32Array; lights: Float32Array; tints: Float32Array;
   uvs: Float32Array; indices: Uint32Array | Uint16Array;
   /** vertical extent of the vertices, for a tight culling volume */
   minY?: number; maxY?: number;
+  /** index offset where each 16-high section starts (+ the end), see ChunkCuller.
+   *  Solid geometry holds its opaque quads first, then those with holes, each
+   *  from the top down, so there the offsets fall. */
+  starts?: Uint32Array;
+  /** the same for the quads with holes in them (only solid geometry has these) */
+  cutStarts?: Uint32Array;
 }
-export interface ChunkMeshData { solid: GeoArrays | null; water: GeoArrays | null; }
+export interface ChunkMeshData {
+  solid: GeoArrays | null; water: GeoArrays | null;
+  /** how light and sight pass through each section (Sections.ts) */
+  graph?: Uint8Array;
+}
 
 /** Vertex flags packed into the torch channel (see header). */
 export const FLAG_SWAY = 2;
@@ -58,6 +78,14 @@ export const FLAG_LAVA = 4;
 /** Soul-light share of the block light, 0..7 steps of this: the shader shifts
  *  the torch colour toward soul-fire cyan by that much. */
 export const FLAG_SOUL = 8;
+/** Which way the quad faces (1..6 = +x -x +y -y +z -z, 0 = thin plants and
+ *  anything slanted), written by GeoBuilder.build() for every quad. */
+export const FLAG_FACE = 64;
+/** Put in for a facing: an upright quad that is lit like the thin plants all the
+ *  same (the rows of a crop); markFaces takes it out again. */
+export const FLAG_THIN = 7 * FLAG_FACE;
+/** The block gives off light: its bright texels shine by themselves. */
+export const FLAG_EMIT = 512;
 
 // face order: +x, -x, +y, -y, +z, -z
 const FACE_NORMALS = [
@@ -65,9 +93,9 @@ const FACE_NORMALS = [
 ] as const;
 
 // per-face shading: top 100%, bottom 50%, z (north/south) 80%, x (east/west) 60%.
-// Squared-ish because the shader lights in linear space: a 0.6 multiplier in
-// linear reads as ~0.8 on screen, which flattened every hillside.
-const FACE_SHADE = [0.6, 0.6, 1.0, 0.5, 0.8, 0.8].map((s) => Math.pow(s, 1.7));
+// Only a gentle version is baked (linear light): the shader's sun, sky and
+// ground bounce do the real shaping.
+const FACE_SHADE = [0.78, 0.78, 1.0, 0.62, 0.88, 0.88];
 // vanilla fluid surface: amount / 9 (a source sits at 8/9, the last flowing
 // cell at 1/9); a cell under more of the same fluid is full
 const LIQUID_SOURCE_HEIGHT = 8 / 9;
@@ -82,7 +110,7 @@ const FACE_GEO: { o: number[]; u: number[]; v: number[] }[] = [
   { o: [1, 0, 0], u: [-1, 0, 0], v: [0, 1, 0] }, // -z
 ];
 
-const AO_SHADE = [0.36, 0.56, 0.78, 1.0];
+const AO_SHADE = [0.46, 0.65, 0.84, 1.0];
 
 /** Light level (0..15) -> brightness, a softened version of Minecraft's
  *  l / (3(1-l) + 1) table so light fades quickly away from torches and into
@@ -120,29 +148,6 @@ function cornerLight(grid: Float32Array, a: number, b: number): number {
   if (!SOLID9[iv]) { sum += grid[iv]; n++; }
   if (!SOLID9[ic] && !(SOLID9[iu] && SOLID9[iv])) { sum += grid[ic]; n++; }
   return sum / n;
-}
-
-const TORCH_LEVEL = 14;
-const GLOW_LEVEL = 15; // glowstone / lit redstone lamp: full-strength block light
-const SKY_LEVEL = 15;
-
-// Shared flood-fill region: the chunk plus a 15-block margin on each side, laid
-// out column-major (y innermost) so a column's open sky is one fill() call.
-const RX0 = -15, RX1 = 30;
-const RW = RX1 - RX0 + 1; // 46
-// Block light is two floods: TORCHR carries the warm emitters (torches,
-// glowstone, lava...) and SOULR the soul flames. The light a cell gets is the
-// brighter of the two (one fill of every emitter would give the same levels);
-// its colour is the mix of both, weighted by each one's brightness.
-const TORCHR = new Uint8Array(RW * RW * CY);
-const SKYR = new Uint8Array(RW * RW * CY);
-const SOULR = new Uint8Array(RW * RW * CY);
-const QLEN = 1 << 17;
-const QUEUE = new Int32Array(QLEN);
-const QMASK = QLEN - 1;
-
-function regionIdx(rx: number, rz: number, y: number): number {
-  return ((rz - RX0) * RW + (rx - RX0)) * CY + y;
 }
 
 /** Set per chunk: does any soul flame light this chunk's region (SOULR valid)? */
@@ -196,10 +201,22 @@ const GEO_POOLS: Pool[] = [0, 1].map(() => ({
   uv: new Float32Array(2 * 8192), idx: new Uint32Array(12288),
 }));
 
+// buildSolid's notes per quad: is it opaque, and its new place
+let QUAD_OPAQUE = new Uint8Array(4096);
+let QUAD_TO = new Uint32Array(4096);
+const NONE = 0xffffffff;
+
 export class GeoBuilder {
   private p: Pool;
   vertCount = 0;
   idxCount = 0;
+  private layers = new Uint32Array(CY + 1);
+  private layer = 0;
+
+  /** The cells from here on lie at height `y` (they come in order of height). */
+  startLayer(y: number): void {
+    while (this.layer < y) this.layers[++this.layer] = this.idxCount;
+  }
 
   constructor(poolIdx: number) {
     this.p = GEO_POOLS[poolIdx];
@@ -229,7 +246,8 @@ export class GeoBuilder {
     this.vertCount = n + 1;
   }
 
-  /** Append two triangles (6 indices). */
+  /** Append two triangles (6 indices) over the four vertices of one quad: quads never
+   *  share vertices, and each has exactly four (buildSolid counts on it). */
   tri2(a: number, b: number, c: number, d: number, e: number, f: number): void {
     const p = this.p;
     if (this.idxCount + 6 > p.idx.length) {
@@ -242,15 +260,96 @@ export class GeoBuilder {
     this.idxCount = i + 6;
   }
 
+  /** Mark every vertex from `from` on as belonging to a glowing block. */
+  markEmit(from: number): void {
+    const L = this.p.lit;
+    for (let i = from; i < this.vertCount; i++) L[i * 2 + 1] += FLAG_EMIT;
+  }
+
+  /** Write each axis-aligned quad's facing into its vertices' flag bits. */
+  private markFaces(): void {
+    const { pos, lit, idx } = this.p;
+    for (let i = 0; i < this.idxCount; i += 6) {
+      const a = idx[i], b = idx[i + 1], c = idx[i + 2], d = idx[i + 4] === a || idx[i + 4] === b || idx[i + 4] === c ? idx[i + 5] : idx[i + 4];
+      const had = lit[a * 2 + 1] % FLAG_EMIT;
+      if (had >= FLAG_THIN) { for (const v of [a, b, c, d]) lit[v * 2 + 1] -= FLAG_THIN; continue; }
+      if (had >= FLAG_FACE) continue; // (second winding of a two-sided quad)
+      const ux = pos[b * 3] - pos[a * 3], uy = pos[b * 3 + 1] - pos[a * 3 + 1], uz = pos[b * 3 + 2] - pos[a * 3 + 2];
+      const vx = pos[c * 3] - pos[a * 3], vy = pos[c * 3 + 1] - pos[a * 3 + 1], vz = pos[c * 3 + 2] - pos[a * 3 + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const m = 0.9 * Math.hypot(nx, ny, nz);
+      const face = nx > m ? 1 : -nx > m ? 2 : ny > m ? 3 : -ny > m ? 4 : nz > m ? 5 : -nz > m ? 6 : 0;
+      if (!face) continue;
+      const f = face * FLAG_FACE;
+      lit[a * 2 + 1] += f; lit[b * 2 + 1] += f; lit[c * 2 + 1] += f; lit[d * 2 + 1] += f;
+    }
+  }
+
+  /** The solid geometry, its opaque quads apart from those with holes. */
+  buildSolid(opaque?: TileOpacity): GeoArrays | null {
+    if (this.vertCount === 0) return null;
+    this.markFaces();
+    this.startLayer(CY);
+    const { pos, lit, tint, uv, idx } = this.p, n = this.vertCount, ni = this.idxCount;
+    // every quad has four vertices of its own, one after the other: its tile
+    // (looked up at its middle) says whether it can have holes
+    const quads = n >> 2;
+    if (QUAD_TO.length < quads) { QUAD_TO = new Uint32Array(quads * 2); QUAD_OPAQUE = new Uint8Array(quads * 2); }
+    if (opaque) {
+      const { cols, rows, tiles } = opaque, ku = cols / 2, kv = rows / 2;
+      for (let q = 0, i = 0; q < quads; q++, i += 8) {
+        QUAD_OPAQUE[q] = tiles[((uv[i + 1] + uv[i + 5]) * kv | 0) * cols + ((uv[i] + uv[i + 4]) * ku | 0)];
+      }
+    } else QUAD_OPAQUE.fill(0, 0, quads);
+    let io = 0;
+    for (let i = 0; i < ni; i += 6) io += QUAD_OPAQUE[idx[i] >> 2];
+    io *= 6;
+    // 16-bit indices whenever they fit: half the index upload for most chunks
+    const indices = n <= 65535 ? new Uint16Array(ni) : new Uint32Array(ni);
+    const starts = new Uint32Array(SECTIONS + 1), cutStarts = new Uint32Array(SECTIONS + 1);
+    QUAD_TO.fill(NONE, 0, quads);
+    starts[SECTIONS] = 0; cutStarts[SECTIONS] = io;
+    // From the top down, so from above ground the surface goes before the caves
+    // it hides: the opaque quads layer by layer, those with holes by section
+    // (trees are mostly seen from below)
+    let k = 0, next = 0;
+    for (let part = 1; part >= 0; part--) {
+      const step = part ? 1 : 16, at = part ? starts : cutStarts;
+      for (let y = CY - step; y >= 0; y -= step) {
+        for (let i = this.layers[y], end = this.layers[y + step]; i < end; i += 6) {
+          const q = idx[i] >> 2;
+          if (QUAD_OPAQUE[q] !== part) continue;
+          if (QUAD_TO[q] === NONE) QUAD_TO[q] = next++;
+          const d = (QUAD_TO[q] - q) * 4;
+          for (let e = i + 6, f = i; f < e; f++) indices[k++] = idx[f] + d;
+        }
+        if ((y & 15) === 0) at[y >> 4] = k;
+      }
+    }
+    const positions = new Float32Array(n * 3), lights = new Float32Array(n * 2), tints = new Float32Array(n * 3), uvs = new Float32Array(n * 2);
+    let minY = Infinity, maxY = -Infinity;
+    for (let q = 0; q < quads; q++) {
+      const to = QUAD_TO[q];
+      let f = q * 12, t = to * 12;
+      for (let i = 0; i < 12; i++) { positions[t + i] = pos[f + i]; tints[t + i] = tint[f + i]; }
+      for (let i = 1; i < 12; i += 3) { const y = pos[f + i]; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+      f = q * 8; t = to * 8;
+      for (let i = 0; i < 8; i++) { lights[t + i] = lit[f + i]; uvs[t + i] = uv[f + i]; }
+    }
+    return { minY, maxY, starts, cutStarts, positions, lights, tints, uvs, indices };
+  }
+
   build(): GeoArrays | null {
     if (this.vertCount === 0) return null;
     const p = this.p, n = this.vertCount;
     // 16-bit indices whenever they fit: half the index upload for most chunks
-    const indices = n <= 65535 ? Uint16Array.from(p.idx.subarray(0, this.idxCount)) : p.idx.slice(0, this.idxCount);
+    const indices = n <= 65535 ? new Uint16Array(p.idx.subarray(0, this.idxCount)) : p.idx.slice(0, this.idxCount);
     let minY = Infinity, maxY = -Infinity;
     for (let i = 1; i < n * 3; i += 3) { const y = p.pos[i]; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+    this.startLayer(CY);
     return {
       minY, maxY,
+      starts: Uint32Array.from({ length: SECTIONS + 1 }, (_, s) => this.layers[s * 16]),
       positions: p.pos.slice(0, n * 3),
       lights: p.lit.slice(0, n * 2),
       tints: p.tint.slice(0, n * 3),
@@ -259,6 +358,16 @@ export class GeoBuilder {
     };
   }
 }
+
+// blocks that give off light (lava has its own look), per id: 1 yes, 2 no, 0 not asked yet
+const GLOW_LUT = new Uint8Array(ID_LIMIT);
+function glows(id: number): boolean {
+  if (!GLOW_LUT[id]) GLOW_LUT[id] = id !== B.LAVA && id !== B.PORTAL && (isGlower(id) || id === B.TORCH) ? 1 : 2;
+  return GLOW_LUT[id] === 1;
+}
+
+/** Crossed plants that are really stone: no swaying in the wind. */
+const NO_SWAY = new Set<number>([B.STALACTITE, B.STALAGMITE, B.AMETHYST_CLUSTER, B.SEA_PICKLE]);
 
 // Per-id block kind: 0 = air, 1 = plain cube (opaque / cutout / liquid), 2 =
 // special model (torch, door, bed, plants, ...) handled by its own emitter.
@@ -282,6 +391,9 @@ function kindOf(id: number): number {
 let rectAtlas: MeshAtlas | null = null;
 const FACE_RECT: (UVRect | undefined)[] = new Array(ID_LIMIT * 6);
 const FACE_TINTED = new Uint8Array(ID_LIMIT * 6);
+// tiles with several versions, and how the face may be turned (TileVariety)
+const FACE_ALTS: (UVRect[] | null)[] = new Array(ID_LIMIT * 6).fill(null);
+const FACE_TURN = new Uint8Array(ID_LIMIT * 6);
 function faceRect(atlas: MeshAtlas, id: number, face: number): UVRect {
   if (atlas !== rectAtlas) { rectAtlas = atlas; FACE_RECT.fill(undefined); }
   const k = id * 6 + face;
@@ -291,6 +403,10 @@ function faceRect(atlas: MeshAtlas, id: number, face: number): UVRect {
     r = atlas.rect(tile);
     FACE_RECT[k] = r;
     FACE_TINTED[k] = TINTED_TILES.has(tile) ? 1 : 0;
+    const vary = VARIETY[tile], turn = vary ? (face === 2 || face === 3 ? vary.top : vary.side) : 0;
+    FACE_TURN[k] = turn || (vary?.alts ? 16 : 0); // 16: other versions, never turned
+    FACE_ALTS[k] = null;
+    if (FACE_TURN[k]) { FACE_ALTS[k] = [r]; for (let n = 1; n <= vary!.alts; n++) FACE_ALTS[k]!.push(atlas.rect(altName(tile, n))); }
   }
   return r;
 }
@@ -303,41 +419,14 @@ const TINT_CACHE = new Float32Array(256 * 3);
 const TINT_SET = new Uint8Array(256);
 const tintScratch = { r: 1, g: 1, b: 1 };
 const WHITE = new Float32Array([1, 1, 1]);
-
-/** BFS-propagate levels already seeded in `arr` (queue holds the seeds). */
-function floodFill(arr: Uint8Array, refs: (MeshChunk | undefined)[], qTail: number, waterCost: number): void {
-  let qHead = 0;
-  const chunkAt = (rx: number, rz: number): MeshChunk | undefined =>
-    refs[(rx >> 4) + 1 + ((rz >> 4) + 1) * 3];
-  while (qHead !== qTail) {
-    const ri = QUEUE[qHead]; qHead = (qHead + 1) & QMASK;
-    const level = arr[ri];
-    if (level <= 1) continue;
-    const y = ri % CY;
-    const col = (ri - y) / CY;
-    const rx = (col % RW) + RX0;
-    const rz = ((col / RW) | 0) + RX0;
-    for (let d = 0; d < 6; d++) {
-      let nx = rx, ny = y, nz = rz;
-      if (d === 0) nx++; else if (d === 1) nx--; else if (d === 2) ny++;
-      else if (d === 3) ny--; else if (d === 4) nz++; else nz--;
-      if (nx < RX0 || nx > RX1 || nz < RX0 || nz > RX1 || ny < 0 || ny >= CY) continue;
-      const c = chunkAt(nx, nz);
-      if (!c) continue;
-      const id = c.data[(nx & 15) | ((nz & 15) << 4) | (ny << 8)];
-      if (OPAQUE_LUT[id]) continue;
-      const nl = level - 1 - (id === B.WATER ? waterCost : 0);
-      // prune: light that can no longer reach the meshed box (chunk + 1-block
-      // rim) by manhattan distance can't affect any sampled cell
-      const ox = nx < -1 ? -1 - nx : nx > 16 ? nx - 16 : 0;
-      const oz = nz < -1 ? -1 - nz : nz > 16 ? nz - 16 : 0;
-      if (nl <= ox + oz) continue;
-      const ni = ri + (nx - rx) * CY + (nz - rz) * RW * CY + (ny - y);
-      if (arr[ni] >= nl) continue;
-      arr[ni] = nl;
-      if (((qTail + 1) & QMASK) !== qHead) { QUEUE[qTail] = ni; qTail = (qTail + 1) & QMASK; }
-    }
-  }
+/** The grass-side tile is painted for an average climate (Textures.SIDE_TINT);
+ *  lean it toward this column's own tint so its lip follows the turf on top. */
+const SIDE_SCRATCH = new Float32Array(3);
+function grassSideTint(t: Float32Array): Float32Array {
+  SIDE_SCRATCH[0] = Math.max(0.78, Math.min(1.25, t[0] / 0.98));
+  SIDE_SCRATCH[1] = Math.max(0.78, Math.min(1.12, t[1]));
+  SIDE_SCRATCH[2] = Math.max(0.7, Math.min(1.2, t[2] / 0.84));
+  return SIDE_SCRATCH;
 }
 
 export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: MeshAtlas): ChunkMeshData {
@@ -392,12 +481,17 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
     if (y >= CY) return B.AIR;
     return world.getBlockForMesh(bx + x, y, bz + z);
   };
+  /** Like get, but a cell holding a water plant reads as the water it stands in. */
+  const getF = (x: number, y: number, z: number): number => {
+    const c = get(x, y, z);
+    return WET_LUT[c] ? B.WATER : c;
+  };
   /** Vanilla LiquidBlockRenderer.getHeight: 1 under more of the fluid, the
    *  surface height for the fluid itself, 0 for an open cell, -1 for a solid one. */
   const liquidCellHeight = (id: number, x: number, y: number, z: number): number => {
-    const c = get(x, y, z);
+    const c = getF(x, y, z);
     if (c !== id) return c === B.AIR || !(OPAQUE_LUT[c] || (hasDef(c) && def(c).solid)) ? 0 : -1;
-    if (get(x, y + 1, z) === id) return 1;
+    if (getF(x, y + 1, z) === id) return 1;
     const wx = bx + x, wz = bz + z;
     const level = id === B.LAVA ? world.lavaLevel(wx, y, wz) : world.waterLevel(wx, y, wz);
     if (level <= 0 || level >= 8) return LIQUID_SOURCE_HEIGHT;
@@ -427,7 +521,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
   /** Water column depth from this cell down (cells of water, capped). */
   const waterDepth = (x: number, y: number, z: number): number => {
     let d = 0;
-    while (d < 12 && get(x, y - d, z) === B.WATER) d++;
+    while (d < 12 && WET_LUT[get(x, y - d, z)]) d++;
     return d;
   };
 
@@ -445,52 +539,17 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
     return TINT_CACHE.subarray(ci * 3, ci * 3 + 3);
   };
 
-  // --- skylight flood fill ------------------------------------------------------
-  // Every cell at/above a column's heightmap sees the sky (15). Light then spills
-  // sideways and down through non-opaque cells, losing a level per block (two in
-  // water), so overhangs get soft shade, tree canopies cast a light shadow and
-  // caves go dark a few blocks past their mouth.
-  SKYR.fill(0);
-  let qTail = 0;
-  const push = (ri: number): void => { if (qTail < QLEN - 1) QUEUE[qTail++] = ri; };
-  const colH = (rx: number, rz: number): number => {
-    const c = chunkAt(rx, rz);
-    return c ? c.heightmap[(rz & 15) * CX + (rx & 15)] : CY;
-  };
-  for (let rz = RX0; rz <= RX1; rz++) {
-    for (let rx = RX0; rx <= RX1; rx++) {
-      if (!chunkAt(rx, rz)) continue;
-      const h = colH(rx, rz);
-      if (h >= CY) continue;
-      const base = regionIdx(rx, rz, 0);
-      SKYR.fill(SKY_LEVEL, base + h, base + CY);
-      // seed the sky cells that can spill: the lowest one (down into leaves /
-      // water) and those beside a taller neighbour column (under its overhang)
-      let top = h;
-      if (rx > RX0) top = Math.max(top, colH(rx - 1, rz));
-      if (rx < RX1) top = Math.max(top, colH(rx + 1, rz));
-      if (rz > RX0) top = Math.max(top, colH(rx, rz - 1));
-      if (rz < RX1) top = Math.max(top, colH(rx, rz + 1));
-      top = Math.min(top, CY);
-      for (let y = h; y < top || y === h; y++) push(base + y);
-    }
-  }
-  floodFill(SKYR, refs, qTail, 0);
+  // sky light and block light, flooded over the region around the chunk
+  skyLight(refs);
 
   // --- block-light flood fill (torches + glowstone/lit lamps) ----------------
   let hasLights = false;
-  for (const c of refs) if (c && (c.torches.size > 0 || c.glowers.size > 0)) { hasLights = true; break; }
+  for (const c of refs) if (c && (c.torches.size > 0 || c.glowers.size > 0 || openLava(c.data, c.version ?? 0, B.LAVA).length > 0)) { hasLights = true; break; }
   let hasSoul = false;
   if (hasLights) {
-    TORCHR.fill(0);
-    qTail = 0;
-    const seed = (c: MeshChunk, packed: number, level: number, arr = TORCHR): void => {
-      const ox = c.cx * CX - bx, oz = c.cz * CZ - bz;
-      const rx = ox + (packed & 15), rz = oz + ((packed >> 4) & 15), ry = packed >> 8;
-      if (rx < RX0 || rx > RX1 || rz < RX0 || rz > RX1) return;
-      const ri = regionIdx(rx, rz, ry);
-      if (arr[ri] < level) { arr[ri] = level; push(ri); }
-    };
+    beginLight(TORCHR, refs);
+    const seed = (c: MeshChunk, packed: number, level: number, arr = TORCHR): void =>
+      seedLight(arr, c.cx * CX - bx + (packed & 15), c.cz * CZ - bz + ((packed >> 4) & 15), packed >> 8, level);
     /** soul flames: soul torches/lanterns, and fire burning on soul sand/soil */
     const soulSource = (c: MeshChunk, t: number): boolean => {
       const id = c.data[t];
@@ -506,26 +565,26 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
         const meta = world.bedFacings.get(`${c.cx * CX + (t & 15)},${t >> 8},${c.cz * CZ + ((t >> 4) & 15)}`) ?? 0;
         return emitLevel(id, meta);
       }
-      return id === B.PORTAL || id === B.REDSTONE_TORCH ? emitLevel(id) : GLOW_LEVEL;
+      return emitLevel(id);
     };
     for (const c of refs) {
-      if (!c || (c.torches.size === 0 && c.glowers.size === 0)) continue;
+      if (!c) continue;
+      for (const t of openLava(c.data, c.version ?? 0, B.LAVA)) seed(c, t, LAVA_LEVEL);
       for (const t of c.torches) seed(c, t, TORCH_LEVEL);
       for (const t of c.glowers) {
         if (soulSource(c, t)) { hasSoul = true; continue; } // flooded separately below
-        seed(c, t, glowLevel(c, t)); // glowstone/lamp burn a touch brighter
+        seed(c, t, glowLevel(c, t));
       }
     }
-    floodFill(TORCHR, refs, qTail, 0);
+    floodLight(TORCHR);
     if (hasSoul) {
       // the soul flames get their own fill (see TORCHR)
-      SOULR.fill(0);
-      qTail = 0;
+      beginLight(SOULR, refs);
       for (const c of refs) {
         if (!c || c.glowers.size === 0) continue;
         for (const t of c.glowers) if (soulSource(c, t)) seed(c, t, c.data[t] === B.FIRE ? 10 : emitLevel(c.data[t]), SOULR);
       }
-      floodFill(SOULR, refs, qTail, 0);
+      floodLight(SOULR);
     }
   }
 
@@ -543,12 +602,16 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
   };
 
   // --- geometry --------------------------------------------------------------
+  let emitFrom = -1; // first vertex of the glowing block just drawn, if any
   for (let y = 0; y < maxY; y++) {
+    solid.startLayer(y); water.startLayer(y);
     for (let z = 0; z < CZ; z++) {
       for (let x = 0; x < CX; x++) {
         const pi = padIdx(x, y, z);
-        const id = PAD[pi];
+        let id = PAD[pi];
+        if (emitFrom >= 0) { solid.markEmit(emitFrom); emitFrom = -1; }
         if (id === B.AIR) continue;
+        if (glows(id)) emitFrom = solid.vertCount;
         const kind = kindOf(id);
         // buried opaque cube: nothing to draw (the common case, so bail early)
         if (kind === 1 && OPAQUE_LUT[id] &&
@@ -635,6 +698,10 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
           emitRedstoneWire(solid, atlas, x, y, z, skyAt(x, y, z), torchAt(x, y, z), power, shape.mask, shape.up);
           continue;
         }
+        if (PLANT_MODELS.has(id)) {
+          emitPlantModel(solid, atlas, id, x, y, z, bx + x, bz + z, skyAt(x, y, z), torchAt(x, y, z) + soulFlagAt(x, y, z), get, tintAt(x, z));
+          continue;
+        }
         if (SHAPED.has(id)) {
           const wx = bx + x, wz = bz + z, key = `${wx},${y},${wz}`;
           const gate = GATE_IDS.has(id) ? world.doorStates.get(key) : undefined;
@@ -651,10 +718,14 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
         }
         if (CROSS_BLOCKS.has(id)) {
           // neighbour-dependent variants: soul fire, weeping/twisting vines
-          const tileName = crossTile(id, get(x, y - 1, z), get(x, y + 1, z));
+          let tileName = crossTile(id, get(x, y - 1, z), get(x, y + 1, z));
+          if (id === B.BERRY_BUSH && world.bedFacings.get(`${bx + x},${y},${bz + z}`) === 1) tileName = 'berry_bush_bare';
           const tint = TINTED_TILES.has(tileName) ? tintAt(x, z) : null;
-          emitCross(solid, atlas, tileName, x, y, z, skyAt(x, y, z), torchAt(x, y, z), tint, !tileName.includes('vines'));
-          continue;
+          if (CROPS.has(id)) emitCrop(solid, atlas, tileName, x, y, z, skyAt(x, y, z), torchAt(x, y, z) + soulFlagAt(x, y, z));
+          else emitCross(solid, atlas, tileName, x, y, z, skyAt(x, y, z), torchAt(x, y, z), tint, !NO_SWAY.has(id) && !tileName.includes('vines'));
+          // a water plant stands in its own water: go on and draw that too
+          if (!WET_LUT[id]) continue;
+          id = B.WATER;
         }
         }
 
@@ -666,7 +737,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
         // lava is opaque-looking and self-lit, so it rides the solid pass; only
         // water goes to the translucent pass
         const target = isWater ? water : solid;
-        const waterTopOpen = isLiquid && get(x, y + 1, z) !== id;
+        const waterTopOpen = isLiquid && getF(x, y + 1, z) !== id;
         // flag bits packed onto the torch channel (stripped in the shader)
         const flag = isLava ? FLAG_LAVA : isLeaf ? FLAG_SWAY : 0;
         // water carries its own vertex data (see WATER VERTEX below): surface
@@ -682,18 +753,18 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
         }
         if (isLiquid) {
           if (isWater) selfDepth = waterDepth(x, y, z);
-          fall = get(x, y + 1, z) === id || get(x, y - 1, z) === B.AIR ? 1 : 0;
+          fall = getF(x, y + 1, z) === id || get(x, y - 1, z) === B.AIR ? 1 : 0;
           if (waterTopOpen) {
             // downhill gradient of the surface: toward lower neighbours and
             // (strongly) toward open drops
             const hs = liquidCellHeight(id, x, y, z);
             for (let d = 0; d < 4; d++) {
               const dx = d === 0 ? 1 : d === 1 ? -1 : 0, dz = d === 2 ? 1 : d === 3 ? -1 : 0;
-              const nb = get(x + dx, y, z + dz);
+              const nb = getF(x + dx, y, z + dz);
               let diff: number;
               if (nb === id) diff = hs - Math.max(0, liquidCellHeight(id, x + dx, y, z + dz));
               else if (nb === B.AIR) {
-                const under = get(x + dx, y - 1, z + dz);
+                const under = getF(x + dx, y - 1, z + dz);
                 diff = under === B.AIR || under === id ? hs * 2 : hs * 0.5;
               } else continue;
               flowX += dx * diff; flowZ += dz * diff;
@@ -705,10 +776,11 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
 
         for (let face = 0; face < 6; face++) {
           const n = FACE_NORMALS[face];
-          const nb = PAD[pi + PAD_STEP[face]];
+          let nb = PAD[pi + PAD_STEP[face]];
 
           // culling rules
           if (isLiquid) {
+            if (WET_LUT[nb]) nb = B.WATER;
             if (nb === id) continue;
             if (OPAQUE_LUT[nb]) continue;
             if (nb !== B.AIR && !LEAF_LUT[nb] && nb !== B.TORCH && nb !== B.GLASS && face !== 2) continue;
@@ -722,10 +794,16 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
           }
 
           const geo = FACE_GEO[face];
-          const rect = faceRect(atlas, id, face);
+          let rect = faceRect(atlas, id, face), turn = 0;
+          const vary = FACE_TURN[id * 6 + face];
+          if (vary) {
+            const alts = FACE_ALTS[id * 6 + face]!, h = placeHash(bx + x, vary & 8 ? 0 : y, bz + z, face);
+            rect = alts[(h & 255) % alts.length];
+            turn = (h >>> 8) & vary & 7;
+          }
           const shade = FACE_SHADE[face];
           const base = target.vertCount;
-          const tint = FACE_TINTED[id * 6 + face] ? tintAt(x, z) : WHITE;
+          const tint = FACE_TINTED[id * 6 + face] ? tintAt(x, z) : id === B.GRASS && face !== 3 ? grassSideTint(tintAt(x, z)) : WHITE;
 
           // Sample the 3x3 grid of cells in the layer in front of this face ONCE,
           // then each corner reads from it (the 4 corners share these samples).
@@ -773,6 +851,8 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
             const aoc = corner === 0 ? ao0 : corner === 1 ? ao1 : corner === 2 ? ao2 : ao3;
             const k = shade * AO_SHADE[aoc];
             if (isLava) torch = 1 / k; // self-lit: full brightness after shading
+            // sky light and its shade x occlusion stay apart (see the header)
+            const skyK = 2 * Math.round(k * 31) + sky;
             if (isWater) {
               // WATER VERTEX: atint = (flow x, flow z | fall speed, face kind
               // 0 top / 1 side / 2 underside + 4 x packed biome tint),
@@ -785,10 +865,10 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
                 let sum = 0, cnt = 0, shore = 0;
                 for (let q = 0; q < 4; q++) {
                   const qx = x + px - 1 + (q & 1), qz = z + pz - 1 + (q >> 1);
-                  const qid = get(qx, y, qz);
+                  const qid = getF(qx, y, qz);
                   if (qid === id) {
                     sum += waterDepth(qx, y, qz); cnt++;
-                    if (get(qx, y + 1, qz) === id) shore = 1; // whitewater where a fall plunges in
+                    if (getF(qx, y + 1, qz) === id) shore = 1; // whitewater where a fall plunges in
                   } else if (qid === B.ICE || qid === B.PACKED_ICE) cnt++; // ice sits flush: no surf against it
                   else if (qid !== B.AIR) { cnt++; shore = 1; }
                 }
@@ -806,14 +886,14 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
               // LAVA VERTEX: atint = (flow x, flow z | fall speed, face kind)
               const kindF = face === 2 ? 0 : face === 3 ? 2 : 1;
               const lr = kindF === 1 ? 0 : flowX, lg = kindF === 1 ? (fall ? 1 : Math.hypot(flowX, flowZ) * 0.5) : flowZ;
-              target.v(x + px, y + py, z + pz, k * sky, k * torch + flag, lr, lg, kindF,
+              target.v(x + px, y + py, z + pz, skyK, k * torch + flag, lr, lg, kindF,
                 a ? rect.u1 : rect.u0, b ? rect.v0 : rect.v1);
               continue;
             }
-            target.v(x + px, y + py, z + pz, k * sky, k * torch + flag + soul * FLAG_SOUL,
+            target.v(x + px, y + py, z + pz, skyK, k * torch + flag + soul * FLAG_SOUL,
               tint[0], tint[1], tint[2],
-              a ? rect.u1 : rect.u0,
-              b ? rect.v0 : rect.v1); // b=1 is the face top -> image top (flipY=false)
+              (turn & 4 ? b : a) ^ (turn & 1) ? rect.u1 : rect.u0,
+              (turn & 4 ? a : b) ^ ((turn >> 1) & 1) ? rect.v0 : rect.v1); // b=1 is the face top -> image top (flipY=false)
           }
 
           // flip the quad diagonal when AO is anisotropic
@@ -824,7 +904,8 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
     }
   }
 
-  return { solid: solid.build(), water: water.build() };
+  if (emitFrom >= 0) solid.markEmit(emitFrom);
+  return { solid: solid.buildSolid(atlas.opaque), water: water.build(), graph: sectionGraph(chunk.data) };
 }
 
 /** Crossed billboards for plants (flowers, grass, sugar cane). Both windings
@@ -855,6 +936,26 @@ function emitCross(g: GeoBuilder, atlas: MeshAtlas, tile: string, x: number, y: 
       }
       g.tri2(base, base + 1, base + 2, base, base + 2, base + 3);
     }
+  }
+}
+
+/** Four upright planes in a #, a pixel deep in the soil: rows that run on through
+ *  a whole field. Each is seen from one side only, the one towards the middle, so
+ *  a plant shows two of them from outside and all four from above, for the eight
+ *  triangles of a cross. */
+function emitCrop(g: GeoBuilder, atlas: MeshAtlas, tile: string, x: number, y: number, z: number, sky: number, torch: number): void {
+  const r = atlas.rect(tile), y0 = y - 1 / 16, y1 = y + 15 / 16, flags = torch + FLAG_THIN;
+  for (let side = 0; side < 4; side++) {
+    // from the plane's left end to its right end, looking at it
+    const far = (side & 1) === 1, alongZ = side < 2, at = far ? 12 / 16 : 4 / 16;
+    const l = alongZ === far ? 0 : 1, e = 1 - l;
+    const ax = x + (alongZ ? at : l), az = z + (alongZ ? l : at), bx = x + (alongZ ? at : e), bz = z + (alongZ ? e : at);
+    const base = g.vertCount;
+    g.v(ax, y0, az, sky, flags, 1, 1, 1, r.u0, r.v1);
+    g.v(bx, y0, bz, sky, flags, 1, 1, 1, r.u1, r.v1);
+    g.v(bx, y1, bz, sky, flags + FLAG_SWAY, 1, 1, 1, r.u1, r.v0);
+    g.v(ax, y1, az, sky, flags + FLAG_SWAY, 1, 1, 1, r.u0, r.v0);
+    g.tri2(base, base + 1, base + 2, base, base + 2, base + 3);
   }
 }
 
@@ -1499,6 +1600,8 @@ function shapedParts(id: number, meta: number, conn: number, open: boolean): { p
       b: fc === 0 ? [0, y0, 0, 1, y1, 0.5] : fc === 1 ? [0, y0, 0, 0.5, y1, 1] : fc === 2 ? [0, y0, 0.5, 1, y1, 1] : [0.5, y0, 0, 1, y1, 1],
       t: std,
     });
+  } else if (wideParts(id)) {
+    parts.push(...wideParts(id)!);
   } else switch (FENCE_IDS.has(id) ? B.OAK_FENCE : GATE_IDS.has(id) ? B.FENCE_GATE : id) {
     case B.OAK_FENCE: {
       parts.push({ b: bx16(6, 0, 6, 10, 16, 10), t: std });

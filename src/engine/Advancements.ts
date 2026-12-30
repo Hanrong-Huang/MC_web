@@ -3,6 +3,8 @@
 // game calls to test completion. The HUD shows a toast on unlock and a full
 // list panel (press L).
 
+import { GAME } from '../brand';
+
 export interface AdvancementDef {
   id: string;
   label: string;
@@ -14,7 +16,7 @@ export interface AdvancementDef {
 }
 
 export const ADVANCEMENTS: AdvancementDef[] = [
-  { id: 'root', label: 'Voxelcraft', desc: 'The beginning of your adventure', icon: '🌱' },
+  { id: 'root', label: GAME, desc: 'The beginning of your adventure', icon: '🌱' },
   { id: 'punch_wood', label: 'Getting Wood', desc: 'Break a log block', icon: '🪵', requires: ['root'] },
   { id: 'planks', label: 'Time to Mine!', desc: 'Craft a crafting table', icon: '🪓', requires: ['punch_wood'] },
   { id: 'stone_age', label: 'Stone Age', desc: 'Craft a stone pickaxe', icon: '⛏️', requires: ['planks'] },

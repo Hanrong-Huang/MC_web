@@ -42,7 +42,7 @@ const SCAPE = {
   dim: 'overworld', y: 70, biome: 'plains', sky: 1, underground: false, roof: 'open', room: 20, enclosed: 0.2,
   leaves: 0, leafPan: 0, water: 0, waterPan: 0, ocean: false, flow: 0, flowPan: 0, fire: 0, firePan: 0,
   lava: 0, lavaPan: 0, villagers: 0, villagePan: 0, threat: 0, weather: 'clear', intensity: 0, cold: false,
-  creative: false, hpFrac: 1,
+  creative: false, hpFrac: 1, label: 'plains', crystal: 0, bamboo: 0, spring: 0, fall: 0,
 };
 
 const fired = await page.evaluate(async (SCAPE) => {
@@ -54,7 +54,7 @@ const fired = await page.evaluate(async (SCAPE) => {
   const sfx = ['pop', 'hurt', 'hit', 'eat', 'burp', 'click', 'select', 'fail', 'craft', 'level', 'doorOpen', 'doorClose',
     'plateOn', 'plateOff', 'explode', 'bow', 'snap', 'fuse', 'arrowHit', 'whoosh', 'lowdur', 'thunder', 'splash', 'hoof',
     'mount', 'submerge', 'emerge', 'chestOpen', 'chestClose', 'advancement', 'equip', 'lavaPop', 'bubble',
-    'jump', 'death', 'drink', 'ignite', 'bell', 'crackle'];
+    'jump', 'death', 'drink', 'ignite', 'bell', 'crackle', 'paddle'];
   for (const n of sfx) { a.play(n); await wait(15); }
   a.thunder(20); a.thunder(150);
   // every block id as a step (all gaits), a landing, a mining hit and a break
@@ -64,7 +64,10 @@ const fired = await page.evaluate(async (SCAPE) => {
     if (id % 8 === 0) await wait(30);
   }
   const mobs = ['pig', 'sheep', 'cow', 'chicken', 'zombie', 'skeleton', 'spider', 'creeper', 'wolf', 'villager', 'phantom',
-    'horse', 'cat', 'cinderling', 'ashstalker', 'emberghast'];
+    'horse', 'cat', 'cinderling', 'ashstalker', 'emberghast', 'rabbit', 'bat', 'cod', 'salmon', 'tropical_fish', 'squid', 'glow_squid',
+    'dolphin', 'turtle', 'jellyfish', 'fox', 'deer', 'panda', 'red_panda', 'goat', 'polar_bear', 'penguin', 'duck', 'frog', 'hedgehog',
+    'parrot', 'bee', 'capybara', 'camel', 'shroomling', 'drowned', 'husk', 'stray', 'slime', 'cave_spider', 'gloomlure', 'stone_guardian',
+    'no_such_creature'];
   for (const k of mobs) for (const v of ['idle', 'hurt', 'death']) { a.mobSound(k, 0.8, v); await wait(10); }
   // flood: the caps must hold
   for (let i = 0; i < 200; i++) a.dig('stone', 1, 1, 3);
@@ -83,6 +86,9 @@ const fired = await page.evaluate(async (SCAPE) => {
     snow: { biome: 'snow', cold: true, weather: 'rain', intensity: 0.8 },
     blizzard: { biome: 'snow', cold: true, weather: 'thunder', intensity: 1, y: 110 },
     chase: { threat: 0.9 },
+    geode: { underground: true, sky: 0, y: 24, room: 8, enclosed: 1, roof: 'solid', crystal: 0.8 },
+    springs: { label: 'hot_springs', spring: 0.8 },
+    snowfield: { biome: 'snow', label: 'snow', cold: true },
   };
   out.places = {};
   const realListen = a.listen;
@@ -96,8 +102,8 @@ const fired = await page.evaluate(async (SCAPE) => {
   a.listen = realListen;
   // stingers + the combat layer
   a.lastAt.clear();
-  out.stingers = ['village', 'peak', 'cave', 'sunrise', 'nightfall', 'nether', 'discover'].map((k) => { a.lastAt.delete('sting'); return a.playStinger(k, 0); });
-  a.setRain('thunder', 0.9); a.setUnderwater(true); a.weatherLoop('snow', 0.8, true);
+  out.stingers = ['village', 'peak', 'cave', 'sunrise', 'nightfall', 'nether', 'discover', 'eastern', 'crystal', 'frost', 'sea', 'survived', 'death'].map((k) => { a.lastAt.delete('sting'); return a.playStinger(k, 0); });
+  a.setRain('thunder', 0.9); a.setUnderwater(true); a.setSnow(0.8);
   for (const env of ['day', 'night', 'cave', 'nether']) {
     for (let i = 0; i < 8; i++) { a.atmosphereT = 0; a.ambientTick(0.016, env, 'plains'); }
   }
@@ -134,7 +140,7 @@ if (fired.peakAfterFlood.sfx > 36) fail.push('sfx voice cap exceeded');
 if (fired.bedsAfterMenu) fail.push('beds still running on the title screen: ' + fired.bedsAfterMenu);
 const expect = {
   forest: ['leaves'], coast: ['surf'], stream: ['stream'], peak: ['wind'], cave: ['caveAir', 'lava'], hearth: ['fire'],
-  rainOpen: ['rain', 'rainLow'], rainRoof: ['rain', 'rainLow'], snow: ['snow'], blizzard: ['snow', 'wind'],
+  rainOpen: ['rain', 'rainLow'], rainRoof: ['rain', 'rainLow'], snow: ['snow'], blizzard: ['snow', 'wind'], geode: ['crystal', 'caveAir'], springs: ['spring'], snowfield: ['hush'],
 };
 for (const [k, beds] of Object.entries(expect)) {
   const got = fired.places[k].beds.split(',');
@@ -208,7 +214,7 @@ const caseNames = await off.evaluate(async (SCAPE) => {
     caveLava: (a, ctx) => scapeFor(a, ctx, { ...SCAPE, underground: true, sky: 0, y: 30, enclosed: 1, room: 12, lava: 0.7 }),
     combat: (a, ctx) => { a.musicMode = 'game'; a.threat = 0.9; pumpFor(a, ctx, 8); },
   };
-  const palettes = [['day', 'forest'], ['day', 'plains'], ['day', 'desert'], ['day', 'snow'], ['day', 'ocean'], ['day', 'village'],
+  const palettes = [['day', 'cherry_grove'], ['day', 'bamboo_grove'], ['day', 'karst'], ['day', 'autumn_forest'], ['day', 'mushroom_island'], ['day', 'forest'], ['day', 'plains'], ['day', 'desert'], ['day', 'snow'], ['day', 'ocean'], ['day', 'village'],
     ['day', 'jungle'], ['day', 'peak'], ['night', 'swamp'], ['night', 'plains'], ['cave'], ['nether'], ['underwater'], ['creative', 'plains'],
     ['day', 'plains', 'rain']];
   palettes.forEach(([env, biome, rain], pi) => {

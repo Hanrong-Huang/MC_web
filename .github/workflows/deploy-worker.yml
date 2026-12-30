@@ -1,6 +1,6 @@
 name: Deploy multiplayer server
 
-# Publishes worker/index.ts (the shared online world) to Cloudflare Workers.
+# Publishes worker/index.ts (the official server and its worlds) to Cloudflare Workers.
 # Needs two repo secrets (Settings → Secrets and variables → Actions):
 #   CLOUDFLARE_API_TOKEN  — a token from the "Edit Cloudflare Workers" template
 #   CLOUDFLARE_ACCOUNT_ID — shown on the Cloudflare dashboard's Workers page
@@ -10,9 +10,19 @@ on:
   push:
     branches: [main]
     paths:
+      # everything the worker is built from (scripts/check-worker-paths.mjs, run
+      # below, fails when an import is missing here)
       - worker/**
-      - server/core.ts
+      - server/**
+      - src/brand.ts
       - src/net/protocol.ts
+      - src/net/pack.ts
+      - src/net/claims.ts
+      - src/net/commands.ts
+      - src/net/items.ts
+      - src/i18n/msg.ts
+      - src/engine/Blocks.ts
+      - src/engine/mobs/kinds.ts
       - wrangler.toml
       - package-lock.json
       - .github/workflows/deploy-worker.yml
@@ -47,6 +57,13 @@ jobs:
       - name: Type-check the worker
         run: npx tsc --noEmit -p worker
 
+      - name: Check that every file the worker is built from starts this workflow
+        run: node scripts/check-worker-paths.mjs
+
+      # Accounts and worlds are kept (except once, by migration v2 in wrangler.toml,
+      # which removes the single world from before there were many). Everyone online
+      # is disconnected for a moment and comes back by themselves. Deploy this before
+      # the site: an older page is told to reload, a newer page can't use an older server.
       - name: Deploy to Cloudflare
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
         run: npx wrangler deploy

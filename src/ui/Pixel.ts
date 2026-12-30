@@ -1,5 +1,5 @@
 // Procedural pixel-art helpers for the DOM UI: a hand-drawn bitmap font (screen
-// titles, stack counts), the 3D block logo, crisp 9x9 HUD icons and small GUI
+// titles, stack counts), crisp 9x9 HUD icons and small GUI
 // glyphs. Everything is painted at 1 art-pixel = 1 canvas pixel and scaled up in
 // CSS with image-rendering: pixelated, so it stays razor sharp at any size.
 
@@ -34,7 +34,7 @@ export function scaled<T extends HTMLCanvasElement>(c: T, s: number): T {
 // Bitmap font: 7-row cap height, 2-row descenders, proportional widths
 // ---------------------------------------------------------------------------
 
-const GLYPHS: Record<string, string[]> = {
+export const GLYPHS: Record<string, string[]> = {
   A: ['.###.', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
   B: ['####.', '#...#', '#...#', '####.', '#...#', '#...#', '####.'],
   C: ['.###.', '#...#', '#....', '#....', '#....', '#...#', '.###.'],
@@ -109,6 +109,35 @@ const GLYPHS: Record<string, string[]> = {
   '%': ['#...#', '#..#.', '...#.', '..#..', '.#...', '.#..#', '#...#'],
   '(': ['..#', '.#.', '#..', '#..', '#..', '.#.', '..#'],
   ')': ['#..', '.#.', '..#', '..#', '..#', '.#.', '#..'],
+  ';': ['.', '#', '.', '.', '.', '#', '#', '#'],
+  '"': ['#.#', '#.#', '...', '...', '...', '...', '...'],
+  '&': ['.##..', '#..#.', '#.#..', '.#...', '#.#.#', '#..#.', '.##.#'],
+  '=': ['.....', '.....', '#####', '.....', '#####', '.....', '.....'],
+  '<': ['...#', '..#.', '.#..', '#...', '.#..', '..#.', '...#'],
+  '>': ['#...', '.#..', '..#.', '...#', '..#.', '.#..', '#...'],
+  '*': ['.....', '..#..', '#.#.#', '.###.', '#.#.#', '..#..', '.....'],
+  '#': ['.#.#.', '.#.#.', '#####', '.#.#.', '#####', '.#.#.', '.#.#.'],
+  '@': ['.####.', '#....#', '#.##.#', '#.##.#', '#.####', '#.....', '.####.'],
+  '$': ['..#..', '.####', '#....', '.###.', '....#', '####.', '..#..'],
+  '[': ['###', '#..', '#..', '#..', '#..', '#..', '###'],
+  ']': ['###', '..#', '..#', '..#', '..#', '..#', '###'],
+  '_': ['.....', '.....', '.....', '.....', '.....', '.....', '.....', '#####'],
+  '~': ['.....', '.....', '.#..#', '#.#.#', '#..#.', '.....', '.....'],
+  '\u2019': ['#', '#', '.', '.', '.', '.', '.'],
+  '\u2018': ['#', '#', '.', '.', '.', '.', '.'],
+  '\u201c': ['#.#', '#.#', '...', '...', '...', '...', '...'],
+  '\u201d': ['#.#', '#.#', '...', '...', '...', '...', '...'],
+  '\u2013': ['.....', '.....', '.....', '#####', '.....', '.....', '.....'],
+  '\u2014': ['.......', '.......', '.......', '#######', '.......', '.......', '.......'],
+  '\u2026': ['.....', '.....', '.....', '.....', '.....', '.....', '#.#.#'],
+  '\u00d7': ['.....', '#...#', '.#.#.', '..#..', '.#.#.', '#...#', '.....'],
+  '\u2715': ['#...#', '##.##', '.###.', '..#..', '.###.', '##.##', '#...#'],
+  '\u2713': ['......', '.....#', '....##', '#..##.', '####..', '.##...', '......'],
+  '\u2192': ['......', '...#..', '...##.', '######', '...##.', '...#..', '......'],
+  '\u25b2': ['.......', '...#...', '..###..', '.#####.', '#######', '.......', '.......'],
+  '\u25bc': ['.......', '.......', '#######', '.#####.', '..###..', '...#...', '.......'],
+  '\u25b6': ['#....', '##...', '###..', '####.', '###..', '##...', '#....'],
+  '\u25c0': ['....#', '...##', '..###', '.####', '..###', '...##', '....#'],
   ' ': ['...', '...', '...', '...', '...', '...', '...'],
 };
 
@@ -167,61 +196,6 @@ export function countCanvas(n: number): HTMLCanvasElement {
   c.className = 'pix ptext';
   c.getContext('2d')!.drawImage(base, 0, 0);
   return scaled(c, 2);
-}
-
-// ---------------------------------------------------------------------------
-// Title logo: every font pixel becomes a little stone cube with depth
-// ---------------------------------------------------------------------------
-
-/** "VOXELCRAFT" as extruded stone blocks. `tex` is a 16x16 tile to sample. */
-export function drawLogo(text: string, tex: HTMLCanvasElement | null, P = 8): HTMLCanvasElement {
-  const up = text.toUpperCase();
-  const tw = textWidth(up);
-  const depth = Math.round(P * 0.75);
-  const c = document.createElement('canvas');
-  c.width = tw * P + depth + 4; c.height = 7 * P + depth + 4;
-  c.className = 'menu-logo';
-  const ctx = c.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
-  const cells: [number, number][] = [];
-  let x0 = 0;
-  for (const ch of up) {
-    const g = glyph(ch);
-    for (let y = 0; y < 7; y++) for (let x = 0; x < g[y].length; x++) if (g[y][x] === '#') cells.push([x0 + x, y]);
-    x0 += g[0].length + 1;
-  }
-  const px = (x: number): number => 2 + x * P;
-  // extrusion: stacked dark copies stepping down-right, darkest furthest back
-  for (let k = depth; k >= 1; k--) {
-    const t = k / depth;
-    ctx.fillStyle = `rgb(${Math.round(58 - 30 * t)},${Math.round(58 - 30 * t)},${Math.round(64 - 30 * t)})`;
-    for (const [x, y] of cells) ctx.fillRect(px(x) + k, px(y) + k, P, P);
-  }
-  // faces: stone texture (sampled per cube), top-lit gradient + bevel edges
-  const set = new Set(cells.map(([x, y]) => `${x},${y}`));
-  for (const [x, y] of cells) {
-    const X = px(x), Y = px(y);
-    if (tex) {
-      const sx = (x * 5) % Math.max(1, 16 - P), sy = (y * 3) % Math.max(1, 16 - P);
-      ctx.drawImage(tex, sx, sy, Math.min(P, 16), Math.min(P, 16), X, Y, P, P);
-    } else {
-      ctx.fillStyle = '#8a8a8a'; ctx.fillRect(X, Y, P, P);
-    }
-    // gentle vertical light falloff across the whole word
-    ctx.fillStyle = `rgba(255,255,255,${0.2 - y * 0.035})`;
-    if (y < 3) ctx.fillRect(X, Y, P, P);
-    else { ctx.fillStyle = `rgba(0,0,0,${(y - 3) * 0.06})`; ctx.fillRect(X, Y, P, P); }
-    // bevel only on exposed edges so each letter reads as one carved slab
-    ctx.fillStyle = 'rgba(255,255,255,0.45)';
-    if (!set.has(`${x},${y - 1}`)) ctx.fillRect(X, Y, P, 1);
-    if (!set.has(`${x - 1},${y}`)) ctx.fillRect(X, Y, 1, P);
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    if (!set.has(`${x},${y + 1}`)) ctx.fillRect(X, Y + P - 1, P, 1);
-    if (!set.has(`${x + 1},${y}`)) ctx.fillRect(X + P - 1, Y, 1, P);
-  }
-  c.setAttribute('role', 'img');
-  c.setAttribute('aria-label', text);
-  return c;
 }
 
 // ---------------------------------------------------------------------------
@@ -409,43 +383,44 @@ const ARMOR_TINT: Record<string, [string, string]> = {
 /** A front-facing blocky adventurer (16x32 art px) wearing whatever armor is
  *  equipped; `armorNames` holds item names per slot (head, chest, legs, feet). */
 export function drawPlayerFigure(armorNames: (string | null)[], blink = false): HTMLCanvasElement {
+  // the traveller of mobs/modelsFolk.ts: open coat with a pale trim, satchel, boots
   const rows = [
-    '....HHHHHHHH....',
-    '....HHHHHHHH....',
-    '....HSSSSSSH....',
-    '....SSSSSSSS....',
+    '...hHHHHHHHH....',
+    '...HHHHHHHHHH...',
+    '...HHHhHHHHSH...',
+    '....HHSSHSSS....',
     '....SWESSEWS....',
-    '....SSSNNSSS....',
-    '....SSMMMMSS....',
-    '....SSSSSSSS....',
-    'AAAATTTTTTTTAAAA',
-    'AAAATTTTTTTTAAAA',
-    'AAAATTTttTTTAAAA',
-    'AAAATTTTTTTTAAAA',
-    'SSSSTTTTTTTTSSSS',
-    'SSSSTTTTTTTTSSSS',
-    'SSSSTTTTTTTTSSSS',
-    'SSSSTTTTTTTTSSSS',
-    'SSSSTTTTTTTTSSSS',
-    'SSSSTTTTTTTTSSSS',
-    'SSSSTTTTTTTTSSSS',
-    'SSSSTTTTTTTTSSSS',
-    '....PPPPPPPP....',
-    '....PPPPPPPP....',
+    '....SSSnSSSS....',
+    '....SSSMMMSS....',
+    '....CCCCCCCC....',
+    'TTTTBTTCcTTTTTTT',
+    'TTTTTBTCcTTTTTTT',
+    'TTTTTTBCcTTTTTTT',
+    'TTTTTTTBcTTTTTTT',
+    'tTTTTTTCBTTTTTTt',
+    'tTTTTTTCcBTTTTTt',
+    'tTTTTTTCcTBTTTTt',
+    'CCCCLLLYLLLLCCCC',
+    'SSSSTTTCcTLLLLSS',
+    'SSSSTTTCcTLYLLSS',
+    'SSSSTTTCcTLLLLSS',
+    '....CCCCcCCC....',
     '....PPPPpPPP....',
     '....PPPPpPPP....',
     '....PPPPpPPP....',
     '....PPPPpPPP....',
     '....PPPPpPPP....',
     '....PPPPpPPP....',
-    '....GGGGpGGG....',
-    '....GGGGpGGG....',
-    '....GGGGpGGG....',
-    '....GGGGpGGG....',
+    '....GGGG.GGG....',
+    '....BBBB.BBB....',
+    '....BBBB.BBB....',
+    '....BBBB.BBB....',
+    '...BBBBB.BBBB...',
+    '...LLLLL.LLLL...',
   ];
   const pal: Pal = {
-    H: '#3b2413', S: '#c89878', W: '#ffffff', E: blink ? '#b58868' : '#4a3a8a', N: '#a8785a', M: '#8a5a44',
-    T: '#2fa0a4', t: '#258085', A: '#2fa0a4', P: '#3a3a9a', p: '#2c2c7a', G: '#5a5a5a',
+    H: '#6a4426', h: '#825634', S: '#d3a07a', W: '#fbf7ef', E: blink ? '#b88866' : '#4f7a4a', n: '#b58462', M: '#96503f',
+    T: '#b5562f', t: '#9a4726', C: '#ecd9ac', c: '#7d3a20', L: '#4a3322', Y: '#d9b24a', P: '#46546a', p: '#36414f', G: '#8a6a44', B: '#5d4129',
   };
   const c = pixelCanvas(rows, pal, 'pix player-fig');
   const ctx = c.getContext('2d')!;

@@ -1,12 +1,14 @@
-// Application boot: main menu <-> game session orchestration, the render loop
-// with a uniform 20 Hz logic tick, day/night cycle, chunk meshing budget,
-// pointer-lock state machine, and save/load via IndexedDB.
+// One open world: the render loop with a uniform 20 Hz logic tick, day/night
+// cycle, chunk meshing budget, pointer-lock state machine, and what goes into
+// a save. The page's entry, the menu and storage are in app.ts, which loads
+// this file (and with it the 3D engine) behind the title screen.
 
-import './style.css';
+import { GAME, GAME_FILE } from './brand';
 import * as THREE from 'three';
 import { Atlas } from './engine/Textures';
 import { World } from './engine/World';
 import type { DoorState } from './engine/World';
+import { GEN_VERSION } from './engine/WorldGenerator';
 import { Renderer } from './engine/Renderer';
 import { Player, GameMode } from './engine/Player';
 import { Input } from './engine/Input';
@@ -14,21 +16,33 @@ import { EntityManager } from './engine/EntityManager';
 import { AudioEngine } from './engine/Audio';
 import type { AmbientEnv } from './engine/Audio';
 import { TouchControls, isTouchDevice, touchUI, onInputMode, initInputMode, armFullscreen, needsHomeScreen } from './ui/TouchControls';
+import { TouchTutorial, tutorialSeen } from './ui/TouchTutorial';
+import { showProblem } from './ui/Problem';
 import { HUD, ContainerView, recordWorldMeta, readWorldMeta } from './ui/HUD';
 import { StatusHUD } from './ui/StatusHUD';
+import { Hints } from './ui/Hints';
 import type { LoadColumn } from './ui/LoadingScreen';
-import { SaveDB, SaveState, ChestSave, FurnaceSave, exportWorld, importWorld } from './engine/Persistence';
-import type { BlockEntitySave, SlotData } from './engine/Persistence';
+import { SAVE_VERSION } from './engine/Persistence';
+import type { SaveState, ChestSave, FurnaceSave, BlockEntitySave, SlotData } from './engine/Persistence';
 import { FurnaceState, ChestState } from './engine/Inventory';
 import type { BlockEntity } from './engine/Inventory';
 import type { Slot } from './engine/Inventory';
-import { buildChunkGeometry } from './engine/Mesher';
-import type { GeoArrays, MeshDoor, MeshRedstone } from './engine/Mesher';
-import { chunkGeometryFromArrays } from './engine/Renderer';
-import type { MeshJob, MeshChunkSnap } from './engine/mesh-worker';
+import { MeshPipeline } from './engine/MeshPipeline';
+import { meshLanes, deviceHints } from './engine/Device';
+import { FramePacer } from './engine/FramePacer';
+import { CameraRig, noEvents } from './engine/CameraRig';
+import { AutoQuality } from './engine/AutoQuality';
+import { groundOf } from './engine/gfx/SunShadow';
+import { keyLock, leaveFreely } from './engine/KeyLock';
+import { damp, reducedMotion, smooth, smoother } from './engine/ease';
+import { Veil, type VeilLook } from './ui/Veil';
+import { buildRigged, warmMobs } from './engine/mobs/registry';
+import { rollVariant } from './engine/MobModels';
 import { chunkKey, CX, CY, CZ } from './engine/Chunk';
-import { B, I, GRAVITY_BLOCKS, FLOOR_BLOCKS, SELF_STACKING, HANGING_PLANTS, def, hasDef, isSolid, mobLabel, ID_LIMIT } from './engine/Blocks';
-import { SHAPED, META_BLOCKS, FENCE_IDS, GATE_IDS, VINE_BLOCKS, vineDrops, shapeBoxes, connectsTo, enchantLabel } from './engine/Blocks';
+import { isLiquid, allDefs, B, I, GRAVITY_BLOCKS, FLOOR_BLOCKS, SELF_STACKING, HANGING_PLANTS, def, hasDef, isSolid, mobLabel, CAPTURABLE, ID_LIMIT, canHarvest } from './engine/Blocks';
+import { Canopy, isLog, leafDrops, orphanLeaves } from './engine/Canopy';
+import { LEAF_BLOCKS, SHAPED, META_BLOCKS, FENCE_IDS, GATE_IDS, VINE_BLOCKS, vineDrops, shapeBoxes, connectsTo, isWet, plantSupported } from './engine/Blocks';
+import { tickWidePlant, boneMealWide, WIDE_LOOT } from './engine/WideWorld';
 import { DOOR_LOWERS, DOOR_UPPERS, doorItemFor, RAIL_IDS } from './engine/Blocks';
 import { craftRemainders } from './engine/Inventory';
 import { ExperienceOrbs, XpBar } from './engine/Experience';
@@ -41,38 +55,35 @@ import { getControls, setControls } from './engine/ControlsSettings';
 import { AdvancementTracker } from './engine/Advancements';
 import { FireSystem } from './engine/Fire';
 import { waterFX } from './engine/WaterFX';
+import { Director } from './engine/gfx/Director';
+import { effects } from './engine/gfx/Effects';
+import { particles } from './engine/gfx/Particles';
 import { NetherController } from './engine/NetherController';
-import type { Entity } from './engine/EntityManager';
+import type { Entity, MobKind } from './engine/EntityManager';
 import { Redstone } from './engine/Redstone';
-import { Action, actionsFor, bindingFor, keyLabel } from './engine/Keybinds';
-import { NetClient } from './net/NetClient';
+import { Action, actionsFor, bindingFor, keyLabel, keyMsg } from './engine/Keybinds';
+import { findItem, itemByEnglish, itemHint, itemNames } from './engine/ItemText';
+import { placeName } from './engine/Places';
+import { m, msg, t } from './i18n';
+import type { NetClient } from './net/NetClient';
+import type { App } from './app';
+import type { Bench } from './Bench';
+import { NetGame } from './net/NetGame';
+import { runLocal, type LocalHost } from './net/localCommands';
+import { showHelp } from './ui/HelpPanel';
 import { NetSync } from './net/NetSync';
 import { RemotePlayers } from './net/RemotePlayers';
-import type { ServerMsg, Pose, PlayerSave, NetAction, Dim } from './net/protocol';
+import type { ServerMsg, Pose, PlayerSave, NetAction, Dim, NameState } from './net/protocol';
 import { Chat } from './ui/Chat';
 
 const DAY_LENGTH = 1200; // 20 real minutes
-const SAVE_VERSION = 2;
-const AUTOSAVE_SECONDS = 60;
+
+const AUTOSAVE_SECONDS = 25;
 const INTRO_TIME = 1.9; // camera sweep from above into the player's eyes after loading
 
 type GameUIState = 'loading' | 'playing' | 'paused' | 'container' | 'dead' | 'sleeping' | 'chat';
 
-/** An item or block id from a typed name: its registry name ("diamond_sword",
- *  "minecraft:" prefix allowed) or its label ("Diamond Sword"); -1 if none. */
-function itemIdByName(raw: string): number {
-  const want = raw.toLowerCase().replace(/^minecraft:/, '').replace(/[\s-]+/g, '_');
-  let byLabel = -1;
-  for (let i = 1; i < ID_LIMIT; i++) {
-    if (!hasDef(i)) continue;
-    const d = def(i);
-    if (d.name === want) return i;
-    if (byLabel < 0 && d.label.toLowerCase().replace(/[\s-]+/g, '_') === want) byLabel = i;
-  }
-  return byLabel;
-}
-
-class Game {
+export class Game {
   private app: App;
   private slot: string;
   private world: World;
@@ -104,16 +115,22 @@ class Game {
   private dayTime = 0.1; // mid-morning, fully lit
   private tickAcc = 0;
   private elapsed = 0;
-  private lastFrame = 0;
-  private fps = 60;
-  private meshMs = 0;       // EMA of meshing cost per chunk (ms), for the debug overlay
-  private meshPerFrame = 0; // chunks meshed in the last frame
-  private meshWorker: Worker | null = null;
-  private meshWorkerTried = false;
-  private meshJobId = 0;
-  private meshInFlight = new Set<string>(); // chunk keys being meshed off-thread
-  /** chunk key -> Chunk.version the mesh worker holds a copy of */
-  private meshSent = new Map<string, number>();
+  private pacer = new FramePacer();
+  private rig!: CameraRig;
+  private meshes: MeshPipeline;
+  private quality: AutoQuality;
+  /** the world is being swapped behind the veil: the body waits */
+  private jumping = false;
+  private waiters: { cond: () => boolean; until: number; done: () => void }[] = [];
+  /** how far the world is complete (chunks), while it streams in after a jump:
+   *  the haze keeps to it, so the edge of what's there never shows */
+  private reach = 0;
+  private reachT = 0;
+  /** degrees the view widens for a moment (a warp) */
+  private fovKick = 0;
+  private cardWanted = false;
+  /** animal models still to be prepared in quiet moments */
+  private toBake: MobKind[] = [];
   /** minimap biome tints per 8x8-block cell (hashed key) */
   private minimapTints = new Map<number, [number, number, number]>();
   private raf = 0;
@@ -124,15 +141,24 @@ class Game {
   private sleepBed: { cx: number; cz: number; y: number; yaw: number } | null = null;
   private sleepT = 0;
   private sleepSkipped = false;
-  private camBob = 0;
+  private sleepHp = 20;
+  /** haze, light volume, shadows, ambient life, the hand */
+  private gfx: Director;
   private lastSelected = -1;
   private lastHeldId = -1;
   private lastHeldMob: string | undefined = undefined;
   /** block positions whose supports must be re-checked (sand falls, torches pop) */
   private supportQueue = new Set<string>();
   private autosaveT = 0;
+  /** how the last autosave went, null before the first */
+  private autosaveOk: boolean | null = null;
   /** the save in flight (autosave / Save / Save & Quit), if any */
   private saving: Promise<boolean> | null = null;
+  /** why the last save failed */
+  private saveErr: unknown = null;
+  /** another tab owns this world now: never write it again */
+  private saveOff = false;
+  private hiddenAt = -1e9;
   private weather!: Weather;
   private adv = new AdvancementTracker();
   private survivedNight = false;
@@ -144,10 +170,19 @@ class Game {
   private wasUnderwater = false;
   private touch: TouchControls | null = null;
   private touchVisible = false;
+  private tutorial: TouchTutorial | null = null;
+  private infoT = 0;
+  /** the browser took the graphics context away: rendering and thumbnails wait */
+  private glLost = false;
   private unsubInputMode: (() => void) | null = null;
-  private ambientPT = 0;
   /** golden hearts, effect badges, attack meter, spyglass vignette */
   private status: StatusHUD;
+  private hints: Hints;
+  private hintT = 0;
+  /** seconds since this world was opened */
+  private worldT = 0;
+  private veteran = false;
+  private diedNow = false;
   private wasScoping = false;
   /** spreading fires (flint & steel, lightning) */
   private fire!: FireSystem;
@@ -178,33 +213,51 @@ class Game {
   private net: NetClient | null;
   private sync: NetSync | null = null;
   private remotes: RemotePlayers | null = null;
-  private poseT = 0;
-  private lastPoseKey = '';
+  /** reconnecting, land claims, password boxes, questions from other players */
+  private netGame: NetGame | null = null;
+  /** runs once the chat has closed (a command that opens a panel) */
+  private afterChat: (() => void) | null = null;
+  /** single-player /back: where you died or teleported from */
+  private backTo: { x: number; y: number; z: number; dim: Dim } | null = null;
   private swingCount = 0;
   /** multiplayer sleep: the server said everyone is in bed, the night may skip */
   private netNightSkip = false;
-  private sleepersNote = '';
   /** single-player /sethome spot (multiplayer homes live on the server) */
   private home: { x: number; y: number; z: number; dim: Dim } | null = null;
   /** the seed's spawn point, worked out once (for /spawn) */
   private seedSpawn: { x: number; y: number; z: number } | null = null;
 
-  constructor(app: App, slot: string, save: SaveState | null, fresh: { seed: number; mode: GameMode } | null, net: NetClient | null = null) {
+  constructor(app: App, slot: string, save: SaveState | null, fresh: { seed: number; mode: GameMode } | null, net: NetClient | null = null,
+    /** the Speed Test runs in this world, which is never saved */
+    private bench: Bench | null = null) {
     this.app = app;
+    this.saveOff = !!bench;
     this.net = net;
     this.chat = new Chat(app.root);
     app.hud.multiplayer = !!net;
     this.slot = slot;
     this.hud = app.hud;
+    this.hud.frameInfo = () => ({ scale: this.renderer.renderScale(), busy: this.pacer.busy });
     this.audio = app.audio;
     this.atlas = app.atlas;
     this.status = new StatusHUD(app.root);
+    this.hints = new Hints(app.root, this.audio);
+    this.hud.speaking = () => this.showingOff() || !!this.hints.showing;
+    this.veteran = !!save;
     this.mapOverlay = new MapOverlay(app.root, app.atlas);
 
     const seed = save ? save.seed : fresh!.seed;
-    this.world = new World(seed);
+    // a world keeps the terrain generator it was created with; a server says
+    // which one its world has (older servers don't: version 1)
+    this.world = new World(seed, net ? net.welcome.genV ?? 1 : save ? save.genV ?? 1 : GEN_VERSION);
+    this.world.viewDist = this.hud.settings.view;
     this.renderer = new Renderer(app.root, this.atlas);
-    this.renderer.setViewDistance(this.world.viewDist);
+    this.meshes = new MeshPipeline(this.world, this.renderer, this.atlas, meshLanes());
+    if (deviceHints().coarse) this.meshes.uploadCap = 600_000;
+    this.rig = new CameraRig(this.renderer.camera);
+    this.quality = app.quality;
+    this.watchGraphics();
+    this.renderer.shadows.ground = (cx, cz) => { const c = this.world.getChunk(cx, cz); return c?.ready ? groundOf(c) : 0; };
     this.renderer.blockAt = (x, y, z) => this.world.getBlock(x, y, z); // outline shape
     this.input = new Input(this.renderer.canvas);
     if (net) {
@@ -220,28 +273,29 @@ class Game {
     }
     this.entities = new EntityManager(this.renderer.scene, this.world, this.atlas, this.audio);
     // multiplayer: mobs, animals, drops, arrows, TNT and carts are shared by ownership
-    if (net) this.entities.net = { myId: net.id, myName: net.name, send: (m) => net.send(m) };
-    this.entities.canDestroyBlock = (x, y, z) =>
-      !this.sync?.isContainerProtected(this.world.dimension, `${x},${y},${z}`);
+    if (net) this.entities.net = { myId: net.id, myName: net.name, send: (m, lazy) => { net.send(m, lazy); }, modern: true, online: () => net.open };
+    this.entities.canDestroyBlock = (x, y, z, cause) =>
+      !this.sync?.isContainerProtected(this.world.dimension, `${x},${y},${z}`) && !this.landStopsBlast(x, z, cause);
     this.entities.setPlayer(this.player);
     waterFX.attach(this.renderer.scene, this.world, this.audio);
     this.entities.onKill = (kind) => {
-      if (['zombie', 'skeleton', 'spider', 'creeper'].includes(kind)) this.adv.unlock('kill_mob');
+      if (CAPTURABLE.has(kind)) this.adv.unlock('kill_mob'); // every monster
       this.lastKilledKind = kind;
     };
     this.xpOrbs = new ExperienceOrbs(this.renderer.scene, this.world);
     this.throwables = new Throwables(this.renderer.scene, this.world, this.atlas, this.entities);
+    this.throwables.audio = this.audio;
     this.throwables.onWarp = (x, y, z) => this.warpPlayer(x, y, z);
     this.throwables.onIgnite = (x, y, z) => { this.fire.ignite(x, y, z); };
     this.entities.onIgnite = (x, y, z) => { this.fire.ignite(x, y, z); }; // blaze fireballs
     this.nether = new NetherController({
       world: this.world, player: this.player, renderer: this.renderer, audio: this.audio, entities: this.entities,
-      toast: (m) => this.hud.toast(m), unlock: (id) => this.adv.unlock(id), clearBedSpawn: () => { this.spawnPoint = null; },
+      toast: (text) => this.hud.toast(text), unlock: (id) => this.adv.unlock(id), clearBedSpawn: () => { this.spawnPoint = null; },
     }, app.root);
     // outline hugs slabs, stairs, fences and other shaped blocks
     this.renderer.outlineShape = (x, y, z) => this.outlineBoxFor(x, y, z);
     // thrown catchers resolve inside the entity update, away from the input path
-    this.entities.onToast = (msg) => this.hud.toast(msg);
+    this.entities.onToast = (text) => this.hud.toast(text);
     this.entities.onCapture = () => this.adv.unlock('catch');
     // combat feedback: hit marker + a damage number projected at the mob's screen position
     this.entities.onPlayerHit = (pos, dmg, crit, killed) => {
@@ -301,25 +355,30 @@ class Game {
     });
     this.fire = new FireSystem(this.world, {
       canAdvance: (x, z) => this.isSimulationAuthority(x, z),
+      canSpread: (x, z) => !this.netGame?.anyClaim(x, z),
       rainingAt: (x, y, z) => this.isRainingOn(x, y, z),
       igniteTnt: (x, y, z) => this.entities.spawnTnt(x, y, z),
       burnBlock: (x, y, z, id) => this.burnBlockFromFire(x, y, z, id),
     });
     this.adv.onChange = () => {
       let t: { id: string; label: string; icon: string } | null;
-      while ((t = this.adv.popToast())) { this.hud.showAdvancementToast(t.icon, t.label); this.audio.play('advancement'); }
+      while ((t = this.adv.popToast())) { if (!this.bench) this.hud.showAdvancementToast(t.icon, t.label); this.audio.play('advancement'); }
     };
 
     this.world.onChunkRemoved = (key) => {
       this.renderer.removeChunk(key);
-      // the mesh worker's copy of the chunk goes too
-      if (this.meshSent.delete(key)) this.meshWorker?.postMessage({ type: 'drop', key });
+      this.meshes.forget(key);
     };
     // flowing water pops plants/torches/dust off as items; lava burns them
     this.world.onFluidWash = (x, y, z, id, fluid) => {
       this.world.torchFacings.delete(`${x},${y},${z}`);
       if (fluid === B.LAVA) { this.fluidFizz(x, y, z); return; }
       if (id === B.FIRE) { this.fluidFizz(x, y, z); return; }
+      // what a spring washes off its cave as the land comes in is just gone:
+      // only water someone let loose leaves things lying about
+      if (!this.world.touched(x, z, 7)) return;
+      const p = this.player.pos;
+      if (Math.abs(x - p.x) > 40 || Math.abs(z - p.z) > 40 || Math.abs(y - p.y) > 24) return;
       const d = def(id);
       if (d.drop === null) return;
       const drop = d.drop ?? { id, min: 1, max: 1 };
@@ -348,6 +407,10 @@ class Game {
         this.supportQueue.add(`${x},${y},${z - 1}`);
         this.supportQueue.add(`${x},${y - 1},${z}`); // hanging lanterns
       }
+      // a crown without a trunk withers (the shared world keeps its trees as they are)
+      if (!this.net && newId !== _oldId && isLog(_oldId) && !isLog(newId)) this.canopy.add(orphanLeaves((a, b, c) => this.world.getBlock(a, b, c), x, y, z));
+      // half a door or half a bed never stays behind (explosions, fire, pistons)
+      if (_oldId !== newId) this.removeOtherHalf(x, y, z, _oldId, newId);
       // a shaped block's facing/state entry goes with it (explosions, pistons, fire ...)
       if (_oldId !== newId && META_BLOCKS.has(_oldId)) this.world.bedFacings.delete(`${x},${y},${z}`);
       if (GATE_IDS.has(_oldId) && _oldId !== newId) this.world.doorStates.delete(`${x},${y},${z}`);
@@ -367,6 +430,10 @@ class Game {
 
       this.redstone.blockChanged(x, y, z, _oldId, newId);
     };
+    this.gfx = new Director({
+      renderer: this.renderer, world: this.world, entities: this.entities, weather: this.weather, player: this.player,
+      atlas: this.atlas, settings: () => this.hud.settings,
+    });
 
     this.player.init({
       world: this.world,
@@ -386,10 +453,11 @@ class Game {
         this.adv.unlock('creeper');
       },
       useDoor: (_x, _y, _z) => this.adv.unlock('door'),
+      landLocked: (x, z) => this.netGame?.refused(x, z) ?? false,
       containerLocked: (x, y, z) =>
         this.sync?.isContainerProtected(this.world.dimension, `${x},${y},${z}`) ?? false,
       onBreak: (id) => {
-        if (id === B.LOG || id === B.BIRCH_LOG || id === B.SPRUCE_LOG) this.adv.unlock('punch_wood');
+        if (isLog(id) || id === B.CRIMSON_STEM || id === B.WARPED_STEM) this.adv.unlock('punch_wood');
         if (id === B.DIAMOND_ORE) this.adv.unlock('diamonds');
       },
       onPlantSeed: () => this.adv.unlock('farm'),
@@ -402,8 +470,8 @@ class Game {
       onTameWolf: () => this.adv.unlock('wolf'),
       onTrade: () => this.adv.unlock('trade'),
       onDeath: () => this.onDeath(),
-      onTeleport: () => this.teleportPlayerDimension(),
-      toast: (msg) => this.hud.toast(msg),
+      onTeleport: () => this.portalJump(),
+      toast: (text) => this.hud.toast(text),
       onAdvance: (id) => this.adv.unlock(id),
       ignite: (x, y, z) => this.fire.ignite(x, y, z),
       onXp: (x, y, z, n) => this.xpOrbs.spawn(x, y, z, n),
@@ -421,6 +489,7 @@ class Game {
     if (save) {
       this.player.mode = save.gameMode;
       this.player.load(save.player);
+      if (![save.player.x, save.player.y, save.player.z].every(Number.isFinite)) this.player.pos = this.world.generator.findSpawn(); // lost in a damaged save
       this.player.inventory.load(save.inventory);
       this.dayTime = save.environment?.dayTime ?? 0.1;
       this.spawnPoint = save.spawn ?? null;
@@ -487,7 +556,9 @@ class Game {
       for (const [k, v] of Object.entries(save.redstoneStatesNether ?? {})) ne.redstoneStates.set(k, v as any);
       for (const [k, v] of Object.entries(save.pistonFacingsNether ?? {})) ne.pistonFacings.set(k, v as number);
 
-      if (save.dimension === 'nether') {
+      // left the game from the death screen: wake up as if "Respawn" had been pressed
+      const fell = this.player.hp <= 0;
+      if (save.dimension === 'nether' && !fell) {
         this.world.dimension = 'nether';
         this.world.generator.dimension = 'nether';
         this.world.savedChunks = ne.savedChunks;
@@ -502,11 +573,13 @@ class Game {
         this.world.pistonFacings = ne.pistonFacings;
         this.world.redstoneBlocks = ne.redstoneBlocks;
       }
+      if (fell) this.player.respawn({ ...(this.spawnPoint ?? this.world.generator.findSpawn()) });
       // restore known village dwelling spots so villagers repopulate on revisit
       if (save.villageSpawns) this.world.generator.villageSpawns = save.villageSpawns.map((s) => ({ ...s }));
       // captured pets come back with the player (wild mobs respawn naturally)
       if (save.pets?.length) this.entities.loadPets(save.pets);
       if (save.carts?.length) this.entities.loadCarts(save.carts);
+      if (save.boats?.length) this.entities.loadBoats(save.boats);
       // Shared multiplayer drops are restored by the server, never by a
       // player's save. Local worlds own and restore their ground items here.
       if (!net && save.drops?.length) this.entities.loadDrops(save.drops);
@@ -516,7 +589,8 @@ class Game {
       }
     } else {
       this.player.mode = fresh!.mode;
-      const spawn = this.world.generator.findSpawn();
+      this.isNew = true;
+      const spawn = bench ? { x: bench.centre.x, y: 70, z: bench.centre.z } : this.world.generator.findSpawn();
       this.player.pos = spawn;
       if (this.player.mode === 'creative') {
         const starter = [B.GRASS, B.DIRT, B.STONE, B.COBBLE, B.PLANKS, B.LOG, B.GLASS, B.TORCH, B.TNT];
@@ -591,7 +665,7 @@ class Game {
       void this.saveGame();
     }
 
-    void this.pregenerate();
+    void this.pregenerate().catch((err) => { if (!this.disposed) this.app.worldFailed(this, err); });
   }
 
   // --- multiplayer ---------------------------------------------------------------
@@ -609,23 +683,78 @@ class Game {
     this.weather.netControlled = true;
     this.weather.setKind(w.weather ?? 'clear');
     for (const p of w.players) this.remotes!.add(p.id, p.name, p.pose);
-    this.chat.add(null, `Connected to "${w.world}" as ${w.name} — ${w.players.length + 1} online. Press ${keyLabel(bindingFor('chat'))} to chat.`);
-    net.onClose = (reason) => {
-      if (this.disposed) return;
-      this.hud.toast(`Disconnected: ${reason}`);
-      this.dispose();
-      void this.app.showMenu();
+    this.netGame = new NetGame(net, this.sync!, this.remotes!, {
+      root: this.app.root, audio: this.audio, entities: this.entities,
+      say: (text) => this.chat.add(null, text),
+      whisper: (from, text) => { this.chat.add(from, text); this.audio.ui('hover'); },
+      toast: (text) => this.hud.toast(text),
+      here: () => ({ x: this.player.pos.x, z: this.player.pos.z, dim: this.world.dimension }),
+      closeContainers: () => {
+        this.openingContainer = null;
+        if (this.state === 'container' && this.containerDim) this.closeContainer();
+      },
+      panel: (open) => this.panelOver(open),
+      sleeping: () => this.state === 'sleeping',
+      save: () => this.buildPlayerSave(),
+      restore: (s) => {
+        this.player.inventory.load(s.inventory as Parameters<typeof this.player.inventory.load>[0]);
+        this.player.inventory.onChange();
+        this.hud.toast('Your things were put back as the server has them');
+      },
+      setClock: (c) => { this.dayTime = c.dayTime; this.weather.setKind(c.weather ?? 'clear'); },
+      toWorlds: () => void this.saveAndQuit(),
+      leave: (reason) => { if (!this.disposed) { this.dispose(); void this.app.showMenu(reason); } },
+      restart: () => { if (!this.disposed) { this.net = null; this.dispose(); void this.app.enterServer(net); } },
+      allItems: itemNames,
+      help: (which) => this.openHelp(which),
+    });
+    // fluids poured outside stop at the border of someone's land
+    this.world.fluidWall = (x, z, nx, nz) => {
+      const to = this.netGame?.anyClaim(nx, nz);
+      return !!to && to.o !== this.netGame?.anyClaim(x, z)?.o;
     };
+    net.follow(() => (this.state === 'loading' ? null : this.makePose()));
+    this.chat.add(null, m('Connected to "{world}" as {name} — {n} online. Press {key} to chat.', { world: w.world, name: w.name, n: w.players.length + 1, key: keyMsg(bindingFor('chat')) }));
     net.listen((m) => this.onNet(m));
+    this.netGame.greet();
+  }
+
+  /** Explosions in claimed land only do what someone who may build there set off. */
+  private landStopsBlast(x: number, z: number, cause: string): boolean {
+    const g = this.netGame;
+    if (!g?.anyClaim(x, z)) return false;
+    return !/TNT/.test(cause) || !!g.landOwner(x, z);
+  }
+
+  /** A panel (help, password) opens over the game or closes again. */
+  private panelOver(open: boolean): void {
+    if (open) {
+      if (this.state === 'container') this.closeContainer();
+      if (this.state === 'playing') { this.state = 'chat'; this.input.exitLock(); }
+    } else if (this.state === 'chat' && !this.chat.isOpen) {
+      this.state = 'playing';
+      this.input.clearClicks();
+      this.input.requestLock();
+    }
+  }
+
+  private openHelp(which?: string): void {
+    this.panelOver(true);
+    if (this.state !== 'chat') return;
+    showHelp({
+      root: this.app.root, audio: this.audio, find: which,
+      scope: { single: !this.net, admin: this.netGame?.admin ?? true, boss: this.netGame?.boss },
+      onPick: (text) => { this.panelOver(false); this.openChat(true, `${text} `); },
+      onClose: () => this.panelOver(false),
+    });
   }
 
   private onNet(m: ServerMsg): void {
-    if (this.disposed) return;
+    if (this.disposed || this.netGame?.handle(m)) return;
     switch (m.t) {
       case 'join': this.remotes?.add(m.id, m.name); break;
       case 'leave': this.remotes?.remove(m.id); break;
-      case 'pose': this.remotes?.pose(m.id, m.p); break;
-      case 'cells': this.sync?.applyRemote(m.cells); break;
+      case 'cells': this.sync?.applyRemote(m.cells, m.from); break;
       case 'container': this.sync?.handleContainer(m); break;
       case 'containerLock': this.sync?.handleContainerLock(m); break;
       case 'chat':
@@ -644,13 +773,11 @@ class Game {
         }
         break;
       case 'sleepers':
-        this.sleepersNote = `${m.n}/${m.total} players sleeping`;
-        if (this.state === 'sleeping' && m.n < m.total) this.hud.toast(this.sleepersNote);
+        this.sleepers(m.n, m.total);
         break;
       case 'weather': this.weather.setKind(m.kind); break;
       case 'cmd': this.runAction(m.a); break;
       case 'error': this.hud.toast(m.msg); this.chat.add(null, m.msg); break;
-      case 'ents': this.entities.netApply(m.list); break;
       case 'egone': this.entities.netGone(m.ids, m.why); break;
       case 'owner': this.entities.netOwner(m.id, m.owner, m.s); break;
       case 'picked': this.entities.netPicked(m.s); break;
@@ -663,24 +790,20 @@ class Game {
     }
   }
 
-  /** ~12 Hz pose updates (and at least once a second while idle). */
-  private sendPose(dt: number): void {
-    if (!this.net) return;
-    this.poseT += dt;
-    if (this.poseT < 1 / 12) return;
+  private sleepers(n: number, total: number): void {
+    if (this.state === 'sleeping' && n < total) this.hud.toast(m('{n}/{total} players sleeping', { n, total }));
+  }
+
+  /** Where we are and what we look like doing it (NetClient decides when it goes out). */
+  private makePose(): Pose {
     const p = this.player;
-    const pose: Pose = {
+    return {
       x: Math.round(p.pos.x * 100) / 100, y: Math.round(p.pos.y * 100) / 100, z: Math.round(p.pos.z * 100) / 100,
       yaw: Math.round(p.yaw * 1000) / 1000, pitch: Math.round(p.pitch * 1000) / 1000,
       dim: this.world.dimension, view: this.world.viewDist,
       sneak: p.sneaking, held: p.heldId(), swing: this.swingCount,
       dead: p.dead, riding: p.isRiding(), sleeping: this.state === 'sleeping', mode: p.mode,
     };
-    const key = JSON.stringify(pose);
-    if (key === this.lastPoseKey && this.poseT < 1) return;
-    this.poseT = 0;
-    this.lastPoseKey = key;
-    this.net.send({ t: 'pose', p: pose });
   }
 
   /** The per-player part of the save, kept by the server under your name. */
@@ -700,23 +823,26 @@ class Game {
 
   /** `fromTap`: opened by the touch button, so focus at once (phones only
    *  raise the keyboard inside the tap). */
-  private openChat(fromTap = false): void {
+  private openChat(fromTap = false, prefill = ''): void {
     if (this.state !== 'playing') return;
     this.state = 'chat';
     this.input.exitLock();
+    this.chat.suggestData = () => this.netGame?.suggestData()
+      ?? { scope: { single: true, admin: true }, players: [], warps: [], items: itemNames };
     this.chat.open((text) => {
       if (this.net) {
-        // commands act on where you are: make sure the server has it first
-        if (text.startsWith('/')) { this.lastPoseKey = ''; this.poseT = 1; this.sendPose(0); }
-        this.net.send({ t: 'chat', text });
-      } else if (text.startsWith('/')) this.localCommand(text);
-      else this.chat.add('You', text);
+        if (text.startsWith('/') && this.netGame?.command(text, (f) => { this.afterChat = f; })) return;
+        if (!this.net.send({ t: 'chat', text })) this.chat.add(null, 'Not connected right now: that was not sent.');
+      } else if (text.startsWith('/')) runLocal(text, this.localHost());
+      else this.chat.add(t('You'), text);
     }, () => {
       if (this.state !== 'chat') return;
       this.state = 'playing';
       this.input.clearClicks();
-      this.input.requestLock();
-    }, '', fromTap);
+      const next = this.afterChat;
+      this.afterChat = null;
+      if (next) next(); else this.input.requestLock();
+    }, prefill, fromTap);
   }
 
   // --- commands --------------------------------------------------------------------
@@ -726,10 +852,10 @@ class Game {
   private runAction(a: NetAction): void {
     const p = this.player;
     switch (a.do) {
-      case 'teleport': this.teleportTo(a.x, a.y, a.z, a.dim); break;
+      case 'teleport': this.travelTo(a.x, a.y, a.z, a.dim); break;
       case 'spawn': {
         const s = a.at ?? this.worldSpawn();
-        this.teleportTo(s.x, a.at ? s.y : undefined, s.z, 'overworld');
+        this.travelTo(s.x, a.at ? s.y : undefined, s.z, 'overworld');
         break;
       }
       case 'gamemode':
@@ -737,20 +863,23 @@ class Game {
         if (a.mode === 'survival') p.flying = false;
         this.onInventoryChange();
         break;
-      case 'give': {
-        const id = itemIdByName(a.item);
-        if (id < 0) { this.chat.add(null, `There is no item called "${a.item}".`); break; }
-        const left = p.inventory.add(id, a.count);
-        if (left > 0) this.entities.spawnDrop(p.pos.x, p.pos.y + 1, p.pos.z, id, left);
-        p.inventory.onChange();
-        this.chat.add(null, `${a.by} gave you ${a.count} × ${def(id).label}.`);
-        this.audio.play('pop');
-        break;
-      }
+      case 'give': void this.give(a.item, a.count, a.by); break;
       case 'heal':
         p.hp = 20; p.hunger = 20; p.saturation = 5; p.fireT = 0; p.air = 20;
         break;
     }
+  }
+
+  private async give(item: string, count: number, by: string): Promise<void> {
+    const id = await findItem(item);
+    if (this.disposed) return;
+    if (id < 0) { this.chat.add(null, m('There is no item called "{item}".', { item })); return; }
+    const p = this.player, left = p.inventory.add(id, count);
+    if (left > 0) this.entities.spawnDrop(p.pos.x, p.pos.y + 1, p.pos.z, id, left);
+    p.inventory.onChange();
+    const what = { n: count, item: m(def(id).label) };
+    this.chat.add(null, by ? m('{name} gave you {n} × {item}.', { name: by, ...what }) : m('You got {n} × {item}.', what));
+    this.audio.play('pop');
   }
 
   /** The seed's spawn (cached: it samples terrain). */
@@ -762,6 +891,110 @@ class Game {
       this.world.generator.dimension = was;
     }
     return this.seedSpawn;
+  }
+
+  // --- jumps: the world is swapped behind a veil and shown once it stands -------
+
+  /** Resolves when `cond` holds (looked at once a frame) or time is up. */
+  private until(cond: () => boolean, ms: number): Promise<void> {
+    if (cond()) return Promise.resolve();
+    return new Promise((done) => { this.waiters.push({ cond, until: performance.now() + ms, done }); });
+  }
+
+  /** Are the chunks within `r` of the player on screen? */
+  private around(r: number): boolean {
+    const cx = Math.floor(this.player.pos.x / CX), cz = Math.floor(this.player.pos.z / CZ);
+    for (let dz = -r; dz <= r; dz++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (dx * dx + dz * dz <= r * r + 1 && !this.world.getChunk(cx + dx, cz + dz)?.meshed) return false;
+      }
+    }
+    return true;
+  }
+
+  /** Close the veil, wait for the far side to be made, go there (`act`), and
+   *  open it when the surroundings are built. */
+  private async jump(to: { dim: Dim; x: number; z: number }, act: () => void,
+    look: VeilLook = 'black', out = 0.22, back = 0.45): Promise<void> {
+    if (this.jumping || this.disposed) return;
+    this.jumping = true;
+    this.player.untouchable = true;
+    const veil = this.app.veil;
+    this.world.prepare(to.dim, to.x, to.z, 3);
+    await veil.cover(out, look);
+    await this.until(() => this.world.isPrepared(to.dim, to.x, to.z, 1), 4000);
+    if (this.disposed) return;
+    try {
+      act();
+    } finally {
+      this.arrive();
+      await this.until(() => this.around(Math.min(3, this.world.viewDist - 2)), 3500);
+      this.world.dropSpares();
+      this.jumping = false;
+      this.player.untouchable = false;
+      const next = this.nextTrip;
+      this.nextTrip = null;
+      next?.();
+      if (!this.jumping) void veil.lift(back);
+    }
+  }
+  private isNew = false;
+  /** a teleport asked for while another one was under way */
+  private nextTrip: (() => void) | null = null;
+
+  /** A new place: nothing of the old view carries over, and the haze starts
+   *  close and draws back as the land comes in. */
+  private arrive(): void {
+    this.rig.cut();
+    this.player.view = noEvents();
+    this.reach = this.reachT = 0;
+    this.input.clearClicks();
+    // (nobody sees a slow frame now)
+    if (this.bakedFor !== this.world.dimension) this.bakeAhead(4);
+  }
+
+  /** Keep the haze inside what is built while the view fills up. */
+  private updateReach(dt: number): void {
+    const view = this.world.viewDist;
+    if (this.reach === view) return;
+    if (this.reach > view) { this.reach = view; this.renderer.setViewDistance(view); return; }
+    if ((this.reachT -= dt) <= 0) {
+      this.reachT = 0.1;
+      const cx = Math.floor(this.player.pos.x / CX), cz = Math.floor(this.player.pos.z / CZ);
+      let gap = Infinity; // distance to the nearest chunk still missing
+      for (let dz = -view; dz <= view; dz++) {
+        for (let dx = -view; dx <= view; dx++) {
+          const d = Math.hypot(dx, dz);
+          if (d < gap && d <= view - 1.5 && !this.world.getChunk(cx + dx, cz + dz)?.meshed) gap = d;
+        }
+      }
+      this.built = gap === Infinity ? view : Math.max(2.5, gap);
+    }
+    if (this.reach === 0) this.reach = Math.min(view, this.built);
+    // (only ever outwards: streaming while you walk doesn't move it)
+    if (this.built > this.reach) this.reach = Math.min(view, damp(this.reach, this.built + 0.3, 2.2, dt));
+    this.renderer.setViewDistance(this.reach);
+  }
+  private built = 2.5;
+
+  /** Go somewhere by command: a blink when it is close by and built already,
+   *  a short fade otherwise. */
+  private travelTo(x: number, y: number | undefined, z: number, dim: Dim): void {
+    if (this.player.dead) return;
+    // still on the way somewhere: this one is next (a server has already moved us)
+    if (this.jumping) { this.nextTrip = () => this.travelTo(x, y, z, dim); return; }
+    const near = dim === this.world.dimension && Math.hypot(x - this.player.pos.x, z - this.player.pos.z) < 40;
+    if (near) { this.fovKick = 14; this.teleportTo(x, y, z, dim); this.rig.cut(); return; }
+    void this.jump({ dim, x, z }, () => this.teleportTo(x, y, z, dim));
+  }
+
+  /** Through the portal: the swirl closes over the view while the other side is
+   *  put together, and opens on it. */
+  private portalJump(): void {
+    if (this.state === 'container') this.dismissContainer(true);
+    const to = this.nether.destination();
+    this.nether.crossing = true;
+    void this.jump(to, () => this.nether.travel(), 'portal', 0.3, 0.7).finally(() => { this.nether.crossing = false; });
   }
 
   /** Move the player (switching dimension if needed). Without a y, land on
@@ -783,7 +1016,22 @@ class Game {
     p.pos = { x, y: ty + 0.01, z };
     p.vel = { x: 0, y: 0, z: 0 };
     p.clearFall();
+    this.rig.cut();
     this.audio.play('whoosh');
+  }
+
+  /** `y`, if there is room and a floor soon below it, else the surface. */
+  private footing(x: number, y: number, z: number): number {
+    const w = this.world, bx = Math.floor(x), bz = Math.floor(z);
+    let by = Math.floor(y);
+    if (!isSolid(w.getBlock(bx, by, bz)) && !isSolid(w.getBlock(bx, by + 1, bz))) {
+      for (let i = 0; i < 4; i++, by--) {
+        const below = w.getBlock(bx, by - 1, bz);
+        if (isLiquid(below)) break;
+        if (isSolid(below)) return by;
+      }
+    }
+    return this.surfaceY(bx, bz);
   }
 
   /** Where to stand at (x,z): the top surface in the Overworld; in the Nether
@@ -798,97 +1046,45 @@ class Game {
       }
       return 64;
     }
-    for (let y = CY - 2; y > 1; y--) if (isSolid(w.getBlock(x, y, z))) return y + 1;
+    // (over water: at its surface, not on the sea bed)
+    for (let y = CY - 2; y > 1; y--) { const id = w.getBlock(x, y, z); if (isSolid(id) || isLiquid(id)) return y + 1; }
     return 80;
   }
 
-  /** Single-player commands: everything is yours, so the admin set is open. */
-  private localCommand(text: string): void {
-    const [head = '', ...args] = text.slice(1).trim().split(/\s+/);
-    const say = (t: string): void => this.chat.add(null, t);
-    const p = this.player;
-    const rel = (raw: string, base: number): number => raw.startsWith('~') ? base + (Number(raw.slice(1)) || 0) : Number(raw);
-    switch (head.toLowerCase()) {
-      case 'help':
-        for (const line of [
-          'Commands (single player):',
-          '/tp <x> <y> <z> — teleport (~ = relative)',
-          '/sethome — make this spot your home',
-          '/home — go home',
-          '/spawn — go to the world spawn',
-          '/time set day|noon|night|midnight|<0-1>',
-          '/weather clear|rain|thunder',
-          '/gamemode survival|creative',
-          '/give <item> [count] — e.g. /give diamond 5',
-          '/heal — refill health and hunger',
-          '/seed — show the world seed',
-          'In multiplayer there are more: /tp <player>, /msg, /list …',
-        ]) say(line);
-        break;
-      case 'tp': case 'teleport': {
-        if (args.length !== 3) { say('Usage: /tp <x> <y> <z> (players to teleport to only exist in multiplayer)'); break; }
-        const x = rel(args[0], p.pos.x), y = rel(args[1], p.pos.y), z = rel(args[2], p.pos.z);
-        if (![x, y, z].every(Number.isFinite)) { say('Coordinates must be numbers (or ~ for relative).'); break; }
-        this.teleportTo(x, y, z, this.world.dimension);
-        say(`Teleported to ${Math.floor(x)}, ${Math.floor(y)}, ${Math.floor(z)}.`);
-        break;
-      }
-      case 'sethome':
-        this.home = { x: p.pos.x, y: p.pos.y, z: p.pos.z, dim: this.world.dimension };
-        say('Home set. Use /home to come back.');
-        break;
-      case 'home':
-        if (!this.home) { say('You have no home yet — type /sethome where you want it. Going to spawn.'); this.runAction({ do: 'spawn' }); break; }
-        this.teleportTo(this.home.x, this.home.y, this.home.z, this.home.dim);
-        say('Welcome home.');
-        break;
-      case 'spawn': this.runAction({ do: 'spawn' }); say('Teleported to spawn.'); break;
-      case 'time': {
-        const named: Record<string, number> = { day: 0.05, noon: 0.25, sunset: 0.48, night: 0.6, midnight: 0.75 };
-        const v = args[0] === 'set' && args[1] !== undefined ? named[args[1]] ?? Number(args[1]) : NaN;
-        if (!Number.isFinite(v) || v < 0 || v > 1) { say('Usage: /time set day|noon|night|midnight|<0-1>'); break; }
-        this.dayTime = v % 1;
-        say(`Time set to ${args[1]}.`);
-        break;
-      }
-      case 'weather':
-        if (args[0] !== 'clear' && args[0] !== 'rain' && args[0] !== 'thunder') { say('Usage: /weather clear|rain|thunder'); break; }
-        this.weather.setKind(args[0]);
-        say(`Weather set to ${args[0]}.`);
-        break;
-      case 'gamemode': case 'gm': {
-        const m = args[0] === 'survival' || args[0] === 's' ? 'survival' : args[0] === 'creative' || args[0] === 'c' ? 'creative' : null;
-        if (!m) { say('Usage: /gamemode survival|creative'); break; }
-        this.runAction({ do: 'gamemode', mode: m });
-        say(`Game mode: ${m}.`);
-        break;
-      }
-      case 'give': {
-        const n = args[1] !== undefined ? Math.floor(Number(args[1])) : 1;
-        if (!args[0] || !Number.isFinite(n) || n < 1) { say('Usage: /give <item> [count]'); break; }
-        this.runAction({ do: 'give', item: args[0].toLowerCase(), count: Math.min(n, 64 * 36), by: 'You' });
-        break;
-      }
-      case 'heal': this.runAction({ do: 'heal' }); say('You feel refreshed.'); break;
-      case 'seed': say(`Seed: ${this.world.seed}`); break;
-      default: say(`Unknown command /${head}. Type /help for the list.`);
-    }
+  /** What single-player commands can touch (see net/localCommands.ts). */
+  private localHost(): LocalHost {
+    const g = this, p = this.player;
+    return {
+      say: (text) => this.chat.add(null, text),
+      here: () => ({ x: p.pos.x, y: p.pos.y, z: p.pos.z, dim: this.world.dimension }),
+      teleport: (to) => this.travelTo(to.x, to.y, to.z, to.dim),
+      toSpawn: () => this.runAction({ do: 'spawn' }),
+      get home() { return g.home; }, set home(v) { g.home = v; },
+      get back() { return g.backTo; }, set back(v) { g.backTo = v; },
+      setTime: (v) => { this.dayTime = v; },
+      setWeather: (k) => this.weather.setKind(k),
+      setMode: (mode) => this.runAction({ do: 'gamemode', mode }),
+      give: (item, count) => this.runAction({ do: 'give', item, count, by: '' }),
+      heal: () => this.runAction({ do: 'heal' }),
+      seed: () => this.world.seed,
+      help: (which) => { this.afterChat = () => this.openHelp(which); },
+    };
   }
 
   private playerListRows(): { title: string; rows: { name: string; you?: boolean; note?: string }[] } {
-    const me = { name: this.net ? this.net.name : 'You', you: true, note: this.world.dimension === 'nether' ? 'Nether' : '' };
-    if (!this.net || !this.remotes) return { title: 'Single player', rows: [me] };
+    const me = { name: this.net ? this.net.name : t('You'), you: true, note: this.world.dimension === 'nether' ? t('Nether') : '' };
+    if (!this.net || !this.remotes) return { title: t('Single player'), rows: [me] };
     const rows = [me, ...this.remotes.list().map((r) => ({
       name: r.name,
-      note: r.pose ? (r.pose.dim === 'nether' ? 'Nether' : `${Math.round(Math.hypot(r.pose.x - this.player.pos.x, r.pose.z - this.player.pos.z))} m`) : '',
+      note: r.pose ? (r.pose.dim === 'nether' ? t('Nether') : t('{n} m', { n: Math.round(Math.hypot(r.pose.x - this.player.pos.x, r.pose.z - this.player.pos.z)) })) : '',
     }))];
-    return { title: `${this.net.welcome.world} — ${rows.length} online`, rows };
+    return { title: t('{world} — {n} online', { world: this.net.welcome.world, n: rows.length }), rows };
   }
 
   // --- boot -------------------------------------------------------------------
 
   private async pregenerate(): Promise<void> {
-    this.hud.showLoading(this.world.dimension === 'nether' ? 'Entering the Nether' : 'Generating world');
+    this.hud.showLoading(t(this.world.dimension === 'nether' ? 'Entering the Nether' : 'Generating world'));
     const px = this.player.pos.x, pz = this.player.pos.z;
     // the loading diorama samples real spawn terrain as each chunk arrives
     this.hud.setLoadingTerrain(px, pz, Math.floor(this.player.pos.y) - 1, (wx, wz) => this.sampleLoadColumn(wx, wz));
@@ -907,34 +1103,48 @@ class Game {
       }
       this.hud.setLoadingDetail(gen / 25, meshed / 25);
       if (meshed === 25) break;
+      this.bakeAhead(1); // a few animals, so the first ones don't cost a frame
       await new Promise((r) => requestAnimationFrame(r));
     }
     if (this.disposed) return;
-    await this.hud.finishLoading();
+    if (this.isNew && !this.bench) this.faceOpenLand();
+    this.app.worldReady(this);
+    this.warmUp();
+    // the world goes on coming in behind the end of the loading screen
+    let ending = true;
+    void (async () => {
+      while (ending && !this.disposed) {
+        this.world.update(px, pz, 8);
+        this.processMeshing(8);
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+    })();
+    try { await this.hud.finishLoading(); } finally { ending = false; }
     if (this.disposed) return;
     this.hud.showGameUI();
     this.state = 'playing';
     // touch: the next lifted finger goes fullscreen again (if the setting is on);
     // iPhone Safari has no fullscreen for pages — point at Add to Home Screen
-    if (touchUI()) {
+    if (this.bench) this.startBench(this.bench);
+    else if (touchUI()) {
       armFullscreen();
       if (needsHomeScreen()) {
         let seen = 0;
         try { seen = Number(localStorage.getItem('voxelcraft-homescreen-tip')) || 0; } catch { /* storage blocked */ }
         if (seen < 3) {
-          this.hud.toast('Fullscreen on iPhone: tap the ⛶ button (top left) for how');
+          this.hud.toast('Fullscreen on iPhone: tap the four-corners button (top left) for how');
           try { localStorage.setItem('voxelcraft-homescreen-tip', String(seen + 1)); } catch { /* storage blocked */ }
         }
       }
     }
     // sweep the camera down into the player's eyes (dev/test hooks skip it so
     // harness screenshots keep their framing)
-    this.introT = /nointro|debug|test/.test(location.hash) ? INTRO_TIME : 0;
+    this.introT = this.bench || /nointro|debug|test/.test(location.hash) ? INTRO_TIME : 0;
     // dev helper: #dev only exposes the game to harnesses (multiplayer tests)
     if (location.hash.includes('dev') && !location.hash.includes('debugmobs')) {
       (window as unknown as { __game: unknown; __B: unknown }).__game = this;
       (window as unknown as { __B: unknown }).__B = B;
-      (window as unknown as { __findId: unknown }).__findId = itemIdByName;
+      (window as unknown as { __findId: unknown }).__findId = itemByEnglish;
     }
     // dev helper: #debugmobs drops a few tameable/rideable mobs at spawn and
     // faces the player east toward the horse for screenshot testing
@@ -1002,20 +1212,101 @@ class Game {
     }
     if (location.hash.includes('fluidtest')) this.setupFluidTestScene();
     if (location.hash.includes('bowtest')) this.setupBowTest();
-    this.hud.toast('Click to capture the mouse');
-    this.lastFrame = performance.now();
-    this.loop(this.lastFrame);
+    if (this.bench) { /* nobody plays */ } else if (!touchUI()) this.hud.toast('Click to capture the mouse');
+    else if (!tutorialSeen() && !/nointro|debug|test/.test(location.hash)) this.startTutorial();
+    const now = performance.now();
+    this.pacer.reset(now);
+    this.loop(now);
   }
+
+  /** Hand the scene to the Speed Test, with the few things it may touch. */
+  private startBench(b: Bench): void {
+    this.weather.netControlled = true; // (no weather of its own: it stays clear)
+    b.attach({
+      renderer: this.renderer, world: this.world, entities: this.entities, player: this.player,
+      settled: () => this.world.streaming === 0 && this.meshes.inFlight.size === 0 && this.reach === this.world.viewDist && !this.renderer.easing,
+      cut: () => this.rig.cut(),
+      setTime: (t) => { this.dayTime = t; },
+    });
+  }
+
+  /** A first look at a new world: along the clearest line, towards trees if
+   *  there are any that way, not into the nearest trunk. */
+  private faceOpenLand(): void {
+    const w = this.world, p = this.player.pos, y = Math.floor(p.y + 0.6);
+    const N = 24, clear: number[] = [];
+    for (let i = 0; i < N; i++) {
+      const a = i / N * Math.PI * 2;
+      let d = 1, tree = 0;
+      for (; d < 40; d++) {
+        const id = w.getBlock(Math.floor(p.x - Math.sin(a) * d), y, Math.floor(p.z - Math.cos(a) * d));
+        if (isSolid(id)) { if (isLog(id) || LEAF_BLOCKS.has(id)) tree = 1; break; }
+      }
+      // land is more of a welcome than open sea
+      let land = 0;
+      for (const r of [8, 16, 26]) {
+        const x = Math.floor(p.x - Math.sin(a) * r), z = Math.floor(p.z - Math.cos(a) * r);
+        if (!isLiquid(w.getBlock(x, this.surfaceY(x, z) - 1, z))) land++;
+      }
+      clear.push(d * (0.3 + 0.7 * land / 3) + (tree && d > 8 ? 8 : 0));
+    }
+    let best = -1;
+    for (let i = 0; i < N; i++) {
+      // the whole width of the screen counts, the middle most
+      let score = clear[i];
+      for (const k of [1, 2]) score += Math.min(clear[(i + k) % N], clear[(i + N - k) % N]) * 1.2;
+      if (score > best) { best = score; this.player.yaw = i / N * Math.PI * 2; }
+    }
+  }
+
+  /** Draw one of each kind of creature material behind the loading screen, so
+   *  the graphics driver has built their programs before one walks into view. */
+  private warmUp(): void {
+    const { scene, camera, three } = this.renderer;
+    const p = this.player.pos;
+    camera.position.set(p.x, p.y + this.player.eyeHeight(), p.z);
+    camera.rotation.set(0, this.player.yaw, 0);
+    const some = warmMobs();
+    for (const m of some) {
+      m.position.set(p.x - Math.sin(this.player.yaw) * 4, p.y, p.z - Math.cos(this.player.yaw) * 4);
+      m.traverse((o) => { o.frustumCulled = false; });
+      scene.add(m);
+    }
+    try { three.render(scene, camera); } catch { /* they get built when needed */ }
+    for (const m of some) scene.remove(m);
+  }
+
+  /** Prepare the models of the creatures around here, a few at a time: painting
+   *  and baking one takes several milliseconds, a dropped frame on a phone. */
+  private bakeAhead(n: number): void {
+    if (this.bakedFor !== this.world.dimension) {
+      this.bakedFor = this.world.dimension;
+      const kinds: MobKind[] = this.world.dimension === 'nether'
+        ? ['piglin', 'zombified_piglin', 'hoglin', 'strider', 'blaze', 'magma_cube', 'cinderling', 'ashstalker', 'emberghast', 'wither_skeleton']
+        : ['pig', 'cow', 'sheep', 'chicken', 'zombie', 'skeleton', 'spider', 'creeper', 'rabbit', 'wolf', 'horse', 'cat', 'villager', 'bat', 'cod', 'squid', 'bee', 'fox'];
+      // the common ones first (twice: there are several coats), then the rest
+      const rest: MobKind[] = this.world.dimension === 'nether' ? [] : ['deer', 'duck', 'salmon', 'tropical_fish', 'goat', 'frog', 'turtle', 'dolphin', 'hedgehog', 'parrot', 'penguin',
+        'polar_bear', 'panda', 'red_panda', 'capybara', 'camel', 'jellyfish', 'glow_squid', 'slime', 'drowned', 'husk', 'stray', 'cave_spider', 'gloomlure', 'stone_guardian', 'shroomling', 'phantom'];
+      this.toBake = [...kinds, ...kinds, ...kinds.filter((k) => k === 'horse' || k === 'cat' || k === 'villager' || k === 'sheep'), ...rest,
+        ...rest.filter((k) => k === 'deer' || k === 'tropical_fish' || k === 'goat' || k === 'frog' || k === 'turtle' || k === 'parrot')].reverse();
+    }
+    for (; n > 0 && this.toBake.length; n--) {
+      const kind = this.toBake.pop()!;
+      try {
+        if (this.world.dimension === 'nether') this.entities.prepare(kind); // built from parts: their pictures are what takes time
+        else buildRigged(kind, rollVariant(kind));
+      } catch { /* unknown here */ }
+    }
+  }
+  private bakedFor = '';
 
   /** After loading, the view starts high behind the player looking down at the
    *  spawn and eases into first person (skipped for reduced-motion users). */
   private applyIntroSweep(cam: THREE.PerspectiveCamera, dt: number): void {
     this.introT += dt;
-    let reduced = false;
-    try { reduced = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { /* old browser */ }
-    if (reduced || this.player.mode === 'creative' && this.player.flying) { this.introT = INTRO_TIME; return; }
+    if (reducedMotion() || this.player.mode === 'creative' && this.player.flying) { this.introT = INTRO_TIME; return; }
     const x = Math.min(1, this.introT / INTRO_TIME);
-    const k = 1 - x * x * x * (x * (x * 6 - 15) + 10); // 1 → 0, smootherstep
+    const k = 1 - smoother(x); // 1 → 0
     if (k <= 0) return;
     const yaw = this.player.yaw + k * 0.9;
     let back = 8 * k, up = 7 * k;
@@ -1118,6 +1409,8 @@ class Game {
       if (this.state === 'playing' && !this.input.pointerLocked) this.input.requestLock();
     });
 
+    // back from a call or another app: the game waits at the pause screen (the shared world never stops)
+    this.input.onHidden = () => { if (!this.net) this.openPause(); };
     this.input.onPointerLockChange = (locked) => {
       if (!locked && this.input.touchActive) return; // switched to the touch layout
       if (!locked) {
@@ -1150,8 +1443,11 @@ class Game {
         if (n >= 1 && n <= 9 && this.state === 'playing') this.player.selectSlot(n - 1);
         return;
       }
+      if (code === 'ControlLeft' && this.state === 'playing' && !keyLock.active && !actionsFor(code).length) keyLock.missed = performance.now();
       // rebindable actions (Keybinds.ts); several can share a key
       for (const act of actionsFor(code)) this.onAction(act, doubleTap);
+      // a question from another player, if the keys do nothing else
+      if ((code === 'KeyY' || code === 'KeyN') && this.state === 'playing' && !actionsFor(code).length) this.netGame?.status.answer(code === 'KeyY');
       switch (code) {
         case 'F3':
           this.hud.setDebugVisible(!this.hud.isDebugVisible());
@@ -1164,8 +1460,10 @@ class Game {
           if (this.state !== 'loading') this.takeScreenshot();
           break;
         case 'Escape':
-          // with pointer lock active the browser eats Esc; this handles menus
-          if (this.hud.isControlsOpen()) this.closeControls();
+          // with pointer lock active the browser eats Esc and frees the mouse;
+          // this handles menus, and playing in the fullscreen that has all keys
+          if (keyLock.active && this.state === 'playing' && !this.hud.isControlsOpen() && !this.hud.isAdvancementsOpen()) this.openPause();
+          else if (this.hud.isControlsOpen()) this.closeControls();
           else if (this.state === 'container') this.closeContainer();
           else if (this.hud.isAdvancementsOpen()) this.hud.hideAdvancements();
           else if (this.state === 'sleeping') this.leaveBed();
@@ -1202,6 +1500,7 @@ class Game {
           else if (this.state === 'paused') this.resume();
         },
         onChat: () => this.openChat(true),
+        onTip: () => this.onAction('tip', false),
         onPlayers: () => {
           if (this.input.keys.has('@players')) { this.input.keys.delete('@players'); return; }
           this.input.keys.add('@players');
@@ -1213,6 +1512,8 @@ class Game {
         onShowHud: () => this.setHudHidden(false),
         tapAction: () => (this.player.touchTapAttacks() ? 'attack' : 'use'),
         holdAction: () => (this.player.touchHoldUses() ? 'use' : 'mine'),
+        onSwap: () => { if (this.state === 'playing') this.player.selectSlot(this.hud.previousSlot); },
+        swapItem: () => this.hud.previousItem(this.player.inventory),
       });
       this.setTouchMode(touchUI());
       this.unsubInputMode = onInputMode((on) => this.setTouchMode(on));
@@ -1233,8 +1534,43 @@ class Game {
       breaking: p.breaking ? p.breaking.progress : -1,
       context: centred ? this.entities.interactLabel(centred, p.heldId()) : null,
       multiplayer: !!this.net,
+      creative: p.mode === 'creative',
+      sprinting: p.sprinting,
     });
-    if (t.mining && p.attackCharge() >= 1 && p.aimedEntity()) this.input.onMouseDown(0);
+    if (t.mining && !p.digging && p.attackCharge() >= 1 && p.aimedEntity()) this.input.onMouseDown(0);
+  }
+
+  /** The first-time touch guide (or again, from the options). */
+  startTutorial(): void {
+    if (!this.touch) return;
+    this.tutorial?.end();
+    this.tutorial = new TouchTutorial(this.app.root, this.touch);
+  }
+
+  /** The browser can take the graphics away (a phone short of memory, a driver
+   *  reset). Pause and say so; carry on when it gives them back. */
+  private watchGraphics(): void {
+    const cv = this.renderer.canvas;
+    let clear: (() => void) | null = null;
+    cv.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault(); // or it never comes back
+      if (this.disposed) return;
+      this.glLost = true;
+      this.renderer.dropChunks(); // their buffers are gone; fresh ones follow
+      if (this.bench) return; // (it says so itself)
+      if (this.state === 'playing') this.openPause();
+      clear = showProblem(this.app.root, t('Graphics interrupted'),
+        t('The browser stopped the 3D view, usually because the device ran short of memory. It often comes back by itself in a moment. You can also save and reload the page.'), [
+          { label: t('Save and Reload'), primary: true, run: () => { void this.saveGame().finally(() => { leaveFreely(); location.reload(); }); } },
+          { label: t('Keep Waiting'), run: () => clear?.() },
+        ]);
+    });
+    cv.addEventListener('webglcontextrestored', () => {
+      this.glLost = false;
+      this.meshes.remeshAll();
+      clear?.();
+      if (!this.disposed) this.hud.toast('Graphics are back');
+    });
   }
 
   /** F1 / pause menu "Hide HUD": the HUD and the hand go (touch keeps an eye button to undo it). */
@@ -1283,7 +1619,7 @@ class Game {
     if (!url) { this.hud.toast('Screenshot failed'); return; }
     const d = new Date();
     const pad = (n: number): string => String(n).padStart(2, '0');
-    const name = `voxelcraft_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}.${pad(d.getMinutes())}.${pad(d.getSeconds())}.png`;
+    const name = `${GAME_FILE}_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}.${pad(d.getMinutes())}.${pad(d.getSeconds())}.png`;
     const download = (): void => {
       const a = document.createElement('a');
       a.href = url;
@@ -1302,7 +1638,7 @@ class Game {
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       const file = new File([bytes], name, { type: 'image/png' });
       if (nav.canShare({ files: [file] })) {
-        nav.share({ files: [file], title: 'Voxelcraft' }).then(
+        nav.share({ files: [file], title: GAME }).then(
           () => this.hud.screenshotFlash(name),
           (err: Error) => { if (err?.name !== 'AbortError') download(); },
         );
@@ -1315,15 +1651,48 @@ class Game {
   /** Title-card extras: a small thumbnail of the current view, play time, dimension. */
   private recordWorldCard(): void {
     // a card-sized JPEG of the current view (small enough for localStorage)
-    const thumb = this.withFreshFrame((src) => {
+    const thumb = this.glLost ? null : this.withFreshFrame((src) => {
       const c = document.createElement('canvas');
       c.width = 128; c.height = 72;
       const ar = src.width / src.height, tr = 128 / 72;
       const sw = ar > tr ? src.height * tr : src.width, sh = ar > tr ? src.height : src.width / tr;
-      c.getContext('2d')!.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, 128, 72);
-      return c.toDataURL('image/jpeg', 0.72);
+      const cx = c.getContext('2d')!;
+      cx.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, 128, 72);
+      // some browsers hand back an empty frame while the page is being closed:
+      // keep the last good picture then
+      const px = cx.getImageData(0, 0, 128, 72).data;
+      let lit = false;
+      for (let i = 0; i < px.length && !lit; i += 52) lit = px[i] + px[i + 1] + px[i + 2] > 0;
+      return lit ? c.toDataURL('image/jpeg', 0.72) : null;
     });
     if (thumb) recordWorldMeta(this.slot, { thumb });
+    this.recordStats();
+  }
+
+  /** The same for an autosave, without holding up the game: a copy of the frame
+   *  that was just drawn is shrunk by the browser on its own time. */
+  private async recordWorldCardLater(): Promise<void> {
+    const src = this.renderer.canvas;
+    if (this.glLost || typeof createImageBitmap !== 'function' || !src.width || !src.height) return;
+    const ar = src.width / src.height, tr = 128 / 72;
+    const sw = ar > tr ? src.height * tr : src.width, sh = ar > tr ? src.height : src.width / tr;
+    try {
+      const small = await createImageBitmap(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh,
+        { resizeWidth: 128, resizeHeight: 72, resizeQuality: 'medium' });
+      if (this.disposed) return;
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 72;
+      const cx = c.getContext('2d', { willReadFrequently: true })!;
+      cx.drawImage(small, 0, 0);
+      small.close();
+      const px = cx.getImageData(0, 0, 128, 72).data;
+      let lit = false;
+      for (let i = 0; i < px.length && !lit; i += 52) lit = px[i] + px[i + 1] + px[i + 2] > 0;
+      if (lit) recordWorldMeta(this.slot, { thumb: c.toDataURL('image/jpeg', 0.72) });
+    } catch { /* the last good picture stays */ }
+  }
+
+  private recordStats(): void {
     recordWorldMeta(this.slot, {
       playSec: (this.playSecBase ?? 0) + this.elapsed,
       dim: this.world.dimension,
@@ -1332,7 +1701,7 @@ class Game {
   }
 
   private openPause(): void {
-    if (this.state !== 'playing') return;
+    if (this.state !== 'playing' || this.bench) return;
     this.state = 'paused';
     this.input.exitLock();
     this.hud.showPause(this.pauseHandlers(), this.player.mode, this.world.viewDist);
@@ -1343,15 +1712,21 @@ class Game {
       onResume: () => this.resume(),
       onSave: () => this.saveGame(),
       onSaveQuit: () => void this.saveAndQuit(),
+      ...(this.net ? {} : { onSpeedTest: () => void this.saveAndTest() }),
       onToggleMode: () => {
+        if (this.netGame && this.net) {
+          // on a server the mode is the admins' business
+          if (this.netGame.admin) this.net.send({ t: 'chat', text: `/gamemode ${this.player.mode === 'survival' ? 'creative' : 'survival'}` });
+          else this.hud.toast('Only whoever runs this world can switch the game mode');
+          return;
+        }
         this.player.mode = this.player.mode === 'survival' ? 'creative' : 'survival';
         if (this.player.mode === 'survival') this.player.flying = false;
         this.onInventoryChange();
         this.hud.showPause(this.pauseHandlers(), this.player.mode, this.world.viewDist);
       },
       onViewDist: (n: number) => {
-        this.world.viewDist = n;
-        this.renderer.setViewDistance(n);
+        this.world.viewDist = n; // (the haze follows as the chunks come in)
         this.hud.showPause(this.pauseHandlers(), this.player.mode, this.world.viewDist);
       },
       onToggleMusic: () => {
@@ -1372,6 +1747,7 @@ class Game {
       onAdvancements: () => this.hud.toggleAdvancements(this.adv.list()),
       onScreenshot: () => this.takeScreenshot(),
       onHideHud: () => { this.resume(); this.setHudHidden(true); },
+      onTutorial: () => { this.resume(); this.startTutorial(); },
     };
   }
 
@@ -1398,6 +1774,7 @@ class Game {
         break;
       case 'fly':
         if (playing) {
+          if (this.player.mode !== 'creative') { this.hud.toast('Flying is for Creative mode'); break; }
           this.player.toggleFly();
           this.hud.toast(this.player.flying ? 'Flying enabled' : 'Flying disabled');
         }
@@ -1427,6 +1804,9 @@ class Game {
         break;
       case 'chat':
         if (playing) this.openChat();
+        break;
+      case 'tip':
+        if (playing) this.hints.toggle();
         break;
       case 'players':
         if (playing) { const l = this.playerListRows(); this.chat.showPlayers(l.title, l.rows); }
@@ -1469,7 +1849,7 @@ class Game {
           if (stillRequested) this.openingContainer = null;
           if (!lease.ok) {
             if (!this.disposed && stillRequested) {
-              this.hud.toast(lease.owner ? `${lease.owner} is using that container` : 'Could not open container');
+              this.hud.toast(lease.why === 'land' ? m("This is {name}'s land", { name: lease.owner! }) : lease.owner ? m('{name} is using that container', { name: lease.owner }) : this.net?.open === false ? 'Not connected right now' : 'Could not open container');
             }
             return;
           }
@@ -1582,6 +1962,7 @@ class Game {
       [I.POTION_HEALING, 1, 1, 1],
       [I.POTION_NIGHT_VISION, 1, 1, 1],
     ];
+    if (this.world.generator.genV >= 2) pool.push(...WIDE_LOOT);
     const totalWeight = pool.reduce((s, e) => s + e[3], 0);
     const stacks = 3 + Math.floor(Math.random() * 3);
     for (let i = 0; i < stacks; i++) {
@@ -1673,6 +2054,7 @@ class Game {
     this.sleepBed = bed;
     this.sleepT = 0;
     this.sleepSkipped = false;
+    this.sleepHp = this.player.hp;
     this.input.exitLock();
     this.player.vel.x = 0; this.player.vel.z = 0;
     this.audio.play('click');
@@ -1696,13 +2078,16 @@ class Game {
     this.input.requestLock();
   }
 
-  /** Sleep timeline (seconds): 0–1.2 lying awake, 1.2–1.9 fade to black, the
-   *  night skips at 1.9, 1.9–2.7 fade back in, wake at 2.7. */
+  /** Sleep timeline (seconds): 0–1.2 lying down and awake (the view settles onto
+   *  the pillow), 1.2–1.9 fade to black, the night skips at 1.9, 1.9–2.7 fade
+   *  back in, wake at 2.7. */
   private updateSleep(dt: number): void {
     if (!this.sleepBed) return;
     this.sleepT += dt;
     const t = this.sleepT;
     this.player.vel.x = 0; this.player.vel.z = 0;
+    if (this.player.hp < this.sleepHp) { this.leaveBed(); this.hud.toast('Something hurt you awake'); return; }
+    this.sleepHp = this.player.hp;
     if (t < 1.2) {
       this.hud.setSleepFade(0);
       return;
@@ -1714,11 +2099,12 @@ class Game {
       return;
     }
     if (t < 1.9) {
-      this.hud.setSleepFade((t - 1.2) / 0.7);
+      this.hud.setSleepFade(smooth((t - 1.2) / 0.7));
       return;
     }
     if (!this.sleepSkipped) {
       this.sleepSkipped = true;
+      if (this.dayTime > 0.001) this.worldDays++; // the next morning is a new day
       this.dayTime = 0.0;       // sunrise
       this.nightsAwake = 0;     // sleeping clears phantom insomnia
       this.wasNight = false;
@@ -1728,7 +2114,7 @@ class Game {
       this.audio.play('level');
     }
     if (t < 2.7) {
-      this.hud.setSleepFade(1 - (t - 1.9) / 0.8);
+      this.hud.setSleepFade(1 - smooth((t - 1.9) / 0.8));
       return;
     }
     this.leaveBed();
@@ -1838,6 +2224,7 @@ class Game {
     this.weather.flash();
     this.audio.thunder(Math.hypot(x - this.player.pos.x, z - this.player.pos.z));
     this.entities.spawnBlockParticles(x, y - 1, z, B.TORCH, 14);
+    particles.strike(x + 0.5, y, z + 0.5);
   }
 
   private onLightning(x: number, y: number, z: number): void {
@@ -1897,64 +2284,97 @@ class Game {
     // Return the cursor and crafting-grid stacks before the inventory spills.
     // This also closes any chest/furnace overlay left open during an attack.
     if (this.state === 'container') this.dismissContainer(false);
+    if (this.state === 'sleeping') this.leaveBed();
+    this.diedNow = true;
     const deathPos = { ...this.player.pos };
     this.dropPlayerInventory(deathPos);
     // experience spills out as orbs; the recovery compass remembers the spot
     this.xpOrbs.spawn(deathPos.x, deathPos.y + 0.5, deathPos.z, this.player.deathXp());
     this.player.xpLevel = 0;
     this.player.xpProgress = 0;
+    this.backTo = { x: deathPos.x, y: deathPos.y, z: deathPos.z, dim: this.world.dimension };
     this.player.lastDeath = { x: deathPos.x, y: deathPos.y, z: deathPos.z, dim: this.world.dimension };
     this.player.gliding = false;
     this.state = 'dead';
     this.input.exitLock();
+    // while the screen is read, the place to wake up in is made ready
+    const back = this.respawnSpot();
+    this.world.prepare(back.dim, back.x, back.z, 3);
     this.hud.showDeath(
-      () => {
-        // a charged respawn anchor brings you back in the Nether
-        const anchorSpot = this.nether.respawnAtAnchor();
-        if (anchorSpot) {
-          this.player.respawn(anchorSpot);
-          this.hud.hideDeath();
-          this.state = 'playing';
-          this.input.requestLock();
-          return;
-        }
-        // otherwise dying returns you to the Overworld (the Nether is a one-way
-        // trip on death, like Minecraft)
-        if (this.world.dimension !== 'overworld') {
-          this.world.switchDimension('overworld');
-          this.hud.setNetherTint(false);
-        }
-        let spawn = this.spawnPoint ?? this.world.generator.findSpawn();
-        // force-generate the landing chunks so the player doesn't free-fall
-        const ensureAround = (p: { x: number; z: number }): void => {
-          const scx = Math.floor(p.x / CX), scz = Math.floor(p.z / CZ);
-          for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) this.world.ensureChunk(scx + dx, scz + dz);
-        };
-        ensureAround(spawn);
-        // a bed spawn only holds while the bed survives and isn't walled in
-        if (this.spawnPoint) {
-          const bx = Math.floor(spawn.x), by = Math.floor(spawn.y), bz = Math.floor(spawn.z);
-          const bed = this.world.getBlock(bx, by - 1, bz);
-          const blocked = isSolid(this.world.getBlock(bx, by, bz)) || isSolid(this.world.getBlock(bx, by + 1, bz));
-          if ((bed !== B.BED && bed !== B.BED_HEAD) || blocked) {
-            this.spawnPoint = null;
-            spawn = this.world.generator.findSpawn();
-            ensureAround(spawn);
-            this.hud.toast('You have no home bed, or it was obstructed');
-          }
-        }
-        this.player.respawn({ ...spawn });
-        this.hud.hideDeath();
-        this.state = 'playing';
-        this.input.requestLock();
-      },
+      () => void this.jump(back, () => this.respawn(), 'black', 0.25, 0.6),
       () => void this.saveAndQuit(),
-      this.player.lastDamageCause,
+      msg(this.player.lastDamageCause),
       deathPos,
     );
   }
 
-  /** Portal travel: linking, landing and the transition live in NetherController. */
+  private removeOtherHalf(x: number, y: number, z: number, was: number, now: number): void {
+    const w = this.world;
+    if (DOOR_LOWERS.has(was) || DOOR_UPPERS.has(was)) {
+      if (DOOR_LOWERS.has(now) || DOOR_UPPERS.has(now)) return;
+      const low = DOOR_LOWERS.has(was), oy = low ? y + 1 : y - 1;
+      w.doorStates.delete(`${x},${low ? y : oy},${z}`);
+      if ((low ? DOOR_UPPERS : DOOR_LOWERS).has(w.getBlock(x, oy, z))) w.setBlock(x, oy, z, B.AIR);
+    } else if ((was === B.BED || was === B.BED_HEAD) && now !== B.BED && now !== B.BED_HEAD) {
+      const facing = w.bedFacings.get(`${x},${y},${z}`);
+      if (facing === undefined) return;
+      const s = was === B.BED ? 1 : -1;
+      const ox = x + (facing === 1 ? -s : facing === 3 ? s : 0), oz = z + (facing === 0 ? -s : facing === 2 ? s : 0);
+      w.bedFacings.delete(`${x},${y},${z}`);
+      if (w.getBlock(ox, y, oz) === (was === B.BED ? B.BED_HEAD : B.BED)) { w.setBlock(ox, y, oz, B.AIR); w.bedFacings.delete(`${ox},${y},${oz}`); }
+    }
+  }
+
+  /** Where dying takes you: a charged anchor in the Nether, else your bed, else
+   *  the world spawn. (respawn() has the last word.) */
+  private respawnSpot(): { dim: Dim; x: number; z: number } {
+    if (this.nether.anchor) return { dim: 'nether', x: this.nether.anchor.x, z: this.nether.anchor.z };
+    const p = this.spawnPoint ?? this.worldSpawn();
+    return { dim: 'overworld', x: p.x, z: p.z };
+  }
+
+  private respawn(): void {
+    // a charged respawn anchor brings you back in the Nether
+    const anchorSpot = this.nether.respawnAtAnchor();
+    if (anchorSpot) {
+      this.player.respawn(anchorSpot);
+    } else {
+      // otherwise dying returns you to the Overworld (the Nether is a one-way
+      // trip on death, like Minecraft)
+      if (this.world.dimension !== 'overworld') {
+        this.world.switchDimension('overworld');
+        this.hud.setNetherTint(false);
+      }
+      let spawn = this.spawnPoint ?? this.worldSpawn();
+      // force-generate the landing chunks so the player doesn't free-fall
+      const ensureAround = (p: { x: number; z: number }): void => {
+        const scx = Math.floor(p.x / CX), scz = Math.floor(p.z / CZ);
+        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) this.world.ensureChunk(scx + dx, scz + dz);
+      };
+      ensureAround(spawn);
+      // a bed spawn only holds while the bed survives and isn't walled in
+      if (this.spawnPoint) {
+        const bx = Math.floor(spawn.x), by = Math.floor(spawn.y), bz = Math.floor(spawn.z);
+        const bed = this.world.getBlock(bx, by - 1, bz);
+        const blocked = isSolid(this.world.getBlock(bx, by, bz)) || isSolid(this.world.getBlock(bx, by + 1, bz));
+        if ((bed !== B.BED && bed !== B.BED_HEAD) || blocked) {
+          this.spawnPoint = null;
+          spawn = this.worldSpawn();
+          ensureAround(spawn);
+          this.hud.toast('You have no home bed, or it was obstructed');
+        }
+      }
+      // built over, dug out or flooded since: stand on whatever is there now
+      if (!this.spawnPoint) spawn = { ...spawn, y: this.footing(spawn.x, spawn.y, spawn.z) + 0.01 };
+      this.player.respawn({ ...spawn });
+    }
+    effects.play('column', this.player.pos.x, this.player.pos.y, this.player.pos.z, { delay: 0.35, size: 1.1 });
+    this.hud.hideDeath();
+    this.state = 'playing';
+    this.input.requestLock();
+  }
+
+  /** Through the portal at once, without the transition (test harnesses). */
   private teleportPlayerDimension(): void {
     if (this.state === 'container') this.dismissContainer(true);
     this.nether.travel();
@@ -1989,13 +2409,15 @@ class Game {
   private async applyPack(files: File[]): Promise<void> {
     const n = await this.atlas.loadResourcePack(files);
     if (n > 0) {
+      this.meshes.tilesChanged();
       // held item + hotbar use cached canvases; force a rebuild
       const held = this.player.heldId();
       const mob = this.player.heldMob();
+      this.entities.refreshItemModels();
       this.renderer.setHeldItem(-2 as number);
       this.renderer.setHeldItem(held, mob);
       this.onInventoryChange();
-      this.hud.toast(`Resource pack applied (${n} textures)`);
+      this.hud.toast(m('Resource pack applied ({n} textures)', { n }));
     } else {
       this.hud.toast('No matching textures found in that folder');
     }
@@ -2015,33 +2437,7 @@ class Game {
     const heldMob = this.player.heldMob();
     if (sel !== this.lastSelected || (heldId !== this.lastHeldId && heldId !== 0) || heldMob !== this.lastHeldMob) {
       if (heldId !== 0 && hasDef(heldId) && this.state !== 'container') {
-        const hint =
-          heldId === I.MOB_CATCHER ? 'Mob Catcher - right-click to throw it at a hostile mob' :
-          heldId === I.MOB_CATCHER_FILLED && heldMob ? `Captured ${mobLabel(heldMob)} - right-click to release your pet` :
-          heldId === I.COMPASS ? 'Compass - carry it to show heading on the minimap' :
-          heldId === I.CLOCK ? 'Clock - carry it to show world time' :
-          heldId === I.HOE ? 'Hoe - right-click dirt or grass to make farmland' :
-          heldId === I.SHIELD ? 'Shield - hold right-click to block attacks from the front' :
-          heldId === I.SPYGLASS ? 'Spyglass - hold right-click to zoom in' :
-          heldId === I.SHEARS ? 'Shears - right-click a sheep for wool, or snip leaves whole' :
-          heldId === I.BUCKET ? 'Bucket - scoop water or lava, or milk a cow' :
-          heldId === I.MILK_BUCKET ? 'Milk Bucket - drink to clear all status effects' :
-          heldId === I.MAP ? 'Explorer Map - hold it to see the land around you' :
-          heldId === I.RECOVERY_COMPASS ? 'Recovery Compass - points to where you last died' :
-          heldId === I.GLIDER ? 'Glider - wear it, then press jump while falling to glide' :
-          heldId === I.FIREWORK_ROCKET ? 'Firework Rocket - right-click while gliding for a boost' :
-          heldId === I.WARP_PEARL ? 'Warp Pearl - throw it to teleport where it lands' :
-          heldId === I.GLASS_BOTTLE ? 'Glass Bottle - right-click water to fill it, then brew at a crafting table' :
-          heldId === I.PUMPKIN_SEEDS || heldId === I.MELON_SEEDS ? `${def(heldId).label} - plant on farmland; fruit grows beside the stem` :
-          heldId === B.ENCHANTING_TABLE ? 'Enchanting Table - right-click it holding a tool; bookshelves make it stronger' :
-          heldId === B.ANVIL ? 'Anvil - right-click it holding a worn tool to mend it' :
-          heldId === B.CAMPFIRE ? 'Campfire - right-click it with raw food to cook' :
-          heldId === B.COMPOSTER ? 'Composter - fill it with plants to make bone meal' :
-          (this.player.inventory.getSelected()?.ench) ? `${def(heldId).label} - ${Object.entries(this.player.inventory.getSelected()!.ench!).map(([k, v]) => enchantLabel(k, v)).join(', ')}` :
-          heldId === I.SEEDS || heldId === I.CARROT || heldId === I.POTATO || heldId === I.BEETROOT_SEEDS
-            ? `${def(heldId).label} - plant on farmland` :
-            def(heldId).label;
-        this.hud.showItemName(hint, heldId);
+        this.hud.showItemName(itemHint(heldId, touchUI(), heldMob, this.player.inventory.getSelected()?.ench), heldId);
       }
       this.lastSelected = sel;
       this.lastHeldId = heldId;
@@ -2167,7 +2563,7 @@ class Game {
 
     return {
       version: SAVE_VERSION,
-      seed: this.world.seed,
+      seed: this.world.seed, genV: this.world.generator.genV,
       gameMode: this.player.mode,
       player: this.player.serialize(),
       inventory: this.player.inventory.serialize(),
@@ -2179,8 +2575,8 @@ class Game {
       doors: serializeDoors(ow.doorStates),
       torches: mapToRecord(ow.torchFacings),
       beds: mapToRecord(ow.bedFacings),
-      water: mapToRecord(ow.waterLevels),
-      lava: mapToRecord(ow.lavaLevels),
+      water: this.world.savedLevels('overworld', 'water'),
+      lava: this.world.savedLevels('overworld', 'lava'),
       fluidV: 2,
       redstonePower: mapToRecord(ow.redstonePower),
       redstoneStates: mapToRecord(ow.redstoneStates),
@@ -2191,8 +2587,8 @@ class Game {
       doorsNether: serializeDoors(ne.doorStates),
       torchesNether: mapToRecord(ne.torchFacings),
       bedsNether: mapToRecord(ne.bedFacings),
-      waterNether: mapToRecord(ne.waterLevels),
-      lavaNether: mapToRecord(ne.lavaLevels),
+      waterNether: this.world.savedLevels('nether', 'water'),
+      lavaNether: this.world.savedLevels('nether', 'lava'),
       redstonePowerNether: mapToRecord(ne.redstonePower),
       redstoneStatesNether: mapToRecord(ne.redstoneStates),
       pistonFacingsNether: mapToRecord(ne.pistonFacings),
@@ -2202,6 +2598,7 @@ class Game {
       pets: this.entities.savePets(),
       ...(drops.length ? { drops } : {}),
       carts: this.entities.saveCarts(),
+      boats: this.entities.saveBoats(),
       advancements: this.adv.serialize(),
       ...(this.fire.count > 0 ? { fires: this.fire.serialize() } : {}),
       campfires: this.campfires.serialize(),
@@ -2213,24 +2610,27 @@ class Game {
   }
 
   /** Save without quitting (pause-menu Save button + autosave). */
-  async saveGame(includeActiveCatchers = false): Promise<boolean> {
+  async saveGame(includeActiveCatchers = false, card = true): Promise<boolean> {
+    if (this.saveOff) return true;
     // a save already in flight was built from older state (say an autosave
     // just before Save & Quit): let it land, then write the current state
     while (this.saving) await this.saving;
     if (this.net) {
       // multiplayer: the world lives on the server; send our player's part
-      return this.net.send({ t: 'save', save: this.buildPlayerSave(includeActiveCatchers) });
+      return this.net.saveNow(this.buildPlayerSave(includeActiveCatchers));
     }
     const run = (async (): Promise<boolean> => {
-      if (this.state !== 'loading') this.recordWorldCard();
+      if (card && this.state !== 'loading') this.recordWorldCard();
       try {
         // Ground drops are part of the world snapshot. A still-flying catcher
         // additionally needs the pending-item handoff because its animation is
         // intentionally not resumed after loading.
-        await this.app.db.save(this.slot, this.buildSave(true));
+        this.app.saved(await this.app.db.save(this.slot, this.buildSave(true)));
+        this.saveErr = null;
         return true;
       } catch (err) {
         console.error('Save failed', err);
+        this.saveErr = err;
         return false;
       }
     })();
@@ -2238,10 +2638,49 @@ class Game {
     try { return await run; } finally { if (this.saving === run) this.saving = null; }
   }
 
+  /** The page is being hidden or closed (a phone may never bring it back):
+   *  write the world in one go, without waiting for a save in flight. */
+  saveOnHide(sure = false): void {
+    if (this.disposed || this.saveOff || this.state === 'loading') return;
+    if (!sure && performance.now() - this.hiddenAt < 1500) return; // hidden, then closed: once is enough
+    this.hiddenAt = performance.now();
+    if (this.net) { void this.saveGame(); return; }
+    this.app.db.save(this.slot, this.buildSave(true), { quick: true }).catch((err) => { console.error('Save failed', err); this.saveErr = err; });
+  }
+
+  /** The world as it is now, for an export when it can't be stored. */
+  snapshot(): { slot: string; state: SaveState } { return { slot: this.slot, state: this.buildSave(true) }; }
+
+  /** Another tab opens this world: save, close it here and go to the menu.
+   *  `late`: that tab didn't wait, so what we have is out of date. */
+  async handOver(late: boolean): Promise<void> {
+    if (this.disposed) return;
+    if (late) this.saveOff = true;
+    else if (!(await this.saveGame(true)) || this.disposed) return;
+    this.quit();
+    this.app.takenElsewhere(this.slot);
+  }
+
+  /** Leave without saving. */
+  quit(): void {
+    if (this.disposed) return;
+    this.dispose();
+    void this.app.showMenu();
+  }
+
   private async saveAndQuit(): Promise<void> {
     if (this.state === 'container') {
       this.dismissContainer(false);
       this.state = 'paused';
+    }
+    if (this.net && !this.net.open) {
+      // the line is down: leaving now would lose what happened since
+      this.hud.hideLoading();
+      this.hud.showConfirm(t('Leave while disconnected?'), () => { this.dispose(); void this.app.showMenu(); },
+        { title: t('Reconnecting…'), yes: t('Leave Anyway'), no: t('Stay##here'), detail: t('What you did since the connection dropped is not on the server yet and would be lost.') });
+      this.hud.hidePause();
+      if (this.state === 'paused') this.hud.showPause(this.pauseHandlers(), this.player.mode, this.world.viewDist);
+      return;
     }
     const ok = await this.saveGame(true);
     // A multiplayer disconnect can dispose the game while the save promise is
@@ -2249,7 +2688,8 @@ class Game {
     if (this.disposed) return;
     if (!ok) {
       this.hud.hideLoading();
-      this.hud.toast('Save failed — still in game; see console');
+      if (this.net) this.hud.toast('Save failed: the connection is gone. Still in game.');
+      else this.app.saveFailed(this, this.saveErr, () => void this.saveAndQuit());
       // The pause menu disables its quit button while saving. Reopen it so the
       // player can retry after a failed IndexedDB write.
       if (this.state === 'paused') {
@@ -2259,12 +2699,24 @@ class Game {
       return;
     }
     if (this.net) {
+      this.net.flush();
       this.entities.discardActiveCatchers();
       await new Promise((r) => setTimeout(r, 150)); // let the save frame leave
       if (this.disposed) return;
     }
+    await this.app.veil.cover(0.12); // (behind "Saving world")
     this.dispose();
     void this.app.showMenu();
+  }
+
+  /** The Speed Test needs the device to itself: put this world away, and come
+   *  back to it afterwards. */
+  private async saveAndTest(): Promise<void> {
+    if (!(await this.saveGame(true))) { if (!this.disposed) this.app.saveFailed(this, this.saveErr, () => void this.saveAndTest()); return; }
+    if (this.disposed) return;
+    await this.app.veil.cover(0.12);
+    this.dispose();
+    void this.app.speedTest(this.slot);
   }
 
   // --- per-frame ---------------------------------------------------------------------
@@ -2272,14 +2724,19 @@ class Game {
   private loop = (now: number): void => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
-    let dt = (now - this.lastFrame) / 1000;
-    this.lastFrame = now;
-    if (dt > 0.1) dt = 0.1;
-    // a rAF timestamp can predate the performance.now() the loop was seeded
-    // with (long frames, e.g. right after loading): negative dt tunnels physics
-    if (dt < 0) dt = 0;
+    const bench = this.bench;
+    if (bench?.resting) { this.pacer.reset(now); bench.idle(now); return; }
+    const dt = this.pacer.begin(now);
+    bench?.pose(dt);
     this.elapsed += dt;
-    this.fps = this.fps * 0.95 + (1 / Math.max(dt, 1e-4)) * 0.05;
+    if (this.waiters.length) {
+      const clock = performance.now();
+      this.waiters = this.waiters.filter((w) => {
+        if (!w.cond() && clock < w.until) return true;
+        w.done();
+        return false;
+      });
+    }
 
     // show the touch overlay only while actually playing in touch mode
     if (this.touch) {
@@ -2289,24 +2746,31 @@ class Game {
     }
 
     const paused = this.state === 'paused' && !this.net; // a shared world keeps running
+    if (paused) this.player.rest();
     if (!paused) {
       const prevDay = this.dayTime;
       this.dayTime = (this.dayTime + dt / DAY_LENGTH) % 1;
       if (this.dayTime < prevDay) this.worldDays++;
 
       if (this.state === 'sleeping') this.updateSleep(dt);
-      this.capture(() => this.player.update(dt));
+      // (between two places the body waits for the ground to be there)
+      if (this.jumping) this.input.consumeMouse();
+      else this.capture(() => this.player.update(dt));
       if (location.hash.includes('bowtest')) this.player.bowCharge = 0.9;
       const devBow = (window as unknown as { __bowCharge?: number }).__bowCharge;
       if (devBow !== undefined) this.player.bowCharge = devBow; // dev: harnesses hold a bow draw
       // mounting hint when the player climbs onto a horse
       if (this.player.isRiding() !== this.wasRiding) {
         this.wasRiding = this.player.isRiding();
-        if (this.wasRiding) this.hud.toast(`Mounted — ${keyLabel(bindingFor('forward'))}${keyLabel(bindingFor('left'))}${keyLabel(bindingFor('back'))}${keyLabel(bindingFor('right'))} to ride, ${keyLabel(bindingFor('jump'))} to jump, ${keyLabel(bindingFor('sneak'))} to dismount`);
+        if (this.wasRiding) this.hud.toast(touchUI() ? 'Mounted — push the stick to ride; the sneak button gets you off' : m('Mounted — {keys} to ride, {jump} to jump, {sneak} to dismount', { keys: (['forward', 'left', 'back', 'right'] as const).map((a) => keyLabel(bindingFor(a))).join(''), jump: keyMsg(bindingFor('jump')), sneak: keyMsg(bindingFor('sneak')) }));
       }
-      this.world.update(this.player.pos.x, this.player.pos.z, 5);
+      // chunks come in on the time the frame has left; behind the veil they
+      // have the frame to themselves
+      this.world.lookX = -Math.sin(this.player.yaw); this.world.lookZ = -Math.cos(this.player.yaw);
+      const at = bench ? bench.centre : this.player.pos;
+      this.world.update(at.x, at.z, this.jumping ? 14 : this.pacer.spare(5));
       this.world.updateDoorSwings(dt);
-      this.processMeshing(8);
+      this.processMeshing(this.jumping ? 14 : this.pacer.spare(6));
       if (this.remotes) this.entities.setRemotePlayers(this.remotes.list());
       this.capture(() => this.entities.update(dt, this.elapsed, this.renderer.camera.quaternion));
       waterFX.update(dt, this.world, this.renderer.camera.position, this.renderer.daylight, this.entities.entities);
@@ -2326,7 +2790,7 @@ class Game {
       // streams, fire, cave echo, village life and the chase music all follow
       // a probe of the player's surroundings (Audio.listen → AudioScape)
       const biome = this.world.generator.biomeAt(Math.floor(pp.x), Math.floor(pp.z));
-      this.audio.listen(dt, this.world, this.player, this.entities.entities, this.weather);
+      this.audio.listen(dt, this.world, this.player, this.entities.entities, this.weather, this.dayTime);
 
       this.tickAcc += dt;
       while (this.tickAcc >= 0.05) {
@@ -2355,51 +2819,31 @@ class Game {
       this.audio.heartbeatTick(dt, hpFrac);
       this.hud.setLowHealth(hpFrac);
 
-      // ambient particles: torch embers + night fireflies near the player
-      this.ambientPT -= dt;
-      if (this.ambientPT <= 0) {
-        this.ambientPT = 0.12;
-        this.emitAmbientParticles();
-      }
-
-      this.autosaveT += dt;
-      if (this.autosaveT >= AUTOSAVE_SECONDS) {
+      if (!bench) this.autosaveT += dt;
+      // edited chunks are packed a little each frame before the save is due
+      if (this.autosaveT >= AUTOSAVE_SECONDS - 6 && !this.net) this.world.stashSome(this.pacer.spare(1.2));
+      if (this.autosaveT >= AUTOSAVE_SECONDS && !this.jumping) {
         this.autosaveT = 0;
-        void this.saveGame().then((ok) => { if (ok) this.hud.toast('Autosaved'); });
+        this.cardWanted = !this.net;
+        void this.saveGame(false, false).then((ok) => {
+          if (this.net || ok === this.autosaveOk) return; // said when it starts to work or stops working
+          this.autosaveOk = ok;
+          this.hud.toast(ok ? 'Autosaved' : m('Could not save. {why}', { why: this.app.whyNot(this.saveErr) }));
+        });
       }
     }
 
-    // camera (with subtle view bobbing while walking)
     const cam = this.renderer.camera;
-    const hSpeed = Math.hypot(this.player.vel.x, this.player.vel.z);
-    let bobY = 0;
-    if (this.hud.settings.bob && this.player.onGround && !this.player.flying && hSpeed > 0.5) {
-      this.camBob += hSpeed * dt * 1.7;
-      bobY = Math.sin(this.camBob * 2) * 0.045 * Math.min(1, hSpeed / 4.3);
-    }
-    if (this.sleepBed) {
-      // lying on the pillow: the view sits above the bed looking down its length
-      const b = this.sleepBed;
-      cam.position.set(b.cx, b.y + 1.45, b.cz);
-      cam.rotation.set(-0.38, b.yaw, 0);
-    } else {
-      cam.position.set(this.player.pos.x, this.player.pos.y + this.player.eyeHeight() + bobY, this.player.pos.z);
-      cam.rotation.set(this.player.pitch, this.player.yaw, 0);
-      if (this.introT < INTRO_TIME) this.applyIntroSweep(cam, dt);
-      cam.rotation.z += this.nether.cameraRoll(); // portal nausea
-    }
-    // damage screen shake: a decaying random offset while shakeT counts down
-    if (this.player.shakeT > 0) {
-      const k = this.player.shakeT / this.player.shakeDur;
-      const m = this.player.shakeMag * k;
-      cam.position.x += (Math.random() - 0.5) * m;
-      cam.position.y += (Math.random() - 0.5) * m;
-      cam.position.z += (Math.random() - 0.5) * m;
-    }
+    if (!paused) this.gfx.camera(dt); // the hand, the dust of a landing, the lean
     const baseFov = this.hud.settings.fov;
     let targetFov = this.player.sprinting ? baseFov + 10.5 : baseFov;
     targetFov += this.nether.fovOffset();
     targetFov -= 12 * Math.min(1, this.player.bowCharge / 0.9); // bow-draw zoom
+    if (!reducedMotion()) {
+      if (this.player.underwaterEye()) targetFov *= 0.93; // water draws things nearer
+      this.fovKick = damp(this.fovKick, 0, 7, dt);
+      if (this.fovKick > 0.2) targetFov += this.fovKick;
+    }
     // spyglass: a hard 10x-ish zoom with the hand tucked away
     const scoping = this.player.scoping && this.state === 'playing';
     if (scoping) targetFov = 9;
@@ -2408,10 +2852,21 @@ class Game {
       this.renderer.setHeldVisible(!scoping);
       if (scoping) { this.audio.play('click'); this.adv.unlock('spyglass'); }
     }
-    if (Math.abs(cam.fov - targetFov) > 0.1) {
-      cam.fov += (targetFov - cam.fov) * Math.min(1, (scoping ? 18 : 10) * dt);
-      cam.updateProjectionMatrix();
-    }
+    const p0 = this.player;
+    const bed = this.sleepBed;
+    this.rig.update(dt, {
+      x: p0.pos.x, y: p0.pos.y + p0.eyeHeight(), z: p0.pos.z, yaw: p0.yaw, pitch: p0.pitch,
+      walk: p0.onGround && !p0.flying ? Math.hypot(p0.vel.x, p0.vel.z) : 0,
+      bob: this.hud.settings.bob && !p0.isRiding(),
+      shake: p0.shakeT / p0.shakeDur, shakeSize: p0.shakeMag,
+      roll: reducedMotion() ? 0 : this.nether.cameraRoll() + this.gfx.feel.roll, // portal nausea, a lean into sideways steps
+      fov: targetFov, fovRate: scoping || this.fovKick > 0.2 ? 18 : 10,
+      // lying on the pillow: the view sits above the bed looking down its length
+      bed: bed ? { x: bed.cx, y: bed.y + 1.45, z: bed.cz, yaw: bed.yaw, pitch: -0.38 } : null,
+    }, p0.view);
+    p0.view = noEvents();
+    if (!bed && this.introT < INTRO_TIME) this.applyIntroSweep(cam, dt);
+    this.updateReach(dt);
 
     this.renderer.updateEnvironment(
       this.dayTime, cam.position.x, cam.position.z, this.elapsed,
@@ -2426,10 +2881,11 @@ class Game {
     this.renderer.setEating(this.player.eating);
     this.renderer.setBlocking(this.player.blocking && this.state === 'playing');
     this.renderer.updateChunkFades(dt);
+    this.gfx.update(dt, this.elapsed, this.dayTime, paused);
     // video settings + the auto render scale (fed while actually in game)
     this.renderer.setRenderScale(this.hud.settings.scale);
     this.renderer.setFancy(this.hud.settings.fancy);
-    if (!paused && this.state !== 'loading') this.renderer.adaptResolution(dt);
+    if (!paused && this.state !== 'loading' && !this.jumping && !this.pacer.returned) this.renderer.adaptResolution(this.pacer.raw, this.pacer.target);
     this.renderer.updateHeld(dt, this.player.isMoving());
     if (this.state === 'playing') {
       const br = this.player.breaking;
@@ -2483,7 +2939,7 @@ class Game {
     // minimap redraw (throttled; block sampling is relatively expensive)
     this.minimapT -= dt;
     if (showMinimap && this.minimapT <= 0) {
-      this.minimapT = 0.22;
+      this.minimapT = 0.055;
       const p = this.player.pos;
       // the column sampler walks rows, so cache the chunk it is in
       let lcx = NaN, lcz = NaN;
@@ -2513,23 +2969,58 @@ class Game {
           } else { out.r = c[0]; out.g = c[1]; out.b = c[2]; }
           return true;
         },
-        this.dayTime,
-        this.player.inventory.count(I.COMPASS) > 0 || this.player.mode === 'creative',
-        this.player.inventory.count(I.CLOCK) > 0 || this.player.mode === 'creative',
       );
     }
+    // the corner chip and biome titles
+    this.infoT -= dt;
+    if (this.infoT <= 0 && this.state !== 'loading') {
+      this.infoT = 0.25;
+      const p = this.player.pos;
+      this.hud.updateInfo({
+        biome: this.world.generator.biomeLabel(Math.floor(p.x), Math.floor(p.z)),
+        dayTime: this.dayTime, day: Math.floor(this.worldDays) + 1, nether: this.world.dimension === 'nether',
+        x: p.x, y: p.y, z: p.z, yaw: this.player.yaw, compass: showMinimap,
+        clock: this.player.inventory.count(I.CLOCK) > 0 || this.player.mode === 'creative',
+      });
+    }
     if (this.hud.isDebugVisible()) this.updateDebug();
+    if (this.state === 'playing') this.worldT += dt;
+    this.hintT -= dt;
+    if (this.hintT <= 0) { this.updateHints(0.4 - this.hintT); this.hintT = 0.4; }
 
     // multiplayer + chat
     this.remotes?.update(dt, this.world.dimension);
-    this.sendPose(dt);
+    this.netGame?.update(dt);
     this.chat.update(dt);
     if (this.chat.playersShown && (!this.input.held('players') || this.state !== 'playing')) this.chat.hidePlayers();
 
     const eye = this.renderer.camera.position;
     const inLava = this.world.getBlock(Math.floor(eye.x), Math.floor(eye.y), Math.floor(eye.z)) === B.LAVA;
+    bench?.before();
     this.renderer.render(this.player.underwaterEye() ? 'water' : inLava ? 'lava' : 'air');
+    bench?.after();
+    if (this.cardWanted) {
+      this.cardWanted = false;
+      this.recordStats();
+      void this.recordWorldCardLater(); // (the canvas can only be read in this very task)
+    }
+    this.pacer.end();
+    if (bench) bench.frame(this.pacer); else this.settleIn();
   };
+
+  /** Quiet moments: prepare what will be needed, and let the picture settings
+   *  find the level this device holds. */
+  private settleIn(): void {
+    if (this.state !== 'playing' || this.jumping || document.hidden) return;
+    const quiet = this.world.streaming === 0 && this.meshes.inFlight.size < 2 && this.reach === this.world.viewDist;
+    const spare = this.pacer.refresh - this.pacer.lastBusy;
+    if (this.toBake.length && spare > 8 && this.elapsed > this.bakeAt) { this.bakeAt = this.elapsed + 0.3; this.bakeAhead(1); } else if (this.bakedFor !== this.world.dimension) this.bakeAhead(0);
+    if (!quiet || this.introT < INTRO_TIME || navigator.webdriver) return;
+    if (this.quality.tick(this.pacer.raw, this.pacer.target, this.pacer.busy, this.renderer.renderScale(), this.renderer.scaleSpent)) {
+      this.world.viewDist = this.hud.settings.view;
+    }
+  }
+  private bakeAt = 0;
 
   private tick20(): void {
     const isNight = Math.sin(this.dayTime * Math.PI * 2) < -0.06;
@@ -2544,6 +3035,12 @@ class Game {
       this.wasNight = true;
     }
     this.player.tick(0.05);
+    if (this.state === 'container') {
+      const v = this.container?.kind === 'trade' ? this.tradeVillager : null, p = this.player.pos;
+      const at = v ? v.pos : this.containerPos ? this.containerPos.split(',').map(Number) : null;
+      const far = at ? Math.hypot((Array.isArray(at) ? at[0] + 0.5 : at.x) - p.x, (Array.isArray(at) ? at[1] : at.y) - p.y, (Array.isArray(at) ? at[2] + 0.5 : at.z) - p.z) > 9 : false;
+      if (v?.dead || far) this.closeContainer();
+    }
     this.entities.tick(isNight);
     this.tickFire(0.05);
 
@@ -2564,6 +3061,8 @@ class Game {
         }
       }
     }
+
+    this.canopy.update(0.05, (x, y, z) => this.witherLeaf(x, y, z));
 
     // One client advances each unleased multiplayer furnace. A player holding
     // its edit lease takes over while the panel is open; everyone else follows
@@ -2620,7 +3119,7 @@ class Game {
     }
 
     // redstone: buttons spring back, plates sense, torch/repeater delays fire
-    if (this.world.dimension !== this.redstoneDim) { this.redstone.reset(); this.redstoneDim = this.world.dimension; }
+    if (this.world.dimension !== this.redstoneDim) { this.redstone.reset(); this.canopy.clear(); this.redstoneDim = this.world.dimension; }
     this.redstone.tick();
 
     // support checks: sand/gravel fall, unsupported plants/torches pop off
@@ -2632,7 +3131,7 @@ class Game {
         const id = this.world.getBlock(x, y, z);
         if (GRAVITY_BLOCKS.has(id)) {
           const below = this.world.getBlock(x, y - 1, z);
-          if (below === B.AIR || below === B.WATER) {
+          if (below === B.AIR || isWet(below)) {
             this.world.setBlock(x, y, z, B.AIR);
             this.entities.spawnFallingBlock(x, y, z, id);
           }
@@ -2657,6 +3156,8 @@ class Game {
             const wx = facing === 0 ? x - 1 : facing === 1 ? x + 1 : x;
             const wz = facing === 2 ? z - 1 : facing === 3 ? z + 1 : z;
             supported = this.world.isSolidAt(wx, y, wz);
+          } else if (plantSupported((a, b, c) => this.world.getBlock(a, b, c), x, y, z, id) !== null) {
+            supported = plantSupported((a, b, c) => this.world.getBlock(a, b, c), x, y, z, id)!;
           } else if (HANGING_PLANTS.has(id)) {
             // weeping vines hang from a ceiling (or from more vine)
             const above = this.world.getBlock(x, y + 1, z);
@@ -2703,7 +3204,8 @@ class Game {
       }
     }
 
-    this.randomTicks();
+    this.world.unhurried(() => this.randomTicks());
+    if (!this.net) this.growIndoors();
     // fluids step on vanilla's clock: water every 5 ticks, lava every 30
     // (every 10 in the Nether)
     this.world.tickFluids();
@@ -2737,7 +3239,9 @@ class Game {
     for (let dz = -3; dz <= 3; dz++) {
       for (let dx = -3; dx <= 3; dx++) {
         const chunk = this.world.getChunk(pcx + dx, pcz + dz);
-        if (!chunk || !chunk.ready) continue;
+        // land nobody has touched stays as it was made: grass creeping over every
+        // bare patch and ice over every pond meant remeshing (and saving) it all
+        if (!chunk || !chunk.ready || !chunk.modified) continue;
         for (let n = 0; n < 3; n++) {
           const lx = (Math.random() * 16) | 0;
           const lz = (Math.random() * 16) | 0;
@@ -2746,6 +3250,8 @@ class Game {
 
           // plant layer sits just above the heightmap surface
           const plant = this.world.getBlock(wx, hm, wz);
+          if (this.growTall(wx, hm, wz)) continue;
+          if (tickWidePlant(this.world, wx, hm, wz, plant)) continue;
           if (plant === B.SAPLING) {
             if (Math.random() < 0.06) this.growTree(wx, hm, wz);
             continue;
@@ -2757,8 +3263,7 @@ class Game {
           // still water freezes over in snowy biomes
           if (hm > 0 && this.world.dimension === 'overworld' && this.world.getBlock(wx, hm - 1, wz) === B.WATER &&
             Math.random() < 0.05 && this.world.waterLevel(wx, hm - 1, wz) === 0) {
-            const biome = this.world.generator.biomeAt(wx, wz);
-            if (biome === 'snow' || biome === 'taiga') this.world.setBlock(wx, hm - 1, wz, B.ICE);
+            if (this.world.generator.freezes(wx, wz)) this.world.setBlock(wx, hm - 1, wz, B.ICE);
             continue;
           }
           if (plant === B.WHEAT_0 || plant === B.WHEAT_1 ||
@@ -2792,6 +3297,57 @@ class Game {
     }
   }
 
+  private canopy = new Canopy();
+  /** One leaf of a felled tree lets go. */
+  private witherLeaf(x: number, y: number, z: number): void {
+    const w = this.world, id = w.getBlock(x, y, z);
+    if (!LEAF_BLOCKS.has(id)) return;
+    w.setBlock(x, y, z, B.AIR);
+    const p = this.player.pos;
+    if (Math.hypot(p.x - x, p.y - y, p.z - z) < 24) {
+      this.entities.spawnBlockParticles(x, y, z, id, 4);
+      if (Math.random() < 0.3) this.audio.dig('grass', 0.25, 0.9, id);
+    }
+    for (const [what, n] of leafDrops(id)) if (n > 0) this.entities.spawnDrop(x + 0.5, y + 0.3, z + 0.5, what, n);
+  }
+
+  /** Sugar cane and cactus grow to three high. True when this column holds one. */
+  private growTall(x: number, y: number, z: number): boolean {
+    const w = this.world;
+    // cane starts at the surface; cactus is solid, so the surface is its top
+    const id = w.getBlock(x, y, z) === B.SUGAR_CANE ? B.SUGAR_CANE : w.getBlock(x, y - 1, z) === B.CACTUS ? B.CACTUS : 0;
+    if (!id) return false;
+    let base = id === B.CACTUS ? y - 1 : y, top = base;
+    while (w.getBlock(x, base - 1, z) === id) base--;
+    while (w.getBlock(x, top + 1, z) === id) top++;
+    if (top - base >= 2 || w.getBlock(x, top + 1, z) !== B.AIR || Math.random() > 0.06) return true;
+    if (id === B.CACTUS && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => isSolid(w.getBlock(x + a, top + 1, z + b)))) return true;
+    w.setBlock(x, top + 1, z, id);
+    return true;
+  }
+
+  /** Crops and saplings under a roof (a greenhouse, a lit cellar) grow like those
+   *  in the open, as long as daylight or a lamp reaches them. */
+  private growIndoors(): void {
+    const w = this.world, p = this.player.pos;
+    for (let i = 0; i < 150; i++) {
+      const x = Math.floor(p.x + Math.random() * 32 - 16), y = Math.floor(p.y + Math.random() * 16 - 8), z = Math.floor(p.z + Math.random() * 32 - 16);
+      const id = w.getBlock(x, y, z);
+      if (id === B.AIR || def(id).solid || y < 1) continue;
+      const c = w.getChunk(Math.floor(x / CX), Math.floor(z / CZ));
+      if (!c?.ready || !c.modified || c.heightmap[(z & 15) * 16 + (x & 15)] <= y) continue; // the open sky is randomTicks' job
+      const next = this.nextCropStage(id), stem = id === B.PUMPKIN_STEM || id === B.MELON_STEM;
+      const wide = id === B.CHERRY_SAPLING || id === B.MAPLE_SAPLING || id === B.BAMBOO_SHOOT || id === B.BAMBOO || id === B.BERRY_BUSH;
+      if (next === id && !stem && !wide && id !== B.SAPLING && id !== B.SUGAR_CANE) continue;
+      if (w.skyLight(x, y, z) < 0.6 && !w.anyTorchNear(x, y, z, 8)) continue;
+      if (id === B.SUGAR_CANE) { let b = y; while (w.getBlock(x, b - 1, z) === id) b--; this.growTall(x, b, z); }
+      else if (wide) tickWidePlant(w, x, y, z, id);
+      else if (id === B.SAPLING) { if (Math.random() < 0.06 && w.getBlock(x, y + 5, z) === B.AIR && w.getBlock(x, y + 2, z) === B.AIR) this.growTree(x, y, z); }
+      else if (stem) { if (Math.random() < 0.12) this.growFruit(x, y, z, id === B.PUMPKIN_STEM ? B.PUMPKIN : B.MELON); }
+      else if (Math.random() < 0.2 && w.getBlock(x, y - 1, z) === B.FARMLAND) w.setBlock(x, y, z, next);
+    }
+  }
+
   private nextCropStage(id: number): number {
     switch (id) {
       case B.WHEAT_0: return B.WHEAT_1;
@@ -2806,36 +3362,52 @@ class Game {
     }
   }
 
-  /** Light ambient life: torch embers and night fireflies near the player. */
-  private emitAmbientParticles(): void {
-    const p = this.player.pos;
-    // (Nether embers, spores, ash and wisps come from NetherFX)
-    const pcx = Math.floor(p.x / CX), pcz = Math.floor(p.z / CZ);
-    for (let dz = -1; dz <= 1; dz++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const c = this.world.getChunk(pcx + dx, pcz + dz);
-        if (!c || c.torches.size === 0 || Math.random() > 0.5) continue;
-        const arr = [...c.torches];
-        const idx = arr[(Math.random() * arr.length) | 0];
-        const tx = c.cx * CX + (idx & 15);
-        const tz = c.cz * CZ + ((idx >> 4) & 15);
-        const ty = idx >> 8;
-        if (Math.hypot(tx + 0.5 - p.x, tz + 0.5 - p.z) < 18) {
-          this.entities.spawnTorchFlame(tx + 0.5, ty + 0.62, tz + 0.5);
-        }
+  /** The start of a world: the camera coming down, the turn-your-phone card, the
+   *  touch guide. Hints and place names wait until they are over. */
+  private showingOff(): boolean {
+    return this.introT < INTRO_TIME || !!this.touch?.asking || !!this.tutorial?.active;
+  }
+
+  /** Feed the first-hour hints (Hints.ts) what they look at. */
+  private updateHints(dt: number): void {
+    const p = this.player, inv = p.inventory;
+    let logs = 0, planks = 0, table = 0, stone = 0, torch = 0, furnace = 0, pick = false, food = false, ore = false, bed = false, catcher = false, caught = false;
+    if (this.state === 'playing' && this.hud.settings.hints) {
+      for (const s of inv.slots) {
+        if (!s) continue;
+        const d = def(s.id);
+        if (/_(log|stem)$/.test(d.name)) logs += s.count;
+        else if (/_planks$|^planks$/.test(d.name)) planks += s.count;
+        else if (s.id === B.TABLE) table++;
+        else if (s.id === B.COBBLE || d.name.startsWith('stone_')) stone += s.count;
+        else if (s.id === B.TORCH) torch += s.count;
+        else if (s.id === B.FURNACE) furnace++;
+        else if (s.id === B.BED) bed = true;
+        else if (/_ore$|^raw_/.test(d.name) && !d.food) ore = true;
+        if (d.toolInfo?.kind === 'pickaxe') pick = true;
+        if (d.food) food = true;
+        if (s.id === I.MOB_CATCHER) catcher = true;
+        if (s.id === I.MOB_CATCHER_FILLED) caught = true;
       }
+      if (this.adv.isUnlocked('iron_age')) furnace++;
     }
-    if (Math.sin(this.dayTime * Math.PI * 2) < -0.12 && Math.random() < 0.4) {
-      const fx = Math.floor(p.x + (Math.random() - 0.5) * 14);
-      const fz = Math.floor(p.z + (Math.random() - 0.5) * 14);
-      const c = this.world.getChunk(Math.floor(fx / CX), Math.floor(fz / CZ));
-      if (c && c.ready) {
-        const h = c.heightmap[(fz & 15) * 16 + (fx & 15)];
-        if (this.world.getBlock(fx, h - 1, fz) === B.GRASS) {
-          this.entities.spawnFirefly(fx + 0.5, h + 0.4 + Math.random() * 1.2, fz + 0.5);
-        }
-      }
-    }
+    const br = p.breaking, bid = br ? this.world.getBlock(br.x, br.y, br.z) : 0;
+    // (a hint that can't wait may stand beside a place name; the others take turns)
+    const now = !!p.bobber && p.bobber.biteT > 0 || p.air < 12;
+    this.hints.update(dt, this.hud.settings.hints, this.showingOff() || this.hud.titleUp && !now, {
+      playing: this.state === 'playing', survival: p.mode === 'survival', nether: this.world.dimension === 'nether',
+      t: this.worldT, dayTime: this.dayTime, day: Math.floor(this.worldDays) + 1,
+      logs, planks, table, pick, stone, torch, food, ore, furnace, bed: bed || !!this.spawnPoint,
+      hunger: p.hunger, hp: p.hp,
+      wrongTool: p.mode === 'survival' && bid && def(bid).tool === 'pickaxe' && !canHarvest(bid, p.heldId()) ? def(bid).label : '',
+      riding: p.riding ? (p.riding.kind === 'horse' && p.riding.tamed ? '' : p.riding.kind as string) : '',
+      bobber: !!p.bobber && !p.bobber.dead && p.bobber.inWaterT > 0, bite: !!p.bobber && !p.bobber.dead && p.bobber.biteT > 0,
+      swimmingLow: p.air < 12 && p.underwaterEye() && p.mode === 'survival',
+      veteran: this.veteran, tableNear: false, died: this.diedNow, gliderWorn: inv.armor.some((a) => a?.id === I.GLIDER),
+      pets: this.entities.petStatus().length > 0, catcher, caught,
+      ctrl: performance.now() - keyLock.missed < 5000,
+      foe: p.mode === 'survival' && this.entities.foeNear(p.pos, 8),
+    });
   }
 
   /** Bone meal: instantly mature a crop, grow a sapling into a tree, or
@@ -2853,6 +3425,8 @@ class Game {
       return true;
     }
     if (id === B.SAPLING) { this.growTree(x, y, z); return true; }
+    const wide = boneMealWide(this.world, x, y, z, id);
+    if (wide !== null) return wide;
     if (id === B.WEEPING_VINES || id === B.TWISTING_VINES) return this.growVine(x, y, z, id);
     if (id === B.PUMPKIN_STEM || id === B.MELON_STEM) {
       return this.growFruit(x, y, z, id === B.PUMPKIN_STEM ? B.PUMPKIN : B.MELON);
@@ -2912,8 +3486,8 @@ class Game {
   private killXp(kind: string): number {
     if (kind === 'emberghast') return 10;
     if (kind === 'blaze') return 10;
-    if (['zombie', 'skeleton', 'spider', 'creeper', 'cinderling', 'ashstalker', 'phantom',
-      'piglin', 'zombified_piglin', 'hoglin', 'wither_skeleton', 'magma_cube'].includes(kind)) return 5;
+    if (kind === 'gloomlure') return 8;
+    if (CAPTURABLE.has(kind)) return 5; // every monster
     return 1 + Math.floor(Math.random() * 3);
   }
 
@@ -2929,8 +3503,12 @@ class Game {
     this.entities.spawnPoof(p.pos.x, p.pos.y + 1, p.pos.z);
     p.pos = { x: Math.floor(x) + 0.5, y: ty + 0.01, z: Math.floor(z) + 0.5 };
     p.vel = { x: 0, y: 0, z: 0 };
+    this.fovKick = 16;
+    this.rig.cut();
     this.audio.play('whoosh');
     this.audio.play('emerge');
+    effects.play('burst', p.pos.x, p.pos.y + 0.9, p.pos.z, { color: 0x3fd0b4 });
+    effects.play('shock', p.pos.x, p.pos.y, p.pos.z, { size: 0.9, color: 0x3fd0b4 });
     if (p.mode === 'survival') p.damage(2, undefined, 'Fell victim to a warp pearl');
     this.adv.unlock('warp');
   }
@@ -2993,178 +3571,30 @@ class Game {
     this.audio.dig('grass', 0.7);
   }
 
+  /** Chunks into meshes: one frame's share (see MeshPipeline). */
   private processMeshing(budgetMs: number): void {
-    if (this.world.dirtySet.size === 0) return;
-    const pcx = Math.floor(this.player.pos.x / CX);
-    const pcz = Math.floor(this.player.pos.z / CZ);
-    // bias toward chunks the player is looking at, so moving forward fills in
-    // ahead first (any meshing lag shows up behind you, not in your path)
-    const fx = -Math.sin(this.player.yaw), fz = -Math.cos(this.player.yaw);
-    const jobs: { key: string; d: number }[] = [];
-    for (const key of this.world.dirtySet) {
-      const [cx, cz] = key.split(',').map(Number);
-      const dx = cx - pcx, dz = cz - pcz;
-      const dist2 = dx * dx + dz * dz;
-      const front = (dx * fx + dz * fz) / (Math.hypot(dx, dz) || 1); // -1..1
-      jobs.push({ key, d: dist2 - front * 6 });
-    }
-    jobs.sort((a, b) => a.d - b.d);
-
-    const worker = this.ensureMeshWorker();
-    if (worker) {
-      // off-thread: keep a few jobs in flight; the worker meshes without ever
-      // blocking the render frame. Snapshots are posted with transferable buffers.
-      const MAX_INFLIGHT = 4;
-      for (const job of jobs) {
-        if (this.meshInFlight.size >= MAX_INFLIGHT) break;
-        if (this.meshInFlight.has(job.key)) continue;
-        const [cx, cz] = job.key.split(',').map(Number);
-        const chunk = this.world.getChunk(cx, cz);
-        if (!chunk || !chunk.ready) { this.world.dirtySet.delete(job.key); continue; }
-        if (!this.world.neighborsReady(cx, cz)) continue;
-        const { job: msg, transfers } = this.buildMeshJob(cx, cz, ++this.meshJobId);
-        worker.postMessage({ type: 'job', job: msg }, transfers);
-        this.meshInFlight.add(job.key);
-        this.world.dirtySet.delete(job.key); // re-added by markDirty if edited mid-flight
-      }
-      this.meshPerFrame = this.meshInFlight.size;
-      return;
-    }
-
-    // synchronous fallback (no Worker support)
-    const t0 = performance.now();
-    let meshed = 0;
-    for (const job of jobs) {
-      if (performance.now() - t0 > budgetMs) break;
-      const [cx, cz] = job.key.split(',').map(Number);
-      const chunk = this.world.getChunk(cx, cz);
-      if (!chunk || !chunk.ready) {
-        this.world.dirtySet.delete(job.key);
-        continue;
-      }
-      if (!this.world.neighborsReady(cx, cz)) continue; // wait for neighbors
-      const m0 = performance.now();
-      const arrays = buildChunkGeometry(this.world, chunk, this.atlas);
-      this.meshMs = this.meshMs * 0.9 + (performance.now() - m0) * 0.1;
-      this.renderer.setChunkGeometry(job.key, cx, cz, chunkGeometryFromArrays(arrays));
-      chunk.dirty = false;
-      this.world.dirtySet.delete(job.key);
-      meshed++;
-    }
-    this.meshPerFrame = meshed;
+    this.meshes.update(this.player.pos.x, this.player.pos.z, budgetMs);
   }
-
-  /** Lazily spin up the mesh worker; returns null if Workers are unavailable. */
-  private ensureMeshWorker(): Worker | null {
-    if (this.meshWorkerTried) return this.meshWorker;
-    this.meshWorkerTried = true;
-    try {
-      const w = new Worker(new URL('./engine/mesh-worker.ts', import.meta.url), { type: 'module' });
-      w.postMessage({ type: 'init', rects: this.atlas.allRects() });
-      w.onmessage = (e: MessageEvent) => this.onMeshDone(e.data);
-      w.onerror = () => {
-        // fall back to synchronous meshing; requeue anything in flight
-        this.meshWorker = null;
-        this.meshSent.clear();
-        for (const k of this.meshInFlight) this.world.dirtySet.add(k);
-        this.meshInFlight.clear();
-      };
-      this.meshWorker = w;
-    } catch {
-      this.meshWorker = null;
-    }
-    return this.meshWorker;
-  }
-
-  private onMeshDone(data: { key: string; cx: number; cz: number; ms: number; solid: GeoArrays | null; water: GeoArrays | null; miss?: boolean }): void {
-    this.meshInFlight.delete(data.key);
-    if (data.miss) {
-      // the worker lacked a chunk version we thought it had: resend everything
-      this.meshSent.clear();
-      this.world.dirtySet.add(data.key);
-      return;
-    }
-    this.meshMs = this.meshMs * 0.9 + data.ms * 0.1;
-    // edited mid-flight (re-dirtied) or unloaded -> discard this (now stale) result
-    if (this.world.dirtySet.has(data.key)) return;
-    const chunk = this.world.getChunk(data.cx, data.cz);
-    if (!chunk || !chunk.ready) return;
-    chunk.dirty = false;
-    this.renderer.setChunkGeometry(data.key, data.cx, data.cz,
-      chunkGeometryFromArrays({ solid: data.solid, water: data.water }));
-  }
-
-  /** Snapshot the 3x3 chunk region + the world state the mesher reads, with
-   *  transferable buffers, for the worker to mesh off-thread. */
-  private buildMeshJob(cx: number, cz: number, id: number): { job: MeshJob; transfers: Transferable[] } {
-    const chunks: (MeshChunkSnap | null)[] = [];
-    const transfers: Transferable[] = [];
-    for (let dz = -1; dz <= 1; dz++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const c = this.world.getChunk(cx + dx, cz + dz);
-        if (c && c.ready) {
-          const torches = Uint32Array.from(c.torches);
-          const glowers = Uint32Array.from(c.glowers);
-          const key = chunkKey(cx + dx, cz + dz);
-          if (this.meshSent.get(key) === c.version) {
-            chunks.push({ cx: cx + dx, cz: cz + dz, ver: c.version, torches, glowers }); // worker has it
-          } else {
-            const data = c.data.slice();
-            const heightmap = c.heightmap.slice();
-            chunks.push({ cx: cx + dx, cz: cz + dz, ver: c.version, data, heightmap, torches, glowers });
-            transfers.push(data.buffer, heightmap.buffer);
-            this.meshSent.set(key, c.version);
-          }
-          transfers.push(torches.buffer, glowers.buffer);
-        } else {
-          chunks.push(null);
-        }
-      }
-    }
-    const bx = cx * CX, bz = cz * CZ;
-    const tint = this.world.columnTints(cx, cz); // cached per chunk (worker-computed)
-    transfers.push(tint.buffer);
-    // only the state entries within the center chunk (+1 block for door/liquid edges)
-    const inRange = (k: string): boolean => {
-      const ci = k.indexOf(','), cj = k.indexOf(',', ci + 1);
-      const x = +k.slice(0, ci), z = +k.slice(cj + 1);
-      return x >= bx - 1 && x <= bx + 16 && z >= bz - 1 && z <= bz + 16;
-    };
-    const filt = <T>(m: Map<string, T>): [string, T][] => {
-      const o: [string, T][] = [];
-      for (const e of m) if (inRange(e[0])) o.push(e);
-      return o;
-    };
-    const job: MeshJob = {
-      id, key: chunkKey(cx, cz), cx, cz, chunks, tint,
-      torchFacings: filt(this.world.torchFacings),
-      bedFacings: filt(this.world.bedFacings),
-      doorStates: filt(this.world.doorStates) as [string, MeshDoor][],
-      redstoneStates: filt(this.world.redstoneStates) as [string, MeshRedstone][],
-      redstonePower: filt(this.world.redstonePower),
-      waterLevels: filt(this.world.waterLevels),
-      lavaLevels: filt(this.world.lavaLevels),
-    };
-    return { job, transfers };
-  }
+  /** chunk keys being meshed off-thread (test harnesses wait on this) */
+  get meshInFlight(): ReadonlySet<string> { return this.meshes.inFlight; }
 
   private updateDebug(): void {
     const p = this.player.pos;
     const yawDeg = ((this.player.yaw * 180 / Math.PI) % 360 + 360) % 360;
-    const dirs = ['North (-Z)', 'West (-X)', 'South (+Z)', 'East (+X)'];
-    const facing = dirs[Math.round(yawDeg / 90) % 4];
-    const c = this.entities.counts();
-    const biome = this.world.generator.biomeAt(Math.floor(p.x), Math.floor(p.z));
+    const dirs = [m('North (-Z)'), m('West (-X)'), m('South (+Z)'), m('East (+X)')];
+    const c = this.entities.counts(), cull = this.renderer.culler;
+    const biome = this.world.generator.biomeLabel(Math.floor(p.x), Math.floor(p.z));
     this.hud.updateDebug([
-      `Voxelcraft (${this.fps.toFixed(0)} fps)`,
+      `${GAME} (${t('{fps} fps, script {ms} ms', { fps: (1000 / this.pacer.frame).toFixed(0), ms: this.pacer.busy.toFixed(1) })})`,
       `XYZ: ${p.x.toFixed(3)} / ${p.y.toFixed(3)} / ${p.z.toFixed(3)}`,
-      `Chunk: ${Math.floor(p.x / 16)} ${Math.floor(p.z / 16)}  in ${Math.floor(p.x) & 15} ${Math.floor(p.z) & 15}`,
-      `Facing: ${facing} (yaw ${yawDeg.toFixed(1)})`,
-      `Biome: ${this.world.generator.biomeLabel(Math.floor(p.x), Math.floor(p.z))}  Day: ${(this.dayTime * 100).toFixed(0)}%`,
-      `Chunks: ${this.world.countLoaded()} loaded, ${this.world.dirtySet.size} dirty`,
-      `Mesh: ${this.meshMs.toFixed(2)} ms/chunk (${this.meshPerFrame}/frame)  Gen: ${this.world.genMs.toFixed(1)} ms/chunk`,
-      `Entities: ${c.mobs} mobs, ${c.drops} drops, ${c.other} fx`,
-      `Mode: ${this.player.mode}${this.player.flying ? ' (flying)' : ''}${this.player.onGround ? ' on ground' : ''}`,
+      t('Chunk: {x} {z}  in {bx} {bz}', { x: Math.floor(p.x / 16), z: Math.floor(p.z / 16), bx: Math.floor(p.x) & 15, bz: Math.floor(p.z) & 15 }),
+      t('Facing: {way} (yaw {yaw})', { way: dirs[Math.round(yawDeg / 90) % 4], yaw: yawDeg.toFixed(1) }),
+      t('Biome: {biome}  Day: {n}%', { biome: m(placeName(biome)), n: (this.dayTime * 100).toFixed(0) }),
+      t('Chunks: {n} loaded, {d} dirty', { n: this.world.countLoaded(), d: this.world.dirtySet.size }),
+      t('Mesh: {ms} ms/chunk ({n}/frame)  Sections: {a}/{b}  Gen: {gen} ms/chunk',
+        { ms: this.meshes.ms.toFixed(2), n: this.meshes.perFrame, a: cull.shown, b: cull.total, gen: this.world.genMs.toFixed(1) }),
+      t('Entities: {mobs} mobs, {drops} drops, {n} fx', { mobs: c.mobs, drops: c.drops, n: c.other }),
+      `${t('Mode: {mode}', { mode: m(this.player.mode === 'creative' ? 'Creative' : 'Survival') })}${this.player.flying ? ` ${t('(flying)')}` : ''}${this.player.onGround ? ` ${t('on ground')}` : ''}`,
     ]);
   }
 
@@ -3211,6 +3641,14 @@ class Game {
       if (id === B.AIR || id === B.WATER || id === B.LAVA) {
         break;
       }
+      // plants, torches, rails, doors and beds give way and drop
+      if (!def(id).solid || DOOR_LOWERS.has(id) || DOOR_UPPERS.has(id) || id === B.BED || id === B.BED_HEAD || id === B.CAKE) {
+        const d = def(id), item = DOOR_LOWERS.has(id) || DOOR_UPPERS.has(id) ? doorItemFor(id) : id === B.BED_HEAD ? B.BED : d.drop === null ? 0 : d.drop?.id ?? id;
+        this.world.torchFacings.delete(`${bx},${by},${bz}`);
+        this.world.setBlock(bx, by, bz, B.AIR);
+        if (item) this.entities.spawnDrop(bx + 0.5, by + 0.4, bz + 0.5, item, 1);
+        break;
+      }
       if (id === B.BEDROCK || id === B.OBSIDIAN || id === B.PORTAL || id === B.FURNACE || id === B.FURNACE_LIT || id === B.CHEST || id === B.CHEST_LOOT || id === B.BARREL) {
         pushable = false;
         break;
@@ -3221,32 +3659,23 @@ class Game {
 
     if (!pushable || count >= 12) return;
 
-    const pushPos = (px: number, py: number, pz: number) => {
-      const p = this.player.pos;
-      if (p.x + 0.3 > px && p.x - 0.3 < px + 1 &&
-          p.y + 1.8 > py && p.y < py + 1 &&
-          p.z + 0.3 > pz && p.z - 0.3 < pz + 1) {
-        this.player.pos.x += dx;
-        this.player.pos.y += dy;
-        this.player.pos.z += dz;
-      }
+    // whoever stands where a block is about to be goes ahead of it
+    const pushPos = (px: number, py: number, pz: number): void => {
+      this.shove(this.player.pos, 0.6, 1.8, px, py, pz, dx, dy, dz);
       for (const mob of this.entities.entities) {
-        if (!this.entities.isMob(mob)) continue;
-        const hw = mob.box.w / 2;
-        if (mob.pos.x + hw > px && mob.pos.x - hw < px + 1 &&
-            mob.pos.y + mob.box.h > py && mob.pos.y < py + 1 &&
-            mob.pos.z + hw > pz && mob.pos.z - hw < pz + 1) {
-          mob.pos.x += dx;
-          mob.pos.y += dy;
-          mob.pos.z += dz;
-        }
+        if (this.entities.isMob(mob)) this.shove(mob.pos, mob.box.w, mob.box.h, px, py, pz, dx, dy, dz);
       }
     };
 
     for (let i = line.length - 1; i >= 0; i--) {
       const [bx, by, bz, id] = line[i];
-      pushPos(bx, by, bz);
+      pushPos(bx + dx, by + dy, bz + dz);
+      const meta = this.world.bedFacings.get(`${bx},${by},${bz}`), gate = this.world.doorStates.get(`${bx},${by},${bz}`);
       this.world.setBlock(bx + dx, by + dy, bz + dz, id);
+      // a pushed stair, slab or gate keeps facing the way it did
+      const to = `${bx + dx},${by + dy},${bz + dz}`;
+      if (META_BLOCKS.has(id) && meta !== undefined) this.world.bedFacings.set(to, meta); else if (META_BLOCKS.has(id)) this.world.bedFacings.delete(to);
+      if (gate && GATE_IDS.has(id)) { this.world.doorStates.set(to, gate); this.world.doorStates.delete(`${bx},${by},${bz}`); }
     }
 
     const headX = x + dx, headY = y + dy, headZ = z + dz;
@@ -3254,6 +3683,16 @@ class Game {
     this.world.setBlock(headX, headY, headZ, B.PISTON_HEAD);
     this.world.pistonFacings.set(`${headX},${headY},${headZ}`, facing);
     this.audio.play('doorOpen');
+  }
+
+  /** Move a body out of the cell (px,py,pz), along (dx,dy,dz) and no further. */
+  private shove(pos: { x: number; y: number; z: number }, w: number, h: number, px: number, py: number, pz: number, dx: number, dy: number, dz: number): void {
+    const hw = w / 2, gap = 0.002;
+    if (pos.x + hw <= px || pos.x - hw >= px + 1 || pos.y + h <= py || pos.y >= py + 1 || pos.z + hw <= pz || pos.z - hw >= pz + 1) return;
+    if (dx) pos.x = dx > 0 ? px + 1 + hw + gap : px - hw - gap;
+    else if (dy) pos.y = dy > 0 ? py + 1 + gap : py - h - gap;
+    else pos.z = dz > 0 ? pz + 1 + hw + gap : pz - hw - gap;
+    if (pos === this.player.pos) this.player.view.glide = true;
   }
 
   retractPiston(x: number, y: number, z: number): void {
@@ -3269,16 +3708,12 @@ class Game {
       if (baseId === B.STICKY_PISTON) {
         const pullX = x + 2 * dx, pullY = y + 2 * dy, pullZ = z + 2 * dz;
         const pullId = this.world.getBlock(pullX, pullY, pullZ);
-        if (pullId !== B.AIR && pullId !== B.BEDROCK && pullId !== B.OBSIDIAN && pullId !== B.PORTAL && pullId !== B.FURNACE && pullId !== B.FURNACE_LIT && pullId !== B.CHEST && pullId !== B.CHEST_LOOT && pullId !== B.BARREL) {
-          const p = this.player.pos;
-          if (p.x + 0.3 > pullX && p.x - 0.3 < pullX + 1 &&
-              p.y + 1.8 > pullY && p.y < pullY + 1 &&
-              p.z + 0.3 > pullZ && p.z - 0.3 < pullZ + 1) {
-            this.player.pos.x -= dx;
-            this.player.pos.y -= dy;
-            this.player.pos.z -= dz;
-          }
+        if (pullId !== B.AIR && def(pullId).solid && !DOOR_LOWERS.has(pullId) && !DOOR_UPPERS.has(pullId) && pullId !== B.BED && pullId !== B.BED_HEAD && pullId !== B.BEDROCK && pullId !== B.OBSIDIAN && pullId !== B.PORTAL && pullId !== B.FURNACE && pullId !== B.FURNACE_LIT && pullId !== B.CHEST && pullId !== B.CHEST_LOOT && pullId !== B.BARREL) {
+          this.shove(this.player.pos, 0.6, 1.8, headX, headY, headZ, -dx, -dy, -dz);
+          const meta = this.world.bedFacings.get(`${pullX},${pullY},${pullZ}`), gate = this.world.doorStates.get(`${pullX},${pullY},${pullZ}`);
           this.world.setBlock(headX, headY, headZ, pullId);
+          if (META_BLOCKS.has(pullId) && meta !== undefined) this.world.bedFacings.set(`${headX},${headY},${headZ}`, meta);
+          if (gate && GATE_IDS.has(pullId)) this.world.doorStates.set(`${headX},${headY},${headZ}`, gate);
           this.world.setBlock(pullX, pullY, pullZ, B.AIR);
         }
       }
@@ -3290,14 +3725,16 @@ class Game {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     this.net?.close();
+    this.netGame?.dispose();
     this.remotes?.clear();
     this.chat.dispose();
-    this.meshWorker?.terminate();
-    this.meshWorker = null;
+    this.meshes.dispose();
     this.world.dispose(); // stop the terrain-generation workers
     this.input.exitLock();
     this.input.dispose();
+    this.tutorial?.dispose();
     this.touch?.dispose();
+    this.hud.speaking = () => false;
     this.unsubInputMode?.();
     this.audio.setRain('off');
     this.entities.clear();
@@ -3308,161 +3745,10 @@ class Game {
     this.mapOverlay.dispose();
     this.weather.dispose();
     this.status.dispose();
+    this.hints.dispose();
     this.hud.hideGameUI();
     this.hud.hideLoading();
+    this.gfx.dispose();
     this.renderer.dispose();
   }
 }
-
-// =============================================================================
-
-class App {
-  root: HTMLElement;
-  atlas = new Atlas();
-  audio = new AudioEngine();
-  db = new SaveDB();
-  hud: HUD;
-  private game: Game | null = null;
-
-  constructor() {
-    this.root = document.getElementById('app')!;
-    initInputMode(); // phones start in the touch layout (the title screen reads it)
-    this.hud = new HUD(this.root, this.atlas, this.audio);
-    // resume audio on the first user gesture (mobile needs a touch to unlock the
-    // AudioContext; the menu buttons help, but this guarantees it everywhere)
-    // A touch *press* grants no user activation (the lift does), so Safari
-    // only lets the audio start from touchend / pointerup / click.
-    const unlock = (): void => { this.audio.ensure(); };
-    window.addEventListener('pointerdown', unlock, { capture: true });
-    window.addEventListener('pointerup', unlock, { capture: true });
-    window.addEventListener('click', unlock, { capture: true });
-    window.addEventListener('keydown', unlock, { capture: true });
-    window.addEventListener('touchend', unlock, { capture: true });
-    // resume audio when returning to the tab (mobile suspends it in the background)
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.audio.ensure(); });
-    (window as unknown as { __audio: AudioEngine }).__audio = this.audio; // dev: title-screen music harnesses
-    void this.showMenu();
-  }
-
-  async showMenu(): Promise<void> {
-    this.game = null;
-    this.audio.setMenuMusic(true);
-    let saves: Awaited<ReturnType<SaveDB['list']>> = [];
-    try {
-      saves = await this.db.list();
-    } catch (err) {
-      console.error('IndexedDB unavailable', err);
-    }
-    this.hud.showMenu(saves, {
-      onPlay: (slot, fresh) => void this.startGame(slot, fresh),
-      onDelete: (slot) => {
-        void this.db.delete(slot).then(() => this.showMenu());
-      },
-      onPack: (files) => {
-        void this.atlas.loadResourcePack(files).then(async (n) => {
-          if (n > 0) { this.hud.toast(`Resource pack applied (${n} textures)`); return; }
-          // a world file slipped into the texture-pack picker? import it instead
-          // of the unhelpful "no textures" dead-end (a common mix-up).
-          const worldFile = files.find((f) => /\.(vcworld|json)$/i.test(f.name));
-          if (worldFile) {
-            try { importWorld(await worldFile.text()); await this.uploadWorld(worldFile); return; }
-            catch { /* not actually a world file */ }
-          }
-          this.hud.toast('No textures found. To load a saved world, use “Import World”.');
-        });
-      },
-      onExport: (slot) => void this.downloadWorld(slot),
-      onImport: (file) => void this.uploadWorld(file),
-      onJoin: (address, name, status) => this.joinServer(address, name, status),
-    });
-  }
-
-  /** Multiplayer: connect, then start a game in the server's world (with the
-   *  player's saved state from the server, if they have played there before). */
-  private async joinServer(address: string, name: string, status: (msg: string, error?: boolean) => void): Promise<void> {
-    status('Connecting…');
-    let net: NetClient;
-    try {
-      net = await NetClient.connect(address, name);
-    } catch (err) {
-      status((err as Error).message || 'Could not connect', true);
-      return;
-    }
-    const w = net.welcome;
-    const you = w.you;
-    const save: SaveState | null = you ? {
-      version: SAVE_VERSION, seed: w.seed, gameMode: you.gameMode,
-      player: you.player as SaveState['player'], inventory: you.inventory as SaveState['inventory'],
-      dimension: you.dimension, world: {}, blockEntities: {},
-      environment: { dayTime: w.dayTime },
-      ...(Array.isArray(you.pendingItems) ? { pendingItems: you.pendingItems as SlotData[] } : {}),
-      ...(you.spawn ? { spawn: you.spawn } : {}),
-      ...(Array.isArray(you.advancements) ? { advancements: you.advancements as string[] } : {}),
-      ...(Array.isArray(you.pets) ? { pets: you.pets as SaveState['pets'] } : {}),
-      lastPlayed: Date.now(),
-    } : null;
-    this.hud.hideMenu();
-    this.audio.setMenuMusic(false);
-    this.game = new Game(this, `mp:${w.world}`, save, save ? null : { seed: w.seed, mode: w.mode }, net);
-  }
-
-  /** Download a saved world as a portable .json file. */
-  private async downloadWorld(slot: string): Promise<void> {
-    try {
-      const state = await this.db.load(slot);
-      if (!state) { this.hud.toast('World not found'); return; }
-      const blob = exportWorld(slot, state);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${slot.replace(/[^a-z0-9 _-]+/gi, '_')}.vcworld.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      this.hud.toast(`Exported "${slot}"`);
-    } catch (err) {
-      console.error('export failed', err);
-      this.hud.toast('Export failed');
-    }
-  }
-
-  /** Load a world file (from this or another machine) into a new save slot. */
-  private async uploadWorld(file: File): Promise<void> {
-    try {
-      const text = await file.text();
-      const { slot, state } = importWorld(text);
-      // avoid clobbering an existing world of the same name
-      const existing = new Set((await this.db.list()).map((s) => s.slot));
-      let name = slot;
-      if (existing.has(name)) { let k = 2; while (existing.has(`${name} (${k})`)) k++; name = `${name} (${k})`; }
-      state.lastPlayed = Date.now();
-      await this.db.save(name, state);
-      this.hud.toast(`Imported "${name}"`);
-      await this.showMenu();
-    } catch (err) {
-      console.error('import failed', err);
-      this.hud.toast('Import failed — not a valid world file');
-    }
-  }
-
-  private async startGame(slot: string, fresh: { seed: number; mode: GameMode } | null): Promise<void> {
-    let save: SaveState | null = null;
-    if (!fresh) {
-      try {
-        save = await this.db.load(slot);
-      } catch (err) {
-        console.error('Load failed', err);
-        this.hud.toast('Load failed — see console');
-        return;
-      }
-      if (!save) return;
-    }
-    this.hud.hideMenu();
-    this.audio.setMenuMusic(false);
-    this.game = new Game(this, slot, save, fresh);
-    void this.game;
-  }
-}
-
-new App();

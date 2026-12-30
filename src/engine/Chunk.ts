@@ -1,12 +1,12 @@
 // Chunk: 16x16x160 column of block ids packed in a flat Uint16Array,
 // plus a heightmap used for the cheap skylight model.
 
-import { B, CROSS_BLOCKS } from './Blocks';
+import { B, CROSS_BLOCKS, SKY_THIN, WIDE_LIGHTS, WET_LUT } from './Blocks';
 
 /** Blocks that don't attenuate skylight (ignored by the heightmap). */
 function lightTransparent(id: number): boolean {
   return id === B.AIR || id === B.TORCH || id === B.SOUL_TORCH || id === B.REDSTONE_TORCH || id === B.REDSTONE_TORCH_OFF ||
-    id === B.GLASS || CROSS_BLOCKS.has(id);
+    id === B.GLASS || SKY_THIN.has(id) || (CROSS_BLOCKS.has(id) && !WET_LUT[id]);
 }
 
 /** Full-block light emitters that feed the block-light flood-fill (alongside torches). */
@@ -14,7 +14,7 @@ export function isGlower(id: number): boolean {
   return id === B.GLOWSTONE || id === B.REDSTONE_LAMP_LIT || id === B.MAGMA || id === B.FIRE ||
     id === B.LANTERN || id === B.JACK_O_LANTERN || id === B.CAMPFIRE || id === B.SHROOMLIGHT ||
     id === B.SOUL_TORCH || id === B.SOUL_LANTERN || id === B.RESPAWN_ANCHOR || id === B.PORTAL ||
-    id === B.REDSTONE_TORCH;
+    id === B.REDSTONE_TORCH || WIDE_LIGHTS.has(id);
 }
 
 export const CX = 16;
@@ -40,7 +40,9 @@ export function nextChunkVersion(): number { return ++chunkSeq; }
 export class Chunk {
   readonly cx: number;
   readonly cz: number;
-  data: BlockData = new Uint16Array(CHUNK_VOLUME);
+  /** "cx,cz", as the world's maps spell it */
+  readonly key: string;
+  data: BlockData;
   /** bumped on every write (globally unique, so a reloaded chunk never
    *  matches an old number): the mesh worker caches block data by it */
   version = nextChunkVersion();
@@ -52,16 +54,30 @@ export class Chunk {
   glowers = new Set<number>();
   /** needs remesh */
   dirty = true;
+  /** when it became dirty (ms), and whether someone is waiting to see it (an
+   *  edit, not a trickle of water far below) */
+  dirtyAt = 0;
+  urgent = false;
+  /** the 16-high sections a trickle of water or lava changed since (bits) */
+  trickled = 0;
+  /** has a mesh on screen (or an empty one) */
+  meshed = false;
+  /** the `version` the world's saved snapshot was taken at (0 = none) */
+  stashed = 0;
   /** edited since generation (must be persisted) */
   modified = false;
+  /** changed only by fluid finding its way (made again from the seed) */
+  flowed = false;
   /** generation finished */
   ready = false;
   /** cached biome grass/foliage tint per column (256 x rgb), filled lazily */
   tint: Float32Array | null = null;
 
-  constructor(cx: number, cz: number) {
+  constructor(cx: number, cz: number, data: BlockData = new Uint16Array(CHUNK_VOLUME)) {
     this.cx = cx;
     this.cz = cz;
+    this.key = chunkKey(cx, cz);
+    this.data = data;
   }
 
   get(x: number, y: number, z: number): number {

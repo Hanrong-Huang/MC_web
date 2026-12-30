@@ -23,6 +23,7 @@ const check = (name, ok, info = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${
 async function enterWorld() {
   await page.goto(`http://localhost:${PORT}/#dev`, { timeout: 180000 });
   await page.waitForLoadState('networkidle', { timeout: 180000 });
+  await page.locator('.nav-create').click({ timeout: 120000 }); // the world list opens first once a world is saved
   await page.locator('.mode-pick button', { hasText: 'Creative' }).click({ timeout: 120000 });
   await page.locator('.create-btn').click({ timeout: 120000, noWaitAfter: true });
   await page.waitForFunction(() => !!window.__game, null, { timeout: 180000 });
@@ -38,6 +39,7 @@ await enterWorld();
 // --- rebind Jump to J ---------------------------------------------------------------
 await page.evaluate(() => window.__game.openPause());
 await page.locator('.pause-screen button', { hasText: 'Options…' }).click();
+await page.locator('.tab-controls').click();
 await page.locator('button', { hasText: 'Key Binds…' }).click();
 const jumpRow = page.locator('.kb-row', { hasText: 'Jump' });
 check('Jump shows Space', (await jumpRow.locator('.kb-key').textContent()) === 'Space');
@@ -57,14 +59,15 @@ check('...and the flag clears', await page.locator('.kb-key.kb-clash').count() =
 await jumpRow.locator('.kb-key').click();
 await page.keyboard.press('Escape');
 check('Esc cancels a rebind', (await jumpRow.locator('.kb-key').textContent()) === 'J');
-await page.locator('.keybinds button', { hasText: 'Done' }).click();
+await page.locator('.keybinds button', { hasText: 'Back' }).click();
 
 // --- sneak toggle option --------------------------------------------------------------
-const sneakBtn = page.locator('button', { hasText: /^Sneak: / });
-check('Sneak starts as Hold', (await sneakBtn.textContent()) === 'Sneak: Hold');
-await sneakBtn.click();
-check('Sneak switches to Toggle', (await sneakBtn.textContent()) === 'Sneak: Toggle');
-await page.locator('.options button', { hasText: 'Done' }).click();
+const sneak = page.locator('.mc-seg[aria-label="Sneak"]');
+const sneakIsSet = async (v) => (await sneak.locator('[aria-checked="true"]').textContent()) === v;
+check('Sneak starts as Hold', await sneakIsSet('Hold'));
+await sneak.locator('button', { hasText: 'Toggle' }).click();
+check('Sneak switches to Toggle', await sneakIsSet('Toggle'));
+await page.locator('.opt-done').click();
 await page.locator('.pause-screen button', { hasText: 'Back to Game' }).click();
 await page.waitForTimeout(300);
 if (await state() !== 'playing') { await page.mouse.click(640, 360); await page.waitForTimeout(300); }
@@ -145,6 +148,7 @@ check('bindings persist across reloads', stored.binds?.jump === 'KeyJ' && stored
 await enterWorld();
 await page.evaluate(() => window.__game.openPause());
 await page.locator('.pause-screen button', { hasText: 'Options…' }).click();
+await page.locator('.tab-controls').click();
 await page.locator('button', { hasText: 'Key Binds…' }).click();
 await page.locator('.keybinds button', { hasText: 'Reset Keys' }).click();
 check('Reset Keys restores Space', (await page.locator('.kb-row', { hasText: 'Jump' }).locator('.kb-key').textContent()) === 'Space');

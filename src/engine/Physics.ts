@@ -5,7 +5,7 @@
 // ledge up to STEP_HEIGHT (a slab or a stair) without jumping.
 
 import { World } from './World';
-import { B, def, hasDef, SHAPED, FENCE_IDS, GATE_IDS, shapeBoxes, connectsTo } from './Blocks';
+import { B, def, hasDef, isWet, SHAPED, FENCE_IDS, GATE_IDS, shapeBoxes, connectsTo } from './Blocks';
 import type { Box } from './Blocks';
 
 export interface Vec3 { x: number; y: number; z: number }
@@ -19,6 +19,8 @@ export interface MoveResult {
 }
 
 const EPS = 0.001;
+/** sunk into something deeper than this (a door shut on you, sand on your head) is not a plain contact */
+const DEEP = 0.1;
 /** vanilla step height: walk straight up slabs and stairs */
 const STEP_HEIGHT = 0.6;
 const FULL: Box[] = [[0, 0, 0, 1, 1, 1]];
@@ -28,7 +30,7 @@ const NONE: Box[] = [];
  *  Includes door leaves / trapdoors (their slab) and shaped blocks' partial boxes. */
 function cellBoxes(world: World, x: number, y: number, z: number): Box[] {
   const id = world.getBlock(x, y, z);
-  if (id === B.AIR || id === B.WATER) return NONE;
+  if (id === B.AIR || isWet(id)) return NONE;
   if (SHAPED.has(id)) {
     const key = `${x},${y},${z}`;
     if (GATE_IDS.has(id)) {
@@ -52,7 +54,7 @@ function cellBoxes(world: World, x: number, y: number, z: number): Box[] {
 }
 
 /** Does any block box overlap the entity AABB at `pos`? */
-function overlapsAny(world: World, pos: Vec3, box: EntBox): boolean {
+export function overlapsAny(world: World, pos: Vec3, box: EntBox): boolean {
   const hw = box.w / 2;
   const minX = pos.x - hw, maxX = pos.x + hw, minY = pos.y, maxY = pos.y + box.h;
   const minZ = pos.z - hw, maxZ = pos.z + hw;
@@ -70,7 +72,10 @@ function overlapsAny(world: World, pos: Vec3, box: EntBox): boolean {
   return false;
 }
 
-function collideAxis(world: World, pos: Vec3, box: EntBox, axis: 'x' | 'y' | 'z', vel: Vec3): boolean {
+/** `moved` is how far this axis was just carried. A box that was already deep
+ *  inside before that never throws the entity out on its far side: it may be
+ *  left again, but not entered further. */
+function collideAxis(world: World, pos: Vec3, box: EntBox, axis: 'x' | 'y' | 'z', vel: Vec3, moved: number): boolean {
   const hw = box.w / 2;
   const minX = pos.x - hw, maxX = pos.x + hw;
   const minY = pos.y, maxY = pos.y + box.h;
@@ -81,8 +86,9 @@ function collideAxis(world: World, pos: Vec3, box: EntBox, axis: 'x' | 'y' | 'z'
   const z0 = Math.floor(minZ), z1 = Math.floor(maxZ - EPS / 2);
 
   // the most restrictive face among every overlapping box wins
-  let hit = false;
-  let limit = 0;
+  let hit = false, deeper = false;
+  let limit = 0, deepTop = 0;
+  const mid = axis === 'x' ? pos.x : axis === 'y' ? pos.y + box.h / 2 : pos.z;
   const d = axis === 'x' ? vel.x : axis === 'y' ? vel.y : vel.z;
   for (let by = y0; by <= y1; by++) {
     for (let bz = z0; bz <= z1; bz++) {
@@ -101,12 +107,32 @@ function collideAxis(world: World, pos: Vec3, box: EntBox, axis: 'x' | 'y' | 'z'
           if (!(overlapX && overlapY && overlapZ)) continue;
           const lo = axis === 'x' ? bx0 : axis === 'y' ? by0 : bz0;
           const hi = axis === 'x' ? bx1 : axis === 'y' ? by1 : bz1;
+          const front = axis === 'x' ? maxX : axis === 'y' ? maxY : maxZ, rear = axis === 'x' ? minX : axis === 'y' ? minY : minZ;
+          if ((d >= 0 ? front - moved - lo : Infinity) > DEEP && (d <= 0 ? hi - rear + moved : Infinity) > DEEP) {
+            const c = (lo + hi) / 2;
+            if (d > 0 ? c > mid : d < 0 && c < mid) { deeper = true; deepTop = Math.max(deepTop, hi); }
+            continue;
+          }
           if (d > 0) { if (!hit || lo < limit) limit = lo; }
           else if (!hit || hi > limit) limit = hi;
           hit = true;
         }
       }
     }
+  }
+  if (deeper) {
+    if (axis === 'x') { pos.x -= moved; vel.x = 0; }
+    else if (axis === 'z') { pos.z -= moved; vel.z = 0; }
+    else {
+      // what fell or grew under the feet lifts you, if there is room up there
+      pos.y -= moved; vel.y = 0;
+      if (d < 0 && deepTop - pos.y <= 1 + EPS) {
+        const y = pos.y;
+        pos.y = deepTop + EPS;
+        if (overlapsAny(world, pos, box)) pos.y = y;
+      }
+    }
+    return true;
   }
   if (!hit) return false;
   // resolve along the moving axis (a still axis only reports the contact)
@@ -126,6 +152,34 @@ function collideAxis(world: World, pos: Vec3, box: EntBox, axis: 'x' | 'y' | 'z'
   return true;
 }
 
+/** The nearest free place for an entity that is inside something (a door shut
+ *  on it, a block pushed into it), at most `reach` away; null if it is shut in. */
+export function wayOut(world: World, pos: Vec3, box: EntBox, reach = 1.1): Vec3 | null {
+  const hw = box.w / 2, xs = [pos.x], ys = [pos.y], zs = [pos.z];
+  for (let by = Math.floor(pos.y) - 1; by <= Math.floor(pos.y + box.h); by++) {
+    for (let bz = Math.floor(pos.z - hw); bz <= Math.floor(pos.z + hw); bz++) {
+      for (let bx = Math.floor(pos.x - hw); bx <= Math.floor(pos.x + hw); bx++) {
+        for (const b of cellBoxes(world, bx, by, bz)) {
+          if (bx + b[3] <= pos.x - hw || bx + b[0] >= pos.x + hw || by + b[4] <= pos.y || by + b[1] >= pos.y + box.h
+            || bz + b[5] <= pos.z - hw || bz + b[2] >= pos.z + hw) continue;
+          xs.push(bx + b[0] - hw - EPS, bx + b[3] + hw + EPS);
+          zs.push(bz + b[2] - hw - EPS, bz + b[5] + hw + EPS);
+          ys.push(by + b[4] + EPS, by + b[1] - box.h - EPS);
+        }
+      }
+    }
+  }
+  let best: Vec3 | null = null, far = reach;
+  const at = { x: 0, y: 0, z: 0 };
+  for (const x of xs) for (const z of zs) for (const y of ys) {
+    const d = Math.hypot(x - pos.x, y - pos.y, z - pos.z);
+    if (d >= far || d === 0) continue;
+    at.x = x; at.y = y; at.z = z;
+    if (!overlapsAny(world, at, box)) { far = d; best = { x, y, z }; }
+  }
+  return best;
+}
+
 /** Try to walk `delta` along `axis` by first lifting up to STEP_HEIGHT onto a
  *  low ledge (slab, stair). Commits and returns true only if it fits. */
 function tryStep(world: World, pos: Vec3, box: EntBox, axis: 'x' | 'z', delta: number): boolean {
@@ -137,7 +191,7 @@ function tryStep(world: World, pos: Vec3, box: EntBox, axis: 'x' | 'z', delta: n
   // settle back down onto whatever we stepped up on
   const down = { x: 0, y: -STEP_HEIGHT - 0.01, z: 0 };
   pos.y += down.y;
-  if (collideAxis(world, pos, box, 'y', down) && pos.y >= start.y + EPS) return true;
+  if (collideAxis(world, pos, box, 'y', down, down.y) && pos.y >= start.y + EPS) return true;
   Object.assign(pos, start); // nothing to climb onto
   return false;
 }
@@ -160,7 +214,7 @@ export function moveEntity(
     // Y
     const fallingBefore = vel.y;
     pos.y += vel.y * sdt;
-    if (collideAxis(world, pos, box, 'y', vel)) {
+    if (collideAxis(world, pos, box, 'y', vel, fallingBefore * sdt)) {
       res.hitY = true;
       if (fallingBefore <= 0) res.onGround = true;
     }
@@ -168,7 +222,7 @@ export function moveEntity(
     // X (with sneak edge guard + step-up onto low ledges)
     const oldX = pos.x, dx = vel.x * sdt;
     pos.x += dx;
-    if (collideAxis(world, pos, box, 'x', vel)) {
+    if (collideAxis(world, pos, box, 'x', vel, dx)) {
       const blockedX = pos.x;
       pos.x = oldX;
       if (grounded && dx !== 0 && tryStep(world, pos, box, 'x', dx)) vel.x = dx / sdt;
@@ -181,7 +235,7 @@ export function moveEntity(
     // Z
     const oldZ = pos.z, dz = vel.z * sdt;
     pos.z += dz;
-    if (collideAxis(world, pos, box, 'z', vel)) {
+    if (collideAxis(world, pos, box, 'z', vel, dz)) {
       const blockedZ = pos.z;
       pos.z = oldZ;
       if (grounded && dz !== 0 && tryStep(world, pos, box, 'z', dz)) vel.z = dz / sdt;
@@ -270,7 +324,7 @@ export function boxIntersectsBlock(pos: Vec3, box: EntBox, bx: number, by: numbe
 
 /** Center of the entity is inside water? */
 export function inWater(world: World, pos: Vec3, box: EntBox): boolean {
-  return world.getBlock(Math.floor(pos.x), Math.floor(pos.y + box.h * 0.5), Math.floor(pos.z)) === B.WATER;
+  return isWet(world.getBlock(Math.floor(pos.x), Math.floor(pos.y + box.h * 0.5), Math.floor(pos.z)));
 }
 
 /** Center of the entity is inside lava? */
@@ -295,7 +349,8 @@ export function fluidPush(world: World, fluid: number, pos: Vec3, box: EntBox, o
   for (let y = y0; y <= y1; y++) {
     for (let z = z0; z <= z1; z++) {
       for (let x = x0; x <= x1; x++) {
-        if (world.getBlock(x, y, z) !== fluid) continue;
+        const id = world.getBlock(x, y, z);
+        if ((isWet(id) ? B.WATER : id) !== fluid) continue;
         touched = true;
         world.fluidFlow(fluid, x, y, z, FLOW_TMP);
         out.x += FLOW_TMP.x; out.y += FLOW_TMP.y; out.z += FLOW_TMP.z;
@@ -308,7 +363,7 @@ export function fluidPush(world: World, fluid: number, pos: Vec3, box: EntBox, o
 }
 
 export function eyeInWater(world: World, pos: Vec3, eyeHeight: number): boolean {
-  return world.getBlock(Math.floor(pos.x), Math.floor(pos.y + eyeHeight), Math.floor(pos.z)) === B.WATER;
+  return isWet(world.getBlock(Math.floor(pos.x), Math.floor(pos.y + eyeHeight), Math.floor(pos.z)));
 }
 
 /** Slab-method ray vs AABB; returns entry distance or null. */

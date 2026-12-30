@@ -16,15 +16,15 @@ export const NETHER_BIOMES: NetherBiome[] = ['wastes', 'crimson', 'warped', 'sou
 interface Air { fog: THREE.Color; ambient: THREE.Color; glow: THREE.Color; glowK: number; near: number; far: number; heat: number; tint: string }
 const AIR: Record<NetherBiome, Air> = {
   // a smoky red cavern
-  wastes: { fog: new THREE.Color(0x3a0f0b), ambient: new THREE.Color(0.1, 0.062, 0.05), glow: new THREE.Color(1.0, 0.36, 0.1), glowK: 0.5, near: 14, far: 78, heat: 1, tint: 'rgba(110,18,8,0.5)' },
+  wastes: { fog: new THREE.Color(0x5a2016), ambient: new THREE.Color(0.2, 0.125, 0.095), glow: new THREE.Color(1.0, 0.36, 0.1), glowK: 0.85, near: 20, far: 104, heat: 1, tint: 'rgba(110,18,8,0.5)' },
   // a deep crimson haze under the wart canopy
-  crimson: { fog: new THREE.Color(0x4a0a0a), ambient: new THREE.Color(0.12, 0.05, 0.045), glow: new THREE.Color(1.0, 0.28, 0.12), glowK: 0.42, near: 11, far: 68, heat: 0.8, tint: 'rgba(120,6,10,0.52)' },
+  crimson: { fog: new THREE.Color(0x64141a), ambient: new THREE.Color(0.215, 0.105, 0.1), glow: new THREE.Color(1.0, 0.28, 0.12), glowK: 0.75, near: 16, far: 92, heat: 0.8, tint: 'rgba(120,6,10,0.52)' },
   // cold teal fog among the warped stems
-  warped: { fog: new THREE.Color(0x0f3a3c), ambient: new THREE.Color(0.045, 0.085, 0.09), glow: new THREE.Color(0.9, 0.4, 0.2), glowK: 0.26, near: 11, far: 70, heat: 0.5, tint: 'rgba(8,70,72,0.5)' },
+  warped: { fog: new THREE.Color(0x1a5254), ambient: new THREE.Color(0.1, 0.18, 0.185), glow: new THREE.Color(0.9, 0.4, 0.2), glowK: 0.5, near: 16, far: 96, heat: 0.5, tint: 'rgba(8,70,72,0.5)' },
   // pale blue-grey desolation over the soul sand
-  soul: { fog: new THREE.Color(0x2a4552), ambient: new THREE.Color(0.06, 0.078, 0.095), glow: new THREE.Color(0.55, 0.62, 0.8), glowK: 0.2, near: 10, far: 66, heat: 0.3, tint: 'rgba(30,62,80,0.5)' },
+  soul: { fog: new THREE.Color(0x3a5c6c), ambient: new THREE.Color(0.12, 0.16, 0.195), glow: new THREE.Color(0.55, 0.62, 0.8), glowK: 0.36, near: 14, far: 92, heat: 0.3, tint: 'rgba(30,62,80,0.5)' },
   // thick grey-violet ash haze in the deltas
-  basalt: { fog: new THREE.Color(0x5b5263), ambient: new THREE.Color(0.1, 0.094, 0.11), glow: new THREE.Color(1.0, 0.42, 0.16), glowK: 0.36, near: 5, far: 52, heat: 1.2, tint: 'rgba(70,60,82,0.5)' },
+  basalt: { fog: new THREE.Color(0x6e6474), ambient: new THREE.Color(0.185, 0.17, 0.2), glow: new THREE.Color(1.0, 0.42, 0.16), glowK: 0.62, near: 9, far: 74, heat: 1.2, tint: 'rgba(70,60,82,0.5)' },
 };
 
 /** The renderer's Nether air block (Renderer.netherAir), written each frame. */

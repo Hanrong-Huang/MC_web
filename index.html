@@ -8,14 +8,14 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="theme-color" content="#3a2a1d" />
     <meta name="color-scheme" content="dark" />
-    <meta name="description" content="Voxelcraft — a from-scratch, fully procedural Minecraft-style sandbox in TypeScript + Three.js. Every texture, sound and world is generated in code." />
+    <meta name="description" content="{{GAME}}: a from-scratch, fully procedural Minecraft-style sandbox in TypeScript + Three.js. Every texture, sound and world is generated in code." />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'><rect width='16' height='16' fill='%2379553a'/><rect width='16' height='5' fill='%235d9b3d'/><rect x='2' y='5' width='2' height='2' fill='%235d9b3d'/><rect x='9' y='5' width='3' height='1' fill='%235d9b3d'/><rect x='5' y='9' width='2' height='2' fill='%23604030'/><rect x='11' y='11' width='2' height='2' fill='%23604030'/></svg>" />
     <!-- installable: "Add to Home Screen" launches fullscreen + landscape (the
          only way to lose the browser bars on iPhone) -->
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
-    <meta name="apple-mobile-web-app-title" content="Voxelcraft" />
-    <title>Voxelcraft</title>
+    <meta name="apple-mobile-web-app-title" content="{{GAME}}" />
+    <title>{{GAME}}</title>
     <style>
       /* boot splash: visible before the bundle (and its CSS) has loaded — a CSS
          3D grass block tumbling in, the name, and a sweeping bar */
@@ -48,13 +48,13 @@
     </style>
   </head>
   <body>
-    <div id="boot" role="status" aria-live="polite" aria-label="Loading Voxelcraft">
+    <div id="boot" role="status" aria-live="polite" aria-label="Loading {{GAME}} / 正在载入 {{GAME}}">
       <div class="scene" aria-hidden="true"><div class="cube"><i class="s f"></i><i class="s r"></i><i class="s b"></i><i class="s l"></i><i class="t"></i></div></div>
-      <div class="name">VOXELCRAFT</div>
+      <div class="name">{{GAME_UPPER}}</div>
       <div class="bar"><i></i></div>
     </div>
-    <noscript><p style="color:#fff;font-family:monospace;padding:20px">Voxelcraft needs JavaScript and WebGL to run.</p></noscript>
+    <noscript><p style="color:#fff;font-family:monospace;padding:20px">{{GAME}} needs JavaScript and WebGL to run.<br>{{GAME}} 需要 JavaScript 和 WebGL 才能运行。</p></noscript>
     <div id="app"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/app.ts"></script>
   </body>
 </html>
