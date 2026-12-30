@@ -25,4 +25,5 @@ export const MOB_OCCUPANTS: Record<string, { rows: string[]; pal: Record<string,
   cave_spider: { rows: ['.BBBB.', 'BeBBeB', 'rrBBrr', 'BrbbrB', '.fBBf.', '.f..f.'], pal: { B: '#1f4a52', b: '#12303a', e: '#ff8a90', r: '#ff4a5c', f: '#d9cfc0' }, haze: '#4fd8d0' },
   gloomlure: { rows: ['..yy..', '.byyb.', 'BBBBBB', 'eeBBee', 'BBBBBB', 'tktktk'], pal: { B: '#2b2536', b: '#6e6488', y: '#ffd070', e: '#ffe9b0', k: '#0e0b14', t: '#e9e2cf' }, haze: '#ffd070' },
   ...PET_OCCUPANTS,
+  ash_fox: { rows: ['o....o', 'oO..Oo', 'OGGGGO', 'eeGGee', 'GwwwwG', '.wnnw.'], pal: { G: '#6f625e', O: '#4a3f3e', o: '#ff8a3a', e: '#ffd070', w: '#d8cabc', n: '#1b1512' }, haze: '#ffa050' },
 };

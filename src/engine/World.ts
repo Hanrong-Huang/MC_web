@@ -13,6 +13,10 @@ import type { GenResult } from './gen-worker';
 import type { BlockData } from './Chunk';
 import { CellMap, CellSet } from './CellMap';
 import { REDSTONE_LUT, redstoneCells } from './RedstoneCells';
+import { N, HIGH_Y } from './nether/ids';
+import { Tide } from './nether/tide';
+
+const TIDE = N.TIDE;
 
 /** Old (u8-id) saves predate the vine blocks: hanging crimson roots were drawn
  *  as weeping vines and stacked warped roots as twisting vines. Turn those into
@@ -113,7 +117,9 @@ const FLUID_WASHABLE = new Set<number>([
   B.TORCH, B.SOUL_TORCH, B.REDSTONE_TORCH, B.REDSTONE_TORCH_OFF, B.REDSTONE_WIRE,
 ]);
 
-const WILD_LIGHTS = new Set<number>([B.LAVA, B.FIRE, B.MAGMA, B.PORTAL, B.GLOW_LICHEN, B.GLOW_BERRY_VINES, B.AMETHYST_CLUSTER, B.SEA_PICKLE]);
+const SIDES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const;
+const WILD_LIGHTS = new Set<number>([B.LAVA, B.FIRE, B.MAGMA, B.PORTAL, B.GLOW_LICHEN, B.GLOW_BERRY_VINES, B.AMETHYST_CLUSTER, B.SEA_PICKLE,
+  N.UPFLOW, N.CRUST, N.TIDE_GLASS_ORE, N.GLASS_CRACKED, N.GLOWCAP, N.HEARTH_VENT, N.HEARTH_CROWN, N.GLASS_0, N.GLASS_1, N.GLASS_2, N.GLASS_3, N.GLASS_4]);
 export type Dimension = 'overworld' | 'nether';
 /** Everything a dimension keeps while you are in the other one. */
 export interface DimData {
@@ -196,10 +202,13 @@ export class World {
 
   dimension: Dimension = 'overworld';
   dimData: Record<Dimension, DimData>;
+  /** the lava tide of the Nether, in worlds that have one */
+  readonly tide: Tide | null;
 
   constructor(seed: number, genV = 1) {
     this.seed = seed | 0;
     this.generator = new WorldGenerator(this.seed, genV);
+    this.tide = genV >= 3 ? new Tide() : null;
     this.dimData = {
       overworld: {
         savedChunks: this.savedChunks,
@@ -311,7 +320,36 @@ export class World {
     if (wy >= CY) return B.AIR;
     const c = this.getChunk(Math.floor(wx / CX), Math.floor(wz / CZ));
     if (!c || !c.ready) return B.AIR;
-    return c.data[(wx & 15) | ((wz & 15) << 4) | (wy << 8)];
+    const id = c.data[(wx & 15) | ((wz & 15) << 4) | (wy << 8)];
+    return id === TIDE ? this.tideAt(wy) : id;
+  }
+
+  /** What a cell of the tide's sea is right now. */
+  private tideAt(wy: number): number { return this.tide && wy <= this.tide.top ? B.LAVA : B.AIR; }
+
+  /** Is this one of the sea's own cells, wet or dry? */
+  isTide(wx: number, wy: number, wz: number): boolean {
+    if (!this.tide || wy < 0 || wy > HIGH_Y) return false;
+    const c = this.getChunk(Math.floor(wx / CX), Math.floor(wz / CZ));
+    return !!c && c.data[(wx & 15) | ((wz & 15) << 4) | (wy << 8)] === TIDE;
+  }
+
+  /** The sea finds its way into a cell opened beside it, and on into whatever
+   *  was hollow behind that. */
+  private seep(wx: number, wy: number, wz: number): void {
+    const open: number[] = [wx, wy, wz];
+    for (let i = 0; i < open.length && open.length < 12000; i += 3) {
+      const x = open[i], y = open[i + 1], z = open[i + 2];
+      for (const [dx, dy, dz] of SIDES) {
+        const nx = x + dx, ny = y + dy, nz = z + dz;
+        if (ny < 1 || ny > HIGH_Y) continue;
+        const c = this.getChunk(Math.floor(nx / CX), Math.floor(nz / CZ));
+        if (!c || !c.ready || c.data[(nx & 15) | ((nz & 15) << 4) | (ny << 8)] !== B.AIR) continue;
+        c.set(nx & 15, ny, nz & 15, TIDE);
+        c.modified = true;
+        open.push(nx, ny, nz);
+      }
+    }
   }
 
   /** For meshing at the frontier: unloaded chunks read as opaque to cull walls. */
@@ -354,10 +392,17 @@ export class World {
     const c = this.getChunk(cx, cz);
     if (!c || !c.ready) return false;
     const lx = wx & 15, lz = wz & 15;
-    const oldId = c.get(lx, wy, lz);
+    let oldId = c.get(lx, wy, lz);
     // a water plant grew in its own water: removing it leaves the water
     if (id === B.AIR && AQUATIC.has(oldId)) id = B.WATER;
-    c.set(lx, wy, lz, id);
+    // a cell opened to the tide's sea is part of it from then on
+    let sea = false;
+    if (this.tide && wy <= HIGH_Y && this.dimension === 'nether') {
+      if (id === B.AIR) sea = oldId === TIDE || SIDES.some(([dx, dy, dz]) => this.isTide(wx + dx, wy + dy, wz + dz));
+      if (oldId === TIDE) oldId = this.tideAt(wy);
+    }
+    c.set(lx, wy, lz, sea ? TIDE : id);
+    if (sea) { this.seep(wx, wy, wz); id = this.tideAt(wy); }
     // springs running by themselves are no one's work: a chunk only they
     // changed is made again from the seed, and they run again
     if (this.flowing) c.flowed = true; else c.modified = true;
@@ -622,7 +667,7 @@ export class World {
   }
 
   private scheduleFluid(fluid: number, x: number, y: number, z: number): void {
-    if (y < 0 || y >= CY) return;
+    if (y < 0 || y >= CY || (fluid === B.LAVA && this.isTide(x, y, z))) return; // (the tide's sea never flows)
     const key = `${x},${y},${z}`;
     const queue = fluid === B.LAVA ? this.lavaQueue : this.waterQueue;
     const queued = fluid === B.LAVA ? this.lavaQueued : this.waterQueued;

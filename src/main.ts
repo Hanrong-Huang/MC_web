@@ -47,6 +47,8 @@ import { ExperienceOrbs, XpBar } from './engine/Experience';
 import { Throwables } from './engine/Throwables';
 import { Campfires } from './engine/Campfires';
 import { fillNetherChest } from './engine/NetherStructures';
+import { fillTideChest } from './engine/nether/loot';
+import { TIDE_KINDS } from './engine/nether/kinds';
 import { MapOverlay } from './ui/MapOverlay';
 import { Weather } from './engine/Weather';
 import { getControls, setControls } from './engine/ControlsSettings';
@@ -1332,7 +1334,7 @@ export class Game {
     if (this.bakedFor !== this.world.dimension) {
       this.bakedFor = this.world.dimension;
       const kinds: MobKind[] = this.world.dimension === 'nether'
-        ? ['piglin', 'zombified_piglin', 'hoglin', 'strider', 'blaze', 'magma_cube', 'cinderling', 'ashstalker', 'emberghast', 'wither_skeleton']
+        ? this.world.tide ? [...TIDE_KINDS] : ['piglin', 'zombified_piglin', 'hoglin', 'strider', 'blaze', 'magma_cube', 'cinderling', 'ashstalker', 'emberghast', 'wither_skeleton']
         : ['pig', 'cow', 'sheep', 'chicken', 'zombie', 'skeleton', 'spider', 'creeper', 'rabbit', 'wolf', 'horse', 'cat', 'villager', 'bat', 'cod', 'squid', 'bee', 'fox'];
       // the common ones first (twice: there are several coats), then the rest
       const rest: MobKind[] = this.world.dimension === 'nether' ? [] : ['deer', 'duck', 'salmon', 'tropical_fish', 'goat', 'frog', 'turtle', 'dolphin', 'hedgehog', 'parrot', 'penguin',
@@ -1343,7 +1345,7 @@ export class Game {
     for (; n > 0 && this.toBake.length; n--) {
       const kind = this.toBake.pop()!;
       try {
-        if (this.world.dimension === 'nether') this.entities.prepare(kind); // built from parts: their pictures are what takes time
+        if (this.world.dimension === 'nether' && !this.world.tide) this.entities.prepare(kind); // built from parts: their pictures are what takes time
         else buildRigged(kind, rollVariant(kind));
       } catch { /* unknown here */ }
     }
@@ -1929,7 +1931,8 @@ export class Game {
         st = kind === 'furnace' ? new FurnaceState() : new ChestState();
         // generated chests roll loot on first open, then become normal chests
         if (kind === 'chest' && this.world.getBlock(x, y, z) === B.CHEST_LOOT) {
-          if (this.world.dimension === 'nether') fillNetherChest((st as ChestState).slots, this.world.generator.seed, x, y, z);
+          if (this.world.dimension === 'nether' && this.world.tide) fillTideChest((st as ChestState).slots, this.world, x, y, z);
+          else if (this.world.dimension === 'nether') fillNetherChest((st as ChestState).slots, this.world.generator.seed, x, y, z);
           else this.rollLoot(st as ChestState);
           this.world.setBlock(x, y, z, B.CHEST);
           this.audio.play('level');
@@ -2919,7 +2922,7 @@ export class Game {
     this.rifts?.look(this.renderer);
     // biome haze, particles, portal sheets + swirl + hum, compass (the old
     // flat portal fade and red tint are superseded by NetherController)
-    this.nether.update(dt, this.elapsed, this.state === 'playing' || this.state === 'container' || this.state === 'paused');
+    this.nether.update(dt, this.elapsed, this.state === 'playing' || this.state === 'container' || this.state === 'paused', paused);
     this.renderer.setBowCharge(Math.min(1, this.player.bowCharge / 0.9));
     this.renderer.setEating(this.player.eating);
     this.renderer.setBlocking(this.player.blocking && this.state === 'playing');

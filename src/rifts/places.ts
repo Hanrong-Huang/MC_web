@@ -8,6 +8,7 @@ import type { WorldGenerator } from '../engine/WorldGenerator';
 import { CY } from '../engine/Chunk';
 import { hash2 } from '../engine/Noise';
 import { NS_CELL, planNetherCell } from '../engine/NetherStructures';
+import { LandGen } from '../engine/nether/LandGen';
 import type { RiftId } from './ids';
 
 const SEA = 64;
@@ -152,7 +153,12 @@ function ringAt(gen: WorldGenerator, sx: number, sz: number, city: GateSpot): Ri
 /** The clock tower's gate, in the Nether: 200 to 400 blocks from where a portal
  *  built at the start would come out. */
 function clockAt(gen: WorldGenerator, sx: number, sz: number): GateSpot {
-  const n = gen.nether, ox = Math.floor(sx / 8), oz = Math.floor(sz / 8), turn = hash2(gen.seed ^ 0x51c4, 3, 4) * Math.PI * 2;
+  const ox = Math.floor(sx / 8), oz = Math.floor(sz / 8), n = gen.nether;
+  if (n instanceof LandGen) { // it stands on the high shelf, dry at every tide; the low door is ClockSite's own
+    const s = n.chooseSite(ox, oz);
+    return gate('clock', 'nether', s.ledge.x, s.ledge.y, s.ledge.z, (s.dir + 2) & 3);
+  }
+  const turn = hash2(gen.seed ^ 0x51c4, 3, 4) * Math.PI * 2;
   let best = -1e9, bx = ox + 260, by = 40, bz = oz;
   for (let k = 0; k < 150; k++) {
     const r = 215 + 170 * ((k * 0.618034) % 1), a = turn + k * 2.399963, x = Math.round(ox + Math.cos(a) * r), z = Math.round(oz + Math.sin(a) * r);

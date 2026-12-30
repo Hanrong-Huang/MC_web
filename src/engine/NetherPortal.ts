@@ -185,8 +185,8 @@ function fitsNatural(w: PortalWorld, x: number, y: number, z: number, axis: Port
  * `radius`, and within each column heights are tried nearest-first. Falls back
  * to null (the caller then forces a platform).
  */
-export function findPortalSite(w: PortalWorld, dim: Dim, tx: number, ty: number, tz: number, radius = 12): { x: number; y: number; z: number; axis: PortalAxis } | null {
-  const lo = dim === 'nether' ? NETHER_MIN_Y : 4;
+export function findPortalSite(w: PortalWorld, dim: Dim, tx: number, ty: number, tz: number, radius = 12, low = NETHER_MIN_Y): { x: number; y: number; z: number; axis: PortalAxis } | null {
+  const lo = dim === 'nether' ? low : 4;
   const hi = dim === 'nether' ? NETHER_MAX_Y : 150;
   const cols: [number, number][] = [];
   for (let dz = -radius; dz <= radius; dz++) for (let dx = -radius; dx <= radius; dx++) if (dx * dx + dz * dz <= radius * radius) cols.push([dx, dz]);

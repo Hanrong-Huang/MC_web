@@ -139,7 +139,7 @@ export class Renderer {
   minAmbient = 0;
 
   // the shared light and air (gfx/Env) plus what only chunks and water use
-  private env = {
+  readonly env = {
     ...ENV,
     uTime: { value: 0 } as U<number>,
     uUnder: { value: 0 } as U<number>, // 1 while the eye is under water
@@ -385,7 +385,7 @@ export class Renderer {
     const defs: Record<string, string> = {};
     if (shadows) defs.SHADOWS = String(shadows);
     if (post) defs.POST = '';
-    for (const m of [this.solidMat, this.waterMat]) { m.defines = { ...defs }; m.needsUpdate = true; }
+    for (const m of [this.solidMat, this.waterMat, ...this.ownMats]) { m.defines = { ...defs }; m.needsUpdate = true; }
     setLitDefines(shadows, post);
     this.scene.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
@@ -396,6 +396,10 @@ export class Renderer {
     if (post) this.post!.warm();
   }
   private fxReady = false;
+  /** materials of other modules that follow the same switches (POST, SHADOWS) */
+  private ownMats: THREE.ShaderMaterial[] = [];
+  addMaterial(m: THREE.ShaderMaterial): void { this.ownMats.push(m); m.defines = { ...this.solidMat.defines }; }
+  get atlasTexture(): THREE.Texture { return this.atlas.texture; }
 
   /** Compile everything in the scene, plus `extra` (one of each kind of thing
    *  that can turn up later), so nothing has to be built mid-game. */
@@ -914,7 +918,7 @@ export class Renderer {
       } else if (sprite) {
         // the bow keeps its idle sprite plus Minecraft's three pulling frames;
         // the draw pose swaps between them as the string comes back
-        const frames = ['bow', 'bow_pulling_0', 'bow_pulling_1', 'bow_pulling_2'];
+        const own = def(id).sprite!, frames = [own, `${own}_pulling_0`, `${own}_pulling_1`, `${own}_pulling_2`];
         this.bowGeos = frames.map((n) => extrudeSpriteGeometry(this.atlas.sprite(n) ?? sprite, 0.36));
         mesh = new THREE.Mesh(this.bowGeos[0], new THREE.MeshLambertMaterial({ vertexColors: true }));
       } else {

@@ -21,12 +21,16 @@ import {
   PORTAL_TIME_SURVIVAL, PORTAL_TIME_CREATIVE,
 } from './NetherPortal';
 import { NetherOverlay } from '../ui/NetherOverlay';
+import { TideLand, type TideSave } from './nether/TideLand';
+import { TIDE_AIR } from './nether/air';
+import { DRY_Y } from './nether/ids';
 
 /** Persisted Nether-pass state (SaveState.nether). */
 export interface NetherSave {
   portals?: { overworld: PortalRec[]; nether: PortalRec[] };
   anchor?: { x: number; y: number; z: number };
   owEntry?: { x: number; z: number };
+  tide?: TideSave;
 }
 
 export interface NetherHost {
@@ -44,6 +48,8 @@ export interface NetherHost {
 export class NetherController {
   readonly atmo = new NetherAtmosphere();
   private overlay: NetherOverlay;
+  /** the lava tide, in worlds that have one (nether/) */
+  readonly land: TideLand | null;
   private portals: Record<Dim, PortalRec[]> = { overworld: [], nether: [] };
   anchor: { x: number; y: number; z: number } | null = null;
   private owEntry: { x: number; z: number } | null = null;
@@ -62,10 +68,13 @@ export class NetherController {
     this.overlay = new NetherOverlay(root);
     netherFX.attach(host.renderer.scene);
     portalFX.attach(host.renderer.scene);
+    this.land = host.world.tide ? new TideLand(host, root) : null;
+    if (this.land) this.atmo.air = TIDE_AIR;
   }
 
   dispose(): void {
     this.overlay.dispose();
+    this.land?.dispose();
     netherFX.clear();
     portalFX.reset();
   }
@@ -77,6 +86,7 @@ export class NetherController {
       portals: { overworld: this.portals.overworld.map((r) => ({ ...r })), nether: this.portals.nether.map((r) => ({ ...r })) },
       ...(this.anchor ? { anchor: { ...this.anchor } } : {}),
       ...(this.owEntry ? { owEntry: { ...this.owEntry } } : {}),
+      ...(this.land?.save() ? { tide: this.land.save() } : {}),
     };
   }
 
@@ -88,6 +98,7 @@ export class NetherController {
     }
     this.anchor = s.anchor ? { ...s.anchor } : null;
     this.owEntry = s.owEntry ? { ...s.owEntry } : null;
+    this.land?.load(s.tide);
   }
 
   /** Biome flavour for the Nether music (undefined outside the Nether). */
@@ -97,8 +108,9 @@ export class NetherController {
 
   // --- per frame ----------------------------------------------------------------
 
-  update(dt: number, elapsed: number, playing: boolean): void {
+  update(dt: number, elapsed: number, playing: boolean, still = false): void {
     const { world, player, renderer, audio } = this.host;
+    this.land?.update(dt, playing && !still);
     const nether = world.dimension === 'nether';
     const cam = renderer.camera.position;
     const p = player.pos;
@@ -300,11 +312,12 @@ export class NetherController {
     let built = false;
     if (!rec) {
       const ty = to === 'overworld' ? this.overworldY(t.x, t.z, t.y) : t.y;
-      let site = findPortalSite(world, to, t.x, ty, t.z, 12);
+      const low = this.land ? DRY_Y + 1 : undefined; // (never where the tide comes)
+      let site = findPortalSite(world, to, t.x, ty, t.z, 12, low);
       if (!site) {
         // nothing close (the lava sea, solid rock): look further afield for real ground
         ensure(t.x, t.z, 2);
-        site = findPortalSite(world, to, t.x, ty, t.z, 30);
+        site = findPortalSite(world, to, t.x, ty, t.z, 30, low);
       }
       // last resort: carve a ledge, well above the Nether's lava sea
       rec = site ? buildPortal(world, site.x, site.y, site.z, site.axis, false)

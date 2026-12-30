@@ -8,6 +8,7 @@ import * as foe from './modelsHostile';
 import * as sea from './modelsWater';
 import * as wild from './modelsWild';
 import { ray } from '../pets/rayModel';
+import * as tide from '../nether/models';
 
 const MODELS: Record<string, Model> = {
   pig: farm.pig, cow: farm.cow, sheep: farm.sheep, chicken: farm.chicken, rabbit: farm.rabbit,
@@ -21,6 +22,8 @@ const MODELS: Record<string, Model> = {
   penguin: wild.penguin, duck: wild.duck, frog: wild.frog, hedgehog: wild.hedgehog, red_panda: wild.red_panda,
   parrot: wild.parrot, bee: wild.bee, capybara: wild.capybara, camel: wild.camel, shroomling: wild.shroomling,
   eaves_ray: ray,
+  lampwick: tide.lampwick, shellcrab: tide.shellcrab, hornstove: tide.hornstove, charcoal_trader: tide.charcoal_trader,
+  wavestrider: tide.wavestrider, ash_fox: tide.ash_fox, bone_whale: tide.bone_whale, forge_guard: tide.forge_guard,
 };
 
 export interface Rigged {

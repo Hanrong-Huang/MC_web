@@ -5,6 +5,8 @@
 
 import { WorldGenerator } from '../engine/WorldGenerator';
 import { LAVA_SEA } from '../engine/NetherGen';
+import { LandGen } from '../engine/nether/LandGen';
+import { HIGH_Y, LOW_Y } from '../engine/nether/ids';
 import { B, isSolid } from '../engine/Blocks';
 import type { World } from '../engine/World';
 
@@ -145,6 +147,8 @@ const GREY: Record<number, RGB> = { [K_LAND]: [168, 163, 150], [K_WOOD]: [151, 1
 const kindOf = (biome: string): number => (biome === 'desert' ? K_SAND : biome === 'snow' ? K_SNOW : biome === 'mountains' ? K_ROCK : biome === 'plains' ? K_LAND : K_WOOD);
 const NETHER: Record<string, RGB> = { wastes: [122, 52, 48], crimson: [146, 34, 42], warped: [30, 118, 108], soul_valley: [104, 82, 66], basalt: [88, 86, 98] };
 const NB = Object.keys(NETHER);
+/** the same five places in the tide lands (the flats between are one brown) */
+const TIDE_MAP: Record<string, RGB> = { wastes: [142, 116, 170], crimson: [176, 92, 40], warped: [34, 140, 130], soul_valley: [196, 176, 144], basalt: [92, 88, 106] };
 
 export class Tiles {
   private gen: WorldGenerator;
@@ -201,9 +205,9 @@ export class Tiles {
     for (let i = 0; i < TILE; i++) {
       const wx = x0 + i * step;
       if (t.dim === 'nether') {
-        const lava = g.nether.densityAt(wx, LAVA_SEA, wz) <= 0;
+        const sea = g.nether instanceof LandGen ? LOW_Y : LAVA_SEA, lava = g.nether.densityAt(wx, sea, wz) <= 0; // (the tide lands: as they lie at low tide)
         kind[o + i] = lava ? K_LAVA : K_NETHER + Math.max(0, NB.indexOf(g.nether.biomeAt(wx, wz)));
-        h[o + i] = lava ? 0 : g.nether.densityAt(wx, LAVA_SEA + 12, wz) > 0 ? 2 : 1;
+        h[o + i] = lava ? 0 : g.nether.densityAt(wx, sea === LOW_Y ? HIGH_Y : LAVA_SEA + 12, wz) > 0 ? 2 : 1;
         continue;
       }
       const s = g.slot(wx, wz), y = g.cH[s];
@@ -245,7 +249,8 @@ export class Tiles {
     const { h, kind, lod } = t, d = t.img.data, step = 1 << lod, x0 = t.x * TILE * step, cz = ((t.z * TILE + j) * step) >> 4, o = (j + 1) * TILE;
     for (let i = 0; i < TILE; i++) {
       const p = (j * TILE + i) * 4, k = kind[o + i], known = this.seen.has('nether', (x0 + i * step) >> 4, cz);
-      const c = k === K_LAVA ? [214, 98, 30] : NETHER[NB[k - K_NETHER]], f = h[o + i] === 2 ? 1.12 : h[o + i - TILE] === 2 && k !== K_LAVA ? 0.84 : 1;
+      const tide = this.gen.nether instanceof LandGen, dry = !tide || h[o + i] === 2;
+      const c = k === K_LAVA ? [214, 98, 30] : !dry ? [104, 74, 62] : (tide ? TIDE_MAP : NETHER)[NB[k - K_NETHER]], f = h[o + i] === 2 ? 1.12 : h[o + i - TILE] === 2 && k !== K_LAVA ? 0.84 : 1;
       d[p + 3] = 255;
       if (known) { d[p] = c[0] * f; d[p + 1] = c[1] * f; d[p + 2] = c[2] * f; } else {
         const v = (c[0] * 0.4 + c[1] * 0.4 + c[2] * 0.2) * 0.5 + 62;

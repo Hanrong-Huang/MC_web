@@ -3,17 +3,20 @@
 // imports, because Blocks.ts (and through it the server) reads the capture
 // list, labels and item definitions from here.
 
+import { TIDE_GLOW, TIDE_KINDS, TIDE_LABELS, TIDE_LOOT, TIDE_STATS } from '../nether/kinds';
+
 export const NEW_KINDS = [
   'cod', 'salmon', 'tropical_fish', 'squid', 'glow_squid', 'dolphin', 'turtle', 'jellyfish',
   'fox', 'deer', 'panda', 'goat', 'polar_bear', 'penguin', 'duck', 'frog', 'hedgehog', 'red_panda',
   'parrot', 'bee', 'capybara', 'camel', 'shroomling',
   'drowned', 'husk', 'stray', 'slime', 'cave_spider', 'gloomlure', 'stone_guardian',
   'eaves_ray', // a pet only (src/engine/pets); its coat is its form
+  ...TIDE_KINDS,
 ] as const;
 export type NewKind = typeof NEW_KINDS[number];
 
-/** Hostile newcomers a catcher orb can hold (the rest are befriended instead). */
-export const NEW_CAPTURABLE: NewKind[] = ['drowned', 'husk', 'stray', 'slime', 'cave_spider', 'gloomlure'];
+/** Hostile newcomers, and the thieving fox, that a catcher orb can hold (the rest are befriended instead). */
+export const NEW_CAPTURABLE: NewKind[] = ['drowned', 'husk', 'stray', 'slime', 'cave_spider', 'gloomlure', 'ash_fox'];
 
 /** What the touch button beside the crosshair offers to do with a mob (EntityManager.interactLabel). */
 export const INTERACTIONS = ['Ride', 'Feed', 'Follow', 'Stay', 'Milk', 'Barter', 'Saddle##do', 'Shear', 'Tame', 'Stand', 'Sit', 'Equip', 'Trade', 'Collect', 'Blast'] as const;
@@ -28,11 +31,13 @@ export const MOB_LABELS: Record<string, string> = {
   parrot: 'Parrot', bee: 'Bee', capybara: 'Capybara', camel: 'Camel', shroomling: 'Shroomling',
   drowned: 'Drowned', husk: 'Husk', stray: 'Stray', slime: 'Slime', cave_spider: 'Cave Spider', gloomlure: 'Gloomlure',
   stone_guardian: 'Stone Guardian', eaves_ray: 'Eaves Ray',
+  ...TIDE_LABELS,
 };
 
 /** Capture-orb glow colours for the newcomers. */
 export const NEW_ORB_GLOW: Record<string, number> = {
   drowned: 0x7ff0f0, husk: 0xf0d890, stray: 0xa8e4ff, slime: 0x8af06a, cave_spider: 0x4fd8d0, gloomlure: 0xffd070, eaves_ray: 0xffc76a,
+  ...TIDE_GLOW,
 };
 
 /** Item definitions (ids 600-649 are this module's). */
@@ -74,6 +79,7 @@ export const NEW_STATS: Record<NewKind, NewStats> = {
   gloomlure: { box: { w: 0.7, h: 2.4 }, hp: 28, speed: 2.7, hostile: true },
   stone_guardian: { box: { w: 1.3, h: 2.5 }, hp: 80, speed: 1.1, hostile: false },
   eaves_ray: { box: { w: 0.7, h: 0.35 }, hp: 20, speed: 4, hostile: false },
+  ...TIDE_STATS,
 };
 
 /** Contact hit [damage, reach, cooldown]. */
@@ -114,6 +120,7 @@ export const NEW_LOOT: Partial<Record<NewKind, Loot[]>> = {
   drowned: [['rotten_flesh', null, 0, 2], ['gold_nugget', null, 0, 1, 0.3]], husk: [['rotten_flesh', null, 0, 2], ['bone', null, 0, 1, 0.3]],
   stray: [['arrow', null, 0, 2], ['bone', null, 0, 2], ['snowball', null, 0, 2]], cave_spider: [['string', null, 0, 2]],
   gloomlure: [['glow_ink_sac', 'quartz', 1, 2], ['amethyst', null, 0, 1, 0.5]], stone_guardian: [['iron_ingot', null, 2, 4], ['poppy', null, 0, 2]],
+  ...TIDE_LOOT,
 };
 
 // --- coats ---------------------------------------------------------------------------

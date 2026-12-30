@@ -19,6 +19,7 @@ import { RIFT_LAND, keptClear, keptFrom, riftPlaces } from '../rifts/places';
 import { drawRiftLand, drawRiftNether } from '../rifts/gate/ruins';
 import { NetherGen, type NetherBiome } from './NetherGen';
 import { drawNetherStructures } from './NetherStructures';
+import { LandGen } from './nether/LandGen';
 import { TerrainV2, V2_LABELS, V_AUTUMN, V_CHERRY, V_HOT, V_MUSHROOM } from './TerrainV2';
 
 // Raised well above bedrock (y=0) so there's a deep stone column to mine through.
@@ -151,7 +152,7 @@ export class WorldGenerator {
   /** the rift generate() builds while the dimension is 'rift' */
   rift = '';
   /** Nether terrain + biomes (NetherGen.ts) */
-  readonly nether: NetherGen;
+  readonly nether: NetherGen | LandGen;
   /** @internal */ readonly hills: Simplex2;
   /** @internal */ readonly continent: Simplex2;
   /** @internal */ readonly ridge: Simplex2;
@@ -212,7 +213,8 @@ export class WorldGenerator {
 
   constructor(seed: number, readonly genV = 1) {
     this.seed = seed | 0;
-    this.nether = new NetherGen(this.seed);
+    this.nether = genV >= RIFT_LAND ? new LandGen(this.seed) : new NetherGen(this.seed);
+    if (this.nether instanceof LandGen) this.nether.settle = () => { riftPlaces(this); };
     this.hills = new Simplex2(this.seed ^ 0x1357);
     this.continent = new Simplex2(this.seed ^ 0x2468);
     this.ridge = new Simplex2(this.seed ^ 0x9bdf);
@@ -973,7 +975,7 @@ export class WorldGenerator {
     if (this.dimension === 'nether') {
       this.nether.generate(chunk);
       // --- Nether structures (fortresses, bastions, ruined portals, small features) ---
-      drawNetherStructures(this, chunk);
+      if (!(this.nether instanceof LandGen)) drawNetherStructures(this, chunk);
       if (this.riftLand) drawRiftNether(this, chunk);
       chunk.computeHeightmap(); // mark ready like the overworld path does at the end
       chunk.scanTorches();

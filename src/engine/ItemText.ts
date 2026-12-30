@@ -2,6 +2,7 @@
 
 import { getLang, m, t, type Msg } from '../i18n';
 import { GOLDEN_ORB, HEART_ORB, RIFT_SHARD } from './pets/items';
+import { TIDE_TIPS } from './nether/blocks';
 import { allDefs, B, I, CREATIVE_ITEMS, ENCHANTS, ROMAN, def, mobLabel, type Def } from './Blocks';
 
 /** "Sharpness III, Unbreaking II": goes into a text as a list. */
@@ -45,6 +46,7 @@ export const TIPS: Record<number, string> = {
   [B.COMPOSTER]: 'fill it with plants to make bone meal',
   [I.SEEDS]: 'plant on farmland', [I.BEETROOT_SEEDS]: 'plant on farmland',
   [I.CARROT]: 'eat it, or plant it on farmland', [I.POTATO]: 'eat it, or plant it on farmland',
+  ...TIDE_TIPS,
 };
 
 /** The same for whole groups of items. */
@@ -53,7 +55,7 @@ export const GROUP_TIPS = { bow: '{hold} to draw, let go to shoot; needs arrows'
 /** The name of a stack, and " - " its tip (the HUD writes the two in different colours). */
 export function itemHint(id: number, touch: boolean, mob?: string, ench?: Record<string, number>): string {
   const d = def(id);
-  const tip = d.bow ? GROUP_TIPS.bow : TIPS[id] ?? (d.name === 'oak_boat' ? GROUP_TIPS.boat : d.armor ? GROUP_TIPS.wear : '');
+  const tip = TIPS[id] ?? (d.bow ? GROUP_TIPS.bow : undefined) ?? (d.name === 'oak_boat' ? GROUP_TIPS.boat : d.armor ? GROUP_TIPS.wear : '');
   const how = tip ? t(tip, { use: touch ? m('tap') : m('right-click'), hold: touch ? m('hold') : m('hold right-click') })
     : ench ? t('{list}', { list: enchantList(ench) }) : '';
   const name: Msg = id === I.MOB_CATCHER_FILLED && mob ? m('Captured {mob}', { mob: m(mobLabel(mob)) }) : m(d.label);

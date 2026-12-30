@@ -2,6 +2,7 @@
 
 import { MOB_ITEMS, MOB_LABELS, NEW_CAPTURABLE } from './mobs/kinds';
 import { PET_ITEMS } from './pets/items';
+import { defineNether } from './nether/blocks';
 
 export enum B {
   AIR = 0,
@@ -1660,6 +1661,8 @@ export function repairMaterial(itemId: number): number {
   if (!hasDef(itemId)) return 0;
   const n = def(itemId).name;
   if (n.startsWith('wooden_') || n === 'bow' || n === 'shield' || n === 'fishing_rod') return B.PLANKS;
+  if (n === 'tide_glass_bow') return 740; // tide glass (nether/ids.ts)
+  if (n === 'molten_cloak') return 744; // its own scales
   if (n.startsWith('stone_')) return B.COBBLE;
   if (n.startsWith('copper_')) return I.COPPER_INGOT;
   if (n === 'turtle_helmet') return I.TURTLE_SCUTE;
@@ -2787,3 +2790,6 @@ const doorHalves = new Set<number>(NEW_WOODS.flatMap((w) => [w[9], w[10]]));
   put(I.FIREWORK_ROCKET, I.FIRECRACKER, I.PAPER_FAN, I.GOAT_HORN);
 }
 if (WIDE_BLOCKS.some((id) => !doorHalves.has(id) && !PLACEABLE.includes(id))) throw new Error('a new block is missing from the creative panel');
+
+// the tide lands (nether/blocks.ts, ids 700-749)
+defineNether({ block: blockDef, item: itemDef, opaque: OPAQUE_LUT, occlude: OCCLUDE_LUT, cross: CROSS_BLOCKS, floor: FLOOR_BLOCKS, lights: WIDE_LIGHTS, placeable: PLACEABLE, creative: CREATIVE_ITEMS, quartz: I.QUARTZ, nugget: I.GOLD_NUGGET });

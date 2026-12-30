@@ -12,6 +12,7 @@ import type { Entity, MobKind, PlayerLike } from '../EntityManager';
 import { B, allDefs, def, hasDef, registryId } from '../Blocks';
 import { moveEntity, type MoveResult } from '../Physics';
 import { SEA_LEVEL } from '../WorldGenerator';
+import { TideFolk, isTideKind } from '../nether/folk';
 import { waterFX } from '../WaterFX';
 import { particles } from '../gfx/Particles';
 import {
@@ -110,7 +111,9 @@ const TURN = [0.7, -0.7, 1.4, -1.4, 2.2, -2.2, PI];
 export class MobBrain {
   /** fewer animals on phones */
   private scale = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 0.65 : 1;
-  constructor(private h: Host) {}
+  /** the creatures of the tide lands have a mind of their own (nether/folk.ts) */
+  readonly tide: TideFolk;
+  constructor(private h: Host) { this.tide = new TideFolk(h); }
 
   // --- water helpers ------------------------------------------------------------------
 
@@ -131,6 +134,7 @@ export class MobBrain {
 
   /** Drive a mob that doesn't walk. False = the shared ground code moves it. */
   update(e: Entity, dt: number, p: PlayerLike): boolean {
+    if (isTideKind(e.kind)) return this.tide.update(e, dt, p);
     const x = e.mx;
     if (e.box.h > 0 && !e.limbs?.rig) return false;
     x.actT -= dt;
@@ -519,6 +523,7 @@ export class MobBrain {
   tick(e: Entity, isNight: boolean, d: number, p: PlayerLike): boolean {
     const kind = e.kind as string, x = e.mx;
     if (!e.limbs?.rig) return false;
+    if (isTideKind(kind)) return this.tide.tick(e, d);
     if (WATER_KINDS.has(kind)) {
       if (d > 56 && !e.tamed) { e.dead = true; return true; }
       if (e.state === 'flee' && e.stateTime <= 0) e.state = 'idle';
@@ -659,6 +664,7 @@ export class MobBrain {
 
   /** A blow landed: true when the mob fights back instead of fleeing. */
   onHurt(e: Entity, byPlayer: boolean): boolean {
+    if (isTideKind(e.kind)) return this.tide.onHurt(e, byPlayer);
     const kind = e.kind as string, x = e.mx;
     x.act = ''; x.hasGoal = false;
     if ((kind === 'squid' || kind === 'glow_squid') && x.wet) {
@@ -715,7 +721,8 @@ export class MobBrain {
   }
 
   /** Right-click with something in hand. undefined = not ours to answer. */
-  interact(e: Entity, held: number): 'tamed' | 'saddle' | 'sit' | null | undefined {
+  interact(e: Entity, held: number): 'tamed' | 'saddle' | 'sit' | 'mount' | 'trade' | null | undefined {
+    if (isTideKind(e.kind)) return this.tide.interact(e);
     const kind = e.kind as string, h = this.h;
     if (COMPANIONS.has(kind) && !e.tamed && !e.baby && dietOf(kind)?.includes(held)) {
       e.mx.act = '';
@@ -736,6 +743,7 @@ export class MobBrain {
     return undefined;
   }
   interactLabel(e: Entity, held: number): Interaction | undefined {
+    if (isTideKind(e.kind)) return this.tide.label(e);
     const kind = e.kind as string;
     if (COMPANIONS.has(kind) && !e.tamed && !e.baby && dietOf(kind)?.includes(held)) return 'Tame';
     if (kind === 'bee' && e.sheared && held > 0 && held === idOf('glass_bottle') && idOf('honey_bottle') > 0) return 'Collect';
@@ -744,7 +752,7 @@ export class MobBrain {
   }
   /** Newcomers that must be befriended before they breed. */
   mustTame(kind: string): boolean { return COMPANIONS.has(kind); }
-  canEverBreed(kind: string): boolean { return !NO_BREED.has(kind); }
+  canEverBreed(kind: string): boolean { return !NO_BREED.has(kind) && !isTideKind(kind); }
   /** A gentle companion never joins a fight. */
   pacifist(e: Entity): boolean { return COMPANIONS.has(e.kind as string) && !COMPANION_FIGHTS.has(e.kind as string); }
 

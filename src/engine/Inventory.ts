@@ -1,6 +1,7 @@
 // Inventory slots, shaped crafting recipes (2x2 and 3x3), furnace smelting,
 // and chest storage.
 
+import { tideRecipes } from './nether/blocks';
 import { OAK_BOAT } from './mobs/kinds';
 import { orbRecipes } from './pets/items';
 import { B, B2, I, def, hasDef, SLAB_KINDS, WOOL_COLORS, registryId, NEW_WOODS, CORALS } from './Blocks';
@@ -492,6 +493,7 @@ const RECIPES: Recipe[] = [
   { shape: [[P, P, P], [I.BOOK, I.BOOK, I.BOOK], [P, P, P]], out: B.BOOKSHELF, n: 1 },
   ...DECOR_RECIPES,
   ...NETHER_RECIPES,
+  ...tideRecipes({ planks: B.PLANKS, stick: I.STICK, string: I.STRING, clock: I.CLOCK, leather: I.LEATHER }),
   ...WIDE_RECIPES,
 ];
 
