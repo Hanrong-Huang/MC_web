@@ -30,7 +30,7 @@ const clock: Record<string, string> = {
   'The cracker still knows who threw it': '炮仗还记得是谁扔的',
   'Look where the light falls': '看光落在哪里',
   'Rings run out. Rings can run in': '圆环会往外扩，也能往里收',
-  '{n} seconds. So quick that your sand grows by a grain': '{n} 秒！够快，你的沙子多了一粒',
+  '{n} seconds. So quick that your sand grows by a grain: time runs back for longer': '{n} 秒！够快，你的沙子多了一粒：能倒流得更久',
   '{n} seconds. Under {par} earns a grain of sand': '{n} 秒。{par} 秒以内能多得一粒沙',
   'Four yellow hearts and a grain of sand, for looking around': '四颗黄心和一粒沙，奖励你四处看看',
   'Everything here runs back. He does not': '这里的一切都会倒流，只有他不会',

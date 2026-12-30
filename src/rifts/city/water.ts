@@ -34,23 +34,24 @@ export class CityWater {
   }
 
   private sheets(map: RiftMap): void {
-    const at = map.all('water'), pos: number[] = [], own: number[] = [], idx: number[] = [];
+    const at = map.all('water'), pos: number[] = [], own: number[] = [], ends: number[] = [], idx: number[] = [];
     for (let i = 0; i + 1 < at.length; i += 2) {
       const a = at[i], b = at[i + 1], up = a.yaw ?? 1, n = Math.max(1, Math.round((b.z - a.z) / 6)), first = pos.length / 3;
-      for (let k = 0; k <= n; k++) for (const u of [0, 1]) { pos.push(u ? b.x : a.x, a.y + DEPTH * up, a.z + ((b.z - a.z) * k) / n); own.push(up, u * (b.x - a.x), b.x - a.x); }
+      for (let k = 0; k <= n; k++) for (const u of [0, 1]) { pos.push(u ? b.x : a.x, a.y + DEPTH * up, a.z + ((b.z - a.z) * k) / n); own.push(up, u * (b.x - a.x), b.x - a.x); ends.push(a.z, b.z); }
       for (let k = 0; k < n; k++) { const q = first + k * 2; idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
     }
     if (!at.length) return;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('aOwn', new THREE.Float32BufferAttribute(own, 3));
+    g.setAttribute('aOwn', new THREE.Float32BufferAttribute(own, 3)); g.setAttribute('aEnds', new THREE.Float32BufferAttribute(ends, 2));
     g.setIndex(idx);
     this.mesh(g, /* glsl */ `
-attribute vec3 aOwn;
+attribute vec3 aOwn; attribute vec2 aEnds; varying vec2 vEnds;
 varying vec3 vW; varying vec3 vOwn; varying vec4 vFog;
 ${SKY_GLSL}
 ${FOG_GLSL}
-void main() { vW = position; vOwn = aOwn; vFog = envFog(position); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`, /* glsl */ `
+void main() { vW = position; vOwn = aOwn; vEnds = aEnds; vFog = envFog(position); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`, /* glsl */ `
+varying vec2 vEnds;
 varying vec3 vW; varying vec3 vOwn; varying vec4 vFog;
 uniform float uT;
 ${SKY_GLSL}
@@ -69,6 +70,9 @@ void main() {
   float edge = min(vOwn.y, vOwn.z - vOwn.y);
   float foam = smoothstep(0.7, 0.84, a * 0.62 + c * 0.5) * (0.3 + 0.7 * step(0.45, b)) + step(edge + (b - 0.5) * 0.7, 0.3) * 0.6;
   col += vec3(0.36, 0.3, 0.33) * foam * (0.35 + 0.65 * far);
+  // where it ends it breaks white: here you would go over
+  float brink = min(vW.z - vEnds.x, vEnds.y - vW.z);
+  col += vec3(0.62, 0.56, 0.6) * (step(brink + (b - 0.5) * 0.35, 0.42) * 0.9 + step(abs(brink - 0.85 + (a - 0.5) * 0.5), 0.12) * 0.4);
   // lamplight broken up on it
   col += vec3(1.1, 0.45, 0.13) * smoothstep(0.8, 0.97, b) * smoothstep(0.45, 0.8, c) * 0.8 * far;
   #ifndef POST

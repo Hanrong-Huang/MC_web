@@ -9,6 +9,7 @@ import { clamp01, easeOut, share } from '../../engine/ease';
 import { PX, type Joint, type Joints } from '../../engine/mobs/rig';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import type { Actor, Kind } from '../run/Actors';
+import { m } from '../../i18n';
 import type { Run } from '../run/Run';
 import { bearerModel, guardModel, houseModel, impModel } from './foeModels';
 import type { Mark, Pack } from './foePack';
@@ -294,7 +295,7 @@ export const house: Kind = {
     const [fx, fz] = fwd(a);
     const over = (rest: number): void => { pk.free(a, rest * (angry ? 0.65 : 1)); a.enter('idle'); };
     a.face = toward(a, p.pos.x, p.pos.z);
-    if (a.n.crack >= CRACKS && a.state !== 'kneel') { a.n.crack = 0; drop(a, run); a.n.tok = 0; a.enter('kneel'); run.shake(0.4, 0.2); tilesOff(a, 30); run.sfx('slam', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: -5 }); }
+    if (a.n.crack >= CRACKS && a.state !== 'kneel') { a.n.crack = 0; drop(a, run); a.n.tok = 0; a.enter('kneel'); if (!a.n.told) { a.n.told = 1; run.ui.say(m('It is on its knees. Turn over beside it!'), 2.6); } run.shake(0.4, 0.2); tilesOff(a, 30); run.sfx('slam', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: -5 }); }
     switch (a.state) {
       case 'idle':
         if (angry && !a.n.called) { a.n.called = 1; a.enter('call'); pk.warn(a, -7); break; }
@@ -369,7 +370,8 @@ export const house: Kind = {
     to(j.legL, k, s * 0.5); to(j.legR, k, -s * 0.5);
     const b = Math.sin(a.age * 1.8) * 0.02;
     // the roof rattles after everything else
-    to(j.roof, share(7, dt), b + a.flash * 0.12 * Math.sin(a.age * 60), 0, -s * 0.07 + (st === 'dizzy' ? Math.sin(a.t * 6) * 0.13 : 0));
+    // (and it sits the more askew the more often it was struck from above)
+    to(j.roof, share(7, dt), b + 0.1 * (a.n.crack ?? 0) + a.flash * 0.12 * Math.sin(a.age * 60), 0, -s * 0.07 + (st === 'dizzy' ? Math.sin(a.t * 6) * 0.13 : 0) + 0.12 * (a.n.crack ?? 0));
     let jaw = 0.05, sink = Math.abs(Math.cos(w)) * go * 1.2;
     if (st === 'pound') { const e = clamp01(a.t / 0.45); to(j.body, k, 0.2 * e, 0, Math.sin(a.t * 45) * 0.012); arms(j, k, -2.9 * e, -0.35 * e, 0.12); jaw = 0.9; } else if (st === 'down') { const q = share(28, dt); to(j.body, q, -0.42); arms(j, q, -0.75, -0.1, 0.05); sink = -2; jaw = 0.3; } else if (st === 'scrape') { to(j.body, k, -0.35, 0, Math.sin(a.t * 40) * 0.015); arms(j, k, 0.7, -0.7, 0.35); to(j.legR, k, Math.sin(a.t * 14) * 0.6); jaw = 0.7; } else if (st === 'charge') { to(j.body, k, -0.4); arms(j, k, 0.9, -0.9, 0.3); jaw = 1.1; } else if (st === 'dizzy') { to(j.body, k, 0.15, 0, Math.sin(a.t * 6) * 0.1); arms(j, k, 0.1, -0.1, 0.25 + Math.sin(a.t * 6) * 0.1); jaw = 0.6; } else if (st === 'hurl') { const e = clamp01(a.t / 0.5); to(j.body, k, 0.25 * e); to(j.armR, k, -3.2 * e, 0, 0.1); to(j.foreR, k, -0.2); to(j.armL, k, -0.5); jaw = 0.8; } else if (st === 'stop') { const q = share(20, dt); to(j.body, q, -0.25); arms(j, q, -0.6, -0.4, 0.15); jaw = 0.3; } else if (st === 'call') { to(j.body, k, 0.18); arms(j, k, -0.3, -0.4, 0.9); jaw = 1.5; } else if (st === 'kneel') { to(j.body, k, -0.3, 0, Math.sin(a.t * 3) * 0.04); arms(j, k, -0.5, -0.15, 0.3); sink = -7; to(j.legL, k, -1.2); to(j.legR, k, 0.9); jaw = 0.7; } else { to(j.body, k, b, 0, s * 0.06); to(j.armL, k, -s * 0.45, 0, -0.08); to(j.armR, k, s * 0.45, 0, 0.08); to(j.foreL, k, -0.15); to(j.foreR, k, -0.15); }
     lift(j.body, k, sink);

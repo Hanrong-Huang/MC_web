@@ -109,7 +109,7 @@ export class Keeper implements Him {
   }
   thrown(how: string, dmg: number, secs: number): void {
     if (this.away) return;
-    if (how === 'hand' || how === 'shears') this.run.blows.off(how);
+    if (how === 'hand' || how === 'shears') this.run.blows.off(how); else if (this.arena.hands) { this.run.blows.off(this.arena.hands.kind); this.arena.hands.gone = true; } // (nobody pushes it any more)
     this.log.opens++; this.thrownBy = how; this.put(); this.long = secs; this.pack.time.give(1.6); this.hearts(4);
     if (!reducedMotion()) this.run.combat.stop = Math.max(this.run.combat.stop, 0.14);
     this.at('break'); this.at('gate', 5, 0.7); this.scatter(34); this.run.shake(0.6, 0.3); this.run.punch(0, 7);

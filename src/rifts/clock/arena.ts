@@ -202,9 +202,10 @@ export class Arena {
     if (h.kind === 'hand') {
       // (its hub turns with it: nobody stands there)
       if (step > 0 && h.hit <= 0 && h.t > 0.12) { const d = r < HUB ? (h.t > on ? 0 : 9) : turnTo(a, pa) * h.dir; if (d > -0.5 && d < 1.0 / Math.max(3, r) + 0.03) { h.hit = 0.26; if (this.hurt('hand', 5, p.pos.x - Math.cos(a) * 2 * h.dir, p.pos.z - Math.sin(a) * 2 * h.dir, 9)) h.hit = 9; } }
-      // he comes along behind it. Swung back, it finds him
+      // he comes along behind it. Swung back, it finds him (also where it began, if he is about there)
+      if (h.t > 0.45) h.lag = 1;
       const ha = Math.atan2(me.x, -me.z);
-      if (step < 0 && !h.gone && Math.hypot(me.x, me.z) > 2) { const d0 = turnTo(a0, ha) * h.dir, d = turnTo(a, ha) * h.dir; if (d0 < 0.05 && d >= -0.12 || Math.abs(d) < 0.12) { h.gone = true; this.done('hand'); me.thrown('hand', 70, 5.4); } }
+      if (step < 0 && !h.gone && Math.hypot(me.x, me.z) > 2) { const d0 = turnTo(a0, ha) * h.dir, d = turnTo(a, ha) * h.dir; if (d0 < 0.05 && d >= -0.12 || Math.abs(d) < 0.12 || h.t <= 0.02 && was > 0 && h.lag >= 1 && Math.abs(d) < 0.9) { h.gone = true; this.done('hand'); me.thrown('hand', 70, 5.4); } }
       if (h.t >= h.dur || h.gone && step >= 0) this.unhand();
       return;
     }

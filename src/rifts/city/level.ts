@@ -181,6 +181,8 @@ export class City extends Level {
         text: (touch) => light(m('Step into the gap. No gap? Turn over'), touch) },
       { id: 'home', when: () => this.fights.some((f) => f.state === 'on') && this.pack.seen.hits > 1 && this.pull.seen.home === 0 && run.actors.list.some((a) => a.kind.id === 'bearer' && !a.dead), done: () => this.pull.seen.home > 0,
         text: (touch) => light(m('Turn over as a lantern comes down, and it flies home'), touch) },
+      { id: 'house', when: () => run.actors.list.some((a) => a.kind.id === 'house' && !a.dead && a.age > 7), done: () => this.pull.seen.house > 0,
+        text: (touch) => light(m('Strike it as you fall, three times: then it goes down on its knees, and falls with you'), touch) },
       { id: 'shield', when: () => run.actors.list.some((a) => a.kind.id === 'guard' && !a.dead && !!a.n.clang), done: () => this.pull.seen.taken > 24,
         text: () => m('A shield holds on. Knock it off its feet, then turn over') },
       ...this.riddles.map((q): Cue => ({ id: `scale:${q.plan.id}`, when: () => q.near && q.t > 16, done: () => q.done, text: (touch) => light(TIPS[q.plan.id], touch) })),
@@ -216,7 +218,7 @@ export class City extends Level {
     // (what lies about lies where it belongs again; what was solved on the way here stays solved)
     for (const a of this.stray) { a.dead = true; a.gone = 1; }
 this.stray = []; this.lie = STRAY.filter((q) => q[1] < from + 4);
-    for (const r of this.riddles) r.begin(r.plan.z > from);
+    for (const r of this.riddles) r.begin(r.done || r.plan.z > from);
     let n = 0; for (const k in bag) if (k.startsWith('fast')) n++;
     this.pull.medals = n;
   }
