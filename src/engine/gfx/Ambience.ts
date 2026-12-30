@@ -95,28 +95,28 @@ export class Ambience {
     const over = (): boolean => w.getBlock(x, y + 1, z) === B.AIR;
     const gust = 0.5 + this.wind;
     switch (e) {
-      case E_CHERRY: if (r < 0.085 * gust && particles.room(0.75) && under()) this.leaf(P.PETAL, px, y - 0.05, pz, CHERRY, 0.13, 0.55); break;
-      case E_MAPLE: if (r < 0.034 * gust && particles.room(0.7) && under()) this.leaf(P.LEAF, px, y - 0.05, pz, MAPLE, 0.21, 0.75); break;
-      case E_ORANGE: if (r < 0.034 * gust && particles.room(0.7) && under()) this.leaf(P.LEAF, px, y - 0.05, pz, ORANGE, 0.21, 0.75); break;
-      case E_GOLD: if (r < 0.034 * gust && particles.room(0.7) && under()) this.leaf(P.LEAF, px, y - 0.05, pz, GOLD, 0.2, 0.75); break;
-      case E_LEAF: if (r < 0.004 * gust && particles.room(0.6) && under()) this.leaf(P.LEAF, px, y - 0.05, pz, GREEN, 0.15, 0.7); break;
-      case E_BAMBOO: if (r < 0.004 * gust && particles.room(0.6) && w.getBlock(x + 1, y, z) === B.AIR) this.leaf(P.LEAF, x + 1.1, y + 0.5, pz, BAMBOO, 0.14, 0.7); break;
+      case E_CHERRY: if (r < 0.6 * gust && particles.room(0.75) && under()) this.leaf(P.PETAL, px, y - 0.05, pz, CHERRY, 0.19, 0.55); break;
+      case E_MAPLE: if (r < 0.13 * gust && particles.room(0.7) && under()) this.leaf(P.LEAF, px, y - 0.05, pz, MAPLE, 0.25, 0.75); break;
+      case E_ORANGE: if (r < 0.13 * gust && particles.room(0.7) && under()) this.leaf(P.LEAF, px, y - 0.05, pz, ORANGE, 0.25, 0.75); break;
+      case E_GOLD: if (r < 0.13 * gust && particles.room(0.7) && under()) this.leaf(P.LEAF, px, y - 0.05, pz, GOLD, 0.24, 0.75); break;
+      case E_LEAF: if (r < 0.013 * gust && particles.room(0.6) && under()) this.leaf(P.LEAF, px, y - 0.05, pz, GREEN, 0.15, 0.7); break;
+      case E_BAMBOO: if (r < 0.013 * gust && particles.room(0.6) && w.getBlock(x + 1, y, z) === B.AIR) this.leaf(P.LEAF, x + 1.1, y + 0.5, pz, BAMBOO, 0.14, 0.7); break;
       // petals and litter lying about stir when the wind gets up
-      case E_PETALS: if (r < 0.01 * gust * gust && particles.room(0.6)) this.stir(P.PETAL, px, y, pz, CHERRY, 0.12); break;
-      case E_LITTER: if (r < 0.01 * gust * gust && particles.room(0.6)) this.stir(P.LEAF, px, y, pz, ORANGE, 0.18); break;
+      case E_PETALS: if (r < 0.03 * gust * gust && particles.room(0.6)) this.stir(P.PETAL, px, y, pz, CHERRY, 0.12); break;
+      case E_LITTER: if (r < 0.03 * gust * gust && particles.room(0.6)) this.stir(P.LEAF, px, y, pz, ORANGE, 0.18); break;
       case E_DANDELION: if (s.day > 0.4 && r < 0.06 * gust && particles.room(0.6)) {
         particles.add({ kind: P.FLUFF, x: px, y: y + 0.55, z: pz, vx: rnd(0.2, 0.6) * this.wind, vy: rnd(0.15, 0.4), vz: rnd(-0.2, 0.3), life: rnd(6, 11), size: rnd(0.09, 0.14),
           r: 0.92, g: 0.92, b: 0.9, a: 0.85, grav: 0.012, drag: 0.15, swirl: 0.5, hit: 1, inT: 0.4, outT: 1.5 });
       } else if (s.day > 0.5 && s.rain < 0.1 && r > 0.93) this.hatch(x + 0.5, y + 0.8, z + 0.5);
         break;
       case E_FLOWER: if (s.day > 0.5 && s.rain < 0.1 && r > 0.93) this.hatch(x + 0.5, y + 0.8, z + 0.5); break;
-      case E_LICHEN: if (r < 0.03) this.spore(px, y + Math.random(), pz, 0xb8f0a0, 0.06, -0.08); break;
-      case E_BERRY: if (r < 0.06) this.spore(px, y + Math.random() * 0.6, pz, 0xffc35a, 0.07, -0.16); break;
+      case E_LICHEN: if (r < 0.1) this.spore(px, y + Math.random(), pz, 0xb8f0a0, 0.06, -0.08); break;
+      case E_BERRY: if (r < 0.2) this.spore(px, y + Math.random() * 0.6, pz, 0xffc35a, 0.07, -0.16); break;
       case E_AMETHYST: if (r < 0.09) {
         const c = lin(Math.random() < 0.6 ? 0xc79cff : 0xf0dcff);
         particles.add({ kind: P.SPARK, x: x + rnd(0.15, 0.85), y: y + rnd(0.1, 0.9), z: z + rnd(0.15, 0.85), life: rnd(0.5, 0.9), size: 0.02, grow: rnd(0.12, 0.2), r: c[0], g: c[1], b: c[2], a: 0.9, add: true, lit: LIT.SELF, inT: 0.3, outT: 0.4 });
       } break;
-      case E_PICKLE: if (r < 0.05) this.spore(px, y + rnd(0.3, 1), pz, 0xa8f6d8, 0.07, 0.12); break;
+      case E_PICKLE: if (r < 0.15) this.spore(px, y + rnd(0.3, 1), pz, 0xa8f6d8, 0.07, 0.12); break;
       case E_MYCELIUM: if (r < 0.03 && over()) this.spore(px, y + 1.05, pz, 0xb8a8c0, 0.05, 0.14, false); break;
       case E_VENT: if (particles.room(0.85) && r < 0.8) for (let k = 0; k < 2; k++) this.steam(x + rnd(0.3, 0.7), y + 1.05, z + rnd(0.3, 0.7), rnd(1.1, 1.9), 0.42, 1.7); break;
       case E_CAMPFIRE:
@@ -135,12 +135,12 @@ export class Ambience {
       case E_GRASS:
         if (s.night > 0.55 && s.rain < 0.1 && !s.cold && over()) {
           const wild = /lotus|bamboo|meadow|swamp|flower|cherry|lavender/.test(s.label);
-          if (r < (wild ? 0.016 : 0.004) && particles.room(0.5)) particles.firefly(px, y + 1.3 + Math.random() * 1.3, pz);
+          if (r < (wild ? 0.06 : 0.014) && particles.room(0.5)) particles.firefly(px, y + 1.3 + Math.random() * 1.3, pz);
         }
         break;
       case E_WATER:
-        if (s.label === 'hot_springs' && over()) { if (r < 0.028 && particles.room(0.8)) this.steam(px, y + 0.95, pz, rnd(0.25, 0.55), 0.9, 2.3); }
-        else if (s.label === 'lotus_marsh' && s.night > 0.5 && r < 0.004 && over() && particles.room(0.5)) particles.firefly(px, y + 1.2 + Math.random(), pz);
+        if (s.label === 'hot_springs' && over()) { if (r < 0.14 && particles.room(0.8)) this.steam(px, y + 0.95, pz, rnd(0.25, 0.55), 0.9, 2.3); }
+        else if (s.label === 'lotus_marsh' && s.night > 0.5 && r < 0.02 && over() && particles.room(0.5)) particles.firefly(px, y + 1.2 + Math.random(), pz);
         break;
       default: break;
     }
@@ -161,7 +161,7 @@ export class Ambience {
   }
 
   private steam(x: number, y: number, z: number, vy: number, size: number, grow: number): void {
-    particles.add({ kind: P.PUFF, x, y, z, vx: rnd(0, 0.35) * this.wind, vy, vz: rnd(-0.1, 0.15), life: rnd(2.2, 4.2), size, grow, r: 0.93, g: 0.95, b: 0.97, a: 0.17,
+    particles.add({ kind: P.PUFF, x, y, z, vx: rnd(0, 0.35) * this.wind, vy, vz: rnd(-0.1, 0.15), life: rnd(2.2, 4.2), size, grow, r: 0.93, g: 0.95, b: 0.97, a: 0.3,
       drag: 0.25, swirl: 0.3, spin: rnd(-0.5, 0.5), inT: 0.5, outT: 1.8 });
   }
 

@@ -188,7 +188,8 @@ export interface Bit {
   /** size at the end of its life (default: same) */
   grow?: number;
   r: number; g: number; b: number; a?: number;
-  add?: boolean; lit?: number;
+  /** true = pure glow (adds light), a number = part of the way there */
+  add?: boolean | number; lit?: number;
   grav?: number; drag?: number; swirl?: number; spin?: number;
   /** 0 flies through things, 1 dies on contact, 2 lands and rests, 3 bounces */
   hit?: number;
@@ -281,7 +282,7 @@ export class Particles {
     F[6][i] = s.life; F[7][i] = s.life;
     F[8][i] = s.size; F[9][i] = s.grow ?? s.size;
     F[10][i] = s.r; F[11][i] = s.g; F[12][i] = s.b; F[13][i] = s.a ?? 1;
-    F[14][i] = s.kind; F[15][i] = s.add ? 1 : 0; F[16][i] = s.lit ?? LIT.WORLD;
+    F[14][i] = s.kind; F[15][i] = +(s.add ?? 0); F[16][i] = s.lit ?? LIT.WORLD;
     F[17][i] = s.grav ?? 0; F[18][i] = s.drag ?? 0; F[19][i] = s.swirl ?? 0;
     F[20][i] = s.kind === P.TEX || s.kind === P.PIXEL || s.kind === P.PETAL || s.kind === P.LEAF ? Math.random() * 6.28 : 0;
     F[21][i] = s.spin ?? 0; F[22][i] = s.hit ?? 0;
@@ -317,7 +318,7 @@ export class Particles {
       this.add({
         kind: P.TEX, x: x + 0.08 + ox * 0.84, y: y + 0.08 + oy * 0.84, z: z + 0.08 + oz * 0.84,
         vx: (ox - 0.5) * 3.4 + rnd(-0.4, 0.4), vy: rnd(0.6, 2.6) + oy, vz: (oz - 0.5) * 3.4 + rnd(-0.4, 0.4),
-        life: rnd(0.55, 1.25), size: rnd(0.07, 0.15), grow: 0.05, r: t.r, g: t.g, b: t.b,
+        life: rnd(0.7, 1.5), size: rnd(0.09, 0.19), grow: 0.06, r: t.r, g: t.g, b: t.b,
         grav: 15, drag: 0.6, spin: rnd(-6, 6), hit: 3, outT: 0.25, uv: this.uvBuf,
       });
     }
@@ -472,7 +473,7 @@ export class Particles {
     for (let i = 0, n = this.amount(16); i < n; i++) {
       const a = Math.random() * 6.28, u = rnd(-0.4, 1), sp = rnd(2, 4.6), h = Math.sqrt(1 - Math.min(1, u * u));
       this.add({ kind: P.SPARK, x, y, z, vx: Math.cos(a) * h * sp, vy: u * sp + 0.8, vz: Math.sin(a) * h * sp, life: rnd(0.3, 0.6), size: rnd(0.1, 0.18), grow: 0.02,
-        r: c[0], g: c[1], b: c[2], add: true, lit: LIT.SELF, grav: 6, drag: 3.4, outT: 0.2 });
+        r: c[0], g: c[1], b: c[2], add: 0.35, lit: LIT.SELF, grav: 6, drag: 3.4, outT: 0.2 });
     }
   }
 
@@ -482,9 +483,9 @@ export class Particles {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * 6.28 * 3, c = i % 3 ? g : o, d = 0.75 + 0.15 * Math.random();
       this.add({ kind: P.SPARK, x: x + Math.cos(a) * d, y: y + (i / n) * 0.5, z: z + Math.sin(a) * d, vx: -Math.sin(a) * 1.5, vy: 1 + (i / n) * 1.9, vz: Math.cos(a) * 1.5,
-        life: 0.7 + (i / n) * 0.7, size: rnd(0.08, 0.15), grow: 0.03, r: c[0], g: c[1], b: c[2], add: true, lit: LIT.SELF, drag: 1.1, blink: 2, outT: 0.4 });
+        life: 0.7 + (i / n) * 0.7, size: rnd(0.08, 0.15), grow: 0.03, r: c[0], g: c[1], b: c[2], add: 0.35, lit: LIT.SELF, drag: 1.1, blink: 2, outT: 0.4 });
     }
-    this.add({ kind: P.RING, x, y: y + 0.06, z, life: 0.6, size: 0.6, grow: 4, r: g[0], g: g[1], b: g[2], a: 0.7, add: true, lit: LIT.SELF, inT: 0.02, outT: 0.5 });
+    this.add({ kind: P.RING, x, y: y + 0.06, z, life: 0.6, size: 0.6, grow: 4, r: g[0], g: g[1], b: g[2], a: 0.7, add: 0.35, lit: LIT.SELF, inT: 0.02, outT: 0.5 });
   }
 
   /** Sparks spiralling into (or out of) a capture orb. */
@@ -494,7 +495,7 @@ export class Particles {
     for (let i = 0; i < k; i++) {
       const a = n < 3 ? Math.random() * 6.28 : (i / k) * 6.28, r = n < 3 ? 0.12 : 0.55, sp = rnd(1.2, 1.8), t = i & 1 ? c : w;
       this.add({ kind: P.SPARK, x: x + Math.cos(a) * r, y: y + Math.random() * 0.3, z: z + Math.sin(a) * r, vx: -Math.cos(a) * sp - Math.sin(a) * 1.2, vy: rnd(1, 1.7), vz: -Math.sin(a) * sp + Math.cos(a) * 1.2,
-        life: rnd(0.45, 0.75), size: rnd(0.1, 0.17), grow: 0.03, r: t[0], g: t[1], b: t[2], add: true, lit: LIT.SELF, grav: -2, drag: 1, outT: 0.3 });
+        life: rnd(0.45, 0.75), size: rnd(0.1, 0.17), grow: 0.03, r: t[0], g: t[1], b: t[2], add: 0.35, lit: LIT.SELF, grav: -2, drag: 1, outT: 0.3 });
     }
   }
 
@@ -502,7 +503,7 @@ export class Particles {
   glint(x: number, y: number, z: number, n = 4): void {
     for (let i = 0; i < this.amount(n); i++) {
       this.add({ kind: P.SPARK, x: x + rnd(-0.12, 0.12), y: y + rnd(-0.1, 0.1), z: z + rnd(-0.12, 0.12), vx: rnd(-0.6, 0.6), vy: rnd(0.2, 1), vz: rnd(-0.6, 0.6),
-        life: rnd(0.2, 0.4), size: rnd(0.05, 0.09), grow: 0.01, r: 1, g: 0.95, b: 0.75, add: true, lit: LIT.SELF, drag: 2, outT: 0.15 });
+        life: rnd(0.2, 0.4), size: rnd(0.05, 0.09), grow: 0.01, r: 1, g: 0.95, b: 0.75, add: 0.35, lit: LIT.SELF, drag: 2, outT: 0.15 });
     }
   }
 
