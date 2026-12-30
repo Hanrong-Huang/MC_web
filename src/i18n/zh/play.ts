@@ -72,7 +72,6 @@ const play: Record<string, string> = {
   'plant on farmland': '种在耕地上',
   'eat it, or plant it on farmland': '可以吃，也可以种在耕地上',
   'Captured {mob}': '收服的{mob}',
-  ', ': '、',
 
   // how it ended
   'a {mob}': '{mob}', 'an {mob}': '{mob}',

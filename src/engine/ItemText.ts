@@ -1,16 +1,12 @@
 // What items are called, and the line under the name when one is taken in hand.
 
 import { getLang, m, t, type Msg } from '../i18n';
-import { allDefs, B, I, CREATIVE_ITEMS, ENCHANTS, def, mobLabel, type Def } from './Blocks';
+import { allDefs, B, I, CREATIVE_ITEMS, ENCHANTS, ROMAN, def, mobLabel, type Def } from './Blocks';
 
-const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
-/** "Sharpness III", in the player's language. */
-export function enchantLabel(id: string, level: number): string {
-  const e = ENCHANTS.find((x) => x.id === id);
-  return `${e ? t(e.label) : id} ${ROMAN[level] ?? level}`;
-}
-export function enchantList(ench: Record<string, number>): string {
-  return Object.entries(ench).map(([k, v]) => enchantLabel(k, v)).join(t(', '));
+/** "Sharpness III, Unbreaking II": goes into a text as a list. */
+export function enchantList(ench: Record<string, number>): Msg[] {
+  return Object.entries(ench).map(([id, level]) =>
+    m('{name} {level}', { name: m(ENCHANTS.find((x) => x.id === id)?.label ?? id), level: ROMAN[level] ?? level }));
 }
 
 const BUCKET = '{use} to pour it out', SEEDS = 'plant on farmland; fruit grows beside the stem';
@@ -57,7 +53,7 @@ export function itemHint(id: number, touch: boolean, mob?: string, ench?: Record
   const d = def(id);
   const tip = d.bow ? GROUP_TIPS.bow : TIPS[id] ?? (d.name === 'oak_boat' ? GROUP_TIPS.boat : d.armor ? GROUP_TIPS.wear : '');
   const how = tip ? t(tip, { use: touch ? m('tap') : m('right-click'), hold: touch ? m('hold') : m('hold right-click') })
-    : ench ? enchantList(ench) : '';
+    : ench ? t('{list}', { list: enchantList(ench) }) : '';
   const name: Msg = id === I.MOB_CATCHER_FILLED && mob ? m('Captured {mob}', { mob: m(mobLabel(mob)) }) : m(d.label);
   return `${t(name.t, name.v)}${how ? ` - ${how}` : ''}`;
 }

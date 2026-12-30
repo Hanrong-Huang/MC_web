@@ -14,8 +14,8 @@
 // Messages made elsewhere (a server, a death cause) travel as a Msg, so every
 // player reads them in their own language.
 
-import { m, type Msg, type Vals } from './msg';
-export { m, type Msg, type Val, type Vals } from './msg';
+import { fill, m, type Msg, type Vals } from './msg';
+export { english, m, typed, type Msg, type Text, type Val, type Vals } from './msg';
 
 export type Lang = 'en' | 'zh';
 export const LANGS: [Lang, string][] = [['en', 'English'], ['zh', '简体中文']];
@@ -31,7 +31,7 @@ export function locale(): string { return lang === 'zh' ? 'zh-CN' : 'en'; }
 
 export function t(en: string, v?: Vals): string {
   const s = table[en] ?? (en.includes('##') ? en.slice(0, en.indexOf('##')) : en);
-  return v ? fill(s, v) : s;
+  return v ? fill(s, v, msg, lang === 'zh' ? '、' : ', ') : s;
 }
 
 /** `one` and `many` are both English; other languages translate `many`. */
@@ -40,13 +40,6 @@ export function tn(n: number, one: string, many: string, v?: Vals): string {
 }
 
 export function msg(x: Msg | string): string { return typeof x === 'string' ? t(x) : t(x.t, x.v); }
-
-function fill(s: string, v: Vals): string {
-  return s.replace(/\{(\w+)\}/g, (all, k: string) => {
-    const x = v[k];
-    return x === undefined ? all : typeof x === 'object' ? msg(x) : String(x);
-  });
-}
 
 // --- text that stays on the page --------------------------------------------------
 
