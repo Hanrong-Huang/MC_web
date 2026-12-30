@@ -24,7 +24,7 @@ const S={
  chat(l){ chat(l,6); g.openChat(true); hint(l); effects(3); }
 };
 const keep={map:0,comp:0,mm:1,long:1};
-const hint=(l)=>{const h=D.querySelector('.hint-card');h.textContent=TXT[l].hint;h.classList.remove('hidden')};
+const hint=(l)=>{const h=D.querySelector('.hint-card');(h.querySelector('.hint-text')||h).textContent=TXT[l].hint;const ft=h.querySelector('.hint-foot');if(ft)ft.classList.add('hidden');h.classList.remove('hidden')};
 const title=()=>{const b=D.getElementById('biome-title');b.textContent=g.hud.infoBiome.textContent;g.hud.titleUntil=1e15;b.classList.add('show');b.style.animation='none';b.style.opacity=1};
 const effects=(n)=>{['speed','fire_resistance','water_breathing','jump_boost','regeneration'].slice(0,n).forEach((k,i)=>g.player.effects.set(k,{amp:i%3,t:400+i,total:600}))};
 let pet=[];const pets=(n)=>{pet=[{kind:'zombie',hp:14,maxHp:20,sitting:false,fighting:true},{kind:'wolf',hp:20,maxHp:20,sitting:true,fighting:false},{kind:'skeleton',hp:5,maxHp:20,sitting:false,fighting:false}].slice(0,n)};
