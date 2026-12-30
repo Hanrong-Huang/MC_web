@@ -121,7 +121,7 @@ for (const [name, scr] of SCREENS) {
   };
   const [hm] = tables.get('hmtx')!;
   const width = (s: string): number => [...s].reduce((w, c) => w + v.getUint16(hm + glyphOf(c.charCodeAt(0)) * 4), 0) / 128 - 1;
-  const samples = ['Voxelcraft', 'Save and Quit', '0123456789%', 'Zz(…)✕→'];
+  const samples = ['Harocraft', 'Save and Quit', '0123456789%', 'Zz(…)✕→'];
   check('cmap and widths agree with the bitmap font', samples.every((s) => width(s) === textWidth(s)), samples.map((s) => `${width(s)}/${textWidth(s)}`).join(' '));
   check('unknown characters fall through to the next font', glyphOf('世'.charCodeAt(0)) === 0);
 }

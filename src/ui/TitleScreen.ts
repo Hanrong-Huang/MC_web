@@ -11,7 +11,8 @@ import { B, I } from '../engine/Blocks';
 import type { MenuHandlers, WorldMeta } from './HUD';
 import { el, key } from './dom';
 import { icon } from './icons';
-import { drawLogo } from './Pixel';
+import { drawLogo } from './Logo';
+import { GAME } from '../brand';
 import { TitleBackdrop } from './TitleBackdrop';
 import { touchUI, needsHomeScreen, showIphoneFullscreenHelp } from './TouchControls';
 
@@ -113,13 +114,13 @@ export class TitleScreen {
     const logoWrap = el('div', 'menu-logo-wrap', side);
     let stone: HTMLCanvasElement | null = null;
     try { stone = atlas.tileCanvas('stone'); } catch { /* resource pack without stone */ }
-    // whole-pixel letter blocks, as big as the column allows
-    const short = window.innerHeight < 500;
-    const P = window.innerWidth < 700 && window.innerHeight > window.innerWidth ? 5 : short ? 4 : window.innerWidth >= 1500 && window.innerHeight >= 900 ? 8 : 6;
-    const logo = drawLogo('Voxelcraft', stone, P);
-    logo.style.width = `${logo.width}px`;
+    // as big as the column (style.css, .menu-inner) allows, in whole screen pixels
+    const vw = window.innerWidth, vh = window.innerHeight, dpr = window.devicePixelRatio || 1;
+    const column = vw <= 760 && vh > vw ? Math.min(vw - 24, 400) : vh <= 400 && vw <= 720 ? 246 : vh <= 560 ? 290 : 392;
+    const logo = drawLogo(GAME, stone);
+    logo.style.width = `${logo.width * Math.max(1, Math.floor((column * dpr) / logo.width) / dpr)}px`;
     logoWrap.appendChild(logo);
-    el('h1', 'menu-title sr-only', logoWrap, 'VOXELCRAFT');
+    el('h1', 'menu-title sr-only', logoWrap, GAME);
     el('div', 'menu-splash', logoWrap, SPLASHES[Math.floor(Math.random() * SPLASHES.length)]);
 
     const play = (slot: string): void => { audio.ensure(); h.onPlay(slot, null); };

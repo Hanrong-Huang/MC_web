@@ -1,4 +1,4 @@
-// Voxelcraft multiplayer server for Node: serves the built game (dist/) over
+// Multiplayer server for Node: serves the built game (dist/) over
 // HTTP and runs one shared world (server/core.ts) over a WebSocket at /ws,
 // saved as JSON in DATA_DIR. (worker/index.ts runs the same world core on
 // Cloudflare instead.) See src/net/protocol.ts for the sync model.
@@ -17,6 +17,7 @@ import path from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
 import { DEFAULT_PORT, type CellState, type PlayerSave, type NetMode } from '../src/net/protocol';
 import { randomBytes } from 'node:crypto';
+import { GAME } from '../src/brand';
 import { WorldCore, newWorld, parseSeed, type WorldData, type Place } from './core';
 
 const PORT = Number(process.env.PORT ?? DEFAULT_PORT);
@@ -148,7 +149,7 @@ process.on('SIGTERM', shutdown);
 process.on('message', (m) => { if (m === 'shutdown') shutdown(); });
 
 httpServer.listen(PORT, HOST, () => {
-  console.log(`Voxelcraft server — world "${WORLD}" (seed ${core.data.seed}, ${core.data.mode})`);
+  console.log(`${GAME} server — world "${WORLD}" (seed ${core.data.seed}, ${core.data.mode})`);
   console.log(`  play:   http://localhost:${PORT}/   (friends: http://<this machine's IP>:${PORT}/)`);
   console.log(`  data:   ${worldPath}`);
   console.log(`  admin:  type /login ${process.env.ADMIN_PASSWORD ? '<ADMIN_PASSWORD>' : ADMIN_PASSWORD} in chat`);

@@ -18,6 +18,7 @@
 // Everything drives the same Input fields the keyboard/mouse path uses, via
 // '@action' virtual keys, so rebinding the keyboard never touches touch play.
 
+import { GAME } from '../brand';
 import { Input } from '../engine/Input';
 import { touchLookSens, mouseLookSens, getControls, onControlsChange, ControlSettings } from '../engine/ControlsSettings';
 import { icon, contextIcon } from './icons';
@@ -186,8 +187,8 @@ export function showIphoneFullscreenHelp(): void {
   panel.innerHTML =
     '<div class="ios-fs-title">Fullscreen on iPhone / iPhone 全屏</div>' +
     '<ol>' +
-    '<li><b>Best: Add to Home Screen.</b> Tap <span class="ios-share" aria-label="Share"></span> <b>Share</b> → <b>Add to Home Screen</b>, then start Voxelcraft from the new icon: no browser bars at all.' +
-    '<div class="ios-zh">推荐：点 <b>分享</b> → <b>添加到主屏幕</b>，以后从主屏幕图标打开，完全没有浏览器栏。</div></li>' +
+    '<li><b>Best: Add to Home Screen.</b> Tap <span class="ios-share" aria-label="Share"></span> <b>Share</b> → <b>Add to Home Screen</b>, then start ' + GAME + ' from the new icon: no browser bars at all. Worlds made in Safari stay there; bring them over with Export and Import.' +
+    '<div class="ios-zh">推荐：点 <b>分享</b> → <b>添加到主屏幕</b>，以后从主屏幕图标打开，完全没有浏览器栏。Safari 里的世界不会自动搬过去，用 Export 和 Import 转移。</div></li>' +
     '<li><b>Quick: hide Safari\'s bars.</b> Tap the page menu at the left of the address bar (<b>aA</b> or <b>≡</b>) → <b>Hide Toolbar</b>.' +
     '<div class="ios-zh">快速：点地址栏左边的页面菜单（<b>aA</b> 或 <b>≡</b>）→ <b>隐藏工具栏</b>。</div></li>' +
     '</ol>' +

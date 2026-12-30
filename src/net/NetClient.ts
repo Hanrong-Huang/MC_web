@@ -1,4 +1,4 @@
-// WebSocket connection to a Voxelcraft server: address parsing, the hello /
+// WebSocket connection to a game server: address parsing, the hello /
 // welcome handshake, and a message queue that holds anything arriving before
 // the game has attached its handler.
 

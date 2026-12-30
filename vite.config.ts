@@ -1,7 +1,9 @@
 import { defineConfig } from 'vite';
+import { platform } from './scripts/vite-platform';
 
 export default defineConfig({
   base: './',
+  plugins: [platform()], // the game's name and offline play
   build: { target: 'es2022', chunkSizeWarningLimit: 1500 },
   // `npm run dev` + `npm run server:only`: the dev page talks to the local
   // multiplayer server through the same /ws path the built client uses

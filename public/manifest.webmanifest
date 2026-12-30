@@ -1,6 +1,6 @@
 {
-  "name": "Voxelcraft",
-  "short_name": "Voxelcraft",
+  "name": "{{GAME}}",
+  "short_name": "{{GAME}}",
   "description": "A from-scratch Minecraft-style sandbox in the browser.",
   "start_url": "./",
   "scope": "./",

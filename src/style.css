@@ -1,4 +1,4 @@
-/* Voxelcraft interface. The frames (--f-*) are nine-slice pixel drawings that
+/* The game's interface. The frames (--f-*) are nine-slice pixel drawings that
    src/ui/theme.ts paints at start-up; the 'Voxel' font is built by PixelFont.ts. */
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -550,7 +550,7 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 .menu-main .menu-card { height: 100%; }
 .menu-logo-wrap { position: relative; z-index: 1; align-self: center; margin-bottom: 26px; animation: logodrop 0.7s cubic-bezier(.25,1.4,.5,1) both; }
 @keyframes logodrop { from { opacity: 0; transform: translateY(-50px); } to { opacity: 1; transform: none; } }
-.menu-logo { display: block; max-width: 100%; height: auto; filter: drop-shadow(0 4px 0 rgba(20,15,12,0.4)); }
+.menu-logo { display: block; height: auto; filter: drop-shadow(0 4px 0 rgba(20,15,12,0.4)); }
 .menu-splash {
   position: absolute; right: -6px; bottom: -16px; white-space: nowrap; pointer-events: none; transform-origin: 100% 50%;
   font-family: var(--pf); font-size: 16px; color: #ffe04a; text-shadow: 2px 2px 0 #4a3a00;

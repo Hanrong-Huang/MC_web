@@ -474,7 +474,7 @@ check('fullscreen button asks for fullscreen', await until((n) => window.__fsCal
 await tapEl('.tb-pause');
 await until(() => window.__game.state === 'paused');
 await page.locator('#pause-overlay button', { hasText: 'Screenshot' }).tap();
-check('screenshot goes to the share sheet', await until(() => /^voxelcraft_.*[.]png$/.test(window.__shared ?? '')), String(await g(() => window.__shared)));
+check('screenshot goes to the share sheet', await until(() => /^harocraft_.*[.]png$/.test(window.__shared ?? '')), String(await g(() => window.__shared)));
 await page.locator('#pause-overlay button', { hasText: 'Hide HUD' }).tap();
 check('Hide HUD resumes with the HUD hidden', await until(() => window.__game.state === 'playing' && document.getElementById('app').classList.contains('hud-off')));
 check('only the eye button is left up top', await until(() => {

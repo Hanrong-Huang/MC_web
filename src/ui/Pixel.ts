@@ -1,5 +1,5 @@
 // Procedural pixel-art helpers for the DOM UI: a hand-drawn bitmap font (screen
-// titles, stack counts), the 3D block logo, crisp 9x9 HUD icons and small GUI
+// titles, stack counts), crisp 9x9 HUD icons and small GUI
 // glyphs. Everything is painted at 1 art-pixel = 1 canvas pixel and scaled up in
 // CSS with image-rendering: pixelated, so it stays razor sharp at any size.
 
@@ -196,70 +196,6 @@ export function countCanvas(n: number): HTMLCanvasElement {
   c.className = 'pix ptext';
   c.getContext('2d')!.drawImage(base, 0, 0);
   return scaled(c, 2);
-}
-
-// ---------------------------------------------------------------------------
-// Title logo: every font pixel becomes a little stone cube with depth
-// ---------------------------------------------------------------------------
-
-/** "VOXELCRAFT" as extruded stone blocks. `tex` is a 16x16 tile to sample. */
-export function drawLogo(text: string, tex: HTMLCanvasElement | null, P = 8): HTMLCanvasElement {
-  const up = text.toUpperCase();
-  const tw = textWidth(up);
-  const depth = Math.round(P * 0.75);
-  const c = document.createElement('canvas');
-  c.width = tw * P + depth + 4; c.height = 7 * P + depth + 4;
-  c.className = 'menu-logo';
-  const ctx = c.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
-  const cells: [number, number][] = [];
-  let x0 = 0;
-  for (const ch of up) {
-    const g = glyph(ch);
-    for (let y = 0; y < 7; y++) for (let x = 0; x < g[y].length; x++) if (g[y][x] === '#') cells.push([x0 + x, y]);
-    x0 += g[0].length + 1;
-  }
-  const px = (x: number): number => 2 + x * P;
-  // extrusion: stacked dark copies stepping down-right, darkest furthest back
-  for (let k = depth; k >= 1; k--) {
-    const t = k / depth;
-    ctx.fillStyle = `rgb(${Math.round(58 - 30 * t)},${Math.round(58 - 30 * t)},${Math.round(64 - 30 * t)})`;
-    for (const [x, y] of cells) ctx.fillRect(px(x) + k, px(y) + k, P, P);
-  }
-  // faces: stone texture (sampled per cube), top-lit gradient + bevel edges
-  const set = new Set(cells.map(([x, y]) => `${x},${y}`));
-  for (const [x, y] of cells) {
-    const X = px(x), Y = px(y);
-    if (tex) {
-      const sx = (x * 5) % Math.max(1, 16 - P), sy = (y * 3) % Math.max(1, 16 - P);
-      ctx.drawImage(tex, sx, sy, Math.min(P, 16), Math.min(P, 16), X, Y, P, P);
-    } else {
-      ctx.fillStyle = '#8a8a8a'; ctx.fillRect(X, Y, P, P);
-    }
-    ctx.fillStyle = 'rgba(255,248,232,0.3)'; ctx.fillRect(X, Y, P, P); // pale, so it reads against the sky
-    // gentle vertical light falloff across the whole word
-    ctx.fillStyle = `rgba(255,255,255,${0.2 - y * 0.035})`;
-    if (y < 3) ctx.fillRect(X, Y, P, P);
-    else { ctx.fillStyle = `rgba(0,0,0,${(y - 3) * 0.06})`; ctx.fillRect(X, Y, P, P); }
-    // bevel only on exposed edges so each letter reads as one carved slab
-    ctx.fillStyle = 'rgba(255,255,255,0.45)';
-    if (!set.has(`${x},${y - 1}`)) {
-      // grass grows on every ledge, hanging over the edge here and there
-      const q = Math.max(1, Math.round(P / 4));
-      ctx.fillStyle = '#5f9e3c'; ctx.fillRect(X, Y, P, q * 2);
-      for (let k = 0; k * q < P; k++) if ((x * 7 + k * 5 + y) % 3) ctx.fillRect(X + k * q, Y + q * 2, Math.min(q, P - k * q), q);
-      ctx.fillStyle = '#a2d873'; ctx.fillRect(X, Y, P, Math.max(1, q >> 1));
-      ctx.fillStyle = '#7cc04f'; ctx.fillRect(X + ((x * 3) % 3) * q, Y + Math.max(1, q >> 1), q, q);
-    }
-    ctx.fillStyle = 'rgba(255,255,255,0.4)';
-    if (!set.has(`${x - 1},${y}`)) ctx.fillRect(X, Y, 1, P);
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    if (!set.has(`${x},${y + 1}`)) ctx.fillRect(X, Y + P - 1, P, 1);
-    if (!set.has(`${x + 1},${y}`)) ctx.fillRect(X + P - 1, Y, 1, P);
-  }
-  c.setAttribute('role', 'img');
-  c.setAttribute('aria-label', text);
-  return c;
 }
 
 // ---------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-// Voxelcraft multiplayer on Cloudflare Workers. The Worker routes /ws and
+// Multiplayer on Cloudflare Workers. The Worker routes /ws and
 // /status to a single Durable Object (WorldRoom) that runs the shared world
 // core (server/core.ts) — the same logic the Node server runs — and keeps it
 // in the object's built-in SQLite storage: one row per edited cell, one per
@@ -12,6 +12,7 @@
 
 import { DurableObject } from 'cloudflare:workers';
 import { WorldCore, newWorld, parseSeed, type Conn, type Place, type WorldData } from '../server/core';
+import { GAME } from '../src/brand';
 import type { CellState, NetMode, PlayerSave } from '../src/net/protocol';
 
 export interface Env {
@@ -39,7 +40,7 @@ export default {
       return stub.fetch(req);
     }
     return new Response(
-      `Voxelcraft multiplayer server.\n\nIn the game's Multiplayer card, use Server Address:\n  wss://${url.host}\n`,
+      `${GAME} multiplayer server.\n\nIn the game's Multiplayer card, use Server Address:\n  wss://${url.host}\n`,
       { headers: { 'content-type': 'text/plain; charset=utf-8', ...CORS } },
     );
   },

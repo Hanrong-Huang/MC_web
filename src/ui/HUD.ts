@@ -20,6 +20,7 @@ import {
 import { el, key, relabel, closeKey } from './dom';
 import { icon } from './icons';
 import { installTheme } from './theme';
+import { GAME_FILE } from '../brand';
 import { TitleScreen } from './TitleScreen';
 import { OptionsScreen, OptionsHost } from './Options';
 import { openLayoutEditor } from './LayoutEditor';
@@ -1762,7 +1763,7 @@ export class HUD {
       f.style.background = `hsl(${Math.round(ratio * 120)}, 90%, 50%)`;
     }
     // advanced tooltip (vanilla's F3+H): shown while the debug overlay is up
-    if (this.isDebugVisible()) line(`voxelcraft:${d.name} (#${item.id})`, 'tt-gap tt-id');
+    if (this.isDebugVisible()) line(`${GAME_FILE}:${d.name} (#${item.id})`, 'tt-gap tt-id');
   }
 
   /** Show the rich tooltip for an item near (x, y); a no-op for empty slots. */

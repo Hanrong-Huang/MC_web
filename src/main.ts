@@ -3,6 +3,7 @@
 // pointer-lock state machine, and save/load via IndexedDB.
 
 import './style.css';
+import { GAME, GAME_FILE } from './brand';
 import * as THREE from 'three';
 import { Atlas } from './engine/Textures';
 import { World } from './engine/World';
@@ -1332,7 +1333,7 @@ class Game {
     if (!url) { this.hud.toast('Screenshot failed'); return; }
     const d = new Date();
     const pad = (n: number): string => String(n).padStart(2, '0');
-    const name = `voxelcraft_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}.${pad(d.getMinutes())}.${pad(d.getSeconds())}.png`;
+    const name = `${GAME_FILE}_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}.${pad(d.getMinutes())}.${pad(d.getSeconds())}.png`;
     const download = (): void => {
       const a = document.createElement('a');
       a.href = url;
@@ -1351,7 +1352,7 @@ class Game {
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       const file = new File([bytes], name, { type: 'image/png' });
       if (nav.canShare({ files: [file] })) {
-        nav.share({ files: [file], title: 'Voxelcraft' }).then(
+        nav.share({ files: [file], title: GAME }).then(
           () => this.hud.screenshotFlash(name),
           (err: Error) => { if (err?.name !== 'AbortError') download(); },
         );
@@ -3227,7 +3228,7 @@ class Game {
     const c = this.entities.counts();
     const biome = this.world.generator.biomeAt(Math.floor(p.x), Math.floor(p.z));
     this.hud.updateDebug([
-      `Voxelcraft (${this.fps.toFixed(0)} fps)`,
+      `${GAME} (${this.fps.toFixed(0)} fps)`,
       `XYZ: ${p.x.toFixed(3)} / ${p.y.toFixed(3)} / ${p.z.toFixed(3)}`,
       `Chunk: ${Math.floor(p.x / 16)} ${Math.floor(p.z / 16)}  in ${Math.floor(p.x) & 15} ${Math.floor(p.z) & 15}`,
       `Facing: ${facing} (yaw ${yawDeg.toFixed(1)})`,

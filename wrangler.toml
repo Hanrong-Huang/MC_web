@@ -1,4 +1,4 @@
-# Voxelcraft multiplayer on Cloudflare: a Worker in front of one Durable
+# Multiplayer on Cloudflare: a Worker in front of one Durable
 # Object that holds the shared world (worker/index.ts, server/core.ts).
 # Deploys from GitHub Actions (.github/workflows/deploy-worker.yml) or with
 # `npx wrangler deploy`; `npm run worker:dev` runs it locally on :8787.
