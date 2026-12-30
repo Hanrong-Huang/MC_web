@@ -204,7 +204,7 @@ export class Ray {
     if (pick === 'sweep') this.sweepUp(); else if (pick === 'tail') this.tailUp(); else this.shower();
   }
   /** Say that it comes, count it, and tell whoever keeps being caught what helps. */
-  private warn(id: string, secs: number, trick = false): void { if (id !== 'hammer' || !this.hits) this.log.blows[id] = (this.log.blows[id] ?? 0) + 1; this.run.blows.warn(id, { from: this.pos, secs, trick, hint: HINT[id] }); }
+  private warn(id: string, secs: number, trick = false, lasts = 0): void { if (id !== 'hammer' || !this.hits) this.log.blows[id] = (this.log.blows[id] ?? 0) + 1; this.run.blows.warn(id, { from: this.pos, secs, trick, lasts, hint: HINT[id] }); }
   private land(id: string, dmg: number, x: number, z: number, push: number): boolean { const hit = this.pack.strike(dmg, x, z, push, id); if (hit) this.log.caught[id] = (this.log.caught[id] ?? 0) + 1; return hit; }
 
   private tailUp(): void { const p = this.run.player; this.enter('tailUp'); this.pack.ground(V); this.sign = this.signs.get(SIGN.DISC, V.x, V.y, V.z, p.up, TAIL); this.warn('tail', WARN.tail); this.at('warnWind', 0, 1, WARN.tail - WARN_SECS.warnWind); }
@@ -220,7 +220,7 @@ export class Ray {
     this.a.x = h.x + x; this.a.z = h.z + z;
     this.sign = this.signs.get(SIGN.DISC, h.x, ground(p.up), h.z, p.up, h.r + 0.6);
     if (this.sign) this.sign.a = 2.9;
-    this.warn('tide', TIDE.warn, true); this.at('warnTiles', -5, 1, 0.1); this.at('warnSweep', -7, 1, TIDE.warn - WARN_SECS.warnSweep);
+    this.warn('tide', TIDE.warn, true, TIDE.go + 0.2); this.at('warnTiles', -5, 1, 0.1); this.at('warnSweep', -7, 1, TIDE.warn - WARN_SECS.warnSweep);
   }
   /** The bell on its tail comes down on one city, then on the other, and so on. */
   private hammer(): void {
@@ -412,7 +412,7 @@ export class Ray {
         bristle = k; heat = k * 0.7; beatRate = 7; pitch = 0.4 * k;
         w.on = true; w.dx = this.d.x; w.dz = this.d.z; w.up = u; w.y = ground(u); w.k = smooth(k * 1.2 - 0.2); w.x = h.x - this.d.x * L; w.z = h.z - this.d.z * L;
         if (k > 0.4) run.shake(0.15, 0.05 + 0.1 * k);
-        if (this.t >= TIDE.warn) { this.enter('tide'); this.drop(); this.at('sweep', -8); this.at('dive', -3); }
+        if (this.t >= TIDE.warn) { this.enter('tide'); this.at('sweep', -8); this.at('dive', -3); }
         break;
       }
       case 'tide': {
@@ -426,7 +426,8 @@ export class Ray {
         this.turn(Math.atan2(-this.d.x, -this.d.z), 8, dt); bristle = 0.5; beatRate = 0;
         const ahead = (p.pos.x - w.x) * this.d.x + (p.pos.z - w.z) * this.d.z, feet = p.up > 0 ? p.pos.y : p.pos.y + 1.8;
         if (p.up === u && ahead < 1.6 && ahead > -3 && (feet - ground(u)) * u < 5.6 && this.hits < 2 && (this.stroke -= dt) <= 0) { this.stroke = 0.3; if (this.land('tide', this.hits ? 2 : 4, p.pos.x - this.d.x * 3, p.pos.z - this.d.z * 3, 13)) this.hits++; }
-        if (k >= 1) { w.on = false; this.enter('beach'); const s = this.sign = this.signs.get(SIGN.SAFE, this.a.x, ground(-u), this.a.z, -u as 1 | -1, 4.6); if (s) s.k = 0; this.at('beaten', -6); }
+        if (this.sign) this.sign.a = 2.9 - 0.85 * smooth(k * 2 - 1);
+        if (k >= 1) { w.on = false; this.drop(); this.enter('beach'); const s = this.sign = this.signs.get(SIGN.SAFE, this.a.x, ground(-u), this.a.z, -u as 1 | -1, 4.6); if (s) s.k = 0; this.at('beaten', -6); }
         break;
       }
       case 'beach': {
@@ -458,7 +459,7 @@ export class Ray {
           for (let i = 0; i < 6; i++) dust(h.x + Math.cos(i) * 9, ground(u), h.z + Math.sin(i) * 9, u, 10, 6);
           this.pack.wave(h.x, ground(u), h.z, u, h.r, 0);
           const feet = p.up > 0 ? p.pos.y : p.pos.y + 1.8;
-          if (p.up === u && (feet - ground(u)) * u < 4 && Math.hypot(p.pos.x - h.x, p.pos.z - h.z) < h.r + 2 && this.land('hammer', 4, h.x, h.z, 6)) { this.clean = false; p.vel.y = 7 * u; }
+          if (p.up === u && (feet - ground(u)) * u < 4 && Math.hypot(p.pos.x - h.x, p.pos.z - h.z) < h.r + 6 && this.land('hammer', 4, h.x, h.z, 6)) { this.clean = false; p.vel.y = 7 * u; }
           if (this.hits >= (this.phase === 3 ? 5 : 4)) { this.drop(); if (this.clean) { this.log.tricks++; this.at('roar', 5, 0.7); this.face = p.up; this.rear(LONG); } else { this.face = p.up; this.rear(OPEN); } break; }
           this.street = -u as 1 | -1; const w = this.phase === 3 ? HAMMER.quick : HAMMER.beat; this.stroke += w; this.mark(w);
         }

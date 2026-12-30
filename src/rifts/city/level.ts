@@ -51,7 +51,7 @@ const FIGHTS: Group[][][] = [
     [['doors', 1, 'here'], ['imp', 2, 'across'], ['bearer', 1, 'across']]],
 ];
 /** won in so many seconds: a medal, and your pull reaches further */
-const PAR = [14, 26, 45, 16, 60];
+const PAR = [14, 22, 30, 11, 34];
 /** for whoever stands before one for a while */
 const TIPS: Record<string, Msg> = {
   under: m('You are too light for the scale. What stands right above it?'),
