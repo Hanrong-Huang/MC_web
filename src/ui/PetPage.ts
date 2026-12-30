@@ -11,12 +11,15 @@ import { m, put, putAttr, type Msg } from '../i18n';
 import { bindingFor } from '../engine/Keybinds';
 import { closeKey, el, key, txt } from './dom';
 import { icon } from './icons';
+import { hasCard } from './cards/PetCard';
 
 export interface PetPageHost {
   root: HTMLElement; audio: AudioEngine; atlas: Atlas; pets: Pets;
   /** may it stay up? (not once the menu under it is gone) */
   may: () => boolean;
   toast: (text: string | Msg) => void;
+  /** the card album, at this species' card */
+  album: (sp?: string) => void;
   confirm: (text: Msg, yes: () => void, opts: { title: string; yes: string; no: string; detail: Msg }) => void;
 }
 
@@ -63,6 +66,7 @@ export class PetPage {
     const head = el('div', 'ctr-header', panel);
     txt('h2', 'panel-title', head, bed ? 'Pet Bed' : 'Pets');
     this.countEl = el('span', 'adv-count', head);
+    if (!bed) key(head, 'Card album', () => h.album(), h.audio, 'pp-album', 'all');
     closeKey(head, () => { h.audio.play('click'); this.close(); });
     const body = el('div', 'pp-body', panel);
     this.listEl = el('div', 'pp-list', body);
@@ -90,7 +94,7 @@ export class PetPage {
 
   /** Before the game's own keys: Esc and the bag key only close this page. */
   private onKey = (e: KeyboardEvent): void => {
-    if (document.querySelector('#confirm-overlay:not(.hidden)')) return;
+    if (document.querySelector('#confirm-overlay:not(.hidden), #pet-album')) return;
     const typing = (e.target as HTMLElement | null)?.tagName === 'INPUT';
     if (e.code === 'Escape' || (e.code === bindingFor('inventory') && !typing)) {
       e.preventDefault();
@@ -168,7 +172,7 @@ export class PetPage {
       const top = el('span', 'pp-cell-top', t);
       put(el('span', 'pp-cell-name', top), m('{mob}', { mob: pets.nameOf(p) }));
       put(el('span', 'pp-cell-lvl', top), '{n}', { n: p.lvl });
-      this.bar(t, 'hp', () => pets.health(p) / petHealth(p.lvl));
+      this.bar(t, 'hp', () => pets.health(p) / petHealth(p.sp, p.lvl));
       const w = el('span', 'pp-cell-where', t);
       const say = (): void => { put(w, this.where(p)); };
       say();
@@ -199,9 +203,9 @@ export class PetPage {
       set();
       this.ticks.push(set);
     };
-    row('Health', 'hp', () => pets.health(p) / petHealth(p.lvl), () => m('{n} / {max}', { n: Math.ceil(pets.health(p)), max: petHealth(p.lvl) }));
+    row('Health', 'hp', () => pets.health(p) / petHealth(p.sp, p.lvl), () => m('{n} / {max}', { n: Math.ceil(pets.health(p)), max: petHealth(p.sp, p.lvl) }));
     row('Experience', 'xp', () => (p.lvl >= MAX_LEVEL ? 1 : p.xp / xpFor(p.lvl)), () => (p.lvl >= MAX_LEVEL ? m('full') : m('{n} / {max}', { n: Math.floor(p.xp), max: xpFor(p.lvl) })));
-    put(el('div', 'pp-hit', nums), 'Hits for {n}', { n: petHit(p.lvl) });
+    put(el('div', 'pp-hit', nums), 'Hits for {n}', { n: petHit(p.sp, p.lvl) });
 
     // what it can do now, and what is still to come
     const steps = el('div', 'pp-steps', box);
@@ -248,6 +252,7 @@ export class PetPage {
       else key(row, 'Live Here', () => { const no = pets.settleAt(p, at); if (no) this.h.toast(no); redraw(); }, audio, 'go', 'heart');
     } else if (p.home) key(row, 'Move Out', () => { pets.settleAt(p, null); redraw(); }, audio);
     if (p.out && e && !e.ridden) key(row, e.sitting ? 'Follow' : 'Stay', () => { pets.hold(p); redraw(); }, audio, '', e.sitting ? 'run' : 'sit');
+    if (hasCard(p.sp)) key(row, 'Card', () => this.h.album(p.sp), audio, '', 'all');
     if (pets.fluff.bag(p)) key(row, 'Open Bag', () => pets.openBag(p), audio, '', 'bag');
   }
 

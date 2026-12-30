@@ -1,0 +1,113 @@
+/* Pet cards (PetCard.ts), the album, and the moment a card is won. Everything on a
+   card is measured in em: 1em is a twentieth of its width. */
+.pcard { --cw: 260px; position: relative; flex: none; width: var(--cw); height: calc(var(--cw) * 1.4); font-size: calc(var(--cw) / 20); perspective: calc(var(--cw) * 4); color: #fff4dc; text-align: left; }
+.pc-turn { position: absolute; inset: 0; transform-style: preserve-3d; transition: transform 0.62s cubic-bezier(.4,.05,.2,1); }
+.pc-turn.over { transform: rotateY(180deg); }
+.pc-face { position: absolute; inset: 0; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.pc-face.back { transform: rotateY(180deg); }
+.pc-frame { position: absolute; inset: 0; background: 0 0 / 100% 100% no-repeat; pointer-events: none; }
+.pc-art { position: absolute; inset: 3.2%; overflow: hidden; background: #14100e; }
+.pc-pic { position: absolute; inset: 0; width: 100%; height: 100%; animation: fadein 0.25s both; }
+.pc-shade { position: absolute; inset: 0; background: linear-gradient(rgba(10,7,6,0.62), rgba(10,7,6,0) 13%, rgba(10,7,6,0) 66%, rgba(10,7,6,0.74) 84%, rgba(10,7,6,0.9)); }
+.pc-no { position: absolute; left: 2.5em; right: 2.5em; top: 1.05em; display: flex; justify-content: space-between; font-size: 0.92em; line-height: 1.3; text-shadow: 0 1px 0 #000, 0 0 4px #000; opacity: 0.92; }
+.boss .pc-no { left: 2.7em; right: 2.7em; }
+.pc-label { position: absolute; left: 1.7em; right: 1.7em; bottom: 1.75em; text-shadow: 0 1px 0 #000, 0 0 5px #000; }
+.pc-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5em; }
+.pc-name { min-width: 0; font-family: var(--pf); font-size: 1.95em; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-lvl { flex: none; font-family: var(--pf); font-size: 1.25em; color: var(--amber); white-space: nowrap; }
+.pc-under { display: flex; align-items: center; gap: 0.5em; margin-top: 0.25em; font-size: 0.98em; line-height: 1.3; white-space: nowrap; }
+.pc-stones { flex: none; width: 4.2em; height: 0.95em; }
+.pc-place { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; opacity: 0.85; }
+.pcard.boss .pc-rarity { color: var(--amber); } .pcard.rare .pc-rarity { color: #bfe6ff; }
+.pcard.dark { color: #ccd4e6; } .pcard.dark .pc-lvl { color: #9fabc6; font-size: 1.05em; }
+
+/* light sliding over the picture: when a card turns up, and under the pointer */
+.pc-sheen { position: absolute; inset: -30% -60%; background: linear-gradient(105deg, rgba(255,255,255,0) 42%, rgba(255,250,230,0.34) 48%, rgba(255,255,255,0.05) 52%, rgba(255,250,230,0.16) 55%, rgba(255,255,255,0) 60%); transform: translateX(-60%); pointer-events: none; }
+.album-hold:hover .pc-sheen, .album-slot:hover .pc-sheen, .card-deal.up .pc-sheen { transition: transform 0.9s cubic-bezier(.3,.1,.3,1); transform: translateX(60%); }
+.pcard.dark .pc-sheen { display: none; }
+.pc-foil { position: absolute; inset: 0; mix-blend-mode: color-dodge; opacity: 0.42; background: repeating-linear-gradient(115deg, #26506a 0 6%, #5a2f66 9%, #6a5a2a 13%, #1f5a4c 17%, #26506a 22%); background-size: 260% 260%; animation: pcfoil 7s ease-in-out infinite alternate; }
+@keyframes pcfoil { from { background-position: 0 0; } to { background-position: 100% 60%; } }
+.pc-glint { position: absolute; width: 1.5em; height: 1.5em; background: linear-gradient(#fff,#fff) 50% 0 / 0.2em 100% no-repeat, linear-gradient(#fff,#fff) 0 50% / 100% 0.2em no-repeat, linear-gradient(#fff,#fff) 50% 50% / 0.62em 0.62em no-repeat; opacity: 0; animation: pcglint 3.4s infinite; }
+@keyframes pcglint { 0%, 44%, 100% { opacity: 0; transform: scale(0.3); } 14%, 24% { opacity: 1; transform: none; } }
+.pc-glint.g0 { left: 22%; top: 16%; } .pc-glint.g1 { left: 74%; top: 25%; animation-delay: 0.7s; } .pc-glint.g2 { left: 15%; top: 48%; animation-delay: 1.3s; width: 1em; height: 1em; } .pc-glint.g3 { left: 64%; top: 60%; animation-delay: 1.9s; } .pc-glint.g4 { left: 84%; top: 44%; animation-delay: 2.5s; width: 1em; height: 1em; } .pc-glint.g5 { left: 44%; top: 9%; animation-delay: 2.9s; width: 1em; height: 1em; }
+
+/* the back */
+.pc-body { position: absolute; inset: 5.4% 7%; display: flex; flex-direction: column; gap: 0.7em; }
+.pcard.boss .pc-body { inset: 6.4% 7%; }
+.pc-top { display: flex; align-items: center; gap: 0.8em; }
+.pc-orb { flex: none; width: 8.6em; height: 8.6em; margin: -0.3em -0.3em -0.3em -0.4em; opacity: 0; transition: opacity 0.25s; }
+.pc-orb.in { opacity: 1; }
+.pc-nums { flex: 1; min-width: 0; display: grid; gap: 0.55em; }
+.pc-num-top { display: flex; align-items: center; gap: 0.3em; font-size: 1em; line-height: 1.2; white-space: nowrap; }
+.pc-num-top .icon { width: 1.15em; height: 1.15em; } .pc-num-name { opacity: 0.8; }
+.pc-num-val { margin-left: auto; font-family: var(--pf); font-size: 1.55em; line-height: 1; } .pcard.dark .pc-num-val { font-size: 1.15em; }
+.pc-bar { position: relative; height: 0.42em; margin-top: 0.22em; background: rgba(0,0,0,0.5); }
+.pc-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--berry); } .pc-num.attack .pc-bar i { background: var(--sky); }
+.pc-bar i.end { opacity: 0.32; }
+.pc-grown { font-size: 0.92em; line-height: 1.25; opacity: 0.8; }
+.pc-list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.6em; overflow: hidden; }
+.pc-line { padding: 0.38em 0.6em 0.45em; background: rgba(0,0,0,0.26); box-shadow: inset 0.22em 0 0 rgba(255,255,255,0.1); color: rgba(255,244,220,0.62); }
+.pc-line.have { background: rgba(255,232,190,0.09); box-shadow: inset 0.22em 0 0 var(--amber); color: #fff4dc; }
+.pcard.dark .pc-line { color: #b6bfd4; }
+.pc-line-top { display: flex; align-items: baseline; gap: 0.5em; font-size: 0.95em; line-height: 1.35; }
+.pc-line-name { font-family: var(--pf); font-size: 1.2em; } .pc-line-at { margin-left: auto; color: var(--amber); opacity: 0.85; white-space: nowrap; } .pcard.dark .pc-line-at { color: #9fabc6; } .pc-line-at:first-child { margin-left: 0; }
+.pc-line-does { font-size: 1em; line-height: 1.36; }
+.pc-foot { position: relative; flex: none; display: flex; gap: 0.5em; align-items: center; min-height: 3.6em; padding-right: 4.4em; font-size: 0.98em; line-height: 1.4; }
+.pcard.dark .pc-foot { padding: 0.5em 0.2em 0; color: #e6ecfa; } .pc-foot .icon { flex: none; width: 1.3em; height: 1.3em; }
+.pc-mark { position: absolute; right: -0.3em; bottom: -0.3em; width: 4.5em; height: 4.5em; display: grid; place-items: center; background: 0 0 / 100% 100% no-repeat; image-rendering: pixelated; transform: rotate(-11deg); color: #e0675a; }
+.pc-mark b { font-family: var(--pf); font-weight: normal; font-size: 1.15em; line-height: 1; white-space: nowrap; }
+
+/* the album */
+#pet-album { z-index: 57; background: rgba(12,8,6,0.8); animation: fadein 0.16s ease both; padding: calc(10px + var(--st)) calc(12px + var(--sr)) calc(10px + var(--sb)) calc(12px + var(--sl)); }
+#pet-album > .mc-panel { display: flex; flex-direction: column; max-width: 100%; max-height: 100%; }
+#pet-album .panel-title { white-space: nowrap; }
+.album-row { display: flex; gap: clamp(8px, 2vw, 22px); justify-content: safe center; padding: 6px clamp(4px, 1.5vw, 18px) 12px; overflow-x: auto; overscroll-behavior: contain; }
+.album-slot, .album-hold { flex: none; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; outline: none; }
+.album-slot .pcard { --cw: min(250px, 27vw, (100vh - 150px) / 1.4); transition: transform 0.18s cubic-bezier(.3,1.4,.5,1); }
+.album-slot:hover .pcard { transform: translateY(-5px); } .album-slot:focus-visible .pc-art, .album-hold:focus-visible .pc-art { box-shadow: 0 0 0 3px var(--amber); }
+.album-big { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(10,7,5,0.78); animation: fadein 0.14s both; cursor: pointer; }
+.album-hold .pcard { --cw: min(400px, 92vw, (100vh - 56px) / 1.4); animation: cardup 0.34s cubic-bezier(.2,1.25,.4,1) both; }
+@keyframes cardup { from { transform: translateY(8%) scale(0.72); } }
+.album-hint { font-size: 14px; color: #e9dcc0; transition: opacity 0.3s; } .album-hint.gone { opacity: 0; }
+.pp-album { margin-left: 8px; min-height: 36px; }
+
+/* a card is won: it spins out of the light, shows its face, then goes to its place */
+.card-deal { --cw: min(230px, 26vw); position: absolute; right: calc(5vw + var(--sr, 0px)); top: 50%; transform: translateY(-54%); z-index: 46; display: flex; flex-direction: column; align-items: center; gap: 9px; pointer-events: none; }
+.card-deal .pcard { --cw: inherit; }
+.deal-head { display: flex; gap: 8px; align-items: center; font-family: var(--pf); font-size: 24px; line-height: 1.2; color: #fff6e2; text-shadow: 0 2px 0 #000, 0 0 8px #000; animation: fadein 0.3s 0.75s both; transition: opacity 0.2s; }
+.deal-head .catch-new { padding: 1px 7px; font-size: 16px; text-shadow: none; }
+.deal-do { padding: 4px 10px; font-size: 15px; color: #fff6e2; background: rgba(16,11,8,0.72); animation: fadein 0.3s 1s both; transition: opacity 0.2s; } .deal-do.off { font-size: 13px; color: var(--muted); }
+.deal-hold { position: relative; animation: dealin 0.6s cubic-bezier(.16,.9,.3,1) both; }
+.deal-hold .pc-turn { transition: none; animation: dealturn 1.05s cubic-bezier(.12,.75,.25,1) both; }
+@keyframes dealin { from { opacity: 0; transform: translate(-28vw, 12vh) scale(0.12); } 30% { opacity: 1; } }
+@keyframes dealturn { from { transform: rotateY(-540deg) rotateX(24deg); } to { transform: none; } }
+.deal-light { position: absolute; left: 50%; top: 50%; width: 260%; height: 190%; transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(255,236,180,0.62), rgba(255,214,130,0.2) 46%, rgba(255,214,130,0)); animation: deallight 1.7s 0.35s both; }
+.card-deal.boss .deal-light { background: radial-gradient(closest-side, rgba(255,222,130,0.85), rgba(240,120,60,0.32) 46%, rgba(240,120,60,0)); }
+@keyframes deallight { 0% { opacity: 0; scale: 0.4; } 28% { opacity: 1; scale: 1; } 100% { opacity: 0.3; scale: 1.06; } }
+.deal-spark { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; background: #ffe9a8; opacity: 0; animation: dealspark 0.8s cubic-bezier(.1,.7,.3,1) both; }
+@keyframes dealspark { 0% { opacity: 0; transform: none; } 12% { opacity: 1; } 100% { opacity: 0; left: calc(50% + var(--x)); top: calc(50% + var(--y)); transform: rotate(140deg) scale(0.3); } }
+.card-deal.leaving .deal-head, .card-deal.leaving .deal-do, .card-deal.leaving .deal-light { opacity: 0; animation: none; }
+.deal-hold.fly { animation: dealfly 0.62s 0.3s cubic-bezier(.55,-0.12,.8,.6) both; }
+@keyframes dealfly { from { transform: none; } to { transform: translate(var(--fx), var(--fy)) scale(var(--fs)) rotate(0deg); } }
+.deal-book { --slide: 190; position: absolute; right: calc(5vw + var(--sr, 0px)); bottom: calc(16px + var(--sb, 0px)); z-index: 45; pointer-events: none; animation: bookin 0.3s cubic-bezier(.2,1.1,.4,1) both; transition: transform 0.35s ease-in, opacity 0.35s; }
+@keyframes bookin { from { transform: translateY(190px); } }
+.deal-book.gone { transform: translateY(190px); opacity: 0; }
+.book-page { display: flex; gap: 10px; padding: 8px 10px; border: 10px solid transparent; border-image: var(--f-panel) 16 fill / 10px; }
+.book-slot { position: relative; width: 60px; height: 84px; background: #17110d; box-shadow: inset 0 0 0 2px #453628; }
+.book-slot canvas { position: absolute; inset: 0; width: 100%; height: 100%; } .book-slot:not(.have) canvas { opacity: 0; }
+.deal-book.lit .mine canvas { opacity: 1; } .deal-book.lit .mine { animation: slotlit 1s both; }
+@keyframes slotlit { 0% { box-shadow: inset 0 0 0 2px #fff, 0 0 0 0 #fff6d0; filter: brightness(2.6); transform: scale(1.12); } 100% { box-shadow: inset 0 0 0 2px var(--amber), 0 0 22px 4px rgba(245,189,79,0.5); filter: none; transform: none; } }
+.book-stamp { position: absolute; left: 50%; bottom: 6px; z-index: 1; padding: 1px 6px; font-family: var(--pf); font-weight: normal; font-size: 16px; line-height: 1.2; white-space: nowrap; color: #2a1710; background: var(--amber); opacity: 0; transform: translateX(-50%) rotate(-8deg); }
+.deal-book.lit .book-stamp { animation: stampin 0.26s 0.12s cubic-bezier(.3,1.6,.5,1) both; }
+@keyframes stampin { from { opacity: 0; transform: translateX(-50%) rotate(-8deg) scale(2.4); } to { opacity: 1; transform: translateX(-50%) rotate(-8deg); } }
+.touch-ui .card-deal { --cw: min(150px, 34vw); right: auto; left: 50%; top: calc(8px + var(--st, 0px)); transform: translateX(-50%); gap: 4px; pointer-events: auto; }
+.touch-ui .deal-head { font-size: 16px; } .touch-ui .deal-do { font-size: 13px; padding: 3px 8px; }
+.touch-ui .deal-book { right: auto; left: 50%; margin-left: -118px; } 
+@media (max-height: 460px) {
+  .touch-ui .card-deal { left: 27%; }
+  #pet-album { padding-top: calc(4px + var(--st)); padding-bottom: calc(4px + var(--sb)); } #pet-album .ctr-header { margin-bottom: 2px; }
+  .album-slot .pcard { --cw: min(27vw, (100vh - 88px) / 1.4); } .album-hold .pcard { --cw: calc((100vh - 16px) / 1.4); } .album-hint { position: absolute; right: 24px; bottom: 16px; width: 110px; }
+}
+@media (max-width: 560px) { .album-row { justify-content: flex-start; scroll-snap-type: x proximity; } .album-slot { scroll-snap-align: center; } .album-slot .pcard { --cw: 62vw; } }
+#app.hud-off .card-deal, #app.hud-off .deal-book { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .pc-turn, .album-slot .pcard { transition: none; } .deal-hold, .deal-hold .pc-turn, .deal-hold.fly, .deal-light, .deal-spark, .pc-foil, .pc-glint, .deal-book, .album-hold .pcard { animation: none; } .deal-spark { display: none; } }

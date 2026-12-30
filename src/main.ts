@@ -72,12 +72,15 @@ import type { App } from './app';
 import type { Bench } from './Bench';
 import { NetGame } from './net/NetGame';
 import { Rifts } from './rifts/Rifts';
-import { RIFT } from './rifts/ids';
+import { RIFT, RIFT_NAMES } from './rifts/ids';
 import { Abilities } from './abilities/Abilities';
 import { Gates, type GateMark } from './rifts/gate/Gates';
 import { Travel } from './rifts/gate/Travel';
 import { WorldMap } from './ui/WorldMap';
 import { CatchCard } from './ui/CatchCard';
+import { Album } from './ui/cards/Album';
+import { hasCard } from './ui/cards/PetCard';
+import { Pictures } from './ui/cards/pictures';
 import { PetPage } from './ui/PetPage';
 import { runLocal, type LocalHost } from './net/localCommands';
 import { showHelp } from './ui/HelpPanel';
@@ -225,6 +228,8 @@ export class Game {
   private travel: Travel;
   private petPage: PetPage;
   private catchCard: CatchCard;
+  private pictures: Pictures;
+  private album: Album;
   private map: WorldMap;
   private campfireHurtT = 0;
   /** explorer map + recovery compass overlays */
@@ -340,15 +345,20 @@ export class Game {
       playing: () => this.state === 'playing' && !this.jumping, hum: (v, pan) => this.nether.hum(v, pan),
     }, this.rifts);
     this.travel = new Travel(this.world, this.player);
+    this.pictures = new Pictures(() => (this.glLost ? null : this.renderer.three), this.atlas);
+    this.album = new Album({ root: app.root, audio: this.audio, pets: this.entities.pets, pics: this.pictures });
     this.petPage = new PetPage({
       root: app.root, audio: this.audio, atlas: this.atlas, pets: this.entities.pets,
       may: () => this.state === 'paused' || this.state === 'container',
       toast: (text) => this.hud.toast(text), confirm: (text, yes, opts) => this.hud.showConfirm(text, yes, opts),
+      album: (sp) => this.album.show(sp),
     });
     this.hud.onPets = () => this.petPage.show();
-    this.catchCard = new CatchCard(app.root, this.atlas, this.entities.pets, (t) => this.hud.toast(t));
+    this.catchCard = new CatchCard(app.root, this.atlas, this.entities.pets, (t) => this.hud.toast(t), this.pictures, this.audio);
     this.entities.pets.onCaught = (pet, fresh, boss) => this.catchCard.show({ pet, fresh, boss });
     const pets = this.entities.pets;
+    pets.placeNow = () => (this.rifts?.run ? RIFT_NAMES[this.rifts.run.id] : this.world.dimension === 'nether' ? 'Nether' : placeName(this.world.generator.biomeLabel(Math.floor(this.player.pos.x), Math.floor(this.player.pos.z))));
+    pets.onHeld = (sp) => { if (hasCard(sp)) { this.pictures.ask('face', sp, 0, false, () => {}, true); this.pictures.ask('orb', sp, 0, false, () => {}); } };
     // (a shared world counts no days: there a present may come once in the time a day takes)
     pets.clock = () => (this.net ? Math.floor(Date.now() / (DAY_LENGTH * 1000)) : Math.floor(this.worldDays)) + this.dayTime;
     pets.onBag = (p, bag) => this.openPetBag(pets.nameOf(p), bag);
@@ -2029,6 +2039,7 @@ export class Game {
 
   /** What a cat carries, like a chest that goes with you. */
   private openPetBag(name: Line | string, bag: ChestState): void {
+    this.album.close();
     this.petPage.close();
     if (this.state === 'container') this.dismissContainer(true);
     this.resume();
@@ -3062,6 +3073,9 @@ export class Game {
     });
     this.hud.updatePets(this.entities.petStatus(), this.entities.pets.unseen);
     this.petPage.frame(dt);
+    this.album.frame(dt);
+    // (in a fight only a crumb of each frame; in a menu there is time)
+    this.pictures.frame(this.state === 'playing' ? 2 : 10);
     this.catchCard.frame(dt, this.state === 'playing');
     const inGame = this.state === 'playing' || this.state === 'container' || this.state === 'paused';
     this.xpBar.update(inGame && this.player.mode === 'survival', this.player.xpLevel, this.player.xpProgress);
@@ -3902,6 +3916,8 @@ export class Game {
     this.rifts?.dispose();
     this.gates.dispose();
     this.map.dispose();
+    this.album.close();
+    this.pictures.dispose();
     this.petPage.dispose();
     this.catchCard.dispose();
     this.entities.pets.owl.dispose();
