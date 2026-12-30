@@ -129,6 +129,9 @@ export function cityPlace(k: Kit, air: AudioNode): Place {
           b.srcs.push(src);
           b.nodes.push(bp);
         });
+        // the city's own wind: with the boss's music 6 dB down, and nearly gone from its last blow until it is sealed
+        const boss = now.act === 5 ? 0.126 : now.act ? 0.5 : 1;
+        k.bed('riftCity', 'citywind', live ? (still === 1 ? 0 : 0.8 * boss) : 0, { tc: now.act === 5 || still === 1 ? 0.05 : 0.4 }, 1);
         // it whistles through the eaves when it picks up
         k.bed('riftEaves', null, 0.02 * on * Math.max(0, gust - 0.35), { pan: -pan, lp: 2600, tc: hush || 1.2 }, 1, (into, b) => {
           const src = k.loopSrc('white');

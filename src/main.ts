@@ -3062,7 +3062,7 @@ export class Game {
     });
     this.hud.updatePets(this.entities.petStatus(), this.entities.pets.unseen);
     this.petPage.frame(dt);
-    if (this.state === 'playing') this.catchCard.frame(dt);
+    this.catchCard.frame(dt, this.state === 'playing');
     const inGame = this.state === 'playing' || this.state === 'container' || this.state === 'paused';
     this.xpBar.update(inGame && this.player.mode === 'survival', this.player.xpLevel, this.player.xpProgress);
     // Night Vision lifts the darkness floor (and brightens caves)

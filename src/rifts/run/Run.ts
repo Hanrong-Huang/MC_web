@@ -26,6 +26,7 @@ import { Scene, type Stage } from './Scene';
 import { Body } from './Body';
 import { Seal } from './Boss';
 import { Flip } from './Flip';
+import { showResults, type Result } from './Results';
 import type { Air, Level } from './Level';
 import { RiftUI } from './UI';
 import { View } from './View';
@@ -146,11 +147,14 @@ export class Run implements PlayerRules {
     this.t = 0;
   }
 
-  /** A camp is reached: from now on you start here. */
-  reach(part: number): void {
+  /** A camp is reached: from now on you start here. A cold one only counts as the way
+   *  you have come (`part`); where you start again stays the last warm one (`save.part`). */
+  reach(part: number, cold = false): void {
     if (part <= this.part) return;
-    this.part = this.save.part = part;
+    this.part = part;
     this.t = 0;
+    if (cold) { this.ui.part(this.level.parts[part].name, true); this.level.begin(part); this.ui.guide.again(); this.crew.begin(); return; }
+    this.save.part = part;
     const p = this.player;
     p.hp = 20;
     if (p.hunger < 14) p.hunger = 14;
@@ -219,6 +223,7 @@ export class Run implements PlayerRules {
       p.hunger = Math.max(10, hunger);
       if (bed) this.stand(bed, 1);
       else {
+        this.part = this.save.part;
         this.stand();
         this.actors.clear();
         this.level.begin(this.part);
@@ -322,9 +327,8 @@ export class Run implements PlayerRules {
     // camps ahead
     if (!p.dead) for (let i = this.part + 1; i < this.level.parts.length; i++) {
       const c = this.map.at(this.level.parts[i].camp);
-      // (fewer camps: every other one stays cold, never the last)
-      if (this.hard.has('camps') && i % 2 === 1 && i < this.level.parts.length - 1) continue;
-      if (Math.hypot(p.pos.x - c.x, p.pos.z - c.z) < 5.5 && this.level.ready(i)) { this.reach(i); break; }
+      // (fewer camps: every other one stays cold, never the last. The way goes on all the same)
+      if (Math.hypot(p.pos.x - c.x, p.pos.z - c.z) < 5.5 && this.level.ready(i)) { this.reach(i, this.hard.has('camps') && i % 2 === 1 && i < this.level.parts.length - 1); break; }
     }
     this.ui.update(dt, playing);
     let foes = 0;
@@ -366,6 +370,7 @@ export class Run implements PlayerRules {
     const medal = s.time <= gold && s.falls <= falls ? 3 : s.time <= gold * 2 && s.falls <= falls + 3 ? 2 : 1;
     const old = b.cleared;
     (s.bag ??= {}).paid = 1;
+    const best = old?.time ?? null;
     b.cleared = { time: old ? Math.min(old.time, Math.round(s.time)) : Math.round(s.time), falls: old ? Math.min(old.falls, s.falls) : s.falls, day: old?.day ?? this.host.day(), medal: Math.max(old?.medal ?? 0, medal), hard: Math.max(old?.hard ?? 0, hard) };
     const shards = first ? 3 : medal + hard;
     const pets = this.host.entities.pets;
@@ -373,18 +378,28 @@ export class Run implements PlayerRules {
     pets.reward(first ? 60 : 30, true);
     const pet = first ? pets.add(RIFT_PETS[this.id]) : null;
     if (pet) pets.settle(pet);
+    this.result = { time: Math.round(s.time), falls: s.falls, medal, shards, best, pet: pet ? m(pets.form(pet).name) : null, first };
     this.host.toast(m('Rift Shards: {n}', { n: shards }));
     this.host.save();
   }
 
   /** The run is over: out by the gate, and the next one starts from the beginning. */
   finish(): void {
+    if (this.ending) return;
     const s = this.save;
     if (!s.bag?.paid) this.cleared(); // (the game was closed between the throw and the click)
+    const r = this.result;
     this.part = s.part = 0; s.bag = {}; s.time = s.falls = 0;
     if (this.mode === 'again') { this.rifts.salvage(s); delete this.base.again; }
-    void this.rifts.leave();
+    if (!r) { void this.rifts.leave(); return; } // (closed after that: the numbers of the fight are gone)
+    this.player.untouchable = true;
+    this.sfx('title');
+    this.host.panel(true);
+    this.ending = showResults(this, r, () => { this.player.untouchable = false; this.host.panel(false); void this.rifts.leave(); });
   }
+  /** how the run went, once the boss is caught, and the page that says so */
+  private result: Result | null = null;
+  private ending: (() => void) | null = null;
 
   pose(): ReturnType<Level['pose']> { return this.show.pose(this.view.pose() ?? this.level.pose()); }
   fov(base: number): number { return this.view.fov(base) + this.kick.fov * (this.view.shot ? 0.25 : 1); }
@@ -409,13 +424,13 @@ export class Run implements PlayerRules {
   /** Before a save: what this visit has to remember. */
   keep(): void {
     if (this.home) return;
-    this.save.part = this.part;
     this.camps!.keep();
   }
 
   dispose(): void {
     this.over = true;
     this.audio.leave();
+    if (this.ending) { this.ending(); this.player.untouchable = false; }
     this.bars.dispose();
     this.crew.dispose();
     this.actors.clear();

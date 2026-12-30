@@ -63,12 +63,13 @@ export interface Hit {
   from: 'swing' | 'slam' | 'arrow' | 'world';
 }
 
-const templates = new Map<string, { t: Template; meta: ModelMeta }>();
+/** (by the kind itself: two rifts may each have a creature of the same name) */
+const templates = new Map<Kind, { t: Template; meta: ModelMeta }>();
 function template(k: Kind): { t: Template; meta: ModelMeta } {
-  let c = templates.get(k.id);
+  let c = templates.get(k);
   if (!c) {
     const kit = new Kit(), meta = k.model(kit, 0);
-    templates.set(k.id, c = { t: bake(kit, !!meta.angry), meta });
+    templates.set(k, c = { t: bake(kit, !!meta.angry), meta });
   }
   return c;
 }
@@ -271,7 +272,7 @@ export class Actors {
     let dmg = a.kind.guard ? a.kind.guard(a, h.dmg, h) : h.dmg;
     if (dmg <= 0 && h.breaks && a.kind.weight < 0.8 && !a.kind.open) { // the shield goes, and the balance with it
       a.kind.guard!(a, h.dmg, { ...h, from: 'slam' });
-      dmg = h.dmg * 0.6; a.shaken = 1; run.sfx('hitHeavy', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: -5 });
+      dmg = h.dmg * 0.6; a.shaken = 1; run.sfx('break', { x: a.pos.x, y: a.my, z: a.pos.z });
     }
     if (dmg <= 0) { a.sore = 0; return false; }
     if (a.reeling > 0) dmg *= h.breaks ? 2.2 : 1.5;
@@ -286,7 +287,7 @@ export class Actors {
     if (h.heavy) a.stun = Math.max(a.stun, 0.55 * w + 0.15); else if (a.kind.weight < 0.5) a.stun = Math.max(a.stun, 0.16);
     if (a.shaken >= 1 && a.reeling <= 0) {
       a.shaken = 0; a.reeling = a.stun = Math.max(a.stun, 1.9); a.heat = 0; a.kind.reels?.(a, run);
-      run.sfx('block', { pitch: -4, x: a.pos.x, y: a.my, z: a.pos.z }); run.shake(0.2, 0.12);
+      run.sfx('break', { x: a.pos.x, y: a.my, z: a.pos.z }); run.shake(0.2, 0.12);
     }
     const beat = a.hp <= 0;
     run.host.entities.onPlayerHit?.({ x: a.pos.x, y: a.pos.y + (a.up > 0 ? 0 : a.kind.box.h - 1), z: a.pos.z }, Math.round(dmg), h.heavy, false);
@@ -355,7 +356,7 @@ export class Actors {
         const wa = 1.02 - a.kind.weight, wb = 1.02 - b.kind.weight, s = Math.min(r - (d === 1 && r < 1 ? 0 : d), 5 * dt) / (wa + wb) / d;
         this.shove(a, -dx * s * wa, -dz * s * wa, dt); this.shove(b, dx * s * wb, dz * s * wb, dt);
       }
-      if (p.dead || p.flying || a.kind.open || RUSHES.has(a.state) || run.view.moving) continue;
+      if (p.dead || p.flying || a.kind.open || RUSHES.has(a.state) || run.view.moving || run.combat.darting) continue;
       const over = Math.min(a.pos.y + ab.h, p.pos.y + p.box.h) - Math.max(a.pos.y, p.pos.y);
       if (over < Math.min(0.35, ab.h * 0.4)) continue;
       const r = (ab.w + p.box.w) / 2 + 0.02; let dx = a.pos.x - p.pos.x, dz = a.pos.z - p.pos.z, d = Math.hypot(dx, dz);
@@ -364,16 +365,21 @@ export class Actors {
       dx /= d; dz /= d;
       // (a small one is pushed along; against a big one you stop)
       const mine = Math.max(0.12, Math.min(0.95, a.kind.weight * 1.05)), s = Math.min(r - d, 11 * dt);
+      const ax = a.pos.x, az = a.pos.z;
       this.shove(a, dx * s * (1 - mine), dz * s * (1 - mine), dt);
-      V.x = -dx * s * mine / dt; V.y = 0; V.z = -dz * s * mine / dt;
+      // (what a wall wouldn't let it do is left to you)
+      const back = Math.max(s * mine, s - ((a.pos.x - ax) * dx + (a.pos.z - az) * dz)), stop = s > 1e-6 ? back / s : mine;
+      V.x = -dx * back / dt; V.y = 0; V.z = -dz * back / dt;
       moveBody(run.world, p.up, p.pos, V, dt, p.box, false);
       const into = p.vel.x * dx + p.vel.z * dz;
-      if (into > 0) { p.vel.x -= dx * into * mine; p.vel.z -= dz * into * mine; }
+      if (into > 0) { p.vel.x -= dx * into * stop; p.vel.z -= dz * into * stop; }
     }
   }
   private shove(a: Actor, x: number, z: number, dt: number): void {
     V.x = x / dt; V.y = 0; V.z = z / dt;
+    const ox = a.pos.x, oz = a.pos.z;
     moveBody(this.run.world, a.up, a.pos, V, dt, a.kind.box, false);
+    a.group.position.x += a.pos.x - ox; a.group.position.z += a.pos.z - oz; // (seen in this frame, also while its own time stands)
   }
   /** which way two in one spot part: along the picture, away from where the player looks */
   private aside(o: Vec3): void { const y = this.run.view.away ? this.run.view.heading : this.run.player.yaw; o.x = -Math.sin(y); o.z = -Math.cos(y); }

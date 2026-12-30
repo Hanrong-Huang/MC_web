@@ -63,7 +63,7 @@ export class Dodge {
     this.aired = !p.onGround; this.far = FAR * (p.onGround ? 1 : 0.8) * (0.45 + 0.55 * p.size);
     if (!p.onGround) { p.vel.y = Math.max(p.up > 0 ? p.vel.y : p.vel.y, 1.5); p.softFall(); }
     c.free(); this.times++;
-    run.sfx('swish', { pitch: -5, vol: 0.8 });
+    run.sfx('dodge');
     run.punch(-(this.dir.x * Math.cos(p.yaw) - this.dir.z * Math.sin(p.yaw)) * 0.055, 5);
     run.view.face({ x: this.dir.x, y: 0, z: this.dir.z });
     const y = p.up > 0 ? p.pos.y : p.pos.y + p.box.h;
@@ -77,7 +77,7 @@ export class Dodge {
     if (this.slowT > 0 || this.counter > 0) return true;
     const run = this.run, p = run.player;
     this.slowT = LONG; this.counter = COUNTER; this.close++; this.rest = 0;
-    run.sfx('flip', { pitch: 5, vol: 0.7 });
+    run.sfx('close');
     run.ui.flash();
     if (!reducedMotion()) run.punch(0, -7);
     for (let i = 0, n = particles.amount(22); i < n; i++) { const u = i / n * 6.28; particles.add({ kind: P.SPARK, x: p.pos.x + Math.cos(u) * 0.7, y: p.pos.y + 1, z: p.pos.z + Math.sin(u) * 0.7, vx: Math.cos(u) * 6, vy: 0.5, vz: Math.sin(u) * 6, life: 0.4, size: 0.12, grow: 0, r: 0.6, g: 0.85, b: 1, add: true, lit: LIT.SELF, drag: 4, outT: 0.2 }); }
