@@ -167,6 +167,9 @@ export class World {
   /** fired after every successful setBlock (gravity blocks, torch supports, ...) */
   onBlockChanged: (x: number, y: number, z: number, oldId: number, newId: number) => void = () => {};
 
+  /** multiplayer: true keeps fluid from flowing sideways across this border (claimed land) */
+  fluidWall: ((x: number, z: number, nx: number, nz: number) => boolean) | null = null;
+
   /** missing chunks in reach, the most wanted one last */
   private genQueue: { cx: number; cz: number; d: number }[] = [];
   private queued = new Set<string>();
@@ -845,6 +848,7 @@ export class World {
       const nx = x + World.DIRS[d][0], nz = z + World.DIRS[d][1];
       const id = this.fluidAt(nx, y, nz);
       if (id === fluid || !this.canHoldFluid(id)) continue; // existing fluid re-derives itself
+      if (this.fluidWall?.(x, z, nx, nz)) continue;
       const nl = this.newLiquid(fluid, nx, y, nz);
       if (nl >= 0) this.spreadTo(fluid, nx, y, nz, nl, false);
     }

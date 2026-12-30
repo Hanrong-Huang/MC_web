@@ -15,7 +15,8 @@ class TestSocket implements Socket {
   clear(): void { this.messages.length = 0; }
 }
 
-const core = new WorldCore(newWorld(123, 'survival'), { world: 'test', maxPlayers: 4 });
+// (terrain version 1: clients from before passwords, as used here, may join it)
+const core = new WorldCore({ ...newWorld(123, 'survival'), genV: 1 }, { world: 'test', maxPlayers: 4 });
 const aSock = new TestSocket();
 const bSock = new TestSocket();
 const a = core.connect(aSock);

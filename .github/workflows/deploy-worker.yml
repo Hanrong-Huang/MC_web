@@ -10,9 +10,17 @@ on:
   push:
     branches: [main]
     paths:
+      # everything the worker is built from (scripts/check-worker-paths.mjs, run
+      # below, fails when an import is missing here)
       - worker/**
-      - server/core.ts
+      - server/**
+      - src/brand.ts
       - src/net/protocol.ts
+      - src/net/pack.ts
+      - src/net/claims.ts
+      - src/net/commands.ts
+      - src/engine/Blocks.ts
+      - src/engine/mobs/kinds.ts
       - wrangler.toml
       - package-lock.json
       - .github/workflows/deploy-worker.yml
@@ -47,6 +55,11 @@ jobs:
       - name: Type-check the worker
         run: npx tsc --noEmit -p worker
 
+      - name: Check that every file the worker is built from starts this workflow
+        run: node scripts/check-worker-paths.mjs
+
+      # The stored world is kept: tables are only added (worker/index.ts, load()).
+      # Everyone online is disconnected for a moment and comes back by themselves.
       - name: Deploy to Cloudflare
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
         run: npx wrangler deploy

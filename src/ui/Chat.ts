@@ -2,14 +2,15 @@
 // single player). The log sits bottom-left above the hotbar: new lines show
 // for 10 s then fade; while the chat is open the whole recent history shows
 // and a text line takes the keyboard. The player list is shown while the
-// player-list key is held.
+// player-list key is held. While a command is typed, ChatSuggest offers what
+// could come next.
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: HTMLElement): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  parent?.appendChild(e);
-  return e;
-}
+import type { SuggestData } from '../net/commands';
+import { ChatSuggest } from './ChatSuggest';
+import { el } from './dom';
+
+/** Lines with a password in them: sent, but never kept or shown. */
+const SECRET = /^\/(login|password|passwd|register)\b/i;
 
 interface Line { el: HTMLElement; t: number }
 
@@ -24,6 +25,11 @@ export class Chat {
   private list: HTMLElement;
   private history: string[] = [];
   private histIdx = -1;
+  /** what was in the line before going back through the history */
+  private draft = '';
+  private suggest: ChatSuggest;
+  /** what the suggestions pick from (set by the game when the chat opens) */
+  suggestData: (() => SuggestData) | null = null;
   private onSend: ((text: string) => void) | null = null;
   private onClose: (() => void) | null = null;
 
@@ -32,11 +38,13 @@ export class Chat {
     this.log = el('div', 'chat-log', this.root);
     this.log.setAttribute('role', 'log');
     this.log.setAttribute('aria-live', 'polite');
-    this.inputWrap = el('div', 'chat-input hidden', this.root);
+    const inputWrap = this.inputWrap = el('div', 'chat-input hidden');
     this.input = el('input', '', this.inputWrap);
+    this.suggest = new ChatSuggest(this.root, this.input);
+    this.root.appendChild(inputWrap);
     this.input.type = 'text';
     this.input.maxLength = 256;
-    this.input.placeholder = 'Say something… (/list, /help)';
+    this.input.placeholder = 'Say something, or / for commands';
     this.input.setAttribute('aria-label', 'Chat message');
     // send / close buttons: a phone keyboard has no Esc (and Enter may say "Go")
     const send = el('button', 'chat-btn chat-send', this.inputWrap);
@@ -46,29 +54,59 @@ export class Chat {
     x.type = 'button'; x.textContent = '✕'; x.title = 'Close'; x.setAttribute('aria-label', 'Close chat');
     x.addEventListener('pointerdown', (e) => { e.preventDefault(); this.close(); });
     this.input.enterKeyHint = 'send';
+    this.input.autocomplete = 'off'; this.input.autocapitalize = 'sentences';
+    this.input.addEventListener('input', () => { this.histIdx = -1; this.suggest.refresh(); });
+    // phones: "/" is two taps away on their keyboards
+    const slash = el('button', 'chat-btn chat-slash');
+    slash.type = 'button'; slash.textContent = '/'; slash.title = 'Commands'; slash.setAttribute('aria-label', 'Commands');
+    slash.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.input.value = this.input.value.startsWith('/') ? '' : '/';
+      this.histIdx = -1;
+      this.input.focus({ preventScroll: true });
+      this.suggest.refresh();
+    });
+    this.inputWrap.prepend(slash);
     this.input.addEventListener('keydown', (e) => {
       e.stopPropagation();
+      if (e.isComposing || e.keyCode === 229) return; // an input method (Chinese ...) is using the keys
       if (e.key === 'Enter') {
         e.preventDefault();
-        this.submit();
+        if (this.suggest.picked) this.suggest.take(); else this.submit();
       } else if (e.key === 'Escape') {
         e.preventDefault();
-        this.close();
+        if (this.suggest.picked) this.suggest.dismiss(); else this.close();
+      } else if (e.key === 'Tab') {
+        e.preventDefault(); // (never out of the chat)
+        this.suggest.take();
       } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
-        const n = this.history.length;
-        if (!n) return;
-        this.histIdx = Math.max(-1, Math.min(n - 1, this.histIdx + (e.key === 'ArrowUp' ? 1 : -1)));
-        this.input.value = this.histIdx >= 0 ? this.history[this.histIdx] : '';
+        const up = e.key === 'ArrowUp';
+        // the arrows walk the suggestions while a command is being typed, the
+        // history otherwise (and once you are in it)
+        if (this.histIdx < 0 && this.input.value.startsWith('/') && this.suggest.move(up ? -1 : 1)) return;
+        this.recall(up ? 1 : -1);
       }
     });
     this.list = el('div', 'player-list hidden', parent);
   }
 
+  /** Go `by` steps back in what was sent (or forward to the unfinished line). */
+  private recall(by: number): void {
+    const n = this.history.length;
+    if (!n) return;
+    if (this.histIdx < 0) this.draft = this.input.value;
+    this.histIdx = Math.max(-1, Math.min(n - 1, this.histIdx + by));
+    this.input.value = this.histIdx >= 0 ? this.history[this.histIdx] : this.draft;
+    this.input.setSelectionRange?.(this.input.value.length, this.input.value.length);
+    this.suggest.refresh();
+  }
+
   private submit(): void {
     const text = this.input.value.trim();
     if (text) {
-      this.history.unshift(text);
+      if (SECRET.test(text)) { /* a password may follow: gone once it is sent */ }
+      else if (this.history[0] !== text) this.history.unshift(text);
       if (this.history.length > 50) this.history.pop();
       this.onSend?.(text);
     }
@@ -85,6 +123,7 @@ export class Chat {
       line.appendChild(document.createTextNode(text));
     } else line.textContent = text;
     this.lines.push({ el: line, t: 0 });
+    if (this.isOpen && this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight < 60) this.log.scrollTop = this.log.scrollHeight;
     while (this.lines.length > 100) this.lines.shift()!.el.remove();
   }
 
@@ -94,9 +133,13 @@ export class Chat {
     this.onSend = onSend;
     this.onClose = onClose;
     this.histIdx = -1;
+    this.draft = '';
+    this.suggest.data = this.suggestData?.() ?? null;
     this.inputWrap.classList.remove('hidden');
     this.root.classList.add('open');
     this.input.value = prefill;
+    this.suggest.refresh();
+    this.log.scrollTop = this.log.scrollHeight;
     // after the key that opened chat has been handled, so it isn't typed in
     if (focusNow) this.input.focus({ preventScroll: true });
     else setTimeout(() => this.input.focus({ preventScroll: true }), 0);
@@ -106,6 +149,8 @@ export class Chat {
     if (!this.isOpen) return;
     this.inputWrap.classList.add('hidden');
     this.root.classList.remove('open');
+    this.suggest.hide();
+    this.input.value = '';
     this.input.blur();
     const cb = this.onClose;
     this.onClose = null;

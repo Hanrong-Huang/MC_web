@@ -20,12 +20,7 @@ import { TerrainV2, V2_LABELS, V_AUTUMN, V_CHERRY, V_HOT, V_MUSHROOM } from './T
 // Raised well above bedrock (y=0) so there's a deep stone column to mine through.
 export const SEA_LEVEL = 64;
 
-/** Terrain generator version. Unedited chunks are never saved, they are
- *  generated again from the seed, so a world keeps the version it was created
- *  with: anything that moves the ground, biomes or structures must be gated on
- *  `genV >= 2`. 1 = worlds from before the version existed, and every
- *  multiplayer world (the server only stores edited cells). */
-export const GEN_VERSION = 2;
+export { GEN_VERSION } from './genVersion';
 
 export type BiomeId = 'plains' | 'forest' | 'desert' | 'snow' | 'taiga' | 'swamp' | 'mountains' | 'jungle';
 const BIOMES: readonly BiomeId[] = ['plains', 'forest', 'desert', 'snow', 'taiga', 'swamp', 'mountains', 'jungle'];

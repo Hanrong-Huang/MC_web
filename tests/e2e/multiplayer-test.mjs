@@ -81,6 +81,8 @@ async function join(name) {
   await page.locator('.nav-mp').click();
   await page.fill('#mp-address', ADDRESS);
   await page.fill('#mp-name', name);
+  await page.fill('#mp-password', `${name}-password`);
+  await page.waitForTimeout(1200); // the name is looked up; a new one needs no second press then
   await page.locator('.mp-card .join-btn').click();
   await page.waitForFunction(() => !!window.__game, null, { timeout: 180000 });
   await page.waitForSelector('#loading.hidden', { timeout: 180000, state: 'attached' });
@@ -203,7 +205,7 @@ check('chat reaches Bob', await until(bob.page, () => [...document.querySelector
 const chatHas = (page, s) => until(page, (s) => [...document.querySelectorAll('.chat-line')].some((l) => l.textContent.includes(s)), s, 10000);
 const cmd = (page, text) => page.evaluate((text) => window.__game.net.send({ t: 'chat', text }), text);
 await cmd(alice.page, '/help');
-check('/help lists the player commands', await chatHas(alice.page, '/sethome — ') && await chatHas(alice.page, '/tp <player>'));
+check('/help lists the player commands', await chatHas(alice.page, '/sethome — ') && await chatHas(alice.page, '/tpa <player>'));
 check('...and not the admin ones', !(await alice.page.evaluate(() => [...document.querySelectorAll('.chat-line')].some((l) => l.textContent.startsWith('/weather')))));
 await cmd(alice.page, '/weather thunder');
 check('admin commands are refused before /login', await chatHas(alice.page, 'is an admin command'));
@@ -215,11 +217,11 @@ check('/login with the admin password', await chatHas(alice.page, 'You are now a
 await cmd(alice.page, '/help');
 check('an admin /help includes the admin commands', await chatHas(alice.page, '/weather clear|rain|thunder'));
 
-// /tp to a player (anyone may), /sethome + /home
+// /tp to a player (admins), /tpa (everyone), /sethome + /home
 await bob.page.evaluate((pad) => { const p = window.__game.player; p.pos.x = pad.x + 6.5; p.pos.z = pad.z + 2.5; }, pad);
 await bob.page.waitForTimeout(800);
 await cmd(alice.page, '/tp Bob');
-check('/tp <player> takes you to them', await until(alice.page, (pad) =>
+check('an admin\'s /tp <player> takes you to them', await until(alice.page, (pad) =>
   Math.hypot(window.__game.player.pos.x - (pad.x + 6.5), window.__game.player.pos.z - (pad.z + 2.5)) < 1, pad));
 await alice.page.waitForTimeout(600); // let the post-teleport pose reach the server
 await cmd(alice.page, '/sethome');
@@ -229,9 +231,11 @@ await alice.page.waitForTimeout(500);
 await cmd(alice.page, '/home');
 check('/home brings you back', await until(alice.page, (pad) => Math.abs(window.__game.player.pos.x - (pad.x + 6.5)) < 1, pad));
 await cmd(bob.page, '/tp Alice');
-check('a non-admin can /tp to a player too', await chatHas(bob.page, 'Teleported to Alice'));
-await cmd(bob.page, '/tp 0 100 0');
-check('...but not to coordinates', await chatHas(bob.page, 'Only admins'));
+check('a non-admin has to ask', await chatHas(bob.page, 'Only admins'));
+await cmd(bob.page, '/tpa Alice');
+check('...and Alice gets a card', await until(alice.page, () => /Bob wants to teleport/.test(document.querySelector('.net-ask-text')?.textContent ?? '')));
+await alice.page.locator('.net-ask .go').click();
+check('saying yes brings Bob', await chatHas(bob.page, 'Alice said yes'));
 
 // world + player commands
 await cmd(alice.page, '/weather thunder');

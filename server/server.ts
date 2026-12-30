@@ -9,16 +9,24 @@
 // Environment: PORT (8080), HOST (0.0.0.0), WORLD (world), SEED (random for a
 // new world), MODE (survival | creative, for new players), DATA_DIR
 // (server-data), STATIC_DIR (dist), MAX_PLAYERS (16), ADMIN_PASSWORD (for
-// `/login`; a random one is made and printed at start when unset).
+// `/login`; a random one is made and printed at start when unset),
+// TRUST_PROXY=1 (behind a tunnel or reverse proxy: take players' addresses from
+// its headers, for bans and wrong-password locks).
 
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { WebSocketServer, WebSocket } from 'ws';
-import { DEFAULT_PORT, type CellState, type PlayerSave, type NetMode } from '../src/net/protocol';
-import { randomBytes } from 'node:crypto';
+import { DEFAULT_PORT, type CellState, type EntState, type PlayerSave } from '../src/net/protocol';
+import { randomBytes, webcrypto } from 'node:crypto';
 import { GAME } from '../src/brand';
-import { WorldCore, newWorld, parseSeed, type WorldData, type Place } from './core';
+import { WorldCore, newWorld, parseSeed, type WorldData } from './core';
+import { assemble, meta1, meta2, type Meta1, type Meta2 } from './storage';
+import { cleanIp } from './limits';
+import type { Account } from './accounts';
+
+// (Node 18 has WebCrypto, but not as a global)
+(globalThis as { crypto?: unknown }).crypto ??= webcrypto;
 
 const PORT = Number(process.env.PORT ?? DEFAULT_PORT);
 const HOST = process.env.HOST ?? '0.0.0.0';
@@ -29,55 +37,53 @@ const MAX_PLAYERS = Number(process.env.MAX_PLAYERS ?? 16);
 
 // --- world file -------------------------------------------------------------------
 
-interface WorldFile {
+/** Stays version 1: everything newer is optional and lives beside the old fields. */
+interface WorldFile extends Meta1 {
   version: 1;
-  seed: number;
-  mode: NetMode;
-  dayTime: number;
   cells: Record<string, CellState>;
   players: Record<string, PlayerSave>;
-  homes?: Record<string, Place>;
-  spawn?: Place;
-  weather?: WorldData['weather'];
-  weatherLeft?: number;
+  more?: Meta2;
+  accounts?: Record<string, Account>;
+  vehicles?: Record<string, EntState>;
 }
 
 const worldPath = path.join(DATA_DIR, `${WORLD}.json`);
 
 function loadWorld(): WorldData {
-  try {
-    const w = JSON.parse(fs.readFileSync(worldPath, 'utf8')) as WorldFile;
-    if (typeof w.seed === 'number' && w.cells && w.players) {
-      return {
-        seed: w.seed, mode: w.mode, dayTime: w.dayTime ?? 0.1,
-        cells: new Map(Object.entries(w.cells)), players: new Map(Object.entries(w.players)),
-        homes: new Map(Object.entries(w.homes ?? {})), ...(w.spawn ? { spawn: w.spawn } : {}),
-        weather: w.weather ?? 'clear', weatherLeft: w.weatherLeft ?? 300,
-      };
-    }
-  } catch { /* new world */ }
-  return newWorld(parseSeed(process.env.SEED), process.env.MODE === 'creative' ? 'creative' : 'survival');
+  let text: string;
+  try { text = fs.readFileSync(worldPath, 'utf8'); } catch {
+    return newWorld(parseSeed(process.env.SEED), process.env.MODE === 'creative' ? 'creative' : 'survival');
+  }
+  // a file that is there but can't be read is never replaced by a new world
+  const w = JSON.parse(text) as WorldFile;
+  if (typeof w.seed !== 'number' || !w.cells || !w.players) throw new Error(`${worldPath} is not a world file. Move it away to start a new world.`);
+  if (!w.more) {
+    // first start of this version with an older world: keep a copy as it was
+    const copy = `${worldPath}.before-accounts`;
+    if (!fs.existsSync(copy)) { fs.writeFileSync(copy, text); console.log(`Kept a copy of the older world file: ${copy}`); }
+  }
+  return assemble(w, w.more, {
+    cells: new Map(Object.entries(w.cells)), players: new Map(Object.entries(w.players)),
+    accounts: new Map(Object.entries(w.accounts ?? {})), vehicles: new Map(Object.entries(w.vehicles ?? {})),
+  });
 }
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || randomBytes(6).toString('base64url');
 const core = new WorldCore(loadWorld(), { world: WORLD, maxPlayers: MAX_PLAYERS, adminPassword: ADMIN_PASSWORD, log: (l) => console.log(l) });
 
 function saveWorld(force = false): void {
-  if (!core.dirty && !force) return;
+  if (!core.dirty && !force) { core.stored(); return; }
   const w = core.data;
   const file: WorldFile = {
-    version: 1, seed: w.seed, mode: w.mode, dayTime: w.dayTime,
+    version: 1, ...meta1(w),
     cells: Object.fromEntries(w.cells), players: Object.fromEntries(w.players),
-    homes: Object.fromEntries(w.homes), ...(w.spawn ? { spawn: w.spawn } : {}),
-    weather: w.weather, weatherLeft: w.weatherLeft,
+    more: meta2(w), accounts: Object.fromEntries(w.accounts), vehicles: Object.fromEntries(w.vehicles),
   };
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const tmp = `${worldPath}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(file));
+  fs.writeFileSync(tmp, JSON.stringify(file), { mode: 0o600 }); // (password hashes are in it)
   fs.renameSync(tmp, worldPath);
-  core.dirtyCells.clear();
-  core.dirtyPlayers.clear();
-  core.dirtyMeta = false;
+  core.stored();
 }
 
 // --- HTTP (static client) ---------------------------------------------------------
@@ -96,7 +102,14 @@ const httpServer = http.createServer((req, res) => {
     res.end(JSON.stringify(core.status()));
     return;
   }
-  let rel = decodeURIComponent(url.pathname);
+  if (url.pathname === '/name') {
+    // the title screen asks while you type: is this a new name or somebody's?
+    res.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
+    res.end(JSON.stringify(core.nameState((url.searchParams.get('n') ?? '').slice(0, 40))));
+    return;
+  }
+  let rel: string;
+  try { rel = decodeURIComponent(url.pathname); } catch { res.writeHead(400); res.end(); return; }
   if (rel.endsWith('/')) rel += 'index.html';
   const file = path.join(STATIC_DIR, rel);
   // stay inside STATIC_DIR (a bare prefix test would also admit a sibling like dist-server/)
@@ -119,13 +132,20 @@ const httpServer = http.createServer((req, res) => {
   });
 });
 
-const wss = new WebSocketServer({ server: httpServer, path: '/ws', maxPayload: 8 * 1024 * 1024 });
-wss.on('connection', (ws) => {
+const TRUST_PROXY = process.env.TRUST_PROXY === '1';
+function addressOf(req: http.IncomingMessage): string {
+  const h = req.headers, via = h['cf-connecting-ip'] ?? h['x-forwarded-for'];
+  return cleanIp((TRUST_PROXY && via ? String(via) : req.socket.remoteAddress) ?? '');
+}
+
+const wss = new WebSocketServer({ server: httpServer, path: '/ws', maxPayload: 2 * 1024 * 1024 });
+wss.on('connection', (ws, req) => {
   const c = core.connect({
     send: (d) => ws.send(d),
-    close: () => ws.close(),
+    // a peer that is gone never answers the closing handshake: cut it after a moment
+    close: () => { ws.close(); setTimeout(() => ws.terminate(), 2000).unref(); },
     get open() { return ws.readyState === WebSocket.OPEN; },
-  });
+  }, addressOf(req));
   ws.on('message', (data) => core.message(c, data.toString()));
   ws.on('close', () => core.disconnect(c));
   ws.on('error', () => ws.close());
@@ -139,7 +159,8 @@ setInterval(() => {
   core.tick((now - lastTick) / 1000);
   lastTick = now;
 }, 1000);
-setInterval(() => saveWorld(), 30_000);
+// (clients keep what they changed until it is written, so this is what a crash can cost)
+setInterval(() => saveWorld(), 15_000);
 
 function shutdown(): void {
   saveWorld(true);

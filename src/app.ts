@@ -4,6 +4,7 @@
 // the 3D engine) is a second download that arrives behind the title screen.
 
 import './style.css';
+import './ui/multiplayer.css';
 import { GAME, GAME_FILE } from './brand';
 import { Atlas } from './engine/Textures';
 import { AudioEngine } from './engine/Audio';
@@ -13,7 +14,10 @@ import type { SaveState, SaveSummary, SlotData, StorageTrouble } from './engine/
 import { checkSave, DamagedSave } from './engine/SaveCheck';
 import { askToKeep, noteExport, remindLater, reminderDue } from './engine/SaveSafety';
 import { WorldLock } from './engine/WorldLock';
-import { NetClient } from './net/NetClient';
+import { NetClient, NeedsPassword } from './net/NetClient';
+import type { JoinOptions } from './net/NetClient';
+import type { NameState } from './net/protocol';
+import { GEN_VERSION } from './engine/genVersion';
 import { offline } from './offline/offline';
 import { HUD, readWorldMeta, recordWorldMeta, hasUiSettings } from './ui/HUD';
 import { Veil } from './ui/Veil';
@@ -104,7 +108,8 @@ export class App {
 
   // --- the menu -------------------------------------------------------------------
 
-  async showMenu(): Promise<void> {
+  /** `notice` = why a multiplayer game ended, shown on the Multiplayer card. */
+  async showMenu(notice = ''): Promise<void> {
     const played = !!this.game;
     this.game = null;
     this.closeWorld();
@@ -139,7 +144,8 @@ export class App {
       onExportAll: () => void this.exportAll(),
       onImport: (file) => void this.importFile(file),
       onNotes: (box) => this.notes.mount(box),
-      onJoin: (address, name, status) => this.joinServer(address, name, status),
+      onJoin: (address, name, opts, status) => this.joinServer(address, name, opts, status),
+      notice,
     });
     this.syncNotes();
     void this.veil.lift(0.35);
@@ -324,37 +330,48 @@ export class App {
     return ok;
   }
 
-  /** Multiplayer: connect, then start a game in the server's world (with the
-   *  player's saved state from the server, if they have played there before). */
-  private async joinServer(address: string, name: string, status: (msg: string, error?: boolean) => void): Promise<void> {
+  /** Multiplayer: connect and sign in, then start a game in the server's world. */
+  private async joinServer(address: string, name: string, opts: JoinOptions, status: (msg: string, error?: boolean, need?: NameState) => void): Promise<void> {
     if (this.opening || this.game) return;
     this.opening = true;
     try {
-      status('Connecting…');
+      status(opts.password ? 'Signing in…' : 'Connecting…');
       const main = await this.engineOrSay();
       if (!main) { status('The game did not load.', true); return; }
       let net: NetClient;
       try {
-        net = await NetClient.connect(address, name);
+        net = await NetClient.connect(address, name, opts);
       } catch (err) {
-        status((err as Error).message || 'Could not connect', true);
+        status((err as Error).message || 'Could not connect', true, err instanceof NeedsPassword ? err.need : undefined);
         return;
       }
-      const w = net.welcome;
-      const you = w.you;
-      const save: SaveState | null = you ? {
-        version: SAVE_VERSION, seed: w.seed, gameMode: you.gameMode,
-        player: you.player as SaveState['player'], inventory: you.inventory as SaveState['inventory'],
-        dimension: you.dimension, world: {}, blockEntities: {},
-        environment: { dayTime: w.dayTime },
-        ...(Array.isArray(you.pendingItems) ? { pendingItems: you.pendingItems as SlotData[] } : {}),
-        ...(you.spawn ? { spawn: you.spawn } : {}),
-        ...(Array.isArray(you.advancements) ? { advancements: you.advancements as string[] } : {}),
-        ...(Array.isArray(you.pets) ? { pets: you.pets as SaveState['pets'] } : {}),
-        lastPlayed: Date.now(),
-      } : null;
-      this.openWorld(() => new main.Game(this, `mp:${w.world}`, save, save ? null : { seed: w.seed, mode: w.mode }, net), () => net.close());
+      if ((net.welcome.genV ?? 1) > GEN_VERSION) {
+        net.close();
+        status('This server runs a newer version of the game. Reload the page to update.', true);
+        return;
+      }
+      await this.enterServer(net);
     } finally { this.opening = false; }
+  }
+
+  /** Start the game in the world a signed-in connection leads to (with the
+   *  player's saved state from the server, if they have played there before). */
+  async enterServer(net: NetClient): Promise<void> {
+    const main = await this.loadEngine();
+    const w = net.welcome;
+    const you = w.you;
+    const save: SaveState | null = you ? {
+      version: SAVE_VERSION, seed: w.seed, gameMode: you.gameMode,
+      player: you.player as SaveState['player'], inventory: you.inventory as SaveState['inventory'],
+      dimension: you.dimension, world: {}, blockEntities: {},
+      environment: { dayTime: w.dayTime },
+      ...(Array.isArray(you.pendingItems) ? { pendingItems: you.pendingItems as SlotData[] } : {}),
+      ...(you.spawn ? { spawn: you.spawn } : {}),
+      ...(Array.isArray(you.advancements) ? { advancements: you.advancements as string[] } : {}),
+      ...(Array.isArray(you.pets) ? { pets: you.pets as SaveState['pets'] } : {}),
+      lastPlayed: Date.now(),
+    } : null;
+    this.openWorld(() => new main.Game(this, `mp:${w.world}`, save, save ? null : { seed: w.seed, mode: w.mode }, net), () => net.close());
   }
 
   /** Swap the menu for a world, or explain why the 3D view can't start and
