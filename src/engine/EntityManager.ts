@@ -3003,7 +3003,7 @@ export class EntityManager {
    *  eased back out, so a zombie's face never fills the view from within. */
   private keepOff(e: Entity, dt: number): void {
     const p = this.player;
-    if (!p || p.dead || e.remote || e.ridden || e.sitting || p.isRiding()) return;
+    if (!p || p.dead || e.remote || e.ridden || e.sitting || p.riding) return;
     const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, r = e.box.w / 2 + 0.42;
     if (dx > r || dx < -r || dz > r || dz < -r || e.pos.y > p.pos.y + 1.8 || p.pos.y > e.pos.y + e.box.h) return;
     const d = Math.hypot(dx, dz);
