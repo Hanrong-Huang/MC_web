@@ -1,91 +1,28 @@
-// The connection to a server: address parsing, signing in (token or password),
-// packing what goes out into a few frames a second, and coming back by itself
-// when the line drops. While it is away the game goes on: what must not get
-// lost (blocks, containers, saves) waits here and is sent again afterwards.
-//
-// An older server (no `rev` in its welcome) still works: no password is ever
-// sent to it, messages go out one by one in the plain version 5 form, and a
-// dropped connection signs in again by name.
+// The connection to a world: joining with a ticket (servers.ts gets it), packing
+// what goes out into a few frames a second, and coming back by itself when the
+// line drops. While it is away the game goes on: what must not get lost
+// (blocks, containers, saves) waits here and is sent again afterwards.
 
 import {
-  PROTOCOL, NET_REV, DEFAULT_PORT,
-  type ClientMsg, type EndCode, type NameState, type PlayerSave, type Pose, type ServerMsg,
+  PROTOCOL,
+  type ClientMsg, type EndCode, type PlayerSave, type Pose, type ServerMsg,
 } from './protocol';
 import { packPose } from './pack';
+import { ServerSays, askTicket, keepServer, knownServer, renewToken, serverUrl } from './servers';
 
 export type Welcome = Extract<ServerMsg, { t: 'welcome' }>;
 
-/** Turn what a player typed into a WebSocket URL. Blank = the server this
- *  page was loaded from; "host", "host:port", "http(s)://…" and "ws(s)://…"
- *  all work, and /ws is appended when no path is given. */
-export function serverUrl(input: string): string {
-  let s = input.trim();
-  if (!s) {
-    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${proto}//${location.host}/ws`;
-  }
-  if (/^https?:\/\//i.test(s)) s = s.replace(/^http/i, 'ws');
-  if (!/^wss?:\/\//i.test(s)) {
-    const secure = location.protocol === 'https:' && !/^(localhost|127\.|192\.168\.|10\.)/.test(s);
-    s = `${secure ? 'wss' : 'ws'}://${s.includes(':') || s.includes('/') ? s : `${s}:${DEFAULT_PORT}`}`;
-  }
-  const u = new URL(s);
-  if (u.pathname === '/' || u.pathname === '') u.pathname = '/ws';
-  return u.toString();
+/** The world to join, and the account to do it with. */
+export interface JoinTo {
+  /** the server ('' = the one this page came from) */
+  address: string;
+  /** the world's id */
+  world: string;
+  name: string;
+  token: string;
 }
 
-/** Ask a server what a name needs, before joining (null = it can't say: an
- *  older server, or not reachable this way). */
-export async function askName(address: string, name: string, signal?: AbortSignal): Promise<{ need: NameState; name: string; msg?: string } | null> {
-  try {
-    const u = new URL(serverUrl(address));
-    u.protocol = u.protocol === 'wss:' ? 'https:' : 'http:';
-    u.pathname = u.pathname.replace(/\/ws$/, '/name');
-    u.search = `?n=${encodeURIComponent(name)}`;
-    const r = await fetch(u, { signal });
-    const j = await r.json() as { need?: NameState; name?: string; msg?: string };
-    return j.need && typeof j.name === 'string' ? { need: j.need, name: j.name, msg: j.msg } : null;
-  } catch { return null; }
-}
-
-// --- remembered sign-ins ------------------------------------------------------------
-
-const STORE = 'voxelcraft-mp-tokens';
-const slot = (address: string, name: string): string => {
-  let u = address;
-  try { u = serverUrl(address); } catch { /* as typed */ }
-  return `${u}|${name.toLowerCase()}`;
-};
-const readTokens = (): Record<string, string> => {
-  try { return JSON.parse(localStorage.getItem(STORE) ?? '{}') as Record<string, string>; } catch { return {}; }
-};
-const writeTokens = (t: Record<string, string>): void => { try { localStorage.setItem(STORE, JSON.stringify(t)); } catch { /* storage blocked */ } };
-/** The sign-in this device remembers for a name on a server. */
-export const savedToken = (address: string, name: string): string | undefined => readTokens()[slot(address, name)];
-export function saveToken(address: string, name: string, tok: string | null): void {
-  const all = readTokens(), k = slot(address, name);
-  if (tok) all[k] = tok; else delete all[k];
-  const keys = Object.keys(all);
-  if (keys.length > 40) delete all[keys[0]];
-  writeTokens(all);
-}
-
-// --- the client ---------------------------------------------------------------------
-
-export interface JoinOptions {
-  password?: string;
-  /** keep the sign-in on this device */
-  remember?: boolean;
-  /** the player has seen that this name is new / has no password yet, and wants that */
-  mayCreate?: boolean;
-  timeoutMs?: number;
-}
-
-/** The server wants something from the player before they can join. */
-export class NeedsPassword extends Error {
-  constructor(readonly need: NameState, readonly playerName: string, message: string, readonly wrong: boolean) { super(message); }
-}
-/** The server said no, for good. */
+/** The world said no, for good. */
 export class Refused extends Error {
   constructor(readonly code: EndCode | undefined, message: string) { super(message); }
 }
@@ -144,10 +81,9 @@ export class NetClient {
   private retry: ReturnType<typeof setTimeout> | null = null;
   private tries = 0;
   private cellSeen = -1;
-  private tok: string | undefined;
   private sid: string | undefined;
 
-  private constructor(private ws: WebSocket, welcome: Welcome, early: string[], private address: string, private remember: boolean) {
+  private constructor(private ws: WebSocket, welcome: Welcome, early: string[], readonly to: JoinTo) {
     this.welcome = welcome;
     this.adopt(ws, welcome);
     for (const d of early) this.arrived(d);
@@ -159,29 +95,29 @@ export class NetClient {
   get id(): number { return this.welcome.id; }
   get name(): string { return this.welcome.name; }
   get open(): boolean { return this.state === 'online' && this.ws.readyState === 1; }
-  /** a server that knows passwords, claims, packed traffic ... */
-  get modern(): boolean { return (this.welcome.rev ?? 1) >= 2; }
   /** changes the server has not confirmed yet */
   get unsaved(): number { return this.kept.length; }
 
-  /** Connect, sign in and wait for the world. Rejects with a readable message;
-   *  NeedsPassword when the player has to type one (or confirm a new name). */
-  static async connect(address: string, name: string, opts: JoinOptions = {}): Promise<NetClient> {
-    const tok = opts.password ? undefined : savedToken(address, name);
-    const { ws, welcome, early } = await NetClient.dial(address, { t: 'hello', v: PROTOCOL, rev: NET_REV, name, ...(tok ? { tok } : {}) }, opts, (need) => {
-      if (need === 'password' && tok) saveToken(address, name, null); // it ran out
-    });
-    return new NetClient(ws, welcome, early, address, opts.remember !== false);
+  /** Join a world and wait for it. Rejects with a readable message: ServerSays
+   *  when the server wants something first (a sign-in, the world's password),
+   *  Refused when the world said no. */
+  static async connect(to: JoinTo, opts: { password?: string; timeoutMs?: number } = {}): Promise<NetClient> {
+    const { ws, welcome, early } = await NetClient.dial(to, {}, opts);
+    return new NetClient(ws, welcome, early, to);
   }
 
-  /** One attempt: open a socket, say hello, answer `auth`, wait for `welcome`. */
-  private static dial(address: string, hello: ClientMsg, opts: JoinOptions, onNeed?: (n: NameState) => void): Promise<{ ws: WebSocket; welcome: Welcome; early: string[] }> {
+  /** One attempt: get a ticket, open a socket with it, say hello, wait for `welcome`. */
+  private static async dial(to: JoinTo, back: { sid?: string; since?: number }, opts: { password?: string; timeoutMs?: number }): Promise<{ ws: WebSocket; welcome: Welcome; early: string[] }> {
+    const { ticket } = await askTicket(to, to.world, opts.password);
     return new Promise((resolve, reject) => {
-      let url: string;
-      try { url = serverUrl(address); } catch { reject(new Error('That does not look like a server address.')); return; }
       let ws: WebSocket;
-      try { ws = new WebSocket(url); } catch { reject(new Error('Could not open a connection.')); return; }
-      let settled = false, answered = false;
+      try {
+        const u = new URL(serverUrl(to.address));
+        u.searchParams.set('w', to.world);
+        u.searchParams.set('t', ticket);
+        ws = new WebSocket(u);
+      } catch { reject(new Error('Could not open a connection.')); return; }
+      let settled = false;
       // (the world follows right behind the welcome: keep it for whoever takes over)
       const early: string[] = [];
       const fail = (err: Error): void => {
@@ -192,26 +128,14 @@ export class NetClient {
         reject(err);
       };
       const timer = setTimeout(() => fail(new Error('The server did not answer in time.')), opts.timeoutMs ?? 15_000);
-      ws.onopen = () => ws.send(JSON.stringify(hello));
-      ws.onerror = () => fail(new Error(`Could not reach ${url}`));
-      ws.onclose = () => fail(new Error('The server closed the connection.'));
+      ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, ...back } satisfies ClientMsg));
+      ws.onerror = () => fail(new Error('This server can\'t be reached right now.'));
+      ws.onclose = () => fail(new Error('The server closed the connection. Try again in a moment.'));
       ws.onmessage = (e) => {
         if (settled) { early.push(String(e.data)); return; }
         let m: ServerMsg;
         try { m = JSON.parse(String(e.data)) as ServerMsg; } catch { return; }
         if (m.t === 'error') { fail(new Refused(m.code, m.msg)); return; }
-        if (m.t === 'auth') {
-          onNeed?.(m.need);
-          const setsOne = m.need !== 'password';
-          if (!answered && opts.password && (!setsOne || opts.mayCreate)) {
-            answered = true;
-            ws.send(JSON.stringify({ t: 'auth', pw: opts.password } satisfies ClientMsg));
-            return;
-          }
-          fail(new NeedsPassword(m.need, m.name, m.err ?? (m.need === 'password' ? 'Enter the password for this character.'
-            : m.need === 'claim' ? 'This character has no password yet. Choose one to keep it yours.' : 'New name: this creates your character. Choose a password for it.'), answered));
-          return;
-        }
         if (m.t !== 'welcome') return;
         settled = true;
         clearTimeout(timer);
@@ -224,11 +148,7 @@ export class NetClient {
     this.ws = ws;
     this.welcome = w;
     this.heard = Date.now();
-    if (w.tok) {
-      this.tok = w.tok;
-      saveToken(this.address, w.name, this.remember ? w.tok : null);
-    }
-    if (w.sid) this.sid = w.sid;
+    this.sid = w.sid;
     ws.onmessage = (e) => this.arrived(String(e.data));
     ws.onerror = () => { /* close follows */ };
     ws.onclose = () => { if (this.ws === ws) this.dropped(); };
@@ -247,8 +167,9 @@ export class NetClient {
     switch (m.t) {
       case 'ack': this.kept = this.kept.filter((k) => k.q > m.q); return;
       case 'cells': if (m.s !== undefined) this.cellSeen = Math.max(this.cellSeen, m.s); break;
-      case 'error': if (m.code) this.refusal = { code: m.code, msg: m.msg }; else if (!this.modern) this.refusal = { msg: m.msg }; break;
-      case 'tok': this.tok = m.tok; if (this.remember) saveToken(this.address, this.name, m.tok); return;
+      case 'error': if (m.code) this.refusal = { code: m.code, msg: m.msg }; break;
+      case 'tok': renewToken(this.to.address, this.to.token = m.tok); return;
+      case 'info': if (m.world) this.welcome.world = m.world; break;
       default: break;
     }
     if (this.handler) this.handler(m); else this.queue.push(m);
@@ -273,10 +194,6 @@ export class NetClient {
   send(m: ClientMsg, lazy = false): boolean {
     if (this.closedByUs || this.state === 'lost') return false;
     const kept = isKept(m);
-    if (!this.modern) {
-      if (!this.open) { if (kept) this.keep(m); return kept; }
-      return this.raw(m);
-    }
     if (kept) {
       m = { ...m, q: ++this.seq } as ClientMsg;
       this.keep(m);
@@ -306,14 +223,15 @@ export class NetClient {
   tick(quietMs: number): void {
     if (!this.pose || !this.open) return;
     const now = Date.now();
-    if (now - this.poseAt < (this.modern ? BEAT_MS : 1000 / 12)) return;
+    if (now - this.poseAt < BEAT_MS) return;
     const p = this.pose();
     if (!p) return;
     const key = JSON.stringify(p);
     if (key === this.poseKey ? now - this.poseAt < Math.max(1000, quietMs) : now - this.poseAt < quietMs) return;
     this.poseAt = now;
     this.poseKey = key;
-    if (this.modern) { this.batch.unshift({ t: 'p', p: packPose(p) }); this.schedule(true); } else this.raw({ t: 'pose', p });
+    this.batch.unshift({ t: 'p', p: packPose(p) });
+    this.schedule(true);
   }
 
   /** Put the freshest pose in front of the next message (commands and edits
@@ -362,9 +280,7 @@ export class NetClient {
   private keepAlive(): void {
     if (this.state !== 'online') return;
     const now = Date.now();
-    // (an older server doesn't answer pings, but sends the time every ten seconds)
     if (now - this.heard > SILENT_MS) { this.cut(); return; }
-    if (!this.modern) return;
     this.pingAt = now;
     this.rawText('ping');
   }
@@ -378,7 +294,7 @@ export class NetClient {
 
   /** Measure the round trip now (ms; -1 = no answer). */
   ping(): Promise<number> {
-    if (!this.open || !this.modern) return Promise.resolve(-1);
+    if (!this.open) return Promise.resolve(-1);
     return new Promise((done) => {
       const t = setTimeout(() => done(-1), 5000);
       this.pingWaiters.push((ms) => { clearTimeout(t); done(ms); });
@@ -399,7 +315,7 @@ export class NetClient {
   private readonly onVisible = (): void => {
     if (typeof document !== 'undefined' && document.hidden) return;
     if (this.state === 'reconnecting') { this.tries = Math.min(this.tries, 1); this.tryAgain(0); return; }
-    if (this.state !== 'online' || !this.modern) return;
+    if (this.state !== 'online') return;
     // a phone that was locked can hold a socket that died long ago
     if (Date.now() - this.heard > PING_MS) void this.ping().then((ms) => { if (ms < 0 && this.state === 'online') this.cut(); });
   };
@@ -448,26 +364,41 @@ export class NetClient {
     if (typeof document !== 'undefined' && document.hidden) { this.tryAgain(5000); return; }
     this.dialing = true;
     this.tries++;
-    const modern = this.modern, name = this.name;
     try {
-      const { ws, welcome, early } = await NetClient.dial(this.address, {
-        t: 'hello', v: PROTOCOL, rev: NET_REV, name,
-        ...(this.tok ? { tok: this.tok } : {}), ...(this.sid ? { sid: this.sid } : {}), ...(this.cellSeen >= 0 ? { since: this.cellSeen } : {}),
+      const { ws, welcome, early } = await NetClient.dial(this.to, {
+        ...(this.sid ? { sid: this.sid } : {}), ...(this.cellSeen >= 0 ? { since: this.cellSeen } : {}),
       }, { timeoutMs: 10_000 });
       if (this.closedByUs) { ws.close(); return; }
-      // an older server that still holds the dead connection calls us "name2": wait for it to let go
-      if (!modern && (welcome.rev ?? 1) < 2 && welcome.name !== name) { ws.close(); throw new Error('still there'); }
       this.dialing = false;
       this.reconnected(ws, welcome);
       for (const d of early) this.arrived(d);
     } catch (err) {
       this.dialing = false;
       if (this.closedByUs) return;
-      if (err instanceof NeedsPassword) { this.finish('You need to sign in again.', 'auth'); return; }
-      if (err instanceof Refused && err.code && err.code !== 'full') { this.finish(err.message, err.code); return; }
+      const no = this.never(err);
+      if (no) { this.finish(no.msg, no.code); return; }
       if (Date.now() - this.downSince > GIVE_UP_MS) { this.state = 'lost'; this.onState('lost'); return; }
       this.tryAgain();
     } finally { this.dialing = false; }
+  }
+
+  /** Does this answer mean there is no way back in? */
+  private never(err: unknown): { msg: string; code?: EndCode } | null {
+    if (err instanceof Refused) return !err.code || err.code === 'full' || err.code === 'broken' ? null : { msg: err.message, code: err.code };
+    if (!(err instanceof ServerSays)) return null;
+    switch (err.code) {
+      case 'auth': {
+        // (another tab may have signed in again, or changed the password)
+        const now = knownServer(this.to.address);
+        if (now?.token && now.token !== this.to.token && now.name === this.to.name) { this.to.token = now.token; return null; }
+        keepServer(this.to.address, { token: undefined });
+        return { msg: 'You need to sign in again.', code: 'auth' };
+      }
+      case 'gone': return { msg: err.message, code: 'gone' };
+      case 'banned': return { msg: err.message, code: 'banned' };
+      case 'locked': return { msg: `${this.welcome.world} has a new password.`, code: 'gone' };
+      default: return null;
+    }
   }
 
   private reconnected(ws: WebSocket, w: Welcome): void {
@@ -477,26 +408,16 @@ export class NetClient {
     this.poseKey = '';
     this.poseAt = 0;
     this.tries = 0;
-    // an older server says nothing about it; the newest state there is ours or an older one of ours
-    const mine = !fresh || w.same || !this.modern || !w.you;
+    const mine = !fresh || w.same || !w.you;
     if (!mine) { this.kept = []; this.onRestart(w); this.onState('online'); return; }
     if (fresh) this.cellSeen = -1;
     // what the server has not seen: everything after its last number, or (a new
     // session, a restarted server) everything it has not reported as stored
     const again = this.kept.filter((k) => fresh || k.q > (w.q ?? 0));
-    const lostCommit = !this.modern && again.some((k) => k.m.t === 'containerCommit');
     this.onBack(w, fresh);
     const pose = this.pose?.();
-    if (pose) { if (this.modern) this.batch.push({ t: 'p', p: packPose(pose) }); else this.raw({ t: 'pose', p: pose }); }
-    for (const k of again) {
-      if (this.modern) this.batch.push(k.m);
-      else if (k.m.t !== 'containerCommit' && k.m.t !== 'save') this.raw(k.m);
-    }
-    if (!this.modern) {
-      this.kept = [];
-      // an older server can't check a container edit again: go by its copy of our things
-      if (lostCommit && w.you) this.receive({ t: 'restore', save: w.you });
-    }
+    if (pose) this.batch.push({ t: 'p', p: packPose(pose) });
+    for (const k of again) this.batch.push(k.m);
     this.flush();
     this.onState('online');
   }
@@ -521,7 +442,7 @@ export class NetClient {
   close(): void {
     if (this.closedByUs) return;
     this.flush();
-    if (this.modern && this.open) this.raw({ t: 'bye' });
+    if (this.open) this.raw({ t: 'bye' });
     this.closedByUs = true;
     this.state = 'lost';
     this.handler = null;

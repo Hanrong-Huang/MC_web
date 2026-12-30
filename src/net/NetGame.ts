@@ -13,6 +13,8 @@ import { passwordProblem } from './protocol';
 import { claimAt, mayEdit } from './claims';
 import { findCommand, splitWords, type SuggestData } from './commands';
 import { unpackPose } from './pack';
+import { askWorlds, shareLink } from './servers';
+import { copyText } from '../ui/download';
 import { NetStatus } from '../ui/NetStatus';
 import { showPasswordBox } from '../ui/PasswordBox';
 
@@ -33,6 +35,8 @@ export interface NetHost {
   /** the server's copy of our things is the one that counts */
   restore(save: PlayerSave): void;
   setClock(w: Welcome): void;
+  /** save, leave and show the list of worlds */
+  toWorlds(): void;
   /** leave for the title screen, with a reason to show there */
   leave(reason: string): void;
   /** the character was played elsewhere meanwhile: start over from the server's copy */
@@ -44,7 +48,9 @@ export interface NetHost {
 const NEAR = 160;
 
 export class NetGame {
+  /** may moderate this world / admin of the whole server */
   admin = false;
+  boss = false;
   claims: Claim[] = [];
   warps: string[] = [];
   readonly status: NetStatus;
@@ -72,6 +78,7 @@ export class NetGame {
 
   private adopt(w: Welcome): void {
     this.admin = !!w.admin;
+    this.boss = !!w.boss;
     this.claims = w.claims ?? [];
     this.warps = w.warps ?? [];
   }
@@ -82,7 +89,6 @@ export class NetGame {
   /** What to say first in the chat. */
   greet(): void {
     const w = this.net.welcome;
-    if (!this.net.modern) this.h.say('This server runs an older version: it has no passwords, land claims or reconnecting to the same spot, and it can\'t keep the newest items in chests.');
     if (w.newpw) this.changePassword(true);
   }
 
@@ -113,6 +119,7 @@ export class NetGame {
         return true;
       case 'info':
         if (m.admin !== undefined) this.admin = m.admin;
+        if (m.boss !== undefined) this.boss = m.boss;
         if (m.warps) this.warps = m.warps;
         if (m.claims) { this.claims = m.claims; this.landT = 0; }
         return true;
@@ -126,7 +133,7 @@ export class NetGame {
         this.status.ask(m.id, m.text, m.secs, document.documentElement.classList.contains('touch-ui') ? '' : 'yn', answer(m.yes), answer(m.no));
         return true;
       }
-      case 'ack': case 'auth': case 'tok': return true;
+      case 'ack': case 'tok': return true;
       default: return false;
     }
   }
@@ -141,7 +148,6 @@ export class NetGame {
 
   /** How often our pose matters: ten times a second with someone near, else rarely. */
   private quietMs(): number {
-    if (!this.net.modern) return 0;
     const me = this.h.here();
     let any = false;
     for (const r of this.remotes.list()) {
@@ -189,12 +195,14 @@ export class NetGame {
   command(text: string, later: (f: () => void) => void): boolean {
     const [head = '', ...args] = splitWords(text.slice(1));
     const c = findCommand(head);
-    if (!this.net.modern || !c) return false;
+    if (!c) return false;
     switch (c.name) {
       case 'help': later(() => this.h.help(args[0])); return true;
       case 'ping':
         void this.net.ping().then((ms) => this.h.say(ms < 0 ? 'No answer from the server.' : `The server answers in ${ms} ms.`));
         return true;
+      case 'worlds': later(() => this.h.toWorlds()); return true;
+      case 'link': void this.copyLink(); return true;
       case 'password': later(() => this.changePassword(false)); return true;
       case 'login':
         if (args[0]) { this.net.send({ t: 'admin', pw: args.join(' ') }); return true; }
@@ -203,6 +211,13 @@ export class NetGame {
       case 'tpaccept': case 'tpdeny': this.status.settleAll(); return false;
       default: return false;
     }
+  }
+
+  private async copyLink(): Promise<void> {
+    const { address, world } = this.net.to, lan = address ? undefined : (await askWorlds(address).catch(() => null))?.server.lan;
+    const link = shareLink(address, world, lan), here = /^https?:\/\/(localhost|127\.)/.test(link);
+    const copied = await copyText(link);
+    this.h.say(copied ? `Copied the link to ${this.net.welcome.world}. Send it to your friends${here ? ' (it only works on this computer)' : ''}.` : `The link to ${this.net.welcome.world}: ${link}`);
   }
 
   private box(o: Omit<Parameters<typeof showPasswordBox>[2], 'onClose'>): void {
@@ -221,7 +236,7 @@ export class NetGame {
 
   private askAdmin(): void {
     this.box({
-      title: 'Admin password', text: 'The server owner has it. It is not shown in the chat.', yes: 'Become Admin', no: 'Cancel',
+      title: 'Admin password', text: 'It makes you an admin of the whole server. Its owner has it. Nothing is shown in the chat.', yes: 'Become Admin', no: 'Cancel',
       fields: [{ label: 'Admin password', kind: 'off' }],
       submit: ([pw]) => this.request(() => this.net.send({ t: 'admin', pw })),
     });
@@ -242,7 +257,7 @@ export class NetGame {
 
   suggestData(): SuggestData {
     return {
-      scope: { single: false, admin: this.admin }, warps: this.warps,
+      scope: { single: false, admin: this.admin, boss: this.boss }, warps: this.warps,
       players: [...this.remotes.list().map((r) => r.name), this.net.name], items: () => this.h.allItems(),
     };
   }

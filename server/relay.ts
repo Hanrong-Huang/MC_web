@@ -20,7 +20,6 @@ export class View {
 
 export interface Viewer {
   id: number;
-  rev: number;
   pose: Pose | null;
   poseV: number;
   view: View;
@@ -79,7 +78,6 @@ export class Relay {
     this.posesChanged = false;
     let slow = false;
     for (const c of viewers) {
-      if (c.rev < 2) continue;
       const msg: Extract<ServerMsg, { t: 's' }> = { t: 's' };
       const v = c.view, me = c.pose;
       if (poses || v.poses.size < viewers.length - 1) {

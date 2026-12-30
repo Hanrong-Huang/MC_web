@@ -9,7 +9,7 @@
 //
 // MP_BACKEND=worker runs the same checks against the Cloudflare Worker
 // (`wrangler dev`, local runtime + local SQLite) with the client served on its
-// own port, as it is from GitHub Pages, joining by Server Address.
+// own port, as it is from GitHub Pages, joining through a ?server= link.
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import { spawn, execSync } from 'node:child_process';
@@ -44,7 +44,7 @@ function startServer() {
         env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, STATIC_DIR: 'dist', SEED: 'multiplayer-test', MODE: 'creative', ADMIN_PASSWORD: 'test-admin' },
         stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
       });
-    const ready = WORKER ? 'Ready on' : 'play:';
+    const ready = WORKER ? 'Ready on' : 'data:';
     server.stdout.on('data', (d) => { if (String(d).includes(ready)) resolve(); });
     server.stderr.on('data', (d) => { const t = String(d).trim(); if (t && !/WARNING|Proxy/.test(t)) console.log('[server]', t); });
     server.on('exit', (code) => { if (code) reject(new Error(`server exited ${code}`)); });
@@ -60,9 +60,9 @@ function stopServer() {
   });
 }
 const client = WORKER ? await preview({ preview: { port: CLIENT_PORT, strictPort: true }, logLevel: 'error' }) : null;
-const PAGE = WORKER ? `http://localhost:${CLIENT_PORT}/#dev` : `http://localhost:${PORT}/#dev`;
-// MP_ADDRESS='' checks a client built with VITE_MP_SERVER (blank = the baked-in server)
+// MP_ADDRESS='' checks a client built with VITE_MP_SERVER (blank = the official server)
 const ADDRESS = process.env.MP_ADDRESS ?? (WORKER ? `ws://127.0.0.1:${PORT}` : '');
+const PAGE = `http://localhost:${WORKER ? CLIENT_PORT : PORT}/${ADDRESS ? `?server=${encodeURIComponent(ADDRESS)}` : ''}#dev`;
 
 await startServer();
 const browser = await chromium.launch({
@@ -77,9 +77,9 @@ async function join(name) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: ${m.text()}`); });
   page.on('pageerror', (e) => errors.push(`${name} PAGEERROR: ${e.message}`));
   await page.goto(PAGE, { timeout: 180000 });
-  await page.waitForSelector('#mp-name', { timeout: 120000, state: 'attached' });
+  await page.waitForSelector('.nav-mp', { timeout: 120000, state: 'attached' });
   await page.locator('.nav-mp').click();
-  await page.fill('#mp-address', ADDRESS);
+  await page.locator('.mp-row .play-btn').first().click();
   await page.fill('#mp-name', name);
   await page.fill('#mp-password', `${name}-password`);
   await page.waitForTimeout(1200); // the name is looked up; a new one needs no second press then

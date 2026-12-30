@@ -12,9 +12,9 @@ export type ArgKind =
 
 export interface CommandArg { name: string; kind: ArgKind; opt?: boolean }
 
-export type Category = 'Travel' | 'Friends' | 'Your land' | 'Account' | 'Info' | 'World' | 'Players' | 'Moderation';
+export type Category = 'Travel' | 'Friends' | 'Your land' | 'Worlds' | 'Account' | 'Info' | 'World' | 'Players' | 'Moderation';
 /** Order of the sections in the help panel. */
-export const CATEGORIES: Category[] = ['Travel', 'Friends', 'Your land', 'Account', 'Info', 'World', 'Players', 'Moderation'];
+export const CATEGORIES: Category[] = ['Travel', 'Friends', 'Your land', 'Worlds', 'Account', 'Info', 'World', 'Players', 'Moderation'];
 
 export interface CommandSpec {
   name: string;
@@ -23,6 +23,8 @@ export interface CommandSpec {
   help: string;
   cat: Category;
   admin?: boolean;
+  /** only for admins of the whole server, not for the creator of one world */
+  boss?: true;
   /** works in single player too (`true` = the same way) */
   sp?: true | { args?: readonly CommandArg[]; help?: string };
   /** only in single player / only on a server */
@@ -47,7 +49,7 @@ const TABLE = [
   { name: 'tpa', args: [player], cat: 'Travel', help: 'Ask to teleport to a player. They have a minute to answer.' },
   { name: 'tpaccept', aliases: ['tpyes'], args: [optPlayer], cat: 'Travel', help: 'Say yes to a teleport request.' },
   { name: 'tpdeny', aliases: ['tpno'], args: [optPlayer], cat: 'Travel', help: 'Say no to a teleport request.' },
-  { name: 'warp', args: [{ name: 'name', kind: 'warp' }], cat: 'Travel', help: 'Go to a public place an admin set up.' },
+  { name: 'warp', args: [{ name: 'name', kind: 'warp' }], cat: 'Travel', help: 'Go to a public place set up for everyone.' },
   { name: 'warps', args: [], cat: 'Travel', help: 'List the public places.' },
   // friends
   { name: 'msg', aliases: ['tell', 'w'], args: [player, { name: 'message', kind: 'text' }], cat: 'Friends', help: 'Whisper to one player.' },
@@ -59,10 +61,13 @@ const TABLE = [
   { name: 'trust', args: [anyone], cat: 'Your land', help: 'Let a friend build on all your land.' },
   { name: 'untrust', args: [anyone], cat: 'Your land', help: 'Stop a player building on your land.' },
   { name: 'claims', args: [], cat: 'Your land', help: 'Your land, who you trust, and whose land this is.' },
+  // worlds
+  { name: 'worlds', aliases: ['leave'], args: [], cat: 'Worlds', help: 'Save, leave this world and go to the list of worlds.' },
+  { name: 'link', aliases: ['invite'], args: [], cat: 'Worlds', help: 'Copy a link that brings friends straight to this world.' },
   // account
-  { name: 'password', args: [], cat: 'Account', help: 'Change your password (a private box opens).' },
-  { name: 'login', args: [], cat: 'Account', help: 'Become an admin with the server owner\'s password (a private box opens).' },
-  { name: 'logout', args: [], cat: 'Account', admin: true, help: 'Stop being an admin.' },
+  { name: 'password', args: [], cat: 'Account', help: 'Change your password for this server (a private box opens).' },
+  { name: 'login', args: [], cat: 'Account', help: 'Become an admin of the whole server with its owner\'s password (a private box opens).' },
+  { name: 'logout', args: [], cat: 'Account', admin: true, boss: true, help: 'Stop being an admin of the server.' },
   // info
   { name: 'help', aliases: ['?', 'commands'], args: [{ name: 'command', kind: 'command', opt: true }], cat: 'Info', sp: true, help: 'Show the commands you can use, or how to use one.' },
   { name: 'ping', args: [], cat: 'Info', sp: { help: 'How fast the server answers (there is none in single player).' }, help: 'How fast the server answers you.' },
@@ -82,14 +87,16 @@ const TABLE = [
   { name: 'say', args: [{ name: 'message', kind: 'text' }], cat: 'Players', admin: true, help: 'Announce something to everyone.' },
   // moderation
   { name: 'kick', args: [player, reason], cat: 'Moderation', admin: true, help: 'Disconnect a player. They can come back after a minute.' },
-  { name: 'ban', args: [anyone, reason], cat: 'Moderation', admin: true, help: 'Keep a player out until /unban.' },
+  { name: 'ban', args: [anyone, reason], cat: 'Moderation', admin: true, help: 'Keep a player out of this world until /unban.' },
   { name: 'unban', aliases: ['pardon'], args: [anyone], cat: 'Moderation', admin: true, help: 'Let a banned player back in.' },
   { name: 'bans', args: [], cat: 'Moderation', admin: true, help: 'List who is banned.' },
   { name: 'mute', args: [player, { name: 'minutes', kind: 'number', opt: true }], cat: 'Moderation', admin: true, help: 'Stop a player chatting (10 minutes unless you say how long).' },
   { name: 'unmute', args: [anyone], cat: 'Moderation', admin: true, help: 'Let a player chat again.' },
-  { name: 'resetpw', args: [anyone], cat: 'Moderation', admin: true, help: 'Give a player who forgot their password a temporary one.' },
-  { name: 'op', args: [player], cat: 'Moderation', admin: true, help: 'Make a player an admin until they leave.' },
-  { name: 'deop', args: [player], cat: 'Moderation', admin: true, help: 'Take admin away from a player.' },
+  { name: 'resetpw', args: [anyone], cat: 'Moderation', admin: true, boss: true, help: 'Give a player who forgot their password a temporary one.' },
+  { name: 'op', args: [player], cat: 'Moderation', admin: true, help: 'Make a player a moderator of this world until they leave.' },
+  { name: 'deop', args: [player], cat: 'Moderation', admin: true, help: 'Take that away again.' },
+  { name: 'serverban', args: [anyone, reason], cat: 'Moderation', admin: true, boss: true, help: 'Keep an account out of every world on this server.' },
+  { name: 'serverunban', args: [anyone], cat: 'Moderation', admin: true, boss: true, help: 'Let an account back onto the server.' },
 ] as const satisfies readonly CommandSpec[];
 
 export type CommandName = typeof TABLE[number]['name'];
@@ -103,7 +110,8 @@ export function findCommand(raw: string): CommandSpec | undefined {
   return COMMANDS.find((c) => c.name === n || c.aliases?.includes(n));
 }
 
-export interface CommandScope { single: boolean; admin: boolean }
+/** `admin` = may moderate this world, `boss` = admin of the whole server. */
+export interface CommandScope { single: boolean; admin: boolean; boss?: boolean }
 
 /** The arguments and help text as they are here (single player or a server). */
 export function argsOf(c: CommandSpec, single: boolean): readonly CommandArg[] {
@@ -116,7 +124,7 @@ export function usageOf(c: CommandSpec, single = false): string {
   return [`/${c.name}`, ...argsOf(c, single).map((a) => a.name === 'set' ? 'set' : a.opt ? `[${a.name}]` : `<${a.name}>`)].join(' ');
 }
 export function visibleCommands(s: CommandScope): CommandSpec[] {
-  return COMMANDS.filter((c) => s.single ? !!c.sp : !c.admin || s.admin);
+  return COMMANDS.filter((c) => s.single ? !!c.sp : c.boss ? !!s.boss : !c.admin || s.admin);
 }
 
 /** Split a command line into words; "two words" in quotes stay together (an

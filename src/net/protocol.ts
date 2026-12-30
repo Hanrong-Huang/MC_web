@@ -18,14 +18,9 @@
 // damage to someone else's player travels as a `phurt`. Weather and the day
 // clock are the server's.
 
-/** Base wire version. It stays 5 so either end can meet an older one: an old
- *  server only accepts 5, and an old client only sends 5. */
-export const PROTOCOL = 5;
-/** What was added on top of the base version, announced as `rev` in hello and
- *  welcome (absent = 1). 2: passwords and sign-in tokens, resume, batched and
- *  packed traffic, claims, the shared command table, genV. A new client on an
- *  old server falls back to the plain version 5 messages. */
-export const NET_REV = 2;
+/** Wire version. Both ends must match: a page that is older than the server is
+ *  told to reload, and the title screen says so when a server is older. */
+export const PROTOCOL = 6;
 /** Terrain generator version of worlds a server creates from now on (keep in
  *  step with engine/genVersion.ts; tests/logic/net-core-test.ts checks). */
 export const NEW_WORLD_GENV = 2;
@@ -100,12 +95,82 @@ export type NetAction =
 /** A protected column of land (whole height). `t` = the names its owner trusts. */
 export interface Claim { id: number; o: string; d: Dim; x1: number; z1: number; x2: number; z2: number; t: string[] }
 
-/** What a name needs before it can join: `new` = nobody has it yet, `claim` =
- *  an older character without a password (whoever joins sets one), `password`. */
-export type NameState = 'new' | 'claim' | 'password' | 'bad';
+/** What a name needs before it can sign in: `new` = nobody has it yet, `password`. */
+export type NameState = 'new' | 'password' | 'bad';
 
-/** Why the server ended a connection for good (the client must not reconnect). */
-export type EndCode = 'version' | 'full' | 'kicked' | 'banned' | 'replaced' | 'auth' | 'flood' | 'name';
+/** Why the server ended a connection for good (the client must not reconnect,
+ *  except for `full`). `gone` = the world was deleted, `away` = nothing done
+ *  for too long, `broken` = this world can't be opened. */
+export type EndCode = 'version' | 'full' | 'kicked' | 'banned' | 'replaced' | 'auth' | 'flood' | 'gone' | 'away' | 'broken';
+
+// --- the server's worlds (HTTP: server/directory.ts, src/net/servers.ts) -----------------
+// Accounts belong to a server and work in all its worlds; what a player carries,
+// their home and their spot belong to a world. Joining: POST /join with the
+// sign-in token gives a one-time ticket, and the socket (/ws?w=<world>&t=<ticket>)
+// opens with it, so a world never has to take a client's word for who it is.
+
+/** A world as anyone may see it in the list. */
+export interface WorldCard {
+  id: string;
+  name: string;
+  mode: NetMode;
+  /** who made it ('' = it came with the server) */
+  by: string;
+  players: number;
+  max: number;
+  /** some of who is in there right now */
+  who: string[];
+  /** when somebody last played there (ms; 0 = never) */
+  played: number;
+  /** needs its password */
+  locked?: true;
+}
+export interface ServerInfo {
+  protocol: number;
+  /** who may make worlds here */
+  create: 'everyone' | 'admins';
+  /** worlds one player can have, and the server */
+  each: number;
+  most: number;
+  /** the most players one world can be set to */
+  maxPlayers: number;
+  /** days a deleted world can be restored */
+  keepDays: number;
+  /** where the rest of the Wi-Fi reaches it (only told to its own computer) */
+  lan?: string;
+}
+/** GET /worlds */
+export interface WorldList { server: ServerInfo; worlds: WorldCard[] }
+/** A deleted world you can bring back; `until` = when it is gone for good. */
+export interface BinnedWorld { id: string; name: string; by: string; until: number }
+/** What went wrong with a request. */
+export type ApiCode =
+  /** the sign-in is missing or has run out / wrong or missing password / a new name (say `create` to make it) */
+  | 'auth' | 'password' | 'new' | 'name'
+  /** the world's own password is missing or wrong */
+  | 'locked' | 'gone' | 'full' | 'limit' | 'banned' | 'no' | 'slow' | 'busy';
+export interface ApiError { error: ApiCode; msg: string }
+/** POST /signin and /me */
+export interface Me { name: string; token?: string; admin?: true; /** signed in with a temporary password */ temp?: true; bin: BinnedWorld[] }
+/** POST /join */
+export interface JoinTicket { ticket: string }
+/** POST /create, /edit, /delete, /restore: the list as it is now */
+export interface WorldsChanged extends WorldList { id: string; bin: BinnedWorld[] }
+
+export const WORLD_NAME_MAX = 24;
+/** A world's name as it is stored: no controls or marks that hide or turn text. */
+export function cleanWorldName(raw: string): string {
+  const s = String(raw).normalize('NFC').replace(/[\s\u00a0\u3000]+/g, ' ').replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\u115f\u1160\u3164\uffa0]/gu, '').replace(/(\p{M}{2})\p{M}+/gu, '$1').trim();
+  return [...s].slice(0, WORLD_NAME_MAX).join('').trim();
+}
+export function worldNameProblem(raw: string): string | null {
+  const s = cleanWorldName(raw);
+  if (!s) return 'Give the world a name.';
+  if (!/[\p{L}\p{N}]/u.test(s)) return 'A world name needs at least one letter or number.';
+  return null;
+}
+/** Do two names read the same? (upper and lower case count as one) */
+export const sameWorldName = (a: string, b: string): boolean => cleanWorldName(a).toLowerCase() === cleanWorldName(b).toLowerCase();
 
 /** The per-player part of a save, kept by the server under the player's name. */
 export interface PlayerSave {
@@ -185,20 +250,15 @@ export type NetFx =
   | { k: 'bolt'; x: number; y: number; z: number };
 
 // --- client → server ------------------------------------------------------------
-// Revision 2 sends several messages in one frame as a JSON array. Messages that
-// must not get lost carry a sequence number `q`; the client keeps them until the
-// server says they are stored (`ack`) and sends the rest again after a reconnect.
+// Several messages can share one frame as a JSON array. Messages that must not
+// get lost carry a sequence number `q`; the client keeps them until the server
+// says they are stored (`ack`) and sends the rest again after a reconnect.
 export type ClientMsg =
   | {
-    t: 'hello'; v: number; name: string; rev?: number;
-    /** sign-in token from an earlier `welcome` */
-    tok?: string;
+    t: 'hello'; v: number;
     /** the session to carry on with after a dropped connection, and the last cell change seen */
     sid?: string; since?: number;
   }
-  /** answer to the server's `auth` */
-  | { t: 'auth'; pw: string }
-  | { t: 'pose'; p: Pose }
   /** a packed pose (packPose) */
   | { t: 'p'; p: number[] }
   /** packed moves of the sender's entities (packMoves) */
@@ -233,25 +293,22 @@ export type ClientMsg =
 // --- server → client ------------------------------------------------------------
 export type ServerMsg =
   | {
-    t: 'welcome'; id: number; name: string; world: string; seed: number; mode: NetMode;
+    t: 'welcome'; id: number; name: string; world: string; /** the world's id */ wid: string; seed: number; mode: NetMode;
     dayTime: number; cells: CellState[]; players: PlayerInfo[]; you: PlayerSave | null;
     weather?: NetWeather;
-    /** the server's NET_REV (absent = an older server) */
-    rev?: number;
-    /** terrain generator version (absent = 1) */
-    genV?: number;
-    /** sign-in token to keep, and the secret that resumes this very session */
-    tok?: string; sid?: string;
+    /** terrain generator version */
+    genV: number;
+    /** the secret that resumes this very session */
+    sid: string;
     /** this session carried on: `q` = the last numbered message that arrived */
     resumed?: boolean; q?: number;
     /** nobody played this character since the session named in `hello`: keep playing with what you have */
     same?: boolean;
-    admin?: boolean; warps?: string[]; claims?: Claim[];
+    /** moderator here / admin of the whole server */
+    admin?: boolean; boss?: boolean; warps?: string[]; claims?: Claim[];
     /** a temporary password from an admin: ask for a new one */
     newpw?: boolean;
   }
-  /** who are you? (`err` = what was wrong with the last answer) */
-  | { t: 'auth'; need: NameState; name: string; err?: string }
   /** the edit log after `welcome` is complete */
   | { t: 'synced' }
   /** everything up to `q` is stored */
@@ -261,7 +318,7 @@ export type ServerMsg =
   /** poses [id, ...packPose], packed moves, full entity states, entities out of range */
   | { t: 's'; p?: number[][]; m?: (string | number)[]; e?: EntState[]; o?: string[] }
   /** your rights and the lists the command suggestions use */
-  | { t: 'info'; admin?: boolean; warps?: string[]; claims?: Claim[] }
+  | { t: 'info'; admin?: boolean; boss?: boolean; world?: string; warps?: string[]; claims?: Claim[] }
   /** these cells of yours were refused and the server has no state for them: put the land back */
   | { t: 'revert'; d: Dim; ks: string[] }
   /** a refused container commit: your stored things, so nothing is doubled */
@@ -274,7 +331,6 @@ export type ServerMsg =
   | { t: 'ask'; id: string; text: string; yes: string; no: string; secs: number }
   | { t: 'join'; id: number; name: string }
   | { t: 'leave'; id: number; name: string }
-  | { t: 'pose'; id: number; p: Pose }
   /** a peer's edits (`from` = their id), or 0: the edit log, sent in batches after `welcome` */
   | { t: 'cells'; from: number; cells: CellState[]; s?: number }
   /** Result of a container edit-lease request. `cell` is the authoritative
@@ -287,7 +343,6 @@ export type ServerMsg =
   | { t: 'time'; dayTime: number; skip?: boolean }
   | { t: 'sleepers'; n: number; total: number }
   | { t: 'weather'; kind: NetWeather }
-  | { t: 'ents'; from: number; list: EntState[] }
   | { t: 'egone'; ids: string[]; why: GoneWhy }
   /** an entity changed hands (or a take was refused: `owner` is who keeps it) */
   | { t: 'owner'; id: string; owner: number; s: EntState }
@@ -299,15 +354,10 @@ export type ServerMsg =
   | { t: 'error'; msg: string; code?: EndCode };
 
 /** Chat / name hygiene shared by both ends. */
-export function cleanName(raw: string): string {
-  const s = String(raw).replace(/[^\p{L}\p{N}_\- ]/gu, '').trim().slice(0, 16);
-  return s || 'Player';
-}
 /** Names nobody can take (they would read like the game itself talking). */
 const RESERVED = new Set(['server', 'system', 'admin', 'administrator', 'moderator', 'console', 'owner', 'you', 'everyone',
   'all', 'nobody', 'null', 'undefined', 'voxelcraft', 'harocraft']);
-/** Why a brand-new name can't be used, or null when it is fine. Characters
- *  that exist already keep whatever name they have. */
+/** Why a name can't be used, or null when it is fine. */
 export function nameProblem(raw: string): string | null {
   const s = String(raw).normalize('NFC').trim();
   if (!s) return 'Type a name first.';

@@ -1,8 +1,8 @@
 // What the chat commands do on a server (run by WorldCore for any chat line
 // starting with "/"). Their names, usage, help and who may use them are in
 // src/net/commands.ts, the one table the game's help panel and suggestions
-// read too. Admins are players who gave the server's ADMIN_PASSWORD or were
-// /op'd by one.
+// read too. Who moderates a world: its creator, whoever they /op, and the
+// server's admins (who gave its ADMIN_PASSWORD), in every world.
 //
 // Anything that has to happen inside a player's game (moving them, changing
 // their mode, handing them items) goes to that client as a `cmd` action.
@@ -14,7 +14,6 @@ import {
   type CommandName,
 } from '../src/net/commands';
 import { CLAIM_RADIUS, CLAIM_RADIUS_MAX, CLAIMS_PER_PLAYER, SPAWN_CLEAR, claimAt, overlaps, sameName } from '../src/net/claims';
-import { setPassword, tempPassword } from './accounts';
 
 type Run = (core: WorldCore, c: Conn, args: string[], usage: () => void) => void;
 
@@ -72,6 +71,21 @@ function takeRequest(core: WorldCore, c: Conn, name: string | undefined): Conn |
   core.requests.set(c.id, list.filter((x) => x !== r));
   if (!r) { core.say(c, name ? `${name} has not asked to teleport to you.` : 'Nobody is asking to teleport to you.'); return null; }
   return core.conns.get(r.from) ?? null;
+}
+
+/** The world's creator and the server's admins answer to nobody but an admin. */
+function untouchable(core: WorldCore, c: Conn, t: Conn | null): boolean {
+  if (!t || c.who.boss || !(t.who.boss || t.who.owner)) return false;
+  core.say(c, t.who.boss ? `${t.name} is an admin of this server.` : `This is ${t.name}'s world.`);
+  return true;
+}
+
+function bar(core: WorldCore, c: Conn, name: string | undefined, reason: string, on: boolean, usage: () => void): void {
+  if (!name) { usage(); return; }
+  if (sameName(name, c.name)) { core.say(c, 'You cannot ban yourself.'); return; }
+  const t = core.online().find((o) => sameName(o.name, name));
+  void core.opts.host.bar(name, c.name, reason, on, t && t.ip !== '?' && t.ip !== c.ip ? t.ip : undefined)
+    .then((said) => core.say(c, said), () => core.say(c, 'That did not work. Try again in a moment.'));
 }
 
 const size = (l: Claim): string => `${l.x2 - l.x1 + 1} by ${l.z2 - l.z1 + 1} blocks around ${Math.round((l.x1 + l.x2) / 2)}, ${Math.round((l.z1 + l.z2) / 2)}${l.d === 'nether' ? ' (Nether)' : ''}`;
@@ -134,7 +148,7 @@ const RUN: Record<CommandName, Run> = {
   },
   warps(core, c) {
     const all = [...core.data.warps.keys()];
-    core.say(c, all.length ? `Warps: ${all.join(', ')}. Go to one with /warp <name>.` : 'There are no warps yet. Admins make them with /setwarp <name>.');
+    core.say(c, all.length ? `Warps: ${all.join(', ')}. Go to one with /warp <name>.` : 'There are no warps yet. Whoever runs the world makes them with /setwarp <name>.');
   },
 
   // --- friends ---
@@ -164,7 +178,7 @@ const RUN: Record<CommandName, Run> = {
       core.say(c, `${t.name}: online${t.admin ? ', admin' : ''}, ${t.mode}, in the ${t.pose?.dim === 'nether' ? 'Nether' : 'Overworld'}${c.admin && t.pose ? ` at ${round(core.placeOf(t)!)}` : ''}${more}.`);
       return;
     }
-    const a = core.data.accounts.get(real);
+    const a = core.data.people.get(real);
     if (!a && !core.knownName(name)) { core.say(c, `Nobody called "${name}" has played here.`); return; }
     core.say(c, `${real}: offline${a ? `, last here ${ago(core.now() - a.seen)}` : ''}${more}${core.data.bans.has(real.toLowerCase()) ? ', banned' : ''}.`);
   },
@@ -234,23 +248,30 @@ const RUN: Record<CommandName, Run> = {
   },
 
   // --- account ---
+  worlds(core, c) { core.say(c, 'Type /worlds alone in the game to go to the list of worlds.'); },
+  link(core, c) { core.say(c, 'Type /link alone in the game to copy a link to this world.'); },
   password(core, c) { core.say(c, 'Type /password alone in the game: a private box opens. Never type a password into the chat.'); },
   login(core, c, [pw]) {
     if (pw === undefined) { core.say(c, 'Type /login alone in the game: a private box opens.'); return; }
     void core.becomeAdmin(c, pw);
   },
-  logout(core, c) { core.setAdmin(c, false); core.say(c, 'You are no longer an admin.'); },
+  logout(core, c) {
+    c.who = { ...c.who, boss: false };
+    core.setAdmin(c, !!c.who.owner);
+    core.say(c, `You are no longer an admin of this server.${c.who.owner ? ' This world is still yours to run.' : ''}`);
+    void core.opts.host.adminOff(c.name).catch((err) => core.log(`[server] ${String(err)}`));
+  },
 
   // --- info ---
   help(core, c, [which]) {
-    const scope = { single: false, admin: c.admin };
+    const scope = { single: false, admin: c.admin, boss: !!c.who.boss };
     if (which) {
       const k = findCommand(which);
       if (!k || !visibleCommands(scope).includes(k)) { core.say(c, `Unknown command /${which}. Type /help for the list.`); return; }
       core.say(c, `${usageOf(k)} — ${helpOf(k, false)}${k.aliases ? ` (also /${k.aliases.join(', /')})` : ''}`);
       return;
     }
-    core.say(c, `Commands${c.admin ? ' (you are an admin)' : ''}:`);
+    core.say(c, `Commands${c.admin ? ' (you can moderate here)' : ''}:`);
     for (const k of visibleCommands(scope)) core.say(c, `${usageOf(k)} — ${helpOf(k, false)}${k.admin ? ' [admin]' : ''}`);
   },
   ping(core, c) { core.say(c, 'Pong!'); },
@@ -377,6 +398,7 @@ const RUN: Record<CommandName, Run> = {
     const t = online(core, c, name, usage);
     if (!t) return;
     if (t === c) { core.say(c, 'You cannot kick yourself.'); return; }
+    if (untouchable(core, c, t)) return;
     core.kick(t.name, `You were kicked by ${c.name}${why.length ? `: ${why.join(' ')}` : '.'}`, 'kicked');
     core.system(`${t.name} was kicked by ${c.name}`);
   },
@@ -384,6 +406,7 @@ const RUN: Record<CommandName, Run> = {
     if (!name) { usage(); return; }
     const t = core.findPlayer(name), real = t?.name ?? core.knownName(name) ?? name;
     if (t === c || sameName(real, c.name)) { core.say(c, 'You cannot ban yourself.'); return; }
+    if (untouchable(core, c, t)) return;
     const reason = why.join(' ').slice(0, 120);
     core.data.bans.set(real.toLowerCase(), {
       name: real, by: c.name, at: core.now(), ...(reason ? { reason } : {}),
@@ -391,7 +414,7 @@ const RUN: Record<CommandName, Run> = {
       ...(t && t.ip !== '?' && t.ip !== c.ip ? { ip: t.ip } : {}),
     });
     core.dirtyMeta = true;
-    core.kick(real, `You were banned by ${c.name}${reason ? `: ${reason}` : '.'}`, 'banned');
+    core.kick(real, `You were banned from this world by ${c.name}${reason ? `: ${reason}` : '.'}`, 'banned');
     if (t) core.system(`${real} was banned by ${c.name}`); else core.say(c, `${real} is banned.`);
     core.log(`[admin] ${c.name} banned ${real}`);
   },
@@ -414,6 +437,7 @@ const RUN: Record<CommandName, Run> = {
     const t = online(core, c, name, usage);
     if (!t) return;
     if (t === c) { core.say(c, 'You cannot mute yourself.'); return; }
+    if (untouchable(core, c, t)) return;
     const n = Math.min(60 * 24 * 30, m);
     core.data.mutes.set(t.name.toLowerCase(), { by: c.name, until: core.now() + n * 60_000 });
     core.dirtyMeta = true;
@@ -431,39 +455,37 @@ const RUN: Record<CommandName, Run> = {
   },
   resetpw(core, c, [name], usage) {
     if (!name) { usage(); return; }
-    const real = core.knownName(name), a = real ? core.data.accounts.get(real) : undefined;
-    if (!real) { core.say(c, `Nobody called "${name}" has played here.`); return; }
-    if (!a?.pw) { core.say(c, `${real} has no password yet: whoever joins with that name next sets one.`); return; }
-    const pw = tempPassword();
-    void setPassword(a, pw, true).then(() => {
-      core.dirtyAccounts.add(a.name);
-      core.say(c, `Temporary password for ${real}: ${pw}`);
+    void core.opts.host.resetPassword(name).then((pw) => {
+      if (!pw) { core.say(c, `Nobody called "${name}" has an account here.`); return; }
+      core.say(c, `Temporary password for ${name}: ${pw}`);
       core.say(c, 'Only you can see this. Tell them privately: the game asks them for a new one when they join.');
-      core.log(`[admin] ${c.name} reset the password of ${real}`);
-    });
+      core.log(`[admin] ${c.name} reset the password of ${name}`);
+    }, () => core.say(c, 'That did not work. Try again in a moment.'));
   },
+  serverban(core, c, [name, ...why], usage) { bar(core, c, name, why.join(' ').slice(0, 120), true, usage); },
+  serverunban(core, c, [name], usage) { bar(core, c, name, '', false, usage); },
   op(core, c, [name], usage) {
     const t = online(core, c, name, usage);
     if (!t) return;
     core.setAdmin(t, true);
-    core.say(t, `${c.name} made you an admin. /help shows the admin commands.`);
-    core.say(c, `${t.name} is now an admin.`);
+    core.say(t, `${c.name} made you a moderator of this world. /help shows the new commands.`);
+    core.say(c, `${t.name} can now moderate this world, until they leave.`);
   },
   deop(core, c, [name], usage) {
     const t = online(core, c, name, usage);
-    if (!t) return;
+    if (!t || untouchable(core, c, t)) return;
     core.setAdmin(t, false);
-    core.say(t, 'You are no longer an admin.');
-    core.say(c, `${t.name} is no longer an admin.`);
+    core.say(t, 'You no longer moderate this world.');
+    if (t !== c) core.say(c, `${t.name} no longer moderates this world.`);
   },
 };
 
 export function runCommand(core: WorldCore, c: Conn, text: string): void {
   const [head = '', ...args] = splitWords(text.slice(1).trim());
   const k = findCommand(head);
-  if (!k || (k.admin && !c.admin)) {
+  if (!k || (k.boss ? !c.who.boss : k.admin && !c.admin)) {
     core.say(c, !k ? `Unknown command /${head.slice(0, 40)}. Type /help for the list.`
-      : k.name === 'tp' ? 'Only admins can teleport straight away. Ask with /tpa <player>.'
+      : k.name === 'tp' ? 'Only moderators can teleport straight away. Ask with /tpa <player>.'
         : `/${k.name} is an admin command. Type /help for yours.`);
     return;
   }

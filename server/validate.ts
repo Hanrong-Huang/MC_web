@@ -4,7 +4,7 @@
 // happened; it keeps broken or absurd data away from everyone else's game.
 
 import { B, I, CAPTURABLE, ENCHANTS, def, hasDef } from '../src/engine/Blocks';
-import { isDim, type CellState, type EntState, type NetFx, type NetMode, type PlayerHit, type PlayerSave, type Pose } from '../src/net/protocol';
+import { isDim, type CellState, type EntState, type NetFx, type NetMode, type PlayerHit, type PlayerSave } from '../src/net/protocol';
 
 /** world height (Chunk.CY) */
 const CY = 160;
@@ -172,19 +172,6 @@ export function validContainerRef(d: unknown, k: unknown): boolean {
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
-
-/** A pose with only the fields we know, inside the world; null if it isn't one. */
-export function cleanPose(p: unknown): Pose | null {
-  if (!objectRecord(p) || !finite(p.x) || !finite(p.y) || !finite(p.z) || !isDim(p.dim)) return null;
-  if (Math.abs(p.x) > EDGE || Math.abs(p.z) > EDGE || p.y < -400 || p.y > 4000) return null;
-  return {
-    x: p.x, y: p.y, z: p.z, yaw: finite(p.yaw) ? p.yaw : 0, pitch: finite(p.pitch) ? Math.max(-2, Math.min(2, p.pitch)) : 0,
-    dim: p.dim, view: finite(p.view) ? Math.max(2, Math.min(32, Math.floor(p.view))) : 8,
-    sneak: !!p.sneak, held: Number.isInteger(p.held) && hasDef(p.held as number) ? p.held as number : 0,
-    swing: Number.isInteger(p.swing) ? p.swing as number : 0, dead: !!p.dead, riding: !!p.riding, sleeping: !!p.sleeping,
-    mode: p.mode === 'creative' ? 'creative' : 'survival',
-  };
-}
 
 const MAX_SAVE = 96 * 1024;
 

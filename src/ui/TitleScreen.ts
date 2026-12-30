@@ -9,10 +9,9 @@ import type { GameMode } from '../engine/Player';
 import type { SaveSummary } from '../engine/Persistence';
 import { B, I } from '../engine/Blocks';
 import type { MenuHandlers, WorldMeta } from './HUD';
-import { el, key, toggle } from './dom';
-import { askName, savedToken } from '../net/NetClient';
-import type { NameState } from '../net/protocol';
-import { passwordInput } from './PasswordBox';
+import { el, key, timeAgo } from './dom';
+import { linked } from '../net/servers';
+import { MultiplayerCard } from './Multiplayer';
 import { icon } from './icons';
 import { drawLogo } from './Logo';
 import { GAME } from '../brand';
@@ -39,17 +38,6 @@ const SPLASHES = [
   'Built from scratch!', 'Craft away!', 'Never dig straight down!', 'Blocky and proud!', 'Mind the skeletons!',
   'Chunk by chunk!', 'Moo!', 'Villagers trade!', 'Hold to run!', 'Look behind you!',
 ];
-
-/** "3 minutes ago"-style relative time for world cards. */
-function timeAgo(ms: number): string {
-  const s = Math.max(0, (Date.now() - ms) / 1000);
-  const fmt = (n: number, u: string): string => `${n} ${u}${n === 1 ? '' : 's'} ago`;
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return fmt(Math.floor(s / 3600), 'hour');
-  if (s < 86400 * 30) return fmt(Math.floor(s / 86400), 'day');
-  return new Date(ms).toLocaleDateString();
-}
 
 function playTime(sec: number): string {
   if (sec < 60) return 'under a minute played';
@@ -87,24 +75,23 @@ function seedPicture(atlas: Atlas, seed: number, creative: boolean): HTMLCanvasE
   return c;
 }
 
-const OFFLINE = 'You are offline. Multiplayer needs a connection; your own worlds play without one.';
-
 export class TitleScreen {
   private backdrop: TitleBackdrop;
   private tabs = new Map<TitleTab, { nav: HTMLElement; card: HTMLElement }>();
   private lastTab: TitleTab | null = null;
-  private onMp: () => void = () => {};
+  private mp: MultiplayerCard | null = null;
 
   constructor(private root: HTMLElement, private host: TitleHost) {
     this.backdrop = new TitleBackdrop(host.atlas);
   }
 
-  hide(): void { this.root.classList.add('hidden'); this.backdrop.unmount(); }
+  hide(): void { this.mp?.show(false); this.root.classList.add('hidden'); this.backdrop.unmount(); }
 
   show(saves: SaveSummary[], h: MenuHandlers): void {
     const { atlas, audio } = this.host;
     const root = this.root;
     root.classList.remove('hidden');
+    this.mp?.show(false);
     root.innerHTML = '';
     this.tabs.clear();
     // plain dirt behind the live backdrop, in case it can't draw
@@ -159,7 +146,9 @@ export class TitleScreen {
     };
     this.worlds(add('worlds', 'Worlds', 'worlds', 'nav-worlds', 'worlds-card'), sorted, metas, h);
     this.create(add('create', 'New World', 'plus', 'nav-create', 'create-card'), saves, h);
-    this.multiplayer(add('mp', 'Multiplayer', 'players', 'nav-mp', 'mp-card'), h);
+    this.mp = new MultiplayerCard(add('mp', 'Multiplayer', 'players', 'nav-mp', 'mp-card'), {
+      atlas, audio, join: h.onJoin, confirm: this.host.confirm, notice: h.notice ?? '',
+    });
     key(nav, 'Settings', () => this.host.openOptions(), audio, 'nav-btn nav-settings', 'gear');
 
     if (needsHomeScreen()) {
@@ -171,9 +160,9 @@ export class TitleScreen {
       ? '<b>Left thumb</b> moves, <b>drag</b> looks around. <b>Tap</b> places, uses or hits. <b>Hold</b> breaks blocks.'
       : '<b>WASD</b> moves, <b>Space</b> jumps, <b>E</b> opens the inventory. <b>Left click</b> breaks, <b>right click</b> places. <b>H</b> lists every key.';
 
-    const link = new URLSearchParams(location.search).get('server');
+    const link = linked();
     this.go(h.notice ? 'mp' : this.lastTab && (this.lastTab !== 'worlds' || sorted.length) && this.lastTab !== 'create' ? this.lastTab
-      : link ? 'mp' : sorted.length ? 'worlds' : 'create', false);
+      : link.server || link.world ? 'mp' : sorted.length ? 'worlds' : 'create', false);
 
     // retire the index.html boot splash once the real title screen exists
     const boot = document.getElementById('boot');
@@ -182,7 +171,7 @@ export class TitleScreen {
 
   private go(id: TitleTab, scroll = true): void {
     this.lastTab = id;
-    if (id === 'mp') this.onMp();
+    this.mp?.show(id === 'mp');
     for (const [k, t] of this.tabs) {
       t.nav.classList.toggle('on', k === id);
       t.nav.setAttribute('aria-selected', String(k === id));
@@ -326,144 +315,4 @@ export class TitleScreen {
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); createBtn.click(); } });
     }
   }
-
-  // --- multiplayer -----------------------------------------------------------------------
-
-  private multiplayer(card: HTMLElement, h: MenuHandlers): void {
-    const { audio } = this.host;
-    el('h2', 'panel-title', el('div', 'card-head', card), 'Multiplayer');
-    const form = el('div', 'card-form', card);
-    let prefs: { address?: string; name?: string; remember?: boolean } = {};
-    try { prefs = JSON.parse(localStorage.getItem('voxelcraft-mp') ?? '{}'); } catch { /* none yet */ }
-    const field = (label: string, cls = ''): { box: HTMLElement; label: HTMLLabelElement } => {
-      const box = el('div', `field${cls}`, form);
-      return { box, label: el('label', 'field-label', box, label) };
-    };
-    const f1 = field('Your Name');
-    const playerInput = el('input', 'menu-input', f1.box);
-    playerInput.type = 'text'; playerInput.maxLength = 16; playerInput.id = 'mp-name'; f1.label.htmlFor = playerInput.id;
-    playerInput.placeholder = 'Pick a name'; playerInput.autocomplete = 'username'; playerInput.spellcheck = false;
-    playerInput.value = prefs.name ?? '';
-    const f3 = field('Password');
-    const passInput = passwordInput(f3.box, 'mp-password', audio);
-    f3.label.htmlFor = passInput.id;
-    passInput.autocomplete = 'current-password';
-    const f2 = field('Server Address');
-    const addrInput = el('input', 'menu-input', f2.box);
-    addrInput.type = 'text'; addrInput.id = 'mp-address'; f2.label.htmlFor = addrInput.id;
-    addrInput.inputMode = 'url'; addrInput.autocapitalize = 'off'; addrInput.spellcheck = false;
-    // a shared link (?server=wss://…) wins, then what this player used last,
-    // then the server the site was built with (VITE_MP_SERVER on GitHub Pages)
-    const linkServer = new URLSearchParams(location.search).get('server') ?? '';
-    const builtIn = import.meta.env.VITE_MP_SERVER ?? '';
-    addrInput.placeholder = builtIn ? 'Blank: the shared online world' : 'Blank: this page’s server';
-    if (builtIn) addrInput.title = `Blank joins ${builtIn}`;
-    addrInput.value = linkServer || prefs.address || '';
-    let remember = prefs.remember !== false;
-    const keep = el('div', 'mp-remember', form);
-    toggle(keep, 'Stay signed in on this device', () => remember, (v) => { remember = v; }, audio);
-    el('span', '', keep, 'Stay signed in on this device');
-    const status = el('div', 'mp-status', form);
-    status.setAttribute('role', 'status');
-    const say = (msg: string, kind: '' | 'err' | 'good' = ''): void => {
-      status.textContent = msg;
-      status.classList.toggle('err', kind === 'err');
-      status.classList.toggle('good', kind === 'good');
-    };
-    const server = (): string => addrInput.value.trim() || builtIn;
-    const who = (): string => playerInput.value.trim();
-
-    /** what the name needs, as far as the player has been told (null = we don't know) */
-    let told: { for: string; need: NameState } | null = null;
-    const key1 = (): string => `${server()}|${who().toLowerCase()}`;
-    const show = (need: NameState, name: string, msg = ''): void => {
-      told = { for: key1(), need };
-      passInput.autocomplete = need === 'password' ? 'current-password' : 'new-password';
-      joinBtn.textContent = need === 'new' ? 'Create Character and Join' : 'Join Server';
-      if (need === 'bad') say(msg, 'err');
-      else if (need === 'new') say('New name: this creates your character. Pick a password to keep it yours.', 'good');
-      else if (need === 'claim') say(`${name} has no password yet. The one you type now will protect this character from now on.`, 'good');
-      else say(`Welcome back, ${name}. Enter your password.`);
-    };
-    const hint = (): void => {
-      told = null;
-      joinBtn.textContent = 'Join Server';
-      passInput.placeholder = '';
-      if (who() && savedToken(server(), who())) {
-        passInput.placeholder = 'Not needed here';
-        say(`${who()} is signed in on this device. Just join.`, 'good');
-        return;
-      }
-      say(builtIn ? 'The shared online world. Your things are kept under your name and password.'
-        : 'Play together: run "npm run server", then everyone joins its address.');
-    };
-    // look the name up while it is typed, so one form is enough
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let asking: AbortController | null = null;
-    const lookUp = (wait: number): void => {
-      if (timer) clearTimeout(timer);
-      asking?.abort();
-      hint();
-      if (!who() || savedToken(server(), who())) return;
-      timer = setTimeout(() => {
-        const at = key1(), ac = asking = new AbortController();
-        setTimeout(() => ac.abort(), 5000);
-        void askName(server(), who(), ac.signal).then((r) => { if (r && at === key1() && !joinBtn.disabled) show(r.need, r.name, r.msg); });
-      }, wait);
-    };
-    playerInput.addEventListener('input', () => lookUp(600));
-    addrInput.addEventListener('change', () => lookUp(0));
-
-    const joinBtn = key(form, 'Join Server', () => {
-      const address = server(), name = who(), password = passInput.value;
-      if (!name) { say('Type a name first.', 'err'); playerInput.focus(); return; }
-      if (told?.for === key1() && told.need !== 'bad' && !password) {
-        say(told.need === 'password' ? `Enter the password for ${name}.` : 'Pick a password first (4 characters or more).', 'err');
-        passInput.focus();
-        return;
-      }
-      if (timer) clearTimeout(timer);
-      try { localStorage.setItem('voxelcraft-mp', JSON.stringify({ address: addrInput.value.trim(), name, remember })); } catch { /* storage blocked */ }
-      joinBtn.disabled = true;
-      const mayCreate = told?.for === key1() && (told.need === 'new' || told.need === 'claim');
-      h.onJoin(address, name, { ...(password ? { password } : {}), remember, mayCreate }, (msg, error, need) => {
-        if (need && need !== 'bad') {
-          // (a wrong password says so; a name nobody has yet asks once more)
-          const first = told?.for !== key1() || told.need !== need;
-          show(need, name);
-          if (need === 'password' || !first) say(msg, 'err');
-          passInput.focus();
-          if (need === 'password') passInput.select();
-        } else say(error && !navigator.onLine ? OFFLINE : msg, error ? 'err' : '');
-        if (error) joinBtn.disabled = false;
-      });
-    }, audio, 'go join-btn');
-    for (const inp of [addrInput, playerInput, passInput]) {
-      inp.addEventListener('keydown', (e) => {
-        if (e.key !== 'Enter') return;
-        e.preventDefault();
-        if (inp === playerInput && !passInput.value && !savedToken(server(), who())) passInput.focus(); else joinBtn.click();
-      });
-    }
-    hint();
-    this.watchNetwork(status, hint);
-    if (h.notice) say(h.notice, 'err');
-    // (only once this card is in front: it asks the server)
-    let looked = !!h.notice;
-    this.onMp = () => { if (!looked) { looked = true; lookUp(200); } };
-  }
-
-  /** Say so on the card while the device has no network. */
-  private watchNetwork(status: HTMLElement, intro: () => void): void {
-    this.unwatch?.();
-    const sync = (): void => {
-      const off = !navigator.onLine;
-      if (off) { status.textContent = OFFLINE; status.classList.remove('good'); status.classList.add('err'); } else if (status.textContent === OFFLINE) intro();
-    };
-    window.addEventListener('online', sync);
-    window.addEventListener('offline', sync);
-    this.unwatch = () => { window.removeEventListener('online', sync); window.removeEventListener('offline', sync); };
-    sync();
-  }
-  private unwatch: (() => void) | null = null;
 }

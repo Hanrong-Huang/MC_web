@@ -70,7 +70,7 @@ import { Chat } from './ui/Chat';
 
 const DAY_LENGTH = 1200; // 20 real minutes
 
-const AUTOSAVE_SECONDS = 60;
+const AUTOSAVE_SECONDS = 25;
 const INTRO_TIME = 1.9; // camera sweep from above into the player's eyes after loading
 
 type GameUIState = 'loading' | 'playing' | 'paused' | 'container' | 'dead' | 'sleeping' | 'chat';
@@ -160,6 +160,8 @@ export class Game {
   /** block positions whose supports must be re-checked (sand falls, torches pop) */
   private supportQueue = new Set<string>();
   private autosaveT = 0;
+  /** how the last autosave went, null before the first */
+  private autosaveOk: boolean | null = null;
   /** the save in flight (autosave / Save / Save & Quit), if any */
   private saving: Promise<boolean> | null = null;
   /** why the last save failed */
@@ -276,7 +278,7 @@ export class Game {
     }
     this.entities = new EntityManager(this.renderer.scene, this.world, this.atlas, this.audio);
     // multiplayer: mobs, animals, drops, arrows, TNT and carts are shared by ownership
-    if (net) this.entities.net = { myId: net.id, myName: net.name, send: (m, lazy) => { net.send(m, lazy); }, modern: net.modern, online: () => net.open };
+    if (net) this.entities.net = { myId: net.id, myName: net.name, send: (m, lazy) => { net.send(m, lazy); }, modern: true, online: () => net.open };
     this.entities.canDestroyBlock = (x, y, z, cause) =>
       !this.sync?.isContainerProtected(this.world.dimension, `${x},${y},${z}`) && !this.landStopsBlast(x, z, cause);
     this.entities.setPlayer(this.player);
@@ -704,6 +706,7 @@ export class Game {
         this.hud.toast('Your things were put back as the server has them');
       },
       setClock: (c) => { this.dayTime = c.dayTime; this.weather.setKind(c.weather ?? 'clear'); },
+      toWorlds: () => void this.saveAndQuit(),
       leave: (reason) => { if (!this.disposed) { this.dispose(); void this.app.showMenu(reason); } },
       restart: () => { if (!this.disposed) { this.net = null; this.dispose(); void this.app.enterServer(net); } },
       allItems: () => itemNames(),
@@ -744,7 +747,7 @@ export class Game {
     if (this.state !== 'chat') return;
     showHelp({
       root: this.app.root, audio: this.audio, find: which,
-      scope: { single: !this.net, admin: this.netGame?.admin ?? true },
+      scope: { single: !this.net, admin: this.netGame?.admin ?? true, boss: this.netGame?.boss },
       onPick: (text) => { this.panelOver(false); this.openChat(true, `${text} `); },
       onClose: () => this.panelOver(false),
     });
@@ -755,7 +758,6 @@ export class Game {
     switch (m.t) {
       case 'join': this.remotes?.add(m.id, m.name); break;
       case 'leave': this.remotes?.remove(m.id); break;
-      case 'pose': this.remotes?.pose(m.id, m.p); break;
       case 'cells': this.sync?.applyRemote(m.cells, m.from); break;
       case 'container': this.sync?.handleContainer(m); break;
       case 'containerLock': this.sync?.handleContainerLock(m); break;
@@ -781,7 +783,6 @@ export class Game {
       case 'weather': this.weather.setKind(m.kind); break;
       case 'cmd': this.runAction(m.a); break;
       case 'error': this.hud.toast(m.msg); this.chat.add(null, m.msg); break;
-      case 'ents': this.entities.netApply(m.list); break;
       case 'egone': this.entities.netGone(m.ids, m.why); break;
       case 'owner': this.entities.netOwner(m.id, m.owner, m.s); break;
       case 'picked': this.entities.netPicked(m.s); break;
@@ -1693,10 +1694,10 @@ export class Game {
       onSave: () => this.saveGame(),
       onSaveQuit: () => void this.saveAndQuit(),
       onToggleMode: () => {
-        if (this.netGame && this.net?.modern) {
+        if (this.netGame && this.net) {
           // on a server the mode is the admins' business
           if (this.netGame.admin) this.net.send({ t: 'chat', text: `/gamemode ${this.player.mode === 'survival' ? 'creative' : 'survival'}` });
-          else this.hud.toast('Only admins can switch the game mode here');
+          else this.hud.toast('Only whoever runs this world can switch the game mode');
           return;
         }
         this.player.mode = this.player.mode === 'survival' ? 'creative' : 'survival';
@@ -2683,7 +2684,7 @@ export class Game {
       this.dismissContainer(false);
       this.state = 'paused';
     }
-    if (this.net && !this.net.open && this.net.modern) {
+    if (this.net && !this.net.open) {
       // the line is down: leaving now would lose what happened since
       this.hud.hideLoading();
       this.hud.showConfirm('Leave while disconnected?', () => { this.dispose(); void this.app.showMenu(); },
@@ -2820,7 +2821,11 @@ export class Game {
       if (this.autosaveT >= AUTOSAVE_SECONDS && !this.jumping) {
         this.autosaveT = 0;
         this.cardWanted = !this.net;
-        void this.saveGame(false, false).then((ok) => { if (ok) this.hud.toast('Autosaved'); else if (!this.net) this.hud.toast(`Could not save. ${this.app.whyNot(this.saveErr)}`); });
+        void this.saveGame(false, false).then((ok) => {
+          if (this.net || ok === this.autosaveOk) return; // said when it starts to work or stops working
+          this.autosaveOk = ok;
+          this.hud.toast(ok ? 'Autosaved' : `Could not save. ${this.app.whyNot(this.saveErr)}`);
+        });
       }
     }
 

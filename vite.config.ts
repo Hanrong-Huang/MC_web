@@ -17,8 +17,14 @@ export default defineConfig({
     },
   },
   // `npm run dev` + `npm run server:only`: the dev page talks to the local
-  // multiplayer server through the same /ws path the built client uses
-  server: { open: false, proxy: { '/ws': { target: 'ws://localhost:8080', ws: true } } },
+  // multiplayer server through the same paths the built client uses
+  server: {
+    open: false,
+    proxy: {
+      '/ws': { target: 'ws://localhost:8080', ws: true },
+      '^/(worlds|status|name|signin|signout|me|join|create|edit|delete|restore)(\\?|$)': 'http://localhost:8080',
+    },
+  },
   // Tone.js is imported lazily (AudioSamples.ts) through deep paths; pre-bundle
   // them up front so the dev server doesn't reload the page when music starts
   optimizeDeps: {
