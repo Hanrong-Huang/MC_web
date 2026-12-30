@@ -210,7 +210,7 @@ export class Patchwork implements RiftBoss {
     this.side = this.face;
     const a = this.actor;
     a.kind.box.h = this.h;
-    a.pos.x = this.x; a.pos.y = this.y; a.pos.z = this.z; a.vel.x = a.vel.y = a.vel.z = 0; a.face = a.yaw = this.yaw; a.stun = 0;
+    a.pos.x = this.x; a.pos.y = this.y; a.pos.z = this.z; a.vel.x = a.vel.y = a.vel.z = 0; a.face = a.yaw = this.yaw; a.stun = 0; a.flash = Math.min(a.flash, 0.3);
     if (!this.listed) a.update(run, dt);
   }
 

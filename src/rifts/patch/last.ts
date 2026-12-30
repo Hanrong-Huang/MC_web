@@ -4,6 +4,7 @@
 // Patchwork does is patchwork.ts, its tail tail.ts, the way through its chest
 // heart.ts, and what comes after it finish.ts.
 
+import { share, turnTo } from '../../engine/ease';
 import { P, particles } from '../../engine/gfx/Particles';
 import { m, type Msg } from '../../i18n';
 import type { Mood } from '../audio';
@@ -64,7 +65,7 @@ export class Last extends Stage {
     this.now = air(PAPER, PAPER, PAPER, PAPER, PAPER, PAPER, 60, 150);
     this.mix(this.paper, this.paper, 0);
     this.draw = new Draw(run.scene);
-    this.signs = new Signs(run.scene);
+    this.signs = new Signs(run.scene, 1);
     this.brush = new Brush(run);
     this.size = new Size(run);
     this.blots = new Blots(run); field.run = run; field.blots = this.blots;
@@ -110,7 +111,7 @@ export class Last extends Stage {
 
   private shot(n: number): Shot | null {
     const tall = this.run.host.renderer.camera.aspect < 1;
-    return n === 2 ? { kind: 'side', yaw: 0, on: { x: X, z: Z }, dist: tall ? 24 : 19.5, lift: 1.8, rise: 2.4, fov: 42, wide: 17, tall: 60 } : n === 3 ? { kind: 'top', yaw: 0, dist: tall ? 25 : 23, pitch: -1, fov: 46, wide: 20, tall: 58 } : null;
+    return n === 2 ? { kind: 'side', yaw: 0, on: { x: X, z: Z }, dist: tall ? 24 : 19.5, lift: 1.8, rise: 2.4, fov: 42, wide: 17, tall: 60 } : n === 3 ? { kind: 'top', yaw: 0, dist: tall ? 25 : 23, pitch: -0.95, fov: 46, wide: 20, tall: 58 } : null;
   }
   /** A stage is over: the light changes, and the way you see it. */
   private next(n: number): void {
@@ -156,7 +157,9 @@ export class Last extends Stage {
     this.brush.update(real, this.rule === 2);
     this.keep(real);
     // where to look from above: between the two of you
-    const top = run.view.shot?.kind === 'top';
+    const seen = run.view.shot, top = seen?.kind === 'top';
+    // the picture goes round with you: you are always on the near side of it, and never behind it
+    if (seen?.kind === 'top' && !p.dead) { const dx = p.pos.x - b.x, dz = p.pos.z - b.z, d = Math.hypot(dx, dz); if (d > 1.8) { const to = turnTo(seen.yaw, Math.atan2(dx, dz)); seen.yaw += to * share(Math.min(7, d * 1.4), real); } }
     run.view.lean.x = top ? (b.x - p.pos.x) * 0.42 : 0; run.view.lean.z = top ? (b.z - p.pos.z) * 0.42 : 0;
     this.look();
     this.paint();
@@ -169,6 +172,12 @@ export class Last extends Stage {
     if (this.state === 'heart' || this.end.free) return;
     const dx = p.pos.x - X, dz = p.pos.z - Z, l = Math.hypot(dx, dz), r = WIDE - 0.4;
     if (l > r) { p.pos.x = X + dx / l * r; p.pos.z = Z + dz / l * r; const v = (p.vel.x * dx + p.vel.z * dz) / l; if (v > 0) { p.vel.x -= v * dx / l; p.vel.z -= v * dz / l; } }
+    // it is solid
+    const b = this.body;
+    if (this.state === 'fight' && b.phase !== 2 && b.state !== 'thrown' && b.state !== 'leap' && b.state !== 'roll' && Math.abs(p.pos.y - b.y) < 4) {
+      const ex = p.pos.x - b.x, ez = p.pos.z - b.z, e = Math.hypot(ex, ez) || 1, near = b.phase === 4 ? 2 : 2.7;
+      if (e < near) { const out = Math.min(near - e, dt * 9); p.pos.x += ex / e * out; p.pos.z += ez / e * out; }
+    }
     if (p.up < 0 && this.lid > 0.5) { const soles = p.pos.y + p.box.h; if (soles >= LID - 0.02 && p.vel.y <= 0.02) { p.pos.y = LID - p.box.h; p.vel.y = 0; p.onGround = true; p.clearFall(); if (this.run.flip.since > 0.12) this.run.flip.refill(); if (this.run.combat.slam) this.run.combat.update(0); } } // (no block is there: what looks for ground under you is told)
     if (p.up > 0 && p.onGround) this.safe = { x: p.pos.x, y: G, z: p.pos.z, yaw: p.yaw };
     this.lidT += dt;

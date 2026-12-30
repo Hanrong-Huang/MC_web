@@ -10,7 +10,7 @@ import { PB } from './ids';
  *  stage, how far you may go; and how much further south the finished one lies */
 export const X = 500.5, Z = 8.5, G = 64, LID = 79, WIDE = 20, DONE = 400;
 /** the gap the last block goes into (block), and where you stand for it */
-export const GAP = { x: 500, y: G + 1, z: -5 };
+export const GAP = { x: 500, y: G + 1, z: -15 };
 /** the two ways through its chest: x and z of the entrance, how long they are */
 export const HALLS = [{ x: 500, z: -300, long: 30 }, { x: 560, z: -300, long: 46 }] as const;
 /** half the width of a hall, its height */

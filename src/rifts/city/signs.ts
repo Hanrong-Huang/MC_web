@@ -26,7 +26,8 @@ export class Signs {
   private P = new THREE.Vector3();
   private one = new THREE.Vector3(1, 1, 1);
 
-  constructor(private scene: THREE.Scene) {
+  /** `cover`: how far they hide what they lie on (more on pale ground, where light alone wouldn't show) */
+  constructor(private scene: THREE.Scene, cover = 0.25) {
     for (let i = 0; i < MAX; i++) this.all.push({ on: false, kind: 0, x: 0, y: 0, z: 0, up: 1, rx: 1, rz: 1, yaw: 0, k: 0, a: 1 });
     for (let i = 0; i < TILES; i++) this.tiles.push({ on: false, x: 0, y: 0, z: 0, vy: 0, turn: 0, end: 0, up: 1 });
     // a square on the ground, and a low wall of light round it, seen without looking down
@@ -79,7 +80,7 @@ void main() {
     float line = smoothstep(0.16, 0.08, (1.0 - r) * vR.x);
     v = line * beat + (safe ? 0.1 + 0.12 * step(abs(r - k), 0.06) * 3.0 : 0.13 + step(r, k) * (0.16 + 0.22 * k));
   }
-  gl_FragColor = vec4(hot * v * a, v * a * 0.25);
+  gl_FragColor = vec4(hot * v * a, v * a * ${cover.toFixed(2)});
   #include <colorspace_fragment>
 }` }));
     this.mesh.frustumCulled = false;

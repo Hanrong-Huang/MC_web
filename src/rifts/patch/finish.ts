@@ -82,7 +82,7 @@ export class Finish {
         d.glow(x, GAP.y + 0.5, z + 0.3, 1.9 * q, 0.9, 0.66, 0.3); d.glowing = 1; d.tint(1.2 * q, 0.9 * q, 0.45 * q);
         for (const s of [-1, 1]) { d.at(T.glow, x + s * 0.5, GAP.y + 0.5, z + 0.5, 1, 0, 0.07, 1, 0.07); d.at(T.glow, x, GAP.y + 0.5 + s * 0.5, z + 0.5, 1, 0, 1, 0.07, 0.07); } d.plain();
         for (let i = 0; i < 2; i++) shimmer(x, GAP.y, z + 0.6, 0.9, dt, 20);
-        if (near(x, z) < 3 && !p.dead) { this.go('place'); p.untouchable = true; run.sfx('flip', { pitch: 7 }); void this.over(); }
+        if (near(x, z) < 5 && !p.dead) { this.go('place'); p.untouchable = true; run.sfx('flip', { pitch: 7 }); void this.over(); }
         break;
       }
       case 'place': { const x = GAP.x + 0.5, z = GAP.z + 0.5, k = smooth(t / 0.4), h = this.hold; this.block(d, h.x + (x - h.x) * k, h.y + (GAP.y + 0.5 - h.y) * k, h.z + (z - h.z) * k, 0, 0.5 + 0.5 * k); break; }
