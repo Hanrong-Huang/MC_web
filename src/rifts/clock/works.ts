@@ -38,7 +38,7 @@ export class Wheel implements Work {
   readonly tops: Top[];
   private turn = 0; private was: number; private lock = 0; private caught = false;
   /** `a`..`b` the hours it winds between; `good` the ones that help, `way` which way to run */
-  constructor(readonly s: number, readonly y: number, readonly dial: Dial, readonly a: number, readonly b: number, readonly good: [number, number], readonly way: 1 | -1, readonly gear = 2.7) {
+  constructor(readonly s: number, readonly y: number, readonly dial: Dial, readonly a: number, readonly b: number, readonly good: [number, number], readonly way: 1 | -1, readonly gear = 2.7, private latch = true) {
     this.s0 = s - 4; this.s1 = s + 4; this.y0 = y - 4; this.y1 = y + 5; this.was = dial.t;
     const t = top(s, y + 0.1, WHEEL_W);
     t.gear = gear;
@@ -51,7 +51,7 @@ export class Wheel implements Work {
   /** it has wound as far as it helps */
   get done(): boolean { return this.dial.t >= this.good[0] - 1e-3 && this.dial.t <= this.good[1] + 1e-3; }
   set(_t: Time, ride: Top | null, _y: number, dt: number): void {
-    if (this.away) this.caught = false; else if (ride === this.tops[0] && this.done) this.caught = true;
+    if (this.away) this.caught = false; else if (this.latch && ride === this.tops[0] && this.done) this.caught = true;
     this.turn += (this.dial.t - this.was) * HOUR / this.gear / 1.75; this.was = this.dial.t;
     if (ride !== this.tops[0]) this.lock = 0; else if (this.lock > 0) this.lock = Math.max(0.001, this.lock - dt * 3);
   }

@@ -22,6 +22,9 @@ const DRESS: Record<Look, Dress> = {
   face: { wall: CT.BRICK, old: CT.DIAL_DARK, pier: CT.DIAL_DARK, band: CT.BRASS, floor: CT.FLOOR, lamp: CT.FACE_GLASS },
 };
 
+/** the pits with wheels in them, in the floor of the gear well */
+const GRIND = [511, 528.5];
+
 /** what a bay holds */
 export type Bay = 'window' | 'clock' | 'wheels' | 'shelves' | 'tall' | 'beds' | 'pipes';
 export function bayAt(n: number): Bay {
@@ -59,6 +62,7 @@ function wallColumn(m: RiftMap, x: number, z: number, r: number, a: number): voi
   for (const f of FLOORS) for (let k = -1; k < 5; k++) {
     const s = a + k * ROUND;
     if (s < f.s0 || s >= f.s1 || r < R - 1.75 || (r < R + 2.4 && WHEELS.some((w) => w[1] === f.y && Math.abs(s - w[0]) < WHEEL_W))) continue;
+    if (f.y === 70 && r < R + 2.6 && GRIND.some((g) => Math.abs(s - g) < 2.9)) { if (r > R - 1.1) { m.put(x, 69, z, B.STONE_BRICK_SLAB, 0); m.put(x, 68, z, CT.IRON); } continue; }
     const y = floorAt(s, f.y + (f.rise ?? 0) / 2), d = DRESS[f.look], end = Math.min(s - f.s0, f.s1 - s), whole = Math.floor(y);
     // a slab with a brass lip, thicker by the wall, on brackets
     m.put(x, whole - 1, z, d.floor);

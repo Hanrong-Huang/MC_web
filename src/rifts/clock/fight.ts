@@ -1,0 +1,54 @@
+// A fight on the ring: two gates come down, creatures come up in waves, and the
+// gates go up again. The first try at each is the same every time but for where
+// they come up.
+
+import { LIT, P, particles } from '../../engine/gfx/Particles';
+import type { Run } from '../run/Run';
+import { KINDS, type FoeId, type Pack } from './foes';
+import { px, pz, R } from './plan';
+import type { Gate } from './works';
+
+export interface FightPlan { s0: number; s1: number; y: number; waves: Partial<Record<FoeId, number>>[]; /** none: nobody is shut in */ open?: boolean }
+
+export class Fight {
+  state: 'wait' | 'on' | 'over' | 'done' = 'wait';
+  wave = -1;
+  t = 0;
+  private queue: FoeId[] = []; private next = 0;
+  constructor(readonly plan: FightPlan, private run: Run, private pack: Pack, private gates: [Gate, Gate] | null, private won: () => void) { for (const g of gates ?? []) g.k = g.want = 1; }
+
+  reset(done: boolean): void { this.state = done ? 'done' : 'wait'; this.wave = -1; this.queue.length = 0; for (const g of this.gates ?? []) g.k = g.want = 1; }
+
+  update(dt: number, s: number, y: number): void {
+    const p = this.plan, run = this.run;
+    if (this.state === 'wait') {
+      if (run.player.dead || Math.abs(y - p.y) > 2.5 || s < p.s0 + (this.gates ? 2.4 : 0) || s > p.s1) return;
+      this.state = 'on'; this.pack.a = p.s0 + 0.4; this.pack.b = p.s1 - 0.4;
+      if (this.gates) { for (const g of this.gates) g.want = 0; run.sfx('gate'); }
+      this.call(0);
+    }
+    if (this.state === 'over') { if ((this.t += dt) > 0.7) { this.state = 'done'; for (const g of this.gates ?? []) g.want = 1; run.sfx('gate'); } return; }
+    if (this.state !== 'on') return;
+    if (this.queue.length) { if ((this.next -= dt) <= 0 && run.actors.count() < 12) { this.raise(s); this.next = 0.22; } return; }
+    const left = run.actors.count(), last = this.wave >= p.waves.length - 1;
+    if (!last && left <= (this.wave ? 1 : 0)) this.call(this.wave + 1);
+    else if (last && !left) { this.state = 'over'; this.t = 0; this.won(); }
+  }
+  private call(n: number): void { this.wave = n; this.next = n ? 0.5 : 0.8; for (const [id, c] of Object.entries(this.plan.waves[n])) for (let i = 0; i < c; i++) this.queue.push(id as FoeId); }
+
+  /** Up through the floor, at a clear place not too near. */
+  private raise(s: number): void {
+    const id = this.queue.shift()!, p = this.plan, big = id === 'bell', w = big ? 2.4 : 1;
+    let best = 0, score = -1e9;
+    for (let i = 0; i < 14; i++) {
+      const c = p.s0 + 1.4 + w + Math.random() * (p.s1 - p.s0 - 2.8 - w * 2), d = Math.abs(c - s);
+      let v = Math.random() * 2 - (d < 4.5 ? 20 - d : 0) - Math.abs(d - (id === 'bow' ? 11 : 8)) * 0.3;
+      for (const a of this.run.actors.list) if (!a.dead && Math.abs(this.pack.of(a) - c) < w + 0.6) v -= 9;
+      if (v > score) { score = v; best = c; }
+    }
+    const x = px(best), z = pz(best), a = this.run.actors.add(KINDS[id], x, p.y, z, 1, -best / R + (best > s ? 1.57 : -1.57));
+    for (let i = 0, n = particles.amount(big ? 30 : 12); i < n; i++) { const u = Math.random() * 6.28, v = big ? 4 : 2; particles.add({ kind: i % 3 ? P.PUFF : P.SPARK, x, y: p.y + 0.3, z, vx: Math.cos(u) * v, vy: 1 + Math.random() * 3, vz: Math.sin(u) * v, life: 0.5, size: i % 3 ? 0.3 : 0.07, grow: i % 3 ? 0.8 : 0.01, r: i % 3 ? 0.5 : 1, g: i % 3 ? 0.45 : 0.7, b: i % 3 ? 0.38 : 0.3, a: 0.5, drag: 2, grav: i % 3 ? 0 : 9, lit: i % 3 ? LIT.WORLD : LIT.SELF, add: i % 3 === 0, outT: 0.35 }); }
+    this.run.sfx(big ? 'slam' : 'turnOn', { x, y: a.my, z, vol: big ? 1 : 0.45, pitch: big ? -5 : 5 });
+    if (big) this.run.shake(0.5, 0.22);
+  }
+}
