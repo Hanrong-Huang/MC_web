@@ -1,8 +1,10 @@
 // Fighting in the rifts: three swings that belong together (two quick ones that
 // hold a creature where it is, a third that sweeps and throws), and a slam when
-// you strike while falling. Everything within reach in front of you is hit, the
-// creatures stop for a blink with each blow, and a run of hits rings higher and
-// higher. The main world keeps its own way of fighting.
+// you strike while falling. A swing takes you the last step to whoever it is
+// meant for. Everything within reach in front of you is hit, and a run of hits rings higher and
+// higher. A click is never lost: it waits for the swing before it. The one
+// that is hit stands still for a blink; everybody else, and you, go on. The main
+// world keeps its own way of fighting.
 
 import { attackDamage, enchLevel } from '../../engine/Blocks';
 
@@ -15,7 +17,7 @@ import type { Run } from './Run';
 const STEP = [
   { gap: 0.27, dmg: 0.85, reach: 3.5, arc: 0.45, push: 1.2, lift: 0, stop: 0.035 },
   { gap: 0.27, dmg: 0.85, reach: 3.5, arc: 0.45, push: 1.2, lift: 0, stop: 0.035 },
-  { gap: 0.46, dmg: 1.5, reach: 3.9, arc: 0.0, push: 9, lift: 6.5, stop: 0.08 },
+  { gap: 0.4, dmg: 1.5, reach: 3.9, arc: 0.0, push: 9, lift: 6.5, stop: 0.09 },
 ];
 /** seconds within which the next swing still belongs to the last */
 const CHAIN = 0.75;
@@ -30,8 +32,12 @@ export class Combat {
   private comboT = 0;
   /** falling to strike */
   slam = false;
-  /** seconds the creatures stand still */
+  /** seconds everything stands still: for the last blow to a boss, nothing less */
   stop = 0;
+  /** the swing the body shows: which one, and how long ago it began */
+  shown = 0;
+  age = 9;
+  private lunge = { x: 0, z: 0, t: 0 };
   /** hits, kills and the longest run of hits, for the end of a run */
   tally = { hits: 0, best: 0, slams: 0 };
 
@@ -39,7 +45,7 @@ export class Combat {
 
   /** A click (or the button held). */
   press(): void {
-    if (this.wait > 0) { this.queued = 0.22; return; }
+    if (this.wait > 0) { this.queued = this.wait + 0.12; return; }
     this.swing();
   }
 
@@ -65,23 +71,43 @@ export class Combat {
     }
     if (this.since > CHAIN) this.step = 0;
     const s = STEP[this.step], d = p.aimDir(), y = p.pos.y + p.eyeHeight(), third = this.step === 2;
+    this.shown = this.step; this.age = 0;
+    run.view.face(d);
+    this.step_(d, s.reach * this.arm());
     let n = 0;
     for (const a of run.actors.list) {
       if (a.dead || !this.reaches(a, p.pos.x, y, p.pos.z, d, s.reach * this.arm(), s.arc)) continue;
-      if (run.actors.hit(a, { dmg: this.power() * s.dmg, x: p.pos.x, z: p.pos.z, push: s.push, lift: s.lift, heavy: third, from: 'swing' })) { n++; this.spark(a, third); }
+      if (run.actors.hit(a, { dmg: this.power() * s.dmg, x: p.pos.x, z: p.pos.z, push: s.push, lift: s.lift, heavy: third, stop: s.stop, from: 'swing' })) { n++; this.spark(a, third); }
     }
     this.arcOf(third, d);
     this.wait = s.gap; this.since = 0;
     this.step = (this.step + 1) % 3;
     if (!n) { run.sfx(third ? 'sweep' : 'swish'); return; }
-    this.landed(n, s.stop + (n > 2 ? 0.02 : 0), third);
+    this.landed(n, third);
     p.addExhaustion(0.05);
   }
 
-  private landed(n: number, stop: number, heavy: boolean): void {
+  /** The last step to whoever stands just out of reach ahead (never over an edge). */
+  private step_(d: { x: number; y: number; z: number }, reach: number): void {
+    const run = this.run, p = run.player, l = Math.hypot(d.x, d.z);
+    if (!p.onGround || p.size < 1 || l < 0.3) return;
+    const x = d.x / l, z = d.z / l; let gap = 9;
+    for (const a of run.actors.list) {
+      if (a.dead || a.up !== p.up || Math.abs(a.my - Flip.mid(p)) > 1.8) continue;
+      const dx = a.pos.x - p.pos.x, dz = a.pos.z - p.pos.z, on = dx * x + dz * z;
+      if (on > 0 && Math.abs(dx * z - dz * x) < 1.2 + a.kind.box.w / 2) gap = Math.min(gap, on - a.kind.box.w / 2);
+    }
+    const go = Math.min(1.7, gap - 1.3);
+    if (go < 0.25 || gap > reach + 1.7) return;
+    // (ground under the feet all the way there)
+    const w = run.world, fy = Math.floor(p.up > 0 ? p.pos.y - 0.5 : p.pos.y + p.box.h + 0.5);
+    for (let k = 0.5; k <= go + 0.5; k += 0.5) if (!w.isSolidAt(Math.floor(p.pos.x + x * k), fy, Math.floor(p.pos.z + z * k))) return;
+    this.lunge.x = x * go / 0.11; this.lunge.z = z * go / 0.11; this.lunge.t = 0.11;
+  }
+
+  private landed(n: number, heavy: boolean): void {
     this.combo += n; this.comboT = 2;
     this.tally.hits += n; this.tally.best = Math.max(this.tally.best, this.combo);
-    this.stop = Math.max(this.stop, stop);
     this.run.sfx(heavy ? 'hitHeavy' : 'hit', { pitch: Math.min(12, this.combo - 1) });
     if (heavy) this.run.shake(0.16, 0.09);
   }
@@ -110,7 +136,7 @@ export class Combat {
     let n = 0;
     for (const a of run.actors.list) {
       if (a.dead || Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) > 3.4 + a.kind.box.w / 2 || Math.abs(a.my - Flip.mid(p)) > 2.4) continue;
-      if (run.actors.hit(a, { dmg: this.power() * 2, x: p.pos.x, z: p.pos.z, push: 7, lift: 8, heavy: true, from: 'slam' })) { n++; this.spark(a, true); }
+      if (run.actors.hit(a, { dmg: this.power() * 2, x: p.pos.x, z: p.pos.z, push: 7, lift: 8, heavy: true, stop: 0.09, from: 'slam' })) { n++; this.spark(a, true); }
     }
     for (let i = 0, c = particles.amount(26); i < c; i++) {
       const u = i / c * 6.28, s = 5 + Math.random() * 2;
@@ -120,7 +146,7 @@ export class Combat {
     run.sfx('slam');
     run.shake(0.28, n ? 0.2 : 0.1);
     this.wait = 0.25; this.step = 0;
-    if (n) { this.tally.slams++; this.landed(n, 0.09, true); }
+    if (n) { this.tally.slams++; this.landed(n, true); }
     p.vel.y = 7; // springs you back up, ready for the next turn
     run.flip.refill();
     run.onSlam(n);
@@ -151,9 +177,10 @@ export class Combat {
   update(dt: number): void {
     this.stop = Math.max(0, this.stop - dt);
     this.wait = Math.max(0, this.wait - dt);
-    this.since += dt;
+    this.since += dt; this.age += dt;
     if ((this.comboT -= dt) <= 0) this.combo = 0;
     const p = this.run.player;
+    if (this.lunge.t > 0) { this.lunge.t -= dt; if (p.onGround && !p.dead) { p.vel.x = this.lunge.x; p.vel.z = this.lunge.z; } }
     if (this.slam && (p.onGround || p.flying || p.dead)) { if (p.onGround) this.land(); else this.slam = false; }
     this.queued = Math.max(0, this.queued - dt);
     if (this.wait > 0 || this.slam) return;
@@ -167,5 +194,5 @@ export class Combat {
     return this.run.actors.list.some((a) => !a.dead && this.reaches(a, p.pos.x, y, p.pos.z, d, reach * this.arm(), 0.3));
   }
 
-  reset(): void { this.step = 0; this.wait = 0; this.queued = 0; this.combo = 0; this.slam = false; this.stop = 0; }
+  reset(): void { this.step = 0; this.wait = 0; this.queued = 0; this.combo = 0; this.slam = false; this.stop = 0; this.lunge.t = 0; this.age = 9; }
 }

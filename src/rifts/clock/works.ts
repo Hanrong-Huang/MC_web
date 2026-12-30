@@ -39,8 +39,10 @@ export class Wheel implements Work {
   readonly s0: number; readonly s1: number; readonly y0: number; readonly y1: number;
   readonly tops: Top[];
   private turn = 0; private was: number; private lock = 0; private caught = false;
+  /** wound as far as it helps, just now (the level sounds it) */
+  onDone: (() => void) | null = null;
   /** `a`..`b` the hours it winds between; `good` the ones that help, `way` which way to run */
-  constructor(readonly s: number, readonly y: number, readonly dial: Dial, readonly a: number, readonly b: number, readonly good: [number, number], readonly way: 1 | -1, readonly gear = 2.7) {
+  constructor(readonly s: number, readonly y: number, readonly dial: Dial, readonly a: number, readonly b: number, readonly good: [number, number], readonly way: 1 | -1, readonly gear = 4.4) {
     this.s0 = s - 4; this.s1 = s + 4; this.y0 = y - 4; this.y1 = y + 5; this.was = dial.t;
     const t = top(s, y + 0.1, WHEEL_W);
     t.gear = gear;
@@ -53,7 +55,7 @@ export class Wheel implements Work {
   /** it has wound as far as it helps */
   get done(): boolean { return this.dial.t >= this.good[0] - 1e-3 && this.dial.t <= this.good[1] + 1e-3; }
   set(_t: Time, ride: Top | null, _y: number, dt: number): void {
-    if (this.away) this.caught = false; else if (ride === this.tops[0] && this.done) this.caught = true;
+    if (this.away) this.caught = false; else if (ride === this.tops[0] && this.done && !this.caught) { this.caught = true; this.onDone?.(); }
     this.turn += (this.dial.t - this.was) * HOUR / this.gear / 1.75; this.was = this.dial.t;
     if (ride !== this.tops[0]) this.lock = 0; else if (this.lock > 0) this.lock = Math.max(0.001, this.lock - dt * 3);
   }
@@ -83,14 +85,17 @@ export class Wheel implements Work {
     d.plain();
     if (this.lock > 0) d.glowAt(s, cy, r - 0.6, 1.5 + this.lock, 1.2 * this.lock, 0.8 * this.lock, 0.35 * this.lock, 2);
     // which way to run, while it is of use
-    if (!ok) { const k = (d as unknown as { time: { value: number } }).time.value * 1.6 % 1; for (let i = 0; i < 3; i++) { const on = Math.max(0, 1 - Math.abs(k * 3.6 - i - 0.4)); d.glowing = 1; d.tint(0.35 + on, 0.25 + 0.55 * on, 0.1 + 0.15 * on); for (const u of [-1, 1]) d.box(T.glow, this.s + this.way * (i * 0.62 - 0.62), y + 1.75 + u * 0.13, R - 1.3, 0.36, 0.13, 0.08, -u * this.way * 0.75); } d.plain(); }
+    { const way = ok ? 1 : this.way; const k = (d as unknown as { time: { value: number } }).time.value * 1.6 % 1; for (let i = 0; i < 3; i++) { const on = Math.max(0, 1 - Math.abs(k * 3.6 - i - 0.4)); d.glowing = 1; if (ok) d.tint(0.2 + 0.5 * on, 0.4 + 0.8 * on, 0.2 + 0.4 * on); else d.tint(0.35 + on, 0.25 + 0.55 * on, 0.1 + 0.15 * on); for (const u of [-1, 1]) d.box(T.glow, this.s + way * (i * 0.62 - 0.62) + (ok ? 1.6 : 0), y + 1.75 + u * 0.13, R - 1.3, 0.36, 0.13, 0.08, -u * way * 0.75); } d.plain(); }
   }
   /** is hour mark i among the good ones */
   private in(i: number): boolean { for (let k = -2; k < 5; k++) if (i + 12 * k >= this.good[0] - 0.01 && i + 12 * k <= this.good[1] + 0.01) return true; return false; }
   reset(): void { this.dial.reset(); this.was = this.dial.t; this.caught = false; }
 }
 
-/** Stones that lie below and, at the right hour, are a bridge or a stair. */
+/** A piece is in its place, and bears, from this much of its way on. */
+const SEAT = 0.7;
+/** Stones that lie below and, at the right hour, are a bridge or a stair. What
+ *  looks in its place is: a loose one hangs well below, askew, and glows. */
 export class Stones implements Work {
   readonly s0: number; readonly s1: number; readonly y0: number; readonly y1: number;
   readonly tops: Top[] = [];
@@ -102,19 +107,20 @@ export class Stones implements Work {
     for (let i = 0; i < n; i++) { this.tops.push(top(s + (i + 0.5) * w, y + (y1 - y) * (i + 1) / n * (y1 > y ? 1 : 0) + (y1 > y ? 0 : 0), w / 2 + 0.02)); this.k.push(0); }
   }
   /** every piece is in its place */
-  get whole_(): boolean { return this.k.every((k) => k > 0.97); }
+  get whole_(): boolean { return this.k.every((k) => k >= SEAT); }
   set(): void {
     const n = this.n, all = this.dial.k(this.down, this.whole);
-    for (let i = 0; i < n; i++) { const k = clamp01(all * (n * 0.55 + 1) - i * 0.55); this.k[i] = k; this.tops[i].on = k > 0.93; }
+    for (let i = 0; i < n; i++) { const k = clamp01(all * (n * 0.55 + 1) - i * 0.55); this.k[i] = k; this.tops[i].on = k >= SEAT; }
   }
   draw(d: Draw): void {
     const w = (this.e - this.s) / this.n, stair = this.y1 - 4 > this.tops[0].y + 1;
     for (let i = 0; i < this.n; i++) {
-      const t = this.tops[i], k = this.k[i], e = k * k * (3 - 2 * k), u = 1 - e, a = rnd(i, 3), b = rnd(i, 7), c = rnd(i, 11);
+      const t = this.tops[i], k = Math.min(1, this.k[i] / SEAT), e = k * k * (3 - 2 * k), u = k >= 1 ? 0 : 0.14 + 0.86 * (1 - e), a = rnd(i, 3), b = rnd(i, 7), c = rnd(i, 11);
       const s = t.s + (a - 0.5) * 7 * u, y = t.y - 0.46 - u * (5.2 + b * 3) + Math.sin(k * 3.14) * (1.6 + c * 2), tilt = (a - 0.5) * 5 * u, r = R + 0.2 - (c - 0.5) * 3 * u;
       d.box(T.floor_side, s, y, r, w - 0.04, 0.92, 3.5, tilt);
       if (stair) d.box(T.brick, s, y - 0.8, r + 0.3, w - 0.1, 0.7, 2.6, tilt); else if (i % 2) d.box(T.iron, s, y - 0.72, r, w * 0.7, 0.55, 2.4, tilt);
-      if (k > 0.02 && k < 0.98) d.glowAt(s, y + 0.6, r - 1.8, 0.8, 0.5, 0.36, 0.16);
+      if (k > 0.02 && k < 1) d.glowAt(s, y + 0.6, r - 1.8, 1.1, 0.9, 0.5, 0.16);
+      else if (k >= 1 && this.k[i] < 1) { const q = 1 - (this.k[i] - SEAT) / (1 - SEAT); d.glowAt(s, y + 0.55, r - 1.7, 1.3, 0.9 * q, 0.8 * q, 0.5 * q); } // (a flash as it sits)
     }
   }
   reset(): void { this.set(); for (const t of this.tops) t.ds = t.dy = 0; }

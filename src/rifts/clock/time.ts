@@ -44,11 +44,12 @@ export class Time {
  *  s0..s1 of it, between its first and its last hour. */
 export class Dial {
   t: number;
-  constructor(readonly lo: number, readonly hi: number, readonly start: number, readonly s0: number, readonly s1: number, readonly y0: number, readonly y1: number) { this.t = this.raw = start; }
+  /** `steps` false: only its wheel turns it, so what you wound stays as you left it */
+  constructor(readonly lo: number, readonly hi: number, readonly start: number, readonly s0: number, readonly s1: number, readonly y0: number, readonly y1: number, readonly steps = true) { this.t = this.raw = start; }
   near(s: number, y: number): boolean { return s > this.s0 && s < this.s1 && y > this.y0 && y < this.y1; }
   /** Your steps from a to b, as far as they fall within its ground. They are
    *  added up beyond the ends too, so that walking back undoes them exactly. */
-  walk(a: number, b: number): void { const c = (s: number): number => Math.max(this.s0, Math.min(this.s1, s)); this.raw += (c(b) - c(a)) / HOUR; this.t = Math.max(this.lo, Math.min(this.hi, this.raw)); }
+  walk(a: number, b: number): void { if (!this.steps) return; const c = (s: number): number => Math.max(this.s0, Math.min(this.s1, s)); this.raw += (c(b) - c(a)) / HOUR; this.t = Math.max(this.lo, Math.min(this.hi, this.raw)); }
   /** A wheel turns it, from wherever it stands. */
   wind(dh: number): void { this.t = this.raw = Math.max(this.lo, Math.min(this.hi, this.t + dh)); }
   private raw: number;

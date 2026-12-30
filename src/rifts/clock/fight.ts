@@ -33,7 +33,13 @@ export class Fight {
     for (const a of run.actors.list) {
       if (a.dead) continue;
       const q = this.pack.of(a), w = a.kind.box.w / 2 + 0.25, c = Math.max(p.s0 + w, Math.min(p.s1 - w, q));
-      if (c !== q || a.pos.y < p.y - 1.5) { a.pos.x = px(c); a.pos.z = pz(c); if (a.pos.y < p.y - 1.5) { a.pos.y = p.y + 0.2; a.vel.y = 0; } a.n.wall = 0.2; }
+      if (a.pos.y < p.y - 1.5) { a.blink(px(c), p.y + 0.1, pz(c)); continue; }
+      if (c !== q) { // (back in at a walk, and it stops where the gate is)
+        const far = Math.max(-6 * dt, Math.min(6 * dt, c - q)), to = Math.abs(c - q) < 0.35 ? c : q + far;
+        a.pos.x = px(to); a.pos.z = pz(to); a.n.wall = 0.2;
+        const u = q / 26, out = (a.vel.x * Math.cos(u) + a.vel.z * Math.sin(u)) * Math.sign(q - c);
+        if (out > 0) { a.vel.x -= Math.cos(u) * out * Math.sign(q - c); a.vel.z -= Math.sin(u) * out * Math.sign(q - c); }
+      }
     }
     if (this.queue.length) { if ((this.next -= dt) <= 0 && run.actors.count() < 12) { this.raise(s); this.next = 0.22; } return; }
     const left = run.actors.count(), last = this.wave >= p.waves.length - 1;

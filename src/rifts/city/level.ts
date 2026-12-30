@@ -216,10 +216,7 @@ export class City extends Level {
     for (const s of this.run.map.all(`foe:${f.n}${a.up > 0 ? '+' : '-'}`)) { const l = Math.hypot(s.x - a.pos.x, s.z - a.pos.z); if (l < d) { d = l; best = s; } }
     a.n.high = 0;
     if (!best) return;
-    particles.poof(a.pos.x, a.pos.y, a.pos.z);
-    a.pos = { x: best.x, y: a.up > 0 ? best.y : best.y - a.kind.box.h, z: best.z };
-    a.vel.x = a.vel.y = a.vel.z = 0;
-    particles.poof(a.pos.x, a.pos.y, a.pos.z);
+    a.blink(best.x, a.up > 0 ? best.y : best.y - a.kind.box.h, best.z);
   }
 
   // --- each frame -----------------------------------------------------------------------------------

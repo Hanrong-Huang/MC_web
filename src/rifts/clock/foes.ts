@@ -67,8 +67,8 @@ export class Pack {
         for (const a of this.run.actors.list) if (!a.dead && Math.abs(this.of(a) - q.s) < a.kind.box.w / 2 + 0.25 + Math.abs(v) / 2 && q.y > a.pos.y - 0.2 && q.y < a.pos.y + a.kind.box.h + 0.3) { hit = a; break; }
         if (hit) {
           this.seen.home++;
-          this.run.actors.hit(hit, { dmg: 18, x: hit.pos.x + (px(q.s + q.dir) - px(q.s)) * 2, z: hit.pos.z + (pz(q.s + q.dir) - pz(q.s)) * 2, push: 7, lift: 5, heavy: true, from: 'world' });
-          this.run.sfx('hitHeavy', { x: hit.pos.x, y: hit.my, z: hit.pos.z, pitch: 3 }); this.run.combat.stop = Math.max(this.run.combat.stop, 0.05); this.burst(q); this.arrows.splice(i, 1); continue;
+          this.run.actors.hit(hit, { dmg: 18, x: hit.pos.x + (px(q.s + q.dir) - px(q.s)) * 2, z: hit.pos.z + (pz(q.s + q.dir) - pz(q.s)) * 2, push: 7, lift: 5, heavy: true, stop: 0.07, from: 'world' });
+          this.run.sfx('hitHeavy', { x: hit.pos.x, y: hit.my, z: hit.pos.z, pitch: 3 }); this.burst(q); this.arrows.splice(i, 1); continue;
         }
         if (q.age < -1.5) { this.burst(q); this.arrows.splice(i, 1); continue; }
       }

@@ -7,14 +7,19 @@ import { bindingFor, keyMsg } from '../../engine/Keybinds';
 import { getControls, onControlsChange } from '../../engine/ControlsSettings';
 import { m, put, type Msg } from '../../i18n';
 import { el } from '../../ui/dom';
+import { hudStack } from '../../ui/hudStack';
+import { icon } from '../../ui/icons';
 import { touchUI } from '../../ui/TouchControls';
 import { getTouchLayout, onTouchLayout, placeControl, readScreen } from '../../ui/touchMath';
 import type { Cue } from './Level';
 import type { Run } from './Run';
 import './rifts.css';
 
-/** a hint that wasn't needed yet goes out after this and comes back later */
-const SHOW = 9, AGAIN = 8;
+/** a hint is large for this long, then a small line until it is done; no headway
+ *  for this long (or falling again) and it is large once more */
+const LARGE = 14, STUCK = 28;
+/** one that no longer fits the moment stays this much longer, to be read */
+const LINGER = 2.5;
 
 export class RiftUI {
   private box: HTMLElement;
@@ -28,10 +33,17 @@ export class RiftUI {
   private spot = new Vector3();
   private cue: Cue | null = null;
   private done = new Set<string>();
-  private left = 0;
+  /** seconds the hint has been up, and since the player last got anywhere */
+  private up = 0; private still = 0;
+  private lost = 0;
+  private falls = 0;
+  private from = { x: 0, y: 0, z: 0 };
+  private text!: HTMLElement; private foot!: HTMLElement;
+  /** put away by the player: until this hint is done or asked for again */
+  private hushed = '';
+  private said: Cue | null = null;
   private rest = 1.5;
   private titleT = 0;
-  private last = '';
   private bar: HTMLElement | null = null;
   private barName!: HTMLElement;
   private barFill!: HTMLElement;
@@ -42,8 +54,12 @@ export class RiftUI {
     this.big = el('div', 'rift-title', box);
     this.name = el('div', 'rift-name', this.big);
     this.sub = el('div', 'rift-part', this.big);
-    this.hint = el('div', 'hint-card mc-panel hidden', box);
+    // (among what the main HUD says, so that nothing lies on anything else)
+    this.hint = el('div', 'hint-card rift-tip mc-panel hidden', hudStack(run.host.root, 'mid'));
     this.hint.setAttribute('role', 'status');
+    this.hint.appendChild(icon('tip', 0, 'hint-ico'));
+    const col = el('div', 'hint-col', this.hint);
+    this.text = el('div', 'hint-text', col); this.foot = el('div', 'hint-foot', col);
     const b = this.btn = el('button', 'tb tb-round rift-ability', box);
     b.type = 'button';
     b.setAttribute('aria-label', 'R');
@@ -98,26 +114,49 @@ export class RiftUI {
     this.aim(playing);
     this.hint.style.visibility = playing ? '' : 'hidden';
     if (!playing) return;
-    if (this.cue) {
-      this.left -= dt;
-      const ok = this.cue.done();
-      if (!ok && this.left > 0 && this.cue.when()) return;
-      if (ok) this.done.add(this.cue.id);
-      this.rest = ok ? 0.8 : AGAIN;
-      this.cue = null;
-      this.hint.classList.add('hidden');
-      this.btn.classList.remove('glow');
+    this.headway(dt);
+    const c = this.cue;
+    if (c) {
+      this.up += dt;
+      const done = c.done(), fits = !done && c.when();
+      this.lost = fits ? 0 : this.lost + dt;
+      if (done) this.done.add(c.id);
+      if (done ? this.up > 1.5 : this.lost > LINGER || (this.lost > 0 && this.next())) { this.rest = done ? 0.6 : 0.3; this.put(null); return; }
+      const large = this.up < LARGE || this.still > STUCK;
+      if (large && this.up > LARGE && this.hint.classList.contains('small')) { this.up = 0; this.still = 0; this.show(); }
+      this.hint.classList.toggle('small', !large);
       return;
     }
-    this.rest -= dt;
-    if (this.titleT > 1.5) return;
-    // (the wait is for the hint that went out; another one may come at once)
-    const c = this.run.level.cues.find((x) => (this.rest <= 0 || x.id !== this.last) && !this.done.has(x.id) && x.when() && !x.done());
-    if (!c) return;
-    this.last = c.id;
-    this.cue = c; this.left = SHOW;
-    put(this.hint, c.text(touch));
-    this.hint.classList.remove('hidden');
+    if ((this.rest -= dt) > 0 || this.titleT > 1.5) return;
+    const n = this.next();
+    if (n && n.id !== this.hushed) this.put(n);
+  }
+  /** what there is to say here, and not done yet */
+  private next(): Cue | undefined { return this.run.level.cues.find((x) => x !== this.cue && !this.done.has(x.id) && x.when() && !x.done()); }
+  private put(c: Cue | null): void {
+    this.cue = c; this.up = this.lost = this.still = 0;
+    if (c) { this.said = c; this.show(); } else { this.hint.classList.add('hidden'); this.btn.classList.remove('glow'); }
+  }
+  private show(): void {
+    const touch = touchUI(), key = bindingFor('tip');
+    put(this.text, this.cue!.text(touch));
+    this.foot.classList.toggle('hidden', touch || !key);
+    if (key) put(this.foot, '{key} hides this and brings it back', { key: keyMsg(key) });
+    this.hint.classList.remove('hidden', 'small');
+    this.hint.style.animation = 'none'; void this.hint.offsetWidth; this.hint.style.animation = '';
+  }
+  /** Is the player getting anywhere? Two falls at one place count as no. */
+  private headway(dt: number): void {
+    const p = this.run.player.pos, f = this.from, falls = this.run.save.falls;
+    if (Math.hypot(p.x - f.x, p.y - f.y, p.z - f.z) > 9) { f.x = p.x; f.y = p.y; f.z = p.z; this.still = 0; this.falls = falls; } else this.still += dt;
+    if (falls >= this.falls + 2) { this.falls = falls; this.still = STUCK + 1; if (this.cue) this.up = Math.max(this.up, LARGE + 0.01); }
+  }
+  /** The key or button for tips: away with this one, or whatever helps here. */
+  toggle(): void {
+    if (this.cue && !this.hint.classList.contains('small')) { this.hushed = this.cue.id; this.put(null); this.rest = 0.5; return; }
+    this.hushed = '';
+    const c = this.cue ?? this.run.level.cues.find((x) => x.when() && !x.done()) ?? this.said;
+    if (c) { this.said = c; this.done.delete(c.id); this.put(c); }
   }
   /** Where the mouse points, while the camera stands back. */
   private aim(playing: boolean): void {
@@ -130,5 +169,5 @@ export class RiftUI {
   }
   glow(on: boolean): void { this.btn.classList.toggle('glow', on); }
 
-  dispose(): void { for (const f of this.off) f(); this.run.host.root.classList.remove('rift-away'); this.box.remove(); }
+  dispose(): void { for (const f of this.off) f(); this.run.host.root.classList.remove('rift-away'); this.box.remove(); this.hint.remove(); }
 }

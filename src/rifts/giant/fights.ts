@@ -99,7 +99,7 @@ export class Fights {
     // thrown up onto something: it doesn't stay there, or the fight would never end
     for (const a of run.actors.list) {
       if (a.dead || a.n.tok > 0 || a.pos.y < f.d.y + 1.4) a.n.high = 0;
-      else if ((a.n.high = (a.n.high ?? 0) + dt) > 3) { const s = run.map.all(`foe:${f.d.n}`)[0]; particles.poof(a.pos.x, a.pos.y, a.pos.z); a.pos.x = s.x; a.pos.y = s.y; a.pos.z = s.z; a.n.high = 0; }
+      else if ((a.n.high = (a.n.high ?? 0) + dt) > 3) { const s = run.map.all(`foe:${f.d.n}`)[0]; a.blink(s.x, s.y, s.z); a.n.high = 0; }
     }
     f.t += dt;
     while (b.calls > 0) { b.calls--; f.queue.push('beetle'); }

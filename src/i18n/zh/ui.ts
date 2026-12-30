@@ -590,7 +590,7 @@ const ui: Record<string, string> = {
   'Pause, close menus': '暂停、关闭菜单',
   'This page': '本页',
   'Display': '显示',
-  'Hide the HUD': '隐藏界面',
+  'Hide the HUD': '隐藏界面', 'The HUD is hidden. Press F1 to bring it back.': '界面已隐藏，按 F1 恢复',
   'Save a screenshot': '保存截图',
   'Debug info and coordinates': '调试信息和坐标',
   'In menus': '在菜单里',

@@ -8,7 +8,7 @@ const clock: Record<string, string> = {
   'Run right on the lift and it climbs': '在升降台上往右跑，它就往上升',
   'A seed, and a wheel. Give it time': '一粒种子，一个轮子。给它一点时间',
   'Each flower has its hour. Wind to six, then run': '每朵花都有自己开的钟点。先转到六点，再跑过去',
-  'Their time is yours: stand still and they stop': '它们跟着你的时间走：你站住，它们就停住',
+  'Their time is yours: stand still and they all but stop': '它们跟着你的时间走：你站住，它们就慢得几乎不动',
   'An arrow: walk left, and it flies back': '箭来了：往左走，它就飞回去',
   'Burnt down. Run left and they grow again': '蜡烛烧短了。往左跑，它们会重新长高',
   'Walk right and the wheels draw them in. Jump over': '往右走，齿轮会把它们卷进去。你自己要跳过去',

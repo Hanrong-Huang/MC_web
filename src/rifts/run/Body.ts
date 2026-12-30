@@ -2,9 +2,12 @@
 
 import * as THREE from 'three';
 import { MobModels, type LimbSet } from '../../engine/MobModels';
-import { damp, turnTo } from '../../engine/ease';
+import { clamp01, damp, easeOut, turnTo } from '../../engine/ease';
 import { heldMesh } from '../../net/RemotePlayers';
 import type { Run } from './Run';
+
+/** how long each of the three swings is seen */
+const SWING = [0.27, 0.27, 0.4];
 
 export class Body {
   private root: THREE.Group | null = null;
@@ -44,16 +47,20 @@ export class Body {
     g.rotation.set(0, this.yaw, p.up > 0 ? 0 : Math.PI);
     this.scale = Math.abs(this.scale - p.size) < 0.002 ? p.size : damp(this.scale, p.size, 16, dt);
     g.scale.setScalar(this.scale);
-    const v = Math.hypot(p.vel.x, p.vel.z), amp = p.onGround ? Math.min(0.95, v * 0.2) : 0;
-    this.walk += dt * Math.min(v, 9) * 2.2 / this.scale;
+    const v = Math.hypot(p.vel.x, p.vel.z), amp = p.onGround ? Math.min(0.72, v * 0.16) : 0;
+    // (long steps rather than quick ones: legs that whir leave a ghost of themselves)
+    this.walk += dt * Math.min(v, 9) * 1.45 / this.scale;
     this.air = damp(this.air, p.onGround ? 0 : 1, 12, dt);
     const [l0, l1] = this.limbs.legs, [a0, a1] = this.limbs.arms!, sw = Math.sin(this.walk) * amp;
     l0.rotation.x = sw + this.air * 0.55; l1.rotation.x = -sw - this.air * 0.35;
     a0.rotation.x = -sw * 0.8 - this.air * 0.7;
-    // a swing: up and through
-    const t = Math.min(1, this.run.host.renderer.swingAge() / 0.26), chop = t < 1 ? Math.sin(Math.sqrt(t) * Math.PI) : 0, dive = this.run.combat.slam ? 1 : 0;
-    a1.rotation.x = sw * 0.8 + 0.25 + chop * 1.9 + dive * 1.6;
-    a1.rotation.z = chop * 0.35;
+    // the three swings: down, up again, and all the way round
+    const c = this.run.combat, t = Math.min(1, c.age / SWING[c.shown]), dive = c.slam ? 1 : 0, chop = t < 1 ? Math.sin(Math.min(1, t * 1.15) * Math.PI) : 0;
+    const rest = sw * 0.8 + 0.25 + dive * 1.6, e = easeOut(Math.min(1, t * 2.4)), back = clamp01((t - 0.55) / 0.45);
+    const at = c.shown === 0 ? 2.7 - 2.5 * e : c.shown === 1 ? 0.1 + 2.7 * e : 1.55;
+    a1.rotation.x = t < 1 ? at + (rest - at) * back * back : rest;
+    a1.rotation.z = t < 1 ? (c.shown === 2 ? 0.5 : 0.3) * (1 - back) : 0;
+    if (t < 1 && c.shown === 2) g.rotation.y += e * Math.PI * 2;
     this.lean = damp(this.lean, (p.onGround ? Math.min(0.16, v * 0.025) : 0) + chop * 0.14 + dive * 0.5, 14, dt);
     this.root!.children[0].rotation.x = -this.lean;
     if (this.limbs.head) this.limbs.head.rotation.x = p.pitch * 0.6 + this.lean * 0.6;

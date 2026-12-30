@@ -91,6 +91,7 @@ export class Clock extends Level {
       if (g) this.gates.push(...g);
       this.fights.push(new Fight(f, run, this.pack, g, () => this.won(f)));
     }
+    for (const w of this.works) if (w instanceof Wheel) w.onDone = () => { run.sfx('camp', { vol: 0.7 }); run.ui.used(); };
     this.cues = this.hints();
   }
 
@@ -107,10 +108,10 @@ export class Clock extends Level {
 
   private hall(): void {
     // the bridge: broken at three, whole at nine
-    const a = this.dial(3, 11.5, 3, 12, 46, 8, 22);
+    const a = this.dial(3, 11.5, 3, 12, 46, 8, 22, false);
     this.works.push(new Wheel(23.5, 14, a, 3, 9, [9, 11.5], 1), new Stones(29, 41, 6, 14, 14, a, 4, 8.7));
     // the stair: fell at six; run it back to before
-    const b = this.dial(1, 7, 6.5, 43, 76, 8, 28);
+    const b = this.dial(1, 7, 6.5, 43, 76, 8, 28, false);
     this.works.push(new Wheel(48, 14, b, 1, 6.5, [1, 1.7], -1), new Stones(60, 72, 12, 14, 20, b, 5.8, 3.6));
     this.works.push(new Plates(105, 119, 20, 0));
     this.works.push(new Lift(straight(138, 20, 30), 13, 1, 'cage', 2.8));
@@ -119,7 +120,7 @@ export class Clock extends Level {
   }
 
   private glass(): void {
-    const a = this.dial(0, 9, 0.2, 150, 206, 24, 56);
+    const a = this.dial(0, 9, 0.2, 150, 206, 24, 56, false);
     this.works.push(new Wheel(166.5, 30, a, 0, 6, [6, 9], 1), new Tree(181.5, 30, 11, a, 0.4, 5.8));
     // each flower opens as you would come to it, once the wheel has reached six
     const b = this.dial(0, 12, 1.5, 216, 266, 30, 52), at = [0, 1, 2, 3, 4, 5].map((i) => ({ s: 234.6 + i * 4.9, y: 41 + [0, 0.7, 0.2, 1, 0.5, 0][i], hour: 6 + (234.6 + i * 4.9 - 226) / HOUR }));
@@ -142,7 +143,7 @@ export class Clock extends Level {
     this.works.push(new Lift(straight(544, 70, 84), 15, 1, 'cage', 2.8));
     this.works.push(new Lift(straight(605, 88, 98), 12, 1, 'cage', 2.9));
     // a bridge in two halves: one stood in the morning, the other stands at night
-    const a = this.dial(2, 11, 6.5, 607, 656, 90, 108);
+    const a = this.dial(2, 11, 6.5, 607, 656, 90, 108, false);
     this.works.push(new Wheel(613, 98, a, 2, 6.5, [2, 2.6], -1), new Stones(618, 630, 6, 98, 98, a, 5.6, 4.1), new Wheel(635, 98, a, 2, 9, [9, 11], 1), new Stones(640, 652, 6, 98, 98, a, 7, 8.8));
     // the last lift, up through the hatch
     this.works.push(new Lift(straight(LAST, 98, TOP), 16, 1, 'cage', 2.9));
@@ -156,7 +157,7 @@ export class Clock extends Level {
       { id: 'back', when: () => at(43, 61) && !w(2).done, done: () => w(2).done, text: () => m('What fell gets up again: run left on this wheel') },
       { id: 'tree', when: () => this.run.part === 1 && at(160, 178) && this.run.player.pos.y < 34 && !w(6).done, done: () => w(6).done, text: () => m('A seed, and a wheel. Give it time') },
       { id: 'hour', when: () => at(221, 236) && this.run.player.pos.y > 38, done: () => at(244, 300), text: () => m('Each flower has its hour. Wind to six, then run') },
-      { id: 'still', when: () => this.fights[0].state === 'on', done: () => this.fights[0].state === 'done', text: () => m('Their time is yours: stand still and they stop') },
+      { id: 'still', when: () => this.fights[0].state === 'on', done: () => this.fights[0].state === 'done', text: () => m('Their time is yours: stand still and they all but stop') },
       { id: 'arrow', when: () => this.pack.arrows.length > 0, done: () => this.pack.seen.home > 1, text: () => m('An arrow: walk left, and it flies back') },
       { id: 'wax', when: () => at(335, 347) && !w(11).done && this.run.player.pos.y < 58, done: () => w(11).done, text: () => m('Burnt down. Run left and they grow again') },
       { id: 'mill', when: () => this.fights[6].state === 'on', done: () => this.fights[6].wave > 1, text: () => m('Walk right and the wheels draw them in. Jump over') },
@@ -197,7 +198,11 @@ export class Clock extends Level {
     if (this.high) { this.stroll(dt); return; }
     const p = this.run.player, now = sOf(p.pos.x, p.pos.z, this.s);
     let ds = now - this.s;
-    if (Math.abs(ds) > 2.5 || p.dead) { this.s = now; this.on = null; ds = 0; }
+    if (Math.abs(ds) > 2.5 || p.dead) {
+      // (put back after a fall: the hour goes back with you, as if you had walked)
+      for (const c of this.dials) if (p.pos.y > c.y0 && p.pos.y < c.y1) c.walk(this.s, now);
+      this.s = now; this.on = null; ds = 0;
+    }
     const on = this.on, turns = !!on?.tread && ds !== 0 && on.tread(ds);
     this.time.walk(ds, dt, turns ? on!.gear ?? 1 : 1);
     const was = now - ds;
@@ -221,7 +226,7 @@ export class Clock extends Level {
       let best: Top | null = null;
       for (const w of this.works) {
         if (this.s < w.s0 || this.s > w.s1 || y < w.y0 || y > w.y1 + 3) continue;
-        for (const t of w.tops) if (t.on && Math.abs(this.s - t.s) < t.w + 0.26 && y <= t.y + 0.07 && y >= t.y - drop && (!best || t.y > best.y)) best = t;
+        for (const t of w.tops) if (t.on && Math.abs(this.s - t.s) < t.w + 0.4 && y <= t.y + 0.07 && y >= t.y - drop && (!best || t.y > best.y)) best = t;
       }
       if (best) {
         if (!p.onGround && p.vel.y < -7) this.run.sfx('flipDud', { x: p.pos.x, y: best.y, z: p.pos.z, vol: 0.35 });
@@ -278,10 +283,13 @@ export class Clock extends Level {
   /** The creatures' time: yours, while it runs on. A swing or a leap of yours gives them a little. */
   private breath(dt: number): void {
     if (this.high) { this.pace_ = 1; return; }
-    const p = this.run.player, swing = this.run.host.renderer.swingAge() < 0.42 ? 0.8 : 0, up = !p.onGround && this.on === null ? 0.35 : 0;
-    this.pace_ = damp(this.pace_, Math.max(0.04, this.time.flow, swing, this.time.flow < -0.1 ? 0 : up), 14, dt);
+    // (in a fight it never quite stands: slow motion you hold, not a halt. A combo
+    // carries it along evenly, whatever your feet do between two blows)
+    const p = this.run.player, fight = this.fights.some((f) => f.state === 'on'), swing = this.run.combat.age < 0.6 ? 0.62 : 0, up = !p.onGround && this.on === null ? 0.4 : 0;
+    const want = Math.max(fight ? 0.22 : 0.04, Math.min(1, Math.abs(this.time.flow) * (this.time.flow < 0 ? 0.35 : 1)), swing, up);
+    this.pace_ = damp(this.pace_, want, want > this.pace_ ? 9 : 5, dt);
     // (what comes up or falls apart does so in its own time, and the bell has a clock of its own)
-    for (const a of this.run.actors.list) { if (a.dead || a.age < 0.36) a.update(this.run, dt * (1 - Math.min(1, this.pace_))); else if (a.kind.id === 'bell' && this.pace_ < 0.45 && this.time.flow >= 0) a.update(this.run, dt * (0.45 - this.pace_)); }
+    for (const a of this.run.actors.list) { if (a.dead || a.age < 0.36) a.update(this.run, dt * (1 - Math.min(1, this.pace_)), 0); else if (a.kind.id === 'bell' && this.pace_ < 0.45 && this.time.flow >= 0) a.update(this.run, dt * (0.45 - this.pace_), 0); }
   }
 
   /** Whatever stands between the wheels while time runs. */
@@ -331,7 +339,7 @@ export class Clock extends Level {
     const bag = this.run.save.bag, bob = this.run.t * 1.4;
     TREATS.forEach(([q, h], i) => { if (bag?.[`treat${i}`] || Math.abs(q - s) > 22 || Math.abs(h - y) > 14) return; d.plain(); d.light = 1; d.glowing = 0.4; d.gear(T.brass, q, h + 1.1 + Math.sin(bob) * 0.12, R, 0.5, 0.2, bob); d.glowAt(q, h + 1.1, R - 0.3, 1.5, 0.9, 0.62, 0.22, 2); });
     this.pack.draw(d); d.plain();
-    d.glowAt(s, y + 1, R + 1.3, 2.3, 0.2, 0.15, 0.08); // (so that you stand out from the wall)
+    d.glowAt(s, y + 1.25, R + 1.6, 1.2, 0.13, 0.1, 0.06); // (so that you stand out from the wall; small enough not to be cut by the floor)
     d.end();
   }
 

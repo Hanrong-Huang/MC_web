@@ -488,7 +488,7 @@ export class Game {
     };
     this.gfx = new Director({
       renderer: this.renderer, world: this.world, entities: this.entities, weather: this.weather, player: this.player,
-      atlas: this.atlas, settings: () => this.hud.settings,
+      atlas: this.atlas, settings: () => this.hud.settings, seen: () => !!this.rifts?.run?.body.on,
     });
 
     this.player.init({
@@ -1909,7 +1909,7 @@ export class Game {
         if (playing) this.openChat();
         break;
       case 'tip':
-        if (playing) this.hints.toggle();
+        if (playing) { if (this.rifts?.run && !this.rifts.home) this.rifts.run.ui.toggle(); else this.hints.toggle(); }
         break;
       case 'players':
         if (playing) { const l = this.playerListRows(); this.chat.showPlayers(l.title, l.rows); }

@@ -719,6 +719,17 @@ export class HUD {
   setHudHidden(v: boolean): void {
     this.hudHidden = v;
     this.root.classList.toggle('hud-off', v);
+    this.hudNote?.remove(); this.hudNote = null;
+    if (v) this.noteHidden();
+  }
+  private hudNote: HTMLElement | null = null;
+  /** Everything is out of the picture: say for a moment how to get it back. */
+  noteHidden(): void {
+    if (!this.hudHidden || touchUI()) return; // (touch keeps its eye button)
+    this.hudNote?.remove();
+    const n = this.hudNote = el('div', 'hud-note', this.root);
+    put(n, m('The HUD is hidden. Press F1 to bring it back.'));
+    n.addEventListener('animationend', () => { n.remove(); if (this.hudNote === n) this.hudNote = null; });
   }
   isHudHidden(): boolean { return this.hudHidden; }
 

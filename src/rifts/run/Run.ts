@@ -259,7 +259,8 @@ export class Run implements PlayerRules {
     const live = this.combat.stop > 0 ? 0 : dt;
     this.level.update(live, dt);
     const pace = this.level.pace() * (this.hard.has('fast') ? 1.25 : 1);
-    if (live > 0 && pace > 0) this.actors.update(live * pace);
+    if (live > 0 && pace > 0) this.actors.update(live * pace, live);
+    this.actors.apart(dt);
     this.view.update(dt);
     this.body.update(dt);
     this.seal.update(dt);

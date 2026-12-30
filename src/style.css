@@ -440,6 +440,8 @@ html:not(.touch-ui) #app.has-minimap #explorer-map { top: calc(78px + var(--map,
 @keyframes toastin { from { transform: translateX(-50%) translateY(10px) scale(0.94); } }
 
 /* F1: hide the HUD (keeps menus working) */
+.hud-note { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); padding: 5px 14px; font-size: 16px; color: #fff6e2; background: rgba(12,8,16,0.72); pointer-events: none; z-index: 45; animation: hudnote 5s both; }
+@keyframes hudnote { 0%, 100% { opacity: 0; } 6%, 85% { opacity: 1; } }
 #app.hud-off :is(#hud, #fps, #screen-shade, #pet-strip, #toast, .hint-card, .adv-toast, #effect-list, #attack-meter, #pickups, #subtitles, #biome-title) { opacity: 0 !important; transition: none; }
 
 /* ---------- full-screen overlays ---------- */
