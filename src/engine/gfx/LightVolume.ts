@@ -17,6 +17,7 @@ export class LightVolume {
   private data = new Uint8Array(N * 4);
   /** the colour of the block light in each cell, where it is asked for */
   private tint: { tex: THREE.Data3DTexture; data: Uint8Array; order: Int32Array } | null = null;
+  private unpainted = false;
   private seeds: number[] = []; // cell, block, cell, block ...
   private sky = new Uint8Array(N);
   private warm = new Uint8Array(N);
@@ -42,6 +43,7 @@ export class LightVolume {
     if (on === !!this.tint) return;
     this.tint?.tex.dispose();
     this.tint = null;
+    this.unpainted = false;
     ENV.uVolDim.value.w = 0;
     if (!on) return;
     const data = new Uint8Array(N * 4), tex = new THREE.Data3DTexture(data, NY, NX, NZ);
@@ -62,6 +64,8 @@ export class LightVolume {
 
   /** Refresh when the camera has moved on or a chunk nearby has changed. */
   update(dt: number, world: World, eye: THREE.Vector3): void {
+    // (the colours follow a frame later: neither frame pays for both)
+    if (this.unpainted) { this.unpainted = false; this.paint(); this.show(); return; }
     this.t -= dt;
     if (this.t > 0) return;
     this.t = 0.12;
@@ -146,11 +150,16 @@ export class LightVolume {
       data[o + 2] = u ? (255 * CURVE[u]) / (CURVE[u] + CURVE[w]) : 0;
       data[o + 3] = block[i] === 1 ? 0 : 255; // where the walls are (Effects.ts fades against them)
     }
+    this.unpainted = !!this.tint;
+    if (!this.tint) this.show();
+  }
+
+  /** Hand the finished volume to the shaders, all of it in one frame. */
+  private show(): void {
     this.tex.needsUpdate = true;
-    if (this.tint) this.paint();
     if (ENV.uVol.value !== this.tex) bindShared(ENV.uVol, this.tex);
     // (the texture's fast axis is y, so the shader swizzles; see VOLUME_GLSL)
-    ENV.uVolOrg.value.set(ox, oy, oz, 1);
+    ENV.uVolOrg.value.set(this.ox, this.oy, this.oz, 1);
     ENV.uVolDim.value.set(NX, NY, NZ, this.tint ? 1 : 0);
   }
 
