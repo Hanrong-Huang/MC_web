@@ -28,7 +28,7 @@ import type { GeoArrays, MeshDoor, MeshRedstone } from './engine/Mesher';
 import { chunkGeometryFromArrays } from './engine/Renderer';
 import type { MeshJob, MeshChunkSnap } from './engine/mesh-worker';
 import { chunkKey, CX, CY, CZ } from './engine/Chunk';
-import { B, I, GRAVITY_BLOCKS, FLOOR_BLOCKS, SELF_STACKING, HANGING_PLANTS, def, hasDef, isSolid, mobLabel, ID_LIMIT } from './engine/Blocks';
+import { B, I, GRAVITY_BLOCKS, FLOOR_BLOCKS, SELF_STACKING, HANGING_PLANTS, def, hasDef, isSolid, mobLabel, CAPTURABLE, ID_LIMIT } from './engine/Blocks';
 import { SHAPED, META_BLOCKS, FENCE_IDS, GATE_IDS, VINE_BLOCKS, vineDrops, shapeBoxes, connectsTo, enchantLabel, isWet, plantSupported } from './engine/Blocks';
 import { tickWidePlant, boneMealWide, WIDE_LOOT } from './engine/WideWorld';
 import { DOOR_LOWERS, DOOR_UPPERS, doorItemFor, RAIL_IDS } from './engine/Blocks';
@@ -230,7 +230,7 @@ class Game {
     this.entities.setPlayer(this.player);
     waterFX.attach(this.renderer.scene, this.world, this.audio);
     this.entities.onKill = (kind) => {
-      if (['zombie', 'skeleton', 'spider', 'creeper'].includes(kind)) this.adv.unlock('kill_mob');
+      if (['zombie', 'skeleton', 'spider', 'creeper'].includes(kind) || CAPTURABLE.has(kind)) this.adv.unlock('kill_mob');
       this.lastKilledKind = kind;
     };
     this.xpOrbs = new ExperienceOrbs(this.renderer.scene, this.world);
@@ -512,6 +512,7 @@ class Game {
       // captured pets come back with the player (wild mobs respawn naturally)
       if (save.pets?.length) this.entities.loadPets(save.pets);
       if (save.carts?.length) this.entities.loadCarts(save.carts);
+      if (save.boats?.length) this.entities.loadBoats(save.boats);
       // Shared multiplayer drops are restored by the server, never by a
       // player's save. Local worlds own and restore their ground items here.
       if (!net && save.drops?.length) this.entities.loadDrops(save.drops);
@@ -2208,6 +2209,7 @@ class Game {
       pets: this.entities.savePets(),
       ...(drops.length ? { drops } : {}),
       carts: this.entities.saveCarts(),
+      boats: this.entities.saveBoats(),
       advancements: this.adv.serialize(),
       ...(this.fire.count > 0 ? { fires: this.fire.serialize() } : {}),
       campfires: this.campfires.serialize(),
@@ -2922,8 +2924,8 @@ class Game {
   private killXp(kind: string): number {
     if (kind === 'emberghast') return 10;
     if (kind === 'blaze') return 10;
-    if (['zombie', 'skeleton', 'spider', 'creeper', 'cinderling', 'ashstalker', 'phantom',
-      'piglin', 'zombified_piglin', 'hoglin', 'wither_skeleton', 'magma_cube'].includes(kind)) return 5;
+    if (kind === 'gloomlure') return 8;
+    if (CAPTURABLE.has(kind)) return 5; // every monster
     return 1 + Math.floor(Math.random() * 3);
   }
 

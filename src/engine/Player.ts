@@ -2,6 +2,7 @@
 // breaking with crack progress, placing, eating, attacking, health/hunger,
 // fall damage, sneaking edge-guard, sprinting, and flight.
 
+import { OAK_BOAT } from './mobs/kinds';
 import { World } from './World';
 import { Input } from './Input';
 import { Renderer } from './Renderer';
@@ -49,6 +50,9 @@ const TERMINAL = 78;
 const EYE_HEIGHT = 1.62;
 const EYE_SNEAK = 1.54;
 const REACH = 4.5;
+/** where a boat lets you out: the nearest bank within two blocks */
+const SHORE: [number, number, number][] = [];
+for (const r of [1, 2]) for (const dy of [1, 0]) for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) if (Math.max(Math.abs(dx), Math.abs(dz)) === r) SHORE.push([dx, dy, dz]);
 const BOX = { w: 0.6, h: 1.8 };
 /** a raised shield takes this long to come up before it starts blocking */
 const SHIELD_RAISE = 0.25;
@@ -1041,7 +1045,7 @@ export class Player {
     this.riding = horse;
     this.sneakLatched = false;
     this.prevSneak = true; // ignore the shift that may still be held from sneaking
-    if (horse.kind === 'minecart') horse.ridden = true;
+    if (horse.kind === 'minecart' || horse.kind === 'boat') horse.ridden = true;
     else this.deps.entities.mountHorse(horse);
     this.deps.audio.play('mount');
   }
@@ -1053,6 +1057,7 @@ export class Player {
     const { input, entities, renderer } = this.deps;
     const horse = this.riding!;
     if (horse.kind === 'minecart') { this.updateCartRide(dt); return; }
+    if (horse.kind === 'boat') { this.updateBoatRide(dt); return; }
     if (horse.dead || !entities.isMount(horse) || !horse.ridden) { this.dismount(false); return; }
     this.target = null;
     renderer.setOutline(null);
@@ -1117,6 +1122,60 @@ export class Player {
     if (getOut) this.dismount(true);
   }
 
+  /** Row a boat: forward / back pull, left / right steer (your view swings
+   *  round with the bow), a tapped shift lands you. The touch stick is analog. */
+  private updateBoatRide(dt: number): void {
+    const { input, entities, renderer } = this.deps;
+    const boat = this.riding!;
+    if (boat.dead) { this.dismount(false); return; }
+    this.target = null;
+    renderer.setOutline(null);
+    this.cancelBreaking();
+    this.bowCharge = 0;
+    let fwd = 0, turn = 0, getOut = false;
+    if (!(this.deps.isUIOpen() || this.dead) && input.active) {
+      if (input.held('forward')) fwd += 1;
+      if (input.held('back')) fwd -= 1;
+      if (input.held('left')) turn -= 1;
+      if (input.held('right')) turn += 1;
+      const ax = input.moveAxis;
+      if (ax) { fwd = Math.abs(ax.y) < 0.2 ? 0 : ax.y; turn = Math.abs(ax.x) < 0.2 ? 0 : ax.x; }
+      const sneak = input.held('sneak');
+      getOut = sneak && !this.prevSneak;
+      this.prevSneak = sneak;
+    }
+    this.yaw += entities.rowBoat(boat, dt, fwd, turn);
+    this.pos.x = boat.pos.x + Math.sin(boat.yaw) * 0.2;
+    this.pos.z = boat.pos.z + Math.cos(boat.yaw) * 0.2;
+    this.pos.y = boat.pos.y - 0.12;
+    this.vel.x = boat.vel.x; this.vel.y = 0; this.vel.z = boat.vel.z;
+    this.onGround = true;
+    this.sprinting = false;
+    this.fallDist = 0;
+    if (getOut) this.dismount(true);
+  }
+
+  /** Set a boat on the water (or the ground) you point at. */
+  private placeBoat(): boolean {
+    const { world, entities } = this.deps;
+    const d = this.aimDir(), ey = this.pos.y + this.eyeHeight();
+    for (let t = 0.6; t <= 5; t += 0.1) {
+      const x = this.pos.x + d.x * t, y = ey + d.y * t, z = this.pos.z + d.z * t;
+      const id = world.getBlock(Math.floor(x), Math.floor(y), Math.floor(z));
+      if (id === B.AIR || (id !== B.WATER && !isSolid(id))) continue;
+      const wet = id === B.WATER;
+      const top = Math.floor(y) + (wet ? 0.75 : 1.01);
+      if (isSolid(world.getBlock(Math.floor(x), Math.floor(y) + 1, Math.floor(z)))) return false;
+      entities.spawnBoat(x, top, z, this.yaw);
+      this.placeCooldown = 0.35;
+      this.deps.renderer.triggerSwing();
+      if (wet) this.deps.audio.play('splash', 0.7); else this.deps.audio.dig('wood', 0.8, 1, B.PLANKS);
+      if (this.mode === 'survival') this.inventory.consumeSelected();
+      return true;
+    }
+    return false;
+  }
+
   /** Stop riding; optionally step the player off to the side onto safe ground. */
   dismount(stepOff: boolean): void {
     const horse = this.riding;
@@ -1124,14 +1183,15 @@ export class Player {
     this.prevSneak = false;
     if (!horse) return;
     this.deps.entities.dismountHorse(horse);
-    if (stepOff && horse.kind === 'minecart') {
+    if (stepOff && (horse.kind === 'minecart' || horse.kind === 'boat')) {
       const { world } = this.deps;
       const free = (x: number, y: number, z: number): boolean =>
         !isSolid(world.getBlock(x, y, z)) && !isSolid(world.getBlock(x, y + 1, z));
+      const boat = horse.kind === 'boat';
       const cx = Math.floor(horse.pos.x), cy = Math.floor(horse.pos.y + 0.1), cz = Math.floor(horse.pos.z);
-      const spots: [number, number, number][] = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [1, 1, 0], [-1, 1, 0], [0, 1, 1], [0, 1, -1], [0, 1, 0]];
+      const spots: [number, number, number][] = [...(boat ? SHORE : []), [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [1, 1, 0], [-1, 1, 0], [0, 1, 1], [0, 1, -1], [0, 1, 0]];
       const s = spots.find(([dx, dy, dz]) => free(cx + dx, cy + dy, cz + dz) && isSolid(world.getBlock(cx + dx, cy + dy - 1, cz + dz))) ??
-        spots.find(([dx, dy, dz]) => free(cx + dx, cy + dy, cz + dz)) ?? [0, 1, 0];
+        (boat ? undefined : spots.find(([dx, dy, dz]) => free(cx + dx, cy + dy, cz + dz))) ?? [0, 1, 0];
       this.pos.x = cx + s[0] + 0.5; this.pos.y = cy + s[1] + 0.01; this.pos.z = cz + s[2] + 0.5;
       this.vel = { x: 0, y: 0, z: 0 };
     } else if (stepOff) {
@@ -2148,6 +2208,7 @@ export class Player {
     if (held?.id === I.WATER_BUCKET && this.tryPlaceWater()) return;
     if (held?.id === I.LAVA_BUCKET && this.tryPlaceLava()) return;
     if (held?.id === I.GLASS_BOTTLE && this.tryFillBottle()) return;
+    if (held?.id === OAK_BOAT) { if (this.placeCooldown <= 0) this.placeBoat(); return; }
 
     // filled mob catcher: release the captured pet in front of the player. Step
     // the spot back toward the player if the far one is inside terrain, so a pet
