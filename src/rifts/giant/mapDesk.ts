@@ -42,8 +42,11 @@ export function desk(r: Room): void {
   r.box(107, D + 1, 77.5, 110, D + 3, 80.5, T.PLAIN, { c: 0xd8a0a0, print: M.PRINT, sign: 10 }); // an eraser over the crack
   r.box(99, D, 82, 112, D + 0.12, 90.5, T.PAPER, { c: 0xe6e0d0, air: true, print: M.PRINT, sign: 8, yaw: 0.06 });
   r.drum(120, 86, 2.6, D, D + 4, T.TIN, { c: 0x2b3a52 }, 10).drum(120, 86, 1.6, D + 4, D + 5.4, T.TIN, { c: C.DARK }, 10);
-  r.brick(98, D, 88, 2, C.SAGE, 11).brick(115, D, 82, 2, C.PLUM, 34);
-  r.pad('desk', 104, D, 85, 107, 88, C.GOLD);
+  r.brick(98, D, 89, 2, C.SAGE, 11).brick(115, D, 82, 2, C.PLUM, 34);
+  // a stiff button: it wants a fall. And a cup of tea, steaming, to get up there with
+  r.pad('desk', 104, D, 84.5, 107.4, 88, C.PLUM, true);
+  r.drum(100.5, 86, 1.7, D, D + 1, T.PLAIN, { c: C.CREAM, print: M.PRINT, sign: 10 }, 14).drum(100.5, 86, 1.4, D + 1, D + 1.06, T.PLAIN, { c: 0x7a4a28, glow: 0.12, air: true }, 14);
+  r.wind('tea', 98.6, D + 0.4, 84, 103, D + 8.5, 88, [1.1, 6.5, 0]);
   for (const [x, zz] of [[100, 82.5], [112, 89], [117.5, 81.5], [122, 90], [113, 83]]) r.m.mark('foe:3', x, D, zz);
   r.m.mark('arena:3', 109, D, 85);
   // the wall before the field: books lying down, a gate in the middle

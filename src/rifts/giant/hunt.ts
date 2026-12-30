@@ -1,6 +1,7 @@
 // The cat on the rug. It goes its rounds, and what it sees moving it runs down.
 // It can't see who is small and under something, it can't get past what lies in
-// its way, and a tower coming down on its head sends it off for a while. Being
+// its way, and a tower coming down on its head sends it off for a while; so does
+// whoever runs in between its legs, small, and grows there. Being
 // caught costs two hearts and puts you back at a hiding place.
 //
 // It finds its way over a map of the rug, one cell to a block: a flood from
@@ -159,11 +160,21 @@ export class Hunt {
     this.survey();
     if (this.state === 'off') return;
     const p = this.body.pos, m = 2.6, on = p.x > b[0] - m && p.x < b[3] + m && p.z > b[2] - 4.5 && p.z < b[5] + 4.5;
-    if (t.def.id === 'lane' && (this.state === 'lane' || this.state === 'wiggle' || this.state === 'spring' || on)) { this.stars(); this.flee(); return; }
+    if (t.def.id === 'lane') { if (on || this.state === 'lane' || this.state === 'wiggle' || this.state === 'spring') this.stars(); this.flee(); return; } // (that shuts the lane: with nobody under it too)
     if (!on || this.state === 'over') return;
     this.stars();
     this.enter('dazed');
   }
+  /** You grew between its legs, or came down on it full size: that sits it down for a while. */
+  tripped(r: number): boolean {
+    const p = this.run.player.pos, c = this.body.pos;
+    if (this.gone || this.state === 'off' || this.state === 'over' || this.state === 'dazed' || this.state === 'flee' || Math.hypot(p.x - c.x, p.z - c.z) > r || Math.abs(p.y - F) > 4) return false;
+    this.tripped_++; this.stars(); this.enter('dazed');
+    ring(c.x, F, c.z, 4); this.run.shake(0.3, 0.16);
+    return true;
+  }
+  /** how often (for the hints and the tests) */
+  tripped_ = 0;
   private stars(): void {
     this.hits++;
     const v = this.body.spot('head', 0, 14, 0);

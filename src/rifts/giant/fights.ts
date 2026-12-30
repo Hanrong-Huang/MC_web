@@ -45,7 +45,7 @@ export class Fights {
     if (f.state !== 'wait') return;
     f.state = 'on';
     for (const w of f.walls) w.shut = true;
-    this.band.pen = f.d.pen;
+    this.band.pen = f.d.pen; this.band.most = f.d.n > 3 ? 3 : 2;
     this.run.sfx('gate');
     this.wave(f, 0);
   }
