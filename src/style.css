@@ -93,7 +93,7 @@ canvas.pix, .mc-slot canvas, .hotbar-slot canvas, #cursor-item canvas, .stat-ico
 
 .mc-seg { display: flex; border: 8px solid transparent; border-image: var(--f-well) 16 fill / 8px; }
 .seg-btn {
-  flex: 1 0 auto; min-height: 36px; margin: -6px 0; padding: 0 10px 2px; min-width: 44px;
+  flex: 1 1 auto; min-height: 36px; margin: -6px 0; padding: 0 10px 2px; min-width: 44px;
   font-family: var(--pf); font-size: 16px; line-height: 1; color: var(--muted); white-space: nowrap; cursor: pointer; outline: none;
   border: 6px solid transparent; border-width: 6px 2px;
 }
@@ -602,7 +602,7 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 .card-form > .mc-btn { min-height: 52px; }
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .field-label { font-size: 13px; color: var(--muted); padding-left: 2px; }
-.mode-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mode-pick { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .mode-card { display: flex; align-items: center; gap: 10px; padding: 4px; min-height: 76px; text-align: left; cursor: pointer; outline: none; border: 8px solid transparent; border-image: var(--f-card) 16 fill / 8px; }
 .mode-card canvas { width: 48px; height: 48px; flex: none; filter: grayscale(0.7) brightness(0.75); }
 .mode-card.on { border-image-source: var(--f-on); } .mode-card.on canvas { filter: none; }
@@ -1061,11 +1061,12 @@ html.touch-ui #app.has-minimap .world-info { top: calc(8px + var(--st)); right: 
 @media (max-width: 760px) and (orientation: portrait) {
   .menu-inner { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 12px; padding: calc(18px + var(--st)) 12px calc(12px + var(--sb)); align-items: start; }
   .menu-main { height: 100%; min-height: 0; } .menu-main .menu-card { flex: 0 1 auto; }
-  .card-head { flex-wrap: wrap; } .title-note { flex-wrap: wrap; } .tn-text { flex: 1 1 100px; }
+  .card-head { flex-wrap: wrap; } .title-note { flex-wrap: wrap; } .tn-text { flex: 1 1 120px; } .title-note .mc-btn { order: 1; margin-left: auto; }
+  .seg-btn { min-width: 0; padding: 0 2px 2px; }
   .menu-nav { display: grid; grid-template-columns: 1fr 1fr; } .nav-btn { padding: 0 0 3px; gap: 8px; }
   .nav-row { gap: 4px; } .nav-lang .icon, .nav-row .nav-settings .icon { display: none; }
   .menu-help { display: none; }
-  .card-form { grid-template-columns: minmax(0, 1fr); }
+  .card-form { grid-template-columns: minmax(0, 1fr); } .mode-card { gap: 6px; padding: 2px 0; } .mode-card canvas { width: 32px; height: 32px; }
   .world-row { flex-wrap: wrap; } .wbtns { width: 100%; justify-content: flex-end; }
   .opt-main { flex-direction: column; } .opt-tabs { width: 100%; flex-direction: row; } .opt-tab { flex: 1; justify-content: center; min-width: 0; } .opt-tab span { display: none; }
   .opt-row.wide { flex-direction: column; align-items: stretch; gap: 2px; } .opt-row.wide .opt-ctl { max-width: none; flex: none; } .opt-row.wide .opt-text { flex: none; }
