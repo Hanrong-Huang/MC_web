@@ -241,7 +241,8 @@ export class GeoBuilder {
     this.vertCount = n + 1;
   }
 
-  /** Append two triangles (6 indices). */
+  /** Append two triangles (6 indices) over the four vertices of one quad: quads never
+   *  share vertices, and each has exactly four (buildSolid counts on it). */
   tri2(a: number, b: number, c: number, d: number, e: number, f: number): void {
     const p = this.p;
     if (this.idxCount + 6 > p.idx.length) {
