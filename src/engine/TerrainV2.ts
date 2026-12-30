@@ -706,7 +706,7 @@ export class TerrainV2 {
       case V_BAMBOO: {
         if (!soft) return false;
         const den = smoothstep(-0.45, 0.35, g.flora.noise(wx * 0.021 + 33, wz * 0.021 - 71));
-        if (r < 0.2 * den && !g.inVillage(wx, wz, 3) && !g.nearLandmark(wx, wz, 2) && this.gentle(wx, wz, h)) {
+        if (r < 0.17 * den && !g.inVillage(wx, wz, 3) && !g.nearLandmark(wx, wz, 2) && this.gentle(wx, wz, h)) {
           const n = 7 + Math.floor(r2 * 5 + den * 4);
           for (let k = 1; k <= n && chunk.get(x, h + k, z) === B.AIR; k++) chunk.setRaw(x, h + k, z, B.BAMBOO);
         } else if (r2 < 0.012) put(B.BAMBOO_SHOOT); else if (r2 < 0.09) put(B.FERN); else if (r2 < 0.14) put(B.LARGE_GRASS); else if (r2 < 0.24) put(B.TALL_GRASS);
