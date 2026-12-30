@@ -31,7 +31,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'players', label: 'List Players', def: 'Tab', group: 'Gameplay' },
   { id: 'inventory', label: 'Open Inventory', def: 'KeyE', group: 'Screens' },
   { id: 'map', label: 'Map', def: 'KeyM', group: 'Screens' },
-  { id: 'advancements', label: 'Advancements', def: 'KeyL', group: 'Screens' },
+  { id: 'advancements', label: 'Almanac', def: 'KeyL', group: 'Screens' },
   { id: 'controls', label: 'Controls Help', def: 'KeyH', group: 'Screens' },
 ];
 

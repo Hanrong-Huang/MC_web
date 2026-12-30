@@ -435,13 +435,13 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 /* ---------- full-screen overlays ---------- */
 
 .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; z-index: 20; }
-#pause-overlay, #title-options, #confirm-overlay, #controls-overlay, #adv-panel, #problem-overlay, #ios-fs-help {
+#pause-overlay, #title-options, #confirm-overlay, #controls-overlay, #problem-overlay, #ios-fs-help {
   background: rgba(16,11,8,0.68);
   padding: calc(10px + var(--st)) calc(12px + var(--sr)) calc(10px + var(--sb)) calc(12px + var(--sl));
 }
-#pause-overlay:not(.hidden), #title-options, #controls-overlay, #adv-panel, #confirm-overlay:not(.hidden) { animation: fadein 0.16s ease both; }
+#pause-overlay:not(.hidden), #title-options, #controls-overlay, #confirm-overlay:not(.hidden) { animation: fadein 0.16s ease both; }
 #title-options { z-index: 46; }
-#controls-overlay { z-index: 58; } #adv-panel { z-index: 55; } #confirm-overlay { z-index: 62; } #problem-overlay { z-index: 90; background: rgba(16,11,8,0.88); }
+#controls-overlay { z-index: 58; } #confirm-overlay { z-index: 62; } #problem-overlay { z-index: 90; background: rgba(16,11,8,0.88); }
 #ios-fs-help { z-index: 80; }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
 @keyframes pagein { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
@@ -513,11 +513,9 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 /* advancements */
 .ctr-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 .ctr-hbtns { display: flex; gap: 4px; }
-#adv-panel .mc-panel { width: min(620px, 100%); display: flex; flex-direction: column; overflow: hidden; }
 .adv-count { margin-left: auto; white-space: nowrap; font-family: var(--pf); font-size: 16px; color: var(--amber); }
 .adv-progress { height: 10px; background: var(--wood-0); border: 2px solid var(--ink); margin-bottom: 8px; flex: none; }
 .adv-progress .fill { height: 100%; background: var(--grass); }
-.adv-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px; overflow-y: auto; overscroll-behavior: contain; min-height: 0; touch-action: pan-y; }
 .adv-row { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 0 4px; border: 6px solid transparent; border-image: var(--f-card) 16 fill / 6px; }
 .adv-row-icon { font-size: 20px; width: 28px; text-align: center; display: flex; justify-content: center; flex: none; }
 .adv-row-name { font-family: var(--pf); font-size: 16px; line-height: 1.25; }

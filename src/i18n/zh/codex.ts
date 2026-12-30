@@ -1,6 +1,7 @@
 // The book: its pages, the creatures, the places and the story in thirty pieces.
 const codex: Record<string, string> = {
   // the book itself
+  'The book would not open. Check your connection and try again.': '图鉴打不开，检查一下网络再试。',
   'Almanac': '图鉴',
   'Progress': '进度', 'Creatures': '生物', 'Places': '地方', 'Story': '故事',
   '{n} of {total}': '{n} / {total}',
@@ -21,6 +22,7 @@ const codex: Record<string, string> = {
   'A picture in thirty pieces. This one is still missing.': '一幅画，分成三十片。这一片还没找到。',
   'It lies on the way through {place}.': '它就在{place}的必经路上。',
   'It is hidden somewhere in {place}.': '它藏在{place}的某个角落。',
+  'It is hidden in {place}, perhaps where you only get to once the place is yours.': '它藏在{place}里，说不定要等那儿归你了才到得了。',
   'It lies somewhere in {place}. Look for a thread of light.': '它在{place}的某处，找一根细细的光。',
   'Pick a piece to read it.': '点一片来读。',
   'The picture is whole.': '这幅画拼完整了。',

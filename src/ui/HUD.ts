@@ -92,7 +92,9 @@ export interface PauseHandlers {
   onTouchLook: (mult: number) => void;
   mouseSens: () => number;
   touchLook: () => number;
-  onAdvancements: () => void;
+  onBook: () => void;
+  /** has something come into the book since it was last read? */
+  bookNews: () => boolean;
   onScreenshot: () => void;
   onHideHud: () => void;
   /** show the touch guide again */
@@ -385,8 +387,6 @@ export class HUD {
   onContainerChange: () => void = () => {};
   /** rewards released when a player actually removes furnace output */
   onFurnaceReward: (xp: number, iron: boolean) => void = () => {};
-  /** fired whenever the advancement overlay closes */
-  onCloseAdvancements: () => void = () => {};
 
   constructor(root: HTMLElement, atlas: Atlas, audio: AudioEngine) {
     this.root = root;
@@ -684,7 +684,6 @@ export class HUD {
     this.containerEl.classList.add('hidden');
     this.cursorEl.classList.add('hidden');
     this.hideTooltip();
-    this.hideAdvancements();
   }
 
   /** F1: hide every HUD element for clean screenshots (vanilla's hide-GUI). */
@@ -761,7 +760,7 @@ export class HUD {
         [[m('Hold a slot')], m('Let go when white: throw one. When red: the stack')],
         [[m('Last item')], m('Back to the item you held before')],
         [[m('Bag')], m('Inventory and crafting')],
-        [[m('Pause menu')], m('Settings, advancements, screenshot, hide HUD')]]],
+        [[m('Pause menu')], m('Settings, the Almanac, screenshot, hide HUD')]]],
       [m('In the inventory'), [
         [[m('Tap')], m('Pick up or put down a stack')],
         [[m('Drag')], m('Carry a stack, or spread the one you hold')],
@@ -779,7 +778,7 @@ export class HUD {
       [m('Actions'), [[[m('Left click')], m('Break, attack')], [[m('Right click')], m('Place, use, eat, open')], [[m('Middle click')], m('Pick block')],
         [[K('drop')], m('Drop item (Ctrl+{key}: stack)', { key: K('drop') })], [[m('1 – 9'), m('wheel')], m('Choose hotbar slot')],
         [[K('chat')], m('Chat')], [[K('players')], m('Player list (hold)')]]],
-      [m('Screens'), [[[K('inventory')], m('Inventory and crafting')], [[K('map')], m('Map')], [[K('advancements')], m('Advancements')], [[m('Esc')], m('Pause, close menus')], [[K('controls')], m('This page')]]],
+      [m('Screens'), [[[K('inventory')], m('Inventory and crafting')], [[K('map')], m('Map')], [[K('advancements')], m('Almanac')], [[m('Esc')], m('Pause, close menus')], [[K('controls')], m('This page')]]],
       [m('Display'), [[[m('F1')], m('Hide the HUD')], [[m('F2')], m('Save a screenshot')], [[m('F3')], m('Debug info and coordinates')]]],
       [m('In menus'), [[[m('Shift + click')], m('Quick-move a stack')], [[m('Right click')], m('Split a stack, place one')], [[m('Drag')], m('Move a stack, or spread the one you hold')],
         [[m('1 – 9 over slot')], m('Swap with hotbar')], [[m('Q over slot')], m('Drop it')], [[m('Click outside')], m('Throw the held stack (right click: one)')]]],
@@ -1411,12 +1410,11 @@ export class HUD {
     this.toastTimer = setTimeout(() => this.toastEl.classList.remove('show'), 2600);
   }
 
-  // --- advancement toasts + panel ------------------------------------------
+  // --- advancement toasts ------------------------------------------
 
   private advToastEl: HTMLElement | null = null;
   private advToastQueue: { icon: string; label: string | Msg }[] = [];
   private advToastTimer: ReturnType<typeof setTimeout> | null = null;
-  private advPanel: HTMLElement | null = null;
 
   /** Queue an advancement unlock toast (slides in from the right). */
   showAdvancementToast(icon: string, label: string | Msg): void {
@@ -1450,34 +1448,6 @@ export class HUD {
     }, 4000);
   }
 
-  /** Toggle the advancement list panel. */
-  toggleAdvancements(list: { icon: string; label: string; desc: string; done: boolean }[]): void {
-    if (this.advPanel) { this.hideAdvancements(); return; }
-    this.advPanel = el('div', 'overlay', this.root);
-    this.advPanel.id = 'adv-panel';
-    const panel = el('div', 'mc-panel', this.advPanel);
-    const head = el('div', 'ctr-header', panel);
-    const done = list.filter((a) => a.done).length;
-    txt('h2', 'panel-title', head, 'Advancements');
-    put(el('span', 'adv-count', head), '{done} of {n}', { done, n: list.length });
-    closeKey(head, () => { this.audio.play('click'); this.hideAdvancements(); });
-    const prog = el('div', 'adv-progress', panel);
-    const pf = el('div', 'fill', prog);
-    pf.style.width = `${list.length ? Math.round((done / list.length) * 100) : 0}%`;
-    const listEl = el('div', 'adv-list', panel);
-    for (const a of list) {
-      const row = el('div', `adv-row${a.done ? ' done' : ''}`, listEl);
-      const ic = el('span', 'adv-row-icon', row);
-      if (a.done) ic.textContent = a.icon;
-      else ic.appendChild(icon('lock'));
-      const text = el('div', 'adv-row-text', row);
-      const name = el('div', 'adv-row-name', text);
-      put(name, a.label);
-      const desc = el('div', 'adv-row-desc', text);
-      put(desc, a.desc);
-    }
-  }
-
   /** In-menu confirm dialog (world delete, etc.). Enter confirms, Esc cancels. */
   showConfirm(message: string | Msg, onConfirm: () => void, opts: { title?: string | Msg; yes?: string | Msg; no?: string | Msg; detail?: string | Msg } = {}): void {
     this.confirmEl.classList.remove('hidden');
@@ -1506,15 +1476,6 @@ export class HUD {
     document.addEventListener('keydown', this.confirmKey, true);
     if (!touchUI()) setTimeout(() => no.focus(), 0);
   }
-
-  hideAdvancements(): void {
-    if (!this.advPanel) return;
-    this.advPanel.remove();
-    this.advPanel = null;
-    this.onCloseAdvancements();
-  }
-
-  isAdvancementsOpen(): boolean { return this.advPanel !== null; }
 
   // =========================================================================
   // Loading screen
@@ -1625,7 +1586,8 @@ export class HUD {
     key(grid, 'Options…', () => this.openOptions(), a, 'pause-options', 'gear');
     key(grid, 'Controls…', () => this.toggleControls(), a, '', 'keys');
     // the ways in that a phone has no keys for (L, F2, F1)
-    key(grid, 'Advancements', () => this.pauseH?.onAdvancements(), a, '', 'trophy');
+    const book = key(grid, 'Almanac', () => this.pauseH?.onBook(), a, '', 'book');
+    this.pauseSyncers.push(() => { const n = !!this.pauseH?.bookNews(); book.classList.toggle('news', n); if (n) putAttr(book, 'title', 'Something new'); else book.removeAttribute('title'); });
     key(grid, 'Pets', () => this.onPets(), a, '', 'paw');
     key(grid, 'Screenshot', () => this.pauseH?.onScreenshot(), a, '', 'camera');
     key(grid, 'Hide HUD', () => this.pauseH?.onHideHud(), a, '', 'eye');
@@ -1661,6 +1623,8 @@ export class HUD {
     this.options?.sync();
   }
 
+  /** Something the menu shows has changed under it. */
+  refreshPause(): void { if (this.pauseBuilt) this.syncPauseUi(); }
   hidePause(): void { this.pauseEl.classList.add('hidden'); this.closeOptions(); }
   isPauseOpen(): boolean { return !this.pauseEl.classList.contains('hidden'); }
 

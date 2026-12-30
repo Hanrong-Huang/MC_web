@@ -142,6 +142,8 @@ export interface SaveState {
   lands?: Record<string, LandSave>;
   /** ground the player has been over (ui/mapData.ts) */
   seen?: import('../ui/mapData').SeenSave;
+  /** what the book holds: creatures met, places found, pieces of the story (src/codex) */
+  book?: import('../codex/Codex').CodexSave;
   /** single-player /sethome spot */
   home?: { x: number; y: number; z: number; dim: 'overworld' | 'nether' };
   lastPlayed: number;

@@ -48,6 +48,8 @@ export class PetPage {
   }
 
   get open(): boolean { return this.el !== null; }
+  /** The one to show when it opens next. */
+  pick(p: Pet): void { this.sel = p; }
 
   show(bed: Spot | null = null, closed: (() => void) | null = null): void {
     if (this.el) return;

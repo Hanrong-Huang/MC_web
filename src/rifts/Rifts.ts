@@ -83,6 +83,8 @@ export class Rifts {
   private unsaved = new Set<RiftId>();
   /** where you wake up in the home you are in */
   bed: LandSave['bed'];
+  /** a creature of a rift was beaten, as 'city:imp' (the book counts them) */
+  onBeaten: ((id: string) => void) | null = null;
   /** handed over once the player stands somewhere again */
   private owed: SlotData[] = [];
 

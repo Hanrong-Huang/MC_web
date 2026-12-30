@@ -76,6 +76,7 @@ import { Gates, type GateMark } from './rifts/gate/Gates';
 import { Travel } from './rifts/gate/Travel';
 import { WorldMap } from './ui/WorldMap';
 import { PetPage } from './ui/PetPage';
+import { Almanac } from './codex/Almanac';
 import { runLocal, type LocalHost } from './net/localCommands';
 import { showHelp } from './ui/HelpPanel';
 import { NetSync } from './net/NetSync';
@@ -220,6 +221,8 @@ export class Game {
   private gates: Gates;
   private travel: Travel;
   private petPage: PetPage;
+  /** the book: creatures, places, story, advancements */
+  private almanac: Almanac;
   private map: WorldMap;
   private campfireHurtT = 0;
   /** explorer map + recovery compass overlays */
@@ -333,10 +336,20 @@ export class Game {
     this.travel = new Travel(this.world, this.player);
     this.petPage = new PetPage({
       root: app.root, audio: this.audio, atlas: this.atlas, pets: this.entities.pets,
-      may: () => this.state === 'paused' || this.state === 'container',
+      may: () => this.state === 'paused' || this.state === 'container' || this.almanac.open,
       toast: (text) => this.hud.toast(text), confirm: (text, yes, opts) => this.hud.showConfirm(text, yes, opts),
     });
     this.hud.onPets = () => this.petPage.show();
+    this.almanac = new Almanac({
+      root: app.root, world: this.world, player: this.player, renderer: this.renderer, audio: this.audio, atlas: this.atlas, entities: this.entities,
+      adv: this.adv, rifts: this.rifts, abilities: this.abilities, petPage: this.petPage,
+      server: net ? `${net.to.address}|${net.to.world}|${net.name}` : null,
+      playing: () => this.state === 'playing' && !this.jumping, may: () => this.state === 'playing' || this.state === 'paused', toast: (x) => this.hud.toast(x),
+      onToggle: (open) => {
+        if (this.state === 'paused') { this.hud.refreshPause(); return; }
+        if (open) { this.suppressPauseOnUnlock = this.input.pointerLocked; this.input.keys.clear(); this.input.clearClicks(); this.input.exitLock(); } else if (this.state === 'playing' && !this.disposed) { this.input.clearClicks(); this.input.requestLock(); }
+      },
+    });
     const pets = this.entities.pets;
     // (a shared world counts no days: there a present may come once in the time a day takes)
     pets.clock = () => (this.net ? Math.floor(Date.now() / (DAY_LENGTH * 1000)) : Math.floor(this.worldDays)) + this.dayTime;
@@ -352,7 +365,7 @@ export class Game {
       if (this.state !== 'playing') return;
       this.hud.flashHitMarker(crit, killed);
       this.travel.fought();
-      if (killed) this.xpOrbs.spawn(pos.x, pos.y + 0.5, pos.z, this.killXp(this.lastKilledKind));
+      if (killed) { this.xpOrbs.spawn(pos.x, pos.y + 0.5, pos.z, this.killXp(this.lastKilledKind)); this.almanac.book.beaten(this.lastKilledKind); }
       const v = new THREE.Vector3(pos.x, pos.y + 0.9, pos.z).project(this.renderer.camera);
       if (v.z < 1) { // in front of the camera
         const canvas = this.renderer.canvas;
@@ -413,7 +426,7 @@ export class Game {
     });
     this.adv.onChange = () => {
       let t: { id: string; label: string; icon: string } | null;
-      while ((t = this.adv.popToast())) { if (!this.bench) this.hud.showAdvancementToast(t.icon, t.label); this.audio.play('advancement'); }
+      while ((t = this.adv.popToast())) { if (!this.bench) this.hud.showAdvancementToast(t.icon, t.label); this.audio.play('advancement'); this.almanac.book.advanced(t.id); }
     };
 
     this.world.onChunkRemoved = (key) => {
@@ -524,7 +537,7 @@ export class Game {
       onDeath: () => this.onDeath(),
       onTeleport: () => this.portalJump(),
       toast: (text) => this.hud.toast(text),
-      onAdvance: (id) => this.adv.unlock(id),
+      onAdvance: (id) => { this.adv.unlock(id); if (id === 'milk') this.almanac.book.met('cow'); },
       ignite: (x, y, z) => this.fire.ignite(x, y, z),
       onXp: (x, y, z, n) => this.xpOrbs.spawn(x, y, z, n),
       cookOnCampfire: (x, y, z, id) => {
@@ -553,6 +566,7 @@ export class Game {
       this.rifts?.load(save.rifts, save.lands);
       this.abilities?.load(save.rifts?.able);
       this.map.seen.load(save.seen);
+      this.almanac.load(save.book);
 
       const ow = this.world.dimData.overworld;
       for (const [k, v] of Object.entries(save.world ?? {})) ow.savedChunks.set(k, v);
@@ -1491,9 +1505,6 @@ export class Game {
   // --- input wiring --------------------------------------------------------------
 
   private wireInput(): void {
-    this.hud.onCloseAdvancements = () => {
-      if (!this.disposed && this.state === 'playing') this.input.requestLock();
-    };
     this.renderer.canvas.addEventListener('mousedown', () => {
       this.audio.ensure();
       if (this.state === 'playing' && !this.input.pointerLocked) this.input.requestLock();
@@ -1505,8 +1516,7 @@ export class Game {
       if (!locked && this.input.touchActive) return; // switched to the touch layout
       if (!locked) {
         if (this.suppressPauseOnUnlock) { this.suppressPauseOnUnlock = false; return; }
-        if (this.hud.isAdvancementsOpen()) return;
-        if (this.hud.isControlsOpen() || this.map.open) return; // the controls page or the map freed the mouse
+        if (this.hud.isControlsOpen() || this.map.open || this.almanac.open) return; // the controls page, the map or the book freed the mouse
         if (this.state === 'playing') this.openPause();
       }
     };
@@ -1552,7 +1562,6 @@ export class Game {
           // with pointer lock active the browser eats Esc; this handles menus
           if (this.hud.isControlsOpen()) this.closeControls();
           else if (this.state === 'container') this.closeContainer();
-          else if (this.hud.isAdvancementsOpen()) this.hud.hideAdvancements();
           else if (this.state === 'sleeping') this.leaveBed();
           else if (this.state === 'paused') this.resume();
           break;
@@ -1831,7 +1840,8 @@ export class Game {
       touchLook: () => getControls().touchLook,
       onMouseSens: (mult: number) => { setControls({ mouseSens: mult }); },
       onTouchLook: (mult: number) => { setControls({ touchLook: mult }); },
-      onAdvancements: () => this.hud.toggleAdvancements(this.adv.list()),
+      onBook: () => this.almanac.show(),
+      bookNews: () => this.almanac.book.fresh(),
       onScreenshot: () => this.takeScreenshot(),
       onHideHud: () => { this.resume(); this.setHudHidden(true); },
       onTutorial: () => { this.resume(); this.startTutorial(); },
@@ -1867,16 +1877,12 @@ export class Game {
         }
         break;
       case 'advancements':
-        if (this.hud.isAdvancementsOpen()) this.hud.hideAdvancements();
-        else if (playing) {
-          this.suppressPauseOnUnlock = this.input.pointerLocked;
-          this.input.exitLock();
-          this.hud.toggleAdvancements(this.adv.list());
-        }
+        if (this.almanac.open) this.almanac.close();
+        else if (playing && !this.jumping && !this.map.open && !this.hud.isControlsOpen()) this.almanac.show();
         break;
       case 'map':
         if (this.map.open) this.map.close();
-        else if (playing && !this.jumping && !this.hud.isAdvancementsOpen() && !this.hud.isControlsOpen()) {
+        else if (playing && !this.jumping && !this.almanac.open && !this.hud.isControlsOpen()) {
           if (this.rifts?.inside) this.hud.toast('The map is no use in here');
           else this.map.show();
         }
@@ -2678,7 +2684,7 @@ export class Game {
     // needs the pending-item recovery path.
     const pendingItems = this.pendingSaveItems(includeActiveCatchers);
     const drops = this.entities.saveDrops();
-    const outside = this.rifts?.outside(), rifts = this.rifts?.serialize(), lands = this.rifts?.landsToSave(allLands);
+    const outside = this.rifts?.outside(), rifts = this.rifts?.serialize(), lands = this.rifts?.landsToSave(allLands), book = this.almanac.save();
 
     return {
       version: SAVE_VERSION,
@@ -2724,6 +2730,7 @@ export class Game {
       nether: this.nether.serialize(),
       ...(rifts ? { rifts: { ...rifts, able: this.abilities?.save() } } : {}), ...(lands ? { lands } : {}),
       seen: this.map.seen.save(),
+      ...(book ? { book } : {}),
       ...(this.spawnPoint ? { spawn: { ...this.spawnPoint } } : {}),
       ...(this.home ? { home: { ...this.home } } : {}),
       lastPlayed: Date.now(),
@@ -2864,12 +2871,12 @@ export class Game {
 
     // show the touch overlay only while actually playing in touch mode
     if (this.touch) {
-      const tv = this.state === 'playing' && this.input.touchActive && !this.map.open;
+      const tv = this.state === 'playing' && this.input.touchActive && !this.map.open && !this.almanac.open;
       if (tv !== this.touchVisible) { this.touchVisible = tv; this.touch.setVisible(tv); }
       if (tv) this.touchFrame();
     }
 
-    const paused = (this.state === 'paused' || this.map.open) && !this.net; // a shared world keeps running
+    const paused = (this.state === 'paused' || this.map.open || this.almanac.open) && !this.net; // a shared world keeps running
     if (!paused) {
       const prevDay = this.dayTime;
       this.dayTime = (this.dayTime + dt / DAY_LENGTH) % 1;
@@ -2902,6 +2909,7 @@ export class Game {
       this.capture(() => this.throwables.update(dt));
       this.rifts?.update(dt);
       this.gates.update(dt, this.elapsed);
+      this.almanac.update(dt);
       this.travel.update(dt);
       if (!this.jumping) this.map.seen.tick(dt, this.player.pos.x, this.player.pos.z);
       this.xpOrbs.update(dt, this.player.dead || this.player.mode !== 'survival' ? null : this.player.pos, (n) => {
@@ -3041,6 +3049,7 @@ export class Game {
     });
     this.hud.updatePets(this.entities.petStatus());
     this.petPage.frame(dt);
+    this.almanac.frame();
     const inGame = this.state === 'playing' || this.state === 'container' || this.state === 'paused';
     this.xpBar.update(inGame && this.player.mode === 'survival', this.player.xpLevel, this.player.xpProgress);
     // Night Vision lifts the darkness floor (and brightens caves)
@@ -3868,6 +3877,7 @@ export class Game {
     this.rifts?.dispose();
     this.gates.dispose();
     this.map.dispose();
+    this.almanac.dispose();
     this.petPage.dispose();
     this.entities.pets.owl.dispose();
     this.xpBar.dispose();
