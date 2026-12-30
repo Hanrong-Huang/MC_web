@@ -246,6 +246,9 @@ export class Player {
   untouchable = false;
   /** a dodge or a dash sets the speed over the ground this frame: neither keys nor friction take from it */
   driven = false;
+  /** a jump still counts this many seconds after walking off an edge (a rift seen from the side) */
+  late = 0;
+  private sinceG = 9;
   /** ... and no farther than this in that frame, however long it turns out to be */
   drivenFar = 0;
   /** eye height on its way between standing and crouching */
@@ -467,8 +470,8 @@ export class Player {
 
   /** Is the held button at work on blocks? */
   get digging(): boolean { return this.strike.digging; }
-  /** The game stands still: a blow that was waiting is forgotten. */
-  rest(): void { this.strike.drop(); }
+  /** The game stands still: a blow that was waiting, or gathering, is forgotten. */
+  rest(): void { this.strike.drop(); this.heldBlow.drop(); }
 
   /** Swing strength 0..1 — how recharged the next attack is. */
   attackCharge(): number {
@@ -664,7 +667,7 @@ export class Player {
     }
 
     this.attackTimer += dt;
-    this.strike.update(dt, input.leftDown, input.active && !uiOpen && !this.blocking && !this.scoping && !this.eating && this.bowCharge <= 0, !!this.breaking);
+    this.strike.update(dt, input.leftDown && !this.heldBlow.busy, input.active && !uiOpen && !this.blocking && !this.scoping && !this.eating && this.bowCharge <= 0, !!this.breaking);
     this.clock += dt;
     this.placeCooldown = Math.max(0, this.placeCooldown - dt);
     this.hurtCooldown = Math.max(0, this.hurtCooldown - dt);
@@ -868,7 +871,9 @@ export class Player {
       // the way covered is that of the mean speed, so a jump is just as high
       // at 20 frames a second as at 144 (at 15 it no longer cleared a block)
       half = GRAVITY * this.gait.weight * dt / 2;
-      if (space && this.onGround) {
+      this.sinceG = this.onGround ? 0 : this.sinceG + dt;
+      if (space && (this.onGround || (this.sinceG < this.late && this.vel.y <= 0))) {
+        this.sinceG = 9;
         const leap = this.effects.get('jump_boost');
         this.vel.y = leap ? Math.sqrt(2 * GRAVITY * (1.25 + 0.55 * (leap.amp + 1))) : JUMP_VELOCITY;
         this.vel.y *= this.gait.jump;
@@ -1086,7 +1091,7 @@ export class Player {
     // interaction
     if (!uiOpen && input.active) {
       this.updateTarget();
-      if (this.heldBlow.update(this, this.deps.entities, this.deps.input.leftDown && this.deps.input.active, this.target, dt)) this.cancelBreaking(); else this.updateBreaking(dt);
+      if (this.heldBlow.update(this, this.deps.entities, world, this.deps.input.leftDown && this.deps.input.active, this.target, dt)) this.cancelBreaking(); else this.updateBreaking(dt);
       this.updateRightClick(dt);
       // releasing a drawn bow fires
       if (this.bowCharge > 0 && !(this.heldId() && def(this.heldId()).bow)) this.bowCharge = 0; // dropped mid-draw
@@ -1096,6 +1101,7 @@ export class Player {
       }
     } else {
       this.target = null;
+      this.heldBlow.drop();
       this.cancelBreaking();
       this.eatT = 0;
       this.bowCharge = 0;
@@ -3051,7 +3057,7 @@ export class Player {
         ent.spawnCritParticles(target.pos.x, target.pos.y + target.box.h * 0.6, target.pos.z);
         this.deps.onAdvance?.('critical');
       }
-      if (charge > 0.9 && isRiftArm(heldId)) abroadHit(heldId, ent, target, { x: this.pos.x, y: ey, z: this.pos.z }, d);
+      if (charge > 0.9 && isRiftArm(heldId)) abroadHit(heldId, ent, this.deps.world, told ? target : null, { x: this.pos.x, y: ey, z: this.pos.z }, d);
       // sprint-hit: extra knockback, and the sprint ends (vanilla)
       const kb = Math.hypot(d.x, d.z) || 1;
       const knock = enchLevel(this.inventory.getSelected(), 'knockback');
@@ -3072,7 +3078,7 @@ export class Player {
       this.damageHeldTool();
       if (kind && kind !== 'sword' && this.heldId() === heldId) this.damageHeldTool();
     } else if (!this.target && (!hit || hit.entity === this.riding)) {
-      if (charge > 0.9 && isRiftArm(this.heldId())) abroadHit(this.heldId(), ent, null, { x: this.pos.x, y: ey, z: this.pos.z }, d);
+      if (charge > 0.9 && isRiftArm(this.heldId())) abroadHit(this.heldId(), ent, this.deps.world, null, { x: this.pos.x, y: ey, z: this.pos.z }, d);
       // swung at empty air (nothing to break, nothing to hit) — a soft swish
       this.deps.audio.play('whoosh');
     }

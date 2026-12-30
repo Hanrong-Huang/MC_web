@@ -32,6 +32,8 @@ import { RiftUI } from './UI';
 import { View } from './View';
 
 type Make = (run: Run) => Level;
+/** seen from the side, a jump still counts this long after the edge */
+const LATE = 0.13;
 const LEVELS: Partial<Record<RiftId, () => Promise<Make>>> = {
   city: async () => { const { City } = await import('../city/level'); return (run) => new City(run); },
   giant: async () => { const { Giant } = await import('../giant/level'); return (run) => new Giant(run); },
@@ -283,8 +285,17 @@ export class Run implements PlayerRules {
     if (p.dead || p.untouchable || this.retrying || this.flip.since < 0.12 || this.view.moving || (this.seal.state !== 'none' && this.seal.state !== 'done')) return false;
     const hurt = p.damage(dmg, undefined, why);
     if (hurt && blow) this.blows.hit(blow);
-    if (hurt) p.applyKnockback(p.pos.x - x, p.pos.z - z, push);
+    if (hurt) p.applyKnockback(p.pos.x - x, p.pos.z - z, this.edge(p.pos.x - x, p.pos.z - z) ? Math.min(push, 1.5) : push);
     return hurt;
+  }
+
+  /** Seen from the side: is there no ground where a push that way would take you? (A blow costs health, not the platform too.) */
+  private edge(dx: number, dz: number): boolean {
+    const p = this.player, l = Math.hypot(dx, dz);
+    if (this.view.shot?.kind !== 'side' || l < 0.05 || p.up < 0) return false;
+    const y = Math.floor(p.pos.y - 0.5);
+    for (let k = 0.6; k < 3; k += 0.6) { let g = false; for (let d = 0; d < 3 && !g; d++) g = this.world.isSolidAt(Math.floor(p.pos.x + dx / l * k), y - d, Math.floor(p.pos.z + dz / l * k)); if (!g) return true; }
+    return false;
   }
 
   /** A boss goes on to its next stage. */
@@ -292,6 +303,7 @@ export class Run implements PlayerRules {
 
   shake(seconds: number, size: number): void {
     const p = this.player;
+    size *= 0.3 + 0.7 * this.flip.calm;
     if (reducedMotion() || size < p.shakeMag * (p.shakeT / p.shakeDur)) return;
     p.shakeT = p.shakeDur = seconds; p.shakeMag = size;
   }
@@ -348,15 +360,25 @@ export class Run implements PlayerRules {
   /** falls don't hurt here (gravity.ts) */
   readonly soft = true;
 
+  /** the height of the ground you last stood on */
+  private stood = 0;
   /** Seen from the side: whoever comes down just short of a ledge, and holds on
-   *  toward it, gets a foot up on it. */
+   *  toward it, gets a foot up on it; and hands, on one no higher than a jump from where
+   *  they stood last (a step too far can be taken back). */
   private ledge(): void {
-    const p = this.player, l = Math.hypot(p.wish.x, p.wish.z);
-    if (this.view.shot?.kind !== 'side' || p.dead || p.onGround || p.flying || p.size !== 1 || p.up < 0 || p.vel.y > 1 || p.vel.y < -14 || l < 0.3) return;
-    const w = this.world, y = Math.floor(p.pos.y), X = Math.floor(p.pos.x + p.wish.x / l * (p.box.w / 2 + 0.2)), Z = Math.floor(p.pos.z + p.wish.z / l * (p.box.w / 2 + 0.2)), up = y + 1 - p.pos.y;
-    if (up > 0.96 || !w.isSolidAt(X, y, Z) || w.isSolidAt(X, y + 1, Z) || w.isSolidAt(X, y + 2, Z) || w.isSolidAt(Math.floor(p.pos.x), y + 2, Math.floor(p.pos.z))) return;
-    p.vel.y = Math.sqrt(64 * (up + 0.14));
-    p.clearFall();
+    const p = this.player, l = Math.hypot(p.wish.x, p.wish.z), side = this.view.shot?.kind === 'side';
+    p.late = side ? LATE : 0;
+    if (p.onGround) this.stood = p.pos.y;
+    if (!side || p.dead || p.onGround || p.flying || p.size !== 1 || p.up < 0 || p.vel.y > 1 || p.vel.y < -14 || l < 0.3) return;
+    const w = this.world, X = Math.floor(p.pos.x + p.wish.x / l * (p.box.w / 2 + 0.2)), Z = Math.floor(p.pos.z + p.wish.z / l * (p.box.w / 2 + 0.2)), x = Math.floor(p.pos.x), z = Math.floor(p.pos.z);
+    for (let y = Math.floor(p.pos.y); y <= p.pos.y + 0.8; y++) {
+      const up = y + 1 - p.pos.y;
+      if (!w.isSolidAt(X, y, Z) || w.isSolidAt(X, y + 1, Z) || w.isSolidAt(X, y + 2, Z) || w.isSolidAt(x, y + 1, z) || w.isSolidAt(x, y + 2, z)) continue;
+      if (up > (y + 1 <= this.stood + 1.2 ? 1.75 : 0.96)) continue;
+      p.vel.y = Math.sqrt(64 * (up + 0.14));
+      p.clearFall();
+      return;
+    }
   }
 
   /** A frame in a place of your own: no creatures, no score, the quiet music. */
@@ -427,7 +449,7 @@ export class Run implements PlayerRules {
   private ending: (() => void) | null = null;
 
   pose(): ReturnType<Level['pose']> { return this.show.pose(this.view.pose() ?? this.level.pose()); }
-  fov(base: number): number { return this.view.fov(base) + this.kick.fov * (this.view.shot ? 0.25 : 1); }
+  fov(base: number): number { return this.view.fov(base) + this.kick.fov * (this.view.shot ? 0.25 : 0.3 + 0.7 * this.flip.calm); }
 
   /** The place's own air, over what the renderer has set for "no open sky". */
   look(r: Renderer): void {
@@ -455,6 +477,7 @@ export class Run implements PlayerRules {
 
   dispose(): void {
     this.over = true;
+    this.player.late = 0;
     this.combat.reset(); this.show.reset(true);
     this.audio.leave();
     if (this.ending) { this.ending(); this.player.untouchable = false; this.host.panel(false); }
