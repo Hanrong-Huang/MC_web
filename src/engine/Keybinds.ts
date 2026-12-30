@@ -9,7 +9,7 @@ const KEY = 'voxelcraft-keybinds';
 
 export type Action =
   | 'forward' | 'back' | 'left' | 'right' | 'jump' | 'sneak' | 'sprint'
-  | 'inventory' | 'drop' | 'fly' | 'ability' | 'chat' | 'players' | 'advancements' | 'controls';
+  | 'inventory' | 'drop' | 'fly' | 'ability' | 'chat' | 'players' | 'advancements' | 'controls' | 'map';
 
 export interface ActionInfo { id: Action; label: string; def: string; group: 'Movement' | 'Gameplay' | 'Screens' }
 
@@ -30,6 +30,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'chat', label: 'Open Chat', def: 'KeyT', group: 'Gameplay' },
   { id: 'players', label: 'List Players', def: 'Tab', group: 'Gameplay' },
   { id: 'inventory', label: 'Open Inventory', def: 'KeyE', group: 'Screens' },
+  { id: 'map', label: 'Map', def: 'KeyM', group: 'Screens' },
   { id: 'advancements', label: 'Advancements', def: 'KeyL', group: 'Screens' },
   { id: 'controls', label: 'Controls Help', def: 'KeyH', group: 'Screens' },
 ];

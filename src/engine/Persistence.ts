@@ -114,6 +114,8 @@ export interface SaveState {
   nether?: import('./NetherController').NetherSave;
   /** rifts entered and cleared (src/rifts) */
   rifts?: import('../rifts/Rifts').RiftsSave;
+  /** ground the player has been over (ui/mapData.ts) */
+  seen?: import('../ui/mapData').SeenSave;
   /** single-player /sethome spot */
   home?: { x: number; y: number; z: number; dim: 'overworld' | 'nether' };
   lastPlayed: number;

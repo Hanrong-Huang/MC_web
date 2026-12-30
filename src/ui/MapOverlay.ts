@@ -6,11 +6,15 @@
 import type { Atlas } from '../engine/Textures';
 import { B, def, hasDef, TINTED_TILES } from '../engine/Blocks';
 import { t } from '../i18n';
+import { drawGates } from '../rifts/gate/signs';
+import type { GateMark } from '../rifts/gate/Gates';
 
 export interface MapMarkers {
   x: number; z: number; yaw: number;
   death: { x: number; z: number } | null;
   home: { x: number; z: number } | null;
+  /** the rifts' gates in this world */
+  gates: readonly GateMark[];
 }
 
 const SPAN = 128; // blocks across the map (1 px per block)
@@ -122,6 +126,7 @@ export class MapOverlay {
     };
     if (m.home) mark(m.home.x, m.home.z, '#f2f2f2', false);
     if (m.death) mark(m.death.x, m.death.z, '#e8322a', true);
+    drawGates(ctx, m.gates, SPAN, m.x, m.z, 1);
     // player arrow pointing along the view
     const cx = SPAN / 2, cz = SPAN / 2;
     const fx = -Math.sin(m.yaw), fz = -Math.cos(m.yaw);

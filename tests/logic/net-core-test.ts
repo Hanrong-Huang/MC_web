@@ -74,7 +74,8 @@ const cell = (x: number, y: number, z: number, id: number, more: object = {}): C
 const invOf = (s: PlayerSave | null | undefined): unknown => (s?.inventory as { slots: unknown[] }).slots[0];
 
 // --- the table ---------------------------------------------------------------------------
-assert.equal(NEW_WORLD_GENV, GEN_VERSION, 'new servers must create worlds with the generator the client has');
+// (version 3 is the rifts' ground, which shared worlds do without until rifts work there)
+assert(NEW_WORLD_GENV <= GEN_VERSION, 'new servers must create worlds with a generator the client has');
 assert.equal(CY, 160, 'validate.ts assumes this world height');
 
 // a death cause travels as a text with values, so everyone reads it in their own language
@@ -137,7 +138,7 @@ assert.equal(unpackPose([1, 2, 3]), null);
   const a = new Peer(core, 'Alice');
   a.hello();
   const w = await a.wait('welcome');
-  assert(w.sid && w.wid === 'w1' && w.genV === GEN_VERSION && w.you === null && !w.admin && !w.boss);
+  assert(w.sid && w.wid === 'w1' && w.genV === NEW_WORLD_GENV && w.you === null && !w.admin && !w.boss);
   assert.equal(calls.pop(), 'here Alice', 'the directory hears who is in here');
   const old = new Peer(core, 'Zed'); old.send({ t: 'hello', v: 5, name: 'Zed' });
   assert(old.last('error')!.code === 'version' && /Reload/.test(old.last('error')!.msg as string) && !old.sock.open);

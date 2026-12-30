@@ -22,6 +22,9 @@ import {
 import { el, key, relabel, closeKey, tip, txt } from './dom';
 import { locale, m, msg, onLang, put, putAttr, setLang, t, type Lang, type Msg } from '../i18n';
 import { SFX_CAPTIONS, mobCaption } from './captions';
+import { mapButton } from './MapButton';
+import { drawGates } from '../rifts/gate/signs';
+import type { GateMark } from '../rifts/gate/Gates';
 import { icon } from './icons';
 import { installTheme } from './theme';
 import { GAME_FILE } from '../brand';
@@ -259,6 +262,7 @@ export class HUD {
   private debugEl: HTMLElement;
   private fpsEl: HTMLElement;
   private minimapEl: HTMLElement;
+  onMap: () => void = () => {};
   private minimapCanvas: HTMLCanvasElement;
   private infoEl: HTMLElement;
   private infoIcon: HTMLElement;
@@ -422,6 +426,10 @@ export class HUD {
     this.minimapCanvas = el('canvas') as HTMLCanvasElement;
     this.minimapCanvas.width = 96; this.minimapCanvas.height = 96;
     this.minimapEl.appendChild(this.minimapCanvas);
+    // on a phone the little map opens the big one; so does a button where it would be
+    this.minimapEl.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
+    this.minimapEl.addEventListener('click', () => this.onMap());
+    mapButton(this.hud, () => this.onMap());
     // the chip beside it: time of day, day count, biome (and coordinates)
     this.infoEl = el('div', 'world-info hidden', this.hud);
     this.infoIcon = el('div', 'wi-icon', this.infoEl);
@@ -754,7 +762,7 @@ export class HUD {
       [m('Actions'), [[[m('Left click')], m('Break, attack')], [[m('Right click')], m('Place, use, eat, open')], [[m('Middle click')], m('Pick block')],
         [[K('drop')], m('Drop item (Ctrl+{key}: stack)', { key: K('drop') })], [[m('1 – 9'), m('wheel')], m('Choose hotbar slot')],
         [[K('chat')], m('Chat')], [[K('players')], m('Player list (hold)')]]],
-      [m('Screens'), [[[K('inventory')], m('Inventory and crafting')], [[K('advancements')], m('Advancements')], [[m('Esc')], m('Pause, close menus')], [[K('controls')], m('This page')]]],
+      [m('Screens'), [[[K('inventory')], m('Inventory and crafting')], [[K('map')], m('Map')], [[K('advancements')], m('Advancements')], [[m('Esc')], m('Pause, close menus')], [[K('controls')], m('This page')]]],
       [m('Display'), [[[m('F1')], m('Hide the HUD')], [[m('F2')], m('Save a screenshot')], [[m('F3')], m('Debug info and coordinates')]]],
       [m('In menus'), [[[m('Shift + click')], m('Quick-move a stack')], [[m('Right click')], m('Split a stack, place one')], [[m('Drag')], m('Move a stack, or spread the one you hold')],
         [[m('1 – 9 over slot')], m('Swap with hotbar')], [[m('Q over slot')], m('Drop it')], [[m('Click outside')], m('Throw the held stack (right click: one)')]]],
@@ -1250,6 +1258,7 @@ export class HUD {
     px: number, pz: number, yaw: number,
     /** surface at a column: writes rgb (0..255) + height into `out`; false = not loaded */
     sample: (wx: number, wz: number, out: { r: number; g: number; b: number; h: number }) => boolean,
+    gates: readonly GateMark[] = [],
   ): void {
     const ctx = this.minimapCanvas.getContext('2d')!;
     const W = 96, RADIUS = 48, SCALE = 2; // 1 pixel per 2 blocks -> 96-block view
@@ -1284,6 +1293,7 @@ export class HUD {
       base.getContext('2d')!.putImageData(img, 0, 0);
     }
     ctx.drawImage(this.minimapBase!, 0, 0);
+    drawGates(ctx, gates, W, px, pz, 1 / SCALE, 18);
     // player arrow at center (pointing the look direction)
     const ang = yaw; // player yaw; 0 = -z (north)
     ctx.save();

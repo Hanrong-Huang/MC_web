@@ -19,5 +19,23 @@ const rifts: Record<string, string> = {
   'Four yellow hearts, for looking around': '找到了：多四颗黄心',
   'The market is behind you': '市集闯过去了',
   '{time}, longest combo {n}. The rest of the city is still being built': '用时 {time}，最长连击 {n}。城里剩下的地方还在建',
+  // the gates
+  'Rifts only open in your own worlds for now': '裂缝目前只在单人世界里打开',
+  'This rift is not open yet': '这道裂缝还没有打开',
+  'Step into the light': '走进光里',
+  'Step in to go on from your last camp': '走进去，从上一个歇脚点继续',
+  'Step in to go back': '走进去就能回去',
+
+  // the map
+  'Zoom in': '放大', 'Zoom out': '缩小', 'Show where I am': '回到我的位置',
+  'The map is no use in here': '在这里地图派不上用场',
+  'Unknown rift': '未知裂缝', 'Not explored yet': '还没探索',
+  'Where you began': '出生点', 'Where you wake up': '你的床', 'Where you last died': '上次倒下的地方',
+  'You are here': '你就在这里', '{n} blocks to the {wind}': '往{wind}走 {n} 格', 'At {x}, {y}, {z}': '坐标 {x}, {y}, {z}',
+  north: '北', northeast: '东北', east: '东', southeast: '东南', south: '南', southwest: '西南', west: '西', northwest: '西北',
+  'Part {n} reached, {min} min so far': '到了第 {n} 段，已用 {min} 分钟', 'Walk in to go on from your last camp': '走进门里，从上一个歇脚点继续',
+  'Beaten in {min} min, {falls} falls': '通关用时 {min} 分钟，倒下 {falls} 次',
+  Teleport: '传送', 'Not now': '现在不行', 'Not in a fight. {n} s to go': '打架时不能传送，还要等 {n} 秒', 'Not in lava': '泡在岩浆里不能传送',
+  'Not while falling': '正在掉落，不能传送', 'Ready again in {n} s': '{n} 秒后才能再次传送',
 };
 export default rifts;
