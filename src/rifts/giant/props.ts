@@ -108,7 +108,7 @@ export class Props {
     if (k < 1) return;
     t.state = 'down'; t.t = 0;
     this.set(b[0], b[1], b[2], b[3], b[4], b[5], G.WOOD);
-    run.sfx('slam', { x: (b[0] + b[3]) / 2, y: b[1], z: (b[2] + b[5]) / 2, pitch: -3 });
+    run.sfx('topple', { x: (b[0] + b[3]) / 2, y: b[1], z: (b[2] + b[5]) / 2 });
     run.shake(0.32, 0.18);
     for (let i = 0, n = particles.amount(30); i < n; i++) {
       const a = i / n, x = b[0] + (b[3] - b[0]) * Math.random(), z = b[2] + (b[5] - b[2]) * Math.random(), side = a < 0.5 ? 1 : -1, lx = b[3] - b[0] > b[5] - b[2];

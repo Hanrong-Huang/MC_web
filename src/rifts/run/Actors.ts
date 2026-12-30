@@ -36,6 +36,8 @@ export interface Kind {
   poise?: number;
   /** thrown off balance: put away what it was doing */
   reels?(a: Actor, run: Run): void;
+  /** what a blow meets, to the ear (default: Level.made) */
+  made?: 'wood' | 'tile' | 'metal' | 'soft';
   /** colour of the burst when it is beaten (0xrrggbb) */
   burst: number;
   start?(a: Actor, run: Run): void;

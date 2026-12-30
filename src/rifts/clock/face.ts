@@ -92,7 +92,7 @@ export class Face {
   private meet(): void {
     const again = !!this.bag().dial;
     this.bag().dial = 1; this.state = 'intro'; this.t = 0;
-    this.run.sfx('gate'); this.pack.clear();
+    this.run.sfx('bossGate'); this.pack.clear();
     this.keeper = new Keeper(this.run, this.pack, this.signs, this.hearts); this.keeper.begin(again && !!this.bag().met);
     if (!again) this.run.host.save();
   }

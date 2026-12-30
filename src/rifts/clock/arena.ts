@@ -184,7 +184,7 @@ export class Arena {
     if (h.t < 0 && was >= 0) h.t = 0;
     const warn = h.kind === 'hand' ? HAND_WARN : SHEAR_WARN;
     if (h.t < 0) { const k = 1 + h.t / warn; for (const s of [h.s, h.s2]) if (s) s.k = k; if (h.t < -warn) h.t = -warn; return; }
-    if (was < 0) { for (const s of [h.s, h.s2]) if (s) s.on = false; this.sfx('sweep', 0, 0, -8); this.sfx('slam', 0, 0, 3, 0.6); run.shake(0.3, 0.14); }
+    if (was < 0) { for (const s of [h.s, h.s2]) if (s) s.on = false; this.sfx('hand', 0, 0); this.sfx('slam', 0, 0, 3, 0.6); run.shake(0.3, 0.14); }
     const [a, b] = this.angles(h), pa = Math.atan2(p.pos.x, -p.pos.z), r = Math.hypot(p.pos.x, p.pos.z);
     h.hit = Math.max(0, h.hit - dt);
     if (h.kind === 'hand') {

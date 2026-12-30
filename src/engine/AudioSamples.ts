@@ -60,7 +60,9 @@ const SPECS: Record<SampledInst, Spec> = {
   drums: { notes: [], hits: ['timp1', 'timp2', 'timp3', 'timps', 'roll', 'taiko1', 'taiko2', 'taiko3', 'bd1', 'bd2', 'frame1', 'frame2', 'frame3'] },
   metal: { notes: [], hits: ['gong', 'swell', 'bow1', 'bow2'] },
   // (not the score's: what happens in a rift, src/rifts/audio/clips.ts)
-  rift: { notes: [], hits: ['roar', 'fall', 'chain1', 'chain2', 'chain3', 'drip1', 'drip2'] },
+  rift: { notes: [], hits: ['roar', 'fall', 'chain1', 'chain2', 'chain3', 'drip1', 'drip2',
+    'hit-wood-1', 'hit-wood-2', 'hit-tile-1', 'hit-tile-2', 'hit-metal-1', 'hit-metal-2', 'hit-charged', 'hit-counter', 'boss-blow-1', 'boss-blow-2', 'boss-blow-3', 'boss-gate',
+    'courtyard-turn', 'clock-hand', 'clock-rewind', 'ink-brush', 'ink-splash', 'giant-spring', 'giant-block'] },
 };
 /** loop length in seconds: each file repeats its own beginning at its end, folded back here */
 const LOOPS: Partial<Record<LoopName, number>> = { rain: 11.4, roof: 7.6, surf: 11.4, fire: 12.9, wind: 12, canopy: 12, stream: 12, cave: 14, deep: 12, embers: 12, citywind: 29.9 };

@@ -15,6 +15,10 @@ export type RiftSfx =
   | BossSfx
   // the player's own moves, and the courtyard going round (clips.ts: what stands in for them)
   | 'dodge' | 'close' | 'heave' | 'break' | 'turnOver'
+  // what a blow meets (beside `hit`), a charged one that lands, a counter; the door behind you when a boss waits
+  | 'hitWood' | 'hitTile' | 'hitMetal' | 'charged' | 'counter' | 'bossGate'
+  // the great clock's hand goes round; a stroke of the brush; a spring let go; a wooden block comes down
+  | 'hand' | 'brush' | 'spring' | 'topple'
   // the ink scroll: a throw of ink, colour washed away, the last dot of the eye
   | 'splash' | 'wash' | 'dot'
   // the clocktower: time takes hold (forwards, backwards), the hour, a wheel that has caught something

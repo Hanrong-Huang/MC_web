@@ -35,6 +35,7 @@ const LIT = new THREE.Color();
 const ABOVE = { kind: 'top' as const, yaw: -Math.PI / 2, dist: 20, pitch: -1.15, wide: 15, tall: 52 };
 
 export class Giant extends Level {
+  override readonly made = 'wood';
   override readonly kinds = KINDS;
   override readonly tight = true;
   readonly parts: Part[] = [

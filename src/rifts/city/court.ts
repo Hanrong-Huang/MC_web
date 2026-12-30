@@ -141,7 +141,7 @@ export class Court {
     this.bag().court = 1;
     this.state = 'intro'; this.t = 0;
     for (const w of this.walls) w.shut = true;
-    this.run.sfx('gate');
+    this.run.sfx('bossGate');
     for (const l of this.lamps.all) l.want = l.post ? 0.12 : 0;
     this.pack.clear();
     this.ray = new Ray(this.run, this.pack, this.signs, this.hall, this.hearts);

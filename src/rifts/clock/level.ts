@@ -51,6 +51,7 @@ const FIGHTS: FightPlan[] = [
 ];
 
 export class Clock extends Level {
+  override readonly made = 'metal';
   override readonly kinds = KINDS;
   readonly parts: Part[] = [
     { name: m('The Hall'), camp: 'start' }, { name: m('The Glasshouse'), camp: 'camp:glass' }, { name: m('The Candle Gallery'), camp: 'camp:candle' }, { name: m('The Gear Well'), camp: 'camp:gear' }, { name: m('The Great Face'), camp: 'camp:face' },
