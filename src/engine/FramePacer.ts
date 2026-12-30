@@ -12,6 +12,12 @@ const WINDOW = 48;
 export class FramePacer {
   /** ms between screen refreshes (measured) */
   refresh = 1000 / 60;
+  /** the shortest interval seen so far: what the screen can do. (`refresh` can't
+   *  tell a slow screen from a game that keeps missing every other refresh.) */
+  screen = Infinity;
+  /** what a frame should take: sixty a second is enough to be happy with, and
+   *  a screen held to thirty (a phone saving power) can't be hurried */
+  get target(): number { return this.screen > 28 && this.screen < Infinity ? this.screen : 1000 / 60; }
   /** ms of script per frame, smoothed, and the last one */
   busy = 4;
   lastBusy = 0;
@@ -84,12 +90,13 @@ export class FramePacer {
     let best = mean;
     for (const k of KNOWN) if (Math.abs(k - mean) < k * 0.04) best = k;
     this.refresh = Math.max(4, Math.min(34, best));
+    if (n === WINDOW) this.screen = Math.min(this.screen, this.refresh);
   }
 
   /** ms this frame can still give to work that may wait, leaving the browser
    *  its share: never nothing, so the work gets done on a slow device too. */
   spare(most: number): number {
-    const target = Math.max(this.refresh, 1000 / 60); // 120 Hz screens needn't be fed at any price
+    const target = this.target; // 120 Hz screens needn't be fed at any price
     return Math.max(1, Math.min(most, (target * 0.75 - this.busy) * 0.6));
   }
 }

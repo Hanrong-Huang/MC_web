@@ -19,6 +19,15 @@ export const LEVELS: readonly Quality[] = [
   { view: 10, shadows: 2, post: true, particles: 2, fancy: true, scale: 0 },
 ];
 
+/** Phones: here the light effects are the versions made for them, so they come
+ *  before the longer view. */
+export const PHONE_LEVELS: readonly Quality[] = [
+  { view: 6, shadows: 0, post: false, particles: 0, fancy: false, scale: 0 },
+  { view: 6, shadows: 0, post: false, particles: 1, fancy: true, scale: 0 },
+  { view: 6, shadows: 1, post: true, particles: 1, fancy: true, scale: 0 },
+  { view: 8, shadows: 1, post: true, particles: 1, fancy: true, scale: 0 },
+];
+
 /** Where to start on a device nobody has measured yet. */
 export function startLevel(d: DeviceHints): number {
   if (d.coarse) return d.memory <= 2 || d.cores <= 2 ? 0 : d.cores >= 8 && d.memory >= 6 ? 2 : 1;
@@ -26,7 +35,7 @@ export function startLevel(d: DeviceHints): number {
 }
 /** ... and how far it may climb: long views cost memory phones don't have. */
 export function topLevel(d: DeviceHints): number {
-  return d.coarse ? (d.memory >= 6 ? 3 : 2) : d.cores >= 8 && d.memory >= 8 ? 4 : 3;
+  return d.coarse ? (d.memory <= 2 ? 1 : d.memory >= 6 ? 3 : 2) : d.cores >= 8 && d.memory >= 8 ? 4 : 3;
 }
 
 interface Kept { level: number; ceiling: number; mine: boolean }
@@ -45,9 +54,11 @@ export class AutoQuality {
   private good = 0; private bad = 0;
   private rest = 6; // (the first seconds in a world are busy ones)
   private climbed = false;
+  private levels: readonly Quality[];
 
   constructor(private settings: Quality, private store: { get(): string | null; set(v: string): void },
     firstRun: boolean, hints: DeviceHints = deviceHints()) {
+    this.levels = hints.coarse ? PHONE_LEVELS : LEVELS;
     this.level = startLevel(hints);
     this.ceiling = topLevel(hints);
     this.active = firstRun;
@@ -56,18 +67,18 @@ export class AutoQuality {
       try {
         const k = JSON.parse(raw) as Kept;
         this.active = !!k.mine;
-        this.level = Math.max(0, Math.min(LEVELS.length - 1, k.level | 0));
+        this.level = Math.max(0, Math.min(this.levels.length - 1, k.level | 0));
         this.ceiling = Math.max(0, Math.min(this.ceiling, k.ceiling | 0));
       } catch { /* start over */ }
     } else if (firstRun) {
-      Object.assign(settings, LEVELS[this.level]);
+      Object.assign(settings, this.levels[this.level]);
       this.keep();
     }
   }
 
   /** The player picked something else than we did: theirs from now on. */
   private overruled(): boolean {
-    const want = LEVELS[this.level], s = this.settings;
+    const want = this.levels[this.level], s = this.settings;
     for (const k in want) if (s[k as keyof Quality] !== want[k as keyof Quality]) { this.active = false; this.keep(); return true; }
     return false;
   }
@@ -76,15 +87,14 @@ export class AutoQuality {
 
   /**
    * Feed a frame while the game is simply being played (not while the world
-   * streams in after a jump). `frame` = its length, `refresh` = the screen's
-   * interval, `busy` = script time, all in ms; `scale` = the render scale in
-   * use. Returns true when it changed the settings.
+   * streams in after a jump). `frame` = its length, `target` = how long
+   * one should take, `busy` = script time, all in ms; `scale` = the render scale
+   * in use, `spent` = it can go no lower. Returns true when it changed the settings.
    */
-  tick(frame: number, refresh: number, busy: number, scale: number): boolean {
+  tick(frame: number, target: number, busy: number, scale: number, spent = scale < 0.75): boolean {
     if (!this.active || frame > 250) return false;
     const dt = frame / 1000;
     if (this.rest > 0) { this.rest -= dt; return false; }
-    const target = Math.max(refresh, 1000 / 60); // sixty is enough to be happy with
     this.t += dt; this.frames++;
     if (frame > target * 1.35) this.late++;
     if (this.t < WINDOW) return false;
@@ -92,9 +102,10 @@ export class AutoQuality {
     this.t = this.frames = this.late = 0;
     if (this.overruled()) return false;
     // the render scale adapts first, and faster; this is for what it can't fix
-    const spent = scale < 0.75 || busy > target * 0.7;
-    if (late > 0.35 && spent) { this.good = 0; this.bad++; } else if (late < 0.04 && scale >= 0.99 && busy < target * 0.45) { this.good++; this.bad = 0; } else this.good = this.bad = 0;
-    if (this.bad >= PATIENCE_DOWN && this.level > 0) {
+    const cpu = busy > target * 0.7;
+    if (late > 0.35 && (spent || cpu)) { this.good = 0; this.bad++; } else if (late < 0.04 && scale >= 0.99 && busy < target * 0.45) { this.good++; this.bad = 0; } else this.good = this.bad = 0;
+    // (every other frame late, and nothing left to try: don't make them sit through more)
+    if ((this.bad >= PATIENCE_DOWN || (this.bad > 0 && late > 0.5)) && this.level > 0) {
       this.ceiling = this.level - 1; // it didn't hold: not again
       return this.go(this.level - 1);
     }
@@ -106,10 +117,11 @@ export class AutoQuality {
   }
 
   private go(level: number): boolean {
+    const was = this.level;
     this.level = level;
     this.good = this.bad = 0;
-    this.rest = REST;
-    Object.assign(this.settings, LEVELS[level]);
+    this.rest = level < was ? 4 : REST;
+    Object.assign(this.settings, this.levels[level]);
     this.keep();
     return true;
   }

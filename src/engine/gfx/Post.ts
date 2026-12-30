@@ -2,6 +2,11 @@
 // frame goes to a high-range target first, bright things bleed a soft glow, a
 // low sun throws shafts of light, then one last pass rolls the highlights off,
 // grades the colours by the hour and place and darkens the corners a little.
+//
+// Phones get the same look from a shorter chain (`lite`): colours in 32 bits a
+// pixel instead of 64 and two samples instead of four, so a frame moves about a
+// third of the memory; glow from a quarter-size picture through three steps
+// instead of five from half size; shafts at an eighth with ten steps.
 
 import * as THREE from 'three';
 import { TONE_GLSL } from './Env';
@@ -55,22 +60,22 @@ void main() {
   gl_FragColor = vec4(c / 12.0 * k, 1.0);
 }
 `;
-const RAYS = /* glsl */ `
+const RAYS = (n: number): string => /* glsl */ `
 uniform sampler2D src;
 uniform vec3 sun; // screen position, reach
 varying vec2 vU;
 void main() {
-  vec2 d = (sun.xy - vU) * 0.92 / 22.0, p = vU;
+  vec2 d = (sun.xy - vU) * 0.92 / ${n}.0, p = vU;
   float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   p += d * n;
   vec3 c = vec3(0.0); float w = 1.0;
-  for (int i = 0; i < 22; i++) {
+  for (int i = 0; i < ${n}; i++) {
     vec3 s = texture2D(src, clamp(p, 0.0, 1.0)).rgb;
     c += min(s, 3.0) * w;
-    w *= 0.93; p += d;
+    w *= ${Math.pow(0.93, 22 / n).toFixed(4)}; p += d;
   }
   float far = 1.0 - smoothstep(0.1, sun.z, length((vU - sun.xy) * vec2(1.6, 1.0)));
-  gl_FragColor = vec4(c / 22.0 * far, 1.0);
+  gl_FragColor = vec4(c / ${n}.0 * far, 1.0);
 }
 `;
 const FINAL = /* glsl */ `
@@ -106,7 +111,6 @@ void main() {
 }
 `;
 
-const LEVELS = 5;
 
 export interface Grade {
   exposure: number; saturation: number; contrast: number; vignette: number;
@@ -129,13 +133,22 @@ export class Post {
   private bright = this.pass(BRIGHT);
   private down = this.pass(DOWN);
   private up = this.pass(UP, { k: { value: 1 } });
-  private rays = this.pass(RAYS, { sun: { value: new THREE.Vector3() } });
+  private rays: THREE.ShaderMaterial;
+  private readonly levels: number;
+  /** smooth block edges (several samples a pixel) */
+  smooth = true;
+  private sampled = 0;
+  /** the way a phone keeps its colours: set once it is known to work */
+  private packed: boolean | null = null;
+  private readonly rayOpts = { sun: { value: new THREE.Vector3() } };
   private final = this.pass(FINAL, {
     bloom: { value: null }, rays: { value: null }, uBloom: { value: 0.5 }, uRays: { value: new THREE.Color() },
     uGrade: { value: new THREE.Vector4() }, uTint: { value: new THREE.Color() }, uShadow: { value: new THREE.Color() },
   });
 
-  constructor(private gl: THREE.WebGLRenderer) {
+  constructor(private gl: THREE.WebGLRenderer, private readonly lite = false) {
+    this.rays = this.pass(RAYS(lite ? 10 : 22), this.rayOpts);
+    this.levels = lite ? 3 : 5;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     this.quad = new THREE.Mesh(g, this.final);
@@ -158,18 +171,35 @@ export class Post {
   }
 
   private fit(w: number, h: number): void {
-    if (this.target && this.target.width === w && this.target.height === h) return;
-    this.free();
-    const o = { type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter } as const;
     // four samples up to about full HD, two above that (a sharp screen hides the rest)
-    const samples = Math.min(this.gl.capabilities.maxSamples, w * h > 3.4e6 ? 2 : 4);
+    const samples = this.smooth ? Math.min(this.gl.capabilities.maxSamples, this.lite || w * h > 3.4e6 ? 2 : 4) : 0;
+    if (this.target && this.target.width === w && this.target.height === h && this.sampled === samples) return;
+    this.free();
+    this.sampled = samples;
+    this.packed ??= this.lite && this.canPack();
+    const o = { ...(this.packed ? { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type } as const : { type: THREE.HalfFloatType } as const), generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter } as const;
     this.target = new THREE.WebGLRenderTarget(w, h, { ...o, samples, depthBuffer: true });
-    let mw = w, mh = h;
-    for (let i = 0; i < LEVELS; i++) {
+    let mw = this.lite ? w >> 1 : w, mh = this.lite ? h >> 1 : h;
+    for (let i = 0; i < this.levels; i++) {
       mw = Math.max(1, mw >> 1); mh = Math.max(1, mh >> 1);
       this.mips.push(new THREE.WebGLRenderTarget(mw, mh, { ...o, depthBuffer: false }));
     }
-    this.ray = new THREE.WebGLRenderTarget(Math.max(1, w >> 2), Math.max(1, h >> 2), { ...o, depthBuffer: false });
+    this.ray = new THREE.WebGLRenderTarget(Math.max(1, w >> (this.lite ? 3 : 2)), Math.max(1, h >> (this.lite ? 3 : 2)), { ...o, depthBuffer: false });
+  }
+
+  /** Can this GPU draw into three small floats packed in 32 bits? */
+  private canPack(): boolean {
+    const gl = this.gl.getContext() as WebGL2RenderingContext;
+    if (!gl.getExtension('EXT_color_buffer_float')) return false;
+    const tex = gl.createTexture(), fb = gl.createFramebuffer();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R11F_G11F_B10F, 4, 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.deleteFramebuffer(fb); gl.deleteTexture(tex);
+    this.gl.resetState();
+    return ok;
   }
 
   /** The target to draw the world into, sized to the canvas. */
@@ -189,20 +219,22 @@ export class Post {
   finish(): void {
     const g = this.grade, src = this.target!, m = this.mips;
     this.bright.uniforms.src.value = src.texture;
+    // (four taps between texels: they cover 4x4 of them, all of a quarter-size pixel)
     (this.bright.uniforms.px.value as THREE.Vector2).set(1 / src.width, 1 / src.height);
     this.draw(this.bright, m[0]);
-    for (let i = 1; i < LEVELS; i++) {
+    const top = this.levels;
+    for (let i = 1; i < top; i++) {
       this.down.uniforms.src.value = m[i - 1].texture;
       (this.down.uniforms.px.value as THREE.Vector2).set(1 / m[i - 1].width, 1 / m[i - 1].height);
       this.draw(this.down, m[i]);
     }
     const shafts = this.sun.z > 0 && g.rays.r > 0.004;
     if (shafts) {
-      this.rays.uniforms.src.value = m[1].texture;
+      this.rays.uniforms.src.value = m[this.lite ? 0 : 1].texture;
       (this.rays.uniforms.sun.value as THREE.Vector3).set(this.sun.x, this.sun.y, 1.15);
       this.draw(this.rays, this.ray);
     }
-    for (let i = LEVELS - 1; i > 0; i--) {
+    for (let i = top - 1; i > 0; i--) {
       this.up.uniforms.src.value = m[i].texture;
       this.up.uniforms.k.value = i === 1 ? 0.55 : 0.8;
       (this.up.uniforms.px.value as THREE.Vector2).set(0.5 / m[i].width, 0.5 / m[i].height);

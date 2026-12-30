@@ -10,6 +10,7 @@ import type { EntityManager } from './EntityManager';
 import type { AudioEngine } from './Audio';
 import type { EffectId, Player } from './Player';
 import { cherryTree, mapleTree, mapleLeaves } from './Trees';
+import { effects } from './gfx/Effects';
 
 type Drop = [id: number, count: number];
 
@@ -253,6 +254,7 @@ export function firecrackerBurst(entities: EntityManager, audio: AudioEngine | n
   for (let i = 0; i < 6; i++) {
     setTimeout(() => {
       audio?.play('pop', 1);
+      effects.play('burst', x + (Math.random() - 0.5) * 1.2, y + 0.4 + Math.random() * 0.8, z + (Math.random() - 0.5) * 1.2, { size: 0.35, color: i % 2 ? 0xffc83c : 0xff4a3a, time: 0.5 });
       entities.spawnSmoke(x + (Math.random() - 0.5) * 1.4, y + Math.random() * 0.8, z + (Math.random() - 0.5) * 1.4, 1);
       entities.spawnTorchFlame(x + (Math.random() - 0.5), y + 0.3 + Math.random() * 0.6, z + (Math.random() - 0.5));
     }, i * 90);

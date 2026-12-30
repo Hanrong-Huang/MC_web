@@ -152,6 +152,10 @@ uniform highp sampler2DShadow uShMap;
 uniform highp sampler2DShadow uShEnt;
 uniform vec4 uShT;
 float shTap(sampler2DShadow m, vec2 uv, float z) { return texture(m, vec3(uv, z)); }
+#ifdef LITE
+// phones: one lookup, which the GPU blends over four texels by itself
+float shSoft4(sampler2DShadow m, vec3 p, float t) { return texture(m, p); }
+#else
 float shSoft4(sampler2DShadow m, vec3 p, float t) {
   vec2 q = p.xy / t + 0.5, f = fract(q), b = (floor(q) - 0.5) * t;
   vec2 w0 = 3.0 - 2.0 * f, w1 = 1.0 + 2.0 * f; // 3x3 tent as four bilinear taps
@@ -159,6 +163,8 @@ float shSoft4(sampler2DShadow m, vec3 p, float t) {
   return (w0.x * w0.y * shTap(m, b + o0, p.z) + w1.x * w0.y * shTap(m, b + vec2(o1.x, o0.y), p.z)
     + w0.x * w1.y * shTap(m, b + vec2(o0.x, o1.y), p.z) + w1.x * w1.y * shTap(m, b + o1, p.z)) / 16.0;
 }
+#endif
+#if SHADOWS > 1 && !defined(LITE)
 float shSoft9(sampler2DShadow m, vec3 p, float t) {
   vec2 q = p.xy / t + 0.5, f = fract(q), b = (floor(q) - 0.5) * t;
   vec3 wu = vec3(4.0 - 3.0 * f.x, 7.0, 1.0 + 3.0 * f.x), wv = vec3(4.0 - 3.0 * f.y, 7.0, 1.0 + 3.0 * f.y);
@@ -172,7 +178,6 @@ float shSoft9(sampler2DShadow m, vec3 p, float t) {
     + wu.z * wv.z * shTap(m, b + vec2(u.z, v.z), p.z);
   return s / 144.0;
 }
-#if SHADOWS > 1
 #define SH_SOFT shSoft9
 #else
 #define SH_SOFT shSoft4

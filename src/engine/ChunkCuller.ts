@@ -1,6 +1,7 @@
-// Which chunk geometry is worth drawing. A chunk is one mesh, its triangles in
-// order of height, so any band of its 16-high sections is one index range and
-// culling below a chunk's surface costs no extra draw calls.
+// Which chunk geometry is worth drawing. A chunk's triangles lie in order of
+// height, so any band of its 16-high sections is one index range and culling
+// below a chunk's surface costs no extra draw calls. (Its opaque part and the
+// part with holes are two such runs in the same buffers.)
 //
 // Occlusion: a line of sight only ever runs one way along each axis, so per
 // octant around the camera the sections are visited outwards, and one is seen
@@ -28,7 +29,11 @@ interface Entry {
 }
 
 /** what a chunk mesh carries for the culler */
-export interface SectionRange { starts: Uint32Array | null; from: number; count: number }
+export interface SectionRange {
+  starts: Uint32Array | null; from: number; count: number;
+  /** solid parts only: 0 the opaque one, 1 the one with holes */
+  part?: 0 | 1;
+}
 
 const SIDE = 41;            // chunks across the grid (views up to 18 chunks + margin)
 const MID = SIDE >> 1;
@@ -120,14 +125,20 @@ export class ChunkCuller {
     for (const e of this.map.values()) for (const m of e.meshes) { m.visible = true; m.frustumCulled = true; }
   }
 
-  /** The seen band as an index range of each mesh. */
+  /** The seen band as an index range of each mesh, and its turn. Opaque blocks
+   *  go first, then those with holes; but where you are and right next to it the
+   *  leaves in your face still go before the land they hide. */
   private range(e: Entry): void {
+    const far = Math.min(2, Math.max(Math.abs(e.cx - this.camCx), Math.abs(e.cz - this.camCz)) || 0);
     for (const m of e.meshes) {
       const r = m.userData.range as SectionRange;
+      if (r.part !== undefined) m.renderOrder = far * 2 + r.part - 6;
       if (!r.starts) { r.from = 0; r.count = Infinity; continue; }
       if (e.hi < e.lo) { r.from = 0; r.count = 0; continue; }
-      r.from = r.starts[e.lo];
-      r.count = r.starts[e.hi + 1] - r.from;
+      // (solid geometry runs from the top down, water from the bottom up)
+      const a = r.starts[e.lo], b = r.starts[e.hi + 1];
+      r.from = Math.min(a, b);
+      r.count = Math.abs(b - a);
     }
   }
 

@@ -27,6 +27,10 @@ export interface OptionsHost {
   onToggleMusic: () => void;
   onToggleSound: () => void;
   onControls: () => void;
+  /** measure how fast this device draws; missing where it can't start (multiplayer) */
+  onSpeedTest?: () => void;
+  /** opened from a world, which closes for the test */
+  inWorld: boolean;
   onEditLayout: () => void;
   onTutorial: () => void;
   toast: (text: string | Msg) => void;
@@ -152,6 +156,11 @@ export class OptionsScreen {
     this.slider('Render Distance', 'Chunks drawn around you. Lower it if the game stutters.', [6, 12, 2],
       () => this.host.settings.view, (v) => t('{n} chunks', { n: v }),
       (v) => { this.host.settings.view = v; this.host.save(); this.host.onViewDist?.(v); });
+    const test = this.host.onSpeedTest;
+    if (test) {
+      this.action('Speed Test', this.host.inWorld ? 'Measures how fast this device draws the game, in about 75 seconds. Your world is saved, closed and opened again afterwards.'
+        : 'Measures how fast this device draws the game, in about 75 seconds. Nothing is saved or sent.', 'Start Test', test);
+    }
     this.group('Camera');
     const [getFov, setFov] = this.ui('fov');
     this.slider('Field of View', 'How wide you see. Sprinting widens it a little.', [50, 110, 1], getFov, pct, setFov);

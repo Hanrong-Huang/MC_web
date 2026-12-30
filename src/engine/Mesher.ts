@@ -10,6 +10,7 @@
 // face shade x corner occlusion apart: x = 2 * round(31 * k) + sky.
 
 import { CX, CZ, CY, isGlower } from './Chunk';
+import { VARIETY, altName, placeHash } from './TileVariety';
 import { B, def, hasDef, ID_LIMIT, OPAQUE_LUT, OCCLUDE_LUT, CROSS_BLOCKS, TINTED_TILES, SHAPED, SLAB_IDS, STAIR_IDS, FENCE_IDS, GATE_IDS, DOOR_IDS, DOOR_LOWERS, REDSTONE_ONLY_DOORS, TRAPDOOR_IDS, connectsTo, crossTile, SOUL_LIGHTS, emitLevel, doorFootprints, DOOR_THICK, trapdoorBox, dustShape, H4, RAIL_IDS, WET_LUT, PLANT_MODELS } from './Blocks';
 import { emitPlantModel, wideParts } from './MesherPlants';
 import { skyLight, beginLight, seedLight, floodLight, regionIdx, RX0, RX1, RW, SKYR, TORCHR, SOULR, TORCH_LEVEL } from './MesherLight';
@@ -47,16 +48,22 @@ export interface MeshWorld {
   redstonePower: ReadMap<number>;
   generator: { grassTint(wx: number, wz: number, out: { r: number; g: number; b: number }): void };
 }
-export interface MeshAtlas { rect(name: string): UVRect; }
+export interface MeshAtlas { rect(name: string): UVRect; opaque?: TileOpacity }
+/** Which atlas tiles have no see-through texel (1), by grid cell. */
+export interface TileOpacity { cols: number; rows: number; tiles: Uint8Array }
 
-/** Raw geometry arrays for one material (solid or water) — transferable to/from a worker. */
+/** Raw geometry arrays (solid or water) — transferable to/from a worker. */
 export interface GeoArrays {
   positions: Float32Array; lights: Float32Array; tints: Float32Array;
   uvs: Float32Array; indices: Uint32Array | Uint16Array;
   /** vertical extent of the vertices, for a tight culling volume */
   minY?: number; maxY?: number;
-  /** index offset where each 16-high section starts (+ the end), see ChunkCuller */
+  /** index offset where each 16-high section starts (+ the end), see ChunkCuller.
+   *  Solid geometry holds its opaque quads first, then those with holes, each
+   *  from the top down, so there the offsets fall. */
   starts?: Uint32Array;
+  /** the same for the quads with holes in them (only solid geometry has these) */
+  cutStarts?: Uint32Array;
 }
 export interface ChunkMeshData {
   solid: GeoArrays | null; water: GeoArrays | null;
@@ -190,16 +197,21 @@ const GEO_POOLS: Pool[] = [0, 1].map(() => ({
   uv: new Float32Array(2 * 8192), idx: new Uint32Array(12288),
 }));
 
+// buildSolid's notes per quad: is it opaque, and its new place
+let QUAD_OPAQUE = new Uint8Array(4096);
+let QUAD_TO = new Uint32Array(4096);
+const NONE = 0xffffffff;
+
 export class GeoBuilder {
   private p: Pool;
   vertCount = 0;
   idxCount = 0;
-  private starts = new Uint32Array(SECTIONS + 1);
-  private section = 0;
+  private layers = new Uint32Array(CY + 1);
+  private layer = 0;
 
-  /** The cells from here on lie in section `s` (they come in order of height). */
-  startSection(s: number): void {
-    while (this.section < s) this.starts[++this.section] = this.idxCount;
+  /** The cells from here on lie at height `y` (they come in order of height). */
+  startLayer(y: number): void {
+    while (this.layer < y) this.layers[++this.layer] = this.idxCount;
   }
 
   constructor(poolIdx: number) {
@@ -230,7 +242,8 @@ export class GeoBuilder {
     this.vertCount = n + 1;
   }
 
-  /** Append two triangles (6 indices). */
+  /** Append two triangles (6 indices) over the four vertices of one quad: quads never
+   *  share vertices, and each has exactly four (buildSolid counts on it). */
   tri2(a: number, b: number, c: number, d: number, e: number, f: number): void {
     const p = this.p;
     if (this.idxCount + 6 > p.idx.length) {
@@ -266,18 +279,71 @@ export class GeoBuilder {
     }
   }
 
-  build(faces = false): GeoArrays | null {
+  /** The solid geometry, its opaque quads apart from those with holes. */
+  buildSolid(opaque?: TileOpacity): GeoArrays | null {
     if (this.vertCount === 0) return null;
-    if (faces) this.markFaces();
+    this.markFaces();
+    this.startLayer(CY);
+    const { pos, lit, tint, uv, idx } = this.p, n = this.vertCount, ni = this.idxCount;
+    // every quad has four vertices of its own, one after the other: its tile
+    // (looked up at its middle) says whether it can have holes
+    const quads = n >> 2;
+    if (QUAD_TO.length < quads) { QUAD_TO = new Uint32Array(quads * 2); QUAD_OPAQUE = new Uint8Array(quads * 2); }
+    if (opaque) {
+      const { cols, rows, tiles } = opaque, ku = cols / 2, kv = rows / 2;
+      for (let q = 0, i = 0; q < quads; q++, i += 8) {
+        QUAD_OPAQUE[q] = tiles[((uv[i + 1] + uv[i + 5]) * kv | 0) * cols + ((uv[i] + uv[i + 4]) * ku | 0)];
+      }
+    } else QUAD_OPAQUE.fill(0, 0, quads);
+    let io = 0;
+    for (let i = 0; i < ni; i += 6) io += QUAD_OPAQUE[idx[i] >> 2];
+    io *= 6;
+    // 16-bit indices whenever they fit: half the index upload for most chunks
+    const indices = n <= 65535 ? new Uint16Array(ni) : new Uint32Array(ni);
+    const starts = new Uint32Array(SECTIONS + 1), cutStarts = new Uint32Array(SECTIONS + 1);
+    QUAD_TO.fill(NONE, 0, quads);
+    starts[SECTIONS] = 0; cutStarts[SECTIONS] = io;
+    // From the top down, so from above ground the surface goes before the caves
+    // it hides: the opaque quads layer by layer, those with holes by section
+    // (trees are mostly seen from below)
+    let k = 0, next = 0;
+    for (let part = 1; part >= 0; part--) {
+      const step = part ? 1 : 16, at = part ? starts : cutStarts;
+      for (let y = CY - step; y >= 0; y -= step) {
+        for (let i = this.layers[y], end = this.layers[y + step]; i < end; i += 6) {
+          const q = idx[i] >> 2;
+          if (QUAD_OPAQUE[q] !== part) continue;
+          if (QUAD_TO[q] === NONE) QUAD_TO[q] = next++;
+          const d = (QUAD_TO[q] - q) * 4;
+          for (let e = i + 6, f = i; f < e; f++) indices[k++] = idx[f] + d;
+        }
+        if ((y & 15) === 0) at[y >> 4] = k;
+      }
+    }
+    const positions = new Float32Array(n * 3), lights = new Float32Array(n * 2), tints = new Float32Array(n * 3), uvs = new Float32Array(n * 2);
+    let minY = Infinity, maxY = -Infinity;
+    for (let q = 0; q < quads; q++) {
+      const to = QUAD_TO[q];
+      let f = q * 12, t = to * 12;
+      for (let i = 0; i < 12; i++) { positions[t + i] = pos[f + i]; tints[t + i] = tint[f + i]; }
+      for (let i = 1; i < 12; i += 3) { const y = pos[f + i]; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+      f = q * 8; t = to * 8;
+      for (let i = 0; i < 8; i++) { lights[t + i] = lit[f + i]; uvs[t + i] = uv[f + i]; }
+    }
+    return { minY, maxY, starts, cutStarts, positions, lights, tints, uvs, indices };
+  }
+
+  build(): GeoArrays | null {
+    if (this.vertCount === 0) return null;
     const p = this.p, n = this.vertCount;
     // 16-bit indices whenever they fit: half the index upload for most chunks
     const indices = n <= 65535 ? new Uint16Array(p.idx.subarray(0, this.idxCount)) : p.idx.slice(0, this.idxCount);
     let minY = Infinity, maxY = -Infinity;
     for (let i = 1; i < n * 3; i += 3) { const y = p.pos[i]; if (y < minY) minY = y; if (y > maxY) maxY = y; }
-    this.startSection(SECTIONS);
+    this.startLayer(CY);
     return {
       minY, maxY,
-      starts: this.starts,
+      starts: Uint32Array.from({ length: SECTIONS + 1 }, (_, s) => this.layers[s * 16]),
       positions: p.pos.slice(0, n * 3),
       lights: p.lit.slice(0, n * 2),
       tints: p.tint.slice(0, n * 3),
@@ -319,6 +385,9 @@ function kindOf(id: number): number {
 let rectAtlas: MeshAtlas | null = null;
 const FACE_RECT: (UVRect | undefined)[] = new Array(ID_LIMIT * 6);
 const FACE_TINTED = new Uint8Array(ID_LIMIT * 6);
+// tiles with several versions, and how the face may be turned (TileVariety)
+const FACE_ALTS: (UVRect[] | null)[] = new Array(ID_LIMIT * 6).fill(null);
+const FACE_TURN = new Uint8Array(ID_LIMIT * 6);
 function faceRect(atlas: MeshAtlas, id: number, face: number): UVRect {
   if (atlas !== rectAtlas) { rectAtlas = atlas; FACE_RECT.fill(undefined); }
   const k = id * 6 + face;
@@ -328,6 +397,10 @@ function faceRect(atlas: MeshAtlas, id: number, face: number): UVRect {
     r = atlas.rect(tile);
     FACE_RECT[k] = r;
     FACE_TINTED[k] = TINTED_TILES.has(tile) ? 1 : 0;
+    const vary = VARIETY[tile], turn = vary ? (face === 2 || face === 3 ? vary.top : vary.side) : 0;
+    FACE_TURN[k] = turn || (vary?.alts ? 16 : 0); // 16: other versions, never turned
+    FACE_ALTS[k] = null;
+    if (FACE_TURN[k]) { FACE_ALTS[k] = [r]; for (let n = 1; n <= vary!.alts; n++) FACE_ALTS[k]!.push(atlas.rect(altName(tile, n))); }
   }
   return r;
 }
@@ -524,7 +597,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
   // --- geometry --------------------------------------------------------------
   let emitFrom = -1; // first vertex of the glowing block just drawn, if any
   for (let y = 0; y < maxY; y++) {
-    if ((y & 15) === 0) { solid.startSection(y >> 4); water.startSection(y >> 4); }
+    solid.startLayer(y); water.startLayer(y);
     for (let z = 0; z < CZ; z++) {
       for (let x = 0; x < CX; x++) {
         const pi = padIdx(x, y, z);
@@ -713,7 +786,13 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
           }
 
           const geo = FACE_GEO[face];
-          const rect = faceRect(atlas, id, face);
+          let rect = faceRect(atlas, id, face), turn = 0;
+          const vary = FACE_TURN[id * 6 + face];
+          if (vary) {
+            const alts = FACE_ALTS[id * 6 + face]!, h = placeHash(bx + x, vary & 8 ? 0 : y, bz + z, face);
+            rect = alts[(h & 255) % alts.length];
+            turn = (h >>> 8) & vary & 7;
+          }
           const shade = FACE_SHADE[face];
           const base = target.vertCount;
           const tint = FACE_TINTED[id * 6 + face] ? tintAt(x, z) : id === B.GRASS && face !== 3 ? grassSideTint(tintAt(x, z)) : WHITE;
@@ -805,8 +884,8 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
             }
             target.v(x + px, y + py, z + pz, skyK, k * torch + flag + soul * FLAG_SOUL,
               tint[0], tint[1], tint[2],
-              a ? rect.u1 : rect.u0,
-              b ? rect.v0 : rect.v1); // b=1 is the face top -> image top (flipY=false)
+              (turn & 4 ? b : a) ^ (turn & 1) ? rect.u1 : rect.u0,
+              (turn & 4 ? a : b) ^ ((turn >> 1) & 1) ? rect.v0 : rect.v1); // b=1 is the face top -> image top (flipY=false)
           }
 
           // flip the quad diagonal when AO is anisotropic
@@ -818,7 +897,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
   }
 
   if (emitFrom >= 0) solid.markEmit(emitFrom);
-  return { solid: solid.build(true), water: water.build(), graph: sectionGraph(chunk.data) };
+  return { solid: solid.buildSolid(atlas.opaque), water: water.build(), graph: sectionGraph(chunk.data) };
 }
 
 /** Crossed billboards for plants (flowers, grass, sugar cane). Both windings

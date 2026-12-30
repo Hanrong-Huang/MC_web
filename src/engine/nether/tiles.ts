@@ -3,13 +3,16 @@
 
 import { mulberry32 } from '../Noise';
 import type { TexKit } from '../Textures';
+import { cellAt, voronoi } from '../TexturesKit';
+import { barkPx, LEAF, leavesPx, ringsPx } from '../TexturesNature';
+import { BRICK_BOND, coursesPx } from '../TexturesBuilt';
 
 type Ctx = CanvasRenderingContext2D;
 type Tiles = Record<string, (c: Ctx, x: number, y: number) => void>;
 type Items = Record<string, (c: Ctx) => void>;
 
 export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): void {
-  const { Px, pal, hex, mixC, clampI, fbm, tileNoise, voronoi, cellAt, rampFill, spritePx, outlinePx } = k;
+  const { Px, pal, hex, mixC, clampI, fbm, tileNoise, rampFill, spritePx, outlinePx } = k;
   type P = InstanceType<typeof Px>;
   const tile = (name: string, make: () => P): void => { tiles[name] = (c, x, y) => { c.clearRect(x, y, 16, 16); make().put(c, x, y); }; };
   const sprite = (name: string, rows: string[], cols: Record<string, string>, dark = 0.34): void => { items[name] = (c) => outlinePx(spritePx(rows, cols), dark).put(c, 0, 0); };
@@ -113,19 +116,19 @@ export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): v
     return p;
   });
   tile('hearthwood', () => {
-    const p = k.barkPx(pal(['#1d1615', '#261d1b', '#312523', '#3d2f2b', '#4a3a34', '#594840']), 7091), r = mulberry32(7092);
+    const p = barkPx(pal(['#1d1615', '#261d1b', '#312523', '#3d2f2b', '#4a3a34', '#594840']), 7091), r = mulberry32(7092);
     // heat showing between the plates of bark
     for (const x0 of [3, 9, 13]) { let x = x0; for (let y = rnd(r, 5); y < 16; y++) { if (r() < 0.24) x += r() < 0.5 ? 1 : -1; if (r() < 0.78) { p.set(x, y, r() < 0.45 ? '#ffb54a' : '#ee6a1e'); p.set(x + 1, y, '#7e2c12'); } } }
     return p;
   });
-  tile('hearthwood_top', () => k.ringsPx(pal(['#1d1615', '#312523', '#4a3a34', '#594840']), pal(['#6a2a12', '#a8461a', '#dc6e24', '#f59a3c']), 7093));
+  tile('hearthwood_top', () => ringsPx(pal(['#1d1615', '#312523', '#4a3a34', '#594840']), pal(['#6a2a12', '#a8461a', '#dc6e24', '#f59a3c']), 7093));
   tile('hearth_vent', () => {
-    const p = k.ringsPx(pal(['#1d1615', '#312523', '#4a3a34', '#594840']), pal(['#3a1a10', '#6a2a12', '#8a3a18', '#a8461a']), 7094);
+    const p = ringsPx(pal(['#1d1615', '#312523', '#4a3a34', '#594840']), pal(['#3a1a10', '#6a2a12', '#8a3a18', '#a8461a']), 7094);
     for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const d = Math.hypot(x - 7.5, y - 7.5); if (d < 5.6) p.set(x, y, d < 2.4 ? '#fff3c4' : d < 3.8 ? '#ffce62' : d < 4.9 ? '#ff8f2c' : '#c4441a'); }
     return p;
   });
   tile('hearth_crown', () => {
-    const p = k.leavesPx(pal(['#3a1410', '#521c12', '#6e2814', '#8c3818', '#a84c1e', '#c4662a']), 7101, 46, 0.4), r = mulberry32(7102);
+    const p = leavesPx(pal(['#3a1410', '#521c12', '#6e2814', '#8c3818', '#a84c1e', '#c4662a']), 7101, LEAF.star, 6, 6, 0.9, 5), r = mulberry32(7102);
     for (let i = 0; i < 5; i++) { const x = rnd(r, 16), y = rnd(r, 16); p.set(x, y, '#ffb648'); p.set(x + 1, y, '#e0702a'); }
     return p;
   });
@@ -193,7 +196,7 @@ export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): v
     return p;
   });
   tile('forge_brick', () => {
-    const p = k.bricksPx(pal(['#3d3436', '#483d3e', '#544746', '#60524f', '#6d5d58']), hex('#201a1d'), 8, 4, 7161), r = mulberry32(7162);
+    const p = coursesPx(pal(['#3d3436', '#483d3e', '#544746', '#60524f', '#6d5d58']), hex('#201a1d'), BRICK_BOND, 7161), r = mulberry32(7162);
     for (let i = 0; i < 5; i++) { const x = rnd(r, 16), y = [3, 7, 11, 15][rnd(r, 4)]; p.set(x, y, '#e8702a'); p.set(x + 1, y, '#8a3416'); }
     return p;
   });

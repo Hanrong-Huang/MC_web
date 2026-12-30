@@ -17,7 +17,17 @@ let fails = 0;
 const check = (name: string, ok: boolean, more = ''): void => { console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ` ${more}`}`); if (!ok) fails++; };
 let seed = 7;
 const rnd = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-const atlas = { rect: () => ({ u0: 0, v0: 0, u1: 1, v1: 1 }) };
+// a made-up atlas: a cell per tile, those of leaves and plants (and more, to be nasty) with holes
+const cells = new Map<string, number>();
+const holey = (n: string): boolean => /leaves|glass|torch|grass$|poppy|vines|fern|flower|stone$/.test(n);
+const atlas = {
+  opaque: { cols: 8, rows: 128, tiles: new Uint8Array(1024) },
+  rect: (n: string) => {
+    let c = cells.get(n);
+    if (c === undefined) { cells.set(n, c = cells.size); atlas.opaque.tiles[c] = holey(n) ? 0 : 1; }
+    return { u0: ((c & 7) + 0.01) / 8, v0: ((c >> 3) + 0.01) / 128, u1: ((c & 7) + 0.99) / 8, v1: ((c >> 3) + 0.99) / 128 };
+  },
+};
 
 for (const [dim, ox, oz] of [['overworld', 19, -12], ['overworld', -3, 0], ['nether', 0, 0]] as const) {
   const world = new World(12345, 2);
@@ -70,10 +80,29 @@ for (const [dim, ox, oz] of [['overworld', 19, -12], ['overworld', -3, 0], ['net
   }
   check(`${dim} ${ox},${oz}: sky light as a plain flood gives it`, badS === 0, `${badS} cells`);
   check(`${dim} ${ox},${oz}: block light as a plain flood gives it (${lit} cells lit)`, badT === 0 && lit > 0, `${badT} cells`);
-  const st = geo.solid!.starts!;
-  let order = st[0] === 0 && st[SECTIONS] === geo.solid!.indices.length;
-  for (let s = 0; s < SECTIONS; s++) if (st[s] > st[s + 1]) order = false;
-  check(`${dim} ${ox},${oz}: section offsets cover the whole index`, order, [...st].join());
+  // --- the opaque part and the part with holes ---------------------------------
+  const G = geo.solid!, open = G.starts!, cut = G.cutStarts!, end = G.indices.length;
+  let order = open[SECTIONS] === 0 && open[0] === cut[SECTIONS] && cut[0] === end && open[0] > 0 && open[0] < end;
+  for (let s = 0; s < SECTIONS; s++) if (open[s] < open[s + 1] || cut[s] < cut[s + 1]) order = false;
+  check(`${dim} ${ox},${oz}: section offsets cover the whole index`, order, `${[...open].join()} | ${[...cut].join()}`);
+  let wrong = 0, away = 0, torn = 0;
+  const used = new Uint8Array(G.positions.length / 12);
+  for (let i = 0; i < end; i += 6) {
+    const q = G.indices[i] >> 2, a = q * 4;
+    used[q] = 1;
+    for (let k = 1; k < 6; k++) if (G.indices[i + k] >> 2 !== q) torn++;
+    const tile = Math.floor((G.uvs[a * 2 + 1] + G.uvs[a * 2 + 5]) * 64) * 8 + Math.floor((G.uvs[a * 2] + G.uvs[a * 2 + 4]) * 4);
+    if (atlas.opaque.tiles[tile] !== (i < open[0] ? 1 : 0)) wrong++;
+    const st = i < open[0] ? open : cut;
+    let s = SECTIONS - 1;
+    while (i >= st[s]) s--;
+    const y = (G.positions[a * 3 + 1] + G.positions[a * 3 + 7]) / 2;
+    if (y < s * 16 - 1 || y > s * 16 + 17) away++;
+  }
+  check(`${dim} ${ox},${oz}: every quad with a hole in it is in the part for those, no other is`, wrong === 0, `${wrong} of ${end / 6}`);
+  check(`${dim} ${ox},${oz}: and lies in its section, on four vertices of its own`, away === 0 && torn === 0 && used.every((v) => v === 1), `${away} ${torn}`);
+  const unsure = buildChunkGeometry(world as never, chunk, { rect: atlas.rect }).solid!;
+  check(`${dim} ${ox},${oz}: tiles nobody vouches for all count as having holes`, unsure.starts![0] === 0 && unsure.cutStarts![0] === end);
 
   // --- sight -------------------------------------------------------------------
   const culler = new ChunkCuller();

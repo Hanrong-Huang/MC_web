@@ -4,6 +4,8 @@
 // drawing helpers arrive as `kit` (so this file never imports it at run time).
 
 import { mulberry32 } from './Noise';
+import { andesitePx } from './TexturesBuilt';
+import { CHERRY_R, CHERRY_SEAM, MAPLE_R, MAPLE_SEAM } from './TexturesTiles';
 import type { TexKit } from './Textures';
 
 type RGB = [number, number, number];
@@ -12,7 +14,7 @@ type Tiles = Record<string, (c: Ctx, x: number, y: number) => void>;
 type Items = Record<string, (c: Ctx) => void>;
 
 export function registerWorldTextures(k: TexKit, tiles: Tiles, items: Items): void {
-  const { Px, pal, hex, shade, mixC, clampI, fbm, tileNoise, voronoi, cellAt, bevelRegions, rampFill, spritePx, outlinePx, oreBlob, stonePx } = k;
+  const { Px, pal, hex, shade, mixC, clampI, fbm, tileNoise, rampFill, spritePx, outlinePx } = k;
   type P = InstanceType<typeof Px>;
   const tile = (name: string, make: () => P): void => { tiles[name] = (c, x, y) => { c.clearRect(x, y, 16, 16); make().put(c, x, y); }; };
   const item = (name: string, make: () => P): void => { items[name] = (c) => make().put(c, 0, 0); };
@@ -21,39 +23,8 @@ export function registerWorldTextures(k: TexKit, tiles: Tiles, items: Items): vo
   const sprite = (name: string, rows: string[], cols: Record<string, string>, dark = 0.34): void => item(name, () => outlinePx(spritePx(rows, cols), dark));
 
   // --- woods --------------------------------------------------------------------
-  const CHERRY = pal(['#c08f8a', '#cc9f98', '#d8aea6', '#e0bab1', '#e8c7bd', '#f0d4ca']), CHERRY_SEAM = hex('#9c6a68');
-  const MAPLE = pal(['#a56a3c', '#b27748', '#be8453', '#c9915f', '#d39e6c', '#dcab7b']), MAPLE_SEAM = hex('#7f4d2a');
+  const CHERRY = CHERRY_R, MAPLE = MAPLE_R;
   const BAMBOO_R = pal(['#b39a46', '#bfa750', '#cbb45c', '#d6c069', '#dfcb77', '#e8d68a']), BAMBOO_SEAM = hex('#8a7432');
-  tile('cherry_log_side', () => {
-    const p = k.barkPx(pal(['#2f2023', '#3b292c', '#483236', '#553c40', '#62474b', '#735559']), 4001);
-    // cherry bark: pale horizontal lenticels
-    const r = mulberry32(4002);
-    for (let i = 0; i < 9; i++) { const x = (r() * 16) | 0, y = (r() * 16) | 0, n = 2 + ((r() * 3) | 0); for (let j = 0; j < n; j++) p.set(x + j, y, j === 0 ? '#8d6d6c' : '#a18180'); }
-    return p;
-  });
-  tile('cherry_log_top', () => k.ringsPx(pal(['#2f2023', '#483236', '#62474b', '#735559']), pal(['#b57f7d', '#cf9f99', '#e3beb4', '#efd2c8']), 4003));
-  tile('cherry_planks', () => k.planksPx(CHERRY, CHERRY_SEAM, 4004));
-  tile('cherry_leaves', () => {
-    const p = k.leavesPx(pal(['#b8688a', '#cf7fa0', '#e195b4', '#ecabc5', '#f5c2d6', '#fcdbe7']), 4005, 54, 0.42);
-    const r = mulberry32(4006);
-    // open blossoms: white petals round a rosy heart, and the odd young leaf
-    for (let i = 0; i < 6; i++) { const x = (r() * 16) | 0, y = (r() * 16) | 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) p.set(x + a, y + b, '#fdeaf1'); p.set(x, y, '#d9507f'); }
-    for (let i = 0; i < 3; i++) p.set((r() * 16) | 0, (r() * 16) | 0, '#9aa860');
-    return p;
-  });
-  tile('maple_log_side', () => k.barkPx(pal(['#4b3f38', '#574a42', '#63554c', '#705f55', '#7d6b60', '#8c7a6e']), 4011));
-  tile('maple_log_top', () => k.ringsPx(pal(['#4b3f38', '#63554c', '#7d6b60', '#8c7a6e']), pal(['#a56a3c', '#be8453', '#d39e6c', '#e2b68a']), 4012));
-  tile('maple_planks', () => k.planksPx(MAPLE, MAPLE_SEAM, 4013));
-  const mapleTile = (name: string, cols: string[], seed: number, spark: string): void => tile(name, () => {
-    const p = k.leavesPx(pal(cols), seed, 50, 0.48);
-    const r = mulberry32(seed + 1);
-    // pointed three-lobed leaves catching the light
-    for (let i = 0; i < 6; i++) { const x = (r() * 16) | 0, y = (r() * 16) | 0; p.set(x, y, spark); p.set(x - 1, y + 1, spark); p.set(x + 1, y + 1, spark); p.set(x, y + 1, cols[4]); }
-    return p;
-  });
-  mapleTile('maple_leaves', ['#5e1712', '#7c211a', '#9a2d20', '#b53c26', '#c94e2e', '#dc673a'], 4014, '#ea8050');
-  mapleTile('orange_maple_leaves', ['#7a3c10', '#985015', '#b5651b', '#cc7a23', '#dd902f', '#eca640'], 4016, '#f5bb58');
-  mapleTile('golden_maple_leaves', ['#7d5f12', '#9c791a', '#b99224', '#d0a930', '#e1be42', '#efd15b'], 4018, '#f8e07a');
   tile('bamboo_block_side', () => {
     const p = new Px();
     const r = mulberry32(4021);
@@ -103,7 +74,6 @@ export function registerWorldTextures(k: TexKit, tiles: Tiles, items: Items): vo
     '..lLL..gLg......', '....LLgLLgL.....', '..LLLg.gg.LLL...', '.LLg...gL...LLl.',
     '.......g.LL.....', '......Lg...L....', '.....LL.........', '....l...........',
   ], { l: '#b6d070', L: '#7fa444', g: '#557a2c' });
-  tile('bamboo_leaves', () => k.leavesPx(pal(['#3b5a1f', '#4b6f28', '#5e8533', '#739b40', '#8ab151', '#a4c768']), 4026, 52, 0.55, true));
   plant('bamboo_shoot', [
     '................', '................', '................', '................',
     '.......l........', '......lL........', '......LLd.......', '.....lLbd.......',
@@ -165,12 +135,6 @@ export function registerWorldTextures(k: TexKit, tiles: Tiles, items: Items): vo
       const x = (r() * 16) | 0, y = (r() * 16) | 0, t = c[(r() * 5) | 0], d = r() < 0.5 ? 1 : -1;
       p.set(x, y, shade(t, 1.12)); p.set(x + d, y, t); p.set(x, y + 1, t); p.set(x - d, y + 1, shade(t, 0.8)); p.set(x + d, y - 1, shade(t, 0.9));
     }
-    return p;
-  });
-  tile('moss_block', () => {
-    const p = rampFill(new Px(), pal(['#465a24', '#50672a', '#5b7430', '#678137', '#738e3f', '#829c4b']), fbm(4103, [[4, 0.35], [8, 0.35], [16, 0.3]], 1.8), 4104, 0.35);
-    const r = mulberry32(4105);
-    for (let i = 0; i < 14; i++) { const x = (r() * 16) | 0, y = (r() * 16) | 0; p.set(x, y, '#93ac58'); p.set(x, y + 1, '#4d632a'); }
     return p;
   });
   tile('fern', () => {
@@ -322,16 +286,6 @@ export function registerWorldTextures(k: TexKit, tiles: Tiles, items: Items): vo
   };
   Object.entries(CORAL).forEach(([stem, cols], n) => {
     const g = pal(cols);
-    tile(`${stem}_coral_block`, () => {
-      const p = new Px(), v = voronoi(4130 + n, 14, 1), f = fbm(4140 + n, [[8, 0.5], [16, 0.5]], 1.6), r = mulberry32(4150 + n);
-      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-        const me = cellAt(v, x, y), edge = cellAt(v, x + 1, y) !== me || cellAt(v, x, y + 1) !== me;
-        // folded ridges with a pale crest, pocked with polyps
-        p.set(x, y, edge ? g[0] : g[clampI(1.4 + f(x, y) * 2.8, 5)]);
-      }
-      for (let i = 0; i < 9; i++) { const x = (r() * 16) | 0, y = (r() * 16) | 0; p.set(x, y, g[4]); p.set(x + 1, y + 1, g[1]); }
-      return p;
-    });
     tile(`${stem}_coral_fan`, () => {
       const p = new Px(), r = mulberry32(4160 + n);
       // branching lattice fanned out from a single foot
@@ -358,37 +312,6 @@ export function registerWorldTextures(k: TexKit, tiles: Tiles, items: Items): vo
   ], { y: '#d9e88a', h: '#fbffd0', G: '#6f8a3c', L: '#93ab54', g: '#4d6428' });
 
   // --- rock, soil, ores ------------------------------------------------------------------
-  const rock = (name: string, cols: string[], seed: number, oct: [number, number, number?][] = [[4, 0.2], [8, 0.42], [16, 0.38]], grain = 0.28): P => {
-    void name; return rampFill(new Px(), pal(cols), fbm(seed, oct, 1.6), seed + 1, grain);
-  };
-  tile('calcite', () => rock('calcite', ['#c5c6c0', '#d2d3cd', '#dcddd8', '#e5e6e1', '#eeeeea', '#f6f6f3'], 4201));
-  tile('tuff', () => {
-    const p = rock('tuff', ['#4f534b', '#5a5e55', '#656960', '#70746a', '#7c8075', '#898c82'], 4203);
-    const r = mulberry32(4204);
-    for (let i = 0; i < 12; i++) p.set((r() * 16) | 0, (r() * 16) | 0, r() < 0.5 ? '#9a9c90' : '#434740');
-    return p;
-  });
-  tile('andesite', () => {
-    const p = rock('andesite', ['#74777a', '#808386', '#8b8e90', '#96999a', '#a1a4a4', '#aeb0af'], 4205, [[8, 0.5], [16, 0.5]], 0.45);
-    const r = mulberry32(4206);
-    for (let i = 0; i < 16; i++) { const x = (r() * 16) | 0, y = (r() * 16) | 0; p.set(x, y, '#c3c5c3'); if (r() < 0.5) p.set(x + 1, y, '#b6b8b6'); }
-    return p;
-  });
-  tile('limestone', () => {
-    // warm grey, laid down in soft uneven beds
-    const f = fbm(4207, [[4, 0.35, 8], [8, 0.35], [16, 0.3]], 1.6);
-    const p = rampFill(new Px(), pal(['#8f8c80', '#9c998c', '#a8a598', '#b3b0a3', '#bebbae', '#cac7ba']), f, 4208, 0.25);
-    const r = mulberry32(4209);
-    for (let i = 0; i < 5; i++) { const y = (r() * 16) | 0; let x = (r() * 16) | 0; const n = 4 + ((r() * 6) | 0); for (let j = 0; j < n; j++) { p.mul(x + j, y, 0.84); p.mul(x + j, y - 1, 1.05); } x++; }
-    return p;
-  });
-  tile('dripstone_block', () => {
-    const f = fbm(4210, [[8, 0.5, 2], [16, 0.5, 6]], 1.8);
-    const p = rampFill(new Px(), pal(['#6a5044', '#785c4e', '#866959', '#947665', '#a28372', '#b19382']), f, 4211, 0.25);
-    const r = mulberry32(4212);
-    for (let i = 0; i < 5; i++) { const x = (r() * 16) | 0, y0 = (r() * 16) | 0; for (let j = 0; j < 6; j++) p.mul(x, y0 + j, 0.82); }
-    return p;
-  });
   const spike = (name: string, w0: number, w1: number, flip: boolean): void => tile(name, () => {
     const p = new Px(), g = pal(['#6a5044', '#866959', '#a28372', '#bb9d8b']);
     for (let i = 0; i < 16; i++) {
@@ -401,92 +324,12 @@ export function registerWorldTextures(k: TexKit, tiles: Tiles, items: Items): vo
   // stalactites hang (wide at the top), stalagmites stand (wide at the foot)
   spike('stalactite_base', 5, 3.2, false); spike('stalactite_tip', 3.2, 0.4, false);
   spike('stalagmite_base', 5, 3.2, true); spike('stalagmite_tip', 4, 0.4, true);
-  tile('amethyst_block', () => {
-    // broad crystal facets: each a flat tone with one lit and one shaded edge
-    const g = pal(['#6a4aa6', '#7c5bb8', '#8f6eca', '#a384da', '#ba9de8', '#d9c6f8']);
-    const N = 7, v = voronoi(4215, N, 1), r = mulberry32(4216), tone = Array.from({ length: N }, (_, i) => 1 + ((i * 5) % N) / N * 2.6);
-    return new Px().fill((x, y) => {
-      const c = cellAt(v, x, y), at = (dx: number, dy: number): number => cellAt(v, (x + dx + 16) & 15, (y + dy + 16) & 15);
-      const lit = at(-1, 0) !== c || at(0, -1) !== c, dark = at(1, 0) !== c || at(0, 1) !== c;
-      return g[clampI(tone[c] + (lit ? 1.5 : dark ? -1 : 0) + ((x + y) % 7 === 0 ? 0.5 : 0) + (r() - 0.5) * 0.5, 6)];
-    });
-  });
   plant('amethyst_cluster', [
     '................', '.......h........', '......hhm.......', '......hLm.......',
     '..h...hLm...h...', '..hm..hLm..hhm..', '..hLm.hLm..hLm..', '..hLm.hLMm.hLm..',
     '...hLmhLMm.hLm..', '...hLmhLMmhLMm..', '....hLhLMmhLm...', 'h...hLhLMhLMm..h',
     'hm...hLLMhLm..hm', '.hLm.hLLMLMm.hm.', '..hLmhLLMMmhLm..', '...mLLLMMMLMm...',
   ], { h: '#f0e2ff', L: '#c49df0', M: '#9a6fd2', m: '#6f48a8' });
-  const RED_SAND_R = pal(['#a5542a', '#b05e30', '#ba6837', '#c3723e', '#cb7c47', '#d48852']);
-  tile('red_sand', () => k.sandPx(4220, RED_SAND_R));
-  tile('red_sandstone_top', () => k.sandPx(4221, pal(['#a8582c', '#b26132', '#bb6a38', '#c3733f', '#ca7c47'])));
-  tile('red_sandstone_side', () => {
-    const p = k.sandPx(4222, RED_SAND_R);
-    for (let i = 0; i < 16; i++) {
-      for (const [y, s] of [[0, 1.12], [1, 1.06], [3, 0.82], [7, 0.93], [8, 1.05], [11, 0.86], [12, 1.04], [15, 0.8]] as [number, number][]) p.mul(i, y, s);
-    }
-    return p;
-  });
-  const terra = (name: string, cols: string[], seed: number): void => tile(name, () => rampFill(new Px(), pal(cols), fbm(seed, [[4, 0.35, 8], [8, 0.35], [16, 0.3]], 1.4), seed + 1, 0.22));
-  terra('red_terracotta', ['#7e3124', '#89382a', '#933f2f', '#9d4735', '#a7503c'], 4224);
-  terra('yellow_terracotta', ['#a87624', '#b3802a', '#bd8a31', '#c69439', '#cf9e43'], 4226);
-  tile('mud', () => {
-    const p = rock('mud', ['#33302f', '#3c3836', '#45403d', '#4e4845', '#58514d', '#635b56'], 4228);
-    const r = mulberry32(4229);
-    for (let i = 0; i < 6; i++) { const x = (r() * 16) | 0, y = (r() * 16) | 0; p.set(x, y, '#7a736c'); p.set(x + 1, y, '#6b645e'); }
-    return p;
-  });
-  const MYC = pal(['#6a5a68', '#786777', '#867586', '#948394', '#a493a3', '#b8a8b6']);
-  tile('mycelium_top', () => {
-    const p = rampFill(new Px(), MYC, fbm(4230, [[8, 0.5], [16, 0.5]], 1.7), 4231, 0.5);
-    const r = mulberry32(4232); for (let i = 0; i < 9; i++) p.set((r() * 16) | 0, (r() * 16) | 0, '#d2c6cf');
-    return p;
-  });
-  tile('mycelium_side', () => k.lipSidePx(4233, MYC, hex('#5c4d5a'), 3));
-  tile('steam_vent_top', () => {
-    const p = rock('vent', ['#bfb9a6', '#ccc6b4', '#d7d2c1', '#e1dccd', '#eae6d9', '#f2efe5'], 4235);
-    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-      const d = Math.hypot(x - 7.5, y - 7.5);
-      if (d < 2.4) p.set(x, y, d < 1.5 ? '#16323a' : '#235a62');
-      else if (d < 3.5) p.set(x, y, '#3f9aa0');
-      else if (d < 4.6) p.set(x, y, '#d9a24a');
-      else if (d < 5.6) p.set(x, y, '#c27a38');
-    }
-    return p;
-  });
-  tile('steam_vent_side', () => {
-    const p = rock('vent', ['#bfb9a6', '#ccc6b4', '#d7d2c1', '#e1dccd', '#eae6d9', '#f2efe5'], 4236, [[4, 0.4, 8], [16, 0.6]]);
-    for (let x = 0; x < 16; x++) { p.set(x, 0, x % 3 ? '#d9a24a' : '#c27a38'); if (x % 5 < 2) p.set(x, 1, '#cfa65c'); }
-    return p;
-  });
-  const ore = (name: string, seed: number, cols: string[], shapes: string[][]): void => tile(name, () => {
-    const p = stonePx(101), [hi, mid, lo] = pal(cols), r = mulberry32(seed);
-    for (const [x, y] of [[2, 1], [9, 2], [5, 7], [12, 8], [1, 11], [8, 12]]) { if (r() < 0.1) continue; oreBlob(p, x + ((r() * 2) | 0), y + ((r() * 2) | 0), shapes[(r() * shapes.length) | 0], hi, mid, lo); }
-    return p;
-  });
-  tile('copper_ore', () => {
-    const p = stonePx(101), r = mulberry32(4241);
-    const a = pal(['#f2a37c', '#d07149', '#93452a']), b = pal(['#8fd0b4', '#5aa58a', '#37735f']);
-    // native copper with patches gone green
-    [[1, 2], [9, 1], [5, 6], [12, 7], [2, 11], [8, 11]].forEach(([x, y], i) => { const c = i % 3 === 1 ? b : a; oreBlob(p, x + ((r() * 2) | 0), y, i % 2 ? ['.##', '###', '##.'] : ['##.', '####', '.##.'], c[0], c[1], c[2]); });
-    return p;
-  });
-  ore('lapis_ore', 4242, ['#7ba0f2', '#3a5fc8', '#22397f'], [['##', '##'], ['.#.', '###', '.#.'], ['#.', '##'], ['##.', '.##']]);
-  ore('emerald_ore', 4243, ['#b2ffcf', '#2fc56c', '#137a3e'], [['.#.', '###', '###', '.#.'], ['.#', '##', '#.']]);
-  tile('copper_block', () => k.metalPx(pal(['#8a3f28', '#a85437', '#bd6547', '#cb7455', '#d88566', '#e79b7c', '#f7bda0']), 4245));
-  tile('lapis_block', () => {
-    const p = k.metalPx(pal(['#16286a', '#1e3683', '#27449c', '#3153b2', '#3d63c4', '#5a80da', '#86a6f0']), 4247);
-    const r = mulberry32(4248); for (let i = 0; i < 9; i++) p.set(2 + ((r() * 12) | 0), 2 + ((r() * 12) | 0), r() < 0.5 ? '#e0c25a' : '#6f93e6');
-    return p;
-  });
-  const cap = (name: string, cols: string[], seed: number, dots: string | null): void => tile(name, () => {
-    const p = rampFill(new Px(), pal(cols), fbm(seed, [[4, 0.4], [8, 0.35], [16, 0.25]], 1.5), seed + 1, 0.22);
-    if (dots) for (const [x, y, d] of [[3, 3, 2], [11, 2, 1], [8, 8, 2], [2, 11, 1], [13, 12, 2]]) for (let j = -d; j <= d; j++) for (let i = -d; i <= d; i++) if (Math.hypot(i, j) <= d + 0.2) p.set(x + i, y + j, i + j > d ? '#d8cfc6' : dots);
-    return p;
-  });
-  cap('red_mushroom_block', ['#a01f1c', '#b12723', '#c0302a', '#cc3a32', '#d8483d'], 4251, '#f4eee6');
-  cap('brown_mushroom_block', ['#7a593f', '#866449', '#926f53', '#9d7a5d', '#a98668'], 4253, null);
-  tile('mushroom_stem', () => rampFill(new Px(), pal(['#c2bcae', '#cdc8bb', '#d8d3c7', '#e2ded3', '#ebe8de']), fbm(4255, [[8, 0.6, 1], [16, 0.4, 4]], 1.7), 4256, 0.2));
 
   // --- building ------------------------------------------------------------------------------
   tile('sea_lantern', () => {
@@ -498,7 +341,6 @@ export function registerWorldTextures(k: TexKit, tiles: Tiles, items: Items): vo
     }
     return p;
   });
-  tile('prismarine_bricks', () => k.bricksPx(pal(['#4a8478', '#559384', '#61a190', '#6fae9c', '#7fbbaa', '#92c8b8']), hex('#33625a'), 8, 8, 4262));
   tile('celadon_tiles', () => {
     const p = new Px(), f = fbm(4263, [[8, 0.5], [16, 0.5]], 1.2);
     const g = pal(['#7fae98', '#8dbaa4', '#9bc6b0', '#abd2bd', '#bddfcb']);
@@ -532,7 +374,7 @@ export function registerWorldTextures(k: TexKit, tiles: Tiles, items: Items): vo
   lantern('blue_paper_lantern', ['#2c5f9c', '#3f80bd', '#5ca3d6', '#8fcbea', '#d6f3ff'], '#2b588f');
   tile('paper_lantern_cap', () => rampFill(new Px(), pal(['#3a2618', '#4a3220', '#5b3f2a', '#6d4d34']), fbm(4268, [[8, 0.5], [16, 0.5]], 1.4), 4269, 0.2));
   tile('stone_lantern_light', () => {
-    const p = rock('andesite', ['#74777a', '#808386', '#8b8e90', '#96999a', '#a1a4a4', '#aeb0af'], 4270, [[8, 0.5], [16, 0.5]], 0.4);
+    const p = andesitePx();
     for (let y = 4; y < 9; y++) for (let x = 5; x < 11; x++) p.set(x, y, y === 4 || x === 5 ? '#5a5347' : x === 7 || x === 8 ? '#fff3b8' : '#ffd36e');
     return p;
   });
@@ -545,12 +387,7 @@ export function registerWorldTextures(k: TexKit, tiles: Tiles, items: Items): vo
   items.copper_helmet = (c) => k.pixmap(c, 0, 0, k.HELMET_MAP, COPPERAC); items.copper_chest = (c) => k.pixmap(c, 0, 0, k.CHEST_MAP, COPPERAC);
   items.copper_legs = (c) => k.pixmap(c, 0, 0, k.LEGS_MAP, COPPERAC); items.copper_boots = (c) => k.pixmap(c, 0, 0, k.BOOTS_MAP, COPPERAC);
   items.turtle_helmet = (c) => k.pixmap(c, 0, 0, k.HELMET_MAP, { O: '#1f3a1c', L: '#9ccf6a', M: '#5f9c48', m: '#3f7234' });
-  items.copper_ingot = (c) => k.pixmap(c, 0, 0, [
-    '................', '................', '................', '................',
-    '................', '....OOOOOOO.....', '...OLLLLLLMO....', '..OLLMMMMMMMO...',
-    '..OLMMMMMMMmO...', '.OMMMMMMMmmO....', '.OMmmmmmmmmO....', '..OOOOOOOOO.....',
-    '................', '................', '................', '................',
-  ], { O: '#4d2114', M: '#dd8059', m: '#a9532f', L: '#ffc9a8' });
+  items.copper_ingot = k.rough(k.INGOT_MAP, { w: '#fff0e4', h: '#ffcfb0', L: '#ec9a72', M: '#cf7148', m: '#b05a36', d: '#8c4327', e: '#70331d' });
   sprite('lapis', [
     '................', '................', '................', '......hh........',
     '....hhLLL..h....', '...hLLLMMMhLh...', '...LLMMMMMLMMm..', '...LMMgMMMMMMm..',

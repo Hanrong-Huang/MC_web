@@ -102,8 +102,8 @@ void main() {`);
 
 /** Which variants the patched Lambert shader compiles as. Materials that exist
  *  already are rebuilt the next time they are drawn. */
-export function setLitDefines(shadows: number, post: boolean): void {
-  const head = `${shadows ? `#define SHADOWS ${shadows}\n` : ''}${post ? '#define POST\n' : ''}`;
+export function setLitDefines(shadows: number, post: boolean, lite = false): void {
+  const head = `${shadows ? `#define SHADOWS ${shadows}\n` : ''}${post ? '#define POST\n' : ''}${lite ? '#define LITE\n' : ''}`;
   THREE.MeshLambertMaterial.prototype.onBeforeCompile = function (s): void {
     s.vertexShader = head + s.vertexShader;
     s.fragmentShader = head + s.fragmentShader;

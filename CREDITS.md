@@ -10,6 +10,47 @@ this game (`src/engine/audio/pieces.ts`, `src/rifts/audio/`).
 |---|---|---|
 | [three.js](https://threejs.org/) | MIT | WebGL rendering |
 
+## Pixel effects (`public/fx/`)
+
+Blasts, hits, sparkles, splashes and lightning are frames painted by
+`scripts/bake-effects.mjs` with [pixelfx](https://github.com/patch-gg/pixelfx) (commit 5294518),
+MIT License, Copyright (c) 2026 Patch, Copyright (c) 2026 Hugo Duprez. Its simulation code and many of its
+effects adapt Hugo Duprez's [pixel art VFX for Sprite Fusion](https://www.spritefusion.com/pixel-art-vfx) (MIT).
+Its font is not used.
+
+| Here | From |
+|---|---|
+| `plasma` `slam` `hit` `crit` `block` `claw` `poof` `splash` `burst` `zap` `frost` `dark` | pixelfx effects, some with other colours and cut shorter |
+| `blast` | made for this game after pixelfx's small explosion |
+| `gather` `strike` `love` `shock` `dust` `sweep` `runes` `rising` `twinkle` `crackle` `flame` `column` | made for this game with pixelfx's drawing tools |
+
+The licence, which also ships next to the files as `public/fx/LICENSE.txt`:
+
+```
+MIT License
+
+Copyright (c) 2026 Patch
+Copyright (c) 2026 Hugo Duprez
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Audio samples (`public/audio/`, about 6 MB)
 
 `scripts/fetch-samples.sh` fetches the originals, `scripts/bake-audio.py` paints

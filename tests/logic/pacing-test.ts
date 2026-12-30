@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { FramePacer } from '../../src/engine/FramePacer';
 import { AutoQuality, LEVELS, startLevel, topLevel, type Quality } from '../../src/engine/AutoQuality';
+import { Governor } from '../../src/engine/Governor';
 import { CameraRig, noEvents, type RigInput } from '../../src/engine/CameraRig';
 import { damp, share60, smooth, turnTo } from '../../src/engine/ease';
 import { World } from '../../src/engine/World';
@@ -65,6 +66,45 @@ for (const hz of [60, 90, 120]) {
   d.s.view = 12;
   check('the player\'s own choice ends it', play(d.q, 300, () => 40, 15).join() === '3' && !d.q.active && d.s.view === 12);
   check('settings from before are left alone', !make(pc, null, false).q.active);
+}
+
+// --- render resolution: a made-up GPU whose time follows the pixels drawn, on a
+// screen that shows a frame for whole refreshes only -------------------------------
+{
+  const T = 1000 / 60;
+  /** seconds until frames stop coming late for good, share of late frames in the last minute, resizes, scale */
+  const run = (gpu: (scale: number, t: number) => number, secs: number, start = 0.8, busy = 4, slowest = T): { settled: number; late: number; sizes: number; g: Governor } => {
+    const g = new Governor(start, 0.5);
+    let t = 0, last = 0, sizes = 0, late = 0, n = 0;
+    while (t < secs * 1000) {
+      const work = Math.max(gpu(g.scale, t / 1000), busy) * (0.94 + rnd() * 0.12), f = Math.max(slowest, Math.ceil(work / T) * T);
+      t += f;
+      if (f > slowest * 1.35) { last = t; if (t > (secs - 60) * 1000) late++; }
+      if (t > (secs - 60) * 1000) n++;
+      if (g.feed(f, busy, slowest)) sizes++;
+    }
+    return { settled: last / 1000, late: late / n, sizes, g };
+  };
+  const a = run((s) => 3 + 26 * s * s, 300);
+  check(`a phone that manages 75 %: smooth, and it stays so (${a.g.scale.toFixed(2)}, ${(a.late * 100).toFixed(1)} % late)`, a.late < 0.02 && a.g.scale >= 0.6, JSON.stringify(a));
+  const first = run((s) => 3 + 26 * s * s, 2);
+  check('... within two seconds', first.g.scale <= 0.7 && first.g.scale >= 0.55, first.g.scale);
+  const heavy = run((s) => 4 + 60 * s * s, 1.5);
+  check('three times too slow: at the bottom in a second and a half', heavy.g.scale === 0.5, heavy.g.scale);
+  const fast = run((s) => 2 + 8 * s * s, 60);
+  check('a fast one climbs to full sharpness', fast.g.scale === 1 && fast.late === 0, JSON.stringify(fast));
+  const hot = run((s, t) => (3 + 14 * s * s) * (t > 200 ? 1.5 : 1), 900);
+  check(`slowing down with heat: it follows, without hunting (${hot.sizes} sizes, ${(hot.late * 100).toFixed(1)} % late)`, hot.late < 0.02 && hot.sizes < 40, JSON.stringify(hot));
+  const flat = run(() => 25, 120);
+  check('when fewer pixels change nothing it keeps the picture sharp', flat.g.stuck && flat.g.scale === 0.8, JSON.stringify(flat));
+  const cpu = run(() => 5, 60, 0.8, 25);
+  check('a slow processor is not the resolution\'s fault', cpu.sizes === 0);
+  const saver = run((s) => 3 + 14 * s * s, 120, 0.8, 4, T * 2);
+  check('a screen held to thirty is content with thirty', saver.g.scale === 1 && !saver.g.stuck);
+  const p = new FramePacer(); let t = 0; p.reset(0);
+  for (let i = 0; i < 200; i++) p.begin(t += T);
+  for (let i = 0; i < 200; i++) p.begin(t += T * 2);
+  check('missing every other refresh doesn\'t pass for a slow screen', Math.abs(p.target - T) < 0.1 && p.refresh > 30, p.target);
 }
 
 // --- camera -----------------------------------------------------------------------------

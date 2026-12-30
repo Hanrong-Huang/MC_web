@@ -4,7 +4,8 @@
 // interpolates cleanly): a warm sun or cool moon key by face direction, blue sky
 // fill from above, light bounced from the ground below, torch light, haze and
 // mist. A pixel then costs one texture read and a handful of multiply-adds, plus
-// the shadow lookup when sun shadows are on.
+// the shadow lookup when sun shadows are on. With NO_HOLES it never discards, so
+// phone GPUs can skip every pixel that something nearer covers.
 
 import { SKY_GLSL, FOG_GLSL, TONE_GLSL, SHADOW_GLSL, LIGHT_UNIFORMS_GLSL } from './Env';
 
@@ -231,9 +232,13 @@ vec3 lavaColor() {
   return lc * (0.96 + (0.24 + uLightP.z) * smoothstep(0.35, 0.85, lum) * (0.6 + 0.4 * throb));
 }
 void main() {
+#ifndef NO_HOLES
   if (uFade < 0.999 && bayer4(gl_FragCoord.xy) >= uFade) discard;
+#endif
   vec4 tex = texture2D(map, vUv2);
+#ifndef NO_HOLES
   if (tex.a < uAlphaTest) discard;
+#endif
   vec3 light = vLit;
 #ifdef SHADOWS
   float key = vKey.y;

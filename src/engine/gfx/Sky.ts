@@ -129,8 +129,14 @@ void main() {
     col = mix(col, col * 0.45 + hue2 * 0.62, w2 * 0.5 * k);
     col += inside * k;
   }
+#endif
+#if defined(HQ) || defined(PACKED)
   // a grain of dither keeps the long gradients from banding
+#ifdef PACKED
+  col *= 1.0 + (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) * 0.03; // (the target's own steps)
+#else
   col += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.0025 * (0.2 + col);
+#endif
 #endif
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
@@ -346,8 +352,9 @@ export class Sky {
   /** Extra sky detail in the pixel shader (desktop), and room above white (post). */
   setQuality(hq: boolean, hdr: boolean): void {
     this.hdr = hdr;
-    if (hq !== ('HQ' in (this.domeMat.defines ?? {}))) {
-      this.domeMat.defines = hq ? { HQ: '' } : {};
+    const want = hq ? 'HQ' : hdr ? 'PACKED' : '';
+    if (want !== (Object.keys(this.domeMat.defines ?? {})[0] ?? '')) {
+      this.domeMat.defines = want ? { [want]: '' } : {};
       this.domeMat.needsUpdate = true;
     }
   }

@@ -4,7 +4,8 @@
 // TerrainShader, WaterShader, SunShadow, LitPatch (creatures), Post.
 
 import * as THREE from 'three';
-import { Atlas, extrudeSpriteGeometry, shapedItemGeometry, hasShapedItemModel, BLOCK_SPRITE_ICONS } from './Textures';
+import { Governor } from './Governor';
+import { ALPHA_TEST, Atlas, extrudeSpriteGeometry, shapedItemGeometry, hasShapedItemModel, BLOCK_SPRITE_ICONS } from './Textures';
 import type { ChunkMeshData, GeoArrays } from './Mesher';
 import { ChunkCuller, type SectionRange } from './ChunkCuller';
 import { B, def, hasDef, spriteNameFor, I, CROSS_BLOCKS, TRAPDOOR_IDS } from './Blocks';
@@ -53,6 +54,7 @@ export function geometryFromArrays(a: GeoArrays): THREE.BufferGeometry {
   g.setAttribute('uv', gpuOnly(a.uvs, 2));
   g.setIndex(gpuOnly(a.indices, 1));
   g.userData.starts = a.starts ?? null;
+  g.userData.cutStarts = a.cutStarts ?? null;
   // the mesher reports the vertical extent, so the culling volume is tight
   // without a per-vertex computeBoundingSphere pass on the main thread
   const y0 = a.minY ?? -1, y1 = a.maxY ?? 161;
@@ -111,6 +113,9 @@ export class Renderer {
   private overlayScene = new THREE.Scene();
   private overlayCamera: THREE.PerspectiveCamera;
 
+  /** blocks without holes: never discards a pixel (much cheaper on phones) */
+  private opaqueMat: THREE.ShaderMaterial;
+  /** blocks with holes (leaves, plants, glass), and any chunk still easing in */
   solidMat: THREE.ShaderMaterial;
   waterMat: THREE.ShaderMaterial;
 
@@ -247,13 +252,19 @@ export class Renderer {
     // and headless test browsers keep the cheaper aliased path. The renderer is
     // rebuilt per world, so a changed setting applies from the next world.
     // (with Effects on, the smoothing happens in the effects' own target.)
-    const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    const coarse = this.phone = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
     let ui: { fancy?: boolean; post?: boolean; shadows?: number } = {};
     try { ui = JSON.parse(localStorage.getItem('voxelcraft.ui') ?? '{}') ?? {}; } catch { /* default */ }
     const fancy = ui.fancy !== false, post = ui.post ?? !coarse, shadows = ui.shadows ?? (coarse ? 0 : 2);
     const msaa = fancy && !post && !coarse && !navigator.webdriver;
+    this.governor = this.newGovernor();
     patchLambert();
-    this.three = new THREE.WebGLRenderer({ antialias: msaa, powerPreference: 'high-performance' });
+    // (an opaque canvas: THREE would ask for a see-through one, which the page
+    // then has to blend over its background every frame)
+    const canvas = document.createElement('canvas');
+    const attrs: WebGLContextAttributes = { alpha: false, depth: true, stencil: false, antialias: msaa, powerPreference: 'high-performance' };
+    const context = canvas.getContext('webgl2', attrs) as WebGL2RenderingContext | null;
+    this.three = new THREE.WebGLRenderer({ canvas, ...(context ? { context } : {}), antialias: msaa, powerPreference: 'high-performance' });
     this.three.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.three.setSize(window.innerWidth, window.innerHeight);
     this.three.autoClear = false;
@@ -272,7 +283,9 @@ export class Renderer {
     this.scene.background = null;
 
     this.three.info.autoReset = false; // counted per frame, across all passes
+    this.opaqueMat = this.makeChunkMaterial();
     this.solidMat = this.makeChunkMaterial();
+    this.solidMat.uniforms = this.opaqueMat.uniforms;
     this.waterMat = this.makeWaterMaterial();
     this.waterMat.side = THREE.FrontSide;
     this.waterBackMat = this.waterMat.clone();
@@ -331,7 +344,7 @@ export class Renderer {
       g.setAttribute('alight', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0], 2));
       g.setAttribute('atint', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0], 2));
-      const warm = [new THREE.Mesh(g, this.solidMat), new THREE.Mesh(g, this.waterBackMat), new THREE.Mesh(g, this.waterMat)];
+      const warm = [new THREE.Mesh(g, this.opaqueMat), new THREE.Mesh(g, this.solidMat), new THREE.Mesh(g, this.waterBackMat), new THREE.Mesh(g, this.waterMat)];
       for (const m of warm) m.frustumCulled = false;
       this.scene.add(...warm);
       this.render('air');
@@ -345,23 +358,35 @@ export class Renderer {
 
   // --- render resolution ------------------------------------------------------
   // Render Scale: a fixed fraction of the (2x-capped) device pixel ratio, or
-  // auto: the scale steps down while frames run slow and back up when there
-  // is headroom. A step that didn't make frames faster (CPU-bound, not fill-
-  // bound) is undone and auto stops lowering for a while, so a slow CPU never
-  // just blurs the picture for nothing.
+  // auto: the Governor finds what the device can hold.
   private scaleMode = 0; // 0 = auto, else a fixed fraction (1, 0.75, 0.5)
+  private held: number | null = null;
   private scale = 1;
-  private frameEma = 16;
-  private adaptT = 0;
-  private lastStep: { from: number; ms: number } | null = null;
-  private noDropT = 0;
+  private governor: Governor;
 
   /** 0 = auto, otherwise a fixed fraction of the device pixel ratio. */
   setRenderScale(mode: number): void {
     if (mode === this.scaleMode) return;
     this.scaleMode = mode;
-    this.applyScale(mode > 0 ? mode : 1);
-    this.lastStep = null;
+    this.rescale();
+  }
+  /** Keep to a scale whatever the setting says (null: as set). */
+  holdScale(s: number | null): void {
+    if (s === this.held) return;
+    this.held = s;
+    this.rescale();
+  }
+  private rescale(): void {
+    const s = this.held ?? (this.scaleMode > 0 ? this.scaleMode : this.governor.scale);
+    if (s !== this.scale) this.applyScale(s);
+  }
+  /** Drawing fewer pixels can't help any more: time to switch something off. */
+  get scaleSpent(): boolean { return this.held !== null || this.scaleMode !== 0 || this.governor.spent; }
+
+  /** Where the automatic resolution starts: a phone with effects on begins a
+   *  little lower and climbs, rather than stutter first. */
+  private newGovernor(): Governor {
+    return new Governor(!this.phone ? 1 : this.postOn || this.shadowLevel ? 0.8 : 0.9, this.phone ? 0.5 : 0.5);
   }
 
   /** Graphics: Fancy (water caustics + cloud reflections, underwater light,
@@ -376,30 +401,42 @@ export class Renderer {
   setEffects(shadows: 0 | 1 | 2, post: boolean): void {
     if (post && !Post.supported(this.three)) post = false;
     const first = !this.fxReady;
-    if (!first && shadows === this.shadowLevel && post === this.postOn) return;
+    const smooth = this.smooth;
+    if (!first && shadows === this.shadowLevel && post === this.postOn && smooth === this.smoothOn) return;
+    if (!first && shadows === this.shadowLevel && post === this.postOn) { this.smoothOn = smooth; if (this.post) this.post.smooth = smooth; return; }
+    this.smoothOn = smooth;
     this.fxReady = true;
     this.shadowLevel = shadows;
     this.postOn = post;
-    if (post) this.post ??= new Post(this.three); else this.post?.release();
-    if (this.shadows.setLevel(shadows)) for (const [key, list] of this.chunkMeshes) this.castChunk(key, list[0]?.material === this.solidMat ? list[0] : undefined);
+    if (post) { this.post ??= new Post(this.three, this.phone); this.post.smooth = smooth; } else this.post?.release();
+    if (this.shadows.setLevel(shadows, this.phone)) for (const [key, list] of this.chunkMeshes) this.castChunk(key, list[0]);
     const defs: Record<string, string> = {};
     if (shadows) defs.SHADOWS = String(shadows);
     if (post) defs.POST = '';
-    for (const m of [this.solidMat, this.waterMat, ...this.ownMats]) { m.defines = { ...defs }; m.needsUpdate = true; }
-    setLitDefines(shadows, post);
+    if (this.phone) defs.LITE = '';
+    for (const m of [this.opaqueMat, this.solidMat, this.waterMat, ...this.ownMats]) { m.defines = { ...defs }; m.needsUpdate = true; }
+    this.opaqueMat.defines.NO_HOLES = '';
+    setLitDefines(shadows, post, this.phone);
     this.scene.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
       for (const x of Array.isArray(m) ? m : m ? [m] : []) if ((x as THREE.MeshLambertMaterial).isMeshLambertMaterial) x.needsUpdate = true;
     });
-    this.sky.setQuality(post || shadows > 0, post);
+    this.sky.setQuality(!this.phone && (post || shadows > 0), post);
     ENV.uLightP.value.z = post ? 1.05 : 0.15;
     if (post) this.post!.warm();
+    this.governor = this.newGovernor();
+    this.rescale();
   }
   private fxReady = false;
   /** materials of other modules that follow the same switches (POST, SHADOWS) */
   private ownMats: THREE.ShaderMaterial[] = [];
   addMaterial(m: THREE.ShaderMaterial): void { this.ownMats.push(m); m.defines = { ...this.solidMat.defines }; }
   get atlasTexture(): THREE.Texture { return this.atlas.texture; }
+  /** a touch device: the effects come in versions made for phone GPUs */
+  readonly phone: boolean;
+  /** smooth block edges in the effects' target */
+  smooth = true;
+  private smoothOn = true;
 
   /** Compile everything in the scene, plus `extra` (one of each kind of thing
    *  that can turn up later), so nothing has to be built mid-game. */
@@ -423,32 +460,12 @@ export class Renderer {
     this.sky.setPixelRatio(this.three.getPixelRatio());
   }
 
-  /** Feed the frame time (s) while in game; steers the auto scale. */
-  adaptResolution(dt: number): void {
-    if (this.scaleMode !== 0 || dt <= 0 || dt >= 0.1) return;
+  /** Feed a frame (ms, and its script time) while in game; steers the auto scale. */
+  adaptResolution(ms: number, busy: number, target: number): void {
+    if (this.scaleMode !== 0 || this.held !== null) return;
     // headless test browsers render in software: keep their output stable
     if (navigator.webdriver) return;
-    this.frameEma += (dt * 1000 - this.frameEma) * 0.05;
-    this.noDropT = Math.max(0, this.noDropT - dt);
-    if ((this.adaptT += dt) < 1.5) return;
-    this.adaptT = 0;
-    const ms = this.frameEma;
-    if (this.lastStep) {
-      // judge the last step down: no real gain means we're not fill-bound
-      const st = this.lastStep;
-      this.lastStep = null;
-      if (st.from > this.scale && ms > st.ms * 0.92) {
-        this.applyScale(st.from);
-        this.noDropT = 30;
-        return;
-      }
-    }
-    if (ms > 21 && this.scale > 0.5 && this.noDropT <= 0) {
-      this.lastStep = { from: this.scale, ms };
-      this.applyScale(Math.max(0.5, Math.round((this.scale - 0.1) * 100) / 100));
-    } else if (ms < 13 && this.scale < 1) {
-      this.applyScale(Math.min(1, Math.round((this.scale + 0.05) * 100) / 100));
-    }
+    if (this.governor.feed(ms, busy, target)) this.applyScale(this.governor.scale);
   }
 
   private onResize = (): void => {
@@ -464,7 +481,7 @@ export class Renderer {
       uniforms: {
         ...this.env,
         map: { value: this.atlas.texture },
-        uAlphaTest: { value: 0.35 },
+        uAlphaTest: { value: ALPHA_TEST },
         uFade: { value: 1 },
       },
       vertexShader: CHUNK_VERT,
@@ -536,17 +553,21 @@ export class Renderer {
     const fadeStart = this.chunkMeshes.get(key)?.[0]?.userData.fadeStart as number | undefined;
     this.removeMeshes(key);
     const list: THREE.Mesh[] = [];
-    if (geo.solid) list.push(this.makeChunkMesh(geo.solid, this.solidMat, cx, cz, isNew));
-    this.castChunk(key, geo.solid ? list[0] : undefined);
+    if (geo.solid) {
+      const { starts, cutStarts } = geo.solid.userData;
+      if (starts[0] > 0) list.push(this.makeChunkMesh(geo.solid, this.opaqueMat, starts, cx, cz, isNew, 0));
+      if (cutStarts[0] > starts[0]) list.push(this.makeChunkMesh(geo.solid, this.solidMat, cutStarts, cx, cz, isNew, 1));
+      this.castChunk(key, list[0]);
+    }
     if (geo.water) {
       for (const mat of [this.waterBackMat, this.waterMat]) {
-        const m = this.makeChunkMesh(geo.water, mat, cx, cz, isNew);
+        const m = this.makeChunkMesh(geo.water, mat, geo.water.userData.starts, cx, cz, isNew);
         m.renderOrder = 1;
         list.push(m);
       }
     }
     if (fadeStart !== undefined && performance.now() - fadeStart < Renderer.FADE_TIME * 1000) {
-      for (const m of list) { m.userData.fadeStart = fadeStart; this.fading.add(m); }
+      for (const m of list) { m.userData.fadeStart = fadeStart; this.fading.add(m); this.dither(m, true); }
       this.updateChunkFades(0);
     }
     this.chunkMeshes.set(key, list);
@@ -556,10 +577,23 @@ export class Renderer {
 
   /** Let a chunk throw shadows (no-op while they are off). */
   private castChunk(key: string, m: THREE.Mesh | undefined): void {
-    if (this.shadowLevel && m) this.shadows.setChunk(key, m.position.x / 16, m.position.z / 16, m.geometry);
+    if (this.shadowLevel && m?.geometry.userData.cutStarts) this.shadows.setChunk(key, m.position.x / 16, m.position.z / 16, m.geometry);
   }
 
-  private makeChunkMesh(geo: THREE.BufferGeometry, mat: THREE.ShaderMaterial, cx: number, cz: number, fade: boolean): THREE.Mesh {
+  /** Opaque blocks need the shader with holes in it while they ease in. */
+  private dither(m: THREE.Mesh, on: boolean): void {
+    if (on && m.material === this.opaqueMat) { m.material = this.solidMat; m.userData.opaque = true; }
+    else if (!on && m.userData.opaque) m.material = this.opaqueMat;
+  }
+
+  /** The tiles changed under the meshes: treat every block as if it had holes
+   *  until its chunk is meshed again. */
+  distrustTiles(): void {
+    for (const list of this.chunkMeshes.values()) for (const m of list) { this.dither(m, true); m.userData.opaque = false; }
+    this.shadows.distrustTiles();
+  }
+
+  private makeChunkMesh(geo: THREE.BufferGeometry, mat: THREE.ShaderMaterial, starts: Uint32Array | null, cx: number, cz: number, fade: boolean, part?: 0 | 1): THREE.Mesh {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(cx * 16, 0, cz * 16);
     m.matrixAutoUpdate = false;
@@ -568,12 +602,12 @@ export class Renderer {
     // (only a chunk that eases in has one: a second edit soon after the first
     // must not make the ground see-through again)
     if (fade) m.userData.fadeStart = performance.now();
-    m.userData.range = { starts: geo.userData.starts, from: 0, count: Infinity } satisfies SectionRange;
+    m.userData.range = { starts, from: 0, count: Infinity, part } satisfies SectionRange;
     m.userData.culler = this.culler;
     m.onBeforeRender = chunkBeforeRender;
     m.onBeforeShadow = chunkBeforeShadow;
     this.scene.add(m);
-    if (fade) this.fading.add(m);
+    if (fade) { this.fading.add(m); this.dither(m, true); }
     return m;
   }
 
@@ -585,9 +619,12 @@ export class Renderer {
     for (const m of this.fading) {
       const f = Math.min(1, (now - (m.userData.fadeStart as number)) / (Renderer.FADE_TIME * 1000));
       m.userData.fade = f;
-      if (f >= 1) this.fading.delete(m);
+      if (f >= 1) { this.fading.delete(m); this.dither(m, false); }
     }
   }
+
+  /** Is a new chunk still fading in? */
+  get easing(): boolean { return this.fading.size > 0; }
 
   removeChunk(key: string): void {
     this.removeMeshes(key);
@@ -1285,6 +1322,8 @@ export class Renderer {
     gl.info.reset();
     this.shadows.update(this.camera.position, this.creatures, m !== 'lava' && flat === 0);
     const target = this.postOn ? this.post!.begin() : null;
+    // (from the air nobody sees the water's far side; a phone needn't draw it)
+    this.waterBackMat.visible = !this.phone || m === 'water';
     this.culler.apply(this.camera);
     gl.setRenderTarget(target);
     gl.clear();
@@ -1320,16 +1359,22 @@ function chunkBeforeRender(this: THREE.Mesh, _r: THREE.WebGLRenderer, _s: THREE.
   geometry: THREE.BufferGeometry, material: THREE.Material): void {
   const mat = material as THREE.ShaderMaterial;
   const f = this.userData.fade as number;
-  // (kept per material: the two water sides share their uniforms)
+  // (kept per material: they share their uniforms)
   if (mat.userData.fade !== f) { mat.userData.fade = f; mat.uniformsNeedUpdate = true; }
   if (mat.uniforms.uFade) mat.uniforms.uFade.value = f;
   const r = this.userData.range as SectionRange;
-  const own = (this.userData.culler as ChunkCuller).camera === camera;
-  geometry.drawRange.start = own ? r.from : 0;
-  geometry.drawRange.count = own ? r.count : Infinity;
+  if ((this.userData.culler as ChunkCuller).camera !== camera) { wholePart(this, geometry); return; }
+  geometry.drawRange.start = r.from;
+  geometry.drawRange.count = r.count;
 }
 function chunkBeforeShadow(this: THREE.Mesh, _r: THREE.WebGLRenderer, _o: THREE.Object3D, _c: THREE.Camera, _l: THREE.Camera,
   geometry: THREE.BufferGeometry): void {
-  geometry.drawRange.start = 0;
-  geometry.drawRange.count = Infinity;
+  wholePart(this, geometry);
+}
+/** All sections of this mesh's share of the geometry. */
+function wholePart(m: THREE.Mesh, geometry: THREE.BufferGeometry): void {
+  const { starts } = m.userData.range as SectionRange;
+  const a = starts ? starts[0] : 0, b = starts ? starts[starts.length - 1] : Infinity;
+  geometry.drawRange.start = Math.min(a, b);
+  geometry.drawRange.count = Math.abs(b - a);
 }

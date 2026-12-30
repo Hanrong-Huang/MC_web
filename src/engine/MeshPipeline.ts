@@ -59,7 +59,12 @@ export class MeshPipeline {
   private ready: Done[] = [];
   private pick: { c: Chunk; score: number }[] = [];
 
-  constructor(private world: World, private renderer: Renderer, private atlas: Atlas, private lanesWanted = 1) {}
+  /** the atlas' opaque tiles as the current meshes have them */
+  private holeless: Uint8Array;
+
+  constructor(private world: World, private renderer: Renderer, private atlas: Atlas, private lanesWanted = 1) {
+    this.holeless = atlas.opaque.tiles.slice();
+  }
 
   /** Finished meshes still waiting to be shown. */
   get waiting(): number { return this.ready.length; }
@@ -85,6 +90,19 @@ export class MeshPipeline {
   /** The graphics context went away: every mesh has to be made again. */
   remeshAll(): void {
     for (const c of this.world.chunks.values()) { c.meshed = false; this.world.markDirty(c.cx, c.cz); }
+  }
+
+  /** A resource pack replaced tiles. Where one gained or lost its holes, the
+   *  meshes have it on the wrong side: tell the workers and mesh again. */
+  tilesChanged(): void {
+    const tiles = this.atlas.opaque.tiles;
+    if (tiles.every((v, i) => v === this.holeless[i])) return;
+    this.holeless = tiles.slice();
+    for (const l of this.lanes) l.worker.postMessage({ type: 'opaque', opaque: this.atlas.opaque });
+    this.renderer.distrustTiles();
+    for (const k of this.inFlight) this.shown.set(k, this.jobId); // (still sorted the old way)
+    for (const d of this.ready) this.shown.set(d.key, this.jobId);
+    this.remeshAll();
   }
 
   dispose(): void {
@@ -219,7 +237,7 @@ export class MeshPipeline {
       for (let i = 0; i < this.lanesWanted; i++) {
         const worker = new Worker(new URL('./mesh-worker.ts', import.meta.url), { type: 'module' });
         const lane: Lane = { worker, sent: new Map(), busy: 0 };
-        worker.postMessage({ type: 'init', rects });
+        worker.postMessage({ type: 'init', rects, opaque: this.atlas.opaque });
         worker.onmessage = (e: MessageEvent) => this.onDone(lane, e.data as Done);
         worker.onerror = () => this.failed();
         this.lanes.push(lane);

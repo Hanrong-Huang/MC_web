@@ -124,7 +124,7 @@ export class LightVolume {
       data[o] = CURVE[s];
       data[o + 1] = CURVE[w > u ? w : u];
       data[o + 2] = u ? (255 * CURVE[u]) / (CURVE[u] + CURVE[w]) : 0;
-      data[o + 3] = 255;
+      data[o + 3] = block[i] === 1 ? 0 : 255; // where the walls are (Effects.ts fades against them)
     }
     this.tex.needsUpdate = true;
     if (ENV.uVol.value !== this.tex) bindShared(ENV.uVol, this.tex);

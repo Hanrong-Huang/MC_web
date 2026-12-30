@@ -8,9 +8,11 @@
 // camera moves.
 
 import * as THREE from 'three';
+import { ALPHA_TEST } from '../Textures';
 import { ENV, bindShared } from './Env';
 
-interface Caster { key: string; mesh: THREE.Mesh; cx: number; cz: number; y0: number; y1: number }
+/** a chunk's opaque part and its part with holes, as far as it has them */
+interface Caster { key: string; meshes: THREE.Mesh[]; cx: number; cz: number; y0: number; y1: number }
 
 /** chunks drawn into the spare map per frame */
 const PER_FRAME = 14;
@@ -20,8 +22,12 @@ const SUN_STEP = 0.22 * Math.PI / 180;
 const STRAY = 5;
 const DEPTH = 190;
 
-function makeMap(size: number): THREE.WebGLRenderTarget {
-  const depth = new THREE.DepthTexture(size, size, THREE.UnsignedIntType);
+/** ... and on a phone: a smaller, nearer map, refreshed a little at a time (16 bits
+ *  over this depth still tell three millimetres apart) */
+const PHONE = { perFrame: 4, sunStep: 0.6 * Math.PI / 180, stray: 7 };
+
+function makeMap(size: number, phone: boolean): THREE.WebGLRenderTarget {
+  const depth = new THREE.DepthTexture(size, size, phone ? THREE.UnsignedShortType : THREE.UnsignedIntType);
   depth.compareFunction = THREE.LessEqualCompare;
   depth.minFilter = depth.magFilter = THREE.LinearFilter;
   return new THREE.WebGLRenderTarget(size, size, {
@@ -40,7 +46,11 @@ export class SunShadow {
   private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private entCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private entMat = new THREE.MeshBasicMaterial({ colorWrite: false });
+  /** opaque blocks: depth alone, nothing to look up or discard */
   private chunkMat: THREE.ShaderMaterial;
+  /** leaves, plants, glass: light falls through their holes */
+  private cutMat: THREE.ShaderMaterial;
+  private phone = false;
   private radius = 64;
   private entRadius = 24;
   /** build in progress: casters still to draw */
@@ -66,9 +76,14 @@ export class SunShadow {
     this.creatures.matrixAutoUpdate = false;
     this.creatures.overrideMaterial = this.entMat;
     this.chunkMat = new THREE.ShaderMaterial({
+      vertexShader: 'void main() { gl_Position = projectionMatrix * viewMatrix * (modelMatrix * vec4(position, 1.0)); }',
+      fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }',
+      colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.6, polygonOffsetUnits: 3,
+    });
+    this.cutMat = new THREE.ShaderMaterial({
       uniforms: { map: { value: atlas } },
       vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * viewMatrix * (modelMatrix * vec4(position, 1.0)); }',
-      fragmentShader: 'uniform sampler2D map; varying vec2 vU; void main() { if (texture2D(map, vU).a < 0.35) discard; gl_FragColor = vec4(1.0); }',
+      fragmentShader: 'uniform sampler2D map; varying vec2 vU; void main() { if (texture2D(map, vU).a < ' + ALPHA_TEST + ') discard; gl_FragColor = vec4(1.0); }',
       colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.6, polygonOffsetUnits: 3,
     });
     this.entMat.polygonOffset = true;
@@ -77,16 +92,17 @@ export class SunShadow {
   }
 
   /** 0 off, 1 low, 2 high. Returns true when shaders have to be rebuilt. */
-  setLevel(l: 0 | 1 | 2): boolean {
+  setLevel(l: 0 | 1 | 2, phone = false): boolean {
     if (l === this.level) return false;
     this.level = l;
+    this.phone = phone;
     this.freeMaps();
     if (l > 0) {
-      const size = l === 2 ? 2048 : 1024, es = l === 2 ? 1024 : 512;
-      this.radius = l === 2 ? 64 : 48;
-      this.entRadius = l === 2 ? 24 : 20;
-      this.maps = [makeMap(size), makeMap(size)];
-      this.ent = makeMap(es);
+      const size = l === 2 ? (phone ? 1536 : 2048) : 1024, es = l === 2 && !phone ? 1024 : 512;
+      this.radius = phone ? (l === 2 ? 48 : 36) : l === 2 ? 64 : 48;
+      this.entRadius = phone ? 14 : l === 2 ? 24 : 20;
+      this.maps = [makeMap(size, phone), makeMap(size, phone)];
+      this.ent = makeMap(es, phone);
       ENV.uShT.value.set(1 / size, 1 / es, 0, 0);
       bindShared(ENV.uShEnt, this.ent.depthTexture!);
     }
@@ -108,29 +124,41 @@ export class SunShadow {
   /** A chunk's solid geometry appeared or was rebuilt. */
   setChunk(key: string, cx: number, cz: number, geo: THREE.BufferGeometry): void {
     this.dropChunk(key);
-    const mesh = new THREE.Mesh(geo, this.chunkMat);
-    mesh.position.set(cx * 16, 0, cz * 16);
-    mesh.matrixAutoUpdate = false;
-    mesh.updateMatrix();
-    mesh.matrixWorld.copy(mesh.matrix);
-    mesh.frustumCulled = false;
-    mesh.visible = false;
-    // (the eye's pass draws only the bands it can see of this same geometry)
-    mesh.onBeforeRender = (_r, _s, _c, g) => { g.drawRange.start = 0; g.drawRange.count = Infinity; };
-    this.terrain.add(mesh);
+    const holes = geo.userData.starts[0] as number, end = geo.userData.cutStarts[0] as number;
+    const meshes: THREE.Mesh[] = [];
+    for (const [mat, from, to] of [[this.chunkMat, 0, holes], [this.cutMat, holes, end]] as const) {
+      if (to <= from) continue;
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(cx * 16, 0, cz * 16);
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      mesh.matrixWorld.copy(mesh.matrix);
+      mesh.frustumCulled = false;
+      mesh.visible = false;
+      // (the eye's pass draws only the bands it can see of this same geometry)
+      mesh.onBeforeRender = (_r, _s, _c, g) => { g.drawRange.start = from; g.drawRange.count = to - from; };
+      this.terrain.add(mesh);
+      meshes.push(mesh);
+    }
     const b = geo.boundingBox!;
-    this.casters.set(key, { key, mesh, cx, cz, y0: b.min.y, y1: b.max.y });
+    this.casters.set(key, { key, meshes, cx, cz, y0: b.min.y, y1: b.max.y });
     this.touched(cx, cz);
   }
 
   dropChunk(key: string): void {
     const c = this.casters.get(key);
     if (!c) return;
-    this.terrain.remove(c.mesh);
+    for (const m of c.meshes) this.terrain.remove(m);
     this.casters.delete(key);
     const i = this.queue.indexOf(c);
     if (i >= 0) this.queue.splice(i, 1);
     this.touched(c.cx, c.cz);
+  }
+
+  /** The tiles changed: anything may have holes until it is meshed again. */
+  distrustTiles(): void {
+    for (const c of this.casters.values()) for (const m of c.meshes) m.material = this.cutMat;
+    this.stale = true;
   }
 
   private touched(cx: number, cz: number): void {
@@ -180,20 +208,19 @@ export class SunShadow {
     // --- terrain: start a redraw?
     const first = this.shownDir.lengthSq() === 0;
     if (!this.building) {
-      const far = Math.max(Math.abs(eye.x - this.center.x), Math.abs(eye.z - this.center.z), Math.abs(eye.y - this.center.y) * 0.5) > STRAY;
-      const turned = this.shownDir.angleTo(dir) > SUN_STEP;
+      const far = Math.max(Math.abs(eye.x - this.center.x), Math.abs(eye.z - this.center.z), Math.abs(eye.y - this.center.y) * 0.5) > (this.phone ? PHONE.stray : STRAY);
+      const turned = this.shownDir.angleTo(dir) > (this.phone ? PHONE.sunStep : SUN_STEP);
       if (first || far || turned || (this.stale && now > this.changedT)) this.begin(eye, dir);
     }
     if (this.building) {
       const spare = this.maps[1];
       gl.setRenderTarget(spare);
       if (this.queue.length === this.total) gl.clear(true, true, false);
-      const n = first ? this.queue.length : Math.min(this.queue.length, PER_FRAME);
+      const n = first ? this.queue.length : Math.min(this.queue.length, this.phone ? PHONE.perFrame : PER_FRAME);
       const batch = this.queue.splice(0, n);
-      for (const c of batch) c.mesh.visible = true;
+      for (const c of batch) for (const m of c.meshes) { m.visible = true; this.lastDraws++; }
       if (batch.length) gl.render(this.terrain, this.cam);
-      for (const c of batch) c.mesh.visible = false;
-      this.lastDraws += batch.length;
+      for (const c of batch) for (const m of c.meshes) m.visible = false;
       if (!this.queue.length) this.finish();
     }
 
@@ -262,17 +289,18 @@ export class SunShadow {
     this.entCam.layers.set(1);
     gl.compile(this.creatures, this.entCam);
     this.creatures.children = [];
-    const t = new THREE.Mesh(new THREE.BoxGeometry(), this.chunkMat);
-    this.terrain.add(t);
+    const g = new THREE.BoxGeometry(), t = [new THREE.Mesh(g, this.chunkMat), new THREE.Mesh(g, this.cutMat)];
+    this.terrain.add(...t);
     gl.compile(this.terrain, this.cam);
-    this.terrain.remove(t);
-    t.geometry.dispose();
+    this.terrain.remove(...t);
+    g.dispose();
     gl.setRenderTarget(null);
   }
 
   dispose(): void {
     this.freeMaps();
     this.chunkMat.dispose();
+    this.cutMat.dispose();
     this.entMat.dispose();
     this.casters.clear();
     this.queue.length = 0;

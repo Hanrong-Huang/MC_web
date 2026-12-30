@@ -145,20 +145,30 @@ void main() {
   if (kind < 0.5) {
     float spd = length(vFlow.xy);
     // still: two layers drifting against each other
+#ifdef LITE
+    float still = tileLum(uStillRect, p + vec2(t * 0.045, t * 0.02));
+#else
     float still = 0.5 * (tileLum(uStillRect, p + vec2(t * 0.045, t * 0.02))
       + tileLum(uStillRect, p * 0.5 + vec2(0.37 - t * 0.03, 0.61 + t * 0.041)));
+#endif
     // flowing: the streak tile rotated onto the flow and scrolled downstream
     vec2 fd = spd > 0.001 ? vFlow.xy / spd : vec2(0.0, 1.0);
     vec2 q = vec2(dot(p, vec2(fd.y, -fd.x)), dot(p, fd) - t * (0.9 + spd * 0.7));
+#ifdef LITE
+    float flowing = spd > 0.02 ? tileLum(uFlowRect, q) : 1.0;
+#else
     float flowing = tileLum(uFlowRect, q);
+#endif
     float fk = smoothstep(0.02, 0.35, spd);
     detail = mix(still, flowing, fk);
     // ripple normals: crossing wavelets, advected downstream on moving water
     vec2 pa = p - fd * t * spd * 1.4;
     ripple += vec2(0.8, 0.6) * cos(dot(pa, vec2(0.8, 0.6)) * 3.3 + t * 2.1);
     ripple += vec2(-0.5, 0.87) * cos(dot(pa, vec2(-0.5, 0.87)) * 4.7 - t * 2.6) * 0.7;
+#ifndef LITE
     ripple += vec2(0.28, -0.96) * cos(dot(pa, vec2(0.28, -0.96)) * 7.3 + t * 3.4) * 0.45;
     ripple += vec2(-0.93, -0.36) * cos(dot(pa, vec2(-0.93, -0.36)) * 11.0 - t * 4.1) * 0.3;
+#endif
     ripple *= (0.05 + fk * 0.05) * fade;
     if (uLightP.y > 0.02 && uFancy > 0.5 && dist < 28.0) ripple += rainRings(p, t) * uLightP.y * 0.3 * skyVis * (1.0 - dist / 28.0);
     // lapping shoreline foam: a wobbly band hugging solid edges, plus a
@@ -185,8 +195,12 @@ void main() {
   float depth = vDS.x;
   float dk = 1.0 - exp(-depth * 0.34);
   vec3 body = mix(SHALLOW, DEEP, dk) * light * mix(0.8, 1.25, clamp(detail - 0.3, 0.0, 1.0));
+#ifdef LITE
+  if (kind < 0.5) body *= 1.0 + 0.12 * (1.0 - dk);
+#else
   if (kind < 0.5 && uFancy > 0.5) body += SHALLOW * light * caustic(p * 0.22 + ripple * 0.6, t * 0.5) * (1.0 - dk) * 0.8 * skyVis * sun;
-  else if (kind < 1.5) body = mix(body, SHALLOW * light * 1.7, 0.4 * vFlow.y); // aerated falls
+#endif
+  if (kind > 0.5 && kind < 1.5) body = mix(body, SHALLOW * light * 1.7, 0.4 * vFlow.y); // aerated falls
   float alpha = kind < 0.5 ? mix(0.34, 0.9, dk) : kind < 1.5 ? 0.78 : 0.7;
 
   // --- surface normal -------------------------------------------------------
