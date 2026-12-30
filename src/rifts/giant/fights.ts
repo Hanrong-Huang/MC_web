@@ -106,7 +106,7 @@ export class Fights {
     const up = run.actors.count();
     if (f.queue.length) { if ((f.next -= dt) <= 0 && up < (f.d.most ?? 12)) { this.raise(f); f.next = 0.22; } return; }
     const last = f.wave >= f.d.waves.length - 1;
-    if (!last && f.t > 1.5 && up <= 1) this.wave(f, f.wave + 1);
+    if (!last && f.t > 1.5 && up <= (f.d.n > 1 ? 2 : 1)) this.wave(f, f.wave + 1);
     else if (last && up === 0) { f.state = 'over'; f.t = 0; b.clear(); this.hearts(8); if (run.player.hunger < 14) run.player.hunger = 14; run.sfx('camp'); }
   }
   dispose(): void { for (const f of this.all) for (const w of f.walls) w.dispose(this.run.scene); }

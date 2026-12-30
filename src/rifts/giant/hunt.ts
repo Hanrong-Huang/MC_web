@@ -44,6 +44,8 @@ export class Hunt {
   private list = new Int16Array(W * D);
   private goal = { x: 0, z: 0 };
   private plan = 0;
+  /** caught on a corner a moment ago: cell by cell */
+  private jam = 0;
   private from = { x: 0, y: 0, z: 0 };
   private to = { x: 0, y: 0, z: 0 };
   private dur = 1;
@@ -120,14 +122,16 @@ export class Hunt {
     if (l < 0.8) return true;
     if (c >= 0) {
       // two cells ahead on the way down
-      let o = c;
-      for (let n = 0; n < 3; n++) { let best = o, d = this.far[o] < 0 ? 1e9 : this.far[o]; for (const [a, b] of AROUND) { const q = o + a + b * W; if (q < 0 || q >= W * D || this.solid[q] || this.far[q] < 0 || this.far[q] >= d) continue; if (a && b && (this.solid[o + a] || this.solid[o + b * W])) continue; d = this.far[q]; best = q; } o = best; }
-      if (o !== c) { tx = X0 + o % W + 0.5; tz = Z0 + Math.floor(o / W) + 0.5; } else if (this.far[c] < 0) return true;
+      let o = c, first = c;
+      for (let n = 0; n < 3; n++) { let best = o, d = this.far[o] < 0 ? 1e9 : this.far[o]; for (const [a, b] of AROUND) { const q = o + a + b * W; if (q < 0 || q >= W * D || this.solid[q] || this.far[q] < 0 || this.far[q] >= d) continue; if (a && b && (this.solid[o + a] || this.solid[o + b * W])) continue; d = this.far[q]; best = q; } o = best; if (!n) first = o; }
+      if (this.jam > 0) { this.jam -= dt; o = first; }
+      if (this.far[c] < 0) { const q = this.free(p.x, p.z); if (q >= 0 && q !== c) { tx = X0 + q % W + 0.5; tz = Z0 + Math.floor(q / W) + 0.5; } else return true; } else if (o !== c) { tx = X0 + o % W + 0.5; tz = Z0 + Math.floor(o / W) + 0.5; } 
     }
     l = Math.hypot(tx - p.x, tz - p.z) || 1;
     const off = this.body.turn(this.body.toward(tx, tz), v > 5 ? 5 : 2.6, dt), k = Math.max(0.12, Math.cos(off)) * v * dt;
-    const nx = p.x + (tx - p.x) / l * Math.min(k, l), nz = p.z + (tz - p.z) / l * Math.min(k, l), n = this.cell(nx, nz);
-    if (n >= 0 && (!this.solid[n] || (c >= 0 && this.solid[c]))) { p.x = nx; p.z = nz; }
+    const nx = p.x + (tx - p.x) / l * Math.min(k, l), nz = p.z + (tz - p.z) / l * Math.min(k, l), was = c >= 0 && !!this.solid[c];
+    const ok = (x: number, z: number): boolean => { const n = this.cell(x, z); return n >= 0 && (was || !this.solid[n]); };
+    if (ok(nx, nz)) { p.x = nx; p.z = nz; } else { this.jam = 0.5; if (ok(nx, p.z)) p.x = nx; else if (ok(p.x, nz)) p.z = nz; else { const s = 0.5 * dt * v; p.x += (X0 + c % W + 0.5 - p.x) * s; p.z += (Z0 + Math.floor(c / W) + 0.5 - p.z) * s; } }
     return false;
   }
 

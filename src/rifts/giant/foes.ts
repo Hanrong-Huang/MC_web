@@ -82,12 +82,12 @@ export const beetle: Kind = {
       }
       case 'dash': {
         const [x, z] = fwd(a);
-        a.face = a.yaw; a.go.x = x * 9.5; a.go.z = z * 9.5;
-        if (!a.n.hit && touches(a, run, 0.15)) { a.n.hit = 1; run.strike(3, a.pos.x, a.pos.z, 6); }
+        a.face = a.yaw; a.go.x = x * 10.5; a.go.z = z * 10.5;
+        if (!a.n.hit && touches(a, run, 0.28)) { a.n.hit = 1; run.strike(4, a.pos.x, a.pos.z, 6); }
         if (a.n.wall > 0 && a.t > 0.1) { a.vel.x = -x * 3; a.vel.z = -z * 3; hop(a, 5); a.enter('back'); b.free(a, 0.6); run.sfx('block', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: 4 }); } else if (a.t > 0.85) a.enter('rest');
         break;
       }
-      case 'rest': a.face = a.yaw; if (a.t > 0.5) { b.free(a, 1 + Math.random()); a.enter('idle'); } break;
+      case 'rest': a.face = a.yaw; if (a.t > 0.5) { b.free(a, 0.5 + Math.random() * 0.7); a.enter('idle'); } break;
       case 'back': a.face = a.yaw; if (a.t > 1.7) { hop(a, 4); a.enter('idle'); a.rest = Math.max(a.rest, 0.7); } break;
     }
   },
@@ -128,8 +128,8 @@ export const soldier: Kind = {
       case 'thrust': {
         const [x, z] = fwd(a), dx = p.pos.x - a.pos.x, dz = p.pos.z - a.pos.z, ahead = dx * x + dz * z, off = Math.abs(dx * z - dz * x);
         a.face = a.yaw;
-        if (!a.n.hit && a.t < 0.22 && ahead > 0 && ahead < 2.1 && off < 0.55 && level(a, run) && p.pos.y < a.pos.y + 1.6) { a.n.hit = 1; run.strike(3, a.pos.x, a.pos.z, 6); }
-        if (a.t > 0.8) { b.free(a, 1 + Math.random()); a.enter('idle'); }
+        if (!a.n.hit && a.t < 0.22 && ahead > 0 && ahead < 2.7 && off < 0.62 && level(a, run) && p.pos.y < a.pos.y + 1.6) { a.n.hit = 1; run.strike(4, a.pos.x, a.pos.z, 6); }
+        if (a.t > 0.7) { b.free(a, 0.5 + Math.random() * 0.7); a.enter('idle'); }
         break;
       }
     }
@@ -173,7 +173,7 @@ export const top: Kind = {
           const m = Math.hypot(a.n.dx, a.n.dz) || 1; a.n.dx /= m; a.n.dz /= m; if (run.view.shot?.kind === 'side') a.n.dx = -Math.sign(a.vel.x || a.n.dx) || 1;
           run.sfx('block', { x: px, y: a.my, z: pz, pitch: 6, vol: 0.6 });
         }
-        if (!a.n.hit && touches(a, run, 0.1)) { a.n.hit = 1; run.strike(3, px, pz, 7); }
+        if (!a.n.hit && touches(a, run, 0.2)) { a.n.hit = 1; run.strike(4, px, pz, 7); }
         if (a.t > 2.1) { a.n.turned = 0; a.enter('wobble'); b.free(a, 0.4); }
         break;
       }

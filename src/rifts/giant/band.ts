@@ -26,7 +26,7 @@ export class Band {
       const dx = a.pos.x - p.pos.x, dz = a.pos.z - p.pos.z, l = Math.hypot(dx, dz) || 1;
       if (-(dx * Math.sin(p.yaw) + dz * Math.cos(p.yaw)) / l < 0.45 && (a.n.lurk = (a.n.lurk ?? 0) + dt) < 1.1) return false;
     }
-    a.n.lurk = 0; a.n.tok = 1; this.gap = 0.42;
+    a.n.lurk = 0; a.n.tok = 1; this.gap = 0.3;
     return true;
   }
   free(a: Actor, rest: number): void { a.n.tok = 0; a.rest = Math.max(a.rest, rest); }
