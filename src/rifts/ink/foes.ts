@@ -143,7 +143,7 @@ function soldier(id: string, o: { hp: number; reach: number; wind: number; dmg: 
 const real = (a: Actor): boolean => a.n.solid > 0 || a.state === 'cut' || (a.state === 'wind' && a.t > 0.3);
 function fade(a: Actor, dt: number): void {
   a.n.solid = Math.max(0, (a.n.solid ?? 0) - dt);
-  const want = a.n.solid > 0 ? 1 : a.state === 'wind' ? Math.min(1, 0.3 + a.t * 1.6) : a.state === 'cut' ? 1 : 0.26 + 0.07 * Math.sin(a.age * 7 + a.n.seed), was = a.n.seen ?? 1, k = was + (want - was) * share(12, dt);
+  const want = a.n.solid > 0 ? 1 : a.state === 'wind' ? Math.min(1, 0.3 + a.t * 1.6) : a.state === 'cut' ? 1 : 0.42 + 0.08 * Math.sin(a.age * 7 + a.n.seed), was = a.n.seen ?? 1, k = was + (want - was) * share(12, dt);
   if (Math.abs(k - was) < 0.002) return;
   a.n.seen = k; a.see(k);
 }

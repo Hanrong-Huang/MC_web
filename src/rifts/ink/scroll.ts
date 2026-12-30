@@ -306,12 +306,12 @@ function falls(s: Sheet): void {
   s.flow(g(302), g(303), 14, 24, { name: 'spring' });
   s.box(g(294), g(299), 24, 29, 0); s.box(g(293), g(301), 20, 22, K.ROCK); s.box(g(293), g(301), 23, 23, K.EARTH);
   // D: stones and a bent bamboo to the needle in the middle
-  s.step(g(304), g(306), 24, K.STONE, { fade: F, name: 'wet' }); s.spring(g(309), 25, 7);
+  s.step(g(304), g(306), 24, K.STONE, { fade: F + 4, name: 'wet' }); s.spring(g(309), 25, 7);
   s.rock(g(315), g(320), 26, 29, K.EARTH); s.box(g(316), g(319), 24, 25, K.ROCK); s.box(g(317), g(318), 22, 23, K.ROCK);
   s.group('needle', g(313), g(315), g(320), 30, [['lancer', g(320), 30], ['crane', g(318), 37, 0.8]]);
   s.grow('pine', g(319), 30, 6.6, 0.8);
   // E: two streams, one after the other, that don't run long
-  s.flow(g(322), g(323), 28, 36, { fade: 8, name: 'wet' }); s.step(g(325), g(327), 36, K.STONE, { fade: F + 2, name: 'wet' }); s.flow(g(329), g(330), 35, 43, { fade: 8, name: 'wet' });
+  s.flow(g(322), g(323), 28, 36, { fade: 12, name: 'wet' }); s.step(g(325), g(327), 36, K.STONE, { fade: F + 4, name: 'wet' }); s.flow(g(329), g(330), 35, 43, { fade: 12, name: 'wet' });
   s.rock(g(331), g(335), 0, 41, K.ROCK);
   s.next(g(331), 42);
   // the lip of the falls
