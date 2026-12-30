@@ -202,6 +202,7 @@ export class Crew implements Here {
       g.take?.(this);
       h.audio.play('level');
       h.save();
+      if (g.tells) { this.curtain(false); this.ui.open(s.who.name); this.speak(g.tells, () => { if (this.with === s) this.wares(s); }); return; }
       this.wares(s);
     }, () => this.ask());
   }

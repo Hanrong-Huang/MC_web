@@ -91,7 +91,7 @@ export class Works {
       if (c > 0.86) q.y += Math.sin(this.t * 60) * 0.05;
       q.mesh.position.set(q.x, q.floor + q.y, IN.z);
       if (was > 0.1 && q.y <= 0.1) { run.sfx('slam', { x: q.x, y: q.floor, z: IN.z, vol: 0.45, pitch: 3 }); if (Math.abs(p.pos.x - q.x) < 9) run.shake(0.1, 0.05); for (let i = 0; i < 4; i++) particles.add({ kind: P.PUFF, x: q.x + (i & 1 ? 1.2 : -1.2), y: q.floor + 0.2, z: IN.z, vx: i & 1 ? 2.4 : -2.4, vy: 0.5, vz: 0, life: 0.35, size: 0.16, grow: 0.4, r: 0.7, g: 0.66, b: 0.62, a: 0.4, drag: 3, outT: 0.25 }); }
-      const under = Math.abs(p.pos.x - q.x) < 1.1 + p.box.w / 2 - 0.05 && p.pos.y > q.floor - 0.3 && p.pos.y + p.box.h > q.floor + q.y && p.pos.y < q.floor + q.y + 1.6;
+      const under = Math.abs(p.pos.x - q.x) < 0.95 + p.box.w / 2 - 0.05 && p.pos.y > q.floor - 0.3 && p.pos.y + p.box.h > q.floor + q.y && p.pos.y < q.floor + q.y + 1.6;
       if (!under || p.dead) continue;
       if (q.y < was && run.strike(3, q.x, IN.z, 0)) this.hits++;
       // out from under it, to the side you came from

@@ -343,6 +343,7 @@ export class Run implements PlayerRules {
     this.seal.update(dt);
     this.crew.update(dt, playing);
     const [lo, hi] = this.level.bounds();
+    if (p.hunger < 18) p.hunger = 18; // (nothing to eat in here: hearts come back all the same)
     if (!p.dead && (p.pos.y < lo || p.pos.y > hi)) this.lost();
     // camps ahead
     if (!p.dead) for (let i = this.part + 1; i < this.level.parts.length; i++) {
