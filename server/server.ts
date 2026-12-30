@@ -84,7 +84,7 @@ function saveWorld(force = false): void {
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript',
-  '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg',
+  '.css': 'text/css', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg',
   '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.webp': 'image/webp', '.txt': 'text/plain; charset=utf-8',
 };
@@ -111,7 +111,10 @@ const httpServer = http.createServer((req, res) => {
       res.writeHead(404); res.end('Not found');
       return;
     }
-    res.writeHead(200, { 'content-type': MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream' });
+    // files with a hash in their name never change; the page and sw.js must be
+    // asked for anew every time, or players would keep an old version
+    const cache = /[\\/]assets[\\/]/.test(rel) ? 'public, max-age=31536000, immutable' : /\.(html|js|webmanifest)$/.test(rel) ? 'no-cache' : 'public, max-age=3600';
+    res.writeHead(200, { 'content-type': MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream', 'cache-control': cache });
     res.end(data);
   });
 });

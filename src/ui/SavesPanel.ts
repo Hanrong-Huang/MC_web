@@ -25,7 +25,7 @@ const size = (b: number): string => (b < 1e6 ? 'Under 1 MB' : b < 1e9 ? `${Math.
 const KEPT: Record<Kept, string> = {
   safe: 'Protected. The browser has promised not to clear your worlds.',
   unasked: 'Your worlds are saved, but the browser may clear them if the device runs short of space.',
-  unknown: 'Your worlds are saved in this browser, which cannot promise to keep them for ever. Export a copy now and then.',
+  unknown: 'Your worlds are saved in this browser, which cannot promise to keep them forever. Export a copy now and then.',
 };
 
 function exportLine(): string {

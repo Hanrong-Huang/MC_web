@@ -298,4 +298,62 @@ await test('a slow network falls back to the stored page; a failing one too', as
   assert.match(await b.open(), /AAA/);
 });
 
+// --- the page's side (src/offline/offline.ts) ------------------------------------------
+type Side = { adopt(): Promise<boolean>; start(): Promise<void>; restart(): void; state: string; updateReady: boolean; idle: () => boolean };
+const pageCode = esbuild.buildSync({ entryPoints: [path.join(root, 'src/offline/offline.ts')], bundle: true, write: false, format: 'cjs', define: { 'import.meta.env': '{"PROD":true,"BASE_URL":"./"}' } }).outputFiles[0].text;
+
+/** A page of build `mine`, with workers of the given "build@time". */
+function openPage(mine: string, w: { active?: string; waiting?: string }, session = new Map<string, string>(), secure = true): { side: Side; log: string[] } {
+  const log: string[] = [], heard = new Map<string, () => void>();
+  const worker = (id: string): object => ({ state: 'installed', addEventListener() {}, postMessage(m: { type: string }, ports?: MessagePort[]) { log.push(`${id.split('@')[0]}:${m.type}`); if (m.type === 'build') ports![0].postMessage(id); if (m.type === 'apply') heard.get('controllerchange')?.(); } });
+  const reg = { active: w.active ? worker(w.active) : null, waiting: w.waiting ? worker(w.waiting) : null, installing: null, addEventListener() {}, update: async () => {} };
+  const container = { getRegistration: async () => (w.active ? reg : undefined), register: async (u: string) => { log.push(`register ${u}`); reg.active ??= worker(`${mine}`) as never; return reg; }, ready: Promise.resolve(reg), startMessages() {}, addEventListener: (t: string, f: () => void) => { heard.set(t, f); } };
+  const module = { exports: {} as { offline: Side } };
+  vm.runInNewContext(pageCode, {
+    module, exports: module.exports, console, MessageChannel, Promise, Date, setInterval: () => 0, clearTimeout, setTimeout: (f: () => void, ms: number) => (ms >= 3000 ? 0 : setTimeout(f, ms)),
+    navigator: { serviceWorker: container, onLine: true }, window: { isSecureContext: secure },
+    document: { querySelector: () => ({ getAttribute: () => mine }), addEventListener() {}, hidden: false },
+    location: { reload: () => log.push('reload') }, sessionStorage: { getItem: (k: string) => session.get(k) ?? null, setItem: (k: string, v: string) => { session.set(k, v); } },
+  });
+  return { side: module.exports.offline, log };
+}
+
+await test('page: a complete newer version goes live on load, once', async () => {
+  const session = new Map<string, string>();
+  const a = openPage('b1@1000', { active: 'b1@1000', waiting: 'b2@2000' }, session);
+  assert.equal(await a.side.adopt(), true);
+  assert.deepEqual(a.log, ['b2:build', 'b2:apply', 'reload']);
+  const b = openPage('b1@1000', { active: 'b1@1000', waiting: 'b2@2000' }, session);
+  assert.equal(await b.side.adopt(), false, 'no reload loop when it did not take');
+  assert.ok(!b.log.includes('reload'));
+});
+
+await test('page: already the new version, or nothing waiting: no reload', async () => {
+  const a = openPage('b2@2000', { active: 'b1@1000', waiting: 'b2@2000' });
+  assert.equal(await a.side.adopt(), false);
+  assert.deepEqual(a.log, ['b2:build', 'b2:apply']);
+  assert.equal(await openPage('b1@1000', { active: 'b1@1000' }).side.adopt(), false);
+  assert.equal(await openPage('b3@3000', { active: 'b1@1000', waiting: 'b2@2000' }).side.adopt(), false, 'never back to an older one');
+});
+
+await test('page: the note shows for a newer version only, and nothing restarts by itself', async () => {
+  const ready = async (mine: string, w: { active?: string; waiting?: string }): Promise<boolean> => {
+    const p = openPage(mine, w); await p.side.start(); await settle();
+    assert.equal(p.side.state, 'ready'); assert.ok(!p.log.includes('reload'));
+    return p.side.updateReady;
+  };
+  assert.equal(await ready('b1@1000', { active: 'b1@1000', waiting: 'b2@2000' }), true);
+  assert.equal(await ready('b1@1000', { active: 'b2@2000' }), true, 'another tab switched');
+  assert.equal(await ready('b1@1000', { active: 'b1@1000' }), false);
+  assert.equal(await ready('b3@3000', { active: 'b2@2000' }), false);
+  assert.equal(await ready('b1@1000', {}), false, 'the first visit');
+});
+
+await test('page: over plain http there is no worker', async () => {
+  const p = openPage('b1@1000', {}, new Map(), false);
+  await p.side.start();
+  assert.equal(p.side.state, 'off'); assert.deepEqual(p.log, []);
+});
+
 console.log(`offline: ${n} checks passed`);
+process.exit(0);

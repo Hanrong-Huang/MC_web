@@ -1,4 +1,4 @@
-# Voxelcraft
+# Harocraft
 
 A Minecraft-style sandbox that runs in your browser. Explore, mine, craft, build and survive in an endless procedurally generated world, with nothing to install.
 
@@ -12,7 +12,18 @@ Works in any modern desktop browser. Phones and tablets get Bedrock-style touch 
 2. Click the game to capture the mouse. Press **Esc** at any time to pause.
 3. On your first day, punch a tree for logs, craft planks and a crafting table, make a wooden pickaxe, and build a shelter before night falls.
 
-Your worlds are saved in your browser automatically (every 60 s, and when you choose **Save & Quit**).
+### Your worlds
+
+Worlds are saved in your browser: every 60 seconds, when you choose **Save and Quit**, and when you switch away from the page. They stay on that device and in that browser.
+
+- **Export All** in the Worlds list writes every world into one file, to keep or to move to another device. **Import** adds the worlds in such a file; nothing is replaced. Each world also has its own Export button.
+- **Restore** (the arrow beside a world) goes back to an earlier copy, which the game keeps by itself. The two copies change places, so you can switch back.
+- **Options → Saves** shows whether the browser has promised to keep your worlds, how much space they take, and whether the game is ready to play offline.
+- A world can be open in one tab at a time. Opening it in another offers to move it there.
+
+### Offline and updates
+
+After one visit the game opens and your worlds play without a network, music included. Multiplayer needs a connection. A new version is fetched in the background and used the next time the page loads; if the title screen is already open it shows **Update ready**. This works on `https` addresses and on `localhost`, not on a plain `http://192.168…` address.
 
 ## Controls
 
@@ -41,7 +52,7 @@ Every key above except the hotbar, Esc and F1–F3 can be rebound in **Options �
 
 ### Phones and tablets
 
-The touch layout follows Minecraft Bedrock on a phone. Play in landscape. The game goes fullscreen (and locks landscape on Android) when you first lift your finger; if you leave fullscreen, the **⛶** button at the top left brings it back. **iPhone:** Safari does not let web pages go fullscreen, so the **⛶** button opens a short guide instead. The best way is **Share → Add to Home Screen**, then start the game from that icon: it runs without any browser bars. (The home-screen app keeps its own saves; move a world with **Export** / **Import World**.) The quick way is the page menu at the left of the address bar → **Hide Toolbar**. Game sound plays even with the silent switch on.
+The touch layout follows Minecraft Bedrock on a phone. Play in landscape. The game goes fullscreen (and locks landscape on Android) when you first lift your finger; if you leave fullscreen, the **⛶** button at the top left brings it back. **iPhone:** Safari does not let web pages go fullscreen, so the **⛶** button opens a short guide instead. The best way is **Share → Add to Home Screen**, then start the game from that icon: it runs without any browser bars. (The home-screen app keeps its own saves; move worlds with **Export All** and **Import**.) The quick way is the page menu at the left of the address bar → **Hide Toolbar**. Game sound plays even with the silent switch on.
 
 | Touch | Action |
 |---|---|
@@ -62,7 +73,7 @@ The touch layout follows Minecraft Bedrock on a phone. Play in landscape. The ga
 
 #### 手机 / 平板操作（中文）
 
-触屏布局参照手机版 Minecraft（基岩版）。请横屏游玩。手指第一次抬起时自动全屏（安卓上同时锁定横屏）；退出全屏后，左上角的 **⛶** 按钮可以重新进入。**iPhone：** Safari 不允许网页全屏，所以 **⛶** 按钮会弹出说明。推荐：**分享 → 添加到主屏幕**，之后从主屏幕图标启动，完全没有浏览器栏（主屏幕应用的存档与 Safari 分开，可用 **Export / Import World** 转移世界）。快速：点地址栏左边的页面菜单 → **隐藏工具栏**。手机开着静音键也有游戏声音。
+触屏布局参照手机版 Minecraft（基岩版）。请横屏游玩。手指第一次抬起时自动全屏（安卓上同时锁定横屏）；退出全屏后，左上角的 **⛶** 按钮可以重新进入。**iPhone：** Safari 不允许网页全屏，所以 **⛶** 按钮会弹出说明。推荐：**分享 → 添加到主屏幕**，之后从主屏幕图标启动，完全没有浏览器栏（主屏幕应用的存档与 Safari 分开，可用 **Export All / Import** 转移世界）。快速：点地址栏左边的页面菜单 → **隐藏工具栏**。手机开着静音键也有游戏声音。
 
 - **左侧摇杆**：移动，轻推慢走，推到边缘冲刺；继续往上推到锁标再松手，会一直向前跑
 - **其他区域拖动**：转动视角
@@ -184,6 +195,6 @@ npm install
 npm run dev        # open the printed localhost URL
 ```
 
-`npm run build` type-checks the project and outputs a static site to `dist/`. Every push to `main` deploys it to GitHub Pages. Test harnesses are organized under [`tests/`](tests/README.md).
+`npm run build` type-checks the project and outputs a static site to `dist/`. Every push to `main` deploys it to GitHub Pages. The game's name is set in one place, `src/brand.ts`. Test harnesses are organized under [`tests/`](tests/README.md).
 
 Built from scratch with **TypeScript + Three.js**. Three.js is only the WebGL wrapper; the world generation, meshing, lighting, physics, mob AI, crafting and saving are all hand-written.
