@@ -9,12 +9,35 @@ import { allRecipes, ingredientOptions, matchRecipe, smeltResult } from '../../s
 import { wideDrops, WIDE_LOOT } from '../../src/engine/WideWorld';
 import { cherryTree, mapleTree, ledgeTree } from '../../src/engine/Trees';
 
+const nameOf = (id: number): string => (id ? def(id).name : 'air');
 let fails = 0;
 const check = (name: string, ok: boolean, info = ''): void => { if (!ok) fails++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok || !info ? '' : ` (${info})`}`); };
 const hash = (c: Chunk): number => { let h = 2166136261; for (let i = 0; i < c.data.length; i++) h = Math.imul(h ^ c.data[i], 16777619); return h >>> 0; };
 const gen = (g: WorldGenerator, x: number, z: number): Chunk => { const c = new Chunk(x, z); g.generate(c); return c; };
 
-const nameOf = (id: number): string => (id ? def(id).name : 'air');
+// a new world starts under open sky, on firm dry ground, with a tree in reach
+{
+  let roofed = 0, stuck = 0, treeless = 0;
+  for (let k = 1; k <= 40; k++) {
+    const g = new WorldGenerator(Math.imul(k, 2654435761) | 0, 2), s = g.findSpawn(), x = Math.floor(s.x), z = Math.floor(s.z);
+    const cs = new Map<string, Chunk>();
+    const at = (a: number, y: number, b: number): number => {
+      const cx = Math.floor(a / CX), cz = Math.floor(b / CZ), n = `${cx},${cz}`;
+      if (!cs.has(n)) cs.set(n, gen(g, cx, cz));
+      return cs.get(n)!.get(a - cx * CX, y, b - cz * CZ);
+    };
+    const h = g.heightAt(x, z);
+    if (!isSolid(at(x, h, z)) || isSolid(at(x, h + 1, z)) || isSolid(at(x, h + 2, z))) stuck++;
+    for (let y = h + 1; y < CY; y++) if (isSolid(at(x, y, z))) { roofed++; break; }
+    let tree = false;
+    for (let a = -40; a <= 40 && !tree; a++) for (let b = -40; b <= 40 && !tree; b++) for (let y = 2; y < 4 && !tree; y++) tree = /_log$/.test(nameOf(at(x + a, g.heightAt(x + a, z + b) + y, z + b)));
+    if (!tree) treeless++;
+  }
+  check('40 starts: none inside a tree', stuck === 0, `${stuck}`);
+  check('40 starts: open sky', roofed <= 1, `${roofed}`);
+  check('40 starts: wood within 40 blocks', treeless <= 2, `${treeless}`);
+}
+
 const seen = new Set<number>();
 for (const seed of [12345, 777, -987654321]) {
   const g = new WorldGenerator(seed, 2);
