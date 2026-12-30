@@ -13,7 +13,8 @@ import type { Spot } from '../build';
 import type { Mood } from '../audio';
 import type { Actor } from '../run/Actors';
 import type { RiftBoss } from '../run/Boss';
-import { Level, type Air, type Cue, type Part } from '../run/Level';
+import { OUT } from '../run/Guide';
+import { Level, type Air, type Cue, type Goal, type Part } from '../run/Level';
 import type { Run } from '../run/Run';
 import { RiftUI } from '../run/UI';
 import type { Shot } from '../run/View';
@@ -120,6 +121,14 @@ export class Ink extends Level {
   get u(): number { return uOf(this.run.player.pos.x); }
 
   // --- hints ----------------------------------------------------------------------------------
+
+  /** Along the scroll to the next camp; the dragon says for itself what it wants. */
+  override goal(): Goal | null {
+    const run = this.run;
+    if (bagOf(run).paid && run.seal.state !== 'draw' && run.seal.state !== 'shake') return { id: 'out', text: OUT, at: run.map.at('end'), straight: true };
+    const g = super.goal();
+    return g && { ...g, straight: true };
+  }
 
   private hints(): Cue[] {
     const run = this.run, p = run.player, key = RiftUI.key, jump = (): Msg => keyMsg(bindingFor('jump'));

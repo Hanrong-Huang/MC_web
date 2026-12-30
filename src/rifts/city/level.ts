@@ -15,7 +15,8 @@ import { LIT, P, particles } from '../../engine/gfx/Particles';
 import { B } from '../../engine/Blocks';
 import type { Spot } from '../build';
 import type { Actor } from '../run/Actors';
-import { Level, type Air, type Cue, type Part } from '../run/Level';
+import { OUT } from '../run/Guide';
+import { Level, type Air, type Cue, type Goal, type Part } from '../run/Level';
 import type { Run } from '../run/Run';
 import { RiftUI } from '../run/UI';
 import { Barrels, cask } from './barrels';
@@ -129,6 +130,13 @@ export class City extends Level {
     this.exit = new THREE.Vector3(end.x, end.y, end.z);
     this.treats = map.all('treasure');
     this.cues = this.hints();
+  }
+
+  override goal(): Goal | null {
+    if (this.won_) return { id: 'out', text: OUT, at: this.exit };
+    if (this.fights.some((f) => f.state === 'on')) return { id: 'fight', text: m('Beat them all and the way opens') };
+    if (this.run.part < this.parts.length - 1) return super.goal();
+    return this.boss.phase > 0 ? null : { id: 'court', text: m('Go into the courtyard'), at: this.run.map.at('court') };
   }
 
   /** The city's boss, for the name, the bar, the music and the sealing throw. */

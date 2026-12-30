@@ -7,7 +7,8 @@
 import { m } from '../../i18n';
 import type { Spot } from '../build';
 import type { Actor } from '../run/Actors';
-import { Level, type Air, type Cue, type Part } from '../run/Level';
+import { OUT } from '../run/Guide';
+import { Level, type Air, type Cue, type Goal, type Part } from '../run/Level';
 import type { RiftBoss } from '../run/Boss';
 import type { Run } from '../run/Run';
 import { KINDS } from './foes';
@@ -149,6 +150,18 @@ export class Clock extends Level {
     this.works.push(new Wheel(613, 98, a, 2, 6.5, [2, 2.6], -1), new Stones(618, 630, 6, 98, 98, a, 5.6, 4.1), new Wheel(635, 98, a, 2, 9, [9, 11], 1), new Stones(640, 652, 6, 98, 98, a, 7, 8.8));
     // the last lift, up through the hatch
     this.works.push(new Lift(straight(LAST, 98, TOP), 16, 1, 'cage', 2.9));
+  }
+
+  /** Round the tower the way lies along the wall: a point a little ahead stands for it. */
+  override goal(): Goal | null {
+    const f = this.face, run = this.run, y = run.player.pos.y;
+    if (f.state === 'won') return { id: 'out', text: OUT, at: { x: 0, y: TOP, z: -23 } };
+    if (this.high) return f.state === 'wait' ? { id: 'face', text: m('Step onto the clock face'), at: { x: 0, y: TOP, z: 0 } } : null;
+    if (this.fights.some((q) => q.state === 'on')) return { id: 'fight', text: m('Beat them all and the way opens') };
+    const at = (s: number, h: number): { x: number; y: number; z: number } => ({ x: px(s), y: h, z: pz(s) });
+    for (const w of this.works) if (w instanceof Wheel && !w.done && Math.abs(y - w.y) < 5 && this.s > w.s - 14 && this.s < w.s + 13) return { id: `wheel${w.s}`, text: m('Run on the wheel until its clock is green'), at: at(w.s, w.y), straight: true };
+    const n = run.part + 1, last = n >= CAMPS.length, end = last ? LAST : CAMPS[n][1], s = Math.min(end, this.s + 11);
+    return { id: `camp${n}`, text: last ? m('Up through the hatch, onto the clock face') : m('On to: {name}', { name: this.parts[n].name }), at: at(s, last || s === end ? (last ? y : CAMPS[n][2]) : y), left: Math.max(0, end - this.s), straight: true };
   }
 
   private hints(): Cue[] {

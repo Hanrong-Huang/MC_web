@@ -11,6 +11,7 @@ import { hudStack } from '../../ui/hudStack';
 import { icon } from '../../ui/icons';
 import { touchUI } from '../../ui/TouchControls';
 import { getTouchLayout, onTouchLayout, placeControl, readScreen } from '../../ui/touchMath';
+import { Guide } from './Guide';
 import type { Cue } from './Level';
 import type { Run } from './Run';
 import './rifts.css';
@@ -48,6 +49,7 @@ export class RiftUI {
   private barName!: HTMLElement;
   private barFill!: HTMLElement;
   private off: (() => void)[] = [];
+  readonly guide: Guide;
 
   constructor(private run: Run) {
     const box = this.box = el('div', 'rift-ui', run.host.root);
@@ -60,6 +62,7 @@ export class RiftUI {
     this.hint.appendChild(icon('tip', 0, 'hint-ico'));
     const col = el('div', 'hint-col', this.hint);
     this.text = el('div', 'hint-text', col); this.foot = el('div', 'hint-foot', col);
+    this.guide = new Guide(run, box);
     const b = this.btn = el('button', 'tb tb-round rift-ability', box);
     b.type = 'button';
     b.setAttribute('aria-label', 'R');
@@ -117,6 +120,7 @@ export class RiftUI {
     const g = `rift-glyph ${this.run.level.glyph}`;
     if (this.glyph.className !== g) this.glyph.className = g;
     this.aim(playing);
+    this.guide.update(dt, playing);
     this.hint.style.visibility = playing ? '' : 'hidden';
     if (!playing) return;
     this.headway(dt);
@@ -162,6 +166,7 @@ export class RiftUI {
     this.hushed = '';
     const c = this.cue ?? this.run.level.cues.find((x) => x.when() && !x.done()) ?? this.said;
     if (c) { this.said = c; this.done.delete(c.id); this.put(c); }
+    this.guide.show();
   }
   /** Where the mouse points, while the camera stands back. */
   private aim(playing: boolean): void {
@@ -174,5 +179,5 @@ export class RiftUI {
   }
   glow(on: boolean): void { this.btn.classList.toggle('glow', on); }
 
-  dispose(): void { for (const f of this.off) f(); this.run.host.root.classList.remove('rift-away'); this.box.remove(); this.hint.remove(); }
+  dispose(): void { for (const f of this.off) f(); this.run.host.root.classList.remove('rift-away'); this.guide.dispose(); this.box.remove(); this.hint.remove(); }
 }

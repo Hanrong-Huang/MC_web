@@ -1,7 +1,7 @@
 // What one rift has to bring: its parts, its air and what happens in them.
 
 import type * as THREE from 'three';
-import type { Msg } from '../../i18n';
+import { m, type Msg } from '../../i18n';
 import type { Spot } from '../build';
 import type { Mood } from '../audio';
 import type { Actor, Kind } from './Actors';
@@ -34,6 +34,16 @@ export interface Part {
  *  `done` does, and lit again if it takes the player long. */
 export interface Cue { id: string; when(): boolean; done(): boolean; text(touch: boolean): Msg }
 
+/** Where it goes on: one short line, and the place itself. */
+export interface Goal {
+  /** another id = something new to do (said large once) */
+  id: string; text: Msg; at?: { x: number; y: number; z: number };
+  /** no way over the ground: the lights go as the crow flies */
+  straight?: boolean;
+  /** how far it still is, where that isn't the distance to `at` */
+  left?: number;
+}
+
 export abstract class Level {
   abstract readonly parts: Part[];
   abstract readonly air: Air;
@@ -53,6 +63,13 @@ export abstract class Level {
   dwell(_dt: number): void { /* nothing moves */ }
   /** May camp `i` be taken now? */
   ready(_i: number): boolean { return true; }
+  /** What the player is to do now. Unless a level knows better: on to the next camp. */
+  goal(): Goal | null {
+    const n = this.run.part + 1, q = this.parts[n];
+    return q ? { id: `camp${n}`, text: m('On to: {name}', { name: q.name }), at: this.run.map.at(q.camp) } : null;
+  }
+  /** one may go where only somebody small fits */
+  readonly tight: boolean = false;
   beaten(_a: Actor): void { /* a creature was beaten */ }
   slammed(_n: number): void { /* the player came down on n creatures */ }
   /** Below or above this the player has fallen out of the place. */

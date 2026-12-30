@@ -148,6 +148,7 @@ export class Run implements PlayerRules {
     this.sfx('camp');
     this.ui.part(this.level.parts[part].name);
     this.level.begin(part);
+    this.ui.guide.again();
     this.crew.begin();
     this.host.saveSoon();
   }
@@ -181,6 +182,7 @@ export class Run implements PlayerRules {
         this.stand(at, at.up ?? 1);
         if (p.mode === 'survival') p.hp = Math.max(2, p.hp - cost);
         this.host.arrive();
+        this.ui.guide.again();
       }
       p.untouchable = false;
       this.retrying = false;
