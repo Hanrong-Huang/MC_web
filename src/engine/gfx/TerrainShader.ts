@@ -34,6 +34,12 @@ vec2 underwaterWobble(vec4 clip, float t) {
 }
 `;
 
+// Is this a colour at all? Not-a-number and infinity have all exponent bits set;
+// looking at the bits is the one test no shader compiler optimises away.
+export const SOUND_GLSL = /* glsl */ `
+bool sound(vec3 c) { return all(lessThan(floatBitsToUint(c) & uvec3(0x7f800000u), uvec3(0x7f800000u))); }
+`;
+
 export const DITHER_GLSL = /* glsl */ `
 // 4x4 ordered (Bayer) dither for the chunk fade-in (stays in the opaque pass)
 float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
@@ -56,20 +62,23 @@ float vnoise(vec2 p) {
   return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y);
 }
 #endif
+// (a length of nothing stays nothing, instead of becoming not-a-number)
+vec3 dirOf(vec3 v) { return v * inversesqrt(max(dot(v, v), 1e-30)); }
 struct Surf { vec3 n; vec3 g; vec3 v; float gloss; float metal; float glow; float puddle; };
-// (m is read outside the branch this runs in: where only some pixels of a 2x2
-// group take a branch the GPU has no sizes to pick a mip by, and Windows drivers
-// then answer with not-a-number: black dashes along the edge)
+// Everything here that comes from derivatives runs for every pixel and fades out
+// with distance. It must never sit in, or only feed, a branch that some pixels
+// of a 2x2 group skip: Windows drivers move the derivatives in there too, get
+// garbage, and draw black dashes along the edge.
 Surf surface(vec4 m, vec3 wdx, vec3 wdy, vec2 udx, vec2 udy) {
   Surf s;
-  s.g = normalize(cross(wdx, wdy));
+  s.g = dirOf(cross(wdx, wdy));
   // the way u and v run across this face (turned and mirrored tiles included)
   float det = udx.x * udy.y - udy.x * udx.y, sd = det < 0.0 ? -1.0 : 1.0;
   vec3 tu = (wdx * udy.y - wdy * udx.y) * sd, tv = (wdy * udx.x - wdx * udy.x) * sd;
   vec2 q = m.rg * 2.0 - 1.00392;
   float ease = 1.0 - smoothstep(18.0, 40.0, vKey.z);
   q *= ease;
-  s.v = normalize(cameraPosition - vWorld);
+  s.v = dirOf(cameraPosition - vWorld);
   s.gloss = m.b;
   float a = m.a * 255.0;
   s.metal = a < 127.5 ? a / 127.0 : 0.0;
@@ -88,7 +97,7 @@ Surf surface(vec4 m, vec3 wdx, vec3 wdy, vec2 udx, vec2 udy) {
     }
   }
 #endif
-  s.n = normalize(s.g + normalize(tu + 1e-6) * q.x + normalize(tv + 1e-6) * q.y);
+  s.n = dirOf(s.g + dirOf(tu) * q.x + dirOf(tv) * q.y);
   return s;
 }
 #endif
@@ -257,15 +266,16 @@ varying vec3 vShE;
 #endif
 ${CAUSTIC_GLSL}
 ${DITHER_GLSL}
+${SOUND_GLSL}
 ${TONE_GLSL}
 // one atlas tile wrapped in world space (explicit gradients keep the mips
 // seam-free across the fract() wrap)
-vec3 lavaTex(vec4 r, vec2 p) {
+vec3 lavaTex(vec4 r, vec2 p, vec2 gx, vec2 gy) {
   vec2 sz = r.zw - r.xy;
-  return textureGrad(map, r.xy + fract(p) * sz, dFdx(p) * sz, dFdy(p) * sz).rgb;
+  return textureGrad(map, r.xy + fract(p) * sz, gx * sz, gy * sz).rgb;
 }
 // LAVA: vTint = (flow x, flow z | fall speed, face kind 0 top / 1 side / 2 under)
-vec3 lavaColor() {
+vec3 lavaColor(vec3 wdx, vec3 wdy) {
   float t = uTime;
   float kind = vTint.z;
   vec3 lc;
@@ -274,20 +284,21 @@ vec3 lavaColor() {
     float spd = length(vTint.xy);
     vec2 fd = spd > 0.001 ? vTint.xy / spd : vec2(0.0, 1.0);
     // still: two slow layers churning against each other
-    vec3 a = lavaTex(uLavaStill, p + vec2(t * 0.021, t * 0.013));
-    vec3 b = lavaTex(uLavaStill, p * 0.5 + vec2(0.31 - t * 0.016, 0.57 + t * 0.011));
+    vec3 a = lavaTex(uLavaStill, p + vec2(t * 0.021, t * 0.013), wdx.xz, wdy.xz);
+    vec3 b = lavaTex(uLavaStill, p * 0.5 + vec2(0.31 - t * 0.016, 0.57 + t * 0.011), wdx.xz * 0.5, wdy.xz * 0.5);
     vec3 still = max(a, b) * 0.62 + min(a, b) * 0.38;
     // big slow continents of heat, so a lava sea doesn't read as tiles from afar
     float big = sin(p.x * 0.21 + sin(p.y * 0.13 + t * 0.03) * 2.0) * sin(p.y * 0.17 + sin(p.x * 0.11 - t * 0.02) * 2.0);
     still *= 1.0 + 0.3 * big;
     // flowing: the streaked tile turned downstream, crawling along
-    vec2 q = vec2(dot(p, vec2(fd.y, -fd.x)), dot(p, fd) - t * (0.1 + spd * 0.22));
-    lc = mix(still, lavaTex(uLavaFlow, q), smoothstep(0.02, 0.35, spd));
+    mat2 turn = mat2(fd.y, fd.x, -fd.x, fd.y);
+    vec2 q = turn * p - vec2(0.0, t * (0.1 + spd * 0.22));
+    lc = mix(still, lavaTex(uLavaFlow, q, turn * wdx.xz, turn * wdy.xz), smoothstep(0.02, 0.35, spd));
   } else if (kind < 1.5) {
     // sides: sheets oozing down (faster where it pours off a ledge)
-    lc = lavaTex(uLavaFlow, vec2(vWorld.x + vWorld.z, vWorld.y + t * (0.08 + vTint.y * 0.3)));
+    lc = lavaTex(uLavaFlow, vec2(vWorld.x + vWorld.z, vWorld.y + t * (0.08 + vTint.y * 0.3)), vec2(wdx.x + wdx.z, wdx.y), vec2(wdy.x + wdy.z, wdy.y));
   } else {
-    lc = lavaTex(uLavaStill, vWorld.xz + vec2(t * 0.01, 0.0));
+    lc = lavaTex(uLavaStill, vWorld.xz + vec2(t * 0.01, 0.0), wdx.xz, wdy.xz);
   }
   // the hottest spots throb brighter, slowly and out of step
   float lum = dot(lc, vec3(0.3, 0.59, 0.11));
@@ -295,25 +306,23 @@ vec3 lavaColor() {
   return lc * (0.96 + (0.24 + uLightP.z) * smoothstep(0.35, 0.85, lum) * (0.6 + 0.4 * throb));
 }
 void main() {
+  // (first of all: after a discard there may be nothing left to compare with)
+  vec4 tex = texture2D(map, vUv2);
+  vec3 wdx = dFdx(vWorld), wdy = dFdy(vWorld);
+#ifdef MATERIALS
+  vec4 mm = texture2D(uMatMap, vUv2);
+  vec2 udx = dFdx(vUv2), udy = dFdy(vUv2);
+#if MATERIALS > 1
+  vec2 tdx = vec2(dFdx(vMat.w), dFdy(vMat.w));
+#endif
+#endif
 #ifndef NO_HOLES
   if (uFade < 0.999 && bayer4(gl_FragCoord.xy) >= uFade) discard;
-#endif
-  vec4 tex = texture2D(map, vUv2);
-#ifndef NO_HOLES
   if (tex.a < uAlphaTest) discard;
 #endif
   vec3 light = vLit;
 #if defined(SHADOWS) || defined(MATERIALS)
   float key = vKey.y;
-#endif
-#ifdef MATERIALS
-  // (derivatives have to be taken outside the branch, and so has a read that uses them)
-  vec4 mm = texture2D(uMatMap, vUv2);
-  vec3 wdx = dFdx(vWorld), wdy = dFdy(vWorld);
-  vec2 udx = dFdx(vUv2), udy = dFdy(vUv2);
-#if MATERIALS > 1
-  vec2 tdx = vec2(dFdx(vMat.w), dFdy(vMat.w));
-#endif
 #endif
 #ifdef SHADOWS
   if (vKey.x > 0.004) {
@@ -326,62 +335,57 @@ void main() {
   }
 #endif
 #ifdef MATERIALS
-  bool fine = vKey.z < 40.0 && vMat.x < 0.5;
-  Surf sf;
-  vec3 up = vec3(0.0);
-  vec3 base = tex.rgb * vTint;
-  if (fine) {
-    sf = surface(mm, wdx, wdy, udx, udy);
-    vec3 tilt = sf.n - sf.g;
-    float ng = dot(sf.g, uKeyDir);
-    float raised = clamp(1.0 + dot(tilt, uKeyDir) / max(ng, 0.28), 0.1, 2.1);
-    light *= 1.0 + dot(tilt, vec3(0.22, 0.8, 0.14)) * 0.42;
+  float near = 1.0 - smoothstep(30.0, 40.0, vKey.z);
+  Surf sf = surface(mm, wdx, wdy, udx, udy);
+  vec3 up = vec3(0.0), plain = tex.rgb * vTint * (light + uKeyCol * key);
+  vec3 tilt = sf.n - sf.g;
+  float raised = clamp(1.0 + dot(tilt, uKeyDir) / max(dot(sf.g, uKeyDir), 0.28), 0.1, 2.1);
+  light *= 1.0 + dot(tilt, vec3(0.22, 0.8, 0.14)) * 0.42;
 #if MATERIALS > 1
-    // which way the block light comes from: up its slope across the face
-    vec3 r1 = cross(wdy, sf.g), r2 = cross(sf.g, wdx);
-    up = (tdx.x * r1 + tdx.y * r2) / max(abs(dot(wdx, r1)), 1e-7);
-    float ul = length(up);
-    up *= min(ul * 5.0, 1.0) / max(ul, 1e-5);
-    light *= clamp(1.0 + dot(tilt, up) * 0.95 * min(vMat.w * 1.6, 1.0), 0.35, 1.8);
+  // which way the block light comes from: up its slope across the face
+  vec3 r1 = cross(wdy, sf.g), r2 = cross(sf.g, wdx);
+  up = (tdx.x * r1 + tdx.y * r2) / max(abs(dot(wdx, r1)), 1e-7);
+  float ul = length(up);
+  up *= min(ul * 5.0, 1.0) / max(ul, 1e-5);
+  light *= clamp(1.0 + dot(tilt, up) * 0.95 * min(vMat.w * 1.6, 1.0), 0.35, 1.8);
 #endif
-    light += uKeyCol * key * raised;
-    base *= 1.0 - 0.15 * sf.metal * sf.gloss;
-    base *= 1.0 - 0.45 * sf.puddle;
-  } else light += uKeyCol * key;
+  light += uKeyCol * key * raised;
+  vec3 base = tex.rgb * vTint * (1.0 - 0.15 * sf.metal * sf.gloss * near) * (1.0 - 0.45 * sf.puddle * near);
   vec3 col = base * light;
-  if (fine && sf.gloss > 0.02) {
+  if (near > 0.0 && sf.gloss > 0.02) {
     float g = sf.gloss, nv = max(dot(sf.n, sf.v), 0.0);
     vec3 own = mix(vec3(0.5), tex.rgb * 1.7, sf.metal);
-    float nh = max(dot(sf.n, normalize(sf.v + uKeyDir)), 0.0), e = exp2(2.5 + 5.5 * g);
+    float nh = max(dot(sf.n, dirOf(sf.v + uKeyDir)), 0.0), e = exp2(2.5 + 5.5 * g);
     vec3 shine = uKeyCol * key * pow(nh, e) * g * g * (0.5 + e * 0.022);
 #if MATERIALS > 1
     // block light glints too, from up its slope
-    float nt = max(dot(sf.n, normalize(sf.v + sf.g * 0.6 + up * 1.4)), 0.0);
+    float nt = max(dot(sf.n, dirOf(sf.v + sf.g * 0.6 + up * 1.4)), 0.0);
     shine += vLit * vMat.w * pow(nt, 4.0 + 28.0 * g) * g * 0.9;
     float f1 = 1.0 - nv, f2 = f1 * f1, fr = mix(0.03 + 0.7 * f2 * f2 * f1, 0.4 + 0.4 * f2 * f1, sf.metal) * smoothstep(0.12, 0.8, g);
     if (fr > 0.01) {
       vec3 r = reflect(-sf.v, sf.n);
       float open = smoothstep(0.32, 0.9, vMat.z * (sf.g.y > 0.5 ? 1.0 : 2.5));
-      vec3 sky = skyColor(normalize(vec3(r.x, abs(r.y) + 0.02, r.z)));
+      vec3 sky = skyColor(dirOf(vec3(r.x, abs(r.y) + 0.02, r.z)));
       // below the horizon it mirrors the ground, in a cave the dim room
       sky = mix(sky, uFillHigh * 0.35, smoothstep(0.05, -0.35, r.y)) * open + vLit * 0.4 * (1.0 - open);
       // metal throws back its own colour, so a blue sky must not turn gold green
       sky = mix(sky, vec3(dot(sky, vec3(0.3, 0.55, 0.15))) * tex.rgb * 2.1, sf.metal * 0.85);
-      col = mix(col, sky, fr);
+      col = mix(col, sky, fr * near);
     }
 #else
     shine += uFillHigh * sf.metal * g * 0.3 * (0.5 + 0.5 * sf.n.y) * vMat.z;
 #endif
-    col += shine * own;
+    col += shine * own * near;
   }
-  if (fine) col += tex.rgb * tex.rgb * sf.glow * 0.55;
+  col += tex.rgb * tex.rgb * sf.glow * 0.55 * near;
+  if (!sound(col)) col = plain;
 #else
 #ifdef SHADOWS
   light += uKeyCol * key;
 #endif
   vec3 col = tex.rgb * vTint * light;
 #endif
-  if (vMat.x > 0.5) col = lavaColor(); // self-lit, animated, follows its flow
+  if (vMat.x > 0.5) col = lavaColor(wdx, wdy); // self-lit, animated, follows its flow
   else if (vMat.y > 0.5) {
     // lamps, embers, glowing plants: their bright texels shine by themselves
     float l = max(tex.r, max(tex.g, tex.b));
@@ -397,7 +401,8 @@ void main() {
 #ifndef POST
   col = shoulder(col);
 #endif
-  gl_FragColor = vec4(mix(col, vFog.rgb, vFog.a), 1.0);
+  col = mix(col, vFog.rgb, vFog.a);
+  gl_FragColor = vec4(sound(col) ? col : tex.rgb * 0.5, 1.0);
   #include <colorspace_fragment>
 }
 `;

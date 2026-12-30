@@ -1,6 +1,6 @@
 // Water shading, split out of the renderer.
 import { SKY_GLSL, FOG_GLSL, TONE_GLSL, SHADOW_GLSL } from './Env';
-import { CAUSTIC_GLSL, WOBBLE_GLSL, DITHER_GLSL } from './TerrainShader';
+import { CAUSTIC_GLSL, WOBBLE_GLSL, DITHER_GLSL, SOUND_GLSL } from './TerrainShader';
 
 // Water: its own shader so the fluid can be rich without taxing terrain.
 // The mesher packs per-vertex water data (see Mesher's WATER VERTEX note):
@@ -88,6 +88,7 @@ varying vec3 vClimate;
 ${SKY_GLSL}
 ${CAUSTIC_GLSL}
 ${DITHER_GLSL}
+${SOUND_GLSL}
 ${TONE_GLSL}
 ${SHADOW_GLSL}
 #ifdef SHADOWS
@@ -206,7 +207,8 @@ void main() {
   float alpha = kind < 0.5 ? mix(0.34, 0.9, dk) : kind < 1.5 ? 0.78 : 0.7;
 
   // --- surface normal -------------------------------------------------------
-  vec3 gn = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+  vec3 gn = cross(dFdx(vWorld), dFdy(vWorld));
+  gn *= inversesqrt(max(dot(gn, gn), 1e-30));
   bool below = false;
   if (dot(gn, v) < 0.0) gn = -gn;
   if (kind < 0.5 && gn.y < 0.0) below = true; // looking up at the surface
@@ -269,7 +271,7 @@ void main() {
   col = shoulder(col);
 #endif
   col = mix(col, vFog.rgb, vFog.a);
-  gl_FragColor = vec4(col, alpha);
+  gl_FragColor = sound(col) ? vec4(col, alpha) : vec4(body, 0.8);
   #include <colorspace_fragment>
 }
 `;
