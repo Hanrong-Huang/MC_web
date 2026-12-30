@@ -427,7 +427,7 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 /* action-bar style messages above the hotbar */
 #toast {
   position: absolute; left: 50%; bottom: calc(112px * var(--gui) + var(--sb)); z-index: 130; pointer-events: none;
-  max-width: min(88vw, 460px); padding: 1px 6px; text-align: center; font-size: 14px; line-height: 1.35; color: var(--cream);
+  width: max-content; max-width: min(88vw, 460px); padding: 1px 6px; text-align: center; font-size: 14px; line-height: 1.35; color: var(--cream);
   border: 8px solid transparent; border-image: var(--f-tip) 16 fill / 8px;
   opacity: 0; transform: translateX(-50%) translateY(6px); transition: opacity 0.3s, transform 0.3s;
 }
@@ -1069,7 +1069,9 @@ html.touch-ui #app.has-minimap .world-info { top: calc(8px + var(--st)); right: 
   html.touch-ui #hud-stacks:has(.adv-toast.show) .hint-card, html.touch-ui #app:has(#toast.show) #item-name { visibility: hidden; }
   html.touch-ui #hud-stacks:has(.adv-toast.show) .hint-card { position: absolute; }
   html.touch-ui #app:has(#item-name.show) > #toast { bottom: calc(112px * var(--gui) + var(--sb)); }
-  /* effects: the picture and the time left */
+}
+/* phones: an effect is its picture and the time left */
+@media (max-height: 460px), (max-width: 620px) {
   html.touch-ui .effect-row { min-width: 0; gap: 4px; }
   html.touch-ui .effect-text > :not(.effect-time) { display: none; }
   html.touch-ui .effect-time { font-size: 12px; color: var(--cream); }
@@ -1092,15 +1094,20 @@ html.touch-ui #app.has-minimap .world-info { top: calc(8px + var(--st)); right: 
   html.touch-ui #app.has-minimap { --stack-top: 166px; }
   html.touch-ui .world-info, html.touch-ui #app.has-minimap .world-info { top: calc(56px + var(--st)); right: calc(8px + var(--sr)); max-width: calc(100vw - 16px - var(--sl) - var(--sr)); }
   html.touch-ui #app.has-minimap .world-info { top: calc(116px + var(--st)); }
-  html.touch-ui #hud-stacks { right: calc(8px + var(--sr)); flex-direction: column; align-items: stretch; gap: 6px; }
+  /* what is said on top, the side and a held map beside each other under it, all above the thumbs */
+  html.touch-ui #hud-stacks { right: calc(8px + var(--sr)); bottom: calc(256px + var(--sb)); display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; gap: 6px 0; }
   html.touch-ui #hud-stacks > .hud-gap { display: none; }
-  html.touch-ui #hud-stacks > .hud-mid { order: 1; flex: none; padding: 0; }
+  html.touch-ui #hud-stacks > .hud-mid { grid-area: 1 / 1 / 2 / 3; padding: 0; }
   html.touch-ui #hud-stacks > .hud-mid > * { max-width: min(440px, calc(100vw - 16px - var(--sl) - var(--sr))); }
-  html.touch-ui #hud-stacks > .hud-end { order: 2; align-items: flex-end; }
-  html.touch-ui #hud-stacks > .hud-side { order: 3; flex: none; max-width: none; }
+  html.touch-ui #hud-stacks > .hud-end { grid-area: 2 / 2; }
+  html.touch-ui #hud-stacks > .hud-side { grid-area: 2 / 1; max-width: none; max-height: 100%; }
+  html.touch-ui #hud-stacks #pickups { flex-flow: row wrap; }
   html.touch-ui #hud-stacks .hint-card { font-size: 14px; line-height: 1.35; }
-  html.touch-ui #hud-stacks #explorer-map { width: min(236px, 56vw); }
+  html.touch-ui #hud-stacks #explorer-map { width: min(236px, 52vw); }
   html.touch-ui #hud-stacks .chat-root.open { top: calc(72px - var(--stack-top)); width: 100%; }
+  html.touch-ui #app:has(.chat-root.open) .minimap { opacity: 0; }
+  /* messages stand over the thumbs' controls, not on them */
+  html.touch-ui #app:has(#touch-controls:not(.hidden)) > #toast { bottom: calc(256px + var(--sb)); max-width: calc(100vw - 16px); }
   html.touch-ui #fps { bottom: auto; top: calc(var(--stack-top) - 28px + var(--st)); }
   #biome-title { top: 42%; font-size: 24px; text-shadow: 3px 3px 0 rgba(20,15,12,0.75); }
 }
