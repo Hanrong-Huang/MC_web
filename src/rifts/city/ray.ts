@@ -76,7 +76,7 @@ export class Ray {
   private flap = 0; private bristle = 0;
 
   constructor(private run: Run, private pack: Pack, private signs: Signs, private hall: Hall, private hearts: (hp: number) => void) {
-    const kind: Kind = { id: 'ray', hp: this.maxHp, box: { w: 7, h: 2.2 }, weight: 1, speed: 0, flies: true, model: rayModel, scale: RAY_SCALE, burst: 0x46506a,
+    const kind: Kind = { id: 'ray', hp: this.maxHp, box: { w: 7, h: 2.2 }, weight: 1, speed: 0, flies: true, open: true, model: rayModel, scale: RAY_SCALE, burst: 0x46506a,
       think: (a) => this.place(a), pose: (a, dt) => this.pose(a, dt), guard: (a, dmg, h) => this.guard(a, dmg, h.from === 'arrow') };
     this.actor = run.actors.add(kind, hall.x, MID, hall.z - 44);
     this.actor.awake = true;

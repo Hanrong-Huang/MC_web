@@ -29,6 +29,8 @@ export interface Kind {
   scale?: number;
   /** floats: no gravity, moves in all three directions */
   flies?: boolean;
+  /** too large to be one body: you can go in under it and between its parts */
+  open?: boolean;
   /** colour of the burst when it is beaten (0xrrggbb) */
   burst: number;
   start?(a: Actor, run: Run): void;
@@ -312,14 +314,14 @@ export class Actors {
       if (a.dead || a.age < 0.2) continue;
       for (let j = i + 1; j < l.length; j++) {
         const b = l[j], bb = b.kind.box;
-        if (b.dead || Math.min(a.pos.y + ab.h, b.pos.y + bb.h) - Math.max(a.pos.y, b.pos.y) < 0.2) continue;
+        if (b.dead || a.kind.open || b.kind.open || Math.min(a.pos.y + ab.h, b.pos.y + bb.h) - Math.max(a.pos.y, b.pos.y) < 0.2) continue;
         const r = (ab.w + bb.w) / 2; let dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz);
         if (d >= r) continue;
         if (d < 0.01) { this.aside(D); dx = D.x; dz = D.z; d = 1; }
         const wa = 1.02 - a.kind.weight, wb = 1.02 - b.kind.weight, s = Math.min(r - (d === 1 && r < 1 ? 0 : d), 5 * dt) / (wa + wb) / d;
         this.shove(a, -dx * s * wa, -dz * s * wa, dt); this.shove(b, dx * s * wb, dz * s * wb, dt);
       }
-      if (p.dead || p.flying || RUSHES.has(a.state) || run.view.moving) continue;
+      if (p.dead || p.flying || a.kind.open || RUSHES.has(a.state) || run.view.moving) continue;
       const over = Math.min(a.pos.y + ab.h, p.pos.y + p.box.h) - Math.max(a.pos.y, p.pos.y);
       if (over < Math.min(0.35, ab.h * 0.4)) continue;
       const r = (ab.w + p.box.w) / 2 + 0.02; let dx = a.pos.x - p.pos.x, dz = a.pos.z - p.pos.z, d = Math.hypot(dx, dz);

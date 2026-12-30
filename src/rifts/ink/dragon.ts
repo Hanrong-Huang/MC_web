@@ -107,7 +107,7 @@ export class Dragon implements RiftBoss {
     const a = this.body.at;
     for (let i = 0; i < NODES; i++) { a[i * 3] = this.cx + 30 + i * GAP; a[i * 3 + 1] = this.y + 9; a[i * 3 + 2] = -9; }
     // three places on it that can be hit; put where the colour is
-    const kind: Kind = { id: 'dragon', hp: 9999, box: { w: 1.7, h: 1.9 }, weight: 1, speed: 0, flies: true, model: (k) => { k.bone('root', null, 0, 0, 0); k.box('root', 0, 0, 0, 0.1, 0.1, 0.1, '#1b1a1e'); return { legLen: 1 }; }, burst: 0x1b1a1e,
+    const kind: Kind = { id: 'dragon', hp: 9999, box: { w: 1.7, h: 1.9 }, weight: 1, speed: 0, flies: true, open: true, model: (k) => { k.bone('root', null, 0, 0, 0); k.box('root', 0, 0, 0, 0.1, 0.1, 0.1, '#1b1a1e'); return { legLen: 1 }; }, burst: 0x1b1a1e,
       think: (o) => { o.vel.x = o.vel.y = o.vel.z = 0; }, pose: () => { /* it is only a place */ }, guard: (o, dmg) => this.guard(o, dmg) };
     for (let i = 0; i < 3; i++) { const b = this.run.actors.add(kind, this.cx, -60, WALK); b.awake = true; b.n.dragon = 1; b.group.visible = false; this.bits.push(b); }
     this.run.view.set(COURT_VIEW);
