@@ -4364,6 +4364,7 @@ export class EntityManager {
       if (this.world.getBlock(wx, wy, wz) !== B.AIR || this.world.getBlock(wx, wy + 1, wz) !== B.AIR) return;
       if (!this.world.isSolidAt(wx, wy - 1, wz)) return;
       if (this.world.skyLight(wx, wy, wz) >= 0.6) return;       // too bright (near surface)
+      if (!isNight && this.daylit(wx, wy, wz)) return;          // open ground under an island or tall trees
       if (this.world.anyTorchNear(wx, wy, wz, 9)) return;       // torch-lit areas are safe
       const kinds: MobKind[] = ['zombie', 'skeleton', 'spider'];
       const kind = this.brain.caveKind(kinds[Math.floor(Math.random() * kinds.length)], wy);
@@ -4411,6 +4412,21 @@ export class EntityManager {
       if (isNight && Math.random() < 0.7) surfaceSpawn(['zombie', 'skeleton', 'spider', 'creeper'], 14, 32);
       if (Math.random() < 0.5) caveSpawn();
     }
+  }
+
+  /** Does daylight come in from the side? (skyLight only looks straight up, so
+   *  open land under a floating island counts as dark there.) */
+  private daylit(x: number, y: number, z: number): boolean {
+    const w = this.world;
+    for (let d = 0; d < 8; d++) {
+      const dx = Math.round(Math.cos(d * Math.PI / 4)), dz = Math.round(Math.sin(d * Math.PI / 4));
+      for (let i = 1; i <= 24; i++) {
+        const wx = x + dx * i, wz = z + dz * i;
+        if (isSolid(w.getBlock(wx, y + 1, wz))) break;
+        if (w.skyLight(wx, y + 1, wz) >= 1) return true;
+      }
+    }
+    return false;
   }
 
   /** One nether spawn attempt: a standing spot (or a lava surface, for
