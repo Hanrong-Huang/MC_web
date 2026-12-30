@@ -23,6 +23,11 @@ const pets: Record<string, string> = {
   'Tap here to call it out': '点这里，现在就叫它出来', '{key}: call it out now': '按 {key} 现在就叫它出来', 'New on your pet page: {n}': '宠物页有新伙伴：{n}',
   'Captured {mob}! It waits on your pet page.': '收服了{mob}！去宠物页可以叫它出来。',
 
+  // the cards
+  'Common': '普通', 'Uncommon': '少见', 'Rare': '稀有', 'Boss##pet': '首领', 'Rare colour': '稀有异色', 'The Rifts': '裂缝',
+  '{mob}, front of the card': '{mob}，卡片正面', '{mob}, back of the card': '{mob}，卡片背面',
+  'Catch record': '收服记录', 'Caught on': '日子', 'Caught in': '地点', 'Held by': '用的球', 'Not written down': '没有记下来', 'Kept##stamp': '收服',
+
   // out and about
   'It is resting. Give it a few minutes.': '它在休息，过几分钟再叫它。',
   'Pets wait outside while you are in a rift.': '你在裂缝里的时候，宠物在外面等你。',

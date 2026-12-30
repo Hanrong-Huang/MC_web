@@ -12,7 +12,7 @@ export const COLORS = {
 
 const Z = 4; // each art pixel is painted 4× so scaling the frame never blurs it
 
-interface FrameSpec {
+export interface FrameSpec {
   /** outline, body fill, lit top/left edge, shaded bottom/right edge */
   o: string; f: string; l: string; d: string;
   /** thickness of the bottom lip in art pixels (0 = flat) */
@@ -22,7 +22,7 @@ interface FrameSpec {
 }
 
 /** A 12×12 art-pixel nine-slice (4 px corners) as a data URL. */
-function frame(s: FrameSpec): string {
+export function frame(s: FrameSpec): string {
   const N = 12;
   const c = document.createElement('canvas');
   c.width = c.height = N * Z;
