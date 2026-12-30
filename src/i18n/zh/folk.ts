@@ -7,9 +7,9 @@ const folk: Record<string, string> = {
 
   // the weapons
   'Great Brush': '大毫', 'Iron Fan': '铁骨扇', 'Paper Knife': '裁纸刀',
-  'a full blow leaves ink on them and slows them down': '蓄满力打中会染上墨，让对方变慢',
-  'a full blow blows them away, arrows too': '蓄满力会把对方扇飞，连箭也能扇回去',
-  'cuts deep into whatever is held or slowed': '对动不了或变慢的敌人伤害更高',
+  'its blows leave ink that slows; held and let go, one long stroke through everybody': '打中会染上墨，让对方变慢；按住再松手，一笔贯穿前面所有人',
+  'blows them away, arrows too; held and let go, it lifts you off the ground': '把对方扇飞，连箭也能扇回去；按住再松手，把你托上半空',
+  'cuts deep into whatever is held or slowed; held and let go, it carries you through them': '对动不了或变慢的敌人伤害更高；按住再松手，带你从他们中间穿过去',
 
   // 水墨山河: the ferryman
   'Halfstroke the Ferryman': '摆渡人半笔',
@@ -166,5 +166,7 @@ const folk: Record<string, string> = {
   'The Hand held the brush over the eye until dark. It trembled, and it never made the last stroke.': '那只手把笔悬在龙眼上方，一直到天黑。它在发抖，最后一笔始终没有落下。',
   'You made it. The dragon flew one round and came back. It was never going to leave.': '最后一笔是你点的。龙飞了一圈又回来了，它本来就没打算走。',
   'At the left end somebody drew a room in pencil: a bed, a window with rain on it, a cat. Whose room is it?': '画卷最左边，有人用铅笔画了一个房间：一张床，一扇落着雨的窗，一只猫。这是谁的房间？',
+  'A wall of ink. No lantern will help you there. What was put on can be taken off again, I say.': '一堵墨墙。灯笼可帮不了你。要我说，涂得上去的东西，就拿得下来。',
+  'Through the black wall. It is only ink: hold the brush out to it until it has drunk it.': '穿过那堵黑墙。它不过是墨，把笔伸过去按住，等笔把它喝干。',
 };
 export default folk;

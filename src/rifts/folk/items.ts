@@ -21,9 +21,9 @@ export const isRiftArm = (id: number): boolean => RIFT_ARMS.has(id);
 
 /** The line under the name when one is taken in hand. */
 export const FOLK_TIPS: Record<number, string> = {
-  [GREAT_BRUSH]: 'a full blow leaves ink on them and slows them down',
-  [IRON_FAN]: 'a full blow blows them away, arrows too',
-  [PAPER_KNIFE]: 'cuts deep into whatever is held or slowed',
+  [GREAT_BRUSH]: 'its blows leave ink that slows; held and let go, one long stroke through everybody',
+  [IRON_FAN]: 'blows them away, arrows too; held and let go, it lifts you off the ground',
+  [PAPER_KNIFE]: 'cuts deep into whatever is held or slowed; held and let go, it carries you through them',
 };
 
 /** made once a rift is yours: a blade of ink stone, its grip wrapped in rice paper */

@@ -208,6 +208,9 @@ export class Combat {
     q.t -= dt;
   }
 
+  /** A blow of another kind that belongs to the run of hits. */
+  chain(n = 1): void { this.combo += n; this.comboT = COMBO; this.tally.best = Math.max(this.tally.best, this.combo); }
+
   /** `how`: a charged blow or a counter says so; `a`: the first it met. */
   private landed(n: number, heavy: boolean, a: Actor | null = null, how: 'charged' | 'counter' | null = null): void {
     this.combo += n; this.comboT = COMBO;

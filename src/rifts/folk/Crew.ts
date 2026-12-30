@@ -66,7 +66,7 @@ export class Crew implements Here {
     }
   }
   get home(): boolean { return this.run.home; }
-  get part(): number { return this.run.part; }
+  get part(): number { return this.run.level?.leg ?? this.run.part; }
   get clues(): number { return this.cast?.clues.filter(([id]) => this.has(id)).length ?? 0; }
   /** What you know so far, for whoever is asked. */
   known(): Msg[] {

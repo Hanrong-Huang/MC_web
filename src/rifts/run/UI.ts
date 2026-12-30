@@ -135,6 +135,8 @@ export class RiftUI {
     // (a boss has stages: the bar shows where they part)
     const b = this.run.level.boss; this.bar.classList.toggle('staged', !!b && b.phase > 0);
   }
+  /** a finger rests on the ability button */
+  get holding(): boolean { return this.btn.classList.contains('down'); }
   /** The ability was used: the button answers. */
   used(): void { for (const b of [this.btn, this.chip]) { b.classList.remove('kick'); void b.offsetWidth; b.classList.add('kick'); } }
 
