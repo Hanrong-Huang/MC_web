@@ -62,7 +62,7 @@ export class Plane {
   get flying(): boolean { return this.state === 'fly' || this.state === 'land'; }
 
   update(dt: number, near: boolean): void {
-    for (const o of this.things) o.mesh.visible = near;
+    for (const o of this.things) o.mesh.visible = near && this.state !== 'there';
     this.mesh.visible = near;
     if (!near || dt <= 0) return;
     const run = this.run, p = run.player;

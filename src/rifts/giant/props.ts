@@ -99,6 +99,12 @@ export class Props {
     t.t += dt;
     const k = clamp01(t.t / FALL), run = this.run, b = this.lying(t);
     this.tip(t, Math.PI / 2 * k * k);
+    // (nobody walks after it into the place where it will lie)
+    const q = run.player.pos, v = run.player.vel, [wx, wz] = DIR[t.way], m = run.player.box.w / 2 + 0.05;
+    if (q.y > b[1] - 0.6 && q.y < b[1] + 4) {
+      if (wx && q.z > b[2] - m && q.z < b[5] + m && (q.x + wx * m - (wx > 0 ? b[0] : b[3])) * wx > 0 && (q.x - (wx > 0 ? b[0] : b[3])) * wx < 1.2) { q.x = (wx > 0 ? b[0] : b[3]) - wx * m; v.x = 0; }
+      if (wz && q.x > b[0] - m && q.x < b[3] + m && (q.z + wz * m - (wz > 0 ? b[2] : b[5])) * wz > 0 && (q.z - (wz > 0 ? b[2] : b[5])) * wz < 1.2) { q.z = (wz > 0 ? b[2] : b[5]) - wz * m; v.z = 0; }
+    }
     if (k < 1) return;
     t.state = 'down'; t.t = 0;
     this.set(b[0], b[1], b[2], b[3], b[4], b[5], G.WOOD);

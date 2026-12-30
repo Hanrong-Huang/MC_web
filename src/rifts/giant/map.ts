@@ -7,10 +7,11 @@
 import type { RiftMap } from '../build';
 import { hall, rug, shell, yard } from './mapFloor';
 import { desk } from './mapDesk';
+import { inside, nest } from './mapCat';
 import { shelf } from './mapShelf';
 import { newRoom } from './room';
 
 export function buildGiant(m: RiftMap): void {
   const r = newRoom(m);
-  shell(r); hall(r); yard(r); rug(r); desk(r); shelf(r);
+  shell(r); hall(r); yard(r); rug(r); desk(r); shelf(r); nest(r); inside(r);
 }

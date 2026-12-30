@@ -156,8 +156,8 @@ export const U = {
   uAir: c3(0.03, 0.045, 0.085), uAirP: { value: new THREE.Vector2(26, 190) },
   /** a flash outside; how hard it rains */
   uFlash: { value: 0 }, uRain: { value: 1 }, uT: { value: 0 },
-  /** inside the cat: a light that goes along with you */
-  uIn: v3([0, 0, 0]), uInCol: c3(1.5, 0.85, 0.4),
+  /** a light that goes along with you, where the camera stands back; inside the cat it is the only one */
+  uIn: v3([0, 0, 0]), uInCol: c3(1.5, 0.85, 0.4), uYou: c3(0, 0, 0),
 };
 const VERT = /* glsl */ `
 attribute vec4 aUv; attribute vec4 aTx; attribute vec2 aMat; attribute vec4 aTint;
@@ -179,7 +179,7 @@ void main() {
 export const ROOM_LIGHT = /* glsl */ `
 uniform highp sampler3D uShade;
 uniform vec3 uOrg; uniform vec3 uDim; uniform vec3 uMoonDir; uniform vec3 uMoon; uniform vec3 uLampAt; uniform vec3 uLamp; uniform vec3 uDimAt; uniform vec3 uDimCol; uniform vec3 uHallAt; uniform vec3 uHall;
-uniform vec3 uSky; uniform vec3 uGround; uniform vec3 uIn; uniform vec3 uInCol; uniform float uFlash; uniform float uRain; uniform float uT;
+uniform vec3 uSky; uniform vec3 uGround; uniform vec3 uIn; uniform vec3 uInCol; uniform vec3 uYou; uniform float uFlash; uniform float uRain; uniform float uT;
 float pane(vec3 p) { // through which part of the window does the moon come, and how wet is the glass there
   float t = (${WINDOW.x.toFixed(1)} - p.x) / uMoonDir.x;
   vec2 q = vec2(p.z + uMoonDir.z * t, p.y + uMoonDir.y * t) - vec2(${WINDOW.z0.toFixed(1)}, ${WINDOW.y0.toFixed(1)});
@@ -202,7 +202,9 @@ vec3 roomLight(vec3 p, vec3 n) {
   if (p.z > 106.0) { vec3 h = uHallAt - p; float d = dot(h, h); return l + uHall * s.a * (0.3 + 0.7 * max(dot(n, h) * inversesqrt(d), 0.0)) / (1.0 + d * 0.0011); }
   float nm = max(dot(n, uMoonDir), 0.0);
   if (s.r * nm > 0.01) l += uMoon * (1.0 + uFlash * 1.5) * s.r * nm * pane(p);
-  vec3 v = uLampAt - p; float d = dot(v, v);
+  vec3 v = uIn - p; float d = dot(v, v);
+  if (uYou.r > 0.0) l += uYou * (0.35 + 0.65 * max(dot(n, v) * inversesqrt(d + 0.01), 0.0)) / (1.0 + d * 0.011);
+  v = uLampAt - p; d = dot(v, v);
   l += uLamp * s.g * (0.2 + 0.8 * max(dot(n, v) * inversesqrt(d), 0.0)) / (1.0 + d * 0.0042);
   v = uDimAt - p; d = dot(v, v);
   l += uDimCol * s.a * (0.25 + 0.75 * max(dot(n, v) * inversesqrt(d), 0.0)) / (1.0 + d * 0.01);

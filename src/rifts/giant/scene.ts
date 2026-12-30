@@ -30,10 +30,12 @@ export class GiantScene {
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1], 3)); g.setIndex([0, 2, 1, 0, 3, 2]);
     const a = new THREE.InstancedBufferAttribute(this.at, 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iAt', a); g.instanceCount = 0;
     this.blob = this.add(g, this.mat(/* glsl */ `
-attribute vec4 iAt; varying vec2 vP;
-void main() { vP = position.xz; gl_Position = projectionMatrix * viewMatrix * vec4(iAt.xyz + position * iAt.w, 1.0); }`, /* glsl */ `
-varying vec2 vP;
-void main() { float r = 1.0 - min(length(vP), 1.0); gl_FragColor = vec4(0.0, 0.0, 0.02, 0.62 * r * r * (3.0 - 2.0 * r)); }`, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 })) as typeof this.blob;
+attribute vec4 iAt; varying vec2 vP; varying float vR;
+void main() { vP = position.xz; vR = iAt.w < 0.0 ? 1.0 : 0.0; gl_Position = projectionMatrix * viewMatrix * vec4(iAt.xyz + position * abs(iAt.w), 1.0); }`, /* glsl */ `
+varying vec2 vP; varying float vR;
+void main() { float r = 1.0 - min(length(vP), 1.0);
+  if (vR > 0.5) { float l = length(vP), e = smoothstep(1.0, 0.93, l) * smoothstep(0.74, 0.8, l); gl_FragColor = vec4(1.0, 0.86, 0.5, 0.75 * e); return; }
+  gl_FragColor = vec4(0.0, 0.0, 0.02, 0.62 * r * r * (3.0 - 2.0 * r)); }`, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 })) as typeof this.blob;
     this.blob.renderOrder = 1;
     run.scene.add(this.root);
   }
@@ -143,7 +145,7 @@ void main() { gl_FragColor = vec4(vC, 1.0);
       a[n * 4] = x; a[n * 4 + 1] = by + 0.05 + n * 0.0015; a[n * 4 + 2] = z; a[n * 4 + 3] = r * Math.max(0.35, 1 - (y - by) * 0.07);
       n++;
     };
-    if (run.view.away && !p.dead) put(p.pos.x, p.pos.y, p.pos.z, 0.2 + p.box.w * 0.95);
+    if (run.view.away && !p.dead) { put(p.pos.x, p.pos.y, p.pos.z, 0.2 + p.box.w * 0.95); if (run.view.shot?.kind === 'top' && n) { put(p.pos.x, p.pos.y, p.pos.z, 0.42 + p.box.w * 0.75); a[(n - 1) * 4 + 3] *= -1; } } // (and, from above, a ring to find yourself by)
     for (const o of run.actors.list) if (!o.dead && !o.kind.flies) put(o.pos.x, o.pos.y, o.pos.z, o.kind.box.w * 0.95);
     for (const s of this.extra) put(s.x, s.y, s.z, s.r);
     this.blob.geometry.instanceCount = n;
