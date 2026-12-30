@@ -335,7 +335,7 @@ export class Clock extends Level {
     const face = Math.sign(-Math.sin(this.run.view.heading) * Math.cos(this.s / R) - Math.cos(this.run.view.heading) * Math.sin(this.s / R)) || 1;
     for (const g of this.gongs) if (Math.abs(g.y - p.pos.y) < 2.6 && Math.abs(g.s - this.s) < 2.7 && (Math.abs(g.s - this.s) < 1.3 || Math.sign(g.s - this.s) === face) && g.strike()) this.run.sfx('hour', { x: px(g.s), y: g.y + 1, z: pz(g.s), pitch: 3 });
   }
-  private shoot(): void { const b = this.ballista; if (this.high || this.s < 618 || this.s > 662 || this.run.player.pos.y < 80) return; if (b.run(this.time.step)) this.pack.fly(b.s + b.dir * 1.4, b.y + 1, b.dir, null); }
+  private shoot(): void { const b = this.ballista; if (this.high || this.s < 646.6 || this.s > 662 || this.run.player.pos.y < 80) return; if (b.run(this.time.step)) this.pack.fly(b.s + b.dir * 1.4, b.y + 1, b.dir, null); }
 
   /** Whoever falls apart does so in their own time, whichever way it runs. */
   private breath(dt: number): void { const k = 1 - this.pace(); if (k > 0) for (const a of this.run.actors.list) if (a.dead) a.update(this.run, dt * k, 0); }
