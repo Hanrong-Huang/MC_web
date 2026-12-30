@@ -34,7 +34,7 @@ export function inside(r: Room): void {
     // ribs and plates behind, floor and ceiling
     r.box(X - 2, Y - 1, 0.5, X + IN.long, Y, 11, T.TIN, brass).box(X - 2, Y + 11, 1, X + IN.long, Y + 13, 11, T.TIN, iron);
     r.box(X - 2, Y, 0, X + IN.long, Y + 11, 1, T.TIN, { c: 0x57434a, air: true, skip: 'newtb' });
-    r.box(X - 3, Y, 3, X - 2, Y + 11, 11, T.TIN, iron).box(X + IN.long, Y, 3, X + IN.long + 1, Y + 11, 11, T.TIN, iron);
+    r.box(X - 3, Y, 0.5, X - 2, Y + 11, 11, T.TIN, iron).box(X + IN.long, Y, 0.5, X + IN.long + 1, Y + 11, 11, T.TIN, iron);
     for (const [a, b] of [[X - 14, X - 3], [X + IN.long + 1, X + IN.long + 12]]) r.box(a, Y - 6, 0, b, Y + 13, 9.5, T.TIN, { c: 0x2a2730, air: true });
     r.box(X - 2, Y - 6, 3, X + IN.long, Y - 1, 10.5, T.TIN, { c: 0x33303a, air: true });
     // and on up and down, for an upright screen: plates and pipes in the dark
