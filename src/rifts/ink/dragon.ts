@@ -17,6 +17,7 @@ import { m } from '../../i18n';
 import type { RiftSfx } from '../audio';
 import type { Actor, Kind } from '../run/Actors';
 import type { RiftBoss } from '../run/Boss';
+import type { Shot } from '../run/View';
 import type { Ink } from './level';
 import { Body, GAP, NODES } from './dragonModel';
 import { KINDS, splash } from './foes';
@@ -26,6 +27,8 @@ import { COURT, uOf, WALK, wx } from './scroll';
 const AIM = 1.15, DIVE = 1.7, HOLD = 3.5, GULP = 1.35, GORGED = 3.1;
 type Move = 'away' | 'enter' | 'swim' | 'aim' | 'dive' | 'caught' | 'loose' | 'gulp' | 'gorged' | 'rain' | 'tear' | 'shift' | 'still' | 'dot' | 'wake' | 'ride' | 'home' | 'gone';
 const V = new THREE.Vector3();
+/** farther back, and looking higher: it needs the sky */
+const COURT_VIEW: Shot = { kind: 'side', yaw: 0, on: { x: 0, z: WALK }, dist: 27, lift: 0.5, fov: 38, wide: 20, rise: 5.2 };
 
 export class Dragon implements RiftBoss {
   readonly name = m('The Ink Dragon');
@@ -92,7 +95,6 @@ export class Dragon implements RiftBoss {
     this.bits.length = 0; this.drunk.length = 0;
     for (const t of this.tears) { t.m.removeFromParent(); t.m.geometry.dispose(); (t.m.material as THREE.Material).dispose(); }
     this.tears.length = 0;
-    this.run.view.wide = 1;
     this.lv.place.round(false);
   }
   dispose(): void { this.clear(); this.light?.removeFromParent(); this.light?.geometry.dispose(); (this.light?.material as THREE.Material | undefined)?.dispose(); }
@@ -106,6 +108,7 @@ export class Dragon implements RiftBoss {
     const kind: Kind = { id: 'dragon', hp: 9999, box: { w: 1.7, h: 1.9 }, weight: 1, speed: 0, flies: true, model: (k) => { k.bone('root', null, 0, 0, 0); k.box('root', 0, 0, 0, 0.1, 0.1, 0.1, '#1b1a1e'); return { legLen: 1 }; }, burst: 0x1b1a1e,
       think: (o) => { o.vel.x = o.vel.y = o.vel.z = 0; }, pose: () => { /* it is only a place */ }, guard: (o, dmg) => this.guard(o, dmg) };
     for (let i = 0; i < 3; i++) { const b = this.run.actors.add(kind, this.cx, -60, WALK); b.awake = true; b.n.dragon = 1; b.group.visible = false; this.bits.push(b); }
+    this.run.view.set(COURT_VIEW);
     this.enter('enter');
   }
 
@@ -161,8 +164,8 @@ export class Dragon implements RiftBoss {
     let from = -1, to = -1;
     for (let i = 2; i < NODES - 2; i++) if (b.colour[i] > 0.5) { if (from < 0) from = i; to = i; }
     // (no more of it than you can reach)
-    const mid = Math.round((from + to) / 2);
-    for (let i = 0; i < NODES; i++) if (Math.abs(i - mid) > 4) b.colour[i] = 0;
+    const mid = Math.max(5, Math.min(21, Math.round((from + to) / 2)));
+    for (let i = 0; i < NODES; i++) b.colour[i] = Math.abs(i - mid) > 4 ? 0 : 1;
     this.n0 = mid; this.hold = Math.max(this.cx - 15, Math.min(this.cx + 15, b.at[mid * 3]));
     this.enter('caught'); this.got = 0; this.log.caught++;
     this.tint = Math.min(1, this.tint + 0.24);
@@ -237,7 +240,6 @@ export class Dragon implements RiftBoss {
   private move(b: Body, dt: number, real: number): void {
     const run = this.run, p = run.player, { cx, y } = this, a = b.at;
     let jaw = 0.12 + 0.1 * Math.sin(this.time * 1.7), gloom = [0, 0.12, 0.42, 0.85][this.phase] ?? 0;
-    run.view.wide = this.riding || this.state === 'home' ? 1 : damp(run.view.wide, 1.5, 1.5, real);
     switch (this.state) {
       case 'enter': {
         // far behind the hills first, only a line; then it turns and comes
@@ -269,7 +271,7 @@ export class Dragon implements RiftBoss {
         this.seek(b, cx + this.from * 20, y + 10.5, WALK, 4.5, 32, dt);
         jaw = k;
         // where it will pass, in cinnabar
-        if (particles.room(0.7)) for (let i = 0; i < 3; i++) { this.path((this.t * 1.4 + i * 0.33) % 1, V); particles.add({ kind: P.DOT, x: V.x, y: V.y, z: 9.8, life: 0.34, size: 0.34, grow: 0.16, r: 0.62, g: 0.05, b: 0.02, a: 0.85, lit: LIT.SELF, inT: 0.04, outT: 0.2 }); }
+        if (particles.room(0.8)) for (let i = 0; i < 4; i++) { this.path((this.t * 1.1 + i * 0.25) % 1, V); particles.add({ kind: P.DOT, x: V.x, y: V.y, z: 9.8, life: 0.42, size: 0.85, grow: 0.4, r: 0.62, g: 0.05, b: 0.02, a: 0.85, lit: LIT.SELF, inT: 0.04, outT: 0.2 }); }
         if (k >= 1) { this.enter('dive'); this.log.dives++; this.at('dive', -6); this.at('sweep', -8); }
         break;
       }
@@ -355,7 +357,7 @@ export class Dragon implements RiftBoss {
         const k = smooth(this.t / 1.7), w = this.t * 2.2;
         this.seek(b, p.pos.x + Math.cos(w) * 6 * (1 - k * 0.8), y + 2 + 5 * k, WALK + Math.sin(w) * 5 * k, 3, 14, real);
         if (this.t > 1.7 && !this.curve) { this.lv.place.round(true); this.fly(b); run.view.set(null, 1.4); }
-        if (this.t > 1.75) { this.enter('ride'); p.yaw = Math.atan2(a[6] - a[0], a[8] - a[2]); }
+        if (this.t > 1.75) { this.enter('ride'); this.set = p.yaw = Math.atan2(a[6] - a[0], a[8] - a[2]); this.own = false; run.host.renderer.setHeldVisible(false); }
         break;
       }
       case 'ride': this.ride(b, real); return;
@@ -473,18 +475,26 @@ export class Dragon implements RiftBoss {
     const mount = smooth(this.t / 0.8);
     p.pos.x += (a[12] - p.pos.x) * mount; p.pos.y += (a[13] + 0.85 - p.pos.y) * mount; p.pos.z += (a[14] - p.pos.z) * mount;
     p.vel.x = p.vel.y = p.vel.z = 0; p.clearFall(); p.untouchable = true;
-    // the view leans into its turns until you look for yourself
-    const go = Math.atan2(-(a[12] - ox), -(a[14] - oz));
-    if (this.t > 0.5 && Math.hypot(a[12] - ox, a[14] - oz) > 0.02) { const d = turnTo(this.yaw0, go); if (this.t > 1.2 && Math.abs(d) < 0.5) p.yaw += d; else if (this.t <= 1.6) p.yaw += turnTo(p.yaw, go) * (1 - Math.exp(-6 * dt)); this.yaw0 = go; }
+    // you look ahead and a little to the scroll below, until you look for yourself; then you turn with it
+    if (Math.hypot(a[12] - ox, a[14] - oz) > 0.02) {
+      const go = Math.atan2(-(a[12] - ox), -(a[14] - oz));
+      if (Math.abs(turnTo(this.set, p.yaw)) > 0.03 && this.t > 0.3) this.own = true;
+      if (this.own) p.yaw += turnTo(this.yaw0, go); else { p.yaw += turnTo(p.yaw, go + 0.42) * (1 - Math.exp(-2.6 * dt)); p.pitch = damp(p.pitch, -0.16, 2, dt); }
+      this.set = p.yaw; this.yaw0 = go;
+    }
     if (Math.random() < dt * 20) { const i = 3 + (Math.random() * 26 | 0); particles.add({ kind: P.PETAL, x: a[i * 3], y: a[i * 3 + 1], z: a[i * 3 + 2], vx: Math.random() - 0.5, vy: 0.5, vz: Math.random() - 0.5, life: 2, size: 0.2, r: 0.9, g: 0.35, b: 0.45, a: 0.9, grav: 0.8, drag: 0.5, lit: LIT.SELF, outT: 0.6 }); }
     if (k > 0.7 && !this.banked) { this.banked = true; this.lv.bank(); }
     if (k >= 1) this.land();
   }
   private banked = false;
+  /** the way you were last turned, and whether you have looked about since */
+  private set = 0;
+  private own = false;
   private land(): void {
     const p = this.run.player, c = this.run.map.at('start');
     p.pos.x = c.x - 1; p.pos.y = c.y + 0.6; p.pos.z = WALK; p.yaw = Math.PI / 2; p.pitch = 0; p.untouchable = false;
     this.curve = null;
+    this.run.host.renderer.setHeldVisible(true);
     this.enter('home');
     this.run.sfx('camp');
   }

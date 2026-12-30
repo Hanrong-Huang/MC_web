@@ -9,7 +9,7 @@ import type { Run } from './Run';
 
 export type Shot =
   /** from the side: the camera looks along `yaw`; everybody stays on the plane through `on` */
-  | { kind: 'side'; yaw: number; on: { x: number; z: number }; dist: number; lift?: number; fov?: number; wide?: number }
+  | { kind: 'side'; yaw: number; on: { x: number; z: number }; dist: number; lift?: number; fov?: number; wide?: number; /** the picture's middle this much higher than you */ rise?: number }
   /** from the middle of a round tower outward; everybody stays `r` from the middle */
   | { kind: 'tower'; x: number; z: number; r: number; dist: number; lift?: number; fov?: number; wide?: number }
   /** from above (`pitch` down, default nearly straight), the top of the screen along `yaw` */
@@ -173,7 +173,7 @@ export class View {
   /** Where the camera belongs for this shot. */
   private stand(s: Shot, dt: number): Pose {
     const p = this.run.player, yaw = this.yaw(), cam = this.run.host.renderer.camera;
-    const tx = p.pos.x, tz = p.pos.z, ty = p.pos.y + 1.2;
+    const tx = p.pos.x, tz = p.pos.z, ty = p.pos.y + 1.2 + (s.kind === 'side' ? s.rise ?? 0 : 0);
     this.at ??= { x: tx, y: ty, z: tz };
     const a = this.at;
     // sideways it keeps up; up and down it waits for the feet to be on something

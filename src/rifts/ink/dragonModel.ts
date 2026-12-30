@@ -57,7 +57,7 @@ void main() {
     float plate = smoothstep(0.82, 0.96, fract(s * 2.0)), belly = 1.0 - smoothstep(0.26, 0.33, a);
     ink = max(smoothstep(0.62, 0.86, edge), mix(arc * 0.55, plate * 0.6, belly));
     paper = PAPER * (1.0 - 0.12 * (1.0 - a));
-    pig = mix(mix(vec3(0.05, 0.36, 0.3), vec3(0.04, 0.2, 0.44), a), vec3(0.86, 0.6, 0.22), belly) * (0.75 + 0.35 * a + 0.25 * (1.0 - scale));
+    pig = mix(mix(vec3(0.10, 0.42, 0.33), vec3(0.045, 0.21, 0.34), a), vec3(0.86, 0.6, 0.22), belly) * (0.75 + 0.35 * a + 0.25 * (1.0 - scale));
   }
   vec3 c = mix(mix(paper, pig, k), SOOT, ink * mix(0.92, 0.78, k));
   if (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5) > uFade) discard;
@@ -78,7 +78,7 @@ const headModel = (c: { skin: string; jaw: string; mane: string; horn: string; e
   for (const [sx] of SIDES) {
     k.box('head', sx * 4.6, 3, -23, 3, 3, 3, c.mane);
     // antlers: two bends and a tine
-    k.box('head', sx * 4, 8, 5, 2.6, 9, 2.6, c.horn, edge, { rot: [-0.7, 0, 0] }).box('head', sx * 4.4, 14, 11, 2.2, 9, 2.2, c.horn, edge, { rot: [-1, 0, sx * -0.25] }).box('head', sx * 4.6, 14.4, 7, 1.8, 6, 1.8, c.horn, edge, { rot: [0.2, 0, 0] });
+    k.box('head', sx * 4, 8, 5, 2.6, 9, 2.6, c.horn, undefined, { rot: [-0.7, 0, 0] }).box('head', sx * 4.4, 14, 11, 2.2, 9, 2.2, c.horn, undefined, { rot: [-1, 0, sx * -0.25] }).box('head', sx * 4.6, 14.4, 7, 1.8, 6, 1.8, c.horn, undefined, { rot: [0.2, 0, 0] });
     k.box('head', sx * 8.2, 0, 8, 1.6, 6, 9, c.mane, edge, { rot: [0.3, sx * 0.4, 0] });
     k.bone(`whisk${sx}`, 'head', sx * 5.4, 1, -20);
     k.box(`whisk${sx}`, sx * 6.4, 0.4, -10, 0.9, 0.9, 22, INK, undefined, { rot: [0.12, sx * 0.25, 0] }).box(`whisk${sx}`, sx * 9.6, -4, 5, 0.8, 0.8, 14, INK, undefined, { rot: [-0.5, sx * 0.2, 0] });

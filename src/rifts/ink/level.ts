@@ -73,6 +73,8 @@ export class Ink extends Level {
   private seen = false;
   private safe: Spot | null = null;
   private lastY = 0;
+  /** seconds off the ground */
+  private off = 0;
   /** what you ride on, and where each has got to */
   readonly boats: { l: Live; u: number; from: number; to: number; on: number }[];
   /** where the rain has got to, and how hard it falls */
@@ -99,7 +101,7 @@ export class Ink extends Level {
       let low = 999;
       for (let u = i * 16 - 14; u < i * 16 + 30; u++) for (let y = 150; y > 38; y--) if (s.at(u, y) && !s.at(u, y + 1)) low = Math.min(low, y);
       for (const p of s.pieces) if (p.u1 > i * 16 - 14 && p.u0 < i * 16 + 30) low = Math.min(low, p.y0);
-      this.lows.push(low);
+      this.lows.push(low < 999 ? low : this.lows[i - 1] ?? 47);
     }
     this.road = [uOf(run.map.at('camp:cloud').x) + 5.5, s.spots.shelter[s.spots.shelter.length - 1][0]];
     this.pieces.onReal = (l) => this.became(l);
@@ -121,7 +123,7 @@ export class Ink extends Level {
     return [
       { id: 'ink', when: () => this.u > 10 && !run.view.moving && !this.boats[0].l.real, done: () => this.boats[0].l.real,
         text: (t) => light(t ? m('Only a drawing. Tap the brush to throw ink') : m('Only a drawing. Press {key} to throw ink', { key: key() }), t) },
-      { id: 'board', when: () => this.boats[0].l.real && this.boats[0].on <= 0 && this.u < 20, done: () => this.boats[0].on > 0, text: () => m('What has colour is real. Step aboard') },
+      { id: 'board', when: () => this.boats[0].l.real && this.boats[0].on <= 0 && this.u < 20 && run.part === 0, done: () => this.boats[0].on > 0, text: () => m('What has colour is real. Step aboard') },
       { id: 'lamp', when: () => this.lamps.some((l) => l.p.name === 'screen' && !l.real && close(l, 9)), done: () => this.lamps[0].real, text: (t) => light(m('Ink the lantern and it lights. Paper burns'), t) },
       { id: 'hold', when: () => on('first') || on('row') || on('both'), done: () => this.did.held > 4, text: (t) => light(m('Ink holds them for two seconds. Then sweep them away'), t) },
       { id: 'fire', when: () => on('lanterns'), done: () => this.did.fire > 0, text: (t) => light(m('A lantern over their heads: ink it, and paper burns'), t) },
@@ -157,7 +159,7 @@ export class Ink extends Level {
     this.carps.begin(i);
     this.gloom = 0; this.flow_ = null;
     // the first time, the picture takes its depth away while you watch
-    if (i === 0 && !this.seen) { run.view.set(null, 0); this.look_ = 0.9; } else { run.view.set(SIDE, 0); run.view.cut(); this.look_ = 0; }
+    if (i === 0 && !this.seen) { run.view.set(null, 0); this.look_ = 0.9; } else { run.view.set(null, 0); run.view.set(SIDE, 0); run.view.cut(); this.look_ = 0; }
     this.seen = true;
     this.dragon.begin();
     if (i === 5 && this.dragon.tamed) { run.view.set(null, 0); this.colour.fill(0, 9999, 0, 200, 1); }
@@ -239,7 +241,11 @@ export class Ink extends Level {
     const run = this.run, p = run.player;
     if (this.look_ > 0 && (this.look_ -= real) <= 0) run.view.set(SIDE);
     // a jump can be steered: most of what you land on is small
-    if (!p.onGround && !p.onLadder && run.view.away && !this.run.combat.slam) { const w = run.view.lean; p.vel.x = damp(p.vel.x, w * 5.8, Math.abs(w) > 0.2 ? 5 : 3.5, dt); }
+    if (!p.onGround && !p.onLadder && run.view.away && !this.run.combat.slam) { const w = run.view.lean; p.vel.x = damp(p.vel.x, w * 6.5, Math.abs(w) > 0.2 ? 5 : 3.5, dt); }
+    // ... and still made a moment after running off an edge
+    const jump = run.host.input.held('jump');
+    this.off = p.onGround || p.onLadder ? 0 : this.off + dt;
+    if (jump && this.off > 0 && this.off < 0.11 && p.vel.y <= 0 && !p.dead) { p.vel.y = 8.9; this.off = 1; }
     p.clearFall(); // nobody is hurt by falling in a painting
     this.wait = Math.max(0, this.wait - real);
     if (this.fly && (this.fly.t += real) > 0.13) { const f = this.fly; this.fly = null; this.land(f.u, f.y); }
@@ -317,9 +323,9 @@ export class Ink extends Level {
       if (!l.real) continue;
       const q = l.p;
       if (q.kind === 'flow') {
-        if (u < q.u0 - 0.75 || u > q.u1 + 0.75 || p.pos.y < q.y0 - 0.5 || p.pos.y > q.y1 + 1.2) continue;
+        if (u < q.u0 - 0.75 || u > q.u1 + 0.75 || p.pos.y < q.y0 - 0.5 || p.pos.y > q.y1 + 1.5) continue;
         // up to the brim, and there it holds you till you step off
-        const top = q.y1 + 0.95 - p.pos.y, v = Math.min(8.5, top * 6);
+        const top = q.y1 + 1.3 - p.pos.y, v = Math.min(8.5, top * 6);
         if (p.vel.y < v) p.vel.y = damp(p.vel.y, v, 9, dt);
         if (Math.random() < dt * 30) particles.add({ kind: P.DOT, x: p.pos.x + (Math.random() - 0.5), y: p.pos.y + Math.random() * 1.5, z: 9.6, vy: 5, life: 0.4, size: 0.14, grow: 0.05, r: 0.5, g: 0.8, b: 0.9, a: 0.7, lit: LIT.SELF, outT: 0.2 });
       } else if (q.kind === 'spring') {
@@ -403,12 +409,15 @@ export class Ink extends Level {
   hopped(): void { this.did.hop++; if (this.ink < FULL) this.ink++; }
 
   override bounds(): [number, number] {
+    if (this.dragon.riding || this.dragon.state === 'home') return [-99, 999];
     return [(this.lows[Math.max(0, Math.round(this.u / 16))] ?? 100) - 8, 178];
   }
   override rescue(): (Spot & { up?: 1 | -1 }) | null {
     this.rainK = 0; this.ink = Math.max(this.ink, 3);
     if (this.dragon.fighting) { const l = this.pieces.named('slab')[3]; this.pieces.make(l); return { ...this.run.map.at('eye'), up: 1 }; }
     if (this.dragon.tamed) return { ...this.run.map.at('start'), up: 1 };
+    // the boat is waiting where you can get at it
+    if (this.safe) for (const b of this.boats) if (uOf(this.safe.x) < b.u) { b.u = b.from; b.on = 0; }
     return this.safe ? { ...this.safe, up: 1 } : null;
   }
   override mood(): Partial<Mood> { return { colour: this.dragon.phase > 0 ? this.dragon.tint : this.shareK * 1.3 }; }
