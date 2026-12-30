@@ -311,14 +311,14 @@ export class AudioEngine extends Ambience {
   };
 
   /** Voice / scheduler counters (for harnesses and debugging). */
-  debugStats(): { live: Record<Pool, number>; peak: Record<Pool, number>; piece: string | null; rain: string; beds: Record<string, number>; threat: number; fading: number; space: string; rooms: number; scene: string; samples: Record<string, string> | null; sampledNotes: number; sampleVoices: number; sampleBytes: number; held: number } {
+  debugStats(): { live: Record<Pool, number>; peak: Record<Pool, number>; piece: string | null; rain: string; beds: Record<string, number>; threat: number; fading: number; space: string; rooms: number; scene: string; samples: Record<string, string> | null; sampledNotes: number; lostNotes: number; sampleVoices: number; sampleBytes: number; held: number } {
     const beds: Record<string, number> = {};
     for (const [k, b] of this.beds) { const n = k.replace('~', ''); beds[n] = Math.max(beds[n] ?? 0, +b.g.gain.value.toFixed(4)); } // (~ = the recorded one)
     const sc = this.scene;
     return {
       live: { ...this.live }, peak: { ...this.livePeak }, piece: this.piece?.name ?? null, rain: this.raining(),
       beds, threat: +this.threat.toFixed(2), fading: this.old.length, space: this.desk?.space ?? '', rooms: this.desk?.rooms ?? 0, scene: `${sc.ground}/${sc.place}/${sc.part}/${sc.sky}`,
-      samples: this.samples?.status() ?? null, sampledNotes: this.samples?.played ?? 0,
+      samples: this.samples?.status() ?? null, sampledNotes: this.samples?.played ?? 0, lostNotes: this.samples?.lost ?? 0,
       sampleVoices: this.samples && this.ctx ? this.samples.voices(this.ctx.currentTime) : 0, sampleBytes: this.samples?.bytes ?? 0, held: this.samples?.held ?? 0,
     };
   }

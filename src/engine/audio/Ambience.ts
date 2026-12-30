@@ -139,7 +139,7 @@ export abstract class Ambience extends Director {
       bed.nodes.push(lp);
     };
     const outside = sh === 'open' ? 1 : sh === 'leaves' ? 0.8 : sh === 'roof' ? 0.22 : 0.04;
-    this.recBed('rain', 'rain', (0.05 + 0.085 * k) * storm * outside, { lp: sh === 'open' ? 5200 + 3500 * k : sh === 'leaves' ? 3400 : 900, tc: 1.1 }, 1.15, painted(false));
+    this.recBed('rain', 'rain', (0.05 + 0.085 * k) * storm * outside, { lp: sh === 'open' ? 3400 + 2400 * k : sh === 'leaves' ? 2600 : 900, tc: 1.1 }, 1.05, painted(false));
     const roof = sh === 'roof' ? 1 : sh === 'deep' ? 0.28 : 0;
     this.recBed('rainRoof', 'roof', (0.05 + 0.07 * k) * storm * roof, { lp: sh === 'deep' ? 420 : 2600, tc: 1.1 }, 1.2, painted(true));
     // a warm low rumble underneath (heavier in a storm, fuller under a roof)
@@ -425,7 +425,7 @@ export abstract class Ambience extends Director {
     });
 
     // --- sea / lake: a low surf bed plus waves rolling in -----------------------
-    const surf = nether || quiet ? 0 : (s.ocean ? 1 : s.water > 0.4 ? (s.water - 0.4) * 0.8 : 0) * (under ? 0.2 : 0.5 + 0.5 * exposure);
+    const surf = nether || quiet ? 0 : (s.ocean ? 1 : s.water > 0.4 && s.label !== 'river' ? (s.water - 0.4) * 0.8 : 0) * (under ? 0.2 : 0.5 + 0.5 * exposure);
     this.recBed('surf', 'surf', 0.05 * surf, { pan: s.waterPan * 0.4, lp: exposure < 0.5 ? 700 : 4200, tc: 1.2 }, 1.25, (into, bed) => {
       const src = this.loopSrc(this.brown!, 0.9);
       const lp = this.filt('lowpass', 420);
@@ -434,7 +434,7 @@ export abstract class Ambience extends Director {
       bed.nodes.push(lp);
     });
     this.waveT -= dt;
-    if (surf > 0.05 && this.waveT <= 0) {
+    if (surf > 0.05 && s.label !== 'river' && !this.underwater && this.waveT <= 0) {
       // sets: a few small ones, then the big ones, then a lull
       const set = 0.55 + 0.45 * Math.sin((this.waveN++ / 7) * Math.PI * 2);
       this.waveT = rand(4.2, 6) + (set < 0.2 ? 3 : 0);
@@ -542,7 +542,7 @@ export abstract class Ambience extends Director {
     const buf = this.samples?.loop((['wave1', 'wave2', 'wave3'] as const)[n]);
     if (!buf) { this.wave(k, pan); return; }
     const from = clamp(pan + rand(-0.5, 0.5), -0.9, 0.9);
-    const e = this.open('amb', 0.42 * k, { pan: from, lp: 2400 + 3000 * k });
+    const e = this.open('amb', 0.1 * k, { pan: from, lp: 2400 + 3000 * k });
     if (!e) return;
     const src = this.ctx!.createBufferSource();
     src.buffer = buf;
@@ -554,7 +554,7 @@ export abstract class Ambience extends Director {
   /** The Nether's floor: a furnace breathing a long way down. */
   private netherFloor(on: boolean): void {
     if (!on && !this.beds.has('floor') && !this.beds.has('floor~')) return;
-    this.recBed('floor', 'embers', on && this.settingsSound() ? 0.115 : 0, { tc: 2.5 }, 1, (into, bed) => {
+    this.recBed('floor', 'embers', on && this.settingsSound() ? 0.17 : 0, { tc: 2.5 }, 1, (into, bed) => {
       const src = this.loopSrc(this.brown!, 0.5);
       const lp = this.filt('lowpass', 160, 2);
       this.lfo(bed, 0.09, 0.03, bed.g.gain);

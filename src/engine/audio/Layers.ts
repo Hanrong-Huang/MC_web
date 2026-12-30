@@ -69,6 +69,8 @@ export interface LayerHost {
   note(n: MNote, at: number, to: AudioNode): void;
   /** stop whatever still sounds into a node that is going away */
   free(to: AudioNode): void;
+  /** what sounds into it is fading to nothing: it may stop counting as voices */
+  leave(to: AudioNode): void;
 }
 
 interface Take { out: GainNode; layers: GainNode[]; cue: GainNode; end: number }
@@ -169,6 +171,7 @@ export class LayerPlayer {
       g.gain.linearRampToValueAtTime(0, t + fade);
     }
     k.end = t + fade + 0.05;
+    if (fade < 0.5) for (const g of k.layers) this.host.leave(g);
     this.gone.push(k);
     this.take = null;
   }

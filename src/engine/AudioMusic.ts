@@ -36,6 +36,8 @@ export interface ComposeOpts {
   depth?: number;
   /** crystals close by (a geode, an amethyst cave) */
   crystal?: boolean;
+  /** just come into this country: the pieces that are its own go first */
+  arriving?: boolean;
   /** pieces heard lately, newest first: none of them is picked again */
   recent?: readonly string[];
   /** play this piece whatever the mood (harnesses) */
@@ -123,10 +125,12 @@ export function poolFor(env: MusicEnv, biome: MusicBiomeKey | undefined, o: Comp
   return place.pool;
 }
 
-/** Would this piece be at home in this mood? (A clear no makes it fade.) */
+/** Would this piece be at home in this mood? (A clear no makes it bow out.) Being
+ *  a rare guest there isn't enough: it needs a fair share of the favourite's chance. */
 export function suits(id: string, env: MusicEnv, biome: MusicBiomeKey | undefined, o: ComposeOpts = {}): boolean {
   if (id.startsWith('nether')) return env === 'nether' && id === `nether:${biome === 'soul_valley' ? 'soul' : biome ?? 'wastes'}`;
-  return (poolFor(env, biome, o)[id] ?? 0) > 0;
+  const pool = poolFor(env, biome, o);
+  return (pool[id] ?? 0) >= 0.28 * Math.max(...Object.values(pool)) && !!pool[id];
 }
 
 /** Level trims in dB, from offline loudness measurements: written pieces land
@@ -144,7 +148,8 @@ export function compose(env: MusicEnv, biome: MusicBiomeKey | undefined, seed: n
   let id = opts.force;
   if (!id && env === 'menu' && seed === TITLE_SEED) id = 'home';
   if (!id) {
-    const all = Object.entries(poolFor(env, biome, opts));
+    const own = opts.arriving && !opts.rain ? PLACES[biome ?? '']?.own ?? [] : [];
+    const all = Object.entries(poolFor(env, biome, opts)).map(([k, w]) => [k, own.includes(k) ? w * 4 : w] as [string, number]);
     // skip what was heard lately; if that leaves nothing, only the last one is barred
     const recent = opts.recent ?? [];
     let fresh = all.filter(([k]) => !recent.includes(k));

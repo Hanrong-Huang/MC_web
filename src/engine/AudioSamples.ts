@@ -143,7 +143,7 @@ export class SampleBank {
   private banks = new Map<SampledInst, Bank>();
   private loops = new Map<LoopName, { state: State; buf?: AudioBuffer; bytes: number; used: number }>();
   private groups = new Map<AudioNode, Map<string, Group>>();
-  private ends: number[] = [];   // end times of the voices in flight (polyphony cap)
+  private ends: { t: number; to: AudioNode }[] = [];   // the voices in flight: when each ends, where it plays (polyphony cap)
   private decoder: BaseAudioContext;
   private maxVoices: number;
   private limit: number;         // decoded bytes to keep
@@ -151,11 +151,12 @@ export class SampleBank {
   private flip = 0;
   private mono: boolean;
   bytes = 0;
-  played = 0;                    // sampled notes triggered (harness stat)
+  played = 0;                    // sampled notes triggered, and lost to the cap (harness stats)
+  lost = 0;
 
   constructor(private ctx: BaseAudioContext, private base: string, o: BankOptions = {}) {
     const phone = !!o.phone;
-    this.maxVoices = phone ? 30 : 52;
+    this.maxVoices = phone ? 34 : 72;
     this.limit = (phone ? 48 : 112) * 1024 * 1024;
     this.wide = !phone;
     this.mono = phone;
@@ -313,7 +314,7 @@ export class SampleBank {
   voices(now: number): number {
     // drop finished voices in place (no new array per call)
     let n = 0;
-    for (let i = 0; i < this.ends.length; i++) if (this.ends[i] > now) this.ends[n++] = this.ends[i];
+    for (let i = 0; i < this.ends.length; i++) if (this.ends[i].t > now) this.ends[n++] = this.ends[i];
     this.ends.length = n;
     return n;
   }
@@ -396,7 +397,7 @@ export class SampleBank {
     src.connect(g).connect(input);
     src.start(at, c.from);
     src.stop(end + 0.02);
-    src.onended = () => g.disconnect();
+    src.onended = () => { src.disconnect(); g.disconnect(); };
     return end;
   }
 
@@ -405,10 +406,10 @@ export class SampleBank {
     const b = this.banks.get(set);
     const c = b?.hits.get(file);
     if (!b || !c) return false;
-    if (this.voices(this.ctx.currentTime) >= this.maxVoices) return true;
+    if (this.voices(this.ctx.currentTime) >= this.maxVoices) { this.lost++; return true; }
     b.used = Math.max(b.used, at);
     const g = this.group('tom', o.lp ?? 9000, undefined, dest, Math.round(clamp(o.pan ?? 0, -0.8, 0.8) * 5) / 5);
-    this.ends.push(this.voice(c, (o.rate ?? 1), g.input, at, vel, 0, o.hold ?? 20, o.rel ?? 0.4));
+    this.ends.push({ t: this.voice(c, o.rate ?? 1, g.input, at, vel, 0, o.hold ?? 20, o.rel ?? 0.4), to: dest });
     return true;
   }
 
@@ -428,7 +429,7 @@ export class SampleBank {
     const bank = vc && this.banks.get(vc.from);
     if (!vc || !bank) return false;
     const now = this.ctx.currentTime;
-    if (this.voices(now) >= this.maxVoices) return true;
+    if (this.voices(now) >= this.maxVoices) { this.lost++; return true; }
     bank.used = Math.max(bank.used, at + hold);
     // softly struck strings are darker too, in three steps
     const lp = vc.bright ? vc.lp * (1 - vc.bright * (v < 0.3 ? 1 : v < 0.45 ? 0.5 : 0)) : vc.lp;
@@ -443,7 +444,7 @@ export class SampleBank {
         const harp = vc.from === 'harp';
         const ring = vc.ring !== undefined && vc.ring < 0 ? Math.min(hold, 0.12) : hold + (vc.ring ?? (harp ? 0.9 : 0.25));
         const rel = vc.rel ?? (harp ? 0.7 : clamp(0.25 + hold * 0.06, 0.3, 0.8));
-        this.ends.push(this.voice(cut, rate, g.input, t0, vel, vc.atk ?? 0, ring, rel, slide, vc.vib));
+        this.ends.push({ t: this.voice(cut, rate, g.input, t0, vel, vc.atk ?? 0, ring, rel, slide, vc.vib), to: dest });
         continue;
       }
       // bowed / blown: swell in, hold, fade — re-bow if longer than the sample
@@ -458,7 +459,7 @@ export class SampleBank {
       while (left > 0) {
         const seg = left + rel <= usable ? left : Math.min(left, usable - xf);
         // the next bow swells in while this one fades out
-        this.ends.push(this.voice(cut, rate, g.input, t, vel, first ? atk : xf, seg, left <= seg ? rel : xf, first ? slide : 0));
+        this.ends.push({ t: this.voice(cut, rate, g.input, t, vel, first ? atk : xf, seg, left <= seg ? rel : xf, first ? slide : 0), to: dest });
         first = false;
         t += seg;
         left -= seg;
@@ -469,8 +470,12 @@ export class SampleBank {
     return true;
   }
 
+  /** What plays into a node has been faded out: it no longer counts as a voice. */
+  forget(dest: AudioNode): void { for (const e of this.ends) if (e.to === dest) e.t = 0; }
+
   /** A destination (a finished piece's output) is going away: free its voices. */
   drop(dest: AudioNode): void {
+    this.forget(dest);
     const byDest = this.groups.get(dest);
     if (!byDest) return;
     for (const g of byDest.values()) for (const n of g.nodes) n.disconnect();

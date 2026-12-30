@@ -127,10 +127,10 @@ export abstract class Director extends Habitat {
     return s.ground === 'surface' || s.ground === 'nether' ? s.place || undefined : this.biome;
   }
   private moodOpts(): ComposeOpts {
-    const s = this.scape, sc = this.scene;
+    const sc = this.scene;
     return {
       rain: sc.sky !== 'dry', storm: sc.sky === 'storm', part: sc.part,
-      depth: s ? clamp((58 - s.y) / 52, 0, 1) : 0.3, crystal: !!s && s.crystal > 0.15,
+      depth: sc.place === 'deep' ? 0.85 : 0.25, crystal: sc.place === 'crystal',
     };
   }
   private fits(p: Piece): boolean { return suits(p.id, this.musicEnv(), this.musicBiome(), this.moodOpts()); }
@@ -213,12 +213,12 @@ export abstract class Director extends Habitat {
   private sceneKey(): string { const s = this.scene; return `${this.musicMode}|${s.ground}|${s.place}|${s.part}|${s.sky}`; }
 
   /** Pick the next piece and send for its instruments. */
-  private choose(near = this.next?.near): Composition {
+  private choose(near = this.next?.near, arriving = false): Composition {
     const key = this.sceneKey();
     if (this.next && this.next.scene === key && this.next.near === near) return this.next.c;
     const menu = this.musicMode === 'menu';
     const seed = menu && this.menuCount === 0 ? TITLE_SEED : (Math.random() * 2 ** 31) | 0;
-    const c = compose(this.musicEnv(), menu ? undefined : this.musicBiome(), seed, { ...this.moodOpts(), recent: this.recent, near });
+    const c = compose(this.musicEnv(), menu ? undefined : this.musicBiome(), seed, { ...this.moodOpts(), recent: this.recent, near, arriving });
     this.next = { c, near, scene: key };
     this.want(new Set(c.notes.map((n) => n.i)));
     return c;
@@ -334,7 +334,7 @@ export abstract class Director extends Habitat {
     const secs = clamp(p.bar * (quick ? 1.6 : 2.3), quick ? 3.6 : 5, 9);
     this.letGo(p, at, secs);
     if (!this.musicAllowed() || this.inDanger()) return;
-    const c = this.choose(p.coll);
+    const c = this.choose(p.coll, true);
     const enter = at + clamp(secs * 0.62, 2.6, 5.5);
     this.nextPieceAt = enter;
     // the bridge: an open chord both pieces know, swelling as the one leaves and gone as the other settles
@@ -375,7 +375,7 @@ export abstract class Director extends Habitat {
     }
     // a piece that belongs to what you left bows out once it has had its say
     const p = this.piece;
-    if (!p || p.fading || p.hushed || p.env === 'menu') return;
+    if (!p || p.fading || p.hushed || p.env === 'menu' || read.ground !== sc.ground) return;
     if (moved?.includes('sky') && sc.sky === 'storm' && !this.fits(p)) { this.moveOn(); return; }
     if (now - p.t0 < 35 || p.t0 + p.bars[p.bars.length - 1].t - now < 26) return;
     if (this.fits(p)) return;
@@ -453,7 +453,7 @@ export abstract class Director extends Habitat {
 
   private layered(): LayerPlayer | null {
     if (!this.ctx || !this.musicBus) return null;
-    return new LayerPlayer({ ctx: this.ctx, bus: this.musicBus, note: (n, at, to) => this.note(n, at, to, this.samples?.ready() ?? NONE), free: (to) => this.free(to) });
+    return new LayerPlayer({ ctx: this.ctx, bus: this.musicBus, note: (n, at, to) => this.note(n, at, to, this.samples?.ready() ?? NONE), free: (to) => this.free(to), leave: (to) => this.samples?.forget(to) });
   }
   private inDanger(): boolean { return !!this.chase?.playing || !!this.battle_?.playing; }
 

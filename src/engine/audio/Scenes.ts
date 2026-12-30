@@ -46,6 +46,13 @@ export class SceneKeeper {
       tr.at = now;
       (this.scene as unknown as Record<string, string>)[k] = v;
       (out ??= []).push(k);
+      if (k !== 'ground') continue;
+      // through a door into another kind of world: everything else about it counts at once
+      for (const j of ['place', 'part', 'sky'] as SceneField[]) {
+        (this.scene as unknown as Record<string, string>)[j] = read[j];
+        this.tracks[j] = { want: read[j], since: now, was: '', at: -1e9 };
+      }
+      return out;
     }
     return out;
   }
