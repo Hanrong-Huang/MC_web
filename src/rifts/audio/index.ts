@@ -8,6 +8,7 @@
 //   ink.ts inkBoss.ts inkPlace.ts            Ink Landscape
 //   clock.ts clockBoss.ts clockPlace.ts      The Stopped Clocktower
 //   giant.ts giantBoss.ts giantPlace.ts      The Giant's Room
+//   patch.ts together.ts                     The Unfinished World: all four
 //   fx.ts fxBoss.ts                          the effects
 //   nether.ts netherTheme.ts netherPlace.ts  the Nether's five places and its tide
 //
@@ -39,10 +40,10 @@ export interface SfxAt {
 
 /** Where a boss fight is. Give it from the walk to the door until the orb is taken. */
 export interface BossMood {
-  /** 0 still behind its door; then its three stages. The first time it is not 0
+  /** 0 still behind its door; then its three stages (four, for the last of them). The first time it is not 0
    *  everything stops for two seconds, and the fight's music comes in after them
    *  (or a second after its `roar`, if that comes late). */
-  phase: 0 | 1 | 2 | 3;
+  phase: 0 | 1 | 2 | 3 | 4;
   /** phase 0: how near its door you are, 0..1; the music thins out towards 1 */
   door?: number;
   /** 1 .. 0. Under 0.15 the last stretch begins by itself. */
@@ -83,6 +84,8 @@ export interface Mood {
   small?: number;
   /** giant's room: 1 inside the cat */
   inside?: number;
+  /** the last rift: the theme its part recalls (patch.ts) */
+  tune?: number;
 }
 
 /** Whose sound this can be. */
@@ -92,9 +95,10 @@ const LATE: Partial<Record<Where, () => Promise<Theme>>> = {
   ink: () => import('./ink').then((m) => m.INK),
   clock: () => import('./clock').then((m) => m.CLOCK),
   giant: () => import('./giant').then((m) => m.GIANT),
+  patch: () => import('./patch').then((m) => m.PATCH),
   nether: () => import('./netherTheme').then((m) => m.NETHER),
 };
-const themes = new Map<Where, Theme>([['city', CITY], ['patch', CITY]]);
+const themes = new Map<Where, Theme>([['city', CITY]]);
 async function fetchTheme(id: Where): Promise<Theme> {
   let t = themes.get(id);
   if (!t) { t = await LATE[id]!(); themes.set(id, t); }
@@ -148,7 +152,7 @@ export class RiftAudio implements Guest {
   /** the effects' way out: rounds off the peaks of the big ones */
   private stage: WaveShaperNode | null = null;
   private ear = { x: 0, y: 0, z: 0, yaw: 0 };
-  protected readonly now: Now = { up: 1, camp: false, energy: 0.4, omen: 0, danger: 0, lean: false, colour: 0, time: 1, small: 0, inside: 0, act: 0, health: 1, side: 1, spot: 'glass', lead: 'glass', tide: 0 };
+  protected readonly now: Now = { up: 1, camp: false, energy: 0.4, omen: 0, danger: 0, lean: false, colour: 0, time: 1, small: 0, inside: 0, act: 0, health: 1, side: 1, tune: 0, stage: 0, spot: 'glass', lead: 'glass', tide: 0 };
   private here = false;
   private airOff = 0;
   private calmT = 9;         // seconds since the last of them
@@ -171,6 +175,8 @@ export class RiftAudio implements Guest {
   private dullAt = 18000;
   private levelAt = 1;
   private roomSmall = false;
+  /** which score plays, for a theme with several */
+  private score = '';
 
   constructor(private engine: AudioEngine, readonly id: Where) {
     this.theme = themes.get(id) ?? null;
@@ -220,6 +226,7 @@ export class RiftAudio implements Guest {
     if (!k) return;
     const { ctx } = k;
     this.now.lean = k.lean;
+    this.score = th.swap?.(this.now) ?? '';
     this.song = ctx.createGain();
     this.song.gain.value = th.gain;
     this.gap = ctx.createGain();
@@ -270,7 +277,7 @@ export class RiftAudio implements Guest {
     if (s === 'hush') this.scene = 'fight';
     if (s === 'spent' && !th.after) return;
     const boss = th.boss && (s === 'hush' || s === 'fight' || s === 'spent') ? th.boss(n) : null;
-    p.start(boss ?? th.road(n), { tonic: HOME, heat: n.danger, phase: boss ? (s === 'spent' ? 4 : Math.max(0, n.act - 1)) : 0, in: Math.max(0.06, this.playAt - now) });
+    p.start(boss ?? th.road(n), { tonic: HOME, heat: n.danger, phase: boss ? (s === 'spent' ? 4 : th.phase?.(n) ?? Math.max(0, n.act - 1)) : 0, in: Math.max(0.06, this.playAt - now) });
     th.faders(n, (id, v) => p.fade(id, v, 0.05));
   }
 
@@ -291,7 +298,9 @@ export class RiftAudio implements Guest {
     n.small = clamp01(m.small ?? 0);
     n.inside = clamp01(m.inside ?? 0);
     if (!k || !p) return;
+    n.tune = m.tune ?? 0;
     this.fight(b, k, p);
+    this.swap(k, p);
     this.trouble(dt, m);
     this.voice(dt, b, k);
     this.body(dt, m, k);
@@ -308,6 +317,19 @@ export class RiftAudio implements Guest {
       this.faderT = 0.25; this.wasKey = key;
       if (p.playing) this.theme!.faders(n, (id, v, secs) => p.fade(id, Math.round(v * 20) / 20, secs));
     }
+  }
+
+  /** Another part, another tune: the old one goes in half a second, and the next begins. */
+  private swap(k: Kit, p: LayerPlayer): void {
+    const th = this.theme!, want = th.swap?.(this.now) ?? '';
+    if (want === this.score) return;
+    this.score = want;
+    k.need(th.calm);
+    k.need(th.fight);
+    if (!p.playing || this.scene === 'hush' || this.scene === 'spent' || this.scene === 'over') return;
+    const t = k.ctx.currentTime, secs = this.scene === 'fight' ? 0.35 : 1.6;
+    p.stop(secs);
+    this.playAt = Math.max(this.playAt, t + secs + 0.15);
   }
 
   /** Fights bring the layers in, a few creatures the first, more of them the next,
@@ -337,6 +359,7 @@ export class RiftAudio implements Guest {
     n.omen = b && b.phase === 0 && !b.sealed && !b.spent ? clamp01(b.door ?? 0) : 0;
     if (b) {
       n.health = clamp01(b.health ?? 1);
+      n.stage = b.phase;
       n.side = b.side === -1 ? -1 : 1;
       if (th.foe && t > this.wantT) { this.wantT = t + 5; k.need(th.foe); }
     }
@@ -345,7 +368,7 @@ export class RiftAudio implements Guest {
     if (b?.spent) { if (this.scene === 'hush' || this.scene === 'fight') this.spent(k, p); return; }
     if (b && b.phase > 0) {
       if (this.scene === 'hush' && t >= this.playAt && !k.musicOn()) this.scene = 'fight'; // (with the music off the fight goes on all the same)
-      const act = n.health < (n.act === 4 ? 0.2 : 0.15) ? 4 : b.phase;
+      const act = n.health < (n.act === 4 ? 0.2 : 0.15) ? 4 : Math.min(3, b.phase);
       if (this.scene === 'none' || this.scene === 'over') {
         // nothing at all, for two seconds
         p.stop(0.07);
@@ -353,7 +376,7 @@ export class RiftAudio implements Guest {
         this.playAt = this.stillTo = t + (b.again ? 0.7 : 2);
         n.act = act;
         this.rest(t, this.stillTo - 0.06, 0, 0.05);
-      } else if (act !== n.act) { n.act = act; if (this.scene === 'fight') p.phase(act - 1); }
+      } else if (act !== n.act) { n.act = act; if (this.scene === 'fight' && !th.phase) p.phase(act - 1); }
       return;
     }
     // it has let you go, or got you

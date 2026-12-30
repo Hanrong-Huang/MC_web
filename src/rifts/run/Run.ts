@@ -299,7 +299,7 @@ export class Run implements PlayerRules {
   private bossMood(): BossMood | null {
     const b = this.level.boss, s = this.seal.state, o = this.mood;
     if (!b || (b.phase === 0 && b.omen <= 0 && s === 'none')) return null;
-    o.phase = Math.min(3, Math.max(b.phase, s === 'none' ? 0 : 1)) as 0 | 1 | 2 | 3;
+    o.phase = Math.min(4, Math.max(b.phase, s === 'none' ? 0 : 1)) as BossMood['phase'];
     o.door = b.omen; o.health = b.maxHp > 0 ? b.hp / b.maxHp : 0; o.side = b.side; o.again = b.again;
     o.spent = b.hp <= 0 && o.phase > 0; o.sealed = s === 'done';
     if (s === 'none' || s === 'ready') { o.x = b.pos.x; o.y = b.pos.y; o.z = b.pos.z; }

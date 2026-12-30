@@ -11,6 +11,7 @@ import { LIGHT } from '../gate/signs';
 import type { Actor } from '../run/Actors';
 import type { RiftBoss } from '../run/Boss';
 import { Level, type Air, type Part } from '../run/Level';
+import type { Mood } from '../audio';
 import type { Run } from '../run/Run';
 import { Drawing } from './drawing';
 import { Clearing } from './elites';
@@ -137,7 +138,8 @@ export class Patch extends Level {
   override ability(): boolean | null { return this.passing >= 0 ? false : this.stage.ability(); }
   override get charged(): boolean { return this.stage.charged; }
   override pace(): number { return this.stage.pace(); }
-  override mood(): ReturnType<Level['mood']> { return this.stage.mood(); }
+  override mood(): ReturnType<Level['mood']> { return Object.assign(this.heard, this.stage.mood(), { tune: this.stage.tune }); }
+  private heard: Partial<Mood> = {};
   override get boss(): RiftBoss | null { return this.stage.boss; }
   override bounds(): [number, number] { return this.stage.bounds(); }
   override rescue(): (Spot & { up?: 1 | -1 }) | null { return this.stage.rescue(); }

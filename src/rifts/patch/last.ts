@@ -95,7 +95,7 @@ export class Last extends Stage {
 
   begin(): void {
     const run = this.run, bag = run.save.bag ??= {}, n = Math.min(5, Math.max(1, bag.last ?? 1));
-    this.gone = false; this.busy = false; this.done = false; this.to = null;
+    this.gone = false; this.busy = false; this.done = false; this.to = null; this.tune = 4;
     run.player.untouchable = false;
     this.size.reset(); this.size.held = false; this.brush.off(); this.blots.clear(); this.signs.clear(); this.tail.show(false); this.heart.leave();
     this.end.reset();
@@ -152,7 +152,7 @@ export class Last extends Stage {
     b.update(dt);
     if (b.state === 'fall' && this.state !== 'end') { (run.save.bag ??= {}).last = 5; this.state = 'end'; this.end.heap(b.x, b.z, false); for (const a of run.actors.list) if (!a.dead) run.actors.lost(a); }
     if (this.state === 'heart') { this.heart.update(dt, this.size.small); if (this.heart.out && !this.busy) void this.go(false); }
-    if (this.state === 'end') { this.end.update(real, this.draw); this.done = this.end.state === 'out'; }
+    if (this.state === 'end') { this.end.update(real, this.draw); this.done = this.end.state === 'out'; if (this.done || this.end.state === 'sealed') this.tune = 5; }
     this.size.update(real); this.blots.update(dt); this.signs.update(dt, real);
     this.brush.update(real, this.rule === 2);
     this.keep(real);
@@ -163,7 +163,7 @@ export class Last extends Stage {
     run.view.lean.x = top ? (b.x - p.pos.x) * 0.42 : 0; run.view.lean.z = top ? (b.z - p.pos.z) * 0.42 : 0;
     this.look();
     this.paint();
-    this.heard.small = this.size.k; this.heard.inside = this.state === 'heart' ? 1 : 0; this.heard.colour = this.tail.colour; this.heard.time = b.phase === 3 ? (b.state === 'bare' ? -1 : 1) : 1;
+    this.heard.small = this.size.k; this.heard.inside = this.state === 'heart' ? 1 : 0; this.heard.colour = this.state === 'end' ? this.end.day : this.tail.colour; this.heard.time = b.phase === 3 ? (b.state === 'bare' ? -1 : 1) : 1;
   }
 
   /** Nobody falls off the yard; and the lid is a floor to whoever hangs there. */

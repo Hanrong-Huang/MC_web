@@ -39,6 +39,9 @@ export interface Now {
   act: number;
   /** its health, 1 .. 0 */
   health: number;
+  /** the last rift: which theme its part recalls (patch.ts), and which of its boss's four stages this is */
+  tune: number;
+  stage: number;
   /** which side its belly faces: high and low voices change places with it */
   side: 1 | -1;
 }
@@ -62,6 +65,11 @@ export interface Theme {
    *  orb closing; ends.won is the ending, four to six seconds. */
   boss?(now: Now): LayeredScore;
   after?: boolean;
+  /** For a rift that plays more than one score: which one belongs here now, asked
+   *  every frame. When the answer changes, the next one takes over. */
+  swap?(now: Now): string;
+  /** ... and the phase a boss's score is played in, where that is not simply its stage */
+  phase?(now: Now): number;
   /** the layers with faders of their own: id, level, seconds to get there */
   faders(now: Now, set: (id: string, v: number, secs: number) => void): void;
   /** its road follows `time`: backwards, still, forwards */

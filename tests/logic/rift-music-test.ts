@@ -8,7 +8,7 @@ import type { AudioEngine } from '../../src/engine/Audio';
 import type { Kit } from '../../src/engine/audio/Guest';
 import { LayerPlayer } from '../../src/engine/audio/Layers';
 import type { LayeredScore } from '../../src/engine/audio/Layers';
-import type { MNote } from '../../src/engine/audio/score';
+import type { Inst, MNote } from '../../src/engine/audio/score';
 import { mod12 } from '../../src/engine/audio/theory';
 import { CALL, CITY, REPLY } from '../../src/rifts/audio/city';
 import { CLOCK, STRIKES, WINDING } from '../../src/rifts/audio/clock';
@@ -24,6 +24,7 @@ import { BRUSH, INK, WATER } from '../../src/rifts/audio/ink';
 import { NetherAudio } from '../../src/rifts/audio/nether';
 import { LEADS, NETHER, NETHER_CHORDS } from '../../src/rifts/audio/netherTheme';
 import type { Now, Spot, Theme } from '../../src/rifts/audio/theme';
+import { PATCH } from '../../src/rifts/audio/patch';
 import { WALTZ_IN_FOUR, fourTogether } from '../../src/rifts/audio/together';
 
 let fail = 0;
@@ -100,7 +101,7 @@ const voices = (notes: Heard[]): number => {
   for (const [, d] of ev) { live += d; peak = Math.max(peak, live); }
   return peak;
 };
-const fresh = (): Now => ({ up: 1, camp: false, energy: 1, omen: 0, danger: 0, lean: true, colour: 1, time: 1, small: 0, inside: 0, act: 0, health: 1, side: 1, spot: 'glass', lead: 'glass', tide: 0 });
+const fresh = (): Now => ({ up: 1, camp: false, energy: 1, omen: 0, danger: 0, lean: true, colour: 1, time: 1, small: 0, inside: 0, act: 0, health: 1, side: 1, tune: 0, stage: 0, spot: 'glass', lead: 'glass', tide: 0 });
 const player = (): LayerPlayer => new LayerPlayer({ ctx: ctx as unknown as BaseAudioContext, bus: {} as AudioNode, note: (n, at, to) => { heard.push({ at, n, to }); }, free: () => { /* */ }, leave: () => { /* */ } });
 const inKey = (what: string, scale: number[]): void => {
   for (const { n } of heard) {
@@ -269,6 +270,45 @@ for (const id of ['city', 'ink', 'clock', 'giant'] as Where[]) {
   ok(Math.abs(R.melody([0, 1, 2]) - 1.86) < 0.01, 'melody()');
   R.pillar(3); R.call();
   R.leave();
+}
+// the last rift: its parts play the others' themes, its boss one a stage, then all four
+{
+  made = freed = 0;
+  RiftAudio.preload(engine, 'patch');
+  await new Promise((r) => setTimeout(r, 20));
+  const R = new RiftAudio(engine, 'patch'), ear = { x: 0, y: 0, z: 0, yaw: 0 };
+  heard = [];
+  R.enter();
+  const go = (secs: number, m: Partial<Mood>): Heard[] => {
+    const t = ctx.currentTime, i = heard.length;
+    for (const to = t + secs; ctx.currentTime < to;) { ctx.currentTime += 0.1; R.update(0.1, { ...calm, ...m }, ear); R.pump(ctx.currentTime, 0.9, false); }
+    const h = heard.slice(i).filter((x) => x.at >= t), has = PATCH;
+    for (const x of h) ok([...has.calm, ...has.fight, ...has.foe!, 'backbell'].includes(x.n.i), `patch, ${JSON.stringify(m)}: ${x.n.i} is played and never sent for`);
+    ok(voices(h) <= 44, `patch, ${JSON.stringify(m)}: ${voices(h)} voices at once`);
+    return h;
+  };
+  const tellsBy: Inst[][] = [['guzheng'], ['cello'], ['harp', 'fiddle', 'flute'], ['musicbox']];
+  tellsBy.forEach((by, tune) => { go(3, { tune, colour: 1 }); const h = go(14, { tune, colour: 1, foes: 2 }); ok(h.some((x) => by.includes(x.n.i)), `part of tune ${tune}: ${[...new Set(h.map((x) => x.n.i))].join(' ')}`); });
+  const boss = (o: Partial<BossMood>): Partial<Mood> => ({ tune: 4, boss: { phase: 1, health: 1, x: 5, y: 0, z: 5, ...o } });
+  go(6, { tune: 4 }); go(4, boss({ phase: 0, door: 0.8 }));
+  for (const [phase, health] of [[1, 0.9], [2, 0.7], [3, 0.4], [4, 0.24]] as const) {
+    const i = heard.length, t = ctx.currentTime;
+    go(9, boss({ phase, health }));
+    const first = Math.min(...heard.slice(i).filter((x) => x.at > t + 0.5).map((x) => x.at)) - t;
+    ok(first < (phase === 1 ? 2.3 : 1.2), `patch: stage ${phase} is heard after ${first.toFixed(2)} s`);
+  }
+  const has = (h: Heard[], ...is: Inst[]): boolean => is.every((i) => h.some((x) => x.n.i === i));
+  ok(has(go(12, boss({ phase: 4, health: 0.1 })), 'fiddle', 'guzheng', 'cello', 'musicbox', 'tom'), 'patch: not all four in the last stretch');
+  go(2, boss({ phase: 4, health: 0, spent: true }));
+  const calmly = go(12, { ...boss({ phase: 4, health: 0, spent: true }), colour: 1 });
+  ok(has(calmly, 'fiddle', 'guzheng', 'musicbox') && !has(calmly, 'tom'), 'patch: the world fills with colour in silence, or with drums');
+  const i = heard.length;
+  go(14, { ...boss({ phase: 4, health: 0, spent: true, sealed: true }), tune: 5 });
+  ok(heard.length > i + 10, 'patch: no tune when it is taken');
+  ok(has(go(10, { tune: 5 }), 'musicbox'), 'patch: the finished world is silent');
+  R.leave();
+  for (let k = 0; k < 60; k++) { ctx.currentTime += 0.1; R.pump(ctx.currentTime, 0.9, false); }
+  ok(made === freed, `patch: left behind ${made - freed}`);
 }
 // 5. every effect has something to play, somewhere
 {
