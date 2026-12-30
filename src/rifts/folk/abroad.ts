@@ -4,6 +4,7 @@
 import type { Entity, EntityManager } from '../../engine/EntityManager';
 import { attackDamage } from '../../engine/Blocks';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
+import { overlapsAny } from '../../engine/Physics';
 import type { Player } from '../../engine/Player';
 import type { World } from '../../engine/World';
 import { FULL, gust, HOLD, stroke } from './arms';
@@ -12,11 +13,12 @@ import { GREAT_BRUSH, IRON_FAN, PAPER_KNIFE } from './items';
 /** seconds ink slows somebody down */
 const SLOW = 2;
 
+const DOT = { w: 0.02, h: 0.02 };
 /** Is there nothing solid between here and the middle of it? */
 function open(w: World, x: number, y: number, z: number, m: Entity): boolean {
   const X = m.pos.x - x, Y = m.pos.y + m.box.h * 0.6 - y, Z = m.pos.z - z, l = Math.hypot(X, Y, Z);
-  // (grass and flowers keep nothing out)
-  for (let t = 0.2; t < l - 0.2; t += 0.2) if (w.isSolidAt(Math.floor(x + X / l * t), Math.floor(y + Y / l * t), Math.floor(z + Z / l * t))) return false;
+  // (what a body can't pass keeps it out, a closed door too; grass and flowers don't)
+  for (let t = 0.1; t < l - 0.1; t += 0.1) if (overlapsAny(w, { x: x + X / l * t, y: y + Y / l * t, z: z + Z / l * t }, DOT)) return false;
   return true;
 }
 
@@ -53,10 +55,13 @@ export class HeldBlow {
   private with = 0;
   /** thrown up or forward by it, and not on the ground since */
   private aloft = false;
+  /** whom the press itself has cut, and how deep: that much of the blow is spent on them */
+  private cut: { e: Entity; n: number } | null = null;
+  struck(e: Entity, n: number): void { this.cut = { e, n: n + (this.cut?.e === e ? this.cut.n : 0) }; }
   /** Is the button the weapon's just now? Then nothing else strikes with it. */
   get busy(): boolean { return this.on; }
   /** A menu opened, the hands are needed: what was gathered is gone, and a button still down starts nothing. */
-  drop(): void { this.on = false; this.t = 0; this.was = true; }
+  drop(): void { this.on = false; this.t = 0; this.was = true; this.cut = null; }
   /** 0..1 while it gathers, else -1 */
   get full(): number { return this.on && this.t > HOLD ? Math.min(1, (this.t - HOLD) / FULL) : -1; }
 
@@ -64,14 +69,14 @@ export class HeldBlow {
   update(p: Player, em: EntityManager, w: World, down: boolean, block: { dist: number } | null, dt: number): boolean {
     if (p.onGround || p.onLadder || p.swimming || p.flying) this.aloft = false;
     const id = p.heldId(), arm = id === GREAT_BRUSH || id === IRON_FAN || id === PAPER_KNIFE;
-    if (!arm || p.dead || p.rules || p.riding || (this.on && id !== this.with)) { this.on = false; this.t = 0; this.was = down; return false; }
+    if (!arm || p.dead || p.rules || p.riding || (this.on && id !== this.with)) { this.on = false; this.t = 0; this.was = down; if (!down) this.cut = null; return false; }
     if (down && !this.was) {
       const d = p.aimDir(), hit = em.raycastMobs(p.pos.x, p.pos.y + p.eyeHeight(), p.pos.z, d.x, d.y, d.z, 4.5);
       this.with = id;
       this.on = !block || (!!hit && hit.dist < block.dist); this.t = 0;
     }
     this.was = down;
-    if (!this.on) return false;
+    if (!this.on) { if (!down) this.cut = null; return false; }
     if (down) {
       const a = this.t; this.t += dt;
       if (this.t > HOLD) this.gather(p, a < HOLD + FULL && this.t >= HOLD + FULL);
@@ -79,7 +84,7 @@ export class HeldBlow {
     }
     this.on = false;
     if (this.t > HOLD) this.loose(p, em, w, id, Math.min(1, (this.t - HOLD) / FULL));
-    this.t = 0;
+    this.t = 0; this.cut = null;
     return false;
   }
 
@@ -92,7 +97,8 @@ export class HeldBlow {
   private loose(p: Player, em: EntityManager, w: World, id: number, k: number): void {
     const d = p.aimDir(), x = p.pos.x, y = p.pos.y + p.eyeHeight() - 0.3, z = p.pos.z, dmg = attackDamage(id), foes = em.entities.filter((m) => !m.dead && em.isMob(m) && !m.tamed && !m.pet && m.kind !== 'villager' && m !== p.riding && Math.hypot(m.pos.x - x, m.pos.z - z) < 9 && open(w, x, y, z, m));
     // (what turned the blow aside is neither slowed nor thrown)
-    const cut = (m: Entity, n: number, kx: number, kz: number): boolean => { const hp = m.hp; em.hurt(m, n, kx, kz, p); return m.dead || m.hp < hp; };
+    // (and one hold is one blow: what the press has taken already is not taken again)
+    const cut = (m: Entity, n: number, kx: number, kz: number): boolean => { const hp = m.hp; em.hurt(m, m === this.cut?.e ? Math.max(1, n - this.cut.n) : n, kx, kz, p); return m.dead || m.hp < hp; };
     const line = (l: number, r: number): Entity[] => foes.filter((m) => { const X = m.pos.x - x, Y = m.pos.y + m.box.h / 2 - y, Z = m.pos.z - z, t = Math.max(0, Math.min(l, X * d.x + Y * d.y + Z * d.z)); return Math.hypot(X - d.x * t, (Y - d.y * t) * 0.7, Z - d.z * t) < r + m.box.w / 2; });
     p.swung();
     if (id === GREAT_BRUSH) {

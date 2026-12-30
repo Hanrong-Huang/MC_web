@@ -73,7 +73,8 @@ import type { Bench } from './Bench';
 import { NetGame } from './net/NetGame';
 import { Rifts } from './rifts/Rifts';
 import { RIFT, RIFT_NAMES } from './rifts/ids';
-import { riftMap } from './rifts/build';
+import { homeOf, riftMap } from './rifts/build';
+import type { Run } from './rifts/run/Run';
 import { Abilities } from './abilities/Abilities';
 import { Gates, type GateMark } from './rifts/gate/Gates';
 import type { GateId } from './rifts/places';
@@ -1176,7 +1177,9 @@ export class Game {
       wait: () => this.travel.wait(),
       travel: (g) => this.travelToGate(g),
       layer: {
-        walked: this.walked, rift: (id) => this.rifts?.progress(id), wait: () => this.travel.wait(!!this.rifts?.home),
+        walked: this.walked, wait: () => (this.onRun() ? m('On a run you walk. In your home there you can teleport') : this.travel.wait(!!this.rifts?.home)),
+        // (on another run through a beaten one it shows how far this run has come)
+        rift: (id) => { const s = this.rifts?.progress(id), run = this.onRun(); return s && run?.id === id ? { ...run.save, cleared: undefined, beaten: !!s.cleared } : s; },
         inside: (id) => (this.rifts?.run?.id === id ? { ...p.pos, up: p.up, yaw: p.yaw } : null),
         go: (id, camp) => { if (camp === null) { const g = this.gates.marks('overworld').concat(this.gates.marks('nether')).find((q) => q.id === id); if (g) this.travelToGate(g); } else this.travelToCamp(id, camp); },
       },
@@ -1190,16 +1193,20 @@ export class Game {
   }
   /** To a camp of a beaten rift: in through its gate, as it were, and on to that place. */
   private travelToCamp(id: GateMark['id'], camp: number): void {
-    const at = riftMap(id).all(SHEETS[id].camps[camp].mark)[0], r = this.rifts;
-    if (!at || !r) return;
+    const mark = SHEETS[id].camps[camp].mark, at = riftMap(homeOf(id)).all(mark)[0] ?? riftMap(id).all(mark)[0], r = this.rifts;
+    // (a run is walked: nobody skips part of it)
+    if (!at || !r?.progress(id)?.cleared || this.onRun()) return;
     // (at home you go about as you like)
-    if (r.run?.id === id) { void this.jump({ dim: this.world.dimension, x: at.x, z: at.z }, () => { const p = this.player; p.up = 1; p.pos = { x: at.x, y: at.y + 0.01, z: at.z }; p.vel = { x: 0, y: 0, z: 0 }; p.clearFall(); this.rig.cut(); }); return; }
+    if (r.run?.id === id) { void this.jump({ dim: this.world.dimension, x: at.x, z: at.z }, () => { r.visit(at); this.rig.cut(); }); return; }
     if (r.inside) return;
     this.travel.went();
     const g = this.gates.stand(id);
-    void r.enter(id, { x: g.x, y: g.y, z: g.z, yaw: g.yaw, pitch: g.pitch, dim: g.dim }, { at: { x: at.x, y: at.y, z: at.z, yaw: at.yaw } });
+    void r.enter(id, { x: g.x, y: g.y, z: g.z, yaw: g.yaw, pitch: g.pitch, dim: g.dim }, { at: { x: at.x, y: at.y, z: at.z, yaw: at.yaw } }, true);
   }
+  /** The run through a rift that is under way, if you are in one. */
+  private onRun(): Run | null { const r = this.rifts; return r?.inside && !r.home ? r.run : null; }
   private travelToGate(g: GateMark): void {
+    if (this.onRun()) return;
     this.travel.went();
     const to = this.gates.stand(g.id);
     this.travelTo(to.x, to.y, to.z, to.dim);
@@ -1702,7 +1709,7 @@ export class Game {
       sprinting: p.sprinting,
     });
     // (held down it goes on at what fights you, not at a pet or a villager who walks by)
-    const foe = t.mining && !p.digging && p.attackCharge() >= 1 ? p.aimedEntity() : null;
+    const foe = t.mining && !p.digging && !p.heldBlow.busy && p.attackCharge() >= 1 ? p.aimedEntity() : null;
     if (foe && this.entities.isFoe(foe)) this.input.onMouseDown(0);
   }
 

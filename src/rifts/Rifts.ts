@@ -15,6 +15,7 @@ import type { GroundDropSave, LandSave, SlotData } from '../engine/Persistence';
 import { emptyDim, type Dimension } from '../engine/World';
 import { RIFT, RIFT_IDS, RIFT_PETS, type RiftId } from './ids';
 import { homeOf, riftMap, type Spot } from './build';
+import { landing } from './gate/landing';
 import { salvaged } from './home/Camps';
 import { firstLand, openLand, packLand, sameLand, type CampSave } from './home/land';
 import type { Mode, Run } from './run/Run';
@@ -123,13 +124,14 @@ export class Rifts {
   }
 
   /** Go in: on with the run, or, once the rift is beaten, home. `at` is where you
-   *  stood when the game was closed. */
-  enter(id: RiftId, back?: Place, at?: RiftsSave['inside'] extends infer I ? Partial<NonNullable<I>> : never): Promise<boolean> {
+   *  stood when the game was closed; `camp` says it is a camp you travel to, where
+   *  something may have been built since. */
+  enter(id: RiftId, back?: Place, at?: RiftsSave['inside'] extends infer I ? Partial<NonNullable<I>> : never, camp = false): Promise<boolean> {
     if (this.inside) return Promise.resolve(false);
     const { player, world } = this.host;
     const from: Place = back ?? { ...player.pos, yaw: player.yaw, pitch: player.pitch, dim: world.dimension };
     const done = !!this.known[id]?.cleared;
-    return this.go(id, done && at?.again && this.known[id]?.again ? 'again' : done ? 'home' : 'run', from, at?.at);
+    return this.go(id, done && at?.again && this.known[id]?.again ? 'again' : done ? 'home' : 'run', from, at?.at, camp);
   }
 
   /** Another go at a beaten rift, from its home. */
@@ -143,7 +145,7 @@ export class Rifts {
     await this.go(id, 'again', this.back);
   }
 
-  private async go(id: RiftId, mode: Mode, from: Place, at?: Spot & { up?: 1 | -1 }): Promise<boolean> {
+  private async go(id: RiftId, mode: Mode, from: Place, at?: Spot & { up?: 1 | -1 }, camp = false): Promise<boolean> {
     if (this.busy) return false;
     this.busy = true;
     const { world, player, entities } = this.host, was = this.inside;
@@ -172,7 +174,7 @@ export class Rifts {
         entities.loadDrops(land ? land.drops ?? [] : save.drops ?? [], RIFT);
         if (land) { entities.loadCarts(land.carts ?? [], RIFT); entities.loadBoats(land.boats ?? [], RIFT); this.host.campfires(land.campfires ?? []); }
         this.run = run;
-        run.start(at);
+        run.start(at && camp ? this.landing(at) : at);
         this.settle();
       }, 'light', 0.35, 0.8);
       if (!there) run?.dispose();
@@ -183,6 +185,16 @@ export class Rifts {
       this.host.toast('The rift would not open. Check your connection and try again.');
       return false;
     } finally { this.busy = false; }
+  }
+
+  /** Room to stand at a camp of the home you are in, or near it; failing that, where you wake up. */
+  private landing(at: Spot): Spot { return landing(this.host.world, at) ?? this.run!.place!.wake(); }
+  /** From one place of your home to a camp. */
+  visit(at: Spot): void {
+    const run = this.run;
+    if (!this.home || !run) return;
+    run.stand(this.landing(at), 1);
+    run.place!.open(); // (set down in the gate's light, you don't go straight out again)
   }
 
   /** Back out through the gate, to where the player came from; out of another go, to the home. */

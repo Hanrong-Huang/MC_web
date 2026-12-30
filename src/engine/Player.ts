@@ -698,7 +698,7 @@ export class Player {
     }
 
     // riding a horse: the horse is driven instead of the player's own body
-    if (this.riding) { input.takeRightClick(); this.updateRiding(dt); return; }
+    if (this.riding) { this.heldBlow.drop(); input.takeRightClick(); this.updateRiding(dt); return; }
     this.freeBody();
 
     // movement intent
@@ -3058,6 +3058,7 @@ export class Player {
       ent.hurt(target, dmg, d.x, d.z, this, crit);
       // (nothing stops or shakes for a blow that did nothing)
       const told = target.dead || target.hp < hp;
+      if (told) this.heldBlow.struck(target, hp - Math.max(0, target.hp));
       if (told) this.strike.landed(target, charge, crit, d, dash);
       if (crit && told) {
         ent.spawnCritParticles(target.pos.x, target.pos.y + target.box.h * 0.6, target.pos.z);
