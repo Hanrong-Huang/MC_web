@@ -43,7 +43,7 @@ export const ENV = {
   // --- fog -------------------------------------------------------------------
   /** near, far, vertical weight, haze (how much the middle distance pales) */
   uFogP: v4(66, 120, 0.4, 0.3),
-  /** ground mist: density, base height, falloff height, 0 */
+  /** ground mist: density, base height, falloff height; and how deep in a cave the eye is */
   uMist: v4(0, 64, 8, 0),
   // --- light -----------------------------------------------------------------
   uKeyDir: v3(0, 1, 0),       // toward the sun or the moon, whichever lights the world
@@ -126,7 +126,9 @@ vec4 envFog(vec3 wp) {
     float m = uMist.x * exp(-max(wp.y - uMist.y, 0.0) / uMist.z) * (1.0 - exp(-dist * 0.028));
     a = 1.0 - (1.0 - a) * (1.0 - m);
   }
-  return vec4(a > 0.002 ? skyColor(toV / max(length(toV), 0.001)) : vec3(0.0), a);
+  if (a <= 0.002) return vec4(0.0);
+  vec3 c = skyColor(toV / max(length(toV), 0.001));
+  return vec4(mix(c, vec3(0.012, 0.015, 0.024), uMist.w), a); // deep in a cave the distance is dark
 }
 `;
 
@@ -134,6 +136,9 @@ vec4 envFog(vec3 wp) {
  *  off instead of clipping. The post chain applies the same curve at the end. */
 export const TONE_GLSL = /* glsl */ `
 vec3 shoulder(vec3 c) {
+#ifndef POST
+  c *= 0.93;
+#endif
   vec3 x = max(c - 0.7, 0.0);
   return min(c, 0.7) + x / (1.0 + x * 3.3333);
 }

@@ -56,6 +56,7 @@ export function chunkGeometryFromArrays(d: ChunkMeshData): ChunkGeometry {
 const LAVA_FOG = new THREE.Color(0xd2410a);
 const WARM_SEA = new THREE.Color(0.05, 0.4, 0.45);
 const MURKY_SEA = new THREE.Color(0.075, 0.12, 0.06);
+const CAVE_FOG = new THREE.Color(0.012, 0.015, 0.024);
 const NETHER_FOG = new THREE.Color(0x4a1a12);
 
 const smooth = (a: number, b: number, x: number): number => {
@@ -132,6 +133,8 @@ export class Renderer {
     wet: 0, storm: 0, aurora: 0, rainbow: 0,
     /** light where the eye is: sky and block light 0..1 */
     eyeSky: 1, eyeBlock: 0,
+    /** 0 under the sky .. 1 deep in a cave */
+    cave: 0,
     /** water above the eye (blocks), and how warm / murky the water is here */
     depth: 3, warmWater: 0, murk: 0,
   };
@@ -361,7 +364,7 @@ export class Renderer {
       for (const x of Array.isArray(m) ? m : m ? [m] : []) if ((x as THREE.MeshLambertMaterial).isMeshLambertMaterial) x.needsUpdate = true;
     });
     this.sky.setQuality(post || shadows > 0, post);
-    ENV.uLightP.value.z = post ? 1.5 : 0.18;
+    ENV.uLightP.value.z = post ? 1.05 : 0.15;
     if (post) this.post!.warm();
   }
   private fxReady = false;
@@ -622,13 +625,14 @@ export class Renderer {
       // the lava sea glows up the cavern and shimmers the air above it
       e.uNetherGlow.value.set(na.glow.r, na.glow.g, na.glow.b, g);
       e.uHeat.value.set(na.heat, na.lavaY, 0, 0);
-      e.uMist.value.x = 0;
+      e.uMist.value.x = 0; e.uMist.value.w = 0;
       e.uFogP.value.w = 0.5;
       this.fog.color.copy(na.fog);
       this.hemi.intensity = 0.7;
       this.dir.intensity = 0.2;
       this.lightHand(this.tmpC.copy(na.ambient).multiplyScalar(1.5));
       this.sky.hideAll();
+      this.sky.dome.position.copy(cam);
       this.setGrade(0, 0, true);
       this.daylight = 0.2;
       return 0.2;
@@ -647,9 +651,10 @@ export class Renderer {
 
     // haze thickens in rain; mist lies in the low ground and pales the horizon
     e.uFogP.value.w = Math.min(0.85, air.haze + weatherDark * 0.9);
-    e.uMist.value.set(air.mist, air.mistY, air.mistH, 0);
+    const cave = air.cave;
+    e.uMist.value.set(air.mist * (1 - cave), air.mistY, air.mistH, cave);
     e.uMistCol.value.copy(e.uHorizon.value).lerp(this.tmpC.copy(e.uSkyLight.value).multiplyScalar(0.72), 0.55);
-    e.uSkyP.value.z = Math.min(0.9, air.mist * 0.75);
+    e.uSkyP.value.z = Math.min(0.9, air.mist * 0.62);
     this.hemi.intensity = 0.25 + light * 0.75;
     this.dir.intensity = 0.1 + light * 0.5;
     this.lightHand(e.uFillHigh.value);
@@ -659,7 +664,7 @@ export class Renderer {
     this.tmpV.y = 0;
     if (this.tmpV.lengthSq() < 1e-6) this.tmpV.set(1, 0, 0);
     this.tmpV.normalize();
-    this.skyColorCPU(this.tmpV, this.fog.color);
+    this.skyColorCPU(this.tmpV, this.fog.color).lerp(CAVE_FOG, cave);
     this.setGrade(this.sky.dayK, weatherDark, false);
     return light;
   }
@@ -672,17 +677,17 @@ export class Renderer {
     if (!this.postOn) return;
     const g = this.post!.grade, sun = ENV.uSunDir.value;
     if (nether) {
-      g.exposure = 1.1; g.saturation = 1.06; g.contrast = 0.12; g.vignette = 0.26; g.bloom = 0.6;
+      g.exposure = 1.08; g.saturation = 0.93; g.contrast = 0.12; g.vignette = 0.26; g.bloom = 0.6;
       g.tint.setRGB(1, 1, 1); g.shadow.setRGB(0.004, 0.0015, 0.002); g.rays.setRGB(0, 0, 0);
       return;
     }
     const night = 1 - dayK, dusk = Math.max(0, 1 - Math.abs(sun.y) / 0.34);
     g.exposure = 1 + 0.16 * night;
-    g.saturation = 1.07 - 0.1 * night - dark * 0.3;
+    g.saturation = 1.04 - 0.14 * night - dark * 0.2;
     g.contrast = 0.14 - 0.06 * night;
-    g.vignette = 0.16 + 0.12 * night;
+    g.vignette = 0.11 + 0.11 * night;
     g.bloom = 0.42 + 0.14 * night + 0.08 * dusk;
-    g.tint.setRGB(1 + 0.03 * dusk, 1, 1 - 0.03 * dusk + 0.03 * night);
+    g.tint.setRGB(1 + 0.05 * dusk - 0.03 * night, 1, 1 - 0.04 * dusk + 0.05 * night);
     g.shadow.setRGB(0.0008 + 0.001 * dusk, 0.0012, 0.0024 + 0.002 * night);
     // shafts only from a sun in view, and mostly when it stands low
     const clear = Math.max(0, 1 - dark * 3.4), s = this.post!.sun;
@@ -1174,7 +1179,7 @@ export class Renderer {
     const m = medium === true ? 'water' : medium === false ? 'air' : medium;
     let near = this.viewNearOverride >= 0 ? this.viewNearOverride : this.viewNear;
     let far = this.viewFarOverride >= 0 ? this.viewFarOverride : this.viewFar;
-    const flat = e.uSkyP.value.y, haze = e.uFogP.value.w, mist = e.uMist.value.x;
+    const flat = e.uSkyP.value.y, haze = e.uFogP.value.w, mist = e.uMist.value.x, cave = e.uMist.value.w;
     const mid = this.tmpC2.copy(e.uFlatCol.value), top = this.tmpC3.copy(e.uFlatTop.value), low = this.tmpC4.copy(e.uFlatLow.value);
     if (m === 'water') {
       // blue-green light from above, deep blue below; darker the deeper you are
@@ -1185,14 +1190,14 @@ export class Renderer {
       e.uFlatLow.value.setRGB(0.003, 0.035, 0.11).lerp(MURKY_SEA, a.murk * 0.7).multiplyScalar(l);
       e.uTintMul.value.setRGB(0.55, 0.85, 1.0).lerp(this.tmpC.setRGB(0.8, 0.9, 0.7), a.murk);
       e.uUnder.value = 1;
-      e.uMist.value.x = 0;
+      e.uMist.value.x = 0; e.uMist.value.w = 0;
       near = 2; far = Math.min(this.viewFar, 46 - 24 * a.murk);
       e.uFogP.value.w = 0.55;
     } else if (m === 'lava') {
       e.uSkyP.value.y = 1;
       for (const u of [e.uFlatCol, e.uFlatTop, e.uFlatLow]) u.value.copy(LAVA_FOG);
       e.uTintMul.value.setRGB(1.0, 0.55, 0.3);
-      e.uMist.value.x = 0;
+      e.uMist.value.x = 0; e.uMist.value.w = 0;
       near = 0; far = 3;
     }
     const fp = e.uFogP.value;
@@ -1214,7 +1219,7 @@ export class Renderer {
     gl.clear();
     gl.render(this.scene, this.camera);
     if (m !== 'air') {
-      e.uSkyP.value.y = flat; fp.w = haze; e.uMist.value.x = mist;
+      e.uSkyP.value.y = flat; fp.w = haze; e.uMist.value.x = mist; e.uMist.value.w = cave;
       e.uFlatCol.value.copy(mid); e.uFlatTop.value.copy(top); e.uFlatLow.value.copy(low);
       e.uTintMul.value.setRGB(1, 1, 1);
       e.uUnder.value = 0;

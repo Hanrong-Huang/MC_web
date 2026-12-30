@@ -39,7 +39,7 @@ const smooth = (a: number, b: number, x: number): number => { const t = Math.max
 const HAZE: Record<string, number> = { desert: 0.4, badlands: 0.42, savanna: 0.38, jungle: 0.42, karst: 0.4, swamp: 0.45, lotus_marsh: 0.42, hot_springs: 0.4, bamboo_grove: 0.4, dark_forest: 0.36, mushroom_island: 0.38 };
 /** ground mist by place: by day, at dawn */
 const MIST: Record<string, [number, number]> = {
-  karst: [0.42, 0.8], lotus_marsh: [0.22, 0.75], hot_springs: [0.3, 0.6], swamp: [0.25, 0.7], bamboo_grove: [0.12, 0.55], jungle: [0.08, 0.5], dark_forest: [0.1, 0.45], mushroom_island: [0.12, 0.4],
+  karst: [0.34, 0.6], lotus_marsh: [0.2, 0.62], hot_springs: [0.3, 0.6], swamp: [0.25, 0.7], bamboo_grove: [0.12, 0.55], jungle: [0.08, 0.5], dark_forest: [0.1, 0.45], mushroom_island: [0.12, 0.4],
 };
 
 export class Director {
@@ -143,6 +143,7 @@ export class Director {
     air.rainbow = Math.min(1, this.bow * 3) * smooth(0.5, 0.15, rain) * smooth(0, 0.12, sun);
     air.aurora = ease(air.aurora, this.cold && /snow|ice/.test(this.label) ? 1 : this.cold ? 0.35 : 0, this.snap ? 1 : Math.min(1, dt * 0.2));
 
+    air.cave = ease(air.cave, nether ? 0 : smooth(0.3, 0.05, air.eyeSky) * smooth(66, 56, eye.y), this.snap ? 1 : Math.min(1, dt * 1.2));
     // --- light around the eye --------------------------------------------------------------
     this.vol.update(dt, world, eye);
     this.vol.sample(eye.x, eye.y, eye.z, this.light);

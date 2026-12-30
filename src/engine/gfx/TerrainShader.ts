@@ -213,6 +213,9 @@ vec3 lavaColor() {
     vec3 a = lavaTex(uLavaStill, p + vec2(t * 0.021, t * 0.013));
     vec3 b = lavaTex(uLavaStill, p * 0.5 + vec2(0.31 - t * 0.016, 0.57 + t * 0.011));
     vec3 still = max(a, b) * 0.62 + min(a, b) * 0.38;
+    // big slow continents of heat, so a lava sea doesn't read as tiles from afar
+    float big = sin(p.x * 0.21 + sin(p.y * 0.13 + t * 0.03) * 2.0) * sin(p.y * 0.17 + sin(p.x * 0.11 - t * 0.02) * 2.0);
+    still *= 1.0 + 0.3 * big;
     // flowing: the streaked tile turned downstream, crawling along
     vec2 q = vec2(dot(p, vec2(fd.y, -fd.x)), dot(p, fd) - t * (0.1 + spd * 0.22));
     lc = mix(still, lavaTex(uLavaFlow, q), smoothstep(0.02, 0.35, spd));
@@ -250,7 +253,7 @@ void main() {
     // lamps, embers, glowing plants: their bright texels shine by themselves
     float l = max(tex.r, max(tex.g, tex.b));
     float e = smoothstep(0.25, 0.8, l);
-    col = max(col, tex.rgb * e * (0.85 + uLightP.z * e));
+    col = max(col, tex.rgb * e * mix(vec3(1.0), tex.rgb, 0.45) * (0.9 + uLightP.z * e * (1.0 - 0.75 * min(tex.r, min(tex.g, tex.b)))));
   }
   if (uUnder > 0.5 && vMat.x < 0.5) {
     // eye under water: sunlight caustics dance over everything in view

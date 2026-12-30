@@ -23,17 +23,17 @@ const rgb = (r: number, g: number, b: number): THREE.Color => new THREE.Color(r,
 
 // --- the hours, keyed by the sun's height (sine of its elevation) ------------
 const AT = [-0.36, -0.16, -0.04, 0.05, 0.18, 0.42, 0.9];
-const ZENITH = [hex(0x0b1434), hex(0x18264f), hex(0x2f4a85), hex(0x4470b8), hex(0x5590df), hex(0x4f92ea), hex(0x4a8fea)];
-const HORIZON = [hex(0x1b2a4e), hex(0x3d4570), hex(0x9c8398), hex(0xe0b898), hex(0xcfd4dc), hex(0xb8d6f4), hex(0xb4d6f7)];
-const GLOW = [hex(0xff4a20), hex(0xff5428), hex(0xff6428), hex(0xff8636), hex(0xffc67e), hex(0xffe9c8), hex(0xffeed4)];
-const GLOW_K = [0, 0.35, 0.9, 1, 0.5, 0.22, 0.14];
+const ZENITH = [hex(0x0b1434), hex(0x18264f), hex(0x2f4a85), hex(0x4a74b8), hex(0x5a92dc), hex(0x4f92ea), hex(0x4a8fea)];
+const HORIZON = [hex(0x1b2a4e), hex(0x3d4570), hex(0x9c8398), hex(0xe6b088), hex(0xe4d6bc), hex(0xb8d6f4), hex(0xb4d6f7)];
+const GLOW = [hex(0xff4a20), hex(0xff6030), hex(0xff7230), hex(0xff8c3a), hex(0xffbc66), hex(0xffe9c8), hex(0xffeed4)];
+const GLOW_K = [0, 0.3, 0.85, 1, 0.75, 0.24, 0.14];
 const PINK = hex(0xe07a92);
 const PINK_K = [0, 0.4, 0.75, 0.42, 0.08, 0, 0];
 /** warm sunlight, by height */
-const SUN = [rgb(0, 0, 0), rgb(0, 0, 0), rgb(0.12, 0.03, 0.01), rgb(0.95, 0.46, 0.2), rgb(1.22, 0.86, 0.54), rgb(1.3, 1.12, 0.88), rgb(1.3, 1.17, 0.98)];
+const SUN = [rgb(0, 0, 0), rgb(0, 0, 0), rgb(0.12, 0.03, 0.01), rgb(1.15, 0.52, 0.2), rgb(1.28, 0.83, 0.45), rgb(1.14, 0.97, 0.76), rgb(1.08, 0.98, 0.84)];
 /** light of the sky itself on a face turned up */
-const FILL = [rgb(0.052, 0.082, 0.175), rgb(0.085, 0.11, 0.2), rgb(0.19, 0.19, 0.28), rgb(0.29, 0.28, 0.35), rgb(0.33, 0.38, 0.47), rgb(0.36, 0.44, 0.56), rgb(0.36, 0.44, 0.57)];
-const MOON = rgb(0.17, 0.235, 0.4);
+const FILL = [rgb(0.042, 0.066, 0.155), rgb(0.078, 0.1, 0.19), rgb(0.19, 0.19, 0.28), rgb(0.31, 0.28, 0.33), rgb(0.36, 0.37, 0.42), rgb(0.36, 0.44, 0.56), rgb(0.36, 0.44, 0.57)];
+const MOON = rgb(0.13, 0.19, 0.36);
 const CLOUD_LIT = [hex(0x3c4a70), hex(0x59628c), hex(0xc88a92), hex(0xffc39a), hex(0xfff0dc), hex(0xffffff), hex(0xffffff)];
 const CLOUD_SHADE = [hex(0x232d4c), hex(0x3a4168), hex(0x6f6486), hex(0x9e8ea6), hex(0xb4bfd2), hex(0xc2d2e6), hex(0xc4d4e8)];
 const CLOUD_GLOW = [rgb(0, 0, 0), rgb(0.25, 0.05, 0.08), rgb(0.95, 0.22, 0.14), rgb(0.95, 0.4, 0.16), rgb(0.3, 0.2, 0.1), rgb(0.06, 0.05, 0.03), rgb(0.03, 0.03, 0.02)];
@@ -91,7 +91,7 @@ void main() {
     if (band > 0.02) {
       float n = vn(q * 5.0) * 0.55 + vn(q * 11.0) * 0.3 + vn(q * 24.0) * 0.15;
       float lane = smoothstep(0.02, 0.14, abs(b + (vn(q * 7.0 + 9.0) - 0.5) * 0.2));
-      col += mix(vec3(0.05, 0.075, 0.17), vec3(0.17, 0.13, 0.2), n) * band * (0.12 + n * n * 1.7) * (0.35 + 0.65 * lane) * uNight * up * 0.75;
+      col += mix(vec3(0.05, 0.075, 0.17), vec3(0.17, 0.13, 0.2), n) * band * (0.1 + n * n * 2.2) * (0.25 + 0.75 * lane) * uNight * up * 0.95;
     }
     if (uAurora > 0.01 && d.y > 0.02) {
       vec2 p = d.xz / (d.y + 0.25);
@@ -435,7 +435,7 @@ export class Sky {
     const mk = clear * (1 - dayK * 0.75);
     const mm = this.moon.material as THREE.MeshBasicMaterial;
     mm.opacity = mk;
-    mm.color.setRGB(1, 1, 1).multiplyScalar(1 + bright * 0.7);
+    mm.color.setRGB(1, 1, 1).multiplyScalar(1 + bright * 0.12);
     (this.moonHalo.material as THREE.MeshBasicMaterial).color.setRGB(0.3, 0.42, 0.75).multiplyScalar(mk * (0.18 + 0.42 * moonFull));
 
     // stars fade in at dusk, twinkle, and wheel with the sun
