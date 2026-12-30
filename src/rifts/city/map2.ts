@@ -147,7 +147,7 @@ export function waterway(L: Face, U: Face): void {
   row(L, 28, 35, -190, -177, 3, 89); L.parapet(60, -190, 60, -177);
   campfire(L, 42, -185); L.box(40, 0, -187, 40, 0, -183, B.OAK_STAIRS, 1); L.crates(56, -187, 90); L.tree(56, -181, 0); L.lamp(44, -189); L.lamp(52, -189);
   L.rope(36, 6, -183, 60, 6, -185);
-  L.mark('camp:fort', 48.5, 0, -186.5, 0);
+  L.mark('camp:fort', 48.5, 0, -186.5, 0); L.mark('gap19', 48.5, 0, -181.5, 0);
   U.pave(38, -190, 58, -177); row(U, 38, 47, -190, -177, 3, 91); row(U, 49, 58, -190, -177, 1, 92);
 }
 
