@@ -121,6 +121,7 @@ export class Run implements PlayerRules {
     }
     this.player.rules = this;
     this.camps!.open();
+    this.combat.recall(this.save.bag ?? {});
     this.stand();
     this.actors.rehearse(Object.values(this.level.kinds));
     this.level.begin(this.part);
@@ -272,11 +273,12 @@ export class Run implements PlayerRules {
     this.crew.beaten(a);
   }
 
-  /** A blow to the player from somewhere. Returns whether it hurt. (`blow`: which one, as it was announced to `blows`) */
+  /** A blow to the player from somewhere. Returns whether it hurt. (`blow`: which one, as it was announced to `blows`;
+   *  one announced as a `trick` finds you through a dodge too) */
   strike(dmg: number, x: number, z: number, push = 5, why = 'Beaten in a rift', blow = ''): boolean {
     const p = this.player;
     if (this.show.on) return false;
-    if (this.combat.dodge.slip(x, z)) return false;
+    if (!this.blows.trick(blow) && this.combat.dodge.slip(x, z)) return false;
     if (p.dead || p.untouchable || this.retrying || this.flip.since < 0.12 || this.view.moving || (this.seal.state !== 'none' && this.seal.state !== 'done')) return false;
     const hurt = p.damage(dmg, undefined, why);
     if (hurt && blow) this.blows.hit(blow);
@@ -397,10 +399,11 @@ export class Run implements PlayerRules {
     if (this.mode === 'again') { this.rifts.salvage(s); delete this.base.again; }
     if (!r) { void this.rifts.leave(); return; } // (closed after that: the numbers of the fight are gone)
     this.player.untouchable = true;
-    this.sfx('title');
     this.host.panel(true);
     this.ending = showResults(this, r, () => { this.player.untouchable = false; this.host.panel(false); void this.rifts.leave(); });
   }
+  /** the run is over (its page of results is up) */
+  get done(): boolean { return this.ending !== null; }
   /** how the run went, once the boss is caught, and the page that says so */
   private result: Result | null = null;
   private ending: (() => void) | null = null;
@@ -429,13 +432,14 @@ export class Run implements PlayerRules {
   keep(): void {
     if (this.home) return;
     this.camps!.keep();
+    if (!this.done) this.combat.keep(this.save.bag ??= {});
   }
 
   dispose(): void {
     this.over = true;
     this.combat.reset(); this.show.reset(true);
     this.audio.leave();
-    if (this.ending) { this.ending(); this.player.untouchable = false; }
+    if (this.ending) { this.ending(); this.player.untouchable = false; this.host.panel(false); }
     this.bars.dispose();
     this.crew.dispose();
     this.actors.clear();

@@ -162,6 +162,6 @@ export function cityPlace(k: Kit, air: AudioNode): Place {
         if (f.id === 'voices' && Math.random() < 0.6) { happen(f, -side * rand(0.6, 1), k.ctx.currentTime + rand(1.7, 2.6)); crowd = 4; }
       }
     },
-    leave(fade) { for (const b of ['riftWind', 'riftEaves', 'riftWater']) k.bedStop(b, fade); },
+    leave(fade) { for (const b of ['riftWind', 'riftCity', 'riftEaves', 'riftWater']) k.bedStop(b, fade); },
   };
 }

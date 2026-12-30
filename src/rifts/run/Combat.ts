@@ -320,5 +320,9 @@ export class Combat {
     return this.run.actors.list.some((a) => !a.dead && this.reaches(a, p.pos.x, y, p.pos.z, d, reach * this.arm(), 0.3));
   }
 
+  /** The numbers for the page at the end, over a break in the game. */
+  keep(bag: Record<string, number>): void { if (this.tally.best) bag.combo = this.tally.best; if (this.dodge.close) bag.close = this.dodge.close; }
+  recall(bag: Record<string, number>): void { this.tally.best = bag.combo ?? 0; this.dodge.close = bag.close ?? 0; }
+
   reset(): void { this.step = 0; this.wait = 0; this.queued = 0; this.combo = 0; this.slam = false; this.stop = 0; this.lunge.on = false; this.age = 9; this.charge = 0; this.primed = 0; this.dodge.reset(); this.run.host.renderer.hand.raise = 0; this.run.player.driven = false; if (this.run_.on) { this.run_.on = false; this.run.player.untouchable = false; } }
 }

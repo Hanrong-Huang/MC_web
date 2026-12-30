@@ -46,6 +46,8 @@ export class Blows {
   }
   /** It was stopped before it came to anything. */
   off(id: string): void { for (let i = this.now.length - 1; i >= 0; i--) if (this.now[i].id === id) this.now.splice(i, 1); }
+  /** Is this one that only the rift's own rule gets you out of? */
+  trick(id: string): boolean { return !!id && this.now.some((t) => t.trick && t.id === id); }
   /** It landed on the player. */
   hit(id: string): void { for (const t of this.now) if (t.id === id) t.hit = true; this.caught.set(id, (this.caught.get(id) ?? 0) + 1); }
 

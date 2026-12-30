@@ -47,7 +47,7 @@ export function showResults(run: Run, r: Result, home: () => void): () => void {
   const onKey = (e: KeyboardEvent): void => {
     e.stopPropagation();
     // (whoever is still hitting keys doesn't skip it unseen)
-    if (performance.now() - born < 700) { e.preventDefault(); return; }
+    if (e.repeat || performance.now() - born < 700) { e.preventDefault(); return; }
     if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') { e.preventDefault(); go(); }
   };
   document.addEventListener('keydown', onKey, true);
