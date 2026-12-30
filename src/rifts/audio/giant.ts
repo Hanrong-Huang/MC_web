@@ -32,19 +32,19 @@ function road(now: Now): LayeredScore {
   return {
     id: 'giant', bpm: 96, meter: 3, phrase: 4, needs: [...CALM, ...FIGHT],
     layers: [
-      { id: 'box', from: 0, level: 1.5, fader: 1, play: (b) => {
+      { id: 'box', from: 0, level: 0.86, fader: 1, play: (b) => {
         const p = part(b.n);
         if (b.n === 0) for (let i = 0; i < 6; i++) b.put(i * 0.5, 'musicbox', [62, 69, 74, 76, 81, 86][i] + moved(b), 0.4, 1, -0.2 + i * 0.08);
         if (p.sing) sing(b, WALTZ, p.bar, 'musicbox', p.sing === 1 ? 1 : 0.8, { oct: 1, pan: 0.12 });
       } },
-      { id: 'boxFar', from: 0, level: 1.5, fader: 0, play: (b) => {
+      { id: 'boxFar', from: 0, level: 1.4, fader: 0, play: (b) => {
         if (now.small < 0.05) return; // (its fader is down: nobody would hear it)
         const p = part(b.n);
         if (p.sing) sing(b, WALTZ, p.bar, 'musicbox', 1, { pan: 0.2 });
-        else if (b.n % 2 === 0) b.put(0, 'musicbox', 50 + moved(b), 0.7, 2, 0.2);
+        else sing(b, WALTZ, p.bar + 8, 'musicbox', 0.8, { pan: 0.2, only: (k) => k === 0 || b.n % 2 === 0 });
       } },
       // the comb's lower teeth
-      { id: 'teeth', from: 0, until: 0.62, level: 1.4, fader: 1, play: (b) => {
+      { id: 'teeth', from: 0, until: 0.62, level: 0.8, fader: 1, play: (b) => {
         const p = part(b.n), u = moved(b), two = pair(p.chord, 64, 78);
         b.put(0, 'musicbox', rootOver(p.chord, 50) + u, 0.62, 2, -0.2);
         for (const at of [1, 2]) two.forEach((m, i) => { if (!(now.lean && i)) b.put(at + i * 0.03, 'musicbox', m + u, at === 1 ? 0.4 : 0.32, 1, -0.1 + i * 0.2); });
@@ -129,7 +129,7 @@ export const GIANT: Theme = {
     set('boxFar', tiny ? on : 0, 0.35);
     set('teeth', (now.camp ? 0.35 : 0.6 + 0.4 * now.energy) * (tiny ? 0.35 : 1) * Math.max(0, 1 - o * 1.7), tiny ? 0.35 : 1.4);
     set('answer', tiny ? 0 : on, 0.5);
-    set('under', (now.camp ? 0.6 : 1) * (tiny ? 1.3 : 1) * (1 - o * 0.7), 1);
+    set('under', (now.camp ? 0.6 : 1) * (tiny ? 0.8 : 1) * (1 - o * 0.7), 1);
     set('steps', now.camp ? 0.5 : 1, 1.6);
     set('camp', now.camp ? 1 : 0, 1.6);
     set('dread', Math.min(1, o * 1.6), 1.2);

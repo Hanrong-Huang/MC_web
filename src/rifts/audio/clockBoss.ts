@@ -22,7 +22,7 @@ export function clockBoss(now: Now): LayeredScore {
   return {
     id: 'clock-boss', bpm: 138, meter: 4, phrase: 4, needs: CLOCK_FOE,
     layers: [
-      { id: 'armour', from: 0, phases: [0], level: 0.9, play: (b) => {
+      { id: 'armour', from: 0, phases: [0], level: 0.78, play: (b) => {
         for (let i = 0; i < 4; i++) {
           b.put(i, 'bdrum', 36, i % 2 ? 0.56 : 0.8, 1);
           b.put(i, 'tom', i % 2 ? 38 : 36, i % 2 ? 0.5 : 0.76, 1);
@@ -30,14 +30,14 @@ export function clockBoss(now: Now): LayeredScore {
         }
         if (b.n % 4 === 3) beat(b, 'tom', [[3.25, 41, 0.4], [3.5, 43, 0.5], [3.75, 41, 0.6]]);
       } },
-      { id: 'ranks', from: 0, phases: [0], level: 0.9, play: (b) => {
+      { id: 'ranks', from: 0, phases: [0], level: 0.8, play: (b) => {
         const k = at(b), r = rootOver(k, 38) + moved(b), row = chordNotes(k, 50, 62);
         [0, 12, 0, 12].forEach((o, i) => b.put(i, 'celli', r + o, i % 2 ? 0.42 : 0.6, 0.6, -0.25));
         b.put(0, 'basses', r > 40 ? r - 12 : r, 0.55, 1.7, 0.1);
         b.put(2, 'basses', r > 40 ? r - 12 : r, 0.5, 1.7, 0.1);
         for (const s of now.lean ? [1, 3] : [1, 2.5, 3]) for (const m of row.slice(0, 2)) b.put(s, 'brass', m + moved(b), 0.42, 0.3, 0.2);
       } },
-      { id: 'noon', from: 0, phases: [0], level: 1, play: (b) => {
+      { id: 'noon', from: 0, phases: [0], level: 0.85, play: (b) => {
         const k = at(b);
         sing(b, WINDING, k, 'horn', 0.78, { oct: now.lean ? 0 : -1, pan: 0.15 });
         if (!now.lean) sing(b, WINDING, k, 'strings', 0.9, { oct: 0, pan: -0.15 });
@@ -80,7 +80,7 @@ export function clockBoss(now: Now): LayeredScore {
       ticking(now, 1.2),
       doubled(now, 3, 16, 0.7),
       hanging(now, 3, 0.9),
-      { id: 'cry', from: 0, phases: [3], level: 1, play: (b) => {
+      { id: 'cry', from: 0, phases: [3], level: 0.85, play: (b) => {
         const u = moved(b), up = Math.min(3, b.n >> 1);
         if (b.n % 2 === 0) { b.put(0, 'horn', [57, 60, 62, 64][up] + u, 0.8, 7.4, 0.2); b.put(0, 'chime', 74 + u, 0.4, 3, -0.2); }
         const row = [50, 57, 62, 64, 69, 64, 62, 57];
@@ -89,7 +89,7 @@ export function clockBoss(now: Now): LayeredScore {
     ],
     ends: { won: { bars: 3, play: (b) => {
       const u = moved(b);
-      for (const t of [0, 4, 8]) { b.put(t, 'chime', 62 + u, 0.72, 4, -0.1); b.put(t, 'chime', 50 + u, 0.6, 4, 0.1); b.put(t, 'bdrum', 36, 0.6, 1); }
+      for (const t of [0, 4, 8]) { b.put(t, 'chime', 62 + u, 0.58, 4, -0.1); b.put(t, 'chime', 50 + u, 0.46, 4, 0.1); b.put(t, 'bdrum', 36, 0.6, 1); }
       b.put(0, 'gong', 40, 0.3, 6);
       for (const [k, at] of [[0, 0], [14, 4]] as const) {
         const bar: Bar = { ...b, put: (t, ...x) => b.put(t + at, ...x) };

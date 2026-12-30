@@ -7,7 +7,7 @@ import type { Far } from './far';
 import type { FxTable } from './fx';
 import { HOME } from './harmony';
 
-const FAR: Far[] = [
+export const FAR: Far[] = [
   // bamboo against bamboo
   { id: 'bamboo', every: [4, 11], vol: 0.55, lp: [2200, 4600], alone: false, play: (k, e) => {
     const n = 2 + (Math.random() * 4 | 0), f = rand(300, 460);
@@ -40,11 +40,11 @@ const FAR: Far[] = [
     }
   } },
   // cranes, going over
-  { id: 'crane', every: [22, 50], vol: 0.42, lp: [1500, 2800], play: (k, e) => {
+  { id: 'crane', every: [22, 50], vol: 0.32, lp: [1500, 2800], play: (k, e) => {
     for (let i = 0; i < 2 + (Math.random() * 2 | 0); i++) k.vox(e, { at: i * rand(0.5, 0.7), dur: 0.42, vol: 0.3, pitch: [430, 610, 560], attack: 0.05, release: 0.2, rough: [38, 90], formants: [[[1000, 1300], 5, 1], [[2300], 7, 0.5]] });
   } },
   // a temple bell, one stroke, on the song's own notes
-  { id: 'temple', every: [26, 60], vol: 0.42, lp: [1100, 2000], play: (k, e) => {
+  { id: 'temple', every: [26, 60], vol: 0.13, lp: [1100, 2000], play: (k, e) => {
     const f = mtof(HOME + (Math.random() < 0.5 ? 0 : 7));
     for (const [m, v, d] of [[1, 0.26, 4], [1.007, 0.16, 3.4], [2, 0.16, 2.4], [2.74, 0.09, 1.6], [4.1, 0.05, 0.9]]) k.tn(e, { dur: d, f: f * m, vol: v, attack: 0.012 });
     k.knock(e, 0, 190, 0.2, 0.1);

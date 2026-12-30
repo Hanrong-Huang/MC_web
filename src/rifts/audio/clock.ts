@@ -48,7 +48,7 @@ function road(now: Now): LayeredScore {
         BED[chord].forEach((m, i) => { if (i < 2 || !now.lean) b.put(0, 'pad', m + moved(b), 0.26 - i * 0.03, 3.7, [-0.35, 0.35, 0][i]); });
         b.put(0, 'bass', rootOver(chord, 36) + moved(b), 0.19, 3.7, 0);
       } },
-      { id: 'hand', from: 0, level: 1.5, fader: 1, play: (b) => {
+      { id: 'hand', from: 0, level: 1, fader: 1, play: (b) => {
         const p = part(b.n);
         if (p.sing === 1) { sing(b, WINDING, p.bar, 'cello', 0.92, { oct: -1, pan: -0.1 }); }
         if (p.sing === 2) { sing(b, WINDING, p.bar, 'cello', 0.8, { pan: -0.1 }); if (!now.lean) sing(b, WINDING, p.bar, 'cello', 0.36, { oct: -1, pan: 0.2 }); }
@@ -58,7 +58,7 @@ function road(now: Now): LayeredScore {
         if (p.sing) sing(b, STRIKES, p.bar, bells(b), 0.32, { oct: 1, pan: 0.4 });
         else if (p.bar % 4 === 0) b.put(0, bells(b), 74 + moved(b), 0.3, 3, 0.4);
       } },
-      { id: 'gears', from: 0, until: 0.5, level: 1.4, fader: 0.7, play: (b) => {
+      { id: 'gears', from: 0, until: 0.5, level: 1.2, fader: 0.7, play: (b) => {
         const p = part(b.n), row = chordNotes(p.chord, 57, 81).filter((m) => m % 12 !== 5);
         GEARS[b.n & 1].forEach((k, i) => {
           if (i % 2 && (now.lean || b.r() < 0.2)) return;
@@ -86,7 +86,7 @@ function road(now: Now): LayeredScore {
         for (const [s, m, v] of SKINS[b.n & 1]) b.put(s / 4, 'tom', m, v, 0.4, (m - 39) * 0.09);
         if (!now.lean) for (const s of [2, 6, 10, 14]) b.put(s / 4, 'frame', 45, s % 8 === 6 ? 0.32 : 0.2, 0.3, 0.4);
       } },
-      { id: 'low', from: 0.42, full: 0.65, level: 0.72, play: (b) => {
+      { id: 'low', from: 0.42, full: 0.65, level: 0.6, play: (b) => {
         const { chord } = part(b.n), r = rootOver(chord, 38) + moved(b);
         [0, 0, 7, 0, 12, 0, 7, 12].forEach((o, i) => { if (!now.lean || i % 2 === 0) b.put(i * 0.5, 'celli', r + o, i % 4 === 0 ? 0.54 : 0.36, 0.42, -0.25); });
         b.put(0, 'basses', r > 43 ? r - 12 : r, 0.42, 3.6, 0.15);

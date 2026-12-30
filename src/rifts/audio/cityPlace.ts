@@ -13,7 +13,7 @@ const rand = (a: number, b: number): number => a + Math.random() * (b - a);
 interface Far { id: string; every: [number, number]; vol: number; /** how far away it sounds: the highs that are left */ lp: [number, number]; play(k: Kit, e: Ev): void }
 
 /** One small scene each. */
-const FAR: Far[] = [
+export const FAR: Far[] = [
   // paper on paper, the wooden ends knocking
   { id: 'lanterns', every: [2.6, 7], vol: 0.5, lp: [2200, 5000], play: (k, e) => {
     const n = 1 + (Math.random() * 3 | 0), f = rand(330, 520);

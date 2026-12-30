@@ -9,7 +9,7 @@
 //   clock.ts clockBoss.ts clockPlace.ts      The Stopped Clocktower
 //   giant.ts giantBoss.ts giantPlace.ts      The Giant's Room
 //   fx.ts fxBoss.ts                          the effects
-//   nether.ts netherPlace.ts                 the Nether's five places and its tide
+//   nether.ts netherTheme.ts netherPlace.ts  the Nether's five places and its tide
 //
 // Call update() every frame with the moment (Mood) and the ear; the rest follows.
 // For a boss, Mood.boss says where the fight is; bell() is the one thing that has
@@ -83,14 +83,17 @@ export interface Mood {
   inside?: number;
 }
 
-/** The other three come when a gate to them is near. */
-const LATE: Partial<Record<RiftId, () => Promise<Theme>>> = {
+/** Whose sound this can be. */
+export type Where = RiftId | 'nether';
+/** The others come when a gate to them is near. */
+const LATE: Partial<Record<Where, () => Promise<Theme>>> = {
   ink: () => import('./ink').then((m) => m.INK),
   clock: () => import('./clock').then((m) => m.CLOCK),
   giant: () => import('./giant').then((m) => m.GIANT),
+  nether: () => import('./netherTheme').then((m) => m.NETHER),
 };
-const themes = new Map<RiftId, Theme>([['city', CITY], ['patch', CITY]]);
-async function fetchTheme(id: RiftId): Promise<Theme> {
+const themes = new Map<Where, Theme>([['city', CITY], ['patch', CITY]]);
+async function fetchTheme(id: Where): Promise<Theme> {
   let t = themes.get(id);
   if (!t) { t = await LATE[id]!(); themes.set(id, t); }
   return t;
@@ -131,7 +134,7 @@ export class RiftAudio implements Guest {
   private askT = 0;
   private kit: Kit | null = null;
   private player: LayerPlayer | null = null;
-  private place: Place | null = null;
+  private scenery: Place | null = null;
   /** Everything musical of ours goes through these: its level, the holes cut into
    *  it (a bell's empty beat, the tenth of a second before a blow), its dullness. */
   private song: GainNode | null = null;
@@ -143,7 +146,7 @@ export class RiftAudio implements Guest {
   /** the effects' way out: rounds off the peaks of the big ones */
   private stage: WaveShaperNode | null = null;
   private ear = { x: 0, y: 0, z: 0, yaw: 0 };
-  private now: Now = { up: 1, camp: false, energy: 0.4, omen: 0, danger: 0, lean: false, colour: 0, time: 1, small: 0, inside: 0, act: 0, health: 1, side: 1 };
+  protected readonly now: Now = { up: 1, camp: false, energy: 0.4, omen: 0, danger: 0, lean: false, colour: 0, time: 1, small: 0, inside: 0, act: 0, health: 1, side: 1, spot: 'glass', lead: 'glass', tide: 0 };
   private here = false;
   private airOff = 0;
   private calmT = 9;         // seconds since the last of them
@@ -167,7 +170,7 @@ export class RiftAudio implements Guest {
   private levelAt = 1;
   private roomSmall = false;
 
-  constructor(private engine: AudioEngine, readonly id: RiftId) {
+  constructor(private engine: AudioEngine, readonly id: Where) {
     this.theme = themes.get(id) ?? null;
   }
 
@@ -178,7 +181,7 @@ export class RiftAudio implements Guest {
   }
 
   /** A gate is near: send for its music, so that it is ready when you are. */
-  static preload(engine: AudioEngine, id: RiftId): void {
+  static preload(engine: AudioEngine, id: Where): void {
     void fetchTheme(id).then((t) => engine.kit()?.need(t.calm)).catch(() => { /* asked for again on entering */ });
   }
 
@@ -198,8 +201,8 @@ export class RiftAudio implements Guest {
     if (k) {
       const t = k.ctx.currentTime;
       this.player?.stop(2.2);
-      this.place?.leave(1.8);
-      this.place = null;
+      this.scenery?.leave(1.8);
+      this.scenery = null;
       if (this.hasVoice) { k.bedStop('riftFoe', 1); this.hasVoice = false; }
       if (this.air) { this.air.gain.cancelScheduledValues(t); this.air.gain.setValueAtTime(this.air.gain.value, t); this.air.gain.linearRampToValueAtTime(0, t + 1.2); }
       this.airOff = t + 1.3;
@@ -227,7 +230,7 @@ export class RiftAudio implements Guest {
     this.stage.curve = rounding();
     this.stage.connect(k.sfx);
     k.room(th.space, 1);
-    this.place = th.place(k, this.air);
+    this.scenery = th.place(k, this.air);
     this.player = new LayerPlayer({ ctx, bus: this.song, note: k.note, free: k.free, leave: k.forget });
     k.need(th.calm);
     k.need(th.fight);
@@ -291,7 +294,7 @@ export class RiftAudio implements Guest {
     this.voice(dt, b, k);
     this.body(dt, m, k);
     const t = k.ctx.currentTime, still = t < this.stillTo ? 1 : this.scene === 'spent' ? 0.9 : this.scene === 'fight' ? 0.8 : n.omen;
-    this.place?.tick(dt, n, still, m.water ?? 0);
+    this.scenery?.tick(dt, n, still, m.water ?? 0);
     if (this.theme!.timed && this.scene !== 'fight' && this.scene !== 'spent') {
       const go = n.camp || Math.abs(n.time) > 0.12 ? (n.time < -0.12 && !n.camp ? -1 : 1) : 0;
       if (go !== p.direction && t > this.turnAt && p.playing) { this.turnAt = t + 0.3; p.go(go); }
@@ -461,6 +464,9 @@ export class RiftAudio implements Guest {
     const g = (1 - 0.38 * n.small) * (1 - 0.3 * n.inside);
     if (Math.abs(g - this.levelAt) > 0.03) { this.levelAt = g; this.song!.gain.setTargetAtTime(th.gain * g, t, 0.2); }
   }
+
+  /** Another echo, for a place with more than one. */
+  protected room(space: Theme['space'], secs: number): void { this.kit?.room(space, secs); }
 
   // --- effects ----------------------------------------------------------------------------------
 

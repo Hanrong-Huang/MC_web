@@ -53,6 +53,7 @@ function road(now: Now): LayeredScore {
         const p = part(b.n);
         if (b.n === 0) brush(b, 0, 57, 9, 0.5, 0.16);
         if (!p.sing) return;
+        if (now.lean && b.heat > 0.6 && p.sing === 1) return; // (the flute has it by then)
         sing(b, BRUSH, p.bar, 'guzheng', p.sing === 1 ? 0.86 : 0.7, { oct: p.sing === 2 ? 1 : 0, pan: -0.08, legato: 1.2 });
         // a touch from below on the long notes, and a run of the hand into each half
         if (p.bar % 8 === 7) brush(b, 3.1, 55, 9, 0.42);
@@ -105,23 +106,23 @@ function road(now: Now): LayeredScore {
       } },
 
       // --- paper men ---------------------------------------------------------------
-      { id: 'beats', from: 0.2, full: 0.55, level: 0.66, play: (b) => {
+      { id: 'beats', from: 0.2, full: 0.55, level: 0.76, play: (b) => {
         for (const [s, m, v] of BEATS[b.n % 4]) b.put(s / 4, 'tom', m, v, 0.4, (m - 39) * 0.09);
         for (const s of now.lean ? [2, 10] : [2, 5, 10, 13]) b.put(s / 4, 'tick', s % 4 === 2 ? 79 : 84, 0.34, 0.2, s % 4 === 2 ? 0.4 : -0.4);
       } },
-      { id: 'low', from: 0.42, full: 0.65, level: 0.68, play: (b) => {
+      { id: 'low', from: 0.42, full: 0.65, level: now.lean ? 0.9 : 0.7, play: (b) => {
         const { chord } = part(b.n), r = lowFive(chord, 38) + moved(b);
         for (const [at, o, v] of [[0, 0, 0.56], [0.75, 0, 0.36], [1.5, 12, 0.42], [2, 0, 0.5], [2.75, 0, 0.36], [3.5, 12, 0.42]]) b.put(at, 'celli', r + o, v, 0.5, -0.25);
         b.put(0, 'basses', r > 43 ? r - 12 : r, 0.42, 3.6, 0.15);
       } },
-      { id: 'runs', from: 0.52, full: 0.78, level: 0.9, play: (b) => {
+      { id: 'runs', from: 0.5, full: 0.75, level: now.lean ? 1.2 : 0.9, play: (b) => {
         const p = part(b.n), row = fiveNotes(p.chord, 57, 81);
         for (let s = 0; s < 16; s++) {
-          if (s % 8 === 7 || (now.lean && s % 2)) continue;
+          if (s % 8 === 7 || (now.lean && s % 3)) continue;
           b.put(s / 4, 'guzheng', row[[0, 2, 1, 2, 3, 2, 1, 2][s % 8] % row.length] + moved(b), s % 4 === 0 ? 0.6 : 0.34, 0.2, s % 2 ? 0.35 : -0.35);
         }
       } },
-      { id: 'wall', from: 0.7, full: 0.9, level: 0.72, play: (b) => {
+      { id: 'wall', from: 0.7, full: 0.9, level: now.lean ? 0.95 : 0.75, play: (b) => {
         const p = part(b.n), row = fiveNotes(p.chord, 62, 78), u = moved(b);
         row.slice(0, now.lean ? 1 : 2).forEach((m, i) => b.put(0, 'trem', m + u, 0.3, 3.8, i ? 0.3 : -0.3));
         sing(b, BRUSH, (p.chord + 8) % 16, 'dizi', 0.6, { oct: 1, pan: 0.15 });
@@ -129,7 +130,7 @@ function road(now: Now): LayeredScore {
       } },
       { id: 'edge', from: 0.88, level: 0.62, play: (b) => {
         for (let s = 0; s < 16; s++) if (now.lean ? s % 4 === 2 : s % 4) b.put(s / 4, 'tom', s % 2 ? 43 : 41, 0.26 + 0.1 * (s / 16), 0.3, s % 2 ? 0.4 : -0.4);
-        if (b.n % 4 === 3) brush(b, 3, 57, 11, 0.5, 0.08);
+        if (b.n % 4 === 3 && !now.lean) brush(b, 3, 57, 11, 0.5, 0.08);
       } },
     ],
     cues: { start: (b) => {

@@ -6,9 +6,9 @@ import { placeOf, rand, swing } from './far';
 import type { Far } from './far';
 import type { FxTable } from './fx';
 
-const FAR: Far[] = [
+export const FAR: Far[] = [
   // somebody upstairs, crossing the room
-  { id: 'steps', every: [12, 28], vol: 0.75, lp: [300, 620], play: (k, e) => {
+  { id: 'steps', every: [12, 28], vol: 0.36, lp: [300, 620], play: (k, e) => {
     const n = 4 + (Math.random() * 4 | 0), beat = rand(0.6, 0.78);
     for (let i = 0; i < n; i++) {
       const at = i * beat, v = 0.9 * Math.sin((Math.PI * (i + 0.7)) / (n + 0.4));
@@ -19,7 +19,7 @@ const FAR: Far[] = [
   } },
   // wood that has had a warm day
   { id: 'wood', every: [9, 22], vol: 0.5, lp: [1000, 2200], play: (k, e) => { k.creak(e, 0, rand(0.4, 1), 44, 72, 0.1, 0.8); if (Math.random() < 0.5) k.knock(e, rand(0.6, 1.2), rand(260, 360), 0.3, 0.08); } },
-  { id: 'thunder', every: [24, 55], vol: 0.8, lp: [260, 520], play: (k, e) => {
+  { id: 'thunder', every: [24, 55], vol: 0.27, lp: [260, 520], play: (k, e) => {
     const d = rand(3, 5);
     k.nz(e, { dur: d, vol: 1, color: 'brown', type: 'lowpass', f: 420, f1: 120, attack: d * 0.16, curve: k.grains(16, 0.1, 0.9, 0.5) });
     k.nz(e, { at: 0.2, dur: d * 0.7, vol: 0.5, color: 'pink', type: 'bandpass', f: 340, f1: 200, q: 0.7, attack: 0.4 });

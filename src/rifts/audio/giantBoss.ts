@@ -34,7 +34,7 @@ export function giantBoss(now: Now): LayeredScore {
         beat(b, 'tom', b.n % 4 === 3 ? [[0, 36, 0.76], [1, 41, 0.4], [1.5, 38, 0.44], [2, 41, 0.5], [2.5, 36, 0.6]] : [[0, 36, 0.8], [1, 41, 0.36], [2, 38, 0.44]]);
       } },
       { id: 'waltz', from: 0, phases: [0, 1, 2], level: 0.92, play: (b) => oompah(b, 0.52 + 0.05 * b.phase) },
-      { id: 'whole', from: 0, phases: [0], level: 1.7, play: (b) => {
+      { id: 'whole', from: 0, phases: [0], level: 0.95, play: (b) => {
         sing(b, WALTZ, at16(b.n), 'musicbox', 1.1, { oct: 1, pan: 0.1 });
         b.put(0, 'musicbox', rootOver(b.n, 62) + moved(b), 0.6, 1, -0.2);
         if (b.n % 4 === 3) for (let i = 0; i < 4; i++) b.put(1 + i * 0.5, 'musicbox', [74, 79, 81, 86][i] + moved(b), 0.4, 0.5, 0.3);
@@ -49,35 +49,35 @@ export function giantBoss(now: Now): LayeredScore {
         }
       } },
       // the box loses its teeth
-      { id: 'gaps', from: 0, phases: [1], level: 1.7, play: (b) => sing(b, WALTZ, at16(b.n), 'musicbox', 1.1, { oct: 1, pan: 0.1, only: () => b.r() < 0.55 }) },
+      { id: 'gaps', from: 0, phases: [1], level: 1, play: (b) => sing(b, WALTZ, at16(b.n), 'musicbox', 1.1, { oct: 1, pan: 0.1, only: () => b.r() < 0.55 }) },
       { id: 'mend', from: 0, phases: [1], level: 0.95, play: (b) => {
         sing(b, WALTZ, at16(b.n), 'fiddle', 0.78, { oct: now.lean ? 0 : 1, pan: -0.2 });
         if (!now.lean) sing(b, WALTZ, at16(b.n), 'strings', 0.7, { pan: 0.2 });
       } },
-      { id: 'few', from: 0, phases: [2], level: 1.7, play: (b) => sing(b, WALTZ, at16(b.n), 'musicbox', 1.1, { oct: 1, pan: 0.1, only: () => b.r() < 0.14 }) },
+      { id: 'few', from: 0, phases: [2], level: 1.05, play: (b) => sing(b, WALTZ, at16(b.n), 'musicbox', 1.1, { oct: 1, pan: 0.1, only: () => b.r() < 0.14 }) },
       { id: 'teeth', from: 0, phases: [2], level: 0.95, play: (b) => {
         sing(b, WALTZ, at16(b.n), 'fiddle', 0.9, { oct: now.lean ? 0 : 1, pan: -0.25 });
         sing(b, WALTZ, at16(b.n), 'horn', 0.66, { oct: -1, pan: 0.2 });
         chordNotes(b.n, 64, 76).slice(0, now.lean ? 1 : 2).forEach((m, i) => b.put(0, 'trem', m + moved(b), 0.3, 2.8, i ? 0.3 : -0.3));
       } },
 
-      doubled(now, 3, 12, 0.7),
+      doubled(now, 3, 12, 0.62),
       hanging(now, 3, 0.9),
-      { id: 'cry', from: 0, phases: [3], level: 1, play: (b) => {
+      { id: 'cry', from: 0, phases: [3], level: 0.85, play: (b) => {
         const u = moved(b), up = Math.min(3, b.n >> 1);
         if (b.n % 2 === 0) b.put(0, 'horn', [57, 60, 62, 64][up] + u, 0.8, 5.5, 0.2);
         // (one tooth of the box, stuck)
-        for (const at of [0, 1, 2]) b.put(at, 'musicbox', 86 + u, 0.9, 1, 0.3);
+        for (const at of now.lean ? [0] : [0, 1, 2]) b.put(at, 'musicbox', 86 + u, 0.55, 1, 0.3);
         const row = [50, 57, 62, 64, 69, 74];
-        for (let i = 0; i < 6; i++) b.put(i * 0.5, 'spic', row[(i + up) % 6] + u, 0.44 + 0.05 * i, 0.35, i % 2 ? 0.3 : -0.3);
+        for (let i = 0; i < 6; i++) if (!now.lean || i % 2 === 0) b.put(i * 0.5, 'spic', row[(i + up) % 6] + u, 0.44 + 0.05 * i, 0.35, i % 2 ? 0.3 : -0.3);
       } },
     ],
     ends: { won: { bars: 4.4, play: (b) => {
       const u = moved(b), s = 1 / b.sec;
       let t = 0;
       RUNDOWN.forEach(([m, d], i) => {
-        b.put(t * s, 'musicbox', m + 12 + u, 2 - i * 0.03, 2, 0.1);
-        if (i % 3 === 0 && i < 10) b.put(t * s, 'musicbox', m + u, 0.9, 2, -0.2);
+        b.put(t * s, 'musicbox', m + 12 + u, 1.25 - i * 0.03, 2, 0.1);
+        if (i % 3 === 0 && i < 10) b.put(t * s, 'musicbox', m + u, 0.55, 2, -0.2);
         t += d;
       });
       t -= RUNDOWN[RUNDOWN.length - 1][1];

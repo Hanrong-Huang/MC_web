@@ -18,7 +18,9 @@ export type RiftSfx =
   // the clocktower: time takes hold (forwards, backwards), the hour, a wheel that has caught something
   | 'turnOn' | 'turnBack' | 'hour' | 'cog'
   // the giant's room: small, big again, a wheel knocked out of the cat
-  | 'shrink' | 'grow' | 'cogOut';
+  | 'shrink' | 'grow' | 'cogOut'
+  // the Nether: the call before the tide, a glass pillar's own note, the wind humming one, glass going
+  | 'tideCall' | 'pillar' | 'hum' | 'crack';
 /** What announces a big attack, and what it is made of. WARN_SECS (fxBoss.ts) says how long before the blow. */
 export type BossSfx = 'warnTiles' | 'warnSweep' | 'warnRoll' | 'warnBreath' | 'warnTear' | 'warnWind' | 'warnPurr'
   | 'bell' | 'count' | 'roar' | 'impact' | 'fall' | 'seal' | 'heart';

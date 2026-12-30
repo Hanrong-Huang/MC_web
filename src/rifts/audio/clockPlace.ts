@@ -8,7 +8,7 @@ import type { Far } from './far';
 import type { FxTable } from './fx';
 import { HOME } from './harmony';
 
-const FAR: Far[] = [
+export const FAR: Far[] = [
   // a chain, swinging in the middle of the shaft
   { id: 'chain', every: [6, 16], vol: 0.5, lp: [1900, 4200], play: (k, e) => {
     const n = 5 + (Math.random() * 6 | 0);
@@ -16,20 +16,20 @@ const FAR: Far[] = [
     for (let i = 0; i < n; i++) { const f = rand(1100, 1900); k.tn(e, { at, dur: 0.09, f, f1: f * 0.98, vol: 0.05, attack: 0.001 }); k.tn(e, { at, dur: 0.05, f: f * 2.3, vol: 0.02, attack: 0.001 }); at += rand(0.05, 0.16); }
   } },
   // lava against the wall, far down
-  { id: 'lava', every: [7, 17], vol: 0.6, lp: [380, 760], play: (k, e) => {
+  { id: 'lava', every: [7, 17], vol: 0.26, lp: [380, 760], play: (k, e) => {
     const d = rand(1.2, 2.2);
     k.nz(e, { dur: d, vol: 0.6, color: 'pink', type: 'bandpass', f: 260, f1: 420, q: 0.8, attack: d * 0.35 });
     k.tn(e, { at: d * 0.3, dur: 0.5, f: 92, f1: 58, vol: 0.4, attack: 0.05 });
     for (let i = 0; i < 3; i++) { const f = rand(130, 260); k.tn(e, { at: d * 0.4 + i * rand(0.1, 0.24), dur: 0.12, f, f1: f * 1.6, vol: 0.2, attack: 0.01 }); }
   } },
   // a wheel that gets one tooth further
-  { id: 'tooth', every: [9, 22], vol: 0.55, lp: [1500, 3200], play: (k, e) => {
+  { id: 'tooth', every: [9, 22], vol: 0.4, lp: [1500, 3200], play: (k, e) => {
     k.creak(e, 0, 0.7, 40, 78, 0.09, 0.8);
     k.knock(e, 0.72, rand(260, 340), 0.5, 0.14);
     k.tn(e, { at: 0.72, dur: 0.6, f: rand(520, 640), vol: 0.05, attack: 0.002 });
   } },
   // a clock higher up that tries to strike, and has only half of it
-  { id: 'half', every: [20, 46], vol: 0.45, lp: [1300, 2600], play: (k, e) => {
+  { id: 'half', every: [20, 46], vol: 0.27, lp: [1300, 2600], play: (k, e) => {
     const f = mtof(HOME + 24 + [0, 7, 12][Math.random() * 3 | 0]);
     k.creak(e, 0, 0.4, 90, 130, 0.05, 1.2);
     for (const [m, v, d] of [[1, 0.2, 2.2], [2.76, 0.09, 1.1], [5.4, 0.03, 0.5]]) k.tn(e, { at: 0.45, dur: d, f: f * m, vol: v, attack: 0.002 });

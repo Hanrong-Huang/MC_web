@@ -7,6 +7,9 @@ import type { LayeredScore } from '../../engine/audio/Layers';
 import type { Inst } from '../../engine/audio/score';
 import type { FxTable } from './fx';
 
+/** The Nether's five places. */
+export type Spot = 'glass' | 'hearth' | 'moss' | 'bone' | 'upflow';
+
 /** What the music knows of the moment; scores read it as they write each bar. */
 export interface Now {
   /** 1 on the ground, -1 on the ceiling */
@@ -28,6 +31,10 @@ export interface Now {
   small: number;
   /** ... and 1 = you are inside the cat */
   inside: number;
+  /** the Nether: where you are, whose tune is playing (it follows at the end of a line), and how high the lava stands */
+  spot: Spot;
+  lead: Spot;
+  tide: number;
   /** the boss: 0 none, 1 2 3 its stages, 4 the last stretch, 5 beaten and not yet taken */
   act: number;
   /** its health, 1 .. 0 */
