@@ -20,6 +20,8 @@ export interface Warning {
   trick?: boolean;
   /** seconds it goes on after it first lands (0.9 where nothing is said) */
   lasts?: number;
+  /** one of several in a row: getting out of it alone proves nothing (say `got` when all have been) */
+  part?: boolean;
   /** what helps, in a few words: said to whoever keeps being caught */
   hint?: Msg;
 }
@@ -60,10 +62,12 @@ export class Blows {
 
   /** It was the end of the player. From the second time on its warning is longer, until they get out of it. */
   ended(id: string): void { this.ends.set(id, (this.ends.get(id) ?? 0) + 1); }
+  /** Got out of, all of it. */
+  got(id: string): void { if (this.now.some((t) => t.id === id && t.shown)) return; this.caught.delete(id); this.ends.delete(id); }
   stuck(id: string): boolean { return (this.ends.get(id) ?? 0) >= TWICE; }
   /** Said once for each blow somebody died of twice, right after its `warn`: now is the time for the place to show what helps. */
   show(id: string): boolean {
-    if (!this.stuck(id) || this.taught.has(id)) return false;
+    if (!this.stuck(id) || this.taught.has(id) || this.run.player.dead || this.run.player.hp <= 0) return false;
     this.taught.add(id); for (const t of this.now) if (t.id === id) t.shown = true;
     return true;
   }
@@ -78,7 +82,7 @@ export class Blows {
       t.t += dt;
       if ('pos' in t.from && t.from.dead) { this.now.splice(i, 1); continue; } // (nothing comes of it any more)
       if (t.t < t.secs + Math.max(0.9, t.lasts ?? 0)) continue;
-      if (!t.hit && !t.shown) { if (t.slow) this.learnt++; this.caught.delete(t.id); this.ends.delete(t.id); }
+      if (!t.hit && !t.shown && !t.part) { if (t.slow) this.learnt++; this.caught.delete(t.id); this.ends.delete(t.id); }
       this.now.splice(i, 1);
     }
   }

@@ -208,7 +208,7 @@ export class Ray {
     if (pick === 'sweep') this.sweepUp(); else if (pick === 'tail') this.tailUp(); else this.shower();
   }
   /** Say that it comes, count it, and tell whoever keeps being caught what helps. */
-  private warn(id: string, secs: number, trick = false, lasts = 0): void { if (id !== 'hammer' || !this.hits) this.log.blows[id] = (this.log.blows[id] ?? 0) + 1; this.run.blows.warn(id, { from: this.pos, secs, trick, lasts, hint: HINT[id] }); if (this.run.blows.show(id)) { this.help = id; this.told = false; } }
+  private warn(id: string, secs: number, trick = false, lasts = 0): void { if (id !== 'hammer' || !this.hits) this.log.blows[id] = (this.log.blows[id] ?? 0) + 1; this.run.blows.warn(id, { from: this.pos, secs, trick, lasts, hint: HINT[id], part: id === 'hammer' }); if (this.run.blows.show(id)) { this.help = id; this.told = false; } }
   // --- the answer, once, for whoever died of the same blow twice: the city turns over by itself -----------
   private help = ''; private told = false;
   private lesson(): void {
@@ -483,7 +483,7 @@ export class Ray {
           this.pack.wave(h.x, ground(u), h.z, u, h.r, 0);
           const feet = p.up > 0 ? p.pos.y : p.pos.y + 1.8;
           if (p.up === u && (feet - ground(u)) * u < 4 && Math.hypot(p.pos.x - h.x, p.pos.z - h.z) < h.r + 6 && this.land('hammer', 4, h.x, h.z, 6)) { this.clean = false; p.vel.y = 7 * u; }
-          if (this.hits >= (this.phase === 3 ? 5 : 4)) { this.drop(); if (this.clean) { this.log.tricks++; this.at('roar', 5, 0.7); this.face = p.up; this.rear(LONG); } else { this.face = p.up; this.rear(OPEN); } break; }
+          if (this.hits >= (this.phase === 3 ? 5 : 4)) { this.drop(); if (this.clean) { run.blows.got('hammer'); this.log.tricks++; this.at('roar', 5, 0.7); this.face = p.up; this.rear(LONG); } else { this.face = p.up; this.rear(OPEN); } break; }
           this.street = -u as 1 | -1; const w = this.phase === 3 ? HAMMER.quick : HAMMER.beat; this.stroke += w; this.mark(w);
         }
         break;

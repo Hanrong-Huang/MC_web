@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 
-export const SIGN = { DISC: 0, LANE: 1, RING: 2, SHADOW: 3, FAN: 4 } as const;
+export const SIGN = { DISC: 0, LANE: 1, RING: 2, SHADOW: 3, FAN: 4, TRACK: 5 } as const;
 export interface Sign { on: boolean; kind: number; x: number; z: number; rx: number; rz: number; yaw: number; /** how far along, 0..1 */ k: number; /** how bright; + 2: only the rule of the place helps, and it is violet */ a: number }
 const MAX = 28;
 
@@ -35,6 +35,8 @@ void main() {
   float kind = vK.x, k = vK.y, r = length(vP), v = 0.0, odd = step(1.5, vK.z), al = vK.z - 2.0 * odd;
   if (kind > 2.5 && kind < 3.5) { if (r > 1.0) discard; gl_FragColor = vec4(0.0, 0.0, 0.0, smoothstep(1.0, 0.2, r) * vK.z); return; }
   float beat = 0.8 + 0.2 * sin(uT * (9.0 + 15.0 * k));
+  bool thing = kind > 4.5; // (a lane, but of something that runs back)
+  if (thing) kind = 1.0;
   if (kind > 3.5) {
     // a blade's reach: a wedge before him, and an edge that runs across it
     if (r > 1.0) discard;
@@ -58,7 +60,7 @@ void main() {
     float d = (1.0 - r) * vR.x;
     v = smoothstep(0.0, 0.1, d) * smoothstep(1.3, 0.1, d);
   }
-  vec3 c = kind > 0.5 && kind < 1.5 ? vec3(1.0, 0.1, 0.03) : mix(vec3(0.1, 0.62, 0.95), vec3(0.35, 0.95, 1.15), k);
+  vec3 c = !thing && kind > 0.5 && kind < 1.5 ? vec3(1.0, 0.1, 0.03) : mix(vec3(0.1, 0.62, 0.95), vec3(0.35, 0.95, 1.15), k);
   c = mix(c, vec3(0.42, 0.2, 1.0), odd);
   gl_FragColor = vec4(c * v * al, v * al * 0.4);
   #include <colorspace_fragment>

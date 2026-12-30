@@ -275,10 +275,11 @@ export class Keeper implements Him {
       case 'throw': { // wheels off his back, one after another
         const W = 0.75, k = clamp01(this.t / W);
         this.look(px, pz, 8, dt); this.actor.heat = Math.max(this.actor.heat, k * 0.4);
+        { if (!this.lane && this.t < W) this.lane = this.signs.get(SIGN.TRACK, this.x, this.z, 0.95, 7.5); const s = this.lane, l = this.pd() || 1; if (s) { s.x = this.x + (px - this.x) / l * 8; s.z = this.z + (pz - this.z) / l * 8; s.yaw = Math.atan2(px - this.x, pz - this.z); s.k = k; } }
         if (k >= 1 && this.t >= W + (this.phase === 3 ? 0.22 : 0.42) * (this.phase === 3 ? 3 - this.left : 2 - this.left)) {
           const l = this.pd() || 1, a = Math.atan2(px - this.x, pz - this.z) + (this.phase === 3 ? (this.left - 2) * 0.26 : 0); void l;
           arena.cog(this.x + Math.sin(a) * 1.4, this.z + Math.cos(a) * 1.4, Math.sin(a), Math.cos(a)); this.at('swish', -4); this.at('cog', 3, 0.6);
-          if (--this.left <= 0) this.enter('swung');
+          if (--this.left <= 0) { if (this.lane) this.lane.on = false; this.lane = null; this.enter('swung'); }
         }
         break;
       }
