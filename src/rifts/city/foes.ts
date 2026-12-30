@@ -357,7 +357,7 @@ export const house: Kind = {
     }
   },
   guard(a, dmg, h) {
-    if (h.from === 'slam') a.n.crack++;
+    if (h.from === 'slam' || h.from === 'world') a.n.crack++;
     return a.state === 'kneel' ? dmg * 1.5 : a.state === 'dizzy' ? dmg * 1.25 : dmg;
   },
   beaten(a, run) {

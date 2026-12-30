@@ -2655,7 +2655,7 @@ export class EntityManager {
   }
 
   private updateMob(e: Entity, dt: number): void {
-    if (e.stopT > 0) { e.stopT -= dt; dt = 1e-4; }
+    if (e.stopT > 0) { e.stopT -= dt; dt = 1e-4; e.attackCooldown = Math.max(e.attackCooldown, 0.02); e.shootCooldown = Math.max(e.shootCooldown, 0.02); } // (and it can't strike back meanwhile)
     const owner = this.player!;
     const tamedFollow = (e.kind === 'wolf' || e.kind === 'cat') ? e.tamed : this.isPet(e);
     const p: PlayerLike = tamedFollow ? owner : this.focus(e);

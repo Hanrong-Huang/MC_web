@@ -75,6 +75,7 @@ import { Rifts } from './rifts/Rifts';
 import { RIFT } from './rifts/ids';
 import { Abilities } from './abilities/Abilities';
 import { Gates, type GateMark } from './rifts/gate/Gates';
+import type { GateId } from './rifts/places';
 import { Travel } from './rifts/gate/Travel';
 import { WorldMap } from './ui/WorldMap';
 import { CatchCard } from './ui/CatchCard';
@@ -1147,7 +1148,7 @@ export class Game {
       me: () => ({ x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, dim: this.world.dimension === 'nether' ? 'nether' : 'overworld' }),
       gates: (dim) => this.gates.marks(dim),
       rift: (id) => this.rifts?.progress(id),
-      spots: () => ({ spawn: this.worldSpawn(), bed: this.spawnPoint, death: p.lastDeath }),
+      spots: () => ({ spawn: this.worldSpawn(), bed: this.spawnPoint, death: p.lastDeath, ...(this.gates.stands ? { old: this.gates.places.old } : {}) }),
       budget: () => (this.net ? 4 : 9), // (alone, the game stands still behind it)
       wait: () => this.travel.wait(),
       travel: (g) => this.travelToGate(g),
@@ -1163,12 +1164,12 @@ export class Game {
   }
 
   /** Gates for the little maps, looked up a few times a second. */
-  private gateMarks(): readonly GateMark[] {
+  private gateMarks(): readonly GateMark<GateId | 'nether'>[] {
     const now = Math.floor(this.elapsed * 2);
-    if (now !== this.marksAt || this.marksIn !== this.world.dimension) { this.marksAt = now; this.marksIn = this.world.dimension; this.marks = this.gates.marks(this.marksIn); }
+    if (now !== this.marksAt || this.marksIn !== this.world.dimension) { this.marksAt = now; this.marksIn = this.world.dimension; this.marks = this.gates.allMarks(this.marksIn); }
     return this.marks;
   }
-  private marks: GateMark[] = [];
+  private marks: GateMark<GateId | 'nether'>[] = [];
   private marksAt = -1;
   private marksIn = '';
 
@@ -1639,7 +1640,7 @@ export class Game {
       creative: p.mode === 'creative',
       sprinting: p.sprinting,
     });
-    if (t.mining && p.attackCharge() >= 1 && p.aimedEntity()) this.input.onMouseDown(0);
+    if (t.mining && !p.digging && p.attackCharge() >= 1 && p.aimedEntity()) this.input.onMouseDown(0);
   }
 
   /** The first-time touch guide (or again, from the options). */
@@ -2890,6 +2891,7 @@ export class Game {
     }
 
     const paused = (this.state === 'paused' || this.map.open) && !this.net; // a shared world keeps running
+    if (paused) this.player.rest();
     if (!paused) {
       const prevDay = this.dayTime;
       this.dayTime = (this.dayTime + dt / DAY_LENGTH) % 1;

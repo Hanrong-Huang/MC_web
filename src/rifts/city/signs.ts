@@ -6,9 +6,13 @@ import * as THREE from 'three';
 import { ENV } from '../../engine/gfx/Env';
 
 export const SIGN = { DISC: 0, STRIP: 1, SAFE: 2, SHADOW: 3 } as const;
-export interface Sign { on: boolean; kind: number; x: number; y: number; z: number; up: 1 | -1; /** half sizes; yaw: which way rz runs */ rx: number; rz: number; yaw: number; /** 0..1: how far along */ k: number; /** how strongly it shows */ a: number }
+export interface Sign { on: boolean; kind: number; x: number; y: number; z: number; up: 1 | -1; /** half sizes; yaw: which way rz runs */ rx: number; rz: number; yaw: number; /** 0..1: how far along */ k: number; /** how strongly it shows; two more: only turning over helps */ a: number }
 
 const MAX = 24, TILES = 40;
+/** the wave: so many across, so many up */
+const ACROSS = 34, HIGH_ = 7;
+/** a wave of roof tiles that rolls over a whole street: where its foot is, which way it goes, how high it stands (0..1) */
+export interface Tide { on: boolean; x: number; z: number; dx: number; dz: number; y: number; up: 1 | -1; k: number }
 export interface Tile { on: boolean; x: number; y: number; z: number; vy: number; turn: number; end: number; up: 1 | -1 }
 
 export class Signs {
@@ -19,6 +23,8 @@ export class Signs {
   private B = new Float32Array(MAX * 4);
   private C = new Float32Array(MAX * 3);
   private fall: THREE.InstancedMesh<THREE.BoxGeometry, THREE.ShaderMaterial>;
+  readonly tide: Tide = { on: false, x: 0, z: 0, dx: 0, dz: 1, y: 0, up: 1, k: 0 };
+  private sea: THREE.InstancedMesh<THREE.BoxGeometry, THREE.ShaderMaterial>;
   private time = { value: 0 };
   private M = new THREE.Matrix4();
   private Q = new THREE.Quaternion();
@@ -59,6 +65,8 @@ varying vec2 vP; varying vec2 vR; varying vec3 vK; varying float vWall; varying 
 uniform float uT;
 void main() {
   float kind = vK.x, k = vK.y, a = vK.z, r = length(vP);
+  bool trick = a > 1.5;
+  if (trick) a -= 2.0;
   if (kind > 2.5) { // a shadow
     if (vWall > 0.5) discard;
     float s = smoothstep(1.0, 0.25, r) * a;
@@ -66,7 +74,7 @@ void main() {
     return;
   }
   bool safe = kind > 1.5;
-  vec3 hot = safe ? vec3(1.0, 0.72, 0.25) : vec3(1.0, 0.3, 0.07);
+  vec3 hot = safe ? vec3(1.0, 0.72, 0.25) : trick ? vec3(0.62, 0.3, 1.0) : vec3(1.0, 0.3, 0.07);
   float beat = safe ? 0.75 + 0.25 * sin(uT * 13.2) : 0.75 + 0.25 * sin(uT * (10.0 + 14.0 * k)), v;
   if (vWall > 0.5) v = (1.0 - vH) * (0.3 + 0.45 * k) * beat;
   else if (kind > 0.5 && !safe) { // a way through: edges, and arrows running along it
@@ -101,6 +109,29 @@ void main() { gl_FragColor = vec4(vCol, 1.0);
     this.fall.frustumCulled = false;
     this.fall.visible = false;
     scene.add(this.fall);
+    this.sea = new THREE.InstancedMesh(new THREE.BoxGeometry(1.35, 0.26, 1.3), this.fall.material, ACROSS * HIGH_);
+    this.sea.frustumCulled = false;
+    this.sea.visible = false;
+    scene.add(this.sea);
+  }
+  /** Its shape this frame: a slope that climbs and curls over at the top. */
+  private roll(): void {
+    const w = this.tide, T = this.time.value;
+    this.sea.visible = w.on && w.k > 0.02;
+    if (!this.sea.visible) return;
+    const yaw = Math.atan2(w.dx, w.dz);
+    let n = 0;
+    for (let i = 0; i < ACROSS; i++) {
+      const u = (i - (ACROSS - 1) / 2) * 1.16, sway = Math.sin(i * 0.9 + T * 7) * 0.28;
+      for (let j = 0; j < HIGH_; j++) {
+        const q = j / (HIGH_ - 1), high = (0.2 + 5.6 * q * (1 - 0.16 * q)) * w.k + sway * q, on = -3.4 + 4.6 * q * q + sway * 0.6, tip = 1.35 * (1 - q) - 1.5 * q * q + Math.sin(T * 16 + i * 1.7 + j) * 0.16;
+        this.P.set(w.x + w.dx * on - w.dz * u, w.y + high * w.up, w.z + w.dz * on + w.dx * u);
+        this.M.compose(this.P, this.Q.setFromEuler(this.E.set(-tip * w.up, yaw, Math.sin(i * 2.3 + j) * 0.12, 'YXZ')), this.one);
+        this.sea.setMatrixAt(n++, this.M);
+      }
+    }
+    this.E.order = 'XYZ';
+    this.sea.instanceMatrix.needsUpdate = true;
   }
 
   get(kind: number, x: number, y: number, z: number, up: 1 | -1, rx: number, rz = rx, yaw = 0): Sign | null {
@@ -140,10 +171,11 @@ void main() { gl_FragColor = vec4(vCol, 1.0);
     this.fall.count = c;
     this.fall.visible = c > 0;
     if (c) this.fall.instanceMatrix.needsUpdate = true;
+    this.roll();
   }
-  clear(): void { for (const s of this.all) s.on = false; for (const t of this.tiles) t.on = false; }
+  clear(): void { this.tide.on = false; for (const s of this.all) s.on = false; for (const t of this.tiles) t.on = false; }
   dispose(): void {
     for (const m of [this.mesh, this.fall]) { this.scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
-    this.fall.dispose();
+    this.fall.dispose(); this.scene.remove(this.sea); this.sea.geometry.dispose(); this.sea.dispose();
   }
 }

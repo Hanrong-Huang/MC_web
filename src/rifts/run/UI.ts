@@ -10,7 +10,7 @@ import { el } from '../../ui/dom';
 import { hudStack } from '../../ui/hudStack';
 import { icon } from '../../ui/icons';
 import { touchUI } from '../../ui/TouchControls';
-import { getTouchLayout, onTouchLayout, placeControl, readScreen } from '../../ui/touchMath';
+import { getTouchLayout, onTouchLayout, placeRift, readScreen } from '../../ui/touchMath';
 import { FightUI } from './FightUI';
 import { Guide } from './Guide';
 import type { Cue } from './Level';
@@ -45,6 +45,8 @@ export class RiftUI {
   private hint: HTMLElement;
   private btn: HTMLButtonElement;
   private glyph: HTMLElement;
+  /** the same on a computer: beside the hotbar, with its key */
+  private chip: HTMLElement; private chipGlyph: HTMLElement; private chipKey: HTMLElement;
   private dot: HTMLElement;
   private spot = new Vector3();
   private cue: Cue | null = null;
@@ -87,6 +89,8 @@ export class RiftUI {
     b.setAttribute('aria-label', 'R');
     el('span', 'rift-ring', b); this.glyph = el('span', 'rift-glyph', b);
     this.dot = el('div', 'rift-aim', box);
+    this.chip = el('div', 'rift-chip', box); this.chipGlyph = el('span', 'rift-glyph', this.chip); this.chipKey = el('span', 'rift-chip-key', this.chip);
+    put(this.chipKey, RiftUI.key());
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); run.ability(); });
     for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, () => b.classList.remove('down'));
     const place = (): void => this.place();
@@ -97,11 +101,8 @@ export class RiftUI {
 
   /** Beside jump, on the side the thumb comes from. */
   private place(): void {
-    const s = getControls(), scr = readScreen(), j = placeControl('jump', scr, s, getTouchLayout()), w = Math.max(56, j.w * 0.86);
-    const x = j.cx, y = j.cy - j.h / 2 - w / 2 - 12;
-    const q = placeControl('sneak', scr, s, getTouchLayout()), dx = Math.min(q.cx, j.cx - j.w / 2 - w / 2 - 12);
-    Object.assign(this.fight.btn.style, { left: `${Math.round(dx - w / 2)}px`, top: `${Math.round(Math.min(y + w * 0.2, q.cy - q.h / 2 - w / 2 - 10) - w / 2)}px`, width: `${Math.round(w)}px`, height: `${Math.round(w)}px` });
-    Object.assign(this.btn.style, { left: `${Math.round(x - w / 2)}px`, top: `${Math.round(y - w / 2)}px`, width: `${Math.round(w)}px`, height: `${Math.round(w)}px` });
+    const at = placeRift(readScreen(), getControls(), getTouchLayout());
+    for (const [b, p] of [[this.btn, at.ability], [this.fight.btn, at.dodge]] as const) Object.assign(b.style, { left: `${Math.round(p.cx - p.w / 2)}px`, top: `${Math.round(p.cy - p.h / 2)}px`, width: `${Math.round(p.w)}px`, height: `${Math.round(p.h)}px` });
   }
 
   title(name: Msg, part: Msg): void {
@@ -134,7 +135,7 @@ export class RiftUI {
   /** a finger rests on the ability button */
   get holding(): boolean { return this.btn.classList.contains('down'); }
   /** The ability was used: the button answers. */
-  used(): void { this.btn.classList.remove('kick'); void this.btn.offsetWidth; this.btn.classList.add('kick'); }
+  used(): void { for (const b of [this.btn, this.chip]) { b.classList.remove('kick'); void b.offsetWidth; b.classList.add('kick'); } }
 
   static key(): Msg { return keyMsg(bindingFor('ability')); }
 
@@ -142,9 +143,10 @@ export class RiftUI {
     if (this.titleT > 0 && (this.titleT -= dt) <= 0) this.big.classList.remove('show');
     const touch = touchUI();
     this.btn.classList.toggle('shown', touch && playing && !this.run.home); // (at home: abilities/Badge.ts)
-    this.btn.classList.toggle('spent', !this.run.level.charged);
+    this.chip.classList.toggle('shown', !touch && playing && !this.run.home);
+    this.btn.classList.toggle('spent', !this.run.level.charged); this.chip.classList.toggle('spent', !this.run.level.charged);
     const g = `rift-glyph ${this.run.level.glyph}`;
-    if (this.glyph.className !== g) this.glyph.className = g;
+    if (this.glyph.className !== g) { this.glyph.className = this.chipGlyph.className = g; put(this.chipKey, RiftUI.key()); }
     if (this.staged > 0 && (this.staged -= dt) <= 0) this.box.classList.remove('staged');
     this.aim(playing);
     this.guide.update(dt, playing);

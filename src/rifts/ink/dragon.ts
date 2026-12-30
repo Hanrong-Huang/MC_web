@@ -44,6 +44,9 @@ const V = new THREE.Vector3();
 /** farther back, and looking higher: it needs the sky */
 const COURT_VIEW: Shot = { kind: 'side', yaw: 0, on: { x: 0, z: WALK }, dist: 27, lift: 0.5, fov: 38, wide: 20, rise: 5.2 };
 
+/** (one model for every try: each new one would stay in memory) */
+const place: Kind['model'] = (k) => { k.bone('root', null, 0, 0, 0); k.box('root', 0, 0, 0, 0.1, 0.1, 0.1, '#1b1a1e'); return { legLen: 1 }; };
+
 export class Dragon implements RiftBoss {
   readonly name = m('The Ink Dragon');
   readonly maxHp = 900;
@@ -122,7 +125,7 @@ export class Dragon implements RiftBoss {
     const a = this.body.at;
     for (let i = 0; i < NODES; i++) { a[i * 3] = this.cx + 30 + i * GAP; a[i * 3 + 1] = this.y + 9; a[i * 3 + 2] = -9; }
     // three places on it that can be hit; put where the colour is
-    const kind: Kind = { id: 'dragon', hp: 9999, box: { w: 1.7, h: 1.9 }, weight: 1, speed: 0, flies: true, open: true, model: (k) => { k.bone('root', null, 0, 0, 0); k.box('root', 0, 0, 0, 0.1, 0.1, 0.1, '#1b1a1e'); return { legLen: 1 }; }, burst: 0x1b1a1e,
+    const kind: Kind = { id: 'dragon', hp: 9999, box: { w: 1.7, h: 1.9 }, weight: 1, speed: 0, flies: true, open: true, model: place, burst: 0x1b1a1e,
       think: (o) => { o.vel.x = o.vel.y = o.vel.z = 0; }, pose: () => { /* it is only a place */ }, guard: (o, dmg) => this.guard(o, dmg) };
     for (let i = 0; i < 3; i++) { const b = this.run.actors.add(kind, this.cx, -60, WALK); b.awake = true; b.n.dragon = 1; b.group.visible = false; this.bits.push(b); }
     this.run.view.set(COURT_VIEW);

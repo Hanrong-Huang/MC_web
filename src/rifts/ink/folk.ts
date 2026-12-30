@@ -214,7 +214,7 @@ export const inkCast: Cast = {
     { id: 'roof', x: wx(226), y: 66.7, z: 8.5, buttons: 14, asleep: true },
     { id: 'cellar', x: wx(501), y: 75.7, z: 8.5, buttons: 14, asleep: true },
     { id: 'ledge', x: wx(615), y: 94.7, z: 8.5, buttons: 14, asleep: true },
-    { id: 'cloud', x: wx(981.5), y: 127.7, z: 8.5, buttons: 16, asleep: true },
+    { id: 'cloud', x: wx(981.5), y: 126.7, z: 8.5, buttons: 16, asleep: true },
     { id: 'hill', when: home, x: -38.5, y: 139.4, z: 8.5, buttons: 20 },
     { id: 'gallery', x: wx(1207), y: 143.7, z: 8.5, buttons: 18, asleep: true },
   ],

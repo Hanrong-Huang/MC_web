@@ -246,6 +246,8 @@ export class Player {
   untouchable = false;
   /** a dodge or a dash sets the speed over the ground this frame: neither keys nor friction take from it */
   driven = false;
+  /** ... and no farther than this in that frame, however long it turns out to be */
+  drivenFar = 0;
   /** eye height on its way between standing and crouching */
   private eyeNow = EYE_HEIGHT;
   private fallDist = 0;
@@ -451,20 +453,26 @@ export class Player {
 
   selectSlot(i: number): void {
     const next = ((i % 9) + 9) % 9;
-    if (next !== this.inventory.selected) {
+    const other = next !== this.inventory.selected, wait = attackCooldown(this.heldId()) - this.attackTimer;
+    if (other) {
       this.deps.audio.play('select');
-      this.attackTimer = Math.min(this.attackTimer, 0.1); // a new weapon has to be raised first
       this.bowCharge = 0;   // and drops a half-drawn bow or a half-eaten meal
       this.eatT = 0;
       this.eating = false;
     }
     this.inventory.selected = next;
+    if (other) this.strike.changed(wait); // a new weapon has to be raised first
     this.inventory.onChange();
   }
 
+  /** Is the held button at work on blocks? */
+  get digging(): boolean { return this.strike.digging; }
+  /** The game stands still: a blow that was waiting is forgotten. */
+  rest(): void { this.strike.drop(); }
+
   /** Swing strength 0..1 — how recharged the next attack is. */
   attackCharge(): number {
-    return Math.min(1, this.attackTimer / attackCooldown(this.heldId()));
+    return Math.max(0, Math.min(1, this.attackTimer / attackCooldown(this.heldId())));
   }
 
   /** Shield fully raised and able to turn aside a blow. */
@@ -656,7 +664,7 @@ export class Player {
     }
 
     this.attackTimer += dt;
-    this.strike.update(dt, input.leftDown, input.active && !uiOpen);
+    this.strike.update(dt, input.leftDown, input.active && !uiOpen && !this.blocking && !this.scoping && !this.eating && this.bowCharge <= 0, !!this.breaking);
     this.clock += dt;
     this.placeCooldown = Math.max(0, this.placeCooldown - dt);
     this.hurtCooldown = Math.max(0, this.hurtCooldown - dt);
@@ -781,6 +789,7 @@ export class Player {
     // ice: barely any grip, so you glide on and skid to a stop
     const onIce = this.onGround && !this.flying && (underFeet === B.ICE || underFeet === B.PACKED_ICE);
     if (onIce && this.sprinting) speed *= 1.3;
+    if (this.portalTimer > 0 && !this.flying) { speed *= 0.12; const v = Math.hypot(this.vel.x, this.vel.z); if (v > 0.6) { this.vel.x *= 0.6 / v; this.vel.z *= 0.6 / v; } } // (a gate takes hold of you: walking in is going in)
 
     // glider: a fresh jump press mid-fall deploys it; landing or water folds it
     const spaceEdge = space && !this.prevSpace;
@@ -813,6 +822,7 @@ export class Player {
     const accelK = this.flying ? 9 : this.onGround ? (onIce ? (underFeet === B.PACKED_ICE ? 0.8 : 1.3) : 16)
       : wasInWater ? 7 : wasInLava ? 4 : this.sprinting ? 1.8 : 4.2;
     const blend = this.driven ? 0 : share60(accelK, dt);
+    if (this.driven) { const far = Math.hypot(this.vel.x, this.vel.z) * dt; if (far > this.drivenFar) { this.vel.x *= this.drivenFar / far; this.vel.z *= this.drivenFar / far; } }
     this.driven = false;
     if (!this.gliding) {
       this.vel.x += (wx * speed + pushX - this.vel.x) * blend;
@@ -926,6 +936,7 @@ export class Player {
         }
         const leap = this.effects.get('jump_boost');
         let dmg = Math.floor(this.fallDist - 3 - (leap ? leap.amp + 1 : 0));
+        if (this.rules?.soft) dmg = 0; // (in a rift you fall for the fun of it: its own rules say what hurts)
         // a hay bale breaks the fall (80% less damage, like vanilla)
         const landedOn = world.getBlock(Math.floor(this.pos.x), this.below(0.5), Math.floor(this.pos.z));
         if (landedOn === B.HAY_BALE) dmg = Math.floor(dmg * 0.2);
@@ -3030,12 +3041,16 @@ export class Player {
       } else {
         this.lastHits.set(target, { t: this.clock, dmg });
       }
-      this.strike.landed(target, charge, crit, d);
-      if (crit) {
+      this.strike.met();
+      const hp = target.hp, dash = this.sprinting;
+      ent.hurt(target, dmg, d.x, d.z, this, crit);
+      // (nothing stops or shakes for a blow that did nothing)
+      const told = target.dead || target.hp < hp;
+      if (told) this.strike.landed(target, charge, crit, d, dash);
+      if (crit && told) {
         ent.spawnCritParticles(target.pos.x, target.pos.y + target.box.h * 0.6, target.pos.z);
         this.deps.onAdvance?.('critical');
       }
-      ent.hurt(target, dmg, d.x, d.z, this, crit);
       if (charge > 0.9 && isRiftArm(heldId)) abroadHit(heldId, ent, target, { x: this.pos.x, y: ey, z: this.pos.z }, d);
       // sprint-hit: extra knockback, and the sprint ends (vanilla)
       const kb = Math.hypot(d.x, d.z) || 1;
