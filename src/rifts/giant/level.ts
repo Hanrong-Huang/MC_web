@@ -203,7 +203,7 @@ export class Giant extends Level {
       if (!past(4, (Math.abs(p.x - 83) < 2.6 && Math.abs(p.z - 34.5) < 2.6) || p.x > 87)) return to('hut4', m('On to the yellow book'), 83, FLOOR, 34.5);
       this.hunt.easy = this.step >= 4;
       if (p.z < 52 || p.x < 88) { const mouth = p.x > 87.5 && p.z > 42; return to('lane', m('Round the corner, into the long lane'), 91, FLOOR, mouth ? 54.5 : 44); }
-      return (p.z < 61.6 ? to('drop', m('Run past the tower'), 92, FLOOR, 63) : to('tip', m('Now push the tower over, at the cat'), 92, FLOOR, 60));
+      return (p.z < 61.1 ? to('drop', m('Run past the tower'), 92, FLOOR, 63) : to('tip', m('Now push the tower over, at the cat'), 92, FLOOR, 60));
     }
     if (run.part === 2) {
       if (this.plane.flying) return null;
