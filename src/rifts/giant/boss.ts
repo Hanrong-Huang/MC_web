@@ -542,7 +542,7 @@ export class CatBoss implements RiftBoss {
   private shown = false;
   private scene(): void {
     const two = this.cogs === 1;
-    this.run.stage({ title: two ? m('It has had enough of boxes') : m('Its spring is wound too tight'), sub: two ? m('Look where it is soft: from below') : m('Hot steam comes out of every seam'), at: this.pos, far: 11, high: 4, act: () => { for (const k of this.crates) if (k.state !== 'flat') { if (k.state === 'up') this.solid(k, false); k.state = 'used'; k.t = 0; } this.run.sfx('sweep', this.at()); if (!two) this.thud(6); } });
+    this.run.stage({ title: two ? m('It has had enough of boxes') : m('Its spring is wound too tight'), sub: two ? m('Look where it is soft: from below') : m('Hot steam comes out of every seam'), at: this.pos, face: this.body.yaw, far: 15, high: 5, look: 5, act: () => { for (const k of this.crates) if (k.state !== 'flat') { if (k.state === 'up') this.solid(k, false); k.state = 'used'; k.t = 0; } this.run.sfx('sweep', this.at()); if (!two) this.thud(6); } });
   }
   /** Hot, after three leaps. */
   private steams(): void { this.enter('steam'); this.log.steams++; this.run.sfx('warnPurr', { ...this.at(), pitch: 5 }); }

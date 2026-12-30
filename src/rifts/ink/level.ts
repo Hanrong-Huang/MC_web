@@ -53,6 +53,7 @@ interface Fight { g: Group; state: 'wait' | 'on' | 'done'; wave: number; t: numb
 
 export class Ink extends Level {
   override readonly kinds = KINDS;
+  override readonly paper = true;
   readonly parts: Part[] = [
     { name: m('The Ferry'), camp: 'start' }, { name: m('The Bamboo'), camp: 'camp:bamboo' }, { name: m('The Falls'), camp: 'camp:falls' },
     { name: m('The Sea of Cloud'), camp: 'camp:cloud' }, { name: m('The Dragon Gate'), camp: 'camp:gate' }, { name: m('The Ink Dragon'), camp: 'camp:dragon' },

@@ -84,6 +84,8 @@ export abstract class Level {
   pose(): { x: number; y: number; z: number; yaw: number; pitch: number } | null { return null; }
   /** What its creatures are made of, to the ear (a kind can say otherwise). */
   readonly made: 'wood' | 'tile' | 'metal' | 'soft' = 'soft';
+  /** The place is light as paper: a blow shows as ink there, not as light. */
+  readonly paper: boolean = false;
   /** The boss, if the level has one (name, bar, music and the sealing throw go by it). */
   get boss(): RiftBoss | null { return null; }
   /** The ability key: true or false = the level's own rule took it (and whether it
