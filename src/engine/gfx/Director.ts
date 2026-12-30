@@ -20,6 +20,7 @@ import { Shafts } from './Shafts';
 import { Ambience } from './Ambience';
 import type { Scene } from './Ambience';
 import { particles } from './Particles';
+import { effects } from './Effects';
 import { pickups } from './Pickups';
 import { CameraFeel } from './Motion';
 
@@ -48,6 +49,8 @@ export class Director {
   private shafts: Shafts;
   readonly ambience: Ambience;
   readonly feel = new CameraFeel();
+  /** the shared effects, for the console and test tools */
+  readonly fx = effects;
   private label = '';
   private cold = false;
   private placeT = 0;
@@ -73,6 +76,7 @@ export class Director {
     this.shafts = new Shafts(s);
     particles.attach(s, h.world, h.atlas);
     pickups.attach(s);
+    effects.attach(s, h.world, (t) => h.renderer.three.initTexture(t));
     this.ambience = new Ambience(h.world);
     this.self = ownShadow();
     h.renderer.onRestored = () => { this.first = true; };
@@ -95,6 +99,7 @@ export class Director {
     if (hit > 5.5) {
       const id = this.ground();
       if (id) particles.stepDust(p.pos.x, p.pos.y, p.pos.z, id, Math.min(26, 4 + hit * 1.5), 1 + hit * 0.09);
+      if (id && hit > 8) effects.play('dust', p.pos.x, p.pos.y, p.pos.z, { size: Math.min(1.1, 0.3 + hit * 0.035), alpha: Math.min(0.9, hit * 0.05) });
     }
   }
 
@@ -104,13 +109,13 @@ export class Director {
   }
 
   /** The dimension or the world around the player was swapped. */
-  private reset(): void { particles.clear(); this.ambience.clear(); this.placeT = 0; this.snap = true; }
+  private reset(): void { particles.clear(); effects.clear(); this.ambience.clear(); this.placeT = 0; this.snap = true; }
   private snap = true;
 
   update(dt: number, elapsed: number, dayTime: number, paused: boolean): void {
     const { renderer: r, world, player, weather } = this.h, set = this.h.settings();
     r.setEffects(set.shadows, set.post);
-    particles.level = set.particles;
+    particles.level = effects.level = set.particles;
     const eye = r.camera.position, air = r.air, nether = world.dimension === 'nether';
 
     if (world.dimension !== this.dim) { this.dim = world.dimension; if (!this.first) this.reset(); }
@@ -179,6 +184,7 @@ export class Director {
       this.ambience.update(dt, eye, sc);
       pickups.update(dt);
       particles.update(dt);
+      effects.update(dt, r.camera);
       if (this.level >= 0 && player.xpLevel > this.level) particles.levelUp(player.pos.x, player.pos.y, player.pos.z);
       this.level = player.xpLevel;
     }
@@ -249,7 +255,7 @@ export class Director {
     b.end();
   }
 
-  dispose(): void { this.vol.dispose(); particles.extras = null; particles.clear(); }
+  dispose(): void { this.vol.dispose(); particles.extras = null; particles.clear(); effects.clear(); }
 }
 
 /** A plain figure that is only ever seen as the player's own shadow. */
