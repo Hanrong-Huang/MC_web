@@ -608,6 +608,9 @@ export class EntityManager {
   }
 
   /** Spawn a mob. `variant` picks a coat/outfit (random when omitted). */
+  /** Paint and build what a creature of this kind is made of, ahead of the first one. */
+  prepare(kind: MobKind): void { disposeGroup(this.models.build(kind, rollVariant(kind)).mesh); }
+
   spawnMob(kind: MobKind, x: number, y: number, z: number, variant = rollVariant(kind)): Entity {
     const { mesh, limbs, mats } = this.models.build(kind, variant);
     // yaw first, then local pitch/roll: knockback tilt + the death topple ride

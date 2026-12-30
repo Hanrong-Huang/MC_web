@@ -946,6 +946,8 @@ export class Game {
     this.player.view = noEvents();
     this.reach = this.reachT = 0;
     this.input.clearClicks();
+    // (nobody sees a slow frame now)
+    if (this.bakedFor !== this.world.dimension) this.bakeAhead(4);
   }
 
   /** Keep the haze inside what is built while the view fills up. */
@@ -1265,7 +1267,7 @@ export class Game {
     if (this.bakedFor !== this.world.dimension) {
       this.bakedFor = this.world.dimension;
       const kinds: MobKind[] = this.world.dimension === 'nether'
-        ? [] // (the Nether's cast is built from parts, there is nothing to bake)
+        ? ['piglin', 'zombified_piglin', 'hoglin', 'strider', 'blaze', 'magma_cube', 'cinderling', 'ashstalker', 'emberghast', 'wither_skeleton']
         : ['pig', 'cow', 'sheep', 'chicken', 'zombie', 'skeleton', 'spider', 'creeper', 'rabbit', 'wolf', 'horse', 'cat', 'villager', 'bat', 'cod', 'squid', 'bee', 'fox'];
       // the common ones first (twice: there are several coats), then the rest
       const rest: MobKind[] = this.world.dimension === 'nether' ? [] : ['deer', 'duck', 'salmon', 'tropical_fish', 'goat', 'frog', 'turtle', 'dolphin', 'hedgehog', 'parrot', 'penguin',
@@ -1275,7 +1277,10 @@ export class Game {
     }
     for (; n > 0 && this.toBake.length; n--) {
       const kind = this.toBake.pop()!;
-      try { buildRigged(kind, rollVariant(kind)); } catch { /* unknown here */ }
+      try {
+        if (this.world.dimension === 'nether') this.entities.prepare(kind); // built from parts: their pictures are what takes time
+        else buildRigged(kind, rollVariant(kind));
+      } catch { /* unknown here */ }
     }
   }
   private bakedFor = '';
