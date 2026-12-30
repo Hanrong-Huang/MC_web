@@ -21,6 +21,9 @@ export class Fight {
 
   reset(done: boolean): void { this.state = done ? 'done' : 'wait'; this.wave = -1; this.took = 0; this.queue.length = 0; for (const g of this.gates ?? []) g.k = g.want = 1; }
 
+  /** You went past it and into the next one: who is left here stays behind. */
+  leave(): void { this.queue.length = 0; this.state = 'done'; for (const a of this.run.actors.list) if (!a.dead) { a.dead = true; a.gone = 0; } }
+
   update(dt: number, s: number, y: number): void {
     const p = this.plan, run = this.run;
     if (this.state === 'wait') {
