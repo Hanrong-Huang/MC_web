@@ -1069,6 +1069,8 @@ html.touch-ui #app.has-minimap .world-info { top: calc(8px + var(--st)); right: 
   html.touch-ui #hud-stacks:has(.adv-toast.show) .hint-card, html.touch-ui #app:has(#toast.show) #item-name { visibility: hidden; }
   html.touch-ui #hud-stacks:has(.adv-toast.show) .hint-card { position: absolute; }
   html.touch-ui #app:has(#item-name.show) > #toast { bottom: calc(112px * var(--gui) + var(--sb)); }
+  /* (between the thumbs) */
+  html.touch-ui #app:has(#touch-controls:not(.hidden)) > #toast { max-width: calc(100vw - 336px - 2 * max(var(--sl), var(--sr))); }
 }
 /* phones: an effect is its picture and the time left */
 @media (max-height: 460px), (max-width: 620px) {
