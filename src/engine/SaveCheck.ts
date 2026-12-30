@@ -5,7 +5,7 @@
 // given up on (then the backup copy is the way out).
 
 import { hasDef } from './Blocks';
-import type { BlockEntitySave, ChestSave, FurnaceSave, MaybeSlot, PlayerSave, SaveState, SlotData } from './Persistence';
+import type { BlockEntitySave, ChestSave, FurnaceSave, LandSave, MaybeSlot, PlayerSave, SaveState, SlotData } from './Persistence';
 
 export class DamagedSave extends Error {}
 
@@ -23,6 +23,11 @@ const spot = (v: unknown): v is { x: number; y: number; z: number } =>
 /** Good enough to be kept as the backup copy? */
 export function looksWhole(s: unknown): boolean {
   return isObj(s) && num(s.seed) && isObj(s.world) && spot(s.player) && isObj(s.inventory);
+}
+
+/** Is a rift's stored land all there? */
+export function landWhole(v: unknown): v is LandSave {
+  return isObj(v) && v.v === 1 && isObj(v.world) && Object.keys(v.world).length === v.n && Object.values(v.world).every((c) => c instanceof Uint8Array && c.length >= 3);
 }
 
 function slot(v: unknown): MaybeSlot {
@@ -81,6 +86,23 @@ function chunk(v: unknown): Uint8Array | undefined {
   return out;
 }
 
+/** A rift's land made safe to open, or null when nothing can be made of it. */
+export function checkLand(v: unknown): LandSave | null {
+  if (!isObj(v) || !isObj(v.world)) return null;
+  const world = record(v.world, chunk, CHUNK);
+  return {
+    v: 1, n: Object.keys(world).length, world,
+    blockEntities: record(v.blockEntities, container), doors: record(v.doors, door),
+    torches: record(v.torches, number), beds: record(v.beds, number), water: record(v.water, number), lava: record(v.lava, number),
+    redstonePower: record(v.redstonePower, number), redstoneStates: record(v.redstoneStates, (e) => (isObj(e) ? e as { active: boolean } : undefined)),
+    pistonFacings: record(v.pistonFacings, number),
+    drops: (list(v.drops) as NonNullable<LandSave['drops']>).filter((e) => spot(e) && slot(e)),
+    carts: (list(v.carts) as NonNullable<LandSave['carts']>).filter(spot), boats: (list(v.boats) as NonNullable<LandSave['boats']>).filter(spot),
+    campfires: (list(v.campfires) as NonNullable<LandSave['campfires']>).filter((e) => isObj(e) && typeof e.k === 'string' && Array.isArray(e.items)),
+    ...(spot(v.bed) ? { bed: { x: v.bed.x, y: v.bed.y, z: v.bed.z } } : {}),
+  };
+}
+
 /** Check a save read from storage or a file. Throws DamagedSave when nothing
  *  can be made of it. A player whose position is lost gets NaN coordinates:
  *  the game puts them at the world's spawn. */
@@ -133,6 +155,11 @@ export function checkSave(raw: unknown): SaveState {
   };
   const pending = list(raw.pendingItems).map(slot).filter((e): e is SlotData => !!e);
   if (pending.length) out.pendingItems = pending; else delete out.pendingItems;
+  delete out.lands;
+  if (isObj(raw.lands)) {
+    const l = Object.entries(raw.lands).map(([id, v]) => [id, checkLand(v)] as const).filter((e) => e[1]);
+    if (l.length) out.lands = Object.fromEntries(l) as Record<string, LandSave>;
+  }
   if (!spot(raw.spawn)) delete out.spawn;
   if (!spot(raw.home)) delete out.home;
   if (!num(raw.genV)) delete out.genV;

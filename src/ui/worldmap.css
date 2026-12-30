@@ -29,6 +29,9 @@
 .wm-name { font-family: var(--pf); font-size: 16px; line-height: 1.3; color: #fff; text-shadow: var(--sh); padding: 2px 0 4px; }
 .wm-line { font-size: 13px; line-height: 1.5; color: var(--cream); }
 .wm-line.dim { color: #c9b996; }
+/* what a beaten rift brought you */
+.wm-won { display: flex; gap: 14px; margin-top: 4px; font-size: 13px; line-height: 1.35; }
+.wm-won b { display: block; font-weight: normal; color: #ffd98a; } .wm-won .dim { color: #c9b996; }
 .wm-why:empty { display: none; }
 .wm-go { width: 100%; min-height: 44px; margin-top: 8px; }
 .wm-card.sheet { left: calc(10px + var(--sl)); right: calc(64px + var(--sr)); bottom: calc(12px + var(--sb)); width: auto; max-width: 420px; }

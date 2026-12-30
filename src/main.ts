@@ -70,6 +70,8 @@ import type { App } from './app';
 import type { Bench } from './Bench';
 import { NetGame } from './net/NetGame';
 import { Rifts } from './rifts/Rifts';
+import { RIFT } from './rifts/ids';
+import { Abilities } from './abilities/Abilities';
 import { Gates, type GateMark } from './rifts/gate/Gates';
 import { Travel } from './rifts/gate/Travel';
 import { WorldMap } from './ui/WorldMap';
@@ -212,6 +214,8 @@ export class Game {
   private nether!: NetherController;
   /** the rifts of this world (null in multiplayer) */
   private rifts: Rifts | null = null;
+  /** what the rifts have taught (null in multiplayer) */
+  private abilities: Abilities | null = null;
   /** their gates in the world (shut in multiplayer) */
   private gates: Gates;
   private travel: Travel;
@@ -311,7 +315,16 @@ export class Game {
       arrive: () => { this.rig.cut(); this.player.view = noEvents(); this.input.clearClicks(); },
       save: () => { void this.saveGame(false, false); },
       day: () => Math.floor(this.worldDays) + 1,
+      panel: (open) => this.panelOver(open),
+      give: (items) => { this.restorePendingItems(items); },
+      campfires: (put) => this.campfires.of(RIFT, put),
     });
+    if (this.rifts && !bench) {
+      this.abilities = new Abilities({
+        root: app.root, scene: this.renderer.scene, world: this.world, player: this.player, audio: this.audio, entities: this.entities, input: this.input, rifts: this.rifts,
+        playing: () => this.state === 'playing' && !this.jumping, toast: (x) => this.hud.toast(x),
+      });
+    }
     this.gates = new Gates({
       root: app.root, world: this.world, player: this.player, renderer: this.renderer, audio: this.audio,
       playing: () => this.state === 'playing' && !this.jumping, hum: (v, pan) => this.nether.hum(v, pan),
@@ -491,7 +504,7 @@ export class Game {
         this.adv.unlock('creeper');
       },
       useDoor: (_x, _y, _z) => this.adv.unlock('door'),
-      landLocked: (x, z) => (this.netGame?.refused(x, z) ?? false) || !!this.rifts?.locked(),
+      landLocked: (x, z, y, held) => (this.netGame?.refused(x, z) ?? false) || !!this.rifts?.locked(x, y, z, held),
       containerLocked: (x, y, z) =>
         this.sync?.isContainerProtected(this.world.dimension, `${x},${y},${z}`) ?? false,
       onBreak: (id) => {
@@ -536,7 +549,8 @@ export class Game {
       this.fire.load(save.fires);
       this.campfires.load(save.campfires);
       this.nether.load(save.nether);
-      this.rifts?.load(save.rifts);
+      this.rifts?.load(save.rifts, save.lands);
+      this.abilities?.load(save.rifts?.able);
       this.map.seen.load(save.seen);
 
       const ow = this.world.dimData.overworld;
@@ -690,7 +704,7 @@ export class Game {
       // feet it was slurped straight back into the inventory
       const p = this.player.pos, d = this.player.lookDir();
       const e = this.entities.spawnDrop(p.x + d.x * 0.3, p.y + this.player.eyeHeight() - 0.3, p.z + d.z * 0.3, id, count, dur, mob, ench);
-      e.vel = { x: d.x * 5, y: d.y * 5 + 2, z: d.z * 5 };
+      e.vel = { x: d.x * 5, y: d.y * 5 * e.up + 2, z: d.z * 5 };
       e.age = -1.4;
     };
 
@@ -1096,7 +1110,7 @@ export class Game {
     const g = this, p = this.player;
     return {
       say: (text) => this.chat.add(null, text),
-      here: () => ({ x: p.pos.x, y: p.pos.y, z: p.pos.z, dim: this.world.dimension }),
+      here: () => { const o = this.rifts?.outside() ?? p.pos; return { x: o.x, y: o.y, z: o.z, dim: this.rifts?.outside()?.dim ?? this.world.dimension }; }, // (from inside a rift: its gate)
       teleport: (to) => this.travelTo(to.x, to.y, to.z, to.dim),
       toSpawn: () => this.runAction({ do: 'spawn' }),
       get home() { return g.home; }, set home(v) { g.home = v; },
@@ -1783,6 +1797,7 @@ export class Game {
       onResume: () => this.resume(),
       onSave: () => this.saveGame(),
       onSaveQuit: () => void this.saveAndQuit(),
+      ...(this.rifts?.inside ? { onLeaveRift: () => { this.resume(); void this.rifts?.leave(); }, riftHome: this.rifts.run?.mode !== 'again' } : {}),
       ...(this.net ? {} : { onSpeedTest: () => void this.saveAndTest() }),
       onToggleMode: () => {
         if (this.netGame && this.net) {
@@ -1887,7 +1902,8 @@ export class Game {
         if (playing) { const l = this.playerListRows(); this.chat.showPlayers(l.title, l.rows); }
         break;
       case 'ability':
-        if (playing) this.rifts?.ability();
+        if (playing && this.rifts?.inside && !this.rifts.home) this.rifts.ability();
+        else if (playing) this.abilities?.press();
         break;
       case 'back': case 'left': case 'right': case 'sprint':
         break; // held-only: read each frame through Input.held
@@ -2090,8 +2106,9 @@ export class Game {
    *  a thunderstorm), the bed must be unobstructed, and no monster may be within
    *  8 blocks. Using a bed always sets the respawn point. */
   private useBed(x: number, y: number, z: number): void {
+    const rift = this.rifts?.inside ? this.rifts.run : null;
     // Nether: no sleeping — the bed explodes in your face (vanilla behaviour)
-    if (this.world.dimension !== 'overworld') {
+    if (this.world.dimension !== 'overworld' && !rift) {
       const { foot, head } = this.bedHalves(x, y, z);
       this.world.setBlock(foot.x, y, foot.z, B.AIR);
       this.world.setBlock(head.x, y, head.z, B.AIR);
@@ -2105,9 +2122,12 @@ export class Game {
     const { foot: spawnFoot } = this.bedHalves(x, y, z);
     const prev = this.spawnPoint;
     const newSpawn = { x: spawnFoot.x + 0.5, y: y + 1, z: spawnFoot.z + 0.5 };
-    const spawnChanged = !prev || prev.x !== newSpawn.x || prev.y !== newSpawn.y || prev.z !== newSpawn.z;
-    this.spawnPoint = newSpawn;
-    this.nether.clearAnchor(); // one spawn point: the bed replaces an anchor
+    // (in a rift of your own it is where you wake up there; in a run the camp is)
+    const spawnChanged = rift ? !!rift.place?.setBed(newSpawn.x, newSpawn.y, newSpawn.z) : !prev || prev.x !== newSpawn.x || prev.y !== newSpawn.y || prev.z !== newSpawn.z;
+    if (!rift) {
+      this.spawnPoint = newSpawn;
+      this.nether.clearAnchor(); // one spawn point: the bed replaces an anchor
+    }
     this.adv.unlock('bed');
     // sleep window: dusk (0.52) until just before dawn (0.98), or any time in a
     // thunderstorm — mirrors Minecraft's 12542..23459 tick window
@@ -2626,7 +2646,7 @@ export class Game {
     return allStored;
   }
 
-  private buildSave(includeActiveCatchers = false): SaveState {
+  private buildSave(includeActiveCatchers = false, allLands = false): SaveState {
     this.world.stashModified();
 
     const serializeBEs = (beMap: Map<string, BlockEntity>) => {
@@ -2657,7 +2677,7 @@ export class Game {
     // needs the pending-item recovery path.
     const pendingItems = this.pendingSaveItems(includeActiveCatchers);
     const drops = this.entities.saveDrops();
-    const outside = this.rifts?.outside(), rifts = this.rifts?.serialize();
+    const outside = this.rifts?.outside(), rifts = this.rifts?.serialize(), lands = this.rifts?.landsToSave(allLands);
 
     return {
       version: SAVE_VERSION,
@@ -2699,9 +2719,9 @@ export class Game {
       boats: this.entities.saveBoats(),
       advancements: this.adv.serialize(),
       ...(this.fire.count > 0 ? { fires: this.fire.serialize() } : {}),
-      campfires: this.campfires.serialize(),
+      campfires: this.campfires.serialize().filter((e) => !e.k.startsWith(RIFT)),
       nether: this.nether.serialize(),
-      ...(rifts ? { rifts } : {}),
+      ...(rifts ? { rifts: { ...rifts, able: this.abilities?.save() } } : {}), ...(lands ? { lands } : {}),
       seen: this.map.seen.save(),
       ...(this.spawnPoint ? { spawn: { ...this.spawnPoint } } : {}),
       ...(this.home ? { home: { ...this.home } } : {}),
@@ -2725,7 +2745,9 @@ export class Game {
         // Ground drops are part of the world snapshot. A still-flying catcher
         // additionally needs the pending-item handoff because its animation is
         // intentionally not resumed after loading.
-        this.app.saved(await this.app.db.save(this.slot, this.buildSave(true)));
+        const state = this.buildSave(true);
+        this.app.saved(await this.app.db.save(this.slot, state));
+        this.rifts?.landsSaved(state.lands);
         this.saveErr = null;
         return true;
       } catch (err) {
@@ -2745,11 +2767,12 @@ export class Game {
     if (performance.now() - this.hiddenAt < 1500) return; // hidden, then closed: once is enough
     this.hiddenAt = performance.now();
     if (this.net) { void this.saveGame(); return; }
-    this.app.db.save(this.slot, this.buildSave(true), { quick: true }).catch((err) => { console.error('Save failed', err); this.saveErr = err; });
+    const state = this.buildSave(true);
+    this.app.db.save(this.slot, state, { quick: true }).then(() => this.rifts?.landsSaved(state.lands)).catch((err) => { console.error('Save failed', err); this.saveErr = err; });
   }
 
   /** The world as it is now, for an export when it can't be stored. */
-  snapshot(): { slot: string; state: SaveState } { return { slot: this.slot, state: this.buildSave(true) }; }
+  snapshot(): { slot: string; state: SaveState } { return { slot: this.slot, state: this.buildSave(true, true) }; }
 
   /** Another tab opens this world: save, close it here and go to the menu.
    *  `late`: that tab didn't wait, so what we have is out of date. */
@@ -2853,8 +2876,10 @@ export class Game {
 
       if (this.state === 'sleeping') this.updateSleep(dt);
       // (between two places the body waits for the ground to be there)
+      if (this.abilities?.open) this.abilities.point(...this.input.consumeMouse()); // (the hand is at the wheel)
       if (this.jumping) this.input.consumeMouse();
-      else this.capture(() => this.player.update(dt));
+      else { this.abilities?.before(); this.capture(() => this.player.update(dt)); }
+      this.abilities?.update(dt, !this.jumping);
       if (location.hash.includes('bowtest')) this.player.bowCharge = 0.9;
       const devBow = (window as unknown as { __bowCharge?: number }).__bowCharge;
       if (devBow !== undefined) this.player.bowCharge = devBow; // dev: harnesses hold a bow draw
@@ -2958,11 +2983,11 @@ export class Game {
     const p0 = this.player;
     const bed = this.sleepBed;
     this.rig.update(dt, {
-      x: p0.pos.x, y: p0.pos.y + p0.eyeHeight() + (this.rifts?.eyeShift() ?? 0), z: p0.pos.z, yaw: p0.yaw, pitch: p0.pitch, up: p0.up,
+      x: p0.pos.x, y: p0.pos.y + p0.eyeHeight() + (this.rifts?.eyeShift() ?? 0) + (this.abilities?.shift ?? 0), z: p0.pos.z, yaw: p0.yaw, pitch: p0.pitch, up: p0.up,
       walk: p0.onGround && !p0.flying ? Math.hypot(p0.vel.x, p0.vel.z) : 0,
       bob: this.hud.settings.bob && !p0.isRiding(),
       shake: p0.shakeT / p0.shakeDur, shakeSize: p0.shakeMag,
-      roll: (this.rifts?.roll() ?? 0) + (reducedMotion() ? 0 : this.nether.cameraRoll() + this.gfx.feel.roll * p0.up), // portal nausea, a lean into sideways steps
+      roll: (this.rifts?.roll() ?? 0) + (this.abilities?.roll ?? 0) + (reducedMotion() ? 0 : this.nether.cameraRoll() + this.gfx.feel.roll * p0.up), // portal nausea, a lean into sideways steps
       fov: this.rifts?.fov(targetFov) ?? targetFov, fovRate: this.rifts?.fov(targetFov) ? 60 : scoping || this.fovKick > 0.2 ? 18 : 10,
       // lying on the pillow: the view sits above the bed looking down its length
       bed: bed ? { x: bed.cx, y: bed.y + 1.45, z: bed.cz, yaw: bed.yaw, pitch: -0.38 } : this.rifts?.pose() ?? null,
@@ -3155,7 +3180,7 @@ export class Game {
     this.tickFire(0.05);
 
     // phantom spawns: 3+ nights without sleep, at night, survival mode
-    if (isNight && this.player.mode === 'survival' && this.nightsAwake >= 3) {
+    if (isNight && this.player.mode === 'survival' && this.nightsAwake >= 3 && !this.rifts?.inside) {
       this.phantomSpawnT -= 0.05;
       if (this.phantomSpawnT <= 0) {
         this.phantomSpawnT = 30 + Math.random() * 30;
@@ -3240,7 +3265,7 @@ export class Game {
         const [x, y, z] = key.split(',').map(Number);
         const id = this.world.getBlock(x, y, z);
         if (GRAVITY_BLOCKS.has(id)) {
-          const below = this.world.getBlock(x, y - 1, z);
+          const below = this.world.getBlock(x, y - this.world.side(y), z);
           if (below === B.AIR || isWet(below)) {
             this.world.setBlock(x, y, z, B.AIR);
             this.entities.spawnFallingBlock(x, y, z, id);
@@ -3838,6 +3863,7 @@ export class Game {
     this.xpOrbs.clear();
     this.throwables.clear();
     this.nether.dispose();
+    this.abilities?.dispose();
     this.rifts?.dispose();
     this.gates.dispose();
     this.map.dispose();

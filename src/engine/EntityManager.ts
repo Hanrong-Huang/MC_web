@@ -6,7 +6,9 @@
 import { m, type Msg } from '../i18n';
 import { share60 } from './ease';
 import * as THREE from 'three';
-import { World } from './World';
+import { World, sideOf } from './World';
+import { moveBody } from '../rifts/gravity';
+import { RIFT } from '../rifts/ids';
 import { moveEntity, inWater, fluidPush, rayAABB, Vec3, MoveResult } from './Physics';
 import { B, I, def, hasDef, allDefs, CROSS_BLOCKS, PLANT_MODELS, isWet, spriteNameFor, CAPTURABLE, mobLabel, BLAST_PROOF } from './Blocks';
 import { isFireproof, RAIL_IDS, RAIL_ENDS, RAIL_Y, isSolid } from './Blocks';
@@ -274,6 +276,8 @@ export class Entity {
   ench?: Record<string, number>;
   /** dimension containing a ground item; inactive-dimension drops stay frozen */
   dropDim: Dim = 'overworld';
+  /** which way its ground is (World.side); vel.y counts away from it */
+  up: 1 | -1 = 1;
   // mob fields
   state: 'idle' | 'wander' | 'flee' | 'chase' | 'fuse' = 'idle';
   stateTime = 0;
@@ -577,6 +581,7 @@ export class EntityManager {
     if (dur !== undefined) e.dmg = dur; // reuse field for tool durability passthrough
     if (mob !== undefined) e.mob = mob;
     if (ench) e.ench = ench;
+    if (dim === this.world.dimension) e.up = sideOf(this.world.split, y);
     e.vel = { x: (Math.random() - 0.5) * 2.4, y: 3.2, z: (Math.random() - 0.5) * 2.4 };
     this.register(e);
     this.scene.add(mesh);
@@ -584,11 +589,12 @@ export class EntityManager {
   }
 
   /** Snapshot local ground items. Callers deliberately use this only for
-   *  single-player saves; network drops are authoritative shared entities. */
-  saveDrops(): GroundDropSave[] {
+   *  single-player saves; network drops are authoritative shared entities.
+   *  What lies in a rift is kept with the rift: only `dim` asks for it. */
+  saveDrops(dim?: Dim): GroundDropSave[] {
     const out: GroundDropSave[] = [];
     for (const e of this.entities) {
-      if (e.kind !== 'drop' || e.dead || e.remote || !hasDef(e.itemId) || e.count <= 0) continue;
+      if (e.kind !== 'drop' || (dim ? e.dropDim !== dim : e.dropDim === RIFT) || e.dead || e.remote || !hasDef(e.itemId) || e.count <= 0) continue;
       out.push({
         id: e.itemId,
         count: Math.floor(e.count),
@@ -606,13 +612,13 @@ export class EntityManager {
 
   /** Restore valid entries from a single-player save. Malformed entries are
    *  ignored rather than creating unusable or immortal entities. */
-  loadDrops(list: GroundDropSave[]): void {
+  loadDrops(list: GroundDropSave[], into?: Dim): void {
     const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
     for (const s of list) {
       if (!s || !Number.isInteger(s.id) || !hasDef(s.id) || !finite(s.count) || s.count <= 0 ||
         !finite(s.x) || !finite(s.y) || !finite(s.z)) continue;
       if (finite(s.age) && s.age >= 300) continue;
-      const dim: Dim = s.dim === 'nether' ? 'nether' : 'overworld';
+      const dim: Dim = into ?? (s.dim === 'nether' ? 'nether' : 'overworld');
       const e = this.spawnDrop(s.x, s.y, s.z, s.id, Math.floor(s.count),
         finite(s.dur) ? Math.max(0, s.dur) : undefined,
         typeof s.mob === 'string' ? s.mob : undefined,
@@ -1345,6 +1351,7 @@ export class EntityManager {
     const mesh = new THREE.Group();
     mesh.add(this.makeBlockMesh(blockId, 0.98));
     const e = new Entity('falling', { x: x + 0.5, y, z: z + 0.5 }, { w: 0.98, h: 0.98 }, mesh);
+    e.up = sideOf(this.world.split, y);
     e.itemId = blockId;
     this.entities.push(e);
     this.scene.add(mesh);
@@ -2334,6 +2341,9 @@ export class EntityManager {
 
   private updateDrop(e: Entity, dt: number, elapsed: number): void {
     const p = this.player!;
+    // (between two cities a thing falls to the nearer one; vel.y counts away from its ground)
+    const up = sideOf(this.world.split, e.pos.y);
+    if (up !== e.up) { e.up = up; e.vel.y = -e.vel.y; }
     if (e.reelT > 0) {
       e.reelT -= dt;
       e.vel.y -= GRAVITY * 0.55 * dt;
@@ -2349,7 +2359,7 @@ export class EntityManager {
     if (e.age > 0.6 && dist < 2.5 && !p.dead) {
       const pull = 26 * dt / Math.max(0.4, dist);
       e.vel.x += dx * pull;
-      e.vel.y += dy * pull;
+      e.vel.y += dy * pull * up;
       e.vel.z += dz * pull;
       // (nobody else has seen it yet: no need to ask the server who gets it)
       if (dist < 0.6 && this.net && (!this.net.modern || this.stream.knows(e))) {
@@ -2388,10 +2398,10 @@ export class EntityManager {
       e.vel.x *= 1 - Math.min(1, 6 * dt);
       e.vel.z *= 1 - Math.min(1, 6 * dt);
     }
-    e.onGround = moveEntity(this.world, e.pos, e.vel, dt, e.box).onGround;
-    if (e.age > 300) e.dead = true; // 5-minute despawn
+    e.onGround = moveBody(this.world, up, e.pos, e.vel, dt, e.box).onGround;
+    if (e.age > 300 || e.pos.y > 400) e.dead = true; // 5-minute despawn
 
-    e.mesh.position.set(e.pos.x, e.pos.y + 0.12 + Math.sin(elapsed * 2 + e.age) * 0.05, e.pos.z);
+    e.mesh.position.set(e.pos.x, e.pos.y + 0.12 * up + Math.sin(elapsed * 2 + e.age) * 0.05, e.pos.z);
     e.mesh.rotation.y = elapsed * 1.4;
   }
 
@@ -2626,16 +2636,16 @@ export class EntityManager {
 
   private updateFalling(e: Entity, dt: number): void {
     e.vel.y -= GRAVITY * dt;
-    const res = moveEntity(this.world, e.pos, e.vel, dt, e.box);
+    const res = moveBody(this.world, e.up, e.pos, e.vel, dt, e.box);
     e.mesh.position.set(e.pos.x, e.pos.y + 0.49, e.pos.z);
     if (res.onGround) {
       e.dead = true;
-      const bx = Math.floor(e.pos.x), by = Math.floor(e.pos.y + 0.01), bz = Math.floor(e.pos.z);
+      const bx = Math.floor(e.pos.x), by = Math.floor(e.pos.y + (e.up > 0 ? 0.01 : 0.97)), bz = Math.floor(e.pos.z);
       const cur = this.world.getBlock(bx, by, bz);
       if (cur === B.AIR || cur === B.WATER) this.world.setBlock(bx, by, bz, e.itemId);
       else this.spawnDrop(bx + 0.5, by + 0.5, bz + 0.5, e.itemId, 1);
     }
-    if (e.pos.y < -8) e.dead = true;
+    if (e.pos.y < -8 || e.pos.y > 300) e.dead = true;
   }
 
   private updateMob(e: Entity, dt: number): void {
@@ -5231,14 +5241,14 @@ export class EntityManager {
     return false;
   }
 
-  saveCarts(): { x: number; y: number; z: number; dim: string }[] {
-    return this.entities.filter((e) => e.kind === 'minecart' && !e.dead)
+  saveCarts(dim?: Dim): { x: number; y: number; z: number; dim: string }[] {
+    return this.entities.filter((e) => e.kind === 'minecart' && !e.dead && (dim ? e.cartDim === dim : e.cartDim !== RIFT))
       .map((e) => ({ x: e.pos.x, y: e.pos.y, z: e.pos.z, dim: e.cartDim }));
   }
 
-  loadCarts(list: { x: number; y: number; z: number; dim: string }[]): void {
+  loadCarts(list: { x: number; y: number; z: number; dim?: string }[], into?: Dim): void {
     for (const c of list) {
-      const e = this.spawnMinecart(Math.floor(c.x), Math.floor(c.y), Math.floor(c.z), c.dim === 'nether' ? 'nether' : 'overworld');
+      const e = this.spawnMinecart(Math.floor(c.x), Math.floor(c.y), Math.floor(c.z), into ?? (c.dim === 'nether' ? 'nether' : 'overworld'));
       e.pos.x = c.x; e.pos.y = c.y; e.pos.z = c.z;
     }
   }
@@ -5267,16 +5277,21 @@ export class EntityManager {
     return driveBoat(e, dt, this.world, fwd, turn, this.audio);
   }
 
-  saveBoats(): { x: number; y: number; z: number; yaw: number; dim: string }[] {
-    return this.entities.filter((e) => e.kind === 'boat' && !e.dead)
+  saveBoats(dim?: Dim): { x: number; y: number; z: number; yaw: number; dim: string }[] {
+    return this.entities.filter((e) => e.kind === 'boat' && !e.dead && (dim ? e.cartDim === dim : e.cartDim !== RIFT))
       .map((e) => ({ x: e.pos.x, y: e.pos.y, z: e.pos.z, yaw: e.yaw, dim: e.cartDim }));
   }
 
-  loadBoats(list: { x: number; y: number; z: number; yaw: number; dim: string }[]): void {
+  loadBoats(list: { x: number; y: number; z: number; yaw: number; dim?: string }[], into?: Dim): void {
     for (const b of list) {
       if (![b.x, b.y, b.z].every(Number.isFinite)) continue;
-      this.spawnBoat(b.x, b.y, b.z, Number.isFinite(b.yaw) ? b.yaw : 0, b.dim === 'nether' ? 'nether' : 'overworld');
+      this.spawnBoat(b.x, b.y, b.z, Number.isFinite(b.yaw) ? b.yaw : 0, into ?? (b.dim === 'nether' ? 'nether' : 'overworld'));
     }
+  }
+
+  /** Take away what lies and stands about in a dimension (a rift that is left). */
+  clearLoose(dim: Dim): void {
+    for (const e of this.entities) if ((e.kind === 'drop' && e.dropDim === dim) || (isVehicle(e.kind) && e.cartDim === dim)) { e.dead = true; e.netSilent = true; }
   }
 
   /** Angry storm-cloud puffs over a mob that has turned on the player. */

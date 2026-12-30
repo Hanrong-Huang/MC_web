@@ -91,7 +91,7 @@ export class RiftUI {
   update(dt: number, playing: boolean): void {
     if (this.titleT > 0 && (this.titleT -= dt) <= 0) this.big.classList.remove('show');
     const touch = touchUI();
-    this.btn.classList.toggle('shown', touch && playing);
+    this.btn.classList.toggle('shown', touch && playing && !this.run.home); // (at home: abilities/Badge.ts)
     this.btn.classList.toggle('spent', !this.run.level.charged);
     const g = `rift-glyph ${this.run.level.glyph}`;
     if (this.glyph.className !== g) this.glyph.className = g;

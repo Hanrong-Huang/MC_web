@@ -10,12 +10,13 @@
 
 import { B } from '../../engine/Blocks';
 import type { RiftMap } from '../build';
-import { Face, rnd } from './kit';
+import { Face, HIGH, LOW, rnd } from './kit';
 import { LOWER, UPPER, across, campfire, ends, foes, gate, lane, row, square, torn } from './streets';
 import { courtyard, gatehouse, waterway } from './map2';
 
 export function buildCity(m: RiftMap): void {
   const L = new Face(m, 1, LOWER), U = new Face(m, -1, UPPER);
+  m.split = (LOW + HIGH) / 2; // (loose things fall to the nearer city)
   bridge(L, U);
   market(L, U);
   waterway(L, U);

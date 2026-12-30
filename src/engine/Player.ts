@@ -151,7 +151,7 @@ export interface PlayerDeps {
   /** Multiplayer lease guard: true when another player has this container open. */
   containerLocked?: (x: number, y: number, z: number) => boolean;
   /** Multiplayer: true when someone else's land claim protects this column (it says so itself). */
-  landLocked?: (x: number, z: number) => boolean;
+  landLocked?: (x: number, z: number, y?: number, held?: number) => boolean;
   onBreak: (blockId: number) => void;
   onPlantSeed: () => void;
   /** Apply bone meal at a block; returns true if something grew. */
@@ -538,7 +538,7 @@ export class Player {
       this.pos.x + d.x * 0.3, ey, this.pos.z + d.z * 0.3, s.id, n, s.dur, s.mob, s.ench,
     );
     // thrown clear of the player, with a pickup delay so it isn't slurped straight back
-    e.vel = { x: d.x * 7.5, y: d.y * 7.5 + 2.2, z: d.z * 7.5 };
+    e.vel = { x: d.x * 7.5, y: d.y * 7.5 * e.up + 2.2, z: d.z * 7.5 };
     e.age = -1.4;
     s.count -= n;
     if (s.count <= 0) inv.slots[inv.selected] = null;
@@ -1398,7 +1398,7 @@ export class Player {
       return;
     }
     const t = this.target;
-    if (this.deps.landLocked?.(t.x, t.z)) { this.cancelBreaking(); return; }
+    if (this.deps.landLocked?.(t.x, t.z, t.y)) { this.cancelBreaking(); return; }
 
     if (this.mode === 'creative') {
       // instant break; throttle only by "new target" so a held click sweeps
@@ -2134,6 +2134,7 @@ export class Player {
       return touches && locked(t.x, t.z);
     }
     if (held.id === I.WARP_PEARL || held.id === I.SNOWBALL || held.id === I.MOB_CATCHER_FILLED || held.id === OAK_BOAT) return false;
+    if (this.rules?.fights) return locked(t.x + t.nx, t.z + t.nz, t.y + t.ny, held.id); // (in a rift only the cell itself counts)
     return locked(t.x, t.z) || locked(t.x + t.nx, t.z + t.nz);
   }
 

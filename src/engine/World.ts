@@ -148,6 +148,9 @@ export function emptyDim(): DimData {
  *  the largest view), which spares building a string key for every read */
 const GRID = 64;
 
+/** 1 below the split, -1 over it. A world without one is 1 all over. */
+export function sideOf(split: number | null | undefined, y: number): 1 | -1 { return split != null && y >= split ? -1 : 1; }
+
 export class World {
   readonly generator: WorldGenerator;
   readonly seed: number;
@@ -199,6 +202,11 @@ export class World {
   private lastPcz = NaN;
   /** EMA of worker generation time per chunk (ms), for the debug overlay */
   genMs = 0;
+
+  /** in a rift with two cities face to face: from this height up everything falls up */
+  split: number | null = null;
+  /** 1 where things fall down, -1 where they fall up */
+  side(y: number): 1 | -1 { return sideOf(this.split, y); }
 
   dimension: Dimension = 'overworld';
   dimData: Record<Dimension, DimData>;
@@ -696,7 +704,7 @@ export class World {
     const W = B.WATER;
     if (this.fluidAt(x + 1, y, z) !== W && this.fluidAt(x - 1, y, z) !== W &&
       this.fluidAt(x, y, z + 1) !== W && this.fluidAt(x, y, z - 1) !== W &&
-      this.fluidAt(x, y + 1, z) !== W) return false;
+      this.fluidAt(x, y + this.side(y), z) !== W) return false;
     const source = !this.lavaLevels.has(`${x},${y},${z}`);
     if (!this.setBlock(x, y, z, source ? B.OBSIDIAN : B.COBBLE)) return false;
     this.onFluidFizz(x, y, z);
@@ -827,11 +835,12 @@ export class World {
       if (this.isFluidSource(fluid, x + dx, y, z + dz)) sources++;
       if (a > maxAmt) maxAmt = a;
     }
+    const up = this.side(y);
     if (fluid === B.WATER && sources >= 2) {
-      const below = this.fluidAt(x, y - 1, z);
-      if (isSolid(below) || this.isFluidSource(B.WATER, x, y - 1, z)) return 0;
+      const below = this.fluidAt(x, y - up, z);
+      if (isSolid(below) || this.isFluidSource(B.WATER, x, y - up, z)) return 0;
     }
-    if (this.fluidAt(x, y + 1, z) === fluid) return World.FALLING;
+    if (this.fluidAt(x, y + up, z) === fluid && this.side(y + up) === up) return World.FALLING;
     const k = maxAmt - this.dropOff(fluid);
     return k <= 0 ? -1 : 8 - k;
   }
@@ -874,9 +883,11 @@ export class World {
   /** Vanilla spread: down if it can, else (sources, or anything not resting
    *  on more of itself) sideways toward the nearest drop. */
   private spreadFluid(fluid: number, x: number, y: number, z: number, level: number): void {
-    const below = this.fluidAt(x, y - 1, z);
+    const dn = y - this.side(y);
+    if (dn >= CY) return; // (off the top of the world)
+    const below = this.fluidAt(x, dn, z);
     if (this.canHoldFluid(below) || (fluid === B.LAVA && below === B.WATER)) {
-      this.spreadTo(fluid, x, y - 1, z, World.FALLING, true);
+      this.spreadTo(fluid, x, dn, z, World.FALLING, true);
       // a source with 3+ source neighbours also feeds its sides (lake edges)
       if (this.sourceNeighbours(fluid, x, y, z) >= 3) this.spreadToSides(fluid, x, y, z, level);
     } else if (level === 0 || below !== fluid) {
@@ -902,7 +913,7 @@ export class World {
       const [dx, dz] = World.DIRS[d];
       const nx = x + dx, nz = z + dz;
       if (!this.canPassThrough(fluid, nx, y, nz)) continue;
-      const dist = this.isHole(fluid, nx, y - 1, nz) ? 0 : this.slopeDistance(fluid, nx, y, nz, 1, -dx, -dz);
+      const dist = this.isHole(fluid, nx, y - this.side(y), nz) ? 0 : this.slopeDistance(fluid, nx, y, nz, 1, -dx, -dz);
       if (dist < best) { best = dist; dirs = 0; }
       if (dist <= best) dirs |= 1 << d;
     }
@@ -939,7 +950,7 @@ export class World {
       if (dx === backX && dz === backZ) continue;
       const nx = x + dx, nz = z + dz;
       if (!this.canPassThrough(fluid, nx, y, nz)) continue;
-      if (this.isHole(fluid, nx, y - 1, nz)) return depth;
+      if (this.isHole(fluid, nx, y - this.side(y), nz)) return depth;
       if (depth < this.slopeFindDistance(fluid)) {
         const d = this.slopeDistance(fluid, nx, y, nz, depth + 1, -dx, -dz);
         if (d < best) best = d;
@@ -978,14 +989,15 @@ export class World {
       if (nid === fluid) diff = own - this.fluidHeight(fluid, nx, y, nz);
       else if (nid === B.AIR || FLUID_WASHABLE.has(nid)) {
         // open neighbour: water runs toward it if it pours off a ledge there
-        if (this.fluidAt(nx, y - 1, nz) === fluid) diff = own - (this.fluidHeight(fluid, nx, y - 1, nz) - 8 / 9);
+        const dn = y - this.side(y);
+        if (this.fluidAt(nx, dn, nz) === fluid) diff = own - (this.fluidHeight(fluid, nx, dn, nz) - 8 / 9);
       }
       out.x += dx * diff; out.z += dz * diff;
     }
     const lvl = this.levelsFor(fluid).get(`${x},${y},${z}`);
     if (lvl !== undefined && lvl >= World.FALLING) {
       for (const [dx, dz] of World.DIRS) {
-        if (isSolid(this.fluidAt(x + dx, y, z + dz)) || isSolid(this.fluidAt(x + dx, y + 1, z + dz))) { out.y = -6; break; }
+        if (isSolid(this.fluidAt(x + dx, y, z + dz)) || isSolid(this.fluidAt(x + dx, y + this.side(y), z + dz))) { out.y = -6; break; }
       }
     }
     const len = Math.hypot(out.x, out.y, out.z);

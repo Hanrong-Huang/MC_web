@@ -10,7 +10,9 @@ import { bindingFor, normalizeCode } from '../engine/Keybinds';
 import { m, put, putAttr, type Msg } from '../i18n';
 import { gateIcon, ICON_H, ICON_W, type SignId } from '../rifts/gate/signs';
 import type { GateMark } from '../rifts/gate/Gates';
-import { RIFT_NAMES } from '../rifts/ids';
+import { ABILITIES, ABILITY_OF } from '../abilities/ids';
+import { LINES } from '../engine/pets/data';
+import { RIFT_NAMES, RIFT_PETS } from '../rifts/ids';
 import type { RiftSave } from '../rifts/Rifts';
 import { closeKey, el, key, tip, txt } from './dom';
 import { Seen, TILE, Tiles, type MapDim, type Paint, type Tile } from './mapData';
@@ -50,6 +52,8 @@ function picture(kind: keyof typeof PLACE, px: number): HTMLCanvasElement {
   return c;
 }
 const WINDS = [m('north'), m('northeast'), m('east'), m('southeast'), m('south'), m('southwest'), m('west'), m('northwest')];
+
+const MEDAL: Record<number, Msg> = { 1: m('Bronze'), 2: m('Silver'), 3: m('Gold') };
 
 export class WorldMap {
   readonly seen: Seen;
@@ -219,6 +223,11 @@ export class WorldMap {
       } else {
         coords(); far();
         if (s?.cleared) txt('div', 'wm-line', c, m('Beaten in {min} min, {falls} falls', { min: Math.max(1, Math.round(s.cleared.time / 60)), falls: s.cleared.falls }));
+        const able = ABILITY_OF[g.id];
+        const won = el('div', 'wm-won', c), bit = (label: string, v: Msg): void => { const b = el('div', '', won); txt('span', 'dim', b, label); txt('b', '', b, v); };
+        bit('Medal', MEDAL[s?.cleared?.medal ?? 1] ?? MEDAL[1]);
+        if (able) bit('Ability', ABILITIES[able].name);
+        bit('Pet', m(LINES.find((l) => l.id === RIFT_PETS[g.id])?.forms[0].name ?? '-'));
         const go = key(c, 'Teleport', () => { if (this.host.wait()) return; const to = g; this.close(); this.host.travel(to); }, this.host.audio, 'go wm-go');
         const why = el('div', 'wm-line dim wm-why', c);
         this.refresh = () => { const w = this.host.wait(); go.disabled = !!w; why.classList.toggle('hidden', !w); if (w) put(why, w); };

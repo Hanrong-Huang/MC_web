@@ -99,6 +99,9 @@ export interface PauseHandlers {
   onTutorial: () => void;
   /** measure how fast this device draws (not in multiplayer) */
   onSpeedTest?: () => void;
+  /** only while in a rift; `riftHome` false: out of another go, back to the home */
+  onLeaveRift?: () => void;
+  riftHome?: boolean;
 }
 
 /** Client-side display preferences (persisted in localStorage). */
@@ -1632,6 +1635,8 @@ export class HUD {
         setTimeout(() => { relabel(save, 'Save Game'); save.disabled = false; }, 1200);
       });
     }, a, '', 'save');
+    const out = key(panel, 'Leave the Rift', () => this.pauseH?.onLeaveRift?.(), a, 'wide', 'door');
+    this.pauseSyncers.push(() => { out.classList.toggle('hidden', !this.pauseH?.onLeaveRift); relabel(out, this.pauseH?.riftHome === false ? 'Leave This Run' : 'Leave the Rift'); });
     const foot = el('div', 'pause-foot', panel);
     const modeBtn = key(foot, '', () => this.pauseH?.onToggleMode(), a, '', 'mode');
     this.pauseSyncers.push(() => relabel(modeBtn, this.pauseMode === 'survival' ? 'Game Mode: Survival' : 'Game Mode: Creative'));

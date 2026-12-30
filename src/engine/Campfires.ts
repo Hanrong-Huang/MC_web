@@ -69,6 +69,16 @@ export class Campfires {
     return [...this.fires].map(([k, f]) => ({ k, items: [...f.items], t: [...f.t] }));
   }
 
+  /** What is on the fires of one dimension; with `put` they are replaced by that. */
+  of(dim: string, put?: { k: string; items: number[]; t: number[] }[]): { k: string; items: number[]; t: number[] }[] {
+    if (put) {
+      for (const k of [...this.fires.keys()]) if (k.startsWith(`${dim}|`)) this.fires.delete(k);
+      for (const e of put) if (e.k.startsWith(`${dim}|`)) this.fires.set(e.k, { items: [0, 1, 2, 3].map((i) => e.items[i] | 0), t: [0, 1, 2, 3].map((i) => +e.t?.[i] || 0) });
+      return put;
+    }
+    return this.serialize().filter((e) => e.k.startsWith(`${dim}|`));
+  }
+
   load(list: { k: string; items: number[]; t: number[] }[] | undefined): void {
     this.fires.clear();
     for (const e of list ?? []) {
