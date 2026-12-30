@@ -21,6 +21,7 @@ import { Sky } from './gfx/Sky';
 import { SunShadow } from './gfx/SunShadow';
 import { Post } from './gfx/Post';
 import { patchLambert, setLitDefines } from './gfx/LitPatch';
+import { armMesh } from './gfx/Arm';
 import { HandMotion } from './gfx/Motion';
 
 /** Held-orb throw timeline (fractions of ORB_THROW_TIME): the wind-up ends and
@@ -258,8 +259,9 @@ export class Renderer {
     try { ui = JSON.parse(localStorage.getItem('voxelcraft.ui') ?? '{}') ?? {}; } catch { /* default */ }
     const fancy = ui.fancy !== false, post = ui.post ?? !coarse, materials = ui.materials ?? !coarse, shadows = ui.shadows ?? (coarse ? 0 : 2);
     const msaa = fancy && !post && !coarse && !navigator.webdriver;
-    // (on a phone's fine screen steps this small don't show; the pixels saved do)
-    this.smooth = !(coarse && window.devicePixelRatio >= 2.5);
+    // (several samples a pixel are the dearest thing of all on a phone, which gets
+    // its edges smoothed in the last pass instead)
+    this.smooth = !coarse;
     this.governor = this.newGovernor();
     patchLambert();
     // (an opaque canvas: THREE would ask for a see-through one, which the page
@@ -389,7 +391,7 @@ export class Renderer {
   /** Where the automatic resolution starts: a phone with effects on begins a
    *  little lower and climbs, rather than stutter first. */
   private newGovernor(): Governor {
-    return new Governor(!this.phone ? 1 : this.postOn || this.shadowLevel ? 0.8 : 0.9, this.phone ? 0.5 : 0.5);
+    return new Governor(!this.phone ? 1 : this.postOn || this.shadowLevel ? 0.8 : 0.9, 0.5);
   }
 
   /** Graphics: Fancy (water caustics + cloud reflections, underwater light,
@@ -477,12 +479,12 @@ export class Renderer {
     this.sky.setPixelRatio(this.three.getPixelRatio());
   }
 
-  /** Feed a frame (ms, and its script time) while in game; steers the auto scale. */
-  adaptResolution(ms: number, busy: number, target: number): void {
+  /** Feed a frame (ms) while in game; steers the auto scale. */
+  adaptResolution(ms: number, target: number): void {
     if (this.scaleMode !== 0 || this.held !== null) return;
     // headless test browsers render in software: keep their output stable
     if (navigator.webdriver) return;
-    if (this.governor.feed(ms, busy, target)) this.applyScale(this.governor.scale);
+    if (this.governor.feed(ms, target)) this.applyScale(this.governor.scale);
   }
 
   private onResize = (): void => {
@@ -983,9 +985,7 @@ export class Renderer {
       if (isBow) { this.heldScale = ITEM_SCALE / 0.36; mesh.scale.setScalar(this.heldScale); }
     } else {
       // bare arm: poking in from the lower right
-      const arm = new THREE.Group();
-      const skin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.62), new THREE.MeshLambertMaterial({ color: 0xc99672 }));
-      arm.add(skin);
+      const arm = armMesh();
       arm.position.set(0.1, -0.14, 0.12);
       arm.rotation.set(0.62, -0.42, 0.2);
       this.heldMesh = arm;

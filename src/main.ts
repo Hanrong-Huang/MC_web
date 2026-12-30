@@ -32,6 +32,8 @@ import { meshLanes, deviceHints } from './engine/Device';
 import { FramePacer } from './engine/FramePacer';
 import { CameraRig, noEvents } from './engine/CameraRig';
 import { AutoQuality } from './engine/AutoQuality';
+import { groundOf } from './engine/gfx/SunShadow';
+import { keyLock, leaveFreely } from './engine/KeyLock';
 import { damp, reducedMotion, smooth, smoother } from './engine/ease';
 import { Veil, type VeilLook } from './ui/Veil';
 import { buildRigged, warmMobs } from './engine/mobs/registry';
@@ -254,10 +256,12 @@ export class Game {
     app.hud.multiplayer = !!net;
     this.slot = slot;
     this.hud = app.hud;
+    this.hud.frameInfo = () => ({ scale: this.renderer.renderScale(), busy: this.pacer.busy });
     this.audio = app.audio;
     this.atlas = app.atlas;
     this.status = new StatusHUD(app.root);
-    this.hints = new Hints(app.root);
+    this.hints = new Hints(app.root, this.audio);
+    this.hud.speaking = () => this.showingOff() || !!this.hints.showing;
     this.veteran = !!save;
     this.mapOverlay = new MapOverlay(app.root, app.atlas);
 
@@ -272,6 +276,7 @@ export class Game {
     this.rig = new CameraRig(this.renderer.camera);
     this.quality = app.quality;
     this.watchGraphics();
+    this.renderer.shadows.ground = (cx, cz) => { const c = this.world.getChunk(cx, cz); return c?.ready ? groundOf(c) : 0; };
     this.renderer.blockAt = (x, y, z) => this.world.getBlock(x, y, z); // outline shape
     this.input = new Input(this.renderer.canvas);
     if (net) {
@@ -1533,6 +1538,7 @@ export class Game {
         if (n >= 1 && n <= 9 && this.state === 'playing') this.player.selectSlot(n - 1);
         return;
       }
+      if (code === 'ControlLeft' && this.state === 'playing' && !keyLock.active && !actionsFor(code).length) keyLock.missed = performance.now();
       // rebindable actions (Keybinds.ts); several can share a key
       for (const act of actionsFor(code)) this.onAction(act, doubleTap);
       // a question from another player, if the keys do nothing else
@@ -1549,8 +1555,10 @@ export class Game {
           if (this.state !== 'loading') this.takeScreenshot();
           break;
         case 'Escape':
-          // with pointer lock active the browser eats Esc; this handles menus
-          if (this.hud.isControlsOpen()) this.closeControls();
+          // with pointer lock active the browser eats Esc and frees the mouse;
+          // this handles menus, and playing in the fullscreen that has all keys
+          if (keyLock.active && this.state === 'playing' && !this.hud.isControlsOpen() && !this.hud.isAdvancementsOpen()) this.openPause();
+          else if (this.hud.isControlsOpen()) this.closeControls();
           else if (this.state === 'container') this.closeContainer();
           else if (this.hud.isAdvancementsOpen()) this.hud.hideAdvancements();
           else if (this.state === 'sleeping') this.leaveBed();
@@ -1587,6 +1595,7 @@ export class Game {
           else if (this.state === 'paused') this.resume();
         },
         onChat: () => this.openChat(true),
+        onTip: () => this.onAction('tip', false),
         onPlayers: () => {
           if (this.input.keys.has('@players')) { this.input.keys.delete('@players'); return; }
           this.input.keys.add('@players');
@@ -1630,7 +1639,7 @@ export class Game {
   startTutorial(): void {
     if (!this.touch) return;
     this.tutorial?.end();
-    this.tutorial = new TouchTutorial(this.touch);
+    this.tutorial = new TouchTutorial(this.app.root, this.touch);
   }
 
   /** The browser can take the graphics away (a phone short of memory, a driver
@@ -1647,7 +1656,7 @@ export class Game {
       if (this.state === 'playing') this.openPause();
       clear = showProblem(this.app.root, t('Graphics interrupted'),
         t('The browser stopped the 3D view, usually because the device ran short of memory. It often comes back by itself in a moment. You can also save and reload the page.'), [
-          { label: t('Save and Reload'), primary: true, run: () => { void this.saveGame().finally(() => location.reload()); } },
+          { label: t('Save and Reload'), primary: true, run: () => { void this.saveGame().finally(() => { leaveFreely(); location.reload(); }); } },
           { label: t('Keep Waiting'), run: () => clear?.() },
         ]);
     });
@@ -1898,6 +1907,9 @@ export class Game {
         break;
       case 'chat':
         if (playing) this.openChat();
+        break;
+      case 'tip':
+        if (playing) this.hints.toggle();
         break;
       case 'players':
         if (playing) { const l = this.playerListRows(); this.chat.showPlayers(l.title, l.rows); }
@@ -2763,9 +2775,9 @@ export class Game {
 
   /** The page is being hidden or closed (a phone may never bring it back):
    *  write the world in one go, without waiting for a save in flight. */
-  saveOnHide(): void {
+  saveOnHide(sure = false): void {
     if (this.disposed || this.saveOff || this.state === 'loading') return;
-    if (performance.now() - this.hiddenAt < 1500) return; // hidden, then closed: once is enough
+    if (!sure && performance.now() - this.hiddenAt < 1500) return; // hidden, then closed: once is enough
     this.hiddenAt = performance.now();
     if (this.net) { void this.saveGame(); return; }
     const state = this.buildSave(true);
@@ -3015,7 +3027,7 @@ export class Game {
     // video settings + the auto render scale (fed while actually in game)
     this.renderer.setRenderScale(this.hud.settings.scale);
     this.renderer.setFancy(this.hud.settings.fancy);
-    if (!paused && this.state !== 'loading' && !this.jumping && !this.pacer.returned) this.renderer.adaptResolution(this.pacer.raw, this.pacer.busy, this.pacer.target);
+    if (!paused && this.state !== 'loading' && !this.jumping && !this.pacer.returned) this.renderer.adaptResolution(this.pacer.raw, this.pacer.target);
     this.renderer.updateHeld(dt, this.player.isMoving());
     if (this.state === 'playing') {
       const br = this.player.breaking;
@@ -3498,6 +3510,12 @@ export class Game {
     }
   }
 
+  /** The start of a world: the camera coming down, the turn-your-phone card, the
+   *  touch guide. Hints and place names wait until they are over. */
+  private showingOff(): boolean {
+    return this.introT < INTRO_TIME || !!this.touch?.asking || !!this.tutorial?.active;
+  }
+
   /** Feed the first-hour hints (Hints.ts) what they look at. */
   private updateHints(dt: number): void {
     const p = this.player, inv = p.inventory;
@@ -3521,7 +3539,9 @@ export class Game {
       if (this.adv.isUnlocked('iron_age')) furnace++;
     }
     const br = p.breaking, bid = br ? this.world.getBlock(br.x, br.y, br.z) : 0;
-    this.hints.update(dt, this.hud.settings.hints, !!this.tutorial?.active || this.introT < INTRO_TIME, {
+    // (a hint that can't wait may stand beside a place name; the others take turns)
+    const now = !!p.bobber && p.bobber.biteT > 0 || p.air < 12;
+    this.hints.update(dt, this.hud.settings.hints, this.showingOff() || this.hud.titleUp && !now, {
       playing: this.state === 'playing' && !this.rifts?.inside, survival: p.mode === 'survival', nether: this.world.dimension === 'nether',
       t: this.worldT, dayTime: this.dayTime, day: Math.floor(this.worldDays) + 1,
       logs, planks, table, pick, stone, torch, food, ore, furnace, bed: bed || !!this.spawnPoint,
@@ -3532,6 +3552,7 @@ export class Game {
       swimmingLow: p.air < 12 && p.underwaterEye() && p.mode === 'survival',
       veteran: this.veteran, tableNear: false, died: this.diedNow, gliderWorn: inv.armor.some((a) => a?.id === I.GLIDER),
       pets: this.entities.petStatus().length > 0, catcher, caught: this.entities.pets.list.length > 0,
+      ctrl: performance.now() - keyLock.missed < 5000,
     });
   }
 
@@ -3857,7 +3878,9 @@ export class Game {
     this.world.dispose(); // stop the terrain-generation workers
     this.input.exitLock();
     this.input.dispose();
+    this.tutorial?.dispose();
     this.touch?.dispose();
+    this.hud.speaking = () => false;
     this.unsubInputMode?.();
     this.audio.setRain('off');
     this.entities.clear();
