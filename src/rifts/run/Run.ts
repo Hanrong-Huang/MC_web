@@ -345,11 +345,14 @@ export class Run implements PlayerRules {
       { x: p.pos.x, y: p.pos.y + p.eyeHeight(), z: p.pos.z, yaw: p.yaw });
   }
 
+  /** falls don't hurt here (gravity.ts) */
+  readonly soft = true;
+
   /** Seen from the side: whoever comes down just short of a ledge, and holds on
    *  toward it, gets a foot up on it. */
   private ledge(): void {
     const p = this.player, l = Math.hypot(p.wish.x, p.wish.z);
-    if (!this.view.away || p.dead || p.onGround || p.flying || p.size !== 1 || p.up < 0 || p.vel.y > 1 || p.vel.y < -14 || l < 0.3) return;
+    if (this.view.shot?.kind !== 'side' || p.dead || p.onGround || p.flying || p.size !== 1 || p.up < 0 || p.vel.y > 1 || p.vel.y < -14 || l < 0.3) return;
     const w = this.world, y = Math.floor(p.pos.y), X = Math.floor(p.pos.x + p.wish.x / l * (p.box.w / 2 + 0.2)), Z = Math.floor(p.pos.z + p.wish.z / l * (p.box.w / 2 + 0.2)), up = y + 1 - p.pos.y;
     if (up > 0.96 || !w.isSolidAt(X, y, Z) || w.isSolidAt(X, y + 1, Z) || w.isSolidAt(X, y + 2, Z) || w.isSolidAt(Math.floor(p.pos.x), y + 2, Math.floor(p.pos.z))) return;
     p.vel.y = Math.sqrt(64 * (up + 0.14));
