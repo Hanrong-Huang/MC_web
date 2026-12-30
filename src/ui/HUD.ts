@@ -2591,6 +2591,13 @@ export class HUD {
     return g;
   }
 
+  private playerPreview(parent: HTMLElement, inv: Inventory): void {
+    const preview = el('div', 'player-preview', parent);
+    preview.appendChild(scaled(drawPlayerFigure(inv.armor.map((a) => (a ? def(a.id).name : null))), 4));
+    const pts = inv.armorPoints();
+    if (pts > 0) el('div', 'preview-armor', preview, `Armor ${pts}`);
+  }
+
   /** Phones held sideways get two short panels side by side. */
   private compactLayout(): boolean {
     return touchUI() && window.innerHeight < 520 && window.innerWidth > window.innerHeight;
@@ -2627,7 +2634,7 @@ export class HUD {
     title.textContent =
       view.kind === 'table' ? 'Crafting Table' :
       view.kind === 'furnace' ? 'Furnace' :
-      view.kind === 'chest' ? 'Chest' :
+      view.kind === 'chest' && !chestAside ? 'Chest' :
       view.kind === 'trade' ? 'Villager Trades' : 'Inventory';
     panel.setAttribute('aria-label', title.textContent);
     const hbtns = el('div', 'ctr-hbtns', header);
@@ -2740,6 +2747,7 @@ export class HUD {
     if (view.kind === 'chest' && view.chest) {
       const chest = view.chest;
       const sec = el('div', 'ctr-section chest-section', chestAside ? side! : panel);
+      if (chestAside) side!.prepend(el('div', 'ctr-header')), el('div', 'panel-title', side!.firstElementChild as HTMLElement, 'Chest');
       const grid = this.grid(sec, 9);
       for (let i = 0; i < chest.slots.length; i++) {
         this.slotEl(grid, chest.slots[i], (btn, shift) => {
@@ -2759,11 +2767,7 @@ export class HUD {
       if (view.kind === 'inventory') {
         armorSlots(craftArea, compact ? 'square' : '');
         if (!compact) {
-          const preview = el('div', 'player-preview', craftArea);
-          const names = inv.armor.map((a) => (a ? def(a.id).name : null));
-          preview.appendChild(scaled(drawPlayerFigure(names), 4));
-          const pts = inv.armorPoints();
-          if (pts > 0) el('div', 'preview-armor', preview, `Armor ${pts}`);
+          this.playerPreview(craftArea, inv);
         }
       }
       const craftBlock = el('div', 'craft-block', craftArea);
@@ -2920,7 +2924,8 @@ export class HUD {
       grid.scrollTop = creativeScroll;
       // armor and the bin sit above the bags
       const top = el('div', 'craft-area creative-top', panel);
-      armorSlots(top, 'row');
+      armorSlots(top, compact ? 'row' : '');
+      if (!compact) this.playerPreview(top, inv);
       const trash = this.slotEl(top, null, () => {
         if (this.cursor) this.audio.play('click');
         this.cursor = null;

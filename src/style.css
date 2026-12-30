@@ -149,7 +149,7 @@ h2.panel-title { font-size: 24px; }
   border: 8px solid transparent; border-image: var(--f-well) 16 fill / 8px; background: none; border-radius: 0;
   font-family: var(--pf); font-size: 16px; line-height: 1.2; -webkit-appearance: none; appearance: none;
 }
-.menu-input::placeholder { color: var(--dim); opacity: 1; }
+.menu-input::placeholder { color: var(--dim); opacity: 1; font-family: var(--ff); font-size: 14px; }
 .menu-input:focus { box-shadow: 0 0 0 2px var(--amber); }
 .menu-input::-webkit-search-cancel-button { display: none; }
 
@@ -222,7 +222,7 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 #app:has(#pause-overlay:not(.hidden), #death-overlay:not(.hidden), #container-screen:not(.hidden), #layout-editor) :is(#crosshair, #cross-ring) { display: none; }
 
 /* the open bags already show the hotbar */
-#app:has(#container-screen:not(.hidden)) :is(#hud-bottom, .world-info, #biome-title) { opacity: 0; }
+#app:has(#container-screen:not(.hidden)) :is(#hud-bottom, .minimap, .world-info, #biome-title) { opacity: 0; }
 
 #hitmarker { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; transform: translate(-50%, -50%); opacity: 0; z-index: 11; }
 #hitmarker::before, #hitmarker::after { content: ''; position: absolute; left: 11px; top: 0; width: 4px; height: 26px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,0.5); }
@@ -611,7 +611,9 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 .wseed { font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wmode { margin-right: 7px; } .wmode.survival { color: var(--grass-hi); } .wmode.creative { color: var(--sky); }
 .wbtns { display: flex; gap: 4px; flex: none; }
-.wbtns .icon { display: none; }
+/* Export and Delete are pictures with their names for screen readers */
+.wbtns .mc-btn { min-height: 42px; } .wbtns .mc-btn:not(.play-btn) { padding: 0 0 3px; }
+.wbtns .btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .world-row:not(:hover, :focus-within) .wbtns .mc-btn:not(.play-btn) { opacity: 0.75; }
 
 /* ---------- container screens ---------- */
@@ -630,7 +632,7 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 .craft-area { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .kind-table .craft-area, .kind-furnace .furnace-area { justify-content: center; padding: 8px 0; }
 .armor-col { display: flex; flex-direction: column; } .armor-col.row { flex-direction: row; } .armor-col.square { display: grid; grid-template-columns: repeat(2, var(--slot)); }
-.creative-top { justify-content: space-between; margin-bottom: 8px; }
+.creative-top { justify-content: space-between; } .creative-top .player-preview { margin-right: auto; } .creative-top .trash-slot { align-self: flex-end; }
 .player-preview { width: 104px; height: calc(4 * var(--slot)); flex: none; position: relative; overflow: hidden; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px; border: 2px solid; border-color: #0c0806 #4f4033 #4f4033 #0c0806; background: linear-gradient(#4c6a94, #86a7c4 62%, #4d6d34 62% 72%, #6a4c31 72%); }
 .player-preview canvas { animation: breathe 3s ease-in-out infinite; transform-origin: 50% 100%; }
 @keyframes breathe { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.015); } }
@@ -732,7 +734,9 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 .compact .furnace-col { gap: 0; } .compact .kind-furnace .furnace-flame { height: 24px; }
 .compact :is(.kind-chest, .kind-furnace, .kind-trade) { align-items: center; }
 .compact :is(.kind-chest, .kind-furnace, .kind-trade) .main-panel { max-height: 100%; }
-.compact .chest-panel { flex: none; width: calc(9 * var(--slot) + 16px); justify-content: center; }
+.compact .kind-chest { align-items: center; } .compact .chest-panel { flex: none; width: calc(9 * var(--slot) + 16px); gap: 0; align-self: stretch; }
+.chest-panel .ctr-header { min-height: 40px; }
+.compact .kind-chest:has(.chest-panel) { height: auto; margin: auto 0; }
 .compact .trade-list { max-height: calc(100vh - 240px); min-height: 60px; }
 @media (max-height: 355px) { #container-screen.compact:has(.chest-panel) { --slot: min(40px, calc((100vw - var(--sl) - var(--sr) - 46px) / 18)); } }
 @media (max-width: 680px) { .compact .craft-area { gap: 6px; } .compact .gui-arrow:not(.small) { width: 20px; } .compact .craft-main { gap: 3px; } }
@@ -989,10 +993,6 @@ html.touch-ui #app.has-minimap .world-info { top: calc(8px + var(--st)); right: 
   .continue-card { min-height: 68px; } .cont-pic { width: 84px; height: 48px; } .cont-label { font-size: 16px; } .cont-play { width: 24px; height: 24px; }
   .card-head { margin-bottom: 4px; } .card-form { gap: 8px; } .mode-card { min-height: 64px; padding: 0 2px; } .mode-card canvas { width: 32px; height: 32px; }
   .card-form > .mc-btn { min-height: 46px; }
-  /* Export and Delete shrink to their pictures */
-  .wbtns .mc-btn:not(.play-btn) { padding: 0 0 3px; } .wbtns .mc-btn:not(.play-btn) .icon { display: block; }
-  .wbtns .mc-btn:not(.play-btn) .btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .wbtns .mc-btn { min-height: 42px; }
   .wseed { display: none; } .wicon.thumb { width: 80px; height: 46px; } .world-row { gap: 10px; }
 }
 @media (max-height: 400px) and (max-width: 720px) {
@@ -1004,10 +1004,13 @@ html.touch-ui #app.has-minimap .world-info { top: calc(8px + var(--st)); right: 
 @media (max-height: 355px) {
   .menu-logo-wrap { margin-bottom: 4px; } .menu-splash { display: none; }
   .menu-nav { display: grid; grid-template-columns: 1fr 1fr; }
-  .nav-btn { gap: 6px; padding: 0 0 3px; } .nav-btn .icon { width: 16px; height: 16px; }
+  .nav-btn { padding: 0 0 3px; justify-content: center; } .nav-btn .icon { display: none; }
   .continue-card { min-height: 60px; }
   .mode-card { min-height: 52px; } .mode-desc { line-height: 1.2; }
   .pause-panel { gap: 4px; } .back-btn { min-height: 44px; }
+  .opt-tab { min-height: 38px; }
+  .compact .item-detail { display: none; }
+  .load-diorama { height: 34vh; } .load-tip { display: none; }
 }
 /* title held upright: one column */
 @media (max-width: 760px) and (orientation: portrait) {
