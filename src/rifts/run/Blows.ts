@@ -13,7 +13,7 @@ import type { Run } from './Run';
 
 export interface Warning {
   /** who strikes: a creature, or a point (it may move) */
-  from: { x: number; y: number; z: number } | { pos: { x: number; y: number; z: number }; my: number };
+  from: { x: number; y: number; z: number } | { pos: { x: number; y: number; z: number }; my: number; dead?: boolean };
   /** until it lands, on the creatures' clock */
   secs: number;
   /** no step to the side helps: it takes the rule of this rift */
@@ -21,7 +21,7 @@ export interface Warning {
   /** what helps, in a few words: said to whoever keeps being caught */
   hint?: Msg;
 }
-export interface Tell extends Warning { id: string; t: number; slow: boolean }
+export interface Tell extends Warning { id: string; t: number; slow: boolean; hit: boolean }
 
 /** caught this often running: the next one is shown slowly */
 const TWICE = 2;
@@ -31,7 +31,6 @@ const SLOW = 0.4;
 export class Blows {
   readonly now: Tell[] = [];
   private caught = new Map<string, number>();
-  private landed = new Set<string>();
   /** blows shown slowly, and got out of afterwards (tests) */
   shown = 0; learnt = 0;
   constructor(private run: Run) {}
@@ -39,17 +38,16 @@ export class Blows {
   /** It is about to strike. Says whether it is being shown slowly. */
   warn(id: string, w: Warning): boolean {
     const slow = (this.caught.get(id) ?? 0) >= TWICE;
-    this.landed.delete(id);
     const old = this.now.findIndex((t) => t.id === id && t.from === w.from);
     if (old >= 0) this.now.splice(old, 1);
-    this.now.push({ ...w, id, t: 0, slow });
+    this.now.push({ ...w, id, t: 0, slow, hit: false });
     if (slow) { this.shown++; if (w.hint) this.run.ui.say(w.hint, Math.max(2.4, w.secs / SLOW)); }
     return slow;
   }
   /** It was stopped before it came to anything. */
   off(id: string): void { for (let i = this.now.length - 1; i >= 0; i--) if (this.now[i].id === id) this.now.splice(i, 1); }
   /** It landed on the player. */
-  hit(id: string): void { this.landed.add(id); this.caught.set(id, (this.caught.get(id) ?? 0) + 1); }
+  hit(id: string): void { for (const t of this.now) if (t.id === id) t.hit = true; this.caught.set(id, (this.caught.get(id) ?? 0) + 1); }
 
   /** how fast time goes for everybody else */
   get pace(): number { return this.now.some((t) => t.slow && t.t < t.secs) ? SLOW : 1; }
@@ -59,8 +57,9 @@ export class Blows {
     for (let i = this.now.length - 1; i >= 0; i--) {
       const t = this.now[i];
       t.t += dt;
+      if ('pos' in t.from && t.from.dead) { this.now.splice(i, 1); continue; } // (nothing comes of it any more)
       if (t.t < t.secs + 0.9) continue;
-      if (!this.landed.has(t.id)) { if (t.slow) this.learnt++; this.caught.delete(t.id); }
+      if (!t.hit) { if (t.slow) this.learnt++; this.caught.delete(t.id); }
       this.now.splice(i, 1);
     }
   }

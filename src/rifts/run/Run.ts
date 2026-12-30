@@ -198,8 +198,7 @@ export class Run implements PlayerRules {
         this.ui.guide.again();
       }
       p.untouchable = false;
-      this.retrying = false;
-      return this.host.lift(0.3);
+      return this.up_(0.3);
     });
   }
   /** Somebody takes you to a place by name, behind a curtain. */
@@ -209,9 +208,14 @@ export class Run implements PlayerRules {
     this.retrying = true;
     void this.host.cover(0.35).then(() => {
       if (!this.over) { this.stand(at, 1); this.host.arrive(); }
-      this.retrying = false;
-      return this.host.lift(0.6);
+      return this.up_(0.6);
     });
+  }
+  /** The curtain goes up, unless something was the end of you behind it. */
+  private up_(seconds: number): Promise<void> {
+    this.retrying = false;
+    if (!this.over && this.player.dead) { this.fell(); return Promise.resolve(); }
+    return this.host.lift(seconds);
   }
   private async again(): Promise<void> {
     const p = this.player, hunger = p.hunger;
@@ -273,7 +277,7 @@ export class Run implements PlayerRules {
     const p = this.player;
     if (this.show.on) return false;
     if (this.combat.dodge.slip(x, z)) return false;
-    if (p.dead || p.untouchable || this.flip.since < 0.12 || this.view.moving || (this.seal.state !== 'none' && this.seal.state !== 'done')) return false;
+    if (p.dead || p.untouchable || this.retrying || this.flip.since < 0.12 || this.view.moving || (this.seal.state !== 'none' && this.seal.state !== 'done')) return false;
     const hurt = p.damage(dmg, undefined, why);
     if (hurt && blow) this.blows.hit(blow);
     if (hurt) p.applyKnockback(p.pos.x - x, p.pos.z - z, push);
@@ -429,6 +433,7 @@ export class Run implements PlayerRules {
 
   dispose(): void {
     this.over = true;
+    this.combat.reset(); this.show.reset(true);
     this.audio.leave();
     if (this.ending) { this.ending(); this.player.untouchable = false; }
     this.bars.dispose();
