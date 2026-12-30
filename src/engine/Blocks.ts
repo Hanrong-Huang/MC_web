@@ -6,6 +6,7 @@ import { bedShape, defineBed } from './pets/bed';
 import { defineClock } from '../rifts/clock/blocks';
 import { defineNether } from './nether/blocks';
 import { defineGiant } from '../rifts/giant/blocks';
+import { defineToys } from '../rifts/giant/toys';
 import { defineInk } from '../rifts/ink/blocks';
 
 export enum B {
@@ -2816,3 +2817,4 @@ defineNether(REG);
 defineClock(REG); // the clocktower (rifts/clock/blocks.ts, ids 820-859)
 // the painted scroll (rifts/ink, ids 760-819)
 defineInk({ ...REG, climb: CLIMBABLE });
+defineToys(REG); // toy blocks, cloth and buttons (rifts/giant/toys.ts, ids 880-899)

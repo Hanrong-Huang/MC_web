@@ -4,6 +4,7 @@
 import { B, I } from '../../engine/Blocks';
 import { GOLDEN_ORB, RIFT_ORB, RIFT_SHARD } from '../../engine/pets/items';
 import { CT } from '../clock/ids';
+import { TOY } from '../giant/toys';
 import { K, washed } from '../ink/ids';
 
 type Lot = [id: number, count: number][];
@@ -17,8 +18,8 @@ export const LOOT: Record<string, Lot> = {
   'clock:shop': [[CT.PIPES, 24], [CT.CASE, 24], [I.REDSTONE, 24], [I.GOLD_INGOT, 6]],
   'clock:cellar': [[I.DIAMOND, 3], [CT.FACE_GLASS, 24], [I.EXPERIENCE_BOTTLE, 4], [RIFT_ORB, 2]],
   'clock:vault': [[RIFT_SHARD, 2], [GOLDEN_ORB, 1], [I.DIAMOND, 4], [CT.DIAL, 32], [I.GOLDEN_APPLE, 1]],
-  'giant:bed': [[I.COOKIE, 8], [I.GOLD_NUGGET, 24]],
-  'giant:attic': [[I.DIAMOND, 3], [I.EMERALD, 4], [RIFT_ORB, 2]],
+  'giant:bed': [[TOY.QUILT, 24], [TOY.BUTTON_RED, 12], [I.COOKIE, 8], [I.GOLD_NUGGET, 24]],
+  'giant:attic': [[TOY.NIGHT, 8], [TOY.FELT, 24], [I.DIAMOND, 3], [I.EMERALD, 4], [RIFT_ORB, 2]],
   'giant:sill': [[B.FLOWER_POT, 4], [I.BONE_MEAL, 24], [I.HONEY_BOTTLE, 3]],
   'giant:vault': [[RIFT_SHARD, 2], [GOLDEN_ORB, 1], [I.DIAMOND, 4], [I.EXPERIENCE_BOTTLE, 6]],
   'city:isle': [[B.ROOF_TILES, 32], [B.PAPER_LANTERN, 6], [I.SAKURA_MOCHI, 4]],

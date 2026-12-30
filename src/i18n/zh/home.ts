@@ -62,5 +62,17 @@ const home: Record<string, string> = {
   '{up} takes the lift up a storey, {down} takes it down': '按 {up} 升一层，按 {down} 降一层',
   'Walk round the garden with the clock, to the right, and what is sown here grows up to four times as fast': '绕着园子顺时针走，也就是往右，种在这里的东西最多快四倍',
   'Something shines at the bottom of the tank': '水箱底下有东西在发光',
+
+  // the giant's room as your own
+  'Red Toy Block': '红色积木', 'Yellow Toy Block': '黄色积木', 'Green Toy Block': '绿色积木', 'Blue Toy Block': '蓝色积木', 'Plum Toy Block': '紫色积木', 'Cream Toy Block': '米色积木',
+  'Patchwork Cloth': '拼布', 'Knitted Cloth': '针织布', 'Blue Felt': '蓝毛毡',
+  'Red Button Block': '红纽扣块', 'Blue Button Block': '蓝纽扣块', 'Cream Button Block': '米色纽扣块', 'Little Night Light': '小夜灯',
+  'Warm air. Be small, and it carries you up past every shelf': '这里有热气。变小之后，它会带你一直升到书架顶',
+  'Warm air. Press {key} to be small, and it carries you up past every shelf': '这里有热气。按 {key} 变小，它会带你一直升到书架顶',
+  'The heater still blows. Small, you ride it up to the desk': '暖气还在吹。变小就能乘着它上书桌',
+  'Small hands build nothing. Grow again first': '小手搭不了东西，先变回来',
+  'Toy blocks, cloth and buttons are yours to dig and build with. The furniture stays': '积木、布和纽扣都可以挖来盖东西，家具不能动',
+  'Somebody lived in the wall': '墙里住过谁',
+  'The window is up. Climb out to the flowerpots': '窗户开着，可以爬出去看花盆',
 };
 export default home;

@@ -9,6 +9,7 @@ import { buildCity } from './city/map';
 import { homeCity } from './city/home';
 import { homeClock } from './clock/home';
 import { buildClock } from './clock/map';
+import { homeGiant } from './giant/home';
 import { buildGiant } from './giant/map';
 import { homeInk } from './ink/home';
 import { buildInk } from './ink/map';
@@ -90,6 +91,7 @@ const HOMES: Record<string, (m: RiftMap) => void> = {
   city: homeCity,
   ink: homeInk,
   clock: homeClock,
+  giant: homeGiant,
 };
 /** the ones that can be walked into (one line each, so that each can be added by itself) */
 const OPEN: Record<string, boolean> = {
