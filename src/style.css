@@ -996,6 +996,9 @@ html.touch-ui #explorer-map { top: calc(110px + var(--st)); }
 html.touch-ui #app.has-minimap .world-info { top: calc(8px + var(--st)); right: calc(116px + var(--sr)); }
 
 @media (max-height: 430px) {
+  /* (clear of the swap button under it, and beside the minimap if that is up) */
+  html.touch-ui #explorer-map { top: calc(58px + var(--st)); width: 38vh; }
+  html.touch-ui #app.has-minimap #explorer-map { right: calc(106px + var(--sr)); }
   html.touch-ui .minimap canvas { width: 76px; height: 76px; }
   html.touch-ui #app.has-minimap .world-info { right: calc(96px + var(--sr)); }
   html.touch-ui .world-info { max-width: 160px; }
