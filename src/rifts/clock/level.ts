@@ -5,6 +5,7 @@
 // here they are put in their places, with the fights and the hints, and the
 // player is carried by whatever moves under the feet.
 
+import { HALL, Plate, Shade, Weighed } from './shade';
 import { m } from '../../i18n';
 import type { Spot } from '../build';
 import type { Actor } from '../run/Actors';
@@ -64,6 +65,10 @@ export class Clock extends Level {
   readonly gates: Gate[] = [];
   readonly fights: Fight[] = [];
   readonly pack: Pack;
+  readonly shade = new Shade();
+  readonly weighed: Weighed[] = [];
+  /** seconds spent before each of the two doors */
+  private puzzled = [0, 0];
   readonly face: Face;
   /** up on the great face, seen from above */
   high = false;
@@ -150,6 +155,9 @@ export class Clock extends Level {
     this.works.push(new Great(488, 66, 9, 3.602, 0.4606, 4.6));
     this.works.push(new Stones(541, 558, 28, 70, 84, 1.9, 521));
     this.works.push(new Pendulum(612, 96.9, 13, 0.85));
+    // the mirrors: a door for the two of you, and one that takes you both at once
+    this.weighed.push(new Weighed([new Plate(583)], new Gate(590.8, 88)), new Weighed([new Plate(594), new Plate(598.8)], new Gate(600.9, 88)));
+    this.gates.push(...this.weighed.map((q) => q.gate));
     // a bridge, and behind it a crossbow behind a door. Its bolts go through the bars
     this.works.push(new Stones(635, 647, 6, 89, 89, 1.5, 625));
     const door = new Gate(654.3, 89);
@@ -184,7 +192,10 @@ export class Clock extends Level {
       { id: 'both', when: () => at(287, 300, 42) && this.stuck > 9, done: () => this.s > 301, text: () => m('Two things have to go back at once. Which comes first?') },
       { id: 'wax', when: () => at(338, 372, 51) && this.stuck > 5, done: () => this.s > 372, text: () => m('Stand on the stump and take it back to a candle') },
       { id: 'great', when: () => at(470, 497, 62) && this.stuck > 6, done: () => this.s > 497, text: () => m('Take a seat. It has been up there before') },
-      { id: 'swing', when: () => at(590, 622, 88) && this.stuck > 6, done: () => this.s > 622, text: () => m('It has almost stopped. Once it swung from side to side') },
+      { id: 'shade', when: () => at(576, 591, 88) && !this.weighed[0].open && this.puzzled[0] > 9, done: () => this.weighed[0].open, text: () => m('The door stays up while somebody stands on the plate. A moment ago, you did') },
+      { id: 'two', when: () => at(591, 601, 88) && !this.weighed[1].open && this.puzzled[1] > 10 && this.puzzled[1] < 26, done: () => this.weighed[1].open || this.puzzled[1] >= 26, text: () => m('Two plates, and one of you. Or are there two?') },
+      { id: 'both2', when: () => at(591, 601, 88) && !this.weighed[1].open && this.puzzled[1] >= 26, done: () => this.weighed[1].open, text: () => m('Stand on one plate, then on the other, and run time back') },
+      { id: 'swing', when: () => at(601.5, 622, 88) && this.stuck > 6, done: () => this.s > 622, text: () => m('It has almost stopped. Once it swung from side to side') },
       { id: 'bolt', when: () => at(624, 655, 89) && this.stuck > 8 && !this.gongs[2].rung, done: () => this.gongs[2].rung > 0, text: () => m('There is a gong behind the crossbow') },
       { id: 'echo', when: () => wave(0) && this.fights[0].took > 5, done: () => k.echoes > 2, text: () => m('Land a few blows, then run time back: they land again') },
       { id: 'behind', when: () => wave(0, 1) && this.fights[0].took > 14 && k.echoes > 2, done: () => k.back > 3, text: () => m('Slip past it, then run time back: it shows you its back') },
@@ -211,6 +222,7 @@ export class Clock extends Level {
     this.was = i; this.on = null; this.swept = -9; this.held = false; this.stuck = 0; this.far = s; this.safe = { s, y };
     for (const w of this.works) w.reset();
     for (const g of this.gates) g.dial?.reset();
+    this.shade.reset(); this.puzzled = [0, 0]; if (s < HALL.s0) for (const q of this.weighed) q.reset();
     if (s < 640) { this.ballista.reset(); this.gongs[2].rung = 0; this.gates.find((g) => g.s > 654 && g.s < 655)!.want = 0; }
     this.face.begin();
     this.high = i === 4 && this.face.camp === 'camp:dial'; this.leaving = 0; this.left = false;
@@ -304,7 +316,7 @@ export class Clock extends Level {
     if (t.run(real, want, fight, real > 0 ? dt / real : 0)) { this.pack.turned(); if (this.high) this.face.turned(); }
     else if (this.held && !t.back && t.flow >= 0) { this.pack.released(); if (want) run.sfx('flipDud'); }
     this.held = t.back || (this.held && t.flow < 0); // (let go, it still runs back for a breath: they come to when it has stopped)
-    this.walk(real); this.strike(); this.shoot();
+    this.walk(real); this.mirrors(real); this.strike(); this.shoot();
     if (!this.high && p.pos.y > TOP - 0.08 && !p.dead) this.climb();
     if (this.high || (this.s > 575 && p.pos.y > 80)) { this.face.walk(this.high ? 700 : this.s); if (this.high) this.face.update(t.step, dt, real); }
     this.out(real); this.treats(real);
@@ -328,6 +340,19 @@ export class Clock extends Level {
     const o = t.cold.toFixed(2); if (this.cold.style.opacity !== o) this.cold.style.opacity = o;
     this.place.update(real, this.time, this.s, p.pos.y, run.view.shot?.kind === 'tower');
     this.paint(real);
+  }
+
+  /** The hall of mirrors: you, and you a moment ago, and what the two of you weigh. */
+  private mirrors(dt: number): void {
+    const p = this.run.player, y = p.pos.y, s = this.s, here = !this.high && !p.dead && s > HALL.s0 && s < HALL.s1 + 14 && y > 80, h = this.shade;
+    h.update(this.time, here, s, y, dt);
+    if (!here && !h.now) return;
+    const n = h.weighs() ? h.now : null, by: [number, number, boolean][] = [[s, y, p.onGround]]; if (n) by.push([n.s, n.y, true]);
+    this.weighed.forEach((q, i) => {
+      const r = q.update(dt, by, s), at = { x: px(q.gate.s), y: HALL.y + 3, z: pz(q.gate.s) };
+      if (r === 'open') { this.run.sfx('gate', at); this.run.sfx('camp'); this.run.shake(0.25, 0.12); } else if (r) { this.run.sfx('cog', at); if (r === 'gate') this.run.sfx('gate', { ...at, vol: 0.7 }); }
+      if (!q.open && y < 92 && (i ? s > 591 && s < 601 : s > 580 && s < 591)) this.puzzled[i] += dt;
+    });
   }
 
   private held = false; private swept = -9; private left = false;
@@ -398,6 +423,7 @@ export class Clock extends Level {
     for (const g of this.grinders) if (Math.abs(g.s - s) < 22 && Math.abs(g.y - y) < 14) { d.plain(); d.light = lamps(g.s); g.draw(d, this.time); }
     const bag = this.run.save.bag, bob = this.run.t * 1.4;
     TREATS.forEach(([q, h], i) => { if (bag?.[`treat${i}`] || Math.abs(q - s) > 22 || Math.abs(h - y) > 14) return; d.plain(); d.light = 1; d.glowing = 0.4; d.gear(T.brass, q, h + 1.1 + Math.sin(bob) * 0.12, R, 0.5, 0.2, bob); d.glowAt(q, h + 1.1, R - 0.3, 1.5, 0.9, 0.62, 0.22, 2); });
+    if (s > HALL.s0 - 20 && s < HALL.s1 + 20 && Math.abs(y - HALL.y) < 14) { for (const q of this.weighed) q.draw(d); this.shade.draw(d, this.time); }
     this.pack.draw(d); d.plain();
     this.glass_(d, s, y);
     d.glowAt(s, y + 1.25, R + 1.6, 1.2, 0.13, 0.1, 0.06); // (so that you stand out from the wall; small enough not to be cut by the floor)
