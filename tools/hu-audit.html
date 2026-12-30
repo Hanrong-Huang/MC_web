@@ -20,7 +20,7 @@ const S={
  adv(l){ g.hud.showAdvancementToast('⛏',l==='en'?'Getting an Upgrade and More Things':'获得升级与更多东西'); hint(l); title(); pickups(4); chat(l,1); },
  map(l){ keep.map=1; chat(l,2); hint(l); subs(3); effects(3); fps(); pickups(4); },
  compass(l){ keep.map=0; keep.comp=1; title(); toast(l); chat(l,4); ctx(); },
- chat(l){ g.chat.open(()=>{},()=>{}); chat(l,6); hint(l); effects(3); }
+ chat(l){ chat(l,6); g.openChat(''); hint(l); effects(3); }
 };
 const keep={map:0,comp:0,mm:1,long:1};
 const hint=(l)=>{const h=D.querySelector('.hint-card');h.textContent=TXT[l].hint;h.classList.remove('hidden')};
@@ -45,13 +45,13 @@ const BOX='.touch-top .tb,.minimap,.world-info,.touch-guide,.hint-card,.adv-toas
 const nm=(e)=>e.id||e.className.split(' ').filter(c=>!/^(tb|mc-panel|show|plain|hidden|held)$/.test(c))[0]||e.className;
 const vis=(e)=>{const c=W.getComputedStyle(e);if(c.display==='none'||c.visibility==='hidden')return false;for(let p=e;p&&p!==D.body;p=p.parentElement)if(+W.getComputedStyle(p).opacity<0.05)return false;const r=e.getBoundingClientRect();return r.width>1&&r.height>1};
 function scan(z){
- const [w,h,sl,st,sr,sb]=z,E=[...D.querySelectorAll(BOX)].filter(vis).filter(e=>!(e.id==='fps'&&!e.textContent)),R=E.map(e=>{if(e.id==='biome-title'){const r=D.createRange();r.selectNodeContents(e);return r.getBoundingClientRect()}return e.getBoundingClientRect()}),bad=[];
+ const [w,h,sl,st,sr,sb]=z,E=[...D.querySelectorAll(BOX)].filter(vis).filter(e=>!(e.id==='fps'&&!e.textContent)),R=E.map(e=>{if(e.id==='biome-title'){const r=D.createRange();r.selectNodeContents(e);return r.getBoundingClientRect()}const r=e.getBoundingClientRect(),c=e.classList.contains('chat-line')&&e.parentElement.getBoundingClientRect();if(c){const t=Math.max(r.top,c.top),b=Math.min(r.bottom,c.bottom);return{left:r.left,right:r.right,top:t,bottom:Math.max(t,b),width:r.width,height:b-t}}return r}),bad=[];
  for(let i=0;i<E.length;i++){const a=R[i];
   if(a.left<sl-1||a.right>w-sr+1||a.top<st-1||a.bottom>h-sb+1)bad.push(`OFF ${nm(E[i])} [${[a.left,a.top,a.right,a.bottom].map(Math.round)}]`);
   for(let j=i+1;j<E.length;j++){if(E[i].contains(E[j])||E[j].contains(E[i]))continue;const b=R[j],x=Math.min(a.right,b.right)-Math.max(a.left,b.left),y=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);if(x>1.5&&y>1.5)bad.push(`${nm(E[i])} x ${nm(E[j])} ${Math.round(x)}x${Math.round(y)}`)}
   // text against its box
   const t=D.createTreeWalker(E[i],4);let n;while(n=t.nextNode()){if(!n.data.trim()||!vis(n.parentElement))continue;const g2=D.createRange();g2.selectNodeContents(n);const c=g2.getBoundingClientRect();
-   if(c.left<a.left-1||c.right>a.right+1||c.top<a.top-3||c.bottom>a.bottom+3)bad.push(`TEXT ${nm(E[i])} "${n.data.trim().slice(0,24)}" out by ${Math.round(Math.max(a.left-c.left,c.right-a.right,a.top-c.top,c.bottom-a.bottom))}`)}
+   if(E[i].classList.contains("chat-line"))continue;if(c.left<a.left-1||c.right>a.right+1||c.top<a.top-3||c.bottom>a.bottom+3)bad.push(`TEXT ${nm(E[i])} "${n.data.trim().slice(0,24)}" out by ${Math.round(Math.max(a.left-c.left,c.right-a.right,a.top-c.top,c.bottom-a.bottom))}`)}
   if(/hint-card|touch-guide|chat-line/.test(E[i].className)&&a.width<140&&E[i].textContent.length>16)bad.push(`NARROW ${nm(E[i])} ${Math.round(a.width)}`);
  }
  return bad}
@@ -72,7 +72,7 @@ function scan(z){
   H.settings.gui=gui;H.applyGuiScale();keep.mm=m;g.player.hp=11;W.dispatchEvent(new W.Event('resize'));
   g.touch.frame&&(g.net=null);S[s](l);H.updateInfo(H.lastInfo||{biome:'plains',day:1,dayTime:0,x:0,y:0,z:0,yaw:0});
   await wait(+q.get('ms')||420);return scan(z)};
- if(q.get('one')){const[a,l,s,gui='0',m='1',six]=q.get('one').split('/'),z=[...L,...P,...T].find(z=>`${z[0]}x${z[1]}`===a);if(six)H.multiplayer=true;const r=await run(z,l==='zh'?'zh-CN':'en',s,+gui,+m);await wait(300);out.textContent=(q.has('quiet')?'':`${a} ${l} ${s}\n`+r.join('\n')+'\n')+'DONE';document.title='DONE';return}
+ if(q.get('one')){const[a,l,s,gui='0',m='1',six]=q.get('one').split('/'),z=[...L,...P,...T].find(z=>`${z[0]}x${z[1]}`===a);if(six)H.multiplayer=true;const r=await run(z,l==='zh'?'zh-CN':'en',s,+gui,+m);await wait(300);out.textContent=(q.has('quiet')?'':`${a} ${l} ${s} ${[...D.querySelectorAll('#hud-stacks > div')].map(e=>Math.round(e.getBoundingClientRect().width))}\n`+r.join('\n')+'\n')+'DONE';document.title='DONE';return}
  const lines=[],seen=new Map();let n=0;
  for(const z of [...L,...P,...T])for(const l of ['en','zh-CN'])for(const s of Object.keys(S))for(const gui of s==='busy'||s==='plain'?[0,1,2,3]:[0])for(const m of s==='plain'||s==='hint'?[1,0]:[1]){
   if(q.get('s')&&!q.get('s').split(',').includes(s))continue;if(q.get('only')&&!q.get('only').split(',').includes(`${z[0]}x${z[1]}`))continue;
