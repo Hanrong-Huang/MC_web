@@ -2,6 +2,9 @@
 // breaking with crack progress, placing, eating, attacking, health/hunger,
 // fall damage, sneaking edge-guard, sprinting, and flight.
 
+import { isOrb } from './pets/items';
+import { SKILL_LEVEL } from './pets/data';
+import { SINK } from './pets/ray';
 import { m, type Msg } from '../i18n';
 import { leafDrops } from './Canopy';
 import { enchantList } from './ItemText';
@@ -278,6 +281,9 @@ export class Player {
   /** gliding on a worn glider (jump mid-fall to deploy) */
   gliding = false;
   private glideWearT = 0;
+  /** pushed against a wall a moment ago; climbing it with a spider's help */
+  private wallT = 0;
+  private climbing = false;
   /** seconds of firework thrust left while gliding */
   private rocketT = 0;
   private prevSpace = false;
@@ -375,31 +381,6 @@ export class Player {
   /** captured-mob kind on the held stack (filled catcher), else undefined. */
   heldMob(): string | undefined {
     return this.inventory.getSelected()?.mob;
-  }
-
-  /** Put a freshly filled catcher into the first empty slot, or drop it if full.
-   *  Called by the player and by a thrown orb that found its mark. */
-  giveFilledCatcher(kind: string): void {
-    const idx = this.inventory.firstEmpty();
-    if (idx >= 0) this.inventory.slots[idx] = { id: I.MOB_CATCHER_FILLED, count: 1, mob: kind };
-    else this.deps.entities.spawnDrop(this.pos.x, this.pos.y + 1, this.pos.z, I.MOB_CATCHER_FILLED, 1, undefined, kind);
-  }
-
-  /** Turn one held empty catcher into a filled one. Survival conserves the
-   *  physical orb; creative keeps its infinite source stack and grants a
-   *  separate filled catcher, matching other non-consuming creative items. */
-  private fillHeldCatcher(kind: string): void {
-    const held = this.inventory.getSelected();
-    if (this.mode !== 'survival' || !held || held.id !== I.MOB_CATCHER) {
-      this.giveFilledCatcher(kind);
-      return;
-    }
-    if (held.count <= 1) {
-      this.inventory.slots[this.inventory.selected] = { id: I.MOB_CATCHER_FILLED, count: 1, mob: kind };
-      return;
-    }
-    held.count--;
-    this.giveFilledCatcher(kind);
   }
 
   toggleFly(): void {
@@ -700,7 +681,12 @@ export class Player {
         }
         if (this.onLadder) break;
       }
+      // a grown spider at your side takes you up any wall you push against
+      if (!this.onLadder && this.wallT > 0 && fwd > 0 && !this.sneaking && !this.rules && (space || !this.onGround) &&
+        this.deps.entities.pets.along('spider', SKILL_LEVEL)) this.onLadder = this.climbing = space || this.climbing;
+      else this.climbing = false;
     }
+    this.wallT = Math.max(0, this.wallT - dt);
 
     // wish velocity in world space
     const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
@@ -793,6 +779,11 @@ export class Player {
     } else {
       this.vel.y -= GRAVITY * dt;
       if (this.vel.y < -TERMINAL) this.vel.y = -TERMINAL;
+      // a ray that is along with you spreads itself over a long fall
+      if (this.fallDist > 3 && this.vel.y < -SINK && !this.sneaking && !this.rules && this.deps.entities.pets.ray.sinks()) {
+        this.vel.y += (-SINK - this.vel.y) * share60(7, dt);
+        if (this.vel.y > -SINK - 1.5) this.fallDist = 3.01;
+      }
       // the way covered is that of the mean speed, so a jump is just as high
       // at 20 frames a second as at 144 (at 15 it no longer cleared a block)
       half = GRAVITY * dt / 2;
@@ -837,6 +828,7 @@ export class Player {
       else if (space) this.vel.y = Math.max(this.vel.y, 5.0);
     }
     this.onGround = res.onGround;
+    if (res.hitX || res.hitZ) this.wallT = 0.12;
 
     // auto-jump on touch: hop a 1-block step while walking into it, so phone
     // players don't have to tap jump for every ledge (matches Minecraft mobile)
@@ -1052,6 +1044,7 @@ export class Player {
   /** Wearing a glider with some life left in it? */
   private canGlide(): boolean {
     if (this.rules) return false;
+    if (this.deps.entities.pets.ray.glides()) return true;
     const s = this.inventory.armor[ARMOR_CHEST];
     return !!s && s.id === I.GLIDER && (s.dur ?? def(I.GLIDER).durability ?? 1) > 1;
   }
@@ -1096,7 +1089,7 @@ export class Player {
     if (this.glideWearT >= 1 && this.mode === 'survival') {
       this.glideWearT = 0;
       const s = this.inventory.armor[ARMOR_CHEST];
-      if (s && !(Math.random() < this.unbreakingSkip(s))) {
+      if (s?.id === I.GLIDER && !this.deps.entities.pets.ray.glides() && !(Math.random() < this.unbreakingSkip(s))) {
         s.dur = (s.dur ?? def(s.id).durability ?? 1) - 1;
         if (s.dur <= 1) { this.deps.toast('Your Glider is worn out - mend it at an anvil'); this.deps.audio.play('lowdur'); }
         this.inventory.onChange();
@@ -2131,8 +2124,8 @@ export class Player {
     // whatever answers a click comes before the item in hand, as in vanilla:
     // a creature first, then a chest, door or lever (sneak with something in
     // hand to place against it instead)
-    if (clicked && this.placeCooldown <= 0 && held?.id !== I.MOB_CATCHER && this.useCreature()) return;
-    if (this.eatT <= 0 && this.bowCharge <= 0 && !(this.sneaking && held) && !(held?.id === I.MOB_CATCHER && this.creatureInReach()) &&
+    if (clicked && this.placeCooldown <= 0 && !isOrb(held?.id) && this.useCreature()) return;
+    if (this.eatT <= 0 && this.bowCharge <= 0 && !(this.sneaking && held) && !(isOrb(held?.id) && this.creatureInReach()) &&
       this.useBlock(clicked)) {
       this.eatT = 0;
       this.eating = false;
@@ -2192,31 +2185,21 @@ export class Player {
       return;
     }
 
-    // mob catcher: point-blank recall of your own pet, otherwise throw the orb
+    // an orb: call back the pet you are looking straight at, otherwise throw it
     // at whatever you are aiming at (see EntityManager.throwCatcher)
-    if (heldDef?.id === I.MOB_CATCHER) {
+    if (heldDef && isOrb(heldDef.id)) {
       if (!clicked || this.placeCooldown > 0) return;
-      const ent = this.deps.entities;
-      const d = this.aimDir();
-      const hit = ent.raycastMobs(
-        this.pos.x, this.pos.y + this.eyeHeight(), this.pos.z, d.x, d.y, d.z, 3.5,
-      );
-      // recalling a pet you are looking straight at doesn't need a throw
-      if (hit && hit.dist < (this.target?.dist ?? 4.5) && ent.isPet(hit.entity)) {
-        const kind = ent.recallPet(hit.entity);
-        if (kind) {
-          this.fillHeldCatcher(kind);
-          this.placeCooldown = 0.4;
-          this.deps.renderer.triggerSwing();
-          this.deps.toast(m('Recalled {mob}', { mob: m(mobLabel(kind)) }));
-          this.inventory.onChange();
-          return;
-        }
+      const ent = this.deps.entities, d = this.aimDir(), ey = this.pos.y + this.eyeHeight();
+      const hit = ent.raycastMobs(this.pos.x, ey, this.pos.z, d.x, d.y, d.z, 3.5);
+      if (hit?.entity.pet && hit.dist < (this.target?.dist ?? 4.5)) {
+        const pet = hit.entity.pet;
+        ent.pets.callBack(pet);
+        this.placeCooldown = 0.4;
+        this.deps.renderer.triggerSwing();
+        this.deps.toast(m('Recalled {mob}', { mob: ent.pets.nameOf(pet) }));
+        return;
       }
-      // throw: the orb arcs out and captures the first hostile it brushes past;
-      // a miss lands on the ground as a pickup, so nothing is wasted
-      const ey = this.pos.y + this.eyeHeight();
-      ent.throwCatcher(this.pos.x + d.x * 0.4, ey + d.y * 0.4 - 0.1, this.pos.z + d.z * 0.4, d.x, d.y, d.z);
+      ent.throwCatcher(this.pos.x + d.x * 0.4, ey + d.y * 0.4 - 0.1, this.pos.z + d.z * 0.4, d.x, d.y, d.z, heldDef.id, this.mode === 'survival');
       this.placeCooldown = 0.35;
       this.deps.renderer.triggerOrbThrow();
       if (this.mode === 'survival') this.inventory.consumeSelected();
@@ -2278,30 +2261,8 @@ export class Player {
     if (held?.id === I.GLASS_BOTTLE && this.tryFillBottle()) return;
     if (held?.id === OAK_BOAT) { if (clicked) this.placeBoat(); return; }
 
-    // filled mob catcher: release the captured pet in front of the player. Step
-    // the spot back toward the player if the far one is inside terrain, so a pet
-    // never pops out stuck in a wall.
-    if (held?.id === I.MOB_CATCHER_FILLED && held.mob) {
-      const kind = held.mob;
-      const d = this.aimDir();
-      let fx = this.pos.x, fz = this.pos.z;
-      for (const reach of [2, 1.4, 0.8, 0]) {
-        const tx = this.pos.x + d.x * reach, tz = this.pos.z + d.z * reach;
-        const clear = !isSolid(world.getBlock(Math.floor(tx), Math.floor(this.pos.y), Math.floor(tz)))
-          && !isSolid(world.getBlock(Math.floor(tx), Math.floor(this.pos.y) + 1, Math.floor(tz)));
-        if (clear) { fx = tx; fz = tz; break; }
-      }
-      this.deps.entities.releaseMob(kind as never, fx, this.pos.y, fz, this.yaw);
-      this.placeCooldown = 0.4;
-      this.deps.renderer.triggerSwing();
-      // Releasing consumes the captured contents, not the reusable orb. This
-      // conversion also applies in creative so one filled catcher cannot clone
-      // the same pet indefinitely.
-      this.inventory.slots[this.inventory.selected] = { id: I.MOB_CATCHER, count: 1 };
-      this.deps.toast(m('Released {mob} — it will fight for you', { mob: m(mobLabel(kind)) }));
-      this.inventory.onChange();
-      return;
-    }
+    // an orb from an older world that found no room on the pet page
+    if (held?.id === I.MOB_CATCHER_FILLED) { if (clicked) this.deps.toast('Your pet page is full. Set one free first.'); return; }
 
     // berry bushes are picked by hand; fans, horns and lotus pads act on their own
     if (this.target?.id === B.BERRY_BUSH && pickBerries(this.useCtx(), this.target.x, this.target.y, this.target.z)) { this.placeCooldown = 0.35; return; }

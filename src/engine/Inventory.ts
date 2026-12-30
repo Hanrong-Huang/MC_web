@@ -2,6 +2,7 @@
 // and chest storage.
 
 import { OAK_BOAT } from './mobs/kinds';
+import { orbRecipes } from './pets/items';
 import { B, B2, I, def, hasDef, SLAB_KINDS, WOOL_COLORS, registryId, NEW_WOODS, CORALS } from './Blocks';
 import { MaybeSlot, FurnaceSave, ChestSave } from './Persistence';
 
@@ -463,8 +464,9 @@ const RECIPES: Recipe[] = [
   { shape: [[0, AU, 0], [AU, FE, AU], [0, AU, 0]], out: I.CLOCK, n: 1 },
   // bucket: three iron in a V
   { shape: [[FE, 0, FE], [0, FE, 0]], out: I.BUCKET, n: 1 },
-  // mob catcher: hollow amethyst frame (8 gems), like a chest shell
+  // rift orb: hollow amethyst frame (8 gems), like a chest shell
   { shape: [[AM, AM, AM], [AM, 0, AM], [AM, AM, AM]], out: I.MOB_CATCHER, n: 1 },
+  ...orbRecipes(AU, DI),
   // saddle: leather seat with iron buckles
   { shape: [[LE, LE, LE], [FE, 0, FE]], out: I.SADDLE, n: 1 },
   // iron horse armor: iron barding around a leather lining

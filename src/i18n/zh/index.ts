@@ -4,6 +4,7 @@ import things from './things';
 import play from './play';
 import net from './net';
 import rifts from './rifts';
+import pets from './pets';
 
-const zh: Record<string, string> = { ...things, ...play, ...net, ...rifts, ...ui };
+const zh: Record<string, string> = { ...things, ...play, ...net, ...rifts, ...pets, ...ui };
 export default zh;

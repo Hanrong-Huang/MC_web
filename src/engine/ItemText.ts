@@ -1,6 +1,7 @@
 // What items are called, and the line under the name when one is taken in hand.
 
 import { getLang, m, t, type Msg } from '../i18n';
+import { GOLDEN_ORB, HEART_ORB, RIFT_SHARD } from './pets/items';
 import { allDefs, B, I, CREATIVE_ITEMS, ENCHANTS, ROMAN, def, mobLabel, type Def } from './Blocks';
 
 /** "Sharpness III, Unbreaking II": goes into a text as a list. */
@@ -12,8 +13,9 @@ export function enchantList(ench: Record<string, number>): Msg[] {
 const BUCKET = '{use} to pour it out', SEEDS = 'plant on farmland; fruit grows beside the stem';
 /** One line on how to use a thing. {use} is a right-click or a tap, {hold} holding either. */
 export const TIPS: Record<number, string> = {
-  [I.MOB_CATCHER]: '{use} to throw it at a hostile mob',
-  [I.MOB_CATCHER_FILLED]: '{use} to release your pet',
+  [I.MOB_CATCHER]: '{use} to throw it at a monster; the weaker, the easier',
+  [GOLDEN_ORB]: 'catches strong monsters far more often', [HEART_ORB]: 'never fails', [RIFT_SHARD]: 'for a pet\'s last change, or the best orb',
+  [I.MOB_CATCHER_FILLED]: '{use} to let your pet out',
   [I.COMPASS]: 'carry it to show heading on the minimap',
   [I.CLOCK]: 'carry it to show world time',
   [I.FISHING_ROD]: '{use} water to cast, and again when the float dips',

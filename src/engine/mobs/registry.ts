@@ -7,6 +7,7 @@ import * as folk from './modelsFolk';
 import * as foe from './modelsHostile';
 import * as sea from './modelsWater';
 import * as wild from './modelsWild';
+import { ray } from '../pets/rayModel';
 
 const MODELS: Record<string, Model> = {
   pig: farm.pig, cow: farm.cow, sheep: farm.sheep, chicken: farm.chicken, rabbit: farm.rabbit,
@@ -19,6 +20,7 @@ const MODELS: Record<string, Model> = {
   fox: wild.fox, deer: wild.deer, panda: wild.panda, goat: wild.goat, polar_bear: wild.polar_bear,
   penguin: wild.penguin, duck: wild.duck, frog: wild.frog, hedgehog: wild.hedgehog, red_panda: wild.red_panda,
   parrot: wild.parrot, bee: wild.bee, capybara: wild.capybara, camel: wild.camel, shroomling: wild.shroomling,
+  eaves_ray: ray,
 };
 
 export interface Rigged {

@@ -55,7 +55,7 @@ const TIPS = [
   m('Torches keep monsters from spawning nearby.'),
   m('Carry a compass to see the minimap; a clock tells the time.'),
   m('Give a wolf a bone to tame it.'),
-  m('Throw a mob catcher at a hostile mob to capture it as a pet.'),
+  m('Weaken a monster, then throw a Rift Orb at it to keep it as a pet.'),
   m('Sprinting drains hunger faster.'),
   m('The recipe book lays out the crafting grid for you. Green recipes are ready.'),
   m('Water cancels fall damage. Jump in!'),

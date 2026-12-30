@@ -123,7 +123,7 @@ fx.tamed = true; fx.ownerName = 'player';
 const saved = JSON.parse(JSON.stringify(t.savePets()));
 const t2 = make(); t2.loadPets([...saved, { kind: 'nothing_known', x: 0, y: 0, z: 0, hp: 1, sitting: false }]);
 ok(t2.entities.length === 1 && t2.entities[0].kind === 'fox' && t2.entities[0].variant === 2 && t2.isPet(t2.entities[0]), 'a befriended fox comes back from a save in its own coat');
-ok(t2.recallPet(t2.entities[0]) === null, 'and an orb will not swallow it');
+ok(t2.entities[0].pet === null && t2.pets.list.length === 0, 'and it has no place on the pet page');
 
 
 // --- kept animals: saved with their gear, parked where no chunk is, back when there is one

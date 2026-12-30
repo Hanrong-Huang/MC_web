@@ -8,7 +8,8 @@ import { Atlas, extrudeSpriteGeometry, shapedItemGeometry, hasShapedItemModel, B
 import type { ChunkMeshData, GeoArrays } from './Mesher';
 import { ChunkCuller, type SectionRange } from './ChunkCuller';
 import { B, def, hasDef, spriteNameFor, I, CROSS_BLOCKS, TRAPDOOR_IDS } from './Blocks';
-import { buildOrbRig, disposeOrb, fitFigurine, ORB_GLOW, ORB_IDLE_GLOW, OrbRig } from './CatcherOrb';
+import { buildOrbRig, disposeOrb, fitFigurine, orbSkin, ORB_GLOW, ORB_IDLE_GLOW, OrbRig } from './CatcherOrb';
+import { isOrb } from './pets/items';
 import { MobModels } from './MobModels';
 import type { MobKind } from './EntityManager';
 import { ENV } from './gfx/Env';
@@ -882,7 +883,7 @@ export class Renderer {
       geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
       const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: this.atlas.texture, alphaTest: 0.35, vertexColors: true }));
       this.heldMesh = this.vanillaBlock(mesh);
-    } else if (id === I.MOB_CATCHER || id === I.MOB_CATCHER_FILLED) {
+    } else if (isOrb(id) || id === I.MOB_CATCHER_FILLED) {
       // the capture orb is a real little 3D ball (layered glass dome, metal
       // band, glowing button; a filled one shows its captive inside), not a
       // flat extruded card — it bobs and turns gently in the hand
@@ -1214,7 +1215,8 @@ export class Renderer {
         fig = undefined; // unknown kind: an empty-looking but lit orb
       }
     }
-    const rig = buildOrbRig(R, mob ? (ORB_GLOW[mob] ?? ORB_IDLE_GLOW) : ORB_IDLE_GLOW, fig);
+    const skin = orbSkin(this.heldId);
+    const rig = buildOrbRig(R, mob ? (ORB_GLOW[mob] ?? ORB_IDLE_GLOW) : skin.glow, fig, skin);
     if (mob) {
       // the captive's colour glows up from the floor of the orb
       const c = new THREE.Color(ORB_GLOW[mob] ?? ORB_IDLE_GLOW);

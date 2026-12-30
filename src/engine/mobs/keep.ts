@@ -22,6 +22,8 @@ export interface PetSave {
   saddle?: boolean; armor?: number; shorn?: boolean;
   /** seconds until a baby has grown */
   baby?: number;
+  /** a pet from the pet page (pets/Pets.ts) */
+  pg?: import('../pets/Pets').PetData;
 }
 
 interface Host {
@@ -49,7 +51,7 @@ export class Keeper {
 
   /** Does this one survive distance and saving? (Shared worlds keep only your own.) */
   keeps(e: Entity): boolean {
-    if (!this.h.isMob(e) || e.dead || e.remote) return false;
+    if (!this.h.isMob(e) || e.dead || e.remote || e.pet) return false; // (the pet page keeps its own)
     return this.h.net ? e.tamed && e.ownerName === 'player' : e.tamed || e.kept;
   }
   /** Follows its owner about (rather than waiting where it is). */

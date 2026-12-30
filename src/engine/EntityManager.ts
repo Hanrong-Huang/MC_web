@@ -33,7 +33,11 @@ import { SLIME_SIZES } from './mobs/modelsHostile';
 import { EntityStream, type Streamed } from '../net/EntityStream';
 import { eachMove } from '../net/pack';
 import { buildBoat, updateBoat, driveBoat } from './mobs/boat';
-import { buildOrbRig, setOrbOpen, disposeOrb, orbGlowTexture, orbStarTexture, ORB_GLOW, ORB_IDLE_GLOW, OrbRig } from './CatcherOrb';
+import { buildOrbRig, setOrbOpen, disposeOrb, orbGlowTexture, orbSkin, orbStarTexture, ORB_GLOW, ORB_IDLE_GLOW, OrbRig } from './CatcherOrb';
+import { Pets, type Pet, type PetHost } from './pets/Pets';
+import { breakOut, flyBack, flyingOrbs, goBack, letGo, touch, type CatchHost } from './pets/catch';
+import { CatchRing } from './pets/ring';
+import { petHealth, petHit, RAY_BODY } from './pets/data';
 import type { GroundDropSave } from './Persistence';
 
 /** scratch flow vector for water currents (drops, swimming mobs) */
@@ -227,6 +231,7 @@ const MELEE: Partial<Record<MobKind, [number, number, number]>> = {
 /** Hitbox + health for a mob of this kind/variant (magma cubes by size). */
 function mobBody(kind: MobKind, variant: number): { box: { w: number; h: number }; hp: number } {
   const st = MOB_STATS[kind];
+  if (kind === 'eaves_ray') { const b = RAY_BODY[variant] ?? RAY_BODY[0]; return { box: { w: b.w, h: b.h }, hp: st.hp }; }
   if (kind === 'magma_cube') {
     const s = MAGMA_SIZES[variant] ?? 1;
     return { box: { w: 0.52 * s, h: 0.52 * s }, hp: s * s };
@@ -372,6 +377,13 @@ export class Entity {
   shadow: THREE.Mesh | null = null;
   /** mesh handed to the death-topple animation; don't dispose on removal */
   corpse = false;
+  /** the record on the pet page this is the body of (pets/Pets.ts) */
+  pet: Pet | null = null;
+  /** shaking inside an orb that won't hold it, and (by `age`) when it can be thrown at again */
+  held = false;
+  calmAt = 0;
+  /** you or a pet had a part in this fight */
+  fought = false;
   /** thrown-catcher / capture-effect state ('catcher' and 'orbfx' kinds) */
   orb: OrbState | null = null;
   // nether mob fields
@@ -534,6 +546,8 @@ export class EntityManager {
     this.world = world;
     this.atlas = atlas;
     this.audio = audio;
+    this.pets = new Pets(this as unknown as PetHost);
+    this.ring = new CatchRing(this as unknown as ConstructorParameters<typeof CatchRing>[0]);
     this.brain = new MobBrain(this as unknown as Host);
     this.keeper = new Keeper(this as unknown as ConstructorParameters<typeof Keeper>[0]);
     this.brain.isFoe = (m) => MOB_STATS[m.kind as MobKind]?.hostile === true && !this.isPet(m);
@@ -662,18 +676,21 @@ export class EntityManager {
       && e.kind !== 'wolf' && e.kind !== 'cat' && e.kind !== 'horse';
   }
 
+  /** what is on the pet page, and the ring under what an orb is aimed at */
+  readonly pets: Pets;
+  private readonly ring: CatchRing;
   /** Tame, fed and bred creatures that outlive distance and saving (mobs/keep.ts). */
   readonly keeper: Keeper;
   known(kind: string): boolean { return MOB_KINDS.has(kind as MobKind); }
-  fullHp(e: Entity): number { return mobBody(e.kind as MobKind, e.variant).hp; }
-  savePets(): PetSave[] { return this.keeper.save(); }
-  loadPets(pets: PetSave[]): void { this.keeper.load(pets); }
+  fullHp(e: Entity): number { return e.pet ? petHealth(e.pet.lvl) : mobBody(e.kind as MobKind, e.variant).hp; }
+  savePets(): PetSave[] { return [...this.pets.save(), ...this.keeper.save()]; }
+  loadPets(pets: PetSave[]): void { this.keeper.load(this.pets.load(pets)); }
 
   /** Live roster of the player's captured pets, for the HUD strip. */
-  petStatus(): { kind: string; hp: number; maxHp: number; sitting: boolean; fighting: boolean }[] {
-    const out: { kind: string; hp: number; maxHp: number; sitting: boolean; fighting: boolean }[] = [];
+  petStatus(): { kind: string; hp: number; maxHp: number; sitting: boolean; fighting: boolean; name?: Msg; icon?: string }[] {
+    const out: ReturnType<EntityManager['petStatus']> = this.pets.status();
     for (const e of this.entities) {
-      if (e.dead || !(this.isPet(e) || (e.tamed && e.ownerName === 'player' && !e.remote))) continue;
+      if (e.dead || e.pet || !(this.isPet(e) || (e.tamed && e.ownerName === 'player' && !e.remote))) continue;
       out.push({
         kind: e.kind as string,
         hp: Math.max(0, e.hp),
@@ -707,20 +724,6 @@ export class EntityManager {
     return kind;
   }
 
-  /** Recall an owned pet back into a catcher. Returns its kind (or null). The
-   *  pet dissolves into a beam that streams back to the player's hand. */
-  recallPet(e: Entity): string | null {
-    if (!this.isPet(e) || e.dead || !CAPTURABLE.has(e.kind)) return null; // (a befriended fox isn't orb-kept)
-    const kind = e.kind;
-    e.dead = true;
-    e.netWhy = 'capture';
-    e.target = null;
-    this.clearFoe(e);
-    this.startRecallFx(e);
-    this.audio.play('orbRecall', this.orbVol(e.pos.x, e.pos.y, e.pos.z));
-    return kind;
-  }
-
   /** Drop any references to a removed entity so nothing chases a ghost. */
   private clearFoe(gone: Entity): void {
     for (const o of this.entities) {
@@ -729,30 +732,14 @@ export class EntityManager {
     }
   }
 
-  /** Release a captured mob as a pet at the given spot. Returns the new entity
-   *  (live at once); an orb tossed from the hand pops open there in a flash and
-   *  the pet grows out of it. */
-  releaseMob(kind: MobKind, x: number, y: number, z: number, yaw: number): Entity {
-    const e = this.spawnMob(kind, x, y, z);
-    e.tamed = true;
-    e.ownerName = 'player';
-    e.sitting = false;
-    e.target = null;
-    e.hp = this.fullHp(e);         // release at full health
-    e.yaw = yaw;
-    e.visYaw = yaw;
-    this.startReleaseFx(e);
-    return e;
-  }
-
   // --- thrown capture orb -------------------------------------------------------
   //
   // A throw winds up for CATCHER_WINDUP s (matching the held orb's wind-up),
   // then flies spinning with a sparkle trail. On a capturable mob the orb pops
   // open, a beam draws the shrinking mob inside, the dome snaps shut, and the
-  // orb drops to the ground, wobbles 1-3 times and clicks shut in a burst of
-  // stars — then lies there as a filled-catcher pickup. The mob is captured
-  // (dead, onCapture fired) the moment the orb touches it.
+  // orb drops to the ground and wobbles: it clicks shut in a burst of stars, or
+  // the mob breaks out and the orb flies back (pets/catch.ts, decided the
+  // moment the orb touches it).
 
   /** How far off-centre a thrown orb may pass a mob and still catch it. Generous
    *  on purpose: the orb arcs, so a strict hitbox made every throw a coin flip. */
@@ -763,15 +750,16 @@ export class EntityManager {
   private static readonly ABSORB_TIME = 0.78;
   private static readonly WOBBLE_TIME = 0.64;
 
-  /** Throw a capture orb along a direction. Captures the first capturable mob it
-   *  brushes past, recalls an owned pet, and drops back as a pickup on a miss. */
-  throwCatcher(x: number, y: number, z: number, dx: number, dy: number, dz: number): Entity {
-    const { wrap, rig, pivot } = this.buildThrownOrb();
+  /** Throw an orb along a direction. It tries the first monster it brushes past,
+   *  recalls an owned pet, and comes back to the hand when it holds nothing.
+   *  `paid`: it was taken out of the bag. */
+  throwCatcher(x: number, y: number, z: number, dx: number, dy: number, dz: number, ball: number = I.MOB_CATCHER, paid = true): Entity {
+    const { wrap, rig, pivot } = this.buildThrownOrb(ball);
     const e = new Entity('catcher', { x, y, z }, { w: 0.3, h: 0.3 }, wrap);
     const len = Math.hypot(dx, dy, dz) || 1;
     const speed = 17;
     e.vel = { x: (dx / len) * speed, y: (dy / len) * speed + 1.2, z: (dz / len) * speed };
-    e.orb = { phase: 'windup', t: 0, rig, pivot, wobbles: 0 };
+    e.orb = { phase: 'windup', t: 0, rig, pivot, wobbles: 0, ball, paid };
     wrap.visible = false;
     wrap.position.set(x, y, z);
     this.entities.push(e);
@@ -782,19 +770,7 @@ export class EntityManager {
 
   /** Item form of in-flight catcher entities, which cannot be resumed midway
    *  through their animation. Ground catchers use normal drop persistence. */
-  pendingCatcherItems(): { id: number; count: number; mob?: string }[] {
-    const out: { id: number; count: number; mob?: string }[] = [];
-    for (const e of this.entities) {
-      if (e.dead) continue;
-      if (e.kind === 'catcher') {
-        const mob = e.orb?.mob;
-        out.push(mob
-          ? { id: I.MOB_CATCHER_FILLED, count: 1, mob }
-          : { id: I.MOB_CATCHER, count: 1 });
-      }
-    }
-    return out;
-  }
+  pendingCatcherItems(): { id: number; count: number; mob?: string }[] { return flyingOrbs(this.entities); }
 
   /** Stop local-only catcher projectiles after their item forms have been sent
    *  in a multiplayer player save, so the 150 ms disconnect grace period
@@ -807,13 +783,13 @@ export class EntityManager {
 
   /** The thrown orb: wrapper at the orb's centre -> pivot at its ground contact
    *  (so wobbles rock on the floor) -> the orb rig. */
-  private buildThrownOrb(): { wrap: THREE.Group; rig: OrbRig; pivot: THREE.Group } {
+  private buildThrownOrb(ball: number = I.MOB_CATCHER): { wrap: THREE.Group; rig: OrbRig; pivot: THREE.Group } {
     const R = EntityManager.ORB_R;
     const wrap = new THREE.Group();
     const pivot = new THREE.Group();
     pivot.position.y = -R;
     wrap.add(pivot);
-    const rig = buildOrbRig(R);
+    const rig = buildOrbRig(R, orbSkin(ball).glow, undefined, orbSkin(ball));
     rig.root.position.y = R;
     pivot.add(rig.root);
     return { wrap, rig, pivot };
@@ -851,6 +827,8 @@ export class EntityManager {
       case 'absorb': this.absorbCatcher(e, o, dt); return;
       case 'fall': this.fallCatcher(e, o, dt); return;
       case 'wobble': this.wobbleCatcher(e, o); return;
+      case 'burst': breakOut(this as unknown as CatchHost, e, o); return;
+      case 'back': flyBack(this as unknown as CatchHost, e, o, dt); return;
       default: this.killOrbEntity(e);
     }
   }
@@ -868,14 +846,14 @@ export class EntityManager {
       e.pos.y += e.vel.y * sdt;
       e.pos.z += e.vel.z * sdt;
       const mob = this.catcherTarget(e);
-      if (mob) { this.resolveCatcherHit(e, mob); return; }
+      if (mob) { touch(this as unknown as CatchHost, e, mob); return; }
       const id = this.world.getBlock(Math.floor(e.pos.x), Math.floor(e.pos.y), Math.floor(e.pos.z));
       if (id !== B.AIR && id !== B.WATER && id !== B.TORCH && def(id).solid) {
-        // clanged off the terrain: the orb survives and lands as a pickup
+        // clanged off the terrain: back to the hand with it
         this.audio.play('orbWobble', this.orbVol(px, py, pz) * 0.8);
         this.orbBurst(px, py, pz, ORB_IDLE_GLOW, 5);
-        this.spawnDrop(px, py, pz, I.MOB_CATCHER, 1);
-        this.killOrbEntity(e);
+        e.pos.x = px; e.pos.y = py; e.pos.z = pz;
+        goBack(this as unknown as CatchHost, e, o);
         return;
       }
     }
@@ -896,62 +874,7 @@ export class EntityManager {
           color: white ? 0xffffff : 0xb98cff, star: white,
         });
     }
-    if (e.age > 8 || e.pos.y < -8) {
-      if (e.pos.y > -8) this.spawnDrop(e.pos.x, e.pos.y, e.pos.z, I.MOB_CATCHER, 1);
-      this.killOrbEntity(e);
-    }
-  }
-
-  /** A thrown orb reached a mob: recall a pet, capture a hostile, or bounce off
-   *  a peaceful animal (which keeps the orb, dropped at its feet). */
-  private resolveCatcherHit(e: Entity, hit: Entity): void {
-    const p = this.player;
-    const o = e.orb!;
-    if (this.isPet(hit) && CAPTURABLE.has(hit.kind)) {
-      // your own pet: it streams back to your hand along a beam
-      const kind = this.recallPet(hit);
-      this.orbBurst(e.pos.x, e.pos.y, e.pos.z, ORB_IDLE_GLOW, 8);
-      this.killOrbEntity(e);
-      if (kind && p) {
-        p.giveFilledCatcher(kind);
-        p.inventory.onChange();
-        this.onToast?.(m('Recalled {mob}', { mob: m(mobLabel(kind)) }));
-      }
-      return;
-    }
-    // the victim's mesh outlives it: the orb draws it in (see absorbCatcher)
-    const mesh = hit.mesh, mats = hit.materials;
-    const kind = this.captureMob(hit, false);
-    if (kind) {
-      hit.corpse = true;             // keep the mesh; the orb owns it now
-      if (hit.shadow) hit.shadow.visible = false;
-      o.phase = 'absorb';
-      o.t = 0;
-      o.mob = kind as string;
-      o.victim = mesh;
-      o.victimMats = mats;
-      o.vFrom = { x: hit.pos.x, y: hit.pos.y, z: hit.pos.z };
-      o.vH = hit.box.h;
-      o.hover = { x: e.pos.x, y: e.pos.y, z: e.pos.z };
-      // bounce back off the mob a little and hang there while it opens
-      const hl = Math.hypot(e.vel.x, e.vel.z) || 1;
-      o.back = { x: -e.vel.x / hl, y: 0, z: -e.vel.z / hl };
-      e.vel = { x: 0, y: 0, z: 0 };
-      // face the open dome at the mob
-      if (o.rig) {
-        o.rig.root.rotation.set(0, Math.atan2(hit.pos.x - e.pos.x, hit.pos.z - e.pos.z), 0);
-        o.rig.spin.rotation.set(0, 0, 0);
-      }
-      e.mesh.add(mesh);            // reparent: offsets are set each frame
-      this.audio.play('orbOpen', this.orbVol(e.pos.x, e.pos.y, e.pos.z));
-      return;
-    }
-    // peaceful mob: bounces off, orb recoverable on the ground
-    this.audio.play('fail');
-    this.orbBurst(e.pos.x, e.pos.y, e.pos.z, ORB_IDLE_GLOW, 5);
-    this.spawnDrop(hit.pos.x, hit.pos.y + hit.box.h * 0.5, hit.pos.z, I.MOB_CATCHER, 1);
-    this.killOrbEntity(e);
-    this.onToast?.('Catchers only work on hostile mobs');
+    if (e.age > 2.5 || e.pos.y < -8) goBack(this as unknown as CatchHost, e, o);
   }
 
   /** The dome swings open, a beam locks on and draws the shrinking, glowing
@@ -979,7 +902,7 @@ export class EntityManager {
     if (v) {
       if (k >= 1) {
         e.mesh.remove(v);
-        disposeGroup(v);
+        if (!o.held) disposeGroup(v);
         o.victim = undefined;
       } else {
         const f = o.vFrom!;
@@ -991,7 +914,7 @@ export class EntityManager {
           f.x + (tx - f.x) * pull - e.pos.x,
           f.y + (ty - f.y) * pull - e.pos.y,
           f.z + (tz - f.z) * pull - e.pos.z);
-        v.scale.setScalar(s);
+        v.scale.setScalar(s * (o.scale ?? 1));
         v.rotation.y += dt * k * 12; // swirl as it's drawn in
         for (const m of o.victimMats ?? []) m.emissive.copy(glow).multiplyScalar(0.25 + k * 0.9);
         this.orbBeam(e, o, v.position.x, v.position.y + vh * 0.5, v.position.z, 1 - k * 0.6);
@@ -1014,7 +937,7 @@ export class EntityManager {
     if (t >= T) {
       setOrbOpen(rig, 0);
       if (o.beam) { e.mesh.remove(o.beam); disposeOrb(o.beam); o.beam = undefined; }
-      if (o.victim) { e.mesh.remove(o.victim); disposeGroup(o.victim); o.victim = undefined; }
+      if (o.victim) { e.mesh.remove(o.victim); if (!o.held) disposeGroup(o.victim); o.victim = undefined; }
       o.phase = 'fall';
       o.t = 0;
       e.vel = { x: 0, y: 0.6, z: 0 };
@@ -1079,13 +1002,13 @@ export class EntityManager {
     if (landed || o.t > 5 || e.pos.y < -8) {
       o.phase = 'wobble';
       o.t = 0;
-      // 1-3 suspenseful wobbles (Pokemon-style), then the click
-      o.wobbles = 1 + Math.floor(Math.random() * 3);
+      // three wobbles and the click, or it breaks out after any of them
+      o.wobbles = o.held ? 1 + Math.floor(Math.random() * 3) : 3;
     }
   }
 
   /** Rock side to side on the floor, the button blinking; after the last one
-   *  the latch clicks, stars burst out and the orb lies there as a pickup. */
+   *  the latch clicks and stars burst out, or the mob does. */
   private wobbleCatcher(e: Entity, o: OrbState): void {
     const W = EntityManager.WOBBLE_TIME;
     const rig = o.rig!;
@@ -1109,13 +1032,11 @@ export class EntityManager {
     }
     if (o.pivot) o.pivot.rotation.z = 0;
     if (o.t < o.wobbles * W + 0.1) return;
+    if (o.held) { o.phase = 'burst'; o.t = 0; return; }
     // click: latched shut
-    const kind = o.mob ?? 'zombie';
     this.audio.play('orbClick', this.orbVol(e.pos.x, e.pos.y, e.pos.z));
     this.orbStarBurst(e.pos.x, e.pos.y + 0.1, e.pos.z, glow);
-    const d = this.spawnDrop(e.pos.x, e.pos.y, e.pos.z, I.MOB_CATCHER_FILLED, 1, undefined, kind);
-    d.vel = { x: 0, y: 2.6, z: 0 };
-    this.onToast?.(m('Captured {mob}!', { mob: m(mobLabel(kind)) }));
+    if (o.won) this.pets.settle(o.won);
     this.killOrbEntity(e);
   }
 
@@ -1126,6 +1047,7 @@ export class EntityManager {
     e.corpse = true;               // removal loop leaves the mesh to us
     this.scene.remove(e.mesh);
     const o = e.orb;
+    if (o) letGo(this as unknown as CatchHost, o);
     if (o?.victim) { e.mesh.remove(o.victim); disposeGroup(o.victim); }
     if (o?.pet && !o.pet.dead && !o.grown) this.finishReleaseGrow(o.pet);
     disposeOrb(e.mesh);
@@ -1178,7 +1100,7 @@ export class EntityManager {
     e.vel = s.vel ? { ...s.vel } : { x: 0, y: 0, z: 0 };
     e.pGrav = s.grav ?? 0;
     e.maxLife = e.life = s.life;
-    e.orb = { phase: 'spark', t: 0, rig: null, wobbles: 0, size: s.size, home: s.home, spin: (Math.random() - 0.5) * 8 };
+    e.orb = { phase: 'spark', t: 0, rig: null, wobbles: 0, ball: 0, paid: false, size: s.size, home: s.home, spin: (Math.random() - 0.5) * 8 };
     this.entities.push(e);
     this.scene.add(g);
   }
@@ -1260,7 +1182,7 @@ export class EntityManager {
     mesh.position.set(0, 0, 0);
     wrap.add(mesh);
     fx.orb = {
-      phase: 'recall', t: 0, rig: null, wobbles: 0,
+      phase: 'recall', t: 0, rig: null, wobbles: 0, ball: 0, paid: false,
       mob: pet.kind as string, victim: mesh, victimMats: pet.materials, vH: pet.box.h,
     };
     this.entities.push(fx);
@@ -1314,7 +1236,7 @@ export class EntityManager {
     const fx = new Entity('orbfx', { ...from }, { w: 0.1, h: 0.1 }, wrap);
     wrap.position.set(from.x, from.y, from.z);
     rig.root.rotation.y = Math.atan2(from.x - to.x, from.z - to.z); // button toward the player
-    fx.orb = { phase: 'release', t: 0, rig, pivot, wobbles: 0, mob: pet.kind as string, pet, from, to };
+    fx.orb = { phase: 'release', t: 0, rig, pivot, wobbles: 0, ball: 0, paid: false, mob: pet.kind as string, pet, from, to };
     pet.mesh.scale.setScalar(0.001);
     this.entities.push(fx);
     this.scene.add(wrap);
@@ -2294,7 +2216,7 @@ export class EntityManager {
   private refreshMobList(): void {
     const l = this.mobList;
     l.length = 0;
-    for (const e of this.entities) if (this.isMob(e) && !e.dead) l.push(e);
+    for (const e of this.entities) if (this.isMob(e) && !e.dead && !e.held) l.push(e);
   }
 
   update(dt: number, elapsed: number, camQ: THREE.Quaternion): void {
@@ -2302,7 +2224,9 @@ export class EntityManager {
     if (this.net) this.netDimCheck();
     this.dimCheck();
     this.keeper.update(dt);
+    this.pets.update(dt);
     this.refreshMobList();
+    this.ring.update(dt);
     for (const e of this.entities) {
       if (e.kind === 'drop') {
         const here = e.dropDim === this.world.dimension;
@@ -2330,6 +2254,7 @@ export class EntityManager {
       }
       e.age += dt;
       if (e.remote) { this.updatePuppet(e, dt, elapsed, camQ); continue; }
+      if (e.held) continue;
       switch (e.kind) {
         case 'drop': this.updateDrop(e, dt, elapsed); break;
         case 'arrow': this.updateArrow(e, dt, camQ); break;
@@ -2707,6 +2632,7 @@ export class EntityManager {
     e.angryT = Math.max(0, e.angryT - dt);
     e.swingT = Math.max(0, e.swingT - dt);
 
+    if (e.kind === 'eaves_ray') { if (!e.ridden) this.pets.ray.drive(e, dt); return; }
     // captured flyers escort their owner instead of hunting them
     if ((e.kind === 'phantom' || e.kind === 'emberghast' || e.kind === 'blaze') && this.isPet(e)) {
       this.updateFlyingPet(e, dt);
@@ -3355,7 +3281,9 @@ export class EntityManager {
   }
 
   /** Per-pet melee damage (reuses the wild-mob contact-damage table). */
-  private petDamage(kind: MobKind): number {
+  private petDamage(e: Entity): number {
+    if (e.pet) return petHit(e.pet.lvl);
+    const kind = e.kind;
     if (kind === 'spider') return 2;
     if (kind === 'cinderling') return 2;
     if (kind === 'ashstalker') return 4;
@@ -3428,14 +3356,16 @@ export class EntityManager {
         e.attackCooldown = 1.3;
         this.spawnBlazeCharge(e.pos.x, e.pos.y + 1.2, e.pos.z,
           t.pos.x - e.pos.x, (t.pos.y + t.box.h * 0.5) - (e.pos.y + 1.2), t.pos.z - e.pos.z, 'pet');
+        this.entities[this.entities.length - 1].dmg = this.petDamage(e);
       } else if (e.kind === 'emberghast' && distH < 16) {
         e.attackCooldown = 2.4;
         this.spawnFireball(e.pos.x, e.pos.y, e.pos.z,
           t.pos.x - e.pos.x, (t.pos.y + t.box.h * 0.5) - e.pos.y, t.pos.z - e.pos.z, 'pet');
+        this.entities[this.entities.length - 1].dmg = this.petDamage(e);
       } else if (e.kind === 'phantom' && distH < 1.8
         && Math.abs(t.pos.y + t.box.h * 0.5 - e.pos.y) < 2.2) {
         e.attackCooldown = 1.1;
-        this.hurt(t, this.petDamage(e.kind as MobKind), dx, dz, e);
+        this.hurt(t, this.petDamage(e), dx, dz, e);
       }
     }
     // wing flap (a blaze spins its rods instead)
@@ -3604,7 +3534,7 @@ export class EntityManager {
     const reach = e.kind === 'spider' ? 1.4 : e.kind === 'ashstalker' ? 1.3 : 1.2;
     if (d < reach && Math.abs(t.pos.y - e.pos.y) < 2 && e.attackCooldown <= 0) {
       e.attackCooldown = e.kind === 'cinderling' ? 0.7 : 1;
-      this.hurt(t, this.petDamage(e.kind as MobKind), dx, dz, e);
+      this.hurt(t, this.petDamage(e), dx, dz, e);
     }
   }
 
@@ -3624,7 +3554,7 @@ export class EntityManager {
       const dy = m.pos.y - e.pos.y;
       if (Math.hypot(dx, dz) < 1.5 && Math.abs(dy) < 1.5) {
         e.attackCooldown = 0.7;
-        this.hurt(m, this.petDamage(e.kind as MobKind), dx, dz, e);
+        this.hurt(m, this.petDamage(e), dx, dz, e);
         return;
       }
     }
@@ -3808,7 +3738,7 @@ export class EntityManager {
     this.brain.separate();
 
     for (const e of this.entities) {
-      if (!this.isMob(e) || e.remote) continue;
+      if (!this.isMob(e) || e.remote || e.held) continue;
       const p = this.focus(e);
       const stats = MOB_STATS[e.kind as MobKind];
       if (e.dead) continue;
@@ -4629,6 +4559,7 @@ export class EntityManager {
     const byOwner = attacker === this.player
       || (attacker !== undefined && this.isMob(attacker as Entity) && (attacker as Entity).tamed);
     if (byOwner && !this.fights(e) && !(e.tamed && e.ownerName === 'player')) {
+      e.fought = true;
       for (const pet of this.mobList) {
         if (this.fights(pet) && !pet.target && !pet.sitting) pet.target = e;
       }
@@ -4647,6 +4578,8 @@ export class EntityManager {
   /** A mob's health hit zero: loot, forget it as anyone's quarry, and hand its
    *  mesh to the death topple (the poof comes when that finishes). */
   private killMob(e: Entity): void {
+    if (e.pet) { this.pets.beaten(e); return; } // never lost: it rests in its orb
+    this.pets.killed(e, MOB_STATS[e.kind as MobKind].hostile, this.fullHp(e));
     const wasPet = e.tamed && e.ownerName === 'player';
     e.dead = true;
     this.dropLoot(e);
@@ -4784,6 +4717,8 @@ export class EntityManager {
       this.spawnHearts(e.pos.x, e.pos.y + e.box.h * 0.7, e.pos.z);
       return 'love';
     }
+    const own1 = e.pet && this.pets.press(e, heldId);
+    if (own1) return own1;
     // a captured pet obeys stay/follow like a tamed wolf does
     if (this.isPet(e) && !this.canBreed(e, heldId)) {
       e.sitting = !e.sitting;
@@ -4868,6 +4803,7 @@ export class EntityManager {
     if (isVehicle(e.kind)) return e.ridden ? null : 'Ride';
     if (e.remote && e.tamed) return null; // someone else's pet
     if (e.tamed && e.ownerName === 'player' && e.hp < this.fullHp(e) && heldId && this.foodsFor(e.kind as MobKind)?.includes(heldId)) return 'Feed';
+    if (e.pet) return this.pets.pressLabel(e, heldId) ?? (e.sitting ? 'Follow' : 'Stay');
     if (this.isPet(e) && !this.canBreed(e, heldId)) return e.sitting ? 'Follow' : 'Stay';
     const own = this.brain.interactLabel(e, heldId);
     if (own) return own;
@@ -4978,11 +4914,12 @@ export class EntityManager {
 
   /** Can the player ride this mob (horse, or a saddled strider)? */
   isMount(e: Entity): boolean {
-    return e.kind === 'horse' || e.kind === 'camel' || (e.kind === 'strider' && e.saddled);
+    return e.kind === 'horse' || e.kind === 'camel' || (e.kind === 'strider' && e.saddled) || this.pets.rideable(e);
   }
 
   /** Rider seat height above the mount's feet. */
   mountSeat(e: Entity): number {
+    if (e.kind === 'eaves_ray') return RAY_BODY[2].seat;
     return e.kind === 'strider' ? 1.62 * e.mesh.scale.y : e.kind === 'camel' ? 1.42 : 0.9;
   }
 
@@ -5032,6 +4969,7 @@ export class EntityManager {
   /** Drive a ridden horse from player input. Returns true if the rider was
    *  bucked off (an untamed horse that finished its buck without taming). */
   rideHorse(e: Entity, dt: number, fwd: number, strafe: number, lookYaw: number, jump: boolean): boolean {
+    if (e.pet) return this.pets.ray.ride(e, dt, fwd, strafe, lookYaw, jump);
     const p = this.player!;
     // untamed: rear + hop in place, then either tame or throw the rider
     if (e.bucking > 0) {
@@ -5478,7 +5416,7 @@ function lazyMatrices(root: THREE.Object3D): void {
   };
 }
 
-function disposeGroup(g: THREE.Object3D): void {
+export function disposeGroup(g: THREE.Object3D): void {
   g.traverse((o) => {
     const m = o as THREE.Mesh;
     (o as THREE.SkinnedMesh).skeleton?.dispose(); // the joint texture is each mob's own
@@ -5492,8 +5430,8 @@ function disposeGroup(g: THREE.Object3D): void {
 const UNIT_QUAD = new THREE.PlaneGeometry(1, 1);
 UNIT_QUAD.userData.shared = true;
 /** Thrown-catcher phases + the capture/release/recall effects' state. */
-interface OrbState {
-  phase: 'windup' | 'fly' | 'absorb' | 'fall' | 'wobble' | 'spark' | 'recall' | 'release';
+export interface OrbState {
+  phase: 'windup' | 'fly' | 'absorb' | 'fall' | 'wobble' | 'burst' | 'back' | 'spark' | 'recall' | 'release';
   t: number;
   rig: OrbRig | null;
   /** ground-contact pivot the wobble rocks on */
@@ -5512,6 +5450,14 @@ interface OrbState {
   hover?: Vec3;
   back?: Vec3;
   beam?: THREE.Mesh;
+  /** which orb was thrown, and whether it came out of the bag */
+  ball: number;
+  paid: boolean;
+  /** the pet it became, or the creature that will break out */
+  won?: Pet;
+  held?: Entity;
+  /** the creature's own size (a young one is small) */
+  scale?: number;
   // sparks
   size?: number;
   home?: Vec3;

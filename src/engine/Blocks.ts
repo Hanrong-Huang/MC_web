@@ -1,6 +1,7 @@
 // Block + item registry: the single source of truth for every id in the game.
 
 import { MOB_ITEMS, MOB_LABELS, NEW_CAPTURABLE } from './mobs/kinds';
+import { PET_ITEMS } from './pets/items';
 
 export enum B {
   AIR = 0,
@@ -1099,8 +1100,8 @@ itemDef({ id: I.QUARTZ, name: 'quartz', label: 'Nether Quartz', sprite: 'quartz'
 itemDef({ id: I.REDSTONE, name: 'redstone', label: 'Redstone Dust', sprite: 'redstone', stack: 64 });
 itemDef({ id: I.NETHER_BRICK, name: 'nether_brick', label: 'Nether Brick', sprite: 'nether_brick', stack: 64 });
 itemDef({ id: I.AMETHYST, name: 'amethyst', label: 'Amethyst', sprite: 'amethyst', stack: 64 });
-itemDef({ id: I.MOB_CATCHER, name: 'mob_catcher', label: 'Mob Catcher', sprite: 'mob_catcher', stack: 16 });
-itemDef({ id: I.MOB_CATCHER_FILLED, name: 'mob_catcher_filled', label: 'Captured Mob', sprite: 'mob_catcher_filled', stack: 1 });
+itemDef({ id: I.MOB_CATCHER, name: 'rift_orb', label: 'Rift Orb', sprite: 'mob_catcher', stack: 16 });
+itemDef({ id: I.MOB_CATCHER_FILLED, name: 'filled_rift_orb', label: 'Captured Mob', sprite: 'mob_catcher_filled', stack: 1 });
 
 // =============================================================================
 // Building + decoration pass: masonry, ice, colored wool, garden plants,
@@ -2339,6 +2340,7 @@ for (const list of [PLACEABLE, CREATIVE_ITEMS]) {
   list.splice(list.indexOf(B.DAYLIGHT_DETECTOR) + 1, 0, B.RAIL, B.POWERED_RAIL, B.DETECTOR_RAIL, B.ACTIVATOR_RAIL);
 }
 CREATIVE_ITEMS.splice(CREATIVE_ITEMS.indexOf(B.ACTIVATOR_RAIL) + 1, 0, I.MINECART);
+for (const [i, d] of PET_ITEMS.entries()) { itemDef(d); CREATIVE_ITEMS.splice(CREATIVE_ITEMS.indexOf(I.MOB_CATCHER) + 1 + i, 0, d.id); }
 // items the creatures module brings (boats)
 for (const d of MOB_ITEMS) { itemDef(d); CREATIVE_ITEMS.splice(CREATIVE_ITEMS.indexOf(I.MINECART) + 1, 0, d.id); }
 

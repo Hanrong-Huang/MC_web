@@ -8,6 +8,7 @@ export const NEW_KINDS = [
   'fox', 'deer', 'panda', 'goat', 'polar_bear', 'penguin', 'duck', 'frog', 'hedgehog', 'red_panda',
   'parrot', 'bee', 'capybara', 'camel', 'shroomling',
   'drowned', 'husk', 'stray', 'slime', 'cave_spider', 'gloomlure', 'stone_guardian',
+  'eaves_ray', // a pet only (src/engine/pets); its coat is its form
 ] as const;
 export type NewKind = typeof NEW_KINDS[number];
 
@@ -15,7 +16,7 @@ export type NewKind = typeof NEW_KINDS[number];
 export const NEW_CAPTURABLE: NewKind[] = ['drowned', 'husk', 'stray', 'slime', 'cave_spider', 'gloomlure'];
 
 /** What the touch button beside the crosshair offers to do with a mob (EntityManager.interactLabel). */
-export const INTERACTIONS = ['Ride', 'Feed', 'Follow', 'Stay', 'Milk', 'Barter', 'Saddle##do', 'Shear', 'Tame', 'Stand', 'Sit', 'Equip', 'Trade', 'Collect'] as const;
+export const INTERACTIONS = ['Ride', 'Feed', 'Follow', 'Stay', 'Milk', 'Barter', 'Saddle##do', 'Shear', 'Tame', 'Stand', 'Sit', 'Equip', 'Trade', 'Collect', 'Blast'] as const;
 export type Interaction = typeof INTERACTIONS[number];
 
 export const MOB_LABELS: Record<string, string> = {
@@ -26,12 +27,12 @@ export const MOB_LABELS: Record<string, string> = {
   polar_bear: 'Polar Bear', penguin: 'Penguin', duck: 'Duck', frog: 'Frog', hedgehog: 'Hedgehog', red_panda: 'Red Panda',
   parrot: 'Parrot', bee: 'Bee', capybara: 'Capybara', camel: 'Camel', shroomling: 'Shroomling',
   drowned: 'Drowned', husk: 'Husk', stray: 'Stray', slime: 'Slime', cave_spider: 'Cave Spider', gloomlure: 'Gloomlure',
-  stone_guardian: 'Stone Guardian',
+  stone_guardian: 'Stone Guardian', eaves_ray: 'Eaves Ray',
 };
 
 /** Capture-orb glow colours for the newcomers. */
 export const NEW_ORB_GLOW: Record<string, number> = {
-  drowned: 0x7ff0f0, husk: 0xf0d890, stray: 0xa8e4ff, slime: 0x8af06a, cave_spider: 0x4fd8d0, gloomlure: 0xffd070,
+  drowned: 0x7ff0f0, husk: 0xf0d890, stray: 0xa8e4ff, slime: 0x8af06a, cave_spider: 0x4fd8d0, gloomlure: 0xffd070, eaves_ray: 0xffc76a,
 };
 
 /** Item definitions (ids 600-649 are this module's). */
@@ -72,6 +73,7 @@ export const NEW_STATS: Record<NewKind, NewStats> = {
   cave_spider: { box: { w: 0.75, h: 0.5 }, hp: 12, speed: 3.0, hostile: true },
   gloomlure: { box: { w: 0.7, h: 2.4 }, hp: 28, speed: 2.7, hostile: true },
   stone_guardian: { box: { w: 1.3, h: 2.5 }, hp: 80, speed: 1.1, hostile: false },
+  eaves_ray: { box: { w: 0.7, h: 0.35 }, hp: 20, speed: 4, hostile: false },
 };
 
 /** Contact hit [damage, reach, cooldown]. */

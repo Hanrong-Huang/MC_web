@@ -68,9 +68,11 @@ import { Rifts } from './rifts/Rifts';
 import { Gates, type GateMark } from './rifts/gate/Gates';
 import { Travel } from './rifts/gate/Travel';
 import { WorldMap } from './ui/WorldMap';
+import { PetPage } from './ui/PetPage';
 import { runLocal, type LocalHost } from './net/localCommands';
 import { showHelp } from './ui/HelpPanel';
 import { NetSync } from './net/NetSync';
+import { isOrb } from './engine/pets/items';
 import { RemotePlayers } from './net/RemotePlayers';
 import type { ServerMsg, Pose, PlayerSave, NetAction, Dim, NameState } from './net/protocol';
 import { Chat } from './ui/Chat';
@@ -208,6 +210,7 @@ export class Game {
   /** their gates in the world (shut in multiplayer) */
   private gates: Gates;
   private travel: Travel;
+  private petPage: PetPage;
   private map: WorldMap;
   private campfireHurtT = 0;
   /** explorer map + recovery compass overlays */
@@ -306,6 +309,12 @@ export class Game {
       playing: () => this.state === 'playing' && !this.jumping, hum: (v, pan) => this.nether.hum(v, pan),
     }, this.rifts);
     this.travel = new Travel(this.world, this.player);
+    this.petPage = new PetPage({
+      root: app.root, audio: this.audio, atlas: this.atlas, pets: this.entities.pets,
+      may: () => this.state === 'paused' || this.state === 'container',
+      toast: (text) => this.hud.toast(text), confirm: (text, yes, opts) => this.hud.showConfirm(text, yes, opts),
+    });
+    this.hud.onPets = () => this.petPage.show();
     this.map = this.makeMap();
     // outline hugs slabs, stairs, fences and other shaped blocks
     this.renderer.outlineShape = (x, y, z) => this.outlineBoxFor(x, y, z);
@@ -2464,6 +2473,7 @@ export class Game {
   }
 
   private onInventoryChange(): void {
+    this.entities.pets.openOrbs(this.player.inventory); // (caught in an older world)
     this.hud.refreshHotbar(this.player.inventory, this.player.mode);
     const worn = this.player.inventory.armor;
     if (worn.some((a) => a)) this.adv.unlock('suit_up');
@@ -2943,6 +2953,7 @@ export class Game {
       onFire: this.player.fireT > 0 && this.player.mode === 'survival',
     });
     this.hud.updatePets(this.entities.petStatus());
+    this.petPage.frame(dt);
     const inGame = this.state === 'playing' || this.state === 'container' || this.state === 'paused';
     this.xpBar.update(inGame && this.player.mode === 'survival', this.player.xpLevel, this.player.xpProgress);
     // Night Vision lifts the darkness floor (and brightens caves)
@@ -3400,7 +3411,7 @@ export class Game {
   /** Feed the first-hour hints (Hints.ts) what they look at. */
   private updateHints(dt: number): void {
     const p = this.player, inv = p.inventory;
-    let logs = 0, planks = 0, table = 0, stone = 0, torch = 0, furnace = 0, pick = false, food = false, ore = false, bed = false, catcher = false, caught = false;
+    let logs = 0, planks = 0, table = 0, stone = 0, torch = 0, furnace = 0, pick = false, food = false, ore = false, bed = false, catcher = false;
     if (this.state === 'playing' && this.hud.settings.hints) {
       for (const s of inv.slots) {
         if (!s) continue;
@@ -3415,8 +3426,7 @@ export class Game {
         else if (/_ore$|^raw_/.test(d.name) && !d.food) ore = true;
         if (d.toolInfo?.kind === 'pickaxe') pick = true;
         if (d.food) food = true;
-        if (s.id === I.MOB_CATCHER) catcher = true;
-        if (s.id === I.MOB_CATCHER_FILLED) caught = true;
+        if (isOrb(s.id)) catcher = true;
       }
       if (this.adv.isUnlocked('iron_age')) furnace++;
     }
@@ -3431,7 +3441,7 @@ export class Game {
       bobber: !!p.bobber && !p.bobber.dead && p.bobber.inWaterT > 0, bite: !!p.bobber && !p.bobber.dead && p.bobber.biteT > 0,
       swimmingLow: p.air < 12 && p.underwaterEye() && p.mode === 'survival',
       veteran: this.veteran, tableNear: false, died: this.diedNow, gliderWorn: inv.armor.some((a) => a?.id === I.GLIDER),
-      pets: this.entities.petStatus().length > 0, catcher, caught,
+      pets: this.entities.petStatus().length > 0, catcher, caught: this.entities.pets.list.length > 0,
     });
   }
 
@@ -3765,6 +3775,7 @@ export class Game {
     this.rifts?.dispose();
     this.gates.dispose();
     this.map.dispose();
+    this.petPage.dispose();
     this.xpBar.dispose();
     this.mapOverlay.dispose();
     this.weather.dispose();

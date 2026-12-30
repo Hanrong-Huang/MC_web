@@ -13,6 +13,7 @@ const COLS = 8;
 const ROWS = 64;
 
 import { paintBoat, MOB_OCCUPANTS } from './mobs/sprites';
+import { PET_ITEM_PAINTERS } from './pets/sprites';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -4047,6 +4048,7 @@ Object.assign(ITEM_PAINTERS, {
 // newcomers (src/engine/mobs): their boat, and their faces inside the orb
 Object.assign(ORB_OCCUPANTS, MOB_OCCUPANTS);
 ITEM_PAINTERS.oak_boat = paintBoat;
+Object.assign(ITEM_PAINTERS, PET_ITEM_PAINTERS);
 for (const kind of Object.keys(MOB_OCCUPANTS)) ITEM_PAINTERS[`mob_catcher_filled_${kind}`] = (c) => filledCatcher(c, kind);
 
 Object.assign(ORB_OCCUPANTS, {

@@ -5,6 +5,7 @@
 // thickness and an additive fresnel rim), plus a fixed specular glint.
 
 import * as THREE from 'three';
+import { GOLDEN_ORB, HEART_ORB } from './pets/items';
 
 /** Signature glow per capturable mob: filled-orb button, inner light, beams. */
 export const ORB_GLOW: Record<string, number> = {
@@ -13,6 +14,15 @@ export const ORB_GLOW: Record<string, number> = {
 };
 /** Idle glow of an empty orb's button. */
 export const ORB_IDLE_GLOW = 0xd8c4ff;
+
+/** The shell of each orb: base and its gloss, band, resting glow. */
+export interface OrbSkin { base: number; dark: number; gloss: number; rim: number; band: number; glow: number }
+const AMETHYST: OrbSkin = { base: 0x8a5fd0, dark: 0x1c0f34, gloss: 0xb89cff, rim: 0xc9a4ff, band: 0x2c2240, glow: ORB_IDLE_GLOW };
+const SKINS: Record<number, OrbSkin> = {
+  [GOLDEN_ORB]: { base: 0xe0a83a, dark: 0x38240a, gloss: 0xfff0b0, rim: 0xffe08a, band: 0x4a3478, glow: 0xfff0b0 },
+  [HEART_ORB]: { base: 0xd8488e, dark: 0x3a0c28, gloss: 0xffc8e4, rim: 0xff9ad0, band: 0xb07c28, glow: 0xa8fbff },
+};
+export const orbSkin = (id: number): OrbSkin => SKINS[id] ?? AMETHYST;
 
 export interface OrbRig {
   /** unrotated container; the specular glint lives here so it stays put while the ball turns */
@@ -121,7 +131,7 @@ function rimMaterial(color: number, amount: number, power = 2.4): THREE.ShaderMa
 
 /** Build the orb. `glow` tints the button + inner light (a mob's ORB_GLOW when
  *  full); `figurine` is placed inside, standing on the band plane. */
-export function buildOrbRig(R: number, glow = ORB_IDLE_GLOW, figurine?: THREE.Object3D): OrbRig {
+export function buildOrbRig(R: number, glow = ORB_IDLE_GLOW, figurine?: THREE.Object3D, skin: OrbSkin = AMETHYST): OrbRig {
   const root = new THREE.Group();
   const spin = new THREE.Group();
   root.add(spin);
@@ -130,9 +140,9 @@ export function buildOrbRig(R: number, glow = ORB_IDLE_GLOW, figurine?: THREE.Ob
   // amethyst base (lower hemisphere) + its rim light
   spin.add(new THREE.Mesh(
     new THREE.SphereGeometry(R, 28, 12, 0, Math.PI * 2, up, up),
-    new THREE.MeshPhongMaterial({ color: 0x8a5fd0, emissive: 0x1c0f34, specular: 0xb89cff, shininess: 60 }),
+    new THREE.MeshPhongMaterial({ color: skin.base, emissive: skin.dark, specular: skin.gloss, shininess: 60 }),
   ));
-  const baseRim = new THREE.Mesh(new THREE.SphereGeometry(R * 1.004, 28, 12, 0, Math.PI * 2, up, up), rimMaterial(0xc9a4ff, 0.8));
+  const baseRim = new THREE.Mesh(new THREE.SphereGeometry(R * 1.004, 28, 12, 0, Math.PI * 2, up, up), rimMaterial(skin.rim, 0.8));
   baseRim.renderOrder = 3;
   spin.add(baseRim);
   // floor disc capping the base: dark inside the closed orb, flooded with
@@ -146,7 +156,7 @@ export function buildOrbRig(R: number, glow = ORB_IDLE_GLOW, figurine?: THREE.Ob
   // metal band around the equator, a touch proud of the shell
   const band = new THREE.Mesh(
     new THREE.CylinderGeometry(R * 1.035, R * 1.035, R * 0.2, 36, 1, true),
-    new THREE.MeshPhongMaterial({ color: 0x2c2240, specular: 0x9a88c0, shininess: 90, side: THREE.DoubleSide }),
+    new THREE.MeshPhongMaterial({ color: skin.band, specular: 0x9a88c0, shininess: 90, side: THREE.DoubleSide }),
   );
   spin.add(band);
   // button: dark bezel, unlit glowing core, additive halo

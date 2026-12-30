@@ -22,6 +22,8 @@ import things from '../../src/i18n/zh/things';
 import play from '../../src/i18n/zh/play';
 import net from '../../src/i18n/zh/net';
 import rifts from '../../src/i18n/zh/rifts';
+import pets from '../../src/i18n/zh/pets';
+import { FIGHTS, LINES, SKILLS } from '../../src/engine/pets/data';
 import { allDefs } from '../../src/engine/Blocks';
 import { CATEGORIES, CHOICES, COMMANDS, argsOf, helpOf } from '../../src/net/commands';
 
@@ -59,6 +61,8 @@ const tables: [string, string][] = [
   ...ACTIONS.flatMap((a): [string, string][] => [[`key ${a.id}`, a.label], [`key ${a.id}`, a.group]]),
 ];
 tables.push(
+  ...LINES.flatMap((s) => s.forms.flatMap((f): [string, string][] => [[`pet ${s.id}`, f.name], [`pet ${s.id}`, f.does]])),
+  ...[...Object.values(SKILLS), FIGHTS].map((s): [string, string] => ['pet skill', s]),
   ...CATEGORIES.map((c): [string, string] => ['command category', c]),
   ...Object.entries(CHOICES).map(([w, s]): [string, string] => [`command word ${w}`, s]),
   ...COMMANDS.flatMap((c): [string, string][] => [true, false].flatMap((sp): [string, string][] => [
@@ -125,7 +129,7 @@ for (const file of [...files('src'), ...files('server'), 'worker/index.ts']) {
 for (const [where, s] of tables) used.set(s, where);
 
 // two files with the same text must agree: the later one would win
-const parts = Object.entries({ ui, things, play, net, rifts });
+const parts = Object.entries({ ui, things, play, net, rifts, pets });
 const differ = parts.flatMap(([f, a], i) => parts.slice(i + 1).flatMap(([g, b]) => Object.keys(a).filter((k) => Object.hasOwn(b, k) && a[k] !== b[k]).map((k) => `${f}/${g}  ${k}: ${a[k]} / ${b[k]}`)));
 const twice: string[] = [];
 const holes = (s: string): string => [...s.matchAll(/\{\w+\}/g)].map((x) => x[0]).sort().join();

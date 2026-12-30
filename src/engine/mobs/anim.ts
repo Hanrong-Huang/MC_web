@@ -2,6 +2,7 @@
 // (speed, falling, state) plus a few eased blends in MobX, so an owner's copy
 // and a network puppet move alike. No allocation per frame.
 
+import { rayPose } from '../pets/rayModel';
 import type { Entity, PlayerLike } from '../EntityManager';
 import type { Joint, Joints } from './rig';
 import { MobX } from './state';
@@ -671,6 +672,7 @@ export function animateRig(e: Entity, dt: number, p: PlayerLike, tempted: boolea
     case 'creeper': creeper(e, J, x, dt); break;
     case 'spider': case 'cave_spider': spider(e, J, x); break;
     case 'bat': case 'phantom': flapper(e, J, x); break;
+    case 'eaves_ray': rayPose(e, J, x); break;
     case 'bee': bee(e, J, x); break;
     case 'cod': case 'salmon': case 'tropical_fish': fish(e, J, x, dt); break;
     case 'squid': case 'glow_squid': squidA(e, J, x, dt); break;

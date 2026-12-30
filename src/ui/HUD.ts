@@ -9,6 +9,7 @@ import type { JoinTo } from '../net/NetClient';
 import { Atlas } from '../engine/Textures';
 import { Inventory, Slot, matchRecipe, FurnaceState, ChestState, SMELT_TIME, allRecipes, RecipeView, furnaceSlotFor, ingredientOptions } from '../engine/Inventory';
 import { def, CREATIVE_ITEMS, I, B, spriteNameFor, mobLabel, enchantLabel, DOOR_ITEMS } from '../engine/Blocks';
+import { HEART_ORB, isOrb, RIFT_SHARD } from '../engine/pets/items';
 import { SaveSummary, SlotData } from '../engine/Persistence';
 import { AudioEngine, SfxName, MobVoice } from '../engine/Audio';
 import type { GameMode } from '../engine/Player';
@@ -176,7 +177,7 @@ function loadUiSettings(): UiSettings {
 }
 
 /** The first things anyone makes, in the order they are needed. */
-const BASICS = new Map(['oak_planks', 'cherry_planks', 'maple_planks', 'bamboo_planks', 'crafting_table', 'stick', 'wooden_pickaxe', 'wooden_axe', 'wooden_sword', 'stone_pickaxe', 'stone_axe', 'stone_sword', 'torch', 'furnace', 'chest', 'oak_door', 'bed', 'bread', 'bucket', 'iron_pickaxe', 'shield', 'bow', 'arrow', 'oak_boat', 'mob_catcher', 'map']
+const BASICS = new Map(['oak_planks', 'cherry_planks', 'maple_planks', 'bamboo_planks', 'crafting_table', 'stick', 'wooden_pickaxe', 'wooden_axe', 'wooden_sword', 'stone_pickaxe', 'stone_axe', 'stone_sword', 'torch', 'furnace', 'chest', 'oak_door', 'bed', 'bread', 'bucket', 'iron_pickaxe', 'shield', 'bow', 'arrow', 'oak_boat', 'rift_orb', 'map']
   .map((n, i) => [n, i]));
 const READY = m('Ready');
 /** Does an item's name hold what was typed, in the language shown or in English? */
@@ -263,6 +264,8 @@ export class HUD {
   private fpsEl: HTMLElement;
   private minimapEl: HTMLElement;
   onMap: () => void = () => {};
+  /** the pet page was asked for (the bag, the pause menu) */
+  onPets: () => void = () => {};
   private minimapCanvas: HTMLCanvasElement;
   private infoEl: HTMLElement;
   private infoIcon: HTMLElement;
@@ -1096,8 +1099,8 @@ export class HUD {
   private itemAccent(id: number): string {
     const d = def(id);
     const n = d.name;
-    if (id === I.MOB_CATCHER_FILLED) return '#ff55ff';                       // epic
-    if (n.includes('diamond') || n.includes('emerald') || id === I.MOB_CATCHER || id === I.AMETHYST ||
+    if (id === I.MOB_CATCHER_FILLED || id === HEART_ORB) return '#ff55ff';     // epic
+    if (n.includes('diamond') || n.includes('emerald') || id === I.MOB_CATCHER || id === RIFT_SHARD || id === I.AMETHYST ||
         n.includes('obsidian') || n.includes('beacon')) return '#55ffff';    // rare
     if (n.includes('gold') || id === I.GOLDEN_CARROT || n.includes('glowstone') ||
         n.includes('quartz')) return '#ffff55';                              // uncommon
@@ -1167,7 +1170,7 @@ export class HUD {
   }
 
   /** Roster strip for captured pets: icon + health pips + stay/fight state. */
-  updatePets(pets: { kind: string; hp: number; maxHp: number; sitting: boolean; fighting: boolean }[]): void {
+  updatePets(pets: { kind: string; hp: number; maxHp: number; sitting: boolean; fighting: boolean; name?: Msg; icon?: string }[]): void {
     if (pets.length === 0) {
       if (!this.petsEl.classList.contains('hidden')) {
         this.petsEl.classList.add('hidden');
@@ -1176,7 +1179,7 @@ export class HUD {
       }
       return;
     }
-    const sig = pets.map((p) => `${p.kind}:${Math.ceil(p.hp)}/${p.maxHp}:${p.sitting}${p.fighting}`).join('|');
+    const sig = pets.map((p) => `${p.icon ?? p.kind}${p.name ? msg(p.name) : ''}:${Math.ceil(p.hp)}/${p.maxHp}:${p.sitting}${p.fighting}`).join('|');
     if (sig === this.petSig) return;   // nothing changed: skip the DOM churn
     this.petSig = sig;
     this.petsEl.classList.remove('hidden');
@@ -1184,7 +1187,7 @@ export class HUD {
     for (const p of pets) {
       const row = el('div', `pet-row${p.fighting ? ' fighting' : ''}`, this.petsEl);
       const icon = el('div', 'pet-icon', row);
-      const sprite = this.atlas.sprite(`mob_catcher_filled_${p.kind}`);
+      const sprite = this.atlas.sprite(p.icon ?? `mob_catcher_filled_${p.kind}`);
       if (!sprite) { // a tame animal, not an orb-kept one: a paw print
         const c = document.createElement('canvas');
         c.width = c.height = 12;
@@ -1204,7 +1207,7 @@ export class HUD {
       }
       const meta = el('div', 'pet-meta', row);
       const label = el('div', 'pet-name', meta);
-      put(label, p.sitting ? '{mob} (staying)' : p.fighting ? '{mob} (fighting)' : '{mob}', { mob: m(mobLabel(p.kind)) });
+      put(label, p.sitting ? '{mob} (staying)' : p.fighting ? '{mob} (fighting)' : '{mob}', { mob: p.name ?? m(mobLabel(p.kind)) });
       const bar = el('div', 'pet-bar', meta);
       const fill = el('div', 'pet-bar-fill', bar);
       const frac = Math.max(0, Math.min(1, p.hp / p.maxHp));
@@ -1592,6 +1595,7 @@ export class HUD {
     key(grid, 'Controls…', () => this.toggleControls(), a, '', 'keys');
     // the ways in that a phone has no keys for (L, F2, F1)
     key(grid, 'Advancements', () => this.pauseH?.onAdvancements(), a, '', 'trophy');
+    key(grid, 'Pets', () => this.onPets(), a, '', 'paw');
     key(grid, 'Screenshot', () => this.pauseH?.onScreenshot(), a, '', 'camera');
     key(grid, 'Hide HUD', () => this.pauseH?.onHideHud(), a, '', 'eye');
     const save = key(grid, 'Save Game', () => {
@@ -1787,7 +1791,7 @@ export class HUD {
     if (d.toolInfo) return d.toolInfo.kind === 'sword' ? t('Weapon') : t('Tool');
     if (d.bow) return t('Ranged Weapon');
     if (d.food) return t('Food');
-    if (id === I.MOB_CATCHER || id === I.MOB_CATCHER_FILLED) return t('Pet Capture');
+    if (isOrb(id) || id === I.MOB_CATCHER_FILLED) return t('Pet Capture');
     if (d.block) return d.solid ? t('Building Block') : t('Decoration');
     return t('Material');
   }
@@ -2731,6 +2735,7 @@ export class HUD {
       this.sortBackpack(inv);
       if (view.kind === 'chest' || view.kind === 'furnace') this.onContainerChange();
     });
+    if (view.kind === 'inventory' || view.kind === 'creative') hbtn('ctr-tool', 'Pets', 'paw', () => this.onPets());
     if (hasBook && !compact) {
       const bk = hbtn(`ctr-tool ctr-book${this.settings.book ? ' on' : ''}`, this.settings.book ? 'Hide recipe book' : 'Show recipe book', 'hammer',
         () => { this.settings.book = !this.settings.book; this.saveSettings(); });

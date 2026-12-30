@@ -170,7 +170,6 @@ const ui: Record<string, string> = {
   'Torches keep monsters from spawning nearby.': '火把周围不会生成怪物。',
   'Carry a compass to see the minimap; a clock tells the time.': '带着指南针能看小地图，带着时钟能看时间。',
   'Give a wolf a bone to tame it.': '给狼一根骨头就能驯服它。',
-  'Throw a mob catcher at a hostile mob to capture it as a pet.': '把精灵球扔向敌对生物，就能收它当宠物。',
   'Sprinting drains hunger faster.': '疾跑会更快消耗饥饿值。',
   'The recipe book lays out the crafting grid for you. Green recipes are ready.': '配方书会替你摆好材料，绿色的配方现在就能做。',
   'Water cancels fall damage. Jump in!': '落进水里不会摔伤，跳吧！',
