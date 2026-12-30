@@ -40,7 +40,9 @@ export function serverUrl(input: string): string {
 export function httpUrl(address: string, path: string): string {
   const u = new URL(serverUrl(address));
   u.protocol = u.protocol === 'wss:' ? 'https:' : 'http:';
-  u.pathname = u.pathname.replace(/\/ws$/, path);
+  const [at, query = ''] = path.split('?');
+  u.pathname = u.pathname.replace(/\/ws$/, at);
+  u.search = query;
   return u.toString();
 }
 
