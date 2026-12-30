@@ -28,7 +28,7 @@ const mobs = [...new Set([...Object.keys(MOB_LABELS), ...CAPTURABLE, ...Object.k
 const SOURCES: Record<string, number[]> = {
   t: [0], m: [0], tn: [2], put: [1], putAttr: [2],
   key: [1], relabel: [1], toggle: [1], slider: [1], toast: [0],
-  onToast: [0], damage: [2], explode: [4], add: [1],
+  onToast: [0], damage: [2], explode: [4],
 };
 /** Tables whose texts are translated where they are shown: [name of the text, the text]. */
 const tables: [string, string][] = [
