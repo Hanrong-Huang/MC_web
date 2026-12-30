@@ -48,12 +48,12 @@
     </style>
   </head>
   <body>
-    <div id="boot" role="status" aria-live="polite" aria-label="Loading {{GAME}}">
+    <div id="boot" role="status" aria-live="polite" aria-label="Loading {{GAME}} / 正在载入 {{GAME}}">
       <div class="scene" aria-hidden="true"><div class="cube"><i class="s f"></i><i class="s r"></i><i class="s b"></i><i class="s l"></i><i class="t"></i></div></div>
       <div class="name">{{GAME_UPPER}}</div>
       <div class="bar"><i></i></div>
     </div>
-    <noscript><p style="color:#fff;font-family:monospace;padding:20px">{{GAME}} needs JavaScript and WebGL to run.</p></noscript>
+    <noscript><p style="color:#fff;font-family:monospace;padding:20px">{{GAME}} needs JavaScript and WebGL to run.<br>{{GAME}} 需要 JavaScript 和 WebGL 才能运行。</p></noscript>
     <div id="app"></div>
     <script type="module" src="/src/app.ts"></script>
   </body>

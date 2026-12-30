@@ -1,7 +1,7 @@
 {
   "name": "{{GAME}}",
   "short_name": "{{GAME}}",
-  "description": "A from-scratch Minecraft-style sandbox in the browser.",
+  "description": "A block-building sandbox in the browser. 在浏览器里玩的方块沙盒游戏。",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

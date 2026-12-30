@@ -2621,7 +2621,7 @@ export class HUD {
         // screen-reader / harness friendly name (visually the icon speaks for it)
         el('span', 'recipe-name sr-only', cell, label);
         cell.setAttribute('aria-label', `${label}: ${msg(this.recipeBlockedReason(r, inv, view.craftW, view.craftGrid))}`);
-        const show = (): void => { if (detail) this.showRecipeDetail(detail, r, inv, view.craftW, view.craftGrid); };
+        const show = (): void => { if (detail) { this.detail = { recipe: r }; this.showRecipeDetail(detail, r, inv, view.craftW, view.craftGrid); } };
         cell.addEventListener('pointerenter', show);
         cell.addEventListener('focus', show);
         cell.onclick = (): void => {
