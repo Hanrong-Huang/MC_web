@@ -4,10 +4,10 @@
 // here is the body they share: falling, walking, being hit, thrown and beaten.
 
 import * as THREE from 'three';
-import { bake, instantiate, Kit, type Joints, type Template } from '../../engine/mobs/rig';
+import { bake, EXPOSURE, instantiate, Kit, type Joints, type Template } from '../../engine/mobs/rig';
 import type { Model, ModelMeta } from '../../engine/mobs/parts';
 import type { EntBox, Vec3 } from '../../engine/Physics';
-import { turnTo } from '../../engine/ease';
+import { easeOut, turnTo } from '../../engine/ease';
 import { P, particles } from '../../engine/gfx/Particles';
 import { moveBody } from '../gravity';
 import type { Run } from './Run';
@@ -22,6 +22,8 @@ export interface Kind {
   weight: number;
   /** blocks per second at a run */
   speed: number;
+  /** turns no faster than this (radians per second; default: as it likes) */
+  turn?: number;
   model: Model;
   /** size of the model (default 1) */
   scale?: number;
@@ -86,11 +88,15 @@ export class Actor {
   /** numbers the kind keeps */
   n: Record<string, number> = {};
   home: Vec3;
+  /** where its soles started: far below that it has fallen off its face */
+  readonly floor: number;
   /** it has noticed the player */
   awake = false;
   walked = 0;
   /** 1 just hit, fading */
   flash = 0;
+  /** glows warm while it gets ready to strike (0..1, set by the kind; fades by itself) */
+  heat = 0;
   readonly group: THREE.Group;
   readonly joints: Joints;
   readonly meta: ModelMeta;
@@ -101,7 +107,7 @@ export class Actor {
 
   constructor(readonly kind: Kind, x: number, y: number, z: number, up: 1 | -1, yaw = 0) {
     this.pos = { x, y: up > 0 ? y : y - kind.box.h, z };
-    this.home = { ...this.pos };
+    this.home = { ...this.pos }; this.floor = y;
     this.up = up; this.yaw = yaw; this.hp = this.maxHp = kind.hp;
     const c = template(kind), b = instantiate(c.t, c.meta.jelly);
     this.group = b.group; this.joints = b.joints; this.meta = c.meta; this.mats = b.mats;
@@ -121,6 +127,7 @@ export class Actor {
   update(run: Run, dt: number): void {
     this.age += dt; this.t += dt;
     this.flash = Math.max(0, this.flash - dt * 6);
+    this.heat = Math.max(0, this.heat - dt * 5);
     if (this.dead) { this.gone += dt; this.place(); this.pose(dt); return; }
     this.rest = Math.max(0, this.rest - dt);
     this.stun = Math.max(0, this.stun - dt);
@@ -140,9 +147,10 @@ export class Actor {
     if (this.onGround) this.walked += s * dt;
     if (this.stun <= 0) {
       const want = Number.isNaN(this.face) ? (s > 0.4 ? Math.atan2(-v.x, -v.z) : this.yaw) : this.face;
-      this.yaw += turnTo(this.yaw, want) * (1 - Math.exp(-9 * dt));
+      const by = turnTo(this.yaw, want) * (1 - Math.exp(-9 * dt)), max = (this.kind.turn ?? 99) * dt;
+      this.yaw += Math.max(-max, Math.min(max, by));
     }
-    if (this.pos.y < -20 || this.pos.y > 190) this.dead = true;
+    if ((this.floor - this.soles) * this.up > 12) run.actors.lost(this);
     this.place(dt);
     this.pose(dt);
   }
@@ -156,18 +164,27 @@ export class Actor {
     const k = (1 - Math.cos(this.tilt)) / 2;
     g.position.set(this.pos.x, this.pos.y + this.kind.box.h * k, this.pos.z);
     g.rotation.set(this.spin, this.yaw, this.tilt);
-    const e = this.flash;
-    for (let i = 0; i < this.mats.length; i++) this.mats[i].emissive.copy(this.glow[i]).lerp(WHITE, this.mats[i].emissiveMap ? 0 : e * 0.85);
+    const e = this.flash, h = this.heat, c = EXPOSURE * (1.2 + e * 2.2);
+    for (let i = 0; i < this.mats.length; i++) {
+      const m = this.mats[i];
+      m.color.setRGB(c + h * 1.2, c + h * 0.12, c * (1 - h * 0.5));
+      // (paint that shines keeps its own colour, only brighter)
+      if (m.emissiveMap) m.emissive.copy(this.glow[i]).multiplyScalar(1 + e + h * 1.4); else m.emissive.copy(this.glow[i]).lerp(WHITE, e * 0.85);
+    }
   }
 
   private pose(dt: number): void {
     this.kind.pose(this, dt);
+    if (this.age < GROW) this.group.scale.setScalar((this.kind.scale ?? 1) * Math.max(0.05, easeOut(this.age / GROW)));
+    else if (this.age - dt < GROW) this.group.scale.setScalar(this.kind.scale ?? 1);
     if (this.dead) { const s = (this.kind.scale ?? 1) * Math.max(0.01, 1 - this.gone * 4); this.group.scale.set(s * (1 + this.gone * 2), s, s * (1 + this.gone * 2)); }
   }
 
   dispose(): void { for (const m of this.mats) m.dispose(); }
 }
 const WHITE = new THREE.Color(1, 1, 1);
+/** seconds in which a creature pops up out of nothing */
+const GROW = 0.3;
 
 /** All of them, and the hits between them and the player. */
 export class Actors {
@@ -214,17 +231,36 @@ export class Actors {
     a.kind.beaten?.(a, this.run);
   }
 
+  /** It went over the edge and is gone: as good as beaten. */
+  lost(a: Actor): void { if (!a.dead) this.beat(a); }
+
   update(dt: number): void {
     const run = this.run, l = this.list;
-    for (const a of l) a.update(run, dt);
-    // they don't stand inside one another
-    for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
-      const a = l[i], b = l[j];
-      if (a.dead || b.dead || Math.abs(a.my - b.my) > 1.4) continue;
-      const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz), r = (a.kind.box.w + b.kind.box.w) / 2;
-      if (d >= r || d < 1e-4) continue;
-      const p = (r - d) / d * Math.min(1, dt * 8) * 3;
-      a.vel.x -= dx * p; a.vel.z -= dz * p; b.vel.x += dx * p; b.vel.z += dz * p;
+    for (let i = 0; i < l.length; i++) l[i].update(run, dt);
+    // they don't stand inside one another, nor inside the player
+    const pl = run.player;
+    for (let i = 0; i < l.length; i++) {
+      const a = l[i];
+      if (a.dead) continue;
+      for (let j = i + 1; j < l.length; j++) {
+        const b = l[j];
+        if (b.dead || Math.abs(a.my - b.my) > (a.kind.box.h + b.kind.box.h) / 2) continue;
+        const r = (a.kind.box.w + b.kind.box.w) / 2 + 0.12;
+        let dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz);
+        if (d >= r) continue;
+        if (d < 0.01) { dx = 0.01 * Math.cos(i * 2.4); dz = 0.01 * Math.sin(i * 2.4); d = 0.01; }
+        // apart at a steady pace; the heavier one gives way less
+        dx /= d; dz /= d;
+        const want = (r - d) * 9 - ((b.vel.x - a.vel.x) * dx + (b.vel.z - a.vel.z) * dz);
+        if (want <= 0) continue;
+        const wa = 1.05 - a.kind.weight, wb = 1.05 - b.kind.weight, s = want / (wa + wb);
+        a.vel.x -= dx * s * wa; a.vel.z -= dz * s * wa; b.vel.x += dx * s * wb; b.vel.z += dz * s * wb;
+      }
+      const r = a.kind.box.w / 2 + 0.38, dx = a.pos.x - pl.pos.x, dz = a.pos.z - pl.pos.z, d = Math.hypot(dx, dz);
+      if (d < r && d > 0.01 && !pl.dead && a.my > pl.pos.y - a.kind.box.h / 2 && a.my < pl.pos.y + 1.8 + a.kind.box.h / 2) {
+        const want = (r - d) * 9 - (a.vel.x * dx + a.vel.z * dz) / d;
+        if (want > 0) { const s = want / d * (1.05 - a.kind.weight * 0.8); a.vel.x += dx * s; a.vel.z += dz * s; }
+      }
     }
     this.arrows();
     for (let i = l.length - 1; i >= 0; i--) if (l[i].dead && l[i].gone > 0.25) { run.scene.remove(l[i].group); l[i].dispose(); l.splice(i, 1); }

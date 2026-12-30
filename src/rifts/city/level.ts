@@ -1,14 +1,267 @@
+// The Inverted City, first two parts: the broken bridge (learn to turn over)
+// and the market (three fights). The map says where things are by name:
+//   start, camp:market, camp:gate (if there)   camps
+//   gap1..n      where the only way on is over the other street
+//   arena:n      middle of a fight, on the lower street
+//   foe:n+ foe:n- where its creatures come up, lower and upper street
+//   edge:n       (optional, two) where its light curtains hang
+//   treasure, end
+
 import * as THREE from 'three';
-import { m } from '../../i18n';
-import { Level, type Air, type Part } from '../run/Level';
+import { m, type Msg } from '../../i18n';
+import { LIT, P, particles } from '../../engine/gfx/Particles';
+import type { Spot } from '../build';
+import type { Actor } from '../run/Actors';
+import { Level, type Air, type Cue, type Part } from '../run/Level';
+import type { Run } from '../run/Run';
+import { RiftUI } from '../run/UI';
+import { Curtain, shimmer } from './foeLights';
+import { Pack } from './foePack';
+import { KINDS, setPack, type FoeId } from './foes';
+
+const LOW = 48, HIGH = 66;
+
+/** who comes, how many, and on which street: the player's own or the other one */
+type Group = [FoeId, number, 'here' | 'across'];
+const FIGHTS: Group[][][] = [
+  // one: they are all over there, and can't get at you; you can get at them
+  [[['imp', 4, 'across']], [['imp', 3, 'across']]],
+  // two: both streets at once
+  [[['imp', 3, 'here'], ['imp', 2, 'across'], ['bearer', 1, 'across']],
+    [['guard', 1, 'here'], ['imp', 3, 'across'], ['bearer', 1, 'across']],
+    [['imp', 3, 'here'], ['guard', 1, 'across'], ['bearer', 2, 'across']]],
+  // three: waves, then the house
+  [[['imp', 4, 'here'], ['bearer', 2, 'across']],
+    [['guard', 2, 'here'], ['imp', 4, 'across']],
+    [['imp', 3, 'here'], ['guard', 1, 'across'], ['bearer', 2, 'across']],
+    [['house', 1, 'here'], ['imp', 2, 'across']]],
+];
+
+interface Fight {
+  n: number; c: Spot; z0: number; z1: number;
+  waves: Group[][];
+  state: 'wait' | 'on' | 'over' | 'done';
+  wave: number;
+  /** seconds in this state or wave */
+  t: number;
+  /** still to come up: kind, face */
+  queue: { id: FoeId; up: 1 | -1 }[];
+  next: number;
+  walls: Curtain[];
+}
+
 export class City extends Level {
-  readonly parts: Part[] = [{ name: m('The Broken Bridge'), camp: 'start' }];
+  readonly parts: Part[];
   readonly air: Air = {
+    // TODO(coordinator): `readonly air = CITY_AIR` from './air' once the map branch is in
     fog: new THREE.Color(0.32, 0.14, 0.09), top: new THREE.Color(0.06, 0.05, 0.14), low: new THREE.Color(0.75, 0.3, 0.1),
     ambient: new THREE.Color(0.16, 0.12, 0.13), sky: new THREE.Color(0.34, 0.22, 0.2),
     key: new THREE.Color(0, 0, 0), dir: new THREE.Vector3(0, 1, 0), near: 40, far: 130,
   };
-  begin(): void { /* */ }
-  update(): void { /* */ }
-  dispose(): void { /* */ }
+  readonly pack: Pack;
+  readonly fights: Fight[] = [];
+  /** for the hints */
+  private flips = 0;
+  private slams = 0;
+  private kills = 0;
+  private killT = 9;
+  private back = 0;
+  private wasReady = true;
+  /** the light gate at the end */
+  private gate: Curtain | null = null;
+  private stood = 0;
+  private leaving = 0;
+  private treat: Spot | null;
+  // TODO(coordinator): private place = new CityScene(this.run) from './scene' once the map branch is in,
+  // with place.update(real) at the end of update() and place.dispose() in dispose()
+
+  constructor(run: Run) {
+    super(run);
+    const map = run.map;
+    this.parts = [{ name: m('The Broken Bridge'), camp: 'start' }];
+    if (map.all('camp:market').length) this.parts.push({ name: m('The Hanging Market'), camp: 'camp:market' });
+    if (map.all('camp:gate').length) this.parts.push({ name: m('The Market Gate'), camp: 'camp:gate' });
+    this.pack = new Pack(run);
+    setPack(run, this.pack);
+    for (let n = 1; n <= FIGHTS.length; n++) {
+      const c = map.all(`arena:${n}`)[0];
+      if (!c) continue;
+      const edge = map.all(`edge:${n}`), foes = [...map.all(`foe:${n}+`), ...map.all(`foe:${n}-`)];
+      let z0 = c.z - 8, z1 = c.z + 8;
+      for (const f of foes) { z0 = Math.min(z0, f.z - 3); z1 = Math.max(z1, f.z + 3); }
+      if (edge.length > 1) { z0 = Math.min(edge[0].z, edge[1].z); z1 = Math.max(edge[0].z, edge[1].z); }
+      this.fights.push({ n, c, z0, z1, waves: FIGHTS[n - 1], state: 'wait', wave: -1, t: 0, queue: [], next: 0,
+        walls: [z0, z1].map((z) => new Curtain(run.scene, c.x, (LOW + HIGH) / 2, z, 46, HIGH - LOW)) });
+    }
+    const end = map.all('end')[0];
+    if (end) { this.gate = new Curtain(run.scene, end.x, end.y + 2, end.z, 3, 4); this.gate.shut = true; }
+    this.treat = map.all('treasure')[0] ?? null;
+    this.cues = this.hints();
+  }
+
+  // --- hints ------------------------------------------------------------------------------
+
+  private hints(): Cue[] {
+    const run = this.run, p = run.player, gap = run.map.all('gap1')[0], on = (n: number): boolean => this.fights.some((f) => f.n === n && f.state === 'on');
+    const light = (x: Msg, touch: boolean): Msg => { if (touch) run.ui.glow(true); return x; };
+    return [
+      { id: 'flip', when: () => (!!gap && p.up > 0 && this.flips === 0 && Math.abs(p.pos.z - gap.z) < 9) || (on(1) && this.flips === 0),
+        done: () => this.flips > 0,
+        text: (touch) => light(touch ? m('Jump, then tap the round button') : m('Jump, then press {key}', { key: RiftUI.key() }), touch) },
+      { id: 'over', when: () => on(1) && p.up > 0 && this.slams === 0 && run.actors.count() > 0,
+        done: () => p.up < 0 || this.slams > 0,
+        text: (touch) => light(m('They are on the other side. Turn over above them'), touch) },
+      { id: 'slam', when: () => on(1) && this.slams === 0 && (run.flip.since < 1.5 || p.up < 0), done: () => this.slams > 0, text: () => m('Strike while you fall') },
+      { id: 'kill', when: () => this.kills > 0 && (on(1) || on(2)) && this.killT < 6, done: () => this.back > 1,
+        text: (touch) => light(m('Every one you beat gives your turn back, even in the air'), touch) },
+    ];
+  }
+
+  // --- setting up -----------------------------------------------------------------------------
+
+  begin(i: number): void {
+    const from = this.run.map.at(this.parts[i].camp).z;
+    this.pack.clear();
+    this.pack.pen = { z0: -1e9, z1: 1e9 };
+    this.stood = this.leaving = 0;
+    for (const f of this.fights) {
+      if (f.c.z > from) f.state = 'done'; // behind this camp
+      else if (f.state !== 'wait') { f.state = 'wait'; f.wave = -1; f.queue.length = 0; }
+      f.t = 0;
+      for (const w of f.walls) w.shut = false;
+    }
+  }
+
+  private wave(f: Fight, n: number): void {
+    f.wave = n; f.t = 0; f.next = 0.15;
+    const mine = this.run.player.up;
+    for (const [id, count, where] of f.waves[n]) for (let i = 0; i < count; i++) f.queue.push({ id, up: where === 'here' ? mine : -mine as 1 | -1 });
+  }
+
+  /** The next one comes up: at a free spot of its street, not on top of the player. */
+  private raise(f: Fight): void {
+    const q = f.queue.shift()!, p = this.run.player, big = q.id === 'house';
+    const spots = this.run.map.all(`foe:${f.n}${q.up > 0 ? '+' : '-'}`);
+    let best: Spot | null = null, score = -1e9;
+    for (const s of spots) {
+      const d = Math.hypot(s.x - p.pos.x, s.z - p.pos.z);
+      let v = Math.random() * 3 - Math.abs(d - (big ? 11 : 8)) * 0.5 - (d < 4 && p.up === q.up ? 20 : 0);
+      if (big) v -= Math.abs(s.x - f.c.x); // it needs room
+      for (const a of this.run.actors.list) if (!a.dead && a.up === q.up && Math.hypot(a.pos.x - s.x, a.pos.z - s.z) < (big ? 2.5 : 1.4)) v -= 12;
+      if (v > score) { score = v; best = s; }
+    }
+    if (!best) return;
+    const a = this.run.actors.add(KINDS[q.id], best.x, best.y, best.z, q.up, Math.atan2(best.x - p.pos.x, best.z - p.pos.z));
+    for (let i = 0, n = particles.amount(big ? 40 : 14); i < n; i++) {
+      const u = i / n * 6.28, v = big ? 4 : 2;
+      particles.add({ kind: P.PUFF, x: best.x, y: best.y + 0.2 * q.up, z: best.z, vx: Math.cos(u) * v, vy: 0.8 * q.up, vz: Math.sin(u) * v, life: 0.6, size: 0.3, grow: big ? 1.3 : 0.7, r: 0.6, g: 0.5, b: 0.4, a: 0.5, drag: 3, outT: 0.45 });
+    }
+    if (big) { this.run.shake(0.5, 0.25); this.run.sfx('slam', { x: best.x, y: best.y, z: best.z, pitch: -6 }); } else this.run.sfx('swish', { x: best.x, y: a.my, z: best.z, pitch: 3, vol: 0.6 });
+  }
+
+  // --- each frame -----------------------------------------------------------------------------------
+
+  update(dt: number, real: number): void {
+    const run = this.run, p = run.player;
+    // what the hints want to know
+    this.killT += dt;
+    if (this.wasReady && !run.flip.ready) { this.flips++; if (this.killT < 2.5) this.back++; }
+    this.wasReady = run.flip.ready;
+    this.pack.update(dt);
+    for (const f of this.fights) {
+      if (f.state === 'wait' && !p.dead && p.pos.z < f.z1 - 2.2 && p.pos.z > f.z0) this.close(f);
+      if (f.state === 'on') this.fight(f, dt);
+      else if (f.state === 'over' && (f.t += dt) > 1.1) { f.state = 'done'; this.pack.pen = { z0: -1e9, z1: 1e9 }; run.sfx('gate'); for (const w of f.walls) w.shut = false; }
+      for (const w of f.walls) w.update(real, p.pos.x, p.pos.y, p.pos.z);
+    }
+    this.treasure(real);
+    this.finish(real);
+  }
+
+  private close(f: Fight): void {
+    f.state = 'on';
+    for (const w of f.walls) w.shut = true;
+    this.pack.pen = { z0: f.z0, z1: f.z1 };
+    this.run.sfx('gate');
+    this.wave(f, 0);
+  }
+
+  private fight(f: Fight, dt: number): void {
+    const run = this.run, p = run.player;
+    // the curtains are as good as a wall
+    if (p.pos.z > f.z1 - 0.4) { p.pos.z = f.z1 - 0.4; p.vel.z = Math.min(0, p.vel.z); }
+    if (p.pos.z < f.z0 + 0.4) { p.pos.z = f.z0 + 0.4; p.vel.z = Math.max(0, p.vel.z); }
+    for (const a of run.actors.list) {
+      const w = a.kind.box.w / 2;
+      if (a.pos.z > f.z1 - w) { a.pos.z = f.z1 - w; a.vel.z = Math.min(0, a.vel.z); } else if (a.pos.z < f.z0 + w) { a.pos.z = f.z0 + w; a.vel.z = Math.max(0, a.vel.z); }
+    }
+    f.t += dt;
+    while (this.pack.calls > 0) { this.pack.calls--; for (let i = 0; i < 3; i++) f.queue.push({ id: 'imp', up: -p.up as 1 | -1 }); }
+    if (f.queue.length) {
+      if ((f.next -= dt) <= 0 && run.actors.count() < 12) { this.raise(f); f.next = 0.18; }
+      return;
+    }
+    const left = run.actors.count(), last = f.wave >= f.waves.length - 1;
+    if (!last && f.t > 1.5 && left <= (f.wave === 0 && f.n === 1 ? 0 : 1)) this.wave(f, f.wave + 1);
+    else if (last && left === 0) this.won(f);
+  }
+
+  /** Clean: hearts back, a breath, and the way opens. */
+  private won(f: Fight): void {
+    const p = this.run.player;
+    f.state = 'over'; f.t = 0;
+    this.pack.clear();
+    p.hp = Math.min(20, p.hp + 10);
+    if (p.hunger < 14) p.hunger = 14;
+    this.run.sfx('camp');
+    for (let i = 0, n = particles.amount(12); i < n; i++) {
+      const u = i / n * 6.28;
+      particles.add({ kind: P.HEART, x: p.pos.x + Math.cos(u) * 1.1, y: p.pos.y + 0.6 + Math.random(), z: p.pos.z + Math.sin(u) * 1.1, vx: 0, vy: 0.7, vz: 0, life: 1.2, size: 0.22, r: 1, g: 1, b: 1, lit: LIT.SELF, outT: 0.5 });
+    }
+  }
+
+  /** Four yellow hearts for whoever finds the room. Once a run. */
+  private treasure(dt: number): void {
+    const s = this.treat, p = this.run.player, bag = this.run.save.bag ??= {};
+    if (!s || bag.treasure) return;
+    const up = s.y > (LOW + HIGH) / 2 ? -1 : 1, d = Math.hypot(p.pos.x - s.x, p.pos.y + 0.9 - s.y - up, p.pos.z - s.z);
+    if (d > 30) return;
+    shimmer(s.x, s.y, s.z, 0.6, dt, 26, up);
+    if (d > 1.7 || p.dead) return;
+    bag.treasure = 1;
+    p.addEffect('absorption', 240, 1);
+    p.hp = 20;
+    this.run.sfx('camp');
+    this.run.host.toast(m('Four yellow hearts, for looking around'));
+    for (let i = 0; i < 24; i++) shimmer(s.x, s.y, s.z, 1.2, 1, 99, up);
+  }
+
+  /** Into the light at the end: this is as far as the city goes for now. */
+  private finish(dt: number): void {
+    const g = this.gate, p = this.run.player;
+    if (!g) return;
+    g.update(dt, p.pos.x, p.pos.y, p.pos.z);
+    if (this.leaving > 0) {
+      if ((this.leaving -= dt) <= 0) { this.run.part = this.run.save.part = 0; delete this.run.save.bag?.treasure; void this.run.rifts.leave(); }
+      return;
+    }
+    const e = g.mesh.position;
+    shimmer(e.x, e.y - 2, e.z, 1.4, dt, 20);
+    const in_ = !p.dead && Math.abs(p.pos.x - e.x) < 1.7 && Math.abs(p.pos.z - e.z) < 1.1 && Math.abs(p.pos.y + 0.9 - e.y) < 2.6;
+    this.stood = in_ ? this.stood + dt : 0;
+    if (this.stood < 0.35) return;
+    this.leaving = 3.2;
+    const s = Math.round(this.run.save.time);
+    this.run.sfx('title');
+    this.run.ui.title(m('The Hanging Market is behind you'), m('{time}, longest combo {n}. The rest of the city is still being built', { time: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, n: this.run.combat.tally.best }));
+  }
+
+  beaten(_a: Actor): void { this.kills++; this.killT = 0; }
+  slammed(n: number): void { if (n) this.slams++; }
+
+  dispose(): void {
+    this.pack.dispose();
+    for (const f of this.fights) for (const w of f.walls) w.dispose(this.run.scene);
+    this.gate?.dispose(this.run.scene);
+  }
 }
