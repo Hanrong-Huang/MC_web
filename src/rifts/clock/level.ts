@@ -34,19 +34,19 @@ const TREATS: [number, number][] = [[-20, 14], [168, 43], [365.5, 63], [472.5, 7
 
 const FIGHTS: FightPlan[] = [
   // the hall: guards. First one, to find out about its back
-  { s0: 75, s1: 103.5, y: 20, par: 26, waves: [{ guard: 1 }, { guard: 2 }, { guard: 3 }] },
+  { s0: 75, s1: 103.5, y: 20, par: 15, waves: [{ guard: 1 }, { guard: 2 }, { guard: 3 }] },
   // the glasshouse: beetles that roll the whole length
-  { s0: 193.5, s1: 222, y: 41, par: 26, waves: [{ beetle: 1 }, { beetle: 1, guard: 2 }, { beetle: 2, guard: 2 }] },
+  { s0: 193.5, s1: 222, y: 41, par: 20, waves: [{ beetle: 1 }, { beetle: 1, guard: 2 }, { beetle: 2, guard: 2 }] },
   // and those who throw things
-  { s0: 264.5, s1: 286.5, y: 41, par: 26, waves: [{ cuckoo: 1 }, { cuckoo: 1, guard: 2 }, { cuckoo: 2, beetle: 1, guard: 1 }] },
+  { s0: 264.5, s1: 286.5, y: 41, par: 16, waves: [{ cuckoo: 1 }, { cuckoo: 1, guard: 2 }, { cuckoo: 2, beetle: 1, guard: 1 }] },
   // the gallery: one bowman to learn on, then more of them
-  { s0: 312, s1: 336, y: 50, par: 14, waves: [{ bow: 1 }, { bow: 2, guard: 1 }] },
-  { s0: 377, s1: 409, y: 56, par: 30, waves: [{ bow: 2, guard: 2 }, { bow: 2, beetle: 2 }, { cuckoo: 2, guard: 3 }] },
+  { s0: 312, s1: 336, y: 50, par: 12, waves: [{ bow: 1 }, { bow: 2, guard: 1 }] },
+  { s0: 377, s1: 409, y: 56, par: 21, waves: [{ bow: 2, guard: 2 }, { bow: 2, beetle: 2 }, { cuckoo: 2, guard: 3 }] },
   { s0: 430.5, s1: 440, y: 56, waves: [{ bow: 2 }], open: true },
   // the gear well
-  { s0: 500, s1: 539.5, y: 70, par: 60, waves: [{ guard: 3, beetle: 1 }, { bow: 2, guard: 3 }, { cuckoo: 2, beetle: 2 }, { bell: 1, guard: 2 }] },
+  { s0: 500, s1: 539.5, y: 70, par: 38, waves: [{ guard: 3, beetle: 1 }, { bow: 2, guard: 3 }, { cuckoo: 2, beetle: 2 }, { bell: 1, guard: 2 }] },
   // the last of them, before it goes quiet
-  { s0: 661, s1: 678, y: 89, par: 22, waves: [{ guard: 2, bow: 1 }, { cuckoo: 1, beetle: 1, guard: 2 }] },
+  { s0: 661, s1: 678, y: 89, par: 11, waves: [{ guard: 2, bow: 1 }, { cuckoo: 1, beetle: 1, guard: 2 }] },
 ];
 
 export class Clock extends Level {
