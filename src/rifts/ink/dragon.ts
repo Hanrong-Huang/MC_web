@@ -112,7 +112,7 @@ export class Dragon implements RiftBoss {
     this.body?.dispose(); this.body = null;
     this.bits.length = 0; this.drunk.length = 0;
     for (const t of this.tears) { t.m.removeFromParent(); t.m.geometry.dispose(); (t.m.material as THREE.Material).dispose(); }
-    this.tears.length = 0; this.storm = 0; this.great = false; this.told = false; this.twice = 0; this.bag_.length = 0; this.last = ''; this.n = 0;
+    this.tears.length = 0; this.storm = this.drops = this.gap = 0; this.sip = this.sipped = 0; this.great = false; this.told = false; this.twice = 0; this.bag_.length = 0; this.last = ''; this.n = 0;
     if (this.surf) { this.surf.removeFromParent(); this.surf.geometry.dispose(); (this.surf.material as THREE.Material).dispose(); this.surf = null; }
     this.lv.place.round(false);
   }
@@ -146,7 +146,7 @@ export class Dragon implements RiftBoss {
   }
   private shift(): void {
     this.phase++; this.bag.stage = this.phase - 1; this.tint = Math.max(0.25, this.tint);
-    this.shed(); this.enter('shift'); this.great = false; this.bag_.length = 0; this.last = '';
+    this.shed(); this.enter('shift'); this.great = false; this.drops = this.storm = 0; this.told = false; this.bag_.length = 0; this.last = '';
     this.at('roar'); this.run.shake(0.8, 0.28);
     const two = this.phase === 2;
     this.run.stage({ title: two ? m('It is thirsty') : m('It tears the night open'), at: { x: this.cx, y: this.y + 5, z: 3 }, far: 24, high: 4, act: () => this.arena() });
@@ -159,7 +159,7 @@ export class Dragon implements RiftBoss {
     this.enter('still');
     if (!reducedMotion()) this.run.combat.stop = 0.5;
     this.run.shake(0.7, 0.3); this.at('fall');
-    for (const a of this.run.actors.list) if (!a.n.dragon && !a.dead) this.run.actors.hit(a, { dmg: 99, x: a.pos.x + 1, z: WALK, push: 4, lift: 5, heavy: true, from: 'world' });
+    for (const a of this.run.actors.list) if (!a.n.dragon && !a.dead) this.run.actors.hit(a, { dmg: 999, x: a.pos.x + 1, z: WALK, push: 4, lift: 5, heavy: true, from: 'world' });
     this.lv.blots.clear();
     this.hold = this.run.player.pos.x;
   }
@@ -311,8 +311,8 @@ export class Dragon implements RiftBoss {
     this.pos.x = b.at[0]; this.pos.y = b.at[1]; this.pos.z = b.at[2];
     b.update(real);
     this.zones(b);
-    // the floor it drank comes back by itself in the end
-    for (let i = this.drunk.length - 1; i >= 0; i--) { const l = this.drunk[i]; l.t += dt; if (l.real) this.drunk.splice(i, 1); else if (l.t > 11) { this.lv.pieces.make(l); this.drunk.splice(i, 1); } }
+    // the floor it drank comes back by itself in the end (what it is still drinking is there, and stays on the list)
+    if (this.state !== 'gulp') for (let i = this.drunk.length - 1; i >= 0; i--) { const l = this.drunk[i]; l.t += dt; if (l.real) this.drunk.splice(i, 1); else if (l.t > 11) { this.lv.pieces.make(l); this.drunk.splice(i, 1); } }
   }
 
   /** Nobody leaves while it lasts. */
@@ -459,8 +459,9 @@ export class Dragon implements RiftBoss {
         for (let i = 0; i < NODES; i++) { const g = w - i * GAP / Math.max(2.4, r) , R = r + i * 0.045, X = this.low + Math.cos(g) * R, Y = y + 1.9 + Math.sin(g) * R * 0.8; a[i * 3] += (X - a[i * 3]) * f; a[i * 3 + 1] += (Y - a[i * 3 + 1]) * f; a[i * 3 + 2] += (WALK + 0.9 * Math.sin(i * 0.6) - a[i * 3 + 2]) * f; }
         jaw = 0.4 + 0.3 * k;
         if (this.t > 0.35) { const m0 = Math.max(0.6, r - 1.3), d = p.pos.x - this.low; if (Math.abs(d) > m0) { p.pos.x = this.low + Math.sign(d) * m0; p.vel.x = 0; } }
-        if (this.state === 'coil') { if (k >= 1) { this.enter('squeeze'); this.tick = 0; this.at('impact'); } break; }
-        if ((this.tick -= dt) <= 0) { this.tick = 0.3; run.strike(2, this.low + (p.pos.x > this.low ? -1 : 1), WALK, 1, undefined, 'coil'); run.shake(0.2, 0.14); }
+        if (this.state === 'coil') { if (k >= 1) { this.enter('squeeze'); this.got = 0; this.at('impact'); run.shake(0.4, 0.2); } break; }
+        // (one hard squeeze, however many frames it takes)
+        if (!this.got && run.strike(6, this.low + (p.pos.x > this.low ? -1 : 1), WALK, 1, undefined, 'coil')) this.got = 1;
         if (this.t > 0.6) { this.shed(); this.enter('loose'); }
         break;
       }
