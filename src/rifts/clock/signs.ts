@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 
 export const SIGN = { DISC: 0, LANE: 1, RING: 2, SHADOW: 3 } as const;
-export interface Sign { on: boolean; kind: number; x: number; z: number; rx: number; rz: number; yaw: number; /** how far along, 0..1 */ k: number; a: number }
+export interface Sign { on: boolean; kind: number; x: number; z: number; rx: number; rz: number; yaw: number; /** how far along, 0..1 */ k: number; /** how bright; + 2: only the rule of the place helps, and it is violet */ a: number }
 const MAX = 28;
 
 export class Signs {
@@ -30,7 +30,7 @@ void main() {
 varying vec2 vP; varying vec2 vR; varying vec3 vK;
 uniform float uT;
 void main() {
-  float kind = vK.x, k = vK.y, r = length(vP), v = 0.0;
+  float kind = vK.x, k = vK.y, r = length(vP), v = 0.0, odd = step(1.5, vK.z), al = vK.z - 2.0 * odd;
   if (kind > 2.5) { if (r > 1.0) discard; gl_FragColor = vec4(0.0, 0.0, 0.0, smoothstep(1.0, 0.2, r) * vK.z); return; }
   float beat = 0.8 + 0.2 * sin(uT * (9.0 + 15.0 * k));
   if (kind < 0.5) {
@@ -46,7 +46,8 @@ void main() {
     v = smoothstep(0.0, 0.1, d) * smoothstep(1.3, 0.1, d);
   }
   vec3 c = mix(vec3(1.0, 0.42, 0.1), vec3(1.0, 0.2, 0.05), k);
-  gl_FragColor = vec4(c * v * vK.z, v * vK.z * 0.4);
+  c = mix(c, vec3(0.42, 0.2, 1.0), odd);
+  gl_FragColor = vec4(c * v * al, v * al * 0.4);
   #include <colorspace_fragment>
 }` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; scene.add(this.mesh);

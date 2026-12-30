@@ -8,16 +8,18 @@ import { KINDS, type FoeId, type Pack } from './foes';
 import { px, pz, R } from './plan';
 import type { Gate } from './works';
 
-export interface FightPlan { s0: number; s1: number; y: number; waves: Partial<Record<FoeId, number>>[]; /** none: nobody is shut in */ open?: boolean }
+export interface FightPlan { s0: number; s1: number; y: number; /** won within so many seconds: a grain of sand */ par?: number; waves: Partial<Record<FoeId, number>>[]; /** none: nobody is shut in */ open?: boolean }
 
 export class Fight {
   state: 'wait' | 'on' | 'over' | 'done' = 'wait';
   wave = -1;
   t = 0;
+  /** seconds it has lasted */
+  took = 0;
   private queue: FoeId[] = []; private next = 0;
   constructor(readonly plan: FightPlan, private run: Run, private pack: Pack, private gates: [Gate, Gate] | null, private won: () => void) { for (const g of gates ?? []) g.k = g.want = 1; }
 
-  reset(done: boolean): void { this.state = done ? 'done' : 'wait'; this.wave = -1; this.queue.length = 0; for (const g of this.gates ?? []) g.k = g.want = 1; }
+  reset(done: boolean): void { this.state = done ? 'done' : 'wait'; this.wave = -1; this.took = 0; this.queue.length = 0; for (const g of this.gates ?? []) g.k = g.want = 1; }
 
   update(dt: number, s: number, y: number): void {
     const p = this.plan, run = this.run;
@@ -29,6 +31,7 @@ export class Fight {
     }
     if (this.state === 'over') { if ((this.t += dt) > 0.7) { this.state = 'done'; for (const g of this.gates ?? []) g.want = 1; run.sfx('gate'); } return; }
     if (this.state !== 'on') return;
+    this.took += dt;
     // nobody leaves while it lasts
     for (const a of run.actors.list) {
       if (a.dead) continue;
@@ -54,7 +57,7 @@ export class Fight {
     let best = 0, score = -1e9;
     for (let i = 0; i < 14; i++) {
       const c = p.s0 + 1.4 + w + Math.random() * (p.s1 - p.s0 - 2.8 - w * 2), d = Math.abs(c - s);
-      let v = Math.random() * 2 - (d < 4.5 ? 20 - d : 0) - Math.abs(d - (id === 'bow' ? 11 : 8)) * 0.3;
+      let v = Math.random() * 2 - (d < 4.5 ? 20 - d : 0) - Math.abs(d - (id === 'bow' || id === 'cuckoo' ? 11 : 8)) * 0.3;
       for (const a of this.run.actors.list) if (!a.dead && Math.abs(this.pack.of(a) - c) < w + 0.6) v -= 9;
       if (v > score) { score = v; best = c; }
     }

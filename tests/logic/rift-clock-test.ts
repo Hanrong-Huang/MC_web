@@ -3,7 +3,8 @@
 //   npx esbuild tests/logic/rift-clock-test.ts --bundle --platform=node --format=esm --outfile=/tmp/rift-clock-test.mjs && node /tmp/rift-clock-test.mjs
 import { isSolid } from '../../src/engine/Blocks';
 import { riftMap } from '../../src/rifts/build';
-import { CAMPS, FLOORS, floorAt, px, pz, R, ROUND, sOf, TOP, WHEELS, WHEEL_W } from '../../src/rifts/clock/plan';
+import { CAMPS, FLOORS, floorAt, px, pz, R, ROUND, sOf, TOP } from '../../src/rifts/clock/plan';
+import { Past } from '../../src/rifts/clock/past';
 import { Dial, Time } from '../../src/rifts/clock/time';
 
 let failed = 0;
@@ -12,7 +13,7 @@ const m = riftMap('clock'), at = (s: number, y: number, r = R): number => m.get(
 
 const holes: string[] = [], tight: string[] = [];
 for (const f of FLOORS) for (let s = f.s0 + 0.8; s < f.s1 - 0.8; s += 0.5) {
-  if (WHEELS.some((w) => w[1] === f.y && Math.abs(s - w[0]) < WHEEL_W + 0.8) || (f.y === 70 && [511, 528.5].some((g) => Math.abs(s - g) < 3.6))) continue;
+  if ((f.y === 70 && [511, 528.5].some((g) => Math.abs(s - g) < 3.6))) continue;
   const y = floorAt(s, f.y + (f.rise ?? 0) / 2);
   if (!isSolid(at(s, y - 0.6))) holes.push(`${s.toFixed(1)},${y}`);
   for (const r of [R - 0.3, R, R + 0.3]) for (const h of f.rise ? [1.4, 2.4] : [0.6, 1.4, 2.4]) if (isSolid(at(s, y + h, r))) tight.push(`${s.toFixed(1)},${y + h}`);
@@ -28,10 +29,27 @@ for (let x = -18; x < 18; x++) for (let z = -18; z < 18; z++) if (Math.hypot(x +
 check('the great face is whole and flat', open === 0, `${open}`);
 check('round and back', [3, 170, 400, 693].every((s) => Math.abs(sOf(px(s), pz(s), s + 9) - s) < 1e-6 && Math.abs(sOf(px(s), pz(s), s + ROUND) - s - ROUND) < 1e-6));
 
-// steps undo themselves exactly, past the ends of a clock too
-const d = new Dial(3, 6, 4, 0, 40, 0, 9), t = new Time();
-let s = 20;
-for (let i = 0; i < 400; i++) { const n = 20 + Math.sin(i * 1.7) * 60; d.walk(s, n); t.walk(n - s, 0.016); s = n; }
-d.walk(s, 20); t.walk(20 - s, 0.016);
-check('a hundred ways there and back leave the clocks as they were', Math.abs(d.t - 4) < 1e-9 && Math.abs(t.h - 3) < 1e-9, `${d.t} ${t.h}`);
+// time: back is quicker than on, it costs sand, and a clock that was run back is where it was
+const t = new Time(), d = new Dial(0, 5, 0);
+for (let i = 0; i < 120; i++) { t.run(1 / 60, false, false); d.run(t.step); }
+check('time runs on by itself', Math.abs(d.t - 2) < 0.05 && t.way === 1, `${d.t.toFixed(2)}`);
+let n = 0; while (d.t > 0 && n++ < 600) { t.run(1 / 60, true, false); d.run(t.step); }
+check('held, it runs back, and faster', d.t === 0 && n < 90 && t.way === -1, `${n} frames`);
+check('that costs sand', t.sand < t.max - 1 && t.uses === 1, t.sand.toFixed(2));
+for (let i = 0; i < 400; i++) t.run(1 / 60, true, false);
+check('no sand, no going back', !t.back && t.flow > 0.9 && t.sand < 0.01 + t.max, `${t.sand.toFixed(2)}`);
+t.run(1 / 60, false, false); for (let i = 0; i < 200; i++) t.run(1 / 60, false, false);
+check('it comes back by itself', t.sand === t.max);
+const max = t.max; let grains = 0; while (t.grain()) grains++;
+check('grains make the glass larger, up to a point', t.max > max && grains === 9, `${grains} ${t.max}`);
+
+// the past: a creature goes back the way it came, and what hit it hits it again
+const a = { dead: false, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, face: 0, state: 'idle', t: 0, walked: 0, held: 0, stun: 0, n: { dir: 1 } }, past = new Past();
+let w = 0; const list = [a] as unknown as Parameters<Past['note']>[0];
+for (let i = 0; i < 180; i++) { w += 1 / 60; a.pos.x = w * 2; if (i > 90) a.state = 'stab'; past.note(list, w); if (i === 100) past.blow(list[0], w, 7, false); }
+past.begin(); let hits = 0; const w0 = w;
+check('a blow hangs there', past.hanging(list[0], w, 3) === 1);
+while (w > w0 - 2) { w -= 1 / 40; past.back(list, w, 1 / 60, (_a, dmg) => { hits += dmg; }); }
+check('taken back, it is where it was', Math.abs(a.pos.x - w * 2) < 0.12 && a.state === 'idle', `${a.pos.x.toFixed(2)} ${(w * 2).toFixed(2)}`);
+check('and the blow landed again, once', hits === 7 && past.hanging(list[0], w0, 9) === 0, `${hits}`);
 process.exit(failed ? 1 : 0);

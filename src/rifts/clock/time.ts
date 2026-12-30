@@ -1,59 +1,93 @@
-// Time in the tower is walked: to the right it runs on, to the left it runs
-// back, and where nobody walks it stands. This keeps the one hour the whole
-// tower shows, and the small clocks of its contraptions, each with a first and a
-// last hour of its own. All of it follows from steps, never from seconds, so the
-// same steps back leave everything as it was.
+// Time in the tower runs on by itself, and everything in it with it. Hold the
+// ability key and it runs back: bridges mend, what fell rises, blows are taken
+// back. Only you are not in it: you walk, jump and strike as you like, and what
+// you did stays done. It costs sand, which comes back by itself, and faster for
+// whoever fights.
+//
+// `Time` is that one stream; a `Dial` is the small clock of one contraption,
+// with a first and a last moment; `past.ts` remembers the creatures.
 
 import { clamp01, damp } from '../../engine/ease';
-import { HOUR } from './plan';
 
-/** full speed of a run, blocks a second */
-const RUN = 5.6;
+/** how fast it runs back */
+export const RATE = 1.7;
+/** seconds of sand to begin with, and what one grain more is worth */
+export const SAND = 4, GRAIN = 1 / 3, MOST = 7;
+/** sand that comes back in a second: at rest, and in a fight */
+const REST = 2.4, FIGHT = 0.32;
 
 export class Time {
-  /** the tower's hour (3 = three o'clock; never wraps) */
+  /** the tower's hour, for its dials (never wraps) */
   h = 3;
-  /** how time runs right now: 1 a run to the right, -1 to the left, 0 not at all */
-  flow = 0;
-  /** -1, 0, 1 for the music and the light: changes only when you mean it */
-  way: -1 | 0 | 1 = 0;
-  private held = 0;
+  /** how time runs just now: 1 on .. -RATE back */
+  flow = 1;
+  /** which way, for the music and the light */
+  way: -1 | 0 | 1 = 1;
+  /** seconds that went by in the tower this frame (< 0: back), and all of them so far */
+  step = 0;
+  w = 0;
   /** hours gone by this frame */
   dh = 0;
-  /** where the player is (s), for whatever wants to know which side of it you are on */
-  at = 0;
-  /** steps taken either way since you arrived (for the hints) */
-  on = 0; back = 0;
+  /** seconds of sand in hand, and how many there can be */
+  sand = SAND;
+  max = SAND;
+  /** the key is down and it runs back; seconds since it began to, or ended */
+  back = false;
+  since = 9;
+  /** seconds it has run back in one go, just now or last */
+  far = 0;
+  /** how often it was used, and for how long (tests, hints) */
+  uses = 0; spent = 0;
+  private dry = false;
+  private wait = 0;
 
-  /** `ds` blocks were walked (right > 0), on the ground or on a wheel, which turns `gear` times as fast. */
-  walk(ds: number, dt: number, gear = 1): void {
-    this.dh = ds / HOUR * gear;
-    this.h += this.dh;
-    if (ds > 0) this.on += ds; else this.back -= ds;
-    if (dt <= 0) return;
-    const v = Math.max(-1.25, Math.min(1.25, ds / dt / RUN));
-    this.flow = damp(this.flow, v, 16, dt);
-    if (Math.abs(this.flow) < 0.02) this.flow = 0;
-    const w = this.flow > 0.2 ? 1 : this.flow < -0.2 ? -1 : 0;
-    if (w === this.way) this.held = 0;
-    else if ((this.held += dt) > (w === 0 ? 0.16 : 0.05)) { this.way = w; this.held = 0; }
+  /** `want`: the key is down. `slow`: everybody but you takes their time just now.
+   *  True on the frame it takes hold. */
+  run(dt: number, want: boolean, fight: boolean, slow = 1): boolean {
+    const was = this.back;
+    if (!want) this.dry = false;
+    this.since += dt;
+    this.back = want && !this.dry && this.sand > 0;
+    if (this.back) {
+      if (!was) { this.since = 0; this.far = 0; this.uses++; }
+      this.sand -= dt; this.spent += dt; this.wait = fight ? 0.5 : 0.25;
+      if (this.sand <= 0) { this.sand = 0; this.dry = true; this.back = false; }
+    } else if ((this.wait -= dt) <= 0) this.sand = Math.min(this.max, this.sand + dt * (fight ? FIGHT : REST));
+    if (was && !this.back) this.since = 0;
+    // it takes hold at once and lets go softly: a breath of slow time to get your bearings
+    const to = this.back ? -RATE : 1;
+    this.flow = damp(this.flow, to, this.back ? 26 : 7, dt);
+    if (Math.abs(this.flow - to) < 0.01) this.flow = to;
+    this.step = this.flow * dt * (this.flow > 0 ? slow : 1); this.w += this.step;
+    if (this.step < 0) this.far -= this.step;
+    this.dh = this.step * 0.22; this.h += this.dh;
+    this.way = this.flow < -0.1 ? -1 : 1;
+    return this.back && !was;
   }
+  /** Sand for a blow, a beaten foe, a turn on the dot. */
+  give(s: number): void { this.sand = Math.min(this.max, this.sand + s); }
+  /** One grain more, for good. False when the glass is as full as it gets. */
+  grain(): boolean { if (this.max >= MOST - 0.01) return false; this.max = Math.min(MOST, this.max + GRAIN); this.sand = this.max; return true; }
+  stop(): void { this.back = false; this.flow = 1; this.step = 0; this.since = 9; this.sand = this.max; this.dry = false; }
+  /** 0..1: how much of the picture is running back */
+  get cold(): number { return clamp01(-this.flow / RATE); }
 }
 
-/** The clock of one contraption: runs with your steps while you are within
- *  s0..s1 of it, between its first and its last hour. */
+/** The clock of one contraption: from `lo` to `hi`, where it stays until time is
+ *  run back. Asleep it stands at `start` until something wakes it. */
 export class Dial {
   t: number;
-  /** `steps` false: only its wheel turns it, so what you wound stays as you left it */
-  constructor(readonly lo: number, readonly hi: number, readonly start: number, readonly s0: number, readonly s1: number, readonly y0: number, readonly y1: number, readonly steps = true) { this.t = this.raw = start; }
-  near(s: number, y: number): boolean { return s > this.s0 && s < this.s1 && y > this.y0 && y < this.y1; }
-  /** Your steps from a to b, as far as they fall within its ground. They are
-   *  added up beyond the ends too, so that walking back undoes them exactly. */
-  walk(a: number, b: number): void { if (!this.steps) return; const c = (s: number): number => Math.max(this.s0, Math.min(this.s1, s)); this.raw += (c(b) - c(a)) / HOUR; this.t = Math.max(this.lo, Math.min(this.hi, this.raw)); }
-  /** A wheel turns it, from wherever it stands. */
-  wind(dh: number): void { this.t = this.raw = Math.max(this.lo, Math.min(this.hi, this.t + dh)); }
-  private raw: number;
-  /** 0..1 on the way from one hour to another (either order) */
+  awake: boolean;
+  /** `loop`: past the end it begins again */
+  constructor(readonly lo: number, readonly hi: number, readonly start: number, readonly wakes = false, readonly loop = false) { this.t = start; this.awake = !wakes; }
+  run(step: number): void {
+    if (!this.awake) return;
+    this.t += step;
+    if (this.loop) { const n = this.hi - this.lo; while (this.t >= this.hi) this.t -= n; while (this.t < this.lo) this.t += n; } else this.t = Math.max(this.lo, Math.min(this.hi, this.t));
+  }
+  /** From the beginning (a gong was struck). */
+  go(): void { this.t = this.lo; this.awake = true; }
+  /** 0..1 on the way from one moment to another (either order) */
   k(from: number, to: number): number { return clamp01((this.t - from) / (to - from)); }
-  reset(): void { this.t = this.raw = this.start; }
+  reset(): void { this.t = this.start; this.awake = !this.wakes; }
 }

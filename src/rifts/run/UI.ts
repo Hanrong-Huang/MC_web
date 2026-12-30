@@ -215,6 +215,8 @@ export class RiftUI {
     this.box.classList.add('staged'); this.staged = secs;
   }
   private staged = 0;
+  /** a finger is on the ability button */
+  get held(): boolean { return this.btn.classList.contains('down'); }
   glow(on: boolean): void { this.btn.classList.toggle('glow', on); }
 
   dispose(): void { for (const f of this.off) f(); this.run.host.root.classList.remove('rift-away'); delete this.run.host.root.dataset.rift; this.guide.dispose(); this.box.remove(); this.hint.remove(); }
