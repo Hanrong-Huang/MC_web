@@ -11,7 +11,7 @@ import { RIFT_NAMES } from '../rifts/ids';
 import type { RiftSave } from '../rifts/Rifts';
 import { closeKey, el, key, tip, txt } from './dom';
 import type { Paint } from './mapData';
-import { sheet, SHEETS, type Walked } from './riftSheet';
+import { onSheet, sheet, SHEETS, type Walked } from './riftSheet';
 
 export interface LayerHost {
   audio: AudioEngine; paint: Paint; walked: Walked;
@@ -61,7 +61,7 @@ export class RiftLayer {
 
     const land = riftMap(id);
     k.camps.slice(0, last + 1).forEach((c, i) => {
-      const at = land.all(c.mark)[0], p = at && k.flat(Math.floor(at.x), Math.floor(at.y), Math.floor(at.z), 1);
+      const at = land.all(c.mark)[0], p = at && onSheet(id, at);
       if (!p) return;
       const b = el('button', `rs-pin${!done && i === last ? ' now' : ''}`, layer); b.type = 'button';
       el('i', '', b); txt('span', '', b, c.name);
@@ -84,7 +84,7 @@ export class RiftLayer {
 
   /** where you stand on the sheet, in its pixels */
   private spot(): { x: number; y: number } | null {
-    const me = this.host.inside(this.id), k = SHEETS[this.id], p = me && k.flat(Math.floor(me.x), Math.floor(me.y), Math.floor(me.z), me.up);
+    const me = this.host.inside(this.id), k = SHEETS[this.id], p = me && onSheet(this.id, me);
     return p ? { x: (p[0] + 0.5) * k.K, y: (p[1] + 0.5) * k.K } : null;
   }
 

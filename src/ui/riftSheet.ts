@@ -17,6 +17,8 @@ interface Kind {
   U: number; V: number; K: number;
   /** a cell on the sheet, and how near to the viewer it is; null = not on it. `up` = -1: standing on the ceiling */
   flat(x: number, y: number, z: number, up?: number): [number, number, number] | null;
+  /** where someone who stands there shows (by itself, where the land would) */
+  stand?(x: number, y: number, z: number, up?: number): [number, number, number] | null;
   /** the other side of the same place, seen at the same time */
   twin?(v: number): number;
   /** how far around you the sheet fills in, in blocks */
@@ -130,6 +132,7 @@ export const SHEETS: Record<GateId, Kind> = {
   clock: {
     U: 96, V: 132, K: 7, sight: 24, back: '#142430', ink: '#f0d9a4',
     flat: (x, y, z) => (z > 1 || y > 131 ? null : [x + 48, 131 - y, z + 60]),
+    stand: (x, y) => (y > 131 ? null : [x + 48, 131 - y, 0]), // (whoever is in the half that was cut away shows all the same)
     camps: [{ mark: 'start', name: 'The Hall' }, { mark: 'camp:glass', name: 'The Glasshouse' }, { mark: 'camp:candle', name: 'The Candle Gallery' }, { mark: 'camp:gear', name: 'The Gear Well' }, { mark: 'camp:face', name: 'The Clock Face' }, { mark: 'camp:dial', name: 'The Dial' }],
     ground(c, w, h) {
       c.fillStyle = '#142430'; c.fillRect(0, 0, w, h); grid(c, w, h, 14, 'rgba(140,190,210,0.05)', 'rgba(140,190,210,0.12)');
@@ -164,6 +167,12 @@ export const SHEETS: Record<GateId, Kind> = {
   },
 };
 
+/** Where a place in the rift is on its sheet, in cells. */
+export function onSheet(id: GateId, at: { x: number; y: number; z: number; up?: number }): [number, number, number] | null {
+  const k = SHEETS[id];
+  return (k.stand ?? k.flat)(Math.floor(at.x), Math.floor(at.y), Math.floor(at.z), at.up ?? 1);
+}
+
 /** Every solid thing of the map onto the sheet, the nearest on top. */
 function flatten(m: RiftMap, k: Kind, paint: Paint): Grid {
   const { U, V } = k, id = new Uint16Array(U * V), near = new Int16Array(U * V).fill(-1);
@@ -190,7 +199,7 @@ export class Walked {
   private of(id: GateId): Uint8Array { let b = this.bits.get(id); if (!b) { const k = SHEETS[id]; this.bits.set(id, b = new Uint8Array(Math.ceil(Math.ceil(k.U / CELL) * Math.ceil(k.V / CELL) / 8))); } return b; }
   /** You are here: fill in what is round about. */
   see(id: GateId, x: number, y: number, z: number, up = 1): void {
-    const k = SHEETS[id], p = k?.flat(Math.floor(x), Math.floor(y), Math.floor(z), up);
+    const p = onSheet(id, { x, y, z, up });
     if (p) this.both(id, p[0], p[1]);
   }
   private both(id: GateId, u: number, v: number): void { const t = SHEETS[id].twin; this.round(id, u, v); if (t) this.round(id, u, t(v)); }
@@ -209,7 +218,7 @@ export class Walked {
     const k = SHEETS[id], m = riftMap(id);
     let was: [number, number, number] | null = null;
     for (const c of k.camps.slice(0, camps + 1)) {
-      const s = m.all(c.mark)[0], p = s && k.flat(Math.floor(s.x), Math.floor(s.y), Math.floor(s.z), 1);
+      const s = m.all(c.mark)[0], p = s && onSheet(id, s);
       if (!p) continue;
       const n = was ? Math.ceil(Math.hypot(p[0] - was[0], p[1] - was[1]) / 6) : 0;
       for (let i = 0; i <= n; i++) { const t = n ? i / n : 1, q = was ?? p; this.both(id, q[0] + (p[0] - q[0]) * t, q[1] + (p[1] - q[1]) * t); }

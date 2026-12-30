@@ -1176,7 +1176,7 @@ export class Game {
       wait: () => this.travel.wait(),
       travel: (g) => this.travelToGate(g),
       layer: {
-        walked: this.walked, rift: (id) => this.rifts?.progress(id), wait: () => this.travel.wait(),
+        walked: this.walked, rift: (id) => this.rifts?.progress(id), wait: () => this.travel.wait(!!this.rifts?.home),
         inside: (id) => (this.rifts?.run?.id === id ? { ...p.pos, up: p.up, yaw: p.yaw } : null),
         go: (id, camp) => { if (camp === null) { const g = this.gates.marks('overworld').concat(this.gates.marks('nether')).find((q) => q.id === id); if (g) this.travelToGate(g); } else this.travelToCamp(id, camp); },
       },
@@ -1192,9 +1192,10 @@ export class Game {
   private travelToCamp(id: GateMark['id'], camp: number): void {
     const at = riftMap(id).all(SHEETS[id].camps[camp].mark)[0], r = this.rifts;
     if (!at || !r) return;
-    this.travel.went();
+    // (at home you go about as you like)
     if (r.run?.id === id) { void this.jump({ dim: this.world.dimension, x: at.x, z: at.z }, () => { const p = this.player; p.up = 1; p.pos = { x: at.x, y: at.y + 0.01, z: at.z }; p.vel = { x: 0, y: 0, z: 0 }; p.clearFall(); this.rig.cut(); }); return; }
     if (r.inside) return;
+    this.travel.went();
     const g = this.gates.stand(id);
     void r.enter(id, { x: g.x, y: g.y, z: g.z, yaw: g.yaw, pitch: g.pitch, dim: g.dim }, { at: { x: at.x, y: at.y, z: at.z, yaw: at.yaw } });
   }
@@ -2952,7 +2953,7 @@ export class Game {
     }
 
     const paused = (this.state === 'paused' || this.map.open) && !this.net; // a shared world keeps running
-    if (paused) this.player.rest();
+    if (paused) { this.player.rest(); if (this.map.open) this.travel.idle(dt); }
     if (!paused) {
       const prevDay = this.dayTime;
       this.dayTime = (this.dayTime + dt / DAY_LENGTH) % 1;
