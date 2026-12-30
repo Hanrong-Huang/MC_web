@@ -19,11 +19,13 @@ import { RiftUI } from '../run/UI';
 import type { Shot } from '../run/View';
 import { Blots } from './blots';
 import { Colour } from './colour';
+import { Dragon } from './dragon';
 import { Carps } from './carps';
 import { field, hold, KINDS, splash } from './foes';
 import { FULL, Pot } from './hud';
 import { Pieces, type Live } from './pieces';
 import { InkScene } from './scene';
+import { K } from './ids';
 import { COURT, sheet, uOf, WALK, wx, type Group } from './scroll';
 
 const PAPER = new THREE.Color(0.835, 0.765, 0.625);
@@ -35,6 +37,7 @@ const DRIP = 2.2;
 /** the rain: blocks a second, and how close it may start */
 const RAIN = 3.1, LEAD = 15;
 
+const bagOf = (run: Run): Record<string, number> => (run.save.bag ??= {});
 interface Fight { g: Group; state: 'wait' | 'on' | 'done'; wave: number; t: number; queue: { k: Group['waves'][0][0]; }[] }
 
 export class Ink extends Level {
@@ -56,7 +59,12 @@ export class Ink extends Level {
   readonly blots = new Blots(this.run);
   readonly carps = new Carps(this.run);
   readonly fights: Fight[] = sheet().groups.map((g) => ({ g, state: 'wait', wave: -1, t: 0, queue: [] }));
+  readonly dragon: Dragon;
+  /** (the dragon's own way to the run) */
+  get host(): Run { return this.run; }
   private pot = new Pot(this.run);
+  /** how dark the edge of the paper is */
+  gloom = 0;
   /** throws left, and how much of the next */
   ink = FULL;
   private drip = 0;
@@ -95,6 +103,7 @@ export class Ink extends Level {
     }
     this.road = [uOf(run.map.at('camp:cloud').x) + 5.5, s.spots.shelter[s.spots.shelter.length - 1][0]];
     this.pieces.onReal = (l) => this.became(l);
+    this.dragon = new Dragon(this);
     this.cues = this.hints();
   }
 
@@ -122,6 +131,12 @@ export class Ink extends Level {
       { id: 'rain', when: () => this.rainK > 0.1, done: () => run.part > 3, text: () => m('Ink rain is behind you and washes the way out. Keep going') },
       { id: 'carp', when: () => run.part === 4 && some('solid', false, 5) && run.t > 1, done: () => this.did.hop > 1, text: () => m('Land on their backs and they throw you up') },
       { id: 'stamp', when: () => run.actors.list.some((a) => a.kind.id === 'seal' && !a.dead && (a.n.dull ?? 0) > 1), done: () => run.actors.list.some((a) => a.kind.id === 'seal' && a.state === 'stuck'), text: (t) => light(m('Hard as stone. Ink it, and it sticks to its own print'), t) },
+      { id: 'colour', when: () => this.dragon.fighting && this.dragon.log.caught === 0 && ['swim', 'aim', 'dive'].includes(this.dragon.state), done: () => this.dragon.log.caught > 0, text: (t) => light(m('It dives along the red. Ink it as it passes, then strike the colour'), t) },
+      { id: 'floor', when: () => this.dragon.fighting && this.dragon.log.gulps > 0 && this.pieces.all.some((l) => l.p.name === 'slab' && !l.real), done: () => this.dragon.log.gulps > 2, text: (t) => light(m('It drinks the colour from the floor. Strike its throat, and ink the floor again'), t) },
+      { id: 'eye', when: () => this.dragon.state === 'still' && this.dragon.t > 1.2, done: () => this.dragon.state !== 'still', text: (t) => light(t ? m('It has no eye yet. The last stroke is yours: tap the brush') : m('It has no eye yet. The last stroke is yours: {key}', { key: key() }), t) },
+      { id: 'look', when: () => this.dragon.state === 'ride' && this.dragon.t > 1.5 && this.dragon.t < 8, done: () => this.dragon.state === 'home', text: () => m('It is taking you home. Look around') },
+      { id: 'seal', when: () => this.dragon.spent, done: () => !this.dragon.spent && !!bagOf(run).paid, text: (t) => (t ? m('Tap to throw the orb of light') : m('Attack to throw the orb of light')) },
+      { id: 'out', when: () => run.seal.state === 'none' && !!bagOf(run).paid, done: () => false, text: () => m('Step into the light to leave') },
       { id: 'empty', when: () => this.did.empty > 0 && this.ink === 0, done: () => false, text: () => m('Out of ink. It comes back drop by drop, and with everyone you beat') },
     ];
   }
@@ -129,7 +144,7 @@ export class Ink extends Level {
   // --- setting up ---------------------------------------------------------------------------------
 
   begin(i: number): void {
-    const run = this.run, bag = (run.save.bag ??= {}), at = uOf(run.map.at(this.parts[i].camp).x);
+    const run = this.run, at = uOf(run.map.at(this.parts[i].camp).x);
     this.colour.fill(0, 9999, 0, 200, 0);
     if (i > 0) this.colour.fill(0, Math.round(at) + 6, 0, 200, 1);
     this.pieces.reset(i, () => false);
@@ -140,10 +155,12 @@ export class Ink extends Level {
     for (const b of this.boats) { const past = b.l.p.part < i; b.u = past ? b.to : b.from; b.on = 0; if (past) this.pieces.make(b.l, true); }
     this.rain = 0; this.rainK = 0;
     this.carps.begin(i);
-    void bag;
+    this.gloom = 0; this.flow_ = null;
     // the first time, the picture takes its depth away while you watch
     if (i === 0 && !this.seen) { run.view.set(null, 0); this.look_ = 0.9; } else { run.view.set(SIDE, 0); run.view.cut(); this.look_ = 0; }
     this.seen = true;
+    this.dragon.begin();
+    if (i === 5 && this.dragon.tamed) { run.view.set(null, 0); this.colour.fill(0, 9999, 0, 200, 1); }
   }
 
   private became(l: Live): void {
@@ -160,7 +177,8 @@ export class Ink extends Level {
   // --- throwing ink ------------------------------------------------------------------------------------
 
   override ability(): boolean {
-    const run = this.run, p = run.player;
+    const run = this.run, p = run.player, eye = this.dragon.stroke();
+    if (eye !== null) return eye;
     if (run.view.moving || !run.view.away || this.wait > 0) return false;
     if (this.ink <= 0) { this.did.empty++; run.sfx('flipDud'); return false; }
     this.ink--; this.wait = 0.26; this.did.ink++;
@@ -171,7 +189,7 @@ export class Ink extends Level {
     if (seen) { du = -seen.x; dy = seen.y; } else {
       // somebody close by, else the nearest drawing, else straight ahead
       let best: Actor | null = null, d = 7;
-      for (const a of run.actors.list) { if (a.dead || a.stun > 0.4 || a.n.ink > 0) continue; const e = Math.hypot(a.pos.x - p.pos.x, a.my - y) + ((uOf(a.pos.x) - u) * face < 0 ? 3 : 0); if (e < d) { d = e; best = a; } }
+      for (const a of run.actors.list) { if (a.dead || a.stun > 0.4 || a.n.ink > 0 || a.n.dragon) continue; const e = Math.hypot(a.pos.x - p.pos.x, a.my - y) + ((uOf(a.pos.x) - u) * face < 0 ? 3 : 0); if (e < d) { d = e; best = a; } }
       const line = this.pieces.target(u, y - 0.8, face, 9.5, n), dl = line ? Math.hypot(n.u - u, n.y - y) : 99;
       if (best && (d < 5 || !line || dl > 7)) { n.u = uOf(best.pos.x) + face * 0.8; n.y = best.my; } else if (!line) { n.u = u + face * 6; n.y = y; }
       const l = Math.hypot(n.u - u, n.y - y) || 1;
@@ -195,9 +213,10 @@ export class Ink extends Level {
     const run = this.run;
     this.colour.splash(u, y, RX, RY);
     this.pieces.ink(u, y, RX, RY);
+    this.dragon.inked(wx(u), y, RX, RY);
     let n = 0;
     for (const a of run.actors.list) {
-      if (a.dead) continue;
+      if (a.dead || a.n.dragon) continue;
       const x = (uOf(a.pos.x) - u) / (RX + a.kind.box.w / 2), e = (a.my - y) / (RY + a.kind.box.h / 2);
       if (x * x + e * e < 1) { hold(a, run); n++; }
     }
@@ -224,7 +243,7 @@ export class Ink extends Level {
     p.clearFall(); // nobody is hurt by falling in a painting
     this.wait = Math.max(0, this.wait - real);
     if (this.fly && (this.fly.t += real) > 0.13) { const f = this.fly; this.fly = null; this.land(f.u, f.y); }
-    if (this.ink === 0) { this.drip += real / DRIP; if (this.drip >= 1) { this.ink = 1; this.drip = 0; } }
+    if (this.ink < (this.dragon.fighting ? 3 : 2)) { this.drip += real / (this.ink ? DRIP * 1.7 : DRIP); if (this.drip >= 1) { this.ink++; this.drip = 0; } }
     for (let i = this.lit.length - 1; i >= 0; i--) {
       const { l } = this.lit[i];
       if ((this.lit[i].t -= real) > 0) continue;
@@ -238,6 +257,9 @@ export class Ink extends Level {
     this.raining(dt);
     this.carps.update(dt, this);
     this.blots.update(dt);
+    this.dragon.update(dt, real);
+    this.flowing(real);
+    this.pot.gloom(this.gloom);
     this.colour.update(real);
     this.place.update(real, Math.min(1, this.shareK * 1.5));
     this.pot.update(real, this.ink, this.drip, run.host.playing() && run.view.away && !p.dead);
@@ -317,7 +339,7 @@ export class Ink extends Level {
     const run = this.run, u = this.u, list = run.actors.list;
     let big: Actor | null = null;
     for (const a of list) if (a.kind.id === 'seal' && !a.dead) big = a;
-    if (!this.boss?.phase) run.ui.foe(big ? m('The Walking Seal') : null, big ? big.hp / big.maxHp : 0);
+    if (this.dragon.fighting) run.ui.foe(this.dragon.name, this.dragon.hp / this.dragon.maxHp); else run.ui.foe(big ? m('The Walking Seal') : null, big ? big.hp / big.maxHp : 0);
     for (const f of this.fights) {
       if (f.state === 'done' || run.player.dead) continue;
       if (f.state === 'wait') {
@@ -385,14 +407,37 @@ export class Ink extends Level {
   }
   override rescue(): (Spot & { up?: 1 | -1 }) | null {
     this.rainK = 0; this.ink = Math.max(this.ink, 3);
+    if (this.dragon.fighting) { const l = this.pieces.named('slab')[3]; this.pieces.make(l); return { ...this.run.map.at('eye'), up: 1 }; }
+    if (this.dragon.tamed) return { ...this.run.map.at('start'), up: 1 };
     return this.safe ? { ...this.safe, up: 1 } : null;
   }
-  override mood(): Partial<Mood> { return { colour: this.shareK * 1.3 }; }
-  override get boss(): RiftBoss | null { return null; }
+  override mood(): Partial<Mood> { return { colour: this.dragon.phase > 0 ? this.dragon.tint : this.shareK * 1.3 }; }
+  override get boss(): RiftBoss | null { return this.dragon.phase > 0 || this.dragon.omen > 0 ? this.dragon : null; }
+  override pace(): number { return this.dragon.stopped ? 0 : 1; }
+
+  // --- the end of it --------------------------------------------------------------------------------------------------
+
+  /** Colour runs out over the whole scroll, both ways from here. */
+  private flow_: { u: number; r: number } | null = null;
+  flood(u: number): void { this.flow_ = { u, r: 4 }; }
+  private flowing(dt: number): void {
+    const f = this.flow_;
+    if (!f) return;
+    const was = f.r; f.r += dt * (60 + f.r * 1.6);
+    for (const [a, b] of [[f.u - f.r, f.u - was + 1], [f.u + was - 1, f.u + f.r]]) this.colour.fill(Math.round(a), Math.round(b), 0, 200, 1);
+    // everything that was still a line is real, a few at a time
+    let n = 0;
+    for (const l of this.pieces.all) if (!l.real && !l.gone && Math.abs(l.p.u0 - f.u) < f.r) { if (l.p.kind === 'paper') { this.pieces.burn(l, true); continue; } l.p.fade = 0; this.pieces.make(l, true); if (++n > 2) break; }
+    if (f.r > 1400 && !n) this.flow_ = null;
+  }
+  /** The bank you came from has room on this side too, once the picture has depth. */
+  bank(): void {
+    for (let z = 10; z <= 17; z++) for (let u = 0; u <= 14; u++) for (let k = 0; k < Math.min(5, 18 - z); k++) this.run.world.setBlock(wx(u) - 0.5, 47 - k, z, k ? K.ROCK : K.EARTH);
+  }
 
   dispose(): void {
     this.run.host.root.classList.remove('ink-rift');
-    this.colour.dispose(); this.place.dispose(); this.blots.dispose(); this.carps.dispose(); this.pot.dispose();
+    this.colour.dispose(); this.place.dispose(); this.blots.dispose(); this.carps.dispose(); this.pot.dispose(); this.dragon.dispose();
     field.blots = null; field.run = null;
   }
 }

@@ -26,7 +26,7 @@ export class Pot {
       this.drops.forEach((d, i) => d.classList.toggle('full', i < n));
       this.box.classList.toggle('none', n === 0);
     }
-    this.drops[Math.min(FULL - 1, n)].style.setProperty('--k', n < FULL ? part.toFixed(2) : '1');
+    this.drops[Math.min(FULL - 1, n)].style.setProperty('--k', n < FULL ? part.toFixed(1) : '1');
     this.stay -= dt;
     const see = on && (n < FULL || this.stay > 0);
     this.box.classList.toggle('show', see);

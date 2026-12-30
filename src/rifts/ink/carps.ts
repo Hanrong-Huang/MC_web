@@ -9,7 +9,7 @@ import { carpModel } from './foeModels';
 import { splash } from './foes';
 import { sheet, uOf, WALK, wx } from './scroll';
 
-const T = 2.3, UP = 1.7, DEEP = 10;
+const T = 2.3, UP = 1.7, DEEP = 6;
 interface Leap { u: number; low: number; top: number; t: number; y: number; was: number; b: Built3; used: number }
 
 export class Carps {

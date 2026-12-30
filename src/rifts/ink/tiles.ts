@@ -69,10 +69,8 @@ export function registerInkTextures(k: TexKit, tiles: Record<string, (c: Ctx, x:
   tile('lantern', () => new Px().fill((x, y) => { const e = Math.abs(x - 7.5) / 7.5; if (y < 2 || y > 13) return '#7c2415'; return mixC(hex(x % 4 === 0 ? '#e0582c' : '#ff9d45'), hex('#fff0b4'), Math.max(0, 1 - e * 1.3) * (1 - Math.abs(y - 8) / 11)); }));
   tile('lantern_top', () => new Px().fill((x, y) => { const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)); return d > 6 ? '#8a2c1a' : d > 3 ? '#c9923e' : '#5e1c10'; }));
   tile('cloud', () => {
-    const p = wash(['#d9e6ea', '#e6eef0', '#f1f4f1', '#fbf8ee'], 8211, [[2, 0.6], [4, 0.4]], 1.4);
-    // curls, as clouds are drawn on robes and roof beams
-    for (const [cx, cy, r, s] of [[5, 6, 3.6, 0.4], [12, 12, 3, 2.6]]) for (let t = 0; t < 10; t += 0.12) { const q = r * (1 - t / 11); p.set(Math.round(cx + Math.cos(t + s) * q) & 15, Math.round(cy + Math.sin(t + s) * q) & 15, mixC(hex('#6fa8c0'), hex('#f2c9a0'), t / 12)); }
-    return p;
+    const p = wash(['#cfe0e6', '#e0ebee', '#eff3f0', '#fbf8ee'], 8211, [[2, 0.5], [4, 0.5]], 1.5);
+    return dabs(p, 8212, 5, 3, '#8fb9c9', 0.3, 2);
   });
   tile('vine', () => {
     const p = new Px(), r = mulberry32(8221);

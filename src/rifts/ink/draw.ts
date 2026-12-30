@@ -98,10 +98,10 @@ function drawPiece(b: Brush, p: Piece): void {
       break;
     }
     case 'lamp': {
-      const x = xl + 0.5, y = p.y0;
-      b.line(x, y + 3.4, x, y + 1, 0.06, { dark: 0.8 });
-      b.line(x + 0.3, y + 1, x + 0.3, y, 0.14, { bend: -0.26, pigment: RED }); b.line(x - 0.3, y + 1, x - 0.3, y, 0.14, { bend: 0.26, pigment: RED });
-      for (const k of [0, 1]) b.line(x + 0.36, y + k, x - 0.36, y + k, 0.12, { pigment: BROWN }); b.line(x, y, x, y - 0.7, 0.09, { pigment: RED });
+      const x = xl + 0.5, y = p.y0, z = 8.08;
+      b.line(x, y + 3.4, x, y + 1, 0.06, { dark: 0.8, z });
+      b.line(x + 0.3, y + 1, x + 0.3, y, 0.14, { bend: -0.26, pigment: RED, z }); b.line(x - 0.3, y + 1, x - 0.3, y, 0.14, { bend: 0.26, pigment: RED, z });
+      for (const k of [0, 1]) b.line(x + 0.36, y + k, x - 0.36, y + k, 0.12, { pigment: BROWN, z }); b.line(x, y, x, y - 0.7, 0.09, { pigment: RED, z });
       break;
     }
     case 'spring': {
@@ -196,9 +196,13 @@ const GROW: Record<Grow['kind'], Paint> = {
     b.line(x, y + 6.6 * s, x, y + 7.4 * s, 0.24 * s, { z, pigment: GOLD, kind: S.LEAF });
   },
   fall(b, x, y, z, s) {
-    const r = b.rnd;
-    for (let i = 0; i < 40; i++) { const X = x + (r() - 0.5) * 11; for (let h = r() * 5; h < s; h += 5 + r() * 7) { const l = 4 + r() * 7; b.line(X + (r() - 0.5) * 0.6, y - h, X, Math.max(y - s, y - h - l), 0.08 + r() * 0.12, { z: z + r() * 2, kind: i % 3 ? S.RUN : S.LINE, dark: i % 3 ? 0.85 : 0.5, pigment: WATER, bend: (r() - 0.5) * 0.3 }); } }
-    for (let i = 0; i < 14; i++) b.line(x + 7 - i, y - s + r() * 1.4, x + 5.5 - i, y - s + r() * 1.4, 0.14, { z: z + 3, kind: S.WAVE, bend: 0.4, pigment: BLUE });
+    const r = b.rnd, W = 13;
+    // three broad washes of water with paper between them, and the threads in them
+    for (const [q, w] of [[-3.6, 4.4], [0.4, 3.2], [4.2, 4.6]]) for (let h = 0; h < s; h += 11) b.line(x + q + r() - 0.5, y - h + 1, x + q + r() - 0.5, Math.max(y - s, y - h - 12), w, { z: z - 0.4, kind: S.WET, dark: 0.3, pigment: 0x79b4c8, bend: (r() - 0.5) * 0.6 });
+    for (let i = 0; i < 64; i++) { const X = x + (r() - 0.5) * W; for (let h = r() * 6; h < s; h += 6 + r() * 8) { const l = 5 + r() * 8; b.line(X + (r() - 0.5) * 0.5, y - h, X, Math.max(y - s, y - h - l), 0.07 + r() * 0.1, { z: z + r() * 1.5, kind: i % 3 ? S.RUN : S.LINE, dark: i % 3 ? 0.8 : 0.42, pigment: WATER, bend: (r() - 0.5) * 0.4 }); } }
+    // where it breaks: foam in curls
+    for (let i = 0; i < 9; i++) curl(b, x - W / 2 + i * 1.6, y - s + 0.5 + r() * 0.9, 0.6 + r() * 0.4, r() < 0.5 ? 1 : -1, z + 2.6, 0.6, BLUE);
+    for (let i = 0; i < 14; i++) b.line(x + 8 - i, y - s + r() * 0.9, x + 6 - i, y - s + r() * 0.9, 0.14, { z: z + 3, kind: S.WAVE, bend: 0.4, pigment: BLUE });
   },
   post(b, x, y, z, s) { for (const q of [-0.45, 0.45]) b.line(x + q, y, x + q, y + s, 0.24, { z, pigment: RED }); b.line(x - 0.8, y + 0.2, x + 0.8, y + 0.2, 0.3, { z }); },
   curl(b, x, y, z, s) { const r = b.rnd; for (let i = 0; i < 4; i++) { const X = x + (i - 1.5) * 2 * s; b.line(X + 1.2 * s, y, X - 1.2 * s, y, 0.16 * s, { z, bend: 0.7 * s, dark: 0.55, pigment: BLUE }); curl(b, X, y + 0.1 * s, 0.6 * s, r() < 0.5 ? 1 : -1, z, 0.5, BLUE); } b.line(x + 5 * s, y - 0.3 * s, x - 5 * s, y - 0.4 * s, 0.14 * s, { z, dark: 0.4 }); },

@@ -240,7 +240,7 @@ function falls(s: Sheet): void {
   s.camp('camp:falls', 8, 0);
   s.grow('pavilion', 9, 0, 3, 0.9); s.grow('arrow', 13, 2.6, 6.5, 0.9);
   // the gorge: a floor below everything, rock on both sides
-  const F = 7, g = (u: number): number => u - 284;
+  const F = 9, g = (u: number): number => u - 284;
   s.ground(g(300), g(330), 0, 12);
   for (let y = 10; y < 50; y++) { const w = Math.round(1.6 * Math.sin(y * 0.5) + 1.4 * Math.sin(y * 0.23 + 2)); s.box(g(288) + w, g(299), y, y, K.ROCK); }
   s.grow('fall', g(313), 50, 3, 50);
@@ -318,7 +318,7 @@ function gate(s: Sheet): void {
   s.camp('camp:gate', 8, 0);
   s.grow('arrow', 14, 2.4, 6.5, 0.9);
   // the rapids: carp leap out of them, always at the same places
-  const rapids = (u: number, y: number, n: number): void => { s.spot('water', u, u + n * 5, y - 9); for (let i = 0; i < n; i++) { s.spot('carp', u + 3 + i * 5, i, y + i); s.step(u + 2 + i * 5, u + 4 + i * 5, y + i, K.JADE, { fade: 5, name: 'pad' }); } };
+  const rapids = (u: number, y: number, n: number): void => { s.spot('water', u, u + n * 5, y - 5); for (let i = 0; i < n; i++) { s.spot('carp', u + 5 + i * 5, i, y + i); s.step(u + 2 + i * 5, u + 4 + i * 5, y + i, K.JADE, { fade: 5, name: 'pad' }); } };
   rapids(17, 1, 4);
   s.next(4, 0);
   s.rock(35, 37, -6, 3, K.STONE); s.ground(35, 50, 4, 10, K.STONE);
@@ -326,8 +326,8 @@ function gate(s: Sheet): void {
   s.peach(39, 4);
   s.next(51, 4);
   // back down and up again, further apart
-  s.spot('water', 0, 26, -9);
-  [[2, 0], [7, 1], [12, 2], [17, 3], [22, 4]].forEach(([u, y], i) => { s.spot('carp', u + 1, i, y - 0.5); if (i % 2 === 0) s.step(u, u + 2, y, K.JADE, { fade: 5, name: 'pad' }); else s.spring(u, y, 4); });
+  s.spot('water', 0, 26, -4);
+  [[2, 0], [7, 1], [12, 2], [17, 3], [22, 4]].forEach(([u, y], i) => { s.spot('carp', u + 3, i, y); if (i % 2 === 0) s.step(u, u + 2, y, K.JADE, { fade: 5, name: 'pad' }); else s.cloud(u, u + 2, y, { fade: 5, name: 'pad' }); });
   s.rock(27, 31, -9, 3, K.STONE); s.ground(27, 53, 4, 14, K.STONE);
   s.next(27, 4);
   s.group('gate', 8, 3, 23, 0, [['carp', 18, 0], ['carp', 20, 0, 0.5], ...row('man', 3, 15, 0, 0.8)],

@@ -7,6 +7,7 @@ import rifts from './rifts';
 import pets from './pets';
 import nether from './nether';
 import bench from './bench';
+import ink from './ink';
 
-const zh: Record<string, string> = { ...things, ...play, ...net, ...rifts, ...pets, ...nether, ...bench, ...ui };
+const zh: Record<string, string> = { ...things, ...play, ...net, ...rifts, ...pets, ...nether, ...bench, ...ink, ...ui };
 export default zh;
