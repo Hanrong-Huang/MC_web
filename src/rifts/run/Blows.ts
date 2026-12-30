@@ -1,0 +1,68 @@
+// What comes before a blow, the same for every creature and boss: a sign over
+// whoever is about to strike (at the edge of the picture while it is behind
+// you), amber for one to dodge or jump, violet for one only the rift's own
+// rule gets you out of. Whoever was caught twice running by the same blow sees
+// the next one slowly, with a line that says what helps.
+//
+//   run.blows.warn('sweep', { from: actor, secs: 0.8, hint: m('Jump over it') });
+//   ... and when it lands: run.strike(4, x, z, 7, undefined, 'sweep');
+//   run.stage(2, { title: m('The second hand'), at: boss.pos, act: () => ... });
+
+import type { Msg } from '../../i18n';
+import type { Run } from './Run';
+
+export interface Warning {
+  /** who strikes: a creature, or a point (it may move) */
+  from: { x: number; y: number; z: number } | { pos: { x: number; y: number; z: number }; my: number };
+  /** until it lands, on the creatures' clock */
+  secs: number;
+  /** no step to the side helps: it takes the rule of this rift */
+  trick?: boolean;
+  /** what helps, in a few words: said to whoever keeps being caught */
+  hint?: Msg;
+}
+export interface Tell extends Warning { id: string; t: number; slow: boolean }
+
+/** caught this often running: the next one is shown slowly */
+const TWICE = 2;
+/** how slowly, and for how much of the warning */
+const SLOW = 0.4;
+
+export class Blows {
+  readonly now: Tell[] = [];
+  private caught = new Map<string, number>();
+  private landed = new Set<string>();
+  /** blows shown slowly, and got out of afterwards (tests) */
+  shown = 0; learnt = 0;
+  constructor(private run: Run) {}
+
+  /** It is about to strike. Says whether it is being shown slowly. */
+  warn(id: string, w: Warning): boolean {
+    const slow = (this.caught.get(id) ?? 0) >= TWICE;
+    this.landed.delete(id);
+    const old = this.now.findIndex((t) => t.id === id && t.from === w.from);
+    if (old >= 0) this.now.splice(old, 1);
+    this.now.push({ ...w, id, t: 0, slow });
+    if (slow) { this.shown++; if (w.hint) this.run.ui.say(w.hint, Math.max(2.4, w.secs / SLOW)); }
+    return slow;
+  }
+  /** It was stopped before it came to anything. */
+  off(id: string): void { for (let i = this.now.length - 1; i >= 0; i--) if (this.now[i].id === id) this.now.splice(i, 1); }
+  /** It landed on the player. */
+  hit(id: string): void { this.landed.add(id); this.caught.set(id, (this.caught.get(id) ?? 0) + 1); }
+
+  /** how fast time goes for everybody else */
+  get pace(): number { return this.now.some((t) => t.slow && t.t < t.secs) ? SLOW : 1; }
+
+  /** `dt` on the creatures' clock. A blow counts as got out of when nothing came of it for a while. */
+  update(dt: number): void {
+    for (let i = this.now.length - 1; i >= 0; i--) {
+      const t = this.now[i];
+      t.t += dt;
+      if (t.t < t.secs + 0.9) continue;
+      if (!this.landed.has(t.id)) { if (t.slow) this.learnt++; this.caught.delete(t.id); }
+      this.now.splice(i, 1);
+    }
+  }
+  clear(): void { this.now.length = 0; }
+}

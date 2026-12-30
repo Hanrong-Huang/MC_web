@@ -1873,7 +1873,8 @@ export class Game {
         if (doubleTap && playing && this.player.mode === 'creative') this.player.toggleFly();
         break;
       case 'sneak':
-        if (playing) this.player.onSneakPressed();
+        // (in a rift's fight it is a dodge, at once)
+        if (playing && !this.rifts?.run?.combat.duck()) this.player.onSneakPressed();
         break;
       case 'fly':
         if (playing) {

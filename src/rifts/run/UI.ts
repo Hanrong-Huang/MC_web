@@ -11,6 +11,7 @@ import { hudStack } from '../../ui/hudStack';
 import { icon } from '../../ui/icons';
 import { touchUI } from '../../ui/TouchControls';
 import { getTouchLayout, onTouchLayout, placeControl, readScreen } from '../../ui/touchMath';
+import { FightUI } from './FightUI';
 import { Guide } from './Guide';
 import type { Cue } from './Level';
 import type { Run } from './Run';
@@ -21,6 +22,20 @@ import './rifts.css';
 const LARGE = 14, STUCK = 28;
 /** one that no longer fits the moment stays this much longer, to be read */
 const LINGER = 2.5;
+
+/** What every rift's fights are made of, said once each and never again. */
+const KNOWN = 'harocraft.moves';
+const known = (): string[] => { try { return JSON.parse(localStorage.getItem(KNOWN) ?? '[]') as string[]; } catch { return []; } };
+const learn = (id: string): void => { try { const k = known(); if (!k.includes(id)) localStorage.setItem(KNOWN, JSON.stringify([...k, id])); } catch { /* it is said again next time */ } };
+function moves(run: Run): Cue[] {
+  const old = new Set(known()), c = run.combat, near = (f: (a: { awake: boolean; heat: number; dead: boolean }) => boolean): boolean => run.actors.list.some((a) => !a.dead && a.awake && f(a) && Math.hypot(a.pos.x - run.player.pos.x, a.pos.z - run.player.pos.z) < 7);
+  const l: Cue[] = [
+    { id: 'move:dodge', when: () => near((a) => a.heat > 0.15), done: () => c.dodge.times > 0, text: (t) => (t ? m('It is about to strike. Tap the dodge button and slip away') : m('It is about to strike. Tap {key} with a direction to slip away', { key: keyMsg(bindingFor('sneak')) })) },
+    { id: 'move:charge', when: () => c.tally.hits > 9 && near(() => true), done: () => c.charges > 0, text: (t) => (t ? m('Hold the attack button, then let go: a heavy blow that no shield stops') : m('Hold the attack, then let go: a heavy blow that no shield stops')) },
+    { id: 'move:close', when: () => c.dodge.times > 2 && near(() => true), done: () => c.dodge.close > 0, text: () => m('Slip away at the very last moment and time slows. Then strike back') },
+  ];
+  return l.filter((q) => !old.has(q.id));
+}
 
 export class RiftUI {
   private box: HTMLElement;
@@ -48,8 +63,10 @@ export class RiftUI {
   private bar: HTMLElement | null = null;
   private barName!: HTMLElement;
   private barFill!: HTMLElement;
+  private barLate!: HTMLElement;
   private off: (() => void)[] = [];
   readonly guide: Guide;
+  readonly fight: FightUI;
 
   constructor(private run: Run) {
     const box = this.box = el('div', 'rift-ui', run.host.root);
@@ -63,6 +80,7 @@ export class RiftUI {
     const col = el('div', 'hint-col', this.hint);
     this.text = el('div', 'hint-text', col); this.foot = el('div', 'hint-foot', col);
     this.guide = new Guide(run, box);
+    this.fight = new FightUI(run, box);
     const b = this.btn = el('button', 'tb tb-round rift-ability', box);
     b.type = 'button';
     b.setAttribute('aria-label', 'R');
@@ -80,6 +98,8 @@ export class RiftUI {
   private place(): void {
     const s = getControls(), scr = readScreen(), j = placeControl('jump', scr, s, getTouchLayout()), w = Math.max(56, j.w * 0.86);
     const x = j.cx, y = j.cy - j.h / 2 - w / 2 - 12;
+    const q = placeControl('sneak', scr, s, getTouchLayout()), dx = Math.min(q.cx, j.cx - j.w / 2 - w / 2 - 12);
+    Object.assign(this.fight.btn.style, { left: `${Math.round(dx - w / 2)}px`, top: `${Math.round(Math.min(y + w * 0.2, q.cy - q.h / 2 - w / 2 - 10) - w / 2)}px`, width: `${Math.round(w)}px`, height: `${Math.round(w)}px` });
     Object.assign(this.btn.style, { left: `${Math.round(x - w / 2)}px`, top: `${Math.round(y - w / 2)}px`, width: `${Math.round(w)}px`, height: `${Math.round(w)}px` });
   }
 
@@ -102,10 +122,13 @@ export class RiftUI {
     if (!this.bar) {
       this.bar = el('div', 'rift-foe', this.box);
       this.barName = el('div', 'rift-foe-name', this.bar);
-      this.barFill = el('i', '', el('div', 'rift-foe-bar', this.bar));
+      const b = el('div', 'rift-foe-bar', this.bar);
+      this.barLate = el('u', '', b); this.barFill = el('i', '', b); el('s', '', b); el('s', '', b);
     }
     if (!this.bar.classList.contains('show')) { put(this.barName, name); this.bar.classList.add('show'); }
-    this.barFill.style.transform = `scaleX(${Math.max(0, Math.min(1, k)).toFixed(3)})`;
+    this.barFill.style.transform = this.barLate.style.transform = `scaleX(${Math.max(0, Math.min(1, k)).toFixed(3)})`;
+    // (a boss has stages: the bar shows where they part)
+    const b = this.run.level.boss; this.bar.classList.toggle('staged', !!b && b.phase > 0);
   }
   /** The ability was used: the button answers. */
   used(): void { this.btn.classList.remove('kick'); void this.btn.offsetWidth; this.btn.classList.add('kick'); }
@@ -119,8 +142,10 @@ export class RiftUI {
     this.btn.classList.toggle('spent', !this.run.level.charged);
     const g = `rift-glyph ${this.run.level.glyph}`;
     if (this.glyph.className !== g) this.glyph.className = g;
+    if (this.staged > 0 && (this.staged -= dt) <= 0) this.box.classList.remove('staged');
     this.aim(playing);
     this.guide.update(dt, playing);
+    this.fight.update(dt, playing);
     this.hint.style.visibility = playing ? '' : 'hidden';
     if (!playing) return;
     this.headway(dt);
@@ -129,7 +154,7 @@ export class RiftUI {
       this.up += dt;
       const done = c.done(), fits = !done && c.when();
       this.lost = fits ? 0 : this.lost + dt;
-      if (done) this.done.add(c.id);
+      if (done) { this.done.add(c.id); if (c.id.startsWith('move:')) learn(c.id); }
       if (done ? this.up > 1.5 : this.lost > LINGER || (this.lost > 0 && this.next())) { this.rest = done ? 0.6 : 0.3; this.put(null); return; }
       const large = this.up < LARGE || this.still > STUCK;
       if (large && this.up > LARGE && this.hint.classList.contains('small')) { this.up = 0; this.still = 0; this.show(); }
@@ -141,7 +166,8 @@ export class RiftUI {
     if (n && n.id !== this.hushed) this.put(n);
   }
   /** what there is to say here, and not done yet */
-  private next(): Cue | undefined { return this.run.level.cues.find((x) => x !== this.cue && !this.done.has(x.id) && x.when() && !x.done()); }
+  private next(): Cue | undefined { const f = (x: Cue): boolean => x !== this.cue && !this.done.has(x.id) && x.when() && !x.done(); return this.run.level.cues.find(f) ?? (this.run.home ? undefined : (this.moves ??= moves(this.run)).find(f)); }
+  private moves: Cue[] | null = null;
   private put(c: Cue | null): void {
     this.cue = c; this.up = this.lost = this.still = 0;
     if (c) { this.said = c; this.show(); } else { this.hint.classList.add('hidden'); this.btn.classList.remove('glow'); }
@@ -177,6 +203,17 @@ export class RiftUI {
     const p = run.player, v = this.spot.set(p.pos.x + d.x * 2.6, p.pos.y + p.eyeHeight() + d.y * 2.6, p.pos.z + d.z * 2.6).project(run.host.renderer.camera);
     this.dot.style.transform = `translate(${((v.x + 1) / 2 * root.clientWidth).toFixed(1)}px, ${((1 - v.y) / 2 * root.clientHeight).toFixed(1)}px)`;
   }
+  /** A dodge at the last moment: a breath of cold light round the picture. */
+  flash(): void { this.fight.flash(); }
+  /** A line of advice in the middle of a fight. */
+  say(text: Msg, secs: number): void { this.fight.say(text, secs); }
+  /** A boss goes on to its next stage. */
+  act(name: Msg, sub: Msg | null, secs: number): void {
+    put(this.name, name); if (sub) put(this.sub, sub); else this.sub.textContent = '';
+    this.big.className = 'rift-title act show'; this.titleT = secs + 0.4;
+    this.box.classList.add('staged'); this.staged = secs;
+  }
+  private staged = 0;
   glow(on: boolean): void { this.btn.classList.toggle('glow', on); }
 
   dispose(): void { for (const f of this.off) f(); this.run.host.root.classList.remove('rift-away'); this.guide.dispose(); this.box.remove(); this.hint.remove(); }

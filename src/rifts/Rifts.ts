@@ -293,10 +293,10 @@ export class Rifts {
   }
   /** Colours of the air (Renderer), roll of the head and offset of the eyes. */
   look(renderer: Renderer): void { if (this.inside) this.run?.look(renderer); }
-  roll(): number { return this.run?.flip.roll ?? 0; }
+  roll(): number { return this.run ? this.run.flip.roll + this.run.kick.roll : 0; }
   eyeShift(): number { return this.run?.flip.shift ?? 0; }
   /** Seen from somewhere else, the lens is longer. */
-  fov(base: number): number | null { return this.run?.view.pose() ? this.run.fov(base) : null; }
+  fov(base: number): number | null { return this.run && (this.run.view.pose() || Math.abs(this.run.kick.fov) > 0.05) ? this.run.fov(base) : null; }
   pose(): { x: number; y: number; z: number; yaw: number; pitch: number } | null { return this.run?.pose() ?? null; }
 
   // --- saving ------------------------------------------------------------------------------

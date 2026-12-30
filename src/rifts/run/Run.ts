@@ -19,7 +19,10 @@ import { Crew } from '../folk/Crew';
 import { Camps } from '../home/Camps';
 import { Home } from '../home/Home';
 import { Actor, Actors } from './Actors';
+import { Bars } from './Bars';
+import { Blows } from './Blows';
 import { Combat } from './Combat';
+import { Scene, type Stage } from './Scene';
 import { Body } from './Body';
 import { Seal } from './Boss';
 import { Flip } from './Flip';
@@ -47,6 +50,10 @@ export class Run implements PlayerRules {
   readonly map: RiftMap;
   readonly actors: Actors;
   readonly combat: Combat;
+  /** what comes before a blow, and who has been caught by it twice */
+  readonly blows: Blows;
+  readonly show: Scene;
+  private bars: Bars;
   readonly flip: Flip;
   readonly view: View;
   readonly body: Body;
@@ -80,6 +87,7 @@ export class Run implements PlayerRules {
     this.part = this.home ? 0 : save.part;
     this.actors = new Actors(this);
     this.combat = new Combat(this);
+    this.blows = new Blows(this); this.show = new Scene(this); this.bars = new Bars(this.scene);
     this.flip = new Flip(h.player);
     this.view = new View(this);
     this.body = new Body(this);
@@ -132,6 +140,7 @@ export class Run implements PlayerRules {
     p.clearFall();
     this.flip.set(up);
     this.combat.reset();
+    this.blows.clear(); this.show.reset();
     this.seal.reset();
     this.view.cut();
     this.t = 0;
@@ -241,9 +250,9 @@ export class Run implements PlayerRules {
     if (this.player.dead || !this.host.playing()) return;
     this.crew.end();
     const own = this.level.ability();
-    if (own !== null) { if (own) this.ui.used(); return; }
+    if (own !== null) { if (own) { this.ui.used(); this.combat.prime(); } return; }
     const was = this.player.up;
-    if (this.flip.turn()) { this.sfx(was > 0 ? 'flip' : 'flipBack'); this.ui.used(); } else this.sfx('flipDud');
+    if (this.flip.turn()) { this.sfx(was > 0 ? 'flip' : 'flipBack'); this.ui.used(); this.combat.prime(); } else this.sfx('flipDud');
   }
 
   onSlam(n: number): void { this.level.slammed(n); }
@@ -254,20 +263,34 @@ export class Run implements PlayerRules {
     this.crew.beaten(a);
   }
 
-  /** A blow to the player from somewhere. Returns whether it hurt. */
-  strike(dmg: number, x: number, z: number, push = 5, why = 'Beaten in a rift'): boolean {
+  /** A blow to the player from somewhere. Returns whether it hurt. (`blow`: which one, as it was announced to `blows`) */
+  strike(dmg: number, x: number, z: number, push = 5, why = 'Beaten in a rift', blow = ''): boolean {
     const p = this.player;
+    if (this.show.on) return false;
+    if (this.combat.dodge.slip(x, z)) return false;
     if (p.dead || p.untouchable || this.flip.since < 0.12 || this.view.moving || (this.seal.state !== 'none' && this.seal.state !== 'done')) return false;
     const hurt = p.damage(dmg, undefined, why);
+    if (hurt && blow) this.blows.hit(blow);
     if (hurt) p.applyKnockback(p.pos.x - x, p.pos.z - z, push);
     return hurt;
   }
+
+  /** A boss goes on to its next stage. */
+  stage(s: Stage): void { this.show.play(s); }
 
   shake(seconds: number, size: number): void {
     const p = this.player;
     if (reducedMotion() || size < p.shakeMag * (p.shakeT / p.shakeDur)) return;
     p.shakeT = p.shakeDur = seconds; p.shakeMag = size;
   }
+  /** A nudge to the head: a tilt (radians) and a breath of the lens (degrees), gone in a moment. */
+  readonly kick = { roll: 0, fov: 0, r: 0, f: 0 };
+  punch(roll: number, fov: number): void { if (reducedMotion()) return; const k = this.kick; k.r = Math.max(-0.08, Math.min(0.08, k.r + roll)); k.f = Math.max(-9, Math.min(12, k.f + fov)); }
+  private feel(dt: number): void {
+    const k = this.kick, a = 1 - Math.exp(-38 * dt), b = Math.exp(-9 * dt);
+    k.r *= b; k.f *= b; k.roll += (k.r - k.roll) * a; k.fov += (k.f - k.fov) * a;
+  }
+
   /** The bell that turns the world over: seconds until it does. */
   bell(at?: SfxAt): number { return this.audio.bell(at); }
   sfx(name: RiftSfx, at?: SfxAt): void { this.audio.sfx(name, at); }
@@ -281,11 +304,15 @@ export class Run implements PlayerRules {
     this.combat.update(dt);
     if (playing) this.save.time += dt;
     this.t += dt;
-    const live = this.combat.stop > 0 ? 0 : dt;
+    this.feel(dt);
+    // (after a dodge at the last moment everything but you takes its time)
+    const live = this.combat.stop > 0 ? 0 : dt * Math.min(this.combat.dodge.pace, this.blows.pace, this.show.pace);
+    this.show.update(dt); this.blows.update(live);
     this.level.update(live, dt);
     const pace = this.level.pace() * (this.hard.has('fast') ? 1.25 : 1);
     if (live > 0 && pace > 0) this.actors.update(live * pace, live);
     this.actors.apart(dt);
+    this.bars.update(this.actors.list, dt);
     this.view.update(dt);
     this.body.update(dt);
     this.seal.update(dt);
@@ -359,8 +386,8 @@ export class Run implements PlayerRules {
     void this.rifts.leave();
   }
 
-  pose(): ReturnType<Level['pose']> { return this.view.pose() ?? this.level.pose(); }
-  fov(base: number): number { return this.view.fov(base); }
+  pose(): ReturnType<Level['pose']> { return this.show.pose(this.view.pose() ?? this.level.pose()); }
+  fov(base: number): number { return this.view.fov(base) + this.kick.fov * (this.view.shot ? 0.25 : 1); }
 
   /** The place's own air, over what the renderer has set for "no open sky". */
   look(r: Renderer): void {
@@ -389,6 +416,7 @@ export class Run implements PlayerRules {
   dispose(): void {
     this.over = true;
     this.audio.leave();
+    this.bars.dispose();
     this.crew.dispose();
     this.actors.clear();
     this.level.dispose();

@@ -8,7 +8,7 @@ import { bake, EXPOSURE, instantiate, Kit, type Joints, type Template } from '..
 import type { Model, ModelMeta } from '../../engine/mobs/parts';
 import type { EntBox, Vec3 } from '../../engine/Physics';
 import { easeOut, turnTo } from '../../engine/ease';
-import { P, particles } from '../../engine/gfx/Particles';
+import { LIT, P, particles } from '../../engine/gfx/Particles';
 import { moveBody } from '../gravity';
 import type { Run } from './Run';
 
@@ -31,6 +31,11 @@ export interface Kind {
   flies?: boolean;
   /** too large to be one body: you can go in under it and between its parts */
   open?: boolean;
+  /** how much it takes to throw it off balance (a light blow 1, a heavy one 2.5,
+   *  a charged one 4). Default: 9 for the big ones, none for small ones and bosses */
+  poise?: number;
+  /** thrown off balance: put away what it was doing */
+  reels?(a: Actor, run: Run): void;
   /** colour of the burst when it is beaten (0xrrggbb) */
   burst: number;
   start?(a: Actor, run: Run): void;
@@ -53,6 +58,8 @@ export interface Hit {
   heavy: boolean;
   /** the blow is felt this long: only by the one it lands on */
   stop?: number;
+  /** a charged blow or a counter: no shield keeps it out */
+  breaks?: boolean;
   from: 'swing' | 'slam' | 'arrow' | 'world';
 }
 
@@ -86,6 +93,11 @@ export class Actor {
   stun = 0;
   /** struck: stands dead still for a blink before it flies (real seconds) */
   held = 0;
+  /** how near it is to losing its balance (0..1), and for how long it has lost it */
+  shaken = 0;
+  reeling = 0;
+  /** seconds since it was last hit */
+  sore = 99;
   /** what it is doing and for how long: the kind's own */
   state = 'idle';
   t = 0;
@@ -146,6 +158,8 @@ export class Actor {
     if (this.dead) { this.gone += dt; this.place(); this.pose(dt); return; }
     this.rest = Math.max(0, this.rest - dt);
     this.stun = Math.max(0, this.stun - dt);
+    this.sore += real;
+    if (this.reeling > 0) { this.reeling = Math.max(0, this.reeling - dt); this.stars(real); } else if (this.sore > 2.5) this.shaken = Math.max(0, this.shaken - real * 0.25);
     this.go.x = this.go.y = this.go.z = 0;
     if (this.stun <= 0) this.kind.think(this, run, dt);
     const fly = !!this.kind.flies, v = this.vel;
@@ -169,6 +183,13 @@ export class Actor {
     if ((this.floor - this.soles) * this.up > 12) run.actors.lost(this);
     this.place(dt);
     this.pose(dt);
+  }
+
+  /** Off balance: little lights go round its head. */
+  private stars(dt: number): void {
+    if (Math.random() > dt * 26) return;
+    const u = performance.now() * 0.006 + Math.random() * 0.5, r = this.kind.box.w * 0.55 + 0.1, y = this.up > 0 ? this.pos.y + this.kind.box.h + 0.25 : this.pos.y - 0.25;
+    particles.add({ kind: P.SPARK, x: this.pos.x + Math.cos(u) * r, y, z: this.pos.z + Math.sin(u) * r, vx: 0, vy: 0, vz: 0, life: 0.4, size: 0.13, grow: 0, r: 1, g: 0.88, b: 0.35, add: true, lit: LIT.SELF, outT: 0.2 });
   }
 
   /** Somewhere else, seen to be so: a puff here, and it pops up over there. */
@@ -246,14 +267,27 @@ export class Actors {
 
   hit(a: Actor, h: Hit): boolean {
     if (a.dead) return false;
-    const run = this.run, dmg = a.kind.guard ? a.kind.guard(a, h.dmg, h) : h.dmg;
-    if (dmg <= 0) return false;
+    const run = this.run;
+    let dmg = a.kind.guard ? a.kind.guard(a, h.dmg, h) : h.dmg;
+    if (dmg <= 0 && h.breaks && a.kind.weight < 0.8 && !a.kind.open) { // the shield goes, and the balance with it
+      a.kind.guard!(a, h.dmg, { ...h, from: 'slam' });
+      dmg = h.dmg * 0.6; a.shaken = 1; run.sfx('hitHeavy', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: -5 });
+    }
+    if (dmg <= 0) { a.sore = 0; return false; }
+    if (a.reeling > 0) dmg *= h.breaks ? 2.2 : 1.5;
+    const need = a.kind.poise ?? (a.kind.open || a.maxHp >= 120 || a.maxHp < 30 ? 0 : 9);
+    if (need > 0 && a.reeling <= 0) a.shaken = Math.min(1, a.shaken + (h.breaks ? 4 : h.heavy ? 2.5 : 1) / need);
+    a.sore = 0;
     a.hp -= dmg; a.flash = 1; a.awake = true;
     const dx = a.pos.x - h.x, dz = a.pos.z - h.z, l = Math.hypot(dx, dz) || 1, w = 1 - a.kind.weight * 0.85;
     a.vel.x += dx / l * h.push * w; a.vel.z += dz / l * h.push * w;
     if (h.lift > 0) { a.vel.y = Math.max(a.vel.y, h.lift * w); if (w > 0.4) a.onGround = false; }
     a.held = Math.max(a.held, h.stop ?? 0);
     if (h.heavy) a.stun = Math.max(a.stun, 0.55 * w + 0.15); else if (a.kind.weight < 0.5) a.stun = Math.max(a.stun, 0.16);
+    if (a.shaken >= 1 && a.reeling <= 0) {
+      a.shaken = 0; a.reeling = a.stun = Math.max(a.stun, 1.9); a.heat = 0; a.kind.reels?.(a, run);
+      run.sfx('block', { pitch: -4, x: a.pos.x, y: a.my, z: a.pos.z }); run.shake(0.2, 0.12);
+    }
     const beat = a.hp <= 0;
     run.host.entities.onPlayerHit?.({ x: a.pos.x, y: a.pos.y + (a.up > 0 ? 0 : a.kind.box.h - 1), z: a.pos.z }, Math.round(dmg), h.heavy, false);
     if (beat) this.beat(a); else a.kind.hurt?.(a, run);
