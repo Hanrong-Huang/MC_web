@@ -76,7 +76,7 @@ export class Director {
     this.shafts = new Shafts(s);
     particles.attach(s, h.world, h.atlas);
     pickups.attach(s);
-    effects.attach(s, h.world);
+    effects.attach(s, h.world, (t) => h.renderer.three.initTexture(t));
     this.ambience = new Ambience(h.world);
     this.self = ownShadow();
     h.renderer.onRestored = () => { this.first = true; };

@@ -3942,7 +3942,7 @@ export class EntityManager {
             e.pos.z + (Math.random() - 0.5) * e.box.w);
         }
         // wrapped in fire, one lick after another
-        if (e.burnTick % 12 === 5) effects.play('flame', e.pos.x, e.pos.y, e.pos.z, { size: Math.min(1.8, 0.45 + e.box.h * 0.42), alpha: 0.9, follow: e.pos });
+        if (e.burnTick % 12 === 5) effects.play('flame', e.pos.x, e.pos.y, e.pos.z, { size: Math.min(1.8, 0.45 + e.box.h * 0.42), alpha: 0.9, delay: -0.16, follow: e.pos });
         if (++e.burnTick >= 20) {
           e.burnTick = 0;
           e.hp -= 2;

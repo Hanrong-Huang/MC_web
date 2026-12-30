@@ -69,7 +69,7 @@ const LOOKS = {
   sweep: { stand: SWING, pull: 0.3, grey: true, soft: false, moves: true, sided: true, big: true }, // a blade's arc
   runes: { stand: FLAT, big: true },                                     // circle of magic
   rising: { stand: UP, pull: 0.5 },                                      // healing, growing
-  twinkle: { stand: FACE, pull: 0.3 },                                   // one small star
+  twinkle: { stand: FACE, pull: 0.3 },                                   // * one small star
   crackle: { stand: FLAT, big: true },                                   // lightning in the ground
   flame: { stand: UP, pull: 0.4 },                                       // a burst of fire
   column: { stand: UP, pull: 0.2, big: true },                           // a shaft of light
@@ -85,7 +85,7 @@ export interface EffectOptions {
   dx?: number; dz?: number;
   /** seconds from start to end (default: as painted) */
   time?: number;
-  /** seconds before it starts */
+  /** seconds before it starts; below 0 it starts that far in */
   delay?: number;
   /** 0..1 */
   alpha?: number;
@@ -220,9 +220,11 @@ export class Effects {
   private mat!: THREE.ShaderMaterial;
   private A = Array.from({ length: 6 }, () => new Float32Array(MAX * 4));
   private attrs: THREE.InstancedBufferAttribute[] = [];
+  private span = { start: 0, count: 0 }; // what of them goes up this frame
   private clips: Partial<Record<EffectName, Clip>> = {};
-  private loading: Promise<boolean> | null = null;
+  private loading: Promise<void> | null = null;
   private world: World | null = null;
+  private send: (t: THREE.Texture) => void = () => {};
   // what is playing, oldest first
   private clip: (Clip | null)[] = new Array(MAX).fill(null);
   private follow: (EffectOptions['follow'] | null)[] = new Array(MAX).fill(null);
@@ -234,14 +236,14 @@ export class Effects {
   level: 0 | 1 | 2 = 2;
   ready = false;
 
-  /** Hang the (empty) mesh in the scene and fetch the sheet when there is time. */
-  attach(scene: THREE.Scene, world: World): THREE.Mesh {
-    this.world = world;
+  /** Hang the (empty) mesh in the scene and fetch the sheet; `send` puts a
+   *  texture on the graphics card ahead of its first use. */
+  attach(scene: THREE.Scene, world: World, send: (t: THREE.Texture) => void): void {
+    this.world = world; this.send = send;
     this.clear();
     if (!this.mesh) this.build();
     scene.add(this.mesh!);
-    this.loading ??= this.load().catch(() => { this.loading = null; return false; });
-    return this.mesh!;
+    this.loading ??= this.load().catch(() => { this.loading = null; }); // offline and not stored: particles alone, try again next world
   }
 
   private build(): void {
@@ -275,7 +277,7 @@ export class Effects {
     this.mesh.visible = false;
   }
 
-  private async load(): Promise<boolean> {
+  private async load(): Promise<void> {
     const base = `${import.meta.env.BASE_URL}fx/effects`;
     const [json, img] = await Promise.all([
       fetch(`${base}.json`).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json() as Promise<Sheet>; }),
@@ -287,7 +289,6 @@ export class Effects {
     tex.generateMipmaps = false; tex.flipY = false; tex.unpackAlignment = 1;
     tex.needsUpdate = true;
     this.use(json, tex);
-    return true;
   }
 
   private use(json: Sheet, tex: THREE.Texture): void {
@@ -309,6 +310,7 @@ export class Effects {
     p.needsUpdate = true;
     this.mat.uniforms.uSheet.value = tex;
     this.mat.uniforms.uPal.value = p;
+    this.send(tex); this.send(p);
     this.ready = true;
   }
 
@@ -341,7 +343,7 @@ export class Effects {
     F[k] = f ? x - f.x : x; F[k + 1] = f ? y - f.y : y; F[k + 2] = f ? z - f.z : z;
     F[k + 3] = (look.size ?? 1) * (o.size ?? 1) * PX;
     if (o.color !== undefined) { COL.setHex(o.color); F[k + 4] = COL.r; F[k + 5] = COL.g; F[k + 6] = COL.b; F[k + 7] = look.grey ? 2 : 1; } else F[k + 7] = 0;
-    F[k + 8] = -(o.delay ?? 0) + (calm && look.flash ? c.ends[look.flash - 1] : 0);
+    F[k + 8] = calm && look.flash && !o.delay ? c.ends[look.flash - 1] : -(o.delay ?? 0);
     F[k + 9] = o.time ? c.ends[c.n - 1] / o.time : 1;
     F[k + 10] = o.alpha ?? 1;
     F[k + 11] = Math.random() < 0.5 ? 1 : 0; // mirrored at random (sided ones by where they point, if that shows)
@@ -375,7 +377,8 @@ export class Effects {
       const q = cam.quaternion;
       V.set(1, 0, 0).applyQuaternion(q); U.set(0, 1, 0).applyQuaternion(q); W.set(0, 0, -1).applyQuaternion(q);
       for (let i = 0; i < this.n; i++) if (F[i * 16 + 8] >= 0) this.put(m++, i);
-      for (const a of this.attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, m * 4); a.needsUpdate = true; }
+      this.span.count = m * 4;
+      for (const a of this.attrs) { a.updateRanges.length = 0; a.updateRanges.push(this.span); a.needsUpdate = true; }
     }
     this.geo.instanceCount = m;
     this.mesh.visible = m > 0;
