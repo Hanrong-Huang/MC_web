@@ -7,6 +7,7 @@
 // It finds its way over a map of the rug, one cell to a block: a flood from
 // where it wants to be, and downhill from where it is.
 
+import { m } from '../../i18n';
 import { turnTo } from '../../engine/ease';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import type { Spot } from '../build';
@@ -25,6 +26,8 @@ const GIRTH = 2.1;
 const WALL = 52;
 const SOUTH: [number, number][] = [[80, 72], [77, 59], [61, 58], [54, 71], [66, 72]];
 const NORTH: [number, number][] = [[91, 34], [72, 35], [66, 41], [72, 46], [82, 41]];
+/** well out of your way */
+const AWAY: [number, number][] = [[66, 41], [72, 46]];
 type State = 'off' | 'round' | 'notice' | 'chase' | 'crouch' | 'spring' | 'miss' | 'paw' | 'dazed' | 'over' | 'watch' | 'lane' | 'wiggle' | 'flee';
 
 export class Hunt {
@@ -36,6 +39,16 @@ export class Hunt {
   /** times it looked for you in vain; has it been seen near? */
   fooled = 0;
   get shows(): boolean { return this.state === 'notice' || this.state === 'chase' || (this.state === 'round' && Math.hypot(this.body.pos.x - this.run.player.pos.x, this.body.pos.z - this.run.player.pos.z) < 26); }
+  /** how long you have been past the tower in the lane */
+  private past = 0;
+  /** the way to the lane is yours: it keeps to the far side until you are at the mouth of it */
+  easy = false;
+  /** you are leaning on the tower in the lane, or it is coming down: too late for a jump */
+  hold: (() => boolean) | null = null;
+  /** which way it goes on, to be put back facing there */
+  ahead: (() => { x: number; z: number } | null) | null = null;
+  /** in the lane there is one thing to do */
+  get cornered(): boolean { return this.state === 'lane' || this.state === 'wiggle' || (this.state === 'spring' && this.run.player.pos.x > 88); }
   /** beaten back for good: the lane is shut */
   gone = false;
   private way = 0;
@@ -51,6 +64,8 @@ export class Hunt {
   private to = { x: 0, y: 0, z: 0 };
   private dur = 1;
   private lost = 0;
+  /** for the sign before it jumps */
+  private head = { x: 0, y: 0, z: 0 };
   private hides: Spot[];
 
   constructor(private run: Run, place: GiantScene, private size: Size) {
@@ -66,8 +81,10 @@ export class Hunt {
     this.body.show(on);
     if (!on) { this.state = 'off'; return; }
     this.survey();
-    this.body.put(56, F, 71, -1.6);
-    this.enter('round'); this.way = 3; this.lost = 7;
+    // (in full view as you come in: across the rug behind the first hiding place, and round it)
+    this.body.put(82, F, 60, 1.6);
+    this.enter('round'); this.way = 2; this.lost = 6; this.past = 0;
+    this.run.sfx('roar', { x: 82, y: F + 6, z: 60, pitch: 3, vol: 0.45 });
   }
   private enter(s: State): void {
     this.state = s; this.t = 0;
@@ -146,6 +163,7 @@ export class Hunt {
     return false;
   }
   private sees(): boolean {
+    if (this.easy) return false;
     const p = this.run.player, c = this.body, dx = p.pos.x - c.pos.x, dz = p.pos.z - c.pos.z, l = Math.hypot(dx, dz);
     if (p.dead || p.untouchable || this.hidden() || l > (this.size.small ? 13 : 30) || p.pos.x < 41 || p.pos.z > 76) return false;
     if (l > 6 && Math.abs(turnTo(c.yaw, c.toward(p.pos.x, p.pos.z))) > 1.15) return false;
@@ -186,15 +204,17 @@ export class Hunt {
   /** It has you. */
   private grab(): void {
     const p = this.run.player;
-    if (p.dead || p.untouchable) return;
+    if (p.dead || p.untouchable || this.gone || this.hold?.()) return;
     this.caught++;
     this.run.sfx('hitHeavy', { pitch: 0 }); this.run.shake(0.4, 0.3);
+    this.run.ui.say(this.cornered ? m('Caught! Run past the tower, turn round and push it, full size') : m('Caught! It put you back under a hiding place'), 2.6);
     let best: Spot | null = null, d = 1e9;
     for (const h of this.hides) { if ((h.z < WALL) !== this.north && !(h.x < 60 && h.z < WALL)) continue; const l = Math.hypot(h.x - p.pos.x, h.z - p.pos.z) + (Math.hypot(h.x - this.body.pos.x, h.z - this.body.pos.z) < 4 ? 6 : 0); if (l < d) { d = l; best = h; } }
     if (!best) return;
     const at = best;
     this.size.set(0.25); this.size.held = true;
-    this.run.back({ x: at.x, y: at.y, z: at.z, yaw: this.north ? 0 : p.yaw }, 4);
+    const to = this.ahead?.();
+    this.run.back({ x: at.x, y: at.y, z: at.z, yaw: to ? Math.atan2(at.x - to.x, at.z - to.z) : p.yaw }, 3);
     this.enter('miss'); this.lost = 3;
     window.setTimeout(() => { this.size.held = false; }, 500);
   }
@@ -206,17 +226,21 @@ export class Hunt {
     const c = this.body, p = this.run.player, w = c.want, pd = Math.hypot(p.pos.x - c.pos.x, p.pos.z - c.pos.z);
     if (dt <= 0) return;
     this.t += dt; this.lost = Math.max(0, this.lost - dt);
+    this.head.x = c.pos.x; this.head.y = F + 7; this.head.z = c.pos.z;
+    // (out of its sight you get your breath back)
+    if (this.hidden() && !p.dead && p.hp < 12) p.hp = Math.min(12, p.hp + dt * 0.7);
     const inFort = p.pos.x < 60.5 && p.pos.z < 54.5 && p.pos.z > 34, side = p.pos.z < WALL && !inFort;
     // it keeps to your side of the wall, over the top of it
     if (!this.gone && side !== this.north && !inFort && !p.dead && (this.state === 'round' || this.state === 'watch' || this.state === 'chase' || this.state === 'paw')) { this.leap(side); }
     switch (this.state) {
       case 'round': {
-        const l = this.north ? NORTH : SOUTH, [x, z] = l[this.way % l.length];
+        if (this.easy && this.north && p.pos.x > 88 && p.pos.z > 46.5 && !p.dead) { this.enter('lane'); this.run.sfx('roar', { x: c.pos.x, y: F + 6, z: c.pos.z, pitch: 3, vol: 0.6 }); this.run.ui.say(m('It has seen you. Run!'), 1.6); break; }
+        const l = this.north ? (this.easy ? AWAY : NORTH) : SOUTH, [x, z] = l[this.way % l.length];
         if (inFort && !this.north) { // it sits down by the fort and looks in over the wall
           if (this.walk(54, 58.5, 3.4, dt)) { c.turn(0.1, 2, dt); w.lookX = -0.2; this.enter('watch'); }
           break;
         }
-        if (this.walk(x, z, 3.3, dt)) { this.way++; this.plan = 0; }
+        if (this.walk(x, z, this.hidden() && pd < 12 ? 5 : 3.6, dt)) { this.way++; this.plan = 0; }
         w.lookY = Math.sin(this.t * 0.8) * 0.7; w.lookX = -0.15;
         if (this.lost <= 0 && this.sees()) { this.enter('notice'); this.run.sfx('warnPurr', { x: c.pos.x, y: F + 6, z: c.pos.z, vol: 0.9 }); }
         break;
@@ -237,7 +261,7 @@ export class Hunt {
         if (there && pd > 7.5 && this.t > 2.5) { this.enter('round'); this.lost = 3; break; } // (it can't get at you there)
         if (this.hidden() || !this.sees()) { if (there || this.t > 5) { if (this.hidden() && pd < 9) this.enter('paw'); else { this.enter('round'); this.lost = 1.5; } } } else {
           if (!there) this.t = Math.min(this.t, 2);
-          if (pd < 7.5 && Math.abs(turnTo(c.yaw, c.toward(p.pos.x, p.pos.z))) < 0.5) this.enter('crouch');
+          if (pd < 7.5 && Math.abs(turnTo(c.yaw, c.toward(p.pos.x, p.pos.z))) < 0.5) { this.enter('crouch'); this.run.blows.warn('pounce', { from: this.head, secs: 0.85, hint: m('Small and under something, or off to one side') }); }
         }
         break;
       }
@@ -258,12 +282,14 @@ export class Hunt {
         const x = 92, z = 47;
         c.watch(p.pos.x, p.pos.y, p.pos.z); w.ears = 0.8;
         if (this.walk(x, z, 8, dt) || (Math.abs(c.pos.x - x) < 2.6 && c.pos.z > 44)) { this.enter('wiggle'); this.run.sfx('warnPurr', { x: c.pos.x, y: F + 3, z: c.pos.z }); }
-        if (p.pos.z < 49) this.enter('chase');
+        if (p.pos.z < 45) this.enter(this.easy ? 'round' : 'chase');
         break;
       }
       case 'wiggle':
         c.turn(c.toward(p.pos.x, p.pos.z), 3, dt); w.crouch = 1; w.shake = 1; w.ears = 1; w.reach = -0.8; w.tail = 0.2;
-        if (this.t > 2.7) this.spring(p.pos.x, Math.min(p.pos.z, 64), 16, 0.6);
+        this.past = p.pos.z > 60.8 ? this.past + dt : 0;
+        if (this.hold?.()) { this.past = Math.min(this.past, 3.4); this.t = Math.min(this.t, 8); }
+        if (this.past > 4 || this.t > 9) this.spring(p.pos.x, Math.min(p.pos.z, 64), 16, 0.6);
         break;
       case 'flee': { // under the bed with it
         w.key = 9;

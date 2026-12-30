@@ -141,7 +141,7 @@ const threefold: Person = {
     { id: 'fan', item: IRON_FAN, once: true, price: 60, line: m('The third swing blows them off. Hold and let go: up you go, and they with you') },
     { id: 'pouch', name: m('Ink Pouch'), once: true, price: 80, line: m('Room for a sixth throw of ink, for good'), draw: pic(['................', '......kkkk......', '.....krrrrk.....', '......kRRk......', '.....kkkkkk.....', '....kddddddk....', '...kddhddddddk..'.slice(0, 16), '...kdhhdddddk...', '..kddhddddddDk..', '..kdddddddddDk..', '..kddddddddDDk..', '..kddddddddDDk..', '...kddddddDDk...', '....kkDDDDkk....', '......kkkk......', '................'], { k: '#14141a', r: '#d2432a', R: '#94281a', d: '#33343f', D: '#1f2028', h: '#8f93ad' }) },
     { id: 'tea', name: m('Hot Tea'), price: 8, line: m('Drunk on the spot: five hearts'), when: (h) => !h.home, take: (h) => { const p = h.run.player; p.hp = Math.min(20, p.hp + 10); }, draw: pic(['................', '.....w...w......', '......w...w.....', '.....w...w......', '................', '..kkkkkkkkkk....', '..kggggggggkkk..', '..kwGGGGGGwk.k..', '..kwwwwwwwwk.k..', '..kwbwwbwwbkk...', '..kwwbwwbwwk....', '...kwwwwwwk.....', '....kkkkkk......', '..kWWWWWWWWk....', '...kkkkkkkk.....', '................'], { k: '#2a2622', w: '#f8f1e0', W: '#d8ccb0', g: '#8fae4c', G: '#6f8f38', b: '#4a8fae' }) },
-    { id: 'gossip', name: m('A piece of gossip'), once: true, price: 10, line: m('About the dragon. Heard it from a crane'), take: (h) => { h.set('clue:rule'); h.run.host.toast(m('"Give a painted dragon its eyes and it flies away." Everybody knows that, says Threefold.')); }, draw: pic(['................', '..kkkkkkkkkkk...', '.kwwwwwwwwwwwk..', '.kwooowoowooowk.'.slice(0, 16), '.kwwwwwwwwwwwk..', '.kwoowooowoowk..', '.kwwwwwwwwwwwk..', '.kwooowoowwwwk..', '.kwwwwwwwwwwwk..', '..kkkkwwkkkkk...', '.....kwk........', '.....kk.........', '................'], { k: '#2a2622', w: '#f8f1e0', o: '#8a8276' }) },
+    { id: 'gossip', name: m('A piece of gossip'), once: true, price: 10, line: m('About the dragon. Heard it from a crane'), tells: [m('"Give a painted dragon its eyes and it flies away." Everybody knows that, says Threefold.')], take: (h) => h.set('clue:rule'), draw: pic(['................', '..kkkkkkkkkkk...', '.kwwwwwwwwwwwk..', '.kwooowoowooowk.'.slice(0, 16), '.kwwwwwwwwwwwk..', '.kwoowooowoowk..', '.kwwwwwwwwwwwk..', '.kwooowoowwwwk..', '.kwwwwwwwwwwwk..', '..kkkkwwkkkkk...', '.....kwk........', '.....kk.........', '................'], { k: '#2a2622', w: '#f8f1e0', o: '#8a8276' }) },
     { id: 'paper', item: K.PAPER, count: 2, price: 3, line: m('Two sheets, for lamps, walls or a good grip'), when: home },
   ],
 };
@@ -209,7 +209,7 @@ let called = 0;
 export const inkCast: Cast = {
   people: [halfstroke, threefold, azurite, dot, became('bird', dotBirdModel, 1.1, bird), became('fish', dotFishModel, 1, fish, 48.5), became('tree', dotTreeModel, 1.8, tree)],
   finds: [
-    { id: 'brush', x: wx(417), y: 82.1, z: 8.5, item: GREAT_BRUSH, asleep: true, note: m('The third swing paints. Hold and let go: a long stroke you can stand on') },
+    { id: 'brush', x: wx(417), y: 82.1, z: 8.5, item: GREAT_BRUSH, asleep: true, note: m('The third swing paints. Hold and let go: a long stroke that carries you for a moment') },
     { id: 'isle', x: wx(116.5), y: 50.6, z: 8.5, buttons: 12, asleep: true },
     { id: 'roof', x: wx(226), y: 66.7, z: 8.5, buttons: 14, asleep: true },
     { id: 'cellar', x: wx(501), y: 75.7, z: 8.5, buttons: 14, asleep: true },

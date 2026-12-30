@@ -102,6 +102,8 @@ export class CatBoss implements RiftBoss {
     this.show(false);
   }
   get hp(): number { return this.spent ? 0 : Math.max(1, this.maxHp - this.cogs * 100 - (this.works.wheel ? 100 * (1 - Math.max(0, this.works.wheel.hp) / this.works.wheel.maxHp) : 0)); }
+  /** where to get in, while there is a way */
+  get ring(): { x: number; z: number } | null { return this.hole; }
   /** is it on? (names, bar) */
   get on(): boolean { return this.phase > 0 && !this.spent; }
   get within(): boolean { return this.state === 'inside'; }
@@ -117,7 +119,7 @@ export class CatBoss implements RiftBoss {
     this.drop(); this.works.leave(); this.show(on);
     this.place.rain = 1;
     this.props.shut('quilt', false, true);
-    for (const c of this.crates) { if (c.state === 'up') this.solid(c, false); c.state = 'flat'; if (on) this.stand(c); }
+    for (const c of this.crates) { if (c.state === 'up') this.solid(c, false); c.state = 'flat'; if (on && this.cogs === 0) this.stand(c); }
     if (!on) return;
     this.enter('under');
     const w = this.body.want; w.lids = 1; w.lie = 1;
@@ -213,7 +215,7 @@ export class CatBoss implements RiftBoss {
         const l = Math.hypot(p.pos.x - NEST.x, p.pos.z - NEST.z);
         this.omen = p.pos.y < F + 8 && !p.dead ? clamp01((20 - l) / 11) : 0;
         w.lie = 1; w.lids = this.omen > 0.35 ? (this.t % 4 < 0.2 ? 1 : 0.35 - this.omen * 0.35) : 1; w.lookX = 0.1; w.tail = 0; c.watch(p.pos.x, p.pos.y, p.pos.z); w.lookX = 0.2;
-        if (l < 9.5 && p.onGround && !p.dead && run.t > 0.5) { this.enter('out'); this.phase = this.cogs + 1; this.omen = 1; run.sfx('warnPurr', { ...this.at(), pitch: -3 }); run.ui.title(this.name, m('Nothing hurts it from outside')); this.gone = run.save.bag?.metcat === 1; (run.save.bag ??= {}).metcat = 1; this.again = this.gone; }
+        if (l < 9.5 && p.onGround && !p.dead && run.t > 0.5) { this.enter('out'); this.phase = this.cogs + 1; this.omen = 1; run.sfx('warnPurr', { ...this.at(), pitch: -3 }); run.ui.title(this.name, this.cogs === 0 ? m('Nothing hurts it from outside') : this.cogs === 1 ? m('Look where it is soft: from below') : m('After three leaps it has to let off steam')); this.gone = run.save.bag?.metcat === 1; (run.save.bag ??= {}).metcat = 1; this.again = this.gone; }
         break;
       }
       case 'out': { // two eyes; then all of it
@@ -231,6 +233,7 @@ export class CatBoss implements RiftBoss {
         this.ang += dt * 0.42 * q * (this.n & 1 ? 1 : -1);
         const x = NEST.x + Math.sin(this.ang) * 9.5, z = NEST.z + Math.cos(this.ang) * 9.5, off = Math.hypot(x - c.pos.x, z - c.pos.z);
         const v = Math.min(off * 1.6, 4.6 * q) * dt; if (off > 0.4) { c.pos.x += (x - c.pos.x) / off * v; c.pos.z += (z - c.pos.z) / off * v; this.clear(c.pos); }
+        if (d < 4.6 && !p.dead) { const v = 4.5 * dt / (d || 1); c.pos.x += (c.pos.x - p.pos.x) * v; c.pos.z += (c.pos.z - p.pos.z) * v; this.clear(c.pos); }
         c.turn(off > 2.5 ? c.toward(x, z) : c.toward(p.pos.x, p.pos.z), 2.6, dt); c.watch(p.pos.x, p.pos.y + 1, p.pos.z); w.tail = 0.6; w.crouch = 0.15;
         if ((this.wait -= dt * q) <= 0 && !p.dead) this.next(d);
         break;
@@ -341,7 +344,7 @@ export class CatBoss implements RiftBoss {
         if (this.t - dt <= 0) run.sfx('roar', this.at());
         c.pos.x = damp(c.pos.x, NEST.x, 1.6, dt); c.pos.z = damp(c.pos.z, NEST.z - 6, 1.6, dt);
         if (this.t > 1.3 && !this.shown) { this.shown = true; this.scene(); }
-        if (this.t > 2) { this.helpers = 2; this.shown = false; this.bag = []; this.fresh = true; this.rest(0.8); }
+        if (this.t > 2) { this.helpers = 2; this.shown = false; this.bag = []; this.fresh = true; this.rest(1.7); }
         break;
       }
       case 'wind down': { // slower, and slower
@@ -359,7 +362,7 @@ export class CatBoss implements RiftBoss {
         break;
       }
     }
-    this.spotAt.x = c.pos.x; this.spotAt.z = c.pos.z; this.knock();
+    this.spotAt.x = c.pos.x; this.spotAt.z = c.pos.z; this.knock(dt);
     // nobody stands inside it (small, there is room between its legs)
     if (d < 2.7 && !p.dead && !this.sizes.small && this.state !== 'over' && this.state !== 'leap' && this.state !== 'under' && p.pos.y < F + 4 && c.pos.y < F + 1) { const k = (2.7 - d) * 40 * dt / (d || 1); p.vel.x += (p.pos.x - c.pos.x) * k; p.vel.z += (p.pos.z - c.pos.z) * k; }
     // wind-up beetles it shook loose
@@ -385,7 +388,7 @@ export class CatBoss implements RiftBoss {
     this.enter('tail'); this.did = 'tail'; this.log.tails++; this.sign = this.band.disc(this.body.pos.x, F, this.body.pos.z, 9);
     this.run.sfx('warnWind', this.at()); this.run.blows.warn('tail', { from: this.spotAt, secs: TAIL, trick: true, hint: m('Shrink: the tail goes over you') });
   }
-  private breathe(): void { this.enter('inhale'); this.did = 'inhale'; this.log.breaths++; this.tick = 0; this.run.sfx('warnWind', { ...this.at(), pitch: -5 }); this.run.blows.warn('inhale', { from: this.spotAt, secs: 0.9, trick: true, hint: m('Be big: its breath carries off what weighs nothing') }); }
+  private breathe(): void { this.enter('inhale'); this.did = 'inhale'; this.log.breaths++; this.tick = 0; this.run.sfx('warnWind', { ...this.at(), pitch: -5 }); this.run.blows.warn('inhale', { from: this.spotAt, secs: 0.9, trick: true, hint: m('Be big: its breath carries off what weighs nothing') }); if (!this.told.has(`in${this.cogs}`)) { this.told.add(`in${this.cogs}`); this.run.ui.say(m('Be big: its breath carries off what weighs nothing'), 2.2); } }
   private rears(): void { this.enter('rear'); this.did = 'rear'; this.log.rears++; this.sign = this.band.disc(this.body.pos.x, F, this.body.pos.z, 7); this.run.sfx('warnPurr', this.at()); this.run.blows.warn('rear', { from: this.spotAt, secs: REAR, trick: true, hint: m('Small, and right under its belly') }); }
   private tick = 0;
   /** its head, for the signs (moves along) */
@@ -423,20 +426,23 @@ export class CatBoss implements RiftBoss {
     this.hole = this.band.signs.get(SIGN.SAFE, c.pos.x, F, c.pos.z, 1, 2.6);
   }
   /** You hit a box with it looking on: it can't help itself. */
-  private knock(): void {
+  private knock(dt: number): void {
     const p = this.run.player, c = this.body.pos;
     const now = this.run.host.input.leftDown; const press = now && !this.held1; this.held1 = now;
-    if (!press || this.cogs > 0 || this.n < 2 || (this.state !== 'prowl' && this.state !== 'stalk') || this.sizes.small || p.dead) return;
+    if (this.lure && (this.lureT -= dt) <= 0) this.lure = null;
+    if (this.lure && (this.state === 'prowl' || this.state === 'stalk') && Math.hypot(p.pos.x - this.lure.x, p.pos.z - this.lure.z) < 6.5 && Math.hypot(c.x - this.lure.x, c.z - this.lure.z) > 5.6) { this.lure = null; this.log.knocks++; this.gather(true); this.sign!.x = p.pos.x; this.sign!.z = p.pos.z; return; }
+    if (!press || this.cogs > 0 || this.sizes.small || p.dead) return;
     for (const k of this.crates) {
       if (k.state !== 'up' || Math.hypot(p.pos.x - k.x, p.pos.z - k.z) > 4.9) continue;
-      if (Math.hypot(c.x - k.x, c.z - k.z) < 6) continue;
-      this.log.knocks++;
       this.run.sfx('block', { x: k.x, y: F + 2, z: k.z, pitch: -4 }); this.run.sfx('hour', { x: k.x, y: F + 2, z: k.z, pitch: -7, vol: 0.4 });
-      k.mesh.rotation.z = 0.05; window.setTimeout(() => { k.mesh.rotation.z = 0; }, 90);
-      this.gather(true); this.sign!.x = p.pos.x; this.sign!.z = p.pos.z;
+      k.mesh.rotation.z = 0.09; window.setTimeout(() => { k.mesh.rotation.z = -0.05; }, 80); window.setTimeout(() => { k.mesh.rotation.z = 0; }, 160);
+      for (let i = 0; i < 10; i++) { const u = i / 10 * 6.283; particles.add({ kind: P.PUFF, x: k.x + Math.cos(u) * 2.4, y: F + 4.6, z: k.z + Math.sin(u) * 2.4, vx: Math.cos(u) * 2, vy: 1.4, vz: Math.sin(u) * 2, life: 0.6, size: 0.25, grow: 0.6, r: 0.9, g: 0.8, b: 0.6, a: 0.5, drag: 3, outT: 0.4 }); }
+      this.lure = k; this.lureT = 5; this.body.want.ears = 1; // (it heard that, and comes as soon as it can)
       return;
     }
   }
+  /** the box it heard, and for how long it keeps it in mind */
+  private lure: Crate | null = null; private lureT = 0;
   private held1 = false;
   private gone = false;
   private fx = 0;
@@ -453,6 +459,8 @@ export class CatBoss implements RiftBoss {
       default: if (d > 7) { this.want_ = 'swipe'; this.enter('stalk'); } else this.hits();
     }
   }
+  /** what has been said once already */
+  private told = new Set<string>();
   /** what it did last */
   private did = '';
   /** what it creeps up for */
@@ -467,7 +475,8 @@ export class CatBoss implements RiftBoss {
     this.quick = quick || (this.cogs > 1 && this.twice < 2); this.did = 'leap';
     this.enter('gather'); this.sign = this.band.disc(p.x, F, p.z, 2.8);
     if (this.quick) this.run.sfx('warnSweep', this.at()); else this.run.sfx('warnPurr', this.at());
-    this.run.blows.warn('leap', { from: this.spotAt, secs: (this.quick ? 0.85 : WARN_SECS.warnPurr) + 0.2, hint: this.cogs ? m('Dodge out of the ring at the last moment') : m('Stand by a shoebox and step aside') });
+    this.run.blows.warn('leap', { from: this.spotAt, secs: (this.quick ? 0.85 : WARN_SECS.warnPurr) + 0.2, hint: m('Dodge out of the ring at the last moment') });
+    if (this.told.size < 3 && !this.told.has('leap')) { this.told.add('leap'); this.run.ui.say(m('Dodge out of the ring at the last moment'), 1.8); }
   }
   private leaps(x: number, z: number): void {
     const c = this.body.pos, dx = x - c.x, dz = z - c.z, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
@@ -510,7 +519,7 @@ export class CatBoss implements RiftBoss {
     const c = this.body, w = c.want, p = this.run.player, long = 9.5 - this.cogs * 1.2, h = c.spot('plate', 0, 0, 0, this.hot), k = this.crate;
     if (k) { w.rear = 1; w.tail = 1; w.shake = 0.6; w.lids = 0.05; } w.key = 5;
     if (k) { k.mesh.position.set(k.x + Math.sin(this.t * 13) * 0.12, F, k.z + Math.cos(this.t * 11) * 0.12); k.mesh.rotation.y = k.yaw + Math.sin(this.t * 12) * 0.05; }
-    const u = Math.atan2(h.x - c.pos.x, h.z - c.pos.z), gx = h.x + Math.sin(u) * 1.4, gz = h.z + Math.cos(u) * 1.4;
+    const u = Math.atan2(h.x - c.pos.x, h.z - c.pos.z), far = this.state === 'over' ? 2.9 : 1.4, gx = h.x + Math.sin(u) * far, gz = h.z + Math.cos(u) * far; // (the ring lies where you can see it)
     if (this.hole) { this.hole.x = gx; this.hole.z = gz; this.hole.k = clamp01(this.t / long); }
     shimmer(gx, F + 0.3, gz, 1.2, dt, 34); if (Math.random() < dt * 14) particles.add({ kind: P.DOT, x: h.x, y: h.y, z: h.z, vx: Math.sin(u) * 1.5, vy: 0.6, vz: Math.cos(u) * 1.5, life: 0.8, size: 0.4, grow: 0.5, r: 1, g: 0.6, b: 0.25, a: 0.5, add: true, lit: LIT.SELF, outT: 0.5 });
     const d = Math.hypot(p.pos.x - gx, p.pos.z - gz);
@@ -542,7 +551,7 @@ export class CatBoss implements RiftBoss {
   private shown = false;
   private scene(): void {
     const two = this.cogs === 1;
-    this.run.stage({ title: two ? m('It has had enough of boxes') : m('Its spring is wound too tight'), sub: two ? m('Look where it is soft: from below') : m('Hot steam comes out of every seam'), at: this.pos, face: this.body.yaw, far: 15, high: 5, look: 5, act: () => { for (const k of this.crates) if (k.state !== 'flat') { if (k.state === 'up') this.solid(k, false); k.state = 'used'; k.t = 0; } this.run.sfx('sweep', this.at()); if (!two) this.thud(6); } });
+    this.run.stage({ title: two ? m('It has had enough of boxes') : m('Its spring is wound too tight'), sub: two ? m('Look where it is soft: from below') : m('After three leaps it has to let off steam'), at: this.pos, face: this.body.yaw, far: 15, high: 5, look: 5, act: () => { for (const k of this.crates) if (k.state !== 'flat') { if (k.state === 'up') this.solid(k, false); k.state = 'used'; k.t = 0; } this.run.sfx('sweep', this.at()); if (!two) this.thud(6); } });
   }
   /** Hot, after three leaps. */
   private steams(): void { this.enter('steam'); this.log.steams++; this.run.sfx('warnPurr', { ...this.at(), pitch: 5 }); }

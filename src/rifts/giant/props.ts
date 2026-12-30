@@ -3,6 +3,7 @@
 // here is what they do.
 
 import * as THREE from 'three';
+import { m } from '../../i18n';
 import { clamp01, easeOut, smooth } from '../../engine/ease';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import type { Run } from '../run/Run';
@@ -136,7 +137,7 @@ export class Props {
         else if (inZ && w.x > 0.3 && Math.abs(d.x0 - p.pos.x - hw) < 0.2) way = 'e';
       }
       if (way && this.size.small) { on = true; if ((this.no -= dt) <= 0) { this.no = 1.1; this.weak++; run.sfx('flipDud', { vol: 0.5, pitch: 5 }); } way = null; }
-      if (way && !d.ways.includes(way)) way = null;
+      if (way && !d.ways.includes(way)) { on = true; if ((this.no -= dt) <= 0) { this.no = 1.1; this.wrong++; run.sfx('block', { x: t.mesh.position.x, y: d.y0 + 2, z: t.mesh.position.z, vol: 0.5, pitch: -5 }); run.shake(0.08, 0.03); run.ui.say(m('It won\'t go over that way. Try another side'), 1.8); } way = null; }
       if (way) {
         on = true;
         if (t.lean <= 0) run.sfx('gate', { x: d.x0, y: d.y0, z: d.z0, vol: 0.4 });
@@ -158,6 +159,8 @@ export class Props {
     this.run.shake(0.15, 0.06);
     this.on.pad(q.def.id);
   }
+  /** leant on something that can't fall that way */
+  wrong = 0;
   /** stood on a stiff button to no avail */
   stiff = 0;
   /** Something heavy came down here from `far` up. */
