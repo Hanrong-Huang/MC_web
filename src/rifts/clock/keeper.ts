@@ -17,7 +17,7 @@ import { m } from '../../i18n';
 import { WARN_SECS, type RiftSfx } from '../audio';
 import type { Actor, Hit, Kind } from '../run/Actors';
 import type { Run } from '../run/Run';
-import { Arena, HAND_WARN, RIM, SHEAR_WARN, type Him } from './arena';
+import { Arena, HAND_ON, HAND_WARN, RIM, SHEAR_ON, SHEAR_WARN, type Him } from './arena';
 import type { Draw } from './draw';
 import type { Pack } from './foes';
 import { keeperModel, PIECES } from './keeperModel';
@@ -35,7 +35,7 @@ type Blow = 'swing' | 'slam' | 'hours' | 'cog' | 'rush' | 'hand' | 'bell' | 'she
 /** what helps, for whoever was caught twice */
 const HINTS: Record<string, ReturnType<typeof m>> = {
   swing: m('A step back, or behind him'), slam: m('Rings run out. Rings can run in'), hours: m('What fell can rise. What rose falls again'), cog: m('It knows the way home'),
-  rush: m('He cannot stop. See what he runs across'), hand: m('Where was that hand a moment ago? And who walks behind it?'), bell: m('A moment ago the floor was whole'), shears: m('They came from where he stands'), again: m('His blows fall twice, on whoever is there'),
+  rush: m('He cannot stop. See what he runs across'), hand: m('Where was that hand a moment ago? And who walks behind it?'), bell: m('A moment ago the floor was whole'), shears: m('They came from where he stands'), again: m('His blows fall twice, on whoever is there'), round: m('Jump over the ring as it reaches you'),
 };
 
 export class Keeper implements Him {
@@ -109,7 +109,7 @@ export class Keeper implements Him {
   }
   thrown(how: string, dmg: number, secs: number): void {
     if (this.away) return;
-    if (how === 'hand' || how === 'shears') this.run.blows.off(how);
+    if (how === 'hand' || how === 'shears') this.run.blows.off(how); else if (this.arena.hands) { this.run.blows.off(this.arena.hands.kind); this.arena.hands.gone = true; } // (nobody pushes it any more)
     this.log.opens++; this.thrownBy = how; this.put(); this.long = secs; this.pack.time.give(1.6); this.hearts(4);
     if (!reducedMotion()) this.run.combat.stop = Math.max(this.run.combat.stop, 0.14);
     this.at('break'); this.at('gate', 5, 0.7); this.scatter(34); this.run.shake(0.6, 0.3); this.run.punch(0, 7);
@@ -160,8 +160,8 @@ export class Keeper implements Him {
     else if (b === 'rush') { this.enter('aim'); this.lane = this.signs.get(SIGN.LANE, 0, 0, 1.5, 7); this.warn('rush', 0.85 * quick); this.at('warnSweep', 0, 1, 0); }
     else {
       const t = this.pack.time; this.tricks++; t.sand = Math.max(t.sand, Math.min(t.max, b === 'hand' ? 2.4 : 3.4)); // (the glass is turned over for you)
-      if (b === 'hand') { const dir = Math.random() < 0.5 ? 1 : -1; this.sway = dir; this.arena.hand(a - dir * 1.9, dir, this.phase === 3 ? 2.7 : 3.1); this.enter('point'); this.warn('hand', HAND_WARN + 0.9, true, 2.6); this.at('warnWind', 0, 1, Math.max(0, HAND_WARN - WARN_SECS.warnWind)); }
-      else if (b === 'shears') { this.arena.shears(a, 2.5); this.enter('spread'); this.warn('shears', SHEAR_WARN + 1.9, true, 1.4); this.at('warnWind', -3, 1, Math.max(0, SHEAR_WARN - WARN_SECS.warnWind)); }
+      if (b === 'hand') { const dir = Math.random() < 0.5 ? 1 : -1; this.sway = dir; this.arena.hand(a - dir * 1.9, dir, this.phase === 3 ? 2.7 : 3.1); this.enter('point'); this.warn('hand', HAND_WARN + HAND_ON, true, 2.6); this.at('warnWind', 0, 1, Math.max(0, HAND_WARN - WARN_SECS.warnWind)); }
+      else if (b === 'shears') { this.arena.shears(a, 2.5); this.enter('spread'); this.warn('shears', SHEAR_WARN + SHEAR_ON, true, 1.4); this.at('warnWind', -3, 1, Math.max(0, SHEAR_WARN - WARN_SECS.warnWind)); }
       else { this.enter('toll'); this.warn('bell', 3.2, true, 3); this.at('warnWind', -5, 1, 0); }
     }
   }
@@ -295,7 +295,7 @@ export class Keeper implements Him {
       case 'reel': this.slide(dt, 4); if (this.t > 1.5) this.resume(0.25); break;
       case 'open': this.slide(dt, 5); if (this.t > this.long) this.enter('mend'); break;
       case 'hang': { const r = Math.hypot(this.x, this.z) || 1, k = clamp01(this.t / 0.25), w = RIM - 0.4; this.x += (this.x / r * w - this.x) * k; this.z += (this.z / r * w - this.z) * k; this.y = damp(this.y, -2, 9, dt); this.look(0, 0, 8, dt); if (this.t > this.long) { this.x *= (w - 2.4) / w; this.z *= (w - 2.4) / w; this.enter('mend'); } break; }
-      case 'mend': this.y = damp(this.y, 0, 12, dt); if (!this.struck) { this.struck = true; this.at('gate', 2, 0.7); } if (this.t > 0.7) { this.y = 0; arena.ring(this.x, this.z, 7, 2); this.at('impact', 0, 0.6); run.shake(0.2, 0.12); this.n = 0; this.resume(0.5); } break;
+      case 'mend': this.y = damp(this.y, 0, 12, dt); if (!this.struck) { this.struck = true; this.at('gate', 2, 0.7); this.mark = this.signs.get(SIGN.DISC, this.x, this.z, 3); this.warn('round', 0.7); } if (this.mark) this.mark.k = clamp01(this.t / 0.7); if (this.t > 0.7) { this.y = 0; this.put(); arena.ring(this.x, this.z, 7, 2); this.at('impact', 0, 0.6); run.shake(0.2, 0.12); this.n = 0; this.resume(0.5); } break;
       case 'shift': this.y = damp(this.y, 0, 9, dt); this.step(0, 0, 9, dt, true); this.look(px, pz, 5, dt); if (!run.show.on && this.t > 0.3) { this.y = 0; this.resume(0.5); } break;
       case 'spent': this.y = damp(this.y, 0, 5, dt); this.step(0, 0, 2, dt, true); if (this.t > 0.8) this.look(this.x, this.z + 9, 3, dt); // (so that the small one inside is seen)
         break;

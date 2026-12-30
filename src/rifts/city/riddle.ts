@@ -5,6 +5,7 @@
 import { B } from '../../engine/Blocks';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import type { Actor } from '../run/Actors';
+import { m } from '../../i18n';
 import type { Run } from '../run/Run';
 import { Curtain } from './foeLights';
 import { HIGH, LOW } from './kit';
@@ -34,7 +35,7 @@ export class Riddle {
     this.own.length = 0; this.done = done; this.t = 0; this.wall.shut = !done;
     this.set = false; this.lit.fill(done);
   }
-  private set = false;
+  private set = false; private drip = 0;
   /** (only once its streets are there: far away there is nothing to lie on yet) */
   private lay(): void {
     const done = this.done, w = this.run.world;
@@ -65,9 +66,20 @@ export class Riddle {
       const n = a.n, moved = Math.hypot(a.pos.x - (n.lx ?? x), a.pos.z - (n.lz ?? z)) + (a.up === (n.lu ?? up) ? 0 : 9);
       if (moved > 0.4) { n.lx = a.pos.x; n.lz = a.pos.z; n.lu = a.up; n.idle = 0; } else n.idle = (n.idle ?? 0) + dt;
       const off = a.onGround && Math.abs(a.soles - (a.up > 0 ? LOW : HIGH)) > 1.3, away = Math.hypot(a.pos.x - x, a.pos.z - z) > 2 || a.up !== up, on = q.scales.some((s) => s[2] === a.up && Math.abs(s[0] - a.pos.x) < half(q.need) + 0.6 && Math.abs(s[1] - a.pos.z) < half(q.need) + 0.6);
-      if ((a.dead && a.gone > 0.8) || !run.actors.list.includes(a) || (away && !on && n.idle > (off ? 4 : 40))) { if (!a.dead) { a.dead = true; dust(a.pos.x, a.soles, a.pos.z, a.up, 10, 4); } this.own[i] = this.bring(q.loads[i]); dust(x, up > 0 ? LOW : HIGH, z, up, 12, 4); }
+      if ((a.dead && a.gone > 0.8) || !run.actors.list.includes(a) || (away && !on && n.idle > (off ? 4 : 40))) { if (!a.dead) { a.dead = true; dust(a.pos.x, a.soles, a.pos.z, a.up, 10, 4); } this.own[i] = this.bring(q.loads[i]); if (open && n.lx !== undefined && Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) < 22) run.ui.say(m('The stone is back where it stood'), 2.6); dust(x, up > 0 ? LOW : HIGH, z, up, 12, 4); }
     });
     const HOLD = half(q.need) + 0.5;
+    // light trickles from a dark scale to the street over against it: from there it falls right
+    if (open && (this.drip -= dt) <= 0) {
+      this.drip = 0.09;
+      q.scales.forEach(([x, z, up], i) => {
+        if (this.lit[i] || !particles.room(0.7)) return;
+        const W = half(q.need) + 0.5, gold = { kind: P.DOT, r: 1, g: 0.62, b: 0.18, add: true, lit: LIT.SELF, vx: 0, vz: 0 };
+        for (let k = 0; k < 2; k++) particles.add({ ...gold, x: x + (Math.random() * 2 - 1) * W, y: up > 0 ? LOW + 0.3 : HIGH - 0.3, z: z + (Math.random() * 2 - 1) * W, vy: (HIGH - LOW - 0.6) / 1.9 * up, life: 1.9, size: 0.26, grow: 0.01, a: 0.9, inT: 0.1, outT: 0.15 });
+        // (and there it draws the scale's outline on the ground)
+        for (let k = 0; k < 7; k++) { const u = (Math.random() * 2 - 1) * W, s = Math.random() < 0.5 ? -W : W, t = Math.random() < 0.5; particles.add({ ...gold, x: x + (t ? u : s), y: up > 0 ? HIGH - 0.08 : LOW + 0.08, z: z + (t ? s : u), vy: 0.25 * -up, life: 0.8, size: 0.3, grow: -0.1, a: 1, inT: 0.1, outT: 0.4 }); }
+      });
+    }
     q.scales.forEach(([x, z, up], i) => {
       let n = 0;
       for (const a of run.actors.list) if (!a.dead && loose(a) && a.up === up && a.onGround && !a.n.over && Math.abs(a.pos.x - x) < HOLD && Math.abs(a.pos.z - z) < HOLD) n++;

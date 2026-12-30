@@ -22,6 +22,8 @@ export interface Work {
   s0: number; s1: number; y0: number; y1: number;
   tops: Top[];
   dial?: Dial;
+  /** how readily it runs back (1 = as time does) */
+  heavy?: number;
   /** asleep until the player is past this, on this storey */
   wake?: number;
   /** the time is known: put everything where it belongs. `ride`: the top the player is on */

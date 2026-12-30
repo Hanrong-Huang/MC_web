@@ -64,6 +64,8 @@ export class Court {
   private omen = 0;
   private hall: { x: number; z: number; r: number; posts: { x: number; z: number }[] };
   private gone = 0;
+  /** the stage that was paid for in hearts already: a blow may bring the next one between two frames */
+  private paid = 1;
 
   constructor(private run: Run, private pack: Pack, private opened: () => void, private hearts: (hp: number) => void, private pull: Pull) {
     this.lamps = new Lamps(run);
@@ -104,7 +106,15 @@ export class Court {
     for (let n = 0; this.todo.length && (all || n < 26);) { const [x, y, z] = this.todo.shift()!, id = w.getBlock(x, y, z); if (id === B.AIR) continue; n++; this.torn.push([x, y, z, id]); w.setBlock(x, y, z, B.AIR); if (n % 4 === 0) for (let i = 0; i < 2; i++) particles.add({ kind: P.PIXEL, x: x + 0.5, y: y + 0.5, z: z + 0.5, vx: (Math.random() - 0.5) * 3, vy: (y < 57 ? -1 : 1) * 2, vz: (Math.random() - 0.5) * 3, life: 1, size: 0.4, grow: 0.2, r: 0.3, g: 0.27, b: 0.26, grav: y < 57 ? 14 : -14, outT: 0.3 }); }
   }
   /** Whole again. */
-  private mend(): void { this.todo.length = 0; for (const [x, y, z, id] of this.torn) this.run.world.setBlock(x, y, z, id); this.torn.length = 0; for (const a of this.run.actors.list) if (a.kind === load && Math.hypot(a.pos.x - this.hall.x, a.pos.z - this.hall.z) < this.hall.r + 3) { a.dead = true; a.gone = 1; } }
+  private mend(): void {
+    this.todo.length = 0;
+    // (whoever is down the hole is lifted onto the street first)
+    const p = this.run.player, h = this.hall, feet = p.pos.y, head = feet + p.box.h;
+    if (this.torn.length && Math.hypot(p.pos.x - h.x, p.pos.z - h.z) < 6) {
+      if (feet < LOW && head > LOW - 12) { p.pos.y = LOW + 0.01; p.vel.y = Math.max(0, p.vel.y); p.clearFall(); } else if (head > HIGH && feet < HIGH + 12) { p.pos.y = HIGH - p.box.h - 0.01; p.vel.y = Math.min(0, p.vel.y); p.clearFall(); }
+    }
+    for (const [x, y, z, id] of this.torn) this.run.world.setBlock(x, y, z, id); this.torn.length = 0; for (const a of this.run.actors.list) if (a.kind === load && Math.hypot(a.pos.x - this.hall.x, a.pos.z - this.hall.z) < this.hall.r + 3) { a.dead = true; a.gone = 1; }
+  }
 
   private bag(): Record<string, number> { return this.run.save.bag ??= {}; }
 
@@ -169,7 +179,7 @@ export class Court {
     for (const l of this.lamps.all) l.want = l.post ? 0.12 : 0;
     this.pack.clear();
     this.ray = new Ray(this.run, this.pack, this.signs, this.hall, this.hearts, this.pull, (n) => this.tear(n));
-    this.ray.begin(again);
+    this.ray.begin(again); this.paid = 1;
     if (!again) this.run.host.save();
   }
 
@@ -181,7 +191,7 @@ export class Court {
   }
 
   private fight(dt: number): void {
-    const run = this.run, ray = this.ray!, was = ray.phase;
+    const run = this.run, ray = this.ray!;
     this.hold();
     // the entrance: two seconds of nothing, then it is over you
     const quiet = this.state === 'intro' && !this.bag().met ? 1.6 : 0.2;
@@ -195,7 +205,7 @@ export class Court {
         run.ui.title(m('Roofback Ray'), m('Its back is a roof. Its belly is soft.'));
       }
     }
-    if (ray.phase > 1 && ray.phase !== was) { this.hearts(8); if (run.player.hunger < 14) run.player.hunger = 14; }
+    if (ray.phase > this.paid) { this.paid = ray.phase; this.hearts(8); if (run.player.hunger < 14) run.player.hunger = 14; }
     // lamps gutter where it passes; they are bright when they are what counts
     const bell = ray.beat > 0;
     for (const l of this.lamps.all) if (l.post) l.want = this.state === 'intro' && ray.t < ray.entrance * 0.5 ? 0.12 : bell ? 1.5 : Math.hypot(l.x - ray.pos.x, l.z - ray.pos.z) < 8 ? 0.12 : 0.75;

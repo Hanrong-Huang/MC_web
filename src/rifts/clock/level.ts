@@ -20,7 +20,7 @@ import { Draw, lamps, T } from './draw';
 import { clamp01 } from '../../engine/ease';
 import { el } from '../../ui/dom';
 import { RiftUI } from '../run/UI';
-import { CAMPS, floorAt, px, pz, R, sOf, TOP, LAST } from './plan';
+import { baseAt, CAMPS, floorAt, px, pz, R, sOf, TOP, LAST } from './plan';
 import { RIM } from './arena';
 import { Face } from './face';
 import { Fight, type FightPlan } from './fight';
@@ -50,6 +50,15 @@ const FIGHTS: FightPlan[] = [
   // the last of them, before it goes quiet
   { s0: 661, s1: 678, y: 89, par: 11, waves: [{ guard: 2, bow: 1 }, { cuckoo: 1, beetle: 1, guard: 2 }] },
 ];
+
+/** where one contraption ends and the next begins (for the hints) */
+const ROOMS = [20, 46, 62, 98, 137, 150, 161, 174, 190, 224, 262, 287, 301, 338, 372, 405, 440, 470, 497, 541, 576, 591, 601.5, 622, 655, 1e9];
+/** a place to come to again: not on the brink, two steps in from it */
+function inland(s: number, y: number): number {
+  const firm = (q: number): boolean => Math.abs(floorAt(q, y) - y) < 1.1;
+  for (let d = 0; d < 2.6; d += 0.4) for (const q of [s - d, s + d]) if (firm(q - 2) && firm(q) && firm(q + 2)) return q;
+  return s;
+}
 
 export class Clock extends Level {
   override readonly made = 'metal';
@@ -87,6 +96,8 @@ export class Clock extends Level {
   /** what the player stands on, if it is one of ours */
   on: Top | null = null;
   private safe = { s: 2, y: 14 };
+  /** seconds spent on a turn of the tower below your own: a fall, though there is a floor */
+  private below = 0;
   private shot: Shot;
   private wide = false;
   private told = 0;
@@ -100,7 +111,7 @@ export class Clock extends Level {
     this.cold = el('div', 'clock-cold', run.host.root);
     this.face = new Face(run, this.pack, (n) => this.hearts(n));
     const face = this.face;
-    Object.defineProperty(this.parts[4], 'camp', { get: () => face.camp, enumerable: true });
+    Object.defineProperty(this.parts[4], 'camp', { get: () => face.camp, enumerable: true }); this.parts[4].was = ['camp:face', 'camp:dial'];
     this.hall(); this.glass(); this.candle(); this.gear();
     for (const f of FIGHTS) {
       const g: [Gate, Gate] | null = f.open ? null : [new Gate(f.s0, f.y), new Gate(f.s1, f.y)];
@@ -138,7 +149,7 @@ export class Clock extends Level {
     const door = new Gate(173.5, 30, 6, new Dial(0, 2.4, 2.4), moment(0.1, 0.5));
     this.gates.push(door); this.gongs.push(new Gong(156.5, 30, () => { door.dial!.go(); this.run.sfx('gate', { x: px(173.5), y: 32, z: pz(173.5) }); }));
     this.works.push(new Tree(181.8, 30, 11));
-    this.works.push(new Flowers([0, 1, 2, 3, 4, 5].map((i) => ({ s: 234.6 + i * 4.9, y: 41 + [0, 0.7, 0.2, 1, 0.5, 0][i] })), 0.52, 1.35));
+    this.works.push(new Flowers([0, 1, 2, 3, 4, 5].map((i) => ({ s: 234.6 + i * 4.9, y: 41 + [0, 0.7, 0.2, 1, 0.5, 0][i] })), 0.52, 1.6));
     // both at once: the weight takes you up to a door that shut in the meantime
     const up = new Gate(299.2, 50, 6, new Dial(0, 3.1, 3.1), moment(0.1, 1.5));
     this.works.push(new Weight(293.9, 2.3, 41, 50, 1.5, 280));
@@ -175,7 +186,7 @@ export class Clock extends Level {
     if (this.fights.some((q) => q.state === 'on')) return { id: 'fight', text: m('Beat them all and the way opens') };
     const at = (s: number, h: number): { x: number; y: number; z: number } => ({ x: px(s), y: h, z: pz(s) });
     const n = run.part + 1, last = n >= CAMPS.length, end = last ? LAST : CAMPS[n][1], s = Math.min(end, this.s + 11);
-    return { id: `camp${n}`, text: last ? m('Up through the hatch, onto the clock face') : m('On to: {name}', { name: this.parts[n].name }), at: at(s, last || s === end ? (last ? y : CAMPS[n][2]) : y), left: Math.max(0, end - this.s), straight: true };
+    return { id: `camp${n}`, text: last ? m('Up through the hatch, onto the clock face') : m('On to: {name}', { name: this.parts[n].name }), at: at(s, last || s === end ? (last ? y : CAMPS[n][2]) : Math.max(y, baseAt(s))), left: Math.max(0, end - this.s), straight: true };
   }
 
   private hints(): Cue[] {
@@ -186,7 +197,7 @@ export class Clock extends Level {
       { id: 'weight', when: () => at(50, 61, 14) && this.stuck > 6, done: () => this.s > 61, text: () => m('It came from up there') },
       { id: 'plates', when: () => at(98, 106, 20) && this.stuck > 6, done: () => this.s > 118, text: () => m('They run the wrong way. So turn them round') },
       { id: 'gong', when: () => at(150, 174, 30), done: () => this.gongs[0].rung > 0, text: () => m('A gong. Strike it') },
-      { id: 'door', when: () => at(150, 174, 30) && this.gongs[0].rung > 0 && this.stuck > 5, done: () => this.s > 175, text: () => m('Too late at the door? A moment ago it stood open') },
+      { id: 'door', when: () => at(150, 174, 30) && this.gongs[0].rung > 0 && this.s > 161 && this.stuck > 6, done: () => this.s > 175, text: () => m('Too late at the door? A moment ago it stood open') },
       { id: 'tree', when: () => at(174, 190, 32) && this.stuck > 4, done: () => this.run.player.pos.y > 36, text: () => m('It was a tree once. It will wither again, so be quick') },
       { id: 'surf', when: () => at(224, 262, 41) && this.stuck > 5, done: () => this.s > 262, text: () => m('They open faster than you run. Call them back') },
       { id: 'both', when: () => at(287, 300, 42) && this.stuck > 9, done: () => this.s > 301, text: () => m('Two things have to go back at once. Which comes first?') },
@@ -203,11 +214,13 @@ export class Clock extends Level {
       { id: 'cracker', when: () => wave(2) && this.fights[2].took > 8, done: () => k.home > 0, text: () => m('Send the cracker back to where it came from') },
       { id: 'arrow', when: () => wave(3) && this.fights[3].took > 9, done: () => k.home > 2, text: () => m('Let the arrow fly past, then call it back') },
       { id: 'dot', when: () => wave(4) && k.dots === 0, done: () => k.dots > 0, text: () => m('Run time back at the very last moment before a blow: your sand comes back, and the next blow is a counter') },
+      { id: 'bell', when: () => { const q = this.face.keeper; return !!q?.arena.bell && q.arena.bell.t > 1 && !q.arena.did.bell && (q.log.blows.bell ?? 0) > 1; }, done: () => (this.face.keeper?.arena.did.bell ?? 0) > 0,
+        text: (touch) => (touch ? m('Hold the clock button until the whole floor is back: then his stroke never fell') : m('Hold {key} until the whole floor is back: then his stroke never fell', { key: RiftUI.key() })) },
       { id: 'seal', when: () => this.face.boss.spent, done: () => this.face.state === 'won', text: (touch) => (touch ? m('Tap to throw the orb of light') : m('Attack to throw the orb of light')) },
     ];
   }
   /** seconds since the player last got anywhere (for the hints) */
-  private stuck = 0; private far = 0;
+  private stuck = 0; private far = 0; private room = 0;
 
   // --- setting up ------------------------------------------------------------------------------
 
@@ -240,7 +253,7 @@ export class Clock extends Level {
       const d = w.dial;
       if (d) {
         if (!d.awake && w.wake !== undefined && s > w.wake && s < w.s1 && y > w.y0 - 2 && y < w.y1) { d.awake = true; this.run.sfx('crack', { x: px(w.s0), y, z: pz(w.s0), vol: 0.6 }); }
-        d.run(this.time.step);
+        d.run(this.time.step < 0 ? this.time.step * (w.heavy ?? 1) : this.time.step);
       }
       w.set(this.time, this.on, dt);
       if (w.heard) { const q = w.tops[0]; this.run.sfx(w.heard, { x: px(q.s), y: q.y, z: pz(q.s), vol: w.heard === 'slam' ? 1 : 0.35, pitch: w.heard === 'slam' ? -3 : 0 }); if (w.heard === 'slam' && Math.abs(q.s - s) < 20) this.run.shake(0.35, 0.2); }
@@ -281,6 +294,8 @@ export class Clock extends Level {
     if (this.s !== now || y !== p.pos.y) { p.pos.x = px(this.s); p.pos.z = pz(this.s); p.pos.y = y; }
     if (p.vel.y < -4) p.clearFall(); // (a fall costs what `rescue` takes, not bones)
     if (p.onGround) { const f = floorAt(this.s, y); if (Math.abs(f - y) < 0.7) { this.safe.s = this.s; this.safe.y = f; } }
+    this.below = p.onGround && !this.on && !p.dead && y < this.safe.y - 3 && !(Math.abs(floorAt(this.s, y) - y) < 0.7) ? this.below + dt : 0;
+    if (this.below > 0.35) { this.below = 0; this.run.back(this.rescue(), 1); }
   }
 
   /** On the great face: free to go anywhere there is a floor. */
@@ -329,7 +344,8 @@ export class Clock extends Level {
     this.pack.update(t.step, dt);
     for (const f of this.fights) { const was = f.state; f.update(on, this.s, p.pos.y); if (was === 'wait' && f.state === 'on') for (const q of this.fights) if (q !== f && q.state === 'on') q.leave(); }
     this.grind(dt);
-    if (Math.abs(this.s - this.far) > 7 || fight) { this.far = this.s; this.stuck = 0; } else this.stuck += real;
+    const room = ROOMS.findIndex((q) => q > this.s);
+    if (Math.abs(this.s - this.far) > 7 || fight || room !== this.room) { this.far = this.s; this.stuck = 0; this.room = room; } else this.stuck += real;
     let big = null; for (const a of run.actors.list) if (a.kind.id === 'bell' && !a.dead) big = a;
     const b = this.face.boss, boss = this.face.state === 'fight';
     run.ui.foe(boss ? b.name : big ? m('The Quarter Bell') : null, boss ? b.hp / b.maxHp : big ? big.hp / big.maxHp : 0);
@@ -394,7 +410,7 @@ export class Clock extends Level {
     const f = this.fights[i], q = f.plan, bag = this.run.save.bag ??= {}, secs = Math.round(f.took * 10) / 10;
     this.hearts(q.waves.length > 3 ? 12 : 8); this.run.sfx('camp'); this.pack.arrows.length = this.pack.bombs.length = 0; this.time.give(9);
     if (!q.par) return;
-    if (f.took <= q.par && !bag[`fast${i}`]) { bag[`fast${i}`] = 1; this.run.ui.say(m('{n} seconds. So quick that your sand grows by a grain', { n: secs }), 3); this.grain(); } else this.run.ui.say(m('{n} seconds. Under {par} earns a grain of sand', { n: secs, par: q.par }), 3);
+    if (f.took <= q.par && !bag[`fast${i}`]) { bag[`fast${i}`] = 1; this.run.ui.say(m('{n} seconds. So quick that your sand grows by a grain: time runs back for longer', { n: secs }), 3); this.grain(); } else this.run.ui.say(m('{n} seconds. Under {par} earns a grain of sand', { n: secs, par: q.par }), 3);
   }
   /** One more grain in the glass, for the rest of this visit and the next. */
   private grain(): void { if (this.time.grain()) { const bag = this.run.save.bag ??= {}; bag.grains = (bag.grains ?? 0) + 1; } }
@@ -501,7 +517,7 @@ export class Clock extends Level {
   override mood(): { time: number } { this.heard.time = this.time.way; return this.heard; }
   private heard = { time: 0 };
   override bounds(): [number, number] { return [this.safe.y - 9, 166]; }
-  override rescue(): Spot { if (this.high) { const k = this.face.keeper, a = k && k.phase > 1 ? Math.atan2(-k.x, -k.z) : 0, r = k && k.phase > 1 ? 9 : 15; return { x: Math.sin(a) * r, y: TOP, z: Math.cos(a) * r, yaw: a }; } const { s, y } = this.safe; return { x: px(s), y, z: pz(s), yaw: -s / R }; }
+  override rescue(): Spot { if (this.high) { this.face.keeper?.arena.mercy(); const k = this.face.keeper, a = k && k.phase > 1 ? Math.atan2(-k.x, -k.z) : 0, r = k && k.phase > 1 ? 9 : 15; return { x: Math.sin(a) * r, y: TOP, z: Math.cos(a) * r, yaw: a }; } const y = this.safe.y, s = inland(this.safe.s, y); return { x: px(s), y, z: pz(s), yaw: -s / R }; }
   override ready(i: number): boolean {
     const [, s, y] = CAMPS[i], p = this.run.player;
     return Math.abs(this.s - s) < 4.4 && Math.abs(p.pos.y - y) < 3 && p.onGround && this.fights.every((f) => f.state !== 'on' && (f.plan.s0 > s || f.state === 'done' || !!f.plan.open));
