@@ -548,7 +548,7 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 /* the panel is as tall as the menu beside it, whatever is in it */
 .menu-main { height: 0; min-height: 100%; }
 .menu-main .menu-card { height: 100%; }
-.menu-logo-wrap { position: relative; z-index: 1; align-self: center; margin-bottom: 14px; animation: logodrop 0.7s cubic-bezier(.25,1.4,.5,1) both; }
+.menu-logo-wrap { position: relative; z-index: 1; align-self: center; margin-bottom: 26px; animation: logodrop 0.7s cubic-bezier(.25,1.4,.5,1) both; }
 @keyframes logodrop { from { opacity: 0; transform: translateY(-50px); } to { opacity: 1; transform: none; } }
 .menu-logo { display: block; max-width: 100%; height: auto; filter: drop-shadow(0 4px 0 rgba(20,15,12,0.4)); }
 .menu-splash {
