@@ -49,7 +49,8 @@
 .pp-step-does { font-size: 13px; line-height: 1.35; }
 .pp-need, .pp-why { margin-top: 10px; font-size: 13px; color: var(--amber); }
 .pp-foot { flex: none; display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 6px; padding-top: 6px; }
-.pp-foot.four { grid-template-columns: repeat(4, 1fr); }
+.pp-foot.four { grid-template-columns: 1fr 1.25fr 1fr 1fr; }
+.pp-foot.four .mc-btn { font-size: 16px; }
 .pp-foot .mc-btn { padding-left: 2px; padding-right: 2px; }
 .pp-empty-title { font-family: var(--pf); font-size: 20px; padding: 4px; }
 .pp-empty { padding: 4px 4px 8px; line-height: 1.5; color: var(--muted); }
