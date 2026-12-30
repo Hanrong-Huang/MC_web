@@ -119,7 +119,7 @@ export class MobBrain {
     return wateryIds()[this.h.world.getBlock(floor(x), floor(y), floor(z))] === 1;
   }
   isWet(e: Entity): boolean {
-    return this.watery(e.pos.x, e.pos.y + min(0.3, e.box.h * 0.5), e.pos.z);
+    return this.watery(e.pos.x, e.pos.y + min(0.3, e.box.h * 0.5, (DRAFT[e.kind as string] ?? 9) * 0.5), e.pos.z);
   }
   /** cells of water above this one, up to n */
   private over(x: number, y: number, z: number, n: number): number {
@@ -634,6 +634,28 @@ export class MobBrain {
     } else { x.act = ''; x.fly = max(0, x.fly - 0.02); }
   }
 
+  /** Bodies don't share a spot: a soft shove between overlapping neighbours,
+   *  so a mob (or a flock) spreads round you instead of merging into one. */
+  separate(): void {
+    const l = this.h.mobList;
+    for (let i = 0; i < l.length; i++) {
+      const a = l[i];
+      if (a.dead || SCHOOL_KINDS.has(a.kind as string)) continue;
+      for (let j = i + 1; j < l.length; j++) {
+        const b = l[j], dx = b.pos.x - a.pos.x;
+        if (dx > 1.4 || dx < -1.4) continue;
+        const dz = b.pos.z - a.pos.z;
+        if (dz > 1.4 || dz < -1.4 || b.dead) continue;
+        const r = (a.box.w + b.box.w) * 0.45, d2 = dx * dx + dz * dz;
+        if (d2 >= r * r || b.pos.y > a.pos.y + a.box.h || a.pos.y > b.pos.y + b.box.h) continue;
+        const d = Math.sqrt(d2), ux = d > 0.01 ? dx / d : sin(a.mx.seed), uz = d > 0.01 ? dz / d : cos(a.mx.seed);
+        const f = (r - d) / r * 1.5, wa = b.box.w / (a.box.w + b.box.w) * 2; // the bigger one gives less
+        if (!a.remote && !a.ridden && !a.sitting) { a.vel.x -= ux * f * wa; a.vel.z -= uz * f * wa; }
+        if (!b.remote && !b.ridden && !b.sitting) { b.vel.x += ux * f * (2 - wa); b.vel.z += uz * f * (2 - wa); }
+      }
+    }
+  }
+
   // --- being hit, fed, killed -------------------------------------------------------------------
 
   /** A blow landed: true when the mob fights back instead of fleeing. */
@@ -758,7 +780,10 @@ export class MobBrain {
       else if (k in NEW_STATS && !NEW_STATS[k as NewKind].hostile && !e.tamed) land++;
     }
     const S = this.scale;
-    if (fish < 18 * S || sea < 6 * S) for (let i = 0; i < 3; i++) this.waterSpawn(isNight, fish < 18 * S, sea < 6 * S, hostile < 10 && drowned < 3 && p.mode === 'survival');
+    for (let i = 0; i < 3 && (fish < 15 * S || sea < 6 * S); i++) {
+      const n = this.waterSpawn(isNight, fish < 15 * S, sea < 6 * S, hostile < 10 && drowned < 3 && p.mode === 'survival');
+      if (n > 0) fish += n; else sea -= n;
+    }
     if (land < 9 * S && random() < 0.45) this.landSpawn(isNight, air < 5 * S);
     // a stone guardian keeps watch over any peopled village
     const vs = w.generator.villageSpawns;
@@ -788,31 +813,35 @@ export class MobBrain {
     return [floor(p.pos.x + cos(a) * r), floor(p.pos.z + sin(a) * r)];
   }
 
-  private waterSpawn(isNight: boolean, fishOk: boolean, seaOk: boolean, foeOk: boolean): void {
+  /** One try at stocking a patch of water. Returns how many came: shoaling
+   *  fish as a positive number, the rest negative. */
+  private waterSpawn(isNight: boolean, fishOk: boolean, seaOk: boolean, foeOk: boolean): number {
     const w = this.h.world, [wx, wz] = this.column(12, 36);
     const c = w.getChunk(floor(wx / 16), floor(wz / 16));
-    if (!c || !c.ready) return;
+    if (!c || !c.ready) return 0;
     let top = c.heightmap[(wz & 15) * 16 + (wx & 15)] - 1;
-    if (!this.watery(wx, top, wz)) { top = SEA_LEVEL - 1; if (!this.watery(wx, top, wz)) return; }
+    if (!this.watery(wx, top, wz)) { top = SEA_LEVEL - 1; if (!this.watery(wx, top, wz)) return 0; }
     let depth = 0;
     while (depth < 40 && this.watery(wx, top - depth, wz)) depth++;
     const label = w.generator.biomeLabel(wx, wz), temp = w.generator.temperatureAt(wx, wz);
-    if (foeOk && depth >= 3 && (isNight || top - depth < SEA_LEVEL - 14) && random() < 0.12) { this.h.spawnMob('drowned' as MobKind, wx + 0.5, top - depth + 1, wz + 0.5); return; }
+    if (foeOk && depth >= 3 && (isNight || top - depth < SEA_LEVEL - 14) && random() < 0.12) { this.h.spawnMob('drowned' as MobKind, wx + 0.5, top - depth + 1, wz + 0.5); return 0; }
     const h = this.pick(waterHerds(label, depth, temp, isNight));
-    if (!h) return;
+    if (!h) return 0;
     const [kind, , lo, hi] = h, school = SCHOOL_KINDS.has(kind);
-    if (kind !== 'duck' && (school ? !fishOk : !seaOk)) return;
-    if (kind === 'duck' && this.count('duck') >= 5) return;
-    if (kind === 'dolphin' && depth < 5) return;
+    if (kind !== 'duck' && (school ? !fishOk : !seaOk)) return 0;
+    if (kind === 'duck' && this.count('duck') >= 5) return 0;
+    if (kind === 'dolphin' && depth < 5) return 0;
     const n = lo + floor(random() * (hi - lo + 1)), coat = biomeCoat(kind, label, temp), shared = school ? floor(random() * 8) : -1;
     const [dlo, dhi] = DEPTH[kind] ?? [0, 0];
     const base = kind === 'duck' ? top + 0.8 : top - min(depth - 1, dlo + floor(random() * max(1, min(dhi, depth - 1) - dlo + 1)));
+    let put = 0;
     for (let i = 0; i < n; i++) {
       const gx = wx + (i ? (random() - 0.5) * 5 : 0.5), gz = wz + (i ? (random() - 0.5) * 5 : 0.5), gy = base + (kind === 'duck' ? 0 : (random() - 0.5) * 1.6);
       if (kind !== 'duck' && (!this.watery(gx, gy, gz) || !this.watery(gx, gy + 0.9, gz))) continue;
       if (kind === 'duck' && !this.watery(gx, top, gz)) continue;
+      put++;
       this.h.spawnMob(kind as MobKind, gx, gy, gz, coat ?? (kind === 'tropical_fish' ? (random() < 0.85 ? shared : undefined) : undefined));
-    }
+    }    return school ? put : -put;
   }
   private count(kind: string): number { let n = 0; for (const e of this.h.mobList) if (e.kind === kind) n++; return n; }
 

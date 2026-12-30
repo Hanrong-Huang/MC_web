@@ -3838,6 +3838,7 @@ export class EntityManager {
     if (!me) return;
     this.refreshMobList();
     this.tickWither();
+    this.brain.separate();
 
     for (const e of this.entities) {
       if (!this.isMob(e) || e.remote) continue;

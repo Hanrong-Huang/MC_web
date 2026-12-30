@@ -61,7 +61,8 @@ const LEG = LEGS4.map((l) => `leg${l}`), KNEE = LEGS4.map((l) => `knee${l}`);
 
 function quad(e: Entity, J: Joints, x: MobX, dt: number, q: Quad, swing: number): void {
   const a = e.limbAmt, w = e.walkCycle, run = x.run, t = e.age + x.seed;
-  const sitting = x.act === 'sit' || e.sitting, lying = x.act === 'sleep';
+  // animals that don't sit like a dog fold their legs and lie down instead
+  const down = x.act === 'sit' || e.sitting, lying = x.act === 'sleep' || (down && !q.sit), sitting = down && !lying;
   x.rest += ((sitting || lying ? 1 : 0) - x.rest) * min(1, 5 * dt);
   const r = x.rest, A = (q.a ?? 0.6) * (1 + run * 0.35);
   // legs: a walking pair moves diagonally; at a run fore and hind pairs bunch and stretch
@@ -116,9 +117,9 @@ function quad(e: Entity, J: Joints, x: MobX, dt: number, q: Quad, swing: number)
       const hp = clamp(e.hp / 8, 0, 1);
       rx = sitting ? -0.5 : e.tamed ? -1.5 * hp + 0.4 : e.angryT > 0 ? -0.95 : 0.1;
     }
-    if (lying && q.tail[2] === 'y') { to(tail, min(1, 5 * dt), 0.15, 1.25); } // curled round itself
+    if (lying && q.tail[2] === 'y') { to(tail, min(1, 5 * dt), -tail.r0.x + 0.1, 1.25); } // curled round itself
     else if (q.tail[2] === 'y') { tail.rotation.y = tail.r0.y + sw; tail.rotation.x += (tail.r0.x + rx - tail.rotation.x) * min(1, 6 * dt); } else { tail.rotation.z = tail.r0.z + sw + fly; tail.rotation.x = tail.r0.x + rx; }
-    if (J.tail2) rot(J.tail2, sin(t * rate - 0.9) * 0.1, (lying ? 0.9 : sin(t * rate - 0.9) * amp * 1.2 + swing * 0.2));
+    if (J.tail2) rot(J.tail2, lying ? -J.tail2.r0.x : sin(t * rate - 0.9) * 0.1, (lying ? 0.9 : sin(t * rate - 0.9) * amp * 1.2 + swing * 0.2));
   }
   ears(e, J, x, dt, e.angryT > 0 && e.state === 'chase');
   // grazing / sniffing / eating bow the neck
@@ -339,7 +340,9 @@ function archer(e: Entity, J: Joints, x: MobX, dt: number): void {
   }
   // keep the bow upright whether the arm hangs or aims; the string follows the draw
   J.bow.rotation.x = aim ? -(J.armR.rotation.x + J.foreR.rotation.x - PI / 2) * 0.6 : -0.9;
-  J.string.position.y = J.string.p0.y + draw * 0.2;
+  J.strU.rotation.x = -draw * 0.42; J.strD.rotation.x = draw * 0.42;
+  show(J.nock, draw > 0.05);
+  J.nock.position.y = J.nock.p0.y + draw * 0.19;
   look(J);
   if (aim) J.head.rotation.y += 0.32;
   J.jaw.rotation.x = -(x.voice > 0 ? abs(sin(x.voice * 24)) * 0.4 : 0.02);
@@ -610,7 +613,7 @@ export function animateRig(e: Entity, dt: number, p: PlayerLike, tempted: boolea
       J.body.scale.set(1 + 0.06 * f, 1 + 0.16 * f, 1 - 0.14 * f); J.root.position.y -= 0.07 * f;
       break;
     }
-    case 'capybara': show(J.orange, e.variant === 1 || e.tamed); if (x.act === 'sit') J.root.position.y = -0.27 * x.rest; break;
+    case 'capybara': show(J.orange, e.variant === 1 || e.tamed); break;
     case 'chicken': chicken(e, J, x, dt); break;
     case 'duck': duck(e, J, x, dt); break;
     case 'penguin': penguin(e, J, x, dt); break;

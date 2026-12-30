@@ -2,7 +2,7 @@
 // skeletons, creeper, spiders, phantom, slime, the gloomlure and the stone
 // guardian.
 import { Coat, Face, Kit, Paint, mix, shade } from './rig';
-import { Model, SIDES, blob } from './parts';
+import { Model, SIDES, beam, blob } from './parts';
 import { VILLAGER_OUTFITS } from '../MobModels';
 
 /** sizes of a slime by variant (blocks across) */
@@ -191,10 +191,14 @@ function bones(k: Kit, bone: string, dark: string, glow: string | null, stray: b
   const wood: Coat = { base: '#7a5230', alt: '#5f3e22', rate: 0.25 };
   k.box('bow', 5.2, 10, 0, 1.3, 1.4, 3, '#4a3020');
   for (const z of [-1, 1]) {
-    k.box('bow', 5.2, 10.6, z * 3.6, 1, 1, 5, wood, undefined, { rot: [z * 0.32, 0, 0], key: 'bl' }).box('bow', 5.2, 12.4, z * 6.8, 0.9, 0.9, 2.6, wood, undefined, { rot: [z * 0.7, 0, 0], key: 'bt' });
+    beam(k, 'bow', [5.2, 10.7, z * 1.2], [5.2, 11.5, z * 5], 1.1, wood);
+    beam(k, 'bow', [5.2, 11.5, z * 5], [5.2, 13.4, z * 7.8], 0.9, wood);
+    // half the string each, hinged at its limb tip so a draw makes a V
+    const id = z < 0 ? 'strU' : 'strD';
+    k.bone(id, 'bow', 5.2, 13.3, z * 7.8).box(id, 5.2, 13.15, z * 3.9, 0.3, 0.3, 7.8, '#ece8dc', undefined, { key: 'st' });
   }
-  k.bone('string', 'bow', 5.2, 13.2, 0);
-  for (const z of [-1, 1]) k.box('string', 5.2, 13.1, z * 3.8, 0.35, 0.35, 7.6, '#ece8dc', undefined, { key: 'st' });
+  k.bone('nock', 'bow', 5.2, 13.2, 0);
+  k.box('nock', 5.2, 4.4, 0, 0.5, 10, 0.5, '#9a7a4c', { a: (f) => { if (f.h > 3) f.p('#e8e4d8', 0, 0, 1, 2); } }).box('nock', 5.2, 3.4, 0, 0.9, 1.4, 0.9, '#7d8288');
   if (stray) {
     const c: Coat = { base: '#5f7480', alt: '#465963', rate: 0.3, noise: 0.16 };
     k.box('body', 0, 13, 0, 8.8, 11.4, 4.8, c, { a: (f) => { for (let x = 0; x < f.w; x += 2) f.clear(x, f.h - 2 - (x % 3), 1, 4); }, f: (f) => { f.clear(4, 5, 3, 3); f.p('#8ba3ae', 0, 0, 9, 1); } }, { cut: true });
