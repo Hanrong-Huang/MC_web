@@ -73,7 +73,7 @@ export class Almanac {
       const h = this.h;
       this.ui = new CodexBook({
         root: h.root, audio: h.audio, atlas: h.atlas, book: this.book, adv: h.adv, pets: h.entities.pets,
-        rift: (id) => h.rifts?.progress(id), open: (p) => this.exists(p),
+        rift: (id) => h.rifts?.progress(id), there: (p) => this.exists(p),
         alone: !!h.rifts, tide: h.world.generator.nether instanceof LandGen,
         may: h.may, covered: () => h.petPage.open, onToggle: h.onToggle,
         showPet: (p, closed) => { h.petPage.pick(p); h.petPage.show(null, closed); },

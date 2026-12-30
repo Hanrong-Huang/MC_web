@@ -30,7 +30,7 @@ export interface BookHost {
   book: Codex; adv: AdvancementTracker; pets: Pets;
   rift(id: RiftId): RiftSave | undefined;
   /** can this rift, this pair of abilities be found in this version? */
-  open(place: string): boolean;
+  there(place: string): boolean;
   /** alone: rifts, places and story; on a server only what a server has */
   alone: boolean;
   /** the Nether of this world is the one with the tide */
@@ -243,7 +243,7 @@ export class CodexBook {
   /** Those that can be met in this world; one that was met anyway is never hidden. */
   private creatures(): Creature[] {
     const { alone, tide, book } = this.h;
-    return CREATURES.filter((c) => book.stage(c.id) > 0 || (c.group === 'over' || (c.group === 'nether' ? !!c.old !== tide : alone && this.h.open(`rift:${c.group}`))));
+    return CREATURES.filter((c) => book.stage(c.id) > 0 || (c.group === 'over' || (c.group === 'nether' ? !!c.old !== tide : alone && this.h.there(`rift:${c.group}`))));
   }
 
   private drawCreatures(list: HTMLElement, info: HTMLElement): void {
@@ -313,7 +313,7 @@ export class CodexBook {
     for (const s of lines) { const g = el('div', 'cx-grow', rows); s.forms.forEach((_, i) => { if (i) el('span', 'cx-arrow', g, '›'); face(g, s.id, i); }); }
     const one = this.singles();
     if (one.length) {
-      this.head(list, m('Caught as they are'), one.filter((k) => book.form(k) >= 0).length, one.length);
+      this.head(list, m('Others you can catch'), one.filter((k) => book.form(k) >= 0).length, one.length);
       const grid = el('div', 'cx-grid', list);
       for (const k of one) face(grid, k, 0);
     }
@@ -336,7 +336,7 @@ export class CodexBook {
   // --- places --------------------------------------------------------------------------------------------------
 
   private places(): string[] {
-    return PLACES_ALL.filter((p) => this.h.book.been(p) || (p.startsWith('nether:') ? this.h.tide : this.h.alone && this.h.open(p)));
+    return PLACES_ALL.filter((p) => this.h.book.been(p) || (p.startsWith('nether:') ? this.h.tide : this.h.alone && this.h.there(p)));
   }
   private drawPlaces(list: HTMLElement, info: HTMLElement): void {
     const { book, atlas } = this.h, all = this.places();
@@ -381,7 +381,6 @@ export class CodexBook {
       b.style.left = `${x / COLS * 100}%`; b.style.top = `${y / ROWS * 100}%`;
       b.dataset.p = p;
     }
-    if (book.read === PIECES.length) txt('div', 'cx-line green cx-whole', list, 'The picture is whole.');
     this.about(this.sel.story, info);
   }
 
@@ -391,6 +390,7 @@ export class CodexBook {
       this.picture(el('div', 'cx-draw', box), 'cx-drawing', 56, 40, () => drawing(id));
       txt('div', 'cx-name', box, p.title);
       txt('p', 'cx-text tale', box, p.text);
+      if (book.read === PIECES.length) txt('p', 'cx-text green', box, 'The picture is whole.');
     } else {
       txt('div', 'cx-name', box, 'Not found yet');
       txt('p', 'cx-text dim', box, 'A picture in thirty pieces. This one is still missing.');

@@ -57,6 +57,5 @@ export const PLACES_ALL: readonly string[] = [
 /** where pieces lie, five in each */
 export const CHAPTERS = ['city', 'ink', 'clock', 'giant', 'nether', 'patch'] as const;
 export type Chapter = typeof CHAPTERS[number];
-export const EACH = 5;
 /** 'city:1' .. 'patch:5' */
 export const PIECES: readonly string[] = CHAPTERS.flatMap((c) => [1, 2, 3, 4, 5].map((n) => `${c}:${n}`));

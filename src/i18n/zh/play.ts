@@ -193,7 +193,7 @@ const play: Record<string, string> = {
   'Movement': '移动', 'Gameplay': '游戏', 'Screens': '界面',
   'Walk Forwards': '向前走', 'Walk Backwards': '向后走', 'Strafe Left': '向左走', 'Strafe Right': '向右走', 'Jump': '跳跃', 'Sneak': '潜行', 'Sprint': '疾跑',
   'Toggle Flight': '切换飞行', 'Drop Selected Item': '丢弃手中物品', 'Open Chat': '打开聊天', 'List Players': '玩家列表', 'Open Inventory': '打开背包',
-  'Advancements': '进度', 'Controls Help': '操作说明',
+  'Controls Help': '操作说明',
   'Not bound': '未设置', 'Space##key': '空格键', 'Num {key}': '小键盘{key}',
   'Up Arrow': '↑', 'Down Arrow': '↓', 'Left Arrow': '←', 'Right Arrow': '→',
 
