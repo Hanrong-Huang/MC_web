@@ -194,7 +194,7 @@ export class Arena {
     if (h.t < 0 && was >= 0) h.t = 0;
     const warn = h.kind === 'hand' ? HAND_WARN : SHEAR_WARN;
     const on = h.kind === 'hand' ? HAND_ON : SHEAR_ON;
-    if (h.hub) { if (h.t < on) h.hub.k = clamp01((h.t + warn) / (on + warn)); else { h.hub.on = false; h.hub = null; } }
+    if (h.t < on && !h.gone) { h.hub ??= this.signs.get(SIGN.DISC, 0, 0, HUB); if (h.hub) h.hub.k = clamp01((h.t + warn) / (on + warn)); } else if (h.hub) { h.hub.on = false; h.hub = null; } // (time run back brings it back too)
     if (h.t < 0) { const k = 1 + h.t / warn; for (const s of [h.s, h.s2]) if (s) s.k = k; if (h.t < -warn) h.t = -warn; return; }
     if (was < 0) { for (const s of [h.s, h.s2]) if (s) s.on = false; h.s = h.s2 = null; this.sfx('hand', 0, 0); this.sfx('slam', 0, 0, 3, 0.6); run.shake(0.3, 0.14); }
     const [a, b] = this.angles(h), pa = Math.atan2(p.pos.x, -p.pos.z), r = Math.hypot(p.pos.x, p.pos.z);
@@ -247,7 +247,7 @@ export class Arena {
     } else if (b.t > 5.2) this.endBell();
   }
   /** Somebody went down with the floor: that was the price of it. It is over, and the floor comes back. */
-  mercy(): void { if (!this.bell) return; this.endBell(); for (const q of this.slabs) if (q.on) q.home = true; }
+  mercy(): void { if (!this.bell) return; this.endBell(); for (const q of this.slabs) if (q.on) { if (q.t > 0) q.home = true; else { q.on = false; q.y = 0; } } } // (what had not broken loose yet stays where it is)
   private endBell(): void { if (this.bell?.s) this.bell.s.on = false; this.bell = null; }
 
   /** The shadows of his blows: they fall a second time, on whoever is there, him as well. */

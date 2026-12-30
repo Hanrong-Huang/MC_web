@@ -113,8 +113,8 @@ export class CatBoss implements RiftBoss {
   // --- setting up -------------------------------------------------------------------------------------
 
   begin(on: boolean): void {
-    // after two losses the wheels already knocked out stay out
-    if (!on) this.losses = this.cogs = 0; else if (this.phase > 0 && !this.won) { if (++this.losses < 2) this.cogs = 0; } else this.cogs = 0;
+    // after two losses the wheels already knocked out stay out (all but the last: with none left there is nothing to win)
+    if (!on) this.losses = this.cogs = 0; else if (this.phase > 0 && !this.won) { if (++this.losses < 2) this.cogs = 0; else this.cogs = Math.min(2, this.cogs); } else this.cogs = 0;
     this.bag = []; this.fresh = true; this.last = this.did = ''; this.twice = 0; this.then = this.shown = false; this.phase = 0; this.spent = this.won = this.busy = false; this.omen = 0; this.wait = 1.4; this.n = 0; this.crate = null; this.helpers = 0;
     this.drop(); this.works.leave(); this.show(on);
     this.place.rain = 1;
@@ -405,14 +405,14 @@ export class CatBoss implements RiftBoss {
   }
   /** Something heavy came down here. */
   fallen(x: number, z: number, far: number): boolean {
-    if (!this.on || this.within || this.state === 'over' || this.state === 'stuck' || this.state === 'hurt' || this.cogs < 1 || far < 3.5) return false;
+    if (!this.on || this.within || this.state === 'over' || this.state === 'stuck' || this.state === 'hurt' || this.cogs < 1 || this.cogs > 2 || far < 3.5) return false;
     if (Math.hypot(x - this.body.pos.x, z - this.body.pos.z) > 4.8) return false;
     this.topple();
     return true;
   }
   /** A toy running wild met its legs. */
   rammed(x: number, z: number): boolean {
-    if (!this.on || this.within || this.busy || this.state === 'over' || this.state === 'stuck' || this.state === 'hurt' || this.state === 'leap' || this.state === 'out' || Math.hypot(x - this.body.pos.x, z - this.body.pos.z) > 3.3) return false;
+    if (!this.on || this.within || this.busy || this.cogs > 2 || this.state === 'over' || this.state === 'stuck' || this.state === 'hurt' || this.state === 'leap' || this.state === 'out' || Math.hypot(x - this.body.pos.x, z - this.body.pos.z) > 3.3) return false;
     this.topple();
     return true;
   }
