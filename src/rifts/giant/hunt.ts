@@ -43,6 +43,8 @@ export class Hunt {
   private past = 0;
   /** the way to the lane is yours: it keeps to the far side until you are at the mouth of it */
   easy = false;
+  /** you are leaning on the tower in the lane, or it is coming down: too late for a jump */
+  hold: (() => boolean) | null = null;
   /** which way it goes on, to be put back facing there */
   ahead: (() => { x: number; z: number } | null) | null = null;
   /** in the lane there is one thing to do */
@@ -202,10 +204,10 @@ export class Hunt {
   /** It has you. */
   private grab(): void {
     const p = this.run.player;
-    if (p.dead || p.untouchable) return;
+    if (p.dead || p.untouchable || this.gone || this.hold?.()) return;
     this.caught++;
     this.run.sfx('hitHeavy', { pitch: 0 }); this.run.shake(0.4, 0.3);
-    this.run.ui.say(this.cornered ? m('Caught! First past the tower, then turn round') : m('Caught! It put you back under a hiding place'), 2.6);
+    this.run.ui.say(this.cornered ? m('Caught! Run past the tower, turn round and push it, full size') : m('Caught! It put you back under a hiding place'), 2.6);
     let best: Spot | null = null, d = 1e9;
     for (const h of this.hides) { if ((h.z < WALL) !== this.north && !(h.x < 60 && h.z < WALL)) continue; const l = Math.hypot(h.x - p.pos.x, h.z - p.pos.z) + (Math.hypot(h.x - this.body.pos.x, h.z - this.body.pos.z) < 4 ? 6 : 0); if (l < d) { d = l; best = h; } }
     if (!best) return;
@@ -286,7 +288,8 @@ export class Hunt {
       case 'wiggle':
         c.turn(c.toward(p.pos.x, p.pos.z), 3, dt); w.crouch = 1; w.shake = 1; w.ears = 1; w.reach = -0.8; w.tail = 0.2;
         this.past = p.pos.z > 60.8 ? this.past + dt : 0;
-        if (this.past > 2.6 || this.t > 6) this.spring(p.pos.x, Math.min(p.pos.z, 64), 16, 0.6);
+        if (this.hold?.()) { this.past = Math.min(this.past, 3.4); this.t = Math.min(this.t, 8); }
+        if (this.past > 4 || this.t > 9) this.spring(p.pos.x, Math.min(p.pos.z, 64), 16, 0.6);
         break;
       case 'flee': { // under the bed with it
         w.key = 9;
