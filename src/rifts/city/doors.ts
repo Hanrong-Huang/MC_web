@@ -77,8 +77,8 @@ export const doors: Kind = {
           if (a.n.away > 0.8 && run.flip.since > 0.8 && p.onGround) { // over there? then so am I
             pk.ground(V);
             const mk = pk.mark(V.x, V.y, V.z, p.up, 3, AFTER + 1.05);
-            if (mk) { marks.set(a, mk); a.n.tok = 1; a.enter('crouch'); pk.warn(a, -6); }
-          } else if (same && d < 3.7) { a.n.tok = 1; a.enter('wind'); pk.warn(a, -4); } else if (same && d > 5 && room(a, run, pk.pen, fx, fz, 5) >= 5) { a.n.tok = 1; a.enter('scrape'); pk.warn(a, -8); }
+            if (mk) { marks.set(a, mk); a.n.tok = 1; a.enter('crouch'); pk.warn(a, AFTER + 1.05, -6, 'slab'); }
+          } else if (same && d < 3.7) { a.n.tok = 1; a.enter('wind'); pk.warn(a, CLAP, -4); } else if (same && d > 5 && room(a, run, pk.pen, fx, fz, 5) >= 5) { a.n.tok = 1; a.enter('scrape'); pk.warn(a, RUSH, -8); }
         }
         if (d > 2.6) walk(a, run, pk.pen, p.pos.x, p.pos.z, angry ? 3.3 : 2.7, 2.3);
         break;

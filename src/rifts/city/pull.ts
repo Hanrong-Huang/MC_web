@@ -30,9 +30,19 @@ const loadModel: Model = (k) => {
   for (const s of [-1, 1]) k.box('body', s * 10.6, 8, 0, 1.4, 4, 6, IRON, undefined, { key: 'grip' });
   return { legLen: 1 };
 };
+/** Somebody leans on it: it slides straight on, away from the side they stand at, and they stay behind it. */
+function lean(a: Actor, run: Run, dt: number): void {
+  const p = run.player, w = p.wish, dx = a.pos.x - p.pos.x, dz = a.pos.z - p.pos.z, r = (a.kind.box.w + p.box.w) / 2 + 0.14;
+  if (!a.onGround || a.n.over || p.dead || p.up !== a.up || !p.onGround || Math.abs((p.up > 0 ? p.pos.y : p.pos.y + p.box.h) - a.soles) > 0.6 || run.combat.darting) return;
+  const x = Math.abs(dx) > Math.abs(dz), far = Math.abs(x ? dx : dz), off = x ? dz : dx, s = Math.sign(x ? dx : dz), go = (x ? w.x : w.z) * s;
+  if (far > r || Math.abs(off) > 0.85 || go < 0.6 * Math.hypot(w.x, w.z) || go < 0.25) return;
+  const v = 2.6;
+  if (x) { a.vel.x = s * v; a.vel.z *= 0.5; p.vel.z += (off * 5 - p.vel.z) * Math.min(1, dt * 10); } else { a.vel.z = s * v; a.vel.x *= 0.5; p.vel.x += (off * 5 - p.vel.x) * Math.min(1, dt * 10); }
+  if ((a.n.slide = (a.n.slide ?? 0) - dt) <= 0) { a.n.slide = 0.32; run.sfx('flipDud', { x: a.pos.x, y: a.my, z: a.pos.z, vol: 0.35, pitch: -9 }); dust(a.pos.x - (x ? s * 0.6 : 0), a.soles, a.pos.z - (x ? 0 : s * 0.6), a.up, 4, 1.6); }
+}
 export const load: Kind = {
   id: 'load', hp: 9999, box: { w: 1.3, h: 1.25 }, weight: 0.86, speed: 0, model: loadModel, burst: 0x8b8782,
-  think(a) { a.awake = false; a.face = a.yaw; a.hp = a.maxHp; },
+  think(a, run, dt) { a.awake = false; a.face = a.yaw; a.hp = a.maxHp; if (a.kind === load) lean(a, run, dt); },
   // (a blow shoves it along)
   guard(a, dmg, h) {
     const dx = a.pos.x - h.x, dz = a.pos.z - h.z, l = Math.hypot(dx, dz) || 1, v = h.heavy ? 12 : 7;
@@ -58,7 +68,7 @@ export class Pull {
   /** medals: it reaches further */
   medals = 0;
   /** what it did (for hints and tests) */
-  readonly seen = { turns: 0, taken: 0, crashed: 0, crushed: 0, home: 0 };
+  readonly seen = { turns: 0, taken: 0, crashed: 0, crushed: 0, home: 0, house: 0 };
   /** something passed on its way across (the ray wants to know) */
   passed: ((a: Actor) => void) | null = null;
   /** where loose things are drawn to while they fall */
@@ -103,7 +113,7 @@ export class Pull {
       if (a.dead || a.up !== was || a.n.over || !this.near(a)) continue;
       p.up = was; const goes = this.goes(a); p.up = -was as 1 | -1;
       if (!goes) { if (a.kind.id === 'guard') { a.n.clang = 1; run.sfx('block', { x: a.pos.x, y: a.my, z: a.pos.z, vol: 0.4, pitch: -5 }); } continue; } // (it digs its heels in)
-      this.take(a); n++;
+      this.take(a); n++; if (a.kind.id === 'house') this.seen.house++;
     }
     this.seen.taken += n;
     this.seen.home += this.pack.turned(p.pos.x, p.pos.y + 0.9, p.pos.z, this.reach + 2.6);
