@@ -48,6 +48,7 @@ import type { UseCtx } from './WideWorld';
 import { damp, share60 } from './ease';
 import { noEvents, type ViewEvents } from './CameraRig';
 import { N } from './nether/ids';
+import { Strike } from './Strike';
 import { effects } from './gfx/Effects';
 
 export type GameMode = 'survival' | 'creative';
@@ -251,7 +252,8 @@ export class Player {
   /** The next landing doesn't hurt, however far it is. */
   softFall(): void { this.fallDist = -1e4; }
   /** seconds since the last swing: attack strength recharges over attackCooldown() */
-  private attackTimer = 10;
+  attackTimer = 10;
+  private strike!: Strike;
   private placeCooldown = 0;
   private breakDelay = 0;
   private blockT = 0;
@@ -327,6 +329,7 @@ export class Player {
 
   init(deps: PlayerDeps): void {
     this.deps = deps;
+    this.strike = new Strike(this, deps.entities);
   }
 
   /** Become `size` times as tall (1 = as ever), feet or, on a ceiling, soles
@@ -441,7 +444,7 @@ export class Player {
     const next = ((i % 9) + 9) % 9;
     if (next !== this.inventory.selected) {
       this.deps.audio.play('select');
-      this.attackTimer = 0; // switching weapons resets the swing charge (vanilla)
+      this.attackTimer = Math.min(this.attackTimer, 0.1); // a new weapon has to be raised first
       this.bowCharge = 0;   // and drops a half-drawn bow or a half-eaten meal
       this.eatT = 0;
       this.eating = false;
@@ -644,6 +647,7 @@ export class Player {
     }
 
     this.attackTimer += dt;
+    this.strike.update(dt, input.leftDown, input.active && !uiOpen);
     this.clock += dt;
     this.placeCooldown = Math.max(0, this.placeCooldown - dt);
     this.hurtCooldown = Math.max(0, this.hurtCooldown - dt);
@@ -1429,7 +1433,7 @@ export class Player {
 
   private updateBreaking(dt: number): void {
     const { input, world, renderer, audio } = this.deps;
-    if (!input.leftDown || !this.target) {
+    if (!input.leftDown || !this.target || this.strike.fighting) {
       this.cancelBreaking();
       return;
     }
@@ -2969,6 +2973,7 @@ export class Player {
   onLeftClick(): void {
     if (this.deps.isUIOpen() || this.dead || !this.deps.input.active) return;
     if (this.rules?.swing()) return;
+    if (this.strike.early()) return;
     this.deps.renderer.triggerSwing();
     const charge = this.attackCharge();
     this.attackTimer = 0;
@@ -2976,7 +2981,8 @@ export class Player {
     const ey = this.pos.y + this.eyeHeight();
     const blockDist = this.target?.dist ?? Infinity;
     const ent = this.deps.entities;
-    const hit = ent.raycastMobs(this.pos.x, ey, this.pos.z, d.x, d.y, d.z, 3.5);
+    const hit = this.strike.aim(d);
+    if (!hit) this.strike.missed();
     const cart = ent.raycastCarts(this.pos.x, ey, this.pos.z, d.x, d.y, d.z, 3.5);
     if (cart && cart.entity !== this.riding && cart.dist < blockDist && (!hit || cart.dist < hit.dist)) {
       ent.hitCart(cart.entity, this.mode === 'creative');
@@ -3005,6 +3011,7 @@ export class Player {
       } else {
         this.lastHits.set(target, { t: this.clock, dmg });
       }
+      this.strike.landed(target, charge, crit, d);
       if (crit) {
         ent.spawnCritParticles(target.pos.x, target.pos.y + target.box.h * 0.6, target.pos.z);
         this.deps.onAdvance?.('critical');

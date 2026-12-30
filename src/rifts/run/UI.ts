@@ -70,6 +70,7 @@ export class RiftUI {
 
   constructor(private run: Run) {
     const box = this.box = el('div', 'rift-ui', run.host.root);
+    run.host.root.dataset.rift = run.id;
     this.big = el('div', 'rift-title', box);
     this.name = el('div', 'rift-name', this.big);
     this.sub = el('div', 'rift-part', this.big);
@@ -218,5 +219,5 @@ export class RiftUI {
   get held(): boolean { return this.btn.classList.contains('down'); }
   glow(on: boolean): void { this.btn.classList.toggle('glow', on); }
 
-  dispose(): void { for (const f of this.off) f(); this.run.host.root.classList.remove('rift-away'); this.guide.dispose(); this.box.remove(); this.hint.remove(); }
+  dispose(): void { for (const f of this.off) f(); this.run.host.root.classList.remove('rift-away'); delete this.run.host.root.dataset.rift; this.guide.dispose(); this.box.remove(); this.hint.remove(); }
 }
