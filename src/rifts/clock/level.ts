@@ -35,7 +35,7 @@ const TREATS: [number, number][] = [[-20, 14], [168, 43], [365.5, 63], [472.5, 7
 
 const FIGHTS: FightPlan[] = [
   // the hall: guards. First one, to find out about its back
-  { s0: 75, s1: 103.5, y: 20, par: 15, waves: [{ guard: 1 }, { guard: 2 }, { guard: 3 }] },
+  { s0: 75, s1: 103.5, y: 20, par: 15, waves: [{ guard: 1 }, { guard: 2 }, { guard: 2, bow: 1 }] },
   // the glasshouse: beetles that roll the whole length
   { s0: 193.5, s1: 222, y: 41, par: 20, waves: [{ beetle: 1 }, { beetle: 1, guard: 2 }, { beetle: 2, guard: 2 }] },
   // and those who throw things
@@ -187,9 +187,9 @@ export class Clock extends Level {
       { id: 'bolt', when: () => at(624, 655, 89) && this.stuck > 8 && !this.gongs[2].rung, done: () => this.gongs[2].rung > 0, text: () => m('There is a gong behind the crossbow') },
       { id: 'echo', when: () => wave(0) && this.fights[0].took > 5, done: () => k.echoes > 2, text: () => m('Land a few blows, then run time back: they land again') },
       { id: 'behind', when: () => wave(0, 1) && this.fights[0].took > 14 && k.echoes > 2, done: () => k.back > 3, text: () => m('Slip past it, then run time back: it shows you its back') },
-      { id: 'roll', when: () => wave(1) && this.fights[1].took > 6, done: () => k.bowled > 0 || this.fights[1].wave > 0, text: () => m('It rolled past you. Roll it back') },
-      { id: 'cracker', when: () => wave(2) && this.fights[2].took > 4, done: () => k.home > 0, text: () => m('Send the cracker back to where it came from') },
-      { id: 'arrow', when: () => wave(3) && this.fights[3].took > 4, done: () => k.home > 2, text: () => m('Let the arrow fly past, then call it back') },
+      { id: 'roll', when: () => wave(1) && this.fights[1].took > 8, done: () => k.bowled > 0 || this.fights[1].wave > 0, text: () => m('It rolled past you. Roll it back') },
+      { id: 'cracker', when: () => wave(2) && this.fights[2].took > 8, done: () => k.home > 0, text: () => m('Send the cracker back to where it came from') },
+      { id: 'arrow', when: () => wave(3) && this.fights[3].took > 9, done: () => k.home > 2, text: () => m('Let the arrow fly past, then call it back') },
       { id: 'dot', when: () => wave(4) && k.dots === 0, done: () => k.dots > 0, text: () => m('Run time back at the very last moment before a blow: your sand comes back, and the next blow is a counter') },
       { id: 'seal', when: () => this.face.boss.spent, done: () => this.face.state === 'won', text: (touch) => (touch ? m('Tap to throw the orb of light') : m('Attack to throw the orb of light')) },
     ];
@@ -212,7 +212,7 @@ export class Clock extends Level {
     for (const g of this.gates) g.dial?.reset();
     if (s < 640) { this.ballista.reset(); this.gongs[2].rung = 0; this.gates.find((g) => g.s > 654 && g.s < 655)!.want = 0; }
     this.face.begin();
-    this.high = i === 4 && this.face.camp === 'camp:dial'; this.leaving = 0;
+    this.high = i === 4 && this.face.camp === 'camp:dial'; this.leaving = 0; this.left = false;
     if (!came) this.run.view.set(this.shot = this.frame());
     this.settle(0);
   }
@@ -238,13 +238,13 @@ export class Clock extends Level {
   /** Where the player's steps lead, and what carries the player. */
   private walk(dt: number): void {
     if (this.high) { this.stroll(); return; }
-    const p = this.run.player, now = sOf(p.pos.x, p.pos.z, this.s), on = Math.abs(now - this.s) > 2.5 || p.dead ? null : this.on;
+    const p = this.run.player, now = sOf(p.pos.x, p.pos.z, this.s), from = Math.abs(now - this.s) > 5 ? now : this.s, on = Math.abs(now - this.s) > 2.5 || p.dead ? null : this.on;
     this.s = now;
     this.settle(dt);
     let y = p.pos.y;
     if (on) { this.s += on.ds; y += on.dy; }
-    // doors
-    for (const g of this.gates) if (g.shut() && Math.abs(this.s - g.s) < 0.62 && y < g.y + g.h && y > g.y - 2) this.s = g.s + (this.s < g.s ? -0.62 : 0.62);
+    // doors (nobody gets past one between two frames either)
+    for (const g of this.gates) if (g.shut() && y < g.y + g.h && y > g.y - 2 && (Math.abs(this.s - g.s) < 0.62 || (from - g.s) * (this.s - g.s) < 0)) this.s = g.s + (from < g.s ? -0.62 : 0.62);
     // out from under whatever comes down
     for (const w of this.works) if (w instanceof Weight && w.falling && this.time.step > 0) { const t = w.tops[0]; if (Math.abs(this.s - t.s) < w.half + 0.3 && y < t.y - 0.9 && y > t.y - 4.5) this.s += (this.s < t.s ? -1 : 1) * Math.min(12 * dt, w.half + 0.35 - Math.abs(this.s - t.s)); }
     // (nothing lies beyond the last cage: its far side is shut)
@@ -327,7 +327,7 @@ export class Clock extends Level {
     this.paint(real);
   }
 
-  private held = false;
+  private held = false; private swept = -9; private left = false;
   /** Gongs are struck like anything else. */
   private strike(): void {
     const c = this.run.combat, p = this.run.player;
@@ -433,8 +433,8 @@ export class Clock extends Level {
 
   /** Into the light on the ledge, once he is beaten. */
   private out(dt: number): void {
-    if (this.leaving > 0) { if ((this.leaving -= dt) <= 0) this.run.finish(); return; }
-    if (this.face.stood < 0.35 || this.face.state !== 'won') return;
+    if (this.leaving > 0) { if ((this.leaving -= dt) <= 0) { this.left = true; this.run.finish(); } return; }
+    if (this.left || this.face.stood < 0.35 || this.face.state !== 'won') return;
     this.leaving = 3.2;
     const s = Math.round(this.run.save.time);
     this.run.sfx('title');
@@ -446,7 +446,8 @@ export class Clock extends Level {
   override ability(): boolean {
     if (this.run.show.on) return false;
     if (this.time.sand <= 0.05) { this.run.sfx('flipDud'); return false; }
-    this.asked = 0.13; return true;
+    // (it readies one sweep, not one after another)
+    this.asked = 0.13; const ready = this.run.t - this.swept > 1.6; if (ready) this.swept = this.run.t; return ready;
   }
   override get charged(): boolean { return this.time.sand > 0.3; }
   override footing(x: number, y: number, z: number): boolean { const s = sOf(x, z, this.s); if (this.high) { const l = this.face.level(x, z); return this.face.loose && l > -0.35 && Math.abs(y - TOP - l) < 0.8; } return this.works.some((w) => s > w.s0 && s < w.s1 && w.tops.some((t) => t.on && Math.abs(t.s - s) < t.w + 0.1 && Math.abs(t.y - y) < 0.7)); }

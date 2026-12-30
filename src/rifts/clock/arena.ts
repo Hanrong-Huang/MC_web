@@ -71,11 +71,11 @@ export class Arena {
   cog(x: number, z: number, dx: number, dz: number): void { this.cogs.push({ x, z, dx, dz, t: 0, hit: false, back: false }); }
   hand(at: number, dir: 1 | -1, dur: number): void { this.hands = { kind: 'hand', at, dir, t: -HAND_WARN, dur, s: this.lane(at), s2: null, hit: 0, gone: false, lag: 0.55 }; }
   shears(at: number, dur: number): void { this.hands = { kind: 'shears', at, dir: 1, t: -SHEAR_WARN, dur, s: this.lane(at + Math.PI - 0.2), s2: this.lane(at + Math.PI + 0.2), hit: 0, gone: false, lag: 0 }; }
-  private lane(a: number): Sign | null { const r = ARENA / 2, s = this.signs.get(SIGN.LANE, Math.sin(a) * r, -Math.cos(a) * r, 0.9, r, Math.atan2(Math.sin(a), -Math.cos(a))); if (s) s.a = 3; return s; }
+  private lane(a: number): Sign | null { const r = ARENA / 2, s = this.signs.get(SIGN.LANE, Math.sin(a) * r, -Math.cos(a) * r, 0.9, r, Math.atan2(Math.sin(a), -Math.cos(a))); if (s) s.a = 2.95; return s; }
   /** He struck here. A moment later he strikes here once more: it is still in the air. */
   shade(kind: Shade['kind'], x: number, z: number, yaw: number, bx: number, bz: number, r: number, after = SHADE): void { this.shades.push({ kind, x, z, yaw, bx, bz, r, t: -after, s: null, done: false }); }
   startBell(from: number): void {
-    const s = this.signs.get(SIGN.DISC, 0, 0, RIM - 0.2); if (s) s.a = 2.7;
+    const s = this.signs.get(SIGN.DISC, 0, 0, RIM - 0.2); if (s) s.a = 2.6;
     this.bell = { t: 0, most: 0, s, hurt: 0 };
     for (let i = 0; i < 12; i++) this.drop((from + 1 + i) % 12, 0.35 + i * 0.13);
   }
@@ -220,8 +220,8 @@ export class Arena {
     const b = this.bell, p = this.run.player;
     if (!b) return;
     b.t += dt; b.most = Math.max(b.most, this.fallen); b.hurt = Math.max(0, b.hurt - dt);
-    const hot = clamp01((b.t - 1.3) / 0.5);
-    if (b.s) b.s.k = clamp01(b.t / 1.6);
+    const hot = clamp01((b.t - 1.9) / 0.4);
+    if (b.s) b.s.k = clamp01(b.t / 2.1);
     if (hot >= 1 && b.hurt <= 0 && Math.hypot(p.pos.x, p.pos.z) < RIM - 0.3) { b.hurt = 0.55; this.hurt('bell', 4, 0, 0, 13); }
     if (hot > 0 && particles.room(0.5)) for (let i = 0; i < 2; i++) { const u = Math.random() * 6.28, r = Math.sqrt(Math.random()) * RIM; particles.add({ kind: P.DOT, x: Math.sin(u) * r, y: TOP + 0.1, z: Math.cos(u) * r, vx: 0, vy: 3 + Math.random() * 3, vz: 0, life: 0.5, size: 0.2, grow: 0.02, r: 0.75, g: 0.4, b: 1.2, add: true, lit: LIT.SELF, outT: 0.3 }); }
     // every hour back in its place: the stroke he put all his weight in never fell
@@ -229,7 +229,7 @@ export class Arena {
       for (const q of this.slabs) { q.on = false; q.y = 0; }
       this.endBell(); this.done('bell'); this.sfx('impact', 0, 0); this.run.shake(0.6, 0.3); this.dust(0, 0, 30, 11);
       if (!this.him.away) this.him.thrown('bell', 36, 5.6);
-    } else if (b.t > 4.6) this.endBell();
+    } else if (b.t > 5.2) this.endBell();
   }
   private endBell(): void { if (this.bell?.s) this.bell.s.on = false; this.bell = null; }
 
@@ -291,7 +291,10 @@ export class Arena {
     const ux = Math.sin(a), uz = -Math.cos(a), nx = -uz * dir, nz = ux * dir, c = cold;
     d.plain(); d.light = 1; d.at(TILE.iron, ux * 9.2, TOP + 1.25, uz * 9.2, ux, uz, 15.6, 2.3, 0.55); d.at(TILE.brass, ux * 14.2, TOP + 1.3, uz * 14.2, ux, uz, 3.6, 2.7, 1); d.at(TILE.brass_old, ux * 17.7, TOP + 1.2, uz * 17.7, ux, uz, 2, 2, 0.6); d.at(TILE.brass, ux * 9.2, TOP + 2.45, uz * 9.2, ux, uz, 15.8, 0.24, 0.8);
     d.glowing = 1; d.tint(0.75 - 0.4 * c, 0.3 + 0.4 * c, 1.3); d.at(TILE.glow, ux * 9.8 + nx * 0.32, TOP + 1.2, uz * 9.8 + nz * 0.32, ux, uz, 17, 0.2, 0.08); d.at(TILE.glow, ux * 9.8 + nx * 0.32, TOP + 0.4, uz * 9.8 + nz * 0.32, ux, uz, 17, 0.14, 0.08);
-    for (let i = 0; i < 5; i++) { const q = a - dir * (0.05 + i * 0.1), k = (1 - i / 5) * 0.5; d.tint(0.5 * k, 0.2 * k + 0.2 * c * k, k); d.at(TILE.glow, Math.sin(q) * 10.4, TOP + 0.05 + i * 0.004, -Math.cos(q) * 10.4, Math.sin(q), -Math.cos(q), 16.8, 0.04, 1.3); }
+    for (let i = 0; i < 6; i++) { // (the light it draws behind it)
+      const q = a - dir * (0.05 + i * 0.085), k = (1 - i / 6) * 0.5, sn = Math.sin(q), cs = -Math.cos(q); d.tint(0.5 * k, 0.2 * k + 0.2 * c * k, k);
+      for (const [r, l, w] of [[5.5, 6, 0.66], [11.4, 6, 1.12], [16.6, 4.6, 1.55]] as const) d.at(TILE.glow, sn * r, TOP + 0.05 + i * 0.004, cs * r, sn, cs, l, 0.04, w);
+    }
     d.plain(); for (let j = 4; j < 19; j += 3) d.glow(ux * j + nx * 0.5, TOP + 1.2, uz * j + nz * 0.5, 1.5, 0.28, 0.12 + 0.12 * c, 0.6);
   }
   /** The outer hours, each a slab of its own. */
@@ -301,7 +304,7 @@ export class Arena {
       if (this.cut >= 0 ? (this.loose ? i >= this.cut : i < this.cut) : !this.loose) continue;
       if (b.y < -36) continue;
       const a = i * HOURS, sn = Math.sin(a), cs = -Math.cos(a), shake = b.on && b.t > 0 && b.t < SHAKE ? b.t / SHAKE : 0, j = shake * 0.07, y = TOP + b.y + (rnd(i, Math.floor(b.t * 60), 3) - 0.5) * j, tilt = b.on ? Math.min(0.5, -b.y * 0.05) * (i % 2 ? 1 : -1) : 0, big = i % 3 === 0;
-      d.plain(); d.light = 0.72 + 0.28 * Math.max(0, 1 + b.y / 12);
+      d.plain(); d.light = 0.72 + 0.28 * Math.max(0, 1 + b.y / 12); d.tint(0.9, 1, 1.22);
       for (const [r, w, dd] of [[13.75, 6.75, 2.2], [15.9, 7.85, 2.2], [18.05, 8.95, 2.2]] as const) d.at(TILE.dial_dark, sn * r, y - 0.5, cs * r, -cs, sn, w, 0.98, dd, tilt);
       d.at(TILE.brass, sn * 19.6, y - 0.42, cs * 19.6, -cs, sn, 9.9, 0.98, 1, tilt); d.at(TILE.brass_old, sn * 12.7, y - 0.44, cs * 12.7, -cs, sn, 6.4, 0.98, 0.22, tilt);
       d.at(TILE.dial, sn * 15.6, y + 0.015, cs * 15.6, -cs, sn, big ? 1.7 : 0.8, 0.04, 3.4, tilt); d.at(TILE.iron, sn * 16, y - 1.3, cs * 16, -cs, sn, 5, 0.8, 4, tilt);
