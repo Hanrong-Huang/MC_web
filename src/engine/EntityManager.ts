@@ -16,6 +16,13 @@ import type { Player } from './Player';
 import { ENT_FLAGS, type EntState, type GoneWhy, type PlayerHit, type NetFx, type ClientMsg, type Dim, type Pose } from '../net/protocol';
 import { netherFX } from './NetherFX';
 import { MobModels, LimbSet, MOB_EXPOSURE, MAGMA_SIZES, rollVariant } from './MobModels';
+import { NEW_KINDS, NEW_STATS, NEW_MELEE, NEW_ORB_GLOW, HOPPERS, OAK_BOAT, WATER_KINDS, AIR_KINDS, type NewKind } from './mobs/kinds';
+import { MobBrain, dietOf, type Host } from './mobs/brain';
+import { MobX, ACTS } from './mobs/state';
+import { animateRig } from './mobs/anim';
+import { babyHead } from './mobs/registry';
+import { SLIME_SIZES } from './mobs/modelsHostile';
+import { buildBoat, updateBoat, driveBoat } from './mobs/boat';
 import { buildOrbRig, setOrbOpen, disposeOrb, orbGlowTexture, orbStarTexture, ORB_GLOW, ORB_IDLE_GLOW, OrbRig } from './CatcherOrb';
 import type { GroundDropSave } from './Persistence';
 
@@ -28,6 +35,7 @@ const CART_SLOPE_G = 6, CART_BOOST = 14, CART_MAX = 8;
 Object.assign(ORB_GLOW, {
   piglin: 0xf7cf45, zombified_piglin: 0x9ccf6a, hoglin: 0xe0906a,
   blaze: 0xffc030, wither_skeleton: 0x8a8a9a, magma_cube: 0xff6a18,
+  ...NEW_ORB_GLOW,
 });
 
 export type MobKind =
@@ -36,8 +44,9 @@ export type MobKind =
   | 'wolf' | 'villager' | 'phantom' | 'horse' | 'cat'
   | 'cinderling' | 'ashstalker' | 'emberghast'
   | 'rabbit' | 'bat'
-  | 'piglin' | 'zombified_piglin' | 'hoglin' | 'strider' | 'blaze' | 'wither_skeleton' | 'magma_cube';
-export type EntityKind = 'drop' | MobKind | 'arrow' | 'tnt' | 'falling' | 'particle' | 'bobber' | 'catcher' | 'orbfx' | 'minecart';
+  | 'piglin' | 'zombified_piglin' | 'hoglin' | 'strider' | 'blaze' | 'wither_skeleton' | 'magma_cube'
+  | NewKind;
+export type EntityKind = 'drop' | MobKind | 'arrow' | 'tnt' | 'falling' | 'particle' | 'bobber' | 'catcher' | 'orbfx' | 'minecart' | 'boat';
 
 const MOB_KINDS = new Set<EntityKind>([
   'pig', 'chicken', 'sheep', 'cow',
@@ -46,6 +55,7 @@ const MOB_KINDS = new Set<EntityKind>([
   'cinderling', 'ashstalker', 'emberghast',
   'rabbit', 'bat',
   'piglin', 'zombified_piglin', 'hoglin', 'strider', 'blaze', 'wither_skeleton', 'magma_cube',
+  ...NEW_KINDS,
 ]);
 
 /** Nether regions a spawn attempt can land in. */
@@ -177,10 +187,16 @@ const MOB_STATS: Record<MobKind, MobStats> = {
   blaze: { box: { w: 0.6, h: 1.8 }, hp: 20, speed: 2.0, hostile: true },
   wither_skeleton: { box: { w: 0.7, h: 2.4 }, hp: 20, speed: 2.5, hostile: true },
   magma_cube: { box: { w: 1.04, h: 1.04 }, hp: 4, speed: 2.2, hostile: true },
+  ...NEW_STATS,
 };
 /** Melee mobs that deal contact damage while chasing. */
 const MELEE_MOBS = new Set<MobKind>(['zombie', 'spider', 'cinderling', 'ashstalker',
-  'piglin', 'zombified_piglin', 'hoglin', 'wither_skeleton', 'magma_cube']);
+  'piglin', 'zombified_piglin', 'hoglin', 'wither_skeleton', 'magma_cube',
+  'drowned', 'husk', 'cave_spider', 'gloomlure', 'slime']);
+/** Undead that the morning sun sets alight (husks are baked past caring). */
+const SUNBURNT = new Set<string>(['zombie', 'skeleton', 'phantom', 'drowned', 'stray']);
+/** Bow-carrying mobs. */
+const ARCHERS = new Set<string>(['skeleton', 'stray']);
 /** Nether natives that shrug off fire: never set alight (vanilla fire immunity). */
 const FIRE_IMMUNE = new Set<string>(['blaze', 'magma_cube', 'wither_skeleton', 'zombified_piglin', 'strider',
   'emberghast', 'cinderling', 'ashstalker']);
@@ -194,6 +210,8 @@ const MELEE: Partial<Record<MobKind, [number, number, number]>> = {
   spider: [2, 1.4, 1], cinderling: [2, 1.1, 0.7], ashstalker: [4, 1.3, 1],
   piglin: [5, 1.3, 1], zombified_piglin: [5, 1.3, 1], hoglin: [6, 1.7, 1.3],
   wither_skeleton: [5, 1.5, 1],
+  polar_bear: [5, 1.7, 1.2], goat: [2, 1.4, 1.4], stone_guardian: [8, 2, 1.5],
+  ...NEW_MELEE,
 };
 
 /** Hitbox + health for a mob of this kind/variant (magma cubes by size). */
@@ -203,8 +221,14 @@ function mobBody(kind: MobKind, variant: number): { box: { w: number; h: number 
     const s = MAGMA_SIZES[variant] ?? 1;
     return { box: { w: 0.52 * s, h: 0.52 * s }, hp: s * s };
   }
+  if (kind === 'slime') {
+    const s = SLIME_SIZES[variant] ?? 1;
+    return { box: { w: s * 0.96, h: s * 0.96 }, hp: [2, 6, 14][variant] ?? 6 };
+  }
   return { box: { ...st.box }, hp: st.hp };
 }
+/** Shared by every entity that isn't a rigged mob. */
+const NO_MOBX = new MobX();
 
 export class Entity {
   kind: EntityKind;
@@ -303,6 +327,8 @@ export class Entity {
   /** scratch steering output from petChase (consumed by the caller) */
   _wishX = 0;
   _wishZ = 0;
+  /** pastimes, steering and eased animation values of a mob (src/engine/mobs) */
+  mx: MobX = NO_MOBX;
   // animation state (render-only)
   /** eased body yaw the mesh actually shows (AI yaw changes snap; this turns) */
   visYaw = 0;
@@ -423,7 +449,9 @@ export type PlayerLike = Player | RemotePlayerTarget;
 
 /** Entity kinds that are shared in multiplayer (particles, falling sand,
  *  bobbers and capture-orb effects stay local). */
-const NET_KINDS = new Set<string>([...MOB_KINDS, 'drop', 'arrow', 'tnt', 'minecart']);
+const NET_KINDS = new Set<string>([...MOB_KINDS, 'drop', 'arrow', 'tnt', 'minecart', 'boat']);
+/** Things you sit in: placed, punched apart and saved, never mobs. */
+const isVehicle = (kind: string): boolean => kind === 'minecart' || kind === 'boat';
 
 export class EntityManager {
   entities: Entity[] = [];
@@ -449,6 +477,10 @@ export class EntityManager {
   /** Multiplayer lease guard. False leaves a locked container untouched by explosions. */
   canDestroyBlock: ((x: number, y: number, z: number) => boolean) | null = null;
   private models = new MobModels();
+  /** what the overworld creatures do with themselves */
+  readonly brain: MobBrain;
+  /** where the camera looks this frame (animation is skipped behind it) */
+  private camF = new THREE.Vector3(0, 0, -1);
   /** dying mobs' meshes playing the topple-over before their poof */
   private corpses: { mesh: THREE.Group; mats: THREE.MeshLambertMaterial[]; t: number; w: number; x: number; y: number; z: number }[] = [];
   private shadowTex: THREE.CanvasTexture | null = null;
@@ -477,6 +509,8 @@ export class EntityManager {
     this.world = world;
     this.atlas = atlas;
     this.audio = audio;
+    this.brain = new MobBrain(this as unknown as Host);
+    this.brain.isFoe = (m) => MOB_STATS[m.kind as MobKind]?.hostile === true && !this.isPet(m);
   }
 
   setPlayer(p: Player): void { this.player = p; }
@@ -558,6 +592,7 @@ export class EntityManager {
     const body = mobBody(kind, variant);
     const e = new Entity(kind, { x, y, z }, body.box, mesh);
     e.limbs = limbs;
+    e.mx = new MobX();
     e.hp = body.hp;
     e.moveSpeed = stats.speed;
     e.materials = mats;
@@ -569,13 +604,24 @@ export class EntityManager {
     mesh.position.set(x, y, z);
     mesh.rotation.y = e.yaw;
     // soft contact shadow under grounded mobs (flyers get none)
-    if (kind !== 'phantom' && kind !== 'emberghast' && kind !== 'bat') {
+    if (kind !== 'phantom' && kind !== 'emberghast' && kind !== 'bat' && !WATER_KINDS.has(kind) && kind !== 'bee') {
       e.shadow = this.makeShadow(Math.min(1.6, body.box.w));
       mesh.add(e.shadow);
     }
+    if (kind === 'gloomlure' && limbs.rig?.lamp) limbs.rig.lamp.add(this.lampGlow());
     this.register(e);
     this.scene.add(mesh);
     return e;
+  }
+
+  private lampMat: THREE.SpriteMaterial | null = null;
+  /** The halo round a gloomlure's lamp: from afar it could be anyone's torch. */
+  private lampGlow(): THREE.Sprite {
+    this.lampMat ??= new THREE.SpriteMaterial({ map: orbGlowTexture(), color: 0xffc070, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false });
+    const s = new THREE.Sprite(this.lampMat);
+    s.position.set(0, -0.12, 0);
+    s.scale.setScalar(1.5);
+    return s;
   }
 
   /** Is this entity a captured pet belonging to the player? (Excludes tamed
@@ -586,23 +632,23 @@ export class EntityManager {
   }
 
   /** Save shape for the player's pets (wild mobs are not persisted). */
-  savePets(): { kind: string; x: number; y: number; z: number; hp: number; sitting: boolean }[] {
-    const out: { kind: string; x: number; y: number; z: number; hp: number; sitting: boolean }[] = [];
+  savePets(): { kind: string; x: number; y: number; z: number; hp: number; sitting: boolean; v?: number }[] {
+    const out: ReturnType<EntityManager['savePets']> = [];
     for (const e of this.entities) {
       if (!this.isPet(e) || e.dead) continue;
       out.push({
         kind: e.kind as string, x: e.pos.x, y: e.pos.y, z: e.pos.z,
-        hp: e.hp, sitting: e.sitting,
+        hp: e.hp, sitting: e.sitting, ...(e.variant ? { v: e.variant } : {}),
       });
     }
     return out;
   }
 
   /** Re-create pets from a save. Unknown kinds are skipped. */
-  loadPets(pets: { kind: string; x: number; y: number; z: number; hp: number; sitting: boolean }[]): void {
+  loadPets(pets: { kind: string; x: number; y: number; z: number; hp: number; sitting: boolean; v?: number }[]): void {
     for (const s of pets) {
       if (!MOB_KINDS.has(s.kind as MobKind)) continue;
-      const e = this.spawnMob(s.kind as MobKind, s.x, s.y, s.z);
+      const e = this.spawnMob(s.kind as MobKind, s.x, s.y, s.z, Number.isInteger(s.v) ? s.v : undefined);
       e.tamed = true;
       e.ownerName = 'player';
       e.sitting = s.sitting;
@@ -652,7 +698,7 @@ export class EntityManager {
   /** Recall an owned pet back into a catcher. Returns its kind (or null). The
    *  pet dissolves into a beam that streams back to the player's hand. */
   recallPet(e: Entity): string | null {
-    if (!this.isPet(e) || e.dead) return null;
+    if (!this.isPet(e) || e.dead || !CAPTURABLE.has(e.kind)) return null; // (a befriended fox isn't orb-kept)
     const kind = e.kind;
     e.dead = true;
     e.netWhy = 'capture';
@@ -772,7 +818,7 @@ export class EntityManager {
       const dx = e.pos.x - m.pos.x, dz = e.pos.z - m.pos.z;
       if (Math.hypot(dx, dz) > hw) continue;
       if (e.pos.y < m.pos.y - slack || e.pos.y > m.pos.y + m.box.h + slack) continue;
-      const ok = this.isPet(m) || CAPTURABLE.has(m.kind);
+      const ok = CAPTURABLE.has(m.kind);
       const d = Math.hypot(dx, e.pos.y - (m.pos.y + m.box.h * 0.5), dz);
       // prefer a valid catch; among equals, the closest
       if ((ok && !bestOk) || ((ok === bestOk) && d < bestD)) { best = m; bestD = d; bestOk = ok; }
@@ -849,7 +895,7 @@ export class EntityManager {
   private resolveCatcherHit(e: Entity, m: Entity): void {
     const p = this.player;
     const o = e.orb!;
-    if (this.isPet(m)) {
+    if (this.isPet(m) && CAPTURABLE.has(m.kind)) {
       // your own pet: it streams back to your hand along a beam
       const kind = this.recallPet(m);
       this.orbBurst(e.pos.x, e.pos.y, e.pos.z, ORB_IDLE_GLOW, 8);
@@ -1331,9 +1377,10 @@ export class EntityManager {
       this.shadowTex = new THREE.CanvasTexture(c);
     }
     const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(w * 1.6, w * 1.6),
+      UNIT_QUAD,
       new THREE.MeshBasicMaterial({ map: this.shadowTex, transparent: true, depthWrite: false, opacity: 0.5 }),
     );
+    m.scale.setScalar(w * 1.6);
     m.rotation.x = -Math.PI / 2;
     m.position.y = 0.02;
     m.renderOrder = 1;
@@ -1862,7 +1909,7 @@ export class EntityManager {
     const r2 = (v: number): number => Math.round(v * 100) / 100;
     const s: EntState = {
       n: e.nid!, k: e.kind,
-      d: (e.kind === 'minecart' ? e.cartDim : e.kind === 'drop' ? e.dropDim : this.world.dimension) as Dim,
+      d: (isVehicle(e.kind) ? e.cartDim : e.kind === 'drop' ? e.dropDim : this.world.dimension) as Dim,
       x: r2(e.pos.x), y: r2(e.pos.y), z: r2(e.pos.z), yw: r2(e.yaw),
     };
     let f = e.onGround ? ENT_FLAGS.ground : 0;
@@ -1870,6 +1917,7 @@ export class EntityManager {
       s.hp = Math.round(e.hp * 10) / 10;
       if (e.variant) s.v = e.variant;
       if (e.state !== 'idle') s.st = e.state;
+      else if (e.mx.act) s.st = e.mx.act; // a pastime (older clients just see it standing)
       if (e.baby) f |= ENT_FLAGS.baby;
       if (e.sheared) f |= ENT_FLAGS.sheared;
       if (e.tamed) f |= ENT_FLAGS.tamed;
@@ -1897,7 +1945,7 @@ export class EntityManager {
       if (e.stuckT >= 0) f |= ENT_FLAGS.stuck;
     } else if (e.kind === 'tnt') {
       s.ft = r2(e.fuseT);
-    } else if (e.kind === 'minecart') {
+    } else if (isVehicle(e.kind)) {
       s.vx = r2(e.vel.x); s.vz = r2(e.vel.z);
       s.hp = e.hp;
       if (e.ridden) f |= ENT_FLAGS.ridden;
@@ -1961,7 +2009,7 @@ export class EntityManager {
     for (const e of this.entities) {
       if (!e.nid || e.dead) continue;
       if (e.remote) { e.dead = true; e.netSilent = true; continue; }
-      if (e.kind === 'drop' || e.kind === 'minecart' || (e.tamed && e.ownerName === 'player')) continue;
+      if (e.kind === 'drop' || isVehicle(e.kind) || (e.tamed && e.ownerName === 'player')) continue;
       e.dead = true;
     }
     this.remoteTargets.clear();
@@ -2008,6 +2056,8 @@ export class EntityManager {
         e.vel.y = 0;
       } else if (st.k === 'minecart') {
         e = this.spawnMinecart(st.x - 0.5, st.y - RAIL_Y, st.z - 0.5, st.d);
+      } else if (st.k === 'boat') {
+        e = this.spawnBoat(st.x, st.y, st.z, st.yw, st.d);
       }
     } finally {
       this.netApplying = false;
@@ -2026,8 +2076,8 @@ export class EntityManager {
     e.baby = baby;
     const kind = e.kind as MobKind;
     e.mesh.scale.setScalar(baby ? 0.55 : 1);
-    e.limbs?.head?.scale.setScalar(baby ? (kind === 'horse' ? 1.25 : kind === 'hoglin' ? 1.15 : 1.6) : 1);
-    const b = MOB_STATS[kind].box;
+    e.limbs?.head?.scale.setScalar(baby ? babyHead(kind) ?? (kind === 'hoglin' ? 1.15 : 1.6) : 1);
+    const b = mobBody(kind, e.variant).box;
     e.box = baby ? { w: b.w * 0.6, h: b.h * 0.6 } : { ...b };
   }
 
@@ -2061,7 +2111,10 @@ export class EntityManager {
         e.angryT = has(ENT_FLAGS.angry) ? 1 : 0;
       }
       e.cold = has(ENT_FLAGS.cold);
-      e.state = (st.st ?? 'idle') as Entity['state'];
+      const act = st.st !== undefined && ACTS.has(st.st) ? st.st : '';
+      e.state = (act ? 'idle' : st.st ?? 'idle') as Entity['state'];
+      if (act !== e.mx.act) e.mx.act = act;
+      e.mx.actT = 9;
       if (st.ft !== undefined) e.fuseT = st.ft;
       e.ownerName = st.on ? (st.on === this.net?.myName ? 'player' : st.on) : null;
       if (!own && (st.hc ?? 0) > e.hurtN) {
@@ -2081,7 +2134,7 @@ export class EntityManager {
       e.stuckT = has(ENT_FLAGS.stuck) ? Math.max(0, e.stuckT) : -1;
     } else if (e.kind === 'tnt') {
       if (st.ft !== undefined) e.fuseT = st.ft;
-    } else if (e.kind === 'minecart') {
+    } else if (isVehicle(e.kind)) {
       e.vel = { x: st.vx ?? 0, y: 0, z: st.vz ?? 0 };
       e.ridden = has(ENT_FLAGS.ridden);
     }
@@ -2139,8 +2192,7 @@ export class EntityManager {
           e.pos.z + (Math.random() - 0.5) * e.box.w);
       }
       this.animateMob(e, dt, this.focus(e));
-      const sitting = (e.kind === 'wolf' || e.kind === 'cat') && e.sitting;
-      this.placeMob(e, dt, sitting ? -0.12 * e.mesh.scale.y : 0);
+      this.placeMob(e, dt);
       return;
     }
     switch (e.kind) {
@@ -2168,6 +2220,10 @@ export class EntityManager {
         e.mesh.visible = e.cartDim === this.world.dimension;
         e.mesh.position.set(e.pos.x, e.pos.y, e.pos.z);
         e.mesh.rotation.y = e.yaw;
+        break;
+      case 'boat':
+        e.mesh.visible = e.cartDim === this.world.dimension;
+        if (e.mesh.visible) updateBoat(e, dt, this.world, true);
         break;
       default: break;
     }
@@ -2268,6 +2324,7 @@ export class EntityManager {
   }
 
   update(dt: number, elapsed: number, camQ: THREE.Quaternion): void {
+    this.camF.set(0, 0, -1).applyQuaternion(camQ);
     if (this.net) this.netDimCheck();
     this.refreshMobList();
     for (const e of this.entities) {
@@ -2289,6 +2346,10 @@ export class EntityManager {
         case 'catcher': this.updateCatcher(e, dt); break;
         case 'orbfx': this.updateOrbFx(e, dt); break;
         case 'minecart': this.updateCart(e, dt); break;
+        case 'boat':
+          e.mesh.visible = e.cartDim === this.world.dimension;
+          if (e.mesh.visible && !e.ridden) updateBoat(e, dt, this.world, false, this.player);
+          break;
         default: this.updateMob(e, dt); break;
       }
     }
@@ -2648,6 +2709,8 @@ export class EntityManager {
     if (e.kind === 'blaze') { this.updateBlaze(e, dt); return; }
     // a ridden horse is driven by the player (see Player.updateRiding)
     if (e.ridden) return;
+    // swimmers, flyers and prowlers under water steer themselves
+    if (this.brain.update(e, dt, p)) return;
 
     this.tintMob(e);
     // nether mobs trail a few embers while hunting the player
@@ -2668,6 +2731,7 @@ export class EntityManager {
         && !e.target.tamed && !e.sitting) {
         this.petChase(e, dt);
         if (e.kind === 'magma_cube' && this.magmaHop(e, dt, true)) { e._wishX = 0; e._wishZ = 0; }
+        if (e.kind === 'slime' && this.brain.hop(e, dt)) { e._wishX = 0; e._wishZ = 0; }
         const res2 = this.applyGroundMove(e, dt, e._wishX, e._wishZ, e.moveSpeed * 1.6);
         if ((res2.hitX || res2.hitZ) && e.onGround && (e._wishX !== 0 || e._wishZ !== 0)) e.vel.y = JUMP_V;
         this.animateMob(e, dt, p);
@@ -2691,10 +2755,11 @@ export class EntityManager {
       else if (this.isPet(e)) this.petCombat(e, dt);
       const fspeed = e.moveSpeed * (distToPlayer > 8 ? 2.2 : 1);
       if (e.kind === 'magma_cube' && (wishX !== 0 || wishZ !== 0) && this.magmaHop(e, dt, false)) { wishX = 0; wishZ = 0; }
+      if (e.kind === 'slime' && (wishX !== 0 || wishZ !== 0) && this.brain.hop(e, dt)) { wishX = 0; wishZ = 0; }
       const res = this.applyGroundMove(e, dt, wishX, wishZ, fspeed);
       if ((res.hitX || res.hitZ) && e.onGround && (wishX !== 0 || wishZ !== 0)) e.vel.y = JUMP_V;
       this.animateMob(e, dt, p);
-      this.placeMob(e, dt, e.sitting ? -0.12 * e.mesh.scale.y : 0);
+      this.placeMob(e, dt, e.sitting && !e.limbs?.rig ? -0.12 * e.mesh.scale.y : 0);
       return;
     }
 
@@ -2735,7 +2800,7 @@ export class EntityManager {
       const dx = qx - e.pos.x, dz = qz - e.pos.z;
       const d = Math.hypot(dx, dz) || 1;
       let dir = 1;
-      if (e.kind === 'skeleton') {
+      if (ARCHERS.has(e.kind)) {
         // keep bow range: retreat when close, hold at mid range
         if (d < 6) dir = -1;
         else if (d < 13) dir = 0;
@@ -2762,11 +2827,15 @@ export class EntityManager {
     }
     // a grazing sheep stands still with its head in the grass; an admiring
     // piglin stands turning its gold over
-    if (e.grazeT > 0 || e.admireT > 0) { wishX = 0; wishZ = 0; }
+    if (e.grazeT > 0 || e.admireT > 0 || (!lured && this.brain.holds(e))) { wishX = 0; wishZ = 0; }
 
+    if (lured) e.mx.act = '';
+    const beast = this.brain.angry(e); // a roused bear, goat or guardian
     const angryWolf = e.kind === 'wolf' && e.angryT > 0 && e.state === 'chase';
     let speed = lured ? e.moveSpeed * 1.4
-      : e.state === 'flee' ? e.moveSpeed * 2.2 : angryWolf ? e.moveSpeed * 2.4 : e.moveSpeed;
+      : e.state === 'flee' ? e.moveSpeed * 2.2 : angryWolf || beast ? e.moveSpeed * 2.4 : e.moveSpeed;
+    if (e.kind === 'penguin' && (e.mx.act === 'slide' || e.mx.wet)) speed *= 3; // clumsy on foot, quick on its belly
+    if (e.kind === 'gloomlure' && e.angryT > 0) speed *= 1.5;
     // nether gaits: provoked zombified piglins and hunting hoglins charge;
     // a strider off the lava shuffles; magma cubes cover ground mid-leap
     if (e.state === 'chase' && (e.kind === 'zombified_piglin' || e.kind === 'hoglin')) speed *= 1.35;
@@ -2775,16 +2844,8 @@ export class EntityManager {
       speed *= 1 + (MAGMA_SIZES[e.variant] ?? 1) * 0.15;
       if ((wishX !== 0 || wishZ !== 0) && this.magmaHop(e, dt, e.state === 'chase')) { wishX = 0; wishZ = 0; }
     }
-    // rabbits bound: they only cover ground mid-hop, pausing between leaps
-    if (e.kind === 'rabbit' && (wishX !== 0 || wishZ !== 0)) {
-      e.shootCooldown -= dt;
-      if (e.onGround) {
-        if (e.shootCooldown <= 0) {
-          e.vel.y = e.state === 'flee' ? 6.2 : 5.2;
-          e.shootCooldown = e.state === 'flee' ? 0.05 : 0.25 + Math.random() * 0.35;
-        } else { wishX = 0; wishZ = 0; }
-      }
-    }
+    // rabbits, frogs and slimes bound: they only cover ground mid-hop
+    if (HOPPERS.has(e.kind) && (wishX !== 0 || wishZ !== 0) && this.brain.hop(e, dt)) { wishX = 0; wishZ = 0; }
     const airborne = !e.onGround;
     const res = this.applyGroundMove(e, dt, wishX, wishZ, speed);
     // a magma cube lands with a squash and a wet slap
@@ -2796,18 +2857,24 @@ export class EntityManager {
         if (d < 20) this.audio.mobSound('magma_cube', (1 - d / 20) * 0.8, 'idle');
       }
     }
+    // a big slime splats goo where it lands
+    if (e.kind === 'slime' && airborne && e.onGround && e.variant > 0) {
+      this.spriteParticles('goo', (c) => { c.fillStyle = '#6cc452'; c.fillRect(2, 2, 4, 4); c.fillStyle = '#a8f08c'; c.fillRect(2, 2, 2, 1); },
+        2 + e.variant * 3, e.pos.x, e.pos.y + 0.1, e.pos.z, e.box.w, 0.12, 1.6, 0.5, 9);
+    }
     // hop single-block barriers; spiders just climb straight up walls
     if ((res.hitX || res.hitZ) && (wishX !== 0 || wishZ !== 0)) {
-      if (e.kind === 'spider') e.vel.y = Math.max(e.vel.y, 3.2);
-      else if (e.onGround) e.vel.y = JUMP_V;
+      if (e.kind === 'spider' || e.kind === 'cave_spider') e.vel.y = Math.max(e.vel.y, 3.2);
+      else if (e.onGround && !HOPPERS.has(e.kind)) e.vel.y = e.kind === 'goat' ? JUMP_V * 1.4 : JUMP_V; // goats clear two blocks
+      else if (e.onGround && e.mx.wet) e.vel.y = 6; // out of the pond
     }
     // chickens flutter down instead of dropping like a stone
-    if (e.kind === 'chicken' && !e.onGround && e.vel.y < -2.2) e.vel.y = -2.2;
+    if ((e.kind === 'chicken' || e.kind === 'duck') && !e.onGround && e.vel.y < -2.2) e.vel.y = -2.2;
 
     // melee contact attacks — on the pet it is fighting, else on the player
     // (crossbow piglins shoot instead; babies only play)
     const shooter = e.kind === 'piglin' && (e.variant & 1) !== 0;
-    if ((MELEE_MOBS.has(e.kind as MobKind) || angryWolf) && !shooter && !e.baby && e.attackCooldown <= 0 && e.state === 'chase'
+    if ((MELEE_MOBS.has(e.kind as MobKind) || angryWolf || beast || (foe && e.kind === 'stone_guardian')) && !shooter && !e.baby && e.attackCooldown <= 0 && e.state === 'chase'
       && (foe || !p.dead)) {
       const dx = qx - e.pos.x, dz = qz - e.pos.z;
       const dy = qy - e.pos.y;
@@ -2817,14 +2884,18 @@ export class EntityManager {
         const sz = MAGMA_SIZES[e.variant] ?? 1;
         dmg = sz === 1 ? 3 : sz === 2 ? 4 : 6; reach = e.box.w * 0.5 + 0.55; cd = 0.8;
       }
-      if (Math.hypot(dx, dz) < reach + (foe ? foe.box.w * 0.5 : 0) && Math.abs(dy) < 2) {
+      if (e.kind === 'slime') { dmg = e.variant * 2; reach = e.box.w * 0.5 + 0.5; cd = 0.9; } // the tiny ones only bump you
+      if (dmg > 0 && Math.hypot(dx, dz) < reach + (foe ? foe.box.w * 0.5 : 0) && Math.abs(dy) < 2) {
         e.attackCooldown = cd;
-        e.swingT = e.kind === 'hoglin' ? 0.45 : 0.3;
+        e.swingT = e.kind === 'hoglin' ? 0.45 : e.kind === 'stone_guardian' ? 0.5 : 0.3;
+        if (e.kind === 'stone_guardian') { this.audio.mobSound('stone_guardian', 0.8, 'hurt'); if (foe) foe.vel.y = 9; }
         if (foe) {
           this.hurt(foe, dmg, dx, dz, e);
         } else if (p.mode === 'survival') {
           const landed = p.damage(dmg, e, `Slain by ${mobWithArticle(e.kind as string)}`);
-          p.applyKnockback(dx, dz, e.kind === 'ashstalker' ? 7 : e.kind === 'hoglin' ? 11 : 5);
+          p.applyKnockback(dx, dz, e.kind === 'ashstalker' ? 7 : e.kind === 'hoglin' || e.kind === 'stone_guardian' ? 11 : e.kind === 'goat' ? 10 : 5);
+          if (e.kind === 'husk' && landed) p.addEffect('hunger', 8, 0);
+          if (e.kind === 'goat') e.angryT = 0; // one good butt settles it
           // a hoglin tosses you skyward with its tusks; wither skeletons wither
           // (vanilla: 10 s of Wither I per landed cut)
           if (e.kind === 'hoglin') p.vel.y = Math.max(p.vel.y, 9.5);
@@ -2883,6 +2954,7 @@ export class EntityManager {
     const gb = hurt ? MOB_EXPOSURE * 0.5 : MOB_EXPOSURE;
     for (const m of e.materials) {
       m.color.setRGB(MOB_EXPOSURE, gb, gb);
+      if (m.userData.glows) { m.emissive.setRGB(1, hurt ? 0.4 : 1, hurt ? 0.4 : 1); continue; } // lit by its own paint
       if (ember >= 0) {
         const k = m.userData.ember ? (m.userData.core ? Math.min(1, ember * 14) : ember) : 0.03;
         m.emissive.setRGB(k, k * (m.userData.core ? 0.55 : 0.42), k * 0.05);
@@ -2928,12 +3000,14 @@ export class EntityManager {
   /** Would a wandering mob stepping along (dx,dz) walk off a >3-block drop, or
    *  into water, lava or a cactus? Walls are fine (it hops or bumps them). */
   private hazardAhead(e: Entity, dx: number, dz: number): boolean {
+    const wades = this.brain.wades(e.kind);
     const reach = e.box.w * 0.5 + 0.4;
     const x = Math.floor(e.pos.x + dx * reach), z = Math.floor(e.pos.z + dz * reach);
     const y = Math.floor(e.pos.y + 0.05);
     for (let dy = 0; dy >= -4; dy--) {
       const id = this.world.getBlock(x, y + dy, z);
       if (id === B.LAVA && e.kind === 'strider') return dy < -3; // lava is a strider's floor
+      if (id === B.WATER && wades) return false;
       if (id === B.WATER || id === B.LAVA || id === B.CACTUS) return true;
       if (id !== B.AIR && hasDef(id) && def(id).solid) return dy < -3; // floor found
     }
@@ -2949,7 +3023,9 @@ export class EntityManager {
     if (swimming && fluidPush(this.world, B.WATER, e.pos, e.box, FLOW_PUSH, true)) { px = FLOW_PUSH.x * 1.4; pz = FLOW_PUSH.z * 1.4; }
     e.vel.x += (wishX * speed + px - e.vel.x) * blend;
     e.vel.z += (wishZ * speed + pz - e.vel.z) * blend;
-    if (swimming) {
+    if (this.brain.float(e, dt)) {
+      // riding the surface
+    } else if (swimming) {
       e.vel.y += (1.8 - e.vel.y) * Math.min(1, 4 * dt);
     } else {
       e.vel.y -= GRAVITY * dt;
@@ -2990,6 +3066,19 @@ export class EntityManager {
   private animateMob(e: Entity, dt: number, p: PlayerLike): void {
     const limbs = e.limbs;
     if (!limbs) return;
+    if (limbs.rig) {
+      // rigged models: pose on fewer frames far off, hardly at all out of view
+      const x = e.mx, me = this.player!;
+      x.lag += dt;
+      const dx = e.pos.x - me.pos.x, dy = e.pos.y - me.pos.y - 1, dz = e.pos.z - me.pos.z, d2 = dx * dx + dy * dy + dz * dz;
+      const behind = d2 > 36 && dx * this.camF.x + dy * this.camF.y + dz * this.camF.z < 0.3 * Math.sqrt(d2) - e.box.h;
+      if (x.lag < (behind ? 0.4 : d2 > 1600 ? 0.066 : d2 > 576 ? 0.033 : 0)) return;
+      if (e.remote) x.wet = this.brain.isWet(e);
+      animateRig(e, Math.min(x.lag, 0.12), p, this.isLureFood(e.kind as MobKind, p.heldId()) && d2 < 100);
+      x.lag = 0;
+      if (e.kind === 'creeper') this.swell(e);
+      return;
+    }
     const hSpeed = Math.hypot(e.vel.x, e.vel.z);
     const L = limbs.legs;
     const sitting = (e.kind === 'wolf' || e.kind === 'cat') && e.sitting;
@@ -3247,13 +3336,14 @@ export class EntityManager {
       if (b.userData.baseY === undefined) b.userData.baseY = b.position.y;
       b.position.y = (b.userData.baseY as number) + (sitting ? 0 : Math.sin(e.age * 2.2) * 0.015 * Math.max(0, 1 - hSpeed));
     }
-    // creeper swell: puffs out (and trembles) as the fuse burns down
-    if (e.kind === 'creeper') {
-      const f = e.state === 'fuse' ? Math.max(0, Math.min(1, 1 - e.fuseT / 1.5)) : 0;
-      const wob = 1 + Math.sin(f * 100) * f * 0.01;
-      const sx = (1 + f * 0.4) * wob, sy = (1 + f * 0.1) / wob;
-      e.mesh.scale.set(sx, sy, sx);
-    }
+  }
+
+  /** Creeper: puffs out (and trembles) as the fuse burns down. */
+  private swell(e: Entity): void {
+    const f = e.state === 'fuse' ? Math.max(0, Math.min(1, 1 - e.fuseT / 1.5)) : 0;
+    const wob = 1 + Math.sin(f * 100) * f * 0.01;
+    const sx = (1 + f * 0.4) * wob, sy = (1 + f * 0.1) / wob;
+    e.mesh.scale.set(sx, sy, sx);
   }
 
   /** In love mode: find a nearby same-kind mate, spawn a baby, set cooldowns. */
@@ -3304,12 +3394,14 @@ export class EntityManager {
     if (kind === 'hoglin') return 6;
     if (kind === 'piglin' || kind === 'zombified_piglin' || kind === 'wither_skeleton') return 5;
     if (kind === 'magma_cube') return 4;
+    if (kind === 'gloomlure' || kind === 'panda') return 5;
     return 3;
   }
 
   /** Keep a pet's quarry sane: forget dead/captured/far-away targets so it
    *  trots back to the owner, and fight back at whatever picked a fight. */
   private retargetPet(e: Entity): void {
+    if (this.brain.pacifist(e)) { e.target = null; return; }
     const p = this.player!;
     const t = e.target;
     if (t) {
@@ -3376,9 +3468,7 @@ export class EntityManager {
     }
     // wing flap (a blaze spins its rods instead)
     if (e.limbs) {
-      for (let i = 0; i < e.limbs.legs.length; i++) {
-        e.limbs.legs[i].rotation.z = (i % 2 === 0 ? 1 : -1) * (Math.sin(e.age * 12) * 0.4 - 0.2);
-      }
+      if (e.limbs.rig) this.animateMob(e, dt, p);
       if (e.limbs.rods) e.limbs.rods.forEach((r, i) => { r.rotation.y += dt * (i % 2 ? -1.7 : 1.25); });
     }
     e.mesh.position.set(e.pos.x, e.pos.y, e.pos.z);
@@ -3556,7 +3646,7 @@ export class EntityManager {
   private petCombat(e: Entity, dt: number): void {
     e.attackCooldown = Math.max(0, e.attackCooldown - dt);
     if (e.attackCooldown > 0 || e.sitting) return;
-    if (e.target) return; // handled by petChase when a target is set
+    if (e.target || this.brain.pacifist(e)) return; // handled by petChase when a target is set
     for (const m of this.mobList) {
       // skip itself and every other tamed mob: a pet is a hostile *kind*, so
       // without this a released pet chewed on itself (3 dmg/0.7s) until it died
@@ -3602,19 +3692,7 @@ export class EntityManager {
     const res = moveEntity(this.world, e.pos, e.vel, dt, e.box);
     if (res.hitX || res.hitZ) e.stateTime = 0; // bounce off walls into a new dart
     e.yaw = Math.atan2(-e.vel.x, -e.vel.z);
-    if (e.limbs?.wings) {
-      const f = Math.sin(e.age * 34) * 0.9;
-      e.limbs.wings[0].rotation.y = f;
-      e.limbs.wings[1].rotation.y = -f;
-      const t0 = e.limbs.wings[0].children[1], t1 = e.limbs.wings[1].children[1];
-      if (t0) t0.rotation.y = f * 0.6;
-      if (t1) t1.rotation.y = -f * 0.6;
-    }
-    if (e.limbs?.faces) {
-      e.blinkT -= dt;
-      if (e.blinkT < -0.14) e.blinkT = 2 + Math.random() * 4;
-      for (const fc of e.limbs.faces) fc.mat.map = e.blinkT < 0 ? fc.closed : fc.open;
-    }
+    this.animateMob(e, dt, p);
     this.placeMob(e, dt);
   }
 
@@ -3656,12 +3734,7 @@ export class EntityManager {
       p.applyKnockback(dx, dz, 5);
     }
     e.attackCooldown = Math.max(0, e.attackCooldown - dt);
-    // flap animation
-    if (e.limbs) {
-      for (let i = 0; i < e.limbs.legs.length; i++) {
-        e.limbs.legs[i].rotation.z = (i % 2 === 0 ? 1 : -1) * (Math.sin(e.age * 12) * 0.4 - 0.2);
-      }
-    }
+    this.animateMob(e, dt, p);
     e.mesh.position.set(e.pos.x, e.pos.y, e.pos.z);
     e.mesh.rotation.y = e.yaw;
   }
@@ -3790,23 +3863,21 @@ export class EntityManager {
         this.tryBreed(e);
       }
       if (e.baby && (e.growT -= 0.05) <= 0) {
-        e.baby = false;
-        e.mesh.scale.setScalar(1);
-        e.limbs?.head?.scale.setScalar(1);
-        e.box = { ...MOB_STATS[e.kind as MobKind].box };
+        this.setBaby(e, false);
       }
       e.stateTime -= 0.05;
       const d = Math.hypot(p.pos.x - e.pos.x, p.pos.z - e.pos.z);
 
       // idle voices, attenuated by distance from the listener (you)
       const dv = Math.hypot(me.pos.x - e.pos.x, me.pos.z - e.pos.z);
-      if (dv < 24 && Math.random() < (e.state === 'chase' ? 0.008 : 0.0035)) {
+      if (dv < 24 && Math.random() < (e.state === 'chase' ? 0.008 : 0.0035) && e.mx.act !== 'sleep') {
+        e.mx.voice = 0.6; // opens its mouth
         this.audio.mobSound(e.kind, (1 - dv / 24) * 0.9, 'idle', ((e.pos.x - me.pos.x) * Math.cos(me.yaw) - (e.pos.z - me.pos.z) * Math.sin(me.yaw)) / Math.max(1, dv) * 0.7);
       }
 
       if (stats.hostile && e.state !== 'fuse' && !this.isPet(e)) {
         // undead catch fire at dawn when the sky can see them (water puts it out)
-        if (!isNight && (e.kind === 'zombie' || e.kind === 'skeleton' || e.kind === 'phantom')) {
+        if (!isNight && SUNBURNT.has(e.kind)) {
           const sky = this.world.skyLight(Math.floor(e.pos.x), Math.floor(e.pos.y + 1), Math.floor(e.pos.z));
           if (sky >= 0.95 && !inWater(this.world, e.pos, e.box)) e.burnT = Math.max(e.burnT, 3);
         }
@@ -3839,7 +3910,7 @@ export class EntityManager {
         }
 
         // skeleton archery (at its pet quarry if it has one, else the player)
-        if (e.kind === 'skeleton' && e.state === 'chase') {
+        if (ARCHERS.has(e.kind) && e.state === 'chase') {
           const aim = e.foe && !e.foe.dead ? e.foe : null;
           const aimD = aim ? foeD : d;
           e.shootCooldown -= 0.05;
@@ -3853,7 +3924,7 @@ export class EntityManager {
             if (!hit) {
               e.shootCooldown = 2.2;
               const spread = () => (Math.random() - 0.5) * 0.06;
-              this.shootArrow('skeleton', ex, ey, ez,
+              this.shootArrow(e.kind, ex, ey, ez,
                 (tx - ex) / dist3 + spread(),
                 (ty - ey) / dist3 + 0.035 * dist3 / 15 + spread(),
                 (tz - ez) / dist3 + spread(),
@@ -3917,9 +3988,17 @@ export class EntityManager {
       }
       // villagers scatter from zombies
       if (e.kind === 'villager') {
-        const z = this.nearestOf(e, 'zombie', 8);
+        const z = this.nearestOf(e, 'zombie', 8) ?? this.nearestOf(e, 'husk', 8) ?? this.nearestOf(e, 'drowned', 8);
         if (z) this.fleeFrom(e, z);
       }
+
+      this.brain.calmDown(e, d, p);
+      if (this.brain.tick(e, isNight, d, p)) {
+        if (e.stateTime <= 0) e.stateTime = 1;
+        if (d > 72 && !e.tamed) { e.dead = true; this.clearFoe(e); }
+        continue;
+      }
+      if (e.dead) continue;
 
       // grazing: sheep put their head down in the turf for two seconds, then the
       // grass is eaten (grass block -> dirt, or a tuft cleared) and a shorn fleece
@@ -3929,7 +4008,7 @@ export class EntityManager {
           const before = e.grazeT;
           e.grazeT = Math.max(0, e.grazeT - 0.05);
           if (e.kind === 'sheep' && before > 0.7 && e.grazeT <= 0.7) this.eatGrass(e);
-        } else if (e.state === 'idle' && e.onGround && this.grassUnder(e) && Math.random()
+        } else if (e.state === 'idle' && !e.mx.act && e.onGround && this.grassUnder(e) && Math.random()
           < (e.kind === 'horse' ? 1 / 300 : e.sheared || e.baby ? 1 / 120 : 1 / 500)) {
           e.grazeT = e.kind === 'horse' ? 3 : 2;
           e.stateTime = Math.max(e.stateTime, e.grazeT);
@@ -3955,7 +4034,7 @@ export class EntityManager {
           e.yaw = Math.random() * Math.PI * 2;
           e.stateTime = 2 + Math.random() * 4;
           // herd animals drift back toward their own kind instead of scattering
-          if (HERD_KINDS.has(e.kind as MobKind) && !e.tamed) {
+          if ((HERD_KINDS.has(e.kind as MobKind) || this.brain.herds(e.kind)) && !e.tamed) {
             const c = this.herdCentre(e);
             if (c && Math.random() < 0.7) {
               e.yaw = Math.atan2(-(c.x - e.pos.x), -(c.z - e.pos.z)) + (Math.random() - 0.5) * 1.2;
@@ -3981,7 +4060,7 @@ export class EntityManager {
    *  piglins only once provoked; babies and busy piglins never. */
   private wantsPlayer(e: Entity, isNight: boolean, dark: boolean, p: PlayerLike): boolean {
     switch (e.kind) {
-      case 'spider': return isNight || dark || e.angryT > 0;
+      case 'spider': case 'cave_spider': return isNight || dark || e.angryT > 0;
       case 'piglin': return !e.baby && e.admireT <= 0 && !e.lure && (e.angryT > 0 || p !== this.player || !this.wearsGold());
       case 'zombified_piglin': return e.angryT > 0;
       case 'hoglin': return !e.baby;
@@ -4235,7 +4314,9 @@ export class EntityManager {
     let passive = 0, hostile = 0;
     for (const e of this.entities) {
       if (!this.isMob(e)) continue;
+      if (WATER_KINDS.has(e.kind) || AIR_KINDS.has(e.kind)) continue; // these have caps of their own
       if (MOB_STATS[e.kind as MobKind].hostile) hostile++;
+      else if (e.kind in NEW_STATS) continue;
       else passive++;
     }
 
@@ -4281,7 +4362,9 @@ export class EntityManager {
       const label = this.world.generator.biomeLabel(wx, wz);
       const pool = this.spawnPool(kinds, label);
       if (!pool.length) return;
-      const kind = pool[Math.floor(Math.random() * pool.length)];
+      const stock = pool[Math.floor(Math.random() * pool.length)];
+      const kind = MOB_STATS[stock].hostile ? this.brain.regional(stock, label) : stock;
+      if (!kind) return;
       const variant = this.climateVariant(kind, wx, wz, label);
       // farm animals and rabbits arrive as a small group
       const group = kind === 'rabbit' ? 1 + Math.floor(Math.random() * 3)
@@ -4313,7 +4396,9 @@ export class EntityManager {
       if (this.world.skyLight(wx, wy, wz) >= 0.6) return;       // too bright (near surface)
       if (this.world.anyTorchNear(wx, wy, wz, 9)) return;       // torch-lit areas are safe
       const kinds: MobKind[] = ['zombie', 'skeleton', 'spider'];
-      this.spawnMob(kinds[Math.floor(Math.random() * kinds.length)], wx + 0.5, wy, wz + 0.5);
+      const kind = this.brain.caveKind(kinds[Math.floor(Math.random() * kinds.length)], wy);
+      if (kind === 'gloomlure' && this.world.getBlock(wx, wy + 2, wz) !== B.AIR) return; // too tall for a crawlspace
+      this.spawnMob(kind, wx + 0.5, wy, wz + 0.5);
     };
 
     // Nether: only nether mobs spawn here, by region (fortress bricks, the
@@ -4327,6 +4412,7 @@ export class EntityManager {
       return;
     }
 
+    this.brain.spawns(isNight, hostile);
     if (!isNight && passive < 10 && Math.random() < 0.5) {
       surfaceSpawn(['pig', 'chicken', 'sheep', 'cow'], 12, 36);
     }
@@ -4456,7 +4542,7 @@ export class EntityManager {
       switch (k) {
         case 'rabbit': return snowy || arid || label === 'meadow' || label === 'flower_forest' || label === 'taiga'
           || label === 'old_growth_taiga' || label === 'birch_forest' || label === 'savanna';
-        case 'pig': case 'sheep': return !arid && label !== 'jungle' && label !== 'dark_forest';
+        case 'pig': case 'sheep': return label !== 'mushroom_island' && !arid && label !== 'jungle' && label !== 'dark_forest';
         case 'cow': case 'chicken': return !arid && label !== 'ice_spikes';
         case 'wolf': return label.includes('taiga') || label === 'forest' || label === 'birch_forest' || snowy;
         case 'horse': return label === 'plains' || label === 'savanna' || label === 'meadow';
@@ -4517,7 +4603,7 @@ export class EntityManager {
     if (e.armorTier > 0) dmg *= 0.5; // iron horse barding halves damage
     e.hp -= dmg;
     e.hurtFlash = 0.35;
-    if (e.kind === 'spider') {
+    if (e.kind === 'spider' || e.kind === 'cave_spider') {
       if (e.angryT <= 0) this.spawnAngry(e.pos.x, e.pos.y + e.box.h + 0.2, e.pos.z);
       e.angryT = 12;
     }
@@ -4541,6 +4627,8 @@ export class EntityManager {
         o.state = 'chase';
         o.sitting = false;
       }
+    } else if (this.brain.onHurt(e, attacker === this.player)) {
+      // it stands its ground (or turns on you)
     } else if (!MOB_STATS[e.kind as MobKind].hostile || e.baby) {
       e.state = 'flee';
       e.stateTime = 5;
@@ -4588,6 +4676,7 @@ export class EntityManager {
         if (e.tamed) { c.tamed = true; c.ownerName = e.ownerName; }
       }
     }
+    this.brain.burst(e);
     this.clearFoe(e);
     e.corpse = true;
     e.mesh.traverse((o) => { if (o.userData.shadow) o.visible = false; });
@@ -4609,6 +4698,7 @@ export class EntityManager {
       const n = min + Math.floor(Math.random() * (max - min + 1));
       if (n > 0) this.spawnDrop(e.pos.x, e.pos.y + 0.4, e.pos.z, id, n);
     };
+    if (this.brain.loot(e)) return;
     switch (e.kind) {
       case 'pig': at(I.PORKCHOP, 1, 2); break;
       case 'chicken': at(I.CHICKEN, 1, 1); at(I.FEATHER, 0, 2); break;
@@ -4699,11 +4789,15 @@ export class EntityManager {
     'tamed' | 'sit' | 'trade' | 'mount' | 'love' | 'saddle' | 'armor' | null {
     if (!this.claim(e)) return null; // another player's pet or mount
     // a captured pet obeys stay/follow like a tamed wolf does
-    if (this.isPet(e)) {
+    if (this.isPet(e) && !this.canBreed(e, heldId)) {
       e.sitting = !e.sitting;
+      e.mx.act = '';
       if (e.sitting) e.target = null;
       return 'sit';
     }
+    const own = this.brain.interact(e, heldId);
+    if (own !== undefined) return own;
+    if (e.kind === 'camel' && !e.baby && !this.canBreed(e, heldId)) return 'mount';
     // shears (whenever the item registry has them) clip a sheep's fleece for
     // 1-3 wool; it grows back after the sheep grazes
     // hand a piglin gold: it admires it, then barters something back
@@ -4773,9 +4867,12 @@ export class EntityManager {
    *  when it would do nothing. Mirrors interactMob (and Player's milking)
    *  without side effects. */
   interactLabel(e: Entity, heldId: number): string | null {
-    if (e.kind === 'minecart') return e.ridden ? null : 'Ride';
+    if (isVehicle(e.kind)) return e.ridden ? null : 'Ride';
     if (e.remote && e.tamed) return null; // someone else's pet
-    if (this.isPet(e)) return e.sitting ? 'Follow' : 'Stay';
+    if (this.isPet(e) && !this.canBreed(e, heldId)) return e.sitting ? 'Follow' : 'Stay';
+    const own = this.brain.interactLabel(e, heldId);
+    if (own) return own;
+    if (e.kind === 'camel' && !e.baby && !e.ridden && !this.canBreed(e, heldId)) return 'Ride';
     if (e.kind === 'cow' && heldId === I.BUCKET && !e.baby) return 'Milk';
     if (e.kind === 'piglin' && heldId === I.GOLD_INGOT && !e.baby && e.admireT <= 0 && !e.tamed) return 'Barter';
     if (e.kind === 'strider' && !e.baby) {
@@ -4807,14 +4904,14 @@ export class EntityManager {
   private foodsFor(kind: MobKind): number[] | undefined {
     if (kind === 'hoglin') { const id = firstId('crimson_fungus', 'crimson_roots'); return id >= 0 ? [id] : undefined; }
     if (kind === 'strider') { const id = firstId('warped_fungus', 'warped_roots'); return id >= 0 ? [id] : undefined; }
-    return BREED_FOOD[kind];
+    return BREED_FOOD[kind] ?? dietOf(kind);
   }
 
   /** Does the player's held item tempt this animal into following? */
   private isLureFood(kind: MobKind, heldId: number): boolean {
     if (!heldId) return false;
     const foods = kind === 'strider' || kind === 'hoglin' ? this.foodsFor(kind)
-      : kind === 'piglin' ? [I.GOLD_INGOT] : LURE_FOOD[kind];
+      : kind === 'piglin' ? [I.GOLD_INGOT] : LURE_FOOD[kind] ?? dietOf(kind);
     return !!foods && foods.includes(heldId);
   }
 
@@ -4823,8 +4920,8 @@ export class EntityManager {
     if (e.baby || e.loveT > 0 || e.breedCooldown > 0) return false;
     const foods = this.foodsFor(e.kind as MobKind);
     if (!foods || !foods.includes(heldId)) return false;
-    if (BREED_NEEDS_TAME.has(e.kind as MobKind) && !e.tamed) return false;
-    return true;
+    if ((BREED_NEEDS_TAME.has(e.kind as MobKind) || this.brain.mustTame(e.kind)) && !e.tamed) return false;
+    return this.brain.canEverBreed(e.kind);
   }
 
   /** Put a saddle on a tamed horse (visual + handled flag for a speed boost). */
@@ -4873,12 +4970,12 @@ export class EntityManager {
 
   /** Can the player ride this mob (horse, or a saddled strider)? */
   isMount(e: Entity): boolean {
-    return e.kind === 'horse' || (e.kind === 'strider' && e.saddled);
+    return e.kind === 'horse' || e.kind === 'camel' || (e.kind === 'strider' && e.saddled);
   }
 
   /** Rider seat height above the mount's feet. */
   mountSeat(e: Entity): number {
-    return e.kind === 'strider' ? 1.62 * e.mesh.scale.y : 0.9;
+    return e.kind === 'strider' ? 1.62 * e.mesh.scale.y : e.kind === 'camel' ? 1.42 : 0.9;
   }
 
   /** Fit iron barding on a tamed horse (visual + damage-resist flag). */
@@ -4890,9 +4987,9 @@ export class EntityManager {
     chest.position.set(0, 1.06, -0.26);
     host.add(chest);
     // neck plate rides the neck group so it follows head turns
-    const neckGroup = e.limbs?.head?.children[0] ?? host;
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.78, 0.48), iron);
-    plate.position.set(0, 0.31, -0.06);
+    const neckGroup = e.limbs?.neck ?? host;
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.62, 0.48), iron);
+    plate.position.set(0, 0.2, -0.1);
     neckGroup.add(plate);
     this.spawnHearts(e.pos.x, e.pos.y + 1.6, e.pos.z);
   }
@@ -4900,13 +4997,9 @@ export class EntityManager {
   /** Spawn a baby animal (scaled down, grows up after a delay). */
   spawnBaby(kind: MobKind, x: number, y: number, z: number): Entity {
     const e = this.spawnMob(kind, x, y, z);
-    e.baby = true;
-    e.growT = 45;
-    e.mesh.scale.setScalar(0.55);
     // babies are mostly head: a big noggin on a small body reads as "young"
-    // (a hoglin's head is already half its length: vanilla barely enlarges it)
-    if (e.limbs?.head) e.limbs.head.scale.setScalar(kind === 'horse' ? 1.25 : kind === 'hoglin' ? 1.15 : 1.6);
-    e.box = { w: e.box.w * 0.6, h: e.box.h * 0.6 };
+    this.setBaby(e, true);
+    e.growT = 45;
     return e;
   }
 
@@ -4918,7 +5011,8 @@ export class EntityManager {
     e.ridden = true;
     e.sitting = false;
     e.vel.x = 0; e.vel.z = 0;
-    if (!e.tamed) e.bucking = 1.5 + Math.random() * 1.3;
+    if (e.kind === 'camel') { e.tamed = true; e.ownerName = null; e.mx.act = ''; } // camels don't mind (kept, but nobody's pet)
+    else if (!e.tamed) e.bucking = 1.5 + Math.random() * 1.3;
   }
 
   /** Player dismounts; clears the rider state and any rear pose. */
@@ -4968,7 +5062,7 @@ export class EntityManager {
     else if ((res.hitX || res.hitZ) && e.onGround && (wishX !== 0 || wishZ !== 0)) e.vel.y = JUMP_V;
     this.animateMob(e, dt, p);
     // hoofbeats while galloping on the ground
-    if (e.kind === 'horse' && e.onGround && Math.hypot(e.vel.x, e.vel.z) > 1.5) {
+    if ((e.kind === 'horse' || e.kind === 'camel') && e.onGround && Math.hypot(e.vel.x, e.vel.z) > 1.5) {
       e.restT -= dt;
       if (e.restT <= 0) { e.restT = 0.3; this.audio.play('hoof'); }
     }
@@ -5190,8 +5284,9 @@ export class EntityManager {
     { entity: Entity; dist: number } | null {
     let best: { entity: Entity; dist: number } | null = null;
     for (const e of this.entities) {
-      if (e.kind !== 'minecart' || e.dead || e.cartDim !== this.world.dimension) continue;
-      const t = rayAABB(ox, oy, oz, dx, dy, dz, e.pos.x - 0.5, e.pos.y, e.pos.z - 0.5, e.pos.x + 0.5, e.pos.y + 0.75, e.pos.z + 0.5);
+      if (!isVehicle(e.kind) || e.dead || e.cartDim !== this.world.dimension) continue;
+      const r = e.kind === 'boat' ? 0.8 : 0.5;
+      const t = rayAABB(ox, oy, oz, dx, dy, dz, e.pos.x - r, e.pos.y, e.pos.z - r, e.pos.x + r, e.pos.y + (e.kind === 'boat' ? 0.6 : 0.75), e.pos.z + r);
       if (t !== null && t <= maxDist && (!best || t < best.dist)) best = { entity: e, dist: t };
     }
     return best;
@@ -5205,8 +5300,9 @@ export class EntityManager {
     this.audio.play('hit');
     if (!creative && e.hp > 0) return;
     e.dead = true;
-    this.spawnBlockParticles(Math.floor(e.pos.x), Math.floor(e.pos.y), Math.floor(e.pos.z), B.IRON_BLOCK, 8);
-    if (!creative) this.spawnDrop(e.pos.x, e.pos.y + 0.3, e.pos.z, I.MINECART, 1);
+    const boat = e.kind === 'boat';
+    this.spawnBlockParticles(Math.floor(e.pos.x), Math.floor(e.pos.y), Math.floor(e.pos.z), boat ? B.PLANKS : B.IRON_BLOCK, 8);
+    if (!creative) this.spawnDrop(e.pos.x, e.pos.y + 0.3, e.pos.z, boat ? OAK_BOAT : I.MINECART, 1);
   }
 
   /** Rider holding W: nudge the cart toward where they look. */
@@ -5234,6 +5330,42 @@ export class EntityManager {
     for (const c of list) {
       const e = this.spawnMinecart(Math.floor(c.x), Math.floor(c.y), Math.floor(c.z), c.dim === 'nether' ? 'nether' : 'overworld');
       e.pos.x = c.x; e.pos.y = c.y; e.pos.z = c.z;
+    }
+  }
+
+  // --- boats (src/engine/mobs/boat.ts) -------------------------------------------
+
+  /** Set a boat down at (x, y, z), bow toward `yaw`. */
+  spawnBoat(x: number, y: number, z: number, yaw: number, dim: string = this.world.dimension): Entity {
+    const { mesh, limbs, mats } = buildBoat();
+    const e = new Entity('boat', { x, y, z }, { w: 1.25, h: 0.5 }, mesh);
+    e.limbs = limbs;
+    e.materials = mats;
+    e.mx = new MobX();
+    e.cartDim = dim;
+    e.hp = 6;
+    e.yaw = e.visYaw = yaw;
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = yaw;
+    this.register(e);
+    this.scene.add(mesh);
+    return e;
+  }
+
+  /** The rider rows: `fwd` / `turn` in -1..1. Returns how far the bow swung. */
+  rowBoat(e: Entity, dt: number, fwd: number, turn: number): number {
+    return driveBoat(e, dt, this.world, fwd, turn, this.audio);
+  }
+
+  saveBoats(): { x: number; y: number; z: number; yaw: number; dim: string }[] {
+    return this.entities.filter((e) => e.kind === 'boat' && !e.dead)
+      .map((e) => ({ x: e.pos.x, y: e.pos.y, z: e.pos.z, yaw: e.yaw, dim: e.cartDim }));
+  }
+
+  loadBoats(list: { x: number; y: number; z: number; yaw: number; dim: string }[]): void {
+    for (const b of list) {
+      if (![b.x, b.y, b.z].every(Number.isFinite)) continue;
+      this.spawnBoat(b.x, b.y, b.z, Number.isFinite(b.yaw) ? b.yaw : 0, b.dim === 'nether' ? 'nether' : 'overworld');
     }
   }
 
@@ -5436,6 +5568,7 @@ export class EntityManager {
 function disposeGroup(g: THREE.Object3D): void {
   g.traverse((o) => {
     const m = o as THREE.Mesh;
+    (o as THREE.SkinnedMesh).skeleton?.dispose(); // the joint texture is each mob's own
     if (m.geometry && !m.geometry.userData.shared) m.geometry.dispose();
   });
 }

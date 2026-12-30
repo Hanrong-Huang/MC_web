@@ -91,11 +91,13 @@ export interface SaveState {
   /** bed spawn point, if set */
   spawn?: { x: number; y: number; z: number };
   /** captured pets following the player (wild mobs are not persisted) */
-  pets?: { kind: string; x: number; y: number; z: number; hp: number; sitting: boolean }[];
+  pets?: { kind: string; x: number; y: number; z: number; hp: number; sitting: boolean; v?: number }[];
   /** single-player ground item entities; multiplayer drops live on the server */
   drops?: GroundDropSave[];
   /** placed minecarts (each remembers its dimension) */
   carts?: { x: number; y: number; z: number; dim: string }[];
+  /** placed boats, kept apart so an older client skips them */
+  boats?: { x: number; y: number; z: number; yaw: number; dim: string }[];
   /** unlocked advancement ids */
   advancements?: string[];
   /** burning fires: "dimension|x,y,z" + seconds of burn left */

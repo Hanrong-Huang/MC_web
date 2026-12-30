@@ -1,5 +1,7 @@
 // Block + item registry: the single source of truth for every id in the game.
 
+import { MOB_ITEMS, MOB_LABELS, NEW_CAPTURABLE } from './mobs/kinds';
+
 export enum B {
   AIR = 0,
   GRASS = 1,
@@ -1377,6 +1379,7 @@ export const CAPTURABLE = new Set<string>([
   'zombie', 'skeleton', 'spider', 'creeper',
   'cinderling', 'ashstalker', 'emberghast', 'phantom',
   'piglin', 'zombified_piglin', 'hoglin', 'blaze', 'wither_skeleton', 'magma_cube',
+  ...NEW_CAPTURABLE,
 ]);
 
 /** Friendly label for a captured mob kind. */
@@ -1388,7 +1391,7 @@ export function mobLabel(kind: string): string {
     piglin: 'Piglin', zombified_piglin: 'Zombified Piglin', hoglin: 'Hoglin', strider: 'Strider',
     blaze: 'Blaze', wither_skeleton: 'Wither Skeleton', magma_cube: 'Magma Cube',
   };
-  return m[kind] ?? kind;
+  return m[kind] ?? MOB_LABELS[kind] ?? kind;
 }
 
 /** Resolve the sprite name for a stack: filled catchers show a per-mob sprite. */
@@ -2252,6 +2255,8 @@ for (const list of [PLACEABLE, CREATIVE_ITEMS]) {
   list.splice(list.indexOf(B.DAYLIGHT_DETECTOR) + 1, 0, B.RAIL, B.POWERED_RAIL, B.DETECTOR_RAIL, B.ACTIVATOR_RAIL);
 }
 CREATIVE_ITEMS.splice(CREATIVE_ITEMS.indexOf(B.ACTIVATOR_RAIL) + 1, 0, I.MINECART);
+// items the creatures module brings (boats)
+for (const d of MOB_ITEMS) { itemDef(d); CREATIVE_ITEMS.splice(CREATIVE_ITEMS.indexOf(I.MINECART) + 1, 0, d.id); }
 
 /** Rail shapes (vanilla order): 0 N-S, 1 E-W, 2 up to the east, 3 up to the
  *  west, 4 up to the north, 5 up to the south, 6 S-E curve, 7 S-W, 8 N-W, 9 N-E

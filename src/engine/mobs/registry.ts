@@ -1,0 +1,56 @@
+// Which model each kind wears, and the shared-template cache behind it.
+import * as THREE from 'three';
+import { Kit, Template, bake, instantiate, Joints, Built3 } from './rig';
+import { Model, ModelMeta } from './parts';
+import * as farm from './modelsFarm';
+import * as foe from './modelsHostile';
+import * as sea from './modelsWater';
+import * as wild from './modelsWild';
+
+const MODELS: Record<string, Model> = {
+  pig: farm.pig, cow: farm.cow, sheep: farm.sheep, chicken: farm.chicken, rabbit: farm.rabbit,
+  wolf: farm.wolf, cat: farm.cat, horse: farm.horse, bat: farm.bat,
+  villager: foe.villager, zombie: foe.zombie, husk: foe.husk, drowned: foe.drowned,
+  skeleton: foe.skeleton, stray: foe.stray, creeper: foe.creeper, spider: foe.spider, cave_spider: foe.cave_spider,
+  phantom: foe.phantom, slime: foe.slime, gloomlure: foe.gloomlure, stone_guardian: foe.stone_guardian,
+  cod: sea.cod, salmon: sea.salmon, tropical_fish: sea.tropical_fish, squid: sea.squid, glow_squid: sea.glow_squid,
+  dolphin: sea.dolphin, turtle: sea.turtle, jellyfish: sea.jellyfish,
+  fox: wild.fox, deer: wild.deer, panda: wild.panda, goat: wild.goat, polar_bear: wild.polar_bear,
+  penguin: wild.penguin, duck: wild.duck, frog: wild.frog, hedgehog: wild.hedgehog, red_panda: wild.red_panda,
+  parrot: wild.parrot, bee: wild.bee, capybara: wild.capybara, camel: wild.camel, shroomling: wild.shroomling,
+};
+
+export interface Rigged {
+  mesh: THREE.Group;
+  joints: Joints;
+  meta: ModelMeta;
+  mats: THREE.MeshLambertMaterial[];
+  faces: Built3['faces'];
+}
+
+const cache = new Map<string, { t: Template; meta: ModelMeta }>();
+
+export function hasModel(kind: string): boolean { return kind in MODELS; }
+
+/** Baby head scale for a kind (young things are mostly head). */
+export function babyHead(kind: string): number | null {
+  for (const [key, c] of cache) if (key.startsWith(`${kind}:`)) return c.meta.babyHead ?? 1.5;
+  return null;
+}
+
+/** Stand up a rigged mob, or null when the kind has no such model. */
+export function buildRigged(kind: string, variant: number): Rigged | null {
+  const model = MODELS[kind];
+  if (!model) return null;
+  const v = Number.isFinite(variant) ? Math.max(0, Math.min(63, Math.floor(variant))) : 0;
+  const key = `${kind}:${v}`;
+  let c = cache.get(key);
+  if (!c) {
+    const kit = new Kit();
+    const meta = model(kit, v);
+    c = { t: bake(kit, !!meta.angry), meta };
+    cache.set(key, c);
+  }
+  const b = instantiate(c.t, c.meta.jelly);
+  return { mesh: b.group, joints: b.joints, meta: c.meta, mats: b.mats, faces: b.faces };
+}

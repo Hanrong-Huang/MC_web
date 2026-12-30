@@ -11,6 +11,8 @@ const TILE = 16;
 const COLS = 8;
 const ROWS = 32;
 
+import { paintBoat, MOB_OCCUPANTS } from './mobs/sprites';
+
 type Ctx = CanvasRenderingContext2D;
 
 function makeCanvas(w: number, h: number): [HTMLCanvasElement, Ctx] {
@@ -4033,6 +4035,11 @@ Object.assign(ITEM_PAINTERS, {
   mob_catcher_filled_wither_skeleton: (c: Ctx) => filledCatcher(c, 'wither_skeleton'),
   mob_catcher_filled_magma_cube: (c: Ctx) => filledCatcher(c, 'magma_cube'),
 });
+
+// newcomers (src/engine/mobs): their boat, and their faces inside the orb
+Object.assign(ORB_OCCUPANTS, MOB_OCCUPANTS);
+ITEM_PAINTERS.oak_boat = paintBoat;
+for (const kind of Object.keys(MOB_OCCUPANTS)) ITEM_PAINTERS[`mob_catcher_filled_${kind}`] = (c) => filledCatcher(c, kind);
 
 Object.assign(ORB_OCCUPANTS, {
   // pink face under floppy ears: dark brows, a broad snout and two tusks

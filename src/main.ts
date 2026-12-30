@@ -510,6 +510,7 @@ class Game {
       // captured pets come back with the player (wild mobs respawn naturally)
       if (save.pets?.length) this.entities.loadPets(save.pets);
       if (save.carts?.length) this.entities.loadCarts(save.carts);
+      if (save.boats?.length) this.entities.loadBoats(save.boats);
       // Shared multiplayer drops are restored by the server, never by a
       // player's save. Local worlds own and restore their ground items here.
       if (!net && save.drops?.length) this.entities.loadDrops(save.drops);
@@ -2205,6 +2206,7 @@ class Game {
       pets: this.entities.savePets(),
       ...(drops.length ? { drops } : {}),
       carts: this.entities.saveCarts(),
+      boats: this.entities.saveBoats(),
       advancements: this.adv.serialize(),
       ...(this.fire.count > 0 ? { fires: this.fire.serialize() } : {}),
       campfires: this.campfires.serialize(),

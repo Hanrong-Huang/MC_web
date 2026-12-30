@@ -1,6 +1,7 @@
 // Inventory slots, shaped crafting recipes (2x2 and 3x3), furnace smelting,
 // and chest storage.
 
+import { OAK_BOAT } from './mobs/kinds';
 import { B, B2, I, def, hasDef, SLAB_KINDS, WOOL_COLORS, registryId } from './Blocks';
 import { MaybeSlot, FurnaceSave, ChestSave } from './Persistence';
 
@@ -346,6 +347,7 @@ const RECIPES: Recipe[] = [
   { shape: [[FE, 0, FE], [FE, B.STONE_PRESSURE_PLATE, FE], [FE, I.REDSTONE, FE]], out: B.DETECTOR_RAIL, n: 6 },
   { shape: [[FE, S, FE], [FE, B.REDSTONE_TORCH, FE], [FE, S, FE]], out: B.ACTIVATOR_RAIL, n: 6 },
   { shape: [[FE, 0, FE], [FE, FE, FE]], out: I.MINECART, n: 1 },
+  { shape: [[P, 0, P], [P, P, P]], out: OAK_BOAT, n: 1 },
   { shape: [[B.GLASS, B.GLASS, B.GLASS], [I.QUARTZ, I.QUARTZ, I.QUARTZ], [B.OAK_SLAB, B.OAK_SLAB, B.OAK_SLAB]], out: B.DAYLIGHT_DETECTOR, n: 1 },
   // light + utility
   { shape: [[I.COAL], [S]], out: B.TORCH, n: 4 },
