@@ -90,6 +90,7 @@ import { runLocal, type LocalHost } from './net/localCommands';
 import { showHelp } from './ui/HelpPanel';
 import { NetSync } from './net/NetSync';
 import { isOrb } from './engine/pets/items';
+import { speciesFor } from './engine/pets/data';
 import { RemotePlayers } from './net/RemotePlayers';
 import type { ServerMsg, Pose, PlayerSave, NetAction, Dim, NameState } from './net/protocol';
 import { Chat } from './ui/Chat';
@@ -1202,6 +1203,20 @@ export class Game {
     const to = this.gates.stand(g.id);
     this.travelTo(to.x, to.y, to.z, to.dim);
   }
+
+  /** An orb in the hand and something with a card near: its picture is begun, so that it is there when it's caught. */
+  private foresee(dt: number): void {
+    if ((this.foreseeT -= dt) > 0) return;
+    this.foreseeT = 1;
+    const p = this.player, o = p.heldId();
+    if (this.state !== 'playing' || !isOrb(o)) return;
+    for (const e of this.entities.entities) {
+      if (e.dead || e.tamed || !this.entities.isMob(e) || Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) > 16) continue;
+      const sp = speciesFor(e.kind as string);
+      if (hasCard(sp)) { this.pictures.ask('face', sp, 0, false, () => {}); return; }
+    }
+  }
+  private foreseeT = 1;
 
   private seenSave(): SaveState['seen'] {
     const s = this.map.seen.save(), r = this.walked.save(), f = this.flag.at;
@@ -3115,7 +3130,8 @@ export class Game {
     this.petPage.frame(dt);
     this.album.frame(dt);
     // (in a fight only a crumb of each frame; in a menu there is time)
-    this.pictures.frame(this.state === 'playing' ? 2 : 10);
+    this.foresee(dt);
+    this.pictures.frame(this.state !== 'playing' ? 10 : this.catchCard.waiting ? 4 : 2);
     this.catchCard.frame(dt, this.state === 'playing');
     const inGame = this.state === 'playing' || this.state === 'container' || this.state === 'paused';
     this.xpBar.update(inGame && this.player.mode === 'survival', this.player.xpLevel, this.player.xpProgress);

@@ -36,6 +36,7 @@ export class CatchCard {
   constructor(private root: HTMLElement, private atlas: Atlas, private pets: Pets, private toast: (t: Msg) => void, private pics: Pictures, private audio: AudioEngine) {}
 
   get up(): boolean { return this.box !== null; }
+  get waiting(): boolean { return this.soon !== null; }
 
   show(c: Caught): void {
     if (this.box || this.soon) { this.queue.push(c); return; }
