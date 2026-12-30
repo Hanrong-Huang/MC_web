@@ -45,7 +45,7 @@ function timeAgo(ms: number): string {
   const s = Math.max(0, (Date.now() - ms) / 1000);
   const fmt = (n: number, u: string): string => `${n} ${u}${n === 1 ? '' : 's'} ago`;
   if (s < 60) return 'just now';
-  if (s < 3600) return fmt(Math.floor(s / 60), 'minute');
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
   if (s < 86400) return fmt(Math.floor(s / 3600), 'hour');
   if (s < 86400 * 30) return fmt(Math.floor(s / 86400), 'day');
   return new Date(ms).toLocaleDateString();

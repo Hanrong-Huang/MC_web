@@ -204,7 +204,14 @@ export class App {
     if (this.opening || this.game) return;
     this.opening = true;
     try {
-      const lock = takeOver ? await WorldLock.takeOver(slot) : await WorldLock.take(slot);
+      let lock = takeOver ? await WorldLock.takeOver(slot) : await WorldLock.take(slot);
+      // another tab is just starting a new world under this name: this one gets the next
+      for (let n = 1; !lock && fresh && !takeOver && n < 20; n++) {
+        const next = /\d+$/.test(slot) ? slot.replace(/\d+$/, (d) => String(+d + n)) : `${slot} (${n + 1})`;
+        if (this.saves.some((s) => s.slot === next)) continue;
+        lock = await WorldLock.take(next);
+        if (lock) slot = next;
+      }
       if (!lock) { this.offerTakeOver(slot, fresh); return; }
       this.lock = lock;
       let save: SaveState | null = null;

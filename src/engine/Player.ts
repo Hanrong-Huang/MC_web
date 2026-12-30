@@ -53,7 +53,7 @@ const LADDER_SPEED = 3.4;
 const GRAVITY = 32;
 const TERMINAL = 78;
 const EYE_HEIGHT = 1.62;
-const EYE_SNEAK = 1.54;
+const EYE_SNEAK = 1.4;
 const REACH = 4.5;
 /** where a boat lets you out: the nearest bank within two blocks */
 const SHORE: [number, number, number][] = [];

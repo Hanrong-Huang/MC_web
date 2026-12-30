@@ -5024,7 +5024,7 @@ export class EntityManager {
     let wishZ = -cos * fwd - sin * strafe;
     const len = Math.hypot(wishX, wishZ);
     if (len > 1) { wishX /= len; wishZ /= len; }
-    if (len > 0.01) e.yaw = lookYaw;
+    e.yaw = lookYaw; // (standing too: its head is where you look, as in vanilla)
     const speed = e.kind === 'strider'
       ? e.moveSpeed * (fwd > 0 ? 1.9 : 1.2) * (e.cold ? 0.45 : 1) // a strider plods; lava is its road
       : e.moveSpeed * (fwd > 0 ? 2.4 : 1.5) * (e.saddled ? 1.18 : 1); // saddle = faster gallop
