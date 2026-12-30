@@ -3954,7 +3954,7 @@ export function shapedItemGeometry(id: number, atlas: Atlas, size = 1): THREE.Bu
     [2 / 16, 6 / 16, 7 / 16, 14 / 16, 9 / 16, 9 / 16], [2 / 16, 12 / 16, 7 / 16, 14 / 16, 15 / 16, 9 / 16]];
   if (id === B.ANVIL) boxes = [[2 / 16, 0, 2 / 16, 14 / 16, 4 / 16, 14 / 16], [6 / 16, 4 / 16, 4 / 16, 10 / 16, 10 / 16, 12 / 16], [0, 10 / 16, 3 / 16, 1, 1, 13 / 16]];
   if (id === B.COMPOSTER || id === B.JACK_O_LANTERN) boxes = [[0, 0, 0, 1, 1, 1]];
-  if (!boxes || boxes.length === 0) return null;
+  if (!boxes || boxes.length === 0) boxes = [[0, 0, 0, 1, 1, 1]]; // only its light or its tiles vary: a plain cube
   const pos: number[] = [], uvs: number[] = [], cols: number[] = [], idx: number[] = [];
   const shadeOf = [0.64, 0.64, 1, 0.5, 0.82, 0.82];
   const faces = d.faces!;
