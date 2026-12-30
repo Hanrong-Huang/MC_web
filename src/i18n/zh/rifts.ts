@@ -26,7 +26,8 @@ const rifts: Record<string, string> = {
   'Roofback Ray': '覆城鳐', 'Its back is a roof. Its belly is soft.': '背上全是瓦，肚子是软的',
   'Tiles turn your blade. Go to the city its belly faces': '瓦片打不动，去它肚子朝着的那一面',
   'Hold on to a lamp post before the last beat': '最后一拍之前，靠到灯柱旁边',
-  'Strike it once more': '再打它一下', 'Tap it': '点它一下',
+  'Attack to throw the orb of light': '按攻击，把光球丢出去', 'Tap to throw the orb of light': '点一下，把光球丢出去',
+  '{pet} is yours. It waits on your pet page.': '{pet}归你了，在宠物页里等你。', 'Rift Shards: {n}': '裂缝晶石：{n}',
   'The city is quiet': '城里安静下来了',
   '{time}, longest combo {n}': '用时 {time}，最长连击 {n}',
   // the gates

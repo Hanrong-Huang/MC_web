@@ -23,7 +23,8 @@ export interface RiftSave {
   falls: number; time: number;
   /** what the level wants to remember of itself */
   bag?: Record<string, number>;
-  cleared?: { time: number; falls: number; day: number };
+  /** the best of all runs; medal 1 bronze .. 3 gold */
+  cleared?: { time: number; falls: number; day: number; medal?: number };
 }
 type Place = { x: number; y: number; z: number; yaw: number; pitch: number; dim: Dimension };
 export interface RiftsSave {
@@ -158,6 +159,8 @@ export class Rifts {
   look(renderer: Renderer): void { if (this.inside) this.run?.look(renderer); }
   roll(): number { return this.run?.flip.roll ?? 0; }
   eyeShift(): number { return this.run?.flip.shift ?? 0; }
+  /** Seen from somewhere else, the lens is longer. */
+  fov(base: number): number | null { return this.run?.view.pose() ? this.run.fov(base) : null; }
   pose(): { x: number; y: number; z: number; yaw: number; pitch: number } | null { return this.run?.pose() ?? null; }
 
   // --- saving ------------------------------------------------------------------------------
@@ -181,7 +184,7 @@ export class Rifts {
       if (!k || typeof k !== 'object') continue;
       this.known[id] = { part: n(k.part), falls: n(k.falls), time: n(k.time),
         ...(k.bag && typeof k.bag === 'object' ? { bag: Object.fromEntries(Object.entries(k.bag).filter((e) => typeof e[1] === 'number')) } : {}),
-        ...(k.cleared ? { cleared: { time: n(k.cleared.time), falls: n(k.cleared.falls), day: n(k.cleared.day) } } : {}) };
+        ...(k.cleared ? { cleared: { time: n(k.cleared.time), falls: n(k.cleared.falls), day: n(k.cleared.day), medal: n(k.cleared.medal) } } : {}) };
     }
     const i = o.inside, b = i?.back;
     if (i && this.known[i.id] && b && [b.x, b.y, b.z].every(Number.isFinite)) this.wanted = { id: i.id, back: { ...b, yaw: b.yaw || 0, pitch: b.pitch || 0, dim: b.dim === 'nether' ? 'nether' : 'overworld' } };

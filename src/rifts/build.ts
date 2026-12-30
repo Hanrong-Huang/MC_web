@@ -6,6 +6,9 @@
 import { CX, CY, CZ, CHUNK_VOLUME, type Chunk } from '../engine/Chunk';
 import type { DoorState } from '../engine/World';
 import { buildCity } from './city/map';
+import { buildClock } from './clock/map';
+import { buildGiant } from './giant/map';
+import { buildInk } from './ink/map';
 
 export interface Spot { x: number; y: number; z: number; yaw?: number }
 
@@ -58,10 +61,17 @@ export class RiftMap {
   all(name: string): Spot[] { return this.marks.get(name) ?? []; }
 }
 
-const BUILDERS: Record<string, (m: RiftMap) => void> = { city: buildCity };
+const BUILDERS: Record<string, (m: RiftMap) => void> = { city: buildCity, ink: buildInk, clock: buildClock, giant: buildGiant };
+/** the ones that can be walked into (one line each, so that each can be added by itself) */
+const OPEN: Record<string, boolean> = {
+  city: true,
+  ink: false,
+  clock: false,
+  giant: false,
+};
 const built = new Map<string, RiftMap>();
 /** Is there anything behind this gate yet? */
-export const isOpen = (id: string): boolean => Object.hasOwn(BUILDERS, id);
+export const isOpen = (id: string): boolean => !!OPEN[id];
 
 export function riftMap(id: string): RiftMap {
   let m = built.get(id);

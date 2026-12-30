@@ -432,6 +432,7 @@ export class Renderer {
   private ownMats: THREE.ShaderMaterial[] = [];
   addMaterial(m: THREE.ShaderMaterial): void { this.ownMats.push(m); m.defines = { ...this.solidMat.defines }; }
   get atlasTexture(): THREE.Texture { return this.atlas.texture; }
+  get sheet(): Atlas { return this.atlas; }
   /** a touch device: the effects come in versions made for phone GPUs */
   readonly phone: boolean;
   /** smooth block edges in the effects' target */

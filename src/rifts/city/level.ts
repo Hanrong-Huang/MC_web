@@ -132,7 +132,7 @@ export class City extends Level {
   }
 
   /** The city's boss, for the name, the bar, the music and the sealing throw. */
-  get boss(): CityBoss { return this.court.boss; }
+  override get boss(): CityBoss { return this.court.boss; }
 
   // --- hints ------------------------------------------------------------------------------
 
@@ -155,7 +155,7 @@ export class City extends Level {
         text: (touch) => light(m('Tiles turn your blade. Go to the city its belly faces'), touch) },
       { id: 'bell', when: () => (this.court.ray?.beat ?? 0) > 0, done: () => (this.court.ray?.log.bells ?? 0) > 3,
         text: () => m('Hold on to a lamp post before the last beat') },
-      { id: 'seal', when: () => this.boss.spent, done: () => this.won_, text: (touch) => (touch ? m('Tap it') : m('Strike it once more')) },
+      { id: 'seal', when: () => this.boss.spent, done: () => this.won_, text: (touch) => (touch ? m('Tap to throw the orb of light') : m('Attack to throw the orb of light')) },
     ];
   }
 
@@ -339,12 +339,21 @@ export class City extends Level {
     for (let n = 0; n < 24; n++) shimmer(s.x, s.y, s.z, 1.2, 1, 99, up);
   }
 
+  /** The music hears the water. */
+  override mood(): { water: number } {
+    const w = this.wet, z = this.run.player.pos.z;
+    this.heard.water = w ? Math.max(0, 1 - Math.max(0, z - w[1], w[0] - z) / 18) : 0;
+    return this.heard;
+  }
+  private heard = { water: 0 };
+  private wet: [number, number] | null = ((): [number, number] | null => { const l = this.run.map.all('water').map((s) => s.z); return l.length ? [Math.min(...l), Math.max(...l)] : null; })();
+
   /** Into the light at the end, once the city is won. */
   private finish(dt: number): void {
     const e = this.exit, p = this.run.player;
     if (!this.won_) return;
     if (this.leaving > 0) {
-      if ((this.leaving -= dt) <= 0) { this.run.part = this.run.save.part = 0; this.run.save.bag = {}; void this.run.rifts.leave(); }
+      if ((this.leaving -= dt) <= 0) this.run.finish();
       return;
     }
     if (Math.abs(p.pos.z - e.z) < 30) shimmer(e.x, e.y, e.z, 1.4, dt, 20);

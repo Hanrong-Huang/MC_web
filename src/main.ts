@@ -2942,7 +2942,7 @@ export class Game {
       bob: this.hud.settings.bob && !p0.isRiding(),
       shake: p0.shakeT / p0.shakeDur, shakeSize: p0.shakeMag,
       roll: (this.rifts?.roll() ?? 0) + (reducedMotion() ? 0 : this.nether.cameraRoll() + this.gfx.feel.roll * p0.up), // portal nausea, a lean into sideways steps
-      fov: targetFov, fovRate: scoping || this.fovKick > 0.2 ? 18 : 10,
+      fov: this.rifts?.fov(targetFov) ?? targetFov, fovRate: this.rifts?.fov(targetFov) ? 60 : scoping || this.fovKick > 0.2 ? 18 : 10,
       // lying on the pillow: the view sits above the bed looking down its length
       bed: bed ? { x: bed.cx, y: bed.y + 1.45, z: bed.cz, yaw: bed.yaw, pitch: -0.38 } : this.rifts?.pose() ?? null,
     }, p0.view);

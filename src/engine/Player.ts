@@ -330,6 +330,8 @@ export class Player {
    *  place what you touch, as on Bedrock. Orientation logic (block facing,
    *  gliding, the bow) keeps using lookDir(). */
   aimDir(): Vec3 {
+    const seen = this.rules?.aim?.();
+    if (seen) return { ...seen };
     const a = this.deps.input.aimNDC;
     const f = this.lookDir();
     if (!a) return f;
@@ -596,8 +598,10 @@ export class Player {
       // (through a spyglass the same hand movement turns the view less)
       const sens = mouseLookSens() * (this.scoping ? Math.max(0.15, Math.min(1, this.deps.renderer.camera.fov / 70)) : 1);
       // (on a ceiling the picture is turned over, and the hand goes with the picture)
-      this.yaw -= dx * sens * this.up;
-      this.pitch -= dy * sens * this.up;
+      if (!this.rules?.turn?.(dx, dy)) {
+        this.yaw -= dx * sens * this.up;
+        this.pitch -= dy * sens * this.up;
+      }
       const lim = Math.PI / 2 - 0.001;
       this.pitch = Math.max(-lim, Math.min(lim, this.pitch));
     } else {
@@ -700,7 +704,10 @@ export class Player {
     this.wallT = Math.max(0, this.wallT - dt);
 
     // wish velocity in world space
-    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+    const seen = this.rules?.steer?.(fwd, strafe); // (seen from the side or above: the keys follow the screen)
+    if (seen) { fwd = seen.fwd; strafe = seen.strafe; this.sprinting = !this.sneaking && Math.hypot(fwd, strafe) > 0.7; }
+    const head = seen ? seen.yaw : this.yaw;
+    const sin = Math.sin(head), cos = Math.cos(head);
     let wx = (-sin * fwd + cos * strafe);
     let wz = (-cos * fwd - sin * strafe);
     const len = Math.hypot(wx, wz);

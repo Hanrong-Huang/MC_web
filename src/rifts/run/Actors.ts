@@ -142,6 +142,7 @@ export class Actor {
     else v.y = Math.max(-40, v.y - GRAVITY * dt);
     const r = moveBody(run.world, this.up, this.pos, v, dt, this.kind.box, this.onGround);
     this.onGround = r.onGround;
+    run.view.hold(this.pos, v, dt);
     if (r.hitX || r.hitZ) this.n.wall = 0.2; else this.n.wall = Math.max(0, (this.n.wall ?? 0) - dt);
     const s = Math.hypot(v.x, v.z);
     if (this.onGround) this.walked += s * dt;

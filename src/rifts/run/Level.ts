@@ -3,7 +3,9 @@
 import type * as THREE from 'three';
 import type { Msg } from '../../i18n';
 import type { Spot } from '../build';
+import type { Mood } from '../audio';
 import type { Actor } from './Actors';
+import type { RiftBoss } from './Boss';
 import type { Run } from './Run';
 
 /** Air and light of a place (all colours linear). */
@@ -48,5 +50,20 @@ export abstract class Level {
   rescue(): (Spot & { up?: 1 | -1 }) | null { return null; }
   /** where the camera is, when the player's eyes aren't it */
   pose(): { x: number; y: number; z: number; yaw: number; pitch: number } | null { return null; }
+  /** The boss, if the level has one (name, bar, music and the sealing throw go by it). */
+  get boss(): RiftBoss | null { return null; }
+  /** The ability key: true or false = the level's own rule took it (and whether it
+   *  worked); null = gravity turns over, as in the city. */
+  ability(): boolean | null { return null; }
+  /** is there a use of the ability in hand? (the phone button) */
+  get charged(): boolean { return this.run.flip.ready; }
+  /** what the phone button shows (a class of its own in the level's css) */
+  readonly glyph: string = 'flip';
+  /** how fast time goes for the creatures (0 = they stand still) */
+  pace(): number { return 1; }
+  /** what the music should know of this place (colour, time, small, water...) */
+  mood(): Partial<Mood> | null { return null; }
+  /** seconds and falls for a gold medal (twice the time, or three falls more: silver) */
+  readonly par: [number, number] = [1500, 2];
   abstract dispose(): void;
 }

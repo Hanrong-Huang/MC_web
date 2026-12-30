@@ -12,6 +12,12 @@ export interface PlayerRules {
   swing(): boolean;
   /** does a finger's tap on the world hit (rather than use what is in the hand)? */
   fights(): boolean;
+  /** the hand moved the mouse: true when it isn't the head that turns */
+  turn?(dx: number, dy: number): boolean;
+  /** what the direction keys mean while the camera stands somewhere else */
+  steer?(fwd: number, strafe: number): { fwd: number; strafe: number; yaw: number } | null;
+  /** where a blow or a throw goes then */
+  aim?(): Vec3 | null;
 }
 
 const M: Vec3 = { x: 0, y: 0, z: 0 };

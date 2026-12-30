@@ -179,28 +179,33 @@ export class RemotePlayers {
     }
   }
 
-  /** Put the item in the right hand: an extruded sprite, or a small block. */
   private setHeld(r: Remote, id: number): void {
     r.heldId = id;
     const arm = r.limbs.arms?.[1];
     if (r.heldMesh) { r.heldMesh.parent?.remove(r.heldMesh); r.heldMesh = null; }
-    if (!arm || !id || !hasDef(id)) return;
-    const d = def(id);
-    let mesh: THREE.Object3D | null = null;
-    const spriteName = d.sprite ?? spriteNameFor(id);
-    const sprite = spriteName ? this.atlas.sprite(spriteName) : null;
-    if (sprite) {
-      mesh = new THREE.Mesh(extrudeSpriteGeometry(sprite, 0.5), new THREE.MeshLambertMaterial({ vertexColors: true }));
-      mesh.rotation.set(-Math.PI / 2, Math.PI / 2, -Math.PI / 4); // blade out ahead of the fist
-      mesh.position.set(0, -0.66, -0.16);
-    } else if (d.block && d.faces) {
-      const r0 = this.atlas.rect(d.faces.sides);
-      const geo = new THREE.BoxGeometry(0.25, 0.25, 0.25);
-      const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) ? r0.u1 : r0.u0, uv.getY(i) ? r0.v1 : r0.v0);
-      mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: this.atlas.texture, alphaTest: 0.35 }));
-      mesh.position.set(0, -0.68, -0.1);
-    }
+    const mesh = arm && heldMesh(this.atlas, id);
     if (mesh) { arm.add(mesh); r.heldMesh = mesh; }
   }
+}
+
+/** An item for a figure's right hand: an extruded sprite, or a small block. */
+export function heldMesh(atlas: Atlas, id: number): THREE.Object3D | null {
+  if (!id || !hasDef(id)) return null;
+  const d = def(id);
+  let mesh: THREE.Object3D | null = null;
+  const spriteName = d.sprite ?? spriteNameFor(id);
+  const sprite = spriteName ? atlas.sprite(spriteName) : null;
+  if (sprite) {
+    mesh = new THREE.Mesh(extrudeSpriteGeometry(sprite, 0.5), new THREE.MeshLambertMaterial({ vertexColors: true }));
+    mesh.rotation.set(-Math.PI / 2, Math.PI / 2, -Math.PI / 4); // blade out ahead of the fist
+    mesh.position.set(0, -0.66, -0.16);
+  } else if (d.block && d.faces) {
+    const r0 = atlas.rect(d.faces.sides);
+    const geo = new THREE.BoxGeometry(0.25, 0.25, 0.25);
+    const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) ? r0.u1 : r0.u0, uv.getY(i) ? r0.v1 : r0.v0);
+    mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: atlas.texture, alphaTest: 0.35 }));
+    mesh.position.set(0, -0.68, -0.1);
+  }
+  return mesh;
 }

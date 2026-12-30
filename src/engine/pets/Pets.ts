@@ -117,7 +117,7 @@ export class Pets {
   /** A new pet on the page, at home and healthy. Null when the page is full or
    *  the species has no body yet. `pets.add('eaves_ray')`, `pets.add('spider', 15)`. */
   add(species: string, level = 1, more: Partial<PetData> = {}): Pet | null {
-    if (this.full() || !playable(species) || (speciesOf(species).forms.length === 1 && !CAPTURABLE.has(species))) return null;
+    if ((this.full() && !speciesOf(species).boss) || !playable(species) || (speciesOf(species).forms.length === 1 && !CAPTURABLE.has(species))) return null;
     const lvl = clampInt(level, 1, MAX_LEVEL, 1);
     const p: Pet = { id: ++this.ids, sp: species, form: lvl >= 10 && speciesOf(species).forms.length > 1 ? 1 : 0, lvl, xp: 0, hp: petHealth(lvl), ...more };
     this.list.push(p);

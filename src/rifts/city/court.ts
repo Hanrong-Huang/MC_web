@@ -31,6 +31,9 @@ export interface CityBoss {
   readonly pos: { x: number; y: number; z: number };
   /** sealed: it is gone into the light, and the evening comes in */
   sealed(): void;
+  readonly side: 1 | -1;
+  readonly again: boolean;
+  readonly size: number;
 }
 
 /** the air of each stage: fog, top, low, ambient, sky, key */
@@ -74,6 +77,9 @@ export class Court {
       get spent() { return c.state === 'spent' && c.ray!.t > 1.6; },
       get omen() { return c.state === 'wait' ? c.omen : 0; },
       get pos() { return c.ray?.pos ?? c.hall as unknown as { x: number; y: number; z: number }; },
+      get side() { return c.ray && c.ray.face < 0 ? -1 as const : 1 as const; },
+      get again() { return !!c.bag().met; },
+      size: 8,
       sealed: () => this.sealed(),
     };
   }
@@ -130,7 +136,7 @@ export class Court {
     this.run.sfx('gate');
     for (const l of this.lamps.all) l.want = l.post ? 0.12 : 0;
     this.pack.clear();
-    this.ray = new Ray(this.run, this.pack, this.signs, this.hall, () => this.poked(), this.hearts);
+    this.ray = new Ray(this.run, this.pack, this.signs, this.hall, this.hearts);
     this.ray.begin(again);
     if (!again) this.run.host.save();
   }
@@ -153,7 +159,7 @@ export class Court {
       const k = ray.t / ray.entrance;
       if (ray.phase > 0) { this.state = 'fight'; this.bag().met = 1; } else if (k > 0.42 && !this.gone) {
         this.gone = 1;
-        run.sfx('warn', { pitch: -9 }); run.sfx('slam', { x: ray.pos.x, y: ray.pos.y, z: ray.pos.z, pitch: -8 }); run.shake(1, 0.3);
+        run.sfx('roar', { x: ray.pos.x, y: ray.pos.y, z: ray.pos.z }); run.shake(1, 0.3);
         run.ui.title(m('Roofback Ray'), m('Its back is a roof. Its belly is soft.'));
       }
     }
@@ -164,8 +170,6 @@ export class Court {
     if (ray.spent) { this.state = 'spent'; this.t = 0; for (const l of this.lamps.all) if (l.post) l.want = 0.5; }
   }
 
-  /** Until the sealing throw is there: a blow at the beaten ray does it. */
-  private poked(): void { if (this.boss.spent && this.t > 2.2) this.sealed(); }
 
   /** It shrinks into the light; the lamps of both cities come up, the sun comes in. */
   sealed(): void {
@@ -176,7 +180,6 @@ export class Court {
     this.bag().court = 2;
     this.pack.clear();
     for (const w of this.walls) w.shut = false;
-    run.sfx('camp'); run.sfx('title');
     for (let i = 0, n = particles.amount(120); i < n; i++) {
       const u = Math.random() * 6.28, r = 2 + Math.random() * 7;
       particles.add({ kind: P.DOT, x: c.x + Math.cos(u) * r, y: c.y + (Math.random() - 0.5) * 3, z: c.z + Math.sin(u) * r, vx: -Math.cos(u) * r * 0.9, vy: (Math.random() - 0.3) * 2, vz: -Math.sin(u) * r * 0.9, life: 1.2 + Math.random(), size: 0.4, grow: 0.05, r: 1, g: 0.72, b: 0.32, a: 0.9, add: true, lit: LIT.SELF, inT: 0.1, outT: 0.6 });

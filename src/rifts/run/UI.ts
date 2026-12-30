@@ -2,6 +2,7 @@
 // one hint at a time (at the place it is about), and on a phone the ability
 // button beside jump.
 
+import { Vector3 } from 'three';
 import { bindingFor, keyMsg } from '../../engine/Keybinds';
 import { getControls, onControlsChange } from '../../engine/ControlsSettings';
 import { m, put, type Msg } from '../../i18n';
@@ -22,6 +23,9 @@ export class RiftUI {
   private sub: HTMLElement;
   private hint: HTMLElement;
   private btn: HTMLButtonElement;
+  private glyph: HTMLElement;
+  private dot: HTMLElement;
+  private spot = new Vector3();
   private cue: Cue | null = null;
   private done = new Set<string>();
   private left = 0;
@@ -43,7 +47,8 @@ export class RiftUI {
     const b = this.btn = el('button', 'tb tb-round rift-ability', box);
     b.type = 'button';
     b.setAttribute('aria-label', 'R');
-    el('span', 'rift-ring', b); el('span', 'rift-glyph', b);
+    el('span', 'rift-ring', b); this.glyph = el('span', 'rift-glyph', b);
+    this.dot = el('div', 'rift-aim', box);
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); run.ability(); });
     for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, () => b.classList.remove('down'));
     const place = (): void => this.place();
@@ -87,7 +92,10 @@ export class RiftUI {
     if (this.titleT > 0 && (this.titleT -= dt) <= 0) this.big.classList.remove('show');
     const touch = touchUI();
     this.btn.classList.toggle('shown', touch && playing);
-    this.btn.classList.toggle('spent', !this.run.flip.ready);
+    this.btn.classList.toggle('spent', !this.run.level.charged);
+    const g = `rift-glyph ${this.run.level.glyph}`;
+    if (this.glyph.className !== g) this.glyph.className = g;
+    this.aim(playing);
     this.hint.style.visibility = playing ? '' : 'hidden';
     if (!playing) return;
     if (this.cue) {
@@ -111,7 +119,16 @@ export class RiftUI {
     put(this.hint, c.text(touch));
     this.hint.classList.remove('hidden');
   }
+  /** Where the mouse points, while the camera stands back. */
+  private aim(playing: boolean): void {
+    const run = this.run, d = playing ? run.view.pointing : null, root = run.host.root;
+    root.classList.toggle('rift-away', run.view.away);
+    this.dot.classList.toggle('show', !!d);
+    if (!d) return;
+    const p = run.player, v = this.spot.set(p.pos.x + d.x * 2.6, p.pos.y + p.eyeHeight() + d.y * 2.6, p.pos.z + d.z * 2.6).project(run.host.renderer.camera);
+    this.dot.style.transform = `translate(${((v.x + 1) / 2 * root.clientWidth).toFixed(1)}px, ${((1 - v.y) / 2 * root.clientHeight).toFixed(1)}px)`;
+  }
   glow(on: boolean): void { this.btn.classList.toggle('glow', on); }
 
-  dispose(): void { for (const f of this.off) f(); this.box.remove(); }
+  dispose(): void { for (const f of this.off) f(); this.run.host.root.classList.remove('rift-away'); this.box.remove(); }
 }

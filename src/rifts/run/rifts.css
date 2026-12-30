@@ -26,3 +26,8 @@
   .touch-ui .rift-ui .hint-card { top: calc(62px + var(--st, 0px)); left: 12px; right: 12px; font-size: 14px; padding: 2px 10px; }
   .touch-ui .rift-foe { top: calc(104px + var(--st, 0px)); width: 72vw; }
 }
+
+/* seen from outside: where the mouse points, in place of the crosshair */
+.rift-away #crosshair { display: none; }
+.rift-aim { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border: 2px solid #ffe6b8; box-shadow: 0 0 0 1px rgba(30, 14, 8, 0.7); opacity: 0; }
+.rift-aim.show { opacity: 0.9; }

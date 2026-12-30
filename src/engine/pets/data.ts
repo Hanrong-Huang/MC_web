@@ -97,7 +97,7 @@ export const LINES: Species[] = [
     ['Bone Whale Calf', 'It tows you a short way through lava.'],
     ['Bone Whale', 'Ride it across the lava sea.'],
     ['Ancient Bone Whale', 'It dives to the ruins under the lava.']),
-  line('ash_fox', false, null,
+  line('ash_fox', false, 'ash_fox',
     ['Ash Fox', 'It steals one more drop from every monster.'],
     ['Smoketail Fox', 'It scents buried treasure.'],
     ['Blazetail Fox', 'Surrounded, it lets out smoke and nothing can find you.']),

@@ -11,6 +11,7 @@
 // the Actor only carries the body and takes the blows.
 
 import * as THREE from 'three';
+import { WARN_SECS, type RiftSfx } from '../audio';
 import { clamp01, damp, easeOut, reducedMotion, share, smooth, smoother, turnTo } from '../../engine/ease';
 import type { Joint } from '../../engine/mobs/rig';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
@@ -57,6 +58,7 @@ export class Ray {
   glances = 0;
   /** beats counted since the bell (0 none) */
   beat = 0;
+  private stroke = 0;
   /** how the fight went (for tests) */
   readonly log = { hits: 0, opens: 0, bells: 0, thrown: 0 };
   private actor: Actor;
@@ -73,7 +75,7 @@ export class Ray {
   private got = 0;
   private flap = 0; private bristle = 0;
 
-  constructor(private run: Run, private pack: Pack, private signs: Signs, private hall: Hall, private poked: () => void, private hearts: (hp: number) => void) {
+  constructor(private run: Run, private pack: Pack, private signs: Signs, private hall: Hall, private hearts: (hp: number) => void) {
     const kind: Kind = { id: 'ray', hp: this.maxHp, box: { w: 7, h: 2.2 }, weight: 1, speed: 0, flies: true, model: rayModel, scale: RAY_SCALE, burst: 0x46506a,
       think: (a) => this.place(a), pose: (a, dt) => this.pose(a, dt), guard: (a, dmg, h) => this.guard(a, dmg, h.from === 'arrow') };
     this.actor = run.actors.add(kind, hall.x, MID, hall.z - 44);
@@ -88,13 +90,13 @@ export class Ray {
 
   private enter(s: Move): void { this.state = s; this.t = 0; this.struck = false; }
   private pd(): number { const p = this.run.player.pos; return Math.hypot(p.x - this.pos.x, p.z - this.pos.z); }
-  private at(name: 'warn' | 'slam' | 'gate' | 'title' | 'flip' | 'hit' | 'sweep' | 'block' | 'dive' | 'beaten', pitch = 0, vol = 1): void { this.run.sfx(name, { x: this.pos.x, y: this.pos.y, z: this.pos.z, pitch, vol }); }
+  private at(name: RiftSfx, pitch = 0, vol = 1, in_ = 0): void { this.run.sfx(name, { x: this.pos.x, y: this.pos.y, z: this.pos.z, pitch, vol, in: in_ }); }
   private drop(): void { if (this.sign) { this.sign.on = false; this.sign = null; } }
 
   // --- being hit ---------------------------------------------------------------------------
 
   private guard(a: Actor, dmg: number, arrow: boolean): number {
-    if (this.spent) { this.poked(); return 0; }
+    if (this.spent) return 0;
     if (this.state === 'enter' || this.state === 'shift') return 0;
     if (this.run.player.up !== this.face) {
       this.glances++; this.at('block');
@@ -115,7 +117,7 @@ export class Ray {
     this.clear();
     this.enter('shift');
     this.run.shake(0.7, 0.25);
-    this.at('gate', 0, 1); this.at('warn', -9);
+    this.at('roar');
     this.scatter(40);
     this.cycles = 0; this.n = 0;
   }
@@ -126,7 +128,7 @@ export class Ray {
     this.a.x = this.pos.y;
     if (!reducedMotion()) this.run.combat.stop = 0.5; // the last blow takes its time
     this.run.shake(0.6, 0.3);
-    this.at('slam', -7); this.scatter(60);
+    this.at('fall'); this.scatter(60);
   }
   private clear(): void { this.drop(); for (const f of this.falls) f.s.on = false; this.falls.length = 0; for (const s of this.safe) s.on = false; this.safe.length = 0; this.beat = 0; }
 
@@ -148,12 +150,12 @@ export class Ray {
       this.rear(false);
       return;
     }
-    if (this.phase >= 2 && this.last !== 'roll' && (this.n === 1 || (!same && this.n > 0 && Math.random() < 0.5))) { this.last = 'roll'; this.enter('roll'); this.at('flip'); this.at('warn', -5); return; }
+    if (this.phase >= 2 && this.last !== 'roll' && (this.n === 1 || (!same && this.n > 0 && Math.random() < 0.5))) { this.last = 'roll'; this.enter('roll'); this.at('warnRoll'); return; }
     this.n++;
     let pick = 'shower';
     if (same) { const all = ['sweep', 'shower', 'tail'].filter((x) => x !== this.last); pick = this.n === 1 && this.phase === 1 && this.cycles === 0 ? 'sweep' : all[Math.floor(Math.random() * all.length)]; }
     this.last = pick;
-    if (pick === 'sweep') this.sweepUp(); else if (pick === 'tail') { this.enter('tailUp'); this.pack.ground(V); this.sign = this.signs.get(SIGN.DISC, V.x, V.y, V.z, p.up, TAIL); this.at('warn', -7); } else this.shower();
+    if (pick === 'sweep') this.sweepUp(); else if (pick === 'tail') { this.enter('tailUp'); this.pack.ground(V); this.sign = this.signs.get(SIGN.DISC, V.x, V.y, V.z, p.up, TAIL); this.at('warnWind', 0, 1, WARN.tail - WARN_SECS.warnWind); } else this.shower();
   }
 
   private sweepUp(): void {
@@ -162,7 +164,7 @@ export class Ray {
     const p = this.run.player.pos, l = this.pd() || 1;
     this.d.x = (p.x - this.pos.x) / l; this.d.z = (p.z - this.pos.z) / l;
     if (l < 1.5) { this.d.x = -Math.sin(this.yaw); this.d.z = -Math.cos(this.yaw); }
-    this.aim(); this.at('warn', -9);
+    this.aim(); this.at('warnSweep', 0, 1, WARN.sweep - WARN_SECS.warnSweep);
   }
   /** Lay the way through the place where the player is. */
   private aim(): void {
@@ -175,7 +177,7 @@ export class Ray {
 
   private shower(): void {
     const p = this.run.player, n = this.phase === 1 ? 5 : 7, up = p.up;
-    this.enter('shower'); this.at('warn', -3); this.at('gate', 0, 0.35);
+    this.enter('shower'); this.at('warnTiles', 0, 1, WARN.shower - WARN_SECS.warnTiles);
     this.pack.ground(V);
     for (let i = 0; i < n; i++) {
       // one where you are, the others about you, never quite closing the ring
@@ -195,6 +197,7 @@ export class Ray {
 
   private ring(): void {
     this.enter('bell'); this.beat = 0; this.log.bells++;
+    this.stroke = this.run.bell(this.pos) - BEAT * COUNT; // (the music says when)
   }
 
   // --- each frame ---------------------------------------------------------------------------------
@@ -277,7 +280,7 @@ export class Ray {
           this.drop();
           // (the ring that runs out from it is for whoever got away from the bell)
           if (this.pack.caught(x, y0, z, f, TAIL + 0.1, 1.6)) this.pack.strike(3, c.x, c.z, 8); else this.pack.wave(x, y0, z, f, 8.5, 2);
-          run.sfx('slam', { x, y: y0, z, pitch: -4 }); run.sfx('title', { x, y: y0, z, vol: 0.4 }); run.shake(0.4, 0.26); dust(x, y0, z, f, 26, 7);
+          run.sfx('impact', { x, y: y0, z }); run.shake(0.4, 0.26); dust(x, y0, z, f, 26, 7);
         }
         break;
       }
@@ -313,7 +316,7 @@ export class Ray {
         this.go(h.x, MID - f * 0.5, h.z, 2.4, dt);
         this.turn(this.toward(p.pos.x, p.pos.z), 3, dt);
         pitch = 1 * Math.sin(k * 3.14) * (1 - k * 0.4); bristle = Math.sin(k * 3.14); heat = bristle; beatRate = 6;
-        if (k >= 1) { this.ang = Math.atan2(c.z - h.z, c.x - h.x); this.last = ''; if (this.phase === 2) { this.enter('roll'); this.last = 'roll'; this.at('flip'); } else this.ring(); }
+        if (k >= 1) { this.ang = Math.atan2(c.z - h.z, c.x - h.x); this.last = ''; if (this.phase === 2) { this.enter('roll'); this.last = 'roll'; this.at('warnRoll'); } else this.ring(); }
         break;
       }
       case 'bell': this.toll(dt); pitch = -0.2 * Math.min(1, this.t); bristle = 0.3; beatRate = 0.6; heat = 0.5; break;
@@ -363,17 +366,17 @@ export class Ray {
 
   /** The bell: one beat of nothing, the stroke, eight beats, and the world turns over. */
   private toll(dt: number): void {
-    const run = this.run, p = run.player, h = this.hall, t = this.t - BEAT * 1.5;
+    const run = this.run, p = run.player, h = this.hall, t = this.t - this.stroke;
     this.go(h.x, MID, h.z, 2.6, dt);
     this.turn(this.toward(p.pos.x, p.pos.z), 1.2, dt);
     const b = t < 0 ? 0 : Math.floor(t / BEAT) + 1;
     if (b !== this.beat) {
       this.beat = b;
       if (b === 1) {
-        run.sfx('title'); run.shake(0.5, 0.18);
+        run.shake(0.5, 0.18);
         for (const q of h.posts) { const s = this.signs.get(SIGN.SAFE, q.x, ground(p.up), q.z, p.up, REACH); if (s) this.safe.push(s); }
         for (let i = 0, n = particles.amount(30); i < n; i++) { const u = i / n * 6.28; particles.add({ kind: P.DOT, x: this.pos.x, y: this.pos.y, z: this.pos.z, vx: Math.cos(u) * 14, vy: 0, vz: Math.sin(u) * 14, life: 0.9, size: 0.5, grow: 0.2, r: 1, g: 0.6, b: 0.2, a: 0.7, add: true, lit: LIT.SELF, drag: 1, outT: 0.6 }); }
-      } else if (b <= COUNT) run.sfx('hit', { pitch: b, vol: b > COUNT - 2 ? 1 : 0.6 });
+      }
     }
     for (const s of this.safe) { s.k = clamp01(1 - t / (BEAT * COUNT)); s.up = p.up; s.y = ground(p.up); }
     if (t >= BEAT * COUNT) this.heave();
@@ -388,7 +391,7 @@ export class Ray {
     const run = this.run, p = run.player, held = this.holding(), h = this.hall;
     for (const s of this.safe) s.on = false;
     this.safe.length = 0; this.beat = 0;
-    run.shake(0.8, held ? 0.24 : 0.36); run.sfx('flip'); run.sfx('slam', { pitch: -6, vol: 0.8 });
+    run.shake(0.8, held ? 0.24 : 0.36); run.sfx('flip'); run.sfx('impact');
     // everything that lies loose goes over to the other side
     for (let i = 0, n = particles.amount(90); i < n; i++) {
       const u = Math.random() * 6.28, r = Math.sqrt(Math.random()) * h.r;
