@@ -25,6 +25,7 @@ const STEP = [
 ];
 /** seconds within which the next swing still belongs to the last */
 const CHAIN = 0.75;
+const HERE = { x: 0, z: 0 };
 /** a run of hits is forgotten after this long without one */
 const COMBO = 2.4;
 
@@ -57,6 +58,8 @@ export class Combat {
   /** A dodge or the ability cuts the last blow short. */
   free(): void { this.wait = 0; this.queued = 0; this.charge = 0; this.lunge.t = 0; }
   prime(): void { this.free(); this.primed = 0.9; }
+  /** on the way through them: a dodge, or a weapon's dash */
+  get darting(): boolean { return this.dodge.on || this.run_.t > 0; }
   /** 0..1 how full the charged blow is; -1 while none is gathered */
   get full(): number { return this.charge > HOLD ? Math.min(1, (this.charge - HOLD) / FULL) : -1; }
   /** another blow at once: shown beside the number of hits */
@@ -64,7 +67,7 @@ export class Combat {
 
   /** A click (or the button held). */
   press(): void {
-    if (this.wait > 0 || this.dodge.on) { this.queued = Math.max(this.wait, this.dodge.on ? 0.26 - this.dodge.age : 0) + 0.12; return; }
+    if (this.wait > 0 || this.slam || this.dodge.on) { this.queued = Math.max(this.wait, this.dodge.on ? 0.26 - this.dodge.age : 0) + 0.12; return; }
     this.swing();
   }
 
@@ -101,10 +104,11 @@ export class Combat {
     this.shown = this.step; this.age = 0;
     run.host.renderer.hand.sweep(this.step === 1 ? 1 : -1, third ? 1.7 : 0.8);
     run.view.face(d);
-    this.step_(d, s.reach * this.arm(), counter ? 4 : 1.7);
+    // (it is struck from where the step ends)
+    const go = this.step_(d, s.reach * this.arm(), counter ? 4 : 1.7), px = p.pos.x + go.x, pz = p.pos.z + go.z;
     let n = 0;
     for (const a of run.actors.list) {
-      if (a.dead || !this.reaches(a, p.pos.x, y, p.pos.z, d, s.reach * this.arm(), s.arc)) continue;
+      if (a.dead || !this.reaches(a, px, y, pz, d, s.reach * this.arm(), s.arc)) continue;
       const was = stuck(a);
       if (run.actors.hit(a, { dmg: this.power() * s.dmg * (counter ? 1.7 : 1) * (arm?.cut?.(a, run, third) ?? 1), breaks: counter, x: p.pos.x, z: p.pos.z, push: s.push, lift: s.lift, heavy: third, stop: s.stop, from: 'swing' })) { n++; this.spark(a, third); if (was && a.dead) arm?.finish?.(run, a, d); }
     }
@@ -135,9 +139,9 @@ export class Combat {
   }
 
   /** The last step to whoever stands just out of reach ahead (never over an edge). */
-  private step_(d: { x: number; y: number; z: number }, reach: number, far = 1.7): void {
+  private step_(d: { x: number; y: number; z: number }, reach: number, far = 1.7): { x: number; z: number } {
     const run = this.run, p = run.player, l = Math.hypot(d.x, d.z);
-    if (!p.onGround || p.size < 1 || l < 0.3 || this.dodge.on) return;
+    if (!p.onGround || p.size < 1 || l < 0.3 || this.dodge.on) return HERE;
     const x = d.x / l, z = d.z / l; let gap = 9;
     for (const a of run.actors.list) {
       if (a.dead || a.up !== p.up || Math.abs(a.my - Flip.mid(p)) > 1.8) continue;
@@ -145,11 +149,12 @@ export class Combat {
       if (on > 0 && Math.abs(dx * z - dz * x) < 1.2 + a.kind.box.w / 2) gap = Math.min(gap, on - a.kind.box.w / 2);
     }
     const go = Math.min(far, gap - 1.3);
-    if (go < 0.25 || gap > reach + far) return;
+    if (go < 0.25 || gap > reach + far) return HERE;
     // (ground under the feet all the way there)
     const w = run.world, fy = Math.floor(p.up > 0 ? p.pos.y - 0.5 : p.pos.y + p.box.h + 0.5);
-    for (let k = 0.5; k <= go + 0.5; k += 0.5) if (!w.isSolidAt(Math.floor(p.pos.x + x * k), fy, Math.floor(p.pos.z + z * k))) return;
+    for (let k = 0.5; k <= go + 0.5; k += 0.5) if (!w.isSolidAt(Math.floor(p.pos.x + x * k), fy, Math.floor(p.pos.z + z * k))) return HERE;
     this.lunge.x = x * go / 0.11; this.lunge.z = z * go / 0.11; this.lunge.t = 0.11;
+    return { x: x * go, z: z * go };
   }
 
   /** Held and let go: the weapon's own blow. */
@@ -164,7 +169,7 @@ export class Combat {
     this.shown = 2; this.age = 0; run.view.face(d);
     run.sfx('heave');
     run.punch(0.03, 5 + 4 * k); run.host.renderer.hand.sweep(-1, 2.4);
-    this.step_(d, 4.4 * this.arm(), 2.6);
+    this.from = this.step_(d, 4.4 * this.arm(), 2.6);
     (arm?.charged ?? this.heave)(run, d, k, (a, times, push, lift) => {
       const was = stuck(a), ok = run.actors.hit(a, { dmg: this.power() * times, breaks: true, x: p.pos.x - d.x, z: p.pos.z - d.z, push, lift, heavy: true, stop: 0.1, from: 'swing' });
       if (ok) { n++; this.spark(a, true); if (was && a.dead) arm?.finish?.(run, a, d); }
@@ -173,10 +178,12 @@ export class Combat {
     this.wait = 0.34; this.step = 0; this.since = 0;
     if (n) { this.landed(n, true); p.addExhaustion(0.1); }
   }
+  /** how far the step before a charged blow goes */
+  private from = HERE;
   /** What any weapon does when it was held: everybody in front, thrown well back. */
   private heave = (run: Run, d: { x: number; y: number; z: number }, k: number, hit: (a: Actor, times: number, push: number, lift: number) => boolean): void => {
     const p = run.player, y = p.pos.y + p.eyeHeight(), r = (4 + 0.7 * k) * this.arm();
-    for (const a of [...run.actors.list]) if (!a.dead && this.reaches(a, p.pos.x, y, p.pos.z, d, r, -0.05)) hit(a, 1.5 + 1.4 * k, 10 + 5 * k, 5 + 2.5 * k);
+    for (const a of [...run.actors.list]) if (!a.dead && this.reaches(a, p.pos.x + this.from.x, y, p.pos.z + this.from.z, d, r, -0.05)) hit(a, 1.5 + 1.4 * k, 10 + 5 * k, 5 + 2.5 * k);
     if (reducedMotion()) return;
     const yaw = Math.atan2(d.x, d.z), h = y - 0.5 * p.up;
     for (let i = 0, n = particles.amount(44); i < n; i++) {
@@ -272,7 +279,7 @@ export class Combat {
     if (this.slam && (p.onGround || p.flying || p.dead)) { if (p.onGround) this.land(); else this.slam = false; }
     this.queued = Math.max(0, this.queued - dt);
     const q = this.run_;
-    if (q.t > 0) { p.untouchable = true; const s = 1 / Math.max(dt, q.t); p.vel.x = (q.x - p.pos.x) * s * 1.1; p.vel.z = this.run.view.away ? 0 : (q.z - p.pos.z) * s * 1.1; p.vel.y = Math.max(0, p.vel.y); if ((q.t -= dt) <= 0) { p.untouchable = false; p.vel.x *= 0.12; p.vel.z *= 0.12; } }
+    if (q.t > 0) { p.untouchable = true; const s = 1 / Math.max(dt, q.t); p.vel.x = (q.x - p.pos.x) * s * 1.1; p.vel.z = (q.z - p.pos.z) * s * 1.1; p.vel.y = Math.max(0, p.vel.y); if ((q.t -= dt) <= 0) { p.untouchable = false; p.vel.x *= 0.12; p.vel.z *= 0.12; } }
     // held down it gathers a blow of its own, let go it comes
     if (!p.dead && !this.dodge.on) {
       if (this.run.host.input.leftDown && this.run.host.playing() && !this.slam) {

@@ -147,11 +147,14 @@ export class Run implements PlayerRules {
     this.t = 0;
   }
 
-  /** A camp is reached: from now on you start here. */
-  reach(part: number): void {
+  /** A camp is reached: from now on you start here. A cold one only counts as the way
+   *  you have come (`part`); where you start again stays the last warm one (`save.part`). */
+  reach(part: number, cold = false): void {
     if (part <= this.part) return;
-    this.part = this.save.part = part;
+    this.part = part;
     this.t = 0;
+    if (cold) { this.ui.part(this.level.parts[part].name, true); this.level.begin(part); this.ui.guide.again(); this.crew.begin(); return; }
+    this.save.part = part;
     const p = this.player;
     p.hp = 20;
     if (p.hunger < 14) p.hunger = 14;
@@ -220,6 +223,7 @@ export class Run implements PlayerRules {
       p.hunger = Math.max(10, hunger);
       if (bed) this.stand(bed, 1);
       else {
+        this.part = this.save.part;
         this.stand();
         this.actors.clear();
         this.level.begin(this.part);
@@ -323,9 +327,8 @@ export class Run implements PlayerRules {
     // camps ahead
     if (!p.dead) for (let i = this.part + 1; i < this.level.parts.length; i++) {
       const c = this.map.at(this.level.parts[i].camp);
-      // (fewer camps: every other one stays cold, never the last)
-      if (this.hard.has('camps') && i % 2 === 1 && i < this.level.parts.length - 1) continue;
-      if (Math.hypot(p.pos.x - c.x, p.pos.z - c.z) < 5.5 && this.level.ready(i)) { this.reach(i); break; }
+      // (fewer camps: every other one stays cold, never the last. The way goes on all the same)
+      if (Math.hypot(p.pos.x - c.x, p.pos.z - c.z) < 5.5 && this.level.ready(i)) { this.reach(i, this.hard.has('camps') && i % 2 === 1 && i < this.level.parts.length - 1); break; }
     }
     this.ui.update(dt, playing);
     let foes = 0;
@@ -421,7 +424,6 @@ export class Run implements PlayerRules {
   /** Before a save: what this visit has to remember. */
   keep(): void {
     if (this.home) return;
-    this.save.part = this.part;
     this.camps!.keep();
   }
 

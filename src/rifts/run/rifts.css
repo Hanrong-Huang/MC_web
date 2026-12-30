@@ -116,3 +116,6 @@ html.touch-ui .rift-combo { top: 30%; right: calc(150px + var(--sr, 0px)); } htm
 .rift-end-got { margin: 8px 4px 12px; font-size: 15px; line-height: 1.5; opacity: 0.92; }
 @media (max-height: 460px) { .rift-end-head { margin-bottom: 2px; } .rift-end-row { padding: 1px 4px; font-size: 15px; } .rift-end-row b { font-size: 18px; } .rift-end-got { margin: 3px 4px 6px; font-size: 13px; line-height: 1.35; } .rift-end-medal i { width: 32px; height: 32px; } }
 @media (prefers-reduced-motion: reduce) { .rift-end-card, .rift-end-medal, .rift-end-row { animation: none; } }
+#app:has(.rift-end) :is(.catch-card, #toast, .adv-toast) { visibility: hidden; }
+.rift-end-head h2 { color: color-mix(in srgb, var(--gate, #fff3da) 55%, #fff6e4); }
+.rift-ui.staged .rift-say { opacity: 0; }

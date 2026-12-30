@@ -50,6 +50,8 @@ export interface PetData {
   home?: Spot;
   /** the day it last brought a present */
   gift?: number;
+  /** caught, and nobody has been told yet (the orb was still on its way) */
+  nu?: boolean;
   /** what a cat carries (only the filled places) */
   bag?: BagSave;
 }
@@ -175,20 +177,21 @@ export class Pets {
 
   /** An orb closed on this one. */
   caught(e: Entity): Pet | null {
-    return this.add(speciesFor(e.kind as string), 1, e.variant ? { v: e.variant } : {});
+    return this.add(speciesFor(e.kind as string), 1, { nu: true, ...(e.variant ? { v: e.variant } : {}) });
   }
 
   /** The orb is home again with someone in it: show who. It stays on the pet page
    *  until it is called out. */
   settle(p: Pet): void {
     const fresh = !this.list.some((o) => o !== p && o.sp === p.sp);
-    this.unseen++;
+    this.unseen++; delete p.nu;
     if (this.onCaught) this.onCaught(p, fresh, !!speciesOf(p.sp).boss);
     else this.h.onToast?.(m('Captured {mob}! It waits on your pet page.', { mob: this.nameOf(p) }));
   }
   onCaught: ((p: Pet, fresh: boolean, boss: boolean) => void) | null = null;
   /** caught since the page was last open */
   unseen = 0;
+  private told = false;
 
   /** Orbs with a creature inside, from older saves: each becomes a pet. */
   openOrbs(inv: Inventory): void {
@@ -376,6 +379,7 @@ export class Pets {
     this.skills.update(dt);
     this.whale.update(dt);
     this.owl.update(dt);
+    if (!this.told) { this.told = true; for (const p of [...this.list]) if (p.nu) this.settle(p); } // (the game was closed while its orb still shook)
     if (!this.list.length) return;
     this.ray.update(dt);
     this.carp.update(dt);
@@ -578,7 +582,7 @@ export class Pets {
       const pg: PetData = {
         sp: p.sp, form: p.form, lvl: p.lvl, xp: p.xp, hp, ...(p.name ? { name: p.name } : {}), ...(p.v ? { v: p.v } : {}),
         ...(p.out ? { out: true } : {}), ...(at0 ? { stay: true, at: at0 } : {}), ...(p.rest ? { rest: Math.ceil(p.rest) } : {}),
-        ...(p.home ? { home: { ...p.home } } : {}), ...(p.gift ? { gift: p.gift } : {}),
+        ...(p.home ? { home: { ...p.home } } : {}), ...(p.gift ? { gift: p.gift } : {}), ...(p.nu ? { nu: true } : {}),
       };
       const bag = Fluff.save(p);
       if (bag) pg.bag = bag;
@@ -604,7 +608,7 @@ export class Pets {
           ...(typeof g.name === 'string' && g.name.trim() ? { name: g.name.trim().slice(0, 16) } : {}),
           ...(Number.isInteger(g.v) ? { v: g.v } : {}), ...(r ? { rest: r } : {}),
           ...(g.out && !r ? { out: true } : {}), ...(g.out && !r && at ? { stay: true, at } : {}),
-          ...(home && this.list.filter((o) => o.home).length < MAX_HOME ? { home } : {}), ...(Number.isInteger(g.gift) ? { gift: g.gift } : {}), ...(bag ? { bag } : {}),
+          ...(home && this.list.filter((o) => o.home).length < MAX_HOME ? { home } : {}), ...(Number.isInteger(g.gift) ? { gift: g.gift } : {}), ...(g.nu ? { nu: true } : {}), ...(bag ? { bag } : {}),
         });
       } else if (s && CAPTURABLE.has(s.kind) && !s.tame) {
         const p: Pet = { id: ++this.ids, sp: speciesFor(s.kind), form: 0, lvl: 1, xp: 0, hp: petHealth(1), ...(s.v ? { v: s.v } : {}) };

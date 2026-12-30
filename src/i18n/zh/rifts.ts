@@ -48,6 +48,7 @@ const rifts: Record<string, string> = {
   'Beaten in {min} min, {falls} falls': '通关用时 {min} 分钟，倒下 {falls} 次',
   Teleport: '传送', 'Not now': '现在不行', 'Not in a fight. {n} s to go': '打架时不能传送，还要等 {n} 秒', 'Not in lava': '泡在岩浆里不能传送',
   'Not while falling': '正在掉落，不能传送', 'Ready again in {n} s': '{n} 秒后才能再次传送',
+  'This camp stays cold. You still start again from the last one': '这个营火点不着，倒下还是回到上一个',
   // the end of a run
   Time: '用时', 'Cleared for the first time': '首次通关', 'Cleared again': '再次通关', Falls: '倒下', 'Longest combo': '最长连击', 'New best': '新纪录',
   'Dodges at the last moment': '极限闪避', 'Rift Shards##end': '裂晶', '{name} is on your pet page now': '{name}已经在你的宠物页里',
