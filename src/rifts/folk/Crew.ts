@@ -10,7 +10,9 @@ import { touchUI } from '../../ui/TouchControls';
 import type { Actor } from '../run/Actors';
 import type { Run } from '../run/Run';
 import type { Cast, Find, Good, Here, Line, Topic } from './cast';
+import { Fire } from './Fire';
 import { Purse } from './Purse';
+import { Shots } from './Shots';
 import { Someone } from './Someone';
 import { TalkUI, type Choice } from './TalkUI';
 
@@ -23,6 +25,9 @@ const STAY = 5;
 
 export class Crew implements Here {
   readonly purse: Purse;
+  /** what the weapons of the giant's room leave behind */
+  readonly fire: Fire;
+  readonly shots: Shots;
   readonly people: Someone[] = [];
   private cast: Cast | null;
   private ui: TalkUI;
@@ -40,7 +45,7 @@ export class Crew implements Here {
   private wait = 0;
 
   constructor(readonly run: Run) {
-    this.purse = new Purse(run);
+    this.purse = new Purse(run); this.fire = new Fire(run); this.shots = new Shots(run);
     this.ui = new TalkUI(run, () => this.next());
     this.cast = run.level.cast;
     if (!this.cast) return;
@@ -79,6 +84,7 @@ export class Crew implements Here {
   /** A part begins, or you came back: everybody to their place. */
   begin(): void {
     this.end();
+    this.fire.clear(); this.shots.clear();
     this.barked.clear(); this.barking = null;
     for (const s of this.people) this.place(s, true);
     if (!this.home) this.set('visits', this.count('visits') + 1);
@@ -121,6 +127,7 @@ export class Crew implements Here {
   // --- talking ---------------------------------------------------------------------------------------------------
 
   private trouble(): boolean {
+    if (this.run.level.tense) return true;
     const p = this.run.player.pos;
     for (const a of this.run.actors.list) if (!a.dead && Math.hypot(a.pos.x - p.x, a.pos.y - p.y, a.pos.z - p.z) < TROUBLE) return true;
     return false;
@@ -280,7 +287,7 @@ export class Crew implements Here {
 
   update(dt: number, playing: boolean): void {
     this.t += dt; this.wait = Math.max(0, this.wait - dt);
-    this.purse.update(dt);
+    this.purse.update(dt); this.fire.update(dt); this.shots.update(dt);
     if (!this.cast) return;
     const p = this.run.player, bad = this.trouble();
     let first: Someone | null = null, d0 = 11;
@@ -325,7 +332,7 @@ export class Crew implements Here {
 
   dispose(): void {
     this.end();
-    this.ui.dispose(); this.purse.dispose();
+    this.ui.dispose(); this.purse.dispose(); this.shots.dispose();
     for (const s of this.people) s.dispose();
     for (const q of this.finds) { q.g.removeFromParent(); q.g.traverse((o) => { const w = o as THREE.Mesh; w.geometry?.dispose(); (w.material as THREE.Material | undefined)?.dispose(); }); }
   }

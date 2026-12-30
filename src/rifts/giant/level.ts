@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { m, type Msg } from '../../i18n';
 import { riftMap, type Spot } from '../build';
 import type { Actor } from '../run/Actors';
+import type { Cast } from '../folk/cast';
 import { Level, type Air, type Cue, type Goal, type Part } from '../run/Level';
 import { OUT } from '../run/Guide';
 import type { Run } from '../run/Run';
@@ -20,6 +21,7 @@ import { CatBoss } from './boss';
 import { Keys } from './desk';
 import { NEST } from './mapCat';
 import { Hunt } from './hunt';
+import { giantCast } from './folk';
 import { DESK } from './mapDesk';
 import { LOWER, UPPER } from './mapShelf';
 import { Props } from './props';
@@ -265,6 +267,22 @@ export class Giant extends Level {
   }
   /** on the lower board of the shelf already */
   private low = false;
+  get below(): boolean { return this.low; }
+  override get cast(): Cast { return giantCast; }
+  override launched(): void { this.tricks.shot = 0.7; }
+  /** the cat is after you, or you are after it */
+  override get tense(): boolean {
+    const p = this.run.player.pos, c = this.hunt.body.pos;
+    return this.cat.on || (this.run.part === 1 && !this.run.home && this.hunt.shows && Math.hypot(p.x - c.x, p.z - c.z) < 13 && !(this.size.small && this.hides.some((h) => Math.abs(h.x - p.x) < 2.6 && Math.abs(h.z - p.z) < 2.6)));
+  }
+
+  // --- your own ---------------------------------------------------------------------------------------
+
+  override home(): void {
+    this.props.settle(); this.hunt.begin(false); this.cat.begin(false);
+    this.place.rain = 0;
+  }
+  override dwell(dt: number): void { this.size.update(dt); this.props.rest(dt); this.shine(dt); this.place.update(dt); }
 
   /** Off the desk, or through a hole in the shelf: back a little way. */
   private edges(): void {

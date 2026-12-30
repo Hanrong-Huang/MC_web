@@ -11,6 +11,7 @@ import type { Cast, Here } from '../../src/rifts/folk/cast';
 import { grown, inside, pond, TOP, tree, treeAt, X0, X1, Z0, Z1 } from '../../src/rifts/ink/blankMap';
 import { inkCast } from '../../src/rifts/ink/folk';
 import { sheet, uOf, wx } from '../../src/rifts/ink/scroll';
+import { giantCast } from '../../src/rifts/giant/folk';
 
 const casts: [string, Cast][] = [['ink', inkCast]];
 for (const [id, cast] of casts) {
@@ -35,6 +36,28 @@ for (const [id, cast] of casts) {
   if (cast.way) for (let part = 0; part < 6; part++) for (let u = 0; u < 1290; u += 7) assert.ok(cast.way(here(part, false, wx(u))));
   for (const f of cast.finds) if (f.item) assert.ok(isRiftArm(f.item) && armOf(f.item)?.swung);
   console.log(`ok   ${id}: ${n} places to stand, ${cast.finds.length} finds`);
+}
+
+{ // the giant's room: the same, and wherever you are in it exactly one place is the guard's
+  const map = riftMap('giant'), home = riftMap(homeOf('giant')), bad: string[] = [];
+  let n = 0;
+  for (const p of giantCast.people) for (const s of p.stands) {
+    const x = Math.floor(s.x), y = Math.floor(s.y), z = Math.floor(s.z), tall = p.tall * (p.scale ?? 1) > 1 ? 2 : 1;
+    for (const m of [map, home]) { if (!isSolid(m.get(x, y - 1, z))) bad.push(`${p.id} has no ground at ${s.x}, ${s.y}, ${s.z}`); for (let k = 0; k < tall; k++) if (isSolid(m.get(x, y + k, z))) bad.push(`${p.id} stands in a wall at ${s.x}, ${s.y}, ${s.z}`); }
+    n++;
+  }
+  for (const f of giantCast.finds) { if (isSolid(map.get(Math.floor(f.x), Math.floor(f.y), Math.floor(f.z)))) bad.push(`${f.id} is inside a block`); if (f.item) assert.ok(isRiftArm(f.item) && armOf(f.item)?.charged); }
+  assert.deepEqual([...new Set(bad)], []);
+  const stands = new Set<unknown>();
+  for (const atHome of [false, true]) for (let part = 0; part < 5; part++) for (let bits = 0; bits < 32; bits++) for (let x = 20; x < 124; x += 9) for (let z = 5; z < 146; z += 10) {
+    const h = { home: atHome, part, clues: 0, has: () => false, count: () => 0, set: () => {}, run: { map, save: { falls: 0 }, t: 1, player: { pos: { x, y: 40, z } }, level: { below: !!(bits & 1), goal: () => null, hunt: { gone: !!(bits & 2) }, props: { isDown: () => !!(bits & 4), tower: () => ({ state: 'stand' }) }, fights: { get: (q: number) => ({ state: bits & 16 || (bits & 8 && q < 4) ? 'done' : 'wait' }) } } } } as unknown as Here;
+    const on = giantCast.people[0].stands.filter((s) => !s.when || s.when(h));
+    assert.equal(on.length, 1, `the guard has ${on.length} places in part ${part}`); stands.add(on[0]);
+    for (const p of giantCast.people) for (const l of [...(p.barks ?? []), ...p.lines, ...(p.topics ?? []), ...(p.goods ?? [])]) l.when?.(h);
+  }
+  assert.equal(stands.size, giantCast.people[0].stands.length, 'one of his places is never taken');
+  for (const p of giantCast.people) for (const l of [p.barks ?? [], p.lines, p.topics ?? [], p.goods ?? []]) assert.equal(new Set(l.map((q) => q.id)).size, l.length, `${p.id} says two things under one name`);
+  console.log(`ok   giant: ${n} places to stand, ${giantCast.finds.length} finds`);
 }
 
 { // the blank paper

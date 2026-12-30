@@ -62,7 +62,24 @@ function knife(c: Ctx): void {
   put(c, p);
 }
 
-export const FOLK_PAINTERS: Record<string, (c: Ctx) => void> = { great_brush: brush, iron_fan: fan, paper_knife: knife };
+/** A match as long as a spear: bare wood, a band of cloth to hold it by, a red head that glows. */
+function match(c: Ctx): void {
+  const p: Pix = new Array(N * N).fill(null);
+  along(p, 2, 22, 1, (a, s) => (s < 0 ? '#f0d8a4' : s === 0 ? '#d8b478' : a % 5 ? '#a87c48' : '#8e6638'));
+  along(p, 5, 9, 1, (a, s) => (a % 2 ? '#416f9a' : s > 0 ? '#2c4f72' : '#6c9cc4'));
+  along(p, 19, 21, 1, (_a, s) => (s < 0 ? '#8a5a3a' : '#5a3420'));
+  along(p, 22, 28, 2, (a, s) => (Math.abs(s) > (a > 26 || a < 23 ? 1 : 2) ? null : s < 0 ? (a > 24 ? '#ffb060' : '#f0683c') : s === 0 ? '#d8402c' : '#96241c'));
+  put(c, p);
+}
+/** A forked twig, a band of rubber, a button in the leather. */
+function sling(c: Ctx): void {
+  const p: Pix = new Array(N * N).fill(null), rows = ['..o...........o.', '.oO..........oO.', '.oOr........roO.', '..oO.r....r.oO..', '..oO..rggr..oO..', '...oO.gGGg.oO...', '...oO.gggg.oO...', '....oOo..oOO....', '.....oOooOO.....', '......oOOO......', '......oOO.......', '......bBB.......', '......bbB.......', '......bBB.......', '......oOO.......', '................'];
+  const pal: Record<string, string> = { o: '#b98a5a', O: '#7c5230', r: '#c8472f', g: '#d8553a', G: '#7e2a1b', b: '#5f9272', B: '#3f6b4a' };
+  rows.forEach((r, y) => { for (let x = 0; x < N; x++) if (pal[r[x]]) p[at(x, y)] = pal[r[x]]; });
+  put(c, p);
+}
+
+export const FOLK_PAINTERS: Record<string, (c: Ctx) => void> = { great_brush: brush, iron_fan: fan, paper_knife: knife, match_staff: match, slingshot: sling };
 
 /** A coat button with four holes, 16x16. */
 export function button(c: Ctx, col = '#d8553a', light = '#f58d68', dark = '#96301f'): void {

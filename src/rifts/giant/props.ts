@@ -8,7 +8,7 @@ import { clamp01, easeOut, smooth } from '../../engine/ease';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import type { Run } from '../run/Run';
 import { G } from './blocks';
-import { M, T, type Pad, type Room, type Shape, type Shutter, type Tower, type Wind } from './room';
+import { LAID, M, T, type Pad, type Room, type Shape, type Shutter, type Tower, type Wind } from './room';
 import { thing } from './set';
 import type { Size } from './size';
 
@@ -234,6 +234,14 @@ export class Props {
     for (const q of this.pads) if (what(q.def.id)) q.down = false;
     for (const s of this.shutters) if (what(s.def.id)) this.shut(s.def.id, true, true);
   }
+  /** The room is the player's own: every gate open, and what bars the way lies down for good (the blocks of it: homeGiant in room.ts). */
+  settle(): void {
+    for (const s of this.shutters) { s.open = true; s.k = 1; this.slide(s); }
+    for (const [id, way] of LAID) { const t = this.tower(id); t.way = way; t.state = 'down'; this.tip(t, Math.PI / 2); }
+    for (const q of this.pads) { q.down = true; q.k = 1; q.mesh.position.y = q.def.y - 0.3; }
+  }
+  /** Then only the air moves. */
+  rest(dt: number): void { this.blow(dt); }
   dispose(): void { for (const m of [...this.towers.map((t) => t.mesh), ...this.shutters.map((s) => s.mesh), ...this.pads.map((p) => p.mesh), ...this.rims]) { this.run.scene.remove(m); m.geometry.dispose(); } }
 }
 const d3 = (b: number[], i: number): number => (b[i] + b[i + 3]) / 2;

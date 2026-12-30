@@ -35,7 +35,8 @@ await test('the home map: gates stand open, the run\'s own map is left alone', (
   assert.equal(riftMap('city').get(a.x, a.y, a.z), B.CRIMSON_FENCE);
   assert.equal(map.chunks.get(`${X >> 4},${Z >> 4}`), riftMap('city').chunks.get(`${X >> 4},${Z >> 4}`), 'what is the same is shared');
   // (compared as a truth: a failure would print two whole maps)
-  assert.ok(riftMap(homeOf('giant')) === riftMap('giant'), 'a rift with no home of its own keeps its map');
+  assert.ok(riftMap(homeOf('clock')) === riftMap('clock'), 'a rift with no home of its own keeps its map');
+  { const run = riftMap('giant'), own = riftMap(homeOf('giant')); assert.ok(run.get(72, 41, 89) && !own.get(72, 41, 89) && !own.get(72, 44, 84) && own.get(78, 41, 84) && own.get(90, 70, 7), 'the gates of the giant\'s room stand open and its towers lie down after the clear only'); }
   assert.ok(riftMap(homeOf('ink')).marks.has('blank') && !riftMap('ink').marks.has('blank'), 'the paper beyond the scroll is there after the clear only');
 });
 
