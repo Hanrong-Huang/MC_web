@@ -26,7 +26,7 @@ interface Bird { b: Built3; x: number; y: number; z: number; yaw: number; off: [
 const { sin, cos, atan2, hypot, PI, max, min, abs } = Math;
 /** how fast they go, how far ahead of you the first one gets before it circles */
 const SPEED = 6.6, WAITS = 34, LOST = 130;
-const SCALE = 1.9;
+const SCALE = 2.6;
 /** how long a pool stays when nobody comes */
 export const STAYS = 150;
 

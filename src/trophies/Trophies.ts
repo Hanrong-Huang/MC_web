@@ -25,7 +25,7 @@ import { blank, cat, flame, works } from './models';
 import { Picture } from './picture';
 
 export interface TrophyHost {
-  root: HTMLElement; scene: THREE.Scene; world: World; player: Player; audio: AudioEngine; entities: EntityManager; weather: Weather; renderer: Renderer;
+  root: HTMLElement; scene: THREE.Scene; world: World; player: Player; audio: AudioEngine; entities: EntityManager; weather(): Weather; renderer: Renderer;
   /** (none in a shared world) */
   rifts: Rifts | null;
   time(): number;
@@ -179,7 +179,7 @@ export class Trophies {
         break;
       }
       case E.LIVING_PICTURE: {
-        const w = h.weather, dim = h.world.dimension;
+        const w = h.weather(), dim = h.world.dimension;
         l.picture!.update(dt, { time: h.time(), kind: dim === 'nether' ? 'heat' : w.intensity < 0.05 ? 'clear' : this.snowy() ? 'snow' : w.kind === 'thunder' ? 'thunder' : 'rain', k: dim === 'nether' ? 0 : w.intensity });
         break;
       }

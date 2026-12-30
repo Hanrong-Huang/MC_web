@@ -205,7 +205,7 @@ export class Echoes {
     if ((this.lookT -= dt) <= 0) { this.lookT = 0.5; this.look(day); }
     if (this.plan.on.clock) this.midnight(dt, day);
     if (this.plan.on.ink) {
-      const p = player.pos, w = this.h.weather, wet = w.kind !== 'clear' && !world.generator.freezes(Math.floor(p.x), Math.floor(p.z)) ? w.intensity : 0;
+      const p = player.pos, w = this.h.weather(), wet = w.kind !== 'clear' && !world.generator.freezes(Math.floor(p.x), Math.floor(p.z)) ? w.intensity : 0;
       if (this.cranes.flying || this.cranes.puddle || wet > 0) this.cranes.update(dt, (this.days[`p${day}`] ?? 0) < POOLS ? wet : 0, player.up > 0 && world.skyLight(Math.floor(p.x), Math.floor(p.y) + 1, Math.floor(p.z)) >= 1);
     }
     if (this.family) this.visit(dt, day);
@@ -384,7 +384,7 @@ export class Echoes {
     const was = s.t;
     s.t += dt;
     const past = (t: number): boolean => was < t && s.t >= t;
-    if (past(0.4)) { void this.phrase.play(s.id, 9); if (s.id === 'ink' && world.dimension === 'overworld') this.h.weather.setKind('rain'); }
+    if (past(0.4)) { void this.phrase.play(s.id, 9); if (s.id === 'ink' && world.dimension === 'overworld') this.h.weather().setKind('rain'); }
     if (s.id === 'city') {
       const q = s.spot;
       if (q && s.t > 0.4 && s.t < 3) for (let i = 0; i < 5; i++) if (particles.room(0.95)) { const a = Math.random() * 6.283, r = Math.random() * (q.r + 3); particles.add({ kind: P.PUFF, x: q.x + Math.cos(a) * r, y: q.y - 5 + Math.random() * 9, z: q.z + Math.sin(a) * r, vx: -Math.sin(a) * 1.5, vy: 0.2, vz: Math.cos(a) * 1.5, life: 2.4 + Math.random() * 1.6, size: 4.5, grow: 7, r: 0.9, g: 0.9, b: 0.95, a: 0.55, inT: 0.5, outT: 1.4 }); }
