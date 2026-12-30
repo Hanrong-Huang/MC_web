@@ -26,7 +26,8 @@ import { Curtain, shimmer } from './foeLights';
 import { Pack } from './foePack';
 import { KINDS, setPack, type FoeId } from './foes';
 import { heap, load, loose, Pull } from './pull';
-import { Riddle, type At, type RiddlePlan } from './riddle';
+import { Riddle } from './riddle';
+import { RIDDLES, STRAY, type At } from './scales';
 
 const LOW = 48, HIGH = 66;
 
@@ -51,17 +52,6 @@ const FIGHTS: Group[][][] = [
 ];
 /** won in so many seconds: a medal, and your pull reaches further */
 const PAR = [14, 26, 45, 16, 60];
-/** between the fights */
-const RIDDLES: RiddlePlan[] = [
-  // a load up there, a scale right under it
-  { id: 'under', z: 151.5, x: 48.5, w: 27, from: 166, scales: [[48.5, 158.5, 1]], loads: [[48.5, 158.5, -1]] },
-  // a load down here, the scale up there, but not over it
-  { id: 'shove', z: 114.5, x: 52.5, w: 27, from: 125.6, scales: [[54.5, 118.5, -1]], loads: [[50.5, 122.5, 1]] },
-  // one for each street, and each on the wrong one
-  { id: 'both', z: 17.6, x: 48.5, w: 39, from: 38, scales: [[45.5, 24.5, -1], [51.5, 24.5, 1]], loads: [[43.5, 31.5, 1], [53.5, 31.5, -1]] },
-  // it takes two at once
-  { id: 'pair', z: -132.4, x: 48.5, w: 40, from: -109, after: 4, need: 2, scales: [[48.5, -124.5, 1]], loads: [[44.5, -119.5, 1], [51.5, -119.5, -1]] },
-];
 /** for whoever stands before one for a while */
 const TIPS: Record<string, Msg> = {
   under: m('You are too light for the scale. What stands right above it?'),
@@ -69,8 +59,6 @@ const TIPS: Record<string, Msg> = {
   both: m('One stone for each city, and each stands in the wrong one'),
   pair: m('This scale takes two at once. Bring the one from up there down to the other'),
 };
-/** loads that lie about: by the first gap, to be come upon, and in the squares, to be used */
-const STRAY: At[] = [[45.6, 341.8, 1], [51.4, 341.8, 1], [46.5, 293.6, 1], [42.5, 143.5, 1], [55.5, 135.5, -1], [51.5, 106.5, 1], [62.5, 98.5, -1], [42.5, 58.5, 1], [54.5, 65.5, -1], [43.5, 67.5, -1], [43.5, -205.5, 1], [53.5, -214.5, -1]];
 const BIG: Partial<Record<string, Msg>> = { house: m('The Walking House'), doors: m('The Twin Doors') };
 
 interface Fight {

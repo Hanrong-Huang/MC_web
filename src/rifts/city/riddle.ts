@@ -10,10 +10,7 @@ import { Curtain } from './foeLights';
 import { HIGH, LOW } from './kit';
 import { dust } from './foes';
 import { load, loose } from './pull';
-
-/** a place on a street: x, z, and which of the two */
-export type At = [number, number, 1 | -1];
-export interface RiddlePlan { id: string; /** the curtain */ z: number; x: number; w: number; /** you are in it from here */ from: number; scales: At[]; loads: At[]; /** loads it takes on one scale */ need?: number; /** not before this fight is won */ after?: number }
+import type { At, RiddlePlan } from './scales';
 
 /** half a scale, for one load and for two */
 const half = (need?: number): number => ((need ?? 1) > 1 ? 2 : 1);
