@@ -76,11 +76,11 @@ export function steps(can: Can, farView: number): Step[] {
     step('light', m('Light effects only'), { ...off, post: true, smooth: true }),
     can.materials && step('detail', m('Surface detail only'), { ...off, materials: true }),
     step('all', m('All on'), all),
-    can.smooth && step('rough', m('All on, no edge smoothing'), { ...all, smooth: false }),
+    can.smooth && step('rough', m('All on, no smoothing'), { ...all, smooth: false }),
     step('small', m('All on, 75% resolution'), { ...all, scale: 0.75 }),
     step('far', m('All on, far view'), { ...all, view: farView }),
     // (its first seconds go to finding the resolution)
-    step('auto', m('All on, automatic resolution'), { ...all, scale: 0 }, 6, 8),
+    step('auto', m('All on, auto resolution'), { ...all, scale: 0 }, 6, 8),
   ];
   return list.filter((s): s is Step => !!s);
 }

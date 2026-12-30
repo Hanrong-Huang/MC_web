@@ -451,7 +451,7 @@ export class Bench {
     el('span', 'bench-date', head, stamp());
     if (hot) this.table(main, [m('Minute'), m('FPS'), m('1% low'), m('Resolution')], this.minutes.map((x) => ({ name: String(x.n), cells: [rate(x.fps), rate(x.low), `${x.w}×${x.h}`], slow: [x.fps < this.goal() * 0.95, x.low < this.goal() * 0.6, false] })), 'hot');
     else {
-      this.table(main, [m('Setting'), m('FPS'), m('1% low'), m('Resolution'), m('Script'), m('Drawing')], this.results.map((r) => ({
+      this.table(main, [m('Setting'), m('FPS'), m('1% low'), m('Resolution'), m('Script, ms'), m('Drawing, ms')], this.results.map((r) => ({
         name: r.step.name, cells: [rate(r.fps), rate(r.low), `${r.w}×${r.h}`, ms(r.script), ms(r.gpu)],
         slow: [r.fps < this.goal() * 0.95, r.low < this.goal() * 0.6, false, r.script > FRAME, r.gpu > FRAME],
       })));
@@ -459,7 +459,7 @@ export class Bench {
     const facts = el('div', 'bench-facts', side);
     if (halved(this.hz)) txt('p', 'bench-warn', facts, LOW_POWER);
     if (this.trouble) txt('p', 'bench-warn', facts, this.trouble);
-    if (!hot) txt('p', '', facts, KEY_TO_IT);
+    if (!hot) txt('p', 'bench-key', facts, KEY_TO_IT);
     for (const f of this.facts()) el('p', '', facts, f);
     const keys = el('div', 'bench-keys', side);
     const copy = key(keys, 'Copy as Text', () => void this.copy().then((ok) => {
@@ -503,17 +503,15 @@ export class Bench {
     return [
       t('Screen {w}×{h}, pixel ratio {r}, {hz} Hz', { w: innerWidth, h: innerHeight, r: Math.round(devicePixelRatio * 100) / 100, hz: this.hz || '?' }),
       t('Graphics: {gpu}', { gpu: gpu || '?' }),
-      `EXT_color_buffer_float: ${has('EXT_color_buffer_float')}`,
-      `EXT_color_buffer_half_float: ${has('EXT_color_buffer_half_float')}`,
+      `EXT_color_buffer_float ${has('EXT_color_buffer_float')}, _half_float ${has('EXT_color_buffer_half_float')}`,
       tn(navigator.hardwareConcurrency || 1, '{browser}, {system}, {n} core', '{browser}, {system}, {n} cores', { browser, system }),
-      ...(phone === null ? [] : [t(phone ? 'Effects: phone version' : 'Effects: full version')]),
-      t('Build {id}', { id: this.build || 'dev' }),
+      t(phone === null ? 'Build {id}' : phone ? 'Build {id}, phone effects' : 'Build {id}, full effects', { id: this.build || 'dev' }),
     ];
   }
 
   private text(): string {
     const out = [`${t('Speed Test')} ${stamp()}`];
-    for (const r of this.results) out.push(`${msg(r.step.name)}: ${t('{fps} fps, 1% low {low}, {w}×{h}, script {script} ms, drawing {gpu} ms', { fps: rate(r.fps), low: rate(r.low), w: r.w, h: r.h, script: ms(r.script), gpu: ms(r.gpu) })}`);
+    for (const r of this.results) out.push(t('{what}: {fps} fps, 1% low {low}, {w}×{h}, script {script} ms, drawing {gpu} ms', { what: r.step.name, fps: rate(r.fps), low: rate(r.low), w: r.w, h: r.h, script: ms(r.script), gpu: ms(r.gpu) }));
     for (const x of this.minutes) out.push(t('Heat test, minute {n}: {fps} fps, 1% low {low}, {w}×{h}', { n: x.n, fps: rate(x.fps), low: rate(x.low), w: x.w, h: x.h }));
     if (halved(this.hz)) out.push(msg(LOW_POWER));
     if (this.trouble) out.push(msg(this.trouble));
@@ -534,8 +532,8 @@ export class Bench {
 }
 
 const FRAME = 1000 / 60;
-const LOW_POWER = m('This screen only refreshes 30 times a second. On an iPhone that is Low Power Mode: it holds the browser at 30 fps. Turn it off (Settings > Battery) and test again.');
-const KEY_TO_IT = m('Script: the game’s own work for one frame. Drawing: from the first drawing command until the graphics chip is done. In ms; 60 fps needs both under 16.7.');
+const LOW_POWER = m('The screen runs at 30 Hz: an iPhone in Low Power Mode holds the browser at 30 fps. Turn it off (Settings > Battery) and test again.');
+const KEY_TO_IT = m('Script: the game’s own work per frame. Drawing: from the first drawing command until the graphics chip is done. 60 fps needs both under 16.7 ms.');
 const rate = (v: number): string => String(Math.round(v));
 const ms = (v: number): string => v.toFixed(1);
 const stamp = (): string => { const d = new Date(), two = (n: number): string => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`; };

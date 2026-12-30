@@ -3,6 +3,7 @@
 // your bed and your last death) and the Recovery Compass (a needle + distance
 // pointing back to where you last died).
 
+import { setStyle } from './frameDom';
 import type { Atlas } from '../engine/Textures';
 import { B, def, hasDef, TINTED_TILES } from '../engine/Blocks';
 import { t } from '../i18n';
@@ -71,8 +72,8 @@ export class MapOverlay {
 
   update(dt: number, showMap: boolean, showCompass: boolean, m: MapMarkers,
     sample: (wx: number, wz: number) => { id: number; h: number } | null): void {
-    this.mapEl.style.display = showMap ? 'block' : 'none';
-    this.compassEl.style.display = showCompass ? 'flex' : 'none';
+    setStyle(this.mapEl, 'display', showMap ? 'block' : 'none');
+    setStyle(this.compassEl, 'display', showCompass ? 'flex' : 'none');
     if (showMap) {
       this.redrawT -= dt;
       if (this.redrawT <= 0) { this.redrawT = 0.5; this.drawMap(m, sample); }

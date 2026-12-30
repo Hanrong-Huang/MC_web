@@ -5,6 +5,7 @@
 // player-list key is held. While a command is typed, ChatSuggest offers what
 // could come next.
 
+import { setStyle } from './frameDom';
 import { put, putAttr, type Text } from '../i18n';
 import type { SuggestData } from '../net/commands';
 import { ChatSuggest } from './ChatSuggest';
@@ -168,8 +169,8 @@ export class Chat {
     for (const l of this.lines) {
       l.t += dt;
       const a = open ? 1 : l.t < 10 ? 1 : Math.max(0, 11 - l.t);
-      l.el.style.opacity = String(a);
-      l.el.style.display = a <= 0 ? 'none' : '';
+      setStyle(l.el, 'opacity', String(a));
+      setStyle(l.el, 'display', a <= 0 ? 'none' : '');
     }
   }
 
