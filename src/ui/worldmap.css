@@ -22,7 +22,7 @@
 .wm-tool { width: 44px; height: 44px; padding: 0; border: 8px solid transparent; border-image: var(--f-key) 16 fill / 8px; background: none; color: var(--cream); font-family: var(--pf); font-size: 24px; line-height: 1; text-shadow: var(--sh); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .wm-tool:hover, .wm-tool:focus-visible { border-image-source: var(--f-key-hi); }
 .wm-tool:active { border-image-source: var(--f-key-dn); }
-.wm-tool .icon { width: 24px; height: 24px; }
+.wm-tool canvas { image-rendering: pixelated; margin: -4px; }
 .wm-where { position: absolute; z-index: 2; left: calc(14px + var(--sl)); bottom: calc(12px + var(--sb)); font-family: var(--pf); font-size: 16px; color: var(--cream); text-shadow: var(--sh), 0 0 4px #000; pointer-events: none; }
 .wm-card { position: absolute; z-index: 4; width: max-content; min-width: 210px; max-width: 300px; padding: 4px 6px 6px; }
 .wm-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }

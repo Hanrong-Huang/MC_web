@@ -130,14 +130,14 @@ export class Gates {
   update(dt: number, time: number): void {
     const { player, renderer, world } = this.host, p = player.pos;
     if (world.dimension !== 'overworld' && world.dimension !== 'nether') { // inside a rift
-      this.fx.hide(); this.drawn = ''; this.t = 0; this.armed = false; this.ready = null; this.say(null);
+      this.fx.hide(); this.drawn = ''; this.look = 0; this.t = 0; this.armed = false; this.ready = null; this.say(null);
       return;
     }
     if ((this.look -= dt) <= 0) {
       this.look = 0.5;
       this.faces = world.generator.genV >= 3 ? this.places.ring.stones.map((s) => (isSolid(world.getBlock(s.x, s.y + 2, s.z)) ? '1' : '0')).join('') : '';
+      this.draw();
     }
-    this.draw();
     this.fx.frame(reducedMotion() ? time * 0.35 : time, renderer.camera, renderer.canvas.clientHeight);
 
     let g: GateSpot | null = null, d = Infinity;

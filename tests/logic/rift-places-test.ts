@@ -92,6 +92,19 @@ check('quick', mid(ms) < 80 && mid(again) < 0.01, `first ${mid(ms).toFixed(1)} m
   check('older worlds have none of it', none === 0 && some > 20, `${none} touched; ${some} new chunks differ`);
 }
 
+// version-2 land is what it was before the rifts came (values recorded then)
+{
+  const GOLD: Record<string, number> = { '12345,1,-1': 2449156517, '12345,14,12': 971466644, '12345,-20,30': 760864490, '777,0,0': 3761508151, '777,-14,9': 1711990311, '424242,17,-22': 3487784188, '-987654321,-3,-3': 1463639338, '-987654321,25,8': 3681938496 };
+  let moved = '';
+  for (const [k, want] of Object.entries(GOLD)) {
+    const [seed, cx, cz] = k.split(',').map(Number), g = new WorldGenerator(seed, 2);
+    let h = 0;
+    for (let z = 0; z < 3; z++) for (let x = 0; x < 3; x++) h = Math.imul(h ^ hash(gen(g, cx + x, cz + z)), 16777619) >>> 0;
+    if (h !== want) moved += ` ${k}`;
+  }
+  check('version-2 worlds are unchanged', !moved, moved);
+}
+
 // what is kept free for later
 {
   let land = 0, isles = 0, cups = 0, patches = 0, close = 0, t = 0;

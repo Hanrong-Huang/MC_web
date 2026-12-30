@@ -1115,12 +1115,13 @@ export class Game {
 
   /** Gates for the little maps, looked up a few times a second. */
   private gateMarks(): readonly GateMark[] {
-    const key = `${this.world.dimension}${Math.floor(this.elapsed * 2)}`;
-    if (key !== this.marksKey) { this.marksKey = key; this.marks = this.gates.marks(this.world.dimension); }
+    const now = Math.floor(this.elapsed * 2);
+    if (now !== this.marksAt || this.marksIn !== this.world.dimension) { this.marksAt = now; this.marksIn = this.world.dimension; this.marks = this.gates.marks(this.marksIn); }
     return this.marks;
   }
   private marks: GateMark[] = [];
-  private marksKey = '';
+  private marksAt = -1;
+  private marksIn = '';
 
   private playerListRows(): { title: string; rows: { name: string; you?: boolean; note?: string }[] } {
     const me = { name: this.net ? this.net.name : t('You'), you: true, note: this.world.dimension === 'nether' ? t('Nether') : '' };

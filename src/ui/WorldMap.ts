@@ -13,7 +13,6 @@ import type { GateMark } from '../rifts/gate/Gates';
 import { RIFT_NAMES } from '../rifts/ids';
 import type { RiftSave } from '../rifts/Rifts';
 import { closeKey, el, key, tip, txt } from './dom';
-import { icon } from './icons';
 import { Seen, TILE, Tiles, type MapDim, type Paint, type Tile } from './mapData';
 import './worldmap.css';
 
@@ -37,9 +36,10 @@ const Z_MIN = 0.12, Z_MAX = 3;
 interface Mark { key: string; x: number; y: number; z: number; el: HTMLButtonElement; w: number; h: number; gate?: GateMark; name: Msg }
 
 /** small pictures for the ordinary places */
-const PLACE: Record<'spawn' | 'bed' | 'death', [string[], Record<string, string>]> = {
+const PLACE: Record<'spawn' | 'bed' | 'death' | 'me', [string[], Record<string, string>]> = {
   spawn: [['..krrrk....', '..krrrrrk..', '..krrrrrrrk', '..krrrrrk..', '..krrrk....', '..kwk......', '..kwk......', '..kwk......', '..kwk......', '.kkwkk.....', '.kwwwk.....', '.kkkkk.....'], { k: '#1c1511', r: '#f5bd4f', w: '#f4ead4' }],
   bed: [['kkk.........', 'kwk.........', 'kwkkkkkkkkk.', 'kwwwkrrrrrkk', 'kwwwkrrrrrrk', 'kwwwkrrrrrrk', 'kbbbbbbbbbbk', 'kbkkkkkkkkbk', 'kkk......kkk'], { k: '#1c1511', w: '#f4ead4', r: '#e2574a', b: '#8a5a33' }],
+  me: [['.....w.....', '....www....', '....www....', '...wwwww...', '...wwwww...', '..wwwwwww..', '..wwwwwww..', '.wwwwwwwww.', '.www...www.', 'ww.......ww'], { w: '#f4ead4' }],
   death: [['..kkkkkkk..', '.kwwwwwwwk.', 'kwwwwwwwwwk', 'kwkkwwwkkwk', 'kwkkwwwkkwk', 'kwwwwkwwwwk', '.kwwwwwwwk.', '..kwkwkwk..', '..kwkwkwk..', '..kkkkkkk..'], { k: '#1c1511', w: '#f0e9dc' }],
 };
 function picture(kind: keyof typeof PLACE, px: number): HTMLCanvasElement {
@@ -113,13 +113,13 @@ export class WorldMap {
     const side = el('div', 'wm-side', box);
     const tool = (what: string, label: string, run: () => void): void => {
       const b = el('button', 'wm-tool', side);
-      b.type = 'button'; b.appendChild(what === '−' ? el('span', '', undefined, '−') : what === '+' ? el('span', '', undefined, '+') : icon(what));
+      b.type = 'button'; b.appendChild(what === 'me' ? picture('me', 2) : el('span', '', undefined, what));
       tip(b, label);
       b.onclick = () => { h.audio.play('click'); run(); };
     };
     tool('+', 'Zoom in', () => this.scale(1.6, this.w / 2, this.h / 2));
     tool('−', 'Zoom out', () => this.scale(1 / 1.6, this.w / 2, this.h / 2));
-    tool('eye', 'Show where I am', () => this.home());
+    tool('me', 'Show where I am', () => this.home());
     this.where = el('div', 'wm-where', box);
     this.card = el('div', 'mc-panel wm-card hidden', box);
     this.card.addEventListener('pointerenter', () => { this.closeT = 0; });
@@ -399,13 +399,14 @@ export class WorldMap {
       c.setTransform(d, 0, 0, d, 0, 0);
       c.translate(this.w / 2 + (me.x - this.x) * this.zoom, this.h / 2 + (me.z - this.z) * this.zoom);
       c.rotate(-me.yaw);
-      c.beginPath(); c.moveTo(0, -12); c.lineTo(8, 9); c.lineTo(0, 5); c.lineTo(-8, 9); c.closePath();
+      c.beginPath(); c.moveTo(0, -17); c.lineTo(7, 9); c.lineTo(0, 4); c.lineTo(-7, 9); c.closePath();
       c.fillStyle = '#fff'; c.strokeStyle = '#1c1511'; c.lineWidth = 3; c.lineJoin = 'round'; c.stroke(); c.fill();
     }
     // marks out of view wait at the rim, on the line to where they are
     const L = 30, T = 78, R = this.w - 30, B = this.h - 34, cx = this.w / 2, cy = this.h / 2;
     for (const mk of this.marks) {
       let [px, py] = this.spot(mk);
+      if (mk.key === 'spawn') { px += 7; py -= 11; } // (the flag's foot marks the spot)
       const out = px < L || px > R || py < T || py > B;
       if (out) {
         const dx = px - cx, dy = py - cy, k = Math.min(dx > 0 ? (R - cx) / dx : dx < 0 ? (L - cx) / dx : 9, dy > 0 ? (B - cy) / dy : dy < 0 ? (T - cy) / dy : 9);
