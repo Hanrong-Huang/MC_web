@@ -48,6 +48,13 @@ const rifts: Record<string, string> = {
   'Beaten in {min} min, {falls} falls': '通关用时 {min} 分钟，倒下 {falls} 次',
   Teleport: '传送', 'Not now': '现在不行', 'Not in a fight. {n} s to go': '打架时不能传送，还要等 {n} 秒', 'Not in lava': '泡在岩浆里不能传送',
   'Not while falling': '正在掉落，不能传送', 'Ready again in {n} s': '{n} 秒后才能再次传送',
+  // fighting
+  hits: '连击',
+  'It is about to strike. Tap the dodge button and slip away': '它要出招了，点闪避按钮躲开',
+  'It is about to strike. Tap {key} with a direction to slip away': '它要出招了，按方向键再点一下 {key} 闪开',
+  'Hold the attack button, then let go: a heavy blow that no shield stops': '按住攻击再松开：重击，盾牌也挡不住',
+  'Hold the attack, then let go: a heavy blow that no shield stops': '按住左键再松开：重击，盾牌也挡不住',
+  'Slip away at the very last moment and time slows. Then strike back': '最后一刻才闪开，时间会变慢，趁机反击',
   // where to go
   'On to: {name}': '去{name}', 'It is over. Walk into the light to go home': '打完了，走进那道光就能回去',
   'Beat them all and the way opens': '打退它们，路就开了',

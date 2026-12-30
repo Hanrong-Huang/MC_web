@@ -38,6 +38,13 @@ export class HandMotion {
   private drop = new Spring(16, 0.62);
   private push = new Spring(24, 0.55);
 
+  /** 0..1: drawn back for a heavy blow (it goes there and comes back by itself) */
+  raise = 0;
+  private back = new Spring(19, 0.8);
+  private wide = new Spring(15, 0.6);
+  /** The blow goes across: to the left (-1) or to the right (1). */
+  sweep(side: number, k = 1): void { this.wide.v += side * 5.5 * k; }
+
   /** A blow or a landing shoves the hand (down for positive k). */
   dip(k: number): void { this.drop.v -= k; }
   /** The start of a swing: a little shove forward that rings out. */
@@ -59,6 +66,9 @@ export class HandMotion {
     const k = this.push.to(0, dt);
     this.root.position.set(x * a, (p + d) * a, -k * 0.6 * a);
     this.root.rotation.set(-p * 0.9 * a, x * 1.3 * a, -x * 0.8 * a);
+    const r = this.back.to(this.raise, dt), q = this.wide.to(0, dt);
+    this.root.position.x += r * 0.12 + q * 0.32; this.root.position.y += r * 0.16; this.root.position.z += r * 0.1;
+    this.root.rotation.x += r * 0.42; this.root.rotation.z += -r * 0.3 - q * 0.9; this.root.rotation.y -= q * 0.5;
   }
 }
 

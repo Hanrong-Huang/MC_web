@@ -70,6 +70,8 @@ export abstract class Level {
   }
   /** one may go where only somebody small fits */
   readonly tight: boolean = false;
+  /** Ground that isn't made of blocks (a lift, a loose stone): is there some under this point? */
+  footing(_x: number, _y: number, _z: number): boolean { return false; }
   beaten(_a: Actor): void { /* a creature was beaten */ }
   slammed(_n: number): void { /* the player came down on n creatures */ }
   /** Below or above this the player has fallen out of the place. */
@@ -83,6 +85,10 @@ export abstract class Level {
   /** The ability key: true or false = the level's own rule took it (and whether it
    *  worked); null = gravity turns over, as in the city. */
   ability(): boolean | null { return null; }
+  /** The blow right after the ability (or after a dodge at the last moment, `counter`):
+   *  this rift's own, done here with `hit` (times the weapon's strength, push, lift).
+   *  False: the usual sweep. */
+  follow?(d: { x: number; y: number; z: number }, counter: boolean, hit: (a: Actor, times: number, push: number, lift: number) => boolean): boolean;
   /** is there a use of the ability in hand? (the phone button) */
   get charged(): boolean { return this.run.flip.ready; }
   /** who lives here and is nobody's enemy, and what lies hidden (folk/) */

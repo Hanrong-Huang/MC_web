@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { MobModels, type LimbSet } from '../../engine/MobModels';
-import { clamp01, damp, easeOut, turnTo } from '../../engine/ease';
+import { clamp01, damp, easeOut, reducedMotion, turnTo } from '../../engine/ease';
 import { heldMesh } from '../../net/RemotePlayers';
 import type { Run } from './Run';
 
@@ -62,7 +62,10 @@ export class Body {
     a1.rotation.z = t < 1 ? (c.shown === 2 ? 0.5 : 0.3) * (1 - back) : 0;
     if (t < 1 && c.shown === 2) g.rotation.y += e * Math.PI * 2;
     this.lean = damp(this.lean, (p.onGround ? Math.min(0.16, v * 0.025) : 0) + chop * 0.14 + dive * 0.5, 14, dt);
-    this.root!.children[0].rotation.x = -this.lean;
+    const m = this.root!.children[0], dg = c.dodge;
+    if (dg.age < 0.3 && !reducedMotion()) this.roll(m, dg.age / 0.3); else { m.rotation.x = -this.lean; m.position.y = m.position.z = 0; }
+    // held back for a charged blow, trembling once it is full
+    if (c.full >= 0) { const f = c.full; a1.rotation.x = 1.2 + 1.7 * easeOut(f * 1.6) + (f >= 1 ? Math.sin(c.age * 60) * 0.05 : 0); a1.rotation.z = 0.35; g.rotation.y -= 0.35 * f; }
     if (this.limbs.head) this.limbs.head.rotation.x = p.pitch * 0.6 + this.lean * 0.6;
     const id = p.heldId();
     if (id !== this.held) {
@@ -71,6 +74,12 @@ export class Body {
       this.item = id ? heldMesh(this.run.host.renderer.sheet, id) : null;
       if (this.item) a1.add(this.item);
     }
+  }
+
+  /** Head over heels the way the dodge goes, about the middle of the body. */
+  private roll(m: THREE.Object3D, k: number): void {
+    const u = k * k * (3 - 2 * k) * Math.PI * 2, h = 0.8;
+    m.rotation.x = -u; m.position.y = h - h * Math.cos(u) - Math.sin(k * Math.PI) * 0.35; m.position.z = h * Math.sin(u);
   }
 
   dispose(): void { this.show(false); this.root = null; }

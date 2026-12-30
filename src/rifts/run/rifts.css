@@ -53,3 +53,47 @@ html.touch-ui .rift-goal.fresh { animation-name: goalglow; }
 .rift-way b { position: absolute; top: 13px; left: -30px; width: 60px; text-align: center; font-weight: normal; font-size: 13px; color: #ffe6b8; text-shadow: 0 1px 2px #1a0d06, 0 0 3px #1a0d06; }
 @keyframes waybob { from { transform: translateY(-2px) rotate(45deg); } to { transform: translateY(2px) rotate(45deg); } }
 @media (prefers-reduced-motion: reduce) { .rift-goal.fresh, .rift-way i { animation: none; } }
+
+/* the fight: the run of hits, the held blow, the signs before a blow, the slow moment */
+.rift-combo { position: absolute; right: calc(26px + var(--sr, 0px)); top: 42%; text-align: right; color: #fff1cf; opacity: 0; transform: translateX(14px); transition: opacity 0.25s, transform 0.25s; text-shadow: 0 3px 0 rgba(30, 12, 6, 0.8); }
+.rift-combo.show { opacity: 1; transform: none; }
+.rift-combo b { display: inline-block; font-weight: normal; font-size: 46px; line-height: 1; animation: combohit 0.2s cubic-bezier(.2, 1.6, .5, 1); transform-origin: right center; }
+.rift-combo span { margin-left: 6px; font-size: 17px; letter-spacing: 0.08em; opacity: 0.85; }
+.rift-combo i { display: block; height: 4px; margin-top: 6px; background: #ffcf7a; transform-origin: right; box-shadow: 0 0 0 1px rgba(30, 14, 8, 0.6); }
+.rift-combo[data-rank='1'] b { color: #ffd873; } .rift-combo[data-rank='2'] b { color: #ff9c4a; font-size: 54px; } .rift-combo[data-rank='3'] b { color: #ff6a3d; font-size: 62px; }
+@keyframes combohit { from { transform: scale(1.5); } to { transform: none; } }
+html.touch-ui .rift-combo { top: 30%; right: calc(150px + var(--sr, 0px)); } html.touch-ui .rift-combo b { font-size: 32px !important; }
+.rift-charge { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; }
+.rift-charge.show { opacity: 1; }
+.rift-charge::before { content: ''; position: absolute; left: -23px; top: -23px; width: 46px; height: 46px; border-radius: 50%; background: conic-gradient(#ffe3a0 var(--k, 0deg), rgba(30, 16, 8, 0.35) 0); -webkit-mask: radial-gradient(circle, transparent 17px, #000 18px); mask: radial-gradient(circle, transparent 17px, #000 18px); }
+.rift-charge.full::before { background: #fff6dc; animation: chargefull 0.35s ease-out infinite alternate; }
+@keyframes chargefull { from { transform: scale(1); } to { transform: scale(1.14); } }
+.rift-tell { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity 0.12s; --c: #ffb52e; }
+.rift-tell.trick { --c: #c07bff; }
+.rift-tell.show { opacity: 1; }
+.rift-tell::before { content: ''; position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; border: 3px solid var(--c); border-radius: 50%; transform: scale(calc(1.9 - 1.25 * var(--k, 0))); opacity: calc(0.35 + 0.65 * var(--k, 0)); box-sizing: border-box; }
+.rift-tell i { position: absolute; left: -4px; top: -13px; width: 8px; height: 17px; background: var(--c); box-shadow: 0 0 0 2px rgba(26, 12, 6, 0.85); }
+.rift-tell i::after { content: ''; position: absolute; left: 0; top: 20px; width: 8px; height: 7px; background: var(--c); box-shadow: 0 0 0 2px rgba(26, 12, 6, 0.85); }
+.rift-tell.trick i { left: -9px; top: -9px; width: 18px; height: 18px; transform: rotate(45deg); } .rift-tell.trick i::after { display: none; }
+.rift-tell.trick::before { border-radius: 0; transform: rotate(45deg) scale(calc(1.6 - 1.05 * var(--k, 0))); }
+.rift-cold { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 46%, rgba(120, 190, 255, 0.34) 100%); }
+.rift-cold.flash { animation: coldflash 0.4s ease-out; }
+@keyframes coldflash { from { background-color: rgba(200, 230, 255, 0.4); } to { background-color: transparent; } }
+.rift-say { position: absolute; left: 50%; top: 26%; transform: translateX(-50%); max-width: 80vw; padding: 5px 18px 6px; font-size: clamp(17px, 3vmin, 24px); color: #fff; background: linear-gradient(90deg, transparent, rgba(40, 18, 60, 0.75) 18%, rgba(40, 18, 60, 0.75) 82%, transparent); text-shadow: 0 2px 0 rgba(20, 8, 30, 0.8); opacity: 0; transition: opacity 0.2s; }
+.rift-say.show { opacity: 1; }
+.tb.rift-dodge { position: absolute; display: none; pointer-events: auto; padding: 0; touch-action: none; }
+.tb.rift-dodge.shown { display: flex; align-items: center; justify-content: center; }
+.rift-glyph.dodge { clip-path: polygon(0 18%, 34% 50%, 0 82%, 26% 82%, 60% 50%, 26% 18%, 44% 18%, 78% 50%, 44% 82%, 66% 82%, 100% 50%, 66% 18%); }
+.rift-dodge.spent .rift-glyph, .rift-dodge.spent .rift-ring { opacity: 0.3; }
+/* a boss: its bar shows what a blow took and where its stages part; a new stage has the picture to itself */
+.rift-foe-bar { position: relative; }
+.rift-foe-bar i, .rift-foe-bar u { position: absolute; inset: 0; }
+.rift-foe-bar u { background: #ffe9b8; transform-origin: left; transition: transform 0.6s ease-in 0.25s; }
+.rift-foe-bar s { display: none; position: absolute; top: -2px; bottom: -2px; left: 33.33%; width: 3px; background: #2a1710; box-shadow: 1px 0 0 rgba(255, 214, 150, 0.5); }
+.rift-foe-bar s + s { left: 66.66%; } .rift-foe.staged .rift-foe-bar s { display: block; } .rift-foe.staged .rift-foe-bar { height: 12px; }
+.rift-ui::before, .rift-ui::after { content: ''; position: absolute; left: 0; right: 0; height: 9vh; background: #0b0706; transform: scaleY(0); transition: transform 0.35s ease; z-index: 1; }
+.rift-ui::before { top: 0; transform-origin: top; } .rift-ui::after { bottom: 0; transform-origin: bottom; }
+.rift-ui.staged::before, .rift-ui.staged::after { transform: none; }
+.rift-title.act { top: 68%; z-index: 2; } .rift-title.act .rift-name { font-size: clamp(28px, 6.4vmin, 56px); letter-spacing: 0.12em; }
+.rift-ui.staged .rift-foe, .rift-ui.staged .rift-combo, .rift-ui.staged .rift-way { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .rift-combo b, .rift-charge.full::before, .rift-cold.flash { animation: none; } }

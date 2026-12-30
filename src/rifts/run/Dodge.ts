@@ -1,0 +1,110 @@
+// Out of the way: a quick step the way the keys point (back, without any), for
+// which nothing can hurt you. In a fight it is there the moment the sneak key
+// goes down; anywhere else a short tap is a step and holding it is sneaking.
+// Slip away from a blow at the very last moment and everybody else slows down
+// for a while, and your next blow is a counter.
+
+import { reducedMotion } from '../../engine/ease';
+import { LIT, P, particles } from '../../engine/gfx/Particles';
+import type { Run } from './Run';
+
+/** how long and how far, when the next may come, how short a tap is */
+const TIME = 0.26, FAR = 4.3, REST = 0.42, TAP = 0.2;
+/** nothing hurts for this long; a blow in the first part of it was close */
+const SAFE = 0.3;
+/** the slow time: how slow, how long (it comes back smoothly), and how long the counter waits */
+const SLOW = 0.22, LONG = 1.1, COUNTER = 1.6;
+
+export class Dodge {
+  /** seconds since it began, and which way it went */
+  age = 9;
+  readonly dir = { x: 0, z: 1 };
+  private rest = 0;
+  private from = { x: 0, z: 0 };
+  private down = -1;
+  private far = FAR;
+  private aired = false;
+  private slowT = 0;
+  /** the next blow is a counter, for this long */
+  counter = 0;
+  /** how often it was that close */
+  close = 0;
+  times = 0;
+  constructor(private run: Run) {}
+
+  /** on the way */
+  get on(): boolean { return this.age < TIME; }
+  get safe(): boolean { return this.age < SAFE; }
+  /** 0 just gone .. 1 ready again */
+  get ready(): number { return 1 - Math.max(0, this.rest) / (TIME + REST); }
+  /** how fast time goes for everybody else */
+  get pace(): number { const k = this.slowT / LONG; return k <= 0 ? 1 : k > 0.35 ? SLOW : 1 + (SLOW - 1) * (k / 0.35); }
+  /** 0..1: how much of the slow time is left, for the picture */
+  get slow(): number { return Math.max(0, this.slowT / LONG); }
+
+  /** The sneak key went down: true when it was taken for a step. */
+  duck(): boolean {
+    const p = this.run.player;
+    if (this.run.home || p.dead || p.flying || p.riding) return false;
+    this.down = 0;
+    return this.fighting() && this.go();
+  }
+  private fighting(): boolean { const p = this.run.player.pos; return this.run.actors.list.some((a) => a.awake && !a.dead && Math.abs(a.pos.x - p.x) + Math.abs(a.pos.z - p.z) < 18 && Math.abs(a.pos.y - p.y) < 7); }
+
+  go(): boolean {
+    const run = this.run, p = run.player, c = run.combat;
+    if (this.rest > 0 || p.dead || p.flying || p.untouchable || run.view.moving || !run.host.playing() || c.slam || (!p.onGround && this.aired)) return false;
+    let { x, z } = p.wish;
+    if (Math.hypot(x, z) < 0.3) { const d = p.aimDir(), l = Math.hypot(d.x, d.z) || 1; x = -d.x / l; z = -d.z / l; }
+    const l = Math.hypot(x, z) || 1;
+    this.dir.x = x / l; this.dir.z = z / l;
+    this.from.x = p.pos.x; this.from.z = p.pos.z;
+    this.age = 0; this.rest = TIME + REST; this.down = -1;
+    this.aired = !p.onGround; this.far = FAR * (p.onGround ? 1 : 0.8) * (0.45 + 0.55 * p.size);
+    if (!p.onGround) { p.vel.y = Math.max(p.up > 0 ? p.vel.y : p.vel.y, 1.5); p.softFall(); }
+    c.free(); this.times++;
+    run.sfx('swish', { pitch: -5, vol: 0.8 });
+    run.punch(-(this.dir.x * Math.cos(p.yaw) - this.dir.z * Math.sin(p.yaw)) * 0.055, 5);
+    run.view.face({ x: this.dir.x, y: 0, z: this.dir.z });
+    const y = p.up > 0 ? p.pos.y : p.pos.y + p.box.h;
+    for (let i = 0, n = particles.amount(12); i < n; i++) particles.add({ kind: P.PUFF, x: p.pos.x + (Math.random() - 0.5) * 0.5, y: y + (0.1 + Math.random() * 0.4) * p.up, z: p.pos.z + (Math.random() - 0.5) * 0.5, vx: -this.dir.x * (1 + Math.random() * 3), vy: 0.6 * p.up, vz: -this.dir.z * (1 + Math.random() * 3), life: 0.35, size: 0.2, grow: 0.7, r: 0.85, g: 0.8, b: 0.72, a: 0.4, drag: 4, inT: 0.01, outT: 0.28 });
+    return true;
+  }
+
+  /** A blow came while on the way: was it close? True: it did nothing. */
+  slip(x: number, z: number): boolean {
+    if (!this.safe) return false;
+    if (this.slowT > 0 || this.counter > 0) return true;
+    const run = this.run, p = run.player;
+    this.slowT = LONG; this.counter = COUNTER; this.close++; this.rest = 0;
+    run.sfx('flip', { pitch: 5, vol: 0.7 });
+    run.ui.flash();
+    if (!reducedMotion()) run.punch(0, -7);
+    for (let i = 0, n = particles.amount(22); i < n; i++) { const u = i / n * 6.28; particles.add({ kind: P.SPARK, x: p.pos.x + Math.cos(u) * 0.7, y: p.pos.y + 1, z: p.pos.z + Math.sin(u) * 0.7, vx: Math.cos(u) * 6, vy: 0.5, vz: Math.sin(u) * 6, life: 0.4, size: 0.12, grow: 0, r: 0.6, g: 0.85, b: 1, add: true, lit: LIT.SELF, drag: 4, outT: 0.2 }); }
+    void x; void z;
+    return true;
+  }
+
+  update(dt: number): void {
+    const run = this.run, p = run.player, input = run.host.input;
+    this.age += dt; this.rest = Math.max(0, this.rest - dt);
+    this.slowT = Math.max(0, this.slowT - dt); this.counter = Math.max(0, this.counter - dt);
+    if (p.onGround && !this.on) this.aired = false;
+    // a short tap, away from any fight
+    if (this.down >= 0) { this.down += dt; if (!input.held('sneak')) { if (this.down < TAP) this.go(); this.down = -1; } else if (this.down >= TAP) this.down = -1; }
+    if (!this.on || p.dead) return;
+    // (from where it has got to, to where it should be after this frame: as far at 30 frames a second as at 144)
+    const d = this.dir, k = Math.min(1, (this.age + dt) / TIME), want = this.far * (1.52 * k - 0.52 * k * k);
+    const went = (p.pos.x - this.from.x) * d.x + (p.pos.z - this.from.z) * d.z, v = Math.max(4, Math.min(34, (want - went) / Math.max(dt, 0.004)));
+    // (never over an edge you stood on)
+    if (p.onGround && !this.ground(d.x * 0.7, d.z * 0.7) && this.ground(0, 0)) { this.age = Math.max(this.age, TIME); p.vel.x = p.vel.z = 0; return; }
+    p.vel.x = d.x * v; p.vel.z = d.z * v;
+  }
+  private ground(x: number, z: number): boolean {
+    const w = this.run.world, p = this.run.player, X = Math.floor(p.pos.x + x), Z = Math.floor(p.pos.z + z), y = p.up > 0 ? p.pos.y - 0.3 : p.pos.y + p.box.h + 0.3;
+    for (let i = 0; i < 2; i++) if (w.isSolidAt(X, Math.floor(y - i * p.up), Z)) return true;
+    return this.run.level.footing(p.pos.x + x, p.pos.y, p.pos.z + z);
+  }
+
+  reset(): void { this.age = 9; this.rest = 0; this.slowT = 0; this.counter = 0; this.down = -1; this.aired = false; }
+}

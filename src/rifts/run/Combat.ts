@@ -1,10 +1,12 @@
 // Fighting in the rifts: three swings that belong together (two quick ones that
 // hold a creature where it is, a third that sweeps and throws), and a slam when
 // you strike while falling. A swing takes you the last step to whoever it is
-// meant for. Everything within reach in front of you is hit, and a run of hits rings higher and
-// higher. A click is never lost: it waits for the swing before it. The one
-// that is hit stands still for a blink; everybody else, and you, go on. The main
-// world keeps its own way of fighting.
+// meant for. Held and let go it is a charged blow: slower, wide, and no shield
+// keeps it out. The ability key, or a dodge at the last moment (Dodge.ts), makes
+// the next one a sweep. A run of hits rings higher and higher. A click is never
+// lost: it waits for the swing before it. The one that is hit stands still for a
+// blink; everybody else, and you, go on. The main world keeps its own way of
+// fighting.
 
 import { attackDamage, enchLevel } from '../../engine/Blocks';
 
@@ -12,6 +14,7 @@ import { P, LIT, particles } from '../../engine/gfx/Particles';
 import { reducedMotion } from '../../engine/ease';
 import { armOf, FULL, HOLD, stuck } from '../folk/arms';
 import type { Actor } from './Actors';
+import { Dodge } from './Dodge';
 import { Flip } from './Flip';
 import type { Run } from './Run';
 
@@ -22,6 +25,8 @@ const STEP = [
 ];
 /** seconds within which the next swing still belongs to the last */
 const CHAIN = 0.75;
+/** a run of hits is forgotten after this long without one */
+const COMBO = 2.4;
 
 export class Combat {
   private step = 0;
@@ -42,11 +47,24 @@ export class Combat {
   /** hits, kills and the longest run of hits, for the end of a run */
   tally = { hits: 0, best: 0, slams: 0 };
 
-  constructor(private run: Run) {}
+  readonly dodge: Dodge;
+  /** the ability was just used: the next blow is a sweep, for this long */
+  private primed = 0;
+  constructor(private run: Run) { this.dodge = new Dodge(run); }
+
+  /** The sneak key went down. */
+  duck(): boolean { return this.dodge.duck(); }
+  /** A dodge or the ability cuts the last blow short. */
+  free(): void { this.wait = 0; this.queued = 0; this.charge = 0; this.lunge.t = 0; }
+  prime(): void { this.free(); this.primed = 0.9; }
+  /** 0..1 how full the charged blow is; -1 while none is gathered */
+  get full(): number { return this.charge > HOLD ? Math.min(1, (this.charge - HOLD) / FULL) : -1; }
+  /** another blow at once: shown beside the number of hits */
+  get left(): number { return Math.max(0, this.comboT / COMBO); }
 
   /** A click (or the button held). */
   press(): void {
-    if (this.wait > 0) { this.queued = this.wait + 0.12; return; }
+    if (this.wait > 0 || this.dodge.on) { this.queued = Math.max(this.wait, this.dodge.on ? 0.26 - this.dodge.age : 0) + 0.12; return; }
     this.swing();
   }
 
@@ -72,15 +90,23 @@ export class Combat {
       return;
     }
     if (this.since > CHAIN) this.step = 0;
+    const counter = this.dodge.counter > 0;
+    if (counter || this.primed > 0) this.step = 2;
+    if (this.primed > 0 || counter) { /* (the rift's own answer to its rule, if it has one) */
+      const d = p.aimDir();
+      if (this.follow(d, counter)) return;
+    }
+    this.dodge.counter = this.primed = 0;
     const s = STEP[this.step], d = p.aimDir(), y = p.pos.y + p.eyeHeight(), third = this.step === 2, arm = armOf(p.heldId());
     this.shown = this.step; this.age = 0;
+    run.host.renderer.hand.sweep(this.step === 1 ? 1 : -1, third ? 1.7 : 0.8);
     run.view.face(d);
-    this.step_(d, s.reach * this.arm());
+    this.step_(d, s.reach * this.arm(), counter ? 4 : 1.7);
     let n = 0;
     for (const a of run.actors.list) {
       if (a.dead || !this.reaches(a, p.pos.x, y, p.pos.z, d, s.reach * this.arm(), s.arc)) continue;
       const was = stuck(a);
-      if (run.actors.hit(a, { dmg: this.power() * s.dmg * (arm?.cut?.(a, run, third) ?? 1), x: p.pos.x, z: p.pos.z, push: s.push, lift: s.lift, heavy: third, stop: s.stop, from: 'swing' })) { n++; this.spark(a, third); if (was && a.dead) arm?.finish?.(run, a, d); }
+      if (run.actors.hit(a, { dmg: this.power() * s.dmg * (counter ? 1.7 : 1) * (arm?.cut?.(a, run, third) ?? 1), breaks: counter, x: p.pos.x, z: p.pos.z, push: s.push, lift: s.lift, heavy: third, stop: s.stop, from: 'swing' })) { n++; this.spark(a, third); if (was && a.dead) arm?.finish?.(run, a, d); }
     }
     this.arcOf(third, d);
     arm?.swung?.(run, third, d, n);
@@ -91,18 +117,35 @@ export class Combat {
     p.addExhaustion(0.05);
   }
 
+  /** The blow right after the ability (or a counter): the level may have one of its own. */
+  private follow(d: { x: number; y: number; z: number }, counter: boolean): boolean {
+    const run = this.run, p = run.player;
+    let n = 0;
+    const did = run.level.follow?.(d, counter, (a, times, push, lift) => {
+      const ok = run.actors.hit(a, { dmg: this.power() * times, breaks: true, x: p.pos.x - d.x, z: p.pos.z - d.z, push, lift, heavy: true, stop: 0.1, from: 'swing' });
+      if (ok) { n++; this.spark(a, true); }
+      return ok;
+    });
+    if (!did) return false;
+    this.dodge.counter = this.primed = 0;
+    this.shown = 2; this.age = 0; run.view.face(d);
+    this.wait = 0.34; this.step = 0; this.since = 0;
+    if (n) { this.landed(n, true); p.addExhaustion(0.05); }
+    return true;
+  }
+
   /** The last step to whoever stands just out of reach ahead (never over an edge). */
-  private step_(d: { x: number; y: number; z: number }, reach: number): void {
+  private step_(d: { x: number; y: number; z: number }, reach: number, far = 1.7): void {
     const run = this.run, p = run.player, l = Math.hypot(d.x, d.z);
-    if (!p.onGround || p.size < 1 || l < 0.3) return;
+    if (!p.onGround || p.size < 1 || l < 0.3 || this.dodge.on) return;
     const x = d.x / l, z = d.z / l; let gap = 9;
     for (const a of run.actors.list) {
       if (a.dead || a.up !== p.up || Math.abs(a.my - Flip.mid(p)) > 1.8) continue;
       const dx = a.pos.x - p.pos.x, dz = a.pos.z - p.pos.z, on = dx * x + dz * z;
       if (on > 0 && Math.abs(dx * z - dz * x) < 1.2 + a.kind.box.w / 2) gap = Math.min(gap, on - a.kind.box.w / 2);
     }
-    const go = Math.min(1.7, gap - 1.3);
-    if (go < 0.25 || gap > reach + 1.7) return;
+    const go = Math.min(far, gap - 1.3);
+    if (go < 0.25 || gap > reach + far) return;
     // (ground under the feet all the way there)
     const w = run.world, fy = Math.floor(p.up > 0 ? p.pos.y - 0.5 : p.pos.y + p.box.h + 0.5);
     for (let k = 0.5; k <= go + 0.5; k += 0.5) if (!w.isSolidAt(Math.floor(p.pos.x + x * k), fy, Math.floor(p.pos.z + z * k))) return;
@@ -111,26 +154,44 @@ export class Combat {
 
   /** Held and let go: the weapon's own blow. */
   private charge = 0;
+  /** how many were let go */
+  charges = 0;
   private loose(k: number): void {
-    const run = this.run, p = run.player, d = p.aimDir(), arm = armOf(p.heldId())!;
+    const run = this.run, p = run.player, d = p.aimDir(), arm = armOf(p.heldId());
     let n = 0;
+    this.charges++;
     run.host.renderer.triggerSwing();
     this.shown = 2; this.age = 0; run.view.face(d);
-    run.sfx('sweep');
-    arm.charged!(run, d, k, (a, times, push, lift) => {
-      const was = stuck(a), ok = run.actors.hit(a, { dmg: this.power() * times, x: p.pos.x - d.x, z: p.pos.z - d.z, push, lift, heavy: true, stop: 0.1, from: 'swing' });
-      if (ok) { n++; this.spark(a, true); if (was && a.dead) arm.finish?.(run, a, d); }
+    run.sfx('sweep', { pitch: -3 });
+    run.punch(0.03, 5 + 4 * k); run.host.renderer.hand.sweep(-1, 2.4);
+    this.step_(d, 4.4 * this.arm(), 2.6);
+    (arm?.charged ?? this.heave)(run, d, k, (a, times, push, lift) => {
+      const was = stuck(a), ok = run.actors.hit(a, { dmg: this.power() * times, breaks: true, x: p.pos.x - d.x, z: p.pos.z - d.z, push, lift, heavy: true, stop: 0.1, from: 'swing' });
+      if (ok) { n++; this.spark(a, true); if (was && a.dead) arm?.finish?.(run, a, d); }
       return ok;
     });
     this.wait = 0.34; this.step = 0; this.since = 0;
     if (n) { this.landed(n, true); p.addExhaustion(0.1); }
   }
+  /** What any weapon does when it was held: everybody in front, thrown well back. */
+  private heave = (run: Run, d: { x: number; y: number; z: number }, k: number, hit: (a: Actor, times: number, push: number, lift: number) => boolean): void => {
+    const p = run.player, y = p.pos.y + p.eyeHeight(), r = (4 + 0.7 * k) * this.arm();
+    for (const a of [...run.actors.list]) if (!a.dead && this.reaches(a, p.pos.x, y, p.pos.z, d, r, -0.05)) hit(a, 1.5 + 1.4 * k, 10 + 5 * k, 5 + 2.5 * k);
+    if (reducedMotion()) return;
+    const yaw = Math.atan2(d.x, d.z), h = y - 0.5 * p.up;
+    for (let i = 0, n = particles.amount(44); i < n; i++) {
+      const q = i / (n - 1) - 0.5, u = yaw + q * 3.2, s = 5 + 5 * k;
+      particles.add({ kind: i % 3 ? P.DOT : P.SPARK, x: p.pos.x + Math.sin(u) * r * 0.5, y: h + d.y * r * 0.5, z: p.pos.z + Math.cos(u) * r * 0.5, vx: Math.sin(u) * s, vy: d.y * s, vz: Math.cos(u) * s,
+        life: 0.2 + 0.05 * Math.random(), size: 0.3 + 0.14 * k, grow: 0.05, r: 1, g: 0.72 + 0.2 * k, b: 0.36 + 0.3 * k, a: 0.6, add: true, drag: 3, lit: LIT.SELF, inT: 0.01, outT: 0.14 });
+    }
+  };
   /** Seconds of a dash left, and which way. */
   private run_ = { t: 0, x: 0, z: 0 };
   dash(d: { x: number; z: number }, l: number): void { const p = this.run.player.pos; this.run_ = { t: Math.max(0.06, l / 38), x: p.x + d.x * l, z: p.z + d.z * l }; }
 
   private landed(n: number, heavy: boolean): void {
-    this.combo += n; this.comboT = 2;
+    this.combo += n; this.comboT = COMBO;
+    this.run.punch(this.shown === 1 ? -0.008 : 0.008, heavy ? 3 : 0.8);
     this.tally.hits += n; this.tally.best = Math.max(this.tally.best, this.combo);
     this.run.sfx(heavy ? 'hitHeavy' : 'hit', { pitch: Math.min(12, this.combo - 1) });
     if (heavy) this.run.shake(0.16, 0.09);
@@ -202,7 +263,9 @@ export class Combat {
   update(dt: number): void {
     this.stop = Math.max(0, this.stop - dt);
     this.wait = Math.max(0, this.wait - dt);
-    this.since += dt; this.age += dt;
+    this.since += dt; this.age += dt; this.primed = Math.max(0, this.primed - dt);
+    this.dodge.update(dt);
+    this.run.host.renderer.hand.raise = Math.max(0, this.full);
     if ((this.comboT -= dt) <= 0) this.combo = 0;
     const p = this.run.player;
     if (this.lunge.t > 0) { this.lunge.t -= dt; if (p.onGround && !p.dead) { p.vel.x = this.lunge.x; p.vel.z = this.lunge.z; } }
@@ -210,17 +273,17 @@ export class Combat {
     this.queued = Math.max(0, this.queued - dt);
     const q = this.run_;
     if (q.t > 0) { p.untouchable = true; const s = 1 / Math.max(dt, q.t); p.vel.x = (q.x - p.pos.x) * s * 1.1; p.vel.z = this.run.view.away ? 0 : (q.z - p.pos.z) * s * 1.1; p.vel.y = Math.max(0, p.vel.y); if ((q.t -= dt) <= 0) { p.untouchable = false; p.vel.x *= 0.12; p.vel.z *= 0.12; } }
-    // a weapon of the rifts: held down it gathers its own blow, let go it comes
-    if (armOf(p.heldId())?.charged && !p.dead) {
+    // held down it gathers a blow of its own, let go it comes
+    if (!p.dead && !this.dodge.on) {
       if (this.run.host.input.leftDown && this.run.host.playing() && !this.slam) {
         const was = this.charge; this.charge += dt;
         if (this.charge > HOLD) this.gather(Math.min(1, (this.charge - HOLD) / FULL), was - HOLD < FULL && this.charge - HOLD >= FULL);
         if (this.charge > 0.12) return;
-      } else { const k = this.charge - HOLD; this.charge = 0; if (k > 0 && !this.slam) { this.loose(Math.min(1, k / FULL)); return; } }
+      } else { const k = this.charge - HOLD; this.charge = 0; if (k > 0 && !this.slam && this.run.host.playing()) { this.loose(Math.min(1, k / FULL)); return; } }
     } else this.charge = 0;
     if (this.wait > 0 || this.slam) return;
-    // a click made a little early, or the button held on somebody
-    if (this.queued > 0 || (this.run.host.input.leftDown && this.run.host.playing() && this.since > 0.02 && this.near())) { this.queued = 0; this.swing(); }
+    // a click made a little early
+    if (this.queued > 0 && !this.dodge.on) { this.queued = 0; this.swing(); }
   }
 
   /** What you see of it: light drawn in, and a flash when it is full. */
@@ -236,5 +299,5 @@ export class Combat {
     return this.run.actors.list.some((a) => !a.dead && this.reaches(a, p.pos.x, y, p.pos.z, d, reach * this.arm(), 0.3));
   }
 
-  reset(): void { this.step = 0; this.wait = 0; this.queued = 0; this.combo = 0; this.slam = false; this.stop = 0; this.lunge.t = 0; this.age = 9; this.charge = 0; if (this.run_.t > 0) { this.run_.t = 0; this.run.player.untouchable = false; } }
+  reset(): void { this.step = 0; this.wait = 0; this.queued = 0; this.combo = 0; this.slam = false; this.stop = 0; this.lunge.t = 0; this.age = 9; this.charge = 0; this.primed = 0; this.dodge.reset(); if (this.run_.t > 0) { this.run_.t = 0; this.run.player.untouchable = false; } }
 }

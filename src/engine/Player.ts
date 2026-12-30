@@ -200,6 +200,8 @@ export class Player {
   /** Sneak: Toggle latch (see sneakKeyDown) */
   sneakLatched = false;
   sprinting = false;
+  /** where the keys want to go (world axes, up to 1) */
+  readonly wish = { x: 0, z: 0 };
   onGround = false;
   swimming = false;
   /** true while the player's body overlaps a ladder block */
@@ -745,6 +747,7 @@ export class Player {
     let wz = (-cos * fwd - sin * strafe);
     const len = Math.hypot(wx, wz);
     if (len > 1) { wx /= len; wz /= len; }
+    this.wish.x = wx; this.wish.z = wz;
 
     let speed: number;
     if (this.flying) speed = this.sprinting ? FLY_SPEED * 2 : FLY_SPEED;
