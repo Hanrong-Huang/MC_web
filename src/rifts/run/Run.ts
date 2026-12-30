@@ -2,6 +2,7 @@
 // rift) says what is where and what happens; here are the camps, falling and
 // trying again, the ability, fighting, hints, air and sound.
 
+import { Color } from 'three';
 import type * as THREE from 'three';
 import type { AudioEngine } from '../../engine/Audio';
 import type { Player } from '../../engine/Player';
@@ -10,10 +11,12 @@ import type { World } from '../../engine/World';
 import { reducedMotion } from '../../engine/ease';
 import { m } from '../../i18n';
 import { RiftAudio, type BossMood, type RiftSfx, type SfxAt } from '../audio';
-import { riftMap, type RiftMap, type Spot } from '../build';
-import { RIFT_NAMES, type RiftId } from '../ids';
+import { homeOf, riftMap, type RiftMap, type Spot } from '../build';
+import { RIFT_NAMES, RIFT_PETS, type RiftId } from '../ids';
 import type { PlayerRules } from '../gravity';
-import type { Rifts, RiftHost, RiftSave } from '../Rifts';
+import type { Hard, Rifts, RiftHost, RiftSave } from '../Rifts';
+import { Camps } from '../home/Camps';
+import { Home } from '../home/Home';
 import { Actor, Actors } from './Actors';
 import { Combat } from './Combat';
 import { Body } from './Body';
@@ -29,9 +32,8 @@ const LEVELS: Partial<Record<RiftId, () => Promise<Make>>> = {
 };
 export const level = (id: RiftId): Promise<Make> => LEVELS[id]?.() ?? Promise.reject(new Error(`No rift "${id}"`));
 
-/** which boss becomes which pet */
-const PETS: Partial<Record<RiftId, string>> = { city: 'eaves_ray', ink: 'ink_carp', clock: 'cog_owl', giant: 'fluffling', patch: 'blocklet' };
-
+/** a first run, the place once it is your own, or another go at a beaten rift */
+export type Mode = 'run' | 'home' | 'again';
 export { RiftAudio };
 export class Run implements PlayerRules {
   readonly host: RiftHost;
@@ -49,18 +51,27 @@ export class Run implements PlayerRules {
   readonly audio: RiftAudio;
   readonly level: Level;
   /** the run is over and the place is the player's own */
-  home = false;
+  readonly home: boolean;
+  /** (then) its two gates, its panel and where you wake up */
+  readonly place: Home | null = null;
+  /** what the player put down at the camps of a run */
+  readonly camps: Camps | null = null;
+  /** what makes another go harder */
+  readonly hard: Set<Hard>;
   part: number;
   /** seconds in this part since it was set up */
   t = 0;
   private retrying = false;
   private over = false;
 
-  constructor(readonly rifts: Rifts, readonly id: RiftId, readonly save: RiftSave, make: Make) {
+  /** `save` is the progress of this go, `base` what is kept of the rift for good. */
+  constructor(readonly rifts: Rifts, readonly id: RiftId, readonly save: RiftSave, make: Make, readonly mode: Mode = 'run', readonly base: RiftSave = save) {
+    this.home = mode === 'home';
+    this.hard = new Set(save.hard);
     const h = this.host = rifts.host;
     this.world = h.world; this.player = h.player; this.scene = h.renderer.scene;
-    this.map = riftMap(id);
-    this.part = save.part;
+    this.map = riftMap(this.home ? homeOf(id) : id);
+    this.part = this.home ? 0 : save.part;
     this.actors = new Actors(this);
     this.combat = new Combat(this);
     this.flip = new Flip(h.player);
@@ -71,16 +82,28 @@ export class Run implements PlayerRules {
     this.ui = new RiftUI(this);
     this.level = make(this);
     this.part = Math.min(this.part, this.level.parts.length - 1);
+    if (this.home) this.place = new Home(this); else this.camps = new Camps(this);
   }
 
   camp(): Spot { return this.map.at(this.level.parts[this.part].camp); }
 
   // --- in, on, again --------------------------------------------------------------------
 
-  /** The player has just arrived. */
-  start(): void {
-    this.player.rules = this;
+  /** The player has just arrived; `at` is where they were when the game was closed. */
+  start(at?: (Spot & { up?: 1 | -1 }) | null): void {
     this.player.portalExitPending = true;
+    if (this.place) {
+      this.place.open();
+      const w = at ?? this.map.at('start');
+      this.stand(w, w === at ? at.up ?? 1 : 1);
+      this.level.home();
+      this.audio.enter();
+      this.ui.title(m(RIFT_NAMES[this.id]), m('It is yours now. Build where you like.'));
+      this.sfx('title', { vol: 0.6 });
+      return;
+    }
+    this.player.rules = this;
+    this.camps!.open();
     this.stand();
     this.level.begin(this.part);
     this.audio.enter();
@@ -89,7 +112,7 @@ export class Run implements PlayerRules {
   }
 
   /** On your feet, at the last camp or another safe spot. */
-  private stand(c: Spot = this.camp(), up: 1 | -1 = this.level.parts[this.part].up ?? 1): void {
+  stand(c: Spot = this.camp(), up: 1 | -1 = this.level.parts[this.part].up ?? 1): void {
     const p = this.player;
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) this.world.ensureChunk(Math.floor(c.x / 16) + dx, Math.floor(c.z / 16) + dz);
     p.pos = { x: c.x, y: up > 0 ? c.y + 0.01 : c.y - 1.81, z: c.z };
@@ -120,10 +143,9 @@ export class Run implements PlayerRules {
 
   /** The player's health ran out, or the player fell out of the place. */
   fell(): boolean {
-    if (this.home) return false;
     if (this.retrying) return true;
     this.retrying = true;
-    this.save.falls++;
+    if (!this.home) this.save.falls++;
     this.sfx('retry');
     void this.again();
     return true;
@@ -131,7 +153,7 @@ export class Run implements PlayerRules {
   /** Fell out of the place: back to the last safe spot for a heart, or, with no
    *  such spot or no heart to spare, to the camp. */
   private lost(): void {
-    const at = this.level.rescue(), p = this.player;
+    const at = this.home ? null : this.level.rescue(), p = this.player;
     if (!at || this.retrying) { this.fell(); return; }
     this.retrying = true;
     this.save.falls++;
@@ -153,11 +175,15 @@ export class Run implements PlayerRules {
     p.dead = true; // (no control and no blows until you stand again)
     await this.host.cover(0.28);
     if (!this.over) {
-      p.respawn(this.camp());
+      const bed = this.place?.wake();
+      p.respawn(bed ?? this.camp());
       p.hunger = Math.max(10, hunger);
-      this.stand();
-      this.actors.clear();
-      this.level.begin(this.part);
+      if (bed) this.stand(bed, 1);
+      else {
+        this.stand();
+        this.actors.clear();
+        this.level.begin(this.part);
+      }
       this.host.arrive();
     }
     this.retrying = false;
@@ -217,12 +243,13 @@ export class Run implements PlayerRules {
   update(dt: number): void {
     const p = this.player, playing = this.host.playing();
     this.flip.update(dt);
+    if (this.place) { this.dwell(dt, playing); return; }
     this.combat.update(dt);
     if (playing) this.save.time += dt;
     this.t += dt;
     const live = this.combat.stop > 0 ? 0 : dt;
     this.level.update(live, dt);
-    const pace = this.level.pace();
+    const pace = this.level.pace() * (this.hard.has('fast') ? 1.25 : 1);
     if (live > 0 && pace > 0) this.actors.update(live * pace);
     this.view.update(dt);
     this.body.update(dt);
@@ -232,12 +259,29 @@ export class Run implements PlayerRules {
     // camps ahead
     if (!p.dead) for (let i = this.part + 1; i < this.level.parts.length; i++) {
       const c = this.map.at(this.level.parts[i].camp);
+      // (fewer camps: every other one stays cold, never the last)
+      if (this.hard.has('camps') && i % 2 === 1 && i < this.level.parts.length - 1) continue;
       if (Math.hypot(p.pos.x - c.x, p.pos.z - c.z) < 5.5 && this.level.ready(i)) { this.reach(i); break; }
     }
     this.ui.update(dt, playing);
     let foes = 0;
     for (const a of this.actors.list) if (a.awake && !a.dead) foes++;
     this.audio.update(dt, { part: this.part, foes, heat: Math.max(0, 1 - p.hp / 14) * 0.6 + Math.min(0.4, foes * 0.08), boss: this.bossMood(), up: p.up, hp: p.hp / 20, ...this.level.mood(), camp: foes === 0 && Math.hypot(p.pos.x - this.camp().x, p.pos.z - this.camp().z) < 7 && this.part > 0 },
+      { x: p.pos.x, y: p.pos.y + p.eyeHeight(), z: p.pos.z, yaw: p.yaw });
+  }
+
+  /** A frame in a place of your own: no creatures, no score, the quiet music. */
+  private dwell(dt: number, playing: boolean): void {
+    const p = this.player, [lo, hi] = this.level.bounds();
+    this.t += dt;
+    this.level.dwell(dt);
+    if (!p.dead && (p.pos.y < lo || p.pos.y > hi)) this.fell();
+    // (upside down the body goes by this rift's rules; on your feet by the usual ones, wings and all)
+    p.rules = p.up < 0 ? this : null;
+    if (p.up < 0) p.gliding = false;
+    this.place!.update(dt, playing && !p.dead);
+    this.ui.update(dt, playing);
+    this.audio.update(dt, { part: 0, foes: 0, heat: 0, boss: null, up: p.up, hp: p.hp / 20, ...this.level.mood(), camp: true },
       { x: p.pos.x, y: p.pos.y + p.eyeHeight(), z: p.pos.z, yaw: p.yaw });
   }
 
@@ -254,16 +298,17 @@ export class Run implements PlayerRules {
 
   /** The orb closed on the boss: the rift is beaten. */
   cleared(): void {
-    const s = this.save, first = !s.cleared, [gold, falls] = this.level.par;
+    const s = this.save, b = this.base, first = !b.cleared, [gold, falls] = this.level.par, hard = this.hard.size;
     const medal = s.time <= gold && s.falls <= falls ? 3 : s.time <= gold * 2 && s.falls <= falls + 3 ? 2 : 1;
-    const old = s.cleared;
+    const old = b.cleared;
     (s.bag ??= {}).paid = 1;
-    s.cleared = { time: old ? Math.min(old.time, Math.round(s.time)) : Math.round(s.time), falls: old ? Math.min(old.falls, s.falls) : s.falls, day: old?.day ?? this.host.day(), medal: Math.max(old?.medal ?? 0, medal) };
+    b.cleared = { time: old ? Math.min(old.time, Math.round(s.time)) : Math.round(s.time), falls: old ? Math.min(old.falls, s.falls) : s.falls, day: old?.day ?? this.host.day(), medal: Math.max(old?.medal ?? 0, medal), hard: Math.max(old?.hard ?? 0, hard) };
+    const shards = first ? 3 : medal + hard;
     const pets = this.host.entities.pets;
-    pets.giveShards(first ? 3 : medal);
+    pets.giveShards(shards);
     pets.reward(first ? 60 : 30, true);
-    const pet = first ? pets.add(PETS[this.id] ?? '') : null;
-    this.host.toast(pet ? m('{pet} is yours. It waits on your pet page.', { pet: pets.nameOf(pet) }) : m('Rift Shards: {n}', { n: first ? 3 : medal }));
+    const pet = first ? pets.add(RIFT_PETS[this.id]) : null;
+    this.host.toast(pet ? m('{pet} is yours. It waits on your pet page.', { pet: pets.nameOf(pet) }) : m('Rift Shards: {n}', { n: shards }));
     this.host.save();
   }
 
@@ -272,6 +317,7 @@ export class Run implements PlayerRules {
     const s = this.save;
     if (!s.bag?.paid) this.cleared(); // (the game was closed between the throw and the click)
     this.part = s.part = 0; s.bag = {}; s.time = s.falls = 0;
+    if (this.mode === 'again') { this.rifts.salvage(s); delete this.base.again; }
     void this.rifts.leave();
   }
 
@@ -281,19 +327,34 @@ export class Run implements PlayerRules {
   /** The place's own air, over what the renderer has set for "no open sky". */
   look(r: Renderer): void {
     const a = this.level.air, d = this.view.k * this.view.dist;
+    if (this.hard.has('dark')) { // the lamps go on burning; what lies between them sinks into the dark
+      const n = Object.assign(this.far, a, { near: a.near * 0.7 + d, far: a.far * 0.62 + d });
+      n.ambient = this.dim[0].copy(a.ambient).multiplyScalar(0.4); n.sky = this.dim[1].copy(a.sky).multiplyScalar(0.35);
+      n.key = this.dim[2].copy(a.key).multiplyScalar(0.3); n.fog = this.dim[3].copy(a.fog).multiplyScalar(0.45);
+      r.setAir(n);
+      return;
+    }
     if (d < 0.5) { r.setAir(a); return; }
     // (the haze begins behind the picture, however far back the camera stands)
     r.setAir(Object.assign(this.far, a, { near: a.near + d, far: a.far + d }));
   }
   private far = {} as Air;
+  private dim = [new Color(), new Color(), new Color(), new Color()];
 
-  keep(): void { this.save.part = this.part; }
+  /** Before a save: what this visit has to remember. */
+  keep(): void {
+    if (this.home) return;
+    this.save.part = this.part;
+    this.camps!.keep();
+  }
 
   dispose(): void {
     this.over = true;
     this.audio.leave();
     this.actors.clear();
     this.level.dispose();
+    this.place?.dispose();
+    this.camps?.dispose();
     this.ui.dispose();
     this.view.shot = null;
     this.body.dispose();

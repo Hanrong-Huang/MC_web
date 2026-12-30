@@ -101,6 +101,14 @@ export class Court {
     for (const l of this.lamps.all) l.want = this.bag().court ? (l.post ? 0.3 : 0) : 1;
   }
 
+  /** The place is the player's own: the lamps burn, the evening stands in the street. */
+  settle(): void {
+    this.state = 'won';
+    for (const l of this.lamps.all) l.want = l.on = 1.05;
+    this.breathe(9);
+  }
+  rest(dt: number): void { this.lamps.update(dt, this.run.player.pos.z); this.breathe(dt); }
+
   update(dt: number, real: number): void {
     const p = this.run.player, z = p.pos.z, h = this.hall;
     this.lamps.update(real, z);

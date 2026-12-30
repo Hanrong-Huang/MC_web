@@ -6,6 +6,7 @@
 import { CX, CY, CZ, CHUNK_VOLUME, type Chunk } from '../engine/Chunk';
 import type { DoorState } from '../engine/World';
 import { buildCity } from './city/map';
+import { homeCity } from './city/home';
 import { buildClock } from './clock/map';
 import { buildGiant } from './giant/map';
 import { buildInk } from './ink/map';
@@ -23,10 +24,28 @@ export class RiftMap {
   readonly marks = new Map<string, Spot[]>();
   /** grass and leaves are tinted with this */
   tint: [number, number, number] = [0.8, 1, 0.55];
+  /** two cities facing each other: from this height up, things fall up */
+  split: number | null = null;
   /** the chunk written last: building goes on next to it */
   private last: Uint16Array | null = null;
   private lx = 0;
   private lz = 0;
+
+  /** chunks still shared with the map this one was made from */
+  private shared: Set<string> | null = null;
+
+  /** Another map that starts as this one; the two share what stays the same. */
+  copy(): RiftMap {
+    const m = new RiftMap();
+    for (const [k, c] of this.chunks) m.chunks.set(k, c);
+    m.shared = new Set(this.chunks.keys());
+    for (const [k, v] of this.doors) m.doors.set(k, { ...v });
+    for (const [k, v] of this.torches) m.torches.set(k, v);
+    for (const [k, v] of this.meta) m.meta.set(k, v);
+    for (const [k, v] of this.marks) m.marks.set(k, v.slice());
+    m.tint = this.tint; m.split = this.split;
+    return m;
+  }
 
   put(x: number, y: number, z: number, id: number, meta?: number): void {
     if (y < 0 || y >= CY) return;
@@ -36,6 +55,7 @@ export class RiftMap {
       const k = `${cx},${cz}`;
       c = this.chunks.get(k);
       if (!c) this.chunks.set(k, c = new Uint16Array(CHUNK_VOLUME));
+      else if (this.shared?.delete(k)) this.chunks.set(k, c = c.slice());
       this.last = c; this.lx = cx; this.lz = cz;
     }
     c[(x & 15) | ((z & 15) << 4) | (y << 8)] = id;
@@ -62,6 +82,9 @@ export class RiftMap {
 }
 
 const BUILDERS: Record<string, (m: RiftMap) => void> = { city: buildCity, ink: buildInk, clock: buildClock, giant: buildGiant };
+/** What is different once a rift is the player's own: ways that were shut stand
+ *  open, new places begin. (One line each; a rift without one stays as it was.) */
+const HOMES: Record<string, (m: RiftMap) => void> = { city: homeCity };
 /** the ones that can be walked into (one line each, so that each can be added by itself) */
 const OPEN: Record<string, boolean> = {
   city: true,
@@ -73,9 +96,18 @@ const built = new Map<string, RiftMap>();
 /** Is there anything behind this gate yet? */
 export const isOpen = (id: string): boolean => !!OPEN[id];
 
+/** The name of a rift's land after the clear, for riftMap and the terrain workers. */
+export const homeOf = (id: string): string => `${id}+`;
+
 export function riftMap(id: string): RiftMap {
   let m = built.get(id);
-  if (!m) { m = new RiftMap(); BUILDERS[id]?.(m); built.set(id, m); }
+  if (m) return m;
+  if (id.endsWith('+')) {
+    const base = id.slice(0, -1);
+    m = riftMap(base);
+    if (HOMES[base]) { m = m.copy(); HOMES[base](m); }
+  } else { m = new RiftMap(); BUILDERS[id]?.(m); }
+  built.set(id, m);
   return m;
 }
 

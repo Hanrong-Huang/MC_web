@@ -9,6 +9,9 @@ export const RIFT = 'rift' as unknown as 'overworld' | 'nether';
 export const RIFT_IDS = ['city', 'ink', 'clock', 'giant', 'patch'] as const;
 export type RiftId = typeof RIFT_IDS[number];
 
+/** which boss becomes which pet */
+export const RIFT_PETS: Record<RiftId, string> = { city: 'eaves_ray', ink: 'ink_carp', clock: 'cog_owl', giant: 'fluffling', patch: 'blocklet' };
+
 /** English names (Chinese in i18n/zh/rifts.ts) */
 export const RIFT_NAMES: Record<RiftId, string> = {
   city: 'The Inverted City', ink: 'Ink Landscape', clock: 'The Stopped Clocktower', giant: "The Giant's Room", patch: 'The Unfinished World',

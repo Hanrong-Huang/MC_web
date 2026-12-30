@@ -70,6 +70,7 @@ import type { App } from './app';
 import type { Bench } from './Bench';
 import { NetGame } from './net/NetGame';
 import { Rifts } from './rifts/Rifts';
+import { RIFT } from './rifts/ids';
 import { Gates, type GateMark } from './rifts/gate/Gates';
 import { Travel } from './rifts/gate/Travel';
 import { WorldMap } from './ui/WorldMap';
@@ -311,6 +312,9 @@ export class Game {
       arrive: () => { this.rig.cut(); this.player.view = noEvents(); this.input.clearClicks(); },
       save: () => { void this.saveGame(false, false); },
       day: () => Math.floor(this.worldDays) + 1,
+      panel: (open) => this.panelOver(open),
+      give: (items) => { this.restorePendingItems(items); },
+      campfires: (put) => this.campfires.of(RIFT, put),
     });
     this.gates = new Gates({
       root: app.root, world: this.world, player: this.player, renderer: this.renderer, audio: this.audio,
@@ -486,7 +490,7 @@ export class Game {
         this.adv.unlock('creeper');
       },
       useDoor: (_x, _y, _z) => this.adv.unlock('door'),
-      landLocked: (x, z) => (this.netGame?.refused(x, z) ?? false) || !!this.rifts?.locked(),
+      landLocked: (x, z, y, held) => (this.netGame?.refused(x, z) ?? false) || !!this.rifts?.locked(x, y, z, held),
       containerLocked: (x, y, z) =>
         this.sync?.isContainerProtected(this.world.dimension, `${x},${y},${z}`) ?? false,
       onBreak: (id) => {
@@ -531,7 +535,7 @@ export class Game {
       this.fire.load(save.fires);
       this.campfires.load(save.campfires);
       this.nether.load(save.nether);
-      this.rifts?.load(save.rifts);
+      this.rifts?.load(save.rifts, save.lands);
       this.map.seen.load(save.seen);
 
       const ow = this.world.dimData.overworld;
@@ -685,7 +689,7 @@ export class Game {
       // feet it was slurped straight back into the inventory
       const p = this.player.pos, d = this.player.lookDir();
       const e = this.entities.spawnDrop(p.x + d.x * 0.3, p.y + this.player.eyeHeight() - 0.3, p.z + d.z * 0.3, id, count, dur, mob, ench);
-      e.vel = { x: d.x * 5, y: d.y * 5 + 2, z: d.z * 5 };
+      e.vel = { x: d.x * 5, y: d.y * 5 * e.up + 2, z: d.z * 5 };
       e.age = -1.4;
     };
 
@@ -1778,6 +1782,7 @@ export class Game {
       onResume: () => this.resume(),
       onSave: () => this.saveGame(),
       onSaveQuit: () => void this.saveAndQuit(),
+      ...(this.rifts?.inside ? { onLeaveRift: () => { this.resume(); void this.rifts?.leave(); }, riftHome: this.rifts.run?.mode !== 'again' } : {}),
       ...(this.net ? {} : { onSpeedTest: () => void this.saveAndTest() }),
       onToggleMode: () => {
         if (this.netGame && this.net) {
@@ -2069,8 +2074,9 @@ export class Game {
    *  a thunderstorm), the bed must be unobstructed, and no monster may be within
    *  8 blocks. Using a bed always sets the respawn point. */
   private useBed(x: number, y: number, z: number): void {
+    const rift = this.rifts?.inside ? this.rifts.run : null;
     // Nether: no sleeping — the bed explodes in your face (vanilla behaviour)
-    if (this.world.dimension !== 'overworld') {
+    if (this.world.dimension !== 'overworld' && !rift) {
       const { foot, head } = this.bedHalves(x, y, z);
       this.world.setBlock(foot.x, y, foot.z, B.AIR);
       this.world.setBlock(head.x, y, head.z, B.AIR);
@@ -2084,9 +2090,12 @@ export class Game {
     const { foot: spawnFoot } = this.bedHalves(x, y, z);
     const prev = this.spawnPoint;
     const newSpawn = { x: spawnFoot.x + 0.5, y: y + 1, z: spawnFoot.z + 0.5 };
-    const spawnChanged = !prev || prev.x !== newSpawn.x || prev.y !== newSpawn.y || prev.z !== newSpawn.z;
-    this.spawnPoint = newSpawn;
-    this.nether.clearAnchor(); // one spawn point: the bed replaces an anchor
+    // (in a rift of your own it is where you wake up there; in a run the camp is)
+    const spawnChanged = rift ? !!rift.place?.setBed(newSpawn.x, newSpawn.y, newSpawn.z) : !prev || prev.x !== newSpawn.x || prev.y !== newSpawn.y || prev.z !== newSpawn.z;
+    if (!rift) {
+      this.spawnPoint = newSpawn;
+      this.nether.clearAnchor(); // one spawn point: the bed replaces an anchor
+    }
     this.adv.unlock('bed');
     // sleep window: dusk (0.52) until just before dawn (0.98), or any time in a
     // thunderstorm — mirrors Minecraft's 12542..23459 tick window
@@ -2605,7 +2614,7 @@ export class Game {
     return allStored;
   }
 
-  private buildSave(includeActiveCatchers = false): SaveState {
+  private buildSave(includeActiveCatchers = false, allLands = false): SaveState {
     this.world.stashModified();
 
     const serializeBEs = (beMap: Map<string, BlockEntity>) => {
@@ -2636,7 +2645,7 @@ export class Game {
     // needs the pending-item recovery path.
     const pendingItems = this.pendingSaveItems(includeActiveCatchers);
     const drops = this.entities.saveDrops();
-    const outside = this.rifts?.outside(), rifts = this.rifts?.serialize();
+    const outside = this.rifts?.outside(), rifts = this.rifts?.serialize(), lands = this.rifts?.landsToSave(allLands);
 
     return {
       version: SAVE_VERSION,
@@ -2678,9 +2687,9 @@ export class Game {
       boats: this.entities.saveBoats(),
       advancements: this.adv.serialize(),
       ...(this.fire.count > 0 ? { fires: this.fire.serialize() } : {}),
-      campfires: this.campfires.serialize(),
+      campfires: this.campfires.serialize().filter((e) => !e.k.startsWith(RIFT)),
       nether: this.nether.serialize(),
-      ...(rifts ? { rifts } : {}),
+      ...(rifts ? { rifts } : {}), ...(lands ? { lands } : {}),
       seen: this.map.seen.save(),
       ...(this.spawnPoint ? { spawn: { ...this.spawnPoint } } : {}),
       ...(this.home ? { home: { ...this.home } } : {}),
@@ -2704,7 +2713,9 @@ export class Game {
         // Ground drops are part of the world snapshot. A still-flying catcher
         // additionally needs the pending-item handoff because its animation is
         // intentionally not resumed after loading.
-        this.app.saved(await this.app.db.save(this.slot, this.buildSave(true)));
+        const state = this.buildSave(true);
+        this.app.saved(await this.app.db.save(this.slot, state));
+        this.rifts?.landsSaved(state.lands);
         this.saveErr = null;
         return true;
       } catch (err) {
@@ -2724,11 +2735,12 @@ export class Game {
     if (performance.now() - this.hiddenAt < 1500) return; // hidden, then closed: once is enough
     this.hiddenAt = performance.now();
     if (this.net) { void this.saveGame(); return; }
-    this.app.db.save(this.slot, this.buildSave(true), { quick: true }).catch((err) => { console.error('Save failed', err); this.saveErr = err; });
+    const state = this.buildSave(true);
+    this.app.db.save(this.slot, state, { quick: true }).then(() => this.rifts?.landsSaved(state.lands)).catch((err) => { console.error('Save failed', err); this.saveErr = err; });
   }
 
   /** The world as it is now, for an export when it can't be stored. */
-  snapshot(): { slot: string; state: SaveState } { return { slot: this.slot, state: this.buildSave(true) }; }
+  snapshot(): { slot: string; state: SaveState } { return { slot: this.slot, state: this.buildSave(true, true) }; }
 
   /** Another tab opens this world: save, close it here and go to the menu.
    *  `late`: that tab didn't wait, so what we have is out of date. */
@@ -3133,7 +3145,7 @@ export class Game {
     this.tickFire(0.05);
 
     // phantom spawns: 3+ nights without sleep, at night, survival mode
-    if (isNight && this.player.mode === 'survival' && this.nightsAwake >= 3) {
+    if (isNight && this.player.mode === 'survival' && this.nightsAwake >= 3 && !this.rifts?.inside) {
       this.phantomSpawnT -= 0.05;
       if (this.phantomSpawnT <= 0) {
         this.phantomSpawnT = 30 + Math.random() * 30;
@@ -3218,7 +3230,7 @@ export class Game {
         const [x, y, z] = key.split(',').map(Number);
         const id = this.world.getBlock(x, y, z);
         if (GRAVITY_BLOCKS.has(id)) {
-          const below = this.world.getBlock(x, y - 1, z);
+          const below = this.world.getBlock(x, y - this.world.side(y), z);
           if (below === B.AIR || isWet(below)) {
             this.world.setBlock(x, y, z, B.AIR);
             this.entities.spawnFallingBlock(x, y, z, id);

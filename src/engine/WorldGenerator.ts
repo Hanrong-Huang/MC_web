@@ -651,7 +651,7 @@ export class WorldGenerator {
    *  (the Nether biome while in the Nether). */
   biomeLabel(wx: number, wz: number): string {
     if (this.dimension === 'nether') return this.nether.label(wx, wz);
-    if (this.dimension === RIFT) return RIFT_NAMES[this.rift as RiftId] ?? 'rift';
+    if (this.dimension === RIFT) return RIFT_NAMES[this.rift.replace('+', '') as RiftId] ?? 'rift';
     const i = this.slot(wx, wz);
     const f = this.cF[i];
     if (f === F_VOLCANO) return 'volcano';

@@ -179,6 +179,9 @@ export class City extends Level {
     }
   }
 
+  override home(): void { this.court.settle(); this.place.way(false); }
+  override dwell(dt: number): void { this.court.rest(dt); this.place.update(dt); }
+
   private wave(f: Fight, n: number): void {
     f.wave = n; f.t = 0; f.next = 0.15;
     const mine = this.run.player.up;

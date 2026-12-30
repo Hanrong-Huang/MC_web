@@ -10,10 +10,18 @@ import type { EntityManager } from '../engine/EntityManager';
 import type { Input } from '../engine/Input';
 import type { VeilLook } from '../ui/Veil';
 import type { Msg } from '../i18n';
+import { B } from '../engine/Blocks';
+import type { GroundDropSave, LandSave, SlotData } from '../engine/Persistence';
 import { emptyDim, type Dimension } from '../engine/World';
 import { RIFT, RIFT_IDS, type RiftId } from './ids';
-import { riftMap } from './build';
-import type { Run } from './run/Run';
+import { homeOf, riftMap, type Spot } from './build';
+import { salvaged } from './home/Camps';
+import { firstLand, openLand, packLand, sameLand, type CampSave } from './home/land';
+import type { Mode, Run } from './run/Run';
+
+/** what can make another go harder (home/AgainPanel.ts says what each does) */
+export type Hard = 'fast' | 'camps' | 'dark';
+export const HARD: readonly Hard[] = ['fast', 'camps', 'dark'];
 
 /** What is kept of one rift (SaveState.rifts). */
 export interface RiftSave {
@@ -24,14 +32,20 @@ export interface RiftSave {
   /** what the level wants to remember of itself */
   bag?: Record<string, number>;
   /** the best of all runs; medal 1 bronze .. 3 gold */
-  cleared?: { time: number; falls: number; day: number; medal?: number };
+  cleared?: { time: number; falls: number; day: number; medal?: number; hard?: number };
+  /** what stands at the camps of the run under way, and what lies about in it */
+  camp?: CampSave;
+  drops?: GroundDropSave[];
+  /** another go at a beaten rift: a run of its own, with what makes it harder */
+  again?: RiftSave;
+  hard?: Hard[];
 }
 type Place = { x: number; y: number; z: number; yaw: number; pitch: number; dim: Dimension };
 export interface RiftsSave {
   v: 1;
   known: Partial<Record<RiftId, RiftSave>>;
   /** in a rift when the game was closed: which one, and where its gate stands */
-  inside?: { id: RiftId; back: Place };
+  inside?: { id: RiftId; back: Place; /** in another go; or where in the home (soles) */ again?: boolean; at?: Spot & { up?: 1 | -1 } };
 }
 
 export interface RiftHost {
@@ -47,6 +61,12 @@ export interface RiftHost {
   arrive(): void;
   save(): void;
   day(): number;
+  /** a panel opens over the game, or closes */
+  panel(open: boolean): void;
+  /** hand things to the player: into the bag, or at their feet */
+  give(items: SlotData[]): void;
+  /** what is cooking on campfires in the rift, taken out of the world's list */
+  campfires(put?: NonNullable<LandSave['campfires']>): NonNullable<LandSave['campfires']>;
 }
 
 export class Rifts {
@@ -56,10 +76,20 @@ export class Rifts {
   run: Run | null = null;
   private busy = false;
 
+  /** the lands that are the player's own, folded up, and those the save hasn't got yet */
+  private lands: Partial<Record<RiftId, LandSave>> = {};
+  private unsaved = new Set<RiftId>();
+  /** where you wake up in the home you are in */
+  bed: LandSave['bed'];
+  /** handed over once the player stands somewhere again */
+  private owed: SlotData[] = [];
+
   constructor(readonly host: RiftHost) {}
 
   /** Is the player in a rift right now? */
   get inside(): boolean { return this.host.world.dimension === RIFT; }
+  /** ... and is that place their own? */
+  get home(): boolean { return this.inside && !!this.run?.home; }
   progress(id: RiftId): RiftSave | undefined { return this.known[id]; }
 
   // --- in and out ----------------------------------------------------------------
@@ -68,47 +98,84 @@ export class Rifts {
   async preload(id: RiftId): Promise<typeof import('./run/Run')> {
     const code = import('./run/Run');
     void code.then((c) => { c.RiftAudio.preload(this.host.audio, id); return c.level(id); }).catch(() => { /* asked for again on entering */ });
-    if (!this.inside && this.host.world.generator.rift !== id) {
-      this.host.world.generator.rift = id;
-      this.host.world.dropSpares();
-      const at = riftMap(id).at('start');
-      this.host.world.prepare(RIFT, at.x, at.z, 3);
+    const land = this.known[id]?.cleared ? homeOf(id) : id, w = this.host.world;
+    if (!this.inside && w.generator.rift !== land) {
+      w.generator.rift = land;
+      w.dropSpares();
+      const at = riftMap(land).at('start');
+      w.prepare(RIFT, at.x, at.z, 3);
     }
     return code;
   }
 
-  async enter(id: RiftId, back?: Place): Promise<boolean> {
-    if (this.busy || this.inside) return false;
+  /** Go in: on with the run, or, once the rift is beaten, home. `at` is where you
+   *  stood when the game was closed. */
+  enter(id: RiftId, back?: Place, at?: RiftsSave['inside'] extends infer I ? Partial<NonNullable<I>> : never): Promise<boolean> {
+    if (this.inside) return Promise.resolve(false);
+    const { player, world } = this.host;
+    const from: Place = back ?? { ...player.pos, yaw: player.yaw, pitch: player.pitch, dim: world.dimension };
+    const done = !!this.known[id]?.cleared;
+    return this.go(id, done && at?.again && this.known[id]?.again ? 'again' : done ? 'home' : 'run', from, at?.at);
+  }
+
+  /** Another go at a beaten rift, from its home. */
+  async again(id: RiftId, hard: Hard[], over: boolean): Promise<void> {
+    const k = this.known[id];
+    if (!k || !this.back || this.busy) return;
+    if (over || !k.again) {
+      if (k.again) this.salvage(k.again);
+      k.again = { part: 0, falls: 0, time: 0, hard: hard.slice() };
+    }
+    await this.go(id, 'again', this.back);
+  }
+
+  private async go(id: RiftId, mode: Mode, from: Place, at?: Spot & { up?: 1 | -1 }): Promise<boolean> {
+    if (this.busy) return false;
     this.busy = true;
-    const { world, player, entities } = this.host;
+    const { world, player, entities } = this.host, was = this.inside;
+    let run: Run | null = null, there = false;
     try {
       const code = await this.preload(id), make = await code.level(id);
-      const save = this.known[id] ??= { part: 0, falls: 0, time: 0 };
-      const from: Place = back ?? { ...player.pos, yaw: player.yaw, pitch: player.pitch, dim: world.dimension };
-      const run = new code.Run(this, id, save, make);
-      const at = run.camp();
-      await this.host.jump({ dim: RIFT, x: at.x, z: at.z }, () => {
+      const base = this.known[id] ??= { part: 0, falls: 0, time: 0 }, save = mode === 'again' ? (base.again ??= { part: 0, falls: 0, time: 0 }) : base;
+      const build = (): Run => new code.Run(this, id, save, make, mode, base);
+      // (from one side of a rift to the other the old one goes first)
+      if (!was) run = build();
+      const c = at ?? (mode === 'home' ? riftMap(homeOf(id)).at('start') : run?.camp() ?? riftMap(id).at('start'));
+      await this.host.jump({ dim: RIFT, x: c.x, z: c.z }, () => {
+        there = true;
+        if (was) { this.close(); world.switchDimension(from.dim); }
+        run ??= build();
         this.back = from;
-        world.generator.rift = id;
-        (world.dimData as unknown as Record<string, unknown>)[RIFT] = emptyDim();
+        world.generator.rift = mode === 'home' ? homeOf(id) : id;
+        world.dropSpares();
+        const land = mode === 'home' ? this.landOf(id) : null;
+        (world.dimData as unknown as Record<string, unknown>)[RIFT] = land ? openLand(land) : emptyDim();
         if (player.isRiding()) player.dismount(false);
         entities.mobsEnabled = false;
         world.switchDimension(RIFT);
+        world.split = run.map.split;
+        this.bed = land?.bed;
+        entities.loadDrops(land ? land.drops ?? [] : save.drops ?? [], RIFT);
+        if (land) { entities.loadCarts(land.carts ?? [], RIFT); entities.loadBoats(land.boats ?? [], RIFT); this.host.campfires(land.campfires ?? []); }
         this.run = run;
-        run.start();
+        run.start(at);
+        this.settle();
       }, 'light', 0.35, 0.8);
-      return true;
+      if (!there) run?.dispose();
+      return there;
     } catch (err) {
       console.error('Could not open the rift', err);
+      if (!there) run?.dispose();
       this.host.toast('The rift would not open. Check your connection and try again.');
       return false;
     } finally { this.busy = false; }
   }
 
-  /** Back out through the gate, to where the player came from. */
+  /** Back out through the gate, to where the player came from; out of another go, to the home. */
   async leave(): Promise<void> {
     const to = this.back;
     if (this.busy || !to || !this.inside) return;
+    if (this.run?.mode === 'again') { await this.go(this.run.id, 'home', to); this.host.save(); return; }
     this.busy = true;
     const { world, player } = this.host;
     await this.host.jump({ dim: to.dim, x: to.x, z: to.z }, () => {
@@ -120,29 +187,76 @@ export class Rifts {
       player.yaw = to.yaw; player.pitch = to.pitch;
       player.clearFall();
       player.portalExitPending = true;
+      this.settle();
     }, 'light', 0.3, 0.7).finally(() => { this.busy = false; });
     this.host.save();
   }
 
-  /** Everything a rift changed goes back to normal. */
+  /** Everything a rift changed goes back to normal; what is the player's is folded up. */
   private close(): void {
-    this.run?.dispose();
+    const { world, entities, player } = this.host, run = this.run;
+    if (run) {
+      run.keep();
+      if (run.home) this.fold(run);
+      else { // what lay about comes along
+        delete run.save.drops;
+        for (const d of entities.saveDrops(RIFT)) this.owed.push({ id: d.id, count: d.count, ...(d.dur ? { dur: d.dur } : {}), ...(d.mob ? { mob: d.mob } : {}), ...(d.ench ? { ench: d.ench } : {}) });
+      }
+    }
+    entities.clearLoose(RIFT);
+    this.host.campfires([]);
+    run?.dispose();
     this.run = null;
     this.back = null;
-    this.host.entities.mobsEnabled = true;
-    this.host.player.up = 1;
-    this.host.player.rules = null;
+    this.bed = undefined;
+    world.split = null;
+    entities.mobsEnabled = true;
+    player.up = 1;
+    player.rules = null;
   }
+
+  /** Things from a run that is over or thrown away: the player gets them back. */
+  salvage(s: RiftSave): void {
+    this.owed.push(...salvaged(s.camp), ...(s.drops ?? []).map((d) => ({ id: d.id, count: d.count, ...(d.dur ? { dur: d.dur } : {}), ...(d.mob ? { mob: d.mob } : {}), ...(d.ench ? { ench: d.ench } : {}) })));
+    delete s.camp; delete s.drops;
+  }
+  private settle(): void { if (this.owed.length) this.host.give(this.owed.splice(0)); }
 
   /** After loading a save made inside a rift. */
   resume(): void {
     const w = this.wanted;
     this.wanted = null;
-    if (w) { void this.enter(w.id, w.back); return; }
+    if (w) { void this.enter(w.id, w.back, w); return; }
     // (a link with #rift=city goes straight in, to try one without the walk)
     const id = /rift=(\w+)/.exec(location.hash)?.[1];
     if (RIFT_IDS.includes(id as RiftId)) void this.enter(id as RiftId);
   }
+
+  // --- the lands -----------------------------------------------------------------------
+
+  /** A rift's land; the first time it is the map with what stood at the camps. */
+  private landOf(id: RiftId): LandSave {
+    const k = this.known[id]!;
+    let l = this.lands[id];
+    if (!l) {
+      l = this.lands[id] = firstLand(riftMap(homeOf(id)), k.camp);
+      delete k.camp;
+      this.unsaved.add(id);
+    }
+    return l;
+  }
+  /** Fold up the home the player is in; true when something about it changed. */
+  private fold(run: Run): boolean {
+    const { world, entities } = this.host;
+    if (world.dimension === RIFT) world.stashModified();
+    const l = packLand(world.dimData[RIFT], run.map, { drops: entities.saveDrops(RIFT), carts: entities.saveCarts(RIFT), boats: entities.saveBoats(RIFT), campfires: this.host.campfires(), bed: this.bed }), was = this.lands[run.id];
+    if (was && sameLand(was, l)) return false;
+    this.lands[run.id] = l;
+    this.unsaved.add(run.id);
+    return true;
+  }
+
+  isBed(id: number): boolean { return id === B.BED || id === B.BED_HEAD; }
 
   // --- what main.ts asks -------------------------------------------------------------
 
@@ -153,8 +267,12 @@ export class Rifts {
   ability(): void { if (this.inside) this.run?.ability(); }
   /** The player's health ran out: true when the rift deals with it. */
   fell(): boolean { return this.inside && !!this.run?.fell(); }
-  /** No digging or building while the run is on. */
-  locked(): boolean { return this.inside && !this.run?.home; }
+  /** No digging or building while the run is on, but for some furniture at the
+   *  camps (`held`: what would be put into the cell; without it the cell is dug). */
+  locked(x?: number, y?: number, z?: number, held?: number): boolean {
+    if (!this.inside || this.run?.home) return false;
+    return x === undefined || y === undefined || z === undefined || !this.run?.camps?.may(x, y, z, held);
+  }
   /** Colours of the air (Renderer), roll of the head and offset of the eyes. */
   look(renderer: Renderer): void { if (this.inside) this.run?.look(renderer); }
   roll(): number { return this.run?.flip.roll ?? 0; }
@@ -171,24 +289,60 @@ export class Rifts {
 
   serialize(): RiftsSave | undefined {
     if (!Object.keys(this.known).length) return undefined;
-    this.run?.keep();
-    return JSON.parse(JSON.stringify({ v: 1, known: this.known, ...(this.inside && this.run && this.back ? { inside: { id: this.run.id, back: this.back } } : {}) })) as RiftsSave;
+    const run = this.run, p = this.host.player;
+    let inside: RiftsSave['inside'];
+    if (this.inside && run && this.back) {
+      run.keep();
+      if (!run.home) { const d = this.host.entities.saveDrops(RIFT); if (d.length) run.save.drops = d; else delete run.save.drops; }
+      inside = { id: run.id, back: this.back, ...(run.mode === 'again' ? { again: true } : {}),
+        ...(run.home && !p.dead ? { at: { x: p.pos.x, y: p.up > 0 ? p.pos.y : p.pos.y + 1.8, z: p.pos.z, yaw: p.yaw, up: p.up } } : {}) };
+    }
+    return JSON.parse(JSON.stringify({ v: 1, known: this.known, ...(inside ? { inside } : {}) })) as RiftsSave;
   }
 
-  load(s: unknown): void {
+  /** The lands a save has to write: those that changed since the last one that
+   *  went through, or `all` of them (an export). */
+  landsToSave(all = false): Record<string, LandSave> | undefined {
+    if (this.home && this.run) this.fold(this.run);
+    const out: Record<string, LandSave> = {};
+    for (const id of RIFT_IDS) { const l = this.lands[id]; if (l && (all || this.unsaved.has(id))) out[id] = l; }
+    return Object.keys(out).length ? out : undefined;
+  }
+  /** That save is on the disk. (A land folded up again meanwhile still waits.) */
+  landsSaved(l: Record<string, LandSave> | undefined): void {
+    for (const id of RIFT_IDS) if (l?.[id] && l[id] === this.lands[id]) this.unsaved.delete(id);
+  }
+
+  load(s: unknown, lands?: Record<string, LandSave>): void {
+    for (const id of RIFT_IDS) if (lands?.[id]) this.lands[id] = lands[id];
     const o = s as RiftsSave | undefined;
     if (!o || typeof o !== 'object' || !o.known) return;
-    const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
     for (const id of RIFT_IDS) {
-      const k = o.known[id];
-      if (!k || typeof k !== 'object') continue;
-      this.known[id] = { part: n(k.part), falls: n(k.falls), time: n(k.time),
-        ...(k.bag && typeof k.bag === 'object' ? { bag: Object.fromEntries(Object.entries(k.bag).filter((e) => typeof e[1] === 'number')) } : {}),
-        ...(k.cleared ? { cleared: { time: n(k.cleared.time), falls: n(k.cleared.falls), day: n(k.cleared.day), medal: n(k.cleared.medal) } } : {}) };
+      const k = readSave(o.known[id]);
+      if (k) this.known[id] = k;
     }
     const i = o.inside, b = i?.back;
-    if (i && this.known[i.id] && b && [b.x, b.y, b.z].every(Number.isFinite)) this.wanted = { id: i.id, back: { ...b, yaw: b.yaw || 0, pitch: b.pitch || 0, dim: b.dim === 'nether' ? 'nether' : 'overworld' } };
+    if (!i || !this.known[i.id] || !b || ![b.x, b.y, b.z].every(Number.isFinite)) return;
+    const a = i.at;
+    this.wanted = { id: i.id, back: { ...b, yaw: b.yaw || 0, pitch: b.pitch || 0, dim: b.dim === 'nether' ? 'nether' : 'overworld' }, ...(i.again ? { again: true } : {}),
+      ...(a && [a.x, a.y, a.z].every(Number.isFinite) ? { at: { x: a.x, y: a.y, z: a.z, yaw: a.yaw || 0, up: a.up === -1 ? -1 : 1 } } : {}) };
   }
 
   dispose(): void { if (this.run) this.close(); }
+}
+
+/** One rift's record out of a save, with only what makes sense left in it. */
+function readSave(k: RiftSave | undefined, deep = true): RiftSave | null {
+  if (!k || typeof k !== 'object') return null;
+  const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
+  const cells = Array.isArray(k.camp?.cells) ? k.camp.cells.filter((c) => Array.isArray(c) && c.length >= 4 && c.every((v) => Number.isInteger(v))) : [];
+  const again = deep ? readSave(k.again, false) : null, hard = Array.isArray(k.hard) ? HARD.filter((h) => k.hard!.includes(h)) : [];
+  return {
+    part: n(k.part), falls: n(k.falls), time: n(k.time),
+    ...(k.bag && typeof k.bag === 'object' ? { bag: Object.fromEntries(Object.entries(k.bag).filter((e) => typeof e[1] === 'number')) } : {}),
+    ...(k.cleared ? { cleared: { time: n(k.cleared.time), falls: n(k.cleared.falls), day: n(k.cleared.day), medal: n(k.cleared.medal), hard: n(k.cleared.hard) } } : {}),
+    ...(cells.length ? { camp: { cells, be: k.camp!.be && typeof k.camp!.be === 'object' ? k.camp!.be : {} } } : {}),
+    ...(Array.isArray(k.drops) && k.drops.length ? { drops: k.drops } : {}),
+    ...(again ? { again } : {}), ...(hard.length ? { hard } : {}),
+  };
 }

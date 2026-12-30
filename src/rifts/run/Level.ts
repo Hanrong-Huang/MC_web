@@ -40,6 +40,12 @@ export abstract class Level {
   abstract begin(i: number): void;
   /** Once a frame, before the creatures move. `dt` stops while they do. */
   abstract update(dt: number, real: number): void;
+  /** The run is over for good and the land is the player's own: called once, in
+   *  place of begin(). Put out what belongs to the run and leave the scenery;
+   *  what was shut in the map itself is opened in build.ts (HOMES). */
+  home(): void { /* as the map has it */ }
+  /** Then once a frame, in place of update(). */
+  dwell(_dt: number): void { /* nothing moves */ }
   /** May camp `i` be taken now? */
   ready(_i: number): boolean { return true; }
   beaten(_a: Actor): void { /* a creature was beaten */ }
