@@ -169,6 +169,29 @@ export function placeControl(id: ControlId, scr: Screen, set: LayoutSettings, la
   return { cx, cy, w, h, s };
 }
 
+/** The hotbar and what stands on it, on touch at scale 1: px from the middle of
+ *  the screen and up from 5 px over its bottom edge (l, r, low, high). */
+const BOTTOM: readonly (readonly [number, number, number, number])[] = [
+  [-212, 212, -4, 54],   // the slots
+  [216, 272, -3, 53],    // the bag
+  [-208, 208, 55, 67],   // experience
+  [-208, -42, 72, 110],  // hearts, armor
+  [42, 208, 72, 110],    // hunger, air
+];
+/** The largest scale up to `want` at which the hotbar and its bars keep clear of
+ *  the thumb controls. (Something of the player's own put right on it: as it was.) */
+export function fitBottom(want: number, scr: Screen, set: LayoutSettings, layout: TouchLayout): number {
+  const spots = IDS.filter((id) => id !== 'bar' && id !== 'ctx' && controlShown(id, set)).map((id) => {
+    const p = placeControl(id, scr, set, layout), round = id === 'stick' ? 14 : 0; // (the corners of a round thing are free)
+    return { ...p, w: p.w - round, h: p.h - round };
+  });
+  const floor = scr.h - scr.safe.b - 5, mid = scr.w / 2;
+  const clear = (k: number): boolean => BOTTOM.every(([l, r, lo, hi]) => mid + r * k < scr.w && spots.every((p) =>
+    mid + r * k <= p.cx - p.w / 2 || mid + l * k >= p.cx + p.w / 2 || floor - lo * k <= p.cy - p.h / 2 || floor - hi * k >= p.cy + p.h / 2));
+  for (let k = want; k >= 0.6; k -= 0.01) if (clear(k)) return k;
+  return want;
+}
+
 /** Record a control dropped with its centre at (cx, cy). */
 export function dropControl(id: ControlId, cx: number, cy: number, s: number, scr: Screen, leftHanded: boolean): Placed {
   if (leftHanded && id !== 'bar') cx = scr.w - cx + (scr.safe.l - scr.safe.r);

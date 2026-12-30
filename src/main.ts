@@ -239,6 +239,7 @@ export class Game {
     this.atlas = app.atlas;
     this.status = new StatusHUD(app.root);
     this.hints = new Hints(app.root);
+    this.hud.speaking = () => this.showingOff() || !!this.hints.showing;
     this.veteran = !!save;
     this.mapOverlay = new MapOverlay(app.root, app.atlas);
 
@@ -1535,7 +1536,7 @@ export class Game {
   startTutorial(): void {
     if (!this.touch) return;
     this.tutorial?.end();
-    this.tutorial = new TouchTutorial(this.touch);
+    this.tutorial = new TouchTutorial(this.app.root, this.touch);
   }
 
   /** The browser can take the graphics away (a phone short of memory, a driver
@@ -3349,6 +3350,12 @@ export class Game {
     }
   }
 
+  /** The start of a world: the camera coming down, the turn-your-phone card, the
+   *  touch guide. Hints and place names wait until they are over. */
+  private showingOff(): boolean {
+    return this.introT < INTRO_TIME || !!this.touch?.asking || !!this.tutorial?.active;
+  }
+
   /** Feed the first-hour hints (Hints.ts) what they look at. */
   private updateHints(dt: number): void {
     const p = this.player, inv = p.inventory;
@@ -3373,7 +3380,9 @@ export class Game {
       if (this.adv.isUnlocked('iron_age')) furnace++;
     }
     const br = p.breaking, bid = br ? this.world.getBlock(br.x, br.y, br.z) : 0;
-    this.hints.update(dt, this.hud.settings.hints, !!this.tutorial?.active || this.introT < INTRO_TIME, {
+    // (a hint that can't wait may stand beside a place name; the others take turns)
+    const now = !!p.bobber && p.bobber.biteT > 0 || p.air < 12;
+    this.hints.update(dt, this.hud.settings.hints, this.showingOff() || this.hud.titleUp && !now, {
       playing: this.state === 'playing', survival: p.mode === 'survival', nether: this.world.dimension === 'nether',
       t: this.worldT, dayTime: this.dayTime, day: Math.floor(this.worldDays) + 1,
       logs, planks, table, pick, stone, torch, food, ore, furnace, bed: bed || !!this.spawnPoint,
@@ -3709,7 +3718,9 @@ export class Game {
     this.world.dispose(); // stop the terrain-generation workers
     this.input.exitLock();
     this.input.dispose();
+    this.tutorial?.dispose();
     this.touch?.dispose();
+    this.hud.speaking = () => false;
     this.unsubInputMode?.();
     this.audio.setRain('off');
     this.entities.clear();

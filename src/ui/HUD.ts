@@ -13,7 +13,7 @@ import { SaveSummary, SlotData } from '../engine/Persistence';
 import { AudioEngine, SfxName, MobVoice } from '../engine/Audio';
 import type { GameMode } from '../engine/Player';
 import { touchUI, onInputMode, followPointer, buzz } from './TouchControls';
-import { getControls } from '../engine/ControlsSettings';
+import { getControls, onControlsChange } from '../engine/ControlsSettings';
 import { Action, bindingFor, keyMsg, keySettings, normalizeCode } from '../engine/Keybinds';
 import {
   scaled, countCanvas, heartIcon, shankIcon, armorIcon, bubbleIcon,
@@ -23,6 +23,8 @@ import { el, key, relabel, closeKey, tip, txt } from './dom';
 import { getLang, locale, m, msg, onLang, put, putAttr, setLang, t, type Lang, type Msg } from '../i18n';
 import { SFX_CAPTIONS, mobCaption } from './captions';
 import { icon } from './icons';
+import { hudStack } from './hudStack';
+import { fitBottom, getTouchLayout, onTouchLayout, readScreen } from './touchMath';
 import { installTheme } from './theme';
 import { GAME_FILE } from '../brand';
 import { TitleScreen } from './TitleScreen';
@@ -357,6 +359,8 @@ export class HUD {
   private pauseSyncers: Array<() => void> = [];
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private subsEl: HTMLElement;
+  /** hudStack's stacks: shown with the game, like the HUD itself */
+  private stacks: HTMLElement;
   private subRows = new Map<string, { el: HTMLElement; t: number }>();
   private fpsFrames = 0;
   private fpsT0 = 0;
@@ -420,7 +424,10 @@ export class HUD {
     more.addEventListener('pointerdown', (e) => { e.preventDefault(); buzz(); this.onHotbarMore(); });
     this.debugEl = el('div', 'hidden', this.hud); this.debugEl.id = 'debug';
     this.fpsEl = el('div', 'hidden', this.hud); this.fpsEl.id = 'fps';
-    this.subsEl = el('div', '', this.hud); this.subsEl.id = 'subtitles';
+    const side = hudStack(root, 'side'), mid = hudStack(root, 'mid');
+    this.stacks = side.parentElement!;
+    this.stacks.classList.add('hidden');
+    this.subsEl = el('div', '', mid); this.subsEl.id = 'subtitles';
     this.subsEl.setAttribute('aria-live', 'polite');
 
     // minimap: small canvas top-right showing nearby terrain + facing arrow
@@ -435,8 +442,8 @@ export class HUD {
     this.infoTop = el('div', 'wi-top', wi);
     this.infoBiome = el('div', 'wi-biome', wi);
     this.infoPos = el('div', 'wi-pos', wi);
-    this.biomeTitleEl = el('div', '', this.hud); this.biomeTitleEl.id = 'biome-title';
-    this.pickupsEl = el('div', '', this.hud); this.pickupsEl.id = 'pickups';
+    this.biomeTitleEl = el('div', '', mid); this.biomeTitleEl.id = 'biome-title';
+    this.pickupsEl = el('div', '', side); this.pickupsEl.id = 'pickups';
     this.pickupsEl.setAttribute('aria-live', 'polite');
 
     this.lowhpEl = el('div', '', root); this.lowhpEl.id = 'lowhp';
@@ -446,7 +453,7 @@ export class HUD {
     this.flashEl = el('div', '', root); this.flashEl.id = 'shot-flash';
     this.sleepEl = el('div', '', root); this.sleepEl.id = 'sleep-fade';
     this.sleepPromptEl = el('div', 'hidden', root); this.sleepPromptEl.id = 'sleep-prompt';
-    this.petsEl = el('div', 'hidden', root); this.petsEl.id = 'pet-strip';
+    this.petsEl = el('div', 'hidden', side); this.petsEl.id = 'pet-strip';
     this.portalEl = el('div', '', root); this.portalEl.id = 'portal-fade';
     this.netherTintEl = el('div', '', root); this.netherTintEl.id = 'nether-tint';
     this.lowHealthEl = el('div', '', root); this.lowHealthEl.id = 'low-health';
@@ -537,7 +544,9 @@ export class HUD {
       // a phone turned (or its browser bars moved): the slot panels re-flow
       if (this.view && !this.gesture && !(document.activeElement instanceof HTMLInputElement)) { this.renderContainer(this.viewMode); }
     });
-    onInputMode(() => this.applyGuiScale()); // the touch layout caps it for the bag button
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => this.placeStacks()).observe(this.infoEl);
+    // the touch layout caps it, wherever its buttons are
+    onInputMode(() => this.applyGuiScale()); onControlsChange(() => this.applyGuiScale()); onTouchLayout(() => this.applyGuiScale());
     onLang(() => this.relang());
   }
 
@@ -563,6 +572,11 @@ export class HUD {
   }
 
   private guiScaleValue(): number {
+    const v = this.guiWanted();
+    // touch: whatever size was picked, never under the thumbs
+    return touchUI() ? fitBottom(v, readScreen(), getControls(), getTouchLayout()) : v;
+  }
+  private guiWanted(): number {
     const g = this.settings.gui;
     if (g === 1) return 0.8;
     if (g === 2) return 1;
@@ -581,6 +595,13 @@ export class HUD {
 
   private applyGuiScale(): void {
     document.documentElement.style.setProperty('--gui', String(this.guiScaleValue()));
+    this.placeStacks();
+  }
+
+  /** Touch: the stacks start under the day card, however many lines it has.
+   *  (Called when its size, its place or the screen changes, never by the frame.) */
+  private placeStacks(): void {
+    if (touchUI()) this.stacks.style.setProperty('--info-low', `${Math.round(this.infoEl.getBoundingClientRect().bottom)}px`);
   }
 
   // =========================================================================
@@ -649,14 +670,16 @@ export class HUD {
 
   showGameUI(): void {
     this.hud.classList.remove('hidden');
+    this.stacks.classList.remove('hidden');
     this.shadeEl.classList.remove('hidden');
     this.pickBase = null;
     this.previousSlot = 0;
-    this.biomeSeen.clear(); this.biomeNow = ''; this.biomeNext = ''; this.biomeTitleEl.classList.remove('show');
+    this.biomeSeen.clear(); this.biomeNow = ''; this.biomeNext = ''; this.titleUntil = 0; this.biomeTitleEl.classList.remove('show');
     this.placeHotbarSel(); // layout exists only once the HUD is displayed
   }
   hideGameUI(): void {
     this.hud.classList.add('hidden');
+    this.stacks.classList.add('hidden');
     this.shadeEl.classList.add('hidden');
     this.setHudHidden(false);
     this.hideControls();
@@ -1247,7 +1270,9 @@ export class HUD {
   /** Show the minimap chrome only while carrying a compass (or in creative). */
   setMinimapVisible(visible: boolean): void {
     setClass(this.minimapEl, 'hidden', !visible);
+    if (this.root.classList.contains('has-minimap') === visible) return;
     setClass(this.root, 'has-minimap', visible);
+    this.placeStacks();
   }
 
   /** Redraw the minimap: a top-down block sample around the player, a facing
@@ -1342,6 +1367,13 @@ export class HUD {
   /** when each biome's title last showed (walking its edge shouldn't repeat it) */
   private biomeSeen = new Map<string, number>();
 
+  /** Is the guide, a hint or another card up? Then a place name waits (one
+   *  thing to read at a time). Set by the game. */
+  speaking: () => boolean = () => false;
+  private titleUntil = 0;
+  /** a place name is on the screen (hints wait for it in turn) */
+  get titleUp(): boolean { return performance.now() < this.titleUntil; }
+
   /** Called a few times a second while playing. */
   updateInfo(i: WorldInfo): void {
     this.lastInfo = i;
@@ -1373,10 +1405,13 @@ export class HUD {
     }
     // a biome has to hold for a moment before it gets its title
     const now = performance.now();
+    if (now > this.titleUntil) this.biomeTitleEl.classList.remove('show');
     if (pretty !== this.biomeNext) { this.biomeNext = pretty; this.biomeSince = now; return; }
     if (pretty === this.biomeNow || now - this.biomeSince < 1400) return;
+    if (!s.biomes || now - (this.biomeSeen.get(pretty) ?? -1e9) < 120_000) { this.biomeNow = pretty; return; }
+    if (this.speaking() || this.advToastEl?.classList.contains('show')) return; // its turn comes when that is gone
     this.biomeNow = pretty;
-    if (!s.biomes || now - (this.biomeSeen.get(pretty) ?? -1e9) < 120_000) return;
+    this.titleUntil = now + 4200;
     this.biomeSeen.set(pretty, now);
     put(this.biomeTitleEl, pretty);
     this.biomeTitleEl.classList.remove('show');
@@ -1414,7 +1449,7 @@ export class HUD {
       return;
     }
     if (!this.advToastEl) {
-      this.advToastEl = el('div', 'adv-toast', this.root);
+      this.advToastEl = el('div', 'adv-toast', hudStack(this.root, 'mid'));
       this.advToastEl.setAttribute('role', 'status');
     }
     this.advToastEl.innerHTML = '';

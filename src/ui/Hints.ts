@@ -6,6 +6,7 @@
 import { bindingFor, keyMsg } from '../engine/Keybinds';
 import { m, put, type Msg } from '../i18n';
 import { el } from './dom';
+import { hudStack } from './hudStack';
 import { touchUI } from './TouchControls';
 
 /** What the hints look at, sampled about twice a second. */
@@ -63,7 +64,7 @@ export class Hints {
   private off = false;
 
   constructor(root: HTMLElement) {
-    this.box = el('div', 'hint-card mc-panel hidden', root);
+    this.box = el('div', 'hint-card mc-panel hidden', hudStack(root, 'mid'));
     this.box.setAttribute('role', 'status');
     this.seen = this.load();
   }

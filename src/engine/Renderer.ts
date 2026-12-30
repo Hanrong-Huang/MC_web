@@ -20,6 +20,7 @@ import { Sky } from './gfx/Sky';
 import { SunShadow } from './gfx/SunShadow';
 import { Post } from './gfx/Post';
 import { patchLambert, setLitDefines } from './gfx/LitPatch';
+import { armMesh } from './gfx/Arm';
 import { HandMotion } from './gfx/Motion';
 
 /** Held-orb throw timeline (fractions of ORB_THROW_TIME): the wind-up ends and
@@ -963,9 +964,7 @@ export class Renderer {
       if (isBow) { this.heldScale = ITEM_SCALE / 0.36; mesh.scale.setScalar(this.heldScale); }
     } else {
       // bare arm: poking in from the lower right
-      const arm = new THREE.Group();
-      const skin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.62), new THREE.MeshLambertMaterial({ color: 0xc99672 }));
-      arm.add(skin);
+      const arm = armMesh();
       arm.position.set(0.1, -0.14, 0.12);
       arm.rotation.set(0.62, -0.42, 0.2);
       this.heldMesh = arm;

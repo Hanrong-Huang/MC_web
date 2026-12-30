@@ -14,6 +14,7 @@ const ROWS = 64;
 import { TILE, Px, hex, shade, mixC, pal, clampI, tileNoise, fbm, rampFill, voronoi, cellAt, type Ctx, type RGB } from './TexturesKit';
 import { STONE_R, planksPx, ringsPx, stonePx } from './TexturesNature';
 import { casingPx, cobblePx, pumpkinSidePx, stoneBricksPx } from './TexturesBuilt';
+import { CROP_TILES } from './TexturesCrops';
 import { MATERIAL_TILES, OAK_R, OAK_SEAM, CRIMSON_R, CRIMSON_SEAM, WARPED_R, WARPED_SEAM, dyedWoolPx } from './TexturesTiles';
 import { VARIETY, altName } from './TileVariety';
 import { paintBoat, MOB_OCCUPANTS } from './mobs/sprites';
@@ -91,29 +92,6 @@ export function extrudeSpriteGeometry(sprite: HTMLCanvasElement, sizeAcross = 0.
   const s = sizeAcross / W;
   geo.scale(s, s, s);
   return geo;
-}
-
-function cropTile(c: Ctx, x: number, y: number, seed: number, leaf: string, light: string, root: string, stage: 0 | 1 | 2): void {
-  c.clearRect(x, y, 16, 16);
-  const rand = mulberry32(seed);
-  const stems = stage === 0 ? [4, 8, 12] : [2, 5, 8, 11, 14];
-  const dark = `#${hex(leaf).map((v) => Math.round(v * 0.72).toString(16).padStart(2, '0')).join('')}`;
-  for (const bx of stems) {
-    const h = (stage === 0 ? 3 : stage === 1 ? 6 : 9) + ((rand() * 3) | 0);
-    for (let j = 0; j < h; j++) {
-      c.fillStyle = j > h - 3 ? light : j < 2 ? dark : leaf;
-      c.fillRect(x + bx, y + 15 - j, 1, 1);
-      if (stage > 0 && j === ((h * 0.55) | 0)) { c.fillStyle = light; c.fillRect(x + bx + 1, y + 15 - j, 1, 1); }
-      if (stage > 0 && j === ((h * 0.3) | 0)) { c.fillStyle = leaf; c.fillRect(x + bx - 1, y + 15 - j, 1, 1); }
-    }
-    if (stage === 2) {
-      c.fillStyle = root;
-      c.fillRect(x + bx - 1, y + 14, 2, 2);
-      c.fillStyle = light;
-      c.fillRect(x + bx - 1, y + 14, 1, 1);
-      if (rand() < 0.45) { c.fillStyle = root; c.fillRect(x + bx + 1, y + 13, 1, 2); }
-    }
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -393,55 +371,7 @@ const TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => void> = 
       }
     }
   },
-  wheat_0: (c, x, y) => {
-    c.clearRect(x, y, 16, 16);
-    const rand = mulberry32(342);
-    for (const bx of [2, 5, 8, 11, 14]) {
-      const h = 3 + ((rand() * 3) | 0);
-      for (let j = 0; j < h; j++) {
-        c.fillStyle = j === h - 1 ? '#7ab84a' : j < 1 ? '#3a6a22' : '#4f8a2e';
-        c.fillRect(x + bx, y + 15 - j, 1, 1);
-      }
-    }
-  },
-  wheat_1: (c, x, y) => {
-    c.clearRect(x, y, 16, 16);
-    const rand = mulberry32(343);
-    for (const bx of [1, 4, 7, 10, 13]) {
-      const h = 7 + ((rand() * 4) | 0);
-      for (let j = 0; j < h; j++) {
-        c.fillStyle = j > h - 3 ? '#9ab84a' : j < 2 ? '#3f7a26' : '#5d9b33';
-        c.fillRect(x + bx, y + 15 - j, 1, 1);
-      }
-      c.fillStyle = '#6fa838';
-      c.fillRect(x + bx + 1, y + 15 - ((h * 0.6) | 0), 1, 2);
-    }
-  },
-  wheat_2: (c, x, y) => {
-    c.clearRect(x, y, 16, 16);
-    const rand = mulberry32(344);
-    for (const bx of [1, 4, 7, 10, 13]) {
-      const h = 11 + ((rand() * 4) | 0);
-      for (let j = 0; j < h; j++) {
-        c.fillStyle = j > h - 5 ? '#d8b649' : j < 3 ? '#8a7a30' : '#b09a3a';
-        c.fillRect(x + bx, y + 15 - j, 1, 1);
-      }
-      // plump grain head: lit kernels on the left, shaded on the right
-      const hx = x + bx - 1 + ((rand() * 2) | 0), hy = y + 16 - h;
-      c.fillStyle = '#f0d872'; c.fillRect(hx, hy, 1, 4);
-      c.fillStyle = '#d4ae42'; c.fillRect(hx + 1, hy, 1, 4);
-      c.fillStyle = '#a8842a'; c.fillRect(hx + 1, hy + 3, 1, 1);
-    }
-  },
-  carrot_0: (c, x, y) => cropTile(c, x, y, 472, '#4f8a2e', '#6fa838', '#d87825', 0),
-  carrot_1: (c, x, y) => cropTile(c, x, y, 473, '#4f8a2e', '#6fa838', '#d87825', 1),
-  carrot_2: (c, x, y) => cropTile(c, x, y, 474, '#5d9b33', '#7abf45', '#e8952f', 2),
-  potato_0: (c, x, y) => cropTile(c, x, y, 475, '#4d8a38', '#6aa84f', '#b68a45', 0),
-  potato_1: (c, x, y) => cropTile(c, x, y, 476, '#4d8a38', '#6aa84f', '#b68a45', 1),
-  potato_2: (c, x, y) => cropTile(c, x, y, 477, '#5a9a3a', '#7abf45', '#c9a05a', 2),
-  beetroot_0: (c, x, y) => cropTile(c, x, y, 478, '#4f8a33', '#6aa84f', '#8a1f45', 0),
-  beetroot_1: (c, x, y) => cropTile(c, x, y, 479, '#4f8a33', '#6aa84f', '#a42a55', 1),
-  beetroot_2: (c, x, y) => cropTile(c, x, y, 480, '#5d9b3d', '#7abf45', '#c03060', 2),
+  ...Object.fromEntries(Object.entries(CROP_TILES).map(([name, paint]) => [name, (c: Ctx, x: number, y: number) => paint().put(c, x, y)])),
   sapling: (c, x, y) => {
     c.clearRect(x, y, 16, 16);
     pixmap(c, x, y, [

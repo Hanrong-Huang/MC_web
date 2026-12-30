@@ -2,7 +2,7 @@
 // button layout (defaults, moved, mirrored, on every screen size) and the
 // generated pixel font file. Bundle with esbuild and run in Node.
 import {
-  stickState, LookFilter, LOCK_REACH, attitude, gyroTurn, placeControl, dropControl, controlShown, cleanLayout,
+  stickState, LookFilter, LOCK_REACH, attitude, gyroTurn, placeControl, dropControl, controlShown, fitBottom, cleanLayout,
   ControlId, Screen, Spot, TouchLayout,
 } from '../../src/ui/touchMath';
 import { buildPixelFont } from '../../src/ui/PixelFont';
@@ -82,6 +82,8 @@ for (const [name, scr] of SCREENS) {
     check(`${label}: on screen, nothing overlaps`, !off.length && !clash.length, [...off, ...clash].join(' '));
     const small = spots.filter(([, p]) => Math.min(p.w, p.h) < 40).map(([id]) => id);
     check(`${label}: targets are 40px or more`, !small.length, small.join(' '));
+    const k = [0.8, 1, 1.25].map((v) => fitBottom(v, scr, set, {}));
+    check(`${label}: the hotbar keeps a readable size beside them`, k.every((v, i) => v >= 0.65 && v <= [0.8, 1, 1.25][i]) && k[2] >= k[0] - 0.011, k.map((v) => v.toFixed(2)).join(' '));
   }
 }
 {

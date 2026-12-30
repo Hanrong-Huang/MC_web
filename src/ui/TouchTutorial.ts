@@ -4,6 +4,7 @@
 
 import { getControls } from '../engine/ControlsSettings';
 import { el, txt } from './dom';
+import { hudStack } from './hudStack';
 import type { TouchControls, TouchSignal } from './TouchControls';
 
 const KEY = 'voxelcraft-touch-guide';
@@ -34,8 +35,8 @@ export class TouchTutorial {
   private list = steps();
   private timer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(private touch: TouchControls) {
-    this.box = el('div', 'touch-guide mc-panel', touch.el);
+  constructor(root: HTMLElement, private touch: TouchControls) {
+    this.box = el('div', 'touch-guide mc-panel', hudStack(root, 'mid'));
     this.box.setAttribute('role', 'status');
     touch.onSignal = (s) => {
       if (this.timer || this.list[this.i]?.on !== s) return;
@@ -76,11 +77,16 @@ export class TouchTutorial {
   get active(): boolean { return this.box.isConnected; }
 
   end(): void {
+    this.dispose();
+    try { localStorage.setItem(KEY, '1'); } catch { /* storage blocked */ }
+  }
+
+  /** Take it off the screen, to come back another time. */
+  dispose(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     this.unmark();
     this.box.remove();
     this.touch.onSignal = () => {};
-    try { localStorage.setItem(KEY, '1'); } catch { /* storage blocked */ }
   }
 }
