@@ -6,7 +6,8 @@ import { forgetHints } from './Hints';
 import type { AudioEngine } from '../engine/Audio';
 import { getControls, setControls, ControlSettings } from '../engine/ControlsSettings';
 import { ACTIONS, Action, RESERVED, bindingFor, keyLabel, keySettings, normalizeCode, resetBindings, setBinding, setSneakToggle } from '../engine/Keybinds';
-import { el, key, toggle, choice, slider, Control } from './dom';
+import { el, key, toggle, choice, slider, txt, Control } from './dom';
+import { getLang, LANGS, m, onLang, put, putAttr, putRaw, t, type Lang, type Msg } from '../i18n';
 import { icon } from './icons';
 import { touchUI, isTouchDevice, enterFullscreen, exitFullscreen, needsHomeScreen, showIphoneFullscreenHelp, requestGyro } from './TouchControls';
 import type { UiSettings } from './HUD';
@@ -28,14 +29,15 @@ export interface OptionsHost {
   onControls: () => void;
   onEditLayout: () => void;
   onTutorial: () => void;
-  toast: (msg: string) => void;
+  toast: (text: string | Msg) => void;
+  setLang: (l: Lang) => void;
 }
 
 export type OptionsTab = 'video' | 'sound' | 'interface' | 'controls' | 'touch' | 'saves';
 
-const TABS: [OptionsTab, string, string][] = [
-  ['video', 'Video', 'video'], ['sound', 'Sound', 'sound'], ['interface', 'Interface', 'screen'],
-  ['controls', 'Controls', 'keys'], ['touch', 'Touch', 'hand'], ['saves', 'Saves', 'save'],
+const TABS: [OptionsTab, Msg, string][] = [
+  ['video', m('Video'), 'video'], ['sound', m('Sound'), 'sound'], ['interface', m('Interface'), 'screen'],
+  ['controls', m('Controls'), 'keys'], ['touch', m('Touch'), 'hand'], ['saves', m('Saves'), 'save'],
 ];
 
 const SCALES: [number, string][] = [[0, 'Auto'], [1, '100%'], [0.75, '75%'], [0.5, '50%']];
@@ -50,15 +52,17 @@ export class OptionsScreen {
   private bindsCleanup: (() => void) | null = null;
   /** stops the Saves tab listening */
   private leave: (() => void) | null = null;
+  /** the texts change by themselves; values with a unit are written again */
+  private unlang = onLang(() => this.sync());
 
   constructor(parent: HTMLElement, private host: OptionsHost, onDone: () => void) {
     const page = el('div', 'pause-screen options', parent);
     this.el = page;
     const panel = el('div', 'mc-panel opt-panel', page);
     panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', 'Options');
+    putAttr(panel, 'aria-label', 'Options');
     const head = el('div', 'opt-head', panel);
-    el('h2', 'panel-title', head, 'Options');
+    txt('h2', 'panel-title', head, 'Options');
     key(head, 'Done', () => { this.close(); onDone(); }, host.audio, 'go opt-done');
     const main = el('div', 'opt-main', panel);
     const tabs = el('div', 'opt-tabs', main);
@@ -69,7 +73,8 @@ export class OptionsScreen {
       b.type = 'button';
       b.setAttribute('role', 'tab');
       b.appendChild(icon(ico));
-      el('span', '', b, label);
+      txt('span', '', b, label);
+      putAttr(b, 'aria-label', label);
       b.onclick = () => { this.host.audio.ui('tab'); this.show(id); };
       this.tabBtns.set(id, b);
     }
@@ -82,7 +87,7 @@ export class OptionsScreen {
   /** Re-read every value (something outside changed it). */
   sync(): void { for (const c of this.controls) c.sync(); }
 
-  close(): void { this.bindsCleanup?.(); this.leave?.(); this.el.remove(); }
+  close(): void { this.unlang(); this.bindsCleanup?.(); this.leave?.(); this.leave = null; this.el.remove(); }
 
   show(tab: OptionsTab): void {
     this.bindsCleanup?.();
@@ -98,13 +103,13 @@ export class OptionsScreen {
 
   // --- row helpers ------------------------------------------------------------------
 
-  private group(name: string): void { el('div', 'opt-section', this.body, name); }
+  private group(name: string): void { txt('div', 'opt-section', this.body, name); }
 
-  private row(name: string, desc: string, cls = ''): HTMLElement {
+  private row(name: string | Msg, desc: string | Msg, cls = ''): HTMLElement {
     const r = el('div', `opt-row${cls ? ` ${cls}` : ''}`, this.body);
     const t = el('div', 'opt-text', r);
-    el('span', 'opt-name', t, name);
-    if (desc) el('span', 'opt-desc', t, desc);
+    txt('span', 'opt-name', t, name);
+    if (desc) txt('span', 'opt-desc', t, desc);
     return el('div', 'opt-ctl', r);
   }
 
@@ -112,7 +117,7 @@ export class OptionsScreen {
     this.controls.push(toggle(this.row(name, desc), name, get, set, this.host.audio));
   }
 
-  private choice<T>(name: string, desc: string, opts: [T, string][], get: () => T, set: (v: T) => void): void {
+  private choice<T>(name: string, desc: string, opts: [T, string | Msg][], get: () => T, set: (v: T) => void): void {
     this.controls.push(choice(this.row(name, desc, opts.length > 2 ? 'wide' : ''), name, opts, get, set, this.host.audio));
   }
 
@@ -120,7 +125,7 @@ export class OptionsScreen {
     this.controls.push(slider(this.row(name, desc, 'wide'), name, range[0], range[1], range[2], get, fmt, set, this.host.audio));
   }
 
-  private action(name: string, desc: string, label: string, run: () => void, cls = ''): HTMLButtonElement {
+  private action(name: string, desc: string | Msg, label: string, run: () => void, cls = ''): HTMLButtonElement {
     return key(this.row(name, desc), label, run, this.host.audio, cls);
   }
 
@@ -145,7 +150,7 @@ export class OptionsScreen {
     this.choice('Particles', 'Dust, sparks, leaves and splashes.', [[0, 'Few'], [1, 'Some'], [2, 'All']] as [0 | 1 | 2, string][], ...this.ui('particles'));
     this.choice('Render Scale', 'Auto lowers the resolution while the game runs slow.', SCALES, ...this.ui('scale'));
     this.slider('Render Distance', 'Chunks drawn around you. Lower it if the game stutters.', [6, 12, 2],
-      () => this.host.settings.view, (v) => `${v} chunks`,
+      () => this.host.settings.view, (v) => t('{n} chunks', { n: v }),
       (v) => { this.host.settings.view = v; this.host.save(); this.host.onViewDist?.(v); });
     this.group('Camera');
     const [getFov, setFov] = this.ui('fov');
@@ -157,7 +162,7 @@ export class OptionsScreen {
 
   private sound(): void {
     const a = this.host.audio;
-    const pct = (v: number): string => (v === 0 ? 'Off' : `${v}%`);
+    const pct = (v: number): string => (v === 0 ? t('Off') : `${v}%`);
     this.group('Volume');
     this.slider('Master Volume', 'Everything at once.', [0, 100, 5], () => Math.round(a.volume * 100), pct, (v) => a.setVolume(v / 100));
     this.slider('Music Volume', 'The composed soundtrack.', [0, 100, 5], () => Math.round(a.musicVolume * 100), pct, (v) => a.setMusicVolume(v / 100));
@@ -170,6 +175,8 @@ export class OptionsScreen {
   }
 
   private interface(): void {
+    // (its name in both languages, for whoever ended up in the wrong one)
+    this.choice('Language / 语言', '', LANGS, getLang, (l) => this.host.setLang(l));
     this.group('Size');
     this.choice('GUI Scale', 'Size of the hotbar and menus. Auto fits your screen.', [[0, 'Auto'], [1, 'Small'], [2, 'Normal'], [3, 'Large']],
       ...this.ui('gui', () => this.host.guiChanged()));
@@ -253,14 +260,14 @@ export class OptionsScreen {
     this.body.innerHTML = '';
     this.body.className = 'opt-body keybinds';
     const bar = el('div', 'kb-bar', this.body);
-    el('div', 'opt-section', bar, 'Key Binds');
+    txt('div', 'opt-section', bar, 'Key Binds');
     const reset = key(bar, 'Reset Keys', () => { stopCapture(); resetBindings(); paint(); }, audio);
     void reset;
     key(bar, 'Back', () => this.show('controls'), audio);
     const hint = el('div', 'opt-hint', this.body);
     const grid = el('div', 'kb-grid', this.body);
-    const idle = 'Click a key, then press the new one. Esc cancels, Backspace unbinds.';
-    hint.textContent = idle;
+    const idle = m('Click a key, then press the new one. Esc cancels, Backspace unbinds.');
+    put(hint, idle);
     const buttons = new Map<Action, HTMLButtonElement>();
     let capture: ((e: KeyboardEvent) => void) | null = null;
     const stopCapture = (): void => {
@@ -270,28 +277,28 @@ export class OptionsScreen {
     const paint = (): void => {
       const counts = new Map<string, number>();
       for (const a of ACTIONS) { const c = bindingFor(a.id); if (c) counts.set(c, (counts.get(c) ?? 0) + 1); }
-      let warn = '';
+      let warn: Msg | null = null;
       for (const a of ACTIONS) {
         const b = buttons.get(a.id)!;
         const c = bindingFor(a.id);
-        b.textContent = keyLabel(c);
+        put(b, keyLabel(c));
         b.classList.remove('kb-wait');
         b.classList.toggle('kb-clash', !!c && (counts.get(c) ?? 0) > 1);
         b.classList.toggle('kb-none', !c);
-        if (c === 'ControlLeft' && a.group === 'Movement') warn = 'Careful: Ctrl + W closes the browser tab. Ctrl is a risky movement key.';
+        if (c === 'ControlLeft' && a.group === 'Movement') warn = m('Careful: Ctrl + W closes the browser tab. Ctrl is a risky movement key.');
       }
-      hint.textContent = warn || idle;
+      put(hint, warn ?? idle);
       hint.classList.toggle('on', !!warn);
     };
     let group = '';
     for (const a of ACTIONS) {
-      if (a.group !== group) { group = a.group; el('div', 'opt-section', grid, group); }
+      if (a.group !== group) { group = a.group; txt('div', 'opt-section', grid, group); }
       const row = el('div', 'kb-row', grid);
-      el('span', 'kb-label', row, a.label);
+      txt('span', 'kb-label', row, a.label);
       const b = key(row, '', () => {
         stopCapture();
         paint();
-        b.textContent = '> ? <';
+        putRaw(b, '> ? <');
         b.classList.add('kb-wait');
         capture = (e: KeyboardEvent): void => {
           e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
@@ -299,7 +306,7 @@ export class OptionsScreen {
           stopCapture();
           if (e.code === 'Escape') { paint(); return; }
           const code = e.code === 'Backspace' || e.code === 'Delete' ? '' : normalizeCode(e.code);
-          if (RESERVED.has(code)) { paint(); hint.textContent = `${keyLabel(code)} is kept for the game (hotbar, menus, debug).`; return; }
+          if (RESERVED.has(code)) { paint(); put(hint, '{key} is kept for the game (hotbar, menus, debug).', { key: m(keyLabel(code)) }); return; }
           setBinding(a.id, code);
           audio.ui('toggleOn');
           paint();

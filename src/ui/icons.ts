@@ -60,6 +60,7 @@ const ART: Record<string, string[]> = {
   more: ['.www..www..www..', '.www..www..www..', '.www..www..www..', '.nnn..nnn..nnn..'],
   drop: ['..wwwwwwwwwwww..', '...wwwwwwwwww...', '....wwwwwwww....', '.....wwwwww.....', '......nnnn......'],
   link: ['.........wwww...', '........ww..ww..', '.......ww....ww.', '......ww.....ww.', '.....wwwww..ww..', '....ww..ww.ww...', '...ww.ww..ww....', '..ww..wwwww.....', '.ww.....ww......', '.ww....ww.......', '..ww..ww........', '...wwww.........'],
+  globe: ['.....cccccc.....', '...ccggccgccc...', '..cgggggccgggc..', '..ggggggccgggg..', '.cggggggcccgggc.', '.ccggggcccccggc.', '.cccgggccccgccc.', '.cccggcccccggcc.', '.ccccgcccccgccC.', '..ccccgccccccC..', '..cccgggcccCCC..', '...cccgccCCCC...', '.....CCCCCC.....'],
   phone: ['..kkkkkkkkkkkk..', '.kwwwwwwwwwwwwk.', '.kwccccccccccwk.', '.kwccccccccccwk.', '.kwccccccccccwk.', '.kwggggggggggwk.', '.kwggggggggggwk.', '.kwwwwwwwwwwwwk.', '..kkkkkkkkkkkk..'],
   tilt: ['.....ww.........', '...wwwwww.......', '..www.www.......', '.www...ww.......', '................', '...cccccccccc...', '...cwwwwwwwwc...', '...cwwwwwwwwc...', '...cccccccccc...', '.......ww...www.', '.......www.www..', '.......wwwwww...', '.........ww.....'],
 };

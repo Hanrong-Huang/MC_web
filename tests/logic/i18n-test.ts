@@ -8,16 +8,22 @@ import { createRequire } from 'node:module';
 import type TS from 'typescript';
 import zh from '../../src/i18n/zh';
 import { allDefs } from '../../src/engine/Blocks';
+import { ACTIONS } from '../../src/engine/Keybinds';
 
 const ts = createRequire(path.resolve('package.json'))('typescript') as typeof TS;
 
 /** Functions that take an English source text, and at which argument. */
 const SOURCES: Record<string, number[]> = {
   t: [0], m: [0], tn: [2], put: [1], putAttr: [2],
-  key: [1], relabel: [1], toggle: [1], slider: [1], toast: [0],
+  key: [1], relabel: [1], toggle: [0, 1], slider: [0, 1], choice: [0, 1], toast: [0],
+  txt: [3], field: [0, 2], mk: [1, 2], add: [1], tip: [1], rich: [1], group: [0], row: [0, 1], action: [0, 1, 2],
+  showProblem: [1, 2], showConfirm: [0], sectionLabel: [1], hbtn: [1], say: [1],
 };
+/** In the menus, these fields of an object are read by the player too. */
+const FIELDS = new Set(['label', 'title', 'text', 'yes', 'no', 'detail']);
 /** Tables whose texts are translated where they are shown: [name of the text, the text]. */
 const tables: [string, string][] = [
+  ...ACTIONS.flatMap((a): [string, string][] => [[`key ${a.id}`, a.label], [`key group ${a.id}`, a.group]]),
   ...allDefs().map((d): [string, string] => [`item ${d.name}`, d.label]),
 ];
 
@@ -37,7 +43,7 @@ for (const file of [...files('src'), ...files('server'), 'worker/index.ts']) {
   const strings = (n: TS.Expression, found: (s: string, n: TS.Node) => void, mixed: (n: TS.Node) => void): void => {
     if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) found(n.text, n);
     else if (ts.isConditionalExpression(n)) { strings(n.whenTrue, found, mixed); strings(n.whenFalse, found, mixed); }
-    else if (ts.isParenthesizedExpression(n)) strings(n.expression, found, mixed);
+    else if (ts.isParenthesizedExpression(n) || ts.isAsExpression(n)) strings(n.expression, found, mixed);
     else if (ts.isBinaryExpression(n) && (n.operatorToken.kind === ts.SyntaxKind.BarBarToken || n.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken)) { strings(n.left, found, mixed); strings(n.right, found, mixed); }
     else if (ts.isTemplateExpression(n)) { if (wordy(n.head.text) || n.templateSpans.some((x) => wordy(x.literal.text))) mixed(n); }
     else if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken) strings(n.left, () => mixed(n), mixed);
@@ -48,8 +54,19 @@ for (const file of [...files('src'), ...files('server'), 'worker/index.ts']) {
       for (const i of Object.hasOwn(SOURCES, fn) ? SOURCES[fn] : []) {
         if (n.arguments[i]) strings(n.arguments[i], (s, w) => { if (wordy(s)) used.set(s, at(w)); }, (w) => raw.push(`${at(w)} put together in code: use {values}`));
       }
+      // choice(row, 'Shadows', [[0, 'Off'], [1, 'Low']], ...): the names of the options
+      if (fn === 'choice' && n.arguments[2]) {
+        let list: TS.Expression = n.arguments[2];
+        while (ts.isAsExpression(list)) list = list.expression;
+        if (ts.isArrayLiteralExpression(list)) for (const o of list.elements) {
+          if (ts.isArrayLiteralExpression(o) && o.elements[1]) strings(o.elements[1], (s, w) => { if (wordy(s)) used.set(s, at(w)); }, () => { /* made in code */ });
+        }
+      }
       // el('div', 'x', parent, 'English')
       if (fn === 'el' && n.arguments[3]) strings(n.arguments[3], (s, w) => { if (wordy(s)) raw.push(`${at(w)} "${s}"`); }, (w) => raw.push(`${at(w)} ${w.getText().slice(0, 70)}`));
+    }
+    if (ts.isPropertyAssignment(n) && ts.isIdentifier(n.name) && FIELDS.has(n.name.text) && /^src\/(ui\/|app)/.test(file)) {
+      strings(n.initializer, (s, w) => { if (wordy(s)) used.set(s, at(w)); }, (w) => raw.push(`${at(w)} put together in code: use {values}`));
     }
     if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(n.left)
       && ['textContent', 'innerText', 'title', 'placeholder'].includes(n.left.name.text)) {

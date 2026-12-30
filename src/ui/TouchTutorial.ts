@@ -3,7 +3,7 @@
 // moves it along, and Skip ends it for good (Options can show it again).
 
 import { getControls } from '../engine/ControlsSettings';
-import { el } from './dom';
+import { el, txt } from './dom';
 import type { TouchControls, TouchSignal } from './TouchControls';
 
 const KEY = 'voxelcraft-touch-guide';
@@ -12,11 +12,10 @@ interface Step { text: string; on?: TouchSignal; mark?: string }
 
 function steps(): Step[] {
   const s = getControls();
-  const side = s.leftHanded ? 'right' : 'left';
   return [
     s.touchScheme === 'dpad'
       ? { text: 'Walk with the pad. Tap forward twice to run.', on: 'move', mark: '.touch-dpad' }
-      : { text: `Put your ${side} thumb down and push to walk. Push to the edge to run.`, on: 'move', mark: '.touch-stick' },
+      : { text: s.leftHanded ? 'Put your right thumb down and push to walk. Push to the edge to run.' : 'Put your left thumb down and push to walk. Push to the edge to run.', on: 'move', mark: '.touch-stick' },
     { text: 'Drag anywhere else to look around.', on: 'look' },
     { text: 'Hold your finger on a block to break it.', on: 'hold' },
     { text: 'Tap to place a block, open a door or hit a mob.', on: 'tap' },
@@ -51,11 +50,11 @@ export class TouchTutorial {
     const s = this.list[this.i];
     this.box.innerHTML = '';
     this.box.classList.remove('ok');
-    el('div', 'tg-text', this.box, s.text);
+    txt('div', 'tg-text', this.box, s.text);
     const row = el('div', 'tg-row', this.box);
     const last = this.i === this.list.length - 1;
     const btn = (label: string, cls: string, run: () => void): void => {
-      const b = el('button', `mc-btn small ${cls}`, row, label);
+      const b = txt('button', `mc-btn small ${cls}`, row, label);
       b.type = 'button';
       b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); run(); });
     };

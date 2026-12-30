@@ -22,6 +22,8 @@ import { GAME } from '../brand';
 import { Input } from '../engine/Input';
 import { touchLookSens, mouseLookSens, getControls, onControlsChange, ControlSettings } from '../engine/ControlsSettings';
 import { icon, contextIcon } from './icons';
+import { rich, tip } from './dom';
+import { m, msg, onLang, put, putAttr, t, type Msg } from '../i18n';
 import {
   LookFilter, stickState, LOCK_REACH, attitude, gyroTurn, placeControl, controlShown, readScreen,
   getTouchLayout, onTouchLayout, ControlId, Spot,
@@ -62,7 +64,7 @@ export interface TouchFrame {
   /** 0..1 progress of the block being broken, < 0 when not breaking */
   breaking: number;
   /** label of the contextual mob action, or null to hide the button */
-  context: string | null;
+  context: string | Msg | null;
   multiplayer: boolean;
   /** creative mode: the flight button is only useful there */
   creative: boolean;
@@ -177,33 +179,29 @@ export function enterFullscreen(): void {
  *  button explains the two ways to lose the browser bars instead. */
 export function showIphoneFullscreenHelp(): void {
   if (document.getElementById('ios-fs-help')) return;
-  const ov = document.createElement('div');
+  const ov = el('div', 'overlay', document.getElementById('app') ?? document.body);
   ov.id = 'ios-fs-help';
-  ov.className = 'overlay';
-  const panel = document.createElement('div');
-  panel.className = 'mc-panel ios-fs-panel';
+  const panel = el('div', 'mc-panel ios-fs-panel', ov);
   panel.setAttribute('role', 'dialog');
-  panel.setAttribute('aria-label', 'Fullscreen on iPhone');
-  panel.innerHTML =
-    '<div class="ios-fs-title">Fullscreen on iPhone / iPhone 全屏</div>' +
-    '<ol>' +
-    '<li><b>Best: Add to Home Screen.</b> Tap <span class="ios-share" aria-label="Share"></span> <b>Share</b> → <b>Add to Home Screen</b>, then start ' + GAME + ' from the new icon: no browser bars at all. Worlds made in Safari stay there; bring them over with Export and Import.' +
-    '<div class="ios-zh">推荐：点 <b>分享</b> → <b>添加到主屏幕</b>，以后从主屏幕图标打开，完全没有浏览器栏。Safari 里的世界不会自动搬过去，用 Export 和 Import 转移。</div></li>' +
-    '<li><b>Quick: hide Safari\'s bars.</b> Tap the page menu at the left of the address bar (<b>aA</b> or <b>≡</b>) → <b>Hide Toolbar</b>.' +
-    '<div class="ios-zh">快速：点地址栏左边的页面菜单（<b>aA</b> 或 <b>≡</b>）→ <b>隐藏工具栏</b>。</div></li>' +
-    '</ol>' +
-    '<div class="ios-note">The home-screen app keeps its own saves: to take a world along, use <b>Export</b> on the title screen here, then <b>Import World</b> in the app.' +
-    '<div class="ios-zh">主屏幕应用的存档和 Safari 分开：要带走世界，先在这里的标题界面点 <b>Export</b>，再到应用里 <b>Import World</b>。</div></div>';
-  const ok = document.createElement('button');
-  ok.type = 'button';
-  ok.className = 'mc-btn wide go';
-  ok.textContent = 'Got it / 知道了';
-  const close = (): void => ov.remove();
-  ok.addEventListener('click', close);
+  const list = (tag: string, cls: string, into: HTMLElement, text: Msg): void =>
+    rich(el(tag, cls, into), text, { share: () => { const i = document.createElement('span'); i.className = 'ios-share'; return i; } });
+  const fill = (): void => {
+    panel.innerHTML = '';
+    panel.setAttribute('aria-label', t('Fullscreen on iPhone'));
+    el('div', 'ios-fs-title', panel).textContent = t('Fullscreen on iPhone');
+    const ol = el('ol', '', panel);
+    list('li', '', ol, m('**Best: Add to Home Screen.** Tap [share] **Share**, then **Add to Home Screen**, and start {game} from the new icon: no browser bars at all.', { game: GAME }));
+    list('li', '', ol, m('**Quick: hide Safari\'s bars.** Tap the page menu at the left of the address bar (**aA** or **≡**), then **Hide Toolbar**.'));
+    list('div', 'ios-note', panel, m('The home-screen app keeps its own saves. To take a world along, use **Export** on the title screen here, then **Import…** in the app.'));
+    const ok = el('button', 'mc-btn wide go', panel) as HTMLButtonElement;
+    ok.type = 'button';
+    ok.textContent = t('Got it');
+    ok.addEventListener('click', close);
+  };
+  const stop = onLang(() => fill());
+  const close = (): void => { stop(); ov.remove(); };
   ov.addEventListener('pointerdown', (e) => { if (e.target === ov) close(); });
-  panel.appendChild(ok);
-  ov.appendChild(panel);
-  (document.getElementById('app') ?? document.body).appendChild(ov);
+  fill();
 }
 
 export function exitFullscreen(): void {
@@ -327,6 +325,7 @@ export class TouchControls {
   private sneakLatched = false;
   private sneakHeld = false;
   private sneakBtn!: HTMLElement;
+  private sneakName = 'Sneak';
   private jumpBtn!: HTMLElement;
   private attackBtn!: HTMLElement;
   private useBtn!: HTMLElement;
@@ -334,6 +333,7 @@ export class TouchControls {
   private swapKey = '';
   private ctxBtn!: HTMLElement;
   private ctxLabel!: HTMLElement;
+  private ctxWord = '';
   private topEl!: HTMLElement;
   private flyBtn!: HTMLElement;
   private playersBtn!: HTMLElement;
@@ -385,10 +385,10 @@ export class TouchControls {
     // portrait phones: Bedrock is landscape-only, so ask to rotate (dismissable)
     const rot = el('div', 'touch-rotate', c);
     el('div', 'touch-rotate-icon', rot);
-    el('div', 'touch-rotate-text', rot).textContent = 'Turn your device sideways for the best controls';
+    put(el('div', 'touch-rotate-text', rot), 'Turn your device sideways for the best controls');
     const keep = el('button', 'mc-btn', rot) as HTMLButtonElement;
     keep.type = 'button';
-    keep.textContent = 'Play in portrait';
+    put(keep, 'Play in portrait');
     keep.addEventListener('click', () => c.classList.add('rotate-ok'));
 
     this.applySettings(getControls());
@@ -839,8 +839,8 @@ export class TouchControls {
     this.sneakBtn.classList.toggle('on', this.sneakLatched && !this.sneakHoldMode());
   }
 
-  private label(b: HTMLElement, tip: string): void {
-    b.title = tip; b.setAttribute('aria-label', tip); b.setAttribute('role', 'button');
+  private label(b: HTMLElement, name: string): void {
+    tip(b, name); b.setAttribute('role', 'button');
   }
 
   /** A button held down for as long as the finger stays; `look`: dragging it turns the view. */
@@ -975,8 +975,8 @@ export class TouchControls {
     }
     this.swapIcon(this.jumpBtn, vertical ? 'up' : 'jump');
     this.swapIcon(this.sneakBtn, f.riding ? 'dismount' : vertical ? 'down' : 'sneak');
-    const sneakTip = f.riding ? 'Dismount' : vertical ? 'Descend' : 'Sneak';
-    if (this.sneakBtn.title !== sneakTip) { this.sneakBtn.title = sneakTip; this.sneakBtn.setAttribute('aria-label', sneakTip); }
+    const down = f.riding ? 'Dismount' : vertical ? 'Descend' : 'Sneak';
+    if (down !== this.sneakName) { this.sneakName = down; tip(this.sneakBtn, down); }
     // iPhone: always offer fullscreen, as the way to the Add to Home Screen guide
     const show: [HTMLElement, boolean][] = [
       [this.flyBtn, f.creative], [this.playersBtn, f.multiplayer],
@@ -1002,10 +1002,12 @@ export class TouchControls {
     // contextual mob button
     const label = f.context;
     this.ctxBtn.classList.toggle('hidden', !label);
-    if (label && this.ctxLabel.textContent !== label) {
-      this.ctxLabel.textContent = label;
-      this.ctxBtn.setAttribute('aria-label', label);
-      this.swapIcon(this.ctxBtn, contextIcon(label));
+    const word = label ? msg(label) : '';
+    if (label && word !== this.ctxWord) {
+      this.ctxWord = word;
+      put(this.ctxLabel, label);
+      putAttr(this.ctxBtn, 'aria-label', label);
+      this.swapIcon(this.ctxBtn, contextIcon(typeof label === 'string' ? label : label.t));
     }
 
     // the ring at the finger: first the hold filling up, then the block breaking

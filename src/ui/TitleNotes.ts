@@ -3,16 +3,17 @@
 // phone keeps its room.
 
 import type { AudioEngine } from '../engine/Audio';
-import { closeKey, el, key } from './dom';
+import { closeKey, el, key, txt } from './dom';
+import { msg, type Msg } from '../i18n';
 import { icon } from './icons';
 
 export interface TitleNote {
   id: string;
   icon: string;
-  title: string;
-  text: string;
+  title: string | Msg;
+  text: string | Msg;
   tone?: 'warn';
-  actions: { label: string; run: () => void }[];
+  actions: { label: string | Msg; run: () => void }[];
   /** the ✕; without it the note stays */
   close?: () => void;
 }
@@ -28,7 +29,7 @@ export class TitleNotes {
 
   /** Most important first. */
   set(notes: TitleNote[]): void {
-    const same = notes[0]?.id === this.notes[0]?.id && notes[0]?.text === this.notes[0]?.text;
+    const same = notes[0]?.id === this.notes[0]?.id && (notes[0] && msg(notes[0].text)) === (this.notes[0] && msg(this.notes[0].text));
     this.notes = notes;
     if (!same || !this.box?.firstChild) this.draw();
   }
@@ -43,8 +44,8 @@ export class TitleNotes {
     row.setAttribute('role', 'status');
     row.appendChild(icon(n.icon));
     const t = el('div', 'tn-text', row);
-    el('span', 'tn-title', t, n.title);
-    el('span', 'tn-more', t, n.text);
+    txt('span', 'tn-title', t, n.title);
+    txt('span', 'tn-more', t, n.text);
     for (const a of n.actions) key(row, a.label, a.run, this.audio, 'small go');
     if (n.close) closeKey(row, n.close);
   }

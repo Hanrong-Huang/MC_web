@@ -19,7 +19,9 @@ import {
   scaled, countCanvas, heartIcon, shankIcon, armorIcon, bubbleIcon,
   GUI_ICONS, drawPlayerFigure, Fill,
 } from './Pixel';
-import { el, key, relabel, closeKey } from './dom';
+import { el, key, relabel, closeKey, tip, txt } from './dom';
+import { locale, m, msg, onLang, put, putAttr, setLang, t, type Lang, type Msg } from '../i18n';
+import { SFX_CAPTIONS, mobCaption } from './captions';
 import { icon } from './icons';
 import { installTheme } from './theme';
 import { GAME_FILE } from '../brand';
@@ -173,27 +175,13 @@ function loadUiSettings(): UiSettings {
 /** The first things anyone makes, in the order they are needed. */
 const BASICS = new Map(['oak_planks', 'cherry_planks', 'maple_planks', 'bamboo_planks', 'crafting_table', 'stick', 'wooden_pickaxe', 'wooden_axe', 'wooden_sword', 'stone_pickaxe', 'stone_axe', 'stone_sword', 'torch', 'furnace', 'chest', 'oak_door', 'bed', 'bread', 'bucket', 'iron_pickaxe', 'shield', 'bow', 'arrow', 'oak_boat', 'mob_catcher', 'map']
   .map((n, i) => [n, i]));
+const READY = m('Ready');
+/** Does an item's name hold what was typed, in the language shown or in English? */
+const named = (d: { label: string }, q: string): boolean => d.label.toLowerCase().includes(q) || t(d.label).toLowerCase().includes(q);
+/** "Sharpness III": the name is translated, the numeral stays. */
+const enchantText = (k: string, level: number): string => enchantLabel(k, level).replace(/^(.*?)( [IVX\d]+)?$/, (_a, name: string, num = '') => t(name) + num);
 type RecipeFilter = 'all' | 'ready' | 'tools' | 'blocks' | 'food' | 'utility';
 type CreativeTab = 'all' | 'blocks' | 'tools' | 'food' | 'utility';
-
-/** Subtitle captions per sound effect (UI clicks are deliberately silent). */
-const SFX_CAPTIONS: Partial<Record<SfxName, string>> = {
-  pop: 'Item picked up', hurt: 'Player hurts', hit: 'Something hit', eat: 'Eating', burp: 'Burp',
-  doorOpen: 'Door creaks', doorClose: 'Door closes', plateOn: 'Pressure plate clicks', plateOff: 'Pressure plate clicks',
-  explode: 'Explosion', bow: 'Bow fires', snap: 'Item breaks', fuse: 'Fuse hisses', arrowHit: 'Arrow hits',
-  whoosh: 'Whoosh', lowdur: 'Tool is wearing out', thunder: 'Thunder roars', splash: 'Splash', hoof: 'Hooves clop',
-  mount: 'Saddle equips', submerge: 'Splash', emerge: 'Splash', chestOpen: 'Chest opens', chestClose: 'Chest closes',
-  advancement: 'Advancement made', equip: 'Gear equips', lavaPop: 'Lava pops', bubble: 'Bubbles',
-};
-const MOB_VERBS: Record<string, string> = {
-  zombie: 'groans', skeleton: 'rattles', spider: 'hisses', creeper: 'crackles', cow: 'moos', pig: 'oinks',
-  sheep: 'baas', chicken: 'clucks', wolf: 'pants', cat: 'meows', horse: 'neighs', villager: 'mumbles',
-  bat: 'squeaks', phantom: 'screeches', blaze: 'crackles', blaze_shoot: 'spits fire', emberghast: 'wails', cinderling: 'crackles', ashstalker: 'growls',
-  piglin: 'snorts', piglin_admire: 'admires gold', zombified_piglin: 'grunts', hoglin: 'growls', strider: 'warbles', wither_skeleton: 'rattles', magma_cube: 'squelches',
-  dolphin: 'clicks', turtle: 'chirps', fox: 'yips', deer: 'grunts', panda: 'huffs', goat: 'bleats', polar_bear: 'growls', penguin: 'honks', duck: 'quacks', frog: 'croaks',
-  hedgehog: 'snuffles', red_panda: 'twitters', parrot: 'squawks', bee: 'buzzes', capybara: 'chirrups', camel: 'grumbles', shroomling: 'squeaks', squid: 'swishes', glow_squid: 'swishes',
-  drowned: 'gurgles', husk: 'rasps', stray: 'rattles', slime: 'squishes', cave_spider: 'hisses', gloomlure: 'whispers', stone_guardian: 'grinds',
-};
 
 /** Title-card extras per world (thumbnail, play time, where you are), kept in
  *  localStorage beside the IndexedDB save so the save format stays untouched. */
@@ -257,7 +245,7 @@ export class HUD {
 
   private menu: HTMLElement;
   private title: TitleScreen;
-  private titleOpts: HTMLElement | null = null;
+  private titleOpts: { el: HTMLElement; screen: OptionsScreen } | null = null;
   private hud: HTMLElement;
   private bottomEl: HTMLElement;
   private hotbarEl: HTMLElement;
@@ -392,11 +380,12 @@ export class HUD {
     this.menu.id = 'menu';
     this.title = new TitleScreen(this.menu, {
       atlas, audio, metas: readWorldMetas, forgetMeta: forgetWorldMeta,
-      confirm: (m, yes, o) => this.showConfirm(m, yes, o),
+      confirm: (what, yes, o) => this.showConfirm(what, yes, o),
       pickPack: (h) => { this.packHandler = h.onPack; this.packInput.click(); },
       pickWorld: (h) => { this.importHandler = h.onImport; this.worldInput.click(); },
       openOptions: () => this.openTitleOptions(),
       openControls: () => this.toggleControls(),
+      setLang: (l) => this.changeLang(l),
     });
 
     this.hud = el('div', 'hidden', root);
@@ -420,8 +409,7 @@ export class HUD {
     // touch: the bag at the end of the hotbar opens the inventory
     const more = el('button', 'hotbar-more', hotbarWrap);
     more.type = 'button';
-    more.setAttribute('aria-label', 'Inventory');
-    more.title = 'Inventory';
+    tip(more, 'Inventory');
     more.appendChild(icon('bag'));
     more.addEventListener('pointerdown', (e) => { e.preventDefault(); buzz(); this.onHotbarMore(); });
     this.debugEl = el('div', 'hidden', this.hud); this.debugEl.id = 'debug';
@@ -544,7 +532,19 @@ export class HUD {
       if (this.view && !this.gesture && !(document.activeElement instanceof HTMLInputElement)) { this.renderContainer(this.viewMode); }
     });
     onInputMode(() => this.applyGuiScale()); // the touch layout caps it for the bag button
+    onLang(() => this.relang());
   }
+
+  /** The language changed: what put() doesn't keep is drawn again. */
+  private relang(): void {
+    this.infoKey = '';
+    if (this.lastInfo) this.updateInfo(this.lastInfo);
+    this.syncPauseUi();
+    this.hideTooltip();
+    if (this.view) this.renderContainer(this.viewMode);
+    for (const [id, p] of this.pickRows) this.pickText(id, p);
+  }
+  private lastInfo: WorldInfo | null = null;
 
   private followCursor: (x: number, y: number, touch?: boolean) => void = () => {};
 
@@ -592,20 +592,25 @@ export class HUD {
     this.title.hide();
   }
 
+  /** The player picked a language. */
+  private changeLang(l: Lang): void {
+    setLang(l).catch((err) => { console.error('The language did not load', err); this.toast('That language could not be loaded. Check your connection and try again.'); });
+  }
+
   /** Settings, from the title screen. */
   private openTitleOptions(): void {
     if (this.titleOpts) return;
     const ov = el('div', 'overlay', this.root);
     ov.id = 'title-options';
-    this.titleOpts = ov;
-    new OptionsScreen(ov, this.optionsHost(ov, () => {
+    const screen = new OptionsScreen(ov, this.optionsHost(ov, () => {
       forgetTutorial();
       this.toast('The guide will show in the next world you open');
     }), () => this.closeTitleOptions());
+    this.titleOpts = { el: ov, screen };
     ov.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); this.closeTitleOptions(); } });
     ov.addEventListener('pointerdown', (e) => { if (e.target === ov) this.closeTitleOptions(); });
   }
-  private closeTitleOptions(): void { this.titleOpts?.remove(); this.titleOpts = null; }
+  private closeTitleOptions(): void { this.titleOpts?.screen.close(); this.titleOpts?.el.remove(); this.titleOpts = null; }
 
   private optionsHost(page: HTMLElement, tutorial: () => void, h?: PauseHandlers): OptionsHost {
     const a = this.audio;
@@ -624,7 +629,8 @@ export class HUD {
         openLayoutEditor(this.root, a, () => page.classList.remove('hidden'));
       },
       onTutorial: tutorial,
-      toast: (m) => this.toast(m),
+      toast: (x) => this.toast(x),
+      setLang: (l) => this.changeLang(l),
     };
   }
 
@@ -669,7 +675,7 @@ export class HUD {
     void this.flashEl.offsetWidth;
     this.flashEl.classList.add('flash');
     this.audio.ui('shutter');
-    this.toast(`Saved screenshot as ${name}`);
+    this.toast(m('Saved screenshot as {name}', { name }));
   }
 
   // --- controls reference ---------------------------------------------------
@@ -694,9 +700,9 @@ export class HUD {
     this.controlsEl = ov;
     const panel = el('div', 'mc-panel controls-panel', ov);
     panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', 'Controls');
+    putAttr(panel, 'aria-label', 'Controls');
     const head = el('div', 'ctr-header', panel);
-    el('h2', 'panel-title', head, 'Controls');
+    txt('h2', 'panel-title', head, 'Controls');
     const close = closeKey(head, () => done());
     const done = (): void => { this.hideControls(); this.audio.ui('close'); onClose?.(); };
     // Esc / H close it wherever it was opened from (title, pause or in game)
@@ -708,61 +714,60 @@ export class HUD {
     document.addEventListener('keydown', this.controlsKey, true);
     ov.addEventListener('pointerdown', (e) => { if (e.target === ov) done(); });
     const touch = touchUI();
-    const K = (a: Action): string => keyLabel(bindingFor(a));
+    const K = (a: Action): Msg => m(keyLabel(bindingFor(a)));
     const c = getControls();
-    const groups: [string, [string, string][]][] = touch ? [
-      ['Moving', [
-        c.touchScheme === 'dpad' ? ['D-pad', 'Walk. Tap forward twice to run'] : ['Stick', 'Walk. Push to the edge to run'],
-        ...(c.sprintLock && c.touchScheme === 'joystick' ? [['Lock mark', 'Push on up to it and let go to keep running'] as [string, string]] : []),
-        ['Jump', 'Jump, swim up, fly up. Twice: fly (creative)'],
-        ['Sneak', 'Crouch on or off. Down while flying, off a mount'],
-        ['Wings', 'Fly or land (creative)']]],
-      ['Looking and acting', [
-        ['Drag', 'Look around'],
-        ['Tap', 'Place a block, use an item, open doors, hit a mob'],
-        ['Hold', 'Break blocks, keep attacking, eat, draw a bow'],
-        ...(c.actionButtons ? [['Sword / Hand', 'Attack and use at the crosshair'] as [string, string]] : []),
-        ['Mob button', 'Ride, trade, feed or tame the mob in the middle'],
-        ['Pick', c.touchAim === 'tap' ? 'Press it, then tap a block to hold one like it' : 'Hold a block like the one you look at']]],
-      ['Hotbar and screens', [
-        ['Tap / Slide', 'Choose a hotbar slot'],
-        ['Hold a slot', 'Let go when white: throw one. When red: the stack'],
-        ['Last item', 'Back to the item you held before'],
-        ['Bag', 'Inventory and crafting'],
-        ['Pause menu', 'Settings, advancements, screenshot, hide HUD']]],
-      ['In the inventory', [
-        ['Tap', 'Pick up or put down a stack'],
-        ['Drag', 'Carry a stack, or spread the one you hold'],
-        ['Hold', 'Take half, or put down one'],
-        ['Tap twice', 'Send a stack across'],
-        ['Hold result', 'Craft as many as you can'],
-        ['Tap outside', 'Throw the stack you hold']]],
+    // [section, [[its keys], what they do]...]
+    const groups: [Msg, [Msg[], Msg][]][] = touch ? [
+      [m('Moving'), [
+        c.touchScheme === 'dpad' ? [[m('D-pad')], m('Walk. Tap forward twice to run')] : [[m('Stick')], m('Walk. Push to the edge to run')],
+        ...(c.sprintLock && c.touchScheme === 'joystick' ? [[[m('Lock mark')], m('Push on up to it and let go to keep running')] as [Msg[], Msg]] : []),
+        [[m('Jump')], m('Jump, swim up, fly up. Twice: fly (creative)')],
+        [[m('Sneak')], m('Crouch on or off. Down while flying, off a mount')],
+        [[m('Wings')], m('Fly or land (creative)')]]],
+      [m('Looking and acting'), [
+        [[m('Drag')], m('Look around')],
+        [[m('Tap')], m('Place a block, use an item, open doors, hit a mob')],
+        [[m('Hold')], m('Break blocks, keep attacking, eat, draw a bow')],
+        ...(c.actionButtons ? [[[m('Sword'), m('Hand')], m('Attack and use at the crosshair')] as [Msg[], Msg]] : []),
+        [[m('Mob button')], m('Ride, trade, feed or tame the mob in the middle')],
+        [[m('Pick')], c.touchAim === 'tap' ? m('Press it, then tap a block to hold one like it') : m('Hold a block like the one you look at')]]],
+      [m('Hotbar and screens'), [
+        [[m('Tap'), m('Slide')], m('Choose a hotbar slot')],
+        [[m('Hold a slot')], m('Let go when white: throw one. When red: the stack')],
+        [[m('Last item')], m('Back to the item you held before')],
+        [[m('Bag')], m('Inventory and crafting')],
+        [[m('Pause menu')], m('Settings, advancements, screenshot, hide HUD')]]],
+      [m('In the inventory'), [
+        [[m('Tap')], m('Pick up or put down a stack')],
+        [[m('Drag')], m('Carry a stack, or spread the one you hold')],
+        [[m('Hold')], m('Take half, or put down one')],
+        [[m('Tap twice')], m('Send a stack across')],
+        [[m('Hold result')], m('Craft as many as you can')],
+        [[m('Tap outside')], m('Throw the stack you hold')]]],
     ] : [
-      ['Movement', [
-        [[K('forward'), K('left'), K('back'), K('right')].join(' '), 'Walk'],
-        [K('jump'), 'Jump. Twice to fly (creative)'],
-        [K('sneak'), `Sneak (won't fall off edges), dismount${keySettings().sneakToggle ? '. Press again to stand' : ''}`],
-        [bindingFor('sprint') ? `${K('sprint')} / ${K('forward')} ${K('forward')}` : `${K('forward')} ${K('forward')}`, 'Sprint (press forward twice)'],
-        [K('fly'), 'Fly or land']]],
-      ['Actions', [['Left click', 'Break, attack'], ['Right click', 'Place, use, eat, open'], ['Middle click', 'Pick block'],
-        [K('drop'), `Drop item (Ctrl+${K('drop')}: stack)`], ['1 – 9 / wheel', 'Choose hotbar slot'],
-        [K('chat'), 'Chat'], [K('players'), 'Player list (hold)']]],
-      ['Screens', [[K('inventory'), 'Inventory and crafting'], [K('advancements'), 'Advancements'], ['Esc', 'Pause, close menus'], [K('controls'), 'This page']]],
-      ['Display', [['F1', 'Hide the HUD'], ['F2', 'Save a screenshot'], ['F3', 'Debug info and coordinates']]],
-      ['In menus', [['Shift + click', 'Quick-move a stack'], ['Right click', 'Split a stack, place one'], ['Drag', 'Move a stack, or spread the one you hold'],
-        ['1 – 9 over slot', 'Swap with hotbar'], ['Q over slot', 'Drop it'], ['Click outside', 'Throw the held stack (right click: one)']]],
+      [m('Movement'), [
+        [[m('{w} {a} {s} {d}', { w: K('forward'), a: K('left'), s: K('back'), d: K('right') })], m('Walk')],
+        [[K('jump')], m('Jump. Twice to fly (creative)')],
+        [[K('sneak')], keySettings().sneakToggle ? m("Sneak (won't fall off edges), dismount. Press again to stand") : m("Sneak (won't fall off edges), dismount")],
+        [[...(bindingFor('sprint') ? [K('sprint')] : []), m('{w} {w}', { w: K('forward') })], m('Sprint (press forward twice)')],
+        [[K('fly')], m('Fly or land')]]],
+      [m('Actions'), [[[m('Left click')], m('Break, attack')], [[m('Right click')], m('Place, use, eat, open')], [[m('Middle click')], m('Pick block')],
+        [[K('drop')], m('Drop item (Ctrl+{key}: stack)', { key: K('drop') })], [[m('1 – 9'), m('wheel')], m('Choose hotbar slot')],
+        [[K('chat')], m('Chat')], [[K('players')], m('Player list (hold)')]]],
+      [m('Screens'), [[[K('inventory')], m('Inventory and crafting')], [[K('advancements')], m('Advancements')], [[m('Esc')], m('Pause, close menus')], [[K('controls')], m('This page')]]],
+      [m('Display'), [[[m('F1')], m('Hide the HUD')], [[m('F2')], m('Save a screenshot')], [[m('F3')], m('Debug info and coordinates')]]],
+      [m('In menus'), [[[m('Shift + click')], m('Quick-move a stack')], [[m('Right click')], m('Split a stack, place one')], [[m('Drag')], m('Move a stack, or spread the one you hold')],
+        [[m('1 – 9 over slot')], m('Swap with hotbar')], [[m('Q over slot')], m('Drop it')], [[m('Click outside')], m('Throw the held stack (right click: one)')]]],
     ];
     const grid = el('div', 'controls-grid', panel);
     for (const [name, rows] of groups) {
       const g = el('div', 'controls-group', grid);
-      el('div', 'controls-head', g).textContent = name;
-      for (const [k, v] of rows) {
-        const r = el('div', 'controls-row', g);
-        const keys = el('span', 'controls-keys', r);
-        for (const part of k.split(' / ')) {
-          el('kbd', '', keys).textContent = part;
-        }
-        el('span', 'controls-desc', r).textContent = v;
+      txt('div', 'controls-head', g, name);
+      for (const [keys, what] of rows) {
+        const row = el('div', 'controls-row', g);
+        const cell = el('span', 'controls-keys', row);
+        for (const k of keys) txt('kbd', '', cell, k);
+        txt('span', 'controls-desc', row, what);
       }
     }
     if (!touchUI()) setTimeout(() => close.focus({ preventScroll: true }), 0);
@@ -829,8 +834,12 @@ export class HUD {
       r = { el: e, n, timer: 0 as unknown as ReturnType<typeof setTimeout> };
       this.pickRows.set(id, r);
     }
-    r.el.querySelector('.pick-text')!.textContent = `+${r.n} ${def(id).label}`;
+    this.pickText(id, r);
     r.timer = setTimeout(() => this.dropPickup(id), 2600);
+  }
+
+  private pickText(id: number, r: { el: HTMLElement; n: number }): void {
+    r.el.querySelector('.pick-text')!.textContent = `+${r.n} ${t(def(id).label)}`;
   }
 
   private dropPickup(id: number): void {
@@ -1017,7 +1026,7 @@ export class HUD {
     this.fpsFrames++;
     if (now - this.fpsT0 >= 500) {
       const fps = Math.round((this.fpsFrames * 1000) / Math.max(1, now - this.fpsT0));
-      this.fpsEl.textContent = `${fps} fps`;
+      this.fpsEl.textContent = t('{n} fps', { n: fps });
       this.fpsEl.classList.toggle('slow', fps < 30);
       this.fpsEl.classList.remove('hidden');
       this.fpsFrames = 0;
@@ -1039,14 +1048,13 @@ export class HUD {
     a.mobSound = (kind: string, vol: number, variant: MobVoice = 'idle', pan = 0): void => {
       mob(kind, vol, variant, pan);
       if (!this.settings.subs || !a.soundOn || vol <= 0.05) return;
-      const verb = variant === 'hurt' ? 'hurts' : variant === 'death' ? 'dies' : (MOB_VERBS[kind] ?? 'makes a noise');
-      const who = mobLabel(kind);
-      this.subtitle(`${who.charAt(0).toUpperCase()}${who.slice(1)} ${verb}`, pan);
+      this.subtitle(mobCaption(kind, variant), pan);
     };
   }
 
   /** Add or refresh a caption row; pan < 0 = left of you, > 0 = right. */
-  private subtitle(text: string, pan: number): void {
+  private subtitle(what: Msg, pan: number): void {
+    const text = msg(what);
     let row = this.subRows.get(text);
     if (!row) {
       if (this.subRows.size >= 6) {
@@ -1088,20 +1096,24 @@ export class HUD {
     return '#ffffff';
   }
 
-  /** Item-name popup shown above the hotbar when the selection changes. */
-  showItemName(label: string, id?: number): void {
-    const cut = label.indexOf(' - ');
-    this.itemNameEl.textContent = '';
-    el('span', 'in-name', this.itemNameEl, cut > 0 ? label.slice(0, cut) : label).style.color = id !== undefined ? this.itemAccent(id) : '#fff';
-    if (cut > 0) {
-      const tip = label.slice(cut + 3);
-      el('span', 'in-tip', this.itemNameEl, touchUI() ? tip.replace(/hold right-click/g, 'hold').replace(/right-click/g, 'tap') : tip);
+  /** Item-name popup shown above the hotbar when the selection changes.
+   *  What the item does goes in `tip`, or after " - " in the label. */
+  showItemName(label: string | Msg, id?: number, tip?: string | Msg): void {
+    const all = msg(label);
+    const cut = tip === undefined ? all.indexOf(' - ') : -1;
+    let more = tip !== undefined ? msg(tip) : cut > 0 ? all.slice(cut + 3) : '';
+    if (touchUI()) {
+      more = more.replace(/hold right-click/g, 'hold').replace(/right-click/g, 'tap')
+        .replace(/按住(鼠标)?右键/g, '按住').replace(/(鼠标)?右键(点击|单击)?/g, '点击');
     }
+    this.itemNameEl.textContent = '';
+    el('span', 'in-name', this.itemNameEl, cut > 0 ? all.slice(0, cut) : all).style.color = id !== undefined ? this.itemAccent(id) : '#fff';
+    if (more) el('span', 'in-tip', this.itemNameEl, more);
     this.itemNameEl.classList.remove('show');
     void this.itemNameEl.offsetWidth;
     this.itemNameEl.classList.add('show');
     if (this.itemNameTimer) clearTimeout(this.itemNameTimer);
-    this.itemNameTimer = setTimeout(() => this.itemNameEl.classList.remove('show'), cut > 0 ? 3200 : 1800);
+    this.itemNameTimer = setTimeout(() => this.itemNameEl.classList.remove('show'), more ? 3200 : 1800);
   }
 
   /** Sleep blackout, driven frame-by-frame from the game loop so getting out of
@@ -1134,10 +1146,9 @@ export class HUD {
   /** "Sleeping…" banner with a Leave Bed button (vanilla's bed screen). */
   showSleepPrompt(onLeave: () => void): void {
     this.sleepPromptEl.innerHTML = '';
-    el('div', 'sleep-zzz', this.sleepPromptEl).textContent = 'Zzz…';
-    el('div', 'sleep-text', this.sleepPromptEl).textContent = 'Sleeping through the night';
-    const btn = el('button', 'sleep-leave mc-btn', this.sleepPromptEl);
-    btn.textContent = 'Leave Bed';
+    txt('div', 'sleep-zzz', this.sleepPromptEl, 'Zzz…');
+    txt('div', 'sleep-text', this.sleepPromptEl, 'Sleeping through the night');
+    const btn = txt('button', 'sleep-leave mc-btn', this.sleepPromptEl, 'Leave Bed');
     btn.onclick = () => onLeave();
     this.sleepPromptEl.classList.remove('hidden');
   }
@@ -1185,7 +1196,7 @@ export class HUD {
       }
       const meta = el('div', 'pet-meta', row);
       const label = el('div', 'pet-name', meta);
-      label.textContent = mobLabel(p.kind) + (p.sitting ? ' (staying)' : p.fighting ? ' (fighting)' : '');
+      put(label, p.sitting ? '{mob} (staying)' : p.fighting ? '{mob} (fighting)' : '{mob}', { mob: m(mobLabel(p.kind)) });
       const bar = el('div', 'pet-bar', meta);
       const fill = el('div', 'pet-bar-fill', bar);
       const frac = Math.max(0, Math.min(1, p.hp / p.maxHp));
@@ -1293,7 +1304,7 @@ export class HUD {
     ctx.fillStyle = '#ff5555';
     ctx.font = 'bold 9px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('N', RADIUS, 9);
+    ctx.fillText(t('N##north on the map'), RADIUS, 9);
   }
 
   // --- world info chip + biome titles ------------------------------------------
@@ -1307,24 +1318,25 @@ export class HUD {
 
   /** Called a few times a second while playing. */
   updateInfo(i: WorldInfo): void {
+    this.lastInfo = i;
     const s = this.settings;
     const pretty = i.biome.replace(/_/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
     this.infoEl.classList.toggle('hidden', !s.info && !s.coords);
     // dayTime: 0 = sunrise, 0.25 = noon, 0.5 = sunset, 0.75 = midnight
     const hours = (i.dayTime * 24 + 6) % 24;
     const night = hours < 6 || hours >= 18.5;
-    const h = Math.floor(hours), m = Math.floor((hours - h) * 6) * 10;
+    const h = Math.floor(hours), min = Math.floor((hours - h) * 6) * 10;
     const top = [
-      s.info ? `Day ${i.day}` : '',
-      s.info && i.clock && !i.nether ? `${h}:${String(m).padStart(2, '0')}` : '',
-      s.info && i.compass ? 'NWSE'[Math.round((((i.yaw * 180 / Math.PI) % 360) + 360) % 360 / 90) % 4] : '',
+      s.info ? t('Day {n}', { n: i.day }) : '',
+      s.info && i.clock && !i.nether ? `${h}:${String(min).padStart(2, '0')}` : '',
+      s.info && i.compass ? t('NWSE##the four directions')[Math.round((((i.yaw * 180 / Math.PI) % 360) + 360) % 360 / 90) % 4] : '',
     ].filter(Boolean).join('  ');
     const pos = s.coords ? `${Math.floor(i.x)} ${Math.floor(i.y)} ${Math.floor(i.z)}` : '';
     const key = `${top}|${pretty}|${pos}|${night}|${i.nether}|${s.info}`;
     if (key !== this.infoKey) {
       this.infoKey = key;
       this.infoTop.textContent = top;
-      this.infoBiome.textContent = s.info ? pretty : '';
+      this.infoBiome.textContent = s.info ? t(pretty) : '';
       this.infoPos.textContent = pos;
       const ico = !s.info || i.nether ? '' : night ? 'moon' : 'sun';
       if (this.infoIcon.dataset.i !== ico) {
@@ -1340,14 +1352,14 @@ export class HUD {
     this.biomeNow = pretty;
     if (!s.biomes || now - (this.biomeSeen.get(pretty) ?? -1e9) < 120_000) return;
     this.biomeSeen.set(pretty, now);
-    this.biomeTitleEl.textContent = pretty;
+    put(this.biomeTitleEl, pretty);
     this.biomeTitleEl.classList.remove('show');
     void this.biomeTitleEl.offsetWidth;
     this.biomeTitleEl.classList.add('show');
   }
 
-  toast(msg: string): void {
-    this.toastEl.textContent = msg;
+  toast(text: string | Msg): void {
+    put(this.toastEl, text);
     this.toastEl.className = 'plain';
     void this.toastEl.offsetWidth; // restart the pop-in when messages repeat
     this.toastEl.className = 'show plain';
@@ -1358,12 +1370,12 @@ export class HUD {
   // --- advancement toasts + panel ------------------------------------------
 
   private advToastEl: HTMLElement | null = null;
-  private advToastQueue: { icon: string; label: string }[] = [];
+  private advToastQueue: { icon: string; label: string | Msg }[] = [];
   private advToastTimer: ReturnType<typeof setTimeout> | null = null;
   private advPanel: HTMLElement | null = null;
 
   /** Queue an advancement unlock toast (slides in from the right). */
-  showAdvancementToast(icon: string, label: string): void {
+  showAdvancementToast(icon: string, label: string | Msg): void {
     this.advToastQueue.push({ icon, label });
     if (!this.advToastTimer) this.advanceAdvancementToast();
   }
@@ -1384,9 +1396,9 @@ export class HUD {
     ic.textContent = next.icon;
     const body = el('div', 'adv-body', this.advToastEl);
     const top = el('div', 'adv-top', body);
-    top.textContent = 'Advancement Made!';
+    put(top, 'Advancement Made!');
     const lbl = el('div', 'adv-label', body);
-    lbl.textContent = next.label;
+    put(lbl, next.label);
     this.advToastEl.classList.add('show');
     this.advToastTimer = setTimeout(() => {
       if (this.advToastEl) this.advToastEl.classList.remove('show');
@@ -1402,8 +1414,8 @@ export class HUD {
     const panel = el('div', 'mc-panel', this.advPanel);
     const head = el('div', 'ctr-header', panel);
     const done = list.filter((a) => a.done).length;
-    el('h2', 'panel-title', head, 'Advancements');
-    el('span', 'adv-count', head, `${done} of ${list.length}`);
+    txt('h2', 'panel-title', head, 'Advancements');
+    put(el('span', 'adv-count', head), '{done} of {n}', { done, n: list.length });
     closeKey(head, () => { this.audio.play('click'); this.hideAdvancements(); });
     const prog = el('div', 'adv-progress', panel);
     const pf = el('div', 'fill', prog);
@@ -1416,33 +1428,32 @@ export class HUD {
       else ic.appendChild(icon('lock'));
       const text = el('div', 'adv-row-text', row);
       const name = el('div', 'adv-row-name', text);
-      name.textContent = a.label;
+      put(name, a.label);
       const desc = el('div', 'adv-row-desc', text);
-      desc.textContent = a.desc;
+      put(desc, a.desc);
     }
   }
 
   /** In-menu confirm dialog (world delete, etc.). Enter confirms, Esc cancels. */
-  showConfirm(message: string, onConfirm: () => void, opts: { title?: string; yes?: string; no?: string; detail?: string } = {}): void {
+  showConfirm(message: string | Msg, onConfirm: () => void, opts: { title?: string | Msg; yes?: string | Msg; no?: string | Msg; detail?: string | Msg } = {}): void {
     this.confirmEl.classList.remove('hidden');
     this.confirmEl.innerHTML = '';
     const panel = el('div', 'mc-panel confirm-panel', this.confirmEl);
     panel.setAttribute('role', 'alertdialog');
     panel.setAttribute('aria-modal', 'true');
-    if (opts.title) el('h2', 'panel-title confirm-title', panel, opts.title);
-    const msg = el('div', 'confirm-msg', panel);
-    msg.textContent = message;
-    if (opts.detail) el('div', 'confirm-detail', panel).textContent = opts.detail;
+    if (opts.title) txt('h2', 'panel-title confirm-title', panel, opts.title);
+    txt('div', 'confirm-msg', panel, message);
+    if (opts.detail) txt('div', 'confirm-detail', panel, opts.detail);
     const row = el('div', 'menu-row', panel);
     const close = (): void => {
       this.confirmEl.classList.add('hidden');
       if (this.confirmKey) { document.removeEventListener('keydown', this.confirmKey, true); this.confirmKey = null; }
     };
     const yes = el('button', 'mc-btn danger', row) as HTMLButtonElement;
-    yes.textContent = opts.yes ?? 'Delete';
+    put(yes, opts.yes ?? 'Delete');
     yes.onclick = () => { this.audio.play('click'); close(); onConfirm(); };
     const no = el('button', 'mc-btn', row) as HTMLButtonElement;
-    no.textContent = opts.no ?? 'Cancel';
+    put(no, opts.no ?? 'Cancel');
     no.onclick = () => { this.audio.play('click'); close(); };
     if (this.confirmKey) document.removeEventListener('keydown', this.confirmKey, true);
     this.confirmKey = (e: KeyboardEvent): void => {
@@ -1467,7 +1478,7 @@ export class HUD {
 
   /** World loading ('Generating world', a live terrain diorama + stages) or an
    *  indeterminate spinner (progress = false: saving, quitting). */
-  showLoading(text: string, progress = true): void {
+  showLoading(text: string | Msg, progress = true): void {
     if (this.loadFadeTimer) { clearTimeout(this.loadFadeTimer); this.loadFadeTimer = null; }
     this.loadingEl.classList.remove('hidden', 'fade-out');
     this.loadingEl.innerHTML = '';
@@ -1563,7 +1574,7 @@ export class HUD {
     this.pauseMainEl = main;
     const panel = el('div', 'mc-panel pause-panel', main);
     const head = el('div', 'pause-head', panel);
-    el('h2', 'panel-title', head, 'Game Menu');
+    txt('h2', 'panel-title', head, 'Game Menu');
     this.pauseInfoEl = el('div', 'pause-info', head);
     key(panel, 'Back to Game', () => this.pauseH?.onResume(), a, 'go wide back-btn', 'play');
     const grid = el('div', 'pause-grid', panel);
@@ -1583,7 +1594,7 @@ export class HUD {
     }, a, '', 'save');
     const foot = el('div', 'pause-foot', panel);
     const modeBtn = key(foot, '', () => this.pauseH?.onToggleMode(), a, '', 'mode');
-    this.pauseSyncers.push(() => relabel(modeBtn, `Game Mode: ${this.pauseMode === 'survival' ? 'Survival' : 'Creative'}`));
+    this.pauseSyncers.push(() => relabel(modeBtn, this.pauseMode === 'survival' ? 'Game Mode: Survival' : 'Game Mode: Creative'));
     const quit = key(foot, 'Save and Quit', () => {
       relabel(quit, this.multiplayer ? 'Disconnecting…' : 'Saving…');
       quit.disabled = true;
@@ -1593,7 +1604,7 @@ export class HUD {
     this.pauseQuit = quit;
     this.pauseSyncers.push(() => { if (!quit.disabled) relabel(quit, this.multiplayer ? 'Disconnect' : 'Save and Quit'); });
     this.pauseSyncers.push(() => {
-      this.pauseInfoEl!.textContent = [this.infoKey ? this.infoTop.textContent!.split('  ')[0] : '', this.biomeNext].filter(Boolean).join(', ');
+      this.pauseInfoEl!.textContent = [this.infoKey ? this.infoTop.textContent!.split('  ')[0] : '', t(this.biomeNext)].filter(Boolean).join(t(', ##between words'));
     });
     this.pauseBuilt = true;
   }
@@ -1610,17 +1621,17 @@ export class HUD {
   // Death
   // =========================================================================
 
-  showDeath(onRespawn: () => void, onTitle: () => void, cause = '', at?: { x: number; y: number; z: number }): void {
+  showDeath(onRespawn: () => void, onTitle: () => void, cause: string | Msg = '', at?: { x: number; y: number; z: number }): void {
     this.deathEl.classList.remove('hidden');
     this.deathEl.innerHTML = '';
     const box = el('div', 'death-box', this.deathEl);
-    const t = el('div', 'death-title', box, 'You Died!');
-    t.setAttribute('role', 'heading');
-    if (cause) el('div', 'death-cause', box, cause);
+    const title = txt('div', 'death-title', box, 'You Died!');
+    title.setAttribute('role', 'heading');
+    if (cause) txt('div', 'death-cause', box, cause);
     if (at) {
       const p = el('div', 'death-pos', box);
-      el('span', '', p, `Your things are at ${Math.floor(at.x)}, ${Math.floor(at.y)}, ${Math.floor(at.z)}`);
-      el('span', '', p, 'They stay there for a few minutes');
+      put(el('span', '', p), 'Your things are at {x}, {y}, {z}', { x: Math.floor(at.x), y: Math.floor(at.y), z: Math.floor(at.z) });
+      txt('span', '', p, 'They stay there for a few minutes');
     }
     const col = el('div', 'death-col', box);
     const r = key(col, 'Respawn', () => onRespawn(), this.audio, 'go', 'heart');
@@ -1762,44 +1773,48 @@ export class HUD {
   /** A short category label, shown in blue-italic like vanilla's mod line. */
   private itemCategory(id: number): string {
     const d = def(id);
-    if (d.armor) return `Armor (${['Head', 'Chest', 'Legs', 'Feet'][d.armor.slot] ?? 'Body'})`;
-    if (d.toolInfo) return d.toolInfo.kind === 'sword' ? 'Weapon' : 'Tool';
-    if (d.bow) return 'Ranged Weapon';
-    if (d.food) return 'Food';
-    if (id === I.MOB_CATCHER || id === I.MOB_CATCHER_FILLED) return 'Pet Capture';
-    if (d.block) return d.solid ? 'Building Block' : 'Decoration';
-    return 'Material';
+    if (d.armor) return [t('Armor (Head)'), t('Armor (Chest)'), t('Armor (Legs)'), t('Armor (Feet)')][d.armor.slot] ?? t('Armor (Body)');
+    if (d.toolInfo) return d.toolInfo.kind === 'sword' ? t('Weapon') : t('Tool');
+    if (d.bow) return t('Ranged Weapon');
+    if (d.food) return t('Food');
+    if (id === I.MOB_CATCHER || id === I.MOB_CATCHER_FILLED) return t('Pet Capture');
+    if (d.block) return d.solid ? t('Building Block') : t('Decoration');
+    return t('Material');
+  }
+
+  private itemName(item: SlotData): string {
+    return item.mob ? t('Captured {mob}', { mob: m(mobLabel(item.mob)) }) : t(def(item.id).label);
   }
 
   /** Build the rich tooltip body for a stack into `box`. */
   private fillTooltip(box: HTMLElement, item: SlotData): void {
     const d = def(item.id);
     const name = el('div', 'tt-name', box);
-    name.textContent = item.mob ? `Captured ${mobLabel(item.mob)}` : d.label;
+    name.textContent = this.itemName(item);
     name.style.color = this.itemAccent(item.id);
     el('div', 'tt-cat', box).textContent = this.itemCategory(item.id);
     for (const [k, lvl] of Object.entries(item.ench ?? {})) {
       const l = el('div', 'tt-line tt-epic', box);
-      l.textContent = enchantLabel(k, lvl);
+      l.textContent = enchantText(k, lvl);
     }
     const line = (text: string, cls = ''): HTMLElement => {
       const l = el('div', `tt-line${cls ? ` ${cls}` : ''}`, box);
       l.textContent = text;
       return l;
     };
-    const tiers: Record<number, string> = { 2: 'Wood', 4: 'Stone', 6: 'Iron', 8: 'Diamond', 10: 'Netherite' };
+    const tiers: Record<number, Msg> = { 2: m('Mines like wood'), 4: m('Mines like stone'), 6: m('Mines like iron'), 8: m('Mines like diamond'), 10: m('Mines like netherite') };
     if (d.toolInfo) {
-      line('When in Main Hand:', 'tt-gap tt-grey');
-      line(` ${d.toolInfo.damage} Attack Damage`, 'tt-good');
-      if (d.toolInfo.kind !== 'sword' && tiers[d.toolInfo.tier]) line(` ${tiers[d.toolInfo.tier]}-tier mining`, 'tt-good');
+      line(t('When in the hand:'), 'tt-gap tt-grey');
+      line(` ${t('{n} attack damage', { n: d.toolInfo.damage })}`, 'tt-good');
+      if (d.toolInfo.kind !== 'sword' && tiers[d.toolInfo.tier]) line(` ${msg(tiers[d.toolInfo.tier])}`, 'tt-good');
     }
-    if (d.bow) { line('When drawn:', 'tt-gap tt-grey'); line(' Hold to charge, release to fire', 'tt-good'); }
+    if (d.bow) { line(t('When drawn:'), 'tt-gap tt-grey'); line(` ${t('Hold to charge, release to fire')}`, 'tt-good'); }
     if (d.armor) {
-      line(`When on ${['Head', 'Body', 'Legs', 'Feet'][d.armor.slot] ?? 'Body'}:`, 'tt-gap tt-grey');
-      line(` +${d.armor.points} Armor`, 'tt-blue');
+      line(t('When worn:'), 'tt-gap tt-grey');
+      line(` ${t('+{n} armor', { n: d.armor.points })}`, 'tt-blue');
     }
     if (d.food) {
-      const l = line(`Restores ${d.food} `, 'tt-gap tt-food');
+      const l = line(`${t('Restores {n}', { n: d.food })} `, 'tt-gap tt-food');
       const shanks = Math.ceil(d.food / 2);
       for (let k = 0; k < shanks; k++) {
         const icon = shankIcon(k === shanks - 1 && d.food % 2 === 1 ? 'half' : 'full');
@@ -1807,11 +1822,11 @@ export class HUD {
         l.appendChild(icon);
       }
     }
-    if (d.fuel) line(`Fuel: smelts ${+(d.fuel / SMELT_TIME).toFixed(1)} items`, 'tt-grey');
-    if (item.mob) line(`Contains: ${mobLabel(item.mob)}`, 'tt-epic');
+    if (d.fuel) line(t('Fuel: smelts {n} items', { n: +(d.fuel / SMELT_TIME).toFixed(1) }), 'tt-grey');
+    if (item.mob) line(t('Contains: {mob}', { mob: m(mobLabel(item.mob)) }), 'tt-epic');
     if (d.durability) {
       const cur = item.dur ?? d.durability;
-      line(`Durability: ${cur} / ${d.durability}`, 'tt-gap');
+      line(t('Durability: {n} / {max}', { n: cur, max: d.durability }), 'tt-gap');
       const bar = el('div', 'tt-dur', box);
       const f = el('div', 'fill', bar);
       const ratio = Math.max(0, Math.min(1, cur / d.durability));
@@ -2259,7 +2274,7 @@ export class HUD {
       return;
     }
     const h = el('div', 'id-help', box);
-    for (const [k, v] of [['Tap', 'pick up, put down'], ['Drag', 'carry or spread'], ['Hold', 'take half'], ['Tap twice', 'send across']]) {
+    for (const [k, v] of [[t('Tap'), t('pick up, put down')], [t('Drag'), t('carry or spread')], [t('Hold'), t('take half')], [t('Tap twice'), t('send across')]]) {
       const r = el('span', '', h);
       el('b', '', r, k);
       r.append(` ${v}`);
@@ -2274,7 +2289,7 @@ export class HUD {
     if (item) {
       s.appendChild(this.iconCanvas(item));
       if (item.count > 1) this.countEl(s, item.count);
-      s.setAttribute('aria-label', `${item.mob ? `Captured ${mobLabel(item.mob)}` : def(item.id).label}${item.count > 1 ? ` x${item.count}` : ''}`);
+      s.setAttribute('aria-label', this.itemName(item) + (item.count > 1 ? ` x${item.count}` : ''));
       // styled tooltip on hover (mouse only; touch has the detail strip)
       s.addEventListener('pointerenter', (e) => {
         if (e.pointerType !== 'touch' && !this.cursor && !this.gesture) this.showTooltip(item, e.clientX, e.clientY);
@@ -2348,8 +2363,7 @@ export class HUD {
 
   private recipeVisible(r: RecipeView, inv: Inventory, craftW: number, craftGrid: Slot[]): boolean {
     if (this.recipeSearchQuery) {
-      const label = def(r.out).label.toLowerCase();
-      if (!label.includes(this.recipeSearchQuery)) return false;
+      if (!named(def(r.out), this.recipeSearchQuery)) return false;
     }
     // show every recipe regardless of the current grid size; ones that need a
     // crafting table are still listed (and explain themselves when clicked), so
@@ -2359,15 +2373,15 @@ export class HUD {
     return this.recipeCategory(r) === this.recipeFilter;
   }
 
-  private recipeBlockedReason(r: RecipeView, inv: Inventory, craftW: number, craftGrid: Slot[] = []): string {
-    if (r.out === B.PORTAL) return 'Build 4x5 Obsidian frame & ignite with Flint & Steel. Teleports to the Nether map. (1:8 coordinates)';
-    if (!this.recipeFitsGrid(r, craftW)) return 'Requires crafting table';
-    if (this.cursor) return 'Clear cursor first';
+  private recipeBlockedReason(r: RecipeView, inv: Inventory, craftW: number, craftGrid: Slot[] = []): Msg {
+    if (r.out === B.PORTAL) return m('Build a 4x5 obsidian frame and light it with flint and steel. It leads to the Nether, where one block is eight up here.');
+    if (!this.recipeFitsGrid(r, craftW)) return m('Requires crafting table');
+    if (this.cursor) return m('Put down what you hold first');
     const missing = r.counts
       .map((need) => ({ ...need, have: this.haveCount(inv, need.id, r.out, craftGrid) }))
       .filter((need) => need.have < need.count);
-    if (missing.length === 0) return 'Ready';
-    return `Missing ${missing.map((need) => `${need.count - need.have} ${def(need.id).label}`).join(', ')}`;
+    if (missing.length === 0) return READY;
+    return m('Missing {items}', { items: missing.map((need) => t('{n} {item}##missing', { n: need.count - need.have, item: m(def(need.id).label) })).join(t(', ##between words')) });
   }
 
   private takeFromInventory(inv: Inventory, id: number, count: number): boolean {
@@ -2479,7 +2493,7 @@ export class HUD {
     for (const need of r.counts) {
       const have = this.haveCount(inv, need.id, r.out, craftGrid);
       const chip = el('span', have >= need.count ? 'need-ok' : 'need-miss', needs);
-      chip.textContent = `${Math.min(have, need.count)}/${need.count} ${def(need.id).label}`;
+      chip.textContent = `${Math.min(have, need.count)}/${need.count} ${t(def(need.id).label)}`;
     }
   }
 
@@ -2488,9 +2502,9 @@ export class HUD {
     craftW: number, craftGrid: Slot[]): void {
     box.innerHTML = '';
     if (!r) {
-      el('div', 'recipe-hint', box).textContent = touchUI()
+      txt('div', 'recipe-hint', box, touchUI()
         ? 'Tap a recipe to lay it out. Green ones are ready to make.'
-        : 'Hover a recipe to see its ingredients. Click to fill the grid.';
+        : 'Hover a recipe to see its ingredients. Click to fill the grid.');
       return;
     }
     const top = el('div', 'recipe-detail-top', box);
@@ -2502,12 +2516,12 @@ export class HUD {
     if (r.n > 1) this.countEl(out, r.n);
     const text = el('div', 'recipe-text', box);
     const name = el('div', 'recipe-title', text);
-    name.textContent = def(r.out).label + (r.n > 1 ? ` x${r.n}` : '');
+    name.textContent = t(def(r.out).label) + (r.n > 1 ? ` x${r.n}` : '');
     name.style.color = this.itemAccent(r.out);
     this.recipeNeedsEl(r, inv, craftGrid, text);
     const why = this.recipeBlockedReason(r, inv, craftW, craftGrid);
-    const st = el('div', `recipe-status${why === 'Ready' ? ' ok' : ''}`, text);
-    st.textContent = why === 'Ready' ? (touchUI() ? 'Ready: tap to lay it out' : 'Click to place in the grid') : why;
+    const st = el('div', `recipe-status${why === READY ? ' ok' : ''}`, text);
+    put(st, why !== READY ? why : touchUI() ? 'Ready: tap to lay it out' : 'Click to place in the grid');
   }
 
   /** Category tabs (icons) with a search box that opens in their place on phones. */
@@ -2518,8 +2532,7 @@ export class HUD {
     const box = (into: HTMLElement): void => {
       const inp = el('input', 'recipe-search menu-input', into);
       inp.type = 'search';
-      inp.placeholder = search.label;
-      inp.setAttribute('aria-label', search.label);
+      putAttr(putAttr(inp, 'placeholder', search.label), 'aria-label', search.label);
       inp.value = search.value;
       inp.enterKeyHint = 'done';
       inp.onfocus = () => search.focus(true);
@@ -2537,25 +2550,24 @@ export class HUD {
     if (compact && this.searchOpen) {
       box(bar);
       const x = el('button', 'filter-tab filter-x', bar, '✕');
-      x.type = 'button'; x.setAttribute('aria-label', 'Close search');
+      x.type = 'button'; putAttr(x, 'aria-label', 'Close search');
       x.onclick = () => { this.searchOpen = false; search.on(''); this.audio.ui('tab'); rerender(); };
       return;
     }
     const row = el('div', 'filter-tabs', bar);
     row.setAttribute('role', 'tablist');
-    for (const t of tabs) {
-      const b = el('button', `filter-tab${cur === t.id ? ' on' : ''}`, row);
+    for (const tab of tabs) {
+      const b = el('button', `filter-tab${cur === tab.id ? ' on' : ''}`, row);
       b.type = 'button';
-      b.title = t.label;
       b.setAttribute('role', 'tab');
-      b.setAttribute('aria-label', t.label);
-      b.setAttribute('aria-selected', String(cur === t.id));
-      b.appendChild(typeof t.icon === 'number' ? this.iconCanvas({ id: t.icon, count: 1 }) : icon(t.icon));
-      b.onclick = () => { this.audio.ui('tab'); pick(t.id); rerender(); };
+      tip(b, tab.label);
+      b.setAttribute('aria-selected', String(cur === tab.id));
+      b.appendChild(typeof tab.icon === 'number' ? this.iconCanvas({ id: tab.icon, count: 1 }) : icon(tab.icon));
+      b.onclick = () => { this.audio.ui('tab'); pick(tab.id); rerender(); };
     }
     if (compact) {
       const b = el('button', `filter-tab${search.value ? ' on' : ''}`, row);
-      b.type = 'button'; b.title = search.label; b.setAttribute('aria-label', search.label);
+      b.type = 'button'; tip(b, search.label);
       b.appendChild(icon('search'));
       // focus inside the tap, or a phone won't raise its keyboard
       b.onclick = () => { this.searchOpen = true; this.audio.ui('tab'); rerender(); (this.containerEl.querySelector('.recipe-search') as HTMLElement | null)?.focus(); };
@@ -2567,7 +2579,7 @@ export class HUD {
     let countLbl: HTMLElement | null = null;
     if (!compact) {
       const head = el('div', 'book-head', book);
-      el('div', 'panel-title', head, 'Recipes');
+      txt('div', 'panel-title', head, 'Recipes');
       countLbl = el('div', 'recipe-count', head);
     }
     this.filterBar<RecipeFilter>(book, compact, [
@@ -2589,17 +2601,17 @@ export class HUD {
       bookGrid.innerHTML = '';
       const recipes = allRecipes()
         .filter((r) => this.recipeVisible(r, inv, view.craftW, view.craftGrid))
-        .map((r) => ({ r, label: def(r.out).label, k: this.canFillRecipe(r, inv, view.craftW, view.craftGrid) ? 0 : this.recipeFitsGrid(r, view.craftW) ? 1 : 2,
+        .map((r) => ({ r, label: t(def(r.out).label), k: this.canFillRecipe(r, inv, view.craftW, view.craftGrid) ? 0 : this.recipeFitsGrid(r, view.craftW) ? 1 : 2,
           have: r.counts.reduce((n, c) => n + Math.min(1, this.haveCount(inv, c.id, r.out, view.craftGrid) / c.count), 0) / r.counts.length,
           basic: BASICS.get(def(r.out).name) ?? 99 }))
         // what you can make, what only lacks a table, what everyone starts with, the rest by how much of it you have
-        .sort((a, b) => (a.k ? 1 : 0) - (b.k ? 1 : 0) || (a.k ? (b.have === 1 ? 1 : 0) - (a.have === 1 ? 1 : 0) : 0) || a.basic - b.basic || (a.k ? b.have - a.have : 0) || a.k - b.k || a.label.localeCompare(b.label))
+        .sort((a, b) => (a.k ? 1 : 0) - (b.k ? 1 : 0) || (a.k ? (b.have === 1 ? 1 : 0) - (a.have === 1 ? 1 : 0) : 0) || a.basic - b.basic || (a.k ? b.have - a.have : 0) || a.k - b.k || a.label.localeCompare(b.label, locale()))
         // (one line for planks, not one for every kind of log you don't have)
         .filter((x, i, all) => x.k === 0 || x.basic === 99 || !!this.recipeSearchQuery || all.findIndex((y) => y.r.out === x.r.out) === i);
       if (recipes.length === 0) {
-        el('div', 'recipe-empty', bookGrid, this.recipeFilter === 'ready' ? 'Nothing to craft yet. Gather more materials!' : 'No recipes match');
+        txt('div', 'recipe-empty', bookGrid, this.recipeFilter === 'ready' ? 'Nothing to craft yet. Gather more materials!' : 'No recipes match');
       }
-      if (countLbl) countLbl.textContent = `${recipes.filter((x) => x.k === 0).length} ready`;
+      if (countLbl) put(countLbl, '{n} ready', { n: recipes.filter((x) => x.k === 0).length });
       for (const { r, label, k } of recipes) {
         const cell = el('button', `recipe-card${k === 0 ? ' avail' : k === 1 ? ' missing' : ' locked'}`, bookGrid);
         cell.type = 'button';
@@ -2608,7 +2620,7 @@ export class HUD {
         if (k === 2) el('span', 'recipe-badge', cell).appendChild(scaled(GUI_ICONS.table(), 1));
         // screen-reader / harness friendly name (visually the icon speaks for it)
         el('span', 'recipe-name sr-only', cell, label);
-        cell.setAttribute('aria-label', `${label}: ${this.recipeBlockedReason(r, inv, view.craftW, view.craftGrid)}`);
+        cell.setAttribute('aria-label', `${label}: ${msg(this.recipeBlockedReason(r, inv, view.craftW, view.craftGrid))}`);
         const show = (): void => { if (detail) this.showRecipeDetail(detail, r, inv, view.craftW, view.craftGrid); };
         cell.addEventListener('pointerenter', show);
         cell.addEventListener('focus', show);
@@ -2641,9 +2653,7 @@ export class HUD {
   }
 
   private sectionLabel(parent: HTMLElement, text: string): HTMLElement {
-    const l = el('div', 'ctr-label', parent);
-    l.textContent = text;
-    return l;
+    return txt('div', 'ctr-label', parent, text);
   }
 
   /** 3-column slot grid helper, column count via CSS var. */
@@ -2657,7 +2667,7 @@ export class HUD {
     const preview = el('div', 'player-preview', parent);
     preview.appendChild(scaled(drawPlayerFigure(inv.armor.map((a) => (a ? def(a.id).name : null))), 4));
     const pts = inv.armorPoints();
-    if (pts > 0) el('div', 'preview-armor', preview, `Armor ${pts}`);
+    if (pts > 0) put(el('div', 'preview-armor', preview), 'Armor {n}', { n: pts });
   }
 
   /** Phones held sideways get two short panels side by side. */
@@ -2693,16 +2703,16 @@ export class HUD {
     // on touch, where there's no E/Esc key)
     const header = el('div', 'ctr-header', panel);
     const title = el('div', 'panel-title ctr-title', header);
-    title.textContent =
-      view.kind === 'table' ? 'Crafting Table' :
+    const name = view.kind === 'table' ? 'Crafting Table' :
       view.kind === 'furnace' ? 'Furnace' :
       view.kind === 'chest' && !chestAside ? 'Chest' :
       view.kind === 'trade' ? 'Villager Trades' : 'Inventory';
-    panel.setAttribute('aria-label', title.textContent);
+    put(title, name);
+    putAttr(panel, 'aria-label', name);
     const hbtns = el('div', 'ctr-hbtns', header);
-    const hbtn = (cls: string, tip: string, ico: string, run: () => void): HTMLButtonElement => {
+    const hbtn = (cls: string, name: string, ico: string, run: () => void): HTMLButtonElement => {
       const b = el('button', cls, hbtns);
-      b.type = 'button'; b.title = tip; b.setAttribute('aria-label', tip);
+      b.type = 'button'; tip(b, name);
       b.appendChild(icon(ico));
       b.addEventListener('pointerdown', (e) => { e.preventDefault(); this.audio.play('click'); run(); rerender(); });
       return b;
@@ -2729,14 +2739,14 @@ export class HUD {
     };
     const armorSlots = (parent: HTMLElement, cls: string): void => {
       const col = el('div', `armor-col ${cls}`, parent);
-      const names = ['Helmet', 'Chestplate', 'Leggings', 'Boots'];
+      const names = [m('Helmet slot'), m('Chestplate slot'), m('Leggings slot'), m('Boots slot')];
       for (let i = 0; i < 4; i++) {
         const s = this.slotEl(col, inv.armor[i], (btn, shift) => {
           if (shift) { if (this.transfer(inv.armor, i, inv.slots, 0, 36)) inv.onChange(); }
           else this.clickArmorSlot(inv, i, btn);
           rerender();
         }, `armor-slot${inv.armor[i] ? '' : ` empty-${i}`}`);
-        if (!inv.armor[i]) s.title = `${names[i]} slot`;
+        if (!inv.armor[i]) putAttr(s, 'title', names[i]);
       }
     };
 
@@ -2745,54 +2755,53 @@ export class HUD {
       const sec = el('div', 'ctr-section', panel);
       const list = el('div', 'trade-list', sec);
       for (let i = 0; i < view.trades.length; i++) {
-        const t = view.trades[i];
-        const lockedOut = t.uses >= t.max;
-        const canAfford = inv.count(t.give) >= t.giveCount;
-        const hasRoom = this.inventorySpaceAfterRemoving(inv, t.get, t.give, t.giveCount) >= t.getCount;
+        const offer = view.trades[i];
+        const lockedOut = offer.uses >= offer.max;
+        const canAfford = inv.count(offer.give) >= offer.giveCount;
+        const hasRoom = this.inventorySpaceAfterRemoving(inv, offer.get, offer.give, offer.giveCount) >= offer.getCount;
         const canTrade = !lockedOut && canAfford && hasRoom;
         const row = el('div', `trade-row${lockedOut ? ' locked' : canTrade ? ' ok' : ' poor'}`, list);
         // give slot
         const giveSlot = el('div', 'mc-slot', row);
-        giveSlot.appendChild(this.iconCanvas({ id: t.give, count: t.giveCount }));
-        if (t.giveCount > 1) this.countEl(giveSlot, t.giveCount);
+        giveSlot.appendChild(this.iconCanvas({ id: offer.give, count: offer.giveCount }));
+        if (offer.giveCount > 1) this.countEl(giveSlot, offer.giveCount);
         el('div', 'gui-arrow small', row);
         // get slot
         const getSlot = el('div', 'mc-slot', row);
-        getSlot.appendChild(this.iconCanvas({ id: t.get, count: t.getCount }));
-        if (t.getCount > 1) this.countEl(getSlot, t.getCount);
+        getSlot.appendChild(this.iconCanvas({ id: offer.get, count: offer.getCount }));
+        if (offer.getCount > 1) this.countEl(getSlot, offer.getCount);
         const info = el('div', 'trade-info', row);
-        el('div', 'trade-name', info).textContent = def(t.get).label;
-        el('div', 'trade-uses', info).textContent = lockedOut ? 'Out of stock'
-          : !hasRoom ? 'Inventory full'
-          : `${t.max - t.uses} left, you have ${inv.count(t.give)} ${def(t.give).label}`;
+        put(el('div', 'trade-name', info), def(offer.get).label);
+        put(el('div', 'trade-uses', info), lockedOut ? 'Out of stock' : !hasRoom ? 'Inventory full' : '{left} left, you have {n} {item}',
+          { left: offer.max - offer.uses, n: inv.count(offer.give), item: m(def(offer.give).label) });
         if (canTrade) {
           row.style.cursor = 'pointer';
           row.tabIndex = 0;
           const doTrade = (): void => {
             // Recheck both sides before charging: rapid input must not buy an
             // item that has sold out or no longer fits in the inventory.
-            if (t.uses >= t.max || inv.count(t.give) < t.giveCount ||
-              this.inventorySpaceAfterRemoving(inv, t.get, t.give, t.giveCount) < t.getCount) {
+            if (offer.uses >= offer.max || inv.count(offer.give) < offer.giveCount ||
+              this.inventorySpaceAfterRemoving(inv, offer.get, offer.give, offer.giveCount) < offer.getCount) {
               this.audio.play('fail');
               rerender();
               return;
             }
-            let need = t.giveCount;
+            let need = offer.giveCount;
             for (let s = 0; s < inv.slots.length && need > 0; s++) {
               const sl = inv.slots[s];
-              if (sl && sl.id === t.give) {
+              if (sl && sl.id === offer.give) {
                 const take = Math.min(need, sl.count);
                 sl.count -= take; need -= take;
                 if (sl.count <= 0) inv.slots[s] = null;
               }
             }
-            const left = inv.add(t.get, t.getCount);
+            const left = inv.add(offer.get, offer.getCount);
             if (left > 0) {
               // The capacity check above makes this unreachable in the current
               // single-threaded UI, but never silently discard an item.
-              this.onDropLeftover(t.get, left);
+              this.onDropLeftover(offer.get, left);
             }
-            t.uses++;
+            offer.uses++;
             this.audio.play('level');
             this.onTrade();
             inv.onChange();
@@ -2809,7 +2818,7 @@ export class HUD {
     if (view.kind === 'chest' && view.chest) {
       const chest = view.chest;
       const sec = el('div', 'ctr-section chest-section', chestAside ? side! : panel);
-      if (chestAside) side!.prepend(el('div', 'ctr-header')), el('div', 'panel-title', side!.firstElementChild as HTMLElement, 'Chest');
+      if (chestAside) side!.prepend(el('div', 'ctr-header')), txt('div', 'panel-title', side!.firstElementChild as HTMLElement, 'Chest');
       const grid = this.grid(sec, 9);
       for (let i = 0; i < chest.slots.length; i++) {
         this.slotEl(grid, chest.slots[i], (btn, shift) => {
@@ -2894,7 +2903,7 @@ export class HUD {
       const sec = el('div', 'ctr-section furnace-area', panel);
 
       const left = el('div', 'furnace-col', sec);
-      this.slotEl(left, f.input, (btn, shift) => {
+      putAttr(this.slotEl(left, f.input, (btn, shift) => {
         const arr: Slot[] = [f.input];
         if (shift) this.transfer(arr, 0, inv.slots, 0, 36);
         else this.clickSlot(arr, 0, btn);
@@ -2902,11 +2911,11 @@ export class HUD {
         inv.onChange();
         this.onContainerChange();
         rerender();
-      }).title = 'Item to smelt';
+      }), 'title', 'Item to smelt');
       const flame = el('div', 'furnace-flame', left);
       flame.appendChild(scaled(GUI_ICONS.flameOut(), 2));
       el('div', 'fill', flame).appendChild(scaled(GUI_ICONS.flameLit(), 2));
-      this.slotEl(left, f.fuel, (btn, shift) => {
+      putAttr(this.slotEl(left, f.fuel, (btn, shift) => {
         const arr: Slot[] = [f.fuel];
         if (shift) this.transfer(arr, 0, inv.slots, 0, 36);
         else this.clickSlot(arr, 0, btn);
@@ -2914,7 +2923,7 @@ export class HUD {
         inv.onChange();
         this.onContainerChange();
         rerender();
-      }).title = 'Fuel';
+      }), 'title', 'Fuel');
 
       const mid = el('div', 'furnace-col', sec);
       const arrow = el('div', 'gui-arrow furnace-arrow', mid);
@@ -2944,7 +2953,7 @@ export class HUD {
 
     // --- creative palette -------------------------------------------------------
     if (view.kind === 'creative' && side) {
-      if (!compact) el('div', 'panel-title', el('div', 'book-head', side), 'All Items');
+      if (!compact) txt('div', 'panel-title', el('div', 'book-head', side), 'All Items');
       this.filterBar<CreativeTab>(side, compact, [
         { id: 'all', label: 'Everything', icon: 'all' },
         { id: 'blocks', label: 'Blocks', icon: B.STONE_BRICKS },
@@ -2964,7 +2973,7 @@ export class HUD {
         let shown = 0;
         for (const id of CREATIVE_ITEMS) {
           const d = def(id);
-          if (q && !d.label.toLowerCase().includes(q) && !d.name.toLowerCase().includes(q)) continue;
+          if (q && !named(d, q) && !d.name.toLowerCase().includes(q)) continue;
           const cat = d.toolInfo || d.bow || d.armor || id === I.FISHING_ROD ? 'tools'
             : d.food ? 'food'
             : d.block || DOOR_ITEMS.has(id) ? 'blocks'
@@ -2980,7 +2989,7 @@ export class HUD {
             this.renderCursor();
           }, 'palette');
         }
-        if (shown === 0) el('div', 'recipe-empty', grid, 'No items match your search');
+        if (shown === 0) txt('div', 'recipe-empty', grid, 'No items match your search');
       };
       fillPalette();
       grid.scrollTop = creativeScroll;
@@ -2993,8 +3002,7 @@ export class HUD {
         this.cursor = null;
         this.renderCursor();
       }, 'trash-slot');
-      trash.title = 'Destroy Item';
-      trash.setAttribute('aria-label', 'Destroy item');
+      tip(trash, 'Destroy item');
       trash.appendChild(scaled(GUI_ICONS.trash(), 2));
     }
 

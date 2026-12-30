@@ -4,7 +4,7 @@
 
 import type { AudioEngine } from '../engine/Audio';
 import { icon } from './icons';
-import { locale, put, putAttr, t, tn, type Msg } from '../i18n';
+import { locale, msg, put, putAttr, t, tn, type Msg } from '../i18n';
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, parent?: HTMLElement, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -12,6 +12,25 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, 
   if (text !== undefined) e.textContent = text;
   if (parent) parent.appendChild(e);
   return e;
+}
+
+/** An element with a text of the game in it, kept in the player's language. */
+export function txt<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent: HTMLElement, text: string | Msg): HTMLElementTagNameMap[K] {
+  return put(el(tag, cls, parent), text);
+}
+
+/** The name of a control, for the pointer's tooltip and for screen readers. */
+export function tip<E extends Element>(e: E, text: string | Msg): E { return putAttr(putAttr(e, 'title', text), 'aria-label', text); }
+
+/** Text with marks in it: **bold**, and [name] for a small picture from `marks`. */
+export function rich(e: HTMLElement, en: string | Msg, marks: Record<string, () => Node> = {}): void {
+  e.textContent = '';
+  for (const part of msg(en).split(/(\*\*.+?\*\*|\[\w+\])/)) {
+    const mark = /^\[(\w+)\]$/.exec(part)?.[1];
+    if (part.startsWith('**')) el('b', '', e, part.slice(2, -2));
+    else if (mark && marks[mark]) e.append(marks[mark]());
+    else if (part) e.append(part);
+  }
 }
 
 /** "3 minutes ago"-style relative time for the lists of worlds. */
@@ -60,7 +79,7 @@ export function toggle(parent: HTMLElement, name: string, get: () => boolean, se
 }
 
 /** A row of mutually exclusive keys. */
-export function choice<T>(parent: HTMLElement, name: string, options: [T, string][], get: () => T, set: (v: T) => void, audio: AudioEngine): Control {
+export function choice<T>(parent: HTMLElement, name: string, options: [T, string | Msg][], get: () => T, set: (v: T) => void, audio: AudioEngine): Control {
   const g = el('div', 'mc-seg', parent);
   g.setAttribute('role', 'radiogroup');
   putAttr(g, 'aria-label', name);
@@ -105,8 +124,7 @@ export function slider(parent: HTMLElement, name: string, min: number, max: numb
 export function closeKey(parent: HTMLElement, onClose: () => void): HTMLButtonElement {
   const b = el('button', 'ctr-close', parent, '✕');
   b.type = 'button';
-  putAttr(b, 'title', 'Close');
-  putAttr(b, 'aria-label', 'Close');
+  tip(b, 'Close');
   b.onclick = onClose;
   return b;
 }

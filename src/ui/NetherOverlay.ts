@@ -4,6 +4,7 @@
 // Compass readout (a needle + distance to the portal you last used).
 
 import { setStyle } from './frameDom';
+import { t } from '../i18n';
 
 const SW = 128, SH = 72; // swirl canvas; CSS scales it smoothly to the screen
 
@@ -118,13 +119,13 @@ export class NetherOverlay {
     let angle: number;
     if (!target) {
       angle = performance.now() / 160;
-      this.compassText.textContent = 'No portal remembered here';
+      this.compassText.textContent = t('No portal remembered here');
     } else {
       const dx = target.x - px, dz = target.z - pz;
       const bearing = Math.atan2(dx, -dz);
       const heading = Math.atan2(-Math.sin(yaw), Math.cos(yaw));
       angle = bearing - heading;
-      this.compassText.textContent = `${Math.round(Math.hypot(dx, dz))} m to portal`;
+      this.compassText.textContent = t('{n} m to portal', { n: Math.round(Math.hypot(dx, dz)) });
     }
     ctx.save();
     ctx.translate(16, 16);

@@ -9,7 +9,8 @@ import type { GameMode } from '../engine/Player';
 import type { SaveSummary } from '../engine/Persistence';
 import { B, I } from '../engine/Blocks';
 import type { MenuHandlers, WorldMeta } from './HUD';
-import { el, key, timeAgo } from './dom';
+import { el, key, rich, timeAgo, txt } from './dom';
+import { getLang, m, onLang, putAttr, t, type Lang, type Msg } from '../i18n';
 import { linked } from '../net/servers';
 import { MultiplayerCard } from './Multiplayer';
 import { icon } from './icons';
@@ -25,25 +26,26 @@ export interface TitleHost {
   audio: AudioEngine;
   metas: () => Record<string, WorldMeta>;
   forgetMeta: (slot: string) => void;
-  confirm: (message: string, yes: () => void, opts: { title: string; yes: string; detail: string }) => void;
+  confirm: (message: string | Msg, yes: () => void, opts: { title: string | Msg; yes: string | Msg; detail: string | Msg }) => void;
   pickPack: (h: MenuHandlers) => void;
   pickWorld: (h: MenuHandlers) => void;
   openOptions: () => void;
   openControls: () => void;
+  setLang: (l: Lang) => void;
 }
 
 const SPLASHES = [
-  'Punch a tree!', 'Now with beds!', 'Also try the Nether!', 'Mind the burstpods!', 'Tame a wolf!',
-  'Every pixel is code!', 'Diamonds!', 'Watch out for lava!', 'Sleep through the night!', 'Pets fight back!',
-  'Built from scratch!', 'Craft away!', 'Never dig straight down!', 'Blocky and proud!', 'Mind the skeletons!',
-  'Chunk by chunk!', 'Moo!', 'Villagers trade!', 'Hold to run!', 'Look behind you!',
+  m('Punch a tree!'), m('Now with beds!'), m('Also try the Nether!'), m('Mind the burstpods!'), m('Tame a wolf!'),
+  m('Every pixel is code!'), m('Diamonds!'), m('Watch out for lava!'), m('Sleep through the night!'), m('Pets fight back!'),
+  m('Built from scratch!'), m('Craft away!'), m('Never dig straight down!'), m('Blocky and proud!'), m('Mind the skeletons!'),
+  m('Chunk by chunk!'), m('Moo!'), m('Villagers trade!'), m('Hold to run!'), m('Look behind you!'),
 ];
 
 function playTime(sec: number): string {
-  if (sec < 60) return 'under a minute played';
-  const m = Math.round(sec / 60);
-  if (m < 60) return `${m} min played`;
-  return `${(m / 60).toFixed(m < 600 ? 1 : 0)} h played`;
+  if (sec < 60) return t('under a minute played');
+  const min = Math.round(sec / 60);
+  if (min < 60) return t('{n} min played', { n: min });
+  return t('{n} h played', { n: (min / 60).toFixed(min < 600 ? 1 : 0) });
 }
 
 /** A stand-in picture for a world that has none yet: hills from its seed. */
@@ -80,19 +82,25 @@ export class TitleScreen {
   private tabs = new Map<TitleTab, { nav: HTMLElement; card: HTMLElement }>();
   private lastTab: TitleTab | null = null;
   private mp: MultiplayerCard | null = null;
+  private unlang = (): void => {};
 
   constructor(private root: HTMLElement, private host: TitleHost) {
     this.backdrop = new TitleBackdrop(host.atlas);
   }
 
-  hide(): void { this.mp?.show(false); this.root.classList.add('hidden'); this.backdrop.unmount(); }
+  hide(): void { this.unlang(); this.mp?.show(false); this.root.classList.add('hidden'); this.backdrop.unmount(); }
 
   show(saves: SaveSummary[], h: MenuHandlers): void {
     const { atlas, audio } = this.host;
     const root = this.root;
     root.classList.remove('hidden');
+    this.unlang();
     this.mp?.show(false);
     root.innerHTML = '';
+    /** what put() can't keep: drawn once now, and again when the language changes */
+    const redraw: (() => void)[] = [];
+    this.unlang = onLang(() => { for (const f of redraw) f(); });
+    const live = (f: () => void): void => { redraw.push(f); f(); };
     this.tabs.clear();
     // plain dirt behind the live backdrop, in case it can't draw
     root.style.backgroundImage = `linear-gradient(rgba(0,0,0,0.62), rgba(0,0,0,0.62)), url(${atlas.tileCanvas('dirt').toDataURL()})`;
@@ -114,19 +122,20 @@ export class TitleScreen {
     logo.style.width = `${logo.width * Math.max(1, Math.floor((column * dpr) / logo.width) / dpr)}px`;
     logoWrap.appendChild(logo);
     el('h1', 'menu-title sr-only', logoWrap, GAME);
-    el('div', 'menu-splash', logoWrap, SPLASHES[Math.floor(Math.random() * SPLASHES.length)]);
+    txt('div', 'menu-splash', logoWrap, SPLASHES[Math.floor(Math.random() * SPLASHES.length)]);
 
     const play = (slot: string): void => { audio.ensure(); h.onPlay(slot, null); };
     if (sorted.length) {
       const last = sorted[0], wm = metas[last.slot] ?? {};
       const c = el('button', 'continue-card', side);
       c.type = 'button';
-      c.setAttribute('aria-label', `Continue ${last.slot}`);
+      putAttr(c, 'aria-label', 'Continue {world}', { world: last.slot });
       this.picture(el('span', 'cont-pic', c), last, wm);
-      const t = el('span', 'cont-text', c);
-      el('span', 'cont-label', t, 'Continue');
-      el('span', 'cont-name', t, last.slot);
-      el('span', 'cont-meta', t, `${wm.day !== undefined ? `Day ${wm.day}, ` : ''}${timeAgo(last.lastPlayed)}`);
+      const text = el('span', 'cont-text', c);
+      txt('span', 'cont-label', text, 'Continue');
+      el('span', 'cont-name', text, last.slot);
+      const when = el('span', 'cont-meta', text);
+      live(() => { when.textContent = [wm.day !== undefined ? t('Day {n}', { n: wm.day }) : '', timeAgo(last.lastPlayed)].filter(Boolean).join(t(', ##between words')); });
       c.appendChild(icon('play', 0, 'cont-play'));
       c.addEventListener('mouseenter', () => audio.ui('hover'));
       c.onclick = () => { audio.ensure(); audio.play('click'); play(last.slot); };
@@ -144,21 +153,32 @@ export class TitleScreen {
       this.tabs.set(id, { nav: b, card });
       return card;
     };
-    this.worlds(add('worlds', 'Worlds', 'worlds', 'nav-worlds', 'worlds-card'), sorted, metas, h);
-    this.create(add('create', 'New World', 'plus', 'nav-create', 'create-card'), saves, h);
+    const list = add('worlds', 'Worlds', 'worlds', 'nav-worlds', 'worlds-card');
+    live(() => {
+      const top = list.querySelector('.world-list')?.scrollTop ?? 0;
+      list.innerHTML = '';
+      this.worlds(list, sorted, metas, h);
+      if (top) list.querySelector('.world-list')!.scrollTop = top;
+    });
+    this.create(add('create', 'New World', 'plus', 'nav-create', 'create-card'), saves, h, live);
     this.mp = new MultiplayerCard(add('mp', 'Multiplayer', 'players', 'nav-mp', 'mp-card'), {
       atlas, audio, join: h.onJoin, confirm: this.host.confirm, notice: h.notice ?? '',
     });
-    key(nav, 'Settings', () => this.host.openOptions(), audio, 'nav-btn nav-settings', 'gear');
+    const row = el('div', 'nav-row', nav);
+    key(row, 'Settings', () => this.host.openOptions(), audio, 'nav-btn nav-settings', 'gear');
+    // each language named in itself: the Chinese of "中文" is "English"
+    const other = key(row, '中文', () => this.host.setLang(getLang() === 'zh' ? 'en' : 'zh'), audio, 'nav-btn nav-lang', 'globe');
+    putAttr(other, 'title', 'Chinese / 中文');
 
     if (needsHomeScreen()) {
-      const b = key(side, 'Fullscreen on iPhone… / iPhone 全屏…', () => showIphoneFullscreenHelp(), audio, 'ios-fs-link');
+      const b = key(side, 'Fullscreen on iPhone…', () => showIphoneFullscreenHelp(), audio, 'ios-fs-link');
       b.classList.add('small');
     }
     const help = el('div', 'menu-help', side);
-    help.innerHTML = touchUI()
-      ? '<b>Left thumb</b> moves, <b>drag</b> looks around. <b>Tap</b> places, uses or hits. <b>Hold</b> breaks blocks.'
-      : '<b>WASD</b> moves, <b>Space</b> jumps, <b>E</b> opens the inventory. <b>Left click</b> breaks, <b>right click</b> places. <b>H</b> lists every key.';
+    const touch = touchUI();
+    live(() => rich(help, touch
+      ? '**Left thumb** moves, **drag** looks around. **Tap** places, uses or hits. **Hold** breaks blocks.'
+      : '**WASD** moves, **Space** jumps, **E** opens the inventory. **Left click** breaks, **right click** places. **H** lists every key.'));
 
     const link = linked();
     this.go(h.notice ? 'mp' : this.lastTab && (this.lastTab !== 'worlds' || sorted.length) && this.lastTab !== 'create' ? this.lastTab
@@ -172,11 +192,11 @@ export class TitleScreen {
   private go(id: TitleTab, scroll = true): void {
     this.lastTab = id;
     this.mp?.show(id === 'mp');
-    for (const [k, t] of this.tabs) {
-      t.nav.classList.toggle('on', k === id);
-      t.nav.setAttribute('aria-selected', String(k === id));
-      t.card.classList.toggle('hidden', k !== id);
-      if (t.card.parentElement) t.card.parentElement.dataset.tab = id;
+    for (const [k, { nav, card }] of this.tabs) {
+      nav.classList.toggle('on', k === id);
+      nav.setAttribute('aria-selected', String(k === id));
+      card.classList.toggle('hidden', k !== id);
+      if (card.parentElement) card.parentElement.dataset.tab = id;
     }
     // stacked layout (portrait): bring the panel into view
     if (scroll && window.innerHeight > window.innerWidth) this.tabs.get(id)!.card.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
@@ -195,11 +215,10 @@ export class TitleScreen {
   private worlds(card: HTMLElement, sorted: SaveSummary[], metas: Record<string, WorldMeta>, h: MenuHandlers): void {
     const { audio, atlas } = this.host;
     const head = el('div', 'card-head', card);
-    el('h2', 'panel-title', head, 'Your Worlds');
+    txt('h2', 'panel-title', head, 'Your Worlds');
     const files = el('div', 'head-keys', head);
-    if (sorted.length) key(files, 'Export All', () => h.onExportAll(), audio, 'small').title = 'Save every world into one file, to keep or to move to another device';
-    const imp = key(files, 'Import…', () => this.host.pickWorld(h), audio, 'small');
-    imp.title = 'Load worlds from a file exported here or on another device';
+    if (sorted.length) putAttr(key(files, 'Export All', () => h.onExportAll(), audio, 'small'), 'title', 'Save every world into one file, to keep or to move to another device');
+    putAttr(key(files, 'Import…', () => this.host.pickWorld(h), audio, 'small'), 'title', 'Load worlds from a file exported here or on another device');
     const list = el('div', 'world-list', card);
     list.setAttribute('role', 'list');
     if (sorted.length === 0) {
@@ -207,7 +226,7 @@ export class TitleScreen {
       const c = el('canvas', 'pix', empty);
       c.width = 32; c.height = 32;
       c.getContext('2d')!.drawImage(atlas.icon(B.GRASS), 0, 0);
-      el('div', '', empty, 'No worlds yet. Make your first one!');
+      txt('div', '', empty, 'No worlds yet. Make your first one!');
       key(empty, 'New World', () => this.go('create'), audio, 'go');
     }
     sorted.forEach((info, idx) => {
@@ -221,29 +240,29 @@ export class TitleScreen {
       const text = el('div', 'wtext', row);
       el('div', 'wname', text, info.slot);
       const meta = el('div', 'wmeta', text);
-      el('span', `wmode ${creative ? 'creative' : 'survival'}`, meta, creative ? 'Creative' : 'Survival');
-      if (info.damaged) el('span', 'wmode damaged', meta, 'Damaged');
-      const bits = [wm.dim === 'nether' ? 'in the Nether' : '', wm.day !== undefined ? `day ${wm.day}` : '', timeAgo(info.lastPlayed)].filter(Boolean);
-      el('span', '', meta, bits.join(', '));
-      row.title = `${info.slot}\nSeed ${info.seed}${wm.playSec ? `\n${playTime(wm.playSec)}` : ''}`;
-      el('div', 'wseed', text, `Seed ${info.seed}${wm.playSec ? `, ${playTime(wm.playSec)}` : ''}`);
+      txt('span', `wmode ${creative ? 'creative' : 'survival'}`, meta, creative ? 'Creative' : 'Survival');
+      if (info.damaged) txt('span', 'wmode damaged', meta, 'Damaged');
+      const bits = [wm.dim === 'nether' ? t('in the Nether') : '', wm.day !== undefined ? t('day {n}', { n: wm.day }) : '', timeAgo(info.lastPlayed)].filter(Boolean);
+      el('span', '', meta, bits.join(t(', ##between words')));
+      const about = [t('Seed {seed}', { seed: info.seed }), wm.playSec ? playTime(wm.playSec) : ''].filter(Boolean);
+      row.title = [info.slot, ...about].join('\n');
+      el('div', 'wseed', text, about.join(t(', ##between words')));
       const btns = el('div', 'wbtns', row);
       const askDelete = (): void => this.host.confirm(
-        `Are you sure you want to delete "${info.slot}"?`,
+        m('Are you sure you want to delete "{world}"?', { world: info.slot }),
         () => { this.host.forgetMeta(info.slot); h.onDelete(info.slot); },
         { title: 'Delete World', yes: 'Delete', detail: 'It will be lost forever! (A long time!)' },
       );
-      const exp = key(btns, 'Export', () => h.onExport(info.slot), audio, 'small', 'export');
-      exp.title = 'Export: download this world as a .json file you can import elsewhere';
+      putAttr(key(btns, 'Export', () => h.onExport(info.slot), audio, 'small', 'export'), 'title', 'Export: download this world as a .json file you can import elsewhere');
       if (info.backup) {
-        const back = key(btns, 'Restore', () => this.host.confirm(
-          `Go back to the earlier copy of "${info.slot}"?`,
+        putAttr(key(btns, 'Restore', () => this.host.confirm(
+          m('Go back to the earlier copy of "{world}"?', { world: info.slot }),
           () => h.onRestore(info.slot),
-          { title: 'Restore World', yes: 'Restore', detail: `It was last played ${timeAgo(info.backup!)}.${info.damaged ? '' : ' The world as it is now becomes the earlier copy, so you can switch back.'}` },
-        ), audio, 'small', 'undo');
-        back.title = 'Restore: go back to the earlier copy of this world';
+          { title: 'Restore World', yes: 'Restore', detail: info.damaged ? m('It was last played {ago}.', { ago: timeAgo(info.backup!) })
+            : m('It was last played {ago}. The world as it is now becomes the earlier copy, so you can switch back.', { ago: timeAgo(info.backup!) }) },
+        ), audio, 'small', 'undo'), 'title', 'Restore: go back to the earlier copy of this world');
       }
-      key(btns, 'Delete', askDelete, audio, 'small danger', 'trash').title = 'Delete this world';
+      putAttr(key(btns, 'Delete', askDelete, audio, 'small danger', 'trash'), 'title', 'Delete this world');
       key(btns, 'Play', () => play(), audio, 'small go play-btn');
       const play = (): void => { audio.ensure(); h.onPlay(info.slot, null); };
       // keyboard + double-click: Enter / double-click plays, Delete asks to delete
@@ -260,27 +279,29 @@ export class TitleScreen {
 
   // --- a new world ---------------------------------------------------------------------
 
-  private create(card: HTMLElement, saves: SaveSummary[], h: MenuHandlers): void {
+  private create(card: HTMLElement, saves: SaveSummary[], h: MenuHandlers, live: (f: () => void) => void): void {
     const { audio, atlas } = this.host;
     let mode: GameMode = 'survival';
-    el('h2', 'panel-title', el('div', 'card-head', card), 'New World');
+    txt('h2', 'panel-title', el('div', 'card-head', card), 'New World');
     const form = el('div', 'card-form', card);
     const used = new Set(saves.map((s) => s.slot));
-    let next = 1; while (used.has(`World ${next}`)) next++;
+    const freeName = (): string => { let n = 1; while (used.has(t('World {n}', { n }))) n++; return t('World {n}', { n }); };
     const field = (label: string, id: string, placeholder: string): HTMLInputElement => {
       const f = el('div', 'field', form);
-      const l = el('label', 'field-label', f, label);
+      const l = txt('label', 'field-label', f, label);
       const inp = el('input', 'menu-input', f);
-      inp.type = 'text'; inp.id = id; inp.placeholder = placeholder; l.htmlFor = id;
+      inp.type = 'text'; inp.id = id; l.htmlFor = id;
+      if (placeholder) putAttr(inp, 'placeholder', placeholder);
       inp.autocomplete = 'off';
       return inp;
     };
-    const nameInput = field('World Name', 'new-world-name', `World ${next}`);
+    const nameInput = field('World Name', 'new-world-name', '');
+    live(() => { nameInput.placeholder = freeName(); });
     nameInput.maxLength = 32;
     const seedInput = field('Seed', 'new-world-seed', 'Leave blank for a random seed');
     const pick = el('div', 'mode-pick', form);
     pick.setAttribute('role', 'radiogroup');
-    pick.setAttribute('aria-label', 'Game Mode');
+    putAttr(pick, 'aria-label', 'Game Mode');
     const mk = (m: GameMode, label: string, desc: string, item: number): void => {
       const b = el('button', `mode-card${m === mode ? ' on' : ''}`, pick);
       b.type = 'button';
@@ -288,8 +309,8 @@ export class TitleScreen {
       c.width = 32; c.height = 32;
       c.getContext('2d')!.drawImage(atlas.icon(item), 0, 0);
       const t = el('span', 'mode-text', b);
-      el('span', 'mode-name', t, label);
-      el('span', 'mode-desc', t, desc);
+      txt('span', 'mode-name', t, label);
+      txt('span', 'mode-desc', t, desc);
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', String(m === mode));
       b.onclick = () => {
@@ -301,7 +322,7 @@ export class TitleScreen {
     mk('survival', 'Survival', 'Gather, craft and make it through the nights.', I.IRON_PICK);
     mk('creative', 'Creative', 'Every block, free flight and nothing to fear.', B.GRASS);
     const createBtn = key(form, 'Create World', () => {
-      let name = nameInput.value.trim() || `World ${next}`;
+      let name = nameInput.value.trim() || freeName();
       if (used.has(name)) { let k = 2; while (used.has(`${name} (${k})`)) k++; name = `${name} (${k})`; }
       const raw = seedInput.value.trim();
       let seed: number;

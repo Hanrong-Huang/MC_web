@@ -5,8 +5,8 @@
 
 import type { Atlas } from '../engine/Textures';
 import { B, I, def, hasDef, TINTED_TILES } from '../engine/Blocks';
-import { pixelText, scaled } from './Pixel';
 import { touchUI } from './TouchControls';
+import { m, put, putAttr, type Msg } from '../i18n';
 
 /** One sampled terrain column (world units). */
 export interface LoadColumn {
@@ -41,39 +41,39 @@ const STEP = 5;          // world blocks per column
 const BASE = -4;         // lowest rel layer
 const V_SCALE = 2;       // world blocks per diorama layer
 
-const STAGES: { label: string; icon: number }[] = [
-  { label: 'Shaping terrain', icon: B.GRASS },
-  { label: 'Carving caves', icon: B.COAL_ORE },
-  { label: 'Growing trees', icon: B.LEAVES },
-  { label: 'Building chunks', icon: B.TABLE },
-  { label: 'Spawning mobs', icon: I.BONE },
+const STAGES: { label: Msg; icon: number }[] = [
+  { label: m('Shaping terrain…'), icon: B.GRASS },
+  { label: m('Carving caves…'), icon: B.COAL_ORE },
+  { label: m('Growing trees…'), icon: B.LEAVES },
+  { label: m('Building chunks…'), icon: B.TABLE },
+  { label: m('Spawning mobs…'), icon: I.BONE },
 ];
 
 const TIPS = [
-  'Punch a tree to get wood, then craft planks and a crafting table.',
-  'Sleep in a bed at night to skip to morning and set your spawn.',
-  'Torches keep monsters from spawning nearby.',
-  'Carry a compass to see the minimap; a clock tells the time.',
-  'Give a wolf a bone to tame it.',
-  'Throw a mob catcher at a hostile mob to capture it as a pet.',
-  'Sprinting drains hunger faster.',
-  'The recipe book lays out the crafting grid for you. Green recipes are ready.',
-  'Water cancels fall damage. Jump in!',
-  'Build a 4x5 obsidian frame and light it to reach the Nether.',
+  m('Punch a tree to get wood, then craft planks and a crafting table.'),
+  m('Sleep in a bed at night to skip to morning and set your spawn.'),
+  m('Torches keep monsters from spawning nearby.'),
+  m('Carry a compass to see the minimap; a clock tells the time.'),
+  m('Give a wolf a bone to tame it.'),
+  m('Throw a mob catcher at a hostile mob to capture it as a pet.'),
+  m('Sprinting drains hunger faster.'),
+  m('The recipe book lays out the crafting grid for you. Green recipes are ready.'),
+  m('Water cancels fall damage. Jump in!'),
+  m('Build a 4x5 obsidian frame and light it to reach the Nether.'),
 ];
 const KEY_TIPS = [
-  'Hold Shift while clicking a slot to quick-move the whole stack.',
-  'Hover a slot and press 1-9 to swap it with that hotbar slot.',
-  'Drag a held stack over several slots to share it out.',
-  'Press F3 for coordinates, F1 to hide the HUD, F2 for a screenshot.',
-  'Press L to see your advancements, H for every key.',
+  m('Hold Shift while clicking a slot to quick-move the whole stack.'),
+  m('Hover a slot and press 1-9 to swap it with that hotbar slot.'),
+  m('Drag a held stack over several slots to share it out.'),
+  m('Press F3 for coordinates, F1 to hide the HUD, F2 for a screenshot.'),
+  m('Press L to see your advancements, H for every key.'),
 ];
 const TOUCH_TIPS = [
-  'Push the stick up to the lock and let go to keep running.',
-  'Tap a stack twice to send it across, hold it to take half.',
-  'Hold a hotbar slot and let go to throw an item.',
-  'Move and resize the buttons in Settings, Touch, Edit Layout.',
-  'Hold a crafting result to make as many as you can.',
+  m('Push the stick up to the lock and let go to keep running.'),
+  m('Tap a stack twice to send it across, hold it to take half.'),
+  m('Hold a hotbar slot and let go to throw an item.'),
+  m('Move and resize the buttons in Settings, Touch, Edit Layout.'),
+  m('Hold a crafting result to make as many as you can.'),
 ];
 
 const easeOutBack = (t: number): number => {
@@ -131,7 +131,7 @@ export class LoadingScreen {
 
   /** Build the screen. 'world' shows the diorama + stages; 'spinner' a lone
    *  turning block (saving, quitting). */
-  mount(parent: HTMLElement, title: string, mode: 'world' | 'spinner'): void {
+  mount(parent: HTMLElement, title: string | Msg, mode: 'world' | 'spinner'): void {
     this.mode = mode;
     this.done = false;
     this.target = 0; this.shown = 0; this.stage = 0;
@@ -145,10 +145,7 @@ export class LoadingScreen {
     box.classList.toggle('spinner', mode === 'spinner');
     parent.appendChild(box);
 
-    const head = el('div', 'load-title', box);
-    const small = window.innerHeight < 520 || window.innerWidth < 520;
-    head.appendChild(scaled(pixelText(title.replace(/\.+$/, ''), '#ffffff'), small ? 2 : 3));
-    head.setAttribute('aria-label', title);
+    put(el('div', 'load-title', box), title);
 
     const stageWrap = el('div', 'load-stage', box);
     stageWrap.appendChild(this.canvas);
@@ -161,7 +158,7 @@ export class LoadingScreen {
       const steps = el('div', 'load-steps', box);
       this.stepEls = STAGES.map((s, i) => {
         const st = el('div', 'load-step', steps);
-        st.title = s.label;
+        putAttr(st, 'title', s.label);
         st.style.setProperty('--i', String(i));
         let ic: HTMLCanvasElement | null = null;
         try { ic = hasDef(s.icon) ? this.atlas.icon(s.icon) : null; } catch { ic = null; }
@@ -191,7 +188,7 @@ export class LoadingScreen {
         if (!tip) return;
         tip.classList.remove('in');
         void tip.offsetWidth;
-        tip.textContent = `Tip: ${tips[ti % tips.length]}`;
+        put(tip, 'Tip: {tip}', { tip: tips[ti % tips.length] });
         tip.classList.add('in');
         ti++;
       };
@@ -253,7 +250,7 @@ export class LoadingScreen {
       s.classList.toggle('active', i === this.stage);
     });
     if (this.stageEl) {
-      this.stageEl.textContent = this.stage >= STAGES.length ? 'Ready!' : `${STAGES[this.stage].label}…`;
+      put(this.stageEl, this.stage >= STAGES.length ? 'Ready!' : STAGES[this.stage].label);
       this.stageEl.classList.toggle('ready', this.stage >= STAGES.length);
     }
   }

@@ -5,6 +5,7 @@
 // HUD layout doesn't need to know about them.
 
 import { setStyle } from './frameDom';
+import { getLang, m, msg, type Msg } from '../i18n';
 import { drawHeart } from '../engine/Textures';
 import type { EffectId } from '../engine/Player';
 
@@ -22,12 +23,12 @@ export interface StatusView {
 }
 
 const ROMAN = ['', ' II', ' III', ' IV', ' V'];
-const EFFECT_NAMES: Record<EffectId, string> = {
-  regeneration: 'Regeneration', absorption: 'Absorption', resistance: 'Resistance',
-  fire_resistance: 'Fire Resistance', hunger: 'Hunger',
-  speed: 'Speed', night_vision: 'Night Vision', water_breathing: 'Water Breathing',
-  strength: 'Strength', jump_boost: 'Jump Boost', wither: 'Wither',
-  poison: 'Poison', slowness: 'Slowness',
+const EFFECT_NAMES: Record<EffectId, Msg> = {
+  regeneration: m('Regeneration'), absorption: m('Absorption'), resistance: m('Resistance'),
+  fire_resistance: m('Fire Resistance'), hunger: m('Hunger'),
+  speed: m('Speed'), night_vision: m('Night Vision'), water_breathing: m('Water Breathing'),
+  strength: m('Strength'), jump_boost: m('Jump Boost'), wither: m('Wither'),
+  poison: m('Poison'), slowness: m('Slowness'),
 };
 /** badge accent per effect (vanilla potion colours) */
 const EFFECT_COLORS: Record<EffectId, string> = {
@@ -281,10 +282,10 @@ export class StatusHUD {
         r = { el: row, name, time, bar, key: '' };
         this.rows.set(e.id, r);
       }
-      const key = `${e.amp}:${Math.ceil(e.t)}`;
+      const key = `${e.amp}:${Math.ceil(e.t)}:${getLang()}`;
       if (key === r.key) continue;
       r.key = key;
-      r.name.textContent = EFFECT_NAMES[e.id] + (ROMAN[e.amp] ?? ` ${e.amp + 1}`);
+      r.name.textContent = msg(EFFECT_NAMES[e.id]) + (ROMAN[e.amp] ?? ` ${e.amp + 1}`);
       r.time.textContent = fmtTime(e.t);
       r.bar.style.width = `${Math.round(Math.max(0, Math.min(1, e.total > 0 ? e.t / e.total : 1)) * 100)}%`;
       // the last few seconds blink, like vanilla's expiring icon

@@ -3,6 +3,7 @@
 // for a page on the home screen ("Save to Files" is in that sheet).
 
 import { touchUI } from './TouchControls';
+import { t } from '../i18n';
 
 export type Delivered = 'saved' | 'shared' | 'cancelled';
 
@@ -57,5 +58,5 @@ export async function shareUrl(url: string, title: string): Promise<'shared' | '
 
 /** "World 1" → "World 1.harocraft.json"-style names every system accepts. */
 export function fileName(s: string): string {
-  return s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').replace(/^\.+/, '').trim().slice(0, 80) || 'World';
+  return s.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').replace(/^\.+/, '').trim().slice(0, 80) || t('World');
 }

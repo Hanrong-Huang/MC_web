@@ -6,7 +6,8 @@
 import './style.css';
 import './ui/multiplayer.css';
 import { GAME, GAME_FILE } from './brand';
-import { preferred, setLang } from './i18n';
+import { locale, m, msg, preferred, setLang, t, tn } from './i18n';
+import type { Msg } from './i18n';
 import { Atlas } from './engine/Textures';
 import { AudioEngine } from './engine/Audio';
 import type { GameMode } from './engine/Player';
@@ -33,11 +34,11 @@ import { deliver, fileName } from './ui/download';
 import type { Game } from './main';
 
 /** What to tell the player about failed storage. */
-const TROUBLE: Record<StorageTrouble, string> = {
-  full: 'This device, or the space the browser gives the game, is full. Free some space or delete a world you no longer need.',
-  blocked: 'The browser does not let this page store anything. That happens in private windows and when site data is blocked.',
-  othertab: 'An older tab of the game is in the way. Close the other tabs of the game and try again.',
-  other: 'The browser reported a problem with its storage. Trying again or restarting the browser usually helps.',
+const TROUBLE: Record<StorageTrouble, Msg> = {
+  full: m('This device, or the space the browser gives the game, is full. Free some space or delete a world you no longer need.'),
+  blocked: m('The browser does not let this page store anything. That happens in private windows and when site data is blocked.'),
+  othertab: m('An older tab of the game is in the way. Close the other tabs of the game and try again.'),
+  other: m('The browser reported a problem with its storage. Trying again or restarting the browser usually helps.'),
 };
 
 type Fresh = { seed: number; mode: GameMode } | null;
@@ -94,7 +95,7 @@ export class App {
     window.addEventListener('pagehide', () => this.game?.saveOnHide());
     (window as unknown as { __audio: AudioEngine }).__audio = this.audio; // dev: title-screen music harnesses
 
-    setSavesApi({ exportAll: () => this.exportAll(), importFile: (f) => void this.importFile(f), toast: (m) => this.hud.toast(m) });
+    setSavesApi({ exportAll: () => this.exportAll(), importFile: (f) => void this.importFile(f), toast: (x) => this.hud.toast(x) });
     offline.idle = () => !this.game && !this.opening;
     offline.onChange(() => this.syncNotes());
     void this.showMenu().then(() => {
@@ -114,7 +115,7 @@ export class App {
     this.game = null;
     this.closeWorld();
     this.audio.setMenuMusic(true);
-    setSavesApi({ exportAll: () => this.exportAll(), importFile: (f) => void this.importFile(f), toast: (m) => this.hud.toast(m) });
+    setSavesApi({ exportAll: () => this.exportAll(), importFile: (f) => void this.importFile(f), toast: (x) => this.hud.toast(x) });
     this.storage = null;
     try {
       this.saves = await this.db.list();
@@ -125,11 +126,11 @@ export class App {
     }
     this.hud.showMenu(this.saves, {
       onPlay: (slot, fresh) => void this.startGame(slot, fresh),
-      onDelete: (slot) => void this.whileFree(slot, () => this.db.delete(slot), 'delete'),
+      onDelete: (slot) => void this.whileFree(slot, () => this.db.delete(slot), (why) => m('Could not delete "{world}". {why}', { world: slot, why })),
       onRestore: (slot) => void this.restoreWorld(slot),
       onPack: (files) => {
         void this.atlas.loadResourcePack(files).then(async (n) => {
-          if (n > 0) { this.hud.toast(`Resource pack applied (${n} textures)`); return; }
+          if (n > 0) { this.hud.toast(m('Texture pack applied ({n} textures)', { n })); return; }
           // a world file slipped into the texture-pack picker? import it instead
           // of the unhelpful "no textures" dead-end (a common mix-up).
           const worldFile = files.find((f) => /\.(vcworld|json)$/i.test(f.name));
@@ -169,13 +170,13 @@ export class App {
       });
     }
     if (offline.updateReady) {
-      out.push({ id: 'update', icon: 'plus', title: 'Update ready', text: `A new version of ${GAME} has been loaded.`, actions: [{ label: 'Restart', run: () => offline.restart() }] });
+      out.push({ id: 'update', icon: 'plus', title: 'Update ready', text: m('A new version of {game} has been loaded.', { game: GAME }), actions: [{ label: 'Restart', run: () => offline.restart() }] });
     }
     const hours = reminderDue(this.saves.map((s) => s.slot), this.metas());
     if (hours) {
       const later = (): void => { remindLater(); this.syncNotes(); };
       out.push({
-        id: 'export', icon: 'export', title: 'Keep a copy of your worlds?', text: `You have played ${hours} hours since the last export.`,
+        id: 'export', icon: 'export', title: 'Keep a copy of your worlds?', text: m('You have played {n} hours since the last export.', { n: hours }),
         actions: [{ label: 'Export All', run: () => void this.exportAll() }], close: later,
       });
     }
@@ -261,7 +262,7 @@ export class App {
 
   private offerTakeOver(slot: string, fresh: Fresh): void {
     const clear = showProblem(this.root, 'Open in another tab',
-      `"${slot}" is being played in another tab or window. Playing it twice would mix up its saves. You can move it here: the other tab saves and closes it.`, [
+      m('"{world}" is being played in another tab or window. Playing it twice would mix up its saves. You can move it here: the other tab saves and closes it.', { world: slot }), [
         { label: 'Play Here', primary: true, run: () => { clear(); this.hud.toast('Waiting for the other tab to save…'); void this.startGame(slot, fresh, true); } },
         { label: 'Cancel', run: () => clear() },
       ]);
@@ -269,7 +270,7 @@ export class App {
 
   /** (Game) another tab has the world now. */
   takenElsewhere(slot: string): void {
-    const clear = showProblem(this.root, 'Moved to another tab', `"${slot}" is now open in another tab, so it was closed here.`, [
+    const clear = showProblem(this.root, 'Moved to another tab', m('"{world}" is now open in another tab, so it was closed here.', { world: slot }), [
       { label: 'OK', primary: true, run: () => clear() },
     ]);
   }
@@ -310,28 +311,28 @@ export class App {
     const actions: ProblemAction[] = [{ label: 'Back to Menu', run: () => clear(), primary: !copy }];
     if (copy) actions.unshift({ label: 'Restore Earlier Copy', primary: true, run: () => { clear(); void this.restoreWorld(slot, true); } });
     const clear = showProblem(this.root, 'This world is damaged',
-      `The save of "${slot}" is incomplete and cannot be opened. ${copy
-        ? `There is an earlier copy, last played on ${new Date(copy).toLocaleString()}.`
-        : 'There is no earlier copy on this device. If you exported it before, you can import that file.'} Your other worlds are not affected.`, actions);
+      copy ? m('The save of "{world}" is incomplete and cannot be opened. There is an earlier copy, last played on {date}. Your other worlds are not affected.',
+        { world: slot, date: new Date(copy).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) })
+        : m('The save of "{world}" is incomplete and cannot be opened. There is no earlier copy on this device. If you exported it before, you can import that file. Your other worlds are not affected.', { world: slot }), actions);
   }
 
   private async restoreWorld(slot: string, play = false): Promise<void> {
     const ok = await this.whileFree(slot, async () => {
       if (!(await this.db.restore(slot))) throw new Error('no copy');
-      this.hud.toast(`"${slot}" is back to its earlier copy`);
-    }, 'restore');
+      this.hud.toast(m('"{world}" is back to its earlier copy', { world: slot }));
+    }, (why) => m('Could not restore "{world}". {why}', { world: slot, why }));
     if (ok && play) void this.startGame(slot, null);
   }
 
   /** Change a stored world, unless a tab is playing it, then list again. */
-  private async whileFree(slot: string, change: () => Promise<unknown>, what: string): Promise<boolean> {
+  private async whileFree(slot: string, change: () => Promise<unknown>, failed: (why: Msg) => Msg): Promise<boolean> {
     const lock = await WorldLock.take(slot);
-    if (!lock) { this.hud.toast(`"${slot}" is open in another tab. Close it there first.`); return false; }
+    if (!lock) { this.hud.toast(m('"{world}" is open in another tab. Close it there first.', { world: slot })); return false; }
     let ok = true;
     try { await change(); } catch (err) {
       ok = false;
-      console.error(`${what} failed`, err);
-      this.hud.toast(`Could not ${what} "${slot}". ${this.whyNot(err)}`);
+      console.error(`"${slot}" could not be changed`, err);
+      this.hud.toast(failed(this.trouble(err)));
     } finally { lock.release(); }
     await this.showMenu();
     return ok;
@@ -342,11 +343,11 @@ export class App {
     if (this.opening || this.game) return;
     this.opening = true;
     try {
-      if (!(await this.engineOrSay())) throw new Error('The game did not load.');
+      if (!(await this.engineOrSay())) throw new Error(t('The game did not load.'));
       const net = await NetClient.connect(to, password ? { password } : {});
       if (net.welcome.genV > GEN_VERSION) {
         net.close();
-        throw new Error('This world was made with a newer version of the game. Reload the page to update.');
+        throw new Error(t('This world was made with a newer version of the game. Reload the page to update.'));
       }
       await this.enterServer(net);
     } finally { this.opening = false; }
@@ -375,14 +376,14 @@ export class App {
   /** Swap the menu for a world, or explain why the 3D view can't start and
    *  come back to the menu (instead of leaving a black screen). */
   private openWorld(make: () => Game, abort: () => void): void {
-    let why = webglProblem();
+    let why: string | null = webglProblem();
     const before = new Set(this.root.children);
     const slot = this.opened?.slot;
     let broke: unknown = null;
     if (!why) {
       this.hud.hideMenu();
       this.audio.setMenuMusic(false);
-      setSavesApi({ exportAll: () => this.exportAll(), importFile: null, toast: (m) => this.hud.toast(m) });
+      setSavesApi({ exportAll: () => this.exportAll(), importFile: null, toast: (x) => this.hud.toast(x) });
       try { this.game = make(); void this.veil.lift(0.3); return; } catch (err) {
         console.error('Could not start the world', err);
         broke = err;
@@ -408,7 +409,8 @@ export class App {
   // --- saving ----------------------------------------------------------------------------
 
   /** Why storage failed, as a sentence. */
-  whyNot(err: unknown): string { return TROUBLE[err instanceof SaveError ? err.kind : 'other']; }
+  whyNot(err: unknown): string { return msg(this.trouble(err)); }
+  private trouble(err: unknown): Msg { return TROUBLE[err instanceof SaveError ? err.kind : 'other']; }
 
   /** (Game) a save went through. */
   saved(r: { backupLost: boolean }): void {
@@ -419,7 +421,7 @@ export class App {
   /** (Game) Save and Quit could not write the world: never lose it silently. */
   saveFailed(game: Game, err: unknown, retry: () => void): void {
     this.hud.hideLoading();
-    const clear = showProblem(this.root, 'The world was not saved', `${this.whyNot(err)} Export it to keep what you have done.`, [
+    const clear = showProblem(this.root, 'The world was not saved', m('{why} Export it to keep what you have done.', { why: this.trouble(err) }), [
       { label: 'Try Again', primary: true, run: () => { clear(); retry(); } },
       { label: 'Export World', run: () => { const { slot, state } = game.snapshot(); void this.give([slot], exportWorld(slot, state, { ...readWorldMeta(slot) }), slot); } },
       { label: 'Keep Playing', run: () => clear() },
@@ -442,10 +444,10 @@ export class App {
     try {
       const state = await this.db.load(slot);
       if (!state) { this.hud.toast('World not found'); return; }
-      if (await this.give([slot], exportWorld(slot, state, { ...readWorldMeta(slot) }), slot)) this.hud.toast(`Exported "${slot}"`);
+      if (await this.give([slot], exportWorld(slot, state, { ...readWorldMeta(slot) }), slot)) this.hud.toast(m('Exported "{world}"', { world: slot }));
     } catch (err) {
       console.error('export failed', err);
-      this.hud.toast(`Export failed. ${this.whyNot(err)}`);
+      this.hud.toast(m('Export failed. {why}', { why: this.trouble(err) }));
     }
   }
 
@@ -464,11 +466,12 @@ export class App {
       }
       if (!done.length) { this.hud.toast('There are no worlds to export yet'); return; }
       const d = new Date(), two = (n: number): string => String(n).padStart(2, '0');
-      if (!(await this.give(done, file.blob(), `All worlds ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`))) return;
-      this.hud.toast(`Exported ${done.length} world${done.length === 1 ? '' : 's'}${bad ? `. ${bad} could not be read and ${bad === 1 ? 'was' : 'were'} left out` : ''}`);
+      if (!(await this.give(done, file.blob(), t('All worlds {date}', { date: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}` })))) return;
+      const said = tn(done.length, 'Exported {n} world', 'Exported {n} worlds');
+      this.hud.toast(bad ? tn(bad, '{said}. {n} could not be read and was left out', '{said}. {n} could not be read and were left out', { said }) : said);
     } catch (err) {
       console.error('export failed', err);
-      this.hud.toast(`Export failed. ${this.whyNot(err)}`);
+      this.hud.toast(m('Export failed. {why}', { why: this.trouble(err) }));
     }
   }
 
@@ -494,20 +497,20 @@ export class App {
         await this.db.save(name, state);
         existing.add(name);
         names.push(name);
-        const m = w.meta as WorldMeta | undefined;
-        if (m) {
+        const wm = w.meta as WorldMeta | undefined;
+        if (wm) {
           recordWorldMeta(name, {
-            ...(typeof m.playSec === 'number' && m.playSec >= 0 ? { playSec: m.playSec } : {}), ...(typeof m.day === 'number' ? { day: m.day } : {}),
-            ...(typeof m.dim === 'string' ? { dim: m.dim } : {}), ...(typeof m.thumb === 'string' && /^data:image\/(jpeg|png);base64,/.test(m.thumb) ? { thumb: m.thumb } : {}),
+            ...(typeof wm.playSec === 'number' && wm.playSec >= 0 ? { playSec: wm.playSec } : {}), ...(typeof wm.day === 'number' ? { day: wm.day } : {}),
+            ...(typeof wm.dim === 'string' ? { dim: wm.dim } : {}), ...(typeof wm.thumb === 'string' && /^data:image\/(jpeg|png);base64,/.test(wm.thumb) ? { thumb: wm.thumb } : {}),
           });
           noteExport([name], { [name]: readWorldMeta(name) }); // the file is its copy
         }
       }
-      this.hud.toast(!names.length ? 'No world in that file could be read'
-        : `Imported ${names.length === 1 ? `"${names[0]}"` : `${names.length} worlds`}${bad ? `. ${bad} could not be read` : ''}`);
+      const said = names.length === 1 ? t('Imported "{world}"', { world: names[0] }) : t('Imported {n} worlds', { n: names.length });
+      this.hud.toast(!names.length ? 'No world in that file could be read' : bad ? m('{said}. {n} could not be read', { said, n: bad }) : said);
     } catch (err) {
       console.error('import failed', err);
-      this.hud.toast(`Import stopped after ${names.length} of ${found.length}. ${this.whyNot(err)}`);
+      this.hud.toast(m('Import stopped after {done} of {n}. {why}', { done: names.length, n: found.length, why: this.trouble(err) }));
     }
     this.db.release();
     await this.showMenu();

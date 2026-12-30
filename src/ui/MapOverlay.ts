@@ -5,6 +5,7 @@
 
 import type { Atlas } from '../engine/Textures';
 import { B, def, hasDef, TINTED_TILES } from '../engine/Blocks';
+import { t } from '../i18n';
 
 export interface MapMarkers {
   x: number; z: number; yaw: number;
@@ -146,7 +147,7 @@ export class MapOverlay {
       // no death recorded: the needle spins aimlessly
       const a = performance.now() / 180;
       this.drawNeedle(ctx, a);
-      this.compassText.textContent = 'No death point';
+      this.compassText.textContent = t('No death point');
       return;
     }
     const dx = m.death.x - m.x, dz = m.death.z - m.z;
@@ -154,7 +155,7 @@ export class MapOverlay {
     const bearing = Math.atan2(dx, -dz);
     const heading = Math.atan2(-Math.sin(m.yaw), Math.cos(m.yaw));
     this.drawNeedle(ctx, bearing - heading);
-    this.compassText.textContent = `${Math.round(Math.hypot(dx, dz))} m to last death`;
+    this.compassText.textContent = t('{n} m to last death', { n: Math.round(Math.hypot(dx, dz)) });
   }
 
   private drawNeedle(ctx: CanvasRenderingContext2D, angle: number): void {
