@@ -284,7 +284,7 @@ function print(gl: THREE.WebGLRenderer, from: THREE.WebGLRenderTarget, spill: nu
 function canvas(w: number, h: number): [HTMLCanvasElement, Ctx] { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')!]; }
 
 /** One portrait. `unknown`: only the outline of the creature in its place. */
-export function* portrait(gl: THREE.WebGLRenderer, atlas: Atlas, s: Setting, kind: string, form: number, w: number, h: number, unknown = false, rare = false): Work<HTMLCanvasElement> {
+export function* portrait(gl: THREE.WebGLRenderer, atlas: Atlas, s: Setting, kind: string | null, form: number, w: number, h: number, unknown = false, rare = false): Work<HTMLCanvasElement> {
   const v = new Vox();
   s.build(v);
   yield;
@@ -300,6 +300,9 @@ export function* portrait(gl: THREE.WebGLRenderer, atlas: Atlas, s: Setting, kin
   sc.add(new THREE.Mesh(geo, mat));
 
   // the creature, in the light of the place and a little more
+  const own: { dispose(): void }[] = [];
+  let beast: THREE.Object3D | null = null;
+  if (kind) {
   const who = s.who, b = stand(kind, form, who.act ?? '', who.phase ?? 0, rare), lift = (s.lift ?? 1) * Math.PI;
   if (b.J) who.pose?.(b.J);
   b.mesh.rotation.order = 'YXZ';
@@ -320,7 +323,8 @@ export function* portrait(gl: THREE.WebGLRenderer, atlas: Atlas, s: Setting, kin
   if (v.get(Math.floor(who.at[0]), Math.floor(who.at[1] - 0.1), Math.floor(who.at[2]))) {
     const sh = new THREE.Mesh(shG, shM); sh.rotation.x = -Math.PI / 2; sh.position.set((box.min.x + box.max.x) / 2, who.at[1] + 0.012, (box.min.z + box.max.z) / 2); sh.scale.set(size.x * 1.25, size.z * 1.25, 1); sc.add(sh);
   }
-
+  own.push(shT, shM, shG, ...b.mats, ...b.own); beast = b.mesh;
+  }
   yield;
   const t = target(gl, w, h, true);
   yield* ready(gl, sc, cam, t);
@@ -332,8 +336,9 @@ export function* portrait(gl: THREE.WebGLRenderer, atlas: Atlas, s: Setting, kin
     return p;
   });
   const px = yield* taken;
-  strike(geo, tex, mat, sky, shT, shM, shG, ...b.mats, ...b.own);
-  limp(b.mesh);
+  strike(geo, tex, mat, sky);
+  for (const o of own) o.dispose();
+  if (beast) limp(beast);
   const [out, x] = canvas(w, h), im = x.createImageData(w, h);
   im.data.set(px); x.putImageData(im, 0, 0);
   const p3 = new THREE.Vector3();

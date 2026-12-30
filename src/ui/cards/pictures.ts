@@ -6,6 +6,7 @@ import type * as THREE from 'three';
 import type { Atlas } from '../../engine/Textures';
 import { speciesOf } from '../../engine/pets/data';
 import { portrait, turntable, type Work } from './booth';
+import { viewOf } from './views';
 import { sceneOf } from './scenes';
 
 type Kind = 'face' | 'orb';
@@ -32,6 +33,15 @@ export class Pictures {
       job = { key, done: [], work: kind === 'face' ? portrait(gl, this.atlas, s, beast, form, PIC_W, PIC_H, unknown, rare) : turntable(gl, s, beast, form, 176, unknown, rare) };
       if (soon) this.jobs.unshift(job); else this.jobs.push(job);
     } else if (soon) { this.jobs.splice(this.jobs.indexOf(job), 1); this.jobs.unshift(job); }
+    job.done.push(done);
+  }
+
+  /** The place behind a rift's gate, for the map. */
+  place(id: string, done: (c: HTMLCanvasElement) => void): void {
+    const key = `place:${id}`, have = this.made.get(key), gl = this.gl(), s = viewOf(id);
+    if (have) { done(have); return; }
+    let job = this.jobs.find((j) => j.key === key);
+    if (!job) { if (!s || !gl) return; job = { key, done: [], work: portrait(gl, this.atlas, s, null, 0, 480, 240) }; this.jobs.unshift(job); }
     job.done.push(done);
   }
 

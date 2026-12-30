@@ -8,13 +8,13 @@ import { dice, type Ctx, type Project, type Setting, type Vox } from './booth';
 const id = (n: string): number => registryId(n);
 const { sin, cos, PI, min, max, abs, floor, round, hypot } = Math;
 
-const wash = (c: Ctx, w: number, h: number, stops: [number, string][]): void => { const g = c.createLinearGradient(0, 0, 0, h); for (const [k, col] of stops) g.addColorStop(k, col); c.fillStyle = g; c.fillRect(0, 0, w, h); };
-const glow = (c: Ctx, x: number, y: number, r: number, col: string, a: number): void => {
+export const wash = (c: Ctx, w: number, h: number, stops: [number, string][]): void => { const g = c.createLinearGradient(0, 0, 0, h); for (const [k, col] of stops) g.addColorStop(k, col); c.fillStyle = g; c.fillRect(0, 0, w, h); };
+export const glow = (c: Ctx, x: number, y: number, r: number, col: string, a: number): void => {
   const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(0.35, `rgba(${col},${a * 0.45})`); g.addColorStop(1, `rgba(${col},0)`);
   c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
 };
 /** slanting beams of light from above */
-const beams = (c: Ctx, w: number, h: number, col: string, list: [number, number, number, number][], lean: number): void => {
+export const beams = (c: Ctx, w: number, h: number, col: string, list: [number, number, number, number][], lean: number): void => {
   c.save(); c.globalCompositeOperation = 'screen';
   for (const [x, wide, long, a] of list) {
     const g = c.createLinearGradient(0, 0, 0, h * long); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g;
@@ -23,14 +23,14 @@ const beams = (c: Ctx, w: number, h: number, col: string, list: [number, number,
   c.restore();
 };
 /** square motes of dust, as the game draws them */
-const motes = (c: Ctx, w: number, h: number, seed: number, n: number, col: string, from: number, to: number, size = 1): void => {
+export const motes = (c: Ctx, w: number, h: number, seed: number, n: number, col: string, from: number, to: number, size = 1): void => {
   const r = dice(seed), u = max(1, round(w / 250)) * size;
   c.save(); c.globalCompositeOperation = 'screen';
   for (let i = 0; i < n; i++) { c.globalAlpha = 0.2 + r() * 0.65; c.fillStyle = `rgb(${col})`; const s = u * (r() < 0.25 ? 2 : 1); c.fillRect(floor(r() * w), floor((from + r() * (to - from)) * h), s, s); }
   c.restore();
 };
 /** darker toward the edges, so the eye stays on the creature */
-const edge = (c: Ctx, w: number, h: number, a: number, cy = 0.55): void => {
+export const edge = (c: Ctx, w: number, h: number, a: number, cy = 0.55): void => {
   const g = c.createRadialGradient(w / 2, h * cy, w * 0.35, w / 2, h * cy, h * 0.78); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(6,4,8,${a})`); c.fillStyle = g; c.fillRect(0, 0, w, h);
 };
 
@@ -78,7 +78,7 @@ const mist = (c: Ctx, w: number, h: number, seed: number, y0: number, y1: number
   const r = dice(seed);
   for (let i = 0; i < n; i++) { const y = (y0 + r() * (y1 - y0)) * h, l = w * (0.35 + r() * 0.6), x = r() * w * 1.2 - w * 0.2, t = h * (0.012 + r() * 0.03), g = c.createLinearGradient(x, 0, x + l, 0); g.addColorStop(0, 'rgba(244,238,224,0)'); g.addColorStop(0.5, `rgba(244,238,224,${a})`); g.addColorStop(1, 'rgba(244,238,224,0)'); c.fillStyle = g; c.beginPath(); c.ellipse(x + l / 2, y, l / 2, t, 0, 0, PI * 2); c.fill(); }
 };
-const scroll = (form: number): Setting => {
+export const scroll = (form: number): Setting => {
   const old = form >= 2;
   return {
     sky(c, w, h) {
@@ -116,7 +116,7 @@ const scroll = (form: number): Setting => {
 
 // --- the fluffling: a shelf in the giant's room, at night ---------------------------------------
 
-const shelf = (form: number): Setting => ({
+export const shelf = (form: number): Setting => ({
   sky(c, w, h) {
     // the window at the far side of the room, a big moon in it
     wash(c, w, h, [[0, '#28406e'], [0.55, '#5d80b8'], [1, '#22304c']]); glow(c, w * 0.42, h * 0.27, w * 0.8, '190,214,255', 0.75);
