@@ -75,14 +75,14 @@ export class Shafts {
   }
 
   /** `top` = height of the water surface above the eye (NaN when not under water). */
-  update(dt: number, time: number, eye: THREE.Vector3, top: number, strength: number): void {
+  update(dt: number, time: number, eye: THREE.Vector3, top: number, strength: number, hdr: boolean): void {
     const want = Number.isNaN(top) ? 0 : strength;
     this.on += (want - this.on) * Math.min(1, dt * 2.5);
     this.mesh.visible = this.on > 0.02 && !Number.isNaN(top);
     if (!this.mesh.visible) return;
     this.mat.uniforms.uTime.value = time;
     const k = ENV.uKeyCol.value;
-    (this.mat.uniforms.uCol.value as THREE.Color).setRGB(0.16 * k.r + 0.01, 0.34 * k.g + 0.015, 0.4 * k.b + 0.02).multiplyScalar(this.on);
+    (this.mat.uniforms.uCol.value as THREE.Color).setRGB(0.16 * k.r + 0.01, 0.34 * k.g + 0.015, 0.4 * k.b + 0.02).multiplyScalar(this.on * (hdr ? 1 : 0.4));
     // one beam per 6-block cell of a 5x5 grid round the eye
     const gx = Math.floor(eye.x / 6), gz = Math.floor(eye.z / 6), key = `${gx},${gz},${Math.round(top)}`;
     if (key === this.key) return;

@@ -32,8 +32,8 @@ const PINK_K = [0, 0.4, 0.75, 0.42, 0.08, 0, 0];
 /** warm sunlight, by height */
 const SUN = [rgb(0, 0, 0), rgb(0, 0, 0), rgb(0.12, 0.03, 0.01), rgb(1.15, 0.52, 0.2), rgb(1.28, 0.83, 0.45), rgb(1.14, 0.97, 0.76), rgb(1.08, 0.98, 0.84)];
 /** light of the sky itself on a face turned up */
-const FILL = [rgb(0.042, 0.066, 0.155), rgb(0.078, 0.1, 0.19), rgb(0.19, 0.19, 0.28), rgb(0.31, 0.28, 0.33), rgb(0.36, 0.37, 0.42), rgb(0.36, 0.44, 0.56), rgb(0.36, 0.44, 0.57)];
-const MOON = rgb(0.13, 0.19, 0.36);
+const FILL = [rgb(0.044, 0.06, 0.155), rgb(0.078, 0.1, 0.19), rgb(0.19, 0.19, 0.28), rgb(0.31, 0.28, 0.33), rgb(0.36, 0.37, 0.42), rgb(0.36, 0.44, 0.56), rgb(0.36, 0.44, 0.57)];
+const MOON = rgb(0.135, 0.175, 0.36);
 const CLOUD_LIT = [hex(0x3c4a70), hex(0x59628c), hex(0xc88a92), hex(0xffc39a), hex(0xfff0dc), hex(0xffffff), hex(0xffffff)];
 const CLOUD_SHADE = [hex(0x232d4c), hex(0x3a4168), hex(0x6f6486), hex(0x9e8ea6), hex(0xb4bfd2), hex(0xc2d2e6), hex(0xc4d4e8)];
 const CLOUD_GLOW = [rgb(0, 0, 0), rgb(0.25, 0.05, 0.08), rgb(0.95, 0.22, 0.14), rgb(0.95, 0.4, 0.16), rgb(0.3, 0.2, 0.1), rgb(0.06, 0.05, 0.03), rgb(0.03, 0.03, 0.02)];

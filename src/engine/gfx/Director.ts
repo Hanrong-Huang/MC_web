@@ -164,7 +164,7 @@ export class Director {
       air.warmWater = /reef|desert|savanna|jungle|badlands|mushroom/.test(this.label) ? 1 : 0;
     }
     const key = ENV.uKeyCol.value, bright = Math.min(1, Math.max(key.r, key.g) * 0.9);
-    this.shafts.update(dt, elapsed, eye, top, set.particles > 0 && under ? bright * Math.exp(-air.depth * 0.05) : 0);
+    this.shafts.update(dt, elapsed, eye, top, set.particles > 0 && under ? bright * Math.exp(-air.depth * 0.05) : 0, set.post);
 
     // --- bodies: who throws shadows ------------------------------------------------------------
     this.bodies(eye, set.shadows, paused);
