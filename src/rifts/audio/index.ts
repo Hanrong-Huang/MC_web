@@ -32,7 +32,9 @@ export { WARN_SECS };
 export interface SfxAt {
   /** how many hits in a row before this one */ pitch?: number; vol?: number;
   /** where it happens: fades and pans with distance */ x?: number; y?: number; z?: number;
-  /** seconds from now (an `impact` is best called 0.1 early, with in: 0.1: that tenth of a second is quiet) */ in?: number;
+  /** Seconds from now. A blow lands in a tenth of a second of quiet: that is there
+   *  by itself when it lands WARN_SECS after its warning began, or when `impact` is
+   *  asked for a tenth of a second early, with in: 0.1. */ in?: number;
 }
 
 /** Where a boss fight is. Give it from the walk to the door until the orb is taken. */
@@ -342,6 +344,7 @@ export class RiftAudio implements Guest {
     if (b?.sealed) { if (this.scene !== 'over') this.won(); return; }
     if (b?.spent) { if (this.scene === 'hush' || this.scene === 'fight') this.spent(k, p); return; }
     if (b && b.phase > 0) {
+      if (this.scene === 'hush' && t >= this.playAt && !k.musicOn()) this.scene = 'fight'; // (with the music off the fight goes on all the same)
       const act = n.health < (n.act === 4 ? 0.2 : 0.15) ? 4 : b.phase;
       if (this.scene === 'none' || this.scene === 'over') {
         // nothing at all, for two seconds
@@ -477,7 +480,10 @@ export class RiftAudio implements Guest {
     if (name === 'retry') this.fall();
     if (name === 'bell') { this.bell(at); return; }
     if (name === 'roar' && this.scene === 'hush') this.playAt = Math.max(this.playAt, t + 1.1); // (its music waits for it to finish)
-    if (name === 'impact') this.rest(t + (at.in ?? 0) - 0.1, t + (at.in ?? 0), 0.03, 0.4);
+    // (a blow falls into a tenth of a second of nothing: its warning knows when)
+    const lead = (WARN_SECS as Partial<Record<RiftSfx, number>>)[name];
+    if (lead) this.rest(t + (at.in ?? 0) + lead - 0.1, t + (at.in ?? 0) + lead, 0.03, 0.4);
+    if (name === 'impact' && at.in) this.rest(t + at.in - 0.1, t + at.in, 0.03, 0.4);
     this.sound(name, at);
   }
 

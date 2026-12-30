@@ -68,7 +68,8 @@ export const BOSS_FX: FxTable = {
   warnPurr: { gain: 1.15, gap: 0.4, build: ({ k, e }) => {
     const T = 0.92; // (then the silence is the warning)
     k.vox(e, { dur: T, vol: 0.95, pitch: [27, 22, 16], attack: 0.12, release: 0.05, formants: [[[330, 210], 3, 1], [[700, 460], 4, 0.8], [[1500, 900], 5, 0.25]], breath: 0.06 });
-    k.tn(e, { dur: T, f: 104, f1: 52, vol: 0.3, attack: 0.2, type: 'triangle' });
+    k.tn(e, { dur: T, f: 104, f1: 52, vol: 0.24, attack: 0.2, type: 'triangle' });
+    for (let i = 0, at = 0.04; at < T - 0.03; i++) { k.nz(e, { at, dur: 0.045, vol: 1.5 * Math.min(1, at * 6), color: 'pink', type: 'bandpass', f: 760 - at * 330, q: 1.3, attack: 0.008 }); at += 0.048 + 0.03 * at; } // (what a phone hears of it)
     k.tn(e, { at: T + 0.02, dur: 0.05, f: 1900, vol: 0.12, attack: 0.001 });
   } },
 
@@ -141,7 +142,8 @@ export const BOSS_FX: FxTable = {
     for (const [at, v] of [[0, 1], [step / 1000, 0.62]]) {
       k.tn(e, { at, dur: 0.17, f: 74, f1: 43, vol: 0.62 * v, attack: 0.008 });
       k.tn(e, { at, dur: 0.1, f: 196, f1: 118, vol: 0.34 * v, attack: 0.006, type: 'triangle' });
-      k.nz(e, { at, dur: 0.07, vol: 0.62 * v, color: 'pink', type: 'bandpass', f: 380, q: 1.1, attack: 0.008 });
+      k.nz(e, { at, dur: 0.07, vol: 1.9 * v, color: 'pink', type: 'bandpass', f: 430, q: 1.4, attack: 0.008 });
+      k.tn(e, { at, dur: 0.07, f: 372, f1: 250, vol: 0.13 * v, attack: 0.005 });
     }
   } },
 };
