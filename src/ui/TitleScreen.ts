@@ -9,7 +9,7 @@ import type { GameMode } from '../engine/Player';
 import type { SaveSummary } from '../engine/Persistence';
 import { B, I } from '../engine/Blocks';
 import type { MenuHandlers, WorldMeta } from './HUD';
-import { el, key, rich, timeAgo, txt } from './dom';
+import { el, key, relabel, rich, timeAgo, txt } from './dom';
 import { getLang, m, onLang, putAttr, t, type Lang, type Msg } from '../i18n';
 import { linked } from '../net/servers';
 import { MultiplayerCard } from './Multiplayer';
@@ -17,7 +17,7 @@ import { icon } from './icons';
 import { drawLogo } from './Logo';
 import { GAME } from '../brand';
 import { TitleBackdrop } from './TitleBackdrop';
-import { touchUI, needsHomeScreen, showIphoneFullscreenHelp } from './TouchControls';
+import { touchUI, needsHomeScreen, showIphoneFullscreenHelp, canFullscreen, enterFullscreen, exitFullscreen, isFullscreen, isStandalone } from './TouchControls';
 
 export type TitleTab = 'worlds' | 'create' | 'mp';
 
@@ -166,6 +166,13 @@ export class TitleScreen {
     });
     const row = el('div', 'nav-row', nav);
     key(row, 'Settings', () => this.host.openOptions(), audio, 'nav-btn nav-settings', 'gear');
+    if (!touchUI() && canFullscreen() && !isStandalone()) {
+      const full = key(row, '', () => { if (isFullscreen()) exitFullscreen(); else enterFullscreen(); }, audio, 'nav-btn nav-full', 'fs');
+      const sync = (): void => relabel(full, isFullscreen() ? 'Window' : 'Fullscreen');
+      sync();
+      document.addEventListener('fullscreenchange', () => { if (full.isConnected) sync(); });
+      putAttr(full, 'title', 'F11');
+    }
     // each language named in itself: the Chinese of "中文" is "English"
     const other = key(row, '中文', () => this.host.setLang(getLang() === 'zh' ? 'en' : 'zh'), audio, 'nav-btn nav-lang', 'globe');
     putAttr(other, 'title', 'Chinese / 中文');

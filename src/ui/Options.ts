@@ -299,7 +299,7 @@ export class OptionsScreen {
         b.classList.remove('kb-wait');
         b.classList.toggle('kb-clash', !!c && (counts.get(c) ?? 0) > 1);
         b.classList.toggle('kb-none', !c);
-        if (c === 'ControlLeft' && a.group === 'Movement') warn = m('Careful: Ctrl + W closes the browser tab. Ctrl is a risky movement key.');
+        if (c === 'ControlLeft' && a.group === 'Movement') warn = m('Careful: outside fullscreen Ctrl + W closes the page. Ctrl is a risky movement key.');
       }
       put(hint, warn ?? idle);
       hint.classList.toggle('on', !!warn);

@@ -464,6 +464,7 @@ html:not(.touch-ui) #app.has-minimap #explorer-map { top: calc(78px + var(--map,
 .back-btn { min-height: 52px; }
 .pause-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .pause-grid .mc-btn { padding-left: 2px; padding-right: 2px; justify-content: flex-start; }
+.pause-grid .pause-full { grid-column: 1 / -1; justify-content: center; }
 .pause-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 
 /* settings */
@@ -602,7 +603,7 @@ html:not(.touch-ui) #app.has-minimap #explorer-map { top: calc(78px + var(--map,
 
 .menu-nav { display: flex; flex-direction: column; gap: 6px; animation: fadeup 0.4s 0.2s ease both; }
 .nav-btn { justify-content: flex-start; gap: 12px; min-height: 50px; }
-.nav-row { display: flex; gap: 6px; } .nav-settings { flex: 1; } .nav-lang { flex: none; gap: 8px; }
+.nav-row { display: flex; gap: 6px; } .nav-settings { flex: 1; } .nav-lang, .nav-full { flex: none; gap: 8px; }
 .nav-btn.on { border-image-source: var(--f-on); color: #fff; }
 .menu-help { font-size: 13px; line-height: 1.5; color: #fff6e2; text-shadow: 0 1px 2px #000, 0 0 6px rgba(0,0,0,0.6); padding: 0 4px; animation: fadeup 0.4s 0.3s ease both; }
 .menu-help b { color: #ffe08a; font-weight: 600; }

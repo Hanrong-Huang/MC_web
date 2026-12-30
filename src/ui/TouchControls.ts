@@ -18,6 +18,7 @@
 // Everything drives the same Input fields the keyboard/mouse path uses, via
 // '@action' virtual keys, so rebinding the keyboard never touches touch play.
 
+import { fullscreenWithKeys } from '../engine/KeyLock';
 import { GAME } from '../brand';
 import { Input } from '../engine/Input';
 import { touchLookSens, mouseLookSens, getControls, onControlsChange, ControlSettings } from '../engine/ControlsSettings';
@@ -170,7 +171,7 @@ export function enterFullscreen(): void {
     try { o?.lock?.('landscape').catch(() => { /* not allowed here */ }); } catch { /* unsupported */ }
   };
   try {
-    if (de.requestFullscreen) de.requestFullscreen({ navigationUI: 'hide' }).then(lock, () => { /* refused */ });
+    if (de.requestFullscreen) (touchUI() ? de.requestFullscreen({ navigationUI: 'hide' }) : fullscreenWithKeys(de)).then(lock, () => { /* refused */ });
     else { de.webkitRequestFullscreen?.(); lock(); }
   } catch { /* unsupported */ }
 }

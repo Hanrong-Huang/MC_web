@@ -12,7 +12,8 @@ import { def, CREATIVE_ITEMS, I, B, spriteNameFor, mobLabel, enchantLabel, DOOR_
 import { SaveSummary, SlotData } from '../engine/Persistence';
 import { AudioEngine, SfxName, MobVoice } from '../engine/Audio';
 import type { GameMode } from '../engine/Player';
-import { touchUI, onInputMode, followPointer, buzz } from './TouchControls';
+import { touchUI, onInputMode, followPointer, buzz, canFullscreen, enterFullscreen, exitFullscreen, isFullscreen } from './TouchControls';
+import { canLockKeys } from '../engine/KeyLock';
 import { getControls, onControlsChange } from '../engine/ControlsSettings';
 import { Action, bindingFor, keyMsg, keySettings, normalizeCode } from '../engine/Keybinds';
 import {
@@ -786,12 +787,13 @@ export class HUD {
         [[K('jump')], m('Jump. Twice to fly (creative)')],
         [[K('sneak')], keySettings().sneakToggle ? m("Sneak (won't fall off edges), dismount. Press again to stand") : m("Sneak (won't fall off edges), dismount")],
         [[...(bindingFor('sprint') ? [K('sprint')] : []), m('{w} {w}', { w: K('forward') })], m('Sprint (press forward twice)')],
+        ...(canLockKeys() && !bindingFor('sprint') ? [[[m('Ctrl')], m('Sprint, in fullscreen only')] as [Msg[], Msg]] : []),
         [[K('fly')], m('Fly or land')]]],
       [m('Actions'), [[[m('Left click')], m('Break, attack')], [[m('Right click')], m('Place, use, eat, open')], [[m('Middle click')], m('Pick block')],
         [[K('drop')], m('Drop item (Ctrl+{key}: stack)', { key: K('drop') })], [[m('1 – 9'), m('wheel')], m('Choose hotbar slot')],
         [[K('chat')], m('Chat')], [[K('players')], m('Player list (hold)')]]],
       [m('Screens'), [[[K('inventory')], m('Inventory and crafting')], [[K('advancements')], m('Advancements')], [[m('Esc')], m('Pause, close menus')], [[K('controls')], m('This page')]]],
-      [m('Display'), [[[m('F1')], m('Hide the HUD')], [[m('F2')], m('Save a screenshot')], [[m('F3')], m('Debug info and coordinates')]]],
+      [m('Display'), [[[m('F1')], m('Hide the HUD')], [[m('F2')], m('Save a screenshot')], ...(canFullscreen() ? [[[m('F11')], m('Fullscreen')] as [Msg[], Msg]] : []), [[m('F3')], m('Debug info and coordinates')]]],
       [m('In menus'), [[[m('Shift + click')], m('Quick-move a stack')], [[m('Right click')], m('Split a stack, place one')], [[m('Drag')], m('Move a stack, or spread the one you hold')],
         [[m('1 – 9 over slot')], m('Swap with hotbar')], [[m('Q over slot')], m('Drop it')], [[m('Click outside')], m('Throw the held stack (right click: one)')]]],
     ];
@@ -1695,6 +1697,13 @@ export class HUD {
         setTimeout(() => { relabel(save, 'Save Game'); save.disabled = false; }, 1200);
       });
     }, a, '', 'save');
+    const full = key(grid, '', () => { if (isFullscreen()) exitFullscreen(); else enterFullscreen(); }, a, 'pause-full', 'fs');
+    const syncFull = (): void => {
+      setClass(full, 'hidden', touchUI() || !canFullscreen());
+      relabel(full, isFullscreen() ? 'Leave Fullscreen' : canLockKeys() ? 'Fullscreen (F11), Ctrl sprints there' : 'Fullscreen (F11)');
+    };
+    this.pauseSyncers.push(syncFull);
+    document.addEventListener('fullscreenchange', syncFull);
     const foot = el('div', 'pause-foot', panel);
     const modeBtn = key(foot, '', () => this.pauseH?.onToggleMode(), a, '', 'mode');
     this.pauseSyncers.push(() => relabel(modeBtn, this.pauseMode === 'survival' ? 'Game Mode: Survival' : 'Game Mode: Creative'));

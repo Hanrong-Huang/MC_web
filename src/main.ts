@@ -33,6 +33,7 @@ import { FramePacer } from './engine/FramePacer';
 import { CameraRig, noEvents } from './engine/CameraRig';
 import { AutoQuality } from './engine/AutoQuality';
 import { groundOf } from './engine/gfx/SunShadow';
+import { canLockKeys, keyLock, leaveFreely } from './engine/KeyLock';
 import { damp, reducedMotion, smooth, smoother } from './engine/ease';
 import { Veil, type VeilLook } from './ui/Veil';
 import { buildRigged, warmMobs } from './engine/mobs/registry';
@@ -1442,6 +1443,7 @@ export class Game {
         if (n >= 1 && n <= 9 && this.state === 'playing') this.player.selectSlot(n - 1);
         return;
       }
+      if (code === 'ControlLeft' && this.state === 'playing' && !keyLock.active && !actionsFor(code).length) keyLock.missed = performance.now();
       // rebindable actions (Keybinds.ts); several can share a key
       for (const act of actionsFor(code)) this.onAction(act, doubleTap);
       // a question from another player, if the keys do nothing else
@@ -1458,8 +1460,10 @@ export class Game {
           if (this.state !== 'loading') this.takeScreenshot();
           break;
         case 'Escape':
-          // with pointer lock active the browser eats Esc; this handles menus
-          if (this.hud.isControlsOpen()) this.closeControls();
+          // with pointer lock active the browser eats Esc and frees the mouse;
+          // this handles menus, and playing in the fullscreen that has all keys
+          if (keyLock.active && this.state === 'playing' && !this.hud.isControlsOpen() && !this.hud.isAdvancementsOpen()) this.openPause();
+          else if (this.hud.isControlsOpen()) this.closeControls();
           else if (this.state === 'container') this.closeContainer();
           else if (this.hud.isAdvancementsOpen()) this.hud.hideAdvancements();
           else if (this.state === 'sleeping') this.leaveBed();
@@ -1556,7 +1560,7 @@ export class Game {
       if (this.state === 'playing') this.openPause();
       clear = showProblem(this.app.root, t('Graphics interrupted'),
         t('The browser stopped the 3D view, usually because the device ran short of memory. It often comes back by itself in a moment. You can also save and reload the page.'), [
-          { label: t('Save and Reload'), primary: true, run: () => { void this.saveGame().finally(() => location.reload()); } },
+          { label: t('Save and Reload'), primary: true, run: () => { void this.saveGame().finally(() => { leaveFreely(); location.reload(); }); } },
           { label: t('Keep Waiting'), run: () => clear?.() },
         ]);
     });
@@ -2632,9 +2636,9 @@ export class Game {
 
   /** The page is being hidden or closed (a phone may never bring it back):
    *  write the world in one go, without waiting for a save in flight. */
-  saveOnHide(): void {
+  saveOnHide(sure = false): void {
     if (this.disposed || this.saveOff || this.state === 'loading') return;
-    if (performance.now() - this.hiddenAt < 1500) return; // hidden, then closed: once is enough
+    if (!sure && performance.now() - this.hiddenAt < 1500) return; // hidden, then closed: once is enough
     this.hiddenAt = performance.now();
     if (this.net) { void this.saveGame(); return; }
     this.app.db.save(this.slot, this.buildSave(true), { quick: true }).catch((err) => { console.error('Save failed', err); this.saveErr = err; });
@@ -3396,6 +3400,7 @@ export class Game {
       swimmingLow: p.air < 12 && p.underwaterEye() && p.mode === 'survival',
       veteran: this.veteran, tableNear: false, died: this.diedNow, gliderWorn: inv.armor.some((a) => a?.id === I.GLIDER),
       pets: this.entities.petStatus().length > 0, catcher, caught,
+      ctrl: performance.now() - keyLock.missed < 5000, keysInFull: canLockKeys(),
     });
   }
 

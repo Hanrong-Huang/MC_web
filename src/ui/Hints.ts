@@ -21,6 +21,8 @@ export interface HintView {
   riding: string; bobber: boolean; bite: boolean; swimmingLow: boolean;
   /** was here before (a saved world): skip the very first steps */
   veteran: boolean; tableNear: boolean; died: boolean; gliderWorn: boolean; pets: boolean; catcher: boolean; caught: boolean;
+  /** Ctrl was pressed where it can't sprint; would it in fullscreen? */
+  ctrl: boolean; keysInFull: boolean;
 }
 
 const KEY = 'voxelcraft-hints';
@@ -31,6 +33,8 @@ const k = (a: Parameters<typeof bindingFor>[0]): Msg => keyMsg(bindingFor(a));
 const HINTS: Hint[] = [
   { id: 'bite', when: (v) => v.bite, until: (v) => !v.bobber, hold: 2.5, text: (t) => m(t ? 'A bite! Tap now to reel it in.' : 'A bite! Right-click now to reel it in.') },
   { id: 'air', when: (v) => v.swimmingLow, hold: 5, text: (t) => (t ? m('You are running out of air. Hold the jump button to swim up.') : m('You are running out of air. Hold {jump} to swim up.', { jump: k('jump') })) },
+  { id: 'ctrl', when: (v) => v.ctrl && !touchUI(), hold: 11, text: () => m('Press {forward} twice to sprint. Careful with Ctrl here: Ctrl + W closes the page.', { forward: k('forward') }) },
+  { id: 'ctrl-full', when: (v) => v.ctrl && v.keysInFull && !touchUI(), hold: 9, text: () => m('Press F11 for fullscreen: there Ctrl sprints, and Ctrl + W can close nothing.') },
   { id: 'ride-boat', when: (v) => v.riding === 'boat', hold: 7, text: (t) => (t ? m('Push the stick forward to row and sideways to steer. The sneak button gets you out.')
     : m('{forward} rows, {left} and {right} steer, {sneak} gets you out.', { forward: k('forward'), left: k('left'), right: k('right'), sneak: k('sneak') })) },
   { id: 'ride-buck', when: (v) => v.riding === 'horse', hold: 7, text: () => m('A wild horse may throw you. Keep getting on until hearts appear, then it is yours to saddle.') },
