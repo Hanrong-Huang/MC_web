@@ -67,6 +67,11 @@ export function petVoice(a: V, e: Ev, kind: string, hurt: boolean, death: boolea
       if (c) for (let i = 0; i < 5; i++) a.nz(e, { at: 0.46 + i * 0.1, dur: 0.02, vol: 0.09, type: 'bandpass', f: 2700, q: 6 });
       return true;
     }
+    // two blocks knocked together, and a hum that goes up at the end
+    case 'blocklet':
+      for (let i = 0; i < (bad ? 1 : 3); i++) { a.nz(e, { at: i * 0.11, dur: 0.03, vol: 0.2, type: 'bandpass', f: (1150 + i * 260) * p, q: 7 }); a.tn(e, { at: i * 0.11, dur: 0.09 * dl, f: (520 + i * 120) * p, f1: (430 + i * 110) * p, vol: 0.15, attack: 0.002 }); }
+      a.vox(e, { at: bad ? 0.02 : 0.32, dur: 0.24 * dl, vol: 0.13, type: 'triangle', pitch: bad ? [640 * p, 420 * p] : [560 * p, 620 * p, 840 * p], attack: 0.03, formants: [[[900], 3, 1]], breath: 0.15, direct: 0.5 });
+      return true;
     // a yip through embers
     case 'ash_fox':
       for (let i = 0; i < (bad ? 1 : 2); i++) a.vox(e, { at: i * 0.17, dur: 0.13 * dl, vol: 0.2, pitch: [620 * p, (bad ? 1250 : 940) * p, 560 * p], attack: 0.012, formants: [[[1000, 1300], 4, 1], [[2300], 6, 0.4]], rough: [38, 45], breath: 0.2 });

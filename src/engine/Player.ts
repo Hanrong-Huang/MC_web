@@ -861,7 +861,7 @@ export class Player {
     this.vel.y += half;
     const res = (this.up > 0 ? moveEntity : moveMirrored)(world, this.pos, this.vel, dt, this.box, this.sneaking, wasOnGround);
     if (!res.hitY) this.vel.y -= half;
-    if (!res.onGround && !this.rules && this.deps.entities.pets.carp.bears(y0)) res.onGround = true; // (on water)
+    if (!res.onGround && !this.rules && (this.deps.entities.pets.carp.bears(y0) || this.deps.entities.pets.block.bears(y0))) res.onGround = true; // (on water, or on what goes before you over a gap)
     const rose = (this.pos.y - y0) * this.up;
     if (wasOnGround && res.onGround && rose > 0.05 && rose < 1.1) this.view.step += rose; // up a slab or a stair, or lifted by what fell at your feet
     if (!wasOnGround && res.onGround && !wasInWater && !this.flying) this.view.land = Math.max(this.view.land, -preVy);
@@ -1073,7 +1073,7 @@ export class Player {
   /** In the saddle you duck under what the mount fits below but you don't. */
   private seatEye(): number {
     const world = this.deps.world, { pos, vel } = this;
-    let eye = this.riding?.pet && this.riding.pet.sp !== 'fluffling' ? 1 : EYE_HEIGHT; // (lying low on a ray)
+    let eye = this.riding?.pet && this.riding.pet.sp !== 'fluffling' && this.riding.pet.sp !== 'blocklet' ? 1 : EYE_HEIGHT; // (lying low on a ray)
     for (const t of [0, 0.15]) { // here, and where you are about to be
       const x = Math.floor(pos.x + vel.x * t), z = Math.floor(pos.z + vel.z * t);
       for (let y = Math.floor(pos.y + 1); y <= Math.floor(pos.y + EYE_HEIGHT + 0.2); y++) {

@@ -10,7 +10,7 @@ export const NEW_KINDS = [
   'fox', 'deer', 'panda', 'goat', 'polar_bear', 'penguin', 'duck', 'frog', 'hedgehog', 'red_panda',
   'parrot', 'bee', 'capybara', 'camel', 'shroomling',
   'drowned', 'husk', 'stray', 'slime', 'cave_spider', 'gloomlure', 'stone_guardian',
-  'eaves_ray', 'ink_carp', 'cog_owl', 'fluffling', // pets only (src/engine/pets); their coat is their form
+  'eaves_ray', 'ink_carp', 'cog_owl', 'fluffling', 'blocklet', // pets only (src/engine/pets); their coat is their form
   'whale_calf', // wild in the lava at high tide, too
   ...TIDE_KINDS,
 ] as const;
@@ -31,14 +31,14 @@ export const MOB_LABELS: Record<string, string> = {
   polar_bear: 'Polar Bear', penguin: 'Penguin', duck: 'Duck', frog: 'Frog', hedgehog: 'Hedgehog', red_panda: 'Red Panda',
   parrot: 'Parrot', bee: 'Bee', capybara: 'Capybara', camel: 'Camel', shroomling: 'Shroomling',
   drowned: 'Drowned', husk: 'Husk', stray: 'Stray', slime: 'Slime', cave_spider: 'Cave Spider', gloomlure: 'Gloomlure',
-  stone_guardian: 'Stone Guardian', eaves_ray: 'Eaves Ray', ink_carp: 'Ink Carp', cog_owl: 'Cog Owl', fluffling: 'Fluffling', whale_calf: 'Bone Whale Calf',
+  stone_guardian: 'Stone Guardian', eaves_ray: 'Eaves Ray', ink_carp: 'Ink Carp', cog_owl: 'Cog Owl', fluffling: 'Fluffling', blocklet: 'Blocklet', whale_calf: 'Bone Whale Calf',
   ...TIDE_LABELS,
 };
 
 /** Capture-orb glow colours for the newcomers. */
 export const NEW_ORB_GLOW: Record<string, number> = {
   drowned: 0x7ff0f0, husk: 0xf0d890, stray: 0xa8e4ff, slime: 0x8af06a, cave_spider: 0x4fd8d0, gloomlure: 0xffd070, eaves_ray: 0xffc76a,
-  ink_carp: 0x9fb4c8, cog_owl: 0xffd884, fluffling: 0xd9c4e6, whale_calf: 0xffb870,
+  ink_carp: 0x9fb4c8, cog_owl: 0xffd884, fluffling: 0xd9c4e6, blocklet: 0xffd06a, whale_calf: 0xffb870,
   ...TIDE_GLOW,
 };
 
@@ -84,6 +84,7 @@ export const NEW_STATS: Record<NewKind, NewStats> = {
   ink_carp: { box: { w: 0.5, h: 0.5 }, hp: 20, speed: 4, hostile: false },
   cog_owl: { box: { w: 0.5, h: 0.85 }, hp: 20, speed: 4, hostile: false },
   fluffling: { box: { w: 0.55, h: 0.55 }, hp: 20, speed: 3, hostile: false },
+  blocklet: { box: { w: 0.5, h: 0.55 }, hp: 20, speed: 3, hostile: false },
   whale_calf: { box: { w: 0.85, h: 0.65 }, hp: 24, speed: 3, hostile: false },
   ...TIDE_STATS,
 };
