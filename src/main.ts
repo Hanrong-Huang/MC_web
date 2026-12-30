@@ -1537,7 +1537,7 @@ export class Game {
       creative: p.mode === 'creative',
       sprinting: p.sprinting,
     });
-    if (t.mining && p.attackCharge() >= 1 && p.aimedEntity()) this.input.onMouseDown(0);
+    if (t.mining && !p.digging && p.attackCharge() >= 1 && p.aimedEntity()) this.input.onMouseDown(0);
   }
 
   /** The first-time touch guide (or again, from the options). */
@@ -2746,6 +2746,7 @@ export class Game {
     }
 
     const paused = this.state === 'paused' && !this.net; // a shared world keeps running
+    if (paused) this.player.rest();
     if (!paused) {
       const prevDay = this.dayTime;
       this.dayTime = (this.dayTime + dt / DAY_LENGTH) % 1;

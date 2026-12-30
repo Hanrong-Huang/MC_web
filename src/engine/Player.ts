@@ -410,20 +410,26 @@ export class Player {
 
   selectSlot(i: number): void {
     const next = ((i % 9) + 9) % 9;
-    if (next !== this.inventory.selected) {
+    const other = next !== this.inventory.selected, wait = attackCooldown(this.heldId()) - this.attackTimer;
+    if (other) {
       this.deps.audio.play('select');
-      this.attackTimer = Math.min(this.attackTimer, 0.1); // a new weapon has to be raised first
       this.bowCharge = 0;   // and drops a half-drawn bow or a half-eaten meal
       this.eatT = 0;
       this.eating = false;
     }
     this.inventory.selected = next;
+    if (other) this.strike.changed(wait); // a new weapon has to be raised first
     this.inventory.onChange();
   }
 
+  /** Is the held button at work on blocks? */
+  get digging(): boolean { return this.strike.digging; }
+  /** The game stands still: a blow that was waiting is forgotten. */
+  rest(): void { this.strike.drop(); }
+
   /** Swing strength 0..1 — how recharged the next attack is. */
   attackCharge(): number {
-    return Math.min(1, this.attackTimer / attackCooldown(this.heldId()));
+    return Math.max(0, Math.min(1, this.attackTimer / attackCooldown(this.heldId())));
   }
 
   /** Shield fully raised and able to turn aside a blow. */
@@ -612,7 +618,7 @@ export class Player {
     }
 
     this.attackTimer += dt;
-    this.strike.update(dt, input.leftDown, input.active && !uiOpen);
+    this.strike.update(dt, input.leftDown, input.active && !uiOpen && !this.blocking && !this.scoping && !this.eating && this.bowCharge <= 0, !!this.breaking);
     this.clock += dt;
     this.placeCooldown = Math.max(0, this.placeCooldown - dt);
     this.hurtCooldown = Math.max(0, this.hurtCooldown - dt);
@@ -2981,12 +2987,16 @@ export class Player {
       } else {
         this.lastHits.set(target, { t: this.clock, dmg });
       }
-      this.strike.landed(target, charge, crit, d);
-      if (crit) {
+      this.strike.met();
+      const hp = target.hp, dash = this.sprinting;
+      ent.hurt(target, dmg, d.x, d.z, this, crit);
+      // (nothing stops or shakes for a blow that did nothing)
+      const told = target.dead || target.hp < hp;
+      if (told) this.strike.landed(target, charge, crit, d, dash);
+      if (crit && told) {
         ent.spawnCritParticles(target.pos.x, target.pos.y + target.box.h * 0.6, target.pos.z);
         this.deps.onAdvance?.('critical');
       }
-      ent.hurt(target, dmg, d.x, d.z, this, crit);
       // sprint-hit: extra knockback, and the sprint ends (vanilla)
       const kb = Math.hypot(d.x, d.z) || 1;
       const knock = enchLevel(this.inventory.getSelected(), 'knockback');
