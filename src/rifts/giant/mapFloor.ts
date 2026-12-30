@@ -120,7 +120,7 @@ export function yard(r: Room): void {
   wall(r, 41, 88, 53, 91, 3, 2, 90); wall(r, 89, 88, 98, 91, 3, 2, 95);
   r.box(69, F - 0.02, 81, 76, F + 0.06, 87, T.TIN, { c: 0x3a3c44, air: true, print: M.PRINT, sign: 10, skip: 'b' });
   r.tower('grille', 70, F, 82, 75, F + 7, 86, ['w', 'e'], () => { r.box(70, F, 82, 75, F + 7, 86, T.PLAIN, { c: C.GOLD, print: M.SIGNS, sign: 6, air: true }); });
-  r.wind('grille', 69.5, F, 81.5, 75.5, F + 12, 86.5, [0, 6.5, -0.4]);
+  r.wind('grille', 69.5, F, 80, 75.5, F + 12, 86.5, [0, 6.5, -0.4]);
   // the wall across the room
   wall(r, 38, 76, 98, 80, 4, 2, 120);
   for (const [x, s] of [[42, 4], [58, 4], [66, 3], [82, 4]]) r.brick(x, F + 8, 76.5, s, hue(x), 32 + (x % 12), s === 3 ? 3 : 4, { yaw: 0.1 });
