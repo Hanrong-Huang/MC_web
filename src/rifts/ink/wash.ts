@@ -55,3 +55,20 @@ vec3 inkPaint(vec3 c, vec3 t, vec3 wp) {
   return mix(BARE, o, smoothstep(0.0, 0.75, a.z + n * 0.1 * step(a.z, 0.97)));
 }
 `;
+/** (after INK_GLSL, for fragments only) */
+export const PENCIL_GLSL = /* glsl */ `
+/** Unfinished in another way (uInk.x = 2, the last rift): every block a pencil
+ *  drawing on paper, but for what lies within uInkBox.z of (uInkBox.x, uInkBox.y) on the map. */
+vec3 pencilPaint(vec3 c, vec3 t, vec3 wp) {
+  float d = length(wp.xz - uInkBox.xy) - uInkBox.z + inkGrain(wp.xz * 0.35 + wp.y * 0.2) * 1.6 + wp.y * 0.02, on = 1.0 - smoothstep(-0.6, 0.6, d);
+  vec3 q = abs(cross(dFdx(wp), dFdy(wp))), f = abs(fract(wp + 0.5) - 0.5), w = fwidth(wp);
+  if (on > 0.99) return c;
+  // the two edges that lie in this face
+  float e = q.x > q.y && q.x > q.z ? min(f.y / max(w.y, 0.001), f.z / max(w.z, 0.001)) : q.y > q.z ? min(f.x / max(w.x, 0.001), f.z / max(w.z, 0.001)) : min(f.x / max(w.x, 0.001), f.y / max(w.y, 0.001));
+  float far = max(w.x, max(w.y, w.z)), l = dot(c, vec3(0.3, 0.59, 0.11)) / max(dot(t, vec3(0.3, 0.59, 0.11)), 0.02), dark = 1.0 - dot(t, vec3(0.3, 0.59, 0.11));
+  float line = (1.0 - smoothstep(0.6, 1.7, e)) * (1.0 - smoothstep(0.1, 0.45, far)) * (0.5 + 0.25 * inkGrain(wp.xz + wp.yy));
+  float hatch = smoothstep(0.2, 0.5, abs(fract((wp.x + wp.y + wp.z) * 1.5) - 0.5)) * dark * dark * 0.16 * (1.0 - smoothstep(0.08, 0.2, far));
+  vec3 p = BARE * (0.72 + 0.28 * clamp(l * 1.1, 0.0, 1.0)) * (1.0 - hatch) * (1.0 - dark * 0.1);
+  return mix(mix(p, SOOT * 3.0, line), c, on) * (1.0 - 0.45 * smoothstep(1.4, 0.0, abs(d)));
+}
+`;

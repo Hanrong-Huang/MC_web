@@ -15,12 +15,13 @@ import type { Run } from '../run/Run';
 import { Drawing } from './drawing';
 import { Clearing } from './elites';
 import { ClockFace } from './face';
+import { Last } from './last';
 import { Sheet } from './sheet';
 import type { Stage } from './stage';
 import { Street } from './street';
 import './patch.css';
 
-const MAKE: ((run: Run) => Stage)[] = [(r) => new Drawing(r), (r) => new Street(r), (r) => new ClockFace(r), (r) => new Sheet(r), (r) => new Clearing(r)];
+const MAKE: ((run: Run) => Stage)[] = [(r) => new Drawing(r), (r) => new Street(r), (r) => new ClockFace(r), (r) => new Sheet(r), (r) => new Clearing(r), (r) => new Last(r)];
 
 export class Patch extends Level {
   readonly parts: Part[] = [
@@ -38,6 +39,7 @@ export class Patch extends Level {
   private lit = -1;
   private passing = -1;
   private stood = 0;
+  private leaving = 0;
   private time = 0;
 
   constructor(run: Run) {
@@ -55,7 +57,9 @@ export class Patch extends Level {
 
   begin(i: number): void {
     if (i !== this.at) { this.stage.dispose(); this.run.actors.clear(); this.stage = this.build(i); }
+    const run = this.run, yaw = run.player.yaw;
     this.stage.begin();
+    if (!run.view.away) run.player.yaw = yaw; // (coming out of a side view it would look along that)
     this.passing = -1; this.stood = 0;
     this.sign(-1);
   }
@@ -96,13 +100,21 @@ export class Patch extends Level {
   private way(real: number): void {
     const run = this.run, p = run.player, i = this.at, s = this.stage;
     const last = i >= this.parts.length - 1;
-    this.sign(s.done && !last ? i : -1);
+    this.sign(s.done ? i : -1);
     this.exit.frame(this.time, run.host.renderer.camera, run.host.renderer.canvas.clientHeight);
-    if (!s.done || last || p.dead) return;
+    if (this.leaving > 0) { if ((this.leaving -= real) <= 0) run.finish(); return; }
+    if (!s.done || p.dead) return;
     const e = run.map.at(`exit:${i}`), d = Math.hypot(p.pos.x - e.x, p.pos.z - e.z);
     if (d < 34) shimmer(e.x, e.y, e.z, 1.3, real, 20);
     this.stood = d < 1.15 && Math.abs(p.pos.y - e.y) < 2.6 ? this.stood + real : 0;
-    if (this.stood > 0.12) this.pass(i + 1);
+    if (this.stood > 0.12) { if (last) this.out(); else this.pass(i + 1); }
+  }
+  /** Into the light at the end of it all. */
+  private out(): void {
+    const run = this.run, s = Math.round(run.save.time);
+    this.leaving = 3.4;
+    run.sfx('title');
+    run.ui.title(m('The world is finished'), m('{time}, longest combo {n}', { time: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, n: run.combat.tally.best }));
   }
   /** (tests) */
   skip(i: number): void { this.pass(i); }
@@ -115,7 +127,7 @@ export class Patch extends Level {
     s.update(dt, real);
     if (this.glyph !== g) (this as { glyph: string }).glyph = g;
     const b = s.boss, f = s.foe;
-    this.run.ui.foe(b && b.phase > 0 && !b.spent ? b.name : f?.name ?? null, b && b.phase > 0 ? b.hp / b.maxHp : f?.k ?? 0);
+    this.run.ui.foe(b && b.phase > 0 && b.hp > 0 ? b.name : f?.name ?? null, b && b.phase > 0 ? b.hp / b.maxHp : f?.k ?? 0);
     this.way(real);
   }
 

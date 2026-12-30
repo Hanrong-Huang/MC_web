@@ -9,6 +9,7 @@ import { clearing } from './clearing';
 import { page } from './page';
 import { street } from './ring';
 import { table } from './table';
+import { yards } from './yard';
 
 export function buildPatch(m: RiftMap): void {
   drawing(m);
@@ -16,6 +17,7 @@ export function buildPatch(m: RiftMap): void {
   table(m);
   blank(m);
   clearing(m);
+  yards(m);
   m.tint = [0.75, 0.95, 0.6];
 }
 
