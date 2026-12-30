@@ -57,7 +57,7 @@ export class Arena {
   bell: { t: number; most: number; s: Sign | null; hurt: number } | null = null;
   /** what got at him, by name (tests) */
   readonly did: Record<string, number> = {};
-  private cut = -1; private whole = true;
+  private cut = -1; private beat = 0; private whole = true;
 
   constructor(private run: Run, private pack: Pack, private signs: Signs, private him: Him) {}
 
@@ -93,7 +93,7 @@ export class Arena {
   /** hours of the floor that are down */
   get fallen(): number { let n = 0; for (const b of this.slabs) if (b.y < -0.5) n++; return n; }
 
-  /** The outer hours part from the rest (or grow together again): the blocks go, one hour a frame. */
+  /** The outer hours part from the rest (or grow together again): the blocks go, one hour every third frame. */
   part(on: boolean, now = false): void {
     if (on === this.loose && this.cut < 0) return;
     this.loose = on; this.cut = 0;
@@ -114,7 +114,7 @@ export class Arena {
 
   /** `step`: seconds gone by in the tower (< 0: back). */
   update(step: number, dt: number): void {
-    if (this.cut >= 0) this.carve();
+    if (this.cut >= 0 && this.beat++ % 3 === 0) this.carve();
     this.fallings(step, dt); this.running(step); this.flying(step, dt); this.turning(step, dt); this.floor(step, dt); this.ringing(step, dt); this.again(step);
   }
 
