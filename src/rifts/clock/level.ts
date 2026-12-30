@@ -27,6 +27,7 @@ export class Clock extends Level {
   readonly place: Scene;
   readonly works: Work[] = [];
   readonly gates: Gate[] = [];
+  private dials: Dial[] = [];
   /** how far round the player has come */
   s = 2;
   /** what the player stands on, if it is one of ours */
@@ -53,12 +54,14 @@ export class Clock extends Level {
 
   // --- what stands where ------------------------------------------------------------------
 
+  private dial(...a: ConstructorParameters<typeof Dial>): Dial { const d = new Dial(...a); this.dials.push(d); return d; }
+
   private hall(): void {
     // the bridge: broken at three, whole at nine
-    const a = new Dial(3, 11.5, 3, 12, 46, 8, 22);
+    const a = this.dial(3, 11.5, 3, 12, 46, 8, 22);
     this.works.push(new Wheel(23.5, 14, a, 3, 9, [9, 11.5], 1), new Stones(29, 41, 6, 14, 14, a, 4, 8.7));
     // the stair: fell at six; run it back to before
-    const b = new Dial(1, 7, 6.5, 43, 76, 8, 28);
+    const b = this.dial(1, 7, 6.5, 43, 76, 8, 28);
     this.works.push(new Wheel(48, 14, b, 1, 6.5, [1, 1.7], -1), new Stones(60, 72, 12, 14, 20, b, 5.8, 3.6));
     this.works.push(new Plates(105, 119, 20, 0));
     this.works.push(new Lift(straight(138, 20, 30), 13, 1, 'cage', 2.4));
@@ -102,7 +105,9 @@ export class Clock extends Level {
     const on = this.on, turns = !!on?.tread && ds !== 0 && on.tread(ds);
     this.time.walk(ds, dt, turns ? on!.gear ?? 1 : 1);
     if (!turns) this.s = now;
-    for (const w of this.works) if (w.dial?.near(this.s, p.pos.y)) w.dial.add(this.time.dh);
+    const y0 = p.pos.y;
+    for (const w of this.works) { if (w instanceof Wheel) w.away = Math.abs(this.s - w.s) > 4 || Math.abs(y0 - w.y) > 5; }
+    for (const c of this.dials) if (c.near(this.s, y0)) c.add(this.time.dh);
     for (const g of this.gates) if (g.dial?.near(this.s, p.pos.y)) g.dial.add(this.time.dh);
     this.settle(dt);
     let y = p.pos.y;

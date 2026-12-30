@@ -36,18 +36,22 @@ export interface Work {
 export class Wheel implements Work {
   readonly s0: number; readonly s1: number; readonly y0: number; readonly y1: number;
   readonly tops: Top[];
-  private turn = 0; private was: number; private lock = 0;
+  private turn = 0; private was: number; private lock = 0; private caught = false;
   /** `a`..`b` the hours it winds between; `good` the ones that help, `way` which way to run */
   constructor(readonly s: number, readonly y: number, readonly dial: Dial, readonly a: number, readonly b: number, readonly good: [number, number], readonly way: 1 | -1, readonly gear = 2.7) {
     this.s0 = s - 4; this.s1 = s + 4; this.y0 = y - 4; this.y1 = y + 5; this.was = dial.t;
     const t = top(s, y + 0.1, WHEEL_W);
     t.gear = gear;
-    t.tread = (ds) => { const ok = ds > 0 ? dial.t < b - 1e-3 : dial.t > a + 1e-3; if (!ok && this.lock <= 0) this.lock = 1; return ok; };
+    // (wound to where it helps, it stays there until you have been away: you can run off it either way)
+    t.tread = (ds) => { const ok = !this.caught && (ds > 0 ? dial.t < b - 1e-3 : dial.t > a + 1e-3); if (!ok && this.lock <= 0) this.lock = 1; return ok; };
     this.tops = [t];
   }
+  /** the player is well off it (set by the level) */
+  away = false;
   /** it has wound as far as it helps */
   get done(): boolean { return this.dial.t >= this.good[0] - 1e-3 && this.dial.t <= this.good[1] + 1e-3; }
   set(_t: Time, ride: Top | null, _y: number, dt: number): void {
+    if (this.away) this.caught = false; else if (ride === this.tops[0] && this.done) this.caught = true;
     this.turn += (this.dial.t - this.was) * HOUR / this.gear / 1.75; this.was = this.dial.t;
     if (ride !== this.tops[0]) this.lock = 0; else if (this.lock > 0) this.lock = Math.max(0.001, this.lock - dt * 3);
   }
@@ -81,7 +85,7 @@ export class Wheel implements Work {
   }
   /** is hour mark i among the good ones */
   private in(i: number): boolean { for (let k = -2; k < 5; k++) if (i + 12 * k >= this.good[0] - 0.01 && i + 12 * k <= this.good[1] + 0.01) return true; return false; }
-  reset(): void { this.dial.reset(); this.was = this.dial.t; }
+  reset(): void { this.dial.reset(); this.was = this.dial.t; this.caught = false; }
 }
 
 /** Stones that lie below and, at the right hour, are a bridge or a stair. */
