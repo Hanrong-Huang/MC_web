@@ -1,0 +1,9 @@
+<!doctype html><title>fs</title><body style="font:16px monospace"><pre id=o></pre><script>
+const say=(x)=>{o.textContent+=x+'\n'};say(navigator.userAgent+' enabled:'+document.fullscreenEnabled+' kb:'+!!navigator.keyboard?.lock);
+const T={plain:(e)=>e.requestFullscreen(),nav:(e)=>e.requestFullscreen({navigationUI:'hide'}),
+getter:(e)=>{const x={navigationUI:'hide'};Object.defineProperty(x,'keyboardLock',{enumerable:true,get(){say('  read');return 'browser'}});return e.requestFullscreen(x)},
+lockfirst:(e)=>{navigator.keyboard.lock().then(()=>say('  lock yes'),(x)=>say('  lock '+x.name+x.message));return e.requestFullscreen()}};
+for(const k in T){const b=document.createElement('button');b.textContent=k;b.onclick=()=>{say(k+' act:'+navigator.userActivation?.isActive);T[k](document.documentElement).then(()=>say('  ok '+!!document.fullscreenElement),(x)=>say('  '+x.name+': '+x.message))};document.body.append(b)}
+const b=document.createElement('button');b.textContent='leave';b.onclick=()=>document.exitFullscreen();document.body.append(b);
+document.addEventListener('fullscreenchange',()=>say('  change '+!!document.fullscreenElement));document.addEventListener('keydown',(e)=>say('key '+e.code+(e.ctrlKey?'^':'')));
+</script>
