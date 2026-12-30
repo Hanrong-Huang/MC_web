@@ -4,6 +4,7 @@
 // (player 2x2 crafting, 3x3 crafting table, furnace, chest, trades, creative)
 // with full cursor-stack slot interactions and a side-panel recipe book.
 
+import { setClass, setStyle } from './frameDom';
 import { Atlas } from '../engine/Textures';
 import { Inventory, Slot, matchRecipe, FurnaceState, ChestState, SMELT_TIME, allRecipes, RecipeView, furnaceSlotFor, ingredientOptions } from '../engine/Inventory';
 import { def, CREATIVE_ITEMS, I, B, spriteNameFor, mobLabel, enchantLabel, DOOR_ITEMS } from '../engine/Blocks';
@@ -916,16 +917,16 @@ export class HUD {
   updateStats(hp: number, hunger: number, air: number, mode: GameMode, armor = 0, withered = false): void {
     this.tickFps();
     this.tickSubtitles();
-    this.hud.classList.toggle('creative', mode === 'creative');
+    setClass(this.hud, 'creative', mode === 'creative');
     if (mode === 'creative') {
-      this.statsEl.style.visibility = 'hidden';
-      this.hungerEl.classList.remove('shake');
+      setStyle(this.statsEl, 'visibility', 'hidden');
+      setClass(this.hungerEl, 'shake', false);
       this.lastHp = this.lastHunger = -1;
       return;
     }
-    this.statsEl.style.visibility = 'visible';
-    this.hungerEl.classList.toggle('shake', hunger > 0 && hunger <= 6);
-    this.heartsEl.classList.toggle('low', hp > 0 && hp <= 4);
+    setStyle(this.statsEl, 'visibility', 'visible');
+    setClass(this.hungerEl, 'shake', hunger > 0 && hunger <= 6);
+    setClass(this.heartsEl, 'low', hp > 0 && hp <= 4);
     const now = performance.now();
     // damage feedback: red edge flash + hearts blinking white (vanilla's hurt blink)
     if (this.lastHp >= 0 && hp < this.lastHp) {
@@ -1091,13 +1092,17 @@ export class HUD {
     this.crosshairEl.style.display = v ? '' : 'none';
   }
 
+  private crossMode = '';
   /** Crosshair emphasis while aiming at a block, a mob, or mining. */
   updateCrosshair(mode: 'idle' | 'target' | 'breaking' | 'mob', breakFrac = 0): void {
-    const cl = this.crosshairEl.classList;
-    cl.toggle('on-target', mode !== 'idle');
-    cl.toggle('breaking', mode === 'breaking');
-    cl.toggle('on-mob', mode === 'mob');
-    this.crossRingEl.classList.toggle('on', mode === 'breaking');
+    if (mode !== this.crossMode) {
+      this.crossMode = mode;
+      const cl = this.crosshairEl.classList;
+      cl.toggle('on-target', mode !== 'idle');
+      cl.toggle('breaking', mode === 'breaking');
+      cl.toggle('on-mob', mode === 'mob');
+      this.crossRingEl.classList.toggle('on', mode === 'breaking');
+    }
     if (mode === 'breaking') this.crossRingEl.style.setProperty('--break', `${Math.round(Math.min(1, breakFrac) * 360)}deg`);
   }
 
@@ -1167,8 +1172,8 @@ export class HUD {
    *  pulses (heartbeat-style) once it gets critical. */
   setLowHealth(hpFrac: number): void {
     const a = hpFrac > 0.3 || hpFrac <= 0 ? 0 : (0.3 - hpFrac) / 0.3;
-    this.lowHealthEl.style.opacity = String(a * 0.85);
-    this.lowHealthEl.classList.toggle('pulse', hpFrac > 0 && hpFrac <= 0.2);
+    setStyle(this.lowHealthEl, 'opacity', String(a * 0.85));
+    setClass(this.lowHealthEl, 'pulse', hpFrac > 0 && hpFrac <= 0.2);
   }
 
   setDebugVisible(v: boolean): void { this.debugEl.classList.toggle('hidden', !v); }
@@ -1180,14 +1185,22 @@ export class HUD {
 
   /** Show the minimap chrome only while carrying a compass (or in creative). */
   setMinimapVisible(visible: boolean): void {
-    this.minimapEl.classList.toggle('hidden', !visible);
-    this.root.classList.toggle('has-minimap', visible);
+    setClass(this.minimapEl, 'hidden', !visible);
+    setClass(this.root, 'has-minimap', visible);
   }
 
   /** Redraw the minimap: a top-down block sample around the player, a facing
    *  arrow, and compass/clock text readouts. */
   private minimapImg: ImageData | null = null;
   private minimapHeights = new Int16Array(96);
+  private minimapRow = 0;
+  /** the last whole map, drawn under the arrow */
+  private minimapBase: HTMLCanvasElement | null = null;
+  private minimapX = 0;
+  private minimapZ = 0;
+  /** Called about 18 times a second. The map is sampled in quarters (a whole
+   *  one is thousands of columns, too much for one frame), the arrow turns
+   *  every time. */
   updateMinimap(
     px: number, pz: number, yaw: number,
     /** surface at a column: writes rgb (0..255) + height into `out`; false = not loaded */
@@ -1195,12 +1208,17 @@ export class HUD {
   ): void {
     const ctx = this.minimapCanvas.getContext('2d')!;
     const W = 96, RADIUS = 48, SCALE = 2; // 1 pixel per 2 blocks -> 96-block view
+    const first = !this.minimapImg;
     const img = this.minimapImg ??= ctx.createImageData(W, W);
     const d = img.data;
     const up = this.minimapHeights; // the row above (north), for relief shading
     const s = { r: 0, g: 0, b: 0, h: 0 };
-    const x0 = Math.floor(px) - RADIUS * SCALE, z0 = Math.floor(pz) - RADIUS * SCALE;
-    for (let py = 0; py < W; py++) {
+    if (this.minimapRow === 0) {
+      this.minimapX = Math.floor(px) - RADIUS * SCALE; this.minimapZ = Math.floor(pz) - RADIUS * SCALE;
+    }
+    const x0 = this.minimapX, z0 = this.minimapZ;
+    const rowEnd = first ? W : this.minimapRow + W / 4;
+    for (let py = this.minimapRow; py < rowEnd; py++) {
       const wz = z0 + py * SCALE;
       for (let pxx = 0; pxx < W; pxx++) {
         const o = (py * W + pxx) * 4;
@@ -1215,7 +1233,12 @@ export class HUD {
         d[o] = Math.min(255, s.r * k); d[o + 1] = Math.min(255, s.g * k); d[o + 2] = Math.min(255, s.b * k); d[o + 3] = 255;
       }
     }
-    ctx.putImageData(img, 0, 0);
+    this.minimapRow = rowEnd % W;
+    if (this.minimapRow === 0) {
+      const base = this.minimapBase ??= Object.assign(document.createElement('canvas'), { width: W, height: W });
+      base.getContext('2d')!.putImageData(img, 0, 0);
+    }
+    ctx.drawImage(this.minimapBase!, 0, 0);
     // player arrow at center (pointing the look direction)
     const ang = yaw; // player yaw; 0 = -z (north)
     ctx.save();

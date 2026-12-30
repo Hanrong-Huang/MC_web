@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { Atlas, extrudeSpriteGeometry, shapedItemGeometry, hasShapedItemModel, BLOCK_SPRITE_ICONS } from './Textures';
 import type { ChunkMeshData, GeoArrays } from './Mesher';
+import { ChunkCuller, type SectionRange } from './ChunkCuller';
 import { B, def, hasDef, spriteNameFor, I, CROSS_BLOCKS, TRAPDOOR_IDS } from './Blocks';
 import { buildOrbRig, disposeOrb, fitFigurine, ORB_GLOW, ORB_IDLE_GLOW, OrbRig } from './CatcherOrb';
 import { MobModels } from './MobModels';
@@ -20,16 +21,29 @@ const ORB_RELEASE = 0.22;
 export interface ChunkGeometry {
   solid: THREE.BufferGeometry | null;
   water: THREE.BufferGeometry | null;
+  /** how sight passes through its sections (ChunkCuller) */
+  graph?: Uint8Array | null;
 }
+
+/** A buffer whose copy in memory is let go once the GPU has it: a view full of
+ *  chunks is some 80 MB, and phones close tabs that hold it twice. (After a lost
+ *  graphics context the chunks are meshed anew, see dropChunks.) */
+function gpuOnly(array: Float32Array | Uint16Array | Uint32Array, size: number): THREE.BufferAttribute {
+  const at = new THREE.BufferAttribute(array, size);
+  at.onUpload(function (this: THREE.BufferAttribute) { (this as { array: unknown }).array = NO_DATA; });
+  return at;
+}
+const NO_DATA = new Uint16Array(0);
 
 /** Build a THREE.BufferGeometry from raw mesher arrays (main thread only). */
 export function geometryFromArrays(a: GeoArrays): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(a.positions, 3));
-  g.setAttribute('alight', new THREE.BufferAttribute(a.lights, 2));
-  g.setAttribute('atint', new THREE.BufferAttribute(a.tints, 3));
-  g.setAttribute('uv', new THREE.BufferAttribute(a.uvs, 2));
-  g.setIndex(new THREE.BufferAttribute(a.indices, 1));
+  g.setAttribute('position', gpuOnly(a.positions, 3));
+  g.setAttribute('alight', gpuOnly(a.lights, 2));
+  g.setAttribute('atint', gpuOnly(a.tints, 3));
+  g.setAttribute('uv', gpuOnly(a.uvs, 2));
+  g.setIndex(gpuOnly(a.indices, 1));
+  g.userData.starts = a.starts ?? null;
   // the mesher reports the vertical extent, so the culling volume is tight
   // without a per-vertex computeBoundingSphere pass on the main thread
   const y0 = a.minY ?? -1, y1 = a.maxY ?? 161;
@@ -42,6 +56,7 @@ export function chunkGeometryFromArrays(d: ChunkMeshData): ChunkGeometry {
   return {
     solid: d.solid ? geometryFromArrays(d.solid) : null,
     water: d.water ? geometryFromArrays(d.water) : null,
+    graph: d.graph ?? null,
   };
 }
 
@@ -602,7 +617,13 @@ export class Renderer {
   solidMat: THREE.ShaderMaterial;
   waterMat: THREE.ShaderMaterial;
 
-  private chunkMeshes = new Map<string, { solid?: THREE.Mesh; water?: THREE.Mesh }>();
+  private chunkMeshes = new Map<string, THREE.Mesh[]>();
+  /** picks the chunks and the band of each that this camera can see */
+  readonly culler = new ChunkCuller();
+  /** The water's far sides, drawn just before its near ones. (One two-sided
+   *  transparent material makes three.js switch it back and forth and look up
+   *  its shader program again, twice per chunk and frame.) */
+  private waterBackMat: THREE.ShaderMaterial;
   // Newly-streamed chunks fade in with an ordered dither (so terrain eases into
   // view instead of popping). The fade value lives on each mesh and is pushed
   // into the shared material's uFade from onBeforeRender, so there are no
@@ -768,6 +789,13 @@ export class Renderer {
 
     this.solidMat = this.makeChunkMaterial({ alphaTest: 0.35, opacity: 1, transparent: false });
     this.waterMat = this.makeWaterMaterial();
+    this.waterMat.side = THREE.FrontSide;
+    this.waterBackMat = this.waterMat.clone();
+    this.waterBackMat.uniforms = this.waterMat.uniforms;
+    this.waterBackMat.side = THREE.BackSide;
+    // passes from another viewpoint (shadow maps) see every chunk
+    const shadows = this.three.shadowMap, drawShadows = shadows.render.bind(shadows);
+    shadows.render = (...a) => { if (shadows.enabled) this.culler.showAll(); drawShadows(...a); };
 
     // entity lights (chunk lighting is baked; these affect Lambert mob materials)
     this.hemi = new THREE.HemisphereLight(0xbfd6ff, 0x6b5a45, 0.95);
@@ -903,7 +931,7 @@ export class Renderer {
       g.setAttribute('alight', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0], 2));
       g.setAttribute('atint', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
       g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0], 2));
-      const warm = [new THREE.Mesh(g, this.solidMat), new THREE.Mesh(g, this.waterMat)];
+      const warm = [new THREE.Mesh(g, this.solidMat), new THREE.Mesh(g, this.waterBackMat), new THREE.Mesh(g, this.waterMat)];
       for (const m of warm) m.frustumCulled = false;
       this.scene.add(...warm);
       this.three.compile(this.scene, this.camera);
@@ -1234,18 +1262,24 @@ export class Renderer {
     // a fresh load (no existing mesh) fades in; a re-mesh after a block edit
     // already has a mesh and should swap in instantly to avoid flicker.
     const isNew = !this.chunkMeshes.has(key);
-    this.removeChunk(key);
-    const entry: { solid?: THREE.Mesh; water?: THREE.Mesh } = {};
-    if (geo.solid) {
-      const m = this.makeChunkMesh(geo.solid, this.solidMat, cx, cz, isNew);
-      entry.solid = m;
-    }
+    // (one still easing in goes on from where it was)
+    const fadeStart = this.chunkMeshes.get(key)?.[0]?.userData.fadeStart as number | undefined;
+    this.removeMeshes(key);
+    const list: THREE.Mesh[] = [];
+    if (geo.solid) list.push(this.makeChunkMesh(geo.solid, this.solidMat, cx, cz, isNew));
     if (geo.water) {
-      const m = this.makeChunkMesh(geo.water, this.waterMat, cx, cz, isNew);
-      m.renderOrder = 1;
-      entry.water = m;
+      for (const mat of [this.waterBackMat, this.waterMat]) {
+        const m = this.makeChunkMesh(geo.water, mat, cx, cz, isNew);
+        m.renderOrder = 1;
+        list.push(m);
+      }
     }
-    this.chunkMeshes.set(key, entry);
+    if (fadeStart !== undefined && performance.now() - fadeStart < Renderer.FADE_TIME * 1000) {
+      for (const m of list) { m.userData.fadeStart = fadeStart; this.fading.add(m); }
+      this.updateChunkFades(0);
+    }
+    this.chunkMeshes.set(key, list);
+    this.culler.set(key, cx, cz, list, geo.graph ?? null);
   }
 
   private makeChunkMesh(geo: THREE.BufferGeometry, mat: THREE.ShaderMaterial, cx: number, cz: number, fade: boolean): THREE.Mesh {
@@ -1255,7 +1289,10 @@ export class Renderer {
     m.updateMatrix();
     m.userData.fade = fade ? 0 : 1;
     m.userData.fadeStart = performance.now();
+    m.userData.range = { starts: geo.userData.starts, from: 0, count: Infinity } satisfies SectionRange;
+    m.userData.culler = this.culler;
     m.onBeforeRender = chunkBeforeRender;
+    m.onBeforeShadow = chunkBeforeShadow;
     this.scene.add(m);
     if (fade) this.fading.add(m);
     return m;
@@ -1274,11 +1311,20 @@ export class Renderer {
   }
 
   removeChunk(key: string): void {
-    const e = this.chunkMeshes.get(key);
-    if (!e) return;
-    if (e.solid) { this.fading.delete(e.solid); this.scene.remove(e.solid); e.solid.geometry.dispose(); }
-    if (e.water) { this.fading.delete(e.water); this.scene.remove(e.water); e.water.geometry.dispose(); }
+    this.removeMeshes(key);
+    this.culler.delete(key);
+  }
+
+  private removeMeshes(key: string): void {
+    const list = this.chunkMeshes.get(key);
+    if (!list) return;
+    for (const m of list) { this.fading.delete(m); this.scene.remove(m); m.geometry.dispose(); }
     this.chunkMeshes.delete(key);
+  }
+
+  /** The graphics context is gone and the chunks' buffers with it. */
+  dropChunks(): void {
+    for (const key of [...this.chunkMeshes.keys()]) this.removeChunk(key);
   }
 
   // --- highlight / cracks ---------------------------------------------------
@@ -1956,6 +2002,7 @@ export class Renderer {
       for (let i = 0; i < skyObjs.length; i++) if (skyObjs[i].visible) { skyObjs[i].visible = false; hidden |= 1 << i; }
     }
     this.three.clear();
+    this.culler.apply(this.camera);
     this.three.render(this.scene, this.camera);
     if (m !== 'air') {
       e.uFlat.value = savedFlat;
@@ -1970,19 +2017,30 @@ export class Renderer {
 
   dispose(): void {
     window.removeEventListener('resize', this.onResize);
-    for (const key of [...this.chunkMeshes.keys()]) this.removeChunk(key);
+    this.dropChunks();
     this.three.dispose();
     this.canvas.remove();
   }
 }
 
-/** Per-mesh fade value -> shared material uniform (re-uploaded only on change). */
-function chunkBeforeRender(this: THREE.Mesh, _r: THREE.WebGLRenderer, _s: THREE.Scene, _c: THREE.Camera,
-  _g: THREE.BufferGeometry, material: THREE.Material): void {
+/** Per-mesh fade value -> shared material uniform (re-uploaded only on change),
+ *  and the band of the chunk this camera sees. */
+function chunkBeforeRender(this: THREE.Mesh, _r: THREE.WebGLRenderer, _s: THREE.Scene, camera: THREE.Camera,
+  geometry: THREE.BufferGeometry, material: THREE.Material): void {
   const mat = material as THREE.ShaderMaterial;
   const f = this.userData.fade as number;
-  const u = mat.uniforms.uFade;
-  if (u.value !== f) { u.value = f; mat.uniformsNeedUpdate = true; }
+  // (kept per material: the two water sides share their uniforms)
+  if (mat.userData.fade !== f) { mat.userData.fade = f; mat.uniformsNeedUpdate = true; }
+  if (mat.uniforms.uFade) mat.uniforms.uFade.value = f;
+  const r = this.userData.range as SectionRange;
+  const own = (this.userData.culler as ChunkCuller).camera === camera;
+  geometry.drawRange.start = own ? r.from : 0;
+  geometry.drawRange.count = own ? r.count : Infinity;
+}
+function chunkBeforeShadow(this: THREE.Mesh, _r: THREE.WebGLRenderer, _o: THREE.Object3D, _c: THREE.Camera, _l: THREE.Camera,
+  geometry: THREE.BufferGeometry): void {
+  geometry.drawRange.start = 0;
+  geometry.drawRange.count = Infinity;
 }
 
 /** Repeating nearest-filtered map of the cloud cells (red 1 = cloud). */

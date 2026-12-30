@@ -143,7 +143,7 @@ export class WaterFX {
     this.mat = new THREE.ShaderMaterial({
       uniforms: { uLight: { value: new THREE.Color(1, 1, 1) } },
       vertexShader: VERT, fragmentShader: FRAG,
-      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     });
     this.mesh = new THREE.Mesh(g, this.mat);
     this.mesh.frustumCulled = false;

@@ -4,6 +4,7 @@
 // procedural canvas pixel art; the elements are self-positioned so the main
 // HUD layout doesn't need to know about them.
 
+import { setStyle } from './frameDom';
 import { drawHeart } from '../engine/Textures';
 import type { EffectId } from '../engine/Player';
 
@@ -289,15 +290,15 @@ export class StatusHUD {
 
     // --- attack meter ----------------------------------------------------------
     const charging = show && v.survival && v.attackCharge < 1 && !v.scoping;
-    this.attackEl.style.display = charging ? 'block' : 'none';
-    if (charging) this.attackFill.style.width = `${Math.round(v.attackCharge * 100)}%`;
+    setStyle(this.attackEl, 'display', charging ? 'block' : 'none');
+    if (charging) setStyle(this.attackFill, 'width', `${Math.round(v.attackCharge * 100)}%`);
 
     // --- spyglass vignette -----------------------------------------------------
-    this.scopeEl.style.display = show && v.scoping ? 'block' : 'none';
+    setStyle(this.scopeEl, 'display', show && v.scoping ? 'block' : 'none');
 
     // --- on-fire flames (redrawn ~12x a second for the flicker) ------------------
     const burning = show && v.onFire;
-    this.fireEl.style.display = burning ? 'block' : 'none';
+    setStyle(this.fireEl, 'display', burning ? 'block' : 'none');
     if (burning) {
       const now = performance.now();
       if (now >= this.fireRedrawAt) {

@@ -393,6 +393,8 @@ export class Entity {
   hurtN = 0;
   netSwing = 0;
   netHurt = 0;
+  /** time not yet moved through (far drops move on fewer frames) */
+  lag = 0;
   /** seconds (performance clock) of the last pickup request / take */
   pickReq = 0;
   netTakeAt = 0;
@@ -1827,6 +1829,7 @@ export class EntityManager {
   /** Add a new entity; a shared kind made here (not rebuilt from the
    *  network) gets a network id, and we own it. */
   private register(e: Entity): void {
+    lazyMatrices(e.mesh);
     this.entities.push(e);
     if (this.net && !this.netApplying && NET_KINDS.has(e.kind)) {
       e.nid = `${this.net.myId}.${++this.netCounter}`;
@@ -2332,8 +2335,26 @@ export class EntityManager {
       if (e.kind === 'drop') {
         const here = e.dropDim === this.world.dimension;
         const loaded = here && !!this.world.getChunk(Math.floor(e.pos.x / 16), Math.floor(e.pos.z / 16))?.ready;
+        // too small to make out from afar, and most of what lies there was
+        // washed off a cave wall: not drawn, and moved on fewer frames
+        const me = this.player;
+        const far = me ? (e.pos.x - me.pos.x) ** 2 + (e.pos.y - me.pos.y) ** 2 + (e.pos.z - me.pos.z) ** 2 : 0;
         e.mesh.visible = loaded;
+        const small = far > 48 * 48;
+        if (e.mesh.userData.still !== small) {
+          e.mesh.userData.still = small;
+          for (const m of e.mesh.children) m.visible = !small;
+        }
         if (!loaded) continue;
+        if (far > 24 * 24 && !e.remote) {
+          e.lag += dt;
+          if (e.lag < 0.066) continue;
+          const t = Math.min(0.1, e.lag);
+          e.lag = 0;
+          e.age += t;
+          this.updateDrop(e, t, elapsed);
+          continue;
+        }
       }
       e.age += dt;
       if (e.remote) { this.updatePuppet(e, dt, elapsed, camQ); continue; }
@@ -2380,6 +2401,7 @@ export class EntityManager {
       c.t += dt;
       const f = Math.min(1, Math.sqrt(c.t / (DEATH_TIME * 0.6)));
       const ang = f * Math.PI / 2;
+      c.mesh.userData.still = false;
       c.mesh.rotation.x = 0;
       c.mesh.rotation.z = ang;
       // lift by the half-width so the body lies on the ground instead of in it
@@ -3075,6 +3097,7 @@ export class EntityManager {
       const dx = e.pos.x - me.pos.x, dy = e.pos.y - me.pos.y - 1, dz = e.pos.z - me.pos.z, d2 = dx * dx + dy * dy + dz * dz;
       if (WATER_KINDS.has(e.kind)) e.mesh.visible = d2 < 2000; // lost in the blue beyond this
       const behind = d2 > 36 && dx * this.camF.x + dy * this.camF.y + dz * this.camF.z < 0.3 * Math.sqrt(d2) - e.box.h;
+      e.mesh.userData.still = behind;
       if (x.lag < (behind ? 0.4 : d2 > 1600 ? 0.066 : d2 > 576 ? 0.033 : 0)) return;
       if (e.remote) x.wet = this.brain.isWet(e);
       animateRig(e, Math.min(x.lag, 0.12), p, this.isLureFood(e.kind as MobKind, p.heldId()) && d2 < 100);
@@ -3491,8 +3514,8 @@ export class EntityManager {
     const htex = new THREE.CanvasTexture(halo);
     htex.colorSpace = THREE.SRGBColorSpace;
     this.smallFireMats = [
-      new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide }),
-      new THREE.MeshBasicMaterial({ map: htex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.3, side: THREE.DoubleSide, forceSinglePass: true }),
+      new THREE.MeshBasicMaterial({ map: htex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true }),
     ];
     return this.smallFireMats;
   }
@@ -5459,7 +5482,26 @@ export class EntityManager {
     return new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: this.atlas.texture, alphaTest: 0.35 }));
   }
 
+  /** Item models on the ground, one per kind of item. (Each drop used to make
+   *  and never free its own texture and material.) */
+  private dropModels = new Map<string, THREE.Mesh[]>();
+  /** Item pictures changed (a resource pack): build the models anew. */
+  refreshItemModels(): void { this.dropModels.clear(); }
+
   private buildDropMesh(itemId: number, mob?: string): THREE.Group {
+    const key = `${itemId}|${mob ?? ''}`;
+    let parts = this.dropModels.get(key);
+    if (!parts) {
+      parts = this.makeDropModel(itemId, mob).children as THREE.Mesh[];
+      for (const m of parts) m.geometry.userData.shared = true;
+      this.dropModels.set(key, parts);
+    }
+    const g = new THREE.Group();
+    for (const m of parts) g.add(new THREE.Mesh(m.geometry, m.material));
+    return g;
+  }
+
+  private makeDropModel(itemId: number, mob?: string): THREE.Group {
     const g = new THREE.Group();
     const d = def(itemId);
     if (d.block && BLOCK_SPRITE_ICONS.has(d.name)) {
@@ -5473,7 +5515,7 @@ export class EntityManager {
       tex.minFilter = THREE.NearestFilter;
       g.add(new THREE.Mesh(
         new THREE.PlaneGeometry(0.35, 0.35),
-        new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.1, side: THREE.DoubleSide }),
+        new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.1, side: THREE.DoubleSide, forceSinglePass: true }),
       ));
     } else if (d.block && d.faces) {
       g.add(this.makeBlockMesh(itemId, 0.25));
@@ -5489,6 +5531,15 @@ export class EntityManager {
     }
     return g;
   }
+}
+
+/** three.js works out the matrices of everything in the scene each frame, each
+ *  bone of each mob included: leave out what isn't drawn. */
+function lazyMatrices(root: THREE.Object3D): void {
+  const full = root.updateMatrixWorld;
+  root.updateMatrixWorld = function (this: THREE.Object3D, force?: boolean): void {
+    if (this.visible && !this.userData.still) full.call(this, force);
+  };
 }
 
 function disposeGroup(g: THREE.Object3D): void {

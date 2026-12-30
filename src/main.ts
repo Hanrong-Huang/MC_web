@@ -25,10 +25,8 @@ import type { BlockEntitySave, SlotData } from './engine/Persistence';
 import { FurnaceState, ChestState } from './engine/Inventory';
 import type { BlockEntity } from './engine/Inventory';
 import type { Slot } from './engine/Inventory';
-import { buildChunkGeometry } from './engine/Mesher';
-import type { GeoArrays, MeshDoor, MeshRedstone } from './engine/Mesher';
-import { chunkGeometryFromArrays } from './engine/Renderer';
-import type { MeshJob, MeshChunkSnap } from './engine/mesh-worker';
+import { MeshPipeline } from './engine/MeshPipeline';
+import { meshLanes } from './engine/Device';
 import { chunkKey, CX, CY, CZ } from './engine/Chunk';
 import { B, I, GRAVITY_BLOCKS, FLOOR_BLOCKS, SELF_STACKING, HANGING_PLANTS, def, hasDef, isSolid, mobLabel, CAPTURABLE, ID_LIMIT } from './engine/Blocks';
 import { SHAPED, META_BLOCKS, FENCE_IDS, GATE_IDS, VINE_BLOCKS, vineDrops, shapeBoxes, connectsTo, enchantLabel, isWet, plantSupported } from './engine/Blocks';
@@ -110,14 +108,7 @@ class Game {
   private elapsed = 0;
   private lastFrame = 0;
   private fps = 60;
-  private meshMs = 0;       // EMA of meshing cost per chunk (ms), for the debug overlay
-  private meshPerFrame = 0; // chunks meshed in the last frame
-  private meshWorker: Worker | null = null;
-  private meshWorkerTried = false;
-  private meshJobId = 0;
-  private meshInFlight = new Set<string>(); // chunk keys being meshed off-thread
-  /** chunk key -> Chunk.version the mesh worker holds a copy of */
-  private meshSent = new Map<string, number>();
+  private meshes: MeshPipeline;
   /** minimap biome tints per 8x8-block cell (hashed key) */
   private minimapTints = new Map<number, [number, number, number]>();
   private raf = 0;
@@ -215,6 +206,7 @@ class Game {
     this.world = new World(seed, net ? 1 : save ? save.genV ?? 1 : GEN_VERSION);
     this.world.viewDist = this.hud.settings.view;
     this.renderer = new Renderer(app.root, this.atlas);
+    this.meshes = new MeshPipeline(this.world, this.renderer, this.atlas, meshLanes());
     this.watchGraphics();
     this.renderer.setViewDistance(this.world.viewDist);
     this.renderer.blockAt = (x, y, z) => this.world.getBlock(x, y, z); // outline shape
@@ -325,8 +317,7 @@ class Game {
 
     this.world.onChunkRemoved = (key) => {
       this.renderer.removeChunk(key);
-      // the mesh worker's copy of the chunk goes too
-      if (this.meshSent.delete(key)) this.meshWorker?.postMessage({ type: 'drop', key });
+      this.meshes.forget(key);
     };
     // flowing water pops plants/torches/dust off as items; lava burns them
     this.world.onFluidWash = (x, y, z, id, fluid) => {
@@ -1272,6 +1263,7 @@ class Game {
       e.preventDefault(); // or it never comes back
       if (this.disposed) return;
       this.glLost = true;
+      this.renderer.dropChunks(); // their buffers are gone; fresh ones follow
       if (this.state === 'playing') this.openPause();
       clear = showProblem(this.app.root, 'Graphics interrupted',
         'The browser stopped the 3D view, usually because the device ran short of memory. It often comes back by itself in a moment. You can also save and reload the page.', [
@@ -1281,6 +1273,7 @@ class Game {
     });
     cv.addEventListener('webglcontextrestored', () => {
       this.glLost = false;
+      this.meshes.remeshAll();
       clear?.();
       if (!this.disposed) this.hud.toast('Graphics are back');
     });
@@ -2049,6 +2042,7 @@ class Game {
       // held item + hotbar use cached canvases; force a rebuild
       const held = this.player.heldId();
       const mob = this.player.heldMob();
+      this.entities.refreshItemModels();
       this.renderer.setHeldItem(-2 as number);
       this.renderer.setHeldItem(held, mob);
       this.onInventoryChange();
@@ -2541,7 +2535,7 @@ class Game {
     // minimap redraw (throttled; block sampling is relatively expensive)
     this.minimapT -= dt;
     if (showMinimap && this.minimapT <= 0) {
-      this.minimapT = 0.22;
+      this.minimapT = 0.055;
       const p = this.player.pos;
       // the column sampler walks rows, so cache the chunk it is in
       let lcx = NaN, lcz = NaN;
@@ -2772,7 +2766,7 @@ class Game {
       }
     }
 
-    this.randomTicks();
+    this.world.unhurried(() => this.randomTicks());
     // fluids step on vanilla's clock: water every 5 ticks, lava every 30
     // (every 10 in the Nether)
     this.world.tickFluids();
@@ -3064,160 +3058,12 @@ class Game {
     this.audio.dig('grass', 0.7);
   }
 
+  /** Chunks into meshes: one frame's share (see MeshPipeline). */
   private processMeshing(budgetMs: number): void {
-    if (this.world.dirtySet.size === 0) return;
-    const pcx = Math.floor(this.player.pos.x / CX);
-    const pcz = Math.floor(this.player.pos.z / CZ);
-    // bias toward chunks the player is looking at, so moving forward fills in
-    // ahead first (any meshing lag shows up behind you, not in your path)
-    const fx = -Math.sin(this.player.yaw), fz = -Math.cos(this.player.yaw);
-    const jobs: { key: string; d: number }[] = [];
-    for (const key of this.world.dirtySet) {
-      const [cx, cz] = key.split(',').map(Number);
-      const dx = cx - pcx, dz = cz - pcz;
-      const dist2 = dx * dx + dz * dz;
-      const front = (dx * fx + dz * fz) / (Math.hypot(dx, dz) || 1); // -1..1
-      jobs.push({ key, d: dist2 - front * 6 });
-    }
-    jobs.sort((a, b) => a.d - b.d);
-
-    const worker = this.ensureMeshWorker();
-    if (worker) {
-      // off-thread: keep a few jobs in flight; the worker meshes without ever
-      // blocking the render frame. Snapshots are posted with transferable buffers.
-      const MAX_INFLIGHT = 4;
-      for (const job of jobs) {
-        if (this.meshInFlight.size >= MAX_INFLIGHT) break;
-        if (this.meshInFlight.has(job.key)) continue;
-        const [cx, cz] = job.key.split(',').map(Number);
-        const chunk = this.world.getChunk(cx, cz);
-        if (!chunk || !chunk.ready) { this.world.dirtySet.delete(job.key); continue; }
-        if (!this.world.neighborsReady(cx, cz)) continue;
-        const { job: msg, transfers } = this.buildMeshJob(cx, cz, ++this.meshJobId);
-        worker.postMessage({ type: 'job', job: msg }, transfers);
-        this.meshInFlight.add(job.key);
-        this.world.dirtySet.delete(job.key); // re-added by markDirty if edited mid-flight
-      }
-      this.meshPerFrame = this.meshInFlight.size;
-      return;
-    }
-
-    // synchronous fallback (no Worker support)
-    const t0 = performance.now();
-    let meshed = 0;
-    for (const job of jobs) {
-      if (performance.now() - t0 > budgetMs) break;
-      const [cx, cz] = job.key.split(',').map(Number);
-      const chunk = this.world.getChunk(cx, cz);
-      if (!chunk || !chunk.ready) {
-        this.world.dirtySet.delete(job.key);
-        continue;
-      }
-      if (!this.world.neighborsReady(cx, cz)) continue; // wait for neighbors
-      const m0 = performance.now();
-      const arrays = buildChunkGeometry(this.world, chunk, this.atlas);
-      this.meshMs = this.meshMs * 0.9 + (performance.now() - m0) * 0.1;
-      this.renderer.setChunkGeometry(job.key, cx, cz, chunkGeometryFromArrays(arrays));
-      chunk.dirty = false;
-      this.world.dirtySet.delete(job.key);
-      meshed++;
-    }
-    this.meshPerFrame = meshed;
+    this.meshes.update(this.player.pos.x, this.player.pos.z, budgetMs);
   }
-
-  /** Lazily spin up the mesh worker; returns null if Workers are unavailable. */
-  private ensureMeshWorker(): Worker | null {
-    if (this.meshWorkerTried) return this.meshWorker;
-    this.meshWorkerTried = true;
-    try {
-      const w = new Worker(new URL('./engine/mesh-worker.ts', import.meta.url), { type: 'module' });
-      w.postMessage({ type: 'init', rects: this.atlas.allRects() });
-      w.onmessage = (e: MessageEvent) => this.onMeshDone(e.data);
-      w.onerror = () => {
-        // fall back to synchronous meshing; requeue anything in flight
-        this.meshWorker = null;
-        this.meshSent.clear();
-        for (const k of this.meshInFlight) this.world.dirtySet.add(k);
-        this.meshInFlight.clear();
-      };
-      this.meshWorker = w;
-    } catch {
-      this.meshWorker = null;
-    }
-    return this.meshWorker;
-  }
-
-  private onMeshDone(data: { key: string; cx: number; cz: number; ms: number; solid: GeoArrays | null; water: GeoArrays | null; miss?: boolean }): void {
-    this.meshInFlight.delete(data.key);
-    if (data.miss) {
-      // the worker lacked a chunk version we thought it had: resend everything
-      this.meshSent.clear();
-      this.world.dirtySet.add(data.key);
-      return;
-    }
-    this.meshMs = this.meshMs * 0.9 + data.ms * 0.1;
-    // edited mid-flight (re-dirtied) or unloaded -> discard this (now stale) result
-    if (this.world.dirtySet.has(data.key)) return;
-    const chunk = this.world.getChunk(data.cx, data.cz);
-    if (!chunk || !chunk.ready) return;
-    chunk.dirty = false;
-    this.renderer.setChunkGeometry(data.key, data.cx, data.cz,
-      chunkGeometryFromArrays({ solid: data.solid, water: data.water }));
-  }
-
-  /** Snapshot the 3x3 chunk region + the world state the mesher reads, with
-   *  transferable buffers, for the worker to mesh off-thread. */
-  private buildMeshJob(cx: number, cz: number, id: number): { job: MeshJob; transfers: Transferable[] } {
-    const chunks: (MeshChunkSnap | null)[] = [];
-    const transfers: Transferable[] = [];
-    for (let dz = -1; dz <= 1; dz++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const c = this.world.getChunk(cx + dx, cz + dz);
-        if (c && c.ready) {
-          const torches = Uint32Array.from(c.torches);
-          const glowers = Uint32Array.from(c.glowers);
-          const key = chunkKey(cx + dx, cz + dz);
-          if (this.meshSent.get(key) === c.version) {
-            chunks.push({ cx: cx + dx, cz: cz + dz, ver: c.version, torches, glowers }); // worker has it
-          } else {
-            const data = c.data.slice();
-            const heightmap = c.heightmap.slice();
-            chunks.push({ cx: cx + dx, cz: cz + dz, ver: c.version, data, heightmap, torches, glowers });
-            transfers.push(data.buffer, heightmap.buffer);
-            this.meshSent.set(key, c.version);
-          }
-          transfers.push(torches.buffer, glowers.buffer);
-        } else {
-          chunks.push(null);
-        }
-      }
-    }
-    const bx = cx * CX, bz = cz * CZ;
-    const tint = this.world.columnTints(cx, cz); // cached per chunk (worker-computed)
-    transfers.push(tint.buffer);
-    // only the state entries within the center chunk (+1 block for door/liquid edges)
-    const inRange = (k: string): boolean => {
-      const ci = k.indexOf(','), cj = k.indexOf(',', ci + 1);
-      const x = +k.slice(0, ci), z = +k.slice(cj + 1);
-      return x >= bx - 1 && x <= bx + 16 && z >= bz - 1 && z <= bz + 16;
-    };
-    const filt = <T>(m: Map<string, T>): [string, T][] => {
-      const o: [string, T][] = [];
-      for (const e of m) if (inRange(e[0])) o.push(e);
-      return o;
-    };
-    const job: MeshJob = {
-      id, key: chunkKey(cx, cz), cx, cz, chunks, tint,
-      torchFacings: filt(this.world.torchFacings),
-      bedFacings: filt(this.world.bedFacings),
-      doorStates: filt(this.world.doorStates) as [string, MeshDoor][],
-      redstoneStates: filt(this.world.redstoneStates) as [string, MeshRedstone][],
-      redstonePower: filt(this.world.redstonePower),
-      waterLevels: filt(this.world.waterLevels),
-      lavaLevels: filt(this.world.lavaLevels),
-    };
-    return { job, transfers };
-  }
+  /** chunk keys being meshed off-thread (test harnesses wait on this) */
+  get meshInFlight(): ReadonlySet<string> { return this.meshes.inFlight; }
 
   private updateDebug(): void {
     const p = this.player.pos;
@@ -3233,7 +3079,7 @@ class Game {
       `Facing: ${facing} (yaw ${yawDeg.toFixed(1)})`,
       `Biome: ${this.world.generator.biomeLabel(Math.floor(p.x), Math.floor(p.z))}  Day: ${(this.dayTime * 100).toFixed(0)}%`,
       `Chunks: ${this.world.countLoaded()} loaded, ${this.world.dirtySet.size} dirty`,
-      `Mesh: ${this.meshMs.toFixed(2)} ms/chunk (${this.meshPerFrame}/frame)  Gen: ${this.world.genMs.toFixed(1)} ms/chunk`,
+      `Mesh: ${this.meshes.ms.toFixed(2)} ms/chunk (${this.meshes.perFrame}/frame)  Sections: ${this.renderer.culler.shown}/${this.renderer.culler.total}  Gen: ${this.world.genMs.toFixed(1)} ms/chunk`,
       `Entities: ${c.mobs} mobs, ${c.drops} drops, ${c.other} fx`,
       `Mode: ${this.player.mode}${this.player.flying ? ' (flying)' : ''}${this.player.onGround ? ' on ground' : ''}`,
     ]);
@@ -3363,8 +3209,7 @@ class Game {
     this.net?.close();
     this.remotes?.clear();
     this.chat.dispose();
-    this.meshWorker?.terminate();
-    this.meshWorker = null;
+    this.meshes.dispose();
     this.world.dispose(); // stop the terrain-generation workers
     this.input.exitLock();
     this.input.dispose();

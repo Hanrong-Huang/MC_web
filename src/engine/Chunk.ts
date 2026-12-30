@@ -40,7 +40,9 @@ export function nextChunkVersion(): number { return ++chunkSeq; }
 export class Chunk {
   readonly cx: number;
   readonly cz: number;
-  data: BlockData = new Uint16Array(CHUNK_VOLUME);
+  /** "cx,cz", as the world's maps spell it */
+  readonly key: string;
+  data: BlockData;
   /** bumped on every write (globally unique, so a reloaded chunk never
    *  matches an old number): the mesh worker caches block data by it */
   version = nextChunkVersion();
@@ -52,6 +54,16 @@ export class Chunk {
   glowers = new Set<number>();
   /** needs remesh */
   dirty = true;
+  /** when it became dirty (ms), and whether someone is waiting to see it (an
+   *  edit, not a trickle of water far below) */
+  dirtyAt = 0;
+  urgent = false;
+  /** the 16-high sections a trickle of water or lava changed since (bits) */
+  trickled = 0;
+  /** has a mesh on screen (or an empty one) */
+  meshed = false;
+  /** the `version` the world's saved snapshot was taken at (0 = none) */
+  stashed = 0;
   /** edited since generation (must be persisted) */
   modified = false;
   /** generation finished */
@@ -59,9 +71,11 @@ export class Chunk {
   /** cached biome grass/foliage tint per column (256 x rgb), filled lazily */
   tint: Float32Array | null = null;
 
-  constructor(cx: number, cz: number) {
+  constructor(cx: number, cz: number, data: BlockData = new Uint16Array(CHUNK_VOLUME)) {
     this.cx = cx;
     this.cz = cz;
+    this.key = chunkKey(cx, cz);
+    this.data = data;
   }
 
   get(x: number, y: number, z: number): number {

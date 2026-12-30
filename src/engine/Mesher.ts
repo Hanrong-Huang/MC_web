@@ -10,6 +10,8 @@
 import { CX, CZ, CY } from './Chunk';
 import { B, def, hasDef, ID_LIMIT, OPAQUE_LUT, OCCLUDE_LUT, CROSS_BLOCKS, TINTED_TILES, SHAPED, SLAB_IDS, STAIR_IDS, FENCE_IDS, GATE_IDS, DOOR_IDS, DOOR_LOWERS, REDSTONE_ONLY_DOORS, TRAPDOOR_IDS, connectsTo, crossTile, SOUL_LIGHTS, emitLevel, doorFootprints, DOOR_THICK, trapdoorBox, dustShape, H4, RAIL_IDS, WET_LUT, PLANT_MODELS } from './Blocks';
 import { emitPlantModel, wideParts } from './MesherPlants';
+import { skyLight, beginLight, seedLight, floodLight, regionIdx, RX0, RX1, RW, SKYR, TORCHR, SOULR, TORCH_LEVEL } from './MesherLight';
+import { SECTIONS, sectionGraph } from './Sections';
 import type { Box } from './Blocks';
 import type { UVRect } from './Textures';
 
@@ -50,8 +52,14 @@ export interface GeoArrays {
   uvs: Float32Array; indices: Uint32Array | Uint16Array;
   /** vertical extent of the vertices, for a tight culling volume */
   minY?: number; maxY?: number;
+  /** index offset where each 16-high section starts (+ the end), see ChunkCuller */
+  starts?: Uint32Array;
 }
-export interface ChunkMeshData { solid: GeoArrays | null; water: GeoArrays | null; }
+export interface ChunkMeshData {
+  solid: GeoArrays | null; water: GeoArrays | null;
+  /** how light and sight pass through each section (Sections.ts) */
+  graph?: Uint8Array;
+}
 
 /** Vertex flags packed into the torch channel (see header). */
 export const FLAG_SWAY = 2;
@@ -123,28 +131,6 @@ function cornerLight(grid: Float32Array, a: number, b: number): number {
   return sum / n;
 }
 
-const TORCH_LEVEL = 14;
-const SKY_LEVEL = 15;
-
-// Shared flood-fill region: the chunk plus a 15-block margin on each side, laid
-// out column-major (y innermost) so a column's open sky is one fill() call.
-const RX0 = -15, RX1 = 30;
-const RW = RX1 - RX0 + 1; // 46
-// Block light is two floods: TORCHR carries the warm emitters (torches,
-// glowstone, lava...) and SOULR the soul flames. The light a cell gets is the
-// brighter of the two (one fill of every emitter would give the same levels);
-// its colour is the mix of both, weighted by each one's brightness.
-const TORCHR = new Uint8Array(RW * RW * CY);
-const SKYR = new Uint8Array(RW * RW * CY);
-const SOULR = new Uint8Array(RW * RW * CY);
-const QLEN = 1 << 17;
-const QUEUE = new Int32Array(QLEN);
-const QMASK = QLEN - 1;
-
-function regionIdx(rx: number, rz: number, y: number): number {
-  return ((rz - RX0) * RW + (rx - RX0)) * CY + y;
-}
-
 /** Set per chunk: does any soul flame light this chunk's region (SOULR valid)? */
 let soulOn = false;
 /** Full soul share: FLAG_SOUL eighths for light that is entirely soul fire. */
@@ -200,6 +186,13 @@ export class GeoBuilder {
   private p: Pool;
   vertCount = 0;
   idxCount = 0;
+  private starts = new Uint32Array(SECTIONS + 1);
+  private section = 0;
+
+  /** The cells from here on lie in section `s` (they come in order of height). */
+  startSection(s: number): void {
+    while (this.section < s) this.starts[++this.section] = this.idxCount;
+  }
 
   constructor(poolIdx: number) {
     this.p = GEO_POOLS[poolIdx];
@@ -246,11 +239,13 @@ export class GeoBuilder {
     if (this.vertCount === 0) return null;
     const p = this.p, n = this.vertCount;
     // 16-bit indices whenever they fit: half the index upload for most chunks
-    const indices = n <= 65535 ? Uint16Array.from(p.idx.subarray(0, this.idxCount)) : p.idx.slice(0, this.idxCount);
+    const indices = n <= 65535 ? new Uint16Array(p.idx.subarray(0, this.idxCount)) : p.idx.slice(0, this.idxCount);
     let minY = Infinity, maxY = -Infinity;
     for (let i = 1; i < n * 3; i += 3) { const y = p.pos[i]; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+    this.startSection(SECTIONS);
     return {
       minY, maxY,
+      starts: this.starts,
       positions: p.pos.slice(0, n * 3),
       lights: p.lit.slice(0, n * 2),
       tints: p.tint.slice(0, n * 3),
@@ -314,42 +309,6 @@ function grassSideTint(t: Float32Array): Float32Array {
   SIDE_SCRATCH[1] = Math.max(0.78, Math.min(1.12, t[1]));
   SIDE_SCRATCH[2] = Math.max(0.7, Math.min(1.2, t[2] / 0.84));
   return SIDE_SCRATCH;
-}
-
-/** BFS-propagate levels already seeded in `arr` (queue holds the seeds). */
-function floodFill(arr: Uint8Array, refs: (MeshChunk | undefined)[], qTail: number, waterCost: number): void {
-  let qHead = 0;
-  const chunkAt = (rx: number, rz: number): MeshChunk | undefined =>
-    refs[(rx >> 4) + 1 + ((rz >> 4) + 1) * 3];
-  while (qHead !== qTail) {
-    const ri = QUEUE[qHead]; qHead = (qHead + 1) & QMASK;
-    const level = arr[ri];
-    if (level <= 1) continue;
-    const y = ri % CY;
-    const col = (ri - y) / CY;
-    const rx = (col % RW) + RX0;
-    const rz = ((col / RW) | 0) + RX0;
-    for (let d = 0; d < 6; d++) {
-      let nx = rx, ny = y, nz = rz;
-      if (d === 0) nx++; else if (d === 1) nx--; else if (d === 2) ny++;
-      else if (d === 3) ny--; else if (d === 4) nz++; else nz--;
-      if (nx < RX0 || nx > RX1 || nz < RX0 || nz > RX1 || ny < 0 || ny >= CY) continue;
-      const c = chunkAt(nx, nz);
-      if (!c) continue;
-      const id = c.data[(nx & 15) | ((nz & 15) << 4) | (ny << 8)];
-      if (OPAQUE_LUT[id]) continue;
-      const nl = level - 1 - (id === B.WATER ? waterCost : 0);
-      // prune: light that can no longer reach the meshed box (chunk + 1-block
-      // rim) by manhattan distance can't affect any sampled cell
-      const ox = nx < -1 ? -1 - nx : nx > 16 ? nx - 16 : 0;
-      const oz = nz < -1 ? -1 - nz : nz > 16 ? nz - 16 : 0;
-      if (nl <= ox + oz) continue;
-      const ni = ri + (nx - rx) * CY + (nz - rz) * RW * CY + (ny - y);
-      if (arr[ni] >= nl) continue;
-      arr[ni] = nl;
-      if (((qTail + 1) & QMASK) !== qHead) { QUEUE[qTail] = ni; qTail = (qTail + 1) & QMASK; }
-    }
-  }
 }
 
 export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: MeshAtlas): ChunkMeshData {
@@ -462,52 +421,17 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
     return TINT_CACHE.subarray(ci * 3, ci * 3 + 3);
   };
 
-  // --- skylight flood fill ------------------------------------------------------
-  // Every cell at/above a column's heightmap sees the sky (15). Light then spills
-  // sideways and down through non-opaque cells, losing a level per block (two in
-  // water), so overhangs get soft shade, tree canopies cast a light shadow and
-  // caves go dark a few blocks past their mouth.
-  SKYR.fill(0);
-  let qTail = 0;
-  const push = (ri: number): void => { if (qTail < QLEN - 1) QUEUE[qTail++] = ri; };
-  const colH = (rx: number, rz: number): number => {
-    const c = chunkAt(rx, rz);
-    return c ? c.heightmap[(rz & 15) * CX + (rx & 15)] : CY;
-  };
-  for (let rz = RX0; rz <= RX1; rz++) {
-    for (let rx = RX0; rx <= RX1; rx++) {
-      if (!chunkAt(rx, rz)) continue;
-      const h = colH(rx, rz);
-      if (h >= CY) continue;
-      const base = regionIdx(rx, rz, 0);
-      SKYR.fill(SKY_LEVEL, base + h, base + CY);
-      // seed the sky cells that can spill: the lowest one (down into leaves /
-      // water) and those beside a taller neighbour column (under its overhang)
-      let top = h;
-      if (rx > RX0) top = Math.max(top, colH(rx - 1, rz));
-      if (rx < RX1) top = Math.max(top, colH(rx + 1, rz));
-      if (rz > RX0) top = Math.max(top, colH(rx, rz - 1));
-      if (rz < RX1) top = Math.max(top, colH(rx, rz + 1));
-      top = Math.min(top, CY);
-      for (let y = h; y < top || y === h; y++) push(base + y);
-    }
-  }
-  floodFill(SKYR, refs, qTail, 0);
+  // sky light and block light, flooded over the region around the chunk
+  skyLight(refs);
 
   // --- block-light flood fill (torches + glowstone/lit lamps) ----------------
   let hasLights = false;
   for (const c of refs) if (c && (c.torches.size > 0 || c.glowers.size > 0)) { hasLights = true; break; }
   let hasSoul = false;
   if (hasLights) {
-    TORCHR.fill(0);
-    qTail = 0;
-    const seed = (c: MeshChunk, packed: number, level: number, arr = TORCHR): void => {
-      const ox = c.cx * CX - bx, oz = c.cz * CZ - bz;
-      const rx = ox + (packed & 15), rz = oz + ((packed >> 4) & 15), ry = packed >> 8;
-      if (rx < RX0 || rx > RX1 || rz < RX0 || rz > RX1) return;
-      const ri = regionIdx(rx, rz, ry);
-      if (arr[ri] < level) { arr[ri] = level; push(ri); }
-    };
+    beginLight(TORCHR, refs);
+    const seed = (c: MeshChunk, packed: number, level: number, arr = TORCHR): void =>
+      seedLight(arr, c.cx * CX - bx + (packed & 15), c.cz * CZ - bz + ((packed >> 4) & 15), packed >> 8, level);
     /** soul flames: soul torches/lanterns, and fire burning on soul sand/soil */
     const soulSource = (c: MeshChunk, t: number): boolean => {
       const id = c.data[t];
@@ -533,16 +457,15 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
         seed(c, t, glowLevel(c, t));
       }
     }
-    floodFill(TORCHR, refs, qTail, 0);
+    floodLight(TORCHR);
     if (hasSoul) {
       // the soul flames get their own fill (see TORCHR)
-      SOULR.fill(0);
-      qTail = 0;
+      beginLight(SOULR, refs);
       for (const c of refs) {
         if (!c || c.glowers.size === 0) continue;
         for (const t of c.glowers) if (soulSource(c, t)) seed(c, t, c.data[t] === B.FIRE ? 10 : emitLevel(c.data[t]), SOULR);
       }
-      floodFill(SOULR, refs, qTail, 0);
+      floodLight(SOULR);
     }
   }
 
@@ -561,6 +484,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
 
   // --- geometry --------------------------------------------------------------
   for (let y = 0; y < maxY; y++) {
+    if ((y & 15) === 0) { solid.startSection(y >> 4); water.startSection(y >> 4); }
     for (let z = 0; z < CZ; z++) {
       for (let x = 0; x < CX; x++) {
         const pi = padIdx(x, y, z);
@@ -849,7 +773,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
     }
   }
 
-  return { solid: solid.build(), water: water.build() };
+  return { solid: solid.build(), water: water.build(), graph: sectionGraph(chunk.data) };
 }
 
 /** Crossed billboards for plants (flowers, grass, sugar cane). Both windings
