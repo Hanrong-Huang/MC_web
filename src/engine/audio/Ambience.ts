@@ -321,7 +321,7 @@ export abstract class Ambience extends Director {
     // now and then: dread underground, lava and far wails in the Nether (the
     // surface has its own cast of birds and insects, see Habitat.ts)
     this.atmosphereT -= dt;
-    if (this.atmosphereT <= 0) {
+    if (this.atmosphereT <= 0 && !this.guest) {
       this.atmosphereCue(env);
       this.atmosphereT = (env === 'cave' ? 14 : env === 'nether' ? 5 : 9) + Math.random() * 18;
     }
@@ -350,7 +350,7 @@ export abstract class Ambience extends Director {
    *  Call every frame while a world is running. */
   listen(dt: number, world: ScapeWorld, player: ScapePlayer, mobs: readonly ScapeMob[], weather: ScapeWeather | null, time?: number): void {
     this.time = time;
-    if (!this.ctx || this.musicMode === 'menu') return;
+    if (!this.ctx || this.musicMode === 'menu' || this.guest) return;
     this.scapeT -= dt;
     if (this.scapeT > 0) return;
     this.scapeT = 0.33;
