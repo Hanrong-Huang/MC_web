@@ -213,9 +213,9 @@ export class PetPage {
     if (next?.shards) put(el('div', 'pp-need', box), next.level ? 'Its last form takes {k} Rift Shards. You have {n}.' : 'You have {n} of the {k} Rift Shards its last form takes.', { k: next.shards, n: next.have });
 
     const foot = el('div', 'pp-foot', this.infoEl);
-    if (next && (next.shards || pets.next(p)?.ready) && next.level) {
-      const b = key(foot, m('Grow into {form}', { form: m(next.form.name) }), () => { if (!pets.evolve(p)) this.h.toast('Not enough Rift Shards'); }, audio, 'go wide', 'up');
-      b.disabled = !next.ready;
+    if (next?.level) {
+      foot.classList.add('four');
+      key(foot, 'Grow', () => { if (!pets.evolve(p)) this.h.toast('Not enough Rift Shards'); }, audio, 'go', 'up').disabled = !next.ready;
     }
     const why = p.out ? null : pets.refuse(p);
     const go = p.out ? key(foot, 'Call Back', () => pets.callBack(p), audio, '', 'down')

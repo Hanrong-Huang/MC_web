@@ -48,7 +48,7 @@ const pets: Record<string, string> = {
   'Level {n}': '{n} 级', 'Level {n} and {k} Rift Shards': '{n} 级，加 {k} 块裂缝晶石',
   'Its last form takes {k} Rift Shards. You have {n}.': '最后一次进化要 {k} 块裂缝晶石，你有 {n} 块。',
   'You have {n} of the {k} Rift Shards its last form takes.': '最后一次进化要 {k} 块裂缝晶石，你有 {n} 块。',
-  'Grow into {form}': '进化成{form}', 'Not enough Rift Shards': '裂缝晶石不够',
+  'Grow': '进化', 'Not enough Rift Shards': '裂缝晶石不够',
   'Call Out': '叫出来', 'Call Back': '收回来', 'Rename': '改名', 'Set Free': '放走', 'Keep It': '留下', 'A name for it': '给它起个名字',
   'Set {mob} free?': '放走{mob}？', 'It goes for good, and its {n} levels with it.': '它不会再回来，{n} 级也一起没了。',
 

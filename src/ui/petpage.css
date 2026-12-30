@@ -45,15 +45,19 @@
 .pp-step-does { font-size: 13px; line-height: 1.35; }
 .pp-need, .pp-why { margin-top: 10px; font-size: 13px; color: var(--amber); }
 .pp-foot { flex: none; display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 6px; padding-top: 6px; }
-.pp-foot .wide { grid-column: 1 / -1; }
+.pp-foot.four { grid-template-columns: repeat(4, 1fr); }
 .pp-foot .mc-btn { padding-left: 2px; padding-right: 2px; }
 .pp-empty-title { font-family: var(--pf); font-size: 20px; padding: 4px; }
 .pp-empty { padding: 4px 4px 8px; line-height: 1.5; color: var(--muted); }
+
+/* seven keys in the pause menu: the last one takes the rest of its row */
+.pause-grid .mc-btn:last-child:nth-child(odd) { grid-column: 1 / -1; justify-content: center; }
 
 /* upright phones: the list on top, the one you chose below */
 @media (max-width: 620px) and (orientation: portrait) {
   .pp-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 2fr) minmax(0, 3fr); }
   #pet-page > .mc-panel { height: 100%; }
+  .pp-foot.four { grid-template-columns: 1fr 1fr; }
 }
 /* phones on their side: every line counts */
 @media (max-height: 460px) {
