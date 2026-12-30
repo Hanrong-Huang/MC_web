@@ -6,6 +6,7 @@ import { bedShape, defineBed } from './pets/bed';
 import { defineClock } from '../rifts/clock/blocks';
 import { defineNether } from './nether/blocks';
 import { defineGiant } from '../rifts/giant/blocks';
+import { defineInk } from '../rifts/ink/blocks';
 
 export enum B {
   AIR = 0,
@@ -2803,3 +2804,5 @@ defineGiant(blockDef, OPAQUE_LUT, OCCLUDE_LUT);
 const REG = { block: blockDef, item: itemDef, opaque: OPAQUE_LUT, occlude: OCCLUDE_LUT, cross: CROSS_BLOCKS, floor: FLOOR_BLOCKS, lights: WIDE_LIGHTS, placeable: PLACEABLE, creative: CREATIVE_ITEMS, quartz: I.QUARTZ, nugget: I.GOLD_NUGGET };
 defineNether(REG);
 defineClock(REG); // the clocktower (rifts/clock/blocks.ts, ids 820-859)
+// the painted scroll (rifts/ink, ids 760-819)
+defineInk({ ...REG, climb: CLIMBABLE });

@@ -88,9 +88,9 @@ const HOMES: Record<string, (m: RiftMap) => void> = { city: homeCity };
 /** the ones that can be walked into (one line each, so that each can be added by itself) */
 const OPEN: Record<string, boolean> = {
   city: true,
-  ink: false,
   giant: true,
   clock: true,
+  ink: true,
 };
 const built = new Map<string, RiftMap>();
 /** Is there anything behind this gate yet? */

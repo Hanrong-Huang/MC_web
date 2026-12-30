@@ -772,7 +772,7 @@ export class Renderer {
     e.uNetherGlow.value.w = 0; e.uHeat.value.x = 0;
     e.uKeyCol.value.copy(a.key); e.uKeyDir.value.copy(a.dir);
     this.fog.color.copy(a.fog);
-    this.viewNearOverride = Math.min(a.near, this.viewNear); this.viewFarOverride = Math.min(a.far, this.viewFar);
+    this.viewNearOverride = a.open ? a.near : Math.min(a.near, this.viewNear); this.viewFarOverride = a.open ? a.far : Math.min(a.far, this.viewFar);
     this.lightHand(this.tmpC.copy(a.ambient).add(a.sky));
     this.daylight = 0.5;
   }

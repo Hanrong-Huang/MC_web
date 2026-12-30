@@ -95,7 +95,7 @@ export class Combat {
     const l = Math.hypot(dx, a.my - y, dz) || 1;
     if (flat > half + 0.4 && (dx * d.x + (a.my - y) * d.y + dz * d.z) / l < arc) return false;
     const w = this.run.world.raycast(x, y, z, dx / l, (a.my - y) / l, dz / l, l);
-    return !w || w.dist > l - half - 0.3;
+    return !w || w.dist > l - half - 0.3 || !this.run.world.isSolidAt(w.x, w.y, w.z);
   }
 
   /** Is there someone to come down on? */

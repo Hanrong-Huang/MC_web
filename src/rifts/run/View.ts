@@ -10,9 +10,9 @@ import type { Run } from './Run';
 /** (`wide`: blocks that must fit across; `tall`: the opening of the lens on an upright screen, to stay near all the same) */
 export type Shot =
   /** from the side: the camera looks along `yaw`; everybody stays on the plane through `on` */
-  | { kind: 'side'; yaw: number; on: { x: number; z: number }; dist: number; lift?: number; fov?: number; wide?: number; tall?: number }
   /** from the middle of a round tower outward; everybody stays `r` from the middle (`rise`: how far over the player the picture's middle is) */
   | { kind: 'tower'; x: number; z: number; r: number; dist: number; lift?: number; rise?: number; fov?: number; wide?: number; tall?: number }
+  | { kind: 'side'; yaw: number; on: { x: number; z: number }; dist: number; lift?: number; fov?: number; wide?: number; tall?: number; /** the picture's middle this much higher than you */ rise?: number }
   /** from above (`pitch` down, default nearly straight), the top of the screen along `yaw` */
   | { kind: 'top'; yaw: number; dist: number; pitch?: number; fov?: number; wide?: number; tall?: number };
 
@@ -107,6 +107,9 @@ export class View {
     return w;
   }
 
+  /** -1 .. 1: which way along the picture the player leans on the keys. */
+  get push(): number { return this.wish.strafe; }
+
   /** Where a blow or a throw goes: to the mouse, else to whoever is near, else ahead. */
   aim(): Vec3 | null {
     const s = this.shot, d = this.dir, p = this.run.player;
@@ -173,7 +176,7 @@ export class View {
   /** Where the camera belongs for this shot. */
   private stand(s: Shot, dt: number): Pose {
     const p = this.run.player, yaw = this.yaw(), cam = this.run.host.renderer.camera;
-    const top = s.kind === 'top', tx = p.pos.x + (top ? this.lean.x : 0), tz = p.pos.z + (top ? this.lean.z : 0), ty = p.pos.y + 1.2 + (s.kind === 'tower' ? s.rise ?? 0 : 0);
+    const top = s.kind === 'top', tx = p.pos.x + (top ? this.lean.x : 0), tz = p.pos.z + (top ? this.lean.z : 0), ty = p.pos.y + 1.2 + (s.kind === 'top' ? 0 : s.rise ?? 0);
     this.at ??= { x: tx, y: ty, z: tz };
     const a = this.at;
     // sideways it keeps up; up and down it waits for the feet to be on something

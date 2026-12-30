@@ -31,6 +31,7 @@ const LEVELS: Partial<Record<RiftId, () => Promise<Make>>> = {
   city: async () => { const { City } = await import('../city/level'); return (run) => new City(run); },
   giant: async () => { const { Giant } = await import('../giant/level'); return (run) => new Giant(run); },
   clock: async () => { const { Clock } = await import('../clock/level'); return (run) => new Clock(run); },
+  ink: async () => { const { Ink } = await import('../ink/level'); return (run) => new Ink(run); },
 };
 export const level = (id: RiftId): Promise<Make> => LEVELS[id]?.() ?? Promise.reject(new Error(`No rift "${id}"`));
 

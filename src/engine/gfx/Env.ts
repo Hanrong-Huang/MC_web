@@ -6,6 +6,7 @@
 
 import * as THREE from 'three';
 import { PET_GLOW } from '../pets/glow';
+import { INK_U } from '../../rifts/ink/wash';
 
 type U<T> = { value: T };
 
@@ -74,6 +75,7 @@ export const ENV = {
   uVolDim: v4(1, 1, 1, 0),
   /** the cast over everything while the eye is in a liquid */
   uTintMul: col(1, 1, 1),
+  ...INK_U, // the painted scroll (rifts/ink)
 };
 
 /** Point a shared texture uniform somewhere else (keeps the by-reference trick). */

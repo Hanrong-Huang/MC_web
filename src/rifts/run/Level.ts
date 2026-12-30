@@ -17,6 +17,8 @@ export interface Air {
   /** a sun or moon (dir points to it) that throws shadows; black = none */
   key: THREE.Color; dir: THREE.Vector3;
   near: number; far: number;
+  /** nothing lies beyond what is seen: the haze needn't hide where the land stops loading */
+  open?: boolean;
 }
 
 export interface Part {
