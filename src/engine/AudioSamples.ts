@@ -21,7 +21,7 @@ import type { Inst } from './AudioMusic';
 
 /** A folder of notes under public/audio. */
 export type SampledInst = 'piano' | 'harp' | 'cello' | 'strings' | 'flute' | 'pad' | 'choir' | 'horn' | 'basses' | 'celli' | 'spic' | 'trem'
-  | 'clarinet' | 'oboe' | 'ocarina' | 'glass' | 'bell' | 'celesta' | 'kalimba' | 'zither' | 'drums' | 'metal';
+  | 'clarinet' | 'oboe' | 'ocarina' | 'glass' | 'bell' | 'celesta' | 'kalimba' | 'zither' | 'brass' | 'chimes' | 'drums' | 'metal' | 'clock';
 /** An ambience loop or one-shot (public/audio/amb). */
 export type LoopName = 'rain' | 'roof' | 'surf' | 'fire' | 'wind' | 'canopy' | 'stream' | 'cave' | 'deep' | 'embers' | 'wave1' | 'wave2' | 'wave3';
 type State = 'idle' | 'loading' | 'ready' | 'failed';
@@ -54,6 +54,9 @@ const SPECS: Record<SampledInst, Spec> = {
   celesta: { notes: [84, 91, 96] },
   kalimba: { notes: [66, 71, 75, 78] },
   zither: { notes: [47, 54, 61, 68, 73, 78, 83] },
+  brass: { notes: [41, 46, 53, 58, 65] },
+  chimes: { notes: [62, 74] },
+  clock: { notes: [], hits: ['wood1', 'wood2', 'anvil'] },
   drums: { notes: [], hits: ['timp1', 'timp2', 'timp3', 'timps', 'roll', 'taiko1', 'taiko2', 'taiko3', 'bd1', 'bd2', 'frame1', 'frame2', 'frame3'] },
   metal: { notes: [], hits: ['gong', 'swell', 'bow1', 'bow2'] },
 };
@@ -107,6 +110,8 @@ const VOICES: Partial<Record<Inst, Voicing>> = {
   bell: { from: 'bell', gain: 0.85, lp: 7000, ring: 2.5 },
   celesta: { from: 'celesta', gain: 0.62, lp: 7500, ring: 1.2 },
   kalimba: { from: 'kalimba', gain: 0.66, lp: 6000, ring: 0.8 },
+  brass: { from: 'brass', gain: 0.62, lp: 4200, ring: 0.08, rel: 0.2 },                         // trombones, short
+  chime: { from: 'chimes', gain: 0.6, lp: 5200, ring: 3 },
 };
 
 /** Drums and metal: which file for how hard a blow, its level, and the pitch
@@ -120,6 +125,8 @@ const HITS: Partial<Record<Inst, { from: SampledInst; pick: (v: number, m: numbe
     const hard = m < 48.2 ? { file: 'timp1', at: 46.84 } : m < 51 ? { file: 'timp2', at: 49.56 } : { file: 'timp3', at: 52.49 };
     return v < 0.34 ? { file: 'timps', gain: 1.1, at: 49.49 } : { ...hard, gain: 0.8 };
   } },
+  tick: { from: 'clock', pick: (_v, m) => (m < 84 ? { file: 'wood2', gain: 0.5, at: 88 } : { file: 'wood1', gain: 0.5, at: 88 }) },
+  anvil: { from: 'clock', pick: () => ({ file: 'anvil', gain: 0.42 }) },
   roll: { from: 'drums', rel: 0.4, pick: () => ({ file: 'roll', gain: 0.6 }) },
   gong: { from: 'metal', pick: () => ({ file: 'gong', gain: 0.7 }) },
   swell: { from: 'metal', pick: () => ({ file: 'swell', gain: 0.6 }) },
