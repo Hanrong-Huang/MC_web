@@ -243,12 +243,14 @@ export class Combat {
     return this.run.actors.list.some((a) => !a.dead && a.up === p.up && Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) < 5 && (p.pos.y - a.pos.y) * p.up > 1.5);
   }
 
+  /** Set down by something that is no ground of the world (the back of a beast): a dive ends there. */
+  down(): void { if (this.slam) this.land(); }
   private land(): void {
     const run = this.run, p = run.player, y = p.up > 0 ? p.pos.y : p.pos.y + p.box.h;
     this.slam = false;
     let n = 0;
     for (const a of [...run.actors.list]) {
-      if (a.dead || Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) > 3.4 + a.kind.box.w / 2 || Math.abs(a.my - Flip.mid(p)) > 2.4) continue;
+      if (a.dead || Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) > 3.4 + a.kind.box.w / 2 || Math.abs(a.my - Flip.mid(p)) > Math.max(2.4, 1.5 + a.kind.box.h / 2)) continue;
       if (run.actors.hit(a, { dmg: this.power() * 2 * (armOf(p.heldId())?.cut?.(a, run, true) ?? 1), x: p.pos.x, z: p.pos.z, push: 7, lift: 8, heavy: true, stop: 0.09, from: 'slam' })) { n++; this.spark(a, true); }
     }
     for (let i = 0, c = particles.amount(26); i < c; i++) {

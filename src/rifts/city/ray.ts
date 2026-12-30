@@ -530,6 +530,7 @@ export class Ray {
     const top = c.y + f * 1.75, feet = f > 0 ? p.pos.y : p.pos.y + 1.8, under = (top - feet) * f;
     if (under < 0 || under > 2.4 || p.vel.y * f > 0.5) return;
     p.pos.y = f > 0 ? top : top - 1.8; p.vel.y = 0; p.onGround = true; p.softFall(); this.run.flip.refill();
+    this.run.combat.down(); // (a blow on the way down lands here: this ground is not the world's)
   }
   private resume(wait: number): void {
     this.ang = Math.atan2(this.pos.z - this.hall.z, this.pos.x - this.hall.x);
