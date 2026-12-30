@@ -10,6 +10,7 @@ import type { EntBox, Vec3 } from '../../engine/Physics';
 import { easeOut, turnTo } from '../../engine/ease';
 import { P, particles } from '../../engine/gfx/Particles';
 import { moveBody } from '../gravity';
+import { CLOAK } from '../../gear/data';
 import type { Run } from './Run';
 
 const GRAVITY = 32;
@@ -80,6 +81,8 @@ export class Actor {
   face = NaN;
   /** can't act for this long (thrown, staggered) */
   stun = 0;
+  /** seconds it stands stock-still, or goes slowly (src/gear) */
+  still = 0; slow = 0;
   /** what it is doing and for how long: the kind's own */
   state = 'idle';
   t = 0;
@@ -127,6 +130,8 @@ export class Actor {
   enter(state: string): void { this.state = state; this.t = 0; }
 
   update(run: Run, dt: number): void {
+    if (!this.dead && this.still > 0) { this.still -= dt; this.flash = Math.max(0, this.flash - dt * 6); this.vel.x = this.vel.z = 0; this.place(0); return; }
+    if (!this.dead && this.slow > 0) { this.slow -= dt; dt *= CLOAK.pace; }
     this.age += dt; this.t += dt;
     this.flash = Math.max(0, this.flash - dt * 6);
     this.heat = Math.max(0, this.heat - dt * 5);

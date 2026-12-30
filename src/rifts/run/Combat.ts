@@ -5,7 +5,9 @@
 // higher. The main world keeps its own way of fighting.
 
 import { attackDamage, enchLevel } from '../../engine/Blocks';
-
+import { E } from '../../echoes/ids';
+import { LANCE, SOLES } from '../../gear/data';
+import { wears } from '../../gear/Gear';
 import { P, LIT, particles } from '../../engine/gfx/Particles';
 import { reducedMotion } from '../../engine/ease';
 import type { Actor } from './Actors';
@@ -45,6 +47,8 @@ export class Combat {
 
   /** how far the arm gets, for the size of the body */
   private arm(): number { return 0.35 + 0.65 * this.run.player.size; }
+  /** a lance reaches further, in a narrower arc, and takes longer */
+  private get lance(): boolean { return this.run.player.heldId() === E.PIN_LANCE; }
 
   private power(): number {
     const p = this.run.player, s = p.inventory.getSelected(), sharp = enchLevel(s, 'sharpness'), might = p.effects.get('strength');
@@ -64,14 +68,14 @@ export class Combat {
       return;
     }
     if (this.since > CHAIN) this.step = 0;
-    const s = STEP[this.step], d = p.aimDir(), y = p.pos.y + p.eyeHeight(), third = this.step === 2;
+    const s = STEP[this.step], d = p.aimDir(), y = p.pos.y + p.eyeHeight(), third = this.step === 2, long = this.lance;
     let n = 0;
     for (const a of run.actors.list) {
-      if (a.dead || !this.reaches(a, p.pos.x, y, p.pos.z, d, s.reach * this.arm(), s.arc)) continue;
+      if (a.dead || !this.reaches(a, p.pos.x, y, p.pos.z, d, (s.reach + (long ? LANCE.more : 0)) * this.arm(), long ? Math.max(0.35, s.arc + 0.2) : s.arc)) continue;
       if (run.actors.hit(a, { dmg: this.power() * s.dmg, x: p.pos.x, z: p.pos.z, push: s.push, lift: s.lift, heavy: third, from: 'swing' })) { n++; this.spark(a, third); }
     }
     this.arcOf(third, d);
-    this.wait = s.gap; this.since = 0;
+    this.wait = s.gap * (long ? LANCE.slow : 1); this.since = 0;
     this.step = (this.step + 1) % 3;
     if (!n) { run.sfx(third ? 'sweep' : 'swish'); return; }
     this.landed(n, s.stop + (n > 2 ? 0.02 : 0), third);
@@ -108,8 +112,9 @@ export class Combat {
     const run = this.run, p = run.player, y = p.up > 0 ? p.pos.y : p.pos.y + p.box.h;
     this.slam = false;
     let n = 0;
+    const wide = 3.4 * (wears(p, E.TILE_BOOTS) ? SOLES.slam : 1); // (tiled soles land wider)
     for (const a of run.actors.list) {
-      if (a.dead || Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) > 3.4 + a.kind.box.w / 2 || Math.abs(a.my - Flip.mid(p)) > 2.4) continue;
+      if (a.dead || Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) > wide + a.kind.box.w / 2 || Math.abs(a.my - Flip.mid(p)) > 2.4) continue;
       if (run.actors.hit(a, { dmg: this.power() * 2, x: p.pos.x, z: p.pos.z, push: 7, lift: 8, heavy: true, from: 'slam' })) { n++; this.spark(a, true); }
     }
     for (let i = 0, c = particles.amount(26); i < c; i++) {
@@ -162,7 +167,7 @@ export class Combat {
   }
 
   /** Someone in front to go on hitting. */
-  near(reach = 4): boolean {
+  near(reach = 4 + (this.lance ? LANCE.more : 0)): boolean {
     const p = this.run.player, d = p.aimDir(), y = p.pos.y + p.eyeHeight();
     return this.run.actors.list.some((a) => !a.dead && this.reaches(a, p.pos.x, y, p.pos.z, d, reach * this.arm(), 0.3));
   }

@@ -288,6 +288,8 @@ export class Entity {
   /** tintMob: 1 once the plain (unhurt, unlit) tint is on the materials */
   tintPlain = 0;
   attackCooldown = 0;
+  /** seconds it stands stock-still, or goes slowly (src/gear) */
+  still = 0; slow = 0;
   angryT = 0;        // spiders stay aggressive a while after being hit
   fuseT = 0;         // creeper / tnt
   shootCooldown = 0; // skeleton
@@ -569,6 +571,10 @@ export class EntityManager {
   setPlayer(p: Player): void { this.player = p; }
 
   isMob(e: Entity): boolean { return MOB_KINDS.has(e.kind); }
+  /** Would it hurt the player? */
+  hostile(e: Entity): boolean { return this.brain.isFoe(e) || (e.angryT > 0 && !this.isPet(e)); }
+  /** the trophy of the clockwork cat, where a burstpod can hear it */
+  catNear: ((e: Entity) => { pos: { x: number; y: number; z: number } } | null) | null = null;
 
   // --- spawning ---------------------------------------------------------------
 
@@ -2291,7 +2297,9 @@ export class EntityManager {
           break;
         default:
           // no ground under it yet (its chunk isn't here): wait, don't fall
-          if (e.ridden || this.keeper.ready(e.pos.x, e.pos.z)) this.updateMob(e, dt);
+          if (e.ridden || this.keeper.ready(e.pos.x, e.pos.z)) {
+            if (e.still > 0) { e.still -= dt; e.hurtFlash = Math.max(0, e.hurtFlash - dt); this.tintMob(e); } else if (e.slow > 0) { e.slow -= dt; this.updateMob(e, dt * 0.4); } else this.updateMob(e, dt);
+          }
           break;
       }
     }
@@ -3767,7 +3775,7 @@ export class EntityManager {
     this.brain.separate();
 
     for (const e of this.entities) {
-      if (!this.isMob(e) || e.remote || e.held) continue;
+      if (!this.isMob(e) || e.remote || e.held || e.still > 0) continue;
       const p = this.focus(e);
       const stats = MOB_STATS[e.kind as MobKind];
       if (e.dead) continue;
@@ -3832,7 +3840,7 @@ export class EntityManager {
         }
         // creepers are terrified of cats (vanilla): bolt away from one within 6
         if (e.kind === 'creeper') {
-          const cat = this.nearestOf(e, 'cat', 6);
+          const cat = this.nearestOf(e, 'cat', 6) ?? this.catNear?.(e) ?? null; // (a real one, or a tin one that purrs)
           if (cat) this.fleeFrom(e, cat);
         }
 
@@ -4201,7 +4209,7 @@ export class EntityManager {
   }
 
   /** Run directly away from `threat` for a couple of seconds. */
-  private fleeFrom(e: Entity, threat: Entity): void {
+  private fleeFrom(e: Entity, threat: { pos: { x: number; z: number } }): void {
     e.state = 'flee';
     e.stateTime = 1.5;
     e.grazeT = 0;
