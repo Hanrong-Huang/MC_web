@@ -22,6 +22,8 @@ import type { Joint } from '../../engine/mobs/rig';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import type { Actor, Kind } from '../run/Actors';
 import type { Run } from '../run/Run';
+import { RiftUI } from '../run/UI';
+import { touchUI } from '../../ui/TouchControls';
 import { m, type Msg } from '../../i18n';
 import type { Pack } from './foePack';
 import { heap, load, type Pull } from './pull';
@@ -131,7 +133,9 @@ export class Ray {
   }
 
   /** Bring it on; `brief` when you have met before. */
-  begin(brief: boolean): void { this.brief = brief; this.enter('enter'); }
+  /** `stage`: how many you have been through already (0 to 2) */
+  begin(brief: boolean, stage = 0): void { this.done = stage; this.hp = this.maxHp * (1 - stage / 3); this.brief = brief; this.enter('enter'); }
+  private done = 0;
   /** Seconds the entrance takes. */
   get entrance(): number { return this.brief ? 1.7 : 4.2; }
 
@@ -204,7 +208,25 @@ export class Ray {
     if (pick === 'sweep') this.sweepUp(); else if (pick === 'tail') this.tailUp(); else this.shower();
   }
   /** Say that it comes, count it, and tell whoever keeps being caught what helps. */
-  private warn(id: string, secs: number, trick = false, lasts = 0): void { if (id !== 'hammer' || !this.hits) this.log.blows[id] = (this.log.blows[id] ?? 0) + 1; this.run.blows.warn(id, { from: this.pos, secs, trick, lasts, hint: HINT[id] }); }
+  private warn(id: string, secs: number, trick = false, lasts = 0): void { if (id !== 'hammer' || !this.hits) this.log.blows[id] = (this.log.blows[id] ?? 0) + 1; this.run.blows.warn(id, { from: this.pos, secs, trick, lasts, hint: HINT[id], part: id === 'hammer' }); if (this.run.blows.show(id)) { this.help = id; this.told = false; } }
+  // --- the answer, once, for whoever died of the same blow twice: the city turns over by itself -----------
+  private help = ''; private told = false;
+  private lesson(): void {
+    const run = this.run, p = run.player, s = this.state, id = this.help;
+    const live = id === 'tide' ? s === 'tideUp' || s === 'tide' : id === 'hammer' ? s === 'hammer' : id === 'bell' ? s === 'bell' : id === 'shower' ? s === 'shower' : false;
+    if (!live) { this.help = ''; return; }
+    let now = false;
+    if (id === 'tide') { const w = this.signs.tide; now = s === 'tide' && p.up === this.street && (p.pos.x - w.x) * this.d.x + (p.pos.z - w.z) * this.d.z < 5.5; }
+    else if (id === 'hammer') now = p.up === this.street && this.stroke - this.t < 0.45;
+    else if (id === 'bell') now = this.t - this.stroke > BEAT * COUNT - 0.16;
+    else now = this.t > WARN.shower * 0.8;
+    if (!now || p.dead) return;
+    run.flip.refill();
+    if (!run.flip.turn()) return;
+    run.sfx('flip'); const touch = touchUI();
+    if (!this.told) run.ui.say(touch ? m('That was the arrows button. Now you') : m('That was {key}. Now you', { key: RiftUI.key() }), 2.8);
+    if (id !== 'hammer') this.help = ''; else this.told = true;
+  }
   private land(id: string, dmg: number, x: number, z: number, push: number): boolean { const hit = this.pack.strike(dmg, x, z, push, id); if (hit) this.log.caught[id] = (this.log.caught[id] ?? 0) + 1; return hit; }
 
   private tailUp(): void { const p = this.run.player; this.enter('tailUp'); this.pack.ground(V); this.sign = this.signs.get(SIGN.DISC, V.x, V.y, V.z, p.up, TAIL); this.warn('tail', WARN.tail); this.at('warnWind', 0, 1, WARN.tail - WARN_SECS.warnWind); }
@@ -260,7 +282,7 @@ export class Ray {
     for (let i = 0; i < n; i++) {
       // one where you are, the others about you, never quite closing the ring
       const u = this.t + i * 2.4 + Math.random() * 0.6, r = i ? 3.6 + (i % 3) * 1.7 : 0;
-      const s = this.signs.get(SIGN.DISC, V.x + Math.cos(u) * r, i ? ground(up) : V.y, V.z + Math.sin(u) * r, up, 1.9);
+      const s = this.signs.get(SIGN.FALL, V.x + Math.cos(u) * r, i ? ground(up) : V.y, V.z + Math.sin(u) * r, up, 1.9);
       if (s) this.falls.push({ s, at: WARN.shower + (i % 2 ? 0.4 : 0), up, let: false });
     }
   }
@@ -296,6 +318,7 @@ export class Ray {
     if ((this.dizzyT -= dt) <= 0) this.dizzy = 0;
     this.wild -= dt;
     this.flinch = Math.max(0, this.flinch - dt * 2.5);
+    if (this.help) this.lesson();
     let pitch = 0, bank = 0, bristle = 0, beatRate = 2.2, heat = 0;
     switch (this.state) {
       case 'enter': {
@@ -303,7 +326,7 @@ export class Ray {
         // out of the haze behind the hall, over your head, and round
         c.x = h.x + Math.sin(k * 3.14) * 3; c.y = MID + 1.5 * Math.sin(k * 6.28); c.z = h.z - (this.brief ? 26 : 44) + (this.brief ? 35 : 53) * smooth(k);
         this.turn(Math.PI, 6, dt);
-        if (this.t >= T) { this.phase = 1; this.ang = Math.PI / 2; this.wait = 0.9; this.enter('swim'); }
+        if (this.t >= T) { this.phase = 1 + this.done; for (let i = 2; i <= this.phase; i++) this.tear(i); this.ang = Math.PI / 2; this.wait = 0.9; this.enter('swim'); }
         break;
       }
       case 'swim': {
@@ -460,7 +483,7 @@ export class Ray {
           this.pack.wave(h.x, ground(u), h.z, u, h.r, 0);
           const feet = p.up > 0 ? p.pos.y : p.pos.y + 1.8;
           if (p.up === u && (feet - ground(u)) * u < 4 && Math.hypot(p.pos.x - h.x, p.pos.z - h.z) < h.r + 6 && this.land('hammer', 4, h.x, h.z, 6)) { this.clean = false; p.vel.y = 7 * u; }
-          if (this.hits >= (this.phase === 3 ? 5 : 4)) { this.drop(); if (this.clean) { this.log.tricks++; this.at('roar', 5, 0.7); this.face = p.up; this.rear(LONG); } else { this.face = p.up; this.rear(OPEN); } break; }
+          if (this.hits >= (this.phase === 3 ? 5 : 4)) { this.drop(); if (this.clean) { run.blows.got('hammer'); this.log.tricks++; this.at('roar', 5, 0.7); this.face = p.up; this.rear(LONG); } else { this.face = p.up; this.rear(OPEN); } break; }
           this.street = -u as 1 | -1; const w = this.phase === 3 ? HAMMER.quick : HAMMER.beat; this.stroke += w; this.mark(w);
         }
         break;

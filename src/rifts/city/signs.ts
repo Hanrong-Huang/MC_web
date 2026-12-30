@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { ENV } from '../../engine/gfx/Env';
 
-export const SIGN = { DISC: 0, STRIP: 1, SAFE: 2, SHADOW: 3 } as const;
+export const SIGN = { DISC: 0, STRIP: 1, SAFE: 2, SHADOW: 3, /** a disc for what falls: loose, so it goes along when you turn over */ FALL: 4 } as const;
 export interface Sign { on: boolean; kind: number; x: number; y: number; z: number; up: 1 | -1; /** half sizes; yaw: which way rz runs */ rx: number; rz: number; yaw: number; /** 0..1: how far along */ k: number; /** how strongly it shows; two more: only turning over helps */ a: number }
 
 const MAX = 24, TILES = 40;
@@ -57,7 +57,7 @@ void main() {
   vP = p.xz; vR = iB.xy; vK = iC; vWall = aWall; vH = p.y;
   float c = cos(iB.z), s = sin(iB.z);
   vec2 q = p.xz * iB.xy;
-  float high = iC.x > 2.5 ? 0.0 : iC.x > 1.5 ? 1.1 : 0.85;
+  float high = iC.x > 2.5 && iC.x < 3.5 ? 0.0 : iC.x > 1.5 ? 1.1 : 0.85;
   vec3 wp = iA.xyz + vec3(c * q.x + s * q.y, (0.05 + p.y * high) * iA.w, -s * q.x + c * q.y);
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
 }`, fragmentShader: /* glsl */ `
@@ -67,6 +67,8 @@ void main() {
   float kind = vK.x, k = vK.y, a = vK.z, r = length(vP);
   bool trick = a > 1.5;
   if (trick) a -= 2.0;
+  bool loose = kind > 3.5; // (blue, like all that falls with you)
+  if (loose) kind = 0.0;
   if (kind > 2.5) { // a shadow
     if (vWall > 0.5) discard;
     float s = smoothstep(1.0, 0.25, r) * a;
@@ -74,7 +76,7 @@ void main() {
     return;
   }
   bool safe = kind > 1.5;
-  vec3 hot = safe ? vec3(1.0, 0.72, 0.25) : trick ? vec3(0.62, 0.3, 1.0) : vec3(1.0, 0.3, 0.07);
+  vec3 hot = safe ? vec3(1.0, 0.72, 0.25) : trick ? vec3(0.62, 0.3, 1.0) : loose ? vec3(0.12, 0.62, 1.15) : vec3(1.0, 0.3, 0.07);
   float beat = safe ? 0.75 + 0.25 * sin(uT * 13.2) : 0.75 + 0.25 * sin(uT * (10.0 + 14.0 * k)), v;
   if (vWall > 0.5) v = (1.0 - vH) * (0.3 + 0.45 * k) * beat;
   else if (kind > 0.5 && !safe) { // a way through: edges, and arrows running along it

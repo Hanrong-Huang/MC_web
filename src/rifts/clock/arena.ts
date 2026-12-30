@@ -28,7 +28,7 @@ export interface Him {
 }
 
 export interface Weight { x: number; z: number; t: number; s: Sign | null; hit: boolean; up: number; kept: number; /** it was up again: whoever stands under it did not see it coming */ rose: boolean }
-interface Ring { x: number; z: number; r: number; max: number; dmg: number; hit: boolean; s: Sign | null }
+interface Ring { by: string; x: number; z: number; r: number; max: number; dmg: number; hit: boolean; s: Sign | null }
 interface Cog { x: number; z: number; dx: number; dz: number; t: number; hit: boolean; back: boolean }
 export interface Hands { kind: 'hand' | 'shears'; at: number; dir: 1 | -1; t: number; dur: number; s: Sign | null; s2: Sign | null; /** the hub: it turns with them */ hub: Sign | null; hit: number; gone: boolean; lag: number }
 interface Slab { t: number; on: boolean; gone: number; y: number; was: number; home: boolean }
@@ -70,7 +70,7 @@ export class Arena {
   // --- what he calls up ------------------------------------------------------------------------------
 
   weight(x: number, z: number, late = 0): void { const s = this.signs.get(SIGN.DISC, x, z, 2.3); this.weights.push({ x, z, t: -late, s, hit: false, up: 40, kept: 0, rose: false }); }
-  ring(x: number, z: number, max: number, dmg: number): void { const s = this.signs.get(SIGN.RING, x, z, 1); if (s) s.k = dmg ? 0.6 : 0; this.rings.push({ x, z, r: 1, max, dmg, hit: !dmg, s }); }
+  ring(x: number, z: number, max: number, dmg: number, by = 'round'): void { const s = this.signs.get(SIGN.RING, x, z, 1); if (s) s.k = dmg ? 0.6 : 0; this.rings.push({ x, z, by, r: 1, max, dmg, hit: !dmg, s }); }
   cog(x: number, z: number, dx: number, dz: number): void { this.cogs.push({ x, z, dx, dz, t: 0, hit: false, back: false }); }
   hand(at: number, dir: 1 | -1, dur: number): void { this.hands = { kind: 'hand', at, dir, t: -HAND_WARN, dur, s: this.lane(at), s2: null, hub: this.signs.get(SIGN.DISC, 0, 0, HUB), hit: 0, gone: false, lag: 0.55 }; }
   shears(at: number, dur: number): void { this.hands = { kind: 'shears', at, dir: 1, t: -SHEAR_WARN, dur, s: this.lane(at + Math.PI - 0.2), s2: this.lane(at + Math.PI + 0.2), hub: this.signs.get(SIGN.DISC, 0, 0, HUB), hit: 0, gone: false, lag: 0 }; }
@@ -156,7 +156,7 @@ export class Arena {
       const q = this.rings[i];
       q.r += step * 8.6;
       if (q.s) { q.s.rx = q.s.rz = Math.max(0.1, q.r); q.s.a = clamp01((q.max - q.r) / 2); }
-      if (step > 0 && !q.hit && Math.abs(Math.hypot(p.pos.x - q.x, p.pos.z - q.z) - q.r) < 0.55 && p.pos.y - TOP < 0.5) { q.hit = true; this.hurt('round', q.dmg, q.x, q.z, 5); }
+      if (step > 0 && !q.hit && Math.abs(Math.hypot(p.pos.x - q.x, p.pos.z - q.z) - q.r) < 0.55 && p.pos.y - TOP < 0.5) { q.hit = true; this.hurt(q.by, q.dmg, q.x, q.z, 5); }
       const home = q.r < 0.7 && step < 0;
       if (home && q.dmg && !me.away && Math.hypot(me.x - q.x, me.z - q.z) < 5.5) { this.done('ring'); me.stagger('ring', 16); }
       if (home || q.r >= q.max) { if (q.s) q.s.on = false; this.rings.splice(i, 1); }

@@ -9,6 +9,8 @@ const city: Record<string, string> = {
   'Turn over as a lantern comes down, and it flies home': '灯笼落下来时翻身，它会飞回去砸扔它的人',
   'Strike it as you fall, three times: then it goes down on its knees, and falls with you': '下落时砍它三次，它就会跪下，再翻转就会跟你一起掉下去',
   'They are on the other street. Turn over': '他们在另一条街上，翻过去',
+  'That was the arrows button. Now you': '刚才按的就是箭头按钮，现在你来',
+  'That was {key}. Now you': '刚才按的就是 {key}，现在你来',
   'It is on its knees. Turn over beside it!': '它跪下了，在它旁边翻转！',
   'The stone is back where it stood': '石头回到原来的地方了',
   'A shield holds on. Knock it off its feet, then turn over': '举盾的站得稳，先把它打离地，再翻过去',

@@ -27,7 +27,7 @@ export class Tree implements Work {
     // up through the middle, off to the right at the top; and two more to the left, for whoever looks round
     const x = [-2.7, 1, 3.5, 0.6, -2.8, 0, 2.9, -0.4, 2.4, 6.2, -0.9, -4.3], up = [...x.keys()].map((i) => (i < 10 ? (i + 1) / 10 * h : h + (i - 10) * 1.05));
     for (let i = 0; i < x.length; i++) {
-      const q = { s: s + x[i], y: y + up[i], at: 0.24 + 0.6 * Math.min(1, i / 11), w: i === 9 ? 2.1 : 1.45, k: 0 };
+      const q = { s: s + x[i], y: y + up[i], at: 0.24 + 0.6 * Math.min(1, i / 11), w: i === 9 ? 2.1 : 1.6, k: 0 };
       this.pads.push(q); this.tops.push(top(q.s, q.y, q.w));
     }
   }
@@ -48,9 +48,9 @@ export class Tree implements Work {
       const py = q.y - (1 - g) * 1.2, b = this.bend(q.y - y - 0.6), len = Math.abs(q.s - b) * g;
       d.box(T.bark, b + (q.s - b) * 0.5 * g, py - 0.62, R + 0.8, len + 0.3, 0.3, 0.3, Math.sign(q.s - b) * 0.24);
       const w = q.w * 2 * g;
-      d.box(T.leaf, q.s, py - 0.15, R, w, 0.3, 2.9 * g); d.tint(0.82, 0.9, 0.8); d.box(T.leaf, q.s + 0.2, py - 0.42, R + 0.3, w * 0.8, 0.3, 2.3 * g); d.plain();
-      for (const u of [-1, 1]) d.box(T.leaf, q.s + u * w * 0.5, py - 0.1, R + 0.2, 0.7 * g, 0.24, 2.2 * g, u * -0.5);
-      if (k > 0.97) for (let j = 0; j < 2; j++) d.box(T.petal, q.s + (rnd(i, j) - 0.5) * w, py + 0.1, R - 0.7 + rnd(i, j, 2) * 1.6, 0.3, 0.22, 0.3, rnd(i, j, 3));
+      d.box(T.leaf, q.s, py - 0.15, R + 0.4, w, 0.3, 2.1 * g); d.tint(0.82, 0.9, 0.8); d.box(T.leaf, q.s + 0.2, py - 0.42, R + 0.6, w * 0.8, 0.3, 1.7 * g); d.plain();
+      for (const u of [-1, 1]) d.box(T.leaf, q.s + u * w * 0.5, py - 0.1, R + 0.5, 0.7 * g, 0.24, 1.6 * g, u * -0.5);
+      if (k > 0.97) for (let j = 0; j < 2; j++) d.box(T.petal, q.s + (rnd(i, j) - 0.5) * w, py + 0.1, R + 0.5 + rnd(i, j, 2) * 0.9, 0.3, 0.22, 0.3, rnd(i, j, 3));
     }
     // the crown
     const c = smooth((k - 0.86) / 0.14);
@@ -94,7 +94,7 @@ export class Candles implements Work {
   readonly tops: Top[] = [];
   readonly dial: Dial;
   private lo: number;
-  constructor(private at: { s: number; y: number; low: number }[], readonly secs = 5.4, half = 1.28) {
+  constructor(private at: { s: number; y: number; low: number }[], readonly secs = 5.4, half = 1.6) {
     const lo = this.lo = Math.min(...at.map((q) => q.low)); this.dial = new Dial(0, secs, secs);
     this.s0 = at[0].s - 3; this.s1 = at[at.length - 1].s + 3; this.y0 = lo - 4; this.y1 = Math.max(...at.map((q) => q.y)) + 5;
     for (const q of at) this.tops.push({ ...top(q.s, q.low, half), on: true });
@@ -105,8 +105,9 @@ export class Candles implements Work {
       const y = this.tops[i].y, lo = this.lo - 2.5, w = this.tops[i].w * 2;
       d.light = 0.9; d.box(T.wax, q.s, (y + lo) / 2, R, w - 0.2, y - lo, 2.5); d.box(T.wax_top, q.s, y - 0.09, R, w, 0.2, 2.7);
       for (let j = 0; j < 4; j++) { const l = 0.5 + rnd(i, j, 5) * 1.5; d.box(T.wax, q.s + (j / 3 - 0.5) * 2.2, y - l / 2, R - 1.3, 0.36, l, 0.2); }
+      d.glowAt(q.s, y + 0.02, R - 1.2, 0.9, 0.3, 0.2, 0.09);
       d.box(T.brass, q.s, lo, R, 3.2, 0.5, 3.3); d.box(T.brass_old, q.s, lo - 1, R, 0.8, 1.8, 0.8);
-      d.box(T.iron, q.s, y + 0.18, R + 1, 0.1, 0.5, 0.1); d.glowAt(q.s, y + 0.86, R + 1, 0.5, 1.6, 0.85, 0.3, 1); d.glowAt(q.s, y + 0.8, R + 0.9, 1.9, 0.34, 0.18, 0.06);
+      d.box(T.iron, q.s, y + 0.18, R + 1.7, 0.1, 0.5, 0.1); d.glowAt(q.s, y + 0.86, R + 1.7, 0.5, 1.6, 0.85, 0.3, 1); d.glowAt(q.s, y + 0.8, R + 1.7, 1.5, 0.2, 0.1, 0.035);
     });
   }
   reset(): void { this.dial.reset(); this.set(); for (const t of this.tops) t.ds = t.dy = 0; }

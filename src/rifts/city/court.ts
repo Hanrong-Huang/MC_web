@@ -97,7 +97,9 @@ export class Court {
     const at: [number, number, number, number][] = [];
     for (let x = -5; x <= 5; x++) for (let z = -5; z <= 5; z++) { const d = Math.hypot(x, z) + ((x * 7 + z * 13) & 3) * 0.22; if (d < R) for (let k = 0; k < 9; k++) at.push([Math.floor(h.x) + x, up > 0 ? LOW - 1 - k : HIGH + k, Math.floor(h.z) + z, d]); }
     at.sort((a, b) => a[3] - b[3]);
-    this.todo = at.map(([x, y, z]) => [x, y, z]);
+    this.todo.push(...at.map(([x, y, z]): [number, number, number] => [x, y, z]));
+    // (whoever stands there is thrown clear first)
+    { const p = this.run.player, dx = p.pos.x - h.x, dz = p.pos.z - h.z, l = Math.hypot(dx, dz); if (p.up === up && l < R + 1.6) { const ux = l > 0.1 ? dx / l : 0, uz = l > 0.1 ? dz / l : 1; p.pos.x = h.x + ux * (R + 1.8); p.pos.z = h.z + uz * (R + 1.8); p.vel.x = ux * 4; p.vel.z = uz * 4; } }
     this.run.sfx('fall', { x: h.x, y: up > 0 ? LOW : HIGH, z: h.z, pitch: -4 });
     for (let i = 0; i < 3; i++) { const u = i * 2.09 + stage, s = i % 2 ? -1 : 1; this.run.actors.add(load, h.x + Math.cos(u) * 8, s > 0 ? LOW : HIGH, h.z + Math.sin(u) * 8, s as 1 | -1, u); }
   }
@@ -179,7 +181,7 @@ export class Court {
     for (const l of this.lamps.all) l.want = l.post ? 0.12 : 0;
     this.pack.clear();
     this.ray = new Ray(this.run, this.pack, this.signs, this.hall, this.hearts, this.pull, (n) => this.tear(n));
-    this.ray.begin(again); this.paid = 1;
+    { const stage = Math.min(2, this.bag().stage ?? 0); this.ray.begin(again, stage); this.paid = 1 + stage; }
     if (!again) this.run.host.save();
   }
 
@@ -202,9 +204,10 @@ export class Court {
       if (ray.phase > 0) { this.state = 'fight'; this.bag().met = 1; } else if (k > 0.42 && !this.gone) {
         this.gone = 1;
         run.sfx('roar', { x: ray.pos.x, y: ray.pos.y, z: ray.pos.z }); run.shake(1, 0.3);
-        run.ui.title(m('Roofback Ray'), m('Its back is a roof. Its belly is soft.'));
+        run.ui.title(m('Roofback Ray'), [m('Its back is a roof. Its belly is soft.'), m('What lies loose falls with you'), m('Everything at once, and then the bell')][Math.min(2, this.bag().stage ?? 0)]);
       }
     }
+    if (ray.phase - 1 > (this.bag().stage ?? 0)) this.bag().stage = ray.phase - 1; // (another try begins there)
     if (ray.phase > this.paid) { this.paid = ray.phase; this.hearts(8); if (run.player.hunger < 14) run.player.hunger = 14; }
     // lamps gutter where it passes; they are bright when they are what counts
     const bell = ray.beat > 0;
@@ -220,7 +223,7 @@ export class Court {
     this.ray!.leave(); this.ray = null;
     this.state = 'won'; this.t = 0; this.gone = 0;
     this.mend();
-    this.bag().court = 2;
+    this.bag().court = 2; delete this.bag().stage;
     this.pack.clear();
     for (const w of this.walls) w.shut = false;
     for (let i = 0, n = particles.amount(120); i < n; i++) {

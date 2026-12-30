@@ -286,7 +286,7 @@ export class Run implements PlayerRules {
     if (!this.blows.trick(blow) && this.combat.dodge.slip(x, z)) return false;
     if (p.dead || p.untouchable || this.retrying || this.flip.since < 0.12 || this.view.moving || (this.seal.state !== 'none' && this.seal.state !== 'done')) return false;
     const hurt = p.damage(dmg, undefined, why);
-    if (hurt && blow) this.blows.hit(blow);
+    if (hurt && blow) { this.blows.hit(blow); if (p.dead || p.hp <= 0 || this.retrying) this.blows.ended(blow); }
     if (hurt) p.applyKnockback(p.pos.x - x, p.pos.z - z, this.edge(p.pos.x - x, p.pos.z - z) ? Math.min(push, 1.5) : push);
     return hurt;
   }

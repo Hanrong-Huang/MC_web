@@ -64,6 +64,9 @@ export class Dodge {
     const run = this.run, p = run.player, c = run.combat;
     if (this.rest > 0 || p.dead || p.flying || p.untouchable || run.view.moving || !run.host.playing() || c.slam || (!p.onGround && this.aired)) return false;
     let { x, z } = p.wish;
+    // (both keys at once, and this one a breath sooner: the way is still to come)
+    if (Math.hypot(x, z) < 0.3 && this.soon < 0) { this.soon = 0.07; return true; }
+    this.soon = -1;
     if (Math.hypot(x, z) < 0.3) { const d = p.aimDir(), l = Math.hypot(d.x, d.z) || 1; x = -d.x / l; z = -d.z / l; }
     const l = Math.hypot(x, z) || 1;
     this.dir.x = x / l; this.dir.z = z / l;
@@ -101,7 +104,10 @@ export class Dodge {
   /** The key was taken away rather than let go. */
   forget(): void { this.down = -1; }
 
+  /** seconds left to name a direction (-1: nobody waits) */
+  private soon = -1;
   update(dt: number): void {
+    if (this.soon >= 0) { this.soon -= dt; const w = this.run.player.wish; if (this.soon <= 0 || Math.hypot(w.x, w.z) >= 0.3) { this.soon = Math.max(0, this.soon); this.go(); this.soon = -1; } }
     const run = this.run, p = run.player, input = run.host.input;
     this.age += dt; this.rest = Math.max(0, this.rest - dt); this.kept = Math.max(0, this.kept - dt * this.pace);
     this.slowT = Math.max(0, this.slowT - dt); this.counter = Math.max(0, this.counter - dt);
@@ -126,5 +132,5 @@ export class Dodge {
     return this.run.level.footing(p.pos.x + x, p.pos.y, p.pos.z + z);
   }
 
-  reset(): void { this.age = 9; this.kept = 0; this.rest = 0; this.slowT = 0; this.counter = 0; this.down = -1; this.aired = false; }
+  reset(): void { this.age = 9; this.kept = 0; this.rest = 0; this.slowT = 0; this.counter = 0; this.down = -1; this.soon = -1; this.aired = false; }
 }

@@ -17,6 +17,8 @@ import { m } from '../../i18n';
 import { WARN_SECS, type RiftSfx } from '../audio';
 import type { Actor, Hit, Kind } from '../run/Actors';
 import type { Run } from '../run/Run';
+import { RiftUI } from '../run/UI';
+import { touchUI } from '../../ui/TouchControls';
 import { Arena, HAND_ON, HAND_WARN, RIM, SHEAR_ON, SHEAR_WARN, type Him } from './arena';
 import type { Draw } from './draw';
 import type { Pack } from './foes';
@@ -30,6 +32,8 @@ const WHOLE = 0.25, BREATH = 0.45, REEL = 0.65;
 /** a blow taken back this shortly before it lands trips him */
 const DOT = 0.24;
 type Move = 'enter' | 'walk' | 'swing' | 'swung' | 'raise' | 'down' | 'call' | 'throw' | 'aim' | 'rush' | 'point' | 'push' | 'spread' | 'toll' | 'ring' | 'rest' | 'reel' | 'open' | 'hang' | 'mend' | 'shift' | 'spent' | 'gone';
+/** how far the hand he carries reaches */
+const REACH = 4.7;
 type Blow = 'swing' | 'slam' | 'hours' | 'cog' | 'rush' | 'hand' | 'bell' | 'shears';
 
 /** what helps, for whoever was caught twice */
@@ -61,7 +65,9 @@ export class Keeper implements Him {
     this.actor = run.actors.add(kind, 0, TOP, 0); this.actor.awake = true;
     this.arena = new Arena(run, pack, signs, this);
   }
-  begin(brief: boolean): void { this.brief = brief; this.y = 40; this.place(this.actor); this.enter('enter'); }
+  /** `stage`: how many you have been through already (0 to 2) */
+  begin(brief: boolean, stage = 0): void { this.done = stage; this.hp = this.maxHp * (1 - stage / 3); this.brief = brief; this.y = 40; this.place(this.actor); this.enter('enter'); }
+  private done = 0;
   get entrance(): number { return this.brief ? 1.3 : 3.6; }
   /** thrown off his feet: everything gets in */
   get open(): boolean { return this.state === 'open' || this.state === 'hang' || this.state === 'reel'; }
@@ -69,6 +75,25 @@ export class Keeper implements Him {
   private enter(s: Move): void { this.state = this.actor.state = s; this.t = 0; this.struck = false; this.due = 99; }
   private at(name: RiftSfx, pitch = 0, vol = 1, in_ = 0): void { this.run.sfx(name, { x: this.x, y: TOP + 2, z: this.z, pitch, vol, in: in_ }); }
   private pd(): number { const p = this.run.player.pos; return Math.hypot(p.x - this.x, p.z - this.z); }
+  // --- the answer, once, for whoever died of the same blow twice: time runs back by itself --------------
+  private help = ''; private going = 0;
+  /** is it the tower that holds the key just now? */
+  get helping(): boolean { return this.going > 0; }
+  private teach(b: Blow): void { if (this.run.blows.show(b)) { this.help = b; this.going = 0; } }
+  private lesson(dt: number): void {
+    const A = this.arena, h = A.hands, p = this.run.player.pos, was = this.going;
+    let now = false, over = false;
+    if (this.away && !this.going) { this.help = ''; return; }
+    if (this.help === 'hand' || this.help === 'shears') {
+      over = !h && was > 0 || !!h?.gone;
+      if (h && !over) now = was > 0 || (h.kind === 'shears' ? h.t > 1.1 : h.t > 0.4 && ((d) => d > -0.4 && d < 0.7)(turnTo(A.angles(h)[0], Math.atan2(p.x, -p.z)) * h.dir));
+    } else if (this.help === 'bell') { over = !A.bell && was > 0; now = !!A.bell && (was > 0 || A.bell.most >= 6); }
+    else if (this.help === 'slam') { const l = A.rings.filter((q) => q.dmg); over = !l.length && was > 0; now = l.length > 0 && (was > 0 || l.some((q) => q.r > 1.8)); }
+    else if (this.help === 'hours') { over = was > 0.8; now = !over && (was > 0 || A.weights.some((q) => q.t >= 1.15)); }
+    else if (this.help === 'cog') { over = was > 0 && !A.cogs.length; now = was > 0 || A.cogs.some((q) => q.t > 0.45); }
+    if (over || was > 3.5) { this.help = ''; this.going = 0; const touch = touchUI(); this.run.ui.say(touch ? m('That was the clock button, held down. Now you') : m('That was {key}, held down. Now you', { key: RiftUI.key() }), 3.2); return; }
+    if (now) { this.going += dt; const t = this.pack.time; t.sand = Math.max(t.sand, 0.7); }
+  }
   private hit(dmg: number, x: number, z: number, push: number, by: string): boolean { return this.pack.strike(dmg, x, z, push, by); }
   private warn(id: string, secs: number, trick = false, lasts = 0): void { this.log.blows[id] = (this.log.blows[id] ?? 0) + 1; this.run.blows.warn(id, { from: this.actor, secs, hint: HINTS[id], trick, lasts }); }
 
@@ -164,6 +189,7 @@ export class Keeper implements Him {
       else if (b === 'shears') { this.arena.shears(a, 2.5); this.enter('spread'); this.warn('shears', SHEAR_WARN + SHEAR_ON, true, 1.4); this.at('warnWind', -3, 1, Math.max(0, SHEAR_WARN - WARN_SECS.warnWind)); }
       else { this.enter('toll'); this.warn('bell', 3.2, true, 3); this.at('warnWind', -5, 1, 0); }
     }
+    this.teach(b);
   }
   /** The hours come down: where you stand, between you and him, and round about. */
   private call(): void {
@@ -198,7 +224,7 @@ export class Keeper implements Him {
     if (dt <= 0) return;
     const run = this.run, p = run.player, arena = this.arena, quick = this.phase === 3 ? 0.82 : 1;
     this.t += dt; this.moved = 0; this.clang = Math.max(0, this.clang - dt * 4); this.due -= dt;
-    arena.update(step, dt);
+    arena.update(step, dt); if (this.help) this.lesson(dt);
     const px = p.pos.x, pz = p.pos.z;
     // nothing under his feet any more
     if (!this.away && this.y < 0.5 && !arena.firm(this.x, this.z)) { arena.did.fell = (arena.did.fell ?? 0) + 1; this.thrown('fell', 60, 5); }
@@ -206,9 +232,9 @@ export class Keeper implements Him {
       case 'enter': {
         const T0 = this.entrance, k = clamp01((this.t - T0 * 0.4) / 0.55);
         this.y = 40 * (1 - k * k);
-        if (k >= 1 && !this.struck) { this.struck = true; this.at('slam', -7); this.at('impact'); run.shake(0.9, 0.4); arena.dust(0, 0, 40, 9); arena.ring(0, 0, 12, 0); }
+        if (k >= 1 && !this.struck) { this.struck = true; this.at('slam', -7); this.at('impact'); run.shake(0.9, 0.4); arena.dust(0, 0, 40, 9); arena.ring(0, 0, 12, 0); if (this.done) arena.part(true); }
         this.look(px, pz, 5, dt);
-        if (this.t >= T0) { this.phase = 1; this.wait = 0.6; this.enter('walk'); }
+        if (this.t >= T0) { this.phase = 1 + this.done; this.wait = 0.6; this.enter('walk'); }
         break;
       }
       case 'walk': {
@@ -220,11 +246,11 @@ export class Keeper implements Him {
       }
       case 'swing': { // the hand he carries, once across in front of him
         const W = 0.85 * quick, k = clamp01(this.t / W);
-        if (!this.mark) this.mark = this.signs.get(SIGN.DISC, px, pz, 2.9);
+        if (!this.mark) this.mark = this.signs.get(SIGN.FAN, px, pz, REACH);
         if (this.t < W * 0.5) { this.look(px, pz, 9, dt); this.step(px, pz, 3.2, dt); }
-        const x = this.x - Math.sin(this.yaw) * 2.1, z = this.z - Math.cos(this.yaw) * 2.1; if (this.mark) { this.mark.x = x; this.mark.z = z; this.mark.k = k; }
+        const x = this.x - Math.sin(this.yaw) * 2.1, z = this.z - Math.cos(this.yaw) * 2.1; if (this.mark) { this.mark.x = this.x; this.mark.z = this.z; this.mark.yaw = this.yaw; this.mark.k = k; }
         this.due = W - this.t; this.actor.heat = Math.max(this.actor.heat, k * 0.4);
-        if (k >= 1) { if (this.mark) this.mark.on = false; this.mark = null; this.enter('swung'); this.at('sweep', -2); if (Math.hypot(px - x, pz - z) < 2.7 && p.pos.y - TOP < 1.9) this.hit(4, this.x, this.z, 9, 'swing'); this.echo('swing', x, z, 2.9); }
+        if (k >= 1) { if (this.mark) this.mark.on = false; this.mark = null; this.enter('swung'); this.at('sweep', -2); if (this.pd() < REACH + 0.1 && (this.pd() < 1.3 || Math.abs(turnTo(this.yaw, Math.atan2(this.x - px, this.z - pz))) < 1.15 + 0.3 / Math.max(1, this.pd())) && p.pos.y - TOP < 1.9) this.hit(4, this.x, this.z, 9, 'swing'); this.echo('swing', x, z, 2.9); }
         break;
       }
       case 'swung': if (this.t > 0.6) this.resume(0.4); break;
@@ -239,7 +265,7 @@ export class Keeper implements Him {
           const x = q?.x ?? px, z = q?.z ?? pz; if (q) q.on = false; this.mark = null;
           this.enter('down'); run.sfx('impact', { x, y: TOP, z }); run.shake(0.4, 0.26); arena.dust(x, z, 26, 7);
           if (Math.hypot(px - x, pz - z) < 2.75 && p.pos.y - TOP < 1.6) this.hit(5, this.x, this.z, 9, 'slam');
-          arena.ring(x, z, 9.5, 3); this.echo('slam', x, z, 3);
+          arena.ring(x, z, 9.5, 3, 'slam'); this.echo('slam', x, z, 3);
           if (Math.hypot(x, z) > RIM - 1) arena.drop(arena.hour(x, z));
         }
         break;
@@ -249,10 +275,11 @@ export class Keeper implements Him {
       case 'throw': { // wheels off his back, one after another
         const W = 0.75, k = clamp01(this.t / W);
         this.look(px, pz, 8, dt); this.actor.heat = Math.max(this.actor.heat, k * 0.4);
+        { if (!this.lane && this.t < W) this.lane = this.signs.get(SIGN.TRACK, this.x, this.z, 0.95, 7.5); const s = this.lane, l = this.pd() || 1; if (s) { s.x = this.x + (px - this.x) / l * 8; s.z = this.z + (pz - this.z) / l * 8; s.yaw = Math.atan2(px - this.x, pz - this.z); s.k = k; } }
         if (k >= 1 && this.t >= W + (this.phase === 3 ? 0.22 : 0.42) * (this.phase === 3 ? 3 - this.left : 2 - this.left)) {
           const l = this.pd() || 1, a = Math.atan2(px - this.x, pz - this.z) + (this.phase === 3 ? (this.left - 2) * 0.26 : 0); void l;
           arena.cog(this.x + Math.sin(a) * 1.4, this.z + Math.cos(a) * 1.4, Math.sin(a), Math.cos(a)); this.at('swish', -4); this.at('cog', 3, 0.6);
-          if (--this.left <= 0) this.enter('swung');
+          if (--this.left <= 0) { if (this.lane) this.lane.on = false; this.lane = null; this.enter('swung'); }
         }
         break;
       }
@@ -312,6 +339,10 @@ export class Keeper implements Him {
   draw(d: Draw): void {
     this.arena.draw(d, this.pack.time.cold);
     if (this.spent) return;
+    // (and what he is about to do: red at his side for the blade, blue over his head for what falls)
+    const side = this.state === 'swing' ? Math.min(1, this.t / 0.25) : 0, over = this.state === 'raise' ? Math.min(1, this.t / 0.25) : 0;
+    if (side) for (let i = 0; i < 4; i++) { const q = 1.2 + i * 0.75; d.glow(this.x + Math.cos(this.yaw) * q, TOP + 1.7, this.z - Math.sin(this.yaw) * q, 0.95, 1.5 * side, 0.16 * side, 0.05 * side); }
+    if (over) for (let i = 0; i < 3; i++) d.glow(this.x, TOP + 5 + i * 0.7, this.z, 1.1, 0.12 * over, 0.7 * over, 1.2 * over);
     if (this.open) d.glow(this.x - Math.sin(this.yaw) * 0.5, TOP + 2.7 + this.y, this.z - Math.cos(this.yaw) * 0.5, 2.4 + Math.sin(this.t * 9) * 0.3, 1.3, 0.7, 0.24);
     // blows of yours that still hang there: they land again
     const n = Math.min(8, this.pack.past.hanging(this.actor, this.pack.time.w, 4)); for (let i = 0; i < n; i++) { const u = (i - (n - 1) / 2) * 0.42; d.glow(this.x + u, TOP + 5.6 + this.y, this.z, 0.26, 0.4, 0.7, 1.2); }
@@ -325,9 +356,9 @@ export class Keeper implements Him {
     const to = (q: Joint, r: number, x: number, y = 0, z = 0): void => { q.rotation.x += (q.r0.x + x - q.rotation.x) * r; q.rotation.y += (q.r0.y + y - q.rotation.y) * r; q.rotation.z += (q.r0.z + z - q.rotation.z) * r; };
     const lift = (q: Joint, r: number, y: number): void => { q.position.y += (q.p0.y + y * PX - q.position.y) * r; };
     let body = 0.06 + v * 0.12, armR = 0.35 - s * 0.35, armL = s * 0.5, hand = -0.3, twist = 0, low = Math.abs(Math.cos(w)) * v * 1.2, rate = k, out = 0.1;
-    if (st === 'raise') { const e = easeOut(t / 0.5); body = 0.25 * e; armR = 2.9 * e; armL = 2.5 * e; hand = -1.1 * e; twist = 0.2 * e; }
+    if (st === 'raise') { const e = easeOut(t / 0.35); body = 0.3 * e; armR = 3.05 * e; armL = 2.9 * e; hand = -0.9 * e; low = 5 * e; out = 0.05; }
     else if (st === 'down') { rate = share(44, dt); const b = smooth((t - 0.4) * 2.4); body = -0.55 * (1 - b); armR = 0.95 * (1 - b) + 0.3 * b; hand = -0.75 * (1 - b); armL = 0.8 * (1 - b); low = -3 * (1 - b); }
-    else if (st === 'swing') { const e = easeOut(t / 0.45); body = 0.05; twist = -1.1 * e; armR = 1.2 * e; out = 1.1 * e; hand = -1.2 * e; armL = 0.6 * e; low = -1.5 * e; }
+    else if (st === 'swing') { const e = easeOut(t / 0.3); body = -0.35 * e; twist = -1.45 * e; armR = 1 * e; out = 1.5 * e; hand = -1.4 * e; armL = 0.9 * e; low = -6 * e; }
     else if (st === 'swung' && this.last === 'swing') { rate = share(40, dt); const b = smooth((t - 0.25) * 3); body = -0.2 * (1 - b); twist = 1.2 * (1 - b); armR = 1.3 * (1 - b); out = -0.5 * (1 - b) + 0.1; hand = -1.3 * (1 - b); low = -1.5 * (1 - b); }
     else if (st === 'throw') { const e = easeOut(t / 0.5); body = 0.2 * e; twist = 0.9 * e * Math.cos(Math.max(0, t - 0.75) * 9); armL = 1.9 * e; armR = 0.5; low = -1 * e; }
     else if (st === 'call' || st === 'spread') { const e = easeOut(t / 0.35), k2 = st === 'spread' ? 1 : 0; body = 0.2 * e; armL = 2.8 * e; armR = 0.4 + 2.2 * e * k2; out = 0.1 + 0.7 * e * k2; }
