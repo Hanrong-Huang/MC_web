@@ -901,7 +901,8 @@ export class WorldCore {
           const s = cleanEnt(raw);
           if (!s || !c.limits.ents.take(now)) continue;
           const cur = this.ents.get(s.n);
-          if (cur && cur.owner !== c.id) continue; // no longer theirs
+          // no longer theirs (a parked boat they still have, after a restart, is)
+          if (cur && cur.owner !== c.id && !(cur.owner === 0 && this.dist2(c, cur.s) < WAKE_DIST)) continue;
           if (!cur && (mine >= MAX_ENTS_PER_OWNER || !c.limits.spawns.take(now))) continue;
           if (!cur) mine++;
           const e = this.relay.put(s.n, c.id, s);
@@ -1109,7 +1110,7 @@ export class WorldCore {
     const leased = this.containerLocks.get(key) === c.id && this.clientContainer.get(c.id) === key;
     // sent again after a dropped connection: fine while the container is as it was
     const [x, , z] = cellPos(cell.k);
-    const again = !leased && c.rev >= 2 && !this.containerLocks.has(key) && Number.isInteger(msg.b) && msg.b === cellHash(current) && !this.landOf(c, cell.d, x, z);
+    const again = !leased && c.rev >= 2 && now - c.joinedAt < 20_000 && !this.containerLocks.has(key) && Number.isInteger(msg.b) && msg.b === cellHash(current) && !this.landOf(c, cell.d, x, z);
     if (!leased && !again) { undo(); return; }
     if (!c.limits.commits.take(now)) { undo(); return; }
     const save = cleanSave(msg.save, c.mode);

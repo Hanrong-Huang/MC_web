@@ -71,7 +71,7 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || randomBytes(6).toString('ba
 const core = new WorldCore(loadWorld(), { world: WORLD, maxPlayers: MAX_PLAYERS, adminPassword: ADMIN_PASSWORD, log: (l) => console.log(l) });
 
 function saveWorld(force = false): void {
-  if (!core.dirty && !force) return;
+  if (!core.dirty && !force) { core.stored(); return; }
   const w = core.data;
   const file: WorldFile = {
     version: 1, ...meta1(w),

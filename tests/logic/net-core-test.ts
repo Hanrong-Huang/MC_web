@@ -461,6 +461,10 @@ assert.equal(unpackPose([1, 2, 3]), null);
   const next = makeCore({ ...core.data, vehicles: new Map(core.data.vehicles) });
   const c = await join(next, 'Cat'); c.pose(10, 0); next.tick(2);
   assert.equal(c.last('owner')!.owner, c.c.id); assert.equal(c.last('owner')!.s.k, 'boat');
+  // someone who still has it after a restart carries on with it from where it is
+  next.ents.get('1.4')!.owner = 0;
+  c.send({ t: 'ents', list: [ent('1.4', 'boat', 12, { hp: 6 })] });
+  assert.deepEqual([next.ents.get('1.4')!.owner, next.data.vehicles.get('1.4')!.x], [c.c.id, 12]);
   c.send({ t: 'egone', ids: ['1.4'], why: 'despawn' });
   assert(!next.data.vehicles.size && next.dirtyVehicles.has('1.4'), 'broken up for good');
   // parked again when its keeper walks away
