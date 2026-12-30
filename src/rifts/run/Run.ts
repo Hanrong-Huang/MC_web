@@ -292,6 +292,7 @@ export class Run implements PlayerRules {
 
   shake(seconds: number, size: number): void {
     const p = this.player;
+    size *= 0.3 + 0.7 * this.flip.calm;
     if (reducedMotion() || size < p.shakeMag * (p.shakeT / p.shakeDur)) return;
     p.shakeT = p.shakeDur = seconds; p.shakeMag = size;
   }
@@ -427,7 +428,7 @@ export class Run implements PlayerRules {
   private ending: (() => void) | null = null;
 
   pose(): ReturnType<Level['pose']> { return this.show.pose(this.view.pose() ?? this.level.pose()); }
-  fov(base: number): number { return this.view.fov(base) + this.kick.fov * (this.view.shot ? 0.25 : 1); }
+  fov(base: number): number { return this.view.fov(base) + this.kick.fov * (this.view.shot ? 0.25 : 0.3 + 0.7 * this.flip.calm); }
 
   /** The place's own air, over what the renderer has set for "no open sky". */
   look(r: Renderer): void {
