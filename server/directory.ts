@@ -6,8 +6,9 @@
 // Runs in the Node server (one object, one file) and in a small Durable Object
 // of its own on Cloudflare. No Node or Workers APIs in here.
 
+import { m, type Text } from '../src/i18n/msg';
 import {
-  PROTOCOL, NEW_WORLD_GENV, cleanWorldName, nameProblem, passwordProblem, sameWorldName, worldNameProblem,
+  PROTOCOL, NEW_WORLD_GENV, cleanWorldName, minutesText, nameProblem, passwordProblem, sameWorldName, worldNameProblem,
   type ApiCode, type ApiError, type BinnedWorld, type EndCode, type JoinTicket, type Me, type NameState, type NetMode, type ServerInfo,
   type WorldCard, type WorldList, type WorldsChanged,
 } from '../src/net/protocol';
@@ -68,10 +69,10 @@ export interface DirStore {
 /** How the directory reaches a world that may be running. */
 export interface WorldLink {
   settings(w: OpenWorld): Promise<void>;
-  close(id: string, code: EndCode, msg: string): Promise<void>;
+  close(id: string, code: EndCode, msg: Text): Promise<void>;
   /** remove everything it stored */
   purge(id: string): Promise<void>;
-  kick(id: string, name: string, msg: string): Promise<void>;
+  kick(id: string, name: string, msg: Text): Promise<void>;
 }
 
 export interface DirectoryOptions {
@@ -91,11 +92,14 @@ export interface DirectoryOptions {
 }
 
 type Body = Record<string, unknown>;
-const oops = (error: ApiCode, msg: string): ApiError => ({ error, msg });
+const oops = (error: ApiCode, msg: Text): ApiError => ({ error, msg });
 const isError = (x: object): x is ApiError => 'error' in x;
 const nameKey = (raw: unknown): string => String(raw ?? '').normalize('NFC').trim().slice(0, 40).toLowerCase();
-const minutes = (secs: number): string => (secs < 90 ? `${secs} seconds` : `${Math.ceil(secs / 60)} minutes`);
-const plural = (n: number, what: string): string => `${n} ${what}${n === 1 ? '' : 's'}`;
+const wait = (secs: number): Text => (secs < 90 ? m('{n} seconds', { n: secs }) : minutesText(Math.ceil(secs / 60)));
+const locked = (secs: number): ApiError => oops('slow', m('Too many wrong passwords. Try again in {time}.', { time: wait(secs) }));
+const nameTaken = (name: string): ApiError => oops('name', m('There is already a world called {name} here. Pick another name.', { name }));
+const worldsText = (n: number): Text => m(n === 1 ? '{n} world' : '{n} worlds', { n });
+const NO_ROOM = m('This server has no room for more worlds right now.');
 
 export class Directory {
   private rows = new Map<string, WorldRow>();
@@ -182,7 +186,7 @@ export class Directory {
   }
 
   /** What someone needs to sign in as `raw` (asked while they type). */
-  nameState(raw: string): { need: NameState; name: string; msg?: string } {
+  nameState(raw: string): { need: NameState; name: string; msg?: Text } {
     const a = this.store.account(nameKey(raw));
     if (a) return { need: 'password', name: a.name };
     const msg = nameProblem(raw);
@@ -199,7 +203,7 @@ export class Directory {
   private keep(a: Account): void { this.store.putAccount(nameKey(a.name), a); }
 
   private barred(a: Account): ApiError | null {
-    return a.barred ? oops('banned', `You are banned from this server${a.barred.reason ? `: ${a.barred.reason}` : '.'}`) : null;
+    return a.barred ? oops('banned', a.barred.reason ? m('You are banned from this server: {reason}', { reason: a.barred.reason }) : m('You are banned from this server.')) : null;
   }
 
   /** The account a request comes from, by its sign-in token. */
@@ -219,14 +223,14 @@ export class Directory {
   private async signIn(b: Body, ip: string): Promise<Me | ApiError> {
     const now = this.now(), key = nameKey(b.name), pw = b.password;
     let a = this.store.account(key);
-    if (typeof pw !== 'string' || !pw) return a ? oops('password', `Enter the password for ${a.name}.`) : oops('new', 'Choose a password for your new account.');
-    const wait = this.guard.wait(key, ip, now);
-    if (wait) return oops('slow', `Too many wrong passwords. Try again in ${minutes(wait)}.`);
+    if (typeof pw !== 'string' || !pw) return a ? oops('password', m('Enter the password for {name}.', { name: a.name })) : oops('new', 'Choose a password for your new account.');
+    const secs = this.guard.wait(key, ip, now);
+    if (secs) return locked(secs);
     if (a) {
       const right = pw.length <= 200 && await checkPassword(a.pw, pw);
       if (!right) {
         const left = this.guard.wrong(key, ip, now);
-        return oops('password', left > 0 ? `Wrong password. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'Wrong password. This name is locked here for a while.');
+        return oops('password', left > 0 ? m(left === 1 ? 'Wrong password. {n} try left.' : 'Wrong password. {n} tries left.', { n: left }) : m('Wrong password. This name is locked here for a while.'));
       }
       this.guard.right(key, ip);
       const no = this.barred(a);
@@ -234,7 +238,7 @@ export class Directory {
     } else {
       const bad = nameProblem(String(b.name ?? ''));
       if (bad) return oops('name', bad);
-      if (b.create !== true) return oops('new', `Nobody is called ${String(b.name).trim()} here yet. Press again to create that account.`);
+      if (b.create !== true) return oops('new', m('Nobody is called {name} here yet. Press again to create that account.', { name: String(b.name).trim() }));
       const weak = passwordProblem(pw);
       if (weak) return oops('new', weak);
       if ((this.store.note<{ ip: string; until: number }[]>('blocked') ?? []).some((x) => x.ip === ip && x.until > now)) return oops('banned', 'New accounts can\'t be made from your network right now.');
@@ -270,10 +274,10 @@ export class Directory {
     if (isError(w)) return w;
     const key = nameKey(a.name), boss = await this.isBoss(a);
     if (w.pw && !boss && w.by !== a.name && !w.letIn?.includes(key)) {
-      if (typeof b.password !== 'string' || !b.password) return oops('locked', `${w.name} needs a password.`);
+      if (typeof b.password !== 'string' || !b.password) return oops('locked', m('{world} needs a password.', { world: w.name }));
       const now = this.now(), lock = `world ${w.id}`;
-      const wait = this.guard.wait(lock, ip, now);
-      if (wait) return oops('slow', `Too many wrong passwords. Try again in ${minutes(wait)}.`);
+      const secs = this.guard.wait(lock, ip, now);
+      if (secs) return locked(secs);
       const pw = w.pw;
       if (b.password.length > 200 || !(await checkPassword(pw, b.password))) {
         this.guard.wrong(lock, ip, now);
@@ -296,7 +300,7 @@ export class Directory {
   }
 
   /** Someone at a world's door with a ticket: who they are, or why not. Works once. */
-  async redeem(ticket: string, world: string): Promise<{ who: Who; world: OpenWorld; at: number } | { code: EndCode; msg: string }> {
+  async redeem(ticket: string, world: string): Promise<{ who: Who; world: OpenWorld; at: number } | { code: EndCode; msg: Text }> {
     const t = this.tickets.get(ticket);
     this.tickets.delete(ticket);
     if (!t || t.world !== world || t.until < this.now()) return { code: 'auth', msg: 'That took too long. Join again.' };
@@ -322,7 +326,7 @@ export class Directory {
     const mine = all.filter((w) => w.by === a.name);
     if (!boss) {
       if (this.opts.create === 'admins') return oops('no', 'Only the admins of this server can make worlds.');
-      if (mine.filter((w) => !w.gone).length >= this.opts.each) return oops('limit', `You already have ${plural(this.opts.each, 'world')} here, the most one player can have. Delete one first.`);
+      if (mine.filter((w) => !w.gone).length >= this.opts.each) return oops('limit', m('You already have {worlds} here, the most one player can have. Delete one first.', { worlds: worldsText(this.opts.each) }));
       if (mine.filter((w) => now - w.made < 7 * DAY).length >= Math.max(PER_WEEK, this.opts.each)) return oops('limit', 'You have made a lot of worlds this week. Try again in a few days.');
       if (from && all.filter((w) => w.from === from && now - w.made < 7 * DAY).length >= Math.max(PER_ADDRESS, this.opts.each)) return oops('limit', 'Many worlds were made from your network this week. Try again in a few days.');
     }
@@ -330,7 +334,7 @@ export class Directory {
     if (all.length < this.opts.most * 2 && this.live().length < this.opts.most) return null;
     const idle = this.live().filter((w) => w.by && !this.inside(w).length && now - (w.played || w.made) > (w.played ? IDLE_DAYS : NEVER_PLAYED_DAYS) * DAY)
       .sort((x, y) => (x.played || x.made) - (y.played || y.made))[0];
-    if (!idle || all.length >= this.opts.most * 2) return oops('limit', 'This server has no room for more worlds right now.');
+    if (!idle || all.length >= this.opts.most * 2) return oops('limit', NO_ROOM);
     this.put({ ...idle, gone: { at: now, by: '' }, who: [] });
     this.log(`[worlds] "${idle.name}" by ${idle.by} made way: nobody had played it for a long time`);
     return null;
@@ -345,10 +349,10 @@ export class Directory {
     if (bad) return oops('name', bad);
     const name = cleanWorldName(String(b.title));
     const pw = b.password;
-    if (pw !== undefined && (typeof pw !== 'string' || passwordProblem(pw))) return oops('locked', passwordProblem(String(pw)) ?? 'That password can\'t be used.');
-    if (this.taken(name)) return oops('name', `There is already a world called ${name} here. Pick another name.`);
+    if (pw !== undefined && (typeof pw !== 'string' || passwordProblem(pw))) return oops('locked', passwordProblem(String(pw)) ?? m('That password can\'t be used.'));
+    if (this.taken(name)) return nameTaken(name);
     const secret = pw ? await hashPassword(pw) : undefined;
-    if (this.taken(name)) return oops('name', `There is already a world called ${name} here. Pick another name.`);
+    if (this.taken(name)) return nameTaken(name);
     const full = this.room(a, boss, from);
     if (full) return full;
     const seed = String(b.seed ?? '').trim().slice(0, 64);
@@ -369,19 +373,19 @@ export class Directory {
   }
 
   private async edit(b: Body): Promise<WorldsChanged | ApiError> {
-    const m = await this.mine(b);
-    if (isError(m)) return m;
+    const r = await this.mine(b);
+    if (isError(r)) return r;
     const set = (b.set && typeof b.set === 'object' ? b.set : {}) as Body;
     const next: Partial<WorldRow> = {};
     if (set.name !== undefined) {
       const bad = worldNameProblem(String(set.name));
       if (bad) return oops('name', bad);
       next.name = cleanWorldName(String(set.name));
-      if (this.taken(next.name, m.w.id)) return oops('name', `There is already a world called ${next.name} here. Pick another name.`);
+      if (this.taken(next.name, r.w.id)) return nameTaken(next.name);
     }
     if (set.mode === 'survival' || set.mode === 'creative') next.mode = set.mode;
     if (set.max !== undefined) {
-      if (!Number.isInteger(set.max) || (set.max as number) < 1 || (set.max as number) > this.opts.maxPlayers) return oops('no', `Players: 1 to ${this.opts.maxPlayers}.`);
+      if (!Number.isInteger(set.max) || (set.max as number) < 1 || (set.max as number) > this.opts.maxPlayers) return oops('no', m('Players: 1 to {n}.', { n: this.opts.maxPlayers }));
       next.max = set.max as number;
     }
     if (typeof set.password === 'string') {
@@ -391,23 +395,23 @@ export class Directory {
     }
     const w = this.find(b); // (it may have changed while the hash was being made)
     if (isError(w)) return w;
-    if (next.name && this.taken(next.name, w.id)) return oops('name', `There is already a world called ${next.name} here. Pick another name.`);
+    if (next.name && this.taken(next.name, w.id)) return nameTaken(next.name);
     const { pw: _pw, letIn: _in, ...open } = w;
     // a new password: everybody has to give it once more
     const row: WorldRow = set.password === null || next.pw ? { ...open, ...next } : { ...w, ...next };
     this.put(row);
     if (this.inside(row).length) await this.reach(() => this.link.settings(this.open(row)));
-    return this.changed(row.id, m.a, m.boss);
+    return this.changed(row.id, r.a, r.boss);
   }
 
   private async remove(b: Body): Promise<WorldsChanged | ApiError> {
-    const m = await this.mine(b);
-    if (isError(m)) return m;
-    if (typeof b.confirm !== 'string' || !sameWorldName(b.confirm, m.w.name)) return oops('name', 'That is not the name of the world.');
-    const { a, boss, w } = m;
+    const r = await this.mine(b);
+    if (isError(r)) return r;
+    if (typeof b.confirm !== 'string' || !sameWorldName(b.confirm, r.w.name)) return oops('name', 'That is not the name of the world.');
+    const { a, boss, w } = r;
     this.put({ ...w, gone: { at: this.now(), by: a.name, ...(w.by !== a.name ? { boss: true as const } : {}) }, who: [] });
     this.log(`[worlds] ${a.name} deleted "${w.name}"`);
-    await this.reach(() => this.link.close(w.id, 'gone', `${w.name} was deleted by ${a.name}.`));
+    await this.reach(() => this.link.close(w.id, 'gone', m('{world} was deleted by {name}.', { world: w.name, name: a.name })));
     return this.changed(w.id, a, boss);
   }
 
@@ -421,8 +425,8 @@ export class Directory {
     if (isError(a)) return a;
     const boss = await this.isBoss(a), w = this.rows.get(String(b.world ?? ''));
     if (!w?.gone || !this.bin(a, boss).some((x) => x.id === w.id)) return oops('gone', 'That world can\'t be brought back any more.');
-    if (!boss && this.live().filter((x) => x.by === a.name).length >= this.opts.each) return oops('limit', `You already have ${plural(this.opts.each, 'world')} here. Delete one first.`);
-    if (this.live().length >= this.opts.most) return oops('limit', 'This server has no room for more worlds right now.');
+    if (!boss && this.live().filter((x) => x.by === a.name).length >= this.opts.each) return oops('limit', m('You already have {worlds} here. Delete one first.', { worlds: worldsText(this.opts.each) }));
+    if (this.live().length >= this.opts.most) return oops('limit', NO_ROOM);
     let name = w.name;
     for (let k = 2; this.taken(name); k++) name = `${[...w.name].slice(0, 19).join('')} (${k})`;
     const { gone: _gone, ...back } = w;
@@ -467,11 +471,11 @@ export class Directory {
     this.put({ ...w, played: names.length || w.who.length ? now : w.played, who: names.slice(0, 200), at: now });
   }
 
-  async passwd(name: string, old: string, pw: string, ip: string): Promise<{ ok: boolean; msg: string; tok?: string }> {
+  async passwd(name: string, old: string, pw: string, ip: string): Promise<{ ok: boolean; msg: Text; tok?: string }> {
     const key = nameKey(name), a = this.store.account(key), now = this.now();
     if (!a) return { ok: false, msg: 'That did not work.' };
-    const wait = this.guard.wait(key, ip, now);
-    if (wait) return { ok: false, msg: `Too many tries. Wait ${minutes(wait)}.` };
+    const secs = this.guard.wait(key, ip, now);
+    if (secs) return { ok: false, msg: m('Too many tries. Wait {time}.', { time: wait(secs) }) };
     const bad = passwordProblem(pw);
     if (bad) return { ok: false, msg: bad };
     if (!(await checkPassword(a.pw, old))) { this.guard.wrong(key, ip, now); return { ok: false, msg: 'The current password is wrong.' }; }
@@ -495,11 +499,11 @@ export class Directory {
     return pw;
   }
 
-  async admin(name: string, pw: string, ip: string): Promise<{ ok: boolean; msg: string }> {
+  async admin(name: string, pw: string, ip: string): Promise<{ ok: boolean; msg: Text }> {
     const want = this.opts.adminPassword, now = this.now(), a = this.store.account(nameKey(name));
     if (!want || !a) return { ok: false, msg: 'This server has no admin password set.' };
-    const wait = this.guard.wait('*admin*', ip, now);
-    if (wait) return { ok: false, msg: `Too many tries. Wait ${minutes(wait)}.` };
+    const secs = this.guard.wait('*admin*', ip, now);
+    if (secs) return { ok: false, msg: m('Too many tries. Wait {time}.', { time: wait(secs) }) };
     const got = await digest(`admin:${pw}`);
     if (got !== await (this.adminDigest ??= digest(`admin:${want}`))) { this.guard.wrong('*admin*', ip, now); return { ok: false, msg: 'Wrong password.' }; }
     this.guard.right('*admin*', ip);
@@ -513,24 +517,24 @@ export class Directory {
     if (a?.admin) { delete a.admin; this.keep(a); }
   }
 
-  async bar(name: string, by: string, reason: string, on: boolean, ip?: string): Promise<string> {
+  async bar(name: string, by: string, reason: string, on: boolean, ip?: string): Promise<Text> {
     const a = this.store.account(nameKey(name)), now = this.now();
-    if (!a) return `Nobody called "${name}" has an account here.`;
+    if (!a) return m('Nobody called "{name}" has an account here.', { name });
     if (!on) {
-      if (!a.barred) return `${a.name} is not banned from this server.`;
+      if (!a.barred) return m('{name} is not banned from this server.', { name: a.name });
       delete a.barred;
       this.keep(a);
-      return `${a.name} can come back.`;
+      return m('{name} can come back.', { name: a.name });
     }
-    if (await this.isBoss(a)) return `${a.name} is an admin of this server.`;
+    if (await this.isBoss(a)) return m('{name} is an admin of this server.', { name: a.name });
     a.barred = { by, at: now, ...(reason ? { reason } : {}) };
     a.tokens = [];
     this.keep(a);
     const list = (this.store.note<{ ip: string; until: number }[]>('blocked') ?? []).filter((x) => x.until > now);
     if (ip) this.store.putNote('blocked', [...list, { ip, until: now + 7 * DAY }].slice(-200));
     this.log(`[admin] ${by} banned ${a.name} from the server`);
-    const msg = `You were banned from this server by ${by}${reason ? `: ${reason}` : '.'}`;
+    const msg = reason ? m('You were banned from this server by {name}: {reason}', { name: by, reason }) : m('You were banned from this server by {name}.', { name: by });
     for (const w of this.live()) if (this.inside(w).includes(a.name)) await this.reach(() => this.link.kick(w.id, a.name, msg));
-    return `${a.name} is banned from every world on this server.`;
+    return m('{name} is banned from every world on this server.', { name: a.name });
   }
 }

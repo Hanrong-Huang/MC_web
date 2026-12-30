@@ -3,6 +3,7 @@
 // world is open: its worlds, an account, a ticket to join, making and deleting
 // worlds. The other end is server/directory.ts.
 
+import { m, msg, typed, type Text } from '../i18n';
 import {
   DEFAULT_PORT, PROTOCOL,
   type ApiCode, type JoinTicket, type Me, type NameState, type NetMode, type ServerInfo, type WorldCard, type WorldList, type WorldsChanged,
@@ -142,27 +143,36 @@ export function linked(): { server?: string; world?: string } {
 
 // --- asking a server ------------------------------------------------------------------------------
 
+/** Something went wrong that the player should read: `says` is what, in any language. */
+export class Said extends Error {
+  constructor(readonly says: Text) { super(msg(says)); }
+}
+/** What to show for an error, whoever threw it. */
+export const wordsOf = (err: unknown): Text => (err instanceof Said ? err.says : typed((err as Error | undefined)?.message || msg('That did not work.')));
+
 /** The server said no; `code` says what about. */
-export class ServerSays extends Error {
-  constructor(readonly code: ApiCode | 'offline' | 'old' | 'newer' | 'mixed', message: string) { super(message); }
+export class ServerSays extends Said {
+  constructor(readonly code: ApiCode | 'offline' | 'old' | 'newer' | 'mixed', says: Text) { super(says); }
 }
 
-const OFFLINE = 'You are offline. Multiplayer needs a connection; your own worlds play without one.';
+const OFFLINE = m('You are offline. Multiplayer needs a connection; your own worlds play without one.');
+export const UNREACHABLE = m('This server can\'t be reached right now.');
+export const BAD_ADDRESS = m('That does not look like a server address.');
 
 async function call<T extends object>(address: string, path: string, body?: object, ms = 12_000): Promise<T> {
-  if (blockedByPage(address)) throw new ServerSays('mixed', 'This page is secure (https), so the browser won\'t let it reach a server without https. Open the server\'s own page instead.');
+  if (blockedByPage(address)) throw new ServerSays('mixed', m('This page is secure (https), so the browser won\'t let it reach a server without https. Open the server\'s own page instead.'));
   let url: string;
-  try { url = httpUrl(address, path); } catch { throw new ServerSays('offline', 'That does not look like a server address.'); }
+  try { url = httpUrl(address, path); } catch { throw new ServerSays('offline', BAD_ADDRESS); }
   const ac = new AbortController(), timer = setTimeout(() => ac.abort(), ms);
-  let r: T & { error?: ApiCode; msg?: string };
+  let r: T & { error?: ApiCode; msg?: Text };
   try {
     // (sent as plain text, so that the browser doesn't ask for permission with a request of its own first)
     const res = await fetch(url, { signal: ac.signal, cache: 'no-store', ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) });
     r = await res.json() as typeof r;
   } catch {
-    throw new ServerSays('offline', navigator.onLine === false ? OFFLINE : 'This server can\'t be reached right now.');
+    throw new ServerSays('offline', navigator.onLine === false ? OFFLINE : UNREACHABLE);
   } finally { clearTimeout(timer); }
-  if (r?.error) throw new ServerSays(r.error, r.msg ?? 'That did not work.');
+  if (r?.error) throw new ServerSays(r.error, r.msg ?? m('That did not work.'));
   return r;
 }
 
@@ -178,9 +188,9 @@ export async function askWorlds(address: string): Promise<ServerState> {
     const old = await call<{ protocol?: number }>(address, '/status', undefined, 5000).catch(() => null);
     throw typeof old?.protocol === 'number' ? tooOld() : err;
   }
-  if (!Array.isArray(r?.worlds) || typeof r.server?.protocol !== 'number') throw new ServerSays('offline', 'There is no game server at this address.');
+  if (!Array.isArray(r?.worlds) || typeof r.server?.protocol !== 'number') throw new ServerSays('offline', m('There is no game server at this address.'));
   if (r.server.protocol < PROTOCOL) throw tooOld();
-  if (r.server.protocol > PROTOCOL) throw new ServerSays('newer', 'This server runs a newer version of the game. Reload the page to update.');
+  if (r.server.protocol > PROTOCOL) throw new ServerSays('newer', m('This server runs a newer version of the game. Reload the page to update.'));
   let ms = performance.now() - t;
   // without the time it took to connect, where the browser tells
   const e = performance.getEntriesByName?.(httpUrl(address, '/worlds')).pop() as PerformanceResourceTiming | undefined;
@@ -188,9 +198,9 @@ export async function askWorlds(address: string): Promise<ServerState> {
   performance.clearResourceTimings?.();
   return { ...r, ms: Math.max(1, Math.round(ms)) };
 }
-const tooOld = (): ServerSays => new ServerSays('old', 'This server runs an older version of the game. Whoever runs it has to update it first.');
+const tooOld = (): ServerSays => new ServerSays('old', m('This server runs an older version of the game. Whoever runs it has to update it first.'));
 
-export const askName = (address: string, name: string): Promise<{ need: NameState; name: string; msg?: string }> => call(address, `/name?n=${encodeURIComponent(name)}`);
+export const askName = (address: string, name: string): Promise<{ need: NameState; name: string; msg?: Text }> => call(address, `/name?n=${encodeURIComponent(name)}`);
 export const signIn = (address: string, name: string, password: string, create: boolean): Promise<Me> => call(address, '/signin', { name, password, create });
 
 type As = Pick<KnownServer, 'address' | 'name' | 'token'>;

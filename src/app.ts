@@ -110,7 +110,7 @@ export class App {
   // --- the menu -------------------------------------------------------------------
 
   /** `notice` = why a multiplayer game ended, shown on the Multiplayer card. */
-  async showMenu(notice = ''): Promise<void> {
+  async showMenu(notice: string | Msg = ''): Promise<void> {
     const played = !!this.game;
     this.game = null;
     this.closeWorld();

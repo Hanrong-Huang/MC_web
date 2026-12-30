@@ -54,7 +54,7 @@ export interface MenuHandlers {
   /** join a multiplayer world (`password` = the world's own); rejects with what to say */
   onJoin: (to: JoinTo, password?: string) => Promise<void>;
   /** why the last multiplayer game ended */
-  notice?: string;
+  notice?: string | Msg;
   onDelete: (slot: string) => void;
   onPack: (files: File[]) => void;
   /** download a saved world as a portable .json file */

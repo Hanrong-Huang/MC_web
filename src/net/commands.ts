@@ -2,6 +2,10 @@
 // where they work. The server (server/commands.ts), single player
 // (localCommands.ts), the help panel and the typing suggestions all read it,
 // and both runners are typed by it, so none of them can drift from the others.
+// The commands are the same English words in every language; categories, help
+// and argument names are translated where they are shown.
+
+import { typed, type Msg, type Text } from '../i18n/msg';
 
 /** What a word of a command is, for the suggestions. */
 export type ArgKind =
@@ -12,9 +16,9 @@ export type ArgKind =
 
 export interface CommandArg { name: string; kind: ArgKind; opt?: boolean }
 
-export type Category = 'Travel' | 'Friends' | 'Your land' | 'Worlds' | 'Account' | 'Info' | 'World' | 'Players' | 'Moderation';
+export type Category = 'Travel' | 'Friends' | 'Your land' | 'Worlds' | 'Account' | 'Info' | 'This world' | 'Players' | 'Moderation';
 /** Order of the sections in the help panel. */
-export const CATEGORIES: Category[] = ['Travel', 'Friends', 'Your land', 'Worlds', 'Account', 'Info', 'World', 'Players', 'Moderation'];
+export const CATEGORIES: Category[] = ['Travel', 'Friends', 'Your land', 'Worlds', 'Account', 'Info', 'This world', 'Players', 'Moderation'];
 
 export interface CommandSpec {
   name: string;
@@ -73,11 +77,11 @@ const TABLE = [
   { name: 'ping', args: [], cat: 'Info', sp: { help: 'How fast the server answers (there is none in single player).' }, help: 'How fast the server answers you.' },
   { name: 'seed', args: [], cat: 'Info', admin: true, sp: true, help: 'Show the world seed.' },
   // the world
-  { name: 'time', args: [{ name: 'set', kind: ['set'] }, { name: 'day|noon|sunset|night|midnight|0-1', kind: ['day', 'noon', 'sunset', 'night', 'midnight'] }], cat: 'World', admin: true, sp: true, help: 'Set the time of day.' },
-  { name: 'weather', args: [{ name: 'clear|rain|thunder', kind: ['clear', 'rain', 'thunder'] }, { name: 'seconds', kind: 'number', opt: true }], cat: 'World', admin: true, sp: { args: [{ name: 'clear|rain|thunder', kind: ['clear', 'rain', 'thunder'] }] }, help: 'Change the weather.' },
-  { name: 'setspawn', args: [], cat: 'World', admin: true, help: 'Make where you stand the world spawn.' },
-  { name: 'setwarp', args: [{ name: 'name', kind: 'warp' }], cat: 'World', admin: true, help: 'Make where you stand a public place for /warp.' },
-  { name: 'delwarp', args: [{ name: 'name', kind: 'warp' }], cat: 'World', admin: true, help: 'Remove a public place.' },
+  { name: 'time', args: [{ name: 'set', kind: ['set'] }, { name: 'day|noon|sunset|night|midnight|0-1', kind: ['day', 'noon', 'sunset', 'night', 'midnight'] }], cat: 'This world', admin: true, sp: true, help: 'Set the time of day.' },
+  { name: 'weather', args: [{ name: 'clear|rain|thunder', kind: ['clear', 'rain', 'thunder'] }, { name: 'seconds', kind: 'number', opt: true }], cat: 'This world', admin: true, sp: { args: [{ name: 'clear|rain|thunder', kind: ['clear', 'rain', 'thunder'] }] }, help: 'Change the weather.' },
+  { name: 'setspawn', args: [], cat: 'This world', admin: true, help: 'Make where you stand the world spawn.' },
+  { name: 'setwarp', args: [{ name: 'name', kind: 'warp' }], cat: 'This world', admin: true, help: 'Make where you stand a public place for /warp.' },
+  { name: 'delwarp', args: [{ name: 'name', kind: 'warp' }], cat: 'This world', admin: true, help: 'Remove a public place.' },
   // players
   { name: 'tp', aliases: ['teleport'], args: [optPlayer, { ...player, name: 'player | x y z' }], cat: 'Players', admin: true, sp: { args: coords, help: 'Teleport to coordinates (~ means from where you are).' }, help: 'Teleport to a player or to coordinates, or move someone (~ means from where they are).' },
   { name: 'tphere', args: [player], cat: 'Players', admin: true, help: 'Bring a player to you.' },
@@ -120,8 +124,17 @@ export function argsOf(c: CommandSpec, single: boolean): readonly CommandArg[] {
 export function helpOf(c: CommandSpec, single: boolean): string {
   return single && typeof c.sp === 'object' && c.sp.help ? c.sp.help : c.help;
 }
-export function usageOf(c: CommandSpec, single = false): string {
-  return [`/${c.name}`, ...argsOf(c, single).map((a) => a.name === 'set' ? 'set' : a.opt ? `[${a.name}]` : `<${a.name}>`)].join(' ');
+/** How to type it, word by word. (words to be typed as they are stay English) */
+export function usageWords(c: CommandSpec, single = false): Msg[] {
+  return [{ t: `/${c.name}` }, ...argsOf(c, single).map((a): Msg => {
+    if (a.name === 'set') return { t: 'set' };
+    return { t: a.opt ? '[{a}]' : '<{a}>', v: { a: typeof a.kind === 'string' ? { t: a.name } : a.name } };
+  })];
+}
+/** The same as one text. */
+export function usageOf(c: CommandSpec, single = false): Msg {
+  const w = usageWords(c, single);
+  return { t: w.map((_, i) => `{${i}}`).join(' '), v: Object.fromEntries(w.map((x, i) => [i, x])) };
 }
 export function visibleCommands(s: CommandScope): CommandSpec[] {
   return COMMANDS.filter((c) => s.single ? !!c.sp : c.boss ? !!s.boss : !c.admin || s.admin);
@@ -135,6 +148,13 @@ export function splitWords(line: string): string[] {
   return out;
 }
 export const quoteWord = (w: string): string => (/\s/.test(w) ? `"${w}"` : w);
+
+/** What the words picked from a list mean: [the word, its text]. */
+export const CHOICES: Readonly<Record<string, string>> = {
+  survival: 'Survival', creative: 'Creative',
+  day: 'day##time', noon: 'noon##time', sunset: 'sunset##time', night: 'night##time', midnight: 'midnight##time',
+  clear: 'clear##weather', rain: 'rain##weather', thunder: 'thunder##weather',
+};
 
 export const TIMES: Record<string, number> = { day: 0.05, noon: 0.25, sunset: 0.48, night: 0.6, midnight: 0.75 };
 
@@ -169,14 +189,21 @@ export interface SuggestData {
   warps: string[];
   /** item names (loaded when first needed) */
   items: () => string[];
+  /** what an item is called in the player's language */
+  label?: (item: string) => string;
 }
-export interface Suggestion { text: string; note: string }
+export interface Suggestion {
+  text: string;
+  note: Text;
+  /** the note is what the word is called: worth showing even where there is little room */
+  named?: true;
+}
 export interface SuggestResult {
   /** what the line reads once a suggestion is taken = head + text + space */
   head: string;
   list: Suggestion[];
   /** usage of the command being typed, and which argument the cursor is on */
-  usage: string | null;
+  usage: Msg[] | null;
   arg: number;
 }
 
@@ -207,20 +234,24 @@ export function suggest(line: string, data: SuggestData, max = 40): SuggestResul
   const done = words.length - (open ? 1 : 0);
   const args = argsOf(c, single);
   const arg = args[Math.min(done, args.length - 1)];
-  const usage = usageOf(c, single);
+  const usage = usageWords(c, single);
   if (!arg || (done >= args.length && arg.kind !== 'text')) return { head, list: [], usage, arg: args.length ? done : -1 };
   let pool: string[] = [];
-  let notes: ((s: string) => string) | null = null;
+  let notes: ((s: string) => Text) | null = null, named = false;
   const k = arg.kind;
-  if (typeof k !== 'string') pool = [...k];
+  if (typeof k !== 'string') { pool = [...k]; notes = (s) => CHOICES[s] ?? ''; named = true; }
   else if (k === 'player' || k === 'anyone') pool = data.players;
   else if (k === 'warp') pool = data.warps;
   else if (k === 'command') { pool = visible.map((v) => v.name); notes = (s) => helpOf(findCommand(s)!, single); }
-  else if (k === 'item' && word) pool = data.items();
-  const low = pool.map((p) => [p, p.toLowerCase()] as const);
-  const list = [
-    ...low.filter(([, l]) => l.startsWith(word)),
-    ...(word ? low.filter(([, l]) => !l.startsWith(word) && l.includes(word)) : []),
-  ].slice(0, max).map(([text]) => ({ text: quoteWord(text), note: notes ? notes(text) : '' }));
+  else if (k === 'item' && word) {
+    pool = data.items();
+    const { label } = data;
+    if (label) { notes = (s) => typed(label(s)); named = true; }
+  }
+  // (an item is found by what it is called as well)
+  const low = pool.map((p) => [p, k === 'item' && data.label ? [p.toLowerCase(), data.label(p).toLowerCase()] : [p.toLowerCase()]] as const);
+  const starts = low.filter(([, l]) => l.some((x) => x.startsWith(word)));
+  const list = [...starts, ...(word ? low.filter((p) => !starts.includes(p) && p[1].some((x) => x.includes(word))) : [])]
+    .slice(0, max).map(([text]): Suggestion => ({ text: quoteWord(text), note: notes ? notes(text) : '', ...(named ? { named } : {}) }));
   return { head, list, usage, arg: done };
 }

@@ -12,6 +12,7 @@ import type { MenuHandlers, WorldMeta } from './HUD';
 import { el, key, rich, timeAgo, txt } from './dom';
 import { getLang, m, onLang, putAttr, t, type Lang, type Msg } from '../i18n';
 import { linked } from '../net/servers';
+import type { Msg } from '../i18n';
 import { MultiplayerCard } from './Multiplayer';
 import { icon } from './icons';
 import { drawLogo } from './Logo';

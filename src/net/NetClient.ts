@@ -3,12 +3,13 @@
 // line drops. While it is away the game goes on: what must not get lost
 // (blocks, containers, saves) waits here and is sent again afterwards.
 
+import { m, type Text } from '../i18n';
 import {
   PROTOCOL,
   type ClientMsg, type EndCode, type PlayerSave, type Pose, type ServerMsg,
 } from './protocol';
 import { packPose } from './pack';
-import { ServerSays, askTicket, keepServer, knownServer, renewToken, serverUrl } from './servers';
+import { Said, ServerSays, UNREACHABLE, askTicket, keepServer, knownServer, renewToken, serverUrl } from './servers';
 
 export type Welcome = Extract<ServerMsg, { t: 'welcome' }>;
 
@@ -23,8 +24,8 @@ export interface JoinTo {
 }
 
 /** The world said no, for good. */
-export class Refused extends Error {
-  constructor(readonly code: EndCode | undefined, message: string) { super(message); }
+export class Refused extends Said {
+  constructor(readonly code: EndCode | undefined, says: Text) { super(says); }
 }
 
 export type LinkState = 'online' | 'reconnecting' | 'lost';
@@ -48,7 +49,7 @@ export class NetClient {
   private handler: ((m: ServerMsg) => void) | null = null;
   private queue: ServerMsg[] = [];
   /** the server ended it (kicked, banned, joined elsewhere ...): no way back in */
-  onClose: (reason: string, code?: EndCode) => void = () => {};
+  onClose: (reason: Text, code?: EndCode) => void = () => {};
   /** the line dropped / is back / we stopped trying */
   onState: (s: LinkState) => void = () => {};
   /** back online: `fresh` = the old session was gone and this is a new one */
@@ -64,7 +65,7 @@ export class NetClient {
   readonly stats = { out: 0, outBytes: 0, in: 0, inBytes: 0 };
 
   private closedByUs = false;
-  private refusal: { code?: EndCode; msg: string } | null = null;
+  private refusal: { code?: EndCode; msg: Text } | null = null;
   private seq = 0;
   /** kept messages in order, oldest first */
   private kept: { q: number; m: ClientMsg }[] = [];
@@ -116,7 +117,7 @@ export class NetClient {
         u.searchParams.set('w', to.world);
         u.searchParams.set('t', ticket);
         ws = new WebSocket(u);
-      } catch { reject(new Error('Could not open a connection.')); return; }
+      } catch { reject(new Said(m('Could not open a connection.'))); return; }
       let settled = false;
       // (the world follows right behind the welcome: keep it for whoever takes over)
       const early: string[] = [];
@@ -127,19 +128,19 @@ export class NetClient {
         try { ws.close(); } catch { /* already closed */ }
         reject(err);
       };
-      const timer = setTimeout(() => fail(new Error('The server did not answer in time.')), opts.timeoutMs ?? 15_000);
+      const timer = setTimeout(() => fail(new Said(m('The server did not answer in time.'))), opts.timeoutMs ?? 15_000);
       ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, ...back } satisfies ClientMsg));
-      ws.onerror = () => fail(new Error('This server can\'t be reached right now.'));
-      ws.onclose = () => fail(new Error('The server closed the connection. Try again in a moment.'));
+      ws.onerror = () => fail(new Said(UNREACHABLE));
+      ws.onclose = () => fail(new Said(m('The server closed the connection. Try again in a moment.')));
       ws.onmessage = (e) => {
         if (settled) { early.push(String(e.data)); return; }
-        let m: ServerMsg;
-        try { m = JSON.parse(String(e.data)) as ServerMsg; } catch { return; }
-        if (m.t === 'error') { fail(new Refused(m.code, m.msg)); return; }
-        if (m.t !== 'welcome') return;
+        let first: ServerMsg;
+        try { first = JSON.parse(String(e.data)) as ServerMsg; } catch { return; }
+        if (first.t === 'error') { fail(new Refused(first.code, first.msg)); return; }
+        if (first.t !== 'welcome') return;
         settled = true;
         clearTimeout(timer);
-        resolve({ ws, welcome: m, early });
+        resolve({ ws, welcome: first, early });
       };
     });
   }
@@ -336,7 +337,7 @@ export class NetClient {
     this.tryAgain();
   }
 
-  private finish(reason: string, code?: EndCode): void {
+  private finish(reason: Text, code?: EndCode): void {
     this.close();
     this.onClose(reason, code);
   }
@@ -383,8 +384,8 @@ export class NetClient {
   }
 
   /** Does this answer mean there is no way back in? */
-  private never(err: unknown): { msg: string; code?: EndCode } | null {
-    if (err instanceof Refused) return !err.code || err.code === 'full' || err.code === 'broken' ? null : { msg: err.message, code: err.code };
+  private never(err: unknown): { msg: Text; code?: EndCode } | null {
+    if (err instanceof Refused) return !err.code || err.code === 'full' || err.code === 'broken' ? null : { msg: err.says, code: err.code };
     if (!(err instanceof ServerSays)) return null;
     switch (err.code) {
       case 'auth': {
@@ -392,11 +393,11 @@ export class NetClient {
         const now = knownServer(this.to.address);
         if (now?.token && now.token !== this.to.token && now.name === this.to.name) { this.to.token = now.token; return null; }
         keepServer(this.to.address, { token: undefined });
-        return { msg: 'You need to sign in again.', code: 'auth' };
+        return { msg: m('You need to sign in again.'), code: 'auth' };
       }
-      case 'gone': return { msg: err.message, code: 'gone' };
-      case 'banned': return { msg: err.message, code: 'banned' };
-      case 'locked': return { msg: `${this.welcome.world} has a new password.`, code: 'gone' };
+      case 'gone': return { msg: err.says, code: 'gone' };
+      case 'banned': return { msg: err.says, code: 'banned' };
+      case 'locked': return { msg: m('{world} has a new password.', { world: this.welcome.world }), code: 'gone' };
       default: return null;
     }
   }

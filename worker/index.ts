@@ -23,6 +23,7 @@ import { Directory, type DirStore, type OpenWorld, type WorldRow } from '../serv
 import { assemble, boxOf, metaOf, packBox, unpackBox, type Meta } from '../server/storage';
 import { cleanIp } from '../server/limits';
 import type { Account } from '../server/accounts';
+import type { Text } from '../src/i18n/msg';
 import type { ApiError, CellState, EndCode, EntState, PlayerSave } from '../src/net/protocol';
 import { GAME } from '../src/brand';
 
@@ -54,12 +55,14 @@ const FLUSH_SECS = 10;
 const HEADERS = { 'access-control-allow-origin': '*', 'timing-allow-origin': '*', 'cache-control': 'no-store' };
 const BUSY: ApiError = { error: 'busy', msg: 'The server can\'t answer right now. Its free daily allowance may be used up: it starts again at midnight UTC.' };
 
-const directory = (env: Env): DurableObjectStub<DirectoryRoom> => env.DIRECTORY.get(env.DIRECTORY.idFromName('directory'));
+/** What can be asked of the directory. (Plain data, so it arrives as it was sent; the platform's own types give up on texts inside texts.) */
+type Desk = Pick<DirectoryRoom, 'api' | 'redeem' | 'presence' | 'passwd' | 'resetPassword' | 'admin' | 'adminOff' | 'bar'>;
+const directory = (env: Env): Desk => env.DIRECTORY.get(env.DIRECTORY.idFromName('directory')) as unknown as Desk;
 const worldOf = (env: Env, id: string): DurableObjectStub<World> => env.WORLD.get(env.WORLD.idFromName(id));
 const num = (v: string | undefined, or: number): number => { const n = Number(v); return v !== undefined && v !== '' && Number.isFinite(n) && n >= 0 ? n : or; };
 
 /** Take the socket only to say why not (a page can't read why an upgrade failed). */
-function turnAway(code: EndCode, msg: string): Response {
+function turnAway(code: EndCode, msg: Text): Response {
   const [client, server] = Object.values(new WebSocketPair());
   server.accept();
   server.send(JSON.stringify({ t: 'error', code, msg }));
@@ -107,7 +110,7 @@ async function body(req: Request): Promise<string | null> {
 }
 
 const table = (sql: SqlStorage, name: string): void => { sql.exec(`CREATE TABLE IF NOT EXISTS ${name} (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID`); };
-const put = (sql: SqlStorage, name: string, k: string, v: unknown): void => { sql.exec(`INSERT OR REPLACE INTO ${name} (k, v) VALUES (?, ?)`, k, typeof v === 'string' ? v : JSON.stringify(v)); };
+const keep = (sql: SqlStorage, name: string, k: string, v: unknown): void => { sql.exec(`INSERT OR REPLACE INTO ${name} (k, v) VALUES (?, ?)`, k, typeof v === 'string' ? v : JSON.stringify(v)); };
 const get = <T>(sql: SqlStorage, name: string, k: string): T | undefined => {
   const row = sql.exec<{ v: string }>(`SELECT v FROM ${name} WHERE k = ?`, k).toArray()[0];
   return row ? JSON.parse(row.v) as T : undefined;
@@ -125,12 +128,12 @@ export class DirectoryRoom extends DurableObject<Env> {
     const store: DirStore = {
       // (looked up one by one: accounts can be many, and each row read counts)
       account: (key) => get<Account>(sql, 'accounts', key),
-      putAccount: (key, a) => put(sql, 'accounts', key, a),
+      putAccount: (key, a) => keep(sql, 'accounts', key, a),
       worlds: () => sql.exec<{ v: string }>('SELECT v FROM worlds').toArray().map((r) => JSON.parse(r.v) as WorldRow),
-      putWorld: (w) => put(sql, 'worlds', w.id, w),
+      putWorld: (w) => keep(sql, 'worlds', w.id, w),
       dropWorld: (id) => { sql.exec('DELETE FROM worlds WHERE k = ?', id); },
       note: (key) => get(sql, 'notes', key),
-      putNote: (key, value) => put(sql, 'notes', key, value),
+      putNote: (key, value) => keep(sql, 'notes', key, value),
     };
     const most = Math.max(1, num(env.MAX_WORLDS, 100));
     this.dir = new Directory(store, {
@@ -154,12 +157,12 @@ export class DirectoryRoom extends DurableObject<Env> {
   }
 
   redeem(ticket: string, world: string): ReturnType<Directory['redeem']> { return this.dir.redeem(ticket, world); }
-  presence(id: string, names: string[]): void { this.dir.presence(id, names); }
+  async presence(id: string, names: string[]): Promise<void> { this.dir.presence(id, names); }
   passwd(name: string, old: string, pw: string, ip: string): ReturnType<Host['passwd']> { return this.dir.passwd(name, old, pw, ip); }
   resetPassword(name: string): Promise<string | null> { return this.dir.resetPassword(name); }
   admin(name: string, pw: string, ip: string): ReturnType<Host['admin']> { return this.dir.admin(name, pw, ip); }
   adminOff(name: string): Promise<void> { return this.dir.adminOff(name); }
-  bar(name: string, by: string, reason: string, on: boolean, ip?: string): Promise<string> { return this.dir.bar(name, by, reason, on, ip); }
+  bar(name: string, by: string, reason: string, on: boolean, ip?: string): ReturnType<Host['bar']> { return this.dir.bar(name, by, reason, on, ip); }
 
   /** Deleted worlds go for good when their time is up. */
   override async alarm(): Promise<void> {
@@ -215,7 +218,7 @@ export class World extends DurableObject<Env> {
     const core = new WorldCore(data, {
       id, world: w.name, maxPlayers: w.max, maxCells: MAX_CELLS, ...(away ? { awayMs: away * 60_000 } : {}),
       host: {
-        presence: (names) => { this.ctx.waitUntil(Promise.resolve(dir.presence(id, names)).catch((err: unknown) => console.error('presence', err))); },
+        presence: (names) => { this.ctx.waitUntil(dir.presence(id, names).catch((err: unknown) => console.error('presence', err))); },
         passwd: (name, old, pw, ip) => dir.passwd(name, old, pw, ip),
         resetPassword: (name) => dir.resetPassword(name),
         admin: (name, pw, ip) => dir.admin(name, pw, ip),
@@ -236,15 +239,15 @@ export class World extends DurableObject<Env> {
     const save = (name: string, dirty: ReadonlySet<string>, from: Map<string, unknown>): void => {
       for (const k of dirty) {
         const v = from.get(k);
-        if (v !== undefined) put(sql, name, k, v); else sql.exec(`DELETE FROM ${name} WHERE k = ?`, k); // (a boat broken up)
+        if (v !== undefined) keep(sql, name, k, v); else sql.exec(`DELETE FROM ${name} WHERE k = ?`, k); // (a boat broken up)
       }
     };
     try {
       this.ctx.storage.transactionSync(() => {
-        if (core.dirtyMeta) put(sql, 'meta', 'world', metaOf(w));
+        if (core.dirtyMeta) keep(sql, 'meta', 'world', metaOf(w));
         const boxes = new Set<string>();
         for (const k of core.dirtyCells) boxes.add(boxOf(k));
-        for (const b of boxes) put(sql, 'boxes', b, packBox(b, w.cells));
+        for (const b of boxes) keep(sql, 'boxes', b, packBox(b, w.cells));
         save('players', core.dirtyPlayers, w.players);
         save('people', core.dirtyPeople, w.people);
         save('vehicles', core.dirtyVehicles, w.vehicles);
@@ -325,10 +328,10 @@ export class World extends DurableObject<Env> {
   // --- what the directory asks ---
 
   settings(w: OpenWorld): void { this.core?.settings(w); }
-  kick(name: string, msg: string): void { this.core?.kick(name, msg, 'banned'); }
+  kick(name: string, msg: Text): void { this.core?.kick(name, msg, 'banned'); }
 
   /** Everyone out. What is stored stays, in case the world is restored. */
-  shut(code: EndCode, msg: string): void {
+  shut(code: EndCode, msg: Text): void {
     this.shutAt = Date.now();
     this.core?.closeAll(code, msg);
     this.sockets.clear();

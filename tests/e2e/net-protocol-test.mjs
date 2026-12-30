@@ -38,7 +38,7 @@ const bundle = async (repo, entry, name) => {
   await build({ entryPoints: [path.join(repo, entry)], outfile, bundle: true, platform: 'node', format: 'esm', logLevel: 'error', external: ['ws'] });
   return import(pathToFileURL(outfile).href);
 };
-fs.writeFileSync(path.join(TMP, 'both.ts'), `export * from '${ROOT}/src/net/NetClient.ts'; export * from '${ROOT}/src/net/servers.ts';`);
+fs.writeFileSync(path.join(TMP, 'both.ts'), `export * from '${ROOT}/src/net/NetClient.ts'; export * from '${ROOT}/src/net/servers.ts'; export { english } from '${ROOT}/src/i18n/msg.ts';`);
 const now = await bundle(TMP, 'both.ts', 'now.mjs');
 const was = await bundle(OLD, 'src/net/NetClient.ts', 'was.mjs');
 const { cellHash } = await bundle(ROOT, 'src/net/pack.ts', 'pack.mjs');
@@ -95,7 +95,7 @@ class Player {
     this.net = net;
     for (const c of net.welcome.cells) this.cells.set(c.k, c);
     net.follow(() => this.pos);
-    net.onClose = (r, code) => { this.closed = { r, code }; };
+    net.onClose = (r, code) => { this.closed = { r: now.english(r), code }; };
     net.onState = (s) => this.states.push(s);
     net.onBack = (w, fresh) => { this.back = { w, fresh }; this.newer = net.waitingCells(w, fresh); };
     net.onRestart = () => { this.restarted = true; };
@@ -115,7 +115,7 @@ class Player {
   }
   edit(...cells) { for (const c of cells) this.cells.set(c.k, c); this.net.send({ t: 'cells', cells }); }
   last(t) { return this.got.filter((m) => m.t === t).pop(); }
-  chat() { return this.got.filter((m) => m.t === 'chat').map((m) => m.text).join('\n'); }
+  chat() { return this.got.flatMap((m) => (m.t === 'say' ? [now.english(m.m)] : m.t === 'chat' ? [m.text] : [])).join('\n'); }
   async open(k, req) { this.net.send({ t: 'container', op: 'open', d: 'overworld', k, req }); await until(() => this.got.some((m) => m.t === 'container' && m.req === req), 3000); return this.got.find((m) => m.t === 'container' && m.req === req); }
   async leave() { clearInterval(this.timer); this.net.close(); await sleep(120); }
 }

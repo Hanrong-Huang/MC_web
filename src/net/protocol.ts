@@ -17,6 +17,13 @@
 // so an item can only be picked up once. Mobs hunt the nearest player, and
 // damage to someone else's player travels as a `phurt`. Weather and the day
 // clock are the server's.
+//
+// Whatever a server says is a Text: the English source plus the values in it
+// (i18n/msg.ts), and each game shows it in its player's language. Lines of the
+// game itself (`say`) and what players type (`chat`, `whisper`) are different
+// messages, so no player's words can pass for the server's or be translated.
+
+import { m, type Msg, type Text } from '../i18n/msg';
 
 /** Wire version. Both ends must match: a page that is older than the server is
  *  told to reload, and the title screen says so when a server is older. */
@@ -149,7 +156,7 @@ export type ApiCode =
   | 'auth' | 'password' | 'new' | 'name'
   /** the world's own password is missing or wrong */
   | 'locked' | 'gone' | 'full' | 'limit' | 'banned' | 'no' | 'slow' | 'busy';
-export interface ApiError { error: ApiCode; msg: string }
+export interface ApiError { error: ApiCode; msg: Text }
 /** POST /signin and /me */
 export interface Me { name: string; token?: string; admin?: true; /** signed in with a temporary password */ temp?: true; bin: BinnedWorld[] }
 /** POST /join */
@@ -163,10 +170,10 @@ export function cleanWorldName(raw: string): string {
   const s = String(raw).normalize('NFC').replace(/[\s\u00a0\u3000]+/g, ' ').replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Cs}\u115f\u1160\u3164\uffa0]/gu, '').replace(/(\p{M}{2})\p{M}+/gu, '$1').trim();
   return [...s].slice(0, WORLD_NAME_MAX).join('').trim();
 }
-export function worldNameProblem(raw: string): string | null {
+export function worldNameProblem(raw: string): Text | null {
   const s = cleanWorldName(raw);
-  if (!s) return 'Give the world a name.';
-  if (!/[\p{L}\p{N}]/u.test(s)) return 'A world name needs at least one letter or number.';
+  if (!s) return m('Give the world a name.');
+  if (!/[\p{L}\p{N}]/u.test(s)) return m('A world name needs at least one letter or number.');
   return null;
 }
 /** Do two names read the same? (upper and lower case count as one) */
@@ -326,9 +333,9 @@ export type ServerMsg =
   /** a new sign-in token (after changing the password) */
   | { t: 'tok'; tok: string }
   /** answer to `admin` / `passwd` */
-  | { t: 'pwres'; for: 'admin' | 'passwd'; ok: boolean; msg: string }
+  | { t: 'pwres'; for: 'admin' | 'passwd'; ok: boolean; msg: Text }
   /** a question with two answers, each a command (teleport requests) */
-  | { t: 'ask'; id: string; text: string; yes: string; no: string; secs: number }
+  | { t: 'ask'; id: string; text: Text; yes: string; no: string; secs: number }
   | { t: 'join'; id: number; name: string }
   | { t: 'leave'; id: number; name: string }
   /** a peer's edits (`from` = their id), or 0: the edit log, sent in batches after `welcome` */
@@ -338,7 +345,12 @@ export type ServerMsg =
   | { t: 'container'; d: Dim; k: string; req: number; ok: boolean; owner?: string; cell?: CellState; why?: 'land' | 'far' }
   /** Live lease state, broadcast to every client. `owner: null` unlocks it. */
   | { t: 'containerLock'; d: Dim; k: string; owner: number | null }
-  | { t: 'chat'; from: string | null; text: string }
+  /** what a player typed */
+  | { t: 'chat'; from: string; text: string }
+  /** the same, between two players only: from `name` to you, or (`mine`) from you to them */
+  | { t: 'whisper'; name: string; text: string; mine?: true }
+  /** a line from the game itself */
+  | { t: 'say'; m: Text }
   /** clock sync; `skip` = everyone slept, the night is over */
   | { t: 'time'; dayTime: number; skip?: boolean }
   | { t: 'sleepers'; n: number; total: number }
@@ -351,31 +363,53 @@ export type ServerMsg =
   | { t: 'phurt'; from: number; h: PlayerHit }
   | { t: 'fx'; from: number; fx: NetFx }
   | { t: 'cmd'; a: NetAction }
-  | { t: 'error'; msg: string; code?: EndCode };
+  /** (for `version` the text is a plain string: an older page can show nothing else) */
+  | { t: 'error'; msg: Text; code?: EndCode };
+
+// --- words both ends put into their messages ------------------------------------
+
+export const modeName = (mode: NetMode): Msg => (mode === 'creative' ? m('Creative') : m('Survival'));
+export const dimName = (d: Dim): Msg => (d === 'nether' ? m('Nether') : m('Overworld'));
+/** Whole coordinates, saying so when they are not in the Overworld. */
+export function placeText(p: Place): Msg {
+  const v = { x: Math.floor(p.x), y: Math.floor(p.y), z: Math.floor(p.z) };
+  return p.dim === 'overworld' ? m('{x}, {y}, {z}', v) : m('{x}, {y}, {z} ({dim})', { ...v, dim: dimName(p.dim) });
+}
+export function minutesText(n: number): Msg { return m(n === 1 ? '{n} minute' : '{n} minutes', { n }); }
+/** How long ago (ms), in words. */
+export function agoText(ms: number): Msg {
+  const n = Math.floor(ms / 60_000);
+  if (n < 1) return m('just now');
+  if (n < 60) return m(n === 1 ? '{n} minute ago' : '{n} minutes ago', { n });
+  const h = Math.floor(n / 60);
+  if (h < 48) return m(h === 1 ? '{n} hour ago' : '{n} hours ago', { n: h });
+  return m('{n} days ago', { n: Math.floor(h / 24) });
+}
 
 /** Chat / name hygiene shared by both ends. */
 /** Names nobody can take (they would read like the game itself talking). */
 const RESERVED = new Set(['server', 'system', 'admin', 'administrator', 'moderator', 'console', 'owner', 'you', 'everyone',
   'all', 'nobody', 'null', 'undefined', 'voxelcraft', 'harocraft']);
 /** Why a name can't be used, or null when it is fine. */
-export function nameProblem(raw: string): string | null {
+export function nameProblem(raw: string): Text | null {
   const s = String(raw).normalize('NFC').trim();
-  if (!s) return 'Type a name first.';
-  if ([...s].length > 16) return 'That name is too long (16 letters at most).';
-  if (!/^[\p{L}\p{N}_-]+$/u.test(s)) return 'Names can use letters, numbers, _ and - (no spaces).';
-  if (/^[\x00-\x7f]*$/.test(s) && s.length < 2) return 'That name is too short.';
-  if (!/[\p{L}\p{N}]/u.test(s)) return 'A name needs at least one letter or number.';
-  if (RESERVED.has(s.toLowerCase())) return 'That name is reserved. Pick another one.';
+  if (!s) return m('Type a name first.');
+  if ([...s].length > 16) return m('That name is too long ({n} letters at most).', { n: 16 });
+  if (!/^[\p{L}\p{N}_-]+$/u.test(s)) return m('Names can use letters, numbers, _ and - (no spaces).');
+  if (/^[\x00-\x7f]*$/.test(s) && s.length < 2) return m('That name is too short.');
+  if (!/[\p{L}\p{N}]/u.test(s)) return m('A name needs at least one letter or number.');
+  if (RESERVED.has(s.toLowerCase())) return m('That name is reserved. Pick another one.');
   return null;
 }
 export const PASSWORD_MIN = 4;
 export const PASSWORD_MAX = 64;
-export function passwordProblem(pw: string): string | null {
-  if (typeof pw !== 'string' || pw.length < PASSWORD_MIN) return `Use at least ${PASSWORD_MIN} characters for the password.`;
-  if (pw.length > PASSWORD_MAX) return `That password is too long (${PASSWORD_MAX} characters at most).`;
+export function passwordProblem(pw: string): Text | null {
+  if (typeof pw !== 'string' || pw.length < PASSWORD_MIN) return m('Use at least {n} characters for the password.', { n: PASSWORD_MIN });
+  if (pw.length > PASSWORD_MAX) return m('That password is too long ({n} characters at most).', { n: PASSWORD_MAX });
   return null;
 }
-export function cleanChat(raw: string): string {
+export function cleanChat(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
   // controls, and the marks that turn text around or hide in it
-  return String(raw).replace(/[\u0000-\u001f\u007f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, '').trim().slice(0, 256);
+  return raw.replace(/[\u0000-\u001f\u007f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, '').trim().slice(0, 256);
 }
