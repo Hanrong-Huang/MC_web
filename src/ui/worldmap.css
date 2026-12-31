@@ -23,7 +23,10 @@
 .wm-tool:hover, .wm-tool:focus-visible { border-image-source: var(--f-key-hi); }
 .wm-tool:active { border-image-source: var(--f-key-dn); }
 .wm-tool canvas { image-rendering: pixelated; margin: -4px; }
-.wm-where { position: absolute; z-index: 2; left: calc(14px + var(--sl)); bottom: calc(12px + var(--sb)); font-family: var(--pf); font-size: 16px; color: var(--cream); text-shadow: var(--sh), 0 0 4px #000; pointer-events: none; }
+.wm-low { position: absolute; z-index: 2; left: calc(10px + var(--sl)); right: calc(64px + var(--sr)); bottom: calc(12px + var(--sb)); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
+.wm-how { border: 8px solid transparent; border-image: var(--f-chip) 16 fill / 8px; padding: 0 4px; font-size: 14px; line-height: 1.3; color: var(--cream); }
+.wm-mark .wm-goal { position: absolute; left: 25px; top: -1px; width: 18px; height: 22px; }
+.wm-where { min-height: 16px; line-height: 1; padding-left: 4px; font-family: var(--pf); font-size: 16px; color: var(--cream); text-shadow: var(--sh), 0 0 4px #000; pointer-events: none; }
 .wm-card { position: absolute; z-index: 4; width: max-content; min-width: 210px; max-width: 300px; padding: 4px 6px 6px; }
 .wm-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .wm-name { font-family: var(--pf); font-size: 16px; line-height: 1.3; color: #fff; text-shadow: var(--sh); padding: 2px 0 4px; }
@@ -34,6 +37,7 @@
 .wm-won b { display: block; font-weight: normal; color: #ffd98a; } .wm-won .dim { color: #c9b996; }
 .wm-why:empty { display: none; }
 .wm-go { width: 100%; min-height: 44px; margin-top: 8px; }
+.wm-go.tight { margin-top: 6px; }
 .wm-card.sheet { left: calc(10px + var(--sl)); right: calc(64px + var(--sr)); bottom: calc(12px + var(--sb)); width: auto; max-width: 420px; }
 
 /* the way to it on a phone: the little map itself, or this where that would be */
@@ -55,6 +59,7 @@ html.touch-ui #app:not(.has-minimap) .world-info { right: calc(60px + var(--sr))
 .wm-pic b { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--pf); font-weight: normal; font-size: 48px; color: #e4e4ea; text-shadow: 0 3px 0 #000; }
 .wm-two { display: flex; gap: 6px; } .wm-two .wm-go { flex: 1; min-width: 0; }
 @media (max-height: 460px) { .wm-pic { height: 92px; } }
+@media (max-height: 400px) { .wm-pic { height: 44px; } .wm-go { margin-top: 5px; } }
 
 /* a rift's own sheet, opening out of its gate */
 .rift-sheet { position: absolute; inset: 0; z-index: 6; overflow: hidden; touch-action: none; color: var(--ink); --ox: 50%; --oy: 50%; }
