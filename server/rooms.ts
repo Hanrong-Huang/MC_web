@@ -1,7 +1,7 @@
 // Friends in a rift together. Whoever goes in by a gate opens a room there;
 // others who come through the same gate join it, up to four. The server only
 // knows who is in which room and who leads it (the member who has been there
-// longest and is connected), and passes on what they tell one another. What it
+// longest without a break), and passes on what they tell one another. What it
 // means is the games' business (src/rifts/together): a rift is nobody's land,
 // and nothing in it is stored here.
 
@@ -51,8 +51,14 @@ export class Rooms<C extends Member> {
   /** Its leader says that nobody new should come in. */
   shut(c: C): void { const r = this.room(c); if (r && this.lead(r) === c) r.shut = true; }
 
-  /** Somebody's connection dropped, or is back. */
-  changed(c: C): void { const r = this.room(c); if (r) this.tell(r); }
+  /** Somebody's connection dropped, or is back. Whoever was away has missed
+   *  what happened meanwhile, so they come back at the end of the line. */
+  changed(c: C): void {
+    const r = this.room(c);
+    if (!r) return;
+    if (c.away) { r.who.splice(r.who.indexOf(c), 1); r.who.push(c); }
+    this.tell(r);
+  }
 
   /** Pass on what one tells the others, or one of them. */
   pass(from: C, msg: unknown, to?: unknown): void {

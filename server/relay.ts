@@ -86,7 +86,7 @@ export class Relay {
           if (o === c || !o.pose) continue;
           const k = v.poses.get(o.id);
           if (k && k.v >= o.poseV) continue;
-          const near = !!me && me.dim === o.pose.dim && Math.hypot(me.x - o.pose.x, me.z - o.pose.z) < POSE_NEAR;
+          const near = !!me && !me.rift && me.dim === o.pose.dim && Math.hypot(me.x - o.pose.x, me.z - o.pose.z) < POSE_NEAR;
           if (k && !near && now - k.t < POSE_SLOW) { slow = true; continue; }
           v.poses.set(o.id, { v: o.poseV, t: now });
           list.push([o.id, ...packPose(o.pose)]);
@@ -107,7 +107,7 @@ export class Relay {
       const k = v.known.get(id);
       if (!e) { if (k) { v.known.delete(id); out.push(id); } return; }
       if (e.owner === c.id) return;
-      const d = e.s.d === me.dim ? Math.hypot(me.x - e.s.x, me.z - e.s.z) : Infinity;
+      const d = e.s.d === me.dim && !me.rift ? Math.hypot(me.x - e.s.x, me.z - e.s.z) : Infinity;
       const r = interestRadius(e.s.k);
       if (!k) {
         if (d > r) return;

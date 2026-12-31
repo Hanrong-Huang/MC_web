@@ -514,7 +514,7 @@ export class WorldCore {
     const gone: string[] = [];
     for (const [id, e] of this.ents) {
       if (e.owner !== c.id) continue;
-      if (e.s.on === c.name) { if (!waiting) gone.push(id); continue; }
+      if (e.s.on === c.name) { if (!waiting || c.pose?.rift) gone.push(id); continue; } // (into a rift they go along)
       const heir = this.nearestTo(e.s, c);
       if (isVehicle(e.s.k)) {
         if (e.s.f) e.s.f &= ~ENT_FLAGS.ridden;
@@ -957,7 +957,7 @@ export class WorldCore {
     c.pose = p;
     c.poseAt = now;
     this.relay.posed(c);
-    if (p.rift && !was?.rift) this.orphan(c, false); // (what they looked after out here goes to whoever is near)
+    if (p.rift && !was?.rift) this.orphan(c, true); // (what they looked after out here goes to whoever is near)
     if (was?.dim !== p.dim || was?.dead !== p.dead || was?.rift !== p.rift) this.updateSleepers();
   }
 

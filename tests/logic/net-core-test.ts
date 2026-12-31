@@ -519,17 +519,17 @@ assert.equal(unpackPose([1, 2, 3]), null);
   assert.deepEqual(b.all('rm'), [{ t: 'rm', from: a.c.id, m: ['p', 1, 2] }]);
   assert.deepEqual(a.all('rm'), [{ t: 'rm', from: b.c.id, m: ['x'] }]);
   assert.equal(d.all('rm').length + e.all('rm').length + f.all('rm').length, 0);
-  // the leader's line drops: the next one leads at once, and goes on when they are back
-  a.drop(); assert.deepEqual([b.last('rift')!.lead, who(b)], [b.c.id, 'Ada?,Bo']);
+  // the leader's line drops: the next one leads at once, and goes on leading when they are back
+  a.drop(); assert.deepEqual([b.last('rift')!.lead, who(b)], [b.c.id, 'Bo,Ada?']);
   const again = new Peer(core, 'Ada'); again.hello({ sid: a.c.sid });
-  assert.deepEqual([b.last('rift')!.lead, who(b), who(again)], [a.c.id, 'Ada,Bo', 'Ada,Bo']);
+  assert.deepEqual([b.last('rift')!.lead, who(b), who(again)], [b.c.id, 'Bo,Ada', 'Bo,Ada']);
   // full at four; shut once its boss is beaten, but for whoever was in there
   f.send(gate); e.send(gate); d.send(gate);
-  assert.deepEqual([who(f), who(d)], ['Ada,Bo,Flo,Ed', 'Di'], 'a fifth opens a room of their own');
+  assert.deepEqual([who(f), who(d)], ['Bo,Ada,Flo,Ed', 'Di'], 'a fifth opens a room of their own');
   const n = b.last('rift')!.n;
-  b.send({ t: 'rift', op: 'shut' }); f.send({ t: 'rift', op: 'out' }); f.send({ ...gate, only: true });
+  again.send({ t: 'rift', op: 'shut' }); f.send({ t: 'rift', op: 'out' }); f.send({ ...gate, only: true });
   assert.equal(f.last('rift')!.n, n, 'only the leader can shut it');
-  again.send({ t: 'rift', op: 'shut' }); d.send({ t: 'rift', op: 'out' }); f.send({ t: 'rift', op: 'out' }); f.send({ ...gate, only: true });
+  b.send({ t: 'rift', op: 'shut' }); d.send({ t: 'rift', op: 'out' }); f.send({ t: 'rift', op: 'out' }); f.send({ ...gate, only: true });
   assert.deepEqual([f.last('rift')!.n, f.last('rift')!.who.length], [0, 0], 'nobody to join, and nothing opened');
   b.send({ t: 'rift', op: 'out' }); b.send({ ...gate, back: n }); assert.equal(b.last('rift')!.n, n);
   b.send({ t: 'bye' }); assert(!who(again).includes('Bo'));

@@ -60,6 +60,9 @@ const r2 = (v: number): number => Math.round(v * 100) / 100;
 /** numbers a creature needs only for the next moment */
 const PRIVATE = new Set(['plan', 'dir', 'hop', 'lurk', 'blue', 'slide', 'lx', 'lz', 'lu', 'idle', 'jolt']);
 
+/** words that count whichever try they belong to */
+const ALWAYS = new Set(['me', 'up', 'wipe', 'ask', 'all', 'hi', 'camp']);
+
 export class Party {
   readonly mates = new Map<number, Mate>();
   /** seconds you have been down (-1: you are not), and how far somebody has got with helping you */
@@ -71,6 +74,8 @@ export class Party {
   gen = 0;
   private poseT = 0; private beat = 0; private full = 0;
   private held: [number, Told][] | null = null;
+  /** everybody begins anew, and the curtain is still down */
+  private anew = false;
   private skew: number | null = null;
   private was = true;
   private safeT = 0;
@@ -94,8 +99,9 @@ export class Party {
   /** A clock all of them share (seconds). */
   get clock(): number { return this.now() + (this.skew ?? 0); }
 
-  tell(...t: Told): void { this.band.tell(t); }
-  level(...t: Told): void { this.band.tell(['L', ...t]); }
+  /** (what is told belongs to one try: once everybody begins anew, words from before no longer count) */
+  tell(...t: Told): void { if (!this.anew) this.band.tell(this.gen ? [`${t[0]}#${this.gen}`, ...t.slice(1)] : t); }
+  level(...t: Told): void { this.tell('L', ...t); }
 
   /** Everybody who is up, you first: whom they may be after. */
   standing(): { id: number; p: Prey }[] {
@@ -303,9 +309,11 @@ export class Party {
   private hear(from: number, t: Told): void {
     if (this.held) { this.held.push([from, t]); return; }
     const m = this.mates.get(from), run = this.run;
-    if (!m || !Array.isArray(t)) return;
+    if (!m || !Array.isArray(t) || typeof t[0] !== 'string') return;
     m.quiet = 0;
-    switch (t[0]) {
+    const [what, gen] = t[0].split('#');
+    if (+(gen ?? 0) < this.gen && !ALWAYS.has(what)) return;
+    switch (what) {
       case 'me': this.pose(m, t); break;
       case 'a': this.heard(from, t[1] as number, t[2] as number, t[3] as unknown[][]); break;
       case 'new': this.made(t[1] as string, t[2] as string, t[3] as number, t[4] as number, t[5] as Rec); break;
@@ -324,7 +332,7 @@ export class Party {
       case 'gone': { const a = this.find(t[1] as string); if (a) { a.dead = true; a.gone = 0.2; } break; }
       case 'camp': if ((t[1] as number) > run.part) run.reach(t[1] as number); break;
       case 'up': if (this.lying >= 0) this.rise(m.name); break;
-      case 'wipe': this.wiped(t[1] as number); break;
+      case 'wipe': if ((t[1] as number) > this.gen) this.wiped(t[1] as number); break;
       case 'ask': this.band.tell(['all', this.snapshot()], from); break;
       case 'all': this.take(t[1]); break;
       case 'hi': m.here = true; this.ui.came(m.name); break;
@@ -361,7 +369,7 @@ export class Party {
   /** Your health ran out. 'down': you lie there until somebody helps you up; 'camp': back to the camp alone; false: everybody begins again. */
   fell(): 'down' | 'camp' | false {
     if (this.lying >= 0) return 'down';
-    if (!this.standing().some((s) => s.id !== this.me)) { if (this.with) { this.seen.wipes++; this.gen++; this.tell('wipe', this.gen); } return false; }
+    if (!this.standing().some((s) => s.id !== this.me)) { if (this.with) { this.seen.wipes++; this.band.tell(['wipe', ++this.gen]); this.anew = true; } return false; }
     const run = this.run, p = run.player, [lo, hi] = run.level.bounds();
     // (what is after you goes on to somebody who is up)
     for (const a of run.actors.list) if (a.net?.owner === this.me && !a.dead && a.kind.speed) this.give(a, this.nearest(a));
@@ -380,10 +388,10 @@ export class Party {
   }
   /** Enough of lying there: to the camp. */
   give_up(): void { if (this.lying >= 0) this.lying = LIE; }
-  private wiped(gen: number): void { this.gen = gen; this.lying = -1; this.hold(); this.run.wipe(); }
+  private wiped(gen: number): void { this.gen = gen; this.lying = -1; this.anew = true; this.run.wipe(); }
   /** What is said while the curtain is down waits until all is set up again. */
   hold(): void { this.held ??= []; }
-  go(): void { const l = this.held; this.held = null; if (l) for (const [f, t] of l) this.hear(f, t); }
+  go(): void { const l = this.held; this.held = null; this.anew = false; if (l) for (const [f, t] of l) this.hear(f, t); }
   /** On your feet at the camp. */
   back(): void { this.lying = -1; }
 
@@ -395,6 +403,7 @@ export class Party {
       this.lying += dt; p.vel.x = p.vel.z = 0;
       if (this.lying >= LIE) { this.lying = -1; run.camped(); }
     }
+    if (this.held) return; // (the curtain is down: what still stands here is of the last try)
     if (this.with) {
       if ((this.poseT -= dt) <= 0) { this.poseT = POSE; this.say(); }
       if ((this.beat -= dt) <= 0) { this.beat = BEAT; this.creatures(); }
