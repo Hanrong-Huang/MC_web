@@ -1,8 +1,21 @@
-<!doctype html><meta charset="utf-8"><title>Abilities view</title><body style="margin:0;background:#222"><script>
-const q=new URLSearchParams(location.search),w=+(q.get('w')||844),h=+(q.get('h')||390),lang=q.get('l')||'zh',s=q.get('s')||'ready',n=q.get('n')||'flip,brush,rewind,shrink',p=(q.get('p')||'flip,rewind').split(','),t=q.has('touch')||w<1000;
-localStorage.setItem('harocraft.lang',lang);
-const js=`localStorage.setItem('harocraft.lang','${lang}');const a=g.abilities,B=a.badge;${s==='lesson'?'':'a.taught=2;'}a.grant(${n.split(',').map(x=>`'${x}'`)});setTimeout(()=>{B.cardT=0;${s==='lesson'?`a.taught=${q.get('step')||0};`:`a.pick('${p[0]}','${p[1]}');`}
-const S='${s}';let ang=${q.get('a')||20};
-setInterval(()=>{if(S==='rest'){a.rest.flip=a.rest.rewind=33;a.rest.brush=9;a.rest.shrink=12;a.pin=9}if(S==='run'){a.on={id:'${p[0]}',t:4,total:6,age:1}}if(S==='hid'||S==='found'){a.on={id:'shrink',t:21,total:30,age:1};Object.defineProperty(a.unseen,'hidden',{get:()=>S==='hid',configurable:true});a.unseen.found=S==='found'?3:0;}if(S==='cant'){a.here=false;a.hereT=9}
-if(S==='wheel'&&!a.open){a.press(${t});a.held=0.3;a.unfold();const u=ang*Math.PI/180;${q.has('mid')?'':'B.aim(Math.sin(u)*50,-Math.cos(u)*50);'}window.__hold=1;}if(S==='wheel'){a.held=0.3;a.byTouch=true;}},30)},900);`;
-const f=document.createElement('iframe');f.style.cssText=`width:${w}px;height:${h}px;border:0;display:block`;f.src=`../${q.get('b')||'ui'}/stub.html?${t?'touch&':''}play=Survival&run=${encodeURIComponent(js)}#dev-nointro`;document.body.append(f);</script>
+<!doctype html><meta charset="utf-8"><title>Abilities view</title><body style="margin:0;background:#222;color:#fff;font:12px sans-serif"><div id=bar></div><script>
+const q=new URLSearchParams(location.search),lang=q.get('l')||'zh';localStorage.setItem('harocraft.lang',lang);
+const f=document.createElement('iframe'),size=(w,h)=>f.style.cssText=`width:${w}px;height:${h}px;border:0;display:block`;size(q.get('w')||844,q.get('h')||390);
+f.src=`../${q.get('b')||'ui'}/stub.html?${q.has('touch')?'touch&':''}play=Survival&run=${encodeURIComponent("localStorage.setItem('harocraft.lang','"+lang+"')")}#dev-nointro`;
+let S='ready',ang=20,P=['flip','rewind'],mid=false,got=false;const A=()=>f.contentWindow.__game?.abilities;
+setInterval(()=>{const a=A();if(!a||f.contentWindow.__game.state!=='playing')return;const D=a.badge;if(!got){got=true;a.taught=2;a.grant();D.cardT=0;a.pick(...P);}
+if(S!=='wheel'&&a.open){a.open=false;a.held=-1;D.wheel(false);}
+if(!/lesson/.test(S)){a.taught=2;D.cardT=0;}
+if(S==='ready'){a.on=null;for(const k in a.rest)a.rest[k]=0;a.here=true;a.hereT=9;}
+if(S==='rest'){a.on=null;a.rest.flip=a.rest.rewind=33;a.rest.brush=9;a.rest.shrink=12;a.pin=9}
+if(S==='run')a.on={id:P[0],t:4,total:6,age:1};
+Object.defineProperty(a.unseen,'hidden',{get:()=>S==='hid',configurable:true});a.unseen.found=S==='found'?3:0;
+if(S==='hid'||S==='found')a.on={id:'shrink',t:21,total:30,age:1};
+if(S==='cant'){a.on=null;a.here=false;a.hereT=9}
+if(S==='lesson0'){a.on=null;a.taught=0}if(S==='lesson1'){a.on=null;a.taught=1;}
+if(S==='wheel'){if(!a.open){a.held=0.3;a.unfold();}a.held=0.3;a.byTouch=true;const u=ang*Math.PI/180;mid?D.aim(0,0):D.aim(Math.sin(u)*50,-Math.cos(u)*50);}},30);
+const b=(n,g)=>{const e=document.createElement('button');e.textContent=n;e.onclick=g;bar.append(e)};
+for(const s of ['ready','run','rest','cant','hid','found','lesson0','lesson1'])b(s,()=>S=s);b('middle',()=>{S='wheel';mid=true});for(const x of [20,46,106,166,226,286])b('w'+x,()=>{S='wheel';mid=false;ang=x});
+b('two only',()=>{const a=A();a.given=new Set(['flip','rewind']);a.look();});
+for(const [w,h] of [[667,375],[844,390],[932,430],[390,844],[1180,820],[1280,720],[1366,768],[1920,1080]])b(w+'x'+h,()=>size(w,h));
+document.body.append(f);</script>
