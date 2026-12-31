@@ -76,6 +76,9 @@ export class CityShare implements Shared {
   update(dt: number): void {
     const party = this.run.party!;
     this.asked -= dt;
+    // (back after the line was down: somebody else leads it now)
+    const ray = this.city.court.ray;
+    if (ray?.led && !party.leads) ray.led = false;
     if (!party.leads || !party.with || (this.t -= dt) > 0) return;
     this.t = 0.2;
     const s = this.tell(), key = JSON.stringify([s.f.map((f) => [f[0], f[1], f[3].length]), s.r, s.c]);
