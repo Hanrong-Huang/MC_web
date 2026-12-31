@@ -847,6 +847,7 @@ export class Game {
     };
     net.follow(() => (this.state === 'loading' ? null : this.makePose()));
     this.chat.add(null, m('Connected to "{world}" as {name} — {n} online. Press {key} to chat.', { world: w.world, name: w.name, n: w.players.length + 1, key: keyMsg(bindingFor('chat')) }));
+    if (!this.gates.stands) this.chat.add(null, m('This world is older than the rifts. Their gates are only lights here, find them on the map ({key}). A new world has the stone gates and the new Nether.', { key: keyMsg(bindingFor('map')) }));
     net.listen((m) => this.onNet(m));
     this.netGame.onBack = (fresh) => this.band?.back(fresh);
     this.netGame.greet();
