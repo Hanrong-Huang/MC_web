@@ -60,6 +60,7 @@ function weighing(s: Someone, dt: number): void {
   to(j.armL, k, 0, -0.1 - (0.3 + Math.sin(a * 9) * 0.2) * t); to(j.armR, k, 0, 0.1 + Math.max(0, Math.sin(a * 5)) * 0.2 * t);
   j.body.position.y = j.body.p0.y - s.hidden * 0.42; // (she ducks behind her counter)
 }
+export { growing as earlyPose };
 function growing(s: Someone, dt: number): void {
   const j = s.joints, k = share(12, dt), a = s.age, t = s.talk, child = s.form >= 2;
   to(j.body, k, s.form ? 0 : 0.12, Math.sin(a * (child ? 3 : 1.2)) * (child ? 0.07 : 0.03));
@@ -83,6 +84,7 @@ const topics: Topic[] = [
   { id: 'stop', label: m('When did the clock stop?'), text: late(4, [m('At ten past four. In the middle of a stroke, like somebody holding their breath.'), m('I have looked at every wheel. Nothing is broken. That is what worries me.')]), then: (h) => h.set('clue:stroke') },
   { id: 'early', label: m('Who else lives here?'), when: (h) => !h.has('met:early'), text: late(5, [m('Early, in the glasshouse. She is old. Or not, it depends on the hour.'), m('Run time back while you stand beside her, and ask her again.')]) },
   { id: 'arm', label: m('Anything I could fight with?'), when: (h) => !h.home && !h.has('got:second'), text: late(6, [m('Somebody took the second hand off the great clock and hid it. On the ledge over the tree, in the glasshouse.'), m('Climb the tree to its top and go back, to the left.')]) },
+  { id: 'marks', label: m('Thirteen marks?'), when: (h) => h.home, text: late(8, [m('Up on the great face, between the twelve and the one. It glows a little. It was not there when I cleaned the dial.'), m('I would not step on it. But I am always too late not to do things.')]) },
   { id: 'known', label: m('What do I know so far?'), when: (h) => h.clues > 0, text: late(7, (h) => (h as unknown as { known(): Msg[] }).known()) },
 ];
 const halfbeat: Person = {
@@ -95,6 +97,7 @@ const halfbeat: Person = {
     { id: 'homeday', when: home, text: [m('It ticks! I heard it at once. Well. Half a beat later.')] },
     { id: 'a', again: true, when: (h) => !h.home, text: [m('One moment. No, the one before that.')] },
     { id: 'b', again: true, when: (h) => !h.home, text: [m('I was going to say something. It will come. It always comes.')] },
+    { id: 'marks', when: home, text: [m('I counted the marks on the great face. Thirteen. I will count them again. Thirteen.')] },
     { id: 'c', again: true, when: home, text: [m('Listen to that. All of them together, and one a little behind. That one is me.')] },
   ],
   lines: [
@@ -199,6 +202,7 @@ export const clockCast: Cast = {
     ['clue:steps', m('Somebody small went up to the pendulum with something in their hand, and came down without it.')],
     ['clue:call', m('Somebody called: "We have to go!" And somebody answered: "Not yet, it hasn\'t struck!"')],
     ['clue:brush', m('A dried-up brush was stuck behind the pendulum. It must come from some big painting.')],
+    ['clue:thirteen', m('Behind the twelfth hour there is another one. The child hid it there, to finish its painting before they had to leave.')],
     ['clue:why', m('A child stopped the clock, so that it would never be time to leave.')],
   ],
   /** Early is as old as the hour lets her be; and whoever is about does everything backwards while time runs back. */

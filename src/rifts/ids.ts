@@ -13,7 +13,7 @@ export type RiftId = typeof RIFT_IDS[number];
 export const RIFT_PETS: Record<RiftId, string> = { city: 'eaves_ray', ink: 'ink_carp', clock: 'cog_owl', giant: 'fluffling', patch: 'blocklet' };
 
 /** what the other side of a rift is called */
-export const DEEP_NAMES: Partial<Record<RiftId, string>> = { ink: 'The Back of the Painting' };
+export const DEEP_NAMES: Partial<Record<RiftId, string>> = { ink: 'The Back of the Painting', clock: 'The Thirteenth Hour' };
 
 /** English names (Chinese in i18n/zh/rifts.ts) */
 export const RIFT_NAMES: Record<RiftId, string> = {

@@ -12,6 +12,7 @@ import { buildClock } from './clock/map';
 import { homeGiant } from './giant/home';
 import { buildGiant } from './giant/map';
 import { homeInk } from './ink/home';
+import { buildHour } from './clock/hour/map';
 import { buildInk } from './ink/map';
 import { buildBack } from './ink/back/map';
 import { homeBlank } from './ink/blankMap';
@@ -97,7 +98,7 @@ const HOMES: Record<string, (m: RiftMap) => void> = {
 };
 /** The other side of a rift: a second, harder way through it by its rule turned
  *  round, found in the place that is already yours. (One line each.) */
-const DEEPS: Record<string, (m: RiftMap) => void> = { ink: buildBack };
+const DEEPS: Record<string, (m: RiftMap) => void> = { ink: buildBack, clock: buildHour };
 /** the ones that can be walked into (one line each, so that each can be added by itself) */
 const OPEN: Record<string, boolean> = {
   city: true,
