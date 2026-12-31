@@ -92,11 +92,13 @@ function quad(e: Entity, J: Joints, x: MobX, dt: number, q: Quad, swing: number)
     if (leg) { leg.rotation.x = leg.r0.x + up; leg.position.set(leg.p0.x, leg.p0.y + dy, leg.p0.z + dz); }
     if (knee) knee.rotation.x = kn;
   }
+  // creeping up on something: all of it lower
+  x.low += ((x.act === 'stalk' ? 1 : 0) - x.low) * min(1, 6 * dt);
   // trunk: bounce with the stride, rock at a gallop, settle when resting
   const bob = q.bob ?? 1;
   const body = J.body, root = J.root;
   const drop = lying ? -q.drop / 16 * r : 0;
-  root.position.y = drop;
+  root.position.y = drop - x.low * 0.13;
   const lunge = e.swingT > 0 ? sin((1 - min(1, e.swingT / 0.3)) * PI) : 0;
   root.position.z = -lunge * 0.22;
   const sitP = !lying && pose ? (q.sit?.[0] ?? 0.4) * r : 0;
@@ -141,6 +143,7 @@ function quad(e: Entity, J: Joints, x: MobX, dt: number, q: Quad, swing: number)
     J.head.rotation.x = J.head.r0.x + q.graze[1] * b + chew * b + lookX * (1 - b) + nod - sitP * 0.9 - lieN * 0.3;
     J.head.rotation.y = lookY * (1 - b);
   }
+  if (x.low > 0.01) J.head.rotation.x -= x.low * 0.22;
   J.head.rotation.z = roll;
   jaw(J, x, b * max(0, sin(t * 9)) * 0.16 + lunge * 0.6);
 }

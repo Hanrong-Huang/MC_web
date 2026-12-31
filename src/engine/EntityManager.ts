@@ -3807,6 +3807,7 @@ export class EntityManager {
     this.refreshMobList();
     this.tickWither();
     this.brain.separate();
+    this.brain.web.step(isNight);
 
     for (const e of this.entities) {
       if (!this.isMob(e) || e.straw || e.remote || e.held || e.still > 0) continue;
@@ -3951,6 +3952,7 @@ export class EntityManager {
         e.state = 'flee';
         e.stateTime = 1.2 + Math.random();
         e.yaw = Math.atan2(-(e.pos.x - p.pos.x), -(e.pos.z - p.pos.z)) + (Math.random() - 0.5) * 0.8;
+        this.brain.web.alarm(e, p.pos.x, p.pos.z);
       }
       // villagers scatter from zombies
       if (e.kind === 'villager') {
