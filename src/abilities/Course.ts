@@ -290,7 +290,7 @@ export class Course {
         // (a move that met nobody has not been seen to work: once or twice more)
         if (x.kind === 'pair' && !met && this.missed < 2 && this.straws.length && NEEDS.has(idOf(x.q))) { this.missed++; this.due = 1; this.done = false; this.to('try'); break; }
         this.credit(x);
-        if (x.kind === 'solo') { a.lend(null); a.pick(x.a); sound(this.h.audio, 'ready'); this.to('fly'); } else { a.lend(null); this.to('fly'); a.enter(x.q); }
+        if (x.kind === 'solo') { a.lend(null); a.pick(x.a); sound(this.h.audio, 'ready'); this.to('fly'); } else { a.lend(null); a.fresh(); this.to('fly'); a.enter(x.q); }
         break;
       }
       case 'fly':

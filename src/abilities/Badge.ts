@@ -222,7 +222,7 @@ export class Badge {
   update(dt: number, show: boolean): void {
     const { a } = this, c = a.first;
     if (!c) return;
-    if (a.open) this.waits();
+    if (a.open || this.showing > 0) this.waits();
     if (this.shows && a.open) this.scene.play(dt / Math.max(0.2, a.pace), reducedMotion());
     if (this.said > 0 && (this.said -= dt) <= 0) { this.next.classList.remove('shown', 'picked'); this.drawn = ''; }
     if (this.land && (this.landT -= dt) <= 0) { this.land(); this.land = null; }
