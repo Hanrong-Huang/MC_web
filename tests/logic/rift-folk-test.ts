@@ -188,8 +188,8 @@ for (const [id, cast] of casts) {
   for (const [id, cast] of Object.entries(casts)) {
     const who = cast.people.find((p) => p.id === MOVERS[id as keyof typeof casts]);
     assert.ok(who, `${id}: nobody to move out`);
-    const q = who.topics?.find((t) => t.id === 'move'), flags = new Set<string>(), at = (home: boolean): Here => ({ home, has: (f: string) => flags.has(f) }) as unknown as Here;
-    assert.ok(q && q.when!(at(true)) && !q.when!(at(false)), `${id}: not asked at home`);
+    const q = who.topics?.find((t) => t.id === 'move'), flags = new Set<string>(), at = (home: boolean, band?: object): Here => ({ home, run: { host: { band } }, has: (f: string) => flags.has(f) }) as unknown as Here;
+    assert.ok(q && q.when!(at(true)) && !q.when!(at(false)) && !q.when!(at(true, {})), `${id}: not asked at home, or asked in a shared world`);
     flags.add(OUT_THERE(who.id)); assert.ok(!q.when!(at(true)), `${id}: asked twice`);
     assert.equal(cast.people.filter((p) => p.topics?.some((t) => t.id === 'move')).length, 1, `${id}: more than one may go`);
   }
