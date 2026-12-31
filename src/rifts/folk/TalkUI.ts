@@ -54,7 +54,9 @@ export class TalkUI {
     const b = this.bark;
     if (!s) { b.classList.remove('show'); return; }
     const p = this.v.set(s.pos.x, s.top + 0.35 * s.up, s.pos.z).project(this.run.host.renderer.camera), r = this.run.host.root;
-    const on = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.2 && (!!line || chip);
+    let on = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.2 && (!!line || chip);
+    // (a voice from the other street is heard without looking up)
+    if (!on && s.who.across === 'over' && (line || chip)) { on = true; p.x = p.z < 1 ? Math.max(-1, Math.min(1, p.x)) * 0.5 : 0; p.y = 1; }
     b.classList.toggle('show', on);
     if (!on) return;
     if (line) put(this.barkText, line);

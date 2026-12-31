@@ -14,6 +14,7 @@ import { Fire } from './Fire';
 import { Purse } from './Purse';
 import { Again } from './Again';
 import { Shots } from './Shots';
+import { Snow } from './Snow';
 import { Someone } from './Someone';
 import { TalkUI, type Choice } from './TalkUI';
 
@@ -30,6 +31,7 @@ export class Crew implements Here {
   readonly fire: Fire;
   readonly again: Again;
   readonly shots: Shots;
+  readonly snow: Snow;
   readonly people: Someone[] = [];
   private cast: Cast | null;
   private ui: TalkUI;
@@ -47,7 +49,7 @@ export class Crew implements Here {
   private wait = 0;
 
   constructor(readonly run: Run) {
-    this.purse = new Purse(run); this.fire = new Fire(run); this.shots = new Shots(run); this.again = new Again(run);
+    this.purse = new Purse(run); this.fire = new Fire(run); this.shots = new Shots(run); this.again = new Again(run); this.snow = new Snow(run);
     this.ui = new TalkUI(run, () => this.next());
     this.cast = run.level.cast;
     if (!this.cast) return;
@@ -93,7 +95,7 @@ export class Crew implements Here {
   begin(): void {
     if (!this.ready) { this.ready = true; this.rehearse(); }
     this.end();
-    this.fire.clear(); this.shots.clear(); this.again.clear();
+    this.fire.clear(); this.shots.clear(); this.again.clear(); this.snow.clear();
     this.barked.clear(); this.barking = null;
     for (const s of this.people) this.place(s, true);
     if (!this.home) this.set('visits', this.count('visits') + 1);
@@ -104,6 +106,7 @@ export class Crew implements Here {
     const at = s.who.stands.find((q) => !q.when || q.when(this)) ?? null;
     this.early = false;
     if (at === s.stand && (s.root.visible || !at)) return;
+    if (at && s.stand && !now && s.root.visible && at.x === s.stand.x && at.z === s.stand.z && at.up !== s.stand.up) { s.leap(at); return; } // (you turned over, so they do)
     // (never before your eyes: neither where they were nor where they will be. At a calm distance they come in their own way, never right beside you)
     let enter = false;
     if (!now) {
@@ -132,6 +135,10 @@ export class Crew implements Here {
   }
   private v = new THREE.Vector3();
   private far(s: { pos: { x: number; y: number; z: number } }): number { const p = this.run.player.pos; return Math.hypot(s.pos.x - p.x, s.pos.y - p.y, s.pos.z - p.z); }
+
+  /** how far to walk to a talk with them: whoever calls across the sky is as near as the place under them */
+  private off(s: Someone): number { const p = this.run.player.pos; return s.who.across === 'over' ? Math.hypot(s.pos.x - p.x, s.pos.z - p.z) * 0.72 : this.far(s); }
+  private hears(s: Someone): boolean { return s.up === this.run.player.up || !!s.who.across; }
 
   /** Everybody and everything of it in front of the lens for a few frames behind the curtain:
    *  no model, picture or shader is made later, while you walk. */
@@ -172,13 +179,13 @@ export class Crew implements Here {
   private trouble(): boolean {
     if (this.run.level.tense) return true;
     const p = this.run.player.pos;
-    for (const a of this.run.actors.list) if (!a.dead && Math.hypot(a.pos.x - p.x, a.pos.y - p.y, a.pos.z - p.z) < TROUBLE) return true;
+    for (const a of this.run.actors.list) if (!a.dead && a.maxHp < 9999 && Math.hypot(a.pos.x - p.x, a.pos.y - p.y, a.pos.z - p.z) < TROUBLE) return true;
     return false;
   }
   private get free(): boolean { const r = this.run; return !r.player.dead && !r.view.moving && r.seal.state === 'none' && !this.trouble(); }
   private near(): Someone | null {
     let best = NEAR, who: Someone | null = null;
-    for (const s of this.people) { if (!s.root.visible || !s.awake || s.shown < 1 || s.hidden > 0.3 || s.up !== this.run.player.up) continue; const d = this.far(s); if (d < best) { best = d; who = s; } }
+    for (const s of this.people) { if (!s.root.visible || !s.awake || s.shown < 1 || s.hidden > 0.3 || !this.hears(s)) continue; const d = this.off(s); if (d < best) { best = d; who = s; } }
     return who;
   }
 
@@ -334,7 +341,7 @@ export class Crew implements Here {
   update(dt: number, playing: boolean): void {
     this.t += dt; this.wait = Math.max(0, this.wait - dt);
     if (this.shown > 0 && --this.shown === 0) this.dismiss();
-    this.purse.update(dt); this.fire.update(dt); this.shots.update(dt); this.again.update(dt);
+    this.purse.update(dt); this.fire.update(dt); this.shots.update(dt); this.again.update(dt); this.snow.update(dt);
     if (!this.cast) return;
     const p = this.run.player, bad = this.trouble();
     let first: Someone | null = null, d0 = 11;
@@ -345,14 +352,14 @@ export class Crew implements Here {
       if (s.awake && s.who.follows?.(this)) this.follow(s, dt);
       s.hidden += ((bad && s.awake ? 1 : 0) - s.hidden) * (1 - Math.exp(-9 * dt));
       if (d < 46) s.update(dt, d < 14 ? p.pos : null, this);
-      if (s.awake && s.shown >= 1 && s.up === p.up && d < d0) { d0 = d; first = s; }
+      const o = this.off(s); if (s.awake && s.shown >= 1 && this.hears(s) && o < d0) { d0 = o; first = s; }
     }
     this.hunt(dt); this.leading(dt);
     if (playing && !p.dead) this.cast.tick?.(this, dt);
     this.ui.update(dt);
     if (this.with) {
       this.ui.over_(null, null, false);
-      if (!this.ui.asking && (this.far(this.with) > FAR || bad || p.dead)) this.end();
+      if (!this.ui.asking && (this.off(this.with) > FAR || bad || p.dead)) this.end();
       return;
     }
     if (!playing || p.dead || this.run.view.moving) { this.ui.over_(null, null, false); return; }

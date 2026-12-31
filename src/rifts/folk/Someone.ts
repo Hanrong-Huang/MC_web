@@ -58,7 +58,14 @@ export class Someone {
   /** height of the head, over which things are shown */
   get top(): number { return this.up > 0 ? this.pos.y + this.who.tall * (1 - this.hidden * 0.6) : this.pos.y - this.who.tall; }
 
+  /** On the way over to the other street: 0 .. 1, from this height. */
+  private over = 1;
+  private was = 0;
+  /** The same place on the other street: they turn over in the air and come down there. */
+  leap(s: Stand): void { this.stand = s; this.was = this.pos.y; this.pos.y = s.y; this.up = s.up ?? 1; this.over = 0; }
+  get leaping(): boolean { return this.over < 1; }
   put(s: Stand): void {
+    this.over = 1;
     this.stand = s;
     this.pos = { x: s.x, y: s.y, z: s.z }; this.up = s.up ?? 1; this.yaw = s.yaw ?? 0;
   }
@@ -92,6 +99,11 @@ export class Someone {
     }
     r.position.set(this.pos.x, this.pos.y, this.pos.z);
     r.rotation.set(0, this.yaw, this.up > 0 ? 0 : Math.PI);
+    if (this.over < 1) {
+      this.over = Math.min(1, this.over + dt / 1.05);
+      const q = this.over, k = q * q * (3 - 2 * q), roll = this.up > 0 ? 1 - k : k; // (head over heels in the middle)
+      r.position.y = this.was + (this.pos.y - this.was) * k; r.rotation.z = roll * Math.PI;
+    }
     const pop = 1 + Math.sin(this.bloom * Math.PI) * 0.16;
     r.scale.setScalar((w.scale ?? 1) * pop);
     if (this.shown < 1) {

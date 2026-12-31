@@ -34,7 +34,8 @@ await test('the home map: gates stand open, the run\'s own map is left alone', (
   const [a] = map.all('port');
   assert.equal(map.get(a.x, a.y, a.z), 0);
   assert.equal(riftMap('city').get(a.x, a.y, a.z), B.CRIMSON_FENCE);
-  assert.ok(map.chunks.get('3,6') === riftMap('city').chunks.get('3,6'), 'what is the same is shared');
+  const c = map.at('court'), far = `${Math.floor(c.x) >> 4},${Math.floor(c.z) >> 4}`;
+  assert.ok(map.chunks.get(far) === riftMap('city').chunks.get(far) && far !== `${X >> 4},${Z >> 4}`, 'what is the same is shared');
   // (compared as a truth: a failure would print two whole maps)
   assert.ok(riftMap(homeOf('none')) === riftMap('none'), 'a rift with no home of its own keeps its map');
   const way = [Math.floor(px(35)), 13, Math.floor(pz(35))] as const;

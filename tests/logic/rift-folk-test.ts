@@ -13,6 +13,8 @@ import { inkCast } from '../../src/rifts/ink/folk';
 import { sheet, uOf, wx } from '../../src/rifts/ink/scroll';
 import { clockCast, formOf, ROAD } from '../../src/rifts/clock/folk';
 import { LAST, px, pz, TOP as DIAL } from '../../src/rifts/clock/plan';
+import { cityCast, EAVES, ROAD as STREETS } from '../../src/rifts/city/folk';
+import { BASE } from '../../src/rifts/city/home';
 import { giantCast } from '../../src/rifts/giant/folk';
 
 const casts: [string, Cast][] = [['ink', inkCast]];
@@ -102,6 +104,58 @@ for (const [id, cast] of casts) {
   assert.ok(top >= DIAL, `the way up through the finished clock ends at ${top}`);
   void LAST;
   console.log(`ok   clock: ${n} places to stand, ${clockCast.finds.length} finds, ${far} places on foot, up to ${top}`);
+}
+
+{ // the two cities: everybody has ground under their soles (which may be over them), Eave is never on your street unless there is no other, and the snow leads down to the key
+  const map = riftMap('city'), home = riftMap(homeOf('city')), bad: string[] = [];
+  const here = (z: number, up: 1 | -1, atHome: boolean): Here => ({ home: atHome, part: 0, clues: 1, has: () => false, count: () => 0, set: () => {}, known: () => [1], run: { map, save: { falls: 4, bag: {} }, t: 1, crew: { purse: { add() {} } }, ui: { guide: { show() {} } }, player: { hp: 10, up, pos: { x: 48, y: 48, z } }, level: { gift() {} } } }) as unknown as Here;
+  let n = 0;
+  for (const p of cityCast.people) for (const s of p.stands) {
+    const up = s.up ?? 1, x = Math.floor(s.x), z = Math.floor(s.z), feet = up > 0 ? Math.ceil(s.y) : Math.floor(s.y) - 1, tall = Math.ceil(p.tall * (p.scale ?? 1) - 0.35);
+    const atHome = !s.when || [1, -1].some((u) => s.when!(here(360, u as 1 | -1, true))), runs = !s.when || STREETS.some((q) => [1, -1].some((u) => s.when!(here(Math.max(q.to + 0.5, -300), u as 1 | -1, false))));
+    for (const [m, on] of [[map, runs], [home, atHome]] as const) if (on) {
+      const under = m.get(x, s.y % 1 ? Math.floor(s.y) : up > 0 ? s.y - 1 : s.y, z);
+      if (!isSolid(under)) bad.push(`${p.id} has nothing to stand on at ${s.x}, ${s.y}, ${s.z}`);
+      for (let k = 0; k < tall; k++) if (m.get(x, feet + k * up, z)) bad.push(`${p.id} is in a wall at ${s.x}, ${s.y}, ${s.z} (${k})`);
+    }
+    assert.ok(atHome || runs, `${p.id} is never at ${s.x}, ${s.z}`);
+    n++;
+  }
+  for (const f of cityCast.finds) for (const m of f.when ? [home] : [map]) {
+    if (isSolid(m.get(Math.floor(f.x), Math.floor(f.y), Math.floor(f.z)))) bad.push(`${f.id} is inside a block`);
+    if (![-1, 1].some((d) => [1, 2].some((k) => isSolid(m.get(Math.floor(f.x), Math.floor(f.y) + d * k, Math.floor(f.z)))))) bad.push(`${f.id} hangs in the air`);
+    if (f.item) assert.ok(isRiftArm(f.item) && armOf(f.item)?.swung && armOf(f.item)?.charged);
+  }
+  assert.deepEqual([...new Set(bad)], []);
+  for (const atHome of [false, true]) for (let z = 370; z > -300; z -= 3) for (const up of [1, -1] as const) {
+    const h = here(z, up, atHome);
+    for (const p of cityCast.people) {
+      const on = p.stands.filter((q) => !q.when || q.when(h));
+      assert.ok(on.length >= 1 && (p.id.endsWith('er') || on.length === 1), `${p.id} has ${on.length} places at ${z}`);
+      if (p.id === 'eave') { const only = STREETS.find((q) => z > q.to)?.only; assert.ok(on[0].up !== up || (!atHome && only), `Eave is on your street at ${z}`); }
+      if (p.id === 'updown') assert.equal(on[0].up, -up);
+      for (const l of [...(p.barks ?? []), ...p.lines, ...(p.topics ?? []), ...(p.goods ?? [])]) l.when?.(h);
+      for (const q of p.topics ?? []) if (typeof q.text === 'function') assert.ok(q.text(h).length);
+    }
+  }
+  assert.equal(EAVES.length, 14);
+  for (let i = 1; i < STREETS.length; i++) assert.ok(STREETS[i].to < STREETS[i - 1].to && STREETS[i].z < STREETS[i - 1].to - 2, `at ${STREETS[i - 1].to} she would be behind you`);
+  for (const p of cityCast.people) for (const l of [p.barks ?? [], p.lines, p.topics ?? [], p.goods ?? []]) assert.equal(new Set(l.map((q) => q.id)).size, l.length, `${p.id} says two things under one name`);
+  // down the snow and up again, and along the lower street to the fire
+  const st = home.at('start'), free = (x: number, y: number, z: number): boolean => !isSolid(home.get(x, y, z)), stand = (x: number, y: number, z: number): boolean => free(x, y, z) && free(x, y + 1, z) && isSolid(home.get(x, y - 1, z));
+  const walk = (from: [number, number, number], ok: (x: number, y: number, z: number) => boolean): boolean => {
+    const seen = new Set<string>(), todo = [from];
+    while (todo.length) {
+      const [x, y, z] = todo.pop()!, k = `${x},${y},${z}`; if (seen.has(k)) continue; seen.add(k); if (ok(x, y, z)) return true;
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (const d of [1, 0, -1]) if (stand(x + a, y + d, z + b) && (d < 1 || free(x, y + 2, z)) && (d > -1 || free(x + a, y + 1, z + b))) { todo.push([x + a, y + d, z + b]); break; }
+    }
+    return false;
+  };
+  const s0: [number, number, number] = [Math.floor(st.x), st.y, Math.floor(st.z)], key = (x: number, y: number, z: number): boolean => y === BASE.y && Math.hypot(x - BASE.x, z - BASE.z) < 2.5;
+  assert.ok(walk(s0, key), 'the snow leads down to the key'); assert.ok(walk([BASE.x + 2, BASE.y, BASE.z], (x, y, z) => x === s0[0] && y === s0[1] && z === s0[2]), 'and up again');
+  for (let z = 352; z > 175; z--) if (z < 245 || z > 263) for (const x of [47, 48, 49]) assert.ok([47, 46, 45].some((y) => isSolid(home.get(x, y, z))), `a hole in the lower street at ${x}, ${z}`);
+  assert.ok(walk(s0, (_x, _y, z) => z === 175), 'the lower street can be walked to the fire');
+  console.log(`ok   city: ${n} places to stand, ${cityCast.finds.length} finds, the snow stairs go down and up`);
 }
 
 { // the blank paper
