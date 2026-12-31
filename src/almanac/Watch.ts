@@ -128,7 +128,7 @@ export class Watch {
     const drop = (): number => { for (let k = 1; k < 40; k++) if (isSolid(w.getBlock(x, y - k, z)) || isLiquid(w.getBlock(x, y - k, z))) return k; return 40; };
     switch (id) {
       case 'flip+rewind': return true; // (these two are what they are anywhere)
-      case 'flip+brush': return first === 'brush'; // up to the underside of your own bridge
+      case 'flip+brush': return true;
       case 'flip+shrink': return y > 78 && drop() > 8;
       case 'brush+rewind': return true;
       case 'brush+shrink': return drop() > 8;

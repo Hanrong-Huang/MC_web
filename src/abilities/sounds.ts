@@ -4,7 +4,7 @@
 
 import type { AudioEngine } from '../engine/Audio';
 
-export type AbilitySound = 'raise' | 'over' | 'down' | 'slam' | 'back' | 'paint' | 'blade' | 'loop' | 'small' | 'big' | 'found' | 'ready' | 'aim' | 'pick';
+export type AbilitySound = 'raise' | 'over' | 'down' | 'slam' | 'back' | 'paint' | 'blade' | 'loop' | 'lift' | 'small' | 'big' | 'found' | 'ready' | 'aim' | 'pick';
 
 export function sound(audio: AudioEngine, name: AbilitySound, step = 0, vol = 1): void {
   const k = audio.kit();
@@ -47,6 +47,12 @@ export function sound(audio: AudioEngine, name: AbilitySound, step = 0, vol = 1)
       k.nz(e, { dur: 0.36, vol: 0.34, color: 'pink', type: 'bandpass', f: 1500 * v, f1: 620 * v, q: 0.9, attack: 0.05 });
       k.nz(e, { at: 0.05, dur: 0.24, vol: 0.12, type: 'bandpass', f: 3400, f1: 2300, q: 1.6, attack: 0.05 });
       for (const at of [0.2, 0.29, 0.33]) k.tn(e, { at, dur: 0.05, f: 520 + Math.random() * 500, f1: 900, vol: 0.09, attack: 0.004 });
+      break;
+    case 'lift':
+      // a brush's stroke the wrong way round, and drops that run up
+      k.nz(e, { dur: 0.55, vol: 0.4, color: 'pink', type: 'bandpass', f: 380 * v, f1: 1900 * v, q: 1, attack: 0.3 });
+      k.tn(e, { dur: 0.5, f: 92, f1: 176, vol: 0.2, attack: 0.12 });
+      for (let i = 0; i < 6; i++) k.tn(e, { at: 0.12 + i * 0.075, dur: 0.06, f: 380 + i * 95, f1: 520 + i * 130, vol: 0.07, attack: 0.005 });
       break;
     case 'blade':
       k.nz(e, { dur: 0.32, vol: 0.55, color: 'pink', type: 'bandpass', f: 700 * v, f1: 3300 * v, q: 1.2, attack: 0.2 });

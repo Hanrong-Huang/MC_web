@@ -30,6 +30,8 @@ import { Ribbon, Way, inside, loopOf, type Step } from './Blade';
 import { Bridge, carry, roomFor } from './Bridge';
 import { Figure } from './Figure';
 import { along, type Tell } from './Friends';
+import type { Laid } from './Laid';
+import { Lift } from './Lift';
 import { ABILITIES, ABILITY_IDS, ABILITY_OF, PAIR_REST, fit, pairs, places, type AbilityId, type Move } from './ids';
 import { Trail } from './Rewind';
 import { Eyes, body } from './Shrink';
@@ -112,6 +114,8 @@ export class Abilities {
   private ribbon: Ribbon;
   private cutting: { way: Step[]; at: number[]; done: Set<Entity>; loop: Step[] | null; looped: boolean } | null = null;
   slam: Slam | null = null;
+  /** the other moves, while one runs */
+  laid: Laid | null = null;
   private sky = -1;
   /** thrown up with you: who, for how long, what the ground does to them */
   private flung: { e: Entity; t: number; dmg: number }[] = [];
@@ -311,11 +315,12 @@ export class Abilities {
     const on = this.on;
     if (!on) return false;
     if (this.slam) { this.slam.now(); return true; }
+    if (this.laid) { if (!this.laid.tap?.()) this.end(); return true; }
     if (on.age < SLIP) return false; // (twice by accident: the second is not spent)
     const b = this.partner();
     if (this.over || !b) { if (on.id !== 'rewind') this.end(); return true; }
     const both = (x: AbilityId, y: AbilityId): boolean => (on.id === x && b === y) || (on.id === y && b === x);
-    if (both('flip', 'rewind') ? !this.bell() : both('brush', 'rewind') ? !this.blade() : !this.ink(b)) return false;
+    if (both('flip', 'rewind') ? !this.bell() : both('brush', 'rewind') ? !this.blade() : both('brush', 'flip') ? !this.lift() : true) return false;
     if (this.on) this.over = b;
     this.tried.push([on.id, b]);
     if (this.taught < 1) this.taught = 1;
@@ -443,22 +448,24 @@ export class Abilities {
     this.drops(e.pos.x, y, e.pos.z, 7);
   }
 
-  // --- a bridge and turned over (as it was) ---------------------------------------------------------------------
+  // --- the others: each in a file of its own -------------------------------------------------------------------
 
-  private ink(b: AbilityId): boolean {
-    const on = this.on!, p = this.host.player;
-    if (b === 'brush') { // on a ceiling: the bridge hangs under the soles
-      if (this.sky >= 0 || !this.stroke(ABILITIES.brush.secs)) return this.no(m('There\'s no room to paint here'));
-      on.t = Math.max(on.t, ABILITIES.brush.secs); on.total = Math.max(on.total, on.t);
-      this.host.hand?.play('paint');
-    } else { // a bridge overhead, and up to its underside
-      if (p.flying || p.swimming) return this.no();
-      if (!this.overhead()) return this.no(m('There\'s no room to paint here'));
-      this.turn();
-      this.host.hand?.play('over');
-      on.t = ABILITIES.brush.secs; on.total = on.t;
-    }
-    return true;
+  private lay(l: Laid): true { this.laid = l; this.on!.t = this.on!.total = l.secs; return true; }
+  /** Rising Ink: the stroke that was just painted, turned over. */
+  private lift(): boolean {
+    const b = this.bridges[this.bridges.length - 1], h = this.host, p = h.player;
+    if (!b) return this.no(m('There\'s no room to paint here'));
+    b.t = Math.max(b.t, 6.4);
+    sound(h.audio, 'lift');
+    h.tell?.('lift', b.x, b.y, b.z, b.yaw, b.slope, b.long, 6);
+    h.hand?.play('over');
+    return this.lay(new Lift({ scene: h.scene, player: p, entities: h.entities, foe: (e) => this.foe(e), landed: (e, dmg) => {
+      h.entities.hurt(e, dmg, e.pos.x - p.pos.x || 0.1, e.pos.z - p.pos.z, p);
+      e.vel.x *= 0.15; e.vel.z *= 0.15; e.vel.y = 2; e.slow = Math.max(e.slow, 1.2);
+      sound(h.audio, 'slam', 0, 0.4);
+      effects.marks?.add({ kind: M.WASH, x: e.pos.x, y: e.pos.y + 0.05, z: e.pos.z, w: 1.5 + e.box.w, h: 1.5 + e.box.w, life: 0.5, color: 0x0a0c12, a: 0.6, grid: 16, dry: 0.4, flat: true });
+      this.drops(e.pos.x, e.pos.y + 0.2, e.pos.z, 8);
+    } }, b));
   }
 
   private tire(a: AbilityId, secs: number): void { this.rest[a] = this.restOf[a] = secs; }
@@ -469,6 +476,7 @@ export class Abilities {
     if (!on) return;
     if (on.id === 'shrink' && !this.resize(false)) { on.t = 0.4; return; } // (no room to grow yet)
     if (this.slam) this.landed();
+    this.laid?.stop(); this.laid = null;
     if (p.up < 0) { this.turn(); this.host.hand?.play('over'); }
     this.sky = -1;
     this.wipe();
@@ -485,6 +493,7 @@ export class Abilities {
   private drop(): void {
     const p = this.host.player;
     if (this.slam) this.landed();
+    this.laid?.stop(); this.laid = null;
     this.sky = -1; this.flung.length = 0; this.cutting = null; this.ribbon.hide(); this.way.clear(); this.early = 0;
     if (this.on) {
       if (this.on.id === 'shrink' && !body.set?.(p, false, this.host.world)) p.resize(1);
@@ -623,18 +632,6 @@ export class Abilities {
     this.paint(new Bridge(scene, p.pos.x, y, p.pos.z, p.yaw, slope, long, secs), long);
     return true;
   }
-  /** A stroke over the head, as high as you look (up to 12), to walk along underneath. */
-  private overhead(): boolean {
-    const { world, player: p, scene } = this.host, head = p.pos.y + BOX.h, want = 3 + 9 * clamp01((p.pitch - 0.15) / 0.9);
-    let h = 0;
-    while (h < want && head + h < CY - 3 && !isSolid(world.getBlock(Math.floor(p.pos.x), Math.floor(head + h + 0.2), Math.floor(p.pos.z)))) h += 0.25;
-    if (h < 1) return false;
-    const y = head + h, long = roomFor(world, p.pos.x, y, p.pos.z, p.yaw, 0, -1);
-    if (long < 1.4) return false;
-    this.wipe();
-    this.paint(new Bridge(scene, p.pos.x, y, p.pos.z, p.yaw, 0, long, ABILITIES.brush.secs), long);
-    return true;
-  }
   private strokes = 0;
   /** What is painted goes. */
   private wipe(): void {
@@ -758,6 +755,7 @@ export class Abilities {
       if (p.up > 0) this.trail.note(dt, p.pos, p.yaw, p.hp, p.fireT, p.air);
       if (this.bridges.length && !p.flying) carry(p, this.bridges, this.was, this.wasGround, (y) => !overlapsAny(world, { x: p.pos.x, y: y + (p.up > 0 ? 0.002 : -0.002), z: p.pos.z }, BOX));
       this.hanging();
+      if (this.laid && !this.laid.update(dt)) this.end();
       if (!this.cutting && this.on?.id !== 'rewind') this.way.note(dt, p.pos.x, p.up > 0 ? p.pos.y : p.pos.y + p.box.h, p.pos.z);
     }
     this.skyward(dt);
@@ -769,6 +767,7 @@ export class Abilities {
     if (on) {
       on.age += dt;
       if (on.id === 'flip' && this.host.free?.()) on.t = Math.max(on.t, on.total - 0.01); // (as long as you like)
+      else if (this.laid) on.t = Math.max(0.01, on.t - dt); // (it says itself when it is over)
       else if (!this.reel && !this.cutting && !this.slam && (on.t -= dt) <= 0) this.end();
     }
     this.unseen.update(dt, p.size < 1);

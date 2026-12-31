@@ -25,7 +25,7 @@ export interface Move { /** its place on the wheel, sixths of a turn clockwise f
 export const MOVES: readonly Move[] = [
   { at: 0, ids: ['flip', 'rewind'], name: m('Falling Bell'), line: m('Slam down from above. Time pulls you back up, three times, harder each time.') },
   { at: 1, ids: ['brush', 'rewind'], name: m('Ink Blade'), line: m('The path you just walked turns into a blade. Walk in a circle to cut everyone inside.') },
-  { at: 2, ids: ['brush', 'flip'], name: m('Underbridge'), line: m('A bridge over your head, and you walk on the bottom of it.') },
+  { at: 2, ids: ['brush', 'flip'], name: m('Rising Ink'), line: m('Your brushstroke turns gravity over. Monsters on it fall up, then come down hard. You can ride it too.') },
 ];
 export const PLACES = 6;
 /** where each stands by itself, until a move that begins with it takes the place */

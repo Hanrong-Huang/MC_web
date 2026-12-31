@@ -10,6 +10,7 @@
 //   turn    turned over here, up (1) or down (-1)
 //   slam    the falling bell's blow number n
 //   blade   the way from here on stands up as a blade: a list of steps (along)
+//   lift    a stroke turned over: its yaw, slope, length, seconds
 //   size    small (1), or as ever again (0)
 
 import type * as THREE from 'three';
@@ -24,6 +25,7 @@ import type { World } from '../engine/World';
 import type { NetFx } from '../net/protocol';
 import { Ribbon, type Step } from './Blade';
 import { Bridge, LONG, carry } from './Bridge';
+import { Rise } from './Lift';
 import { BLOWS } from './Slam';
 import { sound, type AbilitySound } from './sounds';
 
@@ -36,6 +38,7 @@ export class Friends {
   readonly inks: Bridge[] = [];
   private whose = new Map<Bridge, number>();
   private blades: Ribbon[] = [];
+  private rises: Rise[] = [];
   private stainT = 0;
   private was: Vec3 = { x: 0, y: 0, z: 0 };
   private wasGround = false;
@@ -63,6 +66,12 @@ export class Friends {
         return;
       case 'turn': hear(v[0] > 0 ? 'over' : 'down'); particles.chips(x, y + (v[0] > 0 ? 0.1 : 1.7), z, 12, 0x8a86a8, 2.6); return;
       case 'size': hear(v[0] ? 'small' : 'big'); particles.chips(x, y + 0.4, z, 12, 0xd8cfc0, v[0] ? 1.4 : 3.6); return;
+      case 'lift': {
+        if (v.length < 4 || this.rises.length >= MOST) return;
+        hear('lift');
+        this.rises.push(new Rise(scene, { x, y, z, yaw: v[0], slope: Math.max(-0.6, Math.min(0.6, v[1])), long: Math.max(2, Math.min(LONG, v[2])) }, Math.max(0, Math.min(8, v[3]))));
+        return;
+      }
       case 'slam': {
         const n = Math.max(0, Math.min(BLOWS.length - 1, Math.floor(v[0]) || 0)), r = BLOWS[n].r;
         hear('slam', n);
@@ -87,6 +96,7 @@ export class Friends {
     const { player: p, world } = this.h;
     if (world.dimension !== this.dim) { this.dim = world.dimension; this.clear(); }
     for (const b of this.blades) b.update(dt);
+    for (let i = this.rises.length - 1; i >= 0; i--) if (!this.rises[i].update(dt)) this.rises.splice(i, 1)[0].dispose();
     if (!this.inks.length) return;
     if (live && !p.dead && !p.flying && !p.isRiding()) carry(p, this.inks, this.was, this.wasGround, (y) => !overlapsAny(world, { x: p.pos.x, y: y + (p.up > 0 ? 0.002 : -0.002), z: p.pos.z }, BOX));
     for (let i = this.inks.length - 1; i >= 0; i--) if (!this.inks[i].update(dt)) this.drop(i);
@@ -101,7 +111,7 @@ export class Friends {
     }
   }
   private drop(i: number): void { const [b] = this.inks.splice(i, 1); this.whose.delete(b); b.dispose(); }
-  clear(): void { while (this.inks.length) this.drop(0); for (const b of this.blades) b.hide(); }
+  clear(): void { while (this.inks.length) this.drop(0); for (const r of this.rises.splice(0)) r.dispose(); for (const b of this.blades) b.hide(); }
   dispose(): void { this.clear(); for (const b of this.blades.splice(0)) b.dispose(); }
 }
 

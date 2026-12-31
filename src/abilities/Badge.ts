@@ -21,11 +21,11 @@ const DEAD = 14;
 const light = (a: AbilityId, k = 1): string => css(LIGHT[SIGN_OF[a]], k);
 
 /** the moves have signs of their own, in the lights of both abilities: a bell that comes
- *  down, a stroke of ink that runs back, somebody walking under a bridge */
+ *  down, a stroke of ink that runs back, a stroke with everything on it going up */
 const JOINED: Record<string, string[]> = {
   'flip+rewind': ['.....b.....', '....bbb....', '...bbbbb...', '...bbbbb...', '...bbbbb...', '..bbbbbbb..', '..bbbbbbb..', '.bbbbbbbbb.', '.....b.....', 'a..a...a..a', '.a..aaa..a.'],
   'brush+rewind': ['....aaaa...', '..aaaa.....', '.aaa.......', '.aa....b...', 'aaa...bb...', 'aaa..bbb...', 'aaa...bb...', '.aa....b...', '.aaa.....a.', '..aaaaaaa..', '....aaa....'],
-  'brush+flip': ['aaaaaaaaaaa', 'aaaaaaaaaaa', 'aa..b.b..aa', 'a...b.b...a', '....b.b....', '...bbbbb...', '..b.bbb.b..', '..b.bbb.b..', '.....b.....', '....bbb....', '....bbb....'],
+  'brush+flip': ['.....b.....', '....bbb....', '...bb.bb...', '..bb.b.bb..', '....bbb....', '...bb.bb...', '..bb...bb..', '...........', '.aaaaaaa...', 'aaaaaaaaaa.', '..aaaaaaaaa'],
 };
 function picture(ids: readonly AbilityId[], px: number): HTMLCanvasElement {
   const c = document.createElement('canvas'), x = c.getContext('2d')!, art = JOINED[ids.join('+')];
