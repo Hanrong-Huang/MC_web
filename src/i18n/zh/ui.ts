@@ -152,6 +152,11 @@ const ui: Record<string, string> = {
   '**Best: Add to Home Screen.** Tap [share] **Share**, then **Add to Home Screen**, and start {game} from the new icon: no browser bars at all.': '**推荐：添加到主屏幕。**点 [share] **共享**，再点**添加到主屏幕**，以后从新图标打开 {game}，完全没有浏览器栏。',
   '**Quick: hide Safari\'s bars.** Tap the page menu at the left of the address bar (**aA** or **≡**), then **Hide Toolbar**.': '**快速：隐藏 Safari 工具栏。**点地址栏左边的页面菜单（**aA** 或 **≡**），再点**隐藏工具栏**。',
   'The home-screen app keeps its own saves. To take a world along, use **Export** on the title screen here, then **Import…** in the app.': '主屏幕上的应用有自己的存档。要带走世界，先在这里的标题界面点**导出**，再到应用里点**导入…**。',
+  'Fullscreen on Android': '安卓手机全屏',
+  '**Opened from a chat or another app?** Open this page in your phone\'s own browser, such as Chrome: look for **Open in browser** in the menu at the top. Fullscreen starts by itself there.': '**从聊天或别的应用里点开的？**换到手机自己的浏览器（比如 Chrome）里打开：在右上角的菜单里找**在浏览器打开**。到了那边会自动全屏。',
+  '**In Chrome:** tap the menu **⋮**, then **Add to Home screen**, and start {game} from the new icon: no browser bars at all.': '**在 Chrome 里：**点菜单 **⋮**，再点**添加到主屏幕**，以后从新图标打开 {game}，完全没有浏览器栏。',
+  'The icon opens the same worlds as the browser that made it. Worlds you built inside another app stay there: **Export** them on the title screen first, then **Import…** them.': '图标里的世界和那个浏览器里的是同一份。在别的应用里建的世界会留在那边：先在标题界面点**导出**，再到这边**导入…**。',
+  'This browser does not give pages the whole screen.': '这个浏览器不让网页占满屏幕。',
   'Got it': '知道了',
 
   // --- loading ---
