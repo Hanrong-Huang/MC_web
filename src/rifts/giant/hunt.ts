@@ -101,9 +101,9 @@ export class Hunt {
   private heard(was: State): void {
     const run = this.run, c = this.to_, at = { x: c.x, y: F + 5, z: c.z };
     if (this.state === 'notice') run.sfx('warnPurr', { ...at, vol: 0.9 });
-    else if (this.state === 'crouch') run.blows.warn('pounce', { from: this.head, secs: 0.85, hint: m('Small and under something, or off to one side') });
+    else if (this.state === 'crouch') run.blows.warn('pounce', { from: this.head, secs: 0.85, hint: m('Shrink and get under something, or step aside') });
     else if (this.state === 'spring' || this.state === 'over') run.sfx('dive', at);
-    else if (this.state === 'lane' && was === 'round') { run.sfx('roar', { ...at, pitch: 3, vol: 0.6 }); if (this.preyId === run.party!.me) run.ui.say(m('It has seen you. Run!'), 1.6); }
+    else if (this.state === 'lane' && was === 'round') { run.sfx('roar', { ...at, pitch: 3, vol: 0.6 }); if (this.preyId === run.party!.me) run.ui.say(m('It\'s seen you. Run!'), 1.6); }
     else if (this.state === 'wiggle') run.sfx('warnPurr', at);
     else if (this.state === 'dazed' || (this.state === 'flee' && was !== 'off')) this.stars();
     if (was === 'spring' || was === 'over') { run.sfx('slam', { x: c.x, y: F, z: c.z, pitch: -7, vol: 0.7 }); ring(c.x, F, c.z, 3.4); }
@@ -260,7 +260,7 @@ export class Hunt {
     if (p.dead || p.untouchable || this.gone || this.hold?.()) return;
     this.caught++;
     this.run.sfx('hitHeavy', { pitch: 0 }); this.run.shake(0.4, 0.3);
-    this.run.ui.say(this.cornered ? m('Caught! Run past the tower, turn round and push it, full size') : m('Caught! It put you back under a hiding place'), 2.6);
+    this.run.ui.say(this.cornered ? m('Caught! Run past the tower, grow, turn round and push it') : m('Caught! It dropped you back at a hiding place'), 2.6);
     let best: Spot | null = null, d = 1e9;
     for (const h of this.hides) { if ((h.z < WALL) !== this.north && !(h.x < 60 && h.z < WALL)) continue; const l = Math.hypot(h.x - p.pos.x, h.z - p.pos.z) + (Math.hypot(h.x - this.body.pos.x, h.z - this.body.pos.z) < 4 ? 6 : 0); if (l < d) { d = l; best = h; } }
     if (!best) return;
@@ -293,7 +293,7 @@ export class Hunt {
     if (party && p.dead && (this.state === 'crouch' || this.state === 'wiggle' || this.state === 'chase')) { this.enter('round'); this.lost = 1; }
     switch (this.state) {
       case 'round': {
-        if (this.easy && this.north && p.pos.x > 88 && p.pos.z > 46.5 && !p.dead) { this.enter('lane'); this.run.sfx('roar', { x: c.pos.x, y: F + 6, z: c.pos.z, pitch: 3, vol: 0.6 }); this.run.ui.say(m('It has seen you. Run!'), 1.6); break; }
+        if (this.easy && this.north && p.pos.x > 88 && p.pos.z > 46.5 && !p.dead) { this.enter('lane'); this.run.sfx('roar', { x: c.pos.x, y: F + 6, z: c.pos.z, pitch: 3, vol: 0.6 }); this.run.ui.say(m('It\'s seen you. Run!'), 1.6); break; }
         const l = this.north ? (this.easy ? AWAY : NORTH) : SOUTH, [x, z] = l[this.way % l.length];
         if (inFort && !this.north) { // it sits down by the fort and looks in over the wall
           if (this.walk(54, 58.5, 3.4, dt)) { c.turn(0.1, 2, dt); w.lookX = -0.2; this.enter('watch'); }
@@ -320,7 +320,7 @@ export class Hunt {
         if (there && pd > 7.5 && this.t > 2.5) { this.enter('round'); this.lost = 3; break; } // (it can't get at you there)
         if (this.hidden(p) || !this.sees()) { if (there || this.t > 5) { if (this.hidden(p) && pd < 9) this.enter('paw'); else { this.enter('round'); this.lost = 1.5; } } } else {
           if (!there) this.t = Math.min(this.t, 2);
-          if (pd < 7.5 && Math.abs(turnTo(c.yaw, c.toward(p.pos.x, p.pos.z))) < 0.5) { this.enter('crouch'); this.run.blows.warn('pounce', { from: this.head, secs: 0.85, hint: m('Small and under something, or off to one side') }); }
+          if (pd < 7.5 && Math.abs(turnTo(c.yaw, c.toward(p.pos.x, p.pos.z))) < 0.5) { this.enter('crouch'); this.run.blows.warn('pounce', { from: this.head, secs: 0.85, hint: m('Shrink and get under something, or step aside') }); }
         }
         break;
       }

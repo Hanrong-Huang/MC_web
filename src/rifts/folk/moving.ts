@@ -12,6 +12,6 @@ export const OUT_THERE = (id: string): string => `out:${id}`;
 
 /** The question at home, with their answer. */
 export const invite = (id: string, yes: Msg[]): Topic => ({
-  id: 'move', label: m('Would you like to live out there, in my world?'), when: (h: Here) => h.home && !h.has(OUT_THERE(id)) && !h.run?.host.band, text: yes,
-  then: (h: Here) => { h.set(OUT_THERE(id)); h.run.host.toast(m('Moves in at the ring of stones, near where you began')); h.run.sfx('camp', { vol: 0.6, pitch: 5 }); h.run.host.save(); },
+  id: 'move', label: m('Do you want to come and live in my world?'), when: (h: Here) => h.home && !h.has(OUT_THERE(id)) && !h.run?.host.band, text: yes,
+  then: (h: Here) => { h.set(OUT_THERE(id)); h.run.host.toast(m('Moves in by the ring of stones, near where you started')); h.run.sfx('camp', { vol: 0.6, pitch: 5 }); h.run.host.save(); },
 });

@@ -154,8 +154,8 @@ void main() {
     return [
       { id: 'brush', when: () => !this.flat && run.t > 6 && !!p.target && stuffOf(p.target.id) >= 0 && this.did.paint === 0, done: () => this.did.paint > 0, text: (t) => (t ? m('Tap the brush to paint what you look at') : m('{key} paints what you look at', { key: key() })) },
       { id: 'next', when: () => this.did.paint > 0 && this.did.paint < 6 && !!p.target && !!washOf(p.target.id), done: () => this.did.paint > 5, text: () => m('Paint it again for the next of the five colours. Sneak and paint to take it off') },
-      { id: 'arch', when: () => !this.flat && arches().some(([a, b]) => Math.min(Math.abs(uOf(p.pos.x) - a), Math.abs(uOf(p.pos.x) - b)) < 7) && Math.abs(p.pos.z - WALK) < 8, done: () => this.did.flat > 0, text: () => m('Through this gate the picture is flat. The next one turns it back') },
-      { id: 'boat', when: () => run.host.entities.entities.some((e) => e.kind === 'boat' && !e.dead && Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < 6) && !p.isRiding(), done: () => p.isRiding(), text: () => m('The river goes on under the hill, to a village nobody painted') },
+      { id: 'arch', when: () => !this.flat && arches().some(([a, b]) => Math.min(Math.abs(uOf(p.pos.x) - a), Math.abs(uOf(p.pos.x) - b)) < 7) && Math.abs(p.pos.z - WALK) < 8, done: () => this.did.flat > 0, text: () => m('Go through this gate and the picture goes flat. The next one changes it back') },
+      { id: 'boat', when: () => run.host.entities.entities.some((e) => e.kind === 'boat' && !e.dead && Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < 6) && !p.isRiding(), done: () => p.isRiding(), text: () => m('The river goes under the hill, to a village nobody has painted yet') },
       { id: 'climbing', when: () => p.onLadder && p.pos.y < 70, done: () => p.pos.y > 80, text: () => m('Hold {key} to climb', { key: keyMsg(bindingFor('jump')) }) },
     ];
   }

@@ -152,7 +152,7 @@ export class Home {
     this.card.classList.toggle('show', !!w);
     if (!w) return;
     const id = this.run.id, k = this.run.base.deep;
-    const line: Msg = w === 'deep' ? (k?.cleared ? m('Step in to go through once more') : k?.part ? m('Step in to go on where you were') : m('There is another side to this place. Step through')) : w === 'out' ? m('Step in to go back to your world') : this.run.base.again ? m('Step in to go on with your new run') : m('Step in to take it on again. What you built stays as it is');
+    const line: Msg = w === 'deep' ? (k?.cleared ? m('Step in to go through again') : k?.part ? m('Step in to carry on where you were') : m('There\'s another side to this place. Step in')) : w === 'out' ? m('Step in to go back to your world') : this.run.base.again ? m('Step in to carry on with this run') : m('Step in to try it again. What you built stays put');
     put(this.name, w === 'deep' ? DEEP_NAMES[id]! : w === 'out' ? RIFT_NAMES[id] : m('Another Run'));
     put(this.sub, line);
     this.card.style.setProperty('--gate', css(COLOUR(id)[w]));

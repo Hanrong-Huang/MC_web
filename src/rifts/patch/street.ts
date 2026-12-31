@@ -80,14 +80,14 @@ export class Street extends Stage {
     this.stop = new Stop(run);
     this.shot = this.frame();
     this.cues = [
-      { id: 's-six', when: () => run.t > 1.5 && this.s > 8 && this.did.over === 0, done: () => this.did.over > 0, text: () => m('Walk right and time runs on. From six to twelve the street stands on its head') },
-      { id: 's-back', when: () => this.did.over > 0 && this.s > 30 && this.s < 46 && run.t < 40, done: () => this.s > 47, text: (t) => { if (t) run.ui.glow(true); return m('Walk back past the line, or hold {key} and time runs back: you come down again', { key: RiftUI.press(m('the clock button')) }); } },
-      { id: 's-house', when: () => this.s > 71 && this.s < 84 && this.up < 0, done: () => this.s > 88, text: () => m('Houses lie down for you at their hour. Keep going') },
-      { id: 's-bell', when: () => this.s > 94 && this.s < 105 && this.up < 0, done: () => this.did.bells > 0, text: () => m('Strike the bell: an hour goes by') },
-      { id: 's-great', when: () => this.fights[1].state === 'on' && this.did.great === 0, done: () => this.did.great > 0, text: () => m('Strike the great bell from right under it: six hours at once, and everybody falls') },
-      { id: 's-four', when: () => this.lane === 0 && this.s > 127 && this.s < 142, done: () => this.s > 149, text: () => m('These houses lie down at four. One bell puts the hour on, one puts it back') },
-      { id: 's-up', when: () => this.lane === 0 && this.s > 150, done: () => run.player.pos.y > 60, text: () => m('Nothing overhead. Turn the street over and fall up') },
-      { id: 's-rush', when: () => this.rush, done: () => this.s > 225, text: () => m('Rush hour: three hours for one. Mind the next line') },
+      { id: 's-six', when: () => run.t > 1.5 && this.s > 8 && this.did.over === 0, done: () => this.did.over > 0, text: () => m('Walk right and time moves on. From six to twelve the whole street is upside down') },
+      { id: 's-back', when: () => this.did.over > 0 && this.s > 30 && this.s < 46 && run.t < 40, done: () => this.s > 47, text: (t) => { if (t) run.ui.glow(true); return m('Walk back past the line, or hold {key} to run time back, and you\'ll come down', { key: RiftUI.press(m('the clock button')) }); } },
+      { id: 's-house', when: () => this.s > 71 && this.s < 84 && this.up < 0, done: () => this.s > 88, text: () => m('When its hour comes, a house lies down and you can walk on it. Keep going') },
+      { id: 's-bell', when: () => this.s > 94 && this.s < 105 && this.up < 0, done: () => this.did.bells > 0, text: () => m('Hit the bell and an hour goes by') },
+      { id: 's-great', when: () => this.fights[1].state === 'on' && this.did.great === 0, done: () => this.did.great > 0, text: () => m('Stand right under the big bell and hit it. Six hours pass at once, and everybody falls') },
+      { id: 's-four', when: () => this.lane === 0 && this.s > 127 && this.s < 142, done: () => this.s > 149, text: () => m('These houses lie down at four. One bell moves the clock on an hour, the other moves it back') },
+      { id: 's-up', when: () => this.lane === 0 && this.s > 150, done: () => run.player.pos.y > 60, text: () => m('The sky\'s clear above you. Turn the street over and fall up') },
+      { id: 's-rush', when: () => this.rush, done: () => this.s > 225, text: () => m('Time runs three times as fast here. Watch the next line') },
     ];
   }
 
@@ -387,11 +387,11 @@ export class Street extends Stage {
   // --- what the run asks ---------------------------------------------------------------------------------------------------
 
   override goal(): Goal | null {
-    if (this.fights.some((f) => f.state === 'on')) return { id: 'fight', text: m('Beat them all and the way opens') };
+    if (this.fights.some((f) => f.state === 'on')) return { id: 'fight', text: m('Beat them all to open the way') };
     if (this.done) return null;
     const over = this.lane === 0, end = over ? 153.5 : EXIT, s = Math.min(end, this.s + 11);
     if (over && this.s > 149.5) return { id: 's-up', text: m('Turn the street over and fall up to the next one'), at: { x: px(153.5), y: LANES[1][0], z: pz(153.5) }, straight: true };
-    return { id: over ? 's-1' : 's-2', text: over ? m('Go round the tower, on whichever street is down') : m('On along the upper lane'), at: { x: px(s), y: this.run.player.pos.y, z: pz(s) }, left: Math.max(0, end - this.s), straight: true };
+    return { id: over ? 's-1' : 's-2', text: over ? m('Go round the tower, on whichever street is underfoot') : m('Carry on along the upper alley'), at: { x: px(s), y: this.run.player.pos.y, z: pz(s) }, left: Math.max(0, end - this.s), straight: true };
   }
 
   /** Held, time runs back. */

@@ -84,7 +84,7 @@ export class Crew implements Here {
   /** What you know so far, for whoever is asked. */
   known(): Msg[] {
     const c = this.cast!, l = c.clues.filter(([id]) => this.has(id)).map(([, t]) => t);
-    return l.length ? [c.question, ...l] : [c.question, m('Nobody has told you anything about it yet.')];
+    return l.length ? [c.question, ...l] : [c.question, m('Nobody\'s told you anything about it yet.')];
   }
 
   // --- where they are ----------------------------------------------------------------------------------------
@@ -275,7 +275,7 @@ export class Crew implements Here {
     this.ui.shop(s.who.name, goods, this.purse.n, had, (g) => {
       const h = this.run.host;
       if (had(g)) return;
-      if (this.purse.n < g.price) { h.audio.play('fail'); h.toast(m('{n} more buttons and it is yours', { n: g.price - this.purse.n })); return; }
+      if (this.purse.n < g.price) { h.audio.play('fail'); h.toast(m('You need {n} more buttons', { n: g.price - this.purse.n })); return; }
       this.purse.add(-g.price); this.purse.hold(3);
       this.set(`had:${g.id}`, this.count(`had:${g.id}`) + 1);
       if (g.item) { h.give([{ id: g.item, count: g.count ?? 1 }]); h.toast(m('{item} is in your bag', { item: m(def(g.item).label) })); }

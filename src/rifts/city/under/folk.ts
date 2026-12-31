@@ -15,33 +15,33 @@ const at = (n: number) => (h: Here): boolean => lv(h).leg === n;
 const HANGS: Stand[] = CAMPS.map(([name, z], i) => ({ when: at(i), x: 48.5 - (name === 'start' ? 4 : -4), y: LOW + 4, z: Math.floor(z) - 0.5, up: -1 as const, yaw: name === 'start' ? -1.2 : 1.2 }));
 
 const WAYS: Msg[] = [
-  m('Straight on. What you need to stand on hangs over your head. Ask it to come down.'),
-  m('Past the shields, and over the ditch with the stones.'),
-  m('Three shutters, a lift and a bridge. They never agree about which way is open.'),
-  m('In there. It stands up again, whatever you do. I would not do whatever, then.'),
+  m('Straight on. The bit you need to stand on is over your head. So bring it down.'),
+  m('Past the ones with shields, then use those stones to get over the ditch.'),
+  m('Shutters, a lift and a bridge. Never all open at once. Never have been.'),
+  m('It\'s in there. Push it over and it gets straight back up. You\'ll have to be cleverer than that.'),
 ];
 const updown: Person = {
   id: 'updown', name: m('Uncle Updown'), model: batModel, tall: 1.75, scale: 1.12, pose: hanging, across: 'near', stands: HANGS,
   barks: [
-    { id: 'un0', when: at(0), text: [m('Hold on to something! Or no, you don\'t need to. How odd.')] },
-    { id: 'un1', when: at(1), text: [m('Mind your head. Up there they keep the heavy things.')] },
-    { id: 'un2', when: at(2), text: [m('Up is open, down is shut. No. The other way about. It depends.')] },
-    { id: 'un3', when: (h) => at(3)(h) && !done(h), text: [m('Do you hear that? Something goes round in there and hums.')] },
-    { id: 'un4', when: done, text: [m('Listen. That is the tune. I haven\'t heard it since the last snow.')] },
-    { id: 'a', again: true, text: [m('Again! Did you do that? Do it once more.')] },
+    { id: 'un0', when: at(0), text: [m('Hold on tight! ...What do you mean, you don\'t need to? Everybody needs to.')] },
+    { id: 'un1', when: at(1), text: [m('Mind your head. That\'s where all the heavy stuff hangs.')] },
+    { id: 'un2', when: at(2), text: [m('Up\'s open, down\'s shut. Give it a moment and it\'ll be the other way about. Shoddy, I call it.')] },
+    { id: 'un3', when: (h) => at(3)(h) && !done(h), text: [m('Hear that? Something\'s spinning in there, and it\'s humming.')] },
+    { id: 'un4', when: done, text: [m('Listen, that\'s the tune! I\'d know it anywhere. Haven\'t had it in years.')] },
+    { id: 'a', again: true, text: [m('There it goes again! Your doing, I take it? Well, don\'t stop!')] },
   ],
   lines: [
-    { id: 'un-end', when: done, text: [m('A music box, then. All this time under the floor of both of them, and I hung next to it.'), m('There is a card on it, still tied with its ribbon. Nobody has ever opened it. I can\'t read it, it is upside down. You read it.')] },
-    { id: 'un-hello', when: at(0), text: [m('So you found the way in under the key. This is where the weights hang that turn the cities over.'), m('It has always gone round me, and nobody believed it. Now it goes round you too. Look at the snow: it always knows where down is.')] },
-    { id: 'un-stone', when: at(1), text: [m('What isn\'t tied down goes up when it turns, and comes back when it turns back. I have lost four hats that way.'), m('Those with the shields have nails in their boots. They stay. But they never look up, and I have told them.')] },
-    { id: 'un-gate', when: at(2), text: [m('A shutter is only a floor that stands on its edge.'), m('Don\'t hurry. Turn it, look what is open now, and go.')] },
-    { id: 'un-doll', when: at(3), text: [m('Somebody was given it to play with. You push it over and it gets up. That is the whole game.'), m('It rolls over in the middle of its fall, every time, and then it is so pleased with itself that it can\'t do it twice.')] },
-    { id: 'un1x', again: true, text: [m('I sell nothing here. Everything I put down goes away.')] },
-    { id: 'un2x', again: true, text: [m('You are the first one I have met who stays put. I like it. It is restful.')] },
+    { id: 'un-end', when: done, text: [m('It\'s a music box! And I\'ve been hanging right next to it for years!'), m('There\'s a card on it, ribbon and all. They\'ve tied it on upside down, the fools. You\'ll have to read it to me.')] },
+    { id: 'un-hello', when: at(0), text: [m('Found your way in under the key, did you? This is where the weights hang. They\'re what turns the cities over.'), m('I always said the city goes round me, and nobody believed a word. Now you\'ve seen it for yourself!')] },
+    { id: 'un-stone', when: at(1), text: [m('If it isn\'t tied down, up it goes. Turn back and it comes down again. That\'s four hats I\'ve lost.'), m('The ones with shields have nails in their boots, so they don\'t budge. But they never look up. I\'ve told them.')] },
+    { id: 'un-gate', when: at(2), text: [m('A shutter\'s just a floor standing up. Turn it and it lies down.'), m('Don\'t rush. Turn it, see what\'s open, then go.')] },
+    { id: 'un-doll', when: at(3), text: [m('It\'s a toy, that\'s all. Weight in the bottom. I had one as a pup.'), m('Halfway down it always does a somersault. Just the one. Then it needs a rest.')] },
+    { id: 'un1x', again: true, text: [m('Shop\'s shut. I put something down, I turn round, it\'s gone.')] },
+    { id: 'un2x', again: true, text: [m('You\'re the first person I\'ve met who stays put. Hang on to that.')] },
   ],
   topics: [
     { id: 'un-way', label: m('Which way now?'), when: (h) => !done(h), text: (h) => { h.run.ui.guide.show(); return [WAYS[Math.min(3, lv(h).leg)]]; } },
-    { id: 'un-who', label: m('Who built all this?'), when: (h) => !done(h), text: [m('Somebody with large hands and a lot of patience. The nails are all a little crooked.')] },
+    { id: 'un-who', label: m('Who built all this?'), when: (h) => !done(h), text: [m('Somebody with big hands, and patient. Couldn\'t knock a nail in straight to save their life.')] },
     { id: 'known', label: m('What do I know so far?'), when: (h) => h.clues > 0, text: (h) => (h as unknown as { known(): Msg[] }).known() },
   ],
 };

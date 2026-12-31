@@ -97,10 +97,10 @@ export class Clearing extends Stage {
     const key = { key: RiftUI.key() }, on = (id: Id): boolean => this.state === 'on' && FOUR[this.n].id === id, light = (x: Msg, touch: boolean): Msg => { if (touch) run.ui.glow(true); return x; };
     const cues: Cue[] = [
       { id: 'c-go', when: () => this.state === 'wait' && run.t > 1.5, done: () => this.state !== 'wait', text: () => m('Four of them, one from each world. Walk into the middle') },
-      { id: 'c-ink', when: () => on('ink') && this.did.ink === 0, done: () => this.did.ink > 0, text: (t) => light(t ? m('Tap the brush to throw ink at the seal. Full of ink, it sticks to the floor when it stamps') : m('{key} throws ink at the seal. Full of ink, it sticks to the floor when it stamps', key), t) },
-      { id: 'c-clock', when: () => on('clock'), done: () => this.time.spent > 0.8 || this.name.k < 0.7, text: (t) => light(m('Wait until the bell has rung and its ring runs at you. Then hold {key}: time runs back, and the ring hits the bell', { key: RiftUI.press(m('the clock button')) }), t) },
-      { id: 'c-city', when: () => on('city') && this.did.flips === 0, done: () => this.did.flips > 0, text: (t) => light(t ? m('Turn over, then strike as you come down on it') : m('{key} turns you over. Strike as you come down on it', key), t) },
-      { id: 'c-giant', when: () => on('giant'), done: () => this.tricks.log.flung > 0, text: (t) => light(t ? m('Shrink, run between his feet and grow there: he falls over. Then the key in his back is yours') : m('{key} makes you small. Run between his feet and press it again: he falls over. Then the key in his back is yours', key), t) },
+      { id: 'c-ink', when: () => on('ink') && this.did.ink === 0, done: () => this.did.ink > 0, text: (t) => light(t ? m('Tap the brush to ink the seal. Soaked in ink, it sticks to the floor when it stamps') : m('Press {key} to ink the seal. Soaked in ink, it sticks to the floor when it stamps', key), t) },
+      { id: 'c-clock', when: () => on('clock'), done: () => this.time.spent > 0.8 || this.name.k < 0.7, text: (t) => light(m('Wait for the bell to strike and send out its ring. When the ring gets close, hold {key} to run it back into the bell', { key: RiftUI.press(m('the clock button')) }), t) },
+      { id: 'c-city', when: () => on('city') && this.did.flips === 0, done: () => this.did.flips > 0, text: (t) => light(t ? m('Turn over, then hit it as you come down') : m('Press {key} to turn over, then hit it as you come down', key), t) },
+      { id: 'c-giant', when: () => on('giant'), done: () => this.tricks.log.flung > 0, text: (t) => light(t ? m('Shrink, run between his feet and grow, and he falls over. Then hit the key in his back') : m('Press {key} to shrink, run between his feet and press it again. He falls over. Then hit the key in his back', key), t) },
     ];
     this.cues = cues;
   }
@@ -147,7 +147,7 @@ export class Clearing extends Stage {
   override get feat(): Feat | null { return this.great[this.n < 4 ? FOUR[this.n].id : 'giant']; }
   override get feats(): Feat[] { return Object.values(this.great); }
   override goal(): Goal | null {
-    if (this.state === 'wait' || this.state === 'pull') return { id: 'four', text: m('Step into the middle: four strong ones wake, one after another'), at: { x: 0.5, y: GY, z: 0.5 } };
+    if (this.state === 'wait' || this.state === 'pull') return { id: 'four', text: m('Step into the middle. Four tough ones wake up, one at a time'), at: { x: 0.5, y: GY, z: 0.5 } };
     const b = this.boss_;
     return this.state === 'on' && b && !b.dead ? { id: `four${this.n}`, text: m('Beat {name}', { name: FOUR[this.n].name }), at: b.pos, foe: true, straight: true } : null;
   }

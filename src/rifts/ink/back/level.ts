@@ -85,7 +85,7 @@ export class Back extends Level implements Inked {
   };
   override readonly glyph = 'ink';
   override readonly par: [number, number] = [420, 3];
-  override readonly prize = { item: FINISHING_STROKE, note: m('Every blow leaves a stroke on them. The fourth finishes the drawing, and it goes off'), clue: 'clue:back' };
+  override readonly prize = { item: FINISHING_STROKE, note: m('Every hit paints a stroke on them. The fourth finishes a dragon, and out it flies'), clue: 'clue:back' };
   readonly colour = new Colour();
   readonly place = new InkScene(this.run, 91);
   private stain = blotted(this.run);
@@ -138,7 +138,7 @@ export class Back extends Level implements Inked {
   override goal(): Goal | null {
     const run = this.run;
     if (this.drafts.done) return { id: 'out', text: OUT, at: run.map.at('end'), straight: true };
-    if (run.part === 3) return this.drafts.fighting ? null : { id: 'heap', text: m('Go on into the scrap heap'), at: { x: sx(HEAP.s0 + 6), y: HEAP.y, z: WALK }, straight: true };
+    if (run.part === 3) return this.drafts.fighting ? null : { id: 'heap', text: m('Go into the scrap heap'), at: { x: sx(HEAP.s0 + 6), y: HEAP.y, z: WALK }, straight: true };
     const g = super.goal();
     return g && { ...g, straight: true };
   }
@@ -146,13 +146,13 @@ export class Back extends Level implements Inked {
     const run = this.run, key = RiftUI.key;
     const light = (x: Msg, touch: boolean): Msg => { if (touch) run.ui.glow(true); return x; };
     return [
-      { id: 'wall', when: () => this.lost.wall > 1.5, done: () => this.did.wall > 0, text: (t) => light(t ? m('On this side drawings are solid, and ink eats them. Tap the brush') : m('On this side drawings are solid, and ink eats them. Press {key}', { key: key() }), t) },
-      { id: 'lid', when: () => this.lost.lid > 5, done: () => this.did.under > 0, text: (t) => light(m('Solid rock. But what are you standing on?'), t) },
-      { id: 'crowd', when: () => this.fights[0].state === 'on' && this.lines.log.dropped === 0, done: () => this.lines.log.dropped > 0, text: (t) => light(m('They are standing on a drawing. You are not'), t) },
-      { id: 'spilt', when: () => this.lost.spilt > 3, done: () => this.did.drawn > 0, text: (t) => light(t ? m('Something is under that old ink. Hold the brush button and draw it out') : m('Something is under that old ink. Hold {key} and draw it out', { key: key() }), t) },
-      { id: 'pillar', when: () => this.lost.pillar > 7, done: () => this.did.rode > 0, text: () => m('Ink it away, stand where it was, and wait') },
-      { id: 'rush', when: () => this.drafts.fighting && this.drafts.log.rushes > 0 && this.drafts.log.passed + this.drafts.log.faced === 0, done: () => this.drafts.log.passed + this.drafts.log.faced > 0, text: (t) => light(m('It is chalk too: ink in its face. Or ink the floor and drop, and it goes over you'), t) },
-      { id: 'empty', when: () => this.did.empty > 0 && this.ink === 0, done: () => false, text: () => m('Out of ink. It comes back drop by drop, and with everyone you beat') },
+      { id: 'wall', when: () => this.lost.wall > 1.5, done: () => this.did.wall > 0, text: (t) => light(t ? m('Lines are solid on this side. Tap the brush to ink them away') : m('Lines are solid on this side. Press {key} to ink them away', { key: key() }), t) },
+      { id: 'lid', when: () => this.lost.lid > 5, done: () => this.did.under > 0, text: (t) => light(m('Solid rock ahead. Look at what you\'re standing on'), t) },
+      { id: 'crowd', when: () => this.fights[0].state === 'on' && this.lines.log.dropped === 0, done: () => this.lines.log.dropped > 0, text: (t) => light(m('They\'re standing on a drawing. You aren\'t'), t) },
+      { id: 'spilt', when: () => this.lost.spilt > 3, done: () => this.did.drawn > 0, text: (t) => light(t ? m('There\'s something under that old ink. Hold the brush button to soak it up') : m('There\'s something under that old ink. Hold {key} to soak it up', { key: key() }), t) },
+      { id: 'pillar', when: () => this.lost.pillar > 7, done: () => this.did.rode > 0, text: () => m('Ink the pillar away, stand in its spot, and wait') },
+      { id: 'rush', when: () => this.drafts.fighting && this.drafts.log.rushes > 0 && this.drafts.log.passed + this.drafts.log.faced === 0, done: () => this.drafts.log.passed + this.drafts.log.faced > 0, text: (t) => light(m('This one\'s a drawing as well. Ink its face, or ink away the floor and drop underneath'), t) },
+      { id: 'empty', when: () => this.did.empty > 0 && this.ink === 0, done: () => false, text: () => m('Out of ink. It refills slowly, and faster when you beat enemies') },
     ];
   }
 

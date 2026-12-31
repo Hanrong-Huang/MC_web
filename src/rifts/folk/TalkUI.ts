@@ -17,7 +17,7 @@ import './folk.css';
 const PACE = 52;
 export interface Choice { label: Msg; pick(): void; back?: boolean; wares?: boolean }
 
-const HOW = [m('Tap to talk'), m('Tap to talk'), m('Tap the right button to talk'), m('Right click to talk'), m('Look at them, then right click to talk')];
+const HOW = [m('Tap to talk'), m('Tap to talk'), m('Tap the right-hand button to talk'), m('Right-click to talk'), m('Look at them, then right-click to talk')];
 
 export class TalkUI {
   private bark: HTMLElement;

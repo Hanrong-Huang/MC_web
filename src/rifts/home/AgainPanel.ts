@@ -12,7 +12,7 @@ import './home.css';
 const HARD: [Hard, Msg, Msg][] = [
   ['fast', m('Faster creatures'), m('They move a quarter faster')],
   ['camps', m('Fewer camps'), m('Every other camp stays cold')],
-  ['dark', m('Less light'), m('Only the lamps show the way')],
+  ['dark', m('Less light'), m('No light but the lanterns')],
 ];
 export const MEDALS: Record<number, Msg> = { 1: m('Bronze medal'), 2: m('Silver medal'), 3: m('Gold medal') };
 export const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -57,7 +57,7 @@ export function showAgain(root: HTMLElement, audio: AudioEngine, o: AgainOptions
     key(foot, 'Start Over', () => go(on.hard ?? [], true), audio);
     key(foot, 'Back', close, audio);
   } else {
-    txt('p', 'again-text', panel, 'A fresh copy of the rift: what you built is not touched. A bronze medal pays one Rift Shard, silver two, gold three.');
+    txt('p', 'again-text', panel, 'This is a separate copy, so what you built is safe. A bronze medal pays one Rift Shard, silver two, gold three.');
     const list = el('div', 'again-hard', panel);
     const pay = el('div', 'again-pay');
     for (const [id, name, line] of HARD) {

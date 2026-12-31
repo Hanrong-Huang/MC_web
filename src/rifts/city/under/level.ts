@@ -55,7 +55,7 @@ export class Under extends Level {
     key: new THREE.Color(0.34, 0.42, 0.62), dir: new THREE.Vector3(-0.5, 0.35, -0.6).normalize(), near: 44, far: 122,
   };
   override readonly par: [number, number] = [480, 4];
-  override readonly prize = { item: TOPSY, note: m('Whoever its third blow meets loses their weight: up they go, and down again, onto the others'), clue: 'clue:box' };
+  override readonly prize = { item: TOPSY, note: m('Your third hit sends an enemy flying up. It lands on the others'), clue: 'clue:box' };
   readonly pack: Pack;
   readonly pull: Turning;
   readonly place = new CityScene(this.run, true);
@@ -107,9 +107,9 @@ export class Under extends Level {
   /** The nearest stone that isn't in its place yet; with one at hand, the scale it is for; with both there, nothing but the turn is left. */
   private weighing = false;
   private scaling(): Goal {
-    const run = this.run, p = run.player.pos, text = m('Lay both golden scales on the ceiling'), under = (a: Actor, i: number): boolean => Math.abs(a.pos.x - SCALES[i][0]) < 1.5 && Math.abs(a.pos.z - SCALES[i][1]) < 1.5;
+    const run = this.run, p = run.player.pos, text = m('Put something heavy on both golden scales on the ceiling'), under = (a: Actor, i: number): boolean => Math.abs(a.pos.x - SCALES[i][0]) < 1.5 && Math.abs(a.pos.z - SCALES[i][1]) < 1.5;
     const list = run.actors.list.filter((a) => !a.dead && loose(a) && a.pos.z < -100 && a.pos.z > SCALE_WALL), free = SCALES.map((_, i) => i).filter((i) => !list.some((a) => under(a, i)));
-    if (!free.length) return { id: 'scales', text: this.pull.w > 0 ? m('Both stones are right under the scales. Turn the city') : text };
+    if (!free.length) return { id: 'scales', text: this.pull.w > 0 ? m('Both stones are right under the scales. Turn the city over') : text };
     let to: Actor | null = null, d = 1e9;
     for (const a of list) { if (SCALES.some((_, i) => under(a, i))) continue; const l = Math.hypot(a.pos.x - p.x, a.pos.z - p.z); if (l < d) { d = l; to = a; } }
     if (to && d > 4) return { id: 'scales', text, at: { x: to.pos.x, y: LOW, z: to.pos.z }, straight: true };
@@ -121,17 +121,17 @@ export class Under extends Level {
     const light = (x: Msg, touch: boolean): Msg => { if (touch) run.ui.glow(true); return x; };
     const on = (i: number): boolean => this.fights[i].state === 'on', boss = (): boolean => this.tumbler.fighting && !run.show.on;
     return [
-      { id: 'turn', when: () => run.t > 2 && d.turned === 0, done: () => d.turned > 0, text: (t) => light(m('It snows upward here, and the floor you need hangs over the gap. Press {key} and the whole city turns, but not you', key()), t) },
-      { id: 'send', when: () => on(0) && this.fights[0].t > 5 && T.did.sent < 3, done: () => T.did.brought > 3, text: (t) => light(m('Press {key} and they fall to the ceiling. Press it again and they come down, dizzy', key()), t) },
-      { id: 'lift', when: () => here(-44, -56, 7) && p.pos.y < LOW + 3 && !on(0), done: () => p.pos.y > LOW + 5, text: (t) => light(m('Stand on the loose floor by the wall, and press {key}', key()), t) },
-      { id: 'under', when: () => on(1) && T.did.held > 0 && this.pull.seen.crushed === 0, done: () => this.pull.seen.crushed > 0, text: (t) => light(m('A shield holds on when the city turns. Lead it into a golden ring, under a stone, and press {key}', key()), t) },
-      { id: 'hurt', when: () => T.did.struck > 0 && T.since < 3, done: () => T.did.struck > 3, text: () => m('The golden rings show where a stone will come down. Don\'t stand in one when you turn the city') },
-      { id: 'push', when: () => this.weighing && !this.scales.open && this.stuck.t > 5, done: () => this.scales.open || this.scales.lit.some(Boolean), text: () => m('Look up: the scales are on the ceiling. A stone slides away when you hit it, and further when you hold the blow') },
-      { id: 'scale', when: () => here(-126, SCALE_WALL - 1, 16) && !this.scales.open, done: () => this.scales.open, text: () => m('The scales are on the ceiling. Push both stones right under them, then turn the city') },
-      { id: 'shut', when: () => here(-164, -199, 13), done: () => p.pos.z < -199, text: () => m('Each turn opens one thing and shuts another. Turn, see what is open, go, and turn again') },
-      { id: 'house', when: () => on(2) && run.actors.list.some((a) => a.kind.id === 'house' && !a.dead && a.age > 8), done: () => run.actors.list.every((a) => a.kind.id !== 'house' || a.n.crack > 1), text: () => m('It is too heavy to fall with the city. But three stones on its roof bring it to its knees') },
-      { id: 'doll', when: () => boss() && this.tumbler.vain > 7 && this.tumbler.log.heads === 0, done: () => this.tumbler.log.heads > 0, text: (t) => light(m('Its base always finds the ground. Press {key}, and as soon as it has rolled over in the air, press it again: down it comes on its head', key()), t) },
-      { id: 'bore', when: () => boss() && this.tumbler.phase === 2 && run.actors.list.some((a) => a.state === 'bore'), done: () => this.tumbler.log.crushed > 0, text: () => m('Stuck in the floor it doesn\'t fall. Its own shell does: turn the city, and turn it back') },
+      { id: 'turn', when: () => run.t > 2 && d.turned === 0, done: () => d.turned > 0, text: (t) => light(m('The floor you need is hanging over the gap. Press {key} to turn the whole city over. You stay put', key()), t) },
+      { id: 'send', when: () => on(0) && this.fights[0].t > 5 && T.did.sent < 3, done: () => T.did.brought > 3, text: (t) => light(m('Press {key} and they fall to the ceiling. Press it again and they land back down, dizzy', key()), t) },
+      { id: 'lift', when: () => here(-44, -56, 7) && p.pos.y < LOW + 3 && !on(0), done: () => p.pos.y > LOW + 5, text: (t) => light(m('Stand on the loose bit of floor by the wall and press {key}', key()), t) },
+      { id: 'under', when: () => on(1) && T.did.held > 0 && this.pull.seen.crushed === 0, done: () => this.pull.seen.crushed > 0, text: (t) => light(m('Shield bearers hold on when the city turns. Lure one into a golden ring, where there\'s a stone above, and press {key}', key()), t) },
+      { id: 'hurt', when: () => T.did.struck > 0 && T.since < 3, done: () => T.did.struck > 3, text: () => m('A stone lands in every golden ring. Don\'t be in one when you turn the city') },
+      { id: 'push', when: () => this.weighing && !this.scales.open && this.stuck.t > 5, done: () => this.scales.open || this.scales.lit.some(Boolean), text: () => m('Look up, the scales are on the ceiling. Hit a stone to slide it. Hold attack and let go to slide it further') },
+      { id: 'scale', when: () => here(-126, SCALE_WALL - 1, 16) && !this.scales.open, done: () => this.scales.open, text: () => m('The scales are on the ceiling. Push both stones right under them, then turn the city over') },
+      { id: 'shut', when: () => here(-164, -199, 13), done: () => p.pos.z < -199, text: () => m('Each turn opens one thing and shuts another. Turn, see what\'s open, go, turn again') },
+      { id: 'house', when: () => on(2) && run.actors.list.some((a) => a.kind.id === 'house' && !a.dead && a.age > 8), done: () => run.actors.list.every((a) => a.kind.id !== 'house' || a.n.crack > 1), text: () => m('It\'s too heavy to fall with the city. Drop three stones on its roof and it goes down on its knees') },
+      { id: 'doll', when: () => boss() && this.tumbler.vain > 7 && this.tumbler.log.heads === 0, done: () => this.tumbler.log.heads > 0, text: (t) => light(m('It always lands on its base. Press {key}, wait for it to somersault in the air, then press again. It lands on its head', key()), t) },
+      { id: 'bore', when: () => boss() && this.tumbler.phase === 2 && run.actors.list.some((a) => a.state === 'bore'), done: () => this.tumbler.log.crushed > 0, text: () => m('It\'s dug in, so it won\'t fall. The old shell it left up there will. Turn the city over, then over again') },
     ];
   }
 

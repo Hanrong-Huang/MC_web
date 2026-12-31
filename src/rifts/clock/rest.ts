@@ -175,8 +175,8 @@ export class Rest {
     const p = this.run.player, { y } = GARDEN, in_ = (): boolean => p.pos.y > y - 3 && p.pos.y < y + 6 && Math.hypot(p.pos.x, p.pos.z) < 31;
     return [
       { id: 'cage', when: () => this.aboard && Math.abs(this.goal - this.y) < 0.1, done: () => this.did.rode > 1, text: () => m('{up} takes the lift up a storey, {down} takes it down', { up: keyMsg(bindingFor('jump')), down: keyMsg(bindingFor('sneak')) }) },
-      { id: 'sow', when: () => in_() && this.did.grown < 6, done: () => this.did.grown > 5, text: () => m('Walk round the garden with the clock, to the right, and what is sown here grows up to four times as fast') },
-      { id: 'under', when: () => p.swimming && p.pos.y < 11, done: () => false, text: () => m('Something shines at the bottom of the tank') },
+      { id: 'sow', when: () => in_() && this.did.grown < 6, done: () => this.did.grown > 5, text: () => m('Walk clockwise round the garden and anything planted here grows up to four times as fast') },
+      { id: 'under', when: () => p.swimming && p.pos.y < 11, done: () => false, text: () => m('Something\'s shining at the bottom of the tank') },
     ];
   }
 }

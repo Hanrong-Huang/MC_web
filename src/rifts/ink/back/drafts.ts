@@ -19,11 +19,11 @@ import type { Back } from './level';
 import { HEAP, sx } from './sheet';
 
 const AIM = 1.15, RUSH = 19, HIGH = 0.9, STUCK = 1.7, DOWN = 3, HARDER = 1.35;
-const TEACH: Msg = m('Ink in its face, or ink the floor and drop: it goes over you');
+const TEACH: Msg = m('Ink its face, or ink away the floor and drop underneath');
 type Move = 'off' | 'enter' | 'swim' | 'aim' | 'rush' | 'high' | 'stoop' | 'stuck' | 'down' | 'calm';
 interface Draft { body: Body; bit: Actor | null; i: number; hp: number; max: number; state: Move; t: number; x: number; y: number; z: number; dir: number; size: number; seed: number; pit: boolean; hit: number; got: number; to: number }
 const LIFE = [[90], [75, 75], [60, 60, 60]];
-const TITLES: Msg[] = [m('The first draft'), m('Two more, and they are cross'), m('All of them')];
+const TITLES: Msg[] = [m('The first draft'), m('Two more, and they\'re cross'), m('Here they all come')];
 const place: Kind['model'] = (k) => { k.bone('root', null, 0, 0, 0); k.box('root', 0, 0, 0, 0.1, 0.1, 0.1, '#1b1a1e'); return { legLen: 1 }; };
 
 export class Drafts implements RiftBoss {
@@ -208,7 +208,7 @@ export class Drafts implements RiftBoss {
       d.dir = other ? -other.dir : p.pos.x > mid ? 1 : -1;
       this.run.blows.warn(`rush${d.i}`, { from: d, secs: AIM, lasts: 2.4, trick: true, hint: TEACH });
       this.sfx(d, 'roar', 5, 0.7);
-    } else { this.run.blows.warn(`stoop${d.i}`, { from: d, secs: HIGH + 0.2, hint: m('Step aside, and strike while its head is stuck') }); this.sfx(d, 'warn', 3); }
+    } else { this.run.blows.warn(`stoop${d.i}`, { from: d, secs: HIGH + 0.2, hint: m('Step aside, then hit it while its head is stuck') }); this.sfx(d, 'warn', 3); }
     this.wait = (rush ? 3.4 : 2.9) - this.phase * 0.45;
   }
 

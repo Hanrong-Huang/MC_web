@@ -175,4 +175,4 @@ export class Guide {
 }
 
 /** Where to when the run is won. */
-export const OUT: Msg = m('It is over. Walk into the light to go home');
+export const OUT: Msg = m('It\'s over. Walk into the light to go home');

@@ -77,10 +77,10 @@ export class Sheet extends Stage {
     for (let i = 0; i < FULL; i++) this.drops.push(el('i', '', this.pot));
     const p = run.player, key = { key: RiftUI.key() }, light = (x: Msg, touch: boolean): Msg => { if (touch) run.ui.glow(true); return x; }, z = (): number => p.pos.z - BZ;
     this.cues = [
-      { id: 'b-line', when: () => run.t > 1.2 && z() < -10 && z() > -30, done: () => this.log.roads > 0, text: (t) => light(t ? m('Tap the brush: a line runs out from your feet. Off the paper it is a road') : m('Press {key}: a line runs out from your feet. Off the paper it is a road', key), t) },
-      { id: 'b-hold', when: () => this.fights[0].state === 'on', done: () => this.log.held > 2, text: (t) => light(m('A line through them holds them fast'), t) },
-      { id: 'b-on', when: () => !run.view.away && z() < -62 && z() > -84, done: () => p.pos.z - BZ < -86, text: (t) => light(m('Draw on from the end of the road, up the way you look'), t) },
-      { id: 'b-ink', when: () => !run.view.away && this.ink <= 1, done: () => false, text: () => (this.ink ? m('One line left in the brush. It fills up on paper') : m('The brush is dry. Stand still for one more line, or go back to the paper')) },
+      { id: 'b-line', when: () => run.t > 1.2 && z() < -10 && z() > -30, done: () => this.log.roads > 0, text: (t) => light(t ? m('Tap the brush to draw a line from your feet. Past the edge of the paper, it\'s a road') : m('Press {key} to draw a line from your feet. Past the edge of the paper, it\'s a road', key), t) },
+      { id: 'b-hold', when: () => this.fights[0].state === 'on', done: () => this.log.held > 2, text: (t) => light(m('Draw a line through the enemies to pin them down'), t) },
+      { id: 'b-on', when: () => !run.view.away && z() < -62 && z() > -84, done: () => p.pos.z - BZ < -86, text: (t) => light(m('Keep drawing from the end of the road. It goes where you look, even up'), t) },
+      { id: 'b-ink', when: () => !run.view.away && this.ink <= 1, done: () => false, text: () => (this.ink ? m('One line left. The brush refills on paper') : m('The brush is dry. Stand still to get one more line, or go back to the paper')) },
     ];
   }
 
@@ -135,10 +135,10 @@ export class Sheet extends Stage {
   }
   override goal(): Goal | null {
     const p = this.run.player.pos, f = this.fights.find((q) => q.state === 'on' || q.state === 'over');
-    if (f) return { id: 'fight', text: m('Wave {n} of {m}. Beat them all and the way opens', { n: Math.max(1, f.wave + 1), m: WAVES[f.i].length }) };
+    if (f) return { id: 'fight', text: m('Wave {n} of {m}. Beat them all to open the way', { n: Math.max(1, f.wave + 1), m: WAVES[f.i].length }) };
     if (this.done) return null;
     const i = LEAVES.findIndex((l, n) => n < 6 && p.z > BZ + l.z1 - 4), l = LEAVES[i < 0 ? 5 : i];
-    return { id: `leaf${i}`, text: m('Draw a road to the next sheet, and cross on it'), at: { x: BX + (l.x0 + l.x1 + 1) / 2, y: l.y, z: BZ + l.z1 - 4 }, straight: true };
+    return { id: `leaf${i}`, text: m('Draw a road to the next sheet and walk across'), at: { x: BX + (l.x0 + l.x1 + 1) / 2, y: l.y, z: BZ + l.z1 - 4 }, straight: true };
   }
   override get charged(): boolean { return this.ink > 0; }
   override get glyph(): string { return 'ink'; }

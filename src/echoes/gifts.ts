@@ -37,8 +37,8 @@ export function gift(what: keyof typeof GIFTS, rnd: () => number = Math.random):
 
 /** what the player is told when the first change has come */
 export const NEWS: Record<'city' | 'ink' | 'clock' | 'giant', string> = {
-  city: 'An island hangs over the land, upside down. Stand under it and use Flip.',
-  ink: 'Ink cranes fly when it rains now. Follow one to where it lands.',
-  clock: 'The dial is whole again. At midnight, listen for a bell in the Overworld.',
-  giant: 'Someone huge walked here and put down a teacup. Its door is for small guests.',
+  city: 'An island is hanging upside down in the sky. Stand under it and use Flip to get up there.',
+  ink: 'Now ink cranes fly over when it rains. Follow one and see where it lands.',
+  clock: 'The clock face is whole again. At midnight, listen for a bell in the Overworld.',
+  giant: 'A giant came past here and left a teacup. There\'s a door in the bottom for small visitors.',
 };

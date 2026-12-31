@@ -32,7 +32,7 @@ export function treasure(run: Run, key: string, s: { x: number; y: number; z: nu
   p.addEffect('absorption', 240, 1);
   p.hp = 20;
   run.sfx('camp');
-  run.host.toast(m('Four yellow hearts, for looking around'));
+  run.host.toast(m('Four extra yellow hearts. Well spotted'));
   for (let n = 0; n < 24; n++) shimmer(s.x, s.y, s.z, 1.2, 1, 99, up);
 }
 

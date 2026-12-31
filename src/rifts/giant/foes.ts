@@ -76,7 +76,7 @@ const down = (a: Actor): boolean => a.stun > 0 && !a.onGround;
 // --- the tin beetle: a run straight at you; a wall, or a sweep, puts it on its back ---------------------
 
 /** what helps against whom: said to whoever keeps being caught */
-const HELP: Record<string, Msg> = { beetle: m('The beetle: jump on its back while you are small'), soldier: m('The soldier: shrink, and the blow goes over your head'), top: m('The top: shrink, and grow under it when it comes'), major: m('The drum major: shrink, run between his feet, and grow') };
+const HELP: Record<string, Msg> = { beetle: m('The beetle: shrink and jump on its back'), soldier: m('The soldier: shrink, and it swings over your head'), top: m('The top: shrink, then grow right under it'), major: m('The drum major: shrink, run between his feet, and grow') };
 const REV = 0.6;
 export const beetle: Kind = {
   id: 'beetle', hp: 22, box: { w: 0.85, h: 0.75 }, weight: 0.1, speed: 4, model: beetleModel, burst: 0xb8432f,

@@ -19,7 +19,7 @@ const FAR = 17, EDGE = 6;
 const DMG = 20;
 
 export class Flight implements Feat {
-  readonly what = m('your ink becomes a dragon and sweeps through the whole picture');
+  readonly what = m('your ink turns into a dragon and sweeps across the whole painting');
   readonly glyph = 'great-ink';
   readonly pace = 0.3;
   private body: Body;

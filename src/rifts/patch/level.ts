@@ -138,7 +138,7 @@ export class Patch extends Level {
     const run = this.run, s = Math.round(run.save.time);
     this.leaving = 3.4;
     run.sfx('title');
-    run.ui.title(m('The world is finished'), m('{time}, longest combo {n}', { time: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, n: run.combat.tally.best }));
+    run.ui.title(m('The world\'s finished'), m('{time}, longest combo {n}', { time: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, n: run.combat.tally.best }));
   }
   /** (tests) */
   skip(i: number): void { this.go(i); }
@@ -152,7 +152,7 @@ export class Patch extends Level {
   override goal(): Goal | null {
     const e = this.run.map.at(`exit:${this.at}`), last = this.at >= this.parts.length - 1;
     if (this.passing >= 0) return null;
-    if (this.stage.done) return { id: `exit${this.at}`, text: last ? OUT : m('On into the light: {name}', { name: this.parts[this.at + 1].name }), at: e, straight: this.run.view.away };
+    if (this.stage.done) return { id: `exit${this.at}`, text: last ? OUT : m('Into the light: {name}', { name: this.parts[this.at + 1].name }), at: e, straight: this.run.view.away };
     return this.stage.goal();
   }
 

@@ -27,30 +27,30 @@ interface Outside { hello: Msg[]; words: Msg[]; calls: Msg[]; good: Good & { can
 const worn = (h: Here): { id: number; dur?: number } | null => { const v = h.run.player.inventory, s = v.slots[v.selected]; return s && def(s.id).durability && s.dur !== undefined && s.dur < def(s.id).durability! ? s : null; };
 const LIFE: Record<GateId, Outside> = {
   ink: {
-    hello: [m('So this is what it looks like when nobody has drawn it. There are no edges anywhere.'), m('I shall not mend any of it. But if you have something that is worn, that I can do.')],
-    words: [m('I looked for a tear in the sky. There isn\'t one. I keep looking.'), m('Things have a back here. Did you know? I walked round a tree this morning.')],
-    calls: [m('Mind the wind. I am paper, you know.'), m('Nothing to mend for miles. It is very restful.')],
-    good: { id: 'mend', name: m('Mending'), line: m('What you hold in your hand is as good as new'), price: 12, can: (h) => (worn(h) ? null : m('Hold in your hand what is worn, and ask me again.')), take: (h) => { const s = worn(h); if (s) delete s.dur; }, done: m('There. You won\'t find the place.'),
+    hello: [m('Nobody drew this. Hm. No edges.'), m('I won\'t touch anything. Your tools, though. Bring them when they wear out.')],
+    words: [m('Checked the sky for tears. None. I\'ll check again tomorrow.'), m('Walked all the way round a tree this morning. It does have a back.')],
+    calls: [m('If the wind picks up, grab me. I\'m paper.'), m('Walked a mile. Sat down. Walked back.')],
+    good: { id: 'mend', name: m('Mending'), line: m('Makes what you\'re holding as good as new'), price: 12, can: (h) => (worn(h) ? null : m('Which one? Hold it up.')), take: (h) => { const s = worn(h); if (s) delete s.dur; }, done: m('Done. You won\'t find the join.'),
       draw: pic(['................', '..........bbb...', '.........bwwb...', '........bwwb....', '.......bwwb.....', '......bwwb......', '.....bwwb.......', '....bkkb........', '...bkkb.........', '..bkkb..........', '..bbb..tttttt...', '......tt....tt..', '.....t........t.', '......tt....tt..', '........tttt....', '................'], { b: '#3a3f4d', w: '#e8dfc9', k: '#5d7fa8', t: '#b48a52' }) },
   },
   clock: {
-    hello: [m('Good evening. Or was it morning? I will know in a moment.'), m('The sun goes round out here, all by itself, and nobody winds it. I have asked. If you ever need it a little sooner, tell me.')],
-    words: [m('I set my watch by the cocks. They are half a beat early, all of them.'), m('Somebody said hello to me. Yesterday, I think. I must answer.')],
-    calls: [m('Ah, there you ... are.'), m('It is about to be a fine day. Any moment.')],
-    good: { id: 'dawn', name: m('An early morning'), line: m('He gives the sun a push, and the night is over'), price: 10, can: (h) => (h.run.host.night?.() === false ? m('But it is day. Come to me when it is dark. Or did you?') : null), take: (h) => { h.run.host.morning?.(); }, done: m('There it comes. I pushed it a moment ago.'),
+    hello: [m('Good evening. Or is it morning? Give me a second.'), m('The sun goes round by itself out here. Nobody winds it, I asked. If you want it up a bit sooner, tell me.')],
+    words: [m('I set my watch by the cockerels. They\'re all fast.'), m('Somebody said hello to me. Yesterday, I think. I\'d better say hello back.')],
+    calls: [m('Ah, there you are. No, there. You moved.'), m('It\'s going to be a lovely day. Oh, it is one.')],
+    good: { id: 'dawn', name: m('An early sunrise'), line: m('Gives the sun a push and ends the night'), price: 10, can: (h) => (h.run.host.night?.() === false ? m('It\'s daytime. Come back when it\'s dark. Or have you just been?') : null), take: (h) => { h.run.host.morning?.(); }, done: m('Up it comes. I pushed it a moment ago.'),
       draw: pic(['................', '................', '.......yy.......', '...y...yy...y...', '....y......y....', '......yyyy......', '.....yoooov.....', '.yy.yoooooov.yy.', '....yoooooov....', 'kkkkkkkkkkkkkkkk', '................', '..kkkkkkkkkkkk..', '................', '....kkkkkkkk....', '................', '................'], { y: '#f0c860', o: '#f2a24a', v: '#d87a3a', k: '#4a5470' }) },
   },
   city: {
-    hello: [m('Hello! Down there! No: right here. Everybody is on the same street. How practical.'), m('It gets properly dark in this place. I have brought some lamps. Somebody has to.')],
-    words: [m('I dropped my hat, and it fell. Just fell. And then it lay there. I watched it for an hour.'), m('You have one sky and it is always up. I sleep badly, but I like it.')],
-    calls: [m('One lamp here, and it is a street.'), m('I still hold on to things. Out of habit.')],
-    good: { id: 'lamps', item: B.PAPER_LANTERN, count: 4, line: m('From the street that hangs over the other one'), price: 8, done: m('Hang them high. That way both sides have something of it.') },
+    hello: [m('Hey! Down th... no, you\'re right here! We\'re all on one street!'), m('It gets really dark here! Good job I brought my lamps.')],
+    words: [m('I dropped my hat, and it fell down, and it stayed there. That\'s it! It just stays there!'), m('Your sky\'s always up. I keep checking.')],
+    calls: [m('This bit needs a lamp. Mind if I...? There!'), m('I still hold on to things when I walk. You never know.')],
+    good: { id: 'lamps', item: B.PAPER_LANTERN, count: 4, line: m('From Eave, on the other street'), price: 8, done: m('Hang them up high! Then both sides get some light.') },
   },
   giant: {
-    hello: [m('So big, all of it, and nobody dusts. I have measured the grass. It is far too long for you.'), m('It gets cold out here at night. Let me put something on you.')],
-    words: [m('A sheep came by. It wears everything it has. I had to sit down.'), m('Eight hands, and for once there is room for all of them.')],
-    calls: [m('Stand up straight, child.'), m('Mind the thread. It is round the tree, and back.')],
-    good: { id: 'vest', name: m('A Quilted Vest'), line: m('Four yellow hearts that take the blows first'), price: 14, take: (h) => { h.run.player.addEffect('absorption', 300, 1); }, done: m('Arms up. Good. Now go and get it dirty.'),
+    hello: [m('It\'s ever so big, and nobody dusts. I measured the grass. It\'s much too long, it\'ll catch on your trousers.'), m('It gets cold out here at night. Come here, let me put something on you.')],
+    words: [m('A sheep came by. All that wool, and not one button. I had to sit down.'), m('Room to stretch all eight at last.')],
+    calls: [m('Stand up straight, dear.'), m('Mind the thread. It goes round the tree and back again.')],
+    good: { id: 'vest', name: m('A Quilted Waistcoat'), line: m('Four yellow hearts, used up before your own'), price: 14, take: (h) => { h.run.player.addEffect('absorption', 300, 1); }, done: m('Arms up. There. Now go and get it filthy, I know you will.'),
       draw: pic(['................', '..rrr......rrr..', '..rryr....ryrr..', '..ryyrrrrrryyr..', '..rbbrggggrbbr..', '...bbrggggrbb...', '...yyrbbbbryy...', '...yyrbbbbryy...', '...ggryyyyrgg...', '...ggryyyyrgg...', '...bbrrrrrrbb...', '...bbrggggrbb...', '...rrrrrrrrrr...', '................', '................', '................'], { r: '#8c3a2c', y: '#e8b84a', b: '#4f7fae', g: '#6a9a68' }) },
   },
 };
@@ -152,8 +152,8 @@ export class Neighbours {
     const l = this.with; if (!l) return;
     this.curtain(true);
     const c: Choice[] = [
-      { label: m('Can you do something for me?'), wares: true, pick: () => this.wares(l) },
-      { label: m('You may go home again, if you like'), pick: () => { this.curtain(false); this.ui!.open(l.who.name); this.speak([m('Then I will. You know where I am.')], () => { this.here(l.rift).set(OUT_THERE(l.who.id), 0); this.end(); this.host.save(); this.tick = 0; }); } },
+      { label: m('Could you help me with something?'), wares: true, pick: () => this.wares(l) },
+      { label: m('You can go home if you like'), pick: () => { this.curtain(false); this.ui!.open(l.who.name); this.speak([m('All right. You know where to find me.')], () => { this.here(l.rift).set(OUT_THERE(l.who.id), 0); this.end(); this.host.save(); this.tick = 0; }); } },
       { label: m('Goodbye'), back: true, pick: () => this.end() },
     ];
     this.ui!.ask(l.who.name, this.last, c);
@@ -166,7 +166,7 @@ export class Neighbours {
     this.ui!.shop(l.who.name, [g, ...own], this.rifts.purse, () => false, (q) => {
       const say = (t: Msg): void => { this.curtain(false); this.ui!.open(l.who.name); this.speak([t], () => this.ask()); }, no = q === g ? g.can?.(h) ?? null : null;
       if (no) { say(no); return; }
-      if (this.rifts.purse < q.price) { host.audio.play('fail'); host.toast(m('{n} more buttons and it is yours', { n: q.price - this.rifts.purse })); return; }
+      if (this.rifts.purse < q.price) { host.audio.play('fail'); host.toast(m('You need {n} more buttons', { n: q.price - this.rifts.purse })); return; }
       this.rifts.purse -= q.price;
       if (q !== g) h.set(`had:${q.id}`);
       if (q.item) { host.give([{ id: q.item, count: q.count ?? 1 }]); host.toast(m('{item} is in your bag', { item: m(def(q.item).label) })); }

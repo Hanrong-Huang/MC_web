@@ -248,7 +248,7 @@ export class Dragon implements RiftBoss {
     this.shed(); this.enter('shift'); this.great = false; this.drops = this.storm = 0; this.told = false; this.bag_.length = 0; this.last = '';
     this.at('roar'); this.run.shake(0.8, 0.28);
     const two = this.phase === 2;
-    if (!this.near) this.arena(); else this.run.stage({ title: two ? m('It is thirsty') : m('It tears the night open'), at: { x: this.cx, y: this.y + 5, z: 3 }, far: 24, high: 4, act: () => this.arena() });
+    if (!this.near) this.arena(); else this.run.stage({ title: two ? m('It\'s thirsty') : m('It rips the sky open'), at: { x: this.cx, y: this.y + 5, z: 3 }, far: 24, high: 4, act: () => this.arena() });
     const p = this.run.player; if (!p.dead) p.hp = Math.min(20, p.hp + 8); if (p.hunger < 14) p.hunger = 14;
     this.n = 0;
   }
@@ -473,7 +473,7 @@ export class Dragon implements RiftBoss {
         const T = this.again_ ? 1.8 : 4.2, k = clamp01(this.t / T), w = k * 6.6 + 0.4;
         const far = 1 - smooth(k * 1.2 - 0.2);
         this.lead(b, cx + 24 * Math.cos(w) + far * 5, y + 8 + 3.4 * Math.sin(w * 1.6), 2 - 34 * far * (this.again_ ? 0.4 : 1));
-        if (!this.again_ && this.got === 0 && k > 0.5) { this.got = 1; this.at('roar'); run.shake(1, 0.26); if (this.near) run.ui.title(m('The Ink Dragon'), m('Only what has colour can be struck.')); jaw = 1; }
+        if (!this.again_ && this.got === 0 && k > 0.5) { this.got = 1; this.at('roar'); run.shake(1, 0.26); if (this.near) run.ui.title(m('The Ink Dragon'), m('You can only hit it where it has colour')); jaw = 1; }
         if (k > 0.5 && k < 0.8) jaw = 1;
         if (k >= 1) { this.phase = 1 + (run.party ? this.from0 : this.won); if (this.phase > 1) this.arena(); this.bag.met = 1; this.wait = 1; this.ang = 0; this.enter('swim'); }
         break;
@@ -725,7 +725,7 @@ export class Dragon implements RiftBoss {
   private tell(what: 'breath' | 'coil', secs: number): void {
     if (this.stung < 3 || (what === 'breath' ? this.log.drunk : this.log.untied) > 0) return;
     const key = RiftUI.key(), touch = touchUI();
-    if (this.near) this.run.ui.say(what === 'breath' ? (touch ? m('Hold the brush button and drink the ink out of its breath') : m('Hold {key} and drink the ink out of its breath', { key })) : touch ? m('Hold the brush button: draw the ink out of the ring round you') : m('Hold {key}: draw the ink out of the ring round you', { key }), secs);
+    if (this.near) this.run.ui.say(what === 'breath' ? (touch ? m('It\'s breathing ink. Face it and hold the brush button to soak it up') : m('It\'s breathing ink. Face it and hold {key} to soak it up', { key })) : touch ? m('Hold the brush button to open a gap in the ring of ink') : m('Hold {key} to open a gap in the ring of ink', { key }), secs);
     this.run.ui.glow(true);
   }
   private next(): void {
@@ -751,12 +751,12 @@ export class Dragon implements RiftBoss {
       case 'dive3': this.twice = 2; this.dive(); break;
       case 'storm': this.twice = 1; this.storm = 11; this.gap = 0.6; this.dive(); break;
       case 'rain': this.rainfall(9); break;
-      case 'tear': this.enter('tear'); this.drops = 4; this.at('warnTear', -2); this.warn('tear', { from: p.pos, secs: 0.9, hint: m('Out from under the red line') }); break;
-      case 'gulp': this.gulp(g); this.warn('gulp', { from: this.pos, secs: GULP, hint: m('Strike its throat') }); break;
+      case 'tear': this.enter('tear'); this.drops = 4; this.at('warnTear', -2); this.warn('tear', { from: p.pos, secs: 0.9, hint: m('Get off the red line') }); break;
+      case 'gulp': this.gulp(g); this.warn('gulp', { from: this.pos, secs: GULP, hint: m('Hit its throat') }); break;
       case 'call': for (let i = 0; this.led && i < 2; i++) { const s = i ? 1 : -1, a = run.actors.add(i ? KINDS.faint : KINDS.brolly, this.cx + s * (17 - this.in_), this.y, WALK); splash(a.pos.x, this.y, 9); } this.rainfall(6); break;
-      case 'breath': this.hand = g[0] as 1 | -1; this.enter('inhale'); this.at('warnBreath', -2); this.warn('breath', { from: this.pos, secs: INHALE, trick: true, hint: m('Ink. Hold {key} and drink it', { key }) }); this.tell('breath', INHALE + BREATH); break;
-      case 'coil': this.low = g[0]; this.sip = 0; this.enter('coil'); this.at('warnWind', -4); this.at('swish', -8); this.warn('coil', { from: this.pos, secs: COIL, trick: true, hint: m('A ring of ink. Hold {key} and draw a gap in it', { key }) }); this.tell('coil', COIL + 0.6); break;
-      case 'wave': this.hand = g[0] as 1 | -1; this.tick = 0; this.enter('swell'); this.at('roar', -5); this.at('warnTear', -6); this.warn('wave', { from: this.pos, secs: SWELL + 1.4, trick: true, hint: m('Ink a stone and get behind it') }); break;
+      case 'breath': this.hand = g[0] as 1 | -1; this.enter('inhale'); this.at('warnBreath', -2); this.warn('breath', { from: this.pos, secs: INHALE, trick: true, hint: m('That\'s ink. Hold {key} to soak it up', { key }) }); this.tell('breath', INHALE + BREATH); break;
+      case 'coil': this.low = g[0]; this.sip = 0; this.enter('coil'); this.at('warnWind', -4); this.at('swish', -8); this.warn('coil', { from: this.pos, secs: COIL, trick: true, hint: m('Ink all round you. Hold {key} to open a gap', { key }) }); this.tell('coil', COIL + 0.6); break;
+      case 'wave': this.hand = g[0] as 1 | -1; this.tick = 0; this.enter('swell'); this.at('roar', -5); this.at('warnTear', -6); this.warn('wave', { from: this.pos, secs: SWELL + 1.4, trick: true, hint: m('Ink the outline of a stone and hide behind it') }); break;
     }
   }
   /** drops that fall while it does something else */

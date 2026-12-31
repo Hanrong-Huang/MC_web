@@ -48,7 +48,7 @@ export class Night extends Level {
     key: new THREE.Color(0.12, 0.17, 0.27), dir: new THREE.Vector3(0.8232, 0.5659, -0.0515), near: 34, far: 110,
   };
   override readonly par: [number, number] = [420, 4];
-  override readonly prize = { item: CATS_PAW, note: m('Its third blow is a paw out of the dark, down on all of them at once'), clue: 'clue:label' };
+  override readonly prize = { item: CATS_PAW, note: m('The third hit brings a giant paw down on everyone at once'), clue: 'clue:label' };
   readonly size = new Size(this.run);
   readonly tricks = new Tricks(this.run, this.size);
   readonly band = new Band(this.run);
@@ -137,30 +137,30 @@ export class Night extends Level {
   override goal(): Goal | null {
     const run = this.run, p = run.player.pos, i = this.leg, at = (x: number, z: number, y = F): { x: number; y: number; z: number } => ({ x, y, z });
     if (this.won) return { id: 'out', text: OUT, at: run.map.at('end') };
-    if (i === 0) return this.things.crate('bed').down ? { id: 'bedout', text: m('Out from under the bed'), at: at(42, 64.5) } : { id: 'bed', text: m('Find a way out from under the bed'), at: at(32, 64.5) };
-    if (i === 1) return this.props.isDown(BUTTON.id) ? { id: 'gate', text: m('Through the gate'), at: at((GATE.x0 + GATE.x1) / 2, 51) } : { id: 'button', text: m('Open the gate: there is a stiff button'), at: at((BUTTON.x0 + BUTTON.x1) / 2, (BUTTON.z0 + BUTTON.z1) / 2) };
+    if (i === 0) return this.things.crate('bed').down ? { id: 'bedout', text: m('Get out from under the bed'), at: at(42, 64.5) } : { id: 'bed', text: m('Find a way out from under the bed'), at: at(32, 64.5) };
+    if (i === 1) return this.props.isDown(BUTTON.id) ? { id: 'gate', text: m('Go through the gate'), at: at((GATE.x0 + GATE.x1) / 2, 51) } : { id: 'button', text: m('Open the gate with the stiff button'), at: at((BUTTON.x0 + BUTTON.x1) / 2, (BUTTON.z0 + BUTTON.z1) / 2) };
     if (i === 2) {
       const s = this.fights.get(1).state;
-      if (s === 'wait') return { id: 'watch', text: m('Past the night watch'), at: at(86, 40) };
+      if (s === 'wait') return { id: 'watch', text: m('Get past the night watch'), at: at(86, 40) };
       if (s !== 'done') { const a = this.fights.left; return { id: 'fight', text: m('Get rid of the night watch'), ...(a ? { at: a.pos, foe: true, straight: true } : {}) }; }
       const e = RULER.high * (RULER.half - 1), hx = RULER.x + e; // (first where the cat is wanted, then where you are)
       return { id: 'over', text: m('Get over the high wall'), at: at(this.cat.coming(hx, RULER.z) ? RULER.x - e : hx, RULER.z) };
     }
-    if (p.x > 57.5 && p.y > F + 4) return { id: 'down', text: m('Down to the box with the holes in it'), at: at(52, 31), straight: true };
-    return this.cat.inBox ? { id: `flap${this.things.left}`, text: m('Shut a flap while it is in there') } : { id: `box${this.things.left}`, text: m('Get the cat into its own box'), at: at((BOX.x0 + BOX.x1) / 2, (BOX.z0 + BOX.z1) / 2) };
+    if (p.x > 57.5 && p.y > F + 4) return { id: 'down', text: m('Go down to the box with the air holes'), at: at(52, 31), straight: true };
+    return this.cat.inBox ? { id: `flap${this.things.left}`, text: m('Shut a flap while the cat\'s inside') } : { id: `box${this.things.left}`, text: m('Get the cat into its own box'), at: at((BOX.x0 + BOX.x1) / 2, (BOX.z0 + BOX.z1) / 2) };
   }
   private hints(): Cue[] {
     const run = this.run, p = run.player, d = this.did, T = this.things, C = this.cat, key = (): { key: Msg } => ({ key: RiftUI.key() });
     const light = (x: Msg, touch: boolean): Msg => { if (touch) run.ui.glow(true); return x; }, here = (id: string, secs: number): boolean => this.stuck.id === id && this.stuck.t > secs;
     return [
-      { id: 'heavy', when: () => here('bed', 9) && d.thumps === 0, done: () => d.thumps > 0, text: () => m('You can\'t move that carton. Something out there could') },
-      { id: 'call', when: () => here('bed', 20) && !T.crate('bed').down, done: () => T.crate('bed').down, text: (t) => light(t ? m('Beside the carton, tap to be small and tap again to grow: that thumps, and the cat jumps on it') : m('Beside the carton, press {key} to be small and again to grow: that thumps, and the cat jumps on it', key()), t) },
-      { id: 'dark', when: () => this.leg === 1 && C.log.seen > 0, done: () => C.log.seen === 0 || run.t > 40, text: () => m('What the light touches, it sees. Go round behind the cartons, small') },
-      { id: 'button', when: () => this.leg === 1 && !this.props.isDown(BUTTON.id) && (this.props.stiff > 0 || here('button', 40)), done: () => this.props.isDown(BUTTON.id), text: (t) => light(m('Too stiff for you, but not for the cat. Grow on it, be small again, and run'), t) },
-      { id: 'watch', when: () => !!this.fights.on && this.fights.on.t > 6 && d.squashed === 0, done: () => d.squashed > 0, text: (t) => light(m('Grow in the middle of them, be small again and slip away. The cat lands on them all'), t) },
-      { id: 'ruler', when: () => this.leg === 2 && this.fought && here('over', 10), done: () => T.ruler.thrown > 0, text: (t) => light(T.ruler.heavy > 0 ? m('Small, you fly much higher') : m('Grow under the red end of the ruler. Then be small and run through the hole to the green end, before the cat lands on the red one'), t) },
-      { id: 'boxin', when: () => run.part === 3 && !C.inBox && C.log.boxed === 0 && p.pos.y < F + 3 && this.stuck.t > 12, done: () => C.log.boxed > 0, text: (t) => light(m('In by the hole at the foot of the box. Grow in there, be small again, and out by the hole'), t) },
-      { id: 'flap', when: () => run.part === 3 && C.log.boxed > 0 && T.left === 4 && (C.inBox || this.stuck.t > 6), done: () => T.left < 4, text: (t) => light(m('While it is in there, grow under a flap from outside: it pulls the flap shut'), t) },
+      { id: 'heavy', when: () => here('bed', 9) && d.thumps === 0, done: () => d.thumps > 0, text: () => m('You can\'t move that carton. The cat can') },
+      { id: 'call', when: () => here('bed', 20) && !T.crate('bed').down, done: () => T.crate('bed').down, text: (t) => light(t ? m('Next to the carton, tap to shrink and tap again to grow. The thump makes the cat pounce there') : m('Next to the carton, press {key} to shrink and again to grow. The thump makes the cat pounce there', key()), t) },
+      { id: 'dark', when: () => this.leg === 1 && C.log.seen > 0, done: () => C.log.seen === 0 || run.t > 40, text: () => m('It sees whatever its light touches. Shrink and go round behind the cartons') },
+      { id: 'button', when: () => this.leg === 1 && !this.props.isDown(BUTTON.id) && (this.props.stiff > 0 || here('button', 40)), done: () => this.props.isDown(BUTTON.id), text: (t) => light(m('Too stiff for you, but not for the cat. Stand on it and grow, then shrink and run'), t) },
+      { id: 'watch', when: () => !!this.fights.on && this.fights.on.t > 6 && d.squashed === 0, done: () => d.squashed > 0, text: (t) => light(m('Grow in the middle of them, then shrink and slip away. The cat lands on them'), t) },
+      { id: 'ruler', when: () => this.leg === 2 && this.fought && here('over', 10), done: () => T.ruler.thrown > 0, text: (t) => light(T.ruler.heavy > 0 ? m('You fly much higher when you\'re small') : m('Grow under the red end of the ruler. Then shrink and run through to the green end before the cat lands'), t) },
+      { id: 'boxin', when: () => run.part === 3 && !C.inBox && C.log.boxed === 0 && p.pos.y < F + 3 && this.stuck.t > 12, done: () => C.log.boxed > 0, text: (t) => light(m('Go in by the hole at the bottom of the box. Grow in there, shrink, and get out the same way'), t) },
+      { id: 'flap', when: () => run.part === 3 && C.log.boxed > 0 && T.left === 4 && (C.inBox || this.stuck.t > 6), done: () => T.left < 4, text: (t) => light(m('While it\'s in there, grow under a flap from outside. It pulls the flap shut'), t) },
     ];
   }
 

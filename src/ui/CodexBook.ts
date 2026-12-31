@@ -269,17 +269,17 @@ export class CodexBook {
     const who = el('div', 'cx-who', top);
     txt('div', 'cx-name', who, s ? nameOf(id) : m('Not met yet'));
     txt('div', 'cx-line dim', who, GROUPS.find((g) => g[0] === c.group)![1]);
-    if (!s) { txt('p', 'cx-text dim', box, 'You will know it when you see it.'); return; }
+    if (!s) { txt('p', 'cx-text dim', box, 'You\'ll know it when you see it.'); return; }
     if (c.boss) txt('div', 'cx-line amber', who, 'Boss');
     const st = MOB_STATS[id as MobKind];
     if (s > 1 && st) txt('div', 'cx-line', who, m('Health {n}', { n: st.hp }));
     if (n > 0) txt('div', 'cx-line', who, n === 1 ? m('Beaten once') : m('Beaten {n} times', { n }));
     if (s === 3 && c.how === 'friend') txt('div', 'cx-line green', who, 'A friend');
     if (s === 3 && c.how === 'catch') txt('div', 'cx-line green', who, 'Yours');
-    if (s === 1) txt('p', 'cx-text dim', box, c.how === 'friend' ? 'Seen. Get to know it: feed it, ride it or trade with it.' : 'Seen, but not beaten yet. What it does is still a guess.');
+    if (s === 1) txt('p', 'cx-text dim', box, c.how === 'friend' ? 'Seen it. Feed it, ride it or trade with it to get to know it.' : 'Seen it, but not beaten it yet.');
     else {
       txt('p', 'cx-text', box, FACTS[id]);
-      if (s === 2) txt('p', 'cx-text amber', box, c.how === 'friend' ? 'Win its trust to see its colours.' : 'Catch one to see its colours.');
+      if (s === 2) txt('p', 'cx-text amber', box, c.how === 'friend' ? 'Make friends with it to fill in its colours.' : 'Catch one to fill in its colours.');
     }
   }
 
@@ -389,14 +389,14 @@ export class CodexBook {
       this.picture(el('div', 'cx-draw', box), 'cx-drawing', 56, 40, () => drawing(id));
       txt('div', 'cx-name', box, p.title);
       txt('p', 'cx-text tale', box, p.text);
-      if (book.read === PIECES.length) txt('p', 'cx-text green', box, 'The picture is whole.');
+      if (book.read === PIECES.length) txt('p', 'cx-text green', box, 'The picture\'s complete.');
     } else {
       txt('div', 'cx-name', box, 'Not found yet');
       txt('p', 'cx-text dim', box, 'A picture in thirty pieces. This one is still missing.');
       const known = ch === 'nether' || book.been(`rift:${ch}`);
-      if (ch === 'nether') { const at = NETHER_OF[Number(n) - 1]; txt('p', 'cx-text amber', box, book.been(at) ? m('It lies somewhere in {place}. Look for a thread of light.', { place: PLACES[at].name }) : PLACES[at].clue); }
+      if (ch === 'nether') { const at = NETHER_OF[Number(n) - 1]; txt('p', 'cx-text amber', box, book.been(at) ? m('It\'s somewhere in {place}. Look for a thin line of light.', { place: PLACES[at].name }) : PLACES[at].clue); }
       else if (!known) txt('p', 'cx-text amber', box, PLACES[`rift:${ch}`].clue);
-      else txt('p', 'cx-text amber', box, Number(n) < 3 ? m('It lies on the way through {place}.', { place: WHERE[ch] }) : this.h.rift(ch as RiftId)?.cleared ? m('It is hidden somewhere in {place}.', { place: WHERE[ch] }) : m('It is hidden in {place}, perhaps where you only get to once the place is yours.', { place: WHERE[ch] }));
+      else txt('p', 'cx-text amber', box, Number(n) < 3 ? m('It\'s on the way through {place}. You can\'t miss it.', { place: WHERE[ch] }) : this.h.rift(ch as RiftId)?.cleared ? m('It\'s hidden somewhere in {place}.', { place: WHERE[ch] }) : m('It\'s hidden in {place}. You may only get to it once the place is yours.', { place: WHERE[ch] }));
     }
     const foot = el('div', 'cx-leaf', this.infoEl);
     const prev = key(foot, '‹', () => this.leaf(-1), this.h.audio), next = key(foot, '›', () => this.leaf(1), this.h.audio);

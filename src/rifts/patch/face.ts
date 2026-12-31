@@ -71,10 +71,10 @@ export class ClockFace extends Stage {
     this.shot = this.frame();
     const p = run.player, light = (touch: boolean): void => { if (touch) run.ui.glow(true); };
     this.cues = [
-      { id: 'f-step', when: () => run.t > 1.5 && p.pos.z > CZ + 57, done: () => p.pos.z < CZ + 45, text: () => m('Time follows your steps here. Stand still and the wheels stand still') },
+      { id: 'f-step', when: () => run.t > 1.5 && p.pos.z > CZ + 57, done: () => p.pos.z < CZ + 45, text: () => m('Time only moves when you do. Stop, and the gears stop') },
       { id: 'f-hand', when: () => this.state === 'on' && this.hands.length > 0 && this.log.ducked < 2, done: () => this.log.ducked > 1,
-        text: (t) => { light(t); return t ? m('The hand is coming round. Tap the arrows button and hide small between two teeth') : m('The hand is coming round. Press {key} and hide small between two teeth', { key: RiftUI.key() }); } },
-      { id: 'f-sweep', when: () => this.state === 'on' && this.wave > 0 && this.log.swept === 0, done: () => this.log.swept > 0, text: () => m('It sweeps the toys along as well. Let them stand in its way') },
+        text: (t) => { light(t); return t ? m('The clock hand\'s coming. Tap the arrows button to shrink, and hide between two teeth') : m('The clock hand\'s coming. Press {key} to shrink, and hide between two teeth', { key: RiftUI.key() }); } },
+      { id: 'f-sweep', when: () => this.state === 'on' && this.wave > 0 && this.log.swept === 0, done: () => this.log.swept > 0, text: () => m('It sweeps the toys away too. Lure them in front of it') },
     ];
   }
   private frame(): Shot { return { kind: 'top', yaw: 0, dist: 23.5, pitch: -1.12, fov: 42, wide: 17, tall: 52 }; }
@@ -89,10 +89,10 @@ export class ClockFace extends Stage {
 
   override goal(): Goal | null {
     const p = this.run.player.pos;
-    if (this.state === 'on') return { id: 'fight', text: m('Beat them all and the way opens') };
+    if (this.state === 'on') return { id: 'fight', text: m('Beat them all to open the way') };
     if (this.state === 'over') return null;
     const w = WHEELS.find((q) => q.open && p.z > q.z - 2);
-    return w ? { id: 'wheels', text: m('Over the wheels to the clock face. They turn while you walk'), at: { x: w.x, y: TY, z: w.z }, straight: true, left: Math.max(0, p.z - CZ - 16) } : { id: 'face', text: m('Step onto the clock face'), at: { x: CX, y: TY, z: CZ }, straight: true };
+    return w ? { id: 'wheels', text: m('Over the gears to the clock face. They only turn while you walk'), at: { x: w.x, y: TY, z: w.z }, straight: true, left: Math.max(0, p.z - CZ - 16) } : { id: 'face', text: m('Step onto the clock face'), at: { x: CX, y: TY, z: CZ }, straight: true };
   }
   override ability(): boolean { return this.size.turn(); }
   override get charged(): boolean { return !this.size.held; }

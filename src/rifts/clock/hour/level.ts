@@ -43,9 +43,9 @@ export class Hour extends Level {
   /** (no button does it here) */
   override readonly glyph = '';
   override readonly par: [number, number] = [420, 6];
-  override readonly prize = { item: THIRTEENTH, note: m('It counts your blows. The thirteenth rings out, and everybody near stands still for a moment'), clue: 'clue:thirteen' };
+  override readonly prize = { item: THIRTEENTH, note: m('It counts your hits. The thirteenth rings out and freezes everyone nearby for a moment'), clue: 'clue:thirteen' };
   readonly parts: Part[] = [
-    { name: m('Under the Great Face'), camp: 'start' }, { name: m('The Way Back'), camp: 'camp:back' }, { name: m('Early\'s Hour'), camp: 'camp:early' }, { name: m('The Long Way Down'), camp: 'camp:long' }, { name: m('One Hour More'), camp: 'camp:hour' },
+    { name: m('Under the Big Face'), camp: 'start' }, { name: m('The Way Back'), camp: 'camp:back' }, { name: m('Early\'s Hour'), camp: 'camp:early' }, { name: m('The Long Way Down'), camp: 'camp:long' }, { name: m('One More Hour'), camp: 'camp:hour' },
   ];
   readonly air: Air = newAir();
   /** (the light on the wall shows it) */
@@ -114,31 +114,31 @@ export class Hour extends Level {
   override goal(): Goal | null {
     const at = (s: number, y: number): { x: number; y: number; z: number } => ({ x: px(s), y, z: pz(s) });
     if (this.last.k >= 2) return { id: 'out', text: OUT, at: at(this.last.s, 36) };
-    if (this.n === 4) return { id: 'hour', text: m('Catch up with the thirteenth hour'), at: at(this.s + Math.min(11, this.last.s - this.s), 36), left: Math.max(0, this.last.s - this.s) };
+    if (this.n === 4) return { id: 'hour', text: m('Catch the thirteenth hour'), at: at(this.s + Math.min(11, this.last.s - this.s), 36), left: Math.max(0, this.last.s - this.s) };
     const q = STOREYS[this.n], end = (q.out![0] + q.out![1]) / 2, left = Math.abs(end - this.s), s = this.s + q.dir * Math.min(10, left);
-    return { id: `down${this.n}`, text: q.dir > 0 ? m('To the right, and down') : m('To the left, and down'), at: at(s, this.run.player.pos.y), left };
+    return { id: `down${this.n}`, text: q.dir > 0 ? m('Go right, then down') : m('Go left, then down'), at: at(s, this.run.player.pos.y), left };
   }
 
   private hints(): Cue[] {
     const inn = (id: string, secs: number) => (): boolean => this.room.id === id && (this.spent[id] ?? 0) > secs, out = (id: string) => (): boolean => ROOMS.indexOf(this.room) > ROOMS.findIndex((r) => r.id === id);
     const cue = (id: string, room: string, secs: number, text: Msg): Cue => ({ id, when: inn(room, secs), done: out(room), text: () => text });
     return [
-      { id: 'walk', when: () => this.room.id === 'door' && this.run.t > 1.5, done: out('door'), text: () => m('Time goes by your steps here. To the right it runs on, to the left it runs back. Stand still, and so does time') },
-      cue('ferry', 'ferry', 7, m('It goes when you walk on it, and much faster than you')),
-      cue('shut', 'shut', 6, m('Only steps count. In the air no time goes by')),
-      cue('fall', 'fall', 12, m('They fall as you walk. Jump from one to the next')),
-      cue('mend', 'mend', 6, m('To the left time runs back. What fell is up there again')),
-      cue('hoist', 'hoist', 8, m('Step onto the rollers and walk on the spot')),
-      cue('pump', 'pump', 5, m('The bridge wants it earlier, the door wants it later. In here you can make it later again')),
-      cue('pump2', 'pump', 26, m('Walk to the right and hop to the left: the hour moves on, and you stay where you are')),
-      cue('child', 'child', 10, m('Early could get through the hole if she were smaller. She is as old as the hour')),
-      cue('beam', 'beam', 12, m('The bar is too heavy for a child, and for an old woman. What is there in between?')),
-      cue('beam2', 'beam', 30, m('While she holds the bar, don\'t change the hour: come to the door in jumps')),
-      cue('swing', 'swing', 9, m('Your steps swing it. Take a few to and fro until it hangs beside you')),
-      cue('wax', 'wax', 10, m('To the left it grows. When you come to its edge, hop back to the right')),
-      cue('belt', 'belt', 7, m('The floor runs just as fast as you walk. It can\'t do that while you are in the air')),
-      { id: 'hour1', when: () => this.n === 4 && this.last.k === 0 && (this.spent.hour ?? 0) > 14, done: () => this.last.k > 0, text: () => m('It walks when you walk. It can\'t jump') },
-      { id: 'hour2', when: () => this.n === 4 && this.last.k === 1 && this.last.next > 12, done: () => this.last.k > 1, text: () => m('Now it goes faster than you. In both directions') },
+      { id: 'walk', when: () => this.room.id === 'door' && this.run.t > 1.5, done: out('door'), text: () => m('Time follows your steps. Walk right and it runs forward, walk left and it runs back. Stop, and it stops') },
+      cue('ferry', 'ferry', 7, m('This platform only moves while you walk on it, and it\'s faster than you')),
+      cue('shut', 'shut', 6, m('Only steps count. Time stops while you\'re in the air')),
+      cue('fall', 'fall', 12, m('They fall while you walk. Jump from one to the next')),
+      cue('mend', 'mend', 6, m('Walk left and time runs back. What fell goes up again')),
+      cue('hoist', 'hoist', 8, m('Get on the rollers and walk on the spot')),
+      cue('pump', 'pump', 5, m('Make it earlier to mend the bridge. Once you\'re across, make it later to open the door')),
+      cue('pump2', 'pump', 26, m('Walk right, hop back left. The hour moves on and you stay put')),
+      cue('child', 'child', 10, m('Early\'s too big for that hole. Make it earlier and she\'ll get smaller')),
+      cue('beam', 'beam', 12, m('The bar\'s too heavy for a child, and for an old woman. Try somewhere in between')),
+      cue('beam2', 'beam', 30, m('Don\'t change the hour while she\'s holding the bar. Hop to the door')),
+      cue('swing', 'swing', 9, m('The weight swings as you step. Walk to and fro until it stops next to you')),
+      cue('wax', 'wax', 10, m('Walk left and the candle grows. At the edge, hop back right')),
+      cue('belt', 'belt', 7, m('The floor runs back as fast as you walk. It can\'t while you\'re in the air')),
+      { id: 'hour1', when: () => this.n === 4 && this.last.k === 0 && (this.spent.hour ?? 0) > 14, done: () => this.last.k > 0, text: () => m('The hour walks when you walk. It can\'t jump') },
+      { id: 'hour2', when: () => this.n === 4 && this.last.k === 1 && this.last.next > 12, done: () => this.last.k > 1, text: () => m('Now it\'s faster than you, both ways') },
     ];
   }
 
@@ -281,7 +281,7 @@ export class Hour extends Level {
       l.k++; l.next = 0;
       this.run.sfx('hour', { x: px(l.s), y: 38, z: pz(l.s), pitch: l.k * 3 });
       this.puff(l.s, 30);
-      if (l.k < 2) { l.slide = 1; l.from = l.s; l.to = this.s + CHASE[1][1]; this.run.ui.say(m('It slips away. Once more'), 2.4); } else this.strike13();
+      if (l.k < 2) { l.slide = 1; l.from = l.s; l.to = this.s + CHASE[1][1]; this.run.ui.say(m('It got away. Try again'), 2.4); } else this.strike13();
     }
   }
   private strike13(): void {

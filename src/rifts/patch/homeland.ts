@@ -102,7 +102,7 @@ export class Homeland extends Stage {
     });
     this.card = el('div', 'gate-card', run.host.root); this.card.setAttribute('role', 'status'); this.card.style.setProperty('--gate', '#ffd98a');
     this.title = el('div', 'gate-name', this.card); this.sub = el('div', 'gate-sub', this.card);
-    this.cues = [{ id: 'h-tiles', when: () => run.t > 6 && this.on < 0 && Math.abs(run.player.pos.z - ROW) < 24, done: () => this.used, text: () => m('You make the rules here. Stand still on one of the four tiles') }];
+    this.cues = [{ id: 'h-tiles', when: () => run.t > 6 && this.on < 0 && Math.abs(run.player.pos.z - ROW) < 24, done: () => this.used, text: () => m('You make the rules here. Stand on one of the four tiles for a moment') }];
     this.hue = this.set.line ? -30 : 200;
     this.blend(1);
   }
@@ -123,7 +123,7 @@ export class Homeland extends Stage {
 
   private text(i: number): Msg {
     if (i === 0) return this.run.player.up > 0 ? m('Down Is Down') : m('Down Is Up');
-    if (i === 1) return this.set.side ? m('Seen From the Side') : m('Seen With Your Own Eyes');
+    if (i === 1) return this.set.side ? m('Seen From the Side') : m('Through Your Own Eyes');
     if (i === 2) return HOURS[this.set.hour].name;
     return this.set.line ? m('Only Drawn') : m('In Colour');
   }
@@ -160,7 +160,7 @@ export class Homeland extends Stage {
     this.card.classList.toggle('show', i >= 0);
     if (i < 0) return;
     put(this.title, this.text(i));
-    put(this.sub, i === 2 ? m('Stay on the tile and the hours go by') : m('Stand still on the tile to change it'));
+    put(this.sub, i === 2 ? m('Stay on the tile and time moves on') : m('Stand on the tile for a moment to change the rule'));
   }
 
   // --- each frame ------------------------------------------------------------------------------

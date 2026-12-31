@@ -52,12 +52,12 @@ export class Morning {
   cues(): Cue[] {
     const p = this.run.player, key = RiftUI.key, near = (x: number, z: number, d: number): boolean => Math.hypot(p.pos.x - x, p.pos.z - z) < d;
     return [
-      { id: 'up', when: () => near(41.5, 17.5, 9) && p.pos.y < F + 4, done: () => p.pos.y > F + 30, text: (t) => (t ? m('Warm air. Be small, and it carries you up past every shelf') : m('Warm air. Press {key} to be small, and it carries you up past every shelf', { key: key() })) },
-      { id: 'heat', when: () => near(92.5, 72, 7) && p.pos.y < F + 4, done: () => p.pos.y > F + 18, text: () => m('The heater still blows. Small, you ride it up to the desk') },
-      { id: 'big', when: () => this.size.small && this.run.t > 4 && this.size.t > 5, done: () => this.size.changes > 1, text: () => m('Small hands build nothing. Grow again first') },
-      { id: 'toys', when: () => !!p.target && p.target.id >= 880 && p.target.id < 900 && this.run.t > 6, done: () => p.inventory.slots.some((s) => !!s && s.id >= 880 && s.id < 900), text: () => m('Toy blocks, cloth and buttons are yours to dig and build with. The furniture stays') },
-      { id: 'mouse', when: () => near(3, 63.5, 7) && p.pos.x > 0 && p.pos.y < F + 3, done: () => p.pos.x < DEN.x1, text: () => m('Somebody lived in the wall') },
-      { id: 'sill', when: () => p.pos.x > 120 && p.pos.y > F + 19 && near(126, 45, 8), done: () => p.pos.x > LEDGE.x0 + 2, text: () => m('The window is up. Climb out to the flowerpots') },
+      { id: 'up', when: () => near(41.5, 17.5, 9) && p.pos.y < F + 4, done: () => p.pos.y > F + 30, text: (t) => (t ? m('Warm air. Shrink and it carries you up past the shelves') : m('Warm air. Press {key} to shrink and it carries you up past the shelves', { key: key() })) },
+      { id: 'heat', when: () => near(92.5, 72, 7) && p.pos.y < F + 4, done: () => p.pos.y > F + 18, text: () => m('The heater\'s still on. Shrink and ride it up to the desk') },
+      { id: 'big', when: () => this.size.small && this.run.t > 4 && this.size.t > 5, done: () => this.size.changes > 1, text: () => m('You can\'t build while you\'re small. Grow first') },
+      { id: 'toys', when: () => !!p.target && p.target.id >= 880 && p.target.id < 900 && this.run.t > 6, done: () => p.inventory.slots.some((s) => !!s && s.id >= 880 && s.id < 900), text: () => m('You can dig up toy blocks, cloth and buttons and build with them. The furniture stays put') },
+      { id: 'mouse', when: () => near(3, 63.5, 7) && p.pos.x > 0 && p.pos.y < F + 3, done: () => p.pos.x < DEN.x1, text: () => m('Somebody used to live in the wall') },
+      { id: 'sill', when: () => p.pos.x > 120 && p.pos.y > F + 19 && near(126, 45, 8), done: () => p.pos.x > LEDGE.x0 + 2, text: () => m('The window\'s open. Climb out to the flowerpots') },
     ];
   }
 
