@@ -319,7 +319,7 @@ export const house: Kind = {
           const x = a.pos.x + fx * 2.1, z = a.pos.z + fz * 2.1;
           drop(a, run); a.enter('down');
           if (pk.caught(x, a.soles, z, a.up, 2.9, 1.3)) pk.strike(5, a.pos.x, a.pos.z, 9);
-          pk.wave(x, a.soles, z, a.up, 10, 3);
+          pk.wave(x, a.soles, z, a.up, 10, 3, a);
           run.sfx('slam', { x, y: a.soles, z, pitch: -4 }); run.shake(0.35, 0.22); dust(x, a.soles, z, a.up, 24, 6);
         }
         break;

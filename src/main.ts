@@ -72,6 +72,7 @@ import type { App } from './app';
 import type { Bench } from './Bench';
 import { NetGame } from './net/NetGame';
 import { Rifts } from './rifts/Rifts';
+import { Band } from './rifts/together/Band';
 import { RIFT, RIFT_NAMES } from './rifts/ids';
 import { homeOf, riftMap } from './rifts/build';
 import type { Run } from './rifts/run/Run';
@@ -137,6 +138,8 @@ export class Game {
   private inventorySaveGeneration = 0;
   private tradeVillager: Entity | null = null;
   private dayTime = 0.1; // mid-morning, fully lit
+  /** how far the server clock is ahead of ours, still to be caught up with */
+  private dayPull = 0;
   private tickAcc = 0;
   private elapsed = 0;
   private pacer = new FramePacer();
@@ -229,8 +232,10 @@ export class Game {
   private campfires = new Campfires();
   /** Nether pass: biome air, portal sheets + travel, respawn anchor, portal compass */
   private nether!: NetherController;
-  /** the rifts of this world (null in multiplayer) */
+  /** the rifts of this world */
   private rifts: Rifts | null = null;
+  /** ... and in a shared world, the friends who go in with you */
+  private band: Band | null = null;
   /** what the rifts have taught (null in multiplayer) */
   private abilities: Abilities | null = null;
   /** what beaten rifts leave in this world, the trophies and the gear from them */
@@ -336,7 +341,8 @@ export class Game {
       world: this.world, player: this.player, renderer: this.renderer, audio: this.audio, entities: this.entities,
       toast: (text) => this.hud.toast(text), unlock: (id) => this.adv.unlock(id), clearBedSpawn: () => { this.spawnPoint = null; },
     }, app.root);
-    if (!net) this.rifts = new Rifts({
+    const band = this.band = net ? new Band({ get id() { return net.id; }, get open() { return net.open; }, name: net.name, send: (x) => net.send(x, true) }) : null;
+    this.rifts = new Rifts({
       root: app.root, world: this.world, player: this.player, renderer: this.renderer, audio: this.audio, entities: this.entities, input: this.input,
       playing: () => this.state === 'playing' && !this.jumping,
       toast: (x) => this.hud.toast(x),
@@ -352,9 +358,10 @@ export class Game {
       won: (id) => this.echoes?.won(id),
       night: () => Math.sin(this.dayTime * Math.PI * 2) < -0.06,
       morning: () => { void app.veil.cover(0.5, 'light').then(() => { if (this.dayTime > 0.001) this.worldDays++; this.dayTime = 0; this.wasNight = false; this.survivedNight = false; return app.veil.lift(0.8); }); },
+      ...(band ? { band, friend: (id, pose) => this.remotes?.visit(id, pose), swings: () => this.swingCount } : {}),
     });
     if (this.rifts) { const r = this.rifts; this.entities.pets.riftOpen = () => r.home; }
-    if (this.rifts && !bench) {
+    if (this.rifts && !bench && !net) { // (in a shared world your abilities and what a beaten rift changes outside stay out for now)
       this.abilities = new Abilities({
         root: app.root, scene: this.renderer.scene, world: this.world, player: this.player, audio: this.audio, entities: this.entities, input: this.input, rifts: this.rifts,
         playing: () => this.state === 'playing' && !this.jumping, toast: (x) => this.hud.toast(x),
@@ -610,7 +617,7 @@ export class Game {
       this.player.load(save.player);
       if (![save.player.x, save.player.y, save.player.z].every(Number.isFinite)) this.player.pos = this.world.generator.findSpawn(); // lost in a damaged save
       this.player.inventory.load(save.inventory);
-      this.dayTime = save.environment?.dayTime ?? 0.1;
+      this.dayTime = save.environment?.dayTime ?? 0.1; this.dayPull = 0;
       this.spawnPoint = save.spawn ?? null;
       this.home = save.home ?? null;
       if (save.advancements) this.adv.load(save.advancements);
@@ -804,7 +811,7 @@ export class Game {
 
   private startNet(net: NetClient): void {
     const w = net.welcome;
-    this.dayTime = w.dayTime;
+    this.dayTime = w.dayTime; this.dayPull = 0;
     this.sync!.applyRemote(w.cells);
     // the server owns the weather: no local rolls, just follow it
     this.weather.netControlled = true;
@@ -842,7 +849,9 @@ export class Game {
     };
     net.follow(() => (this.state === 'loading' ? null : this.makePose()));
     this.chat.add(null, m('Connected to "{world}" as {name} — {n} online. Press {key} to chat.', { world: w.world, name: w.name, n: w.players.length + 1, key: keyMsg(bindingFor('chat')) }));
+    if (!this.gates.stands) this.chat.add(null, m('This world is older than the rifts. Their gates are only lights here, find them on the map ({key}). A new world has the stone gates and the new Nether.', { key: keyMsg(bindingFor('map')) }));
     net.listen((m) => this.onNet(m));
+    this.netGame.onBack = (fresh) => this.band?.back(fresh);
     this.netGame.greet();
   }
 
@@ -877,7 +886,7 @@ export class Game {
   }
 
   private onNet(m: ServerMsg): void {
-    if (this.disposed || this.netGame?.handle(m)) return;
+    if (this.disposed || this.band?.handle(m) || this.netGame?.handle(m)) return;
     switch (m.t) {
       case 'join': this.remotes?.add(m.id, m.name); break;
       case 'leave': this.remotes?.remove(m.id); break;
@@ -891,12 +900,15 @@ export class Game {
       case 'time':
         if (m.skip) {
           this.netNightSkip = true;
+          this.dayPull = 0;
           if (this.state !== 'sleeping') { this.dayTime = m.dayTime; this.weather.setKind('clear'); }
         } else {
-          // nudge toward the server clock (wrap-aware); snap if far off
+          // catch up with the server clock little by little (wrap-aware), or
+          // every shadow jumps with each message; snap if far off
           let d = m.dayTime - this.dayTime;
           d -= Math.round(d);
-          this.dayTime = Math.abs(d) > 0.01 ? m.dayTime : (this.dayTime + d * 0.5 + 1) % 1;
+          if (Math.abs(d) > 0.01) { this.dayTime = m.dayTime; d = 0; }
+          this.dayPull = d;
         }
         break;
       case 'sleepers':
@@ -923,7 +935,9 @@ export class Game {
 
   /** Where we are and what we look like doing it (NetClient decides when it goes out). */
   private makePose(): Pose {
-    const p = this.player;
+    const p = this.player, gate = this.rifts?.outside();
+    // (in a rift you are nowhere to be seen out here)
+    if (gate) return { x: gate.x, y: gate.y, z: gate.z, yaw: 0, pitch: 0, dim: gate.dim, view: 2, sneak: false, held: 0, swing: 0, dead: false, riding: false, sleeping: false, mode: p.mode, rift: true };
     return {
       x: Math.round(p.pos.x * 100) / 100, y: Math.round(p.pos.y * 100) / 100, z: Math.round(p.pos.z * 100) / 100,
       yaw: Math.round(p.yaw * 1000) / 1000, pitch: Math.round(p.pitch * 1000) / 1000,
@@ -935,13 +949,14 @@ export class Game {
 
   /** The per-player part of the save, kept by the server under your name. */
   private buildPlayerSave(includeActiveCatchers = false): PlayerSave {
-    const pendingItems = this.pendingSaveItems(includeActiveCatchers);
+    const pendingItems = this.pendingSaveItems(includeActiveCatchers), outside = this.rifts?.outside(), rifts = this.rifts?.serialize();
     return {
       gameMode: this.player.mode,
-      player: this.player.serialize(),
+      player: { ...this.player.serialize(), ...(outside ? { x: outside.x, y: outside.y, z: outside.z, yaw: outside.yaw, pitch: outside.pitch } : {}) },
       inventory: this.player.inventory.serialize(),
       ...(pendingItems.length ? { pendingItems } : {}),
-      dimension: this.world.dimension,
+      dimension: outside?.dim ?? this.world.dimension,
+      ...(rifts ? { rifts } : {}),
       ...(this.spawnPoint ? { spawn: { ...this.spawnPoint } } : {}),
       advancements: this.adv.serialize(),
       pets: this.entities.savePets(),
@@ -1282,7 +1297,7 @@ export class Game {
     if (!this.net || !this.remotes) return { title: t('Single player'), rows: [me] };
     const rows = [me, ...this.remotes.list().map((r) => ({
       name: r.name,
-      note: r.pose ? (r.pose.dim === 'nether' ? t('Nether') : t('{n} m', { n: Math.round(Math.hypot(r.pose.x - this.player.pos.x, r.pose.z - this.player.pos.z)) })) : '',
+      note: r.pose ? (r.pose.rift ? t('In a rift') : r.pose.dim === 'nether' ? t('Nether') : t('{n} m', { n: Math.round(Math.hypot(r.pose.x - this.player.pos.x, r.pose.z - this.player.pos.z)) })) : '',
     }))];
     return { title: t('{world} — {n} online', { world: this.net.welcome.world, n: rows.length }), rows };
   }
@@ -2379,7 +2394,7 @@ export class Game {
    *  only players expected to have that chunk loaded participate, so a distant
    *  lower-id client cannot freeze a furnace it cannot see. */
   private isSimulationAuthority(x?: number, z?: number): boolean {
-    if (!this.net) return true;
+    if (!this.net || this.rifts?.inside) return true;
     let owner = this.net.id;
     const cx = x === undefined ? 0 : Math.floor(x / CX);
     const cz = z === undefined ? 0 : Math.floor(z / CZ);
@@ -2391,7 +2406,7 @@ export class Game {
         owner = Math.min(owner, other.id);
         continue;
       }
-      if (pose.dim !== this.world.dimension) continue;
+      if (pose.dim !== this.world.dimension || pose.rift) continue;
       if (x !== undefined && z !== undefined) {
         const radius = Math.max(2, Math.min(32, Math.floor(pose.view ?? 8))) + 3;
         const dx = Math.floor(pose.x / CX) - cx;
@@ -2407,12 +2422,12 @@ export class Game {
    *  that actual coverage, rather than chunk view distance, when suppressing a
    *  duplicate sample from another nearby client. */
   private isRandomTickAuthority(x: number, z: number): boolean {
-    if (!this.net) return true;
+    if (!this.net || this.rifts?.inside) return true;
     let owner = this.net.id;
     for (const other of this.remotes?.list() ?? []) {
       const pose = other.pose;
       if (!pose) { owner = Math.min(owner, other.id); continue; }
-      if (pose.dim !== this.world.dimension || Math.abs(pose.x - (x + 0.5)) > 17 ||
+      if (pose.dim !== this.world.dimension || pose.rift || Math.abs(pose.x - (x + 0.5)) > 17 ||
         Math.abs(pose.z - (z + 0.5)) > 17) continue;
       owner = Math.min(owner, other.id);
     }
@@ -3004,7 +3019,13 @@ export class Game {
     if (paused) { this.player.rest(); if (this.map.open) this.travel.idle(dt); }
     if (!paused) {
       const prevDay = this.dayTime;
-      this.dayTime = (this.dayTime + dt / DAY_LENGTH) % 1;
+      let day = dt / DAY_LENGTH;
+      if (this.dayPull) { // a little faster or slower, never backwards
+        const p = Math.max(-day * 0.4, Math.min(day * 0.4, this.dayPull));
+        this.dayPull -= p;
+        day += p;
+      }
+      this.dayTime = (this.dayTime + day) % 1;
       if (this.dayTime < prevDay) this.worldDays++;
 
       if (this.state === 'sleeping') this.updateSleep(dt);

@@ -21,6 +21,8 @@ import { firstLand, openLand, packLand, sameLand, type CampSave } from './home/l
 import type { Mode, Run } from './run/Run';
 import { MOVERS, OUT_THERE } from './folk/moving';
 import type { Neighbours } from './folk/Neighbours';
+import type { Band } from './together/Band';
+import type { Pose } from '../net/protocol';
 
 /** what can make another go harder (home/AgainPanel.ts says what each does) */
 export type Hard = 'fast' | 'camps' | 'dark';
@@ -88,7 +90,15 @@ export interface RiftHost {
   morning?(): void; night?(): boolean;
   /** a rift was beaten: what it gives, and what it changes outside (src/echoes) */
   won?(id: RiftId): void;
+  /** in a shared world: the line to friends who go into the same rift */
+  band?: Band;
+  /** where one of them is in there, for the picture (null: gone) */
+  friend?(id: number, pose: Pose | null): void;
+  /** how often the arm was swung */
+  swings?(): number;
 }
+/** friends can go into these together; the others are for one alone so far */
+const TOGETHER: readonly RiftId[] = ['city'];
 
 export class Rifts {
   private known: Partial<Record<RiftId, RiftSave>> = {};
@@ -141,6 +151,7 @@ export class Rifts {
     const { player, world } = this.host;
     const from: Place = back ?? { ...player.pos, yaw: player.yaw, pitch: player.pitch, dim: world.dimension };
     const done = !!this.known[id]?.cleared;
+    if (this.host.band) return this.go(id, done ? 'again' : 'run', from); // (in a shared world there are no homes yet: another go)
     return this.go(id, done && at?.again && this.known[id]?.again ? 'again' : done && at?.deep && this.known[id]?.deep ? 'deep' : done ? 'home' : 'run', from, at?.at, camp);
   }
 
@@ -169,10 +180,19 @@ export class Rifts {
     this.busy = true;
     const { world, player, entities } = this.host, was = this.inside;
     let run: Run | null = null, there = false;
+    const band = mode !== 'home' && mode !== 'deep' && TOGETHER.includes(id) ? this.host.band : undefined;
     try {
       const code = await this.preload(id, mode === 'deep'), make = await code.level(id, mode === 'deep');
+      // (who is in there already? then it is their run you join, where it stands)
+      const room = band ? await band.join(id, from, false) : 0, snap = room && band && !band.leads ? await ask(band) : null;
       const base = this.known[id] ??= { part: 0, falls: 0, time: 0 }, save = mode === 'again' ? (base.again ??= { part: 0, falls: 0, time: 0 }) : mode === 'deep' ? (base.deep ??= { part: 0, falls: 0, time: 0 }) : base;
-      const build = (): Run => new code.Run(this, id, save, make, mode, base);
+      const party = room && band ? await import('./together/Party') : null;
+      const build = (): Run => {
+        const r = new code.Run(this, id, save, make, mode, base), s = snap as { part?: number; hard?: Hard[] } | null;
+        if (party && band && r.level.shared) r.party = new party.Party(r, band, r.level.shared);
+        if (s) { r.part = Math.min(Math.max(0, Math.floor(s.part ?? 0)), r.level.parts.length - 1); r.hard.clear(); for (const h of HARD) if (s.hard?.includes(h)) r.hard.add(h); }
+        return r;
+      };
       // (from one side of a rift to the other the old one goes first)
       if (!was) run = build();
       const c = at ?? (mode === 'home' ? riftMap(homeOf(id)).at('start') : run?.camp() ?? riftMap(mode === 'deep' ? deepOf(id) : id).at('start'));
@@ -194,13 +214,14 @@ export class Rifts {
         if (land) { entities.loadCarts(land.carts ?? [], RIFT); entities.loadBoats(land.boats ?? [], RIFT); this.host.campfires(land.campfires ?? []); }
         this.run = run;
         run.start(at && camp ? this.landing(at) : at);
+        run.party?.begin(snap);
         this.settle();
       }, 'light', 0.35, 0.8);
-      if (!there) run?.dispose();
+      if (!there) { run?.dispose(); band?.leave(); }
       return there;
     } catch (err) {
       console.error('Could not open the rift', err);
-      if (!there) run?.dispose();
+      if (!there) { run?.dispose(); band?.leave(); }
       this.host.toast('The rift would not open. Check your connection and try again.');
       return false;
     } finally { this.busy = false; }
@@ -220,7 +241,7 @@ export class Rifts {
   async leave(): Promise<void> {
     const to = this.back;
     if (this.busy || !to || !this.inside) return;
-    if (this.run?.mode === 'again') { await this.go(this.run.id, 'home', to); this.host.save(); return; }
+    if (this.run?.mode === 'again' && !this.host.band) { await this.go(this.run.id, 'home', to); this.host.save(); return; }
     // (from the other side you come out where you went in)
     if (this.run?.mode === 'deep') { const id = this.run.id, d = riftMap(homeOf(id)).at('deep'); await this.go(id, 'home', to, d); this.host.save(); return; }
     this.busy = true;
@@ -332,7 +353,7 @@ export class Rifts {
   private out: Neighbours | null = null;
   private fetching = false;
   private neighbours(dt: number): void {
-    if (this.inside) { this.out?.dispose(); this.out = null; return; }
+    if (this.inside || this.host.band) { this.out?.dispose(); this.out = null; return; } // (in a shared world nobody has moved out: there it is everybody's sun)
     if (this.out) { this.out.update(dt); return; }
     if (this.fetching || !Object.entries(MOVERS).some(([id, who]) => this.known[id as RiftId]?.folk?.[OUT_THERE(who)])) return;
     this.fetching = true;
@@ -341,7 +362,7 @@ export class Rifts {
   private over = false;
   ability(): void { if (this.inside) this.run?.ability(); }
   /** The ability key in a run: what the fight has filled. */
-  great(): void { if (this.inside) this.run?.great.press(); }
+  great(): void { if (!this.inside) return; if (this.host.player.dead) this.run?.party?.give_up(); else this.run?.great.press(); }
   /** The use button: true when somebody near took it for a word. */
   use(): boolean { return this.inside ? !!this.run?.crew.use() : !!this.out?.use(); }
   /** The player's health ran out: true when the rift deals with it. */
@@ -411,6 +432,16 @@ export class Rifts {
   }
 
   dispose(): void { this.over = true; this.out?.dispose(); this.out = null; if (this.run) this.close(); }
+}
+
+/** How do things stand in there? (asked of whoever leads; it may still be on its way in itself) */
+function ask(band: Band): Promise<unknown> {
+  return new Promise((done) => {
+    const end = (s: unknown): void => { clearTimeout(t); clearInterval(again); band.deaf(); done(s); };
+    const t = setTimeout(() => end(null), 9000), again = setInterval(() => band.tell(['ask'], band.lead), 1500);
+    band.listen((_, x) => { if (x[0] === 'all') end(x[1]); }, () => { if (band.leads) end(null); });
+    band.tell(['ask'], band.lead);
+  });
 }
 
 /** One rift's record out of a save, with only what makes sense left in it. */
