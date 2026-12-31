@@ -138,6 +138,8 @@ export class Game {
   private inventorySaveGeneration = 0;
   private tradeVillager: Entity | null = null;
   private dayTime = 0.1; // mid-morning, fully lit
+  /** how far the server clock is ahead of ours, still to be caught up with */
+  private dayPull = 0;
   private tickAcc = 0;
   private elapsed = 0;
   private pacer = new FramePacer();
@@ -613,7 +615,7 @@ export class Game {
       this.player.load(save.player);
       if (![save.player.x, save.player.y, save.player.z].every(Number.isFinite)) this.player.pos = this.world.generator.findSpawn(); // lost in a damaged save
       this.player.inventory.load(save.inventory);
-      this.dayTime = save.environment?.dayTime ?? 0.1;
+      this.dayTime = save.environment?.dayTime ?? 0.1; this.dayPull = 0;
       this.spawnPoint = save.spawn ?? null;
       this.home = save.home ?? null;
       if (save.advancements) this.adv.load(save.advancements);
@@ -807,7 +809,7 @@ export class Game {
 
   private startNet(net: NetClient): void {
     const w = net.welcome;
-    this.dayTime = w.dayTime;
+    this.dayTime = w.dayTime; this.dayPull = 0;
     this.sync!.applyRemote(w.cells);
     // the server owns the weather: no local rolls, just follow it
     this.weather.netControlled = true;
@@ -845,6 +847,7 @@ export class Game {
     };
     net.follow(() => (this.state === 'loading' ? null : this.makePose()));
     this.chat.add(null, m('Connected to "{world}" as {name} — {n} online. Press {key} to chat.', { world: w.world, name: w.name, n: w.players.length + 1, key: keyMsg(bindingFor('chat')) }));
+    if (!this.gates.stands) this.chat.add(null, m('This world is older than the rifts. Their gates are only lights here, find them on the map ({key}). A new world has the stone gates and the new Nether.', { key: keyMsg(bindingFor('map')) }));
     net.listen((m) => this.onNet(m));
     this.netGame.onBack = (fresh) => this.band?.back(fresh);
     this.netGame.greet();
@@ -895,12 +898,15 @@ export class Game {
       case 'time':
         if (m.skip) {
           this.netNightSkip = true;
+          this.dayPull = 0;
           if (this.state !== 'sleeping') { this.dayTime = m.dayTime; this.weather.setKind('clear'); }
         } else {
-          // nudge toward the server clock (wrap-aware); snap if far off
+          // catch up with the server clock little by little (wrap-aware), or
+          // every shadow jumps with each message; snap if far off
           let d = m.dayTime - this.dayTime;
           d -= Math.round(d);
-          this.dayTime = Math.abs(d) > 0.01 ? m.dayTime : (this.dayTime + d * 0.5 + 1) % 1;
+          if (Math.abs(d) > 0.01) { this.dayTime = m.dayTime; d = 0; }
+          this.dayPull = d;
         }
         break;
       case 'sleepers':
@@ -3011,7 +3017,13 @@ export class Game {
     if (paused) { this.player.rest(); if (this.map.open) this.travel.idle(dt); }
     if (!paused) {
       const prevDay = this.dayTime;
-      this.dayTime = (this.dayTime + dt / DAY_LENGTH) % 1;
+      let day = dt / DAY_LENGTH;
+      if (this.dayPull) { // a little faster or slower, never backwards
+        const p = Math.max(-day * 0.4, Math.min(day * 0.4, this.dayPull));
+        this.dayPull -= p;
+        day += p;
+      }
+      this.dayTime = (this.dayTime + day) % 1;
       if (this.dayTime < prevDay) this.worldDays++;
 
       if (this.state === 'sleeping') this.updateSleep(dt);
