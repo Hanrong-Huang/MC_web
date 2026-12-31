@@ -244,6 +244,15 @@ export class Clock extends Level {
     if (!came) this.run.view.set(this.shot = this.frame());
     this.settle(0);
   }
+  /** On foot past a camp: the tower's works, its doors, what is in the air and the hour go
+   *  on as they are. Only the fights behind you are over, and the glass is full. */
+  override pass(i: number): void {
+    const [, s, y] = CAMPS[i];
+    for (const f of this.fights) if (f.plan.s0 < s && f.state !== 'done') f.reset(true);
+    this.time.sand = this.time.max;
+    this.was = i; this.swept = -9; this.held = false; this.stuck = 0; this.far = s; this.safe = { s, y }; this.puzzled = [0, 0];
+    this.leaving = 0; this.left = false;
+  }
   /** (tests put the player somewhere) */
   jumpTo(s: number): void { this.s = s; this.on = null; }
 

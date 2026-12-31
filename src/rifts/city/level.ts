@@ -229,6 +229,16 @@ this.stray = []; this.lie = STRAY.filter((q) => q[1] < from + 4);
     this.pull.medals = n;
   }
 
+  /** On foot past a camp: only what lies behind is settled. What lies about, what flies and
+   *  who runs in the streets ahead stay as they are. */
+  override pass(i: number): void {
+    const from = this.run.map.at(this.parts[i].camp).z;
+    this.pack.pen = { z0: -1e9, z1: 1e9 };
+    this.stood = this.leaving = 0; this.safe = null;
+    for (const f of this.fights) if (f.c.z > from) { f.state = 'done'; f.t = f.took = 0; for (const w of f.walls) w.shut = false; }
+    for (const r of this.riddles) if (r.plan.z > from) r.begin(true);
+  }
+
   override home(): void { this.court.settle(); this.place.way(false); }
   override dwell(dt: number): void { this.court.rest(dt); this.place.update(dt); }
 
