@@ -108,9 +108,10 @@ export class Dragon implements RiftBoss {
     this.clear();
     this.hp = this.maxHp * (1 - this.won / 3); this.phase = 0; this.spent = false; this.omen = 0; this.tint = 0;
     this.enter('away');
-    if (this.run.part === 5) for (const l of this.slabs) this.lv.pieces.make(l, true);
+    if (this.run.part === 5) this.floor();
     if (this.tamed) this.wait_();
   }
+  floor(): void { for (const l of this.slabs) if (!l.real) this.lv.pieces.make(l, true); }
   private clear(): void {
     this.body?.dispose(); this.body = null;
     this.bits.length = 0; this.drunk.length = 0;
