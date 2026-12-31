@@ -37,8 +37,8 @@ export class HomeLight {
     const fx = this.fx ??= new GateFX(this.h.scene), a = this.at;
     fx.begin();
     fx.add(K.FLOOR, a.x, a.y + 0.03, a.z, 6, 0, 0, LIGHT.patch, 0.45);
-    fx.add(K.HALO, a.x, a.y - 0.4, a.z, 4.4, 4, 0, LIGHT.patch, 0.5);
-    this.card = fx.add(K.SEAM, a.x, a.y - 0.05, a.z, 3.2, 2.9, 0, LIGHT.patch, 1, 0.8);
+    fx.add(K.HALO, a.x, a.y - 0.4, a.z, 4.4, 4, 0, LIGHT.patch, 0.3);
+    this.card = fx.add(K.SEAM, a.x, a.y - 0.05, a.z, 2.6, 2.9, 0, LIGHT.patch, 0.85, 0.6, 'patch');
     fx.done();
   }
   /** Two or three steps from the block, on a floor with air over it. */
