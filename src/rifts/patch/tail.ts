@@ -157,7 +157,7 @@ export class Tail {
     d.tint(1.1, 0.75, 0.3); d.at(T.wax, x1 - ux * 0.75, y1 - uy * 0.75, Z, 1, 0, 0.7, 1.15, 1.15, a);
     for (let i = 0; i < 4; i++) { const r = 1.25 - i * 0.3; d.glowing = 0.2 + k * 0.5; d.tint(0.04 + k * 1.1, 0.045 + k * 0.26, 0.08 + k * 0.04); d.at(T.wax, x1 - ux * 0.2 + ux * i * 0.4, y1 - uy * 0.2 + uy * i * 0.4, Z, 1, 0, 0.55, r, r, a); }
     d.plain();
-    if (st === 'held') { d.glow(x1, y1, Z + 0.6, 2.6 + Math.sin(this.t * 9) * 0.3, 0.7 * k, 0.28 * k, 0.08); if (particles.room(0.6) && Math.random() < 0.2) particles.add({ kind: P.PIXEL, x: x1 + Math.random() - 0.5, y: y1 + 0.5, z: Z + 0.8, vx: 0, vy: 1.4, vz: 0, life: 0.8, size: 0.070, grow: 0.03, r: 1, g: 0.5, b: 0.2, lit: LIT.SELF, outT: 0.4 }); }
+    if (st === 'held') { d.glow(x1, y1, Z + 0.6, 2.6 + Math.sin(this.t * 9) * 0.2, 0.34 * k, 0.14 * k, 0.04); if (particles.room(0.6) && Math.random() < 0.2) particles.add({ kind: P.PIXEL, x: x1 + Math.random() - 0.5, y: y1 + 0.5, z: Z + 0.8, vx: 0, vy: 1.4, vz: 0, life: 0.8, size: 0.070, grow: 0.03, r: 1, g: 0.5, b: 0.2, lit: LIT.SELF, outT: 0.4 }); }
     if (st === 'stuck') d.glow(x1, y1, Z + 0.7, 2, 0.35, 0.35, 0.45, 2);
   }
   dispose(): void { this.show(false); this.actor.dispose(); }

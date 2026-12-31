@@ -77,7 +77,7 @@ export class Homeland extends Stage {
   private seen = '';
   private on = -1;
   private t = 0;
-  private armed = false;
+  private armed = false; private stay = false;
   private used = false;
   /** how far the pencil has come: the radius that still has its colour */
   private hue = 200;
@@ -131,7 +131,7 @@ export class Homeland extends Stage {
   private change(i: number): void {
     const run = this.run, s = this.set, bag = run.save.bag ??= {};
     this.used = true;
-    if (i === 0) { run.flip.ready = true; const up = run.player.up; if (run.flip.turn()) run.sfx(up > 0 ? 'flip' : 'flipBack'); return; }
+    if (i === 0) { this.stay = true; run.flip.ready = true; const up = run.player.up; if (run.flip.turn()) run.sfx(up > 0 ? 'flip' : 'flipBack'); return; }
     if (i === 1) { s.side = 1 - s.side; this.view(1.2); run.sfx('turnOn', { pitch: s.side * 5 }); }
     if (i === 2) { s.hour = (s.hour + 1) % 4; run.sfx('hour', { vol: 0.6 }); }
     if (i === 3) { s.line = 1 - s.line; run.sfx(s.line ? 'wash' : 'splash', { vol: 0.8 }); }
@@ -173,7 +173,9 @@ export class Homeland extends Stage {
       if (dx < 2) near = i;
       if (dx < 1.3 && Math.abs(p.pos.z - ROW - 0.5) < 1.4 && p.onGround) at = i;
     }
-    if (at !== this.on) { this.on = at; this.t = 0; this.armed = at >= 0; }
+    // (turned over you come down on the same tile: it waits until you have been off it)
+    if (this.stay && p.onGround && at !== 0) this.stay = false;
+    if (at !== this.on) { this.on = at; this.t = 0; this.armed = at >= 0 && !(at === 0 && this.stay); }
     // (running over one is no choice)
     if (at >= 0 && this.armed && open && !run.view.moving && Math.hypot(p.vel.x, p.vel.z) < 1.2) {
       this.t += real;

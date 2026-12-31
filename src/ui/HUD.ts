@@ -29,7 +29,7 @@ import { flagPicture } from './MapFlag';
 import { drawWay } from './WayGuide';
 import { drawGates } from '../rifts/gate/signs';
 import type { GateMark } from '../rifts/gate/Gates';
-import type { GateId } from '../rifts/places';
+import type { RiftId } from '../rifts/ids';
 import { icon } from './icons';
 import { hudStack } from './hudStack';
 import { fitBottom, getTouchLayout, onTouchLayout, readScreen } from './touchMath';
@@ -1378,7 +1378,7 @@ export class HUD {
     px: number, pz: number, yaw: number,
     /** surface at a column: writes rgb (0..255) + height into `out`; false = not loaded */
     sample: (wx: number, wz: number, out: { r: number; g: number; b: number; h: number }) => boolean,
-    gates: readonly GateMark<GateId | 'nether'>[] = [],
+    gates: readonly GateMark<RiftId | 'nether'>[] = [],
     /** the flag, and the way there from where you are */
     way: { x: number; z: number }[] = [], wayKey = '',
   ): void {

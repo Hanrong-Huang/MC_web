@@ -79,10 +79,10 @@ export class Finish {
         const y = p.yaw, k = 1 - Math.exp(-9 * dt), h = this.hold; h.x += (p.pos.x - Math.sin(y) * 1.5 + Math.cos(y) * 0.55 - h.x) * k; h.z += (p.pos.z - Math.cos(y) * 1.5 - Math.sin(y) * 0.55 - h.z) * k; h.y += (p.pos.y + 1.15 - h.y) * k;
         this.block(d, h.x, h.y, h.z, -y, 0.5);
         const x = GAP.x + 0.5, z = GAP.z + 0.5, q = 0.7 + 0.3 * Math.sin(t * 4);
-        d.glow(x, GAP.y + 0.5, z + 0.3, 1.9 * q, 0.9, 0.66, 0.3); d.glowing = 1; d.tint(1.2 * q, 0.9 * q, 0.45 * q);
+        d.glow(x, GAP.y + 0.5, z + 0.3, 1.5 * q, 0.34, 0.24, 0.1); d.glowing = 1; d.tint(1.2 * q, 0.9 * q, 0.45 * q);
         for (const s of [-1, 1]) { d.at(T.glow, x + s * 0.5, GAP.y + 0.5, z + 0.5, 1, 0, 0.07, 1, 0.07); d.at(T.glow, x, GAP.y + 0.5 + s * 0.5, z + 0.5, 1, 0, 1, 0.07, 0.07); } d.plain();
         for (let i = 0; i < 2; i++) shimmer(x, GAP.y, z + 0.6, 0.9, dt, 20);
-        if (near(x, z) < 5 && !p.dead) { this.go('place'); p.untouchable = true; run.sfx('flip', { pitch: 7 }); void this.over(); }
+        if (near(x, z) < 6.4 && !p.dead) { this.go('place'); p.untouchable = true; run.sfx('flip', { pitch: 7 }); void this.over(); }
         break;
       }
       case 'place': { const x = GAP.x + 0.5, z = GAP.z + 0.5, k = smooth(t / 0.4), h = this.hold; this.block(d, h.x + (x - h.x) * k, h.y + (GAP.y + 0.5 - h.y) * k, h.z + (z - h.z) * k, 0, 0.5 + 0.5 * k); break; }
@@ -134,7 +134,7 @@ export class Finish {
   private block(d: Draw, x: number, y: number, z: number, a: number, s: number): void {
     const ux = Math.cos(a), uz = Math.sin(a);
     d.glowing = 0.75; d.tint(1.15, 0.86, 0.36); d.at(T.wax, x, y, z, ux, uz, s, s, s); d.glowing = 1; d.tint(1.35, 1.1, 0.6); d.at(T.glow, x, y, z, ux, uz, s * 0.55, s * 1.02, s * 0.55); d.at(T.glow, x, y, z, ux, uz, s * 0.55, s * 0.55, s * 1.02); d.at(T.glow, x, y, z, ux, uz, s * 1.02, s * 0.55, s * 0.55); d.plain();
-    d.glow(x, y, z, 1.6 * s + 0.6, 0.6, 0.45, 0.2);
+    d.glow(x, y, z, 1.1 * s + 0.4, 0.24, 0.17, 0.07);
   }
   dispose(): void { this.go('none'); this.run.scene.remove(this.small.group); this.small.dispose(); }
 }

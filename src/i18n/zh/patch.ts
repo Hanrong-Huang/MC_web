@@ -3,6 +3,7 @@ const patch: Record<string, string> = {
   // its parts
   'The Upside-Down Drawing': '倒着画的画', 'The Turning Street': '翻身的街', 'The Clock on the Table': '桌上的钟', 'A Blank Sheet': '一张白纸', 'The Clearing': '空地',
   'On into the light: {name}': '往光里走：{name}', 'The world is finished': '世界搭完了',
+  'All four signs are lit in the ring of stones where you began. Look into the middle of it.': '你醒来的那圈石头上，四个符号全亮了。去看看正中间。',
   // the drawing
   'A drawing. Tap the brush to throw ink': '这是一幅画。点画笔按钮泼墨', 'A drawing. Press {key} to throw ink': '这是一幅画。按 {key} 泼墨',
   'The next bridge is drawn on the sky. Ink it from here': '下一座桥画在天上，从这里朝它泼墨',

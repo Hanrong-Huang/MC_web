@@ -290,7 +290,7 @@ export class Last extends Stage {
     }
     if (this.state === 'fight') {
       this.tail.draw(d);
-      if (b.state === 'gape') { const g = b.mouth; d.glow(g.x, G + 0.8, g.z, 2.8 + Math.sin(run.t * 5) * 0.3, 1, 0.66, 0.25); d.glow((g.x + b.x) / 2, G + 2.4, (g.z + b.z) / 2, 2, 0.8, 0.5, 0.2, 2); if (particles.room(0.6) && Math.random() < 0.4) particles.add({ kind: P.PIXEL, x: g.x + (Math.random() - 0.5) * 2, y: G + 0.2, z: g.z + (Math.random() - 0.5) * 2, vx: (b.x - g.x) * 0.4, vy: 1.4, vz: (b.z - g.z) * 0.4, life: 0.9, size: 0.070, grow: 0.02, r: 1, g: 0.7, b: 0.3, outT: 0.4 }); }
+      if (b.state === 'gape') { const g = b.mouth; d.glow(g.x, G + 0.8, g.z, 2 + Math.sin(run.t * 5) * 0.15, 0.3, 0.17, 0.05); d.glow((g.x + b.x) / 2, G + 2.4, (g.z + b.z) / 2, 1.5, 0.2, 0.12, 0.04, 2); if (particles.room(0.6) && Math.random() < 0.4) particles.add({ kind: P.PIXEL, x: g.x + (Math.random() - 0.5) * 2, y: G + 0.2, z: g.z + (Math.random() - 0.5) * 2, vx: (b.x - g.x) * 0.4, vy: 1.4, vz: (b.z - g.z) * 0.4, life: 0.9, size: 0.070, grow: 0.02, r: 1, g: 0.7, b: 0.3, outT: 0.4 }); }
       if (b.phase === 3) this.clock(d);
       // the arm that comes round is a pencil as long as the yard is wide
       if (!Number.isNaN(b.swipeAt)) {

@@ -118,7 +118,11 @@ export class Street extends Stage {
   /** Gravity goes by the clock. */
   private turn(back = false): void {
     const run = this.run, p = run.player, want = this.day >= 6 ? -1 : 1;
-    if (want === this.up) return;
+    if (want === this.up) {
+      // (it could not turn you then: just put back after a fall)
+      if (p.up !== want && !p.dead && !run.view.moving) { run.flip.ready = true; run.flip.turn(); }
+      return;
+    }
     this.up = want; this.turnT = 0; this.turnS = this.s;
     if (want < 0) this.did.over++;
     run.sfx(want < 0 ? 'flip' : 'flipBack');
@@ -154,10 +158,11 @@ export class Street extends Stage {
     this.s = now;
     // the arch into the rush hour strikes twelve
     if (!this.rush && this.lane === 1 && now > RUSH[0] && now < RUSH[1] && ds > 0) { this.rush = true; const to = 12 - this.day; this.owed = to < 0.01 ? 0 : to; this.run.sfx('hour', { pitch: -5 }); }
-    else if (this.rush && now > RUSH[1]) this.rush = false;
+    else if (this.rush && (now > RUSH[1] || now < RUSH[0] - 1.5)) this.rush = false;
     const by = Math.max(-1, Math.min(1, this.owed)) * Math.min(1, dt * 7) + Math.sign(this.owed) * Math.min(Math.abs(this.owed), dt * 1.5);
     const put = Math.abs(by) > Math.abs(this.owed) ? this.owed : by;
-    if (!this.run.great.on) this.owed -= put;
+    // (steps taken while it stood still count afterwards)
+    if (!this.run.great.on) this.owed -= put; else this.owed += ds / HOUR * (this.rush ? 3 : 1);
     const run = this.run, still = run.great.on, fight = this.fights.some((f) => f.state === 'on');
     this.asked = Math.max(0, this.asked - dt);
     const want = !p.dead && !still && run.host.playing() && (this.asked > 0 || run.holding);
@@ -394,12 +399,17 @@ export class Street extends Stage {
   override get glyph(): string { return 'clock'; }
   override pace(): number { return this.held ? 0 : Math.min(1, this.pace_); }
   override mood(): Partial<Mood> { return this.heard; }
-  override bounds(): [number, number] { const lane = this.lane; return lane ? [50, 88] : [31, this.s > 149 ? 99 : 58]; }
+  /** (Only by the hole at the end of the first lane is there a way from one to the other: a fall anywhere else ends before the next street.) */
+  override bounds(): [number, number] { return this.s < 149 ? [31, 56] : this.s > 157.5 ? [58, 88] : [31, 88]; }
   override rescue(): Spot & { up?: 1 | -1 } {
     const f = this.safe;
-    this.time.set(f.h); this.owed = 0; this.up = f.up; this.turnT = 9; this.s = f.s;
+    // (hours that were stopped or taken back are missing at the next house or line: whoever fell for it is given them)
+    const day = ((f.h % 12) + 12) % 12, due = this.due(f.s);
+    this.time.set(f.h + (due !== null && due > day && due - day < 6 ? due - day : 0)); this.owed = 0; this.up = f.up; this.turnT = 9; this.s = f.s;
     return { x: px(f.s), y: f.y, z: pz(f.s), yaw: -f.s / R, up: f.up };
   }
+  /** The hour it is at s when you have only walked there, where the way needs it. */
+  private due(s: number): number | null { return s < 96 ? FIRST + (s - 2) / HOUR : this.safe.y > 57 && s > RUSH[0] && s < RUSH[1] ? (s - RUSH[0]) * 3 / HOUR : null; }
   override beaten(a: Actor): void { a.n.tok = 0; this.time.give(0.8); }
   dispose(): void { this.feat.stop(); this.run.view.flat = false; this.pack.clear(); this.draw.dispose(); this.sky.dispose(); }
 }
