@@ -172,6 +172,7 @@ export class Dragon implements RiftBoss {
       case 'dc': if (!this.over && this.state !== 'shift' && this.state !== 'caught' && this.state !== 'gorged') { this.from = n[2]; this.catch(n[0], n[1], false); } break;
       case 'dk': if (!this.over && this.state !== 'shift' && this.state !== 'gorged') { this.hand = n[1] as 1 | -1; this.choke(n[0], false); } break;
       case 'du': if (!this.over && this.state !== 'shift' && this.state !== 'caught') this.untie(n[0], n[1], false); break;
+      case 'dr': if (!this.led && this.state === 'ride') { const by = n[0] - this.t; this.t += Math.abs(by) > 6 ? by : Math.max(-0.2, Math.min(0.4, by * 0.4)); } break;
       case 'dot': if (this.state === 'still' || this.state === 'swim' || this.fighting) this.eye(); break;
     }
   }
@@ -652,7 +653,9 @@ export class Dragon implements RiftBoss {
         if (this.t > 1.75) { this.enter('ride'); this.set = p.yaw = Math.atan2(a[6] - a[0], a[8] - a[2]); this.own = false; run.host.renderer.setHeldVisible(false); }
         break;
       }
-      case 'ride': this.ride(b, real); return;
+      case 'ride': // (all on one back: whoever leads says how far it is)
+        if (run.party?.leads && run.party.with && (this.toldT -= real) <= 0) { this.toldT = 0.5; this.tells('dr', r2(this.t)); }
+        this.ride(b, real); return;
       case 'home': {
         // it curls up by the bank and waits
         const w = this.t * 0.4, x = wx(24), k = 1 - Math.exp(-1.6 * real);
@@ -835,6 +838,7 @@ void main() {
     const mount = smooth(this.t / 0.8);
     p.pos.x += (a[n4] - p.pos.x) * mount; p.pos.y += (a[n4 + 1] + 0.85 - p.pos.y) * mount; p.pos.z += (a[n4 + 2] - p.pos.z) * mount;
     p.vel.x = p.vel.y = p.vel.z = 0; p.clearFall(); p.untouchable = true;
+    for (const [id, at] of this.seats) { const i = 12 + 9 * this.seatOf(id); at.x = a[i]; at.y = a[i + 1] + 0.85; at.z = a[i + 2]; }
     // you look ahead and a little to the scroll below, until you look for yourself; then you turn with it
     if (Math.hypot(a[n4] - ox, a[n4 + 2] - oz) > 0.02) {
       const go = Math.atan2(-(a[n4] - ox), -(a[n4 + 2] - oz));
@@ -847,7 +851,14 @@ void main() {
     if (k >= 1) this.land();
   }
   /** friends sit one behind the other */
-  private get seat(): number { const q = this.run.party; return q ? q.standing().filter((s) => s.id < q.me).length : 0; }
+  private seats = new Map<number, { x: number; y: number; z: number }>();
+  /** where a friend sits, while you ride */
+  sits(id: number): { x: number; y: number; z: number } | null {
+    if (this.state !== 'ride' || this.t < 1) { this.seats.clear(); return null; }
+    let q = this.seats.get(id); if (!q) this.seats.set(id, q = { ...this.pos }); return q;
+  }
+  private seatOf(id: number): number { return this.run.party!.standing().filter((s) => s.id < id).length; }
+  private get seat(): number { return this.run.party ? this.seatOf(this.run.party.me) : 0; }
   private banked = false;
   /** the way you were last turned, and whether you have looked about since */
   private set = 0;

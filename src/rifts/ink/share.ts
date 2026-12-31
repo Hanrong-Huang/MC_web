@@ -58,7 +58,7 @@ export class InkShare implements Shared {
       case 'flight': (c.guest ??= new Flight(this.run)).comes(t[1] as [number, number][]); break;
       case 'dm': if (lead && c.dragon.state === 'away') c.dragon.meet(); break;
       case 'd': if (!lead) c.dragon.take(t[1] as DragonTold); break;
-      case 'db': case 'ds': case 'df': case 'rip': case 'dh': case 'dj': case 'dc': case 'dk': case 'du': case 'dot': c.dragon.hear(t); break;
+      case 'db': case 'ds': case 'df': case 'rip': case 'dh': case 'dj': case 'dc': case 'dk': case 'du': case 'dot': case 'dr': c.dragon.hear(t); break;
     }
   }
   private actor(id: unknown): ReturnType<Run['actors']['add']> | null { return this.run.actors.list.find((a) => a.net?.id === id && !a.dead) ?? null; }
@@ -78,5 +78,6 @@ export class InkShare implements Shared {
     party.level('s', s);
   }
 
+  seat(id: number): { x: number; y: number; z: number } | null { return this.ink.dragon.sits(id); }
   led(): void { /* the next one says how things stand */ }
 }
