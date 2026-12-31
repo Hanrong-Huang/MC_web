@@ -16,7 +16,7 @@ import { registerDriftTextures } from '../rifts/city/tilePaint';
 import { def, TINTED_TILES } from './Blocks';
 import { B, hasDef, SHAPED, FENCE_IDS, GATE_IDS, shapeBoxes, SLAB_KINDS, WOOL_COLORS, POTIONS, NEW_WOODS } from './Blocks';
 
-const COLS = 8;
+const COLS = 16;
 const ROWS = 64;
 
 import { TILE, Px, hex, shade, mixC, pal, clampI, tileNoise, fbm, rampFill, voronoi, cellAt, type Ctx, type RGB } from './TexturesKit';
@@ -1639,6 +1639,7 @@ export class Atlas {
       TILE_PAINTERS[name](this.ctx, x, y);
       idx++;
     }
+    if (idx > COLS * ROWS) throw new Error(`${idx} tiles, room for ${COLS * ROWS}`);
     for (let i = 0; i < 10; i++) {
       const [c, cctx] = makeCanvas(TILE, TILE);
       TILE_PAINTERS[`crack_${i}`](cctx, 0, 0);
@@ -3520,3 +3521,6 @@ for (const [name, make] of Object.entries(MATERIAL_TILES)) {
   for (let n = 0; n <= (VARIETY[name]?.alts ?? 0); n++) TILE_PAINTERS[altName(name, n)] = (c, x, y) => make(n).put(c, x, y);
 }
 for (const [name, path, kind, tint] of WORLD_PACK) if (!PACK_MAP[name]) PACK_MAP[name] = { paths: [path], kind, ...(tint ? { tint } : {}) };
+
+/** how many tiles there are, and how many the picture has room for (tests/logic) */
+export const tileCount = (): [number, number] => [Object.keys(TILE_PAINTERS).filter((n) => !n.startsWith('crack_')).length, COLS * ROWS];
