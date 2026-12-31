@@ -6,7 +6,7 @@
 import { M } from '../../engine/gfx/Marks';
 import { CINNABAR, INK } from './manner';
 import { clamp01, share } from '../../engine/ease';
-import { bindingFor, keyMsg } from '../../engine/Keybinds';
+import { RiftUI } from '../run/UI';
 import { m, type Msg } from '../../i18n';
 import type { Joint } from '../../engine/mobs/rig';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
@@ -73,11 +73,11 @@ function walk(a: Actor, run: Run, s: number, speed: number): void {
 }
 function start(a: Actor): void { a.n.tok = 0; a.n.seed = Math.random() * 6.28; a.rest = 0.4 + Math.random() * 0.7; a.awake = true; }
 /** what helps against each, for whoever keeps being caught */
-const HELP: Record<string, Msg> = {
-  man: m('Step back or dodge, then strike'), lancer: m('Dodge through the lance'), imp: m('Hold {key}: drink the blot out of the air', { key: keyMsg(bindingFor('ability')) }), crane: m('Ink it before it dives'),
-  carp: m('Ink it in the air and it lies there'), seal: m('Ink it before it drops: it sticks'), faint: m('It is only lines. Ink gives it a body'), brolly: m('Hold {key}: pull the umbrella out of its hand', { key: keyMsg(bindingFor('ability')) }),
-};
-function warn(a: Actor, run: Run, pitch: number, secs = WIND): void { run.sfx('warn', { ...at(a), pitch, vol: 0.8 }); run.blows.warn(a.kind.id, { from: a, secs, hint: HELP[a.kind.id] }); }
+const HELP = (): Record<string, Msg> => ({
+  man: m('Step back or dodge, then strike'), lancer: m('Dodge through the lance'), imp: m('Hold {key}: drink the blot out of the air', { key: RiftUI.key() }), crane: m('Ink it before it dives'),
+  carp: m('Ink it in the air and it lies there'), seal: m('Ink it before it drops: it sticks'), faint: m('It is only lines. Ink gives it a body'), brolly: m('Hold {key}: pull the umbrella out of its hand', { key: RiftUI.key() }),
+});
+function warn(a: Actor, run: Run, pitch: number, secs = WIND): void { run.sfx('warn', { ...at(a), pitch, vol: 0.8 }); run.blows.warn(a.kind.id, { from: a, secs, hint: HELP()[a.kind.id] }); }
 
 // --- posing --------------------------------------------------------------------------------------------
 

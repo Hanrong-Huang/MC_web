@@ -20,7 +20,7 @@ import { touchUI } from '../../ui/TouchControls';
 import * as THREE from 'three';
 import { clamp01, damp, easeOut, reducedMotion, smooth, smoother, turnTo } from '../../engine/ease';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
-import { bindingFor, keyMsg } from '../../engine/Keybinds';
+import { RiftUI } from '../run/UI';
 import { m } from '../../i18n';
 import type { RiftSfx } from '../audio';
 import type { Actor, Kind } from '../run/Actors';
@@ -607,12 +607,12 @@ export class Dragon implements RiftBoss {
   private stung = 0;
   private tell(what: 'breath' | 'coil', secs: number): void {
     if (this.stung < 3 || (what === 'breath' ? this.log.drunk : this.log.untied) > 0) return;
-    const key = keyMsg(bindingFor('ability')), touch = touchUI();
+    const key = RiftUI.key(), touch = touchUI();
     this.run.ui.say(what === 'breath' ? (touch ? m('Hold the brush button and drink the ink out of its breath') : m('Hold {key} and drink the ink out of its breath', { key })) : touch ? m('Hold the brush button: draw the ink out of the ring round you') : m('Hold {key}: draw the ink out of the ring round you', { key }), secs);
     this.run.ui.glow(true);
   }
   private next(): void {
-    const run = this.run, p = run.player, key = keyMsg(bindingFor('ability'));
+    const run = this.run, p = run.player, key = RiftUI.key();
     this.n++;
     switch (this.pick()) {
       case 'dive': this.dive(); break;

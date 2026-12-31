@@ -269,6 +269,21 @@ export class Run implements PlayerRules {
   steer(fwd: number, strafe: number): ReturnType<View['steer']> { return this.view.steer(fwd, strafe); }
   aim(): ReturnType<View['aim']> { return this.view.aim(); }
 
+  /** The right button, where the hand has no use for it: the same as the ability key, held and let go like it. */
+  second(): boolean {
+    if (this.home || this.player.dead || !this.host.playing()) return false;
+    this.right = true; this.ability();
+    return true;
+  }
+  private right = false;
+  /** Is the ability held: by its key, the right button, or a finger? */
+  get holding(): boolean {
+    const i = this.host.input;
+    this.right &&= i.rightDown;
+    return i.held('ability') || this.right || this.ui.holding;
+  }
+  busy(): boolean { const p = this.player.pos; return !this.home && this.actors.list.some((a) => !a.dead && a.awake && Math.hypot(a.pos.x - p.x, a.pos.z - p.z) < 12); }
+
   /** The ability key: in this rift, whatever its rule is. */
   ability(): void {
     if (this.player.dead || !this.host.playing()) return;

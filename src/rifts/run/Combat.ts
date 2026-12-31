@@ -13,7 +13,7 @@ import { E } from '../../echoes/ids';
 import { LANCE, SOLES } from '../../gear/data';
 import { wears } from '../../gear/Gear';
 
-import { armOf, FULL, HOLD, stuck } from '../folk/arms';
+import { armOf, ownArm, FULL, HOLD, stuck } from '../folk/arms';
 import type { Actor } from './Actors';
 import { Dodge } from './Dodge';
 import { Flip } from './Flip';
@@ -85,7 +85,7 @@ export class Combat {
   private power(): number {
     const p = this.run.player, s = p.inventory.getSelected(), sharp = enchLevel(s, 'sharpness'), might = p.effects.get('strength');
     // (the rifts' own weapons never fall behind what you brought along)
-    return Math.max(armOf(p.heldId()) ? 8 : 5, attackDamage(p.heldId())) + (sharp > 0 ? 0.5 * sharp + 0.5 : 0) + (might ? 3 * (might.amp + 1) : 0);
+    return Math.max(ownArm(p.heldId()) ? 8 : 5, attackDamage(p.heldId())) + (sharp > 0 ? 0.5 * sharp + 0.5 : 0) + (might ? 3 * (might.amp + 1) : 0);
   }
 
   private swing(): void {

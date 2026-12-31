@@ -18,6 +18,10 @@ export interface PlayerRules {
   steer?(fwd: number, strafe: number): { fwd: number; strafe: number; yaw: number } | null;
   /** where a blow or a throw goes then */
   aim?(): Vec3 | null;
+  /** The right button went down and nothing at hand wanted it: true when the rift's rule took it. */
+  second?(): boolean;
+  /** somebody here is after the player: the right button is the rule's before it is a chest's */
+  busy?(): boolean;
   /** a fall never hurts here */
   soft?: boolean;
 }
