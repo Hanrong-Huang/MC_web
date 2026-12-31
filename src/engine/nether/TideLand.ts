@@ -110,7 +110,8 @@ export class TideLand {
   calm(x: number, z: number, kind = ''): boolean {
     if (this.wood.calm(x, z)) return true;
     const p = this.host.player.pos;
-    if (kind === 'lampwick' && this.wood.ill && (this.guide.about('hearth') || !this.guide.now && (this.host.world.generator.nether as LandGen).placeAt(p.x, p.z) === 'hearth')) return false;
+    // (they keep to their wood: nobody is followed out of it)
+    if (kind === 'lampwick') return !this.guide.about('hearth') && (this.host.world.generator.nether as LandGen).placeAt(p.x, p.z) !== 'hearth';
     return this.guide.busy() || this.flats.calm(x, z) || this.cliffs.calm(x, z);
   }
 

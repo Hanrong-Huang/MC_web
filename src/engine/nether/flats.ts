@@ -232,7 +232,7 @@ export class Flats {
     this.knocked = key;
     if (!b) return;
     const id = this.h.world.getBlock(b.x, b.y, b.z);
-    if (id === N.GLASS_DUMB) { this.ring(b.x + 0.5, b.z + 0.5, 0.3, 0, 0.3, 1.7); if (!this.near.some((e) => e.pieces.some((p) => hypot(p.x - b.x, p.z - b.z) < 3 && this.there(p)))) this.tell(8192, 'Dumb all through. Somewhere there is one that still sounds.'); }
+    if (id === N.GLASS_DUMB) { this.ring(b.x + 0.5, b.z + 0.5, 0.3, 0, 0.3, 1.7); if (!this.near.some((e) => e.pieces.some((p) => hypot(p.x - b.x, p.z - b.z) < 3))) this.tell(8192, 'Dumb all through. Somewhere there is one that still sounds.'); }
     else if (id === N.GLASS_HUSHED) { const p = this.pieceAt(b.x, b.y, b.z); if (p) for (const e of this.near) if (e.pieces.includes(p)) this.heard.add(e.key); if (p) this.sing(p.note, b.x + 0.5, b.y + 1, b.z + 0.5, 1, 0.9); }
   }
   /** Something was dug out or put down here. */

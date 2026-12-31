@@ -101,14 +101,15 @@ export class Wood {
   /** The mouth whose sac the player has been blown into, until they are down again. */
   inside: { x: number; y: number; z: number } | null = null;
 
-  private comeT = 1;
+  private comeT = 1; private idle = 0;
   /** The fire has to come from somewhere: with nobody about to give it, a Lampwick drifts up. */
   private call(dt: number): void {
     if ((this.comeT -= dt) > 0) return;
     this.comeT = 1.5;
     const { player: { pos: p }, world: w, entities } = this.h, o = this.g.ill ? this.nearest(p.x, p.z) : null;
-    if (!o || hypot(o.x - p.x, o.z - p.z) > 9 || this.held || this.blast || this.inside) return;
-    if (entities.entities.some((e) => (e.kind as string) === 'lampwick' && !e.dead && !e.pet && hypot(e.pos.x - p.x, e.pos.z - p.z) < 20 && Math.abs(e.pos.y - p.y) < 8)) return;
+    if (!o || hypot(o.x - p.x, o.z - p.z) > 9 || this.held || this.blast || this.inside || this.fires.length) { this.idle = 0; return; }
+    if ((this.idle += 1.5) > 16) this.idle = 0; // (those about do nothing: one more)
+    else if (entities.entities.some((e) => (e.kind as string) === 'lampwick' && !e.dead && !e.pet && hypot(e.pos.x - p.x, e.pos.z - p.z) < 20 && Math.abs(e.pos.y - p.y) < 8)) return;
     const a = random() * PI * 2, d = 12 + random() * 5, x = floor(p.x + sin(a) * d), z = floor(p.z + Math.cos(a) * d);
     let y = floor(p.y) + 7;
     while (y > 41 && !isSolid(w.getBlock(x, y - 1, z))) y--;

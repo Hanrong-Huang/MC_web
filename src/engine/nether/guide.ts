@@ -171,7 +171,7 @@ export class BodyGuide {
     }
     if (JSON.stringify(lead.count) !== this.counted) { this.counted = JSON.stringify(lead.count); put(this.count, lead.count); }
     // under it: what matters now, or (until the first is done) how to ask
-    const note = lead.note ?? (!lead.done && lead.at && !lead.wait && hypot(lead.at.x - me.x, lead.at.z - me.z) > lead.near + 3 ? touchUI() ? m('The lamp button shows the way') : m('{key} shows the way', { key: keyMsg(bindingFor('tip')) }) : undefined);
+    const note = lead.note ?? (lead.at && !lead.wait && hypot(lead.at.x - me.x, lead.at.z - me.z) > (lead.done ? 26 : lead.near + 3) ? touchUI() ? m('The lamp button shows the way') : m('{key} shows the way', { key: keyMsg(bindingFor('tip')) }) : undefined);
     if (JSON.stringify(note) !== JSON.stringify(this.noted)) { this.noted = note; if (note) put(this.note, note); this.note.classList.toggle('hidden', !note); }
   }
 

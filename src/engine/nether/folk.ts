@@ -136,7 +136,7 @@ export class TideFolk {
     }
   }
 
-  private turn: Entity | null = null;
+  private turn: Entity | null = null; private since = 0;
   private hunts(e: Entity, p: PlayerLike, reach: number): number {
     const d = hypot(p.pos.x - e.pos.x, p.pos.z - e.pos.z);
     if (p.dead || p.mode !== 'survival' || d >= reach || abs(p.pos.y - e.pos.y) >= 9 || this.h.isPet(e)) return -1;
@@ -145,8 +145,9 @@ export class TideFolk {
     if (h.calm?.(e.pos.x, e.pos.z, e.kind)) return -1; // (no quarrel here)
     if (e.kind === 'lampwick' && h.single?.()) {
       const o = this.turn;
-      if (o && o !== e && !o.dead && o.mx.act !== 'out' && hypot(p.pos.x - o.pos.x, p.pos.z - o.pos.z) < reach) return -1;
-      this.turn = e;
+      // (one that finds no way to you for a while lets another try)
+      if (o && o !== e && !o.dead && o.mx.act !== 'out' && hypot(p.pos.x - o.pos.x, p.pos.z - o.pos.z) < reach && o.age - this.since < 8) return -1;
+      if (o !== e) { this.turn = e; this.since = e.age; }
     }
     return d;
   }
@@ -209,6 +210,7 @@ export class TideFolk {
           (this.h as Full).spawnBlazeCharge(e.pos.x, y, e.pos.z, p.pos.x - e.pos.x, p.pos.y + 0.9 - y, p.pos.z - e.pos.z);
           const shot = this.h.entities[n]; if (shot) { shot.shooter = 'lampwick'; shot.dmg = (this.h as Full).single?.() ? 2 : 3; }
           x.actT = 0.28;
+          if (this.turn === e) this.since = e.age;
           if (--e.burst <= 0) { x.act = ''; x.cool = 3 + random() * 1.6; }
         }
       }
