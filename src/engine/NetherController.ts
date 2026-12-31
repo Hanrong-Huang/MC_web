@@ -41,6 +41,8 @@ export interface NetherHost {
   entities: EntityManager;
   toast(msg: string | Msg): void;
   unlock(id: string): void;
+  /** playing with others */
+  online?: boolean;
   /** the bed spawn is replaced when an anchor is set */
   clearBedSpawn(): void;
 }
@@ -69,6 +71,8 @@ export class NetherController {
     netherFX.attach(host.renderer.scene);
     portalFX.attach(host.renderer.scene);
     this.land = host.world.tide ? new TideLand(host, root) : null;
+    host.entities.onScorch = (x, y, z) => this.land?.wood.scorch(x, y, z);
+    host.entities.calm = (x, z) => host.world.dimension === 'nether' && !!this.land?.wood.calm(x, z);
     if (this.land) this.atmo.air = TIDE_AIR;
   }
 
@@ -194,6 +198,7 @@ export class NetherController {
   onBlockChanged(x: number, y: number, z: number, oldId: number, newId: number): void {
     if (oldId === B.PORTAL || newId === B.PORTAL) portalFX.dirty();
     if (this.collapsing || oldId === newId) return;
+    if (newId === B.FIRE) this.land?.wood.scorch(x + 0.5, y, z + 0.5);
     if (oldId !== B.OBSIDIAN && oldId !== B.PORTAL) return;
     if (newId === B.PORTAL || newId === B.OBSIDIAN) return;
     const w = this.host.world;

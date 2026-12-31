@@ -222,7 +222,7 @@ const almanac: Record<string, string> = {
   'Somewhere in the Nether the ground sings when you walk on it.': '下界有个地方，一踩上去，地就唱歌。',
   'Pillars of glowing glass, each with its own note. When the wind plays a tune, step it out on the ring of glass.': '一根根发光的玻璃柱，一根一个音。风吹出一段曲子，你就到那圈玻璃上照着踩一遍。',
   'The trees breathe down there in the Nether. Stand close and you\'ll hear it.': '下界的树会喘气，不信你站近点。',
-  'Trees like chimneys, breathing in and out. Catch one breathing out and it\'ll blow you to the top.': '像烟囱一样的树，一吸一吐。赶上它吐气，能把你吹到树顶。',
+  'These trees grow down from the roof, and they all breathe together. Stand on a hole in the ground while they breathe in, and up you go.': '树从洞顶倒着长下来，整片林子一起喘气。它吸气的时候站在地上的口子上，人就上去了。',
   'There\'s one cool spot in the Nether.': '下界就一个地方凉快。',
   'Green moss and floating lights. The lava has a thin crust here. Run across, and don\'t stop.': '青苔，还有飘着的光点。这儿的岩浆结了层薄壳，跑过去，别停。',
   'Something enormous lay down in the Nether once.': '从前有个特别大的东西，在下界躺下了。',

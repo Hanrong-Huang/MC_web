@@ -1,9 +1,8 @@
 // What the five places do to you: singing glass and its tunes, the breath of the
-// chimney trees, crust that melts under anyone who stops, falls that carry
+// Bellows Wood (wood.ts), crust that melts under anyone who stops, falls that carry
 // upwards. One small update a frame, around the player only.
 
 import type { AudioEngine } from '../Audio';
-import { hash2 } from '../Noise';
 import { particles } from '../gfx/Particles';
 import type { World } from '../World';
 import { B } from '../Blocks';
@@ -11,14 +10,14 @@ import { choirNear, type Choir } from './built';
 import { N } from './ids';
 import type { LandGen } from './LandGen';
 import type { LandHost } from './TideLand';
+import type { Wood } from './wood';
 
 /** steps of the note block for the five glasses, and their hues */
 const PITCH = [0, 3, 7, 10, 12], HUE = [0.1, 0.96, 0.73, 0.57, 0.42];
-const BREATH = 5.6, OUT = 3.2;
 /** how long you may stand on the crust, and when it closes again */
 const MELT = 1, SET = 9;
 
-interface Vent { x: number; y: number; z: number; ph: number }
+interface Vent { x: number; y: number; z: number; k: number; lift: number }
 
 export class PlaceLife {
   private vents: Vent[] = [];
@@ -34,16 +33,15 @@ export class PlaceLife {
   private burnT = 0;
   /** worn against the lava (nether/gear.ts): seconds of cover left, asked when hurt */
   cover: () => boolean = () => false;
-  private time = 0;
   private emberT = 0;
 
-  constructor(private host: LandHost, private land: LandGen) {}
+  constructor(private host: LandHost, private land: LandGen, readonly wood: Wood) {}
 
-  clear(): void { this.vents.length = 0; this.choir = null; this.melted.length = 0; this.onGlass = ''; }
+  clear(): void { this.wood.clear(); this.vents.length = 0; this.choir = null; this.melted.length = 0; this.onGlass = ''; }
 
   update(dt: number): void {
     const { player: p, world: w } = this.host;
-    this.time += dt;
+    this.wood.update(dt);
     if (p.dead) return;
     this.scanT -= dt;
     if (this.scanT <= 0) { this.scanT = 0.5; this.scan(); }
@@ -62,7 +60,7 @@ export class PlaceLife {
       for (const i of c.glowers) {
         if (c.data[i] !== N.HEARTH_VENT) continue;
         const x = c.cx * 16 + (i & 15), z = c.cz * 16 + ((i >> 4) & 15), y = i >> 8;
-        if (Math.abs(x - p.pos.x) + Math.abs(z - p.pos.z) < 26 && Math.abs(y - p.pos.y) < 24) this.vents.push({ x, y, z, ph: hash2(0x7e, x, z) * BREATH });
+        if (Math.abs(x - p.pos.x) + Math.abs(z - p.pos.z) < 26 && Math.abs(y - p.pos.y) < 24) this.vents.push({ x, y, z, k: 0, lift: 0 });
       }
     }
     const old = this.choir;
@@ -70,21 +68,17 @@ export class PlaceLife {
     if (this.choir !== old) { this.song = -1; this.songT = 1.5; this.step = 0; }
   }
 
-  /** 0 while a chimney draws in, up to 1 while it blows. */
-  private blow(v: Vent): number {
-    const t = (this.time + v.ph) % BREATH;
-    return t > OUT ? 0 : Math.min(1, t * 3, (OUT - t) * 3);
-  }
-
+  /** While the wood breathes in, its mouths carry whoever stands on them up into a sac. */
   private breathe(dt: number): void {
     const p = this.host.player;
     for (const v of this.vents) {
-      const dx = p.pos.x - v.x - 0.5, dz = p.pos.z - v.z - 0.5, up = p.pos.y - v.y - 1;
-      if (up < -0.2 || up > 15 || dx * dx + dz * dz > 2.6) continue;
-      const k = this.blow(v);
-      if (k < 0.2) continue;
-      const want = 10.5 * k * (1 - Math.max(0, up - 11) / 5);
+      [v.k, v.lift] = this.wood.blow(v.x, v.y, v.z);
+      const dx = p.pos.x - v.x - 0.5, dz = p.pos.z - v.z - 0.5, up = p.pos.y - v.y - 1, blast = v.k > 1;
+      if (v.k < 0.2 || up < -0.2 || up > v.lift + 1 || dx * dx + dz * dz > (blast && up < 6 ? 16 : 2.6)) continue;
+      const want = 11 * v.k * (1 - Math.max(0, up - v.lift + 4) / 5);
       if (p.vel.y < want) p.vel.y = Math.min(want, p.vel.y + 70 * dt);
+      // (kept over the mouth, so that the way in is not missed)
+      if (up > 2 || blast) { const k = Math.min(1, dt * (blast ? 5 : 2.2)); p.vel.x -= dx * k * 4; p.vel.z -= dz * k * 4; }
       p.softFall();
       return;
     }
@@ -95,8 +89,8 @@ export class PlaceLife {
     if (this.emberT > 0) return;
     this.emberT = 0.07;
     for (const v of this.vents) {
-      if (this.blow(v) < 0.3 || !particles.room(0.6) || Math.random() < 0.4) continue;
-      particles.ember(v.x + 0.2 + Math.random() * 0.6, v.y + 1.1 + Math.random() * 2, v.z + 0.2 + Math.random() * 0.6, 7);
+      if (v.k < 0.3 || !particles.room(0.6) || Math.random() < 0.4) continue;
+      particles.ember(v.x + 0.2 + Math.random() * 0.6, v.y + 1.1 + Math.random() * 2, v.z + 0.2 + Math.random() * 0.6, v.k > 1 ? 14 : 8);
     }
   }
 

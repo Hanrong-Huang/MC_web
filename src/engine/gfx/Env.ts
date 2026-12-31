@@ -5,6 +5,7 @@
 // water, sky, particle and (patched) Lambert shaders all read the same ones.
 
 import * as THREE from 'three';
+import { PODS } from '../nether/breath';
 import { PET_GLOW } from '../pets/glow';
 import { INK_U } from '../../rifts/ink/wash';
 
@@ -57,6 +58,7 @@ export const ENV = {
   uSoulCol: col(0.42, 0.86, 1),
   uAmbient: col(0.03, 0.03, 0.04),
   uPetGlow: PET_GLOW as U<THREE.Vector4>, // (pets/glow.ts)
+  uPods: PODS as unknown as U<THREE.Vector4[]>, // (nether/breath.ts)
   uNetherGlow: v4(),
   /** daylight 0..1, wetness, emissive boost, translucency */
   uLightP: v4(1, 0, 0.3, 0.5),

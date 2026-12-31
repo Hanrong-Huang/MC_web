@@ -147,7 +147,7 @@ export const TALES: Record<string, Tale> = {
     spin: 'Mind the door frame. MIND THE DOOR FRAME!',
   },
   lampwick: {
-    place: 'Hearthwood', clue: 'A small flame goes round and round among the ember trees. It is checking for draughts.',
+    place: 'Bellows Wood', clue: 'A small flame goes round and round among the ember trees. It is checking for draughts.',
     say: 'Did you feel that? That was a draught. Shut the forest!', grown: 'I am not afraid of the dark any more. I leave a light on. It is me.',
     tale: 'Its whole life hangs on one thread, so it worries. It circles over your head and spits fire three times. Put the wick out, and it hops away in a panic until it burns again. It lent its good lamp to somebody tall, who said "back in a moment" and stood very still.',
     spin: 'Wind! Wind! You are making WIND!',

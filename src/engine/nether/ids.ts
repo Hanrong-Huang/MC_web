@@ -13,7 +13,7 @@ export const N = {
   TIDE_GLASS_ORE: 708,
   HEARTHWOOD: 709,
   HEARTH_CROWN: 710,
-  /** a chimney tree's mouth: its breath lifts you */
+  /** a mouth in the ground: its breath lifts you */
   HEARTH_VENT: 711,
   GLOWMOSS: 712,
   /** a thin skin on lava: run over it, don't stop */
@@ -33,6 +33,10 @@ export const N = {
   /** struck by a charging Hornstove, a pillar shows what is inside */
   GLASS_CRACKED: 724,
   CINDER_QUARTZ: 725, CINDER_GOLD: 726,
+  /** the Bellows Wood (bellows.ts): the skin of a sac and its ribs, the ringed wood
+   *  that carries them; and what they turn into while the wood is ill */
+  SAC: 727, SAC_RIB: 728, BREATHWOOD: 729,
+  SAC_DRY: 730, DRY_WOOD: 731, DRY_SOIL: 732, DRY_GRASS: 733, SOOT: 734,
 
   TIDE_GLASS: 740,
   TIDE_CLOCK: 741,
@@ -51,5 +55,8 @@ export const DRY_Y = HIGH_Y + 1;
 export type Place = 'glass' | 'hearth' | 'glowmoss' | 'bone' | 'upflow';
 export const PLACES: readonly Place[] = ['glass', 'hearth', 'glowmoss', 'bone', 'upflow'];
 export const PLACE_NAMES: Record<Place, string> = {
-  glass: 'Glass Waste', hearth: 'Hearthwood', glowmoss: 'Glowmoss Sea', bone: 'Bone Valley', upflow: 'Upflow Cliffs',
+  glass: 'Glass Waste', hearth: 'Bellows Wood', glowmoss: 'Glowmoss Sea', bone: 'Bone Valley', upflow: 'Upflow Cliffs',
 };
+
+/** how much taller than wide a sac of the Bellows Wood is, well and slack */
+export const TALL = 1.4, SLACK = 1.75;

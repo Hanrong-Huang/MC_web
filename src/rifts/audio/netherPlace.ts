@@ -84,13 +84,13 @@ export const netherPlace = placeOf({
       }
       b.srcs.push(src);
     });
-    // the trees: in for three seconds, out for four
+    // the wood: in for three seconds and a bit, out for two and a half (nether/bellows.ts)
     k.bed('netherBreath', null, 0.11 * is('hearth'), { pan: -0.2, lp: 1600, tc: slow }, 1, (into, b) => {
       const src = k.loopSrc('pink', 0.7), bp = k.filt('bandpass', 420, 0.9), g = k.ctx.createGain();
       g.gain.value = 0.55;
       src.connect(bp).connect(g).connect(into);
-      swing(k, b, 0.145, 0.45, g.gain);
-      swing(k, b, 0.145, 170, bp.frequency);
+      swing(k, b, 0.172, 0.45, g.gain);
+      swing(k, b, 0.172, 170, bp.frequency);
       b.srcs.push(src);
       b.nodes.push(bp, g);
     });

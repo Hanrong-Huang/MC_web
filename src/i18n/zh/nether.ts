@@ -1,7 +1,7 @@
 // The Nether of the lava tide: its places, blocks, creatures and signs.
 const nether: Record<string, string> = {
   // places
-  'Glass Waste': '琉璃荒原', 'Hearthwood': '炉心林', 'Glowmoss Sea': '荧苔海', 'Bone Valley': '巨骨谷', 'Upflow Cliffs': '逆流崖',
+  'Glass Waste': '琉璃荒原', 'Bellows Wood': '息林', 'Glowmoss Sea': '荧苔海', 'Bone Valley': '巨骨谷', 'Upflow Cliffs': '逆流崖',
   'Sunken Forge': '沉没的锻炉城', 'Rope Market': '悬索集市',
 
   // the tide
@@ -12,11 +12,16 @@ const nether: Record<string, string> = {
   'The Sunken Forge. Its lower halls are dry at low tide only.': '沉没的锻炉城。底层只有退潮时才进得去。',
   'The Rope Market. The traders here take tide glass.': '悬索集市。这里的商人收潮汐玻璃。',
 
+  // the Bellows Wood
+  'It\'s all bunged up with soot. This needs a flame.': '口子让烟灰堵死了。得有火。',
+  'Lampwicks spit fire. Get one to chase you here, then step aside.': '灯芯灵会喷火。把它引到这儿来，再往旁边让一步。',
+  'The ground moved. Only a little.': '脚底下动了一下。',
+
   // blocks and things
   'Lava Tide': '岩浆潮', 'Upflow': '逆流岩浆', 'Cinderstone': '烬石', 'Shore Stone': '潮线石', 'Glass Sand': '琉璃沙',
   'Amber Singing Glass': '琥珀色鸣音玻璃', 'Rose Singing Glass': '玫瑰色鸣音玻璃', 'Violet Singing Glass': '紫色鸣音玻璃', 'Blue Singing Glass': '蓝色鸣音玻璃', 'Green Singing Glass': '绿色鸣音玻璃',
   'Cracked Singing Glass': '开裂的鸣音玻璃', 'Cinder Quartz Ore': '烬石石英矿石', 'Cinder Gold Ore': '烬石金矿石', 'Tide Glass Ore': '潮汐玻璃矿石', 'Block of Tide Glass': '潮汐玻璃块',
-  'Hearth Soil': '炉心土', 'Hearthwood Log': '炉心木', 'Ember Leaves': '余烬叶', 'Chimney Mouth': '烟囱口', 'Embergrass': '余烬草', 'Glowmoss': '荧苔', 'Glowcap': '荧光菇',
+  'Hearth Soil': '炉心土', 'Hearthwood Log': '炉心木', 'Ember Leaves': '余烬叶', 'Breath Hole': '气口', 'Breath Sac': '息囊', 'Sac Rib': '囊骨', 'Breathwood': '息木', 'Slack Sac': '瘪了的息囊', 'Parched Breathwood': '干枯的息木', 'Cracked Hearth Soil': '干裂的炉心土', 'Withered Embergrass': '枯掉的余烬草', 'Soot': '烟灰', 'Embergrass': '余烬草', 'Glowmoss': '荧苔', 'Glowcap': '荧光菇',
   'Lava Crust': '岩浆薄壳', 'Giant Bone': '巨骨', 'Ash Soil': '灰土', 'Column Rock': '柱状岩', 'Forge Brick': '锻炉砖',
   'Tide Glass': '潮汐玻璃', 'Molten Scale': '熔鳞', 'Tide Clock': '潮汐表', 'Tide Glass Bow': '琉璃弓', 'Molten-Scale Cloak': '熔鳞斗篷',
   'carry it to see how long until the tide turns': '带在身上，就能看到还有多久涨潮或退潮',
