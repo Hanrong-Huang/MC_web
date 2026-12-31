@@ -12,6 +12,7 @@ import { DRY_Y, HIGH_Y, LOW_Y, N, PLACES, type Place } from './ids';
 import type { NetherBiome } from '../NetherGen';
 import { groundIll } from './bellows';
 import { groundDeaf } from './listening';
+import { CRADLES, cradled, GROUND, type Hollow } from './cradle';
 import { groundSlipped, type Hill, hillsMeet, HILL, levelled, OFF } from './keepsake';
 import { growPlaces } from './grow';
 import { drawBuilt } from './built';
@@ -38,7 +39,7 @@ export const BEDS = 150;
 type Col = Float32Array;
 
 /** How the parts of the land's body are: what is ill, and what has got well in spite of it. */
-export interface Body { ill: boolean; healed: [string, number][]; cold: boolean; joined: string[]; deaf: boolean; heard: string[]; slipped: boolean; mended: string[] }
+export interface Body { ill: boolean; healed: [string, number][]; cold: boolean; joined: string[]; deaf: boolean; heard: string[]; slipped: boolean; mended: string[]; barren: boolean }
 
 /** The clock tower's ground: a round floor bare at low tide, and a shelf over
  *  the high-water line behind it. */
@@ -82,13 +83,15 @@ export class LandGen {
   /** Have the layers of the Keepsake Beds slipped (keepsake.ts), and which slabs are home again? */
   slipped = false;
   readonly mended = new Set<string>();
+  /** Has the Seedbed dried up (cradle.ts)? */
+  barren = false;
   /** all of that in one, for the workers */
-  get body(): Body { return { ill: this.ill, healed: [...this.healed], cold: this.cold, joined: [...this.joined], deaf: this.deaf, heard: [...this.heard], slipped: this.slipped, mended: [...this.mended] }; }
+  get body(): Body { return { ill: this.ill, healed: [...this.healed], cold: this.cold, joined: [...this.joined], deaf: this.deaf, heard: [...this.heard], slipped: this.slipped, mended: [...this.mended], barren: this.barren }; }
   set body(b: Body) {
     this.ill = b.ill; this.healed.clear(); for (const [k, v] of b.healed) this.healed.set(k, v);
     this.cold = b.cold; this.joined.clear(); for (const k of b.joined) this.joined.add(k);
     this.deaf = b.deaf; this.heard.clear(); for (const k of b.heard) this.heard.add(k);
-    this.slipped = b.slipped; this.mended.clear(); for (const k of b.mended) this.mended.add(k);
+    this.slipped = b.slipped; this.mended.clear(); for (const k of b.mended) this.mended.add(k); this.barren = b.barren;
   }
   /** the clock tower's ground, once the world's gates have been worked out */
   site: ClockSite | null = null;
@@ -119,6 +122,9 @@ export class LandGen {
     // (and about a hill of the Keepsake Beds it is all theirs)
     const f = this.hillNear(x, z, 60, 46);
     if (f) { const k = levelled(f, x, z); h += (PT_H[BONE] - h) * k; w += (PT_W[BONE] - w) * k; }
+    // (as about a hollow of the Seedbed)
+    const c = this.hollowNear(x, z, GROUND);
+    if (c) { const k = cradled(c, x, z); h += (PT_H[MOSS] - h) * k; w += (PT_W[MOSS] - w) * k; }
     this.ch = h; this.cw = w;
   }
   private weather(x: number, z: number): void {
@@ -275,6 +281,38 @@ export class LandGen {
     return null;
   }
 
+  /** A hollow of the Seedbed (cradle.ts), one to a square of land at most: in the thick of the
+   *  moss, and away from everything else that has its place. */
+  hollowIn(gx: number, gz: number): Hollow | null {
+    if (this.settle && !this.site) return null;
+    const key = gx * 65536 + gz;
+    let f = this.hollows.get(key);
+    if (f !== undefined) return f;
+    f = null;
+    let most = 8;
+    for (let t = 0; t < 34; t++) {
+      const x = gx * CRADLES + 64 + Math.floor(hash2(this.seed ^ 0x7830, gx * 37 + t, gz) * (CRADLES - 128)), z = gz * CRADLES + 64 + Math.floor(hash2(this.seed ^ 0x7831, gx, gz * 37 + t) * (CRADLES - 128));
+      if (this.indexAt(x, z, true) !== MOSS || this.nearClock(x, z, 66) || this.nearRoad(x, z, 74)) continue;
+      let n = 0;
+      for (let a = 0; a < 8; a++) for (const r of [22, 40]) if (this.indexAt(Math.round(x + Math.cos(a * 0.7854) * r), Math.round(z + Math.sin(a * 0.7854) * r), true) === MOSS) n++;
+      if (n <= most) continue;
+      let free = !this.hillNear(x, z, GROUND + 60, GROUND + 46);
+      for (let b = Math.floor((z - 118) / WIDE); b <= Math.floor((z + 118) / WIDE) && free; b++) for (let a = Math.floor((x - 118) / WIDE); a <= Math.floor((x + 118) / WIDE); a++) { const o = this.floorIn(a, b); if (o && Math.hypot(o.x - x, o.z - z) < 118) { free = false; break; } }
+      if (!free) continue;
+      let side = 0, best = -1;
+      for (let s = 0; s < 4; s++) { let q = hash2(this.seed ^ 0x7832, gx * 4 + s, gz); for (const k of [44, 56, 70]) for (const u of [-14, 0, 14]) if (this.indexAt(x + DX[s] * k - DZ[s] * u, z + DZ[s] * k + DX[s] * u, true) === MOSS) q++; if (q > best) { best = q; side = s; } }
+      most = n; f = { x, z, dx: DX[side], dz: DZ[side] };
+    }
+    if (this.hollows.size > 400) this.hollows.clear();
+    this.hollows.set(key, f);
+    return f;
+  }
+  private hollows = new Map<number, Hollow | null>();
+  hollowNear(x: number, z: number, reach: number): Hollow | null {
+    for (let gz = Math.floor((z - reach) / CRADLES); gz <= Math.floor((z + reach) / CRADLES); gz++) for (let gx = Math.floor((x - reach) / CRADLES); gx <= Math.floor((x + reach) / CRADLES); gx++) { const f = this.hollowIn(gx, gz); if (f && Math.hypot(x - f.x, z - f.z) < reach) return f; }
+    return null;
+  }
+
   /** How far to the side of the old road's middle. */
   private roadOff(o: OldRoad, rx: number, rz: number, t: number): number {
     return -rx * o.uz + rz * o.ux - 11 * Math.sin(t * 0.045 + o.ph) * Math.min(1, t / 40, (o.len - t) / 40);
@@ -319,6 +357,13 @@ export class LandGen {
     if (hill) {
       const k = levelled(hill, x, z);
       floor += (FLOOR - floor) * k; calm = Math.min(calm, 1 - k); ceil = Math.max(ceil, 60 + 48 * k);
+      if (k > 0.1) isles = 0;
+    }
+    // a hollow of the Seedbed: its ground, and the room over it
+    const den = this.hollowNear(x, z, GROUND);
+    if (den) {
+      const k = cradled(den, x, z);
+      floor += (FLOOR - floor) * k; calm = Math.min(calm, 1 - k); ceil = Math.max(ceil, 60 + 52 * k);
       if (k > 0.1) isles = 0;
     }
     // the old road, and the open ground it starts from
@@ -377,7 +422,7 @@ export class LandGen {
       if (this.site && Math.hypot(px - this.site.x, pz - this.site.z) < 40) continue;
       if (this.old && this.nearRoad(px, pz, 16)) continue;
       { const f = this.floorIn(Math.floor(px / WIDE), Math.floor(pz / WIDE)); if (f && Math.hypot(px - f.x, pz - f.z) < 48) continue; }
-      if (this.hillNear(px, pz, HILL + 46)) continue;
+      if (this.hillNear(px, pz, HILL + 46) || this.hollowNear(px, pz, GROUND + 10)) continue;
       const r = 2.8 + hash2(this.seed ^ 0x7914, cx, cz) * 3.2, d = Math.hypot(x - px, z - pz);
       if (d - r < bd - br) { bd = d; br = r; }
     }
@@ -574,7 +619,7 @@ export class LandGen {
     switch (b) {
       case GLASS: return run === 0 && patch + (h - 0.5) * 0.06 < 0.46 ? this.glassFloor(wx, wz) : run <= 2 ? N.GLASS_SAND : 0;
       case HEARTH: return run !== 0 ? 0 : !groundIll(this, wx, wz) ? N.HEARTH_SOIL : patch + (h - 0.5) * 0.3 > 0.52 ? N.SOOT : N.DRY_SOIL;
-      case MOSS: return run === 0 ? (patch + (h - 0.5) * 0.4 < -0.5 ? B.BASALT : N.GLOWMOSS) : 0;
+      case MOSS: return run !== 0 ? 0 : patch + (h - 0.5) * 0.4 < -0.5 ? B.BASALT : !this.barren ? N.GLOWMOSS : Math.abs(this.n.pool.noise(wx * 0.06 + 40, wz * 0.06) + this.n.pool.noise(wx * 0.21, wz * 0.21) * 0.2) < 0.05 ? N.MOSS_SPLIT : N.MOSS_DRY;
       case BONE: return run > 2 ? 0 : run || this.slipped || patch + (h - 0.5) * 0.2 < 0.1 ? N.ASH_SOIL : N.BED_UMBER;
       default: return N.COLUMN_ROCK;
     }
@@ -593,7 +638,7 @@ export class LandGen {
   patchNoise(x: number, z: number): number { return this.n.patch.noise(x, z); }
 }
 
-const LABELS = ['listening_flats', 'bellows_wood', 'glowmoss_sea', 'keepsake_beds', 'the_updraught'];
+const LABELS = ['listening_flats', 'bellows_wood', 'the_seedbed', 'keepsake_beds', 'the_updraught'];
 
 function tri(a: Col, b: Col, c: Col, d: Col, fx: number, fz: number, y: number): number {
   const iy = y >> 2, fy = (y & 3) * 0.25, lo = bil(a[iy], b[iy], c[iy], d[iy], fx, fz), hi = bil(a[iy + 1], b[iy + 1], c[iy + 1], d[iy + 1], fx, fz);

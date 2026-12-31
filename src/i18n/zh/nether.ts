@@ -1,7 +1,7 @@
 // The Nether of the lava tide: its places, blocks, creatures and signs.
 const nether: Record<string, string> = {
   // places
-  'Listening Flats': '听原', 'Bellows Wood': '息林', 'Glowmoss Sea': '荧苔海', 'Keepsake Beds': '忆层', 'The Updraught': '回火崖',
+  'Listening Flats': '听原', 'Bellows Wood': '息林', 'The Seedbed': '苗床', 'Keepsake Beds': '忆层', 'The Updraught': '回火崖',
   'Sunken Forge': '沉没的锻炉城', 'Rope Market': '悬索集市',
 
   // the tide
@@ -52,6 +52,17 @@ const nether: Record<string, string> = {
   'Both halves meet': '两半对上了',
   'Something heavy went by here, long before you.': '很久以前，有个很重的东西从这儿走过。', 'This was all sea once.': '这里从前全是海。', 'A tree stood here. Nobody planted it.': '这儿有过一棵树，不是谁种的。', 'Somebody put a hand to the wall while it was still soft.': '墙还软的时候，有人把手按了上来。', 'Your own size.': '跟你的脚一样大。',
   'Umber Bed': '褐土层', 'Amber Bed': '琥珀土层', 'Pale Bed': '白土层', 'Dull Umber Bed': '褪色的褐土层', 'Dull Amber Bed': '褪色的琥珀土层', 'Dull Pale Bed': '褪色的白土层', 'Remembered Print': '记住了的印子', 'Forgotten Print': '忘掉的印子', 'Loose Slab': '松动的石板',
+
+  // the Seedbed
+  'All dried out. Nothing comes up here any more.': '这里干透了，什么也长不出来了。',
+  'The Seedbed is warm again': '苗床又暖起来了', 'Seeds {n}/{of}': '种子 {n}/{of}', 'Grown {n}/{of}': '长成 {n}/{of}',
+  'Look for a great hollow in the moss': '在苔地里找一个很大的洞', 'Go into the great hollow': '走进那个大洞里',
+  'A seed hangs at the end of a living cord. Break it off': '活着的脐带头上挂着一颗种子，把它摘下来', 'Plant the seed where the ground has opened': '把种子种进裂开的地里',
+  'This cord is withered. {place}, at its other end, is still ill': '这条脐带枯了。它那一头连着{place}，那里还病着',
+  'The lava comes in to water them. Stay by the egg': '岩浆进来浇它们了。待在卵旁边别走', 'The crabs are after the sprouts. Knock them back': '螃蟹来啃苗了，把它们打回去', 'One is being eaten': '有一棵正在被啃', 'Left in peace, they grow by themselves': '没人碰，它们自己会长',
+  'It has turned over': '它翻了个身', 'It is beating. Look at it': '它在跳，看看它', 'It is beating. Go back over a cord and look at it from there': '它在跳。顺着脐带退回去，从那边看它', 'Hollow Rib': '洞肋', 'Dull Hollow Rib': '褪色的洞肋', 'Something in there has turned over.': '里头有什么翻了个身。', 'It takes only where the ground has opened.': '只有裂开的地方才种得活。',
+  'Parched Moss': '干枯的苔藓', 'Split Moss': '裂开的苔藓', 'Hollow Wall': '洞壁', 'Dull Hollow Wall': '褪色的洞壁', 'Warm Shell': '温热的卵壳', 'Shrunken Shell': '干瘪的卵壳', 'Something Asleep': '睡着的东西',
+  'Cord': '脐带', 'Withered Cord': '枯掉的脐带', 'Seed Pod': '种荚', 'Empty Pod': '空种荚', 'Open Ground': '裂开的地', 'Curled Fern': '卷蕨', 'Seed of the Land': '息壤的种子', 'Sprout': '嫩芽', 'Young Shoot': '小苗', 'Curled Shoot': '卷起来的苗',
 
   // the Updraught
   'The fire stops here. Any old stone would bridge it.': '火到这儿就断了。随便拿几块石头就能接上。',

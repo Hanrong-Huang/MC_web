@@ -15,6 +15,8 @@ export class MobX {
   /** where a flyer means to land, a bee its flower */
   gx = 0; gy = 0; gz = 0;
   hasGoal = false;
+  /** a crab with only one thing in mind (nether/seedbed.ts) */
+  bent = false;
   /** eased attitude */
   pitch = 0; roll = 0;
   /** tail / wing beat phase and a slow 0..1 flight blend */

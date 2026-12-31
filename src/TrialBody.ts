@@ -1,12 +1,13 @@
 // Places to try the parts of the Nether's body in, each ill as it is found. Only in
 // builds made for trying things out (VITE_TRY): …/#try=wood stands at the edge of
 // the Bellows Wood, …/#try=cliff at the foot of the Updraught, …/#try=ear out on the
-// Listening Flats, …/#try=bed before a hill of the Keepsake Beds. What leads you through them is the game's own (nether/guide.ts). Nothing is saved.
+// Listening Flats, …/#try=bed before a hill of the Keepsake Beds, …/#try=seed in a hollow of the Seedbed. What leads you through them is the game's own (nether/guide.ts). Nothing is saved.
 
 import { I } from './engine/Blocks';
 import { lookoutIn, treesNear, type Lookout } from './engine/nether/bellows';
 import { N } from './engine/nether/ids';
 import type { LandGen } from './engine/nether/LandGen';
+import { back, seat, STAND } from './engine/nether/cradle';
 import { bedsNear, bedView, FOOT, type Bed } from './engine/nether/keepsake';
 import { type Ear, earIn, earView } from './engine/nether/listening';
 import type { TideLand } from './engine/nether/TideLand';
@@ -16,7 +17,7 @@ import type { World } from './engine/World';
 
 const { abs, atan2, hypot } = Math;
 
-export type Part = 'wood' | 'cliff' | 'ear' | 'bed';
+export type Part = 'wood' | 'cliff' | 'ear' | 'bed' | 'seed';
 interface Host { toast(text: string): void; world: World; player: Player; land: TideLand; go(x: number, y: number, z: number, dim: 'nether'): Promise<unknown> }
 /** where you begin, and what you look at from there */
 interface Start { x: number; y: number; z: number; ux: number; uz: number; pitch: number }
@@ -38,15 +39,15 @@ export class TrialBody {
   constructor(private h: Host, part: Part) {
     // (only the place it is about is ill)
     const L = h.land;
-    for (const o of [L.wood, L.cliffs, L.flats, L.beds]) o.load({ ok: 1 });
-    this.kind = { wood: () => this.wood(), cliff: () => this.cliff(), ear: () => this.ear(), bed: () => this.bed() }[part]();
+    for (const o of [L.wood, L.cliffs, L.flats, L.beds, L.seeds]) o.load({ ok: 1 });
+    this.kind = { wood: () => this.wood(), cliff: () => this.cliff(), ear: () => this.ear(), bed: () => this.bed(), seed: () => this.seed() }[part]();
     const s = this.kind.start();
     void h.go(s.x + 0.5, s.y, s.z + 0.5, 'nether').then(() => {
       if (this.gone) return;
       h.player.yaw = atan2(-s.ux, -s.uz); h.player.pitch = s.pitch;
       h.world.tide?.set(1);
       this.kind.begin?.();
-      h.land.guide.begin(({ wood: 'hearth', cliff: 'upflow', ear: 'glass', bed: 'bone' } as const)[part]);
+      h.land.guide.begin(({ wood: 'hearth', cliff: 'upflow', ear: 'glass', bed: 'bone', seed: 'glowmoss' } as const)[part]);
       this.there = true;
     });
   }
@@ -148,6 +149,23 @@ export class TrialBody {
       },
       begin: () => { p.inventory.slots[0] = { id: I.IRON_PICK, count: 1 }; p.inventory.onChange?.(); },
       ill: () => beds.slipped,
+    };
+  }
+
+  // --- the Seedbed ---------------------------------------------------------------------
+
+  private seed(): Kind {
+    const { land: { seeds }, player: p } = this.h;
+    seeds.load(undefined);
+    return {
+      start: () => {
+        const f = seat(this.g, 0, 0, 900).sort((a, b) => hypot(a.x, a.z) - hypot(b.x, b.z))[0];
+        if (!f) return { x: 0, y: 60, z: 0, ux: 1, uz: 0, pitch: 0 };
+        const [x, z] = back(f, 44, 0);
+        return { x, y: STAND, z, ux: f.x - x, uz: f.z - z, pitch: 0.12 };
+      },
+      begin: () => { p.inventory.slots[0] = { id: I.IRON_PICK, count: 1 }; p.inventory.onChange?.(); },
+      ill: () => seeds.barren,
     };
   }
 

@@ -153,7 +153,7 @@ export const TALES: Record<string, Tale> = {
     spin: 'Wind! Wind! You are making WIND!',
   },
   shellcrab: {
-    place: 'Glowmoss Sea', clue: 'A stone with legs. Wait until it is on its back. It will tell you that was the plan.',
+    place: 'The Seedbed', clue: 'A stone with legs. Wait until it is on its back. It will tell you that was the plan.',
     say: 'Sideways IS forwards. I am not angry with you. Only disappointed.', grown: 'Stand behind me. No, that is beside me. No, that is... oh. I see the problem.',
     tale: 'The lava set hard on its back when it was small, and no blade gets through. It jumps at you, and sometimes it lands upside down with its legs in the air. Hurry then! It says it is looking at the sky. There is no sky in the Nether.',
     spin: 'Upside down? I know upside down. Leave this to me.',

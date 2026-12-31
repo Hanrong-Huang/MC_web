@@ -51,6 +51,11 @@ export const N = {
    *  the wall alight and out, and the slabs that have come loose */
   BED_UMBER: 752, BED_AMBER: 753, BED_PALE: 754, BED_UMBER_DULL: 755, BED_AMBER_DULL: 756, BED_PALE_DULL: 757,
   PRINT: 758, PRINT_DULL: 759, LOOSE: 1000,
+  /** the Seedbed (cradle.ts): dried moss, and where it has split; the wall of the hollow; the
+   *  egg, what lies in it, and the cords that feed it; the seeds, where they go, and what comes up */
+  MOSS_DRY: 1001, MOSS_SPLIT: 1002, WOMB: 1003, WOMB_DULL: 1004, EGG: 1005, EGG_DULL: 1006, UNBORN: 1007,
+  CORD: 1008, CORD_DULL: 1009, POD: 1010, POD_DRY: 1011, FURROW: 1012, FERN: 1013,
+  SEED: 1014, SPROUT_1: 1015, SPROUT_2: 1016, SPROUT_3: 1017, WOMB_RIB: 1018, WOMB_RIB_DULL: 1019,
 
   TIDE_GLASS: 740,
   TIDE_CLOCK: 741,
@@ -72,7 +77,7 @@ export const DRY_Y = HIGH_Y + 1;
 export type Place = 'glass' | 'hearth' | 'glowmoss' | 'bone' | 'upflow';
 export const PLACES: readonly Place[] = ['glass', 'hearth', 'glowmoss', 'bone', 'upflow'];
 export const PLACE_NAMES: Record<Place, string> = {
-  glass: 'Listening Flats', hearth: 'Bellows Wood', glowmoss: 'Glowmoss Sea', bone: 'Keepsake Beds', upflow: 'The Updraught',
+  glass: 'Listening Flats', hearth: 'Bellows Wood', glowmoss: 'The Seedbed', bone: 'Keepsake Beds', upflow: 'The Updraught',
 };
 
 /** how much taller than wide a sac of the Bellows Wood is, well and slack */

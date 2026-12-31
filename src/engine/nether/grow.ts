@@ -10,6 +10,7 @@ import { hash2, hash3, mulberry32 } from '../Noise';
 import { DRY_Y, HIGH_Y, LOW_Y, N } from './ids';
 import { drawBellows, groundIll } from './bellows';
 import { earRoom, groundDeaf } from './listening';
+import { hollowRoom } from './cradle';
 import { bedRoom } from './keepsake';
 import { cliffsNear, drawCliffs } from './updraught';
 import { BONE, GLASS, HEARTH, MOSS, UPFLOW, type LandGen } from './LandGen';
@@ -83,11 +84,11 @@ function floorBits(g: LandGen, c: Chunk, floors: number[]): void {
         break;
       case MOSS: {
         const n = g.poolNoise(wx, wz);
-        if (n > 0.2 && y < DRY_Y + 8 && !g.nearClock(wx, wz) && g.held(wx, y, wz)) {
+        if (n > 0.2 && y < DRY_Y + 8 && !g.nearClock(wx, wz) && !hollowRoom(g, wx, wz) && g.held(wx, y, wz)) {
           // a pool of lava under a skin of rock, open in its middle
           d[p] = n > 0.86 ? B.LAVA : N.CRUST;
           if (g.held(wx, y - 1, wz)) { d[p - 256] = B.LAVA; if (n > 0.4 && g.held(wx, y - 2, wz)) d[p - 512] = B.LAVA; }
-        } else if (h < 0.05) d[up] = N.GLOWCAP;
+        } else if (h < 0.05 && !g.barren) d[up] = N.GLOWCAP;
         break;
       }
       case BONE:
@@ -115,7 +116,7 @@ function ceilBits(g: LandGen, c: Chunk, ceils: number[]): void {
     let id: number = N.CINDERSTONE, len = 0, tip = 0;
     if (b === GLASS && h < 0.024) { id = groundDeaf(g, wx, wz) ? N.GLASS_DUMB : TONES[Math.floor((g.patchNoise(wx * 0.05, wz * 0.05) + 1) * 2.49)]; len = 2 + q % 9; }
     else if (b === HEARTH && h < 0.016) { const dry = groundIll(g, wx, wz); id = dry ? N.DRY_WOOD : N.BREATHWOOD; len = 2 + q % 6; tip = dry ? N.SAC_DRY : N.SAC; }
-    else if (b === MOSS) { id = N.GLOWMOSS; len = 1 + q % 6; tip = q % 5 === 0 ? N.GLASS_4 : 0; }
+    else if (b === MOSS) { id = g.barren ? N.MOSS_DRY : N.GLOWMOSS; len = 1 + q % 6; tip = q % 5 === 0 && !g.barren ? N.GLASS_4 : 0; }
     else if (b === BONE && h < 0.014) { id = N.GIANT_BONE; len = 3 + q % 8; }
     else if (b === UPFLOW && h < 0.03) { id = N.COLUMN_ROCK; len = 3 + q % 12; }
     for (let k = 1; k <= len; k++) put(c, wx, y - k, wz, k === len && tip ? tip : id);
@@ -164,19 +165,19 @@ const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 /** Moss-capped stems, green light under their gills. */
 function giantCaps(g: LandGen, c: Chunk): void {
   squares(g, c, 0x7300, 15, 6, 0.55, (x, z, r) => {
-    if (g.indexAt(x, z) !== MOSS || g.poolNoise(x, z) > 0.15) return;
+    if (g.indexAt(x, z) !== MOSS || g.poolNoise(x, z) > 0.15 || hollowRoom(g, x, z, 4)) return;
     const f = g.floorAt(x, z, 70);
     if (f < 0 || g.densityAt(x, f + 15, z) > 0) return;
     const H = 4 + ((r() * 8) | 0), R = 2 + (H > 7 ? 2 : r() < 0.5 ? 1 : 0), lean = r() < 0.5 ? 1 : -1;
     for (let k = -2; k < H; k++) put(c, x + (k > H * 0.6 ? lean : 0), f + k, z, B.MUSHROOM_STEM, k < 0);
-    const cx = x + lean;
+    const cx = x + lean, skin = g.barren ? N.MOSS_DRY : N.GLOWMOSS;
     for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) {
       const q = Math.hypot(dx, dz);
       if (q > R + 0.35) continue;
-      put(c, cx + dx, f + H, z + dz, N.GLOWMOSS);
-      if (q < R - 0.9) put(c, cx + dx, f + H + 1, z + dz, N.GLOWMOSS);
-      if (q > R - 0.6) put(c, cx + dx, f + H - 1, z + dz, N.GLOWMOSS);
-      else if (q > 0.5 && hash3(g.seed ^ 0x7304, cx + dx, 1, z + dz) < 0.3) put(c, cx + dx, f + H - 1, z + dz, N.GLASS_4);
+      put(c, cx + dx, f + H, z + dz, skin);
+      if (q < R - 0.9) put(c, cx + dx, f + H + 1, z + dz, skin);
+      if (q > R - 0.6) put(c, cx + dx, f + H - 1, z + dz, skin);
+      else if (q > 0.5 && !g.barren && hash3(g.seed ^ 0x7304, cx + dx, 1, z + dz) < 0.3) put(c, cx + dx, f + H - 1, z + dz, N.GLASS_4);
     }
   });
 }

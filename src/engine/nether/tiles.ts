@@ -264,6 +264,58 @@ export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): v
   tile('hushed_glass', () => dumb(true));
   tile('dumb_glass_top', () => { const g = pal(['#4d4558', '#6a6176', '#7a7186']), v = voronoi(7535, 6, 1); return new Px().fill((x, y) => { const c = cellAt(v, x, y); return cellAt(v, (x + 1) & 15, y) !== c || cellAt(v, x, (y + 1) & 15) !== c ? g[0] : g[1 + c % 2]; }); });
 
+  // --- the Seedbed
+  const dryMoss = (split: boolean): P => {
+    const g = pal(['#5b5a53', '#67665f', '#74726a', '#817f76', '#8d8b81']), f = fbm(7651, [[4, 0.3], [8, 0.3], [16, 0.4]], 1.6), r = mulberry32(7652);
+    const p = new Px().fill((x, y) => g[clampI(f(x, y) * 5, 5)]);
+    // (blades that have lain down and dried)
+    for (let i = 0; i < 16; i++) { const x = rnd(r, 16), y = rnd(r, 16), d = r() < 0.5 ? 1 : -1, k = r() < 0.5 ? 1.16 : 0.84; for (let j = 0; j < 3; j++) p.mul((x + j * d) & 15, (y + (j >> 1)) & 15, k); }
+    if (split) for (let c = 0; c < 2; c++) { let x = rnd(r, 16), y = 0; const go = c ? 1 : 0; for (let j = 0; j < 16; j++) { const X = go ? j : x & 15, Y = go ? x & 15 : y & 15; p.set(X, Y, '#1d1a18'); p.mul(go ? X : (X + 1) & 15, go ? (Y + 1) & 15 : Y, 0.55); y++; if (r() < 0.55) x += r() < 0.5 ? 1 : -1; } }
+    return p;
+  };
+  tile('dry_glowmoss', () => dryMoss(false));
+  tile('split_glowmoss', () => dryMoss(true));
+  const womb = (cols: string[]): P => { const g = pal(cols), f = fbm(7661, [[4, 0.35, 4], [8, 0.4, 2], [16, 0.25]], 1.4); return new Px().fill((x, y) => g[clampI([1.7, 1.2, 0.5, 1.3][y & 3] + (f(x, y) - 0.5) * 2.2, g.length)]); };
+  tile('womb_wall', () => womb(['#5a2a1c', '#6a3322', '#7b3e2a', '#8d4b33']));
+  tile('dull_womb_wall', () => womb(['#4a4541', '#544f4a', '#5f5953', '#6a645d']));
+  tile('womb_rib', () => womb(['#8a4a32', '#9c593e', '#ae694b', '#c07b5b']));
+  tile('dull_womb_rib', () => womb(['#726a62', '#7d756c', '#898077', '#958c82']));
+  // (a shell of scales laid over each other, warm from inside)
+  // (a skin of plates grown over each other, warm from inside)
+  const scales = (cols: string[], seed: number): P => { const g = pal(cols), f = fbm(seed, [[4, 0.45], [8, 0.35], [16, 0.2]], 1.4), v = voronoi(seed + 1, 3, 1); return new Px().fill((x, y) => { const c = cellAt(v, x, y), e = cellAt(v, (x + 1) & 15, y) !== c || cellAt(v, x, (y + 1) & 15) !== c; return g[clampI((e ? 0.2 : 1.7) + (f(x, y) - 0.5) * 2.2, g.length)]; }); };
+  tile('egg_shell', () => scales(['#a9723e', '#b8834c', '#c5935b', '#d0a36c'], 7671));
+  tile('dull_egg_shell', () => scales(['#69635b', '#756e66', '#817a71', '#8d867c'], 7671));
+  tile('unborn', () => rampFill(new Px(), pal(['#4a1a12', '#581f15', '#672719', '#77301f']), fbm(7672, [[4, 0.4], [8, 0.4], [16, 0.2]], 1.4), 7673, 0.3));
+  const strand = (cols: string[]): P => { const g = pal(cols), f = fbm(7681, [[4, 0.3], [16, 0.4, 2]], 1.3); return new Px().fill((x, y) => g[clampI([0.6, 1.5, 2.6, 1.6][(x + y) & 3] + (f(x, y) - 0.5) * 1.6, g.length)]); };
+  tile('cord', () => strand(['#8a4630', '#a65a3c', '#c4744c', '#e0986a']));
+  tile('dull_cord', () => strand(['#4a4340', '#56504c', '#635c57', '#706862']));
+  tile('furrow', () => { const p = dryMoss(true); for (let y = 3; y < 13; y++) for (let x = 3; x < 13; x++) { const d = Math.hypot(x - 7.5, y - 7.5); if (d < 5) p.set(x, y, d < 2 ? '#3a1c10' : d < 3.6 ? '#7a3c1c' : '#d08a3e'); } return p; });
+  tile('fern_stem', () => { const p = rampFill(new Px(), pal(['#15544f', '#1c6a62', '#268076', '#35988b']), fbm(7691, [[4, 0.4, 1], [16, 0.6, 4]], 1.4), 7692, 0.2); for (let y = 0; y < 16; y += 4) for (let x = 0; x < 16; x++) p.mul(x, y, 0.8); return p; });
+  tile('seed_pod', () => spritePx([
+    '......s.........', '......ss........', '.......s........', '......bbb.......', '....bbhhhbb.....', '...bhhwwwhhb....', '...bhwwwwwhb....', '..bhhwwLwwhhb...',
+    '..bhhwLLLwhhb...', '..bhhwwLwwhhb...', '...bhhwwwhhb....', '...bbhhhhhbb....', '....bbhhhbb.....', '......bbb.......', '.....b.b.b......', '................',
+  ], { s: '#a65a3c', b: '#8a4630', h: '#d08a4a', w: '#f3cf92', L: '#fff3d2' }));
+  tile('dry_pod', () => spritePx([
+    '................', '................', '................', '......s.........', '......ss........', '.......s........', '......bbb.......', '.....b...b......',
+    '....b.....b.....', '....b.d...b.....', '....b..d..b.....', '....bb...bb.....', '.....bb.bb......', '....b.b.b.b.....', '................', '................',
+  ], { s: '#5a534e', b: '#6a625c', d: '#403b37' }));
+  tile('land_seed', () => spritePx([
+    '................', '................', '................', '................', '................', '.......s........', '......bhb.......', '.....bhwhb......',
+    '.....bwLwb......', '....bhwLwhb.....', '....bhwLwhb.....', '.....bwwwb......', '.....bbhbb......', '......bbb.......', '................', '................',
+  ], { s: '#6fdcc4', b: '#8a4630', h: '#d08a4a', w: '#f3cf92', L: '#fff3d2' }));
+  tile('sprout_1', () => spritePx([
+    '................', '................', '................', '................', '................', '................', '................', '................',
+    '......hh........', '.....h..h.......', '.....hL.h.......', '........m.......', '.......mm.......', '..mm...m..mm....', '...mmm.m.mm.....', '.....mmmmm......',
+  ], { h: '#6fdcc4', m: '#22968a', L: '#fff3d2' }));
+  tile('sprout_2', () => spritePx([
+    '................', '................', '....hhhh........', '...hh..hh.......', '...h.LL.h.......', '...h.Lh.hh......', '...hh.h..m......', '....hhh..m......',
+    '.........m......', '..hh....mm......', '.h..h...m..hh...', '.hL.m...m.h..h..', '....mm..m.m.Lh..', '.....mm.mmm.....', '......mmmm......', '.......mm.......',
+  ], { h: '#6fdcc4', m: '#22968a', L: '#fff3d2' }));
+  tile('sprout_3', () => spritePx([
+    '..hhhhhh........', '.hhh..hhh.......', '.hh.LL..hh......', 'hh.LLLL..hh.....', 'hh.LLhh..hh.....', '.hh..hh..mh.....', '..hhhh...mm.....', '.........mm..hh.',
+    '.hhh.....mm.h..h', 'h..hh....m..hL.h', 'h.L.mm...m.....m', 'hhL..m..mm....mm', '.....mm.mm..mmm.', '......mmmmmmm...', '.......mmm......', '......mmmm......',
+  ], { h: '#6fdcc4', m: '#22968a', L: '#fff3d2' }));
+
   // --- glowmoss sea
   const MOSS = pal(['#0c4a4c', '#11605f', '#187a74', '#22968a', '#3ab8a4', '#6fdcc4']);
   tile('glowmoss_top', () => {

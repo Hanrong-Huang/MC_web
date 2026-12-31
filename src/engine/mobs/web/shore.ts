@@ -36,7 +36,7 @@ export class Shore {
     const now = t.phase === 'rising' || t.warning > 0;
     if (now && !this.calm) { // the truce
       for (const w of this.waits) if (w.fox) this.end(w);
-      for (const e of h.mobList) if (e.kind === 'shellcrab' || e.kind === 'ash_fox' || e.kind === 'hornstove') { e.mx.retarget = random() * 1.5; if (e.mx.act === 'graze') e.mx.act = ''; }
+      for (const e of h.mobList) if (e.kind === 'shellcrab' || e.kind === 'ash_fox' || e.kind === 'hornstove') { if (e.mx.bent) continue; e.mx.retarget = random() * 1.5; if (e.mx.act === 'graze') e.mx.act = ''; }
       if (h.mobList.length) this.web.onScene?.('truce', h.mobList[0]);
     }
     this.calm = now;
@@ -92,7 +92,7 @@ export class Shore {
       if (x.actT <= 0) { x.act = ''; x.hasGoal = false; x.cool = 1; }
       return true;
     }
-    if (x.act !== '' || !this.open(0) || e.tamed) return false;
+    if (x.act !== '' || (!this.open(0) && !x.bent) || e.tamed) return false;
     if (!x.hasGoal) {
       if (x.cool > 0 || !this.web.turn(e)) return false;
       this.moss(e);
@@ -104,7 +104,7 @@ export class Shore {
     if ((x.retarget -= dt) <= 0) { x.hasGoal = false; x.cool = 2; return false; }
     // sideways, as crabs go
     const y = e.yaw;
-    folk.walk(e, dt, dx, dz, e.moveSpeed * 0.6);
+    folk.walk(e, dt, dx, dz, e.moveSpeed * (x.bent ? 0.95 : 0.6));
     e.yaw = y + atan2(sin(e.yaw + PI / 2 - y), cos(e.yaw + PI / 2 - y)) * Math.min(1, 6 * dt);
     folk.crabPose(e, J, 9, 0.2);
     void h;

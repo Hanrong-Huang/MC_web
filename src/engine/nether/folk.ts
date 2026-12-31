@@ -499,6 +499,7 @@ export class TideFolk {
     const x = e.mx;
     if (!by || e.tamed) return dmg;
     if (e.kind === 'shellcrab') {
+      if (x.bent) { x.act = 'flip'; x.actT = 6; this.h.audio.play('hit', this.vol(e)); return 0; } // (busy eating, it is over at a touch)
       if (x.act === 'flip') return dmg * 1.6;
       if (x.act !== 'leap' && x.act !== 'coil') { x.act = 'hide'; x.actT = 1.1; x.cool = min(x.cool, 0.4); }
       this.clank(e); return 0;

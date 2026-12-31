@@ -15,6 +15,9 @@ export interface BlockReg {
 
 export const GLASS_NOTES = [N.GLASS_0, N.GLASS_1, N.GLASS_2, N.GLASS_3, N.GLASS_4] as const;
 
+/** what cannot be taken along, or only grows */
+const HIDDEN = new Set<number>([N.UNBORN, N.POD, N.POD_DRY, N.FURROW, N.SPROUT_1, N.SPROUT_2, N.SPROUT_3]);
+
 export function defineNether(r: BlockReg): void {
   const all = (t: string): Def['faces'] => ({ top: t, bottom: t, sides: t });
   const show: number[] = [];
@@ -77,6 +80,24 @@ export function defineNether(r: BlockReg): void {
   add(N.PRINT, 'lit_print', 'Remembered Print', 1.1, 'stone', all('lit_print'), pick);
   add(N.PRINT_DULL, 'dull_print', 'Forgotten Print', 1.1, 'stone', all('dull_print'), pick);
   add(N.LOOSE, 'loose_slab', 'Loose Slab', 3, 'stone', all('loose_slab'), { tool: 'pickaxe', drop: null });
+  // the Seedbed, dry and alive; its egg, its cords, and what is sown there
+  add(N.MOSS_DRY, 'dry_glowmoss', 'Parched Moss', 0.5, 'grass', { top: 'dry_glowmoss', bottom: 'cinderstone', sides: 'dry_glowmoss' }, { tool: 'shovel' });
+  add(N.MOSS_SPLIT, 'split_glowmoss', 'Split Moss', 0.5, 'grass', { top: 'split_glowmoss', bottom: 'cinderstone', sides: 'dry_glowmoss' }, { tool: 'shovel' });
+  add(N.WOMB, 'womb_wall', 'Hollow Wall', 1.2, 'stone', all('womb_wall'), pick);
+  add(N.WOMB_DULL, 'dull_womb_wall', 'Dull Hollow Wall', 1.2, 'stone', all('dull_womb_wall'), pick);
+  add(N.WOMB_RIB, 'womb_rib', 'Hollow Rib', 1.2, 'stone', all('womb_rib'), pick);
+  add(N.WOMB_RIB_DULL, 'dull_womb_rib', 'Dull Hollow Rib', 1.2, 'stone', all('dull_womb_rib'), pick);
+  add(N.EGG, 'egg_shell', 'Warm Shell', 1.4, 'stone', all('egg_shell'), pick);
+  add(N.EGG_DULL, 'dull_egg_shell', 'Shrunken Shell', 1.4, 'stone', all('dull_egg_shell'), pick);
+  add(N.UNBORN, 'unborn', 'Something Asleep', 1.4, 'stone', all('unborn'), pick);
+  add(N.CORD, 'cord', 'Cord', 1.2, 'wood', all('cord'), { tool: 'axe' });
+  add(N.CORD_DULL, 'dull_cord', 'Withered Cord', 1.2, 'wood', all('dull_cord'), { tool: 'axe' });
+  add(N.POD, 'seed_pod', 'Seed Pod', 0.2, 'grass', all('seed_pod'), { drop: { id: N.SEED, min: 1, max: 1 }, ...thin });
+  add(N.POD_DRY, 'dry_pod', 'Empty Pod', 0.2, 'grass', all('dry_pod'), { drop: null, ...thin });
+  add(N.FURROW, 'furrow', 'Open Ground', 0.6, 'grass', { top: 'furrow', bottom: 'cinderstone', sides: 'dry_glowmoss' }, { tool: 'shovel' });
+  add(N.FERN, 'fern_stem', 'Curled Fern', 0.8, 'wood', all('fern_stem'), { tool: 'axe' });
+  add(N.SEED, 'land_seed', 'Seed of the Land', 0, 'grass', all('land_seed'), thin);
+  for (const [i, id] of [N.SPROUT_1, N.SPROUT_2, N.SPROUT_3].entries()) add(id, `sprout_${i + 1}`, ['Sprout', 'Young Shoot', 'Curled Shoot'][i], 0.3, 'grass', all(`sprout_${i + 1}`), { drop: null, ...thin });
   add(N.HEARTH_VENT, 'hearth_vent', 'Breath Hole', 2, 'wood', { top: 'hearth_vent', bottom: 'sac_rib', sides: 'sac_rib' }, { tool: 'axe' });
   add(N.EMBERGRASS, 'embergrass', 'Embergrass', 0, 'grass', all('embergrass'), thin);
   add(N.GLOWMOSS, 'glowmoss', 'Glowmoss', 0.5, 'grass', { top: 'glowmoss_top', bottom: 'cinderstone', sides: 'glowmoss' }, { tool: 'shovel' });
@@ -87,9 +108,9 @@ export function defineNether(r: BlockReg): void {
   add(N.COLUMN_ROCK, 'column_rock', 'Column Rock', 1.4, 'stone', { top: 'column_rock_top', bottom: 'column_rock_top', sides: 'column_rock' }, pick);
   add(N.FORGE_BRICK, 'forge_brick', 'Forge Brick', 2, 'stone', all('forge_brick'), pick);
 
-  for (const id of [N.EMBERGRASS, N.DRY_GRASS, N.GLOWCAP]) { r.cross.add(id); r.floor.add(id); }
+  for (const id of [N.EMBERGRASS, N.DRY_GRASS, N.GLOWCAP, N.POD, N.POD_DRY, N.SEED, N.SPROUT_1, N.SPROUT_2, N.SPROUT_3]) { r.cross.add(id); r.floor.add(id); }
   for (const id of GLASS_NOTES) r.lights.set(id, 9);
-  r.lights.set(N.SAC, 11).set(N.VEIN, 12).set(N.EAR_LINE, 13).set(N.PRINT, 9);
+  r.lights.set(N.SAC, 11).set(N.VEIN, 12).set(N.EAR_LINE, 13).set(N.PRINT, 9).set(N.EGG, 8).set(N.CORD, 6).set(N.POD, 10).set(N.SEED, 8).set(N.SPROUT_1, 7).set(N.SPROUT_2, 9).set(N.SPROUT_3, 11).set(N.FURROW, 5);
   r.lights.set(N.UPFLOW, 12).set(N.TIDE_GLASS_ORE, 7).set(N.HEARTH_VENT, 13).set(N.GLOWCAP, 11).set(N.HEARTH_CROWN, 4).set(N.CRUST, 5).set(N.TIDE_GLASS_BLOCK, 10).set(N.GLASS_CRACKED, 5);
 
   r.item({ id: N.TIDE_GLASS, name: 'tide_glass', label: 'Tide Glass', sprite: 'tide_glass' });
@@ -100,8 +121,8 @@ export function defineNether(r: BlockReg): void {
   r.item({ id: N.MOLTEN_CLOAK, name: 'molten_cloak', label: 'Molten-Scale Cloak', sprite: 'molten_cloak', stack: 1, durability: 360, armor: { slot: 1, points: 5 } });
 
   // (the sheet over lava can't be carried off)
-  r.placeable.push(...show.filter((id) => id !== N.CRUST && id !== N.GLASS_HUSHED && id !== N.LOOSE));
-  r.creative.push(...show.filter((id) => id !== N.CRUST && id !== N.GLASS_HUSHED && id !== N.LOOSE), N.TIDE_GLASS, N.MOLTEN_SCALE, N.TIDE_CLOCK, N.GLASS_BOW, N.MOLTEN_CLOAK);
+  r.placeable.push(...show.filter((id) => id !== N.CRUST && id !== N.GLASS_HUSHED && id !== N.LOOSE && !HIDDEN.has(id)));
+  r.creative.push(...show.filter((id) => id !== N.CRUST && id !== N.GLASS_HUSHED && id !== N.LOOSE && !HIDDEN.has(id)), N.TIDE_GLASS, N.MOLTEN_SCALE, N.TIDE_CLOCK, N.GLASS_BOW, N.MOLTEN_CLOAK);
 }
 
 /** What to say when one is taken in hand (joins TIPS in ItemText.ts). */

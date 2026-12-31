@@ -224,7 +224,7 @@ const almanac: Record<string, string> = {
   'The trees breathe down there in the Nether. Stand close and you\'ll hear it.': '下界的树会喘气，不信你站近点。',
   'These trees grow down from the roof, and they all breathe together. Stand on a hole in the ground while they breathe in, and up you go.': '树从洞顶倒着长下来，整片林子一起喘气。它吸气的时候站在地上的口子上，人就上去了。',
   'There\'s one cool spot in the Nether.': '下界就一个地方凉快。',
-  'Green moss and floating lights. The lava has a thin crust here. Run across, and don\'t stop.': '青苔，还有飘着的光点。这儿的岩浆结了层薄壳，跑过去，别停。',
+  'Green moss, and a crust on the lava too thin to stand on for long. Somewhere in it is a hollow with an egg. Don\'t knock.': '一地青苔。这儿的岩浆结了层薄壳，站久了会塌。苔地深处有个大洞，洞里有一枚卵。别敲。',
   'Whatever went by down there left its mark in the ground.': '从那底下走过的，都在土里留了印子。',
   'Earth laid down in stripes and folded into hills. Walk in between and look at the walls: a paw, a fish, a hand.': '一层一层的土，叠成了褶子，堆成了山。走进去看墙上：一只爪子，一条鱼，一只手。',
   'Lava falls up, too, if you find the right place in the Nether.': '岩浆也有往上流的，就在下界，看你找不找得着。',
