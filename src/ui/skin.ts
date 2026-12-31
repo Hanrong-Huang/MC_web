@@ -10,8 +10,6 @@
 // Moss-green paint marks the one key that goes on, copper what is chosen.
 // Layout stays in the style sheets; skin.css only takes the old frames off.
 
-import './skin.css';
-
 type C = [number, number, number];
 const hex = (s: string): C => { const n = parseInt(s.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
 const hash = (x: number, y: number, s: number): number => { let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 2147483629); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -48,7 +46,7 @@ class Sheet {
   }
 }
 
-const INK = hex('#15100c'), RUST: C[] = [hex('#8a4526'), hex('#6e3a24'), hex('#4b3329'), hex('#a55c30')], IRON = hex('#4a4540');
+const INK = hex('#15100c'), RUST: C[] = [hex('#7a4126'), hex('#6e3a24'), hex('#4b3329'), hex('#8c4f2c')], IRON = hex('#4a4540');
 
 /** one plank: long grain, a lit upper edge, a dark lower one, now and then a knot or a crack */
 function plank(s: Sheet, x0: number, y0: number, w: number, h: number, base: C, seed: number, wear = 1): void {
@@ -106,7 +104,7 @@ function corner(s: Sheet, cx: number, cy: number, seed: number): void {
 
 /** waxed canvas: a visible weave, folds, stitches, a patch, and leather round the edge */
 function cloth(w: number, h: number, seed: number): Sheet {
-  const s = new Sheet(w, h), base = hex('#5a5740'), leather = hex('#5b3c26'), thread = hex('#b9a576'), T = 5;
+  const s = new Sheet(w, h), base = hex('#4c4a37'), leather = hex('#5b3c26'), thread = hex('#b9a576'), T = 5;
   const wob = (q: number, k: number): number => (soft(q / 7, k, seed) > 0.62 ? 1 : 0);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     if (x < wob(y, 1) || x >= w - wob(y, 2) || y < wob(x, 3) || y >= h - wob(x, 4)) continue;
@@ -157,7 +155,7 @@ function paper(w: number, h: number, seed: number, pin = false): Sheet {
   return s;
 }
 
-const TONES: Record<string, C> = { wood: hex('#6a5038'), moss: hex('#6a5038'), copper: hex('#94552c'), rust: hex('#7c3322'), off: hex('#3f362e'), sign: hex('#6a5038') };
+const TONES: Record<string, C> = { wood: hex('#6a5038'), moss: hex('#6a5038'), copper: hex('#7e4a2a'), rust: hex('#6b3024'), off: hex('#3f362e'), sign: hex('#6a5038') };
 /** something to press: a single plank with a nail at each end. 'moss' is the same wood under flaking green paint. */
 function key(w: number, h: number, seed: number, tone: string): Sheet {
   const s = new Sheet(w, h), lip = 2, base = TONES[tone] ?? TONES.wood, point = tone === 'sign' || tone === 'sign-on';
@@ -165,7 +163,7 @@ function key(w: number, h: number, seed: number, tone: string): Sheet {
   for (let x = 0; x < w; x++) for (let y = h - lip; y < h; y++) s.set(x, y, base, 0.42);
   if (tone === 'moss') for (let y = 0; y < h - lip; y++) for (let x = 0; x < w; x++) {
     const flake = soft((x + seed) / 5, y / 2.6, seed + 1) * 0.7 + hash(x >> 1, y, seed) * 0.3, e = Math.min(x, y, w - 1 - x, h - lip - 1 - y);
-    if (flake < 0.72 - (e < 3 ? 0.2 : 0)) s.set(x, y, hex('#6b7a38'), (0.84 + soft(x / 15, y, seed) * 0.26) * (y === 0 ? 1.2 : y === h - lip - 1 ? 0.7 : 1));
+    if (flake < 0.72 - (e < 3 ? 0.2 : 0)) s.set(x, y, hex('#58622f'), (0.84 + soft(x / 15, y, seed) * 0.26) * (y === 0 ? 1.2 : y === h - lip - 1 ? 0.7 : 1));
   }
   // corners knocked off, ends a little uneven
   for (const [x, y] of [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]]) s.cut(x, y);

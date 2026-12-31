@@ -5,7 +5,7 @@
 @font-face { font-family: 'Haro Small'; src: url('/fonts/small12.woff2') format('woff2'); font-display: swap; }
 
 :root {
-  --cream: #e9dcbc; --muted: #c0ae8a; --dim: #a0906f; --amber: #d99a4e; --grass: #7d8a47; --grass-hi: #b3bf72; --berry: #b8502f; --sky: #9dbac0;
+  --cream: #e9dcbc; --muted: #cdbb96; --dim: #b3a27f; --amber: #d99a4e; --grass: #7d8a47; --grass-hi: #b3bf72; --berry: #b8502f; --sky: #9dbac0;
   --wood-0: #1f1812; --wood-1: #2b211a; --wood-2: #3a2d22; --wood-3: #4d3c2c; --wood-4: #705a42;
   --pf: 'Voxel', 'Haro CN', ui-monospace, Menlo, monospace, var(--cjk);
   --ff: 'Haro Small', system-ui, -apple-system, 'Segoe UI', Roboto, var(--cjk), sans-serif;
@@ -24,9 +24,9 @@ html, body { font-size: 12px; -webkit-font-smoothing: none; }
 
 /* paper: ink on it, no shadows */
 :is([data-stuff='paper'], [data-stuff='note']) {
-  --cream: #34261a; --muted: #5d4830; --dim: #6b5539; --grass-hi: #47561c; --amber: #8c3f17; --sh: none; color: var(--cream);
+  --cream: #34261a; --muted: #5d4830; --dim: #6b5539; --grass-hi: #3b4915; --amber: #84360f; --sh: none; color: var(--cream);
 }
-:is([data-stuff='paper'], [data-stuff='note']) :is(.need-miss) { color: #8f2c14; }
+:is([data-stuff='paper'], [data-stuff='note']) :is(.need-miss) { color: #842610; }
 :is([data-stuff='paper'], [data-stuff='note']) .mc-btn { --cream: #e9dcbc; color: #e9dcbc; text-shadow: 2px 2px 0 rgba(0,0,0,0.55); }
 [data-stuff='paper'] { padding-left: 14px !important; }
 
@@ -36,7 +36,7 @@ html, body { font-size: 12px; -webkit-font-smoothing: none; }
 .mc-slot:nth-child(4n + 2) { background-image: var(--pocket-3) !important; } .mc-slot:nth-child(11n + 5) { background-image: var(--pocket-4) !important; } .mc-slot:nth-child(6n + 4) { background-image: var(--pocket-5) !important; }
 .mc-slot.result.ready, .recipe-card.avail { background-image: var(--pocket-ready) !important; }
 .recipe-grid { background: none; } .recipe-pip { background: rgba(70,50,30,0.16); border-color: rgba(52,38,26,0.55); }
-.recipe-detail, .filter-tab { border-image: none; border-color: transparent; } .recipe-detail { background: linear-gradient(rgba(52,38,26,0.5) 0 0) 0 0 / 100% 2px no-repeat border-box; }
+.recipe-detail, .filter-tab, .filter-tab.on, .filter-tab:hover { border-image: none !important; border-color: transparent; } .recipe-detail { background: linear-gradient(rgba(52,38,26,0.5) 0 0) 0 0 / 100% 2px no-repeat border-box; }
 .filter-tab { opacity: 0.75; } .filter-tab.on { opacity: 1; background: linear-gradient(#a23a1e 0 0) 50% 100% / 26px 2px no-repeat border-box; }
 [data-stuff='paper'] .menu-input { border-image: none; border-color: transparent; background: linear-gradient(rgba(52,38,26,0.55) 0 0) 0 100% / 100% 2px no-repeat border-box; }
 
@@ -50,6 +50,8 @@ html, body { font-size: 12px; -webkit-font-smoothing: none; }
 /* the card at the top, with its drawing */
 .hint-card .sketch, .touch-guide .sketch { width: 56px; height: 56px; flex: none; }
 .hint-card { padding: 8px 18px 8px 22px !important; font-size: 16px !important; line-height: 1.5 !important; }
+html .hint-card .hint-text, html .touch-guide .tg-text { color: #2f2217; text-shadow: none; }
+html .hint-card .hint-foot { color: #5d4830; text-shadow: none; }
 .hint-foot { font-family: var(--ff); font-size: 12px; opacity: 0.85; }
 .touch-guide { padding: 6px 12px 6px 22px !important; } .tg-main { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; } .tg-text { flex: 1; font-size: 16px; line-height: 1.45; text-align: left; padding: 0; }
 .touch-guide.ok .tg-text { color: #47561c; } .tg-pips i { background: rgba(52,38,26,0.3); } .tg-pips i.on { background: #a23a1e; }

@@ -4,6 +4,7 @@
 // the 3D engine) is a second download that arrives behind the title screen.
 
 import './style.css';
+import './ui/skin.css';
 import './ui/multiplayer.css';
 import { GAME, GAME_FILE } from './brand';
 import { locale, m, msg, preferred, setLang, t, tn } from './i18n';

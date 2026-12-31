@@ -1,182 +1,95 @@
-// Title-screen backdrop: a slowly panning, parallax side-view landscape built
-// from the procedural block atlas (distant hazy mountains, a near strip of grass
-// hills with trees, ores and a lake, drifting blocky clouds). It stands in for
-// vanilla's rotating panorama without needing a second WebGL context.
+// Behind the title: the last light over the hills, laid down in a few flat
+// tones with the dither showing, and a city hanging upside down out of the
+// clouds a long way off, some of its windows still lit. Drawn small and scaled
+// up in whole pixels; the hills slide a little as the pointer moves.
 
 import type { Atlas } from '../engine/Textures';
 
-const T = 16; // art pixels per tile
-
-function rng(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+const Z = 3; // screen pixels to one drawn pixel
+type C = [number, number, number];
+const hex = (s: string): C => { const n = parseInt(s.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const SKY = ['#161a24', '#1d232f', '#262c38', '#343440', '#4b3d42', '#6b4840', '#8f573c', '#b16c3c', '#c98847'].map(hex);
+const hash = (x: number, y: number): number => { let h = Math.imul(x + 31, 374761393) ^ Math.imul(y + 7, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const wave = (x: number, w: number, base: number, a: [number, number, number][]): number => a.reduce((h, [k, f, p]) => h + k * Math.sin(x / w * Math.PI * 2 * f + p), base);
 
 export class TitleBackdrop {
   readonly canvas: HTMLCanvasElement;
-  private atlas: Atlas;
-  private near: HTMLCanvasElement | null = null;
-  private far: HTMLCanvasElement | null = null;
-  private clouds: HTMLCanvasElement | null = null;
   private raf = 0;
   private start = 0;
   private reduced = false;
-  /** pointer position -1..1, eased, for a gentle look-around parallax */
+  private size = '';
+  private layers: { c: HTMLCanvasElement; k: number; y: number }[] = [];
   private look = { x: 0, y: 0, tx: 0, ty: 0 };
   private onPointer = (e: PointerEvent): void => {
     this.look.tx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
     this.look.ty = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
   };
-  private motes: { x: number; y: number; s: number; p: number }[] = [];
 
-  constructor(atlas: Atlas) {
-    this.atlas = atlas;
+  constructor(_atlas: Atlas) {
     this.canvas = document.createElement('canvas');
-    this.canvas.className = 'menu-backdrop';
+    this.canvas.className = 'menu-backdrop pix';
     this.canvas.setAttribute('aria-hidden', 'true');
     try { this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { /* old browser */ }
   }
 
-  private tile(name: string, fallback: string): HTMLCanvasElement {
-    try {
-      return this.atlas.tileCanvas(name);
-    } catch {
-      const c = document.createElement('canvas');
-      c.width = T; c.height = T;
-      const ctx = c.getContext('2d')!;
-      ctx.fillStyle = fallback; ctx.fillRect(0, 0, T, T);
-      return c;
-    }
-  }
-
-  /** Periodic height field so each strip wraps seamlessly as it scrolls. */
-  private heights(w: number, base: number, amps: [number, number, number][]): number[] {
-    const out: number[] = [];
-    for (let x = 0; x < w; x++) {
-      let h = base;
-      for (const [a, f, p] of amps) h += a * Math.sin((x / w) * Math.PI * 2 * f + p);
-      out.push(Math.round(h));
-    }
-    return out;
-  }
-
-  private buildNear(): HTMLCanvasElement {
-    const W = 128, H = 26, SEA = 17;
-    const c = document.createElement('canvas');
-    c.width = W * T; c.height = H * T;
-    const ctx = c.getContext('2d')!;
-    const tl = {
-      grass: this.tile('grass_side', '#5d9b3d'), dirt: this.tile('dirt', '#866043'),
-      stone: this.tile('stone', '#7a7a7a'), sand: this.tile('sand', '#dbd3a0'),
-      coal: this.tile('coal_ore', '#555'), iron: this.tile('iron_ore', '#a88'),
-      log: this.tile('log_side', '#6b4f2e'), leaves: this.tile('leaves', '#3f7a2a'),
-      water: this.tile('water', '#2f52a5'), gravel: this.tile('gravel', '#888'),
-      birch: this.tile('birch_log_side', '#ddd'), birchLeaves: this.tile('birch_leaves', '#5a8a3a'),
-    };
-    const hs = this.heights(W, 13, [[2.6, 2, 0.4], [1.6, 5, 1.9], [0.8, 11, 3.1]]);
-    const r = rng(7);
-    const put = (t: HTMLCanvasElement, x: number, y: number): void => { ctx.drawImage(t, x * T, y * T); };
-    for (let x = 0; x < W; x++) {
-      const top = hs[x];
-      const beach = top >= SEA - 1;
-      for (let y = top; y < H; y++) {
-        const d = y - top;
-        let t = tl.stone;
-        if (d === 0) t = beach ? tl.sand : tl.grass;
-        else if (d < 3) t = beach ? (d < 2 ? tl.sand : tl.gravel) : tl.dirt;
-        else if (r() < 0.05) t = r() < 0.7 ? tl.coal : tl.iron;
-        put(t, x, y);
-      }
-      // lake water sits on low ground
-      for (let y = SEA; y < top; y++) {
-        ctx.globalAlpha = 0.85;
-        put(tl.water, x, y);
-        ctx.globalAlpha = 1;
-      }
-    }
-    // cave-ish darkening with depth so the strip reads as a cross-section
-    const g = ctx.createLinearGradient(0, 10 * T, 0, H * T);
-    g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(1, 'rgba(0,0,0,0.55)');
-    ctx.fillStyle = g;
-    ctx.globalCompositeOperation = 'source-atop';
-    ctx.fillRect(0, 0, c.width, c.height);
-    ctx.globalCompositeOperation = 'source-over';
-    // trees on dry ground (kept a few tiles from the wrap seam)
-    for (let x = 3; x < W - 3; x += 7 + Math.floor(r() * 7)) {
-      const top = hs[x];
-      if (top >= SEA - 1 || Math.abs(hs[x - 1] - top) > 1 || Math.abs(hs[x + 1] - top) > 1) continue;
-      const birch = r() < 0.3;
-      const trunk = 4 + Math.floor(r() * 2);
-      const lt = birch ? tl.birchLeaves : tl.leaves;
-      // leaf canopy underlay keeps the cut-out leaf texture dense
-      ctx.fillStyle = birch ? '#3d6a28' : '#2c5a1c';
-      const cy = top - trunk - 1;
-      ctx.fillRect((x - 2) * T, (cy + 1) * T, 5 * T, 2 * T);
-      ctx.fillRect((x - 1) * T, cy * T, 3 * T, T);
-      for (let lx = -2; lx <= 2; lx++) for (let ly = 1; ly <= 2; ly++) put(lt, x + lx, cy + ly);
-      for (let lx = -1; lx <= 1; lx++) put(lt, x + lx, cy);
-      ctx.fillRect(x * T, (cy - 1) * T, T, T);
-      put(lt, x, cy - 1);
-      for (let y = top - trunk; y < top; y++) if (y > cy + 2 || y >= top - 2) put(birch ? tl.birch : tl.log, x, y);
-    }
+  private sheet(w: number, h: number, draw: (put: (x: number, y: number, c: C, a?: number) => void, g: CanvasRenderingContext2D) => void): HTMLCanvasElement {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d')!, im = g.createImageData(w, h), d = im.data;
+    draw((x, y, k, a = 255) => { x |= 0; y |= 0; if (x < 0 || y < 0 || x >= w || y >= h) return; const i = (y * w + x) * 4; d[i] = k[0]; d[i + 1] = k[1]; d[i + 2] = k[2]; d[i + 3] = a; }, g);
+    g.putImageData(im, 0, 0);
     return c;
   }
 
-  private buildFar(): HTMLCanvasElement {
-    const W = 96, H = 26;
-    const c = document.createElement('canvas');
-    c.width = W * T; c.height = H * T;
-    const ctx = c.getContext('2d')!;
-    const stone = this.tile('stone', '#7a7a7a');
-    const snow = this.tile('snow_top', '#f4fcfc');
-    const grass = this.tile('grass_top', '#5d9b3d');
-    const hs = this.heights(W, 12, [[4.5, 2, 1.1], [2.5, 4, 0.2], [1.2, 9, 2.4]]);
-    for (let x = 0; x < W; x++) {
-      for (let y = hs[x]; y < H; y++) {
-        const t = hs[x] < 9 && y - hs[x] < 2 ? snow : hs[x] > 13 && y === hs[x] ? grass : stone;
-        ctx.drawImage(t, x * T, y * T);
+  private build(W: number, H: number): void {
+    const M = 24, w = W + M * 2, hor = Math.round(H * 0.66), L: { c: HTMLCanvasElement; k: number; y: number }[] = [];
+    const add = (k: number, draw: Parameters<TitleBackdrop['sheet']>[2]): void => { L.push({ c: this.sheet(w, H + 12, draw), k, y: 0 }); };
+    // the sky, darkest overhead, embers along the hills
+    add(0.05, (put) => {
+      for (let y = 0; y < H + 12; y++) for (let x = 0; x < w; x++) {
+        const v = Math.min(SKY.length - 1.01, Math.max(0, (y / hor) ** 1.5 * (SKY.length - 1) - Math.abs(x / w - 0.36) * 1.6)), i = Math.floor(v);
+        put(x, y, SKY[i + (v - i > (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16 ? 1 : 0)]);
       }
-    }
-    // atmospheric haze: fade toward the sky colour
-    ctx.globalCompositeOperation = 'source-atop';
-    ctx.fillStyle = 'rgba(150,186,228,0.62)';
-    ctx.fillRect(0, 0, c.width, c.height);
-    ctx.globalCompositeOperation = 'source-over';
-    return c;
-  }
-
-  private buildClouds(): HTMLCanvasElement {
-    const W = 80, H = 8;
-    const c = document.createElement('canvas');
-    c.width = W; c.height = H;
-    const ctx = c.getContext('2d')!;
-    const r = rng(31);
-    for (let i = 0; i < 9; i++) {
-      const x = Math.floor(r() * W), y = Math.floor(r() * (H - 2));
-      const w = 4 + Math.floor(r() * 8), h = 1 + Math.floor(r() * 2);
-      ctx.fillStyle = 'rgba(255,255,255,0.9)';
-      for (const ox of [0, -W]) ctx.fillRect(x + ox, y, w, h);
-      for (const ox of [0, -W]) ctx.fillRect(x + ox + 1, y + h, Math.max(1, w - 2), 1);
-    }
-    return c;
+      for (let i = 0; i < w / 5; i++) { const x = hash(i, 1) * w, y = hash(i, 2) ** 1.6 * hor * 0.55; put(x, y, hex(hash(i, 3) > 0.7 ? '#c9b98f' : '#6d6a70')); }
+      for (let b = 0; b < 5; b++) { const y0 = hor * (0.42 + b * 0.1), x0 = hash(b, 8) * w, n = 40 + hash(b, 9) * 90; for (let x = 0; x < n; x++) { const t = 1 + Math.round(Math.sin(x / n * Math.PI) * 1.6); for (let q = 0; q < t; q++) if (hash(x >> 1, b + q) > 0.12) put((x0 + x) % w, y0 + q, hex(b > 2 ? '#d99a55' : '#5b454a')); } }
+    });
+    // the city that hangs the wrong way up
+    add(0.16, (put) => {
+      const cx = w * 0.66, span = Math.min(w * 0.5, 190), far = hex('#20232e'), edge = hex('#3b3640'), lamp = hex('#d99548');
+      for (let x = 0; x < span; x++) { const t = x / span, y = 3 + Math.sin(t * Math.PI) * H * 0.075 + (hash(x >> 3, 4) - 0.5) * 3; for (let q = 0; q < y; q++) put(cx - span / 2 + x, q, far); }
+      for (let i = 0, x = 4; x < span - 6; i++) {
+        const t = x / span, bw = 5 + Math.floor(hash(i, 11) * 9), hh = (0.09 + hash(i, 12) * 0.13 + (hash(i, 13) > 0.8 ? 0.09 : 0)) * H * Math.sin(Math.max(0.08, t) * Math.PI) ** 0.5, y0 = Math.sin(t * Math.PI) * H * 0.06;
+        for (let q = 0; q < hh; q++) for (let k = 0; k < bw; k++) { const taper = q > hh - 5 && hash(i, 14) > 0.5 ? q - hh + 5 : 0; if (k < taper || k >= bw - taper) continue; put(cx - span / 2 + x + k, y0 + q, k === 0 && q % 1 === 0 ? edge : far); if (q > 3 && q < hh - 3 && q % 4 === 1 && k > 0 && k < bw - 1 && k % 2 === 1 && hash(i * 31 + k, Math.floor(q)) > 0.8) put(cx - span / 2 + x + k, y0 + q, lamp); }
+        if (hash(i, 15) > 0.55) for (let q = 0; q < 6; q++) put(cx - span / 2 + x + (bw >> 1), y0 + hh + q, far);
+        x += bw + Math.floor(hash(i, 16) * 3);
+      }
+    });
+    const ridge = (k: number, base: number, amp: [number, number, number][], fill: string, rim: string, trees: number): void => add(k, (put) => {
+      const f = hex(fill), r = hex(rim);
+      for (let x = 0; x < w; x++) {
+        const y0 = Math.round(wave(x, w, base * H, amp.map(([a, b, c]) => [a * H, b, c] as [number, number, number])) / 2) * 2;
+        for (let y = y0; y < H + 12; y++) put(x, y, y === y0 && hash(x >> 1, 3) > 0.25 ? r : f);
+        if (trees && hash(x, trees) > 0.9) { const h = 4 + hash(x, trees + 1) * H * 0.035; for (let q = 0; q < h; q++) { const t = Math.floor((1 - q / h) * 0 + q / h * 2.6 * (hash(x + q, 5) + 0.4)); for (let e = -t; e <= t; e++) put(x + e, y0 - h + q, f); } }
+      }
+    });
+    ridge(0.3, 0.6, [[0.05, 2, 1.1], [0.025, 5, 0.2], [0.012, 11, 2.4]], '#4a3a3c', '#8a5940', 0);
+    ridge(0.5, 0.69, [[0.04, 1, 2.6], [0.022, 4, 1.2], [0.008, 13, 0.4]], '#2f2829', '#6b4632', 21);
+    // the near hill, a small fire, somebody's pack
+    add(1, (put) => {
+      const f = hex('#15120f'), r = hex('#3a2a1d'), top = (x: number): number => Math.round(wave(x, w, H * 0.86, [[H * 0.05, 1, 0.4], [H * 0.014, 5, 1.9]]));
+      for (let x = 0; x < w; x++) { const y0 = top(x); for (let y = y0; y < H + 12; y++) put(x, y, y === y0 && hash(x >> 1, 9) > 0.4 ? r : f); const b = hash(x, 77) > 0.45 ? 1 + hash(x, 78) * 5 : 0; for (let q = 0; q < b; q++) put(x + Math.round(q * (hash(x, 79) - 0.5) * 0.9), y0 - q, f); }
+      const fx = Math.round(w * 0.47), fy = top(fx);
+      for (let y = -16; y < 8; y++) for (let x = -26; x <= 26; x++) { const d = Math.hypot(x, y * 1.6); if (d < 24 && fy + y >= top(fx + x) && (BAYER[((y & 3) * 4 + (x & 3))] + 1) / 17 > d / 24) put(fx + x, fy + y, hex(d < 9 ? '#8a4a22' : '#45291a')); }
+      for (const [x, y, c] of [[-3, 0, '#2a1a10'], [-2, 0, '#4b2d18'], [-1, 0, '#e08a3a'], [0, 0, '#f2c46c'], [1, 0, '#e08a3a'], [2, 0, '#4b2d18'], [3, 0, '#2a1a10'], [-1, -1, '#d9742e'], [0, -1, '#f6dc9a'], [1, -1, '#e08a3a'], [0, -2, '#e59a42'], [1, -2, '#c25a24'], [0, -3, '#c25a24']] as [number, number, string][]) put(fx + x, fy + y, hex(c));
+      for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) { if ((y < 2 && (x < 2 || x > 6)) || (y === 8 && (x === 0 || x === 8))) continue; put(fx + 13 + x, top(fx + 16) - 8 + y, hex(x < 2 ? '#7a4a2a' : y === 3 ? '#2a2018' : '#3a2f22')); } // the pack
+    });
+    this.layers = L;
   }
 
   mount(parent: HTMLElement): void {
-    if (!this.near) { this.near = this.buildNear(); this.far = this.buildFar(); this.clouds = this.buildClouds(); }
     parent.prepend(this.canvas);
     this.start = performance.now();
     window.addEventListener('pointermove', this.onPointer);
-    if (!this.motes.length) {
-      const r = rng(99);
-      for (let i = 0; i < 26; i++) this.motes.push({ x: r(), y: r(), s: 0.4 + r() * 0.8, p: r() * 6.28 });
-    }
     cancelAnimationFrame(this.raf);
     const frame = (now: number): void => {
       this.draw((now - this.start) / 1000);
@@ -193,71 +106,13 @@ export class TitleBackdrop {
   }
 
   private draw(t: number): void {
-    const cv = this.canvas;
-    const W = Math.max(1, cv.clientWidth), H = Math.max(1, cv.clientHeight);
-    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-    const ctx = cv.getContext('2d')!;
-    ctx.imageSmoothingEnabled = false;
-    // sky
-    const sky = ctx.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, '#5b8fe6');
-    sky.addColorStop(0.55, '#9cc3f5');
-    sky.addColorStop(1, '#c8def7');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, W, H);
-    // blocky sun with a soft glow
-    const sun = Math.round(Math.min(W, H) * 0.09);
-    const sx = Math.round(W * 0.78), sy = Math.round(H * 0.14);
-    const glow = ctx.createRadialGradient(sx + sun / 2, sy + sun / 2, sun * 0.2, sx + sun / 2, sy + sun / 2, sun * 2.4);
-    glow.addColorStop(0, 'rgba(255,250,210,0.75)');
-    glow.addColorStop(1, 'rgba(255,250,210,0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(sx - sun * 2, sy - sun * 2, sun * 5, sun * 5);
-    ctx.fillStyle = '#fff8d8';
-    ctx.fillRect(sx, sy, sun, sun);
-    ctx.fillStyle = '#fffdf0';
-    ctx.fillRect(sx + sun * 0.2, sy + sun * 0.2, sun * 0.6, sun * 0.6);
-    // clouds
-    const L = this.look;
-    L.x += (L.tx - L.x) * 0.05; L.y += (L.ty - L.y) * 0.05;
-    // depth: 0 = sky, 1 = nearest strip; nearer layers slide further with the pointer
-    let depth = 0;
-    const drawStrip = (img: HTMLCanvasElement, speed: number, y: number, h: number, alpha = 1): void => {
-      const s = h / img.height;
-      const w = img.width * s;
-      const off = ((t * speed + L.x * depth * 26) % w + w) % w;
-      y += L.y * depth * -10;
-      ctx.globalAlpha = alpha;
-      for (let x = -off; x < W; x += w) ctx.drawImage(img, Math.floor(x), Math.floor(y), Math.ceil(w) + 1, Math.ceil(h));
-      ctx.globalAlpha = 1;
-    };
-    depth = 0.2;
-    if (this.clouds) drawStrip(this.clouds, 7, H * 0.06, Math.max(48, H * 0.2), 0.85);
-    depth = 0.45;
-    if (this.far) {
-      const fh = H * 0.78;
-      drawStrip(this.far, 5, H - fh, fh);
-    }
-    depth = 1;
-    if (this.near) {
-      const nh = H * 0.9;
-      drawStrip(this.near, 16, H - nh + H * 0.08, nh);
-    }
-    // drifting pollen motes catching the light
-    for (const m of this.motes) {
-      const mx = ((m.x * W + t * 9 * m.s + L.x * 18 * m.s) % W + W) % W;
-      const my = m.y * H * 0.8 + Math.sin(t * 0.7 + m.p) * 14;
-      ctx.globalAlpha = 0.35 + 0.35 * Math.sin(t * 1.3 + m.p);
-      ctx.fillStyle = '#fff6c8';
-      const sz = Math.round(2 + m.s * 2);
-      ctx.fillRect(Math.round(mx), Math.round(my), sz, sz);
-    }
-    ctx.globalAlpha = 1;
-        // readability: darken edges + bottom, keep the middle calm
-    const v = ctx.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.25, W / 2, H * 0.5, Math.max(W, H) * 0.75);
-    v.addColorStop(0, 'rgba(0,0,0,0.18)');
-    v.addColorStop(1, 'rgba(0,0,0,0.55)');
-    ctx.fillStyle = v;
-    ctx.fillRect(0, 0, W, H);
+    const cv = this.canvas, W = Math.max(1, Math.ceil(cv.clientWidth / Z)), H = Math.max(1, Math.ceil(cv.clientHeight / Z));
+    if (this.size !== `${W}x${H}`) { this.size = `${W}x${H}`; cv.width = W; cv.height = H; this.build(W, H); }
+    const g = cv.getContext('2d')!, l = this.look;
+    l.x += (l.tx - l.x) * 0.05; l.y += (l.ty - l.y) * 0.05;
+    for (const s of this.layers) g.drawImage(s.c, Math.round(-24 - l.x * s.k * 14 + Math.sin(t * 0.06) * s.k * 6), Math.round(-4 - l.y * s.k * 5));
+    // sparks from the fire
+    for (let i = 0; i < 9; i++) { const a = (t * (0.09 + hash(i, 1) * 0.06) + hash(i, 2)) % 1, x = W * 0.45 + Math.sin(a * 7 + i) * 9 * a + a * 16, y = H * 0.86 - a * H * 0.4; g.globalAlpha = (1 - a) * 0.9; g.fillStyle = i % 3 ? '#d9853f' : '#f2c46c'; g.fillRect(Math.round(x), Math.round(y), 1, 1); }
+    g.globalAlpha = 1;
   }
 }

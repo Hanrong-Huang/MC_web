@@ -1,162 +1,58 @@
-// The title logo, drawn in code: the game's name as heavy stone letters with
-// grass growing on top, standing on their own thickness, and a torch burning in
-// the first O. Works for any name made of A to Z, so a rename needs no drawing.
-//
-// Painted at 1 art pixel = 1 canvas pixel (a letter cell is 2 x 2) and scaled
-// up in CSS, so it is razor sharp at every size.
+// The title: the game's name nailed together from odd boards, as a traveller
+// would put up a sign. Every letter is a handful of planks; ends stick out, no
+// two sit quite level, and where they cross there is a nail. Works for any name
+// made of A to Z. Painted at 1 art pixel = 1 canvas pixel and scaled up in CSS.
 
-// 2-cell strokes, 9 rows
-const FONT: Record<string, string> = {
-  A: '.####. ###### ##..## ##..## ###### ###### ##..## ##..## ##..##',
-  B: '#####. ###### ##..## #####. #####. ##..## ##..## ###### #####.',
-  C: '.##### ###### ##.... ##.... ##.... ##.... ##.... ###### .#####',
-  D: '#####. ###### ##..## ##..## ##..## ##..## ##..## ###### #####.',
-  E: '###### ###### ##.... #####. #####. ##.... ##.... ###### ######',
-  F: '###### ###### ##.... ##.... #####. #####. ##.... ##.... ##....',
-  G: '.##### ###### ##.... ##.... ##.### ##.### ##..## ###### .####.',
-  H: '##..## ##..## ##..## ###### ###### ##..## ##..## ##..## ##..##',
-  I: '#### #### .##. .##. .##. .##. .##. #### ####',
-  J: '....## ....## ....## ....## ....## ##..## ##..## ###### .####.',
-  K: '##..## ##..## ##.### #####. ####.. #####. ##.### ##..## ##..##',
-  L: '##.... ##.... ##.... ##.... ##.... ##.... ##.... ###### ######',
-  M: '##...## ###.### ####### ####### ##.#.## ##...## ##...## ##...## ##...##',
-  N: '##...## ###..## ####.## ####### ##.#### ##..### ##...## ##...## ##...##',
-  O: '.#####. ####### ##...## ##...## ##...## ##...## ##...## ####### .#####.',
-  P: '#####. ###### ##..## ##..## ###### #####. ##.... ##.... ##....',
-  Q: '.#####. ####### ##...## ##...## ##...## ##.#.## ##.#### ####### .####.#',
-  R: '#####. ###### ##..## ##..## #####. #####. ##..## ##..## ##..##',
-  S: '.##### ###### ##.... #####. .##### ....## ....## ###### #####.',
-  T: '###### ###### ..##.. ..##.. ..##.. ..##.. ..##.. ..##.. ..##..',
-  U: '##..## ##..## ##..## ##..## ##..## ##..## ##..## ###### .####.',
-  V: '##..## ##..## ##..## ##..## ##..## ##..## ###### .####. ..##..',
-  W: '##...## ##...## ##...## ##...## ##.#.## ####### ####### ###.### ##...##',
-  X: '##..## ##..## ###### .####. ..##.. .####. ###### ##..## ##..##',
-  Y: '##..## ##..## ##..## ###### .####. ..##.. ..##.. ..##.. ..##..',
-  Z: '###### ###### ....## ...### ..###. .###.. ###... ###### ######',
+/** strokes as x0 y0 x1 y1 on a 14 x 22 field, the later ones laid on top */
+const FONT: Record<string, number[][]> = {
+  A: [[1, 21, 6, 0], [13, 21, 8, 0], [3, 15, 11, 14]], B: [[2, 1, 2, 21], [2, 2, 10, 3], [10, 3, 10, 9], [2, 11, 11, 11], [11, 11, 11, 20], [1, 20, 11, 20]],
+  C: [[12, 3, 4, 2], [3, 1, 2, 20], [2, 20, 12, 19]], D: [[2, 1, 2, 21], [1, 2, 9, 3], [11, 4, 11, 18], [1, 20, 9, 19]], E: [[2, 1, 2, 21], [1, 2, 12, 2], [2, 11, 10, 11], [1, 20, 12, 20]],
+  F: [[2, 1, 2, 21], [1, 2, 12, 3], [2, 11, 10, 10]], G: [[12, 3, 4, 2], [3, 1, 2, 20], [2, 20, 12, 19], [11, 20, 11, 12], [7, 12, 12, 12]], H: [[2, 1, 2, 21], [11, 0, 12, 21], [1, 12, 13, 10]],
+  I: [[7, 1, 7, 21], [3, 2, 11, 2], [3, 20, 11, 20]], J: [[10, 1, 10, 19], [2, 20, 11, 20], [2, 20, 2, 15]], K: [[2, 1, 2, 21], [2, 13, 12, 2], [5, 10, 12, 21]], L: [[2, 1, 2, 21], [1, 20, 12, 19]],
+  M: [[2, 1, 1, 21], [12, 1, 13, 21], [2, 3, 7, 13], [12, 3, 7, 13]], N: [[2, 1, 2, 21], [12, 1, 12, 21], [2, 3, 12, 19]], O: [[2, 2, 2, 20], [12, 2, 11, 20], [1, 2, 13, 3], [1, 20, 13, 19]],
+  P: [[2, 1, 2, 21], [11, 3, 11, 11], [1, 2, 11, 3], [2, 12, 12, 11]], Q: [[2, 2, 2, 20], [12, 2, 12, 20], [1, 2, 13, 2], [1, 20, 13, 20], [8, 15, 13, 22]], R: [[2, 1, 2, 21], [11, 3, 11, 11], [1, 2, 11, 3], [5, 12, 12, 21], [2, 12, 12, 11]],
+  S: [[12, 3, 3, 2], [2, 2, 2, 11], [2, 11, 12, 11], [11, 11, 11, 20], [1, 20, 12, 19]], T: [[7, 2, 7, 21], [1, 3, 13, 2]], U: [[2, 1, 2, 20], [12, 1, 12, 20], [1, 20, 13, 20]], V: [[2, 1, 7, 21], [12, 1, 7, 21]],
+  W: [[1, 1, 3, 21], [13, 1, 11, 21], [3, 20, 7, 9], [11, 20, 7, 9]], X: [[2, 1, 12, 21], [12, 1, 2, 21]], Y: [[2, 1, 7, 11], [12, 1, 7, 11], [7, 10, 7, 21]], Z: [[1, 2, 13, 2], [12, 3, 2, 20], [1, 20, 13, 20]],
 };
-const ROWS = 9;
-const DEPTH = 5;      // art pixels of thickness under the letters
-const PAD = 2;
+const LW = 19, LH = 29, PAD = 6, HALF = 1.95, TALL = 1.32;
 
 type RGB = [number, number, number];
-const INK = '#17110d';
-const rgb = (c: RGB): string => `rgb(${c[0]},${c[1]},${c[2]})`;
-const lift = (c: RGB, k: number, add = 0): RGB => c.map((v) => Math.max(0, Math.min(255, Math.round(v * k + add)))) as RGB;
-/** steady noise per pixel */
-const hash = (x: number, y: number): number => {
-  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) >>> 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-};
+const INK: RGB = [21, 16, 12];
+const WOODS: RGB[] = [[128, 94, 60], [110, 82, 56], [140, 104, 66], [98, 76, 56], [120, 84, 50]];
+const hash = (x: number, y: number): number => { let h = Math.imul(x + 17, 374761393) ^ Math.imul(y + 5, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
-/** `stone`: the 16 x 16 tile the letters are cut from (a texture pack's own,
- *  when one is loaded); `scale`: CSS pixels per art pixel. */
-export function drawLogo(text: string, stone: HTMLCanvasElement | null, scale = 3): HTMLCanvasElement {
-  // --- which pixels are letter -------------------------------------------------
-  const letters: { x: number; w: number; rows: string[]; ch: string }[] = [];
-  let cells = 0;
-  for (const ch of text.toUpperCase()) {
-    const rows = FONT[ch]?.split(' ');
-    if (!rows) { cells += 3; continue; }
-    letters.push({ x: cells, w: rows[0].length, rows, ch });
-    cells += rows[0].length + 1;
-  }
-  const W = Math.max(1, cells - 1) * 2 + PAD * 2, H = ROWS * 2 + DEPTH + PAD * 2;
-  const on = new Uint8Array(W * H);
-  const at = (x: number, y: number): number => (x < 0 || y < 0 || x >= W || y >= H ? 0 : on[y * W + x]);
-  for (const l of letters) {
-    const cell = (x: number, y: number): boolean => l.rows[y]?.[x] === '#';
-    for (let y = 0; y < ROWS * 2; y++) for (let x = 0; x < l.w * 2; x++) {
-      const cx = x >> 1, cy = y >> 1;
-      if (!cell(cx, cy)) continue;
-      // knock the one pixel off every outer corner, so the letters look worn
-      const sx = x & 1 ? 1 : -1, sy = y & 1 ? 1 : -1;
-      if (!cell(cx + sx, cy) && !cell(cx, cy + sy)) continue;
-      on[(y + PAD) * W + x + PAD + l.x * 2] = 1;
-    }
-  }
-  const body = (x: number, y: number): boolean => { // letter or its thickness
-    for (let k = 0; k <= DEPTH; k++) if (at(x, y - k)) return true;
-    return false;
-  };
-
+export function drawLogo(text: string, _stone: HTMLCanvasElement | null, scale = 3): HTMLCanvasElement {
+  const word = [...text.toUpperCase()], W = word.length * LW + PAD * 2, H = LH + PAD * 2 + 2;
   const c = document.createElement('canvas');
-  c.width = W; c.height = H;
-  c.className = 'menu-logo';
+  c.width = W; c.height = H; c.className = 'menu-logo';
   const g = c.getContext('2d')!;
-  const dot = (x: number, y: number, col: string): void => { g.fillStyle = col; g.fillRect(x, y, 1, 1); };
-
-  let tile: Uint8ClampedArray | null = null;
-  try { tile = stone ? stone.getContext('2d')!.getImageData(0, 0, 16, 16).data : null; } catch { /* a tainted pack picture */ }
-  const rock = (x: number, y: number): RGB => {
-    if (!tile) { const v = 128 + Math.round((hash(x, y) - 0.5) * 26); return [v, v, v]; }
-    const i = ((y & 15) * 16 + (x & 15)) * 4;
-    return [tile[i], tile[i + 1], tile[i + 2]];
+  const dot = (x: number, y: number, k: RGB, f = 1, a = 1): void => { g.fillStyle = `rgba(${Math.round(k[0] * f)},${Math.round(k[1] * f)},${Math.round(k[2] * f)},${a})`; g.fillRect(x, y, 1, 1); };
+  let n = 0;
+  const board = (x0: number, y0: number, x1: number, y1: number): void => {
+    const id = ++n, dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, wood = WOODS[Math.floor(hash(id, 1) * WOODS.length)];
+    const a0 = -1.6 - hash(id, 2) * 1.8, a1 = L + 1.6 + hash(id, 3) * 1.8, flat = Math.abs(ux) > 0.7;
+    const inside = (x: number, y: number): boolean => { const t = (x - x0) * ux + (y - y0) * uy, s = (x - x0) * -uy + (y - y0) * ux; return t > a0 + (hash(Math.round(s), id) > 0.6 ? 0.9 : 0) && t < a1 - (hash(Math.round(s), id + 9) > 0.6 ? 0.9 : 0) && Math.abs(s) < HALF; };
+    const lo = (v: number, w: number): number => Math.floor(Math.min(v, w)) - 6, hi = (v: number, w: number): number => Math.ceil(Math.max(v, w)) + 6;
+    // its shadow on whatever is behind, then ink, then wood
+    for (let y = lo(y0, y1); y < hi(y0, y1); y++) for (let x = lo(x0, x1); x < hi(x0, x1); x++) if (inside(x - 1, y - 2)) dot(x, y, INK, 1, 0.55);
+    for (let y = lo(y0, y1); y < hi(y0, y1); y++) for (let x = lo(x0, x1); x < hi(x0, x1); x++) if (inside(x, y) || inside(x - 1, y) || inside(x + 1, y) || inside(x, y - 1) || inside(x, y + 1)) dot(x, y, INK);
+    for (let y = lo(y0, y1); y < hi(y0, y1); y++) for (let x = lo(x0, x1); x < hi(x0, x1); x++) {
+      if (!inside(x, y)) continue;
+      const t = (x - x0) * ux + (y - y0) * uy, s = (x - x0) * -uy + (y - y0) * ux, q = Math.round(s + 3);
+      const lit = flat ? !inside(x, y - 1) : !inside(x - 1, y), dim = flat ? !inside(x, y + 1) : !inside(x + 1, y);
+      const grain = 0.86 + hash(Math.floor((t + q * 5) / 5), q * 7 + id) * 0.3;
+      dot(x, y, wood, grain * (lit ? 1.34 : dim ? 0.66 : 1) * (hash(x, y) > 0.93 ? 0.74 : 1));
+    }
+    for (const t of [1.2, L - 1.2]) { const x = Math.round(x0 + ux * t), y = Math.round(y0 + uy * t); dot(x, y, [184, 160, 130]); dot(x, y + 1, [74, 40, 24]); }
   };
-
-  // --- ink outline, thickness, face ------------------------------------------------
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    if (!body(x, y)) {
-      if (body(x - 1, y) || body(x + 1, y) || body(x, y - 1) || body(x, y + 1)) dot(x, y, INK);
-      continue;
-    }
-    if (!at(x, y)) {
-      let k = 1;
-      while (!at(x, y - k)) k++; // how far under the face
-      const edge = !body(x - 1, y) ? 1.12 : !body(x + 1, y) ? 0.82 : 1;
-      dot(x, y, rgb(lift(rock(x, y + 7), (0.56 - k * 0.055) * edge, k === 1 ? -14 : 0)));
-      continue;
-    }
-    const up = at(x, y - 1), dn = at(x, y + 1), lf = at(x - 1, y), rt = at(x + 1, y);
-    const row = (y - PAD) / (ROWS * 2 - 1);
-    let k = 1.62 - row * 0.3, add = 14;
-    if (!lf || !up) add += 34;            // lit edges
-    if (!rt) { k *= 0.78; add -= 4; }     // and shaded ones
-    if (!dn) { k *= 0.72; add -= 6; }
-    const s = lift(rock(x, y), k, add);
-    dot(x, y, rgb([s[0], Math.round(s[1] * 0.985), Math.round(s[2] * 0.95)])); // a little sun
-  }
-
-  // --- grass on every letter's top ---------------------------------------------------
-  const GREEN: RGB[] = [[166, 222, 104], [122, 190, 72], [94, 158, 56], [70, 122, 44]];
-  for (let x = 0; x < W; x++) {
-    let y = 0;
-    while (y < H && !at(x, y)) y++;
-    if (y > PAD + 3) continue; // only the tops, not the arms further down
-    const hang = 3 + (hash(x, 3) > 0.45 ? 1 : 0) + (hash(x >> 1, 9) > 0.62 ? 1 : 0);
-    for (let k = 0; k < hang && at(x, y + k); k++) {
-      let i = k === 0 ? 0 : k === 1 ? (hash(x, 5) > 0.7 ? 0 : 1) : k < hang - 1 ? 2 : 3;
-      if (!at(x + 1, y + k) && i < 3) i++;
-      dot(x, y + k, rgb(GREEN[i]));
-    }
-    // a blade here and there
-    if (hash(x, 21) > 0.86 && at(x - 1, y) && at(x + 1, y)) { dot(x, y - 1, rgb(GREEN[1])); if (y > 1) dot(x, y - 2, INK); }
-  }
-
-  // --- the torch in the first O ------------------------------------------------------
-  const o = letters.find((l) => l.ch === 'O');
-  if (o) {
-    const cx = PAD + (o.x * 2) + o.w - 1, floor = PAD + 14; // hole: 6 wide, rows 4..13
-    const hole = (x: number, y: number): boolean => x >= cx - 2 && x <= cx + 3 && y >= PAD + 4 && y < floor;
-    // it is dark in there, and the flame lights the stone around it
-    for (let y = PAD + 4; y < floor; y++) for (let x = cx - 2; x <= cx + 3; x++) {
-      const d = Math.hypot(x - cx - 0.5, (y - PAD - 7) * 0.8);
-      dot(x, y, d < 2.6 ? '#7a4316' : d < 4 ? '#4f2b12' : '#2c1a10');
-    }
-    for (let y = PAD; y < PAD + 18; y++) for (let x = cx - 6; x <= cx + 7; x++) {
-      if (hole(x, y) || !at(x, y) || y < PAD + 3) continue;
-      const d = Math.hypot(x - cx - 0.5, y - PAD - 7);
-      if (d > 7) continue;
-      g.fillStyle = `rgba(255,176,64,${(0.5 * (1 - d / 7.5)).toFixed(3)})`;
-      g.fillRect(x, y, 1, 1);
-    }
-    const T: [number, number, string][] = [
-      [0, 5, '#ffb42e'], [1, 6, '#ffb42e'], [0, 6, '#fff0a0'], [0, 7, '#fffbe0'], [1, 7, '#fff0a0'], [-1, 7, '#ff9a24'], [0, 8, '#ffd75e'], [1, 8, '#ffb42e'],
-      [0, 9, '#8f6236'], [1, 9, '#6b4726'], [0, 10, '#a87845'], [1, 10, '#79522d'], [0, 11, '#a87845'], [1, 11, '#79522d'], [0, 12, '#8f6236'], [1, 12, '#6b4726'], [0, 13, '#8f6236'], [1, 13, '#5c3c20'],
-    ];
-    for (const [x, y, col] of T) dot(cx + x, PAD + y, col);
-  }
-
+  word.forEach((ch, i) => {
+    const s = FONT[ch]; if (!s) return;
+    const ox = PAD + i * LW + 2, oy = PAD + Math.round((hash(i, 40) - 0.5) * 3), lean = (hash(i, 41) - 0.5) * 0.07;
+    for (const [a, b0, d, e0] of s) { const b = b0 * TALL, e = e0 * TALL; board(ox + a - (b - 14) * lean, oy + b + (a - 7) * lean, ox + d - (e - 14) * lean, oy + e + (d - 7) * lean); }
+  });
+  // moss has found a few of the upper edges
+  const px = g.getImageData(0, 0, W, H).data, solid = (x: number, y: number): boolean => y >= 0 && px[(y * W + x) * 4 + 3] > 200;
+  for (let x = 1; x < W - 1; x++) for (let y = 1; y < H - 1; y++) if (solid(x, y) && !solid(x, y - 1) && hash(Math.floor(x / 5), Math.floor(y / 7) + 60) > 0.66) { dot(x, y, [122, 134, 66]); if (hash(x, y) > 0.35) dot(x, y + 1, [88, 100, 46]); if (hash(x, y) > 0.75) dot(x, y + 2, [68, 80, 38]); }
   c.style.width = `${W * scale}px`;
   c.setAttribute('role', 'img');
   c.setAttribute('aria-label', text);

@@ -19,19 +19,19 @@ function look(J: Joints, k = 1): void {
 }
 const strike = (e: Entity): number => (e.swingT > 0 ? sin((1 - min(1, e.swingT / 0.3)) * PI) : max(0, e.attackCooldown - 0.7) / 0.3);
 
-/** A spring with a face: folds down on the great foot, shoots up, toes trailing. */
+/** All face on one short leg: squats, springs, the long arms swinging late behind it. */
 function shanxiao(e: Entity, J: Joints, x: MobX, dt: number): void {
-  const t = e.age + x.seed, a = e.limbAmt, k = min(1, 14 * dt), w = e.walkCycle * 0.62;
+  const t = e.age + x.seed, a = e.limbAmt, k = min(1, 14 * dt), slow = min(1, 7 * dt), w = e.walkCycle * 0.62;
   const h = abs(sin(w)) * a, dn = (1 - abs(sin(w))) * a, hit = strike(e), hunt = e.state === 'chase';
-  J.root.position.y = h * 0.5 - dn * 0.12;
-  to(J.leg, k, dn * 0.4 - h * 0.12); to(J.knee, k, -dn * 0.75 - h * 0.05); to(J.foot, k, dn * 0.35 + h * 0.8);
-  to(J.body, k, -h * 0.1 + dn * 0.1 - hit * 0.3, 0, sin(t * 1.1) * 0.06 * (1 - a));
-  J.body.position.y = J.body.p0.y - dn * 0.12 + sin(t * 2) * 0.012;
-  const up = (hunt ? 0.3 : 0.1) + h * 0.2;
-  to(J.armL, k, up + hit * 1.4 + sin(t * 1.3) * 0.08, 0, h * 0.35); to(J.armR, k, up + hit * 1.4 - sin(t * 1.3) * 0.08, 0, h * -0.35);
-  to(J.foreL, k, 0.5); to(J.foreR, k, 0.5);
-  look(J, 0.7);
-  J.jaw.rotation.x = J.jaw.r0.x - (hunt ? 0.2 : 0) - hit * 0.4 - (x.voice > 0 ? abs(sin(x.voice * 9)) * 0.45 : 0);
+  J.root.position.y = h * 0.5 - dn * 0.1;
+  to(J.leg, k, dn * 0.3 + h * 0.15); to(J.knee, k, -dn * 0.5 - h * 0.35); to(J.foot, k, dn * 0.2 - h * 0.35);
+  to(J.body, k, -h * 0.08 + dn * 0.08 - hit * 0.25, 0, sin(t * 1.1) * 0.05 * (1 - a));
+  J.body.position.y = J.body.p0.y - dn * 0.08 + sin(t * 2) * 0.012;
+  const sway = sin(t * 1.3) * 0.06, reach = hunt ? 0.12 : 0;
+  to(J.armL, hit > 0 ? k : slow, reach + hit * 2 - h * 0.35 + sway, 0, h * 0.45); to(J.armR, hit > 0 ? k : slow, reach + hit * 2 - h * 0.35 - sway, 0, h * -0.45);
+  to(J.foreL, slow, 0.12 + h * 0.3); to(J.foreR, slow, 0.12 + h * 0.3);
+  look(J, 0.6);
+  J.jaw.rotation.x = J.jaw.r0.x - (hunt ? 0.12 : 0) - hit * 0.4 - (x.voice > 0 ? abs(sin(x.voice * 9)) * 0.45 : 0);
 }
 
 /** Lies flat like something left on the bank; to shoot it rears its bow at you and the string goes back. */

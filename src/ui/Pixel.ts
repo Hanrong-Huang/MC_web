@@ -202,27 +202,13 @@ export function countCanvas(n: number): HTMLCanvasElement {
 // HUD status icons (9x9, vanilla proportions)
 // ---------------------------------------------------------------------------
 
+// cut by hand: one side bigger than the other
 const HEART = [
-  '.OOO.OOO.',
-  'OWWROrRRO',
-  'OWRRRRRRO',
-  'ORRRRRRRO',
-  'ORRRRRRdO',
-  '.ORRRRdO.',
-  '..ORRdO..',
-  '...OdO...',
-  '....O....',
+  '..OO...O.', '.OrROOORO', 'OrRRRRRRO', 'ORRRRRRdO', 'ORRRRRRdO', '.ORRRRdO.', '..ORRRdO.', '...ORdO..', '....OO...',
 ];
+// a sweet potato out of the embers, split open
 const SHANK = [
-  '...OOOO..',
-  '..OBBBbO.',
-  '.OBBBBBbO',
-  '.OBBBBBbO',
-  '.OBBBBbbO',
-  '.OOBBbbO.',
-  'OWOOOOO..',
-  'OWWO.....',
-  '.OO......',
+  '......OO.', '....OOBbO', '..OOBWWbO', '.OBBWWWbO', 'OBBWWWbO.', 'OBWWWbbO.', 'OBWWbbO..', '.OBbbO...', '..OOO....',
 ];
 const ARMOR = [
   'OO.OOO.OO',
@@ -281,13 +267,13 @@ export function heartIcon(fill: Fill, flash = false, withered = false): HTMLCanv
       { O: '#050505', R: '#2b2629', r: '#57505a', W: '#a39ca6', d: '#161315' },
       { O: '#050505', R: '#3a1616', r: '#3a1616', W: '#4a2222', d: '#2c1010' }, fill, 'left', flash)
     : statIcon('heart', HEART,
-      { O: '#1a0606', R: '#e3232d', r: '#ff6a6a', W: '#ffd0d0', d: '#a8141c' },
-      { O: '#1a0606', R: '#3a1616', r: '#3a1616', W: '#4a2222', d: '#2c1010' }, fill, 'left', flash);
+      { O: '#170a07', R: '#b83c28', r: '#dd7450', W: '#e9a07a', d: '#7d2417' },
+      { O: '#170a07', R: '#33201a', r: '#3d2820', W: '#47302a', d: '#271611' }, fill, 'left', flash);
 }
 export function shankIcon(fill: Fill, flash = false): HTMLCanvasElement {
   return statIcon('shank', SHANK,
-    { O: '#2a1206', B: '#c0702e', b: '#8c4a1c', W: '#efe6d4' },
-    { O: '#2a1206', B: '#3b2717', b: '#33200f', W: '#4a3622' }, fill, 'right', flash);
+    { O: '#1a0e0a', B: '#8a5040', b: '#5e3329', W: '#eaa448' },
+    { O: '#1a0e0a', B: '#33231c', b: '#291b16', W: '#43301f' }, fill, 'right', flash);
 }
 export function armorIcon(fill: Fill): HTMLCanvasElement {
   return statIcon('armor', ARMOR,

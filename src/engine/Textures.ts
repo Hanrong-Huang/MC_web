@@ -634,8 +634,8 @@ function diagPx(fn: (a: number, c: number) => string | null, colors: Record<stri
 type ToolMat = { L: string; M: string; m: string; d: string; H: string; h: string; O: string };
 const HANDLE = { H: '#9c7440', h: '#664722', O: '#241b10' };
 const WOOD: ToolMat = { L: '#caa870', M: '#a8864e', m: '#846638', d: '#634a26', ...HANDLE };
-const STONEC: ToolMat = { L: '#b4b4b4', M: '#929292', m: '#727272', d: '#555555', ...HANDLE };
-const IRONC: ToolMat = { L: '#ffffff', M: '#dcdcdc', m: '#aeaeae', d: '#828282', ...HANDLE };
+const STONEC: ToolMat = { L: '#aaa394', M: '#847d70', m: '#655f54', d: '#47423a', ...HANDLE };
+const IRONC: ToolMat = { L: '#eceeea', M: '#bcc1c0', m: '#8b9192', d: '#5d6366', ...HANDLE };
 const DIAMONDC: ToolMat = { L: '#c4fff6', M: '#52efdb', m: '#2cbcb0', d: '#1a8c84', ...HANDLE };
 
 /** Diagonal stick from the bottom-left corner up to `top` along the axis. */
@@ -648,46 +648,45 @@ function toolPx(m: ToolMat, top: number, head: string[]): Px {
   return outlinePx(spritePx(head, { ...m }, p));
 }
 
-// crescent head bowed back toward the grip, tips at top-left + bottom-right
-const PICK_HEAD = [
-  '................', '...MLLLLL.......', '..dMMMMMMLL.....', '.........MMLL...',
-  '...........mL...', '............mM..', '............mM..', '.............mM.',
-  '.............mM.', '.............mM.', '.............mM.', '.............mM.',
-  '.............md.', '.............d..', '................', '................',
+// Tools a traveller would make: a head lashed on with cord (T light, t dark),
+// a haft that is not quite straight, every kind with an outline of its own.
+const CORD = { T: '#d2bd8e', t: '#8c7450' };
+const madePx = (m: ToolMat, rows: string[]): Px => outlinePx(spritePx(rows, { ...m, ...CORD }));
+// one long beak, like a horn, and a stub to balance it
+const PICK = [
+  '................', '.........Tt.....', '....LLLLLTtMm...', '..LLMMMMMTtMMm..', '.LMMmmmmmTtmmd..', '.LMmd....Hht....',
+  'LMmd....Hh......', 'LMd.....Hh......', 'Lm.....Hh.......', '.d....HhT.......', '......Tt........', '....THh.........',
+  '....Hh..........', '...Hh...........', '..Hh............', '..h.............',
 ];
-// broad bit on the upper-left of the haft, keen edge lit
-const AXE_HEAD = [
-  '................', '......LLLL......', '.....LMMMMmm....', '....LMMMMMmm....',
-  '....LMMMMmm.....', '.....LMMmm......', '......Lmm.......', '................',
+// a wedge of an axe: broad cheek, cord crossed over it
+const AXE = [
+  '................', '...........Hh...', '...LLL....THt...', '..LMMmMMLtTmT...', '.LMmMMMMMTtTmm..', '.LMMMMmMmtTtmd..',
+  '..MMMmmm.Tht....', '..LMMm..Hh......', '...LMm..Hh......', '....m..Hh.......', '......Hht.......', '.....THt........',
+  '....Hh..........', '...Hh...........', '...Hh...........', '..Hh............',
 ];
-// rounded spade capping the haft
-const SHOVEL_HEAD = [
-  '................', '...........LL...', '..........LMMM..', '.........LMMMmm.',
-  '.........LMMmm..', '..........Mmm...', '................',
+// a spade split from one plank, the crack still in it
+const SPADE = [
+  '................', '...........LLm..', '.........LLMMMm.', '........LMMmMMm.', '.......LMMmMMMm.', '.......LMmMMMmd.',
+  '.......LMmMMmd..', '........TmMmd...', '.......TtTmd....', '......HhtT......', '......Hh........', '....THh.........',
+  '....Ht..........', '...Hh...........', '..Hh............', '..h.............',
+];
+// a broad cutting blade, heavy toward the end, with a rag for a grip
+const BLADE = [
+  '................', '............LL..', '..........LLMm..', '.........LMMMm..', '........LMMMmd..', '.......LMMMmd...',
+  '........MMmd....', '......LMMMmd....', '.....LMMMmd.....', '.....LMMmd......', '....LMMmd.......', '...TTMmd........',
+  '..TtTtd.........', '..tTtT..........', '.TtTt...........', '..tT............',
 ];
 // flat blade jutting left from the haft top, hooked down at its tip
 const HOE_HEAD = [
   '................', '.......LLLLLL...', '......LMMMMMMm..', '......Mm........',
   '......m.........', '................',
 ];
-const pickaxePx = (m: ToolMat): Px => toolPx(m, 6, PICK_HEAD);
-const axePx = (m: ToolMat): Px => toolPx(m, 10, AXE_HEAD);
-const shovelPx = (m: ToolMat): Px => toolPx(m, 4, SHOVEL_HEAD);
+const pickaxePx = (m: ToolMat): Px => madePx(m, PICK);
+const axePx = (m: ToolMat): Px => madePx(m, AXE);
+const shovelPx = (m: ToolMat): Px => madePx(m, SPADE);
 const hoePx = (m: ToolMat): Px => toolPx(m, 10, HOE_HEAD);
 
-function swordPx(m: ToolMat): Px {
-  return outlinePx(diagPx((a, c) => {
-    // blade: lit edge, bright ridge, shaded edge; tapers to a point
-    if (a >= -1 && a <= 13 && c >= 14 && c <= 16) {
-      if (a >= 12 && c !== 15) return null;
-      return c === 14 ? 'L' : c === 15 ? (a > 10 ? 'L' : 'M') : 'm';
-    }
-    if (a >= -3 && a <= -2 && c >= 11 && c <= 20) return c <= 12 || c >= 19 ? 'd' : 'm'; // crossguard
-    if (a >= -10 && a <= -4 && (c === 15 || c === 16)) return c === 15 ? 'H' : 'h';     // grip
-    if (a >= -12 && a <= -11 && c >= 14 && c <= 17) return 'd';                          // pommel
-    return null;
-  }, { ...m }));
-}
+const swordPx = (m: ToolMat): Px => madePx(m, BLADE);
 
 // Armor: O = outline, L = highlight, M = main metal/leather, m = shade
 const LEATHERAC = { O: '#2e1a0c', L: '#b0744a', M: '#8e5a34', m: '#6a4024' };
@@ -903,6 +902,12 @@ const ITEM_PAINTERS: Record<string, (ctx: Ctx) => void> = {
     if (a >= -13 && a <= 6 && (cc === 15 || cc === 16)) return cc === 15 ? 'H' : 'h';
     return null;
   }, { L: '#d8d8d8', m: '#8a8a8a', F: '#ffffff', f: '#cfcfcf', ...HANDLE })).put(c, 0, 0),
+  // for the bag: a rag soaked in fat, tied round a stick (the block in the world keeps its tile)
+  torch: (c) => outlinePx(spritePx([
+    '........r.......', '........rr......', '.......ryr......', '......ryyrr.....', '......yYYyr.....', '.....ryWYyr.....',
+    '.....tTYTtr.....', '.....TtTtT......', '.....tTtTt......', '......HhT.......', '......Hh.T......', '.....Hh.........',
+    '.....Hh.........', '....Hh..........', '....Hh..........', '....h...........',
+  ], { r: '#b8431c', y: '#e8862c', Y: '#f8c24e', W: '#fff2b8', T: '#a08a62', t: '#6e5a3c', H: '#8a6a3e', h: '#5f4526' })).put(c, 0, 0),
   bow: (c) => bowSprite(c, -1),
   // Minecraft's three draw frames: the string pulls back toward the lower right
   // and the nocked arrow slides with it (swapped in by the held-bow draw pose)
@@ -1292,12 +1297,12 @@ function bedSprite(c: Ctx): void {
  *  the string is pulled to a point toward the lower right and a nocked arrow
  *  lies along the draw line with its flint head just past the grip. */
 function bowSprite(c: Ctx, stage: number): void {
-  pixmap(c, 0, 0, [
-    '................', '......OHHO......', '....OHHhhHO.....', '...OHhO..OHO....',
-    '..OHhO....OHO...', '..OHO......O....', '.OHhO...........', '.OHO............',
-    '.OHO............', '.OHhO...........', '..OHO...........', '..OHhO..........',
-    '...OO...........', '................', '................', '................',
-  ], { O: '#241b10', H: '#8a6232', h: '#a87c46' });
+  // a long upper limb and a short lower one, tips flicked out, a rag round the grip
+  outlinePx(spritePx([
+    '................', '...........hh...', '......hhhH..hH..', '....hhHHHHHHhH..', '...hHHH...HHH...', '..hHH...........',
+    '..TtH...........', '.TtTt...........', '.tTtT...........', '..tTt...........', '..hHH...........', '..hHH...........',
+    '..hHHH..........', '.hHHH...........', '.hH.............', '................',
+  ], { h: '#b08a55', H: '#6f4c2a', T: '#c9b48a', t: '#8c7450' })).put(c, 0, 0);
   const px = (x: number, y: number, col: string): void => {
     if (x < 0 || y < 0 || x > 15 || y > 15) return;
     c.fillStyle = col;
@@ -2698,7 +2703,7 @@ for (const [, , stem] of WOOL_COLORS) {
 // --- inventory icons + held/dropped geometry for shaped blocks ------------------
 
 /** Blocks shown in the inventory by their hand-drawn item sprite (like the bed). */
-export const BLOCK_SPRITE_ICONS = new Set<string>(['cake', 'flower_pot', 'campfire', 'bamboo', 'lotus_pad', 'lotus_flower', ...ECHO_SPRITES]);
+export const BLOCK_SPRITE_ICONS = new Set<string>(['torch', 'cake', 'flower_pot', 'campfire', 'bamboo', 'lotus_pad', 'lotus_flower', ...ECHO_SPRITES]);
 
 /** Isometric icon shapes for partial blocks: boxes [p0,p1,q0,q1,h0,h1], drawn in order. */
 export const ICON_SHAPES: Record<string, number[][]> = {
