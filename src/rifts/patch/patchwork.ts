@@ -35,7 +35,7 @@ const HELP: Record<string, () => Msg> = {
   tiles: () => m('Tiles come down where the rings are. Keep moving'), roll: () => m('Step out of the strip before it rolls'),
   tail: () => m('Step aside when the line fills up. Then ink the tail'), sweep: () => m('Jump over the tail'),
   wash: () => m('Nowhere to hide. Throw ink at the tip before it comes down: {key}', { key: RiftUI.press(m('the brush')) }),
-  slam: () => m('Turn round: it strikes ahead of where you run'), swipe: () => m('Jump over the pencil'),
+  slam: () => m('It strikes ahead of you. Stop short for a moment, then run on'), swipe: () => m('Jump over the pencil'),
   twelve: () => m('It is about to strike twelve. Turn its clock back: hold {key}', { key: RiftUI.press(m('the clock button')) }),
   palm: () => m('Step out of the ring before the hand comes down'),
 };
@@ -119,7 +119,12 @@ export class Patchwork implements RiftBoss {
   at(name: RiftSfx, pitch = 0, vol = 1, in_ = 0): void { this.run.sfx(name, { x: this.x, y: this.y + 2, z: this.z, pitch, vol, in: in_ }); }
   private pd(): number { const p = this.run.player.pos; return Math.hypot(p.x - this.x, p.z - this.z); }
   /** What comes, in `secs`, and what helps (`trick`: only this stage's own rule). */
-  tell(by: string, secs: number, trick = false): void { this.run.blows.warn(by, { from: this.actor, secs, hint: HELP[by]?.(), trick }); }
+  tell(by: string, secs: number, trick = false): void {
+    // (two that nothing before has taught: said the first time, not only to whoever was caught)
+    const said = this.run.blows.warn(by, { from: this.actor, secs, hint: HELP[by]?.(), trick });
+    if (!said && this.fresh.delete(by)) this.run.ui.say(HELP[by](), secs + 1);
+  }
+  private fresh = new Set(['wash', 'swipe']);
   strike(dmg: number, x: number, z: number, push: number, by: string): boolean { const h = this.run.strike(dmg, x, z, push, 'Taken apart by the Patchwork', by); if (h) this.log.hurt[by] = (this.log.hurt[by] ?? 0) + dmg; return h; }
   private feet(): number { const p = this.run.player; return p.up > 0 ? p.pos.y : p.pos.y + p.box.h; }
   private level(up: number): number { return up > 0 ? G : LID; }
@@ -367,7 +372,7 @@ export class Patchwork implements RiftBoss {
     const a = this.around(), d = turnTo(this.angle, a); this.angle = a;
     if (this.state !== 'shift' && this.state !== 'enter' && !bare && this.state !== 'close') {
       const was = this.hour;
-      this.hour = Math.max(BEFORE - 0.1, Math.min(12, this.hour + (Math.abs(d) < 0.5 && !p.dead ? d * 1.91 : 0) + (this.back ? -1.15 : late ? 0.42 : 0.3) * dt));
+      this.hour = Math.max(BEFORE - 0.1, Math.min(12, this.hour + (Math.abs(d) < 0.5 && !p.dead ? d * (d < 0 ? 1.91 : 0.6) : 0) + (this.back ? -1.15 : late ? 0.42 : 0.3) * dt));
       if (this.hour < was) this.log.turned += was - this.hour;
       if (this.hour <= BEFORE) { this.clear(); this.log.opens++; this.got = 0; this.enter('bare'); this.at('turnBack'); this.run.blows.off('twelve'); this.noon = 0; this.at('gate', 5, 0.6); this.chips(this.x, G + 4, this.z, 26, 6); run.shake(0.4, 0.18); this.hearts(2); return; }
     }
