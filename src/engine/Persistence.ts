@@ -229,7 +229,7 @@ export function rleEncodeLegacy(data: ArrayLike<number>): Uint8Array<ArrayBuffer
 const WORLD_FILE_FORMAT = 'voxelcraft-world';
 const WORLDS_FILE_FORMAT = 'voxelcraft-worlds';
 
-function u8ToB64(u: Uint8Array): string {
+export function u8ToB64(u: Uint8Array): string {
   let s = '';
   const CH = 0x8000; // chunk the String.fromCharCode args to avoid arg-count limits
   for (let i = 0; i < u.length; i += CH) {
@@ -237,7 +237,7 @@ function u8ToB64(u: Uint8Array): string {
   }
   return btoa(s);
 }
-function b64ToU8(b: string): Uint8Array {
+export function b64ToU8(b: string): Uint8Array {
   const s = atob(b);
   const u = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);

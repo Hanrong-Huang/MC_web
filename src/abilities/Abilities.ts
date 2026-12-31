@@ -4,7 +4,7 @@
 // the two in hand, a tap while it runs lays the second over it, and what the two
 // do together neither can do alone. Held, the key opens a wheel with a place for
 // each pair (Badge.ts). While the chosen pair rests the key holds the other two.
-// Only in single player for now.
+// In a shared world the others are told what they need to see (Friends.ts).
 
 import * as THREE from 'three';
 import type { AudioEngine } from '../engine/Audio';
@@ -29,6 +29,7 @@ import { Badge } from './Badge';
 import { Ribbon, Way, inside, loopOf, type Step } from './Blade';
 import { Bridge, carry, roomFor } from './Bridge';
 import { Figure } from './Figure';
+import { along, type Tell } from './Friends';
 import { ABILITIES, ABILITY_IDS, ABILITY_OF, PAIR_REST, inHand, pairOf, pairs, type AbilityId } from './ids';
 import { Trail } from './Rewind';
 import { Eyes, body } from './Shrink';
@@ -66,6 +67,8 @@ export interface AbilityHost {
   /** under an island that hangs upside down (src/echoes): how far up it may be, and
    *  that you may stay; and the brush over something that waits for it */
   reach?(): number; free?(): boolean; brushed?(): boolean;
+  /** in a shared world: what the others get to see, and their strokes of ink */
+  tell?: Tell; inks?(): readonly Bridge[];
 }
 interface Running { id: AbilityId; t: number; total: number; age: number }
 
@@ -361,6 +364,7 @@ export class Abilities {
   private struck(n: number): void {
     const { player: p, entities: ent, audio, world } = this.host, b = BLOWS[n], x = p.pos.x, y = p.pos.y, z = p.pos.z;
     sound(audio, 'slam', n);
+    this.host.tell?.('slam', x, y, z, n);
     this.host.hand?.play('slam');
     if (!reducedMotion()) this.host.shake?.(0.05 + n * 0.035, 0.2 + n * 0.06);
     const under = world.getBlock(Math.floor(x), Math.floor(y - 0.5), Math.floor(z));
@@ -392,6 +396,7 @@ export class Abilities {
     this.ribbon.cut(way);
     this.way.clear();
     sound(this.host.audio, 'blade');
+    this.host.tell?.('blade', way[0].x, way[0].y, way[0].z, ...along(way));
     this.host.hand?.play('blade');
     this.on!.t = this.on!.total = 1.2;
     return true;
@@ -463,7 +468,7 @@ export class Abilities {
     if (this.slam) this.landed();
     if (p.up < 0) { this.turn(); this.host.hand?.play('over'); }
     this.sky = -1;
-    for (const b of this.bridges) b.t = Math.min(b.t, 0.6);
+    this.wipe();
     const o = this.over;
     this.on = null; this.over = null;
     this.tire(on.id, o ? PAIR_REST : ABILITIES[on.id].rest);
@@ -486,6 +491,7 @@ export class Abilities {
       if (!this.host.rifts.inside) this.flip.set(1);
       p.clearFall();
     }
+    this.wipe();
     for (const b of this.bridges.splice(0)) b.dispose();
     if (this.reel) { this.reel = null; p.untouchable = false; }
     this.flip.roll = this.flip.shift = 0;
@@ -501,6 +507,7 @@ export class Abilities {
     if (!body.set?.(p, small, h.world)) return false;
     this.eyes.go(p, was + y - p.pos.y, 1.62);
     sound(h.audio, small ? 'small' : 'big');
+    h.tell?.('size', p.pos.x, p.pos.y, p.pos.z, small ? 1 : 0);
     h.hand?.play(small ? 'small' : 'big');
     // tufts of wool: drawn in, or pushed out
     for (let i = 0, n = particles.amount(small ? 12 : 18); i < n; i++) {
@@ -510,7 +517,7 @@ export class Abilities {
     if (!small) for (const e of h.entities.entities) { // whoever stands too close is pushed aside
       if (!this.foe(e)) continue;
       const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, d = Math.hypot(dx, dz);
-      if (d > 2.8 || Math.abs(e.pos.y - p.pos.y) > 2) continue;
+      if (d > 2.8 || Math.abs(e.pos.y - p.pos.y) > 2 || !h.entities.claim(e)) continue;
       const k = 14 - d * 2;
       e.vel.x += (d ? dx / d : 1) * k; e.vel.z += (d ? dz / d : 0) * k; e.vel.y = Math.max(e.vel.y, 5);
     }
@@ -528,7 +535,7 @@ export class Abilities {
     p.gliding = false;
     this.flip.turn(); // (the landing it leads to doesn't hurt)
     this.falling = true;
-    if (loud) sound(this.host.audio, up ? 'over' : 'down');
+    if (loud) { sound(this.host.audio, up ? 'over' : 'down'); this.host.tell?.('turn', p.pos.x, p.pos.y, p.pos.z, up ? 1 : -1); }
     // bits of roof, the way you go
     for (let i = 0, n = particles.amount(14); i < n; i++) {
       const u = i / n * 6.283, v = 1.5 + Math.random() * 1.6;
@@ -547,7 +554,7 @@ export class Abilities {
     this.turn();
     this.sky = 0;
     for (const e of ent.entities) {
-      if (!this.foe(e) || e.ridden || Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) > AROUND || Math.abs(e.pos.y - p.pos.y) > 4) continue;
+      if (!this.foe(e) || e.ridden || Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) > AROUND || Math.abs(e.pos.y - p.pos.y) > 4 || !ent.claim(e)) continue;
       // (the great and heavy hardly leave the ground)
       const heavy = ent.fullHp(e) >= 60;
       e.vel.y = heavy ? 9 : 19 + Math.random() * 2; e.vel.x *= 0.2; e.vel.z *= 0.2; e.onGround = false;
@@ -596,7 +603,7 @@ export class Abilities {
   private inkOver(): number | null {
     const p = this.host.player.pos;
     let best: number | null = null;
-    for (const b of this.bridges) { const h = b.at(p.x, p.z); if (h !== null && h > p.y + BOX.h - 0.3 && h < p.y + BOX.h + UPTO && (best === null || h < best)) best = h; }
+    for (const b of [...this.bridges, ...(this.host.inks?.() ?? [])]) { const h = b.at(p.x, p.z); if (h !== null && h > p.y + BOX.h - 0.3 && h < p.y + BOX.h + UPTO && (best === null || h < best)) best = h; }
     return best;
   }
 
@@ -621,12 +628,21 @@ export class Abilities {
     if (h < 1) return false;
     const y = head + h, long = roomFor(world, p.pos.x, y, p.pos.z, p.yaw, 0, -1);
     if (long < 1.4) return false;
-    for (const b of this.bridges) b.t = Math.min(b.t, 0.6);
+    this.wipe();
     this.paint(new Bridge(scene, p.pos.x, y, p.pos.z, p.yaw, 0, long, ABILITIES.brush.secs), long);
     return true;
   }
+  private strokes = 0;
+  /** What is painted goes. */
+  private wipe(): void {
+    if (!this.bridges.length) return;
+    const p = this.host.player.pos;
+    for (const b of this.bridges) b.t = Math.min(b.t, 0.6);
+    this.host.tell?.('inkoff', p.x, p.y, p.z);
+  }
   private paint(b: Bridge, long: number): void {
     this.bridges.push(b);
+    this.host.tell?.('ink', b.x, b.y, b.z, ++this.strokes, b.yaw, b.slope, b.long, b.t);
     sound(this.host.audio, 'paint');
     const p = this.host.player, dx = -Math.sin(p.yaw), dz = -Math.cos(p.yaw);
     for (let i = 0, n = particles.amount(26); i < n; i++) {
@@ -641,7 +657,7 @@ export class Abilities {
     if ((this.inkT -= dt) > 0) return;
     this.inkT = 0.12;
     for (const e of this.host.entities.entities) {
-      if (!this.foe(e)) continue;
+      if (e.remote || !this.foe(e)) continue; // (those a friend looks after, they slow down)
       for (const b of this.bridges) {
         const h = b.at(e.pos.x, e.pos.z, 0.15 + e.box.w / 2);
         if (h === null || e.pos.y > h + 1.2 || e.pos.y + e.box.h < h - 0.4) continue;
@@ -670,6 +686,7 @@ export class Abilities {
     p.gliding = false;
     sound(this.host.audio, 'back');
     this.brass(p.pos.x, p.pos.y + 0.9, p.pos.z, 14);
+    { const q = t.back(i); this.host.tell?.('back', p.pos.x, p.pos.y, p.pos.z, q.x, q.y, q.z); }
     return true;
   }
   /** Is this place walled up by now, with no way out beside it either? */

@@ -28,6 +28,7 @@ import { claimAt, mayEdit, sameName } from '../src/net/claims';
 import { B } from '../src/engine/Blocks';
 import { runCommand } from './commands';
 import { randomId } from './accounts';
+import { LAND_ID, Lands } from './lands';
 import { Limits } from './limits';
 import { Relay, View, type NetEnt } from './relay';
 import { Rooms } from './rooms';
@@ -117,6 +118,8 @@ export interface CoreOptions {
   host: Host;
   /** changed blocks this world may hold (unset = no limit) */
   maxCells?: number;
+  /** a stored home of a player (server/lands.ts), or undefined; throws when it can't be read */
+  land?: (key: string) => string | undefined;
   /** leave the world after this long without doing anything (ms; unset = never) */
   awayMs?: number;
   log?: (line: string) => void;
@@ -159,6 +162,8 @@ export interface Conn {
   poseAt: number;
   /** a jump the server knows about (teleport, respawn) is fine until then */
   jumpUntil: number;
+  /** when they last went to a gate by the map */
+  tripAt: number;
   pulls: number;
   pullAt: number;
   joinedAt: number;
@@ -207,6 +212,8 @@ const FARTHEST = 600;
 /** horizontal speed nobody reaches, plus the longest sudden hop (a warp pearl) */
 const MAX_SPEED = 90;
 const HOP = 90;
+/** between two trips to a gate by the map (their game waits 30 s) */
+const TRIP_REST = 25_000;
 
 /** cells per outgoing message: ~60-200 bytes each, well under 1 MiB */
 export const CELLS_PER_BATCH = 3000;
@@ -247,6 +254,8 @@ export class WorldCore {
   readonly dirtyPlayers = new Set<string>();
   readonly dirtyPeople = new Set<string>();
   readonly dirtyVehicles = new Set<string>();
+  /** the players' homes behind the rifts */
+  readonly lands: Lands;
   /** moved since they were last written (written when they come to rest or are left) */
   private readonly rolling = new Set<string>();
   dirtyMeta = false;
@@ -258,6 +267,7 @@ export class WorldCore {
   readonly requests = new Map<number, { from: number; until: number }[]>();
 
   constructor(readonly data: WorldData, readonly opts: CoreOptions) {
+    this.lands = new Lands((key) => opts.land?.(key));
     for (const [id, s] of data.vehicles) this.relay.put(id, 0, s);
     // skip ahead: ids handed out just before a crash may not have been written down
     if (data.nextId > 1) data.nextId += 100;
@@ -266,7 +276,7 @@ export class WorldCore {
   now(): number { return this.opts.now?.() ?? Date.now(); }
 
   get dirty(): boolean {
-    return this.dirtyMeta || this.dirtyCells.size > 0 || this.dirtyPlayers.size > 0 || this.dirtyPeople.size > 0 || this.dirtyVehicles.size > 0;
+    return this.dirtyMeta || this.dirtyCells.size > 0 || this.dirtyPlayers.size > 0 || this.dirtyPeople.size > 0 || this.dirtyVehicles.size > 0 || this.lands.dirty.size > 0;
   }
 
   /** The adapter wrote every dirty row down: tell the clients what is safe now. */
@@ -276,6 +286,7 @@ export class WorldCore {
     this.dirtyPlayers.clear();
     this.dirtyPeople.clear();
     this.dirtyVehicles.clear();
+    this.lands.stored((name) => this.online().some((c) => c.name === name), (id, land, n) => { const c = this.conns.get(id); if (c) this.send(c, { t: 'land', op: 'ok', id: land, n }); });
     for (const c of this.conns.values()) {
       if (c.joined && !c.away && c.q > c.acked) { c.acked = c.q; this.send(c, { t: 'ack', q: c.q }); }
     }
@@ -300,7 +311,7 @@ export class WorldCore {
     const c: Conn = {
       id: this.data.nextId++, sock, ip, who, name: who.name, pose: null, poseV: 0, view: new View(), sleeping: false, joined: false, admin: !!(who.boss || who.owner),
       mode: this.data.mode, sid: '', away: 0, handed: false, busy: false, since: now, seen: now, q: 0, acked: 0, limits: new Limits(), over: 0,
-      poseAt: 0, jumpUntil: 0, pulls: 0, pullAt: 0, joinedAt: 0, actedAt: now, told: {},
+      poseAt: 0, jumpUntil: 0, tripAt: 0, pulls: 0, pullAt: 0, joinedAt: 0, actedAt: now, told: {},
     };
     this.conns.set(c.id, c);
     return c;
@@ -325,6 +336,7 @@ export class WorldCore {
 
   /** The session is over for good. */
   end(c: Conn, quiet = false): void {
+    this.lands.gone(c.id);
     if (!this.conns.delete(c.id) || !c.joined) return;
     c.joined = false;
     this.releaseContainer(c.id);
@@ -848,6 +860,7 @@ export class WorldCore {
         c.onSave?.();
         break;
       }
+      case 'land': this.land(c, msg, now); break;
       case 'ents': {
         if (!Array.isArray(msg.list)) return;
         let mine = 0;
@@ -923,7 +936,7 @@ export class WorldCore {
       }
       case 'rift':
         if (!c.limits.commands.take(now)) return;
-        if (msg.op === 'in') this.rooms.enter(c, msg); else if (msg.op === 'out') this.rooms.leave(c); else if (msg.op === 'shut') this.rooms.shut(c);
+        if (msg.op === 'in') this.rooms.enter(c, msg); else if (msg.op === 'out') this.rooms.leave(c); else if (msg.op === 'shut') this.rooms.shut(c); else if (msg.op === 'trip') this.trip(c, now);
         break;
       case 'rm':
         if (Array.isArray(msg.m) && c.limits.rift.take(now, JSON.stringify(msg.m).length)) this.rooms.pass(c, msg.m, msg.to);
@@ -981,6 +994,14 @@ export class WorldCore {
   placeOf(c: Conn): Place | null {
     const p = c.pose;
     return p ? { x: p.x, y: p.y, z: p.z, dim: p.dim } : null;
+  }
+
+  /** By the map to one of the gates: their game goes there by itself, with a breather between two such trips. */
+  private trip(c: Conn, now: number): void {
+    if (now - c.tripAt < TRIP_REST || c.pose?.dead) return;
+    c.tripAt = now;
+    c.back = this.placeOf(c) ?? c.back;
+    c.jumpUntil = Math.max(c.jumpUntil, now + 12_000);
   }
 
   /** Move a player (their game does it) and remember where from, for /back. */
@@ -1096,6 +1117,23 @@ export class WorldCore {
     this.setCell(key, cell, c, now);
     this.keepSave(c, save.save);
     this.broadcast({ t: 'cells', from: c.id, cells: [cell], s: this.cellSeq }, c);
+  }
+
+  /** The player's home behind a rift: hand it over, or take in what changed together with their things. */
+  private land(c: Conn, msg: Extract<ClientMsg, { t: 'land' }>, now: number): void {
+    if (typeof msg.id !== 'string' || !LAND_ID.test(msg.id)) return;
+    if (msg.op === 'get') { if (c.limits.commands.take(now)) for (const m of this.lands.tell(c.name, msg.id)) this.send(c, m); return; }
+    if (msg.op !== 'put') return;
+    const no = (why: 'big' | 'bad' | 'slow'): void => this.send(c, { t: 'land', op: 'no', id: msg.id, n: msg.n, why });
+    if (!c.limits.lands.take(now, JSON.stringify(msg.set ?? '').length + String(msg.rest ?? '').length)) { this.lands.gone(c.id); no('slow'); return; }
+    const got = this.lands.take(c.id, c.name, msg);
+    if (!got) return;
+    if ('no' in got) { this.log(`[home] ${c.name}: ${msg.id} was not taken (${got.no})`); no(got.no); return; }
+    const save = cleanSave(msg.save, c.mode);
+    if (!save) { no('bad'); return; }
+    got.keep();
+    this.keepSave(c, save.save);
+    c.onSave?.();
   }
 
   private keepSave(c: Conn, save: PlayerSave): void {

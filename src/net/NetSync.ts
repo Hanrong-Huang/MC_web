@@ -56,7 +56,7 @@ interface PendingContainerLease {
 
 export class NetSync {
   private depth = 0;
-  private applying = false;
+  applying = false;
   private touched = new Map<string, { d: Dim; k: string }>();
   /** latest known state per cell: dim → chunk key → cell key → state */
   private known = Object.fromEntries(DIMS.map((d) => [d, new Map()])) as Record<Dim, Map<string, Map<string, CellState>>>;
@@ -329,7 +329,7 @@ export class NetSync {
 
   /** A chunk finished loading: bring its edited cells up to date. */
   onChunkInstalled(cx: number, cz: number): void {
-    const m = this.known[this.world.dimension].get(chunkKey(cx, cz));
+    const m = this.known[this.world.dimension]?.get(chunkKey(cx, cz)); // (in a home behind a rift nobody else changes anything)
     if (m) for (const c of m.values()) this.applyCell(c);
   }
 

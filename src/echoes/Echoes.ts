@@ -33,6 +33,8 @@ type EchoId = 'city' | 'ink' | 'clock' | 'giant';
 const ECHO: readonly RiftId[] = ['city', 'ink', 'clock', 'giant'];
 export interface EchoHost extends TrophyHost {
   input: Input;
+  /** in a shared world the land stays as it is: there are only trophies and gear */
+  shared?: boolean;
   /** the world's day and the time of it */
   day(): number;
   /** nothing is being swapped behind a veil */
@@ -99,7 +101,7 @@ export class Echoes {
   }
   private eye(): { x: number; y: number; z: number; yaw: number } { const p = this.h.player; return { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw }; }
   /** Only in land that has the gates and the room for it. */
-  private get land(): boolean { return this.h.world.generator.genV >= RIFT_LAND; }
+  private get land(): boolean { return !this.h.shared && this.h.world.generator.genV >= RIFT_LAND; }
   /** Which of the four changes this player has stood before (the book asks). */
   get met(): RiftId[] { return (Object.keys(MET) as RiftId[]).filter((id) => this.told.has(MET[id]!)); }
   private tell(key: string, x: string | Msg): void { if (this.told.has(key)) return; this.told.add(key); this.h.toast(x); }

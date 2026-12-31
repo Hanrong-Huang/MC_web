@@ -90,6 +90,8 @@ export interface RiftHost {
   morning?(): void; night?(): boolean;
   /** a rift was beaten: what it gives, and what it changes outside (src/echoes) */
   won?(id: RiftId): void;
+  /** in a shared world: your home as the server keeps it (null: none yet; throws when it can't be had now) */
+  land?(id: RiftId): Promise<LandSave | null>;
   /** in a shared world: the line to friends who go into the same rift */
   band?: Band;
   /** where one of them is in there, for the picture (null: gone) */
@@ -151,8 +153,19 @@ export class Rifts {
     const { player, world } = this.host;
     const from: Place = back ?? { ...player.pos, yaw: player.yaw, pitch: player.pitch, dim: world.dimension };
     const done = !!this.known[id]?.cleared;
-    if (this.host.band) return this.go(id, done ? 'again' : 'run', from); // (in a shared world there are no homes yet: another go)
+    // (in a shared world: with friends who are in there, whatever you have done yourself; else as ever)
+    if (this.host.band && done && !at && TOGETHER.includes(id)) return this.withFriends(id, from);
     return this.go(id, done && at?.again && this.known[id]?.again ? 'again' : done && at?.deep && this.known[id]?.deep ? 'deep' : done ? 'home' : 'run', from, at?.at, camp);
+  }
+
+  private async withFriends(id: RiftId, from: Place): Promise<boolean> {
+    if (this.busy) return false;
+    this.busy = true;
+    const band = this.host.band!;
+    let n = 0;
+    try { n = await band.join(id, from, true); } finally { this.busy = false; }
+    if (!n) band.leave();
+    return this.go(id, n ? 'again' : 'home', from);
   }
 
   /** Another go at a beaten rift, from its home. */
@@ -195,6 +208,7 @@ export class Rifts {
       };
       // (from one side of a rift to the other the old one goes first)
       if (!was) run = build();
+      if (mode === 'home' && this.host.land && !this.lands[id]) { const l = await this.host.land(id); if (l) this.lands[id] = l; }
       const c = at ?? (mode === 'home' ? riftMap(homeOf(id)).at('start') : run?.camp() ?? riftMap(mode === 'deep' ? deepOf(id) : id).at('start'));
       await this.host.jump({ dim: RIFT, x: c.x, z: c.z }, () => {
         there = true;
@@ -241,7 +255,7 @@ export class Rifts {
   async leave(): Promise<void> {
     const to = this.back;
     if (this.busy || !to || !this.inside) return;
-    if (this.run?.mode === 'again' && !this.host.band) { await this.go(this.run.id, 'home', to); this.host.save(); return; }
+    if (this.run?.mode === 'again') { await this.go(this.run.id, 'home', to); this.host.save(); return; }
     // (from the other side you come out where you went in)
     if (this.run?.mode === 'deep') { const id = this.run.id, d = riftMap(homeOf(id)).at('deep'); await this.go(id, 'home', to, d); this.host.save(); return; }
     this.busy = true;
@@ -401,6 +415,8 @@ export class Rifts {
     return JSON.parse(JSON.stringify({ v: 1, known: this.known, ...(this.purse ? { purse: this.purse } : {}), ...(this.owed.length ? { owed: this.owed } : {}), ...(inside ? { inside } : {}) })) as RiftsSave;
   }
 
+  /** Is every home there is known here (in a shared world they come from the server one by one)? */
+  allHome(): boolean { return RIFT_IDS.every((id) => !this.known[id]?.cleared || !!this.lands[id]); }
   /** The lands a save has to write: those that changed since the last one that
    *  went through, or `all` of them (an export). */
   landsToSave(all = false): Record<string, LandSave> | undefined {
