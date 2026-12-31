@@ -57,6 +57,8 @@ export interface Hit {
   dmg: number;
   /** where it comes from and how hard it pushes away and up (away from the feet) */
   x: number; z: number; push: number; lift: number;
+  /** where the thing that hits was a moment before, if it isn't the player (an arrow) */
+  at?: { x: number; y: number; z: number };
   /** a slam, a third swing: staggers what a light blow doesn't */
   heavy: boolean;
   /** the blow is felt this long: only by the one it lands on */
@@ -415,7 +417,7 @@ export class Actors {
         hit = this.list.find((a) => { const w = a.kind.box.w / 2 + 0.2; return !a.dead && Math.abs(X - a.pos.x) < w && Math.abs(Z - a.pos.z) < w && Y > a.pos.y - 0.2 && Y < a.pos.y + a.kind.box.h + 0.2; });
       }
       if (!hit) continue;
-      this.hit(hit, { dmg: Math.max(2, e.dmg), x: hit.pos.x - e.vel.x, z: hit.pos.z - e.vel.z, push: 3, lift: 0, heavy: false, from: 'arrow' });
+      this.hit(hit, { dmg: Math.max(2, e.dmg), x: hit.pos.x - e.vel.x, z: hit.pos.z - e.vel.z, push: 3, lift: 0, heavy: false, from: 'arrow', at: { x: was.x, y: was.y, z: was.z } });
       e.dead = true;
     }
   }

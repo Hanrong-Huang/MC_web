@@ -28,11 +28,11 @@ const KNOWN = 'harocraft.moves';
 const known = (): string[] => { try { return JSON.parse(localStorage.getItem(KNOWN) ?? '[]') as string[]; } catch { return []; } };
 const learn = (id: string): void => { try { const k = known(); if (!k.includes(id)) localStorage.setItem(KNOWN, JSON.stringify([...k, id])); } catch { /* it is said again next time */ } };
 function moves(run: Run): Cue[] {
-  const old = new Set(known()), c = run.combat, near = (f: (a: { awake: boolean; heat: number; dead: boolean }) => boolean): boolean => run.actors.list.some((a) => !a.dead && a.awake && f(a) && Math.hypot(a.pos.x - run.player.pos.x, a.pos.z - run.player.pos.z) < 7);
+  const old = new Set(known()), c = run.combat, near = (f: (a: { awake: boolean; heat: number; dead: boolean; n: Record<string, number> }) => boolean): boolean => run.actors.list.some((a) => !a.dead && a.awake && f(a) && Math.hypot(a.pos.x - run.player.pos.x, a.pos.z - run.player.pos.z) < 7);
   const l: Cue[] = [
-    { id: 'move:dodge', when: () => near((a) => a.heat > 0.15), done: () => c.dodge.times > 0, text: (t) => (t ? m('It is about to strike. Tap the dodge button and slip away') : m('It is about to strike. Tap {key} with a direction to slip away', { key: keyMsg(bindingFor('sneak')) })) },
+    { id: 'move:dodge', when: () => near((a) => a.heat > 0.15 && !a.n.open), done: () => c.dodge.times > 0, text: (t) => (t ? m('It is about to strike. Tap the dodge button and slip away') : m('It is about to strike. Tap {key} with a direction to slip away', { key: keyMsg(bindingFor('sneak')) })) },
     { id: 'move:charge', when: () => c.tally.hits > 9 && !run.level.boss?.phase && near((a) => a.heat > 0.05), done: () => c.charges > 0, text: (t) => (t ? m('Hold the attack button, then let go: a heavy blow that no shield stops') : m('Hold the attack, then let go: a heavy blow that no shield stops')) },
-    { id: 'move:close', when: () => c.dodge.times > 2 && near(() => true), done: () => c.dodge.close > 0, text: () => m('Slip away at the very last moment and time slows. Then strike back') },
+    { id: 'move:close', when: () => c.dodge.times > 2 && !run.level.boss?.phase && near(() => true), done: () => c.dodge.close > 0, text: () => m('Slip away at the very last moment and time slows. Then strike back') },
   ];
   return l.filter((q) => !old.has(q.id));
 }
@@ -138,6 +138,8 @@ export class RiftUI {
   used(): void { for (const b of [this.btn, this.chip]) { b.classList.remove('kick'); void b.offsetWidth; b.classList.add('kick'); } }
 
   static key(): Msg { return keyMsg(bindingFor('ability')); }
+  /** What to press for it: the key, or on a touch screen the button (`button`: its name). */
+  static press(button: Msg): Msg { return touchUI() ? button : RiftUI.key(); }
 
   update(dt: number, playing: boolean): void {
     if (this.titleT > 0 && (this.titleT -= dt) <= 0) this.big.classList.remove('show');

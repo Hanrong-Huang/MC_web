@@ -14,17 +14,17 @@ const rifts: Record<string, string> = {
   'The Night Market': '市集', 'The Market Gate': '市集门口',
   'Jump, then press {key}': '跳起来，再按 {key}',
   'Jump, then tap the arrows button': '跳起来，再点右边的上下箭头',
-  'Turn over, then strike while you fall': '翻过去，落下时按攻击',
+
   'Every one you beat gives your turn back, even in the air': '每打倒一只，就能马上再翻一次，在空中也行',
   'Four yellow hearts, for looking around': '找到了：多四颗黄心',
   'The Walking House': '走屋',
   // The Inverted City: the water, the gatehouse, the courtyard
   'The Waterway': '水渠', 'The Gatehouse': '城门', 'The Courtyard': '中庭',
-  'Step into the gap. No gap? Turn over': '往空当里躲，没有空当就翻过去',
+
   'The Twin Doors': '双扉将',
   'Shut, nothing gets through. Strike when the doors stand open': '门关着打不动，等它张开再打',
   'Roofback Ray': '覆城鳐', 'Its back is a roof. Its belly is soft.': '背上全是瓦，肚子是软的',
-  'Tiles turn your blade. Go to the city its belly faces': '瓦片打不动，去它肚子朝着的那一面',
+
   'Hold on to a lamp post before the last beat': '最后一拍之前，靠到灯柱旁边',
   'Attack to throw the orb of light': '按攻击，把光球丢出去', 'Tap to throw the orb of light': '点一下，把光球丢出去',
   'Rift Shards: {n}': '裂缝晶石：{n}',

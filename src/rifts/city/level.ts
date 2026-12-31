@@ -27,6 +27,7 @@ import { Curtain, shimmer } from './foeLights';
 import { Pack } from './foePack';
 import { KINDS, setPack, type FoeId } from './foes';
 import { heap, load, loose, Pull } from './pull';
+import { SORES } from './ray';
 import { Riddle } from './riddle';
 import { RIDDLES, STRAY, type At } from './scales';
 
@@ -54,11 +55,11 @@ const FIGHTS: Group[][][] = [
 /** won in so many seconds: a medal, and your pull reaches further */
 const PAR = [13, 17, 21, 8, 26];
 /** for whoever stands before one for a while */
-const TIPS: Record<string, Msg> = {
-  under: m('You are too light for the scale. What stands right above it?'),
-  shove: m('Push the stone until it stands under the scale, then turn over beside it'),
-  both: m('One stone for each city, and each stands in the wrong one'),
-  pair: m('This scale takes two at once. Bring the one from up there down to the other'),
+const TIPS: Record<string, () => Msg> = {
+  under: () => m('You are too light for this scale. Look up: what heavy thing stands on the other street?'),
+  shove: () => m('Push the stone until it stands right across from the golden scale. Then press {key} beside it, and it falls onto the scale', { key: RiftUI.press(m('the arrows button')) }),
+  both: () => m('Each street has a scale and needs a stone, but both stones stand on the wrong street. Press {key} beside one to take it across', { key: RiftUI.press(m('the arrows button')) }),
+  pair: () => m('This scale needs two stones at once. Bring the one from the other street over, then push the two together'),
 };
 const BIG: Partial<Record<string, Msg>> = { house: m('The Walking House'), doors: m('The Twin Doors') };
 
@@ -155,8 +156,8 @@ export class City extends Level {
 
   override goal(): Goal | null {
     if (this.won_) return { id: 'out', text: OUT, at: this.exit };
-    if (this.fights.some((f) => f.state === 'on')) { const up = this.run.player.up, l = this.run.actors.list.filter((a) => !a.dead && !loose(a) && a.kind !== cask); return { id: 'fight', text: l.length && l.every((a) => a.up !== up) ? m('They are on the other street. Turn over') : m('Beat them all and the way opens') }; }
-    if (this.riddles.some((r) => r.near)) return { id: 'scales', text: m('Something heavy on every golden scale') };
+    if (this.fights.some((f) => f.state === 'on')) { const up = this.run.player.up, l = this.run.actors.list.filter((a) => !a.dead && !loose(a) && a.kind !== cask); return { id: 'fight', text: l.length && l.every((a) => a.up !== up) ? m('The enemies are on the other street. Press {key} to turn over', { key: RiftUI.press(m('the arrows button')) }) : m('Beat them all and the way opens') }; }
+    if (this.riddles.some((r) => r.near)) return { id: 'scales', text: m('Put something heavy on every golden scale') };
     if (this.run.part < this.parts.length - 1) return super.goal();
     return this.boss.phase > 0 ? null : { id: 'court', text: m('Go into the courtyard'), at: this.run.map.at('court') };
   }
@@ -174,26 +175,29 @@ export class City extends Level {
         done: () => this.flips > 0,
         text: (touch) => light(touch ? m('Jump, then tap the arrows button') : m('Jump, then press {key}', { key: RiftUI.key() }), touch) },
       { id: 'along', when: () => on(1) && this.flips > 0 && this.pull.seen.taken < 2, done: () => this.pull.seen.taken > 3,
-        text: (touch) => light(m('Whoever glows blue falls with you. Turn over beside them'), touch) },
+        text: (touch) => light(m('Whatever glows blue falls with you. Go close to it and press {key}', { key: RiftUI.press(m('the arrows button')) }), touch) },
       { id: 'slam', when: () => on(1) && this.flips > 0, done: () => this.slams > 0,
-        text: (touch) => light(m('Turn over, then strike while you fall'), touch) },
+        text: (touch) => light(m('Press {key} to turn over, and strike while you fall', { key: RiftUI.press(m('the arrows button')) }), touch) },
       { id: 'kill', when: () => this.kills > 0 && (on(1) || on(2)) && this.killT < 6, done: () => this.back > 1,
         text: (touch) => light(m('Every one you beat gives your turn back, even in the air'), touch) },
       { id: 'row', when: () => run.actors.list.some((a) => a.kind === cask && !a.dead && a.pos.z > p.pos.z - 24 && a.pos.z < p.pos.z && a.up === p.up), done: () => p.pos.z < -48,
-        text: (touch) => light(m('Step into the gap. No gap? Turn over'), touch) },
+        text: (touch) => light(m('Step into the gap. No gap? Press {key} to turn over', { key: RiftUI.press(m('the arrows button')) }), touch) },
       { id: 'house', when: () => run.actors.list.some((a) => a.kind.id === 'house' && !a.dead && a.age > 7), done: () => this.pull.seen.house > 0,
-        text: (touch) => light(m('Strike it as you fall, three times: then it goes down on its knees, and falls with you'), touch) },
+        text: (touch) => light(m('Drop on it from above and strike, three times, and it goes down on its knees. Then press {key} beside it: it falls with you', { key: RiftUI.press(m('the arrows button')) }), touch) },
       { id: 'home', when: () => this.fights.some((f) => f.state === 'on') && this.pack.seen.hits > 0 && this.pull.seen.home === 0 && run.actors.list.some((a) => a.kind.id === 'bearer' && !a.dead), done: () => this.pull.seen.home > 0,
-        text: (touch) => light(m('Turn over as a lantern comes down, and it flies home'), touch) },
+        text: (touch) => light(m('Press {key} just before the lantern hits you: it flies back at whoever threw it', { key: RiftUI.press(m('the arrows button')) }), touch) },
       { id: 'shield', when: () => run.actors.list.some((a) => a.kind.id === 'guard' && !a.dead && !!a.n.clang), done: () => this.pull.seen.taken > 24,
-        text: () => m('A shield holds on. Knock it off its feet, then turn over') },
-      ...this.riddles.map((q): Cue => ({ id: `scale:${q.plan.id}`, when: () => q.near && q.t > 16, done: () => q.done, text: (touch) => light(TIPS[q.plan.id], touch) })),
+        text: () => m('Whoever carries a shield stands too firmly to fall with you. Knock it off its feet, then press {key}', { key: RiftUI.press(m('the arrows button')) }) },
+      ...this.riddles.map((q): Cue => ({ id: `scale:${q.plan.id}`, when: () => q.near && q.t > 16, done: () => q.done, text: (touch) => light(TIPS[q.plan.id](), touch) })),
       { id: 'doors', when: () => run.actors.list.some((a) => a.kind.id === 'doors' && !a.dead), done: () => run.actors.list.some((a) => a.kind.id === 'doors' && a.hp < a.maxHp * 0.8),
         text: () => m('Shut, nothing gets through. Strike when the doors stand open') },
-      { id: 'back', when: () => (this.court.ray?.glances ?? 0) > 0 && p.up !== this.court.ray!.face && !this.boss.spent, done: () => (this.court.ray?.log.hits ?? 0) > 3,
-        text: (touch) => light(m('Tiles turn your blade. Go to the city its belly faces'), touch) },
-      { id: 'heap', when: () => { const c = this.court.ray; return !!c && c.phase > 0 && !c.spent && c.log.flung === 0 && c.log.stage[0] > 14 && run.actors.list.some((a) => a.kind === heap && !a.dead); }, done: () => (this.court.ray?.log.flung ?? 0) > 1,
-        text: (touch) => light(m('Its tiles lie in heaps. Turn over beside one, under its belly'), touch) },
+      { id: 'back', when: () => (this.court.ray?.glances ?? 0) > 0 && p.up !== this.court.ray!.face && this.court.ray!.fails < 2 && !this.boss.spent, done: () => (this.court.ray?.log.hits ?? 0) > 3,
+        text: (touch) => light(m('Its back is all tiles and your blade glances off. See which street the glowing belly faces, and press {key} to go there', { key: RiftUI.press(m('the arrows button')) }), touch) },
+      // (it hangs still over its first heaps: what are they for? And whoever has tried twice in vain gets all of it)
+      { id: 'heap', when: () => this.court.ray?.state === 'offer' && this.court.ray.t > 1.2 && this.court.ray.fails < 2, done: () => !!this.court.ray?.learnt || (this.court.ray?.log.flung ?? 0) > 0,
+        text: (touch) => light(m('Its tiles lie on the ground in heaps. Go into a golden ring and press {key}: the heap flies up and hits its belly', { key: RiftUI.press(m('the arrows button')) }), touch) },
+      { id: 'tiles', when: () => { const c = this.court.ray; return !!c && c.phase > 0 && !c.spent && c.fails >= 2; }, done: () => (this.court.ray?.log.felled ?? 0) > 0,
+        text: (touch) => light(m('How to beat it: stand on the street its glowing belly faces. When its tiles have fallen, go into a golden ring and press {key}, and the heap flies up into its belly. After {of} hits it comes down. Then strike the belly', { key: RiftUI.press(m('the arrows button')), of: SORES }), touch) },
       { id: 'seal', when: () => this.boss.spent, done: () => this.won_, text: (touch) => (touch ? m('Tap to throw the orb of light') : m('Attack to throw the orb of light')) },
     ];
   }
@@ -370,7 +374,7 @@ this.stray = []; this.lie = STRAY.filter((q) => q[1] < from + 4);
     this.run.sfx('camp');
     // quick work earns a medal: from now on your turn takes more along
     const par = PAR[f.n - 1], bag = this.run.save.bag ??= {}, secs = Math.round(f.took * 10) / 10;
-    if (f.took <= par && !bag[`fast${f.n}`]) { bag[`fast${f.n}`] = 1; this.pull.medals++; this.run.ui.say(m('{n} seconds. So quick that your turn reaches further from now on', { n: secs }), 3); } else this.run.ui.say(m('{n} seconds. Under {par}, and your turn would reach further', { n: secs, par }), 3);
+    if (f.took <= par && !bag[`fast${f.n}`]) { bag[`fast${f.n}`] = 1; this.pull.medals++; this.run.ui.say(m('{n} seconds, that was quick! From now on you take along what stands further away', { n: secs }), 3); } else this.run.ui.say(m('{n} seconds. Win in {par} or less, and you will take along what stands further away', { n: secs, par }), 3);
   }
   private hearts(hp: number): void {
     const p = this.run.player;

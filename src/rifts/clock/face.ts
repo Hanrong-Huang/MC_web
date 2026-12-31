@@ -105,7 +105,7 @@ export class Face {
     if (this.state === 'intro' && this.t < quiet) return;
     k.update(step, dt);
     if (this.state === 'intro') {
-      if (k.phase > 0) { this.state = 'fight'; this.bag().met = 1; } else if (!this.named && k.t > k.entrance * 0.62) { this.named = true; run.sfx('roar', { x: 0, y: TOP, z: 0 }); run.ui.title(m('The Timekeeper'), [m('Everything here runs back. He does not'), m('The floor is a clock, and it is coming apart'), m('Now every blow falls twice')][Math.min(2, this.bag().stage ?? 0)]); }
+      if (k.phase > 0) { this.state = 'fight'; this.bag().met = 1; } else if (!this.named && k.t > k.entrance * 0.62) { this.named = true; run.sfx('roar', { x: 0, y: TOP, z: 0 }); run.ui.title(m('The Timekeeper'), [m('Time runs back for everything here, but not for him'), m('The edge of the floor falls away. Stay near the middle'), m('Each of his blows now falls a second time')][Math.min(2, this.bag().stage ?? 0)]); }
     }
     if (k.phase - 1 > (this.bag().stage ?? 0)) this.bag().stage = k.phase - 1; // (another try begins there)
     if (k.spent) { this.state = 'spent'; this.t = 0; run.view.wide = 1; }

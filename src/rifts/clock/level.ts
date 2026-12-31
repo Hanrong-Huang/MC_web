@@ -196,28 +196,28 @@ export class Clock extends Level {
     const wave = (i: number, n = 0): boolean => this.fights[i].state === 'on' && this.fights[i].wave >= n;
     return [
       { id: 'back', when: () => at(20, 42, 14) && t.spent < 0.9, done: () => t.spent > 1.2, text: (touch) => (touch ? m('Hold the clock button: everything around you runs back in time') : m('Hold {key}: everything around you runs back in time', { key: RiftUI.key() })) },
-      { id: 'weight', when: () => at(50, 61, 14) && this.stuck > 6, done: () => this.s > 61, text: () => m('It came from up there') },
-      { id: 'plates', when: () => at(98, 106, 20) && this.stuck > 6, done: () => this.s > 118, text: () => m('They run the wrong way. So turn them round') },
-      { id: 'gong', when: () => at(150, 174, 30), done: () => this.gongs[0].rung > 0, text: () => m('A gong. Strike it') },
-      { id: 'door', when: () => at(150, 174, 30) && this.gongs[0].rung > 0 && this.s > 161 && this.stuck > 6, done: () => this.s > 175, text: () => m('Too late at the door? A moment ago it stood open') },
-      { id: 'tree', when: () => at(174, 190, 32) && this.stuck > 4, done: () => this.run.player.pos.y > 36, text: () => m('It was a tree once. It will wither again, so be quick') },
-      { id: 'surf', when: () => at(224, 262, 41) && this.stuck > 5, done: () => this.s > 262, text: () => m('They open faster than you run. Call them back') },
-      { id: 'both', when: () => at(287, 300, 42) && this.stuck > 9, done: () => this.s > 301, text: () => m('Two things have to go back at once. Which comes first?') },
-      { id: 'wax', when: () => at(338, 372, 51) && this.stuck > 5, done: () => this.s > 372, text: () => m('Stand on the stump and take it back to a candle') },
-      { id: 'great', when: () => at(470, 497, 62) && this.stuck > 6, done: () => this.s > 497, text: () => m('Take a seat. It has been up there before') },
-      { id: 'shade', when: () => at(576, 591, 88) && !this.weighed[0].open && this.puzzled[0] > 9, done: () => this.weighed[0].open, text: () => m('The door stays up while somebody stands on the plate. A moment ago, you did') },
-      { id: 'two', when: () => at(591, 601, 88) && !this.weighed[1].open && this.puzzled[1] > 10 && this.puzzled[1] < 26, done: () => this.weighed[1].open || this.puzzled[1] >= 26, text: () => m('Two plates, and one of you. Or are there two?') },
-      { id: 'both2', when: () => at(591, 601, 88) && !this.weighed[1].open && this.puzzled[1] >= 26, done: () => this.weighed[1].open, text: () => m('Stand on one plate, then on the other, and run time back') },
-      { id: 'swing', when: () => at(601.5, 622, 88) && this.stuck > 6, done: () => this.s > 622, text: () => m('It has almost stopped. Once it swung from side to side') },
-      { id: 'bolt', when: () => at(624, 655, 89) && this.stuck > 8 && !this.gongs[2].rung, done: () => this.gongs[2].rung > 0, text: () => m('There is a gong behind the crossbow') },
-      { id: 'echo', when: () => wave(0) && this.fights[0].took > 5, done: () => k.echoes > 2, text: () => m('Land a few blows, then run time back: they land again') },
-      { id: 'behind', when: () => wave(0, 1) && this.fights[0].took > 14 && k.echoes > 2, done: () => k.back > 3, text: () => m('Slip past it, then run time back: it shows you its back') },
-      { id: 'roll', when: () => wave(1) && this.fights[1].took > 8, done: () => k.bowled > 0 || this.fights[1].wave > 0, text: () => m('It rolled past you. Roll it back') },
-      { id: 'cracker', when: () => wave(2) && this.fights[2].took > 8, done: () => k.home > 0, text: () => m('Send the cracker back to where it came from') },
-      { id: 'arrow', when: () => wave(3) && this.fights[3].took > 9, done: () => k.home > 2, text: () => m('Let the arrow fly past, then call it back') },
-      { id: 'dot', when: () => wave(4) && k.dots === 0, done: () => k.dots > 0, text: () => m('Run time back at the very last moment before a blow: your sand comes back, and the next blow is a counter') },
+      { id: 'weight', when: () => at(50, 61, 14) && this.stuck > 6, done: () => this.s > 61, text: () => m('This weight fell from up there. Stand on it and hold {key}: it takes you back up', { key: RiftUI.press(m('the clock button')) }) },
+      { id: 'plates', when: () => at(98, 106, 20) && this.stuck > 6, done: () => this.s > 118, text: () => m('These plates run the wrong way. Hold {key} and they run back', { key: RiftUI.press(m('the clock button')) }) },
+      { id: 'gong', when: () => at(150, 174, 30), done: () => this.gongs[0].rung > 0, text: () => m('There is a gong here. Strike it') },
+      { id: 'door', when: () => at(150, 174, 30) && this.gongs[0].rung > 0 && this.s > 161 && this.stuck > 6, done: () => this.s > 175, text: () => m('The door shuts before you get there? Hold {key}: it goes back to when it stood open', { key: RiftUI.press(m('the clock button')) }) },
+      { id: 'tree', when: () => at(174, 190, 32) && this.stuck > 4, done: () => this.run.player.pos.y > 36, text: () => m('This stump was a great tree once. Hold {key} until it is in leaf, then climb quickly before it withers', { key: RiftUI.press(m('the clock button')) }) },
+      { id: 'surf', when: () => at(224, 262, 41) && this.stuck > 5, done: () => this.s > 262, text: () => m('The flowers shut before you reach them. Hold {key}, and those that have shut open again', { key: RiftUI.press(m('the clock button')) }) },
+      { id: 'both', when: () => at(287, 300, 42) && this.stuck > 9, done: () => this.s > 301, text: () => m('Strike the gong first. Then stand on the weight and hold {key}: the door and the weight go back together', { key: RiftUI.press(m('the clock button')) }) },
+      { id: 'wax', when: () => at(338, 372, 51) && this.stuck > 5, done: () => this.s > 372, text: () => m('Stand on the candle stump and hold {key}: it grows tall again and lifts you up', { key: RiftUI.press(m('the clock button')) }) },
+      { id: 'great', when: () => at(470, 497, 62) && this.stuck > 6, done: () => this.s > 497, text: () => m('Sit on this seat and hold {key}: the great wheel turns back and takes you up', { key: RiftUI.press(m('the clock button')) }) },
+      { id: 'shade', when: () => at(576, 591, 88) && !this.weighed[0].open && this.puzzled[0] > 9, done: () => this.weighed[0].open, text: () => m('The door is open while somebody stands on the plate. Stand on it for a while, go to the door, then hold {key}: you, a moment ago, still stand there', { key: RiftUI.press(m('the clock button')) }) },
+      { id: 'two', when: () => at(591, 601, 88) && !this.weighed[1].open && this.puzzled[1] > 10 && this.puzzled[1] < 26, done: () => this.weighed[1].open || this.puzzled[1] >= 26, text: () => m('Both plates have to be held down at once. You, a moment ago, can help') },
+      { id: 'both2', when: () => at(591, 601, 88) && !this.weighed[1].open && this.puzzled[1] >= 26, done: () => this.weighed[1].open, text: () => m('Stand on one plate, then go to the other and hold {key}: you, a moment ago, still stand on the first', { key: RiftUI.press(m('the clock button')) }) },
+      { id: 'swing', when: () => at(601.5, 622, 88) && this.stuck > 6, done: () => this.s > 622, text: () => m('This pendulum has almost stopped. Hold {key} and it swings from side to side again', { key: RiftUI.press(m('the clock button')) }) },
+      { id: 'bolt', when: () => at(624, 655, 89) && this.stuck > 8 && !this.gongs[2].rung, done: () => this.gongs[2].rung > 0, text: () => m('There is a gong behind the crossbow. Let an arrow fly past you, then hold {key}: it flies back and strikes the gong', { key: RiftUI.press(m('the clock button')) }) },
+      { id: 'echo', when: () => wave(0) && this.fights[0].took > 5, done: () => k.echoes > 2, text: () => m('Strike it a few times, then hold {key}: the same blows land once more', { key: RiftUI.press(m('the clock button')) }) },
+      { id: 'behind', when: () => wave(0, 1) && this.fights[0].took > 14 && k.echoes > 2, done: () => k.back > 3, text: () => m('Slip past it, then hold {key}: it goes back to where it was and turns its back on you', { key: RiftUI.press(m('the clock button')) }) },
+      { id: 'roll', when: () => wave(1) && this.fights[1].took > 8, done: () => k.bowled > 0 || this.fights[1].wave > 0, text: () => m('When it has rolled past you, hold {key}: it rolls back and knocks the others over', { key: RiftUI.press(m('the clock button')) }) },
+      { id: 'cracker', when: () => wave(2) && this.fights[2].took > 8, done: () => k.home > 0, text: () => m('When a cracker comes at you, hold {key}: it flies back to whoever threw it', { key: RiftUI.press(m('the clock button')) }) },
+      { id: 'arrow', when: () => wave(3) && this.fights[3].took > 9, done: () => k.home > 2, text: () => m('Let the arrow fly past you, then hold {key}: it flies back and hits whoever shot it', { key: RiftUI.press(m('the clock button')) }) },
+      { id: 'dot', when: () => wave(4) && k.dots === 0, done: () => k.dots > 0, text: () => m('Press {key} at the very last moment before a blow lands: your sand comes back, and your next blow hits much harder', { key: RiftUI.press(m('the clock button')) }) },
       { id: 'bell', when: () => { const q = this.face.keeper; return !!q?.arena.bell && q.arena.bell.t > 1 && !q.arena.did.bell && (q.log.blows.bell ?? 0) > 1; }, done: () => (this.face.keeper?.arena.did.bell ?? 0) > 0,
-        text: (touch) => (touch ? m('Hold the clock button until the whole floor is back: then his stroke never fell') : m('Hold {key} until the whole floor is back: then his stroke never fell', { key: RiftUI.key() })) },
+        text: () => m('Hold {key} until the whole floor is back: that undoes his blow and throws him down', { key: RiftUI.press(m('the clock button')) }) },
       { id: 'seal', when: () => this.face.boss.spent, done: () => this.face.state === 'won', text: (touch) => (touch ? m('Tap to throw the orb of light') : m('Attack to throw the orb of light')) },
     ];
   }
@@ -412,7 +412,7 @@ export class Clock extends Level {
     const f = this.fights[i], q = f.plan, bag = this.run.save.bag ??= {}, secs = Math.round(f.took * 10) / 10;
     this.hearts(q.waves.length > 3 ? 12 : 8); this.run.sfx('camp'); this.pack.arrows.length = this.pack.bombs.length = 0; this.time.give(9);
     if (!q.par) return;
-    if (f.took <= q.par && !bag[`fast${i}`]) { bag[`fast${i}`] = 1; this.run.ui.say(m('{n} seconds. So quick that your sand grows by a grain: time runs back for longer', { n: secs }), 3); this.grain(); } else this.run.ui.say(m('{n} seconds. Under {par} earns a grain of sand', { n: secs, par: q.par }), 3);
+    if (f.took <= q.par && !bag[`fast${i}`]) { bag[`fast${i}`] = 1; this.run.ui.say(m('{n} seconds, that was quick! One more grain of sand: you can run time back for longer', { n: secs }), 3); this.grain(); } else this.run.ui.say(m('{n} seconds. Win in {par} or less for one more grain of sand', { n: secs, par: q.par }), 3);
   }
   /** One more grain in the glass, for the rest of this visit and the next. */
   private grain(): void { if (this.time.grain()) { const bag = this.run.save.bag ??= {}; bag.grains = (bag.grains ?? 0) + 1; } }
@@ -486,7 +486,7 @@ export class Clock extends Level {
       bag[`treat${i}`] = 1;
       p.addEffect('absorption', 240, 1); p.hp = 20;
       this.grain();
-      this.run.sfx('camp'); this.run.host.toast(m('Four yellow hearts and a grain of sand, for looking around'));
+      this.run.sfx('camp'); this.run.host.toast(m('You found a secret: four yellow hearts and a grain of sand'));
       for (let n = 0; n < 24; n++) { const u = Math.random() * 6.28, v = 1 + Math.random() * 3; particles.add({ kind: P.PIXEL, x: px(s), y: y + 0.8, z: pz(s), vx: Math.cos(u) * v, vy: 1 + Math.random() * 3, vz: Math.sin(u) * v, life: 0.9, size: 0.08, grow: 0.02, r: 0.9, g: 0.72, b: 0.28, lit: LIT.SELF, drag: 1.5, outT: 0.5 }); }
     });
     void dt;
