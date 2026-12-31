@@ -39,6 +39,7 @@ import { Veil, type VeilLook } from './ui/Veil';
 import { buildRigged, warmMobs } from './engine/mobs/registry';
 import { rollVariant } from './engine/MobModels';
 import { chunkKey, CX, CY, CZ } from './engine/Chunk';
+import { changeLook, LOOK } from './looks';
 import { isLiquid, allDefs, B, I, GRAVITY_BLOCKS, FLOOR_BLOCKS, SELF_STACKING, HANGING_PLANTS, def, hasDef, isSolid, mobLabel, CAPTURABLE, ID_LIMIT, canHarvest } from './engine/Blocks';
 import { Canopy, isLog, leafDrops, orphanLeaves } from './engine/Canopy';
 import { LEAF_BLOCKS, SHAPED, META_BLOCKS, FENCE_IDS, GATE_IDS, VINE_BLOCKS, vineDrops, shapeBoxes, connectsTo, isWet, plantSupported } from './engine/Blocks';
@@ -194,7 +195,7 @@ export class Game {
   private saveOff = false;
   /** the world for trying the paired abilities in (Trial.ts; only in builds made for that) */
   private trying = false;
-  private trial: import('./Trial').Trial | null = null;
+  private trial: import('./Trial').Trial | import('./BeastTrial').BeastTrial | null = null;
   private hiddenAt = -1e9;
   private weather!: Weather;
   private adv = new AdvancementTracker();
@@ -294,7 +295,7 @@ export class Game {
     /** the Speed Test runs in this world, which is never saved */
     private bench: Bench | null = null) {
     this.app = app;
-    this.trying = import.meta.env.VITE_TRY ? slot === 'try:combos' : false;
+    this.trying = import.meta.env.VITE_TRY ? slot.startsWith('try:') : false;
     this.saveOff = !!bench || this.trying;
     this.net = net;
     this.chat = new Chat(app.root);
@@ -1379,9 +1380,16 @@ export class Game {
     // touch: the next lifted finger goes fullscreen again (if the setting is on);
     // iPhone Safari has no fullscreen for pages — point at Add to Home Screen
     if (import.meta.env.VITE_TRY && this.trying) {
-      const { Trial } = await import('./Trial');
-      if (this.disposed) return;
-      this.trial = new Trial({ root: this.app.root, world: this.world, player: this.player, entities: this.entities, abilities: this.abilities!, course: this.course!, setTime: (t) => { this.dayTime = t; } });
+      const base = { root: this.app.root, world: this.world, player: this.player, entities: this.entities, setTime: (t: number) => { this.dayTime = t; } };
+      if (this.slot === 'try:beasts') {
+        const { BeastTrial } = await import('./BeastTrial');
+        if (this.disposed) return;
+        this.trial = new BeastTrial(base, (Number(/[#&]at=(\d+)/.exec(location.hash)?.[1]) || 1) - 1);
+      } else {
+        const { Trial } = await import('./Trial');
+        if (this.disposed) return;
+        this.trial = new Trial({ ...base, abilities: this.abilities!, course: this.course! });
+      }
       this.weather.netControlled = true; this.weather.setKind('clear');
     }
     if (this.bench) this.startBench(this.bench);
@@ -1970,6 +1978,7 @@ export class Game {
       onResume: () => this.resume(),
       onSave: () => this.saveGame(),
       onSaveQuit: () => void this.saveAndQuit(),
+      ...(LOOK && !this.net && !this.rifts?.inside ? { onLook: () => void this.toOtherLook() } : {}),
       ...(this.rifts?.inside ? { onLeaveRift: () => { this.resume(); void this.rifts?.leave(); }, riftHome: this.rifts.run?.mode !== 'again' && this.rifts.run?.mode !== 'deep' } : {}),
       ...(this.rifts?.run?.astray ? { onLastCamp: () => { this.resume(); this.rifts?.run?.fell(); } } : {}),
       ...(this.net ? {} : { onSpeedTest: () => void this.saveAndTest() }),
@@ -3029,6 +3038,15 @@ export class Game {
     await this.app.veil.cover(0.12); // (behind "Saving world")
     this.dispose();
     void this.app.showMenu();
+  }
+
+  /** The same world in the other look (looks.ts; only in builds made for that). */
+  private async toOtherLook(): Promise<void> {
+    if (!this.trying && !await this.saveGame(true)) { this.hud.toast('Save failed'); return; }
+    if (this.disposed) return;
+    this.hud.showLoading('Changing the look', false);
+    await this.app.veil.cover(0.12);
+    changeLook(this.slot, this.slot === 'try:beasts' ? String(Number(this.trial?.at) + 1) : '');
   }
 
   /** The Speed Test needs the device to itself: put this world away, and come

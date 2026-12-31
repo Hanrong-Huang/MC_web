@@ -6,6 +6,7 @@
 import './style.css';
 import './ui/multiplayer.css';
 import { GAME, GAME_FILE } from './brand';
+import { broughtAlong } from './looks';
 import { locale, m, msg, preferred, setLang, t, tn } from './i18n';
 import type { Msg } from './i18n';
 import { Atlas } from './engine/Textures';
@@ -121,7 +122,9 @@ export class App {
       }, 200);
       // …/?bench goes straight to the Speed Test (and nothing is fetched beside it)
       // …/#try=combos: a world to try the paired abilities in (builds made for that)
-      if (import.meta.env.VITE_TRY && /try=combos/.test(location.hash)) { void this.tryOut(); return; }
+      if (import.meta.env.VITE_TRY && /try=(combos|beasts)/.test(location.hash)) { void this.tryOut(/try=beasts/.test(location.hash) ? 'try:beasts' : 'try:combos'); return; }
+      const along = broughtAlong();
+      if (along) { void this.startGame(along, null); return; }
       const asked = new URLSearchParams(location.search).get('bench');
       if (asked === null) { fetchRest(); return; }
       this.afterTest = fetchRest;
@@ -301,7 +304,7 @@ export class App {
     } finally { this.opening = false; }
   }
 
-  private async tryOut(): Promise<void> {
+  private async tryOut(slot: string): Promise<void> {
     if (!import.meta.env.VITE_TRY) return;
     if (this.opening || this.game) return;
     this.opening = true;
@@ -309,7 +312,7 @@ export class App {
       const main = await this.engineOrSay();
       if (!main) return;
       await this.veil.cover(0.16);
-      this.openWorld(() => new main.Game(this, 'try:combos', null, { seed: 83, mode: 'survival' }), () => {});
+      this.openWorld(() => new main.Game(this, slot, null, { seed: 83, mode: 'survival' }), () => {});
     } finally { this.opening = false; }
   }
 
