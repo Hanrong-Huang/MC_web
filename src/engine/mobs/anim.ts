@@ -6,6 +6,7 @@ import { PET_POSES, PET_QUADS } from '../pets/models';
 import type { Entity, PlayerLike } from '../EntityManager';
 import type { Joint, Joints } from './rig';
 import { MobX } from './state';
+import { BEAST_POSES } from './posesBeasts';
 
 const PI = Math.PI;
 const { sin, cos, abs, max, min } = Math;
@@ -617,6 +618,9 @@ export function animateRig(e: Entity, dt: number, p: PlayerLike, tempted: boolea
 
   // head: what it looks at, eased into userData.lx/ly/lz for the pose to use
   if (J.head) headAim(e, J.head, x, dt, p, tempted, hs);
+
+  const beast = J.root?.userData.beast as string | undefined;
+  if (beast) { BEAST_POSES[beast](e, J, x, dt); return; }
 
   const swing = sin(e.walkCycle) * e.limbAmt * 0.6;
   const q = QUADS[kind] ?? PET_QUADS[kind]?.[e.variant];
