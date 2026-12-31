@@ -58,7 +58,7 @@ export const TALES: Record<string, Tale> = {
   phantom: {
     place: 'The night sky', clue: 'Do not sleep for a few nights. Then something up there starts to cry.',
     say: 'Waaah! Why are you still up? Waaah!', grown: 'I have stopped crying. Now it is you who keeps me awake.',
-    tale: 'A bird with one horn and the voice of a baby nobody has picked up. It is only tired. It cries over anyone who has not slept for days, and when it can cry no more it drops on you head first. Go to bed in time and it goes too. The Cog Owl has complained of the noise, twice.',
+    tale: 'A bird with one horn and the voice of a baby nobody has picked up. It is only tired. It cries over anyone who has not slept for days, and when it can cry no more it drops on you head first. Go to bed in time and it goes too. The Cog Owl has complained, twice.',
     spin: 'Not so fast... I have only just eaten.',
   },
   cave_spider: {
