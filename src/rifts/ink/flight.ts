@@ -29,6 +29,8 @@ export class Flight implements Feat {
   private s = 0;
   private struck = new Map<Actor, number>();
   private jarred = 0;
+  /** how far along the way the big one was when it set off (it may have moved on: it is grazed all the same) */
+  private meets = 0;
   private drip = 0;
   constructor(private run: Run) { this.body = new Body(run, SIZE, true); this.body.root.visible = false; this.hide(); }
   get left(): number { return clamp01(1 - this.s / this.long); }
@@ -52,6 +54,7 @@ export class Flight implements Feat {
     const back = Math.min(...foes.map((a) => (a.pos.x - x) * w), -4);
     at.push([x + w * (back - EDGE), y + 2.4], [x + w * (back - EDGE * 2.2), y + 9], [x + w * (back - EDGE * 3), y + 20]);
     this.trace(at);
+    this.meets = b && b.phase > 0 && !b.spent ? this.way.find((q) => Math.hypot(q[0] - at[4][0], q[1] - at[4][1]) < 0.01)?.[2] ?? 0 : 0;
     this.s = 0; this.struck.clear(); this.jarred = 0; this.drip = 0; this.body.root.visible = true; this.body.fade = 1;
     run.host.renderer.triggerSwing(); run.combat.shown = 2; run.combat.age = 0;
     run.sfx('splash', { pitch: -5 }); run.sfx('brush', { pitch: -6 }); run.sfx('roar', { pitch: 5, vol: 0.55 });
@@ -101,7 +104,7 @@ export class Flight implements Feat {
         if (run.actors.hit(f, { dmg: DMG, x: f.pos.x - (o.x - this.last), z: f.pos.z, push: 8, lift: 7, heavy: true, breaks: true, from: 'world' })) { run.combat.chain(); splash(f.pos.x, f.my, 12); run.sfx('hitHeavy', { x: f.pos.x, y: f.my, z: f.pos.z, pitch: this.struck.size }); run.shake(0.18, 0.1); }
       }
       const b = run.level.boss;
-      if (b && this.jarred < 1 && b.phase > 0 && !b.spent && Math.hypot(b.pos.x - o.x, b.pos.y - o.y) < 4) { this.jarred++; b.jar?.(0.22); splash(o.x, o.y, 22); run.sfx('impact', { x: o.x, y: o.y, z: WALK }); run.shake(0.4, 0.2); }
+      if (b && this.jarred < 1 && b.phase > 0 && !b.spent && (Math.hypot(b.pos.x - o.x, b.pos.y - o.y) < 4 || (this.meets > 0 && q >= this.meets))) { this.jarred++; b.jar?.(0.22); splash(o.x, o.y, 22); run.sfx('impact', { x: o.x, y: o.y, z: WALK }); run.shake(0.4, 0.2); }
       this.last = o.x;
     }
     return this.s < this.long + NODES * GAP * SIZE * 0.4;
