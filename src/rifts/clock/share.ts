@@ -116,6 +116,7 @@ export class TowerShare implements Shared {
       const mine = t.own || this.last < 0; this.last = 0; this.hourT = t.own ? 0.25 : 1.5; // (< 0: you have just let go, and it runs on again)
       if (mine || (!this.turning && party.leads)) this.say('hour', this.hour());
     }
+    if ((this.shareT -= dt) <= 0) { this.shareT = 1; this.spread(); }
     if (!party.leads || (this.t -= dt) > 0) return;
     this.t = 0.2;
     const s = this.tell(), key = JSON.stringify([s.f.map((f) => [f[0], f[1]]), s.w, s.g, s.c]);
@@ -123,6 +124,18 @@ export class TowerShare implements Shared {
     this.said = key; this.again = 0; delete s.k; // (he is spoken of more often than that)
     party.level('s', s);
   }
+
+  /** Somebody has joined you in a fight and nobody is after them: one of yours goes for them. */
+  private spread(): void {
+    const party = this.run.party!, f = this.tower.fights.find((q) => q.state === 'on'), l = this.run.actors.list.filter((a) => !a.dead && a.kind.speed && a.net);
+    if (!f) return;
+    for (const s of f.hunted()) {
+      if (s.id === party.me || l.some((a) => a.net!.owner === s.id)) continue;
+      const mine = l.filter((a) => a.net!.owner === party.me && a.kind.weight < 0.8), a = mine.find((q) => q.state === 'idle' && q.stun <= 0);
+      if (mine.length > 1 && a) party.give(a, s.id);
+    }
+  }
+  private shareT = 0;
 
   led(): void { for (const f of this.tower.fights) if (f.state === 'on') f.takes(); }
 }

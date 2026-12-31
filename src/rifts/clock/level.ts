@@ -530,29 +530,31 @@ export class Clock extends Level {
   }
   /** The same on the great face, where you are seen from above: a ring on the floor. */
   private sands(d: Draw): void {
-    const t = this.time, p = this.run.player.pos;
-    this.shown += ((t.back || t.sand < t.max - 0.02 ? 1 : 0) - this.shown) * 0.16;
+    const t = this.time, p = this.run.player.pos, back = this.mineBack;
+    this.shown += ((back || t.sand < t.max - 0.02 ? 1 : 0) - this.shown) * 0.16;
     if (this.shown < 0.03 || this.run.player.dead) return;
     const n = Math.round(t.max * 3), k = this.shown, low = t.sand < 0.9;
     d.plain(); d.glowing = 1;
     for (let i = 0; i < n; i++) {
       const a = i / n * 6.2832, on = clamp01(t.sand * 3 - i), q = 1.35 + 0.2 * (1 - k), sn = Math.sin(a), cs = -Math.cos(a);
-      if (t.back) d.tint(0.35 + 0.25 * on, 0.55 + 0.4 * on, 0.8 + 0.7 * on); else if (low) d.tint(0.5 + 0.9 * on, 0.22 + 0.3 * on, 0.1); else d.tint(0.24 + 0.95 * on, 0.18 + 0.62 * on, 0.12 + 0.16 * on);
+      if (back) d.tint(0.35 + 0.25 * on, 0.55 + 0.4 * on, 0.8 + 0.7 * on); else if (low) d.tint(0.5 + 0.9 * on, 0.22 + 0.3 * on, 0.1); else d.tint(0.24 + 0.95 * on, 0.18 + 0.62 * on, 0.12 + 0.16 * on);
       d.at(T.glow, p.x + sn * q, p.y + 0.09, p.z + cs * q, sn, cs, (on > 0.5 ? 0.34 : 0.18) * k, 0.06, (on > 0.5 ? 0.17 : 0.1) * k);
     }
     d.plain();
   }
+  /** (what a friend turns back costs you nothing) */
+  private get mineBack(): boolean { return this.run.party ? this.time.own : this.time.back; }
   /** The sand in hand: a ring of grains round you, while it is less than all of it. */
   private shown = 0;
   private glass_(d: Draw, s: number, y: number): void {
-    const t = this.time, want = t.back || t.sand < t.max - 0.02 ? 1 : 0;
+    const t = this.time, back = this.mineBack, want = back || t.sand < t.max - 0.02 ? 1 : 0;
     this.shown += (want - this.shown) * 0.16;
     if (this.shown < 0.03) return;
     const n = Math.round(t.max * 3), k = this.shown, low = t.sand < 0.9;
     d.plain(); d.glowing = 1;
     for (let i = 0; i < n; i++) {
       const a = i / n * 6.2832, on = clamp01(t.sand * 3 - i), q = 1.32 + 0.12 * (1 - k);
-      if (t.back) d.tint(0.35 + 0.25 * on, 0.55 + 0.4 * on, 0.8 + 0.7 * on); else if (low) d.tint(0.5 + 0.9 * on, 0.22 + 0.3 * on, 0.1); else d.tint(0.24 + 0.95 * on, 0.18 + 0.62 * on, 0.12 + 0.16 * on);
+      if (back) d.tint(0.35 + 0.25 * on, 0.55 + 0.4 * on, 0.8 + 0.7 * on); else if (low) d.tint(0.5 + 0.9 * on, 0.22 + 0.3 * on, 0.1); else d.tint(0.24 + 0.95 * on, 0.18 + 0.62 * on, 0.12 + 0.16 * on);
       d.box(T.glow, s + Math.sin(a) * q, y + 1 + Math.cos(a) * q, R + 0.75, (on > 0.5 ? 0.12 : 0.07) * k, (on > 0.5 ? 0.24 : 0.14) * k, 0.06, -a);
     }
     d.plain();
