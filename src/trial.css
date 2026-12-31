@@ -1,0 +1,7 @@
+/* the two gestures, in the world for trying them (Trial.ts) */
+.try-card { position: absolute; left: calc(12px + var(--sl)); top: calc(76px + var(--st)); z-index: 30; padding: 8px 12px; font-size: 16px; line-height: 1.6; color: #d9c8a6; pointer-events: none; opacity: 0.92; }
+.try-card b { color: inherit; margin-right: 10px; font-weight: normal; }
+.try-card .on { color: #fff6e2; } .try-card .on b { color: var(--amber); }
+.try-card .how { font-size: 13px; opacity: 0.85; }
+.touch-ui .try-card { left: calc(8px + var(--sl)); top: calc(56px + var(--st)); font-size: 12.5px; line-height: 1.45; padding: 4px 8px; }
+.touch-ui .try-card .how { font-size: 11px; }

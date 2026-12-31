@@ -3,4 +3,5 @@
 interface ImportMetaEnv {
   /** multiplayer server the Multiplayer card offers by default (set by the Pages build) */
   readonly VITE_MP_SERVER?: string;
+  readonly VITE_TRY?: string;
 }

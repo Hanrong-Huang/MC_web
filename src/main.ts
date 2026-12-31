@@ -191,6 +191,9 @@ export class Game {
   private saveErr: unknown = null;
   /** another tab owns this world now: never write it again */
   private saveOff = false;
+  /** the world for trying the paired abilities in (Trial.ts; only in builds made for that) */
+  private trying = false;
+  private trial: import('./Trial').Trial | null = null;
   private hiddenAt = -1e9;
   private weather!: Weather;
   private adv = new AdvancementTracker();
@@ -289,7 +292,8 @@ export class Game {
     /** the Speed Test runs in this world, which is never saved */
     private bench: Bench | null = null) {
     this.app = app;
-    this.saveOff = !!bench;
+    this.trying = import.meta.env.VITE_TRY ? slot === 'try:combos' : false;
+    this.saveOff = !!bench || this.trying;
     this.net = net;
     this.chat = new Chat(app.root);
     app.hud.multiplayer = !!net;
@@ -1349,7 +1353,7 @@ export class Game {
       await new Promise((r) => requestAnimationFrame(r));
     }
     if (this.disposed) return;
-    if (this.isNew && !this.bench) { this.faceOpenLand(); this.gates.greet(); }
+    if (this.isNew && !this.bench) { this.faceOpenLand(); if (!this.trying) this.gates.greet(); }
     this.app.worldReady(this);
     this.warmUp();
     // the world goes on coming in behind the end of the loading screen
@@ -1367,6 +1371,12 @@ export class Game {
     this.state = 'playing';
     // touch: the next lifted finger goes fullscreen again (if the setting is on);
     // iPhone Safari has no fullscreen for pages — point at Add to Home Screen
+    if (import.meta.env.VITE_TRY && this.trying) {
+      const { Trial } = await import('./Trial');
+      if (this.disposed) return;
+      this.trial = new Trial({ root: this.app.root, world: this.world, player: this.player, entities: this.entities, abilities: this.abilities!, setTime: (t) => { this.dayTime = t; } });
+      this.weather.netControlled = true; this.weather.setKind('clear');
+    }
     if (this.bench) this.startBench(this.bench);
     else if (touchUI()) {
       armFullscreen();
@@ -3068,6 +3078,7 @@ export class Game {
       else { this.abilities?.before(); this.friendly?.before(); this.capture(() => this.player.update(dt)); }
       this.friendly?.update(dt, !this.jumping);
       this.abilities?.update(dt, !this.jumping);
+      this.trial?.update(dt);
       if (location.hash.includes('bowtest')) this.player.bowCharge = 0.9;
       const devBow = (window as unknown as { __bowCharge?: number }).__bowCharge;
       if (devBow !== undefined) this.player.bowCharge = devBow; // dev: harnesses hold a bow draw
@@ -3139,7 +3150,7 @@ export class Game {
       this.audio.heartbeatTick(dt, hpFrac);
       this.hud.setLowHealth(hpFrac);
 
-      if (!bench) this.autosaveT += dt;
+      if (!bench && !this.trying) this.autosaveT += dt;
       // edited chunks are packed a little each frame before the save is due
       if (this.autosaveT >= AUTOSAVE_SECONDS - 6 && !this.net) this.world.stashSome(this.pacer.spare(1.2));
       if (this.autosaveT >= AUTOSAVE_SECONDS && !this.jumping) {
@@ -3736,7 +3747,7 @@ export class Game {
     const br = p.breaking, bid = br ? this.world.getBlock(br.x, br.y, br.z) : 0;
     // (a hint that can't wait may stand beside a place name; the others take turns)
     const now = !!p.bobber && p.bobber.biteT > 0 || p.air < 12;
-    this.hints.update(dt, this.hud.settings.hints, this.showingOff() || this.hud.titleUp && !now, {
+    this.hints.update(dt, this.hud.settings.hints && !this.trying, this.showingOff() || this.hud.titleUp && !now, {
       playing: this.state === 'playing' && !this.rifts?.inside, survival: p.mode === 'survival', nether: this.world.dimension === 'nether',
       t: this.worldT, dayTime: this.dayTime, day: Math.floor(this.worldDays) + 1,
       logs, planks, table, pick, stone, torch, food, ore, furnace, bed: bed || !!this.spawnPoint,
@@ -4065,6 +4076,7 @@ export class Game {
 
   dispose(): void {
     this.disposed = true;
+    this.trial?.dispose();
     cancelAnimationFrame(this.raf);
     this.net?.close();
     this.netGame?.dispose();

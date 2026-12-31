@@ -37,7 +37,7 @@ import { BLOWS, Slam, type Phase } from './Slam';
 import { sound } from './sounds';
 import { Unseen } from './Unseen';
 
-const BOX = { w: 0.6, h: 1.8 }, UPTO = 24, HOLD = 0.2;
+const BOX = { w: 0.6, h: 1.8 }, UPTO = 24, HOLD = 0.2, SLOWTAP = 0.45;
 /** how long the way back takes to see */
 const REEL = 0.5;
 /** a press this much too early still counts; a second one this soon after the first is a slip of the finger */
@@ -157,10 +157,12 @@ export class Abilities {
     this.hold();
     this.badge.draw();
   }
+  /** the chosen pair stays in hand while it rests (Trial.ts) */
+  stay = false;
   /** What the key holds: it never changes under a finger, nor while something runs. */
   private hold(): void {
     if (this.on || this.reel || this.held >= 0 || this.keep > 0 || this.cutting) return;
-    const h = this.pin > 0 || this.guest ? { first: this.chosen, second: this.second } : inHand(this.list, this.chosen, this.second, this.rest);
+    const h = this.pin > 0 || this.stay || this.guest ? { first: this.chosen, second: this.second } : inHand(this.list, this.chosen, this.second, this.rest);
     if (h.first === this.first && h.second === this.then) return;
     const turned = !!this.first && h.first !== this.first;
     this.first = h.first; this.then = h.second; this.hereT = 0;
@@ -233,13 +235,15 @@ export class Abilities {
   }
   release(): void {
     if (this.held < 0) return;
+    const slow = this.held < SLOWTAP;
     this.held = -1;
     this.keep = KEEP;
     if (!this.open) { this.use(); return; }
     this.open = false;
     const c = this.badge.pointed();
     this.badge.wheel(false);
-    if (c) { sound(this.host.audio, 'pick'); this.pick(c.first, c.second); } else if (this.on) this.end(); // (let go in the middle: what runs is over)
+    if (c) { sound(this.host.audio, 'pick'); this.pick(c.first, c.second); } else if (slow) this.use(); // (nobody wanted the wheel: a tap that took a little longer)
+    else if (this.on) this.end(); // (let go in the middle: what runs is over)
   }
   /** Not let go but taken away (a menu, another place). */
   private let_(): void { if (this.held < 0) return; this.held = -1; if (this.open) { this.open = false; this.badge.wheel(false); } }
