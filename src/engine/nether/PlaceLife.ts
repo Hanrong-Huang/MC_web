@@ -116,7 +116,7 @@ export class PlaceLife {
     this.burnT = 0.5;
     if (this.cover()) return;
     p.setOnFire(3);
-    p.damage(1, undefined, 'Tried to swim in lava');
+    p.damage(1, undefined, 'Went for a dip in the lava');
   }
 
   private crust(dt: number, w: World): void {

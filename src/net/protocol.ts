@@ -414,7 +414,7 @@ export type ServerMsg =
 // --- words both ends put into their messages ------------------------------------
 
 export const modeName = (mode: NetMode): Msg => (mode === 'creative' ? m('Creative') : m('Survival'));
-export const dimName = (d: Dim): Msg => (d === 'nether' ? m('Nether') : m('Overworld'));
+export const dimName = (d: Dim): Msg => (d === 'nether' ? m('The Hearth') : m('Overworld'));
 /** Whole coordinates, saying so when they are not in the Overworld. */
 export function placeText(p: Place): Msg {
   const v = { x: Math.floor(p.x), y: Math.floor(p.y), z: Math.floor(p.z) };

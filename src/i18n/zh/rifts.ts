@@ -58,7 +58,7 @@ const rifts: Record<string, string> = {
   'Right-click another place to move the flag': '右键点别处，把标旗挪过去', 'Press and hold another place to move the flag': '长按别处，把标旗挪过去',
   'The small lights lead to your flag. {key} shows them again.': '跟着地上的小光点走，就能到标旗。按 {key} 可以再看一次。', 'The small lights lead to your flag. The lamp button shows them again.': '跟着地上的小光点走，就能到标旗。点灯泡按钮可以再看一次。',
   'Unknown rift': '未知裂缝', 'Not explored yet': '还没探索',
-  'Where you began': '出生点', 'Where you wake up': '你的床', 'The Old Gate to the Nether': '通往下界的古门', 'Where you last died': '上次倒下的地方',
+  'Where you began': '出生点', 'Where you wake up': '你的床', 'The Old Hearth, the way down': '通往息壤的老石炉', 'Where you last died': '上次倒下的地方',
   'You are here': '你就在这里', '{n} blocks to the {wind}': '往{wind}走 {n} 格', 'At {x}, {y}, {z}': '坐标 {x}, {y}, {z}',
   north: '北', northeast: '东北', east: '东', southeast: '东南', south: '南', southwest: '西南', west: '西', northwest: '西北',
   'Part {n} reached, {min} min so far': '到了第 {n} 段，已用 {min} 分钟', 'Walk in to go on from your last camp': '走进门里，从上一个营地继续',

@@ -415,9 +415,11 @@ export class NetherController {
     }
     if (charge <= 0) return false;
     if (world.dimension !== 'nether') {
-      // vanilla "intentional game design": it detonates anywhere but the Nether
-      world.setBlock(x, y, z, B.AIR);
-      entities.explode(x + 0.5, y + 0.5, z + 0.5, 5, 'Killed by [Intentional Game Design]');
+      // it keeps warm only where it belongs: up here the coals go out, and that is all
+      world.bedFacings.set(key, 0);
+      this.remeshAround(x, z);
+      audio.play('anchorDeplete');
+      this.host.toast('Up here it only goes cold. It keeps you warm down in the Hearth.');
       return true;
     }
     const was = this.anchor;
@@ -469,7 +471,7 @@ export class NetherController {
     }
     if (!spot) {
       this.anchor = null;
-      this.host.toast('Your respawn anchor was out of charges, missing or obstructed');
+      this.host.toast('Your warming pan was cold, gone or blocked');
       if (world.dimension !== 'overworld') { world.switchDimension('overworld'); portalFX.reset(); netherFX.clear(); }
       return null;
     }

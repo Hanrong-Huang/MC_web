@@ -17,7 +17,7 @@ export interface Tale {
 /** The sets of the album. A card's number is its place in the list, so new ones go at the end. */
 export const SETS: readonly { name: string; has: readonly string[] }[] = [
   { name: 'Overworld', has: ['zombie', 'skeleton', 'spider', 'creeper', 'slime', 'phantom', 'cave_spider', 'gloomlure', 'husk', 'drowned', 'stray'] },
-  { name: 'Nether', has: ['cinderling', 'ashstalker', 'emberghast', 'magma_cube', 'blaze', 'piglin', 'zombified_piglin', 'hoglin', 'wither_skeleton', 'lampwick', 'shellcrab', 'ash_fox', 'hornstove', 'forge_guard', 'whale_calf'] },
+  { name: 'The Hearth', has: ['cinderling', 'ashstalker', 'emberghast', 'magma_cube', 'blaze', 'piglin', 'zombified_piglin', 'hoglin', 'wither_skeleton', 'lampwick', 'shellcrab', 'ash_fox', 'hornstove', 'forge_guard', 'whale_calf'] },
   { name: 'The Rifts', has: ['eaves_ray', 'ink_carp', 'cog_owl', 'fluffling', 'blocklet'] },
 ];
 
@@ -131,7 +131,7 @@ export const TALES: Record<string, Tale> = {
   zombified_piglin: {
     place: 'Nether Wastes', clue: 'Crowds of them stand in the wastes and wonder why. Do not hit one. It helps them to remember.',
     say: 'I came in here to get something. What was it? Who are you? Who am I?', grown: 'I wrote a note, so as not to forget you. Now where did I put the note?',
-    tale: 'It left the Nether to see the world, shivered for a while, and forgot how to change back. It means no harm. But hit one, and all of them remember everything at once. A piglin keeps coughing beside it. It thinks that he has a cold, and brings him soup.',
+    tale: 'It left the Hearth to see the world, shivered for a while, and forgot how to change back. It means no harm. But hit one, and all of them remember everything at once. A piglin keeps coughing beside it. It thinks that he has a cold, and brings him soup.',
     spin: 'Have we met? Have we met? Have we met?',
   },
   hoglin: {
@@ -155,7 +155,7 @@ export const TALES: Record<string, Tale> = {
   shellcrab: {
     place: 'The Seedbed', clue: 'A stone with legs. Wait until it is on its back. It will tell you that was the plan.',
     say: 'Sideways IS forwards. I am not angry with you. Only disappointed.', grown: 'Stand behind me. No, that is beside me. No, that is... oh. I see the problem.',
-    tale: 'The lava set hard on its back when it was small, and no blade gets through. It jumps at you, and sometimes it lands upside down with its legs in the air. Hurry then! It says it is looking at the sky. There is no sky in the Nether.',
+    tale: 'The lava set hard on its back when it was small, and no blade gets through. It jumps at you, and sometimes it lands upside down with its legs in the air. Hurry then! It says it is looking at the sky. There is no sky down there.',
     spin: 'Upside down? I know upside down. Leave this to me.',
   },
   ash_fox: {

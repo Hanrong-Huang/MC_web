@@ -1946,7 +1946,7 @@ export class HUD {
       l.textContent = text;
       return l;
     };
-    const tiers: Record<number, Msg> = { 2: m('Mines like wood'), 4: m('Mines like stone'), 6: m('Mines like iron'), 8: m('Mines like diamond'), 10: m('Mines like netherite') };
+    const tiers: Record<number, Msg> = { 2: m('Mines like wood'), 4: m('Mines like stone'), 6: m('Mines like iron'), 8: m('Mines like diamond'), 10: m('Mines like Hearthsteel') };
     if (d.toolInfo) {
       line(t('When in the hand:'), 'tt-gap tt-grey');
       line(` ${t('{n} attack damage', { n: d.toolInfo.damage })}`, 'tt-good');

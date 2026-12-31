@@ -69,6 +69,7 @@ const nether: Record<string, string> = {
   'It has had a name all along: the Heart. All this way you have been walking on it.': '它早就有名字，叫息。这一路，你都走在它身上。',
   'The fire is still where you had it last.': '火还留在你最后捧着它的地方。', 'The fire stays with its land. It lies where you last stood.': '火离不开这片地，它留在你最后站的地方。',
   'The Last Fire': '最后一团火', 'Banked Fire': '盖好的火', 'carry it home': '捧它回家', 'The Hearth': '息壤',
+  'Up here it only goes cold. It keeps you warm down in the Hearth.': '在上面它只会凉掉。带到息壤去才暖得住。',
   'One stone is missing from the ring': '这一圈石头还缺一块', '{n} stones are missing from the ring': '这一圈石头还缺{n}块',
   'No hearth here. Put stones round a hole, two wide and three high': '这儿没有炉子。拿石头围一圈，中间留两格宽三格高',
   '{use} a ring of stone, two wide and three high inside, to make a way down': '{use}一圈石头（中间两格宽三格高），就有一条下去的路',

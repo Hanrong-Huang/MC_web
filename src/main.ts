@@ -432,7 +432,7 @@ export class Game {
     this.catchCard = new CatchCard(app.root, this.atlas, this.entities.pets, (t) => this.hud.toast(t), this.pictures, this.audio);
     this.entities.pets.onCaught = (pet, fresh, boss) => this.catchCard.show({ pet, fresh, boss });
     const pets = this.entities.pets;
-    pets.placeNow = () => (this.rifts?.run ? RIFT_NAMES[this.rifts.run.id] : this.world.dimension === 'nether' ? 'Nether' : placeName(this.world.generator.biomeLabel(Math.floor(this.player.pos.x), Math.floor(this.player.pos.z))));
+    pets.placeNow = () => (this.rifts?.run ? RIFT_NAMES[this.rifts.run.id] : this.world.dimension === 'nether' ? 'The Hearth' : placeName(this.world.generator.biomeLabel(Math.floor(this.player.pos.x), Math.floor(this.player.pos.z))));
     pets.onHeld = (sp) => { if (hasCard(sp)) { this.pictures.ask('face', sp, 0, false, () => {}, true); this.pictures.ask('orb', sp, 0, false, () => {}); } };
     // (a shared world counts no days: there a present may come once in the time a day takes)
     pets.clock = () => (this.net ? Math.floor(Date.now() / (DAY_LENGTH * 1000)) : Math.floor(this.worldDays)) + this.dayTime;
@@ -879,7 +879,7 @@ export class Game {
     };
     net.follow(() => (this.state === 'loading' ? null : this.makePose()));
     this.chat.add(null, m('Connected to "{world}" as {name} — {n} online. Press {key} to chat.', { world: w.world, name: w.name, n: w.players.length + 1, key: keyMsg(bindingFor('chat')) }));
-    if (!this.gates.stands) this.chat.add(null, m('This world is older than the rifts. Their gates are only lights here, find them on the map ({key}). A new world has the stone gates and the new Nether.', { key: keyMsg(bindingFor('map')) }));
+    if (!this.gates.stands) this.chat.add(null, m('This world is older than the rifts. Their gates are only lights here, find them on the map ({key}). A new world has the stone gates and the Hearth below.', { key: keyMsg(bindingFor('map')) }));
     net.listen((m) => this.onNet(m));
     this.netGame.onBack = (fresh) => { this.band?.back(fresh); this.homes?.lost(); this.softSave = true; this.autosaveT = Math.max(this.autosaveT, AUTOSAVE_SECONDS - 3); };
     this.netGame.greet();
@@ -1325,11 +1325,11 @@ export class Game {
   private marksIn = '';
 
   private playerListRows(): { title: string; rows: { name: string; you?: boolean; note?: string }[] } {
-    const me = { name: this.net ? this.net.name : t('You'), you: true, note: this.world.dimension === 'nether' ? t('Nether') : '' };
+    const me = { name: this.net ? this.net.name : t('You'), you: true, note: this.world.dimension === 'nether' ? t('The Hearth') : '' };
     if (!this.net || !this.remotes) return { title: t('Single player'), rows: [me] };
     const rows = [me, ...this.remotes.list().map((r) => ({
       name: r.name,
-      note: r.pose ? (r.pose.rift ? t('In a rift') : r.pose.dim === 'nether' ? t('Nether') : t('{n} m', { n: Math.round(Math.hypot(r.pose.x - this.player.pos.x, r.pose.z - this.player.pos.z)) })) : '',
+      note: r.pose ? (r.pose.rift ? t('In a rift') : r.pose.dim === 'nether' ? t('The Hearth') : t('{n} m', { n: Math.round(Math.hypot(r.pose.x - this.player.pos.x, r.pose.z - this.player.pos.z)) })) : '',
     }))];
     return { title: t('{world} — {n} online', { world: this.net.welcome.world, n: rows.length }), rows };
   }
@@ -1337,7 +1337,7 @@ export class Game {
   // --- boot -------------------------------------------------------------------
 
   private async pregenerate(): Promise<void> {
-    this.hud.showLoading(t(this.world.dimension === 'nether' ? 'Entering the Nether' : 'Generating world'));
+    this.hud.showLoading(t(this.world.dimension === 'nether' ? 'Going down to the Hearth' : 'Generating world'));
     const px = this.player.pos.x, pz = this.player.pos.z;
     // the loading diorama samples real spawn terrain as each chunk arrives
     this.hud.setLoadingTerrain(px, pz, Math.floor(this.player.pos.y) - 1, (wx, wz) => this.sampleLoadColumn(wx, wz));

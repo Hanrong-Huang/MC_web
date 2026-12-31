@@ -836,7 +836,7 @@ export class Player {
     if (underFeet === B.MAGMA && this.onGround && !this.flying && !this.sneaking &&
         this.mode === 'survival' && this.lavaT <= 0) {
       this.lavaT = 0.5;
-      this.damage(1, undefined, 'Burned by a magma block');
+      this.damage(1, undefined, 'Stood on hot coals');
       this.deps.entities.spawnBlockParticles(
         Math.floor(this.pos.x), Math.floor(this.pos.y), Math.floor(this.pos.z), B.MAGMA, 2);
     }
@@ -1042,7 +1042,7 @@ export class Player {
       } else if (inLava) {
         this.lavaT = 0.5;
         this.setOnFire(15);
-        this.damage(3, undefined, 'Tried to swim in lava');
+        this.damage(3, undefined, 'Went for a dip in the lava');
         // rising embers around the player
         const px = this.pos.x, py = this.pos.y + 0.5, pz = this.pos.z;
         for (let i = 0; i < 4; i++) {
@@ -2049,7 +2049,7 @@ export class Player {
     if (!s || !to) return false;
     if (this.mode === 'survival' && this.inventory.count(I.NETHERITE_INGOT) < 1) {
       if ((s.dur ?? def(s.id).durability) === def(s.id).durability) {
-        toast(m('Bring a Netherite Ingot to forge this {item} into netherite', { item: m(def(s.id).label) }));
+        toast(m('Bring a Hearthsteel Ingot to forge this {item} anew', { item: m(def(s.id).label) }));
         return true;
       }
       return false; // no ingot: fall through to mending

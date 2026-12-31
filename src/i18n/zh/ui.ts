@@ -21,7 +21,7 @@ const ui: Record<string, string> = {
   'Survival': '生存',
   'Creative': '创造',
   'Damaged': '已损坏',
-  'in the Nether': '在下界',
+  'in the Hearth': '在息壤',
   'Day {n}': '第{n}天',
   'day {n}': '第{n}天',
   'Seed {seed}': '种子 {seed}',
@@ -62,7 +62,7 @@ const ui: Record<string, string> = {
   // splash lines: their own jokes, not the English ones word for word
   'Punch a tree!': '先撸一棵树！',
   'Now with beds!': '终于有床睡了！',
-  'Also try the Nether!': '下界也去逛逛！',
+  'Somebody left a fire on down there!': '底下还有一炉火没灭！',
   'Mind the burstpods!': '背后有嘶嘶声？',
   'Tame a wolf!': '骨头能换一只狼！',
   'Every pixel is code!': '每个像素都是代码！',
@@ -161,7 +161,7 @@ const ui: Record<string, string> = {
 
   // --- loading ---
   'Generating world': '正在生成世界',
-  'Entering the Nether': '正在进入下界',
+  'Going down to the Hearth': '正在下到息壤',
   'Saving world': '正在保存世界',
   'Shaping terrain…': '塑造地形…',
   'Carving caves…': '开凿洞穴…',
@@ -512,7 +512,7 @@ const ui: Record<string, string> = {
   'Mines like stone': '石质挖掘等级',
   'Mines like iron': '铁质挖掘等级',
   'Mines like diamond': '钻石挖掘等级',
-  'Mines like netherite': '下界合金挖掘等级',
+  'Mines like Hearthsteel': '炉钢挖掘等级',
   'When drawn:': '拉弓时：',
   'Hold to charge, release to fire': '按住蓄力，松开射出',
   'When worn:': '穿戴时：',

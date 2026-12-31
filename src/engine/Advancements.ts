@@ -69,13 +69,13 @@ export const ADVANCEMENTS: AdvancementDef[] = [
 
 // Nether utility pass
 ADVANCEMENTS.push(
-  { id: 'nether', label: 'We Need to Go Deeper', desc: 'Light a stone hearth and let it draw you down', icon: '🔥', requires: ['root'] },
-  { id: 'subspace', label: 'Subspace Bubble', desc: 'Use the Nether to travel 7 km in the Overworld', icon: '🫧', requires: ['nether'] },
+  { id: 'nether', label: 'Down the Flue', desc: 'Light a stone hearth and let it draw you down', icon: '🔥', requires: ['root'] },
+  { id: 'subspace', label: 'The Short Way Round', desc: 'Go by way of the Hearth and come out 7 km away', icon: '🫧', requires: ['nether'] },
   { id: 'home_fire', label: 'The Fire Carried Home', desc: 'Make all five places well, and bring the last fire back to its pit', icon: '🏠', requires: ['nether'] },
-  { id: 'hidden_depths', label: 'Hidden in the Depths', desc: 'Obtain Ancient Debris', icon: '🪨', requires: ['root'] },
-  { id: 'netherite_upgrade', label: 'Serious Dedication', desc: 'Forge a diamond piece into netherite on an anvil', icon: '⚒️', requires: ['root'] },
-  { id: 'netherite_armor', label: 'Cover Me in Debris', desc: 'Wear a full suit of Netherite armor', icon: '🛡️', requires: ['root'] },
-  { id: 'anchor_full', label: 'Not Quite "Nine" Lives', desc: 'Charge a Respawn Anchor to the maximum', icon: '⚓', requires: ['root'] },
+  { id: 'hidden_depths', label: 'Under the Ashes', desc: 'Find an Old Grate', icon: '🪨', requires: ['root'] },
+  { id: 'netherite_upgrade', label: 'Once More Through the Fire', desc: 'Forge a diamond piece into Hearthsteel on an anvil', icon: '⚒️', requires: ['root'] },
+  { id: 'netherite_armor', label: 'Dressed for the Fire', desc: 'Wear a full suit of Hearthsteel', icon: '🛡️', requires: ['root'] },
+  { id: 'anchor_full', label: 'Warm All Night', desc: 'Fill a Warming Pan with Livecoal to the brim', icon: '⚓', requires: ['root'] },
   { id: 'soul_light', label: 'Cold Flame', desc: 'Craft a soul torch or soul lantern', icon: '🔵', requires: ['root'] },
 );
 
