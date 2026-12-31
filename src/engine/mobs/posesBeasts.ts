@@ -62,7 +62,8 @@ const LEGS3: [string, number, number][] = [['L', 0, -1], ['R', PI * 0.66, 1], ['
 function gudiao(e: Entity, J: Joints, x: MobX): void {
   const t = e.age + x.seed, dive = clamp(-e.vel.y / 5, 0, 1), glide = clamp(sin(t * 0.6) * 1.6, 0, 1) * (1 - dive);
   const b = (1 - dive * 0.85) * (1 - glide * 0.8), f = sin(e.age * 6) * b, g = sin(e.age * 6 - 0.9) * b, hold = 0.34 + glide * 0.1 + dive * 0.6;
-  J.wingL.rotation.set(0, dive * 0.5, -(f * 0.55 + hold)); J.wingR.rotation.set(0, -dive * 0.5, f * 0.55 + hold);
+  const pitch = 0.85 * (1 - dive) * (1 - glide * 0.35); // the undersides turned to you: wings, not sticks
+  J.wingL.rotation.set(pitch, dive * 0.5, -(f * 0.55 + hold)); J.wingR.rotation.set(pitch, -dive * 0.5, f * 0.55 + hold);
   J.tipL.rotation.set(0, dive * 0.5, -(g * 0.45 - dive * 0.4 - glide * 0.05)); J.tipR.rotation.set(0, -dive * 0.5, g * 0.45 - dive * 0.4 - glide * 0.05);
   J.root.position.y = J.root.p0.y - f * 0.12;
   rot(J.tail, sin(t * 1.4) * 0.08 + dive * 0.2); rot(J.tail2, sin(t * 1.4 - 0.7) * 0.06, 0, sin(t * 0.9) * 0.12);
@@ -151,7 +152,7 @@ function wuzhiqi(e: Entity, J: Joints, x: MobX, dt: number): void {
   J.body.position.y = J.body.p0.y + abs(sin(w)) * 0.05 * a + sin(t * 1.3) * 0.01; to(J.body, k, hunt ? -0.08 : 0, sin(w) * 0.08 * a);
   to(J.armL, k, -sin(w) * 0.5 * a + hit * 0.6); to(J.armR, k, sin(w) * 0.5 * a + hit * 0.6);
   const lean = hunt ? 0.05 : 0, c = rear(J, k, 0.15, 0.4);
-  for (let i = 0; i < 4; i++) to(J[`neck${i}`], k, (i < 2 ? -1 : 1) * lean * 1.5 + c * 0.08 - hit * 0.12 + sin(t * 1.1 - i * 0.7) * 0.05, 0, sin(t * 0.8 - i * 0.8) * 0.09);
+  for (let i = 0; i < 5; i++) to(J[`neck${i}`], k, (i < 2 ? -1 : 1) * lean + c * 0.06 - hit * 0.1 + sin(t * 1.1 - i * 0.8) * 0.05, 0, sin(t * 0.7 - i * 0.9) * 0.12);
   look(J, 0.7); J.head.rotation.x += hit * 0.3 - c * 0.35;
   J.jaw.rotation.x = J.jaw.r0.x - 0.05 - hit * 0.5 - (x.voice > 0 ? 0.4 : 0);
 }

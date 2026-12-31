@@ -155,25 +155,25 @@ export const hanba: Model = (k) => {
 // --- wuzhiqi -----------------------------------------------------------------------
 
 export const wuzhiqi: Model = (k) => {
-  const pelt = calm('#223c3a'), wet = '#4c7a70', white = calm('#dfe0d8', 0.05), shag = '#b4bdb8', bare = calm('#6d5148', 0.05), iron = calm('#59534e'), rust = '#8a4f2c';
+  const pelt = calm('#2f5650'), wet = '#5f9484', throat = '#a9c4b0', white = calm('#dfe0d8', 0.05), shag = '#b4bdb8', bare = calm('#6d5148', 0.05), iron = calm('#59534e'), rust = '#8a4f2c';
   k.bone('root', null, 0, 0, 0).bone('body', 'root', 0, 7, 2);
   // an ape down on its knuckles, broad and low: in the water only its shoulders show
   k.box('body', 0, 4.6, 5, 10, 8, 9, pelt, strokes(wet, 2)).box('body', 0, 8, 2.4, 18, 8, 9, pelt, strokes(wet, 5)).box('body', 0, 14.6, 3.4, 12, 3, 7, pelt, strokes(wet, 3));
   for (const [sx, S] of SIDES) {
     k.bone(`leg${S}`, 'root', sx * 4, 6, 6); k.box(`leg${S}`, sx * 4.2, 1.2, 5.6, 4.4, 5.4, 5, pelt, undefined, { key: 'l' }).box(`leg${S}`, sx * 4.4, 0, 4, 5, 1.6, 8, bare, undefined, { key: 'f' });
-    k.bone(`arm${S}`, 'body', sx * 9.4, 14.6, 0.6, 0, 0, sx * 0.24); k.box(`arm${S}`, sx * 10, 7, 0.4, 4.8, 9, 5, pelt, strokes(wet, 2), { key: 'a' }).box(`arm${S}`, sx * 10, 1.4, 0, 5.2, 6.4, 5.2, pelt, undefined, { key: 'b' }).box(`arm${S}`, sx * 10, -0.6, -0.8, 5.6, 2.6, 6, bare, undefined, { key: 'h' });
+    k.bone(`arm${S}`, 'body', sx * 9.4, 14.6, 0.6, 0.35, 0, sx * 0.3); k.box(`arm${S}`, sx * 10, 6, 0.4, 5, 10, 5, pelt, strokes(wet, 2), { key: 'a' }).box(`arm${S}`, sx * 10, -1.4, 0, 5.4, 8, 5.4, pelt, strokes(wet, 2), { key: 'b' }).box(`arm${S}`, sx * 10, -3, -1, 6.4, 2.8, 7, bare, undefined, { key: 'h' });
   }
   // the neck comes up out of the shoulders thick as a trunk and hangs its head over you
-  const N: P3[] = [[0, 15, 2], [0, 20.4, 5], [0, 26.6, 5.8], [0, 32, 3.2], [0, 34, -2.4]], W = [8, 7, 6.2, 5.6];
-  for (let i = 0; i < 4; i++) { k.bone(`neck${i}`, i ? `neck${i - 1}` : 'body', ...N[i]); beam(k, `neck${i}`, N[i], N[i + 1], W[i], pelt, 'n'); const M: P3 = [0, (N[i][1] + N[i + 1][1]) / 2 + 1, (N[i][2] + N[i + 1][2]) / 2 + W[i] / 2]; k.box(`neck${i}`, M[0], M[1] - 3, M[2], 2.6, 6, 1.8, calm(wet), undefined, { key: 'mane', rot: [i < 2 ? 0.3 : -0.4, 0, 0] }); }
+  const N: P3[] = [[0, 15, 1], [0, 20.4, 5.4], [0, 27, 8], [0, 34, 7.4], [0, 39.4, 3], [0, 40.4, -3]], W = [7.4, 6.2, 5.4, 5, 4.8];
+  for (let i = 0; i < 5; i++) { k.bone(`neck${i}`, i ? `neck${i - 1}` : 'body', ...N[i]); beam(k, `neck${i}`, N[i], N[i + 1], W[i], pelt, 'n'); const D = Math.hypot(N[i + 1][1] - N[i][1], N[i + 1][2] - N[i][2]), ny = (N[i + 1][2] - N[i][2]) / D, nz = -(N[i + 1][1] - N[i][1]) / D; for (const u of [0.22, 0.55, 0.88]) k.box(`neck${i}`, 0, N[i][1] + (N[i + 1][1] - N[i][1]) * u + ny * W[i] * 0.42 - 0.8, N[i][2] + (N[i + 1][2] - N[i][2]) * u + nz * W[i] * 0.42, W[i] * 0.72, 1.6, 1.6, calm(throat), undefined, { key: `th${u}` }); const M: P3 = [0, (N[i][1] + N[i + 1][1]) / 2 + 1, (N[i][2] + N[i + 1][2]) / 2 + W[i] / 2]; k.box(`neck${i}`, M[0], M[1] - 3, M[2], 2.6, 6, 1.8, calm(wet), undefined, { key: 'mane', rot: [[0.6, 0.3, -0.1, -0.7, -1.3][i], 0, 0] }); }
   // what is left of the chain that held it to the river bed
   k.box('neck0', 0, 17.4, 3.6, 10, 2, 9.6, iron, { a: (f) => { for (let x = 0; x < f.w; x += 3) f.p(rust, x, 0, 1, f.h); } }, { rot: [0.42, 0, 0] });
   for (let i = 0; i < 4; i++) k.box('neck0', -3.4 - (i % 2) * 0.4, 14.2 - i * 2.8, -2.2 - i * 0.2, i % 2 ? 1 : 2.4, 3, i % 2 ? 2.4 : 1, iron, { a: (f) => { if (f.w > 1) f.p(rust, 0, 1, 1, 1); } }, { key: `ln${i}`, rot: [0, 0, i * 0.06] });
   // white head: long hair back off a tall brow, a bare dark face in it, eyes of gold
-  k.bone('head', 'neck3', 0, 34.4, -3).bone('jaw', 'head', 0, 30.4, -5);
-  k.box('head', 0, 30.6, -5.4, 11, 10.6, 8, white, strokes(shag, 4)).box('head', 0, 41, -4, 8.4, 2, 7, white, strokes(shag, 3)).box('head', 0, 32, -0.6, 9.4, 8, 4, white, strokes(shag, 4));
-  k.box('head', 0, 31.4, -9.8, 7.6, 7.6, 1.4, bare).box('head', 0, 36.9, -10.6, 8.6, 1.8, 2.4, calm('#513a33')).box('head', 0, 30.8, -11.4, 6.2, 4, 2.8, calm('#836458', 0.04), { f: (f) => f.p('#2b1a16', 1, 0, 1, 1).p('#2b1a16', f.w - 2, 0, 1, 1).p('#3a2420', 0, f.h - 1, f.w, 1) });
-  for (const [sx] of SIDES) k.box('head', sx * 2.1, 35.7, -10.7, 2.2, 1.2, 0.6, INK, { f: (f) => f.eyes(INK, (g) => g.glow('#ffc83a', 0, 0, g.w, g.h, 1), (g) => g.p('#513a33', 0, 0, g.w, 1)) }, { key: `eye${sx}` }).box('head', sx * 1.9, 35.7, -11.1, 0.7, 1.2, 0.4, INK, undefined, { key: 'pup' }).box('head', sx * 5.8, 27.6, -6, 2.2, 9, 4.6, white, strokes(shag, 2), { key: 'lock', rot: [0, 0, sx * -0.12] }).box('head', sx * 2.2, 29.2, -12, 0.9, 2.2, 0.9, calm('#fffaf0'), undefined, { key: 'fang' });
-  k.box('jaw', 0, 28.8, -10.4, 5.6, 2, 4, bare, { t: (f) => f.p('#5c1710', 1, 1, f.w - 2, f.h - 2) }).box('jaw', 0, 25.4, -8.6, 5, 4, 3, white, strokes(shag, 2));
+  k.bone('head', 'neck4', 0, 40.4, -3.4).bone('jaw', 'head', 0, 36.4, -5.4);
+  k.box('head', 0, 36.6, -5.8, 11, 10.6, 8, white, strokes(shag, 4)).box('head', 0, 47.0, -4.4, 8.4, 2, 7, white, strokes(shag, 3)).box('head', 0, 38.0, -1.0, 9.4, 8, 4, white, strokes(shag, 4));
+  k.box('head', 0, 37.4, -10.2, 7.6, 7.6, 1.4, bare).box('head', 0, 42.9, -11.0, 8.6, 1.8, 2.4, calm('#513a33')).box('head', 0, 36.8, -11.8, 6.2, 4, 2.8, calm('#836458', 0.04), { f: (f) => f.p('#2b1a16', 1, 0, 1, 1).p('#2b1a16', f.w - 2, 0, 1, 1).p('#3a2420', 0, f.h - 1, f.w, 1) });
+  for (const [sx] of SIDES) k.box('head', sx * 2.1, 41.7, -11.1, 2.2, 1.2, 0.6, INK, { f: (f) => f.eyes(INK, (g) => g.glow('#ffc83a', 0, 0, g.w, g.h, 1), (g) => g.p('#513a33', 0, 0, g.w, 1)) }, { key: `eye${sx}` }).box('head', sx * 1.9, 41.7, -11.5, 0.7, 1.2, 0.4, INK, undefined, { key: 'pup' }).box('head', sx * 5.8, 33.6, -6.4, 2.2, 9, 4.6, white, strokes(shag, 2), { key: 'lock', rot: [0, 0, sx * -0.12] }).box('head', sx * 2.2, 35.2, -12.4, 0.9, 2.2, 0.9, calm('#fffaf0'), undefined, { key: 'fang' });
+  k.box('jaw', 0, 34.8, -10.8, 5.6, 2, 4, bare, { t: (f) => f.p('#5c1710', 1, 1, f.w - 2, f.h - 2) }).box('jaw', 0, 31.4, -9.0, 5, 4, 3, white, strokes(shag, 2));
   return { legLen: 7 / 16 };
 };
