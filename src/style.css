@@ -792,8 +792,8 @@ html.touch-ui #container-screen:not(.compact) .palette-panel { height: min(520px
   html.touch-ui #container-screen:not(.compact) .filter-tab { height: calc(38px / var(--gui)); }
   /* (and the words stay readable) */
   html.touch-ui #container-screen:not(.compact) :is(.panel-title, .recipe-count) { font-size: calc(16px / var(--gui)); }
-  html.touch-ui #container-screen:not(.compact) :is(.ctr-label, .recipe-hint, .recipe-needs, .recipe-status, .trade-uses, .recipe-empty) { font-size: calc(12px / var(--gui)); }
-  html.touch-ui #container-screen:not(.compact) .recipe-search::placeholder { font-size: calc(13px / var(--gui)); }
+  html.touch-ui #container-screen:not(.compact) :is(.ctr-label, .recipe-hint, .recipe-needs, .recipe-status, .trade-uses, .recipe-empty) { font-size: calc(var(--small, 12px) / var(--gui)); }
+  html.touch-ui #container-screen:not(.compact) .recipe-search::placeholder { font-size: calc(var(--small, 13px) / var(--gui)); }
   html.touch-ui #container-screen:not(.compact) { --slot: min(58px, calc((100vw - 50px) / 9 / var(--gui))); }
   #container-screen:not(.compact) .side-panel, html.touch-ui #container-screen:not(.compact) .palette-panel {
     height: clamp(260px, calc((100vh - 24px - var(--st) - var(--sb)) / var(--gui) - 8 * var(--slot) - 152px), 620px);

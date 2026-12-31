@@ -212,6 +212,9 @@ function stuffOf(e: Element): string {
   }
   if (HAS(e, 'tb') || HAS(e, 'map-btn')) return HAS(e, 'on') ? 'copper' : 'wood';
   if (HAS(e, 'world-info') || HAS(e, 'minimap')) return 'off';
+  if (HAS(e, 'opt-tab')) return HAS(e, 'on') ? 'copper' : '';
+  if (HAS(e, 'seg-btn')) return HAS(e, 'on') ? 'moss' : '';
+  if (HAS(e, 'sw-knob') || HAS(e, 'hotbar-more')) return 'wood';
   if (HAS(e, 'title-note')) return 'note';
   if (HAS(e, 'continue-card')) return 'moss';
   if (HAS(e, 'world-row') || HAS(e, 'mode-card')) return HAS(e, 'on') ? 'copper' : 'off';
@@ -225,13 +228,14 @@ function stuffOf(e: Element): string {
 const STUFF: Record<string, Stuff> = {
   board: (w, h, s) => board(w, h, s), cloth, belt, paper: (w, h, s) => paper(w, h, s), note: (w, h, s) => paper(w, h, s, true),
 };
-const SEL = '#hotbar, .touch-top .tb, .map-btn, .world-info, .minimap, .hot-section, .craft-main, .mc-panel, .title-note, .continue-card, .world-row, .mode-card, .mc-btn, .ctr-close, .ctr-tool';
+const SEL = '#hotbar, .hotbar-more, .opt-tab, .seg-btn, .sw-knob, .tb, .map-btn, .world-info, .minimap, .hot-section, .craft-main, .mc-panel, .title-note, .continue-card, .world-row, .mode-card, .mc-btn, .ctr-close, .ctr-tool';
 
 const made = new Map<string, string>(), worn = new WeakMap<Element, string>(), count = new Map<string, number>();
 let sizes: ResizeObserver | null = null;
 
 function dress(e: HTMLElement): void {
   const st = stuffOf(e), w = Math.round(e.offsetWidth / 2), h = Math.round(e.offsetHeight / 2);
+  if (!st && e.classList.contains('skin')) { e.classList.remove('skin'); delete e.dataset.stuff; worn.delete(e); }
   if (!st || w < 6 || h < 6 || w > 900 || h > 700) return;
   // the same few sheets are used again; big ones are always their own
   let seed = Number(e.dataset.sheet);

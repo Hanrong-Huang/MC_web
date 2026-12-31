@@ -85,12 +85,12 @@ export function installTheme(): void {
   };
   key('key', '#5b4a3b', '#8b745d', '#463829', '#2e241b');
   key('key-hi', '#74604c', '#b39a7d', '#5a4938', '#3a2e22');
-  key('go', '#5f9e3c', '#a2d873', '#4a8030', '#2f5a1f');
-  key('go-hi', '#70b448', '#c0ef90', '#568f38', '#366824');
+  key('go', '#66702f', '#98a157', '#4d5524', '#2c3115');
+  key('go-hi', '#78833a', '#b0b96c', '#5c652b', '#363c1a');
   key('bad', '#a8443a', '#de8578', '#8a342c', '#5c211b');
   // pressed: the lip is gone and the light comes from below
   set('--f-key-dn', frame({ o: ink, f: '#4a3b2e', l: '#33281e', d: '#6b5743' }));
-  set('--f-go-dn', frame({ o: ink, f: '#4f8732', l: '#396423', d: '#7fb857' }));
+  set('--f-go-dn', frame({ o: ink, f: '#565f28', l: '#3d441c', d: '#828b48' }));
   set('--f-off', frame({ o: ink, f: '#2f2721', l: '#3a3029', d: '#261f1a' }));
   set('--f-on', frame({ o: '#fbe2a6', f: '#5b4a3b', l: '#8b745d', d: '#463829' }));
   set('--f-tip', frame({ o: 'rgba(12,9,7,0.96)', f: 'rgba(24,18,14,0.96)', l: '#7a6249', d: '#5a4735' }));
