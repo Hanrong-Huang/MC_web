@@ -2518,7 +2518,7 @@ export class HUD {
   }
 
   private recipeBlockedReason(r: RecipeView, inv: Inventory, craftW: number, craftGrid: Slot[] = []): Msg {
-    if (r.out === B.PORTAL) return m('Build a 4x5 obsidian frame and light it with flint and steel. It leads to the Nether, where one block is eight up here.');
+    if (r.out === B.PORTAL) return m('Put any stones round a hole, two wide and three high, and light it with a Kindling. One block down there is eight up here.');
     if (!this.recipeFitsGrid(r, craftW)) return m('Requires crafting table');
     if (this.cursor) return m('Put down what you hold first');
     const missing = r.counts

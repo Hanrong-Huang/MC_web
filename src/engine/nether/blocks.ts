@@ -116,17 +116,19 @@ export function defineNether(r: BlockReg): void {
   r.item({ id: N.TIDE_GLASS, name: 'tide_glass', label: 'Tide Glass', sprite: 'tide_glass' });
   r.item({ id: N.MOLTEN_SCALE, name: 'molten_scale', label: 'Molten Scale', sprite: 'molten_scale' });
 
+  r.item({ id: N.KINDLING, name: 'kindling', label: 'Kindling', sprite: 'kindling', stack: 16 });
   r.item({ id: N.TIDE_CLOCK, name: 'tide_clock', label: 'Tide Clock', sprite: 'tide_clock', stack: 1 });
   r.item({ id: N.GLASS_BOW, name: 'tide_glass_bow', label: 'Tide Glass Bow', sprite: 'glass_bow', stack: 1, bow: true, durability: 340 });
   r.item({ id: N.MOLTEN_CLOAK, name: 'molten_cloak', label: 'Molten-Scale Cloak', sprite: 'molten_cloak', stack: 1, durability: 360, armor: { slot: 1, points: 5 } });
 
   // (the sheet over lava can't be carried off)
   r.placeable.push(...show.filter((id) => id !== N.CRUST && id !== N.GLASS_HUSHED && id !== N.LOOSE && !HIDDEN.has(id)));
-  r.creative.push(...show.filter((id) => id !== N.CRUST && id !== N.GLASS_HUSHED && id !== N.LOOSE && !HIDDEN.has(id)), N.TIDE_GLASS, N.MOLTEN_SCALE, N.TIDE_CLOCK, N.GLASS_BOW, N.MOLTEN_CLOAK);
+  r.creative.push(...show.filter((id) => id !== N.CRUST && id !== N.GLASS_HUSHED && id !== N.LOOSE && !HIDDEN.has(id)), N.KINDLING, N.TIDE_GLASS, N.MOLTEN_SCALE, N.TIDE_CLOCK, N.GLASS_BOW, N.MOLTEN_CLOAK);
 }
 
 /** What to say when one is taken in hand (joins TIPS in ItemText.ts). */
 export const TIDE_TIPS: Record<number, string> = {
+  [N.KINDLING]: '{use} a ring of stone to light it; the hole wants to be two wide and three high',
   [N.TIDE_CLOCK]: 'carry it to see how long until the tide turns',
   [N.GLASS_BOW]: '{hold} to draw; its arrows burst and cut everything close by',
   [N.MOLTEN_CLOAK]: 'wear it to stand in lava for 8 seconds; it cools again outside',
@@ -135,12 +137,13 @@ export const TIDE_TIPS: Record<number, string> = {
 };
 
 /** Recipes of the tide lands (join RECIPES in Inventory.ts). */
-export function tideRecipes(k: { planks: number; stick: number; string: number; clock: number; leather: number }): { shape: number[][]; out: number; n: number }[] {
+export function tideRecipes(k: { planks: number; stick: number; string: number; clock: number; leather: number; coal: number; flint: number }): { shape: number[][]; out: number; n: number }[] {
   const T = N.TIDE_GLASS, M = N.MOLTEN_SCALE, C = N.CINDERSTONE;
   return [
     { shape: [[N.HEARTHWOOD]], out: k.planks, n: 4 }, { shape: [[N.BREATHWOOD]], out: k.planks, n: 4 }, { shape: [[N.DRY_WOOD]], out: k.planks, n: 2 },
     { shape: [[T, T], [T, T]], out: N.TIDE_GLASS_BLOCK, n: 1 }, { shape: [[N.TIDE_GLASS_BLOCK]], out: T, n: 4 },
     { shape: [[C, C], [C, C]], out: N.FORGE_BRICK, n: 4 },
+    { shape: [[0, k.coal, 0], [k.coal, k.flint, k.coal], [0, k.coal, 0]], out: N.KINDLING, n: 1 },
     { shape: [[0, T, k.string], [T, 0, k.string], [0, T, k.string]], out: N.GLASS_BOW, n: 1 },
     { shape: [[0, T, 0], [T, k.clock, T], [0, T, 0]], out: N.TIDE_CLOCK, n: 1 },
     { shape: [[M, 0, M], [k.leather, M, k.leather], [M, k.leather, M]], out: N.MOLTEN_CLOAK, n: 1 },

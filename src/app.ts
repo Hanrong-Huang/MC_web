@@ -121,7 +121,7 @@ export class App {
       }, 200);
       // …/?bench goes straight to the Speed Test (and nothing is fetched beside it)
       // …/#try=combos: a world to try the paired abilities in; #try=web, #try=tide: animals to watch; #try=wood, #try=cliff, #try=ear: parts of the Nether, ill (builds made for that)
-      const what = import.meta.env.VITE_TRY ? /try=(combos|web|tide|wood|cliff|ear|bed|seed)/.exec(location.hash)?.[1] : undefined;
+      const what = import.meta.env.VITE_TRY ? /try=(combos|web|tide|wood|cliff|ear|bed|seed|hearth)/.exec(location.hash)?.[1] : undefined;
       if (what) { void this.tryOut(what); return; }
       const asked = new URLSearchParams(location.search).get('bench');
       if (asked === null) { fetchRest(); return; }

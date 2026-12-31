@@ -4,7 +4,7 @@
 // and proper 8:1 linking (remembered portals, then a scan, then a new portal
 // on a safe ledge), the respawn anchor, the Portal Compass and persistence.
 
-import type { Msg } from '../i18n';
+import { m, type Msg } from '../i18n';
 import { B, I, isSolid, emitLevel } from './Blocks';
 import { CX, CZ } from './Chunk';
 import type { World } from './World';
@@ -16,14 +16,14 @@ import { NetherAtmosphere, NetherBiome } from './NetherAtmosphere';
 import { netherFX } from './NetherFX';
 import { portalFX } from './PortalFX';
 import {
-  Dim, PortalRec, findFrame, lightFrame, portalSheet, collapseIfBroken, scaleToDim, portalStands,
+  Dim, PortalRec, hearthStone, lightFrame, ringNear, stonesMissing, portalSheet, collapseIfBroken, scaleToDim, portalStands,
   findPortalSite, buildPortal, scanForPortal, nearestRec, remember, NETHER_MIN_Y, NETHER_MAX_Y,
   PORTAL_TIME_SURVIVAL, PORTAL_TIME_CREATIVE,
 } from './NetherPortal';
 import { NetherOverlay } from '../ui/NetherOverlay';
 import { TideLand, type TideSave } from './nether/TideLand';
 import { TIDE_AIR } from './nether/air';
-import { DRY_Y } from './nether/ids';
+import { DRY_Y, N } from './nether/ids';
 
 /** Persisted Nether-pass state (SaveState.nether). */
 export interface NetherSave {
@@ -126,7 +126,8 @@ export class NetherController {
     } else {
       this.overlay.setVignette(null);
     }
-    portalFX.update(dt, world, cam.x, cam.z, elapsed);
+    // (the fire goes with the breath of what lies below: up and down with the tide, by fits while it is ill)
+    portalFX.update(dt, world, cam.x, cam.z, elapsed, nether ? 1 : -1, world.tide?.height ?? 0.5, this.land?.unwell ? 1 : 0);
     const air = renderer.netherAir;
     netherFX.update(dt, world, cam, nether ? this.atmo.w : null, portalFX.cells,
       nether ? 0.55 + air.ambient.r * 2 : Math.max(0.35, renderer.daylight),
@@ -206,14 +207,16 @@ export class NetherController {
     this.land?.flats.changed(x, y, z, oldId, newId);
     if (newId === B.AIR) this.land?.beds.changed(x, y, z, oldId);
     this.land?.seeds.changed(x, y, z, oldId, newId);
-    if (oldId !== B.OBSIDIAN && oldId !== B.PORTAL) return;
-    if (newId === B.PORTAL || newId === B.OBSIDIAN) return;
+    if (oldId !== B.PORTAL && !hearthStone(oldId)) return;
+    if (newId === B.PORTAL || hearthStone(newId)) return;
     const w = this.host.world;
     this.collapsing = true;
     try {
       for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
         if (w.getBlock(x + dx, y + dy, z + dz) !== B.PORTAL) continue;
         if (collapseIfBroken(w, x + dx, y + dy, z + dz) > 0) {
+          // (what lit it falls out, so nobody is left below without a fire)
+          this.host.entities.spawnDrop(x + dx + 0.5, y + dy + 0.3, z + dz + 0.5, N.KINDLING, 1);
           this.host.audio.play('portalFizz');
           netherFX.portalBurst(x + 0.5, y + 0.5, z + 0.5, 18);
         }
@@ -223,11 +226,19 @@ export class NetherController {
     }
   }
 
-  /** Flint & steel / fire charge at an air cell: light the frame around it. */
+  /** A Kindling held to a spot: the ring of stone about it takes fire. If there is none, say
+   *  what is missing. */
   tryLight(x: number, y: number, z: number): boolean {
     const w = this.host.world;
-    const rec = findFrame(w, x, y, z);
-    if (!rec) return false;
+    if (w.dimension !== 'overworld' && w.dimension !== 'nether') return false; // (inside a rift)
+    const rec = ringNear(w, x, y, z);
+    if (!rec) {
+      const gaps = stonesMissing(w, x, y, z);
+      for (const [gx, gy, gz] of gaps) netherFX.portalBurst(gx + 0.5, gy + 0.3, gz + 0.5, 14, 0.25);
+      this.host.toast(gaps.length === 1 ? m('One stone is missing from the ring') : gaps.length ? m('{n} stones are missing from the ring', { n: gaps.length })
+        : m('No hearth here. Put stones round a hole, two wide and three high'));
+      return false;
+    }
     lightFrame(w, rec);
     remember(this.portals[w.dimension as Dim], rec);
     this.host.audio.play('portalLight');
@@ -320,7 +331,7 @@ export class NetherController {
       const hit = scanForPortal(world, t.x, t.y, t.z, 14, lo, hi);
       if (hit) rec = portalSheet(world, hit[0], hit[1], hit[2])?.rec ?? null;
     }
-    // 3. build one: on a natural ledge nearby, or carved out on an obsidian lip
+    // 3. build one: on a natural ledge nearby, or carved out on a lip of stone
     let built = false;
     if (!rec) {
       const ty = to === 'overworld' ? this.overworldY(t.x, t.z, t.y) : t.y;
@@ -331,9 +342,10 @@ export class NetherController {
         ensure(t.x, t.z, 2);
         site = findPortalSite(world, to, t.x, ty, t.z, 30, low);
       }
+      const look = to === 'nether' && this.land ? { ring: N.CINDERSTONE, shelf: N.FORGE_BRICK } : undefined;
       // last resort: carve a ledge, well above the Nether's lava sea
-      rec = site ? buildPortal(world, site.x, site.y, site.z, site.axis, false)
-        : buildPortal(world, t.x, to === 'nether' ? Math.max(ty, 64) : ty, t.z, 'x', true);
+      rec = site ? buildPortal(world, site.x, site.y, site.z, site.axis, false, look)
+        : buildPortal(world, t.x, to === 'nether' ? Math.max(ty, 64) : ty, t.z, 'x', true, look);
       built = true;
     }
     if (srcRec) { srcRec.link = { x: rec.x, y: rec.y, z: rec.z }; rec.link = { x: srcRec.x, y: srcRec.y, z: srcRec.z }; }
@@ -366,8 +378,8 @@ export class NetherController {
       this.host.unlock('subspace');
     }
     this.host.toast(to === 'nether'
-      ? (built ? 'Entered the Nether — a new portal formed' : 'Entered the Nether')
-      : (built ? 'Back in the Overworld — a new portal formed' : 'Back in the Overworld'));
+      ? (built ? 'The fire drew you down. A hearth has come up on this side too' : 'The fire drew you down')
+      : (built ? 'The fire carried you up. A hearth has come up on this side too' : 'The fire carried you up'));
   }
 
   /** Landing height in the Overworld: stay near the scaled height, never buried in the sky. */

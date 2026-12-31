@@ -384,6 +384,11 @@ export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): v
     '................', '..........hh....', '.........hwL....', '........hwLL....', '.......hwLLm....', '......hwLLMm....', '.....hwLLMMm....', '.....hLLLMm.....',
     '..h..LLLMMm.....', '.hwL.LLMMm......', '.hLLmLMMm.......', '.LLMmMMm........', '..LMMMm.........', '...mmm..........', '................', '................',
   ], { h: '#eafffa', w: '#ffffff', L: '#7fe8d8', M: '#37b8ac', m: '#1b7a7a' });
+  // four coals about a flint, bound with a twist of straw, one corner alight
+  sprite('kindling', [
+    '................', '..........y.....', '.........yY.....', '........yYOy....', '.......kOYOk....', '.....kkcCOCkk...', '....kcCCffCCck..', '....kCCfFFfCCk..',
+    '...sssssFFsssss.', '....SsSsSsSsSs..', '....kCCffffCCk..', '....kccCCCCcck..', '.....kkccccCk...', '.......kkkk.....', '................', '................',
+  ], { k: '#1a1412', c: '#2c2522', C: '#443a36', f: '#7c7570', F: '#b0a89e', s: '#c69a4c', S: '#8a6428', y: '#ffe08a', Y: '#ffb038', O: '#ee6a1c' });
   sprite('molten_scale', [
     '................', '................', '......hhh.......', '....hhLLLLm.....', '...hLLOOLLLm....', '..hLLOYYOLLm....', '..hLOYYYYOLLm...', '..LLOYYYYOLLm...',
     '..LLLOYYOLLLm...', '..mLLLOOLLLmm...', '...mLLLLLLmm....', '....mmLLmmm.....', '......mmm.......', '................', '................', '................',

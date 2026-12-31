@@ -678,32 +678,22 @@ export abstract class Ambience extends Director {
       bed.srcs.push(src);
     });
 
-    // portal hum: a detuned low drone with a breathy whoosh riding on it
-    this.bedSet('portalHum', quiet ? 0 : 0.085 * hum, { pan: humPan * 0.8, lp: 900, tc: 0.4 }, (into, bed) => {
-      for (const [f, d, v] of [[55, 0, 0.5], [55.7, 0, 0.45], [110.4, 5, 0.3], [164.9, -6, 0.12]] as [number, number, number][]) {
-        const o = ctx.createOscillator();
-        o.type = 'sawtooth';
-        o.frequency.value = f;
-        o.detune.value = d;
-        const g = ctx.createGain();
-        g.gain.value = v;
-        o.connect(g).connect(into);
-        o.start();
-        bed.srcs.push(o);
-        bed.nodes.push(g);
-      }
-      const n = this.loopSrc(this.pink!, 1);
-      const bp = this.filt('bandpass', 520, 2.5);
-      this.lfo(bed, 0.23, 260, bp.frequency);
-      const ng = ctx.createGain();
-      ng.gain.value = 0.9;
-      this.lfo(bed, 0.4, 0.4, ng.gain);
-      n.connect(bp).connect(ng).connect(into);
-      bed.srcs.push(n);
-      bed.nodes.push(bp, ng);
+    // a hearth's fire: a low roar that comes and goes like breath, a draught
+    // whistling in the stones, and coals settling
+    this.bedSet('portalHum', quiet ? 0 : 0.1 * hum, { pan: humPan * 0.8, lp: 2600, tc: 0.4 }, (into, bed) => {
+      const roar = this.loopSrc(this.brown!, 1), rl = this.filt('lowpass', 240, 0.8), rg = ctx.createGain();
+      rg.gain.value = 1.5;
+      this.lfo(bed, 0.18, 0.6, rg.gain); this.lfo(bed, 0.18, 90, rl.frequency);
+      roar.connect(rl).connect(rg).connect(into);
+      const air = this.loopSrc(this.pink!, 1), bp = this.filt('bandpass', 620, 5), ag = ctx.createGain();
+      ag.gain.value = 0.35;
+      this.lfo(bed, 0.18, 0.25, ag.gain); this.lfo(bed, 0.11, 120, bp.frequency);
+      air.connect(bp).connect(ag).connect(into);
+      bed.srcs.push(roar, air);
+      bed.nodes.push(rl, rg, bp, ag);
     });
 
-    // standing in a portal: a rising, whirling swell (it peaks as you're taken)
+    // standing in the fire: a rising, whirling swell (it peaks as you're taken)
     const c = quiet ? 0 : Math.pow(charge, 1.3);
     const ch = this.bedSet('portalCharge', 0.16 * c, { lp: 300 + 3200 * c, tc: 0.25 }, (into, bed) => {
       const n = this.loopSrc(this.pink!, 1);
@@ -726,13 +716,13 @@ export abstract class Ambience extends Director {
     this.reapBeds(ctx.currentTime);
   }
 
-  /** Stepping into a portal: the vanilla trigger sound's first breath. */
+  /** Stepping into a hearth: the flue draws its first breath. */
   portalTrigger(): void {
     this.ensure();
     const e = this.open('sfx', 0.9);
     if (!e) return;
-    this.nz(e, { dur: 1.4, vol: 0.28, color: 'pink', type: 'bandpass', f: 300, f1: 1400, q: 2.2, attack: 0.5 });
-    this.tn(e, { dur: 1.5, f: 82, f1: 110, vol: 0.12, type: 'sawtooth', attack: 0.4, lp: 400 });
+    this.nz(e, { dur: 1.3, vol: 0.34, color: 'pink', type: 'bandpass', f: 260, f1: 1100, q: 1.6, attack: 0.55 });
+    this.nz(e, { dur: 1.4, vol: 0.3, color: 'brown', type: 'lowpass', f: 160, f1: 420, attack: 0.5 });
     this.seal(e);
   }
 

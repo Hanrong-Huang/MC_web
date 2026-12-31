@@ -98,6 +98,9 @@ export class TideLand {
     this.called = this.tide.warning > 0;
   }
 
+  /** Is any part of it ill? (The fire in every hearth shows it.) */
+  get unwell(): boolean { const b = (this.host.world.generator.nether as LandGen).body; return b.ill || b.cold || b.deaf || b.slipped || b.barren; }
+
   /** `run` is false while the game stands still. */
   update(dt: number, run: boolean): void {
     const { world, player, renderer } = this.host, tide = this.tide, here = world.dimension === 'nether';

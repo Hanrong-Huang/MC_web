@@ -25,7 +25,7 @@ export const TIPS: Record<number, string> = {
   [I.SADDLE]: '{use} a tame horse or a strider',
   [I.BONE]: '{use} a wolf to befriend it, or craft bone meal',
   [I.BONE_MEAL]: '{use} a crop, sapling or grass to make it grow',
-  [I.FLINT_AND_STEEL]: '{use} to light a fire or an obsidian portal frame',
+  [I.FLINT_AND_STEEL]: '{use} to light a fire',
   [I.WATER_BUCKET]: BUCKET, [I.LAVA_BUCKET]: BUCKET,
   [I.MINECART]: '{use} a rail to place it',
   [B.BED]: 'sleep through the night in it; it sets where you wake up',

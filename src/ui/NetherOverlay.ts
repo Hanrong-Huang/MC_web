@@ -1,7 +1,7 @@
 // Screen overlays for the Nether pass: the biome-tinted edge vignette, the
-// portal swirl (a low-res animated purple vortex that thickens while you stand
-// in a portal and washes over the screen as you travel), and the Portal
-// Compass readout (a needle + distance to the portal you last used).
+// fire that closes over you in a hearth (a low-res animated vortex that thickens
+// while you stand in it and washes over the screen as you travel), and the needle
+// that points to the hearth you last used, with its distance.
 
 import { setStyle } from './frameDom';
 import { hudStack } from './hudStack';
@@ -100,9 +100,9 @@ export class NetherOverlay {
         const edge = Math.max(0, Math.min(1, (r - reach) * 2.2 + a * 0.45));
         const k = v * 0.7 + v2 * 0.3;
         const o = (y * SW + x) * 4;
-        d[o] = 60 + 150 * k;
-        d[o + 1] = 10 + 60 * k * k;
-        d[o + 2] = 120 + 135 * k;
+        d[o] = 70 + 185 * k;
+        d[o + 1] = 10 + 130 * k * k;
+        d[o + 2] = 8 + 44 * k * k * k;
         d[o + 3] = 255 * Math.min(1, edge * (0.55 + 0.45 * k));
       }
     }
@@ -115,26 +115,26 @@ export class NetherOverlay {
     if (!show) return;
     const ctx = this.needle.getContext('2d')!;
     ctx.clearRect(0, 0, 32, 32);
-    ctx.fillStyle = '#2a1238';
+    ctx.fillStyle = '#2a1510';
     ctx.beginPath(); ctx.arc(16, 16, 14, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#8a4ac0'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.strokeStyle = '#b4602c'; ctx.lineWidth = 2; ctx.stroke();
     let angle: number;
     if (!target) {
       angle = performance.now() / 160;
-      this.compassText.textContent = t('No portal remembered here');
+      this.compassText.textContent = t('No hearth remembered here');
     } else {
       const dx = target.x - px, dz = target.z - pz;
       const bearing = Math.atan2(dx, -dz);
       const heading = Math.atan2(-Math.sin(yaw), Math.cos(yaw));
       angle = bearing - heading;
-      this.compassText.textContent = t('{n} m to portal', { n: Math.round(Math.hypot(dx, dz)) });
+      this.compassText.textContent = t('{n} m to the hearth', { n: Math.round(Math.hypot(dx, dz)) });
     }
     ctx.save();
     ctx.translate(16, 16);
     ctx.rotate(angle);
-    ctx.fillStyle = '#d58cff';
+    ctx.fillStyle = '#ffb45a';
     ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(4, 1); ctx.lineTo(-4, 1); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#5a2488';
+    ctx.fillStyle = '#7a2c12';
     ctx.beginPath(); ctx.moveTo(0, 11); ctx.lineTo(4, 1); ctx.lineTo(-4, 1); ctx.closePath(); ctx.fill();
     ctx.restore();
   }

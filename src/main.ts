@@ -1385,6 +1385,7 @@ export class Game {
         if (this.disposed) return;
         this.trial = new TrialBody({ toast: (x) => this.hud.toast(x), world: this.world, player: this.player, land, go: (x, y, z, dim) => this.jump({ dim, x, z }, () => this.teleportTo(x, y, z, dim)) }, part as 'wood');
       }
+      if (part === 'hearth') { const { TrialHearth } = await import('./TrialHearth'); if (this.disposed) return; this.trial = new TrialHearth({ world: this.world, player: this.player }); }
       const kind = this.slot === 'try:web' ? 'web' : this.slot === 'try:tide' ? 'tide' : null;
       const Trial = kind || this.trial ? null : (await import('./Trial')).Trial, Watch = kind ? (await import('./TrialWeb')).TrialWeb : null;
       if (this.disposed) return;

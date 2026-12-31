@@ -2,6 +2,7 @@
 // and chest storage.
 
 import { tideRecipes } from './nether/blocks';
+import { N } from './nether/ids';
 import { OAK_BOAT } from './mobs/kinds';
 import { orbRecipes } from './pets/items';
 import { bedRecipes } from './pets/bed';
@@ -411,7 +412,7 @@ const RECIPES: Recipe[] = [
   // redstone + nether utility
   { shape: [[FE, 0], [0, I.FLINT]], out: I.FLINT_AND_STEEL, n: 1 },
   { shape: [[P, P]], out: B.PRESSURE_PLATE, n: 1 },
-  { shape: [[B.OBSIDIAN, B.OBSIDIAN, B.OBSIDIAN], [B.OBSIDIAN, 0, B.OBSIDIAN], [B.OBSIDIAN, B.OBSIDIAN, B.OBSIDIAN]], out: B.PORTAL, n: 1 },
+  { shape: [[C, C, C], [C, N.KINDLING, C], [C, C, C]], out: B.PORTAL, n: 1 },
   { shape: [[I.REDSTONE, B.GLOWSTONE, I.REDSTONE], [B.GLOWSTONE, I.REDSTONE, B.GLOWSTONE]], out: B.REDSTONE_LAMP, n: 1 },
   { shape: [[S], [C]], out: B.LEVER, n: 1 },
   { shape: [[P]], out: B.WOODEN_BUTTON, n: 1 },
@@ -497,7 +498,7 @@ const RECIPES: Recipe[] = [
   { shape: [[P, P, P], [I.BOOK, I.BOOK, I.BOOK], [P, P, P]], out: B.BOOKSHELF, n: 1 },
   ...DECOR_RECIPES,
   ...NETHER_RECIPES,
-  ...tideRecipes({ planks: B.PLANKS, stick: I.STICK, string: I.STRING, clock: I.CLOCK, leather: I.LEATHER }),
+  ...tideRecipes({ planks: B.PLANKS, stick: I.STICK, string: I.STRING, clock: I.CLOCK, leather: I.LEATHER, coal: I.COAL, flint: I.FLINT }),
   ...WIDE_RECIPES,
   ...bedRecipes(B.WOOL, I.STICK),
   ...folkRecipes(INK.SLATE, INK.PAPER, CT.BRASS, CT.IRON, B.ROOF_TILES, B.SNOW_BLOCK),
@@ -575,7 +576,7 @@ export function ingredientOptions(id: number, out?: number): number[] {
 function findRecipe(shape: number[][], tagged = false): Recipe | null {
   for (const r of RECIPES) {
     // the portal recipe exists only as a recipe-book hint; the real way to make
-    // one is to ignite an obsidian frame with flint & steel (see Player).
+    // one is to hold a Kindling to a ring of stone (see Player).
     if (r.out === B.PORTAL) continue;
     if (tagged && WOOD_SPECIFIC.has(r.out)) continue;
     if (shapeEquals(shape, r.shape) || shapeEquals(shape, mirror(r.shape))) return r;

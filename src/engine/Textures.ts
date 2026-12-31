@@ -180,7 +180,7 @@ const TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => void> = 
   lava: (c, x, y) => lavaPx(false).put(c, x, y),
   lava_flow: (c, x, y) => lavaPx(true).put(c, x, y),
   portal: (c, x, y) => {
-    const ramp = pal(['#2d0858', '#40107a', '#56189a', '#6d24b8', '#8836d2', '#a452ea', '#c07af8']);
+    const ramp = pal(['#2a0a06', '#5c140a', '#9a2a0c', '#d24c10', '#f27a1e', '#ffa63c', '#ffd880']);
     const n = tileNoise(7001, 4);
     const p = new Px().fill((px, py) => {
       const t = Math.sin((px + py * 0.5) * 0.9 + n(px, py) * 7) * 0.5 + 0.5;

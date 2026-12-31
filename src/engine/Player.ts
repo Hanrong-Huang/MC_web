@@ -191,7 +191,7 @@ export interface PlayerDeps {
   cookOnCampfire?: (x: number, y: number, z: number, itemId: number) => boolean;
   /** throw a warp pearl / snowball along a direction */
   throwItem?: (itemId: number, x: number, y: number, z: number, dx: number, dy: number, dz: number) => void;
-  /** light an obsidian frame around this air cell into a portal; false if there's none */
+  /** hold a Kindling to this cell: the ring of stone about it takes fire; false if there's none */
   lightPortal?: (x: number, y: number, z: number) => boolean;
   /** right-click on a respawn anchor (charge / set spawn / explode); true if used */
   useAnchor?: (x: number, y: number, z: number, heldId: number) => boolean;
@@ -2146,59 +2146,6 @@ export class Player {
     this.inventory.onChange();
   }
 
-  /** Light a Nether portal: from the air block where ignition starts, flood the
-   *  enclosed air pocket within a vertical obsidian frame (either the XY or ZY
-   *  plane) and fill it with portal blocks. Returns false if no valid frame. */
-  private tryIgnitePortal(sx: number, sy: number, sz: number): boolean {
-    const world = this.deps.world;
-    if (world.getBlock(sx, sy, sz) !== B.AIR) return false;
-    // a portal lies in one vertical plane; try axis-along-X (constant z) then
-    // axis-along-Z (constant x). The first plane that forms a closed obsidian
-    // frame around the seed air pocket wins.
-    for (const plane of ['x', 'z'] as const) {
-      const cells = this.collectPortalInterior(sx, sy, sz, plane);
-      if (cells) {
-        for (const [cx, cy, cz] of cells) world.setBlock(cx, cy, cz, B.PORTAL);
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /** Flood-fill the air pocket containing (sx,sy,sz) restricted to one vertical
-   *  plane. Valid only if the pocket is small and every planar edge neighbour is
-   *  obsidian (a sealed frame). Returns the interior cells, or null. */
-  private collectPortalInterior(
-    sx: number, sy: number, sz: number, plane: 'x' | 'z',
-  ): [number, number, number][] | null {
-    const world = this.deps.world;
-    const seen = new Set<string>();
-    const cells: [number, number, number][] = [];
-    const stack: [number, number, number][] = [[sx, sy, sz]];
-    // planar neighbour offsets: vertical + one horizontal axis
-    const offs: [number, number, number][] = plane === 'x'
-      ? [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]]
-      : [[0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]];
-    while (stack.length) {
-      const [x, y, z] = stack.pop()!;
-      const key = `${x},${y},${z}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      if (cells.length > 30) return null; // bigger than any sane frame -> not enclosed
-      cells.push([x, y, z]);
-      for (const [dx, dy, dz] of offs) {
-        const nx = x + dx, ny = y + dy, nz = z + dz;
-        const nid = world.getBlock(nx, ny, nz);
-        if (nid === B.AIR) {
-          stack.push([nx, ny, nz]);
-        } else if (nid !== B.OBSIDIAN) {
-          return null; // leaked into a non-obsidian boundary -> open frame
-        }
-      }
-    }
-    return cells.length > 0 ? cells : null;
-  }
-
   // --- right click: interact / eat / place ------------------------------------
 
   /** Would this click change someone else's claimed land? Doors, buttons,
@@ -2444,18 +2391,24 @@ export class Player {
       return;
     }
 
-    // flint & steel: ignite an obsidian frame into a Nether portal
+    // a Kindling lights a stone hearth, the way down and up again
+    if (held?.id === N.KINDLING) {
+      this.placeCooldown = 0.4;
+      this.deps.renderer.triggerSwing();
+      const t = this.target, d = this.aimDir();
+      const lit = t ? this.deps.lightPortal?.(t.x + t.nx, t.y + t.ny, t.z + t.nz)
+        : this.deps.lightPortal?.(Math.floor(this.pos.x + d.x * 2.5), Math.floor(this.pos.y + this.eyeHeight() + d.y * 2.5), Math.floor(this.pos.z + d.z * 2.5));
+      audio.play(lit ? 'ignite' : 'fail');
+      if (lit && this.mode === 'survival') this.inventory.consumeSelected();
+      return;
+    }
+
+    // flint & steel strikes a flame
     if (this.target && held?.id === I.FLINT_AND_STEEL) {
       this.placeCooldown = 0.3;
       this.deps.renderer.triggerSwing();
       const t = this.target;
-      const lx = t.x + t.nx, ly = t.y + t.ny, lz = t.z + t.nz;
-      if (this.deps.lightPortal ? this.deps.lightPortal(lx, ly, lz) : this.tryIgnitePortal(lx, ly, lz)) {
-        audio.play('ignite');
-        this.damageHeldTool();
-        return;
-      }
-      // otherwise strike a flame: TNT is lit directly, anything else catches
+      // TNT is lit directly, anything else catches
       // fire on the clicked face
       if (t.id === B.TNT) {
         this.deps.igniteTnt(t.x, t.y, t.z);
@@ -2471,7 +2424,7 @@ export class Player {
       return;
     }
 
-    // fire charge: on a block it lights portals, TNT and fires like flint &
+    // fire charge: on a block it lights TNT and fires like flint &
     // steel (one charge each); with nothing in reach it's hurled as a fireball
     if (held?.id === I.FIRE_CHARGE && this.placeCooldown <= 0) {
       this.placeCooldown = 0.35;
@@ -2480,8 +2433,7 @@ export class Player {
         const t = this.target;
         const lx = t.x + t.nx, ly = t.y + t.ny, lz = t.z + t.nz;
         let used = false;
-        if (this.deps.lightPortal ? this.deps.lightPortal(lx, ly, lz) : this.tryIgnitePortal(lx, ly, lz)) used = true;
-        else if (t.id === B.TNT) { this.deps.igniteTnt(t.x, t.y, t.z); used = true; }
+        if (t.id === B.TNT) { this.deps.igniteTnt(t.x, t.y, t.z); used = true; }
         else if (this.deps.ignite?.(lx, ly, lz)) used = true;
         audio.play(used ? 'fireCharge' : 'fail');
         if (used && this.mode === 'survival') this.inventory.consumeSelected();

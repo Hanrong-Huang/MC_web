@@ -37,7 +37,7 @@ const things: Record<string, string> = {
   // things to use
   'Crafting Table': '工作台', 'Furnace': '熔炉', 'Chest': '箱子', 'Barrel': '木桶', 'Bed': '床', 'Bookshelf': '书架', 'Ladder': '梯子', 'Anvil': '铁砧',
   'Enchanting Table': '附魔台', 'Campfire': '营火', 'Composter': '堆肥桶', 'Flower Pot': '花盆', 'Cake': '蛋糕', 'TNT': '炸药', 'Respawn Anchor': '重生锚',
-  'Nether Portal': '下界传送门', 'Torch': '火把', 'Soul Torch': '灵魂火把', 'Lantern': '提灯', 'Soul Lantern': '灵魂提灯', 'Jack o\'Lantern': '南瓜灯',
+  'Stone Hearth': '石炉', 'Kindling': '火种', 'Torch': '火把', 'Soul Torch': '灵魂火把', 'Lantern': '提灯', 'Soul Lantern': '灵魂提灯', 'Jack o\'Lantern': '南瓜灯',
   'Sea Lantern': '海光灯', 'Paper Lantern': '纸灯笼', 'Blue Paper Lantern': '蓝色纸灯笼', 'Stone Lantern': '石灯笼', 'Redstone Dust': '红石粉',
   'Redstone Torch': '红石火把', 'Redstone Lamp': '红石灯', 'Redstone Lamp Lit': '红石灯（点亮）', 'Redstone Repeater': '红石中继器', 'Redstone Comparator': '红石比较器',
   'Lever': '拉杆', 'Wooden Button': '木按钮', 'Stone Button': '石按钮', 'Oak Pressure Plate': '橡木压力板', 'Stone Pressure Plate': '石压力板', 'Piston': '活塞',

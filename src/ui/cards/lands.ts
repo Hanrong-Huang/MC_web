@@ -181,9 +181,9 @@ export const LANDS: Record<string, (form: number) => Setting> = {
     sky(c, w, h) { wash(c, w, h, [[0, '#30081c'], [0.55, '#a02840'], [1, '#2c0810']]); glow(c, w * 0.35, h * 0.34, w * 0.6, '255,120,110', 0.5); },
     build(v) { crimson(v, 68); }, lamps: [{ at: [-3.6, 4.4, -2.4], col: 0xffa050, k: 1.4, r: 8 }], fog: { col: 0x701828, near: 9, far: 21 }, who: { at: [0.35, 0, -0.9], yaw: -0.62, act: 'walk', phase: 1.2, scale: 1.42 }, lift: 1.35,
     over(c, w, h) { motes(c, w, h, 108, 50, '255,150,130', 0.02, 0.8); edge(c, w, h, 0.45); } }),
-  zombified_piglin: () => ({ ...EYE, ...HELL(0x94504c, 0xffc0a0, 0xc080ff), // by the gate it once went through
+  zombified_piglin: () => ({ ...EYE, ...HELL(0x94504c, 0xffc0a0, 0xffa050), // by the gate it once went through
     sky(c, w, h) { wash(c, w, h, [[0, '#200810'], [0.5, '#7c2020'], [0.7, '#c85020'], [1, '#200808']]); range(c, w, h, 95, 0.62, 0.24, '50,12,14', 0.8); },
-    build(v) { land(v, 79, ['netherrack', 0.9, 'nether_gold_ore', 0.1], 'netherrack'); const O = id('obsidian'), y = 0; v.fill(-3, y, -4, 2, y, -4, O).fill(-3, y, -4, -3, y + 6, -4, O).fill(2, y, -4, 2, y + 4, -4, O).fill(-3, y + 6, -4, 0, y + 6, -4, O); v.fill(-2, y + 1, -4, 1, y + 5, -4, id('portal')); v.put(3, 0, -1, id('gold_block')).put(-4, 0, -1, id('gold_block')).put(2, y + 5, -4, 0); },
+    build(v) { land(v, 79, ['netherrack', 0.9, 'nether_gold_ore', 0.1], 'netherrack'); const O = id('stone_bricks'), y = 0; v.fill(-3, y, -4, 2, y, -4, O).fill(-3, y, -4, -3, y + 6, -4, O).fill(2, y, -4, 2, y + 4, -4, O).fill(-3, y + 6, -4, 0, y + 6, -4, O); v.fill(-2, y + 1, -4, 1, y + 5, -4, id('portal')); v.put(3, 0, -1, id('gold_block')).put(-4, 0, -1, id('gold_block')).put(2, y + 5, -4, 0); },
     lamps: [{ at: [-0.5, 3, -2.6], col: 0xa050ff, k: 2, r: 8 }], fog: { col: 0x541614, near: 10, far: 23 }, who: { at: [0.3, 0, -0.1], yaw: 0.4, act: 'walk', phase: 1.2, scale: 1.7 }, lift: 1.25,
     over(c, w, h, p) { const q = p(-0.5, 3, -3.6); c.save(); c.globalCompositeOperation = 'screen'; glow(c, q.x, q.y, w * 0.55, '150,70,255', 0.45); c.restore(); motes(c, w, h, 118, 40, '200,130,255', 0.1, 0.65); embers(c, w, h, 61, 30); edge(c, w, h, 0.5); } }),
   lampwick: () => ({ ...EYE, ...HELL(0xa06038, 0xffc070, 0xffd080),

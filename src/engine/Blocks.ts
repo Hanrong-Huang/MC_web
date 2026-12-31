@@ -1030,7 +1030,7 @@ itemDef({ id: I.LAVA_BUCKET, name: 'lava_bucket', label: 'Lava Bucket', sprite: 
 itemDef({ id: I.MILK_BUCKET, name: 'milk_bucket', label: 'Milk Bucket', sprite: 'milk_bucket', stack: 1, alwaysEdible: true });
 
 blockDef({
-  id: B.PORTAL, name: 'portal', label: 'Nether Portal', hardness: -1, sound: 'glass',
+  id: B.PORTAL, name: 'portal', label: 'Stone Hearth', hardness: -1, sound: 'glass',
   faces: { top: 'portal', bottom: 'portal', sides: 'portal' },
   solid: false, opaque: false, occludes: false
 });
@@ -2191,7 +2191,7 @@ export const SOUL_LIGHTS = new Set<number>([B.SOUL_TORCH, B.SOUL_LANTERN]);
 /** The colour each light throws, brightest channel 1 (gfx/LightVolume); the rest burn like a torch. */
 export const LIGHT_COLOR = new Map<number, readonly [number, number, number]>([
   [B.LAVA, [1, 0.46, 0.17]], [B.MAGMA, [1, 0.42, 0.18]], [B.GLOWSTONE, [1, 0.83, 0.5]], [B.SHROOMLIGHT, [1, 0.62, 0.32]],
-  [B.REDSTONE_TORCH, [1, 0.2, 0.1]], [B.SOUL_TORCH, [0.36, 0.84, 1]], [B.SOUL_LANTERN, [0.36, 0.84, 1]], [B.PORTAL, [0.68, 0.32, 1]],
+  [B.REDSTONE_TORCH, [1, 0.2, 0.1]], [B.SOUL_TORCH, [0.36, 0.84, 1]], [B.SOUL_LANTERN, [0.36, 0.84, 1]], [B.PORTAL, [1, 0.5, 0.2]],
   [B.RESPAWN_ANCHOR, [0.74, 0.42, 1]],
 ]);
 /** Block-light level (0..15) of an emitter; the respawn anchor glows by charge. */
