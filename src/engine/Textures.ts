@@ -9,6 +9,8 @@ import { registerWorldTextures, WORLD_PACK } from './TexturesWorld';
 import { registerNetherTextures } from './nether/tiles';
 import { registerClockTextures } from '../rifts/clock/tiles';
 import { registerInkTextures } from '../rifts/ink/tiles';
+import { ECHO_ICONS, ECHO_SPRITES, registerEchoTextures } from '../echoes/tiles';
+import { echoParts } from '../echoes/shapes';
 import { registerToyTextures } from '../rifts/giant/toyTiles';
 import { registerDriftTextures } from '../rifts/city/tilePaint';
 import { def, TINTED_TILES } from './Blocks';
@@ -2695,7 +2697,7 @@ for (const [, , stem] of WOOL_COLORS) {
 // --- inventory icons + held/dropped geometry for shaped blocks ------------------
 
 /** Blocks shown in the inventory by their hand-drawn item sprite (like the bed). */
-export const BLOCK_SPRITE_ICONS = new Set<string>(['cake', 'flower_pot', 'campfire', 'bamboo', 'lotus_pad', 'lotus_flower']);
+export const BLOCK_SPRITE_ICONS = new Set<string>(['cake', 'flower_pot', 'campfire', 'bamboo', 'lotus_pad', 'lotus_flower', ...ECHO_SPRITES]);
 
 /** Isometric icon shapes for partial blocks: boxes [p0,p1,q0,q1,h0,h1], drawn in order. */
 export const ICON_SHAPES: Record<string, number[][]> = {
@@ -2709,6 +2711,7 @@ export const ICON_SHAPES: Record<string, number[][]> = {
   blue_paper_lantern: [[0.38, 0.62, 0.38, 0.62, 0.06, 0.2], [0.19, 0.81, 0.19, 0.81, 0.2, 0.8], [0.38, 0.62, 0.38, 0.62, 0.8, 0.9]],
   stone_lantern: [[0.19, 0.81, 0.19, 0.81, 0, 0.12], [0.34, 0.66, 0.34, 0.66, 0.12, 0.44], [0.25, 0.75, 0.25, 0.75, 0.44, 0.75], [0.12, 0.88, 0.12, 0.88, 0.75, 0.88], [0.31, 0.69, 0.31, 0.69, 0.88, 1]],
   glass_pane: [[0, 1, 0.44, 0.56, 0, 1]],
+  ...ECHO_ICONS,
 };
 for (const [, , , , , , , fence, gate] of NEW_WOODS) {
   ICON_SHAPES[def(fence).name] = ICON_SHAPES.oak_fence;
@@ -2739,11 +2742,13 @@ export function shapedItemGeometry(id: number, atlas: Atlas, size = 1): THREE.Bu
   if (id === B.ANVIL) boxes = [[2 / 16, 0, 2 / 16, 14 / 16, 4 / 16, 14 / 16], [6 / 16, 4 / 16, 4 / 16, 10 / 16, 10 / 16, 12 / 16], [0, 10 / 16, 3 / 16, 1, 1, 13 / 16]];
   if (id === B.COMPOSTER || id === B.JACK_O_LANTERN) boxes = [[0, 0, 0, 1, 1, 1]];
   if (id === PET_BED) boxes = BED_BOXES;
+  const own = echoParts(id, 0); // (these have a picture for each box)
+  if (own) boxes = own.map((q) => q.b);
   if (!boxes || boxes.length === 0) boxes = [[0, 0, 0, 1, 1, 1]]; // only its light or its tiles vary: a plain cube
   const pos: number[] = [], uvs: number[] = [], cols: number[] = [], idx: number[] = [];
   const shadeOf = [0.64, 0.64, 1, 0.5, 0.82, 0.82];
   const faces = d.faces!;
-  for (const [x0, y0, z0, x1, y1, z1] of boxes) {
+  for (const [n, [x0, y0, z0, x1, y1, z1]] of boxes.entries()) {
     // face corner lists (+x,-x,+y,-y,+z,-z) + uv mappers, counter-clockwise from outside
     const F: [number[][], (p: number[]) => [number, number], string][] = [
       [[[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], (p) => [1 - p[2], 1 - p[1]], faces.sides],
@@ -2754,7 +2759,7 @@ export function shapedItemGeometry(id: number, atlas: Atlas, size = 1): THREE.Bu
       [[[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], (p) => [1 - p[0], 1 - p[1]], faces.sides],
     ];
     F.forEach(([corners, uvOf, tile], f) => {
-      const r = atlas.rect(tile);
+      const r = atlas.rect(own ? own[n].t[f] : tile);
       const base = pos.length / 3;
       for (const p of corners) {
         pos.push((p[0] - 0.5) * size, (p[1] - 0.5) * size, (p[2] - 0.5) * size);
@@ -3509,6 +3514,7 @@ registerNetherTextures(KIT, TILE_PAINTERS, ITEM_PAINTERS);
 registerBedTextures(KIT, TILE_PAINTERS);
 registerClockTextures(TILE_PAINTERS);
 registerInkTextures(KIT, TILE_PAINTERS);
+registerEchoTextures(KIT, TILE_PAINTERS, ITEM_PAINTERS);
 registerToyTextures(KIT, TILE_PAINTERS);
 registerDriftTextures(KIT, TILE_PAINTERS);
 for (const [name, make] of Object.entries(MATERIAL_TILES)) {

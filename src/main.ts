@@ -76,6 +76,8 @@ import { RIFT, RIFT_NAMES } from './rifts/ids';
 import { homeOf, riftMap } from './rifts/build';
 import type { Run } from './rifts/run/Run';
 import { Abilities } from './abilities/Abilities';
+import { Echoes } from './echoes/Echoes';
+import { isTrophy } from './echoes/ids';
 import { Gates, type GateMark } from './rifts/gate/Gates';
 import type { GateId } from './rifts/places';
 import { Travel } from './rifts/gate/Travel';
@@ -229,6 +231,8 @@ export class Game {
   private rifts: Rifts | null = null;
   /** what the rifts have taught (null in multiplayer) */
   private abilities: Abilities | null = null;
+  /** what beaten rifts leave in this world, the trophies and the gear from them */
+  private echoes: Echoes | null = null;
   /** their gates in the world (shut in multiplayer) */
   private gates: Gates;
   private travel: Travel;
@@ -310,7 +314,7 @@ export class Game {
     // multiplayer: mobs, animals, drops, arrows, TNT and carts are shared by ownership
     if (net) this.entities.net = { myId: net.id, myName: net.name, send: (m, lazy) => { net.send(m, lazy); }, modern: true, online: () => net.open };
     this.entities.canDestroyBlock = (x, y, z, cause) =>
-      !this.sync?.isContainerProtected(this.world.dimension, `${x},${y},${z}`) && !this.landStopsBlast(x, z, cause);
+      !this.sync?.isContainerProtected(this.world.dimension, `${x},${y},${z}`) && !this.landStopsBlast(x, z, cause) && !this.echoes?.locked(x, y, z);
     this.entities.setPlayer(this.player);
     waterFX.attach(this.renderer.scene, this.world, this.audio);
     this.entities.onKill = (kind) => {
@@ -340,13 +344,22 @@ export class Game {
       panel: (open) => this.panelOver(open),
       give: (items) => { this.restorePendingItems(items); },
       campfires: (put) => this.campfires.of(RIFT, put),
+      won: (id) => this.echoes?.won(id),
     });
     if (this.rifts) { const r = this.rifts; this.entities.pets.riftOpen = () => r.home; }
     if (this.rifts && !bench) {
       this.abilities = new Abilities({
         root: app.root, scene: this.renderer.scene, world: this.world, player: this.player, audio: this.audio, entities: this.entities, input: this.input, rifts: this.rifts,
         playing: () => this.state === 'playing' && !this.jumping, toast: (x) => this.hud.toast(x),
+        reach: () => this.echoes?.reach() ?? 0, free: () => this.echoes?.free() ?? false, brushed: () => this.echoes?.brushed() ?? false,
       });
+      const echoes = this.echoes = new Echoes({
+        root: app.root, scene: this.renderer.scene, world: this.world, player: this.player, audio: this.audio, entities: this.entities, weather: () => this.weather, renderer: this.renderer, input: this.input, rifts: this.rifts,
+        time: () => this.dayTime, day: () => Math.floor(this.worldDays) + 1, playing: () => this.state === 'playing' && !this.jumping, live: () => !this.jumping,
+        panel: (open) => this.panelOver(open), toast: (x) => this.hud.toast(x), give: (items) => { this.restorePendingItems(items); },
+      });
+      this.entities.catNear = (e) => echoes.trophies.cat(e.pos.x, e.pos.y, e.pos.z);
+      this.hud.freeDye = () => echoes.trophies.mine('dye');
     }
     this.gates = new Gates({
       root: app.root, world: this.world, player: this.player, renderer: this.renderer, audio: this.audio,
@@ -513,6 +526,7 @@ export class Game {
       }
 
       this.redstone.blockChanged(x, y, z, _oldId, newId);
+      this.echoes?.trophies.changed(x, y, z, _oldId, newId);
     };
     this.gfx = new Director({
       renderer: this.renderer, world: this.world, entities: this.entities, weather: this.weather, player: this.player,
@@ -539,7 +553,7 @@ export class Game {
         this.adv.unlock('creeper');
       },
       useDoor: (_x, _y, _z) => this.adv.unlock('door'),
-      landLocked: (x, z, y, held) => (this.netGame?.refused(x, z) ?? false) || !!this.rifts?.locked(x, y, z, held),
+      landLocked: (x, z, y, held) => (this.netGame?.refused(x, z) ?? false) || !!this.rifts?.locked(x, y, z, held) || (y !== undefined && !!this.echoes?.locked(x, y, z)),
       containerLocked: (x, y, z) =>
         this.sync?.isContainerProtected(this.world.dimension, `${x},${y},${z}`) ?? false,
       onBreak: (id) => {
@@ -647,6 +661,7 @@ export class Game {
       for (const [k, v] of Object.entries(save.redstonePowerNether ?? {})) ne.redstonePower.set(k, v as number);
       for (const [k, v] of Object.entries(save.redstoneStatesNether ?? {})) ne.redstoneStates.set(k, v as any);
       for (const [k, v] of Object.entries(save.pistonFacingsNether ?? {})) ne.pistonFacings.set(k, v as number);
+      this.echoes?.load(save.echo); // (before any land is made)
 
       // left the game from the death screen: wake up as if "Respawn" had been pressed
       const fell = this.player.hp <= 0;
@@ -2067,7 +2082,10 @@ export class Game {
         if (kind === 'chest' && this.world.getBlock(x, y, z) === B.CHEST_LOOT) {
           if (this.world.dimension === 'nether' && this.world.tide) fillTideChest((st as ChestState).slots, this.world, x, y, z);
           else if (this.world.dimension === 'nether') fillNetherChest((st as ChestState).slots, this.world.generator.seed, x, y, z);
-          else this.rollLoot(st as ChestState);
+          else {
+            const gift = this.echoes?.chest(x, y, z);
+            if (gift) gift.forEach((g, i) => { (st as ChestState).slots[i * 2 + 1] = g; }); else this.rollLoot(st as ChestState);
+          }
           this.world.setBlock(x, y, z, B.CHEST);
           this.audio.play('level');
           this.adv.unlock('dungeon');
@@ -2771,7 +2789,7 @@ export class Game {
     // needs the pending-item recovery path.
     const pendingItems = this.pendingSaveItems(includeActiveCatchers);
     const drops = this.entities.saveDrops();
-    const outside = this.rifts?.outside(), rifts = this.rifts?.serialize(), lands = this.rifts?.landsToSave(allLands);
+    const outside = this.rifts?.outside(), rifts = this.rifts?.serialize(), lands = this.rifts?.landsToSave(allLands), echo = this.echoes?.save();
 
     return {
       version: SAVE_VERSION,
@@ -2786,7 +2804,7 @@ export class Game {
       blockEntities: serializeBEs(ow.blockEntities),
       doors: serializeDoors(ow.doorStates),
       torches: mapToRecord(ow.torchFacings),
-      beds: mapToRecord(ow.bedFacings),
+      beds: mapToRecord(this.world.facingsToSave('overworld')),
       water: this.world.savedLevels('overworld', 'water'),
       lava: this.world.savedLevels('overworld', 'lava'),
       fluidV: 2,
@@ -2816,6 +2834,7 @@ export class Game {
       campfires: this.campfires.serialize().filter((e) => !e.k.startsWith(RIFT)),
       nether: this.nether.serialize(),
       ...(rifts ? { rifts: { ...rifts, able: this.abilities?.save() } } : {}), ...(lands ? { lands } : {}),
+      ...(echo ? { echo } : {}),
       seen: this.seenSave(),
       ...(this.spawnPoint ? { spawn: { ...this.spawnPoint } } : {}),
       ...(this.home ? { home: { ...this.home } } : {}),
@@ -2995,6 +3014,7 @@ export class Game {
       waterFX.update(dt, this.world, this.renderer.camera.position, this.renderer.daylight, this.entities.entities);
       this.capture(() => this.throwables.update(dt));
       this.rifts?.update(dt);
+      this.echoes?.update(dt);
       this.gates.update(dt, this.elapsed);
       this.travel.update(dt);
       if (!this.jumping) this.map.seen.tick(dt, this.player.pos.x, this.player.pos.z);
@@ -3320,7 +3340,7 @@ export class Game {
 
         const before = JSON.stringify(st.serialize());
         const itemsBefore = leasedHere ? JSON.stringify([st.input, st.fuel, st.output]) : '';
-        st.tick(0.05);
+        st.tick(this.echoes?.trophies.near('fire', x + 0.5, y + 0.5, z + 0.5) ? 0.1 : 0.05); // (the longcase clock)
         const itemsChanged = !!itemsBefore && itemsBefore !== JSON.stringify([st.input, st.fuel, st.output]);
         const want = st.burning ? B.FURNACE_LIT : B.FURNACE;
         if (cur !== want) this.world.setBlock(x, y, z, want);
@@ -3887,7 +3907,7 @@ export class Game {
         if (item) this.entities.spawnDrop(bx + 0.5, by + 0.4, bz + 0.5, item, 1);
         break;
       }
-      if (id === B.BEDROCK || id === B.OBSIDIAN || id === B.PORTAL || id === B.FURNACE || id === B.FURNACE_LIT || id === B.CHEST || id === B.CHEST_LOOT || id === B.BARREL) {
+      if (id === B.BEDROCK || id === B.OBSIDIAN || id === B.PORTAL || id === B.FURNACE || id === B.FURNACE_LIT || id === B.CHEST || id === B.CHEST_LOOT || id === B.BARREL || isTrophy(id)) {
         pushable = false;
         break;
       }
@@ -3946,7 +3966,7 @@ export class Game {
       if (baseId === B.STICKY_PISTON) {
         const pullX = x + 2 * dx, pullY = y + 2 * dy, pullZ = z + 2 * dz;
         const pullId = this.world.getBlock(pullX, pullY, pullZ);
-        if (pullId !== B.AIR && def(pullId).solid && !DOOR_LOWERS.has(pullId) && !DOOR_UPPERS.has(pullId) && pullId !== B.BED && pullId !== B.BED_HEAD && pullId !== B.BEDROCK && pullId !== B.OBSIDIAN && pullId !== B.PORTAL && pullId !== B.FURNACE && pullId !== B.FURNACE_LIT && pullId !== B.CHEST && pullId !== B.CHEST_LOOT && pullId !== B.BARREL) {
+        if (pullId !== B.AIR && def(pullId).solid && !DOOR_LOWERS.has(pullId) && !DOOR_UPPERS.has(pullId) && pullId !== B.BED && pullId !== B.BED_HEAD && pullId !== B.BEDROCK && pullId !== B.OBSIDIAN && pullId !== B.PORTAL && pullId !== B.FURNACE && pullId !== B.FURNACE_LIT && pullId !== B.CHEST && pullId !== B.CHEST_LOOT && pullId !== B.BARREL && !isTrophy(pullId)) {
           this.shove(this.player.pos, this.player.box.w, this.player.box.h, headX, headY, headZ, -dx, -dy, -dz);
           const meta = this.world.bedFacings.get(`${pullX},${pullY},${pullZ}`), gate = this.world.doorStates.get(`${pullX},${pullY},${pullZ}`);
           this.world.setBlock(headX, headY, headZ, pullId);
@@ -3980,6 +4000,7 @@ export class Game {
     this.throwables.clear();
     this.nether.dispose();
     this.abilities?.dispose();
+    this.echoes?.dispose();
     this.rifts?.dispose();
     this.gates.dispose();
     this.map.dispose();

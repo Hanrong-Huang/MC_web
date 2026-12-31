@@ -441,6 +441,7 @@ export class Run implements PlayerRules {
     if (pet) pets.settle(pet);
     this.result = { time: Math.round(s.time), falls: s.falls, medal, shards, best, pet: pet ? m(pets.form(pet).name) : null, first };
     this.host.toast(m('Rift Shards: {n}', { n: shards }));
+    this.host.won?.(this.id);
     this.host.save();
   }
 

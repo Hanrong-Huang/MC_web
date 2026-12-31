@@ -80,6 +80,8 @@ export interface RiftHost {
   give(items: SlotData[]): void;
   /** what is cooking on campfires in the rift, taken out of the world's list */
   campfires(put?: NonNullable<LandSave['campfires']>): NonNullable<LandSave['campfires']>;
+  /** a rift was beaten: what it gives, and what it changes outside (src/echoes) */
+  won?(id: RiftId): void;
 }
 
 export class Rifts {

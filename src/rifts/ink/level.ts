@@ -28,6 +28,9 @@ import { Deep } from './deep';
 import { Dragon } from './dragon';
 import { Drink } from './drink';
 import { Carps } from './carps';
+import { E } from '../../echoes/ids';
+import { CLOAK } from '../../gear/data';
+import { wears } from '../../gear/Gear';
 import { I } from '../../engine/Blocks';
 import { roam, type Dweller } from '../home/Life';
 import { field, hold, KINDS, splash } from './foes';
@@ -606,8 +609,10 @@ export class Ink extends Level {
     this.place.setRain(this.rain, this.rainK);
     if (this.rainK < 0.4) return;
     // what it has passed is washed out
-    this.colour.wash(this.rain - 16, this.rain, 100, 150, dt * 1.6);
-    for (const l of this.pieces.all) if (l.real && l.p.part === 3 && l.p.kind !== 'raft' && l.p.kind !== 'ink' && l.p.u1 < this.rain - 1 && l.p.u1 > this.rain - 40) this.pieces.unmake(l, false);
+    // (not what is close to somebody in the straw cloak)
+    const dry = wears(p, E.STRAW_CLOAK) ? u - CLOAK.dry : Infinity;
+    this.colour.wash(this.rain - 16, Math.min(this.rain, dry), 100, 150, dt * 1.6);
+    for (const l of this.pieces.all) if (l.p.u1 < dry && l.real && l.p.part === 3 && l.p.kind !== 'raft' && l.p.kind !== 'ink' && l.p.u1 < this.rain - 1 && l.p.u1 > this.rain - 40) this.pieces.unmake(l, false);
     if (u < this.rain - 0.5 && !p.dead) {
       this.wet += dt;
       if (this.wet > 0.8) { this.wet = 0; run.strike(2, p.pos.x + 2, p.pos.z, 2, 'Washed out by the ink rain'); run.sfx('wash', { vol: 0.6 }); }

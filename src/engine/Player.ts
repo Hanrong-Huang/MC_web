@@ -16,6 +16,10 @@ import { Renderer } from './Renderer';
 import { AudioEngine } from './Audio';
 import { RIFT } from '../rifts/ids';
 import { UNSEEN } from '../rifts/giant/blocks';
+import { E } from '../echoes/ids';
+import { metaOf } from '../echoes/shapes';
+import type { Gear } from '../gear/Gear';
+import { LANCE } from '../gear/data';
 import { hopMirrored, moveMirrored, type PlayerRules } from '../rifts/gravity';
 import { isRiftArm } from '../rifts/folk/items';
 import { abroadDamage, abroadHit, HeldBlow } from '../rifts/folk/abroad';
@@ -338,6 +342,8 @@ export class Player {
   private gait = GAIT;
   /** the rules of the rift the player is in (src/rifts), else null */
   rules: PlayerRules | null = null;
+  /** what the gear from the rifts does (src/gear; none in a shared world) */
+  gear: Gear | null = null;
   /** the row of blocks `d` under the soles, whichever way they point */
   below(d: number): number { return Math.floor(this.up > 0 ? this.pos.y - d : this.pos.y + this.box.h + d); }
 
@@ -410,10 +416,10 @@ export class Player {
   /** The mob or cart a ray hits before any block, within melee reach. */
   aimedEntity(dir: Vec3 = this.aimDir()): Entity | null {
     const ey = this.pos.y + this.eyeHeight();
-    const block = this.deps.world.raycast(this.pos.x, ey, this.pos.z, dir.x, dir.y, dir.z, this.reach());
+    const block = this.deps.world.raycast(this.pos.x, ey, this.pos.z, dir.x, dir.y, dir.z, Math.max(this.reach(), 3.5 + LANCE.more));
     const bd = block?.dist ?? Infinity;
     const ent = this.deps.entities;
-    const m = ent.raycastMobs(this.pos.x, ey, this.pos.z, dir.x, dir.y, dir.z, 3.5);
+    const m = ent.raycastMobs(this.pos.x, ey, this.pos.z, dir.x, dir.y, dir.z, this.heldId() === E.PIN_LANCE ? 3.5 + LANCE.more : 3.5);
     const c = ent.raycastCarts(this.pos.x, ey, this.pos.z, dir.x, dir.y, dir.z, 3.5);
     let best: { entity: Entity; dist: number } | null = null;
     if (m && m.entity !== this.riding && m.dist < bd) best = m;
@@ -440,7 +446,7 @@ export class Player {
     const s = this.inventory.getSelected();
     if (!s) return false;
     const d = def(s.id);
-    if (d.bow || s.id === I.SHIELD || s.id === I.SPYGLASS) return true;
+    if (d.bow || s.id === I.SHIELD || s.id === I.SPYGLASS || s.id === E.POCKET_WATCH) return true;
     return this.mode === 'survival' && !!(d.food || d.alwaysEdible) && (this.hunger < 20 || !!d.alwaysEdible);
   }
 
@@ -953,6 +959,7 @@ export class Player {
         if (landedOn === B.HAY_BALE) dmg = Math.floor(dmg * 0.2);
         const feather = enchLevel(this.inventory.armor[ARMOR_FEET], 'feather_falling');
         if (feather > 0 && dmg > 0) dmg = Math.floor(dmg * (1 - 0.12 * feather));
+        if (this.gear) dmg = this.gear.landed(this.fallDist, Math.max(0, dmg));
         if (dmg > 0 && this.mode === 'survival') {
           this.damage(dmg, undefined, 'Fell from a high place');
           this.addExhaustion(0.3);
@@ -2249,6 +2256,9 @@ export class Player {
     // shield / spyglass are "hold to use" items driven from update()
     if (held?.id === I.SHIELD || held?.id === I.SPYGLASS) return;
 
+    // the watch from the stopped clocktower: held for a moment, what is close stands still
+    if (held?.id === E.POCKET_WATCH && this.gear) { this.gear.watch(dt, clicked); return; }
+
     // firework rocket: a burst of thrust while gliding
     if (held?.id === I.FIREWORK_ROCKET && this.placeCooldown <= 0) {
       this.placeCooldown = 0.5;
@@ -2584,6 +2594,7 @@ export class Player {
     }
     else if (held.id === B.ANVIL || held.id === B.CAMPFIRE) meta = facing & 1;
     else if (held.id === B.JACK_O_LANTERN) meta = [4, 0, 5, 1][facing];
+    else if (held.id >= E.TILE_LANTERN && held.id <= E.TINY_STOVE) meta = metaOf(facing, this.target.ny === -1, 0);
     else if (held.id === B.LANTERN || held.id === B.SOUL_LANTERN) {
       // hangs from a ceiling (clicked underside), otherwise stands on the floor
       const floor = isSolid(world.getBlock(px, py - 1, pz)), ceil = isSolid(world.getBlock(px, py + 1, pz));
@@ -3291,6 +3302,7 @@ export class Player {
     document.getElementById('vignette')?.classList.remove('flash');
     void document.getElementById('vignette')?.offsetWidth;
     document.getElementById('vignette')?.classList.add('flash');
+    if (source || !(cause && UNARMOURED.test(cause))) this.gear?.struck();
     if (this.hp <= 0) {
       this.dead = true;
       this.deps.audio.play('death');
