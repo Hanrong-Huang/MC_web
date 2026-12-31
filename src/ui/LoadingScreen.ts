@@ -66,7 +66,7 @@ const KEY_TIPS = [
   m('Hover a slot and press 1-9 to swap it with that hotbar slot.'),
   m('Drag a held stack over several slots to share it out.'),
   m('Press F3 for coordinates, F1 to hide the HUD, F2 for a screenshot.'),
-  m('Press L to see your advancements, H for every key.'),
+  m('Press L for the Almanac, H for every key.'),
 ];
 const TOUCH_TIPS = [
   m('Push the stick up to the lock and let go to keep running.'),

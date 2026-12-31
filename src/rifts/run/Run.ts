@@ -319,6 +319,7 @@ export class Run implements PlayerRules {
 
   onSlam(n: number): void { this.level.slammed(n); }
   beaten(a: Actor): void {
+    this.rifts.onBeaten?.(`${this.id}:${a.kind.id}`);
     this.flip.refill();
     this.sfx('beaten', { x: a.pos.x, y: a.my, z: a.pos.z });
     if (this.life) this.life.beaten(a); else this.level.beaten(a);
