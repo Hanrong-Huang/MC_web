@@ -3,7 +3,7 @@
 // No more than two are at it at once. Ink holds them: paper goes stiff for two
 // seconds, a crane drops, the seal sticks to its own print.
 
-import { M } from '../run/Marks';
+import { M } from '../../engine/gfx/Marks';
 import { CINNABAR, INK } from './manner';
 import { clamp01, share } from '../../engine/ease';
 import { bindingFor, keyMsg } from '../../engine/Keybinds';

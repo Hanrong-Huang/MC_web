@@ -7,7 +7,7 @@ import { particles, P, LIT } from '../../engine/gfx/Particles';
 import { reducedMotion } from '../../engine/ease';
 import type { Actor } from '../run/Actors';
 import { Manner, type Blow, type Dir } from '../run/Manner';
-import { M } from '../run/Marks';
+import { M } from '../../engine/gfx/Marks';
 
 export const INK = 0x15161b, PALE = 0x5a606b, CINNABAR = 0xb23a24, AZURITE = 0x23506e;
 /** in front of whoever fights, and on the paper behind them */

@@ -82,7 +82,7 @@ export class Strike {
     e.stopT = crit ? 0.085 : full && arm ? 0.055 : 0.03;
     this.p.view.hit = crit ? 1 : full && arm ? 0.6 : 0.3;
     // (a sword's full blow on firm ground sweeps, and draws its own arc)
-    if (full && (arm === 'axe' || (arm === 'sword' && (crit || dash)))) effects.play('sweep', this.p.pos.x, this.p.pos.y + 0.6, this.p.pos.z, { dx: d.x, dz: d.z, size: 0.8 });
+    if (full && (arm === 'axe' || (arm === 'sword' && (crit || dash)))) effects.cut(this.p.pos.x, this.p.pos.y + this.p.eyeHeight() - 0.5 + d.y * 1.9, this.p.pos.z, d.x, d.z, 0.85);
   }
 
   /** `free`: nothing else has the hands (a menu, a raised shield, a drawn bow);

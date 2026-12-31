@@ -385,13 +385,33 @@ export class Particles {
     this.stepDust(x + 0.5, y, z + 0.5, id, 4, 1.1);
   }
 
-  /** White smoke where a creature vanished. */
+  /** Dust where a creature vanished: the light of the place falls on it. */
   poof(x: number, y: number, z: number, size = 1): void {
-    const drawn = effects.play('poof', x, y + 0.55 * size, z, { size });
-    for (let i = 0, n = this.amount(drawn ? 5 : 16); i < n; i++) {
+    this.chips(x, y + 0.5 * size, z, 12, 0xcfc6b2, 2.4);
+    for (let i = 0, n = this.amount(16); i < n; i++) {
       this.add({ kind: P.PUFF, x: x + rnd(-0.35, 0.35), y: y + rnd(0, 1.1), z: z + rnd(-0.35, 0.35), vx: rnd(-0.6, 0.6), vy: rnd(0.3, 1.1), vz: rnd(-0.6, 0.6),
-        life: rnd(0.6, 1.2), size: rnd(0.2, 0.35), grow: rnd(0.5, 0.75), r: 0.95, g: 0.95, b: 0.97, a: 0.55, drag: 1.8, spin: rnd(-1, 1), outT: 0.6 });
+        life: rnd(0.45, 0.85), size: rnd(0.24, 0.4) * size, grow: rnd(0.5, 0.8) * size, r: 0.72, g: 0.68, b: 0.6, a: 0.55, drag: 1.8, spin: rnd(-1, 1), outT: 0.6 });
     }
+  }
+
+  /** Small square bits thrown off by a blow. */
+  chips(x: number, y: number, z: number, n: number, color: number, speed = 2.6, dx = 0, dz = 0): void {
+    const c = lin(color);
+    for (let i = 0, k = this.amount(n); i < k; i++) {
+      const a = Math.random() * 6.28, sp = speed * rnd(0.4, 1), s = rnd(0.75, 1.1);
+      this.add({ kind: P.PIXEL, x, y, z, vx: Math.cos(a) * sp + dx * 1.6, vy: rnd(0.4, 2.6), vz: Math.sin(a) * sp + dz * 1.6, life: rnd(0.3, 0.6), size: rnd(0.05, 0.1), grow: 0.03,
+        r: c[0] * s, g: c[1] * s, b: c[2] * s, grav: 9, drag: 1.4, hit: 3, outT: 0.15 });
+    }
+  }
+
+  /** Fire licking up a body `w` wide and `h` tall. */
+  lick(x: number, y: number, z: number, w: number, h: number, n: number): void {
+    for (let i = 0, k = this.amount(n); i < k; i++) {
+      const c = lin(Math.random() < 0.4 ? 0xffa53c : 0xe8641e);
+      this.add({ kind: P.PIXEL, x: x + rnd(-0.55, 0.55) * w, y: y + rnd(0, 0.85) * h, z: z + rnd(-0.55, 0.55) * w, vx: rnd(-0.08, 0.08), vy: rnd(0.6, 1.3), vz: rnd(-0.08, 0.08),
+        life: rnd(0.3, 0.6), size: rnd(0.11, 0.2), grow: 0.02, r: c[0], g: c[1], b: c[2], a: 0.92, lit: LIT.SELF, outT: 0.2 });
+    }
+    if (Math.random() < 0.5) this.smoke(x, y + h, z, 0);
   }
 
   /** Grey smoke rising off something snuffed or hissing. */
@@ -411,20 +431,20 @@ export class Particles {
     }
   }
 
-  /** An explosion: a flash, a fireball, rolling smoke, sparks, a ring over the ground. */
+  /** An explosion: a short warm light, a fireball, rolling smoke, sparks, a ring over the ground. */
   blast(x: number, y: number, z: number, power: number): void {
     const size = 0.35 + power * 0.22, drawn = effects.play('blast', x, y + 0.3, z, { size });
     if (drawn && this.world) {
       const by = Math.floor(y), bx = Math.floor(x), bz = Math.floor(z);
-      for (let d = 0; d < 5; d++) if (this.world.isSolidAt(bx, by - d - 1, bz)) { effects.play('shock', x, by - d, z, { size: size * 1.35, color: 0xffd9a0, alpha: 0.8 }); break; }
+      for (let d = 0; d < 5; d++) if (this.world.isSolidAt(bx, by - d - 1, bz)) { effects.play('shock', x, by - d, z, { size: size * 1.35, color: 0xc9b48c, alpha: 0.6 }); break; }
     }
-    this.add({ kind: P.DOT, x, y, z, life: 0.22, size: power * 3.2, grow: power * 1.2, r: 1, g: 0.72, b: 0.4, a: 0.9, add: true, lit: LIT.SELF, inT: 0.01, outT: 0.2 });
+    this.add({ kind: P.DOT, x, y, z, life: 0.18, size: power * 2, grow: power * 0.8, r: 1, g: 0.62, b: 0.3, a: 0.3, add: true, lit: LIT.SELF, inT: 0.01, outT: 0.2 });
     for (let i = 0, n = this.amount((26 + power * 8) * (drawn ? 0.6 : 1)); i < n; i++) {
       const a = Math.random() * 6.28, u = rnd(-0.5, 1), sp = rnd(1.5, 4) * Math.sqrt(power / 3), h = Math.sqrt(Math.max(0, 1 - u * u)), g = rnd(0.16, 0.5);
       this.add({ kind: P.PUFF, x: x + rnd(-0.6, 0.6), y: y + rnd(-0.4, 0.6), z: z + rnd(-0.6, 0.6), vx: Math.cos(a) * h * sp, vy: u * sp + 0.6, vz: Math.sin(a) * h * sp,
         life: rnd(0.9, 2.2), size: rnd(0.6, 1.1), grow: rnd(1.5, 2.6), r: g, g, b: g * 1.03, a: 0.6, drag: 2.2, spin: rnd(-0.8, 0.8), inT: 0.02, outT: 1 });
     }
-    for (let i = 0, n = this.amount(22); i < n; i++) this.ember(x + rnd(-0.4, 0.4), y + rnd(-0.2, 0.5), z + rnd(-0.4, 0.4), rnd(2, 6));
+    for (let i = 0, n = this.amount(12); i < n; i++) this.ember(x + rnd(-0.4, 0.4), y + rnd(-0.2, 0.5), z + rnd(-0.4, 0.4), rnd(2, 6));
   }
 
   /** A lick of flame (torches, campfires). */
@@ -489,36 +509,27 @@ export class Particles {
     }
   }
 
-  /** A critical hit: gold sparks thrown outward, a flash in the middle. */
-  crit(x: number, y: number, z: number): void {
-    const c = lin(0xffd24a);
-    this.add({ kind: P.DOT, x, y, z, life: 0.14, size: 1.1, grow: 0.3, r: 1, g: 0.8, b: 0.4, a: 0.5, add: true, lit: LIT.SELF, inT: 0.01, outT: 0.12 });
-    for (let i = 0, n = this.amount(16); i < n; i++) {
-      const a = Math.random() * 6.28, u = rnd(-0.4, 1), sp = rnd(2, 4.6), h = Math.sqrt(1 - Math.min(1, u * u));
-      this.add({ kind: P.SPARK, x, y, z, vx: Math.cos(a) * h * sp, vy: u * sp + 0.8, vz: Math.sin(a) * h * sp, life: rnd(0.3, 0.6), size: rnd(0.1, 0.18), grow: 0.02,
-        r: c[0], g: c[1], b: c[2], add: 0.35, lit: LIT.SELF, grav: 6, drag: 3.4, outT: 0.2 });
-    }
-  }
+  /** A critical hit: gold bits thrown outward. */
+  crit(x: number, y: number, z: number): void { this.chips(x, y, z, 13, 0xf2c25a, 3.4); }
 
   /** Lightning comes down here: the bolt, what runs through the ground, sparks. */
   strike(x: number, y: number, z: number): void {
     effects.play('strike', x, y, z);
     effects.play('crackle', x, y, z, { size: 1.2 });
     effects.play('crackle', x, y, z, { size: 0.8, delay: 0.22, alpha: 0.8 });
-    this.add({ kind: P.DOT, x, y: y + 0.8, z, life: 0.3, size: 9, grow: 4, r: 0.6, g: 0.8, b: 1, a: 0.8, add: true, lit: LIT.SELF, inT: 0.01, outT: 0.28 });
+    this.add({ kind: P.DOT, x, y: y + 0.8, z, life: 0.3, size: 6, grow: 2, r: 0.6, g: 0.75, b: 1, a: 0.35, add: true, lit: LIT.SELF, inT: 0.01, outT: 0.28 });
     for (let i = 0, n = this.amount(24); i < n; i++) this.ember(x + rnd(-0.5, 0.5), y + 0.2, z + rnd(-0.5, 0.5), rnd(2, 6));
     this.smoke(x, y + 0.3, z, 8);
   }
 
   /** Green-gold sparks climbing round the player on a new level. */
   levelUp(x: number, y: number, z: number): void {
-    const n = this.amount(46), g = lin(0x9cff5a), o = lin(0xffe37a);
+    const n = this.amount(30), g = lin(0x9cff5a), o = lin(0xffe37a);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * 6.28 * 3, c = i % 3 ? g : o, d = 0.75 + 0.15 * Math.random();
       this.add({ kind: P.SPARK, x: x + Math.cos(a) * d, y: y + (i / n) * 0.5, z: z + Math.sin(a) * d, vx: -Math.sin(a) * 1.5, vy: 1 + (i / n) * 1.9, vz: Math.cos(a) * 1.5,
         life: 0.7 + (i / n) * 0.7, size: rnd(0.08, 0.15), grow: 0.03, r: c[0], g: c[1], b: c[2], add: 0.35, lit: LIT.SELF, drag: 1.1, blink: 2, outT: 0.4 });
     }
-    effects.play('column', x, y, z, { size: 1.1 });
     if (effects.play('shock', x, y, z, { size: 0.9, color: 0xc8ff6a, time: 0.55 })) return;
     this.add({ kind: P.RING, x, y: y + 0.06, z, life: 0.6, size: 0.6, grow: 4, r: g[0], g: g[1], b: g[2], a: 0.7, add: 0.35, lit: LIT.SELF, inT: 0.02, outT: 0.5 });
   }

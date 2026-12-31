@@ -4,7 +4,7 @@
 
 import type { Actor } from '../run/Actors';
 import type { Run } from '../run/Run';
-import { M } from '../run/Marks';
+import { M } from '../../engine/gfx/Marks';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import { GREAT_BRUSH, IRON_FAN, MATCH_STAFF, PAPER_KNIFE, SLINGSHOT } from './items';
 

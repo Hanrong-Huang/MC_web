@@ -4,7 +4,7 @@
 // lives here goes stiff in it. The land is in scroll.ts, the look in wash.ts,
 // strokes.ts and scene.ts; here is what happens as you go.
 
-import { M } from '../run/Marks';
+import { M } from '../../engine/gfx/Marks';
 import { Brushwork, INK, drops } from './manner';
 import * as THREE from 'three';
 import { damp } from '../../engine/ease';

@@ -1,5 +1,6 @@
 // What a blow leaves in the air for a moment: a cut, a splash, a wash, a ring, a
-// seal. One small pool and one instanced draw for every rift. In the scroll they
+// seal. One small pool and one instanced draw, in the main
+// world and in every rift. In the scroll they
 // are ink (soft hairs, bleeding rims); elsewhere the same shapes are laid on the
 // grid of the blocks' own pixels, in the colours of the place. No light is added
 // to the picture: a mark is paint, never a glare.
@@ -153,7 +154,8 @@ export class Marks {
     if (this.list.length >= N) this.list.shift();
     this.list.push({ ...m, x: m.x - (m.on?.x ?? 0), y: m.y - (m.on?.y ?? 0), z: m.z - (m.on?.z ?? 0), t: -(m.wait ?? 0), seed: Math.random() });
   }
-  update(dt: number): void {
+  /** `light`: how bright the place is (paint does not shine at night) */
+  update(dt: number, light = 1): void {
     const l = this.list;
     for (let i = l.length - 1; i >= 0; i--) if ((l[i].t += dt) >= l[i].life) l.splice(i, 1);
     const [pos, dir, size, col, ex] = this.A;
@@ -164,7 +166,7 @@ export class Marks {
       pos[o] = m.x + (m.on?.x ?? 0); pos[o + 1] = m.y + (m.on?.y ?? 0); pos[o + 2] = m.z + (m.on?.z ?? 0); pos[o + 3] = m.seed;
       dir[o] = m.dx ?? 0; dir[o + 1] = m.dy ?? 0; dir[o + 2] = m.dz ?? 0; dir[o + 3] = m.kind + (m.flat ? 16 : 0);
       size[o] = m.w * g; size[o + 1] = m.h * g; size[o + 2] = m.bend ?? 0; size[o + 3] = m.a ?? 1;
-      col[o] = c.r; col[o + 1] = c.g; col[o + 2] = c.b; col[o + 3] = k;
+      col[o] = c.r * light; col[o + 1] = c.g * light; col[o + 2] = c.b * light; col[o + 3] = k;
       ex[n * 3] = m.grid ?? 0; ex[n * 3 + 1] = m.dry ?? 0.4; ex[n * 3 + 2] = m.t;
       n++;
     }

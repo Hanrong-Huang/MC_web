@@ -2578,7 +2578,7 @@ export class Game {
       if (!this.spawnPoint) spawn = { ...spawn, y: this.footing(spawn.x, spawn.y, spawn.z) + 0.01 };
       this.player.respawn({ ...spawn });
     }
-    effects.play('column', this.player.pos.x, this.player.pos.y, this.player.pos.z, { delay: 0.35, size: 1.1 });
+    effects.play('column', this.player.pos.x, this.player.pos.y, this.player.pos.z, { delay: 0.35, size: 0.9, alpha: 0.45 });
     this.hud.hideDeath();
     this.state = 'playing';
     this.input.requestLock();
@@ -3745,7 +3745,7 @@ export class Game {
     this.rig.cut();
     this.audio.play('whoosh');
     this.audio.play('emerge');
-    effects.play('burst', p.pos.x, p.pos.y + 0.9, p.pos.z, { color: 0x3fd0b4 });
+    effects.play('burst', p.pos.x, p.pos.y + 0.9, p.pos.z, { color: 0x3fd0b4, size: 0.7, alpha: 0.75 });
     effects.play('shock', p.pos.x, p.pos.y, p.pos.z, { size: 0.9, color: 0x3fd0b4 });
     if (p.mode === 'survival') p.damage(2, undefined, 'Fell victim to a warp pearl');
     this.adv.unlock('warp');

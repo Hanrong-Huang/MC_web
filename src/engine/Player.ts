@@ -2044,7 +2044,6 @@ export class Player {
     if (worn > 0) s.dur = Math.max(1, toMax - worn); else delete s.dur;
     audio.play('smith');
     for (let i = 0; i < 4; i++) entities.spawnCritParticles(x + 0.5, y + 1.1 + i * 0.1, z + 0.5);
-    effects.play('crit', x + 0.5, y + 1.15, z + 0.5);
     this.deps.renderer.triggerSwing();
     toast(m('Forged a {item}', { item: m(def(to).label) }));
     this.deps.onAdvance?.('netherite_upgrade');
@@ -2069,7 +2068,6 @@ export class Player {
     if (next >= d.durability) delete s.dur; else s.dur = next;
     audio.dig('stone', 1, 1.3, B.IRON_BLOCK);
     entities.spawnCritParticles(x + 0.5, y + 1.1, z + 0.5);
-    effects.play('hit', x + 0.5, y + 1.1, z + 0.5);
     this.deps.renderer.triggerSwing();
     toast(m('Mended {item} ({n} / {max})', { item: m(d.label), n: next, max: d.durability }));
     this.deps.onAdvance?.('anvil');
@@ -2124,7 +2122,7 @@ export class Player {
     for (let i = 0; i < 3; i++) entities.spawnCritParticles(x + 0.5, y + 1.2 + i * 0.2, z + 0.5);
     effects.play('runes', x + 0.5, y, z + 0.5, { size: 0.65 });
     effects.play('gather', x + 0.5, y + 1.4, z + 0.5, { size: 0.6 });
-    effects.play('burst', x + 0.5, y + 1.4, z + 0.5, { delay: 0.36, color: 0xb98cff });
+    effects.play('burst', x + 0.5, y + 1.4, z + 0.5, { delay: 0.36, color: 0xb98cff, size: 0.7, alpha: 0.8 });
     this.deps.renderer.triggerSwing();
     toast(m('Enchanted: {list}', { list: enchantList(ench) }));
     this.deps.onAdvance?.('enchant');
@@ -3095,7 +3093,7 @@ export class Player {
    *  animals and villagers are spared. */
   private sweep(primary: Entity, dx: number, dz: number): void {
     const ent = this.deps.entities;
-    effects.play('sweep', this.pos.x, this.pos.y + 0.6, this.pos.z, { dx, dz, size: 0.9 });
+    effects.cut(this.pos.x, this.pos.y + this.eyeHeight() - 0.5 + this.lookDir().y * 1.9, this.pos.z, dx, dz);
     let swept = false;
     for (const m of ent.entities) {
       if (m === primary || m.dead || !ent.isMob(m) || m.tamed || m.kind === 'villager' || m === this.riding) continue;

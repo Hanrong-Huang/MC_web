@@ -10,7 +10,7 @@
 // What anyone does is announced, never more than two attack at once, and the
 // blows you landed land again on whoever is taken back past them (past.ts).
 
-import { M } from '../run/Marks';
+import { M } from '../../engine/gfx/Marks';
 import type { Chips } from '../run/Manner';
 import { clamp01, easeOut, share } from '../../engine/ease';
 import { m } from '../../i18n';

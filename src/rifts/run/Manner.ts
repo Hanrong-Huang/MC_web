@@ -8,7 +8,7 @@
 import { particles, P, LIT } from '../../engine/gfx/Particles';
 import { reducedMotion } from '../../engine/ease';
 import type { Actor } from './Actors';
-import { M, Marks } from './Marks';
+import { M, Marks } from '../../engine/gfx/Marks';
 import type { Run } from './Run';
 
 export interface Dir { x: number; y: number; z: number }

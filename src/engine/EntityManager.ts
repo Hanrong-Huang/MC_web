@@ -1148,8 +1148,8 @@ export class EntityManager {
       });
     }
     this.orbBurst(x, y, z, color, 10);
-    this.spawnOrbSpark(x, y, z, { life: 0.35, size: 1.4, color });
-    effects.play('burst', x, y + 0.1, z, { color });
+    this.spawnOrbSpark(x, y, z, { life: 0.3, size: 0.8, color });
+    effects.play('burst', x, y + 0.1, z, { color, size: 0.6, alpha: 0.75 });
   }
 
   /** Per-frame update for the capture effects. */
@@ -1281,11 +1281,10 @@ export class EntityManager {
       if (!o.popped) {
         o.popped = true;
         this.audio.play('orbRelease', this.orbVol(to.x, to.y, to.z));
-        // the flash: a big soft bloom + a ring of motes and stars
-        this.spawnOrbSpark(to.x, to.y + 0.3, to.z, { life: 0.4, size: 2.2, color: 0xffffff });
-        this.spawnOrbSpark(to.x, to.y + 0.3, to.z, { life: 0.55, size: 1.5, color: glow });
+        // a short glow in the creature's colour + a ring of motes and stars
+        this.spawnOrbSpark(to.x, to.y + 0.3, to.z, { life: 0.4, size: 1, color: glow });
         this.orbBurst(to.x, to.y + 0.2, to.z, glow, 14);
-        effects.play('burst', to.x, to.y + 0.6, to.z, { color: glow });
+        effects.play('burst', to.x, to.y + 0.6, to.z, { color: glow, size: 0.6, alpha: 0.75 });
         effects.play('shock', to.x, to.y - EntityManager.ORB_R, to.z, { size: 0.5, color: glow });
       }
     }
@@ -2582,7 +2581,7 @@ export class EntityManager {
    *  natives don't catch. */
   setMobOnFire(m: Entity, seconds: number): void {
     if (FIRE_IMMUNE.has(m.kind as string) || m.dead) return;
-    if (m.burnT <= 0) effects.play('flame', m.pos.x, m.pos.y, m.pos.z, { size: Math.min(1.8, 0.5 + m.box.h * 0.45) });
+    if (m.burnT <= 0) particles.lick(m.pos.x, m.pos.y, m.pos.z, m.box.w, m.box.h, 14);
     m.burnT = Math.max(m.burnT, seconds);
   }
 
@@ -3756,12 +3755,12 @@ export class EntityManager {
     if (e.proj === 'small_fireball') {
       this.audio.mobSound('small_fireball_hit', vol, 'idle');
       netherFX.fireBurst(x, y, z, 10);
-      effects.play('flame', x, y - 0.4, z, { size: 0.9 });
+      particles.lick(x, y - 0.3, z, 0.8, 0.8, 12);
       return;
     }
     this.audio.mobSound('fireball_hit', vol, 'idle');
     netherFX.fireBurst(x, y, z, 18);
-    effects.play('blast', x, y, z, { size: 0.45 });
+    particles.lick(x, y - 0.4, z, 1.1, 1, 18);
     this.spawnSmoke(x, y, z, 3);
     for (let i = 0; i < 8; i++) {
       this.spawnFirefly(x + (Math.random() - 0.5) * 0.8, y + (Math.random() - 0.5) * 0.8, z + (Math.random() - 0.5) * 0.8);
@@ -3898,12 +3897,7 @@ export class EntityManager {
       if (e.burnT > 0) {
         e.burnT -= 0.05;
         if (inWater(this.world, e.pos, e.box) || FIRE_IMMUNE.has(e.kind as string)) e.burnT = 0;
-        if (Math.random() < 0.5) {
-          this.spawnTorchFlame(e.pos.x + (Math.random() - 0.5) * e.box.w, e.pos.y + Math.random() * e.box.h,
-            e.pos.z + (Math.random() - 0.5) * e.box.w);
-        }
-        // wrapped in fire, one lick after another
-        if (e.burnTick % 12 === 5) effects.play('flame', e.pos.x, e.pos.y, e.pos.z, { size: Math.min(1.8, 0.45 + e.box.h * 0.42), alpha: 0.9, delay: -0.16, follow: e.pos });
+        particles.lick(e.pos.x, e.pos.y, e.pos.z, e.box.w, e.box.h, 2 + e.box.h * 1.6);
         if (++e.burnTick >= 20) {
           e.burnTick = 0;
           e.hp -= 2;
@@ -4596,7 +4590,11 @@ export class EntityManager {
     this.audio.play('hit');
     this.audio.mobSound(e.pet ? voiceOf(e) : e.kind as string, 0.85, e.hp <= 0 ? 'death' : 'hurt');
     // where the blow met it, on the side it came from
-    if (attacker) effects.play(crit ? 'crit' : 'hit', e.pos.x - e.kbX * e.box.w * 0.5, e.pos.y + e.box.h * 0.6, e.pos.z - e.kbZ * e.box.w * 0.5, { dx: e.kbX, dz: e.kbZ, size: crit || dmg > 3 ? 1 : 0.7 });
+    if (attacker) {
+      const x = e.pos.x - e.kbX * e.box.w * 0.55, y = e.pos.y + e.box.h * 0.6, z = e.pos.z - e.kbZ * e.box.w * 0.55;
+      particles.chips(x, y, z, dmg > 3 ? 8 : 5, 0xd9cdb2, 2.4, e.kbX, e.kbZ);
+      if (crit) effects.cut(x - e.kbX * 0.2, y, z - e.kbZ * 0.2, e.kbX, e.kbZ, 1, true);
+    }
     if (e.kind === 'wolf' && !e.tamed && attacker === this.player) {
       // strike a wild wolf and the whole pack turns on you (vanilla)
       for (const o of this.mobList) {

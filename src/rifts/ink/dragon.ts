@@ -14,7 +14,7 @@
 // its depth, and it carries you home over the whole scroll. There it waits for
 // the orb (Boss.ts).
 
-import { M } from '../run/Marks';
+import { M } from '../../engine/gfx/Marks';
 import { CINNABAR } from './manner';
 import { touchUI } from '../../ui/TouchControls';
 import * as THREE from 'three';
