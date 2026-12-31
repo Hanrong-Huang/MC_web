@@ -34,7 +34,7 @@ export const TALES: Record<string, Tale> = {
   skeleton: {
     place: 'Anywhere dark', clue: 'Look at your own shadow. If something is looking at it too, move.',
     say: 'Hold still. Your shadow is standing on my string.', grown: 'I only ever shoot at the shadow. If people will stand next to theirs...',
-    tale: 'The old books say that it lies by the water and spits sand at shadows. It says it cannot see very well, and shadows are nice and dark. By day it waits in the shade, for the sun sets it alight. It is a fine shot from far away. Come round a corner at it and it has no idea what to do.',
+    tale: 'The old books say it lies by the water and spits sand at shadows. It says it cannot see well, and shadows are nice and dark. By day it waits in the shade, for the sun sets it alight. It is a fine shot from far away. Come round a corner and it has no idea what to do.',
     spin: 'Slowly! You will have my string off.',
   },
   spider: {
@@ -52,13 +52,13 @@ export const TALES: Record<string, Tale> = {
   slime: {
     place: 'Swamps and deep caves', clue: 'If the ground is soft when you dig, and blinks, put it back.',
     say: 'I look at you, you look at me. You blink first.', grown: 'Cut me once, and there is one more eye on you. Again?',
-    tale: 'A lump of flesh out of the earth, all of it there to feed one eye. The books say that a slice of it lets you live for ever. But every slice opens an eye of its own and comes hopping after you. One cousin moved into the lava because of the damp, and writes of nothing but the weather there.',
+    tale: 'A lump of flesh out of the earth, there to feed one eye. The books say a slice of it lets you live for ever. But every slice opens an eye of its own and hops after you. One cousin moved into the lava because of the damp, and writes of nothing but the weather there.',
     spin: 'Everything is going round. And I cannot even look away.',
   },
   phantom: {
     place: 'The night sky', clue: 'Do not sleep for a few nights. Then something up there starts to cry.',
     say: 'Waaah! Why are you still up? Waaah!', grown: 'I have stopped crying. Now it is you who keeps me awake.',
-    tale: 'A bird with one horn and the voice of a baby nobody has picked up. It is only tired. It cries over anyone who has not slept for days, and when it cannot cry any more it drops on you head first. Go to bed in time and it goes too. The Cog Owl has complained about the noise, twice.',
+    tale: 'A bird with one horn and the voice of a baby nobody has picked up. It is only tired. It cries over anyone who has not slept for days, and when it can cry no more it drops on you head first. Go to bed in time and it goes too. The Cog Owl has complained of the noise, twice.',
     spin: 'Not so fast... I have only just eaten.',
   },
   cave_spider: {
