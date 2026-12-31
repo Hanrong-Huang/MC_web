@@ -15,7 +15,7 @@
 .abi-pic { image-rendering: pixelated; display: block; }
 .abi-badge.spent .abi-face { opacity: 0.28; }
 .abi-num { position: absolute; font-family: var(--pf); font-size: 16px; color: #fff; text-shadow: 2px 2px 0 rgba(12, 8, 20, 0.9), 0 0 6px #000; }
-.abi-badge.on .abi-num { top: -21px; translate: -5px 0; }
+.abi-badge.on .abi-num { top: -24px; left: 12px; }
 .abi-key { position: absolute; right: -5px; bottom: -4px; min-width: 16px; padding: 1px 3px; font-size: 11px; line-height: 14px; text-align: center; color: #efe6d6; background: #2a211b; box-shadow: 0 0 0 1px #0c0907; }
 .abi-badge.kick .abi-face { animation: abikick 0.3s cubic-bezier(.3, 1.4, .5, 1); }
 .abi-badge.dud { animation: abidud 0.28s; }
@@ -38,7 +38,7 @@
 /* one card at a time */
 html:is(.abi-card, .abi-open) .hint-card, html.abi-open :is(#subtitles, .abi-next) { visibility: hidden !important; }
 /* small and unseen: an eye shut; found: open */
-.abi-eye { position: absolute; left: -24px; top: -8px; width: 20px; height: 14px; display: none; background: #1b1410; box-shadow: 0 0 0 1.5px #0c0907; }
+.abi-eye { position: absolute; left: -10px; top: -10px; z-index: 1; width: 20px; height: 14px; display: none; background: #1b1410; box-shadow: 0 0 0 1.5px #0c0907; }
 .abi-eye.hid, .abi-eye.found { display: block; }
 .abi-eye.hid::before { content: ''; position: absolute; left: 3px; right: 3px; top: 7px; height: 2px; background: #a9c6ff; box-shadow: -1px -2px 0 -0px transparent, 0 0 0 0 #a9c6ff; }
 .abi-eye.hid::after { content: ''; position: absolute; left: 4px; top: 9px; width: 2px; height: 2px; background: #a9c6ff; box-shadow: 5px 0 0 #a9c6ff, 10px 0 0 #a9c6ff; }
@@ -95,7 +95,7 @@ html:is(.abi-card, .abi-open) .hint-card, html.abi-open :is(#subtitles, .abi-nex
 .les-body { min-width: 190px; }
 .les-head { display: flex; align-items: center; gap: 6px; font-family: var(--pf); font-size: 20px; line-height: 1.15; color: var(--amber); text-shadow: var(--sh); }
 .les-head .plus { color: var(--muted); font-size: 16px; }
-.les-line { margin-top: 4px; font-size: 17px; line-height: 1.35; color: var(--cream); text-wrap: balance; }
+.les-line { max-width: 18em; margin-top: 4px; font-size: 17px; line-height: 1.35; color: var(--cream); text-wrap: balance; }
 .les-line::first-letter { text-transform: uppercase; }
 .les-keys { display: flex; align-items: center; gap: 4px; margin-top: 5px; font-size: 13px; color: var(--muted); }
 .les-keys kbd { opacity: 0.45; font-size: 15px; } .les-keys kbd.due { opacity: 1; border-image-source: var(--f-go); } .les-keys kbd.done { opacity: 1; } .les-keys kbd.down { border-image-source: var(--f-key-dn); }
@@ -107,9 +107,10 @@ html:is(.abi-card, .abi-open) .hint-card, html.abi-open :is(#subtitles, .abi-nex
 @media (orientation: portrait) { .touch-ui .les { max-width: calc(100vw - 20px); top: calc(56px + var(--st)); } }
 .les.over .abi-scene { display: none; } .les.over { padding: 3px 8px 5px; }
 .touch-ui .les.over { max-width: calc(100vw - 330px); } .touch-ui .les.over .les-body { display: flex; align-items: center; gap: 8px; } .touch-ui .les.over .les-head { display: none; } .touch-ui .les.over .les-line, .touch-ui .les.over .les-foot { margin: 0; flex: none; }
-.touch-ui .les.over .les-line { flex: 0 1 auto; } html.abi-open .touch-ui .les.over .les-foot, html.abi-open.touch-ui .les.over .les-foot { display: none; }
+.touch-ui .les.over .les-line { flex: 0 1 auto; max-width: none; } html.abi-open .touch-ui .les.over .les-foot, html.abi-open.touch-ui .les.over .les-foot { display: none; }
 @media (orientation: portrait) { .touch-ui .les.over { max-width: calc(100vw - 20px); } }
-html.abi-open .les { visibility: hidden; } html.abi-open .les.over { visibility: visible; }
+html.abi-open .les { visibility: hidden; }
+@media (max-height: 430px) { html.abi-open :is(#hearts, #hunger) { opacity: 0.25; } } html.abi-open .les.over { visibility: visible; }
 @media (max-height: 430px) { .abi-wheel { --rx: 116px; --ry: 104px; top: 49%; } .abi-wheel.help { --rx: 160px; --ry: 126px; } .abi-place { --d: 60px; } .abi-wheel.help .abi-place { --d: 50px; } .abi-place.alone { --d: 50px; } .abi-mid { width: 206px; gap: 3px; padding: 0 3px 3px; } .abi-mid .abi-scene { width: 108px; height: 60px; } .abi-name { font-size: 19px; } .abi-line, .abi-keys { font-size: 12px; line-height: 1.25; } .abi-what { top: calc(100% + 7px); font-size: 14px; } .abi-place:nth-of-type(5) .abi-what { top: auto; bottom: calc(100% + 7px); } .abi-foot { display: none; } }
 @media (max-width: 420px) { .abi-wheel.help { --rx: 142px; --ry: 158px; } .abi-mid { width: 190px; } }
 @media (prefers-reduced-motion: reduce) { .abi-badge.kick .abi-face, .abi-badge.dud, .abi-badge.turn .abi-face, .abi-badge.turn .abi-mini, .abi-place.want::before, .les { animation: none; } .abi-wheel, .abi-place { transition: none; } }

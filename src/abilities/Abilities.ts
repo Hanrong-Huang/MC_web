@@ -180,7 +180,7 @@ export class Abilities {
   move(): Move | null { return this.lent ?? (this.guest && this.chosen ? alone(this.chosen) : this.chosen ? fit(this.list, this.chosen, this.second, this.known) : null); }
   onPick: ((q: Move) => void)[] = [];
   /** A lesson puts one into the hand, and takes it back (null). */
-  lend(q: Move | null): void {
+  lend(q: Move | null): void { if (q) this.badge.hush();
     if (q === this.lent) return;
     if (!this.lent && !this.guest) this.before_ = { chosen: this.chosen, second: this.second };
     this.lent = q; this.guest = false;

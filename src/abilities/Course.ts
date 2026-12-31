@@ -40,10 +40,10 @@ const ALONE: Record<AbilityId, { one: (tap: Msg) => Msg; then: (tap: Msg) => Msg
   shrink: { one: (tap) => m('{tap} to become small', { tap }), then: (tap) => m('{tap} to grow again', { tap }), secs: 14 },
 };
 const TOGETHER: Record<string, Words> = {
-  'flip+rewind': { one: (tap) => m('{tap} to fall up', { tap }), two: (tap) => m('{tap} to slam down', { tap }), secs: 9 },
-  'brush+rewind': { one: (tap) => m('{tap} to wet the brush', { tap }), two: (tap) => m('Run a circle round the straw figures, then {tap}', { tap }), secs: 4 },
+  'flip+rewind': { one: (tap) => m('{tap} to fall up', { tap }), two: (tap) => m('{tap} to slam down', { tap }), then: m('Three slams, each harder than the last'), secs: 9 },
+  'brush+rewind': { one: (tap) => m('{tap} to wet the brush', { tap }), two: (tap) => m('Run a circle round the straw figures, then {tap}', { tap }), then: m('Your path turns into a blade'), secs: 4 },
   'brush+flip': { one: (tap) => m('Face the straw figures and {tap} to paint under them', { tap }), two: (tap) => m('{tap} to turn the ink over', { tap }), then: m('Walk onto the ink and you go up too'), secs: 7 },
-  'brush+shrink': { one: (tap) => m('Face the straw figures and {tap} to paint under them', { tap }), two: (tap) => m('{tap} and everyone on the ink turns tiny', { tap }), then: m('Walk into one to kick it. Jump on it to flatten it'), secs: 9 },
+  'brush+shrink': { one: (tap) => m('Face the straw figures and {tap} to paint under them', { tap }), two: (tap) => m('{tap} and everyone on the ink turns tiny', { tap }), then: m('Walk into one and kick it away'), secs: 9 },
   'shrink+flip': { one: (tap) => m('{tap} to become small', { tap }), two: (tap) => m('{tap} to stick to walls', { tap }), then: m('Walk at the wall to climb it'), secs: 18 },
   'rewind+shrink': { one: (tap) => m('Walk up to the straw figures, then {tap} to go back', { tap }), two: (tap) => m('Now, quickly: {tap}. The one you were stays and fights', { tap }), then: m('They all go for the other you. Nobody sees you'), secs: 7 },
 };

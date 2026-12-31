@@ -55,7 +55,7 @@ const home: Record<string, string> = {
   '{tap} to fall up': '{tap}，翻上天', '{tap} to slam down': '{tap}，砸下来', '{tap} to wet the brush': '{tap}，蘸上墨',
   'Run a circle round the straw figures, then {tap}': '绕着草人跑一圈，然后{tap}',
   'Face the straw figures and {tap} to paint under them': '对着草人，{tap}，把墨画到它们脚下', '{tap} to turn the ink over': '{tap}，把墨翻过来', 'Walk onto the ink and you go up too': '走进墨里，你也能升上去',
-  '{tap} and everyone on the ink turns tiny': '{tap}，墨上的全都变小', 'Walk into one to kick it. Jump on it to flatten it': '走过去撞一下，把它踢飞。跳上去，把它踩扁',
+  '{tap} and everyone on the ink turns tiny': '{tap}，墨上的全都变小', 'Walk into one and kick it away': '走过去撞一下，把它踢飞', 'Three slams, each harder than the last': '连砸三次，一次比一次重', 'Your path turns into a blade': '走过的路变成了刀，圈里的全挨刀',
   '{tap} to stick to walls': '{tap}，手脚就能吸住墙', 'Walk at the wall to climb it': '朝着墙走，就能爬上去', 'Jump to let go. Land on the straw figure\'s head': '跳一下就松手，往草人头上落',
   'Walk up to the straw figures, then {tap} to go back': '朝草人走几步，{tap}，回到刚才', 'Now, quickly: {tap}. The one you were stays and fights': '趁现在{tap}，刚才的你会留下来打', 'They all go for the other you. Nobody sees you': '它们都去追那个你，没人看得见你',
   'up': '上', 'up and right': '右上', 'down and right': '右下', 'down': '下', 'down and left': '左下', 'up and left': '左上',

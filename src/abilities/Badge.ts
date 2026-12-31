@@ -162,6 +162,8 @@ export class Badge {
     if (touchUI()) this.foot.textContent = ''; else put(this.foot, m('{key}: what they do', { key: keyMsg(bindingFor('tip')) }));
     this.tell();
   }
+  /** What was picked last needs no saying any more. */
+  hush(): void { if (this.said > 0) { this.said = 0; this.next.classList.remove('shown', 'picked'); this.drawn = ''; } }
   /** (picked before the wheel was there at all) */
   ready_(): void { this.all = this.a.places(); this.mark = null; }
   draw_(): void { if (!this.disc.classList.contains('quick')) return; this.disc.classList.remove('quick'); document.documentElement.classList.add('abi-open'); }
