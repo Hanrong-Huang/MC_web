@@ -13,6 +13,7 @@ import type { Manner } from './Manner';
 import { moveBody } from '../gravity';
 import { CLOAK } from '../../gear/data';
 import type { Run } from './Run';
+import type { Tie } from '../together/Party';
 
 const GRAVITY = 32;
 
@@ -118,6 +119,8 @@ export class Actor {
   home: Vec3;
   /** where its soles started: far below that it has fallen off its face */
   readonly floor: number;
+  /** friends in the same rift know this one too (together/Party.ts) */
+  net: Tie | null = null;
   /** it has noticed the player */
   awake = false;
   walked = 0;
@@ -297,7 +300,8 @@ export class Actors {
 
   hit(a: Actor, h: Hit): boolean {
     if (a.dead) return false;
-    const run = this.run;
+    const run = this.run, far = run.party?.blow(a, h);
+    if (far !== undefined) return far;
     let dmg = a.kind.guard ? a.kind.guard(a, h.dmg, h) : h.dmg;
     if (dmg <= 0 && h.breaks && a.kind.weight < 0.8 && !a.kind.open) { // the shield goes, and the balance with it
       a.kind.guard!(a, h.dmg, { ...h, from: 'slam' });
@@ -308,6 +312,7 @@ export class Actors {
     const need = a.kind.poise ?? (a.kind.open || a.maxHp >= 120 || a.maxHp < 30 ? 0 : 9);
     if (need > 0 && a.reeling <= 0) a.shaken = Math.min(1, a.shaken + (h.breaks ? 4 : h.heavy ? 2.5 : 1) / need);
     a.sore = 0;
+    run.party?.hurt(a, dmg);
     a.hp -= dmg; a.flash = a.dull ? 0.12 : 1; a.awake = true;
     const dx = a.pos.x - h.x, dz = a.pos.z - h.z, l = Math.hypot(dx, dz) || 1, w = 1 - a.kind.weight * 0.85;
     a.vel.x += dx / l * h.push * w; a.vel.z += dz / l * h.push * w;
@@ -319,7 +324,7 @@ export class Actors {
       run.sfx('break', { x: a.pos.x, y: a.my, z: a.pos.z }); run.shake(0.2, 0.12);
     }
     const beat = a.hp <= 0;
-    run.host.entities.onPlayerHit?.({ x: a.pos.x, y: a.pos.y + (a.up > 0 ? 0 : a.kind.box.h - 1), z: a.pos.z }, Math.round(dmg), h.heavy, false);
+    if (!run.party?.quietly) run.host.entities.onPlayerHit?.({ x: a.pos.x, y: a.pos.y + (a.up > 0 ? 0 : a.kind.box.h - 1), z: a.pos.z }, Math.round(dmg), h.heavy, false);
     if (beat) this.beat(a); else a.kind.hurt?.(a, run);
     return true;
   }
@@ -332,14 +337,14 @@ export class Actors {
   }
 
   /** It went over the edge and is gone: as good as beaten. */
-  lost(a: Actor): void { if (!a.dead) this.beat(a); }
+  lost(a: Actor): void { if (!a.dead) { this.run.party?.gone(a); this.beat(a); } }
 
   /** Let go of one that nobody sees any more. */
   away(a: Actor): void { const i = this.list.indexOf(a); if (i < 0) return; this.list.splice(i, 1); this.run.scene.remove(a.group); a.dispose(); }
 
   update(dt: number, real = dt): void {
     const run = this.run, l = this.list;
-    for (let i = 0; i < l.length; i++) l[i].update(run, dt, real);
+    for (let i = 0; i < l.length; i++) if (!run.party?.follow(l[i], real)) l[i].update(run, dt, real);
     // they keep off one another as they go (`apart` sees to what still touches)
     for (let i = 0; i < l.length; i++) {
       const a = l[i];

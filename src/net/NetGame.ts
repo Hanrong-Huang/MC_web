@@ -98,6 +98,8 @@ export class NetGame {
 
   // --- the line drops and comes back --------------------------------------------------
 
+  /** (the rift you are in wants to know too) */
+  onBack: (fresh: boolean) => void = () => {};
   private back(w: Welcome, fresh: boolean): void {
     this.adopt(w);
     this.sync.beginResync(this.net.waitingCells(w, fresh), fresh);
@@ -109,6 +111,7 @@ export class NetGame {
     // (goes out after the edits that are sent again, so it is the newest state)
     if (fresh) this.net.send({ t: 'save', save: this.h.save() });
     if (this.h.sleeping()) this.net.send({ t: 'sleep', on: true });
+    this.onBack(fresh);
   }
 
   // --- messages this side of the game handles -------------------------------------------

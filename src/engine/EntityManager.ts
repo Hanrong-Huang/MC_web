@@ -1634,7 +1634,7 @@ export class EntityManager {
         p.applyKnockback(p.pos.x - x, p.pos.z - z, (1 - d / range) * 14);
       }
     }
-    this.net?.send({ t: 'fx', fx: { k: 'boom', x, y, z, power, cause } });
+    if (!this.apart) this.net?.send({ t: 'fx', fx: { k: 'boom', x, y, z, power, cause } });
     for (const e of this.mobList) {
       if (!this.isMob(e) || e.dead) continue;
       const d = Math.hypot(e.pos.x - x, e.pos.y + e.box.h / 2 - y, e.pos.z - z);
@@ -1672,13 +1672,15 @@ export class EntityManager {
   // grants every pickup exactly once.
 
   private now(): number { return performance.now() / 1000; }
+  /** in a rift: what lies about and flies there is nobody else's */
+  private get apart(): boolean { return this.world.dimension === RIFT; }
 
   /** Add a new entity; a shared kind made here (not rebuilt from the
    *  network) gets a network id, and we own it. */
   private register(e: Entity): void {
     lazyMatrices(e.mesh);
     this.entities.push(e);
-    if (this.net && !this.netApplying && NET_KINDS.has(e.kind)) {
+    if (this.net && !this.apart && !this.netApplying && NET_KINDS.has(e.kind)) {
       e.nid = `${this.net.myId}.${++this.netCounter}`;
       this.byNid.set(e.nid, e);
     }
@@ -1710,7 +1712,7 @@ export class EntityManager {
     const seen = new Set<number>();
     for (const r of list) {
       const pose = r.pose;
-      if (!pose || pose.dim !== this.world.dimension) continue;
+      if (!pose || pose.rift || pose.dim !== this.world.dimension) continue;
       let t = this.remoteTargets.get(r.id);
       if (!t) { t = new RemotePlayerTarget(r.id, r.name); this.remoteTargets.set(r.id, t); }
       t.pos.x = pose.x; t.pos.y = pose.y; t.pos.z = pose.z;
@@ -1880,11 +1882,12 @@ export class EntityManager {
   private netDimCheck(): void {
     const dim = this.world.dimension;
     if (dim === this.lastDim) return;
-    const first = this.lastDim === '';
+    const first = this.lastDim === '', back = this.lastDim === RIFT;
     this.lastDim = dim;
     if (first) return;
     for (const e of this.entities) {
       if (!e.nid || e.dead) continue;
+      if (back && !e.remote) this.stream.forget(e); // (the others have not seen it since)
       if (e.remote) { e.dead = true; e.netSilent = true; continue; }
       if (e.kind === 'drop' || isVehicle(e.kind) || (e.tamed && e.ownerName === 'player')) continue;
       e.dead = true;
@@ -2327,7 +2330,7 @@ export class EntityManager {
       }
     }
     this.updateCorpses(dt);
-    if (this.net) this.netTick(dt);
+    if (this.net && !this.apart) this.netTick(dt);
   }
 
   /** Vanilla death: the body tips onto its side, flushed red, then vanishes in a
@@ -2380,7 +2383,7 @@ export class EntityManager {
       e.vel.y += dy * pull * up;
       e.vel.z += dz * pull;
       // (nobody else has seen it yet: no need to ask the server who gets it)
-      if (dist < 0.6 && this.net && (!this.net.modern || this.stream.knows(e))) {
+      if (dist < 0.6 && this.net && !this.apart && (!this.net.modern || this.stream.knows(e))) {
         this.requestPick(e);
       } else if (dist < 0.6) {
         const leftover = this.pickupDrop(e);
@@ -3999,7 +4002,7 @@ export class EntityManager {
     // spawn attempts once per second
     if (++this.spawnTick >= 20) {
       this.spawnTick = 0;
-      if (!this.net) this.mergeDrops();
+      if (!this.net || this.apart) this.mergeDrops();
       this.trySpawns(isNight);
     }
   }

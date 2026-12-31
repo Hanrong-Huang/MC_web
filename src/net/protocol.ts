@@ -84,6 +84,8 @@ export interface Pose {
   sleeping: boolean;
   /** survival | creative (mobs leave creative players alone) */
   mode?: NetMode;
+  /** in a rift with you (told by their own game, never by the server): on the other face, or lying on the ground */
+  over?: boolean; fallen?: boolean;
   /** gone into a rift: this is where its gate stands, and nobody is to be seen here */
   rift?: boolean;
 }

@@ -34,6 +34,8 @@ import { heap, load, loose, Pull } from './pull';
 import { SORES } from './ray';
 import { Riddle } from './riddle';
 import { RIDDLES, STRAY, type At } from './scales';
+import { CityShare } from './share';
+import type { Prey } from '../together/Party';
 
 const LOW = 48, HIGH = 66;
 const heldName = (id: number | undefined): string => (id === undefined ? '' : def(id).name);
@@ -76,12 +78,15 @@ interface Fight {
   /** seconds in this state or wave */
   t: number;
   /** still to come up: kind, face */
-  queue: { id: FoeId; up: 1 | -1 }[];
+  queue: { id: FoeId; up: 1 | -1; /** (friends) whom it is after */ by?: number }[];
   next: number;
   walls: Curtain[];
   /** seconds the whole of it has lasted */
   took: number;
+  /** (friends) you are in there: the light lets you in, and not out again */
+  in?: boolean;
 }
+export type { Fight };
 
 /** It snows again, on both of them. */
 function snowing(run: Run, dt: number): void {
@@ -98,6 +103,9 @@ export class City extends Level {
   override readonly made = 'tile';
   override readonly twin = true;
   override get cast(): Cast { return cityCast; }
+  /** what friends share of it */
+  private share_: CityShare | null = null;
+  override get shared(): CityShare { return this.share_ ??= new CityShare(this, this.run); }
   readonly parts: Part[];
   readonly air: Air;
   readonly court: Court;
@@ -140,7 +148,7 @@ export class City extends Level {
     setPack(run, this.pack);
     this.pull = new Pull(run, this.pack);
     this.riddles = RIDDLES.map((q) => new Riddle(q, run));
-    this.court = new Court(run, this.pack, () => { this.won_ = true; this.place.way(true); }, (hp) => this.hearts(hp), this.pull);
+    this.court = new Court(run, this.pack, () => { this.won_ = true; this.place.way(true); this.run.party?.band.shut(); }, (hp) => this.hearts(hp), this.pull);
     this.air = this.court.air;
     this.parts = [{ name: m('The Broken Bridge'), camp: 'start' }];
     if (map.all('camp:market').length) this.parts.push({ name: m('The Night Market'), camp: 'camp:market' });
@@ -291,14 +299,26 @@ this.stray = []; this.lie = STRAY.filter((q) => q[1] < from + 4);
 
   private wave(f: Fight, n: number): void {
     f.wave = n; f.t = 0; f.next = 0.15;
-    const mine = this.run.player.up;
+    const party = this.run.party;
     if (BIG[f.waves[n][0][0]]) { this.hearts(8); f.next = 1.8; } // a breath before the big one
-    for (const [id, count, where] of f.waves[n]) for (let i = 0; i < count; i++) f.queue.push({ id, up: where === 'here' ? mine : -mine as 1 | -1 });
+    const who = this.hunted(f); let k = f.wave;
+    for (const [id, count, where] of f.waves[n]) for (let i = 0, c = BIG[id] ? 1 : Math.round(count * (1 + 0.5 * (who.length - 1))); i < c; i++) {
+      const q = who[k++ % who.length], up = q.p.up;
+      f.queue.push({ id, up: where === 'here' ? up : -up as 1 | -1, ...(party ? { by: q.id } : {}) });
+    }
+  }
+
+  /** Whom they are after: you, or all of you who are in there. */
+  private hunted(f: Fight): { id: number; p: Prey }[] {
+    const party = this.run.party, me = { id: party?.me ?? 0, p: this.run.player as unknown as Prey };
+    if (!party) return [me];
+    const all = party.standing(), l = all.filter((s) => s.p.pos.z > f.z0 - 1 && s.p.pos.z < f.z1 + 1);
+    return l.length ? l : all.length ? all : [me];
   }
 
   /** The next one comes up: at a free spot of its street, not on top of the player. */
   private raise(f: Fight): void {
-    const q = f.queue.shift()!, p = this.run.player, big = !!BIG[q.id];
+    const q = f.queue.shift()!, party = this.run.party, who = party ? this.hunted(f) : null, one = who?.find((s) => s.id === q.by) ?? who?.[0], p = one?.p ?? this.run.player, big = !!BIG[q.id];
     const spots = this.run.map.all(`foe:${f.n}${q.up > 0 ? '+' : '-'}`);
     let best: Spot | null = null, score = -1e9;
     for (const s of spots) {
@@ -310,11 +330,17 @@ this.stray = []; this.lie = STRAY.filter((q) => q[1] < from + 4);
     }
     if (!best) return;
     const a = this.run.actors.add(KINDS[q.id], best.x, best.y, best.z, q.up, Math.atan2(best.x - p.pos.x, best.z - p.pos.z));
+    if (party) { if (big) a.hp = a.maxHp = Math.round(a.maxHp * (1 + 0.6 * (party.size - 1))); party.add(a, one!.id); }
+    this.rises(best, q.up, big, a.my);
+  }
+  /** What it looks like when one does. */
+  rises(best: { x: number; y: number; z: number }, up: 1 | -1, big: boolean, my: number): void {
+    const q = { up };
     for (let i = 0, n = particles.amount(big ? 40 : 14); i < n; i++) {
       const u = i / n * 6.28, v = big ? 4 : 2;
       particles.add({ kind: P.PUFF, x: best.x, y: best.y + 0.2 * q.up, z: best.z, vx: Math.cos(u) * v, vy: 0.8 * q.up, vz: Math.sin(u) * v, life: 0.6, size: 0.3, grow: big ? 1.3 : 0.7, r: 0.6, g: 0.5, b: 0.4, a: 0.5, drag: 3, outT: 0.45 });
     }
-    if (big) { this.run.shake(0.5, 0.25); this.run.sfx('slam', { x: best.x, y: best.y, z: best.z, pitch: -6 }); } else this.run.sfx('swish', { x: best.x, y: a.my, z: best.z, pitch: 3, vol: 0.6 });
+    if (big) { this.run.shake(0.5, 0.25); this.run.sfx('slam', { x: best.x, y: best.y, z: best.z, pitch: -6 }); } else this.run.sfx('swish', { x: best.x, y: my, z: best.z, pitch: 3, vol: 0.6 });
   }
 
   /** Back to the street, at the nearest of its spots. */
@@ -357,12 +383,15 @@ this.stray = []; this.lie = STRAY.filter((q) => q[1] < from + 4);
     this.gates(real);
     this.pack.update(dt);
     for (const f of this.fights) {
-      if (f.state === 'wait' && !p.dead && p.pos.z < f.z1 - 2.2 && p.pos.z > f.z0) this.close(f);
+      if (f.state === 'wait' && !p.dead && p.pos.z < f.z1 - 2.2 && p.pos.z > f.z0) { if (run.party && !run.party.leads) this.shared.near(f.n); else this.close(f); }
       if (f.state === 'on') this.fight(f, dt);
       else if (f.state === 'over' && (f.t += dt) > 1.1) { f.state = 'done'; this.pack.pen = { z0: -1e9, z1: 1e9 }; run.sfx('gate'); for (const w of f.walls) w.shut = false; }
       for (const w of f.walls) w.update(real, p.pos.x, p.pos.y, p.pos.z);
     }
-    if (this.lie.length) this.lie = this.lie.filter(([x, z, up]) => { if (this.run.player.pos.z - z > 60 || !this.run.world.isSolidAt(Math.floor(x), up > 0 ? LOW - 1 : HIGH, Math.floor(z))) return true; this.stray.push(this.run.actors.add(load, x, up > 0 ? LOW : HIGH, z, up, x % 0.6)); return false; });
+    if (this.lie.length) this.lie = this.lie.filter(([x, z, up]) => {
+      const party = this.run.party, id = `s${x},${z}g${party?.gen ?? 0}`;
+      if (party?.has(id)) return false; // (a friend has pushed it about already)
+      if (this.run.player.pos.z - z > 60 || !this.run.world.isSolidAt(Math.floor(x), up > 0 ? LOW - 1 : HIGH, Math.floor(z))) return true; { const a = this.run.actors.add(load, x, up > 0 ? LOW : HIGH, z, up, x % 0.6); party?.add(a, 0, id); this.stray.push(a); } return false; });
     for (const r of this.riddles) r.update(real, !r.plan.after || this.fights[r.plan.after - 1]?.state === 'done');
     for (let i = 0; i < this.treats.length; i++) this.treasure(real, i);
     this.court.update(dt, real);
@@ -394,22 +423,25 @@ this.stray = []; this.lie = STRAY.filter((q) => q[1] < from + 4);
     for (let x = a.x; x <= b.x; x++) this.run.world.setBlock(x, a.y + row, a.z, id);
   }
 
-  private close(f: Fight): void {
-    f.state = 'on';
+  close(f: Fight, told = false): void {
+    f.state = 'on'; f.in = false;
     for (const w of f.walls) w.shut = true;
     this.pack.pen = { z0: f.z0, z1: f.z1 };
     this.run.sfx('gate');
-    this.wave(f, 0);
+    if (!told) this.wave(f, 0);
   }
 
   private fight(f: Fight, dt: number): void {
     const run = this.run, p = run.player;
+    if (run.party) { f.in = p.pos.z < f.z1 - 0.3 && p.pos.z > f.z0 + 0.3 || (!!f.in && p.pos.z < f.z1 + 2 && p.pos.z > f.z0 - 2); }
     // the curtains are as good as a wall
-    if (p.pos.z > f.z1 - 0.4) { p.pos.z = f.z1 - 0.4; p.vel.z = Math.min(0, p.vel.z); }
-    if (p.pos.z < f.z0 + 0.4) { p.pos.z = f.z0 + 0.4; p.vel.z = Math.max(0, p.vel.z); }
+    if (!run.party || f.in) {
+      if (p.pos.z > f.z1 - 0.4) { p.pos.z = f.z1 - 0.4; p.vel.z = Math.min(0, p.vel.z); }
+      if (p.pos.z < f.z0 + 0.4) { p.pos.z = f.z0 + 0.4; p.vel.z = Math.max(0, p.vel.z); }
+    }
     f.took += dt;
     for (const a of run.actors.list) {
-      if (loose(a) && (a.pos.z > f.z1 + 3 || a.pos.z < f.z0 - 3)) continue;
+      if ((loose(a) && (a.pos.z > f.z1 + 3 || a.pos.z < f.z0 - 3)) || (run.party && !run.party.owns(a))) continue;
       const w = a.kind.box.w / 2;
       if (a.pos.z > f.z1 - w) { a.pos.z = f.z1 - w; a.vel.z = Math.min(0, a.vel.z); } else if (a.pos.z < f.z0 + w) { a.pos.z = f.z0 + w; a.vel.z = Math.max(0, a.vel.z); }
       // thrown onto a roof: it doesn't stay up there, or the fight would never end
@@ -417,9 +449,10 @@ this.stray = []; this.lie = STRAY.filter((q) => q[1] < from + 4);
       else if ((a.n.high = (a.n.high ?? 0) + dt) > 2.5) this.down(f, a);
     }
     f.t += dt;
-    while (this.pack.calls > 0) { this.pack.calls--; for (let i = 0; i < 3; i++) f.queue.push({ id: 'imp', up: -p.up as 1 | -1 }); }
+    if (run.party && !run.party.leads) { if (this.pack.calls > 0) { this.pack.calls = 0; run.party.level('calls', f.n); } return; }
+    while (this.pack.calls > 0) { this.pack.calls--; const who = this.hunted(f); for (let i = 0; i < 3 + who.length - 1; i++) { const q = who[i % who.length]; f.queue.push({ id: 'imp', up: -q.p.up as 1 | -1, ...(run.party ? { by: q.id } : {}) }); } }
     if (f.queue.length) {
-      if ((f.next -= dt) <= 0 && this.foes() < 12) { this.raise(f); f.next = 0.18; }
+      if ((f.next -= dt) <= 0 && this.foes() < (run.party ? 16 : 12)) { this.raise(f); f.next = 0.18; }
       return;
     }
     const left = this.foes(), last = f.wave >= f.waves.length - 1;
@@ -431,7 +464,7 @@ this.stray = []; this.lie = STRAY.filter((q) => q[1] < from + 4);
   private foes(): number { let n = 0; for (const a of this.run.actors.list) if (!a.dead && !loose(a) && a.kind !== cask) n++; return n; }
 
   /** Clean: hearts back, a breath, and the way opens. */
-  private won(f: Fight): void {
+  won(f: Fight): void {
     const p = this.run.player;
     f.state = 'over'; f.t = 0;
     this.pack.clear();
@@ -504,7 +537,7 @@ this.stray = []; this.lie = STRAY.filter((q) => q[1] < from + 4);
   }
   override ready(i: number): boolean { return this.fights.every((f) => f.state !== 'on' && (f.c.z < this.run.map.at(this.parts[i].camp).z || f.state !== 'wait')); }
 
-  beaten(a: Actor): void { if (a.kind !== cask && !loose(a)) { this.kills++; this.killT = 0; } }
+  beaten(a: Actor): void { if (a.kind === cask) this.run.party?.level('cask', a.n.key); if (a.kind !== cask && !loose(a)) { this.kills++; this.killT = 0; } }
   slammed(n: number): void { if (n) this.slams++; }
 
   dispose(): void {

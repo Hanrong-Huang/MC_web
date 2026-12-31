@@ -32,6 +32,7 @@ import { showResults, type Result } from './Results';
 import type { Air, Level } from './Level';
 import { RiftUI } from './UI';
 import { View } from './View';
+import type { Party } from '../together/Party';
 
 type Make = (run: Run) => Level;
 /** seen from the side, a jump still counts this long after the edge */
@@ -77,6 +78,8 @@ export class Run implements PlayerRules {
   readonly paw: Paw | null = null;
   /** what the player put down at the camps of a run */
   readonly camps: Camps | null = null;
+  /** friends who are in here too (together/); null when you play alone */
+  party: Party | null = null;
   /** what makes another go harder */
   readonly hard: Set<Hard>;
   part: number;
@@ -163,12 +166,13 @@ export class Run implements PlayerRules {
   reach(part: number, cold = false): void {
     if (part <= this.part) return;
     this.part = part;
+    this.party?.tell('camp', part);
     this.save.far = Math.max(part, this.save.far ?? 0);
     this.t = 0;
     if (cold) { this.ui.part(this.level.parts[part].name, true); this.level.pass(part); this.ui.guide.again(); this.crew.pass(); return; }
-    this.save.part = part;
+    this.save.part = Math.max(this.save.part, part); // (a friend's run may be behind your own)
     const p = this.player;
-    p.hp = 20;
+    if (!p.dead) p.hp = 20;
     if (p.hunger < 14) p.hunger = 14;
     this.sfx('camp');
     this.ui.part(this.level.parts[part].name);
@@ -181,12 +185,22 @@ export class Run implements PlayerRules {
   /** The player's health ran out, or the player fell out of the place. */
   fell(): boolean {
     if (this.retrying) return true;
+    const how = this.party?.fell();
+    if (how === 'down') return true;
+    this.retry(how === 'camp');
+    return true;
+  }
+  /** `alone`: the others play on, so the place stays as it is. */
+  private retry(alone: boolean): void {
     this.retrying = true;
     if (!this.home) this.save.falls++;
     this.sfx('retry');
-    void this.again();
-    return true;
+    this.party?.hold();
+    void this.again(alone);
   }
+  /** (together) back to the camp alone; everybody begins the part again */
+  camped(): void { if (!this.retrying) this.retry(true); }
+  wipe(): void { if (!this.retrying) this.retry(false); }
   /** May the player ask to go on from the last camp? (Not at home, and not once the boss has fallen.) */
   get astray(): boolean { const b = this.level.boss; return !this.home && !(b && b.phase > 0 && b.hp <= 0) && !this.save.bag?.paid && this.seal.state === 'none' && !this.view.moving; }
   /** Fell out of the place: back to the last safe spot for a heart, or, with no
@@ -231,7 +245,7 @@ export class Run implements PlayerRules {
     if (!this.over && this.player.dead) { this.fell(); return Promise.resolve(); }
     return this.host.lift(seconds);
   }
-  private async again(): Promise<void> {
+  private async again(alone = false): Promise<void> {
     const p = this.player, hunger = p.hunger;
     p.dead = true; // (no control and no blows until you stand again)
     await this.host.cover(0.28);
@@ -241,15 +255,19 @@ export class Run implements PlayerRules {
       p.hunger = Math.max(10, hunger);
       if (bed) this.stand(bed, 1);
       else {
-        this.part = this.save.part;
+        if (!this.party) this.part = this.save.part;
         this.stand();
-        this.actors.clear();
-        this.level.begin(this.part);
-        this.crew.begin();
+        this.party?.back();
+        if (!alone) {
+          this.actors.clear();
+          this.level.begin(this.part);
+          this.crew.begin();
+        }
       }
       this.host.arrive();
     }
     this.retrying = false;
+    this.party?.go();
     void this.host.lift(0.35);
   }
 
@@ -294,6 +312,7 @@ export class Run implements PlayerRules {
 
   /** The ability key: in this rift, whatever its rule is. */
   ability(): void {
+    if (this.player.dead) this.party?.give_up();
     if (this.player.dead || !this.host.playing()) return;
     this.crew.end();
     const own = this.level.ability();
@@ -368,10 +387,12 @@ export class Run implements PlayerRules {
     // (after a dodge at the last moment everything but you takes its time)
     const live = this.combat.stop > 0 ? 0 : dt * Math.min(this.combat.dodge.pace, this.blows.pace, this.show.pace);
     this.show.update(dt); this.blows.update(live);
-    this.level.update(live, dt);
+    const with_ = !!this.party?.with; // (what friends share goes on for all of them, whatever your own eyes make of it)
+    this.level.update(with_ ? dt : live, dt);
     const pace = this.level.pace() * (this.hard.has('fast') ? 1.25 : 1);
     if (live > 0 && pace > 0) this.actors.update(live * pace, live);
     this.actors.apart(dt);
+    this.party?.update(dt);
     this.bars.update(this.actors.list, dt);
     this.level.manner.update(dt);
     this.view.update(dt);
@@ -519,6 +540,7 @@ export class Run implements PlayerRules {
 
   dispose(): void {
     this.over = true;
+    this.party?.dispose();
     this.player.late = 0;
     this.combat.reset(); this.show.reset(true);
     this.audio.leave();
