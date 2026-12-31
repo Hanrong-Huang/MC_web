@@ -105,7 +105,27 @@ function pendulum(c: Ctx): void {
   put(c, p);
 }
 
-export const FOLK_PAINTERS: Record<string, (c: Ctx) => void> = { great_brush: brush, iron_fan: fan, paper_knife: knife, match_staff: match, slingshot: sling, second_hand: second, returning_bow: returning, pendulum };
+/** Rows of letters, one a pixel. */
+const rows = (c: Ctx, pal: Record<string, string>, r: string[]): void => { const p: Pix = new Array(N * N).fill(null); r.forEach((l, y) => { for (let x = 0; x < N; x++) if (pal[l[x]]) p[at(x, y)] = pal[l[x]]; }); put(c, p); };
+/** The iron hook off the corner of a roof, on a red cord. */
+const hook = (c: Ctx): void => rows(c, { i: '#9fb0bd', I: '#5f707e', w: '#e6eef3', r: '#d0452f', R: '#8f2a1c', g: '#e0ac3c', t: '#4f8f86' }, ['................', '........wii.....', '......wiiIIii...', '.....wiI...IiI..', '.....iI.....iI..', '.....iI.....iI..', '.....I......iI..', '...........wiI..', '..........wiI...', '.........wiI....', '........tiI.....', '.......ttt......', '......gRr.......', '..r..rR.........', '.rRrrR..........', '..R.............']);
+/** Two short blades, one light and one dark, each the other's shadow. */
+function blades(c: Ctx): void {
+  const p: Pix = new Array(N * N).fill(null);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (const m of [0, 1]) {
+    const X = m ? N - 1 - x : x, a = X - y + 15, s = X + y - 15;
+    if (a < 4 || a > 27 || Math.abs(s) > (a === 10 ? 2 : 1) || (a > 25 && s !== 0)) continue;
+    const k = a < 10 ? (a % 2 ? (m ? '#3a4a78' : '#a8432f') : (m ? '#5a6ca0' : '#d0674a')) : a === 10 ? '#e0ac3c' : m ? (s < 0 ? '#7f93c8' : s === 0 ? '#4f60a0' : '#2f3a6c') : s < 0 ? '#ffffff' : s === 0 ? '#c9d6e2' : '#7f90a2';
+    if (!m || !p[at(x, y)]) p[at(x, y)] = k;
+  }
+  put(c, p);
+}
+/** A bell made like a little roof, snow on it, a snowball for a clapper. */
+const bell = (c: Ctx): void => rows(c, { s: '#ffffff', S: '#cfe0ee', t: '#5f7f98', T: '#41586e', l: '#86a8c0', g: '#e0ac3c', G: '#a06a20', r: '#c8452f' }, ['.......gg.......', '......g..g......', '......g..g......', '.......gg.......', '......sssS......', '.....ssssSS.....', '....sslttTSS....', '....slltttTS....', '....lltttTTT....', '...llttttTTTT...', '...lltggggTTT...', '..lltttttTTTTT..', '.lltttttttTTTTT.', '.gGgGgGgGgGgGgG.', '......sssS......', '.......sS.......']);
+/** A key for a spring: two brass wings on a square shaft. */
+const winder = (c: Ctx): void => rows(c, { g: '#ffe08a', G: '#d9a441', b: '#9a6a22', i: '#9fb0bd', I: '#5f707e' }, ['................', '.ggG......gGG...', 'gGGGG....gGGGb..', 'gG..Gb..gG..Gb..', 'gG..GGggGG..Gb..', '.GGGGGGGGGGGb...', '..bbbGGGGbbb....', '......GGb.......', '......GGb.......', '......iiI.......', '......iiI.......', '......iiI.......', '......iiI.......', '.....iiiII......', '......iiI.......', '................']);
+
+export const FOLK_PAINTERS: Record<string, (c: Ctx) => void> = { great_brush: brush, iron_fan: fan, paper_knife: knife, match_staff: match, slingshot: sling, second_hand: second, returning_bow: returning, pendulum, eave_hook: hook, mirror_blades: blades, snow_bell: bell, winding_key: winder };
 
 /** A coat button with four holes, 16x16. */
 export function button(c: Ctx, col = '#d8553a', light = '#f58d68', dark = '#96301f'): void {

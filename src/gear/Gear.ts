@@ -94,7 +94,7 @@ export class Gear {
     audio.play('anchorDeplete', 0.7);
     for (let i = 0, c = particles.amount(40); i < c; i++) { // a ring of light runs out to where it reaches
       const u = i / c * 6.283;
-      particles.add({ kind: P.DOT, x: p.pos.x + Math.cos(u) * 0.6, y: p.pos.y + 0.5, z: p.pos.z + Math.sin(u) * 0.6, vx: Math.cos(u) * 15, vy: 0, vz: Math.sin(u) * 15, life: 0.55, size: 0.2, grow: 0.1, r: 1, g: 0.72, b: 0.28, a: 0.85, add: true, lit: LIT.SELF, drag: 0.9, outT: 0.25 });
+      particles.add({ kind: P.PIXEL, x: p.pos.x + Math.cos(u) * 0.6, y: p.pos.y + 0.5, z: p.pos.z + Math.sin(u) * 0.6, vx: Math.cos(u) * 15, vy: 0, vz: Math.sin(u) * 15, life: 0.55, size: 0.1, grow: 0, r: 1, g: 0.72, b: 0.28, a: 0.85, lit: LIT.SELF, drag: 0.9, outT: 0.25 });
     }
     const inv = p.inventory, s = inv.getSelected();
     if (s && p.mode === 'survival' && Math.random() < 1 / (1 + enchLevel(s, 'unbreaking'))) {
@@ -105,7 +105,7 @@ export class Gear {
   }
   private fresh = 0;
   private stopped(x: number, y: number, z: number): void {
-    for (let i = 0; i < 12; i++) { const u = i / 12 * 6.283; particles.add({ kind: P.DOT, x: x + Math.cos(u) * 0.55, y: y + Math.sin(u) * 0.55, z, vx: 0, vy: 0, vz: 0, life: 1.2, size: i % 3 ? 0.07 : 0.13, r: 1, g: 0.74, b: 0.3, a: 0.9, add: true, lit: LIT.SELF, outT: 0.6 }); }
+    for (let i = 0; i < 12; i++) { const u = i / 12 * 6.283; particles.add({ kind: P.PIXEL, x: x + Math.cos(u) * 0.55, y: y + Math.sin(u) * 0.55, z, vx: 0, vy: 0, vz: 0, life: 1.2, size: i % 3 ? 0.07 : 0.13, r: 1, g: 0.74, b: 0.3, a: 0.9, lit: LIT.SELF, outT: 0.6 }); }
   }
 
   /** seconds until the watch goes again (for a test, a badge) */

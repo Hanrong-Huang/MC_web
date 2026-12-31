@@ -128,7 +128,7 @@ export class Cranes {
       J.neck.rotation.x = stands ? 0.4 * min(1, this.down) : -0.75; J.body.rotation.x = stands ? 0 : 0.06 * sin(b.beat);
       b.b.group.position.set(b.x, b.y, b.z);
       b.b.group.rotation.y = b.yaw;
-      if (!stands && Math.random() < dt * 9 && particles.room(0.7)) particles.add({ kind: P.DOT, x: b.x + (Math.random() - 0.5) * 3, y: b.y + 0.7, z: b.z + (Math.random() - 0.5) * 3, vx: 0, vy: -1, vz: 0, life: 2.4, size: 0.1 + Math.random() * 0.1, r: 0.012, g: 0.014, b: 0.024, a: 0.85, grav: 7, hit: 1 });
+      if (!stands && Math.random() < dt * 9 && particles.room(0.7)) particles.add({ kind: P.PIXEL, x: b.x + (Math.random() - 0.5) * 3, y: b.y + 0.7, z: b.z + (Math.random() - 0.5) * 3, vx: 0, vy: -1, vz: 0, life: 2.4, size: 0.1 + Math.random() * 0.1, r: 0.012, g: 0.014, b: 0.024, a: 0.85, grav: 7, hit: 1 });
     }
   }
 
@@ -145,7 +145,7 @@ export class Cranes {
     }
     const k = max(0, 1 - max(0, this.down - 1) / 1.1);
     l.b.group.scale.set(SCALE * (1 + (1 - k) * 0.5), max(0.01, SCALE * k), SCALE * (1 + (1 - k) * 0.5));
-    if (this.down > 1 && particles.room(0.7) && Math.random() < dt * 40) particles.add({ kind: P.DOT, x: l.x + (Math.random() - 0.5) * 1.6, y: l.y + k * 1.6, z: l.z + (Math.random() - 0.5) * 1.6, vx: 0, vy: 0.4, vz: 0, life: 0.5, size: 0.16, r: 0.012, g: 0.014, b: 0.024, a: 0.9, grav: 9 });
+    if (this.down > 1 && particles.room(0.7) && Math.random() < dt * 40) particles.add({ kind: P.PIXEL, x: l.x + (Math.random() - 0.5) * 1.6, y: l.y + k * 1.6, z: l.z + (Math.random() - 0.5) * 1.6, vx: 0, vy: 0.4, vz: 0, life: 0.5, size: 0.16, r: 0.012, g: 0.014, b: 0.024, a: 0.9, grav: 9 });
     if (this.down > 2.1) { this.drop(0); this.h.landed(to.x, to.y, to.z); if (this.birds.length) while (this.birds.length) this.drop(0); }
   }
 
@@ -156,7 +156,7 @@ export class Cranes {
     q.d.update(dt);
     if (q.t <= 0 || hypot(q.x - e.x, q.z - e.z) > LOST) { q.d.dispose(); this.puddle = null; return; }
     // bubbles, and at night a thread of light so that it can be found
-    if (Math.random() < dt * 5 && particles.room(0.6)) particles.add({ kind: P.DOT, x: q.x + (Math.random() - 0.5) * 3, y: q.y + 0.05, z: q.z + (Math.random() - 0.5) * 3, vx: 0, vy: 0.7 + Math.random() * 0.9, vz: 0, life: 0.9, size: 0.09, grow: 0.02, r: 0.02, g: 0.024, b: 0.04, a: 0.85, outT: 0.4, ...(this.h.dark() ? { r: 0.55, g: 0.75, b: 1, add: 0.7 } : {}) });
+    if (Math.random() < dt * 5 && particles.room(0.6)) particles.add({ kind: P.PIXEL, x: q.x + (Math.random() - 0.5) * 3, y: q.y + 0.05, z: q.z + (Math.random() - 0.5) * 3, vx: 0, vy: 0.7 + Math.random() * 0.9, vz: 0, life: 0.9, size: 0.09, grow: 0.02, r: 0.02, g: 0.024, b: 0.04, a: 0.85, outT: 0.4, ...(this.h.dark() ? { r: 0.55, g: 0.75, b: 1 } : {}) });
   }
   /** The brush goes over it: gone, and what was in it is out. */
   open(): { x: number; y: number; z: number } | null {
@@ -165,7 +165,7 @@ export class Cranes {
     q.t = min(q.t, 0.8);
     for (let i = 0, n = particles.amount(46); i < n; i++) { // the ink stands up in one long stroke
       const u = i / n, a = u * 14;
-      particles.add({ kind: P.DOT, x: q.x + cos(a) * (1.8 - u * 1.3), y: q.y + 0.1 + u * 0.4, z: q.z + sin(a) * (1.8 - u * 1.3), vx: -cos(a) * 1.2, vy: 3 + u * 7, vz: -sin(a) * 1.2, life: 0.8 + u * 0.5, size: 0.24 - u * 0.1, r: 0.012, g: 0.014, b: 0.024, a: 0.95, grav: 10, drag: 0.4, outT: 0.2 });
+      particles.add({ kind: P.PIXEL, x: q.x + cos(a) * (1.8 - u * 1.3), y: q.y + 0.1 + u * 0.4, z: q.z + sin(a) * (1.8 - u * 1.3), vx: -cos(a) * 1.2, vy: 3 + u * 7, vz: -sin(a) * 1.2, life: 0.8 + u * 0.5, size: 0.13 - u * 0.05, r: 0.012, g: 0.014, b: 0.024, a: 0.95, grav: 10, drag: 0.4, outT: 0.2 });
     }
     return { x: q.x, y: q.y, z: q.z };
   }

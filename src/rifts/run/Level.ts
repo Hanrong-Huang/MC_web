@@ -125,6 +125,10 @@ export abstract class Level {
   get turning(): boolean { return false; }
   /** Something flies along here: a place that isn't straight bends its way. */
   along(_q: Flight): void { /* straight on */ }
+  /** The Eave Hook, thrown over to the other street: whoever it catches there within `r` of here comes over. How many. */
+  snatch(_x: number, _z: number, _r: number): number { return 0; }
+  /** there is another street over your head, and people on it */
+  readonly twin: boolean = false;
   /** The player shot themselves off, small (the Slingshot). */
   launched(): void { /* nothing more to it */ }
   /** something hunts the player that isn't one of the creatures: no time for a talk */

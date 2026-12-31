@@ -168,6 +168,8 @@ export class Actor {
     }
     if (!this.dead && this.still > 0) { this.still -= real; this.flash = Math.max(0, this.flash - dt * 6); this.vel.x = this.vel.z = 0; this.place(0); return; }
     if (!this.dead && this.slow > 0) { this.slow -= real; dt *= CLOAK.pace; }
+    // (cold: everything it does goes slower)
+    if (this.n.chill > 0) { this.n.chill -= real; dt *= this.kind.weight >= 1 ? 0.8 : 0.45; }
     this.age += dt; this.t += dt;
     this.flash = Math.max(0, this.flash - dt * 6);
     this.heat = Math.max(0, this.heat - dt * 5);
@@ -231,6 +233,7 @@ export class Actor {
     for (let i = 0; i < this.mats.length; i++) {
       const m = this.mats[i];
       m.color.setRGB(c + h * 1.2, c + h * 0.12, c * (1 - h * 0.5));
+      if (this.n.chill > 0) { m.color.r *= 0.72; m.color.g *= 1.02; m.color.b *= 1.4; }
       if (this.dye) { m.color.r *= this.dye[0]; m.color.g *= this.dye[1]; m.color.b *= this.dye[2]; }
       // (paint that shines keeps its own colour, only brighter)
       if (m.emissiveMap) m.emissive.copy(this.glow[i]).multiplyScalar(1.6 + e + h * 1.4); else m.emissive.copy(this.glow[i]).lerp(WHITE, e * 0.45);

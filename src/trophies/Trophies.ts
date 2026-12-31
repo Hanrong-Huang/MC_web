@@ -175,7 +175,7 @@ export class Trophies {
       case E.TILE_LANTERN: {
         const f = 1 + 0.16 * sin(t * 11) + 0.1 * sin(t * 17.3);
         J!.a.scale.set(1, f, 1); J!.a.rotation.set(0.12 * sin(t * 5.1), t * 0.8, 0.12 * cos(t * 4.3)); J!.b.rotation.set(0.3 * sin(t * 7.7), 0, 0.26 * cos(t * 8.9)); J!.c.rotation.set(0.5 * sin(t * 9.7 + 1), 0, 0.5 * cos(t * 11.9));
-        if (Math.random() < dt * 1.6 && particles.room(0.5)) particles.add({ kind: P.SPARK, x: l.group.position.x, y: l.group.position.y - 0.25, z: l.group.position.z, vx: (Math.random() - 0.5) * 0.3, vy: -0.35, vz: (Math.random() - 0.5) * 0.3, life: 0.8, size: 0.05, grow: 0.01, r: 1, g: 0.55, b: 0.2, a: 0.9, add: true, lit: LIT.SELF, outT: 0.4 });
+        if (Math.random() < dt * 1.6 && particles.room(0.5)) particles.add({ kind: P.PIXEL, x: l.group.position.x, y: l.group.position.y - 0.25, z: l.group.position.z, vx: (Math.random() - 0.5) * 0.3, vy: -0.35, vz: (Math.random() - 0.5) * 0.3, life: 0.8, size: 0.05, grow: 0.01, r: 1, g: 0.55, b: 0.2, a: 0.9, lit: LIT.SELF, outT: 0.4 });
         break;
       }
       case E.LIVING_PICTURE: {

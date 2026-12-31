@@ -77,6 +77,8 @@ export interface Person {
   /** They look different at different times: which of `forms` it is now (0 ..). Variant 1 + that of the model. */
   form?(h: Here): number;
   forms?: number;
+  /** 'over': lives on the other street, over your head, and calls across; 'near': hangs the other way up beside you */
+  across?: 'over' | 'near';
   /** comes along once awake */
   follows?(h: Here): boolean;
 }

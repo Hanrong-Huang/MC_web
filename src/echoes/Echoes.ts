@@ -309,7 +309,7 @@ export class Echoes {
     if (h) {
       if (Math.hypot(h.s.x - p.x, h.s.z - p.z) > HOUSE_NEAR + 30) { this.end(); return; }
       if (h.relics.length && h.relics.every((e) => e.dead)) { this.days[h.key] = day; h.relics.length = 0; }
-      if (Math.random() < dt * 14 && particles.room(0.6)) particles.add({ kind: P.DOT, x: h.s.x + (Math.random() - 0.5) * 18, y: h.s.y + Math.random() * 14, z: h.s.z + (Math.random() - 0.5) * 18, vx: 0, vy: 0.25, vz: 0, life: 2.4, size: 0.09, r: 1, g: 0.76, b: 0.36, a: 0.8, add: true, lit: LIT.SELF, inT: 0.6, outT: 1 });
+      if (Math.random() < dt * 14 && particles.room(0.6)) particles.add({ kind: P.PIXEL, x: h.s.x + (Math.random() - 0.5) * 18, y: h.s.y + Math.random() * 14, z: h.s.z + (Math.random() - 0.5) * 18, vx: 0, vy: 0.25, vz: 0, life: 2.4, size: 0.09, r: 1, g: 0.76, b: 0.36, a: 0.8, lit: LIT.SELF, inT: 0.6, outT: 1 });
       if (t > UNTIL - 5 / 1200) this.fade(dt, h.s, (UNTIL - t) * 1200);
       return;
     }
@@ -353,14 +353,14 @@ export class Echoes {
     this.h.audio.play('anchorDeplete', 0.5);
     for (let i = 0, n = particles.amount(90); i < n; i++) {
       const a = Math.random() * 6.283, r = 4 + Math.random() * 5;
-      particles.add({ kind: P.DOT, x: s.x + 0.5 + Math.cos(a) * r, y: s.y + Math.random() * 18, z: s.z + 0.5 + Math.sin(a) * r, vx: Math.cos(a) * 1.4, vy: 0.4, vz: Math.sin(a) * 1.4, life: 1.2 + Math.random(), size: 0.18, grow: 0.03, r: 1, g: 0.75, b: 0.35, a: 0.85, add: true, lit: LIT.SELF, outT: 0.8 });
+      particles.add({ kind: P.PIXEL, x: s.x + 0.5 + Math.cos(a) * r, y: s.y + Math.random() * 18, z: s.z + 0.5 + Math.sin(a) * r, vx: Math.cos(a) * 1.4, vy: 0.4, vz: Math.sin(a) * 1.4, life: 1.2 + Math.random(), size: 0.1, grow: 0, r: 1, g: 0.75, b: 0.35, a: 0.85, lit: LIT.SELF, outT: 0.8 });
     }
   }
   /** Its last seconds: it comes apart into light, and ticks. */
   private fadeT = 0;
   private fade(dt: number, s: RuinSpot, left: number): void {
     if ((this.fadeT -= dt) <= 0) { this.fadeT = left > 2 ? 0.5 : 0.25; if (Math.hypot(s.x - this.h.player.pos.x, s.z - this.h.player.pos.z) < 24) this.h.audio.play('click', 0.6); }
-    for (let i = 0; i < 2; i++) if (particles.room(0.7)) particles.add({ kind: P.PIXEL, x: s.x + (Math.random() - 0.5) * 12, y: s.y + Math.random() * 12, z: s.z + (Math.random() - 0.5) * 14, vx: 0, vy: 1.6, vz: 0, life: 1.1, size: 0.12, r: 1, g: 0.74, b: 0.34, a: 0.9, add: true, lit: LIT.SELF, outT: 0.5 });
+    for (let i = 0; i < 2; i++) if (particles.room(0.7)) particles.add({ kind: P.PIXEL, x: s.x + (Math.random() - 0.5) * 12, y: s.y + Math.random() * 12, z: s.z + (Math.random() - 0.5) * 14, vx: 0, vy: 1.6, vz: 0, life: 1.1, size: 0.12, r: 1, g: 0.74, b: 0.34, a: 0.9, lit: LIT.SELF, outT: 0.5 });
   }
 
   // --- the first change ----------------------------------------------------------------------------------------------------
@@ -407,7 +407,7 @@ export class Echoes {
         const [x, y, z, id] = s.cells![s.step++];
         world.redraw(Math.floor(x / CX), Math.floor(z / CZ), (c) => { c.setRaw(x - c.cx * CX, y, z - c.cz * CZ, id); });
         audio.dig('stone', 0.8, 0.8 + s.step * 0.04, B.COPPER_BLOCK);
-        for (let i = 0; i < 7; i++) particles.add({ kind: P.DOT, x: x + Math.random(), y: y + Math.random(), z: z + Math.random(), vx: 0, vy: 0.4, vz: 0, life: 0.8, size: 0.12, r: 1, g: 0.74, b: 0.34, a: 0.9, add: true, lit: LIT.SELF, outT: 0.4 });
+        for (let i = 0; i < 7; i++) particles.add({ kind: P.PIXEL, x: x + Math.random(), y: y + Math.random(), z: z + Math.random(), vx: 0, vy: 0.4, vz: 0, life: 0.8, size: 0.12, r: 1, g: 0.74, b: 0.34, a: 0.9, lit: LIT.SELF, outT: 0.4 });
       }
       if (past(1.4 + n * 0.16)) { this.release(null); if (n) farBell(audio, 0.8, 0); }
       if (past(2.6 + n * 0.16)) this.news(s.id);
