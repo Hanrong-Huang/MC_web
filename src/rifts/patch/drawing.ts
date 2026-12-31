@@ -92,6 +92,7 @@ export class Drawing extends Stage {
       { id: 'p-two', when: () => near(27, 48) && !first('under').real, done: () => first('under').real, text: (t) => light(m('The next bridge is drawn on the sky. Ink it from here'), t) },
       { id: 'p-turn', when: () => near(27, 40) && first('under').real && this.did.sky === 0, done: () => this.did.sky > 0, text: (t) => light(t ? m('In the air the same button turns you over. Jump, then tap it') : m('In the air the same key turns you over. Jump, then press {key}', key), t) },
       { id: 'p-back', when: () => p.up < 0 && near(40, 52), done: () => this.u > 48 && p.up > 0, text: (t) => light(m('And back again: ground follows'), t) },
+      { id: 'p-fade', when: () => near(79, 92) && this.pieces.all.some((l) => l.p.fade && l.real), done: () => this.u > 100, text: (t) => light(m('This ink runs dry again: be across before it fades'), t) },
       { id: 'p-lamp', when: () => near(106, 122) && !this.pieces.all.some((l) => l.p.kind === 'lamp' && l.real), done: () => this.pieces.all.some((l) => l.p.kind === 'lamp' && l.real), text: (t) => light(m('Paper burns when its lantern is lit. It hangs up a chimney in the sky'), t) },
       { id: 'p-boat', when: () => near(152, 160) && !this.boat.l.real, done: () => this.boat.l.real, text: (t) => light(m('A boat on the river overhead'), t) },
       { id: 'p-shaft', when: () => near(208, 228) && p.pos.y < 62, done: () => p.pos.y > 62, text: (t) => light(m('Turn over, walk to the edge, turn back. Every time you are higher'), t) },
@@ -121,10 +122,10 @@ export class Drawing extends Stage {
     const run = this.run, u = this.u, p = run.player.pos, to = (id: string, text: Msg, a: number, y: number, left = 256 - u): Goal => ({ id, text, at: { x: wx(a), y, z: WALK }, left: Math.max(0, left), straight: true });
     if (this.fights.some((f) => f.state === 'on' && f.g.id !== 'river' && f.g.id !== 'shaft' && f.g.id !== 'stones')) return { id: 'fight', text: m('Beat them all and the way opens') };
     if (this.done) return null;
-    if (u > 107 && u < 121 && !this.pieces.all.some((l) => l.p.kind === 'lamp' && l.real)) return to('lamp', m('Burn the paper wall: its lantern hangs up a chimney in the sky'), 113.5, UPPER);
+    if (u > 107 && u < 121 && !this.pieces.all.some((l) => l.p.kind === 'lamp' && l.real)) return to('lamp', m('Burn the paper wall: its lantern hangs up a chimney in the sky'), 113.5, UPPER + 6);
     if (u > 150 && !this.boat.l.real && u < 166) return to('boat', m('Ink the boat on the river overhead and cross on it'), 161, UPPER);
     if (u > 205 && u < 230) return to('shaft', m('Up the shaft: turn over, walk to the edge, turn back'), 228, LOWER + 16);
-    return to('on', m('Go left along the drawing, on either land'), Math.min(256, u + 11), p.y);
+    return to('on', m('Go left along the drawing: over it, or head down under the sky'), Math.min(256, u + 11), p.y);
   }
   override wants(): boolean {
     const run = this.run, p = run.player, d = run.view.pointing;
@@ -226,7 +227,7 @@ export class Drawing extends Stage {
   /** The picture stands still between the two lands; only the shaft takes it along. */
   private frame(dt: number): void {
     const p = this.run.player, u = this.u, k = u < CLIMB ? 0 : 1;
-    let mid = MID;
+    let mid = Math.max(MID, p.pos.y - 4); // (up the chimney it goes with you)
     if (k) mid = u > TOP ? MID + RISE : Math.max(MID, Math.min(MID + RISE, p.pos.y + 1));
     this.shot.rise = damp(this.shot.rise!, mid - (p.pos.y + 1.2), p.up > 0 && this.run.flip.since > 1 ? 30 : 30, dt);
   }

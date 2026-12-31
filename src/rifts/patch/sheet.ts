@@ -31,7 +31,7 @@ import { air, Stage } from './stage';
 const WAVES: [FoeId, number][][][] = [
   [[['imp', 5]], [['imp', 3], ['bearer', 2]], [['imp', 4], ['guard', 1], ['bearer', 1]]],
   [[['guard', 2], ['imp', 3]], [['imp', 5], ['bearer', 2]], [['guard', 2], ['imp', 4], ['bearer', 1]]],
-  [[['imp', 6], ['bearer', 1]], [['guard', 3], ['bearer', 2]], [['imp', 6], ['guard', 1], ['bearer', 2]], [['guard', 3], ['imp', 5], ['bearer', 2]]],
+  [[['imp', 6], ['bearer', 1]], [['guard', 3], ['bearer', 2]], [['guard', 2], ['imp', 5], ['bearer', 2]]],
 ];
 const FULL = 4, LAST = 15, OFF = 13, ON = 22;
 /** what ink does to those it runs through */
@@ -80,7 +80,7 @@ export class Sheet extends Stage {
       { id: 'b-line', when: () => run.t > 1.2 && z() < -10 && z() > -30, done: () => this.log.roads > 0, text: (t) => light(t ? m('Tap the brush: a line runs out from your feet. Off the paper it is a road') : m('Press {key}: a line runs out from your feet. Off the paper it is a road', key), t) },
       { id: 'b-hold', when: () => this.fights[0].state === 'on', done: () => this.log.held > 2, text: (t) => light(m('A line through them holds them fast'), t) },
       { id: 'b-on', when: () => !run.view.away && z() < -62 && z() > -84, done: () => p.pos.z - BZ < -86, text: (t) => light(m('Draw on from the end of the road, up the way you look'), t) },
-      { id: 'b-ink', when: () => !run.view.away && this.ink === 0, done: () => false, text: () => m('The brush is dry. It fills up on paper') },
+      { id: 'b-ink', when: () => !run.view.away && this.ink <= 1, done: () => false, text: () => (this.ink ? m('One line left in the brush. It fills up on paper') : m('The brush is dry. Stand still for one more line, or go back to the paper')) },
     ];
   }
 
@@ -115,11 +115,13 @@ export class Sheet extends Stage {
     // from the paper it goes for the next one that lies more or less that way, and lifts or dips toward it
     if (top) {
       let best = 1e9, sx = dx, sz = dz;
+      // (without the mouse, and nobody to fight: the next sheet it is, unless your back is turned to it)
+      const next = run.view.pointing || this.fights.some((f) => f.state === 'on') ? null : LEAVES[LEAVES.findIndex((q, n) => n < 6 && p.pos.z > BZ + q.z1 - 4)];
       for (const l of LEAVES) {
         if (l === leaf) continue;
         const cx = Math.max(BX + l.x0 + 1.5, Math.min(BX + l.x1 - 0.5, p.pos.x + dx * 20)), cz = Math.max(BZ + l.z0 + 1.5, Math.min(BZ + l.z1 - 0.5, p.pos.z + dz * 20)), ex = cx - p.pos.x, ez = cz - p.pos.z, d = Math.hypot(ex, ez) || 1;
-        if ((ex * dx + ez * dz) / d < 0.88 || d > 46 || d > best) continue;
-        best = d; sx = ex / d; sz = ez / d; // (eight ways to press, any way to go: it leans toward the sheet)
+        if ((ex * dx + ez * dz) / d < (l === next ? -0.1 : 0.88) || d > 46 || d > best) continue;
+        best = l === next ? -1 : d; sx = ex / d; sz = ez / d; // (eight ways to press, any way to go: it leans toward the sheet)
         const edge = this.edge(p.pos.x, p.pos.z, dx, dz, leaf);
         rise = Math.max(-0.5, Math.min(0.5, (l.y - y) / Math.max(4, d - edge - 1.5)));
       }
@@ -133,7 +135,7 @@ export class Sheet extends Stage {
   }
   override goal(): Goal | null {
     const p = this.run.player.pos, f = this.fights.find((q) => q.state === 'on' || q.state === 'over');
-    if (f) return { id: 'fight', text: m('Beat them all and the way opens') };
+    if (f) return { id: 'fight', text: m('Wave {n} of {m}. Beat them all and the way opens', { n: Math.max(1, f.wave + 1), m: WAVES[f.i].length }) };
     if (this.done) return null;
     const i = LEAVES.findIndex((l, n) => n < 6 && p.z > BZ + l.z1 - 4), l = LEAVES[i < 0 ? 5 : i];
     return { id: `leaf${i}`, text: m('Draw a road to the next sheet, and cross on it'), at: { x: BX + (l.x0 + l.x1 + 1) / 2, y: l.y, z: BZ + l.z1 - 4 }, straight: true };
@@ -226,7 +228,7 @@ export class Sheet extends Stage {
     const x = BX + 0.5 + Math.sin(this.rub) * RUBBER.reach, y = RUBBER.y, W = 3, H = 5, D = 2, v = Math.cos(this.rub) * RUBBER.reach * 0.55, w = run.world;
     const X = Math.floor(x + Math.sign(v) * W);
     for (let q = -1; q <= 0; q++) for (let Y = y - H; Y <= y + H; Y++) for (let Z = z0 - D; Z <= z0 + D; Z++) { const id = w.getBlock(X + q * Math.sign(v), Y, Z); if (id === PB.ROAD || id === PB.ROAD_SLAB) { w.setBlock(X + q * Math.sign(v), Y, Z, 0); if (particles.room(0.6)) particles.add({ kind: P.PUFF, x: X, y: Y + 0.5, z: Z + 0.5, vx: v * 0.5, vy: 1, vz: 0, life: 0.6, size: 0.3, grow: 0.4, r: 0.86, g: 0.6, b: 0.62, a: 0.7, outT: 0.4 }); } }
-    if (!p.dead && Math.abs(p.pos.x - x) < W + 0.4 && Math.abs(p.pos.z - z0 - 0.5) < D + 0.9 && p.pos.y < y + H && p.pos.y + 1.8 > y - H) { p.pos.x = x + Math.sign(p.pos.x - x || v) * (W + 0.42); if ((p.pos.x - x) * v > 0) p.vel.x = v * 1.1; run.strike(2, x, p.pos.z, 5, 'Rubbed out'); }
+    if (!p.dead && Math.abs(p.pos.x - x) < W + 0.4 && Math.abs(p.pos.z - z0 - 0.5) < D + 0.9 && p.pos.y < y + H && p.pos.y + 1.8 > y - H) { p.pos.x = x + Math.sign(p.pos.x - x || v) * (W + 0.42); if ((p.pos.x - x) * v > 0) p.vel.x = v * 1.1; run.strike(2, x, p.pos.z, 2, 'Rubbed out'); }
     const d = this.draw; d.light = 0.95;
     d.tint(1.12, 0.62, 0.66); d.at(T.wax, x, y, z0 + 0.5, 1, 0, W * 2, H * 2, D * 2 + 1); d.tint(0.5, 0.62, 0.95); d.at(T.wax, x, y + 1.5, z0 + 0.5, 1, 0, W * 2 + 0.12, H * 1.1, D * 2 + 1.12); d.plain();
   }
@@ -292,6 +294,8 @@ export class Sheet extends Stage {
       if (p.pos.x > BX + l.x0 + m0 && p.pos.x < BX + l.x1 + 1 - m0 && p.pos.z > BZ + l.z0 + m0 && p.pos.z < BZ + l.z1 + 1 - m0) this.safe = { x: p.pos.x, y: l.y, z: p.pos.z, yaw: p.yaw };
       if (this.ink < FULL && (this.drip += real / (this.fights.some((f) => f.state === 'on') ? 2.3 : 1.1)) >= 1) { this.ink++; this.drip = 0; }
     }
+    // (nobody is left standing on a road with a dry brush)
+    else if (this.ink === 0 && !l && p.onGround && Math.hypot(p.vel.x, p.vel.z) < 0.6 && (this.drip += real / 3.5) >= 1) { this.ink = 1; this.drip = 0; }
     this.rubber(real);
     treasure(run, 't5', run.map.at('treasure:4'), real);
     // the drops: over your head, or below the middle of the view

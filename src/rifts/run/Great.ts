@@ -55,7 +55,9 @@ export class Great {
   /** 0 .. 1 for the ring round its sign */
   get level(): number { return this.on ? this.feat!.left : this.k; }
 
-  begin(): void { if (this.feat?.show) { this.feat.show(true); this.shown = 5; } }
+  begin(): void { this.seen?.show?.(false); this.seen = this.feat; if (this.seen?.show) { this.seen.show(true); this.shown = 5; } }
+  /** the one shown for a few frames, to be ready (a level may change to another meanwhile) */
+  private seen: Feat | null = null;
 
   private gain(points: number): void {
     if (this.on || this.k >= 1 || !this.feat || this.run.home) return;
@@ -98,7 +100,7 @@ export class Great {
     const c = this.run.combat.dodge.close;
     if (c > this.close) this.gain(CLOSE);
     this.close = c;
-    if (this.shown > 0 && --this.shown === 0) this.feat?.show?.(false);
+    if (this.shown > 0 && --this.shown === 0) this.seen?.show?.(false);
     if (this.k >= 1) this.since += dt;
     if (this.on && dt > 0 && (this.run.player.dead || !this.feat!.update(dt))) this.stop();
   }

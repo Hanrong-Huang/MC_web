@@ -84,7 +84,7 @@ export class Street extends Stage {
       { id: 's-back', when: () => this.did.over > 0 && this.s > 30 && this.s < 46 && run.t < 40, done: () => this.s > 47, text: (t) => { if (t) run.ui.glow(true); return m('Walk back past the line, or hold {key} and time runs back: you come down again', { key: RiftUI.press(m('the clock button')) }); } },
       { id: 's-house', when: () => this.s > 71 && this.s < 84 && this.up < 0, done: () => this.s > 88, text: () => m('Houses lie down for you at their hour. Keep going') },
       { id: 's-bell', when: () => this.s > 94 && this.s < 105 && this.up < 0, done: () => this.did.bells > 0, text: () => m('Strike the bell: an hour goes by') },
-      { id: 's-great', when: () => this.fights[1].state === 'on' && this.did.great === 0, done: () => this.did.great > 0, text: () => m('The great bell is worth six hours. Everybody falls') },
+      { id: 's-great', when: () => this.fights[1].state === 'on' && this.did.great === 0, done: () => this.did.great > 0, text: () => m('Strike the great bell from right under it: six hours at once, and everybody falls') },
       { id: 's-four', when: () => this.lane === 0 && this.s > 127 && this.s < 142, done: () => this.s > 149, text: () => m('These houses lie down at four. One bell puts the hour on, one puts it back') },
       { id: 's-up', when: () => this.lane === 0 && this.s > 150, done: () => run.player.pos.y > 60, text: () => m('Nothing overhead. Turn the street over and fall up') },
       { id: 's-rush', when: () => this.rush, done: () => this.s > 225, text: () => m('Rush hour: three hours for one. Mind the next line') },
@@ -107,7 +107,7 @@ export class Street extends Stage {
   /** A bell was struck. */
   private strike(b: Bell): void {
     const run = this.run;
-    if (b.rest > 0) return;
+    if (b.rest > 0) { if (b.worth === 6) run.sfx('flipDud', { vol: 0.5 }); return; }
     b.ring = 1; b.rest = b.worth === 6 ? 2.2 : 0.45;
     this.owed += b.worth;
     if (b.worth === 6) { this.did.great++; run.shake(0.3, 0.12); }
@@ -204,7 +204,8 @@ export class Street extends Stage {
     for (const b of this.bells) {
       b.ring = Math.max(0, b.ring - real * 0.7); b.rest = Math.max(0, b.rest - real);
       const d = b.s - this.s;
-      if (hit && !p.dead && b.lane === this.lane && Math.abs(d) < 2 && d * dir > -0.5) this.strike(b);
+      // (in a crowd you turn to whoever is nearest: under the bell any blow will do)
+      if (hit && !p.dead && b.lane === this.lane && Math.abs(d) < (b.worth === 6 ? 2.6 : 2) && d * dir > -1.3) this.strike(b);
     }
     // whoever fell with the street
     for (const a of run.actors.list) if (a.n.fell && a.onGround && !a.dead) {
