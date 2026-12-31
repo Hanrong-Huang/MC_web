@@ -40,6 +40,7 @@ import { TitleScreen } from './TitleScreen';
 import { OptionsScreen, OptionsHost } from './Options';
 import { openLayoutEditor } from './LayoutEditor';
 import { forgetTutorial } from './TouchTutorial';
+import { LOOK } from '../looks';
 import { LoadingScreen, LoadSampler } from './LoadingScreen';
 
 export type ContainerKind = 'inventory' | 'table' | 'furnace' | 'chest' | 'creative' | 'trade';
@@ -88,6 +89,8 @@ export interface PauseHandlers {
   onResume: () => void;
   onSave: () => Promise<boolean>;
   onSaveQuit: () => void;
+  /** only in builds made to compare two looks */
+  onLook?: () => void;
   onToggleMode: () => void;
   onViewDist: (n: number) => void;
   onToggleMusic: () => void;
@@ -1740,6 +1743,10 @@ export class HUD {
     };
     this.pauseSyncers.push(syncFull);
     document.addEventListener('fullscreenchange', syncFull);
+    if (LOOK) {
+      const look = key(panel, LOOK === 'new' ? 'Back to the old look' : 'Over to the new look', () => this.pauseH?.onLook?.(), a, 'wide look-btn', 'eye');
+      this.pauseSyncers.push(() => setClass(look, 'hidden', !this.pauseH?.onLook));
+    }
     const foot = el('div', 'pause-foot', panel);
     const modeBtn = key(foot, '', () => this.pauseH?.onToggleMode(), a, '', 'mode');
     this.pauseSyncers.push(() => relabel(modeBtn, this.pauseMode === 'survival' ? 'Game Mode: Survival' : 'Game Mode: Creative'));
