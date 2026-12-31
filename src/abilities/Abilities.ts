@@ -177,30 +177,41 @@ export class Abilities {
   /** in a home the key is that place's own rule to begin with; what was chosen before comes back outside */
   private guest = false;
   private entered = true;
-  private before_: AbilityId | null = null;
+  private before_: { chosen: AbilityId | null; second: AbilityId | null } | null = null;
   private atHome(): void {
     const own = this.own();
-    if (own && this.list.includes(own) && own !== this.chosen) { this.before_ = this.chosen; this.chosen = own; this.guest = true; this.badge.draw(); }
-    else if (!own && this.guest) { this.chosen = this.before_ ?? this.chosen; this.guest = false; this.badge.draw(); }
+    if (own && this.list.includes(own) && own !== this.chosen) {
+      if (!this.guest) this.before_ = { chosen: this.chosen, second: this.second };
+      this.chosen = own; this.guest = true; this.two(); this.badge.draw();
+    }
+    else if (!own && this.guest) {
+      const b = this.before_; this.guest = false;
+      if (b?.chosen) { this.chosen = b.chosen; this.second = b.second; }
+      this.two(); this.badge.draw();
+    }
+  }
+  /** The two of a pair are never one and the same. */
+  private two(): void {
+    const l = this.list;
+    if (!this.chosen || !l.includes(this.chosen)) this.chosen = l[0] ?? null;
+    if (!this.second || !l.includes(this.second) || this.second === this.chosen) this.second = l.find((a) => a !== this.chosen) ?? null;
   }
   /** Something was learnt since: say so, once. */
   private look(): void {
     const old = this.list, l = this.count();
     if (l.length === old.length) return;
-    if (!this.chosen || !l.includes(this.chosen)) this.chosen = l[0] ?? null;
-    if (!this.second || !l.includes(this.second)) this.second = l.find((a) => a !== this.chosen) ?? null;
+    this.two();
     this.badge.draw();
     const news = l.find((a) => !old.includes(a));
     if (news) this.badge.hint(news);
     this.hold();
   }
-  save(): { chosen?: string; second?: string; taught?: number } { const c = this.guest ? this.before_ : this.chosen; return { ...(c ? { chosen: c } : {}), ...(this.second ? { second: this.second } : {}), ...(this.taught ? { taught: this.taught } : {}) }; }
+  save(): { chosen?: string; second?: string; taught?: number } { const { chosen: c, second: d } = this.guest && this.before_ ? this.before_ : this; return { ...(c ? { chosen: c } : {}), ...(d ? { second: d } : {}), ...(this.taught ? { taught: this.taught } : {}) }; }
   load(s: { chosen?: string; second?: string; taught?: number } | undefined): void {
     this.taught = Math.max(0, Math.min(2, Number(s?.taught) || 0));
     const l = this.count(), pick = (v: unknown): AbilityId | null => (l.includes(v as AbilityId) ? v as AbilityId : null);
     this.chosen = pick(s?.chosen) ?? this.chosen; this.second = pick(s?.second) ?? this.second;
-    if (!this.chosen) this.chosen = l[0] ?? null;
-    if (!this.second || this.chosen === this.second) this.second = l.find((a) => a !== this.chosen) ?? null;
+    this.two();
     this.hold();
     this.badge.draw();
   }

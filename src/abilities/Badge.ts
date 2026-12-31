@@ -126,7 +126,7 @@ export class Badge {
   }
   /** With two of them: use them together once, then pick a pair once. Each line stays until it is done. */
   private teach(dt: number, show: boolean): void {
-    const { a } = this, n = a.learnt().length, step = n < 2 || a.taught > 1 ? -1 : a.taught;
+    const { a } = this, n = a.learnt().length, step = n < 2 || a.taught > 1 || !a.chosen || !a.second || a.chosen === a.second ? -1 : a.taught;
     if (step < 0 || a.own() || (step === 1 && n < 3)) { if (this.lesson >= 0) { this.lesson = -1; this.cardT = 0; } return; }
     if (this.cardT > 0 && this.lesson < 0) return; // (first what was learnt)
     if (this.lesson !== step) {
@@ -181,7 +181,7 @@ export class Badge {
   }
   private tell(): void {
     const c = this.pointed() ?? (this.a.chosen && this.a.second ? { first: this.a.chosen, second: this.a.second } : null);
-    if (!c) return;
+    if (!c || c.first === c.second) return;
     const p = pairOf(c.first, c.second);
     put(this.name, p.kind === 'own' ? p.name : m('{a}, then {b}', { a: ABILITIES[c.first].name, b: ABILITIES[c.second].name }));
     put(this.line, p.line);
