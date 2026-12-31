@@ -1169,7 +1169,7 @@ export class Game {
     if (this.state === 'container') this.dismissContainer(true);
     const to = this.nether.destination();
     this.nether.crossing = true;
-    void this.jump(to, () => this.nether.travel(), 'portal', 0.3, 0.7).finally(() => { this.nether.crossing = false; });
+    void this.jump(to, () => this.capture(() => this.nether.travel()), 'portal', 0.3, 0.7).finally(() => { this.nether.crossing = false; });
   }
 
   /** Move the player (switching dimension if needed). Without a y, land on
@@ -2690,7 +2690,7 @@ export class Game {
   /** Through the portal at once, without the transition (test harnesses). */
   private teleportPlayerDimension(): void {
     if (this.state === 'container') this.dismissContainer(true);
-    this.nether.travel();
+    this.capture(() => this.nether.travel());
   }
 
   private dropPlayerInventory(pos: { x: number; y: number; z: number }): void {
