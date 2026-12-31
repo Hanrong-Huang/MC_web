@@ -270,7 +270,7 @@ export class Keeper implements Him {
     if (this.led) { // (what is left to chance is settled here, for all of them)
       if (b === 'hours') g = this.places(); else if (b === 'hand') { const dir = Math.random() < 0.5 ? 1 : -1; g = [a - dir * 1.9, dir]; } else if (b === 'shears') g = [a]; else if (b === 'bell' && this.run.party) g = [this.arena.hour(p.x, p.z)];
       this.tells('kb', b, this.preyId, r2(this.x), r2(this.z), g);
-    }
+    } else if (!g.length && (b === 'hand' || b === 'shears')) return;
     if (b === 'rest') { this.enter('rest'); this.at('retry', -6, 0.5); return; }
     if (b === 'swing') { this.enter('swing'); this.warn('swing', 0.85 * quick); this.at('warnSweep', 2, 0.7, 0); }
     else if (b === 'slam') { this.enter('raise'); this.warn('slam', 1.15 * quick); }
