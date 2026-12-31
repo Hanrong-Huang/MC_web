@@ -26,7 +26,7 @@ export class Fight {
   reset(done: boolean): void { this.state = done ? 'done' : 'wait'; this.wave = -1; this.took = 0; this.in = true; this.queue.length = 0; for (const g of this.gates ?? []) g.k = g.want = 1; }
 
   /** You went past it and into the next one: who is left here stays behind. */
-  leave(): void { if (this.run.party && this.hunted().length) return; this.queue.length = 0; this.state = 'done'; for (const a of this.run.actors.list) if (!a.dead && (!this.run.party || this.has(a.pos))) { this.run.party?.gone(a); a.dead = true; a.gone = 0; } }
+  leave(): void { if (this.run.party && this.hunted().length) return; this.queue.length = 0; this.state = 'done'; for (const a of this.run.actors.list) if (!a.dead && (!this.run.party || a.n.of === this.plan.s0)) { this.run.party?.gone(a); a.dead = true; a.gone = 0; } }
 
   /** is that between its gates, on its storey? */
   has(p: { x: number; y: number; z: number }): boolean { const q = this.plan, s = sOf(p.x, p.z, (q.s0 + q.s1) / 2); return Math.abs(p.y - q.y) < 4 && s > q.s0 && s < q.s1; }
@@ -44,7 +44,7 @@ export class Fight {
   /** they stay between its gates */
   range(): void { this.pack.a = this.plan.s0 + 0.4; this.pack.b = this.plan.s1 - 0.4; }
   /** how many are left in there */
-  private get left(): number { return this.run.party ? this.run.actors.list.filter((a) => !a.dead && this.has(a.pos)).length : this.run.actors.count(); }
+  private get left(): number { return this.run.party ? this.run.actors.list.filter((a) => !a.dead && a.n.of === this.plan.s0).length : this.run.actors.count(); }
   /** It is won, somebody says who knows. */
   finish(): void { this.queue.length = 0; if (this.state === 'on') { this.state = 'over'; this.t = 0; this.won(); } else if (this.state === 'wait') this.state = 'done'; }
 
@@ -60,7 +60,7 @@ export class Fight {
     this.took += dt;
     // nobody leaves while it lasts
     for (const a of run.actors.list) {
-      if (a.dead || (run.party && !(run.party.owns(a) && Math.abs(a.pos.y - p.y) < 7))) continue;
+      if (a.dead || (run.party && !(run.party.owns(a) && a.n.of === p.s0))) continue;
       const q = sOf(a.pos.x, a.pos.z, (p.s0 + p.s1) / 2), w = a.kind.box.w / 2 + 0.25, c = Math.max(p.s0 + w, Math.min(p.s1 - w, q));
       if (a.pos.y < p.y - 1.5) { a.blink(px(c), p.y + 0.1, pz(c)); continue; }
       if (c !== q) { // (back in at a walk, and it stops where the gate is)
@@ -96,7 +96,7 @@ export class Fight {
       if (v > score) { score = v; best = c; }
     }
     const x = px(best), z = pz(best), a = this.run.actors.add(KINDS[id], x, p.y, z, 1, -best / R + (best > s ? 1.57 : -1.57));
-    if (party) { if (big) a.hp = a.maxHp = Math.round(a.maxHp * (1 + 0.6 * (party.size - 1))); party.add(a, one?.id); party.level('rise', p.s0, id, x, z, a.my); }
+    if (party) { a.n.of = p.s0; if (big) a.hp = a.maxHp = Math.round(a.maxHp * (1 + 0.6 * (party.size - 1))); party.add(a, one?.id); party.level('rise', p.s0, id, x, z, a.my); }
     this.rises(id, x, z, a.my);
   }
   /** What it looks like when one does. */
