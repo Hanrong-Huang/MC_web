@@ -125,12 +125,18 @@ export class Neighbours {
     const p = this.host.player, d = p.aimDir(), x = l.s.pos.x - p.pos.x, z = l.s.pos.z - p.pos.z, dy = l.s.pos.y + l.who.tall * 0.55 - p.pos.y - p.eyeHeight(), t = Math.max(0, x * d.x + dy * d.y + z * d.z);
     return Math.hypot(x - d.x * t, z - d.z * t) < 0.7 && Math.abs(dy - d.y * t) < 0.5 + l.who.tall * 0.5;
   }
+  /** On a phone nobody has a word for you while something is at your throat (with a mouse it takes aim, so there it stays yours). */
+  private trouble(): boolean {
+    if (!touchUI()) return false;
+    const n = this.host.entities, p = this.host.player.pos;
+    return n.entities.some((e) => !e.dead && Math.hypot(e.pos.x - p.x, e.pos.y - p.y, e.pos.z - p.z) < 8 && n.hostile(e) && !n.isPet(e));
+  }
   /** The use button: true when somebody took it. */
   use(): boolean {
     if (this.with) { this.next(); return true; }
     if (this.wait > 0) return this.list.length > 0;
     const l = this.near();
-    if (!l || this.host.player.dead || this.host.player.isRiding() || !(touchUI() ? this.ui?.touched(l.s) : this.aimed(l))) return false; // (a finger has to be on them)
+    if (!l || this.host.player.dead || this.host.player.isRiding() || !(touchUI() ? this.ui?.touched(l.s) : this.aimed(l)) || this.trouble()) return false; // (a finger has to be on them)
     this.talk(l);
     return true;
   }
@@ -189,7 +195,7 @@ export class Neighbours {
     if (!this.list.length) return;
     this.ui ??= new TalkUI({ host: this.host } as unknown as Run, () => this.next(), (s) => {
       const l = this.near(), p = this.host.player;
-      if (l?.s === s && !this.with && this.wait <= 0 && !p.dead && !p.isRiding() && this.host.playing()) this.talk(l);
+      if (l?.s === s && !this.with && this.wait <= 0 && !p.dead && !p.isRiding() && this.host.playing() && !this.trouble()) this.talk(l);
     });
     this.wait = Math.max(0, this.wait - dt);
     const p = this.host.player, playing = this.host.playing(); let first: Lodger | null = null, d0 = 9;
@@ -205,8 +211,8 @@ export class Neighbours {
     if (first && !this.bark && !this.met.has(first.rift)) { this.met.add(first.rift); const c = LIFE[first.rift].calls; this.bark = { who: first, text: c[(Math.random() * c.length) | 0], t: STAY }; }
     if (!first) this.met.clear();
     if (this.bark && (this.bark.t -= dt) <= 0) this.bark = null;
-    const n = this.near(), how = !n ? 0 : touchUI() ? 1 : this.aimed(n) ? 3 : 4, b = this.bark;
-    if (b && (!n || n === b.who)) this.ui.over_(b.who.s, b.text, how); else this.ui.over_(n?.s ?? null, null, how);
+    const n = this.near(), how = !n || this.trouble() ? 0 : touchUI() ? 1 : this.aimed(n) ? 3 : 4, b = this.bark;
+    if (b && (!n || n === b.who)) this.ui.over_(b.who.s, b.text, how); else this.ui.over_(how ? n!.s : null, null, how);
   }
   dispose(): void { this.gone = true; this.end(); for (const l of [...this.list]) this.away(l); this.ui?.dispose(); this.ui = null; }
 }
