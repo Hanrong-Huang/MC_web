@@ -95,13 +95,13 @@ export class BeastTrial {
 
   /** From the far side, where they are seen whole before they are near. */
   private come(n: number): void {
-    const { player: p, world: w, entities } = this.h, { x: X, z: Z } = this.o, kind = WAY[this.at];
+    const { player: p, world: w, entities } = this.h, { x: X, z: Z } = this.o, kind = WAY[this.at], far = kind === 'skeleton' || kind === 'stray' ? 9 : 11; // (an arrow doesn't carry further)
     for (let i = 0; i < n; i++) {
       let x = 0, z = 0, y = FLOOR;
       if (kind === 'drowned') { x = X + 0.5 + (i ? 2 : 0); z = Z + POND.z + 0.5; y = FLOOR - 2; }
       else for (let k = 0; k < 24; k++) {
         const u = -p.yaw + (n > 1 ? (i - 0.5) * 0.9 : 0) + (k % 2 ? 1 : -1) * k * 0.13;
-        x = Math.floor(p.pos.x - Math.sin(-u) * 11 * -1) + 0.5; z = Math.floor(p.pos.z - Math.cos(u) * 11) + 0.5;
+        x = Math.floor(p.pos.x + Math.sin(u) * far) + 0.5; z = Math.floor(p.pos.z - Math.cos(u) * far) + 0.5;
         if (Math.hypot(x - X, z - Z) < HALF - 3 && isSolid(w.getBlock(Math.floor(x), FLOOR - 1, Math.floor(z)))) break;
       }
       if (kind === 'phantom') y += 6;
