@@ -46,6 +46,8 @@ export class Wood {
   private spreadT = 0;
   private emberT = 0;
   private nearT = 0;
+  private probed = 0;
+  private seen = new WeakSet<object>();
   /** 0 ill to 1 well, where you stand, as the air shows it */
   private air = -1;
   private airTo = 0;
@@ -119,7 +121,7 @@ export class Wood {
   scorch(x: number, y: number, z: number): void {
     if (!this.g.ill || this.h.world.dimension !== 'nether') return;
     for (const t of treesNear(this.g, x, z, 6)) for (const m of t.mouths) {
-      if (hypot(m.x + 0.5 - x, m.z + 0.5 - z) > 3.6 || abs(m.y - y) > 5 || !armIll(this.g, t.key, m.arm) || this.fires.some((f) => f.m === m)) continue;
+      if (hypot(m.x + 0.5 - x, m.z + 0.5 - z) > 3.1 || abs(m.y - y) > 5 || !armIll(this.g, t.key, m.arm) || this.fires.some((f) => f.m === m)) continue;
       this.fires.push({ t, m, at: this.time });
       this.h.audio.play('ignite');
       for (let i = 0; i < 14; i++) particles.ember(m.x + random(), m.y + 0.4, m.z + random(), 3);
@@ -211,6 +213,16 @@ export class Wood {
     this.h.world.redraw(cx, cz, (d) => mend(this.g, d));
   }
 
+  /** Land somebody had built on, stored while the wood was ill, comes back as it was:
+   *  one chunk at a look is seen to. */
+  private probe(x: number, z: number): void {
+    if (this.g.ill || this.spreads.length) return;
+    const i = this.probed = (this.probed + 1) % 49, c = this.h.world.getChunk(floor(x / CX) + i % 7 - 3, floor(z / CZ) + floor(i / 7) - 3);
+    if (!c?.ready || !c.modified || this.seen.has(c)) return;
+    this.seen.add(c);
+    if (c.data.some((v) => v >= N.SAC_DRY && v <= N.SOOT)) this.h.world.redraw(c.cx, c.cz, (d) => mend(this.g, d));
+  }
+
   // --- a frame ----------------------------------------------------------------------------------
 
   update(dt: number): void {
@@ -225,6 +237,7 @@ export class Wood {
       if (this.air < 0) this.air = this.airTo;
       for (const [q, at] of this.fresh) if (this.time - at > 4) this.fresh.delete(q);
       this.hint(p.x, p.y, p.z);
+      this.probe(p.x, p.z);
     }
     this.burn();
     if (this.held && this.time >= this.held.at) this.sneeze(this.held.t);
@@ -244,6 +257,10 @@ export class Wood {
     if ((this.emberT -= dt) > 0) return;
     this.emberT = 0.05;
     if (!this.trees.length || !particles.room(0.55)) return;
+    if (this.g.ill && random() < 0.4) { // (smoke stands over the choked mouths: that is where to look)
+      const c = this.trees[floor(random() * this.trees.length)], m = c.mouths[floor(random() * c.mouths.length)];
+      if (armIll(this.g, c.key, m.arm) && hypot(m.x - px, m.z - pz) < 48) particles.smoke(m.x + 0.5, m.y + 1.6 + random() * 2, m.z + 0.5, 1);
+    }
     const t = this.trees[floor(random() * this.trees.length)], q = t.pods[floor(random() * t.pods.length)];
     if (hypot(q.x - px, q.z - pz) > 34) return;
     const ill = armIll(this.g, t.key, q.arm), s = sighAt(this.time, q.x, q.z, ill);

@@ -44,7 +44,12 @@ export const SCENES: Record<string, Scene> = {
     [[-4, -2, 6, 0], [-1, -4, 9, 1], [2, -2, 5, 2], [4, 1, 7, 3], [-2, 2, 3, 4], [1, 3, 4, 0], [-4, 2, 5, 3]].forEach(([x, z, h, n]) => s.b(`singing_glass_${n}`, x, 1, z, x, h, z)); s.b('tide_glass_ore', 3, 1, 4); } },
   'nether:hearth': { make: (s) => {
     s.disc('hearth_soil', 0, 6); s.disc('cinderstone', -1, 5);
-    for (const [x, z, h] of [[-3, -1, 7], [2, -3, 9], [2, 3, 5]]) { s.b('hearthwood', x, 1, z, x + 1, h, z + 1); s.disc('hearth_crown', h, 2.3, x + 0.5, z + 0.5); s.b('hearth_vent', x, h + 1, z, x + 1, h + 1, z + 1); }
+    // two sacs on their twigs, and a mouth in the ground
+    for (const [x, z, h, r] of [[-3, -2, 4, 2], [2, 1, 6, 2]]) {
+      for (let y = 0; y < 5; y++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { const w = [1.6, 2.3, 2.3, 2, 1.2][y], q = Math.hypot(i, j); if (q <= w && (q > w - 1.1 || y === 4)) s.b(i === 0 || j === 0 || y === 4 ? 'sac_rib' : 'breath_sac', x + i, h + y, z + j); }
+      s.b('breathwood', x, h + 5, z, x, 12, z);
+    }
+    s.b('hearth_vent', -3, 0, -2); for (const [x, z] of [[-4, -2], [-2, -2], [-3, -1], [-3, -3]]) s.b('sac_rib', x, 1, z);
     for (const [x, z] of [[-4, 3], [0, 1], [4, 0], [-1, 4]]) s.p('embergrass', x, 1, z); } },
   'nether:glowmoss': { make: (s) => {
     s.disc('lava_crust', 0, 6.4); s.disc('glowmoss', 0, 4.2, -2, -1); s.disc('lava', -1, 6.4); s.b('glowmoss', 4, 0, 3, 5, 0, 4);

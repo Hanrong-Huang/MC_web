@@ -20,7 +20,7 @@ const { abs, atan2, ceil, cos, floor, hypot, max, min, round, sin, sqrt, PI } = 
 /** one tree to a square of this size */
 export const CELL = 32;
 /** `arm`: the bough it is on, 0 to 2; `lit`: alight even while it is ill */
-export interface Pod { x: number; y: number; z: number; r: number; arm: number; lit: boolean; slack?: Pod }
+export interface Pod { x: number; y: number; z: number; r: number; arm: number; lit: boolean; /** hollow, for whoever is blown up into it (the others are filled: half the faces) */ open?: boolean; slack?: Pod }
 interface Limb { ax: number; ay: number; az: number; bx: number; by: number; bz: number; ra: number; rb: number; /** -1: the trunk */ arm: number }
 /** a hole in the ground its bough breathes through, and the sac above it */
 export interface Mouth { x: number; y: number; z: number; arm: number; pod: Pod }
@@ -131,7 +131,7 @@ function tryTree(g: LandGen, gx: number, gz: number, r: () => number): Tree | nu
       if (px - rr < x0 + 1 || px + rr > x0 + CELL - 1 || pz - rr < z0 + 1 || pz + rr > z0 + CELL - 1) continue;
       const ground = g.floorAt(floor(px), floor(pz), 90);
       if (ground < 0 || py - h < ground + 6) continue;
-      if (look && hypot(look.x - px, look.z - pz) < rr + 7) continue;
+      if (look && hypot(look.x + look.ux * 7 - px, look.z + look.uz * 7 - pz) < rr + 12) continue;
       let ok = true;
       for (const q of [-0.9, 0, 0.9]) for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (g.densityAt(floor(px + dx * rr * (1 - abs(q) * 0.5)), floor(py + q * h), floor(pz + dz * rr * (1 - abs(q) * 0.5))) > 0) ok = false;
       for (const p of pods) if (hypot(p.x - px, (p.y - py) / TALL, p.z - pz) < p.r + rr + 1.2) ok = false;
@@ -139,7 +139,7 @@ function tryTree(g: LandGen, gx: number, gz: number, r: () => number): Tree | nu
       const p: Pod = { x: px, y: py, z: pz, r: rr, arm, lit: hash3(g.seed ^ 0x7232, floor(px), 3, floor(pz)) < 0.12 };
       pods.push(p);
       // a mouth in the ground under it, where the breath can reach: one to a bough
-      if (py - h - ground < 25 && !mouths.some((q) => q.arm === arm)) mouths.push({ x: floor(px), y: ground, z: floor(pz), arm, pod: p });
+      if (py - h - ground < 25 && !mouths.some((q) => q.arm === arm)) { mouths.push({ x: floor(px), y: ground, z: floor(pz), arm, pod: p }); p.open = true; }
       return true;
     }
     return false;
@@ -268,8 +268,8 @@ function drawPod(g: LandGen, c: Chunk, pod: Pod, ill: boolean): void {
       if (q > w + 0.25) continue;
       const out = q + 1 > w + 0.25 || q > wu + 0.25 || q > wd + 0.25, mouth = dy < -h * 0.55 && q < 1.55;
       if (mouth) { if (ill && dy < -h + 2.6 && hash3(g.seed ^ 0x7234, x, y, z) < 0.85) put(c, x, y, z, N.SOOT); continue; }
-      if (!out) continue;
-      const a = atan2(dz, dx), rib = abs(sin((a - turn) * n / 2)) * q * 2 / n < 0.55, lip = dy < -h * 0.55 && q < 2.65;
+      if (!out) { if (!p.open) put(c, x, y, z, ill ? N.SOOT : N.SAC_RIB); continue; }
+      const a = atan2(dz, dx), rib = abs(sin((a - turn) * n / 2)) * q * 2 / n < 0.7, lip = dy < -h * 0.55 && q < 2.65;
       if (rib || lip || dy > h * 0.8) { put(c, x, y, z, N.SAC_RIB); continue; }
       if (ill) {
         // torn down one side, and worn through here and there
@@ -301,16 +301,16 @@ function drawLookout(g: LandGen, c: Chunk, l: Lookout): void {
   // the root: round below, its back trodden flat, a step at a time
   for (let i = 0; i < l.path.length; i++) {
     const [px, py, pz] = l.path[i], y = floor(py);
-    for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) for (let dy = -3; dy <= 0; dy++) if (dx * dx + dz * dz + dy * dy * 0.7 < 5) put(c, floor(px) + dx, y + dy, floor(pz) + dz, wood);
+    for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) for (let dy = -3; dy <= 0; dy++) if (dx * dx + dz * dz + dy * dy * 0.7 < 5) put(c, floor(px) + dx, y + dy, floor(pz) + dz, dy === 0 && abs(dx) + abs(dz) < 3 ? N.SAC_RIB : wood);
   }
   // its end, spread like a hand, with a rim of ribs toward the wood
   const y = l.y - 1;
   for (let dz = -5; dz <= 5; dz++) for (let dx = -5; dx <= 5; dx++) {
     const q = hypot(dx, dz), ahead = dx * l.ux + dz * l.uz;
     if (q > 4.4) continue;
-    put(c, l.x + dx, y, l.z + dz, wood);
+    put(c, l.x + dx, y, l.z + dz, N.SAC_RIB);
     if (q < 3.2) put(c, l.x + dx, y - 1, l.z + dz, wood);
-    if (q > 3.5 && ahead > -1) put(c, l.x + dx, y + 1, l.z + dz, N.SAC_RIB);
+    if (q > 3.5 && ahead > -1 && ahead < 2.6) put(c, l.x + dx, y + 1, l.z + dz, N.SAC_RIB);
   }
   // and what carries it, down into the ground
   const f = g.floorAt(l.x, l.z, 70);

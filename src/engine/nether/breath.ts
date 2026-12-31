@@ -35,7 +35,7 @@ vec4 breathe(vec3 at) {
     if (length(vec3(d.x, d.y / tall, d.z)) > r + 1.6) continue;
     // it hangs by its top, so that end stays where it is
     float k = (1.0 - full) * 0.42 * (1.0 - smoothstep(0.35, 0.95, up));
-    return vec4(at - d * vec3(k, k * 0.55, k) + vec3(0.0, k * r * 0.7, 0.0), (0.12 + 0.78 * smoothstep(0.1, 1.0, full)) * mix(1.12, 0.72, smoothstep(-0.7, 0.9, up)) * (1.0 - 0.35 * slack));
+    return vec4(at - d * vec3(k, k * 0.55, k) + vec3(0.0, k * r * 0.7, 0.0), (0.12 + 0.78 * smoothstep(0.1, 1.0, full)) * mix(1.4, 0.66, smoothstep(-0.8, 0.7, up)) * (1.0 - 0.35 * slack));
   }
   return vec4(at, 0.8);
 }

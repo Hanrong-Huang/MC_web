@@ -1372,8 +1372,13 @@ export class Game {
     // touch: the next lifted finger goes fullscreen again (if the setting is on);
     // iPhone Safari has no fullscreen for pages — point at Add to Home Screen
     if (import.meta.env.VITE_TRY && this.trying) {
+      if (this.slot === 'try:wood' && this.nether.land) {
+        const { TrialWood } = await import('./TrialWood');
+        if (this.disposed) return;
+        this.trial = new TrialWood({ root: this.app.root, world: this.world, player: this.player, entities: this.entities, wood: this.nether.land.wood, go: (x, y, z, dim) => this.jump({ dim, x, z }, () => this.teleportTo(x, y, z, dim)) });
+      }
       const kind = this.slot === 'try:web' ? 'web' : this.slot === 'try:tide' ? 'tide' : null;
-      const Trial = kind ? null : (await import('./Trial')).Trial, Watch = kind ? (await import('./TrialWeb')).TrialWeb : null;
+      const Trial = kind || this.trial ? null : (await import('./Trial')).Trial, Watch = kind ? (await import('./TrialWeb')).TrialWeb : null;
       if (this.disposed) return;
       if (Watch) this.trial = new Watch({ root: this.app.root, world: this.world, player: this.player, entities: this.entities, setTime: (t) => { this.dayTime = t; }, go: (x, y, z, dim) => this.jump({ dim, x, z }, () => this.teleportTo(x, y, z, dim)) }, kind!);
       if (Trial) this.trial = new Trial({ root: this.app.root, world: this.world, player: this.player, entities: this.entities, abilities: this.abilities!, setTime: (t) => { this.dayTime = t; } });

@@ -140,17 +140,18 @@ export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): v
   // --- the Bellows Wood: a skin with light behind it, stretched over clay ribs;
   // wood ringed like a windpipe
   const sac = (cols: string[], vein: string, k: number): P => {
-    // soft light behind a stretched skin; two or three veins wander down it
-    const g = pal(cols), f = fbm(7301, [[2, 0.5, 2], [4, 0.35], [16, 0.15]], 1.3), r = mulberry32(7302), vc = hex(vein);
-    const p = new Px().fill((x, y) => { const q = Math.max(0, Math.min(g.length - 1.01, f(x, y) * (g.length - 0.4) - 0.2)), i = Math.floor(q); return mixC(g[i], g[i + 1], q - i); });
-    for (const x0 of [2, 8, 13]) { let x = x0; for (let y = 0; y < 16; y++) { p.set(x & 15, y, mixC(p.get(x & 15, y), vc, k)); if (r() < 0.36) { x += r() < 0.5 ? 1 : -1; p.set(x & 15, y, mixC(p.get(x & 15, y), vc, k)); } if (y === 15 || Math.abs(x - x0) > 2) x = x0; if (r() < 0.12) for (let j = 1; j < 4; j++) p.set((x + j) & 15, (y + (j >> 1)) & 15, mixC(p.get((x + j) & 15, (y + (j >> 1)) & 15), vc, k * 0.7)); } }
+    // (little that repeats: hundreds of these side by side must read as one skin)
+    const g = pal(cols), f = fbm(7301, [[8, 0.45], [16, 0.55]], 1.1), r = mulberry32(7302), vc = hex(vein);
+    const p = new Px().fill((x, y) => mixC(g[1], f(x, y) < 0.5 ? g[0] : g[2], Math.min(1, Math.abs(f(x, y) - 0.5) * 1.5)));
+    // a few short veins that end inside the tile
+    for (let i = 0; i < 4; i++) { let x = rnd(r, 16), y = rnd(r, 16); for (let j = 0, n = 4 + rnd(r, 4); j < n; j++) { p.set(x & 15, y & 15, mixC(p.get(x & 15, y & 15), vc, k * (1 - j / n * 0.6))); y++; if (r() < 0.4) x += r() < 0.5 ? 1 : -1; } }
     return p;
   };
-  tile('breath_sac', () => sac(['#cf5f1c', '#e07a28', '#ee9638', '#f7ae4e', '#fcc56c'], '#a8400f', 0.34));
+  tile('breath_sac', () => sac(['#d96c22', '#ea8a32', '#f6a648'], '#b04a14', 0.42));
   tile('dry_sac', () => {
-    const p = sac(['#a87a46', '#b88a52', '#c79a60', '#d4a96f', '#dfb87f'], '#7a5230', 0.45), r = mulberry32(7303);
+    const p = sac(['#b88d5c', '#ca9f6b', '#d9b17e'], '#80583a', 0.6), r = mulberry32(7303);
     // creases where it has folded on itself
-    for (let i = 0; i < 3; i++) { let x = rnd(r, 16); const y0 = rnd(r, 8); for (let j = 0; j < 7; j++) { p.mul(x & 15, y0 + j, 0.76); p.mul((x + 1) & 15, y0 + j, 1.12); if (r() < 0.3) x += r() < 0.5 ? 1 : -1; } }
+    for (let i = 0; i < 2; i++) { let x = rnd(r, 16); const y0 = rnd(r, 8); for (let j = 0; j < 6; j++) { p.mul(x & 15, y0 + j, 0.84); p.mul((x + 1) & 15, y0 + j, 1.08); if (r() < 0.3) x += r() < 0.5 ? 1 : -1; } }
     return p;
   });
   const CLAY = ['#8f5538', '#ab6b45', '#c28356', '#d59c6c', '#e4b487', '#f1cca2'];
