@@ -14,21 +14,25 @@ import { FLOOR, M, rnd, SPAN, T, type Room, type Shape } from './room';
 
 // --- getting ready, a little at a time ----------------------------------------------------
 
-let jobs: Generator<void>[] | null = null;
+let jobs: Generator<void>[] | null = null, painted = false;
+/** whose light is in the volume: the room as ever, or as it is on another night (night/) */
+let lit = '';
 /** Begin painting and lighting while the player is still on the way. */
-export function prepare(room: Room): void {
-  if (jobs) return;
-  jobs = [paintAll(), lightUp(room.m)];
-  const turn = (): void => {
+export function prepare(room: Room, night = ''): void {
+  if (jobs && lit === `r${night}`) return;
+  lit = `r${night}`;
+  jobs = painted ? [lightUp(room.m)] : [paintAll(), lightUp(room.m)]; painted = true;
+  const mine = jobs, turn = (): void => {
     const t0 = performance.now();
-    while (jobs!.length) { if (jobs![0].next().done) jobs!.shift(); if (performance.now() - t0 > 4) break; }
-    if (jobs!.length) setTimeout(turn, 24);
+    while (mine.length) { if (mine[0].next().done) mine.shift(); if (performance.now() - t0 > 4) break; }
+    if (mine.length) setTimeout(turn, 24);
   };
   setTimeout(turn, 50);
 }
-function finish(room: Room): void {
-  if (!jobs) jobs = [paintAll(), lightUp(room.m)];
-  while (jobs.length) if (jobs[0].next().done) jobs.shift();
+function finish(room: Room, night: string): void {
+  if (!jobs || lit !== `r${night}`) prepare(room, night);
+  while (jobs!.length) if (jobs![0].next().done) jobs!.shift();
+  if (U.uShade.value) U.uShade.value.needsUpdate = true;
 }
 
 // --- shapes into triangles -------------------------------------------------------------------
@@ -158,6 +162,8 @@ export const U = {
   uFlash: { value: 0 }, uRain: { value: 1 }, uT: { value: 0 },
   /** a light that goes along with you, where the camera stands back; inside the cat it is the only one */
   uIn: v3([0, 0, 0]), uInCol: c3(1.5, 0.85, 0.4), uYou: c3(0, 0, 0),
+  /** two eyes in the dark (night/): where (x, z), which way, half how wide; how far each ray gets at three heights */
+  uEye: { value: new THREE.Vector4() }, uEyeCol: c3(0, 0, 0), uEyeReach: { value: 30 }, uEyeFar: { value: null as THREE.Texture | null },
 };
 const VERT = /* glsl */ `
 attribute vec4 aUv; attribute vec4 aTx; attribute vec2 aMat; attribute vec4 aTint;
@@ -180,6 +186,7 @@ export const ROOM_LIGHT = /* glsl */ `
 uniform highp sampler3D uShade;
 uniform vec3 uOrg; uniform vec3 uDim; uniform vec3 uMoonDir; uniform vec3 uMoon; uniform vec3 uLampAt; uniform vec3 uLamp; uniform vec3 uDimAt; uniform vec3 uDimCol; uniform vec3 uHallAt; uniform vec3 uHall;
 uniform vec3 uSky; uniform vec3 uGround; uniform vec3 uIn; uniform vec3 uInCol; uniform vec3 uYou; uniform float uFlash; uniform float uRain; uniform float uT;
+uniform vec4 uEye; uniform vec3 uEyeCol; uniform float uEyeReach; uniform sampler2D uEyeFar;
 float pane(vec3 p) { // through which part of the window does the moon come, and how wet is the glass there
   float t = (${WINDOW.x.toFixed(1)} - p.x) / uMoonDir.x;
   vec2 q = vec2(p.z + uMoonDir.z * t, p.y + uMoonDir.y * t) - vec2(${WINDOW.z0.toFixed(1)}, ${WINDOW.y0.toFixed(1)});
@@ -209,6 +216,15 @@ vec3 roomLight(vec3 p, vec3 n) {
   l += uLamp * s.g * (0.2 + 0.8 * max(dot(n, v) * inversesqrt(d), 0.0)) / (1.0 + d * 0.0042);
   v = uDimAt - p; d = dot(v, v);
   l += uDimCol * s.a * (0.25 + 0.75 * max(dot(n, v) * inversesqrt(d), 0.0)) / (1.0 + d * 0.01);
+  if (uEyeCol.r > 0.0) {
+    vec2 e = p.xz - uEye.xy; d = length(e);
+    float a = mod(atan(-e.x, -e.y) - uEye.z + 9.42478, 6.28319) - 3.14159, u = 0.5 - 0.5 * a / uEye.w, y = p.y - ${FLOOR.toFixed(1)};
+    if (u > 0.0 && u < 1.0 && d < uEyeReach) {
+      float far = texture2D(uEyeFar, vec2(u, y < 0.9 ? 0.17 : y < 3.4 ? 0.5 : 0.83)).r;
+      float k = smoothstep(far + 0.7, far + 0.25, d) * smoothstep(0.0, 0.07, u) * smoothstep(1.0, 0.93, u) * smoothstep(uEyeReach, uEyeReach * 0.7, d) * smoothstep(10.0, 5.0, y);
+      l += uEyeCol * k * (0.4 + 0.6 * max(n.y * 0.7 - dot(n.xz, e) / max(d, 0.1), 0.0)) / (0.75 + d * d * 0.0035);
+    }
+  }
   return l;
 }`;
 const FRAG = /* glsl */ `
@@ -272,8 +288,8 @@ export class RoomSet {
   readonly root = new THREE.Group();
   triangles = 0;
 
-  constructor(private scene: THREE.Scene, renderer: Renderer, room: Room) {
-    finish(room);
+  constructor(private scene: THREE.Scene, renderer: Renderer, room: Room, night = '') {
+    finish(room, night);
     const m = roomMat(renderer), pieces = new Map<string, Geo>();
     for (const s of room.shapes) {
       const k = `${Math.floor((s.x0 + s.x1) / 2 / PIECE)},${Math.floor((s.z0 + s.z1) / 2 / PIECE)}`;
