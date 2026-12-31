@@ -56,6 +56,17 @@ export function defineNether(r: BlockReg): void {
   add(N.SOOT, 'soot', 'Soot', 0.3, 'sand', all('soot'), { tool: 'shovel' });
   add(N.VEIN, 'fire_vein', 'Fire Vein', 1.4, 'stone', all('fire_vein'), pick);
   add(N.VEIN_COLD, 'cold_vein', 'Cold Vein', 1.4, 'stone', all('cold_vein'), pick);
+  // the Listening Flats, well and ill (dull, the floor swallows every step)
+  add(N.EAR, 'listening_glass', 'Listening Glass', 1, 'glass', { top: 'listening_glass', bottom: 'cinderstone', sides: 'listening_glass_side' }, { tool: 'pickaxe' });
+  add(N.EAR_DULL, 'dull_listening_glass', 'Dull Listening Glass', 1, 'none', { top: 'dull_listening_glass', bottom: 'cinderstone', sides: 'dull_listening_glass_side' }, { tool: 'pickaxe' });
+  add(N.EAR_CRACKED, 'split_listening_glass', 'Split Listening Glass', 0.7, 'none', { top: 'split_listening_glass', bottom: 'cinderstone', sides: 'dull_listening_glass_side' }, { tool: 'pickaxe' });
+  add(N.SHELL, 'ear_shell', 'Coiled Shell', 1.4, 'stone', all('ear_shell'), pick);
+  add(N.SHELL_RIB, 'ear_shell_rib', 'Shell Rib', 1.4, 'stone', all('ear_shell_rib'), pick);
+  add(N.EAR_LINE, 'ear_line', 'Hearing Line', 1.4, 'glass', all('ear_line'), pick);
+  add(N.SHELL_DULL, 'dull_ear_shell', 'Dull Shell', 1.4, 'stone', all('dull_ear_shell'), pick);
+  add(N.EAR_LINE_DULL, 'dull_ear_line', 'Dull Hearing Line', 1.4, 'stone', all('dull_ear_line'), pick);
+  add(N.GLASS_DUMB, 'dumb_glass', 'Dumb Glass', 1.2, 'stone', { top: 'dumb_glass_top', bottom: 'dumb_glass_top', sides: 'dumb_glass' }, { tool: 'pickaxe' });
+  add(N.GLASS_HUSHED, 'hushed_glass', 'Hushed Glass', 0.9, 'glass', { top: 'dumb_glass_top', bottom: 'dumb_glass_top', sides: 'hushed_glass' }, { tool: 'pickaxe', drop: null });
   add(N.HEARTH_VENT, 'hearth_vent', 'Breath Hole', 2, 'wood', { top: 'hearth_vent', bottom: 'sac_rib', sides: 'sac_rib' }, { tool: 'axe' });
   add(N.EMBERGRASS, 'embergrass', 'Embergrass', 0, 'grass', all('embergrass'), thin);
   add(N.GLOWMOSS, 'glowmoss', 'Glowmoss', 0.5, 'grass', { top: 'glowmoss_top', bottom: 'cinderstone', sides: 'glowmoss' }, { tool: 'shovel' });
@@ -68,7 +79,7 @@ export function defineNether(r: BlockReg): void {
 
   for (const id of [N.EMBERGRASS, N.DRY_GRASS, N.GLOWCAP]) { r.cross.add(id); r.floor.add(id); }
   for (const id of GLASS_NOTES) r.lights.set(id, 9);
-  r.lights.set(N.SAC, 11).set(N.VEIN, 12);
+  r.lights.set(N.SAC, 11).set(N.VEIN, 12).set(N.EAR_LINE, 13);
   r.lights.set(N.UPFLOW, 12).set(N.TIDE_GLASS_ORE, 7).set(N.HEARTH_VENT, 13).set(N.GLOWCAP, 11).set(N.HEARTH_CROWN, 4).set(N.CRUST, 5).set(N.TIDE_GLASS_BLOCK, 10).set(N.GLASS_CRACKED, 5);
 
   r.item({ id: N.TIDE_GLASS, name: 'tide_glass', label: 'Tide Glass', sprite: 'tide_glass' });
@@ -79,8 +90,8 @@ export function defineNether(r: BlockReg): void {
   r.item({ id: N.MOLTEN_CLOAK, name: 'molten_cloak', label: 'Molten-Scale Cloak', sprite: 'molten_cloak', stack: 1, durability: 360, armor: { slot: 1, points: 5 } });
 
   // (the sheet over lava can't be carried off)
-  r.placeable.push(...show.filter((id) => id !== N.CRUST));
-  r.creative.push(...show.filter((id) => id !== N.CRUST), N.TIDE_GLASS, N.MOLTEN_SCALE, N.TIDE_CLOCK, N.GLASS_BOW, N.MOLTEN_CLOAK);
+  r.placeable.push(...show.filter((id) => id !== N.CRUST && id !== N.GLASS_HUSHED));
+  r.creative.push(...show.filter((id) => id !== N.CRUST && id !== N.GLASS_HUSHED), N.TIDE_GLASS, N.MOLTEN_SCALE, N.TIDE_CLOCK, N.GLASS_BOW, N.MOLTEN_CLOAK);
 }
 
 /** What to say when one is taken in hand (joins TIPS in ItemText.ts). */

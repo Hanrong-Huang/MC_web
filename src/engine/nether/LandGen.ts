@@ -11,6 +11,7 @@ import { Simplex2, Simplex3, hash2, hash3, mulberry32, smoothstep } from '../Noi
 import { DRY_Y, HIGH_Y, LOW_Y, N, PLACES, type Place } from './ids';
 import type { NetherBiome } from '../NetherGen';
 import { groundIll } from './bellows';
+import { groundDeaf } from './listening';
 import { growPlaces } from './grow';
 import { drawBuilt } from './built';
 import { cityNear, type City } from './cities';
@@ -21,17 +22,20 @@ export const GLASS = 0, HEARTH = 1, MOSS = 2, BONE = 3, UPFLOW = 4;
 /** where each sits by heat and wet */
 const PT_H = [0.02, 0.42, 0.02, -0.02, -0.42], PT_W = [0.02, 0, 0.44, -0.44, 0], PT_BIAS = [-0.055, 0, 0, 0, 0];
 const LAND = [44.5, 46.5, 43.5, 44, 44];     // the dry ground
-const ROLL = [2.6, 5, 0.5, 1.6, 1.5];        // how much it rolls
+const ROLL = [0.5, 5, 0.5, 1.6, 1.5];        // how much it rolls
 const CEIL = [112, 108, 104, 110, 124];
-const CRAG = [0.5, 0.65, 0.3, 0.45, 0.95];   // ledges and overhangs above the tide
-const ISLES = [0.5, 0.2, 0.15, 0.25, 1];
+const CRAG = [0.07, 0.65, 0.3, 0.45, 0.95];   // ledges and overhangs above the tide
+const ISLES = [0.12, 0.2, 0.15, 0.25, 1];
 const LY = (CY >> 2) + 1;
 const PILLAR = 60;
+/** one wide floor of the flats to a square of this size, and how high it lies */
+export const WIDE = 104;
+const FLOOR = 44.4;
 
 type Col = Float32Array;
 
 /** How the parts of the land's body are: what is ill, and what has got well in spite of it. */
-export interface Body { ill: boolean; healed: [string, number][]; cold: boolean; joined: string[] }
+export interface Body { ill: boolean; healed: [string, number][]; cold: boolean; joined: string[]; deaf: boolean; heard: string[] }
 
 /** The clock tower's ground: a round floor bare at low tide, and a shelf over
  *  the high-water line behind it. */
@@ -69,11 +73,15 @@ export class LandGen {
   /** Are the vessels of the cliffs cold (updraught.ts), and which are joined again? */
   cold = false;
   readonly joined = new Set<string>();
+  /** Is the floor of the flats dull (listening.ts), and which ears hear again? */
+  deaf = false;
+  readonly heard = new Set<string>();
   /** all of that in one, for the workers */
-  get body(): Body { return { ill: this.ill, healed: [...this.healed], cold: this.cold, joined: [...this.joined] }; }
+  get body(): Body { return { ill: this.ill, healed: [...this.healed], cold: this.cold, joined: [...this.joined], deaf: this.deaf, heard: [...this.heard] }; }
   set body(b: Body) {
     this.ill = b.ill; this.healed.clear(); for (const [k, v] of b.healed) this.healed.set(k, v);
     this.cold = b.cold; this.joined.clear(); for (const k of b.joined) this.joined.add(k);
+    this.deaf = b.deaf; this.heard.clear(); for (const k of b.heard) this.heard.add(k);
   }
   /** the clock tower's ground, once the world's gates have been worked out */
   site: ClockSite | null = null;
@@ -92,14 +100,26 @@ export class LandGen {
   // --- places -------------------------------------------------------------------
 
   private climate(x: number, z: number): void {
+    this.weather(x, z);
+    let h = this.ch, w = this.cw; // (looking for a floor asks for the weather elsewhere)
+    // (about the wide floor before an ear it is all glass)
+    for (let gz = Math.floor((z - 56) / WIDE); gz <= Math.floor((z + 56) / WIDE); gz++) for (let gx = Math.floor((x - 56) / WIDE); gx <= Math.floor((x + 56) / WIDE); gx++) {
+      const f = this.floorIn(gx, gz);
+      if (!f) continue;
+      const d = Math.hypot(x - f.x, z - f.z);
+      if (d < 56) { const k = 1 - smoothstep(40, 56, d); h += (PT_H[GLASS] - h) * k; w += (PT_W[GLASS] - w) * k; }
+    }
+    this.ch = h; this.cw = w;
+  }
+  private weather(x: number, z: number): void {
     const n = this.n, wx = x + n.warp.noise(x * 0.011, z * 0.011) * 24, wz = z + n.warp.noise(x * 0.011 + 71.3, z * 0.011 - 13.7) * 24;
     this.ch = n.heat.noise(wx * 0.0046, wz * 0.0046) * 0.88 + n.heat.noise(wx * 0.019 + 40, wz * 0.019) * 0.12;
     this.cw = n.wet.noise(wx * 0.0046, wz * 0.0046) * 0.88 + n.wet.noise(wx * 0.019, wz * 0.019 + 40) * 0.12;
   }
 
   /** Which place a column belongs to, 0..4. */
-  indexAt(x: number, z: number): number {
-    this.climate(x, z);
+  indexAt(x: number, z: number, raw = false): number {
+    if (raw) this.weather(x, z); else this.climate(x, z);
     const j = this.jit.noise(x * 0.19, z * 0.19) * 0.025, h = this.ch + j, w = this.cw - j;
     let best = 0, bd = 1e9;
     for (let b = 0; b < 5; b++) {
@@ -135,7 +155,7 @@ export class LandGen {
 
   /** Height of the ground before crags, shaped for the tide. */
   private ground(x: number, z: number, w: Float32Array): number {
-    const n = this.n, T = this.inland(x, z);
+    const n = this.n, T = this.inland(x, z) + w[GLASS] * 0.09; // (the flats are wide)
     let land = 0, roll = 0;
     for (let b = 0; b < 5; b++) { land += w[b] * LAND[b]; roll += w[b] * ROLL[b]; }
     const r = n.roll.noise(x * 0.016, z * 0.016) * 0.7 + n.roll.noise(x * 0.05 + 31, z * 0.05 - 17) * 0.3;
@@ -160,6 +180,28 @@ export class LandGen {
     if (this.old && this.nearRoad(x, z, 2.2)) return true;
     return Math.abs(n.noise(x * 0.0068, z * 0.0068) + 0.12 * n.noise(x * 0.03 + 9, z * 0.03)) < 0.013;
   }
+
+  /** The middle of the wide floor before an ear (listening.ts), one to a square of
+   *  land at most: well inside the glass, off the road. Goes by the climate alone. */
+  floorIn(gx: number, gz: number): { x: number; z: number } | null {
+    if (this.settle && !this.site) return null; // (not before the gates are)
+    const key = gx * 65536 + gz;
+    let f = this.wide.get(key);
+    if (f !== undefined) return f;
+    f = null;
+    let most = 8;
+    for (let t = 0; t < 26; t++) {
+      const x = gx * WIDE + 14 + Math.floor(hash2(this.seed ^ 0x7720, gx * 31 + t, gz) * (WIDE - 28)), z = gz * WIDE + 14 + Math.floor(hash2(this.seed ^ 0x7721, gx, gz * 31 + t) * (WIDE - 28));
+      if (this.indexAt(x, z, true) !== GLASS || this.nearClock(x, z, 38) || this.nearRoad(x, z, 44)) continue;
+      let n = 0;
+      for (let a = 0; a < 8; a++) for (const r of [20, 38]) if (this.indexAt(Math.round(x + Math.cos(a * 0.7854) * r), Math.round(z + Math.sin(a * 0.7854) * r), true) === GLASS) n++;
+      if (n > most) { most = n; f = { x, z }; }
+    }
+    if (this.wide.size > 600) this.wide.clear();
+    this.wide.set(key, f);
+    return f;
+  }
+  private wide = new Map<number, { x: number; z: number } | null>();
 
   /** How far to the side of the old road's middle. */
   private roadOff(o: OldRoad, rx: number, rz: number, t: number): number {
@@ -192,6 +234,14 @@ export class LandGen {
     for (let b = 0; b < 5; b++) { ceil += w[b] * CEIL[b]; crag += w[b] * CRAG[b]; isles += w[b] * ISLES[b]; }
     ceil += 9 * this.n.ceil.noise(x * 0.014, z * 0.014);
     let calm = 1;
+    // the wide floors of the flats: dead level, with nothing hanging over them
+    if (w[GLASS] > 0.05) for (let gz = Math.floor((z - 52) / WIDE); gz <= Math.floor((z + 52) / WIDE); gz++) for (let gx = Math.floor((x - 52) / WIDE); gx <= Math.floor((x + 52) / WIDE); gx++) {
+      const f = this.floorIn(gx, gz), d = f ? Math.hypot(x - f.x, z - f.z) : 99;
+      if (d > 52) continue;
+      const k = (1 - smoothstep(38, 52, d));
+      floor += (FLOOR - floor) * k; calm = Math.min(calm, 1 - k); ceil = Math.max(ceil, 60 + 48 * k);
+      if (k > 0.1) isles = 0;
+    }
     // the old road, and the open ground it starts from
     const o = this.old;
     if (o) {
@@ -247,6 +297,7 @@ export class LandGen {
       const px = cx * PILLAR + 8 + hash2(this.seed ^ 0x7912, cx, cz) * (PILLAR - 16), pz = cz * PILLAR + 8 + hash2(this.seed ^ 0x7913, cx, cz) * (PILLAR - 16);
       if (this.site && Math.hypot(px - this.site.x, pz - this.site.z) < 40) continue;
       if (this.old && this.nearRoad(px, pz, 16)) continue;
+      { const f = this.floorIn(Math.floor(px / WIDE), Math.floor(pz / WIDE)); if (f && Math.hypot(px - f.x, pz - f.z) < 48) continue; }
       const r = 2.8 + hash2(this.seed ^ 0x7914, cx, cz) * 3.2, d = Math.hypot(x - px, z - pz);
       if (d - r < bd - br) { bd = d; br = r; }
     }
@@ -310,7 +361,7 @@ export class LandGen {
       ledge: { x: bx - DX[dir] * 22, y: DRY_Y + 3, z: bz - DZ[dir] * 22 },
     };
     this.layRoad(ox, oz, this.site);
-    this.cols.clear();
+    this.cols.clear(); this.wide.clear();
     return this.site;
   }
   /** Is this column part of that ground? Nothing grows or is built there. */
@@ -436,16 +487,22 @@ export class LandGen {
         if (y > LOW_Y + 1 && y < HIGH_Y - 3 && h < 0.3 && this.n.pool.noise(wx * 0.11 + 50, wz * 0.11) > 0.62) return N.TIDE_GLASS_ORE;
         if (y <= LOW_Y + 1) return h < 0.5 ? B.MAGMA : B.BASALT;
       }
+      if (b === GLASS && run === 0 && patch < 0.42) return this.glassFloor(wx, wz);
       return patch > 0.3 ? N.GLASS_SAND : patch < -0.35 ? B.GRAVEL : patch < -0.1 ? B.BASALT : 0;
     }
     if (road && run === 0 && h < 0.6) return h < 0.42 ? N.FORGE_BRICK : B.BASALT;
     switch (b) {
-      case GLASS: return run <= 2 ? N.GLASS_SAND : 0;
+      case GLASS: return run === 0 && patch + (h - 0.5) * 0.06 < 0.46 ? this.glassFloor(wx, wz) : run <= 2 ? N.GLASS_SAND : 0;
       case HEARTH: return run !== 0 ? 0 : !groundIll(this, wx, wz) ? N.HEARTH_SOIL : patch + (h - 0.5) * 0.3 > 0.52 ? N.SOOT : N.DRY_SOIL;
       case MOSS: return run === 0 ? (patch + (h - 0.5) * 0.4 < -0.5 ? B.BASALT : N.GLOWMOSS) : 0;
       case BONE: return run <= 2 ? N.ASH_SOIL : 0;
       default: return N.COLUMN_ROCK;
     }
+  }
+
+  /** The floor of the flats, dull or not; it has split along long lines. */
+  private glassFloor(wx: number, wz: number): number {
+    return !groundDeaf(this, wx, wz) ? N.EAR : Math.abs(this.n.pool.noise(wx * 0.045 + 20, wz * 0.045) + this.n.pool.noise(wx * 0.17, wz * 0.17) * 0.22) < 0.035 ? N.EAR_CRACKED : N.EAR_DULL;
   }
 
   /** Is this cell rock on all four sides, so that lava put into it stays? */

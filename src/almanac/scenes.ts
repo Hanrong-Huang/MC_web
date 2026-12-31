@@ -39,9 +39,13 @@ export const SCENES: Record<string, Scene> = {
     for (let x = 0; x < 9; x++) for (let z = 0; z < 7; z++) if ((x * 5 + z * 3) % 7 !== 0 || x < 5) s.b(x < 5 ? 'grass_block' : x < 7 ? 'dirt' : 'white_wool', x, 0, z);
     s.b('oak_log', 1, 1, 1, 1, 3, 1); s.b('oak_leaves', 0, 4, 0, 2, 5, 2); s.b('oak_planks', 3, 1, 3, 5, 1, 5); s.b('oak_planks', 3, 2, 3, 3, 2, 5); s.b('oak_planks', 4, 2, 3); s.b('red_wool', 7, 3, 2); s.b('yellow_wool', 8, 5, 4); s.b('blue_wool', 6, 4, 6); } },
 
-  'nether:glass': { make: (s) => {
-    s.disc('glass_sand', 0, 6.2); s.disc('cinderstone', -1, 5);
-    [[-4, -2, 6, 0], [-1, -4, 9, 1], [2, -2, 5, 2], [4, 1, 7, 3], [-2, 2, 3, 4], [1, 3, 4, 0], [-4, 2, 5, 3]].forEach(([x, z, h, n]) => s.b(`singing_glass_${n}`, x, 1, z, x, h, z)); s.b('tide_glass_ore', 3, 1, 4); } },
+  'nether:glass': { yaw: 0.5, pitch: 0.24, make: (s) => { // the coil, side on, and rings over the floor before it
+    for (let x = -8; x <= 8; x++) for (let z = -3; z <= 7; z++) if (Math.hypot(x, z - 1) < 8.4) { const r = Math.round(Math.hypot(x + 1, z - 4)); s.b(r === 2 || r === 5 ? 'ear_shell_rib' : 'listening_glass', x, 0, z); }
+    for (let h = 0; h <= 12; h++) for (let u = -6; u <= 6; u++) {
+      const q = Math.hypot(u, h - 6), t = ((Math.atan2(h - 6, u) + 17.1) % 6.283) / 6.283, w = (6.2 - q) / 2.45 - t * 0.95;
+      if (q < 6.4 - t * 1.9) s.b(q < 0.8 || Math.abs(w - Math.floor(w) - 0.42) < 0.21 ? 'ear_line' : 'ear_shell', u, h + 1, -2);
+    }
+    for (const [x, z, h, n] of [[-6, 2, 3, 1], [6, 1, 5, 3], [5, 3, 2, 0]]) s.b(`singing_glass_${n}`, x, 1, z, x, h, z); } },
   'nether:hearth': { make: (s) => {
     s.disc('hearth_soil', 0, 6); s.disc('cinderstone', -1, 5);
     // two sacs on their twigs, and a mouth in the ground

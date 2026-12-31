@@ -1,7 +1,7 @@
 // The Nether of the lava tide: its places, blocks, creatures and signs.
 const nether: Record<string, string> = {
   // places
-  'Glass Waste': '琉璃荒原', 'Bellows Wood': '息林', 'Glowmoss Sea': '荧苔海', 'Bone Valley': '巨骨谷', 'The Updraught': '回火崖',
+  'Listening Flats': '听原', 'Bellows Wood': '息林', 'Glowmoss Sea': '荧苔海', 'Bone Valley': '巨骨谷', 'The Updraught': '回火崖',
   'Sunken Forge': '沉没的锻炉城', 'Rope Market': '悬索集市',
 
   // the tide
@@ -21,6 +21,15 @@ const nether: Record<string, string> = {
   'The fire stops here. Any old stone would bridge it.': '火到这儿就断了。随便拿几块石头就能接上。',
   'Lay stone from one broken end to the other, before the tide comes in.': '从这头到那头铺一条石头，要赶在涨潮前。',
   'Fire Vein': '火脉', 'Cold Vein': '冷掉的火脉',
+
+  // the Listening Flats
+  'Notes are missing from the circle. Out on the flats, something answers.': '这一圈缺了几个音。可远处平原上，有东西在应它。',
+  'Dumb all through. Somewhere there is one that still sounds.': '这根哑透了。总还有一根是响的。',
+  'It still sounds. Take it back to its gap in the circle.': '它还响着。带回圈里，填进它自己的缺口。',
+  'That is not its note. The pillar behind each gap shows its colour.': '音不对。缺口后面的细柱子上，还留着它的颜色。',
+  'The circle is whole. Walk the tune the wind plays.': '一圈都齐了。听风怎么吹，就怎么踩。',
+  'Listening Glass': '听琉璃', 'Dull Listening Glass': '哑了的听琉璃', 'Split Listening Glass': '裂开的听琉璃', 'Coiled Shell': '耳螺壳', 'Shell Rib': '耳螺壳棱', 'Hearing Line': '听线', 'Dull Shell': '暗淡的耳螺壳', 'Dull Hearing Line': '断了的听线',
+  'Dumb Glass': '哑玻璃', 'Hushed Glass': '噤声的玻璃',
 
   // blocks and things
   'Lava Tide': '岩浆潮', 'Upflow': '逆流岩浆', 'Cinderstone': '烬石', 'Shore Stone': '潮线石', 'Glass Sand': '琉璃沙',

@@ -9,6 +9,7 @@ import { B } from '../Blocks';
 import { hash2, hash3, mulberry32 } from '../Noise';
 import { DRY_Y, HIGH_Y, LOW_Y, N } from './ids';
 import { drawBellows, groundIll } from './bellows';
+import { earRoom, groundDeaf } from './listening';
 import { cliffsNear, drawCliffs } from './updraught';
 import { BONE, GLASS, HEARTH, MOSS, UPFLOW, type LandGen } from './LandGen';
 
@@ -72,7 +73,7 @@ function floorBits(g: LandGen, c: Chunk, floors: number[]): void {
     const wx = bx + (i & 15), wz = bz + (i >> 4), h = hash3(g.seed ^ 0x7f10, wx, y, wz);
     switch (g.colPlace[i]) {
       case GLASS:
-        if (h < 0.012) { const id = TONES[(h * 5e4 | 0) % 5]; for (let k = 0; k < 1 + (h * 1e4 | 0) % 3; k++) put(c, wx, y + 1 + k, wz, id); }
+        if (h < 0.004 && !earRoom(g, wx, wz)) { const id = groundDeaf(g, wx, wz) ? N.GLASS_DUMB : TONES[(h * 5e4 | 0) % 5]; for (let k = 0; k < 1 + (h * 1e4 | 0) % 3; k++) put(c, wx, y + 1 + k, wz, id); }
         break;
       case HEARTH:
         if (d[p] === N.SOOT || h >= 0.15) break;
@@ -111,7 +112,7 @@ function ceilBits(g: LandGen, c: Chunk, ceils: number[]): void {
     if (h > 0.045) continue;
     const q = (h * 1e5) | 0;
     let id: number = N.CINDERSTONE, len = 0, tip = 0;
-    if (b === GLASS && h < 0.024) { id = TONES[Math.floor((g.patchNoise(wx * 0.05, wz * 0.05) + 1) * 2.49)]; len = 2 + q % 9; }
+    if (b === GLASS && h < 0.024) { id = groundDeaf(g, wx, wz) ? N.GLASS_DUMB : TONES[Math.floor((g.patchNoise(wx * 0.05, wz * 0.05) + 1) * 2.49)]; len = 2 + q % 9; }
     else if (b === HEARTH && h < 0.016) { const dry = groundIll(g, wx, wz); id = dry ? N.DRY_WOOD : N.BREATHWOOD; len = 2 + q % 6; tip = dry ? N.SAC_DRY : N.SAC; }
     else if (b === MOSS) { id = N.GLOWMOSS; len = 1 + q % 6; tip = q % 5 === 0 ? N.GLASS_4 : 0; }
     else if (b === BONE && h < 0.014) { id = N.GIANT_BONE; len = 3 + q % 8; }
@@ -136,11 +137,11 @@ function glowstone(c: Chunk, rand: () => number, n: number): void {
 
 /** Clusters of six-sided glass, one note each, slanted at the top. */
 function glassPillars(g: LandGen, c: Chunk): void {
-  squares(g, c, 0x7100, 11, 7, 0.5, (x, z, r) => {
-    if (g.indexAt(x, z) !== GLASS) return;
+  squares(g, c, 0x7100, 17, 7, 0.5, (x, z, r) => {
+    if (g.indexAt(x, z) !== GLASS || earRoom(g, x, z)) return;
     const foot = g.standAt(x, z, LOW_Y + 1, 70);
     if (foot < 0 || (foot <= HIGH_Y && r() < 0.5)) return;
-    const tone = TONES[(r() * 5) | 0], big = r(), R = big < 0.25 ? 2 : 1, H = 5 + Math.floor(r() * r() * 22) + R * 4;
+    const own = TONES[(r() * 5) | 0], tone = groundDeaf(g, x, z) ? N.GLASS_DUMB : own, big = r(), R = big < 0.25 ? 2 : 1, H = 5 + Math.floor(r() * r() * 22) + R * 4;
     hex(c, x, foot, z, R, H, r, tone);
     for (let k = 0; k < 2; k++) {
       const a = r() * 6.283, q = R + 1.6 + r(), sx = Math.round(x + Math.cos(a) * q), sz = Math.round(z + Math.sin(a) * q), sr = r(), sh = 2 + ((r() * H * 0.45) | 0), sf = g.standAt(sx, sz, LOW_Y + 1, 70);
