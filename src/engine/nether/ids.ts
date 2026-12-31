@@ -47,6 +47,10 @@ export const N = {
   GLASS_DUMB: 749, GLASS_HUSHED: 750,
   /** where the dull floor has split */
   EAR_CRACKED: 751,
+  /** the Keepsake Beds (keepsake.ts): three kinds of layer, the same grown dull, a print in
+   *  the wall alight and out, and the slabs that have come loose */
+  BED_UMBER: 752, BED_AMBER: 753, BED_PALE: 754, BED_UMBER_DULL: 755, BED_AMBER_DULL: 756, BED_PALE_DULL: 757,
+  PRINT: 758, PRINT_DULL: 759, LOOSE: 1000,
 
   TIDE_GLASS: 740,
   TIDE_CLOCK: 741,
@@ -68,7 +72,7 @@ export const DRY_Y = HIGH_Y + 1;
 export type Place = 'glass' | 'hearth' | 'glowmoss' | 'bone' | 'upflow';
 export const PLACES: readonly Place[] = ['glass', 'hearth', 'glowmoss', 'bone', 'upflow'];
 export const PLACE_NAMES: Record<Place, string> = {
-  glass: 'Listening Flats', hearth: 'Bellows Wood', glowmoss: 'Glowmoss Sea', bone: 'Bone Valley', upflow: 'The Updraught',
+  glass: 'Listening Flats', hearth: 'Bellows Wood', glowmoss: 'Glowmoss Sea', bone: 'Keepsake Beds', upflow: 'The Updraught',
 };
 
 /** how much taller than wide a sac of the Bellows Wood is, well and slack */

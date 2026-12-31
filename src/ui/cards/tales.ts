@@ -159,7 +159,7 @@ export const TALES: Record<string, Tale> = {
     spin: 'Upside down? I know upside down. Leave this to me.',
   },
   ash_fox: {
-    place: 'Bone Valley', clue: 'Count your things. Count them again. Now run after it.',
+    place: 'Keepsake Beds', clue: 'Count your things. Count them again. Now run after it.',
     say: 'These torches? I found them. In your bag. You should lock that.', grown: 'I have brought you a present! It was yours. But I wrapped it!',
     tale: "It takes something out of your bag, runs, and looks back so that you can keep up. It is all in a chest at home: a rib, socks, somebody's nuggets. It only wants to be chased. The Ashstalker is its best friend, and must never find out.",
     spin: 'Postmark? What postmark? There was never a postmark here.',

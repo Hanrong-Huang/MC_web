@@ -1,7 +1,7 @@
 // The Nether of the lava tide: its places, blocks, creatures and signs.
 const nether: Record<string, string> = {
   // places
-  'Listening Flats': '听原', 'Bellows Wood': '息林', 'Glowmoss Sea': '荧苔海', 'Bone Valley': '巨骨谷', 'The Updraught': '回火崖',
+  'Listening Flats': '听原', 'Bellows Wood': '息林', 'Glowmoss Sea': '荧苔海', 'Keepsake Beds': '忆层', 'The Updraught': '回火崖',
   'Sunken Forge': '沉没的锻炉城', 'Rope Market': '悬索集市',
 
   // the tide

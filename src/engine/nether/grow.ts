@@ -10,6 +10,7 @@ import { hash2, hash3, mulberry32 } from '../Noise';
 import { DRY_Y, HIGH_Y, LOW_Y, N } from './ids';
 import { drawBellows, groundIll } from './bellows';
 import { earRoom, groundDeaf } from './listening';
+import { bedRoom } from './keepsake';
 import { cliffsNear, drawCliffs } from './updraught';
 import { BONE, GLASS, HEARTH, MOSS, UPFLOW, type LandGen } from './LandGen';
 
@@ -90,7 +91,7 @@ function floorBits(g: LandGen, c: Chunk, floors: number[]): void {
         break;
       }
       case BONE:
-        if (h < 0.007) for (let k = 0; k < 1 + (h * 1e4 | 0) % 2; k++) put(c, wx, y + 1 + k, wz, N.GIANT_BONE);
+        if (h < 0.007 && !bedRoom(g, wx, wz)) for (let k = 0; k < 1 + (h * 1e4 | 0) % 2; k++) put(c, wx, y + 1 + k, wz, N.GIANT_BONE);
         break;
       default: {
         // broken columns, in stands
@@ -183,7 +184,7 @@ function giantCaps(g: LandGen, c: Chunk): void {
 /** Where a skeleton lies, for its treasure and for the fragments. */
 export interface Skeleton { x: number; y: number; z: number; alongX: boolean; len: number; tall: number; head: 1 | -1 }
 export function skeletonIn(g: LandGen, x: number, z: number, r: () => number): Skeleton | null {
-  if (g.indexAt(x, z) !== BONE) return null;
+  if (g.indexAt(x, z) !== BONE || bedRoom(g, x, z, 34)) return null;
   const y = g.floorAt(x, z, 70);
   if (y < 0 || y > DRY_Y + 12 || g.densityAt(x, y + 18, z) > 0) return null;
   const len = 34 + ((r() * 12) | 0), tall = 11 + ((r() * 4) | 0), first = r() < 0.5, head = r() < 0.5 ? 1 : -1;

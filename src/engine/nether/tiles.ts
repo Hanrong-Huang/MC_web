@@ -227,6 +227,28 @@ export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): v
   tile('ear_shell', () => layers(['#2a2048', '#352956', '#413466', '#4f4177'], 7511));
   tile('ear_shell_rib', () => layers(['#7a68a8', '#8d7cba', '#a294cb', '#b9addc'], 7512));
   tile('dull_ear_shell', () => layers(['#443c4d', '#4f4659', '#5a5165', '#665d71'], 7511));
+  // the Keepsake Beds: fine silt, laid down a line at a time; dull, it has dried and split
+  const silt = (cols: string[], seed: number, dry = false): P => {
+    const g = pal(cols), f = fbm(seed, [[4, 0.35, 3], [8, 0.35, 1], [16, 0.3]], 1.3), r = mulberry32(seed + 1);
+    const p = new Px().fill((x, y) => { const w = Math.sin((x / 16) * Math.PI * 2 + (y >> 2)) * 0.5; return g[clampI([1.6, 1.1, 0.7, 1.9][(y + Math.round(w)) & 3] + (f(x, y) - 0.5) * 2.4, g.length)]; });
+    if (dry) for (let i = 0; i < 3; i++) { let x = rnd(r, 16); const y0 = rnd(r, 12); for (let j = 0; j < 5; j++) { p.mul(x & 15, (y0 + j) & 15, 0.66); p.mul((x + 1) & 15, (y0 + j) & 15, 1.1); if (r() < 0.45) x += r() < 0.5 ? 1 : -1; } }
+    else for (let i = 0; i < 3; i++) p.set(rnd(r, 16), rnd(r, 16), g[g.length - 1]);
+    return p;
+  };
+  tile('umber_bed', () => silt(['#6e361d', '#7c4024', '#8a4b2b', '#985733'], 7601));
+  tile('amber_bed', () => silt(['#b87a34', '#c68940', '#d3984d', '#dfa85e'], 7602));
+  tile('pale_bed', () => silt(['#d8b27a', '#e2bf8a', '#ebcc9b', '#f3d9ae'], 7603));
+  tile('dull_umber_bed', () => silt(['#4a3a31', '#554338', '#604d40', '#6b574a'], 7601, true));
+  tile('dull_amber_bed', () => silt(['#786450', '#836e59', '#8e7963', '#99846e'], 7602, true));
+  tile('dull_pale_bed', () => silt(['#94836e', '#9f8e78', '#aa9983', '#b5a48e'], 7603, true));
+  tile('lit_print', () => { const g = pal(['#c08a4a', '#c99654', '#d2a260', '#dbaf6e']), f = fbm(7611, [[8, 0.6], [16, 0.4]], 1.2); return new Px().fill((x, y) => { const q = Math.max(0, Math.min(2.99, f(x, y) * 3)), i = Math.floor(q); return mixC(g[i], g[i + 1], q - i); }); });
+  tile('dull_print', () => rampFill(new Px(), pal(['#241a15', '#2d211b', '#372922']), fbm(7611, [[8, 0.6], [16, 0.4]], 1.3), 7612, 0.3));
+  // (a slab that has come loose is paler than its wall, and split all over)
+  tile('loose_slab', () => {
+    const p = silt(['#a08a6c', '#ae9878', '#bca685', '#cab493'], 7613, true), v = voronoi(7614, 4, 1);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (cellAt(v, x, y) !== cellAt(v, (x + 1) & 15, y) || cellAt(v, x, y) !== cellAt(v, x, (y + 1) & 15)) p.mul(x, y, 0.62);
+    return p;
+  });
   tile('ear_line', () => { const g = pal(['#dcc4ae', '#e2ccb7', '#e8d4c0', '#eedccb']), f = fbm(7521, [[8, 0.6], [16, 0.4]], 1.2); return new Px().fill((x, y) => g[clampI(0.8 + f(x, y) * 2.6, 4)]); });
   tile('dull_ear_line', () => rampFill(new Px(), pal(['#312a38', '#3a3242', '#433b4c']), fbm(7521, [[8, 0.6], [16, 0.4]], 1.3), 7522, 0.3));
   // glass that has gone dumb: the same facets with the light gone out of them

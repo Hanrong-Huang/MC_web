@@ -12,6 +12,7 @@ import { DRY_Y, HIGH_Y, LOW_Y, N, PLACES, type Place } from './ids';
 import type { NetherBiome } from '../NetherGen';
 import { groundIll } from './bellows';
 import { groundDeaf } from './listening';
+import { groundSlipped, HILL, levelled } from './keepsake';
 import { growPlaces } from './grow';
 import { drawBuilt } from './built';
 import { cityNear, type City } from './cities';
@@ -31,11 +32,13 @@ const PILLAR = 60;
 /** one wide floor of the flats to a square of this size, and how high it lies */
 export const WIDE = 104;
 const FLOOR = 44.4;
+/** one hill of the Keepsake Beds to a square of this size */
+export const BEDS = 150;
 
 type Col = Float32Array;
 
 /** How the parts of the land's body are: what is ill, and what has got well in spite of it. */
-export interface Body { ill: boolean; healed: [string, number][]; cold: boolean; joined: string[]; deaf: boolean; heard: string[] }
+export interface Body { ill: boolean; healed: [string, number][]; cold: boolean; joined: string[]; deaf: boolean; heard: string[]; slipped: boolean; mended: string[] }
 
 /** The clock tower's ground: a round floor bare at low tide, and a shelf over
  *  the high-water line behind it. */
@@ -76,12 +79,16 @@ export class LandGen {
   /** Is the floor of the flats dull (listening.ts), and which ears hear again? */
   deaf = false;
   readonly heard = new Set<string>();
+  /** Have the layers of the Keepsake Beds slipped (keepsake.ts), and which slabs are home again? */
+  slipped = false;
+  readonly mended = new Set<string>();
   /** all of that in one, for the workers */
-  get body(): Body { return { ill: this.ill, healed: [...this.healed], cold: this.cold, joined: [...this.joined], deaf: this.deaf, heard: [...this.heard] }; }
+  get body(): Body { return { ill: this.ill, healed: [...this.healed], cold: this.cold, joined: [...this.joined], deaf: this.deaf, heard: [...this.heard], slipped: this.slipped, mended: [...this.mended] }; }
   set body(b: Body) {
     this.ill = b.ill; this.healed.clear(); for (const [k, v] of b.healed) this.healed.set(k, v);
     this.cold = b.cold; this.joined.clear(); for (const k of b.joined) this.joined.add(k);
     this.deaf = b.deaf; this.heard.clear(); for (const k of b.heard) this.heard.add(k);
+    this.slipped = b.slipped; this.mended.clear(); for (const k of b.mended) this.mended.add(k);
   }
   /** the clock tower's ground, once the world's gates have been worked out */
   site: ClockSite | null = null;
@@ -109,6 +116,9 @@ export class LandGen {
       const d = Math.hypot(x - f.x, z - f.z);
       if (d < 56) { const k = 1 - smoothstep(40, 56, d); h += (PT_H[GLASS] - h) * k; w += (PT_W[GLASS] - w) * k; }
     }
+    // (and about a hill of the Keepsake Beds it is all theirs)
+    const f = this.hillNear(x, z, 72);
+    if (f) { const k = 1 - smoothstep(54, 72, Math.hypot(x - f.x, z - f.z)); h += (PT_H[BONE] - h) * k; w += (PT_W[BONE] - w) * k; }
     this.ch = h; this.cw = w;
   }
   private weather(x: number, z: number): void {
@@ -203,6 +213,38 @@ export class LandGen {
   }
   private wide = new Map<number, { x: number; z: number } | null>();
 
+  /** The middle of a hill of the Keepsake Beds (keepsake.ts), one to a square of land at
+   *  most: where it is theirs all about, off the road and away from the wide floors. */
+  hillIn(gx: number, gz: number): { x: number; z: number } | null {
+    if (this.settle && !this.site) return null;
+    const key = gx * 65536 + gz;
+    let f = this.hills.get(key);
+    if (f !== undefined) return f;
+    f = null;
+    let most = 7;
+    for (let t = 0; t < 30; t++) {
+      const x = gx * BEDS + 20 + Math.floor(hash2(this.seed ^ 0x7820, gx * 31 + t, gz) * (BEDS - 40)), z = gz * BEDS + 20 + Math.floor(hash2(this.seed ^ 0x7821, gx, gz * 31 + t) * (BEDS - 40));
+      if (this.indexAt(x, z, true) !== BONE || this.nearClock(x, z, 60) || this.nearRoad(x, z, 78)) continue;
+      let n = 0;
+      for (let a = 0; a < 8; a++) for (const r of [20, 38]) if (this.indexAt(Math.round(x + Math.cos(a * 0.7854) * r), Math.round(z + Math.sin(a * 0.7854) * r), true) === BONE) n++;
+      if (n <= most) continue;
+      let free = true;
+      for (let b = Math.floor((z - 130) / WIDE); b <= Math.floor((z + 130) / WIDE) && free; b++) for (let a = Math.floor((x - 130) / WIDE); a <= Math.floor((x + 130) / WIDE); a++) { const o = this.floorIn(a, b); if (o && Math.hypot(o.x - x, o.z - z) < 130) { free = false; break; } }
+      if (free) { most = n; f = { x, z }; }
+    }
+    if (this.hills.size > 600) this.hills.clear();
+    this.hills.set(key, f);
+    return f;
+  }
+  private hills = new Map<number, { x: number; z: number } | null>();
+  hillNear(x: number, z: number, reach: number): { x: number; z: number } | null {
+    for (let gz = Math.floor((z - reach) / BEDS); gz <= Math.floor((z + reach) / BEDS); gz++) for (let gx = Math.floor((x - reach) / BEDS); gx <= Math.floor((x + reach) / BEDS); gx++) {
+      const f = this.hillIn(gx, gz);
+      if (f && Math.hypot(x - f.x, z - f.z) < reach) return f;
+    }
+    return null;
+  }
+
   /** How far to the side of the old road's middle. */
   private roadOff(o: OldRoad, rx: number, rz: number, t: number): number {
     return -rx * o.uz + rz * o.ux - 11 * Math.sin(t * 0.045 + o.ph) * Math.min(1, t / 40, (o.len - t) / 40);
@@ -239,6 +281,13 @@ export class LandGen {
       const f = this.floorIn(gx, gz), d = f ? Math.hypot(x - f.x, z - f.z) : 99;
       if (d > 52) continue;
       const k = (1 - smoothstep(38, 52, d));
+      floor += (FLOOR - floor) * k; calm = Math.min(calm, 1 - k); ceil = Math.max(ceil, 60 + 48 * k);
+      if (k > 0.1) isles = 0;
+    }
+    // the ground about a hill of the Keepsake Beds, and room over it
+    const hill = this.hillNear(x, z, HILL + 42);
+    if (hill) {
+      const k = levelled(Math.hypot(x - hill.x, z - hill.z));
       floor += (FLOOR - floor) * k; calm = Math.min(calm, 1 - k); ceil = Math.max(ceil, 60 + 48 * k);
       if (k > 0.1) isles = 0;
     }
@@ -298,6 +347,7 @@ export class LandGen {
       if (this.site && Math.hypot(px - this.site.x, pz - this.site.z) < 40) continue;
       if (this.old && this.nearRoad(px, pz, 16)) continue;
       { const f = this.floorIn(Math.floor(px / WIDE), Math.floor(pz / WIDE)); if (f && Math.hypot(px - f.x, pz - f.z) < 48) continue; }
+      if (this.hillNear(px, pz, HILL + 46)) continue;
       const r = 2.8 + hash2(this.seed ^ 0x7914, cx, cz) * 3.2, d = Math.hypot(x - px, z - pz);
       if (d - r < bd - br) { bd = d; br = r; }
     }
@@ -361,7 +411,7 @@ export class LandGen {
       ledge: { x: bx - DX[dir] * 22, y: DRY_Y + 3, z: bz - DZ[dir] * 22 },
     };
     this.layRoad(ox, oz, this.site);
-    this.cols.clear(); this.wide.clear();
+    this.cols.clear(); this.wide.clear(); this.hills.clear();
     return this.site;
   }
   /** Is this column part of that ground? Nothing grows or is built there. */
@@ -495,7 +545,7 @@ export class LandGen {
       case GLASS: return run === 0 && patch + (h - 0.5) * 0.06 < 0.46 ? this.glassFloor(wx, wz) : run <= 2 ? N.GLASS_SAND : 0;
       case HEARTH: return run !== 0 ? 0 : !groundIll(this, wx, wz) ? N.HEARTH_SOIL : patch + (h - 0.5) * 0.3 > 0.52 ? N.SOOT : N.DRY_SOIL;
       case MOSS: return run === 0 ? (patch + (h - 0.5) * 0.4 < -0.5 ? B.BASALT : N.GLOWMOSS) : 0;
-      case BONE: return run <= 2 ? N.ASH_SOIL : 0;
+      case BONE: return run > 2 ? 0 : run || this.slipped || patch + (h - 0.5) * 0.2 < 0.1 ? N.ASH_SOIL : N.BED_UMBER;
       default: return N.COLUMN_ROCK;
     }
   }
@@ -513,7 +563,7 @@ export class LandGen {
   patchNoise(x: number, z: number): number { return this.n.patch.noise(x, z); }
 }
 
-const LABELS = ['listening_flats', 'bellows_wood', 'glowmoss_sea', 'bone_valley', 'the_updraught'];
+const LABELS = ['listening_flats', 'bellows_wood', 'glowmoss_sea', 'keepsake_beds', 'the_updraught'];
 
 function tri(a: Col, b: Col, c: Col, d: Col, fx: number, fz: number, y: number): number {
   const iy = y >> 2, fy = (y & 3) * 0.25, lo = bil(a[iy], b[iy], c[iy], d[iy], fx, fz), hi = bil(a[iy + 1], b[iy + 1], c[iy + 1], d[iy + 1], fx, fz);
