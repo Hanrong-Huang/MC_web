@@ -10,6 +10,7 @@ import { put, putAttr, type Text } from '../i18n';
 import type { SuggestData } from '../net/commands';
 import { ChatSuggest } from './ChatSuggest';
 import { el, tip } from './dom';
+import { hudStack } from './hudStack';
 
 /** Lines with a password in them: sent, but never kept or shown. */
 const SECRET = /^\/(login|password|passwd|register)\b/i;
@@ -36,7 +37,7 @@ export class Chat {
   private onClose: (() => void) | null = null;
 
   constructor(parent: HTMLElement) {
-    this.root = el('div', 'chat-root', parent);
+    this.root = el('div', 'chat-root', hudStack(parent, 'side'));
     this.log = el('div', 'chat-log', this.root);
     this.log.setAttribute('role', 'log');
     this.log.setAttribute('aria-live', 'polite');

@@ -10,6 +10,10 @@ export const K = {
   LANTERN: 770, CLOUD: 771, VINE: 772, BAMBOO: 773, PINE: 774, BLOSSOM: 775,
   /** a village wall, waiting to be painted; and grass by the brushful */
   PLASTER: 776,
+  /** the bare sheet beyond the scroll's left end */
+  SHEET: 778,
+  /** ink laid on so thick that it stands: drawn out of it, only its lines are left */
+  INK: 779,
 } as const;
 
 /** The five colours a brush lays on what stands in the scroll: 780 + stuff * 5 + colour. */

@@ -20,6 +20,8 @@ export interface MoveResult {
 }
 
 const EPS = 0.001;
+/** a frame so short that its fall is lost in EPS would let go of the ground: whoever stands presses down at least this fast */
+export const settled = (vy: number, dt: number): number => (vy <= 0 ? Math.min(vy, -1.5 * EPS / Math.max(dt, EPS)) : vy);
 /** sunk into something deeper than this (a door shut on you, sand on your head) is not a plain contact */
 const DEEP = 0.1;
 /** vanilla step height: walk straight up slabs and stairs */

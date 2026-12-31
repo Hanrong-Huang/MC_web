@@ -13,6 +13,7 @@ import { homeGiant } from './giant/home';
 import { buildGiant } from './giant/map';
 import { homeInk } from './ink/home';
 import { buildInk } from './ink/map';
+import { homeBlank } from './ink/blankMap';
 
 export interface Spot { x: number; y: number; z: number; yaw?: number }
 
@@ -89,7 +90,7 @@ const BUILDERS: Record<string, (m: RiftMap) => void> = { city: buildCity, ink: b
  *  open, new places begin. (One line each; a rift without one stays as it was.) */
 const HOMES: Record<string, (m: RiftMap) => void> = {
   city: homeCity,
-  ink: homeInk,
+  ink: (m) => { homeInk(m); homeBlank(m); },
   clock: homeClock,
   giant: homeGiant,
 };

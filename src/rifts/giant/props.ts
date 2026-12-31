@@ -3,6 +3,7 @@
 // here is what they do.
 
 import * as THREE from 'three';
+import { m } from '../../i18n';
 import { clamp01, easeOut, smooth } from '../../engine/ease';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import type { Run } from '../run/Run';
@@ -49,7 +50,7 @@ export class Props {
     for (const def of room.towers) this.towers.push({ def, mesh: add(def.look), state: 'stand', t: 0, way: def.ways[0], lean: 0, hit: null });
     for (const def of room.shutters) this.shutters.push({ def, mesh: add(def.look), open: false, k: 0 });
     for (const def of room.pads) {
-      const w = def.x1 - def.x0, d = def.z1 - def.z0, look = (h: number, i: number, c: number, glow = 0): Shape => ({ form: 'box', x0: i, y0: 0, z0: i, x1: w - i, y1: h, z1: d - i, t: T.PLAIN, o: { c, glow, print: i ? M.SIGNS : undefined, sign: 36 }, n: 4, taper: 1 });
+      const w = def.x1 - def.x0, d = def.z1 - def.z0, look = (h: number, i: number, c: number, glow = 0): Shape => ({ form: 'box', x0: i, y0: 0, z0: i, x1: w - i, y1: h, z1: d - i, t: T.PLAIN, o: { c, glow, print: i ? M.SIGNS : undefined, sign: def.hard ? 38 : 36 }, n: 4, taper: 1 });
       const m = add([look(0.42, 0.35, def.c, 0.25)]), rim = add([look(0.16, 0, 0x5a5f68)]);
       m.position.set(def.x0, def.y, def.z0); rim.position.copy(m.position);
       rim.updateMatrix(); rim.matrixAutoUpdate = false;
@@ -108,7 +109,7 @@ export class Props {
     if (k < 1) return;
     t.state = 'down'; t.t = 0;
     this.set(b[0], b[1], b[2], b[3], b[4], b[5], G.WOOD);
-    run.sfx('slam', { x: (b[0] + b[3]) / 2, y: b[1], z: (b[2] + b[5]) / 2, pitch: -3 });
+    run.sfx('topple', { x: (b[0] + b[3]) / 2, y: b[1], z: (b[2] + b[5]) / 2 });
     run.shake(0.32, 0.18);
     for (let i = 0, n = particles.amount(30); i < n; i++) {
       const a = i / n, x = b[0] + (b[3] - b[0]) * Math.random(), z = b[2] + (b[5] - b[2]) * Math.random(), side = a < 0.5 ? 1 : -1, lx = b[3] - b[0] > b[5] - b[2];
@@ -136,7 +137,7 @@ export class Props {
         else if (inZ && w.x > 0.3 && Math.abs(d.x0 - p.pos.x - hw) < 0.2) way = 'e';
       }
       if (way && this.size.small) { on = true; if ((this.no -= dt) <= 0) { this.no = 1.1; this.weak++; run.sfx('flipDud', { vol: 0.5, pitch: 5 }); } way = null; }
-      if (way && !d.ways.includes(way)) way = null;
+      if (way && !d.ways.includes(way)) { on = true; if ((this.no -= dt) <= 0) { this.no = 1.1; this.wrong++; run.sfx('block', { x: t.mesh.position.x, y: d.y0 + 2, z: t.mesh.position.z, vol: 0.5, pitch: -5 }); run.shake(0.08, 0.03); run.ui.say(m('It won\'t go over that way. Try another side'), 1.8); } way = null; }
       if (way) {
         on = true;
         if (t.lean <= 0) run.sfx('gate', { x: d.x0, y: d.y0, z: d.z0, vol: 0.4 });
@@ -151,18 +152,30 @@ export class Props {
   // --- buttons and shutters ------------------------------------------------------------------------
 
   isDown(id: string): boolean { return !!this.pads.find((q) => q.def.id === id)?.down; }
+  private press(q: PadThing): void {
+    const p = this.run.player;
+    q.down = true;
+    this.run.sfx('hour', { x: p.pos.x, y: p.pos.y, z: p.pos.z, pitch: 4, vol: 0.55 });
+    this.run.shake(0.15, 0.06);
+    this.on.pad(q.def.id);
+  }
+  /** leant on something that can't fall that way */
+  wrong = 0;
+  /** stood on a stiff button to no avail */
+  stiff = 0;
+  /** Something heavy came down here from `far` up. */
+  struck(x: number, y: number, z: number, far: number): void {
+    if (far < 2.4) return;
+    for (const q of this.pads) { const d = q.def; if (!q.down && x > d.x0 - 0.8 && x < d.x1 + 0.8 && z > d.z0 - 0.8 && z < d.z1 + 0.8 && Math.abs(y - d.y) < 0.7) this.press(q); }
+  }
   private presses(dt: number): void {
     const p = this.run.player;
     for (const q of this.pads) {
       const d = q.def, over = !p.dead && p.pos.x > d.x0 && p.pos.x < d.x1 && p.pos.z > d.z0 && p.pos.z < d.z1 && p.pos.y < d.y + 0.4 && p.pos.y > d.y - 0.3;
       if (over && !q.down && this.size.small && p.onGround && (this.no -= dt) <= 0) { this.no = 1.4; this.weak++; this.run.sfx('flipDud', { vol: 0.5, pitch: 5 }); }
-      if (over && !q.down && !this.size.small && p.onGround) {
-        q.down = true;
-        this.run.sfx('hour', { x: p.pos.x, y: p.pos.y, z: p.pos.z, pitch: 4, vol: 0.55 });
-        this.run.shake(0.15, 0.06);
-        this.on.pad(d.id);
-      }
-      q.k += ((q.down ? 1 : 0) - q.k) * (1 - Math.exp(-14 * dt));
+      if (over && d.hard && !q.down && !this.size.small && p.onGround && (this.no -= dt) <= 0) { this.no = 1.4; this.stiff++; this.run.sfx('flipDud', { vol: 0.5, pitch: 2 }); }
+      if (over && !d.hard && !q.down && !this.size.small && p.onGround) this.press(q);
+      q.k += ((q.down ? 1 : over && !this.size.small ? 0.35 : 0) - q.k) * (1 - Math.exp(-14 * dt));
       q.mesh.position.y = d.y - 0.3 * q.k;
     }
   }
@@ -189,6 +202,8 @@ export class Props {
         particles.add({ kind: P.DOT, x: up ? w.x0 + Math.random() * (w.x1 - w.x0) : w.v[0] > 0 ? w.x0 : w.x1, y: up ? w.y0 + Math.random() * (w.y1 - w.y0) * 0.6 : w.y0 + Math.random() * (w.y1 - w.y0), z: w.z0 + Math.random() * (w.z1 - w.z0),
           vx: w.v[0], vy: w.v[1], vz: w.v[2], life: 1.1, size: 0.09, grow: 0.02, r: 1, g: 0.8, b: 0.55, a: 0.5, add: true, lit: LIT.SELF, inT: 0.2, outT: 0.5 });
       }
+      if (near && w.id !== 'fan' && w.v[1] > 0 && Math.random() < dt * 9) particles.add({ kind: P.PUFF, x: (w.x0 + w.x1) / 2 + (Math.random() - 0.5) * 2, y: w.y0 + 0.6, z: (w.z0 + w.z1) / 2 + (Math.random() - 0.5) * 2, // steam: something that goes up
+        vx: w.v[0] * 0.3, vy: w.v[1] * 0.55, vz: w.v[2] * 0.3, life: 1.8, size: 0.35, grow: 0.7, r: 0.95, g: 0.93, b: 0.9, a: 0.3, lit: LIT.SELF, inT: 0.3, outT: 1 });
       if (p.pos.x < w.x0 || p.pos.x > w.x1 || p.pos.z < w.z0 || p.pos.z > w.z1 || p.pos.y < w.y0 - 0.2 || p.pos.y > w.y1) continue;
       w.seen += dt;
       this.inWind = w;

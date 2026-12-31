@@ -8,14 +8,14 @@ import { B } from '../../engine/Blocks';
 import { CX, CZ, type Chunk } from '../../engine/Chunk';
 import { hash2, hash3 } from '../../engine/Noise';
 import type { WorldGenerator } from '../../engine/WorldGenerator';
-import { DX, DZ, GATE_R, RING_R, cellX, cellZ, riftPlaces, type GateSpot, type Ring } from '../places';
+import { DX, DZ, GATE_R, RING_R, cellX, cellZ, landGates, riftPlaces, type AnyGate, type GateSpot, type Ring } from '../places';
 
 const S = 0x6a7e;
 type Draw = (u: number, y: number, v: number, id: number, meta?: number) => void;
 /** sides of a cell in the gate's own frame: front (to the viewer), back, left, right */
 type Side = 'f' | 'b' | 'l' | 'r';
 
-function side(g: GateSpot, s: Side): number {
+function side(g: AnyGate, s: Side): number {
   if (s === 'f') return g.dir;
   if (s === 'b') return (g.dir + 2) & 3;
   return (g.dir & 1) === 0 ? (s === 'l' ? 1 : 3) : s === 'l' ? 0 : 2; // (u runs along +x or +z)
@@ -25,7 +25,7 @@ const near = (c: Chunk, x: number, z: number, R: number): boolean => x + R >= c.
 export function drawRiftLand(gen: WorldGenerator, c: Chunk): void {
   const p = riftPlaces(gen);
   if (near(c, p.ring.x, p.ring.z, RING_R + 5)) ring(gen, c, p.ring);
-  for (const g of [p.gates.city, p.gates.ink, p.gates.giant]) if (near(c, g.bx, g.bz, 26)) landGate(gen, c, g);
+  for (const g of landGates(p)) if (near(c, g.bx, g.bz, 26)) landGate(gen, c, g);
 }
 
 export function drawRiftNether(gen: WorldGenerator, c: Chunk): void {
@@ -36,7 +36,7 @@ export function drawRiftNether(gen: WorldGenerator, c: Chunk): void {
 const brick = (r: number): number => (r < 0.3 ? B.MOSSY_STONE_BRICKS : r < 0.5 ? B.CRACKED_STONE_BRICKS : B.STONE_BRICKS);
 
 /** A round level floor with worn edges, open sky over it, and the way up to it. */
-function landGate(gen: WorldGenerator, c: Chunk, g: GateSpot): void {
+function landGate(gen: WorldGenerator, c: Chunk, g: AnyGate): void {
   const y = g.y, at: Draw = (u, yy, v, id, meta) => {
     const x = cellX(g, u, v), z = cellZ(g, u, v);
     gen.put(c, x, yy, z, id);
@@ -55,7 +55,7 @@ function landGate(gen: WorldGenerator, c: Chunk, g: GateSpot): void {
     gen.clearCol(c, x, z, top + 1, Math.max(top + 14, h + 2));
     const grass = gen.freezes(x, z) ? B.SNOW_GRASS : B.GRASS;
     const paved = d < 2.4 || (d < 5.6 && r < 0.62 - d * 0.075) || (v < 0 && (u === 0 || u === 1) && r < 0.8);
-    gen.put(c, x, top, z, paved ? (g.id === 'ink' ? (r < 0.2 ? B.ANDESITE : B.CALCITE) : g.id === 'giant' ? (r < 0.3 ? B.PLANKS : B.SMOOTH_STONE) : brick(r)) : grass);
+    gen.put(c, x, top, z, paved ? (g.id === 'ink' ? (r < 0.2 ? B.ANDESITE : B.CALCITE) : g.id === 'giant' ? (r < 0.3 ? B.PLANKS : B.SMOOTH_STONE) : g.id === 'nether' ? (r < 0.25 ? B.MAGMA : r < 0.55 ? B.BLACKSTONE : B.NETHERRACK) : brick(r)) : grass);
     if (!paved && r > 0.8 && d > 3) gen.put(c, x, top + 1, z, r > 0.96 ? B.OXEYE_DAISY : B.TALL_GRASS);
   }
   gen.clearTrees(c, Math.min(cellX(g, -R, -R), cellX(g, R + 1, R)), Math.min(cellZ(g, -R, -R), cellZ(g, R + 1, R)), Math.max(cellX(g, -R, -R), cellX(g, R + 1, R)), Math.max(cellZ(g, -R, -R), cellZ(g, R + 1, R)), y);
@@ -70,11 +70,11 @@ function landGate(gen: WorldGenerator, c: Chunk, g: GateSpot): void {
     gen.put(c, x, h, z, r < 0.12 ? B.MOSSY_COBBLE : r < 0.3 ? B.GRAVEL : B.COBBLE);
     gen.put(c, x, h + 1, z, B.AIR);
   }
-  if (g.id === 'city') city(gen, g, y, at); else if (g.id === 'ink') ink(gen, g, y, at); else giant(gen, g, y, at);
+  if (g.id === 'city') city(gen, g, y, at); else if (g.id === 'ink') ink(gen, g, y, at); else if (g.id === 'giant') giant(gen, g, y, at); else old(gen, g, y, at);
 }
 
 /** Two posts carrying a tiled roof upside down, its lanterns standing on end. */
-function city(gen: WorldGenerator, g: GateSpot, y: number, at: Draw): void {
+function city(gen: WorldGenerator, g: AnyGate, y: number, at: Draw): void {
   for (const u of [-2, 3]) {
     at(u, y, 0, B.CHISELED_STONE_BRICKS);
     for (let k = 1; k <= 5; k++) at(u, y + k, 0, k === 3 ? B.CHISELED_STONE_BRICKS : k < 3 ? B.MOSSY_STONE_BRICKS : B.STONE_BRICKS);
@@ -112,7 +112,7 @@ const BRUSHED = [
   '####........###',
 ];
 /** A tall white screen between dark posts, black mountains brushed across it. */
-function ink(gen: WorldGenerator, g: GateSpot, y: number, at: Draw): void {
+function ink(gen: WorldGenerator, g: AnyGate, y: number, at: Draw): void {
   void gen;
   BRUSHED.forEach((row, j) => {
     const yy = y + BRUSHED.length - 1 - j;
@@ -136,7 +136,7 @@ function ink(gen: WorldGenerator, g: GateSpot, y: number, at: Draw): void {
 
 /** An arch of building blocks: two stacks of cubes, a plank across them, a roof
  *  on the plank, and one cube that rolled away. */
-function giant(gen: WorldGenerator, g: GateSpot, y: number, at: Draw): void {
+function giant(gen: WorldGenerator, g: AnyGate, y: number, at: Draw): void {
   void g;
   const cube = (u0: number, y0: number, v0: number, id: number, mark: number): void => {
     for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) for (let d = 0; d < 3; d++) {
@@ -153,6 +153,28 @@ function giant(gen: WorldGenerator, g: GateSpot, y: number, at: Draw): void {
   const v = 4, u = hash2(gen.seed ^ S, 5, 5) < 0.5 ? -6 : 5;
   cube(u, y, v, B.CYAN_WOOL, B.WOOL);
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) at((u < 0 ? 5 : -5) + a, y, -4 + b, B.STONE_SLAB, 0);
+}
+
+/** The old way down: a great black frame, lit since before anybody can say, in
+ *  the ribs of a broken arch. What came through has burnt the ground around it. */
+function old(gen: WorldGenerator, g: AnyGate, y: number, at: Draw): void {
+  const r = (u: number, k: number): number => hash3(gen.seed ^ S, u + 60, k, 9);
+  // the light is four wide and six high: this one leads to a world, not to a room
+  for (let u = -2; u <= 3; u++) for (let k = -1; k <= 6; k++) {
+    const rim = u === -2 || u === 3 || k === -1 || k === 6;
+    at(u, y + k, 0, rim ? B.OBSIDIAN : B.PORTAL);
+  }
+  // shoulders of blackstone leaning on it, taller on one side
+  for (const [u0, h] of [[-3, 6], [4, 8], [-4, 4], [5, 5], [-5, 1], [6, 2]] as const) for (let k = 0; k < h; k++) for (const v of [-1, 0, 1]) {
+    if (v !== 0 && (Math.abs(u0 - 0.5) > 4 || k > h - 3)) continue;
+    at(u0, y + k, v, r(u0 + v, k) < 0.16 ? B.GOLD_BLOCK : r(u0 - v, k) < 0.5 ? B.NETHER_BRICKS : B.BLACKSTONE);
+  }
+  // the arch over it, its middle long gone; a lamp still hangs from what is left
+  for (const [u, k] of [[4, 8], [3, 8], [3, 9], [2, 9], [2, 10], [1, 10], [-3, 7], [-2, 7], [-2, 8]]) at(u, y + k, 0, r(u, k) < 0.3 ? B.GOLD_BLOCK : B.NETHER_BRICKS);
+  at(1, y + 9, 0, B.LANTERN, 1);
+  // two fires that never went out, and what fell
+  for (const u of [-4, 5]) { at(u, y - 1, -4, B.NETHERRACK); at(u, y, -4, B.NETHER_BRICKS); at(u, y + 1, -4, B.SHROOMLIGHT); }
+  for (const [u, v] of [[-5, 3], [-4, 4], [5, 3], [6, 1], [4, 5]]) at(u, y, v, r(u, v) < 0.5 ? B.BLACKSTONE : B.OBSIDIAN);
 }
 
 /** The clock's: a great copper dial on edge, half sunk, the light where its hands were. */

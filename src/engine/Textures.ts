@@ -2,6 +2,7 @@
 // item sprites, isometric block icons, and a resource-pack loader that reads the
 // standard assets/minecraft/textures/{block,item}/*.png layout.
 
+import { paintOrb, PLAIN_ORB } from './pets/orbArt';
 import * as THREE from 'three';
 import { mulberry32 } from './Noise';
 import { registerWorldTextures, WORLD_PACK } from './TexturesWorld';
@@ -19,10 +20,12 @@ const ROWS = 64;
 import { TILE, Px, hex, shade, mixC, pal, clampI, tileNoise, fbm, rampFill, voronoi, cellAt, type Ctx, type RGB } from './TexturesKit';
 import { STONE_R, planksPx, ringsPx, stonePx } from './TexturesNature';
 import { casingPx, cobblePx, pumpkinSidePx, stoneBricksPx } from './TexturesBuilt';
+import { CROP_TILES } from './TexturesCrops';
 import { MATERIAL_TILES, OAK_R, OAK_SEAM, CRIMSON_R, CRIMSON_SEAM, WARPED_R, WARPED_SEAM, dyedWoolPx } from './TexturesTiles';
 import { VARIETY, altName } from './TileVariety';
 import { paintBoat, MOB_OCCUPANTS } from './mobs/sprites';
 import { PET_ITEM_PAINTERS } from './pets/sprites';
+import { FOLK_PAINTERS } from '../rifts/folk/sprites';
 import { BED_BOXES } from './pets/bed';
 import { registerBedTextures } from './pets/bedTiles';
 import { PET_BED } from './pets/items';
@@ -100,29 +103,6 @@ export function extrudeSpriteGeometry(sprite: HTMLCanvasElement, sizeAcross = 0.
   const s = sizeAcross / W;
   geo.scale(s, s, s);
   return geo;
-}
-
-function cropTile(c: Ctx, x: number, y: number, seed: number, leaf: string, light: string, root: string, stage: 0 | 1 | 2): void {
-  c.clearRect(x, y, 16, 16);
-  const rand = mulberry32(seed);
-  const stems = stage === 0 ? [4, 8, 12] : [2, 5, 8, 11, 14];
-  const dark = `#${hex(leaf).map((v) => Math.round(v * 0.72).toString(16).padStart(2, '0')).join('')}`;
-  for (const bx of stems) {
-    const h = (stage === 0 ? 3 : stage === 1 ? 6 : 9) + ((rand() * 3) | 0);
-    for (let j = 0; j < h; j++) {
-      c.fillStyle = j > h - 3 ? light : j < 2 ? dark : leaf;
-      c.fillRect(x + bx, y + 15 - j, 1, 1);
-      if (stage > 0 && j === ((h * 0.55) | 0)) { c.fillStyle = light; c.fillRect(x + bx + 1, y + 15 - j, 1, 1); }
-      if (stage > 0 && j === ((h * 0.3) | 0)) { c.fillStyle = leaf; c.fillRect(x + bx - 1, y + 15 - j, 1, 1); }
-    }
-    if (stage === 2) {
-      c.fillStyle = root;
-      c.fillRect(x + bx - 1, y + 14, 2, 2);
-      c.fillStyle = light;
-      c.fillRect(x + bx - 1, y + 14, 1, 1);
-      if (rand() < 0.45) { c.fillStyle = root; c.fillRect(x + bx + 1, y + 13, 1, 2); }
-    }
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -402,55 +382,7 @@ const TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => void> = 
       }
     }
   },
-  wheat_0: (c, x, y) => {
-    c.clearRect(x, y, 16, 16);
-    const rand = mulberry32(342);
-    for (const bx of [2, 5, 8, 11, 14]) {
-      const h = 3 + ((rand() * 3) | 0);
-      for (let j = 0; j < h; j++) {
-        c.fillStyle = j === h - 1 ? '#7ab84a' : j < 1 ? '#3a6a22' : '#4f8a2e';
-        c.fillRect(x + bx, y + 15 - j, 1, 1);
-      }
-    }
-  },
-  wheat_1: (c, x, y) => {
-    c.clearRect(x, y, 16, 16);
-    const rand = mulberry32(343);
-    for (const bx of [1, 4, 7, 10, 13]) {
-      const h = 7 + ((rand() * 4) | 0);
-      for (let j = 0; j < h; j++) {
-        c.fillStyle = j > h - 3 ? '#9ab84a' : j < 2 ? '#3f7a26' : '#5d9b33';
-        c.fillRect(x + bx, y + 15 - j, 1, 1);
-      }
-      c.fillStyle = '#6fa838';
-      c.fillRect(x + bx + 1, y + 15 - ((h * 0.6) | 0), 1, 2);
-    }
-  },
-  wheat_2: (c, x, y) => {
-    c.clearRect(x, y, 16, 16);
-    const rand = mulberry32(344);
-    for (const bx of [1, 4, 7, 10, 13]) {
-      const h = 11 + ((rand() * 4) | 0);
-      for (let j = 0; j < h; j++) {
-        c.fillStyle = j > h - 5 ? '#d8b649' : j < 3 ? '#8a7a30' : '#b09a3a';
-        c.fillRect(x + bx, y + 15 - j, 1, 1);
-      }
-      // plump grain head: lit kernels on the left, shaded on the right
-      const hx = x + bx - 1 + ((rand() * 2) | 0), hy = y + 16 - h;
-      c.fillStyle = '#f0d872'; c.fillRect(hx, hy, 1, 4);
-      c.fillStyle = '#d4ae42'; c.fillRect(hx + 1, hy, 1, 4);
-      c.fillStyle = '#a8842a'; c.fillRect(hx + 1, hy + 3, 1, 1);
-    }
-  },
-  carrot_0: (c, x, y) => cropTile(c, x, y, 472, '#4f8a2e', '#6fa838', '#d87825', 0),
-  carrot_1: (c, x, y) => cropTile(c, x, y, 473, '#4f8a2e', '#6fa838', '#d87825', 1),
-  carrot_2: (c, x, y) => cropTile(c, x, y, 474, '#5d9b33', '#7abf45', '#e8952f', 2),
-  potato_0: (c, x, y) => cropTile(c, x, y, 475, '#4d8a38', '#6aa84f', '#b68a45', 0),
-  potato_1: (c, x, y) => cropTile(c, x, y, 476, '#4d8a38', '#6aa84f', '#b68a45', 1),
-  potato_2: (c, x, y) => cropTile(c, x, y, 477, '#5a9a3a', '#7abf45', '#c9a05a', 2),
-  beetroot_0: (c, x, y) => cropTile(c, x, y, 478, '#4f8a33', '#6aa84f', '#8a1f45', 0),
-  beetroot_1: (c, x, y) => cropTile(c, x, y, 479, '#4f8a33', '#6aa84f', '#a42a55', 1),
-  beetroot_2: (c, x, y) => cropTile(c, x, y, 480, '#5d9b3d', '#7abf45', '#c03060', 2),
+  ...Object.fromEntries(Object.entries(CROP_TILES).map(([name, paint]) => [name, (c: Ctx, x: number, y: number) => paint().put(c, x, y)])),
   sapling: (c, x, y) => {
     c.clearRect(x, y, 16, 16);
     pixmap(c, x, y, [
@@ -1246,9 +1178,6 @@ function seedsPx(mid: string, hi: string, lo: string): Px {
 // and a polished amethyst base with a reflected-light rim. Filled orbs show the
 // captive's face through the glass, tint the glass toward its colour and light
 // the button to match. Shared by the empty + filled sprites.
-const ORB_R = 7;
-const ORB_L: RGB = [-0.5, -0.62, 0.6];
-const ORB_OUT = '#1a1030';
 
 /** Captive drawn through the dome: rows start at y=2, centred on x=7.5 (so a
  *  6-wide face covers x 5..10); only glass pixels take paint, so wider rows
@@ -1308,71 +1237,7 @@ const ORB_OCCUPANTS: Record<string, OrbOccupant> = {
 
 function orbPx(occ?: OrbOccupant): Px {
   const p = new Px();
-  const inDisc = (x: number, y: number): boolean => Math.hypot(x - 7.5, y - 7.5) <= ORB_R;
-  const edge = (x: number, y: number): boolean =>
-    !inDisc(x + 1, y) || !inDisc(x - 1, y) || !inDisc(x, y + 1) || !inDisc(x, y - 1);
-  // the band sags toward the viewer: rows 7 at the rim down to 9 mid-front
-  const bandTop = (x: number): number => {
-    const u = (x - 7.5) / ORB_R;
-    return Math.round(6 + 3 * Math.sqrt(Math.max(0, 1 - u * u)));
-  };
-  const ll = Math.hypot(ORB_L[0], ORB_L[1], ORB_L[2]);
-  const haze = occ ? hex(occ.haze) : null;
-  for (let y = 0; y < 16; y++) {
-    for (let x = 0; x < 16; x++) {
-      if (!inDisc(x, y)) continue;
-      if (edge(x, y)) { p.set(x, y, ORB_OUT); continue; }
-      const nx = (x - 7.5) / ORB_R, ny = (y - 7.5) / ORB_R;
-      const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
-      const lam = Math.max(0, (nx * ORB_L[0] + ny * ORB_L[1] + nz * ORB_L[2]) / ll);
-      const rim = 1 - nz;
-      const bt = bandTop(x);
-      if (y < bt) {
-        // glass: bright where it faces the light, darker toward the thick rim
-        let c: RGB = hex(lam > 0.78 ? '#f1ebff' : lam > 0.5 ? '#d7c9f4' : '#b7a0e2');
-        if (rim > 0.55) c = hex('#9579cc');
-        // the far half of the band, seen faintly through the clear glass
-        const u = (x - 7.5) / ORB_R;
-        if (y === Math.round(8.2 - 2.4 * Math.sqrt(Math.max(0, 1 - u * u)))) c = mixC(c, hex('#4f4066'), 0.3);
-        // a full orb's glass is smokier, so the captive stands out against it
-        if (haze) c = mixC(shade(c, 0.78), haze, 0.3);
-        p.set(x, y, c);
-      } else if (y < bt + 2) {
-        // band: lit top edge, shadowed lower edge, fading to the right
-        const base = hex(y === bt ? '#4f4066' : '#261d34');
-        p.set(x, y, shade(base, x < 5 ? 1.15 : x > 10 ? 0.8 : 1));
-      } else {
-        // amethyst base: four tones + a reflected-light rim at the lower right
-        let c = hex(lam > 0.72 ? '#b58cf0' : lam > 0.5 ? '#8f63cf' : lam > 0.28 ? '#6a48a4' : '#4a3278');
-        if (rim > 0.6 && nx + ny > 0.7) c = hex('#7a58b6');
-        p.set(x, y, c);
-      }
-    }
-  }
-  // the captive's face through the glass (never over the outline or band)
-  if (occ) {
-    occ.rows.forEach((row, r) => {
-      const x0 = Math.round(8 - row.length / 2);
-      for (let i = 0; i < row.length; i++) {
-        const col = occ.pal[row[i]];
-        const x = x0 + i, y = 2 + r;
-        if (col && y < bandTop(x) && inDisc(x, y) && !edge(x, y)) p.set(x, y, col);
-      }
-    });
-  }
-  // glass specular arc at the upper left (+ a far glint on the empty orb)
-  p.set(4, 3, '#ffffff'); p.set(3, 4, '#ffffff'); p.set(3, 5, '#e9e2fb');
-  if (!occ) { p.set(5, 2, '#ffffff'); p.set(11, 4, '#f6f2ff'); }
-  // amethyst base gloss
-  p.set(3, 11, '#d9c4ff'); p.set(4, 12, '#c7a8fa');
-  // button: a dark ring set into the band, glowing core (captive-coloured when full)
-  for (const y of [9, 10]) { p.set(6, y, '#120a1c'); p.set(9, y, '#120a1c'); }
-  for (const x of [7, 8]) { p.set(x, 8, '#120a1c'); p.set(x, 11, '#120a1c'); }
-  const glow = haze ?? hex('#e8dcff');
-  p.set(7, 9, mixC(glow, [255, 255, 255], 0.75));
-  p.set(8, 9, mixC(glow, [255, 255, 255], 0.35));
-  p.set(7, 10, glow);
-  p.set(8, 10, shade(glow, 0.72));
+  paintOrb((x, y, c) => p.set(x, y, c), PLAIN_ORB, occ);
   return p;
 }
 
@@ -2966,7 +2831,7 @@ Object.assign(ITEM_PAINTERS, {
 // newcomers (src/engine/mobs): their boat, and their faces inside the orb
 Object.assign(ORB_OCCUPANTS, MOB_OCCUPANTS);
 ITEM_PAINTERS.oak_boat = paintBoat;
-Object.assign(ITEM_PAINTERS, PET_ITEM_PAINTERS);
+Object.assign(ITEM_PAINTERS, PET_ITEM_PAINTERS, FOLK_PAINTERS);
 for (const kind of Object.keys(MOB_OCCUPANTS)) ITEM_PAINTERS[`mob_catcher_filled_${kind}`] = (c) => filledCatcher(c, kind);
 
 Object.assign(ORB_OCCUPANTS, {

@@ -9,7 +9,7 @@ const KEY = 'voxelcraft-keybinds';
 
 export type Action =
   | 'forward' | 'back' | 'left' | 'right' | 'jump' | 'sneak' | 'sprint'
-  | 'inventory' | 'drop' | 'fly' | 'ability' | 'chat' | 'players' | 'advancements' | 'controls' | 'map';
+  | 'inventory' | 'drop' | 'fly' | 'ability' | 'chat' | 'players' | 'advancements' | 'controls' | 'map' | 'tip';
 
 export interface ActionInfo { id: Action; label: string; def: string; group: 'Movement' | 'Gameplay' | 'Screens' }
 
@@ -33,6 +33,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'map', label: 'Map', def: 'KeyM', group: 'Screens' },
   { id: 'advancements', label: 'Advancements', def: 'KeyL', group: 'Screens' },
   { id: 'controls', label: 'Controls Help', def: 'KeyH', group: 'Screens' },
+  { id: 'tip', label: 'Show or Hide the Tip', def: 'KeyG', group: 'Screens' },
 ];
 
 /** Keys the game keeps for itself (menus, hotbar, debug) — not bindable. */

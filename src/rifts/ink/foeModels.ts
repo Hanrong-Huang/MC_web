@@ -6,11 +6,11 @@
 import type { Face, Kit, Paint } from '../../engine/mobs/rig';
 import { SIDES, type Model } from '../../engine/mobs/parts';
 
-const INK = '#1b1a1e', PAPER = '#f4ecd8', SHADE = '#cfc4a8', RED = '#c0331f', GREY = '#77736c';
-const PAL: Record<string, string> = { o: INK, w: PAPER, s: SHADE, r: RED, g: GREY, y: '#d9a441', d: '#3a3a42', b: '#3f7f9c', p: '#e98aa2', k: '#8e5e38' };
+export const INK = '#1b1a1e', PAPER = '#f4ecd8', SHADE = '#cfc4a8', RED = '#c0331f', GREY = '#77736c';
+export const PAL: Record<string, string> = { o: INK, w: PAPER, s: SHADE, r: RED, g: GREY, y: '#d9a441', d: '#3a3a42', b: '#3f7f9c', p: '#e98aa2', k: '#8e5e38' };
 
 /** A flat shape from rows of texels, seen from either side; x = 0 is its front. */
-function cut(k: Kit, bone: string, x: number, y: number, z: number, rows: string[], thick = 0.8): void {
+export function cut(k: Kit, bone: string, x: number, y: number, z: number, rows: string[], thick = 0.8): void {
   const w = rows[0].length, none = (f: Face): void => { f.clear(0, 0, f.w, f.h); };
   k.box(bone, x, y, z, thick, rows.length, w, PAPER, { f: none, b: none, t: none, u: none, s: (f) => { f.clear(0, 0, f.w, f.h); f.map(rows, PAL); } }, { cut: true });
 }
@@ -22,11 +22,11 @@ const HAT = ['.......o.......', '.....ooooo.....', '...oowwwwwoo...', '.oowwwoww
 const HELM = ['......r......', '.....rr......', '....ooooo....', '..oodddddoo..', '.oddgddddddo.', 'ooooooooooooo'];
 const LEG = ['.oo.', 'owwo', 'owwo', '.owo', 'oooo'];
 
-function figure(k: Kit, body: string[], hat: string[]): void {
+function figure(k: Kit, body: string[], hat: string[], head = HEAD): void {
   k.bone('root', null, 0, 0, 0).bone('body', 'root', 0, 5, 0);
   cut(k, 'body', 0, 4.4, 0.4, body);
   k.bone('head', 'body', 0, 16, 0);
-  cut(k, 'head', 0.1, 15.6, -0.4, HEAD);
+  cut(k, 'head', 0.1, 15.6, -0.4, head);
   cut(k, 'head', 0.3, 21, -0.4, hat, 1.1);
   for (const [sx, n] of SIDES) { k.bone(`leg${n}`, 'root', sx * 0.7, 5, 0); cut(k, `leg${n}`, sx * 0.7, 0, sx * 1.4, LEG); }
   k.bone('arm', 'body', 0.9, 14, 0.6);
@@ -41,6 +41,25 @@ export const lancerModel: Model = (k) => {
   figure(k, MAIL, HELM);
   cut(k, 'arm', 1.2, 11.4, -9, ['...oo...............................', 'oowwooorr...........................', 'owwwwworrkkkkkkkkkkkkkkkkkkkkkkkkkkk', 'oowwooorr..........oooo.............', '...oo...............................'], 1);
   k.bone('flag', 'body', -0.8, 14, 4); cut(k, 'flag', -1, 12, 7, ['orrrrro.', 'orryrrro', 'orryrro.', 'orrrro..', 'o.......', 'o.......', 'o.......', 'o.......'], 0.8);
+  return { legLen: 0.4 };
+};
+
+/** Hardly there: the lines of somebody with long sleeves and a thin blade. */
+const GOWN = ['..oooooo..', '.o......o.', '.o..o...o.', '.o...o..o.', '.obbbbbbo.', '.oo....oo.', '.o......o.', 'o..o.....o', 'o...o....o', 'o.o....o.o', 'o........o', 'oo.oo.oo.o'];
+const VEIL = ['..ooooo..', '.o.....o.', 'o.......o', 'o.oo.oo.o', 'o.......o', '.o..o..o.', '..o...o..', '...ooo...'];
+const KNOT = ['.....oo........', '....o..o.......', '.....oo........', '...oooooo......', '..o......o.....'];
+export const faintModel: Model = (k) => {
+  figure(k, GOWN, KNOT, VEIL);
+  cut(k, 'arm', 1.2, 11.4, -9, ['..o.................', '.o.ooooooooooooooooo', 'o..................o', '.o.oooooooooooooooo.', '..o.................'], 1);
+  return { legLen: 0.4 };
+};
+/** ... and one behind an oiled-paper umbrella */
+export const brollyModel: Model = (k) => {
+  figure(k, ROBE.map((r) => r.replace(/r/g, 'b')), HELM);
+  cut(k, 'arm', 1.2, 11.6, -10, ['..........................', 'yyoooooooooooooooooooooooo', 'yyokkkkkkkkkkkkkkkkkkkkkkk', '..oooooooooooooooooooooooo'], 1);
+  // (open, seen from the side: a bow of red paper with its ribs, before it from head to knee)
+  k.bone('umb', 'arm', 0, 12.6, -10);
+  cut(k, 'umb', 1.4, 1.6, -11.5, ['.....ooo', '...oorro', '..orrryo', '..orryro', '.orryrro', '.orrrrro', '.oryrrro', 'orrryrro', 'orrrrrro', 'ooooooo.', 'okkkkkkk', 'ooooooo.', 'orrrrrro', 'orrryrro', '.oryrrro', '.orrrrro', '.orryrro', '..orryro', '..orrryo', '...oorro', '.....ooo'], 1.2);
   return { legLen: 0.4 };
 };
 

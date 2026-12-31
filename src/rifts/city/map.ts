@@ -186,7 +186,7 @@ function sunken(f: Face, x0: number, x1: number, z0: number, z1: number): void {
     f.m.mark('leaves', x + 0.5, f.y(0) + 0.5, z + 0.5, f.up > 0 ? 0 : 1);
   }
   for (let z = z0 + 2; z < z1; z += big ? 6 : 3) for (const x of [x0 + (big ? 5 : 1), x1 - (big ? 5 : 1)]) {
-    f.put(x, -deep, z, s.trim); f.put(x, -deep + 1, z, z < z0 + 4 || !big ? B.BLUE_PAPER_LANTERN : B.PAPER_LANTERN);
+    f.put(x, -deep, z, s.trim); f.put(x, -deep + 1, z, !big ? B.BLUE_PAPER_LANTERN : B.PAPER_LANTERN);
   }
   if (!big) { f.box(x0 + 2, -deep, z1 - 1, x0 + 3, -deep, z1 - 1, B.HAY_BALE); }
 }

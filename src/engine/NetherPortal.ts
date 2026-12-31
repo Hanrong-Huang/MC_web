@@ -24,8 +24,8 @@ export interface PortalWorld {
 }
 
 const MAX_SIDE = 21;
-/** Seconds standing in a portal before it takes you (vanilla: 4 s survival, near-instant creative). */
-export const PORTAL_TIME_SURVIVAL = 2.4;
+/** Seconds in a portal before it takes you. */
+export const PORTAL_TIME_SURVIVAL = 1.1;
 export const PORTAL_TIME_CREATIVE = 0.6;
 /** Nether world height band a portal may be built in (above the lava sea, below the roof). */
 export const NETHER_MIN_Y = 34, NETHER_MAX_Y = 120;
@@ -152,6 +152,9 @@ export function portalStands(w: PortalWorld, r: PortalRec): boolean {
   return w.getBlock(r.x, r.y, r.z) === B.PORTAL;
 }
 
+/** Things with something of the player's in them: no portal is ever laid over one. */
+const KEEPS = new Set<number>([B.CHEST, B.CHEST_LOOT, B.BARREL, B.FURNACE, B.FURNACE_LIT]);
+
 /** Blocks a new portal may be carved through (never another structure's walls). */
 function clearable(id: number): boolean {
   if (id === B.AIR || id === B.FIRE || id === B.LAVA || id === B.WATER) return true;
@@ -159,8 +162,8 @@ function clearable(id: number): boolean {
   const d = def(id);
   // soft natural terrain (netherrack, soul sand, dirt, plants ...) but not
   // chests, beds, doors or anything that holds state
-  return !d.solid || (d.hardness >= 0 && d.hardness <= 2.5 && id !== B.CHEST && id !== B.CHEST_LOOT &&
-    id !== B.FURNACE && id !== B.OBSIDIAN && id !== B.NETHER_BRICKS && id !== B.PORTAL);
+  return !d.solid || (d.hardness >= 0 && d.hardness <= 2.5 && !KEEPS.has(id) &&
+    id !== B.OBSIDIAN && id !== B.NETHER_BRICKS && id !== B.PORTAL);
 }
 
 /** Can a 4x5 frame with a standing strip on both sides go here, as is? */
@@ -171,7 +174,7 @@ function fitsNatural(w: PortalWorld, x: number, y: number, z: number, axis: Port
     for (let p = -1; p <= 1; p++) {
       const fx = x + ax * a + px * p, fz = z + az * a + pz * p;
       const floor = w.getBlock(fx, y - 1, fz);
-      if (!isSolid(floor) || floor === B.LAVA) return false;
+      if (!isSolid(floor) || floor === B.LAVA || KEEPS.has(floor)) return false;
       for (let h = 0; h <= 3; h++) if (w.getBlock(fx, y + h, fz) !== B.AIR) return false;
     }
   }
@@ -214,6 +217,9 @@ export function buildPortal(w: PortalWorld, x: number, y: number, z: number, axi
   const [ax, az] = along(axis);
   const px = az, pz = ax;
   if (force) {
+    // (somebody's chest is in the way: a little higher, then)
+    const kept = (): boolean => { for (let a = -1; a <= 2; a++) for (let h = -1; h <= 3; h++) if (KEEPS.has(w.getBlock(x + ax * a, y + h, z + az * a))) return true; return false; };
+    for (let i = 0; i < 24 && kept(); i++) y++;
     for (let a = -1; a <= 2; a++) {
       for (let p = -1; p <= 1; p++) {
         const fx = x + ax * a + px * p, fz = z + az * a + pz * p;

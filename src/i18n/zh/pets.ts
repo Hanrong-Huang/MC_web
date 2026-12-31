@@ -18,8 +18,17 @@ const pets: Record<string, string> = {
   'It is raging. Give it a moment.': '它正在气头上，等一会儿再丢。',
   'Your pet page is full. Set one free first.': '宠物页满了，先放走一只。',
   '{mob} broke free!': '{mob}挣脱了！',
-  'Captured {mob}! It comes along with you.': '收服了{mob}！它跟着你走了。',
+  'Caught!': '收服了', 'New': '新伙伴', 'It is on your pet page now (open the bag, press the paw).': '它在宠物页里（打开背包，点爪印）。',
+  'Health {hp}   Attack {hit}   Level {n}': '生命 {hp}   攻击 {hit}   {n} 级', 'At level {n}: {does}': '{n} 级学会：{does}',
+  'Tap here to call it out': '点这里，现在就叫它出来', '{key}: call it out now': '按 {key} 现在就叫它出来', 'New on your pet page: {n}': '宠物页有新伙伴：{n}',
   'Captured {mob}! It waits on your pet page.': '收服了{mob}！去宠物页可以叫它出来。',
+
+  // the cards
+  'Card album': '宠物图鉴', 'Card': '卡片', 'Press the card to turn it over': '点卡片翻面', 'Turn the card over': '翻面', 'Previous card': '上一张', 'Next card': '下一张', 'Pet card': '宠物卡片',
+  'Turn the card over: there is a hint on the back.': '翻到背面，那儿有一条提示。', 'up to {n}': '最高 {n}', 'Lv {n}': '{n} 级', 'Home: {place}': '出没在{place}',
+  'Common': '普通', 'Uncommon': '少见', 'Rare': '稀有', 'Boss##pet': '首领', 'Rare colour': '稀有异色', 'The Rifts': '裂缝', 'Unknown': '还没遇见', 'Not caught yet': '未收服', '{n} / {max}##card': '{n}/{max}',
+  'Fully grown': '已经长成', 'Level {n} of {max}': '{n} 级，最高 {max} 级', '{n} to {max}': '{n} 到 {max}',
+  'Caught on day {n}, {place}': '第 {n} 天，在{place}收服', 'Caught in {place}': '在{place}收服', 'Kept##stamp': '收服', 'Caught##stamp': '又一只',
 
   // out and about
   'It is resting. Give it a few minutes.': '它在休息，过几分钟再叫它。',
@@ -54,6 +63,18 @@ const pets: Record<string, string> = {
 
   // who they are and what they can do
   'It fights beside you.': '跟着你一起打怪。',
+  'Slow, but it can take a lot of beating.': '动作慢，但很扛打。', 'It breaks easily and hits hard.': '身子脆，打人疼。',
+  'A quick bite, and it does not wait to be asked.': '咬得快，不用你催。', 'It fights beside you, and does not blow up.': '跟着你一起打怪，不会爆炸。',
+  'It hops right on top of them.': '直接蹦到怪头上去。', 'It flies over your head and dives at them.': '在你头顶飞，看准了就俯冲下去。',
+  'The smallest of all, and it bites as hard as a hunter.': '个头最小，咬起来跟猎手一样狠。', 'It strikes much harder than you would think.': '打人比看上去狠得多。',
+  'Tougher than a zombie, and just as patient.': '比僵尸更扛打，也一样有耐心。', 'Unhurried, and hard to wear down.': '不慌不忙，很难被磨倒。',
+  'A little tougher than a skeleton, and it hits hard.': '比骷髅结实一点，打人疼。', 'It bites faster than any other pet. Fire does nothing to it.': '所有宠物里咬得最快。不怕火。',
+  'It runs them down and bites hard.': '追得上，咬得狠。', 'It hangs back in the air and throws fireballs.': '浮在远处扔火球。',
+  'It hops right on top of them. Fire does nothing to it.': '直接蹦到怪头上去。不怕火。', 'It hovers and throws small fireballs, one after another.': '浮在半空，一个接一个地扔小火球。',
+  'It hits hard, and wants no gold for it.': '打人疼，还不收金子。', 'It hits as hard as a piglin and lasts longer. Fire does nothing to it.': '打人跟猪人一样疼，更扛打。不怕火。',
+  'A wall with tusks: very tough, and it hits hard.': '一堵长了獠牙的墙：很扛打，打人也疼。', 'The hardest blow of any pet. Fire does nothing to it.': '所有宠物里打得最重。不怕火。',
+  'It flies beside you with its flame.': '举着火苗飞在你身边。', 'It takes a great deal and hits softly.': '特别扛打，打人不重。',
+  'Strong, heavy and hard to bring down.': '又壮又沉，很难放倒。', 'The toughest of them all.': '所有宠物里最结实的。',
   'You climb walls: walk into one and hold jump.': '带你爬墙：贴着墙往前走，按住跳跃。',
   'Hold a pickaxe and press it: it blasts a tunnel the way you look, and lives.': '拿着镐点它：朝你看的方向炸出一条通道，自己没事。',
   'Eaves Ray': '檐鳐', 'Falling from a height, you sink slowly under it. Sneak to drop.': '从高处掉下时带你缓缓落下，按潜行就直接落下。',

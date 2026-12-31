@@ -66,6 +66,8 @@ function real(m: RiftMap): void {
     const c = p.cells, thin = p.kind === 'vine';
     for (let i = 0; i < c.length; i += 3) for (let z = thin ? 8 : BACK; z <= (thin ? 8 : p.kind === 'lamp' ? BACK : FRONT); z++) m.put(bx(c[i]), c[i + 1], z, p.kind === 'paper' ? 0 : c[i + 2]);
   }
+  // (nor the walls of thick ink, wherever they stood across a drawing)
+  for (const p of sheet().pieces) if (p.kind === 'ink') for (let i = 0; i < p.cells.length; i += 3) for (let z = BACK; z <= FRONT; z++) m.put(bx(p.cells[i]), p.cells[i + 1], z, 0);
 }
 
 // --- the valley --------------------------------------------------------------------------------

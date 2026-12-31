@@ -1,0 +1,93 @@
+// Pictures of the weapons of the rifts, and the button that passes for money there.
+
+type Ctx = CanvasRenderingContext2D;
+const N = 16;
+type Pix = (string | null)[];
+const at = (x: number, y: number): number => x + y * N;
+
+/** Put it down with a dark rim of its own colours round it. */
+function put(c: Ctx, p: Pix, dark = 0.3): void {
+  const rgb = (h: string): number[] => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let col = p[at(x, y)];
+    if (!col) {
+      const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => (x + a < 0 || x + a >= N || y + b < 0 || y + b >= N ? null : p[at(x + a, y + b)])).filter((v): v is string => !!v).map(rgb);
+      if (!near.length) continue;
+      const m = [0, 1, 2].map((i) => Math.round(near.reduce((s, v) => s + v[i], 0) / near.length * dark));
+      col = `rgb(${m.join(',')})`;
+    }
+    c.fillStyle = col; c.fillRect(x, y, 1, 1);
+  }
+}
+/** along the diagonal: a from the lower left corner to the upper right, w to either side */
+function along(p: Pix, a0: number, a1: number, w: number, col: (a: number, side: number) => string | null): void {
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const a = x - y + 15, s = x + y - 15;
+    if (a < a0 || a > a1 || Math.abs(s) > w) continue;
+    const k = col(a, s);
+    if (k) p[at(x, y)] = k;
+  }
+}
+
+/** A writing brush as long as an arm: lacquered handle, brass ring, a wet tip. */
+function brush(c: Ctx): void {
+  const p: Pix = new Array(N * N).fill(null);
+  along(p, 3, 17, 1, (_a, s) => (s < 0 ? '#e0563a' : s === 0 ? '#b8331f' : '#7c1d14'));
+  along(p, 3, 5, 1, () => '#d9a441');
+  along(p, 15, 18, 2, (a, s) => (s > 0 ? '#a06a20' : a % 2 ? '#ffe08a' : '#e0ac3c'));
+  along(p, 19, 27, 3, (a, s) => { const w = a < 21 ? 2 : a < 24 ? 3 : a < 26 ? 2 : 1; if (Math.abs(s) > w) return null; return a < 22 ? (s < 0 ? '#fff8e6' : '#d9ccb0') : a < 24 ? (s < 0 ? '#8c8a92' : '#5a5962') : s < 0 ? '#3c3d49' : '#1b1a22'; });
+  put(c, p);
+}
+
+/** A folding fan of iron leaves, open; a mountain is painted across it. */
+function fan(c: Ctx): void {
+  const p: Pix = new Array(N * N).fill(null), X = 2.5, Y = 13.5;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const dx = x + 0.5 - X, dy = Y - (y + 0.5), r = Math.hypot(dx, dy), u = Math.atan2(dy, dx) / (Math.PI / 2);
+    if (u < -0.03 || u > 1.03 || r > 13.2) continue;
+    const leaf = Math.floor(u * 7), odd = leaf % 2 === 0;
+    if (r < 5) { if (r < 1.6 || Math.abs(u * 7 - leaf - 0.5) < 0.34) p[at(x, y)] = r < 1.6 ? '#e0ac3c' : odd ? '#8f97a3' : '#646c78'; continue; }
+    const hill = 8.6 + 1.7 * Math.sin(u * 9 + 0.6);
+    p[at(x, y)] = r > 12.2 ? (odd ? '#f4f7fb' : '#c3cad4') : r < hill ? (odd ? '#4f93a8' : '#376f86') : r < hill + 1 ? '#23303c' : odd ? '#dfe5ec' : '#b4bcc8';
+  }
+  put(c, p);
+}
+
+/** Straight, thin and very sharp; the grip is wrapped in paper with a red cord. */
+function knife(c: Ctx): void {
+  const p: Pix = new Array(N * N).fill(null);
+  along(p, 9, 28, 1, (a, s) => (a > 26 && s > 0 ? null : s < 0 ? '#f7fbff' : s === 0 ? '#aebbc8' : '#4b5866'));
+  along(p, 2, 8, 1, (a, s) => (a % 3 === 0 ? '#c0331f' : s > 0 ? '#cfc4a8' : '#f4ecd8'));
+  along(p, 9, 9, 2, () => '#2b2f3a');
+  put(c, p);
+}
+
+/** A match as long as a spear: bare wood, a band of cloth to hold it by, a red head that glows. */
+function match(c: Ctx): void {
+  const p: Pix = new Array(N * N).fill(null);
+  along(p, 2, 22, 1, (a, s) => (s < 0 ? '#f0d8a4' : s === 0 ? '#d8b478' : a % 5 ? '#a87c48' : '#8e6638'));
+  along(p, 5, 9, 1, (a, s) => (a % 2 ? '#416f9a' : s > 0 ? '#2c4f72' : '#6c9cc4'));
+  along(p, 19, 21, 1, (_a, s) => (s < 0 ? '#8a5a3a' : '#5a3420'));
+  along(p, 22, 28, 2, (a, s) => (Math.abs(s) > (a > 26 || a < 23 ? 1 : 2) ? null : s < 0 ? (a > 24 ? '#ffb060' : '#f0683c') : s === 0 ? '#d8402c' : '#96241c'));
+  put(c, p);
+}
+/** A forked twig, a band of rubber, a button in the leather. */
+function sling(c: Ctx): void {
+  const p: Pix = new Array(N * N).fill(null), rows = ['..o...........o.', '.oO..........oO.', '.oOr........roO.', '..oO.r....r.oO..', '..oO..rggr..oO..', '...oO.gGGg.oO...', '...oO.gggg.oO...', '....oOo..oOO....', '.....oOooOO.....', '......oOOO......', '......oOO.......', '......bBB.......', '......bbB.......', '......bBB.......', '......oOO.......', '................'];
+  const pal: Record<string, string> = { o: '#b98a5a', O: '#7c5230', r: '#c8472f', g: '#d8553a', G: '#7e2a1b', b: '#5f9272', B: '#3f6b4a' };
+  rows.forEach((r, y) => { for (let x = 0; x < N; x++) if (pal[r[x]]) p[at(x, y)] = pal[r[x]]; });
+  put(c, p);
+}
+
+export const FOLK_PAINTERS: Record<string, (c: Ctx) => void> = { great_brush: brush, iron_fan: fan, paper_knife: knife, match_staff: match, slingshot: sling };
+
+/** A coat button with four holes, 16x16. */
+export function button(c: Ctx, col = '#d8553a', light = '#f58d68', dark = '#96301f'): void {
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const dx = x - 7.5, dy = y - 7.5, r = Math.hypot(dx, dy);
+    if (r > 7.6) continue;
+    const hole = (Math.abs(Math.abs(dx) - 2) < 1) && (Math.abs(Math.abs(dy) - 2) < 1);
+    c.fillStyle = r > 6.7 ? '#3a1610' : hole ? '#3a1610' : r > 5.4 ? (dx + dy < 0 ? light : dark) : r > 4.6 ? (dx + dy < 0 ? dark : light) : col;
+    c.fillRect(x, y, 1, 1);
+  }
+}

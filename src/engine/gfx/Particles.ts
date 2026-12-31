@@ -17,7 +17,7 @@ const CAPS = [320, 900, 2300];
 
 /** What a particle looks like. */
 export const P = {
-  TEX: 0, DOT: 1, PIXEL: 2, PETAL: 3, LEAF: 4, WINGS: 5, BIRD: 6, PUFF: 7, SPARK: 8, HEART: 9, RING: 10, NOTE: 11, FLUFF: 12, ANGRY: 13, ZED: 14,
+  TEX: 0, DOT: 1, PIXEL: 2, PETAL: 3, LEAF: 4, WINGS: 5, BIRD: 6, PUFF: 7, SPARK: 8, HEART: 9, RING: 10, NOTE: 11, FLUFF: 12, ANGRY: 13, ZED: 14, INK: 15,
 } as const;
 
 /** How it is lit: by the world, by itself, or a silhouette against the sky. */
@@ -54,6 +54,15 @@ void main() {
   float s = sin(iParam.z), c = cos(iParam.z);
   vec2 q = vec2(c * position.x - s * position.y, s * position.x + c * position.y);
   vec3 wp;
+  if (kind > 14.5) {
+    // a drop of ink: drawn out along the way it flies
+    vec2 d = vec2(dot(right, iUv.xyz), dot(up, iUv.xyz));
+    float sp = length(d), st = 1.0 + min(sp * 0.09, 1.6);
+    d = sp > 0.2 ? d / sp : vec2(1.0, 0.0);
+    q = position.xy * vec2(st, 1.0 / sqrt(st));
+    q = vec2(d.x * q.x - d.y * q.y, d.y * q.x + d.x * q.y);
+    vT = vec2(iUv.w, st);
+  }
   if (kind > 2.5 && kind < 4.5) {
     // petals and leaves are little cards turning over in the air
     vec3 a = vec3(cos(iUv.x) * cos(iUv.y), sin(iUv.y), sin(iUv.x) * cos(iUv.y));
@@ -164,6 +173,12 @@ void main() {
     float hair = smoothstep(0.75, 1.0, abs(cos(an * 4.0))) * step(rr, 0.75) * step(-0.1, vC.y);
     a = max(hair * 0.75, step(q.x, 0.08) * step(-0.8, vC.y) * step(vC.y, 0.2));
     if (a < 0.05) discard;
+  } else if (k > 14.5) {
+    // ink: a crisp, uneven blot with its thin end behind
+    vec2 g = vec2(vC.x, vC.y * (1.0 + (vT.y - 1.0) * (0.35 - 0.6 * vC.x)));
+    float an = atan(g.y, g.x), rim = 0.78 + 0.09 * sin(an * 3.0 + vT.x) + 0.05 * sin(an * 7.0 + vT.x * 2.0);
+    a = 1.0 - smoothstep(rim - 0.14, rim, length(g));
+    if (a < 0.02) discard;
   } else if (k > 13.5) {
     vec2 g = floor((vC * 0.5 + 0.5) * 6.0); // a drowsy letter
     if (!(g.y > 4.5 || g.y < 0.5 || abs(g.x - g.y) < 0.5)) discard;
@@ -370,13 +385,33 @@ export class Particles {
     this.stepDust(x + 0.5, y, z + 0.5, id, 4, 1.1);
   }
 
-  /** White smoke where a creature vanished. */
+  /** Dust where a creature vanished: the light of the place falls on it. */
   poof(x: number, y: number, z: number, size = 1): void {
-    const drawn = effects.play('poof', x, y + 0.55 * size, z, { size });
-    for (let i = 0, n = this.amount(drawn ? 5 : 16); i < n; i++) {
+    this.chips(x, y + 0.5 * size, z, 12, 0xcfc6b2, 2.4);
+    for (let i = 0, n = this.amount(16); i < n; i++) {
       this.add({ kind: P.PUFF, x: x + rnd(-0.35, 0.35), y: y + rnd(0, 1.1), z: z + rnd(-0.35, 0.35), vx: rnd(-0.6, 0.6), vy: rnd(0.3, 1.1), vz: rnd(-0.6, 0.6),
-        life: rnd(0.6, 1.2), size: rnd(0.2, 0.35), grow: rnd(0.5, 0.75), r: 0.95, g: 0.95, b: 0.97, a: 0.55, drag: 1.8, spin: rnd(-1, 1), outT: 0.6 });
+        life: rnd(0.45, 0.85), size: rnd(0.24, 0.4) * size, grow: rnd(0.5, 0.8) * size, r: 0.72, g: 0.68, b: 0.6, a: 0.55, drag: 1.8, spin: rnd(-1, 1), outT: 0.6 });
     }
+  }
+
+  /** Small square bits thrown off by a blow. */
+  chips(x: number, y: number, z: number, n: number, color: number, speed = 2.6, dx = 0, dz = 0): void {
+    const c = lin(color);
+    for (let i = 0, k = this.amount(n); i < k; i++) {
+      const a = Math.random() * 6.28, sp = speed * rnd(0.4, 1), s = rnd(0.75, 1.1);
+      this.add({ kind: P.PIXEL, x, y, z, vx: Math.cos(a) * sp + dx * 1.6, vy: rnd(0.4, 2.6), vz: Math.sin(a) * sp + dz * 1.6, life: rnd(0.3, 0.6), size: rnd(0.05, 0.1), grow: 0.03,
+        r: c[0] * s, g: c[1] * s, b: c[2] * s, grav: 9, drag: 1.4, hit: 3, outT: 0.15 });
+    }
+  }
+
+  /** Fire licking up a body `w` wide and `h` tall. */
+  lick(x: number, y: number, z: number, w: number, h: number, n: number): void {
+    for (let i = 0, k = this.amount(n); i < k; i++) {
+      const c = lin(Math.random() < 0.4 ? 0xffa53c : 0xe8641e);
+      this.add({ kind: P.PIXEL, x: x + rnd(-0.55, 0.55) * w, y: y + rnd(0, 0.85) * h, z: z + rnd(-0.55, 0.55) * w, vx: rnd(-0.08, 0.08), vy: rnd(0.6, 1.3), vz: rnd(-0.08, 0.08),
+        life: rnd(0.3, 0.6), size: rnd(0.11, 0.2), grow: 0.02, r: c[0], g: c[1], b: c[2], a: 0.92, lit: LIT.SELF, outT: 0.2 });
+    }
+    if (Math.random() < 0.5) this.smoke(x, y + h, z, 0);
   }
 
   /** Grey smoke rising off something snuffed or hissing. */
@@ -396,20 +431,30 @@ export class Particles {
     }
   }
 
-  /** An explosion: a flash, a fireball, rolling smoke, sparks, a ring over the ground. */
+  /** An explosion: a short warm core, soil thrown up, smoke rolling out, dust along the ground. */
   blast(x: number, y: number, z: number, power: number): void {
-    const size = 0.35 + power * 0.22, drawn = effects.play('blast', x, y + 0.3, z, { size });
-    if (drawn && this.world) {
-      const by = Math.floor(y), bx = Math.floor(x), bz = Math.floor(z);
-      for (let d = 0; d < 5; d++) if (this.world.isSolidAt(bx, by - d - 1, bz)) { effects.play('shock', x, by - d, z, { size: size * 1.35, color: 0xffd9a0, alpha: 0.8 }); break; }
+    const q = Math.sqrt(power / 3), bx = Math.floor(x), by = Math.floor(y), bz = Math.floor(z);
+    this.add({ kind: P.DOT, x, y, z, life: 0.16, size: power * 1.3, grow: power * 0.5, r: 1, g: 0.55, b: 0.24, a: 0.28, add: true, lit: LIT.SELF, inT: 0.01, outT: 0.14 });
+    // the core: squares of fire that go from yellow to a dull red and are gone in a third of a second
+    for (let i = 0, n = this.amount(26 + power * 7); i < n; i++) {
+      const a = Math.random() * 6.28, u = rnd(-0.3, 1), h = Math.sqrt(Math.max(0, 1 - u * u)), sp = rnd(1.5, 7) * q, c = lin(i % 4 === 0 ? 0xf0b45a : i % 2 ? 0xd9702c : 0x9c3a1c);
+      this.add({ kind: P.PIXEL, x: x + rnd(-0.3, 0.3), y: y + rnd(-0.2, 0.4), z: z + rnd(-0.3, 0.3), vx: Math.cos(a) * h * sp, vy: u * sp + 0.8, vz: Math.sin(a) * h * sp,
+        life: rnd(0.2, 0.42), size: rnd(0.35, 0.8) * q, grow: 0.15, r: c[0], g: c[1], b: c[2], a: 0.95, lit: LIT.SELF, drag: 3, outT: 0.12 });
     }
-    this.add({ kind: P.DOT, x, y, z, life: 0.22, size: power * 3.2, grow: power * 1.2, r: 1, g: 0.72, b: 0.4, a: 0.9, add: true, lit: LIT.SELF, inT: 0.01, outT: 0.2 });
-    for (let i = 0, n = this.amount((26 + power * 8) * (drawn ? 0.6 : 1)); i < n; i++) {
-      const a = Math.random() * 6.28, u = rnd(-0.5, 1), sp = rnd(1.5, 4) * Math.sqrt(power / 3), h = Math.sqrt(Math.max(0, 1 - u * u)), g = rnd(0.16, 0.5);
+    for (let i = 0, n = this.amount(26 + power * 8); i < n; i++) {
+      const a = Math.random() * 6.28, u = rnd(-0.5, 1), sp = rnd(2, 5.5) * q, h = Math.sqrt(Math.max(0, 1 - u * u)), g = rnd(0.07, 0.24);
       this.add({ kind: P.PUFF, x: x + rnd(-0.6, 0.6), y: y + rnd(-0.4, 0.6), z: z + rnd(-0.6, 0.6), vx: Math.cos(a) * h * sp, vy: u * sp + 0.6, vz: Math.sin(a) * h * sp,
-        life: rnd(0.9, 2.2), size: rnd(0.6, 1.1), grow: rnd(1.5, 2.6), r: g, g, b: g * 1.03, a: 0.6, drag: 2.2, spin: rnd(-0.8, 0.8), inT: 0.02, outT: 1 });
+        life: rnd(0.8, 1.9), size: rnd(0.55, 1), grow: rnd(1.4, 2.4), r: g, g: g * 0.93, b: g * 0.86, a: 0.62, drag: 2.2, spin: rnd(-0.8, 0.8), inT: 0.14, outT: 1 });
     }
-    for (let i = 0, n = this.amount(22); i < n; i++) this.ember(x + rnd(-0.4, 0.4), y + rnd(-0.2, 0.5), z + rnd(-0.4, 0.4), rnd(2, 6));
+    // what the ground is made of
+    let id = 0;
+    for (let d = 0; d < 6 && !id; d++) for (const [ox, oz] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]]) if (this.world?.isSolidAt(bx + ox, by - d, bz + oz)) { id = this.world.getBlock(bx + ox, by - d, bz + oz); break; }
+    for (let i = 0, n = this.amount(16 + power * 5), c = lin(0x6e5540); i < n; i++) {
+      const a = Math.random() * 6.28, sp = rnd(1.5, 5) * q, k = rnd(0.7, 1.1);
+      this.add({ kind: P.PIXEL, x, y, z, vx: Math.cos(a) * sp, vy: rnd(4, 9.5) * q, vz: Math.sin(a) * sp, life: rnd(0.6, 1.2), size: rnd(0.12, 0.26), grow: 0.05, r: c[0] * k, g: c[1] * k, b: c[2] * k, grav: 16, drag: 0.6, hit: 3, outT: 0.2 });
+    }
+    if (id) this.stepDust(x, by, z, id, 10 + power * 2, 4 * q);
+    for (let i = 0, n = this.amount(4); i < n; i++) this.ember(x + rnd(-0.4, 0.4), y + rnd(0, 0.5), z + rnd(-0.4, 0.4), rnd(1, 3));
   }
 
   /** A lick of flame (torches, campfires). */
@@ -474,36 +519,27 @@ export class Particles {
     }
   }
 
-  /** A critical hit: gold sparks thrown outward, a flash in the middle. */
-  crit(x: number, y: number, z: number): void {
-    const c = lin(0xffd24a);
-    this.add({ kind: P.DOT, x, y, z, life: 0.14, size: 1.1, grow: 0.3, r: 1, g: 0.8, b: 0.4, a: 0.5, add: true, lit: LIT.SELF, inT: 0.01, outT: 0.12 });
-    for (let i = 0, n = this.amount(16); i < n; i++) {
-      const a = Math.random() * 6.28, u = rnd(-0.4, 1), sp = rnd(2, 4.6), h = Math.sqrt(1 - Math.min(1, u * u));
-      this.add({ kind: P.SPARK, x, y, z, vx: Math.cos(a) * h * sp, vy: u * sp + 0.8, vz: Math.sin(a) * h * sp, life: rnd(0.3, 0.6), size: rnd(0.1, 0.18), grow: 0.02,
-        r: c[0], g: c[1], b: c[2], add: 0.35, lit: LIT.SELF, grav: 6, drag: 3.4, outT: 0.2 });
-    }
-  }
+  /** A critical hit: gold bits thrown outward. */
+  crit(x: number, y: number, z: number): void { this.chips(x, y, z, 13, 0xf2c25a, 3.4); }
 
   /** Lightning comes down here: the bolt, what runs through the ground, sparks. */
   strike(x: number, y: number, z: number): void {
     effects.play('strike', x, y, z);
     effects.play('crackle', x, y, z, { size: 1.2 });
     effects.play('crackle', x, y, z, { size: 0.8, delay: 0.22, alpha: 0.8 });
-    this.add({ kind: P.DOT, x, y: y + 0.8, z, life: 0.3, size: 9, grow: 4, r: 0.6, g: 0.8, b: 1, a: 0.8, add: true, lit: LIT.SELF, inT: 0.01, outT: 0.28 });
+    this.add({ kind: P.DOT, x, y: y + 0.8, z, life: 0.3, size: 6, grow: 2, r: 0.6, g: 0.75, b: 1, a: 0.35, add: true, lit: LIT.SELF, inT: 0.01, outT: 0.28 });
     for (let i = 0, n = this.amount(24); i < n; i++) this.ember(x + rnd(-0.5, 0.5), y + 0.2, z + rnd(-0.5, 0.5), rnd(2, 6));
     this.smoke(x, y + 0.3, z, 8);
   }
 
   /** Green-gold sparks climbing round the player on a new level. */
   levelUp(x: number, y: number, z: number): void {
-    const n = this.amount(46), g = lin(0x9cff5a), o = lin(0xffe37a);
+    const n = this.amount(30), g = lin(0x9cff5a), o = lin(0xffe37a);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * 6.28 * 3, c = i % 3 ? g : o, d = 0.75 + 0.15 * Math.random();
       this.add({ kind: P.SPARK, x: x + Math.cos(a) * d, y: y + (i / n) * 0.5, z: z + Math.sin(a) * d, vx: -Math.sin(a) * 1.5, vy: 1 + (i / n) * 1.9, vz: Math.cos(a) * 1.5,
         life: 0.7 + (i / n) * 0.7, size: rnd(0.08, 0.15), grow: 0.03, r: c[0], g: c[1], b: c[2], add: 0.35, lit: LIT.SELF, drag: 1.1, blink: 2, outT: 0.4 });
     }
-    effects.play('column', x, y, z, { size: 1.1 });
     if (effects.play('shock', x, y, z, { size: 0.9, color: 0xc8ff6a, time: 0.55 })) return;
     this.add({ kind: P.RING, x, y: y + 0.06, z, life: 0.6, size: 0.6, grow: 4, r: g[0], g: g[1], b: g[2], a: 0.7, add: 0.35, lit: LIT.SELF, inT: 0.02, outT: 0.5 });
   }
@@ -602,6 +638,7 @@ export class Particles {
       col[o] = F[10][i]; col[o + 1] = F[11][i]; col[o + 2] = F[12][i]; col[o + 3] = a;
       const k = F[14][i];
       par[o] = k; par[o + 1] = F[15][i]; par[o + 2] = F[20][i]; par[o + 3] = F[16][i];
+      if (k === P.INK) { uv[o] = F[3][i]; uv[o + 1] = F[4][i]; uv[o + 2] = F[5][i]; uv[o + 3] = F[23][i]; }
       if (k === P.PETAL || k === P.LEAF) { uv[o] = F[23][i] + F[20][i] * 0.7; uv[o + 1] = F[22][i] === 0 && F[4][i] === 0 ? 0 : Math.sin(F[20][i] * 0.9 + F[23][i]) * 1.1; }
     }
     this.drawn = n;

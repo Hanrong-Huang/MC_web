@@ -5,6 +5,7 @@
 // HUD layout doesn't need to know about them.
 
 import { setStyle } from './frameDom';
+import { hudStack } from './hudStack';
 import { getLang, m, msg, type Msg } from '../i18n';
 import { drawHeart } from '../engine/Textures';
 import type { EffectId } from '../engine/Player';
@@ -185,7 +186,7 @@ export class StatusHUD {
 
     this.effectsEl = document.createElement('div');
     this.effectsEl.id = 'effect-list';
-    root.appendChild(this.effectsEl);
+    hudStack(root, 'side').prepend(this.effectsEl);
 
     // attack recharge meter: a thin bar under the crosshair, vanilla-style
     this.attackEl = document.createElement('div');

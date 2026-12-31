@@ -64,5 +64,5 @@ export class Curtain {
 export function shimmer(x: number, y: number, z: number, r: number, dt: number, rate: number, up = 1): void {
   if (!particles.room(0.6) || Math.random() > dt * rate) return;
   const u = Math.random() * 6.28, d = Math.sqrt(Math.random()) * r;
-  particles.add({ kind: P.DOT, x: x + Math.cos(u) * d, y: y + Math.random() * 1.5 * up, z: z + Math.sin(u) * d, vx: 0, vy: (0.4 + Math.random() * 0.8) * up, vz: 0, life: 1.1, size: 0.14, grow: 0.03, r: 1, g: 0.75, b: 0.35, a: 0.8, add: true, lit: LIT.SELF, swirl: 0.5, inT: 0.2, outT: 0.5 });
+  particles.add({ kind: P.PIXEL, x: x + Math.cos(u) * d, y: y + Math.random() * 1.5 * up, z: z + Math.sin(u) * d, vx: 0, vy: (0.4 + Math.random() * 0.8) * up, vz: 0, life: 1.1, size: 0.056, grow: 0.02, r: 0.9, g: 0.675, b: 0.28, a: 0.8, lit: LIT.SELF, swirl: 0.5, inT: 0.2, outT: 0.5 });
 }

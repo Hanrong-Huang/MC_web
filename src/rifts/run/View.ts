@@ -20,6 +20,13 @@ type Pose = { x: number; y: number; z: number; yaw: number; pitch: number };
 /** Seconds from one view to the next. */
 const MOVE = 1.2;
 
+/** Follow something that went from `t0` to `t1` during this frame, at `k` a second. */
+function follow(a: number, t0: number, t1: number, k: number, dt: number): number {
+  if (dt <= 0) return a;
+  const lag = (t1 - t0) / dt / k;
+  return t1 - lag + (a - t0 + lag) * Math.exp(-k * dt);
+}
+
 export class View {
   shot: Shot | null = null;
   /** 0 in your own eyes .. 1 all the way back */
@@ -37,6 +44,7 @@ export class View {
   private fromFov = 70;
   private t = 1;
   private lastYaw = 0;
+  private yawWas = 0;
   private dir: Vec3 = { x: 0, y: 0, z: 0 };
   private wish = { fwd: 0, strafe: 0, yaw: 0 };
   private fovNow = 70;
@@ -62,7 +70,7 @@ export class View {
     this.t = seconds <= 0 ? 1 : 0;
     this.time = Math.max(0.01, reducedMotion() ? 0.3 : seconds);
     if (!had) this.facing = this.run.player.yaw;
-    if (shot) this.at = null;
+    if (shot) this.at = this.was = null;
     else { this.run.player.yaw = this.facing; this.run.player.pitch = 0; }
     this.px = this.py = this.aimT = 0;
     this.run.body.show(!!shot || this.t < 1);
@@ -106,6 +114,11 @@ export class View {
     }
     return w;
   }
+
+  /** the way the body faces while the camera stands back */
+  get heading(): number { return this.facing; }
+  /** A blow goes that way: so does the body, until the keys say otherwise. */
+  face(d: Vec3): void { if (this.shot && Math.hypot(d.x, d.z) > 0.3) this.facing = Math.atan2(-d.x, -d.z); }
 
   /** -1 .. 1: which way along the picture the player leans on the keys. */
   get push(): number { return this.wish.strafe; }
@@ -177,13 +190,17 @@ export class View {
   private stand(s: Shot, dt: number): Pose {
     const p = this.run.player, yaw = this.yaw(), cam = this.run.host.renderer.camera;
     const top = s.kind === 'top', tx = p.pos.x + (top ? this.lean.x : 0), tz = p.pos.z + (top ? this.lean.z : 0), ty = p.pos.y + 1.2 + (s.kind === 'top' ? 0 : s.rise ?? 0);
-    this.at ??= { x: tx, y: ty, z: tz };
-    const a = this.at;
+    this.at ??= { x: tx, y: ty, z: tz }; if (!this.was) this.was = { x: tx, z: tz };
+    const a = this.at, w = this.was;
     // sideways it keeps up; up and down it waits for the feet to be on something
-    a.x = damp(a.x, tx, top && (this.lean.x || this.lean.z) ? 5 : 9, dt); a.z = damp(a.z, tz, top && (this.lean.x || this.lean.z) ? 5 : 9, dt);
+    // (as if it had followed all through the frame: the figure keeps its place in
+    // the picture to a hair, however unevenly the frames come)
+    const pull = top && (this.lean.x || this.lean.z) ? 5 : 9;
+    a.x = follow(a.x, w.x, tx, pull, dt); a.z = follow(a.z, w.z, tz, pull, dt); w.x = tx; w.z = tz;
     const dy = ty - a.y;
     a.y = damp(a.y, ty, p.onGround ? 5 : Math.abs(dy) > 3.2 ? 7 : 1.2, dt);
-    this.lastYaw += turnTo(this.lastYaw, yaw) * (1 - Math.exp(-9 * dt));
+    const y0 = this.yawWas; this.yawWas = yaw;
+    this.lastYaw = follow(yaw - turnTo(this.lastYaw, yaw), yaw - turnTo(y0, yaw), yaw, 9, dt);
     if (this.t <= 0.02) this.lastYaw = yaw;
     this.wideNow = damp(this.wideNow, this.wide, 2.5, dt);
     // enough to either side on a narrow screen too
@@ -202,6 +219,8 @@ export class View {
   pose(): Pose | null { return this.shot || this.t < 1 ? this.out : null; }
   fov(base: number): number { return Number.isNaN(this.fovNow) || (!this.shot && this.t >= 1) ? base : this.shot ? this.fovNow : base; }
 
+  private was: { x: number; z: number } | null = null;
+
   /** Straight to where it belongs (a retry). */
-  cut(): void { this.at = null; this.t = 1; this.k = this.shot ? 1 : 0; this.wideNow = this.wide; if (this.shot) this.lastYaw = this.yaw(); }
+  cut(): void { this.at = this.was = null; this.t = 1; this.k = this.shot ? 1 : 0; this.wideNow = this.wide; if (this.shot) this.lastYaw = this.yawWas = this.yaw(); }
 }

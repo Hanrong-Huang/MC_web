@@ -178,6 +178,7 @@ function land(h: CatchHost, e: Entity, o: OrbState): void {
     if (left > 0) h.spawnDrop(e.pos.x, e.pos.y, e.pos.z, o.ball, left);
   }
   if (p && !p.dead) h.audio.play('pop', 0.7);
+  if (o.won) h.pets.settle(o.won);
   h.killOrbEntity(e);
 }
 
