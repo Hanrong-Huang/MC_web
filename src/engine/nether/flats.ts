@@ -89,6 +89,18 @@ export class Flats {
     return earsNear(this.g, x, z, 14).some((e) => { const c = e.choir, q = c.pads[note];
       return earDeaf(this.g, e) && (y === c.y || y === c.y - 1) && !!q && x >= q.x - 1 && x <= q.x + 2 && z >= q.z - 1 && z <= q.z + 2 && e.pieces.some((p) => p.note === note) && this.open(c, note); });
   }
+  /** The gap a note belongs in, if you stand by it and look about there. */
+  home(id: number): { x: number; y: number; z: number } | null {
+    const note = NOTES.indexOf(id), { player: p } = this.h;
+    if (note < 0 || !this.g.deaf || this.h.world.dimension !== 'nether') return null;
+    for (const e of earsNear(this.g, p.pos.x, p.pos.z, 14)) {
+      const c = e.choir, q = c.pads[note];
+      if (!earDeaf(this.g, e) || !e.pieces.some((k) => k.note === note) || !this.open(c, note)) continue;
+      const dx = q.x + 1 - p.pos.x, dy = c.y - 0.6 - p.pos.y - 1.6, dz = q.z + 1 - p.pos.z, l = hypot(dx, dy, dz), v = p.lookDir();
+      if (l < 6 && (dx * v.x + dy * v.y + dz * v.z) / l > 0.88) return { x: q.x, y: c.y - 1, z: q.z };
+    }
+    return null;
+  }
   /** How many notes are still missing from it. */
   gaps(c: Choir): number { const e = this.earOf(c); return e && earDeaf(this.g, e) ? e.pieces.filter((p) => this.open(c, p.note)).length : 0; }
   /** A deaf floor carries no steps, so nobody notices you on it. */
@@ -131,7 +143,7 @@ export class Flats {
           // (somebody it goes wrong for twice is shown the next one)
           cells: near && s.slips > 1 ? [0, 1, 2, 3].map((k) => ({ x: next.x + (k & 1), y: c.y - 1, z: next.z + (k >> 1) })) : undefined };
       }
-      if (!this.heard.has(o.e.key)) return { id: 'listen', text: m('Go to the circle of glass and listen'), at: { x: c.x, y: c.y, z: c.z }, near: 9, done, count };
+      if (!this.heard.has(o.e.key)) return { id: 'listen', text: this.done ? m('Go to the next circle of glass and listen') : m('Go to the circle of glass and listen'), at: { x: c.x, y: c.y, z: c.z }, near: 9, done, count };
       const piece = o.e.pieces.find((q) => q.x === o.x && q.z === o.z)!;
       if (!this.there(piece) && this.lying(piece)) return { id: 'pick', text: m('Pick it up'), at: { x: o.x, y: o.y, z: o.z }, near: 4, done, count };
       return { id: by < 6 ? 'knock' : `seek${left}`, text: by < 6 ? m('Knock on it, and break it loose') : m('A ring of light answers the wind. Go to it'), note: miss, at: { x: o.x, y: o.y, z: o.z }, near: 4, done, count, cells: [{ x: o.x, y: o.y, z: o.z }] };
@@ -220,7 +232,7 @@ export class Flats {
     this.knocked = key;
     if (!b) return;
     const id = this.h.world.getBlock(b.x, b.y, b.z);
-    if (id === N.GLASS_DUMB) { this.ring(b.x + 0.5, b.z + 0.5, 0.3, 0, 0.3, 1.7); this.tell(8192, 'Dumb all through. Somewhere there is one that still sounds.'); }
+    if (id === N.GLASS_DUMB) { this.ring(b.x + 0.5, b.z + 0.5, 0.3, 0, 0.3, 1.7); if (!this.near.some((e) => e.pieces.some((p) => hypot(p.x - b.x, p.z - b.z) < 3 && this.there(p)))) this.tell(8192, 'Dumb all through. Somewhere there is one that still sounds.'); }
     else if (id === N.GLASS_HUSHED) { const p = this.pieceAt(b.x, b.y, b.z); if (p) for (const e of this.near) if (e.pieces.includes(p)) this.heard.add(e.key); if (p) this.sing(p.note, b.x + 0.5, b.y + 1, b.z + 0.5, 1, 0.9); }
   }
   /** Something was dug out or put down here. */

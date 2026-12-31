@@ -61,6 +61,7 @@ export class TideLand {
     this.cliffs = new Cliffs(host, land, !host.online);
     this.cliffs.tell = this.wood.tell;
     this.flats = new Flats(host, land, !host.online);
+    host.player.settles = (id) => this.flats.home(id);
     host.player.slidesOff = (id, x, y, z) => this.flats.slides(id, x, y, z);
     this.flats.tell = this.wood.tell;
     this.life = new PlaceLife({ ...host, tune: () => { if (!this.guide.now) this.tell(4, 'The wind plays a tune. Step it on the glass.'); } }, land, this.wood, this.flats);
@@ -108,7 +109,8 @@ export class TideLand {
    *  its Lampwicks angry while it is ill.) */
   calm(x: number, z: number, kind = ''): boolean {
     if (this.wood.calm(x, z)) return true;
-    if (kind === 'lampwick' && this.wood.ill && (this.guide.about('hearth') || (this.host.world.generator.nether as LandGen).placeAt(x, z) === 'hearth')) return false;
+    const p = this.host.player.pos;
+    if (kind === 'lampwick' && this.wood.ill && (this.guide.about('hearth') || !this.guide.now && (this.host.world.generator.nether as LandGen).placeAt(p.x, p.z) === 'hearth')) return false;
     return this.guide.busy() || this.flats.calm(x, z) || this.cliffs.calm(x, z);
   }
 
@@ -140,5 +142,5 @@ export class TideLand {
     this.called = w;
   }
 
-  dispose(): void { this.host.player.lavaCover = null; this.host.player.slidesOff = null; this.wood.dispose(); this.cliffs.dispose(); this.flats.dispose(); this.guide.dispose(); this.sea.dispose(); this.sign.dispose(); }
+  dispose(): void { this.host.player.lavaCover = null; this.host.player.slidesOff = this.host.player.settles = null; this.wood.dispose(); this.cliffs.dispose(); this.flats.dispose(); this.guide.dispose(); this.sea.dispose(); this.sign.dispose(); }
 }

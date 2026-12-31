@@ -33,7 +33,7 @@ const nether: Record<string, string> = {
   'Lay stone across the gap, from end to end': '用石头把断口从这头铺到那头', 'Dig a few blocks of rock to bridge the gap': '先挖几块石头，好接上断口',
  'Joined. Look up: the fire climbs the cliff': '接上了，抬头看，火正往崖上爬',
   'Not a sound here. Not even your own steps.': '这里一点声音都没有。连你自己的脚步声也没有。',
-  'Look for a great coiled shell': '找一只很大的耳螺', 'Go to the circle of glass and listen': '去那圈玻璃旁边，听一听',
+  'Look for a great coiled shell': '找一只很大的耳螺', 'Go to the circle of glass and listen': '去那圈玻璃旁边，听一听', 'Go to the next circle of glass and listen': '去下一圈玻璃，听一听',
  '{n} notes are missing from the circle': '圈里还缺 {n} 个音', 'One note is missing from the circle': '圈里还缺 1 个音',
   'Knock on it, and break it loose': '敲敲它，把它敲下来', 'Carry the note back to the circle': '把这块带回玻璃圈', 'Set the note into its gap': '把它填进缺口', 'The pillar behind the gap shows the same colour': '缺口后面的细柱子是同一个颜色',
   'Step on the glass plates in the order they light up': '玻璃块按什么顺序亮，就按什么顺序踩', 'Go back to the circle. The wind plays its tune': '回到玻璃圈，风在吹那段曲子', 'Watch it once from the start': '先从头看一遍', '{n} of {of} right': '踩对 {n} 块，一共 {of} 块', 'Not that one. The wind starts again, watch it': '不是这块。风会从头再吹，看好',
