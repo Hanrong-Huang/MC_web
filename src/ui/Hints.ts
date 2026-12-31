@@ -11,7 +11,7 @@ import { m, put, type Msg } from '../i18n';
 import { el } from './dom';
 import { HintPlan, type Step } from './hintPlan';
 import { hudStack } from './hudStack';
-import { icon } from './icons';
+import { sketch } from './skin';
 import { touchUI } from './TouchControls';
 
 /** What the hints look at, sampled about twice a second. */
@@ -82,6 +82,7 @@ function load(): string[] {
 
 export class Hints {
   private box: HTMLElement;
+  private pic: HTMLCanvasElement;
   private text: HTMLElement;
   private foot: HTMLElement;
   private plan: HintPlan<HintView, Hint>;
@@ -91,7 +92,7 @@ export class Hints {
   constructor(root: HTMLElement, private audio?: { ui(k: 'toggleOn'): void }) {
     this.box = el('div', 'hint-card mc-panel hidden', hudStack(root, 'mid'));
     this.box.setAttribute('role', 'status');
-    this.box.appendChild(icon('tip', 0, 'hint-ico'));
+    this.pic = sketch('note'); this.box.appendChild(this.pic);
     const col = el('div', 'hint-col', this.box);
     this.text = el('div', 'hint-text', col);
     this.foot = el('div', 'hint-foot', col);
@@ -122,6 +123,7 @@ export class Hints {
     this.box.classList.toggle('hidden', !h);
     if (!h) return;
     const touch = touchUI(), key = bindingFor('tip');
+    const pic = sketch(h.id); this.pic.replaceWith(pic); this.pic = pic;
     put(this.text, h.text(touch));
     this.foot.classList.toggle('hidden', touch || !key);
     if (key) put(this.foot, '{key} hides this and brings it back', { key: keyMsg(key) });

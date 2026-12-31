@@ -34,6 +34,7 @@ import { icon } from './icons';
 import { hudStack } from './hudStack';
 import { fitBottom, getTouchLayout, onTouchLayout, readScreen } from './touchMath';
 import { installTheme } from './theme';
+import { installSkin } from './skin';
 import { GAME_FILE } from '../brand';
 import { TitleScreen } from './TitleScreen';
 import { OptionsScreen, OptionsHost } from './Options';
@@ -407,7 +408,7 @@ export class HUD {
     this.root = root;
     this.atlas = atlas;
     this.audio = audio;
-    installTheme();
+    installTheme(); installSkin();
 
     this.menu = el('div', 'hidden', root);
     this.menu.id = 'menu';

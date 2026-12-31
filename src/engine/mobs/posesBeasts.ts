@@ -24,7 +24,7 @@ function shanxiao(e: Entity, J: Joints, x: MobX, dt: number): void {
   const t = e.age + x.seed, a = e.limbAmt, k = min(1, 14 * dt), w = e.walkCycle * 0.62;
   const h = abs(sin(w)) * a, dn = (1 - abs(sin(w))) * a, hit = strike(e), hunt = e.state === 'chase';
   J.root.position.y = h * 0.5 - dn * 0.12;
-  to(J.leg, k, dn * 0.4 - h * 0.12); to(J.knee, k, -dn * 0.75 - h * 0.05); to(J.foot, k, dn * 0.35 + h * 0.42);
+  to(J.leg, k, dn * 0.4 - h * 0.12); to(J.knee, k, -dn * 0.75 - h * 0.05); to(J.foot, k, dn * 0.35 + h * 0.8);
   to(J.body, k, -h * 0.1 + dn * 0.1 - hit * 0.3, 0, sin(t * 1.1) * 0.06 * (1 - a));
   J.body.position.y = J.body.p0.y - dn * 0.12 + sin(t * 2) * 0.012;
   const up = (hunt ? 0.3 : 0.1) + h * 0.2;

@@ -34,12 +34,16 @@ export const shanxiao: Model = (k) => {
   k.bone('leg', 'root', 0, 19, 0).bone('knee', 'leg', 0, 12, -1).bone('foot', 'knee', 0, 5.4, 0);
   // one long leg under the middle of it, furred to the shin
   k.box('leg', 0, 12, -0.2, 5.4, 8, 5.4, fur, strokes(line, 2)).box('knee', 0, 8.6, -0.4, 5, 5, 5, fur, strokes(line, 2)).box('knee', 0, 3.6, 0, 4, 6, 4, skin);
-  // the foot: heel first, then three forked toes, each as long as its leg, pointing the way it came from
-  k.box('foot', 0, 0, -0.6, 6, 6.4, 5.6, skin, { f: (f) => f.p(crease, 1, f.h - 2, f.w - 2, 1) }).box('foot', 0, 1.6, 2.6, 6.4, 4.6, 4, skin);
+  // the foot, in the colours of the face: a round heel in front, a broad sole, three splayed toes
+  // with round pads, all pointing the way it came from; the red sole shows when it hops at you
+  const blue = calm('#44708a'), band = '#9dbfc6', sole = (f: Face): void => { f.p('#a5341d', 0, 0, f.w, f.h); };
+  const pad: Paint = { u: (f) => { sole(f); f.p('#d9704a', 1, 1, f.w - 2, f.h - 2); } };
+  k.box('foot', 0, 0, -1.4, 7.4, 6.6, 6, blue, { u: (f) => { sole(f); f.p('#d9704a', 2, 1, f.w - 4, f.h - 2); }, f: (f) => f.p(band, 1, 1, f.w - 2, 1) }).box('foot', 0, 0.4, -4.6, 5, 4.6, 1.6, blue);
+  k.box('foot', 0, 0, 5.6, 12.6, 4.4, 8.6, blue, { u: sole, t: (f) => { for (let y = 1; y < f.h; y += 3) f.p(band, 1, y, f.w - 2, 1); } });
   for (const i of [-1, 0, 1]) {
-    const o = (key: string): { key: string; rot: [number, number, number]; at: [number, number, number] } => ({ key, rot: [0, i * 0.66, 0], at: [i * 1.4, 0, 2] });
-    k.box('foot', i * 1.4, 0.6, 7.6, 3.8, 4.4, 8.4, skin, { t: (f) => f.p(crease, 0, f.h - 1, f.w, 1) }, o('t1')).box('foot', i * 1.4, 0, 14.6, 4.6, 4.4, 6.6, skin, { t: (f) => f.p(crease, 1, 2, f.w - 2, 1) }, o('t2'));
-    k.box('foot', i * 1.4, 0.2, 19.8, 2.8, 3, 5.4, nail, undefined, o('claw'));
+    const o = (key: string): { key: string; rot: [number, number, number]; at: [number, number, number] } => ({ key, rot: [0, i * 0.6, 0], at: [i * 4, 0, 8] });
+    k.box('foot', i * 4, 0.4, 11.6, 3.6, 3.4, 5.4, blue, { u: sole, t: (f) => f.p(band, 0, 2, f.w, 1) }, o('t1')).box('foot', i * 4, 0, 16, 5.6, 4.6, 5, blue, { ...pad, t: (f) => f.p(band, 1, 1, f.w - 2, 1) }, o('t2'));
+    k.box('foot', i * 4, 1, 19.6, 2.2, 2.4, 3.4, calm(BONE), undefined, o('claw'));
   }
   // a ball of fur that is all head and shoulders
   k.bone('body', 'root', 0, 18.4, 0);
@@ -49,7 +53,7 @@ export const shanxiao: Model = (k) => {
   k.bone('head', 'body', 0, 22, -3).bone('jaw', 'head', 0, 18.4, -3.4);
   // the face: one red stroke between two blue ones, and two lights
   k.box('head', 0, 18, -4.6, 9.6, 9, 3, nail);
-  k.box('head', 0, 18, -6.8, 3, 7.4, 3.4, calm(RED), { a: (f) => f.glow(RED, 0, 0, f.w, f.h, 0.25), f: (f) => f.p('#7d2413', 0, f.h - 2, 1, 1).p('#7d2413', 2, f.h - 2, 1, 1) });
+  k.box('head', 0, 18, -6.8, 3, 7.4, 3.4, calm(RED), { a: (f) => f.glow(RED, 0, 0, f.w, f.h, 0.7), f: (f) => f.p('#7d2413', 0, f.h - 2, 1, 1).p('#7d2413', 2, f.h - 2, 1, 1) });
   for (const [sx] of SIDES) {
     k.box('head', sx * 3.3, 18.2, -6.2, 3.4, 5, 2.4, calm('#4f86a0'), { a: (f) => { f.glow('#4f86a0', 0, 0, f.w, f.h, 0.22); for (let y = 1; y < f.h; y += 2) f.glow('#a7cbd2', 0, y, f.w, 1, 0.22); } }, { key: 'cheek' });
     k.box('head', sx * 3.3, 23.8, -6.3, 3.2, 1.2, 0.8, nail, { f: (f) => f.eyes(INK, (g) => g.glow('#ffc04a', 0, 0, g.w, g.h).p(INK, sx < 0 ? g.w - 1 : 0, 0), (g) => g.p('#6b5236', 0, 0, g.w, 1)) }, { key: `eye${sx}`, rot: [0, 0, sx * 0.3] });
@@ -115,8 +119,8 @@ export const gudiao: Model = (k) => {
   const ivory = calm('#cdb78c', 0.04), hollow = calm('#3a120c'), groove = '#6e5636';
   // all forehead above, all mouth below
   k.box('head', 0, 8.4, -11.6, 13, 9.6, 9.6, ivory, { f: (f) => {
-    f.glow('#cdb78c', 0, 0, f.w, f.h, 0.14);
-    for (const m of [0, 1]) { const X = (x: number, n: number): number => (m ? f.w - x - n : x); f.p(groove, X(1, 4), 5, 4, 3).p(INK, X(4, 1), 5, 1, 1).p(INK, X(2, 2), 6, 2, 1).p(INK, X(1, 1), 7, 1, 1); }
+    f.glow('#cdb78c', 0, 0, f.w, f.h, 0.3);
+    for (const m of [0, 1]) { const X = (x: number, n: number): number => (m ? f.w - x - n : x); f.p(groove, X(1, 4), 5, 4, 3).p(INK, X(4, 1), 5, 1, 1).p(INK, X(2, 2), 6, 2, 1).glow('#bfe0e6', X(1, 2), 7, 2, 1, 0.9); }
     f.p(groove, 6, 2, 1, 2);
   } }).box('head', 0, 10, -11, 15, 6.4, 8.4, ivory).box('head', 0, 17.8, -11, 10, 1.8, 8, ivory);
   for (const [sx] of SIDES) k.box('head', sx * 3.2, 13.6, -16.8, 4.2, 1.5, 1, ivory, undefined, { key: 'brow', rot: [0, 0, sx * -0.42] }).box('head', sx * 4.6, 3.4, -11.6, 3, 6.6, 8.6, ivory, { f: (f) => f.p(groove, sx < 0 ? f.w - 1 : 0, 0, 1, 4) }, { key: `chk${sx}` }).box('head', sx * 7.8, 9.6, -9.6, 1.8, 4, 3, ivory, undefined, { key: 'ear' });

@@ -1,0 +1,65 @@
+/* The interface in its new stuff (skin.ts paints --sheet for every .skin). */
+
+/* drawn for this game: CREDITS.md. Ten pixels tall beside 'Voxel', twelve for small text */
+@font-face { font-family: 'Haro CN'; src: url('/fonts/cn10.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Haro Small'; src: url('/fonts/small12.woff2') format('woff2'); font-display: swap; }
+
+:root {
+  --cream: #e9dcbc; --muted: #c0ae8a; --dim: #a0906f; --amber: #d99a4e; --grass: #7d8a47; --grass-hi: #b3bf72; --berry: #b8502f; --sky: #9dbac0;
+  --wood-0: #1f1812; --wood-1: #2b211a; --wood-2: #3a2d22; --wood-3: #4d3c2c; --wood-4: #705a42;
+  --pf: 'Voxel', 'Haro CN', ui-monospace, Menlo, monospace, var(--cjk);
+  --ff: 'Haro Small', system-ui, -apple-system, 'Segoe UI', Roboto, var(--cjk), sans-serif;
+}
+html[lang='zh-CN'] { --pf: 'Voxel', 'Haro CN', var(--cjk), monospace; }
+html, body { font-size: 12px; -webkit-font-smoothing: none; }
+/* small print has one size, so its pixels stay square */
+:is(.hint-text, .tg-text) { font-family: var(--pf); }
+:is(.field-label, .ctr-label, .recipe-hint, .menu-help, .mp-status, .opt-hint, .cont-name, .recipe-empty, .menu-input::placeholder, #toast, #sleep-prompt .sleep-text) { font-size: 12px; line-height: 1.5; }
+.menu-help { text-shadow: 1px 1px 0 #000, 0 0 4px #000; } .menu-help b { font-weight: normal; color: #e8b56a; } .cont-name { font-weight: normal; }
+
+.skin, .skin:hover, .skin:focus-visible, .skin:active { border-image: none !important; background: var(--sheet) 0 0 / 100% 100% no-repeat border-box !important; image-rendering: pixelated; }
+.cont-pic > *, .wicon.thumb > * { image-rendering: auto; }
+.mc-btn.skin:hover:not(:disabled), .continue-card.skin:hover, .world-row.skin:hover, .ctr-tool.skin:hover, .ctr-close.skin:hover { filter: brightness(1.14); }
+.mc-btn.skin:active:not(:disabled) { filter: brightness(0.86); }
+
+/* paper: ink on it, no shadows */
+:is([data-stuff='paper'], [data-stuff='note']) {
+  --cream: #34261a; --muted: #5d4830; --dim: #6b5539; --grass-hi: #47561c; --amber: #8c3f17; --sh: none; color: var(--cream);
+}
+:is([data-stuff='paper'], [data-stuff='note']) :is(.need-miss) { color: #8f2c14; }
+:is([data-stuff='paper'], [data-stuff='note']) .mc-btn { --cream: #e9dcbc; color: #e9dcbc; text-shadow: 2px 2px 0 rgba(0,0,0,0.55); }
+[data-stuff='paper'] { padding-left: 14px !important; }
+
+/* pockets */
+.mc-slot, .recipe-card { border-color: transparent !important; background: var(--pocket-0) 0 0 / 100% 100% no-repeat border-box !important; image-rendering: pixelated; }
+.mc-slot:nth-child(5n + 1) { background-image: var(--pocket-1) !important; } .mc-slot:nth-child(7n + 3) { background-image: var(--pocket-2) !important; }
+.mc-slot:nth-child(4n + 2) { background-image: var(--pocket-3) !important; } .mc-slot:nth-child(11n + 5) { background-image: var(--pocket-4) !important; } .mc-slot:nth-child(6n + 4) { background-image: var(--pocket-5) !important; }
+.mc-slot.result.ready, .recipe-card.avail { background-image: var(--pocket-ready) !important; }
+.recipe-grid { background: none; } .recipe-pip { background: rgba(70,50,30,0.16); border-color: rgba(52,38,26,0.55); }
+.recipe-detail, .filter-tab { border-image: none; border-color: transparent; } .recipe-detail { background: linear-gradient(rgba(52,38,26,0.5) 0 0) 0 0 / 100% 2px no-repeat border-box; }
+.filter-tab { opacity: 0.75; } .filter-tab.on { opacity: 1; background: linear-gradient(#a23a1e 0 0) 50% 100% / 26px 2px no-repeat border-box; }
+[data-stuff='paper'] .menu-input { border-image: none; border-color: transparent; background: linear-gradient(rgba(52,38,26,0.55) 0 0) 0 100% / 100% 2px no-repeat border-box; }
+
+/* at hand: a belt with loops, and a bent copper wire round the one in use */
+#hotbar { box-shadow: none; padding: 4px; }
+.hotbar-slot { background: rgba(18,12,8,0.5); box-shadow: inset 0 0 0 2px rgba(18,12,8,0.45); } .hotbar-slot.selected { background: rgba(214,150,84,0.2); }
+.hotbar-sel::before { inset: -3px; border: 4px solid; border-color: #d08a4c #a4592c #8a4722 #c47a40; border-radius: 3px 0 4px 0; box-shadow: 0 0 0 2px #15100c, inset 0 0 0 2px rgba(21,16,12,0.8); }
+
+.player-preview { border-color: #16130d; background: linear-gradient(#5e5a4a, #8a7a58 62%, #4c4a2c 62% 72%, #3f2f20 72%); }
+
+/* the card at the top, with its drawing */
+.hint-card .sketch, .touch-guide .sketch { width: 56px; height: 56px; flex: none; }
+.hint-card { padding: 8px 18px 8px 22px !important; font-size: 16px !important; line-height: 1.5 !important; }
+.hint-foot { font-family: var(--ff); font-size: 12px; opacity: 0.85; }
+.touch-guide { padding: 6px 12px 6px 22px !important; } .tg-main { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; } .tg-text { flex: 1; font-size: 16px; line-height: 1.45; text-align: left; padding: 0; }
+.touch-guide.ok .tg-text { color: #47561c; } .tg-pips i { background: rgba(52,38,26,0.3); } .tg-pips i.on { background: #a23a1e; }
+
+/* the title: a trail sign on a post */
+.menu-nav { position: relative; }
+.menu-nav::before { content: ''; position: absolute; left: 34px; top: -14px; bottom: -34px; width: 14px; background: linear-gradient(90deg, #15100c 0 2px, #6b4f36 2px 6px, #4d3826 6px 12px, #15100c 12px); z-index: -1; }
+.nav-btn.skin { padding-left: 12px; } .menu-nav > .nav-btn:nth-child(1) { width: 94%; } .menu-nav > .nav-btn:nth-child(2) { width: 100%; } .menu-nav > .nav-btn:nth-child(3) { width: 90%; }
+.menu-splash { color: #e3a85c; text-shadow: 2px 2px 0 #2a1a0e; }
+.cont-label { font-size: 16px; } .cont-name { color: #f0e6c8; } .cont-meta { color: #d9d2a6; }
+.world-row, .mode-card { color: var(--cream); } .wname, .mode-name { color: #efe3c4; }
+#menu { background-color: #1a1713; background-image: none !important; }
+#container-screen { background: rgba(14,11,8,0.6); }
