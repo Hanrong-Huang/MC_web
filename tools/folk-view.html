@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><title>Folk view</title><body style="margin:0;background:#222;color:#fff;font:12px sans-serif"><div id=bar></div><script>
+const q=new URLSearchParams(location.search),lang=q.get('l')||'zh';localStorage.setItem('harocraft.lang',lang);
+const f=document.createElement('iframe'),size=(w,h)=>f.style.cssText=`width:${w}px;height:${h}px;border:0;display:block`;size(q.get('w')||667,q.get('h')||375);
+f.src=`../${q.get('b')||'ui'}/stub.html?${q.has('touch')?'touch&':''}play=Survival&run=${encodeURIComponent("localStorage.setItem('harocraft.lang','"+lang+"')")}#dev-nointro&rift=${q.get('r')||'city'}`;
+const Z=[{"k": 0, "t": "猫有自己的箱子，扎了透气孔，贴着条子：“这是猫，请平着搬，它怕黑。”那天晚上它不肯进去，就没带走。新家的地址还写在盖子上。"}, {"k": 0, "t": "请它它不进。你进去咚一声，它准跟进来，你就从底下那个洞溜！再到外头箱盖底下咚一声，它一伸爪子，自己就把盖子拉上了。"}, {"k": 0, "t": "两座城底下有个八音盒，城就是它翻的。上面系着一张卡片，丝带都没解过：“送给你。我不在的时候，你也能让它下雪。”"}],E=[{"k": 0, "t": "The cat had its own box, with air holes and a label: \"This is the cat. Please keep it the right way up. It is afraid of the dark.\" It wouldn't get in that night, so it was left behind. The new address is still on the lid."}, {"k": 0, "t": "It won't go in for asking. Go thump in there, and it'll come! Then out by the hole at the bottom, you fit, it doesn't. And thump under a flap from outside. It'll grab at you and shut itself in!"}, {"k": 0, "t": "Oh, and there's ink stone lying all over the Dragon Court, free! Take two, get a sheet of my rice paper for the grip, and make yourself a knife at a workbench."}],L=lang==='zh'?Z:E;let S='',done='';
+setInterval(()=>{const g=f.contentWindow.__game,r=g?.rifts?.run;if(!r||g.rifts.busy)return;const C=r.crew,p=g.player,s=C.people[+(q.get('n')||0)];C.trouble=()=>false;C.place=()=>{};if(S===done)return;done=S;C.end();C.wait=0;
+for(const o of C.people)o.root.visible=o===s;const over=s.who.across==='over';s.dress(true,true);s.shown=1;s.hidden=0;s.up=over?-1:1;s.pos=over?{x:p.pos.x+.6,y:66,z:p.pos.z-2}:{x:p.pos.x+.3,y:p.pos.y,z:p.pos.z-2.8};p.yaw=0;p.pitch=-.1;C.barking=null;C.barked.set(s,1);
+if(S.startsWith('line')){C.talk(s);C.ui.say(L[+S[4]].t,true);}
+if(S==='ask'){C.talk(s);for(let i=0;i<30&&!C.ui.asking;i++){C.next();C.next();}}
+if(S==='shop'){C.talk(s);C.with=s;C.wares(s);}
+if(S==='bark')C.barking={s,text:L[2].t,t:99};
+},60);
+const b=(n,g)=>{const e=document.createElement('button');e.textContent=n;e.onclick=g;bar.append(e)};for(const s of ['chip','bark','line0','line1','line2','ask','shop'])b(s,()=>S=s);
+for(const [w,h] of [[568,320],[667,375],[390,844],[320,568],[1280,720]])b(w+'x'+h,()=>size(w,h));document.body.append(f);</script>
