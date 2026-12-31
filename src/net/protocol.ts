@@ -27,7 +27,7 @@ import { m, type Msg, type Text } from '../i18n/msg';
 
 /** Wire version. Both ends must match: a page that is older than the server is
  *  told to reload, and the title screen says so when a server is older. */
-export const PROTOCOL = 7;
+export const PROTOCOL = 8;
 /** Terrain generator version of worlds a server creates from now on (keep in
  *  step with engine/genVersion.ts; tests/logic/net-core-test.ts checks). */
 export const NEW_WORLD_GENV = 3;
@@ -109,6 +109,9 @@ export type NetAction =
 
 /** A protected column of land (whole height). `t` = the names its owner trusts. */
 export interface Claim { id: number; o: string; d: Dim; x1: number; z1: number; x2: number; z2: number; t: string[] }
+
+/** The name of a rift, as its home is stored under. */
+export type LandId = string;
 
 /** How many friends fit into one rift (server/rooms.ts). */
 export const ROOM_MAX = 4;
@@ -312,8 +315,15 @@ export type ClientMsg =
    *  (`only` = not a new one, `back` = the room this game was in before); out again; nobody new, please */
   | { t: 'rift'; op: 'in'; id: string; x: number; z: number; d: Dim; only?: boolean; back?: number }
   | { t: 'rift'; op: 'out' | 'shut' }
+  /** by the map to a gate, or to a camp of a beaten rift: the next long hop is ours */
+  | { t: 'rift'; op: 'trip' }
   /** something for the others in the same rift, or for one of them: passed on as it is */
   | { t: 'rm'; m: unknown[]; to?: number }
+  /** the player's home behind a beaten rift: hand it over; and here is what changed in it (`whole`: this is all of it).
+   *  `from`: the number it builds on (0: as it was handed over).
+   *  The part with `rest` is the last one; it brings the player's things, and both count together (server/lands.ts). */
+  | { t: 'land'; op: 'get'; id: LandId }
+  | { t: 'land'; op: 'put'; id: LandId; n: number; whole?: true; from?: number; set?: Record<string, string>; gone?: string[]; rest?: string; save?: PlayerSave }
   /** leaving on purpose: don't keep the session waiting */
   | { t: 'bye' };
 
@@ -386,6 +396,10 @@ export type ServerMsg =
   | { t: 'rift'; n: number; id: string; lead: number; who: { id: number; name: string; away?: true }[] }
   | { t: 'rm'; from: number; m: unknown[] }
   | { t: 'cmd'; a: NetAction }
+  /** a home, in parts (the one with `rest` is the last), or there is none yet, or it can't be read; number `n` is stored; it was not taken */
+  | { t: 'land'; op: 'is'; id: LandId; set?: Record<string, string>; rest?: string; none?: true; bad?: true }
+  | { t: 'land'; op: 'ok'; id: LandId; n: number }
+  | { t: 'land'; op: 'no'; id: LandId; n: number; why: 'big' | 'bad' | 'slow' }
   /** (for `version` the text is a plain string: an older page can show nothing else) */
   | { t: 'error'; msg: Text; code?: EndCode };
 

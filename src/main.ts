@@ -78,6 +78,7 @@ import { homeOf, riftMap } from './rifts/build';
 import type { Run } from './rifts/run/Run';
 import { Abilities } from './abilities/Abilities';
 import { Echoes } from './echoes/Echoes';
+import { LandSync } from './net/LandSync';
 import { isTrophy } from './echoes/ids';
 import { Gates, type GateMark } from './rifts/gate/Gates';
 import type { GateId } from './rifts/places';
@@ -237,6 +238,8 @@ export class Game {
   private rifts: Rifts | null = null;
   /** ... and in a shared world, the friends who go in with you */
   private band: Band | null = null;
+  /** ... and your homes behind the rifts, as its server keeps them */
+  private homes: LandSync | null = null;
   /** what the rifts have taught (null in multiplayer) */
   private abilities: Abilities | null = null;
   /** what beaten rifts leave in this world, the trophies and the gear from them */
@@ -343,6 +346,11 @@ export class Game {
       toast: (text) => this.hud.toast(text), unlock: (id) => this.adv.unlock(id), clearBedSpawn: () => { this.spawnPoint = null; },
     }, app.root);
     const band = this.band = net ? new Band({ get id() { return net.id; }, get open() { return net.open; }, name: net.name, send: (x) => net.send(x, true) }) : null;
+    const homes = this.homes = net ? new LandSync(net) : null;
+    if (homes) {
+      homes.onStored = (id, land) => this.rifts?.landsSaved({ [id]: land });
+      homes.onRefused = (_id, why) => { this.homesFull = why === 'big'; if (why === 'big') this.hud.toast('This home has grown too large for the server. What you changed last is not stored.'); };
+    }
     this.rifts = new Rifts({
       root: app.root, world: this.world, player: this.player, renderer: this.renderer, audio: this.audio, entities: this.entities, input: this.input,
       playing: () => this.state === 'playing' && !this.jumping,
@@ -359,6 +367,7 @@ export class Game {
       won: (id) => this.echoes?.won(id),
       night: () => Math.sin(this.dayTime * Math.PI * 2) < -0.06,
       morning: () => { void app.veil.cover(0.5, 'light').then(() => { if (this.dayTime > 0.001) this.worldDays++; this.dayTime = 0; this.wasNight = false; this.survivedNight = false; return app.veil.lift(0.8); }); },
+      ...(homes ? { land: (id: string) => homes.fetch(id) } : {}),
       ...(band ? { band, friend: (id, pose) => this.remotes?.visit(id, pose), swings: () => this.swingCount } : {}),
     });
     if (this.rifts) { const r = this.rifts; this.entities.pets.riftOpen = () => r.home; }
@@ -831,7 +840,7 @@ export class Game {
       },
       panel: (open) => this.panelOver(open),
       sleeping: () => this.state === 'sleeping',
-      save: () => this.buildPlayerSave(),
+      save: () => { this.saveNet(); },
       restore: (s) => {
         this.player.inventory.load(s.inventory as Parameters<typeof this.player.inventory.load>[0]);
         this.player.inventory.onChange();
@@ -853,7 +862,7 @@ export class Game {
     this.chat.add(null, m('Connected to "{world}" as {name} — {n} online. Press {key} to chat.', { world: w.world, name: w.name, n: w.players.length + 1, key: keyMsg(bindingFor('chat')) }));
     if (!this.gates.stands) this.chat.add(null, m('This world is older than the rifts. Their gates are only lights here, find them on the map ({key}). A new world has the stone gates and the new Nether.', { key: keyMsg(bindingFor('map')) }));
     net.listen((m) => this.onNet(m));
-    this.netGame.onBack = (fresh) => this.band?.back(fresh);
+    this.netGame.onBack = (fresh) => { this.band?.back(fresh); this.homes?.lost(); this.softSave = true; this.autosaveT = Math.max(this.autosaveT, AUTOSAVE_SECONDS - 3); };
     this.netGame.greet();
   }
 
@@ -888,7 +897,7 @@ export class Game {
   }
 
   private onNet(m: ServerMsg): void {
-    if (this.disposed || this.band?.handle(m) || this.netGame?.handle(m)) return;
+    if (this.disposed || this.band?.handle(m) || this.homes?.handle(m) || this.netGame?.handle(m)) return;
     switch (m.t) {
       case 'join': this.remotes?.add(m.id, m.name); break;
       case 'leave': this.remotes?.remove(m.id); break;
@@ -1252,7 +1261,7 @@ export class Game {
     // (at home you go about as you like)
     if (r.run?.id === id) { void this.jump({ dim: this.world.dimension, x: at.x, z: at.z }, () => { r.visit(at); this.rig.cut(); }); return; }
     if (r.inside) return;
-    this.travel.went();
+    this.travel.went(); this.net?.send({ t: 'rift', op: 'trip' }, true);
     const g = this.gates.stand(id);
     void r.enter(id, { x: g.x, y: g.y, z: g.z, yaw: g.yaw, pitch: g.pitch, dim: g.dim }, { at: { x: at.x, y: at.y, z: at.z, yaw: at.yaw } }, true);
   }
@@ -1260,7 +1269,7 @@ export class Game {
   private onRun(): Run | null { const r = this.rifts; return r?.inside && !r.home ? r.run : null; }
   private travelToGate(g: GateMark): void {
     if (this.onRun()) return;
-    this.travel.went();
+    this.travel.went(); this.net?.send({ t: 'rift', op: 'trip' }, true);
     const to = this.gates.stand(g.id);
     this.travelTo(to.x, to.y, to.z, to.dim);
   }
@@ -2886,7 +2895,7 @@ export class Game {
     while (this.saving) await this.saving;
     if (this.net) {
       // multiplayer: the world lives on the server; send our player's part
-      return this.net.saveNow(this.buildPlayerSave(includeActiveCatchers));
+      return this.saveNet(includeActiveCatchers);
     }
     const run = (async (): Promise<boolean> => {
       if (card && this.state !== 'loading') this.recordWorldCard();
@@ -2908,6 +2917,18 @@ export class Game {
     this.saving = run;
     try { return await run; } finally { if (this.saving === run) this.saving = null; }
   }
+
+  /** A shared world: our things go to the server, and what changed in a home goes with them, or neither. */
+  private saveNet(includeActiveCatchers = false): boolean {
+    const net = this.net!, save = this.buildPlayerSave(includeActiveCatchers), lands = this.homes && this.rifts?.landsToSave();
+    if (!lands || this.homesFull) return net.saveNow(save);
+    let ok = true;
+    for (const id in lands) ok = this.homes!.put(id, lands[id], save) && ok;
+    net.flush();
+    return ok;
+  }
+  /** (a home the server won't take: then at least the bag is kept) */
+  private homesFull = false;
 
   /** The page is being hidden or closed (a phone may never bring it back):
    *  write the world in one go, without waiting for a save in flight. */

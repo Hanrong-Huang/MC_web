@@ -35,7 +35,8 @@ export interface NetHost {
   panel(open: boolean): void;
   /** lying in bed right now? */
   sleeping(): boolean;
-  save(): PlayerSave;
+  /** hand the server our things (and what changed in a home behind a rift) */
+  save(): void;
   /** the server's copy of our things is the one that counts */
   restore(save: PlayerSave): void;
   setClock(w: Welcome): void;
@@ -88,7 +89,7 @@ export class NetGame {
   }
 
   /** Going out of sight (a phone locked, the tab closed): hand in the latest state. */
-  private readonly onHide = (): void => { if (document.hidden && this.net.open) this.net.saveNow(this.h.save()); };
+  private readonly onHide = (): void => { if (document.hidden && this.net.open) this.h.save(); };
 
   /** What to say first in the chat. */
   greet(): void {
@@ -109,7 +110,7 @@ export class NetGame {
     this.h.entities.netBack(w.id);
     this.h.setClock(w);
     // (goes out after the edits that are sent again, so it is the newest state)
-    if (fresh) this.net.send({ t: 'save', save: this.h.save() });
+    if (fresh) setTimeout(() => { if (this.net.open) this.h.save(); }, 0); // (after what is sent again: that is older)
     if (this.h.sleeping()) this.net.send({ t: 'sleep', on: true });
     this.onBack(fresh);
   }
@@ -133,7 +134,7 @@ export class NetGame {
       case 'synced': this.sync.endResync(); return true;
       case 'revert': this.sync.revert(x.d, x.ks); return true;
       case 'restore': this.h.restore(x.save); return true;
-      case 'flush': this.net.saveNow(this.h.save()); return true;
+      case 'flush': this.h.save(); return true;
       case 'say': this.h.say(x.m); return true;
       case 'whisper': this.h.whisper(m(x.mine ? 'you → {name}' : '{name} → you', { name: x.name }), x.text); return true;
       case 'pwres': this.waiting?.(x); this.waiting = null; if (x.ok) this.h.say(x.msg); return true;

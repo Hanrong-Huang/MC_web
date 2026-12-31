@@ -534,5 +534,56 @@ assert.equal(unpackPose([1, 2, 3]), null);
   b.send({ t: 'rift', op: 'out' }); b.send({ ...gate, back: n }); assert.equal(b.last('rift')!.n, n);
   b.send({ t: 'bye' }); assert(!who(again).includes('Bo'));
 }
+// --- the homes behind the rifts ----------------------------------------------------------
+{
+  const disk = new Map<string, string>(); let writes = 0;
+  const core = makeCore(newWorld(5, 'survival'), { land: (k: string) => disk.get(k) });
+  // (an adapter: everything that changed is written down, homes and players together)
+  const write = (): void => { for (const k of core.lands.dirty) disk.set(k, core.lands.text(k)!); writes++; core.stored(); };
+  const a = await join(core, 'Ada'); a.pose(0, 0); a.clear();
+  const rest = (x: object = {}): string => JSON.stringify({ v: 1, ...x }), blob = 'QUJD';
+  const put = (m: object): void => { clock += 4000; a.send({ t: 'land', op: 'put', id: 'city', ...m }); };
+  const lands = (): Msg<'land'>[] => a.all('land');
+  a.send({ t: 'land', op: 'get', id: 'city' }); assert.deepEqual(lands(), [{ t: 'land', op: 'is', id: 'city', none: true }], 'none yet');
+  // a few new chunks can't go onto a home that isn't there
+  a.clear(); put({ n: 1, from: 0, set: { '0,0': blob }, rest: rest(), save: save(I.COAL, 1) }); assert.deepEqual(lands(), [{ t: 'land', op: 'no', id: 'city', n: 1, why: 'bad' }]); assert.equal(disk.size, 0);
+  // in two parts: nothing counts before the last, and then the bag comes with it
+  a.clear(); put({ n: 2, whole: true, set: { '0,0': blob } }); assert.equal(lands().length, 0);
+  put({ n: 2, whole: true, set: { '1,0': blob }, rest: rest({ a: 1 }), save: save(I.COAL, 9) });
+  assert.equal(lands().length, 0, 'not before it is on the disk'); write();
+  assert.deepEqual(lands(), [{ t: 'land', op: 'ok', id: 'city', n: 2 }]); assert.equal(writes, 1);
+  assert.deepEqual(JSON.parse(disk.get('Ada|city')!), { rest: rest({ a: 1 }), world: { '0,0': blob, '1,0': blob } });
+  assert.deepEqual(invOf(core.data.players.get('Ada')), { id: I.COAL, count: 9 });
+  // what is new goes onto it, and what is as the map again goes away
+  a.clear(); put({ n: 3, from: 2, set: { '2,0': 'QUJE' }, gone: ['0,0'], rest: rest({ a: 2 }), save: save(I.COAL, 4) }); write();
+  assert.deepEqual(JSON.parse(disk.get('Ada|city')!), { rest: rest({ a: 2 }), world: { '1,0': blob, '2,0': 'QUJE' } });
+  // one that was cut from a home we never got is refused, bag and all
+  a.clear(); put({ n: 9, from: 7, set: {}, rest: rest({ a: 3 }), save: save(I.COAL, 64) });
+  assert.deepEqual([lands()[0], invOf(core.data.players.get('Ada'))], [{ t: 'land', op: 'no', id: 'city', n: 9, why: 'bad' }, { id: I.COAL, count: 4 }]);
+  // nonsense and too much
+  for (const [m, why] of [[{ set: { x: blob } }, 'bad'], [{ set: { '0,0': '<b>' } }, 'bad'], [{ set: [] }, 'bad'], [{ rest: 5 }, 'bad'], [{ rest: '[]' }, 'bad'], [{ set: { '0,0': 'A'.repeat(200_000) } }, 'big'], [{ rest: `{"a":"${'x'.repeat(270_000)}"}` }, 'big']] as const) {
+    a.clear(); clock += 60_000; put({ n: 10, whole: true, rest: rest(), save: save(I.COAL, 64), ...m });
+    assert.equal((lands()[0] as { why?: string } | undefined)?.why, why, JSON.stringify(m).slice(0, 80));
+  }
+  assert.deepEqual(invOf(core.data.players.get('Ada')), { id: I.COAL, count: 4 }, 'and the bag stayed as it was');
+  // it is handed back in parts, to its owner alone, also by a server that was started again
+  a.drop(); clock += RESUME_MS + 1000; write();
+  const next = makeCore(newWorld(5, 'survival'), { land: (k: string) => disk.get(k) });
+  const b = await join(next, 'Ada'), c = await join(next, 'Bob'); b.clear(); c.clear();
+  b.send({ t: 'land', op: 'get', id: 'city' }); c.send({ t: 'land', op: 'get', id: 'city' });
+  assert.deepEqual(b.last('land'), { t: 'land', op: 'is', id: 'city', set: { '1,0': blob, '2,0': 'QUJE' }, rest: rest({ a: 2 }) });
+  assert.deepEqual(c.last('land'), { t: 'land', op: 'is', id: 'city', none: true });
+  // one nobody can read is never written over by a few chunks, and the player is told
+  disk.set('Bob|ink', '{"re'); c.clear(); c.send({ t: 'land', op: 'get', id: 'ink' }); assert.equal((c.last('land') as { bad?: boolean }).bad, true);
+}
+
+// --- to a gate by the map ----------------------------------------------------------------
+{
+  const core = makeCore(), a = await join(core, 'Ada');
+  const pulled = (): number => a.all('cmd').filter((m) => (m.a as { do: string }).do === 'teleport').length;
+  a.pose(0, 0); clock += 31_000; a.pose(1, 0); clock += 200; a.pose(900, 0); assert.equal(pulled(), 1, 'a hop like that is not walked');
+  clock += 2000; a.send({ t: 'rift', op: 'trip' }); a.pose(900, 0); assert.equal(pulled(), 1); assert.equal(core.placeOf(a.c)!.x, 900);
+  clock += 13_000; a.pose(901, 0); clock += 200; a.send({ t: 'rift', op: 'trip' }); a.pose(0, 0); assert.equal(pulled(), 2, 'not twice in a row');
+}
 console.log('net core tests passed');
 process.exit(0);

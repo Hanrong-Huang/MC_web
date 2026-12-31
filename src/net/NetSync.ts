@@ -329,7 +329,7 @@ export class NetSync {
 
   /** A chunk finished loading: bring its edited cells up to date. */
   onChunkInstalled(cx: number, cz: number): void {
-    const m = this.known[this.world.dimension].get(chunkKey(cx, cz));
+    const m = this.known[this.world.dimension]?.get(chunkKey(cx, cz)); // (in a home behind a rift nobody else changes anything)
     if (m) for (const c of m.values()) this.applyCell(c);
   }
 
