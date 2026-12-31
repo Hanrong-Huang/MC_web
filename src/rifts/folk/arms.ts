@@ -8,7 +8,7 @@ import type { Run } from '../run/Run';
 import { BEAT } from './Again';
 import { M } from '../../engine/gfx/Marks';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
-import { EAVE_HOOK, FINISHING_STROKE, GREAT_BRUSH, IRON_FAN, MATCH_STAFF, MIRROR_BLADES, PAPER_KNIFE, PENDULUM, RETURNING_BOW, SECOND_HAND, SLINGSHOT, SNOW_BELL, THIRTEENTH } from './items';
+import { EAVE_HOOK, FINISHING_STROKE, GREAT_BRUSH, IRON_FAN, MATCH_STAFF, MIRROR_BLADES, PAPER_KNIFE, PENDULUM, RETURNING_BOW, SECOND_HAND, SLINGSHOT, SNOW_BELL, THIRTEENTH, TOPSY } from './items';
 
 type Dir = { x: number; y: number; z: number };
 export interface Arm {
@@ -91,6 +91,23 @@ function sketch(run: Run, a: Actor, n: number): boolean {
 const strokes = new WeakMap<Run, number>();
 export const strokesOf = (run: Run): number => strokes.get(run) ?? 0;
 /** One more blow has landed. */
+/** The Topsy Maul: their weight is gone for half a second, and then it is back, and more of it. */
+function heft(run: Run, all: Actor[]): void {
+  const up = all.filter((a) => !a.dead && !a.kind.open);
+  if (!up.length) return;
+  run.sfx('flip', { pitch: -3, vol: 0.7 }); run.punch(0, 3);
+  for (const a of up) { const w = 1 - a.kind.weight * 0.8; a.vel.x *= 0.2; a.vel.z *= 0.2; a.vel.y = Math.max(a.vel.y, 13 * w); a.onGround = false; a.stun = Math.max(a.stun, 1.3 * w); }
+  run.crew.again.in(0.42, null, () => { for (const a of up) if (!a.dead) a.vel.y = -26; });
+  run.crew.again.in(0.62, null, () => {
+    let n = 0;
+    for (const a of up) {
+      if (a.dead) continue;
+      run.level.manner.slam(a.pos.x, a.soles, a.pos.z, a.up, 1);
+      for (const b of run.actors.list) if (!b.dead && (b === a || !up.includes(b)) && Math.hypot(b.pos.x - a.pos.x, b.pos.z - a.pos.z) < (b === a ? 1 : 2.3 + b.kind.box.w / 2) && Math.abs(b.my - a.my) < 2.5 && run.actors.hit(b, { dmg: b === a ? 9 : 7, x: a.pos.x + 0.1, z: a.pos.z, push: b === a ? 0 : 5, lift: 3, heavy: true, stop: 0.05, from: 'world' })) { n++; run.combat.chain(); }
+    }
+    if (n) { run.sfx('slam', { pitch: 1, vol: 0.8 }); run.shake(0.25, 0.14); }
+  });
+}
 function count(run: Run, a: Actor): void {
   const n = (strokes.get(run) ?? 0) + 1, marks = run.level.manner.marks, p = run.player;
   strokes.set(run, n % 13);
@@ -336,6 +353,17 @@ const ARMS: Record<number, Arm> = {
       const p = run.player, r = 3 + 1.2 * k;
       for (let i = 0; i < 3; i++) { const u = i * 2.094, q = { x: d.x * Math.cos(u) - d.z * Math.sin(u), y: 0, z: d.z * Math.cos(u) + d.x * Math.sin(u) }; run.level.manner.heave(p.pos.x, p.pos.y + p.box.h * 0.5, p.pos.z, q, k * 0.7, r * 0.8); }
       for (const a of run.actors.list) if (!a.dead && Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) < r + a.kind.box.w / 2 && Math.abs(a.my - p.pos.y - 1) < 2.5 && hit(a, 1.1 + 0.6 * k, 5, 4) && k > 0.95) count(run, a);
+    },
+  },
+  // the third swing turns the world over for whoever it meets: up, and down again
+  [TOPSY]: {
+    swung(run, third, d) { if (third) { const p = run.player; heft(run, along(run, p.pos.x, p.pos.y + 1, p.pos.z, d, 3.4, 1.3)); } },
+    // held: everybody round you
+    charged(run, d, k, hit) {
+      const p = run.player, r = 3 + 1.4 * k, all: Actor[] = [];
+      for (const s of [1, -1]) run.level.manner.heave(p.pos.x, p.pos.y + p.box.h * 0.5, p.pos.z, { x: d.x * s, y: 0.3, z: d.z * s }, k * 0.7, r * 0.8);
+      for (const a of run.actors.list) if (!a.dead && Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) < r + a.kind.box.w / 2 && Math.abs(a.my - p.pos.y - 1) < 2.5 && hit(a, 0.7 + 0.5 * k, 1, 3)) all.push(a);
+      if (k > 0.6) heft(run, all);
     },
   },
   // it has a beat of its own: whoever strikes as it passes the middle strikes much harder
