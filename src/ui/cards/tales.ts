@@ -28,14 +28,14 @@ export const TALES: Record<string, Tale> = {
   zombie: {
     place: 'Anywhere dark', clue: 'Somebody knocks at night. On doors, on trees, on you. It is not fussy.',
     say: 'Door? ... Door? ... No. Tree again.', grown: 'I am late for supper. A hundred years or so. Somebody said they would keep it warm.',
-    tale: 'It is looking for one particular door, and knocks on everything to be on the safe side. The sun sets it alight, so it only ever gets half the way. The hat fell on its head one night out of a snow cloud. It thinks that it was a present.',
-    spin: 'Left, right, left. Which side was the door on?',
+    tale: 'It has one leg and hops, so every knock comes with a thump. It is looking for one particular door, and knocks on everything to be on the safe side. The face is painted for visiting. The sun sets it alight, so it only ever gets half the way.',
+    spin: 'Stop. I have one leg and nothing to hold on to.',
   },
   skeleton: {
-    place: 'Anywhere dark', clue: 'First a rattle, then an arrow. The rattle is not on purpose.',
-    say: 'Nine, ten, eleven ribs. There were twelve this morning.', grown: 'I know where the rib went. The fox plays it like a flute. It is good, too.',
-    tale: 'Put on night watch, and nobody ever came to take over. By day it waits in the shade, for the sun sets it alight. Every evening it counts its arrows and then its ribs, and one is always missing. It has written a complaint, and is looking for somebody to send it to.',
-    spin: 'Stop! Now I have to start counting again.',
+    place: 'Anywhere dark', clue: 'Look at your own shadow. If something is looking at it too, move.',
+    say: 'Hold still. Your shadow is standing on my string.', grown: 'I only ever shoot at the shadow. If people will stand next to theirs...',
+    tale: 'The old books say that it lies by the water and spits sand at shadows. It says it cannot see very well, and shadows are nice and dark. By day it waits in the shade, for the sun sets it alight. It is a fine shot from far away. Come round a corner at it and it has no idea what to do.',
+    spin: 'Slowly! You will have my string off.',
   },
   spider: {
     place: 'Mossy cave', clue: 'By day, look under the ground. By night, look behind you.',
@@ -46,20 +46,20 @@ export const TALES: Record<string, Tale> = {
   creeper: {
     place: 'Woods and fields', clue: 'It is very quiet, and wants to be your friend. Run.',
     say: "Hello! I'm so happy to meet y... oh no.", grown: 'I have had the same friend for a whole month now! Nobody say "cat".',
-    tale: 'It keeps a list of everyone it has hugged. The list is short and has holes burnt in it. Only the Slime ever came back for a second hug, and by then there were five of it. It runs from cats. With you it has learnt to count to ten first.',
+    tale: 'It keeps a list of everyone it has hugged. The list is short and has holes burnt in it. Only the Taisui ever came back for a second hug, and by then there were five of it. It runs from cats. With you it has learnt to count to ten first.',
     spin: "Don't shake me. I mean it. Seven... eight... nine...",
   },
   slime: {
-    place: 'Swamps and deep caves', clue: 'Something wet is coming for you through the swamp. It is in no hurry at all. Boing.',
-    say: 'Boing. That was Monday. Boing. That was Tuesday.', grown: 'We voted on whether to like you. Four to three. Two of the four were me.',
-    tale: 'Cut a big one and you have several small ones, and they hold a meeting about it. Nobody is angry, but everybody wants to speak. One cousin moved into the lava because of the damp, and writes of nothing but the weather there.',
-    spin: 'The meeting is closed! Everybody hold on to somebody!',
+    place: 'Swamps and deep caves', clue: 'If the ground is soft when you dig, and blinks, put it back.',
+    say: 'I look at you, you look at me. You blink first.', grown: 'Cut me once, and there is one more eye on you. Again?',
+    tale: 'A lump of flesh out of the earth, all of it there to feed one eye. The books say that a slice of it lets you live for ever. But every slice opens an eye of its own and comes hopping after you. One cousin moved into the lava because of the damp, and writes of nothing but the weather there.',
+    spin: 'Everything is going round. And I cannot even look away.',
   },
   phantom: {
-    place: 'The night sky', clue: 'Do not sleep for a few nights. Then look up.',
-    say: 'Still awake? Good! I have written forty lullabies, and nobody stays to the end.', grown: 'You fell asleep at the third song. Nobody has ever been so kind to me.',
-    tale: 'It circles over anyone who has not slept for days, and sings. From below it sounds like screaming. When it dives at you, that is the chorus. Go to bed in time and it has to practise alone. The Cog Owl has complained about that, twice.',
-    spin: 'La la... no. From the top!',
+    place: 'The night sky', clue: 'Do not sleep for a few nights. Then something up there starts to cry.',
+    say: 'Waaah! Why are you still up? Waaah!', grown: 'I have stopped crying. Now it is you who keeps me awake.',
+    tale: 'A bird with one horn and the voice of a baby nobody has picked up. It is only tired. It cries over anyone who has not slept for days, and when it cannot cry any more it drops on you head first. Go to bed in time and it goes too. The Cog Owl has complained about the noise, twice.',
+    spin: 'Not so fast... I have only just eaten.',
   },
   cave_spider: {
     place: 'Deep caves', clue: 'Deep down lives a spider the size of a hat. Do not say that to its face.',
@@ -87,7 +87,7 @@ export const TALES: Record<string, Tale> = {
   },
   stray: {
     place: 'Snow country', clue: 'There is frost on the arrow, and somebody insisting that it is quite warm today.',
-    say: 'C-cold? Me? I am only rattling along to the m-music.', grown: 'I saw my hat the other night, on a zombie. It looks better on him. I said nothing.',
+    say: 'C-cold? Me? I am only rattling along to the m-music.', grown: 'I saw my hat the other night, on a Shanxiao. It looks better there. I said nothing.',
     tale: 'It lost its way in a snowstorm and sat down until it was over. It is not over. The wind took its hat. Its frosty arrows leave you wading as if through deep snow. Someone keeps leaving scarves by its tree. It has eleven, and is minding them "for a friend".',
     spin: 'The s-scarves! I had them in a nice p-pile!',
   },
@@ -142,7 +142,7 @@ export const TALES: Record<string, Tale> = {
   },
   wither_skeleton: {
     place: 'Nether Fortress', clue: 'Someone tall and black walks the fortress, and is not on speaking terms with doors.',
-    say: 'I used to be taller. Then I met a doorway. We do not speak.', grown: 'A zombie sent me a picture of a door. I burnt it. I kept the frame.',
+    say: 'I used to be taller. Then I met a doorway. We do not speak.', grown: 'A Shanxiao sent me a picture of a door. I burnt it. I kept the frame.',
     tale: 'It has stood in the smoke until it was black to the bone. It calls that a tan, and its pale cousin hears about it every year. A cut from its blade goes on hurting for ten seconds. It cannot get through a door two blocks high. So: find a door.',
     spin: 'Mind the door frame. MIND THE DOOR FRAME!',
   },
@@ -173,7 +173,7 @@ export const TALES: Record<string, Tale> = {
   forge_guard: {
     place: 'Sunken Forge', clue: 'It guards a door. There is no door. Do not mention it. Just go round.',
     say: 'Nobody passes! From behind? Behind is not my department.', grown: 'They tell me the door is gone. Then I shall guard you. You squeak less.',
-    tale: '"Wait here a moment," said the smith, four hundred years ago. It hits like a falling anvil, but you can walk round it faster than it can turn. Once a year it gets a letter from a zombie, who wants to know everything about the door.',
+    tale: '"Wait here a moment," said the smith, four hundred years ago. It hits like a falling anvil, but you can walk round it faster than it can turn. Once a year it gets a letter from a Shanxiao, who wants to know everything about the door.',
     spin: 'Which way is front? I must know which way is front!',
   },
   whale_calf: {

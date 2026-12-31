@@ -1193,17 +1193,17 @@ function seedsPx(mid: string, hi: string, lo: string): Px {
  *  lights the button. */
 interface OrbOccupant { rows: string[]; pal: Record<string, string>; haze: string }
 const ORB_OCCUPANTS: Record<string, OrbOccupant> = {
-  // an ashen face in the shade of a straw hat, one eye lit, slack jaw
+  // a mandrill's face: red nose between blue cheeks, a yellow beard
   zombie: {
-    rows: ['..ssSs..', 'sSssssSs', '.aAAAAa.', '.AkAAyA.', '.aAkkAa.', '..rkkr..'],
-    pal: { s: '#94773a', S: '#cbb06a', A: '#a39a94', a: '#7f7574', k: '#241a18', y: '#ffd27a', r: '#7a5a3a' },
-    haze: '#d8b47a',
+    rows: ['.fFFFFf.', 'fFFFFFFf', 'fyKrrKyf', 'wBbrrbBw', 'wbBRRBbw', '..gGGg..'],
+    pal: { F: '#54452f', f: '#3d3122', y: '#ffc04a', K: '#1b1613', r: '#c23a20', R: '#e2583a', B: '#3f7fa6', b: '#8fc0d0', w: '#e4d9bb', G: '#d9a746', g: '#a87c30' },
+    haze: '#e08a5a',
   },
-  // bone-white skull, hollow sockets, nose hole, a grin of teeth
+  // a crossbow with its bolt lit, seen from the front
   skeleton: {
-    rows: ['sSSSSs', 'SSSSSS', 'eeSSee', 'SSnnSS', 'tStStS', '.ssss.'],
-    pal: { S: '#e2dfd4', s: '#b4b1a8', e: '#1e1e1e', n: '#4c4a46', t: '#6e6c64' },
-    haze: '#6a5c94',
+    rows: ['b...oo...b', 'bB..oO..Bb', '.BBbttbBB.', '...tTTt...', '..l.tt.l..', '.l......l.'],
+    pal: { B: '#dccb9e', b: '#a48c5a', o: '#ffb648', O: '#fff0b8', T: '#25404a', t: '#3a6068', l: '#4f7f80' },
+    haze: '#ffc45a',
   },
   // the burstpod: two round ember eyes over a collar of leaves, fire in its seams
   creeper: {
@@ -1217,11 +1217,11 @@ const ORB_OCCUPANTS: Record<string, OrbOccupant> = {
     pal: { s: '#2e2429', S: '#43363d', k: '#231b1f', r: '#c8301e', R: '#ff4a30', f: '#d9c8aa' },
     haze: '#e0604a',
   },
-  // grey-blue head with glowing green eyes, wings swept out to both sides
+  // a crying mask under one horn
   phantom: {
-    rows: ['...pPPp...', '.ppPPPPpp.', 'ppPPPPPPpp', '.pggPPggp.', '..PkkkkP..', '...pPPp...'],
-    pal: { P: '#5a6e94', p: '#3d4c6a', g: '#a6ff80', k: '#161a24' },
-    haze: '#a6f28e',
+    rows: ['....hh....', '....HH....', '..pPPPPp..', 'w.PkPPkP.w', 'wwPcKKcPww', '...PKKP...'],
+    pal: { H: '#5a463a', h: '#dccb9e', P: '#cdb78c', p: '#a48f68', k: '#3a2c20', K: '#3a120c', c: '#bfe0e6', w: '#2f2420' },
+    haze: '#e4d2a4',
   },
   // charcoal imp: glowing ember horns, blazing eyes, molten grin
   cinderling: {

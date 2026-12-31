@@ -30,14 +30,14 @@ export const MOB_LABELS: Record<string, string> = {
   turtle: 'Sea Turtle', jellyfish: 'Jellyfish', fox: 'Fox', deer: 'Deer', panda: 'Panda', goat: 'Mountain Goat',
   polar_bear: 'Polar Bear', penguin: 'Penguin', duck: 'Duck', frog: 'Frog', hedgehog: 'Hedgehog', red_panda: 'Red Panda',
   parrot: 'Parrot', bee: 'Bee', capybara: 'Capybara', camel: 'Camel', shroomling: 'Shroomling',
-  drowned: 'Drowned', husk: 'Husk', stray: 'Stray', slime: 'Slime', cave_spider: 'Cave Spider', gloomlure: 'Gloomlure',
+  drowned: 'Drowned', husk: 'Husk', stray: 'Stray', slime: 'Taisui', cave_spider: 'Cave Spider', gloomlure: 'Gloomlure',
   stone_guardian: 'Stone Guardian', eaves_ray: 'Eaves Ray', ink_carp: 'Ink Carp', cog_owl: 'Cog Owl', fluffling: 'Fluffling', blocklet: 'Blocklet', whale_calf: 'Bone Whale Calf',
   ...TIDE_LABELS,
 };
 
 /** Capture-orb glow colours for the newcomers. */
 export const NEW_ORB_GLOW: Record<string, number> = {
-  drowned: 0x7ff0f0, husk: 0xf0d890, stray: 0xa8e4ff, slime: 0x8af06a, cave_spider: 0x4fd8d0, gloomlure: 0xffd070, eaves_ray: 0xffc76a,
+  drowned: 0x7ff0f0, husk: 0xf0d890, stray: 0xa8e4ff, slime: 0xe0503a, cave_spider: 0x4fd8d0, gloomlure: 0xffd070, eaves_ray: 0xffc76a,
   ink_carp: 0x9fb4c8, cog_owl: 0xffd884, fluffling: 0xd9c4e6, blocklet: 0xffd06a, whale_calf: 0xffb870,
   ...TIDE_GLOW,
 };

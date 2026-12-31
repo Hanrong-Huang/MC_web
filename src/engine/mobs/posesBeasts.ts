@@ -135,12 +135,12 @@ function hanba(e: Entity, J: Joints, x: MobX, dt: number): void {
   const t = e.age + x.seed, a = e.limbAmt, w = e.walkCycle * 0.9, k = min(1, 9 * dt), hit = strike(e), hunt = e.state === 'chase';
   rot(J.legL, sin(w) * 0.6 * a + 0.12); rot(J.legR, -sin(w) * 0.6 * a + 0.12); rot(J.kneeL, -max(0, cos(w)) * 0.5 * a - 0.2); rot(J.kneeR, -max(0, -cos(w)) * 0.5 * a - 0.2);
   J.body.position.y = J.body.p0.y - 0.02 + abs(sin(w)) * 0.03 * a + sin(t * 1.6) * 0.008;
-  const c = rear(J, k, 0.2, 0.4);
-  to(J.body, k, -0.3 * a + c * 0.3 - hit * 0.15, sin(w) * 0.08 * a);
+  const c = rear(J, k, 0.2, 0.55);
+  to(J.body, k, -0.12 * a + c * 0.2 - hit * 0.12, sin(w) * 0.05 * a);
   to(J.armL, k, 0.3 + hit * 1.8 + sin(t) * 0.05 + sin(w) * 0.15 * a, 0, 0.05); to(J.armR, k, 0.3 + hit * 1.8 - sin(t) * 0.05 - sin(w) * 0.15 * a, 0, -0.05);
-  look(J, 0.5); J.head.rotation.x += 0.25 * a - c * 0.2;
+  look(J, 0.5); J.head.rotation.x += 0.12 * a - c * 0.15;
   // the eyes slide out at you once it has seen you
-  const out = hunt ? 0 : 0.14 + sin(t * 0.9) * 0.04;
+  const out = hunt ? 0 : 0.3 + sin(t * 0.9) * 0.05;
   J.orbL.position.z += (J.orbL.p0.z + out - J.orbL.position.z) * k; J.orbR.position.z += (J.orbR.p0.z + out - J.orbR.position.z) * k;
 }
 

@@ -72,7 +72,7 @@ const play: Record<string, string> = {
   // how it ended
   'a {mob}': '{mob}', 'an {mob}': '{mob}',
   'Slain by {who}': '被{who}杀死了',
-  'Slain by a Phantom': '被魅影杀死了',
+  'Slain by a Gudiao': '被蛊雕杀死了',
   'Shot by {who}': '被{who}射死了',
   'Fireballed by {who}': '被{who}的火球击中了',
   'Burned by {who}': '被{who}烧死了',
