@@ -11,7 +11,7 @@ import { m } from '../../i18n';
 import type { Spot } from '../build';
 import type { Actor } from '../run/Actors';
 import { OUT } from '../run/Guide';
-import { Level, type Air, type Cue, type Goal, type Part } from '../run/Level';
+import { Level, type Air, type Flight, type Cue, type Goal, type Part } from '../run/Level';
 import type { RiftBoss } from '../run/Boss';
 import type { Run } from '../run/Run';
 import { KINDS } from './foes';
@@ -21,8 +21,10 @@ import { Draw, lamps, T } from './draw';
 import { clamp01 } from '../../engine/ease';
 import { el } from '../../ui/dom';
 import { RiftUI } from '../run/UI';
-import { baseAt, CAMPS, floorAt, px, pz, R, sOf, TOP, LAST } from './plan';
+import { baseAt, CAMPS, floorAt, px, pz, R, ROUND, sOf, TOP, LAST } from './plan';
+import type { Cast } from '../folk/cast';
 import { RIM } from './arena';
+import { clockCast } from './folk';
 import { Face } from './face';
 import { Fight, type FightPlan } from './fight';
 import { Pack, setPack } from './foes';
@@ -256,6 +258,28 @@ export class Clock extends Level {
   /** (tests put the player somewhere) */
   jumpTo(s: number): void { this.s = s; this.on = null; }
 
+  // --- the player's own ------------------------------------------------------------------------------
+
+  /** Beaten for good: it goes, all of it. What bridged the gaps is stone now (home.ts). */
+  override home(): void {
+    this.time.stop(); this.cues = []; this.works.length = this.gates.length = this.gongs.length = 0;
+    this.face.begin(); this.place.alive = 1e9; this.high = false; this.s = 2; this.here = { s: 2, y: 14 };
+  }
+  private here = { s: 2, y: 14 };
+  override dwell(dt: number): void {
+    const p = this.run.player.pos, t = this.time, up = p.y > TOP - 2, h = this.here;
+    t.run(dt, false, false);
+    // (which turn of the way it is: the one whose storey you are on)
+    let best = 1e9; const a = sOf(p.x, p.z, 0), was = h.s;
+    for (let k = 0; k < 5; k++) { const s = a + k * ROUND, d = Math.abs(baseAt(s) + 1 - p.y) + Math.min(5, Math.abs(s - was) * 0.1); if (s > -40 && s < 710 && d < best) { best = d; h.s = s; } }
+    this.s = h.s; h.y = p.y;
+    airAt(p.y, this.air); if (up) this.face.tint(this.air, dt);
+    this.place.update(dt, t, h.s, p.y, false);
+    const d = this.draw; d.begin(dt); d.plain();
+    if (up) this.face.draw(d, this.run.t); else this.place.props(d, h.s, p.y, t);
+    d.plain(); d.end();
+  }
+
   // --- each frame --------------------------------------------------------------------------------
 
   private settle(dt: number): void {
@@ -423,6 +447,10 @@ export class Clock extends Level {
     if (!q.par) return;
     if (f.took <= q.par && !bag[`fast${i}`]) { bag[`fast${i}`] = 1; this.run.ui.say(m('{n} seconds, that was quick! One more grain of sand: you can run time back for longer', { n: secs }), 3); this.grain(); } else this.run.ui.say(m('{n} seconds. Win in {par} or less for one more grain of sand', { n: secs, par: q.par }), 3);
   }
+  /** how old Early is just now: 0 a child .. 3 old (folk.ts) */
+  years = 2.99;
+  /** (bought) */
+  gift(): void { this.grain(); }
   /** One more grain in the glass, for the rest of this visit and the next. */
   private grain(): void { if (this.time.grain()) { const bag = this.run.save.bag ??= {}; bag.grains = (bag.grains ?? 0) + 1; } }
   hearts(hp: number): void {
@@ -521,6 +549,13 @@ export class Clock extends Level {
   }
   override get charged(): boolean { return this.time.sand > 0.3; }
   override footing(x: number, y: number, z: number): boolean { const s = sOf(x, z, this.s); if (this.high) { const l = this.face.level(x, z); return this.face.loose && l > -0.35 && Math.abs(y - TOP - l) < 0.8; } return this.works.some((w) => s > w.s0 && s < w.s1 && w.tops.some((t) => t.on && Math.abs(t.s - s) < t.w + 0.1 && Math.abs(t.y - y) < 0.7)); }
+  override get cast(): Cast { return clockCast; }
+  override get turning(): boolean { return this.time.back; }
+  override along(q: Flight): void {
+    const s = sOf(q.x, q.z, this.s), w = q.dx * Math.cos(s / R) + q.dz * Math.sin(s / R);
+    if (this.high || Math.abs(w) < 0.3) return;
+    q.x = px(s); q.z = pz(s); const f = Math.sign(w) * Math.hypot(q.dx, q.dz); q.dx = Math.cos(s / R) * f; q.dz = Math.sin(s / R) * f;
+  }
   override readonly glyph = 'clock';
   override readonly par: [number, number] = [1080, 3];
   override pace(): number { return Math.max(0, this.time.flow); }

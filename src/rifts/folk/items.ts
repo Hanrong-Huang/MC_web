@@ -8,6 +8,9 @@ export const IRON_FAN = 671;
 export const PAPER_KNIFE = 672;
 export const MATCH_STAFF = 673;
 export const SLINGSHOT = 674;
+export const SECOND_HAND = 675;
+export const RETURNING_BOW = 676;
+export const PENDULUM = 677;
 
 interface Item { id: number; name: string; label: string; sprite: string; stack: number; toolInfo: { kind: 'sword'; tier: number; damage: number; speed: number }; durability: number }
 const arm = (id: number, name: string, label: string, damage: number): Item =>
@@ -19,6 +22,9 @@ export const FOLK_ITEMS: Item[] = [
   arm(PAPER_KNIFE, 'paper_knife', 'Paper Knife', 6),
   arm(MATCH_STAFF, 'match_staff', 'Match Staff', 6),
   arm(SLINGSHOT, 'slingshot', 'Slingshot', 5),
+  arm(SECOND_HAND, 'second_hand', 'Second Hand', 6),
+  arm(RETURNING_BOW, 'returning_bow', 'Returning Bow', 5),
+  arm(PENDULUM, 'pendulum', 'Pendulum', 7),
 ];
 const RIFT_ARMS = new Set(FOLK_ITEMS.map((i) => i.id));
 export const isRiftArm = (id: number): boolean => RIFT_ARMS.has(id);
@@ -30,9 +36,13 @@ export const FOLK_TIPS: Record<number, string> = {
   [PAPER_KNIFE]: 'cuts deep into whatever is held or slowed; held and let go, it carries you through them',
   [MATCH_STAFF]: 'sets them alight; held and let go, a tongue of fire, and its hot air lifts you while you are small',
   [SLINGSHOT]: 'a button jumps from one to the next; held and let go it goes further, and while you are small you are the shot',
+  [SECOND_HAND]: 'what it strikes, it strikes once more a second later; held and let go, it goes all the way round you',
+  [RETURNING_BOW]: 'its arrow comes back and strikes both ways; held and let go, a heavier one that flies further',
+  [PENDULUM]: 'strike in its own slow beat and it falls much harder; held and let go, it swings there and back',
 };
 
-/** made once a rift is yours: a blade of ink stone, its grip wrapped in rice paper */
-export const folkRecipes = (slate: number, paper: number): { shape: number[][]; out: number; n: number }[] => [
+/** made once a rift is yours: a blade of ink stone, its grip wrapped in rice paper; a brass bob on an iron rod */
+export const folkRecipes = (slate: number, paper: number, brass: number, iron: number): { shape: number[][]; out: number; n: number }[] => [
   { shape: [[slate], [slate], [paper]], out: PAPER_KNIFE, n: 1 },
+  { shape: [[brass, brass], [brass, brass], [iron, 0]], out: PENDULUM, n: 1 },
 ];

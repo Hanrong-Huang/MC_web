@@ -40,9 +40,11 @@ export class Someone {
   /** 0 .. 1: how much of them is there (they come into the picture) */
   shown = 1;
   enter(on: boolean): void { this.shown = on ? 0 : 1; }
+  /** which of their looks it is */
+  form = 0;
   /** A body to be drawn once behind the curtain. */
-  likeness(awake: boolean): THREE.Object3D {
-    const b = instantiate(template(this.who, awake ? 1 : 0));
+  likeness(awake: boolean, form = 0): THREE.Object3D {
+    const b = instantiate(template(this.who, awake ? 1 + form : 0));
     for (const m of b.mats) this.tone(m, awake);
     b.group.traverse((o) => { if ((o as THREE.Mesh).material) o.userData.own = true; });
     return b.group;
@@ -63,8 +65,12 @@ export class Someone {
   dress(awake: boolean, now = false): void {
     if (this.body && awake === this.awake) return;
     this.awake = awake;
+    this.wear(now);
+  }
+  private wear(now: boolean): void {
+    const awake = this.awake;
     if (this.body) { this.root.remove(this.body.group); for (const m of this.body.mats) m.dispose(); }
-    this.body = instantiate(template(this.who, awake ? 1 : 0));
+    this.body = instantiate(template(this.who, awake ? 1 + this.form : 0));
     for (const m of this.body.mats) this.tone(m, awake);
     this.root.add(this.body.group);
     this.bloom = now ? 1 : 0;
@@ -75,7 +81,8 @@ export class Someone {
     this.age += dt;
     this.talk = damp(this.talk, this.talking ? 1 : 0, 8, dt);
     if (this.bloom < 1) this.bloom = Math.min(1, this.bloom + dt * 2.6);
-    const r = this.root, w = this.who;
+    const r = this.root, w = this.who, form = this.awake ? w.form?.(h) ?? 0 : this.form;
+    if (form !== this.form) { this.form = form; if (this.body) this.wear(false); }
     if (look) {
       const to = Math.atan2(-(look.x - this.pos.x), -(look.z - this.pos.z));
       // paper shows you its picture, whichever way it faces: across your view, the head to where it looks

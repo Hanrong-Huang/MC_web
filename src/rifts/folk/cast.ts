@@ -74,6 +74,9 @@ export interface Person {
   asleep?: boolean;
   /** a sheet of paper: turns its broad side to whoever looks */
   flat?: boolean;
+  /** They look different at different times: which of `forms` it is now (0 ..). Variant 1 + that of the model. */
+  form?(h: Here): number;
+  forms?: number;
   /** comes along once awake */
   follows?(h: Here): boolean;
 }
@@ -84,6 +87,8 @@ export interface Find {
   x: number; y: number; z: number;
   /** what you get */
   buttons?: number; item?: number; note?: Msg;
+  /** looks like this item, but is only to be seen: its note says what it is */
+  shows?: number;
   when?(h: Here): boolean;
   /** only a drawing until ink reaches it */
   asleep?: boolean;

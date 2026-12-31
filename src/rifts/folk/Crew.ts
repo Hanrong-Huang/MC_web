@@ -12,6 +12,7 @@ import type { Run } from '../run/Run';
 import type { Cast, Find, Good, Here, Line, Topic } from './cast';
 import { Fire } from './Fire';
 import { Purse } from './Purse';
+import { Again } from './Again';
 import { Shots } from './Shots';
 import { Someone } from './Someone';
 import { TalkUI, type Choice } from './TalkUI';
@@ -27,6 +28,7 @@ export class Crew implements Here {
   readonly purse: Purse;
   /** what the weapons of the giant's room leave behind */
   readonly fire: Fire;
+  readonly again: Again;
   readonly shots: Shots;
   readonly people: Someone[] = [];
   private cast: Cast | null;
@@ -45,7 +47,7 @@ export class Crew implements Here {
   private wait = 0;
 
   constructor(readonly run: Run) {
-    this.purse = new Purse(run); this.fire = new Fire(run); this.shots = new Shots(run);
+    this.purse = new Purse(run); this.fire = new Fire(run); this.shots = new Shots(run); this.again = new Again(run);
     this.ui = new TalkUI(run, () => this.next());
     this.cast = run.level.cast;
     if (!this.cast) return;
@@ -91,7 +93,7 @@ export class Crew implements Here {
   begin(): void {
     if (!this.ready) { this.ready = true; this.rehearse(); }
     this.end();
-    this.fire.clear(); this.shots.clear();
+    this.fire.clear(); this.shots.clear(); this.again.clear();
     this.barked.clear(); this.barking = null;
     for (const s of this.people) this.place(s, true);
     if (!this.home) this.set('visits', this.count('visits') + 1);
@@ -138,7 +140,7 @@ export class Crew implements Here {
   private shown = 0;
   private rehearse(): void {
     const p = this.run.player.pos, add = (g: THREE.Object3D): void => { g.visible = true; g.position.set(p.x, p.y, p.z); g.traverse((o) => { o.frustumCulled = false; }); this.run.scene.add(g); this.extras.push(g); };
-    for (const s of this.people) for (const awake of s.who.asleep ? [false, true] : [true]) add(s.likeness(awake));
+    for (const s of this.people) { if (s.who.asleep) add(s.likeness(false)); for (let f = 0; f < (s.who.forms ?? 1); f++) add(s.likeness(true, f)); }
     for (const q of this.finds) if (!q.got) { this.look(q); add(q.g.clone()); }
     this.shown = 5;
   }
@@ -257,6 +259,8 @@ export class Crew implements Here {
   /** The game holds still and the mouse is free while there is something to pick. */
   private curtain(on: boolean): void { if (on !== this.open) { this.open = on; this.run.host.panel(on); } if (!on) this.ui.close(); }
 
+  /** who the player is talking to */
+  get talking(): string | null { return this.with?.who.id ?? null; }
   /** It is over. */
   end(): void {
     if (!this.with) return;
@@ -286,7 +290,7 @@ export class Crew implements Here {
   private there(f: Find): boolean { return !f.when || f.when(this); }
   private picture(f: Find): THREE.Object3D {
     const g = new THREE.Group();
-    const o = f.item ? heldMesh(this.run.host.renderer.sheet, f.item) : null;
+    const o = f.item || f.shows ? heldMesh(this.run.host.renderer.sheet, (f.item ?? f.shows)!) : null;
     if (o) { o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.setScalar(2); g.add(o); } else {
       // a little pouch
       const bag = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 6), new THREE.MeshLambertMaterial({ color: 0xb5784a })), knot = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.06, 0.16, 7), new THREE.MeshLambertMaterial({ color: 0xc94a34 }));
@@ -306,13 +310,14 @@ export class Crew implements Here {
       if (on !== q.g.visible) { q.g.visible = on; if (on) this.look(q); }
       if (!on) continue;
       q.g.position.y = q.f.y + Math.sin(this.t * 2 + q.f.x) * 0.08;
-      q.g.rotation.y = q.f.item ? Math.sin(this.t * 0.9) * 0.6 : this.t * 0.7;
+      q.g.rotation.y = q.f.item || q.f.shows ? Math.sin(this.t * 0.9) * 0.6 : this.t * 0.7;
       if (q.seen && Math.random() < dt * 5) particles.add({ kind: P.PIXEL, x: q.f.x + (Math.random() - 0.5) * 0.9, y: q.f.y + Math.random() * 0.8, z: q.f.z + 0.2, vx: 0, vy: 0.7, vz: 0, life: 0.6, size: 0.05, grow: 0.02, r: 0.9, g: 0.765, b: 0.36, lit: LIT.SELF, outT: 0.3 });
       if (!q.seen || p.dead || Math.hypot(p.pos.x - q.f.x, p.pos.y + p.box.h / 2 - q.f.y, (p.pos.z - q.f.z) * 0.6) > 1.35) continue;
       q.got = true; q.g.visible = false;
       this.set(`got:${q.f.id}`);
       if (q.f.buttons) this.purse.spill(q.f.x, q.f.y, q.f.z, q.f.buttons, p.up);
       if (q.f.item) { this.run.host.give([{ id: q.f.item, count: 1 }]); this.run.ui.found(m(def(q.f.item).label), q.f.note ?? null); this.run.sfx('title', { vol: 0.8 }); }
+      if (q.f.shows) { this.run.ui.found(m(def(q.f.shows).label), q.f.note ?? null); this.run.sfx('title', { vol: 0.8 }); }
       q.f.then?.(this);
       this.run.host.save();
     }
@@ -329,7 +334,7 @@ export class Crew implements Here {
   update(dt: number, playing: boolean): void {
     this.t += dt; this.wait = Math.max(0, this.wait - dt);
     if (this.shown > 0 && --this.shown === 0) this.dismiss();
-    this.purse.update(dt); this.fire.update(dt); this.shots.update(dt);
+    this.purse.update(dt); this.fire.update(dt); this.shots.update(dt); this.again.update(dt);
     if (!this.cast) return;
     const p = this.run.player, bad = this.trouble();
     let first: Someone | null = null, d0 = 11;
@@ -374,7 +379,7 @@ export class Crew implements Here {
 
   dispose(): void {
     this.end(); this.dismiss();
-    this.ui.dispose(); this.purse.dispose(); this.shots.dispose();
+    this.ui.dispose(); this.purse.dispose(); this.shots.dispose(); this.again.dispose();
     for (const s of this.people) s.dispose();
     for (const q of this.finds) { q.g.removeFromParent(); q.g.traverse((o) => { const w = o as THREE.Mesh; w.geometry?.dispose(); (w.material as THREE.Material | undefined)?.dispose(); }); }
   }
