@@ -10,6 +10,7 @@ import * as wild from './modelsWild';
 import { PET_MODELS } from '../pets/models';
 import * as tide from '../nether/models';
 import * as beast from './modelsBeasts';
+import { LOOK } from '../../looks';
 import * as kin from './modelsBeasts2';
 
 const MODELS: Record<string, Model> = {
@@ -57,7 +58,7 @@ export function babyHead(kind: string): number | null {
 
 /** Stand up a rigged mob, or null when the kind has no such model. */
 export function buildRigged(kind: string, variant: number): Rigged | null {
-  const b0 = BEASTS[kind] ?? ((globalThis as { __moreBeasts?: boolean }).__moreBeasts ? DRAFTS[kind] : undefined);
+  const b0 = BEASTS[kind] ?? ((LOOK === 'new' || (globalThis as { __moreBeasts?: boolean }).__moreBeasts) ? DRAFTS[kind] : undefined);
   const model = b0?.[1] ?? MODELS[kind];
   if (!model) return null;
   const v = Number.isFinite(variant) ? Math.max(0, Math.min(63, Math.floor(variant))) : 0;

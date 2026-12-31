@@ -1,5 +1,6 @@
 // Block + item registry: the single source of truth for every id in the game.
 
+import { LOOK } from '../looks';
 import { MOB_ITEMS, MOB_LABELS, NEW_CAPTURABLE } from './mobs/kinds';
 import { PET_BED, PET_ITEMS } from './pets/items';
 import { FOLK_ITEMS, FOLK_THINGS } from '../rifts/folk/items';
@@ -1475,6 +1476,8 @@ export const CAPTURABLE = new Set<string>([
 ]);
 
 /** Friendly label for a captured mob kind. */
+/** what the drawn ones that wait for a yes are called, where they are shown */
+const STILL_TO_AGREE: Record<string, string> = { creeper: 'Huodou', husk: 'Hanba', stray: 'Fuzhu', spider: 'Xizhu', cave_spider: 'Biqian', drowned: 'Wuzhiqi' };
 export function mobLabel(kind: string): string {
   const m: Record<string, string> = {
     zombie: 'Shanxiao', skeleton: 'Yu', spider: 'Spider', creeper: 'Burstpod',
@@ -1483,7 +1486,7 @@ export function mobLabel(kind: string): string {
     piglin: 'Piglin', zombified_piglin: 'Zombified Piglin', hoglin: 'Hoglin', strider: 'Strider',
     blaze: 'Blaze', wither_skeleton: 'Wither Skeleton', magma_cube: 'Magma Cube',
   };
-  return m[kind] ?? MOB_LABELS[kind] ?? kind;
+  return (LOOK === 'new' ? STILL_TO_AGREE[kind] : undefined) ?? m[kind] ?? MOB_LABELS[kind] ?? kind;
 }
 
 /** Resolve the sprite name for a stack: filled catchers show a per-mob sprite. */
