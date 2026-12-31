@@ -115,7 +115,7 @@ const pic = (rows: string[], pal: Record<string, string>) => (c: CanvasRendering
 /** He hangs from a thing `h` over the street you are on: on the lower one his feet are up, on the upper one they are down. */
 const under = (u: 1 | -1, x: number, Z: number, h: number, a: number, b: number, atHome = false): Stand => ({ x, z: Z, y: u > 0 ? LOW + h : HIGH - h, up: -u as 1 | -1, when: (q) => (atHome ? q.home : !q.home && z(q) <= a && z(q) > b) && up(q) === u });
 export const EAVES: Stand[] = [
-  under(1, 39.5, 366.5, 4, 0, 0, true), under(-1, 42.5, 366.5, 4, 0, 0, true),
+  under(1, 41.5, 371.5, 4, 0, 0, true), under(-1, 42.5, 366.5, 4, 0, 0, true),
   under(1, 58.5, 310.5, 5.5, 999, 240), under(-1, 57.5, 314.5, 4, 999, 240),
   under(1, 37.5, 184.5, 4, 240, 140), under(-1, 58.5, 178.5, 5.5, 240, 140),
   under(1, 45.5, 110.5, 5.5, 140, 60), under(-1, 45.5, 110.5, 5.5, 140, 60),
