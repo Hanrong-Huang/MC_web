@@ -12,7 +12,9 @@ import { touchUI } from '../ui/TouchControls';
 import { getTouchLayout, onTouchLayout, placeControl, readScreen, type ControlId, type Spot } from '../ui/touchMath';
 import { LIGHT, SIGN, css, drawSign, type SignId } from '../rifts/gate/signs';
 import type { Abilities } from './Abilities';
-import { ABILITIES, PLACES, placeAt, type AbilityId, type Move } from './ids';
+import { ABILITIES, PLACES, idOf, placeAt, type AbilityId, type Move } from './ids';
+import { Scene } from './Scenes';
+import { reducedMotion } from '../engine/ease';
 import './abilities.css';
 
 const SIGN_OF: Record<AbilityId, SignId> = { flip: 'city', brush: 'ink', rewind: 'clock', shrink: 'giant' };
@@ -30,7 +32,7 @@ const JOINED: Record<string, string[]> = {
   'rewind+shrink': ['...aaa.....', '...aaa.....', '....a......', '.aaaaaa....', 'a..aaa.a...', '...aaa.....', '...a.a...b.', '...a.a..bbb', '..aa.aa..b.', '........b.b', '...........'],
   'brush+flip': ['.....b.....', '....bbb....', '...bb.bb...', '..bb.b.bb..', '....bbb....', '...bb.bb...', '..bb...bb..', '...........', '.aaaaaaa...', 'aaaaaaaaaa.', '..aaaaaaaaa'],
 };
-function picture(ids: readonly AbilityId[], px: number): HTMLCanvasElement {
+export function picture(ids: readonly AbilityId[], px: number): HTMLCanvasElement {
   const c = document.createElement('canvas'), x = c.getContext('2d')!, art = JOINED[ids.join('+')];
   c.width = c.height = SIGN * px;
   if (!art) drawSign(x, SIGN_OF[ids[0]], 0, 0, px, light(ids[0], 1.15));
@@ -55,18 +57,20 @@ export class Badge {
   private all: (Move | null)[] = [];
   private name: HTMLElement;
   private line: HTMLElement;
+  private presses: HTMLElement;
+  private scene = new Scene();
+  /** the wheel is up only to show a sign on its way to its place: how long still */
+  private showing = 0;
+  /** the place a lesson asks for */
+  want: Move | null = null;
   private foot: HTMLElement;
   private mark: number | null = null;
   private off: (() => void)[] = [];
-  private card: HTMLElement;
-  private cardT = 0;
-  private lesson = -1;
   private from = { x: 0, y: 0, id: -1 };
   /** what is drawn now, so that a frame without news writes nothing */
   private drawn = '';
   private deg = -1;
   private secs = -1;
-  private carded = false;
 
   constructor(root: HTMLElement, private a: Abilities) {
     const box = this.box = el('div', 'abi hidden', root);
@@ -80,16 +84,14 @@ export class Badge {
     this.eye = el('span', 'abi-eye', b);
     this.next = el('div', 'abi-next', box);
     this.disc = el('div', 'abi-wheel', box);
-    const mid = el('div', 'abi-mid', this.disc);
-    this.name = el('div', 'abi-name', mid); this.line = el('div', 'abi-line', mid);
+    const mid = el('div', 'abi-mid mc-panel', this.disc);
+    this.name = el('div', 'abi-name', mid); mid.append(this.scene.canvas); this.presses = el('div', 'abi-keys', mid); this.line = el('div', 'abi-line', mid);
     for (let i = 0; i < PLACES; i++) {
       const s = el('div', 'abi-place', this.disc), pic = el('span', 'abi-sign', s);
       s.style.setProperty('--at', `${i * 360 / PLACES}deg`);
       this.places.push({ box: s, pic, num: el('span', 'abi-wait', s), name: el('span', 'abi-what', s), ids: '', secs: -1 });
     }
     this.foot = el('div', 'abi-foot', this.disc);
-    this.card = el('div', 'hint-card mc-panel abi-hint hidden', box);
-    this.card.setAttribute('role', 'status');
     b.addEventListener('pointerdown', (e) => {
       if (!touchUI()) return;
       e.preventDefault(); e.stopPropagation();
@@ -128,30 +130,6 @@ export class Badge {
     if (turned) this.again('turn');
   }
 
-  /** One was learnt: what it does and how to use it. The second one brings the short lesson. */
-  hint(c: AbilityId): void {
-    const what = ABILITIES[c];
-    this.lesson = -1;
-    put(this.card, touchUI() ? m('You learnt {ability}. Tap the button over jump. {line}', { ability: what.name, line: what.line }) : m('You learnt {ability}. Press {key}. {line}', { ability: what.name, key: keyMsg(bindingFor('ability')), line: what.line }));
-    this.cardT = 9;
-  }
-  /** With two of them: use them together once, then pick another once. Each line stays until it is done. */
-  private teach(dt: number, show: boolean): void {
-    const { a } = this, n = a.learnt().length, step = n < 2 || a.taught > 1 ? -1 : a.taught;
-    if (step < 0 || a.own() || (step === 1 && a.places().filter((q) => !!q).length < 2)) { if (this.lesson >= 0) { this.lesson = -1; this.cardT = 0; } return; }
-    if (this.cardT > 0 && this.lesson < 0) return; // (first what was learnt)
-    if (this.lesson !== step) {
-      this.lesson = step; this.cardT = 26;
-      const p = a.move()!, key = keyMsg(bindingFor('ability')), t = touchUI();
-      if (step === 0) {
-        if (p.ids.length < 2) { put(this.card, t ? m('You have two abilities now. Hold the button, slide to the one you want and let go') : m('You have two abilities now. Hold {key}, flick to the one you want and let go', { key })); return; }
-        put(this.card, t ? m('Two abilities go together. Tap the button, and tap it again while the first one runs: {pair}. {line}', { pair: p.name, line: p.line }) : m('Two abilities go together. Press {key}, and {key} again while the first one runs: {pair}. {line}', { key, pair: p.name, line: p.line }));
-      } else put(this.card, t ? m('To change, hold the button, slide towards another one and let go') : m('To change, hold {key}, flick the mouse towards another one and let go', { key }));
-    }
-    // (put away for now: it comes back in another world, or once more is learnt)
-    if (show && this.cardT <= dt && this.cardT > 0) a.taught = Math.max(a.taught, step);
-  }
-
   private again(c: string): void { this.btn.classList.remove(c); void this.btn.offsetWidth; this.btn.classList.add(c); }
   kick(): void { this.btn.classList.remove('turn'); this.again('kick'); }
   dud(): void { this.again('dud'); }
@@ -159,6 +137,7 @@ export class Badge {
   // --- the wheel ---------------------------------------------------------------------
 
   wheel(open: boolean): void {
+    this.showing = 0;
     this.disc.classList.toggle('show', open); document.documentElement.classList.toggle('abi-open', open);
     if (!open) return;
     const { a } = this, now = a.move();
@@ -168,7 +147,8 @@ export class Badge {
       q.box.classList.toggle('none', !w);
       q.box.classList.toggle('alone', w?.ids.length === 1);
       q.box.classList.toggle('now', !!w && w === now || w?.ids.length === 1 && now?.ids.length === 1 && w.ids[0] === now.ids[0]);
-      q.box.classList.remove('on');
+      q.box.classList.remove('on', 'coming');
+      q.box.classList.toggle('want', !!w && !!this.want && idOf(w) === idOf(this.want));
       if (w && ids !== q.ids) { q.pic.replaceChildren(picture(w.ids, w.ids.length > 1 ? 3 : 2)); q.box.style.setProperty('--abi', light(w.ids[0])); }
       if (w) put(q.name, w.name);
       q.ids = ids; q.secs = -1;
@@ -177,6 +157,19 @@ export class Badge {
     put(this.foot, a.on ? (touchUI() ? m('Slide to one. Let go here to end what runs') : m('Flick to one. Let go without moving to end what runs')) : touchUI() ? m('Slide to one and let go') : m('Flick to one and let go'));
     this.tell();
   }
+  /** One is learnt: its sign flies from the middle to the place where it will always be. */
+  enter(q: Move): void {
+    const from = this.want; this.want = null; this.wheel(true); this.want = from;
+    this.showing = 1.7;
+    const i = q.at, box = this.places[i].box; this.fill(q);
+    this.foot.textContent = '';
+    if (reducedMotion()) { box.classList.add('on'); return; }
+    box.classList.add('coming');
+    const u = i * Math.PI * 2 / PLACES, fly = el('span', 'abi-fly', this.disc); fly.append(picture(q.ids, 4));
+    fly.style.setProperty('--dx', String(Math.sin(u))); fly.style.setProperty('--dy', String(-Math.cos(u)));
+    fly.addEventListener('animationend', () => { fly.remove(); box.classList.remove('coming'); if (this.showing > 0) { box.classList.add('on'); this.a.landedSign(); } });
+  }
+  get busy(): boolean { return this.showing > 0; }
   /** Which of them rest, and for how long. */
   private waits(): void {
     this.places.forEach((q, i) => {
@@ -195,9 +188,14 @@ export class Badge {
     this.tell();
   }
   pointed(): Move | null { return this.mark === null ? null : this.all[this.mark]; }
-  private tell(): void {
-    const c = this.pointed() ?? this.a.move();
-    if (c) { put(this.name, c.name); put(this.line, c.line); }
+  private tell(): void { const c = this.pointed() ?? this.a.move(); if (c) this.fill(c); }
+  /** The middle: what it is called, what it looks like, what to press, what comes of it. */
+  private fill(c: Move): void {
+    const t = touchUI(), cap = (n: number): void => { if (t) return; for (let i = 0; i < n; i++) put(el('kbd', '', this.presses), keyMsg(bindingFor('ability'))); }, two = c.ids.length > 1;
+    put(this.name, c.name); put(this.line, c.line); this.scene.show(c.ids);
+    this.presses.replaceChildren();
+    cap(1); put(el('span', '', this.presses), t && two ? m('Tap once: {name}', { name: ABILITIES[c.ids[0]].name }) : t ? m('Tap once') : two ? ABILITIES[c.ids[0]].name : m('once'));
+    if (two) { cap(2); put(el('span', 'both', this.presses), t ? m('Twice: {name}', { name: c.name }) : c.name); }
   }
 
   // --- each frame ------------------------------------------------------------------------
@@ -206,6 +204,8 @@ export class Badge {
     const { a } = this, c = a.first;
     if (!c) return;
     if (a.open) this.waits();
+    if (a.open || this.showing > 0) this.scene.play(dt / Math.max(0.2, a.pace), reducedMotion());
+    if (this.showing > 0 && !a.open && (this.showing -= dt) <= 0) this.wheel(false);
     const on = a.on, own = a.own() === c, touch = touchUI(), face: readonly AbilityId[] = a.then && !own ? [c, a.then] : [c], key = face.join('+'), rest = on || own ? 0 : a.rest[c], b = on ? a.partner() : null;
     const small = a.unseen.hidden ? 'hid' : a.unseen.found > 0 ? 'found' : '';
     const ready = b && on!.age > 0.2 && !a.slam ? b : null;
@@ -230,14 +230,10 @@ export class Badge {
       this.eye.className = `abi-eye ${small}`;
       this.deg = this.secs = -1;
     }
-    const k = on ? on.t / on.total : rest > 0 ? 1 - rest / a.restOf[c] : 1, deg = Math.round(k * 90) * 4, secs = on ? (on.id === 'rewind' || a.slam ? 0 : Math.ceil(on.t)) : Math.ceil(rest);
-    if (deg !== this.deg) { this.deg = deg; this.ring.style.setProperty('--p', `${deg}deg`); }
+    const k = on ? on.t / on.total : rest > 0 ? 1 - rest / a.restOf[c] : 1, deg = Math.round(k * 90) * 4, secs = on ? ((on.id === 'rewind' && !a.over) || a.slam ? 0 : Math.ceil(on.t)) : Math.ceil(rest);
+    if (deg !== this.deg) { this.deg = deg; this.ring.style.setProperty('--p', `${(deg / 3.6).toFixed(0)}%`); }
     if (secs !== this.secs) { this.secs = secs; this.num.textContent = secs > 0 ? String(secs) : ''; }
-    this.teach(dt, show);
-    if (this.cardT > 0 && show) this.cardT -= dt;
-    const card = show && this.cardT > 0;
-    if (card !== this.carded) { this.carded = card; this.card.classList.toggle('hidden', !card); document.documentElement.classList.toggle('abi-card', card); }
   }
 
-  dispose(): void { for (const f of this.off) f(); this.box.remove(); document.documentElement.classList.remove('abi-up', 'abi-card', 'abi-open'); }
+  dispose(): void { for (const f of this.off) f(); this.box.remove(); document.documentElement.classList.remove('abi-up', 'abi-open'); }
 }

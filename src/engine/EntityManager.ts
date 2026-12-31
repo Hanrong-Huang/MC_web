@@ -423,6 +423,8 @@ export class Entity {
   /** strider: off the lava (purple, shivering, slow) */
   cold = false;
   // multiplayer (see EntityManager "networked entities")
+  /** a practice figure (abilities/Straw.ts): it does and suffers only what that says */
+  straw: { update(dt: number): void; hit(dmg: number, kx: number, kz: number): void } | null = null;
   /** network id when this entity is shared (null in single player / local fx) */
   nid: string | null = null;
   /** someone else simulates it: this copy only follows their snapshots */
@@ -2683,6 +2685,7 @@ export class EntityManager {
 
   private updateMob(e: Entity, dt: number): void {
     if (e.stopT > 0) { e.stopT -= dt; dt = 1e-4; e.attackCooldown = Math.max(e.attackCooldown, 0.02); e.shootCooldown = Math.max(e.shootCooldown, 0.02); } // (and it can't strike back meanwhile)
+    if (e.straw) { e.hurtFlash = Math.max(0, e.hurtFlash - dt); e.straw.update(dt); return; }
     const owner = this.player!;
     const tamedFollow = (e.kind === 'wolf' || e.kind === 'cat') ? e.tamed : this.isPet(e);
     const p: PlayerLike = tamedFollow ? owner : this.focus(e);
@@ -4601,6 +4604,7 @@ export class EntityManager {
     if (!this.claim(e)) return; // another player's pet or mount
     if (e.pet && this.pets.atHome(e.pet)) return; // (nothing hurts them at their bed)
     if (attacker === this.player && this.sight) { const k = this.sight.struck(); if (k > 1) { dmg = Math.round(dmg * k); crit = true; } }
+    if (e.straw) { e.straw.hit(dmg, kbX, kbZ); this.audio.play('hit'); if (attacker === this.player) this.onPlayerHit?.(e.pos, dmg, crit, false); return; }
     if (e.armorTier > 0) dmg *= 0.5; // iron horse barding halves damage
     if (isTideKind(e.kind) && (dmg = this.brain.tide.armor(e, dmg, kbX, kbZ, attacker)) <= 0) return; // turned aside
     e.hp -= dmg;

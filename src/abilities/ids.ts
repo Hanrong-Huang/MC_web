@@ -34,16 +34,21 @@ export const PLACES = 6;
 /** where each stands by itself, until a move that begins with it takes the place */
 const ALONE: Record<AbilityId, number> = { flip: 0, brush: 1, shrink: 4, rewind: 5 };
 
-/** What is at each place, for somebody who has learnt these: the moves, and each ability by itself where its place is free. */
-export function places(learnt: readonly AbilityId[]): (Move | null)[] {
-  const out: (Move | null)[] = Array.from({ length: PLACES }, () => null), has = MOVES.filter((q) => q.ids.every((a) => learnt.includes(a)));
+export const idOf = (q: Move): string => q.ids.join('+');
+const EVERY = new Set(MOVES.map(idOf));
+/** each ability by itself */
+export const alone = (a: AbilityId): Move => ({ at: ALONE[a], ids: [a], name: ABILITIES[a].name, line: ABILITIES[a].line });
+
+/** What is at each place, for somebody who has learnt these: the moves they know, and each ability by itself where its place is free. */
+export function places(learnt: readonly AbilityId[], known: ReadonlySet<string> = EVERY): (Move | null)[] {
+  const out: (Move | null)[] = Array.from({ length: PLACES }, () => null), has = MOVES.filter((q) => known.has(idOf(q)) && q.ids.every((a) => learnt.includes(a)));
   for (const q of has) out[q.at] = q;
-  for (const a of learnt) if (!out[ALONE[a]]) out[ALONE[a]] = { at: ALONE[a], ids: [a], name: ABILITIES[a].name, line: ABILITIES[a].line };
+  for (const a of learnt) if (!out[ALONE[a]]) out[ALONE[a]] = alone(a);
   return out;
 }
 /** The one that is meant by these two, in whichever order (older saves hold two that make no move). */
-export function fit(learnt: readonly AbilityId[], a: AbilityId | null | undefined, b?: AbilityId | null): Move | null {
-  const all = places(learnt).filter((q) => !!q);
+export function fit(learnt: readonly AbilityId[], a: AbilityId | null | undefined, b?: AbilityId | null, known: ReadonlySet<string> = EVERY): Move | null {
+  const all = places(learnt, known).filter((q) => !!q);
   return (b && all.find((q) => q.ids.length > 1 && q.ids.includes(a!) && q.ids.includes(b))) || all.find((q) => q.at === ALONE[a!]) || all[0] || null;
 }
 /** Do these two do something together? */

@@ -34,7 +34,7 @@ import { along, type Tell } from './Friends';
 import { Gecko } from './Gecko';
 import type { Laid } from './Laid';
 import { Lift } from './Lift';
-import { ABILITIES, ABILITY_IDS, ABILITY_OF, PAIR_REST, fit, pairs, places, type AbilityId, type Move } from './ids';
+import { ABILITIES, ABILITY_IDS, ABILITY_OF, PAIR_REST, MOVES, alone, fit, idOf, pairs, places, type AbilityId, type Move } from './ids';
 import { Trail } from './Rewind';
 import { Eyes, body } from './Shrink';
 import { BLOWS, Slam, type Phase } from './Slam';
@@ -75,6 +75,7 @@ export interface AbilityHost {
   /** in a shared world: what the others get to see, and their strokes of ink */
   tell?: Tell; inks?(): readonly Bridge[];
 }
+export interface AbleSave { chosen?: string; second?: string; used?: string[]; known?: string[] }
 interface Running { id: AbilityId; t: number; total: number; age: number }
 
 export class Abilities {
@@ -128,8 +129,14 @@ export class Abilities {
   readonly tiny: Tiny;
   /** the ink on the ground makes them small */
   private wee = false;
-  /** how far the short lesson has come (Badge.ts): 0 not begun, 1 tried together, 2 has picked a pair */
-  taught = 0;
+  /** used by themselves at least once, in that order; and the moves that are in the wheel: learnt, or taken as read (Course.ts) */
+  used: AbilityId[] = [];
+  readonly known = new Set<string>();
+  /** put into the hand by a lesson, before it has its place */
+  lent: Move | null = null;
+  /** for the lessons: one was started; two of them became a move */
+  onUse: ((a: AbilityId) => void) | null = null;
+  onPair: ((id: string) => void) | null = null;
   private was: Vec3 = { x: 0, y: 0, z: 0 };
   private wasGround = false;
   private dim = '';
@@ -164,15 +171,32 @@ export class Abilities {
   own(): AbilityId | null { const r = this.host.rifts; return r.home && r.run ? ABILITY_OF[r.run.id] ?? null : null; }
 
   /** what the wheel offers, place by place */
-  places(): (Move | null)[] { return places(this.list); }
+  places(): (Move | null)[] { return places(this.list, this.known); }
   /** the move that is chosen */
-  move(): Move | null { return this.chosen ? fit(this.list, this.chosen, this.second) : null; }
-  /** (Trial.ts) */
-  onPick: ((q: Move) => void) | null = null;
+  move(): Move | null { return this.lent ?? (this.guest && this.chosen ? alone(this.chosen) : this.chosen ? fit(this.list, this.chosen, this.second, this.known) : null); }
+  onPick: ((q: Move) => void)[] = [];
+  /** A lesson puts one into the hand, and takes it back (null). */
+  lend(q: Move | null): void {
+    if (q === this.lent) return;
+    if (!this.lent && !this.guest) this.before_ = { chosen: this.chosen, second: this.second };
+    this.lent = q; this.guest = false;
+    if (q) this.set(q); else this.set(fit(this.list, this.before_?.chosen, this.before_?.second, this.known));
+    this.keep = 0; this.hold(); this.badge.draw();
+  }
+  /** Taken as learnt: every move these make (or all of them at once: a save from before the lessons, a test). */
+  know(...ids: string[]): void { for (const id of ids.length ? ids : MOVES.map(idOf)) this.known.add(id); if (!ids.length) this.used = [...this.list]; if (!this.lent && this.chosen) this.set(fit(this.list, this.chosen, this.second, this.known)); this.hold(); this.badge.draw(); }
+  /** From nothing, or from any step of the way (Trial.ts). */
+  setUp(have: readonly AbilityId[], used: readonly AbilityId[], known: readonly string[]): void {
+    if (this.on) this.end(); this.lend(null);
+    this.given = new Set(have); this.used = [...used]; this.known.clear(); for (const k of known) this.known.add(k);
+    this.list = []; this.chosen = this.second = this.first = this.then = null; for (const a of ABILITY_IDS) this.rest[a] = 0;
+    this.look(); this.badge.draw();
+  }
+  /** Nothing has to rest (a lesson). */
+  fresh(): void { if (!this.on) for (const a of ABILITY_IDS) this.rest[a] = 0; }
   /** One from the wheel; the order inside a move is always its own. */
   pick(a: AbilityId, b: AbilityId | null = null): void {
-    this.guest = false; this.set(fit(this.list, a, b)); this.keep = 0;
-    if (this.taught < 2) this.taught = 2;
+    this.guest = false; this.lent = null; this.set(fit(this.list, a, b, this.known)); this.keep = 0;
     this.hold();
     this.badge.draw();
   }
@@ -199,24 +223,23 @@ export class Abilities {
     }
     else if (!own && this.guest) {
       const b = this.before_; this.guest = false;
-      this.set(fit(this.list, b?.chosen, b?.second)); this.badge.draw();
+      this.set(fit(this.list, b?.chosen, b?.second, this.known)); this.badge.draw();
     }
   }
   /** Something was learnt since: say so, once. */
   private look(): void {
     const old = this.list, l = this.count();
     if (l.length === old.length) return;
-    const news = l.find((a) => !old.includes(a)), now = this.guest ? null : fit(l, this.chosen ?? l[0], this.second ?? news); // (one by itself, and now it makes a move with the new one)
-    if (now) this.set(now);
+    if (!this.guest && !this.lent) this.set(l.length ? fit(l, this.chosen ?? l[0], this.second, this.known) : null);
     this.badge.draw();
-    if (news) this.badge.hint(news);
     this.hold();
   }
-  save(): { chosen?: string; second?: string; taught?: number } { const { chosen: c, second: d } = this.guest && this.before_ ? this.before_ : this; return { ...(c ? { chosen: c } : {}), ...(d ? { second: d } : {}), ...(this.taught ? { taught: this.taught } : {}) }; }
-  load(s: { chosen?: string; second?: string; taught?: number } | undefined): void {
-    this.taught = Math.max(0, Math.min(2, Number(s?.taught) || 0));
+  save(): AbleSave { const { chosen: c, second: d } = (this.guest || this.lent) && this.before_ ? this.before_ : this; return { ...(c ? { chosen: c } : {}), ...(d ? { second: d } : {}), ...(this.used.length ? { used: [...this.used] } : {}), ...(this.known.size ? { known: [...this.known] } : {}) }; }
+  load(s: AbleSave | undefined): void {
+    this.used = Array.isArray(s?.used) ? [...new Set(s.used)].filter((a): a is AbilityId => (ABILITY_IDS as readonly string[]).includes(a)) : [];
+    this.known.clear(); if (Array.isArray(s?.known)) for (const q of MOVES) if (s.known.includes(idOf(q))) this.known.add(idOf(q));
     const l = this.count(), pick = (v: unknown): AbilityId | null => (l.includes(v as AbilityId) ? v as AbilityId : null);
-    this.set(l.length ? fit(l, pick(s?.chosen) ?? this.chosen, pick(s?.second) ?? (s?.chosen ? null : this.second)) : null);
+    this.set(l.length ? fit(l, pick(s?.chosen) ?? this.chosen, pick(s?.second) ?? (s?.chosen ? null : this.second), this.known) : null);
     this.hold();
     this.badge.draw();
   }
@@ -245,7 +268,7 @@ export class Abilities {
     this.open = false;
     const c = this.badge.pointed();
     this.badge.wheel(false);
-    if (c) { sound(this.host.audio, 'pick'); this.pick(c.ids[0], c.ids[1]); this.onPick?.(c); } else if (slow) this.use(); // (nobody wanted the wheel: a tap that took a little longer)
+    if (c) { sound(this.host.audio, 'pick'); this.pick(c.ids[0], c.ids[1]); for (const f of this.onPick) f(c); } else if (slow) this.use(); // (nobody wanted the wheel: a tap that took a little longer)
     else if (this.on) this.end(); // (let go in the middle: what runs is over)
   }
   /** Not let go but taken away (a menu, another place). */
@@ -269,8 +292,13 @@ export class Abilities {
     if (!this.open && Math.hypot(dx, dy) > 18) this.unfold();
     if (this.open) this.badge.aim(dx * 1.4, dy * 1.4);
   }
-  /** the hand came over a place of the wheel */
+  /** the hand came over a place of the wheel; a sign has come to its place */
   touched(): void { sound(this.host.audio, 'aim'); }
+  landedSign(): void { sound(this.host.audio, 'pick'); }
+  /** Show a move going to its place; which place a lesson wants. */
+  enter(q: Move): void { if (!this.open) this.badge.enter(q); }
+  get showing(): boolean { return this.badge.busy; }
+  want(q: Move | null): void { this.badge.want = q; }
   private unfold(): void { this.open = true; this.badge.wheel(true); }
 
   // --- using one -----------------------------------------------------------------------------------
@@ -316,6 +344,7 @@ export class Abilities {
     const secs = this.sky >= 0 ? 2.4 : i.secs;
     this.on = { id: a, t: secs, total: secs, age: 0 };
     this.over = null;
+    this.onUse?.(a);
     this.badge.kick();
     return true;
   }
@@ -335,7 +364,7 @@ export class Abilities {
     if (both('flip', 'rewind') ? !this.bell() : both('brush', 'rewind') ? !this.blade() : both('brush', 'flip') ? !this.lift() : both('brush', 'shrink') ? !this.dwarf() : both('shrink', 'flip') ? !this.gecko() : both('rewind', 'shrink') ? !this.double() : true) return false;
     if (this.on) this.over = b;
     this.tried.push([on.id, b]);
-    if (this.taught < 1) this.taught = 1;
+    this.onPair?.(`${on.id}+${b}`);
     this.badge.kick();
     return true;
   }
