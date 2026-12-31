@@ -116,7 +116,7 @@ export class TowerShare implements Shared {
       const mine = t.own || this.last < 0; this.last = 0; this.hourT = t.own ? 0.25 : 1.5; // (< 0: you have just let go, and it runs on again)
       if (mine || (!this.turning && party.leads)) this.say('hour', this.hour());
     }
-    if ((this.shareT -= dt) <= 0) { this.shareT = 1; this.spread(); }
+    if ((this.shareT -= dt) <= 0) { this.shareT = 0.4; this.spread(); }
     if (!party.leads || (this.t -= dt) > 0) return;
     this.t = 0.2;
     const s = this.tell(), key = JSON.stringify([s.f.map((f) => [f[0], f[1]]), s.w, s.g, s.c]);
@@ -131,7 +131,7 @@ export class TowerShare implements Shared {
     if (!f) return;
     for (const s of f.hunted()) {
       if (s.id === party.me || l.some((a) => a.net!.owner === s.id)) continue;
-      const mine = l.filter((a) => a.net!.owner === party.me && a.kind.weight < 0.8), a = mine.find((q) => q.state === 'idle' && q.stun <= 0);
+      const mine = l.filter((a) => a.net!.owner === party.me && a.kind.weight < 0.8), a = mine.find((q) => (q.state === 'idle' || q.state === 'close') && q.stun <= 0);
       if (mine.length > 1 && a) party.give(a, s.id);
     }
   }
