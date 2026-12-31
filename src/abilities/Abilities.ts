@@ -2,7 +2,7 @@
 // the Nether and in the rifts that are their own: turning over, an ink bridge,
 // four seconds back, being small. One is chosen; its key uses it and ends it,
 // held down it opens a small wheel. While one runs, sneak and the key lay the
-// second choice over it. Only in single player for now.
+// second choice over it. In a shared world the others are told of it (Friends.ts).
 
 import * as THREE from 'three';
 import type { AudioEngine } from '../engine/Audio';
@@ -22,6 +22,7 @@ import type { Rifts } from '../rifts/Rifts';
 import { RIFT_IDS } from '../rifts/ids';
 import { Badge } from './Badge';
 import { Bridge, LONG, carry, roomFor } from './Bridge';
+import { ring, type Tell } from './Friends';
 import { ABILITIES, ABILITY_IDS, ABILITY_OF, PAIR_REST, type AbilityId } from './ids';
 import { Trail } from './Rewind';
 import { body } from './Shrink';
@@ -42,6 +43,8 @@ export interface AbilityHost {
   /** under an island that hangs upside down (src/echoes): how far up it may be, and
    *  that you may stay; and the brush over something that waits for it */
   reach?(): number; free?(): boolean; brushed?(): boolean;
+  /** in a shared world: what the others get to see, and their strokes of ink */
+  tell?: Tell; inks?(): readonly Bridge[];
 }
 interface Running { id: AbilityId; t: number; total: number }
 
@@ -215,7 +218,7 @@ export class Abilities {
     if (b === 'rewind') { // it holds time back: the other lasts longer
       const more = on.id === 'flip' ? 10 : 20;
       on.t += more - on.total; on.total = more;
-      if (on.id === 'brush') for (const x of this.bridges) x.t = on.t;
+      if (on.id === 'brush') for (const x of this.bridges) { x.t = on.t; this.told(x); }
       this.ring(p.pos.x, p.pos.y + 0.9, p.pos.z, 1, 0.75, 0.35);
       this.host.audio.play('anchorCharge', 0.6);
     } else if (b === 'brush') { // on a ceiling: the bridge hangs under the soles
@@ -247,7 +250,7 @@ export class Abilities {
     if (!on) return;
     if (on.id === 'shrink' && !body.set?.(p, false, this.host.world)) { on.t = 0.4; return; } // (no room to grow yet)
     if (p.up < 0) this.turn();
-    for (const b of this.bridges) b.t = Math.min(b.t, 0.6);
+    this.wipe();
     const o = this.over;
     this.on = null; this.over = null;
     this.tire(on.id, o ? PAIR_REST : ABILITIES[on.id].rest);
@@ -265,6 +268,7 @@ export class Abilities {
       if (!this.host.rifts.inside) this.flip.set(1);
       p.clearFall();
     }
+    this.wipe();
     for (const b of this.bridges.splice(0)) b.dispose();
     if (this.reel) { this.reel = null; p.untouchable = false; }
     this.flip.roll = this.flip.shift = 0;
@@ -282,6 +286,7 @@ export class Abilities {
     this.falling = true;
     this.host.audio.play('whoosh', 0.8);
     this.ring(p.pos.x, p.pos.y + 0.9, p.pos.z, up ? 0.62 : 0.45, 0.42, 1);
+    this.host.tell?.('turn', p.pos.x, p.pos.y, p.pos.z, up ? 1 : -1);
   }
   /** Something to land on overhead, near enough, with nothing burning before it. */
   private ceiling(): boolean {
@@ -302,7 +307,7 @@ export class Abilities {
   private inkOver(): number | null {
     const p = this.host.player.pos;
     let best: number | null = null;
-    for (const b of this.bridges) { const h = b.at(p.x, p.z); if (h !== null && h > p.y + BOX.h - 0.3 && h < p.y + BOX.h + UPTO && (best === null || h < best)) best = h; }
+    for (const b of [...this.bridges, ...(this.host.inks?.() ?? [])]) { const h = b.at(p.x, p.z); if (h !== null && h > p.y + BOX.h - 0.3 && h < p.y + BOX.h + UPTO && (best === null || h < best)) best = h; }
     return best;
   }
 
@@ -327,12 +332,21 @@ export class Abilities {
     if (h < 1) return false;
     const y = head + h, long = roomFor(world, p.pos.x, y, p.pos.z, p.yaw, 0, -1);
     if (long < 1.4) return false;
-    for (const b of this.bridges) b.t = Math.min(b.t, 0.6);
+    this.wipe();
     this.paint(new Bridge(scene, p.pos.x, y, p.pos.z, p.yaw, 0, long, ABILITIES.brush.secs), long);
     return true;
   }
+  private strokes = 0;
+  private told(b: Bridge): void { this.host.tell?.('ink', b.x, b.y, b.z, b.n, b.yaw, b.slope, b.long, b.t); }
+  /** What is painted goes. */
+  private wipe(): void {
+    if (!this.bridges.length) return;
+    for (const b of this.bridges) b.t = Math.min(b.t, 0.6);
+    this.host.tell?.('inkoff', this.host.player.pos.x, this.host.player.pos.y, this.host.player.pos.z);
+  }
   private paint(b: Bridge, long: number): void {
     this.bridges.push(b);
+    b.n = ++this.strokes; this.told(b);
     this.host.audio.play('whoosh', 0.5); this.host.audio.play('splash', 0.35);
     const p = this.host.player, dx = -Math.sin(p.yaw), dz = -Math.cos(p.yaw);
     for (let i = 0, n = particles.amount(26); i < n; i++) {
@@ -353,6 +367,7 @@ export class Abilities {
     p.gliding = false;
     this.host.audio.play('whoosh', 0.6); this.host.audio.play('anchorDeplete', 0.5);
     this.ring(p.pos.x, p.pos.y + 0.9, p.pos.z, 1, 0.72, 0.3);
+    { const q = t.back(i); this.host.tell?.('back', p.pos.x, p.pos.y, p.pos.z, q.x, q.y, q.z); }
     return true;
   }
   /** Is this place walled up by now, with no way out beside it either? */
@@ -440,12 +455,7 @@ export class Abilities {
     if (this.falling && p.onGround && this.flip.since > 0.15) { this.falling = false; p.clearFall(); }
   }
 
-  private ring(x: number, y: number, z: number, r: number, g: number, b: number): void {
-    for (let i = 0, n = particles.amount(22); i < n; i++) {
-      const a = i / n * 6.283;
-      particles.add({ kind: P.DOT, x: x + Math.cos(a) * 0.4, y, z: z + Math.sin(a) * 0.4, vx: Math.cos(a) * 3.4, vy: (Math.random() - 0.5) * 0.8, vz: Math.sin(a) * 3.4, life: 0.45, size: 0.18, grow: 0.02, r, g, b, a: 0.8, add: true, lit: LIT.SELF, drag: 3, outT: 0.3 });
-    }
-  }
+  private ring = ring;
 
   /** For the camera: the head's roll and how far the eyes still are from their new place. */
   get roll(): number { return this.flip.roll; }

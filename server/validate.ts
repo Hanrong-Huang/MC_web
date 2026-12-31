@@ -307,6 +307,7 @@ export function cleanFx(raw: unknown): NetFx | null {
   if (!objectRecord(raw) || !finite(raw.x) || !finite(raw.y) || !finite(raw.z)) return null;
   const at = { x: raw.x, y: raw.y, z: raw.z };
   if (raw.k === 'bolt') return { k: 'bolt', ...at };
+  if (raw.k === 'able' && typeof raw.a === 'string' && /^[a-z]{2,12}$/.test(raw.a) && Array.isArray(raw.v) && raw.v.length <= 12 && raw.v.every(finite)) return { k: 'able', a: raw.a, ...at, v: raw.v as number[] };
   if (raw.k === 'boom' && finite(raw.power)) return { k: 'boom', ...at, power: Math.max(0, Math.min(16, raw.power)), cause: str(raw.cause, 80) ? raw.cause : '' };
   return null;
 }

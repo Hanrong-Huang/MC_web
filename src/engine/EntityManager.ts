@@ -481,6 +481,8 @@ export class RemotePlayerTarget {
   mode: 'survival' | 'creative' = 'survival';
   sneaking = false;
   readonly box = { w: 0.6, h: 1.8 };
+  /** small enough, or hidden enough, that mobs don't notice */
+  unseen = false;
   yaw = 0;
   held = 0;
   hit: PlayerHit | null = null;
@@ -1700,7 +1702,7 @@ export class EntityManager {
     let best: PlayerLike = me;
     let bd = me.dead ? Infinity : Math.hypot(me.pos.x - e.pos.x, me.pos.z - e.pos.z);
     for (const t of this.remoteTargets.values()) {
-      if (t.dead) continue;
+      if (t.dead || t.unseen) continue;
       const d = Math.hypot(t.pos.x - e.pos.x, t.pos.z - e.pos.z);
       if (d < bd) { bd = d; best = t; }
     }
@@ -1721,6 +1723,8 @@ export class EntityManager {
       t.sneaking = pose.sneak;
       t.yaw = pose.yaw;
       t.held = pose.held;
+      t.unseen = !!pose.unseen;
+      t.box.w = 0.6 * (pose.size ?? 1); t.box.h = 1.8 * (pose.size ?? 1);
       seen.add(r.id);
     }
     for (const id of [...this.remoteTargets.keys()]) if (!seen.has(id)) this.remoteTargets.delete(id);

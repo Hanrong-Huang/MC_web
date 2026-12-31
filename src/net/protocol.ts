@@ -84,12 +84,16 @@ export interface Pose {
   sleeping: boolean;
   /** survival | creative (mobs leave creative players alone) */
   mode?: NetMode;
-  /** in a rift with you (told by their own game, never by the server): on the other face, or lying on the ground */
-  over?: boolean; fallen?: boolean;
+  /** on a ceiling, or on the other face of a rift */
+  over?: boolean;
+  /** in a rift with you (told by their own game, never by the server): lying on the ground */
+  fallen?: boolean;
   /** ... on the back of something that you have too: drawn there, wherever it is now */
   seat?: { x: number; y: number; z: number };
-  /** ... and how large they are (1: as ever) */
+  /** how large they are (1: as ever) */
   size?: number;
+  /** mobs don't notice them (Player.unseen) */
+  unseen?: boolean;
   /** gone into a rift: this is where its gate stands, and nobody is to be seen here */
   rift?: boolean;
 }
@@ -271,7 +275,9 @@ export interface PlayerHit {
 /** A one-off effect everyone nearby should see/hear. */
 export type NetFx =
   | { k: 'boom'; x: number; y: number; z: number; power: number; cause: string }
-  | { k: 'bolt'; x: number; y: number; z: number };
+  | { k: 'bolt'; x: number; y: number; z: number }
+  /** an ability at work (src/abilities/Friends.ts knows them by `a`, with a few numbers each): passed on as it is */
+  | { k: 'able'; a: string; x: number; y: number; z: number; v: number[] };
 
 // --- client → server ------------------------------------------------------------
 // Several messages can share one frame as a JSON array. Messages that must not

@@ -166,8 +166,8 @@ export class RemotePlayers {
       if (!r.root.visible) continue;
       if (p.seat) r.root.position.set(p.seat.x, p.seat.y, p.seat.z); else r.root.position.set(x, y, z);
       this.turnOver(r, p, dt);
-      // (small or huge in a rift; the name stays readable)
-      const size = r.inside ? p.size ?? 1 : 1;
+      // (small or huge; the name stays readable)
+      const size = p.size ?? 1;
       if (r.size !== size) { r.size += (size - r.size) * (1 - Math.exp(-16 * dt)); if (Math.abs(r.size - size) < 0.004) r.size = size; r.root.scale.setScalar(r.size); r.tag.scale.set(r.wide / r.size, 0.3 / r.size, 1); }
       // mob models face -z, the way a player's yaw 0 looks
       r.body.rotation.y = yaw;
@@ -205,10 +205,11 @@ export class RemotePlayers {
     }
   }
 
-  /** Friends in a rift may stand on its other face: heels over head, with the name still the right way up. */
+  /** Friends may stand on a ceiling, or on the other face of a rift: heels over head, with the name still the right way up. */
   private turnOver(r: Remote, p: Pose, dt: number): void {
-    r.tilt = r.inside ? r.tilt + ((p.over ? Math.PI : 0) - r.tilt) * (1 - Math.exp(-13 * dt)) : 0;
-    r.body.rotation.order = r.inside ? 'YXZ' : 'XYZ';
+    r.tilt += ((p.over ? Math.PI : 0) - r.tilt) * (1 - Math.exp(-13 * dt));
+    if (!p.over && r.tilt < 0.01) r.tilt = 0;
+    r.body.rotation.order = r.inside || r.tilt ? 'YXZ' : 'XYZ';
     r.body.rotation.z = r.tilt;
   }
 

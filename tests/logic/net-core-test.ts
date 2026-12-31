@@ -577,6 +577,20 @@ assert.equal(unpackPose([1, 2, 3]), null);
   disk.set('Bob|ink', '{"re'); c.clear(); c.send({ t: 'land', op: 'get', id: 'ink' }); assert.equal((c.last('land') as { bad?: boolean }).bad, true);
 }
 
+// --- abilities: what the others get to see ------------------------------------------------
+{
+  const tiny = at(3, 4, { over: true, unseen: true, size: 0.25 });
+  assert.deepEqual([unpackPose(packPose(tiny))!.over, unpackPose(packPose(tiny))!.unseen, unpackPose(packPose(tiny))!.size], [true, true, 0.25]);
+  assert.equal(packPose(at(3, 4)).length, 10, 'nothing more for everybody else');
+  assert.equal(unpackPose([...packPose(at(3, 4)), 9999])!.size, 3); assert.equal(unpackPose([...packPose(at(3, 4)), 'x'])!.size, undefined);
+  const core = makeCore(), a = await join(core, 'Ada'), b = await join(core, 'Bob'), far = await join(core, 'Cid');
+  a.pose(0, 0); b.pose(20, 0); far.pose(500, 0); for (const x of [a, b, far]) x.clear();
+  const fx = { k: 'able', a: 'ink', x: 0, y: 70, z: 0, v: [1, 0.5, 0, 8, 12] };
+  a.send({ t: 'fx', fx }); assert.deepEqual(b.all('fx'), [{ t: 'fx', from: a.c.id, fx }]); assert.equal(far.all('fx').length + a.all('fx').length, 0);
+  for (const bad of [{ a: 'x<' }, { v: ['1'] }, { v: Array(13).fill(0) }, { v: undefined }, { x: null }]) a.send({ t: 'fx', fx: { ...fx, ...bad } });
+  assert.equal(b.all('fx').length, 1, 'nothing else passes');
+}
+
 // --- to a gate by the map ----------------------------------------------------------------
 {
   const core = makeCore(), a = await join(core, 'Ada');

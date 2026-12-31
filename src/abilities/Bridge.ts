@@ -1,6 +1,6 @@
 // A stroke of ink in the air that can be walked on for a while. It is not made
-// of blocks: nothing can be put on it, water runs through it, and nobody but
-// the player stands on it, on whichever side their feet point to. It is felt
+// of blocks: nothing can be put on it, water runs through it, and only
+// players stand on it (in a shared world a friend's too), on whichever side their feet point to. It is felt
 // only by coming down on it, so you can jump up through it.
 
 import * as THREE from 'three';
@@ -54,12 +54,14 @@ export class Bridge {
   readonly mesh: THREE.Mesh;
   /** seconds left */
   t: number;
+  /** its number among this player's, for telling the others about it */
+  n = 0;
   private age = 0;
   private u: Record<string, THREE.IUniform>;
   private dx: number; private dz: number;
 
   /** From (x, y, z), y where the soles go, along `yaw`, rising `slope` a block. */
-  constructor(scene: THREE.Scene, readonly x: number, readonly y: number, readonly z: number, yaw: number, readonly slope: number, readonly long: number, secs: number) {
+  constructor(scene: THREE.Scene, readonly x: number, readonly y: number, readonly z: number, readonly yaw: number, readonly slope: number, readonly long: number, secs: number) {
     this.dx = -Math.sin(yaw); this.dz = -Math.cos(yaw);
     this.t = secs;
     const pos: number[] = [], idx: number[] = [], w = WIDE / 2;
