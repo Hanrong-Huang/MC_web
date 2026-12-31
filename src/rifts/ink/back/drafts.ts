@@ -258,7 +258,7 @@ export class Drafts implements RiftBoss {
         d.y -= (14 + t * 40) * dt; d.x = damp(d.x, d.to, 10, dt); d.z = WALK;
         if (d.y > f + 0.9) break;
         d.y = f + 0.9; d.pit = f < y; d.got = 0;
-        if (!p.dead && Math.abs(p.pos.x - d.x) < 1.5 && Math.abs(p.pos.y - f) < 2.4) this.run.strike(4, d.x, WALK, 7, undefined, `stoop${d.i}`);
+        if (!p.dead && Math.abs(p.pos.x - d.x) < 1.3 && Math.abs(p.pos.y - f) < 2.4) this.run.strike(4, d.x, WALK, 7, undefined, `stoop${d.i}`);
         splash(d.x, f, 18); this.sfx(d, 'impact', 1); this.run.shake(0.3, 0.16);
         this.enter(d, 'stuck');
         break;

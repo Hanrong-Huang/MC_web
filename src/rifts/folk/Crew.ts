@@ -201,7 +201,7 @@ export class Crew implements Here {
     if (c) { const l = x * c.x + z * c.z; x = c.x * l; z = c.z * l; if (Math.abs(l) < 0.7 && Math.abs(dy) < 1.4) return true; } // (seen from the side: how far off they stand doesn't count)
     if (s.who.across === 'over') return d.y * s.up < -0.6;
     const t = Math.max(0, x * d.x + dy * d.y + z * d.z);
-    return Math.hypot(x - d.x * t, z - d.z * t) < 0.75 && Math.abs(dy - d.y * t) < 1.35;
+    return Math.hypot(x - d.x * t, z - d.z * t) < 1 && Math.abs(dy - d.y * t) < 1.6;
   }
   /** Somebody to talk to is right here. */
   get close(): boolean { return !this.with && this.wait <= 0 && !!this.cast && this.free && !!this.near(); }

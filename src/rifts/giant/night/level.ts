@@ -178,7 +178,7 @@ export class Night extends Level {
   }
   /** On foot past a camp: all goes on as it is, and the cat comes after. */
   override pass(i: number): void { this.band.open(); this.fights.pass(i); this.cat.follow(i); }
-  override ready(): boolean { return !this.fights.on && this.run.player.onGround; }
+  override ready(i: number): boolean { return !this.fights.on && this.run.player.onGround && (i < 3 || this.run.player.pos.y > F + 6); } // (the last one is up on the wall, not beside it)
   /** Each time it has got out again it knows a little more. */
   private harder(): void {
     const n = this.run.part === 3 ? 4 - this.things.left : 0, c = this.cat;

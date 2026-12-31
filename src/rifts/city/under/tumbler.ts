@@ -135,6 +135,8 @@ export class Tumbler implements RiftBoss {
     const k = LOOKS[this.phase - 1] ?? LOOKS[2];
     if (a.state === 'bore') { this.run.sfx('block', { x: a.pos.x, y: a.my, z: a.pos.z, vol: 0.5, pitch: -6 }); return; } // (it holds on)
     const rest = a.state !== 'fall';
+    // (whoever has the idea and not the moment is told so)
+    if (a.up < 0 && this.log.heads < 2) { if (!rest && !a.n.gold) this.run.ui.say(m('Too soon: wait until it has rolled over'), 2); else if (a.state === 'roof' && a.t < 3) this.run.ui.say(m('Too late: it stands again. Turn while it is still in the air'), 2.4); }
     this.off(a);
     a.turn(); (a as { floor: number }).floor = a.up > 0 ? LOW : HIGH; a.vel.x *= 0.3; a.vel.z *= 0.3; if (rest) a.vel.y = 1;
     a.n.g = rest ? k.g : 1; a.n.from = a.n.th; a.n.tip = rest ? k.tip : k.back; a.n.gold = 0;

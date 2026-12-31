@@ -231,7 +231,7 @@ export class Prowl {
         if (seen && this.chasing) { this.spot.x = p.pos.x; this.spot.z = p.pos.z; const q = this.lair.within(this.spot.x, this.spot.z) ? this.lair.bait(this.spot.x, this.spot.z) : null; if (q) { this.spot.x = q.x; this.spot.z = q.z; } }
         const there = this.walk(this.spot.x, this.spot.z, 8.5, dt), near = d < LEAP && (this.ground.straight(c.x, c.z, this.spot.x, this.spot.z) || this.lair.within(this.spot.x, this.spot.z));
         if (near || (there && d < 13)) {
-          this.enter('crouch'); this.wait = this.chasing ? this.gather : Math.max(this.gather, this.grace - this.since); run.blows.warn('pounce', { from: this.head, secs: this.wait + FLY, hint: m('Be small and run: it comes down where you were') });
+          this.enter('crouch'); this.wait = this.chasing ? this.gather : Math.max(this.gather, this.grace - this.since); run.blows.warn('pounce', { from: this.head, secs: this.wait + FLY, hint: this.size.small ? m('Run: it comes down where you were') : m('You are big, and it hears you. Be small and run') });
           run.sfx('warnPurr', { x: c.x, y: F + 3, z: c.z });
           this.sign = this.band.disc(this.spot.x, F, this.spot.z, PAWS);
         } else if (there || this.t > 9) this.enter('paw');
@@ -259,7 +259,7 @@ export class Prowl {
       case 'after': // both feet on it, nose down: it sees nothing for a breath
         w.crouch = 0.7; w.lookX = -0.9; w.lookY = Math.sin(this.t * 9) * 0.25; w.paw = 0.3 + 0.3 * Math.sin(this.t * 12);
         if (this.left > 0) { this.enter('boxed'); break; }
-        if (this.t > 1.35) { this.blind = Math.max(this.blind, 0.4); this.enter('round'); }
+        if (this.t > 1.35) { this.blind = Math.max(this.blind, 1.3); this.enter('round'); }
         break;
       case 'paw': // it can't get there: it feels about
         b.watch(this.spot.x, F, this.spot.z); b.turn(b.toward(this.spot.x, this.spot.z), 3, dt); w.crouch = 0.9; w.paw = 0.6 + 0.4 * Math.sin(this.t * 7);
