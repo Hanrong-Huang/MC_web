@@ -9,7 +9,7 @@ import type { InkScene } from './scene';
 import { BACK, bx, FRONT, sheet, uOf, wx, type Piece } from './scroll';
 import { ON } from './strokes';
 
-export interface Live { p: Piece; real: boolean; /** seconds of colour left (fading ones) */ left: number; /** rows of it that are there */ rows: number; /** still to be put into a chunk that was away */ late: boolean; burn: number; gone: boolean; t: number; /** how far its ink has been drawn out (0..1) */ out: number; /** its colour stays, whatever kind it is */ keep?: boolean }
+export interface Live { p: Piece; real: boolean; /** seconds of colour left (fading ones) */ left: number; /** rows of it that are there */ rows: number; /** still to be put into a chunk that was away */ late: boolean; burn: number; gone: boolean; t: number; /** how far its ink has been drawn out (0..1) */ out: number; /** (friends) how often it was found to be otherwise */ off: number; /** its colour stays, whatever kind it is */ keep?: boolean }
 
 const near = (v: number, a: number, b: number): number => (v < a ? a - v : v > b ? v - b : 0);
 
@@ -22,7 +22,18 @@ export class Pieces {
   onReal: ((l: Live) => void) | null = null;
 
   constructor(private run: Run, private scene: InkScene, private colour: Colour) {
-    this.all = sheet().pieces.map((p) => ({ p, real: false, left: 0, rows: 0, late: false, burn: 0, gone: false, t: 0, out: 0 }));
+    this.all = sheet().pieces.map((p) => ({ p, real: false, left: 0, rows: 0, late: false, burn: 0, gone: false, t: 0, out: 0, off: 0 }));
+  }
+  /** With friends: which are there and which are gone for good, two bits each. */
+  bits(): string { let s = ''; for (let i = 0; i < this.all.length; i += 2) { const a = this.all[i], b = this.all[i + 1]; s += ((a.real ? 1 : 0) | (a.gone || a.burn > 0 ? 2 : 0) | (b?.real ? 4 : 0) | (b && (b.gone || b.burn > 0) ? 8 : 0)).toString(16); } return s; }
+  /** ... and over to what whoever leads says: at once, or what has been otherwise for a while. */
+  agree(s: string, now: boolean): void {
+    this.all.forEach((l, i) => {
+      const v = parseInt(s[i >> 1] ?? '0', 16) >> (i % 2 ? 2 : 0), real = !!(v & 1), gone = !!(v & 2), same = gone === (l.gone || l.burn > 0) && (gone || real === l.real);
+      if (same || (!now && ++l.off < 3)) { if (same) l.off = 0; return; }
+      l.off = 0;
+      if (gone) this.burn(l, now); else if (l.gone) return; else if (real) this.make(l, now); else { this.unmake(l); if (l.p.kind === 'ink') l.left = l.p.fade; }
+    });
   }
   named(name: string): Live[] { return this.all.filter((l) => l.p.name === name); }
 

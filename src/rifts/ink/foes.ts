@@ -22,6 +22,16 @@ export const field = { u0: 0, u1: 0, blots: null as Blots | null, run: null as R
 const HELD = 2;
 /** a faint one stays solid this long once it has had ink */
 const SOLID = 7;
+/** (friends) one that another game plays: it looks here as it is there */
+export function seem(a: Actor, dt: number): void {
+  const held = a.n.held > 0;
+  if (a.kind.id === 'seal') a.dye = a.n.ink > 0 ? [1.25, 0.72, 0.62] : null; else a.dye = held && a.stun > 0 ? [0.62, 0.86, 1.12] : null;
+  // (it is told that it is held, and for how long: here its time runs along)
+  if (held && !told.has(a)) { told.add(a); a.stun = Math.max(a.stun, a.n.held); } else if (!held) told.delete(a);
+  if (a.kind.id === 'faint') fade(a, dt); else if (a.kind.id === 'brolly' && a.n.bare) a.joints.umb.visible = false;
+}
+const told = new WeakSet<Actor>();
+
 /** ink got them */
 export function hold(a: Actor, run: Run): void {
   if (a.dead) return;
@@ -49,7 +59,7 @@ function ask(a: Actor, run: Run): boolean {
   if (a.n.tok) return true;
   if (a.rest > 0 || run.player.dead || run.view.moving) return false;
   let n = 0;
-  for (const b of run.actors.list) if (!b.dead && b.n.tok) n++;
+  for (const b of run.actors.list) if (!b.dead && b.n.tok && (!run.party || run.party.owns(b))) n++;
   if (n >= 2) return false;
   a.n.tok = 1;
   return true;

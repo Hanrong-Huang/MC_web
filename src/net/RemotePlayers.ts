@@ -161,7 +161,7 @@ export class RemotePlayers {
       const p = pb;
       r.root.visible = p.dim === dim && !p.dead && (r.inside || !p.rift);
       if (!r.root.visible) continue;
-      r.root.position.set(x, y, z);
+      if (p.seat) r.root.position.set(p.seat.x, p.seat.y, p.seat.z); else r.root.position.set(x, y, z);
       this.turnOver(r, p, dt);
       // mob models face -z, the way a player's yaw 0 looks
       r.body.rotation.y = yaw;
@@ -182,8 +182,8 @@ export class RemotePlayers {
       const amp = moving ? Math.min(0.9, speed * 0.2) : 0;
       const legs = r.limbs.legs, arms = r.limbs.arms ?? [];
       const sw = Math.sin(r.walk) * amp;
-      if (legs[0]) legs[0].rotation.x = p.riding ? -1.3 : sw;
-      if (legs[1]) legs[1].rotation.x = p.riding ? -1.3 : -sw;
+      if (legs[0]) legs[0].rotation.x = p.riding ? 1.3 : sw;
+      if (legs[1]) legs[1].rotation.x = p.riding ? 1.3 : -sw;
       // arm swing (attack / use): a quick chop of the right arm
       if (r.swingT < 1) r.swingT = Math.min(1, r.swingT + dt / 0.3);
       const chop = Math.sin(Math.sqrt(r.swingT) * Math.PI);

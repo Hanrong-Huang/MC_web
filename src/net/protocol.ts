@@ -86,6 +86,8 @@ export interface Pose {
   mode?: NetMode;
   /** in a rift with you (told by their own game, never by the server): on the other face, or lying on the ground */
   over?: boolean; fallen?: boolean;
+  /** ... on the back of something that you have too: drawn there, wherever it is now */
+  seat?: { x: number; y: number; z: number };
   /** gone into a rift: this is where its gate stands, and nobody is to be seen here */
   rift?: boolean;
 }

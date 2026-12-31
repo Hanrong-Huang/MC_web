@@ -24,6 +24,8 @@ import { RiftUI } from '../run/UI';
 import { m } from '../../i18n';
 import type { RiftSfx } from '../audio';
 import type { Actor, Kind } from '../run/Actors';
+import type { Told } from '../together/Band';
+import type { Prey } from '../together/Party';
 import type { RiftBoss } from '../run/Boss';
 import type { Shot } from '../run/View';
 import type { Ink } from './level';
@@ -49,9 +51,13 @@ const COURT_VIEW: Shot = { kind: 'side', yaw: 0, on: { x: 0, z: WALK }, dist: 27
 /** (one model for every try: each new one would stay in memory) */
 const place: Kind['model'] = (k) => { k.bone('root', null, 0, 0, 0); k.box('root', 0, 0, 0, 0.1, 0.1, 0.1, '#1b1a1e'); return { legLen: 1 }; };
 
+/** How it is, for the other games. */
+export interface DragonTold { s: Move; t: number; ph: number; hp: number; max: number; q: number; v: number[]; w: string }
+const r2 = (v: number): number => Math.round(v * 100) / 100;
+
 export class Dragon implements RiftBoss {
   readonly name = m('The Ink Dragon');
-  readonly maxHp = 900;
+  maxHp = 900;
   hp = this.maxHp;
   phase = 0;
   spent = false;
@@ -102,10 +108,80 @@ export class Dragon implements RiftBoss {
   private enter(s: Move): void { this.state = s; this.t = 0; }
   private at(name: RiftSfx, pitch = 0, vol = 1, in_ = 0): void { this.run.sfx(name, { x: this.pos.x, y: this.pos.y, z: this.pos.z, pitch, vol, in: in_ }); }
 
+  // --- friends: every game plays it, and it does what whoever leads says ------------------------------
+
+  led = true;
+  /** the stage it began with, and whether it came without much ado */
+  from0 = 0;
+  /** you are in its court (friends may play on without you) */
+  private inside = false;
+  get near(): boolean { return !this.run.party || this.inside; }
+  /** (only you are back at the camp) */
+  outside(): void { this.inside = false; }
+  private preyId = -1; private wrong = 0; private toldT = 0; private asked = -9;
+  private get prey(): Prey { const q = this.run.party; return q ? q.prey(this.preyId) : (this.run.player as unknown as Prey); }
+  private court(p: { pos: { x: number }; dead: boolean }): boolean { const u = uOf(p.pos.x); return !p.dead && u > COURT.u0 - 4 && u < COURT.u1 + 6; }
+  private get there(): { id: number; p: Prey }[] { return this.run.party!.standing().filter((s) => this.court(s.p)); }
+  /** Whom next? Seldom the same one twice. */
+  private choose(): void {
+    if (!this.run.party) return;
+    const all = this.there, l = all.length > 1 && Math.random() < 0.75 ? all.filter((s) => s.id !== this.preyId) : all;
+    if (l.length) this.preyId = l[Math.floor(Math.random() * l.length)].id;
+  }
+  /** where the next drop or tear goes: each of them in turn */
+  private turn = 0;
+  private get some(): Prey { if (!this.run.party) return this.prey; const l = this.there; return l.length ? l[this.turn++ % l.length].p : this.prey; }
+  private tells(...t: Told): void { this.run.party?.level(...t); }
+  private get over(): boolean { return this.state === 'still' || this.state === 'dot' || this.state === 'wake' || this.state === 'ride' || this.state === 'home' || this.state === 'gone'; }
+  leads(on: boolean): void { this.led = on; if (on && this.body && !this.over) { this.choose(); this.wait = Math.max(this.wait, 0.5); } }
+  report(): DragonTold { return { s: this.state, t: r2(this.t), ph: this.phase, hp: r2(this.hp), max: this.maxHp, q: this.preyId, v: [this.from, this.hand, this.low, this.hold, this.n0, this.great ? 1 : 0, this.twice, this.drops, this.ang, this.crest].map(r2), w: '' }; }
+  take(d: DragonTold): void {
+    if (this.led || !this.body || !d || this.over) return;
+    this.maxHp = d.max; this.preyId = d.q;
+    if (d.s !== 'still') this.hp = d.hp;
+    const v = d.v, set = (): void => { [this.from, this.hand, this.low, this.hold, this.n0] = v as [number, 1 | -1, number, number, number]; this.great = !!v[5]; [this.twice, this.drops, this.ang] = v.slice(6, 9); };
+    if (d.s === this.state) {
+      this.wrong = 0;
+      if (Math.abs(this.t - d.t) > 0.3) this.t = d.t;
+      if (d.s === 'swim') this.ang = v[8]; else if (d.s === 'wave' && Math.abs(this.crest - v[9]) > 3) this.crest = v[9];
+      return;
+    }
+    if (++this.wrong < 2 && this.state !== 'enter') return;
+    this.wrong = 0; // (word of it was lost, or you have only just come)
+    if (d.s === 'still') { this.phase = 3; this.hp = 0; this.fall(); return; }
+    if (this.phase && d.ph > this.phase) { this.shift(); return; }
+    if (this.state === 'enter' && d.s !== 'enter' && d.ph > 0) { this.phase = d.ph; if (d.ph > 1) this.arena(); this.bag.met = 1; }
+    this.shed(); this.calm(); set(); this.told = false;
+    if (d.s === 'caught') this.paint(this.n0); else if (d.s === 'gorged') for (let i = 0; i < 9; i++) this.body.colour[i] = 1;
+    this.enter(d.s); this.t = d.t; this.crest = v[9];
+  }
+  /** its coloured piece: so many either side of the middle one */
+  private paint(mid: number): void { for (let i = 0; i < NODES; i++) this.body!.colour[i] = Math.abs(i - mid) > 4 ? 0 : 1; }
+  hear(t: Told): void {
+    const n = t.slice(1) as number[];
+    if (!this.body || this.state === 'gone') return;
+    switch (t[0]) {
+      // what whoever leads decides
+      case 'db': if (this.led || this.over || this.state === 'enter' || this.state === 'shift') return; this.preyId = n[1]; if (this.state === 'caught' || this.state === 'gorged') this.shed(); this.calm(); this.go(t[1] as string, t[3] as number[]); break;
+      case 'ds': if (!this.led && n[0] > this.phase) this.shift(); break;
+      case 'df': if (!this.led && !this.over) { this.hp = 0; this.phase = 3; this.fall(); this.hold = n[0]; } break;
+      case 'rip': this.rip(n[0]); break;
+      // what anybody does to it
+      case 'dh': if (this.led && !this.over && this.state !== 'shift' && this.state !== 'enter') this.hurt(n[0]); break;
+      case 'dj': if (this.led) this.jar(n[0]); break;
+      case 'dc': if (!this.over && this.state !== 'shift' && this.state !== 'caught' && this.state !== 'gorged') { this.from = n[2]; this.catch(n[0], n[1], false); } break;
+      case 'dk': if (!this.over && this.state !== 'shift' && this.state !== 'gorged') { this.hand = n[1] as 1 | -1; this.choke(n[0], false); } break;
+      case 'du': if (!this.over && this.state !== 'shift' && this.state !== 'caught') this.untie(n[0], n[1], false); break;
+      case 'dr': if (!this.led && this.state === 'ride') { const by = n[0] - this.t; this.t += Math.abs(by) > 6 ? by : Math.max(-0.2, Math.min(0.4, by * 0.4)); } break;
+      case 'dot': if (this.state === 'still' || this.state === 'swim' || this.fighting) this.eye(); break;
+    }
+  }
+
   // --- set up, take away --------------------------------------------------------------------------
 
   begin(): void {
     this.clear();
+    this.maxHp = 900; this.inside = false; this.wrong = 0;
     this.hp = this.maxHp * (1 - this.won / 3); this.phase = 0; this.spent = false; this.omen = 0; this.tint = 0;
     this.enter('away');
     if (this.run.part === 5) this.floor();
@@ -122,8 +198,12 @@ export class Dragon implements RiftBoss {
   }
   dispose(): void { this.clear(); this.end?.dispose(); this.end = null; }
 
-  private meet(): void {
-    this.again_ = !!this.bag.met;
+  /** `told`: a friend is at it already, from which stage, and whether it comes without much ado. */
+  meet(told?: number, again?: boolean): void {
+    if (this.body || this.tamed) return;
+    const party = this.run.party;
+    this.again_ = again ?? !!this.bag.met; this.from0 = Math.min(2, told ?? this.won);
+    if (party) { this.led = party.leads; this.maxHp = Math.round(900 * (1 + 0.6 * (party.size - 1))); this.hp = this.maxHp * (1 - this.from0 / 3); this.inside = false; this.choose(); }
     this.body = new Body(this.run);
     const a = this.body.at;
     for (let i = 0; i < NODES; i++) { a[i * 3] = this.cx + 30 + i * GAP; a[i * 3 + 1] = this.y + 9; a[i * 3 + 2] = -9; }
@@ -131,7 +211,7 @@ export class Dragon implements RiftBoss {
     const kind: Kind = { id: 'dragon', hp: 9999, box: { w: 1.7, h: 1.9 }, weight: 1, speed: 0, flies: true, open: true, model: place, burst: 0x1b1a1e,
       think: (o) => { o.vel.x = o.vel.y = o.vel.z = 0; }, pose: () => { /* it is only a place */ }, guard: (o, dmg) => this.guard(o, dmg) };
     for (let i = 0; i < 3; i++) { const b = this.run.actors.add(kind, this.cx, -60, WALK); b.awake = true; b.n.dragon = 1; b.group.visible = false; this.bits.push(b); }
-    this.run.view.set(COURT_VIEW);
+    if (!party) this.run.view.set(COURT_VIEW);
     this.enter('enter');
   }
 
@@ -144,38 +224,45 @@ export class Dragon implements RiftBoss {
     if (this.time - this.hitAt < 0.06) return 0; // (one blow, however many places it touches)
     this.hitAt = this.time;
     this.log.hits++; this.got++;
-    this.hp = Math.max(0, this.hp - dmg);
     a.flash = 0;
     if (this.got % 6 === 5 && this.lv.ink < this.lv.full) this.lv.ink++;
-    if (this.hp <= 0) this.fall(); else if (this.phase < 3 && this.hp <= this.maxHp * (1 - this.phase / 3)) this.shift();
+    if (this.led) this.hurt(dmg); else { this.tells('dh', r2(dmg)); this.hp = Math.max(this.phase < 3 ? this.maxHp * (1 - this.phase / 3) + 1 : 1, this.hp - dmg); } // (whoever leads says when it is enough)
     return Math.min(dmg, 1);
+  }
+  private hurt(dmg: number): void {
+    this.hp = Math.max(0, this.hp - dmg);
+    if (this.hp <= 0) this.fall(); else if (this.phase < 3 && this.hp <= this.maxHp * (1 - this.phase / 3)) this.shift();
   }
   /** The small one got its teeth into it: that hurts, and it goes on with what it was doing. */
   jar(share: number): void {
     if (this.phase < 1 || this.hp <= 0 || this.state === 'enter' || this.state === 'shift' || this.state === 'still') return;
+    if (!this.led) { this.tells('dj', share); this.at('roar', 4, 0.6); this.run.shake(0.3, 0.14); return; }
     const v = Math.min(share * this.maxHp / 3, this.hp - this.maxHp * (1 - this.phase / 3) - 2);
     this.at('roar', 4, 0.6); this.run.shake(0.3, 0.14);
     if (v < 1) return;
     this.hp -= v; this.run.host.entities.onPlayerHit?.({ x: this.pos.x, y: this.pos.y + 1, z: WALK }, Math.round(v), true, false);
   }
   private shift(): void {
-    this.phase++; this.bag.stage = this.phase - 1; this.tint = Math.max(0.25, this.tint);
+    if (this.led) this.tells('ds', this.phase + 1);
+    this.phase++; this.bag.stage = Math.max(this.bag.stage ?? 0, this.phase - 1); this.calm(); this.tint = Math.max(0.25, this.tint);
     this.shed(); this.enter('shift'); this.great = false; this.drops = this.storm = 0; this.told = false; this.bag_.length = 0; this.last = '';
     this.at('roar'); this.run.shake(0.8, 0.28);
     const two = this.phase === 2;
-    this.run.stage({ title: two ? m('It is thirsty') : m('It tears the night open'), at: { x: this.cx, y: this.y + 5, z: 3 }, far: 24, high: 4, act: () => this.arena() });
-    const p = this.run.player; p.hp = Math.min(20, p.hp + 8); if (p.hunger < 14) p.hunger = 14;
+    if (!this.near) this.arena(); else this.run.stage({ title: two ? m('It is thirsty') : m('It tears the night open'), at: { x: this.cx, y: this.y + 5, z: 3 }, far: 24, high: 4, act: () => this.arena() });
+    const p = this.run.player; if (!p.dead) p.hp = Math.min(20, p.hp + 8); if (p.hunger < 14) p.hunger = 14;
     this.n = 0;
   }
   private fall(): void {
-    this.shed();
+    const at = this.court(this.prey) ? this.prey.pos.x : this.run.player.pos.x;
+    if (this.led) this.tells('df', r2(at));
+    this.shed(); this.calm();
     for (const b of this.bits) { b.pos.y = b.home.y = -60; }
     this.enter('still');
     if (!reducedMotion()) this.run.combat.stop = 0.5;
     this.run.shake(0.7, 0.3); this.at('fall');
-    for (const a of this.run.actors.list) if (!a.n.dragon && !a.dead) this.run.actors.hit(a, { dmg: 999, x: a.pos.x + 1, z: WALK, push: 4, lift: 5, heavy: true, from: 'world' });
+    for (const a of this.run.actors.list) if (!a.n.dragon && !a.dead && (!this.run.party || this.run.party.owns(a))) this.run.actors.hit(a, { dmg: 999, x: a.pos.x + 1, z: WALK, push: 4, lift: 5, heavy: true, from: 'world' });
     this.lv.blots.clear();
-    this.hold = this.run.player.pos.x;
+    this.hold = at;
   }
   /** Its colour runs off it. */
   /** The court changes with it: the floor has holes, and in the end its two ends are gone. */
@@ -188,6 +275,7 @@ export class Dragon implements RiftBoss {
       for (let k = 0; k < 10; k++) splash(wx(l.p.u0 + Math.random() * 5), this.y, 2);
     });
     const p = this.run.player, a = wx(COURT.u0 - 2 + this.in_), c = wx(COURT.u1 + 3 - this.in_);
+    if (!this.near) { this.at('wash'); return; }
     if (p.pos.x > a) p.pos.x = a - 1; else if (p.pos.x < c) p.pos.x = c + 1;
     // nobody stands over a hole when it is over
     const s = this.slabs.filter((l) => l.real).sort((q, w) => Math.abs((q.p.u0 + q.p.u1) / 2 - uOf(p.pos.x)) - Math.abs((w.p.u0 + w.p.u1) / 2 - uOf(p.pos.x)))[0];
@@ -214,17 +302,21 @@ export class Dragon implements RiftBoss {
       if (u * u + v * v < 1) { b.colour[i] = 1; n++; }
     }
     if (n < 2 || this.state === 'caught') return;
-    this.great = false;
     // that piece is real now, and heavy
     let from = -1, to = -1;
     for (let i = 2; i < NODES - 2; i++) if (b.colour[i] > 0.5) { if (from < 0) from = i; to = i; }
     // (no more of it than you can reach)
     const mid = Math.max(5, Math.min(21, Math.round((from + to) / 2)));
-    for (let i = 0; i < NODES; i++) b.colour[i] = Math.abs(i - mid) > 4 ? 0 : 1;
-    this.n0 = mid; this.hold = Math.max(this.cx - 15, Math.min(this.cx + 15, b.at[mid * 3]));
+    this.catch(mid, Math.max(this.cx - 15, Math.min(this.cx + 15, b.at[mid * 3])), true);
+  }
+  /** `yours`: it was your ink. */
+  private catch(mid: number, hold: number, yours: boolean): void {
+    if (yours) this.tells('dc', mid, r2(hold), this.from);
+    this.great = false; this.paint(mid); this.n0 = mid; this.hold = hold;
     this.enter('caught'); this.got = 0; this.log.caught++;
     this.tint = Math.min(1, this.tint + 0.24);
     this.at('impact', 2); this.run.shake(0.3, 0.16);
+    if (!yours) return;
     if (this.lv.ink < this.lv.full) this.lv.ink++;
     const p = this.run.player; if (!p.dead) p.hp = Math.min(20, p.hp + 2);
   }
@@ -234,14 +326,17 @@ export class Dragon implements RiftBoss {
   stroke(): boolean | null {
     if (this.state !== 'still') return null;
     if (this.t < 1.2) return false;
-    this.enter('dot');
+    this.tells('dot');
+    this.eye(); return true;
+  }
+  private eye(): void {
+    this.shed(); this.enter('dot'); this.hp = 0; this.phase = 3; this.run.party?.lift();
     this.bag.tamed = 1; this.bag.stage = 0;
     const p = this.run.player; p.vel.x = 0;
     this.run.sfx('dot');
     this.run.host.renderer.triggerSwing();
     for (let i = 0; i < 10; i++) { const T = 0.3, b = this.body!.at; particles.add({ kind: P.INK, x: p.pos.x, y: p.pos.y + 1.3, z: 9.6, vx: (b[0] - p.pos.x) / T + (Math.random() - 0.5), vy: (b[1] - p.pos.y - 1) / T + 3, life: T, size: 0.186, grow: 0.112, r: 0.02, g: 0.02, b: 0.03, a: 1, grav: 20, lit: LIT.SELF, inT: 0, outT: 0.04 }); }
     this.run.host.save();
-    return true;
   }
 
   /** Ink drawn out of what it is doing (drink.ts). */
@@ -253,27 +348,34 @@ export class Dragon implements RiftBoss {
       if (!this.inJet()) return false; // (it is all round you: whichever way you point)
       this.sip += dt; this.sipped = 0.2;
       const was = this.got; this.got = Math.floor(this.sip / 0.32); if (this.got > was) d.gain();
-      if (this.sip > CHOKE) { this.log.drunk++; this.choke(p.pos.x + this.hand * 3.4); }
+      if (this.sip > CHOKE) { this.log.drunk++; this.choke(p.pos.x + this.hand * 3.4, true); }
       return true;
     }
-    if (this.t < 0.3) return false;
+    if (this.t < 0.3 || (this.run.party && Math.abs(p.pos.x - this.low) > 10)) return false;
     this.sip += dt;
     const n = Math.floor(this.time * 9) % NODES; for (let i = 0; i < 2; i++) { const j = (n + i * 7) % NODES; particles.add({ kind: P.INK, x: a[j * 3], y: a[j * 3 + 1], z: 9.6, vx: (p.pos.x - a[j * 3]) * 5, vy: (p.pos.y + 1 - a[j * 3 + 1]) * 5, life: 0.2, size: 0.186, grow: 0.03, r: 0.02, g: 0.02, b: 0.03, a: 0.95, lit: LIT.SELF, inT: 0.01, outT: 0.03 }); }
     if (this.sip > UNTIE) {
-      this.log.untied++; d.gain(2); this.run.blows.off('coil');
-      const s = p.pos.x > this.cx ? -1 : 1; b.colour.fill(0); for (let i = 7; i < 16; i++) b.colour[i] = 1;
-      this.n0 = 11; this.hold = p.pos.x + s * 2.4; this.from = -s; this.great = true; this.enter('caught'); this.got = 0;
-      this.at('impact', -2); this.run.shake(0.5, 0.24); this.run.punch(0, -7);
+      this.log.untied++; d.gain(2);
+      const s = p.pos.x > this.cx ? -1 : 1;
+      this.untie(p.pos.x + s * 2.4, s, true);
     }
     return true;
   }
+  /** A stroke is out of its ring: it has tied itself in a knot. */
+  private untie(hold: number, s: number, yours: boolean): void {
+      if (yours) this.tells('du', r2(hold), s);
+      const b = this.body!; this.run.blows.off('coil'); b.colour.fill(0); for (let i = 7; i < 16; i++) b.colour[i] = 1;
+      this.n0 = 11; this.hold = hold; this.from = -s; this.great = true; this.enter('caught'); this.got = 0;
+      this.at('impact', -2); if (this.near) { this.run.shake(0.5, 0.24); this.run.punch(0, -7); }
+  }
   /** Out of breath: its head is down beside you, full of its own ink. */
-  private choke(x: number): void {
+  private choke(x: number, yours: boolean): void {
     const b = this.body!;
+    if (yours) this.tells('dk', r2(x), this.hand);
     this.run.blows.off('breath');
     for (let i = 0; i < NODES; i++) b.colour[i] = i < 9 ? 1 : 0;
     this.n0 = 3; this.got = 0; this.hold = Math.max(this.cx - 14, Math.min(this.cx + 14, x)); this.from = -this.hand; this.great = true;
-    this.enter('gorged'); this.at('impact', 1); this.run.shake(0.5, 0.24); this.run.punch(0, -7); this.lv.rich = 1;
+    this.enter('gorged'); this.at('impact', 1); if (this.near) { this.run.shake(0.5, 0.24); this.run.punch(0, -7); } if (yours) this.lv.rich = 1;
   }
   /** Is the player in its breath, with nothing in between? */
   private inJet(): boolean {
@@ -312,14 +414,22 @@ export class Dragon implements RiftBoss {
       if (run.part !== 5) return;
       const door = COURT.u0 + 2;
       this.omen = this.bag.met ? 1 : clamp01((u - door + 14) / 13);
-      if (u > door + 3.5 && !p.dead) this.meet();
+      if (run.party) { // (whoever comes first; whoever leads says so)
+        if (run.party.leads) { if (run.party.standing().some((s) => uOf(s.p.pos.x) > door + 3.5)) { this.choose(); this.meet(); } } else if (u > door + 3.5 && !p.dead && Math.abs(run.t - this.asked) > 0.4) { this.asked = run.t; this.tells('dm'); }
+      } else if (u > door + 3.5 && !p.dead) this.meet();
       return;
     }
     const b = this.body;
     if (!b) { this.after(real); return; }
     this.struck = Math.max(0, this.struck - dt);
-    if (this.phase > 0 && this.hp > 0) this.pen();
-    if (this.storm > 0 && this.fighting && (this.gap -= dt) <= 0) { this.gap = 0.24; this.storm--; this.lv.blots.drop(this.storm % 3 === 0 ? p.pos.x + p.vel.x * 0.5 : this.cx + (Math.random() - 0.5) * 24, this.y + 10.5, 3, 0.85); }
+    if (run.party && !this.over) {
+      const was = this.inside, in_ = !p.dead && u > COURT.u0 + 3 && u < COURT.u1 + 4;
+      if (!was && in_) { this.inside = true; this.lv.frame(COURT_VIEW); }
+      if (this.led && run.party.with && (this.toldT -= dt) <= 0) { this.toldT = 0.4; this.tells('d', this.report()); }
+      if (this.led && !this.court(this.prey)) this.choose();
+    }
+    if (this.phase > 0 && this.hp > 0 && this.near) this.pen();
+    if (this.storm > 0 && this.fighting && (this.gap -= dt) <= 0) { this.gap = 0.24; this.storm--; const p = this.some; if (this.led) this.lv.blots.drop(this.storm % 3 === 0 ? p.pos.x + p.vel.x * 0.5 : this.cx + (Math.random() - 0.5) * 24, this.y + 10.5, 3, 0.85); }
     this.move(b, dt, real);
     this.torn(dt);
     this.pos.x = b.at[0]; this.pos.y = b.at[1]; this.pos.z = b.at[2];
@@ -355,7 +465,7 @@ export class Dragon implements RiftBoss {
   }
 
   private move(b: Body, dt: number, real: number): void {
-    const run = this.run, p = run.player, { cx, y } = this, a = b.at;
+    const run = this.run, p = run.player, q_ = this.prey, { cx, y } = this, a = b.at;
     let jaw = 0.12 + 0.1 * Math.sin(this.time * 1.7), gloom = [0, 0.12, 0.42, 0.85][this.phase] ?? 0;
     switch (this.state) {
       case 'enter': {
@@ -363,29 +473,29 @@ export class Dragon implements RiftBoss {
         const T = this.again_ ? 1.8 : 4.2, k = clamp01(this.t / T), w = k * 6.6 + 0.4;
         const far = 1 - smooth(k * 1.2 - 0.2);
         this.lead(b, cx + 24 * Math.cos(w) + far * 5, y + 8 + 3.4 * Math.sin(w * 1.6), 2 - 34 * far * (this.again_ ? 0.4 : 1));
-        if (!this.again_ && this.got === 0 && k > 0.5) { this.got = 1; this.at('roar'); run.shake(1, 0.26); run.ui.title(m('The Ink Dragon'), m('Only what has colour can be struck.')); jaw = 1; }
+        if (!this.again_ && this.got === 0 && k > 0.5) { this.got = 1; this.at('roar'); run.shake(1, 0.26); if (this.near) run.ui.title(m('The Ink Dragon'), m('Only what has colour can be struck.')); jaw = 1; }
         if (k > 0.5 && k < 0.8) jaw = 1;
-        if (k >= 1) { this.phase = 1 + this.won; if (this.phase > 1) this.arena(); this.bag.met = 1; this.wait = 1; this.ang = 0; this.enter('swim'); }
+        if (k >= 1) { this.phase = 1 + (run.party ? this.from0 : this.won); if (this.phase > 1) this.arena(); this.bag.met = 1; this.wait = 1; this.ang = 0; this.enter('swim'); }
         break;
       }
       case 'swim': {
         this.ang += dt * (this.phase === 3 ? 1.35 : 1.05);
         this.seek(b, cx + Math.cos(this.ang) * 17, y + 9.6 + Math.sin(this.ang * 2) * 2.4, 3.4 + Math.sin(this.ang) * 1.5, 5, 24, dt);
-        if ((this.wait -= dt) <= 0 && !p.dead && this.drops <= 0) this.next();
+        if ((this.wait -= dt) <= 0 && this.led && !q_.dead && (!run.party || this.court(q_)) && this.drops <= 0) this.next();
         break;
       }
       case 'rain': {
         this.ang += dt * 1.3;
         this.seek(b, cx + Math.cos(this.ang) * 16, y + 11 + Math.sin(this.ang * 2) * 1.6, 3, 5, 26, dt);
         jaw = 0.8;
-        if (this.drops > 0 && (this.gap -= dt) <= 0) { this.gap = this.phase === 3 ? 0.2 : 0.27; this.drops--; const at = this.drops % 3 === 0 ? p.pos.x + p.vel.x * 0.5 : cx + (Math.random() - 0.5) * 34; this.lv.blots.drop(at, y + 10.5, 3, 0.85); }
+        if (this.drops > 0 && (this.gap -= dt) <= 0) { this.gap = this.phase === 3 ? 0.2 : 0.27; this.drops--; const p = this.some, at = this.drops % 3 === 0 ? p.pos.x + p.vel.x * 0.5 : cx + (Math.random() - 0.5) * 34; if (this.led) this.lv.blots.drop(at, y + 10.5, 3, 0.85); }
         if (this.drops <= 0 && this.t > 1.2) { this.wait = 0.9; this.enter('swim'); }
         break;
       }
       case 'aim': {
-        if (this.t < 0.05 && !this.told) { this.told = true; this.run.blows.warn('dive', { from: this.pos, secs: AIM + 0.35, hint: m('Ink it as it passes') }); }
+        if (this.t < 0.05 && !this.told) { this.told = true; if (this.near) this.run.blows.warn('dive', { from: this.pos, secs: AIM + 0.35, hint: m('Ink it as it passes') }); }
         const k = clamp01(this.t / AIM);
-        if (this.t < AIM * 0.55) this.low = Math.max(cx - 14, Math.min(cx + 14, p.pos.x));
+        if (this.t < AIM * 0.55) this.low = Math.max(cx - 14, Math.min(cx + 14, q_.pos.x));
         this.seek(b, cx + this.from * 20, y + 10.5, WALK, 4.5, 32, dt);
         jaw = k;
         // where it will pass, in cinnabar
@@ -450,7 +560,7 @@ export class Dragon implements RiftBoss {
       }
       case 'inhale': { // to one end of the court, low, and its mouth opens
         const T = INHALE * (this.phase === 3 ? 0.85 : 1), k = clamp01(this.t / T);
-        if (k < 0.55) this.low = Math.max(cx - 21, Math.min(cx + 21, p.pos.x + this.hand * 11));
+        if (k < 0.55) this.low = Math.max(cx - 21, Math.min(cx + 21, q_.pos.x + this.hand * 11));
         this.seek(b, this.low, y + 2.1 + Math.sin(this.time * 9) * 0.1, WALK, 5, 40, dt);
         jaw = k;
         // the air goes into it
@@ -471,14 +581,14 @@ export class Dragon implements RiftBoss {
       }
       case 'coil': case 'squeeze': { // a ring round you, and it closes
         const T = COIL * (this.phase === 3 ? 0.88 : 1), k = this.state === 'coil' ? clamp01(this.t / T) : 1, r = 8.5 - 6.3 * smooth(k) + (this.state === 'squeeze' ? 0.25 * Math.sin(this.t * 30) : 0);
-        if (k < 0.35) this.low += (p.pos.x - this.low) * (1 - Math.exp(-6 * dt));
+        if (k < 0.35) this.low += (q_.pos.x - this.low) * (1 - Math.exp(-6 * dt));
         const w = this.time * 2.6, f = 1 - Math.exp(-9 * dt);
         for (let i = 0; i < NODES; i++) { const g = w - i * GAP / Math.max(2.4, r) , R = r + i * 0.045, X = this.low + Math.cos(g) * R, Y = y + 1.9 + Math.sin(g) * R * 0.8; a[i * 3] += (X - a[i * 3]) * f; a[i * 3 + 1] += (Y - a[i * 3 + 1]) * f; a[i * 3 + 2] += (WALK + 0.9 * Math.sin(i * 0.6) - a[i * 3 + 2]) * f; }
         jaw = 0.4 + 0.3 * k;
-        if (this.t > 0.35) { const m0 = Math.max(0.6, r - 1.3), d = p.pos.x - this.low; if (Math.abs(d) > m0) { p.pos.x = this.low + Math.sign(d) * m0; p.vel.x = 0; } }
+        if (this.t > 0.35) { const m0 = Math.max(0.6, r - 1.3), d = p.pos.x - this.low; if (Math.abs(d) > m0 && (!run.party || (this.near && !p.dead && (this.preyId === run.party.me || Math.abs(d) < m0 + 0.8)))) { p.pos.x = this.low + Math.sign(d) * m0; p.vel.x = 0; } }
         if (this.state === 'coil') { if (k >= 1) { this.enter('squeeze'); this.got = 0; this.at('impact'); run.shake(0.4, 0.2); } break; }
         // (one hard squeeze, however many frames it takes)
-        if (!this.got && run.strike(6, this.low + (p.pos.x > this.low ? -1 : 1), WALK, 1, undefined, 'coil')) { this.got = 1; this.stung += 2; }
+        if (!this.got && (!run.party || (this.near && Math.abs(p.pos.x - this.low) < 2.4 && Math.abs(p.pos.y - y) < 5)) && run.strike(6, this.low + (p.pos.x > this.low ? -1 : 1), WALK, 1, undefined, 'coil')) { this.got = 1; this.stung += 2; }
         if (this.t > 0.6) { this.shed(); this.enter('loose'); }
         break;
       }
@@ -499,7 +609,7 @@ export class Dragon implements RiftBoss {
         if (st) {
           for (let i = 0; i < 40; i++) splash(sx + this.hand * (1 + Math.random() * 2), y + Math.random() * 6, 2);
           this.lv.pieces.unmake(st);
-          if ((sx - p.pos.x) * this.hand > 0) {
+          if (run.party ? this.there.some((s) => (sx - s.p.pos.x) * this.hand > 0) : (sx - p.pos.x) * this.hand > 0) {
             this.log.broken++; run.blows.off('wave'); this.calm();
             for (let i = 0; i < NODES; i++) b.colour[i] = i < 10 ? 1 : 0;
             this.n0 = 4; this.hold = Math.max(cx - 13, Math.min(cx + 13, sx - this.hand * 0.5)); this.from = -this.hand; this.great = true; this.enter('gorged'); this.got = 0;
@@ -515,7 +625,7 @@ export class Dragon implements RiftBoss {
         this.seek(b, cx + Math.cos(this.ang) * 15, y + 11 + Math.sin(this.ang * 2) * 1.5, 3, 5, 26, dt);
         jaw = 1;
         const every = 0.72;
-        if (this.drops > 0 && this.t > (4 - this.drops) * every) { this.drops--; this.rip(p.pos.x + p.vel.x * 0.25); }
+        if (this.drops > 0 && this.t > (4 - this.drops) * every) { this.drops--; if (this.led) { const p = this.some, x = r2(p.pos.x + p.vel.x * 0.25); this.rip(x); this.tells('rip', x); } }
         if (this.drops <= 0 && this.t > 3.6) { this.wait = 0.6; this.enter('swim'); }
         break;
       }
@@ -543,7 +653,9 @@ export class Dragon implements RiftBoss {
         if (this.t > 1.75) { this.enter('ride'); this.set = p.yaw = Math.atan2(a[6] - a[0], a[8] - a[2]); this.own = false; run.host.renderer.setHeldVisible(false); }
         break;
       }
-      case 'ride': this.ride(b, real); return;
+      case 'ride': // (all on one back: whoever leads says how far it is)
+        if (run.party?.leads && run.party.with && (this.toldT -= real) <= 0) { this.toldT = 0.5; this.tells('dr', r2(this.t)); }
+        this.ride(b, real); return;
       case 'home': {
         // it curls up by the bank and waits
         const w = this.t * 0.4, x = wx(24), k = 1 - Math.exp(-1.6 * real);
@@ -589,13 +701,10 @@ export class Dragon implements RiftBoss {
   private gap = 0;
   private dive(): void { this.from = -this.from; this.enter('aim'); this.at('warnBreath', 0, 1, Math.max(0, AIM - 1.1)); }
   private rainfall(n: number): void { this.enter('rain'); this.drops = n; this.gap = 0.4; this.at('warnWind', 2); }
-  private gulp(): void {
+  private gulp(g: number[]): void {
     this.enter('gulp'); this.log.gulps++;
-    const p = this.run.player, u = uOf(p.pos.x);
-    this.low = p.pos.x; this.from = p.pos.x > this.cx ? 1 : -1;
-    // the slab under you and one beside it (never all: there is always somewhere to go)
-    const near = this.slabs.filter((l) => l.real).sort((q, w) => Math.abs((q.p.u0 + q.p.u1) / 2 - u) - Math.abs((w.p.u0 + w.p.u1) / 2 - u));
-    this.drunk.push(...near.slice(0, Math.min(this.phase === 3 ? 3 : 2, Math.max(0, near.length - 3))));
+    this.low = g[0]; this.from = g[0] > this.cx ? 1 : -1;
+    this.drunk.push(...g.slice(1).map((i) => this.slabs[i]).filter((l) => l.real));
     for (const l of this.drunk) this.lv.place.strokes.set(l.p.id, 2);
     this.at('warnBreath', -3, 1, Math.max(0, GULP - 1.1));
   }
@@ -616,24 +725,38 @@ export class Dragon implements RiftBoss {
   private tell(what: 'breath' | 'coil', secs: number): void {
     if (this.stung < 3 || (what === 'breath' ? this.log.drunk : this.log.untied) > 0) return;
     const key = RiftUI.key(), touch = touchUI();
-    this.run.ui.say(what === 'breath' ? (touch ? m('Hold the brush button and drink the ink out of its breath') : m('Hold {key} and drink the ink out of its breath', { key })) : touch ? m('Hold the brush button: draw the ink out of the ring round you') : m('Hold {key}: draw the ink out of the ring round you', { key }), secs);
+    if (this.near) this.run.ui.say(what === 'breath' ? (touch ? m('Hold the brush button and drink the ink out of its breath') : m('Hold {key} and drink the ink out of its breath', { key })) : touch ? m('Hold the brush button: draw the ink out of the ring round you') : m('Hold {key}: draw the ink out of the ring round you', { key }), secs);
     this.run.ui.glow(true);
   }
   private next(): void {
-    const run = this.run, p = run.player, key = RiftUI.key();
-    this.n++;
-    switch (this.pick()) {
+    this.n++; this.choose();
+    const what = this.pick(), x = this.prey.pos.x;
+    // (what is left to chance, or hangs on where they stand, is settled here for all of them)
+    const g = what === 'gulp' ? this.thirst(x) : what === 'breath' || what === 'wave' ? [x > this.cx ? -1 : 1] : what === 'coil' ? [r2(x)] : [this.from];
+    this.tells('db', what, this.preyId, g);
+    this.go(what, g);
+  }
+  private warn(id: string, o: Parameters<Ink['host']['blows']['warn']>[1]): void { if (this.near) this.run.blows.warn(id, o); }
+  /** Which of the floor it drinks: under them, and one beside it (never all: there is always somewhere to go). */
+  private thirst(x: number): number[] {
+    const u = uOf(x), near = this.slabs.filter((l) => l.real).sort((q, w) => Math.abs((q.p.u0 + q.p.u1) / 2 - u) - Math.abs((w.p.u0 + w.p.u1) / 2 - u));
+    return [r2(x), ...near.slice(0, Math.min(this.phase === 3 ? 3 : 2, Math.max(0, near.length - 3))).map((l) => this.slabs.indexOf(l))];
+  }
+  private go(what: string, g: number[]): void {
+    const run = this.run, p = this.prey, key = RiftUI.key();
+    if (what.startsWith('dive') || what === 'storm') this.from = g[0];
+    switch (what) {
       case 'dive': this.dive(); break;
       case 'dive2': this.twice = 1; this.dive(); break;
       case 'dive3': this.twice = 2; this.dive(); break;
       case 'storm': this.twice = 1; this.storm = 11; this.gap = 0.6; this.dive(); break;
       case 'rain': this.rainfall(9); break;
-      case 'tear': this.enter('tear'); this.drops = 4; this.at('warnTear', -2); run.blows.warn('tear', { from: p.pos, secs: 0.9, hint: m('Out from under the red line') }); break;
-      case 'gulp': this.gulp(); run.blows.warn('gulp', { from: this.pos, secs: GULP, hint: m('Strike its throat') }); break;
-      case 'call': for (let i = 0; i < 2; i++) { const s = i ? 1 : -1, a = run.actors.add(i ? KINDS.faint : KINDS.brolly, this.cx + s * (17 - this.in_), this.y, WALK); splash(a.pos.x, this.y, 9); } this.rainfall(6); break;
-      case 'breath': this.hand = p.pos.x > this.cx ? -1 : 1; this.enter('inhale'); this.at('warnBreath', -2); run.blows.warn('breath', { from: this.pos, secs: INHALE, trick: true, hint: m('Ink. Hold {key} and drink it', { key }) }); this.tell('breath', INHALE + BREATH); break;
-      case 'coil': this.low = p.pos.x; this.sip = 0; this.enter('coil'); this.at('warnWind', -4); this.at('swish', -8); run.blows.warn('coil', { from: this.pos, secs: COIL, trick: true, hint: m('A ring of ink. Hold {key} and draw a gap in it', { key }) }); this.tell('coil', COIL + 0.6); break;
-      case 'wave': this.hand = p.pos.x > this.cx ? -1 : 1; this.tick = 0; this.enter('swell'); this.at('roar', -5); this.at('warnTear', -6); run.blows.warn('wave', { from: this.pos, secs: SWELL + 1.4, trick: true, hint: m('Ink a stone and get behind it') }); break;
+      case 'tear': this.enter('tear'); this.drops = 4; this.at('warnTear', -2); this.warn('tear', { from: p.pos, secs: 0.9, hint: m('Out from under the red line') }); break;
+      case 'gulp': this.gulp(g); this.warn('gulp', { from: this.pos, secs: GULP, hint: m('Strike its throat') }); break;
+      case 'call': for (let i = 0; this.led && i < 2; i++) { const s = i ? 1 : -1, a = run.actors.add(i ? KINDS.faint : KINDS.brolly, this.cx + s * (17 - this.in_), this.y, WALK); splash(a.pos.x, this.y, 9); } this.rainfall(6); break;
+      case 'breath': this.hand = g[0] as 1 | -1; this.enter('inhale'); this.at('warnBreath', -2); this.warn('breath', { from: this.pos, secs: INHALE, trick: true, hint: m('Ink. Hold {key} and drink it', { key }) }); this.tell('breath', INHALE + BREATH); break;
+      case 'coil': this.low = g[0]; this.sip = 0; this.enter('coil'); this.at('warnWind', -4); this.at('swish', -8); this.warn('coil', { from: this.pos, secs: COIL, trick: true, hint: m('A ring of ink. Hold {key} and draw a gap in it', { key }) }); this.tell('coil', COIL + 0.6); break;
+      case 'wave': this.hand = g[0] as 1 | -1; this.tick = 0; this.enter('swell'); this.at('roar', -5); this.at('warnTear', -6); this.warn('wave', { from: this.pos, secs: SWELL + 1.4, trick: true, hint: m('Ink a stone and get behind it') }); break;
     }
   }
   /** drops that fall while it does something else */
@@ -706,18 +829,19 @@ void main() {
     this.curve!.getPointAt(clamp01(q), V);
     V.y += Math.sin(this.t * 1.9) * 0.7 * (1 - k);
     const w = 1 - Math.exp(-8 * dt);
-    const ox = a[12], oz = a[14];
+    const n4 = 12 + 9 * this.seat, ox = a[n4], oz = a[n4 + 2];
     this.lead(b, a[0] + (V.x - a[0]) * w, a[1] + (V.y - a[1]) * w, a[2] + (V.z - a[2]) * w);
     b.jaw = damp(b.jaw, 0.1, 5, dt); this.lv.gloom = damp(this.lv.gloom, 0, 2, dt);
     this.pos.x = a[0]; this.pos.y = a[1]; this.pos.z = a[2];
     // you sit behind its horns; looking about is yours
     run.host.renderer.setHeldVisible(false); // (the change of view shows it again)
     const mount = smooth(this.t / 0.8);
-    p.pos.x += (a[12] - p.pos.x) * mount; p.pos.y += (a[13] + 0.85 - p.pos.y) * mount; p.pos.z += (a[14] - p.pos.z) * mount;
+    p.pos.x += (a[n4] - p.pos.x) * mount; p.pos.y += (a[n4 + 1] + 0.85 - p.pos.y) * mount; p.pos.z += (a[n4 + 2] - p.pos.z) * mount;
     p.vel.x = p.vel.y = p.vel.z = 0; p.clearFall(); p.untouchable = true;
+    for (const [id, at] of this.seats) { const i = 12 + 9 * this.seatOf(id); at.x = a[i]; at.y = a[i + 1] + 0.85; at.z = a[i + 2]; }
     // you look ahead and a little to the scroll below, until you look for yourself; then you turn with it
-    if (Math.hypot(a[12] - ox, a[14] - oz) > 0.02) {
-      const go = Math.atan2(-(a[12] - ox), -(a[14] - oz));
+    if (Math.hypot(a[n4] - ox, a[n4 + 2] - oz) > 0.02) {
+      const go = Math.atan2(-(a[n4] - ox), -(a[n4 + 2] - oz));
       if (Math.abs(turnTo(this.set, p.yaw)) > 0.03 && this.t > 0.3) this.own = true;
       if (this.own) p.yaw += turnTo(this.yaw0, go); else { p.yaw += turnTo(p.yaw, go + 0.42 * Math.min(1, run.host.renderer.camera.aspect / 1.5)) * (1 - Math.exp(-2.6 * dt)); p.pitch = damp(p.pitch, -0.16, 2, dt); }
       this.set = p.yaw; this.yaw0 = go;
@@ -726,6 +850,15 @@ void main() {
     if (k > 0.7 && !this.banked) { this.banked = true; this.lv.bank(); }
     if (k >= 1) this.land();
   }
+  /** friends sit one behind the other */
+  private seats = new Map<number, { x: number; y: number; z: number }>();
+  /** where a friend sits, while you ride */
+  sits(id: number): { x: number; y: number; z: number } | null {
+    if (this.state !== 'ride' || this.t < 1) { this.seats.clear(); return null; }
+    let q = this.seats.get(id); if (!q) this.seats.set(id, q = { ...this.pos }); return q;
+  }
+  private seatOf(id: number): number { return this.run.party!.standing().filter((s) => s.id < id).length; }
+  private get seat(): number { return this.run.party ? this.seatOf(this.run.party.me) : 0; }
   private banked = false;
   /** the way you were last turned, and whether you have looked about since */
   private set = 0;

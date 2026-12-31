@@ -27,9 +27,13 @@ export class Blots {
     b.on = true; b.x = x; b.y = y; b.vx = vx; b.vy = vy; b.dmg = dmg; b.r = r; b.t = 0; b.wait = wait;
   }
   /** In an arc to where somebody will be. */
-  lob(x: number, y: number, tx: number, ty: number, dmg: number, secs = 0.95): void { this.add(x, y, (tx - x) / secs, (ty - y) / secs + G * secs / 2, dmg, 0.2, 0); }
+  lob(x: number, y: number, tx: number, ty: number, dmg: number, secs = 0.95): void { this.tell(x, y, (tx - x) / secs, (ty - y) / secs + G * secs / 2, dmg, 0.2, 0); this.add(x, y, (tx - x) / secs, (ty - y) / secs + G * secs / 2, dmg, 0.2, 0); }
   /** Straight down after `wait` seconds of hanging there. */
-  drop(x: number, y: number, dmg: number, wait: number): void { this.add(x, y, 0, 0, dmg, 0.34, wait); }
+  drop(x: number, y: number, dmg: number, wait: number): void { this.tell(x, y, 0, 0, dmg, 0.34, wait); this.add(x, y, 0, 0, dmg, 0.34, wait); }
+
+  /** Friends see it fly as well, and each game looks after its own player. */
+  private tell(...v: number[]): void { this.run.party?.level('blot', ...v.map((q) => Math.round(q * 100) / 100)); }
+  told(v: number[]): void { this.add(...(v as [number, number, number, number, number, number, number])); }
 
   /** A gust turns round what flies there. */
   blow(x: number, y: number, dx: number, reach: number): void {

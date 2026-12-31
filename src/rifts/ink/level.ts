@@ -14,6 +14,7 @@ import { m, type Msg } from '../../i18n';
 import type { Spot } from '../build';
 import type { Mood } from '../audio';
 import type { Actor } from '../run/Actors';
+import type { Mate } from '../together/Party';
 import type { RiftBoss } from '../run/Boss';
 import { OUT } from '../run/Guide';
 import { Level, type Air, type Cue, type Goal, type Part } from '../run/Level';
@@ -40,6 +41,7 @@ import { FULL, Pot } from './hud';
 import type { Cast } from '../folk/cast';
 import { Pieces, type Live } from './pieces';
 import { InkScene } from './scene';
+import { InkShare } from './share';
 import { K } from './ids';
 import { COURT, sheet, uOf, WALK, wx, type Group } from './scroll';
 
@@ -65,6 +67,11 @@ interface Fight { g: Group; state: 'wait' | 'on' | 'done'; wave: number; t: numb
 
 export class Ink extends Level implements Inked {
   override readonly kinds = KINDS;
+  /** what friends share of it */
+  private share_: InkShare | null = null;
+  override get shared(): InkShare { return this.share_ ??= new InkShare(this, this.run); }
+  /** a friend's dragon, sweeping through */
+  guest: Flight | null = null;
   readonly manner = new Brushwork(this.run);
   override readonly paper = true;
   readonly parts: Part[] = [
@@ -157,8 +164,27 @@ export class Ink extends Level implements Inked {
   get lamps(): Live[] { return this.pieces.all.filter((l) => l.p.kind === 'lamp'); }
   get u(): number { return uOf(this.run.player.pos.x); }
   /** the part of the scroll you are in: past its camp, lit or not */
-  override get leg(): number { const u = this.u; let i = this.run.part; while (i + 1 < this.parts.length && u > this.camps[i + 1]) i++; return i; }
+  override get leg(): number { return this.legOf(this.u); }
+  private legOf(u: number): number { let i = this.run.part; while (i + 1 < this.parts.length && u > this.camps[i + 1]) i++; return i; }
   private camps: number[] = [];
+
+  // --- friends ---
+
+  /** does this game play it? */
+  private mine(a: Actor): boolean { return !this.run.party || this.run.party.owns(a); }
+  /** everybody who is up, you among them */
+  private get here(): { x: number; y: number; z: number }[] { const q = this.run.party; return q ? q.standing().map((s) => s.p.pos) : this.run.player.dead ? [] : [this.run.player.pos]; }
+  /** the others who are up */
+  private get mates(): Mate[] { const q = this.run.party; return q ? [...q.mates.values()].filter((f) => f.here && !f.dead) : []; }
+  /** Ink holds it: the game that plays it says so. */
+  private grips(a: Actor): void { if (this.mine(a)) hold(a, this.run); else this.shared.say('hold', a.net!.id); }
+  /** Only you are back at the camp; the others play on. */
+  override returned(_i: number): void {
+    this.ink = this.full; this.drip = 0; this.rich = 0; this.drink.stop(); this.fly = null; this.safe = this.perch = null; this.dragon.outside();
+    this.run.view.set(SIDE, 0); this.run.view.cut(); this.look_ = 0;
+  }
+  /** (the picture of its court, or the usual one) */
+  frame(court: Shot | null): void { this.run.view.set(court ?? SIDE); }
 
   // --- hints ----------------------------------------------------------------------------------
 
@@ -231,7 +257,7 @@ export class Ink extends Level implements Inked {
    *  camera goes on. Only round the camp colour spreads, slowly. */
   override pass(i: number): void {
     const c = this.run.map.at(this.parts[i].camp);
-    for (const f of this.fights) if (f.g.part < i) { f.state = 'done'; f.wave = -1; f.t = 0; f.queue.length = 0; }
+    for (const f of this.fights) if (f.g.part < i && !(this.run.party && f.state === 'on')) { f.state = 'done'; f.wave = -1; f.t = 0; f.queue.length = 0; }
     this.colour.splash(uOf(c.x), c.y + 2, 13, 8, 1.8);
     this.ink = this.full; this.drip = 0;
     if (i === 5) { this.dragon.begin(); if (this.dragon.tamed) this.begin(i); }
@@ -243,7 +269,8 @@ export class Ink extends Level implements Inked {
   private within(l: Live): boolean {
     const p = l.p, P = this.run.player, hits = (x: number, y: number, w: number, h: number): boolean => { const u = uOf(x); return u + w > p.u0 - 0.5 && u - w < p.u1 + 0.5 && y + h > p.y0 && y < p.y1 + 1; };
     if (!P.dead && hits(P.pos.x, P.pos.y, 0.35, 1.8)) return true;
-    for (const a of this.run.actors.list) if (!a.dead && !a.n.dragon && hits(a.pos.x, a.pos.y, a.kind.box.w / 2, a.kind.box.h)) this.run.actors.hit(a, { dmg: 30, x: a.pos.x + 1, z: WALK, push: 0, lift: 0, heavy: true, from: 'world' });
+    if (this.run.party) for (const f of this.mates) if (hits(f.pos.x, f.pos.y, 0.35, 1.8)) return true;
+    for (const a of this.run.actors.list) if (!a.dead && !a.n.dragon && this.mine(a) && hits(a.pos.x, a.pos.y, a.kind.box.w / 2, a.kind.box.h)) this.run.actors.hit(a, { dmg: 30, x: a.pos.x + 1, z: WALK, push: 0, lift: 0, heavy: true, from: 'world' });
     return false;
   }
   private became(l: Live): void {
@@ -329,10 +356,11 @@ export class Ink extends Level implements Inked {
       const X = x0 + s * i, Y = y0 + Math.round(d.y * i * 0.9);
       if (w.getBlock(X, Y, 8) || w.getBlock(X, Y + 1, 8)) { if (i > 2) break; continue; }
       const c: Drawn = { x: X, y: Y, t: 4.2 + i * 0.12 };
-      for (let q = 7; q <= 9; q++) w.setBlock(X, Y, q, K.SLATE);
-      this.drawn.push(c);
+      this.draws(c);
     }
+    if (this.run.party && this.drawn.length) this.shared.say('line', this.drawn.filter((c) => c.t > 4).map((c) => [c.x, c.y, Math.round(c.t * 10) / 10]));
   }
+  draws(c: Drawn): void { for (let q = 7; q <= 9; q++) this.run.world.setBlock(c.x, c.y, q, K.SLATE); this.drawn.push(c); }
   /** what the brush has drawn and will run off again */
   private drawn: Drawn[] = [];
   private dry(dt: number, all = false): void {
@@ -348,21 +376,22 @@ export class Ink extends Level implements Inked {
   override gust(x: number, y: number, _z: number, d: { x: number }, reach: number): void { this.blots.blow(x, y, d.x < 0 ? -1 : 1, reach); }
 
   /** It comes down: what is there takes its colour, who is there is held. */
-  private land(u: number, y: number, big = 0): void {
+  land(u: number, y: number, big = 0, yours = true): void {
+    if (yours) this.shared.say('ink', Math.round(u * 100) / 100, Math.round(y * 100) / 100, big);
     const run = this.run, RX = big ? 8.4 : 5, RY = big ? 6.2 : 4.3;
-    if (big) { run.shake(0.3, 0.16); run.sfx('slam', { vol: 0.6, pitch: -2 }); splash(wx(u), y, 30); }
+    if (big) { if (yours) run.shake(0.3, 0.16); run.sfx('slam', { vol: 0.6, pitch: -2 }); splash(wx(u), y, 30); }
     this.colour.splash(u, y, RX, RY);
     this.pieces.ink(u, y, RX, RY);
-    this.dragon.inked(wx(u), y, RX, RY);
+    if (yours) this.dragon.inked(wx(u), y, RX, RY);
     run.crew.reach(wx(u), y, RX, RY);
     let n = 0;
     for (const a of run.actors.list) {
       if (a.dead || a.n.dragon) continue;
       const x = (uOf(a.pos.x) - u) / (RX + a.kind.box.w / 2), e = (a.my - y) / (RY + a.kind.box.h / 2);
-      if (x * x + e * e < 1) { hold(a, run); n++; if (big && a.n.held > 0) { a.n.marks = 1; run.actors.hit(a, { dmg: 6, x: wx(u), z: WALK, push: 2, lift: 0, heavy: false, from: 'world' }); } }
+      if (x * x + e * e < 1) { n++; if (!this.mine(a)) continue; hold(a, run); if (big && a.n.held > 0) { a.n.marks = 1; run.actors.hit(a, { dmg: 6, x: wx(u), z: WALK, push: 2, lift: 0, heavy: false, from: 'world' }); } }
     }
-    this.did.held += n;
-    if (n > 1) run.shake(0.12, 0.05);
+    if (yours) this.did.held += n;
+    if (n > 1 && yours) run.shake(0.12, 0.05);
     const X = wx(u);
     for (let i = 0, c = particles.amount(12); i < c; i++) particles.add({ kind: P.INK, x: X + (Math.random() - 0.5) * RX * 1.7, y: y + (Math.random() - 0.3) * RY, z: 10.2, vx: 0, vy: -1 - Math.random() * 2, life: 0.5 + Math.random() * 0.5, size: 0.074, grow: 0.031, r: 0.02, g: 0.022, b: 0.03, a: 0.8, grav: 6, lit: LIT.SELF, outT: 0.3 });
   }
@@ -381,7 +410,7 @@ export class Ink extends Level implements Inked {
     // full of ink when it goes: that splashes whoever stands beside it, and so on
     if (a.n.held > 0 && !a.n.popped) {
       let n = 0;
-      for (const o of this.run.actors.list) if (o !== a && !o.dead && !o.n.dragon && !(o.n.held > 0) && Math.hypot(o.pos.x - a.pos.x, o.my - a.my) < 3.4) { hold(o, this.run); n++; }
+      for (const o of this.run.actors.list) if (o !== a && !o.dead && !o.n.dragon && !(o.n.held > 0) && Math.hypot(o.pos.x - a.pos.x, o.my - a.my) < 3.4) { this.grips(o); n++; }
       if (n) { this.run.sfx('splash', { x: a.pos.x, y: a.my, z: WALK, vol: 0.6 }); splash(a.pos.x, a.my, 14); this.did.held += n; }
     }
     if (this.ink < this.full) this.ink++;
@@ -425,6 +454,7 @@ export class Ink extends Level implements Inked {
     this.blots.update(dt);
     if (this.soon === 5 && this.leg < 5) this.dragon.floor(); // (its floor is there before you see it)
     this.dragon.update(dt, real);
+    if (this.guest?.out && !this.guest.update(dt)) this.guest.stop();
     this.flowing(real);
     this.pot.gloom(this.gloom);
     this.air.open = run.view.away;
@@ -481,22 +511,32 @@ export class Ink extends Level implements Inked {
     this.lastY = p.pos.y;
   }
 
+  /** What a friend's game says of a boat: over to that, softly. */
+  readonly led: number[] = [];
+  /** Is a friend on it? */
+  private aboard(b: Ink['boats'][0], deck: number): boolean { return this.mates.some((f) => Math.abs(uOf(f.pos.x) - b.u) < 3.9 && Math.abs(f.pos.y - deck) < 0.8 && f.vel.y < 4); }
+  /** which of them you are on (-1: none) */
+  riding = -1;
+
   /** Boats: they go when you are on them, wait when you are not, and come back if they left without you. */
   private ferry(dt: number): void {
-    const p = this.run.player, t = this.run.t;
-    for (const b of this.boats) {
+    const p = this.run.player, t = this.run.t, with_ = !!this.run.party;
+    this.riding = -1;
+    for (const [i, b] of this.boats.entries()) {
       const { p: q } = b.l, deck = q.y1 + 0.55 + Math.sin(t * 1.7) * 0.05, at = this.place.boats[q.name].at;
       at.position.set(wx(b.u), deck, WALK); at.rotation.z = Math.sin(t * 1.3) * 0.02;
       at.visible = Math.abs(this.u - b.u) < 60;
-      if (!b.l.real || !at.visible) continue;
+      if (!b.l.real || (!at.visible && !with_)) continue;
       const on = Math.abs(this.u - b.u) < 3.9 && p.vel.y <= 0.01 && p.pos.y > deck - 0.7 && p.pos.y - (this.lastY > deck - 0.01 ? 0 : 0.1) <= deck + 0.02;
       let v = 0;
-      if (on) { p.pos.y = deck; p.vel.y = 0; p.onGround = true; b.on = 0.5; if (b.u < b.to) v = q.speed; } else {
+      if (on) this.riding = i;
+      if (on) { p.pos.y = deck; p.vel.y = 0; p.onGround = true; b.on = 0.5; if (b.u < b.to) v = q.speed; } else if (with_ && this.aboard(b, deck)) { b.on = 0.5; if (b.u < b.to) v = q.speed; } else {
         b.on -= dt;
-        if (b.on < -2.5) v = this.u < b.u - 4 && b.u > b.from ? -6 : this.u > b.u + 4 && b.u < b.to ? 6 : 0;
+        if (b.on < -2.5 && with_) { const us = this.here.map((w) => uOf(w.x)); v = us.some((w) => w < b.u - 4 && w > b.u - 70) && b.u > b.from ? -6 : us.some((w) => w > b.u + 4) && b.u < b.to ? 6 : 0; } else if (b.on < -2.5) v = this.u < b.u - 4 && b.u > b.from ? -6 : this.u > b.u + 4 && b.u < b.to ? 6 : 0;
       }
       const was = b.u;
-      b.u = Math.max(b.from, Math.min(b.to, b.u + v * dt));
+      let more = 0; if (this.led[i]) { more = this.led[i] * Math.min(1, dt * 5); this.led[i] -= more; }
+      b.u = Math.max(b.from, Math.min(b.to, b.u + v * dt + more));
       if (on) {
         p.pos.x -= b.u - was;
         // (its ends hold you while it is out on the water)
@@ -516,14 +556,14 @@ export class Ink extends Level implements Inked {
     run.sfx('slam', { x, y, z: WALK, vol: 0.6, pitch: 2 }); run.shake(0.2, 0.1);
     for (let i = 0, n = particles.amount(46); i < n; i++) { const u = Math.random() * Math.PI, v = 3 + Math.random() * 6; particles.add({ kind: P.INK, x: x + (Math.random() - 0.5), y: y + 0.2, z: 8 + Math.random() * 2.4, vx: Math.cos(u) * v, vy: -Math.sin(u) * v * 0.9, life: 0.35 + Math.random() * 0.4, size: 0.372, grow: 0.093, r: 0.5, g: 0.05 + Math.random() * 0.16, b: 0.02, a: 0.9, lit: LIT.SELF, drag: 1.5, outT: 0.3 }); }
     this.manner.marks.add({ kind: M.WASH, x, y: y - 2, z: 7.05, dx: 1, w: 6.5, h: 5, grow: 1.35, life: 0.9, color: 0xc2512c, a: 0.75 });
-    for (const a of run.actors.list) if (!a.dead && Math.abs(a.pos.x - x) < 4.4 && a.my < y + 1.5 && a.my > y - 6) run.actors.hit(a, { dmg: 14, x, z: WALK, push: 5, lift: 6, heavy: true, from: 'world' });
+    for (const a of run.actors.list) if (!a.dead && Math.abs(a.pos.x - x) < 4.4 && a.my < y + 1.5 && a.my > y - 6 && this.mine(a)) run.actors.hit(a, { dmg: 14, x, z: WALK, push: 5, lift: 6, heavy: true, from: 'world' });
     this.did.fire++;
   }
 
   /** Whoever stands right behind a wall that goes up. */
   private scorch(q: Live): void {
     const run = this.run, x = wx(q.p.u0);
-    for (const a of run.actors.list) if (!a.dead && Math.abs(a.pos.x - x) < 3.2 && Math.abs(a.pos.y - q.p.y0) < 5) { run.actors.hit(a, { dmg: 14, x, z: WALK, push: 5, lift: 6, heavy: true, from: 'world' }); this.did.fire++; }
+    for (const a of run.actors.list) if (!a.dead && Math.abs(a.pos.x - x) < 3.2 && Math.abs(a.pos.y - q.p.y0) < 5 && this.mine(a)) { run.actors.hit(a, { dmg: 14, x, z: WALK, push: 5, lift: 6, heavy: true, from: 'world' }); this.did.fire++; }
   }
 
   /** Streams that carry you up, bamboo that throws you, vines. */
@@ -561,7 +601,7 @@ export class Ink extends Level implements Inked {
       l.out += dt / THING;
       d.stream(wx(q.u0 + Math.random() * (q.u1 - q.u0)), q.y0 + Math.random() * (q.y1 - q.y0 + 1), x, y, dt * 60);
       if (l.out < 1) continue;
-      this.pieces.drain(l);
+      this.pieces.drain(l); this.shared.say('drain', this.pieces.all.indexOf(l));
       d.log.things++; if (q.kind === 'ink') { d.log.thick++; this.did.thick++; }
       d.gain();
       this.run.sfx('wash', { x: wx((q.u0 + q.u1) / 2), y: q.y1, z: 8.5, vol: 0.5, pitch: 4 });
@@ -570,8 +610,12 @@ export class Ink extends Level implements Inked {
   }
   /** what is under your feet stays */
   private stands(l: Live): boolean {
-    const p = this.run.player, u = this.u, q = l.p;
-    if (q.kind === 'flow' || q.kind === 'vine') return u > q.u0 - 1 && u < q.u1 + 1 && p.pos.y > q.y0 - 0.5 && p.pos.y < q.y1 + 1.5 && (q.kind === 'flow' || p.onLadder);
+    if (this.run.party && this.mates.some((f) => this.under(l, uOf(f.pos.x), f.pos.y, true))) return true;
+    return this.under(l, this.u, this.run.player.pos.y, this.run.player.onLadder);
+  }
+  private under(l: Live, u: number, y: number, climbs: boolean): boolean {
+    const p = { pos: { y } }, q = l.p;
+    if (q.kind === 'flow' || q.kind === 'vine') return u > q.u0 - 1 && u < q.u1 + 1 && p.pos.y > q.y0 - 0.5 && p.pos.y < q.y1 + 1.5 && (q.kind === 'flow' || climbs);
     return u > q.u0 - 0.9 && u < q.u1 + 0.9 && p.pos.y > q.y1 + 0.5 && p.pos.y < q.y1 + 2.2;
   }
 
@@ -582,17 +626,19 @@ export class Ink extends Level implements Inked {
     const run = this.run, u = this.u, list = run.actors.list;
     let big: Actor | null = null;
     for (const a of list) if (a.kind.id === 'seal' && !a.dead) big = a;
-    if (this.dragon.fighting) run.ui.foe(this.dragon.name, this.dragon.hp / this.dragon.maxHp); else run.ui.foe(big ? m('The Walking Seal') : null, big ? big.hp / big.maxHp : 0);
+    if (this.dragon.fighting && this.dragon.near) run.ui.foe(this.dragon.name, this.dragon.hp / this.dragon.maxHp); else run.ui.foe(big ? m('The Walking Seal') : null, big ? big.hp / big.maxHp : 0);
+    const here = this.here, with_ = !!run.party;
+    if (with_ && !run.party!.leads) return; // (whoever leads says who comes)
     for (const f of this.fights) {
-      if (f.state === 'done' || run.player.dead) continue;
+      if (f.state === 'done' || !here.length) continue;
       if (f.state === 'wait') {
-        if (f.g.part !== this.leg || u < f.g.u || u > f.g.u1 + 6 || Math.abs(run.player.pos.y - f.g.y) > 9) continue;
+        if (!here.some((w) => { const q = uOf(w.x); return f.g.part === this.legOf(q) && q >= f.g.u && q <= f.g.u1 + 6 && Math.abs(w.y - f.g.y) <= 9; })) continue;
         f.state = 'on'; f.wave = 0; f.t = 0; f.queue.length = 0;
         for (const a of list) if (!a.dead && a.n.was === this.mark(f)) this.dismiss(a); // (those left over from last time: here they come anew)
-      } else if (u < Math.min(f.g.u, f.g.u0) - AWAY || u > f.g.u1 + AWAY || Math.abs(run.player.pos.y - f.g.y) > AWAY) {
+      } else if (here.every((w) => { const q = uOf(w.x); return q < Math.min(f.g.u, f.g.u0) - AWAY || q > f.g.u1 + AWAY || Math.abs(w.y - f.g.y) > AWAY; })) {
         // gone past it: it begins again for whoever comes back, and nobody of it stays behind to fill the scroll
         f.state = 'wait'; f.wave = -1; f.queue.length = 0;
-        for (const a of list) if (!a.dead && a.n.group === this.mark(f)) { if (this.afar(a)) this.dismiss(a); else { a.n.group = -1; a.n.was = this.mark(f); } }
+        for (const a of list) if (!a.dead && a.n.group === this.mark(f)) { if (this.afar(a)) this.dismiss(a); else { run.party?.claim(a, true); a.n.group = -1; a.n.was = this.mark(f); } }
         continue;
       }
       const w = f.g.waves[f.wave];
@@ -602,27 +648,33 @@ export class Ink extends Level implements Inked {
         if (f.queue.includes(i)) return;
         if (f.t < 0.1 + at) { left++; return; }
         // (never more than twelve at once: then somebody from further back has to go)
-        if (run.actors.count() >= 12) { const o = list.find((a) => !a.dead && !a.n.dragon && a.n.group !== this.mark(f) && this.afar(a)); if (!o) { left++; return; } this.dismiss(o); }
+        if (run.actors.count() >= (with_ ? 16 : 12)) { const o = list.find((a) => !a.dead && !a.n.dragon && a.n.group !== this.mark(f) && this.afar(a)); if (!o) { left++; return; } this.dismiss(o); }
         f.queue.push(i); this.raise(k, au, ay, f);
+        if (with_ && k !== 'seal') { const e = (run.party!.size - 1) * 0.5; for (let j = Math.floor(e) + (e % 1 && i % 2 === 0 ? 1 : 0); j > 0; j--) this.raise(k, au + (j % 2 ? 0.7 : -0.7), ay, f); }
       });
       if (left) continue;
       let alive = 0;
       for (const a of list) if (!a.dead && a.n.group === this.mark(f)) alive++;
       if (alive > (f.wave < f.g.waves.length - 1 ? 1 : 0)) continue;
-      if (f.wave < f.g.waves.length - 1) { f.wave++; f.t = 0; f.queue.length = 0; } else {
-        f.state = 'done';
-        for (const l of this.pieces.all) if (l.p.lock === f.g.id) this.pieces.burn(l);
-        if (this.pieces.all.some((l) => l.p.lock === f.g.id)) { run.sfx('gate'); run.player.hp = Math.min(20, run.player.hp + 6); }
-      }
+      if (f.wave < f.g.waves.length - 1) { f.wave++; f.t = 0; f.queue.length = 0; } else this.won(f);
     }
+  }
+  /** Nobody is left: what they held shut opens. */
+  won(f: Fight): void {
+    const run = this.run;
+    f.state = 'done';
+    for (const l of this.pieces.all) if (l.p.lock === f.g.id) this.pieces.burn(l);
+    if (this.pieces.all.some((l) => l.p.lock === f.g.id)) { run.sfx('gate'); if (!run.player.dead) run.player.hp = Math.min(20, run.player.hp + 6); }
   }
   private mark(f: Fight): number { return f.g.waves.length * 1000 + this.fights.indexOf(f); }
   /** out of the picture, or shut off from you */
-  private afar(a: Actor): boolean { const p = this.run.player.pos; return Math.abs(a.pos.x - p.x) > 19 || Math.abs(a.my - p.y) > 14 || (Math.abs(a.pos.x - p.x) > 9 && this.pieces.walled(this.u, uOf(a.pos.x), p.y)); }
-  private dismiss(a: Actor): void { a.dead = true; a.gone = 9; this.run.blows.off(a.kind.id, a); }
+  private afar(a: Actor): boolean { return this.run.party ? this.here.every((w) => this.off_(a, w)) : this.off_(a, this.run.player.pos); }
+  private off_(a: Actor, p: { x: number; y: number }): boolean { return Math.abs(a.pos.x - p.x) > 19 || Math.abs(a.my - p.y) > 14 || (Math.abs(a.pos.x - p.x) > 9 && this.pieces.walled(uOf(p.x), uOf(a.pos.x), p.y)); }
+  private dismiss(a: Actor): void { if (this.run.party) { this.run.party.claim(a, true); this.run.party.gone(a); } a.dead = true; a.gone = 9; this.run.blows.off(a.kind.id, a); }
   private raise(k: Group['waves'][0][0][0], u: number, y: number, f: Fight): void {
     const run = this.run, x = wx(u), a = run.actors.add(KINDS[k], x, y + (k === 'crane' ? 0 : 0.02), WALK, 1, run.player.pos.x < x ? Math.PI / 2 : -Math.PI / 2);
     a.n.group = this.mark(f);
+    if (run.party) { if (k === 'seal') a.hp = a.maxHp = Math.round(a.maxHp * (1 + 0.6 * (run.party.size - 1))); const near = run.party.standing().sort((s, t) => Math.hypot(s.p.pos.x - x, s.p.pos.y - y) - Math.hypot(t.p.pos.x - x, t.p.pos.y - y)), few = near.find((s) => !run.actors.list.some((o) => !o.dead && o.kind.speed && o.net?.owner === s.id) && Math.abs(s.p.pos.x - x) < 24) ?? near[0]; run.party.add(a, few?.id); this.shared.say('came', Math.round(x * 10) / 10, Math.round(y * 10) / 10, k === 'seal' ? 30 : 9); }
     splash(x, y, k === 'seal' ? 30 : 9);
     run.sfx('swish', { x, y, z: WALK, pitch: 2, vol: 0.5 });
   }
@@ -630,10 +682,17 @@ export class Ink extends Level implements Inked {
   // --- the rain ---------------------------------------------------------------------------------------------------
 
   /** Shelters: under a roof the rain stops, and starts again behind you when you leave. */
+  private roof = new Set<number>();
   private raining(dt: number): void {
-    const run = this.run, p = run.player, u = this.u;
-    let on = this.leg === 3 && u > this.road[0] && u < this.road[1] && !p.dead;
-    if (on) for (const s of this.sheet.spots.shelter) if (u > s[0] - 0.7 && u < s[1] + 0.7) on = false;
+    const run = this.run, p = run.player, own = this.u, open = (q: number): boolean => this.legOf(q) === 3 && q > this.road[0] && q < this.road[1] && !this.sheet.spots.shelter.some((s) => q > s[0] - 0.7 && q < s[1] + 0.7);
+    const mine = !p.dead && open(own);
+    let u = own, on = mine;
+    if (run.party) { // (it comes for whoever is last of those out in the open)
+      const all = run.party.standing().map((s) => ({ id: s.id, u: uOf(s.p.pos.x) })), out = all.filter((s) => open(s.u));
+      on = out.length > 0; if (on) u = Math.min(...out.map((s) => s.u));
+      for (const s of out) if (this.roof.has(s.id) && s.u < this.rain + 4) this.rain = Math.min(this.rain, s.u - LEAD);
+      this.roof = new Set(all.filter((s) => !open(s.u)).map((s) => s.id));
+    }
     if (on && this.rainK < 0.02) this.rain = u - LEAD;
     this.rainK = damp(this.rainK, on ? 1 : 0, on ? 1.6 : 2.4, dt);
     if (on) {
@@ -646,10 +705,10 @@ export class Ink extends Level implements Inked {
     if (this.rainK < 0.4) return;
     // what it has passed is washed out
     // (not what is close to somebody in the straw cloak)
-    const dry = wears(p, E.STRAW_CLOAK) ? u - CLOAK.dry : Infinity;
+    const dry = wears(p, E.STRAW_CLOAK) ? own - CLOAK.dry : Infinity;
     this.colour.wash(this.rain - 16, Math.min(this.rain, dry), 100, 150, dt * 1.6);
     for (const l of this.pieces.all) if (l.p.u1 < dry && l.real && l.p.part === 3 && l.p.kind !== 'raft' && l.p.kind !== 'ink' && l.p.u1 < this.rain - 1 && l.p.u1 > this.rain - 40) this.pieces.unmake(l, false);
-    if (u < this.rain - 0.5 && !p.dead) {
+    if (own < this.rain - 0.5 && !p.dead && (mine || !run.party)) {
       this.wet += dt;
       if (this.wet > 0.8) { this.wet = 0; run.strike(2, p.pos.x + 2, p.pos.z, 2, 'Washed out by the ink rain'); run.sfx('wash', { vol: 0.6 }); }
     } else this.wet = 0.4;
@@ -669,11 +728,11 @@ export class Ink extends Level implements Inked {
   override rescue(): (Spot & { up?: 1 | -1 }) | null {
     if (this.deep) return this.safe;
     this.rainK = 0; this.ink = Math.max(this.ink, 3);
-    if (this.dragon.fighting) { const l = this.pieces.named('slab')[3]; this.pieces.make(l); return { ...this.run.map.at('eye'), up: 1 }; }
+    if (this.dragon.fighting) { const l = this.pieces.named('slab')[3]; this.pieces.make(l); this.shared.say('make', this.pieces.all.indexOf(l)); return { ...this.run.map.at('eye'), up: 1 }; }
     if (this.dragon.tamed) return { ...this.run.map.at('start'), up: 1 };
     // the boat is waiting where you can get at it
-    if (this.safe) for (const b of this.boats) if (uOf(this.safe.x) < b.u) { b.u = b.from; b.on = 0; }
-    if (this.perch) this.pieces.make(this.perch, true);
+    if (this.safe) for (const b of this.boats) if (uOf(this.safe.x) < b.u && !(this.run.party && this.aboard(b, b.l.p.y1 + 0.55))) { b.u = b.from; b.on = 0; this.shared.say('boat', this.boats.indexOf(b), b.u, 1); }
+    if (this.perch) { this.pieces.make(this.perch, true); this.shared.say('make', this.pieces.all.indexOf(this.perch)); }
     return this.safe ? { ...this.safe, up: 1 } : null;
   }
   override mood(): Partial<Mood> { if (this.deep) return CALM; return { colour: this.dragon.phase > 0 ? this.dragon.tint : this.shareK * 1.3 }; }
@@ -702,7 +761,7 @@ export class Ink extends Level implements Inked {
 
   dispose(): void {
     this.run.host.root.classList.remove('ink-rift');
-    this.colour.dispose(); this.place.dispose(); this.blots.dispose(); this.blank?.dispose(); this.carps.dispose(); this.pot.dispose(); this.dragon.dispose(); this.feat.dispose(); this.deep?.dispose();
+    this.colour.dispose(); this.place.dispose(); this.blots.dispose(); this.blank?.dispose(); this.carps.dispose(); this.pot.dispose(); this.dragon.dispose(); this.feat.dispose(); this.guest?.dispose(); this.deep?.dispose();
     field.blots = null; field.run = null;
   }
 }
