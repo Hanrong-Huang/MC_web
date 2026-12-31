@@ -467,7 +467,7 @@ html:not(.touch-ui) #app.has-minimap #explorer-map { top: calc(78px + var(--map,
 .pause-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .pause-grid .mc-btn { padding-left: 2px; padding-right: 2px; justify-content: flex-start; }
 .pause-grid .pause-full { grid-column: 1 / -1; justify-content: center; }
-.pause-rift { display: flex; gap: 6px; } .pause-rift.hidden { display: none; } .pause-rift .mc-btn { flex: 1 1 0; min-width: 0; }
+.pause-rift { display: flex; flex-wrap: wrap; gap: 6px; } .pause-rift.hidden { display: none; } .pause-rift .mc-btn { flex: 1 1 auto; }
 .pause-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 
 /* settings */
