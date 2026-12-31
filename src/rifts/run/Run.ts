@@ -494,6 +494,7 @@ export class Run implements PlayerRules {
     const medal = s.time <= gold && s.falls <= falls ? 3 : s.time <= gold * 2 && s.falls <= falls + 3 ? 2 : 1;
     const old = b.cleared;
     (s.bag ??= {}).paid = 1;
+    this.party?.band.shut(); // (whoever comes now begins a run of their own)
     const best = old?.time ?? null;
     b.cleared = { time: old ? Math.min(old.time, Math.round(s.time)) : Math.round(s.time), falls: old ? Math.min(old.falls, s.falls) : s.falls, day: old?.day ?? this.host.day(), medal: Math.max(old?.medal ?? 0, medal), hard: Math.max(old?.hard ?? 0, hard) };
     const shards = first ? 3 : medal + hard;
