@@ -233,7 +233,7 @@ export class Badge {
     const on = a.on, own = a.own() === c, touch = touchUI(), face: readonly AbilityId[] = a.then && !own ? [c, a.then] : [c], key = face.join('+'), rest = on || own ? 0 : a.rest[c], b = on ? a.partner() : null;
     const small = a.unseen.hidden ? 'hid' : a.unseen.found > 0 ? 'found' : '';
     const ready = b && on!.age > 0.2 && !a.slam ? b : null;
-    const state = `${show ? 1 : 0}${touch ? 1 : 0}${key}${on ? 1 : 0}${a.over ?? ''}${rest > 0 ? 'r' : ''}${ready ?? ''}${own ? 'o' : ''}${a.then ?? ''}${a.then && a.rest[a.then] > 0 ? 'q' : ''}${a.here ? '' : 'x'}${small}`;
+    const state = `${show ? 1 : 0}${touch ? 1 : 0}${key}${on ? 1 : 0}<${a.over ?? ''}>${rest > 0 ? 'r' : ''}${ready ?? ''}${own ? 'o' : ''}${a.then ?? ''}${a.then && a.rest[a.then] > 0 ? 'q' : ''}${a.here ? '' : 'x'}${small}`;
     if (state !== this.drawn) {
       this.drawn = state;
       this.box.classList.toggle('shown', show); document.documentElement.classList.toggle('abi-up', show && touch);

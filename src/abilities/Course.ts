@@ -159,7 +159,7 @@ export class Course {
   private look(dt: number): boolean {
     const s = this.stage, p = this.h.player, l = this.turn;
     if (!l.on || !s || (l.t += dt) > 4) return true;
-    const dx = s.x - p.pos.x, dz = s.z - p.pos.z, by = Math.atan2(-dx, -dz) - p.yaw, off = Math.atan2(Math.sin(by), Math.cos(by)), up = Math.atan2(-0.7, Math.hypot(dx, dz)) - p.pitch;
+    const dx = s.x - p.pos.x, dz = s.z - p.pos.z, by = Math.atan2(-dx, -dz) - p.yaw, off = Math.atan2(Math.sin(by), Math.cos(by)), up = Math.atan2(s.wall ? 1.4 : -0.7, Math.hypot(dx, dz)) - p.pitch; // (up a wall: he climbs)
     if (Math.abs(off) < 0.12 && Math.abs(up) < 0.12) { l.on = false; return true; }
     if (Math.abs(p.yaw - l.yaw) > 0.01 || Math.abs(p.pitch - l.pitch) > 0.01) l.t = Math.max(l.t, 2.5); // (the hand knows better)
     else { const k = Math.min(1, l.t / 0.25), go = (d: number): number => Math.sign(d) * Math.min(Math.abs(d), dt * k * Math.min(3.2, 0.25 + Math.abs(d) * 5)); p.yaw += go(off); p.pitch += go(up); }

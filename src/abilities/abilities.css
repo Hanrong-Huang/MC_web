@@ -105,6 +105,8 @@ html:is(.abi-card, .abi-open) .hint-card, html.abi-open :is(#subtitles, .abi-nex
 .les button.go { border-image-source: var(--f-go); } .les-foot button { margin-right: 6px; }
 .touch-ui .les { max-width: min(430px, calc(100vw - 260px)); gap: 8px; top: calc(6px + var(--st)); padding: 1px 4px 2px 2px; }
 .touch-ui .les .abi-scene { width: 108px; height: 60px; } .touch-ui .les-head { font-size: 16px; } .touch-ui .les-line { font-size: 14px; max-width: 20em; } .touch-ui .les-body { min-width: 130px; }
+/* (the way past it beside the taps, so that the card hides less of what the shadow does) */
+.touch-ui .les:not(.over) .les-body { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: center; column-gap: 10px; } .touch-ui .les:not(.over) :is(.les-head, .les-line) { grid-column: 1 / -1; } .touch-ui .les:not(.over) .les-foot { margin-top: 5px; } .touch-ui .les-keys { gap: 3px; }
 @media (orientation: portrait) { .touch-ui .les { max-width: calc(100vw - 20px); top: calc(56px + var(--st)); } }
 .les.over .abi-scene { display: none; } .les.over { padding: 3px 8px 5px; }
 .touch-ui .les.over { max-width: calc(100vw - 330px); } .touch-ui .les.over .les-body { display: flex; align-items: center; gap: 8px; } .touch-ui .les.over .les-head { display: none; } .touch-ui .les.over .les-line, .touch-ui .les.over .les-foot { margin: 0; flex: none; }
