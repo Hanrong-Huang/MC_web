@@ -3,7 +3,11 @@
 import * as THREE from 'three';
 import { bake, EXPOSURE, instantiate, Kit, type Built3, type Joints, type Template } from '../../engine/mobs/rig';
 import { damp, turnTo } from '../../engine/ease';
+import { LIT, P, particles } from '../../engine/gfx/Particles';
 import type { Here, Person, Stand } from './cast';
+
+/** how dark somebody is who is only lines */
+const LINES = 0.62;
 
 const templates = new Map<string, Template>();
 function template(p: Person, v: number): Template {
@@ -33,6 +37,19 @@ export class Someone {
   private blink = 2;
   private bloom = 1;
 
+  /** 0 .. 1: how much of them is there (they come into the picture) */
+  shown = 1;
+  enter(on: boolean): void { this.shown = on ? 0 : 1; }
+  /** A body to be drawn once behind the curtain. */
+  likeness(awake: boolean): THREE.Object3D {
+    const b = instantiate(template(this.who, awake ? 1 : 0));
+    for (const m of b.mats) this.tone(m, awake);
+    b.group.traverse((o) => { if ((o as THREE.Mesh).material) o.userData.own = true; });
+    return b.group;
+  }
+  // (cut paper has soft lights of its own: it is lit like the creatures)
+  private tone(m: Built3['mats'][number], awake: boolean): void { m.color.setScalar(EXPOSURE * 1.2); if (!awake) { m.transparent = true; m.opacity = LINES; m.depthWrite = false; } }
+
   constructor(readonly who: Person, scene: THREE.Scene) { scene.add(this.root); this.root.visible = false; this.root.rotation.order = 'YXZ'; }
 
   get joints(): Joints { return this.body!.joints; }
@@ -48,8 +65,7 @@ export class Someone {
     this.awake = awake;
     if (this.body) { this.root.remove(this.body.group); for (const m of this.body.mats) m.dispose(); }
     this.body = instantiate(template(this.who, awake ? 1 : 0));
-    // (cut paper has soft lights of its own: it is lit like the creatures)
-    for (const m of this.body.mats) { m.color.setScalar(EXPOSURE * 1.2); if (!awake) { m.transparent = true; m.opacity = 0.62; m.depthWrite = false; } }
+    for (const m of this.body.mats) this.tone(m, awake);
     this.root.add(this.body.group);
     this.bloom = now ? 1 : 0;
   }
@@ -71,6 +87,14 @@ export class Someone {
     r.rotation.set(0, this.yaw, this.up > 0 ? 0 : Math.PI);
     const pop = 1 + Math.sin(this.bloom * Math.PI) * 0.16;
     r.scale.setScalar((w.scale ?? 1) * pop);
+    if (this.shown < 1) {
+      this.shown = Math.min(1, this.shown + dt / 1.1);
+      const k = this.shown * this.shown * (3 - 2 * this.shown);
+      // a drawing is drawn: its lines grow darker behind the brush; who has a body gets up from the floor
+      if (!w.asleep) r.scale.y *= 0.04 + 0.96 * k;
+      else for (const m of this.body!.mats) { m.opacity = (this.awake ? 1 : LINES) * k; const thin = !this.awake || this.shown < 1; if (m.transparent !== thin) { m.transparent = thin; m.needsUpdate = true; } }
+      if (w.asleep && Math.random() < dt * 90) { const h = w.tall * (1 - Math.abs(this.shown * 4 % 2 - 1)), x = ((this.shown * 4) % 1 - 0.5) * 1.2; particles.add({ kind: P.DOT, x: this.pos.x + x, y: this.pos.y + h, z: this.pos.z + 0.25, vx: 0, vy: 0, vz: 0, life: 0.35, size: 0.13, grow: -0.04, r: 0.03, g: 0.033, b: 0.045, a: 0.7, lit: LIT.SELF, inT: 0.03, outT: 0.25 }); }
+    }
     // eyes
     if ((this.blink -= dt) < -0.13) this.blink = 1.8 + Math.random() * 4;
     for (const f of this.body?.faces ?? []) { const t = this.blink < 0 ? f.closed : f.open; if (f.mat.map !== t) { f.mat.map = t; f.mat.needsUpdate = true; } }

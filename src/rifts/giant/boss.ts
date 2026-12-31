@@ -119,12 +119,14 @@ export class CatBoss implements RiftBoss {
     this.drop(); this.works.leave(); this.show(on);
     this.place.rain = 1;
     this.props.shut('quilt', false, true);
-    for (const c of this.crates) { if (c.state === 'up') this.solid(c, false); c.state = 'flat'; if (on && this.cogs === 0) this.stand(c); }
+    for (const c of this.crates) { if (c.state === 'up' && on && this.cogs === 0) continue; if (c.state === 'up') this.solid(c, false); c.state = 'flat'; if (on && this.cogs === 0) this.stand(c); }
     if (!on) return;
     this.enter('under');
     const w = this.body.want; w.lids = 1; w.lie = 1;
     this.body.put(24, F, 57, Math.PI);
   }
+  /** Its boxes are put up while you are still on the shelf, one a frame. */
+  early(): void { const c = this.crates.find((q) => q.state === 'flat'); if (this.cogs === 0 && c) { c.mesh.visible = true; this.stand(c); } }
   private solid(c: Crate, on: boolean): void { const w = this.run.world; for (let y = 0; y < 5; y++) for (let z = 0; z < 5; z++) for (let x = 0; x < 5; x++) w.setBlock(Math.floor(c.x - HALF) + x, F + y, Math.floor(c.z - HALF) + z, on ? G.PAPER : 0); }
   /** is the player where it would stand? */
   private inside(c: Crate): boolean { const p = this.run.player, r = HALF + p.box.w / 2 + 0.1; return Math.abs(p.pos.x - c.x) < r && Math.abs(p.pos.z - c.z) < r && p.pos.y < F + 5.1; }

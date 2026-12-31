@@ -57,6 +57,9 @@ export abstract class Level {
   constructor(protected run: Run) {}
   /** Set part `i` up from the start: on entering, on reaching it, after a fall. */
   abstract begin(i: number): void;
+  /** Camp `i` is reached on foot, in full view: what the player sees goes on as it
+   *  is. (A level that doesn't say how sets the part up as after a fall.) */
+  pass(i: number): void { this.begin(i); }
   /** Once a frame, before the creatures move. `dt` stops while they do. */
   abstract update(dt: number, real: number): void;
   /** The run is over for good and the land is the player's own: called once, in
@@ -74,6 +77,8 @@ export abstract class Level {
   }
   /** how far the player has really come, whatever camp they would wake up at (another go may have fewer) */
   get leg(): number { return this.run.part; }
+  /** the part that comes into sight next: people are at their places in it before you can see them */
+  get soon(): number { return this.leg; }
   /** one may go where only somebody small fits */
   readonly tight: boolean = false;
   /** Ground that isn't made of blocks (a lift, a loose stone): is there some under this point? */

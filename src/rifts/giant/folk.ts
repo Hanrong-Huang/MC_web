@@ -28,17 +28,17 @@ const won = (h: Here, n: number): boolean => lv(h).fights.get(n).state === 'done
 interface Post { part: number; on?(h: Here): boolean; at: [number, number, number]; say?: Msg }
 const POSTS: Post[] = [
   { part: 0, at: [75.5, F, 139] },
-  { part: 0, on: (h) => pz(h) < 105, at: [67.5, F, 101.4], say: m('The button! No, not me. The red one, on the floor.') },
+  { part: 0, on: (h) => pz(h) < 124, at: [67.5, F, 101.4], say: m('The button! No, not me. The red one, on the floor.') },
   { part: 0, on: (h) => down(h, 'yard') && pz(h) < 88.6, at: [84.5, F, 84.5], say: m('Hear that? The warm air wants out. Something sits on it.') },
   { part: 1, at: [77.5, F, 73.5], say: m('Psst. The cat is out. It doesn\'t look under books.') },
-  { part: 1, on: (h) => px(h) < 60 && pz(h) < 64, at: [54, F, 56.5], say: m('Here! The hole with the red rim. I am too round for it, but you go.') },
+  { part: 1, on: (h) => px(h) < 67 && pz(h) < 68, at: [54, F, 56.5], say: m('Here! The hole with the red rim. I am too round for it, but you go.') },
   { part: 1, on: (h) => won(h, 2) && px(h) > 60, at: [66.5, F, 41], say: m('East now, from book to book. And then run.') },
   { part: 1, on: (h) => px(h) > 86 && pz(h) > 54 && lv(h).hunt.gone, at: [95.6, F, 65.5], say: m('You dropped a tower on the cat! I saw it with all four eyes.') },
   { part: 2, at: [100.5, DESK, 75.5], say: m('From up here it is a different place, isn\'t it? Mind the edge.') },
   { part: 2, on: (h) => won(h, 3) && pz(h) < 78, at: [118.5, DESK, 66.4], say: m('Mind the keys! They jump.') },
   { part: 2, on: (h) => won(h, 4), at: [98.6, DESK, 39.4], say: m('The plane carries what weighs nothing. I weigh something. I will take the string.') },
   { part: 3, at: [47.5, UPPER, 7.4], say: m('Right, right, down, left. That is the whole shelf.') },
-  { part: 3, on: (h) => px(h) > 93, at: [96.2, UPPER, 7.4], say: m('The fan still turns! Nobody has switched it off since... since a while.') },
+  { part: 3, on: (h) => px(h) > 78, at: [96.2, UPPER, 7.4], say: m('The fan still turns! Nobody has switched it off since... since a while.') },
   { part: 3, on: (h) => lv(h).below, at: [109.6, LOWER, 7.4], say: m('And back again. Left!') },
   { part: 3, on: (h) => lv(h).below && px(h) < 72, at: [50.5, LOWER, 7.4], say: m('Out by the keyhole, small one. I will find another way. I always do.') },
   { part: 4, at: [32.5, F, 9], say: m('That is where it sleeps. Well. Slept.') },
@@ -137,7 +137,7 @@ const eighthands: Person = {
   id: 'eighthands', name: m('Eighthands the Tailor'), model: spiderModel, tall: 0.95, scale: 0.98, pose: sewing,
   stands: [
     { when: home, x: 72.2, y: F, z: 65.2 }, { when: (h) => h.part === 0, x: 83.5, y: F, z: 98 }, { when: (h) => h.part === 1, x: 72.2, y: F, z: 65.2 }, { when: (h) => h.part === 2, x: 99, y: DESK, z: 70.4 },
-    { when: (h) => h.part === 3 && lv(h).below, x: 107.6, y: LOWER, z: 6.6 }, { when: (h) => h.part === 3, x: 53.6, y: UPPER + 2, z: 6.4 }, { when: (h) => h.part === 4, x: 25, y: F, z: 11 },
+    { when: (h) => h.part === 3 && (lv(h).below || h.run.player.pos.x > 85), x: 107.6, y: LOWER, z: 6.6 }, { when: (h) => h.part === 3, x: 53.6, y: UPPER + 2, z: 6.4 }, { when: (h) => h.part === 4, x: 25, y: F, z: 11 },
   ],
   barks: [
     { id: 'first', text: [m('Mind the thread! That was a whole evening\'s work.')] },

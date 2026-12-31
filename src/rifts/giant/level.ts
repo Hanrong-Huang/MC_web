@@ -257,6 +257,26 @@ export class Giant extends Level {
     this.bump = 0; this.still = false; this.hunt.easy = false;
   }
 
+  /** On foot past a camp: only what lies behind is settled; what stands about stays as you left it. */
+  override pass(i: number): void {
+    if (i !== 1) this.fort = false;
+    this.fights.pass(i); this.safe = null;
+    this.props.shut('yard', false, true);
+    if (i > 2) { this.props.shut('desk', false, true); this.props.shut('plane', false, true); if (this.plane.state !== 'there') this.plane.reset(true); }
+    this.stood = this.leaving = 0; this.step = 0; if (i < 3) this.low = false;
+    this.run.view.set(i === 2 ? ABOVE : i === 3 ? ALONG : null);
+    this.hunt.begin(i === 1); this.hunt.easy = false;
+    if (i === 4) this.cat.begin(true);
+  }
+  /** (its people are there while you are still on the way: over the yard, up to the desk, in the plane, along the lower board) */
+  override get soon(): number {
+    const i = this.run.part, p = this.run.player.pos, near = (id: string, d: number): boolean => { const c = this.run.map.at(id); return Math.hypot(p.x - c.x, p.z - c.z) < d; };
+    if (i === 0) return this.props.shutters.some((q) => q.def.id === 'yard' && q.open) && p.z < 88 && near('camp:rug', 22) ? 1 : 0;
+    if (i === 1) return p.y > FLOOR + 3 && near('camp:desk', 26) ? 2 : 1;
+    if (i === 2) return this.plane.flying ? 3 : 2;
+    return i === 3 && this.low && p.x < 50 ? 4 : i;
+  }
+
   private pressed(id: string): void {
     if (id === 'yard') { this.props.shut('yard', false); this.fights.start(1); }
     if (id === 'desk') this.fights.start(3);
@@ -314,6 +334,7 @@ export class Giant extends Level {
     this.fights.update(dt, real);
     this.hunt.update(dt, !!this.fights.on);
     const big = run.actors.list.find((a) => !!BIG[a.kind.id] && !a.dead);
+    if (this.run.part === 3 && this.soon === 4) this.cat.early();
     this.cat.update(dt, real);
     this.leave(real);
     run.ui.foe(this.cat.on ? this.cat.name : big ? BIG[big.kind.id]! : null, this.cat.on ? this.cat.hp / this.cat.maxHp : big ? big.hp / big.maxHp : 0);

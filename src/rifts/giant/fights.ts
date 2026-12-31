@@ -41,6 +41,11 @@ export class Fights {
     this.band.open();
     for (const f of this.all) { f.state = f.d.part < part ? 'done' : 'wait'; f.wave = -1; f.t = 0; f.queue.length = 0; for (const w of f.walls) w.shut = false; }
   }
+  /** (a camp reached on foot) */
+  pass(part: number): void {
+    this.band.open();
+    for (const f of this.all) if (f.d.part < part) { f.state = 'done'; f.wave = -1; f.t = 0; f.queue.length = 0; for (const w of f.walls) w.shut = false; }
+  }
   ready(part: number): boolean { return this.all.every((f) => f.d.part >= part || f.state === 'done' || f.state === 'over'); }
 
   start(n: number): void {

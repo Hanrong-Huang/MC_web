@@ -36,6 +36,8 @@ import { COURT, sheet, uOf, WALK, wx, type Group } from './scroll';
 
 const PAPER = new THREE.Color(0.835, 0.765, 0.625);
 const SIDE: Shot = { kind: 'side', yaw: 0, on: { x: 0, z: WALK }, dist: 18.5, lift: 2.6, fov: 38, wide: 17 };
+/** blocks before a camp at which what belongs to it is put in place: well outside the picture */
+const SIGHT = 36;
 /** how far one throw reaches: its middle, and round that */
 const AHEAD = 4.3, RX = 5, RY = 4.3;
 /** seconds for a drop to come back when there are none left */
@@ -210,6 +212,18 @@ export class Ink extends Level {
     this.dragon.begin();
     if (i === 5 && this.dragon.tamed) { run.view.set(null, 0); this.colour.fill(0, 9999, 0, 200, 1); }
   }
+
+  /** On foot past a camp: the picture stays as you made it, nothing is painted anew and the
+   *  camera goes on. Only round the camp colour spreads, slowly. */
+  override pass(i: number): void {
+    const c = this.run.map.at(this.parts[i].camp);
+    for (const f of this.fights) if (f.g.part < i) { f.state = 'done'; f.wave = -1; f.t = 0; f.queue.length = 0; }
+    this.colour.splash(uOf(c.x), c.y + 2, 13, 8, 1.8);
+    this.ink = this.full; this.drip = 0;
+    if (i === 5) { this.dragon.begin(); if (this.dragon.tamed) this.begin(i); }
+  }
+  /** the part whose camp is a good screen away */
+  override get soon(): number { const u = this.u; let i = this.leg; while (i + 1 < this.parts.length && u > this.camps[i + 1] - SIGHT) i++; return i; }
 
   /** Is the player where thick ink wants to come back? Whoever else is there goes under in it. */
   private within(l: Live): boolean {
@@ -409,6 +423,7 @@ export class Ink extends Level {
     this.raining(dt);
     this.carps.update(dt, this);
     this.blots.update(dt);
+    if (this.soon === 5 && this.leg < 5) this.dragon.floor(); // (its floor is there before you see it)
     this.dragon.update(dt, real);
     this.flowing(real);
     this.pot.gloom(this.gloom);
