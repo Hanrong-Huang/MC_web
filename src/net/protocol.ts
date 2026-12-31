@@ -27,10 +27,10 @@ import { m, type Msg, type Text } from '../i18n/msg';
 
 /** Wire version. Both ends must match: a page that is older than the server is
  *  told to reload, and the title screen says so when a server is older. */
-export const PROTOCOL = 6;
+export const PROTOCOL = 7;
 /** Terrain generator version of worlds a server creates from now on (keep in
  *  step with engine/genVersion.ts; tests/logic/net-core-test.ts checks). */
-export const NEW_WORLD_GENV = 2;
+export const NEW_WORLD_GENV = 3;
 /** Default port for `npm run server` (HTTP + WebSocket on /ws). */
 export const DEFAULT_PORT = 8080;
 /** Real seconds per in-game day (keep in step with main.ts DAY_LENGTH). */
@@ -84,6 +84,8 @@ export interface Pose {
   sleeping: boolean;
   /** survival | creative (mobs leave creative players alone) */
   mode?: NetMode;
+  /** gone into a rift: this is where its gate stands, and nobody is to be seen here */
+  rift?: boolean;
 }
 
 export type NetWeather = 'clear' | 'rain' | 'thunder';
@@ -101,6 +103,9 @@ export type NetAction =
 
 /** A protected column of land (whole height). `t` = the names its owner trusts. */
 export interface Claim { id: number; o: string; d: Dim; x1: number; z1: number; x2: number; z2: number; t: string[] }
+
+/** How many friends fit into one rift (server/rooms.ts). */
+export const ROOM_MAX = 4;
 
 /** What a name needs before it can sign in: `new` = nobody has it yet, `password`. */
 export type NameState = 'new' | 'password' | 'bad';
@@ -191,6 +196,8 @@ export interface PlayerSave {
   advancements?: unknown;
   /** captured pets that follow this player */
   pets?: unknown;
+  /** how far they are in the rifts, and what they have from them (RiftsSave) */
+  rifts?: unknown;
 }
 
 export interface PlayerInfo { id: number; name: string; pose?: Pose }
@@ -295,6 +302,12 @@ export type ClientMsg =
   | { t: 'pick'; id: string }
   | { t: 'phurt'; to: number; h: PlayerHit }
   | { t: 'fx'; fx: NetFx }
+  /** through a rift's gate at (x, z): into the room of friends who are in there, or a new one
+   *  (`only` = not a new one, `back` = the room this game was in before); out again; nobody new, please */
+  | { t: 'rift'; op: 'in'; id: string; x: number; z: number; d: Dim; only?: boolean; back?: number }
+  | { t: 'rift'; op: 'out' | 'shut' }
+  /** something for the others in the same rift, or for one of them: passed on as it is */
+  | { t: 'rm'; m: unknown[]; to?: number }
   /** leaving on purpose: don't keep the session waiting */
   | { t: 'bye' };
 
@@ -363,6 +376,9 @@ export type ServerMsg =
   | { t: 'picked'; id: string; s: EntState }
   | { t: 'phurt'; from: number; h: PlayerHit }
   | { t: 'fx'; from: number; fx: NetFx }
+  /** who is in the rift with you, and who leads (n = 0: nobody was in there) */
+  | { t: 'rift'; n: number; id: string; lead: number; who: { id: number; name: string; away?: true }[] }
+  | { t: 'rm'; from: number; m: unknown[] }
   | { t: 'cmd'; a: NetAction }
   /** (for `version` the text is a plain string: an older page can show nothing else) */
   | { t: 'error'; msg: Text; code?: EndCode };

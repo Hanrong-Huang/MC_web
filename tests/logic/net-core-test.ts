@@ -500,5 +500,39 @@ assert.equal(unpackPose([1, 2, 3]), null);
   await setLang('en', false);
   assert.equal(msg(eve.last('error')!.msg), 'You were kicked by Nether: {name} Welcome home.');
 }
+
+// --- friends in a rift together ---------------------------------------------------------
+{
+  const core = makeCore();
+  const [a, b, d, e, f] = [await join(core, 'Ada'), await join(core, 'Bo'), await join(core, 'Di'), await join(core, 'Ed'), await join(core, 'Flo')];
+  const gate = { t: 'rift', op: 'in', id: 'city', x: 100, z: -40, d: 'overworld' }, who = (p: Peer): string => p.last('rift')!.who.map((x) => x.name + (x.away ? '?' : '')).join();
+  a.pose(100, -40); b.pose(101, -40);
+  core.relay.put('1.1', a.c.id, { n: '1.1', k: 'cow', d: 'overworld', x: 100, y: 70, z: -40, yw: 0 });
+  a.send(gate); a.pose(100, -40, { rift: true });
+  assert.deepEqual([a.last('rift')!.lead, who(a)], [a.c.id, 'Ada']);
+  assert.equal(core.ents.get('1.1')!.owner, b.c.id, 'the cow outside goes to who is still there');
+  b.send({ ...gate, x: 120 }); d.send({ ...gate, x: 400 }); e.send({ ...gate, id: 'ink' });
+  assert.deepEqual([who(a), who(b), who(d), who(e)], ['Ada,Bo', 'Ada,Bo', 'Di', 'Ed'], 'the same gate, another place, another rift');
+  // what they tell one another goes to the room and nowhere else
+  for (const x of [a, b, d, e, f]) x.clear();
+  a.send({ t: 'rm', m: ['p', 1, 2] }); b.send({ t: 'rm', m: ['x'], to: a.c.id }); f.send({ t: 'rm', m: ['x'] }); a.send({ t: 'rm', m: 'text' }); a.send({ t: 'rm', m: ['y'.repeat(20_000)] });
+  assert.deepEqual(b.all('rm'), [{ t: 'rm', from: a.c.id, m: ['p', 1, 2] }]);
+  assert.deepEqual(a.all('rm'), [{ t: 'rm', from: b.c.id, m: ['x'] }]);
+  assert.equal(d.all('rm').length + e.all('rm').length + f.all('rm').length, 0);
+  // the leader's line drops: the next one leads at once, and goes on when they are back
+  a.drop(); assert.deepEqual([b.last('rift')!.lead, who(b)], [b.c.id, 'Ada?,Bo']);
+  const again = new Peer(core, 'Ada'); again.hello({ sid: a.c.sid });
+  assert.deepEqual([b.last('rift')!.lead, who(b), who(again)], [a.c.id, 'Ada,Bo', 'Ada,Bo']);
+  // full at four; shut once its boss is beaten, but for whoever was in there
+  f.send(gate); e.send(gate); d.send(gate);
+  assert.deepEqual([who(f), who(d)], ['Ada,Bo,Flo,Ed', 'Di'], 'a fifth opens a room of their own');
+  const n = b.last('rift')!.n;
+  b.send({ t: 'rift', op: 'shut' }); f.send({ t: 'rift', op: 'out' }); f.send({ ...gate, only: true });
+  assert.equal(f.last('rift')!.n, n, 'only the leader can shut it');
+  again.send({ t: 'rift', op: 'shut' }); d.send({ t: 'rift', op: 'out' }); f.send({ t: 'rift', op: 'out' }); f.send({ ...gate, only: true });
+  assert.deepEqual([f.last('rift')!.n, f.last('rift')!.who.length], [0, 0], 'nobody to join, and nothing opened');
+  b.send({ t: 'rift', op: 'out' }); b.send({ ...gate, back: n }); assert.equal(b.last('rift')!.n, n);
+  b.send({ t: 'bye' }); assert(!who(again).includes('Bo'));
+}
 console.log('net core tests passed');
 process.exit(0);
