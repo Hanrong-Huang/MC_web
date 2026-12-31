@@ -31,7 +31,10 @@ export function locale(): string { return lang === 'zh' ? 'zh-CN' : 'en'; }
 
 export function t(en: string, v?: Vals): string {
   const s = table[en] ?? (en.includes('##') ? en.slice(0, en.indexOf('##')) : en);
-  return v ? fill(s, v, msg, lang === 'zh' ? '、' : ', ') : s;
+  if (!v) return s;
+  const x = fill(s, v, msg, lang === 'zh' ? '、' : ', ');
+  // (the space set for a Latin word or a key goes when what was filled in is Chinese)
+  return lang === 'zh' ? x.replace(/(?<=[\u3400-\u9fff]) (?=[\u3400-\u9fff])/g, '') : x;
 }
 
 /** `one` and `many` are both English; other languages translate `many`. */

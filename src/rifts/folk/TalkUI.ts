@@ -17,6 +17,8 @@ import './folk.css';
 const PACE = 52;
 export interface Choice { label: Msg; pick(): void; back?: boolean; wares?: boolean }
 
+const HOW = [m('Tap to talk'), m('Tap to talk'), m('Tap the right button to talk'), m('Right click to talk'), m('Look at them, then right click to talk')];
+
 export class TalkUI {
   private bark: HTMLElement;
   private barkText: HTMLElement;
@@ -49,12 +51,12 @@ export class TalkUI {
 
   // --- over their head --------------------------------------------------------------------------
 
-  /** `line` null: only the key to press. */
-  over_(s: Someone | null, line: Msg | null, chip: boolean): void {
+  /** `line` null: only what to press. `chip`: which of HOW, 0 none. */
+  over_(s: Someone | null, line: Msg | null, chip = 0): void {
     const b = this.bark;
     if (!s) { b.classList.remove('show'); return; }
     const p = this.v.set(s.pos.x, s.top + 0.35 * s.up, s.pos.z).project(this.run.host.renderer.camera), r = this.run.host.root;
-    let on = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.2 && (!!line || chip);
+    let on = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.2 && (!!line || chip > 0);
     // (a voice from the other street is heard without looking up)
     if (!on && s.who.across === 'over' && (line || chip)) { on = true; p.x = p.z < 1 ? Math.max(-1, Math.min(1, p.x)) * 0.5 : 0; p.y = 1; }
     b.classList.toggle('show', on);
@@ -62,7 +64,7 @@ export class TalkUI {
     if (line) put(this.barkText, line);
     this.barkText.hidden = !line;
     this.chip.hidden = !chip;
-    if (chip) put(this.chip, touchUI() ? m('Tap to talk') : m('Right click to talk'));
+    if (chip) put(this.chip, HOW[chip]);
     // (inside the screen, whatever the width of the line)
     const w = b.offsetWidth / 2 + 8, W = r.clientWidth, x = (p.x + 1) / 2 * W;
     b.style.transform = `translate(${Math.max(w, Math.min(W - w, x)).toFixed(1)}px, ${Math.max(b.offsetHeight + 40, (1 - p.y) / 2 * r.clientHeight).toFixed(1)}px)`;

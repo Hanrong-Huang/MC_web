@@ -98,6 +98,9 @@ export const EFFECT_LABELS: Record<EffectId, string> = {
   poison: 'Poison', slowness: 'Slowness',
 };
 
+/** What the right button is for, besides food, orbs and armour: these keep it in a rift too. */
+const USED = new Set<number>([I.SHIELD, I.SPYGLASS, E.POCKET_WATCH, I.FISHING_ROD, I.FIREWORK_ROCKET, I.WARP_PEARL, I.SNOWBALL, I.FIRECRACKER, I.FIRE_CHARGE, I.MOB_CATCHER_FILLED]);
+
 /** Damage armour can't soften (vanilla): it comes from inside, or from the ground. */
 const UNARMOURED = /^(Drowned|Starved|Fell|Withered|Poisoned|Burned to death|Burnt to a crisp|Experienced kinetic)/;
 
@@ -704,7 +707,7 @@ export class Player {
     }
 
     // riding a horse: the horse is driven instead of the player's own body
-    if (this.riding) { this.heldBlow.drop(); input.takeRightClick(); this.updateRiding(dt); return; }
+    if (this.riding) { this.heldBlow.drop(); if (input.takeRightClick() && !uiOpen && input.active) this.toRule(null); this.updateRiding(dt); return; }
     this.freeBody();
 
     // movement intent
@@ -2217,6 +2220,22 @@ export class Player {
     return locked(t.x, t.z) || locked(t.x + t.nx, t.z + t.nz);
   }
 
+  /** the right button is held for the rule of the rift, not for the hand */
+  private ruled = false;
+  /** Does this answer the right button itself (eaten, thrown, raised, put on)? A weapon does not. */
+  private hasUse(held: { id: number } | null | undefined): boolean {
+    if (!held) return false;
+    const d = def(held.id);
+    if (d.food || d.alwaysEdible) return this.mode === 'survival' && (this.hunger < 20 || !!d.alwaysEdible);
+    return isOrb(held.id) || !!d.armor || USED.has(held.id);
+  }
+  /** In a rift the right button is the rift's rule, unless something at hand answers it. */
+  private toRule(held: { id: number } | null | undefined): boolean {
+    if (!this.rules?.second || this.deps.input.touchActive || this.hasUse(held) || !this.rules.second()) return false;
+    this.eatT = this.bowCharge = 0; this.eating = false;
+    return this.ruled = true;
+  }
+
   private updateRightClick(dt: number): void {
     const { input, world, audio } = this.deps;
     // always drain the queue: a click made while the button is held must not
@@ -2230,6 +2249,7 @@ export class Player {
       this.placed = false;
       if (this.lateClick > 0) { clicked = true; this.lateClick = 0; }
     }
+    if (this.ruled) { if (input.rightDown && !clicked) return; this.ruled = false; }
     if (!input.rightDown && !clicked) {
       this.eatT = 0;
       this.eating = false;
@@ -2239,10 +2259,11 @@ export class Player {
     const held = this.inventory.getSelected();
     const heldDef = held ? def(held.id) : null;
 
-    if (clicked && this.placeCooldown <= 0 && this.deps.talk?.()) { this.placeCooldown = 0.15; return; }
+    if (clicked && (this.placeCooldown <= 0 || this.rules) && this.deps.talk?.()) { this.placeCooldown = 0.15; return; }
     // whatever answers a click comes before the item in hand, as in vanilla:
     // a creature first, then a chest, door or lever (sneak with something in
     // hand to place against it instead)
+    if (clicked && this.rules?.busy?.() && this.toRule(held)) return;
     if (clicked && this.placeCooldown <= 0 && !isOrb(held?.id) && this.useCreature()) return;
     if (this.eatT <= 0 && this.bowCharge <= 0 && !(this.sneaking && held) && !(isOrb(held?.id) && this.creatureInReach()) &&
       this.useBlock(clicked)) {
@@ -2252,6 +2273,8 @@ export class Player {
     }
     // seeds and roots go into the ground before they go into your mouth
     if (this.eatT <= 0 && this.plantCrop()) return;
+    // (what may be put down here, at a camp, is put down)
+    if (clicked && !(this.target && (heldDef?.solid || held?.id === I.FLINT_AND_STEEL) && !this.landStops(held)) && this.toRule(held)) return;
 
     // shield / spyglass are "hold to use" items driven from update()
     if (held?.id === I.SHIELD || held?.id === I.SPYGLASS) return;
@@ -2976,9 +2999,11 @@ export class Player {
   /** Loose an arrow based on how long the bow was drawn. */
   private fireBow(): void {
     const charge = Math.min(1, this.bowCharge / 0.9);
-    if (charge < 0.15) return;
-    if (this.mode === 'survival' && !this.inventory.removeOne(I.ARROW)) return;
-    const d = this.lookDir();
+    if (charge >= 0.15) this.shoot(charge, this.lookDir());
+  }
+  /** Loose an arrow, drawn this far (0..1): false when there is none. (In a rift: folk/arms.ts) */
+  shoot(charge: number, d: Vec3): boolean {
+    if (this.mode === 'survival' && !this.inventory.removeOne(I.ARROW)) return false;
     const ey = this.pos.y + this.eyeHeight();
     const power = enchLevel(this.inventory.getSelected(), 'power');
     const shot = this.deps.entities.shootArrow(
@@ -2991,6 +3016,7 @@ export class Player {
     if (this.heldId() === N.GLASS_BOW) shot.glass = 1;
     this.deps.renderer.triggerSwing();
     this.damageHeldTool();
+    return true;
   }
 
   /** Two halves of the same slab make the full block. */

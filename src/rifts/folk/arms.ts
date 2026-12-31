@@ -2,6 +2,7 @@
 // the rift's rule. Combat.ts asks for the one in hand with every blow. (In the
 // main world: abroad.ts.)
 
+import { def, hasDef } from '../../engine/Blocks';
 import type { Actor } from '../run/Actors';
 import type { Run } from '../run/Run';
 import { BEAT } from './Again';
@@ -361,7 +362,15 @@ const ARMS: Record<number, Arm> = {
     },
   },
 };
-export const armOf = (id: number): Arm | undefined => ARMS[id];
+/** An ordinary bow: the right button is the rift's, so it is drawn with the left one, like a charged blow. */
+const BOW: Arm = {
+  charged(run, d, k) {
+    if (run.player.shoot(0.35 + 0.65 * k, d)) run.sfx('swish', { pitch: 3 });
+    else run.host.toast('You need arrows to shoot');
+  },
+};
+export const armOf = (id: number): Arm | undefined => ARMS[id] ?? (id && hasDef(id) && def(id).bow ? BOW : undefined);
+export const ownArm = (id: number): boolean => id in ARMS;
 
 /** Fire along `d`, `l` long. */
 export function tongue(run: { level: { paper: boolean } } | null, x: number, y: number, z: number, d: Dir, l: number, n: number): void {

@@ -49,7 +49,7 @@ export class Drink {
 
   update(dt: number): void {
     const lv = this.lv, run = lv.host, p = run.player;
-    const held = run.host.input.held('ability') || run.ui.holding;
+    const held = run.holding;
     if (!held || p.dead || run.view.moving || !run.view.away || !run.host.playing()) { this.stop(); return; }
     if (!this.armed) return;
     this.down += dt;

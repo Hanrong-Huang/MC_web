@@ -88,6 +88,13 @@ export class View {
     return s.kind === 'tower' ? Math.atan2(-(p.x - s.x), -(p.z - s.z)) : s.yaw;
   }
 
+  /** Which way the picture runs, seen from the side; null through your own eyes or from above. */
+  across(): { x: number; z: number } | null {
+    if (!this.shot || this.shot.kind === 'top') return null;
+    const y = this.yaw();
+    return { x: Math.cos(y), z: -Math.sin(y) };
+  }
+
   // --- the player's hands ------------------------------------------------------------------------
 
   /** The hand moved: true when that moves the aim and not the head. */

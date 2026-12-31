@@ -277,6 +277,29 @@ export class Run implements PlayerRules {
   steer(fwd: number, strafe: number): ReturnType<View['steer']> { return this.view.steer(fwd, strafe); }
   aim(): ReturnType<View['aim']> { return this.view.aim(); }
 
+  /** The right button, where the hand has no use for it: the same as the ability key, held and let go like it. */
+  second(): boolean {
+    if (this.home || this.player.dead || !this.host.playing()) return false;
+    if (this.level.holds && this.crew.close) this.tap = this.t;
+    this.right = true; this.ability();
+    return true;
+  }
+  private right = false;
+  /** when the right button went down beside somebody, where its short tap is for talking */
+  private tap = -1;
+  private tapped(): void {
+    if (this.tap < 0 || this.host.input.rightDown) return;
+    if (this.t - this.tap < 0.25) this.crew.use(true);
+    this.tap = -1;
+  }
+  /** Is the ability held: by its key, the right button, or a finger? */
+  get holding(): boolean {
+    const i = this.host.input;
+    this.right &&= i.rightDown;
+    return i.held('ability') || this.right || this.ui.holding;
+  }
+  busy(): boolean { const p = this.player.pos; return !this.home && this.actors.list.some((a) => !a.dead && a.awake && Math.hypot(a.pos.x - p.x, a.pos.z - p.z) < 12); }
+
   /** The ability key: in this rift, whatever its rule is. */
   ability(): void {
     if (this.player.dead || !this.host.playing()) return;
@@ -347,6 +370,7 @@ export class Run implements PlayerRules {
     this.combat.update(dt);
     if (playing) this.save.time += dt;
     this.t += dt;
+    this.tapped();
     this.ledge();
     this.feel(dt);
     // (after a dodge at the last moment everything but you takes its time)

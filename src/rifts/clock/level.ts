@@ -39,6 +39,8 @@ import { Ballista, Bucket, Climb, Gate, Gong, Great, moment, Pendulum, Plates, S
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 
 /** what is hidden, and where: behind the door that was open an hour ago, over the tree, up the burnt candle, a seat back on the great wheel */
+/** a seat that rises faster than this would swallow a jump: what is more goes along with it, up to so much */
+const SWIFT = 5, LIFT = 6;
 const TREATS: [number, number][] = [[-20, 14], [168, 43], [365.5, 63], [472.5, 71]];
 
 const FIGHTS: FightPlan[] = [
@@ -294,14 +296,16 @@ export class Clock extends Level {
     for (const w of this.works) if (w instanceof Weight && w.falling && this.time.step > 0) { const t = w.tops[0]; if (Math.abs(this.s - t.s) < w.half + 0.3 && y < t.y - 0.9 && y > t.y - 4.5) this.s += (this.s < t.s ? -1 : 1) * Math.min(12 * dt, w.half + 0.35 - Math.abs(this.s - t.s)); }
     // (nothing lies beyond the last cage: its far side is shut)
     if (y > 87 && this.s > LAST + 2.7 && this.s < LAST + 6) this.s = LAST + 2.7;
-    // land on whatever is there
+    // a jump takes along what was under your feet: off a seat that shoots up you go up faster still
+    if (on && p.vel.y > 4 && !p.onGround && dt > 0) p.vel.y += Math.max(0, Math.min(LIFT, on.dy / dt - SWIFT));
+    // land on whatever is there, or on what comes up from below faster than you rise
     this.on = null;
-    if (p.vel.y <= 0.02 && !p.flying) {
+    if (!p.flying) {
       const drop = Math.max(0.56, -p.vel.y * dt * 1.6 + 0.15);
       let best: Top | null = null;
       for (const w of this.works) {
         if (this.s < w.s0 || this.s > w.s1 || y < w.y0 || y > w.y1 + 3) continue;
-        for (const t of w.tops) if (t.on && Math.abs(this.s - t.s) < t.w + 0.4 && y <= t.y + 0.07 && y >= t.y - drop && (!best || t.y > best.y)) best = t;
+        for (const t of w.tops) if (t.on && Math.abs(this.s - t.s) < t.w + 0.4 && y <= t.y + 0.07 && (p.vel.y <= 0.02 ? y >= t.y - Math.max(drop, t.dy + 0.3) : t.dy > 0 && y - p.vel.y * dt >= t.y - t.dy - 0.1) && (!best || t.y > best.y)) best = t;
       }
       if (best) {
         if (!p.onGround && p.vel.y < -7) this.run.sfx('flipDud', { x: p.pos.x, y: best.y, z: p.pos.z, vol: 0.35 });
@@ -344,7 +348,7 @@ export class Clock extends Level {
     if ((run.host.renderer.camera.aspect < 1) !== this.wide) { this.shot = this.frame(); run.view.set(this.shot, 0.4); }
     const t = this.time, fight = this.fights.some((f) => f.state === 'on') || this.face.state === 'fight';
     this.asked = Math.max(0, this.asked - real);
-    const want = !p.dead && !run.show.on && run.host.playing() && (this.asked > 0 || run.host.input.held('ability') || run.ui.held || !!this.face.keeper?.helping);
+    const want = !p.dead && !run.show.on && run.host.playing() && (this.asked > 0 || run.holding || !!this.face.keeper?.helping);
     if (t.run(real, want, fight, real > 0 ? dt / real : 0)) { this.pack.turned(); if (this.high) this.face.turned(); }
     else if (this.held && !t.back && t.flow >= 0) { this.pack.released(); if (want) run.sfx('flipDud'); }
     this.held = t.back || (this.held && t.flow < 0); // (let go, it still runs back for a breath: they come to when it has stopped)
@@ -541,7 +545,9 @@ export class Clock extends Level {
   override get charged(): boolean { return this.time.sand > 0.3; }
   override footing(x: number, y: number, z: number): boolean { const s = sOf(x, z, this.s); if (this.high) { const l = this.face.level(x, z); return this.face.loose && l > -0.35 && Math.abs(y - TOP - l) < 0.8; } return this.works.some((w) => s > w.s0 && s < w.s1 && w.tops.some((t) => t.on && Math.abs(t.s - s) < t.w + 0.1 && Math.abs(t.y - y) < 0.7)); }
   override get cast(): Cast { return clockCast; }
+  override readonly holds = true;
   override get turning(): boolean { return this.time.back; }
+  override passes(a: Actor): boolean { return this.time.step < 0 && a.kind.id !== 'keeper'; }
   override along(q: Flight): void {
     const s = sOf(q.x, q.z, this.s), w = q.dx * Math.cos(s / R) + q.dz * Math.sin(s / R);
     if (this.high || Math.abs(w) < 0.3) return;

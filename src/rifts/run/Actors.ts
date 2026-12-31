@@ -382,7 +382,7 @@ export class Actors {
         const wa = 1.02 - a.kind.weight, wb = 1.02 - b.kind.weight, s = Math.min(r - (d === 1 && r < 1 ? 0 : d), 5 * dt) / (wa + wb) / d;
         this.shove(a, -dx * s * wa, -dz * s * wa, dt); this.shove(b, dx * s * wb, dz * s * wb, dt);
       }
-      if (p.dead || p.flying || a.kind.open || RUSHES.has(a.state) || run.view.moving || run.combat.darting) continue;
+      if (p.dead || p.flying || a.kind.open || RUSHES.has(a.state) || run.view.moving || run.combat.darting || run.level.passes(a)) continue;
       const over = Math.min(a.pos.y + ab.h, p.pos.y + p.box.h) - Math.max(a.pos.y, p.pos.y);
       if (over < Math.min(0.35, ab.h * 0.4)) continue;
       const r = (ab.w + p.box.w) / 2 + 0.02; let dx = a.pos.x - p.pos.x, dz = a.pos.z - p.pos.z, d = Math.hypot(dx, dz);

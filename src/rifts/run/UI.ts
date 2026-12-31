@@ -90,7 +90,7 @@ export class RiftUI {
     el('span', 'rift-ring', b); this.glyph = el('span', 'rift-glyph', b);
     this.dot = el('div', 'rift-aim', box);
     this.chip = el('div', 'rift-chip', box); this.chipGlyph = el('span', 'rift-glyph', this.chip); this.chipKey = el('span', 'rift-chip-key', this.chip);
-    put(this.chipKey, RiftUI.key());
+    put(this.chipKey, m('RMB'));
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); run.ability(); });
     for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, () => b.classList.remove('down'));
     const place = (): void => this.place();
@@ -137,18 +137,21 @@ export class RiftUI {
   /** The ability was used: the button answers. */
   used(): void { for (const b of [this.btn, this.chip]) { b.classList.remove('kick'); void b.offsetWidth; b.classList.add('kick'); } }
 
-  static key(): Msg { return keyMsg(bindingFor('ability')); }
+  /** What the ability is on: the right button in a run, its key at home (there the right button builds). */
+  static key(): Msg { return RiftUI.home ? keyMsg(bindingFor('ability')) : m('the right mouse button'); }
+  static home = false;
   /** What to press for it: the key, or on a touch screen the button (`button`: its name). */
   static press(button: Msg): Msg { return touchUI() ? button : RiftUI.key(); }
 
   update(dt: number, playing: boolean): void {
+    RiftUI.home = this.run.home;
     if (this.titleT > 0 && (this.titleT -= dt) <= 0) this.big.classList.remove('show');
     const touch = touchUI();
     this.btn.classList.toggle('shown', touch && playing && !this.run.home); // (at home: abilities/Badge.ts)
     this.chip.classList.toggle('shown', !touch && playing && !this.run.home);
     this.btn.classList.toggle('spent', !this.run.level.charged); this.chip.classList.toggle('spent', !this.run.level.charged);
     const g = `rift-glyph ${this.run.level.glyph}`;
-    if (this.glyph.className !== g) { this.glyph.className = this.chipGlyph.className = g; put(this.chipKey, RiftUI.key()); }
+    if (this.glyph.className !== g) { this.glyph.className = this.chipGlyph.className = g; }
     if (this.staged > 0 && (this.staged -= dt) <= 0) this.box.classList.remove('staged');
     this.aim(playing);
     this.guide.update(dt, playing);
@@ -223,8 +226,6 @@ export class RiftUI {
     this.box.classList.add('staged'); this.staged = secs;
   }
   private staged = 0;
-  /** a finger is on the ability button */
-  get held(): boolean { return this.btn.classList.contains('down'); }
   glow(on: boolean): void { this.btn.classList.toggle('glow', on); }
 
   dispose(): void { for (const f of this.off) f(); this.run.host.root.classList.remove('rift-away'); delete this.run.host.root.dataset.rift; this.guide.dispose(); this.box.remove(); this.hint.remove(); }
