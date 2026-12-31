@@ -19,7 +19,7 @@ let mark=null;
   if(T){const z=D().querySelector('.touch-move-zone'),r=z.getBoundingClientRect(),x=r.left+90,y=r.bottom-90;ptr(z,'pointerdown',x,y,3);ptr(W(),'pointermove',x,y-40,3);await nap(900);ptr(W(),'pointerup',x,y-40,3);}
   else{key('keydown','KeyW','w');await nap(900);key('keyup','KeyW','w');}
   await nap(500);say(' walked',Math.hypot(p.pos.x-x0,p.pos.z-z0).toFixed(2));
-  if(!A){p.inventory.add(5,1);mark=[Math.floor(p.pos.x)+2+i,Math.floor(p.pos.y)+3,Math.floor(p.pos.z)];g.world.setBlock(...mark,5);}
+  if(!A){p.inventory.add(5,1);mark=[Math.floor(p.pos.x)+2+i,Math.floor(p.pos.y)+3,Math.floor(p.pos.z)];g.world.setBlock(...mark,1);}
   await nap(200);
   if(T)await tap(see('.tb-pause')||see('[data-icon="pause"]'));else{key('keydown','Escape');key('keyup','Escape');}
   if(!await until(()=>see('.look-btn'),4000)){say('NO PAUSE MENU',g.state);if(!T){say('lock',!!D().pointerLockElement);}return;}
