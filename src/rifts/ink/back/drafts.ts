@@ -42,6 +42,8 @@ export class Drafts implements RiftBoss {
   private hitAt = -9;
   private last: Move = 'stoop';
   private warm = 1.5;
+  /** the last ink thrown: for a moment a head may still run into it */
+  private wet = { x: 0, y: 0, rx: 0, ry: 0, t: 9 };
 
   constructor(private lv: Back) {
     for (let i = 0; i < 3; i++) {
@@ -64,7 +66,8 @@ export class Drafts implements RiftBoss {
   begin(): void {
     this.phase = 0; this.omen = 0; this.wait = 0;
     this.done = !!this.bag.paid;
-    for (const d of this.list) { d.bit = null; d.hp = 0; d.body.colour.fill(0); d.body.headColour = 0; this.enter(d, this.done ? 'calm' : 'off'); if (this.done) this.lay(d, sx((HEAP.s0 + HEAP.s1) / 2) + d.i * 6 - 6, HEAP.y + 7, 2); }
+    for (const d of this.list) { d.bit = null; d.hp = 0; d.body.colour.fill(0); d.body.headColour = 0; this.enter(d, this.done ? 'calm' : 'off'); if (this.done) this.lay(d, sx((HEAP.s0 + HEAP.s1) / 2) + d.i * 6 - 6, HEAP.y + 7, 2); else if (this.warm <= 0) d.body.root.visible = false; }
+    this.wet.t = 9;
   }
   /** All of it where it starts from, hidden. */
   private lay(d: Draft, x: number, y: number, z: number): void {
@@ -132,7 +135,9 @@ export class Drafts implements RiftBoss {
   }
 
   /** Ink came down at x, y: the head it reaches loses its lines. */
-  inked(x: number, y: number, rx: number, ry: number): void {
+  inked(x: number, y: number, rx: number, ry: number): void { Object.assign(this.wet, { x, y, rx, ry, t: 0 }); this.wash(); }
+  private wash(): void {
+    const { x, y, rx, ry } = this.wet;
     for (const d of this.list) {
       if (d.hp <= 0 || !['aim', 'rush', 'high', 'stoop'].includes(d.state) || Math.abs(d.z - WALK) > 3) continue;
       const u = (d.x - x) / (rx + 1), v = (d.y - y) / (ry + 1);
@@ -161,6 +166,7 @@ export class Drafts implements RiftBoss {
   update(dt: number, real: number): void {
     const run = this.run, p = run.player, lv = this.lv;
     this.time += dt;
+    if ((this.wet.t += dt) < 0.4 && this.phase) this.wash();
     if (this.warm > 0) { this.warm -= real; if (this.warm <= 0) for (const d of this.list) if (d.state === 'off') d.body.root.visible = false; }
     if (!this.done && this.phase === 0) {
       if (run.part !== 3) return;
@@ -222,7 +228,7 @@ export class Drafts implements RiftBoss {
         // over and behind the picture, round and round one another
         const w = d.state === 'calm' ? 13 : 15, up = d.state === 'calm' ? 7.5 : 8.5;
         this.to(d, mid + Math.sin(a) * w, y + up + Math.sin(a * 2.3) * 1.6 + d.i * 0.8, 1.5 + Math.cos(a) * 2.2, d.state === 'calm' ? 1.4 : 2.6, dt);
-        if (d.state === 'swim' && this.phase > 1 && t > 1.2 && !p.dead) { d.t = 0.6 - Math.random() * 2; this.lv.blots.lob(d.x, d.y, p.pos.x + p.vel.x * 0.4, p.pos.y + 0.5, 2, 1.05); this.sfx(d, 'swish', 7, 0.5); }
+        if (d.state === 'swim' && this.phase > 1 && t > 1.2 && !p.dead && this.floor(p.pos.x) === HEAP.y) { d.t = 0.6 - Math.random() * 2; this.lv.blots.lob(d.x, d.y, p.pos.x + p.vel.x * 0.4, p.pos.y + 0.5, 2, 1.05); this.sfx(d, 'swish', 7, 0.5); }
         break;
       }
       case 'aim': {
@@ -252,7 +258,7 @@ export class Drafts implements RiftBoss {
         d.y -= (14 + t * 40) * dt; d.x = damp(d.x, d.to, 10, dt); d.z = WALK;
         if (d.y > f + 0.9) break;
         d.y = f + 0.9; d.pit = f < y; d.got = 0;
-        if (!p.dead && Math.abs(p.pos.x - d.x) < 1.8 && Math.abs(p.pos.y - f) < 2.4) this.run.strike(4, d.x, WALK, 7, undefined, `stoop${d.i}`);
+        if (!p.dead && Math.abs(p.pos.x - d.x) < 1.3 && Math.abs(p.pos.y - f) < 2.4) this.run.strike(4, d.x, WALK, 7, undefined, `stoop${d.i}`);
         splash(d.x, f, 18); this.sfx(d, 'impact', 1); this.run.shake(0.3, 0.16);
         this.enter(d, 'stuck');
         break;

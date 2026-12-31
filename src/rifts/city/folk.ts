@@ -4,6 +4,7 @@
 // on either street, and need somebody to carry the stones across the sky.
 // The question here: which of the two cities is upside down, and why did the snow stop?
 
+import { invite } from '../folk/moving';
 import { m, type Msg } from '../../i18n';
 import { share } from '../../engine/ease';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
@@ -60,7 +61,7 @@ function lighting(s: Someone, dt: number): void {
   to(j.legL, k, fly * 0.7); to(j.legR, k, fly * -0.5);
   j.body.position.y = j.body.p0.y - s.hidden * 0.2;
 }
-function hanging(s: Someone, dt: number): void {
+export function hanging(s: Someone, dt: number): void {
   const j = s.joints, k = share(11, dt), a = s.age, t = Math.max(0, s.talk - s.hidden), shut = 1.25;
   to(j.body, k, Math.sin(a * 1.2) * 0.05, Math.sin(a * 0.9) * 0.06);
   to(j.head, k, Math.sin(a * 6.4) * 0.06 * s.talk + s.hidden * 0.5, Math.sin(a * 0.6) * 0.1);
@@ -106,7 +107,7 @@ const eave: Person = {
     { id: 'again2', again: true, when: (h) => !h.home, text: [m('A blue lamp means: turn over here. I paint the paper myself.')] },
     { id: 'again3', again: true, when: home, text: [m('First it goes up past me and then it comes down. No: that was before. Now it does both at once. I like it better.')] },
   ],
-  topics: eaveTopics,
+  topics: [invite('eave', [m('Where there is only one street, and it stays where it is?'), m('I will pack my lamps. Which way is down, so that I know?')]), ...eaveTopics],
 };
 
 // --- the bat --------------------------------------------------------------------------------------------------------
@@ -226,5 +227,6 @@ export const cityCast: Cast = {
     ['clue:tune', m('When it snowed there was music from under the floor. It ran down and stopped before the last note.')],
     ['clue:key', m('A winding key sticks in the underside of the world, bright with use. It belongs to something with wheels in it, like a clock.')],
     ['clue:why', m('Neither is upside down. Somebody used to turn them over, to see it snow, and one evening set them down and never came back.')],
+    ['clue:box', m('Under both cities lies the music box that turns them. A card still hangs on it, never opened: "For you, so that you can make it snow when I am gone."')],
   ],
 };

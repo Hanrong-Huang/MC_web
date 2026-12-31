@@ -10,7 +10,7 @@ import { B, def, hasDef, TINTED_TILES } from '../engine/Blocks';
 import { t } from '../i18n';
 import { drawGates } from '../rifts/gate/signs';
 import type { GateMark } from '../rifts/gate/Gates';
-import type { GateId } from '../rifts/places';
+import type { RiftId } from '../rifts/ids';
 import { flagPicture } from './MapFlag';
 import { drawWay } from './WayGuide';
 
@@ -19,7 +19,7 @@ export interface MapMarkers {
   death: { x: number; z: number } | null;
   home: { x: number; z: number } | null;
   /** the rifts' gates in this world */
-  gates: readonly GateMark<GateId | 'nether'>[];
+  gates: readonly GateMark<RiftId | 'nether'>[];
   /** the way to the flag, which is its last point */
   way: readonly { x: number; z: number }[];
 }

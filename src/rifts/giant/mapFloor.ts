@@ -19,7 +19,7 @@ function wall(r: Room, x0: number, z0: number, x1: number, z1: number, s: number
   }
 }
 /** A book lying on four little blocks: one block of room under it. */
-function hut(r: Room, x0: number, z0: number, x1: number, z1: number, c: number, sign: number): void {
+export function hut(r: Room, x0: number, z0: number, x1: number, z1: number, c: number, sign: number): void {
   for (const x of [x0, x1 - 1]) for (const z of [z0, z1 - 1]) r.brick(x, F, z, 1, hue(x * 3 + z));
   r.flat(x0, F + 1, z0, x1, 2, z1, c, sign);
   r.m.mark('hide', (x0 + x1) / 2, F, (z0 + z1) / 2);

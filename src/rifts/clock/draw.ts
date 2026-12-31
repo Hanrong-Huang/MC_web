@@ -180,6 +180,8 @@ void main() {
     const a = s / R, sn = Math.sin(a), cs = Math.cos(a);
     this.put(this.gears, tile, sn * r, y, -cs * r, cs, sn, rad, rad, d, -turn);
   }
+  /** A wheel standing anywhere; (ux, uz) runs across its face. */
+  wheel(tile: number, x: number, y: number, z: number, ux: number, uz: number, rad: number, d: number, turn: number): void { this.put(this.gears, tile, x, y, z, ux, uz, rad, rad, d, -turn); }
   /** A wheel lying flat. */
   flat(tile: number, x: number, y: number, z: number, rad: number, d: number, turn: number): void {
     const b = this.gears, i = b.n;

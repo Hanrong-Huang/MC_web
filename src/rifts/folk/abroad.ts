@@ -9,7 +9,7 @@ import type { Player } from '../../engine/Player';
 import type { World } from '../../engine/World';
 import { BEAT } from './Again';
 import { FULL, gust, HOLD, stroke, tongue } from './arms';
-import { EAVE_HOOK, FINISHING_STROKE, GREAT_BRUSH, IRON_FAN, isRiftArm, MATCH_STAFF, MIRROR_BLADES, PAPER_KNIFE, PENDULUM, RETURNING_BOW, SECOND_HAND, SLINGSHOT, SNOW_BELL, THIRTEENTH } from './items';
+import { CATS_PAW, EAVE_HOOK, FINISHING_STROKE, GREAT_BRUSH, IRON_FAN, isRiftArm, MATCH_STAFF, MIRROR_BLADES, PAPER_KNIFE, PENDULUM, RETURNING_BOW, SECOND_HAND, SLINGSHOT, SNOW_BELL, THIRTEENTH, TOPSY } from './items';
 
 /** seconds ink slows somebody down */
 const SLOW = 2;
@@ -74,6 +74,29 @@ function ring(em: EntityManager, w: World, e: Entity, from: { x: number; y: numb
   for (const m of em.entities) if (!m.dead && (m === e || em.isFoe(m)) && Math.hypot(m.pos.x - from.x, m.pos.z - from.z) < 6 && Math.abs(m.pos.y + m.box.h / 2 - from.y + 0.7) < 3 && (m === e || open(w, from.x, from.y, from.z, m))) { em.hurt(m, 6, 0, 0); m.slowT = Math.max(m.slowT, 4); }
 }
 
+/** The Cat's Paw: down on all of them within `r`. */
+let swipes = 0;
+function paw(em: EntityManager, w: World, x: number, y: number, z: number, r: number, dmg: number, but: Entity | null = null): void {
+  for (let i = 0; i < 4; i++) { const u = i / 4 * 6.283 + 0.4; glint(x + Math.cos(u) * r * 0.4, y + 2.4, z + Math.sin(u) * r * 0.4, { x: 0, y: -1, z: 0 }, 2.2, 7); }
+  wait(0.1, () => {
+    for (let i = 0; i < 10; i++) { const u = i / 10 * 6.283; glint(x + Math.cos(u) * r * 0.7, y + 0.15, z + Math.sin(u) * r * 0.7, { x: Math.cos(u), y: 0, z: Math.sin(u) }, 0.9, 2); }
+    for (const m of em.entities) if (!m.dead && (m === but || em.isFoe(m)) && Math.hypot(m.pos.x - x, m.pos.z - z) < r + m.box.w / 2 && Math.abs(m.pos.y - y) < 2.2 && open(w, x, y + 0.8, z, m)) { em.hurt(m, dmg, 0, 0); m.slowT = Math.max(m.slowT, 1.6); m.vel.x *= 0.2; m.vel.z *= 0.2; }
+  });
+}
+/** The Topsy Maul: up with them, and down on the others. */
+let heaved = 0;
+function heft(em: EntityManager, w: World, all: Entity[]): void {
+  for (const m of all) { m.vel.x *= 0.2; m.vel.z *= 0.2; m.vel.y = Math.max(m.vel.y, 10); glint(m.pos.x, m.pos.y + 0.2, m.pos.z, { x: 0, y: 1, z: 0 }, 1.4, 6); }
+  wait(0.45, () => { for (const m of all) if (!m.dead) m.vel.y = -22; });
+  wait(0.7, () => {
+    for (const a of all) {
+      const x = a.pos.x, y = a.pos.y, z = a.pos.z;
+      for (let i = 0; i < 8; i++) { const u = i / 8 * 6.283; glint(x + Math.cos(u) * 0.6, y + 0.15, z + Math.sin(u) * 0.6, { x: Math.cos(u), y: 0, z: Math.sin(u) }, 1.1, 2); }
+      if (!a.dead) em.hurt(a, 6, 0, 0);
+      for (const m of em.entities) if (!m.dead && !all.includes(m) && em.isFoe(m) && Math.hypot(m.pos.x - x, m.pos.y - y, m.pos.z - z) < 2.6 && open(w, x, y + 0.6, z, m)) em.hurt(m, 5, m.pos.x - x, m.pos.z - z);
+    }
+  });
+}
 /** To your feet with them. */
 function fetch(m: Entity, x: number, z: number): void { const X = x - m.pos.x, Z = z - m.pos.z, l = Math.hypot(X, Z) || 1, v = Math.min(13, Math.max(0, l - 1.6) * 3.4); m.vel.x = X / l * v; m.vel.z = Z / l * v; m.vel.y = Math.max(m.vel.y, 4); }
 function flakes(x: number, y: number, z: number, r: number, n: number): void { for (let i = 0, c = particles.amount(n); i < c; i++) { const u = Math.random() * 6.28, q = Math.sqrt(Math.random()) * r; particles.add({ kind: P.DOT, x: x + Math.cos(u) * q, y: y + 1.5 + Math.random() * 1.5, z: z + Math.sin(u) * q, vx: (Math.random() - 0.5) * 0.6, vy: -1.8, vz: (Math.random() - 0.5) * 0.6, life: 1.3, size: 0.06, grow: 0, r: 0.88, g: 0.93, b: 1, a: 0.9, lit: LIT.SELF, inT: 0.15, outT: 0.4 }); } }
@@ -90,6 +113,8 @@ export function abroadHit(id: number, em: EntityManager, w: World, e: Entity | n
   if (id === SNOW_BELL && e) { flakes(e.pos.x, e.pos.y, e.pos.z, 1.6, 14); for (const m of em.entities) if (!m.dead && (m === e || em.isFoe(m)) && Math.hypot(m.pos.x - e.pos.x, m.pos.y - e.pos.y, m.pos.z - e.pos.z) < 2.6) m.slowT = Math.max(m.slowT, SLOW); }
   if (id === FINISHING_STROKE && e) sketch(em, w, e, from, d);
   if (id === THIRTEENTH && e) ring(em, w, e, from);
+  if (id === TOPSY && e && (heaved = (heaved + 1) % 3) === 0) heft(em, w, [e]);
+  if (id === CATS_PAW && e && (swipes = (swipes + 1) % 3) === 0) paw(em, w, e.pos.x, e.pos.y, e.pos.z, 2.6, 6, e);
   if (id !== IRON_FAN) return;
   gust(from.x, from.y - 0.3, from.z, d);
   for (const m of em.entities) {
@@ -214,6 +239,15 @@ export class HeldBlow {
       const r = 2.8 + k;
       for (let i = 0; i < 12; i++) { const u = i / 12 * 6.283; glint(p.pos.x + Math.cos(u) * r * 0.8, p.pos.y + 1, p.pos.z + Math.sin(u) * r * 0.8, { x: -Math.sin(u), y: 0, z: Math.cos(u) }, 1.4, 3); }
       for (const m of foes) if (Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z) < r + m.box.w / 2 && Math.abs(m.pos.y - p.pos.y) < 2.2 && cut(m, dmg * (0.8 + 0.4 * k), m.pos.x - p.pos.x, m.pos.z - p.pos.z)) ring(em, w, m, { x, y, z });
+    } else if (id === TOPSY) {
+      const r = 2.8 + k, up: Entity[] = [];
+      for (const m of foes) if (Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z) < r + m.box.w / 2 && Math.abs(m.pos.y - p.pos.y) < 2.2 && cut(m, dmg * (0.5 + 0.4 * k), m.pos.x - p.pos.x, m.pos.z - p.pos.z)) up.push(m);
+      if (up.length && k > 0.6) heft(em, w, up);
+    } else if (id === CATS_PAW) {
+      const h = Math.hypot(d.x, d.z) || 1, l = 3.5 + 2 * k;
+      if (!p.flying) { const v = 13 + 6 * k; p.vel.x = d.x / h * v; p.vel.z = d.z / h * v; if (!this.aloft) p.vel.y = Math.max(p.vel.y, 3.4); this.aloft = true; p.onGround = false; }
+      for (const m of line(l, 0.9)) cut(m, dmg * 0.4, d.x * 0.3, d.z * 0.3);
+      paw(em, w, x + d.x / h * l, p.pos.y, z + d.z / h * l, 2.6 + 0.6 * k, dmg * (0.9 + 0.5 * k));
     } else if (id === RETURNING_BOW) flight(em, w, x, y, z, d, 12 + 6 * k, dmg * (0.7 + 0.4 * k), p);
     else if (id === PENDULUM) {
       const l = 3.8 + k, met = line(l, 1.3);

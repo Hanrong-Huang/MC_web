@@ -31,7 +31,7 @@ export class Heave implements Feat {
   private leg: 'tremble' | 'up' | 'down' = 'tremble';
   private since = 0;
   private downs = 0;
-  constructor(private run: Run, private pack: Pack, private takes: (a: Actor) => boolean) {}
+  constructor(private run: Run, private pack: Pack, private takes: (a: Actor) => boolean, /** the ground, and the one overhead */ private streets: [number, number] = [LOW, HIGH]) {}
 
   /** they stand still while the ground trembles */
   get pace(): number { return this.leg === 'tremble' ? 0.25 : 1; }
@@ -59,7 +59,7 @@ export class Heave implements Feat {
     const a = o.a;
     if (a.n.tok) this.pack.free(a, 1);
     a.enter(a.kind.id === 'doors' ? 'dizzy' : 'idle'); a.heat = 0;
-    a.turn(); a.vel.x = a.vel.z = 0; a.vel.y = 3 * -a.up; (a as { floor: number }).floor = a.up > 0 ? LOW : HIGH;
+    a.turn(); a.vel.x = a.vel.z = 0; a.vel.y = 3 * -a.up; (a as { floor: number }).floor = a.up > 0 ? this.streets[0] : this.streets[1];
     a.n.hurl = 1; a.dye = TINT;
     for (let i = 0, n = particles.amount(6); i < n; i++) { const u = i / n * 6.28; particles.add({ kind: P.PIXEL, x: a.pos.x + Math.cos(u) * 0.6, y: a.soles, z: a.pos.z + Math.sin(u) * 0.6, vx: 0, vy: -a.up * (3 + Math.random() * 5), vz: 0, life: 0.6, size: 0.1, grow: 0.03, r: 0.32, g: 0.3, b: 0.3, drag: 0.6 }); }
   }
@@ -86,7 +86,7 @@ export class Heave implements Feat {
       const k = easeOut(clamp01(this.t / TREMBLE));
       for (const o of this.all) if (!o.a.dead) { o.a.stun = Math.max(o.a.stun, 0.2); o.a.dye = [1 + (TINT[0] - 1) * k, 1 + (TINT[1] - 1) * k, 1 + (TINT[2] - 1) * k]; }
       // what lies on the street begins to rise
-      for (let i = 0; i < 2; i++) if (particles.room(0.6)) { const u = Math.random() * 6.28, r = 2 + Math.random() * 9; particles.add({ kind: P.PIXEL, x: p.pos.x + Math.cos(u) * r, y: (p.up > 0 ? LOW : HIGH) + 0.1 * p.up, z: p.pos.z + Math.sin(u) * r, vx: 0, vy: p.up * (1 + Math.random() * 3), vz: 0, life: 0.9, size: 0.09, grow: 0.02, r: 0.3, g: 0.28, b: 0.28, drag: 0.2 }); }
+      for (let i = 0; i < 2; i++) if (particles.room(0.6)) { const u = Math.random() * 6.28, r = 2 + Math.random() * 9; particles.add({ kind: P.PIXEL, x: p.pos.x + Math.cos(u) * r, y: (p.up > 0 ? this.streets[0] : this.streets[1]) + 0.1 * p.up, z: p.pos.z + Math.sin(u) * r, vx: 0, vy: p.up * (1 + Math.random() * 3), vz: 0, life: 0.9, size: 0.09, grow: 0.02, r: 0.3, g: 0.28, b: 0.28, drag: 0.2 }); }
       if (this.t < TREMBLE) return true;
       run.level.boss?.jar?.(0.22);
       this.go('up');
@@ -107,5 +107,5 @@ export class Heave implements Feat {
   }
 
   /** Whoever is still up there is let down gently. */
-  stop(): void { for (const o of this.all) { const a = o.a; if (a.dead) continue; if (a.n.hurl) { a.n.hurl = 0; if (a.up !== o.up) { a.turn(); (a as { floor: number }).floor = a.up > 0 ? LOW : HIGH; } } a.dye = null; a.stun = Math.min(a.stun, 1.4); } this.all.length = 0; }
+  stop(): void { for (const o of this.all) { const a = o.a; if (a.dead) continue; if (a.n.hurl) { a.n.hurl = 0; if (a.up !== o.up) { a.turn(); (a as { floor: number }).floor = a.up > 0 ? this.streets[0] : this.streets[1]; } } a.dye = null; a.stun = Math.min(a.stun, 1.4); } this.all.length = 0; }
 }

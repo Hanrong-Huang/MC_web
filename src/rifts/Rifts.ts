@@ -19,6 +19,8 @@ import { landing } from './gate/landing';
 import { salvaged } from './home/Camps';
 import { firstLand, openLand, packLand, sameLand, type CampSave } from './home/land';
 import type { Mode, Run } from './run/Run';
+import { MOVERS, OUT_THERE } from './folk/moving';
+import type { Neighbours } from './folk/Neighbours';
 import type { Band } from './together/Band';
 import type { Pose } from '../net/protocol';
 
@@ -84,6 +86,8 @@ export interface RiftHost {
   give(items: SlotData[]): void;
   /** what is cooking on campfires in the rift, taken out of the world's list */
   campfires(put?: NonNullable<LandSave['campfires']>): NonNullable<LandSave['campfires']>;
+  /** the sun comes up (somebody who moved out can do that) */
+  morning?(): void; night?(): boolean;
   /** a rift was beaten: what it gives, and what it changes outside (src/echoes) */
   won?(id: RiftId): void;
   /** in a shared world: the line to friends who go into the same rift */
@@ -343,12 +347,24 @@ export class Rifts {
   update(dt: number): void {
     if (this.run && !this.inside) this.close(); // taken elsewhere by a command
     this.run?.update(dt);
+    this.neighbours(dt);
   }
+  /** those of a finished rift who have moved out (folk/Neighbours.ts), fetched once there is one */
+  private out: Neighbours | null = null;
+  private fetching = false;
+  private neighbours(dt: number): void {
+    if (this.inside || this.host.band) { this.out?.dispose(); this.out = null; return; } // (in a shared world nobody has moved out: there it is everybody's sun)
+    if (this.out) { this.out.update(dt); return; }
+    if (this.fetching || !Object.entries(MOVERS).some(([id, who]) => this.known[id as RiftId]?.folk?.[OUT_THERE(who)])) return;
+    this.fetching = true;
+    void import('./folk/Neighbours').then((c) => { if (!this.inside && !this.over) this.out = new c.Neighbours(this); }).catch(() => { /* asked for again */ }).finally(() => { this.fetching = false; });
+  }
+  private over = false;
   ability(): void { if (this.inside) this.run?.ability(); }
   /** The ability key in a run: what the fight has filled. */
   great(): void { if (!this.inside) return; if (this.host.player.dead) this.run?.party?.give_up(); else this.run?.great.press(); }
   /** The use button: true when somebody near took it for a word. */
-  use(): boolean { return this.inside && !!this.run?.crew.use(); }
+  use(): boolean { return this.inside ? !!this.run?.crew.use() : !!this.out?.use(); }
   /** The player's health ran out: true when the rift deals with it. */
   fell(): boolean { return this.inside && !!this.run?.fell(); }
   /** No digging or building while the run is on, but for some furniture at the
@@ -360,7 +376,7 @@ export class Rifts {
   }
   /** Colours of the air (Renderer), roll of the head and offset of the eyes. */
   look(renderer: Renderer): void { if (this.inside) this.run?.look(renderer); }
-  roll(): number { return this.run ? this.run.flip.roll + this.run.kick.roll * this.run.flip.calm : 0; }
+  roll(): number { const r = this.run; return !r ? 0 : (r.view.flat && r.view.away ? 0 : r.flip.roll) + r.kick.roll * r.flip.calm; }
   eyeShift(): number { return this.run?.flip.shift ?? 0; }
   /** Seen from somewhere else, the lens is longer. */
   fov(base: number): number | null { return this.run && (this.run.view.pose() || Math.abs(this.run.kick.fov) > 0.05) ? this.run.fov(base) : null; }
@@ -415,7 +431,7 @@ export class Rifts {
       ...(a && [a.x, a.y, a.z].every(Number.isFinite) ? { at: { x: a.x, y: a.y, z: a.z, yaw: a.yaw || 0, up: a.up === -1 ? -1 : 1 } } : {}) };
   }
 
-  dispose(): void { if (this.run) this.close(); }
+  dispose(): void { this.over = true; this.out?.dispose(); this.out = null; if (this.run) this.close(); }
 }
 
 /** How do things stand in there? (asked of whoever leads; it may still be on its way in itself) */

@@ -44,10 +44,13 @@ const LEVELS: Partial<Record<RiftId, () => Promise<Make>>> = {
   giant: async () => { const { Giant } = await import('../giant/level'); return (run) => new Giant(run); },
   clock: async () => { const { Clock } = await import('../clock/level'); return (run) => new Clock(run); },
   ink: async () => { const { Ink } = await import('../ink/level'); return (run) => new Ink(run); },
+  patch: async () => { const { Patch } = await import('../patch/level'); return (run) => new Patch(run); },
 };
 /** the other side of each (build.ts, DEEPS) */
 const DEEPS: Partial<Record<RiftId, () => Promise<Make>>> = {
   ink: async () => { const { Back } = await import('../ink/back/level'); return (run) => new Back(run); },
+  city: async () => { const { Under } = await import('../city/under/level'); return (run) => new Under(run); },
+  giant: async () => { const { Night } = await import('../giant/night/level'); return (run) => new Night(run); },
   clock: async () => { const { Hour } = await import('../clock/hour/level'); return (run) => new Hour(run); },
 };
 export const level = (id: RiftId, deep = false): Promise<Make> => (deep ? DEEPS : LEVELS)[id]?.() ?? Promise.reject(new Error(`No rift "${id}"`));
@@ -421,7 +424,7 @@ export class Run implements PlayerRules {
     if (!p.dead) for (let i = this.part + 1; i < this.level.parts.length; i++) {
       const c = this.map.at(this.level.parts[i].camp);
       // (fewer camps: every other one stays cold, never the last. The way goes on all the same)
-      if (Math.hypot(p.pos.x - c.x, p.pos.z - c.z) < 5.5 && this.level.ready(i)) { this.reach(i, this.hard.has('camps') && i % 2 === 1 && i < this.level.parts.length - 1); break; }
+      if ((Math.hypot(p.pos.x - c.x, p.pos.z - c.z) < 5.5 && this.level.ready(i)) || this.level.past(i)) { this.reach(i, this.hard.has('camps') && i % 2 === 1 && i < this.level.parts.length - 1); break; }
     }
     this.ui.update(dt, playing);
     let foes = 0;
@@ -478,7 +481,7 @@ export class Run implements PlayerRules {
   private bossMood(): BossMood | null {
     const b = this.level.boss, s = this.seal.state, o = this.mood;
     if (!b || (b.phase === 0 && b.omen <= 0 && s === 'none')) return null;
-    o.phase = Math.min(3, Math.max(b.phase, s === 'none' ? 0 : 1)) as 0 | 1 | 2 | 3;
+    o.phase = Math.min(4, Math.max(b.phase, s === 'none' ? 0 : 1)) as BossMood['phase'];
     o.door = b.omen; o.health = b.maxHp > 0 ? b.hp / b.maxHp : 0; o.side = b.side; o.again = b.again;
     o.spent = b.hp <= 0 && o.phase > 0; o.sealed = s === 'done';
     if (s === 'none' || s === 'ready') { o.x = b.pos.x; o.y = b.pos.y; o.z = b.pos.z; }

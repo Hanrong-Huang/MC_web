@@ -11,6 +11,8 @@ import { bindingFor, normalizeCode } from '../engine/Keybinds';
 import { m, put, putAttr, type Msg } from '../i18n';
 import { gateIcon, ICON_H, ICON_W, type SignId } from '../rifts/gate/signs';
 import type { GateMark } from '../rifts/gate/Gates';
+import type { GateId } from '../rifts/places';
+import { SHEETS } from './riftSheet';
 import { ABILITIES, ABILITY_OF } from '../abilities/ids';
 import { LINES } from '../engine/pets/data';
 import { RIFT_NAMES, RIFT_PETS } from '../rifts/ids';
@@ -36,7 +38,7 @@ export interface MapHost {
   wait(): Msg | null;
   travel(g: GateMark): void;
   /** the rifts' own sheets, and the one you are in now */
-  layer: Omit<LayerHost, 'audio' | 'paint'>; inside(): GateMark['id'] | null;
+  layer: Omit<LayerHost, 'audio' | 'paint'>; inside(): GateId | null;
   /** a picture of the place behind a gate */
   picture(id: GateMark['id'], done: (c: HTMLCanvasElement) => void): void;
   /** the flag: read it, put it up, take it down */
@@ -164,7 +166,7 @@ export class WorldMap {
   }
 
   /** Into a rift's own sheet. `alone`: there is no way back to the big map (you are in it). */
-  look(id: GateMark['id'], from: { x: number; y: number } | null, alone = false): void {
+  look(id: GateId, from: { x: number; y: number } | null, alone = false): void {
     if (!this.box || this.deep) return;
     this.select(null);
     const h = this.host;
@@ -234,7 +236,7 @@ export class WorldMap {
     b.onclick = (e) => {
       this.host.audio.play('click');
       // the mouse has seen the card already: a click goes in
-      if (gate && gate.state !== 'unknown' && !this.touch && e.detail > 0 && !b.classList.contains('edge')) { this.enter(mk); return; }
+      if (gate && gate.id in SHEETS && gate.state !== 'unknown' && !this.touch && e.detail > 0 && !b.classList.contains('edge')) { this.enter(mk); return; }
       if (this.sel === mk && this.pinned) { this.select(null); return; }
       this.select(mk, true);
       if (b.classList.contains('edge')) this.go(mk.x, mk.z); // from the rim: bring it into view
@@ -242,7 +244,7 @@ export class WorldMap {
     this.marks.push(mk);
   }
 
-  private enter(mk: Mark): void { const [x, y] = this.spot(mk); if (mk.gate) this.look(mk.gate.id, { x, y }); }
+  private enter(mk: Mark): void { const [x, y] = this.spot(mk); if (mk.gate && mk.gate.id in SHEETS) this.look(mk.gate.id as GateId, { x, y }); }
 
   /** Make a place the goal, or no longer. */
   private goal(mk: Mark, up = true): void {
@@ -296,7 +298,7 @@ export class WorldMap {
         txt('div', 'wm-line', c, m('Part {n} reached, {min} min so far', { n: (s?.part ?? 0) + 1, min: Math.max(1, Math.round((s?.time ?? 0) / 60)) }));
         far();
         txt('div', 'wm-line dim', c, 'Walk in to go on from your last camp');
-        key(c, 'Look inside', () => this.enter(mk), this.host.audio, 'wm-go', 'search');
+        if (g.id in SHEETS) key(c, 'Look inside', () => this.enter(mk), this.host.audio, 'wm-go', 'search');
       } else {
         coords(); far();
         if (s?.cleared) txt('div', 'wm-line', c, m('Beaten in {min} min, {falls} falls', { min: Math.max(1, Math.round(s.cleared.time / 60)), falls: s.cleared.falls }));
@@ -307,7 +309,7 @@ export class WorldMap {
         bit('Pet', m(LINES.find((l) => l.id === RIFT_PETS[g.id])?.forms[0].name ?? '-'));
         const row = el('div', 'wm-two', c);
         const go = key(row, 'Teleport', () => { if (this.host.wait()) return; const to = g; this.close(); this.host.travel(to); }, this.host.audio, 'go wm-go');
-        key(row, 'Look inside', () => this.enter(mk), this.host.audio, 'wm-go', 'search');
+        if (g.id in SHEETS) key(row, 'Look inside', () => this.enter(mk), this.host.audio, 'wm-go', 'search');
         const why = el('div', 'wm-line dim wm-why', c);
         this.refresh = () => { const w = this.host.wait(); go.disabled = !!w; why.classList.toggle('hidden', !w); if (w) put(why, w); };
         this.refresh();

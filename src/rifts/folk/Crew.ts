@@ -15,11 +15,14 @@ import { Purse } from './Purse';
 import { Again } from './Again';
 import { Shots } from './Shots';
 import { Snow } from './Snow';
+import { OUT_THERE } from './moving';
 import { Someone } from './Someone';
 import { TalkUI, type Choice } from './TalkUI';
 
 /** you may talk from here, and this far off it is over */
-const NEAR = 3.4, FAR = 7;
+const NEAR = 4.2, FAR = 7.5;
+/** seen from the side everything is close together, and the same button is wanted for what stands behind them */
+const BESIDE = 3.4;
 /** creatures this close: no time for that */
 const TROUBLE = 15;
 /** a line over somebody's head stays this long */
@@ -103,7 +106,7 @@ export class Crew implements Here {
   private place(s: Someone, now: boolean): void {
     // (they are at the places of the next part before that comes into sight)
     this.early = true;
-    const at = s.who.stands.find((q) => !q.when || q.when(this)) ?? null;
+    const at = this.home && this.has(OUT_THERE(s.who.id)) ? null : s.who.stands.find((q) => !q.when || q.when(this)) ?? null; // (who has moved out is not at home)
     this.early = false;
     if (at === s.stand && (s.root.visible || !at)) return;
     if (at && s.stand && !now && s.root.visible && at.x === s.stand.x && at.z === s.stand.z && at.up !== s.stand.up) { s.leap(at); return; } // (you turned over, so they do)
@@ -137,7 +140,7 @@ export class Crew implements Here {
   private far(s: { pos: { x: number; y: number; z: number } }): number { const p = this.run.player.pos; return Math.hypot(s.pos.x - p.x, s.pos.y - p.y, s.pos.z - p.z); }
 
   /** how far to walk to a talk with them: whoever calls across the sky is as near as the place under them */
-  private off(s: Someone): number { const p = this.run.player.pos; return s.who.across === 'over' ? Math.hypot(s.pos.x - p.x, s.pos.z - p.z) * 0.72 : this.far(s); }
+  private off(s: Someone): number { const p = this.run.player.pos; return s.who.across === 'over' ? Math.hypot(s.pos.x - p.x, s.pos.z - p.z) * 0.72 : s.who.across === 'near' && s.up !== this.run.player.up ? Math.hypot(s.pos.x - this.run.player.pos.x, s.pos.y + s.up * (s.who.tall ?? 1.7) - p.y - 1, s.pos.z - p.z) : this.far(s); }
   private hears(s: Someone): boolean { return s.up === this.run.player.up || !!s.who.across; }
 
   /** Everybody and everything of it in front of the lens for a few frames behind the curtain:
@@ -184,8 +187,9 @@ export class Crew implements Here {
   }
   private get free(): boolean { const r = this.run; return !r.player.dead && !r.view.moving && r.seal.state === 'none' && !this.trouble(); }
   private near(): Someone | null {
-    let best = NEAR, who: Someone | null = null;
-    for (const s of this.people) { if (!s.root.visible || !s.awake || s.shown < 1 || s.hidden > 0.3 || !this.hears(s)) continue; const d = this.off(s); if (d < best) { best = d; who = s; } }
+    const side = !!this.run.view.across(), reach = side ? BESIDE : NEAR; // (of two beside you it is the one you look at)
+    let best = 1e9, who: Someone | null = null;
+    for (const s of this.people) { if (!s.root.visible || !s.awake || s.shown < 1 || s.hidden > 0.3 || !this.hears(s)) continue; const d = this.off(s) + (side || this.aimed(s) ? 0 : reach); if (this.off(s) < reach && d < best) { best = d; who = s; } }
     return who;
   }
 
@@ -201,8 +205,10 @@ export class Crew implements Here {
     if (c) { const l = x * c.x + z * c.z; x = c.x * l; z = c.z * l; if (Math.abs(l) < 0.7 && Math.abs(dy) < 1.4) return true; } // (seen from the side: how far off they stand doesn't count)
     if (s.who.across === 'over') return d.y * s.up < -0.6;
     const t = Math.max(0, x * d.x + dy * d.y + z * d.z);
-    return Math.hypot(x - d.x * t, z - d.z * t) < 0.75 && Math.abs(dy - d.y * t) < 1.35;
+    return Math.hypot(x - d.x * t, z - d.z * t) < (c ? 0.75 : 1) && Math.abs(dy - d.y * t) < (c ? 1.35 : 1.6);
   }
+  /** The power here is something held, so a talk takes a short tap. (At home the button has no power.) */
+  private get held(): boolean { return this.run.level.holds && !this.home; }
   /** Somebody to talk to is right here. */
   get close(): boolean { return !this.with && this.wait <= 0 && !!this.cast && this.free && !!this.near(); }
   /** The use button. True when somebody took it. `sure`: a finger, or a short tap where the power is something held. */
@@ -211,7 +217,7 @@ export class Crew implements Here {
     if (this.wait > 0) return true; // (the click that ended it, or one too many: not a throw in their face)
     if (!this.cast || !this.free) return false;
     const s = this.near();
-    if (!s || !(sure || (!this.run.level.holds && this.meant(s)))) return false;
+    if (!s || !(sure || (!this.held && this.meant(s)))) return false;
     this.talk(s);
     return true;
   }
@@ -388,7 +394,7 @@ export class Crew implements Here {
     }
     if (this.barking && (this.barking.t -= dt) <= 0) this.barking = null;
     const close = !bad && this.free ? this.near() : null, b = this.barking;
-    const how = !close ? 0 : touchUI() ? 1 : this.run.level.holds ? 2 : this.meant(close) ? 3 : 4;
+    const how = !close ? 0 : touchUI() ? 1 : this.held ? 2 : this.meant(close) ? 3 : 4;
     if (b && (!close || close === b.s)) this.ui.over_(b.s, b.text, how); else this.ui.over_(close, null, how);
   }
   /** Hops along behind you. */

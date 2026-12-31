@@ -22,6 +22,7 @@ const GIFTS: Record<string, [number, number][]> = {
   ink_carp: [[I.INK_SAC, 2], [I.RAW_FISH, 1], [I.CLAY_BALL, 4]],
   cog_owl: [[I.REDSTONE, 4], [I.COPPER_INGOT, 1], [I.FEATHER, 2]],
   fluffling: [[I.STRING, 3], [I.COOKIE, 2], [I.APPLE, 1]],
+  blocklet: [[I.STICK, 4], [I.CLAY_BALL, 3], [I.GOLD_NUGGET, 2]],
   ash_fox: [[I.COAL, 3], [I.GOLD_NUGGET, 3], [I.BLAZE_POWDER, 1]],
   whale_calf: [[I.BONE_MEAL, 4], [I.QUARTZ, 3]],
   eaves_ray: [[I.FEATHER, 2], [I.AMETHYST, 1], [I.CLAY_BALL, 4]],
