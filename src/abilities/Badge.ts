@@ -119,8 +119,11 @@ export class Badge {
     st.setProperty('--x', `${Math.round(x - w / 2)}px`); st.setProperty('--y', `${Math.round(y - w / 2)}px`); st.setProperty('--w', `${Math.round(w)}px`);
     // the words beside the button go to the side with more room
     this.box.classList.toggle('left', x < scr.w / 2);
+    // (and past Sneak, where that stands between)
+    const sn = placeControl('sneak', scr, s, lay), by = Math.abs(sn.cy - y) < 70 && Math.abs(sn.cx - x) < 130, l = x < scr.w / 2;
+    st.setProperty('--say', `${Math.round(by && sn.cx > x === l ? (l ? sn.cx + sn.w / 2 + 12 : sn.cx - sn.w / 2 - 12) : l ? x + w / 2 + 14 : x - w / 2 - 8)}px`);
     // the seconds stand over the button: leave them room too
-    const top = y - w / 2 - 24, meet = Math.abs(ctx.cx - x) < (ctx.w + w) / 2 && ctx.cy - ctx.h / 2 < y + w / 2;
+    const top = y - w / 2 - 38, meet = Math.abs(ctx.cx - x) < (ctx.w + w) / 2 && ctx.cy - ctx.h / 2 < y + w / 2;
     document.documentElement.style.setProperty('--abi-lift', `${meet ? Math.round(Math.min(0, top - ctx.cy - ctx.h / 2)) : 0}px`);
   }
 

@@ -51,8 +51,8 @@ html:is(.abi-card, .abi-open) .hint-card, html.abi-open :is(#subtitles, .abi-nex
 .touch-ui .abi-key { display: none; }
 .touch-ui .abi:not(.shown) .abi-badge { pointer-events: none; }
 .touch-ui.abi-up #touch-controls .tb-ctx { translate: 0 var(--abi-lift, 0); }
-.touch-ui .abi-next { bottom: auto; top: calc(var(--y) + 14px); left: calc(var(--x) - 8px); transform: translate(-100%, -100%); max-width: none; white-space: nowrap; }
-.touch-ui .abi.left .abi-next { left: calc(var(--x) + var(--w) + 14px); transform: translate(0, -100%); text-align: left; }
+.touch-ui .abi-next { bottom: auto; top: calc(var(--y) + 14px); left: var(--say); transform: translate(-100%, -100%); max-width: none; white-space: nowrap; }
+.touch-ui .abi.left .abi-next { transform: translate(0, -100%); text-align: left; }
 
 /* the wheel: six large signs, and what is behind them stays in view; only the direction counts */
 .abi-wheel { --rx: 132px; --ry: 128px; position: absolute; left: 50%; top: 47%; width: 0; height: 0; opacity: 0; transition: opacity 0.08s; }
@@ -82,7 +82,7 @@ html:is(.abi-card, .abi-open) .hint-card, html.abi-open :is(#subtitles, .abi-nex
 .abi-keys { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1px 3px; font-size: 13px; line-height: 1.2; color: var(--muted); }
 .abi-keys kbd, .les-keys kbd { font-family: var(--pf); font-size: 13px; line-height: 1; padding: 0 1px 2px; color: var(--cream); border: 5px solid transparent; border-image: var(--f-key) 16 fill / 5px; }
 .abi-keys span { margin-right: 7px; } .abi-keys span:last-child { margin-right: 0; } .abi-keys .both { color: var(--cream); }
-.abi-line { font-size: 13px; line-height: 1.35; color: var(--cream); text-wrap: balance; }
+.abi-line { font-size: 13px; line-height: 1.35; color: var(--cream); text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; } /* (Chinese breaks after a comma, not inside a word) */
 .abi-ask { display: none; position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; padding: 0 0 3px; font-family: var(--pf); font-size: 16px; color: var(--cream); background: none; border: 6px solid transparent; border-image: var(--f-key) 16 fill / 6px; pointer-events: auto; }
 .touch-ui .abi-wheel.show .abi-ask { display: block; } .touch-ui .abi-wheel.help .abi-ask { left: auto; right: -110px; top: -100px; z-index: 2; }
 .abi-foot { position: absolute; left: 0; top: calc(var(--ry) + 62px); transform: translate(-50%, 0); width: max-content; max-width: min(88vw, 420px); text-align: center; font-size: 13px; color: var(--cream); text-shadow: 1px 1px 0 #000, 0 0 3px #000; }
@@ -96,15 +96,15 @@ html:is(.abi-card, .abi-open) .hint-card, html.abi-open :is(#subtitles, .abi-nex
 .les-body { min-width: 190px; }
 .les-head { display: flex; align-items: center; gap: 6px; font-family: var(--pf); font-size: 20px; line-height: 1.15; color: var(--amber); text-shadow: var(--sh); }
 .les-head .plus { color: var(--muted); font-size: 16px; }
-.les-line { max-width: 24em; margin-top: 4px; font-size: 17px; line-height: 1.35; color: var(--cream); text-wrap: balance; }
+.les-line { max-width: 24em; margin-top: 4px; font-size: 17px; line-height: 1.35; color: var(--cream); text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; } /* (Chinese breaks after a comma, not inside a word) */
 .les-line::first-letter { text-transform: uppercase; }
 .les-keys { display: flex; align-items: center; gap: 4px; margin-top: 5px; font-size: 13px; color: var(--muted); }
 .les-keys kbd { opacity: 0.45; font-size: 15px; } .les-keys kbd.due { opacity: 1; border-image-source: var(--f-go); } .les-keys kbd.done { opacity: 1; } .les-keys kbd.down { border-image-source: var(--f-key-dn); }
 .les-foot { font-size: 12px; margin-top: 4px; color: var(--muted); }
 .les button { pointer-events: auto; font-family: var(--pf); font-size: 14px; line-height: 1; padding: 3px 5px 6px; color: var(--cream); background: none; border: 6px solid transparent; border-image: var(--f-key) 16 fill / 6px; }
 .les button.go { border-image-source: var(--f-go); } .les-foot button { margin-right: 6px; }
-.touch-ui .les { max-width: min(400px, calc(100vw - 260px)); gap: 8px; top: calc(6px + var(--st)); padding: 1px 4px 2px 2px; }
-.touch-ui .les .abi-scene { width: 108px; height: 60px; } .touch-ui .les-head { font-size: 16px; } .touch-ui .les-line { font-size: 14px; max-width: 18em; } .touch-ui .les-body { min-width: 130px; }
+.touch-ui .les { max-width: min(430px, calc(100vw - 260px)); gap: 8px; top: calc(6px + var(--st)); padding: 1px 4px 2px 2px; }
+.touch-ui .les .abi-scene { width: 108px; height: 60px; } .touch-ui .les-head { font-size: 16px; } .touch-ui .les-line { font-size: 14px; max-width: 20em; } .touch-ui .les-body { min-width: 130px; }
 @media (orientation: portrait) { .touch-ui .les { max-width: calc(100vw - 20px); top: calc(56px + var(--st)); } }
 .les.over .abi-scene { display: none; } .les.over { padding: 3px 8px 5px; }
 .touch-ui .les.over { max-width: calc(100vw - 330px); } .touch-ui .les.over .les-body { display: flex; align-items: center; gap: 8px; } .touch-ui .les.over .les-head { display: none; } .touch-ui .les.over .les-line, .touch-ui .les.over .les-foot { margin: 0; flex: none; }
