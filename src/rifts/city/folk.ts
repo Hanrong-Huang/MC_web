@@ -4,6 +4,7 @@
 // on either street, and need somebody to carry the stones across the sky.
 // The question here: which of the two cities is upside down, and why did the snow stop?
 
+import { invite } from '../folk/moving';
 import { m, type Msg } from '../../i18n';
 import { share } from '../../engine/ease';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
@@ -106,7 +107,7 @@ const eave: Person = {
     { id: 'again2', again: true, when: (h) => !h.home, text: [m('A blue lamp means: turn over here. I paint the paper myself.')] },
     { id: 'again3', again: true, when: home, text: [m('First it goes up past me and then it comes down. No: that was before. Now it does both at once. I like it better.')] },
   ],
-  topics: eaveTopics,
+  topics: [invite('eave', [m('Where there is only one street, and it stays where it is?'), m('I will pack my lamps. Which way is down, so that I know?')]), ...eaveTopics],
 };
 
 // --- the bat --------------------------------------------------------------------------------------------------------

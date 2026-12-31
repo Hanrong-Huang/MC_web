@@ -78,7 +78,7 @@ const HELP = (): Record<string, Msg> => ({
   man: m('Step back or dodge, then strike'), lancer: m('Dodge through the lance'), imp: m('Hold {key}: drink the blot out of the air', { key: RiftUI.key() }), crane: m('Ink it before it dives'),
   carp: m('Ink it in the air and it lies there'), seal: m('Ink it before it drops: it sticks'), faint: m('It is only lines. Ink gives it a body'), brolly: m('Hold {key}: pull the umbrella out of its hand', { key: RiftUI.key() }),
 });
-function warn(a: Actor, run: Run, pitch: number, secs = WIND): void { run.sfx('warn', { ...at(a), pitch, vol: 0.8 }); run.blows.warn(a.kind.id, { from: a, secs, hint: HELP()[a.kind.id] }); }
+function warn(a: Actor, run: Run, pitch: number, secs = WIND): void { run.sfx('warn', { ...at(a), pitch, vol: 0.8 }); run.blows.warn(a.kind.id, { from: a, secs, hint: a.kind.id === 'brolly' && run.mode === 'deep' ? m('Its umbrella doesn\'t help it when the floor is gone: ink what it stands on') : HELP()[a.kind.id] }); }
 
 // --- posing --------------------------------------------------------------------------------------------
 

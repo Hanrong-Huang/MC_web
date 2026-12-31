@@ -423,7 +423,7 @@ export class Run implements PlayerRules {
     if (!p.dead) for (let i = this.part + 1; i < this.level.parts.length; i++) {
       const c = this.map.at(this.level.parts[i].camp);
       // (fewer camps: every other one stays cold, never the last. The way goes on all the same)
-      if (Math.hypot(p.pos.x - c.x, p.pos.z - c.z) < 5.5 && this.level.ready(i)) { this.reach(i, this.hard.has('camps') && i % 2 === 1 && i < this.level.parts.length - 1); break; }
+      if ((Math.hypot(p.pos.x - c.x, p.pos.z - c.z) < 5.5 && this.level.ready(i)) || this.level.past(i)) { this.reach(i, this.hard.has('camps') && i % 2 === 1 && i < this.level.parts.length - 1); break; }
     }
     this.ui.update(dt, playing);
     let foes = 0;

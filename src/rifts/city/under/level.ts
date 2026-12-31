@@ -36,7 +36,9 @@ import { Rings, Snow, Weight } from './works';
 /** they are used to falling: it takes more than one to finish them */
 const imp: Kind = { ...KINDS.imp, hp: 24 };
 const bearer: Kind = { ...KINDS.bearer, hp: 26 };
-const WHO: Record<Who, Kind> = { imp, bearer, guard: KINDS.guard, house: KINDS.house };
+/** (not quite so much of a house as the one upstairs: here the stones are the point, not the patience) */
+const house: Kind = { ...KINDS.house, hp: 95 };
+const WHO: Record<Who, Kind> = { imp, bearer, guard: KINDS.guard, house };
 
 interface Fight { q: Bout; state: 'wait' | 'on' | 'done'; wave: number; t: number; todo: Who[]; next: number; walls: Curtain[] }
 interface Lying { x: number; z: number; h: number; a: Actor | null; gone: number }
@@ -84,7 +86,7 @@ export class Under extends Level {
     this.fights = BOUTS.map((q) => ({ q, state: 'wait', wave: -1, t: 0, todo: [], next: 0, walls: [q.z0, q.z1].map((z) => new Curtain(run.scene, 48.5, (LOW + HIGH) / 2, z, 19, HIGH - LOW)) }));
     this.wall = new Curtain(run.scene, 48.5, (LOW + HIGH) / 2, SCALE_WALL, 19, HIGH - LOW);
     this.tumbler = new Tumbler(run, this.pack, this.pull, () => this.won());
-    this.kinds = { imp, bearer, guard: KINDS.guard, house: KINDS.house, load, shell, ...Object.fromEntries(this.tumbler.kinds.map((k) => [k.id, k])) };
+    this.kinds = { imp, bearer, guard: KINDS.guard, house, load, shell, ...Object.fromEntries(this.tumbler.kinds.map((k) => [k.id, k])) };
     this.cues = this.hints();
   }
   private z(i: number): number { return CAMPS[i][1]; }
@@ -97,9 +99,22 @@ export class Under extends Level {
     if (this.tumbler.done) return { id: 'out', text: OUT, at: this.run.map.at('end') };
     if (this.fights.some((f) => f.state === 'on')) return { id: 'fight', text: m('Beat them all') };
     const z = this.run.player.pos.z;
-    if (!this.scales.open && z < -126 && z > SCALE_WALL - 1) return { id: 'scales', text: m('Lay both golden scales') };
+    if (z < -126 && z > SCALE_WALL - 1) this.weighing = true; else if (z > -90) this.weighing = false;
+    if (!this.scales.open && this.weighing) return this.scaling();
     if (this.run.part === 3) return this.tumbler.fighting ? null : { id: 'court', text: m('Go into the court'), at: { x: COURT.x, y: LOW, z: COURT.z + 9 } };
     return super.goal();
+  }
+  /** The nearest stone that isn't in its place yet; with one at hand, the scale it is for; with both there, nothing but the turn is left. */
+  private weighing = false;
+  private scaling(): Goal {
+    const run = this.run, p = run.player.pos, text = m('Lay both golden scales on the ceiling'), under = (a: Actor, i: number): boolean => Math.abs(a.pos.x - SCALES[i][0]) < 1.5 && Math.abs(a.pos.z - SCALES[i][1]) < 1.5;
+    const list = run.actors.list.filter((a) => !a.dead && loose(a) && a.pos.z < -100 && a.pos.z > SCALE_WALL), free = SCALES.map((_, i) => i).filter((i) => !list.some((a) => under(a, i)));
+    if (!free.length) return { id: 'scales', text: this.pull.w > 0 ? m('Both stones are right under the scales. Turn the city') : text };
+    let to: Actor | null = null, d = 1e9;
+    for (const a of list) { if (SCALES.some((_, i) => under(a, i))) continue; const l = Math.hypot(a.pos.x - p.x, a.pos.z - p.z); if (l < d) { d = l; to = a; } }
+    if (to && d > 4) return { id: 'scales', text, at: { x: to.pos.x, y: LOW, z: to.pos.z }, straight: true };
+    const [x, z] = SCALES[to ? free.reduce((b, i) => (Math.abs(SCALES[i][0] - to!.pos.x) < Math.abs(SCALES[b][0] - to!.pos.x) ? i : b), free[0]) : free[0]];
+    return { id: 'scales', text, at: { x, y: LOW, z }, straight: true };
   }
   private hints(): Cue[] {
     const run = this.run, p = run.player, d = this.did, T = this.pull, key = (): { key: Msg } => ({ key: RiftUI.press(m('the arrows button')) }), here = (a: number, b: number, secs: number): boolean => p.pos.z < a && p.pos.z > b && this.stuck.t > secs;
@@ -111,6 +126,7 @@ export class Under extends Level {
       { id: 'lift', when: () => here(-44, -56, 7) && p.pos.y < LOW + 3 && !on(0), done: () => p.pos.y > LOW + 5, text: (t) => light(m('Stand on the loose floor by the wall, and press {key}', key()), t) },
       { id: 'under', when: () => on(1) && T.did.held > 0 && this.pull.seen.crushed === 0, done: () => this.pull.seen.crushed > 0, text: (t) => light(m('A shield holds on when the city turns. Lead it into a golden ring, under a stone, and press {key}', key()), t) },
       { id: 'hurt', when: () => T.did.struck > 0 && T.since < 3, done: () => T.did.struck > 3, text: () => m('The golden rings show where a stone will come down. Don\'t stand in one when you turn the city') },
+      { id: 'push', when: () => this.weighing && !this.scales.open && this.stuck.t > 5, done: () => this.scales.open || this.scales.lit.some(Boolean), text: () => m('Look up: the scales are on the ceiling. A stone slides away when you hit it, and further when you hold the blow') },
       { id: 'scale', when: () => here(-126, SCALE_WALL - 1, 16) && !this.scales.open, done: () => this.scales.open, text: () => m('The scales are on the ceiling. Push both stones right under them, then turn the city') },
       { id: 'shut', when: () => here(-164, -199, 13), done: () => p.pos.z < -199, text: () => m('Each turn opens one thing and shuts another. Turn, see what is open, go, and turn again') },
       { id: 'house', when: () => on(2) && run.actors.list.some((a) => a.kind.id === 'house' && !a.dead && a.age > 8), done: () => run.actors.list.every((a) => a.kind.id !== 'house' || a.n.crack > 1), text: () => m('It is too heavy to fall with the city. But three stones on its roof bring it to its knees') },
@@ -129,12 +145,15 @@ export class Under extends Level {
     for (const f of this.fights) { f.state = f.q.part < i ? 'done' : 'wait'; f.wave = -1; f.t = 0; f.todo.length = 0; for (const w of f.walls) { w.shut = false; w.k = 0; } }
     for (const s of this.stones) { s.a = null; s.gone = 0; }
     this.scales.open = from < SCALE_WALL; this.scales.lit.fill(this.scales.open); this.scales.t = 0; this.wall.shut = !this.scales.open;
-    this.tumbler.begin(); this.safe = null; this.steady = 0; this.stuck = { z: 0, t: 0 };
+    this.tumbler.begin(); this.safe = null; this.steady = 0; this.stuck = { z: 0, t: 0 }; this.weighing = false;
     if (this.tumbler.done) this.light(); else this.dark();
   }
   /** On foot past a camp: all goes on as it is. */
   override pass(i: number): void { this.pack.pen = { z0: -1e9, z1: 1e9 }; for (const f of this.fights) if (f.q.part < i) f.state = 'done'; if (i === 3) this.tumbler.begin(); }
   override ready(): boolean { return this.fights.every((f) => f.state !== 'on') && this.run.player.onGround; }
+
+  /** (it is a wide way: one may go by at the edge of it) */
+  override past(i: number): boolean { return this.run.player.pos.z < this.z(i) - 2 && this.ready(); }
 
   /** The stones: put down once their floor is there, and again when one went over the edge. */
   private lay(dt: number): void {
@@ -236,7 +255,7 @@ export class Under extends Level {
       }
       while (this.pack.calls > 0) { this.pack.calls--; f.todo.push('imp', 'imp'); }
       if (f.todo.length) { if ((f.next -= dt) <= 0) { f.next = 0.2; this.raise(f, f.todo.shift()!); } continue; }
-      if (f.wave < waves.length - 1) { if (left <= (f.wave < 0 ? 0 : 1)) { f.wave++; f.next = f.wave ? 0.6 : 0.2; if (f.wave) p.hp = Math.min(20, p.hp + 8); for (const [id, n] of waves[f.wave]) for (let i = 0; i < n; i++) f.todo.push(id); } } else if (!left) {
+      if (f.wave < waves.length - 1) { if (left <= (f.wave < 0 ? 0 : 1)) { f.wave++; f.next = f.wave ? 0.6 : 0.2; if (f.wave) p.hp = Math.min(20, p.hp + 12); for (const [id, n] of waves[f.wave]) for (let i = 0; i < n; i++) f.todo.push(id); } } else if (!left) {
         f.state = 'done'; this.pack.clear(); this.pack.pen = { z0: -1e9, z1: 1e9 }; for (const w of f.walls) w.shut = false;
         p.hp = Math.min(20, p.hp + 10); if (p.hunger < 14) p.hunger = 14; run.sfx('camp');
       }

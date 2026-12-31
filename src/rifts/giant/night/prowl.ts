@@ -22,7 +22,7 @@ import { ROUNDS } from './plan';
 type State = 'round' | 'hear' | 'notice' | 'go' | 'crouch' | 'spring' | 'after' | 'paw' | 'dazed' | 'over' | 'boxed' | 'asleep';
 export interface Lair {
   /** a noise here: is it meant for something? where to come down then */
-  bait(x: number, z: number): { x: number; z: number } | null;
+  bait(x: number, z: number): { x: number; z: number; /** seconds from the noise to the jump */ grace?: number } | null;
   /** it has come down here */
   landed(x: number, z: number): void;
   /** is this inside its own box? */
@@ -34,6 +34,8 @@ const LEAP = 10.5, GATHER = 0.8, FLY = 0.5;
 const GRACE = 2.1;
 /** whoever is this near where it comes down is under it */
 export const PAWS = 2.3;
+/** (under the edge of a book is under it) */
+const EDGE = [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]];
 const CALM = new THREE.Color(2.6, 1.9, 0.8), KEEN = new THREE.Color(3.4, 1.35, 0.45), AT = { x: 0, z: 0 };
 
 export class Prowl {
@@ -59,6 +61,7 @@ export class Prowl {
   private to = { x: 0, z: 0 };
   private dur = FLY; private high = 5; private harm = true;
   private plan = 0;
+  private grace = GRACE;
   private since = 9; private wait = GATHER;
   private late: { x: number; z: number } | null = null;
   private sign: Sign | null = null;
@@ -111,7 +114,7 @@ export class Prowl {
     if (!loud) { if (s === 'round' && this.t > 0.6) { this.log.heard++; this.spot.x = x; this.spot.z = z; this.enter('notice'); } return; }
     const b = this.lair.bait(x, z), q = b ?? { x, z };
     if (s === 'spring' || s === 'over' || s === 'boxed' || s === 'crouch') { this.late = q; return; }
-    this.log.heard++; this.late = null; this.chasing = false; this.since = 0;
+    this.log.heard++; this.late = null; this.chasing = false; this.since = 0; this.grace = b?.grace ?? GRACE;
     this.spot.x = q.x; this.spot.z = q.z;
     if (s !== 'go') { this.enter('hear'); this.run.sfx('warnPurr', { x: this.body.pos.x, y: F + 6, z: this.body.pos.z, vol: 0.8 }); }
   }
@@ -119,9 +122,14 @@ export class Prowl {
   hidden(): boolean {
     const p = this.run.player, w = this.run.world;
     if (!this.size.small) return false;
-    for (let y = 1; y < 4; y++) if (w.isSolidAt(Math.floor(p.pos.x), Math.floor(p.pos.y) + y, Math.floor(p.pos.z))) return true;
+    for (const [a, b] of EDGE) for (let y = 1; y < 4; y++) if (w.isSolidAt(Math.floor(p.pos.x + a), Math.floor(p.pos.y) + y, Math.floor(p.pos.z + b))) return true;
     return false;
   }
+  /** On its way to this spot, or about to jump on it. */
+  coming(x: number, z: number): boolean { return ['hear', 'go', 'crouch', 'spring'].includes(this.state) && Math.hypot(this.spot.x - x, this.spot.z - z) < 2; }
+  /** Somebody is telling you something: for as long as that it takes no notice of you. */
+  hush(): void { this.blind = Math.max(this.blind, 1.5); this.quiet = 0.5; }
+  private quiet = 0;
   /** Is the light of its eyes on you? */
   get lit(): boolean { const p = this.run.player; return !p.dead && !p.untouchable && this.beam.on(p.pos.x, p.pos.y, p.pos.z, p.box.h); }
   private sees(): boolean { return this.blind <= 0 && !this.shut && this.lit; }
@@ -174,7 +182,7 @@ export class Prowl {
     this.lair.landed(c.x, c.z);
     if (!this.harm) return;
     this.log.leaps++;
-    if (!p.dead && !p.untouchable && !this.hidden() && p.pos.y < F + 3 && Math.hypot(p.pos.x - c.x, p.pos.z - c.z) < PAWS + p.box.w / 2 && run.strike(5, c.x, c.z, 9, undefined, 'pounce')) { this.log.hits++; this.blind = 2.5; }
+    if (!p.dead && !p.untouchable && this.quiet <= 0 && !this.hidden() && p.pos.y < F + 3 && Math.hypot(p.pos.x - c.x, p.pos.z - c.z) < PAWS + p.box.w / 2 && run.strike(5, c.x, c.z, 9, undefined, 'pounce')) { this.log.hits++; this.blind = 2.5; }
   }
 
   // --- each frame ------------------------------------------------------------------------------------------------------
@@ -182,7 +190,7 @@ export class Prowl {
   update(dt: number): void {
     const run = this.run, b = this.body, c = b.pos, p = run.player, w = b.want;
     if (dt > 0) {
-      this.t += dt; this.since += dt; this.blind = Math.max(0, this.blind - dt);
+      this.t += dt; this.since += dt; this.quiet = Math.max(0, this.quiet - dt); this.blind = Math.max(0, this.blind - dt);
       this.head.x = c.x; this.head.y = F + 7; this.head.z = c.z;
       this.think(dt);
     }
@@ -223,7 +231,7 @@ export class Prowl {
         if (seen && this.chasing) { this.spot.x = p.pos.x; this.spot.z = p.pos.z; const q = this.lair.within(this.spot.x, this.spot.z) ? this.lair.bait(this.spot.x, this.spot.z) : null; if (q) { this.spot.x = q.x; this.spot.z = q.z; } }
         const there = this.walk(this.spot.x, this.spot.z, 8.5, dt), near = d < LEAP && (this.ground.straight(c.x, c.z, this.spot.x, this.spot.z) || this.lair.within(this.spot.x, this.spot.z));
         if (near || (there && d < 13)) {
-          this.enter('crouch'); this.wait = this.chasing ? this.gather : Math.max(this.gather, GRACE - this.since); run.blows.warn('pounce', { from: this.head, secs: this.wait + FLY, hint: m('Be small and run: it comes down where you were') });
+          this.enter('crouch'); this.wait = this.chasing ? this.gather : Math.max(this.gather, this.grace - this.since); run.blows.warn('pounce', { from: this.head, secs: this.wait + FLY, hint: this.size.small ? m('Run: it comes down where you were') : m('You are big, and it hears you. Be small and run') });
           run.sfx('warnPurr', { x: c.x, y: F + 3, z: c.z });
           this.sign = this.band.disc(this.spot.x, F, this.spot.z, PAWS);
         } else if (there || this.t > 9) this.enter('paw');
@@ -251,7 +259,7 @@ export class Prowl {
       case 'after': // both feet on it, nose down: it sees nothing for a breath
         w.crouch = 0.7; w.lookX = -0.9; w.lookY = Math.sin(this.t * 9) * 0.25; w.paw = 0.3 + 0.3 * Math.sin(this.t * 12);
         if (this.left > 0) { this.enter('boxed'); break; }
-        if (this.t > 1.35) { this.blind = Math.max(this.blind, 0.4); this.enter('round'); }
+        if (this.t > 1.35) { this.blind = Math.max(this.blind, 1.3); this.enter('round'); }
         break;
       case 'paw': // it can't get there: it feels about
         b.watch(this.spot.x, F, this.spot.z); b.turn(b.toward(this.spot.x, this.spot.z), 3, dt); w.crouch = 0.9; w.paw = 0.6 + 0.4 * Math.sin(this.t * 7);
