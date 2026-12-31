@@ -95,6 +95,14 @@ export function eggCells(f: Hollow, stage: number, alive: boolean, over: boolean
   return out;
 }
 
+/** (it lies over four chunks as a rule, and is the same for all of them) */
+let eggOf = '', eggIs: Cell[] = [];
+function whole(f: Hollow, ill: boolean): Cell[] {
+  const key = `${f.x},${f.z},${f.dx},${ill}`;
+  if (key !== eggOf) { eggOf = key; eggIs = eggCells(f, ill ? 0 : 4, !ill, !ill); }
+  return eggIs;
+}
+
 /** The hollows, as far as they reach into the chunk. */
 export function drawCradles(g: LandGen, c: Chunk): void {
   const bx = c.cx * CX, bz = c.cz * CZ;
@@ -127,7 +135,7 @@ export function drawCradles(g: LandGen, c: Chunk): void {
       for (let y = floor(STAND + hi * 0.97); y < min(118, STAND + hi + 5); y++) if (r < HOLLOW - 6) put(c, x, y, z, N.CINDERSTONE);
       // the cord of the egg goes on to the roof
     }
-    for (const [x, y, z, id] of eggCells(f, ill ? 0 : 4, !ill, !ill)) if (x >> 4 === c.cx && z >> 4 === c.cz) put(c, x, y, z, id, true);
+    if (hypot(max(bx - f.x, 0, f.x - bx - 15), max(bz - f.z, 0, f.z - bz - 15)) < 10) for (const [x, y, z, id] of whole(f, ill)) if (x >> 4 === c.cx && z >> 4 === c.cz) put(c, x, y, z, id, true);
     for (let y = STAND + (ill ? 8 : 18); y < STAND + HOLLOW; y++) for (let a = -2; a <= 5; a++) for (let b = -2; b <= 2; b++) {
       const k = hypot(a - sin(y * 0.24) * 2.6 * smoothstep(STAND + 10, STAND + 20, y), b);
       if (k < 1.6 && (y >= STAND + 21 || y > STAND + (ill ? 8 : 18))) put(c, f.x + a, y, f.z + b, ill ? N.CORD_DULL : N.CORD);
