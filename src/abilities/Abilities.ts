@@ -30,6 +30,7 @@ import { Ribbon, Way, inside, loopOf, type Step } from './Blade';
 import { Bridge, carry, roomFor } from './Bridge';
 import { Figure } from './Figure';
 import { along, type Tell } from './Friends';
+import { Gecko } from './Gecko';
 import type { Laid } from './Laid';
 import { Lift } from './Lift';
 import { ABILITIES, ABILITY_IDS, ABILITY_OF, PAIR_REST, fit, pairs, places, type AbilityId, type Move } from './ids';
@@ -330,7 +331,7 @@ export class Abilities {
     const b = this.partner();
     if (this.over || !b) { if (on.id !== 'rewind') this.end(); return true; }
     const both = (x: AbilityId, y: AbilityId): boolean => (on.id === x && b === y) || (on.id === y && b === x);
-    if (both('flip', 'rewind') ? !this.bell() : both('brush', 'rewind') ? !this.blade() : both('brush', 'flip') ? !this.lift() : both('brush', 'shrink') ? !this.dwarf() : true) return false;
+    if (both('flip', 'rewind') ? !this.bell() : both('brush', 'rewind') ? !this.blade() : both('brush', 'flip') ? !this.lift() : both('brush', 'shrink') ? !this.dwarf() : both('shrink', 'flip') ? !this.gecko() : true) return false;
     if (this.on) this.over = b;
     this.tried.push([on.id, b]);
     if (this.taught < 1) this.taught = 1;
@@ -478,6 +479,23 @@ export class Abilities {
     } }, b));
   }
 
+  /** The gecko: small as you are, up any wall. */
+  private gecko(): boolean {
+    const h = this.host, p = h.player;
+    if (p.flying) return this.no(m('Not while flying'));
+    if (p.swimming) return this.no(m('Not in water'));
+    sound(h.audio, 'grip', 1);
+    h.hand?.play('over');
+    return this.lay(new Gecko({ world: h.world, player: p, entities: h.entities, flip: this.flip, jump: () => h.playing() && h.input.held('jump'), foe: (e) => this.foe(e),
+      step: (w) => { sound(h.audio, 'grip', w === 'over' ? 1 : 0, w === 'off' ? 0.5 : 1); if (w === 'over') h.tell?.('turn', p.pos.x, p.pos.y, p.pos.z, -1); },
+      pounced: (e) => {
+        sound(h.audio, 'slam', 0, 0.6); h.hand?.play('slam');
+        if (!reducedMotion()) h.shake?.(0.05, 0.18);
+        effects.marks?.add({ kind: M.RING, x: e.pos.x, y: e.pos.y + e.box.h, z: e.pos.z, w: 1.6, h: 1.6, life: 0.3, grow: 1.25, color: 0xd9cdb2, a: 0.6, grid: 16, flat: true });
+        this.wool(e.pos.x, e.pos.y + e.box.h, e.pos.z);
+      } }));
+  }
+  private wool(x: number, y: number, z: number): void { for (let i = 0, n = particles.amount(9); i < n; i++) { const u = i / n * 6.283; particles.add({ kind: P.PIXEL, x, y, z, vx: Math.cos(u) * 2.6, vy: 1.4, vz: Math.sin(u) * 2.6, life: 0.4, size: 0.09, grow: 0.03, ...TUFT[i % 3], grav: 6, drag: 2, spin: 3, outT: 0.15 }); } }
   /** Shrinking Ink: the stroke stays, and whoever touches it is tiny. */
   private dwarf(): boolean {
     const b = this.bridges[this.bridges.length - 1];
@@ -501,9 +519,10 @@ export class Abilities {
   end(): void {
     const on = this.on, p = this.host.player;
     if (!on) return;
-    if (on.id === 'shrink' && !this.resize(false)) { on.t = 0.4; return; } // (no room to grow yet)
-    if (this.slam) this.landed();
     this.laid?.stop(); this.laid = null; this.wee = false;
+    if (on.id === 'shrink' && !this.resize(false)) { on.t = 0.4; return; } // (no room to grow yet)
+    if (this.over === 'flip') p.softFall(); // (grown in the air: it still doesn't hurt)
+    if (this.slam) this.landed();
     if (p.up < 0) { this.turn(); this.host.hand?.play('over'); }
     this.sky = -1;
     this.wipe();
@@ -824,7 +843,7 @@ export class Abilities {
   private hanging(): void {
     const { player: p, rifts } = this.host;
     if (!rifts.home) p.rules = p.up < 0 ? this.rules : null;
-    const ours = !!this.on && p.up < 0 && this.sky < 0 && this.own() !== 'flip';
+    const ours = !!this.on && p.up < 0 && this.sky < 0 && !this.laid && this.own() !== 'flip';
     // walked past its edge: never on into the sky
     if (ours && !p.onGround && this.flip.since > 0.05 && !this.ceiling()) { this.end(); return; }
     if (this.falling && p.onGround && this.flip.since > 0.15) { this.falling = false; p.clearFall(); }

@@ -4,7 +4,7 @@
 
 import type { AudioEngine } from '../engine/Audio';
 
-export type AbilitySound = 'raise' | 'over' | 'down' | 'slam' | 'back' | 'paint' | 'blade' | 'loop' | 'lift' | 'dwarf' | 'squeak' | 'small' | 'big' | 'found' | 'ready' | 'aim' | 'pick';
+export type AbilitySound = 'raise' | 'over' | 'down' | 'slam' | 'back' | 'paint' | 'blade' | 'loop' | 'grip' | 'lift' | 'dwarf' | 'squeak' | 'small' | 'big' | 'found' | 'ready' | 'aim' | 'pick';
 
 export function sound(audio: AudioEngine, name: AbilitySound, step = 0, vol = 1): void {
   const k = audio.kit();
@@ -53,6 +53,11 @@ export function sound(audio: AudioEngine, name: AbilitySound, step = 0, vol = 1)
       k.nz(e, { dur: 0.55, vol: 0.4, color: 'pink', type: 'bandpass', f: 380 * v, f1: 1900 * v, q: 1, attack: 0.3 });
       k.tn(e, { dur: 0.5, f: 92, f1: 176, vol: 0.2, attack: 0.12 });
       for (let i = 0; i < 6; i++) k.tn(e, { at: 0.12 + i * 0.075, dur: 0.06, f: 380 + i * 95, f1: 520 + i * 130, vol: 0.07, attack: 0.005 });
+      break;
+    case 'grip':
+      // four small pads on stone; over to the ceiling, a little tuck of air with it
+      for (const at of step ? [0, 0.04, 0.09, 0.13] : [0, 0.05]) k.nz(e, { at, dur: 0.03, vol: 0.09, color: 'pink', type: 'bandpass', f: 1500 * v + Math.random() * 500, q: 1.6, attack: 0.002 });
+      if (step) k.nz(e, { dur: 0.22, vol: 0.12, color: 'pink', type: 'bandpass', f: 500, f1: 1200, q: 1, attack: 0.08 });
       break;
     case 'dwarf':
       k.nz(e, { dur: 0.32, vol: 0.32, color: 'pink', type: 'bandpass', f: 1300, f1: 2600, q: 1.2, attack: 0.05 });
