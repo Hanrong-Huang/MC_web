@@ -175,7 +175,7 @@ export class Party {
     const k = this.shared.kinds[kind];
     if (!k || this.has(id)) return null;
     const a = this.run.actors.add(k, rec.x, rec.up > 0 ? rec.y : rec.y + k.box.h, rec.z, rec.up, rec.yaw);
-    a.maxHp = max;
+    a.maxHp = max; a.hp = rec.hp;
     a.net = { id, owner, at: -9, snaps: [], seen: this.now(), said: '' };
     this.put(a, rec); this.snap(a, a.net);
     return a;
