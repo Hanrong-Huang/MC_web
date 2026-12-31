@@ -10,6 +10,7 @@ import type { Entity, MobKind, PlayerLike } from '../EntityManager';
 import type { Host } from '../mobs/brain';
 import type { Interaction } from '../mobs/kinds';
 import type { Joints } from '../mobs/rig';
+import type { Shore } from '../mobs/web/shore';
 import type { Player } from '../Player';
 import { B, I, def, isSolid, registryId } from '../Blocks';
 import { ChestState } from '../Inventory';
@@ -53,7 +54,7 @@ type Full = Host & {
 export class TideFolk {
   /** the whale the player stands on */
   private aboard: Entity | null = null;
-  constructor(private h: Host) {}
+  constructor(private h: Host, private shore: Shore) {}
 
   private vol(e: Entity): number {
     const p = this.h.player;
@@ -96,7 +97,7 @@ export class TideFolk {
   }
 
   /** Walk toward (dx, dz) at `speed`, hopping up steps and turning from danger. */
-  private walk(e: Entity, dt: number, dx: number, dz: number, speed: number, brave = false): MoveResult {
+  walk(e: Entity, dt: number, dx: number, dz: number, speed: number, brave = false): MoveResult {
     const l = hypot(dx, dz);
     if (l > 0.001) {
       dx /= l; dz /= l;
@@ -259,10 +260,10 @@ export class TideFolk {
         this.walk(e, dt, dx / d * k - dz / d * 0.9 * s, dz / d * k + dx / d * 0.9 * s, e.moveSpeed);
       }
       e.yaw = atan2(-dx, -dz);
-    } else { e.state = 'idle'; const y = e.yaw; this.roam(e, dt, e.moveSpeed * 0.5); if (x.tx || x.tz) e.yaw = y + atan2(sin(e.yaw + PI / 2 - y), cos(e.yaw + PI / 2 - y)) * min(1, 6 * dt); }
+    } else if (this.shore.crab(e, dt, J, this)) { e.state = 'idle'; return; } else { e.state = 'idle'; const y = e.yaw; this.roam(e, dt, e.moveSpeed * 0.5); if (x.tx || x.tz) e.yaw = y + atan2(sin(e.yaw + PI / 2 - y), cos(e.yaw + PI / 2 - y)) * min(1, 6 * dt); }
     this.crabPose(e, J, 9, 0.25);
   }
-  private crabPose(e: Entity, J: Joints, kick: number, up: number, low = 0): void {
+  crabPose(e: Entity, J: Joints, kick: number, up: number, low = 0): void {
     const w = kick === 14 ? e.age * 14 : e.walkCycle * 6;
     for (const [s, S] of [[-1, 'L'], [1, 'R']] as const) for (let i = 0; i < 3; i++) { const j = J[`leg${S}${i}`], a = w + i * 2.1 + (s > 0 ? PI : 0); j.rotation.z = j.r0.z + s * (kick ? max(0, sin(a)) * 0.45 : 0.3) + s * low * 0.5; j.rotation.y = kick ? cos(a) * 0.35 : 0; }
     J.body.position.y = J.body.p0.y - low * 0.17;
@@ -351,8 +352,8 @@ export class TideFolk {
 
   private fox(e: Entity, dt: number, p: PlayerLike, J: Joints): void {
     const x = e.mx, d = hypot(p.pos.x - e.pos.x, p.pos.z - e.pos.z), able = !p.dead && p.mode === 'survival' && 'inventory' in p;
-    let sp = 0;
-    if (x.act === 'home') { // sits by what it has gathered
+    let sp = this.shore.fox(e, dt, this);
+    if (sp >= 0) { /* waiting on a crab */ } else if (x.act === 'home') { // sits by what it has gathered
       this.walk(e, dt, 0, 0, 0);
       if (d < 3 && x.actT <= 0) { x.act = 'away'; x.actT = 8; }
       if (x.actT < -40) x.act = '';
@@ -368,7 +369,8 @@ export class TideFolk {
     } else if (able && d < 11 && x.cool <= 0) {
       if (d < 1.5) this.steal(e, p as Player); else { sp = d > 5 ? 3.2 : 1.5; this.walk(e, dt, p.pos.x - e.pos.x, p.pos.z - e.pos.z, sp); } // creeps the last steps
     } else { this.roam(e, dt, 1.6); sp = 1.6; }
-    const low = able && x.act === '' && x.cool <= 0 && d < 5 ? 0.12 : 0;
+    sp = max(0, sp);
+    const low = this.shore.low(e) || (able && x.act === '' && x.cool <= 0 && d < 5 ? 0.12 : 0);
     legs(J, e.walkCycle * 5, min(0.9, 0.25 + sp * 0.12) * min(1, hypot(e.vel.x, e.vel.z)));
     J.body.position.y = J.body.p0.y - low - (x.act === 'home' ? 0.12 : 0); J.head.rotation.x = -low * 2;
     J.tail.rotation.x = 0.35 + (x.act === 'loot' ? 0.4 : 0) + sin(e.age * 3) * 0.08; J.tail2.rotation.y = sin(e.age * 4) * 0.25;

@@ -193,7 +193,7 @@ export class Game {
   private saveOff = false;
   /** the world for trying the paired abilities in (Trial.ts; only in builds made for that) */
   private trying = false;
-  private trial: import('./Trial').Trial | null = null;
+  private trial: { update(dt: number): void; dispose(): void } | null = null;
   private hiddenAt = -1e9;
   private weather!: Weather;
   private adv = new AdvancementTracker();
@@ -292,7 +292,7 @@ export class Game {
     /** the Speed Test runs in this world, which is never saved */
     private bench: Bench | null = null) {
     this.app = app;
-    this.trying = import.meta.env.VITE_TRY ? slot === 'try:combos' : false;
+    this.trying = import.meta.env.VITE_TRY ? !!slot?.startsWith('try:') : false;
     this.saveOff = !!bench || this.trying;
     this.net = net;
     this.chat = new Chat(app.root);
@@ -1372,9 +1372,11 @@ export class Game {
     // touch: the next lifted finger goes fullscreen again (if the setting is on);
     // iPhone Safari has no fullscreen for pages — point at Add to Home Screen
     if (import.meta.env.VITE_TRY && this.trying) {
-      const { Trial } = await import('./Trial');
+      const kind = this.slot === 'try:web' ? 'web' : this.slot === 'try:tide' ? 'tide' : null;
+      const Trial = kind ? null : (await import('./Trial')).Trial, Watch = kind ? (await import('./TrialWeb')).TrialWeb : null;
       if (this.disposed) return;
-      this.trial = new Trial({ root: this.app.root, world: this.world, player: this.player, entities: this.entities, abilities: this.abilities!, setTime: (t) => { this.dayTime = t; } });
+      if (Watch) this.trial = new Watch({ root: this.app.root, world: this.world, player: this.player, entities: this.entities, setTime: (t) => { this.dayTime = t; }, go: (x, y, z, dim) => this.jump({ dim, x, z }, () => this.teleportTo(x, y, z, dim)) }, kind!);
+      if (Trial) this.trial = new Trial({ root: this.app.root, world: this.world, player: this.player, entities: this.entities, abilities: this.abilities!, setTime: (t) => { this.dayTime = t; } });
       this.weather.netControlled = true; this.weather.setKind('clear');
     }
     if (this.bench) this.startBench(this.bench);
@@ -3395,6 +3397,7 @@ export class Game {
       const far = at ? Math.hypot((Array.isArray(at) ? at[0] + 0.5 : at.x) - p.x, (Array.isArray(at) ? at[1] : at.y) - p.y, (Array.isArray(at) ? at[2] + 0.5 : at.z) - p.z) > 9 : false;
       if (v?.dead || far) this.closeContainer();
     }
+    this.entities.brain.web.hour = this.dayTime;
     this.entities.tick(isNight);
     this.tickFire(0.05);
 
