@@ -28,9 +28,12 @@ const MODELS: Record<string, Model> = {
   wavestrider: tide.wavestrider, bone_whale: tide.bone_whale, forge_guard: tide.forge_guard,
 };
 
-/** Which beast stands in for which of the first monsters (samples). */
+/** Which beast stands in for which of the first monsters. */
 const BEASTS: Record<string, [string, Model]> = {
   zombie: ['shanxiao', beast.shanxiao], skeleton: ['yu', beast.yu], phantom: ['gudiao', beast.gudiao], slime: ['taisui', beast.taisui],
+};
+/** Drawn, and still to be agreed: shown only with `__moreBeasts` set. */
+const DRAFTS: Record<string, [string, Model]> = {
   stray: ['fuzhu', kin.fuzhu], creeper: ['huodou', kin.huodou], spider: ['xiaoshao', kin.xiaoshao], cave_spider: ['biqian', kin.biqian], husk: ['hanba', kin.hanba], drowned: ['wuzhiqi', kin.wuzhiqi],
 };
 
@@ -54,7 +57,7 @@ export function babyHead(kind: string): number | null {
 
 /** Stand up a rigged mob, or null when the kind has no such model. */
 export function buildRigged(kind: string, variant: number): Rigged | null {
-  const b0 = (globalThis as { __oldFoes?: boolean }).__oldFoes ? undefined : BEASTS[kind];
+  const b0 = BEASTS[kind] ?? ((globalThis as { __moreBeasts?: boolean }).__moreBeasts ? DRAFTS[kind] : undefined);
   const model = b0?.[1] ?? MODELS[kind];
   if (!model) return null;
   const v = Number.isFinite(variant) ? Math.max(0, Math.min(63, Math.floor(variant))) : 0;
