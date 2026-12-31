@@ -120,7 +120,8 @@ export class Guide {
       while (i < way.length - 1 && this.cost[i] < s) i++;
       const a = way[i - 1], b = way[i], k = (s - this.cost[i - 1]) / Math.max(1e-3, this.cost[i] - this.cost[i - 1]);
       if (s < 1.2) continue;
-      particles.add({ kind: Math.random() < 0.3 ? P.SPARK : P.DOT, x: a.x + (b.x - a.x) * k + (Math.random() - 0.5) * 0.16, y: a.y + (b.y - a.y) * k + p.up * (0.42 + Math.random() * 0.14), z: a.z + (b.z - a.z) * k + (Math.random() - 0.5) * 0.16, vx: 0, vy: 0.1 * p.up, vz: 0, life: 1.5, size: (p.size < 1 ? 0.11 : 0.2) * (1 + run.view.k * (run.view.dist ?? 0) * 0.055), grow: 0.02, r: 1, g: 0.78, b: 0.32, a: 0.95, add: true, lit: LIT.SELF, inT: 0.08, outT: 0.7 });
+      const paper = run.level.paper;
+      particles.add({ kind: paper ? P.INK : Math.random() < 0.3 ? P.SPARK : P.DOT, x: a.x + (b.x - a.x) * k + (Math.random() - 0.5) * 0.16, y: a.y + (b.y - a.y) * k + p.up * (0.42 + Math.random() * 0.14), z: a.z + (b.z - a.z) * k + (Math.random() - 0.5) * 0.16, vx: 0, vy: 0.1 * p.up, vz: 0, life: 1.5, size: (paper ? 0.13 : p.size < 1 ? 0.11 : 0.2) * (1 + run.view.k * (run.view.dist ?? 0) * 0.055), grow: 0.02, ...(paper ? { r: 0.45, g: 0.05, b: 0.02 } : { r: 1, g: 0.78, b: 0.32, add: true }), a: 0.95, lit: LIT.SELF, inT: 0.08, outT: 0.7 });
     }
     if (this.head > len + 12) { this.head = 0; if (this.lead > 1) { const l = this.lead; this.show(); this.lead = l; } }
   }

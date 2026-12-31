@@ -63,7 +63,7 @@ export class Shots {
       if (s.to) { const x = s.to.pos.x - s.x, y = s.to.my - s.y, z = s.to.pos.z - s.z, l = Math.hypot(x, y, z) || 1; s.dx = x / l; s.dy = y / l; s.dz = z / l; } else s.dy -= dt * 0.9;
       const step = SPEED * dt;
       s.x += s.dx * step; s.y += s.dy * step; s.z += s.dz * step;
-      if (Math.random() < 0.7) particles.add({ kind: P.DOT, x: s.x, y: s.y, z: s.z, vx: 0, vy: 0, vz: 0, life: 0.16, size: 0.16 * s.big, grow: -0.1, r: 1, g: 0.55, b: 0.35, a: 0.6, add: !run.level.paper, lit: LIT.SELF, outT: 0.12 });
+      if (Math.random() < 0.6) particles.add({ kind: run.level.paper ? P.INK : P.PIXEL, x: s.x, y: s.y, z: s.z, vx: 0, vy: 0, vz: 0, life: 0.16, size: 0.08 * s.big, grow: 0.02, r: 0.5, g: 0.12, b: 0.07, a: 0.7, lit: LIT.SELF, outT: 0.12 });
       if (s.to && Math.hypot(s.to.pos.x - s.x, s.to.my - s.y, s.to.pos.z - s.z) < 0.35 + s.to.kind.box.w / 2 + step) this.strike(s);
       else if (!s.to && run.world.isSolidAt(Math.floor(s.x), Math.floor(s.y), Math.floor(s.z)) || s.t > 1.6) s.on = false;
       if (!s.on) { m.setMatrixAt(i, M.makeScale(0, 0, 0)); continue; }
@@ -77,7 +77,7 @@ export class Shots {
     s.hit.add(a);
     if (run.actors.hit(a, { dmg: s.dmg, x: a.pos.x - s.dx, z: a.pos.z - s.dz, push: big ? 6 : 3, lift: big ? 5 : 2.5, heavy: big, stop: 0.03, from: 'world' })) { this.log.hits++; this.log.best = Math.max(this.log.best, n + 1); run.combat.chain(); }
     run.sfx('hit', { x: s.x, y: s.y, z: s.z, pitch: Math.min(12, 4 + n * 2), vol: 0.7 });
-    for (let i = 0; i < 6; i++) particles.add({ kind: P.SPARK, x: s.x, y: s.y, z: s.z, vx: (Math.random() - 0.5) * 7, vy: Math.random() * 5, vz: (Math.random() - 0.5) * 7, life: 0.22, size: 0.09, grow: 0, r: 1, g: 0.7, b: 0.4, add: true, lit: LIT.SELF, drag: 3, outT: 0.1 });
+    run.level.manner.blow({ a, x: s.x, y: s.y, z: s.z, d: { x: s.dx, y: 0, z: s.dz }, big: false, how: null, first: big, far: run.view.away ? 1.5 : 1, step: n % 2 });
     s.t = 0;
     s.to = s.left-- > 0 ? this.next(s, FAR, -1) : null;
     if (!s.to) s.on = false;

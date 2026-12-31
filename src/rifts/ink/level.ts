@@ -4,6 +4,8 @@
 // lives here goes stiff in it. The land is in scroll.ts, the look in wash.ts,
 // strokes.ts and scene.ts; here is what happens as you go.
 
+import { M } from '../run/Marks';
+import { Brushwork, INK, drops } from './manner';
 import * as THREE from 'three';
 import { damp } from '../../engine/ease';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
@@ -53,6 +55,7 @@ interface Fight { g: Group; state: 'wait' | 'on' | 'done'; wave: number; t: numb
 
 export class Ink extends Level {
   override readonly kinds = KINDS;
+  readonly manner = new Brushwork(this.run);
   override readonly paper = true;
   readonly parts: Part[] = [
     { name: m('The Ferry'), camp: 'start' }, { name: m('The Bamboo'), camp: 'camp:bamboo' }, { name: m('The Falls'), camp: 'camp:falls' },
@@ -261,7 +264,7 @@ export class Ink extends Level {
     const x = p.pos.x + d.x / h * r, z = p.pos.z + d.z / h * r;
     this.wait = 0.5;
     run.host.renderer.triggerSwing(); run.sfx('splash');
-    for (let i = 0, c = particles.amount(40); i < c; i++) { const a = Math.random() * 6.28, q = Math.sqrt(Math.random()) * 5, T = 0.25 + Math.random() * 0.25, ex = x + Math.cos(a) * q, ez = z + Math.sin(a) * q; particles.add({ kind: P.DOT, x: p.pos.x, y: y - 0.3, z: p.pos.z, vx: (ex - p.pos.x) / T, vy: (137 - y) / T + 5 * T, vz: (ez - p.pos.z) / T, life: T, size: 0.34, grow: 0.16, r: 0.02, g: 0.022, b: 0.03, a: 0.92, grav: 10, lit: LIT.SELF, inT: 0, outT: 0.05 }); }
+    for (let i = 0, c = particles.amount(40); i < c; i++) { const a = Math.random() * 6.28, q = Math.sqrt(Math.random()) * 5, T = 0.25 + Math.random() * 0.25, ex = x + Math.cos(a) * q, ez = z + Math.sin(a) * q; particles.add({ kind: P.INK, x: p.pos.x, y: y - 0.3, z: p.pos.z, vx: (ex - p.pos.x) / T, vy: (137 - y) / T + 5 * T, vz: (ez - p.pos.z) / T, life: T, size: 0.211, grow: 0.099, r: 0.02, g: 0.022, b: 0.03, a: 0.92, grav: 10, lit: LIT.SELF, inT: 0, outT: 0.05 }); }
     this.blank.splash(x, z);
     return true;
   }
@@ -299,7 +302,7 @@ export class Ink extends Level {
     const tx = wx(this.fly.u), ty = this.fly.y;
     for (let i = 0, c = particles.amount(34); i < c; i++) {
       const a = Math.random() * 6.28, q = Math.sqrt(Math.random()), T = 0.2 + Math.random() * 0.2, ex = tx + Math.cos(a) * q * RX * 0.85, ey = ty + Math.sin(a) * q * RY * 0.85;
-      particles.add({ kind: P.DOT, x: p.pos.x, y: y + 0.2, z: 8.6 + Math.random() * 1.6, vx: (ex - p.pos.x) / T, vy: (ey - y) / T + 5 * T, vz: 0, life: T, size: 0.3, grow: 0.14 + Math.random() * 0.25, r: 0.02, g: 0.022, b: 0.03, a: 0.92, grav: 10, lit: LIT.SELF, inT: 0, outT: 0.05 });
+      particles.add({ kind: P.INK, x: p.pos.x, y: y + 0.2, z: 8.6 + Math.random() * 1.6, vx: (ex - p.pos.x) / T, vy: (ey - y) / T + 5 * T, vz: 0, life: T, size: 0.186, grow: (0.14 + Math.random() * 0.25) * 0.62, r: 0.02, g: 0.022, b: 0.03, a: 0.92, grav: 10, lit: LIT.SELF, inT: 0, outT: 0.05 });
     }
     return true;
   }
@@ -324,7 +327,7 @@ export class Ink extends Level {
   private dry(dt: number, all = false): void {
     for (let i = this.drawn.length - 1; i >= 0; i--) {
       const c = this.drawn[i];
-      if (!all && (c.t -= dt) > 0) { if (c.t < 1 && Math.random() < dt * 8) particles.add({ kind: P.DOT, x: c.x + Math.random(), y: c.y, z: 9.6, vx: 0, vy: -1, life: 0.6, size: 0.16, grow: 0.05, r: 0.02, g: 0.022, b: 0.03, a: 0.9, grav: 8, lit: LIT.SELF, outT: 0.2 }); continue; }
+      if (!all && (c.t -= dt) > 0) { if (c.t < 1 && Math.random() < dt * 8) particles.add({ kind: P.INK, x: c.x + Math.random(), y: c.y, z: 9.6, vx: 0, vy: -1, life: 0.6, size: 0.099, grow: 0.031, r: 0.02, g: 0.022, b: 0.03, a: 0.9, grav: 8, lit: LIT.SELF, outT: 0.2 }); continue; }
       // (something real stands there by now: that stays)
       const u = Math.floor(uOf(c.x + 0.5)), kept = this.pieces.all.some((l) => { if (!l.real || l.gone || u < l.p.u0 || u > l.p.u1 || c.y < l.p.y0 || c.y > l.p.y1) return false; for (let i = 0; i < l.p.cells.length; i += 3) if (l.p.cells[i] === u && l.p.cells[i + 1] === c.y) return true; return false; });
       if (!kept) for (let q = 7; q <= 9; q++) if (this.run.world.getBlock(c.x, c.y, q) === K.SLATE) this.run.world.setBlock(c.x, c.y, q, 0);
@@ -350,7 +353,7 @@ export class Ink extends Level {
     this.did.held += n;
     if (n > 1) run.shake(0.12, 0.05);
     const X = wx(u);
-    for (let i = 0, c = particles.amount(12); i < c; i++) particles.add({ kind: P.DOT, x: X + (Math.random() - 0.5) * RX * 1.7, y: y + (Math.random() - 0.3) * RY, z: 10.2, vx: 0, vy: -1 - Math.random() * 2, life: 0.5 + Math.random() * 0.5, size: 0.12, grow: 0.05, r: 0.02, g: 0.022, b: 0.03, a: 0.8, grav: 6, lit: LIT.SELF, outT: 0.3 });
+    for (let i = 0, c = particles.amount(12); i < c; i++) particles.add({ kind: P.INK, x: X + (Math.random() - 0.5) * RX * 1.7, y: y + (Math.random() - 0.3) * RY, z: 10.2, vx: 0, vy: -1 - Math.random() * 2, life: 0.5 + Math.random() * 0.5, size: 0.074, grow: 0.031, r: 0.02, g: 0.022, b: 0.03, a: 0.8, grav: 6, lit: LIT.SELF, outT: 0.3 });
   }
 
   /** Right after a throw a blow reaches as far as the ink: everyone it holds takes it. */
@@ -358,7 +361,7 @@ export class Ink extends Level {
     const run = this.run, p = run.player, y = p.pos.y + 1, s = d.x < 0 ? -1 : 1, list = run.actors.list.filter((a) => !a.dead && !a.n.dragon && a.n.held > 0 && (a.pos.x - p.pos.x) * s > -1 && Math.abs(a.pos.x - p.pos.x) < 7.5 && Math.abs(a.my - y) < 3.4);
     if (!list.length) return false;
     run.host.renderer.triggerSwing(); run.sfx('sweep', { pitch: 2 });
-    for (let i = 0, n = particles.amount(40); i < n; i++) { const t = i / n * 7; particles.add({ kind: P.DOT, x: p.pos.x + s * t, y: y + Math.sin(t * 0.45) * 0.7 - 0.2, z: 9.7, vx: s * 5, vy: 0, life: 0.2 + t * 0.02, size: 0.4 - t * 0.03, grow: 0.06, r: 0.02, g: 0.022, b: 0.03, a: 0.95, lit: LIT.SELF, inT: 0.01 + t * 0.01, outT: 0.12 }); }
+    this.manner.marks.add({ kind: M.CUT, x: p.pos.x + s * 3.9, y: y - 0.1, z: 10.25, dx: s, dy: 0.02, w: 7.4, h: 1.7, bend: 0.4 * s, life: 0.42, color: INK, a: 0.95, dry: 0.5 }); drops(p.pos.x + s * 5, y, 10, s * 8, 2, 2);
     for (const a of list) { hit(a, 1.15, 0.5, 2.5); if (!a.dead) { a.stun = Math.max(a.stun, 1.2); a.n.held = Math.max(a.n.held, 1.2); } }
     return true;
   }
@@ -458,7 +461,7 @@ export class Ink extends Level {
       // a knock doesn't put you overboard; only you do
       const o = this.u - b.u, lean = -this.run.view.push;
       if (!on && b.on > 0 && b.u > b.from + 0.3 && b.u < b.to - 0.3 && Math.abs(o) > 3.2 && Math.abs(o) < 4.5 && lean * o <= 0.1) { p.pos.x = wx(b.u + Math.sign(o) * 3.2); p.vel.x = 0; }
-      if (v && Math.random() < dt * 14) particles.add({ kind: P.PUFF, x: wx(b.u) + 3 * Math.sign(v), y: q.y1 + 0.1, z: 9 + Math.random() * 1.5, vx: 1, vy: 0.6, life: 0.7, size: 0.2, grow: 0.5, r: 0.5, g: 0.72, b: 0.8, a: 0.5, lit: LIT.SELF, outT: 0.4 });
+      if (v && Math.random() < dt * 14) particles.add({ kind: P.INK, x: wx(b.u) + 3 * Math.sign(v), y: q.y1 + 0.1, z: 9 + Math.random() * 1.5, vx: 1, vy: 0.6, life: 0.7, size: 0.13, grow: 0.05, r: 0.07, g: 0.26, b: 0.36, a: 0.6, grav: 5, lit: LIT.SELF, outT: 0.4 });
     }
   }
 
@@ -466,7 +469,8 @@ export class Ink extends Level {
   private fire(l: Live): void {
     const run = this.run, x = wx(l.p.u0), y = l.p.y0;
     run.sfx('slam', { x, y, z: WALK, vol: 0.6, pitch: 2 }); run.shake(0.2, 0.1);
-    for (let i = 0, n = particles.amount(46); i < n; i++) { const u = Math.random() * Math.PI, v = 3 + Math.random() * 6; particles.add({ kind: P.DOT, x: x + (Math.random() - 0.5), y: y + 0.2, z: 8 + Math.random() * 2.4, vx: Math.cos(u) * v, vy: -Math.sin(u) * v * 0.9, life: 0.35 + Math.random() * 0.4, size: 0.6, grow: 0.15, r: 1, g: 0.4 + Math.random() * 0.3, b: 0.07, a: 0.85, add: 0.6, lit: LIT.SELF, drag: 1.5, outT: 0.3 }); }
+    for (let i = 0, n = particles.amount(46); i < n; i++) { const u = Math.random() * Math.PI, v = 3 + Math.random() * 6; particles.add({ kind: P.INK, x: x + (Math.random() - 0.5), y: y + 0.2, z: 8 + Math.random() * 2.4, vx: Math.cos(u) * v, vy: -Math.sin(u) * v * 0.9, life: 0.35 + Math.random() * 0.4, size: 0.372, grow: 0.093, r: 0.5, g: 0.05 + Math.random() * 0.16, b: 0.02, a: 0.9, lit: LIT.SELF, drag: 1.5, outT: 0.3 }); }
+    this.manner.marks.add({ kind: M.WASH, x, y: y - 2, z: 7.05, dx: 1, w: 6.5, h: 5, grow: 1.35, life: 0.9, color: 0xc2512c, a: 0.75 });
     for (const a of run.actors.list) if (!a.dead && Math.abs(a.pos.x - x) < 4.4 && a.my < y + 1.5 && a.my > y - 6) run.actors.hit(a, { dmg: 14, x, z: WALK, push: 5, lift: 6, heavy: true, from: 'world' });
     this.did.fire++;
   }
@@ -489,7 +493,7 @@ export class Ink extends Level {
         // up to the brim, and there it holds you till you step off
         const top = q.y1 + 1.3 - p.pos.y, v = Math.min(8.5, top * 6);
         if (p.vel.y < v) p.vel.y = damp(p.vel.y, v, 9, dt);
-        if (Math.random() < dt * 30) particles.add({ kind: P.DOT, x: p.pos.x + (Math.random() - 0.5), y: p.pos.y + Math.random() * 1.5, z: 9.6, vy: 5, life: 0.4, size: 0.14, grow: 0.05, r: 0.5, g: 0.8, b: 0.9, a: 0.7, lit: LIT.SELF, outT: 0.2 });
+        if (Math.random() < dt * 30) particles.add({ kind: P.INK, x: p.pos.x + (Math.random() - 0.5), y: p.pos.y + Math.random() * 1.5, z: 9.6, vy: 5, life: 0.4, size: 0.087, grow: 0.031, r: 0.07, g: 0.26, b: 0.36, a: 0.75, lit: LIT.SELF, outT: 0.2 });
       } else if (q.kind === 'spring') {
         if (p.onGround && u > q.u0 - 0.8 && u < q.u1 + 0.8 && Math.abs(p.pos.y - q.y1 - 1) < 0.1) {
           p.vel.y = Math.sqrt(2 * 32 * q.to) + 0.4; p.onGround = false;

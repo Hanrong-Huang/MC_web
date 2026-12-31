@@ -183,8 +183,8 @@ export class Pieces {
     const top = p.y0 + Math.floor((l.burn - 0.25) * 7);
     if (particles.room(0.7)) for (let i = 0; i < 2; i++) {
       const y = Math.min(p.y1 + 1, p.y0 + (l.burn - 0.1) * 7 + Math.random());
-      particles.add({ kind: P.DOT, x: bx(p.u0) + Math.random(), y, z: BACK + Math.random() * 3.1, vx: (Math.random() - 0.5) * 1.2, vy: 1.5 + Math.random() * 2, life: 0.5 + Math.random() * 0.3, size: 0.5, grow: 0.1, r: 1, g: 0.42 + Math.random() * 0.3, b: 0.08, a: 0.8, add: 0.6, lit: LIT.SELF, outT: 0.3 });
-      particles.add({ kind: P.TEX === 0 ? P.PIXEL : P.DOT, x: bx(p.u0) + Math.random(), y, z: 9.5, vx: (Math.random() - 0.5) * 2, vy: 2 + Math.random() * 2, life: 1, size: 0.08, grow: 0.02, r: 0.03, g: 0.03, b: 0.03, a: 0.9, lit: LIT.SELF, outT: 0.4 });
+      particles.add({ kind: P.INK, x: bx(p.u0) + Math.random(), y, z: BACK + Math.random() * 3.1, vx: (Math.random() - 0.5) * 1.2, vy: 1.5 + Math.random() * 2, life: 0.5 + Math.random() * 0.3, size: 0.31, grow: 0.062, r: 0.5, g: 0.05 + Math.random() * 0.16, b: 0.02, a: 0.88, lit: LIT.SELF, outT: 0.3 });
+      particles.add({ kind: P.INK, x: bx(p.u0) + Math.random(), y, z: 9.5, vx: (Math.random() - 0.5) * 2, vy: 2 + Math.random() * 2, life: 1, size: 0.05, grow: 0.03, r: 0.03, g: 0.03, b: 0.03, a: 0.9, lit: LIT.SELF, outT: 0.4 });
     }
     for (; l.rows <= Math.min(p.y1, top); l.rows++) this.blocks(l, false, l.rows, l.rows);
     if (l.rows > p.y1) { l.gone = true; l.burn = 0; this.scene.strokes.set(p.id, ON.NO); }

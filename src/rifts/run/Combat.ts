@@ -10,9 +10,6 @@
 
 import { attackDamage, enchLevel } from '../../engine/Blocks';
 
-import { effects } from '../../engine/gfx/Effects';
-import { P, LIT, particles } from '../../engine/gfx/Particles';
-import { reducedMotion } from '../../engine/ease';
 import { armOf, FULL, HOLD, stuck } from '../folk/arms';
 import type { Actor } from './Actors';
 import { Dodge } from './Dodge';
@@ -118,7 +115,7 @@ export class Combat {
       const was = stuck(a);
       if (run.actors.hit(a, { dmg: this.power() * s.dmg * (counter ? 1.7 : 1) * (arm?.cut?.(a, run, third) ?? 1), breaks: counter, x: p.pos.x, z: p.pos.z, push: s.push, lift: s.lift, heavy: third, stop: s.stop, from: 'swing' })) { n++; met ??= a; this.spark(a, third, counter ? 'counter' : null); if (was && a.dead) arm?.finish?.(run, a, d); }
     }
-    this.arcOf(third, d);
+    if (!n) run.level.manner.swing(p.pos.x, y - 0.15 * p.up, p.pos.z, d, this.step, s.reach * 0.62 * this.arm());
     arm?.swung?.(run, third, d, n);
     this.wait = s.gap; this.since = 0;
     this.step = (this.step + 1) % 3;
@@ -196,13 +193,7 @@ export class Combat {
   private heave = (run: Run, d: { x: number; y: number; z: number }, k: number, hit: (a: Actor, times: number, push: number, lift: number) => boolean): void => {
     const p = run.player, y = p.pos.y + p.eyeHeight(), r = (4 + 0.7 * k) * this.arm();
     for (const a of [...run.actors.list]) if (!a.dead && this.reaches(a, p.pos.x + this.from.x, y, p.pos.z + this.from.z, d, r, -0.05)) hit(a, 1.5 + 1.4 * k, 10 + 5 * k, 5 + 2.5 * k);
-    if (reducedMotion()) return;
-    const yaw = Math.atan2(d.x, d.z), h = y - 0.5 * p.up;
-    for (let i = 0, n = particles.amount(44); i < n; i++) {
-      const q = i / (n - 1) - 0.5, u = yaw + q * 3.2, s = 5 + 5 * k;
-      particles.add({ kind: i % 3 ? P.DOT : P.SPARK, x: p.pos.x + Math.sin(u) * r * 0.5, y: h + d.y * r * 0.5, z: p.pos.z + Math.cos(u) * r * 0.5, vx: Math.sin(u) * s, vy: d.y * s, vz: Math.cos(u) * s,
-        life: 0.2 + 0.05 * Math.random(), size: 0.3 + 0.14 * k, grow: 0.05, r: 1, g: 0.72 + 0.2 * k, b: 0.36 + 0.3 * k, a: 0.6, add: true, drag: 3, lit: LIT.SELF, inT: 0.01, outT: 0.14 });
-    }
+    run.level.manner.heave(p.pos.x, y - 0.5 * p.up, p.pos.z, d, k, r);
   };
   private run_: Way = { on: false, t: 0, x: 0, z: 0 };
   dash(d: { x: number; z: number }, l: number): void { const p = this.run.player.pos; this.run_ = { on: true, t: Math.max(0.06, l / 38), x: p.x + d.x * l, z: p.z + d.z * l }; }
@@ -259,12 +250,7 @@ export class Combat {
       if (a.dead || Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) > 3.4 + a.kind.box.w / 2 || Math.abs(a.my - Flip.mid(p)) > Math.max(2.4, 1.5 + a.kind.box.h / 2)) continue;
       if (run.actors.hit(a, { dmg: this.power() * 2 * (armOf(p.heldId())?.cut?.(a, run, true) ?? 1), x: p.pos.x, z: p.pos.z, push: 7, lift: 8, heavy: true, stop: 0.09, from: 'slam' })) { n++; this.spark(a, true); }
     }
-    for (let i = 0, c = particles.amount(26); i < c; i++) {
-      const u = i / c * 6.28, s = 5 + Math.random() * 2;
-      particles.add({ kind: P.PUFF, x: p.pos.x + Math.cos(u) * 0.6, y: y + 0.15 * p.up, z: p.pos.z + Math.sin(u) * 0.6, vx: Math.cos(u) * s, vy: 0.4 * p.up, vz: Math.sin(u) * s,
-        life: 0.45, size: 0.3, grow: 0.8, r: 0.8, g: 0.72, b: 0.6, a: 0.45, drag: 4, inT: 0.01, outT: 0.35 });
-    }
-    effects.play('shock', p.pos.x, y, p.pos.z, { size: 1.1, color: run.level.paper ? 0x1a1c22 : 0xffd9a0, alpha: n ? 0.95 : 0.6 });
+    run.level.manner.slam(p.pos.x, y, p.pos.z, p.up, n);
     run.sfx('slam');
     run.shake(0.28, n ? 0.2 : 0.1);
     this.wait = 0.25; this.step = 0;
@@ -275,24 +261,11 @@ export class Combat {
     run.onSlam(n);
   }
 
-  /** The bright cut a swing leaves in the air. */
-  private arcOf(wide: boolean, d: { x: number; y: number; z: number }): void {
-    if (reducedMotion()) return;
-    const p = this.run.player, paper = this.run.level.paper, y = p.pos.y + p.eyeHeight() - 0.15 * p.up, r = (wide ? 2.3 : 1.9) * this.arm(), side = this.step === 1 ? -1 : 1;
-    const yaw = Math.atan2(d.x, d.z), n = wide ? 18 : 10, span = wide ? 2.2 : 1.3;
-    for (let i = 0; i < n; i++) {
-      const k = i / (n - 1) - 0.5, u = yaw + k * span * side, up = wide ? 0 : -k * 0.9 * side * p.up;
-      particles.add({ kind: P.DOT, x: p.pos.x + Math.sin(u) * r, y: y + d.y * r + up, z: p.pos.z + Math.cos(u) * r, vx: d.x * 1.2, vy: d.y * 1.2, vz: d.z * 1.2,
-        life: 0.13 + i * 0.004, size: wide ? 0.26 : 0.2, grow: 0.04, ...(paper ? { r: 0.02, g: 0.022, b: 0.03, a: 0.6 } : { r: 1, g: 0.86, b: 0.6, a: 0.34, add: true }), lit: LIT.SELF, inT: 0.01, outT: 0.1 });
-    }
-  }
-
-  /** What a blow looks like where it lands. A charged one and a counter are bigger,
-   *  in a colour of their own, with a ring round the feet; on paper it is ink that flies. */
+  /** What a blow looks like where it lands. How it is drawn is the place's own (Manner.ts). */
   private blunt = false;
   private spark(a: Actor, big: boolean, how: 'charged' | 'counter' | null = null): void {
     if (a.dull) { this.blunt = true; return; }
-    const run = this.run, p = run.player, paper = run.level.paper, dx = p.pos.x - a.pos.x, dz = p.pos.z - a.pos.z, l = Math.hypot(dx, dz) || 1, w = Math.min(a.kind.box.w / 2, l);
+    const run = this.run, p = run.player, dx = p.pos.x - a.pos.x, dz = p.pos.z - a.pos.z, l = Math.hypot(dx, dz) || 1, w = Math.min(a.kind.box.w / 2, l);
     let x = a.pos.x + dx / l * w, z = a.pos.z + dz / l * w, y = Math.max(a.pos.y + 0.3, Math.min(a.pos.y + a.kind.box.h - 0.2, a.kind.box.h > 3 ? p.pos.y + p.eyeHeight() - 0.2 * p.up : a.my));
     // (seen from outside it has to be larger, and on the side of it that shows)
     const away = run.view.away, far = away ? 1.7 : 1;
@@ -300,23 +273,14 @@ export class Combat {
     else if (a.kind.box.w > 2.5) { // (one that fills the view: where you look)
       const d = p.aimDir(), t = Math.max(1.5, Math.min(2.8, l - a.kind.box.w / 2)); x = p.pos.x + d.x * t; y = p.pos.y + p.eyeHeight() + d.y * t; z = p.pos.z + d.z * t;
     }
-    const ink = paper ? 0xb8301c : undefined;
-    if (how) {
-      const color = paper ? 0xb8301c : how === 'counter' ? 0x9fe0ff : 0xffa040;
-      effects.play('crit', x, y, z, { size: away ? 2.5 : 1.05, color, dx: -dx, dz: -dz });
-      effects.play('shock', a.pos.x, a.up > 0 ? a.pos.y : a.pos.y + a.kind.box.h, a.pos.z, { size: 0.7 * far, color: paper ? 0x1a1c22 : color, alpha: 0.85 });
-    } else effects.play('hit', x, y, z, { size: (big ? 1.35 : 0.85) * far * (paper ? 1.35 : 1), color: ink, dx: -dx, dz: -dz });
-    const n = particles.amount(how ? 26 : big ? 16 : 7);
-    for (let i = 0; i < n; i++) {
-      const u = Math.random() * 6.28, s = 2 + Math.random() * (how ? 7 : big ? 5 : 3);
-      if (paper) particles.add({ kind: P.DOT, x, y, z, vx: Math.cos(u) * s * 0.8, vy: (Math.random() - 0.2) * s, vz: Math.sin(u) * s * 0.3, life: 0.35 + Math.random() * 0.3, size: (big ? 0.34 : 0.22) * far * (0.5 + Math.random()), grow: 0.03,
-        r: i % 4 ? 0.02 : 0.5, g: i % 4 ? 0.022 : 0.04, b: i % 4 ? 0.03 : 0.02, a: 0.92, grav: 12, lit: LIT.SELF, drag: 2, outT: 0.12 });
-      else particles.add({ kind: P.SPARK, x, y, z, vx: Math.cos(u) * s, vy: (Math.random() - 0.3) * s, vz: Math.sin(u) * s, life: 0.18 + Math.random() * 0.2, size: (big ? 0.11 : 0.08) * far, grow: 0.01,
-        r: how === 'counter' ? 0.55 : 1, g: how === 'counter' ? 0.88 : 0.75, b: how === 'counter' ? 1 : 0.35, add: true, lit: LIT.SELF, drag: 3, outT: 0.1 });
-    }
+    run.level.manner.blow({ a, x, y, z, d: { x: -dx / l, y: 0, z: -dz / l }, big, how, first: !this.drawn, far, step: how ? 2 : this.shown });
+    this.drawn = true;
   }
+  /** the blow that has had its main shape already (they all land in the same frame) */
+  private drawn = false;
 
   update(dt: number): void {
+    this.drawn = false;
     this.stop = Math.max(0, this.stop - dt);
     this.wait = Math.max(0, this.wait - dt);
     this.since += dt; this.age += dt; this.primed = Math.max(0, this.primed - dt);
@@ -351,8 +315,8 @@ export class Combat {
   /** What you see of it: light drawn in, and a flash when it is full. */
   private gather(k: number, now: boolean): void {
     const p = this.run.player, y = p.pos.y + p.eyeHeight() - 0.5;
-    if (now) { this.run.sfx('camp', { vol: 0.3, pitch: 9 }); for (let i = 0; i < 14; i++) { const u = i / 14 * 6.28; particles.add({ kind: P.SPARK, x: p.pos.x, y, z: p.pos.z, vx: Math.cos(u) * 5, vy: Math.sin(u) * 5, vz: 0, life: 0.22, size: 0.13, grow: 0, r: 1, g: 0.9, b: 0.6, add: true, lit: LIT.SELF, drag: 3, outT: 0.12 }); } }
-    if (Math.random() < 0.55 + k * 0.4) { const u = Math.random() * 6.28, r = 1.5; particles.add({ kind: P.DOT, x: p.pos.x + Math.cos(u) * r, y: y + Math.sin(u) * r, z: p.pos.z + (Math.random() - 0.5), vx: -Math.cos(u) * r * 4, vy: -Math.sin(u) * r * 4, vz: 0, life: 0.24, size: 0.1 + k * 0.08, grow: 0, r: 1, g: 0.86, b: 0.55, a: 0.8, add: true, lit: LIT.SELF, inT: 0.05, outT: 0.05 }); }
+    if (now) this.run.sfx('camp', { vol: 0.3, pitch: 9 });
+    this.run.level.manner.gather(p.pos.x, y, p.pos.z, k, now);
   }
 
   /** Someone in front to go on hitting. */

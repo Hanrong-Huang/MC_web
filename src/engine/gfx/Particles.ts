@@ -17,7 +17,7 @@ const CAPS = [320, 900, 2300];
 
 /** What a particle looks like. */
 export const P = {
-  TEX: 0, DOT: 1, PIXEL: 2, PETAL: 3, LEAF: 4, WINGS: 5, BIRD: 6, PUFF: 7, SPARK: 8, HEART: 9, RING: 10, NOTE: 11, FLUFF: 12, ANGRY: 13, ZED: 14,
+  TEX: 0, DOT: 1, PIXEL: 2, PETAL: 3, LEAF: 4, WINGS: 5, BIRD: 6, PUFF: 7, SPARK: 8, HEART: 9, RING: 10, NOTE: 11, FLUFF: 12, ANGRY: 13, ZED: 14, INK: 15,
 } as const;
 
 /** How it is lit: by the world, by itself, or a silhouette against the sky. */
@@ -54,6 +54,15 @@ void main() {
   float s = sin(iParam.z), c = cos(iParam.z);
   vec2 q = vec2(c * position.x - s * position.y, s * position.x + c * position.y);
   vec3 wp;
+  if (kind > 14.5) {
+    // a drop of ink: drawn out along the way it flies
+    vec2 d = vec2(dot(right, iUv.xyz), dot(up, iUv.xyz));
+    float sp = length(d), st = 1.0 + min(sp * 0.09, 1.6);
+    d = sp > 0.2 ? d / sp : vec2(1.0, 0.0);
+    q = position.xy * vec2(st, 1.0 / sqrt(st));
+    q = vec2(d.x * q.x - d.y * q.y, d.y * q.x + d.x * q.y);
+    vT = vec2(iUv.w, st);
+  }
   if (kind > 2.5 && kind < 4.5) {
     // petals and leaves are little cards turning over in the air
     vec3 a = vec3(cos(iUv.x) * cos(iUv.y), sin(iUv.y), sin(iUv.x) * cos(iUv.y));
@@ -164,6 +173,12 @@ void main() {
     float hair = smoothstep(0.75, 1.0, abs(cos(an * 4.0))) * step(rr, 0.75) * step(-0.1, vC.y);
     a = max(hair * 0.75, step(q.x, 0.08) * step(-0.8, vC.y) * step(vC.y, 0.2));
     if (a < 0.05) discard;
+  } else if (k > 14.5) {
+    // ink: a crisp, uneven blot with its thin end behind
+    vec2 g = vec2(vC.x, vC.y * (1.0 + (vT.y - 1.0) * (0.35 - 0.6 * vC.x)));
+    float an = atan(g.y, g.x), rim = 0.78 + 0.09 * sin(an * 3.0 + vT.x) + 0.05 * sin(an * 7.0 + vT.x * 2.0);
+    a = 1.0 - smoothstep(rim - 0.14, rim, length(g));
+    if (a < 0.02) discard;
   } else if (k > 13.5) {
     vec2 g = floor((vC * 0.5 + 0.5) * 6.0); // a drowsy letter
     if (!(g.y > 4.5 || g.y < 0.5 || abs(g.x - g.y) < 0.5)) discard;
@@ -602,6 +617,7 @@ export class Particles {
       col[o] = F[10][i]; col[o + 1] = F[11][i]; col[o + 2] = F[12][i]; col[o + 3] = a;
       const k = F[14][i];
       par[o] = k; par[o + 1] = F[15][i]; par[o + 2] = F[20][i]; par[o + 3] = F[16][i];
+      if (k === P.INK) { uv[o] = F[3][i]; uv[o + 1] = F[4][i]; uv[o + 2] = F[5][i]; uv[o + 3] = F[23][i]; }
       if (k === P.PETAL || k === P.LEAF) { uv[o] = F[23][i] + F[20][i] * 0.7; uv[o + 1] = F[22][i] === 0 && F[4][i] === 0 ? 0 : Math.sin(F[20][i] * 0.9 + F[23][i]) * 1.1; }
     }
     this.drawn = n;

@@ -47,7 +47,7 @@ export class Fire {
       if ((q.t -= dt) <= 0) { this.patches.splice(i, 1); continue; }
       const k = Math.min(1, q.t * 1.5);
       if (Math.random() < dt * 70) { const u = Math.random() * 6.28, r = Math.sqrt(Math.random()) * 0.75 * k; this.flame(q.x + Math.cos(u) * r, q.y + 0.1, q.z + Math.sin(u) * r, 0.3 * k + 0.08, 3.4); }
-      if (Math.random() < dt * 14) particles.add({ kind: P.DOT, x: q.x + (Math.random() - 0.5) * 1.2, y: q.y + 0.6, z: q.z + (Math.random() - 0.5) * 1.2, vx: 0, vy: 6.5, vz: 0, life: q.tall / 7, size: 0.08, grow: 0.02, r: 1, g: 0.8, b: 0.55, a: 0.55, add: true, lit: LIT.SELF, inT: 0.1, outT: 0.4 });
+      if (Math.random() < dt * 14) particles.add({ kind: P.PIXEL, x: q.x + (Math.random() - 0.5) * 1.2, y: q.y + 0.6, z: q.z + (Math.random() - 0.5) * 1.2, vx: 0, vy: 6.5, vz: 0, life: q.tall / 7, size: 0.045, grow: 0.02, r: 0.95, g: 0.5, b: 0.2, a: 0.6, lit: LIT.SELF, inT: 0.1, outT: 0.4 });
       for (const a of all) if (!a.dead && Math.hypot(a.pos.x - q.x, a.pos.z - q.z) < 0.9 + a.kind.box.w / 2 && Math.abs(a.pos.y - q.y) < 1.2) this.light(a, 2);
       if (!small || p.dead || Math.hypot(p.pos.x - q.x, p.pos.z - q.z) > 1.15 || p.pos.y < q.y - 0.3 || p.pos.y > q.y + q.tall) continue;
       const top = Math.max(0, Math.min(1, (q.y + q.tall - p.pos.y) / 2.5));
@@ -59,7 +59,7 @@ export class Fire {
   }
   private flame(x: number, y: number, z: number, size: number, up: number): void {
     const q = Math.random(), add = !this.run.level.paper; // (light doesn't show on white paper)
-    particles.add({ kind: P.DOT, x, y, z, vx: (Math.random() - 0.5) * 0.8, vy: up * (0.7 + Math.random() * 0.6), vz: (Math.random() - 0.5) * 0.8, life: 0.28 + Math.random() * 0.25, size: size * (0.8 + Math.random() * 0.6), grow: -size * 0.7, r: 1, g: add ? 0.32 + q * 0.4 : 0.2 + q * 0.25, b: q * 0.12, a: 0.85, add, lit: LIT.SELF, inT: 0.03, outT: 0.2 });
+    particles.add({ kind: add ? P.PIXEL : P.INK, x, y, z, vx: (Math.random() - 0.5) * 0.8, vy: up * (0.7 + Math.random() * 0.6), vz: (Math.random() - 0.5) * 0.8, life: 0.28 + Math.random() * 0.25, size: size * (0.4 + Math.random() * 0.3), grow: size * 0.1, r: add ? 0.95 : 0.5, g: add ? 0.16 + q * 0.42 : 0.05 + q * 0.18, b: add ? q * 0.08 : 0.02, a: 0.9, lit: LIT.SELF, inT: 0.03, outT: 0.12 });
   }
   clear(): void { this.patches.length = 0; }
 }

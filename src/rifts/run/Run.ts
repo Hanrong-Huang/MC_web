@@ -342,6 +342,7 @@ export class Run implements PlayerRules {
     if (live > 0 && pace > 0) this.actors.update(live * pace, live);
     this.actors.apart(dt);
     this.bars.update(this.actors.list, dt);
+    this.level.manner.update(dt);
     this.view.update(dt);
     this.body.update(dt);
     this.seal.update(dt);
@@ -489,6 +490,7 @@ export class Run implements PlayerRules {
     this.bars.dispose();
     this.crew.dispose();
     this.actors.clear();
+    this.level.manner.dispose();
     this.level.dispose();
     this.place?.dispose();
     this.camps?.dispose();

@@ -9,7 +9,7 @@ import type { Model, ModelMeta } from '../../engine/mobs/parts';
 import { settled, type EntBox, type Vec3 } from '../../engine/Physics';
 import { easeOut, turnTo } from '../../engine/ease';
 import { buildOrbRig, disposeOrb } from '../../engine/CatcherOrb';
-import { LIT, P, particles } from '../../engine/gfx/Particles';
+import type { Manner } from './Manner';
 import { moveBody } from '../gravity';
 import type { Run } from './Run';
 
@@ -120,6 +120,8 @@ export class Actor {
   /** the last blow hardly got through (its guard says so): no bright hit for that */
   dull = false;
   flash = 0;
+  /** how things look where it lives (set when it is let loose there) */
+  manner: Manner | null = null;
   /** glows warm while it gets ready to strike (0..1, set by the kind; fades by itself) */
   heat = 0;
   /** a tint over its own colours (null: none) */
@@ -196,14 +198,14 @@ export class Actor {
   private stars(dt: number): void {
     if (Math.random() > dt * 26) return;
     const u = performance.now() * 0.006 + Math.random() * 0.5, r = this.kind.box.w * 0.55 + 0.1, y = this.up > 0 ? this.pos.y + this.kind.box.h + 0.25 : this.pos.y - 0.25;
-    particles.add({ kind: P.SPARK, x: this.pos.x + Math.cos(u) * r, y, z: this.pos.z + Math.sin(u) * r, vx: 0, vy: 0, vz: 0, life: 0.4, size: 0.13, grow: 0, r: 1, g: 0.88, b: 0.35, add: true, lit: LIT.SELF, outT: 0.2 });
+    this.manner?.dizzy(this.pos.x + Math.cos(u) * r, y, this.pos.z + Math.sin(u) * r);
   }
 
   /** Somewhere else, seen to be so: a puff here, and it pops up over there. */
   blink(x: number, y: number, z: number): void {
-    particles.poof(this.pos.x, this.pos.y, this.pos.z);
+    this.manner?.blink(this.pos.x, this.pos.y, this.pos.z);
     this.pos.x = x; this.pos.y = y; this.pos.z = z; this.vel.x = this.vel.y = this.vel.z = 0; this.age = 0;
-    particles.poof(x, y, z);
+    this.manner?.blink(x, y, z);
   }
 
   /** Turn over onto the other face. */
@@ -218,13 +220,13 @@ export class Actor {
     const k = (1 - Math.cos(this.tilt)) / 2;
     g.position.set(this.pos.x, this.pos.y + this.kind.box.h * k, this.pos.z);
     g.rotation.set(this.spin, this.yaw, this.tilt);
-    const e = this.flash, h = this.heat, c = EXPOSURE * (1.2 + e * 2.2);
+    const dark = this.manner?.dark, e = dark ? 0 : this.flash, h = this.heat, c = EXPOSURE * (dark ? 1.2 - 1.05 * Math.min(1, this.flash) : 1.2 + e * 1.3);
     for (let i = 0; i < this.mats.length; i++) {
       const m = this.mats[i];
       m.color.setRGB(c + h * 1.2, c + h * 0.12, c * (1 - h * 0.5));
       if (this.dye) { m.color.r *= this.dye[0]; m.color.g *= this.dye[1]; m.color.b *= this.dye[2]; }
       // (paint that shines keeps its own colour, only brighter)
-      if (m.emissiveMap) m.emissive.copy(this.glow[i]).multiplyScalar(1.6 + e + h * 1.4); else m.emissive.copy(this.glow[i]).lerp(WHITE, e * 0.85);
+      if (m.emissiveMap) m.emissive.copy(this.glow[i]).multiplyScalar(1.6 + e + h * 1.4); else m.emissive.copy(this.glow[i]).lerp(WHITE, e * 0.45);
     }
   }
 
@@ -254,6 +256,7 @@ export class Actors {
   /** `y` is where the soles go, on either face. */
   add(kind: Kind, x: number, y: number, z: number, up: 1 | -1 = 1, yaw = 0): Actor {
     const a = new Actor(kind, x, y, z, up, yaw);
+    a.manner = this.run.level.manner;
     this.list.push(a);
     this.run.scene.add(a.group);
     kind.start?.(a, this.run);
@@ -313,15 +316,7 @@ export class Actors {
 
   private beat(a: Actor): void {
     a.dead = true; a.hp = 0;
-    const r = (a.kind.burst >> 16 & 255) / 255, g = (a.kind.burst >> 8 & 255) / 255, b = (a.kind.burst & 255) / 255;
-    for (let i = 0, n = particles.amount(22); i < n; i++) {
-      const u = Math.random() * 6.28, s = 1.5 + Math.random() * 3.5, y = Math.random() * 2 - 0.4;
-      particles.add({ kind: P.PIXEL, x: a.pos.x, y: a.my, z: a.pos.z, vx: Math.cos(u) * s, vy: y * s * a.up, vz: Math.sin(u) * s, life: 0.35 + Math.random() * 0.5,
-        size: 0.13, grow: 0.03, r: r * r, g: g * g, b: b * b, a: 1, lit: 1, grav: 9 * a.up, drag: 1, outT: 0.2 });
-    }
-    // (right in front of your eyes a smaller one: the next is already coming at you)
-    const p = this.run.player.pos;
-    particles.poof(a.pos.x, a.pos.y + (this.run.view.away ? 0 : 0.25), a.pos.z, this.run.view.away ? 1 : Math.max(0.42, Math.min(1, Math.hypot(a.pos.x - p.x, a.pos.z - p.z) / 7)));
+    this.run.level.manner.gone(a);
     this.run.beaten(a);
     a.kind.beaten?.(a, this.run);
   }

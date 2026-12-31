@@ -4,6 +4,7 @@
 
 import type { Actor } from '../run/Actors';
 import type { Run } from '../run/Run';
+import { M } from '../run/Marks';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import { GREAT_BRUSH, IRON_FAN, MATCH_STAFF, PAPER_KNIFE, SLINGSHOT } from './items';
 
@@ -52,7 +53,7 @@ const ARMS: Record<number, Arm> = {
     swung(run, third, d) {
       if (!third) return;
       const p = run.player, y = p.pos.y + p.eyeHeight() - 0.4;
-      stroke(p.pos.x, y, p.pos.z, d);
+      if (run.level.paper) run.level.manner.line(p.pos.x + d.x * 0.6, y, p.pos.z, d, 4, 1.8); else stroke(p.pos.x, y, p.pos.z, d);
       if (run.level.daub(p.pos.x + d.x * 2.6, y + d.y * 2.6, p.pos.z + d.z * 2.6)) return;
       for (const a of run.actors.list) if (!a.dead && Math.hypot(a.pos.x - p.pos.x - d.x * 2.6, a.my - y - d.y * 2.6, a.pos.z - p.pos.z - d.z * 2.6) < 3) { a.stun = Math.max(a.stun, 1.1 * (1 - a.kind.weight * 0.7)); a.flash = 1; }
     },
@@ -60,7 +61,7 @@ const ARMS: Record<number, Arm> = {
     // held: one long line. It goes through everybody, and in the scroll it stays for a while and carries you
     charged(run, d, k, hit) {
       const p = run.player, y = p.pos.y + p.eyeHeight() - 0.5, l = 4 + 5 * k;
-      for (let i = 0, n = particles.amount(60); i < n; i++) { const t = i / n * l; particles.add({ kind: P.DOT, x: p.pos.x + d.x * t, y: y + d.y * t + (Math.random() - 0.5) * 0.5, z: p.pos.z + d.z * t, vx: d.x * 2, vy: -0.6, vz: d.z * 2, life: 0.35 + t * 0.03, size: 0.42 - t * 0.02, grow: 0.12, r: 0.02, g: 0.022, b: 0.03, a: 0.95, grav: 2, lit: LIT.SELF, inT: 0.01 + t * 0.012, outT: 0.25 }); }
+      brush(run, p.pos.x, y, p.pos.z, d, l);
       for (const a of along(run, p.pos.x, y, p.pos.z, d, l, 1.3)) { hit(a, 1.3 + 0.7 * k, 3, 3); a.stun = Math.max(a.stun, 0.9 * (1 - a.kind.weight * 0.6)); }
       run.level.line(p.pos.x, y, p.pos.z, d, l);
     },
@@ -71,7 +72,7 @@ const ARMS: Record<number, Arm> = {
     swung(run, third, d) {
       if (!third) return;
       const p = run.player, y = p.pos.y + p.eyeHeight() - 0.4;
-      gust(p.pos.x, y, p.pos.z, d);
+      run.level.manner.wind(p.pos.x, y, p.pos.z, d, 7);
       for (const a of run.actors.list) {
         if (a.dead) continue;
         const x = a.pos.x - p.pos.x, h = a.my - y, z = a.pos.z - p.pos.z, l = Math.hypot(x, h, z) || 1;
@@ -85,7 +86,7 @@ const ARMS: Record<number, Arm> = {
     // held: it opens. Up you go, and whoever stands near goes with you: strike as you fall
     charged(run, _d, k, hit) {
       const p = run.player, u = p.up;
-      for (let i = 0, n = particles.amount(40); i < n; i++) { const a = i / n * 6.28 * 3, r = 0.6 + (i / n) * 2.4; particles.add({ kind: i % 3 ? P.PUFF : P.DOT, x: p.pos.x + Math.cos(a) * r, y: p.pos.y + (u > 0 ? 0.1 : p.box.h), z: p.pos.z + Math.sin(a) * r, vx: -Math.sin(a) * 4, vy: (7 + Math.random() * 7) * u, vz: Math.cos(a) * 4, life: 0.45 + Math.random() * 0.3, size: 0.34, grow: 1, r: 0.86, g: 0.9, b: 0.93, a: 0.45, drag: 1.6, lit: LIT.SELF, inT: 0.02, outT: 0.3 }); }
+      for (const s of [-1, 1]) run.level.manner.wind(p.pos.x + s * 1.1, p.pos.y + (u > 0 ? 0.3 : p.box.h - 0.3), p.pos.z, { x: -s * 0.12, y: u, z: 0 }, 4.5);
       for (const a of run.actors.list) {
         if (a.dead || Math.hypot(a.pos.x - p.pos.x, a.my - p.pos.y - 1, a.pos.z - p.pos.z) > 4.6) continue;
         hit(a, 0.6, 1.5, 0);
@@ -109,7 +110,7 @@ const ARMS: Record<number, Arm> = {
       for (const far = 4 + 3 * k; l < far && free(l + 0.35); l += 0.35);
       for (const a of along(run, x, y, z, f, l + 1.2, 1.1)) hit(a, (1.4 + 0.8 * k) * (stuck(a) ? 2 : 1), 1, 2);
       run.combat.dash(f, l);
-      for (let i = 0, n = particles.amount(26); i < n; i++) { const t = i / n * (l + 1); particles.add({ kind: P.SPARK, x: x + f.x * t, y: y + 0.12 * Math.sin(i), z: z + f.z * t, vx: f.x * 5, vy: 0, vz: f.z * 5, life: 0.22, size: 0.2, grow: 0, r: 0.95, g: 0.97, b: 1, a: 0.9, add: true, lit: LIT.SELF, outT: 0.16 }); }
+      run.level.manner.line(x, y, z, f, l + 1, 0.55);
     },
     finish(run) { run.flip.refill(); run.player.hp = Math.min(20, run.player.hp + 1); },
   },
@@ -161,7 +162,7 @@ const ARMS: Record<number, Arm> = {
       const h = Math.hypot(d.x, d.z) || 1, f = { x: d.x / h, y: 0, z: d.z / h }, l = clearWay(run, f, 5 + 3 * k);
       for (const a of along(run, p.pos.x, p.pos.y + 0.4, p.pos.z, f, l, 0.6)) hit(a, 0.8 + 0.5 * k, 2, 4);
       run.combat.dash(f, l); run.level.launched();
-      for (let i = 0, n = particles.amount(24); i < n; i++) { const t = i / n * l; particles.add({ kind: P.SPARK, x: p.pos.x + f.x * t, y: p.pos.y + 0.25, z: p.pos.z + f.z * t, vx: f.x * 6, vy: 0.4, vz: f.z * 6, life: 0.24, size: 0.12, grow: 0, r: 1, g: 0.75, b: 0.45, a: 0.9, add: true, lit: LIT.SELF, outT: 0.16 }); }
+      run.level.manner.line(p.pos.x, p.pos.y + 0.3, p.pos.z, f, l, 0.3);
     },
   },
 };
@@ -169,25 +170,30 @@ export const armOf = (id: number): Arm | undefined => ARMS[id];
 
 /** Fire along `d`, `l` long. */
 export function tongue(run: { level: { paper: boolean } } | null, x: number, y: number, z: number, d: Dir, l: number, n: number): void {
-  const add = !run?.level.paper;
+  const paper = run?.level.paper;
   for (let i = 0, c = particles.amount(n); i < c; i++) {
     const t = Math.random(), w = 0.12 + t * 0.55, s = l * 3.2 * (0.75 + Math.random() * 0.4), q = Math.random();
-    particles.add({ kind: P.DOT, x: x + d.x * 0.7 + (Math.random() - 0.5) * w * 0.4, y: y + d.y * 0.7 + (Math.random() - 0.5) * w * 0.4, z: z + d.z * 0.7 + (Math.random() - 0.5) * w * 0.4, vx: d.x * s + (Math.random() - 0.5) * w * 6, vy: d.y * s + (Math.random() - 0.2) * w * 5, vz: d.z * s + (Math.random() - 0.5) * w * 6,
-      life: 0.24 + Math.random() * 0.16, size: 0.2 + 0.25 * t, grow: 0.2, r: 1, g: add ? 0.3 + q * 0.45 : 0.18 + q * 0.3, b: q * 0.15, a: 0.85, add, lit: LIT.SELF, drag: 1.4, inT: 0.01 + t * 0.03, outT: 0.2 });
+    particles.add({ kind: paper ? P.INK : P.PIXEL, x: x + d.x * 0.7 + (Math.random() - 0.5) * w * 0.4, y: y + d.y * 0.7 + (Math.random() - 0.5) * w * 0.4, z: z + d.z * 0.7 + (Math.random() - 0.5) * w * 0.4, vx: d.x * s + (Math.random() - 0.5) * w * 6, vy: d.y * s + (Math.random() - 0.2) * w * 5, vz: d.z * s + (Math.random() - 0.5) * w * 6,
+      life: 0.24 + Math.random() * 0.16, size: 0.1 + 0.14 * t, grow: 0.06, r: paper ? 0.5 : 0.95, g: paper ? 0.05 + q * 0.18 : 0.18 + q * 0.4, b: paper ? 0.02 : q * 0.08, a: 0.92, lit: LIT.SELF, drag: 1.4, inT: 0.01 + t * 0.03, outT: 0.14 });
   }
+}
+/** A long line of ink ahead. */
+function brush(run: Run, x: number, y: number, z: number, d: Dir, l: number): void {
+  if (run.level.paper) { run.level.manner.line(x, y, z, d, l, 1.5); return; }
+  run.level.manner.marks.add({ kind: M.CUT, x: x + d.x * l / 2, y: y + d.y * l / 2, z: z + d.z * l / 2, dx: d.x, dy: d.y, dz: d.z, w: l, h: 1.1, bend: 0.1, life: 0.4, color: 0x15161b, a: 0.94, dry: 0.5 });
 }
 /** A broad stroke left in the air ahead. */
 export function stroke(x: number, y: number, z: number, d: Dir): void {
   const yaw = Math.atan2(d.x, d.z);
   for (let i = 0, n = particles.amount(34); i < n; i++) {
     const k = i / n * 2 - 1, u = yaw + k * 1.05, r = 2.5 + Math.random() * 0.8;
-    particles.add({ kind: P.DOT, x: x + Math.sin(u) * r, y: y + d.y * r + k * 0.9 + (Math.random() - 0.5) * 0.35, z: z + Math.cos(u) * r, vx: Math.sin(u) * 1.6, vy: -0.4, vz: Math.cos(u) * 1.6, life: 0.3 + Math.random() * 0.3, size: 0.34, grow: 0.1, r: 0.02, g: 0.022, b: 0.03, a: 0.92, grav: 3, drag: 2, lit: LIT.SELF, inT: 0.01, outT: 0.25 });
+    particles.add({ kind: P.INK, x: x + Math.sin(u) * r, y: y + d.y * r + k * 0.9 + (Math.random() - 0.5) * 0.35, z: z + Math.cos(u) * r, vx: Math.sin(u) * 1.6, vy: -0.4, vz: Math.cos(u) * 1.6, life: 0.3 + Math.random() * 0.3, size: 0.2, grow: 0.07, r: 0.02, g: 0.022, b: 0.03, a: 0.92, grav: 3, drag: 2, lit: LIT.SELF, inT: 0.01, outT: 0.25 });
   }
 }
 /** Wind you can see. */
 export function gust(x: number, y: number, z: number, d: Dir): void {
   for (let i = 0, n = particles.amount(26); i < n; i++) {
     const a = Math.random() * 6.28, q = Math.random() * 0.9, s = 13 + Math.random() * 8;
-    particles.add({ kind: i % 3 ? P.PUFF : P.DOT, x: x + d.x * 0.8 + Math.cos(a) * q, y: y + d.y * 0.8 + Math.sin(a) * q, z: z + d.z * 0.8 + Math.sin(a * 1.7) * q, vx: d.x * s, vy: d.y * s + (Math.random() - 0.4) * 2, vz: d.z * s, life: 0.3 + Math.random() * 0.25, size: i % 3 ? 0.3 : 0.12, grow: 1, r: 0.86, g: 0.9, b: 0.93, a: 0.42, drag: 2.2, lit: LIT.SELF, inT: 0.02, outT: 0.25 });
+    particles.add({ kind: i % 3 ? P.PUFF : P.DOT, x: x + d.x * 0.8 + Math.cos(a) * q, y: y + d.y * 0.8 + Math.sin(a) * q, z: z + d.z * 0.8 + Math.sin(a * 1.7) * q, vx: d.x * s, vy: d.y * s + (Math.random() - 0.4) * 2, vz: d.z * s, life: 0.3 + Math.random() * 0.25, size: i % 3 ? 0.3 : 0.12, grow: 1, r: 0.74, g: 0.76, b: 0.74, a: 0.26, drag: 2.2, lit: LIT.SELF, inT: 0.02, outT: 0.25 });
   }
 }

@@ -5,6 +5,7 @@ import { m, type Msg } from '../../i18n';
 import type { Spot } from '../build';
 import type { Mood } from '../audio';
 import type { Actor, Kind } from './Actors';
+import type { Manner } from './Manner';
 import type { RiftBoss } from './Boss';
 import type { Cast } from '../folk/cast';
 import type { Run } from './Run';
@@ -88,7 +89,9 @@ export abstract class Level {
   pose(): { x: number; y: number; z: number; yaw: number; pitch: number } | null { return null; }
   /** What its creatures are made of, to the ear (a kind can say otherwise). */
   readonly made: 'wood' | 'tile' | 'metal' | 'soft' = 'soft';
-  /** The place is light as paper: a blow shows as ink there, not as light. */
+  /** How blows look here. */
+  abstract readonly manner: Manner;
+  /** The place is light as paper: fire and the like show as paint there, not as light. */
   readonly paper: boolean = false;
   /** The boss, if the level has one (name, bar, music and the sealing throw go by it). */
   get boss(): RiftBoss | null { return null; }

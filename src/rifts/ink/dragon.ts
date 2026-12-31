@@ -14,6 +14,8 @@
 // its depth, and it carries you home over the whole scroll. There it waits for
 // the orb (Boss.ts).
 
+import { M } from '../run/Marks';
+import { CINNABAR } from './manner';
 import { touchUI } from '../../ui/TouchControls';
 import * as THREE from 'three';
 import { clamp01, damp, easeOut, reducedMotion, smooth, smoother, turnTo } from '../../engine/ease';
@@ -132,6 +134,8 @@ export class Dragon implements RiftBoss {
     this.enter('enter');
   }
 
+  /** until the next stroke of the way it will come */
+  private mark = 0; private marked = 0;
   private guard(a: Actor, dmg: number): number {
     const dive = this.state === 'dive';
     if (this.state !== 'caught' && this.state !== 'gorged' && !dive) return 0;
@@ -226,7 +230,7 @@ export class Dragon implements RiftBoss {
     const p = this.run.player; p.vel.x = 0;
     this.run.sfx('dot');
     this.run.host.renderer.triggerSwing();
-    for (let i = 0; i < 10; i++) { const T = 0.3, b = this.body!.at; particles.add({ kind: P.DOT, x: p.pos.x, y: p.pos.y + 1.3, z: 9.6, vx: (b[0] - p.pos.x) / T + (Math.random() - 0.5), vy: (b[1] - p.pos.y - 1) / T + 3, life: T, size: 0.3, grow: 0.18, r: 0.02, g: 0.02, b: 0.03, a: 1, grav: 20, lit: LIT.SELF, inT: 0, outT: 0.04 }); }
+    for (let i = 0; i < 10; i++) { const T = 0.3, b = this.body!.at; particles.add({ kind: P.INK, x: p.pos.x, y: p.pos.y + 1.3, z: 9.6, vx: (b[0] - p.pos.x) / T + (Math.random() - 0.5), vy: (b[1] - p.pos.y - 1) / T + 3, life: T, size: 0.186, grow: 0.112, r: 0.02, g: 0.02, b: 0.03, a: 1, grav: 20, lit: LIT.SELF, inT: 0, outT: 0.04 }); }
     this.run.host.save();
     return true;
   }
@@ -245,7 +249,7 @@ export class Dragon implements RiftBoss {
     }
     if (this.t < 0.3) return false;
     this.sip += dt;
-    const n = Math.floor(this.time * 9) % NODES; for (let i = 0; i < 2; i++) { const j = (n + i * 7) % NODES; particles.add({ kind: P.DOT, x: a[j * 3], y: a[j * 3 + 1], z: 9.6, vx: (p.pos.x - a[j * 3]) * 5, vy: (p.pos.y + 1 - a[j * 3 + 1]) * 5, life: 0.2, size: 0.3, grow: -0.1, r: 0.02, g: 0.02, b: 0.03, a: 0.95, lit: LIT.SELF, inT: 0.01, outT: 0.03 }); }
+    const n = Math.floor(this.time * 9) % NODES; for (let i = 0; i < 2; i++) { const j = (n + i * 7) % NODES; particles.add({ kind: P.INK, x: a[j * 3], y: a[j * 3 + 1], z: 9.6, vx: (p.pos.x - a[j * 3]) * 5, vy: (p.pos.y + 1 - a[j * 3 + 1]) * 5, life: 0.2, size: 0.186, grow: 0.03, r: 0.02, g: 0.02, b: 0.03, a: 0.95, lit: LIT.SELF, inT: 0.01, outT: 0.03 }); }
     if (this.sip > UNTIE) {
       this.log.untied++; d.gain(2); this.run.blows.off('coil');
       const s = p.pos.x > this.cx ? -1 : 1; b.colour.fill(0); for (let i = 7; i < 16; i++) b.colour[i] = 1;
@@ -376,7 +380,10 @@ export class Dragon implements RiftBoss {
         this.seek(b, cx + this.from * 20, y + 10.5, WALK, 4.5, 32, dt);
         jaw = k;
         // where it will pass, in cinnabar
-        if (particles.room(0.8)) for (let i = 0; i < 4; i++) { this.path((this.t * 1.1 + i * 0.25) % 1, V); particles.add({ kind: P.DOT, x: V.x, y: V.y, z: 9.8, life: 0.42, size: 0.85, grow: 0.4, r: 0.62, g: 0.05, b: 0.02, a: 0.85, lit: LIT.SELF, inT: 0.04, outT: 0.2 }); }
+        if ((this.mark -= dt) <= 0) { // (short strokes one after the other, the way it will come; drawn from both its ends)
+          this.mark = 0.05; const n = this.marked++;
+          for (const o of [0, 0.5]) { const q = (n * 0.05 + o) % 1; this.path(q, V); const x = V.x, h = V.y; this.path(Math.min(1, q + 0.02), V); this.lv.manner.marks.add({ kind: M.CUT, x, y: h, z: 9.9, dx: V.x - x, dy: V.y - h, w: 2, h: 0.95, bend: 0.1, life: 0.95, color: CINNABAR, a: 0.9, dry: 0.3 }); }
+        }
         if (k >= 1) { this.told = false; this.enter('dive'); this.log.dives++; this.at('dive', -6); this.at('sweep', -8); }
         break;
       }
@@ -419,7 +426,7 @@ export class Dragon implements RiftBoss {
         this.seek(b, this.hold - this.from * 5.5, y + 4.6 - k * 1.2, WALK, 5, 30, dt);
         jaw = 1;
         // colour rises out of the floor into its mouth
-        if (particles.room(0.8)) for (const l of this.drunk) for (let i = 0; i < 2; i++) { const x = wx(l.p.u0 + Math.random() * 5), q = 0.45; particles.add({ kind: P.DOT, x, y: y + 0.1, z: 8 + Math.random() * 2, vx: (a[0] - x) / q, vy: (a[1] - 0.6 - y) / q, life: q, size: 0.34, grow: 0.1, r: 0.05 + 0.5 * Math.random(), g: 0.28, b: 0.34, a: 0.9, lit: LIT.SELF, inT: 0.03, outT: 0.08 }); }
+        if (particles.room(0.8)) for (const l of this.drunk) for (let i = 0; i < 2; i++) { const x = wx(l.p.u0 + Math.random() * 5), q = 0.45; particles.add({ kind: P.INK, x, y: y + 0.1, z: 8 + Math.random() * 2, vx: (a[0] - x) / q, vy: (a[1] - 0.6 - y) / q, life: q, size: 0.211, grow: 0.062, r: 0.05 + 0.5 * Math.random(), g: 0.28, b: 0.34, a: 0.9, lit: LIT.SELF, inT: 0.03, outT: 0.08 }); }
         for (const l of this.drunk) this.lv.colour.wash(l.p.u0, l.p.u1, y - 3, y, dt * 0.8);
         if (k >= 1) {
           for (const l of this.drunk) { this.lv.pieces.unmake(l); l.t = 0; }
@@ -438,7 +445,7 @@ export class Dragon implements RiftBoss {
         this.seek(b, this.low, y + 2.1 + Math.sin(this.time * 9) * 0.1, WALK, 5, 40, dt);
         jaw = k;
         // the air goes into it
-        if (particles.room(0.8)) for (let i = 0; i < 3; i++) { const d = 3 + Math.random() * 9, q = 0.4; particles.add({ kind: P.DOT, x: a[0] - this.hand * d, y: a[1] + (Math.random() - 0.5) * 6, z: 9.4, vx: this.hand * d / q, vy: 0, life: q, size: 0.2, grow: -0.1, r: 0.05, g: 0.05, b: 0.09, a: 0.7, lit: LIT.SELF, inT: 0.05, outT: 0.05 }); }
+        if (particles.room(0.8)) for (let i = 0; i < 3; i++) { const d = 3 + Math.random() * 9, q = 0.4; particles.add({ kind: P.INK, x: a[0] - this.hand * d, y: a[1] + (Math.random() - 0.5) * 6, z: 9.4, vx: this.hand * d / q, vy: 0, life: q, size: 0.124, grow: 0.03, r: 0.05, g: 0.05, b: 0.09, a: 0.7, lit: LIT.SELF, inT: 0.05, outT: 0.05 }); }
         if (k >= 1) { this.enter('breath'); this.log.breaths++; this.sip = this.sipped = this.got = 0; this.tick = 0.05; this.at('roar', -4); this.at('dive', -8); run.shake(0.5, 0.2); }
         break;
       }
@@ -447,8 +454,8 @@ export class Dragon implements RiftBoss {
         jaw = 1; this.sipped -= dt;
         const far = Math.min(46, this.t * 34), stone = this.lv.pieces.named('stele').filter((l) => l.real).map((l) => wx((l.p.u0 + l.p.u1) / 2)).filter((q) => (a[0] - q) * this.hand > 0).sort((q, w) => (w - q) * this.hand)[0], drunk = this.sipped > 0;
         let end = far; if (stone !== undefined) end = Math.min(end, (a[0] - stone) * this.hand - 0.8); if (drunk) end = Math.min(end, Math.max(0.5, (a[0] - p.pos.x) * this.hand - 0.6));
-        if (particles.room(0.9)) for (let i = 0; i < 14; i++) { const T = 0.2 + Math.random() * 0.28, l = Math.max(1, end) * (0.55 + Math.random() * 0.45); particles.add({ kind: P.DOT, x: a[0] - this.hand * (1 + Math.random() * end * 0.6), y: y + 0.4 + Math.random() * 2.6, z: 8.4 + Math.random() * 1.6, vx: -this.hand * l / T * 0.8, vy: (Math.random() - 0.5) * 3, life: T, size: 0.9 + Math.random() * 0.7, grow: 0.6, r: 0.015, g: 0.017, b: 0.03, a: 0.9, lit: LIT.SELF, inT: 0.03, outT: 0.1 }); }
-        if (drunk) for (let i = 0; i < 2; i++) particles.add({ kind: P.DOT, x: p.pos.x + this.hand * (1 + Math.random() * 1.6), y: p.pos.y + 0.4 + Math.random() * 1.8, z: 9.7, vx: -this.hand * 9, vy: 0, life: 0.14, size: 0.34, grow: -0.15, r: 0.1, g: 0.3, b: 0.42, a: 0.95, lit: LIT.SELF, inT: 0.01, outT: 0.04 });
+        if (particles.room(0.9)) for (let i = 0; i < 14; i++) { const T = 0.2 + Math.random() * 0.28, l = Math.max(1, end) * (0.55 + Math.random() * 0.45); particles.add({ kind: P.INK, x: a[0] - this.hand * (1 + Math.random() * end * 0.6), y: y + 0.4 + Math.random() * 2.6, z: 8.4 + Math.random() * 1.6, vx: -this.hand * l / T * 0.8, vy: (Math.random() - 0.5) * 3, life: T, size: (0.9 + Math.random() * 0.7) * 0.62, grow: 0.372, r: 0.015, g: 0.017, b: 0.03, a: 0.9, lit: LIT.SELF, inT: 0.03, outT: 0.1 }); }
+        if (drunk) for (let i = 0; i < 2; i++) particles.add({ kind: P.INK, x: p.pos.x + this.hand * (1 + Math.random() * 1.6), y: p.pos.y + 0.4 + Math.random() * 1.8, z: 9.7, vx: -this.hand * 9, vy: 0, life: 0.14, size: 0.211, grow: 0.03, r: 0.1, g: 0.3, b: 0.42, a: 0.95, lit: LIT.SELF, inT: 0.01, outT: 0.04 });
         if ((this.tick -= dt) <= 0) { this.tick = 0.6; this.at('sweep', -9, 0.6); run.shake(0.3, 0.08); if (!drunk && !run.player.dead && this.inJet() && run.strike(2, a[0], WALK, 4, undefined, 'breath')) this.stung++; }
         if (this.t > BREATH) { this.wait = 0.8; this.enter('swim'); }
         break;
@@ -740,7 +747,7 @@ void main() {
     this.enter('gone');
     this.run.player.hp = 20;
     const c = this.pos;
-    for (let i = 0, n = particles.amount(90); i < n; i++) { const u = Math.random() * 6.28, r = 1 + Math.random() * 6; particles.add({ kind: P.DOT, x: c.x + Math.cos(u) * r, y: c.y + (Math.random() - 0.4) * 4, z: c.z + Math.sin(u) * r, vx: -Math.cos(u) * r, vy: Math.random(), vz: -Math.sin(u) * r, life: 1 + Math.random() * 0.6, size: 0.34, grow: 0.05, r: 0.2, g: 0.75, b: 0.7, a: 0.85, lit: LIT.SELF, add: 0.5, inT: 0.1, outT: 0.5 }); }
+    for (let i = 0, n = particles.amount(90); i < n; i++) { const u = Math.random() * 6.28, r = 1 + Math.random() * 6; particles.add({ kind: P.INK, x: c.x + Math.cos(u) * r, y: c.y + (Math.random() - 0.4) * 4, z: c.z + Math.sin(u) * r, vx: -Math.cos(u) * r, vy: Math.random(), vz: -Math.sin(u) * r, life: 1 + Math.random() * 0.6, size: 0.211, grow: 0.031, r: 0.03, g: 0.22, b: 0.24, a: 0.9, lit: LIT.SELF, inT: 0.1, outT: 0.5 }); }
     this.way();
   }
   /** The way out stands open. */

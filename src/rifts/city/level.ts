@@ -9,6 +9,7 @@
 //   edge:n       (optional, two) where its light curtains hang
 //   treasure (any number), hatch (barrels), port (the portcullis), end
 
+import { Chips } from '../run/Manner';
 import * as THREE from 'three';
 import { m, type Msg } from '../../i18n';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
@@ -77,6 +78,7 @@ interface Fight {
 }
 
 export class City extends Level {
+  readonly manner = new Chips(this.run, { cut: 0xf3e3c2, charged: 0xe8963c, counter: 0x7fb9c9, bits: [0x46525f, 0x5d6a77, 0x8a5a3c], dust: 0xc4b294 });
   override readonly made = 'tile';
   readonly parts: Part[];
   readonly air: Air;

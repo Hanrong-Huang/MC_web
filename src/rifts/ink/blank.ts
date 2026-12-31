@@ -48,7 +48,7 @@ export class Blank {
     if (h) for (const [dx, dy, dz, id] of treeAt(h, c.x, c.z)) { const y = top + 1 + dy, q = w.getBlock(c.x + dx, y, c.z + dz); if (!q || (!dx && !dz && q < 700)) w.setBlock(c.x + dx, y, c.z + dz, id); }
     // it lifts whoever stands on it
     if (Math.abs(p.pos.x - c.x - 0.5) < 0.82 && Math.abs(p.pos.z - c.z - 0.5) < 0.82 && p.pos.y < top + 1 && p.pos.y > TOP - 1) { p.pos.y = top + 1; p.vel.y = Math.max(0, p.vel.y); }
-    if (Math.random() < 0.4) particles.add({ kind: P.DOT, x: c.x + Math.random(), y: top + 1.1, z: c.z + Math.random(), vx: 0, vy: 1.4 + Math.random() * 1.6, vz: 0, life: 0.5, size: 0.16, grow: 0.05, r: 0.05, g: 0.07, b: 0.08, a: 0.8, grav: 6, lit: LIT.SELF, outT: 0.3 });
+    if (Math.random() < 0.4) particles.add({ kind: P.INK, x: c.x + Math.random(), y: top + 1.1, z: c.z + Math.random(), vx: 0, vy: 1.4 + Math.random() * 1.6, vz: 0, life: 0.5, size: 0.099, grow: 0.031, r: 0.05, g: 0.07, b: 0.08, a: 0.8, grav: 6, lit: LIT.SELF, outT: 0.3 });
   }
 
   update(dt: number): void {
