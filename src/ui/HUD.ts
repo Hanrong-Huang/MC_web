@@ -106,6 +106,8 @@ export interface PauseHandlers {
   /** only while in a rift; `riftHome` false: out of another go, back to the home */
   onLeaveRift?: () => void;
   riftHome?: boolean;
+  /** only on the way through a rift: on from the last camp */
+  onLastCamp?: () => void;
 }
 
 /** Client-side display preferences (persisted in localStorage). */
@@ -1729,8 +1731,10 @@ export class HUD {
         setTimeout(() => { relabel(save, 'Save Game'); save.disabled = false; }, 1200);
       });
     }, a, '', 'save');
-    const out = key(panel, 'Leave the Rift', () => this.pauseH?.onLeaveRift?.(), a, 'wide', 'door');
-    this.pauseSyncers.push(() => { out.classList.toggle('hidden', !this.pauseH?.onLeaveRift); relabel(out, this.pauseH?.riftHome === false ? 'Leave This Run' : 'Leave the Rift'); });
+    // (in a rift: wherever you have got stuck, the last camp is one press away)
+    const rift = el('div', 'pause-rift', panel), camp = key(rift, 'Back to the Last Camp', () => this.pauseH?.onLastCamp?.(), a, 'camp-btn', 'undo');
+    const out = key(rift, 'Leave the Rift', () => this.pauseH?.onLeaveRift?.(), a, '', 'door');
+    this.pauseSyncers.push(() => { rift.classList.toggle('hidden', !this.pauseH?.onLeaveRift); camp.classList.toggle('hidden', !this.pauseH?.onLastCamp); relabel(out, this.pauseH?.riftHome === false ? 'Leave This Run' : 'Leave the Rift'); });
     const full = key(grid, '', () => { if (isFullscreen()) exitFullscreen(); else enterFullscreen(); }, a, 'pause-full', 'fs');
     const syncFull = (): void => {
       setClass(full, 'hidden', touchUI() || !canFullscreen());

@@ -288,6 +288,8 @@ export class Giant extends Level {
   private edges(): void {
     const run = this.run, p = run.player, q = p.pos;
     if (p.dead || p.untouchable) return;
+    // (over the row of books at the shelf's foot there is nothing, and no way back)
+    if (p.onGround && q.y < FLOOR + 5 && q.x > 42 && q.x < 98 && q.z > 12 && q.z < 26 && !run.home) { run.back(run.camp(), 0); return; }
     if (run.part === 2) {
       if (p.onGround && q.y > DESK - 0.1 && q.x > 97.5) this.safe = { x: q.x, y: DESK, z: q.z };
       if (!this.plane.flying && q.y < DESK - 4) run.back(this.safe && this.free(this.safe) ? this.safe : run.camp(), 2);

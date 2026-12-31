@@ -392,6 +392,7 @@ const ui: Record<string, string> = {
   'Game Mode: Survival': '游戏模式：生存',
   'Game Mode: Creative': '游戏模式：创造',
   'Save and Quit': '保存并退出',
+  'Back to the Last Camp': '回到上一个营地',
   'Disconnect': '断开连接',
   'Disconnecting…': '正在断开…',
   'You Died!': '你死了！',
