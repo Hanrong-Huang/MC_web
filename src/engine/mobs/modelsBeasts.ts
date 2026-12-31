@@ -39,13 +39,13 @@ function mandrill(k: Kit, y: number, z: number, m: number, fur: Coat): void {
     B(sx * 3.2, 9.5, -4.2, 3, 1.9, 4, calm(INK), { f: (f) => { f.eyes(INK, (g) => g.glow('#ffb63a', 0, 0, g.w, g.h, 1).p(INK, sx < 0 ? 1 : g.w - 2, 0, 1, g.h), (g) => g.p('#6b5236', 0, 0, g.w, 1)); } }, `eye${sx}`);
   }
   B(0, 11.4, -2.6, 9.6, 1.6, 4, fur); // one heavy brow
-  for (const [sx] of SIDES) B(sx * 2.7, 2, -6.4, 2.6, 4.2, 6, calm(blue), { a: (f) => { f.glow(blue, 0, 0, f.w, f.h, 0.25); for (let q = 1; q < f.h; q += 3) f.glow(rib, 0, q, f.w, 1, 0.25); } }, 'muz');
+  for (const [sx] of SIDES) B(sx * 2.7, 2, -5.6, 2.6, 4.2, 5, calm(blue), { a: (f) => { f.glow(blue, 0, 0, f.w, f.h, 0.25); for (let q = 1; q < f.h; q += 3) f.glow(rib, 0, q, f.w, 1, 0.25); } }, 'muz');
   B(0, 3.6, -4.1, 2.8, 8, 5, calm('#c23a20'), { a: (f) => f.glow('#c23a20', 0, 0, f.w, f.h, 0.6) }, 'n1');
-  B(0, 2, -8.2, 4.8, 3.2, 8, calm('#d8472a'), { a: (f) => f.glow('#d8472a', 0, 0, f.w, f.h, 0.6), f: (f) => { f.glow('#d8472a', 0, 0, f.w, f.h, 0.6); f.p('#4a120a', 1, f.h - 2, 1, 1).p('#4a120a', f.w - 2, f.h - 2, 1, 1); } }, 'n2');
+  B(0, 2, -7, 4.8, 3.2, 7, calm('#d8472a'), { a: (f) => f.glow('#d8472a', 0, 0, f.w, f.h, 0.6), f: (f) => { f.glow('#d8472a', 0, 0, f.w, f.h, 0.6); f.p('#4a120a', 1, f.h - 2, 1, 1).p('#4a120a', f.w - 2, f.h - 2, 1, 1); } }, 'n2');
   k.bone('jaw', 'head', 0, y + 1 * m, z + 2 * m);
-  k.box('head', 0, y + 0.4 * m, z - 5 * m, 7 * m, 2 * m, 8 * m, calm('#3a120c'));
-  k.box('jaw', 0, y - 1.6 * m, z - 5 * m, 6.4 * m, 2 * m, 8 * m, calm('#c9983f')).box('jaw', 0, y - 3.8 * m, z - 5.4 * m, 4.6 * m, 2.8 * m, 5 * m, calm('#d9a746'));
-  for (const [sx] of SIDES) k.box('head', sx * 2.7 * m, y - 1.6 * m, z - 9 * m, 1.1 * m, 3.4 * m, 1.1 * m, calm('#f0e6cb'), undefined, { key: 'fang' });
+  k.box('head', 0, y + 0.4 * m, z - 4.4 * m, 7 * m, 2 * m, 7 * m, calm('#3a120c'));
+  k.box('jaw', 0, y - 1.6 * m, z - 4.4 * m, 6.4 * m, 2 * m, 7 * m, calm('#c9983f')).box('jaw', 0, y - 3.8 * m, z - 4.8 * m, 4.6 * m, 2.8 * m, 5 * m, calm('#d9a746'));
+  for (const [sx] of SIDES) k.box('head', sx * 2.7 * m, y - 1.6 * m, z - 7.8 * m, 1.1 * m, 3.4 * m, 1.1 * m, calm('#f0e6cb'), undefined, { key: 'fang' });
 }
 
 export const shanxiao: Model = (k) => {
@@ -74,10 +74,9 @@ export const shanxiao: Model = (k) => {
 
 // --- yu --------------------------------------------------------------------------
 
-/** `ice`: the one from the snow, its bow hung with icicles and a splinter of ice for a bolt. */
-const yuOf = (ice: boolean): Model => (k) => {
-  const shell = calm(ice ? '#51697c' : '#25404a'), rim = ice ? '#b9d3df' : '#5f8a8c', horn = calm(ice ? '#e4f0f3' : BONE), dark = ice ? '#7fb0c8' : '#a48c5a', limb = calm(ice ? '#8fa9b8' : '#4f7f80');
-  const bolt = ice ? '#58c8f0' : AMBER, core = ice ? '#e6fbff' : '#fff0b8', bow = ice ? ['#e4f0f3', '#d2e6ee', '#bcdae6', '#a2cadc', dark] : [BONE, BONE, BONE, '#cdb988', dark];
+export const yu: Model = (k) => {
+  const shell = calm('#25404a'), rim = '#5f8a8c', horn = calm(BONE), dark = '#a48c5a', limb = calm('#4f7f80');
+  const bolt = AMBER, core = '#fff0b8', bow = [BONE, BONE, BONE, '#cdb988', dark];
   k.bone('root', null, 0, 0, 0).bone('body', 'root', 0, 8, 6);
   // the stock: one long back, stepped to a ridge, a groove down it for the bolt
   k.box('body', 0, 6, 3, 8, 4.4, 30, shell, { s: (f) => { for (let x = 4; x < f.w; x += 6) f.p(rim, x, 0, 1, f.h - 1); } });
@@ -93,7 +92,6 @@ const yuOf = (ice: boolean): Model => (k) => {
     k.bone(`bow${S}`, 'body', sx * 3, 9, -9);
     let q: [number, number, number] = [sx * 1, 9.4, -12];
     for (const [i, p] of ([[7, 9.4, -15], [13.4, 9.8, -14.4], [19, 10.6, -10.6], [23, 12, -4.6], [24.6, 13.6, 1]] as [number, number, number][]).entries()) { const e: [number, number, number] = [sx * p[0], p[1], p[2]]; beam(k, `bow${S}`, q, e, [3.6, 3.2, 2.7, 2.1, 1.5][i], calm(bow[i]), `b${i}`); q = e; }
-if (ice) for (const [i, [x, y, z, h]] of ([[9, 9, -14.8, 11], [16, 9.6, -12.6, 13], [22.4, 11.6, -6, 9]] as [number, number, number, number][]).entries()) k.box(`bow${S}`, sx * x, y - h * 0.5, z, 3, h * 0.55, 3, calm('#c6e2ec'), undefined, { key: `ic${i}` }).box(`bow${S}`, sx * x, y - h * 0.95, z, 1.5, h * 0.5, 1.5, calm('#eaf7fa'), undefined, { key: `it${i}` });
     k.bone(`str${S}`, `bow${S}`, sx * 24, 13, -1);
     beam(k, `str${S}`, [sx * 24, 13, -1], [sx * 0.6, 14.6, 12], 0.9, { base: '#fff4d6' }, 'st');
     // two thin legs before, folded like a cricket's
@@ -103,8 +101,6 @@ if (ice) for (const [i, [x, y, z, h]] of ([[9, 9, -14.8, 11], [16, 9.6, -12.6, 1
   }
   k.bone('legB', 'root', 0, 7, 17).bone('kneeB', 'legB', 0, 11, 22); // and one behind
   beam(k, 'legB', [0, 7, 17], [0, 11, 22], 3, limb); beam(k, 'kneeB', [0, 11, 22], [0, 0.8, 26], 2, limb); k.box('kneeB', 0, 0, 27, 2.2, 1.2, 5, limb);
-  // a ridge of ice standing up along its back, the biggest at the shoulder
-  if (ice) for (const [i, [z, h, x, q]] of ([[2, 15, 3, 0.3], [7, 20, -2.6, -0.22], [13, 15, 2.4, 0.26], [18.6, 11, -1.6, -0.24]] as [number, number, number, number][]).entries()) k.box('body', x, 8, z, 5 - i * 0.5, h * 0.7, 5 - i * 0.5, calm('#a9d3e4'), undefined, { key: `cr${i}`, rot: [0.18, 0.5, -q] }).box('body', x + q * h * 0.5, 8 + h * 0.55, z + 1.4, 2.8, h * 0.55, 2.8, calm('#e2f3f8'), undefined, { key: `ct${i}`, rot: [0.18, 0.5, -q] });
   // the bolt: a gob of wet sand it has been keeping warm
   k.bone('throat', 'body', 0, 13.6, -8);
   k.box('throat', 0, 12.8, -1, 1.4, 1.4, 25, { base: '#cdb988' });
@@ -112,7 +108,6 @@ if (ice) for (const [i, [x, y, z, h]] of ([[9, 9, -14.8, 11], [16, 9.6, -12.6, 1
   k.box('ember', 0, 11.7, -16, 3.6, 3.6, 5, bolt, { a: (f) => { f.glow(bolt, 0, 0, f.w, f.h, 1); f.glow(core, 1, 1, f.w - 2, f.h - 2, 1); } });
   return { legLen: 7 / 16 };
 };
-export const yu = yuOf(false), bingyu = yuOf(true);
 
 // --- gudiao ------------------------------------------------------------------------
 

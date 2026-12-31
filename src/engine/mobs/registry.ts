@@ -31,7 +31,7 @@ const MODELS: Record<string, Model> = {
 /** Which beast stands in for which of the first monsters (samples). */
 const BEASTS: Record<string, [string, Model]> = {
   zombie: ['shanxiao', beast.shanxiao], skeleton: ['yu', beast.yu], phantom: ['gudiao', beast.gudiao], slime: ['taisui', beast.taisui],
-  stray: ['bingyu', beast.bingyu], creeper: ['huodou', kin.huodou], spider: ['xiaoshao', kin.xiaoshao], cave_spider: ['biqian', kin.biqian], husk: ['hanba', kin.hanba], drowned: ['wuzhiqi', kin.wuzhiqi],
+  stray: ['fuzhu', kin.fuzhu], creeper: ['huodou', kin.huodou], spider: ['xiaoshao', kin.xiaoshao], cave_spider: ['biqian', kin.biqian], husk: ['hanba', kin.hanba], drowned: ['wuzhiqi', kin.wuzhiqi],
 };
 
 export interface Rigged {

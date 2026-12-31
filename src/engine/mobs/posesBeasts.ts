@@ -20,13 +20,21 @@ function look(J: Joints, k = 1): void {
 }
 const strike = (e: Entity): number => (e.swingT > 0 ? sin((1 - min(1, e.swingT / 0.3)) * PI) : max(0, e.attackCooldown - 0.7) / 0.3);
 
+/** A big face must not fill your screen when it reaches you: the closer it is, the further it holds its head back. */
+function rear(J: Joints, k: number, set: number, most: number): number {
+  const c = clamp((2.6 - (J.root.userData.near as number ?? 9)) / 1.4, 0, 1), z = set + c * most;
+  J.root.position.z += (J.root.p0.z + z - J.root.position.z) * k;
+  return c;
+}
+
 /** All face on one short leg: squats, springs, the long arms swinging late behind it. */
 function shanxiao(e: Entity, J: Joints, x: MobX, dt: number): void {
   const t = e.age + x.seed, a = e.limbAmt, k = min(1, 14 * dt), slow = min(1, 7 * dt), w = e.walkCycle * 0.62;
   const h = abs(sin(w)) * a, dn = (1 - abs(sin(w))) * a, hit = strike(e), hunt = e.state === 'chase';
   J.root.position.y = h * 0.5 - dn * 0.1;
   to(J.leg, k, dn * 0.3 + h * 0.15); to(J.knee, k, -dn * 0.5 - h * 0.35); to(J.foot, k, dn * 0.2 - h * 0.35);
-  to(J.body, k, -h * 0.08 + dn * 0.08 - hit * 0.25, 0, sin(t * 1.1) * 0.05 * (1 - a));
+  const c = rear(J, min(1, 9 * dt), 0.3, 0.3);
+  to(J.body, k, -h * 0.08 + dn * 0.08 + c * 0.14 - hit * 0.16, 0, sin(t * 1.1) * 0.05 * (1 - a));
   J.body.position.y = J.body.p0.y - dn * 0.08 + sin(t * 2) * 0.012;
   const sway = sin(t * 1.3) * 0.06, reach = hunt ? 0.12 : 0;
   to(J.armL, hit > 0 ? k : slow, reach + hit * 2 - h * 0.35 + sway, 0, h * 0.45); to(J.armR, hit > 0 ? k : slow, reach + hit * 2 - h * 0.35 - sway, 0, h * -0.45);
@@ -98,6 +106,16 @@ function huodou(e: Entity, J: Joints, x: MobX, dt: number): void {
 }
 const DOG = ['legFL', 'legFR', 'legBL', 'legBR'];
 
+/** Walks like any deer. To shoot it bows, and what it has gathered between its horns comes at you. */
+function fuzhu(e: Entity, J: Joints, x: MobX, dt: number): void {
+  const t = e.age + x.seed, a = e.limbAmt, w = e.walkCycle, k = min(1, 6 * dt), aim = e.state === 'chase', draw = aim ? clamp(1 - e.shootCooldown / 1.1, 0, 1) : 0;
+  for (let i = 0; i < 4; i++) rot(J[DOG[i]], sin(w + (i === 0 || i === 3 ? 0 : PI)) * 0.55 * a);
+  J.body.position.y = J.body.p0.y + abs(sin(w)) * 0.05 * a + sin(t * 1.4) * 0.01; rot(J.body, 0, 0, sin(w) * 0.03 * a);
+  to(J.neck, k, sin(t * 0.8) * 0.03 + draw * 0.1 - (e.swingT > 0 ? 0.3 : 0)); look(J, 0.6); J.head.rotation.x -= draw * 0.3;
+  const lit = 0.35 + draw * 0.85 + sin(t * 8) * 0.08 * draw; J.ember.scale.set(lit, lit, lit);
+  J.jaw.rotation.x = J.jaw.r0.x - (x.voice > 0 ? 0.35 : 0);
+}
+
 /** A little weight slung between eight stilts: the legs step, the body only sways. */
 const stilts = (reach: number) => (e: Entity, J: Joints, x: MobX): void => {
   const w = e.walkCycle * 1.1, a = e.limbAmt, t = e.age + x.seed, hit = e.swingT > 0 ? sin((1 - min(1, e.swingT / 0.3)) * PI) : 0;
@@ -112,14 +130,15 @@ const stilts = (reach: number) => (e: Entity, J: Joints, x: MobX): void => {
 };
 const STILT = [0, 1, 2, 3].map((i) => [`leg${i}R`, `leg${i}L`, `shin${i}R`, `shin${i}L`]);
 
-/** Runs like the wind, arms streaming behind, the great mask held level. */
+/** Comes on bent under it, arms hanging, the great mask held level. */
 function hanba(e: Entity, J: Joints, x: MobX, dt: number): void {
   const t = e.age + x.seed, a = e.limbAmt, w = e.walkCycle * 0.9, k = min(1, 9 * dt), hit = strike(e), hunt = e.state === 'chase';
-  rot(J.legL, sin(w) * a); rot(J.legR, -sin(w) * a); rot(J.kneeL, -max(0, cos(w)) * 0.9 * a); rot(J.kneeR, -max(0, -cos(w)) * 0.9 * a);
-  J.body.position.y = J.body.p0.y + abs(sin(w)) * 0.06 * a + sin(t * 1.6) * 0.008;
-  to(J.body, k, -0.3 * a - hit * 0.3, sin(w) * 0.08 * a);
-  to(J.armL, k, -1.1 * a + hit * 2.6 + sin(t) * 0.05, 0, -0.1 * a); to(J.armR, k, -1.1 * a + hit * 2.6 - sin(t) * 0.05, 0, 0.1 * a);
-  look(J, 0.5); J.head.rotation.x += 0.25 * a;
+  rot(J.legL, sin(w) * 0.6 * a + 0.12); rot(J.legR, -sin(w) * 0.6 * a + 0.12); rot(J.kneeL, -max(0, cos(w)) * 0.5 * a - 0.2); rot(J.kneeR, -max(0, -cos(w)) * 0.5 * a - 0.2);
+  J.body.position.y = J.body.p0.y - 0.02 + abs(sin(w)) * 0.03 * a + sin(t * 1.6) * 0.008;
+  const c = rear(J, k, 0.2, 0.4);
+  to(J.body, k, -0.3 * a + c * 0.3 - hit * 0.15, sin(w) * 0.08 * a);
+  to(J.armL, k, 0.3 + hit * 1.8 + sin(t) * 0.05 + sin(w) * 0.15 * a, 0, 0.05); to(J.armR, k, 0.3 + hit * 1.8 - sin(t) * 0.05 - sin(w) * 0.15 * a, 0, -0.05);
+  look(J, 0.5); J.head.rotation.x += 0.25 * a - c * 0.2;
   // the eyes slide out at you once it has seen you
   const out = hunt ? 0 : 0.14 + sin(t * 0.9) * 0.04;
   J.orbL.position.z += (J.orbL.p0.z + out - J.orbL.position.z) * k; J.orbR.position.z += (J.orbR.p0.z + out - J.orbR.position.z) * k;
@@ -131,10 +150,10 @@ function wuzhiqi(e: Entity, J: Joints, x: MobX, dt: number): void {
   rot(J.legL, sin(w) * 0.7 * a); rot(J.legR, -sin(w) * 0.7 * a);
   J.body.position.y = J.body.p0.y + abs(sin(w)) * 0.05 * a + sin(t * 1.3) * 0.01; to(J.body, k, hunt ? -0.08 : 0, sin(w) * 0.08 * a);
   to(J.armL, k, -sin(w) * 0.5 * a + hit * 0.6); to(J.armR, k, sin(w) * 0.5 * a + hit * 0.6);
-  const lean = hunt ? 0.05 : 0;
-  for (let i = 0; i < 4; i++) to(J[`neck${i}`], k, (i < 2 ? -1 : 1) * lean * 1.5 - hit * 0.3 + sin(t * 1.1 - i * 0.7) * 0.05, 0, sin(t * 0.8 - i * 0.8) * 0.09);
-  look(J, 0.7); J.head.rotation.x += hit * 0.9;
+  const lean = hunt ? 0.05 : 0, c = rear(J, k, 0.15, 0.4);
+  for (let i = 0; i < 4; i++) to(J[`neck${i}`], k, (i < 2 ? -1 : 1) * lean * 1.5 + c * 0.08 - hit * 0.12 + sin(t * 1.1 - i * 0.7) * 0.05, 0, sin(t * 0.8 - i * 0.8) * 0.09);
+  look(J, 0.7); J.head.rotation.x += hit * 0.3 - c * 0.35;
   J.jaw.rotation.x = J.jaw.r0.x - 0.05 - hit * 0.5 - (x.voice > 0 ? 0.4 : 0);
 }
 
-export const BEAST_POSES: Record<string, (e: Entity, J: Joints, x: MobX, dt: number) => void> = { shanxiao, yu, gudiao, taisui, bingyu: yu, huodou, xiaoshao: stilts(0.3), biqian: stilts(0.4), hanba, wuzhiqi };
+export const BEAST_POSES: Record<string, (e: Entity, J: Joints, x: MobX, dt: number) => void> = { shanxiao, yu, gudiao, taisui, fuzhu, huodou, xiaoshao: stilts(0.3), biqian: stilts(0.4), hanba, wuzhiqi };

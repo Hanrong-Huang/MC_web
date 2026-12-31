@@ -620,7 +620,7 @@ export function animateRig(e: Entity, dt: number, p: PlayerLike, tempted: boolea
   if (J.head) headAim(e, J.head, x, dt, p, tempted, hs);
 
   const beast = J.root?.userData.beast as string | undefined;
-  if (beast) { BEAST_POSES[beast](e, J, x, dt); return; }
+  if (beast) { J.root.userData.near = Math.hypot(p.pos.x - e.pos.x, p.pos.z - e.pos.z); BEAST_POSES[beast](e, J, x, dt); return; }
 
   const swing = sin(e.walkCycle) * e.limbAmt * 0.6;
   const q = QUADS[kind] ?? PET_QUADS[kind]?.[e.variant];
