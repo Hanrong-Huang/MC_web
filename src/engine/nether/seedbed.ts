@@ -62,7 +62,7 @@ export class Seedbed {
   /** How much faster the tide runs while the land is about it. */
   get haste(): number {
     const p = this.h.world.tide?.phase;
-    return this.act === 'rise' ? (p === 'high' ? 0 : p === 'rising' ? 6 : 16) : this.act === 'guard' ? 0 : this.act === 'birth' ? 1 : 1;
+    return this.act === 'rise' ? (p === 'high' ? 0 : p === 'rising' ? 6 : 16) : this.act === 'birth' && p !== 'low' ? 16 : this.act === 'guard' ? 0 : 1; // (once it is born it has drunk the ditch dry: the way back is safe)
   }
   calm(x: number, z: number): boolean { return (this.g.barren || this.peace > 0) && seat(this.g, x, z, HOLLOW + 8).length > 0; }
 
@@ -87,7 +87,7 @@ export class Seedbed {
       const of = SEEDS, w = this.h.world, count = m('Seeds {n}/{of}', { n: this.sown.size, of });
       if (this.act === 'birth' && this.near) {
         const f = this.near, up = { x: f.x, y: STAND + 9, z: f.z }, n = m('Seeds {n}/{of}', { n: of, of }), [x, z] = back(f, 25, 0);
-        return this.over >= 0 ? { id: 'up', text: m('It has turned over'), at: null, near: 0, done: of, count: n, look: up }
+        return this.over >= 0 ? { id: 'up', text: m('What sleeps in the egg has turned over'), at: null, near: 0, done: of, count: n, look: up }
           : hypot(f.x - p.x, f.z - p.z) > 19 ? { id: 'look', text: m('It is beating. Look at it'), at: null, near: 0, done: of, count: n, look: up }
             : { id: 'back', text: m('It is beating. Go back over a cord and look at it from there'), at: { x: floor(x), y: STAND, z: floor(z) }, near: 5, done: of, count: n };
       }
@@ -96,7 +96,7 @@ export class Seedbed {
       if (!f) return { id: 'far', text: m('Look for a great hollow in the moss'), at: null, near: 0, done: 0, count };
       const cell = (q: { x: number; y: number; z: number }): { x: number; y: number; z: number }[] => [q], by = hypot(f.x - p.x, f.z - p.z);
       if (by > HOLLOW - 6) { const [x, z] = back(f, 26, 0); return { id: 'find', text: m('Go into the great hollow'), at: { x: floor(x), y: STAND, z: floor(z) }, near: 6, done: this.sown.size, count }; }
-      if (this.act === 'rise') return { id: 'rise', text: m('The lava comes in to water them. Wait by the great egg'), at: null, near: 0, done: of, count };
+      if (this.act === 'rise') return { id: 'rise', text: m('The lava comes in to water them. Wait by the great egg in the middle'), at: null, near: 0, done: of, count };
       if (this.act === 'guard') {
         const done = this.grown.filter((v) => v >= 3).length, n = m('Grown {n}/{of}', { n: done, of });
         // to the one that is being eaten, or that something is on its way to
@@ -184,6 +184,8 @@ export class Seedbed {
   private guard(f: Hollow, dt: number): void {
     const { audio, player: p } = this.h;
     if (this.t > 1.5 && (this.crabT -= dt) <= 0 && this.crabs.filter((c) => !c.gone).length < min(2, this.grown.filter((v) => v < 3).length)) { this.crabT = CRAB * (0.8 + random() * 0.4); this.crab(f); }
+    // (one that only happened to live here goes over as easily: they all look alike)
+    for (const e of this.h.entities.entities) if (e.kind === 'shellcrab' && e.mx && !e.mx.bent && !e.tamed && hypot(e.pos.x - f.x, e.pos.z - f.z) < 21) e.mx.bent = true;
     const bitten = [false, false, false, false];
     for (const c of this.crabs) {
       const e = c.e, x = e.mx;
@@ -191,7 +193,7 @@ export class Seedbed {
       if (e.dead) { c.gone = 0.01; continue; }
       if (e.hurtFlash > 0 || x.act === 'flip') { // one blow, and it lies on its back, on its way out again
         const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, l = hypot(dx, dz) || 1, ox = e.pos.x - f.x, oz = e.pos.z - f.z, o = hypot(ox, oz) || 1;
-        x.act = 'flip'; x.actT = 6; x.bent = false; x.hasGoal = false; c.gone = 1.9;
+        x.act = 'flip'; x.actT = 6; x.hasGoal = false; c.gone = 1.9;
         e.vel.x = (dx / l + ox / o * 1.4) * 5; e.vel.z = (dz / l + oz / o * 1.4) * 5; e.vel.y = 6;
         audio.play('snap', 0.9); particles.chips(e.pos.x, e.pos.y + 0.4, e.pos.z, 8, 0xe0762c, 2);
         continue;
