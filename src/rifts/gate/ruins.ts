@@ -8,6 +8,7 @@ import { B } from '../../engine/Blocks';
 import { CX, CZ, type Chunk } from '../../engine/Chunk';
 import { hash2, hash3 } from '../../engine/Noise';
 import type { WorldGenerator } from '../../engine/WorldGenerator';
+import { CT } from '../clock/ids';
 import { DX, DZ, GATE_R, RING_R, cellX, cellZ, landGates, riftPlaces, type AnyGate, type GateSpot, type Ring } from '../places';
 
 const S = 0x6a7e;
@@ -206,15 +207,28 @@ function clock(gen: WorldGenerator, c: Chunk, g: GateSpot): void {
     if (!rim && (old === B.AIR || old === B.LAVA || r < 0.4)) gen.put(c, x, y - 1, z, r < 0.7 ? B.BLACKSTONE : B.BASALT);
     for (let yy = y; yy < y + (rim ? 5 : 7); yy++) gen.put(c, x, yy, z, B.AIR);
   }
-  // the dial: a rim twelve blocks across with its hours marked
-  for (let u = -6; u <= 7; u++) for (let k = -2; k <= 9; k++) {
-    const du = u - 0.5, dk = k - 3, d = Math.hypot(du, dk);
-    if (k < 0 || d < 4.6 || d > 6.1) continue;
-    const hour = Math.atan2(du, dk) / (Math.PI / 6), mark = Math.abs(hour - Math.round(hour)) < 0.15 && d > 5;
-    if (du > 3 && dk > 3) continue; // a bite out of it
-    at(u, y + k, 0, d < 5 && !mark ? B.BLACKSTONE : mark ? B.GLOWSTONE : B.COPPER_BLOCK);
-  }
+  // the dial: a rim twelve blocks across with its hours marked, a bite out of it
+  for (const [x, yy, z, id] of dial(g, false)) gen.put(c, x, yy, z, id);
   at(6, y, 2, B.COPPER_BLOCK); at(5, y, 3, B.COPPER_BLOCK); at(-5, y, -3, B.LANTERN, 0); at(6, y, -3, B.LANTERN, 0);
+}
+
+/** The dial's cells: those that stand, or the piece that is missing, with a lamp
+ *  for each hour round it (it has those once the clock goes again). */
+export function dial(g: GateSpot, missing: boolean): [x: number, y: number, z: number, id: number][] {
+  const out: [number, number, number, number][] = [];
+  for (let u = -6; u <= 7; u++) for (let k = 0; k <= 9; k++) {
+    const du = u - 0.5, dk = k - 3, d = Math.hypot(du, dk);
+    if (d < 4.6 || d > 6.1 || (du > 3 && dk > 3) !== missing) continue;
+    const hour = Math.atan2(du, dk) / (Math.PI / 6), mark = Math.abs(hour - Math.round(hour)) < 0.15 && d > 5;
+    out.push([cellX(g, u, 0), g.y + k, cellZ(g, u, 0), d < 5 && !mark ? B.BLACKSTONE : mark ? B.GLOWSTONE : B.COPPER_BLOCK]);
+  }
+  if (missing) for (let h = -3; h <= 3; h++) for (let r = 5.6; ; r += 0.2) { // the first cell outside the rim
+    const u = Math.round(0.5 + r * Math.sin(h * Math.PI / 6)), k = Math.round(3 + r * Math.cos(h * Math.PI / 6));
+    if (Math.hypot(u - 0.5, k - 3) <= 6.1) continue;
+    out.push([cellX(g, u, 0), g.y + k, cellZ(g, u, 0), CT.LAMP]);
+    break;
+  }
+  return out;
 }
 
 /** what caps each stone, so they can be told apart from afar */

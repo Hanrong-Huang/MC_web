@@ -7,7 +7,11 @@ import { bedShape, defineBed } from './pets/bed';
 import { defineClock } from '../rifts/clock/blocks';
 import { defineNether } from './nether/blocks';
 import { defineGiant } from '../rifts/giant/blocks';
+import { defineToys } from '../rifts/giant/toys';
+import { defineDrift } from '../rifts/city/tiles';
 import { defineInk } from '../rifts/ink/blocks';
+import { defineEchoes } from '../echoes/blocks';
+import { echoBoxes } from '../echoes/shapes';
 
 export enum B {
   AIR = 0,
@@ -1448,7 +1452,7 @@ export function shapeBoxes(id: number, meta: number, conn: number, open: boolean
     case B.LOTUS_PAD: case B.LOTUS_FLOWER: return [[P16, 0, P16, 15 * P16, P16 / 4, 15 * P16]];
     case B.PINK_PETALS: case B.LEAF_LITTER: case B.MOSS_CARPET: return [[0, 0, 0, 1, P16, 1]];
     case B.LARGE_GRASS: return [[2 * P16, 0, 2 * P16, 14 * P16, 1, 14 * P16]];
-    default: return null;
+    default: return echoBoxes(id, meta, collide); // (what beaten rifts bring: echoes/shapes.ts)
   }
 }
 
@@ -1619,7 +1623,7 @@ export function attackCooldown(heldId: number): number {
   const ti = def(heldId).toolInfo;
   if (!ti) return 0.25;
   switch (ti.kind) {
-    case 'sword': return 0.625;
+    case 'sword': return heldId === 923 ? 0.8 : 0.625; // (the pin lance is long and slow)
     case 'axe': return ti.tier >= 8 ? 1.0 : ti.tier >= 6 ? 1.1 : 1.25;
     case 'pickaxe': return 0.83;
     case 'shovel': return 1.0;
@@ -1674,6 +1678,10 @@ export function repairMaterial(itemId: number): number {
   if (n.startsWith('wooden_') || n === 'bow' || n === 'shield' || n === 'fishing_rod') return B.PLANKS;
   if (n === 'tide_glass_bow') return 740; // tide glass (nether/ids.ts)
   if (n === 'molten_cloak') return 744; // its own scales
+  if (n === 'tile_boots') return B.ROOF_TILES;
+  if (n === 'straw_cloak') return I.WHEAT;
+  if (n === 'pocket_watch') return I.GOLD_INGOT;
+  if (n === 'pin_lance') return I.IRON_INGOT;
   if (n.startsWith('stone_')) return B.COBBLE;
   if (n.startsWith('copper_')) return I.COPPER_INGOT;
   if (n === 'turtle_helmet') return I.TURTLE_SCUTE;
@@ -2825,3 +2833,7 @@ defineNether(REG);
 defineClock(REG); // the clocktower (rifts/clock/blocks.ts, ids 820-859)
 // the painted scroll (rifts/ink, ids 760-819)
 defineInk({ ...REG, climb: CLIMBABLE });
+// what beaten rifts bring into the main world (src/echoes, ids 900-939)
+defineEchoes({ ...REG, shaped: [SHAPED, META_BLOCKS] });
+defineToys(REG); // toy blocks, cloth and buttons (rifts/giant/toys.ts, ids 880-899)
+defineDrift(REG, GRAVITY_BLOCKS); // roof tiles that come down slowly (rifts/city/tiles.ts, ids 893-895)

@@ -125,6 +125,12 @@ export class CatBoss implements RiftBoss {
     const w = this.body.want; w.lids = 1; w.lie = 1;
     this.body.put(24, F, 57, Math.PI);
   }
+  /** For good: it sleeps in the middle of its corner, and purrs. */
+  sleep(): void {
+    this.show(true); this.won = true; this.enter('asleep');
+    for (const c of this.crates) { c.state = 'flat'; c.mesh.visible = false; }
+    this.body.put(NEST.x, F, NEST.z - 5, Math.PI);
+  }
   /** Its boxes are put up while you are still on the shelf, one a frame. */
   early(): void { const c = this.crates.find((q) => q.state === 'flat'); if (this.cogs === 0 && c) { c.mesh.visible = true; this.stand(c); } }
   private solid(c: Crate, on: boolean): void { const w = this.run.world; for (let y = 0; y < 5; y++) for (let z = 0; z < 5; z++) for (let x = 0; x < 5; x++) w.setBlock(Math.floor(c.x - HALF) + x, F + y, Math.floor(c.z - HALF) + z, on ? G.PAPER : 0); }

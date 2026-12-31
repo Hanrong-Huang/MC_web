@@ -79,7 +79,7 @@ export class Home {
       if (w === 'out' && own) continue; // (the rift draws its own)
       fx.add(K.FLOOR, p.x, p.y + 0.03, p.z, 7, 0, 0, c, 0.5);
       fx.add(K.HALO, p.x, p.y - 0.7, p.z, 5, 5, 0, c, 0.5);
-      this.seams[w] = fx.add(K.SEAM, p.x, p.y - 0.05, p.z, 3.6, 3.4, 0, c, 1);
+      this.seams[w] = fx.add(K.SEAM, p.x, p.y - 0.05, p.z, 3.8, 4.1, 0, c, 0.95, 1, id);
       fx.add(K.SIGN, p.x, p.y + 3.5, p.z, 0.9, 0.9, 0, c, 0.95, 1, id, 26);
     }
     fx.done();

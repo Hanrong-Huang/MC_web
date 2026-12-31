@@ -7,10 +7,11 @@ import { CX, CY, CZ, CHUNK_VOLUME, type Chunk } from '../engine/Chunk';
 import type { DoorState } from '../engine/World';
 import { buildCity } from './city/map';
 import { homeCity } from './city/home';
-import { buildClock } from './clock/map';
-import { buildGiant } from './giant/map';
 import { homeClock } from './clock/home';
-import { homeGiant } from './giant/room';
+import { buildClock } from './clock/map';
+import { homeGiant } from './giant/home';
+import { buildGiant } from './giant/map';
+import { homeInk } from './ink/home';
 import { buildInk } from './ink/map';
 import { buildBack } from './ink/back/map';
 import { homeBlank } from './ink/blankMap';
@@ -88,7 +89,12 @@ export class RiftMap {
 const BUILDERS: Record<string, (m: RiftMap) => void> = { city: buildCity, ink: buildInk, clock: buildClock, giant: buildGiant };
 /** What is different once a rift is the player's own: ways that were shut stand
  *  open, new places begin. (One line each; a rift without one stays as it was.) */
-const HOMES: Record<string, (m: RiftMap) => void> = { city: homeCity, ink: homeBlank, giant: homeGiant, clock: homeClock };
+const HOMES: Record<string, (m: RiftMap) => void> = {
+  city: homeCity,
+  ink: (m) => { homeInk(m); homeBlank(m); },
+  clock: homeClock,
+  giant: homeGiant,
+};
 /** The other side of a rift: a second, harder way through it by its rule turned
  *  round, found in the place that is already yours. (One line each.) */
 const DEEPS: Record<string, (m: RiftMap) => void> = { ink: buildBack };

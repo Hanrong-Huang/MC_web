@@ -4,6 +4,7 @@ import type * as THREE from 'three';
 import { m, type Msg } from '../../i18n';
 import type { Spot } from '../build';
 import type { Mood } from '../audio';
+import type { Dweller } from '../home/Life';
 import type { Actor, Kind } from './Actors';
 import type { Manner } from './Manner';
 import type { RiftBoss } from './Boss';
@@ -70,6 +71,8 @@ export abstract class Level {
   home(): void { /* as the map has it */ }
   /** Then once a frame, in place of update(). */
   dwell(_dt: number): void { /* nothing moves */ }
+  /** Who still lives in the dark places of it then (home/Life.ts). */
+  dwellers(): Dweller[] { return []; }
   /** May camp `i` be taken now? */
   ready(_i: number): boolean { return true; }
   /** What the player is to do now. Unless a level knows better: on to the next camp. */

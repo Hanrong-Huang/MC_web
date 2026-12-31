@@ -73,24 +73,14 @@ export function treeAt(kind: 'plum' | 'pine' | 'bamboo', x: number, z: number): 
   return l;
 }
 
-/** All the drawings are there, and the paper and the walls of ink are gone. */
-function finished(m: RiftMap): void {
-  const all = front().pieces, put = (p: Piece, on: boolean): void => {
-    const c = p.cells, vine = p.kind === 'vine';
-    for (let i = 0; i < c.length; i += 3) for (let z = vine ? 8 : BACK; z <= (vine ? 8 : p.kind === 'lamp' ? BACK : FRONT); z++) m.put(bx(c[i]), c[i + 1], z, on ? c[i + 2] : 0);
-  };
-  for (const p of all) if (p.kind === 'paper') put(p, false); else if (p.kind !== 'ink') put(p, true);
-  for (const p of all) if (p.kind === 'ink') put(p, false);
-  bankInk(m.put.bind(m));
-}
 /** The near bank has depth once the picture is done. */
 export function bankInk(put: (x: number, y: number, z: number, id: number) => void): void {
   for (let z = 10; z <= 17; z++) for (let u = 0; u <= 14; u++) for (let k = 0; k < Math.min(5, 18 - z); k++) put(bx(u), 47 - k, z, k ? K.ROCK : K.EARTH);
 }
 
 
+/** (after homeInk, build.ts) */
 export function homeBlank(m: RiftMap): void {
-  finished(m);
   for (let x = X0; x <= X1; x++) for (let z = Z0; z <= Z1; z++) if (inside(x, z) > 0) { m.put(x, TOP, z, K.SHEET); m.put(x, TOP - 1, z, K.SHEET); }
   // the last ground of the scroll runs on to it
   for (let x = X1; x <= X1 + 6; x++) for (let z = 7; z <= 9; z++) if (!m.get(x, TOP, z)) m.put(x, TOP, z, K.SHEET);

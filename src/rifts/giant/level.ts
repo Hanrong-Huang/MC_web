@@ -12,7 +12,6 @@ import type { Cast } from '../folk/cast';
 import { Level, type Air, type Cue, type Goal, type Part } from '../run/Level';
 import { OUT } from '../run/Guide';
 import type { Run } from '../run/Run';
-import { KINDS } from './foes';
 import { RiftUI } from '../run/UI';
 import { Curtain, shimmer } from '../city/foeLights';
 import { Band } from './band';
@@ -20,6 +19,11 @@ import { BIG, Fights } from './fights';
 import { cogs, setBand, setRun, setTricks } from './foes';
 import { CatBoss } from './boss';
 import { Keys } from './desk';
+import { I } from '../../engine/Blocks';
+import { roam, type Dweller } from '../home/Life';
+import { KINDS } from './foes';
+import { Morning } from './morning';
+import { TOY } from './toys';
 import { NEST } from './mapCat';
 import { Hunt } from './hunt';
 import { giantCast } from './folk';
@@ -298,14 +302,6 @@ export class Giant extends Level {
     return this.cat.on || (this.run.part === 1 && !this.run.home && this.hunt.shows && Math.hypot(p.x - c.x, p.z - c.z) < 13 && !(this.size.small && this.hides.some((h) => Math.abs(h.x - p.x) < 2.6 && Math.abs(h.z - p.z) < 2.6)));
   }
 
-  // --- your own ---------------------------------------------------------------------------------------
-
-  override home(): void {
-    this.props.settle(); this.hunt.begin(false); this.cat.begin(false);
-    this.place.rain = 0;
-  }
-  override dwell(dt: number): void { this.size.update(dt); this.props.rest(dt); this.shine(dt); this.place.update(dt); }
-
   /** Off the desk, or through a hole in the shelf: back a little way. */
   private edges(): void {
     const run = this.run, p = run.player, q = p.pos;
@@ -397,6 +393,19 @@ export class Giant extends Level {
     LIT.setRGB(0.3 + 0.35 * desk + 0.5 * away, 0.32 + 0.18 * desk + 0.45 * away, 0.46 - 0.06 * desk + 0.36 * away); a.sky.lerp(LIT, k);
   }
 
+  // --- your own ------------------------------------------------------------------------------------------
+
+  private day: Morning | null = null;
+  override home(): void {
+    this.size.reset(); this.hunt.begin(false); this.keys.reset(); this.plane.reset(false);
+    this.day = new Morning(this.run, this.size, this.props, this.place, this.cat, this.air);
+    this.cues = this.day.cues();
+  }
+  override dwell(dt: number): void { this.day!.update(dt); this.keys.update(dt, true); this.plane.update(dt, false); }
+  override dwellers(): Dweller[] {
+    return [{ kind: roam(KINDS.beetle, { hp: 14, dmg: 2, reach: 1.5, speed: 4 }), drop: [[TOY.GOLD, 2, 0.6], [I.GOLD_NUGGET, 2, 0.4]] }, { kind: roam(KINDS.soldier, { hp: 20, dmg: 3, reach: 2.4, speed: 3, wind: 0.7, blow: 'thrust' }), drop: [[TOY.RED, 3, 0.7], [TOY.BUTTON_CREAM, 2, 0.4]] }];
+  }
+
   // --- what the run asks ----------------------------------------------------------------------------------
 
   override ability(): boolean { return this.size.turn(); }
@@ -405,11 +414,12 @@ export class Giant extends Level {
   override get boss(): CatBoss { return this.cat; }
   override mood(): { small: number; inside: number } { this.heard.small = this.size.k; this.heard.inside = this.cat.within ? 1 : 0; return this.heard; }
   override bounds(): [number, number] { return [FLOOR - 14, 150]; }
-  override rescue(): Spot | null { return this.cat.rescue() ?? this.safe; }
+  override rescue(): Spot | null { if (this.day) return this.day.safe; return this.cat.rescue() ?? this.safe; }
   override ready(i: number): boolean { const p = this.run.player; return p.onGround && !this.plane.flying && Math.abs(p.pos.y - this.run.map.at(this.parts[i].camp).y) < 6 && this.fights.ready(i); }
   override beaten(a: Actor): void { if (a.kind.weight > 0.9) cogs(a.pos.x, a.my, a.pos.z, 20); }
 
   dispose(): void {
+    this.day?.dispose();
     this.run.player.resize(1);
     setRun(null); setTricks(null);
     this.fights.dispose(); this.band.dispose(); this.props.dispose(); this.hunt.dispose(); this.keys.dispose(); this.plane.dispose(); this.shelf.dispose(); this.cat.dispose(); this.door.dispose(this.run.scene); this.place.dispose(); this.set.dispose();

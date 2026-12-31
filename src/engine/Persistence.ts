@@ -136,6 +136,8 @@ export interface SaveState {
   nether?: import('./NetherController').NetherSave;
   /** rifts entered and cleared (src/rifts) */
   rifts?: import('../rifts/Rifts').RiftsSave;
+  /** what beaten rifts changed in this world, and the trophies (src/echoes) */
+  echo?: import('../echoes/Echoes').EchoSave;
   /** the lands behind the gates that are the player's own (src/rifts/home), by
    *  rift. Each is stored by itself: a save carries only those that changed,
    *  a load brings all of them. */

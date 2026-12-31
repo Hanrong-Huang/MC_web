@@ -9,7 +9,7 @@ import type { InkScene } from './scene';
 import { BACK, bx, FRONT, sheet, uOf, wx, type Piece } from './scroll';
 import { ON } from './strokes';
 
-export interface Live { p: Piece; real: boolean; /** seconds of colour left (fading ones) */ left: number; /** rows of it that are there */ rows: number; /** still to be put into a chunk that was away */ late: boolean; burn: number; gone: boolean; t: number; /** how far its ink has been drawn out (0..1) */ out: number }
+export interface Live { p: Piece; real: boolean; /** seconds of colour left (fading ones) */ left: number; /** rows of it that are there */ rows: number; /** still to be put into a chunk that was away */ late: boolean; burn: number; gone: boolean; t: number; /** how far its ink has been drawn out (0..1) */ out: number; /** its colour stays, whatever kind it is */ keep?: boolean }
 
 const near = (v: number, a: number, b: number): number => (v < a ? a - v : v > b ? v - b : 0);
 
@@ -82,7 +82,7 @@ export class Pieces {
   reset(part: number, burnt: (p: Piece) => boolean): void {
     for (const l of this.all) {
       const { p } = l;
-      l.burn = 0; l.out = 0;
+      l.burn = 0; l.out = 0; l.keep = false;
       if (p.kind === 'ink') { if (!l.real) this.make(l, true); continue; }
       if (p.kind === 'paper') {
         const done = p.part < part || burnt(p);
@@ -164,7 +164,7 @@ export class Pieces {
         if (l.rows < y - p.y0 + 1) { this.blocks(l, true, p.y0 + l.rows, y); l.rows = y - p.y0 + 1; }
         if (y >= p.y1) l.rows = 999;
       } else if (p.kind === 'flow' && l.rows < 1) { l.rows = Math.min(1, l.t / 0.5); this.scene.setFlow(p, l.rows); }
-      if (p.fade > 0) {
+      if (p.fade > 0 && !l.keep) {
         l.left -= dt;
         if (l.left < 1.6) { this.colour.wash(p.u0 - 1, p.u1 + 1, p.y0 - 1, p.y1 + 1, dt * 0.34); this.scene.strokes.set(p.id, ON.LINE); if (p.kind === 'flow') this.scene.setFlow(p, Math.max(0.05, l.left / 1.6)); }
         if (l.left <= 0) { this.unmake(l); this.run.sfx('wash', { x: wx((p.u0 + p.u1) / 2), y: p.y1, z: 8.5, vol: 0.4 }); }

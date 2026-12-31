@@ -116,8 +116,8 @@ void main() {
       float s = n2(vec2(q.x * 5.0, q.y * 1.1 - t * 1.3)) * 0.6 + n2(vec2(q.x * 11.0 + 4.0, q.y * 2.6 - t * 2.4)) * 0.4;
       float core = exp(-e * e * 7.0), rim = smoothstep(0.72, 1.0, e);
       vec3 deep = col * col * 0.35, body = mix(deep, col, smoothstep(0.25, 0.8, s + core * 0.35));
-      col = mix(body, mix(col, vec3(1.0), 0.75), clamp(core * (0.65 + 0.5 * s) + rim * 0.55, 0.0, 1.0));
-      col *= 1.0 + uHdr * (core * 0.9 + rim * 0.5);
+      col = mix(body, mix(col, vec3(1.0), 0.62), clamp(core * (0.55 + 0.45 * s) + rim * 0.45, 0.0, 1.0));
+      col *= 1.0 + uHdr * (core * 0.45 + rim * 0.3);
       if (vWho > 0.5 && vWho < 1.5) { // ink runs along its rim
         float inkk = smoothstep(0.7, 0.86, e + (n2(vec2(q.x * 6.0, q.y * 2.0 - t * 0.3)) - 0.5) * 0.35);
         col = mix(col, vec3(0.012, 0.013, 0.018), inkk);

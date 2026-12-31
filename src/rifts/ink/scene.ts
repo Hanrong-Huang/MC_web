@@ -234,6 +234,15 @@ void main() {
   }
   private eye = 60;
 
+  /** No longer a drawing: its lines go, and the painted hills give way to real ones. */
+  deepen(): void {
+    this.deep = true;
+    this.strokes.root.visible = false;
+    for (const h of this.hills) h.m.visible = false;
+    for (const b of Object.values(this.boats)) { b.lines.root.visible = false; b.body.visible = true; }
+  }
+  private deep = false;
+
   /** The picture gets depth: hills all around. */
   round(on: boolean): void { this.far.visible = on; }
 
@@ -245,7 +254,7 @@ void main() {
     k.z = this.colour;
     for (const h of this.hills) h.m.position.y = c.y + h.base - (c.y - 84) * (1 - h.follow) * 0.22;
     // the sun hangs over the way ahead
-    this.sun.position.set(c.x + (sheet().flip ? 62 : -62), c.y + 39, -170);
+    if (this.deep) { this.sun.position.set(c.x - 128, c.y + 74, c.z - 104); this.sun.lookAt(c); this.sun.renderOrder = -14; } else this.sun.position.set(c.x + (sheet().flip ? 62 : -62), c.y + 39, -170);
   }
 
   dispose(): void {

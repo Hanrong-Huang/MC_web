@@ -46,6 +46,8 @@ export function buildClock(m: RiftMap): void {
     lid(m, x, z, r);
   }
   for (const [name, s, y] of CAMPS) { m.mark(name, px(s), y, pz(s), -s / R); fire(m, s + (name === 'start' ? -5 : -3), y); }
+  // two pieces of the story lie on the way
+  m.mark('shard:1', px(90), 20, pz(90)); m.mark('shard:2', px(390), 56, pz(390));
   m.mark('camp:dial', 0, TOP, 15, 0);
   m.mark('dial', 0, TOP, 0);
 }

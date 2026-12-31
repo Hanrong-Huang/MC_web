@@ -11,6 +11,7 @@ import { easeOut, turnTo } from '../../engine/ease';
 import { buildOrbRig, disposeOrb } from '../../engine/CatcherOrb';
 import type { Manner } from './Manner';
 import { moveBody } from '../gravity';
+import { CLOAK } from '../../gear/data';
 import type { Run } from './Run';
 
 const GRAVITY = 32;
@@ -98,6 +99,8 @@ export class Actor {
   face = NaN;
   /** can't act for this long (thrown, staggered) */
   stun = 0;
+  /** seconds it stands stock-still, or goes slowly (src/gear) */
+  still = 0; slow = 0;
   /** struck: stands dead still for a blink before it flies (real seconds) */
   held = 0;
   /** how near it is to losing its balance (0..1), and for how long it has lost it */
@@ -163,6 +166,8 @@ export class Actor {
       this.group.position.x += Math.sin(this.held * 190) * 0.05; this.group.position.z += Math.cos(this.held * 170) * 0.05;
       return;
     }
+    if (!this.dead && this.still > 0) { this.still -= real; this.flash = Math.max(0, this.flash - dt * 6); this.vel.x = this.vel.z = 0; this.place(0); return; }
+    if (!this.dead && this.slow > 0) { this.slow -= real; dt *= CLOAK.pace; }
     // (cold: everything it does goes slower)
     if (this.n.chill > 0) { this.n.chill -= real; dt *= this.kind.weight >= 1 ? 0.8 : 0.45; }
     this.age += dt; this.t += dt;
@@ -328,6 +333,9 @@ export class Actors {
 
   /** It went over the edge and is gone: as good as beaten. */
   lost(a: Actor): void { if (!a.dead) this.beat(a); }
+
+  /** Let go of one that nobody sees any more. */
+  away(a: Actor): void { const i = this.list.indexOf(a); if (i < 0) return; this.list.splice(i, 1); this.run.scene.remove(a.group); a.dispose(); }
 
   update(dt: number, real = dt): void {
     const run = this.run, l = this.list;

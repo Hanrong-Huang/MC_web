@@ -47,10 +47,19 @@ void main() { float r = 1.0 - min(length(vP), 1.0);
   }
   private add(g: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh { const o = new THREE.Mesh(g, m); o.frustumCulled = false; this.root.add(o); return o; }
 
+  /** The night is over: the window stands open, no lamp burns. */
+  morning(): void {
+    this.rain = 0; this.pane.visible = false;
+    for (const h of this.halo) h.visible = false;
+    this.lamps.visible = false;
+  }
+  private pane!: THREE.Mesh;
+  private lamps!: THREE.Mesh;
+
   private window(): void {
     const W = WINDOW, w = W.z1 - W.z0 + 4, h = W.y1 - W.y0 + 4, g = new THREE.PlaneGeometry(w, h);
     g.rotateY(-Math.PI / 2); g.translate(W.x + 0.6, (W.y0 + W.y1) / 2, (W.z0 + W.z1) / 2);
-    this.add(g, this.mat(/* glsl */ `
+    this.pane = this.add(g, this.mat(/* glsl */ `
 varying vec3 vP;
 void main() { vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`, /* glsl */ `
 varying vec3 vP;
@@ -91,7 +100,7 @@ void main() {
       s('drum', LAMP[0], LAMP[1] + 1, LAMP[2], 6.4, 7, 0xffb45e, 0.5, 0.62), s('drum', LAMP[0], LAMP[1] - 2.6, LAMP[2], 6.1, 0.2, 0xfff0c8, 1.2),
       s('ball', NIGHT[0] - 1.5, NIGHT[1], NIGHT[2] - 2, 2.6, 5.2, 0xffa070, 0.34), s('drum', HALL[0], HALL[1] + 4, HALL[2], 5, 5, 0xffc987, 0.7, 0.7),
     ]);
-    this.root.add(m);
+    this.root.add(this.lamps = m);
     for (const [x, y, z, r, c] of [[...LAMP, 26, 0xff9a40], [NIGHT[0] - 1.5, NIGHT[1], NIGHT[2] - 2, 13, 0xff7040], [...HALL, 20, 0xffa050]] as number[][]) {
       const col = new THREE.Color(c), h = this.add(new THREE.PlaneGeometry(r, r), new THREE.ShaderMaterial({ uniforms: { uC: { value: col } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
         vertexShader: 'varying vec2 vP; void main() { vP = uv * 2.0 - 1.0; vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); c.xy += position.xy; gl_Position = projectionMatrix * c; }',
@@ -109,7 +118,7 @@ void main() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(p, 3));
     const o = new THREE.Points(g, this.mat(/* glsl */ `
-uniform float uT; uniform vec3 uMoonDir; uniform vec3 uLampAt; varying vec3 vC;
+uniform float uT; uniform vec3 uMoonDir; uniform vec3 uMoon; uniform vec3 uLampAt; uniform vec3 uLamp; varying vec3 vC;
 void main() {
   // a box of air that goes along with you
   vec3 box = vec3(56.0, 34.0, 56.0), p = position * box;
@@ -118,7 +127,7 @@ void main() {
   float t = (${WINDOW.x.toFixed(1)} - p.x) / uMoonDir.x; vec2 q = p.zy + uMoonDir.zy * t;
   float beam = step(${WINDOW.z0.toFixed(1)}, q.x) * step(q.x, ${WINDOW.z1.toFixed(1)}) * step(${WINDOW.y0.toFixed(1)}, q.y) * step(q.y, ${WINDOW.y1.toFixed(1)}) * step(p.z, 104.0) * step(p.x, 128.0);
   float warm = 1.0 / (1.0 + dot(p - uLampAt, p - uLampAt) * 0.004);
-  vC = vec3(0.1, 0.12, 0.18) + vec3(0.5, 0.65, 0.95) * beam + vec3(1.2, 0.7, 0.3) * warm * step(p.z, 104.0);
+  vC = vec3(0.1, 0.12, 0.18) + uMoon * 0.77 * beam + uLamp * 0.44 * warm * step(p.z, 104.0);
   vec4 c = viewMatrix * vec4(p, 1.0);
   vC *= smoothstep(0.8, 3.0, -c.z) * smoothstep(30.0, 20.0, -c.z) * (0.5 + 0.5 * position.y);
   gl_Position = projectionMatrix * c;

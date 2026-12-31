@@ -9,6 +9,9 @@
 // fighting.
 
 import { attackDamage, enchLevel } from '../../engine/Blocks';
+import { E } from '../../echoes/ids';
+import { LANCE, SOLES } from '../../gear/data';
+import { wears } from '../../gear/Gear';
 
 import { armOf, FULL, HOLD, stuck } from '../folk/arms';
 import type { Actor } from './Actors';
@@ -76,6 +79,8 @@ export class Combat {
 
   /** how far the arm gets, for the size of the body */
   private arm(): number { return 0.35 + 0.65 * this.run.player.size; }
+  /** a lance reaches further, in a narrower arc, and takes longer */
+  private get lance(): boolean { return this.run.player.heldId() === E.PIN_LANCE; }
 
   private power(): number {
     const p = this.run.player, s = p.inventory.getSelected(), sharp = enchLevel(s, 'sharpness'), might = p.effects.get('strength');
@@ -103,21 +108,22 @@ export class Combat {
       if (this.follow(d, counter)) return;
     }
     this.dodge.counter = this.primed = 0;
-    const s = STEP[this.step], d = p.aimDir(), y = p.pos.y + p.eyeHeight(), third = this.step === 2, arm = armOf(p.heldId());
+    const s = STEP[this.step], d = p.aimDir(), y = p.pos.y + p.eyeHeight(), third = this.step === 2, arm = armOf(p.heldId()), long = this.lance;
+    const reach = (s.reach + (long ? LANCE.more : 0)) * this.arm(), arc = long ? Math.max(0.35, s.arc + 0.2) : s.arc;
     this.shown = this.step; this.age = 0;
     run.host.renderer.hand.sweep(this.step === 1 ? 1 : -1, third ? 1.7 : 0.8);
     run.view.face(d);
     // (it is struck from where the step ends)
-    const go = this.step_(d, s.reach * this.arm(), counter ? 4 : 1.7), px = p.pos.x + go.x, pz = p.pos.z + go.z;
+    const go = this.step_(d, reach, counter ? 4 : 1.7), px = p.pos.x + go.x, pz = p.pos.z + go.z;
     let n = 0, met: Actor | null = null;
     for (const a of [...run.actors.list]) { // (who comes out of a beaten one is not hit by the same blow)
-      if (a.dead || !this.reaches(a, px, y, pz, d, s.reach * this.arm(), s.arc)) continue;
+      if (a.dead || !this.reaches(a, px, y, pz, d, reach, arc)) continue;
       const was = stuck(a);
       if (run.actors.hit(a, { dmg: this.power() * s.dmg * (counter ? 1.7 : 1) * (arm?.cut?.(a, run, third) ?? 1), breaks: counter, x: p.pos.x, z: p.pos.z, push: s.push, lift: s.lift, heavy: third, stop: s.stop, from: 'swing' })) { n++; met ??= a; this.spark(a, third, counter ? 'counter' : null); if (was && a.dead) arm?.finish?.(run, a, d); }
     }
-    if (!n) run.level.manner.swing(p.pos.x, y - 0.15 * p.up, p.pos.z, d, this.step, s.reach * 0.62 * this.arm());
+    if (!n) run.level.manner.swing(p.pos.x, y - 0.15 * p.up, p.pos.z, d, this.step, reach * 0.62);
     arm?.swung?.(run, third, d, n);
-    this.wait = s.gap; this.since = 0;
+    this.wait = s.gap * (long ? LANCE.slow : 1); this.since = 0;
     this.step = (this.step + 1) % 3;
     if (!n) { run.sfx(third ? 'sweep' : 'swish'); return; }
     this.landed(n, third, met, counter ? 'counter' : null);
@@ -246,8 +252,9 @@ export class Combat {
     const run = this.run, p = run.player, y = p.up > 0 ? p.pos.y : p.pos.y + p.box.h;
     this.slam = false;
     let n = 0;
+    const wide = 3.4 * (wears(p, E.TILE_BOOTS) ? SOLES.slam : 1); // (tiled soles land wider)
     for (const a of [...run.actors.list]) {
-      if (a.dead || Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) > 3.4 + a.kind.box.w / 2 || Math.abs(a.my - Flip.mid(p)) > Math.max(2.4, 1.5 + a.kind.box.h / 2)) continue;
+      if (a.dead || Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) > wide + a.kind.box.w / 2 || Math.abs(a.my - Flip.mid(p)) > Math.max(2.4, 1.5 + a.kind.box.h / 2)) continue;
       if (run.actors.hit(a, { dmg: this.power() * 2 * (armOf(p.heldId())?.cut?.(a, run, true) ?? 1), x: p.pos.x, z: p.pos.z, push: 7, lift: 8, heavy: true, stop: 0.09, from: 'slam' })) { n++; this.spark(a, true); }
     }
     run.level.manner.slam(p.pos.x, y, p.pos.z, p.up, n);
@@ -320,7 +327,7 @@ export class Combat {
   }
 
   /** Someone in front to go on hitting. */
-  near(reach = 4): boolean {
+  near(reach = 4 + (this.lance ? LANCE.more : 0)): boolean {
     const p = this.run.player, d = p.aimDir(), y = p.pos.y + p.eyeHeight();
     return this.run.actors.list.some((a) => !a.dead && this.reaches(a, p.pos.x, y, p.pos.z, d, reach * this.arm(), 0.3));
   }

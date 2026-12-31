@@ -263,6 +263,8 @@ export class HUD {
   private audio: AudioEngine;
 
   readonly settings: UiSettings = loadUiSettings();
+  /** the living picture hangs near: dyeing uses up no dye (src/trophies) */
+  freeDye: () => boolean = () => false;
   /** in a multiplayer world (pause menu says Disconnect) */
   multiplayer = false;
 
@@ -3013,7 +3015,7 @@ export class HUD {
         const craftOnce = (): number => {
           for (let i = 0; i < view.craftGrid.length; i++) {
             const s = view.craftGrid[i];
-            if (s) { s.count--; if (s.count <= 0) view.craftGrid[i] = null; }
+            if (s && !(s.id >= I.RED_DYE && s.id <= I.BLACK_DYE && def(result.id).block && this.freeDye())) { s.count--; if (s.count <= 0) view.craftGrid[i] = null; }
           }
           this.onCraft(result.id);
           return result.count;

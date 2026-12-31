@@ -137,17 +137,3 @@ const rooms = new WeakMap<RiftMap, Room>();
 export const roomOf = (m: RiftMap): Room => rooms.get(m)!;
 let last: Room | null = null;
 export function newRoom(m: RiftMap): Room { const r = last = new Room(m); rooms.set(m, r); return r; }
-
-/** what lies down for good once the room is the player's own, and which way */
-export const LAID: [string, 'n' | 'e'][] = [['grille', 'e'], ['lane', 'n'], ['bridge', 'e']];
-/** The room after the clear: its gates open, and what barred the way lying down (build.ts, HOMES). */
-export function homeGiant(m: RiftMap): void {
-  const r = last!, box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, id: number): void => m.box(x0, y0, z0, x1 - 1, y1 - 1, z1 - 1, id);
-  rooms.set(m, r);
-  for (const s of r.shutters) box(s.x0, s.y0, s.z0, s.x1, s.y1, s.z1, 0);
-  for (const [id, way] of LAID) {
-    const t = r.towers.find((q) => q.id === id)!, h = t.y1 - t.y0;
-    box(t.x0, t.y0, t.z0, t.x1, t.y1, t.z1, 0);
-    if (way === 'e') box(t.x1, t.y0, t.z0, t.x1 + h, t.y0 + t.x1 - t.x0, t.z1, G.WOOD); else box(t.x0, t.y0, t.z0 - h, t.x1, t.y0 + t.z1 - t.z0, t.z0, G.WOOD);
-  }
-}

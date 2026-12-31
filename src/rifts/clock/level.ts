@@ -14,7 +14,6 @@ import { OUT } from '../run/Guide';
 import { Level, type Air, type Flight, type Cue, type Goal, type Part } from '../run/Level';
 import type { RiftBoss } from '../run/Boss';
 import type { Run } from '../run/Run';
-import { KINDS } from './foes';
 import type { Shot } from '../run/View';
 import './clock.css';
 import { Draw, lamps, T } from './draw';
@@ -26,6 +25,11 @@ import type { Cast } from '../folk/cast';
 import { RIM } from './arena';
 import { clockCast } from './folk';
 import { Face } from './face';
+import { I } from '../../engine/Blocks';
+import { roam, type Dweller } from '../home/Life';
+import { CT } from './ids';
+import { KINDS } from './foes';
+import { Rest } from './rest';
 import { Fight, type FightPlan } from './fight';
 import { Pack, setPack } from './foes';
 import { Candles, Flowers, Grinder, Tree } from './grow';
@@ -258,28 +262,6 @@ export class Clock extends Level {
   /** (tests put the player somewhere) */
   jumpTo(s: number): void { this.s = s; this.on = null; }
 
-  // --- the player's own ------------------------------------------------------------------------------
-
-  /** Beaten for good: it goes, all of it. What bridged the gaps is stone now (home.ts). */
-  override home(): void {
-    this.time.stop(); this.cues = []; this.works.length = this.gates.length = this.gongs.length = 0;
-    this.face.begin(); this.place.alive = 1e9; this.high = false; this.s = 2; this.here = { s: 2, y: 14 };
-  }
-  private here = { s: 2, y: 14 };
-  override dwell(dt: number): void {
-    const p = this.run.player.pos, t = this.time, up = p.y > TOP - 2, h = this.here;
-    t.run(dt, false, false);
-    // (which turn of the way it is: the one whose storey you are on)
-    let best = 1e9; const a = sOf(p.x, p.z, 0), was = h.s;
-    for (let k = 0; k < 5; k++) { const s = a + k * ROUND, d = Math.abs(baseAt(s) + 1 - p.y) + Math.min(5, Math.abs(s - was) * 0.1); if (s > -40 && s < 710 && d < best) { best = d; h.s = s; } }
-    this.s = h.s; h.y = p.y;
-    airAt(p.y, this.air); if (up) this.face.tint(this.air, dt);
-    this.place.update(dt, t, h.s, p.y, false);
-    const d = this.draw; d.begin(dt); d.plain();
-    if (up) this.face.draw(d, this.run.t); else this.place.props(d, h.s, p.y, t);
-    d.plain(); d.end();
-  }
-
   // --- each frame --------------------------------------------------------------------------------
 
   private settle(dt: number): void {
@@ -330,7 +312,7 @@ export class Clock extends Level {
     if (p.vel.y < -4) p.clearFall(); // (a fall costs what `rescue` takes, not bones)
     if (p.onGround) { const f = floorAt(this.s, y); if (Math.abs(f - y) < 0.7) { this.safe.s = this.s; this.safe.y = f; } }
     this.below = p.onGround && !this.on && !p.dead && y < this.safe.y - 3 && !(Math.abs(floorAt(this.s, y) - y) < 0.7) ? this.below + dt : 0;
-    if (this.below > 0.35) { this.below = 0; this.run.back(this.rescue(), 1); }
+    if (this.below > 0.35) { this.below = 0; { const w = this.rescue(); if (w) this.run.back(w, 1); } }
   }
 
   /** On the great face: free to go anywhere there is a floor. */
@@ -539,6 +521,15 @@ export class Clock extends Level {
     this.run.ui.title(m('The clocks are going again'), m('{time}, longest combo {n}', { time: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, n: this.run.combat.tally.best }));
   }
 
+  // --- your own -----------------------------------------------------------------------------------
+
+  private quiet: Rest | null = null;
+  override home(): void { this.pack.clear(); this.quiet = new Rest(this.run, this.time, this.draw, this.place, this.face, this.air); this.cues = this.quiet.cues(); }
+  override dwell(dt: number): void { this.quiet!.update(dt); }
+  override dwellers(): Dweller[] {
+    return [{ kind: roam(KINDS.beetle, { hp: 18, dmg: 3, reach: 1.7, speed: 3.6 }), drop: [[I.REDSTONE, 3, 0.6], [CT.BRASS, 1, 0.5]] }, { kind: roam(KINDS.guard, { hp: 24, dmg: 4, reach: 2.4, speed: 2.8, wind: 0.75, blow: 'stab' }), drop: [[I.GOLD_NUGGET, 4, 0.7], [CT.CASE, 1, 0.4]] }];
+  }
+
   // --- what Run asks ------------------------------------------------------------------------------
 
   override ability(): boolean {
@@ -560,14 +551,14 @@ export class Clock extends Level {
   override readonly par: [number, number] = [1080, 3];
   override pace(): number { return Math.max(0, this.time.flow); }
   override get boss(): RiftBoss { return this.face.boss; }
-  override mood(): { time: number } { this.heard.time = this.time.way; return this.heard; }
+  override mood(): { time: number } { if (this.quiet) { this.heard.time = this.quiet.way; return this.heard; } this.heard.time = this.time.way; return this.heard; }
   private heard = { time: 0 };
-  override bounds(): [number, number] { return [this.safe.y - 9, 166]; }
-  override rescue(): Spot { if (this.high) { this.face.keeper?.arena.mercy(); const k = this.face.keeper, a = k && k.phase > 1 ? Math.atan2(-k.x, -k.z) : 0, r = k && k.phase > 1 ? 9 : 15; return { x: Math.sin(a) * r, y: TOP, z: Math.cos(a) * r, yaw: a }; } const y = this.safe.y, s = inland(this.safe.s, y); return { x: px(s), y, z: pz(s), yaw: -s / R }; }
+  override bounds(): [number, number] { if (this.quiet) return [2.5, 999]; return [this.safe.y - 9, 166]; }
+  override rescue(): Spot | null { if (this.quiet) return null; if (this.high) { this.face.keeper?.arena.mercy(); const k = this.face.keeper, a = k && k.phase > 1 ? Math.atan2(-k.x, -k.z) : 0, r = k && k.phase > 1 ? 9 : 15; return { x: Math.sin(a) * r, y: TOP, z: Math.cos(a) * r, yaw: a }; } const y = this.safe.y, s = inland(this.safe.s, y); return { x: px(s), y, z: pz(s), yaw: -s / R }; }
   override ready(i: number): boolean {
     const [, s, y] = CAMPS[i], p = this.run.player;
     return Math.abs(this.s - s) < 4.4 && Math.abs(p.pos.y - y) < 3 && p.onGround && this.fights.every((f) => f.state !== 'on' && (f.plan.s0 > s || f.state === 'done' || !!f.plan.open));
   }
   beaten(a: Actor): void { a.n.tok = 0; }
-  dispose(): void { this.cold.remove(); this.face.dispose(); this.pack.clear(); this.draw.dispose(); this.place.dispose(); }
+  dispose(): void { this.quiet?.dispose(); this.cold.remove(); this.face.dispose(); this.pack.clear(); this.draw.dispose(); this.place.dispose(); }
 }

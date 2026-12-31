@@ -4,6 +4,8 @@
 // miss at something hostile still counts, what is hit stands still for a blink,
 // and the view gives a little.
 
+import { E } from '../echoes/ids';
+import { LANCE } from '../gear/data';
 import { attackCooldown, def, hasDef } from './Blocks';
 import type { Entity, EntityManager } from './EntityManager';
 import type { Vec3 } from './Physics';
@@ -40,6 +42,9 @@ export class Strike {
   private own = false;
   constructor(private p: Fighter, private ent: EntityManager) {}
 
+  /** (a lance gets further) */
+  private get reach(): number { return REACH + (this.p.heldId() === E.PIN_LANCE ? LANCE.more : 0); }
+
   /** The creature the blow would meet: the one under the crosshair, or something
    *  hostile just beside it. */
   aim(d: Vec3): { entity: Entity; dist: number } | null {
@@ -48,10 +53,10 @@ export class Strike {
     //  it has left the glass)
     if (this.kept > 0 && m && !m.dead) {
       const x = m.pos.x - p.pos.x, u = m.pos.y + m.box.h * 0.6 - y, z = m.pos.z - p.pos.z, l = Math.hypot(x, u, z), near = Math.max(0, l - m.box.w / 2);
-      if (near <= REACH && (x * d.x + u * d.y + z * d.z) / (l || 1) > 0.4 && !p.walled({ x: x / (l || 1), y: u / (l || 1), z: z / (l || 1) }, near)) return { entity: m, dist: near };
+      if (near <= this.reach && (x * d.x + u * d.y + z * d.z) / (l || 1) > 0.4 && !p.walled({ x: x / (l || 1), y: u / (l || 1), z: z / (l || 1) }, near)) return { entity: m, dist: near };
     }
-    const hit = ent.raycastMobs(p.pos.x, y, p.pos.z, d.x, d.y, d.z, REACH);
-    return hit ?? ent.raycastMobs(p.pos.x, y, p.pos.z, d.x, d.y, d.z, REACH, 0.28, (e) => ent.isFoe(e));
+    const hit = ent.raycastMobs(p.pos.x, y, p.pos.z, d.x, d.y, d.z, this.reach);
+    return hit ?? ent.raycastMobs(p.pos.x, y, p.pos.z, d.x, d.y, d.z, this.reach, 0.28, (e) => ent.isFoe(e));
   }
 
   /** A press while the arm still swings: kept for the moment it is ready. */

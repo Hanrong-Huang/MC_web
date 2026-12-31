@@ -18,7 +18,8 @@ import { emitPlantModel, wideParts } from './MesherPlants';
 import { skyLight, beginLight, seedLight, floodLight, regionIdx, RX0, RX1, RW, SKYR, TORCHR, SOULR, TORCH_LEVEL, LAVA_LEVEL, openLava } from './MesherLight';
 import { SECTIONS, sectionGraph } from './Sections';
 import { N } from './nether/ids';
-import { UNSEEN } from '../rifts/giant/blocks';
+import { echoParts } from '../echoes/shapes';
+import { RIM, UNSEEN } from '../rifts/giant/blocks';
 import type { Box } from './Blocks';
 import type { UVRect } from './Textures';
 
@@ -620,7 +621,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
         const pi = padIdx(x, y, z);
         let id = PAD[pi];
         if (emitFrom >= 0) { solid.markEmit(emitFrom); emitFrom = -1; }
-        if (id === B.AIR) continue;
+        if (id === B.AIR || id === RIM) continue; // (RIM: the outside of a rift's land)
         if (glows(id)) emitFrom = solid.vertCount;
         const kind = kindOf(id);
         // buried opaque cube: nothing to draw (the common case, so bail early)
@@ -1615,6 +1616,8 @@ function shapedParts(id: number, meta: number, conn: number, open: boolean): { p
     });
   } else if (wideParts(id)) {
     parts.push(...wideParts(id)!);
+  } else if (echoParts(id, meta)) {
+    parts.push(...echoParts(id, meta)!);
   } else switch (FENCE_IDS.has(id) ? B.OAK_FENCE : GATE_IDS.has(id) ? B.FENCE_GATE : id) {
     case B.OAK_FENCE: {
       parts.push({ b: bx16(6, 0, 6, 10, 16, 10), t: std });

@@ -152,7 +152,7 @@ const threefold: Person = {
 
 const azurite: Person = {
   id: 'azurite', name: m('Azurite the Mender'), model: menderModel, tall: 1.95, scale: 1.16, pose: paper, asleep: true, flat: true,
-  stands: [{ when: home, x: wx(7), y: 48, z: 0 }, { when: at(2), x: wx(773), y: 122, z: Z }, { when: at(3), x: wx(773), y: 122, z: Z }],
+  stands: [{ when: home, x: wx(8), y: 48, z: 4.5 }, { when: at(2), x: wx(773), y: 122, z: Z }, { when: at(3), x: wx(773), y: 122, z: Z }],
   barks: [
     { id: 'hush', text: [m('Hush. The glue is still wet.')] },
     { id: 'a', again: true, text: [m('Another hole. It is always the corners that go first.')] },

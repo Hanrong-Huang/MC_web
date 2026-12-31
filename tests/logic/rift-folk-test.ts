@@ -28,8 +28,8 @@ for (const [id, cast] of casts) {
     for (let part = 0; part < 6 && !on; part++) for (let u = 0; u < 1300 && !on; u += 3) on = !s.when || s.when(here(part, h, wx(u), ['dot:bird', 'dot:fish', 'dot:tree'])) || s.when(here(part, h, wx(u)));
     if (!on) continue;
     const x = Math.floor(s.x), y = Math.floor(s.y), z = Math.floor(s.z);
-    // (drawings that become ground are not in the map; people stand on what is always there. The bank gets its depth from the level)
-    if (!(h && y === 48) && !isSolid(m.get(x, y - 1, z))) bad.push(`${id}: ${p.id} has no ground at u ${uOf(s.x)}, ${s.y}, ${s.z}`);
+    // (drawings that become ground are not in the map; people stand on what is always there.)
+    if (!isSolid(m.get(x, y - 1, z))) bad.push(`${id}: ${p.id} has no ground at u ${uOf(s.x)}, ${s.y}, ${s.z}`);
     if (isSolid(m.get(x, y, z)) || isSolid(m.get(x, y + 1, z))) bad.push(`${id}: ${p.id} stands in a wall at u ${uOf(s.x)}, ${s.y}`);
     n++;
   }

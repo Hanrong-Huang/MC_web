@@ -24,9 +24,15 @@ import { Blank } from './blank';
 import { bankInk } from './blankMap';
 import { Blots } from './blots';
 import { Colour } from './colour';
+import { Deep } from './deep';
 import { Dragon } from './dragon';
 import { Drink, THING, type Inked } from './drink';
 import { Carps } from './carps';
+import { E } from '../../echoes/ids';
+import { CLOAK } from '../../gear/data';
+import { wears } from '../../gear/Gear';
+import { I } from '../../engine/Blocks';
+import { roam, type Dweller } from '../home/Life';
 import { field, hold, KINDS, splash } from './foes';
 import { inkCast } from './folk';
 import { FULL, Pot } from './hud';
@@ -51,6 +57,7 @@ const RAIN = 3.1, LEAD = 15;
 /** in a fight it waits at this distance, for so long */
 const WAITS = 8, PATIENT = 14;
 
+const CALM: Partial<Mood> = { colour: 1 };
 const bagOf = (run: Run): Record<string, number> => (run.save.bag ??= {});
 interface Drawn { x: number; y: number; t: number }
 interface Fight { g: Group; state: 'wait' | 'on' | 'done'; wave: number; t: number; /** those of this wave who are there already */ queue: number[] }
@@ -248,28 +255,8 @@ export class Ink extends Level implements Inked {
 
   // --- throwing ink ------------------------------------------------------------------------------------
 
-  /** The picture is finished: all of it has its colour, and depth. Beyond its left end the paper goes on.
-   *  (Its blocks are in the land from the start, so what you build or dig here stays.) */
-  override home(): void {
-    this.pieces.settled = true;
-    this.pieces.reset(99, () => true);
-    this.colour.fill(0, 9999, 0, 200, 1);
-    for (const l of this.pieces.all) if (!l.real) { if (l.p.kind === 'paper') this.pieces.burn(l, true); else { this.pieces.make(l, true); l.left = 1e9; } }
-    for (const l of this.pieces.all) if (l.p.kind === 'ink') this.pieces.burn(l, true);
-    for (const f of this.fights) f.state = 'done';
-    this.place.round(true);
-    this.blank = new Blank(this.run);
-  }
+  /** Beyond the scroll's left end the paper goes on (its blocks are in the land from the start, so what you build or dig there stays). */
   private blank: Blank | null = null;
-  /** The boats, streams and bent bamboo still carry you. */
-  override dwell(dt: number): void {
-    this.wait = Math.max(0, this.wait - dt);
-    if (!this.run.player.flying) { this.ferry(dt); this.lifts(dt); }
-    this.pieces.update(dt, dt);
-    this.colour.update(dt); this.place.update(dt, 1);
-    this.blank?.update(dt);
-    this.lastY = this.run.player.pos.y;
-  }
   /** At home ink is for the blank paper. */
   private pour(): boolean {
     const run = this.run, p = run.player, d = p.aimDir(), y = p.pos.y + p.eyeHeight();
@@ -284,7 +271,7 @@ export class Ink extends Level implements Inked {
   }
 
   override ability(): boolean {
-    if (this.run.home) return this.pour();
+    if (this.run.home) return this.blank?.over(this.run.player.pos.x) ? this.pour() : this.deep!.paint();
     const run = this.run, p = run.player, eye = this.dragon.stroke();
     if (eye !== null) return eye;
     if (run.view.moving || !run.view.away) return false;
@@ -451,6 +438,39 @@ export class Ink extends Level implements Inked {
   private shareNow = 0;
   private shareK = 0;
 
+  // --- your own ----------------------------------------------------------------------------------------
+
+  private deep: Deep | null = null;
+
+  /** The dragon is awake: the picture has depth, and everything in it is there. */
+  override home(): void {
+    const a = this.air;
+    this.colour.full(); this.place.deepen(); this.carps.begin(-1);
+    for (const l of this.pieces.all) { if (l.p.kind === 'paper' || l.p.kind === 'ink') l.gone = true; else { l.real = l.keep = true; l.rows = 999; if (l.p.kind === 'flow') this.place.setFlow(l.p, 1); } }
+    // morning: mist in the valleys, a low sun
+    a.fog.setRGB(0.86, 0.8, 0.67); a.top.setRGB(0.62, 0.74, 0.76); a.low.setRGB(0.88, 0.82, 0.69);
+    a.ambient.setRGB(0.36, 0.37, 0.38); a.sky.setRGB(0.74, 0.78, 0.76); a.key.setRGB(0.92, 0.74, 0.5); a.dir.set(-0.62, 0.52, -0.42).normalize();
+    a.near = 46; a.far = 150; a.open = false;
+    this.deep = new Deep(this.run, SIDE);
+    this.cues = this.deep.cues();
+    this.pieces.settled = true;
+    for (const f of this.fights) f.state = 'done';
+    this.blank = new Blank(this.run);
+  }
+  override dwellers(): Dweller[] {
+    return [{ kind: roam(KINDS.man, { hp: 16, dmg: 3, reach: 1.7, speed: 3.4 }), drop: [[K.PAPER, 2, 0.7], [I.INK_SAC, 1, 0.35]] }, { kind: roam(KINDS.imp, { hp: 10, dmg: 2, reach: 1.5, speed: 4.6, wind: 0.45 }), drop: [[I.INK_SAC, 2, 0.6]] }];
+  }
+  override dwell(dt: number): void {
+    const p = this.run.player, d = this.deep!;
+    d.update(dt); this.wait = Math.max(0, this.wait - dt); this.blank?.update(dt);
+    if (d.flat && !p.onGround && !p.onLadder) p.vel.x = damp(p.vel.x, this.run.view.push * 6.5, Math.abs(this.run.view.push) > 0.2 ? 5 : 3.5, dt);
+    if (d.flat) p.clearFall();
+    if (Math.abs(p.pos.z - WALK) < 2 && !p.dead) { this.ferry(dt); this.lifts(dt); } else for (const b of this.boats) this.place.boats[b.l.p.name].at.position.set(wx(b.u), b.l.p.y1 + 0.55, WALK);
+    this.colour.update(dt); this.place.update(dt, 1);
+    if (p.onGround && Math.abs(p.pos.z - WALK) < 1.6) { const u = Math.floor(this.u + 0.5), y = Math.round(p.pos.y); if (Math.abs(p.pos.y - y) < 0.05 && this.run.world.isSolidAt(Math.floor(p.pos.x), y - 1, 8) && this.sheet.at(u, y - 1)) this.safe = { x: wx(u), y, z: WALK, yaw: Math.PI / 2 }; } else if (p.onGround) this.safe = null;
+    this.lastY = p.pos.y;
+  }
+
   /** Boats: they go when you are on them, wait when you are not, and come back if they left without you. */
   private ferry(dt: number): void {
     const p = this.run.player, t = this.run.t;
@@ -615,8 +635,10 @@ export class Ink extends Level implements Inked {
     this.place.setRain(this.rain, this.rainK);
     if (this.rainK < 0.4) return;
     // what it has passed is washed out
-    this.colour.wash(this.rain - 16, this.rain, 100, 150, dt * 1.6);
-    for (const l of this.pieces.all) if (l.real && l.p.part === 3 && l.p.kind !== 'raft' && l.p.kind !== 'ink' && l.p.u1 < this.rain - 1 && l.p.u1 > this.rain - 40) this.pieces.unmake(l, false);
+    // (not what is close to somebody in the straw cloak)
+    const dry = wears(p, E.STRAW_CLOAK) ? u - CLOAK.dry : Infinity;
+    this.colour.wash(this.rain - 16, Math.min(this.rain, dry), 100, 150, dt * 1.6);
+    for (const l of this.pieces.all) if (l.p.u1 < dry && l.real && l.p.part === 3 && l.p.kind !== 'raft' && l.p.kind !== 'ink' && l.p.u1 < this.rain - 1 && l.p.u1 > this.rain - 40) this.pieces.unmake(l, false);
     if (u < this.rain - 0.5 && !p.dead) {
       this.wet += dt;
       if (this.wet > 0.8) { this.wet = 0; run.strike(2, p.pos.x + 2, p.pos.z, 2, 'Washed out by the ink rain'); run.sfx('wash', { vol: 0.6 }); }
@@ -629,11 +651,13 @@ export class Ink extends Level implements Inked {
   hopped(): void { this.did.hop++; if (this.ink < this.full) this.ink++; }
 
   override bounds(): [number, number] {
+    if (this.deep) return [this.deep.flat ? (this.lows[Math.max(0, Math.round(this.u / 16))] ?? 60) - 14 : 30, 999];
     if (this.dragon.riding) return [-99, 999];
     if (this.dragon.state === 'home') return [34, 999];
     return [(this.lows[Math.max(0, Math.round(this.u / 16))] ?? 100) - 8, 178];
   }
   override rescue(): (Spot & { up?: 1 | -1 }) | null {
+    if (this.deep) return this.safe;
     this.rainK = 0; this.ink = Math.max(this.ink, 3);
     if (this.dragon.fighting) { const l = this.pieces.named('slab')[3]; this.pieces.make(l); return { ...this.run.map.at('eye'), up: 1 }; }
     if (this.dragon.tamed) return { ...this.run.map.at('start'), up: 1 };
@@ -642,7 +666,7 @@ export class Ink extends Level implements Inked {
     if (this.perch) this.pieces.make(this.perch, true);
     return this.safe ? { ...this.safe, up: 1 } : null;
   }
-  override mood(): Partial<Mood> { return { colour: this.dragon.phase > 0 ? this.dragon.tint : this.shareK * 1.3 }; }
+  override mood(): Partial<Mood> { if (this.deep) return CALM; return { colour: this.dragon.phase > 0 ? this.dragon.tint : this.shareK * 1.3 }; }
   override get boss(): RiftBoss | null { return this.dragon.phase > 0 || this.dragon.omen > 0 ? this.dragon : null; }
   override pace(): number { return this.dragon.stopped ? 0 : 1; }
 
@@ -668,7 +692,7 @@ export class Ink extends Level implements Inked {
 
   dispose(): void {
     this.run.host.root.classList.remove('ink-rift');
-    this.colour.dispose(); this.place.dispose(); this.blots.dispose(); this.blank?.dispose(); this.carps.dispose(); this.pot.dispose(); this.dragon.dispose();
+    this.colour.dispose(); this.place.dispose(); this.blots.dispose(); this.blank?.dispose(); this.carps.dispose(); this.pot.dispose(); this.dragon.dispose(); this.deep?.dispose();
     field.blots = null; field.run = null;
   }
 }
