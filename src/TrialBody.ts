@@ -1,11 +1,12 @@
 // Places to try the parts of the Nether's body in, each ill as it is found. Only in
 // builds made for trying things out (VITE_TRY): …/#try=wood stands at the edge of
 // the Bellows Wood, …/#try=cliff at the foot of the Updraught, …/#try=ear out on the
-// Listening Flats, …/#try=bed before a hill of the Keepsake Beds, …/#try=seed in a hollow of the Seedbed. What leads you through them is the game's own (nether/guide.ts). Nothing is saved.
+// Listening Flats, …/#try=bed before a hill of the Keepsake Beds, …/#try=seed in a hollow of the Seedbed; …/#try=home on the old road, all five of them well. What leads you through them is the game's own (nether/guide.ts). Nothing is saved.
 
 import { I } from './engine/Blocks';
 import { lookoutIn, treesNear, type Lookout } from './engine/nether/bellows';
-import { N } from './engine/nether/ids';
+import { N, type Place } from './engine/nether/ids';
+import { lowOf, pitOf } from './engine/nether/pit';
 import type { LandGen } from './engine/nether/LandGen';
 import { back, seat, STAND } from './engine/nether/cradle';
 import { bedsNear, bedView, FOOT, type Bed } from './engine/nether/keepsake';
@@ -17,7 +18,7 @@ import type { World } from './engine/World';
 
 const { abs, atan2, hypot } = Math;
 
-export type Part = 'wood' | 'cliff' | 'ear' | 'bed' | 'seed';
+export type Part = 'wood' | 'cliff' | 'ear' | 'bed' | 'seed' | 'home';
 interface Host { toast(text: string): void; world: World; player: Player; land: TideLand; go(x: number, y: number, z: number, dim: 'nether'): Promise<unknown> }
 /** where you begin, and what you look at from there */
 interface Start { x: number; y: number; z: number; ux: number; uz: number; pitch: number }
@@ -40,18 +41,35 @@ export class TrialBody {
     // (only the place it is about is ill)
     const L = h.land;
     for (const o of [L.wood, L.cliffs, L.flats, L.beds, L.seeds]) o.load({ ok: 1 });
-    this.kind = { wood: () => this.wood(), cliff: () => this.cliff(), ear: () => this.ear(), bed: () => this.bed(), seed: () => this.seed() }[part]();
+    L.home.load(part === 'home' ? undefined : { ok: 1 });
+    this.kind = { wood: () => this.wood(), cliff: () => this.cliff(), ear: () => this.ear(), bed: () => this.bed(), seed: () => this.seed(), home: () => this.home() }[part]();
     const s = this.kind.start();
     void h.go(s.x + 0.5, s.y, s.z + 0.5, 'nether').then(() => {
       if (this.gone) return;
       h.player.yaw = atan2(-s.ux, -s.uz); h.player.pitch = s.pitch;
       h.world.tide?.set(1);
       this.kind.begin?.();
-      h.land.guide.begin(({ wood: 'hearth', cliff: 'upflow', ear: 'glass', bed: 'bone', seed: 'glowmoss' } as const)[part]);
+      h.land.guide.begin(({ wood: 'hearth', cliff: 'upflow', ear: 'glass', bed: 'bone', seed: 'glowmoss', home: 'home' } as const)[part] as Place);
       this.there = true;
     });
   }
   private get g(): LandGen { return this.h.world.generator.nether as LandGen; }
+
+  // --- the fire carried home -----------------------------------------------------------
+
+  private home(): Kind {
+    const g = this.g;
+    return {
+      // on the road, a little short of where the fire lies
+      start: () => {
+        const l = lowOf(g), p = pitOf(g);
+        if (!l || !p) return { x: 0, y: 60, z: 0, ux: 1, uz: 0, pitch: 0 };
+        const q = g.roadAt(l.t - 18)!, x = Math.round(q.x), z = Math.round(q.z), y = g.standAt(x, z, Math.floor(q.h) - 3, 70);
+        return { x, y: y < 0 ? Math.ceil(q.h) + 1 : y, z, ux: (l.x - x) / 18, uz: (l.z - z) / 18, pitch: -0.05 };
+      },
+      ill: () => !this.h.land.home.done,
+    };
+  }
 
   // --- the Bellows Wood ------------------------------------------------------------
 

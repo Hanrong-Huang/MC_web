@@ -716,6 +716,21 @@ export abstract class Ambience extends Director {
     this.reapBeds(ctx.currentTime);
   }
 
+  /** Not a sound for so many seconds. */
+  hush(secs: number): void { this.ensure(); this.desk?.hush(secs); }
+  /** Something as large as the land lets its breath go, for the first time in ages. */
+  landBreath(): void {
+    this.ensure();
+    const e = this.open('sfx', 1);
+    if (!e) return;
+    // a short breath in, then a very long one out, with the ground humming under it
+    this.nz(e, { dur: 1.5, vol: 0.2, color: 'pink', type: 'bandpass', f: 240, f1: 620, q: 1, attack: 1.1 });
+    this.nz(e, { at: 1.5, dur: 6.2, vol: 0.62, color: 'brown', type: 'lowpass', f: 620, f1: 110, attack: 0.9 });
+    this.nz(e, { at: 1.5, dur: 5.4, vol: 0.26, color: 'pink', type: 'bandpass', f: 560, f1: 170, q: 0.9, attack: 0.7 });
+    for (const [f, v] of [[36.7, 0.2], [73.4, 0.14], [110, 0.05]] as [number, number][]) this.tn(e, { at: 1.4, dur: 6.6, f, f1: f * 0.985, glide: 6, vol: v, type: 'sine', attack: 1.6 });
+    this.seal(e);
+  }
+
   /** Stepping into a hearth: the flue draws its first breath. */
   portalTrigger(): void {
     this.ensure();

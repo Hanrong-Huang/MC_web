@@ -259,6 +259,7 @@ const play: Record<string, string> = {
   'Cartographer': '制图师', 'Craft an explorer map': '做一张探险地图',
   'Sky Is the Limit': '天空任我飞', 'Soar on a glider': '用滑翔翼飞行',
   'Blink': '一眨眼', 'Teleport with a warp pearl': '用瞬移珍珠传送一次',
+  'The Fire Carried Home': '送火回家', 'Make all five places well, and bring the last fire back to its pit': '治好五处，把最后一团火送回火塘',
   'We Need to Go Deeper': '再往深处走', 'Light a stone hearth and let it draw you down': '点着一座石炉，让火把你吸下去',
   'Subspace Bubble': '抄近路', 'Use the Nether to travel 7 km in the Overworld': '借道下界，在主世界走出7公里',
   'Hidden in the Depths': '深藏地底', 'Obtain Ancient Debris': '得到上古残骸',

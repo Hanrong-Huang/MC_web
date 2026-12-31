@@ -4,6 +4,7 @@
 // and proper 8:1 linking (remembered portals, then a scan, then a new portal
 // on a safe ledge), the respawn anchor, the Portal Compass and persistence.
 
+import * as THREE from 'three';
 import { m, type Msg } from '../i18n';
 import { B, I, isSolid, emitLevel } from './Blocks';
 import { CX, CZ } from './Chunk';
@@ -46,6 +47,8 @@ export interface NetherHost {
   /** the bed spawn is replaced when an anchor is set */
   clearBedSpawn(): void;
 }
+
+const WARMTH = new THREE.Color(0x8a3a1c);
 
 export class NetherController {
   readonly atmo = new NetherAtmosphere();
@@ -122,6 +125,8 @@ export class NetherController {
     if (nether) {
       this.atmo.update(dt, world, p.x, p.y + 1, p.z);
       this.atmo.apply(renderer.netherAir);
+      const warm = this.land?.home.glow ?? 0; // (the land breathes out: it grows light all about)
+      if (warm > 0) { const a = renderer.netherAir; a.ambient.multiplyScalar(1 + 0.4 * warm); a.glowK *= 1 + 0.6 * warm; a.far *= 1 + 0.4 * warm; a.fog.lerp(WARMTH, 0.35 * warm); }
       this.overlay.setVignette(this.atmo.vignette());
     } else {
       this.overlay.setVignette(null);
@@ -205,6 +210,7 @@ export class NetherController {
     if (newId === B.FIRE) this.land?.wood.scorch(x + 0.5, y, z + 0.5);
     if (newId !== B.AIR) this.land?.cliffs.laid(x, y, z);
     this.land?.flats.changed(x, y, z, oldId, newId);
+    this.land?.home.changed(x, y, z, oldId, newId);
     if (newId === B.AIR) this.land?.beds.changed(x, y, z, oldId);
     this.land?.seeds.changed(x, y, z, oldId, newId);
     if (oldId !== B.PORTAL && !hearthStone(oldId)) return;

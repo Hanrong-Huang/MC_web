@@ -56,6 +56,8 @@ export const N = {
   MOSS_DRY: 1001, MOSS_SPLIT: 1002, WOMB: 1003, WOMB_DULL: 1004, EGG: 1005, EGG_DULL: 1006, UNBORN: 1007,
   CORD: 1008, CORD_DULL: 1009, POD: 1010, POD_DRY: 1011, FURROW: 1012, FERN: 1013,
   SEED: 1014, SPROUT_1: 1015, SPROUT_2: 1016, SPROUT_3: 1017, WOMB_RIB: 1018, WOMB_RIB_DULL: 1019,
+  /** the last of the fire, and the same covered for the night (home.ts) */
+  LAST_FIRE: 1020, BANKED: 1021,
   /** what lights a stone hearth (NetherPortal.ts) */
   KINDLING: 649,
 

@@ -1380,7 +1380,7 @@ export class Game {
     // iPhone Safari has no fullscreen for pages — point at Add to Home Screen
     if (import.meta.env.VITE_TRY && this.trying) {
       const land = this.nether.land, part = this.slot.slice(4);
-      if (land && /^(wood|cliff|ear|bed|seed)$/.test(part)) {
+      if (land && /^(wood|cliff|ear|bed|seed|home)$/.test(part)) {
         const { TrialBody } = await import('./TrialBody');
         if (this.disposed) return;
         this.trial = new TrialBody({ toast: (x) => this.hud.toast(x), world: this.world, player: this.player, land, go: (x, y, z, dim) => this.jump({ dim, x, z }, () => this.teleportTo(x, y, z, dim)) }, part as 'wood');

@@ -71,6 +71,7 @@ export const ADVANCEMENTS: AdvancementDef[] = [
 ADVANCEMENTS.push(
   { id: 'nether', label: 'We Need to Go Deeper', desc: 'Light a stone hearth and let it draw you down', icon: '🔥', requires: ['root'] },
   { id: 'subspace', label: 'Subspace Bubble', desc: 'Use the Nether to travel 7 km in the Overworld', icon: '🫧', requires: ['nether'] },
+  { id: 'home_fire', label: 'The Fire Carried Home', desc: 'Make all five places well, and bring the last fire back to its pit', icon: '🏠', requires: ['nether'] },
   { id: 'hidden_depths', label: 'Hidden in the Depths', desc: 'Obtain Ancient Debris', icon: '🪨', requires: ['root'] },
   { id: 'netherite_upgrade', label: 'Serious Dedication', desc: 'Forge a diamond piece into netherite on an anvil', icon: '⚒️', requires: ['root'] },
   { id: 'netherite_armor', label: 'Cover Me in Debris', desc: 'Wear a full suit of Netherite armor', icon: '🛡️', requires: ['root'] },

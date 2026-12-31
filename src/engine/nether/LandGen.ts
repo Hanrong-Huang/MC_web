@@ -190,6 +190,15 @@ export class LandGen {
     return f;
   }
 
+  /** Where the old road begins, on the open ground you come out at. */
+  get start(): { x: number; z: number; ux: number; uz: number; len: number } | null { if (!this.old) this.col(0, 0); return this.old; }
+  /** The middle of the old road `t` blocks along, and how high it runs there. */
+  roadAt(t: number): { x: number; z: number; h: number } | null {
+    const o = this.old;
+    if (!o) return null;
+    const w = -this.roadOff(o, 0, 0, t), i = Math.min(o.h.length - 2, Math.floor(t / 4)), f = t / 4 - i;
+    return { x: o.x + o.ux * t - o.uz * w, z: o.z + o.uz * t + o.ux * w, h: o.h[i] + (o.h[i + 1] - o.h[i]) * f };
+  }
   /** On the old road that runs along the causeways? */
   onRoad(x: number, z: number): boolean {
     const n = this.n.road;

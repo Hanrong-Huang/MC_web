@@ -250,6 +250,17 @@ export class Desk {
     }
   }
 
+  /** Not a sound for so many seconds, music and all; then it all comes back slowly. */
+  hush(secs: number): void {
+    const t = this.ctx.currentTime;
+    for (const g of [this.pauseGain.gain, this.musicDuck.gain]) {
+      const v = g === this.pauseGain.gain ? this.dims : 1;
+      g.cancelScheduledValues(t); g.setValueAtTime(g.value, t);
+      g.linearRampToValueAtTime(0, t + 0.35); g.setValueAtTime(0, t + secs); g.linearRampToValueAtTime(v, t + secs + (g === this.pauseGain.gain ? 0.4 : 6));
+    }
+    this.ducked = { to: 0, until: t + secs + 6 };
+  }
+
   /** The world steps back while the game is paused. */
   dim(on: boolean): void {
     const v = on ? 0.32 : 1;

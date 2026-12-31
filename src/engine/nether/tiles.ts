@@ -384,6 +384,18 @@ export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): v
     '................', '..........hh....', '.........hwL....', '........hwLL....', '.......hwLLm....', '......hwLLMm....', '.....hwLLMMm....', '.....hLLLMm.....',
     '..h..LLLMMm.....', '.hwL.LLMMm......', '.hLLmLMMm.......', '.LLMmMMm........', '..LMMMm.........', '...mmm..........', '................', '................',
   ], { h: '#eafffa', w: '#ffffff', L: '#7fe8d8', M: '#37b8ac', m: '#1b7a7a' });
+  tile('last_fire', () => spritePx([
+    '................', '.......y........', '.......y........', '......yYy.......', '......yYy..y....', '...y..YOYy.y....', '...y.yYOOYyY....', '...YyYOROYYY....',
+    '..yYYOORROYOy...', '..yYOORrROOYy...', '..yOORrrrROOy...', '..YOORrrrROOY...', '..rOROrrrORRr...', '.kkrkrRkRrkrkk..', '..kkckkkkckkk...', '................',
+  ], { y: '#fff0b0', Y: '#ffc850', O: '#ff8a26', R: '#e2511a', r: '#a02c12', k: '#241815', c: '#4a322a' }));
+  tile('banked_fire', () => new Px().fill((x, y) => {
+    const n = tileNoise(8821, 4)(x, y), d = Math.hypot(x - 7.5, y - 7.5), crack = Math.abs(Math.sin(x * 0.7 + n * 5) + Math.cos(y * 0.6 - n * 4)) < 0.16 + Math.max(0, 5 - d) * 0.05;
+    return crack && d < 7.4 ? (d < 3.4 ? '#ffc258' : d < 5.6 ? '#f2701e' : '#9a3212') : pal(['#5c534f', '#6d635e', '#7f746d', '#92867d'])[clampI((n * 0.5 + 0.5) * 4, 4)];
+  }));
+  tile('banked_fire_side', () => new Px().fill((x, y) => {
+    const n = tileNoise(8822, 4)(x, y), crack = Math.abs(Math.sin(x * 0.8 + n * 5 + y * 0.3)) < 0.13 && y > 3;
+    return crack ? (y > 10 ? '#f2701e' : '#b83c14') : pal(['#544b47', '#665c57', '#786d67', '#8a7e76'])[clampI((n * 0.5 + 0.5) * 4, 4)];
+  }));
   // four coals about a flint, bound with a twist of straw, one corner alight
   sprite('kindling', [
     '................', '..........y.....', '.........yY.....', '........yYOy....', '.......kOYOk....', '.....kkcCOCkk...', '....kcCCffCCck..', '....kCCfFFfCCk..',

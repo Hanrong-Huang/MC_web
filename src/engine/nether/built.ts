@@ -11,6 +11,7 @@ import { GLASS, type LandGen } from './LandGen';
 import { drawEars, earDeaf, earIn } from './listening';
 import { drawCradles, hollowRoom } from './cradle';
 import { bedRoom, drawBeds } from './keepsake';
+import { drawPit } from './pit';
 import { cliffsNear } from './updraught';
 
 export function drawBuilt(g: LandGen, c: Chunk): void {
@@ -20,6 +21,7 @@ export function drawBuilt(g: LandGen, c: Chunk): void {
   drawCities(g, c);
   drawBeds(g, c);
   drawCradles(g, c);
+  drawPit(g, c);
   if (g.site) clockGround(g, c);
 }
 

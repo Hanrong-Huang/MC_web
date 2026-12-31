@@ -51,6 +51,8 @@ export interface Part {
   hue: [number, number, number];
   /** said when all of it is well, and the full count */
   last: Msg; full: Msg;
+  /** it is worth the whole way, however far */
+  afar?: boolean;
   lead(p: V3): Lead | null;
 }
 
@@ -160,7 +162,7 @@ export class BodyGuide {
     const far = lead?.at ? hypot(lead.at.x - me.x, lead.at.z - me.z) : lead ? 0 : 1e9;
     // (what you are about stays, also over a border or a detour; only well away from it something else takes its place)
     this.leaveT = part && here !== part ? this.leaveT + 0.25 : min(0, this.leaveT);
-    if (!lead || (own && here !== part && this.leaveT > 4 && far > 40) || (this.leaveT > 30 && far > 60) || far > 170) { part = own ? here : null; lead = own; this.leaveT = 0; }
+    if (!lead || (own && here !== part && !part?.afar && this.leaveT > 4 && far > 40) || !part?.afar && ((this.leaveT > 30 && far > 60) || far > 170)) { part = own ? here : null; lead = own; this.leaveT = 0; }
     if (part !== this.cur && this.rest > 0) { part = null; lead = null; }
     if (part && part === here && own) this.say(part.bit, part.first);
     const was = this.lead;
