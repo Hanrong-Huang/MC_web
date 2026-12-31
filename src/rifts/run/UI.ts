@@ -10,7 +10,7 @@ import { el } from '../../ui/dom';
 import { hudStack } from '../../ui/hudStack';
 import { icon } from '../../ui/icons';
 import { touchUI } from '../../ui/TouchControls';
-import { getTouchLayout, onTouchLayout, placeRift, readScreen } from '../../ui/touchMath';
+import { getTouchLayout, onTouchLayout, placeExtras, readScreen } from '../../ui/touchMath';
 import { FightUI } from './FightUI';
 import { Guide } from './Guide';
 import type { Cue } from './Level';
@@ -111,8 +111,8 @@ export class RiftUI {
 
   /** Beside jump, on the side the thumb comes from. */
   private place(): void {
-    const at = placeRift(readScreen(), getControls(), getTouchLayout());
-    for (const [b, p] of [[this.btn, at.ability], [this.fight.btn, at.dodge], [this.big_, at.great]] as const) Object.assign(b.style, { left: `${Math.round(p.cx - p.w / 2)}px`, top: `${Math.round(p.cy - p.h / 2)}px`, width: `${Math.round(p.w)}px`, height: `${Math.round(p.h)}px` });
+    const at = placeExtras(['dodge', 'craft', 'power'], readScreen(), getControls(), getTouchLayout());
+    for (const [b, p] of [[this.btn, at.craft!], [this.fight.btn, at.dodge!], [this.big_, at.power!]] as const) Object.assign(b.style, { left: `${Math.round(p.cx - p.w / 2)}px`, top: `${Math.round(p.cy - p.h / 2)}px`, width: `${Math.round(p.w)}px`, height: `${Math.round(p.h)}px` });
   }
 
   title(name: Msg, part: Msg): void {

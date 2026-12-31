@@ -1,14 +1,14 @@
 // The abilities a player brings home from the rifts, used in the main world, in
 // the Nether and in the rifts that are their own: turning over, an ink bridge,
 // four seconds back, being small. One key does it all: a tap uses the first of
-// the two in hand, a tap while it runs lays the second over it, and what the two
+// the move in hand, a tap while it runs lays the second over it, and what the two
 // do together neither can do alone. Held, the key opens a wheel with a place for
-// each pair (Badge.ts). While the chosen pair rests the key holds the other two.
+// each move (Badge.ts). What was picked stays in hand, resting or not.
 // In a shared world the others are told what they need to see (Friends.ts).
 
 import * as THREE from 'three';
 import type { AudioEngine } from '../engine/Audio';
-import { isSolid, isWet, B } from '../engine/Blocks';
+import { attackDamage, isSolid, isWet, B } from '../engine/Blocks';
 import type { Entity, EntityManager } from '../engine/EntityManager';
 import type { HandMotion } from '../engine/gfx/Motion';
 import { approach, clamp01, damp, reducedMotion } from '../engine/ease';
@@ -28,22 +28,31 @@ import { RIFT_IDS } from '../rifts/ids';
 import { Badge } from './Badge';
 import { Ribbon, Way, inside, loopOf, type Step } from './Blade';
 import { Bridge, carry, roomFor } from './Bridge';
+import { Double } from './Double';
 import { Figure } from './Figure';
 import { along, type Tell } from './Friends';
-import { ABILITIES, ABILITY_IDS, ABILITY_OF, PAIR_REST, inHand, pairOf, pairs, type AbilityId } from './ids';
+import { Gecko } from './Gecko';
+import type { Laid } from './Laid';
+import { Lift } from './Lift';
+import { ABILITIES, ABILITY_IDS, ABILITY_OF, PAIR_REST, MOVES, alone, fit, idOf, pairs, places, type AbilityId, type Move } from './ids';
 import { Trail } from './Rewind';
 import { Eyes, body } from './Shrink';
 import { BLOWS, Slam, type Phase } from './Slam';
 import { sound } from './sounds';
+import { Tiny } from './Tiny';
 import { Unseen } from './Unseen';
 
-const BOX = { w: 0.6, h: 1.8 }, UPTO = 24, HOLD = 0.2, SLOWTAP = 0.45;
+const BOX = { w: 0.6, h: 1.8 }, UPTO = 24;
+/** seconds the key is down: from here on the hand chooses and the eyes stand still; from here on the wheel is drawn; until here nothing chosen is still a tap */
+const HOLD = 0.16, SEEN = 0.32, SLOWTAP = 0.45;
+/** a flick: this far (pixels) within so many seconds */
+const FLICK = 44, HURL = 100, BURST = 0.06;
 /** how long the way back takes to see */
 const REEL = 0.5;
 /** a press this much too early still counts; a second one this soon after the first is a slip of the finger */
 const EARLY = 0.25, SLIP = 0.22;
-/** after a press the key holds what it held for this long; a pair just picked stays in hand for this long though it rests */
-const KEEP = 0.5, PIN = 4;
+/** after a press the key holds what it held for this long */
+const KEEP = 0.5;
 /** the world, while the wheel is open */
 const SLOW = 0.25;
 /** under the open sky: how long you fall up, how far round it takes the others along */
@@ -70,11 +79,13 @@ export interface AbilityHost {
   /** in a shared world: what the others get to see, and their strokes of ink */
   tell?: Tell; inks?(): readonly Bridge[];
 }
+export interface AbleSave { chosen?: string; second?: string; used?: string[]; known?: string[] }
 interface Running { id: AbilityId; t: number; total: number; age: number }
 
 export class Abilities {
   /** learnt without a rift (a console, a test) */
   private given = new Set<AbilityId>();
+  /** what was picked: the first of it, and the second (none for one by itself) */
   chosen: AbilityId | null = null;
   second: AbilityId | null = null;
   /** the one that runs, and the one laid over it */
@@ -99,9 +110,6 @@ export class Abilities {
   first: AbilityId | null = null;
   then: AbilityId | null = null;
   private keep = 0;
-  private pin = 0;
-  /** the second of two that have nothing of their own, as soon as the first has let go of the eyes */
-  private later: AbilityId | null = null;
   /** a press that came a little early */
   private early = 0;
   /** 1 as ever, less while the wheel is open; and the time the hand on the key feels */
@@ -114,14 +122,25 @@ export class Abilities {
   private ribbon: Ribbon;
   private cutting: { way: Step[]; at: number[]; done: Set<Entity>; loop: Step[] | null; looped: boolean } | null = null;
   slam: Slam | null = null;
+  /** the other moves, while one runs */
+  laid: Laid | null = null;
   private sky = -1;
   /** thrown up with you: who, for how long, what the ground does to them */
   private flung: { e: Entity; t: number; dmg: number }[] = [];
   private figure: Figure;
   private eyes = new Eyes();
   readonly unseen: Unseen;
-  /** how far the short lesson has come (Badge.ts): 0 not begun, 1 tried together, 2 has picked a pair */
-  taught = 0;
+  readonly tiny: Tiny;
+  /** the ink on the ground makes them small */
+  private wee = false;
+  /** used by themselves at least once, in that order; and the moves that are in the wheel: learnt, or taken as read (Course.ts) */
+  used: AbilityId[] = [];
+  readonly known = new Set<string>();
+  /** put into the hand by a lesson, before it has its place */
+  lent: Move | null = null;
+  /** for the lessons: one was started; two of them became a move */
+  onUse: ((a: AbilityId) => void) | null = null;
+  onPair: ((id: string) => void) | null = null;
   private was: Vec3 = { x: 0, y: 0, z: 0 };
   private wasGround = false;
   private dim = '';
@@ -133,6 +152,12 @@ export class Abilities {
     this.ribbon = new Ribbon(host.scene); this.figure = new Figure(host.scene);
     this.unseen = new Unseen(host.player, (e) => host.entities.fullHp(e));
     host.entities.sight = this.unseen;
+    this.tiny = new Tiny({ world: host.world, player: host.player, entities: host.entities, foe: (e) => this.foe(e), say: (s, v) => sound(host.audio, s, 0, v), puff: (e, big) => {
+      sound(host.audio, big ? 'big' : 'small', 0, 0.4);
+      if (!big) host.tell?.('tiny', e.pos.x, e.pos.y, e.pos.z, 8);
+      this.drops(e.pos.x, e.pos.y + e.box.h * 0.5, e.pos.z, big ? 4 : 8);
+      particles.chips(e.pos.x, e.pos.y + 0.3, e.pos.z, 7, 0xd8cfc0, big ? 2.6 : 1.4);
+    } });
   }
 
   // --- what is learnt and chosen ----------------------------------------------------------
@@ -149,33 +174,47 @@ export class Abilities {
   /** The rule of the rift you are at home in, if it is one of these: used freely there. */
   own(): AbilityId | null { const r = this.host.rifts; return r.home && r.run ? ABILITY_OF[r.run.id] ?? null : null; }
 
-  /** A pair from the wheel: which goes first, and which after it. */
-  pick(first: AbilityId, second: AbilityId): void {
-    this.guest = false; this.chosen = first; this.second = second;
-    this.pin = PIN; this.keep = 0;
-    if (this.taught < 2) this.taught = 2;
+  /** what the wheel offers, place by place */
+  places(): (Move | null)[] { return places(this.list, this.known); }
+  /** the move that is chosen */
+  move(): Move | null { return this.lent ?? (this.guest && this.chosen ? alone(this.chosen) : this.chosen ? fit(this.list, this.chosen, this.second, this.known) : null); }
+  onPick: ((q: Move) => void)[] = [];
+  /** A lesson puts one into the hand, and takes it back (null). */
+  lend(q: Move | null): void { if (q) this.badge.hush();
+    if (q === this.lent) return;
+    if (!this.lent && !this.guest) this.before_ = { chosen: this.chosen, second: this.second };
+    this.lent = q; this.guest = false;
+    if (q) this.set(q); else this.set(fit(this.list, this.before_?.chosen, this.before_?.second, this.known));
+    this.keep = 0; this.hold(); this.badge.draw();
+  }
+  /** Taken as learnt: every move these make (or all of them at once: a save from before the lessons, a test). */
+  know(...ids: string[]): void { for (const id of ids.length ? ids : MOVES.map(idOf)) this.known.add(id); if (!ids.length) this.used = [...this.list]; if (!this.lent && this.chosen) this.set(fit(this.list, this.chosen, this.second, this.known)); this.hold(); this.badge.draw(); }
+  /** From nothing, or from any step of the way (Trial.ts). */
+  setUp(have: readonly AbilityId[], used: readonly AbilityId[], known: readonly string[]): void {
+    if (this.on) this.end(); this.lend(null);
+    this.given = new Set(have); this.used = [...used]; this.known.clear(); for (const k of known) this.known.add(k);
+    this.list = []; this.chosen = this.second = this.first = this.then = null; for (const a of ABILITY_IDS) this.rest[a] = 0;
+    this.look(); this.badge.draw();
+  }
+  /** Nothing has to rest (a lesson). */
+  fresh(): void { if (!this.on) for (const a of ABILITY_IDS) this.rest[a] = 0; }
+  /** One from the wheel; the order inside a move is always its own. */
+  pick(a: AbilityId, b: AbilityId | null = null): void {
+    this.guest = false; this.lent = null; this.set(fit(this.list, a, b, this.known)); this.keep = 0;
     this.hold();
     this.badge.draw();
   }
-  /** the chosen pair stays in hand while it rests (Trial.ts) */
-  stay = false;
-  /** What the key holds: it never changes under a finger, nor while something runs. */
+  private set(q: Move | null): void { this.chosen = q?.ids[0] ?? null; this.second = q?.ids[1] ?? null; }
+  /** What the key holds: what was picked, resting or not. It never changes under a finger, nor while something runs. */
   private hold(): void {
     if (this.on || this.reel || this.held >= 0 || this.keep > 0 || this.cutting) return;
-    const h = this.pin > 0 || this.stay || this.guest ? { first: this.chosen, second: this.second } : inHand(this.list, this.chosen, this.second, this.rest);
-    if (h.first === this.first && h.second === this.then) return;
-    const turned = !!this.first && h.first !== this.first;
-    this.first = h.first; this.then = h.second; this.hereT = 0;
+    const then = this.guest ? null : this.second;
+    if (this.chosen === this.first && then === this.then) return;
+    const turned = !!this.first && this.chosen !== this.first;
+    this.first = this.chosen; this.then = then; this.hereT = 0;
     this.badge.draw(turned);
   }
 
-  choose(a: AbilityId, second = false): void {
-    this.guest = false; // (picked by hand: it stays)
-    if (second) { if (a !== this.chosen) this.second = a; } else if (a !== this.chosen) { if (this.chosen) this.second = this.chosen; this.chosen = a; }
-    this.pin = PIN; this.keep = 0;
-    this.hold();
-    this.badge.draw();
-  }
   /** in a home the key is that place's own rule to begin with; what was chosen before comes back outside */
   private guest = false;
   private entered = true;
@@ -184,36 +223,27 @@ export class Abilities {
     const own = this.own();
     if (own && this.list.includes(own) && own !== this.chosen) {
       if (!this.guest) this.before_ = { chosen: this.chosen, second: this.second };
-      this.chosen = own; this.guest = true; this.two(); this.badge.draw();
+      this.chosen = own; this.second = null; this.guest = true; this.badge.draw();
     }
     else if (!own && this.guest) {
       const b = this.before_; this.guest = false;
-      if (b?.chosen) { this.chosen = b.chosen; this.second = b.second; }
-      this.two(); this.badge.draw();
+      this.set(fit(this.list, b?.chosen, b?.second, this.known)); this.badge.draw();
     }
-  }
-  /** The two of a pair are never one and the same. */
-  private two(): void {
-    const l = this.list;
-    if (!this.chosen || !l.includes(this.chosen)) this.chosen = l[0] ?? null;
-    if (!this.second || !l.includes(this.second) || this.second === this.chosen) this.second = l.find((a) => a !== this.chosen) ?? null;
   }
   /** Something was learnt since: say so, once. */
   private look(): void {
     const old = this.list, l = this.count();
     if (l.length === old.length) return;
-    this.two();
+    if (!this.guest && !this.lent) this.set(l.length ? fit(l, this.chosen ?? l[0], this.second, this.known) : null);
     this.badge.draw();
-    const news = l.find((a) => !old.includes(a));
-    if (news) this.badge.hint(news);
     this.hold();
   }
-  save(): { chosen?: string; second?: string; taught?: number } { const { chosen: c, second: d } = this.guest && this.before_ ? this.before_ : this; return { ...(c ? { chosen: c } : {}), ...(d ? { second: d } : {}), ...(this.taught ? { taught: this.taught } : {}) }; }
-  load(s: { chosen?: string; second?: string; taught?: number } | undefined): void {
-    this.taught = Math.max(0, Math.min(2, Number(s?.taught) || 0));
+  save(): AbleSave { const { chosen: c, second: d } = (this.guest || this.lent) && this.before_ ? this.before_ : this; return { ...(c ? { chosen: c } : {}), ...(d ? { second: d } : {}), ...(this.used.length ? { used: [...this.used] } : {}), ...(this.known.size ? { known: [...this.known] } : {}) }; }
+  load(s: AbleSave | undefined): void {
+    this.used = Array.isArray(s?.used) ? [...new Set(s.used)].filter((a): a is AbilityId => (ABILITY_IDS as readonly string[]).includes(a)) : [];
+    this.known.clear(); if (Array.isArray(s?.known)) for (const q of MOVES) if (s.known.includes(idOf(q))) this.known.add(idOf(q));
     const l = this.count(), pick = (v: unknown): AbilityId | null => (l.includes(v as AbilityId) ? v as AbilityId : null);
-    this.chosen = pick(s?.chosen) ?? this.chosen; this.second = pick(s?.second) ?? this.second;
-    this.two();
+    this.set(l.length ? fit(l, pick(s?.chosen) ?? this.chosen, pick(s?.second) ?? (s?.chosen ? null : this.second), this.known) : null);
     this.hold();
     this.badge.draw();
   }
@@ -230,21 +260,51 @@ export class Abilities {
     // with only one learnt there is nothing to pick: it can't wait
     if (this.learnt().length < 2) { this.use(); return; }
     if (!this.on && !(this.rest[this.first] > EARLY)) { this.host.hand?.play('ready'); sound(this.host.audio, 'raise'); }
-    this.held = 0;
-    this.point_.x = this.point_.y = 0;
+    this.held = 0; this.since = performance.now();
+    this.point_.x = this.point_.y = 0; this.moved.length = 0; this.unturn.yaw = this.unturn.pitch = 0;
   }
   release(): void {
     if (this.held < 0) return;
-    const slow = this.held < SLOWTAP;
+    this.held = this.down();
+    const { held, host: h } = this, slow = held < SLOWTAP;
+    if (this.open && !this.byTouch) this.point(...h.input.consumeMouse()); // (what the hand did since the last picture counts too)
     this.held = -1;
     this.keep = KEEP;
-    if (!this.open) { this.use(); return; }
+    if (!this.open) { const c = this.byTouch ? null : this.meant(held, HURL); if (c && (c !== this.move() || c === this.badge.want)) this.took(c); else this.use(); return; } // (over before anything was asked: a tap, unless the hand was flung)
     this.open = false;
-    const c = this.badge.pointed();
+    let c = this.meant(held);
     this.badge.wheel(false);
-    if (c) { sound(this.host.audio, 'pick'); this.pick(c.first, c.second); } else if (slow) this.use(); // (nobody wanted the wheel: a tap that took a little longer)
+    if (c && !this.byTouch && held < SEEN && c === this.move() && c !== this.badge.want) c = null; // (what is in the hand already: that was a tap)
+    if (c) this.took(c); else if (slow) this.use(); // (nobody wanted the wheel: a tap that took a little longer)
     else if (this.on) this.end(); // (let go in the middle: what runs is over)
   }
+  private took(c: Move): void { sound(this.host.audio, 'pick'); this.pick(c.ids[0], c.ids[1]); this.badge.say(c); for (const f of this.onPick) f(c); }
+  /** What a hand that has let go meant: a place, or (null) no place at all. A key
+   *  held only for a moment while the eyes go on turning is a tap, so a quick one
+   *  has to be a real flick; and a flick may have begun with the press itself. */
+  private meant(held: number, least = FLICK): Move | null {
+    if (this.byTouch || (held >= SEEN && this.badge.pointed())) return this.badge.pointed();
+    // the fastest moment of it: eyes that follow somebody go evenly, a flick is a burst
+    const w = this.moved; let from = -1, best = 0;
+    for (let i = 0; i < w.length; i++) { let x = 0, y = 0; for (let k = i; k < w.length && w[k].t < w[i].t + BURST; k++) { x += w[k].x; y += w[k].y; } const l = Math.hypot(x, y); if (l > best) { best = l; from = i; } }
+    const all = w.reduce((n, q) => n + Math.hypot(q.x, q.y), 0);
+    if (best < least || best / BURST < 1.35 * all / held) return null;
+    let x = 0, y = 0; for (let k = from; k < w.length; k++) { x += w[k].x; y += w[k].y; }
+    if (least !== FLICK) this.badge.ready_();
+    this.badge.aim(x, y, 1);
+    // the eyes were still free when it began: they go back to where they looked
+    if (w[from].t < HOLD) { const e = held < HOLD ? this.host.player : this.eyes_; this.unturn.yaw = w[from].yaw - e.yaw; this.unturn.pitch = w[from].pitch - e.pitch; }
+    return this.badge.pointed();
+  }
+  /** how the hand moved since the key went down, and where the eyes were then; where they were when it began to choose */
+  private moved: { t: number; x: number; y: number; yaw: number; pitch: number }[] = []; private eyes_ = { yaw: 0, pitch: 0 };
+  private unturn = { yaw: 0, pitch: 0 };
+  /** seconds since the key went down, by the clock (a frame is too coarse for a tap) */
+  private since = 0; private down(): number { return (performance.now() - this.since) / 1000; }
+  /** The hand moves while the key is down and the eyes are still free. */
+  feel(dx: number, dy: number): void { if (this.held >= 0 && !this.byTouch && (dx || dy)) this.moved.push({ t: this.down(), x: dx, y: dy, yaw: this.host.player.yaw, pitch: this.host.player.pitch }); }
+  /** The key of the tips, at the wheel: what the moves do, for whoever wants to see it. */
+  help(): boolean { if (!this.open) return false; this.badge.help(); return true; }
   /** Not let go but taken away (a menu, another place). */
   private let_(): void { if (this.held < 0) return; this.held = -1; if (this.open) { this.open = false; this.badge.wheel(false); } }
   /** How fast the world goes: slowly while you choose. Called with the real time of a frame, first of all. */
@@ -256,8 +316,9 @@ export class Abilities {
   /** The hand moves while the wheel is open. */
   point(dx: number, dy: number): void {
     if (this.byTouch || (!dx && !dy)) return;
+    this.feel(dx, dy);
     const p = this.point_, l = Math.hypot(p.x += dx, p.y += dy);
-    if (l > 70) { p.x *= 70 / l; p.y *= 70 / l; }
+    if (l > 90) { p.x *= 90 / l; p.y *= 90 / l; }
     this.badge.aim(p.x, p.y);
   }
   /** The finger: how far it is from where it came down. */
@@ -266,7 +327,14 @@ export class Abilities {
     if (!this.open && Math.hypot(dx, dy) > 18) this.unfold();
     if (this.open) this.badge.aim(dx * 1.4, dy * 1.4);
   }
-  private unfold(): void { this.open = true; this.badge.wheel(true); }
+  /** the hand came over a place of the wheel; a sign has come to its place */
+  touched(): void { sound(this.host.audio, 'aim'); }
+  landedSign(): void { sound(this.host.audio, 'pick'); }
+  /** Show a move going to its place; which place a lesson wants. */
+  enter(q: Move): void { if (!this.open) this.badge.enter(q); }
+  get showing(): boolean { return this.badge.busy; }
+  want(q: Move | null): void { this.badge.want = q; }
+  private unfold(): void { this.open = true; this.eyes_.yaw = this.host.player.yaw; this.eyes_.pitch = this.host.player.pitch; this.badge.wheel(true, this.held < SEEN); }
 
   // --- using one -----------------------------------------------------------------------------------
 
@@ -277,7 +345,7 @@ export class Abilities {
     return false;
   }
 
-  /** A tap: start the first of the two in hand, or lay the second over the one that runs. */
+  /** A tap: start the first of what is in hand, or lay the second over the one that runs. */
   use(): boolean {
     const p = this.host.player, a = this.first;
     if (!a || p.dead) return false;
@@ -301,7 +369,7 @@ export class Abilities {
       this.host.hand?.play('over');
     } else if (a === 'brush') {
       if (this.host.brushed?.()) { this.tire('brush', 1.5); this.badge.kick(); return true; }
-      if (!this.stroke(i.secs)) return this.no(m('There\'s no room to paint here'));
+      if (!this.stroke(i.secs) && !this.blading()) return this.no(m('There\'s no room to paint here'));
       this.host.hand?.play('paint');
     } else if (a === 'rewind') {
       if (!this.goBack()) return this.no(m('There\'s nowhere to go back to yet'));
@@ -311,29 +379,27 @@ export class Abilities {
     const secs = this.sky >= 0 ? 2.4 : i.secs;
     this.on = { id: a, t: secs, total: secs, age: 0 };
     this.over = null;
+    this.onUse?.(a);
     this.badge.kick();
     return true;
   }
 
+  /** The brush for the blade: the way you walk is what counts, a wall right ahead is no matter. */
+  private blading(): boolean { return this.then === 'rewind' && this.rest.rewind <= 0; }
   /** The second of the two over the one that runs. */
   pair(): boolean {
     const on = this.on;
     if (!on) return false;
     if (this.slam) { this.slam.now(); return true; }
+    if (this.laid) { if (!this.laid.tap?.()) this.end(); return true; }
     if (on.age < SLIP) return false; // (twice by accident: the second is not spent)
     const b = this.partner();
-    if (this.over || !b) { if (on.id !== 'rewind') this.end(); return true; }
-    if (!pairs(on.id, b)) { // (nothing of their own yet: one after the other)
-      this.end();
-      if (this.on) return false;
-      if (this.eyes.busy) { this.later = b; return true; } // (grown first)
-      return this.start(b);
-    }
+    if (this.over || !b) { if (on.id !== 'rewind' || this.over) this.end(); return true; }
     const both = (x: AbilityId, y: AbilityId): boolean => (on.id === x && b === y) || (on.id === y && b === x);
-    if (both('flip', 'rewind') ? !this.bell() : both('brush', 'rewind') ? !this.blade() : !this.ink(b)) return false;
+    if (both('flip', 'rewind') ? !this.bell() : both('brush', 'rewind') ? !this.blade() : both('brush', 'flip') ? !this.lift() : both('brush', 'shrink') ? !this.dwarf() : both('shrink', 'flip') ? !this.gecko() : both('rewind', 'shrink') ? !this.double() : true) return false;
     if (this.on) this.over = b;
     this.tried.push([on.id, b]);
-    if (this.taught < 1) this.taught = 1;
+    this.onPair?.(`${on.id}+${b}`);
     this.badge.kick();
     return true;
   }
@@ -458,21 +524,78 @@ export class Abilities {
     this.drops(e.pos.x, y, e.pos.z, 7);
   }
 
-  // --- a bridge and turned over (as it was) ---------------------------------------------------------------------
+  // --- the others: each in a file of its own -------------------------------------------------------------------
 
-  private ink(b: AbilityId): boolean {
-    const on = this.on!, p = this.host.player;
-    if (b === 'brush') { // on a ceiling: the bridge hangs under the soles
-      if (this.sky >= 0 || !this.stroke(ABILITIES.brush.secs)) return this.no(m('There\'s no room to paint here'));
-      on.t = Math.max(on.t, ABILITIES.brush.secs); on.total = Math.max(on.total, on.t);
-      this.host.hand?.play('paint');
-    } else { // a bridge overhead, and up to its underside
-      if (p.flying || p.swimming) return this.no();
-      if (!this.overhead()) return this.no(m('There\'s no room to paint here'));
-      this.turn();
-      this.host.hand?.play('over');
-      on.t = ABILITIES.brush.secs; on.total = on.t;
+  private lay(l: Laid): true { this.laid = l; this.on!.t = this.on!.total = l.secs; return true; }
+  /** Rising Ink: the stroke that was just painted, turned over. */
+  private lift(): boolean {
+    const b = this.bridges[this.bridges.length - 1], h = this.host, p = h.player;
+    if (!b) return this.no(m('There\'s no room to paint here'));
+    b.t = Math.max(b.t, 6.4);
+    sound(h.audio, 'lift');
+    h.tell?.('lift', b.x, b.y, b.z, b.yaw, b.slope, b.long, 6);
+    h.hand?.play('over');
+    return this.lay(new Lift({ scene: h.scene, player: p, entities: h.entities, foe: (e) => this.foe(e), landed: (e, dmg) => {
+      h.entities.hurt(e, dmg, e.pos.x - p.pos.x || 0.1, e.pos.z - p.pos.z, p);
+      e.vel.x *= 0.15; e.vel.z *= 0.15; e.vel.y = 2; e.slow = Math.max(e.slow, 1.2);
+      sound(h.audio, 'slam', 0, 0.4);
+      effects.marks?.add({ kind: M.WASH, x: e.pos.x, y: e.pos.y + 0.05, z: e.pos.z, w: 1.5 + e.box.w, h: 1.5 + e.box.w, life: 0.5, color: 0x0a0c12, a: 0.6, grid: 16, dry: 0.4, flat: true });
+      this.drops(e.pos.x, e.pos.y + 0.2, e.pos.z, 8);
+    } }, b));
+  }
+
+  /** The gecko: small as you are, up any wall. */
+  private gecko(): boolean {
+    const h = this.host, p = h.player;
+    if (p.flying) return this.no(m('Not while flying'));
+    if (p.swimming) return this.no(m('Not in water'));
+    sound(h.audio, 'grip', 1);
+    h.hand?.play('over');
+    return this.lay(new Gecko({ world: h.world, player: p, entities: h.entities, flip: this.flip, jump: () => h.playing() && h.input.held('jump'), foe: (e) => this.foe(e),
+      step: (w) => { sound(h.audio, 'grip', w === 'over' ? 1 : 0, w === 'off' ? 0.5 : 1); if (w === 'over') h.tell?.('turn', p.pos.x, p.pos.y, p.pos.z, -1); },
+      pounced: (e) => {
+        sound(h.audio, 'slam', 0, 0.6); h.hand?.play('slam');
+        if (!reducedMotion()) h.shake?.(0.05, 0.18);
+        effects.marks?.add({ kind: M.RING, x: e.pos.x, y: e.pos.y + e.box.h, z: e.pos.z, w: 1.6, h: 1.6, life: 0.3, grow: 1.25, color: 0xd9cdb2, a: 0.6, grid: 16, flat: true });
+        this.wool(e.pos.x, e.pos.y + e.box.h, e.pos.z);
+      } }));
+  }
+  /** where you were when time took you back */
+  private left = { x: 0, y: 0, z: 0, yaw: 0 };
+  /** The double: he stays there and fights, you are small and gone. */
+  private double(): boolean {
+    const h = this.host, p = h.player, q = this.left;
+    if (!this.resize(true)) return this.no();
+    h.tell?.('double', q.x, q.y, q.z, q.yaw);
+    const dmg = Math.max(5, Math.min(9, attackDamage(p.heldId())));
+    const d = new Double({ scene: h.scene, world: h.world, entities: h.entities, foe: (e) => this.foe(e), dust: (x, y, z, n) => this.brass(x, y, z, n), over: () => { this.unseen.decoy = null; },
+      strike: (e, dx, dz) => {
+        // (not by you: a blow of his doesn't give you away)
+        const l = Math.hypot(dx, dz) || 1;
+        sound(h.audio, 'raise');
+        effects.marks?.add({ kind: M.CUT, x: e.pos.x - dx / l * e.box.w * 0.4, y: e.pos.y + e.box.h * 0.6, z: e.pos.z - dz / l * e.box.w * 0.4, dx: dz / l, dy: -0.4, dz: -dx / l, w: 1.4, h: 0.3, bend: 0.5, life: 0.24, color: 0x6b4a1e, a: 0.9, grid: 16, dry: 0.25 });
+        e.fought = true;
+        h.entities.hurt(e, dmg, dx, dz);
+        e.vel.x *= 0.45; e.vel.z *= 0.45; e.vel.y = Math.min(e.vel.y, 3);
+      } }, q.x, q.y, q.z, q.yaw);
+    this.unseen.decoy = d.target;
+    return this.lay(d);
+  }
+  private wool(x: number, y: number, z: number): void { for (let i = 0, n = particles.amount(9); i < n; i++) { const u = i / n * 6.283; particles.add({ kind: P.PIXEL, x, y, z, vx: Math.cos(u) * 2.6, vy: 1.4, vz: Math.sin(u) * 2.6, life: 0.4, size: 0.09, grow: 0.03, ...TUFT[i % 3], grav: 6, drag: 2, spin: 3, outT: 0.15 }); } }
+  /** Shrinking Ink: the stroke stays, and whoever touches it is tiny. */
+  private dwarf(): boolean {
+    const b = this.bridges[this.bridges.length - 1];
+    if (!b) return this.no(m('There\'s no room to paint here'));
+    b.t = Math.max(b.t, 9);
+    this.wee = true; this.inkT = 0;
+    sound(this.host.audio, 'dwarf');
+    this.host.hand?.play('small');
+    // the stroke draws itself together once, so that one sees something has changed
+    for (let i = 0, n = particles.amount(20); i < n; i++) {
+      const s = Math.random() * b.long, w = (i % 2 ? 1 : -1) * 1.3, dx = -Math.sin(b.yaw), dz = -Math.cos(b.yaw);
+      particles.add({ kind: P.PIXEL, x: b.x + dx * s - dz * w, y: b.y + b.slope * s + 0.15 + Math.random() * 0.5, z: b.z + dz * s + dx * w, vx: dz * w * 2.6, vy: -0.4, vz: -dx * w * 2.6, life: 0.4, size: 0.09, grow: 0.03, ...TUFT[i % 3], spin: 3, outT: 0.15 });
     }
+    this.on!.t = this.on!.total = 9;
     return true;
   }
 
@@ -482,7 +605,9 @@ export class Abilities {
   end(): void {
     const on = this.on, p = this.host.player;
     if (!on) return;
-    if (on.id === 'shrink' && !this.resize(false)) { on.t = 0.4; return; } // (no room to grow yet)
+    this.laid?.stop(); this.laid = null; this.wee = false;
+    if ((on.id === 'shrink' || this.over === 'shrink') && !this.resize(false)) { on.t = 0.4; return; } // (no room to grow yet)
+    if (this.over === 'flip') p.softFall(); // (grown in the air: it still doesn't hurt)
     if (this.slam) this.landed();
     if (p.up < 0) { this.turn(); this.host.hand?.play('over'); }
     this.sky = -1;
@@ -500,9 +625,10 @@ export class Abilities {
   private drop(): void {
     const p = this.host.player;
     if (this.slam) this.landed();
-    this.sky = -1; this.flung.length = 0; this.cutting = null; this.ribbon.hide(); this.way.clear(); this.early = 0; this.later = null;
+    this.laid?.stop(); this.laid = null; this.wee = false; this.tiny.restore();
+    this.sky = -1; this.flung.length = 0; this.cutting = null; this.ribbon.hide(); this.way.clear(); this.early = 0;
     if (this.on) {
-      if (this.on.id === 'shrink' && !body.set?.(p, false, this.host.world)) p.resize(1);
+      if (p.size < 1 && !body.set?.(p, false, this.host.world)) p.resize(1);
       this.tire(this.on.id, this.over ? PAIR_REST : ABILITIES[this.on.id].rest);
       if (this.over) this.tire(this.over, PAIR_REST);
       this.on = null; this.over = null;
@@ -638,18 +764,6 @@ export class Abilities {
     this.paint(new Bridge(scene, p.pos.x, y, p.pos.z, p.yaw, slope, long, secs), long);
     return true;
   }
-  /** A stroke over the head, as high as you look (up to 12), to walk along underneath. */
-  private overhead(): boolean {
-    const { world, player: p, scene } = this.host, head = p.pos.y + BOX.h, want = 3 + 9 * clamp01((p.pitch - 0.15) / 0.9);
-    let h = 0;
-    while (h < want && head + h < CY - 3 && !isSolid(world.getBlock(Math.floor(p.pos.x), Math.floor(head + h + 0.2), Math.floor(p.pos.z)))) h += 0.25;
-    if (h < 1) return false;
-    const y = head + h, long = roomFor(world, p.pos.x, y, p.pos.z, p.yaw, 0, -1);
-    if (long < 1.4) return false;
-    this.wipe();
-    this.paint(new Bridge(scene, p.pos.x, y, p.pos.z, p.yaw, 0, long, ABILITIES.brush.secs), long);
-    return true;
-  }
   private strokes = 0;
   /** What is painted goes. */
   private wipe(): void {
@@ -675,12 +789,14 @@ export class Abilities {
     if ((this.inkT -= dt) > 0) return;
     this.inkT = 0.12;
     for (const e of this.host.entities.entities) {
-      if (e.remote || !this.foe(e)) continue; // (those a friend looks after, they slow down)
+      const wee = this.wee && !!this.on;
+      if ((e.remote && !wee) || !this.foe(e)) continue; // (those a friend looks after, they slow down)
       for (const b of this.bridges) {
         const h = b.at(e.pos.x, e.pos.z, 0.15 + e.box.w / 2);
         if (h === null || e.pos.y > h + 1.2 || e.pos.y + e.box.h < h - 0.4) continue;
         if (e.slow < 0.4) this.drops(e.pos.x, e.pos.y + e.box.h * 0.5, e.pos.z, 6);
         e.slow = Math.max(e.slow, 3);
+        if (wee) this.tiny.take(e);
         break;
       }
     }
@@ -700,6 +816,7 @@ export class Abilities {
     const i = t.target((q) => !!world.getChunk(Math.floor(q.x / 16), Math.floor(q.z / 16))?.ready && !this.stuck(q));
     if (i === null) return false;
     this.reel = { t: 0, from: i, x: p.pos.x, y: p.pos.y, z: p.pos.z };
+    this.left = { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw };
     p.untouchable = true;
     p.gliding = false;
     sound(this.host.audio, 'back');
@@ -758,33 +875,37 @@ export class Abilities {
     }
     if (this.entered) { this.entered = false; this.atHome(); }
     for (const a of ABILITY_IDS) if (this.rest[a] > 0) this.rest[a] = Math.max(0, this.rest[a] - dt);
-    this.keep = Math.max(0, this.keep - this.real); this.pin = Math.max(0, this.pin - dt);
+    this.keep = Math.max(0, this.keep - this.real);
+    { const u = this.unturn; if (u.yaw || u.pitch) { const k = Math.min(1, this.real * 16), dy = u.yaw * k, dp = u.pitch * k; p.yaw += dy; p.pitch += dp; u.yaw -= dy; u.pitch -= dp; if (Math.abs(u.yaw) + Math.abs(u.pitch) < 0.002) u.yaw = u.pitch = 0; } }
     // the key
     if (this.held >= 0) {
-      this.held += this.real;
+      this.held = this.down();
       if (!this.host.playing()) this.let_(); else {
         if (!this.open && this.held > HOLD) this.unfold();
+        if (this.open && this.held > SEEN) this.badge.draw_();
         if (!this.byTouch && !input.held('ability')) this.release();
       }
     }
-    if (this.later && !this.eyes.busy) { const b = this.later; this.later = null; if (!this.on && !(this.rest[b] > 0)) this.start(b); }
     if (this.early > 0 && !this.reel && !this.cutting && this.held < 0) { this.early -= dt; const a = this.first; if (this.on ? this.on.age >= SLIP : a && this.rest[a] <= 0) { this.early = 0; this.use(); } }
     if (this.reel) this.rewinding(dt);
     else if (this.slam) { this.slam.update(dt); if (this.slam.done) this.end(); } else {
       if (p.up > 0) this.trail.note(dt, p.pos, p.yaw, p.hp, p.fireT, p.air);
       if (this.bridges.length && !p.flying) carry(p, this.bridges, this.was, this.wasGround, (y) => !overlapsAny(world, { x: p.pos.x, y: y + (p.up > 0 ? 0.002 : -0.002), z: p.pos.z }, BOX));
       this.hanging();
+      if (this.laid && !this.laid.update(dt)) this.end();
       if (!this.cutting && this.on?.id !== 'rewind') this.way.note(dt, p.pos.x, p.up > 0 ? p.pos.y : p.pos.y + p.box.h, p.pos.z);
     }
     this.skyward(dt);
     this.flip.update(dt);
     if (this.bridges.length) this.stain(dt);
+    this.tiny.update(dt);
     this.cuts(dt);
     for (let i = this.bridges.length - 1; i >= 0; i--) if (!this.bridges[i].update(dt)) this.bridges.splice(i, 1)[0].dispose();
     const on = this.on;
     if (on) {
       on.age += dt;
       if (on.id === 'flip' && this.host.free?.()) on.t = Math.max(on.t, on.total - 0.01); // (as long as you like)
+      else if (this.laid) on.t = Math.max(0.01, on.t - dt); // (it says itself when it is over)
       else if (!this.reel && !this.cutting && !this.slam && (on.t -= dt) <= 0) this.end();
     }
     this.unseen.update(dt, p.size < 1);
@@ -804,7 +925,7 @@ export class Abilities {
     if (!a || this.on || p.isRiding()) return !p.isRiding();
     if (a === 'flip') return !p.flying && !p.swimming && (this.open_() || this.ceiling());
     if (a === 'rewind') return this.trail.ready;
-    if (a === 'brush') return roomFor(this.host.world, p.pos.x, p.pos.y + 0.015, p.pos.z, p.yaw, 0, p.up) >= 1.4;
+    if (a === 'brush') return this.blading() || roomFor(this.host.world, p.pos.x, p.pos.y + 0.015, p.pos.z, p.yaw, 0, p.up) >= 1.4;
     return true;
   }
 
@@ -812,7 +933,7 @@ export class Abilities {
   private hanging(): void {
     const { player: p, rifts } = this.host;
     if (!rifts.home) p.rules = p.up < 0 ? this.rules : null;
-    const ours = !!this.on && p.up < 0 && this.sky < 0 && this.own() !== 'flip';
+    const ours = !!this.on && p.up < 0 && this.sky < 0 && !this.laid && this.own() !== 'flip';
     // walked past its edge: never on into the sky
     if (ours && !p.onGround && this.flip.since > 0.05 && !this.ceiling()) { this.end(); return; }
     if (this.falling && p.onGround && this.flip.since > 0.15) { this.falling = false; p.clearFall(); }

@@ -1,46 +1,43 @@
 // The abilities of the main world: which place of the wheel a direction means,
-// what the key holds while something rests, and the loop a way closes.
+// what stands where on it, and the loop a way closes.
 import assert from 'node:assert/strict';
-const { PAIRS, inHand, pairOf, placeAt, ABILITY_IDS } = await import('../../src/abilities/ids');
+const { MOVES, fit, places, placeAt, ABILITY_IDS } = await import('../../src/abilities/ids');
 const { Way, inside, loopOf } = await import('../../src/abilities/Blade');
 import type { AbilityId } from '../../src/abilities/ids';
 
 let n = 0;
 const test = (name: string, f: () => void): void => { f(); n++; console.log(`ok   ${name}`); };
-const all = (): boolean => true, rest = (o: Partial<Record<AbilityId, number>> = {}): Record<AbilityId, number> => ({ flip: 0, brush: 0, rewind: 0, shrink: 0, ...o });
 
-test('six places, every two of the four once, opposites share nothing', () => {
-  assert.equal(PAIRS.length, 6);
-  assert.equal(new Set(PAIRS.map((p) => [...p.ids].sort().join())).size, 6);
-  for (let i = 0; i < 3; i++) assert.ok(!PAIRS[i].ids.some((a) => PAIRS[i + 3].ids.includes(a)));
-  for (const a of ABILITY_IDS) for (const b of ABILITY_IDS) if (a !== b) assert.equal(pairOf(a, b), pairOf(b, a));
+const at = (l: readonly AbilityId[]): string[] => places(l).map((q) => q?.ids.join('+') ?? '');
+test('one place, one move; every ability can be used by itself', () => {
+  assert.equal(new Set(MOVES.map((q) => q.at)).size, MOVES.length);
+  assert.deepEqual(at(ABILITY_IDS), ['flip+rewind', 'brush+rewind', 'brush+flip', 'brush+shrink', 'shrink+flip', 'rewind+shrink']);
+  for (let k = 1; k < 16; k++) { const l = ABILITY_IDS.filter((_, i) => k >> i & 1); for (const a of l) assert.ok(places(l).some((q) => q?.ids[0] === a), `${l} ${a}`); }
 });
-test('only the direction counts: every degree means one place and one half', () => {
-  for (let d = 0.5; d < 360; d++) {
-    const p = placeAt(d, null, all)!, u = (d + 30) % 360;
-    assert.equal(p.i, Math.floor(u / 60), `${d}`); assert.equal(p.half, u % 60 < 30 ? 0 : 1, `${d}`);
+test('a place stays where it is when more is learnt', () => {
+  for (let k = 1; k < 16; k++) for (let j = 1; j < 16; j++) if ((k & j) === k) {
+    const few = places(ABILITY_IDS.filter((_, i) => k >> i & 1)), more = places(ABILITY_IDS.filter((_, i) => j >> i & 1));
+    few.forEach((q, i) => { if (q) assert.equal(more[i]?.ids[0], q.ids[0]); });
   }
-  assert.deepEqual(placeAt(-10, null, all), { i: 0, half: 0 }); assert.deepEqual(placeAt(10, null, all), { i: 0, half: 1 });
+});
+test('a rough flick hits: up to 25 degrees off, and any direction means something', () => {
+  const all = places(ABILITY_IDS);
+  all.forEach((q, i) => { if (q) for (let d = -25; d <= 25; d++) if (q.ids.length > 1 || Math.abs(d) <= 25) assert.equal(placeAt(i * 60 + d, null, all), i, `${i} ${d}`); });
+  for (let d = -400; d < 400; d++) assert.notEqual(placeAt(d, null, all), null);
+  assert.equal(placeAt(90, null, places(['flip', 'rewind'])), 0); assert.equal(placeAt(10, null, places([])), null);
 });
 test('at an edge the hand may tremble', () => {
-  let p = placeAt(28, null, all), changes = 0;
-  for (let k = 0; k < 40; k++) { const q = placeAt(30 + (k % 2 ? 5 : -5), p, all); if (q!.i !== p!.i) changes++; p = q; }
-  assert.equal(changes, 0);
-  assert.equal(placeAt(40, p, all)!.i, 1);
+  const all = places(ABILITY_IDS); let p = placeAt(28, null, all), changes = 0;
+  for (let k = 0; k < 40; k++) { const q = placeAt(30 + (k % 2 ? 5 : -5), p, all); if (q !== p) changes++; p = q; }
+  assert.equal(changes, 0); assert.equal(placeAt(40, p, all), 1);
 });
-test('a place not learnt is never picked', () => {
-  for (let d = 0; d < 360; d++) { const p = placeAt(d, null, (i) => i === 2); assert.ok(p === null || p.i === 2); }
-  assert.equal(placeAt(300, null, (i) => i === 2), null); assert.equal(placeAt(120, null, (i) => i === 2)!.i, 2);
-});
-test('the chosen pair first, the other two while it rests, then back', () => {
-  const l = ABILITY_IDS;
-  assert.deepEqual(inHand(l, 'flip', 'rewind', rest()), { first: 'flip', second: 'rewind' });
-  assert.deepEqual(inHand(l, 'flip', 'rewind', rest({ flip: 40, rewind: 40 })), { first: 'brush', second: 'shrink' });
-  assert.deepEqual(inHand(l, 'flip', 'rewind', rest({ flip: 30, rewind: 30, brush: 9 })), { first: 'shrink', second: 'brush' });
-  assert.deepEqual(inHand(l, 'flip', 'rewind', rest({ flip: 3, rewind: 3, brush: 30, shrink: 30 })), { first: 'flip', second: 'rewind' });
-  assert.deepEqual(inHand(['flip', 'rewind', 'brush'], 'flip', 'rewind', rest({ flip: 40, rewind: 40 })), { first: 'brush', second: null });
-  assert.deepEqual(inHand(['flip', 'rewind'], 'flip', 'rewind', rest({ flip: 10 })), { first: 'rewind', second: 'flip' });
-  assert.deepEqual(inHand([], null, null, rest()), { first: null, second: null });
+test('the order inside a move is always its own, and older choices still mean something', () => {
+  const l = ABILITY_IDS, f = (a: AbilityId | null, b?: AbilityId | null, x = l): string => fit(x, a, b)?.ids.join('+') ?? '';
+  assert.equal(f('rewind', 'flip'), 'flip+rewind'); assert.equal(f('rewind', 'brush'), 'brush+rewind'); assert.equal(f('flip', 'brush'), 'brush+flip');
+  assert.equal(f('flip', 'shrink'), 'shrink+flip'); assert.equal(f('shrink', 'rewind'), 'rewind+shrink'); assert.equal(f('shrink', 'brush'), 'brush+shrink');
+  // (one by itself, where the other half isn't learnt)
+  assert.equal(f('shrink', 'flip', ['shrink', 'rewind']), 'shrink'); assert.equal(f('shrink'), 'shrink+flip'); assert.equal(f('brush'), 'brush+rewind');
+  assert.equal(f('flip', 'shrink', ['flip', 'shrink']), 'shrink+flip'); assert.equal(f('flip', null, ['flip', 'shrink']), 'flip'); assert.equal(f(null), 'flip+rewind'); assert.equal(f(null, null, []), '');
 });
 test('a round walk closes a loop, a straight one does not', () => {
   const w = new Way();

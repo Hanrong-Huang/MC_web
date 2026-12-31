@@ -849,6 +849,8 @@ html.touch-ui #screen-shade { display: none; }
   position: absolute; pointer-events: auto; touch-action: none; display: flex; align-items: center; justify-content: center;
   border: 8px solid transparent; border-image: var(--f-touch) 16 fill / 8px; opacity: calc(0.35 + 0.65 * var(--tb-a)); transition: opacity 0.1s, transform 0.07s;
 }
+/* a press a little beside it still counts: the gaps are shared out between the buttons */
+.touch-ui .tb-round::before { content: ''; position: absolute; inset: -14px; }
 .tb.off { display: none; }
 .tb .icon { width: 72%; height: 72%; max-width: 48px; max-height: 48px; margin: -8px; pointer-events: none; }
 .tb.held { border-image-source: var(--f-touch-dn); opacity: 1; transform: scale(0.94); }

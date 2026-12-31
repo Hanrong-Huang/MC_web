@@ -118,51 +118,61 @@ export type TouchLayout = Partial<Record<ControlId, Placed>>;
 export interface Screen { w: number; h: number; safe: { l: number; r: number; t: number; b: number } }
 export interface Spot { cx: number; cy: number; w: number; h: number; s: number }
 
-type LayoutSettings = Pick<ControlSettings, 'touchSize' | 'leftHanded' | 'actionButtons' | 'touchScheme' | 'swapButton'>;
+type LayoutSettings = Pick<ControlSettings, 'touchSize' | 'leftHanded' | 'actionButtons' | 'attackButton' | 'touchScheme' | 'swapButton'>;
 
-/** Default centre (px from the safe corner) and size of each control on a phone held sideways. */
-function defaults(id: ControlId, set: LayoutSettings): { h: 'l' | 'r'; v: 't' | 'b'; x: number; y: number; w: number; hh: number } {
-  const act = set.actionButtons;
-  switch (id) {
-    case 'stick': return { h: 'l', v: 'b', x: 82, y: 84, w: 116, hh: 116 };
-    case 'dpad': return { h: 'l', v: 'b', x: 88, y: 88, w: 144, hh: 144 };
-    case 'jump': return { h: 'r', v: 'b', x: 58, y: 72, w: 72, hh: 72 };
-    case 'sneak': return { h: 'r', v: 'b', x: 134, y: 82, w: 56, hh: 56 };
-    case 'use': return { h: 'r', v: 'b', x: 58, y: 152, w: 64, hh: 64 };
-    case 'attack': return { h: 'r', v: 'b', x: 134, y: 150, w: 64, hh: 64 };
-    case 'swap': return act ? { h: 'r', v: 'b', x: 204, y: 124, w: 46, hh: 46 } : { h: 'r', v: 'b', x: 134, y: 142, w: 46, hh: 46 };
-    case 'ctx': return act ? { h: 'r', v: 'b', x: 164, y: 214, w: 100, hh: 44 } : { h: 'r', v: 'b', x: 62, y: 138, w: 92, hh: 44 };
-    case 'bar': return { h: 'l', v: 't', x: 118, y: 28, w: 220, hh: 44 };
-  }
-}
+/** What fights stand on buttons of their own: R (in a rift the great one), the dodge, the rift's right button. */
+export type ExtraId = 'power' | 'dodge' | 'craft';
+interface Place { h: 'l' | 'r'; v: 't' | 'b'; x: number; y: number; w: number; hh: number }
+/** THE table of a phone held sideways: every button's centre in px from its safe
+ *  corner, and its size. The right thumb rests on Attack; the rest stand round it
+ *  in the order they are needed, 12 px or more apart, clear of the hotbar and of
+ *  what stands on it. Everything else (tablets, held upright, left-handed, small
+ *  screens, Button Size, what the player moved) is worked out from this. */
+export const PLACES: Record<ControlId | ExtraId, Place> = {
+  stick: { h: 'l', v: 'b', x: 82, y: 84, w: 116, hh: 116 },
+  dpad: { h: 'l', v: 'b', x: 88, y: 88, w: 144, hh: 144 },
+  attack: { h: 'r', v: 'b', x: 58, y: 60, w: 76, hh: 76 },
+  jump: { h: 'r', v: 'b', x: 139, y: 95, w: 62, hh: 62 },
+  power: { h: 'r', v: 'b', x: 50, y: 149, w: 62, hh: 62 },
+  dodge: { h: 'r', v: 'b', x: 121, y: 174, w: 56, hh: 56 },
+  sneak: { h: 'r', v: 'b', x: 121, y: 174, w: 52, hh: 52 }, // (where there is a dodge it is the same button)
+  craft: { h: 'r', v: 'b', x: 197, y: 166, w: 56, hh: 56 },
+  use: { h: 'r', v: 'b', x: 197, y: 166, w: 56, hh: 56 },
+  swap: { h: 'r', v: 'b', x: 190, y: 230, w: 48, hh: 48 },
+  ctx: { h: 'r', v: 'b', x: 62, y: 238, w: 96, hh: 48 },
+  bar: { h: 'l', v: 't', x: 118, y: 28, w: 220, hh: 44 },
+};
 
 /** Is a control on screen with these settings? */
-export function controlShown(id: ControlId, set: LayoutSettings): boolean {
+export function controlShown(id: ControlId, set: LayoutSettings, dodge = false): boolean {
+  if (dodge && (id === 'sneak' || id === 'swap')) return false; // (a dodge held down sneaks)
   if (id === 'stick') return set.touchScheme === 'joystick';
   if (id === 'dpad') return set.touchScheme === 'dpad';
-  if (id === 'attack' || id === 'use') return set.actionButtons;
+  if (id === 'attack') return set.attackButton || set.actionButtons;
+  if (id === 'use') return set.actionButtons;
   if (id === 'swap') return set.swapButton;
   return true;
 }
 
 /** Where a control's centre goes and how big it is, clamped to the screen. */
-export function placeControl(id: ControlId, scr: Screen, set: LayoutSettings, layout: TouchLayout, size?: { w: number; h: number }): Spot {
-  const d = defaults(id, set);
-  const own = layout[id];
+export function placeControl(id: ControlId | ExtraId, scr: Screen, set: LayoutSettings, layout: TouchLayout, size?: { w: number; h: number }): Spot {
+  const d = PLACES[id];
+  const own: Placed | undefined = layout[id as ControlId];
   // tablets get bigger buttons, spaced to match; the Button Size option scales both
-  const base = (Math.min(scr.w, scr.h) >= 600 ? 1.2 : 1) * (id === 'bar' ? 1 : set.touchSize);
+  // (a very narrow phone: the thumb's buttons draw together a little, so that the hotbar keeps its size)
+  const tight = !own && d.h === 'r' && scr.w > scr.h ? Math.max(0.84, Math.min(1, (scr.w - scr.safe.l - scr.safe.r) / 660)) : 1;
+  const base = (Math.min(scr.w, scr.h) >= 600 ? 1.2 : 1) * (id === 'bar' ? 1 : set.touchSize) * tight;
   const s = (own?.s ?? 1) * (id === 'bar' ? set.touchSize : 1);
-  const w = (size?.w ?? d.w * (id === 'bar' ? 1 : base)) * s, h = (size?.h ?? d.hh * (id === 'bar' ? 1 : base)) * s;
+  const w = (size?.w ?? Math.max(d.w * (id === 'bar' ? 1 : base), tight < 1 ? 44 : 0)) * s, h = (size?.h ?? Math.max(d.hh * (id === 'bar' ? 1 : base), tight < 1 ? 44 : 0)) * s;
   // held upright, the hotbar spans the bottom: lift the thumb controls over it
   const lift = scr.h > scr.w && (own?.v ?? d.v) === 'b' && !own ? 84 : 0;
-  // on the narrowest phones the second column tucks in, clear of the hunger bar
-  const tuck = scr.w < 700 && (id === 'sneak' || id === 'attack' || (id === 'swap' && set.actionButtons)) ? 11 : 0;
-  const a = own ?? { h: d.h, v: d.v, x: (d.x - tuck) * base, y: d.y * base };
+  const a = own ?? { h: d.h, v: d.v, x: d.x * base, y: d.v === 'b' && d.y > 200 && scr.h < scr.w ? Math.min(d.y * base, scr.h - scr.safe.t - scr.safe.b - 54 * set.touchSize - h / 2) : d.y * base }; // (a low screen: under the toolbar)
   let cx = a.h === 'l' ? scr.safe.l + a.x : scr.w - scr.safe.r - a.x;
   let cy = a.v === 't' ? scr.safe.t + a.y : scr.h - scr.safe.b - a.y - lift;
   // the toolbar and the mob button hug their edge whatever their width
   if (!own && id === 'bar') { cx = scr.safe.l + 8 + w / 2; cy = scr.safe.t + 6 + h / 2; }
-  if (!own && id === 'ctx') cx = scr.w - scr.safe.r - (set.actionButtons ? 112 * base : 16) - w / 2;
+  if (!own && id === 'ctx') cx = scr.w - scr.safe.r - (a.y < d.y * base ? (set.actionButtons ? 298 : 226) * base : 14) - w / 2; // (a low screen: beside the rest)
+  if (!own && id === 'swap' && set.actionButtons && a.y < d.y * base - 1) cx -= 72 * base;
   if (set.leftHanded && id !== 'bar') cx = scr.w - cx + (scr.safe.l - scr.safe.r);
   cx = Math.max(scr.safe.l + w / 2 + 2, Math.min(scr.w - scr.safe.r - w / 2 - 2, cx));
   cy = Math.max(scr.safe.t + h / 2 + 2, Math.min(scr.h - scr.safe.b - h / 2 - 2, cy));
@@ -180,8 +190,8 @@ const BOTTOM: readonly (readonly [number, number, number, number])[] = [
 ];
 /** The largest scale up to `want` at which the hotbar and its bars keep clear of
  *  the thumb controls. (Something of the player's own put right on it: as it was.) */
-export function fitBottom(want: number, scr: Screen, set: LayoutSettings, layout: TouchLayout): number {
-  const spots = IDS.filter((id) => id !== 'bar' && id !== 'ctx' && controlShown(id, set)).map((id) => {
+export function fitBottom(want: number, scr: Screen, set: LayoutSettings, layout: TouchLayout, dodge = false): number {
+  const spots = IDS.filter((id) => id !== 'bar' && id !== 'ctx' && controlShown(id, set, dodge)).map((id) => {
     const p = placeControl(id, scr, set, layout), round = id === 'stick' ? 14 : 0; // (the corners of a round thing are free)
     return { ...p, w: p.w - round, h: p.h - round };
   });
@@ -192,31 +202,27 @@ export function fitBottom(want: number, scr: Screen, set: LayoutSettings, layout
   return want;
 }
 
-/** Three round buttons more, for the rifts: the ability over jump, the dodge on the
- *  side the thumb comes from, the great one over the ability. Each at the nearest place to that where it covers
- *  nothing, whatever buttons are up and wherever the player put them. */
-export function placeRift(scr: Screen, set: LayoutSettings, layout: TouchLayout): { ability: Spot; dodge: Spot; great: Spot } {
-  const j = placeControl('jump', scr, set, layout), q = placeControl('sneak', scr, set, layout), w = Math.min(Math.max(56, j.w * 0.86), 74);
-  const taken = IDS.filter((id) => controlShown(id, set)).map((id) => ({ ...placeControl(id, scr, set, layout, id === 'bar' ? { w: 5 * 44 + 20, h: 44 } : undefined), round: id !== 'ctx' && id !== 'bar' && id !== 'dpad' }));
-  const bar = fitBottom(1, scr, set, layout); // (nor the hotbar and what stands on it)
-  const free = (x: number, y: number, w: number): boolean => x - w / 2 >= scr.safe.l + 4 && x + w / 2 <= scr.w - scr.safe.r - 4 && y - w / 2 >= scr.safe.t + 4 && y + w / 2 <= scr.h - scr.safe.b - 4 &&
+/** The buttons a fight adds, each at its place in the table, or at the nearest to it where it covers
+ *  nothing, whatever is up and wherever the player put it. The gap closes only where a screen is full. */
+export function placeExtras(which: readonly ExtraId[], scr: Screen, set: LayoutSettings, layout: TouchLayout): Partial<Record<ExtraId, Spot>> {
+  const dodge = which.includes('dodge'), bar = fitBottom(1, scr, set, layout, dodge); // (nor the hotbar and what stands on it)
+  const taken = IDS.filter((id) => controlShown(id, set, dodge)).map((id) => ({ ...placeControl(id, scr, set, layout, id === 'bar' ? { w: 5 * 44 + 20, h: 44 } : undefined), round: id === 'stick', wide: id === 'ctx' || id === 'bar' }));
+  const free = (x: number, y: number, w: number, gap: number): boolean => x - w / 2 >= scr.safe.l + 4 && x + w / 2 <= scr.w - scr.safe.r - 4 && y - w / 2 >= scr.safe.t + 4 && y + w / 2 <= scr.h - scr.safe.b - 4 &&
     (Math.abs(x - scr.w / 2) >= 274 * bar + w / 2 || y + w / 2 <= scr.h - scr.safe.b - 5 - 110 * bar) &&
-    taken.every((t) => (t.round ? Math.hypot(t.cx - x, t.cy - y) >= (t.w + w) / 2 + 5 : Math.abs(t.cx - x) >= (t.w + w) / 2 + 4 || Math.abs(t.cy - y) >= (t.h + w) / 2 + 4));
-  const put = (x0: number, y0: number): Spot => {
-    x0 = Math.max(scr.safe.l + w / 2 + 4, Math.min(scr.w - scr.safe.r - w / 2 - 4, x0)); y0 = Math.max(scr.safe.t + w / 2 + 4, Math.min(scr.h - scr.safe.b - w / 2 - 4, y0));
-    let best = { x: x0, y: y0, w }, d = Infinity;
+    taken.every((t) => (t.round ? Math.hypot(t.cx - x, t.cy - y) >= (t.w + w) / 2 + gap : Math.abs(t.cx - x) >= (t.w + w) / 2 + (t.wide ? 6 : gap) || Math.abs(t.cy - y) >= (t.h + w) / 2 + (t.wide ? 6 : gap)));
+  const out: Partial<Record<ExtraId, Spot>> = {};
+  for (const id of which) {
+    const p = placeControl(id, scr, set, {});
+    let best = { x: p.cx, y: p.cy, w: p.w }, d = Infinity;
     // (rather higher or lower than far over the picture; smaller only where a small screen is full of big buttons)
-    for (const k of [w, Math.max(48, w * 0.8), 44]) {
-      for (let dy = -400; dy <= 400; dy += 4) for (let dx = -400; dx <= 400; dx += 4) { const c = dx * dx * 1.3 + dy * dy; if (c < d && free(x0 + dx, y0 + dy, k)) { d = c; best = { x: x0 + dx, y: y0 + dy, w: k }; } }
-      if (d < 215 * 215) break;
+    look: for (const k of [p.w, Math.max(48, p.w * 0.8), 44]) for (const gap of [12, 6]) {
+      for (let dy = -400; dy <= 400; dy += 4) for (let dx = -400; dx <= 400; dx += 4) { const c = dx * dx * 1.3 + dy * dy; if (c < d && free(p.cx + dx, p.cy + dy, k, gap)) { d = c; best = { x: p.cx + dx, y: p.cy + dy, w: k }; } }
+      if (d < (gap === 12 ? 90 * 90 : 215 * 215)) break look;
     }
     const s: Spot = { cx: best.x, cy: best.y, w: best.w, h: best.w, s: 1 };
-    taken.push({ ...s, round: true });
-    return s;
-  };
-  const y = j.cy - j.h / 2 - w / 2 - 12;
-  const ability = put(j.cx, y), dodge = put(q.cx, Math.min(y + w * 0.2, q.cy - q.h / 2 - w / 2 - 10));
-  return { ability, dodge, great: put(ability.cx, ability.cy - ability.h / 2 - w / 2 - 10) };
+    taken.push({ ...s, round: false, wide: false }); out[id] = s;
+  }
+  return out;
 }
 
 /** Record a control dropped with its centre at (cx, cy). */

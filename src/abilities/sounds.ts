@@ -4,12 +4,12 @@
 
 import type { AudioEngine } from '../engine/Audio';
 
-export type AbilitySound = 'raise' | 'over' | 'down' | 'slam' | 'back' | 'paint' | 'blade' | 'loop' | 'small' | 'big' | 'found' | 'ready' | 'pick';
+export type AbilitySound = 'raise' | 'over' | 'down' | 'slam' | 'back' | 'paint' | 'blade' | 'loop' | 'grip' | 'lift' | 'dwarf' | 'squeak' | 'small' | 'big' | 'found' | 'ready' | 'aim' | 'pick';
 
 export function sound(audio: AudioEngine, name: AbilitySound, step = 0, vol = 1): void {
   const k = audio.kit();
   if (!k || !k.soundOn()) return;
-  const e = k.open(name === 'pick' || name === 'ready' ? 'ui' : 'sfx', vol);
+  const e = k.open(name === 'pick' || name === 'aim' || name === 'ready' ? 'ui' : 'sfx', vol);
   if (!e) return;
   const v = 0.96 + Math.random() * 0.08;
   const tiles = (at: number, n: number, spread: number, loud: number): void => {
@@ -48,6 +48,28 @@ export function sound(audio: AudioEngine, name: AbilitySound, step = 0, vol = 1)
       k.nz(e, { at: 0.05, dur: 0.24, vol: 0.12, type: 'bandpass', f: 3400, f1: 2300, q: 1.6, attack: 0.05 });
       for (const at of [0.2, 0.29, 0.33]) k.tn(e, { at, dur: 0.05, f: 520 + Math.random() * 500, f1: 900, vol: 0.09, attack: 0.004 });
       break;
+    case 'lift':
+      // a brush's stroke the wrong way round, and drops that run up
+      k.nz(e, { dur: 0.55, vol: 0.4, color: 'pink', type: 'bandpass', f: 380 * v, f1: 1900 * v, q: 1, attack: 0.3 });
+      k.tn(e, { dur: 0.5, f: 92, f1: 176, vol: 0.2, attack: 0.12 });
+      for (let i = 0; i < 6; i++) k.tn(e, { at: 0.12 + i * 0.075, dur: 0.06, f: 380 + i * 95, f1: 520 + i * 130, vol: 0.07, attack: 0.005 });
+      break;
+    case 'grip':
+      // four small pads on stone; over to the ceiling, a little tuck of air with it
+      for (const at of step ? [0, 0.04, 0.09, 0.13] : [0, 0.05]) k.nz(e, { at, dur: 0.03, vol: 0.09, color: 'pink', type: 'bandpass', f: 1500 * v + Math.random() * 500, q: 1.6, attack: 0.002 });
+      if (step) k.nz(e, { dur: 0.22, vol: 0.12, color: 'pink', type: 'bandpass', f: 500, f1: 1200, q: 1, attack: 0.08 });
+      break;
+    case 'dwarf':
+      k.nz(e, { dur: 0.32, vol: 0.32, color: 'pink', type: 'bandpass', f: 1300, f1: 2600, q: 1.2, attack: 0.05 });
+      for (let i = 0; i < 4; i++) k.tn(e, { at: i * 0.07, dur: 0.09, f: 420 * 1.28 ** i, f1: 470 * 1.28 ** i, vol: 0.1, attack: 0.006, type: 'triangle' });
+      break;
+    case 'squeak': {
+      const f = 1250 + Math.random() * 500;
+      k.tn(e, { dur: 0.07, f, f1: f * 1.5, vol: 0.13, attack: 0.006, type: 'triangle' });
+      k.tn(e, { at: 0.07, dur: 0.08, f: f * 1.45, f1: f * 0.9, vol: 0.09, attack: 0.004, type: 'triangle' });
+      k.nz(e, { dur: 0.06, vol: 0.18, color: 'pink', type: 'lowpass', f: 700, q: 0.8 });
+      break;
+    }
     case 'blade':
       k.nz(e, { dur: 0.32, vol: 0.55, color: 'pink', type: 'bandpass', f: 700 * v, f1: 3300 * v, q: 1.2, attack: 0.2 });
       k.nz(e, { at: 0.24, dur: 0.16, vol: 0.4, color: 'pink', type: 'bandpass', f: 2600 * v, f1: 700, q: 1, attack: 0.008 });
@@ -66,7 +88,8 @@ export function sound(audio: AudioEngine, name: AbilitySound, step = 0, vol = 1)
     }
     case 'found': k.tn(e, { dur: 0.11, f: 520, f1: 640, vol: 0.14, attack: 0.004, type: 'triangle' }); k.tn(e, { at: 0.1, dur: 0.16, f: 390, f1: 370, vol: 0.13, attack: 0.004, type: 'triangle' }); break;
     case 'ready': k.tn(e, { dur: 0.16, f: 784, vol: 0.05, attack: 0.004 }); k.tn(e, { at: 0.06, dur: 0.2, f: 1175, vol: 0.04, attack: 0.004 }); break;
-    case 'pick': tick(0, 1700, 0.13); break;
+    case 'aim': tick(0, 1250, 0.05); break;
+    case 'pick': tick(0, 1700, 0.13); k.tn(e, { at: 0.03, dur: 0.12, f: 590, f1: 580, vol: 0.05, attack: 0.004 }); break;
   }
   k.seal(e);
 }

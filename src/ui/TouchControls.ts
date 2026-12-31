@@ -73,6 +73,8 @@ export interface TouchFrame {
   creative: boolean;
   /** the player is actually sprinting (hungry players can't) */
   sprinting: boolean;
+  /** a rift's dodge is up, which held down also sneaks */
+  dodge: boolean;
 }
 
 /** Can this device do touch at all? (The UI itself follows the last input used.) */
@@ -163,24 +165,51 @@ export function needsHomeScreen(): boolean {
   return !canFullscreen() && !isStandalone() && /iPhone|iPod/.test(navigator.userAgent);
 }
 
+/** The browser said no when the player asked for it (an app's own browser may). */
+let fsRefused = false;
+const isAndroid = (): boolean => /Android|HarmonyOS|OpenHarmony/i.test(navigator.userAgent);
+/** Has the player to be told how, because it doesn't come by itself? */
+export function needsFullscreenHelp(): boolean {
+  return needsHomeScreen() || (isAndroid() && isTouchDevice() && !isStandalone() && !isFullscreen() && (fsRefused || !canFullscreen()));
+}
+export function showFullscreenHelp(): void { if (needsHomeScreen()) showIphoneFullscreenHelp(); else showAndroidFullscreenHelp(); }
+
 /** Go fullscreen and hold landscape (Android allows the lock only when
- *  fullscreen). Must run inside a user gesture. */
-export function enterFullscreen(): void {
-  if (isFullscreen() || !canFullscreen()) return;
+ *  fullscreen). Must run inside a user gesture. `asked`: the player pressed for
+ *  it, so a browser that refuses is not passed over in silence. */
+export function enterFullscreen(asked = false): void {
+  if (isFullscreen()) return;
+  const no = (): void => { if (!asked || isFullscreen() || !isAndroid() || isStandalone()) return; fsRefused = true; showFullscreenHelp(); };
+  if (!canFullscreen()) { no(); return; }
   const de = document.documentElement as FsEl;
   const lock = (): void => {
     const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
     try { o?.lock?.('landscape').catch(() => { /* not allowed here */ }); } catch { /* unsupported */ }
   };
   try {
-    if (de.requestFullscreen) (touchUI() ? de.requestFullscreen({ navigationUI: 'hide' }) : fullscreenWithKeys(de)).then(lock, () => { /* refused */ });
-    else { de.webkitRequestFullscreen?.(); lock(); }
-  } catch { /* unsupported */ }
+    if (de.requestFullscreen) (touchUI() ? de.requestFullscreen({ navigationUI: 'hide' }) : fullscreenWithKeys(de)).then(() => { fsRefused = false; lock(); }, no);
+    else { de.webkitRequestFullscreen?.(); lock(); setTimeout(no, 900); }
+  } catch { no(); }
 }
 
 /** iPhone: Safari gives web pages no fullscreen (only videos), so the ⛶
  *  button explains the two ways to lose the browser bars instead. */
 export function showIphoneFullscreenHelp(): void {
+  fullscreenHelp('Fullscreen on iPhone', [
+    m('**Best: Add to Home Screen.** Tap [share] **Share**, then **Add to Home Screen**, and start {game} from the new icon: no browser bars at all.', { game: GAME }),
+    m('**Quick: hide Safari\'s bars.** Tap the page menu at the left of the address bar (**aA** or **≡**), then **Hide Toolbar**.'),
+  ], m('The home-screen app keeps its own saves. To take a world along, use **Export** on the title screen here, then **Import…** in the app.'));
+}
+/** Android: only where the browser has no fullscreen for pages or refuses it,
+ *  which is mostly the one inside another app. The icon Chrome makes shares
+ *  Chrome's storage (web.dev/articles/webapks). */
+function showAndroidFullscreenHelp(): void {
+  const open = m('**Opened from a chat or another app?** Open this page in your phone\'s own browser, such as Chrome: look for **Open in browser** in the menu at the top. Fullscreen starts by itself there.'),
+    home = m('**In Chrome:** tap the menu **⋮**, then **Add to Home screen**, and start {game} from the new icon: no browser bars at all.', { game: GAME });
+  fullscreenHelp('Fullscreen on Android', /; wv\)|MicroMessenger|QQ\/|Weibo|FBA[NV]|Instagram|Line\//.test(navigator.userAgent) ? [open, home] : [home, open],
+    m('The icon opens the same worlds as the browser that made it. Worlds you built inside another app stay there: **Export** them on the title screen first, then **Import…** them.'));
+}
+function fullscreenHelp(title: 'Fullscreen on iPhone' | 'Fullscreen on Android', steps: Msg[], note: Msg): void {
   if (document.getElementById('ios-fs-help')) return;
   const ov = el('div', 'overlay', document.getElementById('app') ?? document.body);
   ov.id = 'ios-fs-help';
@@ -190,12 +219,11 @@ export function showIphoneFullscreenHelp(): void {
     rich(el(tag, cls, into), text, { share: () => { const i = document.createElement('span'); i.className = 'ios-share'; return i; } });
   const fill = (): void => {
     panel.innerHTML = '';
-    panel.setAttribute('aria-label', t('Fullscreen on iPhone'));
-    el('div', 'ios-fs-title', panel).textContent = t('Fullscreen on iPhone');
+    panel.setAttribute('aria-label', t(title));
+    el('div', 'ios-fs-title', panel).textContent = t(title);
     const ol = el('ol', '', panel);
-    list('li', '', ol, m('**Best: Add to Home Screen.** Tap [share] **Share**, then **Add to Home Screen**, and start {game} from the new icon: no browser bars at all.', { game: GAME }));
-    list('li', '', ol, m('**Quick: hide Safari\'s bars.** Tap the page menu at the left of the address bar (**aA** or **≡**), then **Hide Toolbar**.'));
-    list('div', 'ios-note', panel, m('The home-screen app keeps its own saves. To take a world along, use **Export** on the title screen here, then **Import…** in the app.'));
+    for (const s of steps) list('li', '', ol, s);
+    list('div', 'ios-note', panel, note);
     const ok = el('button', 'mc-btn wide go', panel) as HTMLButtonElement;
     ok.type = 'button';
     ok.textContent = t('Got it');
@@ -317,7 +345,7 @@ export class TouchControls {
    *  must be consumed with it first) */
   private aimRelease = 0;
   private frameState: TouchFrame = {
-    flying: false, swimming: false, riding: false, breaking: -1, context: null, multiplayer: false, creative: false, sprinting: false,
+    flying: false, swimming: false, riding: false, breaking: -1, context: null, multiplayer: false, creative: false, sprinting: false, dodge: false
   };
   private lastFrame = 0;
   private filter = new LookFilter();
@@ -417,11 +445,11 @@ export class TouchControls {
     const c = this.el;
     c.classList.toggle('scheme-dpad', s.touchScheme === 'dpad');
     c.classList.toggle('scheme-joystick', s.touchScheme === 'joystick');
-    c.classList.toggle('action-buttons', s.actionButtons);
+    c.classList.toggle('action-buttons', s.actionButtons || s.attackButton);
     c.classList.toggle('left-handed', s.leftHanded);
     c.style.setProperty('--tb-a', String(s.touchOpacity));
     // the crosshair hides while taps act at the finger, unless buttons aim with it
-    document.documentElement.classList.toggle('aim-tap', s.touchAim === 'tap' && !s.actionButtons);
+    document.documentElement.classList.toggle('aim-tap', s.touchAim === 'tap' && !s.actionButtons && !s.attackButton);
     if (!s.sprintLock) this.setRunLock(false);
     this.setGyro(s.gyro);
     this.layout();
@@ -443,8 +471,8 @@ export class TouchControls {
     put('attack', this.attackBtn); put('use', this.useBtn); put('swap', this.swapBtn);
     put('dpad', this.dpadEl);
     put('ctx', this.ctxBtn);
-    for (const [id, e] of [['attack', this.attackBtn], ['use', this.useBtn], ['swap', this.swapBtn]] as const) {
-      e.classList.toggle('off', !controlShown(id, set));
+    for (const [id, e] of [['attack', this.attackBtn], ['use', this.useBtn], ['swap', this.swapBtn], ['sneak', this.sneakBtn]] as const) {
+      e.classList.toggle('off', !controlShown(id, set, this.dodge));
     }
     // the toolbar sizes itself; only its corner is set
     const n = [...this.topEl.children].filter((b) => !b.classList.contains('hidden') && !b.classList.contains('tb-showhud')).length;
@@ -475,6 +503,7 @@ export class TouchControls {
     this.el.style.setProperty('--lock-y', `${Math.round(-LOCK_REACH * this.stickR)}px`);
   }
 
+  private dodge = false;
   private stickRest = { x: 0, y: 0 };
   private stickR = 46;
   private restStick(): void {
@@ -485,7 +514,7 @@ export class TouchControls {
   private tapAim(): boolean { return getControls().touchAim === 'tap'; }
   /** With no finger on the world, does anything get aimed at? Tap aim targets
    *  nothing between touches, unless Attack / Use buttons need the crosshair. */
-  private idleAimOff(): boolean { return this.visible && this.tapAim() && !getControls().actionButtons; }
+  private idleAimOff(): boolean { return this.visible && this.tapAim() && !getControls().actionButtons && !getControls().attackButton; }
 
   /** Idle aim: tap-mode aims at nothing between touches; crosshair mode at the centre. */
   private syncAim(): void {
@@ -779,7 +808,7 @@ export class TouchControls {
     this.playersBtn = this.tap(top, 'tb tb-players hidden', 'players', () => this.hooks.onPlayers(), 'Player list');
     this.tap(top, 'tb tb-tip', 'tip', () => this.hooks.onTip(), 'Show or Hide the Tip');
     this.fsBtn = this.tap(top, 'tb tb-fs hidden', 'fs',
-      () => (needsHomeScreen() ? showIphoneFullscreenHelp() : enterFullscreen()), 'Fullscreen', true);
+      () => (needsFullscreenHelp() ? showFullscreenHelp() : enterFullscreen(true)), 'Fullscreen', true);
     this.tap(top, 'tb tb-showhud', 'eye', () => this.hooks.onShowHud(), 'Show HUD');
 
     // jump: hold to jump / swim up / fly up; double-tap toggles creative flight
@@ -988,13 +1017,14 @@ export class TouchControls {
     this.swapIcon(this.sneakBtn, f.riding ? 'dismount' : vertical ? 'down' : 'sneak');
     const down = f.riding ? 'Dismount' : vertical ? 'Descend' : 'Sneak';
     if (down !== this.sneakName) { this.sneakName = down; tip(this.sneakBtn, down); }
-    // iPhone: always offer fullscreen, as the way to the Add to Home Screen guide
+    // where it doesn't come by itself the button is the way to the guide
     const show: [HTMLElement, boolean][] = [
       [this.flyBtn, f.creative], [this.playersBtn, f.multiplayer],
-      [this.fsBtn, needsHomeScreen() || (canFullscreen() && !isFullscreen())],
+      [this.fsBtn, needsFullscreenHelp() || (canFullscreen() && !isFullscreen())],
     ];
     let moved = false;
     for (const [b, on] of show) if (b.classList.contains('hidden') === on) { b.classList.toggle('hidden', !on); moved = true; }
+    if (f.dodge !== this.dodge) { this.dodge = f.dodge; document.documentElement.classList.toggle('dodge-up', f.dodge); moved = true; if (f.dodge && this.sneakLatched) { this.sneakLatched = false; this.syncSneakKey(); } }
     if (moved) this.layout();
     this.flyBtn.classList.toggle('on', f.flying);
 

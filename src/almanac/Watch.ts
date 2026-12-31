@@ -7,12 +7,12 @@ import type { Player } from '../engine/Player';
 import type { World } from '../engine/World';
 import type { Abilities } from '../abilities/Abilities';
 import type { Rifts } from '../rifts/Rifts';
-import { isLiquid, isSolid } from '../engine/Blocks';
+import { isSolid } from '../engine/Blocks';
 import { LandGen } from '../engine/nether/LandGen';
 import { speciesFor } from '../engine/pets/data';
 import { RIFT, RIFT_IDS, RIFT_PETS, type RiftId } from '../rifts/ids';
 import type { Notebook } from './Notebook';
-import { BOSS, CREATURE, pairId, type PairId } from './data';
+import { BOSS, CREATURE, pairId } from './data';
 
 export interface WatchHost {
   world: World; player: Player; entities: EntityManager;
@@ -115,24 +115,12 @@ export class Watch {
     this.place = at;
   }
 
-  /** Two abilities at once, in the kind of place they are made for. */
+  /** Two abilities at once. */
   private pair(): void {
     // (some are over within a moment: the abilities keep a list)
     for (const [first, then] of this.h.abilities?.tried.splice(0) ?? []) {
       const id = pairId(first, then);
-      if (id && !this.book.been(`pair:${id}`) && this.suits(id, first)) this.book.found(`pair:${id}`);
-    }
-  }
-  private suits(id: PairId, first: string): boolean {
-    const { world: w, player: p } = this.h, x = Math.floor(p.pos.x), y = Math.floor(p.pos.y + 0.9), z = Math.floor(p.pos.z);
-    const drop = (): number => { for (let k = 1; k < 40; k++) if (isSolid(w.getBlock(x, y - k, z)) || isLiquid(w.getBlock(x, y - k, z))) return k; return 40; };
-    switch (id) {
-      case 'flip+rewind': return true; // (these two are what they are anywhere)
-      case 'flip+brush': return first === 'brush'; // up to the underside of your own bridge
-      case 'flip+shrink': return y > 78 && drop() > 8;
-      case 'brush+rewind': return true;
-      case 'brush+shrink': return drop() > 8;
-      case 'shrink+rewind': return w.dimension === 'nether' ? !!(w.generator.nether instanceof LandGen && w.generator.nether.city(x, z)) : w.generator.nearLandmark(x, z, 6) || w.generator.inVillage(x, z, 4);
+      if (id && !this.book.been(`pair:${id}`)) this.book.found(`pair:${id}`);
     }
   }
 }

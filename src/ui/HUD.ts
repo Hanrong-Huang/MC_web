@@ -603,7 +603,7 @@ export class HUD {
   private guiScaleValue(): number {
     const v = this.guiWanted();
     // touch: whatever size was picked, never under the thumbs
-    return touchUI() ? fitBottom(v, readScreen(), getControls(), getTouchLayout()) : v;
+    return touchUI() ? fitBottom(v, readScreen(), getControls(), getTouchLayout(), document.documentElement.classList.contains('dodge-up')) : v;
   }
   private guiWanted(): number {
     const g = this.settings.gui;
@@ -800,7 +800,7 @@ export class HUD {
         [[m('Drag')], m('Look around')],
         [[m('Tap')], m('Place a block, use an item, open doors, hit a mob')],
         [[m('Hold')], m('Break blocks, keep attacking, eat, draw a bow')],
-        ...(c.actionButtons ? [[[m('Sword'), m('Hand')], m('Attack and use at the crosshair')] as [Msg[], Msg]] : []),
+        ...(c.attackButton || c.actionButtons ? [[c.actionButtons ? [m('Sword'), m('Hand')] : [m('Sword')], c.actionButtons ? m('Attack and use at the crosshair') : m('Attack or break at the crosshair')] as [Msg[], Msg]] : []),
         [[m('Mob button')], m('Ride, trade, feed or tame the mob in the middle')],
         [[m('Pick')], c.touchAim === 'tap' ? m('Press it, then tap a block to hold one like it') : m('Hold a block like the one you look at')]]],
       [m('Hotbar and screens'), [
@@ -826,7 +826,7 @@ export class HUD {
         [[K('fly')], m('Fly or land')]]],
       [m('Actions'), [[[m('Left click')], m('Break, attack (hold to go on)')], [[m('Right click')], m('Place, use, eat, open. In a rift: its power')], [[m('Middle click')], m('Pick block')],
         [[K('drop')], m('Drop item (Ctrl+{key}: stack)', { key: K('drop') })], [[m('1 – 9'), m('wheel')], m('Choose hotbar slot')],
-        [[K('ability')], m('Your ability; again while it runs, the two together. Hold: pick two. In a rift: your ultimate, once it is full')],
+        [[K('ability')], m('Your ability; again while it runs, the two together. Hold and flick: pick another. In a rift: your ultimate, once it is full')],
         [[K('chat')], m('Chat')], [[K('players')], m('Player list (hold)')]]],
       [m('Screens'), [[[K('inventory')], m('Inventory and crafting')], [[K('map')], m('Map')], [[K('advancements')], m('Almanac')], [[m('Esc')], m('Pause, close menus')], [[K('controls')], m('This page')], [[K('tip')], m('Hide the tip, or show the last one again')]]],
       [m('Display'), [[[m('F1')], m('Hide the HUD')], [[m('F2')], m('Save a screenshot')], ...(canFullscreen() ? [[[m('F11')], m('Fullscreen')] as [Msg[], Msg]] : []), [[m('F3')], m('Debug info and coordinates')]]],

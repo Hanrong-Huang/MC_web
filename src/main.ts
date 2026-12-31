@@ -77,6 +77,7 @@ import { RIFT, RIFT_NAMES } from './rifts/ids';
 import { homeOf, riftMap } from './rifts/build';
 import type { Run } from './rifts/run/Run';
 import { Abilities } from './abilities/Abilities';
+import { Course } from './abilities/Course';
 import { Friends as FriendAbilities } from './abilities/Friends';
 import { Echoes } from './echoes/Echoes';
 import { LandSync } from './net/LandSync';
@@ -248,6 +249,7 @@ export class Game {
   private homes: LandSync | null = null;
   /** what the rifts have taught */
   private abilities: Abilities | null = null;
+  private course: Course | null = null;
   /** ... and in a shared world, what the others do with it */
   private friendly: FriendAbilities | null = null;
   /** what beaten rifts leave in this world, the trophies and the gear from them */
@@ -389,6 +391,11 @@ export class Game {
         ...(net && friends ? { inks: () => friends.inks, tell: (a: string, x: number, y: number, z: number, ...v: number[]) => { if (!rifts.inside) net.send({ t: 'fx', fx: { k: 'able', a, x: short(x), y: short(y), z: short(z), v: v.map(short) } }); } } : {}),
         hand: this.renderer.hand, shake: (size, secs) => { const p = this.player; p.shakeMag = size; p.shakeT = p.shakeDur = secs; },
       });
+      this.course = new Course({
+        root: app.root, scene: this.renderer.scene, world: this.world, player: this.player, entities: this.entities, audio: this.audio, input: this.input, abilities: this.abilities,
+        playing: () => this.state === 'playing' && !this.jumping,
+        free: () => !rifts.inside && !this.player.swimming && this.introT >= INTRO_TIME && !this.showingOff() && !this.hud.titleUp,
+      });
       const echoes = this.echoes = new Echoes({
         root: app.root, scene: this.renderer.scene, world: this.world, player: this.player, audio: this.audio, entities: this.entities, weather: () => this.weather, renderer: this.renderer, input: this.input, rifts: this.rifts,
         shared: !!net, time: () => this.dayTime, day: () => Math.floor(this.worldDays) + 1, playing: () => this.state === 'playing' && !this.jumping, live: () => !this.jumping,
@@ -414,7 +421,7 @@ export class Game {
     this.hud.onPets = () => this.petPage.show();
     this.almanac = new Almanac({
       root: app.root, world: this.world, player: this.player, renderer: this.renderer, audio: this.audio, atlas: this.atlas, entities: this.entities,
-      adv: this.adv, rifts: this.rifts, abilities: this.abilities, petPage: this.petPage, echoes: () => this.echoes?.met ?? [],
+      adv: this.adv, rifts: this.rifts, abilities: this.abilities, course: () => this.course, petPage: this.petPage, echoes: () => this.echoes?.met ?? [],
       server: net ? `${net.to.address}|${net.to.world}|${net.name}` : null,
       playing: () => this.state === 'playing' && !this.jumping, may: () => this.state === 'playing' || this.state === 'paused', toast: (x) => this.hud.toast(x),
       onToggle: (open) => {
@@ -1374,7 +1381,7 @@ export class Game {
     if (import.meta.env.VITE_TRY && this.trying) {
       const { Trial } = await import('./Trial');
       if (this.disposed) return;
-      this.trial = new Trial({ root: this.app.root, world: this.world, player: this.player, entities: this.entities, abilities: this.abilities!, setTime: (t) => { this.dayTime = t; } });
+      this.trial = new Trial({ root: this.app.root, world: this.world, player: this.player, entities: this.entities, abilities: this.abilities!, course: this.course!, setTime: (t) => { this.dayTime = t; } });
       this.weather.netControlled = true; this.weather.setKind('clear');
     }
     if (this.bench) this.startBench(this.bench);
@@ -1784,6 +1791,7 @@ export class Game {
       multiplayer: !!this.net,
       creative: p.mode === 'creative',
       sprinting: p.sprinting,
+      dodge: !!this.rifts?.run && !this.rifts.run.home,
     });
     // (held down it goes on at what fights you, not at a pet or a villager who walks by)
     const foe = t.mining && !p.digging && !p.heldBlow.busy && p.attackCharge() >= 1 ? p.aimedEntity() : null;
@@ -2063,7 +2071,7 @@ export class Game {
         if (playing) this.openChat();
         break;
       case 'tip':
-        if (playing) { if (this.catchCard.callOut()) break; if (this.rifts?.run && !this.rifts.home) this.rifts.run.ui.toggle(); else {
+        if (playing) { if (this.abilities?.help() || this.course?.key() || this.catchCard.callOut()) break; if (this.rifts?.run && !this.rifts.home) this.rifts.run.ui.toggle(); else {
           // (with a flag up it shows the way there first, then it is the tips' again)
           const go = this.flag.at?.dim === this.world.dimension && !this.way.lit;
           if (go) this.way.ask();
@@ -2071,7 +2079,8 @@ export class Game {
         } }
         break;
       case 'players':
-        if (playing) { const l = this.playerListRows(); this.chat.showPlayers(l.title, l.rows); }
+        if (playing && import.meta.env.VITE_TRY && this.trial) this.trial.toggle();
+        else if (playing) { const l = this.playerListRows(); this.chat.showPlayers(l.title, l.rows); }
         break;
       case 'ability':
         if (playing && this.rifts?.inside && !this.rifts.home) this.rifts.great();
@@ -3073,11 +3082,11 @@ export class Game {
 
       if (this.state === 'sleeping') this.updateSleep(dt);
       // (between two places the body waits for the ground to be there)
-      if (this.abilities?.open) this.abilities.point(...this.input.consumeMouse()); // (the hand is at the wheel)
+      if (this.abilities?.open) this.abilities.point(...this.input.consumeMouse()); else this.abilities?.feel(...this.input.peekMouse()); // (the hand is at the wheel)
       if (this.jumping) this.input.consumeMouse();
       else { this.abilities?.before(); this.friendly?.before(); this.capture(() => this.player.update(dt)); }
       this.friendly?.update(dt, !this.jumping);
-      this.abilities?.update(dt, !this.jumping);
+      this.abilities?.update(dt, !this.jumping); this.course?.update(dt);
       this.trial?.update(dt);
       if (location.hash.includes('bowtest')) this.player.bowCharge = 0.9;
       const devBow = (window as unknown as { __bowCharge?: number }).__bowCharge;
@@ -4095,7 +4104,7 @@ export class Game {
     this.xpOrbs.clear();
     this.throwables.clear();
     this.nether.dispose();
-    this.abilities?.dispose();
+    this.course?.dispose(); this.abilities?.dispose();
     this.friendly?.dispose();
     this.echoes?.dispose();
     this.rifts?.dispose();

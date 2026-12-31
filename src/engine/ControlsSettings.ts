@@ -32,7 +32,9 @@ export interface ControlSettings {
   sprintLock: boolean;
   /** mirror the thumb controls: stick on the right, buttons on the left */
   leftHanded: boolean;
-  /** show separate Attack and Use buttons that act at the crosshair */
+  /** a large Attack button under the thumb, at the crosshair (taps on the world still work) */
+  attackButton: boolean;
+  /** a Use button beside it */
   actionButtons: boolean;
   /** show the button that flips back to the item held before */
   swapButton: boolean;
@@ -49,7 +51,7 @@ const DEFAULTS: ControlSettings = {
   touchScheme: 'joystick', touchAim: 'tap', touchSize: 1, touchOpacity: 0.7,
   autoJump: true, fullscreen: true,
   lookSmooth: 0.3, lookAccel: 0.3, sprintLock: true, leftHanded: false,
-  actionButtons: false, swapButton: true, haptics: true, gyro: false, gyroSens: 1,
+  attackButton: true, actionButtons: false, swapButton: true, haptics: true, gyro: false, gyroSens: 1,
 };
 
 let cached: ControlSettings | null = null;
@@ -74,6 +76,7 @@ function sanitize(p: Partial<ControlSettings>, base: ControlSettings): ControlSe
     lookAccel: clamp(num(p.lookAccel, base.lookAccel), 0, 1),
     sprintLock: bool(p.sprintLock, base.sprintLock),
     leftHanded: bool(p.leftHanded, base.leftHanded),
+    attackButton: bool(p.attackButton, base.attackButton),
     actionButtons: bool(p.actionButtons, base.actionButtons),
     swapButton: bool(p.swapButton, base.swapButton),
     haptics: bool(p.haptics, base.haptics),

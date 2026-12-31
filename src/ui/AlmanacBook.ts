@@ -31,6 +31,8 @@ export interface BookHost {
   rift(id: RiftId): RiftSave | undefined;
   /** can this rift, this pair of abilities be found in this version? */
   there(place: string): boolean;
+  /** the lesson for these two abilities, if you have them both */
+  lesson(pair: string): (() => void) | null;
   /** alone: rifts, places and story; on a server only what a server has */
   alone: boolean;
   /** the Nether of this world is the one with the tide */
@@ -365,6 +367,8 @@ export class AlmanacBook {
       if (c) { const r = el('div', 'cx-won', box); txt('span', '', r, m('Best time {time}', { time: clock(c.time) })); txt('span', `medal${c.medal ?? 1}`, r, MEDALS[c.medal ?? 1] ?? MEDALS[1]); } else txt('div', 'cx-line amber', box, 'Entered, not beaten yet');
     }
     txt('p', has ? 'cx-text' : 'cx-text amber', box, has ? p.text : p.clue);
+    const go = kind === 'pair' ? this.h.lesson(name) : null;
+    if (go) { const b = el('button', 'mc-btn', box); b.type = 'button'; put(b, has ? m('Learn it again') : m('Learn it')); b.addEventListener('click', () => { this.close(); go(); }); }
   }
 
   // --- the story ----------------------------------------------------------------------------------------------------

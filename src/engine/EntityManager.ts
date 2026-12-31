@@ -295,6 +295,8 @@ export class Entity {
   attackCooldown = 0;
   /** seconds it stands stock-still, or goes slowly (src/gear) */
   still = 0; slow = 0;
+  /** drawn at this size, and how much of its blow is left (src/abilities/Tiny.ts) */
+  tiny = 1; might = 1;
   /** it is here for a while only: no save keeps it (src/echoes) */
   lent = false;
   angryT = 0;        // spiders stay aggressive a while after being hit
@@ -421,6 +423,8 @@ export class Entity {
   /** strider: off the lava (purple, shivering, slow) */
   cold = false;
   // multiplayer (see EntityManager "networked entities")
+  /** a practice figure (abilities/Straw.ts): it does and suffers only what that says */
+  straw: { update(dt: number): void; hit(dmg: number, kx: number, kz: number): void } | null = null;
   /** network id when this entity is shared (null in single player / local fx) */
   nid: string | null = null;
   /** someone else simulates it: this copy only follows their snapshots */
@@ -2681,6 +2685,7 @@ export class EntityManager {
 
   private updateMob(e: Entity, dt: number): void {
     if (e.stopT > 0) { e.stopT -= dt; dt = 1e-4; e.attackCooldown = Math.max(e.attackCooldown, 0.02); e.shootCooldown = Math.max(e.shootCooldown, 0.02); } // (and it can't strike back meanwhile)
+    if (e.straw) { e.hurtFlash = Math.max(0, e.hurtFlash - dt); e.straw.update(dt); return; }
     const owner = this.player!;
     const tamedFollow = (e.kind === 'wolf' || e.kind === 'cat') ? e.tamed : this.isPet(e);
     const p: PlayerLike = tamedFollow ? owner : this.focus(e);
@@ -2896,6 +2901,7 @@ export class EntityManager {
         dmg = sz === 1 ? 3 : sz === 2 ? 4 : 6; reach = e.box.w * 0.5 + 0.55; cd = 0.8;
       }
       if (e.kind === 'slime') { dmg = e.variant * 2; reach = e.box.w * 0.5 + 0.5; cd = 0.9; } // the tiny ones only bump you
+      if (e.might < 1 && dmg > 0) { dmg = Math.max(1, Math.round(dmg * e.might)); if (e.tiny < 0.9) reach = Math.min(reach, 0.8); }
       if (dmg > 0 && Math.hypot(dx, dz) < reach + (foe ? foe.box.w * 0.5 : 0) && Math.abs(dy) < 2) {
         e.attackCooldown = cd;
         e.swingT = e.kind === 'hoglin' ? 0.45 : e.kind === 'stone_guardian' ? 0.5 : 0.3;
@@ -3296,7 +3302,7 @@ export class EntityManager {
     const f = e.state === 'fuse' ? Math.max(0, Math.min(1, 1 - e.fuseT / 1.5)) : 0;
     const wob = 1 + Math.sin(f * 100) * f * 0.01;
     const sx = (1 + f * f * 0.55) * wob, sy = (1 + f * f * 0.3) / wob;
-    e.mesh.scale.set(sx, sy, sx);
+    e.mesh.scale.set(sx * e.tiny, sy * e.tiny, sx * e.tiny);
   }
 
   /** In love mode: find a nearby same-kind mate, spawn a baby, set cooldowns. */
@@ -3803,7 +3809,7 @@ export class EntityManager {
     this.brain.separate();
 
     for (const e of this.entities) {
-      if (!this.isMob(e) || e.remote || e.held || e.still > 0) continue;
+      if (!this.isMob(e) || e.straw || e.remote || e.held || e.still > 0) continue;
       const p = this.focus(e);
       const stats = MOB_STATS[e.kind as MobKind];
       if (e.dead) continue;
@@ -4598,6 +4604,7 @@ export class EntityManager {
     if (!this.claim(e)) return; // another player's pet or mount
     if (e.pet && this.pets.atHome(e.pet)) return; // (nothing hurts them at their bed)
     if (attacker === this.player && this.sight) { const k = this.sight.struck(); if (k > 1) { dmg = Math.round(dmg * k); crit = true; } }
+    if (e.straw) { e.straw.hit(dmg, kbX, kbZ); this.audio.play('hit'); if (attacker === this.player) this.onPlayerHit?.(e.pos, dmg, crit, false); return; }
     if (e.armorTier > 0) dmg *= 0.5; // iron horse barding halves damage
     if (isTideKind(e.kind) && (dmg = this.brain.tide.armor(e, dmg, kbX, kbZ, attacker)) <= 0) return; // turned aside
     e.hp -= dmg;

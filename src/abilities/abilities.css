@@ -4,18 +4,18 @@
 .abi.hidden { display: none; }
 #app.hud-off .abi { opacity: 0; }
 .abi-badge {
-  position: absolute; left: calc(50% - 258px * var(--gui, 1)); bottom: calc(6px + var(--sb, 0px)); width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
-  transform: scale(var(--gui, 1)); transform-origin: 0 100%; background: rgba(20, 15, 12, 0.72); box-shadow: 0 0 0 2px rgba(12, 9, 7, 0.85); display: flex; align-items: center; justify-content: center;
+  position: absolute; left: calc(50% - 260px * var(--gui, 1)); bottom: calc(5px + var(--sb, 0px)); width: 46px; height: 46px; padding: 0;
+  transform: scale(var(--gui, 1)); transform-origin: 0 100%; background: none; border: 6px solid transparent; border-image: var(--f-well) 16 fill / 6px; display: flex; align-items: center; justify-content: center;
 }
-.abi-ring { --p: 360deg; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--abi, #fff) var(--p), rgba(255, 236, 205, 0.16) 0);
-  -webkit-mask: radial-gradient(closest-side, transparent 82%, #000 84%); mask: radial-gradient(closest-side, transparent 82%, #000 84%); opacity: 0.55; }
-.abi-badge.on .abi-ring { opacity: 1; }
-.abi-badge.on { box-shadow: 0 0 0 2px rgba(12, 9, 7, 0.85), 0 0 16px var(--abi, #fff); }
-.abi-face { display: flex; }
+/* what is left of it, or how far it has rested: a bar along the foot */
+.abi-ring { --p: 100%; position: absolute; left: 0; right: 0; bottom: -2px; height: 4px; background: rgba(12, 9, 7, 0.8); }
+.abi-ring::after { content: ''; display: block; height: 100%; width: var(--p); background: var(--abi, #fff); }
+.abi-badge.on { border-image: var(--f-on) 16 fill / 6px; }
+.abi-face { display: flex; margin-top: -3px; }
 .abi-pic { image-rendering: pixelated; display: block; }
 .abi-badge.spent .abi-face { opacity: 0.28; }
 .abi-num { position: absolute; font-family: var(--pf); font-size: 16px; color: #fff; text-shadow: 2px 2px 0 rgba(12, 8, 20, 0.9), 0 0 6px #000; }
-.abi-badge.on .abi-num { top: -21px; translate: -5px 0; }
+.abi-badge.on .abi-num { top: -37px; left: 0; right: 0; text-align: center; } /* (over the small signs at its corners) */
 .abi-key { position: absolute; right: -5px; bottom: -4px; min-width: 16px; padding: 1px 3px; font-size: 11px; line-height: 14px; text-align: center; color: #efe6d6; background: #2a211b; box-shadow: 0 0 0 1px #0c0907; }
 .abi-badge.kick .abi-face { animation: abikick 0.3s cubic-bezier(.3, 1.4, .5, 1); }
 .abi-badge.dud { animation: abidud 0.28s; }
@@ -24,7 +24,7 @@
 @keyframes abidud { 25% { translate: -4px 0; } 60% { translate: 4px 0; } }
 @keyframes abiturn { from { transform: rotateY(-180deg); opacity: 0.2; } to { transform: none; opacity: 1; } }
 /* the one that follows, at its edge */
-.abi-mini { position: absolute; right: -9px; top: -7px; width: 21px; height: 21px; border-radius: 50%; display: none; align-items: center; justify-content: center; background: #1b1410; box-shadow: 0 0 0 1.5px var(--abi, #fff); }
+.abi-mini { position: absolute; right: -9px; top: -7px; width: 19px; height: 19px; display: none; align-items: center; justify-content: center; background: #1c1511; box-shadow: 0 0 0 2px #0f0b08; }
 .abi-mini.shown { display: flex; }
 .abi-mini.spent { opacity: 0.45; }
 /* no place for it here: the sign goes pale behind a bar */
@@ -32,13 +32,13 @@
 .abi-badge.cant .abi-ring { opacity: 0.2; }
 .abi-badge.cant::after { content: ''; position: absolute; left: 22%; right: 22%; top: calc(50% - 1.5px); height: 3px; background: #e6d9be; box-shadow: 0 0 0 1px #0c0907; transform: rotate(-45deg); }
 /* the second may follow now */
-.abi-badge.chain .abi-mini { width: 24px; height: 24px; right: -9px; top: -11px; box-shadow: 0 0 0 2.5px var(--abi, #fff), 0 0 0 4px #0c0907; }
+.abi-badge.chain .abi-mini { width: 21px; height: 21px; right: -10px; top: -10px; box-shadow: 0 0 0 2px var(--amber), 0 0 0 4px #0f0b08; }
 .abi-next { position: absolute; left: calc(50% - 272px * var(--gui, 1)); bottom: calc(16px + var(--sb, 0px)); transform: translate(-100%, 0); max-width: calc(50vw - 290px * var(--gui, 1)); padding: 4px 9px; font-size: 14px; line-height: 1.25; text-align: right; color: #fff3da; background: rgba(20, 15, 12, 0.78); box-shadow: 0 0 0 2px rgba(12, 9, 7, 0.85); opacity: 0; }
-.abi-next.shown { opacity: 1; transition: opacity 0.1s; }
+.abi-next.shown { opacity: 1; transition: opacity 0.1s; } .abi-next.picked { color: var(--amber); font-family: var(--pf); }
 /* one card at a time */
-html:is(.abi-card, .abi-open) .hint-card:not(.abi-hint), html.abi-open :is(#subtitles, .abi-next, .abi-hint) { visibility: hidden !important; }
+html:is(.abi-card, .abi-open) .hint-card, html.abi-open :is(#subtitles, .abi-next) { visibility: hidden !important; }
 /* small and unseen: an eye shut; found: open */
-.abi-eye { position: absolute; left: -24px; top: -8px; width: 20px; height: 14px; display: none; background: #1b1410; box-shadow: 0 0 0 1.5px #0c0907; }
+.abi-eye { position: absolute; left: -10px; top: -10px; z-index: 1; width: 20px; height: 14px; display: none; background: #1b1410; box-shadow: 0 0 0 1.5px #0c0907; }
 .abi-eye.hid, .abi-eye.found { display: block; }
 .abi-eye.hid::before { content: ''; position: absolute; left: 3px; right: 3px; top: 7px; height: 2px; background: #a9c6ff; box-shadow: -1px -2px 0 -0px transparent, 0 0 0 0 #a9c6ff; }
 .abi-eye.hid::after { content: ''; position: absolute; left: 4px; top: 9px; width: 2px; height: 2px; background: #a9c6ff; box-shadow: 5px 0 0 #a9c6ff, 10px 0 0 #a9c6ff; }
@@ -47,31 +47,74 @@ html:is(.abi-card, .abi-open) .hint-card:not(.abi-hint), html.abi-open :is(#subt
 
 /* on a phone it is a button over jump */
 .touch-ui .abi-badge { left: var(--x); top: var(--y); bottom: auto; width: var(--w); height: var(--w); transform: none; pointer-events: auto; touch-action: none; display: flex; }
+.touch-ui .abi-badge::before { content: ''; position: absolute; inset: -12px; }
 .touch-ui .abi-key { display: none; }
 .touch-ui .abi:not(.shown) .abi-badge { pointer-events: none; }
 .touch-ui.abi-up #touch-controls .tb-ctx { translate: 0 var(--abi-lift, 0); }
-.touch-ui .abi-next { bottom: auto; top: calc(var(--y) + 14px); left: calc(var(--x) - 8px); transform: translate(-100%, -100%); max-width: none; white-space: nowrap; }
-.touch-ui .abi.left .abi-next { left: calc(var(--x) + var(--w) + 14px); transform: translate(0, -100%); text-align: left; }
+.touch-ui .abi-next { bottom: auto; top: calc(var(--y) + 14px); left: var(--say); transform: translate(-100%, -100%); max-width: none; white-space: nowrap; }
+.touch-ui .abi.left .abi-next { transform: translate(0, -100%); text-align: left; }
 
-/* the wheel: six places, and only the direction counts */
-.abi-wheel { --r: 118px; position: absolute; left: 50%; top: 46%; width: calc(var(--r) * 2 + 74px); height: calc(var(--r) * 2 + 74px); translate: -50% -50%; border-radius: 50%; opacity: 0; transform: scale(0.9); transition: opacity 0.08s, transform 0.12s ease-out;
-  background: radial-gradient(closest-side, rgba(20, 15, 12, 0.88) 0 62%, rgba(20, 15, 12, 0.62) 99%, transparent); }
-.abi-wheel.show { opacity: 1; transform: none; }
-.abi-place { position: absolute; left: 50%; top: 50%; width: 88px; height: 46px; margin: -23px -44px; border-radius: 23px; background: rgba(12, 9, 7, 0.78); box-shadow: 0 0 0 2px rgba(255, 236, 205, 0.22);
-  transform: rotate(var(--at)) translateY(calc(var(--r) * -1)); transition: box-shadow 0.08s, background 0.08s; }
-.abi-half { position: absolute; top: 5px; width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; rotate: calc(var(--at) * -1); transition: scale 0.08s; }
-.abi-half.h0 { left: 6px; } .abi-half.h1 { right: 6px; }
-.abi-half.one { box-shadow: 0 0 0 2.5px var(--abi); background: rgba(255, 236, 205, 0.1); }
-.abi-half.one::after { content: '1'; position: absolute; right: -4px; top: -5px; width: 15px; height: 15px; line-height: 15px; text-align: center; font-size: 11px; color: #1b130e; background: #ffd98a; border-radius: 50%; }
-.abi-place.now { box-shadow: 0 0 0 2px rgba(255, 217, 138, 0.6); }
-.abi-place.on { background: rgba(58, 44, 34, 0.96); box-shadow: 0 0 0 3px #ffd98a; }
-.abi-place.on .one { scale: 1.12; }
-.abi-place.dark { opacity: 0.35; }
-.abi-half.gone { visibility: hidden; }
-.abi-mid { position: absolute; left: 50%; top: 50%; width: 142px; transform: translate(-50%, -50%); text-align: center; }
-.abi-name { font-family: var(--pf); font-size: 17px; line-height: 1.15; color: #fff; text-shadow: var(--sh); }
-.abi-line { font-size: 13px; line-height: 1.3; color: #e6d9be; margin-top: 4px; text-wrap: balance; }
-.abi-foot { position: absolute; left: 50%; top: 100%; transform: translate(-50%, 4px); width: max-content; max-width: min(88vw, 420px); text-align: center; font-size: 13px; color: #efe6d6; text-shadow: 0 1px 2px #000, 0 0 5px #000; }
-@media (max-height: 430px) { .abi-wheel { --r: 104px; top: 45%; } .abi-line { font-size: 12px; } .abi-mid { width: 124px; } .abi-foot { left: auto; right: 100%; top: 50%; transform: translate(-10px, -50%); max-width: 130px; text-align: right; text-wrap: balance; } }
-@media (max-width: 380px) { .abi-wheel { --r: 108px; } }
-@media (prefers-reduced-motion: reduce) { .abi-badge.kick .abi-face, .abi-badge.dud, .abi-badge.turn .abi-face, .abi-badge.turn .abi-mini { animation: none; } .abi-wheel { transition: none; } }
+/* the wheel: six large signs, and what is behind them stays in view; only the direction counts */
+.abi-wheel { --rx: 132px; --ry: 128px; position: absolute; left: 50%; top: 47%; width: 0; height: 0; opacity: 0; transition: opacity 0.08s; }
+.abi-wheel.show { opacity: 1; }
+.abi-place { --d: 68px; position: absolute; left: 0; top: 0; width: var(--d); height: var(--d); margin: calc(var(--d) / -2); display: flex; align-items: center; justify-content: center;
+  border: 8px solid transparent; border-image: var(--f-card) 16 fill / 8px;
+  transform: translate(calc(sin(var(--at)) * var(--rx)), calc(cos(var(--at)) * var(--ry) * -1)); transition: scale 0.09s steps(3); }
+.abi-wheel.quick .abi-place:not(.on), .abi-wheel.quick :is(.abi-foot, .abi-ask) { visibility: hidden; }
+.abi-wheel:not(.help) .abi-mid { display: none; }
+.abi-wheel.help { --rx: 190px; --ry: 172px; }
+.abi-place.none { opacity: 0.35; } .abi-place.none > * { display: none; } /* (something will come here) */
+.abi-place.alone { --d: 56px; }
+.abi-place.coming .abi-sign, .abi-place.coming .abi-what { visibility: hidden; }
+.abi-sign { display: flex; }
+.abi-what { position: absolute; top: calc(100% + 11px); width: 120px; text-align: center; font-family: var(--pf); font-size: 16px; line-height: 1.1; color: var(--cream); text-shadow: 1px 1px 0 #000, 0 0 3px #000; }
+.abi-place:nth-of-type(2) .abi-what { top: auto; bottom: calc(100% + 11px); }
+.abi-place.now { border-image-source: var(--f-key); }
+.abi-place.on { border-image-source: var(--f-on); scale: 1.18; z-index: 1; }
+.abi-place.on .abi-what { color: var(--amber); }
+.abi-place.want::before { content: ''; position: absolute; inset: -14px; border: 3px solid var(--amber); animation: abiwant 0.7s steps(2, jump-none) infinite; }
+@keyframes abiwant { from { opacity: 0.25; } to { opacity: 1; } }
+.abi-place.rests .abi-sign { opacity: 0.3; }
+.abi-wait { position: absolute; font-family: var(--pf); font-size: 18px; color: #fff; text-shadow: 2px 2px 0 #140f0c; }
+.abi-mid { position: absolute; left: 0; top: 0; width: 232px; max-width: none; max-height: none; overflow: visible; padding: 4px 6px 6px; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center; }
+.abi-name { font-family: var(--pf); font-size: 24px; line-height: 1.1; color: var(--amber); text-shadow: var(--sh); }
+.abi-scene { width: 144px; height: 80px; image-rendering: pixelated; display: block; box-shadow: 0 0 0 2px #0f0b08; flex: none; }
+.abi-keys { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1px 3px; font-size: 13px; line-height: 1.2; color: var(--muted); }
+.abi-keys kbd, .les-keys kbd { font-family: var(--pf); font-size: 13px; line-height: 1; padding: 0 1px 2px; color: var(--cream); border: 5px solid transparent; border-image: var(--f-key) 16 fill / 5px; }
+.abi-keys span { margin-right: 7px; } .abi-keys span:last-child { margin-right: 0; } .abi-keys .both { color: var(--cream); }
+.abi-line { font-size: 13px; line-height: 1.35; color: var(--cream); text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; } /* (Chinese breaks after a comma, not inside a word) */
+.abi-ask { display: none; position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; padding: 0 0 3px; font-family: var(--pf); font-size: 16px; color: var(--cream); background: none; border: 6px solid transparent; border-image: var(--f-key) 16 fill / 6px; pointer-events: auto; }
+.touch-ui .abi-wheel.show .abi-ask { display: block; } .touch-ui .abi-wheel.help .abi-ask { left: auto; right: -110px; top: -100px; z-index: 2; }
+.abi-foot { position: absolute; left: 0; top: calc(var(--ry) + 62px); transform: translate(-50%, 0); width: max-content; max-width: min(88vw, 420px); text-align: center; font-size: 13px; color: var(--cream); text-shadow: 1px 1px 0 #000, 0 0 3px #000; }
+.abi-fly { position: absolute; left: 0; top: 0; margin: -22px; z-index: 3; animation: abifly 0.95s cubic-bezier(.5, 0, .3, 1) forwards; }
+@keyframes abifly { 0% { transform: scale(0.4); opacity: 0; } 18% { transform: scale(1.6); opacity: 1; } 45% { transform: scale(1.5); } 100% { transform: translate(calc(var(--dx) * var(--rx)), calc(var(--dy) * var(--ry))) scale(0.75); opacity: 1; } }
+
+/* a lesson: one line at a time, with what it should look like (Course.ts) */
+.les { position: absolute; left: 50%; top: calc(12px + var(--st)); translate: -50% 0; z-index: 41; display: flex; align-items: center; gap: 12px; width: max-content; max-width: min(560px, calc(100vw - 2 * var(--map, 96px) - 60px)); overflow: visible; pointer-events: none; padding: 4px 8px 5px 5px; animation: lesin 0.22s steps(4) both; }
+.les.hidden { display: none; }
+@keyframes lesin { from { opacity: 0; translate: -50% -12px; } to { opacity: 1; translate: -50% 0; } }
+.les-body { min-width: 190px; }
+.les-head { display: flex; align-items: center; gap: 6px; font-family: var(--pf); font-size: 20px; line-height: 1.15; color: var(--amber); text-shadow: var(--sh); }
+.les-head .plus { color: var(--muted); font-size: 16px; }
+.les-line { max-width: 24em; margin-top: 4px; font-size: 17px; line-height: 1.35; color: var(--cream); text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; } /* (Chinese breaks after a comma, not inside a word) */
+.les-line::first-letter { text-transform: uppercase; }
+.les-keys { display: flex; align-items: center; gap: 4px; margin-top: 5px; font-size: 13px; color: var(--muted); }
+.les-keys kbd { opacity: 0.45; font-size: 15px; } .les-keys kbd.due { opacity: 1; border-image-source: var(--f-go); } .les-keys kbd.done { opacity: 1; } .les-keys kbd.down { border-image-source: var(--f-key-dn); }
+.les-foot { font-size: 12px; margin-top: 4px; color: var(--muted); }
+.les button { pointer-events: auto; font-family: var(--pf); font-size: 14px; line-height: 1; padding: 3px 5px 6px; color: var(--cream); background: none; border: 6px solid transparent; border-image: var(--f-key) 16 fill / 6px; }
+.les button.go { border-image-source: var(--f-go); } .les-foot button { margin-right: 6px; }
+.touch-ui .les { max-width: min(430px, calc(100vw - 260px)); gap: 8px; top: calc(6px + var(--st)); padding: 1px 4px 2px 2px; }
+.touch-ui .les .abi-scene { width: 108px; height: 60px; } .touch-ui .les-head { font-size: 16px; } .touch-ui .les-line { font-size: 14px; max-width: 20em; } .touch-ui .les-body { min-width: 130px; }
+/* (the way past it beside the taps, so that the card hides less of what the shadow does) */
+.touch-ui .les:not(.over) .les-body { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: center; column-gap: 10px; } .touch-ui .les:not(.over) :is(.les-head, .les-line) { grid-column: 1 / -1; } .touch-ui .les:not(.over) .les-foot { margin-top: 5px; } .touch-ui .les-keys { gap: 3px; }
+@media (orientation: portrait) { .touch-ui .les { max-width: calc(100vw - 20px); top: calc(56px + var(--st)); } }
+.les.over .abi-scene { display: none; } .les.over { padding: 3px 8px 5px; }
+.touch-ui .les.over { max-width: calc(100vw - 330px); } .touch-ui .les.over .les-body { display: flex; align-items: center; gap: 8px; } .touch-ui .les.over .les-head { display: none; } .touch-ui .les.over .les-line, .touch-ui .les.over .les-foot { margin: 0; flex: none; }
+.touch-ui .les.over .les-line { flex: 0 1 auto; max-width: none; } html.abi-open .touch-ui .les.over .les-foot, html.abi-open.touch-ui .les.over .les-foot { display: none; }
+@media (orientation: portrait) { .touch-ui .les.over { max-width: calc(100vw - 20px); } }
+html.abi-open .les { visibility: hidden; }
+@media (max-height: 430px) { html.abi-open :is(#hearts, #hunger) { opacity: 0.25; } } html.abi-open .les.over { visibility: visible; }
+@media (max-height: 430px) { .abi-wheel { --rx: 116px; --ry: 104px; top: 49%; } .abi-wheel.help { --rx: 160px; --ry: 126px; } .abi-place { --d: 60px; } .abi-wheel.help .abi-place { --d: 50px; } .abi-place.alone { --d: 50px; } .abi-mid { width: 206px; gap: 3px; padding: 0 3px 3px; } .abi-mid .abi-scene { width: 108px; height: 60px; } .abi-name { font-size: 19px; } .abi-line, .abi-keys { font-size: 12px; line-height: 1.25; } .abi-what { top: calc(100% + 7px); font-size: 14px; } .abi-place:nth-of-type(5) .abi-what { top: auto; bottom: calc(100% + 7px); } .abi-foot { display: none; } }
+@media (max-width: 420px) { .abi-wheel.help { --rx: 142px; --ry: 158px; } .abi-mid { width: 190px; } }
+@media (prefers-reduced-motion: reduce) { .abi-badge.kick .abi-face, .abi-badge.dud, .abi-badge.turn .abi-face, .abi-badge.turn .abi-mini, .abi-place.want::before, .les { animation: none; } .abi-wheel, .abi-place { transition: none; } }
+.les-keys.hidden { display: none; }
