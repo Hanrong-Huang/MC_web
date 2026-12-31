@@ -34,7 +34,8 @@ await test('the home map: gates stand open, the run\'s own map is left alone', (
   const [a] = map.all('port');
   assert.equal(map.get(a.x, a.y, a.z), 0);
   assert.equal(riftMap('city').get(a.x, a.y, a.z), B.CRIMSON_FENCE);
-  assert.equal(map.chunks.get(`${X >> 4},${Z >> 4}`), riftMap('city').chunks.get(`${X >> 4},${Z >> 4}`), 'what is the same is shared');
+  const c = map.at('court'), far = `${Math.floor(c.x) >> 4},${Math.floor(c.z) >> 4}`;
+  assert.ok(map.chunks.get(far) === riftMap('city').chunks.get(far) && far !== `${X >> 4},${Z >> 4}`, 'what is the same is shared');
   const way = [Math.floor(px(35)), 13, Math.floor(pz(35))] as const;
   // (compared as a truth: a failure would print two whole maps)
   assert.ok(!riftMap('clock').get(...way) && riftMap(homeOf('clock')).get(...way), 'the bridge in the clocktower is up for good');

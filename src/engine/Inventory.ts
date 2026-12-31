@@ -500,7 +500,7 @@ const RECIPES: Recipe[] = [
   ...tideRecipes({ planks: B.PLANKS, stick: I.STICK, string: I.STRING, clock: I.CLOCK, leather: I.LEATHER }),
   ...WIDE_RECIPES,
   ...bedRecipes(B.WOOL, I.STICK),
-  ...folkRecipes(INK.SLATE, INK.PAPER, CT.BRASS, CT.IRON),
+  ...folkRecipes(INK.SLATE, INK.PAPER, CT.BRASS, CT.IRON, B.ROOF_TILES, B.SNOW_BLOCK),
 ];
 
 function mirror(shape: number[][]): number[][] {

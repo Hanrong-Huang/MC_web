@@ -2,7 +2,7 @@
 
 import { MOB_ITEMS, MOB_LABELS, NEW_CAPTURABLE } from './mobs/kinds';
 import { PET_BED, PET_ITEMS } from './pets/items';
-import { FOLK_ITEMS } from '../rifts/folk/items';
+import { FOLK_ITEMS, FOLK_THINGS } from '../rifts/folk/items';
 import { bedShape, defineBed } from './pets/bed';
 import { defineClock } from '../rifts/clock/blocks';
 import { defineNether } from './nether/blocks';
@@ -2361,6 +2361,7 @@ for (const list of [PLACEABLE, CREATIVE_ITEMS]) {
 }
 CREATIVE_ITEMS.splice(CREATIVE_ITEMS.indexOf(B.ACTIVATOR_RAIL) + 1, 0, I.MINECART);
 // the weapons of the rifts (rifts/folk, ids 670-689)
+for (const d of FOLK_THINGS) itemDef(d);
 for (const [i, d] of FOLK_ITEMS.entries()) { itemDef(d); CREATIVE_ITEMS.splice(CREATIVE_ITEMS.indexOf(I.DIAMOND_SWORD) + 1 + i, 0, d.id); }
 for (const [i, d] of PET_ITEMS.entries()) { itemDef(d); CREATIVE_ITEMS.splice(CREATIVE_ITEMS.indexOf(I.MOB_CATCHER) + 1 + i, 0, d.id); }
 // items the creatures module brings (boats)

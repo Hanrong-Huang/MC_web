@@ -17,6 +17,8 @@ import { B } from '../../engine/Blocks';
 import type { Spot } from '../build';
 import type { Actor } from '../run/Actors';
 import { OUT } from '../run/Guide';
+import type { Cast } from '../folk/cast';
+import { cityCast } from './folk';
 import { Level, type Air, type Cue, type Goal, type Part } from '../run/Level';
 import type { Run } from '../run/Run';
 import { RiftUI } from '../run/UI';
@@ -78,9 +80,21 @@ interface Fight {
   took: number;
 }
 
+/** It snows again, on both of them. */
+function snowing(run: Run, dt: number): void {
+  const p = run.player.pos;
+  for (let i = 0, n = particles.room(0.8) ? dt * 95 : 0; i < n; i++) {
+    if (i + 1 > n && Math.random() > n - i) break;
+    const low = Math.random() < 0.55, x = p.x + (Math.random() - 0.5) * 34, z = p.z + (Math.random() - 0.5) * 34, mid = (LOW + HIGH) / 2, v = 1.5 + Math.random() * 0.8;
+    particles.add({ kind: P.DOT, x, y: mid + (low ? 1 : -1) * Math.random() * 7, z, vx: (Math.random() - 0.5) * 0.7, vy: low ? -v : v, vz: (Math.random() - 0.5) * 0.7, life: 5.5, size: 0.05 + Math.random() * 0.03, grow: 0, r: 0.9, g: 0.93, b: 0.98, a: 0.85, lit: LIT.SELF, inT: 0.5, outT: 0.8 });
+  }
+}
+
 export class City extends Level {
   readonly manner = new Chips(this.run, { cut: 0xf3e3c2, charged: 0xe8963c, counter: 0x7fb9c9, bits: [0x46525f, 0x5d6a77, 0x8a5a3c], dust: 0xc4b294 });
   override readonly made = 'tile';
+  override readonly twin = true;
+  override get cast(): Cast { return cityCast; }
   readonly parts: Part[];
   readonly air: Air;
   readonly court: Court;
@@ -240,7 +254,7 @@ this.stray = []; this.lie = STRAY.filter((q) => q[1] < from + 4);
   }
 
   override home(): void { this.court.settle(); this.place.way(false); }
-  override dwell(dt: number): void { this.court.rest(dt); this.place.update(dt); }
+  override dwell(dt: number): void { this.court.rest(dt); this.place.update(dt); snowing(this.run, dt); }
 
   private wave(f: Fight, n: number): void {
     f.wave = n; f.t = 0; f.next = 0.15;
@@ -278,6 +292,15 @@ this.stray = []; this.lie = STRAY.filter((q) => q[1] < from + 4);
     if (!best) return;
     a.blink(best.x, a.up > 0 ? best.y : best.y - a.kind.box.h, best.z);
   }
+
+  /** The hook goes over and brings them along, whoever carries a shield too: only a house is too much for it. */
+  override snatch(x: number, z: number, r: number): number {
+    const up = this.run.player.up; let n = 0;
+    for (const a of this.run.actors.list) if (!a.dead && a.up !== up && !a.n.over && !loose(a) && a.kind !== cask && a.kind.weight < 0.8 && Math.hypot(a.pos.x - x, a.pos.z - z) < r + a.kind.box.w / 2) { this.pull.take(a); n++; }
+    return n;
+  }
+  /** The pedlar's lodestone: it counts like a medal. */
+  gift(): void { (this.run.save.bag ??= {}).faststone = 1; this.pull.medals++; }
 
   // --- each frame -----------------------------------------------------------------------------------
 

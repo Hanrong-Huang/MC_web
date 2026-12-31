@@ -7,7 +7,7 @@ import type { Run } from '../run/Run';
 import { BEAT } from './Again';
 import { M } from '../../engine/gfx/Marks';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
-import { GREAT_BRUSH, IRON_FAN, MATCH_STAFF, PAPER_KNIFE, PENDULUM, RETURNING_BOW, SECOND_HAND, SLINGSHOT } from './items';
+import { EAVE_HOOK, GREAT_BRUSH, IRON_FAN, MATCH_STAFF, MIRROR_BLADES, PAPER_KNIFE, PENDULUM, RETURNING_BOW, SECOND_HAND, SLINGSHOT, SNOW_BELL } from './items';
 
 type Dir = { x: number; y: number; z: number };
 export interface Arm {
@@ -43,6 +43,28 @@ function clearWay(run: Run, f: { x: number; z: number }, far: number): number {
   let l = 0;
   while (l < far && free(l + r + 0.2)) l += 0.2;
   return l;
+}
+
+/** On a cord, straight to you: they land before your feet. */
+function reel(run: Run, a: Actor): void {
+  const p = run.player.pos, x = p.x - a.pos.x, z = p.z - a.pos.z, l = Math.hypot(x, z) || 1, w = 1 - a.kind.weight * 0.8, v = Math.min(20, Math.max(0, l - 1.6) * 4.2) * w;
+  a.vel.x = x / l * v; a.vel.z = z / l * v; a.vel.y = Math.max(a.vel.y, 3.5 * w); a.onGround = false;
+  a.stun = Math.max(a.stun, 0.8 * w);
+}
+/** The cord itself, from here to there. */
+function cord(run: Run, x: number, y: number, z: number, to: Dir): void {
+  const l = Math.hypot(to.x - x, to.y - y, to.z - z) || 1;
+  run.level.manner.marks.add({ kind: M.CUT, x: (x + to.x) / 2, y: (y + to.y) / 2, z: (z + to.z) / 2, dx: (to.x - x) / l, dy: (to.y - y) / l, dz: (to.z - z) / l, w: l, h: 0.16, bend: 0.03, life: 0.22, color: run.level.paper ? 0x7c2a1e : 0xc8553a, a: 0.95 });
+}
+/** Those a blow of the Mirror Blades meets a second time: across the sky, or where there is none, behind you. */
+function mirrored(run: Run, d: Dir, r: number): Actor[] {
+  const p = run.player, h = Math.hypot(d.x, d.z) || 1, twin = run.level.twin, k = twin ? 1.7 : -1.7, x = p.pos.x + d.x / h * k, z = p.pos.z + d.z / h * k;
+  return run.actors.list.filter((a) => !a.dead && !a.n.over && (twin ? a.up !== p.up : a.up === p.up && Math.abs(a.my - p.pos.y - 1) < 2.4) && Math.hypot(a.pos.x - x, a.pos.z - z) < r + a.kind.box.w / 2);
+}
+/** The shadow of a blow, where it falls. */
+function shade(run: Run, d: Dir, w: number): void {
+  const p = run.player, h = Math.hypot(d.x, d.z) || 1, twin = run.level.twin, k = twin ? 1.7 : -1.7;
+  run.level.manner.marks.add({ kind: M.CUT, x: p.pos.x + d.x / h * k, y: twin ? p.pos.y + (p.up > 0 ? 17 : -15.2) : p.pos.y + p.box.h * 0.6, z: p.pos.z + d.z / h * k, dx: -d.z / h, dy: 0, dz: d.x / h, w, h: twin ? 1.1 : 0.5, bend: 0.3, life: 0.26, color: run.level.paper ? 0x2f3a6c : 0x8fa4dc, a: 0.85 });
 }
 
 /** can't move: held by ink, knocked silly */
@@ -195,6 +217,65 @@ const ARMS: Record<number, Arm> = {
       const p = run.player, y = p.pos.y + p.eyeHeight() - 0.45 * p.size;
       run.crew.again.loose(p.pos.x + d.x * 0.5, y + d.y * 0.5, p.pos.z + d.z * 0.5, d, 11 + 5 * k, 11 + 7 * k, 1.8);
       run.sfx('swish', { pitch: 2 });
+    },
+  },
+  // the third swing throws the hook: whoever it catches is pulled to your feet
+  [EAVE_HOOK]: {
+    swung(run, third, d) {
+      if (!third) return;
+      const p = run.player, y = p.pos.y + p.eyeHeight() - 0.45 * p.size, l = along(run, p.pos.x, y, p.pos.z, d, 8, 1.1).filter((a) => Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) > 2.2).sort((a, b) => Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) - Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z));
+      cord(run, p.pos.x, y, p.pos.z, l[0] ? { x: l[0].pos.x, y: l[0].my, z: l[0].pos.z } : { x: p.pos.x + d.x * 8, y: y + d.y * 8, z: p.pos.z + d.z * 8 });
+      run.sfx('swish', { pitch: 5 });
+      for (const a of l.slice(0, 2)) reel(run, a);
+    },
+    // down on them: all who stand round come in under the next blow
+    slam(run) { const p = run.player; for (const a of run.actors.list) if (!a.dead && a.up === p.up && Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) < 6.5 && Math.abs(a.my - p.pos.y - 1) < 2.6) reel(run, a); },
+    // held: far out along the ground. Where a street hangs over you it goes up there too, and they come down on your side of the sky
+    charged(run, d, k, hit) {
+      const p = run.player, y = p.pos.y + p.eyeHeight() - 0.45 * p.size, l = 9 + 4 * k, h = Math.hypot(d.x, d.z) || 1, x = p.pos.x + d.x / h * 3, z = p.pos.z + d.z / h * 3, n = run.level.snatch(x, z, 3 + 1.6 * k);
+      if (run.level.twin) cord(run, p.pos.x, y, p.pos.z, { x, y: p.pos.y + (p.up > 0 ? 17 : -15), z });
+      if (n) { run.sfx('sweep', { pitch: 3 }); run.punch(0, 4); }
+      const f = along(run, p.pos.x, y, p.pos.z, d, l, 1.4);
+      cord(run, p.pos.x, y, p.pos.z, { x: p.pos.x + d.x * l, y: y + d.y * l, z: p.pos.z + d.z * l });
+      for (const a of f) if (hit(a, 0.9 + 0.4 * k, 0, 0)) reel(run, a);
+    },
+  },
+  // every blow falls twice: here, and straight across on the other street. Without one: behind you
+  [MIRROR_BLADES]: {
+    swung(run, third, d) {
+      const l = mirrored(run, d, third ? 2.9 : 2.2);
+      shade(run, d, third ? 4.2 : 3);
+      for (const a of l) if (run.actors.hit(a, { dmg: third ? 9 : 5, x: a.pos.x - d.x, z: a.pos.z - d.z, push: third ? 5 : 2, lift: third ? 4 : 1.5, heavy: third, stop: 0.03, from: 'world' })) {
+        run.combat.chain();
+        run.level.manner.blow({ a, x: a.pos.x, y: a.my, z: a.pos.z, d, big: third, how: null, first: false, far: run.level.twin ? 2 : 1, step: 0 });
+      }
+    },
+    slam(run) { const p = run.player; for (const a of mirrored(run, p.aimDir(), 4)) if (run.actors.hit(a, { dmg: 11, x: p.pos.x, z: p.pos.z, push: 5, lift: 6, heavy: true, stop: 0.04, from: 'world' })) run.combat.chain(); },
+    // held: all the way round, on both streets
+    charged(run, d, k, hit) {
+      const p = run.player, r = 3.2 + 1.2 * k, twin = run.level.twin;
+      for (let i = 0; i < 4; i++) { const u = i * 1.571, q = { x: d.x * Math.cos(u) - d.z * Math.sin(u), y: 0, z: d.z * Math.cos(u) + d.x * Math.sin(u) }; run.level.manner.heave(p.pos.x, p.pos.y + p.box.h * 0.55, p.pos.z, q, k * 0.6, r * 0.8); if (twin) shade(run, q, 4.4); }
+      for (const a of run.actors.list) if (!a.dead && !a.n.over && Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) < r + a.kind.box.w / 2 && (twin && a.up !== p.up || Math.abs(a.my - p.pos.y - 1) < 2.4)) if (hit(a, 1.05 + 0.55 * k, 5, 5)) run.combat.chain();
+    },
+    finish(run) { run.flip.refill(); },
+  },
+  // it rings, and it gets cold: whoever is cold is slow, and in the end stands still
+  [SNOW_BELL]: {
+    cut: (a) => (a.n.chill > 0 ? (stuck(a) ? 1.7 : 1.3) : 1),
+    swung(run, third) {
+      if (!third) return;
+      const p = run.player;
+      run.sfx('hour', { pitch: 9, vol: 0.3 });
+      for (const a of run.actors.list) if (!a.dead && Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) < 5 && (run.level.twin || Math.abs(a.my - p.pos.y - 1) < 3)) run.crew.snow.chill(a, 2.6);
+      run.crew.snow.flakes(p.pos.x, p.pos.y + 1, p.pos.z, 1, 16, 0);
+    },
+    slam(run) { const p = run.player; run.crew.snow.fall(p.pos.x, p.pos.y + 1, p.pos.z, 4.5, 2.5); },
+    charged(run, _d, k, hit) {
+      const p = run.player;
+      run.sfx('hour', { pitch: 4, vol: 0.45 });
+      run.crew.snow.fall(p.pos.x, p.pos.y + 1, p.pos.z, 5.5 + 2 * k, 4 + 2 * k);
+      for (const a of run.actors.list) if (!a.dead && Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) < 3.6 + k && Math.abs(a.my - p.pos.y - 1) < 2.6) hit(a, 0.7 + 0.4 * k, 6, 4);
+      run.crew.snow.flakes(p.pos.x, p.pos.y + 1, p.pos.z, 1.5, 26, 0);
     },
   },
   // it has a beat of its own: whoever strikes as it passes the middle strikes much harder
