@@ -271,6 +271,8 @@ export class Player {
   private placeCooldown = 0;
   /** Does a block put down here slide away at once into a gap of its own? */
   slidesOff: ((id: number, x: number, y: number, z: number) => boolean) | null = null;
+  /** The place of its own that a block in hand has close by, when you look about there. */
+  settles: ((id: number) => { x: number; y: number; z: number } | null) | null = null;
   /** a rift's weapon held to strike harder (rifts/folk/abroad.ts) */
   readonly heldBlow = new HeldBlow();
   /** ... and what that costs: the arm swings, the edge wears */
@@ -2267,6 +2269,14 @@ export class Player {
     // hand to place against it instead)
     if (clicked && this.rules?.busy?.() && this.toRule(held)) return;
     if (clicked && this.placeCooldown <= 0 && !isOrb(held?.id) && this.useCreature()) return;
+    // (something with a place of its own goes there, if you look about that way)
+    const own = clicked && held && this.placeCooldown <= 0 ? this.settles?.(held.id) : null;
+    if (own && this.deps.world.setBlock(own.x, own.y, own.z, held!.id)) {
+      this.placeCooldown = 0.3; this.placed = true;
+      this.deps.renderer.triggerSwing();
+      if (this.mode === 'survival') this.inventory.consumeSelected(); else this.inventory.onChange();
+      return;
+    }
     if (this.eatT <= 0 && this.bowCharge <= 0 && !(this.sneaking && held) && !(isOrb(held?.id) && this.creatureInReach()) &&
       this.useBlock(clicked)) {
       this.eatT = 0;

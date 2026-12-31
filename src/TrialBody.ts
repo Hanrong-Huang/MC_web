@@ -1,27 +1,22 @@
 // Places to try the parts of the Nether's body in, each ill as it is found. Only in
 // builds made for trying things out (VITE_TRY): …/#try=wood stands at the edge of
 // the Bellows Wood, …/#try=cliff at the foot of the Updraught, …/#try=ear out on the
-// Listening Flats. What leads you through
-// them is the game's own (nether/guide.ts). Nothing is saved.
+// Listening Flats. What leads you through them is the game's own (nether/guide.ts). Nothing is saved.
 
-import { I, isSolid } from './engine/Blocks';
-import type { EntityManager, MobKind } from './engine/EntityManager';
+import { I } from './engine/Blocks';
 import { lookoutIn, treesNear, type Lookout } from './engine/nether/bellows';
-import { CLIFFS } from './engine/nether/cliffs';
-import { EARS } from './engine/nether/flats';
 import { N } from './engine/nether/ids';
 import type { LandGen } from './engine/nether/LandGen';
 import { type Ear, earIn, earView } from './engine/nether/listening';
 import type { TideLand } from './engine/nether/TideLand';
 import { cliffIn, gutter, type Cliff } from './engine/nether/updraught';
-import { TREES } from './engine/nether/wood';
 import type { Player } from './engine/Player';
 import type { World } from './engine/World';
 
-const { abs, atan2, cos, floor, hypot, random, round, sin, PI } = Math;
+const { abs, atan2, hypot } = Math;
 
 export type Part = 'wood' | 'cliff' | 'ear';
-interface Host { toast(text: string): void; world: World; player: Player; entities: EntityManager; land: TideLand; go(x: number, y: number, z: number, dim: 'nether'): Promise<unknown> }
+interface Host { toast(text: string): void; world: World; player: Player; land: TideLand; go(x: number, y: number, z: number, dim: 'nether'): Promise<unknown> }
 /** where you begin, and what you look at from there */
 interface Start { x: number; y: number; z: number; ux: number; uz: number; pitch: number }
 interface Kind {
@@ -29,7 +24,6 @@ interface Kind {
   /** once you are there: what you are given */
   begin?(): void;
   /** three times a second */
-  tick?(): void;
   ill(): boolean;
 }
 
@@ -60,7 +54,7 @@ export class TrialBody {
   // --- the Bellows Wood ------------------------------------------------------------
 
   private wood(): Kind {
-    const { land: { wood }, entities, player: p } = this.h;
+    const { land: { wood } } = this.h;
     wood.load(undefined);
     return {
       // the lookout with the most trees before it
@@ -73,12 +67,6 @@ export class TrialBody {
           if (n > most) { most = n; best = l; }
         }
         return best ? { ...best, pitch: 0.16 } : { x: 0, y: 60, z: 0, ux: 1, uz: 0, pitch: 0 };
-      },
-      tick: () => { // two Lampwicks about you at least
-        if (!wood.ill || random() > 0.2) return;
-        let n = 0;
-        for (const e of entities.entities) if ((e.kind as string) === 'lampwick' && !e.dead && !e.pet && hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < 26) n++;
-        if (n < 2) this.come('lampwick', 11, 2);
       },
       ill: () => wood.ill,
     };
@@ -147,17 +135,7 @@ export class TrialBody {
     p.hunger = 20; if (!p.dead) p.hp = Math.min(20, Math.max(8, p.hp + dt * 1.2));
     if ((this.t -= dt) > 0) return;
     this.t = 0.3;
-    this.kind.tick?.();
     if (!this.said && !this.kind.ill()) { this.said = true; this.h.toast('This part is well again. Reload the page to start over'); }
-  }
-
-  /** One of a kind, some way off, `up` over the ground. */
-  private come(kind: string, far: number, up: number): void {
-    const { player: p, world: w, entities } = this.h, a = random() * PI * 2, d = far + random() * 5, x = floor(p.pos.x + cos(a) * d), z = floor(p.pos.z + sin(a) * d);
-    let y = floor(p.pos.y) + 8;
-    while (y > 41 && !isSolid(w.getBlock(x, y - 1, z))) y--;
-    if (abs(y - p.pos.y) > 16 || y <= 41 || isSolid(w.getBlock(x, y + up, z))) return;
-    entities.spawnMob(kind as MobKind, x + 0.5, y + up, z + 0.5);
   }
 
   dispose(): void { this.gone = true; }

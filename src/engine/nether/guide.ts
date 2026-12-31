@@ -36,7 +36,9 @@ export interface Lead {
   count: Msg; done: number;
   /** not now (the lava is over it): nobody is shown the way */
   wait?: boolean;
-  /** cells to be drawn round, the first time */
+  /** what there is to see: an arrow at the edge of the picture turns you to it */
+  look?: V3;
+  /** cells to be drawn round */
   cells?: V3[];
 }
 export interface Part {
@@ -45,6 +47,8 @@ export interface Part {
   first: string; bit: number;
   /** colour of its lights */
   hue: [number, number, number];
+  /** said when all of it is well, and the full count */
+  last: Msg; full: Msg;
   lead(p: V3): Lead | null;
 }
 
@@ -52,6 +56,8 @@ export interface Part {
 const LOST = 24, LATER = 45;
 /** how long it is shown, how long a new line stays large */
 const SHOW = 20, FRESH = 6;
+/** how long it is said that a place is well, and how long before the next ill one is brought up */
+const PRAISE = 9, REST = 16;
 
 export class BodyGuide {
   private line: HTMLElement; private words: HTMLElement; private count: HTMLElement; private note: HTMLElement;
@@ -63,6 +69,7 @@ export class BodyGuide {
   private best = Infinity; private still = 0; private show = 0; private driftT = 0;
   private noted: Msg | undefined; private counted = '';
   private box: THREE.Mesh; private boxed = ''; private t = 0;
+  private praise = 0; private rest = 0;
   private v = new THREE.Vector3();
 
   constructor(private h: LandHost, private root: HTMLElement, private g: LandGen, private parts: Part[], private say: (bit: number, text: string) => void) {
@@ -88,6 +95,14 @@ export class BodyGuide {
   /** Take this part up first, wherever you are. */
   begin(place: Place): void { this.cur = this.parts.find((q) => q.place === place) ?? null; this.leaveT = -120; }
 
+  /** Is it this place that you are about? */
+  about(place: Place): boolean { return this.cur?.place === place && !!this.lead; }
+  /** Are you at the very spot where something is to be done, or is it just getting well? */
+  busy(): boolean {
+    const l = this.lead, me = this.h.player.pos;
+    return this.praise > 0 || !!l && (l.id === 'up' || !!l.at && hypot(l.at.x - me.x, l.at.z - me.z) < 20);
+  }
+
   /** The key for tips: show me the way. False when nothing is wanted here. */
   ask(): boolean {
     if (!this.lead) { // (nothing is wrong just here: to the nearest place where something is)
@@ -96,6 +111,7 @@ export class BodyGuide {
       let to: Part | null = null, bd = 260;
       for (const q of this.parts) { const at = q.lead(me)?.at, d = at ? hypot(at.x - me.x, at.z - me.z) : 1e9; if (d < bd) { bd = d; to = q; } }
       if (!to) return false;
+      this.rest = 0;
       this.cur = to; this.leaveT = -120; this.look(me);
       if (!this.lead) return false;
     }
@@ -112,6 +128,7 @@ export class BodyGuide {
     this.t += dt;
     this.line.style.visibility = on ? '' : 'hidden';
     if (!on || p.dead) { this.mark.classList.remove('show'); this.box.visible = false; if (this.h.world.dimension !== 'nether') this.drop(); return; }
+    if (this.rest > 0) { this.rest -= dt; if (this.praise > 0 && (this.praise -= dt) <= 0) { this.praise = 0; this.drop(); this.lookT = 0; } }
     if ((this.lookT -= dt) <= 0) { this.lookT = 0.25; this.look(me); }
     if (this.fresh > 0 && (this.fresh -= dt) <= 0) this.line.classList.remove('fresh');
     const l = this.lead, at = l?.at ?? null, d = at ? hypot(at.x + 0.5 - me.x, (at.y - me.y) * 0.5, at.z + 0.5 - me.z) : 0;
@@ -134,12 +151,16 @@ export class BodyGuide {
 
   private look(me: V3): void {
     const place = this.g.placeAt(me.x, me.z), here = this.parts.find((q) => q.place === place) ?? null, own = here?.lead(me) ?? null;
-    if (here && own) this.say(here.bit, here.first);
     let part = this.cur, lead = part ? part.lead(me) : null;
+    // (all of it is well: that is said, and then there is a rest)
+    if (part && !lead && this.lead && !this.praise) { this.praise = PRAISE; this.rest = PRAISE + REST; }
+    if (part && this.praise > 0) lead = { id: 'well', text: part.last, at: null, near: 0, done: 1, count: part.full };
     const far = lead?.at ? hypot(lead.at.x - me.x, lead.at.z - me.z) : lead ? 0 : 1e9;
     // (what you are about stays, also over a border or a detour; only well away from it something else takes its place)
     this.leaveT = part && here !== part ? this.leaveT + 0.25 : min(0, this.leaveT);
     if (!lead || (own && here !== part && this.leaveT > 4 && far > 40) || (this.leaveT > 30 && far > 60) || far > 170) { part = own ? here : null; lead = own; this.leaveT = 0; }
+    if (part !== this.cur && this.rest > 0) { part = null; lead = null; }
+    if (part && part === here && own) this.say(part.bit, part.first);
     const was = this.lead;
     this.cur = part; this.lead = lead;
     this.line.classList.toggle('hidden', !lead);
@@ -150,7 +171,7 @@ export class BodyGuide {
     }
     if (JSON.stringify(lead.count) !== this.counted) { this.counted = JSON.stringify(lead.count); put(this.count, lead.count); }
     // under it: what matters now, or (until the first is done) how to ask
-    const note = lead.note ?? (!lead.done && lead.at && !lead.wait && hypot(lead.at.x - me.x, lead.at.z - me.z) > lead.near + 3 ? touchUI() ? m('The lamp button shows the way') : m('{key} shows the way', { key: keyMsg(bindingFor('tip')) }) : undefined);
+    const note = lead.note ?? (lead.at && !lead.wait && hypot(lead.at.x - me.x, lead.at.z - me.z) > (lead.done ? 26 : lead.near + 3) ? touchUI() ? m('The lamp button shows the way') : m('{key} shows the way', { key: keyMsg(bindingFor('tip')) }) : undefined);
     if (JSON.stringify(note) !== JSON.stringify(this.noted)) { this.noted = note; if (note) put(this.note, note); this.note.classList.toggle('hidden', !note); }
   }
 
@@ -163,11 +184,13 @@ export class BodyGuide {
 
   /** The mark on the place while the way is shown, at the edge of the picture when it is out of sight. */
   private point(at: V3 | null, d: number, near: number): void {
-    const on = !!at && (this.show > 0 && d > max(near, 3) || !this.lead!.done && !!this.lead!.cells && d > 3 && d < 12); // (the first time, the spot itself is marked)
+    const see = this.lead?.look;
+    if (see) at = see;
+    const on = !!see || !!at && (this.show > 0 && d > max(near, 3) || !this.lead!.done && !!this.lead!.cells && d > 3 && d < 12); // (the first time, the spot itself is marked)
     this.mark.classList.toggle('show', on);
     if (!on || !at) return;
     // (a little ahead on the way there, not through the rock)
-    const q = d > 16 ? this.way.ahead(this.h.player.pos, 13) : null;
+    const q = !see && d > 16 ? this.way.ahead(this.h.player.pos, 7) : null;
     const w = this.root.clientWidth, h = this.root.clientHeight, cam = this.h.renderer.camera, v = q ? this.v.set(q.x, q.y + 1.2, q.z) : this.v.set(at.x + 0.5, at.y + 1.2, at.z + 0.5);
     v.applyMatrix4(cam.matrixWorldInverse);
     const behind = v.z > -0.1;
@@ -177,16 +200,17 @@ export class BodyGuide {
     if (behind) { x = (x < 0 ? -1 : 1) * 9; y = max(-3, min(3, y)); }
     const mx = 1 - 72 / w, my = max(0.3, 1 - 190 / h), k = max(abs(x) / mx, abs(y) / my), out = k > 1;
     if (out) { x /= k; y /= k; }
+    else if (see || q) this.mark.classList.remove('show'); // (in view: the lights and the thing itself do)
     this.mark.classList.toggle('out', out);
     this.mark.style.transform = `translate(${((x + 1) / 2 * w).toFixed(1)}px, ${((1 - y) / 2 * h).toFixed(1)}px)`;
     this.mark.style.setProperty('--turn', `${out ? (atan2(x * w, y * h) * 180 / PI).toFixed(0) : 0}deg`);
-    const t = q ? '' : String(round(d)); // (how far it is, on the place itself only)
+    const t = q || see ? '' : String(round(d)); // (how far it is, on the place itself only)
     if (this.far.textContent !== t) this.far.textContent = t;
   }
 
   /** Thin lines round what is to be filled or lit. */
   private outline(l: Lead | null, d: number): void {
-    const cells = l && d < 16 && (!l.done || this.show > 0) ? l.cells : undefined, key = cells ? cells.map((c) => `${c.x},${c.y},${c.z}`).join(' ') : '';
+    const cells = l && d < 16 ? l.cells : undefined, key = cells ? cells.map((c) => `${c.x},${c.y},${c.z}`).join(' ') : '';
     this.box.visible = !!cells?.length;
     if (!cells?.length) return;
     if (key !== this.boxed) {
