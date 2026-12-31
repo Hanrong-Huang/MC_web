@@ -8,7 +8,7 @@ import type { Air, NetherBiome } from '../NetherAtmosphere';
 const c = (r: number, g: number, b: number): THREE.Color => new THREE.Color(r, g, b);
 export const TIDE_AIR: Record<NetherBiome, Air> = {
   // violet dusk, the glass gathering what light there is
-  wastes: { fog: new THREE.Color(0x4a3560), ambient: c(0.21, 0.165, 0.235), glow: c(1.0, 0.45, 0.2), glowK: 0.72, near: 22, far: 112, heat: 0.7, tint: 'rgba(58,30,92,0.42)' },
+  wastes: { fog: new THREE.Color(0x4a3560), ambient: c(0.21, 0.165, 0.235), glow: c(1.0, 0.45, 0.2), glowK: 0.72, near: 30, far: 128, heat: 0.45, tint: 'rgba(58,30,92,0.42)' },
   // smoke lit from inside, brown and amber
   crimson: { fog: new THREE.Color(0x6e3a1c), ambient: c(0.235, 0.15, 0.09), glow: c(1.0, 0.46, 0.13), glowK: 0.85, near: 18, far: 98, heat: 1, tint: 'rgba(104,42,8,0.46)' },
   // the one cool place

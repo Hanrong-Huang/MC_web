@@ -27,6 +27,38 @@ const front = new THREE.Vector4(0, 0, 0, 0);
 /** Fire on its way up from a point, and how far it has come (w; 0: nowhere on its way). */
 export const BEAT: { value: THREE.Vector4 } = { value: front };
 
+export const RINGS_MAX = 8;
+/** Rings on the listening glass: middle x and z, how far the front has come, and the
+ *  hue (a whole number, see RING_HUE) plus how strong it still is. */
+const rings = Array.from({ length: RINGS_MAX }, () => new THREE.Vector4(0, 0, 0, 0));
+(rings as unknown as { clone: () => THREE.Vector4[] }).clone = () => rings;
+for (const v of rings) (v as unknown as { clone: () => THREE.Vector4 }).clone = () => v;
+export const RINGS: { value: THREE.Vector4[] } = { value: rings };
+
+/** (for land that is drawn once a pixel: only where the glass itself is) */
+export const RING_GLSL = /* glsl */ `
+uniform vec4 uRings[${RINGS_MAX}];
+vec3 ringHue(float h) {
+  return h < 0.5 ? vec3(0.82, 0.76, 1.0) : h < 1.5 ? vec3(1.0, 0.72, 0.4) : h < 2.5 ? vec3(1.0, 0.58, 0.68) : h < 3.5 ? vec3(0.76, 0.6, 1.0) : h < 4.5 ? vec3(0.52, 0.8, 1.0) : vec3(0.55, 1.0, 0.82);
+}
+/** the light of every ring that runs over this spot, in steps of a quarter block */
+vec3 ringLight(vec2 at) {
+  vec2 p = (floor(at * 4.0) + 0.5) * 0.25;
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < ${RINGS_MAX}; i++) {
+    vec4 r = uRings[i];
+    float amp = fract(r.w);
+    if (amp < 0.004) continue;
+    float k = r.z - distance(p, r.xy);
+    if (k < 0.0 || k > 16.0) continue;
+    // a bright front, and fainter ones after it
+    float wave = max(0.0, cos(k * 1.57 - 0.6)), lead = 1.5 * exp(-k * 0.19);
+    sum += ringHue(floor(r.w)) * (amp * lead * smoothstep(0.25, 0.75, wave));
+  }
+  return sum;
+}
+`;
+
 export const BREATH_GLSL = /* glsl */ `
 uniform vec4 uBeat;
 /** how brightly a vessel shines just now: two beats close together, running upward */

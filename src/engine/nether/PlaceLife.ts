@@ -7,13 +7,14 @@ import { particles } from '../gfx/Particles';
 import type { World } from '../World';
 import { B } from '../Blocks';
 import { choirNear, type Choir } from './built';
-import { N } from './ids';
+import { N, PITCH } from './ids';
 import type { LandGen } from './LandGen';
 import type { LandHost } from './TideLand';
+import type { Flats } from './flats';
 import type { Wood } from './wood';
 
 /** steps of the note block for the five glasses, and their hues */
-const PITCH = [0, 3, 7, 10, 12], HUE = [0.1, 0.96, 0.73, 0.57, 0.42];
+const HUE = [0.1, 0.96, 0.73, 0.57, 0.42];
 /** how long you may stand on the crust, and when it closes again */
 const MELT = 1, SET = 9;
 
@@ -35,13 +36,14 @@ export class PlaceLife {
   cover: () => boolean = () => false;
   private emberT = 0;
 
-  constructor(private host: LandHost, private land: LandGen, readonly wood: Wood) {}
+  constructor(private host: LandHost, private land: LandGen, readonly wood: Wood, readonly flats: Flats) {}
 
-  clear(): void { this.wood.clear(); this.vents.length = 0; this.choir = null; this.melted.length = 0; this.onGlass = ''; }
+  clear(): void { this.wood.clear(); this.flats.clear(); this.vents.length = 0; this.choir = null; this.melted.length = 0; this.onGlass = ''; }
 
   update(dt: number): void {
     const { player: p, world: w } = this.host;
     this.wood.update(dt);
+    this.flats.update(dt);
     if (p.dead) return;
     this.scanT -= dt;
     if (this.scanT <= 0) { this.scanT = 0.5; this.scan(); }
@@ -144,6 +146,7 @@ export class PlaceLife {
     (this.host.audio as AudioEngine).noteBlock('chime', PITCH[note], vol);
     particles.note(x, y + 0.6, z, HUE[note]);
     for (let i = 0; i < 4; i++) particles.glint(x + Math.random() - 0.5, y + 0.2, z + Math.random() - 0.5, 1);
+    this.flats.ring(x, z, 0.42 * vol, note + 1);
   }
 
   private tread(w: World): void {
@@ -155,7 +158,7 @@ export class PlaceLife {
     if (key === this.onGlass) return;
     this.onGlass = key;
     this.sing(note, p.pos.x, p.pos.y, p.pos.z, 1);
-    if (pad >= 0 && c && this.shut(c)) this.answer(c, pad);
+    if (pad >= 0 && c && (this.shut(c) || this.flats.waits(c)) && !this.flats.gaps(c)) this.answer(c, pad);
   }
 
   private shut(c: Choir): boolean { return this.host.world.getBlock(c.x, c.y - 1, c.z) === N.GLASS_CRACKED; }
@@ -167,7 +170,8 @@ export class PlaceLife {
     if (this.step < c.tune.length) return;
     this.step = 0;
     this.host.audio.play('level');
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+    this.flats.wake(c);
+    if (this.shut(c)) for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
       this.host.world.setBlock(c.x + dx, c.y - 1, c.z + dz, B.AIR);
       particles.blockBurst(c.x + dx, c.y - 1, c.z + dz, N.GLASS_CRACKED, 5);
     }
@@ -179,10 +183,11 @@ export class PlaceLife {
     if (!c) return;
     this.songT -= dt;
     if (this.songT > 0) return;
-    if (!this.shut(c)) { this.songT = 5; return; }
+    if (!this.shut(c) && !this.flats.waits(c)) { this.songT = 5; return; }
     if (++this.song >= c.tune.length) { this.song = -1; this.songT = 5.5; return; }
     this.songT = 0.62;
     const p = c.pads[c.tune[this.song]];
+    if (this.flats.answer(c, p.note)) return; // (that note is gone from here: what is left of it answers from out there)
     this.sing(p.note, p.x + 1, c.y, p.z + 1, 0.7);
     for (let i = 0; i < 6; i++) particles.ember(p.x + Math.random() * 2, c.y + 0.1, p.z + Math.random() * 2, 2.2);
     this.host.tune?.();

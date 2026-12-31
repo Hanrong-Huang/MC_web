@@ -39,6 +39,8 @@ const TABLE: [RegExp, Surface][] = [
   [/^(ice|packed_ice)$/, { relief: -0.25, gloss: [0.8, 0.95] }],
   [/^(obsidian|coal_block)$/, { relief: 0.7, gloss: [0.55, 0.9] }],
   [/^(quartz_block|smooth_stone|smooth_stone_slab_side|calcite|celadon_tiles|prismarine_bricks|sea_lantern)$/, { relief: 0.4, gloss: [0.3, 0.55] }],
+  [/^listening_glass$/, { relief: 0.2, gloss: [0.8, 0.95] }],
+  [/^(dull_listening_glass|split_listening_glass|ear_shell|dumb_glass|hushed_glass)/, { relief: 0.5, gloss: [0.2, 0.45] }],
   // light comes out of the cracks: those are deep
   [/^(magma|glowstone|shroomlight|campfire_ash|steam_vent)/, { relief: -0.5, gloss: [0, 0] }],
   // rock

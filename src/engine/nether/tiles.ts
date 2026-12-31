@@ -61,7 +61,7 @@ export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): v
     ['singing_glass_4', ['#12604f', '#1d8469', '#35a985', '#62cba4', '#9be6c6', '#dbfbec']],
   ];
   GLASS.forEach(([name, cols], n) => {
-    const g = pal(cols);
+    const g = pal(cols).map((q) => mixC(q, hex('#a99fc4'), 0.3)); // (a little of the flats' own colour in each)
     tile(name, () => {
       // three broad faces, each a soft slope of light; one thin bright edge
       const f = fbm(7041 + n, [[4, 0.7, 1], [8, 0.3, 4]], 1.5);
@@ -71,7 +71,7 @@ export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): v
       });
       for (let y = 0; y < 16; y++) { p.set(6, y, mixC(p.get(6, y), g[4], 0.7)); p.mul(5, y, 0.86); p.mul(15, y, 0.8); }
       const r = mulberry32(7031 + n);
-      for (let i = 0; i < 2; i++) { const x = 1 + rnd(r, 13), y = rnd(r, 11); for (let j = 0; j < 4; j++) p.set(x, y + j, mixC(p.get(x, y + j), g[5], 0.6 - j * 0.12)); }
+      for (let i = 0; i < 2; i++) { const x = 1 + rnd(r, 13), y = rnd(r, 11); for (let j = 0; j < 4; j++) p.set(x, y + j, mixC(p.get(x, y + j), g[5], 0.3 - j * 0.06)); }
       return p;
     });
     tile(`${name}_top`, () => {
@@ -203,6 +203,44 @@ export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): v
     for (let i = 0; i < 4; i++) { let x = rnd(r, 16), y = rnd(r, 16); for (let j = 0; j < 5; j++) { p.set(x & 15, y & 15, i === 0 && j < 3 ? '#b8431e' : '#2c1510'); y++; if (r() < 0.5) x += r() < 0.5 ? 1 : -1; } }
     return p;
   });
+
+  // --- the Listening Flats: broad plates of dark glass with a cool sheen, and the same dull and cracked
+  const plates = (cols: string[], seam: string, lit: string): P => {
+    const g = pal(cols), f = fbm(7501, [[4, 0.55], [8, 0.3], [16, 0.15]], 1.2), sc = hex(seam), lc = hex(lit), p = new Px();
+    p.fill((x, y) => { const q = Math.max(0, Math.min(2.99, f(x, y) * 3.2 - 0.1)), i = Math.floor(q); return mixC(g[i], g[Math.min(i + 1, g.length - 1)], q - i); });
+    // (one seam a block, not all the way round: whole panes, not squares)
+    for (let i = 0; i < 16; i++) { p.set(i, 15, mixC(p.get(i, 15), sc, 0.55)); if (i > 2 && i < 13) p.set(i, 0, mixC(p.get(i, 0), lc, 0.22)); p.set(15, i, mixC(p.get(15, i), sc, 0.38)); }
+    return p;
+  };
+  tile('listening_glass', () => plates(['#3a2b60', '#45346f', '#503e7e', '#5c498d'], '#251a42', '#a08cd6'));
+  tile('dull_listening_glass', () => plates(['#4a4155', '#544a5f', '#5e5469', '#695f74'], '#332c3c', '#8b8096'));
+  tile('split_listening_glass', () => {
+    const p = plates(['#453c50', '#4f4659', '#594f64', '#645a6f'], '#2c2534', '#7d7288'), v = voronoi(7508, 5, 1);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (cellAt(v, x, y) !== cellAt(v, (x + 1) & 15, y) || cellAt(v, x, y) !== cellAt(v, x, (y + 1) & 15)) { p.set(x, y, '#1d1724'); p.mul((x + 1) & 15, (y + 1) & 15, 1.2); }
+    return p;
+  });
+  const lip = (cols: string[], edge: string): P => { const p = cinder(7505), g = pal(cols), r = mulberry32(7506); for (let x = 0; x < 16; x++) { const n = 5 + rnd(r, 3); for (let y = 0; y < n; y++) p.set(x, y, y === 0 ? edge : g[y === n - 1 ? 0 : 1 + (x >> 2) % 2]); } return p; };
+  tile('listening_glass_side', () => lip(['#251a42', '#3a2b60', '#503e7e'], '#9d88d8'));
+  tile('dull_listening_glass_side', () => lip(['#332c3c', '#4a4155', '#5e5469'], '#7d7288'));
+  // the shell: laid down in thin layers, each a little paler at its rim
+  const layers = (cols: string[], seed: number): P => { const g = pal(cols), f = fbm(seed, [[4, 0.4, 1], [16, 0.6, 3]], 1.4); return new Px().fill((x, y) => g[clampI([1.2, 0.6, 1.4, 2.3][y & 3] + (f(x, y) - 0.5) * 1.8, cols.length)]); };
+  tile('ear_shell', () => layers(['#2a2048', '#352956', '#413466', '#4f4177'], 7511));
+  tile('ear_shell_rib', () => layers(['#7a68a8', '#8d7cba', '#a294cb', '#b9addc'], 7512));
+  tile('dull_ear_shell', () => layers(['#443c4d', '#4f4659', '#5a5165', '#665d71'], 7511));
+  tile('ear_line', () => { const g = pal(['#dcc4ae', '#e2ccb7', '#e8d4c0', '#eedccb']), f = fbm(7521, [[8, 0.6], [16, 0.4]], 1.2); return new Px().fill((x, y) => g[clampI(0.8 + f(x, y) * 2.6, 4)]); });
+  tile('dull_ear_line', () => rampFill(new Px(), pal(['#312a38', '#3a3242', '#433b4c']), fbm(7521, [[8, 0.6], [16, 0.4]], 1.3), 7522, 0.3));
+  // glass that has gone dumb: the same facets with the light gone out of them
+  const dumb = (spark: boolean): P => {
+    const g = pal(['#4d4558', '#5b5267', '#6a6176', '#7a7186', '#8c8498']), f = fbm(7531, [[4, 0.7, 1], [8, 0.3, 4]], 1.5), r = mulberry32(7532);
+    const p = new Px().fill((x, y) => { const u = x < 6 ? x / 6 : x < 11 ? (x - 6) / 5 : (x - 11) / 5; return g[clampI((x < 6 ? 2.6 : x < 11 ? 1.9 : 1.2) + 0.8 * (1 - u) + (f(x, y) - 0.5) * 1.2, 5)]; });
+    for (let y = 0; y < 16; y++) p.mul(15, y, 0.82);
+    for (let c = 0; c < 2; c++) { let x = 2 + rnd(r, 11), y = rnd(r, 6); for (let j = 0; j < 7; j++) { p.set(x & 15, y, '#393242'); y++; if (r() < 0.5) x++; } }
+    if (spark) for (const [x, y] of [[4, 6], [4, 7], [5, 8], [9, 4], [9, 5], [8, 10], [8, 11]]) p.set(x, y, '#d8ccf0');
+    return p;
+  };
+  tile('dumb_glass', () => dumb(false));
+  tile('hushed_glass', () => dumb(true));
+  tile('dumb_glass_top', () => { const g = pal(['#4d4558', '#6a6176', '#7a7186']), v = voronoi(7535, 6, 1); return new Px().fill((x, y) => { const c = cellAt(v, x, y); return cellAt(v, (x + 1) & 15, y) !== c || cellAt(v, x, (y + 1) & 15) !== c ? g[0] : g[1 + c % 2]; }); });
 
   // --- glowmoss sea
   const MOSS = pal(['#0c4a4c', '#11605f', '#187a74', '#22968a', '#3ab8a4', '#6fdcc4']);

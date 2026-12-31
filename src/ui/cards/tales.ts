@@ -165,7 +165,7 @@ export const TALES: Record<string, Tale> = {
     spin: 'Postmark? What postmark? There was never a postmark here.',
   },
   hornstove: {
-    place: 'Glass Waste', clue: 'When it scrapes the ground, stand in front of some glass. And never say that you have eaten.',
+    place: 'Listening Flats', clue: 'When it scrapes the ground, stand in front of some glass. And never say that you have eaten.',
     say: 'Look how thin you are! Shut that door, sit down and eat!', grown: 'One plate stays on the stove. Somebody with a hat is late for supper.',
     tale: 'It lowers its head, scrapes the ground and charges, and it cannot turn. Lead it into glass and it stands there seeing stars. It is not angry with you. You left the door open. Every morning it bakes for forty. Only the Hoglin ever comes.',
     spin: 'Put me down, there is something in the oven!',

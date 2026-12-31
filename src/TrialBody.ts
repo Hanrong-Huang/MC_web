@@ -1,13 +1,16 @@
 // Places to try the parts of the Nether's body in, each ill as it is found. Only in
 // builds made for trying things out (VITE_TRY): …/#try=wood stands at the edge of
-// the Bellows Wood, …/#try=cliff at the foot of the Updraught. Nothing is saved.
+// the Bellows Wood, …/#try=cliff at the foot of the Updraught, …/#try=ear out on the
+// Listening Flats. Nothing is saved.
 
 import { I, isSolid } from './engine/Blocks';
 import type { EntityManager, MobKind } from './engine/EntityManager';
 import { lookoutIn, treesNear, type Lookout } from './engine/nether/bellows';
 import { CLIFFS } from './engine/nether/cliffs';
+import { EARS } from './engine/nether/flats';
 import { N } from './engine/nether/ids';
 import type { LandGen } from './engine/nether/LandGen';
+import { type Ear, earIn, earView } from './engine/nether/listening';
 import type { TideLand } from './engine/nether/TideLand';
 import { cliffIn, gutter, type Cliff } from './engine/nether/updraught';
 import { TREES } from './engine/nether/wood';
@@ -19,7 +22,7 @@ import './trial.css';
 const { abs, atan2, cos, floor, hypot, random, round, sin, PI } = Math;
 const ARROWS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
 
-export type Part = 'wood' | 'cliff';
+export type Part = 'wood' | 'cliff' | 'ear';
 interface Host { root: HTMLElement; world: World; player: Player; entities: EntityManager; land: TideLand; go(x: number, y: number, z: number, dim: 'nether'): Promise<unknown> }
 /** where you begin, and what you look at from there */
 interface Start { x: number; y: number; z: number; ux: number; uz: number; pitch: number }
@@ -47,7 +50,7 @@ export class TrialBody {
   constructor(private h: Host, part: Part) {
     this.box.className = 'try-card mc-panel'; h.root.append(this.box);
     this.off = onLang(() => { this.shown = ''; });
-    this.kind = part === 'wood' ? this.wood() : this.cliff();
+    this.kind = { wood: () => this.wood(), cliff: () => this.cliff(), ear: () => this.ear() }[part]();
     const s = this.kind.start();
     void h.go(s.x + 0.5, s.y, s.z + 0.5, 'nether').then(() => {
       if (this.gone) return;
@@ -121,6 +124,42 @@ export class TrialBody {
           : cliffs.running ? zh ? ['接上了，往上看'] : ['Joined. Look up']
             : zh ? [far < 5 ? '就是这儿，石槽断了' : `最近一处断开的石槽：${way} ${far} 格`, high ? '岩浆涨上来了，先上台阶，等它退下去' : `拿石头把两头接上。离涨潮还有 ${Math.ceil(left / 10) * 10} 秒`, `接好了 ${cliffs.done} 处，还差 ${CLIFFS - cliffs.done} 处`]
               : [far < 5 ? 'Here: the gutter is broken' : `Nearest broken gutter: ${way} ${far} blocks`, high ? 'The lava is in. Go up the ledges until it leaves' : `Lay stone from one end to the other. ${Math.ceil(left / 10) * 10} seconds to the tide`, `${cliffs.done} joined, ${CLIFFS - cliffs.done} to go`];
+      },
+    };
+  }
+
+  // --- the Listening Flats -----------------------------------------------------------
+
+  private ear(): Kind {
+    const { land: { flats }, player: p } = this.h;
+    flats.load(undefined);
+    return {
+      // the ear with the widest floor before it and another not far off
+      start: () => {
+        const all: Ear[] = [];
+        for (let z = -5; z < 5; z++) for (let x = -5; x < 5; x++) { const e = earIn(this.g, x, z); if (e?.pieces.length === 3) all.push(e); }
+        let best = all[0], most = -1e9;
+        for (const e of all) {
+          const c = e.choir;
+          let flat = 0, next = 1e9;
+          for (let k = -8; k < 56; k += 8) for (const u of [-24, -12, 0, 12, 24]) { const y = this.g.standAt(c.x - e.dx * k - e.dz * u, c.z - e.dz * k + e.dx * u, 41, 60); if (y > 40 && abs(y - c.y) < 2) flat++; }
+          for (const o of all) if (o !== e) next = Math.min(next, hypot(o.choir.x - c.x, o.choir.z - c.z));
+          const s = flat - next * 0.05 - hypot(c.x, c.z) * 0.01;
+          if (s > most) { most = s; best = e; }
+        }
+        const v = earView(this.g, best);
+        return { ...v, ux: best.x - v.x, uz: best.z - v.z, pitch: 0.12 };
+      },
+      begin: () => { p.inventory.slots[0] = { id: I.IRON_PICK, count: 1 }; p.inventory.onChange?.(); },
+      goal: () => flats.deaf && !flats.waking ? flats.nearest(p.pos.x, p.pos.z) : null,
+      lines: (zh, way, far) => {
+        if (!flats.deaf) return zh ? ['整片听原都听得见了', '走一走，跳一跳，看脚下的圈跑出去', '想从头再来，刷新页面'] : ['The flats can hear again', 'Walk, jump, and watch the rings run out', 'Reload the page to start again'];
+        if (flats.waking) return zh ? ['声音正绕进耳螺里，抬头看'] : ['The sound winds into the shell. Look up'];
+        const m = flats.nearest(p.pos.x, p.pos.z), left = m ? flats.gaps(m.e.choir) : 0, sum = zh ? `醒了 ${flats.done} 只耳朵，还差 ${EARS - flats.done} 只` : `${flats.done} awake, ${EARS - flats.done} to go`;
+        if (!m) return [sum];
+        if (m.what === 'gap') return zh ? [far < 3 ? '填进这个缺口' : `把它带回圈里：${way} ${far} 格`, '缺口后面的细柱子，还留着自己的颜色', sum] : [far < 3 ? 'Put it into this gap' : `Take it back to the circle: ${way} ${far} blocks`, 'The slim pillar behind each gap still shows its colour', sum];
+        if (m.what === 'tune') return zh ? [far < 8 ? '听风吹一遍，再照着踩一遍' : `圈补齐了，回去踩曲子：${way} ${far} 格`, '哪块亮就记哪块，按顺序踩五下', sum] : [far < 8 ? 'Listen to the wind play it, then walk it' : `The circle is whole. Go back and walk the tune: ${way} ${far} blocks`, 'Remember which light up, and step on the five in turn', sum];
+        return zh ? [far < 4 ? '敲敲这根，还响着' : `有块琉璃还在应声：${way} ${far} 格`, `风吹到缺的音，远处会亮一圈。敲下来带回去，还缺 ${left} 块`, sum] : [far < 4 ? 'Knock on this one: it still sounds' : `A piece still answers: ${way} ${far} blocks`, `When the wind comes to a missing note, a ring lights far off. Break it loose and bring it back: ${left} missing`, sum];
       },
     };
   }

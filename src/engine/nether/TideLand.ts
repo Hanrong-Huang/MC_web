@@ -17,9 +17,10 @@ import { SeaMesh } from './SeaMesh';
 import { TideSign } from './TideSign';
 import type { Tide } from './tide';
 import { Cliffs, type CliffSave } from './cliffs';
+import { Flats, type FlatSave } from './flats';
 import { Wood, type WoodSave } from './wood';
 
-export interface TideSave { t: number; n: number; seen?: number; wood?: WoodSave; cliffs?: CliffSave }
+export interface TideSave { t: number; n: number; seen?: number; wood?: WoodSave; cliffs?: CliffSave; flats?: FlatSave }
 
 export interface LandHost {
   world: World; player: Player; renderer: Renderer; audio: AudioEngine; entities: EntityManager;
@@ -36,9 +37,10 @@ export class TideLand {
   readonly life: PlaceLife;
   readonly wood: Wood;
   readonly cliffs: Cliffs;
+  readonly flats: Flats;
   private cloak: Cloak;
   private sign: TideSign;
-  /** bits: 1 been here, 2 told about the rising tide, 4 about the tunes, 8 the forge, 16 the market, 32 and 64 about the soot, 128 and 512 about the gutter, 256 the ground moved */
+  /** bits: 1 been here, 2 told about the rising tide, 4 about the tunes, 8 the forge, 16 the market, 32 and 64 about the soot, 128 and 512 about the gutter, 256 the ground moved, 1024 to 16384 about the hushed glass */
   private seen = 0;
   private signT = 0;
   private called = false;
@@ -55,16 +57,18 @@ export class TideLand {
     this.wood.tell = (bit, text) => this.tell(bit, text);
     this.cliffs = new Cliffs(host, land, !host.online);
     this.cliffs.tell = this.wood.tell;
-    this.life = new PlaceLife({ ...host, tune: () => this.tell(4, 'The wind plays a tune. Step it on the glass.') }, land, this.wood);
+    this.flats = new Flats(host, land, !host.online);
+    this.flats.tell = this.wood.tell;
+    this.life = new PlaceLife({ ...host, tune: () => this.tell(4, 'The wind plays a tune. Step it on the glass.') }, land, this.wood, this.flats);
     this.cloak = new Cloak(host.player, host.audio, (s) => host.toast(s));
     host.player.lavaCover = this.life.cover = this.cloak.cover;
   }
 
   save(): TideSave | undefined {
-    return this.seen ? { t: Math.round(this.tide.t * 10) / 10, n: this.tide.round, seen: this.seen, wood: this.wood.save(), cliffs: this.cliffs.save() } : undefined;
+    return this.seen ? { t: Math.round(this.tide.t * 10) / 10, n: this.tide.round, seen: this.seen, wood: this.wood.save(), cliffs: this.cliffs.save(), flats: this.flats.save() } : undefined;
   }
   load(s: TideSave | undefined): void {
-    if (!this.host.online) { this.wood.load(s?.wood); this.cliffs.load(s?.cliffs); }
+    if (!this.host.online) { this.wood.load(s?.wood); this.cliffs.load(s?.cliffs); this.flats.load(s?.flats); }
     if (!s) return;
     this.tide.set(Number(s.t) || 0);
     this.tide.round = Math.max(0, Math.floor(Number(s.n) || 0));
@@ -121,5 +125,5 @@ export class TideLand {
     this.called = w;
   }
 
-  dispose(): void { this.host.player.lavaCover = null; this.wood.dispose(); this.cliffs.dispose(); this.sea.dispose(); this.sign.dispose(); }
+  dispose(): void { this.host.player.lavaCover = null; this.wood.dispose(); this.cliffs.dispose(); this.flats.dispose(); this.sea.dispose(); this.sign.dispose(); }
 }

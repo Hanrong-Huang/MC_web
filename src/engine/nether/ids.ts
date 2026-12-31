@@ -39,6 +39,14 @@ export const N = {
   SAC_DRY: 730, DRY_WOOD: 731, DRY_SOIL: 732, DRY_GRASS: 733, SOOT: 734,
   /** a vessel of the Updraught (updraught.ts), and one that nothing runs in */
   VEIN: 735, VEIN_COLD: 736,
+  /** the Listening Flats (listening.ts): a floor that every step runs out over in rings,
+   *  the coiled shell, its ribs and the line of light that winds into it; and all of it dull */
+  EAR: 737, EAR_DULL: 738, SHELL: 739,
+  SHELL_RIB: 745, EAR_LINE: 746, SHELL_DULL: 747, EAR_LINE_DULL: 748,
+  /** singing glass that has gone dumb, and a piece that only waits for a knock */
+  GLASS_DUMB: 749, GLASS_HUSHED: 750,
+  /** where the dull floor has split */
+  EAR_CRACKED: 751,
 
   TIDE_GLASS: 740,
   TIDE_CLOCK: 741,
@@ -46,6 +54,9 @@ export const N = {
   MOLTEN_CLOAK: 743,
   MOLTEN_SCALE: 744,
 } as const;
+
+/** steps of the note block for the five glasses */
+export const PITCH = [0, 3, 7, 10, 12];
 
 /** The highest cell the sea fills at low and at high tide. */
 export const LOW_Y = 28, HIGH_Y = 40;
@@ -57,7 +68,7 @@ export const DRY_Y = HIGH_Y + 1;
 export type Place = 'glass' | 'hearth' | 'glowmoss' | 'bone' | 'upflow';
 export const PLACES: readonly Place[] = ['glass', 'hearth', 'glowmoss', 'bone', 'upflow'];
 export const PLACE_NAMES: Record<Place, string> = {
-  glass: 'Glass Waste', hearth: 'Bellows Wood', glowmoss: 'Glowmoss Sea', bone: 'Bone Valley', upflow: 'The Updraught',
+  glass: 'Listening Flats', hearth: 'Bellows Wood', glowmoss: 'Glowmoss Sea', bone: 'Bone Valley', upflow: 'The Updraught',
 };
 
 /** how much taller than wide a sac of the Bellows Wood is, well and slack */

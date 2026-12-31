@@ -7,7 +7,7 @@
 // the shadow lookup when sun shadows are on. With NO_HOLES it never discards, so
 // phone GPUs can skip every pixel that something nearer covers.
 
-import { BREATH_GLSL } from '../nether/breath';
+import { BREATH_GLSL, RING_GLSL } from '../nether/breath';
 import { PET_GLOW_GLSL } from '../pets/glow';
 import { INK_GLSL, PENCIL_GLSL } from '../../rifts/ink/wash';
 import { SKY_GLSL, FOG_GLSL, TONE_GLSL, SHADOW_GLSL, LIGHT_UNIFORMS_GLSL, TINT_GLSL, VOLUME_GLSL } from './Env';
@@ -140,7 +140,8 @@ ${FOG_GLSL}
 void main() {
   vUv2 = uv;
   // flag bits above the block light: 1 sway, 2 lava, 4.. soul share (0-7),
-  // 32.. face (0 none, then +x -x +y -y +z -z), 256 glows by itself, 512 breathes, 1024 beats
+  // 32.. face (0 none, then +x -x +y -y +z -z), 256 glows by itself, 512 breathes, 1024 beats,
+  // 2048 a floor that rings run over
   float f = floor(alight.y * 0.5);
   float torch = alight.y - f * 2.0;
   float sway = mod(f, 2.0);
@@ -162,6 +163,8 @@ void main() {
     wp.x += sin(uTime * 1.7 + ph) * 0.028 * gust;
     wp.z += cos(uTime * 1.3 + ph * 1.21) * 0.022 * gust;
   }
+  float rings = step(2047.5, f);
+  f -= rings * 2048.0;
   float beat = f > 1023.5 ? beatAt(wp.xyz) : 1.0;
   if (f > 1023.5) { emit *= beat; torch *= 0.25 + 0.75 * min(beat, 1.0); }
   else if (f > 511.5) { vec4 b = breathe(wp.xyz); wp.xyz = b.xyz; emit *= b.w; torch *= 0.55 + 0.45 * b.w; }
@@ -215,7 +218,7 @@ void main() {
     float n = sin(wp.x * 0.37 + wp.z * 0.21) + sin(wp.z * 0.43 - wp.x * 0.17 + 1.7) + sin((wp.x + wp.z) * 0.093 + wp.y * 0.41);
     vTint *= 1.0 + n * vec3(0.026, 0.012, -0.022);
   }
-  vMat = vec4(lava, emit, (N.y > 0.5 ? 1.0 : 0.4) * max(sky, 0.25), torch * (1.0 - 0.8 * sky * uLightP.x));
+  vMat = vec4(lava, rings > 0.5 ? -max(N.y, 0.0) : emit, (N.y > 0.5 ? 1.0 : 0.4) * max(sky, 0.25), torch * (1.0 - 0.8 * sky * uLightP.x));
 
   gl_Position = projectionMatrix * viewMatrix * wp;
   gl_Position.xy += underwaterWobble(gl_Position, uTime) * uUnder;
@@ -269,6 +272,7 @@ varying vec4 vFog;
 varying vec4 vMat;
 ${SURFACE_GLSL}
 ${SHADOW_GLSL}
+${RING_GLSL}
 #ifdef SHADOWS
 varying vec3 vSh;
 varying vec3 vShE;
@@ -403,6 +407,7 @@ void main() {
     float e = smoothstep(0.25, 0.8, l);
     col = max(col, tex.rgb * e * vMat.y * mix(vec3(1.0), tex.rgb, 0.45) * (0.9 + uLightP.z * e * (1.0 - 0.75 * min(tex.r, min(tex.g, tex.b)))));
   }
+  else if (vMat.y < -0.5) col += ringLight(vWorld.xz) * (0.55 + tex.rgb);
   if (uUnder > 0.5 && vMat.x < 0.5) {
     // eye under water: sunlight caustics dance over everything in view
     float c = uFancy > 0.5 ? caustic(vWorld.xz * 0.2 + vWorld.y * 0.05, uTime * 0.6) : 0.35;
