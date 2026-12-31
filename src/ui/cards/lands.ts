@@ -243,4 +243,26 @@ export const LANDS: Record<string, (form: number) => Setting> = {
     up: 0x90a8b8, down: 0x4a3c28, amb: 0.55, key: { dir: [-0.6, 1, 1], col: 0xffe6b8, k: 1 }, rim: { dir: [0.4, 0.8, -1.3], col: 0xffd890, k: 2 }, lamps: [{ at: [-3.4, 2, 0.6], col: 0xffb050, k: 1.4, r: 6 }, { at: [3.6, 3, -0.4], col: 0xffb050, k: 1.4, r: 6 }],
     ...EYE, fog: { col: 0x24384a, near: 12, far: 28 }, who: { at: [0, 1, -0.5], yaw: -0.35, act: 'perch', phase: 1.1, scale: [2.7, 2.2, 1.7][form] ?? 2 }, lift: 1.2,
     over(c, w, h) { motes(c, w, h, 168, 50, '255,230,170', 0.05, 0.85); edge(c, w, h, 0.5); } }),
+  blocklet: (form) => ({ // on squared paper, where the painting stops and only the pencil goes on
+    sky(c, w, h) {
+      wash(c, w, h, [[0, '#4f8fd0'], [0.45, '#a8d0ec'], [0.66, '#f0e2c4'], [1, '#e8dcc2']]); clouds(c, w, h, 12, 0.08, 0.34, 6, '255,255,255', 0.75); range(c, w, h, 9, 0.66, 0.16, '110,150,120', 0.9); range(c, w, h, 4, 0.7, 0.1, '86,132,84', 1);
+      // the right side was never coloured in: bare paper, torn along a slant
+      const X = (y: number): number => w * (0.7 - y / h * 0.34 + sin(y / h * 31) * 0.012 + sin(y / h * 83) * 0.007);
+      c.save(); c.beginPath(); c.moveTo(w, 0); for (let y = 0; y <= h; y += h / 90) c.lineTo(X(y), y); c.lineTo(w, h); c.closePath(); c.fillStyle = '#efe6d2'; c.fill(); c.clip();
+      const u = w / 15; c.fillStyle = 'rgba(112,150,190,0.34)'; for (let x = 0; x < w; x += u) c.fillRect(floor(x), 0, max0(w / 420) + 1, h); for (let y = 0; y < h; y += u) c.fillRect(0, floor(y), w, max0(w / 420) + 1);
+      c.strokeStyle = 'rgba(70,66,74,0.75)'; c.lineWidth = w / 150; c.lineJoin = 'round';
+      c.beginPath(); c.arc(w * 0.84, h * 0.13, w * 0.075, 0, PI * 2); for (let i = 0; i < 10; i++) { const a = i * PI / 5; c.moveTo(w * 0.84 + sin(a) * w * 0.1, h * 0.13 + Math.cos(a) * w * 0.1); c.lineTo(w * 0.84 + sin(a) * w * 0.135, h * 0.13 + Math.cos(a) * w * 0.135); } c.stroke();
+      c.beginPath(); c.moveTo(w * 0.45, h * 0.64); for (const [x, y] of [[0.56, 0.52], [0.62, 0.57], [0.74, 0.42], [0.86, 0.55], [0.92, 0.5], [1.02, 0.6]]) c.lineTo(w * x, h * y); c.stroke(); c.restore();
+    },
+    build(v) {
+      const P = id('toy_paper'), cols = ['red', 'gold', 'sage', 'blue', 'plum', 'cream'], r = dice(31);
+      v.fill(-10, -3, -13, 10, -1, 3, P); for (let x = -10; x <= 0; x++) for (let z = -13; z <= 3; z++) if (x + z * 0.35 < -2.4 + sin(z * 1.7) * 0.7) v.put(x, -1, z, id('toy_green_felt'));
+      for (const [x, z, h] of [[-5, -5, 4], [-6, -5, 2], [-4, -7, 6], [-7, -7, 5], [-3, -10, 3], [-8, -4, 3]]) for (let y = 0; y < h; y++) v.put(x, y, z, id(`toy_block_${cols[floor(r() * cols.length)]}`));
+      v.put(-4, 6, -7, id('toy_roof')).put(-5, 4, -5, id('toy_roof')); // and on the other side nobody has coloured them yet
+      for (const [x, z, h] of [[4, -5, 3], [5, -5, 5], [6, -7, 7], [3, -9, 2], [7, -4, 2]]) for (let y = 0; y < h; y++) v.put(x, y, z, id(y === h - 1 && h > 3 ? 'toy_lines' : r() < 0.5 ? 'toy_blank' : 'toy_lines'));
+      v.put(-3, 0, 0, id('toy_block_red')).put(3, 0, -1, id('toy_blank')); for (let z = -12; z < -3; z++) v.put(1, -1, z, id('toy_road'));
+    },
+    up: 0xc8dcf0, down: 0xb8a684, amb: 0.72, key: { dir: [-0.7, 1.1, 0.9], col: 0xfff0d0, k: 0.85 }, rim: { dir: [0.7, 0.9, -1.2], col: 0xfff4dc, k: 1.4 }, lamps: [],
+    ...EYE, fog: { col: 0xe4dcc8, near: 13, far: 34 }, who: { at: [form === 2 ? 0.45 : 0, 0, form === 2 ? -1.6 : -0.4], yaw: -0.4, act: 'walk', phase: 0.9, scale: [2.9, 1.9, 1.4][form] ?? 2 }, lift: 1.15,
+    over(c, w, h) { motes(c, w, h, 77, 26, '255,250,235', 0.05, 0.8); edge(c, w, h, 0.28); } }),
 };

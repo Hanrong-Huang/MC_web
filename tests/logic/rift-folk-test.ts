@@ -15,12 +15,13 @@ import { clockCast, formOf, ROAD } from '../../src/rifts/clock/folk';
 import { LAST, px, pz, TOP as DIAL } from '../../src/rifts/clock/plan';
 import { cityCast, EAVES, ROAD as STREETS } from '../../src/rifts/city/folk';
 import { BASE } from '../../src/rifts/city/home';
+import { MOVERS, OUT_THERE } from '../../src/rifts/folk/moving';
 import { giantCast } from '../../src/rifts/giant/folk';
 
 const casts: [string, Cast][] = [['ink', inkCast]];
 for (const [id, cast] of casts) {
   const run = riftMap(id), home = riftMap(homeOf(id));
-  const here = (part: number, atHome: boolean, x: number, flags: string[] = []): Here => ({ home: atHome, part, clues: 0, has: (f) => flags.includes(f), count: () => 0, set: () => {}, run: { map: atHome ? home : run, player: { pos: { x } }, save: { falls: 0 }, t: 0 } as unknown as Here['run'] });
+  const here = (part: number, atHome: boolean, x: number, flags: string[] = []): Here => ({ home: atHome, part, clues: 0, has: (f) => flags.includes(f), count: () => 0, set: () => {}, run: { host: {}, map: atHome ? home : run, player: { pos: { x } }, save: { falls: 0 }, t: 0 } as unknown as Here['run'] });
   let n = 0;
   const bad: string[] = [];
   for (const p of cast.people) for (const s of p.stands) for (const [m, h] of [[run, false], [home, true]] as const) {
@@ -54,7 +55,7 @@ for (const [id, cast] of casts) {
   assert.deepEqual([...new Set(bad)], []);
   const stands = new Set<unknown>();
   for (const atHome of [false, true]) for (let part = 0; part < 5; part++) for (let bits = 0; bits < 32; bits++) for (let x = 20; x < 124; x += 9) for (let z = 5; z < 146; z += 10) {
-    const h = { home: atHome, part, clues: 0, has: () => false, count: () => 0, set: () => {}, run: { map, save: { falls: 0 }, t: 1, player: { pos: { x, y: 40, z } }, level: { below: !!(bits & 1), goal: () => null, hunt: { gone: !!(bits & 2) }, props: { isDown: () => !!(bits & 4), tower: () => ({ state: 'stand' }) }, fights: { get: (q: number) => ({ state: bits & 16 || (bits & 8 && q < 4) ? 'done' : 'wait' }) } } } } as unknown as Here;
+    const h = { home: atHome, part, clues: 0, has: () => false, count: () => 0, set: () => {}, run: { host: {}, map, save: { falls: 0 }, t: 1, player: { pos: { x, y: 40, z } }, level: { below: !!(bits & 1), goal: () => null, hunt: { gone: !!(bits & 2) }, props: { isDown: () => !!(bits & 4), tower: () => ({ state: 'stand' }) }, fights: { get: (q: number) => ({ state: bits & 16 || (bits & 8 && q < 4) ? 'done' : 'wait' }) } } } } as unknown as Here;
     const on = giantCast.people[0].stands.filter((s) => !s.when || s.when(h));
     assert.equal(on.length, 1, `the guard has ${on.length} places in part ${part}`); stands.add(on[0]);
     for (const p of giantCast.people) for (const l of [...(p.barks ?? []), ...p.lines, ...(p.topics ?? []), ...(p.goods ?? [])]) l.when?.(h);
@@ -68,7 +69,7 @@ for (const [id, cast] of casts) {
   const map = riftMap('clock'), home = riftMap(homeOf('clock')), bad: string[] = [];
   const free = (m: typeof map, x: number, y: number, z: number): boolean => { const id = m.get(x, y, z); return !isSolid(id); };
   let n = 0;
-  const here = (s: number, atHome: boolean, years = 2.9): Here => ({ home: atHome, part: 0, clues: 1, has: () => false, count: () => 0, set: () => {}, known: () => [], run: { map, save: { falls: 4, bag: { fast0: 1 } }, t: 1, crew: { purse: { add() {} } }, ui: { guide: { show() {} } }, player: { hp: 10, pos: { x: px(s), y: 40, z: pz(s) } }, level: { s, years, goal: () => null, gift() {} } } }) as unknown as Here;
+  const here = (s: number, atHome: boolean, years = 2.9): Here => ({ home: atHome, part: 0, clues: 1, has: () => false, count: () => 0, set: () => {}, known: () => [], run: { host: {}, map, save: { falls: 4, bag: { fast0: 1 } }, t: 1, crew: { purse: { add() {} } }, ui: { guide: { show() {} } }, player: { hp: 10, pos: { x: px(s), y: 40, z: pz(s) } }, level: { s, years, goal: () => null, gift() {} } } }) as unknown as Here;
   for (const p of clockCast.people) for (const s of p.stands) {
     const x = Math.floor(s.x), y = Math.floor(s.y), z = Math.floor(s.z), runs = [-20, ...ROAD.map((q) => q.from + 1)].some((q) => !s.when || s.when(here(q, false)));
     for (const [m, on] of [[map, runs], [home, !s.when || s.when(here(3, true))]] as const) if (on) { if (!isSolid(m.get(x, y - 1, z))) bad.push(`${p.id} has no ground at ${s.x}, ${s.y}, ${s.z}`); for (let k = 0; k < 2; k++) if (isSolid(m.get(x, y + k, z))) bad.push(`${p.id} stands in a wall at ${s.x}, ${s.y}, ${s.z}`); }
@@ -108,7 +109,7 @@ for (const [id, cast] of casts) {
 
 { // the two cities: everybody has ground under their soles (which may be over them), Eave is never on your street unless there is no other, and the snow leads down to the key
   const map = riftMap('city'), home = riftMap(homeOf('city')), bad: string[] = [];
-  const here = (z: number, up: 1 | -1, atHome: boolean): Here => ({ home: atHome, part: 0, clues: 1, has: () => false, count: () => 0, set: () => {}, known: () => [1], run: { map, save: { falls: 4, bag: {} }, t: 1, crew: { purse: { add() {} } }, ui: { guide: { show() {} } }, player: { hp: 10, up, pos: { x: 48, y: 48, z } }, level: { gift() {} } } }) as unknown as Here;
+  const here = (z: number, up: 1 | -1, atHome: boolean): Here => ({ home: atHome, part: 0, clues: 1, has: () => false, count: () => 0, set: () => {}, known: () => [1], run: { host: {}, map, save: { falls: 4, bag: {} }, t: 1, crew: { purse: { add() {} } }, ui: { guide: { show() {} } }, player: { hp: 10, up, pos: { x: 48, y: 48, z } }, level: { gift() {} } } }) as unknown as Here;
   let n = 0;
   for (const p of cityCast.people) for (const s of p.stands) {
     const up = s.up ?? 1, x = Math.floor(s.x), z = Math.floor(s.z), feet = up > 0 ? Math.ceil(s.y) : Math.floor(s.y) - 1, tall = Math.ceil(p.tall * (p.scale ?? 1) - 0.35);
@@ -181,5 +182,17 @@ for (const [id, cast] of casts) {
   }
   assert.ok(trees > 30 && trees < 700 && water > 60, `${trees} trees, ${water} water`);
   console.log(`ok   the blank paper: ${cells} columns, ${trees} trees, ${water} of water, a way through`);
+}
+{ // one of each finished rift may be asked to move out, once, and only at home
+  const casts = { ink: inkCast, clock: clockCast, city: cityCast, giant: giantCast } as const;
+  for (const [id, cast] of Object.entries(casts)) {
+    const who = cast.people.find((p) => p.id === MOVERS[id as keyof typeof casts]);
+    assert.ok(who, `${id}: nobody to move out`);
+    const q = who.topics?.find((t) => t.id === 'move'), flags = new Set<string>(), at = (home: boolean, band?: object): Here => ({ home, run: { host: { band } }, has: (f: string) => flags.has(f) }) as unknown as Here;
+    assert.ok(q && q.when!(at(true)) && !q.when!(at(false)) && !q.when!(at(true, {})), `${id}: not asked at home, or asked in a shared world`);
+    flags.add(OUT_THERE(who.id)); assert.ok(!q.when!(at(true)), `${id}: asked twice`);
+    assert.equal(cast.people.filter((p) => p.topics?.some((t) => t.id === 'move')).length, 1, `${id}: more than one may go`);
+  }
+  console.log('ok   one of each finished rift may move out into the world');
 }
 void sheet;

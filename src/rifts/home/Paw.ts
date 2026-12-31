@@ -11,7 +11,7 @@ import { RIFT_PETS, type RiftId } from '../ids';
 
 /** whose paw it takes in each rift */
 export const PAWS: Partial<Record<RiftId, RiftId>> = { ink: 'city', clock: 'ink', giant: 'clock', city: 'giant' };
-const NAMES: Record<string, Msg> = { eaves_ray: m('Eaves Ray'), ink_carp: m('Ink Carp'), cog_owl: m('Cog Owl'), fluffling: m('Fluffling') };
+const NAMES: Record<string, Msg> = { eaves_ray: m('Eaves Ray'), ink_carp: m('Ink Carp'), cog_owl: m('Cog Owl'), fluffling: m('Fluffling'), blocklet: m('Blocklet') };
 
 let print: THREE.CanvasTexture | null = null;
 /** The print: a pad and four toes, in white on nothing. */

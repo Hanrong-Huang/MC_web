@@ -9,7 +9,7 @@ import type { Actor } from '../run/Actors';
 /** seconds remembered, and how often */
 const LONG = 8, GAP = 1 / 40;
 
-interface Mark { w: number; x: number; y: number; z: number; yaw: number; state: string; t: number; walked: number; dir: number }
+interface Mark { w: number; x: number; y: number; z: number; yaw: number; state: string; t: number; walked: number; dir: number; up: 1 | -1 }
 interface Blow { w: number; dmg: number; heavy: boolean }
 interface Track { marks: Mark[]; blows: Blow[]; /** seconds it was taken back this time */ far: number; from: string }
 
@@ -25,8 +25,8 @@ export class Past {
       const t = this.of(a), l = t.marks[t.marks.length - 1];
       if (l && w - l.w < GAP) continue;
       // (the oldest one is used again)
-      const m = t.marks.length > LONG / GAP ? t.marks.shift()! : { w: 0, x: 0, y: 0, z: 0, yaw: 0, state: '', t: 0, walked: 0, dir: 1 };
-      m.w = w; m.x = a.pos.x; m.y = a.pos.y; m.z = a.pos.z; m.yaw = a.yaw; m.state = a.state; m.t = a.t; m.walked = a.walked; m.dir = a.n.dir ?? 1;
+      const m = t.marks.length > LONG / GAP ? t.marks.shift()! : { w: 0, x: 0, y: 0, z: 0, yaw: 0, state: '', t: 0, walked: 0, dir: 1, up: 1 as const };
+      m.w = w; m.x = a.pos.x; m.y = a.pos.y; m.z = a.pos.z; m.yaw = a.yaw; m.state = a.state; m.t = a.t; m.walked = a.walked; m.dir = a.n.dir ?? 1; m.up = a.up;
       t.marks.push(m);
     }
     for (const a of this.all.keys()) if (a.dead) this.all.delete(a);
@@ -55,6 +55,7 @@ export class Past {
     if (last || w < m.w) t.far += w < m.w ? 0 : dt;
     a.pos.x = m.x + (last ? (last.x - m.x) * k : 0); a.pos.y = m.y + (last ? (last.y - m.y) * k : 0); a.pos.z = m.z + (last ? (last.z - m.z) * k : 0);
     a.yaw = a.face = m.yaw; a.state = m.state; a.t = m.t; a.walked = m.walked; a.n.dir = m.dir;
+    if (a.up !== m.up) a.turn(); // (in the last rift the way things fall goes by the hour)
     a.vel.x = a.vel.y = a.vel.z = 0; a.held = 0; a.stun = 0;
     if (last && k > 0) l.push(last); // (still between the two)
     if (l.length === 1 && w < m.w) m.w = w; // (as far back as it goes: from here on it is remembered again)

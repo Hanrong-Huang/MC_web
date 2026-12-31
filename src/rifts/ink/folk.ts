@@ -2,6 +2,7 @@
 // them: colour somebody and you have somebody to talk to, which is this rift's
 // rule once more. The question they turn round: why has the dragon no eyes?
 
+import { invite } from '../folk/moving';
 import { m, type Msg } from '../../i18n';
 import { damp, share } from '../../engine/ease';
 import type { Joint } from '../../engine/mobs/rig';
@@ -164,6 +165,7 @@ const azurite: Person = {
     { id: 'again1', again: true, text: [m('I only mend. I never add a line that isn\'t there. That is for somebody braver.')] },
   ],
   topics: [
+    invite('azurite', [m('Out? Where things have a back?'), m('I will come and look. If it rains I am home again before the second drop.')]),
     { id: 'eyes', label: m('Why has the dragon no eyes?'), when: (h) => !h.home, text: [m('I was there. The Hand had finished every scale. Then it held the brush over the eye. One drop hung from it.'), m('It hung there until the light went out. The Hand was trembling. In the end it put the brush down.'), m('The drop fell. Somewhere over the bamboo, I think.')], then: (h) => h.set('clue:eye') },
     { id: 'dot', label: m('That drop... is it Dot?'), when: (h) => h.has('clue:eye') && h.has('woke:dot'), once: true, text: [m('You have met it? Then listen: that is no mistake that fell. That is the eye of a dragon.'), m('Don\'t tell it yet. Let it decide for itself what it wants to be.')], then: (h) => h.set('knows:dot') },
     { id: 'rain', label: m('Can the ink rain be stopped?'), when: (h) => !h.home, text: [m('Not from in here. There must be a window open, wherever this scroll hangs. It rains in, and nobody comes to shut it.')] },

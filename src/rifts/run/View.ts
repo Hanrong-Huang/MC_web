@@ -51,6 +51,8 @@ export class View {
   /** size of the arena or how much more to show: distance times this */
   private wideNow = 1;
   wide = 1;
+  /** when gravity turns over, only you do: the picture stays the way it is */
+  flat = false;
   /** the picture's middle, this far from the player over the ground (a second body to keep in sight) */
   readonly lean = { x: 0, z: 0 };
 
@@ -113,7 +115,7 @@ export class View {
   steer(fwd: number, strafe: number): { fwd: number; strafe: number; yaw: number } | null {
     const s = this.shot;
     if (!s) return null;
-    const w = this.wish, up = this.run.player.up;
+    const w = this.wish, up = this.run.player.up; // (undoes what the player made of it: the picture is not turned)
     w.yaw = this.yaw(); w.strafe = strafe * up; w.fwd = s.kind === 'top' ? fwd : 0;
     if (Math.abs(w.strafe) + Math.abs(w.fwd) > 0.2) {
       const sn = Math.sin(w.yaw), cs = Math.cos(w.yaw), x = -sn * w.fwd + cs * w.strafe, z = -cs * w.fwd - sn * w.strafe;

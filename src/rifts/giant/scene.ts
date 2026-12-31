@@ -22,9 +22,10 @@ export class GiantScene {
   /** 1 it rains .. 0 the sky is clear */
   rain = 1;
 
-  constructor(private run: Run) {
+  /** `night`: every lamp is packed away but for the paper moon in the corner (night/) */
+  constructor(private run: Run, night = false) {
     this.window();
-    this.lights();
+    this.lights(night);
     this.dust(run.host.renderer.phone ? 260 : 620);
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1], 3)); g.setIndex([0, 2, 1, 0, 3, 2]);
@@ -94,14 +95,15 @@ void main() {
   }
 
   /** The lamp's shade and glow; the night light: a small paper moon. */
-  private lights(): void {
+  private lights(night: boolean): void {
     const s = (form: Shape['form'], x: number, y: number, z: number, rx: number, h: number, c: number, glow: number, taper = 1): Shape => ({ form, x0: x - rx, y0: y - h / 2, z0: z - rx, x1: x + rx, y1: y + h / 2, z1: z + rx, t: T.PAPER, o: { c, glow }, n: 14, taper });
-    const m = thing(this.run.host.renderer, [
+    const moon = s('ball', NIGHT[0] - 1.5, NIGHT[1], NIGHT[2] - 2, 2.6, 5.2, 0xffa070, 0.34);
+    const m = thing(this.run.host.renderer, night ? [moon] : [
       s('drum', LAMP[0], LAMP[1] + 1, LAMP[2], 6.4, 7, 0xffb45e, 0.5, 0.62), s('drum', LAMP[0], LAMP[1] - 2.6, LAMP[2], 6.1, 0.2, 0xfff0c8, 1.2),
-      s('ball', NIGHT[0] - 1.5, NIGHT[1], NIGHT[2] - 2, 2.6, 5.2, 0xffa070, 0.34), s('drum', HALL[0], HALL[1] + 4, HALL[2], 5, 5, 0xffc987, 0.7, 0.7),
+      moon, s('drum', HALL[0], HALL[1] + 4, HALL[2], 5, 5, 0xffc987, 0.7, 0.7),
     ]);
     this.root.add(this.lamps = m);
-    for (const [x, y, z, r, c] of [[...LAMP, 26, 0xff9a40], [NIGHT[0] - 1.5, NIGHT[1], NIGHT[2] - 2, 13, 0xff7040], [...HALL, 20, 0xffa050]] as number[][]) {
+    for (const [x, y, z, r, c] of [[...LAMP, 26, 0xff9a40], [NIGHT[0] - 1.5, NIGHT[1], NIGHT[2] - 2, 13, 0xff7040], [...HALL, 20, 0xffa050]].slice(night ? 1 : 0, night ? 2 : 3) as number[][]) {
       const col = new THREE.Color(c), h = this.add(new THREE.PlaneGeometry(r, r), new THREE.ShaderMaterial({ uniforms: { uC: { value: col } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
         vertexShader: 'varying vec2 vP; void main() { vP = uv * 2.0 - 1.0; vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); c.xy += position.xy; gl_Position = projectionMatrix * c; }',
         fragmentShader: 'varying vec2 vP; uniform vec3 uC; void main() { float r = max(0.0, 1.0 - length(vP)); gl_FragColor = vec4(uC * r * r * 0.34, 1.0); }' }));

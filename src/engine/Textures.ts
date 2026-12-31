@@ -13,6 +13,7 @@ import { ECHO_ICONS, ECHO_SPRITES, registerEchoTextures } from '../echoes/tiles'
 import { echoParts } from '../echoes/shapes';
 import { registerToyTextures } from '../rifts/giant/toyTiles';
 import { registerDriftTextures } from '../rifts/city/tilePaint';
+import { registerPatchTextures } from '../rifts/patch/tiles';
 import { def, TINTED_TILES } from './Blocks';
 import { B, hasDef, SHAPED, FENCE_IDS, GATE_IDS, shapeBoxes, SLAB_KINDS, WOOL_COLORS, POTIONS, NEW_WOODS } from './Blocks';
 
@@ -3517,6 +3518,7 @@ registerInkTextures(KIT, TILE_PAINTERS);
 registerEchoTextures(KIT, TILE_PAINTERS, ITEM_PAINTERS);
 registerToyTextures(KIT, TILE_PAINTERS);
 registerDriftTextures(KIT, TILE_PAINTERS);
+registerPatchTextures(KIT, TILE_PAINTERS);
 for (const [name, make] of Object.entries(MATERIAL_TILES)) {
   for (let n = 0; n <= (VARIETY[name]?.alts ?? 0); n++) TILE_PAINTERS[altName(name, n)] = (c, x, y) => make(n).put(c, x, y);
 }

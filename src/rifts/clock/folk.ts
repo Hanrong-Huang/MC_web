@@ -4,6 +4,7 @@
 // run time back beside her and she grows younger, and remembers other things.
 // The question here: why did the clock stop at ten past four?
 
+import { invite } from '../folk/moving';
 import { m, type Msg } from '../../i18n';
 import { share } from '../../engine/ease';
 import type { Joint } from '../../engine/mobs/rig';
@@ -112,7 +113,7 @@ const halfbeat: Person = {
     { id: 'again2', again: true, when: (h) => !h.home, text: [m('What has fallen was up. What is shut was open. It is all still there, a little further back.')] },
     { id: 'again3', again: true, when: home, text: [m('It strikes on time now. I still get there half a beat after. I think that part was always me.')] },
   ],
-  topics,
+  topics: [invite('halfbeat', [m('To live? Out there, where it is always now?'), m('I think I said yes. A moment ago. Did you hear it?')]), ...topics],
 };
 
 // --- the magpie ------------------------------------------------------------------------------------------------------

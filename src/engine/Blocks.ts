@@ -12,6 +12,7 @@ import { defineDrift } from '../rifts/city/tiles';
 import { defineInk } from '../rifts/ink/blocks';
 import { defineEchoes } from '../echoes/blocks';
 import { echoBoxes } from '../echoes/shapes';
+import { definePatch } from '../rifts/patch/blocks';
 
 export enum B {
   AIR = 0,
@@ -2837,3 +2838,4 @@ defineInk({ ...REG, climb: CLIMBABLE });
 defineEchoes({ ...REG, shaped: [SHAPED, META_BLOCKS] });
 defineToys(REG); // toy blocks, cloth and buttons (rifts/giant/toys.ts, ids 880-899)
 defineDrift(REG, GRAVITY_BLOCKS); // roof tiles that come down slowly (rifts/city/tiles.ts, ids 893-895)
+definePatch({ ...REG, slabs: SLAB_IDS, shaped: [SHAPED, META_BLOCKS] }); // the unfinished world (rifts/patch, ids 950-989)

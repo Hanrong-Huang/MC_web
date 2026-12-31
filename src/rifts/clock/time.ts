@@ -52,6 +52,21 @@ export class Time {
   /** `want`: the key is down. `slow`: everybody but you takes their time just now.
    *  True on the frame it takes hold. */
   run(dt: number, want: boolean, fight: boolean, slow = 1): boolean {
+    const now = this.sift(dt, want, fight);
+    // it takes hold at once and lets go softly: a breath of slow time to get your bearings
+    const to = this.back ? -RATE : 1;
+    this.flow = damp(this.flow, to, this.back ? 26 : 7, dt);
+    if (Math.abs(this.flow - to) < 0.01) this.flow = to;
+    this.step = this.still > 0 ? 0 : this.flow * dt * (this.flow > 0 ? slow : 1); this.w += this.step;
+    this.still = Math.max(0, this.still - dt);
+    if (this.slip) { const q = this.slip * Math.min(1, dt * 9); this.slip = Math.abs(this.slip) < 0.002 ? 0 : this.slip - q; this.w += q; this.h += q * 0.22; }
+    if (this.step < 0) this.far -= this.step;
+    this.dh = this.step * 0.22; this.h += this.dh;
+    this.way = this.flow < -0.1 ? -1 : 1;
+    return now;
+  }
+  /** The sand, and whether the key has hold of it. True on the frame it takes hold. */
+  protected sift(dt: number, want: boolean, fight: boolean): boolean {
     const was = this.back;
     if (!want) this.dry = false;
     this.since += dt;
@@ -63,16 +78,6 @@ export class Time {
     this.back = this.own || this.friend;
     if (this.back && !was) { this.since = 0; this.far = 0; this.uses++; }
     if (was && !this.back) this.since = 0;
-    // it takes hold at once and lets go softly: a breath of slow time to get your bearings
-    const to = this.back ? -RATE : 1;
-    this.flow = damp(this.flow, to, this.back ? 26 : 7, dt);
-    if (Math.abs(this.flow - to) < 0.01) this.flow = to;
-    this.step = this.still > 0 ? 0 : this.flow * dt * (this.flow > 0 ? slow : 1); this.w += this.step;
-    this.still = Math.max(0, this.still - dt);
-    if (this.slip) { const q = this.slip * Math.min(1, dt * 9); this.slip = Math.abs(this.slip) < 0.002 ? 0 : this.slip - q; this.w += q; this.h += q * 0.22; }
-    if (this.step < 0) this.far -= this.step;
-    this.dh = this.step * 0.22; this.h += this.dh;
-    this.way = this.flow < -0.1 ? -1 : 1;
     return this.back && !was;
   }
   /** Sand for a blow, a beaten foe, a turn on the dot. */

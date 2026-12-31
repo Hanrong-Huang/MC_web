@@ -28,7 +28,7 @@ export interface GateHost {
   hum(level: number, pan: number): void;
 }
 export type GateState = 'unknown' | 'entered' | 'cleared';
-export interface GateMark<I = GateId> { id: I; x: number; y: number; z: number; dim: GateSpot['dim']; state: GateState }
+export interface GateMark<I = RiftId> { id: I; x: number; y: number; z: number; dim: GateSpot['dim']; state: GateState }
 
 const READY = 30, HOLD = 0.4, SHOW = 9, HUM = 22;
 
@@ -70,20 +70,24 @@ export class Gates {
 
   /** What the maps show, one list for each world. */
   marks(dim: string): GateMark[] {
-    return GATE_IDS.map((id) => this.places.gates[id]).filter((g) => g.dim === dim).map((g) => ({ id: g.id as GateId, x: g.x, y: g.y, z: g.z, dim: g.dim, state: this.state(g.id as GateId) }));
+    const l = GATE_IDS.map((id) => this.places.gates[id]);
+    if (this.last) l.push(this.places.ring.gate);
+    return l.filter((g) => g.dim === dim).map((g) => ({ id: g.id, x: g.x, y: g.y, z: g.z, dim: g.dim, state: this.state(g.id) }));
   }
   /** ... and the little maps: with the old gate to the Nether, which is no secret to anybody. */
-  allMarks(dim: string): GateMark<GateId | 'nether'>[] {
-    const o = this.places.old, l: GateMark<GateId | 'nether'>[] = this.marks(dim);
+  allMarks(dim: string): GateMark<RiftId | 'nether'>[] {
+    const o = this.places.old, l: GateMark<RiftId | 'nether'>[] = this.marks(dim);
     if (dim === 'overworld' && this.stands) l.push({ id: 'nether', x: o.x, y: o.y, z: o.z, dim: 'overworld', state: 'cleared' });
     return l;
   }
+  /** Is there a light in the middle of the ring? (Once the four are beaten.) */
+  get last(): boolean { return this.stands && GATE_IDS.every((id) => this.state(id) === 'cleared'); }
   /** does the old gate stand in this world? */
   get stands(): boolean { return this.host.world.generator.genV >= 3; }
 
   /** Three steps before a gate, on open ground, with your back to it. */
-  stand(id: GateId): { x: number; y: number; z: number; yaw: number; pitch: number; dim: GateSpot['dim'] } {
-    const g = this.places.gates[id], w = this.host.world;
+  stand(id: RiftId): { x: number; y: number; z: number; yaw: number; pitch: number; dim: GateSpot['dim'] } {
+    const g = id === 'patch' ? this.places.ring.gate : this.places.gates[id], w = this.host.world;
     for (const v of [-3, -2, -4, 3, 2, -5]) for (const u of [0, 1]) for (const up of [0, 1, -1, 2, -2, -3]) {
       const x = cellX(g, u, v), z = cellZ(g, u, v), y = g.y + up;
       if (!isSolid(w.getBlock(x, y - 1, z)) || isSolid(w.getBlock(x, y, z)) || isSolid(w.getBlock(x, y + 1, z))) continue;
@@ -103,14 +107,13 @@ export class Gates {
   /** Put the cards of this dimension together (only when something about them changed). */
   private draw(): void {
     const { world } = this.host, { gates, ring } = this.places, fx = this.fx;
-    const all = GATE_IDS.every((id) => this.state(id) === 'cleared');
     const land = world.dimension === 'overworld' && world.generator.genV >= 3;
     const key = `${world.dimension}|${GATE_IDS.map((id) => this.state(id)[0]).join('')}|${land ? this.faces : ''}`;
     if (key === this.drawn) return;
     this.drawn = key;
     this.seams.clear();
     this.here = GATE_IDS.map((id) => gates[id]).filter((g) => g.dim === world.dimension);
-    if (land && all) this.here.push(ring.gate);
+    if (land && this.last) this.here.push(ring.gate);
     fx.begin();
     for (const g of this.here) {
       const open = this.usable(g.id), c = LIGHT[g.id], k = open ? 1 : 0.4, top = g.y + 4.15;
@@ -176,7 +179,7 @@ export class Gates {
     if (open) this.fx.open(this.seams.get(g.id) ?? -1, 1 + Math.min(1, this.t / HOLD) * 0.7);
     if (this.t < HOLD) return;
     this.t = 0; this.armed = false;
-    void this.rifts!.enter(g.id, g.id === 'patch' ? undefined : this.stand(g.id as GateId));
+    void this.rifts!.enter(g.id, this.stand(g.id));
   }
 
   private sound(g: GateSpot | null, d: number, playing: boolean): void {

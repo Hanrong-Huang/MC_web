@@ -13,8 +13,8 @@ import { sceneOf } from './scenes';
 type Kind = 'face' | 'mini' | 'orb';
 interface Job { key: string; work: Work<HTMLCanvasElement>; done: ((c: HTMLCanvasElement) => void)[] }
 export const PIC_W = 500, PIC_H = 700, MINI_W = 230, MINI_H = 322;
-/** pixels kept at once: every small one (30 of 0.3 MB) and about eight large ones */
-const KEEP = 30 * MINI_W * MINI_H + 8 * PIC_W * PIC_H;
+/** pixels kept at once: every small one (32 of 0.3 MB) and about eight large ones */
+const KEEP = 32 * MINI_W * MINI_H + 8 * PIC_W * PIC_H;
 
 export class Pictures {
   private made = new Map<string, HTMLCanvasElement>();

@@ -8,7 +8,7 @@
 // phone GPUs can skip every pixel that something nearer covers.
 
 import { PET_GLOW_GLSL } from '../pets/glow';
-import { INK_GLSL } from '../../rifts/ink/wash';
+import { INK_GLSL, PENCIL_GLSL } from '../../rifts/ink/wash';
 import { SKY_GLSL, FOG_GLSL, TONE_GLSL, SHADOW_GLSL, LIGHT_UNIFORMS_GLSL, TINT_GLSL, VOLUME_GLSL } from './Env';
 
 // Cheap animated caustic web (iterated domain warp), roughly 0..1 with thin
@@ -273,6 +273,7 @@ ${DITHER_GLSL}
 ${SOUND_GLSL}
 ${TONE_GLSL}
 ${INK_GLSL}
+${PENCIL_GLSL}
 // one atlas tile wrapped in world space (explicit gradients keep the mips
 // seam-free across the fract() wrap)
 vec3 lavaTex(vec4 r, vec2 p, vec2 gx, vec2 gy) {
@@ -402,7 +403,7 @@ void main() {
     float c = uFancy > 0.5 ? caustic(vWorld.xz * 0.2 + vWorld.y * 0.05, uTime * 0.6) : 0.35;
     col += tex.rgb * vTint * (uKeyCol * 0.7 + 0.12) * vMat.z * c * 1.6;
   }
-  if (uInk.x > 0.5) col = inkPaint(col, tex.rgb, vWorld); // the painted scroll
+  if (uInk.x > 1.5) col = pencilPaint(col, tex.rgb, vWorld); else if (uInk.x > 0.5) col = inkPaint(col, tex.rgb, vWorld); // the painted scroll, the unfinished world
   col *= uTintMul; // e.g. the blue cast when the eye is under water
 #ifndef POST
   col = shoulder(col);

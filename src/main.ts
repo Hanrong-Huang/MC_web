@@ -81,6 +81,7 @@ import { Echoes } from './echoes/Echoes';
 import { isTrophy } from './echoes/ids';
 import { Gates, type GateMark } from './rifts/gate/Gates';
 import type { GateId } from './rifts/places';
+import type { RiftId } from './rifts/ids';
 import { Travel } from './rifts/gate/Travel';
 import { WorldMap } from './ui/WorldMap';
 import { CatchCard } from './ui/CatchCard';
@@ -356,6 +357,8 @@ export class Game {
       give: (items) => { this.restorePendingItems(items); },
       campfires: (put) => this.campfires.of(RIFT, put),
       won: (id) => this.echoes?.won(id),
+      night: () => Math.sin(this.dayTime * Math.PI * 2) < -0.06,
+      morning: () => { void app.veil.cover(0.5, 'light').then(() => { if (this.dayTime > 0.001) this.worldDays++; this.dayTime = 0; this.wasNight = false; this.survivedNight = false; return app.veil.lift(0.8); }); },
       ...(band ? { band, friend: (id, pose) => this.remotes?.visit(id, pose), swings: () => this.swingCount } : {}),
     });
     if (this.rifts) { const r = this.rifts; this.entities.pets.riftOpen = () => r.home; }
@@ -369,6 +372,7 @@ export class Game {
         root: app.root, scene: this.renderer.scene, world: this.world, player: this.player, audio: this.audio, entities: this.entities, weather: () => this.weather, renderer: this.renderer, input: this.input, rifts: this.rifts,
         time: () => this.dayTime, day: () => Math.floor(this.worldDays) + 1, playing: () => this.state === 'playing' && !this.jumping, live: () => !this.jumping,
         panel: (open) => this.panelOver(open), toast: (x) => this.hud.toast(x), give: (items) => { this.restorePendingItems(items); },
+        lead: (x, y, z) => { if (!this.flag.at) this.flag.set({ x, y, z, dim: 'overworld' }); },
       });
       this.entities.catNear = (e) => echoes.trophies.cat(e.pos.x, e.pos.y, e.pos.z);
       this.hud.freeDye = () => echoes.trophies.mine('dye');
@@ -1231,7 +1235,7 @@ export class Game {
         inside: (id) => (this.rifts?.run?.id === id ? { ...p.pos, up: p.up, yaw: p.yaw } : null),
         go: (id, camp) => { if (camp === null) { const g = this.gates.marks('overworld').concat(this.gates.marks('nether')).find((q) => q.id === id); if (g) this.travelToGate(g); } else this.travelToCamp(id, camp); },
       },
-      inside: () => { const id = this.rifts?.run?.id; return id && id in SHEETS ? id as GateMark['id'] : null; },
+      inside: () => { const id = this.rifts?.run?.id; return id && id in SHEETS ? id as GateId : null; },
       picture: (id, done) => this.pictures.place(id, done),
       flag: () => this.flag.at, setFlag: (f) => this.flag.set(f),
       way: () => (this.flag.at?.dim === this.world.dimension ? this.way.line(p.pos) : []), wayNew: () => this.way.version,
@@ -1241,7 +1245,7 @@ export class Game {
     });
   }
   /** To a camp of a beaten rift: in through its gate, as it were, and on to that place. */
-  private travelToCamp(id: GateMark['id'], camp: number): void {
+  private travelToCamp(id: GateId, camp: number): void {
     const mark = SHEETS[id].camps[camp].mark, at = riftMap(homeOf(id)).all(mark)[0] ?? riftMap(id).all(mark)[0], r = this.rifts;
     // (a run is walked: nobody skips part of it)
     if (!at || !r?.progress(id)?.cleared || this.onRun()) return;
@@ -1281,12 +1285,12 @@ export class Game {
   }
 
   /** Gates for the little maps, looked up a few times a second. */
-  private gateMarks(): readonly GateMark<GateId | 'nether'>[] {
+  private gateMarks(): readonly GateMark<RiftId | 'nether'>[] {
     const now = Math.floor(this.elapsed * 2);
     if (now !== this.marksAt || this.marksIn !== this.world.dimension) { this.marksAt = now; this.marksIn = this.world.dimension; this.marks = this.gates.allMarks(this.marksIn); }
     return this.marks;
   }
-  private marks: GateMark<GateId | 'nether'>[] = [];
+  private marks: GateMark<RiftId | 'nether'>[] = [];
   private marksAt = -1;
   private marksIn = '';
 
@@ -3058,7 +3062,7 @@ export class Game {
       this.travel.update(dt);
       if (!this.jumping) this.map.seen.tick(dt, this.player.pos.x, this.player.pos.z);
       const rift = this.rifts?.run?.id;
-      if (rift && rift in SHEETS && !this.jumping) this.walked.tick(dt, rift as GateMark['id'], this.player.pos.x, this.player.pos.y, this.player.pos.z, this.player.up);
+      if (rift && rift in SHEETS && !this.jumping) this.walked.tick(dt, rift as GateId, this.player.pos.x, this.player.pos.y, this.player.pos.z, this.player.up);
       this.xpOrbs.update(dt, this.player.dead || this.player.mode !== 'survival' ? null : this.player.pos, (n) => {
         this.player.addXp(n);
         this.audio.play('pop', 0.6);

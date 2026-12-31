@@ -62,7 +62,7 @@ const heapModel: Model = (k) => {
 export const heap: Kind = { ...load, id: 'heap', box: { w: 1.1, h: 0.6 }, model: heapModel, weight: 0.4,
   think(a, run, dt) { load.think(a, run, dt); if (a.onGround && (a.n.lies = (a.n.lies ?? 0) + dt) > 9) { a.dead = true; dust(a.pos.x, a.soles, a.pos.z, a.up, 6, 2); } } };
 
-export const loose = (a: Actor): boolean => a.kind === load || a.kind === heap;
+export const loose = (a: Actor): boolean => a.kind === load || a.kind === heap || a.kind.id === 'shell';
 
 export class Pull {
   /** medals: it reaches further */
@@ -75,9 +75,13 @@ export class Pull {
   drawn: ((a: Actor) => { x: number; y: number; z: number } | null) | null = null;
   /** 0..1: glows from afar (what the ray's belly has to fear) */
   lit: ((a: Actor) => number) | null = null;
+  /** something came down (the other side of the city wants to know) */
+  landed: ((a: Actor) => void) | null = null;
+  /** what a small one takes when it lands */
+  bump = 15;
   private side: 1 | -1 = 1;
   private group = 0;
-  constructor(private run: Run, private pack: Pack) { this.side = run.player.up; }
+  constructor(protected run: Run, protected pack: Pack) { this.side = run.player.up; }
 
   get reach(): number { return REACH + this.medals * MORE; }
 
@@ -168,8 +172,9 @@ export class Pull {
       if (run.actors.hit(b, { dmg, x, z, push: 7, lift: 7, heavy: true, breaks: true, stop: 0.08, from: 'world' })) { n++; this.count(); }
     }
     this.seen.crushed += n;
-    if (!loose(a)) { this.count(); a.stun = 0; run.actors.hit(a, { dmg: a.kind.id === 'house' ? 55 : a.kind.id === 'doors' ? 38 : 15, x: x + 0.1, z, push: 0, lift: 4, heavy: true, breaks: true, from: 'world' }); if (!a.dead) a.stun = 1.1; }
+    if (!loose(a)) { this.count(); a.stun = 0; run.actors.hit(a, { dmg: a.kind.id === 'house' ? 55 : a.kind.id === 'doors' ? 38 : this.bump, x: x + 0.1, z, push: 0, lift: 4, heavy: true, breaks: true, from: 'world' }); if (!a.dead) a.stun = 1.1; }
     if (a.kind === heap) a.n.lies = 7;
+    this.landed?.(a);
   }
   private count(): void { const c = this.run.combat; c.combo++; c['comboT'] = 2.4; c.tally.hits++; c.tally.best = Math.max(c.tally.best, c.combo); }
 }

@@ -22,6 +22,7 @@ import {
 } from './data';
 import { Carp } from './carp';
 import { Mover } from './drive';
+import { Block } from './block';
 import { Fluff, type BagSave } from './fluff';
 import { Fox } from './fox';
 import { Home } from './home';
@@ -108,6 +109,7 @@ export class Pets {
   readonly carp: Carp;
   readonly owl: Owl;
   readonly fluff: Fluff;
+  readonly block: Block;
   readonly fox: Fox;
   readonly whale: Whale;
   readonly home: Home;
@@ -133,6 +135,7 @@ export class Pets {
     this.carp = new Carp(h, this);
     this.owl = new Owl(h, this);
     this.fluff = new Fluff(h, this);
+    this.block = new Block(h, this);
     this.fox = new Fox(h, this);
     this.whale = new Whale(h, this);
     this.home = new Home(h, this);
@@ -360,6 +363,7 @@ export class Pets {
       case 'ink_carp': this.carp.drive(e, dt); return true;
       case 'cog_owl': this.owl.drive(e, dt); return true;
       case 'fluffling': this.fluff.drive(e, dt); return true;
+      case 'blocklet': this.block.drive(e, dt); return true;
       case 'ash_fox': this.fox.drive(e, dt); return true;
       case 'whale_calf': this.whale.drive(e, dt); return true;
       case 'lampwick': this.move.fly(e, dt, null, 1.3); return true;
@@ -371,6 +375,7 @@ export class Pets {
     switch (e.pet!.sp) {
       case 'ink_carp': this.carp.ride(e, dt, fwd, strafe, yaw, jump); return false;
       case 'fluffling': this.fluff.ride(e, dt, fwd, strafe, yaw, jump); return false;
+      case 'blocklet': this.block.ride(e, dt, fwd, strafe, yaw, jump); return false;
       case 'whale_calf': this.whale.ride(e, dt, fwd, strafe, yaw, jump); return false;
       default: return this.ray.ride(e, dt, fwd, strafe, yaw, jump);
     }
@@ -394,6 +399,7 @@ export class Pets {
     this.ray.update(dt);
     this.carp.update(dt);
     this.fox.update(dt);
+    this.block.update(dt);
     this.home.update(dt);
     const dim = h.world.dimension as string;
     if (dim !== this.lastDim) {
@@ -544,12 +550,12 @@ export class Pets {
   openBag(p: Pet): void { const b = this.fluff.bag(p); if (b) this.onBag(p, b); }
   rideable(e: Entity): boolean {
     const p = e.pet;
-    return !!p && !this.atHome(p) && (p.sp === 'whale_calf' ? p.form > 0 : p.form === 2 && (p.sp === 'eaves_ray' || p.sp === 'ink_carp' || p.sp === 'fluffling'));
+    return !!p && !this.atHome(p) && (p.sp === 'whale_calf' ? p.form > 0 : p.form === 2 && (p.sp === 'eaves_ray' || p.sp === 'ink_carp' || p.sp === 'fluffling' || p.sp === 'blocklet'));
   }
   /** What is left of a ridden pet's flight, slide or dive, 0..1, or null. */
   air(): number | null {
     const p = this.h.player?.riding?.pet;
-    if (!p || p.sp === 'fluffling') return null;
+    if (!p || p.sp === 'fluffling' || p.sp === 'blocklet') return null;
     if (p.sp === 'eaves_ray') return this.ray.air / RIDE_AIR;
     const left = (p.sp === 'ink_carp' ? this.carp : this.whale).skim.left;
     return left < 0.99 ? left : null;
@@ -558,7 +564,7 @@ export class Pets {
   rideHint(e: Entity): Msg {
     switch (e.pet?.sp) {
       case 'ink_carp': return m('It skims over water and slides on land for a while. Jump to leap, sneak to get off.');
-      case 'fluffling': return m('It runs where you look. Jump to leap, sneak to get off.');
+      case 'fluffling': case 'blocklet': return m('It runs where you look. Jump to leap, sneak to get off.');
       case 'whale_calf': return e.pet.form === 2 ? m('It swims through lava. Look down to dive, jump to rise.') : m('It swims over lava. Jump to leap, sneak on the shore to get off.');
       default: return m('It flies where you look. Jump to climb, sneak to get off.');
     }

@@ -49,6 +49,10 @@ export const PET_OCCUPANTS: Record<string, { rows: string[]; pal: Record<string,
   fluffling: { rows: ['.LPLPL.', 'LPPPPPP', 'PewPewP', 'PeePeep', 'pPPPPPp', '.p.p.p.'], pal: { P: '#b9a2c8', p: '#8d78a2', L: '#dccbe6', e: '#1a1420', w: '#ffffff' }, haze: '#d9c4e6' },
   fluffcat: { rows: ['p....p', 'PL..LP', 'PPLLPP', 'ewPPew', 'PPkkPP', '.pLLp.'], pal: { P: '#b9a2c8', p: '#8d78a2', L: '#dccbe6', e: '#1a1420', w: '#ffffff', k: '#d8798a' }, haze: '#d9c4e6' },
   clockwork_cat: { rows: ['b..CC..b', 'BP.CC.PB', 'BPPLLPPB', 'PyyPPyyP', 'BPPkkPPB', '.BLLLLB.'], pal: { P: '#a58fb8', L: '#dccbe6', B: '#b98a4a', b: '#7d5a2c', C: '#f0cc74', y: '#ffe08a', k: '#d8798a' }, haze: '#f0d0a0' },
+  // a cube with a face; three of them; button and lamp
+  blocklet: { rows: ['LYYYYYs', 'YeYYYes', 'YeYYYes', 'pYrrYps', 'YYYYYYs', 'ssssssd'], pal: { Y: '#e0a93c', L: '#f7d683', s: '#b27f28', d: '#8a5f1c', e: '#20222b', p: '#eda08a', r: '#b5503c' }, haze: '#ffe0a0' },
+  block_trio: { rows: ['..YYYY..', '..eYYe..', '..YrrY..', 'RRRRBBBB', 'RRRrBBBb', 'Rrrrbbbb'], pal: { Y: '#e0a93c', e: '#20222b', r: '#8c2f20', R: '#c0442f', B: '#3a7ab4', b: '#28577f' }, haze: '#ffe0a0' },
+  little_patchwork: { rows: ['GGYYGGPP', 'WWWWWWWW', 'WkkWWooW', 'WkkWWoyW', 'WWrWWrWW', 'BWWrrWWR'], pal: { G: '#5a9b52', Y: '#d9a236', P: '#86558a', W: '#d9c9ab', k: '#33363f', o: '#ffcf7a', y: '#fff0c0', r: '#7d2f26', B: '#3a7ab4', R: '#c0442f' }, haze: '#ffd890' },
   // smoke for a tail, then fire
   smoketail_fox: { rows: ['o....o.s', 'oO..OoSs', 'OGGGGOS.', 'eeGGee.s', 'GwwwwGS.', '.wnnw...'], pal: { G: '#6f625e', O: '#4a3f3e', o: '#ff8a3a', e: '#ffd070', w: '#d8cabc', n: '#1b1512', S: '#a59c9c', s: '#7a7272' }, haze: '#d8b8a0' },
   blazetail_fox: { rows: ['o....o.y', 'oO..Oofy', 'OGGGGOff', 'eeGGeefo', 'GwwwwGfo', '.wnnw.o.'], pal: { G: '#4e4341', O: '#2f2726', o: '#ff8a3a', e: '#ffd070', w: '#d8cabc', n: '#1b1512', f: '#ffb84a', y: '#fff0a0' }, haze: '#ff8a3a' },

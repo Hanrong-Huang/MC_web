@@ -4,6 +4,7 @@
 import { registryId } from '../../engine/Blocks';
 import { dice, type Setting, type Vox } from './booth';
 import { beams, edge, glow, motes, wash } from './paint';
+import { LANDS } from './lands';
 import { scroll, shelf } from './scenes';
 
 const id = (n: string): number => registryId(n);
@@ -55,5 +56,6 @@ export function viewOf(rift: string): Setting | null {
   if (rift === 'clock') return clock();
   if (rift === 'ink') return { ...scroll(2), fog: { col: 0xd8cdb4, near: 11, far: 30 }, eye: [-1, 3.2, 11], at: [0.4, 3.4, -2], fov: 42, who: NONE };
   if (rift === 'giant') return { ...shelf(0), eye: [-0.6, 3.6, 10], at: [0, 3.9, -2], fov: 44, who: NONE };
+  if (rift === 'patch') return { ...LANDS.blocklet(0), eye: [-0.4, 3.4, 10], at: [0, 3.2, -4], fov: 44, who: NONE };
   return null;
 }

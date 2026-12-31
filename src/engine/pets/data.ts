@@ -130,6 +130,10 @@ export const LINES: Species[] = [
     ['Fluffling', 'It fetches what lies around you.'],
     ['Fluffcat', 'It carries 9 stacks. Press it to open its bag.'],
     ['Clockwork Cat', 'It carries 27 stacks, and you can ride it. Sneak and press it for the bag.']),
+  line('blocklet', true, 'blocklet',
+    ['Blocklet', 'It is a step for you: jump at a wall two blocks high and up you go.'],
+    ['Block Trio', 'Walk over an edge and it is a bridge three blocks long. Sneak to drop.'],
+    ['Little Patchwork', 'You can ride it, and it jumps three blocks high.']),
   line('whale_calf', false, 'whale_calf',
     ['Bone Whale Calf', 'In lava it holds you up and tows you for 6 seconds.'],
     ['Bone Whale', 'Ride it across the lava sea.'],
@@ -197,6 +201,7 @@ export const BODY: Record<string, { w: number; h: number; seat: number }[]> = {
   ink_carp: [{ w: 0.5, h: 0.5, seat: 0.4 }, { w: 0.65, h: 0.65, seat: 0.5 }, { w: 1.1, h: 0.95, seat: 0.98 }],
   cog_owl: [{ w: 0.5, h: 0.85, seat: 0.8 }, { w: 0.65, h: 1.15, seat: 1 }, { w: 0.95, h: 1.55, seat: 1.4 }],
   fluffling: [{ w: 0.55, h: 0.55, seat: 0.5 }, { w: 0.65, h: 1, seat: 0.8 }, { w: 1.1, h: 1.6, seat: 1.5 }],
+  blocklet: [{ w: 0.5, h: 0.55, seat: 0.5 }, { w: 0.5, h: 1.3, seat: 1.2 }, { w: 1.1, h: 1.55, seat: 1.55 }],
   ash_fox: [{ w: 0.6, h: 0.7, seat: 0.6 }, { w: 0.65, h: 0.85, seat: 0.7 }, { w: 0.85, h: 1.1, seat: 0.9 }],
   whale_calf: [{ w: 0.85, h: 0.65, seat: 0.6 }, { w: 1.5, h: 0.95, seat: 0.92 }, { w: 1.8, h: 1.2, seat: 1.18 }],
 };

@@ -62,18 +62,18 @@ export class Stop implements Feat {
   stop(): void { this.k = 0; this.t = STILL + GOES; this.owed.clear(); }
 
   /** Twelve marks round you, and a hand that puts them out. */
-  draw(d: Draw, s: number, r: number, high: boolean): void {
+  draw(d: Draw, s: number, r: number, high: boolean, floor = TOP): void {
     if (this.k < 0.02) return;
     const p = this.run.player.pos, on = this.left, k = this.k;
     d.plain(); d.glowing = 0.9;
     for (let i = 0; i < 12; i++) {
       const u = (i + 0.5) / 12 * 6.2832, lit = (i + 0.5) / 12 > 1 - on, q = 2.3 * (1.25 - 0.25 * k), sn = Math.sin(u), cs = Math.cos(u), w = (i % 3 === 0 ? 0.2 : 0.13) * k, l = (i % 3 === 0 ? 0.46 : 0.3) * k;
       if (lit) d.tint(1.15, 0.82, 0.38); else d.tint(0.26, 0.2, 0.15);
-      if (high) d.at(T.glow, p.x + sn * q * 1.25, TOP + 0.08, p.z - cs * q * 1.25, cs, sn, w, 0.05, l); else d.box(T.glow, s + sn * q, p.y + 0.95 + cs * q, r + 0.75, w, l, 0.06, -u);
+      if (high) d.at(T.glow, p.x + sn * q * 1.25, floor + 0.08, p.z - cs * q * 1.25, cs, sn, w, 0.05, l); else d.box(T.glow, s + sn * q, p.y + 0.95 + cs * q, r + 0.75, w, l, 0.06, -u);
     }
     const u = (1 - on) * 6.2832, sn = Math.sin(u), cs = Math.cos(u);
     d.tint(1.1, 0.95, 0.75);
-    if (high) d.at(T.glow, p.x + sn * 1.05, TOP + 0.07, p.z - cs * 1.05, cs, sn, 0.09 * k, 0.05, 1.5 * k); else d.box(T.glow, s + sn * 0.95, p.y + 0.95 + cs * 0.95, r + 0.8, 0.09 * k, 1.6 * k, 0.05, -u);
+    if (high) d.at(T.glow, p.x + sn * 1.05, floor + 0.07, p.z - cs * 1.05, cs, sn, 0.09 * k, 0.05, 1.5 * k); else d.box(T.glow, s + sn * 0.95, p.y + 0.95 + cs * 0.95, r + 0.8, 0.09 * k, 1.6 * k, 0.05, -u);
     d.plain();
   }
 }

@@ -77,6 +77,27 @@ for (const s of D.LINES) {
   g.pets.entity(c)!.sitting = true; ok(!g.pets.carp.breathes(), 'told to stay it helps nobody');
 }
 
+// --- the smallest block
+{
+  const g = make(), c = g.pets.add('blocklet')!, p = g.player, b = g.pets.block; g.pets.callOut(c); g.run(0.7);
+  const land = (): void => { p.onGround = true; p.pos.x = 8; p.pos.y = 60; p.pos.z = 8; p.vel.x = p.vel.y = p.vel.z = 0; g.run(0.1); p.onGround = false; };
+  for (const y of [60, 61]) g.world.at.set(`8,${y},7`, B.STONE);
+  land(); p.pos.z = 8.3; p.pos.y = 61.2; p.vel.y = 0.4;
+  ok(!b.bears(61.1) && p.vel.y > 8, 'a wall two high: it slips under your feet and up you go');
+  p.vel.y = 0.4; b.bears(61.1); ok(p.vel.y < 1, 'once a leap');
+  g.world.at.set('8,62,7', B.STONE); land(); p.pos.z = 8.3; p.pos.y = 61.2; p.vel.y = 0.4; b.bears(61.1); ok(p.vel.y < 1, 'three high is too high');
+  for (let z = 9; z < 16; z++) for (let y = 50; y < 60; y++) g.world.at.set(`8,${y},${z}`, B.AIR);
+  const over = (): boolean => { land(); p.vel.z = 4; p.pos.z = 9.1; p.pos.y = 59.95; p.vel.y = -0.8; return b.bears(60); };
+  ok(!over(), 'the young one is no bridge');
+  c.form = 1; c.lvl = 10;
+  ok(over() && p.pos.y === 60 && p.vel.y === 0, 'three of them are');
+  p.pos.z = 11.5; p.pos.y = 59.9; p.vel.y = -1; ok(b.bears(60) && p.pos.y === 60, 'as long as they reach');
+  p.pos.z = 12.4; p.pos.y = 59.9; p.vel.y = -1; ok(!b.bears(60), 'and no further');
+  p.pos.z = 10; p.pos.y = 59.95; ok(!b.bears(60), 'one bridge until you stand on ground again');
+  p.sneaking = true; ok(!over(), 'sneak and you drop'); p.sneaking = false;
+  g.world.at.set('8,58,9', B.STONE); ok(!over(), 'a small step needs no bridge');
+}
+
 // --- the owl
 {
   const g = make(); let t = 0.3; g.pets.clock = () => 4 + t;

@@ -284,5 +284,7 @@ function snow(m: RiftMap): void {
     m.put(x, BASE.y - 2, z, d > BASE.r - 1.2 ? B.GOLD_BLOCK : B.CRIMSON_PLANKS);
   }
   m.put(BASE.x, BASE.y, BASE.z, B.GOLD_BLOCK);
+  // (behind the key: the way in, to what it winds)
+  m.mark('deep', BASE.x + 0.5, BASE.y, BASE.z - 5.5, 0);
   for (const [dx, dz] of [[6, 6], [-6, 6], [6, -6], [-6, -6]]) { m.put(BASE.x + dx, BASE.y, BASE.z + dz, B.CHISELED_STONE_BRICKS); m.put(BASE.x + dx, BASE.y + 1, BASE.z + dz, B.PAPER_LANTERN); }
 }

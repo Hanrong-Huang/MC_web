@@ -36,13 +36,13 @@ const early: Person = {
   barks: [
     { id: 'hour0', when: both(on(0)), text: [m('Shh. Somebody is walking in my hour.')] },
     { id: 'hour1', when: on(1), text: [m('This way I get younger. It tickles in the knees first.')] },
-    { id: 'hour2', when: both(on(2), is(0)), text: [m('There is a hole beside the door. I used to fit through it.')] },
+    { id: 'hour2', when: both(on(2), is(0), (h) => !lv(h).girl.turned), text: [m('There is a hole beside the door. I used to fit through it.')] },
     { id: 'hour2b', when: both(on(2), is(2)), text: [m('I fit, I fit!')] },
     { id: 'hour3', when: on(3), text: [m('A long way down, and all of it against you. That is what my knees say, too.')] },
     { id: 'hour4', when: both(on(4), (h) => !done(h)), text: [m('There it goes. I have never caught it. I always walked.')] },
     { id: 'hour5', when: both(on(4), done), text: [m('Did you hear? Thirteen! I counted on my fingers, and then I had none left.')] },
     { id: 'a', again: true, when: is(0), text: [m('Stand still a moment, dear. It is so quiet when you stand still.')] },
-    { id: 'b', again: true, when: is(1), text: [m('Don\'t go too far to the right. I have things to do first.')] },
+    { id: 'b', again: true, when: both(is(1), (h) => !on(4)(h)), text: [m('Don\'t go too far to the right. I have things to do first.')] },
     { id: 'c', again: true, when: is(2), text: [m('Hop! Hop! Nobody gets older while they hop.')] },
   ],
   lines: [

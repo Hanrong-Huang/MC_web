@@ -18,7 +18,7 @@ export interface Tale {
 export const SETS: readonly { name: string; has: readonly string[] }[] = [
   { name: 'Overworld', has: ['zombie', 'skeleton', 'spider', 'creeper', 'slime', 'phantom', 'cave_spider', 'gloomlure', 'husk', 'drowned', 'stray'] },
   { name: 'Nether', has: ['cinderling', 'ashstalker', 'emberghast', 'magma_cube', 'blaze', 'piglin', 'zombified_piglin', 'hoglin', 'wither_skeleton', 'lampwick', 'shellcrab', 'ash_fox', 'hornstove', 'forge_guard', 'whale_calf'] },
-  { name: 'The Rifts', has: ['eaves_ray', 'ink_carp', 'cog_owl', 'fluffling'] },
+  { name: 'The Rifts', has: ['eaves_ray', 'ink_carp', 'cog_owl', 'fluffling', 'blocklet'] },
 ];
 
 export const GIDDY = 'Stop turning me! Everything is going round.';
@@ -206,5 +206,11 @@ export const TALES: Record<string, Tale> = {
     say: 'I am not dust. Dust has no driving licence.', grown: 'Meow. How was that? I have been practising. Meeeow. Brrrm.',
     tale: "It was fluff under a bed, until it found the toy cat's key and climbed in to drive. It wants to fetch the child who moved away, the one who once drew a carp. Every night it gets to the end of the shelf and turns round. It cannot reach the brake.",
     spin: 'Wheee! Faster! I think that was a button!',
+  },
+  blocklet: {
+    place: 'The Unfinished World', clue: 'The Patchwork kept one block back, right at its heart. When you have put everything else together, look at what it holds out to you.',
+    say: 'I am the last one. Without me you are not finished. No hurry!', grown: 'I have a roof now, and a tail. I started out as a yellow cube, you know.',
+    tale: 'It is the last block of the box, and the Patchwork hid it, because after the last one there is nothing left to build. Then you put it down, and it got up again on two feet. A world is only finished, it says, when nobody wants to play in it any more.',
+    spin: 'Wait! You are building me the wrong way round!',
   },
 };

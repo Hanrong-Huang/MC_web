@@ -37,6 +37,8 @@ export interface EchoHost extends TrophyHost {
   day(): number;
   /** nothing is being swapped behind a veil */
   live(): boolean;
+  /** show the way there, unless the player is on the way to a place of their own */
+  lead(x: number, y: number, z: number): void;
 }
 export interface EchoSave {
   v: 1;
@@ -208,6 +210,7 @@ export class Echoes {
     if (this.count && this.h.playing()) { this.count = false; this.trophies.audit(); } // (not while one is on the pointer in a chest)
     if (!main || !this.land) { if (world.lent) this.end(); this.still(); this.lastT = -1; return; }
     if ((this.lookT -= dt) <= 0) { this.lookT = 0.5; this.look(day); }
+    this.ring(dt, live);
     if (this.plan.on.clock) this.midnight(dt, day);
     if (this.plan.on.ink) {
       const p = player.pos, w = this.h.weather(), wet = w.kind !== 'clear' && !world.generator.freezes(Math.floor(p.x), Math.floor(p.z)) ? w.intensity : 0;
@@ -220,6 +223,16 @@ export class Echoes {
     if (this.freshPrints > 0) this.freshPrints -= dt;
   }
   private freshPrints = 0;
+  /** All four are beaten: the ring of stones has something to say. (Once, a while after the last change was shown.) */
+  private ring(dt: number, live: boolean): void {
+    if (this.told.has('ring') || this.show || !live || !this.h.playing() || this.got.has('patch') || !ECHO.every((id) => this.got.has(id))) { this.ringT = 7; return; }
+    if ((this.ringT -= dt) > 0) return;
+    this.tell('ring', 'All four signs are lit in the ring of stones where you began. Look into the middle of it.');
+    void this.phrase.play('patch', 9);
+    this.h.lead(...this.middle());
+  }
+  private middle(): [number, number, number] { const g = riftPlaces(this.h.world.generator).ring.gate; return [g.x, g.y, g.z]; }
+  private ringT = 7;
   /** a new day: are all the trophies still somewhere? */
   private count = false;
 

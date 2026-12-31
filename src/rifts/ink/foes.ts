@@ -64,6 +64,7 @@ const at = (a: Actor): { x: number; y: number; z: number } => ({ x: a.pos.x, y: 
 /** something to walk on that way? */
 function floor(a: Actor, run: Run, s: number): boolean {
   const x = Math.floor(a.pos.x + s * (a.kind.box.w / 2 + 0.45)), y = Math.floor(a.pos.y + 0.1), z = Math.floor(a.pos.z);
+  if (a.up < 0) { const t = Math.floor(a.soles - 0.1); return run.world.isSolidAt(x, t + 1, z) || run.world.isSolidAt(x, t + 2, z); } // (on the sky, in the last rift)
   return run.world.isSolidAt(x, y - 1, z) || run.world.isSolidAt(x, y - 2, z);
 }
 function walk(a: Actor, run: Run, s: number, speed: number): void {
@@ -77,7 +78,7 @@ const HELP = (): Record<string, Msg> => ({
   man: m('Step back or dodge, then strike'), lancer: m('Dodge through the lance'), imp: m('Hold {key}: drink the blot out of the air', { key: RiftUI.key() }), crane: m('Ink it before it dives'),
   carp: m('Ink it in the air and it lies there'), seal: m('Ink it before it drops: it sticks'), faint: m('It is only lines. Ink gives it a body'), brolly: m('Hold {key}: pull the umbrella out of its hand', { key: RiftUI.key() }),
 });
-function warn(a: Actor, run: Run, pitch: number, secs = WIND): void { run.sfx('warn', { ...at(a), pitch, vol: 0.8 }); run.blows.warn(a.kind.id, { from: a, secs, hint: HELP()[a.kind.id] }); }
+function warn(a: Actor, run: Run, pitch: number, secs = WIND): void { run.sfx('warn', { ...at(a), pitch, vol: 0.8 }); run.blows.warn(a.kind.id, { from: a, secs, hint: a.kind.id === 'brolly' && run.mode === 'deep' ? m('Its umbrella doesn\'t help it when the floor is gone: ink what it stands on') : HELP()[a.kind.id] }); }
 
 // --- posing --------------------------------------------------------------------------------------------
 
@@ -192,7 +193,7 @@ const imp: Kind = {
       if (far < 12 && a.onGround && ask(a, run)) { a.enter('wind'); warn(a, run, 9, 0.6); }
     } else {
       a.heat = Math.max(a.heat, clamp01(a.t / 0.6));
-      if (a.t > 0.6) { field.blots?.lob(a.pos.x, a.pos.y + 1.7, run.player.pos.x + run.player.vel.x * 0.3, run.player.pos.y + 0.7, 2); run.sfx('swish', { ...at(a), pitch: 8 }); free(a, 1.5 + Math.random()); a.enter('idle'); }
+      if (a.t > 0.6) { field.blots?.lob(a.pos.x, a.up > 0 ? a.pos.y + 1.7 : a.pos.y - 0.3, run.player.pos.x + run.player.vel.x * 0.3, run.player.pos.y + 0.7, 2); run.sfx('swish', { ...at(a), pitch: 8 }); free(a, 1.5 + Math.random()); a.enter('idle'); }
     }
   },
   hurt(a) { if (a.state !== 'idle') { free(a, 0.8); a.enter('idle'); } },
