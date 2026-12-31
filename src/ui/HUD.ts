@@ -25,6 +25,8 @@ import { el, key, relabel, closeKey, tip, txt } from './dom';
 import { getLang, locale, m, msg, onLang, put, putAttr, setLang, t, type Lang, type Msg } from '../i18n';
 import { SFX_CAPTIONS, mobCaption } from './captions';
 import { mapButton } from './MapButton';
+import { flagPicture } from './MapFlag';
+import { drawWay } from './WayGuide';
 import { drawGates } from '../rifts/gate/signs';
 import type { GateMark } from '../rifts/gate/Gates';
 import type { GateId } from '../rifts/places';
@@ -455,6 +457,7 @@ export class HUD {
     this.minimapEl = el('div', 'minimap', this.hud);
     this.minimapCanvas = el('canvas') as HTMLCanvasElement;
     this.minimapEl.appendChild(this.minimapCanvas);
+    this.minimapFar = el('b', 'hidden', this.minimapEl);
     this.minimapKey = el('kbd', 'hidden', this.minimapEl);
     // on a phone the little map opens the big one; so does a button where it would be
     this.minimapEl.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
@@ -1331,6 +1334,15 @@ export class HUD {
     setClass(this.minimapKey, 'hidden', !label);
   }
 
+  private flagPic: HTMLCanvasElement | null = null;
+  /** How far it still is to the flag, in the small map's corner (-1: there is none). */
+  setMapFar(n: number): void {
+    if (n === this.minimapFarN) return;
+    this.minimapFarN = n;
+    setClass(this.minimapFar, 'hidden', n < 0);
+    if (n >= 0) put(this.minimapFar, '{n} m', { n });
+  }
+
   /** Show the minimap chrome only while carrying a compass (or in creative). */
   setMinimapVisible(visible: boolean): void {
     setClass(this.minimapEl, 'hidden', !visible);
@@ -1354,6 +1366,9 @@ export class HUD {
   private minimapAt = '';
   private minimapT0 = 0;
   private minimapYaw = NaN;
+  private minimapWay = '';
+  private minimapFar!: HTMLElement;
+  private minimapFarN = -1;
   /** Called about 18 times a second. The map is sampled in quarters (a whole
    *  one is thousands of columns, too much for one frame), and only when there
    *  is news: a step, or a second gone by (land coming in, blocks changed).
@@ -1364,10 +1379,13 @@ export class HUD {
     /** surface at a column: writes rgb (0..255) + height into `out`; false = not loaded */
     sample: (wx: number, wz: number, out: { r: number; g: number; b: number; h: number }) => boolean,
     gates: readonly GateMark<GateId | 'nether'>[] = [],
+    /** the flag, and the way there from where you are */
+    way: { x: number; z: number }[] = [], wayKey = '',
   ): void {
     const at = `${Math.floor(px)},${Math.floor(pz)},${getLang()}`, now = performance.now();
     const sampling = this.minimapRow > 0 || at !== this.minimapAt || now - this.minimapT0 > 1000;
-    if (!sampling && Math.abs(yaw - this.minimapYaw) < 0.01) return;
+    if (!sampling && Math.abs(yaw - this.minimapYaw) < 0.01 && wayKey === this.minimapWay) return;
+    this.minimapWay = wayKey;
     if (sampling && this.minimapRow === 0) { this.minimapAt = at; this.minimapT0 = now; }
     this.minimapYaw = yaw;
     const ctx = this.minimapCanvas.getContext('2d')!;
@@ -1408,7 +1426,16 @@ export class HUD {
     ctx.fillStyle = '#28282c';
     ctx.fillRect(0, 0, W, W);
     ctx.drawImage(this.minimapBase!, Math.round((mx - Math.floor(px)) / SCALE), Math.round((mz - Math.floor(pz)) / SCALE));
+    if (way.length > 1) drawWay(ctx, way.map((q) => ({ x: W / 2 + (q.x - px) / SCALE, y: W / 2 + (q.z - pz) / SCALE })), 5 * k, 0.75 * k, 9 * k);
     drawGates(ctx, gates, W, px, pz, 1 / SCALE, 18);
+    if (way.length > 1) {
+      // (further off than the map goes: at its rim, on the line to it)
+      const f = way[way.length - 1], dx = (f.x - px) / SCALE, dz = (f.z - pz) / SCALE, over = Math.max(1, Math.abs(dx) / (W / 2 - 7 * k), Math.abs(dz) / (W / 2 - 9 * k)), pic = this.flagPic ??= flagPicture(1);
+      // (its foot stands on the spot)
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(pic, Math.round(W / 2 + dx / over - 1.5 * k), Math.round(W / 2 + dz / over - (over > 1 ? 5.5 : 10) * k), 9 * k, 11 * k);
+      ctx.imageSmoothingEnabled = true;
+    }
     // player arrow at center (pointing the look direction)
     const ang = yaw; // player yaw; 0 = -z (north)
     ctx.save();
