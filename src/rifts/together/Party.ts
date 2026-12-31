@@ -51,9 +51,11 @@ export interface Mate {
   here: boolean;
   /** seconds since the last word */
   quiet: number;
+  /** 1, or less where one can be small */
+  size: number;
 }
 /** what the creatures and the boss need to know of whoever they are after */
-export type Prey = Pick<Mate, 'pos' | 'vel' | 'yaw' | 'up' | 'onGround' | 'dead'>;
+export type Prey = Pick<Mate, 'pos' | 'vel' | 'yaw' | 'up' | 'onGround' | 'dead' | 'size'>;
 
 const DELAY = 0.13, POSE = 0.08, BEAT = 0.1, FULL = 1;
 /** nobody takes one over that has just been taken over */
@@ -146,7 +148,7 @@ export class Party {
   /** Who is in here has changed. */
   private crowd(): void {
     const on = new Set(this.band.friends.map((f) => f.id));
-    for (const f of this.band.friends) if (!this.mates.has(f.id)) this.mates.set(f.id, { id: f.id, name: f.name, pos: { x: 0, y: -99, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, up: 1, onGround: true, hp: 20, dead: false, down: false, here: false, quiet: 0 });
+    for (const f of this.band.friends) if (!this.mates.has(f.id)) this.mates.set(f.id, { id: f.id, name: f.name, pos: { x: 0, y: -99, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, up: 1, onGround: true, hp: 20, dead: false, down: false, here: false, quiet: 0, size: 1 });
     for (const [id, m] of this.mates) if (!on.has(id)) { this.mates.delete(id); this.help.delete(id); this.run.host.friend?.(id, null); this.seen.lost++; if (m.here && this.band.line.open) this.ui.left(m.name); }
     // what a game that is gone played goes to whoever leads
     const lead = this.band.lead;
@@ -230,7 +232,7 @@ export class Party {
     if (this.owns(a)) { if (a.net && a.net.owner === 0) this.claim(a); return undefined; }
     if (a.kind.weight < 0.8 && h.from !== 'world' && this.claim(a)) return undefined;
     this.seen.forwarded++;
-    this.tell('hit', a.net!.id, h);
+    this.tell('hit', a.net!.id, h, this.run.player.size);
     // (what comes of it is up to the other game; what it looks like you see at once)
     const dmg = a.kind.guard ? a.kind.guard(a, h.dmg, h) : h.dmg;
     if (dmg <= 0) { a.sore = 0; return false; }
@@ -344,7 +346,7 @@ export class Party {
         break;
       }
       case 'hurt': { const a = this.find(t[1] as string); if (a) this.loses(a, t[2] as number); break; }
-      case 'hit': { const a = this.find(t[1] as string); if (a && this.owns(a)) { this.quietly = true; run.actors.hit(a, t[2] as Hit); this.quietly = false; } break; }
+      case 'hit': { const a = this.find(t[1] as string); if (a && this.owns(a)) { this.quietly = true; this.striker = (t[3] as number) ?? 1; run.actors.hit(a, t[2] as Hit); this.quietly = false; } break; }
       case 'gone': { const a = this.find(t[1] as string); if (a) { a.dead = true; a.gone = 0.2; } break; }
       case 'camp': if ((t[1] as number) > run.part) run.reach(t[1] as number); break;
       case 'up': if (this.lying >= 0) this.rise(m.name); break;
@@ -357,6 +359,8 @@ export class Party {
   }
   /** a blow passed on by another game: they see its number, not you */
   quietly = false;
+  /** ... from somebody of this size */
+  striker = 1;
   /** Somebody else took that much off it. */
   private loses(a: Actor, dmg: number): void {
     a.hp -= dmg; a.flash = Math.max(a.flash, 0.7); a.awake = true; a.sore = 0;
@@ -371,15 +375,15 @@ export class Party {
   // --- you, and the others -------------------------------------------------------------------------------
 
   private say(): void {
-    const p = this.run.player, h = this.run.host;
+    const p = this.run.player, h = this.run.host, size = this.run.level.looms ?? p.size;
     this.tell('me', r2(p.pos.x), r2(p.pos.y), r2(p.pos.z), r2(p.yaw), r2(p.pitch),
-      (p.up > 0 ? 1 : 0) | (p.onGround ? 2 : 0) | (p.sneaking ? 4 : 0) | (p.dead ? 8 : 0) | (this.lying >= 0 ? 16 : 0), p.heldId(), h.swings?.() ?? 0, Math.ceil(p.hp));
+      (p.up > 0 ? 1 : 0) | (p.onGround ? 2 : 0) | (p.sneaking ? 4 : 0) | (p.dead ? 8 : 0) | (this.lying >= 0 ? 16 : 0), p.heldId(), h.swings?.() ?? 0, Math.ceil(p.hp), ...(size === 1 ? [] : [r2(size)]));
   }
   private pose(m: Mate, t: Told): void {
-    const [, x, y, z, yaw, pitch, f, held, swing, hp] = t as [string, number, number, number, number, number, number, number, number, number];
+    const [, x, y, z, yaw, pitch, f, held, swing, hp, size = 1] = t as [string, number, number, number, number, number, number, number, number, number, number?];
     m.vel.x = (x - m.pos.x) / POSE; m.vel.z = (z - m.pos.z) / POSE; m.vel.y = (y - m.pos.y) / POSE;
-    m.pos.x = x; m.pos.y = y; m.pos.z = z; m.yaw = yaw; m.up = f & 1 ? 1 : -1; m.onGround = !!(f & 2); m.dead = !!(f & 8); m.down = !!(f & 16); m.hp = hp; m.here = true;
-    const pose: Pose = { x, y, z, yaw, pitch, dim: this.run.world.dimension, sneak: !!(f & 4), held, swing, dead: m.dead && !m.down, riding: false, sleeping: false, over: m.up < 0, fallen: m.down }, seat = this.run.level.shared?.seat?.(m.id);
+    m.pos.x = x; m.pos.y = y; m.pos.z = z; m.yaw = yaw; m.up = f & 1 ? 1 : -1; m.onGround = !!(f & 2); m.dead = !!(f & 8); m.down = !!(f & 16); m.hp = hp; m.here = true; m.size = size;
+    const pose: Pose = { x, y, z, yaw, pitch, dim: this.run.world.dimension, sneak: !!(f & 4), held, swing, dead: m.dead && !m.down, riding: false, sleeping: false, over: m.up < 0, fallen: m.down, ...(size === 1 ? {} : { size }) }, seat = this.run.level.shared?.seat?.(m.id);
     if (seat) { pose.riding = true; pose.seat = seat; }
     this.run.host.friend?.(m.id, pose);
   }

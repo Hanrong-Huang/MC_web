@@ -88,6 +88,8 @@ export interface Pose {
   over?: boolean; fallen?: boolean;
   /** ... on the back of something that you have too: drawn there, wherever it is now */
   seat?: { x: number; y: number; z: number };
+  /** ... and how large they are (1: as ever) */
+  size?: number;
   /** gone into a rift: this is where its gate stands, and nobody is to be seen here */
   rift?: boolean;
 }
