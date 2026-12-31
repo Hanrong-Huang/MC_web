@@ -189,12 +189,26 @@ export class Crew implements Here {
     return who;
   }
 
-  /** The use button. True when somebody took it. */
-  use(): boolean {
+  /** Is the hand, or the eye, on them? The right button is the rift's own power as well, and they stand where that is needed. */
+  private meant(s: Someone): boolean {
+    const p = this.run.player, view = this.run.view, d = p.aimDir(), y = p.pos.y + p.eyeHeight();
+    let x = s.pos.x - p.pos.x, z = s.pos.z - p.pos.z;
+    const dy = s.pos.y + 1 * s.up - y;
+    if (view.away) { // (seen from the side: only what is seen of it, how far off they stand doesn't count)
+      const c = view.across(), l = x * c.x + z * c.z; x = c.x * l; z = c.z * l;
+      if (Math.abs(l) < 0.7 && Math.abs(dy) < 1.4) return view.pointing === null || Math.abs(d.y) < 0.8;
+    }
+    if (s.who.across === 'over') return d.y * s.up < -0.6;
+    const t = Math.max(0, x * d.x + dy * d.y + z * d.z);
+    return Math.hypot(x - d.x * t, z - d.z * t) < 0.75 && Math.abs(dy - d.y * t) < 1.35;
+  }
+  /** The use button. True when somebody took it. `sure`: a finger, or a short tap where the power is something held. */
+  use(sure = touchUI()): boolean {
     if (this.with) { this.next(); return true; }
-    if (this.wait > 0 || !this.cast || !this.free) return false;
+    if (this.wait > 0) return true; // (the click that ended it, or one too many: not a throw in their face)
+    if (!this.cast || !this.free) return false;
     const s = this.near();
-    if (!s) return false;
+    if (!s || !(sure || this.meant(s))) return false;
     this.talk(s);
     return true;
   }
