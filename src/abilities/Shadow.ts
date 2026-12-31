@@ -13,7 +13,7 @@ import type { AbilitySound } from './sounds';
 import type { Straw } from './Straw';
 
 let models: MobModels | null = null;
-const INK = new THREE.Color(0.2, 0.21, 0.32), GOLD = new THREE.Color(0.95, 0.74, 0.42);
+const INK = new THREE.Color(0.2, 0.21, 0.32), GOLD = new THREE.Color(0.95, 0.74, 0.42), PALE = new THREE.Color(0.3, 0.36, 0.52);
 const k01 = (t: number, a: number, b: number): number => Math.max(0, Math.min(1, (t - a) / (b - a)));
 const ease = (k: number): number => k * k * (3 - 2 * k);
 
@@ -22,7 +22,9 @@ class Body {
   private limbs: LimbSet;
   private mats: THREE.MeshLambertMaterial[];
   x = 0; y = 0; z = 0; yaw = 0; up = 1; size = 1; walk = 0; swing = 1; a = 0; lean = 0;
-  constructor(private scene: THREE.Scene, col = INK) {
+  /** 0..1: paler, so that somebody small still shows before a dark wall */
+  lit = 0;
+  constructor(private scene: THREE.Scene, private col = INK) {
     const b = (models ??= new MobModels()).player('#8f8fa8', '#6d6d88', '#4a4a66');
     this.limbs = b.limbs; this.mats = b.mats;
     for (const m of b.mats) { m.color.multiply(col); m.emissive.copy(col).multiplyScalar(0.12); m.transparent = true; m.opacity = 0; }
@@ -33,7 +35,7 @@ class Body {
     r.position.set(this.x, this.y + (this.up < 0 ? 1.8 * this.size : 0), this.z); r.rotation.set(this.lean, this.yaw, this.up < 0 ? Math.PI : 0); r.scale.setScalar(this.size);
     if (legs[0]) legs[0].rotation.x = s; if (legs[1]) legs[1].rotation.x = -s;
     if (arms[0]) arms[0].rotation.x = -s * 0.8; if (arms[1]) arms[1].rotation.x = s * 0.8 + chop * 1.8;
-    for (const m of this.mats) m.opacity = this.a * 0.86;
+    for (const m of this.mats) { m.opacity = this.a * (0.86 + 0.14 * this.lit); m.emissive.copy(this.col).multiplyScalar(0.12).lerp(PALE, this.lit); }
     r.visible = this.a > 0.02;
   }
   gone(): void { this.root.removeFromParent(); this.root.traverse((o) => { const g = (o as THREE.Mesh).geometry; if (g && !g.userData.shared) g.dispose(); }); for (const m of this.mats) m.dispose(); void this.scene; }
@@ -118,7 +120,7 @@ export class Show {
       case 'shrink+flip': {
         const q = s.wall; if (!q) return false;
         const H = Math.min(3.2, q.h - 0.4), up = k01(t, 1.2, 2.2), fall = k01(t, 2.6, 2.95), to = all[0]?.e.pos ?? { x: q.x + q.nx * 2, y: q.y, z: q.z + q.nz * 2 };
-        me.size = 1 - 0.68 * ease(k01(t, 0.45, 0.65)); this.once('small', 0.45, () => s.say('small')); this.once('grip', 1.05, () => s.say('grip', 1));
+        me.lit = ease(k01(t, 0.45, 0.65)); me.size = 1 - 0.5 * me.lit; this.once('small', 0.45, () => s.say('small')); this.once('grip', 1.05, () => s.say('grip', 1));
         const gap = 0.12, foot = 1 - k01(t, 0.6, 1.0) * 1; me.yaw = Math.atan2(q.nx, q.nz); me.walk = up * 22 + k01(t, 0.6, 1) * 6;
         // (beside the figure, not behind it)
         const b = 1.5 * (1 - fall); me.x = q.x + q.nx * (gap + foot * 1.2) - q.nz * b; me.z = q.z + q.nz * (gap + foot * 1.2) + q.nx * b; me.y = q.y + up * H; me.lean = up > 0 && fall <= 0 ? -1.35 : 0;
@@ -128,7 +130,7 @@ export class Show {
       }
       default: { // rewind+shrink
         const go = k01(t, 0.25, 1.1), back = ease(k01(t, 1.3, 1.8)), A = -4.6, B = -1.9; me.walk = go * 12 * (1 - back); this.put(me, A + (B - A) * go * (1 - back), 0.9);
-        me.size = 1 - 0.68 * ease(k01(t, 2.15, 2.35)); this.once('small', 2.15, () => s.say('small'));
+        me.lit = ease(k01(t, 2.15, 2.35)); me.size = 1 - 0.6 * me.lit; this.once('small', 2.15, () => s.say('small'));
         this.once('back', 1.3, () => { s.say('back'); this.other = new Body(s.scene, GOLD); this.put(this.other, B, 0.9); s.dust(this.other.x, this.other.y + 0.9, this.other.z, 10); });
         const o = this.other, d = all[0];
         if (o) { o.a = Math.min(k01(t, 1.3, 1.6), 1 - k01(t, this.secs - 0.4, this.secs)); if (d) o.yaw = Math.atan2(-(d.home.x - o.x), -(d.home.z - o.z)); o.swing = Math.min(1, o.swing + dt / 0.3); for (const [i, q] of [2.7, 3.4, 4.1].entries()) this.once('hit' + i, q, () => { o.swing = 0; s.say('raise'); d?.hit(5, d.e.pos.x - o.x, d.e.pos.z - o.z); }); o.draw(); }

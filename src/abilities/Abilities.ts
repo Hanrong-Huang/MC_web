@@ -270,11 +270,11 @@ export class Abilities {
     if (this.open && !this.byTouch) this.point(...h.input.consumeMouse()); // (what the hand did since the last picture counts too)
     this.held = -1;
     this.keep = KEEP;
-    if (!this.open) { const c = this.byTouch ? null : this.meant(held, HURL); if (c && c !== this.move()) this.took(c); else this.use(); return; } // (over before anything was asked: a tap, unless the hand was flung)
+    if (!this.open) { const c = this.byTouch ? null : this.meant(held, HURL); if (c && (c !== this.move() || c === this.badge.want)) this.took(c); else this.use(); return; } // (over before anything was asked: a tap, unless the hand was flung)
     this.open = false;
     let c = this.meant(held);
     this.badge.wheel(false);
-    if (c && held < SEEN && c === this.move()) c = null; // (what is in the hand already: that was a tap)
+    if (c && !this.byTouch && held < SEEN && c === this.move() && c !== this.badge.want) c = null; // (what is in the hand already: that was a tap)
     if (c) this.took(c); else if (slow) this.use(); // (nobody wanted the wheel: a tap that took a little longer)
     else if (this.on) this.end(); // (let go in the middle: what runs is over)
   }

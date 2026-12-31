@@ -51,6 +51,8 @@ const NEEDS = new Set(['flip+rewind', 'brush+rewind', 'brush+flip']);
 const WAY: readonly Msg[] = [m('up'), m('up and right'), m('down and right'), m('down'), m('down and left'), m('up and left')];
 
 export type Task = { kind: 'solo'; a: AbilityId } | { kind: 'pair'; q: Move };
+/** seconds after the first blow when a move has been seen at work; the others run to their end */
+const ENOUGH: Record<string, number> = { 'shrink+flip': 0.9, 'brush+shrink': 2.2, 'rewind+shrink': 3.2 };
 type Phase = 'rest' | 'offer' | 'walk' | 'show' | 'try' | 'runs' | 'fly' | 'pick' | 'gap';
 export interface CourseHost {
   root: HTMLElement; scene: THREE.Scene; world: World; player: Player; entities: EntityManager; audio: AudioEngine; input: Input; abilities: Abilities;
@@ -150,7 +152,19 @@ export class Course {
   private start(): void {
     const x = this.task!;
     if (x.kind !== 'pair' || !shows(idOf(x.q)) || (idOf(x.q) === 'shrink+flip' && !this.stage?.wall)) this.to('try');
-    else if (this.stage?.wall && this.far() > 7) this.to('walk'); else { this.to('show'); this.play(); }
+    else if (this.stage?.wall && this.far() > 7) this.to('walk'); else { this.to('show'); this.play(); this.turn = { on: true, yaw: this.h.player.yaw, pitch: this.h.player.pitch, t: 0 }; }
+  }
+  /** Before the shadow begins your eyes are led to it, slowly, unless your own hand moves them. True once it is before you. */
+  private turn = { on: false, yaw: 0, pitch: 0, t: 0 };
+  private look(dt: number): boolean {
+    const s = this.stage, p = this.h.player, l = this.turn;
+    if (!l.on || !s || (l.t += dt) > 4) return true;
+    const dx = s.x - p.pos.x, dz = s.z - p.pos.z, by = Math.atan2(-dx, -dz) - p.yaw, off = Math.atan2(Math.sin(by), Math.cos(by)), up = Math.atan2(-0.7, Math.hypot(dx, dz)) - p.pitch;
+    if (Math.abs(off) < 0.12 && Math.abs(up) < 0.12) { l.on = false; return true; }
+    if (Math.abs(p.yaw - l.yaw) > 0.01 || Math.abs(p.pitch - l.pitch) > 0.01) l.t = Math.max(l.t, 2.5); // (the hand knows better)
+    else { const k = Math.min(1, l.t / 0.25), go = (d: number): number => Math.sign(d) * Math.min(Math.abs(d), dt * k * Math.min(3.2, 0.25 + Math.abs(d) * 5)); p.yaw += go(off); p.pitch += go(up); }
+    l.yaw = p.yaw; l.pitch = p.pitch;
+    return Math.abs(off) < 0.4;
   }
   private far(): number { const s = this.stage, p = this.h.player.pos; return s ? Math.hypot(p.x - s.x, p.z - s.z) : 0; }
   private play(): void {
@@ -258,7 +272,7 @@ export class Course {
     switch (this.phase) {
       case 'offer': if (this.t > STANDS || (this.t > 1 && this.danger(12))) { this.stop(AGAIN); return; } break;
       case 'walk': this.keep(x); if (this.far() < 5.5) this.start(); break;
-      case 'show': if (this.show && !this.show.update(dt)) { this.show.stop(); this.show = null; this.to('try'); } break;
+      case 'show': if (this.look(dt) && this.show && !this.show.update(dt)) { this.show.stop(); this.show = null; this.to('try'); } break;
       case 'try': {
         this.keep(x);
         if (this.due === 2 && !a.on) { this.due = 1; this.missed++; this.t = 0; } // (it ran out, or was broken off)
@@ -270,7 +284,7 @@ export class Course {
         const secs = x.kind === 'solo' ? ALONE[x.a].secs : TOGETHER[idOf(x.q)].secs;
         const met = this.blows() > this.before;
         if (met && this.metT < 0) this.metT = this.t;
-        if (a.on && this.t < secs && !(this.stage?.wall && met && this.t > this.metT + 0.9)) break;
+        if (a.on && this.t < secs && !(met && x.kind === 'pair' && this.t > this.metT + (ENOUGH[idOf(x.q)] ?? secs))) break;
         if (this.t < 0.5) break;
         if (a.on) a.end();
         // (a move that met nobody has not been seen to work: once or twice more)
