@@ -152,6 +152,9 @@ export class Under extends Level {
   override pass(i: number): void { this.pack.pen = { z0: -1e9, z1: 1e9 }; for (const f of this.fights) if (f.q.part < i) f.state = 'done'; if (i === 3) this.tumbler.begin(); }
   override ready(): boolean { return this.fights.every((f) => f.state !== 'on') && this.run.player.onGround; }
 
+  /** (it is a wide way: one may go by at the edge of it) */
+  override past(i: number): boolean { return this.run.player.pos.z < this.z(i) - 2 && this.ready(); }
+
   /** The stones: put down once their floor is there, and again when one went over the edge. */
   private lay(dt: number): void {
     const w = this.run.world, p = this.run.player.pos, up = this.pull.w;

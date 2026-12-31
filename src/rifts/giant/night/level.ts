@@ -89,7 +89,7 @@ export class Night extends Level {
     this.cues = this.hints();
   }
   /** (the way over is shown from the top of the high wall) */
-  override get leg(): number { const p = this.run.player.pos, i = this.run.part; return i === 1 && p.z < 53 && p.x > 80 ? 2 : i === 2 && p.x < 64.5 && p.y > F + 4 ? 3 : i; }
+  override get leg(): number { const p = this.run.player.pos, i = this.run.part; return i === 1 && p.z < 53 && p.x > 80 ? 2 : i === 2 && ((p.x < 64.5 && p.y > F + 4) || this.over) ? 3 : i; }
   get fought(): boolean { return this.fights.get(1).state === 'done'; }
   private within(x: number, z: number): boolean { return x > BOX.x0 && x < BOX.x1 && z > BOX.z0 && z < BOX.z1; }
 
@@ -179,6 +179,9 @@ export class Night extends Level {
   /** On foot past a camp: all goes on as it is, and the cat comes after. */
   override pass(i: number): void { this.band.open(); this.fights.pass(i); this.cat.follow(i); }
   override ready(i: number): boolean { return !this.fights.on && this.run.player.onGround && (i < 3 || this.run.player.pos.y > F + 6); } // (the last one is up on the wall, not beside it)
+  /** (the ruler throws you over the wall wherever it likes) */
+  override past(i: number): boolean { return i === 3 && this.over && this.run.player.onGround; }
+  private get over(): boolean { const p = this.run.player.pos; return p.z < 48 && (p.x < 57.7 || (p.x < 64.5 && p.y > F + 6)); }
   /** Each time it has got out again it knows a little more. */
   private harder(): void {
     const n = this.run.part === 3 ? 4 - this.things.left : 0, c = this.cat;

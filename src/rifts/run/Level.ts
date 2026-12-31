@@ -76,6 +76,8 @@ export abstract class Level {
   dwellers(): Dweller[] { return []; }
   /** May camp `i` be taken now? */
   ready(_i: number): boolean { return true; }
+  /** The player is beyond camp `i` without having come by it: it counts as reached. */
+  past(_i: number): boolean { return false; }
   /** What the player is to do now. Unless a level knows better: on to the next camp. */
   goal(): Goal | null {
     const n = this.run.part + 1, q = this.parts[n];

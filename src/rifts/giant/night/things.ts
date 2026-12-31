@@ -21,7 +21,7 @@ function scraps(x: number, y: number, z: number, n: number, v: number): void {
 export interface Crate { def: Weak; mesh: THREE.Mesh; down: boolean; t: number }
 export class Things {
   readonly crates: Crate[] = [];
-  readonly ruler = { t: 9, tipped: false, k: 0, thrown: 0, heavy: 0 };
+  readonly ruler = { t: 9, tipped: false, k: 0, thrown: 0, heavy: 0, flung: false };
   private rule: THREE.Mesh; private rubber: THREE.Mesh;
   /** a flap: open and hanging down, or folded in */
   readonly flaps = SIDES.map((s) => ({ s, shut: false, k: 0, up: 0, mesh: null as unknown as THREE.Mesh }));
@@ -54,7 +54,7 @@ export class Things {
   begin(i: number): void {
     for (const c of this.crates) { const down = c.def.part < i; this.fill(c.def.at, c.def.h, down ? 0 : G.PAPER); c.down = down; c.t = 9; }
     const q = RULER, z = Math.floor(q.z); this.fill([q.x - 1, z - 1, q.x + 1, z + 2], 2, G.WOOD); this.fill([q.x - 1, z, q.x + 1, z + 1], 1, 0);
-    this.ruler.t = 9; this.ruler.tipped = false; this.ruler.k = 0;
+    this.ruler.t = 9; this.ruler.tipped = false; this.ruler.k = 0; this.ruler.flung = false;
     this.set();
   }
   crate(id: string): Crate { return this.crates.find((c) => c.def.id === id)!; }
@@ -88,7 +88,7 @@ export class Things {
     const small = p.size < 1;
     p.pos.y = Math.max(p.pos.y, F + 0.6); p.onGround = false; p.clearFall();
     p.vel.y = small ? 17.5 : 8; p.vel.x = small ? -q.high * 4.2 : 0; p.vel.z = 0;
-    if (small) r.thrown++; else r.heavy++;
+    r.flung = small; if (small) r.thrown++; else r.heavy++;
     run.punch(0, 6);
   }
 
@@ -117,6 +117,8 @@ export class Things {
   update(dt: number): void {
     for (const c of this.crates) c.t += dt;
     const r = this.ruler; r.t += dt;
+    // (over the wall you go, whether you push on or not)
+    if (r.flung) { const v = this.run.player; if (v.onGround && r.t > 0.2 || r.t > 1.7 || v.dead) r.flung = false; else v.vel.x = -RULER.high * Math.max(5.4, -RULER.high * v.vel.x); }
     if (r.tipped && r.t > 1.6) r.tipped = false;
     r.k += Math.max(-dt * 1.8, Math.min(dt * 9, (r.tipped ? 1 : 0) - r.k));
     for (const f of this.flaps) { f.up = Math.max(0, f.up - dt * 1.3); const to = f.shut ? 1 : f.up > 0.35 ? 0.42 : 0; f.k += Math.max(-dt * 1.2, Math.min(dt * 3.2, to - f.k)); }
