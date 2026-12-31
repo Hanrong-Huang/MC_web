@@ -45,12 +45,19 @@ export function near(m: RiftMap, id: RiftId, c: Spot, up: 1 | -1, far = 0, free 
   return { piece: '', x: best[0] + 0.5, y: best[1], z: best[2] + 0.5, up };
 }
 
+/** Does what lies there lie on a ceiling? (There is something over it and nothing under it.) */
+function hangs(m: RiftMap, s: Spot): boolean {
+  if (m.split === null) return false;
+  const x = Math.floor(s.x), y = Math.round(s.y), z = Math.floor(s.z), under = isSolid(m.get(x, y - 1, z)), over = isSolid(m.get(x, y, z));
+  return under === over ? s.y > m.split : over;
+}
+
 /** The pieces that lie in a rift: during a run only those it marks and the two on the way. */
 export function riftSpots(m: RiftMap, id: RiftId, camps: readonly { camp: string; up?: 1 | -1 }[], home: boolean): PieceSpot[] {
   const out: PieceSpot[] = [], last = camps.length - 1;
   for (let n = 1; n <= 5; n++) {
     const mark = m.all(`shard:${n}`)[0];
-    if (mark) { out.push({ piece: `${id}:${n}`, x: mark.x, y: mark.y, z: mark.z, up: m.split !== null && mark.y > m.split ? -1 : 1 }); continue; }
+    if (mark) { out.push({ piece: `${id}:${n}`, x: mark.x, y: mark.y, z: mark.z, up: hangs(m, mark) ? -1 : 1 }); continue; }
     if (n > 2 && !home) continue;
     const part = camps[Math.min(last, [1, 3, 0, 2, last][n - 1])], c = part && m.all(part.camp)[0];
     if (!c) continue;

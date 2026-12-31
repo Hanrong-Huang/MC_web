@@ -44,6 +44,7 @@ import { Pets, type Pet, type PetHost } from './pets/Pets';
 import { breakOut, flyBack, flyingOrbs, goBack, letGo, touch, type CatchHost } from './pets/catch';
 import { CatchRing } from './pets/ring';
 import { voiceOf } from './pets/voice';
+import { DRIFT_FALL, drifts } from '../rifts/city/tiles';
 import { bodyOf, petHealth, petHit } from './pets/data';
 import type { GroundDropSave } from './Persistence';
 
@@ -285,9 +286,17 @@ export class Entity {
   walkCycle = 0;
   limbs: LimbSet | null = null;
   hurtFlash = 0;
+  /** seconds left of going slowly (ink on it: rifts/folk/abroad.ts) */
+  slowT = 0;
+  /** seconds it stands still because a blow has just met it */
+  stopT = 0;
   /** tintMob: 1 once the plain (unhurt, unlit) tint is on the materials */
   tintPlain = 0;
   attackCooldown = 0;
+  /** seconds it stands stock-still, or goes slowly (src/gear) */
+  still = 0; slow = 0;
+  /** it is here for a while only: no save keeps it (src/echoes) */
+  lent = false;
   angryT = 0;        // spiders stay aggressive a while after being hit
   fuseT = 0;         // creeper / tnt
   shootCooldown = 0; // skeleton
@@ -569,6 +578,10 @@ export class EntityManager {
   setPlayer(p: Player): void { this.player = p; }
 
   isMob(e: Entity): boolean { return MOB_KINDS.has(e.kind); }
+  /** Would it hurt the player? */
+  hostile(e: Entity): boolean { return this.brain.isFoe(e) || (e.angryT > 0 && !this.isPet(e)); }
+  /** the trophy of the clockwork cat, where a burstpod can hear it */
+  catNear: ((e: Entity) => { pos: { x: number; y: number; z: number } } | null) | null = null;
 
   // --- spawning ---------------------------------------------------------------
 
@@ -595,7 +608,7 @@ export class EntityManager {
   saveDrops(dim?: Dim): GroundDropSave[] {
     const out: GroundDropSave[] = [];
     for (const e of this.entities) {
-      if (e.kind !== 'drop' || (dim ? e.dropDim !== dim : e.dropDim === RIFT) || e.dead || e.remote || !hasDef(e.itemId) || e.count <= 0) continue;
+      if (e.kind !== 'drop' || (dim ? e.dropDim !== dim : e.dropDim === RIFT) || e.dead || e.lent || e.remote || !hasDef(e.itemId) || e.count <= 0) continue;
       out.push({
         id: e.itemId,
         count: Math.floor(e.count),
@@ -697,7 +710,7 @@ export class EntityManager {
   /** Tame, fed and bred creatures that outlive distance and saving (mobs/keep.ts). */
   readonly keeper: Keeper;
   known(kind: string): boolean { return MOB_KINDS.has(kind as MobKind); }
-  fullHp(e: Entity): number { return e.pet ? petHealth(e.pet.lvl) : mobBody(e.kind as MobKind, e.variant).hp; }
+  fullHp(e: Entity): number { return e.pet ? petHealth(e.pet.sp, e.pet.lvl) : mobBody(e.kind as MobKind, e.variant).hp; }
   savePets(): PetSave[] { return [...this.pets.save(), ...this.keeper.save()]; }
   loadPets(pets: PetSave[]): void { this.keeper.load(this.pets.load(pets)); }
 
@@ -1051,7 +1064,7 @@ export class EntityManager {
     // click: latched shut
     this.audio.play('orbClick', this.orbVol(e.pos.x, e.pos.y, e.pos.z));
     this.orbStarBurst(e.pos.x, e.pos.y + 0.1, e.pos.z, glow);
-    if (o.won) this.pets.settle(o.won);
+    if (o.won) { o.paid = false; goBack(this as unknown as CatchHost, e, o); return; } // home to the hand with it (catch.ts, land)
     this.killOrbEntity(e);
   }
 
@@ -1144,8 +1157,8 @@ export class EntityManager {
       });
     }
     this.orbBurst(x, y, z, color, 10);
-    this.spawnOrbSpark(x, y, z, { life: 0.35, size: 1.4, color });
-    effects.play('burst', x, y + 0.1, z, { color });
+    this.spawnOrbSpark(x, y, z, { life: 0.3, size: 0.8, color });
+    effects.play('burst', x, y + 0.1, z, { color, size: 0.6, alpha: 0.75 });
   }
 
   /** Per-frame update for the capture effects. */
@@ -1277,11 +1290,10 @@ export class EntityManager {
       if (!o.popped) {
         o.popped = true;
         this.audio.play('orbRelease', this.orbVol(to.x, to.y, to.z));
-        // the flash: a big soft bloom + a ring of motes and stars
-        this.spawnOrbSpark(to.x, to.y + 0.3, to.z, { life: 0.4, size: 2.2, color: 0xffffff });
-        this.spawnOrbSpark(to.x, to.y + 0.3, to.z, { life: 0.55, size: 1.5, color: glow });
+        // a short glow in the creature's colour + a ring of motes and stars
+        this.spawnOrbSpark(to.x, to.y + 0.3, to.z, { life: 0.4, size: 1, color: glow });
         this.orbBurst(to.x, to.y + 0.2, to.z, glow, 14);
-        effects.play('burst', to.x, to.y + 0.6, to.z, { color: glow });
+        effects.play('burst', to.x, to.y + 0.6, to.z, { color: glow, size: 0.6, alpha: 0.75 });
         effects.play('shock', to.x, to.y - EntityManager.ORB_R, to.z, { size: 0.5, color: glow });
       }
     }
@@ -2291,7 +2303,12 @@ export class EntityManager {
           break;
         default:
           // no ground under it yet (its chunk isn't here): wait, don't fall
-          if (e.ridden || this.keeper.ready(e.pos.x, e.pos.z)) this.updateMob(e, dt);
+          if (e.ridden || this.keeper.ready(e.pos.x, e.pos.z)) {
+            if (e.still > 0) { e.still -= dt; e.hurtFlash = Math.max(0, e.hurtFlash - dt); this.tintMob(e); }
+            else this.updateMob(e, e.slow > 0 || (e.slowT > 0 && e.onGround) ? dt * 0.4 : dt);
+          }
+          if (e.slow > 0) e.slow -= dt;
+          if (e.slowT > 0) e.slowT -= dt;
           break;
       }
     }
@@ -2577,7 +2594,7 @@ export class EntityManager {
    *  natives don't catch. */
   setMobOnFire(m: Entity, seconds: number): void {
     if (FIRE_IMMUNE.has(m.kind as string) || m.dead) return;
-    if (m.burnT <= 0) effects.play('flame', m.pos.x, m.pos.y, m.pos.z, { size: Math.min(1.8, 0.5 + m.box.h * 0.45) });
+    if (m.burnT <= 0) particles.lick(m.pos.x, m.pos.y, m.pos.z, m.box.w, m.box.h, 14);
     m.burnT = Math.max(m.burnT, seconds);
   }
 
@@ -2637,8 +2654,11 @@ export class EntityManager {
 
   private updateFalling(e: Entity, dt: number): void {
     e.vel.y -= GRAVITY * dt;
+    const light = drifts(e.itemId); // (these sway down like a leaf)
+    if (light) e.vel.y = Math.max(e.vel.y, -DRIFT_FALL);
     const res = moveBody(this.world, e.up, e.pos, e.vel, dt, e.box);
     e.mesh.position.set(e.pos.x, e.pos.y + 0.49, e.pos.z);
+    if (light) { e.mesh.rotation.set(Math.sin(e.age * 2.1) * 0.16, 0, Math.sin(e.age * 1.7 + 1) * 0.16); e.mesh.position.x += Math.sin(e.age * 1.7) * 0.12; }
     if (res.onGround) {
       e.dead = true;
       const bx = Math.floor(e.pos.x), by = Math.floor(e.pos.y + (e.up > 0 ? 0.01 : 0.97)), bz = Math.floor(e.pos.z);
@@ -2650,6 +2670,7 @@ export class EntityManager {
   }
 
   private updateMob(e: Entity, dt: number): void {
+    if (e.stopT > 0) { e.stopT -= dt; dt = 1e-4; e.attackCooldown = Math.max(e.attackCooldown, 0.02); e.shootCooldown = Math.max(e.shootCooldown, 0.02); } // (and it can't strike back meanwhile)
     const owner = this.player!;
     const tamedFollow = (e.kind === 'wolf' || e.kind === 'cat') ? e.tamed : this.isPet(e);
     const p: PlayerLike = tamedFollow ? owner : this.focus(e);
@@ -3309,7 +3330,7 @@ export class EntityManager {
 
   /** Per-pet melee damage (reuses the wild-mob contact-damage table). */
   private petDamage(e: Entity): number {
-    if (e.pet) return petHit(e.pet.lvl);
+    if (e.pet) return petHit(e.pet.sp, e.pet.lvl);
     const kind = e.kind;
     if (kind === 'spider') return 2;
     if (kind === 'cinderling') return 2;
@@ -3659,8 +3680,13 @@ export class EntityManager {
     }
     e.attackCooldown = Math.max(0, e.attackCooldown - dt);
     this.animateMob(e, dt, p);
+    // it leans into its turns, nose down in a dive
+    const turn = Math.atan2(Math.sin(e.yaw - e.visYaw), Math.cos(e.yaw - e.visYaw)), k = Math.min(1, 5 * dt);
+    e.visYaw += turn * k;
     e.mesh.position.set(e.pos.x, e.pos.y, e.pos.z);
-    e.mesh.rotation.y = e.yaw;
+    e.mesh.rotation.y = e.visYaw;
+    e.mesh.rotation.z += (Math.max(-0.6, Math.min(0.6, turn * 0.7)) - e.mesh.rotation.z) * k;
+    e.mesh.rotation.x += (Math.max(-0.7, Math.min(0.5, e.vel.y * 0.12)) - e.mesh.rotation.x) * k;
   }
 
   /** Emberghast: hovers above the player at a stand-off range, bobbing, and
@@ -3745,12 +3771,12 @@ export class EntityManager {
     if (e.proj === 'small_fireball') {
       this.audio.mobSound('small_fireball_hit', vol, 'idle');
       netherFX.fireBurst(x, y, z, 10);
-      effects.play('flame', x, y - 0.4, z, { size: 0.9 });
+      particles.lick(x, y - 0.3, z, 0.8, 0.8, 12);
       return;
     }
     this.audio.mobSound('fireball_hit', vol, 'idle');
     netherFX.fireBurst(x, y, z, 18);
-    effects.play('blast', x, y, z, { size: 0.45 });
+    particles.lick(x, y - 0.4, z, 1.1, 1, 18);
     this.spawnSmoke(x, y, z, 3);
     for (let i = 0; i < 8; i++) {
       this.spawnFirefly(x + (Math.random() - 0.5) * 0.8, y + (Math.random() - 0.5) * 0.8, z + (Math.random() - 0.5) * 0.8);
@@ -3767,7 +3793,7 @@ export class EntityManager {
     this.brain.separate();
 
     for (const e of this.entities) {
-      if (!this.isMob(e) || e.remote || e.held) continue;
+      if (!this.isMob(e) || e.remote || e.held || e.still > 0) continue;
       const p = this.focus(e);
       const stats = MOB_STATS[e.kind as MobKind];
       if (e.dead) continue;
@@ -3832,7 +3858,7 @@ export class EntityManager {
         }
         // creepers are terrified of cats (vanilla): bolt away from one within 6
         if (e.kind === 'creeper') {
-          const cat = this.nearestOf(e, 'cat', 6);
+          const cat = this.nearestOf(e, 'cat', 6) ?? this.catNear?.(e) ?? null; // (a real one, or a tin one that purrs)
           if (cat) this.fleeFrom(e, cat);
         }
 
@@ -3887,12 +3913,7 @@ export class EntityManager {
       if (e.burnT > 0) {
         e.burnT -= 0.05;
         if (inWater(this.world, e.pos, e.box) || FIRE_IMMUNE.has(e.kind as string)) e.burnT = 0;
-        if (Math.random() < 0.5) {
-          this.spawnTorchFlame(e.pos.x + (Math.random() - 0.5) * e.box.w, e.pos.y + Math.random() * e.box.h,
-            e.pos.z + (Math.random() - 0.5) * e.box.w);
-        }
-        // wrapped in fire, one lick after another
-        if (e.burnTick % 12 === 5) effects.play('flame', e.pos.x, e.pos.y, e.pos.z, { size: Math.min(1.8, 0.45 + e.box.h * 0.42), alpha: 0.9, delay: -0.16, follow: e.pos });
+        particles.lick(e.pos.x, e.pos.y, e.pos.z, e.box.w, e.box.h, 2 + e.box.h * 1.6);
         if (++e.burnTick >= 20) {
           e.burnTick = 0;
           e.hp -= 2;
@@ -4201,7 +4222,7 @@ export class EntityManager {
   }
 
   /** Run directly away from `threat` for a couple of seconds. */
-  private fleeFrom(e: Entity, threat: Entity): void {
+  private fleeFrom(e: Entity, threat: { pos: { x: number; z: number } }): void {
     e.state = 'flee';
     e.stateTime = 1.5;
     e.grazeT = 0;
@@ -4527,12 +4548,29 @@ export class EntityManager {
 
   // --- combat -----------------------------------------------------------------
 
-  raycastMobs(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxDist: number):
+  /** Does it mean you harm: hostile by nature or angry now, and nobody's pet?
+   *  (Piglins and their dead leave you alone until you give them a reason.) */
+  isFoe(e: Entity): boolean {
+    if (!this.isMob(e) || e.tamed) return false;
+    return e.angryT > 0 || (MOB_STATS[e.kind as MobKind].hostile && e.kind !== 'piglin' && e.kind !== 'zombified_piglin');
+  }
+
+  /** Is one coming at you that you can see? */
+  foeNear(at: Vec3, r: number): boolean {
+    return this.mobList.some((e) => {
+      if (e.dead || e.state !== 'chase' || !this.isFoe(e)) return false;
+      const x = e.pos.x - at.x, y = e.pos.y + e.box.h * 0.8 - at.y - 1.6, z = e.pos.z - at.z, l = Math.hypot(x, y, z);
+      return l < r && l > 0.1 && !this.world.raycast(at.x, at.y + 1.6, at.z, x / l, y / l, z / l, l);
+    });
+  }
+
+  /** `grow` widens the bodies (for a near miss), `ok` says which count. */
+  raycastMobs(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxDist: number, grow = 0, ok?: (e: Entity) => boolean):
     { entity: Entity; dist: number } | null {
     let best: { entity: Entity; dist: number } | null = null;
     for (const e of this.mobList) {
-      if (!this.isMob(e) || e.dead) continue;
-      const hw = e.box.w / 2 + 0.1;
+      if (!this.isMob(e) || e.dead || (ok && !ok(e))) continue;
+      const hw = e.box.w / 2 + 0.1 + grow;
       const t = rayAABB(
         ox, oy, oz, dx, dy, dz,
         e.pos.x - hw, e.pos.y - 0.1, e.pos.z - hw,
@@ -4568,7 +4606,11 @@ export class EntityManager {
     this.audio.play('hit');
     this.audio.mobSound(e.pet ? voiceOf(e) : e.kind as string, 0.85, e.hp <= 0 ? 'death' : 'hurt');
     // where the blow met it, on the side it came from
-    if (attacker) effects.play(crit ? 'crit' : 'hit', e.pos.x - e.kbX * e.box.w * 0.5, e.pos.y + e.box.h * 0.6, e.pos.z - e.kbZ * e.box.w * 0.5, { dx: e.kbX, dz: e.kbZ, size: crit || dmg > 3 ? 1 : 0.7 });
+    if (attacker) {
+      const x = e.pos.x - e.kbX * e.box.w * 0.55, y = e.pos.y + e.box.h * 0.6, z = e.pos.z - e.kbZ * e.box.w * 0.55;
+      particles.chips(x, y, z, dmg > 3 ? 8 : 5, 0xd9cdb2, 2.4, e.kbX, e.kbZ);
+      if (crit) effects.cut(x - e.kbX * 0.2, y, z - e.kbZ * 0.2, e.kbX, e.kbZ, 1, true);
+    }
     if (e.kind === 'wolf' && !e.tamed && attacker === this.player) {
       // strike a wild wolf and the whole pack turns on you (vanilla)
       for (const o of this.mobList) {

@@ -28,7 +28,7 @@ export interface GateHost {
   hum(level: number, pan: number): void;
 }
 export type GateState = 'unknown' | 'entered' | 'cleared';
-export interface GateMark { id: GateId; x: number; y: number; z: number; dim: GateSpot['dim']; state: GateState }
+export interface GateMark<I = GateId> { id: I; x: number; y: number; z: number; dim: GateSpot['dim']; state: GateState }
 
 const READY = 30, HOLD = 0.4, SHOW = 9, HUM = 22;
 
@@ -70,8 +70,16 @@ export class Gates {
 
   /** What the maps show, one list for each world. */
   marks(dim: string): GateMark[] {
-    return GATE_IDS.map((id) => this.places.gates[id]).filter((g) => g.dim === dim).map((g) => ({ id: g.id as GateId, x: g.x, y: g.y, z: g.z, dim: g.dim, state: this.state(g.id) }));
+    return GATE_IDS.map((id) => this.places.gates[id]).filter((g) => g.dim === dim).map((g) => ({ id: g.id as GateId, x: g.x, y: g.y, z: g.z, dim: g.dim, state: this.state(g.id as GateId) }));
   }
+  /** ... and the little maps: with the old gate to the Nether, which is no secret to anybody. */
+  allMarks(dim: string): GateMark<GateId | 'nether'>[] {
+    const o = this.places.old, l: GateMark<GateId | 'nether'>[] = this.marks(dim);
+    if (dim === 'overworld' && this.stands) l.push({ id: 'nether', x: o.x, y: o.y, z: o.z, dim: 'overworld', state: 'cleared' });
+    return l;
+  }
+  /** does the old gate stand in this world? */
+  get stands(): boolean { return this.host.world.generator.genV >= 3; }
 
   /** Three steps before a gate, on open ground, with your back to it. */
   stand(id: GateId): { x: number; y: number; z: number; yaw: number; pitch: number; dim: GateSpot['dim'] } {
@@ -108,9 +116,14 @@ export class Gates {
       const open = this.usable(g.id), c = LIGHT[g.id], k = open ? 1 : 0.4, top = g.y + 4.15;
       fx.add(K.FLOOR, g.x, g.y + 0.03, g.z, 9, 0, 0, c, 0.5 * k);
       fx.add(K.HALO, g.x, g.y - 0.7, g.z, 6.6, 6, 0, c, 0.55 * k);
-      this.seams.set(g.id, fx.add(K.SEAM, g.x, g.y - 0.05, g.z, 5, 4.2, 0, c, open ? 1 : 0.75, open ? 1 : 0));
+      this.seams.set(g.id, fx.add(K.SEAM, g.x, g.y - 0.05, g.z, 5, 4.2, 0, c, open ? 1 : 0.75, open ? 1 : 0, g.id));
       fx.add(K.BEAM, g.x, top + 1.5, g.z, 0.24, 110, 0, c, open ? 1 : 0.5, 1, 'city', g.dim === 'nether' ? 160 : 520);
       fx.add(K.SIGN, g.x + DX[g.dir] * 0.9, top + 0.35, g.z + DZ[g.dir] * 0.9, 1.35, 1.35, 0, c, open ? 0.95 : 0.5, 1, g.id, 26);
+    }
+    if (land) { // the old gate has a light of its own: only the thread over it, and its flame
+      const o = this.places.old;
+      fx.add(K.BEAM, o.x, o.y + 10.5, o.z, 0.3, 110, 0, LIGHT.nether, 1, 1, 'nether', 520);
+      fx.add(K.SIGN, o.x + DX[o.dir] * 0.9, o.y + 6.6, o.z + DZ[o.dir] * 0.9, 1.5, 1.5, 0, LIGHT.nether, 0.95, 1, 'nether', 32);
     }
     if (land) for (const [i, s] of ring.stones.entries()) {
       if (this.faces[i] !== '1') continue;

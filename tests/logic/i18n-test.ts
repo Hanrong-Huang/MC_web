@@ -23,14 +23,19 @@ import play from '../../src/i18n/zh/play';
 import net from '../../src/i18n/zh/net';
 import rifts from '../../src/i18n/zh/rifts';
 import pets from '../../src/i18n/zh/pets';
-import { FIGHTS, LINES, SKILLS } from '../../src/engine/pets/data';
+import { FIGHTS, LINES, SKILLS, WAYS } from '../../src/engine/pets/data';
 import nether from '../../src/i18n/zh/nether';
+import { GIDDY, TALES } from '../../src/ui/cards/tales';
+import cards from '../../src/i18n/zh/cards';
 import bench from '../../src/i18n/zh/bench';
 import home from '../../src/i18n/zh/home';
 import giant from '../../src/i18n/zh/giant';
 import clock from '../../src/i18n/zh/clock';
 import ink from '../../src/i18n/zh/ink';
 import codex from '../../src/i18n/zh/codex';
+import echoes from '../../src/i18n/zh/echoes';
+import { NEWS } from '../../src/echoes/gifts';
+import folk from '../../src/i18n/zh/folk';
 import { allDefs } from '../../src/engine/Blocks';
 import { CATEGORIES, CHOICES, COMMANDS, argsOf, helpOf } from '../../src/net/commands';
 
@@ -51,7 +56,7 @@ const SOURCES: Record<string, number[]> = {
 const FIELDS = new Set(['label', 'title', 'text', 'yes', 'no', 'detail']);
 // what a server says, and the parts of the game that talk to one
 const MORE: Record<string, number[]> = {
-  txt: [3], tip: [1], say: [0, 1], tell: [0], system: [0], refuse: [2], turnAway: [1], closeAll: [1], shut: [1], oops: [1], answer: [1], statusLine: [1], field: [1], secret: [1, 3], busy: [1], open: [0], empty: [1],
+  txt: [3], tip: [1], say: [0, 1], tell: [0, 1], system: [0], refuse: [2], turnAway: [1], closeAll: [1], shut: [1], oops: [1], answer: [1], statusLine: [1], field: [1], secret: [1, 3], busy: [1], open: [0], empty: [1],
 };
 for (const k in MORE) SOURCES[k] = [...new Set([...(SOURCES[k] ?? []), ...MORE[k]])];
 /** Tables whose texts are translated where they are shown: [name of the text, the text]. */
@@ -69,8 +74,10 @@ const tables: [string, string][] = [
 ];
 tables.push(
   ...LINES.flatMap((s) => s.forms.flatMap((f): [string, string][] => [[`pet ${s.id}`, f.name], [`pet ${s.id}`, f.does]])),
-  ...[...Object.values(SKILLS), FIGHTS].map((s): [string, string] => ['pet skill', s]),
+  ...[...Object.values(SKILLS), ...Object.values(WAYS), FIGHTS].map((s): [string, string] => ['pet skill', s]),
+  ...Object.entries(TALES).flatMap(([k, x]) => Object.values(x).map((s): [string, string] => [`card of the ${k}`, s])), ['giddy card', GIDDY],
   ...CATEGORIES.map((c): [string, string] => ['command category', c]),
+  ...Object.values(NEWS).map((s): [string, string] => ['first change after a rift', s]),
   ...Object.entries(CHOICES).map(([w, s]): [string, string] => [`command word ${w}`, s]),
   ...COMMANDS.flatMap((c): [string, string][] => [true, false].flatMap((sp): [string, string][] => [
     [`help of /${c.name}`, helpOf(c, sp)], ...argsOf(c, sp).filter((a) => typeof a.kind === 'string' && a.name.length > 1).map((a): [string, string] => [`argument of /${c.name}`, a.name]),
@@ -136,7 +143,7 @@ for (const file of [...files('src'), ...files('server'), 'worker/index.ts']) {
 for (const [where, s] of tables) used.set(s, where);
 
 // two files with the same text must agree: the later one would win
-const parts = Object.entries({ ui, things, play, net, rifts, pets, nether, bench, home, giant, clock, ink, codex });
+const parts = Object.entries({ ui, things, play, net, rifts, pets, nether, bench, home, giant, clock, ink, folk, cards, echoes, codex });
 const differ = parts.flatMap(([f, a], i) => parts.slice(i + 1).flatMap(([g, b]) => Object.keys(a).filter((k) => Object.hasOwn(b, k) && a[k] !== b[k]).map((k) => `${f}/${g}  ${k}: ${a[k]} / ${b[k]}`)));
 const twice: string[] = [];
 const holes = (s: string): string => [...s.matchAll(/\{\w+\}/g)].map((x) => x[0]).sort().join();

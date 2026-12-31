@@ -27,6 +27,8 @@ export interface AlmanacHost {
   adv: AdvancementTracker; rifts: Rifts | null; abilities: Abilities | null; petPage: PetPage;
   /** on a server: the name this player's book is kept under on this device */
   server: string | null;
+  /** which changes beaten rifts made were met */
+  echoes(): readonly string[];
   playing(): boolean;
   /** may the panel stay up? */
   may(): boolean;

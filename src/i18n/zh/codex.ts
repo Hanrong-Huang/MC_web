@@ -14,7 +14,7 @@ const codex: Record<string, string> = {
   'Win its trust to see its colours.': '跟它交上朋友，它就有颜色了。',
   'Health {n}': '血量 {n}', 'Beaten {n} times': '打败过 {n} 次', 'Beaten once': '打败过 1 次',
   'Boss': '首领', 'Yours': '已收服', 'A friend': '朋友',
-  'Not caught yet': '还没收服', 'Not grown into yet': '还没进化到',
+  'Not caught yet': '未收服', 'Not grown into yet': '还没进化到',
   'Grows out of {form} at level {n}': '{form}到 {n} 级时进化成它',
   'Grows out of {form} at level {n}, with {k} Rift Shards': '{form}到 {n} 级时，加 {k} 块裂缝晶石进化成它',
   'See It on the Pet Page': '去宠物页看它',
@@ -105,8 +105,8 @@ const codex: Record<string, string> = {
 
   // --- creatures of the rifts
   'Tile Imp': '瓦片小鬼', 'Eave Guard': '檐守', 'Lantern Bearer': '提灯人',
-  'Paper Man': '纸人', 'Paper Lancer': '纸枪兵', 'Brush Imp': '笔精', 'Folded Crane': '折纸鹤', 'Carp Soldier': '鲤鱼兵',
-  'Hand Guard': '指针卫', 'Pendulum Archer': '摆锤弓手', 'Winding Beetle': '上弦甲虫',
+  'Paper Man': '纸人', 'Paper Lancer': '纸枪兵', 'Brush Imp': '笔精', 'Folded Crane': '折纸鹤', 'Carp Soldier': '鲤鱼兵', 'The Faint One': '淡墨人', 'Umbrella Bearer': '撑伞人',
+  'Hand Guard': '指针卫', 'Pendulum Archer': '摆锤弓手', 'Winding Beetle': '上弦甲虫', 'Runaway Cuckoo': '离家的布谷鸟',
   'Tin Beetle': '铁皮甲虫', 'Tin Soldier': '铁皮兵', 'Spinning Top': '陀螺',
 
   // what they are like: farm and village
@@ -190,6 +190,9 @@ const codex: Record<string, string> = {
   'A brush that writes on whoever comes near. It keeps away, so go and get it.': '一支笔，谁靠近就往谁身上写。它老躲着你，得追上去。',
   'Folded, not hatched. One splash of ink and it is too heavy to fly.': '是折出来的，不是孵出来的。泼一点墨，它就重得飞不动了。',
   'Wants to be a dragon and is in a hurry. Its back is a good step upwards.': '一心想变成龙，急得很。踩着它的背，正好往上跳。',
+  'Somebody drew the lines and was called away. Blades go through it until ink gives it a body.': '有人画完轮廓就被叫走了。刀剑都会穿过去，泼上墨它才有身子。',
+  'Behind its umbrella it stays dry and whole. Take the umbrella, then talk about the rest.': '躲在伞后面，不湿也不伤。先把伞夺下来，别的再说。',
+  'Its clock left the wall and it came along. Whatever it throws at you, let it have it back.': '钟从墙上跑了，它就跟着跑。它朝你扔什么，就让它自己接回去。',
   'Where it stamps, it prints its name in red. On fresh ink it sticks to its own print.': '往哪儿一盖，就在哪儿印上自己红红的名字。沾了新墨，会粘在自己的印上。',
   'Without colour it cannot be touched, not by you and not by the world. You gave it its eyes.': '没有颜色的时候，谁也碰不到它，它也碰不到这个世界。它的眼睛，是你点上的。',
   // the Stopped Clocktower

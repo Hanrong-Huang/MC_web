@@ -40,7 +40,7 @@ export interface Shape { form: 'box' | 'drum' | 'rodx' | 'rodz' | 'ball'; x0: nu
 /** Something that falls over when somebody of full size pushes it (or drives into it). */
 export interface Tower { id: string; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; /** the ways it can fall */ ways: ('n' | 's' | 'e' | 'w')[]; look: Shape[] }
 /** A button that wants weight on it. */
-export interface Pad { id: string; x0: number; y: number; z0: number; x1: number; z1: number; c: number }
+export interface Pad { id: string; x0: number; y: number; z0: number; x1: number; z1: number; c: number; /** only a fall from high up is heavy enough */ hard?: boolean }
 /** Something shut that slides away. */
 export interface Shutter { id: string; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; to: [number, number, number]; look: Shape[] }
 /** Moving air: carries what weighs nothing. */
@@ -107,7 +107,7 @@ export class Room {
     this.shutters.push({ id, x0, y0, z0, x1, y1, z1, to, look: this.apart([x0, y0, z0], draw) });
     return this;
   }
-  pad(id: string, x0: number, y: number, z0: number, x1: number, z1: number, c = 0xc8432f): this { this.pads.push({ id, x0, y, z0, x1, z1, c }); return this; }
+  pad(id: string, x0: number, y: number, z0: number, x1: number, z1: number, c = 0xc8432f, hard = false): this { this.pads.push({ id, x0, y, z0, x1, z1, c, hard }); return this; }
   wind(id: string, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, v: [number, number, number]): this { this.winds.push({ id, x0, y0, z0, x1, y1, z1, v }); return this; }
 
   /** One of the child's building blocks, with a sign on its sides. */
@@ -135,4 +135,5 @@ export class Room {
 
 const rooms = new WeakMap<RiftMap, Room>();
 export const roomOf = (m: RiftMap): Room => rooms.get(m)!;
-export function newRoom(m: RiftMap): Room { const r = new Room(m); rooms.set(m, r); return r; }
+let last: Room | null = null;
+export function newRoom(m: RiftMap): Room { const r = last = new Room(m); rooms.set(m, r); return r; }

@@ -22,8 +22,8 @@ const TURN: Record<string, [number, number]> = {
 type Shelf = Record<string, Model>;
 const RIFT_MODELS: Partial<Record<RiftId, () => Promise<Shelf>>> = {
   city: async () => { const [f, d, r] = await Promise.all([import('../rifts/city/foeModels'), import('../rifts/city/doors'), import('../rifts/city/rayModel')]); return { imp: f.impModel, guard: f.guardModel, bearer: f.bearerModel, house: f.houseModel, doors: d.doorsModel, ray: r.rayModel }; },
-  ink: async () => { const f = await import('../rifts/ink/foeModels'); return { man: f.manModel, lancer: f.lancerModel, imp: f.impModel, crane: f.craneModel, carp: f.carpModel, seal: f.sealModel }; },
-  clock: async () => { const [f, k] = await Promise.all([import('../rifts/clock/models'), import('../rifts/clock/keeperModel')]); return { guard: f.guardModel, bow: f.bowModel, beetle: f.beetleModel, bell: f.bellModel, keeper: k.keeperModel }; },
+  ink: async () => { const f = await import('../rifts/ink/foeModels'); return { man: f.manModel, lancer: f.lancerModel, imp: f.impModel, crane: f.craneModel, carp: f.carpModel, seal: f.sealModel, faint: f.faintModel, brolly: f.brollyModel }; },
+  clock: async () => { const [f, k] = await Promise.all([import('../rifts/clock/models'), import('../rifts/clock/keeperModel')]); return { guard: f.guardModel, bow: f.bowModel, beetle: f.beetleModel, cuckoo: f.cuckooModel, bell: f.bellModel, keeper: k.keeperModel }; },
   giant: async () => { const [f, c] = await Promise.all([import('../rifts/giant/foeModels'), import('../rifts/giant/catModel')]); return { beetle: f.beetleModel, soldier: f.soldierModel, top: f.topModel, major: f.majorModel, cat: c.catModel }; },
 };
 const shelves: Partial<Record<RiftId, Shelf>> = {};

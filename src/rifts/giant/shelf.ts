@@ -99,8 +99,8 @@ export class Plane {
     for (const m of this.motes) {
       if (m.got) continue;
       const x = PLANE.x + UX * m.s, z = PLANE.z + UZ * m.s;
-      if (Math.abs(m.s - this.s) < 24 && Math.random() < dt * 16) { const u = Math.random() * 6.283; particles.add({ kind: P.DOT, x: x + Math.cos(u) * 0.4, y: m.y + Math.sin(u) * 0.4, z, vx: 0, vy: 0.3, vz: 0, life: 0.6, size: 0.3, grow: -0.05, r: 1, g: 0.8, b: 0.4, a: 0.9, add: true, lit: LIT.SELF, inT: 0.1, outT: 0.3 }); }
-      if (Math.abs(m.s - this.s) < 1.7 && Math.abs(m.y - this.y - 0.4) < 1.9) { m.got = true; this.caught++; p.hp = Math.min(20, p.hp + 1); run.sfx('hit', { pitch: this.caught, vol: 0.6 }); for (let i = 0; i < 10; i++) { const u = i * 0.63; particles.add({ kind: P.SPARK, x, y: m.y, z, vx: Math.cos(u) * 4, vy: Math.sin(u) * 4, vz: 0, life: 0.4, size: 0.12, grow: 0.01, r: 1, g: 0.8, b: 0.4, add: true, lit: LIT.SELF, drag: 3, outT: 0.2 }); } }
+      if (Math.abs(m.s - this.s) < 24 && Math.random() < dt * 16) { const u = Math.random() * 6.283; particles.add({ kind: P.PIXEL, x: x + Math.cos(u) * 0.4, y: m.y + Math.sin(u) * 0.4, z, vx: 0, vy: 0.3, vz: 0, life: 0.6, size: 0.12, grow: 0.02, r: 0.9, g: 0.72, b: 0.32, a: 0.9, lit: LIT.SELF, inT: 0.1, outT: 0.3 }); }
+      if (Math.abs(m.s - this.s) < 1.7 && Math.abs(m.y - this.y - 0.4) < 1.9) { m.got = true; this.caught++; p.hp = Math.min(20, p.hp + 1); run.sfx('hit', { pitch: this.caught, vol: 0.6 }); for (let i = 0; i < 10; i++) { const u = i * 0.63; particles.add({ kind: P.PIXEL, x, y: m.y, z, vx: Math.cos(u) * 4, vy: Math.sin(u) * 4, vz: 0, life: 0.4, size: 0.066, grow: 0.02, r: 0.9, g: 0.72, b: 0.32, lit: LIT.SELF, drag: 3, outT: 0.2 }); } }
     }
     for (const o of this.things) {
       if (o.hit > 0 || Math.abs(o.s - this.s) > o.r + 1.8 || Math.abs(o.mesh.position.y - this.y - 0.3) > o.r + 0.7) continue;

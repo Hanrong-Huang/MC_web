@@ -9,7 +9,9 @@ import { clamp01, easeOut, share } from '../../engine/ease';
 import { PX, type Joint, type Joints } from '../../engine/mobs/rig';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import type { Actor, Kind } from '../run/Actors';
+import { m } from '../../i18n';
 import type { Run } from '../run/Run';
+import { RiftUI } from '../run/UI';
 import { bearerModel, guardModel, houseModel, impModel } from './foeModels';
 import type { Mark, Pack } from './foePack';
 import { doors } from './doors';
@@ -80,7 +82,7 @@ export const imp: Kind = {
       case 'close':
         if (!near(a, run) || a.t > 2.6) { pk.free(a, 0.8); a.enter('idle'); break; }
         walk(a, run, pk.pen, p.pos.x, p.pos.z, 4.9, 1);
-        if (d < 3 && a.onGround) { a.enter('wind'); pk.warn(a, 5); }
+        if (d < 3 && a.onGround) { a.enter('wind'); pk.warn(a, IMP_WIND, 5); }
         break;
       case 'wind':
         if (a.t > IMP_WIND - 0.14) a.face = a.yaw; // the last moment it has made up its mind: step aside
@@ -166,7 +168,7 @@ export const guard: Kind = {
       case 'close':
         if (!near(a, run) || a.t > 2.5) { pk.free(a, 0.8); a.enter('idle'); break; }
         walk(a, run, pk.pen, p.pos.x, p.pos.z, 3.1, 1.6);
-        if (d < 2.5) { a.enter('wind'); pk.warn(a, -3); }
+        if (d < 2.5) { a.enter('wind'); pk.warn(a, GUARD_WIND, -3); }
         break;
       case 'wind':
         if (a.t > GUARD_WIND - 0.15) a.face = a.yaw;
@@ -260,7 +262,7 @@ export const bearer: Kind = {
       pk.ground(V);
       const mk = pk.mark(V.x, V.y, V.z, p.up, 2.1, AIM + FLY);
       if (!mk) { pk.free(a, 0.6); return; }
-      marks.set(a, mk); a.enter('aim'); pk.warn(a, 9); pk.quiet = 1.2;
+      marks.set(a, mk); a.enter('aim'); pk.warn(a, AIM + FLY, 9, 'lamp'); pk.quiet = 1.2;
     }
   },
   hurt(a, run) { drop(a, run); if (a.state !== 'idle') { pack(run).free(a, 1.6); a.enter('idle'); } },
@@ -278,7 +280,7 @@ export const bearer: Kind = {
     else { to(j.body, k, -0.2 * go + a.flash * 0.6, 0, sway * 0.05); to(j.head, k, sway * 0.05, sway * 0.2); to(j.armR, k, -0.5 + sway * 0.04, 0, 0.1); to(j.armL, k, 0.1 + sway * 0.08, 0, -0.12); to(j.pole, k, 0.35 + sway * 0.05); to(j.lamp, share(5, dt), 0.2 + go * 0.4 - sway * 0.12, 0, sway * 0.15); }
   },
 };
-function drop(a: Actor, run: Run): void { const mk = marks.get(a); if (mk) { pack(run).unmark(mk); marks.delete(a); } }
+function drop(a: Actor, run: Run): void { run.blows.off('blow', a); const mk = marks.get(a); if (mk) { run.blows.off('lamp', a); run.blows.off('slab', a); pack(run).unmark(mk); marks.delete(a); } }
 
 // --- the walking house: closes the last fight ---------------------------------------------------------
 
@@ -294,16 +296,16 @@ export const house: Kind = {
     const [fx, fz] = fwd(a);
     const over = (rest: number): void => { pk.free(a, rest * (angry ? 0.65 : 1)); a.enter('idle'); };
     a.face = toward(a, p.pos.x, p.pos.z);
-    if (a.n.crack >= CRACKS && a.state !== 'kneel') { a.n.crack = 0; drop(a, run); a.n.tok = 0; a.enter('kneel'); run.shake(0.4, 0.2); tilesOff(a, 30); run.sfx('slam', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: -5 }); }
+    if (a.n.crack >= CRACKS && a.state !== 'kneel') { a.n.crack = 0; drop(a, run); a.n.tok = 0; a.enter('kneel'); if (!a.n.told) { a.n.told = 1; run.ui.say(m('It is on its knees! Press {key} beside it', { key: RiftUI.press(m('the arrows button')) }), 2.6); } run.shake(0.4, 0.2); tilesOff(a, 30); run.sfx('slam', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: -5 }); }
     switch (a.state) {
       case 'idle':
-        if (angry && !a.n.called) { a.n.called = 1; a.enter('call'); pk.warn(a, -7); break; }
+        if (angry && !a.n.called) { a.n.called = 1; a.enter('call'); pk.warn(a, 1.3, -7); break; }
         if (a.rest <= 0 && !p.dead && run.flip.since > 0.5 && pk.busy() < 2) {
           if (!same) { // you are on the other street: a piece of its own roof
             pk.ground(V);
             const mk = pk.mark(V.x, V.y, V.z, p.up, 2.7, HURL + 1.2);
-            if (mk) { marks.set(a, mk); a.n.tok = 1; a.enter('hurl'); pk.warn(a, -5); } else a.rest = 0.5;
-          } else if (d < 4.4) { a.n.tok = 1; a.enter('pound'); pk.warn(a, -7); } else if (d > 5.5 && Math.abs(turned(a, p.pos.x, p.pos.z)) < 0.4 && room(a, run, pk.pen, fx, fz, 5) >= 5) { a.n.tok = 1; a.enter('scrape'); pk.warn(a, -9); }
+            if (mk) { marks.set(a, mk); a.n.tok = 1; a.enter('hurl'); pk.warn(a, HURL + 1.2, -5, 'slab'); } else a.rest = 0.5;
+          } else if (d < 4.4) { a.n.tok = 1; a.enter('pound'); pk.warn(a, POUND, -7); } else if (d > 5.5 && Math.abs(turned(a, p.pos.x, p.pos.z)) < 0.4 && room(a, run, pk.pen, fx, fz, 5) >= 5) { a.n.tok = 1; a.enter('scrape'); pk.warn(a, CHARGE, -9); }
         }
         if (d > 3) walk(a, run, pk.pen, p.pos.x, p.pos.z, angry ? 3.1 : 2.5, 2.6);
         break;
@@ -311,7 +313,7 @@ export const house: Kind = {
         if (a.t > POUND - 0.4) a.face = a.yaw;
         a.heat = Math.max(a.heat, clamp01(a.t / POUND) * 0.55);
         let mk = marks.get(a);
-        if (!mk && a.t > 0.15) { mk = pk.mark(0, a.soles, 0, a.up, 2.8, POUND - 0.15) ?? undefined; if (mk) marks.set(a, mk); }
+        if (!mk && a.t > 0.15) { mk = pk.mark(0, a.soles, 0, a.up, 2.8, POUND - 0.15, true) ?? undefined; if (mk) marks.set(a, mk); }
         mk?.move(a.pos.x + fx * 2.1, a.soles, a.pos.z + fz * 2.1);
         if (a.t >= POUND) {
           const x = a.pos.x + fx * 2.1, z = a.pos.z + fz * 2.1;
@@ -357,7 +359,7 @@ export const house: Kind = {
     }
   },
   guard(a, dmg, h) {
-    if (h.from === 'slam') a.n.crack++;
+    if (h.from === 'slam' || h.from === 'world') a.n.crack++;
     return a.state === 'kneel' ? dmg * 1.5 : a.state === 'dizzy' ? dmg * 1.25 : dmg;
   },
   beaten(a, run) {
@@ -369,7 +371,8 @@ export const house: Kind = {
     to(j.legL, k, s * 0.5); to(j.legR, k, -s * 0.5);
     const b = Math.sin(a.age * 1.8) * 0.02;
     // the roof rattles after everything else
-    to(j.roof, share(7, dt), b + a.flash * 0.12 * Math.sin(a.age * 60), 0, -s * 0.07 + (st === 'dizzy' ? Math.sin(a.t * 6) * 0.13 : 0));
+    // (and it sits the more askew the more often it was struck from above)
+    to(j.roof, share(7, dt), b + 0.1 * (a.n.crack ?? 0) + a.flash * 0.12 * Math.sin(a.age * 60), 0, -s * 0.07 + (st === 'dizzy' ? Math.sin(a.t * 6) * 0.13 : 0) + 0.12 * (a.n.crack ?? 0));
     let jaw = 0.05, sink = Math.abs(Math.cos(w)) * go * 1.2;
     if (st === 'pound') { const e = clamp01(a.t / 0.45); to(j.body, k, 0.2 * e, 0, Math.sin(a.t * 45) * 0.012); arms(j, k, -2.9 * e, -0.35 * e, 0.12); jaw = 0.9; } else if (st === 'down') { const q = share(28, dt); to(j.body, q, -0.42); arms(j, q, -0.75, -0.1, 0.05); sink = -2; jaw = 0.3; } else if (st === 'scrape') { to(j.body, k, -0.35, 0, Math.sin(a.t * 40) * 0.015); arms(j, k, 0.7, -0.7, 0.35); to(j.legR, k, Math.sin(a.t * 14) * 0.6); jaw = 0.7; } else if (st === 'charge') { to(j.body, k, -0.4); arms(j, k, 0.9, -0.9, 0.3); jaw = 1.1; } else if (st === 'dizzy') { to(j.body, k, 0.15, 0, Math.sin(a.t * 6) * 0.1); arms(j, k, 0.1, -0.1, 0.25 + Math.sin(a.t * 6) * 0.1); jaw = 0.6; } else if (st === 'hurl') { const e = clamp01(a.t / 0.5); to(j.body, k, 0.25 * e); to(j.armR, k, -3.2 * e, 0, 0.1); to(j.foreR, k, -0.2); to(j.armL, k, -0.5); jaw = 0.8; } else if (st === 'stop') { const q = share(20, dt); to(j.body, q, -0.25); arms(j, q, -0.6, -0.4, 0.15); jaw = 0.3; } else if (st === 'call') { to(j.body, k, 0.18); arms(j, k, -0.3, -0.4, 0.9); jaw = 1.5; } else if (st === 'kneel') { to(j.body, k, -0.3, 0, Math.sin(a.t * 3) * 0.04); arms(j, k, -0.5, -0.15, 0.3); sink = -7; to(j.legL, k, -1.2); to(j.legR, k, 0.9); jaw = 0.7; } else { to(j.body, k, b, 0, s * 0.06); to(j.armL, k, -s * 0.45, 0, -0.08); to(j.armR, k, s * 0.45, 0, 0.08); to(j.foreL, k, -0.15); to(j.foreR, k, -0.15); }
     lift(j.body, k, sink);

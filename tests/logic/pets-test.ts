@@ -1,6 +1,9 @@
 // Catching and pets: the chances are those of the design's table, every pet of
 // a level is equal, three walk with you and one of them may be a boss's young,
 // a beaten one rests, and all of it survives a save, older ones included.
+import { CAPTURABLE } from '../../src/engine/Blocks';
+import { sceneOf } from '../../src/ui/cards/scenes';
+import { SETS, TALES } from '../../src/ui/cards/tales';
 import * as THREE from 'three';
 
 const ctx = (): unknown => new Proxy({}, {
@@ -56,7 +59,8 @@ const make = () => {
 // --- growing
 let g = make();
 const a = g.pets.add('zombie')!, b = g.pets.add('spider')!;
-ok(a.lvl === 1 && a.hp === 20 && D.petHealth(30) === 40 && D.petHit(1) === 3 && D.petHit(30) === 7, 'from 20 to 40 health and 3 to 7 a hit');
+ok(a.lvl === 1 && a.hp === D.petHealth(a.sp, 1) && D.petHealth('zombie', 1) === 26 && D.petHealth('zombie', 30) === 50 && D.petHit('zombie', 1) === 3 && D.petHit('zombie', 30) === 6.5 && D.petHealth('no such', 30) === 40 && D.petHit('no such', 30) === 7, 'each species has its numbers, and there are some for one without');
+ok(D.petHealth('fluffling', 30) > D.petHealth('spider', 30) && D.petHit('spider', 30) > D.petHit('fluffling', 30) && a.met?.d === 1, 'the cards\' species have their own, and remember the day');
 let kills = 0;
 while (a.lvl < 30 && kills < 5000) { g.pets.gain(a, D.xpOf(20)); kills++; }
 ok(a.lvl === 30 && kills > 150 && kills < 400, `${kills} monsters from 1 to 30`);
@@ -85,7 +89,7 @@ ok(b.xp === xp0, 'a cow teaches nothing');
 g.em.hurt(g.pets.entity(b)!, 1000, 1, 0);
 ok(b.rest === D.REST && !b.out && g.pets.list.includes(b) && /resting/.test(g.pets.callOut(b)!.t), 'a beaten pet rests');
 g.run(D.REST + 2);
-ok(!b.rest && b.hp === D.petHealth(b.lvl) && g.pets.callOut(b) === null, 'and is well again after five minutes');
+ok(!b.rest && b.hp === D.petHealth(b.sp, b.lvl) && g.pets.callOut(b) === null, 'and is well again after five minutes');
 
 // --- the ray's line
 g.pets.callBack(r1);
@@ -97,6 +101,13 @@ ok(r.form === 1 && !g.pets.evolve(r), 'the last form waits for its shards');
 g.pets.giveShards(4);
 ok(g.pets.evolve(r) && r.form === 2 && g.inv.count(RIFT_SHARD) === 1 && g.pets.rideable(g.pets.entity(r)!), 'three shards, and it can be ridden');
 
+// --- the cards: every creature that can be caught has one, with all that belongs on it
+{
+  const kinds = [...new Set([...CAPTURABLE].map((k) => D.speciesFor(k)))], cards = SETS.flatMap((q) => q.has);
+  ok(new Set(cards).size === cards.length && kinds.every((k) => cards.includes(k)), 'each creature that can be caught has its card, once');
+  ok(cards.every((k) => TALES[k] && TALES[k].say !== TALES[k].grown && TALES[k].tale.length < 270), 'a voice, a second line and a story for each');
+  ok(cards.every((k) => D.speciesOf(k).forms.every((_, i) => !!sceneOf(k, i))), 'and a place for its portrait, in every form');
+}
 // --- saving
 g.pets.rename(r, '  Tile  '); g.pets.entity(r)!.hp = 11; g.pets.entity(r)!.sitting = true;
 g.em.hurt(g.pets.entity(c)!, 1000, 1, 0);
@@ -109,7 +120,7 @@ const mp = cleanSave({ gameMode: 'survival', player: { x: 0, y: 60, z: 0 }, inve
 ok(mp.bad === 0 && JSON.stringify(mp.save.pets) === JSON.stringify(saved), 'a server keeps them as they are');
 const junk = make();
 junk.em.loadPets([{ kind: 'zombie', x: 0, y: 0, z: 0, hp: 1, sitting: false, pg: { sp: 'zombie', form: 9, lvl: 900, xp: -5, hp: NaN } }, { kind: 'zombie', x: 0, y: 0, z: 0, hp: 1, sitting: false, pg: { sp: 'dragon' } }, { kind: 'zombie', x: 0, y: 0, z: 0, hp: 1, sitting: false, pg: { sp: 5 } }] as never);
-ok(junk.pets.list.length === 1 && junk.pets.list[0].lvl === 30 && junk.pets.list[0].form === 0 && junk.pets.list[0].hp === 40, 'a damaged record is mended or left out');
+ok(junk.pets.list.length === 1 && junk.pets.list[0].lvl === 30 && junk.pets.list[0].form === 0 && junk.pets.list[0].hp === D.petHealth('zombie', 30), 'a damaged record is mended or left out');
 
 // --- older saves: pets that ran loose, and orbs with something inside
 const old = make();
@@ -139,7 +150,7 @@ orb(RIFT_ORB); t.em.update(0.05, 0, Q); for (let i = 0; i < 100 && flying(); i++
 ok(!zombie.dead && t.inv.count(RIFT_ORB) === 1 && t.said.some((s) => /raging/.test(s)), 'a raging one cannot be thrown at');
 zombie.calmAt = 0; zombie.pos.x = 8; zombie.pos.z = 4; zombie.vel.x = zombie.vel.z = 0; t.inv.slots.fill(null);
 orb(GOLDEN_ORB); for (let i = 0; i < 200 && (flying() || i < 5); i++) t.em.update(0.05, 0, Q);
-ok(zombie.dead && t.pets.list.length === 1 && t.inv.count(GOLDEN_ORB) === 0 && t.pets.list[0].out, 'held: a pet, the orb is used up, and it comes along');
+ok(zombie.dead && t.pets.list.length === 1 && t.inv.count(GOLDEN_ORB) === 0 && !t.pets.list[0].out && t.pets.unseen === 1, 'held: a pet, the orb is used up, and it waits on the page');
 t.inv.slots.fill(null);
 t.em.throwCatcher(8, 61.4, 7.6, 0, 0, 1, RIFT_ORB, true); for (let i = 0; i < 300 && (flying() || i < 5); i++) t.em.update(0.05, 0, Q);
 ok(t.inv.count(RIFT_ORB) === 1, 'thrown at nothing it comes back too');

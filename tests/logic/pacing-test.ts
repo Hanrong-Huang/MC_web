@@ -81,7 +81,7 @@ for (const hz of [60, 90, 120]) {
       t += f;
       if (f > slowest * 1.35) { last = t; if (t > (secs - 60) * 1000) late++; }
       if (t > (secs - 60) * 1000) n++;
-      if (g.feed(f, busy, slowest)) sizes++;
+      if (g.feed(f, slowest)) sizes++;
     }
     return { settled: last / 1000, late: late / n, sizes, g };
   };
@@ -98,7 +98,7 @@ for (const hz of [60, 90, 120]) {
   const flat = run(() => 25, 120);
   check('when fewer pixels change nothing it keeps the picture sharp', flat.g.stuck && flat.g.scale === 0.8, JSON.stringify(flat));
   const cpu = run(() => 5, 60, 0.8, 25);
-  check('a slow processor is not the resolution\'s fault', cpu.sizes === 0);
+  check('a slow processor is not the resolution\'s fault: one look, then sharp again', cpu.g.stuck && cpu.g.scale === 0.8, JSON.stringify(cpu));
   const saver = run((s) => 3 + 14 * s * s, 120, 0.8, 4, T * 2);
   check('a screen held to thirty is content with thirty', saver.g.scale === 1 && !saver.g.stuck);
   const p = new FramePacer(); let t = 0; p.reset(0);

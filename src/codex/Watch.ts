@@ -17,6 +17,8 @@ import { BOSS, CREATURE, pairId, type PairId } from './data';
 export interface WatchHost {
   world: World; player: Player; entities: EntityManager;
   rifts: Rifts | null; abilities: Abilities | null;
+  /** the changes beaten rifts made in the world that were met (src/echoes) */
+  echoes?(): readonly string[];
 }
 const EVERY = 0.4, FAR = 26;
 /** pet species that are a boss's young */
@@ -102,6 +104,7 @@ export class Watch {
       const boss = BOSS[id];
       if (k.cleared && boss && !this.book.times(boss)) { this.book.beaten(boss); this.book.caught(boss); }
     }
+    for (const id of this.h.echoes?.() ?? []) this.book.found(`echo:${id}`);
   }
 
   private nether(): void {

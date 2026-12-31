@@ -16,8 +16,14 @@ import { Renderer } from './Renderer';
 import { AudioEngine } from './Audio';
 import { RIFT } from '../rifts/ids';
 import { UNSEEN } from '../rifts/giant/blocks';
+import { E } from '../echoes/ids';
+import { metaOf } from '../echoes/shapes';
+import type { Gear } from '../gear/Gear';
+import { LANCE } from '../gear/data';
 import { hopMirrored, moveMirrored, type PlayerRules } from '../rifts/gravity';
-import { moveEntity, hasSupport, overlapsAny, wayOut, inWater, inLava, fluidPush, eyeInWater, boxIntersectsBlock, canHopUp, Vec3, type EntBox } from './Physics';
+import { isRiftArm } from '../rifts/folk/items';
+import { abroadDamage, abroadHit, HeldBlow } from '../rifts/folk/abroad';
+import { moveEntity, settled, hasSupport, overlapsAny, wayOut, inWater, inLava, fluidPush, eyeInWater, boxIntersectsBlock, canHopUp, Vec3, type EntBox } from './Physics';
 import { waterFX } from './WaterFX';
 import {
   B, I, def, hasDef, breakTime, attackDamage, isSolid, canHarvest, FLOOR_BLOCKS, SELF_STACKING, mobLabel,
@@ -46,6 +52,7 @@ import type { UseCtx } from './WideWorld';
 import { damp, share60 } from './ease';
 import { noEvents, type ViewEvents } from './CameraRig';
 import { N } from './nether/ids';
+import { Strike } from './Strike';
 import { effects } from './gfx/Effects';
 
 export type GameMode = 'survival' | 'creative';
@@ -146,6 +153,8 @@ export interface PlayerDeps {
   isUIOpen: () => boolean;
   openContainer: (kind: 'table' | 'furnace' | 'chest', x: number, y: number, z: number) => void;
   openTrade: (villager: Entity) => void;
+  /** a click before all others: true when somebody in a rift took it for a word */
+  talk?: () => boolean;
   useBed: (x: number, y: number, z: number) => void;
   /** the page of pets, at a pet bed */
   usePetBed?: (x: number, y: number, z: number) => void;
@@ -196,6 +205,8 @@ export class Player {
   /** Sneak: Toggle latch (see sneakKeyDown) */
   sneakLatched = false;
   sprinting = false;
+  /** where the keys want to go (world axes, up to 1) */
+  readonly wish = { x: 0, z: 0 };
   onGround = false;
   swimming = false;
   /** true while the player's body overlaps a ladder block */
@@ -237,6 +248,13 @@ export class Player {
   view: ViewEvents = noEvents();
   /** nothing can hurt the player: the world is being swapped around them */
   untouchable = false;
+  /** a dodge or a dash sets the speed over the ground this frame: neither keys nor friction take from it */
+  driven = false;
+  /** a jump still counts this many seconds after walking off an edge (a rift seen from the side) */
+  late = 0;
+  private sinceG = 9;
+  /** ... and no farther than this in that frame, however long it turns out to be */
+  drivenFar = 0;
   /** eye height on its way between standing and crouching */
   private eyeNow = EYE_HEIGHT;
   private fallDist = 0;
@@ -245,8 +263,16 @@ export class Player {
   /** The next landing doesn't hurt, however far it is. */
   softFall(): void { this.fallDist = -1e4; }
   /** seconds since the last swing: attack strength recharges over attackCooldown() */
-  private attackTimer = 10;
+  attackTimer = 10;
+  private strike!: Strike;
   private placeCooldown = 0;
+  /** a rift's weapon held to strike harder (rifts/folk/abroad.ts) */
+  readonly heldBlow = new HeldBlow();
+  /** ... and what that costs: the arm swings, the edge wears */
+  swung(): void { this.deps.renderer.triggerSwing(); this.deps.audio.play('whoosh'); this.attackTimer = 0; this.addExhaustion(0.15); this.damageHeldTool(); }
+  /** the wait is after placing a block; and seconds a click made in it is still good for */
+  private placed = false;
+  private lateClick = 0;
   private breakDelay = 0;
   private blockT = 0;
   private shieldKnockT = 0;
@@ -316,11 +342,14 @@ export class Player {
   private gait = GAIT;
   /** the rules of the rift the player is in (src/rifts), else null */
   rules: PlayerRules | null = null;
+  /** what the gear from the rifts does (src/gear; none in a shared world) */
+  gear: Gear | null = null;
   /** the row of blocks `d` under the soles, whichever way they point */
   below(d: number): number { return Math.floor(this.up > 0 ? this.pos.y - d : this.pos.y + this.box.h + d); }
 
   init(deps: PlayerDeps): void {
     this.deps = deps;
+    this.strike = new Strike(this, deps.entities);
   }
 
   /** Become `size` times as tall (1 = as ever), feet or, on a ceiling, soles
@@ -378,13 +407,19 @@ export class Player {
     return { x: dx / l, y: dy / l, z: dz / l };
   }
 
+  /** Is there a block that way, nearer than `dist`? */
+  walled(d: Vec3, dist: number): boolean {
+    const hit = this.deps.world.raycast(this.pos.x, this.pos.y + this.eyeHeight(), this.pos.z, d.x, d.y, d.z, dist);
+    return !!hit && hit.dist < dist;
+  }
+
   /** The mob or cart a ray hits before any block, within melee reach. */
   aimedEntity(dir: Vec3 = this.aimDir()): Entity | null {
     const ey = this.pos.y + this.eyeHeight();
-    const block = this.deps.world.raycast(this.pos.x, ey, this.pos.z, dir.x, dir.y, dir.z, this.reach());
+    const block = this.deps.world.raycast(this.pos.x, ey, this.pos.z, dir.x, dir.y, dir.z, Math.max(this.reach(), 3.5 + LANCE.more));
     const bd = block?.dist ?? Infinity;
     const ent = this.deps.entities;
-    const m = ent.raycastMobs(this.pos.x, ey, this.pos.z, dir.x, dir.y, dir.z, 3.5);
+    const m = ent.raycastMobs(this.pos.x, ey, this.pos.z, dir.x, dir.y, dir.z, this.heldId() === E.PIN_LANCE ? 3.5 + LANCE.more : 3.5);
     const c = ent.raycastCarts(this.pos.x, ey, this.pos.z, dir.x, dir.y, dir.z, 3.5);
     let best: { entity: Entity; dist: number } | null = null;
     if (m && m.entity !== this.riding && m.dist < bd) best = m;
@@ -411,7 +446,7 @@ export class Player {
     const s = this.inventory.getSelected();
     if (!s) return false;
     const d = def(s.id);
-    if (d.bow || s.id === I.SHIELD || s.id === I.SPYGLASS) return true;
+    if (d.bow || s.id === I.SHIELD || s.id === I.SPYGLASS || s.id === E.POCKET_WATCH) return true;
     return this.mode === 'survival' && !!(d.food || d.alwaysEdible) && (this.hunger < 20 || !!d.alwaysEdible);
   }
 
@@ -433,20 +468,26 @@ export class Player {
 
   selectSlot(i: number): void {
     const next = ((i % 9) + 9) % 9;
-    if (next !== this.inventory.selected) {
+    const other = next !== this.inventory.selected, wait = attackCooldown(this.heldId()) - this.attackTimer;
+    if (other) {
       this.deps.audio.play('select');
-      this.attackTimer = 0; // switching weapons resets the swing charge (vanilla)
       this.bowCharge = 0;   // and drops a half-drawn bow or a half-eaten meal
       this.eatT = 0;
       this.eating = false;
     }
     this.inventory.selected = next;
+    if (other) this.strike.changed(wait); // a new weapon has to be raised first
     this.inventory.onChange();
   }
 
+  /** Is the held button at work on blocks? */
+  get digging(): boolean { return this.strike.digging; }
+  /** The game stands still: a blow that was waiting, or gathering, is forgotten. */
+  rest(): void { this.strike.drop(); this.heldBlow.drop(); }
+
   /** Swing strength 0..1 — how recharged the next attack is. */
   attackCharge(): number {
-    return Math.min(1, this.attackTimer / attackCooldown(this.heldId()));
+    return Math.max(0, Math.min(1, this.attackTimer / attackCooldown(this.heldId())));
   }
 
   /** Shield fully raised and able to turn aside a blow. */
@@ -638,6 +679,7 @@ export class Player {
     }
 
     this.attackTimer += dt;
+    this.strike.update(dt, input.leftDown && !this.heldBlow.busy, input.active && !uiOpen && !this.blocking && !this.scoping && !this.eating && this.bowCharge <= 0, !!this.breaking);
     this.clock += dt;
     this.placeCooldown = Math.max(0, this.placeCooldown - dt);
     this.hurtCooldown = Math.max(0, this.hurtCooldown - dt);
@@ -662,7 +704,7 @@ export class Player {
     }
 
     // riding a horse: the horse is driven instead of the player's own body
-    if (this.riding) { input.takeRightClick(); this.updateRiding(dt); return; }
+    if (this.riding) { this.heldBlow.drop(); input.takeRightClick(); this.updateRiding(dt); return; }
     this.freeBody();
 
     // movement intent
@@ -741,6 +783,7 @@ export class Player {
     let wz = (-cos * fwd - sin * strafe);
     const len = Math.hypot(wx, wz);
     if (len > 1) { wx /= len; wz /= len; }
+    this.wish.x = wx; this.wish.z = wz;
 
     let speed: number;
     if (this.flying) speed = this.sprinting ? FLY_SPEED * 2 : FLY_SPEED;
@@ -761,6 +804,7 @@ export class Player {
     // ice: barely any grip, so you glide on and skid to a stop
     const onIce = this.onGround && !this.flying && (underFeet === B.ICE || underFeet === B.PACKED_ICE);
     if (onIce && this.sprinting) speed *= 1.3;
+    if (this.portalTimer > 0 && !this.flying) { speed *= 0.12; const v = Math.hypot(this.vel.x, this.vel.z); if (v > 0.6) { this.vel.x *= 0.6 / v; this.vel.z *= 0.6 / v; } } // (a gate takes hold of you: walking in is going in)
 
     // glider: a fresh jump press mid-fall deploys it; landing or water folds it
     const spaceEdge = space && !this.prevSpace;
@@ -792,7 +836,9 @@ export class Player {
     // the take-off boost through the air (that's what makes sprint-jumping fast)
     const accelK = this.flying ? 9 : this.onGround ? (onIce ? (underFeet === B.PACKED_ICE ? 0.8 : 1.3) : 16)
       : wasInWater ? 7 : wasInLava ? 4 : this.sprinting ? 1.8 : 4.2;
-    const blend = share60(accelK, dt);
+    const blend = this.driven ? 0 : share60(accelK, dt);
+    if (this.driven) { const far = Math.hypot(this.vel.x, this.vel.z) * dt; if (far > this.drivenFar) { this.vel.x *= this.drivenFar / far; this.vel.z *= this.drivenFar / far; } }
+    this.driven = false;
     if (!this.gliding) {
       this.vel.x += (wx * speed + pushX - this.vel.x) * blend;
       this.vel.z += (wz * speed + pushZ - this.vel.z) * blend;
@@ -837,7 +883,9 @@ export class Player {
       // the way covered is that of the mean speed, so a jump is just as high
       // at 20 frames a second as at 144 (at 15 it no longer cleared a block)
       half = GRAVITY * this.gait.weight * dt / 2;
-      if (space && this.onGround) {
+      this.sinceG = this.onGround ? 0 : this.sinceG + dt;
+      if (space && (this.onGround || (this.sinceG < this.late && this.vel.y <= 0))) {
+        this.sinceG = 9;
         const leap = this.effects.get('jump_boost');
         this.vel.y = leap ? Math.sqrt(2 * GRAVITY * (1.25 + 0.55 * (leap.amp + 1))) : JUMP_VELOCITY;
         this.vel.y *= this.gait.jump;
@@ -859,6 +907,7 @@ export class Player {
     const preVy = this.vel.y; // impact speed for a splash (collision zeroes it)
     const y0 = this.pos.y;
     this.vel.y += half;
+    if (wasOnGround && !this.flying) this.vel.y = settled(this.vel.y, dt);
     const res = (this.up > 0 ? moveEntity : moveMirrored)(world, this.pos, this.vel, dt, this.box, this.sneaking, wasOnGround);
     if (!res.hitY) this.vel.y -= half;
     if (!res.onGround && !this.rules && this.deps.entities.pets.carp.bears(y0)) res.onGround = true; // (on water)
@@ -904,17 +953,19 @@ export class Player {
         }
         const leap = this.effects.get('jump_boost');
         let dmg = Math.floor(this.fallDist - 3 - (leap ? leap.amp + 1 : 0));
+        if (this.rules?.soft) dmg = 0; // (in a rift you fall for the fun of it: its own rules say what hurts)
         // a hay bale breaks the fall (80% less damage, like vanilla)
         const landedOn = world.getBlock(Math.floor(this.pos.x), this.below(0.5), Math.floor(this.pos.z));
         if (landedOn === B.HAY_BALE) dmg = Math.floor(dmg * 0.2);
         const feather = enchLevel(this.inventory.armor[ARMOR_FEET], 'feather_falling');
         if (feather > 0 && dmg > 0) dmg = Math.floor(dmg * (1 - 0.12 * feather));
+        if (this.gear) dmg = this.gear.landed(this.fallDist, Math.max(0, dmg));
         if (dmg > 0 && this.mode === 'survival') {
           this.damage(dmg, undefined, 'Fell from a high place');
           this.addExhaustion(0.3);
         }
         this.fallDist = 0;
-      }
+      } else if (this.onGround) this.fallDist = 0; // (a soft fall ends where it lands)
     } else {
       this.fallDist = 0;
     }
@@ -1053,7 +1104,7 @@ export class Player {
     // interaction
     if (!uiOpen && input.active) {
       this.updateTarget();
-      this.updateBreaking(dt);
+      if (this.heldBlow.update(this, this.deps.entities, world, this.deps.input.leftDown && this.deps.input.active, this.target, dt)) this.cancelBreaking(); else this.updateBreaking(dt);
       this.updateRightClick(dt);
       // releasing a drawn bow fires
       if (this.bowCharge > 0 && !(this.heldId() && def(this.heldId()).bow)) this.bowCharge = 0; // dropped mid-draw
@@ -1063,6 +1114,7 @@ export class Player {
       }
     } else {
       this.target = null;
+      this.heldBlow.drop();
       this.cancelBreaking();
       this.eatT = 0;
       this.bowCharge = 0;
@@ -1422,7 +1474,7 @@ export class Player {
 
   private updateBreaking(dt: number): void {
     const { input, world, renderer, audio } = this.deps;
-    if (!input.leftDown || !this.target) {
+    if (!input.leftDown || !this.target || this.strike.fighting) {
       this.cancelBreaking();
       return;
     }
@@ -1999,7 +2051,6 @@ export class Player {
     if (worn > 0) s.dur = Math.max(1, toMax - worn); else delete s.dur;
     audio.play('smith');
     for (let i = 0; i < 4; i++) entities.spawnCritParticles(x + 0.5, y + 1.1 + i * 0.1, z + 0.5);
-    effects.play('crit', x + 0.5, y + 1.15, z + 0.5);
     this.deps.renderer.triggerSwing();
     toast(m('Forged a {item}', { item: m(def(to).label) }));
     this.deps.onAdvance?.('netherite_upgrade');
@@ -2024,7 +2075,6 @@ export class Player {
     if (next >= d.durability) delete s.dur; else s.dur = next;
     audio.dig('stone', 1, 1.3, B.IRON_BLOCK);
     entities.spawnCritParticles(x + 0.5, y + 1.1, z + 0.5);
-    effects.play('hit', x + 0.5, y + 1.1, z + 0.5);
     this.deps.renderer.triggerSwing();
     toast(m('Mended {item} ({n} / {max})', { item: m(d.label), n: next, max: d.durability }));
     this.deps.onAdvance?.('anvil');
@@ -2079,7 +2129,7 @@ export class Player {
     for (let i = 0; i < 3; i++) entities.spawnCritParticles(x + 0.5, y + 1.2 + i * 0.2, z + 0.5);
     effects.play('runes', x + 0.5, y, z + 0.5, { size: 0.65 });
     effects.play('gather', x + 0.5, y + 1.4, z + 0.5, { size: 0.6 });
-    effects.play('burst', x + 0.5, y + 1.4, z + 0.5, { delay: 0.36, color: 0xb98cff });
+    effects.play('burst', x + 0.5, y + 1.4, z + 0.5, { delay: 0.36, color: 0xb98cff, size: 0.7, alpha: 0.8 });
     this.deps.renderer.triggerSwing();
     toast(m('Enchanted: {list}', { list: enchantList(ench) }));
     this.deps.onAdvance?.('enchant');
@@ -2171,7 +2221,15 @@ export class Player {
     const { input, world, audio } = this.deps;
     // always drain the queue: a click made while the button is held must not
     // linger and fire later (it reopened a just-closed chest)
-    const clicked = input.takeRightClick();
+    let clicked = input.takeRightClick();
+    // a second click right after placing something counts once the hand is free
+    // (a table put down and opened in one go)
+    if (clicked && this.placed && this.placeCooldown > 0) this.lateClick = this.placeCooldown + 0.1;
+    this.lateClick = Math.max(0, this.lateClick - dt);
+    if (this.placeCooldown <= 0) {
+      this.placed = false;
+      if (this.lateClick > 0) { clicked = true; this.lateClick = 0; }
+    }
     if (!input.rightDown && !clicked) {
       this.eatT = 0;
       this.eating = false;
@@ -2181,6 +2239,7 @@ export class Player {
     const held = this.inventory.getSelected();
     const heldDef = held ? def(held.id) : null;
 
+    if (clicked && this.placeCooldown <= 0 && this.deps.talk?.()) { this.placeCooldown = 0.15; return; }
     // whatever answers a click comes before the item in hand, as in vanilla:
     // a creature first, then a chest, door or lever (sneak with something in
     // hand to place against it instead)
@@ -2196,6 +2255,9 @@ export class Player {
 
     // shield / spyglass are "hold to use" items driven from update()
     if (held?.id === I.SHIELD || held?.id === I.SPYGLASS) return;
+
+    // the watch from the stopped clocktower: held for a moment, what is close stands still
+    if (held?.id === E.POCKET_WATCH && this.gear) { this.gear.watch(dt, clicked); return; }
 
     // firework rocket: a burst of thrust while gliding
     if (held?.id === I.FIREWORK_ROCKET && this.placeCooldown <= 0) {
@@ -2532,6 +2594,7 @@ export class Player {
     }
     else if (held.id === B.ANVIL || held.id === B.CAMPFIRE) meta = facing & 1;
     else if (held.id === B.JACK_O_LANTERN) meta = [4, 0, 5, 1][facing];
+    else if (held.id >= E.TILE_LANTERN && held.id <= E.TINY_STOVE) meta = metaOf(facing, this.target.ny === -1, 0);
     else if (held.id === B.LANTERN || held.id === B.SOUL_LANTERN) {
       // hangs from a ceiling (clicked underside), otherwise stands on the floor
       const floor = isSolid(world.getBlock(px, py - 1, pz)), ceil = isSolid(world.getBlock(px, py + 1, pz));
@@ -2551,7 +2614,7 @@ export class Player {
         return; // no valid surface (e.g. a ceiling)
       }
       if (world.setBlock(px, py, pz, held.id)) {
-        this.placeCooldown = 0.22;
+        this.placeCooldown = 0.22; this.placed = true;
         this.deps.renderer.triggerSwing();
         audio.dig('wood', 0.7);
         if (this.mode === 'survival') this.inventory.consumeSelected();
@@ -2648,7 +2711,7 @@ export class Player {
       } else if (placeId === B.REDSTONE_WIRE || placeId === B.REDSTONE_LAMP) {
         this.deps.onRedstoneUpdate(px, py, pz);
       }
-      this.placeCooldown = 0.22;
+      this.placeCooldown = 0.22; this.placed = true;
       this.deps.renderer.triggerSwing();
       audio.dig(heldDef.sound, 0.8, 1, placeId);
       if (this.mode === 'survival') this.inventory.consumeSelected();
@@ -2961,6 +3024,7 @@ export class Player {
   onLeftClick(): void {
     if (this.deps.isUIOpen() || this.dead || !this.deps.input.active) return;
     if (this.rules?.swing()) return;
+    if (this.strike.early()) return;
     this.deps.renderer.triggerSwing();
     const charge = this.attackCharge();
     this.attackTimer = 0;
@@ -2968,7 +3032,8 @@ export class Player {
     const ey = this.pos.y + this.eyeHeight();
     const blockDist = this.target?.dist ?? Infinity;
     const ent = this.deps.entities;
-    const hit = ent.raycastMobs(this.pos.x, ey, this.pos.z, d.x, d.y, d.z, 3.5);
+    const hit = this.strike.aim(d);
+    if (!hit) this.strike.missed();
     const cart = ent.raycastCarts(this.pos.x, ey, this.pos.z, d.x, d.y, d.z, 3.5);
     if (cart && cart.entity !== this.riding && cart.dist < blockDist && (!hit || cart.dist < hit.dist)) {
       ent.hitCart(cart.entity, this.mode === 'creative');
@@ -2985,6 +3050,7 @@ export class Player {
       const crit = charge > 0.9 && !this.onGround && this.vel.y < -0.15 && !this.flying &&
         !this.onLadder && !this.swimming;
       if (crit) dmg *= 1.5;
+      if (charge > 0.9 && isRiftArm(heldId)) dmg *= abroadDamage(heldId, target);
       dmg = Math.max(1, Math.round(dmg));
       // hurt immunity: a repeat hit inside the window only deals what it exceeds
       const last = this.lastHits.get(target);
@@ -2996,11 +3062,18 @@ export class Player {
       } else {
         this.lastHits.set(target, { t: this.clock, dmg });
       }
-      if (crit) {
+      this.strike.met();
+      const hp = target.hp, dash = this.sprinting;
+      ent.hurt(target, dmg, d.x, d.z, this, crit);
+      // (nothing stops or shakes for a blow that did nothing)
+      const told = target.dead || target.hp < hp;
+      if (told) this.heldBlow.struck(target, hp - Math.max(0, target.hp));
+      if (told) this.strike.landed(target, charge, crit, d, dash);
+      if (crit && told) {
         ent.spawnCritParticles(target.pos.x, target.pos.y + target.box.h * 0.6, target.pos.z);
         this.deps.onAdvance?.('critical');
       }
-      ent.hurt(target, dmg, d.x, d.z, this, crit);
+      if (charge > 0.9 && isRiftArm(heldId)) abroadHit(heldId, ent, this.deps.world, told ? target : null, { x: this.pos.x, y: ey, z: this.pos.z }, d);
       // sprint-hit: extra knockback, and the sprint ends (vanilla)
       const kb = Math.hypot(d.x, d.z) || 1;
       const knock = enchLevel(this.inventory.getSelected(), 'knockback');
@@ -3021,6 +3094,7 @@ export class Player {
       this.damageHeldTool();
       if (kind && kind !== 'sword' && this.heldId() === heldId) this.damageHeldTool();
     } else if (!this.target && (!hit || hit.entity === this.riding)) {
+      if (charge > 0.9 && isRiftArm(this.heldId())) abroadHit(this.heldId(), ent, this.deps.world, null, { x: this.pos.x, y: ey, z: this.pos.z }, d);
       // swung at empty air (nothing to break, nothing to hit) — a soft swish
       this.deps.audio.play('whoosh');
     }
@@ -3030,7 +3104,7 @@ export class Player {
    *  animals and villagers are spared. */
   private sweep(primary: Entity, dx: number, dz: number): void {
     const ent = this.deps.entities;
-    effects.play('sweep', this.pos.x, this.pos.y + 0.6, this.pos.z, { dx, dz, size: 0.9 });
+    effects.cut(this.pos.x, this.pos.y + this.eyeHeight() - 0.5 + this.lookDir().y * 1.9, this.pos.z, dx, dz);
     let swept = false;
     for (const m of ent.entities) {
       if (m === primary || m.dead || !ent.isMob(m) || m.tamed || m.kind === 'villager' || m === this.riding) continue;
@@ -3228,6 +3302,7 @@ export class Player {
     document.getElementById('vignette')?.classList.remove('flash');
     void document.getElementById('vignette')?.offsetWidth;
     document.getElementById('vignette')?.classList.add('flash');
+    if (source || !(cause && UNARMOURED.test(cause))) this.gear?.struck();
     if (this.hp <= 0) {
       this.dead = true;
       this.deps.audio.play('death');

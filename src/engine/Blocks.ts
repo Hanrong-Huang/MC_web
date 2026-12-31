@@ -2,11 +2,16 @@
 
 import { MOB_ITEMS, MOB_LABELS, NEW_CAPTURABLE } from './mobs/kinds';
 import { PET_BED, PET_ITEMS } from './pets/items';
+import { FOLK_ITEMS, FOLK_THINGS } from '../rifts/folk/items';
 import { bedShape, defineBed } from './pets/bed';
 import { defineClock } from '../rifts/clock/blocks';
 import { defineNether } from './nether/blocks';
 import { defineGiant } from '../rifts/giant/blocks';
+import { defineToys } from '../rifts/giant/toys';
+import { defineDrift } from '../rifts/city/tiles';
 import { defineInk } from '../rifts/ink/blocks';
+import { defineEchoes } from '../echoes/blocks';
+import { echoBoxes } from '../echoes/shapes';
 
 export enum B {
   AIR = 0,
@@ -1447,7 +1452,7 @@ export function shapeBoxes(id: number, meta: number, conn: number, open: boolean
     case B.LOTUS_PAD: case B.LOTUS_FLOWER: return [[P16, 0, P16, 15 * P16, P16 / 4, 15 * P16]];
     case B.PINK_PETALS: case B.LEAF_LITTER: case B.MOSS_CARPET: return [[0, 0, 0, 1, P16, 1]];
     case B.LARGE_GRASS: return [[2 * P16, 0, 2 * P16, 14 * P16, 1, 14 * P16]];
-    default: return null;
+    default: return echoBoxes(id, meta, collide); // (what beaten rifts bring: echoes/shapes.ts)
   }
 }
 
@@ -1519,6 +1524,12 @@ export const CROSS_BLOCKS = new Set<number>([
   B.PUMPKIN_STEM, B.MELON_STEM,
 ]);
 
+/** Of those, the ones that stand in rows (Mesher.emitCrop). */
+export const CROPS = new Set<number>([
+  B.WHEAT_0, B.WHEAT_1, B.WHEAT_2, B.CARROT_0, B.CARROT_1, B.CARROT_2,
+  B.POTATO_0, B.POTATO_1, B.POTATO_2, B.BEETROOT_0, B.BEETROOT_1, B.BEETROOT_2,
+]);
+
 /** How readily a block burns: `burn` = chance of being consumed by adjacent
  *  fire, `catch` = how eagerly flames leap into the air next to it (vanilla's
  *  flammability / encouragement, scaled 0..100). */
@@ -1560,7 +1571,6 @@ export const SELF_STACKING = new Set<number>([B.SUGAR_CANE, B.CACTUS]);
 /** Atlas tiles whose faces take the per-biome grass/foliage tint. */
 export const TINTED_TILES = new Set<string>([
   'grass_top', 'leaves', 'birch_leaves', 'tall_grass',
-  'carrot_0', 'carrot_1', 'potato_0', 'potato_1',
 ]);
 
 /** Can the held item harvest drops from this block (tool-tier gate)? */
@@ -1613,7 +1623,7 @@ export function attackCooldown(heldId: number): number {
   const ti = def(heldId).toolInfo;
   if (!ti) return 0.25;
   switch (ti.kind) {
-    case 'sword': return 0.625;
+    case 'sword': return heldId === 923 ? 0.8 : 0.625; // (the pin lance is long and slow)
     case 'axe': return ti.tier >= 8 ? 1.0 : ti.tier >= 6 ? 1.1 : 1.25;
     case 'pickaxe': return 0.83;
     case 'shovel': return 1.0;
@@ -1668,6 +1678,10 @@ export function repairMaterial(itemId: number): number {
   if (n.startsWith('wooden_') || n === 'bow' || n === 'shield' || n === 'fishing_rod') return B.PLANKS;
   if (n === 'tide_glass_bow') return 740; // tide glass (nether/ids.ts)
   if (n === 'molten_cloak') return 744; // its own scales
+  if (n === 'tile_boots') return B.ROOF_TILES;
+  if (n === 'straw_cloak') return I.WHEAT;
+  if (n === 'pocket_watch') return I.GOLD_INGOT;
+  if (n === 'pin_lance') return I.IRON_INGOT;
   if (n.startsWith('stone_')) return B.COBBLE;
   if (n.startsWith('copper_')) return I.COPPER_INGOT;
   if (n === 'turtle_helmet') return I.TURTLE_SCUTE;
@@ -2354,6 +2368,9 @@ for (const list of [PLACEABLE, CREATIVE_ITEMS]) {
   list.splice(list.indexOf(B.DAYLIGHT_DETECTOR) + 1, 0, B.RAIL, B.POWERED_RAIL, B.DETECTOR_RAIL, B.ACTIVATOR_RAIL);
 }
 CREATIVE_ITEMS.splice(CREATIVE_ITEMS.indexOf(B.ACTIVATOR_RAIL) + 1, 0, I.MINECART);
+// the weapons of the rifts (rifts/folk, ids 670-689)
+for (const d of FOLK_THINGS) itemDef(d);
+for (const [i, d] of FOLK_ITEMS.entries()) { itemDef(d); CREATIVE_ITEMS.splice(CREATIVE_ITEMS.indexOf(I.DIAMOND_SWORD) + 1 + i, 0, d.id); }
 for (const [i, d] of PET_ITEMS.entries()) { itemDef(d); CREATIVE_ITEMS.splice(CREATIVE_ITEMS.indexOf(I.MOB_CATCHER) + 1 + i, 0, d.id); }
 // items the creatures module brings (boats)
 for (const d of MOB_ITEMS) { itemDef(d); CREATIVE_ITEMS.splice(CREATIVE_ITEMS.indexOf(I.MINECART) + 1, 0, d.id); }
@@ -2816,3 +2833,7 @@ defineNether(REG);
 defineClock(REG); // the clocktower (rifts/clock/blocks.ts, ids 820-859)
 // the painted scroll (rifts/ink, ids 760-819)
 defineInk({ ...REG, climb: CLIMBABLE });
+// what beaten rifts bring into the main world (src/echoes, ids 900-939)
+defineEchoes({ ...REG, shaped: [SHAPED, META_BLOCKS] });
+defineToys(REG); // toy blocks, cloth and buttons (rifts/giant/toys.ts, ids 880-899)
+defineDrift(REG, GRAVITY_BLOCKS); // roof tiles that come down slowly (rifts/city/tiles.ts, ids 893-895)

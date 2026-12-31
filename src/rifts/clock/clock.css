@@ -1,4 +1,8 @@
-/* the ability button in the tower: a clock face, for a look at the hour */
+/* the ability button in the tower: a clock face. Held, time runs back */
 .rift-glyph.clock { width: 56%; height: 56%; clip-path: circle(50%); background:
   linear-gradient(#4a2a12, #4a2a12) 50% 24% / 10% 36% no-repeat,
   linear-gradient(#4a2a12, #4a2a12) 76% 50% / 34% 10% no-repeat, #ffe6b8; }
+
+/* time runs back: the edges of the picture go cold */
+.clock-cold { position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 2;
+  background: radial-gradient(ellipse at 50% 55%, transparent 46%, rgba(70, 130, 220, .2) 78%, rgba(40, 80, 170, .42) 100%); }

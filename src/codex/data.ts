@@ -31,8 +31,8 @@ export const CREATURES: readonly Creature[] = [
   ...list('nether', 'catch', 'cinderling ashstalker emberghast piglin zombified_piglin hoglin blaze wither_skeleton magma_cube', { old: true }),
   ...list('nether', 'friend', 'strider', { old: true }),
   ...list('city', 'beat', 'imp guard bearer house doors'), ...list('city', 'catch', 'ray', { boss: true }),
-  ...list('ink', 'beat', 'man lancer imp crane carp seal'), ...list('ink', 'catch', 'dragon', { boss: true }),
-  ...list('clock', 'beat', 'guard bow beetle bell'), ...list('clock', 'catch', 'keeper', { boss: true }),
+  ...list('ink', 'beat', 'man lancer imp crane carp faint brolly seal'), ...list('ink', 'catch', 'dragon', { boss: true }),
+  ...list('clock', 'beat', 'guard bow beetle cuckoo bell'), ...list('clock', 'catch', 'keeper', { boss: true }),
   ...list('giant', 'beat', 'beetle soldier top major'), ...list('giant', 'catch', 'cat', { boss: true }),
 ];
 export const CREATURE = new Map(CREATURES.map((c) => [c.id, c]));

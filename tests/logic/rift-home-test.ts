@@ -11,6 +11,7 @@ import { checkSave, landWhole } from '../../src/engine/SaveCheck';
 import { World, emptyDim } from '../../src/engine/World';
 import { homeOf, riftMap } from '../../src/rifts/build';
 import { firstLand, noExtras, openLand, packLand, sameLand } from '../../src/rifts/home/land';
+import { px, pz } from '../../src/rifts/clock/plan';
 import { RIFT } from '../../src/rifts/ids';
 
 let n = 0;
@@ -33,8 +34,13 @@ await test('the home map: gates stand open, the run\'s own map is left alone', (
   const [a] = map.all('port');
   assert.equal(map.get(a.x, a.y, a.z), 0);
   assert.equal(riftMap('city').get(a.x, a.y, a.z), B.CRIMSON_FENCE);
-  assert.equal(map.chunks.get(`${X >> 4},${Z >> 4}`), riftMap('city').chunks.get(`${X >> 4},${Z >> 4}`), 'what is the same is shared');
-  assert.equal(riftMap(homeOf('ink')), riftMap('ink'), 'a rift with no home of its own keeps its map');
+  const c = map.at('court'), far = `${Math.floor(c.x) >> 4},${Math.floor(c.z) >> 4}`;
+  assert.ok(map.chunks.get(far) === riftMap('city').chunks.get(far) && far !== `${X >> 4},${Z >> 4}`, 'what is the same is shared');
+  // (compared as a truth: a failure would print two whole maps)
+  assert.ok(riftMap(homeOf('none')) === riftMap('none'), 'a rift with no home of its own keeps its map');
+  const way = [Math.floor(px(35)), 13, Math.floor(pz(35))] as const;
+  assert.ok(!riftMap('clock').get(...way) && riftMap(homeOf('clock')).get(...way), 'the bridge in the clocktower is up for good');
+  assert.ok(riftMap(homeOf('ink')).marks.has('blank') && !riftMap('ink').marks.has('blank'), 'the paper beyond the scroll is there after the clear only');
 });
 
 await test('an untouched land folds up to nothing', () => {

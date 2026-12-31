@@ -9,7 +9,7 @@
 import { B } from '../../engine/Blocks';
 import type { RiftMap } from '../build';
 import { CT } from './ids';
-import { ARENA, baseAt, CAMPS, END, FLOORS, floorAt, HOUR, LAST, lookAt, OUT, px, pz, R, rnd, ROUND, TOP, WALL, WHEELS, WHEEL_W, type Look } from './plan';
+import { ARENA, baseAt, CAMPS, CLIFFS, END, FLOORS, floorAt, HOUR, LAST, lookAt, OUT, px, pz, R, rnd, ROUND, TOP, WALL, type Look } from './plan';
 
 /** bays are an hour wide; the pier takes the first of it */
 const PIER = 2.2;
@@ -24,9 +24,6 @@ const DRESS: Record<Look, Dress> = {
 
 /** the pits with wheels in them, in the floor of the gear well */
 const GRIND = [511, 528.5];
-
-/** s, from, up to */
-const CLIFFS: [number, number, number][] = [[190, 27, 40]];
 
 /** what a bay holds */
 export type Bay = 'window' | 'clock' | 'wheels' | 'shelves' | 'tall' | 'beds' | 'pipes';
@@ -49,6 +46,8 @@ export function buildClock(m: RiftMap): void {
     lid(m, x, z, r);
   }
   for (const [name, s, y] of CAMPS) { m.mark(name, px(s), y, pz(s), -s / R); fire(m, s + (name === 'start' ? -5 : -3), y); }
+  // two pieces of the story lie on the way
+  m.mark('shard:1', px(90), 20, pz(90)); m.mark('shard:2', px(390), 56, pz(390));
   m.mark('camp:dial', 0, TOP, 15, 0);
   m.mark('dial', 0, TOP, 0);
 }
@@ -66,7 +65,7 @@ function wallColumn(m: RiftMap, x: number, z: number, r: number, a: number): voi
   // the ground you walk on
   for (const f of FLOORS) for (let k = -1; k < 5; k++) {
     const s = a + k * ROUND;
-    if (s < f.s0 || s >= f.s1 || r < R - 1.75 || (r < R + 2.4 && WHEELS.some((w) => w[1] === f.y && Math.abs(s - w[0]) < WHEEL_W))) continue;
+    if (s < f.s0 || s >= f.s1 || r < R - 1.75) continue;
     if (f.y === 70 && r < R + 2.6 && GRIND.some((g) => Math.abs(s - g) < 2.9)) { if (r > R - 1.1) { m.put(x, 69, z, B.STONE_BRICK_SLAB, 0); m.put(x, 68, z, CT.IRON); } continue; }
     const y = floorAt(s, f.y + (f.rise ?? 0) / 2), d = DRESS[f.look], end = Math.min(s - f.s0, f.s1 - s), whole = Math.floor(y);
     // a slab with a brass lip, thicker by the wall, on brackets
@@ -125,11 +124,11 @@ function lid(m: RiftMap, x: number, z: number, r: number): void {
     // (a hatch where the last lift comes up)
     const s = Math.atan2(x + 0.5, -(z + 0.5)) * R, a = ((LAST - s) % ROUND + ROUND) % ROUND, hatch = (a < 3.7 || a > ROUND - 3.7) && Math.abs(r - R) < 2.2;
     if (hatch) m.put(x, TOP - 2, z, B.AIR);
-    else m.put(x, TOP - 1, z, face(x + 0.5, z + 0.5, r));
+    else m.put(x, TOP - 1, z, faceBlock(x + 0.5, z + 0.5, r));
   }
   if (r >= 31.4 && r < 32.6) { m.put(x, TOP - 2, z, CT.BRASS_OLD); m.put(x, TOP - 1, z, CT.BRASS); m.put(x, TOP, z, Math.floor(Math.atan2(x, z) * 12) % 4 === 0 ? CT.LAMP : CT.BRASS_OLD); if (r > 31.9) m.put(x, TOP + 1, z, CT.BRASS_OLD); }
 }
-function face(x: number, z: number, r: number): number {
+export function faceBlock(x: number, z: number, r: number): number {
   const a = Math.atan2(x, -z) / (Math.PI / 6), off = Math.abs(a - Math.round(a)) * (Math.PI / 6) * r, big = ((Math.round(a) % 3) + 3) % 3 === 0;
   if (r > 20.6) return Math.abs(r - R) < 1.6 ? CT.FLOOR : r > 29.5 ? CT.BRASS_OLD : CT.IRON;
   if (r > ARENA + 0.4) return CT.BRASS;

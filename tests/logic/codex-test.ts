@@ -9,7 +9,7 @@ const ctx = (): unknown => new Proxy({}, {
     : k === 'createRadialGradient' || k === 'createLinearGradient' ? () => ({ addColorStop() { /* */ } }) : () => undefined,
   set: () => true,
 });
-(globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: ctx, style: {} }), createElementNS: () => ({ style: {} }) };
+(globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: ctx, style: {} }), createElementNS: () => ({ style: {} }), addEventListener() { /* */ } };
 
 const { Codex } = await import('../../src/codex/Codex');
 const { BOSS, CHAPTERS, CREATURE, CREATURES, ECHOES, PAIRS, PIECES, PLACES_ALL, pairId } = await import('../../src/codex/data');

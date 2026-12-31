@@ -6,8 +6,8 @@ import { m, type Msg } from '../i18n';
 /** names of those that live only in a rift (the others go by mobLabel) */
 export const RIFT_CREATURES: Record<string, Msg> = {
   'city:imp': m('Tile Imp'), 'city:guard': m('Eave Guard'), 'city:bearer': m('Lantern Bearer'), 'city:house': m('The Walking House'), 'city:doors': m('The Twin Doors'), 'city:ray': m('Roofback Ray'),
-  'ink:man': m('Paper Man'), 'ink:lancer': m('Paper Lancer'), 'ink:imp': m('Brush Imp'), 'ink:crane': m('Folded Crane'), 'ink:carp': m('Carp Soldier'), 'ink:seal': m('The Walking Seal'), 'ink:dragon': m('The Ink Dragon'),
-  'clock:guard': m('Hand Guard'), 'clock:bow': m('Pendulum Archer'), 'clock:beetle': m('Winding Beetle'), 'clock:bell': m('The Quarter Bell'), 'clock:keeper': m('The Timekeeper'),
+  'ink:man': m('Paper Man'), 'ink:lancer': m('Paper Lancer'), 'ink:imp': m('Brush Imp'), 'ink:crane': m('Folded Crane'), 'ink:carp': m('Carp Soldier'), 'ink:faint': m('The Faint One'), 'ink:brolly': m('Umbrella Bearer'), 'ink:seal': m('The Walking Seal'), 'ink:dragon': m('The Ink Dragon'),
+  'clock:guard': m('Hand Guard'), 'clock:bow': m('Pendulum Archer'), 'clock:beetle': m('Winding Beetle'), 'clock:cuckoo': m('Runaway Cuckoo'), 'clock:bell': m('The Quarter Bell'), 'clock:keeper': m('The Timekeeper'),
   'giant:beetle': m('Tin Beetle'), 'giant:soldier': m('Tin Soldier'), 'giant:top': m('Spinning Top'), 'giant:major': m('The Drum Major'), 'giant:cat': m('The Clockwork Cat'),
 };
 
@@ -93,12 +93,15 @@ export const FACTS: Record<string, Msg> = {
   'ink:imp': m('A brush that writes on whoever comes near. It keeps away, so go and get it.'),
   'ink:crane': m('Folded, not hatched. One splash of ink and it is too heavy to fly.'),
   'ink:carp': m('Wants to be a dragon and is in a hurry. Its back is a good step upwards.'),
+  'ink:faint': m('Somebody drew the lines and was called away. Blades go through it until ink gives it a body.'),
+  'ink:brolly': m('Behind its umbrella it stays dry and whole. Take the umbrella, then talk about the rest.'),
   'ink:seal': m('Where it stamps, it prints its name in red. On fresh ink it sticks to its own print.'),
   'ink:dragon': m('Without colour it cannot be touched, not by you and not by the world. You gave it its eyes.'),
   // the Stopped Clocktower
   'clock:guard': m('Carries a clock hand for a pike. It only moves when you do.'),
   'clock:bow': m('Half archer, half pendulum. Walk left, and its arrows go home.'),
   'clock:beetle': m('Winds itself up, rolls, and ends on its back. Wait for that.'),
+  'clock:cuckoo': m('Its clock left the wall and it came along. Whatever it throws at you, let it have it back.'),
   'clock:bell': m('Strikes the quarters, on whoever is under it. Jump when the floor rings.'),
   'clock:keeper': m('At noon his armour is complete. Before that, somebody had to put it on him. You ran back to that hour.'),
   // the Giant's Room
