@@ -10,18 +10,23 @@ const ptr=(el,t,x,y,id=7)=>el.dispatchEvent(new (W().PointerEvent)(t,{bubbles:tr
 const tap=async(el)=>{const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;ptr(el,'pointerdown',x,y);await nap(60);ptr(el,'pointerup',x,y);el.click();};
 const state=()=>{const g=G(),p=g.player;return{look:/\/(new|old)\//.exec(W().location.pathname)[1],slot:g.slot,x:p.pos.x.toFixed(2),y:p.pos.y.toFixed(2),z:p.pos.z.toFixed(2),yaw:p.yaw.toFixed(2),hp:p.hp,mark:mark&&g.world.getBlock(...mark),time:Math.round(g.sky?.time??g.time??0),items:p.inventory.slots.map(s=>s?s.id+'x'+s.count:'').join(','),at:g.trial?.at};};
 let mark=null;
+// a browser that lends the mouse on a click and takes it back on Esc (a frame here never gets it)
+const mouse=async()=>{const w=W(),d=D();let el=null;const tell=()=>d.dispatchEvent(new w.Event('pointerlockchange'));Object.defineProperty(d,'pointerLockElement',{get:()=>el,configurable:true});w.Element.prototype.requestPointerLock=function(){el=this;setTimeout(tell);return Promise.resolve();};d.exitPointerLock=()=>{if(el){el=null;setTimeout(tell);}};
+ const c=G().renderer.canvas;c.dispatchEvent(new w.MouseEvent('mousedown',{bubbles:true,button:0}));c.dispatchEvent(new w.MouseEvent('mouseup',{bubbles:true,button:0}));c.click();await nap(300);say('  mouse held',!!el);};
+const esc=()=>{if(D().pointerLockElement)D().exitPointerLock();else{key('keydown','Escape');key('keyup','Escape');}};
 (async()=>{
  if(!await until(()=>G()?.state==='playing'||G()?.state==='paused')){say('NO START',G()?.state);return;} await nap(1500);
  for(let i=0;i<4;i++){
   const g=G(),p=g.player;let asked=0;
   if(g.state==='paused'){const b=see('.btn-resume,.pause-resume');say('  opened paused',!!b);}
+  if(!T)await mouse();
   const x0=p.pos.x,z0=p.pos.z;
   if(T){const z=D().querySelector('.touch-move-zone'),r=z.getBoundingClientRect(),x=r.left+90,y=r.bottom-90;ptr(z,'pointerdown',x,y,3);ptr(W(),'pointermove',x,y-40,3);await nap(900);ptr(W(),'pointerup',x,y-40,3);}
   else{key('keydown','KeyW','w');await nap(900);key('keyup','KeyW','w');}
   await nap(500);say(' walked',Math.hypot(p.pos.x-x0,p.pos.z-z0).toFixed(2));
   if(!A){p.inventory.add(5,1);mark=[Math.floor(p.pos.x)+2+i,Math.floor(p.pos.y)+3,Math.floor(p.pos.z)];g.world.setBlock(...mark,1);}
   await nap(200);
-  if(T)await tap(see('.tb-pause')||see('[data-icon="pause"]'));else{key('keydown','Escape');key('keyup','Escape');}
+  if(T)await tap(see('.tb-pause')||see('[data-icon="pause"]'));else esc();
   if(!await until(()=>see('.look-btn'),4000)){say('NO PAUSE MENU',g.state);if(!T){say('lock',!!D().pointerLockElement);}return;}
   await nap(400);const was=state(),old=W();const L=see('.look-btn');say(i+1,was.look,'button:',L.textContent.trim());
   let ask=0;const ev=new (W().Event)('beforeunload',{cancelable:true});
