@@ -127,7 +127,7 @@ export class Pull {
     if (a.n.tok) this.pack.free(a, 1);
     if (!loose(a)) a.enter(a.kind.id === 'doors' ? 'dizzy' : 'idle');
     a.stun = 2.4; a.dye = TINT;
-    for (let i = 0, c = particles.amount(8); i < c; i++) { const u = i / c * 6.28; particles.add({ kind: P.DOT, x: a.pos.x + Math.cos(u) * 0.7, y: a.my, z: a.pos.z + Math.sin(u) * 0.7, vx: 0, vy: 5 * -a.up, vz: 0, life: 0.45, size: 0.24, grow: 0.02, r: 0.4, g: 0.75, b: 1.3, add: true, lit: LIT.SELF, outT: 0.3 }); }
+    for (let i = 0, c = particles.amount(8); i < c; i++) { const u = i / c * 6.28; particles.add({ kind: P.PIXEL, x: a.pos.x + Math.cos(u) * 0.7, y: a.my, z: a.pos.z + Math.sin(u) * 0.7, vx: 0, vy: 5 * -a.up, vz: 0, life: 0.45, size: 0.096, grow: 0.02, r: 0.36, g: 0.675, b: 0.8, lit: LIT.SELF, outT: 0.3 }); }
   }
 
   private fall(a: Actor, dt: number): void {
@@ -141,7 +141,7 @@ export class Pull {
       for (const c of this.run.actors.list) { if (c === a || c.dead || c.up !== a.up || c.n.over || loose(c)) continue; const l = Math.hypot(c.pos.x - a.pos.x, c.pos.z - a.pos.z); if (l < d) { d = l; b = c; } }
       if (b) { a.vel.x += ((b.pos.x - a.pos.x) * 2.6 - a.vel.x) * Math.min(1, dt * 7); a.vel.z += ((b.pos.z - a.pos.z) * 2.6 - a.vel.z) * Math.min(1, dt * 7); }
     }
-    if (particles.room(0.6)) particles.add({ kind: P.DOT, x: a.pos.x + (Math.random() - 0.5) * a.kind.box.w, y: a.my, z: a.pos.z + (Math.random() - 0.5) * a.kind.box.w, vx: 0, vy: 0, vz: 0, life: 0.4, size: 0.2, grow: 0.01, r: 0.3, g: 0.6, b: 1.1, a: 0.7, add: true, lit: LIT.SELF, outT: 0.3 });
+    if (particles.room(0.6)) particles.add({ kind: P.PIXEL, x: a.pos.x + (Math.random() - 0.5) * a.kind.box.w, y: a.my, z: a.pos.z + (Math.random() - 0.5) * a.kind.box.w, vx: 0, vy: 0, vz: 0, life: 0.4, size: 0.08, grow: 0.02, r: 0.27, g: 0.54, b: 0.8, a: 0.7, lit: LIT.SELF, outT: 0.3 });
     if (a.onGround && a.n.came > 0.12) this.crash(a); else if (a.n.came > 4) { a.n.over = a.n.half = 0; a.dye = null; }
   }
 

@@ -197,7 +197,7 @@ export class Hunt {
     this.hits++;
     const v = this.body.spot('head', 0, 14, 0);
     this.run.sfx('roar', { x: v.x, y: v.y, z: v.z, pitch: 6, vol: 0.5 }); this.run.sfx('block', { x: v.x, y: v.y, z: v.z });
-    for (let i = 0, n = particles.amount(26); i < n; i++) { const u = i / n * 6.283; particles.add({ kind: P.SPARK, x: v.x + Math.cos(u), y: v.y + 0.6, z: v.z + Math.sin(u), vx: Math.cos(u) * 5, vy: 2 + Math.random() * 2, vz: Math.sin(u) * 5, life: 0.7, size: 0.2, grow: 0.02, r: 1, g: 0.85, b: 0.4, add: true, lit: LIT.SELF, drag: 2, grav: 5, outT: 0.3 }); }
+    for (let i = 0, n = particles.amount(26); i < n; i++) { const u = i / n * 6.283; particles.add({ kind: P.PIXEL, x: v.x + Math.cos(u), y: v.y + 0.6, z: v.z + Math.sin(u), vx: Math.cos(u) * 5, vy: 2 + Math.random() * 2, vz: Math.sin(u) * 5, life: 0.7, size: 0.11, grow: 0.02, r: 0.9, g: 0.765, b: 0.32, lit: LIT.SELF, drag: 2, grav: 5, outT: 0.3 }); }
   }
   private flee(): void { this.gone = true; this.enter('flee'); this.body.want.ears = 1; }
 

@@ -115,7 +115,7 @@ export class Face {
   private sealed(): void {
     if (this.state !== 'spent') return;
     const c = this.keeper!.pos;
-    for (let i = 0, n = particles.amount(90); i < n; i++) { const u = Math.random() * 6.28, r = 1 + Math.random() * 4; particles.add({ kind: P.DOT, x: c.x + Math.cos(u) * r, y: TOP + 0.5 + Math.random() * 3, z: c.z + Math.sin(u) * r, vx: -Math.cos(u) * r * 0.9, vy: Math.random() * 2, vz: -Math.sin(u) * r * 0.9, life: 1.1 + Math.random(), size: 0.35, grow: 0.05, r: 1, g: 0.76, b: 0.36, a: 0.9, add: true, lit: LIT.SELF, inT: 0.1, outT: 0.6 }); }
+    for (let i = 0, n = particles.amount(90); i < n; i++) { const u = Math.random() * 6.28, r = 1 + Math.random() * 4; particles.add({ kind: P.PIXEL, x: c.x + Math.cos(u) * r, y: TOP + 0.5 + Math.random() * 3, z: c.z + Math.sin(u) * r, vx: -Math.cos(u) * r * 0.9, vy: Math.random() * 2, vz: -Math.sin(u) * r * 0.9, life: 1.1 + Math.random(), size: 0.14, grow: 0.02, r: 0.9, g: 0.684, b: 0.288, a: 0.9, lit: LIT.SELF, inT: 0.1, outT: 0.6 }); }
     this.floor = this.keeper!.arena; this.floor.part(false); this.keeper!.leave(); this.keeper = null;
     this.state = 'won'; this.t = 0; this.going = 0; this.hand = 0; this.bag().dial = 2; delete this.bag().stage; this.pack.clear(); this.hearts(20);
   }

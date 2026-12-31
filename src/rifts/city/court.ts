@@ -228,7 +228,7 @@ export class Court {
     for (const w of this.walls) w.shut = false;
     for (let i = 0, n = particles.amount(120); i < n; i++) {
       const u = Math.random() * 6.28, r = 2 + Math.random() * 7;
-      particles.add({ kind: P.DOT, x: c.x + Math.cos(u) * r, y: c.y + (Math.random() - 0.5) * 3, z: c.z + Math.sin(u) * r, vx: -Math.cos(u) * r * 0.9, vy: (Math.random() - 0.3) * 2, vz: -Math.sin(u) * r * 0.9, life: 1.2 + Math.random(), size: 0.4, grow: 0.05, r: 1, g: 0.72, b: 0.32, a: 0.9, add: true, lit: LIT.SELF, inT: 0.1, outT: 0.6 });
+      particles.add({ kind: P.PIXEL, x: c.x + Math.cos(u) * r, y: c.y + (Math.random() - 0.5) * 3, z: c.z + Math.sin(u) * r, vx: -Math.cos(u) * r * 0.9, vy: (Math.random() - 0.3) * 2, vz: -Math.sin(u) * r * 0.9, life: 1.2 + Math.random(), size: 0.16, grow: 0.02, r: 0.9, g: 0.648, b: 0.256, a: 0.9, lit: LIT.SELF, inT: 0.1, outT: 0.6 });
     }
     this.hearts(20);
     this.opened();

@@ -107,7 +107,7 @@ export class Keeper implements Him {
     if (!open && !echo) {
       this.clang = 1; this.at('block', a.dull ? -6 : 0);
       const l = Math.hypot(h.x - this.x, h.z - this.z) || 1;
-      for (let i = 0, n = particles.amount(8); i < n; i++) particles.add({ kind: P.SPARK, x: this.x + (h.x - this.x) / l, y: TOP + 1.6 + Math.random(), z: this.z + (h.z - this.z) / l, vx: (Math.random() - 0.5) * 7, vy: Math.random() * 4, vz: (Math.random() - 0.5) * 7, life: 0.3, size: 0.1, grow: 0.01, ...(a.dull ? { r: 0.42, g: 0.43, b: 0.46 } : { r: 0.8, g: 0.9, b: 1 }), add: true, lit: LIT.SELF, outT: 0.2 });
+      for (let i = 0, n = particles.amount(8); i < n; i++) particles.add({ kind: P.PIXEL, x: this.x + (h.x - this.x) / l, y: TOP + 1.6 + Math.random(), z: this.z + (h.z - this.z) / l, vx: (Math.random() - 0.5) * 7, vy: Math.random() * 4, vz: (Math.random() - 0.5) * 7, life: 0.3, size: 0.055, grow: 0.02, ...(a.dull ? { r: 0.378, g: 0.387, b: 0.368 } : { r: 0.72, g: 0.81, b: 0.8 }), lit: LIT.SELF, outT: 0.2 });
       dmg *= this.state === 'rest' ? BREATH : h.breaks ? WHOLE * 1.6 : WHOLE;
     }
     if (this.state === 'reel' && !echo) dmg *= REEL;

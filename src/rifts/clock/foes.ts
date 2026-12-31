@@ -10,6 +10,8 @@
 // What anyone does is announced, never more than two attack at once, and the
 // blows you landed land again on whoever is taken back past them (past.ts).
 
+import { M } from '../run/Marks';
+import type { Chips } from '../run/Manner';
 import { clamp01, easeOut, share } from '../../engine/ease';
 import { m } from '../../i18n';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
@@ -101,7 +103,7 @@ export class Pack {
     this.seen.dots++; this.time.give(1.4); run.combat.dodge.counter = 1.8;
     if (a) { a.n.dot = 1; }
     run.ui.flash(); run.sfx('hour', { pitch: 7, vol: 0.6 }); run.punch(0, -6);
-    for (let i = 0; i < 12; i++) { const u = i / 12 * 6.283; particles.add({ kind: P.SPARK, x: p.pos.x + Math.cos(u) * 0.6 * Math.cos(this.s / R), y: p.pos.y + 1 + Math.sin(u) * 0.6, z: p.pos.z + Math.cos(u) * 0.6 * Math.sin(this.s / R), vx: Math.cos(u) * 5 * Math.cos(this.s / R), vy: Math.sin(u) * 5, vz: Math.cos(u) * 5 * Math.sin(this.s / R), life: 0.4, size: 0.14, grow: 0, r: 0.7, g: 0.88, b: 1, add: true, lit: LIT.SELF, drag: 4, outT: 0.2 }); }
+    run.level.manner.close(p.pos.x, p.pos.y + 1, p.pos.z);
   }
 
   /** The key was let go: they come to, dizzy, each in its own way. */
@@ -130,7 +132,7 @@ export class Pack {
       a.held = 0;
       run.sfx(heavy ? 'hitHeavy' : 'hit', { x: a.pos.x, y, z: a.pos.z, pitch: Math.min(14, 4 + run.combat.combo) });
       // the blow, drawn the other way round and cold
-      for (let i = 0, m = particles.amount(heavy ? 16 : 10); i < m; i++) { const u = (i / (m - 1) - 0.5) * 2.4 + 0.6; particles.add({ kind: P.DOT, x: a.pos.x + c * Math.cos(u) * 1.3 + n * -0.9, y: y + Math.sin(u) * 1.3, z: a.pos.z + n * Math.cos(u) * 1.3 + c * 0.9, vx: 0, vy: 0, vz: 0, life: 0.2 + i * 0.008, size: heavy ? 0.32 : 0.24, grow: 0.02, r: 0.5, g: 0.8, b: 1.2, a: 0.7, add: true, lit: LIT.SELF, inT: 0.01, outT: 0.14 }); }
+      run.level.manner.marks.add({ kind: M.CUT, x: a.pos.x + n * -0.9, y, z: a.pos.z + c * 0.9, dx: -c, dy: 0.45, dz: -n, w: heavy ? 3.2 : 2.4, h: heavy ? 1.1 : 0.8, bend: 0.5, life: 0.28, color: 0x86b7c4, a: 0.9, grid: 16, dry: 0.35 });
       run.shake(0.1, heavy ? 0.09 : 0.05);
     });
     for (const a of run.actors.list) if (!a.dead && a.kind.id !== 'keeper') a.sync(dt);
@@ -191,9 +193,9 @@ export class Pack {
   private boom(s: number, y: number, back: boolean): void {
     const run = this.run, x = px(s), z = pz(s);
     run.sfx(back ? 'turnBack' : 'impact', { x, y, z, vol: back ? 0.5 : 0.8, pitch: 4 }); if (!back) run.shake(0.22, 0.14);
-    for (let i = 0, n = particles.amount(26); i < n; i++) { const u = Math.random() * 6.28, v = 2 + Math.random() * 6, c = Math.cos(s / R) * Math.cos(u), e = Math.sin(s / R) * Math.cos(u), d = back ? 1.4 : 0; particles.add({ kind: i % 3 ? P.PUFF : P.SPARK, x: x + c * d, y: y + Math.sin(u) * d, z: z + e * d, vx: c * v * (back ? -0.6 : 1), vy: Math.sin(u) * v * (back ? -0.6 : 1), vz: e * v * (back ? -0.6 : 1), life: 0.4, size: i % 3 ? 0.5 : 0.12, grow: back ? -0.6 : i % 3 ? 1.1 : 0.01, r: 1, g: back ? 0.85 : 0.6, b: back ? 1 : 0.25, a: 0.55, drag: 3, add: true, lit: LIT.SELF, outT: 0.28 }); }
+    (run.level.manner as Chips).burst(x, y - 0.3, z, 1, 2, true, back);
   }
-  private burst(q: Arrow): void { for (let i = 0, n = particles.amount(6); i < n; i++) particles.add({ kind: P.SPARK, x: px(q.s), y: q.y, z: pz(q.s), vx: (Math.random() - 0.5) * 5, vy: Math.random() * 4, vz: (Math.random() - 0.5) * 5, life: 0.3, size: 0.07, grow: 0.01, r: 1, g: 0.75, b: 0.35, add: true, lit: LIT.SELF, grav: 9, outT: 0.15 }); }
+  private burst(q: Arrow): void { for (let i = 0, n = particles.amount(6); i < n; i++) particles.add({ kind: P.PIXEL, x: px(q.s), y: q.y, z: pz(q.s), vx: (Math.random() - 0.5) * 5, vy: Math.random() * 4, vz: (Math.random() - 0.5) * 5, life: 0.3, size: 0.039, grow: 0.02, r: 0.9, g: 0.675, b: 0.28, lit: LIT.SELF, grav: 9, outT: 0.15 }); }
 
   draw(d: Draw): void {
     d.plain(); d.light = 1;
@@ -261,7 +263,7 @@ function clang(a: Actor, h: Hit): void {
   if (a.n.clang === h.dmg + a.age) return;
   a.n.clang = h.dmg + a.age;
   const l = Math.hypot(h.x - a.pos.x, h.z - a.pos.z) || 1, w = a.kind.box.w / 2, x = a.pos.x + (h.x - a.pos.x) / l * w, z = a.pos.z + (h.z - a.pos.z) / l * w;
-  for (let i = 0, n = particles.amount(5); i < n; i++) particles.add({ kind: P.SPARK, x, y: a.my + 0.2, z, vx: (Math.random() - 0.5) * 6, vy: 1 + Math.random() * 4, vz: (Math.random() - 0.5) * 6, life: 0.3, size: 0.08, grow: 0.01, r: 0.8, g: 0.9, b: 1, add: true, lit: LIT.SELF, grav: 9, outT: 0.15 });
+  for (let i = 0, n = particles.amount(5); i < n; i++) particles.add({ kind: P.PIXEL, x, y: a.my + 0.2, z, vx: (Math.random() - 0.5) * 6, vy: 1 + Math.random() * 4, vz: (Math.random() - 0.5) * 6, life: 0.3, size: 0.044, grow: 0.02, r: 0.72, g: 0.81, b: 0.8, lit: LIT.SELF, grav: 9, outT: 0.15 });
   owner.get(a)?.run.sfx('block', { x, y: a.my, z, vol: 0.45, pitch: 5 });
 }
 

@@ -74,10 +74,10 @@ export class Riddle {
       this.drip = 0.09;
       q.scales.forEach(([x, z, up], i) => {
         if (this.lit[i] || !particles.room(0.7)) return;
-        const W = half(q.need) + 0.5, gold = { kind: P.DOT, r: 1, g: 0.62, b: 0.18, add: true, lit: LIT.SELF, vx: 0, vz: 0 };
-        for (let k = 0; k < 2; k++) particles.add({ ...gold, x: x + (Math.random() * 2 - 1) * W, y: up > 0 ? LOW + 0.3 : HIGH - 0.3, z: z + (Math.random() * 2 - 1) * W, vy: (HIGH - LOW - 0.6) / 1.9 * up, life: 1.9, size: 0.26, grow: 0.01, a: 0.9, inT: 0.1, outT: 0.15 });
+        const W = half(q.need) + 0.5, gold = { kind: P.PIXEL, r: 0.95, g: 0.58, b: 0.18, lit: LIT.SELF, vx: 0, vz: 0 };
+        for (let k = 0; k < 2; k++) particles.add({ ...gold, x: x + (Math.random() * 2 - 1) * W, y: up > 0 ? LOW + 0.3 : HIGH - 0.3, z: z + (Math.random() * 2 - 1) * W, vy: (HIGH - LOW - 0.6) / 1.9 * up, life: 1.9, size: 0.09, grow: 0.03, a: 0.9, inT: 0.1, outT: 0.15 });
         // (and there it draws the scale's outline on the ground)
-        for (let k = 0; k < 7; k++) { const u = (Math.random() * 2 - 1) * W, s = Math.random() < 0.5 ? -W : W, t = Math.random() < 0.5; particles.add({ ...gold, x: x + (t ? u : s), y: up > 0 ? HIGH - 0.08 : LOW + 0.08, z: z + (t ? s : u), vy: 0.25 * -up, life: 0.8, size: 0.3, grow: -0.1, a: 1, inT: 0.1, outT: 0.4 }); }
+        for (let k = 0; k < 7; k++) { const u = (Math.random() * 2 - 1) * W, s = Math.random() < 0.5 ? -W : W, t = Math.random() < 0.5; particles.add({ ...gold, x: x + (t ? u : s), y: up > 0 ? HIGH - 0.08 : LOW + 0.08, z: z + (t ? s : u), vy: 0.25 * -up, life: 0.8, size: 0.1, grow: 0.03, a: 1, inT: 0.1, outT: 0.4 }); }
       });
     }
     q.scales.forEach(([x, z, up], i) => {
@@ -88,7 +88,7 @@ export class Riddle {
       this.lit[i] = on;
       run.world.setBlock(Math.floor(x), this.floor(up), Math.floor(z), on ? B.REDSTONE_LAMP_LIT : B.REDSTONE_LAMP);
       run.sfx(on ? 'camp' : 'flipDud', { x, y: this.floor(up), z, vol: on ? 0.6 : 1 });
-      if (on) for (let k = 0, c = particles.amount(18); k < c; k++) { const u = k / c * 6.28; particles.add({ kind: P.DOT, x: x + Math.cos(u) * 1.5, y: (up > 0 ? LOW : HIGH) + 0.1 * up, z: z + Math.sin(u) * 1.5, vx: 0, vy: 3 * up, vz: 0, life: 0.6, size: 0.26, grow: 0.02, r: 1, g: 0.72, b: 0.3, add: true, lit: LIT.SELF, outT: 0.4 }); }
+      if (on) for (let k = 0, c = particles.amount(18); k < c; k++) { const u = k / c * 6.28; particles.add({ kind: P.PIXEL, x: x + Math.cos(u) * 1.5, y: (up > 0 ? LOW : HIGH) + 0.1 * up, z: z + Math.sin(u) * 1.5, vx: 0, vy: 3 * up, vz: 0, life: 0.6, size: 0.104, grow: 0.02, r: 0.9, g: 0.648, b: 0.24, lit: LIT.SELF, outT: 0.4 }); }
     });
     if (open && this.lit.every(Boolean)) { this.done = true; this.wall.shut = false; run.sfx('gate'); run.sfx('title', { vol: 0.5 }); run.shake(0.25, 0.1); }
   }

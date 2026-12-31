@@ -2,6 +2,7 @@
 // gates go up again. The first try at each is the same every time but for where
 // they come up.
 
+import type { Chips } from '../run/Manner';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import type { Run } from '../run/Run';
 import { KINDS, type FoeId, type Pack } from './foes';
@@ -65,7 +66,7 @@ export class Fight {
       if (v > score) { score = v; best = c; }
     }
     const x = px(best), z = pz(best), a = this.run.actors.add(KINDS[id], x, p.y, z, 1, -best / R + (best > s ? 1.57 : -1.57));
-    for (let i = 0, n = particles.amount(big ? 30 : 12); i < n; i++) { const u = Math.random() * 6.28, v = big ? 4 : 2; particles.add({ kind: i % 3 ? P.PUFF : P.SPARK, x, y: p.y + 0.3, z, vx: Math.cos(u) * v, vy: 1 + Math.random() * 3, vz: Math.sin(u) * v, life: 0.5, size: i % 3 ? 0.3 : 0.07, grow: i % 3 ? 0.8 : 0.01, r: i % 3 ? 0.5 : 1, g: i % 3 ? 0.45 : 0.7, b: i % 3 ? 0.38 : 0.3, a: 0.5, drag: 2, grav: i % 3 ? 0 : 9, lit: i % 3 ? LIT.WORLD : LIT.SELF, add: i % 3 === 0, outT: 0.35 }); }
+    (this.run.level.manner as Chips).burst(x, p.y, z, 1, big ? 3 : 1.4, false);
     this.run.sfx(big ? 'slam' : 'turnOn', { x, y: a.my, z, vol: big ? 1 : 0.45, pitch: big ? -5 : 5 });
     if (big) this.run.shake(0.5, 0.22);
   }

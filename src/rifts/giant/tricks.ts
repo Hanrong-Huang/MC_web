@@ -144,7 +144,7 @@ export class Tricks {
       if (!rides && b.kind.weight > 0.9) a.n.wild = 0;
     }
     if (this.ram?.(a.pos.x, a.pos.z)) { this.log.rammed++; if (this.mount === a) this.off(true); this.burst(a); return; }
-    if (Math.random() < dt * 26) particles.add({ kind: P.SPARK, x: a.pos.x, y: a.pos.y + 0.15, z: a.pos.z, vx: -a.n.wx * 3 + Math.random() - 0.5, vy: 1.5, vz: -a.n.wz * 3 + Math.random() - 0.5, life: 0.25, size: 0.09, grow: 0, r: 1, g: 0.75, b: 0.3, add: true, lit: LIT.SELF, outT: 0.1 });
+    if (Math.random() < dt * 26) particles.add({ kind: P.PIXEL, x: a.pos.x, y: a.pos.y + 0.15, z: a.pos.z, vx: -a.n.wx * 3 + Math.random() - 0.5, vy: 1.5, vz: -a.n.wz * 3 + Math.random() - 0.5, life: 0.25, size: 0.05, grow: 0.02, r: 0.9, g: 0.675, b: 0.24, lit: LIT.SELF, outT: 0.1 });
     if (a.n.wall > 0 && a.n.wild < 3.2) { if (rides) { a.n.wx = -a.n.wx; a.n.wz = -a.n.wz; a.n.wall = 0; a.n.wild -= 0.5; run.sfx('block', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: 5 }); } else a.n.wild = 0; }
     if ((a.n.wild -= dt) <= 0) { if (this.mount === a) this.off(true); this.burst(a); }
   }

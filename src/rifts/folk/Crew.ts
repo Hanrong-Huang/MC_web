@@ -266,7 +266,7 @@ export class Crew implements Here {
       if (!on) continue;
       q.g.position.y = q.f.y + Math.sin(this.t * 2 + q.f.x) * 0.08;
       q.g.rotation.y = q.f.item ? Math.sin(this.t * 0.9) * 0.6 : this.t * 0.7;
-      if (q.seen && Math.random() < dt * 5) particles.add({ kind: P.SPARK, x: q.f.x + (Math.random() - 0.5) * 0.9, y: q.f.y + Math.random() * 0.8, z: q.f.z + 0.2, vx: 0, vy: 0.7, vz: 0, life: 0.6, size: 0.09, grow: 0, r: 1, g: 0.85, b: 0.45, add: true, lit: LIT.SELF, outT: 0.3 });
+      if (q.seen && Math.random() < dt * 5) particles.add({ kind: P.PIXEL, x: q.f.x + (Math.random() - 0.5) * 0.9, y: q.f.y + Math.random() * 0.8, z: q.f.z + 0.2, vx: 0, vy: 0.7, vz: 0, life: 0.6, size: 0.05, grow: 0.02, r: 0.9, g: 0.765, b: 0.36, lit: LIT.SELF, outT: 0.3 });
       if (!q.seen || p.dead || Math.hypot(p.pos.x - q.f.x, p.pos.y + p.box.h / 2 - q.f.y, (p.pos.z - q.f.z) * 0.6) > 1.35) continue;
       q.got = true; q.g.visible = false;
       this.set(`got:${q.f.id}`);

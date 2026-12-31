@@ -303,7 +303,7 @@ export class CatBoss implements RiftBoss {
         const k = clamp01(this.t / 0.9), sure = this.t > 0.9, h = c.spot('jaw', 0, 0, -8, this.hot);
         w.jaw = 1; w.crouch = 0.35 + 0.2 * k; w.ears = 0.9; w.lids = 0; w.shake = sure ? 0.7 : 0.2; w.lookY = 0; w.lookX = 0.3;
         c.turn(c.toward(p.pos.x, p.pos.z), sure ? 1.6 : 4, dt);
-        if (particles.room(0.8)) for (let i = 0; i < (sure ? 9 : 4); i++) { const u = c.yaw + Math.PI + (Math.random() - 0.5) * 1.5, q = 5 + Math.random() * 9, T0 = 0.42, x = h.x + Math.sin(u) * q, z = h.z + Math.cos(u) * q, y = F + 0.3 + Math.random() * 4; particles.add({ kind: P.DOT, x, y, z, vx: (h.x - x) / T0, vy: (h.y - y) / T0, vz: (h.z - z) / T0, life: T0, size: 0.26, grow: -0.12, r: 0.85, g: 0.88, b: 1, a: 0.55, add: true, lit: LIT.SELF, inT: 0.08, outT: 0.08 }); }
+        if (particles.room(0.8)) for (let i = 0; i < (sure ? 9 : 4); i++) { const u = c.yaw + Math.PI + (Math.random() - 0.5) * 1.5, q = 5 + Math.random() * 9, T0 = 0.42, x = h.x + Math.sin(u) * q, z = h.z + Math.cos(u) * q, y = F + 0.3 + Math.random() * 4; particles.add({ kind: P.PIXEL, x, y, z, vx: (h.x - x) / T0, vy: (h.y - y) / T0, vz: (h.z - z) / T0, life: T0, size: 0.104, grow: 0.02, r: 0.765, g: 0.792, b: 0.8, a: 0.55, lit: LIT.SELF, inT: 0.08, outT: 0.08 }); }
         if (sure && !p.dead) {
           const dx = h.x - p.pos.x, dz = h.z - p.pos.z, l = Math.hypot(dx, dz) || 1, front = -(Math.sin(c.yaw) * (p.pos.x - c.pos.x) + Math.cos(c.yaw) * (p.pos.z - c.pos.z)) / (d || 1);
           if (l < 17 && front > 0.1) {
@@ -524,7 +524,7 @@ export class CatBoss implements RiftBoss {
     if (k) { k.mesh.position.set(k.x + Math.sin(this.t * 13) * 0.12, F, k.z + Math.cos(this.t * 11) * 0.12); k.mesh.rotation.y = k.yaw + Math.sin(this.t * 12) * 0.05; }
     const u = Math.atan2(h.x - c.pos.x, h.z - c.pos.z), far = this.state === 'over' ? 2.9 : 1.4, gx = h.x + Math.sin(u) * far, gz = h.z + Math.cos(u) * far; // (the ring lies where you can see it)
     if (this.hole) { this.hole.x = gx; this.hole.z = gz; this.hole.k = clamp01(this.t / long); }
-    shimmer(gx, F + 0.3, gz, 1.2, dt, 34); if (Math.random() < dt * 14) particles.add({ kind: P.DOT, x: h.x, y: h.y, z: h.z, vx: Math.sin(u) * 1.5, vy: 0.6, vz: Math.cos(u) * 1.5, life: 0.8, size: 0.4, grow: 0.5, r: 1, g: 0.6, b: 0.25, a: 0.5, add: true, lit: LIT.SELF, outT: 0.5 });
+    shimmer(gx, F + 0.3, gz, 1.2, dt, 34); if (Math.random() < dt * 14) particles.add({ kind: P.PIXEL, x: h.x, y: h.y, z: h.z, vx: Math.sin(u) * 1.5, vy: 0.6, vz: Math.cos(u) * 1.5, life: 0.8, size: 0.16, grow: 0.12, r: 0.9, g: 0.54, b: 0.2, a: 0.5, lit: LIT.SELF, outT: 0.5 });
     const d = Math.hypot(p.pos.x - gx, p.pos.z - gz);
     if (this.sizes.small && d < 3.1 && !p.dead) { // up it goes
       const q = 1 - Math.exp(-9 * dt);

@@ -174,7 +174,7 @@ export class Arena {
       if (step > 0 && !q.hit && Math.hypot(p.pos.x - x, p.pos.z - z) < 1.15 && p.pos.y - TOP < 1.25) { q.hit = true; this.hurt('cog', 3, x - q.dx, z - q.dz, 6); this.sfx('cog', x, z); }
       if (q.t < 0.06 && step < 0) { this.cogs.splice(i, 1); if (!me.away) { this.done('cog'); me.stagger('cog', 24); this.sfx('cog', me.x, me.z, 2); } continue; }
       if (q.t > 2.8) this.cogs.splice(i, 1);
-      if (particles.room(0.6) && Math.random() < dt * 30) particles.add({ kind: P.SPARK, x, y: TOP + 0.8, z, vx: (Math.random() - 0.5) * 4, vy: Math.random() * 3, vz: (Math.random() - 0.5) * 4, life: 0.3, size: 0.08, grow: 0.01, r: q.back ? 0.5 : 1, g: 0.75, b: q.back ? 1 : 0.35, add: true, lit: LIT.SELF, grav: 9, outT: 0.15 });
+      if (particles.room(0.6) && Math.random() < dt * 30) particles.add({ kind: P.PIXEL, x, y: TOP + 0.8, z, vx: (Math.random() - 0.5) * 4, vy: Math.random() * 3, vz: (Math.random() - 0.5) * 4, life: 0.3, size: 0.044, grow: 0.02, r: q.back ? 0.5 : 1, g: 0.675, b: q.back ? 1 : 0.35, lit: LIT.SELF, grav: 9, outT: 0.15 });
     }
   }
 
@@ -237,7 +237,7 @@ export class Arena {
     const hot = clamp01((b.t - 1.9) / 0.4);
     if (b.s) b.s.k = clamp01(b.t / 2.1);
     if (hot >= 1 && step > 0 && b.hurt <= 0 && Math.hypot(p.pos.x, p.pos.z) < RIM + 0.5 && p.pos.y > TOP - 1.2) { const h = this.hurt('bell', b.hits ? 3 : 4, 0, 0, 13); b.hurt = 0.8; if (h) b.hits++; }
-    if (hot > 0 && particles.room(0.5)) for (let i = 0; i < 2; i++) { const u = Math.random() * 6.28, r = Math.sqrt(Math.random()) * RIM; particles.add({ kind: P.DOT, x: Math.sin(u) * r, y: TOP + 0.1, z: Math.cos(u) * r, vx: 0, vy: 3 + Math.random() * 3, vz: 0, life: 0.5, size: 0.2, grow: 0.02, r: 0.75, g: 0.4, b: 1.2, add: true, lit: LIT.SELF, outT: 0.3 }); }
+    if (hot > 0 && particles.room(0.5)) for (let i = 0; i < 2; i++) { const u = Math.random() * 6.28, r = Math.sqrt(Math.random()) * RIM; particles.add({ kind: P.PIXEL, x: Math.sin(u) * r, y: TOP + 0.1, z: Math.cos(u) * r, vx: 0, vy: 3 + Math.random() * 3, vz: 0, life: 0.5, size: 0.08, grow: 0.02, r: 0.675, g: 0.36, b: 0.8, lit: LIT.SELF, outT: 0.3 }); }
     // every hour back in its place: the stroke he put all his weight in never fell. The more of
     // the floor had gone by then, the harder he is thrown; the very start of it only trips him
     if (step < 0 && this.slabs.every((q) => !q.on || q.t <= 0)) {

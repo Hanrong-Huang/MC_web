@@ -2,6 +2,7 @@
 // at once), the ground marks that tell where something is about to land, and
 // what is in the air.
 
+import type { Chips } from '../run/Manner';
 import * as THREE from 'three';
 import { bake, instantiate, Kit, type Template } from '../../engine/mobs/rig';
 import type { Model } from '../../engine/mobs/parts';
@@ -25,12 +26,12 @@ class Mark {
   private fill: THREE.Mesh;
   constructor() {
     const mat = (o: number, c: number): THREE.MeshBasicMaterial => {
-      const m = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
+      const m = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide, fog: false });
       this.mats.push(m); return m;
     };
-    this.group.add(new THREE.Mesh(RING, mat(1, 0xff5a1c)));
-    this.group.add(this.fill = new THREE.Mesh(DISC, mat(0.4, 0xff4010)));
-    this.group.add(new THREE.Mesh(WALL, mat(1, 0xff6a26)));
+    this.group.add(new THREE.Mesh(RING, mat(0.85, 0xe0562a)));
+    this.group.add(this.fill = new THREE.Mesh(DISC, mat(0.3, 0xd2451f)));
+    this.group.add(new THREE.Mesh(WALL, mat(0.5, 0xe0622e)));
     (this.group.children[2] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.vertexColors = true;
     this.group.visible = false;
     this.group.renderOrder = 5;
@@ -104,7 +105,7 @@ export class Pack {
       this.shots.push({ on: false, group: b.group, mark: this.marks[0], t: 0, dur: 1, x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, from: 1, up: 1, r: 1, dmg: 0, heavy: i === 3, by: null, home: false });
     }
     for (let i = 0; i < 2; i++) {
-      const mat = new THREE.MeshBasicMaterial({ color: 0xffa050, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }), mesh = new THREE.Mesh(WALL, mat);
+      const mat = new THREE.MeshBasicMaterial({ color: 0xe9a35c, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, fog: false }), mesh = new THREE.Mesh(WALL, mat);
       mat.vertexColors = true; mesh.visible = false; mesh.renderOrder = 5; this.mats.push(mat); run.scene.add(mesh);
       this.waves.push({ on: false, mesh, x: 0, y: 0, z: 0, up: 1, r: 0, max: 1, dmg: 0, hit: false });
     }
@@ -200,11 +201,7 @@ export class Pack {
     if (s.home) {
       for (const a of this.run.actors.list) if (!a.dead && a.up === up && a.kind.hp < 9000 && Math.hypot(a.pos.x - x, a.pos.z - z) < 2.7 + a.kind.box.w / 2) { if (a === s.by && s.heavy) a.n.crack = (a.n.crack ?? 0) + 1; this.run.actors.hit(a, { dmg: s.heavy ? 40 : 20, x, z, push: 6, lift: 7, heavy: true, breaks: true, stop: 0.08, from: 'world' }); }
     } else if (this.caught(x, y, z, up, s.r + 0.2, 1.5)) this.strike(s.dmg, x, z, s.heavy ? 9 : 6, s.heavy ? 'slab' : 'lamp');
-    for (let i = 0, n = particles.amount(s.heavy ? 34 : 24); i < n; i++) {
-      const u = i / n * 6.28, v = (0.4 + Math.random() * 0.8) * s.r * 2.2, h = 1 + Math.random() * 4;
-      if (s.heavy && i % 2) particles.add({ kind: P.PIXEL, x, y: y + 0.3 * up, z, vx: Math.cos(u) * v, vy: h * up, vz: Math.sin(u) * v, life: 0.5 + Math.random() * 0.4, size: 0.2, grow: 0.06, r: 0.07, g: 0.09, b: 0.14, grav: 14 * up, drag: 0.8, outT: 0.2 });
-      else particles.add({ kind: P.DOT, x, y: y + 0.2 * up, z, vx: Math.cos(u) * v, vy: h * 0.5 * up, vz: Math.sin(u) * v, life: 0.3 + Math.random() * 0.4, size: 0.55, grow: 0.1, r: 1, g: 0.42, b: 0.1, a: 0.8, add: true, lit: LIT.SELF, drag: 3, outT: 0.25 });
-    }
+    (this.run.level.manner as Chips).burst(x, y, z, up, s.r, !s.heavy);
     if (s.heavy) this.run.shake(0.25, 0.14);
   }
 

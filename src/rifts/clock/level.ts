@@ -487,7 +487,7 @@ export class Clock extends Level {
       p.addEffect('absorption', 240, 1); p.hp = 20;
       this.grain();
       this.run.sfx('camp'); this.run.host.toast(m('Four yellow hearts and a grain of sand, for looking around'));
-      for (let n = 0; n < 24; n++) { const u = Math.random() * 6.28, v = 1 + Math.random() * 3; particles.add({ kind: P.DOT, x: px(s), y: y + 0.8, z: pz(s), vx: Math.cos(u) * v, vy: 1 + Math.random() * 3, vz: Math.sin(u) * v, life: 0.9, size: 0.2, grow: 0.03, r: 1, g: 0.8, b: 0.35, add: true, lit: LIT.SELF, drag: 1.5, outT: 0.5 }); }
+      for (let n = 0; n < 24; n++) { const u = Math.random() * 6.28, v = 1 + Math.random() * 3; particles.add({ kind: P.PIXEL, x: px(s), y: y + 0.8, z: pz(s), vx: Math.cos(u) * v, vy: 1 + Math.random() * 3, vz: Math.sin(u) * v, life: 0.9, size: 0.08, grow: 0.02, r: 0.9, g: 0.72, b: 0.28, lit: LIT.SELF, drag: 1.5, outT: 0.5 }); }
     });
     void dt;
   }
