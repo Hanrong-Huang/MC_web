@@ -40,6 +40,8 @@ export interface Lead {
   look?: V3;
   /** cells to be drawn round */
   cells?: V3[];
+  /** only on this side of them, when it matters which */
+  side?: [number, number];
 }
 export interface Part {
   place: Place;
@@ -220,6 +222,7 @@ export class BodyGuide {
       for (const c of cells) {
         const lo = [c.x - e, c.y - e, c.z - e], hi = [c.x + 1 + e, c.y + 1 + e, c.z + 1 + e];
         for (let ax = 0; ax < 3; ax++) for (const end of [lo[ax], hi[ax]]) {
+          if (l!.side && !(ax === 0 && l!.side[0] === (end === hi[0] ? 1 : -1)) && !(ax === 2 && l!.side[1] === (end === hi[2] ? 1 : -1))) continue;
           const u = (ax + 1) % 3, v = (ax + 2) % 3, P3 = (a: number, b: number): number[] => { const r = [0, 0, 0]; r[ax] = end; r[u] = a; r[v] = b; return r; };
           quad([P3(lo[u], lo[v]), P3(hi[u], lo[v]), P3(hi[u], hi[v]), P3(lo[u], hi[v])], 0.1);
           for (const [a0, b0, a1, b1] of [[lo[u], lo[v], hi[u], lo[v] + W], [lo[u], hi[v] - W, hi[u], hi[v]], [lo[u], lo[v] + W, lo[u] + W, hi[v] - W], [hi[u] - W, lo[v] + W, hi[u], hi[v] - W]]) quad([P3(a0, b0), P3(a1, b0), P3(a1, b1), P3(a0, b1)], 1);

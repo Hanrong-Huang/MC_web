@@ -9,16 +9,16 @@ import { m } from '../../i18n';
 import type { AudioEngine } from '../Audio';
 import { B } from '../Blocks';
 import { CX, CZ } from '../Chunk';
-import { particles } from '../gfx/Particles';
+import { LIT, P, particles } from '../gfx/Particles';
 import { TIDE_AIR } from './air';
 import type { Part } from './guide';
 import { N } from './ids';
-import { type Bed, bedsNear, cell, DEEP, FOOT, groundSlipped, HALF, HILL, type Slab, slabCells, slabLoose, TALL, wallCells } from './keepsake';
+import { type Bed, bedsNear, cell, DEEP, FOOT, groundSlipped, HALF, HILL, lanePath, type Slab, slabCells, slabLoose, TALL, wallCells } from './keepsake';
 import type { LandGen } from './LandGen';
 import { Mending } from './mend';
 import type { LandHost } from './TideLand';
 
-const { abs, floor, hypot, min, random } = Math;
+const { abs, cos, floor, hypot, max, min, random, sin } = Math;
 /** slabs to push home, all on one hill */
 export const PRINTS = 5;
 /** seconds of pushing to a block; how long it stands in its place before it sinks in, and how long that is looked at */
@@ -37,7 +37,10 @@ export class Beds {
   /** how far each slab hereabouts still is from its place */
   private off = new Map<string, number>();
   private lookT = 0; private pushT = 0; private wrong = 0; private wrongT = 0; private healT = 0;
-  private home: { b: Bed; s: Slab; t: number; done: boolean } | null = null;
+  private home: { b: Bed; s: Slab; t: number; done: boolean; seen: number } | null = null;
+  /** what was printed there, on its way to the next slab: how far along it is */
+  private soul: { print: number; way: [number, number][]; i: number; t: number; to: Slab } | null = null;
+  private end5: { b: Bed; t: number } | null = null;
   private aim: Slab | null = null;
   private k = -1; private to = 0;
   private mending: Mending;
@@ -109,16 +112,29 @@ export class Beds {
     lead: (p) => {
       if (!this.g.slipped && !this.home) return null;
       const of = PRINTS;
-      if (this.home) { const { b, s, done } = this.home, [x, z] = cell(s, HALF, 1), n = this.g.slipped ? this.count(b) + (done ? 0 : 1) : of; return { id: 'up', text: m('Both halves meet. Step back and look'), at: null, near: 0, done: n, count: m('Prints {n}/{of}', { n, of }), look: { x, y: FOOT + 3, z } }; }
+      if (this.home) { const { b, s, done } = this.home, [x, z] = cell(s, HALF, 1), n = this.g.slipped ? this.count(b) + (done ? 0 : 1) : of; return { id: 'up', text: m('Both halves meet. Turn round and look'), at: null, near: 0, done: n, count: m('Prints {n}/{of}', { n, of }), look: { x, y: FOOT + 3, z } }; }
       const o = this.next(p.x, p.z);
       if (!o) return { id: 'far', text: m('Look for a hill of folded earth'), at: null, near: 0, done: 0, count: m('Prints {n}/{of}', { n: 0, of }) };
       const at = this.end(o.s, o.off), by = hypot(at.x + 0.5 - p.x, at.z + 0.5 - p.z), done = this.count(o.b), count = m('Prints {n}/{of}', { n: done, of });
       const cells = [0, 1, 2].flatMap((h) => [1, 2].map((n) => { const [x, z] = cell(o.s, HALF * 2 - 1 + o.off, n); return { x, y: FOOT + h, z }; }));
-      if (by < 9 && abs(p.y - FOOT) < 5) return { id: 'push', text: m('Walk against the end of the slab and push it along the wall'), note: this.wrongT > 0 ? m('Not from here. It slides from the end that has light round it') : m('Its half of the print belongs beside the other'), at, near: 2.5, done, count, cells };
-      return { id: `find${done}`, text: done ? m('Find the next slab that stands out of the wall') : m('Go in between the folds. Find a slab that stands out of the wall'), at, near: 6, done, count, cells };
+      if (by < 9 && abs(p.y - FOOT) < 5) return { id: 'push', text: m('Walk straight against it and push it back along the wall'), note: this.wrongT > 0 ? m('Not from here. Push where the lines of light are') : m('The other half of the print is waiting there'), at, near: 2.5, done, count, cells, side: [o.s.ax, o.s.az] };
+      return { id: `find${done}`, text: done ? m('Go after what you woke. It knows the way to the next one') : m('Go in between the striped walls. One piece of wall has slid out into the lane'), at, near: 6, done, count, cells, side: [o.s.ax, o.s.az] };
     },
   };
 
+  /** Whoever leans on the end of a slab is kept before it (it is easy to slip off its corner). */
+  private hold(dt: number): void {
+    const p = this.h.player, v = hypot(p.vel.x, p.vel.z), lean = hypot(p.press.x, p.press.z), X = lean > 0.2 ? p.press.x : p.vel.x, Z = lean > 0.2 ? p.press.z : p.vel.z, k = max(lean, v);
+    if (k < 0.2 || p.flying || !p.onGround || abs(p.pos.y - FOOT) > 0.6) return;
+    for (const b of this.near) for (const s of b.slabs) {
+      if (!slabLoose(this.g, s)) continue;
+      const off = this.off.get(s.key) ?? s.off, dx = p.pos.x - 0.5 - s.x, dz = p.pos.z - 0.5 - s.z, a = dx * s.ax + dz * s.az - HALF - off, n = dx * s.nx + dz * s.nz;
+      if (a < HALF + 0.2 || a > HALF + 1.6 || n < 0.7 || n > DEEP + 0.7 || -(X * s.ax + Z * s.az) < k * 0.7) continue;
+      const by = max(-dt * 2.6, min(dt * 2.6, 1.3 - n));
+      p.pos.x += s.nx * by; p.pos.z += s.nz * by;
+      return;
+    }
+  }
   /** Lean on a slab: does it move? */
   private push(dt: number): void {
     const p = this.h.player, { x: X, z: Z } = p.press, hard = hypot(X, Z);
@@ -148,7 +164,7 @@ export class Beds {
     p.shakeT = p.shakeDur = 0.22; p.shakeMag = 0.035;
     for (let i = 0; i < 12; i++) { const [x, z] = cell(s, HALF + off + random() * HALF - 0.5, DEEP - 0.6 + random() * 0.4); particles.dust(x + 0.5, FOOT + 0.1 + random() * 0.5, z + 0.5, 0.5, 0.2, s.nx * 0.7, s.nz * 0.7); }
     for (let i = 0; i < 4; i++) { const [x, z] = cell(s, HALF + off + i, DEEP); particles.blockBurst(x, FOOT, z, N.LOOSE, 2); }
-    if (off === 0) this.home = { b, s, t: 0, done: false };
+    if (off === 0) this.home = { b, s, t: 0, done: false, seen: 0 };
   }
   /** Its half is where it belongs. */
   private join(dt: number): void {
@@ -157,7 +173,59 @@ export class Beds {
     o.t += dt;
     if (o.t < REST) return;
     if (!o.done) { o.done = true; this.mend(o.b, o.s); return; }
-    if (o.t > REST + GLOW) this.home = null;
+    // (long enough to have turned round to it)
+    const p = this.h.player, [x, z] = cell(o.s, HALF - 0.5, 0), dx = x + 0.5 - p.pos.x, dy = FOOT + 3 - p.pos.y - 1.6, dz = z + 0.5 - p.pos.z, v = p.lookDir();
+    if ((dx * v.x + dy * v.y + dz * v.z) / hypot(dx, dy, dz) > 0.75) o.seen += dt;
+    if (o.t < REST + GLOW || (o.seen < 1.2 && o.t < REST + GLOW * 2)) return;
+    this.home = null;
+    if (this.g.slipped) this.wake(o.b, o.s);
+  }
+  /** What had been printed there gets up and goes ahead to the next slab. */
+  private wake(b: Bed, s: Slab): void {
+    const [x, z] = cell(s, HALF, 2), o = this.next(x + 0.5, z + 0.5);
+    if (!o || o.b !== b) return;
+    const shut = new Set<string>();
+    for (const q of b.slabs) if (slabLoose(this.g, q)) for (const [X, , Z] of slabCells(q, this.off.get(q.key) ?? q.off)) shut.add(`${X},${Z}`);
+    const e = this.end(o.s, o.off), way = lanePath(b, [x, z], [e.x, e.z], (X, Z) => shut.has(`${X},${Z}`));
+    if (way.length > 3) this.soul = { print: s.print, way, i: 0, t: 0, to: o.s };
+  }
+  private walk(dt: number): void {
+    const o = this.soul;
+    if (!o) return;
+    const p = this.h.player.pos;
+    if (this.home || !slabLoose(this.g, o.to)) { this.soul = null; return; }
+    const last = o.way.length - 1, at = o.way[min(last, floor(o.i))], d = hypot(at[0] - p.x, at[1] - p.z);
+    if (d > 60) { this.soul = null; return; }
+    // (it waits when you fall behind, and does not let you run past it)
+    const v = d > 13 ? 0 : d < 5 ? 7.5 : 5;
+    const was = floor(o.t / 0.11); o.t += dt; o.i = min(last, o.i + v * dt);
+    if (floor(o.t / 0.11) === was || !particles.room(0.7)) return;
+    const [x, z] = o.way[floor(o.i)], [X, Z] = o.way[min(last, floor(o.i) + 1)], l = hypot(X - x, Z - z) || 1, ux = (X - x) / l, uz = (Z - z) / l, k = was, side = k & 2 ? 1 : -1;
+    const dot = (f: number, u: number, y: number, size: number, life: number, vy = 0): void => particles.add({ kind: P.DOT, x: x + ux * f - uz * u, y: FOOT + y, z: z + uz * f + ux * u, vx: 0, vy, vz: 0, life, size, r: 1, g: 0.78, b: 0.42, a: 0.9, add: true, lit: LIT.SELF, inT: 0.12, outT: min(1, life * 0.4) });
+    if (o.i >= last) { if (k % 3 === 0) dot((random() - 0.5) * 1.2, (random() - 0.5) * 1.2, 0.2, 0.13, 1.4, 1.2); return; }
+    if (v && k % 2 === 0) {
+      if (o.print === 0) { dot(0, side * 0.5, 0.13, 0.26, 3); for (const a of [-0.16, 0, 0.16]) dot(0.3, side * 0.5 + a, 0.13, 0.11, 3); }
+      else if (o.print === 4) { dot(0, side * 0.24, 0.13, 0.2, 3); dot(0.24, side * 0.24, 0.13, 0.2, 3); }
+      else if (o.print === 3) { dot(0, side * 0.4, 1.3 + sin(k) * 0.1, 0.2, 2.2); for (let i = -1; i < 2; i++) dot(i * 0.12, side * 0.4, 1.52, 0.09, 2.2); }
+    }
+    if (o.print === 1) { const y = 1.3 + sin(o.t * 3) * 0.35; for (let i = 0; i < 3; i++) dot(-i * 0.28, sin(o.t * 6 - i) * 0.24, y, 0.3 - i * 0.08, 0.7); }
+    else if (o.print === 2) dot((random() - 0.5) * 0.8, (random() - 0.5) * 1.2, 1.9, 0.17, 2, -0.8);
+    dot((random() - 0.5) * 0.7, (random() - 0.5) * 0.7, 0.4 + random() * 1.3, 0.1, 0.6, 0.5); // (something to see from afar)
+  }
+  /** All five: one after another they call out over the walls, and it is the same tune. */
+  private finale(dt: number): void {
+    const o = this.end5;
+    if (!o) return;
+    const was = floor((o.t - 1.4) / 0.42); o.t += dt;
+    const i = floor((o.t - 1.4) / 0.42);
+    if (i === was || i < 0) return;
+    if (i > 8) { this.end5 = null; return; }
+    const fx = this.h.audio as AudioEngine;
+    if (i < 5) {
+      const s = o.b.slabs[i], [x, z] = cell(s, HALF, 1);
+      fx.noteBlock('chime', [0, 4, 7, 9, 12][i], 1);
+      for (let k = 0; k < 34; k++) { const a = random() * 6.28, r = 0.4 + random(); particles.add({ kind: random() < 0.4 ? P.SPARK : P.DOT, x: x + 0.5 + cos(a) * r, y: FOOT + random() * 9, z: z + 0.5 + sin(a) * r, vx: 0, vy: 3 + random() * 5, vz: 0, life: 2.4, size: 0.16 + random() * 0.14, r: 1, g: 0.78, b: 0.42, a: 0.9, add: true, lit: LIT.SELF, inT: 0.1, outT: 0.8 }); }
+    } else if (i === 7) { fx.noteBlock('chime', 12, 0.7); fx.noteBlock('chime', 0, 0.9); fx.noteBlock('bass', 0, 0.8); }
   }
   private mend(b: Bed, s: Slab): void {
     const { world: w, audio, player: p } = this.h, before = this.g.body, all = this.count(b) + 1 >= PRINTS;
@@ -172,6 +240,7 @@ export class Beds {
     p.shakeT = p.shakeDur = 0.45; p.shakeMag = 0.09;
     for (let i = 0; i < 46; i++) { const [a, c] = cell(s, random() * HALF * 2 - 0.5, 0.7 + random() * 0.5); particles.glint(a + 0.5, FOOT + random() * TALL, c + 0.5, 1); }
     this.h.toast(m(LINES[s.print]));
+    if (all) this.end5 = { b, t: 0 };
     if (all) this.tell(256, 'The ground moved. Only a little.');
     this.onWell?.(all);
   }
@@ -202,9 +271,11 @@ export class Beds {
       this.to = groundSlipped(g, floor(p.x), floor(p.z)) ? 0 : 1;
       if (this.k < 0) this.k = this.to;
     }
-    if (g.slipped && !this.home) this.push(dt);
+    if (g.slipped && !this.home) { this.hold(dt); this.push(dt); }
     if (this.healT > 0 && (this.healT -= dt) <= 0) this.heal();
     this.join(dt);
+    this.walk(dt);
+    this.finale(dt);
     this.mending.update(dt, p);
     this.k += (this.to - this.k) * min(1, dt * 0.8);
     const k = this.k;
@@ -213,7 +284,7 @@ export class Beds {
 
   clear(): void {
     if (this.home && !this.home.done) { const { b, s } = this.home; this.h.world.setBody(this.count(b) + 1 >= PRINTS ? { slipped: false, mended: [] } : { mended: [...this.g.mended, s.key] }); }
-    this.home = null; this.near = []; this.off.clear(); this.mending.clear(); this.lookT = 0; this.k = -1; this.healT = 0; this.aim = null;
+    this.home = null; this.soul = this.end5 = null; this.near = []; this.off.clear(); this.mending.clear(); this.lookT = 0; this.k = -1; this.healT = 0; this.aim = null;
   }
   dispose(): void { this.clear(); air.fog.copy(WELL.fog); air.ambient.copy(WELL.ambient); air.glow.copy(WELL.glow); air.glowK = WELL.glowK; }
 }

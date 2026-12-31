@@ -112,9 +112,9 @@ function fold(g: LandGen, gx: number, gz: number, key: string): Bed | null {
   for (const s of slabs) for (let a = -2; a <= 14; a++) for (let n = -DEEP; n <= 5; n++) lane[local(s, a, n)] = n > 0 ? 1 : 2;
   // the ways in: from the open side to every slab, by the grooves wherever there are some
   const D = new Float64Array(W * W), from = new Int32Array(W * W);
-  const way = (to: number): void => {
+  const way = (to: number, start = at(round(dx * (HILL + 4) - dz * 5), round(dz * (HILL + 4) + dx * 5))): void => {
     D.fill(1e9); from.fill(-1);
-    const heap: [number, number][] = [], start = at(round(dx * (HILL + 4) - dz * 5), round(dz * (HILL + 4) + dx * 5));
+    const heap: [number, number][] = [];
     const add = (d: number, i: number): void => { let k = heap.length; heap.push([d, i]); while (k && heap[(k - 1) >> 1][0] > d) { heap[k] = heap[(k - 1) >> 1]; k = (k - 1) >> 1; } heap[k] = [d, i]; };
     const pop = (): [number, number] => { const o = heap[0], l = heap.pop()!; if (heap.length) { let k = 0; for (;;) { let c = 2 * k + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= l[0]) break; heap[k] = heap[c]; k = c; } heap[k] = l; } return o; };
     D[start] = 0; add(0, start);
@@ -133,6 +133,8 @@ function fold(g: LandGen, gx: number, gz: number, key: string): Bed | null {
     for (let i = to; i >= 0; i = from[i]) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 2; a++) { const j = i + a + b * W; if (j >= 0 && j < lane.length && lane[j] !== 2) lane[j] = 1; }
   };
   for (const s of [...slabs].sort((p, q) => q.nx * dx + q.nz * dz - p.nx * dx - p.nz * dz)) way(local(s, 5, 4));
+  // (and from each to the next one round, so that nobody has to go all the way back)
+  for (let i = 0; i < 5; i++) way(local(slabs[(i + 1) % 5], 5, 4), local(slabs[i], 5, 4));
 
   const h = new Uint8Array(W * W), bend = new Int16Array(W * W), whose = new Uint8Array(W * W), deep = new Uint8Array(W * W);
   for (let z = -E; z <= E; z++) for (let x = -E; x <= E; x++) {
@@ -245,6 +247,25 @@ function drawFace(g: LandGen, c: Chunk, b: Bed): void {
     const ill = slabLoose(g, b.slabs[b.whose[i]]);
     for (let h = 0; h < TALL * 2; h++) { const y = h + 1 - (ill && a >= WIDE ? 3 : 0); if (y >= 0 && y < b.h[i] - 1 && inked(print, a >> 1, h >> 1)) put(c, x, FOOT + y, z, ill ? N.PRINT_DULL : N.PRINT, true); }
   }
+}
+/** The way through the lanes of a hill from one spot to another, a block at a time. */
+export function lanePath(b: Bed, from: [number, number], to: [number, number], shut: (x: number, z: number) => boolean): [number, number][] {
+  const prev = new Int32Array(W * W).fill(-1), s = at(from[0] - b.x, from[1] - b.z), e = at(to[0] - b.x, to[1] - b.z), q = [s];
+  prev[s] = s;
+  for (let k = 0; k < q.length && prev[e] < 0; k++) {
+    const i = q[k], x = i % W, z = (i / W) | 0;
+    for (const [dx, dz] of SIDES) {
+      const X = x + dx, Z = z + dz, j = Z * W + X;
+      if (X < 1 || Z < 1 || X > W - 2 || Z > W - 2 || prev[j] >= 0 || (j !== e && (b.h[j] || shut(X - E + b.x, Z - E + b.z)))) continue;
+      prev[j] = i; q.push(j);
+    }
+  }
+  const out: [number, number][] = [];
+  if (prev[e] < 0) return out;
+  for (let i = e; ; i = prev[i]) { out.push([i % W - E + b.x + 0.5, ((i / W) | 0) - E + b.z + 0.5]); if (i === s) break; }
+  out.reverse();
+  // (round the corners off)
+  return out.map((_, i) => { let x = 0, z = 0, n = 0; for (let k = max(0, i - 2); k <= min(out.length - 1, i + 2); k++) { x += out[k][0]; z += out[k][1]; n++; } return [x / n, z / n]; });
 }
 /** Is this spot of a hill, or of the rise before it? (Nothing else grows or is built there.) */
 export function bedRoom(g: LandGen, x: number, z: number, pad = 0): boolean {
