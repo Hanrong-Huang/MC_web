@@ -109,8 +109,10 @@ export class Chips extends Manner {
   blow(b: Blow): void {
     const { x, y, z, d, big, how, far } = b, c = this.c;
     if (b.first && how !== 'charged') { // (a held one has drawn its own already)
-      this.cut(x, y, z, d, b.step, (how ? 2.4 : big ? 2 : 1.35) * far, (how ? 0.75 : big ? 0.62 : 0.4) * far, how ? c[how] : c.cut, how ? 0.82 : 0.9, how ? 0.26 : big ? 0.2 : 0.14, 0.3);
-      if (how === 'counter') this.cut(x, y, z, d, 1, 1.9 * far, 0.42 * far, c.cut, 0.95, 0.24, 0.35, 0.05);
+      // (through one's own eyes the stroke is near: narrower, thinner, sooner gone, so the ground stays in sight)
+      const e = this.run.view.away ? 1 : 0.62, up = this.run.view.away ? 0 : 0.35 * b.a.up;
+      this.cut(x, y + (how ? up : 0), z, d, b.step, (how ? 2.4 * (0.4 + 0.6 * e) : big ? 2 : 1.35) * far, (how ? 0.75 * e * e : big ? 0.62 * e : 0.4) * far, how ? c[how] : c.cut, how ? 0.82 : 0.9, how ? 0.26 * e : big ? 0.2 : 0.14, 0.3);
+      if (how === 'counter') this.cut(x, y + up, z, d, 1, 1.9 * far * (0.4 + 0.6 * e), 0.42 * far * e, c.cut, 0.95, 0.24 * e, 0.35, 0.05);
     }
     this.bits(x, y, z, how ? 9 : big ? 7 : 4, big ? 4.5 : 3, d, b.a.up);
     if (c.sparks) this.sparks(x, y, z, how ? 8 : big ? 5 : 3, d);

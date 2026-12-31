@@ -431,20 +431,30 @@ export class Particles {
     }
   }
 
-  /** An explosion: a short warm light, a fireball, rolling smoke, sparks, a ring over the ground. */
+  /** An explosion: a short warm core, soil thrown up, smoke rolling out, dust along the ground. */
   blast(x: number, y: number, z: number, power: number): void {
-    const size = 0.35 + power * 0.22, drawn = effects.play('blast', x, y + 0.3, z, { size });
-    if (drawn && this.world) {
-      const by = Math.floor(y), bx = Math.floor(x), bz = Math.floor(z);
-      for (let d = 0; d < 5; d++) if (this.world.isSolidAt(bx, by - d - 1, bz)) { effects.play('shock', x, by - d, z, { size: size * 1.35, color: 0xc9b48c, alpha: 0.6 }); break; }
+    const q = Math.sqrt(power / 3), bx = Math.floor(x), by = Math.floor(y), bz = Math.floor(z);
+    this.add({ kind: P.DOT, x, y, z, life: 0.16, size: power * 1.3, grow: power * 0.5, r: 1, g: 0.55, b: 0.24, a: 0.28, add: true, lit: LIT.SELF, inT: 0.01, outT: 0.14 });
+    // the core: squares of fire that go from yellow to a dull red and are gone in a third of a second
+    for (let i = 0, n = this.amount(26 + power * 7); i < n; i++) {
+      const a = Math.random() * 6.28, u = rnd(-0.3, 1), h = Math.sqrt(Math.max(0, 1 - u * u)), sp = rnd(1.5, 7) * q, c = lin(i % 4 === 0 ? 0xf0b45a : i % 2 ? 0xd9702c : 0x9c3a1c);
+      this.add({ kind: P.PIXEL, x: x + rnd(-0.3, 0.3), y: y + rnd(-0.2, 0.4), z: z + rnd(-0.3, 0.3), vx: Math.cos(a) * h * sp, vy: u * sp + 0.8, vz: Math.sin(a) * h * sp,
+        life: rnd(0.2, 0.42), size: rnd(0.35, 0.8) * q, grow: 0.15, r: c[0], g: c[1], b: c[2], a: 0.95, lit: LIT.SELF, drag: 3, outT: 0.12 });
     }
-    this.add({ kind: P.DOT, x, y, z, life: 0.18, size: power * 2, grow: power * 0.8, r: 1, g: 0.62, b: 0.3, a: 0.3, add: true, lit: LIT.SELF, inT: 0.01, outT: 0.2 });
-    for (let i = 0, n = this.amount((26 + power * 8) * (drawn ? 0.6 : 1)); i < n; i++) {
-      const a = Math.random() * 6.28, u = rnd(-0.5, 1), sp = rnd(1.5, 4) * Math.sqrt(power / 3), h = Math.sqrt(Math.max(0, 1 - u * u)), g = rnd(0.16, 0.5);
+    for (let i = 0, n = this.amount(26 + power * 8); i < n; i++) {
+      const a = Math.random() * 6.28, u = rnd(-0.5, 1), sp = rnd(2, 5.5) * q, h = Math.sqrt(Math.max(0, 1 - u * u)), g = rnd(0.07, 0.24);
       this.add({ kind: P.PUFF, x: x + rnd(-0.6, 0.6), y: y + rnd(-0.4, 0.6), z: z + rnd(-0.6, 0.6), vx: Math.cos(a) * h * sp, vy: u * sp + 0.6, vz: Math.sin(a) * h * sp,
-        life: rnd(0.9, 2.2), size: rnd(0.6, 1.1), grow: rnd(1.5, 2.6), r: g, g, b: g * 1.03, a: 0.6, drag: 2.2, spin: rnd(-0.8, 0.8), inT: 0.02, outT: 1 });
+        life: rnd(0.8, 1.9), size: rnd(0.55, 1), grow: rnd(1.4, 2.4), r: g, g: g * 0.93, b: g * 0.86, a: 0.62, drag: 2.2, spin: rnd(-0.8, 0.8), inT: 0.14, outT: 1 });
     }
-    for (let i = 0, n = this.amount(12); i < n; i++) this.ember(x + rnd(-0.4, 0.4), y + rnd(-0.2, 0.5), z + rnd(-0.4, 0.4), rnd(2, 6));
+    // what the ground is made of
+    let id = 0;
+    for (let d = 0; d < 6 && !id; d++) for (const [ox, oz] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]]) if (this.world?.isSolidAt(bx + ox, by - d, bz + oz)) { id = this.world.getBlock(bx + ox, by - d, bz + oz); break; }
+    for (let i = 0, n = this.amount(16 + power * 5), c = lin(0x6e5540); i < n; i++) {
+      const a = Math.random() * 6.28, sp = rnd(1.5, 5) * q, k = rnd(0.7, 1.1);
+      this.add({ kind: P.PIXEL, x, y, z, vx: Math.cos(a) * sp, vy: rnd(4, 9.5) * q, vz: Math.sin(a) * sp, life: rnd(0.6, 1.2), size: rnd(0.12, 0.26), grow: 0.05, r: c[0] * k, g: c[1] * k, b: c[2] * k, grav: 16, drag: 0.6, hit: 3, outT: 0.2 });
+    }
+    if (id) this.stepDust(x, by, z, id, 10 + power * 2, 4 * q);
+    for (let i = 0, n = this.amount(4); i < n; i++) this.ember(x + rnd(-0.4, 0.4), y + rnd(0, 0.5), z + rnd(-0.4, 0.4), rnd(1, 3));
   }
 
   /** A lick of flame (torches, campfires). */
