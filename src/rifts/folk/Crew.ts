@@ -382,7 +382,8 @@ export class Crew implements Here {
     this.ui.update(dt);
     if (this.with) {
       this.ui.over_(null, null);
-      if (!this.ui.asking && (this.off(this.with) > FAR || bad || p.dead)) this.end();
+      // (alone nothing moves while there is something to pick; with friends it does, and may carry you off)
+      if (this.off(this.with) > FAR || bad || p.dead) this.end();
       return;
     }
     if (!playing || p.dead || this.run.view.moving) { this.ui.over_(null, null); return; }
