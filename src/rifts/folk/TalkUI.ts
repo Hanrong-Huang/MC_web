@@ -81,8 +81,8 @@ export class TalkUI {
     // (inside the screen, whatever the width of the line)
     const w = b.offsetWidth / 2 + 8, W = r.clientWidth, H = r.clientHeight;
     let x = (p.x + 1) / 2 * W, y = (1 - p.y) / 2 * H;
-    // (the button stays between the thumbs, and over them on a screen held upright: it never lies on another one)
-    if (chip === 1) { x = W > H ? Math.max(W * 0.36, Math.min(W * 0.6, x)) : x; y = Math.min(H * (W > H ? 0.62 : 0.5), y); }
+    // (the button stays between the thumbs, and over them on a screen held upright: it never lies on another one, nor on the day card)
+    if (chip === 1) { x = W > H ? Math.max(W * 0.36, Math.min(W * 0.6, x)) : x; y = Math.max(W > H ? 0 : b.offsetHeight + 116, Math.min(H * (W > H ? 0.62 : 0.5), y)); }
     b.style.transform = `translate(${Math.max(w, Math.min(W - w, x)).toFixed(1)}px, ${Math.max(b.offsetHeight + 40, y).toFixed(1)}px)`;
   }
 
