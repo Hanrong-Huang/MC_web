@@ -33,7 +33,7 @@ export interface Feat {
 }
 
 /** points until it is full; what a blow, a beaten foe and a dodge at the last moment give */
-const FULL = 90, LIGHT = 1, HEAVY = 2.2, BREAKS = 3, TRICK = 1.6, BEATEN = 3, CLOSE = 6;
+const FULL = 110, LIGHT = 1, HEAVY = 2.2, BREAKS = 3, TRICK = 1.6, BEATEN = 3, CLOSE = 6;
 /** somebody has to be this near */
 const NEAR = 26;
 

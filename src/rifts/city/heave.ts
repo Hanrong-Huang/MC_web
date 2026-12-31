@@ -69,6 +69,8 @@ export class Heave implements Feat {
     a.vel.x = a.vel.z = 0; a.stun = 1;
     if (last) { a.n.hurl = 0; a.dye = null; this.downs++; }
     dust(x, a.soles, z, a.up, big ? 18 : last ? 11 : 6, last ? 5 : 3);
+    // (what they knock loose over there comes down on your street before they do)
+    if (!last) for (let i = 0, n = particles.amount(big ? 34 : 20); i < n; i++) { const u = Math.random() * 6.28, r = 0.4 + Math.sqrt(Math.random()) * 3.4, c = 0.2 + Math.random() * 0.2; particles.add({ kind: P.PIXEL, x: x + Math.cos(u) * r, y: a.soles + a.up * 0.3, z: z + Math.sin(u) * r, vx: 0, vy: a.up * (13 + Math.random() * 9), vz: 0, life: 1.1 + Math.random() * 0.5, size: 0.07 + Math.random() * 0.14, grow: 0, r: c * 1.05, g: c, b: c, drag: 0 }); }
     // (one after another they come down: the first ones are heard, the rest is weight)
     if (!last || this.downs < 5) run.sfx(last ? 'slam' : 'impact', { x, y: a.soles, z, pitch: last ? -4 - this.downs : 2, vol: last ? 1 : 0.4 });
     run.shake(last ? 0.4 : 0.2, last ? 0.26 : 0.07);

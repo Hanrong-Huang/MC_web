@@ -57,6 +57,10 @@ export class Sheet {
   /** water, places where carp jump, shelters... */
   readonly spots: Record<string, number[][]> = {};
   part = 0;
+  /** 0, or the painting's back: read from left to right, so what is laid out as u lies at `flip` - u */
+  constructor(readonly flip = 0) {}
+  /** cell of the sheet for a place along the way (counted from the section's beginning) */
+  c(u: number): number { return this.flip ? this.flip - u - this.o : u + this.o; }
   /** where the section being laid out begins: everything below counts from here */
   private o = 0;
   private h = 48;
@@ -65,27 +69,27 @@ export class Sheet {
   get end(): number { return this.o; }
   /** (these two count from the corner of the sheet) */
   at(u: number, y: number): number { return u < 0 || u >= LEN || y < LOW || y >= LOW + TALL ? 0 : this.land[u + (y - LOW) * LEN]; }
-  private put(u: number, y: number, id: number): void { u += this.o; y += this.h; if (u >= 0 && u < LEN && y >= LOW && y < LOW + TALL) this.land[u + (y - LOW) * LEN] = id; }
+  private put(u: number, y: number, id: number): void { u = this.c(u); y += this.h; if (u >= 0 && u < LEN && y >= LOW && y < LOW + TALL) this.land[u + (y - LOW) * LEN] = id; }
   box(u0: number, u1: number, y0: number, y1: number, id: number): void { for (let y = y0; y <= y1; y++) for (let u = u0; u <= u1; u++) this.put(u, y, id); }
 
   /** Ground from u0 to u1 with its surface at y; `deep` blocks of it, ragged below. */
   ground(u0: number, u1: number, y: number, deep = 9, top: number = K.EARTH): void {
     for (let u = u0; u <= u1; u++) {
       const e = Math.min(u - u0, u1 - u) + 1, d = Math.min(deep, 2 + e * 1.7) + this.rnd() * 1.6 - 0.8;
-      for (let k = 0; k < d; k++) { const v = this.at(u + this.o, y - 1 - k + this.h); this.put(u, y - 1 - k, k === 0 ? top : K.ROCK); if (!v && k > 0) this.thin[u + this.o + (y - 1 - k + this.h - LOW) * LEN] = Math.min(255, 255 * k / Math.min(d, 8)); }
+      for (let k = 0; k < d; k++) { const v = this.at(this.c(u), y - 1 - k + this.h); this.put(u, y - 1 - k, k === 0 ? top : K.ROCK); if (!v && k > 0) this.thin[this.c(u) + (y - 1 - k + this.h - LOW) * LEN] = Math.min(255, 255 * k / Math.min(d, 8)); }
     }
   }
   /** A block of rock; `top` is what lies on it. */
   rock(u0: number, u1: number, y0: number, y1: number, top: number = K.ROCK): void { this.box(u0, u1, y0, y1, K.ROCK); if (top !== K.ROCK) this.box(u0, u1, y1, y1, top);
     // one that stands in the water or the mist has no foot either
-    if (y0 <= -5) for (let k = 0; k < 6; k++) for (let u = u0 + this.o; u <= u1 + this.o; u++) { const y = y0 + k + this.h - LOW; if (y >= 0) this.thin[u + y * LEN] = 255 - k * 42; }
+    if (y0 <= -5) for (let k = 0; k < 6; k++) for (let u = u0; u <= u1; u++) { const y = y0 + k + this.h - LOW; if (y >= 0) this.thin[this.c(u) + y * LEN] = 255 - k * 42; }
   }
 
   private add(kind: PieceKind, u0: number, u1: number, y0: number, y1: number, o: Partial<Piece> & { block?: number } = {}): Piece {
-    const cells: number[] = [], { o: du, h: dy } = this;
-    if (o.cells) for (let i = 0; i < o.cells.length; i += 3) cells.push(o.cells[i] + du, o.cells[i + 1] + dy, o.cells[i + 2]);
-    else if (o.block) for (let y = y0; y <= y1; y++) for (let u = u0; u <= u1; u++) cells.push(u + du, y + dy, o.block);
-    const p: Piece = { id: this.pieces.length, kind, name: o.name ?? '', u0: u0 + du, u1: u1 + du, y0: y0 + dy, y1: y1 + dy, cells, fade: o.fade ?? 0, to: o.to ?? 0, speed: o.speed ?? 0, lock: o.lock ?? '', part: this.part };
+    const cells: number[] = [], dy = this.h, a = this.c(u0), b = this.c(u1);
+    if (o.cells) for (let i = 0; i < o.cells.length; i += 3) cells.push(this.c(o.cells[i]), o.cells[i + 1] + dy, o.cells[i + 2]);
+    else if (o.block) for (let y = y0; y <= y1; y++) for (let u = u0; u <= u1; u++) cells.push(this.c(u), y + dy, o.block);
+    const p: Piece = { id: this.pieces.length, kind, name: o.name ?? '', u0: Math.min(a, b), u1: Math.max(a, b), y0: y0 + dy, y1: y1 + dy, cells, fade: o.fade ?? 0, to: o.to ?? 0, speed: o.speed ?? 0, lock: o.lock ?? '', part: this.part };
     this.pieces.push(p);
     return p;
   }
@@ -117,20 +121,26 @@ export class Sheet {
   /** in colour it blossoms, and its fruit heals */
   peach(u: number, y: number): Piece { return this.add('peach', u - 1, u + 1, y, y + 4, {}); }
 
+  /** (its places are counted along the way, on the back too) */
   group(id: string, u: number, u0: number, u1: number, y: number, ...waves: Group['waves']): void {
     this.groups.push({ id, u: u + this.o, u0: u0 + this.o, u1: u1 + this.o, y: y + this.h, part: this.part, waves: waves.map((w) => w.map(([k, a, b, t]) => [k, a + this.o, b + this.h, t ?? 0])) });
   }
-  grow(kind: GrowKind, u: number, y: number, z: number, s = 1, n = 0): void { this.grows.push({ kind, u: u + this.o, y: y + this.h, z, s, n: n || (this.rnd() * 1e6) | 0 }); }
-  mark(name: string, u: number, y: number): void { this.marks.push([name, u + this.o, y + this.h]); }
+  grow(kind: GrowKind, u: number, y: number, z: number, s = 1, n = 0): void { this.grows.push({ kind, u: this.c(u), y: y + this.h, z, s, n: n || (this.rnd() * 1e6) | 0 }); }
+  mark(name: string, u: number, y: number): void { this.marks.push([name, this.c(u), y + this.h]); }
   camp(name: string, u: number, y: number): void { this.part++; this.mark(name, u, y); }
-  spot(name: string, u0: number, u1: number, y: number): void { (this.spots[name] ??= []).push([u0 + this.o, u1 + this.o, y + this.h]); }
+  spot(name: string, u0: number, u1: number, y: number): void { (this.spots[name] ??= []).push([Math.min(this.c(u0), this.c(u1)), Math.max(this.c(u0), this.c(u1)), y + this.h]); }
 }
 
 /** a row of `n` marching from u on, close behind one another */
 const row = (k: FoeId, n: number, u: number, y: number, t = 0, step = 1): [FoeId, number, number, number][] => Array.from({ length: n }, (_, i) => [k, u + i * step, y, t + i * 0.22]);
 
 let made: Sheet | null = null;
-export function sheet(): Sheet {
+/** which side is being walked: whatever draws or colours the scroll asks for the sheet of that side */
+let side: Sheet | null = null;
+export const turnTo = (s: Sheet | null): void => { side = s; };
+export const sheet = (): Sheet => side ?? front();
+/** the painting itself */
+export function front(): Sheet {
   if (made) return made;
   const s = made = new Sheet();
   ferry(s); bamboo(s); falls(s); clouds(s); gate(s); court(s);

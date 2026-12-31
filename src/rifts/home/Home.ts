@@ -10,12 +10,16 @@ import { el } from '../../ui/dom';
 import type { Spot } from '../build';
 import { GateFX, K } from '../gate/GateFX';
 import { LIGHT, css } from '../gate/signs';
-import { RIFT_NAMES } from '../ids';
+import { hasDeep } from '../build';
+import { DEEP_NAMES, RIFT_NAMES, type RiftId } from '../ids';
 import type { Run } from '../run/Run';
 import { showAgain } from './AgainPanel';
 
 const HOLD = 0.35, NEAR = 7;
-type Which = 'out' | 'again';
+type Which = 'out' | 'again' | 'deep';
+
+/** the light of each: the world's, another go, the other side */
+const COLOUR = (id: RiftId): Record<Which, number> => ({ out: LIGHT[id], again: 0xff8a5a, deep: 0x7fa6e8 });
 
 export class Home {
   private fx: GateFX;
@@ -26,6 +30,8 @@ export class Home {
   /** middle of each light, at the height you stand at */
   readonly out: Spot;
   readonly again: Spot;
+  /** ... and of the way through to the other side, somewhere farther off */
+  readonly deep: Spot | null;
   private t = 0;
   private time = 0;
   private armed = false;
@@ -37,6 +43,7 @@ export class Home {
     const back = s.yaw ?? 0, bx = Math.sin(back), bz = Math.cos(back); // (you arrive with the gate behind you)
     this.out = map.all('gate')[0] ?? map.all('out')[0] ?? this.clear(s.x + bx * 5, s.y, s.z + bz * 5) ?? s;
     this.again = map.all('again')[0] ?? this.beside(s, bx, bz);
+    this.deep = hasDeep(run.id) ? map.all('deep')[0] ?? null : null;
     this.fx = new GateFX(run.scene);
     this.card = el('div', 'gate-card', root);
     this.card.setAttribute('role', 'status');
@@ -66,8 +73,9 @@ export class Home {
   private draw(): void {
     const fx = this.fx, id = this.run.id, own = this.run.map.all('gate').length > 0;
     fx.begin();
-    for (const w of ['out', 'again'] as const) {
-      const p = this[w], c = w === 'out' ? LIGHT[id] : 0xff8a5a;
+    for (const w of ['out', 'again', 'deep'] as const) {
+      const p = this[w], c = COLOUR(id)[w];
+      if (!p) continue;
       if (w === 'out' && own) continue; // (the rift draws its own)
       fx.add(K.FLOOR, p.x, p.y + 0.03, p.z, 7, 0, 0, c, 0.5);
       fx.add(K.HALO, p.x, p.y - 0.7, p.z, 5, 5, 0, c, 0.5);
@@ -114,7 +122,7 @@ export class Home {
     this.time += dt;
     this.fx.frame(reducedMotion() ? this.time * 0.35 : this.time, r.camera, r.canvas.clientHeight);
     const far = (s: Spot): number => Math.hypot(p.pos.x - s.x, p.pos.z - s.z, (p.pos.y - s.y) * 0.8);
-    const a = far(this.out), b = far(this.again), w: Which = a < b ? 'out' : 'again', d = Math.min(a, b);
+    const a = far(this.out), b = far(this.again), e = this.deep ? far(this.deep) : Infinity, d = Math.min(a, b, e), w: Which = d === a ? 'out' : d === b ? 'again' : 'deep';
     if (d > 2) this.armed = true;
     if (!playing) { this.t = 0; return; }
     this.say(d < NEAR ? w : null);
@@ -124,7 +132,7 @@ export class Home {
     this.fx.open(this.seams[w] ?? -1, 1 + Math.min(1, this.t / HOLD) * 0.7);
     if (this.t < HOLD) return;
     this.t = 0; this.armed = false;
-    if (w === 'out') void this.run.rifts.leave(); else this.panel();
+    if (w === 'out') void this.run.rifts.leave(); else if (w === 'deep') void this.run.rifts.deep(this.run.id); else this.panel();
   }
 
   /** The panel in front of another go. */
@@ -143,10 +151,11 @@ export class Home {
     this.shown = w;
     this.card.classList.toggle('show', !!w);
     if (!w) return;
-    const line: Msg = w === 'out' ? m('Step in to go back to your world') : this.run.base.again ? m('Step in to go on with your new run') : m('Step in to take it on again. What you built stays as it is');
-    put(this.name, w === 'out' ? RIFT_NAMES[this.run.id] : m('Another Run'));
+    const id = this.run.id, k = this.run.base.deep;
+    const line: Msg = w === 'deep' ? (k?.cleared ? m('Step in to go through once more') : k?.part ? m('Step in to go on where you were') : m('There is another side to this place. Step through')) : w === 'out' ? m('Step in to go back to your world') : this.run.base.again ? m('Step in to go on with your new run') : m('Step in to take it on again. What you built stays as it is');
+    put(this.name, w === 'deep' ? DEEP_NAMES[id]! : w === 'out' ? RIFT_NAMES[id] : m('Another Run'));
     put(this.sub, line);
-    this.card.style.setProperty('--gate', w === 'out' ? css(LIGHT[this.run.id]) : '#ff8a5a');
+    this.card.style.setProperty('--gate', css(COLOUR(id)[w]));
   }
 
   dispose(): void { this.shut?.(); this.fx.dispose(); this.card.remove(); }

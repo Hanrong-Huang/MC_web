@@ -15,20 +15,28 @@ export const INK_U = {
   uInk: { value: new THREE.Vector4(0, 0, 0, 0) },
   uInkBox: { value: new THREE.Vector4(0, 0, 1, 1) },
   uInkMap: { value: one as THREE.Texture },
+  /** 1 on the back of the painting: chalk on blue silk, and ink eats it */
+  uInkSide: { value: new THREE.Vector2(0, 0) },
 };
 /** (materials clone their uniforms: these must stay the same objects) */
 for (const u of Object.values(INK_U)) { const v = u.value; (v as unknown as { clone: () => unknown }).clone = () => v; }
 export const NO_MAP = one;
+/** Which side of the paper everything is drawn on. */
+export const back = (on: boolean): void => { INK_U.uInkSide.value.set(on ? 1 : 0, 0); };
 
 export const INK_GLSL = /* glsl */ `
 uniform vec4 uInk;
 uniform vec4 uInkBox;
 uniform sampler2D uInkMap;
-const vec3 PAPER = vec3(0.835, 0.765, 0.625);
+uniform vec2 uInkSide;
+#define uInkBack uInkSide.x
+const vec3 SILK = vec3(0.105, 0.155, 0.225);
+const vec3 CHALK = vec3(0.80, 0.79, 0.72);
+#define PAPER mix(vec3(0.835, 0.765, 0.625), SILK, uInkBack)
 #ifdef POST
-const vec3 BARE = PAPER;
+#define BARE PAPER
 #else
-const vec3 BARE = vec3(0.979, 0.804, 0.637); // (comes out as PAPER after the shoulder)
+#define BARE mix(vec3(0.979, 0.804, 0.637), SILK, uInkBack) // (comes out as PAPER after the shoulder)
 #endif
 const vec3 SOOT = vec3(0.030, 0.034, 0.042);
 float inkGrain(vec2 p) {
@@ -47,6 +55,14 @@ vec3 inkPaint(vec3 c, vec3 t, vec3 wp) {
   vec3 a = inkAt(wp.xy, n);
   float tl = max(dot(t, vec3(0.3, 0.59, 0.11)), 0.02), l = dot(c, vec3(0.3, 0.59, 0.11)) / tl;
   // ink: a few steps of grey, uneven as a brush leaves them; the pattern of the tile only just shows
+  if (uInkBack > 0.5) {
+    // the back: dull silk for the land, dry chalk for what is drawn, and ink over both
+    float q = clamp(l * (0.35 + 0.9 * (tl - 0.3)) + n * 0.03 + big * 0.05, 0.0, 1.0);
+    float grain = 0.95 + 0.05 * sin((wp.x + wp.y) * 9.0 + n);
+    vec3 b = mix(mix(SILK * 0.45, SILK * 2.1, q), CHALK * grain * clamp(l * 1.1, 0.25, 1.0), smoothstep(0.58, 0.68, tl)) * (0.6 + 0.4 * smoothstep(0.5, 0.86, tl) + 0.4 * step(tl, 0.55));
+    b = mix(b, SOOT * 1.5, a.x * 0.88) * (1.0 - 0.35 * a.y);
+    return mix(BARE, b, smoothstep(0.0, 0.75, a.z + n * 0.1 * step(a.z, 0.97)));
+  }
   float v = pow(max(l * mix(0.36, tl, 0.42), 0.0), 0.6) + n * 0.05 + big * 0.08 + (1.0 - a.z) * 0.6;
   vec3 ink = mix(SOOT, PAPER, clamp(v * v * 1.05, 0.0, 1.0));
   // pigment: azurite and malachite run into one another

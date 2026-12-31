@@ -10,7 +10,7 @@ import type { RiftMap } from '../build';
 import { bed, hills, house, rnd, shard, soft, type HouseLook } from '../home/make';
 import { RIM } from '../giant/blocks';
 import { K } from './ids';
-import { BACK, bx, FRONT, sheet, WALK, wx } from './scroll';
+import { BACK, bx, front, FRONT, WALK, wx } from './scroll';
 
 /** the valley's box, and where its water stands */
 export const VALE = { u0: -20, u1: 211, z0: -108, z1: 32, water: 46 };
@@ -28,7 +28,7 @@ const VILLAGE: HouseLook = { wall: K.PLASTER, post: K.POST, base: K.STONE, floor
 
 /** Lowest ground of the road at u, as soles go; 0 over a gap. */
 function road(u: number): number {
-  const s = sheet();
+  const s = front();
   for (let y = 44; y < 158; y++) if (s.at(u, y) && !s.at(u, y + 1)) return y + 1;
   return 0;
 }
@@ -62,12 +62,12 @@ export function homeInk(m: RiftMap): void {
 
 /** Every drawing of the run is there, in blocks. */
 function real(m: RiftMap): void {
-  for (const p of sheet().pieces) {
+  for (const p of front().pieces) {
     const c = p.cells, thin = p.kind === 'vine';
     for (let i = 0; i < c.length; i += 3) for (let z = thin ? 8 : BACK; z <= (thin ? 8 : p.kind === 'lamp' ? BACK : FRONT); z++) m.put(bx(c[i]), c[i + 1], z, p.kind === 'paper' ? 0 : c[i + 2]);
   }
   // (nor the walls of thick ink, wherever they stood across a drawing)
-  for (const p of sheet().pieces) if (p.kind === 'ink') for (let i = 0; i < p.cells.length; i += 3) for (let z = BACK; z <= FRONT; z++) m.put(bx(p.cells[i]), p.cells[i + 1], z, 0);
+  for (const p of front().pieces) if (p.kind === 'ink') for (let i = 0; i < p.cells.length; i += 3) for (let z = BACK; z <= FRONT; z++) m.put(bx(p.cells[i]), p.cells[i + 1], z, 0);
 }
 
 // --- the valley --------------------------------------------------------------------------------
@@ -161,7 +161,7 @@ function plant(m: RiftMap, at: (u: number, z: number) => number): void {
     else if (rnd(u, z, 47) < 0.4) willow(m, u, y, z);
   }
   // what stood painted beside the road stands there now
-  for (const g of sheet().grows) {
+  for (const g of front().grows) {
     if (g.u < 0 || g.u > u1 || g.u < 44 && g.kind === 'willow') continue;
     const z = Math.min(4, Math.round(g.z) - 2), y = at(g.u, z);
     if (!y || !grows(m, g.u, y, z)) continue;
@@ -312,7 +312,7 @@ function cave(m: RiftMap): void {
 // --- the road beyond the valley ---------------------------------------------------------------------------
 
 function far(m: RiftMap): void {
-  const s = sheet();
+  const s = front();
   for (let u = VALE.u1 + 1; u < s.end; u++) {
     const deep = 1 + Math.floor(5 * hills(Math.floor(u / 9), 0, 2, 91)), top = road(u);
     for (let y = 40; y < 158; y++) {

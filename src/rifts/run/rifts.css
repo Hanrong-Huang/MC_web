@@ -163,13 +163,14 @@ html.touch-ui .rift-combo { top: 30%; right: calc(150px + var(--sr, 0px)); } htm
 .tb.rift-great .rift-fill { inset: 4px; }
 .rift-great .rift-glyph { opacity: 0.34; transition: opacity 0.3s; }
 .rift-great.full .rift-glyph, .rift-great.on .rift-glyph { opacity: 1; }
-.rift-chip.rift-great.full { background: rgba(58, 40, 24, 0.86); }
+.rift-great.full { background: var(--ra) !important; } .rift-great.full .rift-glyph { background: #2a1a10; }
 .rift-great.pop { animation: riftpop 0.55s cubic-bezier(.3, 1.3, .5, 1); }
 .rift-great.no .rift-glyph { animation: riftno 0.3s linear; }
 @keyframes riftpop { 0% { scale: 1; } 35% { scale: 1.22; } 100% { scale: 1; } }
 @keyframes riftno { 25% { translate: -3px 0; } 75% { translate: 3px 0; } }
-.rift-glyph.great-city { width: 54%; height: 60%; clip-path: polygon(50% 0, 74% 24%, 60% 24%, 60% 44%, 40% 44%, 40% 24%, 26% 24%, 0 0, 0 0, 26% 62%, 40% 62%, 40% 74%, 26% 74%, 50% 100%, 74% 74%, 60% 74%, 60% 62%, 100% 62%, 100% 53%, 0 53%, 0 62%, 26% 62%, 26% 24%); }
-.rift-glyph.great-clock { width: 58%; height: 58%; clip-path: circle(50%); background: linear-gradient(currentColor, currentColor) 38% 50% / 13% 48% no-repeat, linear-gradient(currentColor, currentColor) 62% 50% / 13% 48% no-repeat, #ffe6b8 !important; color: #2a211b; }
-.rift-glyph.great-giant { width: 56%; height: 60%; clip-path: polygon(22% 0, 58% 0, 58% 46%, 92% 60%, 100% 78%, 22% 78%, 22% 0, 0 100%, 0 90%, 100% 90%, 100% 100%, 0 100%); }
-.rift-glyph.great-ink { width: 62%; height: 56%; clip-path: polygon(0 62%, 12% 40%, 30% 34%, 46% 48%, 60% 50%, 68% 38%, 64% 20%, 78% 0, 82% 14%, 100% 22%, 98% 38%, 84% 42%, 82% 60%, 66% 74%, 44% 72%, 30% 58%, 18% 62%, 20% 80%, 34% 88%, 30% 100%, 10% 94%); }
+.rift-great .rift-glyph { width: 62%; height: 62%; clip-path: none; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
+.rift-glyph.great-city { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 1l5.5 6H9v4H5V7H1.500zM17 23l-5.500-6H15v-4h4v4h3.500z'/%3E%3Cpath d='M14 1h9v2.500h-9zM1 20.500h9V23H1z'/%3E%3C/svg%3E"); }
+.rift-glyph.great-clock { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='9.700' fill='none' stroke='%23000' stroke-width='2.600'/%3E%3Cpath d='M7.800 7.500h3v9h-3zM13.200 7.500h3v9h-3z'/%3E%3C/svg%3E"); }
+.rift-glyph.great-giant { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 0h8v9.500l6.500 2.500q2 1 2 4H6z'/%3E%3Cpath d='M1 19h22v2.300H1zM2.500 12.500l2 3H1zM.500 23l0 0z'/%3E%3C/svg%3E"); }
+.rift-glyph.great-ink { --m: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 20.500c5 2.500 10 .500 9-4.500S4.500 11.500 5.500 7.500 11.500 3 15 6.500' fill='none' stroke='%23000' stroke-width='3.800' stroke-linecap='round'/%3E%3Cpath d='M13.500 2.500l4 .500L20.500 0l-.300 4.200L24 8l-4 .200 2 2.800-8.500-1.500z'/%3E%3C/svg%3E"); }
 @media (prefers-reduced-motion: reduce) { .rift-great.pop, .rift-great.no .rift-glyph { animation: none; } }

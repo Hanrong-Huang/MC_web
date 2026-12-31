@@ -144,12 +144,14 @@ export abstract class Level {
   launched(): void { /* nothing more to it */ }
   /** something hunts the player that isn't one of the creatures: no time for a talk */
   get tense(): boolean { return false; }
-  /** what the phone button shows (a class of its own in the level's css) */
+  /** what the phone button shows (a class of its own in the level's css); empty: there is nothing to press */
   readonly glyph: string = 'flip';
   /** how fast time goes for the creatures (0 = they stand still) */
   pace(): number { return 1; }
   /** what the music should know of this place (colour, time, small, water...) */
   mood(): Partial<Mood> | null { return null; }
+  /** what the other side of a rift gives, the first time: a thing, what it does, and the last piece of the answer */
+  readonly prize: { item: number; note: Msg; clue: string } | null = null;
   /** seconds and falls for a gold medal (twice the time, or three falls more: silver) */
   readonly par: [number, number] = [1500, 2];
   abstract dispose(): void;

@@ -14,7 +14,8 @@ import city from './city';
 import ink from './ink';
 import echoes from './echoes';
 import folk from './folk';
+import deep from './deep';
 import cards from './cards';
 
-const zh: Record<string, string> = { ...things, ...play, ...net, ...rifts, ...pets, ...nether, ...bench, ...home, ...giant, ...clock, ...city, ...ink, ...folk, ...cards, ...echoes, ...ui };
+const zh: Record<string, string> = { ...things, ...play, ...net, ...rifts, ...pets, ...nether, ...bench, ...home, ...giant, ...clock, ...city, ...ink, ...folk, ...deep, ...cards, ...echoes, ...ui };
 export default zh;

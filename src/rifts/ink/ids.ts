@@ -14,6 +14,8 @@ export const K = {
   SHEET: 778,
   /** ink laid on so thick that it stands: drawn out of it, only its lines are left */
   INK: 779,
+  /** on the back of the painting: a drawing in chalk, as solid as it looks */
+  CHALK: 805,
 } as const;
 
 /** The five colours a brush lays on what stands in the scroll: 780 + stuff * 5 + colour. */
