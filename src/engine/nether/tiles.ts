@@ -192,6 +192,18 @@ export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): v
     '..o.......o..y..', '.....r...o......', '.y...r..o...y...', '.o..r...r..o....', '..r.r.r.r.o.....', '...rrddrr.r.....', '...drddrd.r.....', '....ddddddd.....',
   ], { y: '#c9a878', o: '#a5805a', r: '#7c5a40', d: '#4a3226' }));
 
+  // --- the Updraught: fire under a skin that is cooler at the edges, and the same gone cold
+  tile('fire_vein', () => {
+    const f = fbm(7401, [[8, 0.6, 1], [16, 0.4]], 1.3), g = pal(['#cf480c', '#e86a14', '#f78e24', '#ffb444', '#ffdc88']);
+    return new Px().fill((x, y) => { const q = Math.max(0, Math.min(3.99, f(x, y) * 4.4 - 0.3)), i = Math.floor(q); return mixC(g[i], g[i + 1], q - i); });
+  });
+  tile('cold_vein', () => {
+    const p = rampFill(new Px(), pal(['#4a261c', '#5b2f22', '#6d3a29', '#804832']), fbm(7411, [[8, 0.5], [16, 0.5]], 1.4), 7412, 0.3), r = mulberry32(7413);
+    // cracks in the crust, one or two with a last red in them
+    for (let i = 0; i < 4; i++) { let x = rnd(r, 16), y = rnd(r, 16); for (let j = 0; j < 5; j++) { p.set(x & 15, y & 15, i === 0 && j < 3 ? '#b8431e' : '#2c1510'); y++; if (r() < 0.5) x += r() < 0.5 ? 1 : -1; } }
+    return p;
+  });
+
   // --- glowmoss sea
   const MOSS = pal(['#0c4a4c', '#11605f', '#187a74', '#22968a', '#3ab8a4', '#6fdcc4']);
   tile('glowmoss_top', () => {

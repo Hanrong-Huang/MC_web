@@ -199,6 +199,7 @@ export class NetherController {
     if (oldId === B.PORTAL || newId === B.PORTAL) portalFX.dirty();
     if (this.collapsing || oldId === newId) return;
     if (newId === B.FIRE) this.land?.wood.scorch(x + 0.5, y, z + 0.5);
+    if (newId !== B.AIR) this.land?.cliffs.laid(x, y, z);
     if (oldId !== B.OBSIDIAN && oldId !== B.PORTAL) return;
     if (newId === B.PORTAL || newId === B.OBSIDIAN) return;
     const w = this.host.world;

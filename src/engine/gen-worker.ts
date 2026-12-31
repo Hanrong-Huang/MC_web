@@ -7,7 +7,7 @@
 import { WorldGenerator } from './WorldGenerator';
 import type { Dimension, DoorState } from './World';
 import { Chunk } from './Chunk';
-import { LandGen } from './nether/LandGen';
+import { LandGen, type Body } from './nether/LandGen';
 import { redstoneCells } from './RedstoneCells';
 import type { EchoPlan } from '../echoes/plan';
 
@@ -37,10 +37,7 @@ ctx.onmessage = (e: MessageEvent) => {
   const msg = e.data;
   if (msg.type === 'init') { gen = new WorldGenerator(msg.seed as number, (msg.genV as number | undefined) ?? 1); return; }
   if (msg.type === 'echo') { if (gen) gen.echo = msg.plan as EchoPlan | null; return; }
-  if (msg.type === 'wood') {
-    if (gen?.nether instanceof LandGen) { gen.nether.ill = !!msg.ill; gen.nether.healed.clear(); for (const [k, v] of msg.healed as [string, number][]) gen.nether.healed.set(k, v); }
-    return;
-  }
+  if (msg.type === 'body') { if (gen?.nether instanceof LandGen) gen.nether.body = msg.body as Body; return; }
   if (msg.type !== 'job' || !gen) return;
   const job = msg.job as GenJob;
   const t0 = performance.now();

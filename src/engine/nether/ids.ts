@@ -37,6 +37,8 @@ export const N = {
    *  that carries them; and what they turn into while the wood is ill */
   SAC: 727, SAC_RIB: 728, BREATHWOOD: 729,
   SAC_DRY: 730, DRY_WOOD: 731, DRY_SOIL: 732, DRY_GRASS: 733, SOOT: 734,
+  /** a vessel of the Updraught (updraught.ts), and one that nothing runs in */
+  VEIN: 735, VEIN_COLD: 736,
 
   TIDE_GLASS: 740,
   TIDE_CLOCK: 741,
@@ -55,7 +57,7 @@ export const DRY_Y = HIGH_Y + 1;
 export type Place = 'glass' | 'hearth' | 'glowmoss' | 'bone' | 'upflow';
 export const PLACES: readonly Place[] = ['glass', 'hearth', 'glowmoss', 'bone', 'upflow'];
 export const PLACE_NAMES: Record<Place, string> = {
-  glass: 'Glass Waste', hearth: 'Bellows Wood', glowmoss: 'Glowmoss Sea', bone: 'Bone Valley', upflow: 'Upflow Cliffs',
+  glass: 'Glass Waste', hearth: 'Bellows Wood', glowmoss: 'Glowmoss Sea', bone: 'Bone Valley', upflow: 'The Updraught',
 };
 
 /** how much taller than wide a sac of the Bellows Wood is, well and slack */

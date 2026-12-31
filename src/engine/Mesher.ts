@@ -95,6 +95,8 @@ export const FLAG_THIN = 7 * FLAG_FACE;
 export const FLAG_EMIT = 512;
 /** Part of a sac of the Bellows Wood: it swells and sinks with the breath. */
 export const FLAG_BREATH = 1024;
+/** A vessel with fire in it: a beat runs up it. */
+export const FLAG_BEAT = 2048;
 
 // face order: +x, -x, +y, -y, +z, -z
 const FACE_NORMALS = [
@@ -275,10 +277,10 @@ export class GeoBuilder {
     for (let i = from; i < this.vertCount; i++) L[i * 2 + 1] += FLAG_EMIT;
   }
 
-  /** Mark every vertex from `from` on as part of something that breathes. */
-  markBreath(from: number): void {
+  /** Mark every vertex from `from` on as part of something that breathes, or beats. */
+  markBreath(from: number, flag = FLAG_BREATH): void {
     const L = this.p.lit;
-    for (let i = from; i < this.vertCount; i++) L[i * 2 + 1] += FLAG_BREATH;
+    for (let i = from; i < this.vertCount; i++) L[i * 2 + 1] += flag;
   }
 
   /** Write each axis-aligned quad's facing into its vertices' flag bits. */
@@ -621,7 +623,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
   };
 
   // --- geometry --------------------------------------------------------------
-  let emitFrom = -1, breathFrom = -1; // first vertex of the glowing / breathing block just drawn, if any
+  let emitFrom = -1, breathFrom = -1, beatFrom = -1; // first vertex of the glowing / breathing / beating block just drawn, if any
   for (let y = 0; y < maxY; y++) {
     solid.startLayer(y); water.startLayer(y);
     for (let z = 0; z < CZ; z++) {
@@ -630,6 +632,8 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
         let id = PAD[pi];
         if (emitFrom >= 0) { solid.markEmit(emitFrom); emitFrom = -1; }
         if (breathFrom >= 0) { solid.markBreath(breathFrom); breathFrom = -1; }
+        if (beatFrom >= 0) { solid.markBreath(beatFrom, FLAG_BEAT); beatFrom = -1; }
+        if (id === N.VEIN) beatFrom = solid.vertCount;
         if (id === B.AIR || id === RIM) continue; // (RIM: the outside of a rift's land)
         if (glows(id)) emitFrom = solid.vertCount;
         if (id === N.SAC || id === N.SAC_RIB || id === N.SAC_DRY || id === N.SOOT) breathFrom = solid.vertCount;
@@ -930,6 +934,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
 
   if (emitFrom >= 0) solid.markEmit(emitFrom);
   if (breathFrom >= 0) solid.markBreath(breathFrom);
+  if (beatFrom >= 0) solid.markBreath(beatFrom, FLAG_BEAT);
   return { solid: solid.buildSolid(atlas.opaque), water: water.build(), graph: sectionGraph(chunk.data) };
 }
 

@@ -228,7 +228,7 @@ const almanac: Record<string, string> = {
   'Something enormous lay down in the Nether once.': '从前有个特别大的东西，在下界躺下了。',
   'The ribs make good bridges, the skull\'s a maze. Look where the heart used to be.': '肋骨能当桥走，头骨里是迷宫。原来长心的地方，去翻翻。',
   'Lava falls up, too, if you find the right place in the Nether.': '岩浆也有往上流的，就在下界，看你找不找得着。',
-  'The lava runs up the cliffs. If you can stand the heat, ride it to the ruins hanging at the top.': '岩浆顺着悬崖往上流。你要是不怕烫，能坐着它一路到崖顶，那儿吊着一片废墟。',
+  'Black cliffs with fire running up them, forking as it goes. Stand close and you can count the beats.': '黑崖上的火往上爬，边爬边分叉。站近一点，能数出它跳了几下。',
   'The Hanging Islands': '倒悬岛', 'Beat the Inverted City, then look up.': '先打通倒悬城，再抬头看。',
   'Islands with their houses on the bottom. You can see the lights at night. Get underneath and turn over to walk on them.': '房子都长在底下的岛，晚上看得见灯。站到岛底下一翻，就能上去走。',
   'The Ink Cranes': '墨鹤', 'Bring the colour back to the Living Scroll, then wait for rain.': '先打通水墨山河，再等一场雨。',

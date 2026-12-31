@@ -59,8 +59,10 @@ export const SCENES: Record<string, Scene> = {
     s.b('ash_soil', -7, 0, -3, 7, 0, 3); for (let x = -6; x <= 5; x++) s.b('giant_bone', x, 6 + Math.round(1.4 * Math.sin((x + 6) / 11 * 3.14)), 0);
     for (const x of [-6, -3, 0, 3]) for (const q of [-1, 1]) { s.b('giant_bone', x, 6, q); s.b('giant_bone', x, 5, q * 2, x, 6, q * 2); s.b('giant_bone', x, 1, q * 3, x, 4, q * 3); }
     s.b('giant_bone', 5, 2, -1, 8, 5, 1); s.b('giant_bone', 6, 1, -1, 8, 1, 1); s.b('singing_glass_1', -2, 3, 0, -1, 4, 0); } },
-  'nether:upflow': { yaw: 0.6, pitch: 0.3, make: (s) => {
-    s.b('column_rock', 0, 0, 0, 9, 7, 1); s.b('column_rock', 0, 0, 2, 2, 5, 3); s.b('column_rock', 7, 0, 2, 9, 9, 3); s.b('column_rock', 8, 9, 0, 9, 10, 1); s.b('upflow', 4, 0, 2, 5, 9, 2); s.b('lava', 0, 0, 4, 9, 0, 6); s.b('lava', 3, 0, 3, 6, 0, 3); s.b('forge_brick', 1, 10, 4, 4, 10, 6); s.b('column_rock', 2, 8, 5, 3, 9, 5); s.b('forge_brick', 1, 11, 4, 1, 13, 4); } },
+  'nether:upflow': { yaw: 0.45, pitch: 0.16, make: (s) => { // a black cliff, the fire forking up it from a gutter
+    for (let x = -7; x <= 7; x++) s.b('column_rock', x, 0, -3, x, 11 - Math.round(Math.abs(x) * 0.45 + (x & 1)), -1);
+    for (const [x0, y0, x1, y1] of [[0, 0, 0, 4], [1, 3, 1, 7], [0, 6, 0, 10], [-1, 4, -1, 5], [-2, 5, -2, 7], [-3, 7, -3, 9], [-4, 6, -5, 6], [2, 6, 3, 6], [4, 6, 4, 8], [5, 8, 5, 8], [2, 3, 3, 3], [4, 3, 4, 4]]) s.b('fire_vein', x0, y0, -1, x1, y1, -1);
+    s.b('column_rock', -1, 0, 0, 1, 0, 5); s.b('fire_vein', 0, 0, 0, 0, 0, 5); s.b('lava', -7, -1, 3, 7, -1, 7); } },
 
   'echo:city': { yaw: 0.6, pitch: -0.12, make: (s) => {
     s.disc('grass_block', 9, 6); s.disc('stone', 10, 4.6); s.disc('stone', 11, 3); house(s, -3, 8, -1, 3, 3, 2, 'oak_planks', 'roof_tiles', -1); house(s, 1, 8, -2, 3, 3, 3, 'white_wool', 'celadon_tiles', -1); s.b('paper_lantern', 0, 7, 3, 0, 8, 3); s.b('oak_leaves', -5, 6, 1, -4, 7, 2); s.b('oak_log', -4, 8, 1); } },
