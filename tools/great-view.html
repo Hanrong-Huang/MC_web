@@ -1,0 +1,5 @@
+<!doctype html><meta charset="utf-8"><title>Great view</title><body style="margin:0;background:#222"><script>
+const q=new URLSearchParams(location.search),w=+(q.get('w')||844),h=+(q.get('h')||390),lang=q.get('l')||'zh',id=q.get('r')||'city',k=+(q.get('k')||1);
+localStorage.setItem('harocraft.lang',lang);
+const js=`localStorage.setItem('harocraft.lang','${lang}');const T=setInterval(()=>{const r=g.rifts.run;if(!r||!r.great)return;r.great.k=${k};},50);`;
+const f=document.createElement('iframe');f.style.cssText=`width:${w}px;height:${h}px;border:0;display:block`;f.src=`../${q.get('b')||'ui'}/stub.html?${w<1000?'touch&':''}play=Survival&run=${encodeURIComponent(js)}#dev-nointro&rift=${id}`;document.body.append(f);</script>
