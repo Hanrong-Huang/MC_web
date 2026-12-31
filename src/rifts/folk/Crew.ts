@@ -53,7 +53,7 @@ export class Crew implements Here {
 
   constructor(readonly run: Run) {
     this.purse = new Purse(run); this.fire = new Fire(run); this.shots = new Shots(run); this.again = new Again(run); this.snow = new Snow(run);
-    this.ui = new TalkUI(run, () => this.next());
+    this.ui = new TalkUI(run, () => this.next(), (s) => { if (this.close && this.near((q) => q === s)) this.talk(s); });
     this.cast = run.level.cast;
     if (!this.cast) return;
     for (const p of this.cast.people) this.people.push(new Someone(p, run.scene));
@@ -186,10 +186,10 @@ export class Crew implements Here {
     return false;
   }
   private get free(): boolean { const r = this.run; return !r.player.dead && !r.view.moving && r.seal.state === 'none' && !this.trouble(); }
-  private near(): Someone | null {
+  private near(only?: (s: Someone) => boolean): Someone | null {
     const side = !!this.run.view.across(), reach = side ? BESIDE : NEAR; // (of two beside you it is the one you look at)
     let best = 1e9, who: Someone | null = null;
-    for (const s of this.people) { if (!s.root.visible || !s.awake || s.shown < 1 || s.hidden > 0.3 || !this.hears(s)) continue; const d = this.off(s) + (side || this.aimed(s) ? 0 : reach); if (this.off(s) < reach && d < best) { best = d; who = s; } }
+    for (const s of this.people) { if (!s.root.visible || !s.awake || s.shown < 1 || s.hidden > 0.3 || !this.hears(s) || (only && !only(s))) continue; const d = this.off(s) + (side || this.aimed(s) ? 0 : reach); if (this.off(s) < reach && d < best) { best = d; who = s; } }
     return who;
   }
 
@@ -211,17 +211,18 @@ export class Crew implements Here {
   private get held(): boolean { return this.run.level.holds && !this.home; }
   /** Somebody to talk to is right here. */
   get close(): boolean { return !this.with && this.wait <= 0 && !!this.cast && this.free && !!this.near(); }
-  /** The use button. True when somebody took it. `sure`: a finger, or a short tap where the power is something held. */
-  use(sure = touchUI()): boolean {
+  /** The use button. True when somebody took it. `sure`: a short tap where the power is something held.
+   *  A finger has to be on them: what is pressed beside them is meant for something else. */
+  use(sure = false): boolean {
     if (this.with) { this.next(); return true; }
     if (this.wait > 0) return true; // (the click that ended it, or one too many: not a throw in their face)
     if (!this.cast || !this.free) return false;
-    const s = this.near();
-    if (!s || !(sure || (!this.held && this.meant(s)))) return false;
+    const s = touchUI() ? this.near((q) => this.ui.touched(q)) : this.near();
+    if (!s || !(touchUI() ? this.run.player.onGround : sure || (!this.held && this.meant(s)))) return false;
     this.talk(s);
     return true;
   }
-  /** The attack button: goes on with a talk; a finger may also start one. */
+  /** The attack button: goes on with a talk; a tap on somebody may also start one. */
   tap(): boolean { return this.with ? (this.next(), true) : touchUI() && this.use(); }
 
   private talk(s: Someone): void {
@@ -395,7 +396,7 @@ export class Crew implements Here {
     }
     if (this.barking && (this.barking.t -= dt) <= 0) this.barking = null;
     const close = !bad && this.free ? this.near() : null, b = this.barking;
-    const how = !close ? 0 : touchUI() ? 1 : this.held ? 2 : this.meant(close) ? 3 : 4;
+    const how = !close ? 0 : touchUI() ? (p.onGround ? 1 : 0) : this.held ? 2 : this.meant(close) ? 3 : 4;
     if (b && (!close || close === b.s)) this.ui.over_(b.s, b.text, how); else this.ui.over_(close, null, how);
   }
   /** Hops along behind you. */

@@ -17,7 +17,7 @@ import './folk.css';
 const PACE = 52;
 export interface Choice { label: Msg; pick(): void; back?: boolean; wares?: boolean }
 
-const HOW = [m('Tap to talk'), m('Tap to talk'), m('Tap the right-hand button to talk'), m('Right-click to talk'), m('Look at them, then right-click to talk')];
+const HOW = [m('Talk'), m('Talk'), m('Tap the right-hand button to talk'), m('Right-click to talk'), m('Look at them, then right-click to talk')];
 
 export class TalkUI {
   private bark: HTMLElement;
@@ -35,11 +35,23 @@ export class TalkUI {
   private onKey: ((e: KeyboardEvent) => void) | null = null;
   private off: () => void;
 
-  constructor(private run: Run, onTap: () => void) {
+  /** whose words are shown, or who could be spoken to */
+  private over1: Someone | null = null;
+
+  constructor(private run: Run, onTap: () => void, onTalk: (s: Someone) => void) {
     const root = run.host.root;
     this.bark = el('div', 'folk-bark', root);
     this.barkText = el('div', 'folk-bark-text', this.bark);
     this.chip = el('div', 'folk-chip', this.bark);
+    // (under a finger it is a button: a short tap, and no drag that happens to begin on it)
+    let at: { x: number; y: number; t: number } | null = null;
+    this.chip.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); at = { x: e.clientX, y: e.clientY, t: e.timeStamp }; this.chip.classList.add('down'); });
+    this.chip.addEventListener('pointerup', (e) => {
+      e.preventDefault(); e.stopPropagation(); this.chip.classList.remove('down');
+      const d = at; at = null;
+      if (d && this.over1 && this.chip.classList.contains('tap') && this.bark.classList.contains('show') && e.timeStamp - d.t < 400 && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 14) onTalk(this.over1);
+    });
+    for (const t of ['pointercancel', 'pointerleave']) this.chip.addEventListener(t, () => { at = null; this.chip.classList.remove('down'); });
     this.box = el('div', 'folk-box mc-panel', root);
     this.box.setAttribute('role', 'status');
     this.name = el('div', 'folk-name', this.box);
@@ -54,6 +66,7 @@ export class TalkUI {
   /** `line` null: only what to press. `chip`: which of HOW, 0 none. */
   over_(s: Someone | null, line: Msg | null, chip = 0): void {
     const b = this.bark;
+    this.over1 = s;
     if (!s) { b.classList.remove('show'); return; }
     const p = this.v.set(s.pos.x, s.top + 0.35 * s.up, s.pos.z).project(this.run.host.renderer.camera), r = this.run.host.root;
     let on = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.2 && (!!line || chip > 0);
@@ -64,10 +77,22 @@ export class TalkUI {
     if (line) put(this.barkText, line);
     this.barkText.hidden = !line;
     this.chip.hidden = !chip;
-    if (chip) put(this.chip, HOW[chip]);
+    if (chip) { put(this.chip, HOW[chip]); this.chip.classList.toggle('tap', chip === 1); }
     // (inside the screen, whatever the width of the line)
     const w = b.offsetWidth / 2 + 8, W = r.clientWidth, x = (p.x + 1) / 2 * W;
     b.style.transform = `translate(${Math.max(w, Math.min(W - w, x)).toFixed(1)}px, ${Math.max(b.offsetHeight + 40, (1 - p.y) / 2 * r.clientHeight).toFixed(1)}px)`;
+  }
+
+  /** Was that a short tap on their figure? (A finger only: the buttons aim at the middle, and a press that lasts is a blow.) */
+  touched(s: Someone): boolean {
+    const i = this.run.host.input, a = i.aimNDC;
+    if (!a || i.leftDown || i.rightDown) return false;
+    const cam = this.run.host.renderer.camera, W = window.innerWidth / 2, H = window.innerHeight / 2; // (as TouchControls measures it)
+    const f = this.v.set(s.pos.x, s.pos.y, s.pos.z).project(cam), fx = f.x * W, fy = f.y * H, fz = f.z;
+    const t = this.v.set(s.pos.x, s.top, s.pos.z).project(cam), tx = t.x * W, ty = t.y * H;
+    if (fz >= 1 || t.z >= 1) return false;
+    const x = a.x * W, y = a.y * H, tall = Math.hypot(tx - fx, ty - fy) || 1, k = Math.max(0, Math.min(1, ((x - fx) * (tx - fx) + (y - fy) * (ty - fy)) / tall ** 2));
+    return Math.hypot(x - fx - (tx - fx) * k, y - fy - (ty - fy) * k) < Math.max(22, tall * 0.26);
   }
 
   // --- a conversation ------------------------------------------------------------------------------

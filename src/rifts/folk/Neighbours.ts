@@ -130,7 +130,7 @@ export class Neighbours {
     if (this.with) { this.next(); return true; }
     if (this.wait > 0) return this.list.length > 0;
     const l = this.near();
-    if (!l || this.host.player.dead || this.host.player.isRiding() || !(touchUI() || this.aimed(l))) return false;
+    if (!l || this.host.player.dead || this.host.player.isRiding() || !(touchUI() ? this.ui?.touched(l.s) : this.aimed(l))) return false; // (a finger has to be on them)
     this.talk(l);
     return true;
   }
@@ -187,7 +187,10 @@ export class Neighbours {
   update(dt: number): void {
     if ((this.tick -= dt) <= 0) { this.tick = 1; this.census(); }
     if (!this.list.length) return;
-    this.ui ??= new TalkUI({ host: this.host } as unknown as Run, () => this.next());
+    this.ui ??= new TalkUI({ host: this.host } as unknown as Run, () => this.next(), (s) => {
+      const l = this.near(), p = this.host.player;
+      if (l?.s === s && !this.with && this.wait <= 0 && !p.dead && !p.isRiding() && this.host.playing()) this.talk(l);
+    });
     this.wait = Math.max(0, this.wait - dt);
     const p = this.host.player, playing = this.host.playing(); let first: Lodger | null = null, d0 = 9;
     for (const l of this.list) {

@@ -1,7 +1,7 @@
 // The people of the rifts, their weapons and what they say.
 const folk: Record<string, string> = {
   // talking and buying
-  'Tap to talk': '点一下说话', 'Right-click to talk': '点右键说话', 'Tap the right-hand button to talk': '点右键按钮说话', 'Look at them, then right-click to talk': '对准对方，点右键说话', Goodbye: '再见', Sold: '已售出',
+  'Talk': '说话', 'Right-click to talk': '点右键说话', 'Tap the right-hand button to talk': '点右键按钮说话', 'Look at them, then right-click to talk': '对准对方，点右键说话', Goodbye: '再见', Sold: '已售出',
   'You know the answer now': '谜底揭开了', 'A piece of the answer ({n} of {of})': '找到一条线索（{n}/{of}）', 'Nobody\'s told you anything about it yet.': '还没人跟你说起过这事。',
   'You need {n} more buttons': '还差 {n} 颗纽扣', '{item} is in your bag': '{item}已放进背包',
 
