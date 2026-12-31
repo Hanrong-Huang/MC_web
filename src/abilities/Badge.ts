@@ -21,12 +21,13 @@ const DEAD = 14;
 const light = (a: AbilityId, k = 1): string => css(LIGHT[SIGN_OF[a]], k);
 
 /** the moves have signs of their own, in the lights of both abilities: a bell that comes
- *  down, a stroke of ink that runs back, a stroke with everything on it going up, somebody small on one, a gecko on a wall */
+ *  down, a stroke of ink that runs back, a stroke with everything on it going up, somebody small on one, a gecko on a wall, one who stays and one who goes */
 const JOINED: Record<string, string[]> = {
   'flip+rewind': ['.....b.....', '....bbb....', '...bbbbb...', '...bbbbb...', '...bbbbb...', '..bbbbbbb..', '..bbbbbbb..', '.bbbbbbbbb.', '.....b.....', 'a..a...a..a', '.a..aaa..a.'],
   'brush+rewind': ['....aaaa...', '..aaaa.....', '.aaa.......', '.aa....b...', 'aaa...bb...', 'aaa..bbb...', 'aaa...bb...', '.aa....b...', '.aaa.....a.', '..aaaaaaa..', '....aaa....'],
   'brush+shrink': ['bbb.....bbb', 'bb.......bb', 'b.b.....b.b', '...b...b...', '.....a.....', '....aaa....', '.....a.....', '....a.a....', '...........', '.aaaaaaaaa.', 'aaaaaaaaaaa'],
   'shrink+flip': ['bbbbbbbbbbb', '......b.b.b', '..aa..b....', '.aaaa.b....', 'a.aa.a.....', '..aa.......', '.aaaa......', 'a.aa.a.....', '...a.......', '...aa......', '....aa.....'],
+  'rewind+shrink': ['...aaa.....', '...aaa.....', '....a......', '.aaaaaa....', 'a..aaa.a...', '...aaa.....', '...a.a...b.', '...a.a..bbb', '..aa.aa..b.', '........b.b', '...........'],
   'brush+flip': ['.....b.....', '....bbb....', '...bb.bb...', '..bb.b.bb..', '....bbb....', '...bb.bb...', '..bb...bb..', '...........', '.aaaaaaa...', 'aaaaaaaaaa.', '..aaaaaaaaa'],
 };
 function picture(ids: readonly AbilityId[], px: number): HTMLCanvasElement {

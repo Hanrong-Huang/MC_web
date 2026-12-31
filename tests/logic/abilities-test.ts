@@ -11,7 +11,7 @@ const test = (name: string, f: () => void): void => { f(); n++; console.log(`ok 
 const at = (l: readonly AbilityId[]): string[] => places(l).map((q) => q?.ids.join('+') ?? '');
 test('one place, one move; every ability can be used by itself', () => {
   assert.equal(new Set(MOVES.map((q) => q.at)).size, MOVES.length);
-  assert.deepEqual(at(ABILITY_IDS), ['flip+rewind', 'brush+rewind', 'brush+flip', '', 'shrink', 'rewind']);
+  assert.deepEqual(at(ABILITY_IDS), ['flip+rewind', 'brush+rewind', 'brush+flip', 'brush+shrink', 'shrink+flip', 'rewind+shrink']);
   for (let k = 1; k < 16; k++) { const l = ABILITY_IDS.filter((_, i) => k >> i & 1); for (const a of l) assert.ok(places(l).some((q) => q?.ids[0] === a), `${l} ${a}`); }
 });
 test('a place stays where it is when more is learnt', () => {
@@ -34,8 +34,10 @@ test('at an edge the hand may tremble', () => {
 test('the order inside a move is always its own, and older choices still mean something', () => {
   const l = ABILITY_IDS, f = (a: AbilityId | null, b?: AbilityId | null, x = l): string => fit(x, a, b)?.ids.join('+') ?? '';
   assert.equal(f('rewind', 'flip'), 'flip+rewind'); assert.equal(f('rewind', 'brush'), 'brush+rewind'); assert.equal(f('flip', 'brush'), 'brush+flip');
-  assert.equal(f('shrink', 'flip'), 'shrink'); assert.equal(f('rewind', 'shrink'), 'rewind'); assert.equal(f('flip', 'shrink'), 'flip+rewind'); assert.equal(f('brush'), 'brush+rewind');
-  assert.equal(f('flip', 'shrink', ['flip', 'shrink']), 'flip'); assert.equal(f(null), 'flip+rewind'); assert.equal(f(null, null, []), '');
+  assert.equal(f('flip', 'shrink'), 'shrink+flip'); assert.equal(f('shrink', 'rewind'), 'rewind+shrink'); assert.equal(f('shrink', 'brush'), 'brush+shrink');
+  // (one by itself, where the other half isn't learnt)
+  assert.equal(f('shrink', 'flip', ['shrink', 'rewind']), 'shrink'); assert.equal(f('shrink'), 'shrink+flip'); assert.equal(f('brush'), 'brush+rewind');
+  assert.equal(f('flip', 'shrink', ['flip', 'shrink']), 'shrink+flip'); assert.equal(f('flip', null, ['flip', 'shrink']), 'flip'); assert.equal(f(null), 'flip+rewind'); assert.equal(f(null, null, []), '');
 });
 test('a round walk closes a loop, a straight one does not', () => {
   const w = new Way();

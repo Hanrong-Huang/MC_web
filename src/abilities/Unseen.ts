@@ -3,7 +3,7 @@
 // and gives you away for a while. The great ones do sense something, and strike
 // beside you.
 
-import type { Entity } from '../engine/EntityManager';
+import type { Entity, PlayerLike, RemotePlayerTarget } from '../engine/EntityManager';
 import type { Player } from '../engine/Player';
 
 const LOSE = 0.6, SEARCH = 3.2, FOUND = 4, GREAT = 60;
@@ -13,6 +13,8 @@ export const AMBUSH = 2;
 export class Unseen {
   /** seconds since you went out of sight */
   private t = 0;
+  /** somebody they take for you (Double.ts) */
+  decoy: RemotePlayerTarget | null = null;
   /** seconds you are still given away */
   found = 0;
   private on = false;
@@ -48,9 +50,14 @@ export class Unseen {
   }
 
   /** Whom this one goes for: nobody new, somebody who isn't there, or (null) you as you are. */
-  seenBy(e: Entity): Player | null { return !this.hidden || e.tamed ? null : this.great(e) ? this.near : this.ghost; }
+  seenBy(e: Entity): PlayerLike | null {
+    const d = this.decoy;
+    if (d && !e.tamed && this.off(e, d.pos) < 24 && (this.hidden || this.off(e, d.pos) < this.off(e, this.p.pos))) return d;
+    return !this.hidden || e.tamed ? null : this.great(e) ? this.near : this.ghost;
+  }
+  private off(e: Entity, q: { x: number; z: number }): number { return Math.hypot(e.pos.x - q.x, e.pos.z - q.z); }
   /** Has it given up on you? */
-  lost(e: Entity): boolean { return this.hidden && !e.tamed && !this.great(e) && (e.state !== 'chase' || this.t > LOSE + SEARCH); }
+  lost(e: Entity): boolean { return !this.decoy && this.hidden && !e.tamed && !this.great(e) && (e.state !== 'chase' || this.t > LOSE + SEARCH); }
 
   /** You struck somebody: how much harder. */
   struck(): number {

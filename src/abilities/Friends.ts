@@ -12,6 +12,7 @@
 //   blade   the way from here on stands up as a blade: a list of steps (along)
 //   lift    a stroke turned over: its yaw, slope, length, seconds
 //   tiny    whoever stands here is a finger high, for so many seconds
+//   double  the one they were stays here and fights: which way he looks
 //   size    small (1), or as ever again (0)
 
 import type * as THREE from 'three';
@@ -26,6 +27,7 @@ import type { World } from '../engine/World';
 import type { NetFx } from '../net/protocol';
 import { Ribbon, type Step } from './Blade';
 import { Bridge, LONG, carry } from './Bridge';
+import { Double } from './Double';
 import { Rise } from './Lift';
 import { BLOWS } from './Slam';
 import { sound, type AbilitySound } from './sounds';
@@ -40,6 +42,7 @@ export class Friends {
   private whose = new Map<Bridge, number>();
   private blades: Ribbon[] = [];
   private rises: Rise[] = [];
+  private doubles: Double[] = [];
   private wee = new Map<Entity, { t: number; base: number }>();
   private stainT = 0;
   private was: Vec3 = { x: 0, y: 0, z: 0 };
@@ -74,6 +77,13 @@ export class Friends {
         this.rises.push(new Rise(scene, { x, y, z, yaw: v[0], slope: Math.max(-0.6, Math.min(0.6, v[1])), long: Math.max(2, Math.min(LONG, v[2])) }, Math.max(0, Math.min(8, v[3]))));
         return;
       }
+      case 'double': {
+        if (this.doubles.length >= 4) return;
+        const n = this.h.entities;
+        // (seen here only: his blows are told by whoever left him)
+        this.doubles.push(new Double({ scene, world: this.h.world, entities: n, foe: (e) => !e.dead && n.hostile(e) && !n.isPet(e), strike: () => undefined, dust: (a, b, c, k) => particles.chips(a, b, c, k, BRASS, 2.2), over: () => undefined }, x, y, z, v[0] || 0));
+        return;
+      }
       case 'tiny': {
         const e = this.h.entities.entities.filter((q) => q.remote && !q.dead && this.h.entities.hostile(q) && !this.wee.has(q)).map((q) => ({ q, d: Math.hypot(q.pos.x - x, q.pos.y - y, q.pos.z - z) })).sort((a, b) => a.d - b.d)[0];
         hear('small');
@@ -105,6 +115,7 @@ export class Friends {
     if (world.dimension !== this.dim) { this.dim = world.dimension; this.clear(); }
     for (const b of this.blades) b.update(dt);
     for (let i = this.rises.length - 1; i >= 0; i--) if (!this.rises[i].update(dt)) this.rises.splice(i, 1)[0].dispose();
+    for (let i = this.doubles.length - 1; i >= 0; i--) if (!this.doubles[i].update(dt)) this.doubles.splice(i, 1)[0].stop();
     for (const [e, o] of this.wee) { o.t -= dt; const on = !e.dead && e.remote && o.t > 0, k = on ? 0.32 : 1; e.tiny = k; e.mesh.scale.setScalar(o.base * k); if (!on) this.wee.delete(e); }
     if (!this.inks.length) return;
     if (live && !p.dead && !p.flying && !p.isRiding()) carry(p, this.inks, this.was, this.wasGround, (y) => !overlapsAny(world, { x: p.pos.x, y: y + (p.up > 0 ? 0.002 : -0.002), z: p.pos.z }, BOX));
@@ -120,7 +131,7 @@ export class Friends {
     }
   }
   private drop(i: number): void { const [b] = this.inks.splice(i, 1); this.whose.delete(b); b.dispose(); }
-  clear(): void { while (this.inks.length) this.drop(0); for (const r of this.rises.splice(0)) r.dispose(); for (const o of this.wee.values()) o.t = 0; for (const b of this.blades) b.hide(); }
+  clear(): void { while (this.inks.length) this.drop(0); for (const r of this.rises.splice(0)) r.dispose(); for (const d of this.doubles.splice(0)) d.stop(); for (const o of this.wee.values()) o.t = 0; for (const b of this.blades) b.hide(); }
   dispose(): void { this.clear(); for (const b of this.blades.splice(0)) b.dispose(); }
 }
 

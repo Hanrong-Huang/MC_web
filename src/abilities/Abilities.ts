@@ -8,7 +8,7 @@
 
 import * as THREE from 'three';
 import type { AudioEngine } from '../engine/Audio';
-import { isSolid, isWet, B } from '../engine/Blocks';
+import { attackDamage, isSolid, isWet, B } from '../engine/Blocks';
 import type { Entity, EntityManager } from '../engine/EntityManager';
 import type { HandMotion } from '../engine/gfx/Motion';
 import { approach, clamp01, damp, reducedMotion } from '../engine/ease';
@@ -28,6 +28,7 @@ import { RIFT_IDS } from '../rifts/ids';
 import { Badge } from './Badge';
 import { Ribbon, Way, inside, loopOf, type Step } from './Blade';
 import { Bridge, carry, roomFor } from './Bridge';
+import { Double } from './Double';
 import { Figure } from './Figure';
 import { along, type Tell } from './Friends';
 import { Gecko } from './Gecko';
@@ -329,9 +330,9 @@ export class Abilities {
     if (this.laid) { if (!this.laid.tap?.()) this.end(); return true; }
     if (on.age < SLIP) return false; // (twice by accident: the second is not spent)
     const b = this.partner();
-    if (this.over || !b) { if (on.id !== 'rewind') this.end(); return true; }
+    if (this.over || !b) { if (on.id !== 'rewind' || this.over) this.end(); return true; }
     const both = (x: AbilityId, y: AbilityId): boolean => (on.id === x && b === y) || (on.id === y && b === x);
-    if (both('flip', 'rewind') ? !this.bell() : both('brush', 'rewind') ? !this.blade() : both('brush', 'flip') ? !this.lift() : both('brush', 'shrink') ? !this.dwarf() : both('shrink', 'flip') ? !this.gecko() : true) return false;
+    if (both('flip', 'rewind') ? !this.bell() : both('brush', 'rewind') ? !this.blade() : both('brush', 'flip') ? !this.lift() : both('brush', 'shrink') ? !this.dwarf() : both('shrink', 'flip') ? !this.gecko() : both('rewind', 'shrink') ? !this.double() : true) return false;
     if (this.on) this.over = b;
     this.tried.push([on.id, b]);
     if (this.taught < 1) this.taught = 1;
@@ -495,6 +496,27 @@ export class Abilities {
         this.wool(e.pos.x, e.pos.y + e.box.h, e.pos.z);
       } }));
   }
+  /** where you were when time took you back */
+  private left = { x: 0, y: 0, z: 0, yaw: 0 };
+  /** The double: he stays there and fights, you are small and gone. */
+  private double(): boolean {
+    const h = this.host, p = h.player, q = this.left;
+    if (!this.resize(true)) return this.no();
+    h.tell?.('double', q.x, q.y, q.z, q.yaw);
+    const dmg = Math.max(5, Math.min(9, attackDamage(p.heldId())));
+    const d = new Double({ scene: h.scene, world: h.world, entities: h.entities, foe: (e) => this.foe(e), dust: (x, y, z, n) => this.brass(x, y, z, n), over: () => { this.unseen.decoy = null; },
+      strike: (e, dx, dz) => {
+        // (not by you: a blow of his doesn't give you away)
+        const l = Math.hypot(dx, dz) || 1;
+        sound(h.audio, 'raise');
+        effects.marks?.add({ kind: M.CUT, x: e.pos.x - dx / l * e.box.w * 0.4, y: e.pos.y + e.box.h * 0.6, z: e.pos.z - dz / l * e.box.w * 0.4, dx: dz / l, dy: -0.4, dz: -dx / l, w: 1.4, h: 0.3, bend: 0.5, life: 0.24, color: 0x6b4a1e, a: 0.9, grid: 16, dry: 0.25 });
+        e.fought = true;
+        h.entities.hurt(e, dmg, dx, dz);
+        e.vel.x *= 0.45; e.vel.z *= 0.45; e.vel.y = Math.min(e.vel.y, 3);
+      } }, q.x, q.y, q.z, q.yaw);
+    this.unseen.decoy = d.target;
+    return this.lay(d);
+  }
   private wool(x: number, y: number, z: number): void { for (let i = 0, n = particles.amount(9); i < n; i++) { const u = i / n * 6.283; particles.add({ kind: P.PIXEL, x, y, z, vx: Math.cos(u) * 2.6, vy: 1.4, vz: Math.sin(u) * 2.6, life: 0.4, size: 0.09, grow: 0.03, ...TUFT[i % 3], grav: 6, drag: 2, spin: 3, outT: 0.15 }); } }
   /** Shrinking Ink: the stroke stays, and whoever touches it is tiny. */
   private dwarf(): boolean {
@@ -520,7 +542,7 @@ export class Abilities {
     const on = this.on, p = this.host.player;
     if (!on) return;
     this.laid?.stop(); this.laid = null; this.wee = false;
-    if (on.id === 'shrink' && !this.resize(false)) { on.t = 0.4; return; } // (no room to grow yet)
+    if ((on.id === 'shrink' || this.over === 'shrink') && !this.resize(false)) { on.t = 0.4; return; } // (no room to grow yet)
     if (this.over === 'flip') p.softFall(); // (grown in the air: it still doesn't hurt)
     if (this.slam) this.landed();
     if (p.up < 0) { this.turn(); this.host.hand?.play('over'); }
@@ -542,7 +564,7 @@ export class Abilities {
     this.laid?.stop(); this.laid = null; this.wee = false; this.tiny.restore();
     this.sky = -1; this.flung.length = 0; this.cutting = null; this.ribbon.hide(); this.way.clear(); this.early = 0;
     if (this.on) {
-      if (this.on.id === 'shrink' && !body.set?.(p, false, this.host.world)) p.resize(1);
+      if (p.size < 1 && !body.set?.(p, false, this.host.world)) p.resize(1);
       this.tire(this.on.id, this.over ? PAIR_REST : ABILITIES[this.on.id].rest);
       if (this.over) this.tire(this.over, PAIR_REST);
       this.on = null; this.over = null;
@@ -729,6 +751,7 @@ export class Abilities {
     const i = t.target((q) => !!world.getChunk(Math.floor(q.x / 16), Math.floor(q.z / 16))?.ready && !this.stuck(q));
     if (i === null) return false;
     this.reel = { t: 0, from: i, x: p.pos.x, y: p.pos.y, z: p.pos.z };
+    this.left = { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw };
     p.untouchable = true;
     p.gliding = false;
     sound(this.host.audio, 'back');
