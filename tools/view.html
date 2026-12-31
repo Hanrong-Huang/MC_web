@@ -1,0 +1,3 @@
+<!doctype html><meta charset="utf-8"><title>UI view</title><body style="margin:0;background:#222"><script>
+const q=new URLSearchParams(location.search),w=q.get('w')||844,h=q.get('h')||390;q.delete('w');q.delete('h');
+const f=document.createElement('iframe');f.style.cssText=`width:${w}px;height:${h}px;border:0;display:block`;f.setAttribute("aria-hidden","true");f.allow='fullscreen';f.src=`../${q.get('b')||'app'}/stub.html?${q}#dev-nointro`;document.body.append(f);</script>

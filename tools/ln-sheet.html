@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>sheet</title><body style="margin:0;background:#222;display:flex;flex-wrap:wrap;gap:6px"><script>
+const m='.nav-mp|300|',row=m+'.mp-row:nth-child(3) .wbtns button|300';
+const T='touch&in',S={
+ land:[844,390,[[T,m+'.mp-new|300'],[T,m+'.mp-server|500'],[T,row],[T,row+'|.danger|300'],[T+'&down',m+'100'],['touch',m+'.mp-row .play-btn|300|#mp-name=Newbie|700']]],
+ port:[390,844,[[T,m+'100'],[T,m+'.mp-new|300'],[T,m+'.mp-server|500'],[T,row]]],
+ lplay:[844,390,['chat','cmd','give','help','pw','ask'].map(s=>['touch&play=Survival&scene='+s])],
+ pplay:[390,844,['chat','give','help','pw'].map(s=>['touch&play=Survival&scene='+s])],
+ desk:[1280,720,[['in',m+'100']]],desk2:[1280,720,[['in',row]]],desk3:[1280,720,[['play=Survival&scene=cmd']]],desk4:[1280,720,[['play=Survival&scene=help']]],desk5:[1280,720,[['play=Survival&scene=ask']]]};
+const q=new URLSearchParams(location.search),[w,h,l]=S[q.get('s')];
+for(const [p,act] of l){const f=document.createElement('iframe');f.style.cssText=`width:${w}px;height:${h}px;border:0`;f.setAttribute('aria-hidden','true');f.setAttribute('role','presentation');f.src=`../lnet/stub.html?${p}&lang=${q.get('lang')||'zh'}${act?'&act='+encodeURIComponent(act):''}#dev-nointro`;document.body.append(f);}
+</script>

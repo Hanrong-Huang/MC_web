@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>speed test views</title><body style="margin:0;background:#222;display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap"><script>
+// ?s=hud&sizes=390x844,360x780&lang=en&b=bench : the game in frames of these sizes, with a scenario
+const q=new URLSearchParams(location.search),s=q.get('s')||'hud',lang=q.get('lang')||'en';
+const pre=`__setLang('${lang}',false).then(()=>{document.querySelector('#touch-controls').classList.add('rotate-ok');document.querySelector('.touch-guide')?.remove();`;
+const S={
+hud:`const h=g.hints.box;h.classList.remove('hidden');h.textContent='${lang==='zh'?'按住树干就能把它挖下来。木头是一切的开始，有了它才能做工具。':'Hold a finger on a tree to break it. Wood is where everything starts, and tools come right after it.'}';g.hints.update=()=>{};
+const f=g.player.effects;f.set('speed',{amp:0,t:40,total:60});f.set('strength',{amp:1,t:70,total:90});f.set('night_vision',{amp:0,t:70,total:90});
+g.entities.petStatus=()=>[{kind:'zombie',hp:14,maxHp:20,sitting:false,fighting:true},{kind:'wolf',hp:20,maxHp:20,sitting:true,fighting:false}];g.player.hp=11;setInterval(()=>g.hud.toast('Autosaved'),2000);`,
+map:`g.player.mode='creative';const h=g.hints.box;h.classList.remove('hidden');h.textContent='Tap jump twice to fly. The bag holds every block there is.';g.hints.update=()=>{};g.player.inventory.slots[1]={id:B.STONE,count:3};g.hud.settings.subs=true;g.hud.settings.fps=true;g.hud.settings.coords=true;setInterval(()=>{g.audio.play('pop');g.chat.add('Mia','hello there, where are you?')},900);const m=g.mapOverlay;const u=m.update.bind(m);m.update=(d,a,b,...r)=>u(d,true,true,...r);`,
+low:`g.player.hp=2;setInterval(()=>{g.player.hp=2},50);`,
+death:`g.player.damage(40,undefined,'Fell from a high place');`,
+pause:`g.openPause();`,
+options:`g.openPause();document.querySelector('.pause-options').click();document.querySelector('.tab-video').click();const b=document.querySelector('.opt-body');b.scrollTop=q=330;`,
+guide:`g.startTutorial();`,
+bench:``,
+page:'',hot:''};
+const P=(hot,low)=>`__setLang('${lang}',false).then(()=>{const b=g.bench;b.resting=true;b.phase='done';b.hz=${low?30:60};b.pic.can.materials=b.pic.can.smooth=true;const L=['Everything off','Shadows only','Light effects only','Surface detail only','All on','All on, no smoothing','All on, 75% resolution','All on, far view','All on, auto resolution'],F=[60,60,52,60,38,46,58,33,59];b.results=L.map((n,i)=>({step:{name:{t:n}},fps:F[i],low:F[i]*.7,w:i===6?878:i===8?936:1170,h:i===6?1899:i===8?2025:2532,script:5.2+i*.3,gpu:900/F[i]-3}));b.list={length:9};if(${hot})b.minutes=L.concat('x').map((_,i)=>({n:i+1,fps:60-i*1.5,low:48-i*2,w:1053,h:2279}));b.facts=()=>['Screen 390×844, pixel ratio 3, ${low?30:60} Hz','Graphics: Apple GPU','EXT_color_buffer_float yes, _half_float yes','Safari 26.1, iOS 26.1, 6 cores','Build 0f024652a398, phone effects'];b.show();})`;
+for(const z of (q.get('sizes')||'390x844,360x780').split(',')){const[w,h]=z.split('x');const p=new URLSearchParams(s==='page'||s==='hot'?{touch:'',bench:'1',play:'none',run:P(s==='hot',q.has('low'))}:s==='bench'?{touch:'',bench:q.get('pace')||'0.1',play:'none',run:`__setLang('${lang}',false)`}:{touch:'',play:'Survival',run:pre+S[s].replace('scrollTop=q=','scrollTop=')+'})'});
+const f=document.createElement('iframe');f.style.cssText=`width:${w}px;height:${h}px;border:0;display:block`;f.allow='fullscreen';f.src=`../${q.get('b')||'bench'}/stub.html?${p}#dev-nointro`;document.body.append(f);}</script>

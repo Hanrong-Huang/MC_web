@@ -1,0 +1,83 @@
+<!doctype html><meta charset="utf-8"><title>HUD audit</title><body style="margin:0;background:#222;color:#eee;font:12px monospace"><pre id="out">loading</pre><script>
+// Loads the game once, then walks it through screens, languages, sizes and situations and lists HUD boxes that
+// cover each other and text that leaves its box. ?one=812x375/en/busy/2 stops at one of them (for a picture).
+const q=new URLSearchParams(location.search),out=document.getElementById('out');
+const L=[[812,375,44,0,44,21],[844,390,47,0,47,21],[852,393,59,0,59,21],[896,414,48,0,48,21],[932,430,59,0,59,21],[667,375,0,0,0,0],[740,360,30,0,0,0],[568,320,0,0,0,0]],
+P=[[390,844,0,47,0,34],[375,812,0,44,0,34],[360,780,0,28,0,0],[430,932,0,59,0,34]],T=[[1180,820,0,24,0,20],[820,1180,0,24,0,20]];
+const f=document.createElement('iframe');f.style.cssText='border:0;display:block;width:812px;height:375px';document.body.prepend(f);
+f.src=`../${q.get('b')||'hud'}/stub.html?touch&play=Survival#dev-nointro`;
+const wait=(ms)=>new Promise(r=>setTimeout(r,ms));
+const TXT={en:{hint:'Night is coming, and monsters with it. Shut yourself in, and light torches: they keep monsters from appearing.',toast:'Storage is nearly full: the earlier copy of this world had to go. The world itself is saved.'},
+ 'zh-CN':{hint:'夜晚快到了，怪物也会跟着出来。把自己关在屋里，点上火把：有火把的地方不会出现怪物。',toast:'存储空间快满了：这个世界较早的备份已被删除，世界本身已保存。'}};
+let g,W,D;
+// what each situation puts up
+const S={
+ plain(){},
+ start(l){ g.startTutorial(); g.hud.toast('x'); },
+ hint(l){ hint(l); effects(2); },
+ title(){ title(); effects(2); pets(1); },
+ busy(l){ hint(l); effects(4); pets(2); chat(l,3); subs(2); toast(l); fps(); g.hud.showItemName('Diamond Sword',undefined,'Hits hard and lasts long'); },
+ guidechat(l){ g.startTutorial(); chat(l,4); effects(3); pets(1); },
+ adv(l){ g.hud.showAdvancementToast('⛏',l==='en'?'Getting an Upgrade and More Things':'获得升级与更多东西'); hint(l); pickups(4); chat(l,1); },
+ map(l){ keep.map=1; chat(l,2); hint(l); subs(3); effects(3); fps(); pickups(4); },
+ compass(l){ keep.map=0; keep.comp=1; title(); toast(l); chat(l,4); ctx(); },
+ chat(l){ chat(l,6); g.openChat(true); hint(l); effects(3); }
+};
+const keep={map:0,comp:0,mm:1,long:1};
+const hint=(l)=>{const h=D.querySelector('.hint-card');(h.querySelector('.hint-text')||h).textContent=TXT[l].hint;const ft=h.querySelector('.hint-foot');if(ft)ft.classList.add('hidden');h.classList.remove('hidden')};
+const title=()=>{const b=D.getElementById('biome-title');b.textContent=g.hud.infoBiome.textContent;g.hud.titleUntil=1e15;b.classList.add('show');b.style.animation='none';b.style.opacity=1};
+const effects=(n)=>{['speed','fire_resistance','water_breathing','jump_boost','regeneration'].slice(0,n).forEach((k,i)=>g.player.effects.set(k,{amp:i%3,t:400+i,total:600}))};
+let pet=[];const pets=(n)=>{pet=[{kind:'zombie',hp:14,maxHp:20,sitting:false,fighting:true},{kind:'wolf',hp:20,maxHp:20,sitting:true,fighting:false},{kind:'skeleton',hp:5,maxHp:20,sitting:false,fighting:false}].slice(0,n)};
+const chat=(l,n)=>{const a=l==='en'?['hello there, where are you?','ok','I found a village with a big wheat field near the river, come and see it when you have the time','gg']:['你在哪里？','好的','我在河边找到一个村子，有一大片麦田，有空过来看看吧，顺便带点火把和食物过来','哈哈'];for(let i=0;i<n;i++)g.chat.add('Mia',a[i%4])};
+const subs=(n)=>{g.hud.settings.subs=true;for(let i=0;i<n;i++)g.hud.subtitle({t:['Zombie groans','Water splashes','Footsteps'][i]},i-1)};
+const toast=(l)=>g.hud.toast(TXT[l].toast);
+const fps=()=>{g.hud.settings.fps=true};
+const pickups=(n)=>{for(let i=0;i<n;i++)g.hud.notePickup([W.__B.STONE,W.__B.PLANKS,W.__B.LOG,W.__B.TORCH,W.__B.SAND][i],3)};
+const ctx=()=>{g.entities.interactLabel=()=>'Trade';g.player.aimedEntity=()=>({kind:'villager'})};
+function clear(){
+ g.tutorial?.dispose?.();g.tutorial?.end?.();D.querySelectorAll('.touch-guide').forEach(e=>e.remove());D.querySelector('.hint-card').classList.add('hidden');g.player.effects.clear();pet=[];keep.map=keep.comp=0;
+ D.querySelectorAll('.chat-line').forEach(e=>e.remove());g.chat.lines.length=0;if(g.chat.isOpen)g.chat.close();D.querySelectorAll('.sub-row').forEach(e=>e.remove());g.hud.subRows?.clear?.();g.hud.settings.subs=false;g.hud.settings.fps=false;
+ g.hud.titleUntil=0;const b=D.getElementById('biome-title');b.classList.remove('show');b.style.animation=b.style.opacity='';D.getElementById('toast').classList.remove('show');D.getElementById('item-name').classList.remove('show');
+ for(const id of [...g.hud.pickRows.keys()]){g.hud.pickRows.get(id).el.remove();g.hud.pickRows.delete(id)}
+ const a=D.querySelector('.adv-toast');if(a)a.classList.remove('show');if(g.hud.advToastTimer){W.clearTimeout(g.hud.advToastTimer);g.hud.advToastTimer=null}g.hud.advToastQueue.length=0;
+ g.player.aimedEntity=()=>null;
+}
+const BOX='.touch-top .tb,.minimap,.world-info,.touch-guide,.hint-card,.adv-toast.show,#biome-title.show,.needle-chip,.effect-row,.pet-row,.chat-line,.chat-input,.pick-row,.sub-row,#fps,#explorer-map,#toast.show,#item-name.show,#hotbar,.hotbar-more,.stat-row,#xp-bar,.touch-stick,.touch-dpad,.tb-round,.tb-ctx';
+const nm=(e)=>e.id||e.className.split(' ').filter(c=>!/^(tb|mc-panel|show|plain|hidden|held)$/.test(c))[0]||e.className;
+const vis=(e)=>{const c=W.getComputedStyle(e);if(c.display==='none'||c.visibility==='hidden')return false;for(let p=e;p&&p!==D.body;p=p.parentElement)if(+W.getComputedStyle(p).opacity<0.05)return false;const r=e.getBoundingClientRect();return r.width>1&&r.height>1};
+function scan(z){
+ const [w,h,sl,st,sr,sb]=z,E=[...D.querySelectorAll(BOX)].filter(vis).filter(e=>!(e.id==='fps'&&!e.textContent)),R=E.map(e=>{if(e.id==='biome-title'){const r=D.createRange();r.selectNodeContents(e);return r.getBoundingClientRect()}const r=e.getBoundingClientRect(),c=e.classList.contains('chat-line')&&e.parentElement.getBoundingClientRect();if(c){const t=Math.max(r.top,c.top),b=Math.min(r.bottom,c.bottom);return{left:r.left,right:r.right,top:t,bottom:Math.max(t,b),width:r.width,height:b-t}}return r}),bad=[];
+ for(let i=0;i<E.length;i++){const a=R[i];
+  if(a.left<sl-1||a.right>w-sr+1||a.top<st-1||a.bottom>h-sb+1)bad.push(`OFF ${nm(E[i])} [${[a.left,a.top,a.right,a.bottom].map(Math.round)}]`);
+  for(let j=i+1;j<E.length;j++){if(E[i].contains(E[j])||E[j].contains(E[i]))continue;const b=R[j],x=Math.min(a.right,b.right)-Math.max(a.left,b.left),y=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top);if(x>1.5&&y>1.5)bad.push(`${nm(E[i])} x ${nm(E[j])} ${Math.round(x)}x${Math.round(y)}`)}
+  // text against its box
+  const t=D.createTreeWalker(E[i],4);let n;while(n=t.nextNode()){if(!n.data.trim()||!vis(n.parentElement))continue;const g2=D.createRange();g2.selectNodeContents(n);const c=g2.getBoundingClientRect();
+   if(E[i].classList.contains("chat-line"))continue;if(c.left<a.left-1||c.right>a.right+1||c.top<a.top-3||c.bottom>a.bottom+3)bad.push(`TEXT ${nm(E[i])} "${n.data.trim().slice(0,24)}" out by ${Math.round(Math.max(a.left-c.left,c.right-a.right,a.top-c.top,c.bottom-a.bottom))}`)}
+  if(/hint-card|touch-guide|chat-line/.test(E[i].className)&&a.width<140&&E[i].textContent.length>16)bad.push(`NARROW ${nm(E[i])} ${Math.round(a.width)}`);
+ }
+ return bad}
+(async()=>{
+ while(!(f.contentWindow?.__game?.state==='playing'))await wait(200);
+ W=f.contentWindow;D=W.document;g=W.__game;const H=g.hud;out.textContent='playing';
+ g.touch.el.classList.add('rotate-ok');g.hints.update=()=>{};g.entities.petStatus=()=>pet;g.player.damage=()=>{};
+ g.audio.setSound?.(true);
+ const mm=H.setMinimapVisible.bind(H);H.setMinimapVisible=()=>mm(!!keep.mm);
+ const ui=H.updateInfo.bind(H);H.updateInfo=(i)=>ui({...i,biome:keep.long?(q.get('biome')||'old_growth_taiga'):'Plains',day:keep.long?100:1,dayTime:(23.99-6)/24,x:-12345.5,y:128,z:-23456.5,clock:true,compass:true,nether:false});
+ H.speaking=()=>true;
+ const mo=g.mapOverlay,mu=mo.update.bind(mo);mo.update=(d,a,b,...r)=>mu(d,!!keep.map,!!keep.comp,...r);
+ H.settings.coords=q.get('coords')!=='0';
+ const run=async(z,l,s,gui,m)=>{
+  clear();const [w,h,sl,st,sr,sb]=z;f.style.width=w+'px';f.style.height=h+'px';const de=D.documentElement.style;
+  de.setProperty('--env-left',sl+'px');de.setProperty('--env-top',st+'px');de.setProperty('--env-right',sr+'px');de.setProperty('--env-bottom',sb+'px');
+  if(!D.documentElement.lang.startsWith(l.slice(0,2)))await W.__setLang(l==='en'?'en':'zh',false);
+  H.settings.gui=gui;H.applyGuiScale();keep.mm=m;g.player.hp=11;W.dispatchEvent(new W.Event('resize'));
+  g.touch.frame&&(g.net=null);S[s](l);H.updateInfo(H.lastInfo||{biome:'plains',day:1,dayTime:0,x:0,y:0,z:0,yaw:0});
+  await wait(+q.get('ms')||420);return scan(z)};
+ if(q.get('one')){const[a,l,s,gui='0',m='1',six]=q.get('one').split('/'),z=[...L,...P,...T].find(z=>`${z[0]}x${z[1]}`===a);if(six)H.multiplayer=true;const r=await run(z,l==='zh'?'zh-CN':'en',s,+gui,+m);await wait(300);out.textContent=(q.has('quiet')?'':`${a} ${l} ${s} ${[...D.querySelectorAll('#hud-stacks > div')].map(e=>Math.round(e.getBoundingClientRect().width))}\n`+r.join('\n')+'\n')+'DONE';document.title='DONE';return}
+ const lines=[],seen=new Map();let n=0;
+ for(const z of [...L,...P,...T])for(const l of ['en','zh-CN'])for(const s of Object.keys(S))for(const gui of s==='busy'||s==='plain'?[0,1,2,3]:[0])for(const m of s==='plain'||s==='hint'?[1,0]:[1]){
+  if(q.get('s')&&!q.get('s').split(',').includes(s))continue;if(q.get('only')&&!q.get('only').split(',').includes(`${z[0]}x${z[1]}`))continue;
+  for(const b of await run(z,l,s,gui,m)){const k=b;const w=`${z[0]}x${z[1]} ${l==='en'?'en':'zh'} ${s}${gui?' gui'+gui:''}${m?'':' nomap'}`;if(!seen.has(k))seen.set(k,[]);seen.get(k).push(w)}n++;
+  out.textContent=`${n} checked\n`+[...seen].map(([k,v])=>`${k}  <- ${v.length}: ${v.slice(0,3).join('; ')}`).join('\n')}
+ out.textContent+='\nDONE';document.title='DONE'})().catch(e=>{out.textContent+='\nERR '+e.stack});
+</script>

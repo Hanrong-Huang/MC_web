@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>li-all</title><body style="margin:0;background:#222;color:#ddd;font:12px monospace"><pre id="r" style="white-space:pre-wrap"></pre>
+<script>
+// TEST PAGE ONLY: li-view's report for three screen sizes, for each ?set, one language at a time
+const q = new URLSearchParams(location.search), out = document.getElementById('r');
+const sizes = (q.get('sizes') || '1280x720,844x390,390x844').split(',');
+(async () => {
+  await new Promise((r) => setTimeout(r, 4000));
+  for (const lang of (q.get('lang') || 'zh').split(',')) for (const set of (q.get('set') || 'title').split(',')) {
+    localStorage.setItem('harocraft.lang', lang);
+    await Promise.all(sizes.map(async (s) => {
+      const [w, h] = s.split('x'), f = document.createElement('iframe');
+      f.style.cssText = 'position:absolute;left:0;top:0;opacity:0.01;pointer-events:none;border:0;width:' + w + 'px;height:' + h + 'px';
+      f.src = 'li-view.html?' + (q.has('flip') ? 'flip' : 'auto') + '&b=' + (q.get('b') || 'new') + (q.has('small') ? '&small' : '') + '&lang=' + lang + '&set=' + set + '&w=' + w + '&h=' + h + (+w < 1000 ? '&touch' : '') + (q.get('only') ? '&only=' + q.get('only') : '');
+      f.setAttribute('aria-hidden', 'true'); document.body.append(f);
+      for (let k = 0; k < 900 && f.contentDocument?.title !== 'done'; k++) await new Promise((r) => setTimeout(r, 200));
+      const t = (f.contentDocument?.getElementById('r')?.textContent || 'NO REPORT').split('\n').filter((x) => !/\] ok$/.test(x)).join('\n');
+      out.textContent += `== ${lang} ${set} ${s}\n${t}\n`;
+      f.remove();
+    }));
+  }
+  document.title = 'all done'; out.textContent += 'ALL DONE';
+})();
+</script>

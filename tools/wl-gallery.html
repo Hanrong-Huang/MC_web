@@ -1,0 +1,4 @@
+<!doctype html><meta charset="utf-8"><title>gallery</title><body style="margin:0;background:#222;display:flex;flex-wrap:wrap;gap:6px"><script>
+const q=new URLSearchParams(location.search),b=q.get('b')||'worlds';
+for(const v of q.getAll('v')){const [w,h,rest='']=v.split(',',2).concat(v.split(',').slice(2).join(','));const f=document.createElement('iframe');f.style.cssText=`width:${w}px;height:${h}px;border:0`;f.setAttribute('aria-hidden','true');f.src=`../${b}/stub.html?${rest}#dev-nointro`;document.body.append(f);}
+</script>
