@@ -28,7 +28,7 @@ import { prepare, RoomSet, U } from '../set';
 import { Size } from '../size';
 import { Tricks } from '../tricks';
 import { nightCast } from './folk';
-import { BOX, BUTTON, CAMPS, EAR, GATE, PEN, RULER } from './plan';
+import { BOX, BUTTON, CAMPS, EAR, GATE, HUTS, PEN, RULER } from './plan';
 import { Prowl } from './prowl';
 import { Things } from './things';
 import '../giant.css';
@@ -66,6 +66,8 @@ export class Night extends Level {
   private gate: GateFX | null = null; private seam = -1; private tune = 0; private going = false;
   private step = 0; private gait = 0;
   private stuck = { id: '', t: 0 };
+  /** grown in the air: the noise comes when you land */
+  private due = false;
   private safe: Spot | null = null;
   private thump: { x: number; y: number; z: number; t: number } | null = null;
 
@@ -81,7 +83,7 @@ export class Night extends Level {
     this.fights = new Fights(run, this.band, [{ n: 1, part: 2, y: F, pen: PEN, most: 7, waves: [[['soldier', 3], ['beetle', 2]], [['major', 1], ['soldier', 2], ['beetle', 2]]], gates: [[86, 43.5, 12, false, 6]] }], () => { /* */ });
     this.things = new Things(run);
     this.cat = new Prowl(run, this.place, this.size, this.band, { bait: (x, z) => this.bait(x, z), landed: (x, z) => this.landed(x, z), within: (x, z) => this.within(x, z) });
-    this.size.onTurn = (big) => { if (!big) { this.tricks.shrunk(); return; } this.tricks.grown(); const p = run.player.pos; if (run.player.onGround) this.noise(p.x, p.y, p.z); };
+    this.size.onTurn = (big) => { this.due = false; if (!big) { this.tricks.shrunk(); return; } this.tricks.grown(); const p = run.player.pos; if (run.player.onGround) this.noise(p.x, p.y, p.z); else this.due = true; };
     this.tricks.onFall = (x, y, z) => this.noise(x, y, z);
     this.tricks.under = () => this.cat.tripped();
     this.cues = this.hints();
@@ -111,7 +113,7 @@ export class Night extends Level {
     (this.run.save.bag ??= {}).flaps = 15;
     this.run.crew.again.in(1.6, null, () => { this.run.cleared(); this.light(); });
   }
-  private bait(x: number, z: number): { x: number; z: number } | null {
+  private bait(x: number, z: number): { x: number; z: number; grace?: number } | null {
     if (this.within(x, z)) return { x: Math.max(BOX.x0 + 6, Math.min(BOX.x1 - 6, x)), z: Math.max(BOX.z0 + 6, Math.min(BOX.z1 - 6, z)) };
     const b = BUTTON, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
     if (!this.props.isDown(b.id) && Math.hypot(x - cx, z - cz) < 3) return { x: cx, z: cz };
@@ -141,7 +143,8 @@ export class Night extends Level {
       const s = this.fights.get(1).state;
       if (s === 'wait') return { id: 'watch', text: m('Past the night watch'), at: at(86, 40) };
       if (s !== 'done') { const a = this.fights.left; return { id: 'fight', text: m('Get rid of the night watch'), ...(a ? { at: a.pos, foe: true, straight: true } : {}) }; }
-      return { id: 'over', text: m('Get over the high wall'), at: at(RULER.x - RULER.high * (RULER.half - 1), RULER.z) };
+      const e = RULER.high * (RULER.half - 1), hx = RULER.x + e; // (first where the cat is wanted, then where you are)
+      return { id: 'over', text: m('Get over the high wall'), at: at(this.cat.coming(hx, RULER.z) ? RULER.x - e : hx, RULER.z) };
     }
     if (p.x > 57.5 && p.y > F + 4) return { id: 'down', text: m('Down to the box with the holes in it'), at: at(52, 31), straight: true };
     return this.cat.inBox ? { id: `flap${this.things.left}`, text: m('Shut a flap while it is in there') } : { id: `box${this.things.left}`, text: m('Get the cat into its own box'), at: at((BOX.x0 + BOX.x1) / 2, (BOX.z0 + BOX.z1) / 2) };
@@ -155,7 +158,7 @@ export class Night extends Level {
       { id: 'dark', when: () => this.leg === 1 && C.log.seen > 0, done: () => C.log.seen === 0 || run.t > 40, text: () => m('What the light touches, it sees. Go round behind the cartons, small') },
       { id: 'button', when: () => this.leg === 1 && !this.props.isDown(BUTTON.id) && (this.props.stiff > 0 || here('button', 40)), done: () => this.props.isDown(BUTTON.id), text: (t) => light(m('Too stiff for you, but not for the cat. Grow on it, be small again, and run'), t) },
       { id: 'watch', when: () => !!this.fights.on && this.fights.on.t > 6 && d.squashed === 0, done: () => d.squashed > 0, text: (t) => light(m('Grow in the middle of them, be small again and slip away. The cat lands on them all'), t) },
-      { id: 'ruler', when: () => this.leg === 2 && this.fought && here('over', 10), done: () => T.ruler.thrown > 0, text: (t) => light(T.ruler.heavy > 0 ? m('Small, you fly much higher') : m('Thump under the red end. Then to the green one, small, before the cat lands'), t) },
+      { id: 'ruler', when: () => this.leg === 2 && this.fought && here('over', 10), done: () => T.ruler.thrown > 0, text: (t) => light(T.ruler.heavy > 0 ? m('Small, you fly much higher') : m('Grow under the red end of the ruler. Then be small and run through the hole to the green end, before the cat lands on the red one'), t) },
       { id: 'boxin', when: () => run.part === 3 && !C.inBox && C.log.boxed === 0 && p.pos.y < F + 3 && this.stuck.t > 12, done: () => C.log.boxed > 0, text: (t) => light(m('In by the hole at the foot of the box. Grow in there, be small again, and out by the hole'), t) },
       { id: 'flap', when: () => run.part === 3 && C.log.boxed > 0 && T.left === 4 && (C.inBox || this.stuck.t > 6), done: () => T.left < 4, text: (t) => light(m('While it is in there, grow under a flap from outside: it pulls the flap shut'), t) },
     ];
@@ -191,6 +194,9 @@ export class Night extends Level {
     if (C.log.boxed && !this.won) { const n = this.things.flaps.reduce((v, f, i) => v | (f.shut ? 1 << i : 0), 0), bag = (run.save.bag ??= {}); if (bag.flaps !== n) { bag.flaps = n; this.harder(); } }
     C.update(dt);
     if (run.part < 3 && this.leg === run.part + 1 && C.part !== this.leg && run.part !== 2) C.follow(this.leg);
+    if (this.due && p.onGround) { this.due = false; this.noise(p.pos.x, p.pos.y, p.pos.z); }
+    if (run.crew.talking) C.hush(); // (it lets people finish)
+    this.fetch(dt);
     this.steps(dt); this.ringing(dt); this.leave(real);
     // out of its sight you get your breath back
     if (!p.dead && p.hp < 14 && this.size.small && !C.lit && !C.busy) p.hp = Math.min(14, p.hp + dt * 0.6);
@@ -202,6 +208,14 @@ export class Night extends Level {
     const g = this.size.small ? 'giant-big' : 'giant-small';
     if (this.glyph !== g) (this as { glyph: string }).glyph = g;
     this.place.update(real);
+  }
+  /** Nobody of the watch stays under a book, where you can't get at them. */
+  private fetch(dt: number): void {
+    if (!this.fights.on) return;
+    for (const a of this.run.actors.list) for (const [x0, z0, x1, z1] of HUTS) {
+      if (a.dead || a.pos.y > F + 1 || a.pos.x < x0 - 0.3 || a.pos.x > x1 + 0.3 || a.pos.z < z0 - 0.3 || a.pos.z > z1 + 0.3) continue;
+      const s = a.pos.z < (z0 + z1) / 2 ? -1 : 1; a.vel.z += s * 46 * dt;
+    }
   }
   /** Big steps on bare boards can be heard from near by. */
   private steps(dt: number): void {

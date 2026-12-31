@@ -36,8 +36,8 @@ export class Things {
     }
     const q = RULER, ticks: Shape[] = [];
     for (let i = 0; i < 21; i++) ticks.push(box(-q.half + 0.25 + i * 0.52, 0.34, i % 5 ? -0.9 : -0.9, -q.half + 0.33 + i * 0.52, 0.37, i % 5 ? -0.35 : 0.1, T.PLAIN, { c: C.DARK }));
-    this.rule = add([box(-q.half, 0, -0.9, q.half, 0.34, 0.9, T.GRAIN, { c: C.GOLD }), box(q.half - 1.9, 0.35, -0.75, q.half - 0.3, 0.38, 0.75, T.PLAIN, { c: C.RED, glow: 0.1 }), box(-q.half + 0.3, 0.35, -0.75, -q.half + 1.9, 0.38, 0.75, T.PLAIN, { c: C.SAGE, glow: 0.1 }), ...ticks]);
-    this.rubber = add([box(-1.1, 0, -1.3, 1.1, q.up, 1.3, T.PLAIN, { c: 0xd8a0a0, print: M.PRINT, sign: 10 })]);
+    this.rule = add([box(-q.half, 0, -0.9, q.half, 0.34, 0.9, T.GRAIN, { c: C.GOLD }), box(q.half - 2.1, -0.04, -0.94, q.half - 0.2, 0.38, 0.94, T.PLAIN, { c: C.RED, glow: 0.14 }), box(-q.half + 0.2, -0.04, -0.94, -q.half + 2.1, 0.38, 0.94, T.PLAIN, { c: C.SAGE, glow: 0.14 }), ...ticks]);
+    this.rubber = add([box(-1, 0, -1.5, 1, 1, -0.5, T.PLAIN, { c: 0xd8a0a0 }), box(-1, 0, 0.5, 1, 1, 1.5, T.PLAIN, { c: 0xd8a0a0 }), box(-1, 1, -1.5, 1, q.up, 1.5, T.PLAIN, { c: 0xd8a0a0 })]);
     this.rubber.position.set(q.x, F, q.z);
     const B = BOX, L = B.flap;
     for (const f of this.flaps) {
@@ -53,7 +53,7 @@ export class Things {
   /** As they stand at the beginning of part `i`. */
   begin(i: number): void {
     for (const c of this.crates) { const down = c.def.part < i; this.fill(c.def.at, c.def.h, down ? 0 : G.PAPER); c.down = down; c.t = 9; }
-    const q = RULER; this.fill([q.x - 1, q.z - 1, q.x + 1, q.z + 1].map(Math.floor), 1, G.WOOD);
+    const q = RULER, z = Math.floor(q.z); this.fill([q.x - 1, z - 1, q.x + 1, z + 2], 2, G.WOOD); this.fill([q.x - 1, z, q.x + 1, z + 1], 1, 0);
     this.ruler.t = 9; this.ruler.tipped = false; this.ruler.k = 0;
     this.set();
   }
@@ -61,10 +61,10 @@ export class Things {
   get left(): number { return this.flaps.filter((f) => !f.shut).length; }
 
   /** A noise here: which of these is it for? */
-  bait(x: number, z: number): { x: number; z: number } | null {
+  bait(x: number, z: number): { x: number; z: number; grace?: number } | null {
     for (const c of this.crates) { const [x0, z0, x1, z1] = c.def.at; if (!c.down && Math.hypot(x - (x0 + x1) / 2, z - (z0 + z1) / 2) < c.def.ear) return { x: c.def.land[0], z: c.def.land[1] }; }
     const q = RULER, hx = q.x + q.high * (q.half - 1);
-    if (Math.hypot(x - hx, z - q.z) < 3) return { x: hx + q.high * 0.6, z: q.z };
+    if (Math.hypot(x - hx, z - q.z) < 3) return { x: hx + q.high * 0.6, z: q.z, grace: 3.8 }; // (it is a way to the other end)
     return null;
   }
   /** The cat has come down here. What gave way (its ground), or null. */

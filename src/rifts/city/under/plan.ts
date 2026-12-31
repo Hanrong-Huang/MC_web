@@ -44,7 +44,7 @@ export interface Bout { part: number; z0: number; z1: number; waves: [Who, numbe
 export const BOUTS: Bout[] = [
   { part: 0, z0: -52, z1: -25, waves: [[['imp', 4]], [['imp', 4], ['bearer', 1]]] },
   { part: 1, z0: -126, z1: -95, waves: [[['guard', 1]], [['guard', 2], ['imp', 3]]] },
-  { part: 2, z0: -243, z1: -207, waves: [[['guard', 1], ['bearer', 2], ['imp', 2]], [['house', 1], ['imp', 2]]] },
+  { part: 2, z0: -243, z1: -207, waves: [[['guard', 1], ['bearer', 1], ['imp', 2]], [['house', 1], ['imp', 1]]] },
 ];
 export const CAMPS: [name: string, z: number, h: number][] = [['start', -2.5, 0], ['camp:stones', -93.5, 0], ['camp:shutters', -163.5, 0], ['camp:court', -250.5, 0]];
 /** the last place: round, open all about */

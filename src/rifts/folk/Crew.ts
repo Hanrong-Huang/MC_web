@@ -19,7 +19,7 @@ import { Someone } from './Someone';
 import { TalkUI, type Choice } from './TalkUI';
 
 /** you may talk from here, and this far off it is over */
-const NEAR = 3.4, FAR = 7;
+const NEAR = 4.2, FAR = 7.5;
 /** creatures this close: no time for that */
 const TROUBLE = 15;
 /** a line over somebody's head stays this long */
@@ -137,7 +137,7 @@ export class Crew implements Here {
   private far(s: { pos: { x: number; y: number; z: number } }): number { const p = this.run.player.pos; return Math.hypot(s.pos.x - p.x, s.pos.y - p.y, s.pos.z - p.z); }
 
   /** how far to walk to a talk with them: whoever calls across the sky is as near as the place under them */
-  private off(s: Someone): number { const p = this.run.player.pos; return s.who.across === 'over' ? Math.hypot(s.pos.x - p.x, s.pos.z - p.z) * 0.72 : this.far(s); }
+  private off(s: Someone): number { const p = this.run.player.pos; return s.who.across === 'over' ? Math.hypot(s.pos.x - p.x, s.pos.z - p.z) * 0.72 : s.who.across === 'near' && s.up !== this.run.player.up ? Math.hypot(s.pos.x - this.run.player.pos.x, s.pos.y + s.up * (s.who.tall ?? 1.7) - p.y - 1, s.pos.z - p.z) : this.far(s); }
   private hears(s: Someone): boolean { return s.up === this.run.player.up || !!s.who.across; }
 
   /** Everybody and everything of it in front of the lens for a few frames behind the curtain:

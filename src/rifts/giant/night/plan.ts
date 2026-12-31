@@ -44,8 +44,8 @@ export const WEAK: Weak[] = [
 /** the stiff button and the gate it opens */
 export const BUTTON = { id: 'gate', x0: 77.5, z0: 65, x1: 81.5, z1: 69 };
 export const GATE = { x0: 84, x1: 88, z0: 53.5, z1: 54.5, h: 6 };
-/** A ruler over an eraser: its high end wants the cat, its low end throws whoever is light. */
-export const RULER = { x: 72.5, z: 16, half: 5.5, high: 1, up: 1.5 };
+/** A ruler over an eraser with a hole in it, just your size when you are small: its high end wants the cat, its low end throws whoever is light. */
+export const RULER = { x: 72, z: 16.5, half: 5.5, high: 1, up: 1.66 };
 /** The cat's own box: outside, wall height; a hand hole in the middle of each side, a flap hanging down outside. */
 export const BOX = { x0: 26, z0: 24, x1: 40, z1: 38, h: 5, flap: 3.6 };
 export const SIDES: { id: 'n' | 'e' | 's' | 'w'; dx: number; dz: number }[] = [{ id: 'n', dx: 0, dz: -1 }, { id: 'e', dx: 1, dz: 0 }, { id: 's', dx: 0, dz: 1 }, { id: 'w', dx: -1, dz: 0 }];
