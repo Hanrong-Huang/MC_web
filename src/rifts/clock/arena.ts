@@ -47,6 +47,10 @@ export const HAND_ON = 0.9, SHEAR_ON = 1.9;
 const HUB = 1.7;
 const SHADE = 1.7;
 
+/** Where all of it is, for the other games: the hands, the bell, the floor. */
+export interface ArenaTold { h?: [Hands['kind'], number, 1 | -1, number, number]; b?: [number, number]; s: [number, number, number][] | 0 }
+const r2 = (v: number): number => Math.round(v * 100) / 100;
+
 export class Arena {
   readonly weights: Weight[] = [];
   readonly rings: Ring[] = [];
@@ -65,7 +69,7 @@ export class Arena {
   constructor(private run: Run, private pack: Pack, private signs: Signs, private him: Him) {}
 
   private sfx(n: RiftSfx, x: number, z: number, pitch = 0, vol = 1): void { this.run.sfx(n, { x, y: TOP + 1, z, pitch, vol }); }
-  private hurt(id: string, dmg: number, x: number, z: number, push: number): boolean { return this.pack.strike(dmg, x, z, push, id); }
+  private hurt(id: string, dmg: number, x: number, z: number, push: number): boolean { if (this.run.party && this.run.player.pos.y < TOP - 9) return false; return this.pack.strike(dmg, x, z, push, id); }
 
   // --- what he calls up ------------------------------------------------------------------------------
 
@@ -113,6 +117,26 @@ export class Arena {
     if (++this.cut >= 12) { this.cut = -1; this.whole = !this.loose; }
   }
 
+  // --- friends -----------------------------------------------------------------------------------------
+
+  tell(): ArenaTold {
+    const h = this.hands, b = this.bell;
+    return { ...(h && !h.gone ? { h: [h.kind, r2(h.at), h.dir, r2(h.t), h.dur] as ArenaTold['h'] } : {}), ...(b ? { b: [r2(b.t), b.most] as [number, number] } : {}), s: this.slabs.some((q) => q.on) ? this.slabs.map((q) => [q.on ? 1 : 0, r2(q.t), q.home ? 1 : 0]) : 0 };
+  }
+  /** (small differences are only the way the word came) */
+  take(q: ArenaTold): void {
+    const h = this.hands;
+    if (q.h && !h) { if (q.h[3] < 0.3) { if (q.h[0] === 'hand') this.hand(q.h[1], q.h[2], q.h[4]); else this.shears(q.h[1], q.h[4]); this.hands!.t = q.h[3]; } } else if (q.h && h && !h.gone && Math.abs(h.t - q.h[3]) > 0.3) h.t = q.h[3];
+    if (q.b && this.bell) { this.bell.most = Math.max(this.bell.most, q.b[1]); if (Math.abs(this.bell.t - q.b[0]) > 0.3) this.bell.t = q.b[0]; }
+    if (this.loose && q.s) q.s.forEach(([on, t, home], i) => { const b = this.slabs[i]; if (!!on !== b.on && Math.abs(t) > 0.4) { b.on = !!on; b.t = t; b.gone = 0; } if (b.on && on) { b.home = !!home; if (Math.abs(b.t - t) > 0.3) b.t = t; } });
+  }
+  /** Whoever leads saw it get at him: so it is spent here too. */
+  got(how: string): void {
+    const h = this.hands;
+    if (h && h.kind === how) h.gone = true;
+    if (how === 'bell' && this.bell) { for (const q of this.slabs) { q.on = false; q.y = 0; } this.endBell(); }
+  }
+
   // --- each frame ------------------------------------------------------------------------------------
 
   /** `step`: seconds gone by in the tower (< 0: back). */
@@ -146,7 +170,7 @@ export class Arena {
       if (w.s) w.s.k = clamp01(w.t / LAND);
       if (w.kept > LIES) { if (w.s) w.s.on = false; this.weights.splice(i, 1); this.dust(w.x, w.z, 8, 2); continue; }
       // something to walk round while it lies there
-      if (w.up < 1.6 && w.t >= LAND) { const dx = p.pos.x - w.x, dz = p.pos.z - w.z, l = Math.hypot(dx, dz) || 1; if (l < 1.45 && p.pos.y - TOP < 2.2) { p.pos.x += dx / l * (1.45 - l); p.pos.z += dz / l * (1.45 - l); } }
+      if (w.up < 1.6 && w.t >= LAND && p.pos.y > TOP - 3) { const dx = p.pos.x - w.x, dz = p.pos.z - w.z, l = Math.hypot(dx, dz) || 1; if (l < 1.45 && p.pos.y - TOP < 2.2) { p.pos.x += dx / l * (1.45 - l); p.pos.z += dz / l * (1.45 - l); } }
     }
   }
 
@@ -247,7 +271,7 @@ export class Arena {
     } else if (b.t > 5.2) this.endBell();
   }
   /** Somebody went down with the floor: that was the price of it. It is over, and the floor comes back. */
-  mercy(): void { if (!this.bell) return; this.endBell(); for (const q of this.slabs) if (q.on) { if (q.t > 0) q.home = true; else { q.on = false; q.y = 0; } } } // (what had not broken loose yet stays where it is)
+  mercy(told = false): void { if (!this.bell) return; if (!told) this.run.party?.level('mercy'); this.endBell(); for (const q of this.slabs) if (q.on) { if (q.t > 0) q.home = true; else { q.on = false; q.y = 0; } } } // (what had not broken loose yet stays where it is)
   private endBell(): void { if (this.bell?.s) this.bell.s.on = false; this.bell = null; }
 
   /** The shadows of his blows: they fall a second time, on whoever is there, him as well. */

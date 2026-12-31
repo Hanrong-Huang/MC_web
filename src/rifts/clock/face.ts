@@ -72,13 +72,15 @@ export class Face {
   turned(): void { this.keeper?.caught(); }
 
   /** `step`: seconds gone by in the tower, `dt` by his own clock */
-  update(step: number, dt: number, real: number): void {
+  /** `here`: the player is up here (with friends the fight may go on without you) */
+  update(step: number, dt: number, real: number, here = true): void {
     const run = this.run, p = run.player, r = Math.hypot(p.pos.x, p.pos.z);
     this.t += dt;
-    if (r > 20 && r < 27) for (let i = 1; i < 12; i++) { const a = i / 12 * 6.283, x = p.pos.x - Math.sin(a) * 23, z = p.pos.z + Math.cos(a) * 23, l = Math.hypot(x, z); if (l < 1.45 && l > 0.01) { p.pos.x += x / l * (1.45 - l); p.pos.z += z / l * (1.45 - l); } }
+    if (here && r > 20 && r < 27) for (let i = 1; i < 12; i++) { const a = i / 12 * 6.283, x = p.pos.x - Math.sin(a) * 23, z = p.pos.z + Math.cos(a) * 23, l = Math.hypot(x, z); if (l < 1.45 && l > 0.01) { p.pos.x += x / l * (1.45 - l); p.pos.z += z / l * (1.45 - l); } }
     if (this.state === 'wait') { if (!p.dead && !run.view.moving && r < ARENA - 1.6 && p.pos.y > TOP - 0.5) this.meet(); } else if (this.state === 'intro' || this.state === 'fight') this.fight(step, dt);
     else if (this.state === 'spent') { this.keeper!.update(step, dt); this.hold(); } else this.after(dt);
     const k = this.keeper;
+    if (!here) { this.signs.update(real); return; }
     // both of them in the picture
     const far = k && !k.spent ? Math.hypot(k.pos.x - p.pos.x, k.pos.z - p.pos.z) : 0;
     run.view.wide = k ? Math.max(1, Math.min(1.38, 1 + (far - 8) / 24)) : 1;
@@ -89,14 +91,28 @@ export class Face {
     this.min += dt * (this.state === 'won' ? 1.4 : 0);
   }
 
-  private meet(): void {
+  /** `told`: a friend is at it already, and he has been through so many stages. */
+  meet(told?: number, brief?: boolean): void {
+    const party = this.run.party;
+    if (party && !party.leads && told === undefined) { if (this.run.t - this.asked > 0.4 || this.run.t < this.asked) { this.asked = this.run.t; party.level('meet'); } return; }
+    if (this.state !== 'wait') return;
     const again = !!this.bag().dial;
     this.bag().dial = 1; this.state = 'intro'; this.t = 0;
     this.run.sfx('bossGate'); this.pack.clear();
-    this.keeper = new Keeper(this.run, this.pack, this.signs, this.hearts); this.keeper.begin(again && !!this.bag().met, Math.min(2, this.bag().stage ?? 0));
+    this.keeper = new Keeper(this.run, this.pack, this.signs, this.hearts); this.from = Math.min(2, told ?? this.bag().stage ?? 0);
+    if (party) { this.keeper.led = party.leads; this.keeper.tougher(1 + 0.6 * (party.size - 1)); }
+    this.brief = brief ?? (again && !!this.bag().met); this.keeper.begin(this.brief, this.from); this.in_ = false;
     if (!again) this.run.host.save();
   }
-  private hold(): void { const p = this.run.player, r = Math.hypot(p.pos.x, p.pos.z), R = ARENA - 0.5; if (r > R) { p.pos.x *= R / r; p.pos.z *= R / r; } }
+  private asked = -9; private in_ = false;
+  /** the stage it began with */
+  from = 0;
+  /** he comes down without much ado */
+  brief = false;
+  /** (friends) not in there any more */
+  outside(): void { this.in_ = false; }
+  /** Nobody leaves while it lasts; friends may still come in. */
+  private hold(): void { const p = this.run.player, r = Math.hypot(p.pos.x, p.pos.z), R = ARENA - 0.5; if (this.run.party && !this.in_) { if (r > R || p.pos.y < TOP - 2) return; this.in_ = true; } if (r > R) { p.pos.x *= R / r; p.pos.z *= R / r; } }
 
   private fight(step: number, dt: number): void {
     const run = this.run, k = this.keeper!;

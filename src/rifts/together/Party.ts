@@ -15,6 +15,8 @@ import { PartyUI } from './PartyUI';
 
 /** What a level shares beyond its creatures. */
 export interface Shared {
+  /** numbers of a creature that are nobody else's business (instead of PRIVATE) */
+  readonly own?: ReadonlySet<string>;
   /** by name, as they are sent */
   readonly kinds: Record<string, Kind>;
   /** each game makes these for itself */
@@ -89,6 +91,8 @@ export class Party {
     this.crowd();
   }
 
+  /** (what a kind only needs for its next step) */
+  private get private(): ReadonlySet<string> { return this.shared.own ?? PRIVATE; }
   get me(): number { return this.band.me; }
   get leads(): boolean { return this.band.leads; }
   /** are there others in here now? */
@@ -183,7 +187,7 @@ export class Party {
 
   private rec(a: Actor): Rec {
     const n: Record<string, number> = {};
-    for (const k in a.n) if (!PRIVATE.has(k) && a.n[k]) n[k] = r2(a.n[k]);
+    for (const k in a.n) if (!this.private.has(k) && a.n[k]) n[k] = r2(a.n[k]);
     return { x: r2(a.pos.x), y: r2(a.pos.y), z: r2(a.pos.z), v: [r2(a.vel.x), r2(a.vel.y), r2(a.vel.z)], up: a.up, yaw: r2(a.yaw), s: a.state, t: r2(a.t), n, hp: r2(a.hp), ...(a.stun > 0 ? { st: r2(a.stun) } : {}), ...(a.reeling > 0 ? { re: r2(a.reeling) } : {}), ...(a.rest > 0 ? { rs: r2(a.rest) } : {}), f: a.floor };
   }
   private put(a: Actor, r: Rec): void {
@@ -192,7 +196,7 @@ export class Party {
     (a as { floor: number }).floor = r.f;
     this.num(a, r.n);
   }
-  private num(a: Actor, n: Record<string, number>): void { for (const k in a.n) if (!PRIVATE.has(k)) delete a.n[k]; Object.assign(a.n, n); if (!a.n.seed && a.kind.speed) a.n.seed = 1 + Math.random() * 6; }
+  private num(a: Actor, n: Record<string, number>): void { for (const k in a.n) if (!this.private.has(k)) delete a.n[k]; Object.assign(a.n, n); if (!a.n.seed && a.kind.speed) a.n.seed = 1 + Math.random() * 6; }
   private snap(a: Actor, t: Tie): void { t.snaps.length = 0; t.snaps.push({ t: this.now(), x: a.pos.x, y: a.pos.y, z: a.pos.z, yaw: a.yaw }); }
 
   /** It changes hands. */
@@ -222,7 +226,7 @@ export class Party {
   /** A blow on one that another game plays: true or false when all is done about it here, undefined when it is yours to deal with. */
   blow(a: Actor, h: Hit): boolean | undefined {
     if (this.owns(a)) { if (a.net && a.net.owner === 0) this.claim(a); return undefined; }
-    if (a.kind.weight < 0.8 && this.claim(a)) return undefined;
+    if (a.kind.weight < 0.8 && h.from !== 'world' && this.claim(a)) return undefined;
     this.seen.forwarded++;
     this.tell('hit', a.net!.id, h);
     // (what comes of it is up to the other game; what it looks like you see at once)
@@ -261,10 +265,19 @@ export class Party {
     return true;
   }
 
+  /** One that is after you, and you are far away, goes to a friend who is there. */
+  private pass(): void {
+    const p = this.run.player.pos;
+    for (const a of this.run.actors.list) {
+      if (a.net?.owner !== this.me || a.dead || !a.kind.speed || Math.hypot(a.pos.x - p.x, a.pos.y - p.y, a.pos.z - p.z) < 30) continue;
+      const to = this.standing().find((s) => s.id !== this.me && Math.hypot(a.pos.x - s.p.pos.x, a.pos.y - s.p.pos.y, a.pos.z - s.p.pos.z) < 22);
+      if (to) this.give(a, to.id);
+    }
+  }
   /** What yours do, ten times a second. */
   private creatures(): void {
     const now = this.now(), all = now - this.full > FULL, l: unknown[] = [];
-    if (all) this.full = now;
+    if (all) { this.full = now; this.pass(); }
     for (const a of this.run.actors.list) {
       const t = a.net;
       if (!t || a.dead) continue;

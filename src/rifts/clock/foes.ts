@@ -54,7 +54,9 @@ export class Pack {
     for (let i = 0; i < 6; i++) this.waves.push({ on: false, s: 0, y: 0, dir: 1, r: 0, max: 0, dmg: 0, hit: false, from: null });
   }
   of(a: Actor): number { return sOf(a.pos.x, a.pos.z, this.s); }
-  busy(): number { let n = 0; for (const a of this.run.actors.list) if (!a.dead && a.n.tok > 0) n++; return n; }
+  /** does this game play it? (with friends each game plays those that are after its own player) */
+  mine(a: Actor): boolean { return !this.run.party || this.run.party.owns(a); }
+  busy(): number { let n = 0; for (const a of this.run.actors.list) if (!a.dead && a.n.tok > 0 && this.mine(a)) n++; return n; }
   ask(a: Actor, most = 2): boolean {
     if (a.rest > 0 || this.gap > 0 || this.run.player.dead || this.busy() >= most || this.run.view.moving) return false;
     a.n.tok = 1; this.gap = 0.3;
@@ -70,20 +72,22 @@ export class Pack {
   shoot(a: Actor, dir: 1 | -1): void {
     this.seen.shot++;
     this.fly(this.of(a) + dir * 0.7, a.pos.y + 0.98, dir, a);
+    this.run.party?.level('arrow', Math.round((this.of(a) + dir * 0.7) * 100) / 100, a.pos.y + 0.98, dir, a.net?.id);
   }
   /** (from nobody: a crossbow in the wall) */
   fly(s: number, y: number, dir: 1 | -1, from: Actor | null): void {
     this.arrows.push({ s, y, dir, from, age: 0, hot: 0, gone: 0, hit: new Set() });
     this.run.sfx('swish', { x: px(s), y, z: pz(s), pitch: 6 });
   }
-  lob(a: Actor, to: number): void { this.bombs.push({ s0: this.of(a), y0: a.pos.y + 1.5, s1: to, y1: a.floor + 0.3, t: 0, from: a, hit: false }); this.run.sfx('swish', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: 2 }); }
-  wave(s: number, y: number, max: number, dmg: number, from: Actor | null = null): void { for (const dir of [1, -1] as const) { const w = this.waves.find((o) => !o.on); if (w) Object.assign(w, { on: true, s, y, dir, r: 1, max, dmg, hit: false, from }); } }
+  lob(a: Actor, to: number, told = false): void { if (!told) this.run.party?.level('bomb', Math.round(to * 100) / 100, a.net?.id); this.bombs.push({ s0: this.of(a), y0: a.pos.y + 1.5, s1: to, y1: a.floor + 0.3, t: 0, from: a, hit: false }); this.run.sfx('swish', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: 2 }); }
+  wave(s: number, y: number, max: number, dmg: number, from: Actor | null = null, told = false): void { if (!told) this.run.party?.level('wave', Math.round(s * 100) / 100, y, max, dmg, from?.net?.id); for (const dir of [1, -1] as const) { const w = this.waves.find((o) => !o.on); if (w) Object.assign(w, { on: true, s, y, dir, r: 1, max, dmg, hit: false, from }); } }
 
   /** Hurt by its own doing, or by a friend's. */
   private own(a: Actor, dmg: number, s: number, dir: number, stop = 0.08): void {
+    if (!this.mine(a)) { a.flash = 1; if (this.time.own) this.count(); return; } // (it is the same in every game: the one that plays it says what it costs)
     this.run.actors.hit(a, { dmg, x: px(s - dir), z: pz(s - dir), push: 7, lift: 5, heavy: true, breaks: true, stop, from: 'world' });
     this.run.sfx('hitHeavy', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: 3 });
-    this.count();
+    if (this.time.own || !this.run.party) this.count();
   }
   /** it counts for the run of hits */
   private count(): void { const c = this.run.combat; c.combo++; c['comboT'] = 2.4; c.tally.hits++; c.tally.best = Math.max(c.tally.best, c.combo); }
@@ -93,8 +97,11 @@ export class Pack {
   /** The key went down. Whoever was just about to strike is caught out by it. */
   turned(): void {
     this.past.begin(); this.seen.turned++;
+  }
+  /** ... and it was you. */
+  pressed(): void {
     let dot: Actor | null = null;
-    for (const a of this.run.actors.list) if (!a.dead && a.n.due < DOT && a.n.due > -0.12 && Math.abs(this.of(a) - this.s) < 5 && Math.abs(a.pos.y - this.y) < 2.5) { dot = a; break; }
+    for (const a of this.run.actors.list) if (!a.dead && this.mine(a) && a.n.due < DOT && a.n.due > -0.12 && Math.abs(this.of(a) - this.s) < 5 && Math.abs(a.pos.y - this.y) < 2.5) { dot = a; break; }
     let near = false; for (const q of this.arrows) if ((this.s - q.s) * q.dir > 0 && Math.abs(q.s - this.s) < 2.6 && Math.abs(q.y - this.y - 1) < 1.2) near = true;
     if (dot || near) this.dot(dot);
   }
@@ -110,7 +117,7 @@ export class Pack {
   /** The key was let go: they come to, dizzy, each in its own way. */
   released(): void {
     for (const a of this.run.actors.list) {
-      if (a.dead || a.kind.id === 'keeper') continue; // (he was never taken back)
+      if (a.dead || a.kind.id === 'keeper' || !this.mine(a)) continue; // (he was never taken back)
       const { far, from } = this.past.gone(a);
       this.free(a, 0.5); a.heat = 0; a.n.lane = a.n.spot = 0; a.n.due = 99; a.n.hit = 0; a.n.ran = 0;
       if (far < NOTICE && !a.n.dot) { if (a.state !== 'idle' && a.state !== 'back' && a.state !== 'dazed') a.enter('idle'); continue; }
@@ -135,8 +142,8 @@ export class Pack {
       // the blow, drawn the other way round and cold
       run.level.manner.marks.add({ kind: M.CUT, x: a.pos.x + n * -0.9, y, z: a.pos.z + c * 0.9, dx: -c, dy: 0.45, dz: -n, w: heavy ? 3.2 : 2.4, h: heavy ? 1.1 : 0.8, bend: 0.5, life: 0.28, color: 0x86b7c4, a: 0.9, grid: 16, dry: 0.35 });
       run.shake(0.1, heavy ? 0.09 : 0.05);
-    });
-    for (const a of run.actors.list) if (!a.dead && a.kind.id !== 'keeper') a.sync(dt);
+    }, (a) => this.mine(a));
+    for (const a of run.actors.list) if (!a.dead && a.kind.id !== 'keeper') { if (this.mine(a)) a.sync(dt); else run.party!.follow(a, dt); }
     // a beetle rolling back goes through its friends
     for (const a of run.actors.list) if (!a.dead && a.kind.id === 'beetle' && a.state === 'roll') {
       const s = this.of(a);
@@ -172,7 +179,7 @@ export class Pack {
       if (w.r > w.max) w.on = false;
       if (w.r < 0.6) { // home again, all of it at once
         w.on = false; const a = w.from;
-        if (a && !a.dead && a.n.rung !== this.time.uses) { a.n.rung = this.time.uses; this.own(a, 14, w.s, w.dir, 0.12); a.enter('dazed'); a.n.long = 3.4; run.sfx('hour', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: -2 }); run.shake(0.3, 0.2); }
+        if (a && !a.dead && a.n.rung !== this.time.uses) { a.n.rung = this.time.uses; this.own(a, 14, w.s, w.dir, 0.12); if (this.mine(a)) { a.enter('dazed'); a.n.long = 3.4; } run.sfx('hour', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: -2 }); run.shake(0.3, 0.2); }
       }
     }
     for (let i = this.bombs.length - 1; i >= 0; i--) {
@@ -237,7 +244,8 @@ const packs = new WeakMap<Run, Pack>();
 export const setPack = (r: Run, p: Pack): void => { packs.set(r, p); };
 const pack = (r: Run): Pack => packs.get(r)!;
 /** A blow of yours, as strong as it would be without any armour: that is what lands again. */
-function mark(a: Actor, dmg: number, h: Hit): void { if (h.from !== 'world') { const k = owner.get(a); if (k) k.past.blow(a, k.time.w, dmg, h.heavy); } }
+function mark(a: Actor, dmg: number, h: Hit): void { if (h.from !== 'world') { const k = owner.get(a); if (k && !k.run.party?.quietly) // (a friend's blow hangs in the friend's air)
+    k.past.blow(a, k.time.w, dmg, h.heavy); } }
 const owner = new WeakMap<Actor, Pack>();
 
 // --- helpers --------------------------------------------------------------------------------

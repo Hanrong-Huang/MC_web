@@ -39,12 +39,12 @@ export class Past {
   begin(): void { for (const [a, t] of this.all) { t.far = 0; t.from = a.state; } }
 
   /** Everybody to where they were at `w`; `again` for each blow passed on the way. */
-  back(list: Actor[], w: number, dt: number, again: (a: Actor, dmg: number, heavy: boolean) => void): void {
+  back(list: Actor[], w: number, dt: number, again: (a: Actor, dmg: number, heavy: boolean) => void, mine: (a: Actor) => boolean = () => true): void {
     for (const a of list) {
       if (a.dead) continue;
       const t = this.all.get(a), l = t?.marks;
       if (!t || !l) continue;
-      if (l.length) this.put(a, t, l, w, dt);
+      if (l.length) { if (mine(a)) this.put(a, t, l, w, dt); else while (l.length > 1 && l[l.length - 1].w > w) l.pop(); } // (a friend's game takes that one back)
       while (t.blows.length && t.blows[t.blows.length - 1].w > w) { const b = t.blows.pop()!; again(a, b.dmg, b.heavy); if (a.dead) break; }
     }
   }

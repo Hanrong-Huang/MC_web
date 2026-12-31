@@ -17,9 +17,11 @@ import { m } from '../../i18n';
 import { WARN_SECS, type RiftSfx } from '../audio';
 import type { Actor, Hit, Kind } from '../run/Actors';
 import type { Run } from '../run/Run';
+import type { Told } from '../together/Band';
+import type { Prey } from '../together/Party';
 import { RiftUI } from '../run/UI';
 import { touchUI } from '../../ui/TouchControls';
-import { Arena, HAND_ON, HAND_WARN, RIM, SHEAR_ON, SHEAR_WARN, type Him } from './arena';
+import { Arena, HAND_ON, HAND_WARN, RIM, SHEAR_ON, SHEAR_WARN, type ArenaTold, type Him } from './arena';
 import type { Draw } from './draw';
 import type { Pack } from './foes';
 import { keeperModel, PIECES } from './keeperModel';
@@ -34,7 +36,7 @@ const DOT = 0.24;
 type Move = 'enter' | 'walk' | 'swing' | 'swung' | 'raise' | 'down' | 'call' | 'throw' | 'aim' | 'rush' | 'point' | 'push' | 'spread' | 'toll' | 'ring' | 'rest' | 'reel' | 'open' | 'hang' | 'mend' | 'shift' | 'spent' | 'gone';
 /** how far the hand he carries reaches */
 const REACH = 4.7;
-type Blow = 'swing' | 'slam' | 'hours' | 'cog' | 'rush' | 'hand' | 'bell' | 'shears';
+type Blow = 'rest' | 'swing' | 'slam' | 'hours' | 'cog' | 'rush' | 'hand' | 'bell' | 'shears';
 
 /** what helps, for whoever was caught twice */
 const HINTS: Record<string, () => ReturnType<typeof m>> = {
@@ -42,8 +44,12 @@ const HINTS: Record<string, () => ReturnType<typeof m>> = {
   rush: () => m('He is about to charge and cannot stop. Get off the red lane'), hand: () => m('You cannot jump the great hand. When it is almost upon you, hold {key}: it turns back and sweeps him away', { key: RiftUI.press(m('the clock button')) }), bell: () => m('The whole floor is falling. Hold {key} until every piece is back in its place', { key: RiftUI.press(m('the clock button')) }), shears: () => m('The two hands close on you from both sides. Hold {key}: they swing back and strike him', { key: RiftUI.press(m('the clock button')) }), again: () => m('The shadow is about to repeat his last blow. Get out of the ring, and lure him into it'), round: () => m('A ring is running at you. Jump as it reaches your feet'),
 };
 
+/** How he is, for the other games. */
+export interface KeeperTold { s: Move; t: number; p: [number, number, number, number]; ph: number; hp: number; max: number; q: number; l: number; a: ArenaTold }
+const r2 = (v: number): number => Math.round(v * 100) / 100;
+
 export class Keeper implements Him {
-  readonly maxHp = 1700;
+  maxHp = 1700;
   hp = this.maxHp;
   phase = 0;
   spent = false;
@@ -74,7 +80,64 @@ export class Keeper implements Him {
   get away(): boolean { return this.spent || this.state === 'enter' || this.state === 'shift' || this.state === 'gone' || this.state === 'open' || this.state === 'hang'; }
   private enter(s: Move): void { this.state = this.actor.state = s; this.t = 0; this.struck = false; this.due = 99; }
   private at(name: RiftSfx, pitch = 0, vol = 1, in_ = 0): void { this.run.sfx(name, { x: this.x, y: TOP + 2, z: this.z, pitch, vol, in: in_ }); }
-  private pd(): number { const p = this.run.player.pos; return Math.hypot(p.x - this.x, p.z - this.z); }
+  /** how far off you are, and whoever he is after */
+  private od(): number { const p = this.run.player.pos; return Math.hypot(p.x - this.x, p.z - this.z); }
+  private pd(): number { const p = this.prey.pos; return Math.hypot(p.x - this.x, p.z - this.z); }
+
+  // --- friends: every game plays him, and he does what whoever leads says ----------------------------------
+  led = true;
+  private preyId = -1;
+  private wrong = 0; private toldT = 0; private ex = 0; private ez = 0; private from: number | null = null;
+  private get prey(): Prey { const q = this.run.party; return q ? q.prey(this.preyId) : (this.run.player as unknown as Prey); }
+  tougher(k: number): void { this.maxHp = Math.round(this.maxHp * k); this.actor.maxHp = this.maxHp; }
+  /** up here, and on your feet */
+  private up(p: Prey): boolean { return !p.dead && p.pos.y > TOP - 4; }
+  private get here(): boolean { return !this.run.party || this.run.player.pos.y > TOP - 4; }
+  /** Whom next? Seldom the same one twice. */
+  private choose(): void {
+    const q = this.run.party;
+    if (!q) return;
+    const all = q.standing().filter((s) => this.up(s.p)), l = all.length > 1 && Math.random() < 0.75 ? all.filter((s) => s.id !== this.preyId) : all;
+    if (l.length) this.preyId = l[Math.floor(Math.random() * l.length)].id;
+  }
+  private tells(...t: Told): void { this.run.party?.level(...t); }
+  /** Whoever led is gone, or is back. */
+  lead(on: boolean): void { this.led = on; if (on) { this.choose(); this.wait = Math.max(this.wait, 0.5); } }
+  tell(): KeeperTold { return { s: this.state, t: r2(this.t), p: [r2(this.x), r2(this.y), r2(this.z), r2(this.yaw)], ph: this.phase, hp: r2(this.hp), max: this.maxHp, q: this.preyId, l: this.long, a: this.arena.tell() }; }
+  take(k: KeeperTold): void {
+    if (this.led || this.state === 'gone' || !k) return;
+    this.maxHp = this.actor.maxHp = k.max; this.preyId = k.q;
+    if (!this.spent) this.hp = k.s === 'spent' ? this.hp : k.hp;
+    const [x, y, z, yaw] = k.p; this.ex = x - this.x; this.ez = z - this.z;
+    if (Math.hypot(this.ex, this.ez) > 5) { this.x = x; this.z = z; this.ex = this.ez = 0; }
+    if (this.state === 'enter' && k.s !== 'enter') { this.phase = k.ph; this.y = y; this.yaw = yaw; this.long = k.l; this.enter(k.s); this.t = k.t; if (k.ph > 1) this.arena.part(true); } // (you have only just come)
+    else if (k.s === this.state) { this.wrong = 0; if (Math.abs(this.t - k.t) > 0.3) this.t = k.t; } else if (++this.wrong > 1) { // (word of it was lost)
+      this.wrong = 0;
+      if (k.s === 'spent') { this.phase = 3; this.fall(); } else if (k.ph > this.phase) this.shift(); else { this.put(); this.long = k.l; this.enter(k.s); this.t = k.t; this.y = y; }
+    }
+    this.arena.take(k.a);
+  }
+  hear(t: Told): void {
+    const n = t.slice(1) as number[];
+    if (this.led) { // what a friend did to him
+      if (t[0] === 'kd' && !this.away && this.state !== 'enter') { this.lose(n[0], t[2] as string); this.actor.hp = Math.max(2, this.hp); } else if (t[0] === 'kt') this.stagger('dot', 12);
+      return;
+    }
+    if (t[0] === 'kb') {
+      if (this.spent || this.state === 'enter' || this.state === 'shift') return;
+      this.preyId = n[1]; this.ex = n[2] - this.x; this.ez = n[3] - this.z; this.put(); this.last = t[1] as string; this.start(t[1] as Blow, t[5] as number[]);
+    } else if (t[0] === 'kh') { // something of his own got at him
+      const [how, dmg, secs, x, z] = t.slice(1) as [string, number, number, number, number];
+      this.x = x; this.z = z; this.ex = this.ez = 0;
+      if (secs > 0) this.throws(how, dmg, secs); else this.staggers(how, dmg);
+    } else if (t[0] === 'ks') { if (n[0] > this.phase) this.shift(); } else if (t[0] === 'kf') { if (!this.spent) { this.hp = 0; this.fall(); } }
+  }
+  /** A frame of being put right by them. */
+  private right(dt: number): void {
+    const q = this.run.party!;
+    if (this.led) { if (q.with && (this.toldT -= dt) <= 0) { this.toldT = 0.4; this.tells('k', this.tell()); } return; }
+    const k = 1 - Math.exp(-5 * dt); this.x += this.ex * k; this.z += this.ez * k; this.ex *= 1 - k; this.ez *= 1 - k;
+  }
   // --- the answer, once, for whoever died of the same blow twice: time runs back by itself --------------
   private help = ''; private going = 0;
   /** is it the tower that holds the key just now? */
@@ -83,6 +146,7 @@ export class Keeper implements Him {
   private lesson(dt: number): void {
     const A = this.arena, h = A.hands, p = this.run.player.pos, was = this.going;
     let now = false, over = false;
+    if (!this.here) return;
     if (this.away && !this.going) { this.help = ''; return; }
     if (this.help === 'hand' || this.help === 'shears') {
       over = !h && was > 0 || !!h?.gone;
@@ -94,8 +158,8 @@ export class Keeper implements Him {
     if (over || was > 3.5) { this.help = ''; this.going = 0; this.run.ui.say(m('That was {key}, held down. Now you try', { key: RiftUI.press(m('the clock button')) }), 3.2); return; }
     if (now) { this.going += dt; const t = this.pack.time; t.sand = Math.max(t.sand, 0.7); }
   }
-  private hit(dmg: number, x: number, z: number, push: number, by: string): boolean { return this.pack.strike(dmg, x, z, push, by); }
-  private warn(id: string, secs: number, trick = false, lasts = 0): void { this.log.blows[id] = (this.log.blows[id] ?? 0) + 1; this.run.blows.warn(id, { from: this.actor, secs, hint: HINTS[id]?.(), trick, lasts }); }
+  private hit(dmg: number, x: number, z: number, push: number, by: string): boolean { return this.here && this.pack.strike(dmg, x, z, push, by); }
+  private warn(id: string, secs: number, trick = false, lasts = 0): void { this.log.blows[id] = (this.log.blows[id] ?? 0) + 1; if (this.here) this.run.blows.warn(id, { from: this.actor, secs, hint: HINTS[id]?.(), trick, lasts }); }
 
   // --- being hit -------------------------------------------------------------------------
 
@@ -104,7 +168,7 @@ export class Keeper implements Him {
     const echo = h.from === 'world', open = this.open;
     if (open && !echo) this.pack.past.blow(a, this.pack.time.w, dmg, h.heavy);
     // (time stands still, for him as well: nothing turns a blow aside, though it isn't as if he lay open)
-    const still = this.run.great.on && !echo;
+    const still = (this.run.great.on || this.pack.time.still > 0) && !echo;
     a.dull = !open && !echo && !still && this.state !== 'rest';
     if (still && !open) dmg *= STILL;
     else if (!open && !echo) {
@@ -119,6 +183,11 @@ export class Keeper implements Him {
   }
   /** what is left of him; says how much of it counts for the body */
   private lose(dmg: number, how: string): number {
+    if (!this.led) { // (whoever leads says when it is enough)
+      this.tells('kd', r2(dmg), how); this.log.dealt[how] = (this.log.dealt[how] ?? 0) + dmg;
+      this.hp = Math.max(this.phase < 3 ? this.maxHp * (1 - this.phase / 3) + 1 : 1, this.hp - dmg);
+      return Math.min(dmg, this.actor.hp - 1);
+    }
     const floor = this.phase < 3 ? this.maxHp * (1 - this.phase / 3) : 0, was = this.hp;
     this.hp = Math.max(floor, this.hp - dmg); this.log.dealt[how] = (this.log.dealt[how] ?? 0) + was - this.hp;
     if (this.hp <= 0) this.fall(); else if (this.hp <= floor) this.shift();
@@ -128,16 +197,27 @@ export class Keeper implements Him {
   private own(dmg: number, how: string): void {
     this.actor.flash = 1; this.run.host.entities.onPlayerHit?.({ x: this.x, y: TOP + 3.6 + this.y, z: this.z }, Math.round(dmg), true, false);
     const c = this.run.combat; c.combo++; c['comboT'] = 2.4; c.tally.hits++; c.tally.best = Math.max(c.tally.best, c.combo);
-    this.lose(dmg, how); this.actor.hp = Math.max(2, this.hp);
+    if (this.led) this.lose(dmg, how);
+    this.actor.hp = Math.max(2, this.hp);
   }
   stagger(how: string, dmg: number): void {
     if (this.away) return;
+    if (!this.led) { if (how === 'dot') this.tells('kt'); return; } // (all the rest whoever leads sees as well)
+    this.tells('kh', how, dmg, 0, r2(this.x), r2(this.z));
+    this.staggers(how, dmg);
+  }
+  private staggers(how: string, dmg: number): void {
     this.log.reels++; this.put(); this.scatter(10); this.at('hitHeavy', 2); this.run.shake(0.25, 0.14); this.pack.time.give(0.7);
     if (this.state !== 'reel') { const l = Math.hypot(this.x, this.z) || 1; this.vx = -this.x / l * 2; this.vz = -this.z / l * 2; }
     this.enter('reel'); this.own(dmg, how);
   }
   thrown(how: string, dmg: number, secs: number): void {
-    if (this.away) return;
+    if (this.away || !this.led) return;
+    this.tells('kh', how, dmg, secs, r2(this.x), r2(this.z));
+    this.throws(how, dmg, secs);
+  }
+  private throws(how: string, dmg: number, secs: number): void {
+    if (this.run.party) this.arena.got(how);
     if (how === 'hand' || how === 'shears') this.run.blows.off(how); else if (this.arena.hands) { this.run.blows.off(this.arena.hands.kind); this.arena.hands.gone = true; } // (nobody pushes it any more)
     this.log.opens++; this.thrownBy = how; this.put(); this.long = secs; this.pack.time.give(1.6); this.hearts(4);
     if (!reducedMotion()) this.run.combat.stop = Math.max(this.run.combat.stop, 0.14);
@@ -146,15 +226,19 @@ export class Keeper implements Him {
     this.enter(how === 'fell' ? 'hang' : 'open'); this.own(dmg, how);
   }
   /** The key went down. Whoever does that just before a blow of his lands trips him. */
-  caught(): void { if (this.due < DOT && this.due > -0.12 && this.pd() < 6) { this.pack.dot(null); this.pack.seen.back++; this.stagger('dot', 12); } }
+  caught(): void { if (this.due < DOT && this.due > -0.12 && this.od() < 6) { this.pack.dot(null); this.pack.seen.back++; this.stagger('dot', 12); } }
 
   /** He goes on another way. */
   private shift(): void {
+    if (this.led) this.tells('ks', this.phase + 1);
     this.phase++; this.put(); this.arena.clear(true); this.enter('shift'); this.n = this.trick = 0; this.last = ''; this.hearts(10); this.pack.time.give(9); this.pack.past.clear();
     const two = this.phase === 2;
-    this.run.stage({ title: two ? m('The floor comes apart') : m('He has learnt from you'), sub: two ? m('The edge of the floor falls away. Stay near the middle') : m('Each of his blows now falls a second time'), at: this.pos, far: 10, high: 3.5, secs: 2.5, act: () => { if (two) this.arena.part(true); this.arena.ring(this.x, this.z, 14, 0); this.at('impact'); this.at('hour', -5); } });
+    const act = (): void => { if (two) this.arena.part(true); this.arena.ring(this.x, this.z, 14, 0); this.at('impact'); this.at('hour', -5); };
+    if (!this.here) { act(); return; }
+    this.run.stage({ title: two ? m('The floor comes apart') : m('He has learnt from you'), sub: two ? m('The edge of the floor falls away. Stay near the middle') : m('Each of his blows now falls a second time'), at: this.pos, far: 10, high: 3.5, secs: 2.5, act });
   }
   private fall(): void {
+    if (this.led) this.tells('kf');
     this.spent = true; this.put(); this.arena.clear(true); this.enter('spent');
     if (!reducedMotion()) this.run.combat.stop = 0.5;
     this.run.shake(0.6, 0.3); this.at('fall'); this.scatter(50);
@@ -166,8 +250,9 @@ export class Keeper implements Him {
   // --- what next ---------------------------------------------------------------------------
 
   private next(): void {
+    this.choose();
     const d = this.pd(), f = this.phase;
-    if (this.n >= (f === 3 ? 5 : 4)) { this.n = 0; this.enter('rest'); this.at('retry', -6, 0.5); return; }
+    if (this.n >= (f === 3 ? 5 : 4)) { this.n = 0; this.start('rest'); return; }
     this.n++; this.trick++;
     let pick: Blow;
     if (this.trick > (this.tricks ? 4 : 2) && !this.arena.hands && !this.arena.bell) { this.trick = 0; pick = f === 1 ? 'hand' : f === 2 ? 'bell' : this.tricks % 3 === 1 ? 'hand' : 'shears'; } else {
@@ -180,31 +265,43 @@ export class Keeper implements Him {
     this.start(pick);
   }
   /** (tests ask for one) */
-  start(b: Blow): void {
-    const p = this.run.player.pos, quick = this.phase === 3 ? 0.82 : 1, a = Math.atan2(p.x, -p.z);
+  start(b: Blow, g: number[] = []): void {
+    const p = this.prey.pos, quick = this.phase === 3 ? 0.82 : 1; let a = Math.atan2(p.x, -p.z);
+    if (this.led) { // (what is left to chance is settled here, for all of them)
+      if (b === 'hours') g = this.places(); else if (b === 'hand') { const dir = Math.random() < 0.5 ? 1 : -1; g = [a - dir * 1.9, dir]; } else if (b === 'shears') g = [a]; else if (b === 'bell' && this.run.party) g = [this.arena.hour(p.x, p.z)];
+      this.tells('kb', b, this.preyId, r2(this.x), r2(this.z), g);
+    } else if (!g.length && (b === 'hand' || b === 'shears')) return;
+    if (b === 'rest') { this.enter('rest'); this.at('retry', -6, 0.5); return; }
     if (b === 'swing') { this.enter('swing'); this.warn('swing', 0.85 * quick); this.at('warnSweep', 2, 0.7, 0); }
     else if (b === 'slam') { this.enter('raise'); this.warn('slam', 1.15 * quick); }
-    else if (b === 'hours') this.call();
+    else if (b === 'hours') this.call(g);
     else if (b === 'cog') { this.enter('throw'); this.left = this.phase === 3 ? 3 : 2; this.warn('cog', 0.75); this.at('warnSweep', 5, 0.8, 0); }
     else if (b === 'rush') { this.enter('aim'); this.lane = this.signs.get(SIGN.LANE, 0, 0, 1.5, 7); this.warn('rush', 0.85 * quick); this.at('warnSweep', 0, 1, 0); }
     else {
       const t = this.pack.time; this.tricks++; t.sand = Math.max(t.sand, Math.min(t.max, b === 'hand' ? 2.4 : 3.4)); // (the glass is turned over for you)
-      if (b === 'hand') { const dir = Math.random() < 0.5 ? 1 : -1; this.sway = dir; this.arena.hand(a - dir * 1.9, dir, this.phase === 3 ? 2.7 : 3.1); this.enter('point'); this.warn('hand', HAND_WARN + HAND_ON, true, 2.6); this.at('warnWind', 0, 1, Math.max(0, HAND_WARN - WARN_SECS.warnWind)); }
-      else if (b === 'shears') { this.arena.shears(a, 2.5); this.enter('spread'); this.warn('shears', SHEAR_WARN + SHEAR_ON, true, 1.4); this.at('warnWind', -3, 1, Math.max(0, SHEAR_WARN - WARN_SECS.warnWind)); }
-      else { this.enter('toll'); this.warn('bell', 3.2, true, 3); this.at('warnWind', -5, 1, 0); }
+      if (b === 'hand') { const dir = g[1] as 1 | -1; this.sway = dir; this.arena.hand(g[0], dir, this.phase === 3 ? 2.7 : 3.1); this.enter('point'); this.warn('hand', HAND_WARN + HAND_ON, true, 2.6); this.at('warnWind', 0, 1, Math.max(0, HAND_WARN - WARN_SECS.warnWind)); }
+      else if (b === 'shears') { a = g[0]; this.arena.shears(a, 2.5); this.enter('spread'); this.warn('shears', SHEAR_WARN + SHEAR_ON, true, 1.4); this.at('warnWind', -3, 1, Math.max(0, SHEAR_WARN - WARN_SECS.warnWind)); }
+      else { this.enter('toll'); this.from = g[0] ?? null; this.warn('bell', 3.2, true, 3); this.at('warnWind', -5, 1, 0); }
     }
     this.teach(b);
   }
   /** The hours come down: where you stand, between you and him, and round about. */
-  private call(): void {
+  private call(g: number[]): void {
     this.enter('call'); this.warn('hours', 1.15); this.at('warnTiles', -5, 1, 1.15 - WARN_SECS.warnTiles);
-    const p = this.run.player.pos, n = this.phase === 1 ? 4 : 3, k = this.pd() > 6 ? 0.5 : 0.75, off = Math.random() * 6.28, most = this.phase === 1 ? 16 : RIM - 2.4;
+    for (let i = 0; i < g.length; i += 3) this.arena.weight(g[i], g[i + 1], g[i + 2]);
+  }
+  /** x, z, how much later, of each */
+  private places(): number[] {
+    const l: number[] = [], p = this.prey.pos, n = this.phase === 1 ? 4 : 3, k = this.pd() > 6 ? 0.5 : 0.75, off = Math.random() * 6.28, most = this.phase === 1 ? 16 : RIM - 2.4;
     for (let i = 0; i < n; i++) {
       let x = i === 0 ? p.x : i === 1 ? this.x + (p.x - this.x) * k + (p.x - this.x) * 0 : p.x + Math.sin(off + i * 2.1) * 5.2, z = i === 0 ? p.z : i === 1 ? this.z + (p.z - this.z) * k : p.z + Math.cos(off + i * 2.1) * 5.2;
       const r = Math.hypot(x, z); if (r > most) { x *= most / r; z *= most / r; }
       if (i === 1 && Math.hypot(x - p.x, z - p.z) < 3) continue;
-      this.arena.weight(x, z, i * 0.12);
+      l.push(x, z, i * 0.12);
     }
+    // (one more for everybody else up here)
+    if (this.run.party) for (const s of this.run.party.standing()) if (s.id !== this.preyId && this.up(s.p) && Math.hypot(s.p.pos.x, s.p.pos.z) < most) l.push(r2(s.p.pos.x), r2(s.p.pos.z), 0.24);
+    return l;
   }
 
   // --- each frame -----------------------------------------------------------------------------
@@ -229,7 +326,8 @@ export class Keeper implements Him {
     const run = this.run, p = run.player, arena = this.arena, quick = this.phase === 3 ? 0.82 : 1;
     this.t += dt; this.moved = 0; this.clang = Math.max(0, this.clang - dt * 4); this.due -= dt;
     arena.update(step, dt); if (this.help) this.lesson(dt);
-    const px = p.pos.x, pz = p.pos.z;
+    if (run.party) { this.right(dt); if (this.led && !this.up(this.prey)) this.choose(); }
+    const q_ = this.prey, px = q_.pos.x, pz = q_.pos.z, ox = p.pos.x, oz = p.pos.z;
     // nothing under his feet any more
     if (!this.away && this.y < 0.5 && !arena.firm(this.x, this.z)) { arena.did.fell = (arena.did.fell ?? 0) + 1; this.thrown('fell', 60, 5); }
     switch (this.state) {
@@ -247,7 +345,7 @@ export class Keeper implements Him {
         if (this.pd() > 3) this.step(px, pz, step < 0 ? v * 1.25 : v, dt); // (he makes for you while you are busy)
         else if (this.thin < 0.7) this.step(this.x + (this.x < px ? -4 : 4), this.z, v, dt); // (out of the picture's way)
         else if (this.pd() < 2.3) this.step(this.x * 2 - px, this.z * 2 - pz, v * 0.8, dt); // (and leaves you room to stand)
-        if (step >= 0 && (this.wait -= dt) <= 0 && !p.dead) this.next();
+        if (step >= 0 && (this.wait -= dt) <= 0 && this.led && !q_.dead) this.next();
         break;
       }
       case 'swing': { // the hand he carries, once across in front of him
@@ -256,7 +354,7 @@ export class Keeper implements Him {
         if (this.t < W * 0.5) { this.look(px, pz, 9, dt); this.step(px, pz, 3.2, dt); }
         const x = this.x - Math.sin(this.yaw) * 2.1, z = this.z - Math.cos(this.yaw) * 2.1; if (this.mark) { this.mark.x = this.x; this.mark.z = this.z; this.mark.yaw = this.yaw; this.mark.k = k; }
         this.due = W - this.t; this.actor.heat = Math.max(this.actor.heat, k * 0.4);
-        if (k >= 1) { if (this.mark) this.mark.on = false; this.mark = null; this.enter('swung'); this.at('sweep', -2); if (this.pd() < REACH + 0.1 && (this.pd() < 1.3 || Math.abs(turnTo(this.yaw, Math.atan2(this.x - px, this.z - pz))) < 1.15 + 0.3 / Math.max(1, this.pd())) && p.pos.y - TOP < 1.9) this.hit(4, this.x, this.z, 9, 'swing'); this.echo('swing', x, z, 2.9); }
+        if (k >= 1) { if (this.mark) this.mark.on = false; this.mark = null; this.enter('swung'); this.at('sweep', -2); if (this.od() < REACH + 0.1 && (this.od() < 1.3 || Math.abs(turnTo(this.yaw, Math.atan2(this.x - ox, this.z - oz))) < 1.15 + 0.3 / Math.max(1, this.od())) && p.pos.y - TOP < 1.9) this.hit(4, this.x, this.z, 9, 'swing'); this.echo('swing', x, z, 2.9); }
         break;
       }
       case 'swung': if (this.t > 0.6) this.resume(0.4); break;
@@ -270,7 +368,7 @@ export class Keeper implements Him {
         if (k >= 1) {
           const x = q?.x ?? px, z = q?.z ?? pz; if (q) q.on = false; this.mark = null;
           this.enter('down'); run.sfx('impact', { x, y: TOP, z }); run.shake(0.4, 0.26); arena.dust(x, z, 26, 7);
-          if (Math.hypot(px - x, pz - z) < 2.75 && p.pos.y - TOP < 1.6) this.hit(5, this.x, this.z, 9, 'slam');
+          if (Math.hypot(ox - x, oz - z) < 2.75 && p.pos.y - TOP < 1.6) this.hit(5, this.x, this.z, 9, 'slam');
           arena.ring(x, z, 9.5, 3, 'slam'); this.echo('slam', x, z, 3);
           if (Math.hypot(x, z) > RIM - 1) arena.drop(arena.hour(x, z));
         }
@@ -299,7 +397,7 @@ export class Keeper implements Him {
       }
       case 'rush': {
         const k = this.t / 0.62; this.step(this.x + this.dx * 5, this.z + this.dz * 5, 25 * (1 - k * 0.5), dt, true);
-        if (!this.struck && this.pd() < 2 && p.pos.y - TOP < 2.5) { this.struck = true; this.hit(4, this.x - this.dx, this.z - this.dz, 10, 'rush'); }
+        if (!this.struck && this.od() < 2 && p.pos.y - TOP < 2.5) { this.struck = true; this.hit(4, this.x - this.dx, this.z - this.dz, 10, 'rush'); }
         if (particles.room(0.6)) arena.dust(this.x, this.z, 2, 2);
         if (k >= 1) this.resume(0.75);
         break;
@@ -321,7 +419,7 @@ export class Keeper implements Him {
       }
       case 'toll': // into the middle, and the hand goes up over the bell of the face
         this.step(0, 0, 11, dt, true); this.look(px, pz, 5, dt); this.actor.heat = Math.max(this.actor.heat, clamp01(this.t) * 0.5);
-        if (this.t > 0.9) { this.enter('ring'); arena.startBell(arena.hour(px, pz)); this.at('hour', -7); run.shake(0.4, 0.2); }
+        if (this.t > 0.9) { this.enter('ring'); arena.startBell(this.from ?? arena.hour(px, pz)); this.at('hour', -7); run.shake(0.4, 0.2); }
         break;
       case 'ring': this.look(px, pz, 2, dt); if (!arena.bell) this.resume(0.9); break;
       case 'rest': if (this.t > 1.5) this.resume(0.3); break;
@@ -329,7 +427,7 @@ export class Keeper implements Him {
       case 'open': this.slide(dt, 5); if (this.t > this.long) this.enter('mend'); break;
       case 'hang': { const r = Math.hypot(this.x, this.z) || 1, k = clamp01(this.t / 0.25), w = RIM - 0.4; this.x += (this.x / r * w - this.x) * k; this.z += (this.z / r * w - this.z) * k; this.y = damp(this.y, -2, 9, dt); this.look(0, 0, 8, dt); if (this.t > this.long) { this.x *= (w - 2.4) / w; this.z *= (w - 2.4) / w; this.enter('mend'); } break; }
       case 'mend': this.y = damp(this.y, 0, 12, dt); if (!this.struck) { this.struck = true; this.at('gate', 2, 0.7); this.mark = this.signs.get(SIGN.DISC, this.x, this.z, 3); this.warn('round', 0.7); } if (this.mark) this.mark.k = clamp01(this.t / 0.7); if (this.t > 0.7) { this.y = 0; this.put(); arena.ring(this.x, this.z, 7, 2); this.at('impact', 0, 0.6); run.shake(0.2, 0.12); this.n = 0; this.resume(0.5); } break;
-      case 'shift': this.y = damp(this.y, 0, 9, dt); this.step(0, 0, 9, dt, true); this.look(px, pz, 5, dt); if (!run.show.on && this.t > 0.3) { this.y = 0; this.resume(0.5); } break;
+      case 'shift': this.y = damp(this.y, 0, 9, dt); this.step(0, 0, 9, dt, true); this.look(px, pz, 5, dt); if (!run.show.on && this.t > (run.party ? 2.6 : 0.3)) { this.y = 0; this.resume(0.5); } break;
       case 'spent': this.y = damp(this.y, 0, 5, dt); this.step(0, 0, 2, dt, true); if (this.t > 0.8) this.look(this.x, this.z + 9, 3, dt); // (so that the small one inside is seen)
         break;
       case 'gone': break;
