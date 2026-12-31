@@ -51,6 +51,27 @@ export class Plane {
     for (const m of this.motes) m.got = false;
     this.place();
   }
+  /** friends in the air, each on a plane of their own */
+  private guests = new Map<number, { mesh: THREE.Mesh; at: { x: number; y: number; z: number }; y0: number }>();
+  flies(id: number, on: boolean): void {
+    const g = this.guests.get(id);
+    if (!on) { if (g) { this.run.scene.remove(g.mesh); this.guests.delete(id); } return; }
+    if (g) return;
+    const mesh = new THREE.Mesh(this.mesh.geometry, this.mesh.material); this.run.scene.add(mesh);
+    this.guests.set(id, { mesh, at: { x: PLANE.x, y: PLANE.y + 0.86, z: PLANE.z }, y0: PLANE.y });
+  }
+  seat(id: number): { x: number; y: number; z: number } | null { return this.guests.get(id)?.at ?? null; }
+  private others(dt: number): void {
+    const party = this.run.party;
+    for (const [id, g] of this.guests) {
+      const m = party?.mates.get(id);
+      if (!m || m.dead) { this.flies(id, false); continue; }
+      const k = 1 - Math.exp(-7 * dt), a = g.at;
+      a.x += (m.pos.x - a.x) * k; a.y += (m.pos.y - a.y) * k; a.z += (m.pos.z - a.z) * k;
+      const vy = dt > 0 ? (a.y - g.y0) / dt : 0; g.y0 = a.y;
+      g.mesh.position.set(a.x, a.y - 0.31, a.z); g.mesh.rotation.order = 'YXZ'; g.mesh.rotation.set(Math.sin(this.t * 1.3 + id) * 0.05, Math.atan2(UZ, -UX), Math.max(-0.35, Math.min(0.35, -vy * 0.05)));
+    }
+  }
   private x(): number { return PLANE.x + UX * this.s; }
   private z(): number { return PLANE.z + UZ * this.s; }
   private place(): void {
@@ -65,6 +86,7 @@ export class Plane {
     for (const o of this.things) o.mesh.visible = near && this.state !== 'there';
     this.mesh.visible = near;
     if (!near || dt <= 0) return;
+    if (this.guests.size) this.others(dt);
     const run = this.run, p = run.player;
     this.t += dt; this.tip *= Math.exp(-3 * dt);
     if (this.state === 'wait') {
@@ -81,6 +103,7 @@ export class Plane {
     this.place();
   }
   private off(): void {
+    this.run.party?.level('fly', 1);
     this.state = 'fly'; this.t = 0; this.vy = 3.6; this.size.held = true;
     this.run.view.set(FLIGHT); this.run.sfx('dive');
   }
@@ -117,12 +140,13 @@ export class Plane {
     void dt;
     this.carry();
     if (k < 1) return;
+    this.run.party?.level('fly', 0);
     this.state = 'there'; this.vy = 0; this.size.held = false;
     this.run.sfx('swish', { pitch: 2 }); this.run.view.set(ALONG);
     const p = this.run.player; p.vel.x = 3; p.pos.z = LINE;
   }
   private carry(): void { const p = this.run.player; p.pos.x = this.x(); p.pos.y = this.y + 0.86; p.pos.z = this.z(); p.vel.x = UX * 0.1; p.vel.z = 0; p.vel.y = 0; p.onGround = true; p.clearFall(); }
-  dispose(): void { for (const m of [this.mesh, ...this.things.map((o) => o.mesh)]) { this.run.scene.remove(m); m.geometry.dispose(); } }
+  dispose(): void { for (const id of [...this.guests.keys()]) this.flies(id, false); for (const m of [this.mesh, ...this.things.map((o) => o.mesh)]) { this.run.scene.remove(m); m.geometry.dispose(); } }
 }
 
 /** What moves on the shelf. */
@@ -162,7 +186,7 @@ export class ShelfLife {
   /** It passes over a bean, not over you. */
   private swing(dt: number): void {
     const run = this.run, p = run.player;
-    this.bobT += dt;
+    if (run.party) this.bobT = run.party.clock; else this.bobT += dt; // (friends see it swing alike)
     const u = Math.sin(this.bobT * 1.75) * 0.62, x = 98.5 + Math.sin(u) * 10.4, y = UPPER + 13 - Math.cos(u) * 10.4;
     this.bob.rotation.z = u;
     if (Math.abs(Math.cos(this.bobT * 1.75)) > 0.995 && Math.abs(p.pos.x - 98) < 20) run.sfx('swish', { x, y, z: LINE, pitch: -5, vol: 0.5 });
@@ -171,7 +195,12 @@ export class ShelfLife {
   /** To and fro over the gap; it carries whoever stands on it. */
   private roll(dt: number): void {
     const p = this.run.player, was = this.wx, top = LOWER + 0.02;
-    if (this.wait > 0) this.wait -= dt; else { this.wx += this.wdir * 3.6 * dt; if (this.wx < 91.6 || this.wx > 108.4) { this.wx = Math.max(91.6, Math.min(108.4, this.wx)); this.wdir = -this.wdir; this.wait = 1.5; this.run.sfx('block', { x: this.wx, y: LOWER, z: LINE, pitch: -4, vol: 0.5 }); } }
+    if (this.run.party) { // (by the clock they all have: 16.8 blocks there, a rest, and back)
+      const go = 16.8 / 3.6, T = (this.run.party.clock % (2 * go + 3) + 2 * go + 3) % (2 * go + 3), to = this.run.t < 1 ? 99 : 9 * dt;
+      const at = T < go ? 108.4 - T * 3.6 : T < go + 1.5 ? 91.6 : T < 2 * go + 1.5 ? 91.6 + (T - go - 1.5) * 3.6 : 108.4;
+      this.wx += Math.max(-to, Math.min(to, at - this.wx));
+      this.wait = T < go ? 0 : T < go + 1.5 ? go + 1.5 - T : T < 2 * go + 1.5 ? 0 : 2 * go + 3 - T;
+    } else if (this.wait > 0) this.wait -= dt; else { this.wx += this.wdir * 3.6 * dt; if (this.wx < 91.6 || this.wx > 108.4) { this.wx = Math.max(91.6, Math.min(108.4, this.wx)); this.wdir = -this.wdir; this.wait = 1.5; this.run.sfx('block', { x: this.wx, y: LOWER, z: LINE, pitch: -4, vol: 0.5 }); } }
     this.wagon.position.set(this.wx, LOWER - 0.9 + 0.04, 7.8);
     const on = !p.dead && Math.abs(p.pos.x - this.wx) < 2.55 + p.box.w / 2 && p.pos.y > top - 0.7 && p.pos.y < top + 0.25 && p.vel.y <= 0.1;
     this.riding = on;

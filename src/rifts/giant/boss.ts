@@ -15,7 +15,7 @@
 
 import * as THREE from 'three';
 import { m } from '../../i18n';
-import { clamp01, damp, reducedMotion, smooth, smoother } from '../../engine/ease';
+import { clamp01, damp, reducedMotion, smooth, smoother, turnTo } from '../../engine/ease';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import { bake, instantiate, Kit, type Joints, type Template } from '../../engine/mobs/rig';
 import type { Model } from '../../engine/mobs/parts';
@@ -25,6 +25,8 @@ import { shimmer } from '../city/foeLights';
 import { SIGN, type Sign } from '../city/signs';
 import type { RiftBoss } from '../run/Boss';
 import type { Run } from '../run/Run';
+import type { Prey } from '../together/Party';
+import type { Told } from '../together/Band';
 import type { Band } from './band';
 import { CatBody } from './cat';
 import { KINDS, ring } from './foes';
@@ -43,6 +45,10 @@ const HALF = 2.5, CATCH = 3.3;
 /** from the sign to the blow: the tail, both paws */
 const TAIL = 1.05, REAR = 1.5;
 type Move = 'under' | 'out' | 'prowl' | 'stalk' | 'gather' | 'leap' | 'land' | 'swipe' | 'tail' | 'inhale' | 'rear' | 'slam' | 'steam' | 'over' | 'stuck' | 'free' | 'inside' | 'hurt' | 'wind down' | 'asleep';
+
+/** How it is, for the other games: state, seconds, where; who, from and to, the box it goes for, the boxes. */
+export interface CatTold { s: Move; t: number; p: number[]; c: number; ph: number; q: number; f: number[]; b: number; n: number[]; k: Crate['state'][] }
+const r2 = (v: number): number => Math.round(v * 100) / 100;
 
 /** What was driving it: a ball of dust with eyes. */
 const fluffModel: Model = (k) => {
@@ -109,13 +115,92 @@ export class CatBoss implements RiftBoss {
   /** how loose the next wheel sits already (it was stamped at) */
   private loose = 0;
   /** A foot came down beside it: something inside comes loose, and it crouches with its ears back. */
-  jar(share: number): void {
+  jar(share: number, told = false): void {
     if (!this.on || this.within || this.busy) return;
+    if (!this.led) this.tells('kjar', share);
     this.loose = Math.min(0.45, this.loose + share); this.wait = Math.max(this.wait, 1.6);
     this.run.sfx('cog', this.at()); this.run.sfx('warnPurr', { ...this.at(), pitch: 5, vol: 0.6 });
-    this.run.host.entities.onPlayerHit?.(this.at(), Math.round(share * 100), true, false);
+    if (!told) this.run.host.entities.onPlayerHit?.(this.at(), Math.round(share * 100), true, false);
   }
   get within(): boolean { return this.state === 'inside'; }
+
+  // --- friends: every game plays it; whoever leads says what it does next and where it is --------------
+
+  private preyId = -1; private toldT = 0; private said = ''; private before: Move = 'under'; private asked = 0;
+  private get led(): boolean { const q = this.run.party; return !q || q.leads; }
+  /** whom it is after */
+  private get prey(): Prey { const q = this.run.party; return q ? q.prey(this.preyId) : (this.run.player as unknown as Prey); }
+  private at_({ p }: { p: Prey }): boolean { return p.pos.x < 38 && p.pos.z < 48 && p.pos.y < F + 24; }
+  private get there(): { id: number; p: Prey }[] { return this.run.party!.standing().filter((s) => this.at_(s)); }
+  private choose(): void {
+    if (!this.run.party) return;
+    const all = this.there, l = all.length > 1 && Math.random() < 0.7 ? all.filter((s) => s.id !== this.preyId) : all;
+    if (l.length) this.preyId = l[Math.floor(Math.random() * l.length)].id;
+  }
+  private tells(...t: Told): void { this.run.party?.level(...t); }
+  tell(): CatTold {
+    const c = this.body, s = this.sign;
+    return { s: this.state, t: r2(this.t), p: [c.pos.x, c.pos.y, c.pos.z, c.yaw].map(r2), c: this.cogs, ph: this.phase, q: this.preyId, f: [this.from.x, this.from.z, this.to.x, this.to.z, s?.x ?? 0, s?.z ?? 0].map(r2), b: this.crate ? this.crates.indexOf(this.crate) : -1,
+      n: [this.twice, this.quick ? 1 : 0, this.then ? 1 : 0, this.n, r2(this.loose)], k: this.crates.map((k) => k.state) };
+  }
+  /** `now`: you have just come. */
+  take(d: CatTold, now = false): void {
+    if (!d || !this.body.shown || this.led || this.busy || this.cogs >= 3 || this.won) return;
+    const c = this.body, inside = d.s === 'inside';
+    this.preyId = d.q; this.loose = this.within ? 0 : d.n[4];
+    d.k.forEach((st, i) => { const k = this.crates[i]; if (k.state === st) return; if (st === 'coming' && k.state === 'flat') { k.state = 'coming'; k.t = 0; k.yaw = Math.atan2(k.x - NEST.x, k.z - NEST.z); } else if (now && k.state === 'up' && st !== 'up') { this.solid(k, false); k.state = 'flat'; } });
+    if (now) { this.cogs = d.c; this.phase = d.ph; if (d.s !== 'under') this.props.shut('quilt', true, true); }
+    // in there together, and out again
+    if (inside !== this.within) { if (inside ? !this.run.retrying : d.c > this.cogs) void this.go(inside); if (inside || this.within) return; }
+    if (inside || this.phase === 0 && d.s === 'under') return;
+    this.cogs = d.c; if (d.s !== 'under') this.phase = d.ph;
+    const [x, y, z, yaw] = d.p, off = Math.hypot(x - c.pos.x, z - c.pos.z);
+    [this.twice, , , this.n] = d.n;
+    if (d.s !== this.state) {
+      if (d.s === this.before && this.t < 0.45 && !now) return; // (word from a moment ago: here it has gone on already)
+      this.quick = !!d.n[1]; this.then = !!d.n[2];
+      [this.from.x, this.from.z, this.to.x, this.to.z] = d.f; this.crate = d.b < 0 ? null : this.crates[d.b];
+      switch (d.s) {
+        case 'out': this.wakes(); break;
+        case 'gather': { const tw = this.twice; this.gather(this.quick); this.twice = tw; break; }
+        case 'leap': { const g = this.sign; this.enter('leap'); this.sign = g; this.run.sfx('dive', this.at()); break; }
+        case 'swipe': this.hits(); break;
+        case 'tail': this.tailed(); break;
+        case 'inhale': this.breathe(); break;
+        case 'rear': this.rears(); break;
+        case 'steam': this.drop(); this.steams(); break;
+        case 'over': this.topple(true); break;
+        case 'stuck': if (this.crate) this.stick(); break;
+        case 'prowl': this.drop(); this.enter('prowl'); break;
+        default: this.drop(); this.enter(d.s);
+      }
+      this.t = d.t;
+    } else if (Math.abs(this.t - d.t) > 0.25) this.t = d.t;
+    if (this.state === 'leap') { [this.from.x, this.from.z, this.to.x, this.to.z] = d.f; this.crate = d.b < 0 ? null : this.crates[d.b]; }
+    if (this.sign && (this.state === 'gather' || this.state === 'leap')) { this.sign.x = d.f[4] || this.sign.x; this.sign.z = d.f[5] || this.sign.z; }
+    const e = off > 5 || now ? 1 : off > 0.25 ? 0.4 : 0;
+    if (this.state !== 'leap' || now) { c.pos.x += (x - c.pos.x) * e; c.pos.z += (z - c.pos.z) * e; if (now) c.pos.y = y; }
+    if (Math.abs(turnTo(c.yaw, yaw)) > 0.12) c.yaw += turnTo(c.yaw, yaw) * 0.4;
+  }
+  hear(t: Told): void {
+    const n = t[1] as number;
+    switch (t[0]) {
+      case 'k': this.take(t[1] as CatTold); break;
+      case 'kmeet': if (this.led && this.state === 'under' && this.phase === 0) this.wakes(); break;
+      case 'kover': if (this.on && !this.within && !this.busy && this.state !== 'over') this.topple(true); break;
+      case 'klure': if (this.led && this.cogs === 0) { this.lure = this.crates[n]; this.lureT = 5; this.lurer = t[2] as number; this.body.want.ears = 1; } break;
+      case 'kin': if (this.led && this.on && !this.within) void this.go(true); break;
+      case 'kjar': if (this.led) this.jar(n, true); break;
+    }
+  }
+  /** This game leads now. */
+  lead(): void { if (this.on && !this.within) { this.choose(); this.wait = Math.max(this.wait, 0.6); this.said = ''; } }
+  /** What runs about by its feet is gone. */
+  private sweep(): void {
+    const party = this.run.party, l = this.run.actors;
+    if (!party) { l.clear(); return; }
+    for (const a of [...l.list]) if (!a.dead && a.kind.id !== 'cog' && party.owns(a)) { party.gone(a); l.away(a); }
+  }
 
   private show(on: boolean): void { this.body.show(on); this.fluff.group.visible = false; for (const c of this.crates) c.mesh.visible = on; }
 
@@ -152,6 +237,7 @@ export class CatBoss implements RiftBoss {
     this.solid(c, true);
   }
   private enter(s: Move): void {
+    if (s !== this.state) this.before = this.state;
     this.state = s; this.t = 0;
     Object.assign(this.body.want, { crouch: 0, reach: 0, lookX: 0, lookY: 0, lids: 0.05, jaw: 0, ears: 0.2, tail: 0.4, rear: 0, lie: 0, over: 0, rise: 0, shake: 0, paw: 0, hatch: 0, key: 1.5 + this.cogs * 2.5 });
   }
@@ -166,32 +252,38 @@ export class CatBoss implements RiftBoss {
 
   // --- in and out ---------------------------------------------------------------------------------------------
 
+  /** At the way in, small, and seen from the side. (a friend who comes back from the camp too, while the others are still in there) */
+  seated(n = this.cogs): void {
+    const run = this.run, p = run.player, s = run.map.all('in')[n];
+    this.sizes.set(0.25);
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 3; dx++) run.world.ensureChunk(Math.floor(s.x / 16) + dx, Math.floor(s.z / 16) + dz);
+    p.pos = { x: s.x + (run.party ? 0.7 * run.party.standing().filter((q) => q.id < run.party!.me).length : 0), y: s.y + 0.01, z: s.z }; p.vel = { x: 0, y: 0, z: 0 }; p.clearFall();
+    run.view.set({ kind: 'side', yaw: 0, on: { x: 0, z: IN.z }, dist: 17, lift: 2.6, wide: 13.5, tall: 56 }, 0); run.view.cut();
+  }
   private async go(inward: boolean): Promise<void> {
     if (this.busy) return;
     this.busy = true;
     const run = this.run, p = run.player, n = this.cogs;
+    if (run.party) { if (inward) this.tells('kin'); run.party.lift(); }
     this.sizes.held = true; p.untouchable = true;
     run.sfx(inward ? 'shrink' : 'grow', { pitch: 3 });
     await run.host.cover(0.16);
-    if (p.dead || this.phase === 0) { this.busy = false; this.sizes.held = false; p.untouchable = false; void run.host.lift(0.2); return; }
+    if ((p.dead && !(run.party && !inward)) || this.phase === 0) { this.busy = false; this.sizes.held = false; p.untouchable = false; void run.host.lift(0.2); return; }
     if (inward) {
       this.log.ins++;
       this.enter('inside'); this.drop();
-      this.sizes.set(0.25);
-      const s = run.map.all('in')[n];
-      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 3; dx++) run.world.ensureChunk(Math.floor(s.x / 16) + dx, Math.floor(s.z / 16) + dz);
-      p.pos = { x: s.x, y: s.y + 0.01, z: s.z }; p.vel = { x: 0, y: 0, z: 0 }; p.clearFall();
-      run.actors.clear();
+      this.seated(n);
+      this.sweep();
       this.works.enter(n);
-      { const w = this.works.wheel!; w.hp = w.maxHp * (1 - this.loose); this.loose = 0; }
-      run.view.set({ kind: 'side', yaw: 0, on: { x: 0, z: IN.z }, dist: 17, lift: 2.6, wide: 13.5, tall: 56 }, 0); run.view.cut();
+      if (this.works.wheel) { const w = this.works.wheel; w.hp = w.maxHp * (1 - this.loose); if (run.party) run.party.add(w); this.loose = 0; }
     } else {
-      this.cogs++;
-      this.works.leave(); run.actors.clear();
+      this.cogs = n + 1;
+      { const w = this.works.wheel; if (w && !w.dead && run.party?.owns(w)) { run.party.gone(w); run.actors.away(w); } }
+      this.works.leave(); this.sweep();
       run.view.set(null, 0); run.view.cut();
       const c = this.body;
       // out by the keyhole and away from it, at full size
-      const h = c.spot('plate', 0, 0, 0), u = Math.atan2(NEST.x - h.x, NEST.z - h.z), x = h.x + Math.sin(u) * 3.5, z = h.z + Math.cos(u) * 3.5;
+      const h = c.spot('plate', 0, 0, 0), u = Math.atan2(NEST.x - h.x, NEST.z - h.z) + (run.party ? 0.5 * run.party.standing().filter((q) => q.id < run.party!.me).length : 0), x = h.x + Math.sin(u) * 3.5, z = h.z + Math.cos(u) * 3.5;
       p.pos = { x, y: F + 3.2, z }; p.vel = { x: Math.sin(u) * 7, y: 5, z: Math.cos(u) * 7 }; p.clearFall(); this.sizes.set(1);
       p.yaw = Math.atan2(p.pos.x - c.pos.x, p.pos.z - c.pos.z); p.pitch = 0.1;
       this.enter('hurt');
@@ -210,6 +302,8 @@ export class CatBoss implements RiftBoss {
   update(dt: number, real: number): void {
     if (!this.body.shown) return;
     const c = this.body;
+    const party = this.run.party;
+    if (party && this.phase > 0 && this.cogs < 3 && !this.busy && party.leads && party.with && ((this.toldT -= real) <= 0 || this.said !== this.state)) { this.toldT = 0.15; this.said = this.state; this.tells('k', this.tell()); }
     if (dt > 0) { this.t += dt; if (!this.within) this.acts(dt); else this.workson(dt); }
     for (const k of this.crates) this.crateMoves(k, dt);
     if (dt > 0) c.update(dt);
@@ -230,13 +324,17 @@ export class CatBoss implements RiftBoss {
   }
 
   private acts(dt: number): void {
-    const run = this.run, p = run.player, c = this.body, w = c.want, q = this.pace, d = this.pd();
+    const run = this.run, p = run.player, c = this.body, w = c.want, q = this.pace, d = this.pd(), h_ = this.prey, e = this.run.party ? Math.hypot(h_.pos.x - c.pos.x, h_.pos.z - c.pos.z) : d, led = this.led; // (p, d: you; h_, e: whom it is after)
+    if (run.party && led && (h_.dead || !this.at_({ p: h_ })) && this.phase > 0) this.choose();
     switch (this.state) {
       case 'under': {
         const l = Math.hypot(p.pos.x - NEST.x, p.pos.z - NEST.z);
         this.omen = p.pos.y < F + 8 && !p.dead ? clamp01((20 - l) / 11) : 0;
         w.lie = 1; w.lids = this.omen > 0.35 ? (this.t % 4 < 0.2 ? 1 : 0.35 - this.omen * 0.35) : 1; w.lookX = 0.1; w.tail = 0; c.watch(p.pos.x, p.pos.y, p.pos.z); w.lookX = 0.2;
-        if (l < 9.5 && p.onGround && !p.dead && run.t > 0.5) { this.enter('out'); this.phase = this.cogs + 1; this.omen = 1; run.sfx('warnPurr', { ...this.at(), pitch: -3 }); run.ui.title(this.name, this.cogs === 0 ? m('Nothing hurts it from outside') : this.cogs === 1 ? m('Look where it is soft: from below') : m('After three leaps it has to let off steam')); this.gone = run.save.bag?.metcat === 1; (run.save.bag ??= {}).metcat = 1; this.again = this.gone; }
+        if (run.party) {
+          const come = led ? this.there.some((s) => s.p.onGround && Math.hypot(s.p.pos.x - NEST.x, s.p.pos.z - NEST.z) < 9.5) : l < 9.5 && p.onGround && !p.dead;
+          if (come && run.t > 0.5) { if (led) this.wakes(); else if ((this.asked -= dt) <= 0) { this.asked = 0.4; this.tells('kmeet'); } }
+        } else if (l < 9.5 && p.onGround && !p.dead && run.t > 0.5) this.wakes();
         break;
       }
       case 'out': { // two eyes; then all of it
@@ -254,25 +352,26 @@ export class CatBoss implements RiftBoss {
         this.ang += dt * 0.42 * q * (this.n & 1 ? 1 : -1);
         const x = NEST.x + Math.sin(this.ang) * 9.5, z = NEST.z + Math.cos(this.ang) * 9.5, off = Math.hypot(x - c.pos.x, z - c.pos.z);
         const v = Math.min(off * 1.6, 4.6 * q) * dt; if (off > 0.4) { c.pos.x += (x - c.pos.x) / off * v; c.pos.z += (z - c.pos.z) / off * v; this.clear(c.pos); }
-        if (d < 4.6 && !p.dead) { const v = 4.5 * dt / (d || 1); c.pos.x += (c.pos.x - p.pos.x) * v; c.pos.z += (c.pos.z - p.pos.z) * v; this.clear(c.pos); }
-        c.turn(off > 2.5 ? c.toward(x, z) : c.toward(p.pos.x, p.pos.z), 2.6, dt); c.watch(p.pos.x, p.pos.y + 1, p.pos.z); w.tail = 0.6; w.crouch = 0.15;
-        if ((this.wait -= dt * q) <= 0 && !p.dead) this.next(d);
+        if (e < 4.6 && !h_.dead) { const v = 4.5 * dt / (e || 1); c.pos.x += (c.pos.x - h_.pos.x) * v; c.pos.z += (c.pos.z - h_.pos.z) * v; this.clear(c.pos); }
+        c.turn(off > 2.5 ? c.toward(x, z) : c.toward(h_.pos.x, h_.pos.z), 2.6, dt); c.watch(h_.pos.x, h_.pos.y + 1, h_.pos.z); w.tail = 0.6; w.crouch = 0.15;
+        if ((this.wait -= dt * q) <= 0 && led && !h_.dead) { this.choose(); this.next(this.run.party ? Math.hypot(this.prey.pos.x - c.pos.x, this.prey.pos.z - c.pos.z) : d); }
         break;
       }
       case 'stalk': { // low, and straight at you; who only runs is run down
-        w.crouch = 0.45; w.tail = 0.15; w.ears = 0.6; c.watch(p.pos.x, p.pos.y, p.pos.z); c.turn(c.toward(p.pos.x, p.pos.z), 3.4, dt);
-        const v = Math.min(d - 4.5, 7.4 * (this.t > 2.4 ? 1.7 : 1) * q * dt); if (v > 0) { c.pos.x += (p.pos.x - c.pos.x) / d * v; c.pos.z += (p.pos.z - c.pos.z) / d * v; this.clear(c.pos); }
-        if (d < (this.want_ === 'swipe' ? 6.2 : this.want_ === 'rear' ? 4.8 : 7.4)) { if (this.want_ === 'swipe') this.hits(); else if (this.want_ === 'rear') this.rears(); else this.tailed(); } else if (this.t > (this.did === 'leap' || this.cogs ? 4.5 : 2.4)) { if (this.cogs && this.did !== 'inhale') this.breathe(); else this.gather(); }
+        w.crouch = 0.45; w.tail = 0.15; w.ears = 0.6; c.watch(h_.pos.x, h_.pos.y, h_.pos.z); c.turn(c.toward(h_.pos.x, h_.pos.z), 3.4, dt);
+        const v = Math.min(e - 4.5, 7.4 * (this.t > 2.4 ? 1.7 : 1) * q * dt); if (v > 0) { c.pos.x += (h_.pos.x - c.pos.x) / e * v; c.pos.z += (h_.pos.z - c.pos.z) / e * v; this.clear(c.pos); }
+        if (!led) break;
+        if (e < (this.want_ === 'swipe' ? 6.2 : this.want_ === 'rear' ? 4.8 : 7.4)) { if (this.want_ === 'swipe') this.hits(); else if (this.want_ === 'rear') this.rears(); else this.tailed(); } else if (this.t > (this.did === 'leap' || this.cogs ? 4.5 : 2.4)) { if (this.cogs && this.did !== 'inhale') this.breathe(); else this.gather(); }
         break;
       }
       case 'gather': {
         const secs = this.quick ? 0.85 : WARN_SECS.warnPurr, s = this.sign, k = clamp01(this.t / secs);
         w.crouch = 1; w.shake = 1; w.ears = 1; w.reach = -0.7; w.tail = 0.1;
-        c.turn(c.toward(p.pos.x, p.pos.z), this.t < secs - 0.36 ? 5 : 0, dt);
-        if (d < 9 && this.t < 0.55 && !this.quick) { const v = 9 * dt / (d || 1); c.pos.x += (c.pos.x - p.pos.x) * v; c.pos.z += (c.pos.z - p.pos.z) * v; this.clear(c.pos); }
-        if (s && this.t < secs - 0.36) { s.x = p.pos.x; s.z = p.pos.z; }
+        c.turn(c.toward(h_.pos.x, h_.pos.z), this.t < secs - 0.36 ? 5 : 0, dt);
+        if (e < 9 && this.t < 0.55 && !this.quick) { const v = 9 * dt / (e || 1); c.pos.x += (c.pos.x - h_.pos.x) * v; c.pos.z += (c.pos.z - h_.pos.z) * v; this.clear(c.pos); }
+        if (s && this.t < secs - 0.36) { s.x = h_.pos.x; s.z = h_.pos.z; }
         if (s) s.k = k;
-        if (k >= 1) this.leaps(s?.x ?? p.pos.x, s?.z ?? p.pos.z);
+        if (k >= 1) this.leaps(s?.x ?? h_.pos.x, s?.z ?? h_.pos.z);
         break;
       }
       case 'leap': {
@@ -293,7 +392,7 @@ export class CatBoss implements RiftBoss {
       case 'swipe': {
         const s = this.sign, k = clamp01(this.t / 0.85), fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
         w.paw = this.t < 0.85 ? 1 : -0.6; w.crouch = 0.35; w.lookX = -0.5; w.ears = 0.8;
-        if (this.t < 0.6) c.turn(c.toward(p.pos.x, p.pos.z), 3.4, dt);
+        if (this.t < 0.6) c.turn(c.toward(h_.pos.x, h_.pos.z), 3.4, dt);
         if (s) { s.x = c.pos.x + fx * 5.4; s.z = c.pos.z + fz * 5.4; s.k = k; }
         if (k >= 1 && s) {
           if (Math.hypot(p.pos.x - s.x, p.pos.z - s.z) < 3.4 && p.pos.y < F + 2 && run.strike(4, c.pos.x, c.pos.z, 10, undefined, 'swipe')) this.log.hits++;
@@ -320,7 +419,7 @@ export class CatBoss implements RiftBoss {
       case 'inhale': { // it draws breath: what weighs nothing goes along
         const k = clamp01(this.t / 0.9), sure = this.t > 0.9, h = c.spot('jaw', 0, 0, -8, this.hot);
         w.jaw = 1; w.crouch = 0.35 + 0.2 * k; w.ears = 0.9; w.lids = 0; w.shake = sure ? 0.7 : 0.2; w.lookY = 0; w.lookX = 0.3;
-        c.turn(c.toward(p.pos.x, p.pos.z), sure ? 1.6 : 4, dt);
+        c.turn(c.toward(h_.pos.x, h_.pos.z), sure ? 1.6 : 4, dt);
         if (particles.room(0.8)) for (let i = 0; i < (sure ? 9 : 4); i++) { const u = c.yaw + Math.PI + (Math.random() - 0.5) * 1.5, q = 5 + Math.random() * 9, T0 = 0.42, x = h.x + Math.sin(u) * q, z = h.z + Math.cos(u) * q, y = F + 0.3 + Math.random() * 4; particles.add({ kind: P.PIXEL, x, y, z, vx: (h.x - x) / T0, vy: (h.y - y) / T0, vz: (h.z - z) / T0, life: T0, size: 0.104, grow: 0.02, r: 0.765, g: 0.792, b: 0.8, a: 0.55, lit: LIT.SELF, inT: 0.08, outT: 0.08 }); }
         if (sure && !p.dead) {
           const dx = h.x - p.pos.x, dz = h.z - p.pos.z, l = Math.hypot(dx, dz) || 1, front = -(Math.sin(c.yaw) * (p.pos.x - c.pos.x) + Math.cos(c.yaw) * (p.pos.z - c.pos.z)) / (d || 1);
@@ -336,9 +435,9 @@ export class CatBoss implements RiftBoss {
       }
       case 'rear': { // up on its hind legs over you
         const g = this.sign, k = clamp01(this.t / REAR);
-        w.reach = 0; w.rise = smooth(k * 1.6); w.jaw = 0.6; w.ears = 1; w.shake = k * 0.5; c.watch(p.pos.x, p.pos.y, p.pos.z);
-        c.turn(c.toward(p.pos.x, p.pos.z), this.t < 0.5 ? 4 : 0.4, dt);
-        if (this.t < 0.7 && d > 1.2) { const v = 5 * dt / d; c.pos.x += (p.pos.x - c.pos.x) * v; c.pos.z += (p.pos.z - c.pos.z) * v; this.clear(c.pos); }
+        w.reach = 0; w.rise = smooth(k * 1.6); w.jaw = 0.6; w.ears = 1; w.shake = k * 0.5; c.watch(h_.pos.x, h_.pos.y, h_.pos.z);
+        c.turn(c.toward(h_.pos.x, h_.pos.z), this.t < 0.5 ? 4 : 0.4, dt);
+        if (this.t < 0.7 && e > 1.2) { const v = 5 * dt / e; c.pos.x += (h_.pos.x - c.pos.x) * v; c.pos.z += (h_.pos.z - c.pos.z) * v; this.clear(c.pos); }
         if (g) { g.x = c.pos.x; g.z = c.pos.z; g.k = k; }
         shimmer(c.pos.x, F + 0.2, c.pos.z, 1.8, dt, 46);
         if (k >= 1) {
@@ -387,7 +486,13 @@ export class CatBoss implements RiftBoss {
     // nobody stands inside it (small, there is room between its legs)
     if (d < 2.7 && !p.dead && !this.sizes.small && this.state !== 'over' && this.state !== 'leap' && this.state !== 'under' && p.pos.y < F + 4 && c.pos.y < F + 1) { const k = (2.7 - d) * 40 * dt / (d || 1); p.vel.x += (p.pos.x - c.pos.x) * k; p.vel.z += (p.pos.z - c.pos.z) * k; }
     // wind-up beetles it shook loose
-    if (this.helpers > 0 && this.state === 'prowl' && run.actors.count() < 2) { this.helpers--; const u = this.ang + 2 + this.helpers; run.actors.add(KINDS.beetle, NEST.x + Math.sin(u) * 6, F, NEST.z + Math.cos(u) * 6); }
+    if (this.helpers > 0 && led && this.state === 'prowl' && run.actors.count() < (run.party ? run.party.size + 1 : 2)) { this.helpers--; const u = this.ang + 2 + this.helpers, b = run.actors.add(KINDS.beetle, NEST.x + Math.sin(u) * 6, F, NEST.z + Math.cos(u) * 6); run.party?.add(b, this.preyId > 0 ? this.preyId : undefined); }
+  }
+  /** Out it comes. */
+  private wakes(): void {
+    const run = this.run; this.choose();
+    this.enter('out');
+    this.phase = this.cogs + 1; this.omen = 1; run.sfx('warnPurr', { ...this.at(), pitch: -3 }); run.ui.title(this.name, this.cogs === 0 ? m('Nothing hurts it from outside') : this.cogs === 1 ? m('Look where it is soft: from below') : m('After three leaps it has to let off steam')); this.gone = run.save.bag?.metcat === 1; (run.save.bag ??= {}).metcat = 1; this.again = this.gone;
   }
   // --- its bag of blows ---
   private bag: string[] = [];
@@ -435,15 +540,16 @@ export class CatBoss implements RiftBoss {
     return true;
   }
   /** Over it goes, wheels and all. */
-  private topple(): void {
+  private topple(told = false): void {
     const c = this.body, run = this.run;
+    if (!told) this.tells('kover');
     this.log.flips++; this.crate = null; this.drop(); this.then = false; this.twice = 0;
     for (const id of ['tail', 'inhale', 'rear', 'leap', 'swipe']) run.blows.off(id);
     this.enter('over');
     run.sfx('roar', { ...this.at(), pitch: 4 }); run.sfx('slam', { ...this.at(), pitch: -4 }); run.sfx('cogOut', this.at());
     run.shake(0.5, 0.3); run.punch(0.04, 8); if (!reducedMotion()) run.combat.stop = 0.16;
     ring(c.pos.x, F, c.pos.z, 5);
-    run.actors.clear();
+    this.sweep();
     this.hole = this.band.signs.get(SIGN.SAFE, c.pos.x, F, c.pos.z, 1, 2.6);
   }
   /** You hit a box with it looking on: it can't help itself. */
@@ -451,18 +557,22 @@ export class CatBoss implements RiftBoss {
     const p = this.run.player, c = this.body.pos;
     const now = this.run.host.input.leftDown; const press = now && !this.held1; this.held1 = now;
     if (this.lure && (this.lureT -= dt) <= 0) this.lure = null;
-    if (this.lure && (this.state === 'prowl' || this.state === 'stalk') && Math.hypot(p.pos.x - this.lure.x, p.pos.z - this.lure.z) < 6.5 && Math.hypot(c.x - this.lure.x, c.z - this.lure.z) > 5.6) { this.lure = null; this.log.knocks++; this.gather(true); this.sign!.x = p.pos.x; this.sign!.z = p.pos.z; return; }
+    if (this.lure && this.led && this.run.party && this.lurer > 0) this.preyId = this.lurer;
+    const by = this.run.party ? this.prey : p;
+    if (this.lure && this.led && (this.state === 'prowl' || this.state === 'stalk') && Math.hypot(by.pos.x - this.lure.x, by.pos.z - this.lure.z) < 6.5 && Math.hypot(c.x - this.lure.x, c.z - this.lure.z) > 5.6) { this.lure = null; this.log.knocks++; this.gather(true); this.sign!.x = p.pos.x; this.sign!.z = p.pos.z; return; }
     if (!press || this.cogs > 0 || this.sizes.small || p.dead) return;
     for (const k of this.crates) {
       if (k.state !== 'up' || Math.hypot(p.pos.x - k.x, p.pos.z - k.z) > 4.9) continue;
       this.run.sfx('block', { x: k.x, y: F + 2, z: k.z, pitch: -4 }); this.run.sfx('hour', { x: k.x, y: F + 2, z: k.z, pitch: -7, vol: 0.4 });
       k.mesh.rotation.z = 0.09; window.setTimeout(() => { k.mesh.rotation.z = -0.05; }, 80); window.setTimeout(() => { k.mesh.rotation.z = 0; }, 160);
       for (let i = 0; i < 10; i++) { const u = i / 10 * 6.283; particles.add({ kind: P.PUFF, x: k.x + Math.cos(u) * 2.4, y: F + 4.6, z: k.z + Math.sin(u) * 2.4, vx: Math.cos(u) * 2, vy: 1.4, vz: Math.sin(u) * 2, life: 0.6, size: 0.25, grow: 0.6, r: 0.9, g: 0.8, b: 0.6, a: 0.5, drag: 3, outT: 0.4 }); }
-      this.lure = k; this.lureT = 5; this.body.want.ears = 1; // (it heard that, and comes as soon as it can)
+      if (this.led) { this.lurer = this.run.party?.me ?? 0; this.lure = k; this.lureT = 5; } else this.tells('klure', this.crates.indexOf(k), this.run.party!.me);
+      this.body.want.ears = 1; // (it heard that, and comes as soon as it can)
       return;
     }
   }
   /** the box it heard, and for how long it keeps it in mind */
+  private lurer = 0;
   private lure: Crate | null = null; private lureT = 0;
   private held1 = false;
   private gone = false;
@@ -491,7 +601,7 @@ export class CatBoss implements RiftBoss {
     this.enter('swipe'); this.did = 'swipe'; this.sign = this.band.disc(this.body.pos.x, F, this.body.pos.z, 3.4); this.run.sfx('warnSweep', { ...this.at(), in: 0.1 });
   }
   private gather(quick = false): void {
-    const p = this.run.player.pos;
+    const p = this.prey.pos;
     this.drop();
     this.quick = quick || (this.cogs > 1 && this.twice < 2); this.did = 'leap';
     this.enter('gather'); this.sign = this.band.disc(p.x, F, p.z, 2.8);
@@ -532,7 +642,7 @@ export class CatBoss implements RiftBoss {
     this.log.stuck++;
     this.solid(k, false); k.state = 'used'; k.t = -99; k.yaw = c.yaw + Math.PI;
     this.enter('stuck'); this.thud(4); this.run.sfx('slam', { x: k.x, y: F, z: k.z, pitch: 2 });
-    this.run.actors.clear();
+    this.sweep();
     this.hole = this.band.signs.get(SIGN.SAFE, c.pos.x, F, c.pos.z, 1, 2.6);
   }
   /** It pulls and kicks; its keyhole breathes, and takes in what is light. */
@@ -559,7 +669,7 @@ export class CatBoss implements RiftBoss {
     if (k.state === 'used') { // flattened
       const q = clamp01(k.t / 0.3); k.mesh.scale.set(1 + q * 0.25, 1 - q * 0.93, 1 + q * 0.25);
       if (q >= 1) { k.state = 'flat'; k.t = 0; }
-    } else if (k.state === 'flat' && k.t > 5 && this.on && this.cogs < 1 && !this.within) {
+    } else if (k.state === 'flat' && this.led && k.t > 5 && this.on && this.cogs < 1 && !this.within) {
       const p = this.run.player.pos, c = this.body.pos;
       if (Math.hypot(p.x - k.x, p.z - k.z) > 4.5 && Math.hypot(c.x - k.x, c.z - k.z) > 5.5) { k.state = 'coming'; k.t = 0; k.yaw = Math.atan2(k.x - NEST.x, k.z - NEST.z); }
     } else if (k.state === 'coming') { // another comes down from above

@@ -22,6 +22,8 @@ export class Keys {
   private per = 0;
   /** 0 up, 1 down (somebody is on it), 2 springing */
   private state = new Uint8Array(N);
+  /** it was you who trod on it */
+  private yours = new Uint8Array(N);
   private t = new Float32Array(N);
   private y = new Float32Array(N);
   /** toys thrown so far */
@@ -50,10 +52,13 @@ export class Keys {
     this.mesh.visible = on;
     if (!on || dt <= 0) return;
     const p = this.run.player, here = !p.dead && p.size === 1 && p.onGround && Math.abs(p.pos.y - DESK) < 0.4 ? this.at(p.pos.x, p.pos.z) : -1;
+    // (friends press them too: what flies when they step off is up to their game)
+    const theirs: number[] = []; if (this.run.party) for (const m of this.run.party!.mates.values()) if (m.here && !m.dead && m.size === 1 && m.onGround && Math.abs(m.pos.y - DESK) < 0.4) theirs.push(this.at(m.pos.x, m.pos.z));
     let moved = false;
     for (let k = 0; k < N; k++) {
       this.t[k] += dt;
-      if (k === here && this.state[k] !== 1) { this.state[k] = 1; this.t[k] = 0; this.run.sfx('count', { x: p.pos.x, y: DESK, z: p.pos.z, pitch: 1 + k % 6, vol: 0.4 }); } else if (k !== here && this.state[k] === 1) { if (this.t[k] > 0.12) this.spring(k); }
+      const down = k === here || theirs.includes(k);
+      if (down && this.state[k] !== 1) { this.yours[k] = k === here ? 1 : 0; this.state[k] = 1; this.t[k] = 0; this.run.sfx('count', { x: KEYS.x + (k % KEYS.cols + 0.5) * KEYS.size, y: DESK, z: KEYS.z + (((k / KEYS.cols) | 0) + 0.5) * KEYS.size, pitch: 1 + k % 6, vol: 0.4 }); } else if (!down && this.state[k] === 1) { if (this.t[k] > 0.12) this.spring(k); }
       const u = this.t[k], want = this.state[k] === 1 ? -0.3 : this.state[k] === 2 ? (u < 0.12 ? 1.1 * clamp01(u / 0.06) : 1.1 * Math.exp(-(u - 0.12) * 9) * Math.cos((u - 0.12) * 22)) : 0;
       if (this.state[k] === 2 && u > 0.7) this.state[k] = 0;
       const y = this.state[k] === 2 ? want : this.y[k] + (want - this.y[k]) * (1 - Math.exp(-30 * dt));
@@ -66,7 +71,7 @@ export class Keys {
     const run = this.run, s = KEYS.size, x = KEYS.x + (k % KEYS.cols + 0.5) * s, z = KEYS.z + (((k / KEYS.cols) | 0) + 0.5) * s;
     this.state[k] = 2; this.t[k] = 0;
     let n = 0;
-    for (const a of run.actors.list) {
+    if (this.yours[k]) for (const a of run.actors.list) {
       const m = s / 2 + 0.35 + a.kind.box.w * 0.3;
       if (a.dead || a.age < 0.4 || Math.abs(a.pos.x - x) > m || Math.abs(a.pos.z - z) > m || a.pos.y > DESK + 1.2) continue;
       const heavy = a.kind.weight > 0.9;

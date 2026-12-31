@@ -73,10 +73,11 @@ export class Tricks {
   private fling(a: Actor): boolean {
     const run = this.run, p = run.player, big = a.kind.weight > 0.9;
     const dx = a.pos.x - p.pos.x, dz = a.pos.z - p.pos.z, l = Math.hypot(dx, dz) || 1;
+    if (!big) run.party?.claim(a, true);
     if (big) { // its legs go from under it
       if (l > a.kind.box.w * 0.95) return false;
       const ok = run.actors.hit(a, { dmg: 26, x: p.pos.x, z: p.pos.z, push: 0, lift: 6, heavy: true, stop: 0.14, from: 'world' });
-      if (ok && !a.dead) { a.n.toppled = 1; band(run).free(a, 0.5); }
+      if (ok && !a.dead && run.party && !run.party.owns(a)) run.party.level('top', a.net!.id); else if (ok && !a.dead) { a.n.toppled = 1; band(run).free(a, 0.5); }
       return ok;
     }
     const ok = run.actors.hit(a, { dmg: 9, x: p.pos.x, z: p.pos.z, push: 3.2, lift: 12.5, heavy: true, stop: 0.07, from: 'world' });
@@ -97,6 +98,7 @@ export class Tricks {
   /** The key comes out: it runs wild for as long as its spring lasts. */
   pull(a: Actor): void {
     if (a.n.wild > 0 || a.dead) return;
+    this.run.party?.claim(a, true);
     const run = this.run, p = run.player, dx = a.pos.x - p.pos.x, dz = a.pos.z - p.pos.z, l = Math.hypot(dx, dz) || 1;
     band(run).free(a, 9);
     a.n.wild = 1.5; a.n.wx = dx / l; a.n.wz = dz / l; a.n.ride = 0; a.stun = 0;
@@ -111,6 +113,7 @@ export class Tricks {
   /** On its back. */
   private sit(a: Actor): void {
     const run = this.run;
+    run.party?.claim(a, true);
     band(run).free(a, 9);
     this.mount = a; a.n.ride = 1; a.n.wild = 3.6; a.stun = 0; a.n.wx = -Math.sin(run.player.yaw); a.n.wz = -Math.cos(run.player.yaw);
     this.log.rides++; this.jump = true;
@@ -140,7 +143,7 @@ export class Tricks {
       const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, r = (a.kind.box.w + b.kind.box.w) / 2 + 0.35;
       if (Math.hypot(dx, dz) > r || a.age - (b.n.ram ?? -9) < 0.5) continue;
       b.n.ram = a.age;
-      if (run.actors.hit(b, { dmg: b.kind.weight > 0.9 ? 22 : 15, x: a.pos.x, z: a.pos.z, push: 7, lift: 8, heavy: true, stop: 0.06, from: 'world' })) { b.n.air = 1; this.log.rammed++; run.combat.chain(); run.sfx('hitHeavy', { x: b.pos.x, y: b.my, z: b.pos.z, pitch: 4 }); run.shake(0.14, 0.08); }
+      if (run.actors.hit(b, { dmg: b.kind.weight > 0.9 ? 22 : 15, x: a.pos.x, z: a.pos.z, push: 7, lift: 8, heavy: true, stop: 0.06, from: 'world' })) { if (!run.party || run.party.owns(b)) b.n.air = 1; this.log.rammed++; run.combat.chain(); run.sfx('hitHeavy', { x: b.pos.x, y: b.my, z: b.pos.z, pitch: 4 }); run.shake(0.14, 0.08); }
       if (!rides && b.kind.weight > 0.9) a.n.wild = 0;
     }
     if (this.ram?.(a.pos.x, a.pos.z)) { this.log.rammed++; if (this.mount === a) this.off(true); this.burst(a); return; }
@@ -166,6 +169,7 @@ export class Tricks {
     for (const a of [...run.actors.list]) {
       const d = Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) - a.kind.box.w / 2;
       if (a.dead || d > r || Math.abs(a.pos.y - p.pos.y) > 2.4) continue;
+      if (a.kind.weight < 0.8) run.party?.claim(a, true);
       if (run.actors.hit(a, { dmg: 13 + 13 * k, x: p.pos.x, z: p.pos.z, push: 6, lift: 10, heavy: true, stop: 0.1, from: 'world' })) { n++; if (!a.dead && a.kind.weight < 0.9) { a.vel.y = 10; a.onGround = false; a.stun = 1; a.n.air = 1; } }
     }
     this.log.felled += n;
@@ -189,7 +193,7 @@ export class Tricks {
     const jump = run.host.input.held('jump');
     if (this.mount) {
       const a = this.mount;
-      if (a.dead || !this.size.small) { this.mount = null; } else {
+      if (a.dead || !this.size.small || (run.party && !run.party.owns(a))) { this.mount = null; } else {
         p.pos.x = a.pos.x; p.pos.z = a.pos.z; p.pos.y = a.pos.y + a.kind.box.h + 0.02; p.vel.x = p.vel.y = p.vel.z = 0; p.clearFall();
         if (jump && !this.jump) this.off(true);
         this.jump = jump;

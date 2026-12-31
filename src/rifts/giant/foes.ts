@@ -44,20 +44,22 @@ const OPEN = new Set(['back', 'wobble', 'dizzy', 'down', 'rest']);
 /** What a blow does, by who strikes from where: small in front a scratch, small behind double. */
 function byKey(a: Actor, run: Run | null, dmg: number, h: Hit): number {
   if (!run || h.from !== 'swing') return dmg;
-  if (run.player.size === 1) {
+  if (!tiny()) {
     // tin turned toward you: a blow only dents it. In the air, on its back or off its balance it has nothing to hold up
     if (h.breaks || a.n.air > 0 || OPEN.has(a.state)) return dmg * (a.onGround ? 1 : 1.6);
     if (a.kind.weight < 0.9) run.sfx('block', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: 7, vol: 0.45 });
     return dmg * 0.42;
   }
   const [x, z] = fwd(a), dx = h.x - a.pos.x, dz = h.z - a.pos.z, back = (dx * x + dz * z) / (Math.hypot(dx, dz) || 1) < 0.1;
-  if (back && WINDS.has(a.kind.id) && tricks) { tricks.pull(a); return Math.max(1, dmg * 0.4); }
+  if (back && WINDS.has(a.kind.id) && tricks && !run.party?.quietly) { tricks.pull(a); return Math.max(1, dmg * 0.4); }
   if (back) { a.n.key = 1; a.stun = Math.max(a.stun, 0.25 * (1 - a.kind.weight)); run.sfx('cog', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: 6, vol: 0.7 }); }
   return dmg * (back ? 3 : 0.45);
 }
 let tricks: Tricks | null = null;
 export const setTricks = (t: Tricks | null): void => { tricks = t; };
 let current: Run | null = null;
+/** Does the blow come from somebody small? (a friend's, passed on, or yours) */
+export const tiny = (): boolean => { const q = current?.party; return (q?.quietly ? q.striker : current?.player.size ?? 1) < 1; };
 export const setRun = (r: Run | null): void => { current = r; };
 
 /** Springs and wheels flying out. */
