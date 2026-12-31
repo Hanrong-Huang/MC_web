@@ -44,6 +44,15 @@ const nether: Record<string, string> = {
   // the Bellows Wood
   'The ground moved. Only a little.': '脚底下动了一下。',
 
+  // the Keepsake Beds
+  'Something is pressed into these walls. Half of it has slid away.': '墙里印着什么东西，可有一半滑走了。',
+  'The beds remember all of it again': '忆层什么都想起来了', 'Prints {n}/{of}': '印子 {n}/{of}',
+  'Look for a hill of folded earth': '找一座土层叠成褶的小山', 'Go in between the folds. Find a slab that stands out of the wall': '走进褶子之间，找一块从墙里凸出来的石板', 'Find the next slab that stands out of the wall': '去找下一块凸出来的石板',
+  'Walk against the end of the slab and push it along the wall': '顶住石板的这一头往前走，把它沿着墙推回去', 'Its half of the print belongs beside the other': '它身上那半个印子，要和墙上那半个对上', 'Not from here. It slides from the end that has light round it': '这边推不动。去有光框的那一头推',
+  'Both halves meet. Step back and look': '对上了，退一步看看',
+  'Something heavy went by here, long before you.': '很久以前，有个很重的东西从这儿走过。', 'This was all sea once.': '这里从前全是海。', 'A tree stood here. Nobody planted it.': '这儿有过一棵树，不是谁种的。', 'Somebody put a hand to the wall while it was still soft.': '墙还软的时候，有人把手按了上来。', 'Your own size.': '跟你的脚一样大。',
+  'Umber Bed': '褐土层', 'Amber Bed': '琥珀土层', 'Pale Bed': '白土层', 'Dull Umber Bed': '褪色的褐土层', 'Dull Amber Bed': '褪色的琥珀土层', 'Dull Pale Bed': '褪色的白土层', 'Remembered Print': '记住了的印子', 'Forgotten Print': '忘掉的印子', 'Loose Slab': '松动的石板',
+
   // the Updraught
   'The fire stops here. Any old stone would bridge it.': '火到这儿就断了。随便拿几块石头就能接上。',
   'Fire Vein': '火脉', 'Cold Vein': '冷掉的火脉',

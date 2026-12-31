@@ -1,12 +1,13 @@
 // Places to try the parts of the Nether's body in, each ill as it is found. Only in
 // builds made for trying things out (VITE_TRY): …/#try=wood stands at the edge of
 // the Bellows Wood, …/#try=cliff at the foot of the Updraught, …/#try=ear out on the
-// Listening Flats. What leads you through them is the game's own (nether/guide.ts). Nothing is saved.
+// Listening Flats, …/#try=bed before a hill of the Keepsake Beds. What leads you through them is the game's own (nether/guide.ts). Nothing is saved.
 
 import { I } from './engine/Blocks';
 import { lookoutIn, treesNear, type Lookout } from './engine/nether/bellows';
 import { N } from './engine/nether/ids';
 import type { LandGen } from './engine/nether/LandGen';
+import { bedsNear, bedView, FOOT, type Bed } from './engine/nether/keepsake';
 import { type Ear, earIn, earView } from './engine/nether/listening';
 import type { TideLand } from './engine/nether/TideLand';
 import { cliffIn, gutter, type Cliff } from './engine/nether/updraught';
@@ -15,7 +16,7 @@ import type { World } from './engine/World';
 
 const { abs, atan2, hypot } = Math;
 
-export type Part = 'wood' | 'cliff' | 'ear';
+export type Part = 'wood' | 'cliff' | 'ear' | 'bed';
 interface Host { toast(text: string): void; world: World; player: Player; land: TideLand; go(x: number, y: number, z: number, dim: 'nether'): Promise<unknown> }
 /** where you begin, and what you look at from there */
 interface Start { x: number; y: number; z: number; ux: number; uz: number; pitch: number }
@@ -37,15 +38,15 @@ export class TrialBody {
   constructor(private h: Host, part: Part) {
     // (only the place it is about is ill)
     const L = h.land;
-    for (const o of [L.wood, L.cliffs, L.flats]) o.load({ ok: 1 });
-    this.kind = { wood: () => this.wood(), cliff: () => this.cliff(), ear: () => this.ear() }[part]();
+    for (const o of [L.wood, L.cliffs, L.flats, L.beds]) o.load({ ok: 1 });
+    this.kind = { wood: () => this.wood(), cliff: () => this.cliff(), ear: () => this.ear(), bed: () => this.bed() }[part]();
     const s = this.kind.start();
     void h.go(s.x + 0.5, s.y, s.z + 0.5, 'nether').then(() => {
       if (this.gone) return;
       h.player.yaw = atan2(-s.ux, -s.uz); h.player.pitch = s.pitch;
       h.world.tide?.set(1);
       this.kind.begin?.();
-      h.land.guide.begin(({ wood: 'hearth', cliff: 'upflow', ear: 'glass' } as const)[part]);
+      h.land.guide.begin(({ wood: 'hearth', cliff: 'upflow', ear: 'glass', bed: 'bone' } as const)[part]);
       this.there = true;
     });
   }
@@ -123,6 +124,30 @@ export class TrialBody {
       },
       begin: () => { p.inventory.slots[0] = { id: I.IRON_PICK, count: 1 }; p.inventory.onChange?.(); },
       ill: () => flats.deaf,
+    };
+  }
+
+  // --- the Keepsake Beds ---------------------------------------------------------------
+
+  private bed(): Kind {
+    const { land: { beds }, player: p } = this.h;
+    beds.load(undefined);
+    return {
+      // the hill with the most open ground before it
+      start: () => {
+        let best: Bed | null = null, most = -1e9;
+        for (const b of bedsNear(this.g, 0, 0, 620)) {
+          let open = 0;
+          for (let k = 40; k < 76; k += 6) for (const u of [-18, -9, 0, 9, 18]) { const x = b.x + b.dx * k - b.dz * u, z = b.z + b.dz * k + b.dx * u; if (abs(this.g.standAt(x, z, 28, 70) - FOOT) < 3) open++; if (this.g.densityAt(x, FOOT + 26, z) > 0) open -= 2; }
+          const s = open - hypot(b.x, b.z) * 0.02;
+          if (s > most) { most = s; best = b; }
+        }
+        if (!best) return { x: 0, y: 60, z: 0, ux: 1, uz: 0, pitch: 0 };
+        const v = bedView(best);
+        return { ...v, ux: best.x - v.x, uz: best.z - v.z, pitch: -0.2 };
+      },
+      begin: () => { p.inventory.slots[0] = { id: I.IRON_PICK, count: 1 }; p.inventory.onChange?.(); },
+      ill: () => beds.slipped,
     };
   }
 

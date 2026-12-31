@@ -204,6 +204,7 @@ export class NetherController {
     if (newId === B.FIRE) this.land?.wood.scorch(x + 0.5, y, z + 0.5);
     if (newId !== B.AIR) this.land?.cliffs.laid(x, y, z);
     this.land?.flats.changed(x, y, z, oldId, newId);
+    if (newId === B.AIR) this.land?.beds.changed(x, y, z, oldId);
     if (oldId !== B.OBSIDIAN && oldId !== B.PORTAL) return;
     if (newId === B.PORTAL || newId === B.OBSIDIAN) return;
     const w = this.host.world;

@@ -2,6 +2,7 @@
 // before it climbs, and keeps the time in the save. Made by NetherController in
 // worlds that have a tide.
 
+import { Beds, type BedSave } from './beds';
 import type { Msg } from '../../i18n';
 import type { AudioEngine } from '../Audio';
 import type { EntityManager } from '../EntityManager';
@@ -23,7 +24,7 @@ import { BodyGuide } from './guide';
 import { Flats, type FlatSave } from './flats';
 import { Wood, type WoodSave } from './wood';
 
-export interface TideSave { t: number; n: number; seen?: number; wood?: WoodSave; cliffs?: CliffSave; flats?: FlatSave }
+export interface TideSave { t: number; n: number; seen?: number; wood?: WoodSave; cliffs?: CliffSave; flats?: FlatSave; beds?: BedSave }
 
 export interface LandHost {
   world: World; player: Player; renderer: Renderer; audio: AudioEngine; entities: EntityManager;
@@ -41,11 +42,12 @@ export class TideLand {
   readonly wood: Wood;
   readonly cliffs: Cliffs;
   readonly flats: Flats;
+  readonly beds: Beds;
   /** leads through what the ill parts need */
   readonly guide: BodyGuide;
   private cloak: Cloak;
   private sign: TideSign;
-  /** bits: 1 been here, 2 told about the rising tide, 4 about the tunes, 8 the forge, 16 the market, 32 and 64 about the soot, 128 and 512 about the gutter, 256 the ground moved, 1024 to 16384 about the hushed glass */
+  /** bits: 1 been here, 2 told about the rising tide, 4 about the tunes, 8 the forge, 16 the market, 32 and 64 about the soot, 128 and 512 about the gutter, 256 the ground moved, 1024 to 16384 about the hushed glass, 262144 the torn prints */
   private seen = 0;
   private signT = 0;
   private called = false;
@@ -72,17 +74,19 @@ export class TideLand {
     host.player.settles = (id) => this.flats.home(id);
     host.player.slidesOff = (id, x, y, z) => this.flats.slides(id, x, y, z);
     this.flats.tell = this.wood.tell;
+    this.beds = new Beds(host, land, !host.online);
+    this.beds.tell = this.wood.tell;
     this.life = new PlaceLife({ ...host, tune: () => { if (!this.guide.now) this.tell(4, 'The wind plays a tune. Step it on the glass.'); } }, land, this.wood, this.flats);
-    this.guide = new BodyGuide(host, root, land, [this.wood.part, this.cliffs.part, this.flats.part], (bit, text) => this.tell(bit, text));
+    this.guide = new BodyGuide(host, root, land, [this.wood.part, this.cliffs.part, this.flats.part, this.beds.part], (bit, text) => this.tell(bit, text));
     this.cloak = new Cloak(host.player, host.audio, (s) => host.toast(s));
     host.player.lavaCover = this.life.cover = this.cloak.cover;
   }
 
   save(): TideSave | undefined {
-    return this.seen ? { t: Math.round(this.tide.t * 10) / 10, n: this.tide.round, seen: this.seen, wood: this.wood.save(), cliffs: this.cliffs.save(), flats: this.flats.save() } : undefined;
+    return this.seen ? { t: Math.round(this.tide.t * 10) / 10, n: this.tide.round, seen: this.seen, wood: this.wood.save(), cliffs: this.cliffs.save(), flats: this.flats.save(), beds: this.beds.save() } : undefined;
   }
   load(s: TideSave | undefined): void {
-    if (!this.host.online) { this.wood.load(s?.wood); this.cliffs.load(s?.cliffs); this.flats.load(s?.flats); }
+    if (!this.host.online) { this.wood.load(s?.wood); this.cliffs.load(s?.cliffs); this.flats.load(s?.flats); this.beds.load(s?.beds); }
     if (!s) return;
     this.tide.set(Number(s.t) || 0);
     this.tide.round = Math.max(0, Math.floor(Number(s.n) || 0));
@@ -101,8 +105,8 @@ export class TideLand {
       renderer.netherAir.lavaY = tide.level;
       lava.stir += (tide.moving - lava.stir) * Math.min(1, dt * 0.6);
       this.sea.update(dt, world, tide.level, tide.warning || (tide.phase === 'rising' ? 1 : 0), p.x, p.z);
-      if (run) { this.call(); this.life.update(dt); this.cliffs.update(dt); }
-    } else { lava.stir = 0; this.sea.hide(); this.life.clear(); this.cliffs.clear(); }
+      if (run) { this.call(); this.life.update(dt); this.cliffs.update(dt); this.beds.update(dt); }
+    } else { lava.stir = 0; this.sea.hide(); this.life.clear(); this.cliffs.clear(); this.beds.clear(); }
     this.guide.update(dt, here && run);
     this.signT -= dt;
     if (this.signT <= 0) {
@@ -121,7 +125,7 @@ export class TideLand {
     const p = this.host.player.pos;
     // (they keep to their wood: nobody is followed out of it)
     if (kind === 'lampwick') return !this.guide.about('hearth') && (this.host.world.generator.nether as LandGen).placeAt(p.x, p.z) !== 'hearth';
-    return this.guide.busy() || this.flats.calm(x, z) || this.cliffs.calm(x, z);
+    return this.guide.busy() || this.flats.calm(x, z) || this.cliffs.calm(x, z) || this.beds.calm(x, z);
   }
 
   /** Names the place you walk into, once you are well inside it. */
@@ -152,5 +156,5 @@ export class TideLand {
     this.called = w;
   }
 
-  dispose(): void { this.host.player.lavaCover = null; this.host.player.slidesOff = this.host.player.settles = null; this.wood.dispose(); this.cliffs.dispose(); this.flats.dispose(); this.guide.dispose(); this.sea.dispose(); this.sign.dispose(); }
+  dispose(): void { this.host.player.lavaCover = null; this.host.player.slidesOff = this.host.player.settles = null; this.wood.dispose(); this.cliffs.dispose(); this.flats.dispose(); this.beds.dispose(); this.guide.dispose(); this.sea.dispose(); this.sign.dispose(); }
 }

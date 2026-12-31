@@ -17,7 +17,8 @@ const BEDS = 150; // (LandGen's own)
 /** the hill's own grid, from its middle */
 const E = 44, W = 2 * E + 1;
 /** height of the hill, and of the rise you see it from; how far off that stands */
-const HIGH = 15, RISE = 21, OFF = 58;
+const HIGH = 15, RISE = 21;
+export const OFF = 58;
 /** a print: so wide and so high, torn down its middle; the slab carries one half */
 export const WIDE = 8, TALL = 6, HALF = 4, DEEP = 3;
 /** how far from its place a slab may be */
@@ -42,6 +43,8 @@ export interface Slab {
   /** the wall's own corner: a = 0, n = 0 (the face), at the foot */
   x: number; z: number; ax: number; az: number; nx: number; nz: number;
 }
+/** where a hill is, and the side its rise stands on; `p`: which of two gives way */
+export interface Hill { x: number; z: number; dx: number; dz: number; p: number }
 export interface Bed {
   key: string; x: number; z: number;
   /** from the middle toward the rise it is seen from */
@@ -89,13 +92,7 @@ function fold(g: LandGen, gx: number, gz: number, key: string): Bed | null {
   const f = g.hillIn(gx, gz);
   if (!f) return null;
   const r = mulberry32((hash2(g.seed ^ 0x7810, gx, gz) * 4294967296) | 0);
-  // the side with the most open ground before it is where one comes from
-  let dx = 1, dz = 0, most = -1e9;
-  SIDES.forEach(([a, b], i) => {
-    let s = hash2(g.seed ^ 0x7811, gx * 4 + i, gz);
-    for (const k of [40, OFF, 64]) for (const u of [-14, 0, 14]) { const x = f.x + a * k - b * u, z = f.z + b * k + a * u, y = g.standAt(x, z, 28, 70); if (y >= FOOT - 3 && y < FOOT + 6) s++; if (g.densityAt(x, FOOT + 20, z) > 0) s -= 2; }
-    if (s > most) { most = s; dx = a; dz = b; }
-  });
+  const { dx, dz } = f;
   // folds: noise with only one width of wave left in it, over and over, winds itself up
   let v: Float32Array = new Float32Array(W * W);
   for (let i = 0; i < v.length; i++) v[i] = r() - 0.5;
@@ -229,6 +226,17 @@ export function slabCells(s: Slab, off: number): [number, number, number, number
   for (let h = 0; h < TALL; h++) for (let a = 0; a < HALF; a++) for (let n = 0; n < DEEP; n++) { const [x, z] = cell(s, HALF + a + off, n); out.push([x, FOOT + h, z, n === DEEP - 1 && inked(s.print, HALF + a, h) ? N.PRINT_DULL : N.LOOSE]); }
   return out;
 }
+/** The whole print, alight in its wall, and the groove behind it closed. */
+export function wallCells(g: LandGen, b: Bed, s: Slab): [number, number, number, number][] {
+  const out: [number, number, number, number][] = [];
+  for (let h = 0; h < TALL; h++) for (let a = 0; a < WIDE + s.off + FREE; a++) for (let n = -DEEP + 1; n <= 0; n++) {
+    const print = n === 0 && a < WIDE && inked(s.print, a, h);
+    if (a < HALF && !print) continue;
+    const [x, z] = cell(s, a, n);
+    out.push([x, FOOT + h, z, print ? N.PRINT : layer(g, b, x, z, FOOT + h, false)]);
+  }
+  return out;
+}
 /** Two great prints on the broken face, twice the size, to be seen from the rise. */
 function drawFace(g: LandGen, c: Chunk, b: Bed): void {
   for (const [mid, print] of GREAT) for (let a = 0; a < WIDE * 2; a++) {
@@ -245,5 +253,10 @@ export function bedRoom(g: LandGen, x: number, z: number, pad = 0): boolean {
 }
 /** The best spot to see it all from: the top of the rise. */
 export function bedView(b: Bed): { x: number; y: number; z: number } { return { x: b.x + b.dx * (OFF - 2), y: FOOT + RISE, z: b.z + b.dz * (OFF - 2) }; }
-/** how much the ground is levelled for one, 0 to 1 */
-export const levelled = (d: number): number => 1 - smoothstep(HILL + 26, HILL + 42, d);
+/** How much the ground is levelled for a hill and its rise, 0 to 1. */
+export function levelled(f: Hill, x: number, z: number): number { return max(1 - smoothstep(44, 60, hypot(x - f.x, z - f.z)), 1 - smoothstep(28, 46, hypot(x - f.x - f.dx * OFF, z - f.z - f.dz * OFF))); }
+/** Would the ground of one run into that of another? */
+export function hillsMeet(a: Hill, b: Hill): boolean {
+  const X = a.x - b.x, Z = a.z - b.z, ax = a.dx * OFF, az = a.dz * OFF, bx = b.dx * OFF, bz = b.dz * OFF;
+  return hypot(X, Z) < 120 || hypot(X + ax, Z + az) < 106 || hypot(X - bx, Z - bz) < 106 || hypot(X + ax - bx, Z + az - bz) < 92;
+}

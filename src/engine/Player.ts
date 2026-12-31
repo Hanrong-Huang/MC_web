@@ -331,6 +331,8 @@ export class Player {
   private glideWearT = 0;
   /** pushed against a wall a moment ago; climbing it with a spider's help */
   private wallT = 0;
+  /** which way you lean against a wall, block by block (nether/beds.ts) */
+  readonly press = { x: 0, z: 0 };
   private climbing = false;
   /** seconds of firework thrust left while gliding */
   private rocketT = 0;
@@ -937,6 +939,7 @@ export class Player {
     }
     this.onGround = res.onGround;
     if (res.hitX || res.hitZ) this.wallT = 0.12;
+    this.press.x = res.hitX ? wx : 0; this.press.z = res.hitZ ? wz : 0;
 
     // auto-jump on touch: hop a 1-block step while walking into it, so phone
     // players don't have to tap jump for every ledge (matches Minecraft mobile)

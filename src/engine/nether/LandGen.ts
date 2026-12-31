@@ -12,7 +12,7 @@ import { DRY_Y, HIGH_Y, LOW_Y, N, PLACES, type Place } from './ids';
 import type { NetherBiome } from '../NetherGen';
 import { groundIll } from './bellows';
 import { groundDeaf } from './listening';
-import { groundSlipped, HILL, levelled } from './keepsake';
+import { groundSlipped, type Hill, hillsMeet, HILL, levelled, OFF } from './keepsake';
 import { growPlaces } from './grow';
 import { drawBuilt } from './built';
 import { cityNear, type City } from './cities';
@@ -117,8 +117,8 @@ export class LandGen {
       if (d < 56) { const k = 1 - smoothstep(40, 56, d); h += (PT_H[GLASS] - h) * k; w += (PT_W[GLASS] - w) * k; }
     }
     // (and about a hill of the Keepsake Beds it is all theirs)
-    const f = this.hillNear(x, z, 72);
-    if (f) { const k = 1 - smoothstep(54, 72, Math.hypot(x - f.x, z - f.z)); h += (PT_H[BONE] - h) * k; w += (PT_W[BONE] - w) * k; }
+    const f = this.hillNear(x, z, 60, 46);
+    if (f) { const k = levelled(f, x, z); h += (PT_H[BONE] - h) * k; w += (PT_W[BONE] - w) * k; }
     this.ch = h; this.cw = w;
   }
   private weather(x: number, z: number): void {
@@ -213,34 +213,64 @@ export class LandGen {
   }
   private wide = new Map<number, { x: number; z: number } | null>();
 
-  /** The middle of a hill of the Keepsake Beds (keepsake.ts), one to a square of land at
-   *  most: where it is theirs all about, off the road and away from the wide floors. */
-  hillIn(gx: number, gz: number): { x: number; z: number } | null {
+  /** A hill of the Keepsake Beds (keepsake.ts) and the side its rise is on, one to a square
+   *  of land at most: where it is theirs all about, off the road, away from the wide floors
+   *  and from every other hill. */
+  hillIn(gx: number, gz: number): Hill | null {
     if (this.settle && !this.site) return null;
     const key = gx * 65536 + gz;
     let f = this.hills.get(key);
     if (f !== undefined) return f;
-    f = null;
-    let most = 7;
-    for (let t = 0; t < 30; t++) {
-      const x = gx * BEDS + 20 + Math.floor(hash2(this.seed ^ 0x7820, gx * 31 + t, gz) * (BEDS - 40)), z = gz * BEDS + 20 + Math.floor(hash2(this.seed ^ 0x7821, gx, gz * 31 + t) * (BEDS - 40));
-      if (this.indexAt(x, z, true) !== BONE || this.nearClock(x, z, 60) || this.nearRoad(x, z, 78)) continue;
-      let n = 0;
-      for (let a = 0; a < 8; a++) for (const r of [20, 38]) if (this.indexAt(Math.round(x + Math.cos(a * 0.7854) * r), Math.round(z + Math.sin(a * 0.7854) * r), true) === BONE) n++;
-      if (n <= most) continue;
-      let free = true;
-      for (let b = Math.floor((z - 130) / WIDE); b <= Math.floor((z + 130) / WIDE) && free; b++) for (let a = Math.floor((x - 130) / WIDE); a <= Math.floor((x + 130) / WIDE); a++) { const o = this.floorIn(a, b); if (o && Math.hypot(o.x - x, o.z - z) < 130) { free = false; break; } }
-      if (free) { most = n; f = { x, z }; }
+    f = this.hillAt(gx, gz);
+    // (where two would run into each other, one of them gives way)
+    if (f) for (let b = -2; b <= 2 && f; b++) for (let a = -2; a <= 2 && f; a++) {
+      if (!a && !b) continue;
+      const o = this.hillAt(gx + a, gz + b);
+      if (o && (o.p > f.p || (o.p === f.p && (b > 0 || (!b && a > 0)))) && hillsMeet(f, o)) f = null;
     }
     if (this.hills.size > 600) this.hills.clear();
     this.hills.set(key, f);
     return f;
   }
-  private hills = new Map<number, { x: number; z: number } | null>();
-  hillNear(x: number, z: number, reach: number): { x: number; z: number } | null {
-    for (let gz = Math.floor((z - reach) / BEDS); gz <= Math.floor((z + reach) / BEDS); gz++) for (let gx = Math.floor((x - reach) / BEDS); gx <= Math.floor((x + reach) / BEDS); gx++) {
+  private hills = new Map<number, Hill | null>();
+  private hillAt(gx: number, gz: number): Hill | null {
+    const key = gx * 65536 + gz;
+    let f = this.hopes.get(key);
+    if (f !== undefined) return f;
+    f = null;
+    let most = 7;
+    for (let t = 0; t < 30; t++) {
+      const x = gx * BEDS + 20 + Math.floor(hash2(this.seed ^ 0x7820, gx * 31 + t, gz) * (BEDS - 40)), z = gz * BEDS + 20 + Math.floor(hash2(this.seed ^ 0x7821, gx, gz * 31 + t) * (BEDS - 40));
+      if (this.indexAt(x, z, true) !== BONE || this.nearClock(x, z, 60) || this.nearRoad(x, z, 74)) continue;
+      let n = 0;
+      for (let a = 0; a < 8; a++) for (const r of [20, 38]) if (this.indexAt(Math.round(x + Math.cos(a * 0.7854) * r), Math.round(z + Math.sin(a * 0.7854) * r), true) === BONE) n++;
+      if (n <= most) continue;
+      const near: { x: number; z: number }[] = [];
+      for (let b = Math.floor((z - 176) / WIDE); b <= Math.floor((z + 176) / WIDE); b++) for (let a = Math.floor((x - 176) / WIDE); a <= Math.floor((x + 176) / WIDE); a++) { const o = this.floorIn(a, b); if (o) near.push(o); }
+      if (near.some((o) => Math.hypot(o.x - x, o.z - z) < 116)) continue;
+      // the side one comes from: the one with the most of their own ground, and room for the rise
+      let side = -1, best = -1;
+      for (let s = 0; s < 4; s++) {
+        const dx = DX[s], dz = DZ[s], X = x + dx * OFF, Z = z + dz * OFF;
+        if (this.nearClock(X, Z, 48) || this.nearRoad(X, Z, 60) || near.some((o) => Math.hypot(o.x - X, o.z - Z) < 102)) continue;
+        let q = hash2(this.seed ^ 0x7811, gx * 4 + s, gz);
+        for (const k of [46, OFF, 72]) for (const u of [-16, 0, 16]) if (this.indexAt(x + dx * k - dz * u, z + dz * k + dx * u, true) === BONE) q++;
+        if (q > best) { best = q; side = s; }
+      }
+      if (side < 0) continue;
+      most = n; f = { x, z, dx: DX[side], dz: DZ[side], p: hash2(this.seed ^ 0x7822, gx, gz) };
+    }
+    if (this.hopes.size > 900) this.hopes.clear();
+    this.hopes.set(key, f);
+    return f;
+  }
+  private hopes = new Map<number, Hill | null>();
+  /** Is a hill nearer than `reach`, or its rise nearer than `rise`? */
+  hillNear(x: number, z: number, reach: number, rise = reach): Hill | null {
+    const r = Math.max(reach, rise + OFF);
+    for (let gz = Math.floor((z - r) / BEDS); gz <= Math.floor((z + r) / BEDS); gz++) for (let gx = Math.floor((x - r) / BEDS); gx <= Math.floor((x + r) / BEDS); gx++) {
       const f = this.hillIn(gx, gz);
-      if (f && Math.hypot(x - f.x, z - f.z) < reach) return f;
+      if (f && (Math.hypot(x - f.x, z - f.z) < reach || Math.hypot(x - f.x - f.dx * OFF, z - f.z - f.dz * OFF) < rise)) return f;
     }
     return null;
   }
@@ -285,9 +315,9 @@ export class LandGen {
       if (k > 0.1) isles = 0;
     }
     // the ground about a hill of the Keepsake Beds, and room over it
-    const hill = this.hillNear(x, z, HILL + 42);
+    const hill = this.hillNear(x, z, 60, 46);
     if (hill) {
-      const k = levelled(Math.hypot(x - hill.x, z - hill.z));
+      const k = levelled(hill, x, z);
       floor += (FLOOR - floor) * k; calm = Math.min(calm, 1 - k); ceil = Math.max(ceil, 60 + 48 * k);
       if (k > 0.1) isles = 0;
     }
