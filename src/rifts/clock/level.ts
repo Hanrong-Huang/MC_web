@@ -545,6 +545,7 @@ export class Clock extends Level {
   override get charged(): boolean { return this.time.sand > 0.3; }
   override footing(x: number, y: number, z: number): boolean { const s = sOf(x, z, this.s); if (this.high) { const l = this.face.level(x, z); return this.face.loose && l > -0.35 && Math.abs(y - TOP - l) < 0.8; } return this.works.some((w) => s > w.s0 && s < w.s1 && w.tops.some((t) => t.on && Math.abs(t.s - s) < t.w + 0.1 && Math.abs(t.y - y) < 0.7)); }
   override get cast(): Cast { return clockCast; }
+  override readonly holds = true;
   override get turning(): boolean { return this.time.back; }
   override passes(a: Actor): boolean { return this.time.step < 0 && a.kind.id !== 'keeper'; }
   override along(q: Flight): void {

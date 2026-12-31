@@ -272,10 +272,18 @@ export class Run implements PlayerRules {
   /** The right button, where the hand has no use for it: the same as the ability key, held and let go like it. */
   second(): boolean {
     if (this.home || this.player.dead || !this.host.playing()) return false;
+    if (this.level.holds && this.crew.close) this.tap = this.t;
     this.right = true; this.ability();
     return true;
   }
   private right = false;
+  /** when the right button went down beside somebody, where its short tap is for talking */
+  private tap = -1;
+  private tapped(): void {
+    if (this.tap < 0 || this.host.input.rightDown) return;
+    if (this.t - this.tap < 0.25) this.crew.use(true);
+    this.tap = -1;
+  }
   /** Is the ability held: by its key, the right button, or a finger? */
   get holding(): boolean {
     const i = this.host.input;
@@ -354,6 +362,7 @@ export class Run implements PlayerRules {
     this.combat.update(dt);
     if (playing) this.save.time += dt;
     this.t += dt;
+    this.tapped();
     this.ledge();
     this.feel(dt);
     // (after a dodge at the last moment everything but you takes its time)

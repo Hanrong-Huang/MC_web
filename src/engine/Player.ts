@@ -2259,7 +2259,7 @@ export class Player {
     const held = this.inventory.getSelected();
     const heldDef = held ? def(held.id) : null;
 
-    if (clicked && this.placeCooldown <= 0 && this.deps.talk?.()) { this.placeCooldown = 0.15; return; }
+    if (clicked && (this.placeCooldown <= 0 || this.rules) && this.deps.talk?.()) { this.placeCooldown = 0.15; return; }
     // whatever answers a click comes before the item in hand, as in vanilla:
     // a creature first, then a chest, door or lever (sneak with something in
     // hand to place against it instead)
