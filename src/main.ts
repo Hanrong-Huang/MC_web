@@ -3046,7 +3046,10 @@ export class Game {
     if (this.disposed) return;
     this.hud.showLoading('Changing the look', false);
     await this.app.veil.cover(0.12);
-    changeLook(this.slot, this.slot === 'try:beasts' ? String(Number(this.trial?.at) + 1) : '');
+    const at = this.slot === 'try:beasts' ? String(Number(this.trial?.at) + 1) : '';
+    this.dispose();
+    this.app.putAway();
+    changeLook(this.slot, at);
   }
 
   /** The Speed Test needs the device to itself: put this world away, and come

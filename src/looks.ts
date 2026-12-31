@@ -8,6 +8,8 @@ export const LOOK = import.meta.env?.VITE_LOOK as 'old' | 'new' | undefined;
 export function changeLook(slot: string, at = ''): void {
   const to = LOOK === 'new' ? 'old' : 'new';
   const place = slot.startsWith('try:') ? `try=${slot.slice(4)}${at ? `&at=${at}` : ''}` : `open=${encodeURIComponent(slot)}`;
+  // (come back to with the browser's own button, this page has no world any more)
+  window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
   location.href = `../${to}/index.html${location.search}#${place}`;
 }
 
