@@ -80,7 +80,7 @@ export class Hunt {
     this.stay -= dt;
     const l = q.standing().filter(({ p }) => p.pos.x > 40 && p.pos.z < 77 && p.pos.z > 27 && p.pos.y < F + 9), old = l.find((s) => s.id === this.preyId);
     // (who runs for the lane has it after them)
-    const run = (this.easy || this.state === 'lane' || this.state === 'wiggle') ? l.find(({ p }) => p.pos.x > 88 && p.pos.z > 46.5) : undefined;
+    const run = (this.easy || this.state === 'lane' || this.state === 'wiggle') ? l.find(({ p }) => p.pos.x > 88 && p.pos.z > 46.5 && p.pos.z < 66) : undefined;
     if (run) { this.preyId = run.id; this.stay = 1; return; }
     if (old && (this.stay > 0 || this.state === 'crouch' || this.state === 'spring' || this.state === 'over')) return;
     const c = this.body.pos, far = ({ p }: { p: Prey }): number => Math.hypot(p.pos.x - c.x, p.pos.z - c.z) + (this.hidden(p) ? 30 : 0) + ((p.pos.z < WALL) !== this.north ? 40 : 0);
@@ -287,7 +287,7 @@ export class Hunt {
       if (party.leads && party.with && ((this.toldT -= dt) <= 0 || this.said !== this.state)) { this.toldT = 0.1; this.said = this.state; party.level('h', this.tell()); }
       if (!party.leads) { this.follow(dt); this.shove(dt); c.update(dt); return; }
     }
-    const inFort = p.pos.x < 60.5 && p.pos.z < 54.5 && p.pos.z > 34, side = (p.pos.z < WALL && !inFort) || (!!party && this.easy && p.pos.x > 88 && p.pos.z < 63); // (with friends it may have been drawn over there while you ran for the lane)
+    const inFort = p.pos.x < 60.5 && p.pos.z < 54.5 && p.pos.z > 34, side = (p.pos.z < WALL && !inFort) || (!!party && this.easy && p.pos.x > 88 && p.pos.z < 66); // (with friends it may have been drawn over there while you ran for the lane)
     // it keeps to your side of the wall, over the top of it
     if (!this.gone && side !== this.north && !inFort && !p.dead && (this.state === 'round' || this.state === 'watch' || this.state === 'chase' || this.state === 'paw')) { this.leap(side); }
     if (party && p.dead && (this.state === 'crouch' || this.state === 'wiggle' || this.state === 'chase')) { this.enter('round'); this.lost = 1; }

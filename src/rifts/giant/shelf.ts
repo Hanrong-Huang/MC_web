@@ -68,6 +68,7 @@ export class Plane {
       if (!m || m.dead) { this.flies(id, false); continue; }
       const k = 1 - Math.exp(-7 * dt), a = g.at;
       a.x += (m.pos.x - a.x) * k; a.y += (m.pos.y - a.y) * k; a.z += (m.pos.z - a.z) * k;
+      g.mesh.visible = !this.flying || Math.hypot(a.x - this.mesh.position.x, a.y - this.mesh.position.y, a.z - this.mesh.position.z) > 2.6; // (side by side: then it is one plane that carries both)
       const vy = dt > 0 ? (a.y - g.y0) / dt : 0; g.y0 = a.y;
       g.mesh.position.set(a.x, a.y - 0.31, a.z); g.mesh.rotation.order = 'YXZ'; g.mesh.rotation.set(Math.sin(this.t * 1.3 + id) * 0.05, Math.atan2(UZ, -UX), Math.max(-0.35, Math.min(0.35, -vy * 0.05)));
     }
