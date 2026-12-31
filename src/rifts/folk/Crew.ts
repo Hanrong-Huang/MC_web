@@ -20,6 +20,8 @@ import { TalkUI, type Choice } from './TalkUI';
 
 /** you may talk from here, and this far off it is over */
 const NEAR = 4.2, FAR = 7.5;
+/** seen from the side everything is close together, and the same button is wanted for what stands behind them */
+const BESIDE = 3.4;
 /** creatures this close: no time for that */
 const TROUBLE = 15;
 /** a line over somebody's head stays this long */
@@ -184,7 +186,7 @@ export class Crew implements Here {
   }
   private get free(): boolean { const r = this.run; return !r.player.dead && !r.view.moving && r.seal.state === 'none' && !this.trouble(); }
   private near(): Someone | null {
-    let best = NEAR, who: Someone | null = null;
+    let best = this.run.view.across() ? BESIDE : NEAR, who: Someone | null = null;
     for (const s of this.people) { if (!s.root.visible || !s.awake || s.shown < 1 || s.hidden > 0.3 || !this.hears(s)) continue; const d = this.off(s); if (d < best) { best = d; who = s; } }
     return who;
   }
@@ -201,7 +203,7 @@ export class Crew implements Here {
     if (c) { const l = x * c.x + z * c.z; x = c.x * l; z = c.z * l; if (Math.abs(l) < 0.7 && Math.abs(dy) < 1.4) return true; } // (seen from the side: how far off they stand doesn't count)
     if (s.who.across === 'over') return d.y * s.up < -0.6;
     const t = Math.max(0, x * d.x + dy * d.y + z * d.z);
-    return Math.hypot(x - d.x * t, z - d.z * t) < 1 && Math.abs(dy - d.y * t) < 1.6;
+    return Math.hypot(x - d.x * t, z - d.z * t) < (c ? 0.75 : 1) && Math.abs(dy - d.y * t) < (c ? 1.35 : 1.6);
   }
   /** Somebody to talk to is right here. */
   get close(): boolean { return !this.with && this.wait <= 0 && !!this.cast && this.free && !!this.near(); }
