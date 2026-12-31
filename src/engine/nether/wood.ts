@@ -7,9 +7,10 @@
 
 import * as THREE from 'three';
 import type { AudioEngine } from '../Audio';
+import type { MobKind } from '../EntityManager';
 import { chunkKey, CX, CZ } from '../Chunk';
 import { particles } from '../gfx/Particles';
-import { isSolid } from '../Blocks';
+import { I, isSolid } from '../Blocks';
 import { TIDE_AIR } from './air';
 import { armIll, BREATH, blowAt, CELL, fillAt, groundIll, mend, sighAt, slack, treesNear, WHOLE, type Mouth, type Pod, type Tree } from './bellows';
 import { PODS_MAX, setPod } from './breath';
@@ -79,10 +80,13 @@ export class Wood {
   /** What is next for whoever walks here (guide.ts). */
   readonly part: Part = {
     place: 'hearth', bit: 32768, first: 'The whole wood is short of breath. Look at the soot in the ground.', hue: [1, 0.66, 0.28],
+    last: m('The whole wood breathes again'), full: m('Trees {n}/{of}', { n: TREES, of: TREES }),
     lead: (p) => {
       if (!this.g.ill) return null;
       const of = TREES, done = min(this.done, of - 1), count = m('Trees {n}/{of}', { n: done, of }), o = this.nearest(p.x, p.z);
-      if (this.held || this.blast || this.fires.length) return { id: 'up', text: m('It draws again. Look up'), at: null, near: 0, done, count };
+      const big = (this.held ?? this.blast)?.t;
+      if (big) return { id: 'up', text: m('The whole tree draws again. Look up'), at: null, near: 0, done, count: m('Trees {n}/{of}', { n: min(of, this.g.healed.get(big.key) === WHOLE ? this.done : this.done + 1), of }), look: { x: big.x, y: big.top - 24, z: big.z } };
+      if (this.fires.length) return { id: 'up', text: m('It draws again. Look up'), at: null, near: 0, done, count };
       if (this.inside && p.y > this.inside.y + 5) return { id: 'down', text: m('Step into the hole in the floor. The air sets you down softly'), at: { x: this.inside.x, y: Math.floor(p.y) - 1, z: this.inside.z }, near: 9, done, count };
       if (!o) return { id: 'far', text: m('Look for soot in the ground'), at: null, near: 0, done, count };
       const by = hypot(o.x + 0.5 - p.x, o.z + 0.5 - p.z) < 6, l: Lead = { id: 'burn', text: m('Burn the mouths in the ground free'), at: o, near: 4, done, count };
@@ -90,12 +94,26 @@ export class Wood {
       const tree = treesNear(this.g, o.x, o.z, 90).find((q) => q.mouths.includes(o)), all = tree?.mouths.length ?? 0, free = tree ? tree.mouths.filter((q) => !armIll(this.g, tree.key, q.arm)).length : 0;
       const cells: { x: number; y: number; z: number }[] = [];
       for (let y = o.y + 1; y >= o.y; y--) for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (this.h.world.getBlock(o.x + dx, y, o.z + dz) === N.SOOT && (y > o.y || !cells.length || cells[0].y === y)) cells.push({ x: o.x + dx, y, z: o.z + dz });
-      return { ...l, id: 'here', text: m('Let a Lampwick, one of the floating candles, spit fire at this mouth. Then step aside'), note: free ? m('{n} of {all} mouths of this tree are free', { n: free, all }) : m('Or light it yourself, with flint and steel'), cells };
+      return { ...l, id: 'here', text: m('Stand beside this mouth till a Lampwick, a floating candle, spits fire at you. Then step aside'), note: free ? m('{n} of {all} mouths of this tree are free', { n: free, all }) : this.h.player.inventory.count(I.FLINT_AND_STEEL) > 0 ? m('Or light it yourself, with flint and steel') : undefined, cells };
     },
   };
 
   /** The mouth whose sac the player has been blown into, until they are down again. */
   inside: { x: number; y: number; z: number } | null = null;
+
+  private comeT = 1;
+  /** The fire has to come from somewhere: with nobody about to give it, a Lampwick drifts up. */
+  private call(dt: number): void {
+    if ((this.comeT -= dt) > 0) return;
+    this.comeT = 1.5;
+    const { player: { pos: p }, world: w, entities } = this.h, o = this.g.ill ? this.nearest(p.x, p.z) : null;
+    if (!o || hypot(o.x - p.x, o.z - p.z) > 9 || this.held || this.blast || this.inside) return;
+    if (entities.entities.some((e) => (e.kind as string) === 'lampwick' && !e.dead && !e.pet && hypot(e.pos.x - p.x, e.pos.z - p.z) < 20 && Math.abs(e.pos.y - p.y) < 8)) return;
+    const a = random() * PI * 2, d = 12 + random() * 5, x = floor(p.x + sin(a) * d), z = floor(p.z + Math.cos(a) * d);
+    let y = floor(p.y) + 7;
+    while (y > 41 && !isSolid(w.getBlock(x, y - 1, z))) y--;
+    if (y > 41 && Math.abs(y - p.y) < 6 && !isSolid(w.getBlock(x, y + 2, z)) && !isSolid(w.getBlock(x, y + 3, z))) entities.spawnMob('lampwick' as MobKind, x + 0.5, y + 2, z + 0.5);
+  }
 
   // --- the breath ----------------------------------------------------------------------
 
@@ -250,6 +268,7 @@ export class Wood {
   update(dt: number): void {
     const p = this.h.player.pos, g = this.g;
     this.time += dt;
+    this.call(dt);
     if ((this.lookT -= dt) <= 0) {
       this.lookT = 0.6;
       this.trees = treesNear(g, p.x, p.z, SEEN);

@@ -17,6 +17,8 @@ import type { Wood } from './wood';
 const HUE = [0.1, 0.96, 0.73, 0.57, 0.42];
 /** how long you may stand on the crust, and when it closes again */
 const MELT = 1, SET = 9;
+/** seconds on a plate until it counts */
+const STAND = 0.2;
 
 interface Vent { x: number; y: number; z: number; k: number; lift: number }
 
@@ -47,7 +49,7 @@ export class PlaceLife {
     if (p.dead) return;
     this.scanT -= dt;
     if (this.scanT <= 0) { this.scanT = 0.5; this.scan(); }
-    if (!p.flying && !p.riding) { this.breathe(dt); this.rise(dt, w); this.crust(dt, w); this.tread(w); }
+    if (!p.flying && !p.riding) { this.breathe(dt); this.rise(dt, w); this.crust(dt, w); this.tread(dt, w); }
     this.puff(dt);
     this.wind(dt);
     this.harden(dt, w);
@@ -67,7 +69,7 @@ export class PlaceLife {
     }
     const old = this.choir;
     this.choir = choirNear(this.land, p.pos.x, p.pos.z, 18);
-    if (this.choir !== old) { this.song = -1; this.songT = 1.5; this.step = 0; }
+    if (this.choir !== old) { this.song = -1; this.songT = 1.5; this.step = 0; Object.assign(this.flats.tune, { right: 0, wrong: 0, slips: 0 }); }
   }
 
   /** While the wood breathes in, its mouths carry whoever stands on them up into a sac. */
@@ -156,25 +158,43 @@ export class PlaceLife {
     this.flats.ring(x, z, 0.42 * vol, note + 1);
   }
 
-  private tread(w: World): void {
+  /** the plate you are on, until it has counted */
+  private on: { c: Choir; pad: number; t: number } | null = null;
+  private tread(dt: number, w: World): void {
     const p = this.host.player;
-    if (!p.onGround) { if (p.vel.y > 1) this.onGlass = ''; return; }
+    if (!p.onGround) { if (p.vel.y > 1) { this.onGlass = ''; this.on = null; } return; }
     const x = Math.floor(p.pos.x), y = Math.floor(p.pos.y - 0.1), z = Math.floor(p.pos.z), id = w.getBlock(x, y, z), note = id - N.GLASS_0;
-    if (note < 0 || note > 4) { this.onGlass = ''; return; }
+    if (note < 0 || note > 4) { this.onGlass = ''; this.on = null; return; }
     const c = this.choir, pad = c && y === c.y - 1 ? c.pads.findIndex((q) => x >= q.x && x <= q.x + 1 && z >= q.z && z <= q.z + 1) : -1, key = pad >= 0 ? `p${pad}` : `${note}`;
-    if (key === this.onGlass) return;
+    if (key === this.onGlass) {
+      const o = this.on;
+      if (o && (o.t += dt) >= STAND) { this.on = null; this.answer(o.c, o.pad); }
+      return;
+    }
     this.onGlass = key;
     this.sing(note, p.pos.x, p.pos.y, p.pos.z, 1);
-    if (pad >= 0 && c && (this.shut(c) || this.flats.waits(c)) && !this.flats.gaps(c)) this.answer(c, pad);
+    this.on = pad >= 0 && c && (this.shut(c) || this.flats.waits(c)) && !this.flats.gaps(c) ? { c, pad, t: 0 } : null; // (it counts once you stand on it, not in passing over a corner)
   }
 
   private shut(c: Choir): boolean { return this.host.world.getBlock(c.x, c.y - 1, c.z) === N.GLASS_CRACKED; }
 
   private answer(c: Choir, pad: number): void {
-    this.song = -1; this.songT = 9; // the wind listens
-    if (c.tune[this.step] === pad) this.step++;
-    else { if (this.step) this.host.audio.play('fail', 0.5); this.step = c.tune[0] === pad ? 1 : 0; return; }
+    const s = this.flats.tune, q = c.pads[pad];
+    this.song = -1; this.songT = 7; // the wind listens
+    if (c.tune[this.step] === pad) {
+      this.step++; s.wrong = 0;
+      for (let i = 0; i < 16; i++) particles.glint(q.x + Math.random() * 2, c.y + 0.1 + Math.random() * 1.4, q.z + Math.random() * 2, 1);
+    } else {
+      // (that may have been its first note again)
+      const again = c.tune[0] === pad;
+      this.host.audio.play('fail', 0.5);
+      for (let i = 0; i < 10; i++) particles.dust(q.x + Math.random() * 2, c.y + 0.1, q.z + Math.random() * 2);
+      s.slips++; s.wrong = again ? 0 : 8; this.step = again ? 1 : 0;
+      if (!again) this.songT = 1.6;
+    }
+    s.right = this.step;
     if (this.step < c.tune.length) return;
+    s.right = s.slips = 0;
     this.step = 0;
     this.host.audio.play('level');
     this.flats.wake(c);
@@ -189,14 +209,18 @@ export class PlaceLife {
     const c = this.choir;
     if (!c) return;
     this.songT -= dt;
+    this.flats.tune.wrong = Math.max(0, this.flats.tune.wrong - dt);
+    if (this.step && this.songT < 0) { this.step = this.flats.tune.right = 0; } // (left in the middle: from the start)
     if (this.songT > 0) return;
     if (!this.shut(c) && !this.flats.waits(c)) { this.songT = 5; return; }
-    if (++this.song >= c.tune.length) { this.song = -1; this.songT = 5.5; return; }
-    this.songT = 0.62;
+    const deaf = this.flats.waits(c);
+    if (++this.song >= c.tune.length) { this.song = -1; this.songT = deaf ? 4 : 5.5; return; }
+    this.songT = deaf ? 0.95 : 0.62;
     const p = c.pads[c.tune[this.song]];
     if (this.flats.answer(c, p.note)) return; // (that note is gone from here: what is left of it answers from out there)
     this.sing(p.note, p.x + 1, c.y, p.z + 1, 0.7);
     for (let i = 0; i < 6; i++) particles.ember(p.x + Math.random() * 2, c.y + 0.1, p.z + Math.random() * 2, 2.2);
+    if (deaf) this.flats.beam(p.x + 1, c.y, p.z + 1, p.note, 7);
     if (!this.flats.waits(c)) this.host.tune?.();
   }
 }

@@ -107,24 +107,34 @@ export class Flats {
     return best ? { x: best.x, y: best.y, z: best.z, what: 'piece', e } : { x: c.x, y: c.y, z: c.z, what: 'tune', e };
   }
 
+  /** how the tune goes (PlaceLife.ts): plates right so far, seconds since a wrong one, and how often it went wrong */
+  readonly tune = { right: 0, wrong: 0, slips: 0 };
   /** the circles whose tune has been heard */
   private heard = new Set<string>();
   /** What is next for whoever walks here (guide.ts). */
   readonly part: Part = {
     place: 'glass', bit: 131072, first: 'Not a sound here. Not even your own steps.', hue: [0.8, 0.72, 1],
+    last: m('The floor hears every step again'), full: m('Shells {n}/{of}', { n: EARS, of: EARS }),
     lead: (p) => {
       if (!this.g.deaf) return null;
       const of = EARS, done = min(this.done, of - 1), count = m('Shells {n}/{of}', { n: done, of });
-      if (this.wakes) return { id: 'up', text: m('The sound winds into the shell. Look up'), at: null, near: 0, done, count };
+      if (this.wakes) return { id: 'up', text: m('The sound winds into the shell. Look up'), at: null, near: 0, done, count: m('Shells {n}/{of}', { n: min(of, this.wakes.before ? this.done : this.done + 1), of }), look: { x: this.wakes.e.x, y: this.wakes.e.y, z: this.wakes.e.z } };
       const o = this.nearest(p.x, p.z);
       if (!o) return { id: 'far', text: m('Look for a great coiled shell'), at: null, near: 0, done, count };
       const c = o.e.choir, left = this.gaps(c), by = hypot(o.x + 0.5 - p.x, o.z + 0.5 - p.z), miss = left > 1 ? m('{n} notes are missing from the circle', { n: left }) : left ? m('One note is missing from the circle') : undefined;
       if (o.what === 'gap') { const q = { x: o.x, y: c.y, z: o.z }, id = NOTES[c.pads.findIndex((k) => k.x === o.x && k.z === o.z)], deep = !this.h.player.inventory.slots.slice(0, 9).some((s) => s?.id === id); return { id: by < 8 ? 'fill' : 'carry', text: by < 8 ? m('Set the note into its gap') : m('Carry the note back to the circle'), note: deep ? m('It is in your bag') : by < 8 ? m('The pillar behind the gap shows the same colour') : undefined, at: q, near: 5, done, count, cells: [0, 1, 2, 3].map((i) => ({ x: o.x + (i & 1), y: c.y - 1, z: o.z + (i >> 1) })) }; }
-      if (o.what === 'tune') return { id: 'tune', text: m('Walk the tune the wind plays'), note: hypot(c.x - p.x, c.z - p.z) < 12 ? m('Watch which ones light up, then step on them in turn') : undefined, at: { x: c.x, y: c.y, z: c.z }, near: 9, done, count };
+      if (o.what === 'tune') {
+        const s = this.tune, near = hypot(c.x - p.x, c.z - p.z) < 14, next = c.pads[c.tune[s.right]];
+        return { id: 'tune', text: near ? m('Step on the glass plates in the order they light up') : m('Go back to the circle. The wind plays its tune'),
+          note: !near ? undefined : s.right ? m('{n} of {of} right', { n: s.right, of: c.tune.length }) : s.wrong > 0 ? m('Not that one. The wind starts again, watch it') : m('Watch it once from the start'),
+          at: { x: c.x, y: c.y, z: c.z }, near: 9, done, count,
+          // (somebody it goes wrong for twice is shown the next one)
+          cells: near && s.slips > 1 ? [0, 1, 2, 3].map((k) => ({ x: next.x + (k & 1), y: c.y - 1, z: next.z + (k >> 1) })) : undefined };
+      }
       if (!this.heard.has(o.e.key)) return { id: 'listen', text: m('Go to the circle of glass and listen'), at: { x: c.x, y: c.y, z: c.z }, near: 9, done, count };
       const piece = o.e.pieces.find((q) => q.x === o.x && q.z === o.z)!;
       if (!this.there(piece) && this.lying(piece)) return { id: 'pick', text: m('Pick it up'), at: { x: o.x, y: o.y, z: o.z }, near: 4, done, count };
-      return { id: by < 6 ? 'knock' : `seek${left}`, text: by < 6 ? m('Knock on it, and break it loose') : m('When the wind skips a note, a ring of light answers far off. Go there'), note: miss, at: { x: o.x, y: o.y, z: o.z }, near: 4, done, count, cells: [{ x: o.x, y: o.y, z: o.z }] };
+      return { id: by < 6 ? 'knock' : `seek${left}`, text: by < 6 ? m('Knock on it, and break it loose') : m('A ring of light answers the wind. Go to it'), note: miss, at: { x: o.x, y: o.y, z: o.z }, near: 4, done, count, cells: [{ x: o.x, y: o.y, z: o.z }] };
     },
   };
 
@@ -191,10 +201,13 @@ export class Flats {
     this.heard.add(e.key);
     const far = hypot(p.x - me.x, p.z - me.z);
     this.sing(note, p.x + 0.5, p.y + 1, p.z + 0.5, 0.75 * max(0.25, 1 - far / 60), 0.95);
-    // (a tall glimmer over it, to be seen from the circle)
-    const [r, g, b] = [[1, 0.72, 0.4], [1, 0.58, 0.68], [0.76, 0.6, 1], [0.52, 0.8, 1], [0.55, 1, 0.82]][note];
-    for (let i = 0; i < 34; i++) particles.add({ kind: random() < 0.3 ? P.SPARK : P.DOT, x: p.x + 0.5 + (random() - 0.5) * 0.8, y: p.y + random() * random() * 15, z: p.z + 0.5 + (random() - 0.5) * 0.8, vx: 0, vy: 1.2 + random() * 1.4, vz: 0, life: 1.6 + random() * 0.8, size: 0.24 + random() * 0.2, r, g, b, add: true, a: 0.9, lit: LIT.SELF, inT: 0.1, outT: 0.8 });
+    this.beam(p.x + 0.5, p.y, p.z + 0.5, note, 15); // (to be seen from the circle)
     return true;
+  }
+  /** A tall glimmer in the colour of a note. */
+  beam(x: number, y: number, z: number, note: number, high: number): void {
+    const [r, g, b] = [[1, 0.72, 0.4], [1, 0.58, 0.68], [0.76, 0.6, 1], [0.52, 0.8, 1], [0.55, 1, 0.82]][note];
+    for (let i = 0; i < 10 + high * 1.6; i++) particles.add({ kind: random() < 0.3 ? P.SPARK : P.DOT, x: x + (random() - 0.5) * 0.8, y: y + random() * random() * high, z: z + (random() - 0.5) * 0.8, vx: 0, vy: 1.2 + random() * 1.4, vz: 0, life: high > 10 ? 1.6 + random() * 0.8 : 0.9 + random() * 0.4, size: 0.24 + random() * 0.2, r, g, b, add: true, a: 0.9, lit: LIT.SELF, inT: 0.1, outT: high > 10 ? 0.8 : 0.45 });
   }
   private pieceAt(x: number, y: number, z: number): Piece | null {
     for (const e of earsNear(this.g, x, z, 50)) for (const p of e.pieces) if (p.x === x && p.y === y && p.z === z) return p;

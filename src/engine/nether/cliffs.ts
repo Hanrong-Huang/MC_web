@@ -4,7 +4,7 @@
 // Two cliffs are enough: then the others find their own way.
 
 import * as THREE from 'three';
-import { isSolid } from '../Blocks';
+import { GRAVITY_BLOCKS, isSolid } from '../Blocks';
 import { chunkKey, CX, CZ } from '../Chunk';
 import { particles } from '../gfx/Particles';
 import { TIDE_AIR } from './air';
@@ -18,7 +18,7 @@ import type { Part } from './guide';
 import type { LandHost } from './TideLand';
 import { across, BREAK, type Cliff, cliffCold, cliffsNear, GAP, gutter, warm } from './updraught';
 
-const { abs, floor, hypot, min, random } = Math;
+const { abs, floor, hypot, max, min, random } = Math;
 /** cliffs to join by hand before the rest follow */
 export const CLIFFS = 2;
 /** blocks a second: over the laid stones, up the vessels */
@@ -66,18 +66,19 @@ export class Cliffs {
   /** What is next for whoever walks here (guide.ts). */
   readonly part: Part = {
     place: 'upflow', bit: 65536, first: 'These cliffs have gone cold. The fire does not get up them any more.', hue: [1, 0.5, 0.22],
+    last: m('Fire goes up every cliff again'), full: m('Cliffs {n}/{of}', { n: CLIFFS, of: CLIFFS }),
     lead: (p) => {
       if (!this.g.cold) return null;
       const of = CLIFFS, done = min(this.done, of - 1), count = m('Cliffs {n}/{of}', { n: done, of }), o = this.nearest(p.x, p.z), w = this.h.world, tide = w.tide!;
-      if (this.run) return { id: 'up', text: m('Joined. Look up'), at: null, near: 0, done, count };
+      if (this.run) return { id: 'up', text: m('Joined. Look up: the fire climbs the cliff'), at: null, near: 0, done, count: m('Cliffs {n}/{of}', { n: min(of, this.done + 1), of }), look: { x: this.run.c.x, y: max(this.run.c.y + 6, this.run.high), z: this.run.c.z } };
       if (!o) return { id: 'far', text: m('Follow the foot of the black cliffs'), at: null, near: 0, done, count };
       const by = hypot(o.x + 0.5 - p.x, o.z + 0.5 - p.z) < 10, high = tide.height > 0.02, at = { x: o.x, y: o.y, z: o.z };
       const ph = tide.phase, note = ph === 'high' ? m('The lava is in. It goes out again in {n} seconds', { n: Math.ceil(tide.left / 5) * 5 }) : ph === 'rising' ? m('The lava is coming in. Get up high') : ph === 'falling' ? m('The lava is going out') : tide.untilRise < 60 ? m('The lava comes in soon') : undefined, wait = high && ph !== 'falling';
-      if (!by) return { id: 'find', text: m('Find where the stone gutter is broken'), note, wait, at, near: 6, done, count };
+      if (!by) return { id: 'find', text: m('Find the break in the stone channel that brings fire to the cliff'), note, wait, at, near: 6, done, count };
       const cells: { x: number; y: number; z: number }[] = [];
       for (let i = BREAK + 1; i <= BREAK + GAP; i++) { const [x, z] = gutter(o.c, i); if (!isSolid(w.getBlock(x, o.y, z))) cells.push({ x, y: o.y, z }); }
-      const have = this.h.player.mode === 'creative' || this.h.player.inventory.slots.some((s) => !!s && s.count > 0 && isSolid(s.id));
-      return { id: have ? 'lay' : 'dig', text: have ? m('Lay stone across the gap, from end to end') : m('Dig a few blocks of rock to bridge the gap'), note: note ?? (have ? undefined : m('Sand and soil come up with bare hands')), wait, at, near: 6, done, count, cells };
+      const have = this.h.player.mode === 'creative' || this.h.player.inventory.slots.some((s) => !!s && s.count > 0 && isSolid(s.id) && !GRAVITY_BLOCKS.has(s.id));
+      return { id: have ? 'lay' : 'dig', text: have ? m('Lay stone across the gap, from end to end') : m('Dig a few blocks of rock to bridge the gap'), note: note ?? (have ? undefined : m('Gravel falls through. Glass sand holds, and comes up with bare hands')), wait, at, near: 6, done, count, cells };
     },
   };
 

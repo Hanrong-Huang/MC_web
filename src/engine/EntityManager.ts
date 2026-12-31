@@ -566,7 +566,9 @@ export class EntityManager {
   /** a burst of flame, whatever it struck */
   onScorch: ((x: number, y: number, z: number) => void) | null = null;
   /** a place where the creatures of the Nether leave you be (nether/wood.ts) */
-  calm: ((x: number, z: number) => boolean) | null = null;
+  calm: ((x: number, z: number, kind?: string) => boolean) | null = null;
+  /** Does only one Lampwick at a time come for you here? */
+  single: (() => boolean) | null = null;
   private smallFireMats: THREE.MeshBasicMaterial[] | null = null;
 
   constructor(scene: THREE.Scene, world: World, atlas: Atlas, audio: AudioEngine) {

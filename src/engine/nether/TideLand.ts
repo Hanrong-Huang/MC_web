@@ -9,7 +9,7 @@ import type { Player } from '../Player';
 import type { Renderer } from '../Renderer';
 import type { World } from '../World';
 import { CITY_NAMES, cityNear } from './cities';
-import { N, PLACE_NAMES, type Place } from './ids';
+import { DRY_Y, N, PLACE_NAMES, type Place } from './ids';
 import { Cloak } from './gear';
 import type { LandGen } from './LandGen';
 import { PlaceLife } from './PlaceLife';
@@ -63,7 +63,7 @@ export class TideLand {
     this.flats = new Flats(host, land, !host.online);
     host.player.slidesOff = (id, x, y, z) => this.flats.slides(id, x, y, z);
     this.flats.tell = this.wood.tell;
-    this.life = new PlaceLife({ ...host, tune: () => this.tell(4, 'The wind plays a tune. Step it on the glass.') }, land, this.wood, this.flats);
+    this.life = new PlaceLife({ ...host, tune: () => { if (!this.guide.now) this.tell(4, 'The wind plays a tune. Step it on the glass.'); } }, land, this.wood, this.flats);
     this.guide = new BodyGuide(host, root, land, [this.wood.part, this.cliffs.part, this.flats.part], (bit, text) => this.tell(bit, text));
     this.cloak = new Cloak(host.player, host.audio, (s) => host.toast(s));
     host.player.lavaCover = this.life.cover = this.cloak.cover;
@@ -103,12 +103,13 @@ export class TideLand {
     }
   }
 
-  /** Where the creatures leave you be: in the wood once it is well, and on ground that is
-   *  too far gone to care. (But the wood needs its Lampwicks angry while it is ill.) */
-  calm(x: number, z: number): boolean {
+  /** Where the creatures leave you be: in the wood once it is well, on ground that is too
+   *  far gone to care, and wherever you are busy making the land well. (But the wood needs
+   *  its Lampwicks angry while it is ill.) */
+  calm(x: number, z: number, kind = ''): boolean {
     if (this.wood.calm(x, z)) return true;
-    const p = this.host.player.pos, g = this.host.world.generator.nether as LandGen, m = this.wood.nearest(p.x, p.z);
-    return !(this.wood.ill && (g.placeAt(p.x, p.z) === 'hearth' || !!m && Math.hypot(m.x - p.x, m.z - p.z) < 14)) && (this.flats.calm(x, z) || this.cliffs.calm(x, z));
+    if (kind === 'lampwick' && this.wood.ill && (this.guide.about('hearth') || (this.host.world.generator.nether as LandGen).placeAt(x, z) === 'hearth')) return false;
+    return this.guide.busy() || this.flats.calm(x, z) || this.cliffs.calm(x, z);
   }
 
   /** Names the place you walk into, once you are well inside it. */
@@ -134,7 +135,7 @@ export class TideLand {
     if (w && !this.called) {
       const a = this.host.audio as AudioEngine & { tideCall?: () => void }; // (the music helper's own call, once there is one)
       if (a.tideCall) a.tideCall(); else a.play('goatHorn', 0.5);
-      this.tell(2, 'The lava is about to rise. Get above the pale line in the rock.');
+      this.tell(2, this.host.player.pos.y >= DRY_Y ? 'You are high enough here. The lava is about to rise.' : 'The lava is about to rise. Get above the pale line in the rock.');
     }
     this.called = w;
   }
