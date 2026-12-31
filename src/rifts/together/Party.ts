@@ -29,6 +29,8 @@ export interface Shared {
   hear(t: Told, from: number): void;
   /** once a frame */
   update(dt: number): void;
+  /** does a friend sit on something of the level's? Where that is, from frame to frame */
+  seat?(id: number): { x: number; y: number; z: number } | null;
   /** (this game leads now) */
   led(): void;
 }
@@ -377,7 +379,8 @@ export class Party {
     const [, x, y, z, yaw, pitch, f, held, swing, hp] = t as [string, number, number, number, number, number, number, number, number, number];
     m.vel.x = (x - m.pos.x) / POSE; m.vel.z = (z - m.pos.z) / POSE; m.vel.y = (y - m.pos.y) / POSE;
     m.pos.x = x; m.pos.y = y; m.pos.z = z; m.yaw = yaw; m.up = f & 1 ? 1 : -1; m.onGround = !!(f & 2); m.dead = !!(f & 8); m.down = !!(f & 16); m.hp = hp; m.here = true;
-    const pose: Pose = { x, y, z, yaw, pitch, dim: this.run.world.dimension, sneak: !!(f & 4), held, swing, dead: m.dead && !m.down, riding: false, sleeping: false, over: m.up < 0, fallen: m.down };
+    const pose: Pose = { x, y, z, yaw, pitch, dim: this.run.world.dimension, sneak: !!(f & 4), held, swing, dead: m.dead && !m.down, riding: false, sleeping: false, over: m.up < 0, fallen: m.down }, seat = this.run.level.shared?.seat?.(m.id);
+    if (seat) { pose.riding = true; pose.seat = seat; }
     this.run.host.friend?.(m.id, pose);
   }
 
