@@ -147,8 +147,8 @@ export class RiftUI {
     RiftUI.home = this.run.home;
     if (this.titleT > 0 && (this.titleT -= dt) <= 0) this.big.classList.remove('show');
     const touch = touchUI();
-    this.btn.classList.toggle('shown', touch && playing && !this.run.home); // (at home: abilities/Badge.ts)
-    this.chip.classList.toggle('shown', !touch && playing && !this.run.home);
+    this.btn.classList.toggle('shown', touch && playing && !this.run.home && !!this.run.level.glyph); // (at home: abilities/Badge.ts)
+    this.chip.classList.toggle('shown', !touch && playing && !this.run.home && !!this.run.level.glyph);
     this.btn.classList.toggle('spent', !this.run.level.charged); this.chip.classList.toggle('spent', !this.run.level.charged);
     const g = `rift-glyph ${this.run.level.glyph}`;
     if (this.glyph.className !== g) { this.glyph.className = this.chipGlyph.className = g; }

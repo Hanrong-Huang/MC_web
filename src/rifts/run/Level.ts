@@ -137,7 +137,7 @@ export abstract class Level {
   launched(): void { /* nothing more to it */ }
   /** something hunts the player that isn't one of the creatures: no time for a talk */
   get tense(): boolean { return false; }
-  /** what the phone button shows (a class of its own in the level's css) */
+  /** what the phone button shows (a class of its own in the level's css); empty: there is nothing to press */
   readonly glyph: string = 'flip';
   /** how fast time goes for the creatures (0 = they stand still) */
   pace(): number { return 1; }

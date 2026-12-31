@@ -40,7 +40,8 @@ const FAR = 21;
 export class Hour extends Level {
   readonly manner = new Chips(this.run, { cut: 0xe9e2d0, charged: 0xd9a441, counter: 0x86b7c4, bits: [0xb98a3e, 0x8a6430, 0x5b5148], dust: 0xcfc6b4, sparks: true });
   override readonly made = 'metal';
-  override readonly glyph = 'clock';
+  /** (no button does it here) */
+  override readonly glyph = '';
   override readonly par: [number, number] = [420, 6];
   override readonly prize = { item: THIRTEENTH, note: m('It counts your blows. The thirteenth rings out, and everybody near stands still for a moment'), clue: 'clue:thirteen' };
   readonly parts: Part[] = [
