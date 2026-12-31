@@ -245,8 +245,8 @@ const almanac: Record<string, string> = {
   'Small and turned over, you\'re light enough to float up into the holes under an island.': '变小再翻身，身子就轻了，能飘进浮岛底下的小洞。',
   'You leave a trail when you walk. What if it had an edge to it?': '你走过的地方有条印子。那条印子，也能砍人。',
   'The path you just walked stands up and turns into a blade, from your feet back to where it began. Walk in a circle and everyone inside gets it.': '刚走过的路立起来，变成一道墨刃，从你脚下一直扫回起点。绕着敌人走一圈，圈里的全挨刀。',
-  'A canyon twice as wide as your bridge is long. There\'s enough ink, if you draw it thin.': '一道峡谷，比你的桥宽一倍。墨倒是够，得画细点。',
-  'A thin line of ink, sixteen blocks long. You have to be small to walk on it.': '一条细墨线，十六格长。变小了才走得上去。',
+  'They\'re only frightening because they\'re bigger than you.': '它们吓人，不就是因为个头比你大。',
+  'Brushstroke, then Shrink. You stay as you are; it\'s they who shrink, as soon as they touch the ink. Kick them out of the way, or jump on them. The really big ones only get slower and weaker.': '先落笔，再缩小。变小的不是你，是它们：一碰到墨就缩成小不点。一脚踢开，或者跳上去踩。个头特别大的只会变慢变弱。',
   'The arrows in the old walls still work. There\'s room between them, if you\'re small and they\'re slow.': '老墙里的箭还会射。要是你够小，它们够慢，中间就能过人。',
   'Shrink, then slow time down. The arrows go by so slowly you can walk in between.': '变小，再把时间拖慢。箭慢吞吞地飞，你从中间走过去。',
 };

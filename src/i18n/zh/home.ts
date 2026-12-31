@@ -41,6 +41,7 @@ const home: Record<string, string> = {
   // two of them together, and the wheel
   'Falling Bell': '坠钟', 'Slam down from above. Time pulls you back up, three times, harder each time.': '从高处砸下来，时间又把你拉回去，连砸三次，一次比一次重。',
   'Ink Blade': '墨刃', 'The path you just walked turns into a blade. Walk in a circle to cut everyone inside.': '刚走过的路变成一道墨刃。绕成一圈，圈里的怪全都挨刀。',
+  'Shrinking Ink': '缩墨', 'Monsters that touch your brushstroke turn tiny for 8 seconds. Kick them, or jump on them.': '怪碰到你画的墨就变成小不点，8 秒。踢飞它，或者跳上去踩扁它。',
   'Rising Ink': '升墨', 'Your brushstroke turns gravity over. Monsters on it fall up, then come down hard. You can ride it too.': '画下的那一笔把重力翻过来：上面的怪往天上掉，再重重摔下来。你自己也能乘着上去。',
   'Brushstroke and Shrink': '落笔加缩小', 'Flip and Shrink': '翻转加缩小', 'Shrink and Rewind': '缩小加回溯',
   'Walk a few steps first. The path behind you turns into the blade': '先走几步：身后的路才会变成墨刃',

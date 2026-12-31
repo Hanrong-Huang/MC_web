@@ -11,11 +11,12 @@
 //   slam    the falling bell's blow number n
 //   blade   the way from here on stands up as a blade: a list of steps (along)
 //   lift    a stroke turned over: its yaw, slope, length, seconds
+//   tiny    whoever stands here is a finger high, for so many seconds
 //   size    small (1), or as ever again (0)
 
 import type * as THREE from 'three';
 import type { AudioEngine } from '../engine/Audio';
-import type { EntityManager } from '../engine/EntityManager';
+import type { Entity, EntityManager } from '../engine/EntityManager';
 import { effects } from '../engine/gfx/Effects';
 import { M } from '../engine/gfx/Marks';
 import { particles } from '../engine/gfx/Particles';
@@ -39,6 +40,7 @@ export class Friends {
   private whose = new Map<Bridge, number>();
   private blades: Ribbon[] = [];
   private rises: Rise[] = [];
+  private wee = new Map<Entity, { t: number; base: number }>();
   private stainT = 0;
   private was: Vec3 = { x: 0, y: 0, z: 0 };
   private wasGround = false;
@@ -72,6 +74,12 @@ export class Friends {
         this.rises.push(new Rise(scene, { x, y, z, yaw: v[0], slope: Math.max(-0.6, Math.min(0.6, v[1])), long: Math.max(2, Math.min(LONG, v[2])) }, Math.max(0, Math.min(8, v[3]))));
         return;
       }
+      case 'tiny': {
+        const e = this.h.entities.entities.filter((q) => q.remote && !q.dead && this.h.entities.hostile(q) && !this.wee.has(q)).map((q) => ({ q, d: Math.hypot(q.pos.x - x, q.pos.y - y, q.pos.z - z) })).sort((a, b) => a.d - b.d)[0];
+        hear('small');
+        if (e && e.d < 2.5) this.wee.set(e.q, { t: Math.max(0, Math.min(12, v[0] || 0)), base: e.q.mesh.scale.y });
+        return;
+      }
       case 'slam': {
         const n = Math.max(0, Math.min(BLOWS.length - 1, Math.floor(v[0]) || 0)), r = BLOWS[n].r;
         hear('slam', n);
@@ -97,6 +105,7 @@ export class Friends {
     if (world.dimension !== this.dim) { this.dim = world.dimension; this.clear(); }
     for (const b of this.blades) b.update(dt);
     for (let i = this.rises.length - 1; i >= 0; i--) if (!this.rises[i].update(dt)) this.rises.splice(i, 1)[0].dispose();
+    for (const [e, o] of this.wee) { o.t -= dt; const on = !e.dead && e.remote && o.t > 0, k = on ? 0.32 : 1; e.tiny = k; e.mesh.scale.setScalar(o.base * k); if (!on) this.wee.delete(e); }
     if (!this.inks.length) return;
     if (live && !p.dead && !p.flying && !p.isRiding()) carry(p, this.inks, this.was, this.wasGround, (y) => !overlapsAny(world, { x: p.pos.x, y: y + (p.up > 0 ? 0.002 : -0.002), z: p.pos.z }, BOX));
     for (let i = this.inks.length - 1; i >= 0; i--) if (!this.inks[i].update(dt)) this.drop(i);
@@ -111,7 +120,7 @@ export class Friends {
     }
   }
   private drop(i: number): void { const [b] = this.inks.splice(i, 1); this.whose.delete(b); b.dispose(); }
-  clear(): void { while (this.inks.length) this.drop(0); for (const r of this.rises.splice(0)) r.dispose(); for (const b of this.blades) b.hide(); }
+  clear(): void { while (this.inks.length) this.drop(0); for (const r of this.rises.splice(0)) r.dispose(); for (const o of this.wee.values()) o.t = 0; for (const b of this.blades) b.hide(); }
   dispose(): void { this.clear(); for (const b of this.blades.splice(0)) b.dispose(); }
 }
 

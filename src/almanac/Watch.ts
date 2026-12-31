@@ -131,7 +131,7 @@ export class Watch {
       case 'flip+brush': return true;
       case 'flip+shrink': return y > 78 && drop() > 8;
       case 'brush+rewind': return true;
-      case 'brush+shrink': return drop() > 8;
+      case 'brush+shrink': return true;
       case 'shrink+rewind': return w.dimension === 'nether' ? !!(w.generator.nether instanceof LandGen && w.generator.nether.city(x, z)) : w.generator.nearLandmark(x, z, 6) || w.generator.inVillage(x, z, 4);
     }
   }

@@ -37,6 +37,7 @@ import { Trail } from './Rewind';
 import { Eyes, body } from './Shrink';
 import { BLOWS, Slam, type Phase } from './Slam';
 import { sound } from './sounds';
+import { Tiny } from './Tiny';
 import { Unseen } from './Unseen';
 
 const BOX = { w: 0.6, h: 1.8 }, UPTO = 24, HOLD = 0.2, SLOWTAP = 0.45;
@@ -122,6 +123,9 @@ export class Abilities {
   private figure: Figure;
   private eyes = new Eyes();
   readonly unseen: Unseen;
+  readonly tiny: Tiny;
+  /** the ink on the ground makes them small */
+  private wee = false;
   /** how far the short lesson has come (Badge.ts): 0 not begun, 1 tried together, 2 has picked a pair */
   taught = 0;
   private was: Vec3 = { x: 0, y: 0, z: 0 };
@@ -135,6 +139,12 @@ export class Abilities {
     this.ribbon = new Ribbon(host.scene); this.figure = new Figure(host.scene);
     this.unseen = new Unseen(host.player, (e) => host.entities.fullHp(e));
     host.entities.sight = this.unseen;
+    this.tiny = new Tiny({ world: host.world, player: host.player, entities: host.entities, foe: (e) => this.foe(e), say: (s, v) => sound(host.audio, s, 0, v), puff: (e, big) => {
+      sound(host.audio, big ? 'big' : 'small', 0, 0.4);
+      if (!big) host.tell?.('tiny', e.pos.x, e.pos.y, e.pos.z, 8);
+      this.drops(e.pos.x, e.pos.y + e.box.h * 0.5, e.pos.z, big ? 4 : 8);
+      particles.chips(e.pos.x, e.pos.y + 0.3, e.pos.z, 7, 0xd8cfc0, big ? 2.6 : 1.4);
+    } });
   }
 
   // --- what is learnt and chosen ----------------------------------------------------------
@@ -320,7 +330,7 @@ export class Abilities {
     const b = this.partner();
     if (this.over || !b) { if (on.id !== 'rewind') this.end(); return true; }
     const both = (x: AbilityId, y: AbilityId): boolean => (on.id === x && b === y) || (on.id === y && b === x);
-    if (both('flip', 'rewind') ? !this.bell() : both('brush', 'rewind') ? !this.blade() : both('brush', 'flip') ? !this.lift() : true) return false;
+    if (both('flip', 'rewind') ? !this.bell() : both('brush', 'rewind') ? !this.blade() : both('brush', 'flip') ? !this.lift() : both('brush', 'shrink') ? !this.dwarf() : true) return false;
     if (this.on) this.over = b;
     this.tried.push([on.id, b]);
     if (this.taught < 1) this.taught = 1;
@@ -468,6 +478,23 @@ export class Abilities {
     } }, b));
   }
 
+  /** Shrinking Ink: the stroke stays, and whoever touches it is tiny. */
+  private dwarf(): boolean {
+    const b = this.bridges[this.bridges.length - 1];
+    if (!b) return this.no(m('There\'s no room to paint here'));
+    b.t = Math.max(b.t, 9);
+    this.wee = true; this.inkT = 0;
+    sound(this.host.audio, 'dwarf');
+    this.host.hand?.play('small');
+    // the stroke draws itself together once, so that one sees something has changed
+    for (let i = 0, n = particles.amount(20); i < n; i++) {
+      const s = Math.random() * b.long, w = (i % 2 ? 1 : -1) * 1.3, dx = -Math.sin(b.yaw), dz = -Math.cos(b.yaw);
+      particles.add({ kind: P.PIXEL, x: b.x + dx * s - dz * w, y: b.y + b.slope * s + 0.15 + Math.random() * 0.5, z: b.z + dz * s + dx * w, vx: dz * w * 2.6, vy: -0.4, vz: -dx * w * 2.6, life: 0.4, size: 0.09, grow: 0.03, ...TUFT[i % 3], spin: 3, outT: 0.15 });
+    }
+    this.on!.t = this.on!.total = 9;
+    return true;
+  }
+
   private tire(a: AbilityId, secs: number): void { this.rest[a] = this.restOf[a] = secs; }
 
   /** The one that runs is over, by the key or by the clock. */
@@ -476,7 +503,7 @@ export class Abilities {
     if (!on) return;
     if (on.id === 'shrink' && !this.resize(false)) { on.t = 0.4; return; } // (no room to grow yet)
     if (this.slam) this.landed();
-    this.laid?.stop(); this.laid = null;
+    this.laid?.stop(); this.laid = null; this.wee = false;
     if (p.up < 0) { this.turn(); this.host.hand?.play('over'); }
     this.sky = -1;
     this.wipe();
@@ -493,7 +520,7 @@ export class Abilities {
   private drop(): void {
     const p = this.host.player;
     if (this.slam) this.landed();
-    this.laid?.stop(); this.laid = null;
+    this.laid?.stop(); this.laid = null; this.wee = false; this.tiny.restore();
     this.sky = -1; this.flung.length = 0; this.cutting = null; this.ribbon.hide(); this.way.clear(); this.early = 0;
     if (this.on) {
       if (this.on.id === 'shrink' && !body.set?.(p, false, this.host.world)) p.resize(1);
@@ -663,6 +690,7 @@ export class Abilities {
         if (h === null || e.pos.y > h + 1.2 || e.pos.y + e.box.h < h - 0.4) continue;
         if (e.slow < 0.4) this.drops(e.pos.x, e.pos.y + e.box.h * 0.5, e.pos.z, 6);
         e.slow = Math.max(e.slow, 3);
+        if (this.wee && this.on) this.tiny.take(e);
         break;
       }
     }
@@ -761,6 +789,7 @@ export class Abilities {
     this.skyward(dt);
     this.flip.update(dt);
     if (this.bridges.length) this.stain(dt);
+    this.tiny.update(dt);
     this.cuts(dt);
     for (let i = this.bridges.length - 1; i >= 0; i--) if (!this.bridges[i].update(dt)) this.bridges.splice(i, 1)[0].dispose();
     const on = this.on;

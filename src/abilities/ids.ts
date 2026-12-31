@@ -26,6 +26,7 @@ export const MOVES: readonly Move[] = [
   { at: 0, ids: ['flip', 'rewind'], name: m('Falling Bell'), line: m('Slam down from above. Time pulls you back up, three times, harder each time.') },
   { at: 1, ids: ['brush', 'rewind'], name: m('Ink Blade'), line: m('The path you just walked turns into a blade. Walk in a circle to cut everyone inside.') },
   { at: 2, ids: ['brush', 'flip'], name: m('Rising Ink'), line: m('Your brushstroke turns gravity over. Monsters on it fall up, then come down hard. You can ride it too.') },
+  { at: 3, ids: ['brush', 'shrink'], name: m('Shrinking Ink'), line: m('Monsters that touch your brushstroke turn tiny for 8 seconds. Kick them, or jump on them.') },
 ];
 export const PLACES = 6;
 /** where each stands by itself, until a move that begins with it takes the place */

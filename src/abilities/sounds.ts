@@ -4,7 +4,7 @@
 
 import type { AudioEngine } from '../engine/Audio';
 
-export type AbilitySound = 'raise' | 'over' | 'down' | 'slam' | 'back' | 'paint' | 'blade' | 'loop' | 'lift' | 'small' | 'big' | 'found' | 'ready' | 'aim' | 'pick';
+export type AbilitySound = 'raise' | 'over' | 'down' | 'slam' | 'back' | 'paint' | 'blade' | 'loop' | 'lift' | 'dwarf' | 'squeak' | 'small' | 'big' | 'found' | 'ready' | 'aim' | 'pick';
 
 export function sound(audio: AudioEngine, name: AbilitySound, step = 0, vol = 1): void {
   const k = audio.kit();
@@ -54,6 +54,17 @@ export function sound(audio: AudioEngine, name: AbilitySound, step = 0, vol = 1)
       k.tn(e, { dur: 0.5, f: 92, f1: 176, vol: 0.2, attack: 0.12 });
       for (let i = 0; i < 6; i++) k.tn(e, { at: 0.12 + i * 0.075, dur: 0.06, f: 380 + i * 95, f1: 520 + i * 130, vol: 0.07, attack: 0.005 });
       break;
+    case 'dwarf':
+      k.nz(e, { dur: 0.32, vol: 0.32, color: 'pink', type: 'bandpass', f: 1300, f1: 2600, q: 1.2, attack: 0.05 });
+      for (let i = 0; i < 4; i++) k.tn(e, { at: i * 0.07, dur: 0.09, f: 420 * 1.28 ** i, f1: 470 * 1.28 ** i, vol: 0.1, attack: 0.006, type: 'triangle' });
+      break;
+    case 'squeak': {
+      const f = 1250 + Math.random() * 500;
+      k.tn(e, { dur: 0.07, f, f1: f * 1.5, vol: 0.13, attack: 0.006, type: 'triangle' });
+      k.tn(e, { at: 0.07, dur: 0.08, f: f * 1.45, f1: f * 0.9, vol: 0.09, attack: 0.004, type: 'triangle' });
+      k.nz(e, { dur: 0.06, vol: 0.18, color: 'pink', type: 'lowpass', f: 700, q: 0.8 });
+      break;
+    }
     case 'blade':
       k.nz(e, { dur: 0.32, vol: 0.55, color: 'pink', type: 'bandpass', f: 700 * v, f1: 3300 * v, q: 1.2, attack: 0.2 });
       k.nz(e, { at: 0.24, dur: 0.16, vol: 0.4, color: 'pink', type: 'bandpass', f: 2600 * v, f1: 700, q: 1, attack: 0.008 });
