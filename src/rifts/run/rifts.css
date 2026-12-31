@@ -77,9 +77,9 @@ html.touch-ui .rift-combo { top: 30%; right: calc(150px + var(--sr, 0px)); } htm
 .rift-tell i::after { content: ''; position: absolute; left: 0; top: 20px; width: 8px; height: 7px; background: var(--c); box-shadow: 0 0 0 2px rgba(26, 12, 6, 0.85); }
 .rift-tell.trick i { left: -9px; top: -9px; width: 18px; height: 18px; transform: rotate(45deg); } .rift-tell.trick i::after { display: none; }
 .rift-tell.trick::before { border-radius: 0; transform: rotate(45deg) scale(calc(1.6 - 1.05 * var(--k, 0))); }
-.rift-cold { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 46%, rgba(120, 190, 255, 0.34) 100%); }
+.rift-cold { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 46%, rgba(110, 165, 205, 0.26) 100%); }
 .rift-cold.flash { animation: coldflash 0.4s ease-out; }
-@keyframes coldflash { from { background-color: rgba(200, 230, 255, 0.4); } to { background-color: transparent; } }
+@keyframes coldflash { from { background-color: rgba(200, 225, 240, 0.16); } to { background-color: transparent; } }
 .rift-say { position: absolute; left: 50%; top: 26%; transform: translateX(-50%); max-width: 80vw; padding: 5px 18px 6px; font-size: clamp(17px, 3vmin, 24px); color: #fff; background: linear-gradient(90deg, transparent, rgba(40, 18, 60, 0.75) 18%, rgba(40, 18, 60, 0.75) 82%, transparent); text-shadow: 0 2px 0 rgba(20, 8, 30, 0.8); opacity: 0; transition: opacity 0.2s; }
 .rift-say.show { opacity: 1; }
 .tb.rift-dodge { position: absolute; display: none; pointer-events: auto; padding: 0; touch-action: none; }
@@ -145,3 +145,14 @@ html.touch-ui .rift-combo { top: 30%; right: calc(150px + var(--sr, 0px)); } htm
 .rift-chip-key { position: absolute; right: -5px; bottom: -4px; min-width: 16px; padding: 1px 3px; font-size: 11px; line-height: 14px; text-align: center; color: #efe6d6; background: #2a211b; box-shadow: 0 0 0 1px #0c0907; }
 #app.hud-off .rift-chip { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .rift-chip.kick .rift-glyph { animation: none; } }
+
+/* in the scroll the signs are drawn with a brush: uneven strokes, no hard rims */
+#app[data-rift='ink'] .rift-tell { --c: #bd6a1e; }
+#app[data-rift='ink'] .rift-tell.trick { --c: #6d4796; }
+#app[data-rift='ink'] .rift-tell::before { border-width: 2px 5px 4px 3px; border-radius: 50% 46% 52% 45%; }
+#app[data-rift='ink'] .rift-tell.trick::before { border-radius: 9% 4% 10% 5%; }
+#app[data-rift='ink'] .rift-tell i, #app[data-rift='ink'] .rift-tell i::after { box-shadow: none; }
+#app[data-rift='ink'] .rift-tell:not(.trick) i { border-radius: 60% 55% 45% 45% / 30% 30% 70% 70%; clip-path: none; }
+#app[data-rift='ink'] .rift-tell i::after { border-radius: 50%; }
+#app[data-rift='ink'] .rift-cold { background: radial-gradient(ellipse at center, transparent 52%, rgba(35, 80, 110, 0.2) 100%); }
+#app[data-rift='ink'] .rift-cold.flash { animation: none; }

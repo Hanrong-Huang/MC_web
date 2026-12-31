@@ -3,6 +3,7 @@
 // paper plane, then along the books) and the cat's corner. The map says where
 // things are (map.ts, room.ts); each place has a file of its own.
 
+import { Chips } from '../run/Manner';
 import * as THREE from 'three';
 import { m, type Msg } from '../../i18n';
 import { riftMap, type Spot } from '../build';
@@ -38,6 +39,7 @@ const LIT = new THREE.Color();
 const ABOVE = { kind: 'top' as const, yaw: -Math.PI / 2, dist: 20, pitch: -1.15, wide: 15, tall: 52 };
 
 export class Giant extends Level {
+  readonly manner = new Chips(this.run, { cut: 0xf2e6cf, charged: 0xd98a4a, counter: 0x6aa6b5, bits: [0xb98a5a, 0xe2d6bd, 0xa9523c], dust: 0xcdbfa6 });
   override readonly made = 'wood';
   override readonly kinds = KINDS;
   override readonly tight = true;

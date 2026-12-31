@@ -5,6 +5,7 @@
 // here they are put in their places, with the fights and the hints, and the
 // player is carried by whatever moves under the feet.
 
+import { Chips } from '../run/Manner';
 import { HALL, Plate, Shade, Weighed } from './shade';
 import { m } from '../../i18n';
 import type { Spot } from '../build';
@@ -61,6 +62,7 @@ function inland(s: number, y: number): number {
 }
 
 export class Clock extends Level {
+  readonly manner = new Chips(this.run, { cut: 0xe9e2d0, charged: 0xd9a441, counter: 0x86b7c4, bits: [0xb98a3e, 0x8a6430, 0x5b5148], dust: 0xcfc6b4, sparks: true });
   override readonly made = 'metal';
   override readonly kinds = KINDS;
   readonly parts: Part[] = [

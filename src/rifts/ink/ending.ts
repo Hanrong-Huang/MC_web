@@ -49,7 +49,7 @@ void main() { float x = abs(vP.x + 0.07 * sin(vP.y * 2.6 + uT * 2.0)) / max(uK, 
     this.run.scene.add(this.koi.group);
     this.from.set(x, y, z); this.t = 0;
     this.run.sfx('splash', { x, y, z });
-    for (let i = 0, n = particles.amount(46); i < n; i++) { const a = Math.random() * 6.28, s = 2 + Math.random() * 4; particles.add({ kind: P.DOT, x, y, z, vx: Math.cos(a) * s, vy: 3 + Math.random() * 4, vz: Math.sin(a) * s, life: 0.8 + Math.random() * 0.4, size: 0.18, grow: 0.05, r: 0.25, g: 0.72, b: 0.72, a: 0.9, grav: 9, lit: LIT.SELF, outT: 0.4 }); }
+    for (let i = 0, n = particles.amount(46); i < n; i++) { const a = Math.random() * 6.28, s = 2 + Math.random() * 4; particles.add({ kind: P.INK, x, y, z, vx: Math.cos(a) * s, vy: 3 + Math.random() * 4, vz: Math.sin(a) * s, life: 0.8 + Math.random() * 0.4, size: 0.112, grow: 0.031, r: 0.03, g: 0.22, b: 0.26, a: 0.9, grav: 9, lit: LIT.SELF, outT: 0.4 }); }
   }
 
   update(dt: number): void {
@@ -66,8 +66,8 @@ void main() { float x = abs(vP.x + 0.07 * sin(vP.y * 2.6 + uT * 2.0)) / max(uK, 
     this.door.scale.y = 0.25 + 0.75 * easeOut(this.open);
     this.door.rotation.y = Math.atan2(p.pos.x - this.at.x, p.pos.z - this.at.z);
     // its light lies on the ground, and small ones are drawn in from around you
-    if (Math.random() < dt * 26) { const a = Math.random() * 6.28, r = 1 + Math.random() * 5, T = 0.9 + Math.random() * 0.5, x = this.at.x + Math.cos(a) * r, z = this.at.z + Math.sin(a) * r; particles.add({ kind: P.DOT, x, y: this.at.y + 0.1 + Math.random() * 0.4, z, vx: (this.at.x - x) / T, vy: 1.4 + Math.random(), vz: (this.at.z - z) / T, life: T, size: 0.16, grow: 0.02, r: 1, g: 0.78, b: 0.42, a: 0.9, add: 0.8, lit: LIT.SELF, inT: 0.15, outT: 0.3 }); }
-    if (Math.random() < dt * 9 && d > 2.5) { const k = Math.random(), T = 1; particles.add({ kind: P.DOT, x: p.pos.x + dx * k * 0.5, y: p.pos.y + 0.12, z: p.pos.z + dz * k * 0.5, vx: dx * 0.5 / T, vy: 0.15, vz: dz * 0.5 / T, life: T, size: 0.13, grow: 0, r: 1, g: 0.8, b: 0.45, a: 0.85, add: 0.8, lit: LIT.SELF, inT: 0.2, outT: 0.4 }); }
+    if (Math.random() < dt * 26) { const a = Math.random() * 6.28, r = 1 + Math.random() * 5, T = 0.9 + Math.random() * 0.5, x = this.at.x + Math.cos(a) * r, z = this.at.z + Math.sin(a) * r; particles.add({ kind: P.INK, x, y: this.at.y + 0.1 + Math.random() * 0.4, z, vx: (this.at.x - x) / T, vy: 1.4 + Math.random(), vz: (this.at.z - z) / T, life: T, size: 0.099, grow: 0.03, r: 0.55, g: 0.3, b: 0.07, a: 0.9, lit: LIT.SELF, inT: 0.15, outT: 0.3 }); }
+    if (Math.random() < dt * 9 && d > 2.5) { const k = Math.random(), T = 1; particles.add({ kind: P.INK, x: p.pos.x + dx * k * 0.5, y: p.pos.y + 0.12, z: p.pos.z + dz * k * 0.5, vx: dx * 0.5 / T, vy: 0.15, vz: dz * 0.5 / T, life: T, size: 0.081, grow: 0.03, r: 0.55, g: 0.3, b: 0.07, a: 0.85, lit: LIT.SELF, inT: 0.2, outT: 0.4 }); }
     this.swim(dt);
   }
   /** In front of you, on whatever is there to stand on. */
@@ -101,7 +101,7 @@ void main() { float x = abs(vP.x + 0.07 * sin(vP.y * 2.6 + uT * 2.0)) / max(uK, 
     e.age += dt;
     k.group.position.set(o.x, o.y, o.z); k.group.rotation.set(0, k.yaw, 0);
     carpPose(e as unknown as Entity, k.joints, this.mood as unknown as Parameters<typeof carpPose>[2], dt);
-    if (Math.random() < dt * 14) particles.add({ kind: P.DOT, x: o.x, y: o.y + 0.3, z: o.z, vy: -0.3, life: 0.7, size: 0.12, grow: 0.03, r: 0.3, g: 0.75, b: 0.75, a: 0.7, lit: LIT.SELF, outT: 0.4 });
+    if (Math.random() < dt * 14) particles.add({ kind: P.INK, x: o.x, y: o.y + 0.3, z: o.z, vy: -0.3, life: 0.7, size: 0.074, grow: 0.03, r: 0.04, g: 0.24, b: 0.28, a: 0.75, lit: LIT.SELF, outT: 0.4 });
   }
 
   /** Is the player in the light? */

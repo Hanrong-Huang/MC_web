@@ -117,7 +117,7 @@ export class Drink {
     this.burst++; this.log.burst++;
     this.gain();
     const s = Math.sign(a.pos.x - p.pos.x) || 1;
-    for (let i = 0, n = particles.amount(26); i < n; i++) { const u = Math.random() * 6.28, v = 3 + Math.random() * 6; particles.add({ kind: P.DOT, x: a.pos.x, y: a.my, z: 9 + Math.random(), vx: Math.cos(u) * v - s * 3, vy: Math.sin(u) * v, life: 0.35 + Math.random() * 0.25, size: 0.3, grow: 0.1, r: i % 3 ? 0.02 : 0.1, g: i % 3 ? 0.022 : 0.35, b: i % 3 ? 0.03 : 0.5, a: 0.95, drag: 2, lit: LIT.SELF, outT: 0.2 }); }
+    for (let i = 0, n = particles.amount(26); i < n; i++) { const u = Math.random() * 6.28, v = 3 + Math.random() * 6; particles.add({ kind: P.INK, x: a.pos.x, y: a.my, z: 9 + Math.random(), vx: Math.cos(u) * v - s * 3, vy: Math.sin(u) * v, life: 0.35 + Math.random() * 0.25, size: 0.186, grow: 0.062, r: i % 3 ? 0.02 : 0.1, g: i % 3 ? 0.022 : 0.35, b: i % 3 ? 0.03 : 0.5, a: 0.95, drag: 2, lit: LIT.SELF, outT: 0.2 }); }
     run.actors.hit(a, { dmg: (a.kind.id === 'seal' ? 26 : BURST) + MARK * marks, x: a.pos.x + s, z: a.pos.z, push: 4, lift: 6, heavy: true, stop: 0.05, from: 'world' });
     run.combat.chain();
     run.sfx('hitHeavy', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: Math.min(12, this.burst * 2), vol: 0.8 });
@@ -132,7 +132,7 @@ export class Drink {
     this.owed += n;
     for (; this.owed > 1; this.owed--) {
       const T = 0.16 + Math.random() * 0.16, ax = x0 + (Math.random() - 0.5) * 0.9, ay = y0 + (Math.random() - 0.5) * 0.9, up = 3 + Math.random() * 3;
-      particles.add({ kind: P.DOT, x: ax, y: ay, z: 9.2 + Math.random() * 0.8, vx: (x - ax) / T, vy: (y - ay) / T + up, vz: 0, life: T, size: 0.24, grow: -0.12, r: red ? 0.4 : 0.02, g: 0.022, b: 0.03, a, grav: up * 2 / T, lit: LIT.SELF, inT: 0.02, outT: 0.03 });
+      particles.add({ kind: P.INK, x: ax, y: ay, z: 9.2 + Math.random() * 0.8, vx: (x - ax) / T, vy: (y - ay) / T + up, vz: 0, life: T, size: 0.149, grow: 0.03, r: red ? 0.4 : 0.02, g: 0.022, b: 0.03, a, grav: up * 2 / T, lit: LIT.SELF, inT: 0.02, outT: 0.03 });
     }
   }
 }

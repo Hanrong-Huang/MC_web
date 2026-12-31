@@ -114,8 +114,8 @@ export class HeldBlow {
 
   private gather(p: Player, now: boolean): void {
     const d = p.aimDir(), x = p.pos.x + d.x * 1.3, y = p.pos.y + p.eyeHeight() + d.y * 1.3 - 0.35, z = p.pos.z + d.z * 1.3;
-    if (now) for (let i = 0; i < 12; i++) { const u = i / 12 * 6.28; particles.add({ kind: P.SPARK, x, y, z, vx: Math.cos(u) * d.z * 3, vy: Math.sin(u) * 3, vz: -Math.cos(u) * d.x * 3, life: 0.25, size: 0.07, grow: 0, r: 1, g: 0.9, b: 0.6, add: true, lit: LIT.SELF, drag: 3, outT: 0.12 }); }
-    if (Math.random() < 0.6) { const u = Math.random() * 6.28, r = 0.7; particles.add({ kind: P.DOT, x: x + Math.cos(u) * r * d.z, y: y + Math.sin(u) * r, z: z - Math.cos(u) * r * d.x, vx: -Math.cos(u) * r * d.z * 4, vy: -Math.sin(u) * r * 4, vz: Math.cos(u) * r * d.x * 4, life: 0.24, size: 0.06, grow: 0, r: 1, g: 0.86, b: 0.55, a: 0.8, add: true, lit: LIT.SELF, inT: 0.05, outT: 0.05 }); }
+    if (now) for (let i = 0; i < 6; i++) { const u = i / 6 * 6.28; particles.add({ kind: P.PIXEL, x, y, z, vx: Math.cos(u) * d.z * 3, vy: Math.sin(u) * 3, vz: -Math.cos(u) * d.x * 3, life: 0.25, size: 0.035, grow: 0.02, r: 0.9, g: 0.68, b: 0.35, lit: LIT.SELF, drag: 3, outT: 0.12 }); }
+    if (Math.random() < 0.35) { const u = Math.random() * 6.28, r = 0.7; particles.add({ kind: P.PIXEL, x: x + Math.cos(u) * r * d.z, y: y + Math.sin(u) * r, z: z - Math.cos(u) * r * d.x, vx: -Math.cos(u) * r * d.z * 4, vy: -Math.sin(u) * r * 4, vz: Math.cos(u) * r * d.x * 4, life: 0.24, size: 0.03, grow: 0.02, r: 0.9, g: 0.68, b: 0.35, a: 0.8, lit: LIT.SELF, inT: 0.05, outT: 0.05 }); }
   }
 
   private loose(p: Player, em: EntityManager, w: World, id: number, k: number): void {
@@ -127,10 +127,10 @@ export class HeldBlow {
     p.swung();
     if (id === GREAT_BRUSH) {
       const l = 3.5 + 3 * k;
-      for (let i = 0, n = particles.amount(44); i < n; i++) { const t = i / n * l; particles.add({ kind: P.DOT, x: x + d.x * t, y: y + d.y * t + (Math.random() - 0.5) * 0.4, z: z + d.z * t, vx: d.x * 2, vy: -0.6, vz: d.z * 2, life: 0.35 + t * 0.03, size: 0.36, grow: 0.12, r: 0.02, g: 0.022, b: 0.03, a: 0.95, grav: 2, lit: LIT.SELF, inT: 0.01 + t * 0.012, outT: 0.25 }); }
+      for (let i = 0, n = particles.amount(44); i < n; i++) { const t = i / n * l; particles.add({ kind: P.INK, x: x + d.x * t, y: y + d.y * t + (Math.random() - 0.5) * 0.4, z: z + d.z * t, vx: d.x * 2, vy: -0.6, vz: d.z * 2, life: 0.35 + t * 0.03, size: 0.22, grow: 0.07, r: 0.02, g: 0.022, b: 0.03, a: 0.95, grav: 2, lit: LIT.SELF, inT: 0.01 + t * 0.012, outT: 0.25 }); }
       for (const m of line(l, 1)) if (cut(m, dmg * (0.9 + 0.5 * k), d.x, d.z)) m.slowT = Math.max(m.slowT, SLOW + 1.5 * k);
     } else if (id === IRON_FAN) {
-      for (let i = 0, n = particles.amount(32); i < n; i++) { const a = i / n * 6.28 * 3, r = 0.6 + (i / n) * 2; particles.add({ kind: i % 3 ? P.PUFF : P.DOT, x: x + Math.cos(a) * r, y: p.pos.y + 0.1, z: z + Math.sin(a) * r, vx: -Math.sin(a) * 4, vy: 6 + Math.random() * 6, vz: Math.cos(a) * 4, life: 0.45 + Math.random() * 0.3, size: 0.3, grow: 1, r: 0.86, g: 0.9, b: 0.93, a: 0.42, drag: 1.6, lit: LIT.SELF, inT: 0.02, outT: 0.3 }); }
+      for (let i = 0, n = particles.amount(32); i < n; i++) { const a = i / n * 6.28 * 3, r = 0.6 + (i / n) * 2; particles.add({ kind: i % 3 ? P.PUFF : P.DOT, x: x + Math.cos(a) * r, y: p.pos.y + 0.1, z: z + Math.sin(a) * r, vx: -Math.sin(a) * 4, vy: 6 + Math.random() * 6, vz: Math.cos(a) * 4, life: 0.45 + Math.random() * 0.3, size: 0.3, grow: 1, r: 0.74, g: 0.76, b: 0.74, a: 0.26, drag: 1.6, lit: LIT.SELF, inT: 0.02, outT: 0.3 }); }
       for (const m of foes) { const l = Math.hypot(m.pos.x - x, m.pos.y - p.pos.y, m.pos.z - z); if (l > 3.6) continue; if (cut(m, dmg * 0.4, m.pos.x - x, m.pos.z - z)) m.vel.y = Math.max(m.vel.y, 7 + 2 * k); }
       // (once for every time you have stood on something)
       if (!p.flying && !this.aloft) { this.aloft = true; p.vel.y = 10 + 3 * k; p.onGround = false; p.softFall(); }
@@ -150,7 +150,7 @@ export class HeldBlow {
       const h = Math.hypot(d.x, d.z) || 1;
       for (const m of line(4 + 1.5 * k, 0.9)) cut(m, dmg * (1 + 0.5 * k) * (m.slowT > 0 ? 1.5 : 1), d.x, d.z);
       if (!p.flying) { const v = 13 + 7 * k; p.vel.x = d.x / h * v; p.vel.z = d.z / h * v; if (!this.aloft) p.vel.y = Math.max(p.vel.y, 2.2); this.aloft = true; p.onGround = false; }
-      for (let i = 0, n = particles.amount(22); i < n; i++) { const t = i / n * (4 + 1.5 * k); particles.add({ kind: P.SPARK, x: x + d.x * t, y: y + d.y * t, z: z + d.z * t, vx: d.x * 5, vy: 0, vz: d.z * 5, life: 0.22, size: 0.14, grow: 0, r: 0.95, g: 0.97, b: 1, a: 0.9, add: true, lit: LIT.SELF, outT: 0.16 }); }
+      for (let i = 0, n = particles.amount(22); i < n; i++) { const t = i / n * (4 + 1.5 * k); particles.add({ kind: P.SPARK, x: x + d.x * t, y: y + d.y * t, z: z + d.z * t, vx: d.x * 5, vy: 0, vz: d.z * 5, life: 0.2, size: 0.07, grow: 0.02, r: 0.85, g: 0.85, b: 0.8, a: 0.8, lit: LIT.SELF, outT: 0.16 }); }
     }
   }
 }

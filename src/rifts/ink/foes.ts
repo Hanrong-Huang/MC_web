@@ -3,6 +3,8 @@
 // No more than two are at it at once. Ink holds them: paper goes stiff for two
 // seconds, a crane drops, the seal sticks to its own print.
 
+import { M } from '../run/Marks';
+import { CINNABAR, INK } from './manner';
 import { clamp01, share } from '../../engine/ease';
 import { bindingFor, keyMsg } from '../../engine/Keybinds';
 import { m, type Msg } from '../../i18n';
@@ -24,7 +26,7 @@ const SOLID = 7;
 export function hold(a: Actor, run: Run): void {
   if (a.dead) return;
   // oiled paper: ink runs off it
-  if (a.kind.id === 'brolly' && !a.n.bare) { a.n.wet = 0.5; run.sfx('wash', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: 7, vol: 0.5 }); for (let i = 0; i < 9; i++) particles.add({ kind: P.DOT, x: a.pos.x + ahead(a) * 0.9, y: a.pos.y + 0.6 + Math.random() * 1.6, z: 9.5, vx: ahead(a) * (2 + Math.random() * 3), vy: 1 + Math.random() * 3, life: 0.5, size: 0.14, grow: 0.05, r: 0.02, g: 0.02, b: 0.03, a: 0.9, grav: 12, lit: LIT.SELF, outT: 0.2 }); return; }
+  if (a.kind.id === 'brolly' && !a.n.bare) { a.n.wet = 0.5; run.sfx('wash', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: 7, vol: 0.5 }); for (let i = 0; i < 9; i++) particles.add({ kind: P.INK, x: a.pos.x + ahead(a) * 0.9, y: a.pos.y + 0.6 + Math.random() * 1.6, z: 9.5, vx: ahead(a) * (2 + Math.random() * 3), vy: 1 + Math.random() * 3, life: 0.5, size: 0.087, grow: 0.031, r: 0.02, g: 0.02, b: 0.03, a: 0.9, grav: 12, lit: LIT.SELF, outT: 0.2 }); return; }
   // (more ink on somebody it already holds leaves the blows you struck there)
   if (!(a.n.held > 0 && a.stun > 0) && a.state !== 'stuck') a.n.marks = 0;
   a.n.pull = 0; a.n.solid = SOLID;
@@ -150,7 +152,7 @@ function fade(a: Actor, dt: number): void {
 const faint = soldier('faint', { hp: 16, reach: 2.3, wind: 0.62, dmg: 4, keep: 1.4, speed: 3.6, model: faintModel, more: {
   guard(a, dmg, h) {
     if (real(a) || h.from === 'world') return dmg;
-    if ((a.n.miss ?? 0) < a.age - 0.2) { a.n.miss = a.age; const run = field.run; run?.sfx('swish', { ...at(a), pitch: 9, vol: 0.5 }); for (let i = 0; i < 6; i++) particles.add({ kind: P.DOT, x: a.pos.x + (Math.random() - 0.5), y: a.my + (Math.random() - 0.5) * 1.2, z: 9.2, vx: (Math.random() - 0.5) * 3, vy: Math.random() * 2, life: 0.35, size: 0.1, grow: 0.1, r: 0.12, g: 0.14, b: 0.2, a: 0.6, lit: LIT.SELF, outT: 0.2 }); }
+    if ((a.n.miss ?? 0) < a.age - 0.2) { a.n.miss = a.age; const run = field.run; run?.sfx('swish', { ...at(a), pitch: 9, vol: 0.5 }); for (let i = 0; i < 6; i++) particles.add({ kind: P.INK, x: a.pos.x + (Math.random() - 0.5), y: a.my + (Math.random() - 0.5) * 1.2, z: 9.2, vx: (Math.random() - 0.5) * 3, vy: Math.random() * 2, life: 0.35, size: 0.062, grow: 0.062, r: 0.12, g: 0.14, b: 0.2, a: 0.6, lit: LIT.SELF, outT: 0.2 }); }
     a.n.dull = (a.n.dull ?? 0) + 1;
     return 0;
   } } });
@@ -172,7 +174,7 @@ export function strip(a: Actor, run: Run): void {
   a.n.bare = 1; a.joints.umb.visible = false;
   run.blows.off('brolly', a); free(a, 1); a.enter('idle'); a.stun = Math.max(a.stun, 1.3); a.vel.x += ahead(a) * 3;
   run.sfx('sweep', { ...at(a), pitch: 4 });
-  for (let i = 0, n = particles.amount(20); i < n; i++) particles.add({ kind: P.PIXEL, x: a.pos.x + ahead(a) * 0.8, y: a.my + (Math.random() - 0.5) * 1.4, z: 9, vx: ahead(a) * (2 + Math.random() * 5), vy: 2 + Math.random() * 4, vz: Math.random() * 2, life: 0.8, size: 0.13, grow: 0.02, r: 0.55, g: 0.06, b: 0.03, a: 1, grav: 8, drag: 1, lit: 1, outT: 0.2 });
+  for (let i = 0, n = particles.amount(20); i < n; i++) particles.add({ kind: P.LEAF, x: a.pos.x + ahead(a) * 0.8, y: a.my + (Math.random() - 0.5) * 1.4, z: 9, vx: ahead(a) * (2 + Math.random() * 5), vy: 2 + Math.random() * 4, vz: Math.random() * 2, life: 0.9, size: 0.26, r: 0.42, g: 0.045, b: 0.02, a: 1, grav: 5, drag: 1.4, spin: 3, lit: 1, outT: 0.3 });
 }
 
 const man = soldier('man', { hp: 10, reach: 1.95, wind: WIND, dmg: 3, keep: 1.1, speed: 2.7, model: manModel });
@@ -333,9 +335,10 @@ const seal: Kind = {
 
 /** drops of ink (or red paste) flying up from a landing */
 export function splash(x: number, y: number, n: number, red = false): void {
+  if (n >= 7 && field.run) field.run.level.manner.marks.add({ kind: M.SPLAT, x, y: y + 0.35, z: 7.02, dx: 1, w: 1.1 + n * 0.06, h: 1.1 + n * 0.06, grow: 1.12, life: 0.9, color: red ? CINNABAR : INK, a: 0.75 });
   for (let i = 0, m = particles.amount(n); i < m; i++) {
     const u = Math.random() * Math.PI, v = 2 + Math.random() * 5;
-    particles.add({ kind: P.DOT, x: x + Math.cos(u) * 0.6, y: y + 0.15, z: 8.5 + (Math.random() - 0.5) * 1.6, vx: Math.cos(u) * v, vy: Math.sin(u) * v, vz: (Math.random() - 0.5) * 1.5, life: 0.4 + Math.random() * 0.35, size: 0.16 + Math.random() * 0.16, grow: 0.05, r: red ? 0.5 : 0.02, g: red ? 0.04 : 0.02, b: red ? 0.02 : 0.03, a: 0.9, grav: 15, lit: LIT.SELF, outT: 0.2 });
+    particles.add({ kind: P.INK, x: x + Math.cos(u) * 0.6, y: y + 0.15, z: 8.5 + (Math.random() - 0.5) * 1.6, vx: Math.cos(u) * v, vy: Math.sin(u) * v, vz: (Math.random() - 0.5) * 1.5, life: 0.4 + Math.random() * 0.35, size: (0.16 + Math.random() * 0.16) * 0.62, grow: 0.031, r: red ? 0.5 : 0.02, g: red ? 0.04 : 0.02, b: red ? 0.02 : 0.03, a: 0.9, grav: 15, lit: LIT.SELF, outT: 0.2 });
   }
 }
 

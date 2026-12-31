@@ -5,7 +5,6 @@
 // for a while, and your next blow is a counter.
 
 import { reducedMotion } from '../../engine/ease';
-import { LIT, P, particles } from '../../engine/gfx/Particles';
 import { keySettings } from '../../engine/Keybinds';
 import type { Run } from './Run';
 
@@ -80,7 +79,7 @@ export class Dodge {
     run.punch(-(this.dir.x * Math.cos(p.yaw) - this.dir.z * Math.sin(p.yaw)) * 0.055, 5);
     run.view.face({ x: this.dir.x, y: 0, z: this.dir.z });
     const y = p.up > 0 ? p.pos.y : p.pos.y + p.box.h;
-    for (let i = 0, n = particles.amount(12); i < n; i++) particles.add({ kind: P.PUFF, x: p.pos.x + (Math.random() - 0.5) * 0.5, y: y + (0.1 + Math.random() * 0.4) * p.up, z: p.pos.z + (Math.random() - 0.5) * 0.5, vx: -this.dir.x * (1 + Math.random() * 3), vy: 0.6 * p.up, vz: -this.dir.z * (1 + Math.random() * 3), life: 0.35, size: 0.2, grow: 0.7, r: 0.85, g: 0.8, b: 0.72, a: 0.4, drag: 4, inT: 0.01, outT: 0.28 });
+    run.level.manner.step(p.pos.x, y, p.pos.z, { x: this.dir.x, y: 0, z: this.dir.z }, p.up);
     return true;
   }
 
@@ -99,7 +98,7 @@ export class Dodge {
     run.sfx('close');
     run.ui.flash();
     if (!reducedMotion()) run.punch(0, -7);
-    for (let i = 0, n = particles.amount(22); i < n; i++) { const u = i / n * 6.28; particles.add({ kind: P.SPARK, x: p.pos.x + Math.cos(u) * 0.7, y: p.pos.y + 1, z: p.pos.z + Math.sin(u) * 0.7, vx: Math.cos(u) * 6, vy: 0.5, vz: Math.sin(u) * 6, life: 0.4, size: 0.12, grow: 0, r: 0.6, g: 0.85, b: 1, add: true, lit: LIT.SELF, drag: 4, outT: 0.2 }); }
+    run.level.manner.close(p.pos.x, p.pos.y + p.box.h / 2, p.pos.z);
   }
 
   /** The key was taken away rather than let go. */

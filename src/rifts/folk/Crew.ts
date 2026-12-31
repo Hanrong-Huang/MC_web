@@ -277,7 +277,7 @@ export class Crew implements Here {
     const y = p.pos.y + p.box.h * 0.6, dx = l.x - p.pos.x, dy = l.y + 1 - y, dz = l.z - p.pos.z, d = Math.hypot(dx, dy, dz) || 1, far = Math.min(d, 17);
     if (Math.random() > dt * 34) return;
     const s = 12, q = Math.random();
-    particles.add({ kind: q < 0.4 ? P.SPARK : P.DOT, x: p.pos.x + dx / d * 1.2, y: y + dy / d * 1.2 + (Math.random() - 0.5) * 0.4, z: p.pos.z + dz / d * 1.2 + 0.4, vx: dx / d * s, vy: dy / d * s + (Math.random() - 0.5), vz: dz / d * s, life: far / s, size: 0.2, grow: 0.06, r: 1, g: 0.72, b: 0.25, a: 0.95, add: true, lit: LIT.SELF, inT: 0.05, outT: 0.25 });
+    particles.add({ kind: this.run.level.paper ? P.INK : q < 0.4 ? P.SPARK : P.DOT, x: p.pos.x + dx / d * 1.2, y: y + dy / d * 1.2 + (Math.random() - 0.5) * 0.4, z: p.pos.z + dz / d * 1.2 + 0.4, vx: dx / d * s, vy: dy / d * s + (Math.random() - 0.5), vz: dz / d * s, life: far / s, size: this.run.level.paper ? 0.12 : 0.2, grow: 0.06, ...(this.run.level.paper ? { r: 0.45, g: 0.05, b: 0.02 } : { r: 1, g: 0.72, b: 0.25, add: true }), a: 0.95, lit: LIT.SELF, inT: 0.05, outT: 0.25 });
   }
 
   // --- what lies about ----------------------------------------------------------------------------------------------
