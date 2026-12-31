@@ -1,7 +1,7 @@
 // The book: what counts as seen, beaten and one's own, what is new, saving it
 // and opening saves of any age; an entry, words in both languages and a picture
 // for everything in it; and spots for the story's pieces that can be stood on.
-//   npx esbuild tests/logic/codex-test.ts --bundle --platform=node --format=esm --outfile=/tmp/codex-test.mjs && node /tmp/codex-test.mjs
+//   npx esbuild tests/logic/almanac-test.ts --bundle --platform=node --format=esm --outfile=/tmp/almanac-test.mjs && node /tmp/almanac-test.mjs
 import assert from 'node:assert/strict';
 
 const ctx = (): unknown => new Proxy({}, {
@@ -11,14 +11,14 @@ const ctx = (): unknown => new Proxy({}, {
 });
 (globalThis as { document?: unknown }).document = { createElement: () => ({ width: 0, height: 0, getContext: ctx, style: {} }), createElementNS: () => ({ style: {} }), addEventListener() { /* */ } };
 
-const { Codex } = await import('../../src/codex/Codex');
-const { BOSS, CHAPTERS, CREATURE, CREATURES, ECHOES, PAIRS, PIECES, PLACES_ALL, pairId } = await import('../../src/codex/data');
-const { FACTS, PLACES, PLACE_GROUPS, RIFT_CREATURES } = await import('../../src/codex/facts');
-const { COLS, ROWS, STORY, pieceOf } = await import('../../src/codex/story');
-const { DRAWINGS } = await import('../../src/codex/art/pieces');
-const { SCENES } = await import('../../src/codex/scenes');
-const { Watch } = await import('../../src/codex/Watch');
-const { netherSpot, riftSpots, settle } = await import('../../src/codex/spots');
+const { Notebook } = await import('../../src/almanac/Notebook');
+const { BOSS, CHAPTERS, CREATURE, CREATURES, ECHOES, PAIRS, PIECES, PLACES_ALL, pairId } = await import('../../src/almanac/data');
+const { FACTS, PLACES, PLACE_GROUPS, RIFT_CREATURES } = await import('../../src/almanac/facts');
+const { COLS, ROWS, STORY, pieceOf } = await import('../../src/almanac/story');
+const { DRAWINGS } = await import('../../src/almanac/art/pieces');
+const { SCENES } = await import('../../src/almanac/scenes');
+const { Watch } = await import('../../src/almanac/Watch');
+const { netherSpot, riftSpots, settle } = await import('../../src/almanac/spots');
 const zh = (await import('../../src/i18n/zh')).default;
 const { B, CAPTURABLE, isLiquid, isSolid, mobLabel } = await import('../../src/engine/Blocks');
 const { MOB_STATS } = await import('../../src/engine/EntityManager');
@@ -39,7 +39,7 @@ const words = (x: Words | string): string => (typeof x === 'string' ? x : x.t);
 const both = (x: Words | string, what: string): void => { const s = words(x); assert.ok(s, `${what} has no text`); assert.ok(zh[s], `${what} has no Chinese: ${s}`); };
 
 await test('seen, beaten, caught: each goes one way, and only news is new', () => {
-  const b = new Codex();
+  const b = new Notebook();
   assert.equal(b.stage('zombie'), 0);
   assert.ok(b.seen('zombie')); assert.ok(!b.seen('zombie')); assert.equal(b.stage('zombie'), 1);
   assert.ok(b.isNew('c:zombie') && b.fresh() && b.fresh('creatures') && !b.fresh('pets'));
@@ -55,7 +55,7 @@ await test('seen, beaten, caught: each goes one way, and only news is new', () =
 });
 
 await test('pets, places and pieces', () => {
-  const b = new Codex(), l = LINES[0].id;
+  const b = new Notebook(), l = LINES[0].id;
   assert.equal(b.form(l), -1);
   assert.ok(b.grown(l, 0) && b.grown(l, 2) && !b.grown(l, 1)); assert.equal(b.form(l), 2);
   assert.ok(b.grown('zombie', 0)); assert.deepEqual(b.singles(), ['zombie']);
@@ -67,19 +67,19 @@ await test('pets, places and pieces', () => {
 });
 
 await test('saved and opened again, in the save and in a file', async () => {
-  const b = new Codex(); assert.equal(b.save(), undefined, 'an empty book takes no room');
+  const b = new Notebook(); assert.equal(b.save(), undefined, 'an empty book takes no room');
   b.seen('pig'); b.beaten('zombie'); b.beaten('zombie'); b.caught('spider'); b.beaten('city:imp'); b.grown('spider', 0); b.found('nether:bone'); b.piece('ink:3'); b.looked('pets');
   const state = { seed: 4, player: { x: 1, y: 70, z: 1 }, inventory: { slots: [], armor: [], selected: 0 }, world: {}, book: b.save() };
   const back = importWorld(await exportWorld('W', state as never, {}).text()).state;
-  const c = new Codex(); c.load(back.book);
+  const c = new Notebook(); c.load(back.book);
   assert.deepEqual(c.save(), b.save());
   assert.equal(c.stage('pig'), 1); assert.equal(c.times('zombie'), 2); assert.equal(c.stage('spider'), 3); assert.equal(c.stage('city:imp'), 3); assert.ok(c.been('nether:bone') && c.has('ink:3'));
   assert.ok(c.fresh('story') && !c.fresh('pets'));
 });
 
 await test('worlds from before start empty; rubbish is left out', () => {
-  for (const v of [undefined, null, 5, 'x', [], {}]) { const b = new Codex(); b.load(v); assert.ok(b.empty && !b.fresh()); }
-  const b = new Codex();
+  for (const v of [undefined, null, 5, 'x', [], {}]) { const b = new Notebook(); b.load(v); assert.ok(b.empty && !b.fresh()); }
+  const b = new Notebook();
   b.load({ v: 1, seen: ['pig', 'pig', 'nobody', 4], beaten: { zombie: 2.7, skeleton: 'x', spider: -1, nobody: 3, creeper: NaN, husk: 0 }, caught: 'pig', forms: { ash_fox: 1, 'a b': 2 }, places: ['rift:city', 'rift:x'], pieces: ['city:1', 'city:9'], news: ['c:pig', 'zz', 3] });
   assert.deepEqual(b.save(), { v: 1, seen: ['pig', 'zombie'], beaten: { zombie: 2 }, caught: [], forms: { ash_fox: 1 }, places: ['rift:city'], pieces: ['city:1'], news: ['c:pig'] });
 });
@@ -165,7 +165,7 @@ await test('looking round: in view, not behind a wall, not behind you; rifts and
   const world = { dimension: 'overworld', generator: { nether: null }, getBlock: (_x: number, _y: number, z: number) => (walls.has(z) ? B.STONE : B.AIR) };
   const player = { pos: { x: 0.5, y: 64, z: 0.5 }, yaw: 0, pitch: 0, dead: false, eyeHeight: () => 1.6 };
   const pig = mob('pig', -8), cow = mob('cow', 9), pets = { list: [] as { sp: string; form: number; id: number }[] }, entities = { entities: [pig, cow, mob('arrow', -3)], pets };
-  const book = new Codex(), w = new Watch(book, { world, player, entities, rifts: null, abilities: null } as never), look = (): void => { w.update(0.5); };
+  const book = new Notebook(), w = new Watch(book, { world, player, entities, rifts: null, abilities: null } as never), look = (): void => { w.update(0.5); };
   walls.add(-4); look(); assert.equal(book.stage('pig'), 0, 'behind a wall');
   walls.clear(); look(); assert.equal(book.stage('pig'), 1); assert.equal(book.stage('cow'), 0, 'behind you');
   pig.pos.z = -60; assert.equal(book.fresh(), true); book.looked('creatures'); look(); assert.ok(!book.fresh());
@@ -174,7 +174,7 @@ await test('looking round: in view, not behind a wall, not behind you; rifts and
   player.dead = true; player.yaw = Math.PI; look(); assert.equal(book.stage('cow'), 0); player.dead = false; look(); assert.equal(book.stage('cow'), 1);
 
   const done: Record<string, unknown> = { city: { v: 1 }, ink: { v: 1, cleared: { time: 60, medal: 2 } } };
-  const b2 = new Codex(), w2 = new Watch(b2, { world, player, entities: { entities: [], pets: { list: [] } }, rifts: { progress: (id: string) => done[id] }, abilities: null } as never);
+  const b2 = new Notebook(), w2 = new Watch(b2, { world, player, entities: { entities: [], pets: { list: [] } }, rifts: { progress: (id: string) => done[id] }, abilities: null } as never);
   w2.update(0.5);
   assert.ok(b2.been('rift:city') && b2.been('rift:ink') && !b2.been('rift:clock')); assert.equal(b2.stage(BOSS.city!), 0); assert.equal(b2.stage(BOSS.ink!), 3); assert.equal(b2.times(BOSS.ink!), 1);
 });

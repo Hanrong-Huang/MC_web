@@ -5,7 +5,7 @@
 import { CREATURE, CREATURES, PIECES, PLACES_ALL } from './data';
 import { LINES } from '../engine/pets/data';
 
-export interface CodexSave {
+export interface NotebookSave {
   v: 1;
   seen: string[];
   beaten: Record<string, number>;
@@ -26,7 +26,7 @@ const strings = (v: unknown, ok: (s: string) => boolean): string[] => (Array.isA
 const counts = (v: unknown, ok: (s: string) => boolean): [string, number][] => (v && typeof v === 'object' && !Array.isArray(v)
   ? Object.entries(v).filter(([k, n]) => ok(k) && typeof n === 'number' && Number.isFinite(n) && n >= 0).map(([k, n]) => [k, Math.floor(n as number)]) : []);
 
-export class Codex {
+export class Notebook {
   private seen_ = new Set<string>();
   private beaten_ = new Map<string, number>();
   private caught_ = new Set<string>();
@@ -117,7 +117,7 @@ export class Codex {
 
   get empty(): boolean { return !this.seen_.size && !this.caught_.size && !this.forms.size && !this.places.size && !this.pieces.size; }
 
-  save(): CodexSave | undefined {
+  save(): NotebookSave | undefined {
     if (this.empty && !this.news.size) return undefined;
     return {
       v: 1, seen: [...this.seen_], beaten: Object.fromEntries(this.beaten_), caught: [...this.caught_], forms: Object.fromEntries(this.forms),
@@ -127,7 +127,7 @@ export class Codex {
   /** From a save of any age; what doesn't belong is left out. */
   load(s: unknown): void {
     if (!s || typeof s !== 'object') return;
-    const o = s as Partial<CodexSave>, mob = (k: string): boolean => CREATURE.has(k);
+    const o = s as Partial<NotebookSave>, mob = (k: string): boolean => CREATURE.has(k);
     this.seen_ = new Set(strings(o.seen, mob));
     this.beaten_ = new Map(counts(o.beaten, mob).filter((e) => e[1] > 0));
     this.caught_ = new Set(strings(o.caught, mob));

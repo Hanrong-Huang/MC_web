@@ -13,7 +13,7 @@ import { createServer } from 'vite';
 const PORT = 5405;
 const server = await createServer({
   root: process.cwd(), logLevel: 'silent',
-  server: { port: PORT, watch: { ignored: ['**/.claude/**'] } },
+  server: { port: PORT, watch: { ignored: ['**/.*/**'] } },
 });
 await server.listen();
 const browser = await chromium.launch({

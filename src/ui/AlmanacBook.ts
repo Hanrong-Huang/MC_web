@@ -2,9 +2,9 @@
 // grow, which places are found, and the story in thirty pieces. One panel with
 // five pages; opened with its key or from the pause menu. It is loaded when it
 // is first wanted. Its pictures are drawn a few at a time while it is open
-// (codex/pictures.ts).
+// (almanac/pictures.ts).
 
-import './codex.css';
+import './almanac.css';
 import type { AudioEngine } from '../engine/Audio';
 import type { Atlas } from '../engine/Textures';
 import type { AdvancementTracker } from '../engine/Advancements';
@@ -17,17 +17,17 @@ import { LINES, speciesOf } from '../engine/pets/data';
 import { bindingFor, normalizeCode } from '../engine/Keybinds';
 import { m, put, putAttr, type Msg } from '../i18n';
 import { RIFT_NAMES, type RiftId } from '../rifts/ids';
-import { PAGES, type Codex, type PageId } from '../codex/Codex';
-import { CREATURES, PIECES, PLACES_ALL, type Chapter, type Creature, type Group } from '../codex/data';
-import { FACTS, PLACES, PLACE_GROUPS, RIFT_CREATURES } from '../codex/facts';
-import { COLS, ROWS, pieceOf } from '../codex/story';
-import { creature, drawing, place, ready, room } from '../codex/pictures';
+import { PAGES, type Notebook, type PageId } from '../almanac/Notebook';
+import { CREATURES, PIECES, PLACES_ALL, type Chapter, type Creature, type Group } from '../almanac/data';
+import { FACTS, PLACES, PLACE_GROUPS, RIFT_CREATURES } from '../almanac/facts';
+import { COLS, ROWS, pieceOf } from '../almanac/story';
+import { creature, drawing, place, ready, room } from '../almanac/pictures';
 import { closeKey, el, key, tip, txt } from './dom';
 import { icon } from './icons';
 
 export interface BookHost {
   root: HTMLElement; audio: AudioEngine; atlas: Atlas;
-  book: Codex; adv: AdvancementTracker; pets: Pets;
+  book: Notebook; adv: AdvancementTracker; pets: Pets;
   rift(id: RiftId): RiftSave | undefined;
   /** can this rift, this pair of abilities be found in this version? */
   there(place: string): boolean;
@@ -56,7 +56,7 @@ const nameOf = (id: string): Msg => RIFT_CREATURES[id] ?? m(mobLabel(id));
 /** what a page has to be able to do */
 interface Shown { count(): [number, number]; draw(list: HTMLElement, info: HTMLElement): void }
 
-export class CodexBook {
+export class AlmanacBook {
   private box: HTMLElement | null = null;
   private panel!: HTMLElement;
   private body!: HTMLElement;
@@ -82,7 +82,7 @@ export class CodexBook {
     if (this.open) { this.turn(page); return; }
     this.back = document.activeElement as HTMLElement | null;
     this.box = el('div', 'overlay', h.root);
-    this.box.id = 'codex';
+    this.box.id = 'almanac';
     const panel = this.panel = el('div', 'mc-panel', this.box);
     panel.setAttribute('role', 'dialog');
     putAttr(panel, 'aria-label', 'Almanac');

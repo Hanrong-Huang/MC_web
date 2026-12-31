@@ -16,7 +16,7 @@ import { RIFT } from '../rifts/ids';
 import type { Rifts } from '../rifts/Rifts';
 import { riftPlaces } from '../rifts/places';
 import { LIGHT } from '../rifts/gate/signs';
-import type { Codex } from './Codex';
+import type { Notebook } from './Notebook';
 import { netherSpot, riftSpots, settle, type PieceSpot } from './spots';
 import { pieceOf } from './story';
 
@@ -90,7 +90,7 @@ export class Shards {
   private t = 0;
   private look = 0;
 
-  constructor(private book: Codex, private h: ShardHost, private rifts: Rifts) {}
+  constructor(private book: Notebook, private h: ShardHost, private rifts: Rifts) {}
 
   /** What lies in the place the player is in (tests and the console ask). */
   get spots(): readonly PieceSpot[] { return this.list.filter((l) => l.gone === 0).map((l) => l.at); }

@@ -94,7 +94,7 @@ import { SHEETS, Walked } from './ui/riftSheet';
 import { hasCard } from './ui/cards/PetCard';
 import { Pictures } from './ui/cards/pictures';
 import { PetPage } from './ui/PetPage';
-import { Almanac } from './codex/Almanac';
+import { Almanac } from './almanac/Almanac';
 import { runLocal, type LocalHost } from './net/localCommands';
 import { showHelp } from './ui/HelpPanel';
 import { NetSync } from './net/NetSync';

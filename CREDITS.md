@@ -98,4 +98,4 @@ speeds, with their own envelopes and filters (`src/engine/AudioSamples.ts`).
 ## Generated for Harocraft
 
 `public/audio/rift/` (the bosses' roar, fall, blows and door, what weapons meet, chains, drips and more) and `public/audio/amb/citywind.mp3`
-were generated for this game with OpenAI Codex's sound tool.
+were generated for this game with a sound generator.

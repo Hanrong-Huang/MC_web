@@ -1,5 +1,5 @@
 // The book: its pages, the creatures, the places and the story in thirty pieces.
-const codex: Record<string, string> = {
+const almanac: Record<string, string> = {
   // the book itself
   'The book would not open. Check your connection and try again.': '图鉴打不开，检查一下网络再试。',
   'Almanac': '图鉴',
@@ -250,4 +250,4 @@ const codex: Record<string, string> = {
   'The arrows in the old walls still work. There\'s room between them, if you\'re small and they\'re slow.': '老墙里的箭还会射。要是你够小，它们够慢，中间就能过人。',
   'Shrink, then slow time down. The arrows go by so slowly you can walk in between.': '变小，再把时间拖慢。箭慢吞吞地飞，你从中间走过去。',
 };
-export default codex;
+export default almanac;

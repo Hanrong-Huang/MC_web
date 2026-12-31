@@ -1,6 +1,6 @@
 // The one thing the game knows about the book: it keeps the memory, looks round
 // for news, lays out the story's pieces and opens the panel. The panel and all
-// its pictures (ui/CodexBook.ts) are loaded when it is first opened.
+// its pictures (ui/AlmanacBook.ts) are loaded when it is first opened.
 
 import type { AudioEngine } from '../engine/Audio';
 import type { AdvancementTracker } from '../engine/Advancements';
@@ -16,9 +16,9 @@ import { LandGen } from '../engine/nether/LandGen';
 import type { Msg } from '../i18n';
 import { isOpen } from '../rifts/build';
 import type { Rifts } from '../rifts/Rifts';
-import type { CodexBook } from '../ui/CodexBook';
+import type { AlmanacBook } from '../ui/AlmanacBook';
 import type { PetPage } from '../ui/PetPage';
-import { Codex, type CodexSave, type PageId } from './Codex';
+import { Notebook, type NotebookSave, type PageId } from './Notebook';
 import { Shards } from './Shards';
 import { Watch } from './Watch';
 
@@ -38,10 +38,10 @@ export interface AlmanacHost {
 const KEEP = 'harocraft.book|';
 
 export class Almanac {
-  readonly book = new Codex();
+  readonly book = new Notebook();
   private watch: Watch;
   private shards: Shards | null = null;
-  private ui: CodexBook | null = null;
+  private ui: AlmanacBook | null = null;
   private coming = false;
   private kept = 0;
   private keepT = 0;
@@ -71,9 +71,9 @@ export class Almanac {
     if (this.ui) { this.ui.show(page); return; }
     if (this.coming) return;
     this.coming = true;
-    void import('../ui/CodexBook').then(({ CodexBook }) => {
+    void import('../ui/AlmanacBook').then(({ AlmanacBook }) => {
       const h = this.h;
-      this.ui = new CodexBook({
+      this.ui = new AlmanacBook({
         root: h.root, audio: h.audio, atlas: h.atlas, book: this.book, adv: h.adv, pets: h.entities.pets,
         rift: (id) => h.rifts?.progress(id), there: (p) => this.exists(p),
         alone: !!h.rifts, tide: h.world.generator.nether instanceof LandGen,
@@ -104,7 +104,7 @@ export class Almanac {
 
   // --- saving -----------------------------------------------------------------------------------
 
-  save(): CodexSave | undefined { return this.h.server ? undefined : this.book.save(); }
+  save(): NotebookSave | undefined { return this.h.server ? undefined : this.book.save(); }
   load(s: unknown): void { if (!this.h.server) this.book.load(s); }
   /** On a server: to this device, when something came in. */
   private keep(): void {

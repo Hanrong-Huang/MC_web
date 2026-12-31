@@ -11,7 +11,7 @@ import { isLiquid, isSolid } from '../engine/Blocks';
 import { LandGen } from '../engine/nether/LandGen';
 import { speciesFor } from '../engine/pets/data';
 import { RIFT, RIFT_IDS, RIFT_PETS, type RiftId } from '../rifts/ids';
-import type { Codex } from './Codex';
+import type { Notebook } from './Notebook';
 import { BOSS, CREATURE, pairId, type PairId } from './data';
 
 export interface WatchHost {
@@ -29,7 +29,7 @@ export class Watch {
   private pets = -1;
   private place = '';
 
-  constructor(private book: Codex, private h: WatchHost) {}
+  constructor(private book: Notebook, private h: WatchHost) {}
 
   update(dt: number): void {
     if ((this.t += dt) < EVERY) return;

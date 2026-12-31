@@ -1,7 +1,7 @@
 /* The book: five pages in one panel. */
-#codex { z-index: 55; background: rgba(16,11,8,0.72); animation: fadein 0.16s ease both;
+#almanac { z-index: 55; background: rgba(16,11,8,0.72); animation: fadein 0.16s ease both;
   padding: calc(10px + var(--st)) calc(12px + var(--sr)) calc(10px + var(--sb)) calc(12px + var(--sl)); }
-#codex > .mc-panel { width: min(940px, 100%); height: min(620px, 100%); display: flex; flex-direction: column; overflow: hidden; }
+#almanac > .mc-panel { width: min(940px, 100%); height: min(620px, 100%); display: flex; flex-direction: column; overflow: hidden; }
 .cx-head { gap: 10px; }
 .cx-head .panel-title { white-space: nowrap; }
 .cx-tabs { flex: 0 1 auto; min-width: 0; }
@@ -57,7 +57,7 @@
 .cx-line { font-size: 13px; line-height: 1.4; }
 .cx-text { font-size: 14px; line-height: 1.55; margin: 6px 0 0; }
 .cx-text.tale { font-size: 15px; line-height: 1.65; }
-#codex .dim { color: var(--muted); } #codex .amber { color: var(--amber); } #codex .green { color: var(--grass-hi); }
+#almanac .dim { color: var(--muted); } #almanac .amber { color: var(--amber); } #almanac .green { color: var(--grass-hi); }
 .cx-wide { position: relative; border: 2px solid var(--ink); aspect-ratio: 112 / 72; max-width: 280px; margin: 0 auto 8px; background: linear-gradient(#5d5247, #7b6a57); display: flex; align-items: center; justify-content: center; }
 .cx-wide.s3 { background: linear-gradient(#51708a, #a9b9b4); }
 .cx-won { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; line-height: 1.5; }
@@ -81,8 +81,8 @@
 @media (max-width: 760px) { .cx-tab .icon { display: none; } }
 /* upright phones: the chosen one below */
 @media (max-width: 620px) and (orientation: portrait) {
-  #codex { padding-left: calc(6px + var(--sl)); padding-right: calc(6px + var(--sr)); }
-  #codex > .mc-panel { height: 100%; padding: 4px; }
+  #almanac { padding-left: calc(6px + var(--sl)); padding-right: calc(6px + var(--sr)); }
+  #almanac > .mc-panel { height: 100%; padding: 4px; }
   .cx-head { flex-wrap: wrap; gap: 6px; } .cx-head .panel-title { display: block; }
   .cx-head .cx-tabs { order: 9; flex: 1 0 100%; margin: 0; }
   .cx-tab { flex: 1 1 0; min-width: 0; min-height: 46px; flex-direction: column; gap: 1px; padding: 0 0 2px; font-family: inherit; font-size: 12px; }
@@ -98,9 +98,9 @@
 }
 /* phones on their side: every line counts */
 @media (max-height: 460px) {
-  #codex { padding-top: calc(4px + var(--st)); padding-bottom: calc(4px + var(--sb)); }
-  #codex > .mc-panel { padding: 2px 4px; }
-  #codex .ctr-header { margin-bottom: 4px; }
+  #almanac { padding-top: calc(4px + var(--st)); padding-bottom: calc(4px + var(--sb)); }
+  #almanac > .mc-panel { padding: 2px 4px; }
+  #almanac .ctr-header { margin-bottom: 4px; }
   .cx-pic { width: 84px; height: 84px; } .cx-pic .cx-face { width: 76px; height: 76px; }
   .cx-wide { width: 168px; } .cx-draw { width: 154px; margin-bottom: 6px; }
   .cx-text.tale { font-size: 14px; line-height: 1.5; }

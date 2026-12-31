@@ -2,7 +2,7 @@
 
 import type { Atlas } from '../engine/Textures';
 import { RIFT_IDS, type RiftId } from '../rifts/ids';
-import type { Stage } from './Codex';
+import type { Stage } from './Notebook';
 import { fetchModels, haveModels, portrait } from './creatures';
 import { toned } from './render';
 import { scene } from './scenes';
