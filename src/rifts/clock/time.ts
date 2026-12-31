@@ -38,6 +38,14 @@ export class Time {
   far = 0;
   /** how often it was used, and for how long (tests, hints) */
   uses = 0; spent = 0;
+  /** it is you who turns it back (with friends in the tower somebody else may) */
+  own = false;
+  /** a friend turns it back just now: it costs them their sand, not you yours */
+  friend = false;
+  /** seconds for which it stands still (a friend's great one, or yours with friends about) */
+  still = 0;
+  /** what others say of the hour, still to be made up for */
+  private slip = 0;
   private dry = false;
   private wait = 0;
 
@@ -47,18 +55,21 @@ export class Time {
     const was = this.back;
     if (!want) this.dry = false;
     this.since += dt;
-    this.back = want && !this.dry && this.sand > 0;
-    if (this.back) {
-      if (!was) { this.since = 0; this.far = 0; this.uses++; }
+    this.own = want && !this.dry && this.sand > 0 && (this.own || !this.friend); // (while a friend holds it, yours is kept: it goes on when theirs runs out)
+    if (this.own) {
       this.sand -= dt; this.spent += dt; this.wait = fight ? 0.5 : 0.25;
-      if (this.sand <= 0) { this.sand = 0; this.dry = true; this.back = false; }
+      if (this.sand <= 0) { this.sand = 0; this.dry = true; this.own = false; }
     } else if ((this.wait -= dt) <= 0) this.sand = Math.min(this.max, this.sand + dt * (fight ? FIGHT : REST));
+    this.back = this.own || this.friend;
+    if (this.back && !was) { this.since = 0; this.far = 0; this.uses++; }
     if (was && !this.back) this.since = 0;
     // it takes hold at once and lets go softly: a breath of slow time to get your bearings
     const to = this.back ? -RATE : 1;
     this.flow = damp(this.flow, to, this.back ? 26 : 7, dt);
     if (Math.abs(this.flow - to) < 0.01) this.flow = to;
-    this.step = this.flow * dt * (this.flow > 0 ? slow : 1); this.w += this.step;
+    this.step = this.still > 0 ? 0 : this.flow * dt * (this.flow > 0 ? slow : 1); this.w += this.step;
+    this.still = Math.max(0, this.still - dt);
+    if (this.slip) { const q = this.slip * Math.min(1, dt * 9); this.slip = Math.abs(this.slip) < 0.002 ? 0 : this.slip - q; this.w += q; this.h += q * 0.22; }
     if (this.step < 0) this.far -= this.step;
     this.dh = this.step * 0.22; this.h += this.dh;
     this.way = this.flow < -0.1 ? -1 : 1;
@@ -68,7 +79,9 @@ export class Time {
   give(s: number): void { this.sand = Math.min(this.max, this.sand + s); }
   /** One grain more, for good. False when the glass is as full as it gets. */
   grain(): boolean { if (this.max >= MOST - 0.01) return false; this.max = Math.min(MOST, this.max + GRAIN); this.sand = this.max; return true; }
-  stop(): void { this.back = false; this.flow = 1; this.step = 0; this.since = 9; this.sand = this.max; this.dry = false; }
+  /** The others have it otherwise: over to that, without a jerk. */
+  heed(w: number): void { this.slip = Math.abs(w - this.w) < 0.015 ? 0 : w - this.w; }
+  stop(): void { this.back = this.own = false; this.still = this.slip = 0; this.flow = 1; this.step = 0; this.since = 9; this.sand = this.max; this.dry = false; }
   /** 0..1: how much of the picture is running back */
   get cold(): number { return clamp01(-this.flow / RATE); }
 }
@@ -78,16 +91,27 @@ export class Time {
 export class Dial {
   t: number;
   awake: boolean;
+  /** what others say of it, still to be made up for */
+  private slip = 0;
   /** `loop`: past the end it begins again */
   constructor(readonly lo: number, readonly hi: number, readonly start: number, readonly wakes = false, readonly loop = false) { this.t = start; this.awake = !wakes; }
   run(step: number): void {
     if (!this.awake) return;
+    if (this.slip) { const q = this.slip * 0.14; this.slip = Math.abs(this.slip) < 0.004 ? 0 : this.slip - q; step += q; }
     this.t += step;
     if (this.loop) { const n = this.hi - this.lo; while (this.t >= this.hi) this.t -= n; while (this.t < this.lo) this.t += n; } else this.t = Math.max(this.lo, Math.min(this.hi, this.t));
   }
+  /** The others have it otherwise. */
+  heed(t: number, awake: boolean): void {
+    if (awake) this.awake = true;
+    if (!this.awake) return;
+    let d = t - this.t; const n = this.hi - this.lo;
+    if (this.loop) { if (d > n / 2) d -= n; else if (d < -n / 2) d += n; }
+    this.slip = Math.abs(d) < 0.02 ? 0 : d;
+  }
   /** From the beginning (a gong was struck). */
-  go(): void { this.t = this.lo; this.awake = true; }
+  go(): void { this.t = this.lo; this.awake = true; this.slip = 0; }
   /** 0..1 on the way from one moment to another (either order) */
   k(from: number, to: number): number { return clamp01((this.t - from) / (to - from)); }
-  reset(): void { this.t = this.start; this.awake = !this.wakes; }
+  reset(): void { this.t = this.start; this.awake = !this.wakes; this.slip = 0; }
 }

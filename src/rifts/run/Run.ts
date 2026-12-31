@@ -271,7 +271,8 @@ export class Run implements PlayerRules {
         if (!this.party) this.part = this.save.part;
         this.stand();
         this.party?.back();
-        if (!alone) {
+        if (alone) this.level.returned(this.part);
+        else {
           this.actors.clear();
           this.level.begin(this.part);
           this.crew.begin();

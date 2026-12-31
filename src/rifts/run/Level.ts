@@ -159,5 +159,7 @@ export abstract class Level {
   readonly par: [number, number] = [1500, 2];
   /** What friends who play it together share of it (together/). Null: this one is for one alone so far. */
   get shared(): Shared | null { return null; }
+  /** (friends play on) you alone stand at the camp of this part again. */
+  returned(_part: number): void { /* nothing to put right */ }
   abstract dispose(): void;
 }

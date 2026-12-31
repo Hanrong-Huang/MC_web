@@ -94,7 +94,7 @@ export interface RiftHost {
   swings?(): number;
 }
 /** friends can go into these together; the others are for one alone so far */
-const TOGETHER: readonly RiftId[] = ['city'];
+const TOGETHER: readonly RiftId[] = ['city', 'clock'];
 
 export class Rifts {
   private known: Partial<Record<RiftId, RiftSave>> = {};
