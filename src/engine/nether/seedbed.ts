@@ -22,7 +22,7 @@ import type { LandHost } from './TideLand';
 const { atan2, cos, floor, hypot, max, min, random, sin } = Math;
 export const SEEDS = 4;
 /** seconds to grow one step, of three; how fast a crab undoes it; seconds between two crabs */
-const GROW = 11, NIBBLE = 0.3, CRAB = 5.2;
+const GROW = 11, NIBBLE = 0.2, CRAB = 6.5;
 const STEPS: readonly number[] = [N.SEED, N.SPROUT_1, N.SPROUT_2, N.SPROUT_3];
 const DULL = new Set<number>([N.MOSS_DRY, N.MOSS_SPLIT, N.WOMB_DULL, N.EGG_DULL, N.CORD_DULL, N.POD_DRY, N.DRY_SOIL, N.WOMB_RIB_DULL]);
 
@@ -96,14 +96,14 @@ export class Seedbed {
       if (!f) return { id: 'far', text: m('Look for a great hollow in the moss'), at: null, near: 0, done: 0, count };
       const cell = (q: { x: number; y: number; z: number }): { x: number; y: number; z: number }[] => [q], by = hypot(f.x - p.x, f.z - p.z);
       if (by > HOLLOW - 6) { const [x, z] = back(f, 26, 0); return { id: 'find', text: m('Go into the great hollow'), at: { x: floor(x), y: STAND, z: floor(z) }, near: 6, done: this.sown.size, count }; }
-      if (this.act === 'rise') return { id: 'rise', text: m('The lava comes in to water them. Stay by the egg'), at: null, near: 0, done: of, count };
+      if (this.act === 'rise') return { id: 'rise', text: m('The lava comes in to water them. Wait by the great egg'), at: null, near: 0, done: of, count };
       if (this.act === 'guard') {
         const done = this.grown.filter((v) => v >= 3).length, n = m('Grown {n}/{of}', { n: done, of });
         // to the one that is being eaten, or that something is on its way to
         let to = -1, bd = 1e9;
         for (const c of this.crabs) if (!c.gone) { const q = this.at(f, c.to), d = hypot(c.e.pos.x - q.x - 0.5, c.e.pos.z - q.z - 0.5); if (d < bd) { bd = d; to = c.to; } }
         const q = to >= 0 ? this.at(f, to) : null;
-        return { id: 'guard', text: m('The crabs are after the sprouts. Knock them back'), note: bd < 1.6 ? m('One is being eaten') : m('Left in peace, they grow by themselves'), at: q, near: 4, done, count: n, cells: q && bd < 6 ? cell(q) : undefined, look: q && hypot(q.x - p.x, q.z - p.z) > 6 ? { x: q.x, y: q.y, z: q.z } : undefined };
+        return { id: 'guard', text: m('The crabs are after the sprouts. Knock them back'), note: bd < 1.6 ? m('Quick, one is being eaten') : m('One blow turns a crab over'), at: q, near: 4, done, count: n, cells: q && bd < 6 ? cell(q) : undefined, look: q && hypot(q.x - p.x, q.z - p.z) > 6 ? { x: q.x, y: q.y, z: q.z } : undefined };
       }
       const nearest = (l: { x: number; y: number; z: number }[]): { x: number; y: number; z: number } | null => l.sort((a, b) => hypot(a.x - p.x, a.z - p.z) - hypot(b.x - p.x, b.z - p.z))[0] ?? null;
       if (this.h.player.inventory.count(N.SEED) > 0) {
@@ -138,8 +138,12 @@ export class Seedbed {
       for (let k = 0; k < 26; k++) { const a = random() * 6.28; particles.add({ kind: P.DOT, x: x + 0.5 + cos(a) * 0.3, y: y + 0.1, z: z + 0.5 + sin(a) * 0.3, vx: cos(a) * 1.6, vy: 0.5 + random(), vz: sin(a) * 1.6, life: 1.1, size: 0.13, r: 0.45, g: 0.95, b: 0.8, a: 0.9, add: true, lit: LIT.SELF, outT: 0.5 }); }
       if (this.sown.size === SEEDS) this.water();
     } else if (i >= 0 && STEPS.includes(was) && now === B.AIR && !this.act) { this.sown.delete(i); if (was !== N.SEED) this.h.entities.spawnDrop(x + 0.5, y + 0.3, z + 0.5, N.SEED, 1); }
-    else if (i >= 0 && now === B.AIR && this.act) { this.grown[i] = 0; this.step[i] = 0; this.set(x, y, z, N.SEED); } // (its root holds)
+    else if (i >= 0 && now === B.AIR && this.act) { // (a blow that was meant for a crab: its root holds)
+      this.set(x, y, z, STEPS[this.step[i]]); this.stray = 0.3;
+    }
   }
+  /** what falls off a sprout that was struck while it grows is no new seed */
+  private stray = 0;
   private set(x: number, y: number, z: number, id: number): void { this.busy = true; this.h.world.setBlock(x, y, z, id); this.busy = false; }
   /** All four lie in the ground: the lava does not wait for its tide. */
   private water(): void {
@@ -163,7 +167,9 @@ export class Seedbed {
   private crab(f: Hollow): void {
     const { entities, audio } = this.h, left = [0, 1, 2, 3].filter((i) => this.grown[i] < 3);
     // (what stands curled is too tough for them; and never two at one sprout while another has none)
-    const at = (i: number): number => this.crabs.filter((c) => !c.gone && c.to === i).length, to = left.sort((a, b) => at(a) - at(b) || random() - 0.5)[0];
+    const at = (i: number): number => this.crabs.filter((c) => !c.gone && c.to === i).length, p = this.h.player.pos, far = (i: number): number => { const q = this.at(f, i); return hypot(q.x - p.x, q.z - p.z) + random() * 12; };
+    // (and rather one you can get to)
+    const to = left.map((i) => [i, at(i) * 100 + far(i)]).sort((a, b) => a[1] - b[1])[0]?.[0];
     if (to === undefined) return;
     const q = this.at(f, to), a0 = atan2(q.z + 0.5 - f.z, q.x + 0.5 - f.x);
     // (up out of the ditch, on the side of the sprout it wants, and not where you stand)
@@ -177,7 +183,7 @@ export class Seedbed {
   }
   private guard(f: Hollow, dt: number): void {
     const { audio, player: p } = this.h;
-    if (this.t > 1.5 && (this.crabT -= dt) <= 0 && this.crabs.filter((c) => !c.gone).length < min(3, this.grown.filter((v) => v < 3).length)) { this.crabT = CRAB * (0.8 + random() * 0.4); this.crab(f); }
+    if (this.t > 1.5 && (this.crabT -= dt) <= 0 && this.crabs.filter((c) => !c.gone).length < min(2, this.grown.filter((v) => v < 3).length)) { this.crabT = CRAB * (0.8 + random() * 0.4); this.crab(f); }
     const bitten = [false, false, false, false];
     for (const c of this.crabs) {
       const e = c.e, x = e.mx;
@@ -204,12 +210,11 @@ export class Seedbed {
     if (this.grown.every((v) => v >= 3)) this.birth(f);
   }
   private grow(f: Hollow, i: number, by: number): void {
-    const v = this.grown[i] = max(0, min(3, this.grown[i] + by)), n = by > 0 ? floor(v) : Math.ceil(v), q = this.at(f, i), w = this.h.world;
-    if (n === this.step[i] || (by < 0 && n > this.step[i])) { if (w.getBlock(q.x, q.y, q.z) !== STEPS[this.step[i]]) this.set(q.x, q.y, q.z, STEPS[this.step[i]]); return; }
-    const up = n > this.step[i]; this.step[i] = n;
+    const v = this.grown[i] = max(this.step[i], min(3, this.grown[i] + by)), n = floor(v), q = this.at(f, i), w = this.h.world;
+    if (n <= this.step[i]) { if (w.getBlock(q.x, q.y, q.z) !== STEPS[this.step[i]]) this.set(q.x, q.y, q.z, STEPS[this.step[i]]); return; }
+    this.step[i] = n; // (what it has grown it keeps: a crab only holds it up)
     this.set(q.x, q.y, q.z, STEPS[n]);
-    if (up) { (this.h.audio as AudioEngine).noteBlock('chime', [0, 3, 7, 12][n], 0.5); for (let k = 0; k < 10; k++) particles.add({ kind: P.SPARK, x: q.x + random(), y: q.y + random(), z: q.z + random(), vx: 0, vy: 0.8, vz: 0, life: 0.9, size: 0.12, r: 0.45, g: 0.95, b: 0.8, a: 0.9, add: true, lit: LIT.SELF }); }
-    else this.h.audio.play('snap', 0.5);
+    (this.h.audio as AudioEngine).noteBlock('chime', [0, 3, 7, 12][n], 0.5); for (let k = 0; k < 10; k++) particles.add({ kind: P.SPARK, x: q.x + random(), y: q.y + random(), z: q.z + random(), vx: 0, vy: 0.8, vz: 0, life: 0.9, size: 0.12, r: 0.45, g: 0.95, b: 0.8, a: 0.9, add: true, lit: LIT.SELF });
   }
   /** The egg fills out a little more. */
   private swell(f: Hollow, to: number, over = false): void {
@@ -286,6 +291,7 @@ export class Seedbed {
     if (f && this.act === 'rise') { this.t += dt; for (let i = 0; i < SEEDS; i++) if (this.t > 3 + i) this.grow(f, i, dt / GROW); if (this.h.world.tide?.phase === 'high') { this.act = 'guard'; this.t = 0; this.crabT = 0; } }
     else if (f && this.act === 'guard') { this.t += dt; this.guard(f, dt); }
     else if (f && this.act === 'birth') this.born(f, dt);
+    if (this.stray > 0) { this.stray -= dt; if (f) for (const d of this.h.entities.entities) if (d.kind === 'drop' && d.itemId === N.SEED && hypot(d.pos.x - f.x, d.pos.z - f.z) < ISLE) d.dead = true; }
     this.mending.update(dt, p);
     this.mood += (this.moodTo - this.mood) * min(1, dt * 0.7); this.deep += (this.inside - this.deep) * min(1, dt * 1.5);
     this.breathe();

@@ -121,7 +121,7 @@ export function drawCradles(g: LandGen, c: Chunk): void {
         // (over the ditch the cords are the bridges)
         const way = cord >= 0 ? max(STAND - 1, top) : -1;
         for (let y = top + 1; y < STAND + 1 || (r < HOLLOW - 2 && y < STAND + HOLLOW + 2); y++) {
-          if (y <= way && y >= way - 1) put(c, x, y, z, live ? N.CORD : N.CORD_DULL, true); else clear(c, x, y, z);
+          if (y <= way) put(c, x, y, z, live ? N.CORD : N.CORD_DULL, true); else clear(c, x, y, z);
         }
         if (way === top) put(c, x, top, z, live ? N.CORD : N.CORD_DULL, true);
         else if (!ill && cord < 0 && (r < ISLE - 1 ? r > 9.8 : r > SHORE) && h < 0.13) put(c, x, top + 1, z, N.GLOWCAP);

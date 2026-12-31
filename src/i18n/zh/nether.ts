@@ -59,7 +59,7 @@ const nether: Record<string, string> = {
   'Look for a great hollow in the moss': '在苔地里找一个很大的洞', 'Go into the great hollow': '走进那个大洞里',
   'A seed hangs at the end of a living cord. Break it off': '活着的脐带头上挂着一颗种子，把它摘下来', 'Plant the seed where the ground has opened': '把种子种进裂开的地里',
   'This cord is withered. {place}, at its other end, is still ill': '这条脐带枯了。它那一头连着{place}，那里还病着',
-  'The lava comes in to water them. Stay by the egg': '岩浆进来浇它们了。待在卵旁边别走', 'The crabs are after the sprouts. Knock them back': '螃蟹来啃苗了，把它们打回去', 'One is being eaten': '有一棵正在被啃', 'Left in peace, they grow by themselves': '没人碰，它们自己会长',
+  'The lava comes in to water them. Wait by the great egg': '岩浆进来浇它们了，在大卵旁边等着', 'The crabs are after the sprouts. Knock them back': '螃蟹来啃苗了，把它们打回去', 'Quick, one is being eaten': '快，有一棵正在被啃', 'One blow turns a crab over': '打一下，螃蟹就翻了',
   'It has turned over': '它翻了个身', 'It is beating. Look at it': '它在跳，看看它', 'It is beating. Go back over a cord and look at it from there': '它在跳。顺着脐带退回去，从那边看它', 'Hollow Rib': '洞肋', 'Dull Hollow Rib': '褪色的洞肋', 'Something in there has turned over.': '里头有什么翻了个身。', 'It takes only where the ground has opened.': '只有裂开的地方才种得活。',
   'Parched Moss': '干枯的苔藓', 'Split Moss': '裂开的苔藓', 'Hollow Wall': '洞壁', 'Dull Hollow Wall': '褪色的洞壁', 'Warm Shell': '温热的卵壳', 'Shrunken Shell': '干瘪的卵壳', 'Something Asleep': '睡着的东西',
   'Cord': '脐带', 'Withered Cord': '枯掉的脐带', 'Seed Pod': '种荚', 'Empty Pod': '空种荚', 'Open Ground': '裂开的地', 'Curled Fern': '卷蕨', 'Seed of the Land': '息壤的种子', 'Sprout': '嫩芽', 'Young Shoot': '小苗', 'Curled Shoot': '卷起来的苗',
