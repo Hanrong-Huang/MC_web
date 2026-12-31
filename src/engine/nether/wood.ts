@@ -15,6 +15,8 @@ import { armIll, BREATH, blowAt, CELL, fillAt, groundIll, mend, sighAt, slack, t
 import { PODS_MAX, setPod } from './breath';
 import { N, TALL } from './ids';
 import type { LandGen } from './LandGen';
+import { m } from '../../i18n';
+import type { Lead, Part } from './guide';
 import type { LandHost } from './TideLand';
 
 const { abs, floor, hypot, max, min, random, sin, PI } = Math;
@@ -45,7 +47,6 @@ export class Wood {
   private spreads: Spread[] = [];
   private spreadT = 0;
   private emberT = 0;
-  private nearT = 0;
   private probed = 0;
   private seen = new WeakSet<object>();
   /** 0 ill to 1 well, where you stand, as the air shows it */
@@ -74,6 +75,27 @@ export class Wood {
     if (this.g.ill) for (const t of treesNear(this.g, x, z, 90)) for (const m of t.mouths) { const d = hypot(m.x - x, m.z - z); if (d < bd && armIll(this.g, t.key, m.arm)) { bd = d; best = m; } }
     return best;
   }
+
+  /** What is next for whoever walks here (guide.ts). */
+  readonly part: Part = {
+    place: 'hearth', bit: 32768, first: 'The whole wood is short of breath. Look at the soot in the ground.', hue: [1, 0.66, 0.28],
+    lead: (p) => {
+      if (!this.g.ill) return null;
+      const of = TREES, done = min(this.done, of - 1), count = m('Trees {n}/{of}', { n: done, of }), o = this.nearest(p.x, p.z);
+      if (this.held || this.blast || this.fires.length) return { id: 'up', text: m('It draws again. Look up'), at: null, near: 0, done, count };
+      if (this.inside && p.y > this.inside.y + 5) return { id: 'down', text: m('Step into the hole in the floor. The air sets you down softly'), at: { x: this.inside.x, y: Math.floor(p.y) - 1, z: this.inside.z }, near: 9, done, count };
+      if (!o) return { id: 'far', text: m('Look for soot in the ground'), at: null, near: 0, done, count };
+      const by = hypot(o.x + 0.5 - p.x, o.z + 0.5 - p.z) < 6, l: Lead = { id: 'burn', text: m('Burn the mouths in the ground free'), at: o, near: 4, done, count };
+      if (!by) return l;
+      const tree = treesNear(this.g, o.x, o.z, 90).find((q) => q.mouths.includes(o)), all = tree?.mouths.length ?? 0, free = tree ? tree.mouths.filter((q) => !armIll(this.g, tree.key, q.arm)).length : 0;
+      const cells: { x: number; y: number; z: number }[] = [];
+      for (let y = o.y + 1; y >= o.y; y--) for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (this.h.world.getBlock(o.x + dx, y, o.z + dz) === N.SOOT && (y > o.y || !cells.length || cells[0].y === y)) cells.push({ x: o.x + dx, y, z: o.z + dz });
+      return { ...l, id: 'here', text: m('Let a Lampwick, one of the floating candles, spit fire at this mouth. Then step aside'), note: free ? m('{n} of {all} mouths of this tree are free', { n: free, all }) : m('Or light it yourself, with flint and steel'), cells };
+    },
+  };
+
+  /** The mouth whose sac the player has been blown into, until they are down again. */
+  inside: { x: number; y: number; z: number } | null = null;
 
   // --- the breath ----------------------------------------------------------------------
 
@@ -236,7 +258,6 @@ export class Wood {
       this.airTo = n / 9;
       if (this.air < 0) this.air = this.airTo;
       for (const [q, at] of this.fresh) if (this.time - at > 4) this.fresh.delete(q);
-      this.hint(p.x, p.y, p.z);
       this.probe(p.x, p.z);
     }
     this.burn();
@@ -270,14 +291,6 @@ export class Wood {
     }
     // about your own feet: toward the nearest mouth while it draws, away again after
     if (py < 70 && !ill && random() < 0.5) { const a = random() * 2 * PI, r = 2 + random() * 6; particles.ember(px + sin(a) * r, py + 0.2 + random() * 1.5, pz + Math.cos(a) * r, blowAt(this.time, px, pz, false) > 0.2 ? 2.2 : -0.3); }
-  }
-
-  /** One line when you stand at a choked mouth, another if you are still puzzled. */
-  private hint(x: number, y: number, z: number): void {
-    const m = this.nearest(x, z);
-    if (!m || hypot(m.x - x, m.z - z) > 6 || abs(m.y - y) > 6) return;
-    this.tell(32, "It's all bunged up with soot. This needs a flame.");
-    if ((this.nearT += 0.6) > 14) this.tell(64, 'Lampwicks spit fire. Get one to chase you here, then step aside.');
   }
 
   /** Is it well here, so that nobody picks a quarrel? */

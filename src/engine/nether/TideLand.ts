@@ -17,6 +17,7 @@ import { SeaMesh } from './SeaMesh';
 import { TideSign } from './TideSign';
 import type { Tide } from './tide';
 import { Cliffs, type CliffSave } from './cliffs';
+import { BodyGuide } from './guide';
 import { Flats, type FlatSave } from './flats';
 import { Wood, type WoodSave } from './wood';
 
@@ -38,6 +39,8 @@ export class TideLand {
   readonly wood: Wood;
   readonly cliffs: Cliffs;
   readonly flats: Flats;
+  /** leads through what the ill parts need */
+  readonly guide: BodyGuide;
   private cloak: Cloak;
   private sign: TideSign;
   /** bits: 1 been here, 2 told about the rising tide, 4 about the tunes, 8 the forge, 16 the market, 32 and 64 about the soot, 128 and 512 about the gutter, 256 the ground moved, 1024 to 16384 about the hushed glass */
@@ -58,8 +61,10 @@ export class TideLand {
     this.cliffs = new Cliffs(host, land, !host.online);
     this.cliffs.tell = this.wood.tell;
     this.flats = new Flats(host, land, !host.online);
+    host.player.slidesOff = (id, x, y, z) => this.flats.slides(id, x, y, z);
     this.flats.tell = this.wood.tell;
     this.life = new PlaceLife({ ...host, tune: () => this.tell(4, 'The wind plays a tune. Step it on the glass.') }, land, this.wood, this.flats);
+    this.guide = new BodyGuide(host, root, land, [this.wood.part, this.cliffs.part, this.flats.part], (bit, text) => this.tell(bit, text));
     this.cloak = new Cloak(host.player, host.audio, (s) => host.toast(s));
     host.player.lavaCover = this.life.cover = this.cloak.cover;
   }
@@ -88,6 +93,7 @@ export class TideLand {
       this.sea.update(dt, world, tide.level, tide.warning || (tide.phase === 'rising' ? 1 : 0), p.x, p.z);
       if (run) { this.call(); this.life.update(dt); this.cliffs.update(dt); }
     } else { this.sea.hide(); this.life.clear(); this.cliffs.clear(); }
+    this.guide.update(dt, here && run);
     this.signT -= dt;
     if (this.signT <= 0) {
       this.signT = 0.12;
@@ -95,6 +101,14 @@ export class TideLand {
       this.sign.update(here || clock ? tide : null, clock);
       if (here) this.where(player.pos.x, player.pos.z); else this.at = '';
     }
+  }
+
+  /** Where the creatures leave you be: in the wood once it is well, and on ground that is
+   *  too far gone to care. (But the wood needs its Lampwicks angry while it is ill.) */
+  calm(x: number, z: number): boolean {
+    if (this.wood.calm(x, z)) return true;
+    const p = this.host.player.pos, g = this.host.world.generator.nether as LandGen, m = this.wood.nearest(p.x, p.z);
+    return !(this.wood.ill && (g.placeAt(p.x, p.z) === 'hearth' || !!m && Math.hypot(m.x - p.x, m.z - p.z) < 14)) && (this.flats.calm(x, z) || this.cliffs.calm(x, z));
   }
 
   /** Names the place you walk into, once you are well inside it. */
@@ -120,10 +134,10 @@ export class TideLand {
     if (w && !this.called) {
       const a = this.host.audio as AudioEngine & { tideCall?: () => void }; // (the music helper's own call, once there is one)
       if (a.tideCall) a.tideCall(); else a.play('goatHorn', 0.5);
-      this.tell(2, 'The lava is about to rise. Get above the shore stones.');
+      this.tell(2, 'The lava is about to rise. Get above the pale line in the rock.');
     }
     this.called = w;
   }
 
-  dispose(): void { this.host.player.lavaCover = null; this.wood.dispose(); this.cliffs.dispose(); this.flats.dispose(); this.sea.dispose(); this.sign.dispose(); }
+  dispose(): void { this.host.player.lavaCover = null; this.host.player.slidesOff = null; this.wood.dispose(); this.cliffs.dispose(); this.flats.dispose(); this.guide.dispose(); this.sea.dispose(); this.sign.dispose(); }
 }

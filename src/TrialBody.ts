@@ -1,7 +1,8 @@
 // Places to try the parts of the Nether's body in, each ill as it is found. Only in
 // builds made for trying things out (VITE_TRY): …/#try=wood stands at the edge of
 // the Bellows Wood, …/#try=cliff at the foot of the Updraught, …/#try=ear out on the
-// Listening Flats. Nothing is saved.
+// Listening Flats. What leads you through
+// them is the game's own (nether/guide.ts). Nothing is saved.
 
 import { I, isSolid } from './engine/Blocks';
 import type { EntityManager, MobKind } from './engine/EntityManager';
@@ -16,14 +17,11 @@ import { cliffIn, gutter, type Cliff } from './engine/nether/updraught';
 import { TREES } from './engine/nether/wood';
 import type { Player } from './engine/Player';
 import type { World } from './engine/World';
-import { getLang, onLang } from './i18n';
-import './trial.css';
 
 const { abs, atan2, cos, floor, hypot, random, round, sin, PI } = Math;
-const ARROWS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
 
 export type Part = 'wood' | 'cliff' | 'ear';
-interface Host { root: HTMLElement; world: World; player: Player; entities: EntityManager; land: TideLand; go(x: number, y: number, z: number, dim: 'nether'): Promise<unknown> }
+interface Host { toast(text: string): void; world: World; player: Player; entities: EntityManager; land: TideLand; go(x: number, y: number, z: number, dim: 'nether'): Promise<unknown> }
 /** where you begin, and what you look at from there */
 interface Start { x: number; y: number; z: number; ux: number; uz: number; pitch: number }
 interface Kind {
@@ -32,24 +30,20 @@ interface Kind {
   begin?(): void;
   /** three times a second */
   tick?(): void;
-  /** the spot to go to next, while it is ill */
-  goal(): { x: number; y: number; z: number } | null;
-  /** the lines of the card: the first is the one that counts */
-  lines(zh: boolean, way: string, far: number): string[];
+  ill(): boolean;
 }
 
 export class TrialBody {
-  private box = document.createElement('div');
-  private shown = '';
-  private off: () => void;
+  private said = false;
   private gone = false;
   private there = false;
   private t = 1;
   private kind: Kind;
 
   constructor(private h: Host, part: Part) {
-    this.box.className = 'try-card mc-panel'; h.root.append(this.box);
-    this.off = onLang(() => { this.shown = ''; });
+    // (only the place it is about is ill)
+    const L = h.land;
+    for (const o of [L.wood, L.cliffs, L.flats]) o.load({ ok: 1 });
     this.kind = { wood: () => this.wood(), cliff: () => this.cliff(), ear: () => this.ear() }[part]();
     const s = this.kind.start();
     void h.go(s.x + 0.5, s.y, s.z + 0.5, 'nether').then(() => {
@@ -57,6 +51,7 @@ export class TrialBody {
       h.player.yaw = atan2(-s.ux, -s.uz); h.player.pitch = s.pitch;
       h.world.tide?.set(1);
       this.kind.begin?.();
+      h.land.guide.begin(({ wood: 'hearth', cliff: 'upflow', ear: 'glass' } as const)[part]);
       this.there = true;
     });
   }
@@ -85,11 +80,7 @@ export class TrialBody {
         for (const e of entities.entities) if ((e.kind as string) === 'lampwick' && !e.dead && !e.pet && hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < 26) n++;
         if (n < 2) this.come('lampwick', 11, 2);
       },
-      goal: () => wood.ill ? wood.nearest(p.pos.x, p.pos.z) : null,
-      lines: (zh, way, far) => !wood.ill
-        ? zh ? ['整片林子都喘过气来了', '站到地上的口子上，等它吸气', '想从头再来，刷新页面'] : ['The whole wood has its breath back', 'Stand on a mouth in the ground and wait for it to breathe in', 'Reload the page to start again']
-        : zh ? [far < 3 ? '就在脚下这个口子' : `最近一个堵住的口子：${way} ${far} 格`, '引灯芯灵追过来，它要喷火时往旁边让一步', `一根枝一根枝地烧通。通了 ${wood.done} 棵树，还差 ${TREES - wood.done} 棵`]
-          : [far < 3 ? 'This is the mouth' : `Nearest choked mouth: ${way} ${far} blocks`, 'Let a Lampwick follow you here, and step aside as it spits', `Burn it free, bough by bough. ${wood.done} trees done, ${TREES - wood.done} to go`],
+      ill: () => wood.ill,
     };
   }
 
@@ -116,15 +107,7 @@ export class TrialBody {
         return { x: best.x - best.dx * 9, y: best.y + 1, z: best.z - best.dz * 9, ux: best.dx, uz: best.dz, pitch: 0.42 };
       },
       begin: () => { const s = p.inventory.slots; s[0] = { id: N.CINDERSTONE, count: 48 }; s[1] = { id: I.IRON_PICK, count: 1 }; p.inventory.onChange?.(); },
-      goal: () => cliffs.cold && !cliffs.running ? cliffs.nearest(p.pos.x, p.pos.z) : null,
-      lines: (zh, way, far) => {
-        const left = this.h.world.tide?.untilRise ?? 0, high = (this.h.world.tide?.height ?? 0) > 0.02;
-        return !cliffs.cold
-          ? zh ? ['火一直爬到了崖顶', '贴着崖边的台阶往上走，看它一跳一跳地赶路', '想从头再来，刷新页面'] : ['The fire climbs all the way again', 'Walk up the ledges beside it and watch it beat', 'Reload the page to start again']
-          : cliffs.running ? zh ? ['接上了，往上看'] : ['Joined. Look up']
-            : zh ? [far < 5 ? '就是这儿，石槽断了' : `最近一处断开的石槽：${way} ${far} 格`, high ? '岩浆涨上来了，先上台阶，等它退下去' : `拿石头把两头接上。离涨潮还有 ${Math.ceil(left / 10) * 10} 秒`, `接好了 ${cliffs.done} 处，还差 ${CLIFFS - cliffs.done} 处`]
-              : [far < 5 ? 'Here: the gutter is broken' : `Nearest broken gutter: ${way} ${far} blocks`, high ? 'The lava is in. Go up the ledges until it leaves' : `Lay stone from one end to the other. ${Math.ceil(left / 10) * 10} seconds to the tide`, `${cliffs.done} joined, ${CLIFFS - cliffs.done} to go`];
-      },
+      ill: () => cliffs.cold,
     };
   }
 
@@ -151,16 +134,7 @@ export class TrialBody {
         return { ...v, ux: best.x - v.x, uz: best.z - v.z, pitch: 0.12 };
       },
       begin: () => { p.inventory.slots[0] = { id: I.IRON_PICK, count: 1 }; p.inventory.onChange?.(); },
-      goal: () => flats.deaf && !flats.waking ? flats.nearest(p.pos.x, p.pos.z) : null,
-      lines: (zh, way, far) => {
-        if (!flats.deaf) return zh ? ['整片听原都听得见了', '走一走，跳一跳，看脚下的圈跑出去', '想从头再来，刷新页面'] : ['The flats can hear again', 'Walk, jump, and watch the rings run out', 'Reload the page to start again'];
-        if (flats.waking) return zh ? ['声音正绕进耳螺里，抬头看'] : ['The sound winds into the shell. Look up'];
-        const m = flats.nearest(p.pos.x, p.pos.z), left = m ? flats.gaps(m.e.choir) : 0, sum = zh ? `醒了 ${flats.done} 只耳朵，还差 ${EARS - flats.done} 只` : `${flats.done} awake, ${EARS - flats.done} to go`;
-        if (!m) return [sum];
-        if (m.what === 'gap') return zh ? [far < 3 ? '填进这个缺口' : `把它带回圈里：${way} ${far} 格`, '缺口后面的细柱子，还留着自己的颜色', sum] : [far < 3 ? 'Put it into this gap' : `Take it back to the circle: ${way} ${far} blocks`, 'The slim pillar behind each gap still shows its colour', sum];
-        if (m.what === 'tune') return zh ? [far < 8 ? '听风吹一遍，再照着踩一遍' : `圈补齐了，回去踩曲子：${way} ${far} 格`, '哪块亮就记哪块，按顺序踩五下', sum] : [far < 8 ? 'Listen to the wind play it, then walk it' : `The circle is whole. Go back and walk the tune: ${way} ${far} blocks`, 'Remember which light up, and step on the five in turn', sum];
-        return zh ? [far < 4 ? '敲敲这根，还响着' : `有块琉璃还在应声：${way} ${far} 格`, `风吹到缺的音，远处会亮一圈。敲下来带回去，还缺 ${left} 块`, sum] : [far < 4 ? 'Knock on this one: it still sounds' : `A piece still answers: ${way} ${far} blocks`, `When the wind comes to a missing note, a ring lights far off. Break it loose and bring it back: ${left} missing`, sum];
-      },
+      ill: () => flats.deaf,
     };
   }
 
@@ -174,7 +148,7 @@ export class TrialBody {
     if ((this.t -= dt) > 0) return;
     this.t = 0.3;
     this.kind.tick?.();
-    this.tell();
+    if (!this.said && !this.kind.ill()) { this.said = true; this.h.toast('This part is well again. Reload the page to start over'); }
   }
 
   /** One of a kind, some way off, `up` over the ground. */
@@ -186,15 +160,5 @@ export class TrialBody {
     entities.spawnMob(kind as MobKind, x + 0.5, y + up, z + 0.5);
   }
 
-  private tell(): void {
-    const p = this.h.player, m = this.kind.goal();
-    // which way it is from where you look
-    const turn = m ? atan2(p.pos.x - m.x - 0.5, p.pos.z - m.z - 0.5) - p.yaw : 0, way = ARROWS[((round(-turn / (PI / 4)) % 8) + 8) % 8], far = m ? round(hypot(m.x + 0.5 - p.pos.x, m.z + 0.5 - p.pos.z)) : 0;
-    const lines = this.kind.lines(getLang() === 'zh', way, far), key = lines.join('|');
-    if (key === this.shown) return;
-    this.shown = key;
-    this.box.replaceChildren(...lines.map((text, i) => { const d = document.createElement('div'); d.className = i === 0 ? 'on' : 'how'; d.textContent = text; return d; }));
-  }
-
-  dispose(): void { this.gone = true; this.off(); this.box.remove(); }
+  dispose(): void { this.gone = true; }
 }

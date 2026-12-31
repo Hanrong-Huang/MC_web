@@ -269,6 +269,8 @@ export class Player {
   attackTimer = 10;
   private strike!: Strike;
   private placeCooldown = 0;
+  /** Does a block put down here slide away at once into a gap of its own? */
+  slidesOff: ((id: number, x: number, y: number, z: number) => boolean) | null = null;
   /** a rift's weapon held to strike harder (rifts/folk/abroad.ts) */
   readonly heldBlow = new HeldBlow();
   /** ... and what that costs: the arm swings, the edge wears */
@@ -2695,8 +2697,10 @@ export class Player {
       world.doorStates.set(`${px},${py},${pz}`, { facing: tf as DoorFacing, open: false, top });
     }
     // never place inside the player's own hitbox (solid blocks only)
-    if (isSolid(placeId) && boxIntersectsBlock(this.pos, this.box, px, py, pz)) return;
-    if (isSolid(placeId) && this.deps.entities.anyMobIntersecting(px, py, pz)) return;
+    // (but what slides off into its own gap may be put down at your feet)
+    const off = !!this.slidesOff?.(placeId, px, py, pz);
+    if (isSolid(placeId) && !off && boxIntersectsBlock(this.pos, this.box, px, py, pz)) return;
+    if (isSolid(placeId) && !off && this.deps.entities.anyMobIntersecting(px, py, pz)) return;
 
     const pkey = `${px},${py},${pz}`;
     if (META_BLOCKS.has(placeId)) { if (meta >= 0) world.bedFacings.set(pkey, meta); else world.bedFacings.delete(pkey); }

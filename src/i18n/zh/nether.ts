@@ -6,28 +6,48 @@ const nether: Record<string, string> = {
 
   // the tide
   'Low tide': '退潮', 'High tide': '涨潮', 'The tide is rising': '正在涨潮', 'The tide is falling': '正在退潮',
-  'The lava is about to rise. Get above the shore stones.': '岩浆马上要涨了，快到岸边石头的线上面去。',
+  'The lava is about to rise. Get above the pale line in the rock.': '岩浆马上要涨了，爬到岩壁上那道白线上面去。',
   'The wind plays a tune. Step it on the glass.': '风里有段旋律，照着它踩玻璃。',
 
   'The Sunken Forge. Its lower halls are dry at low tide only.': '沉没的锻炉城。底层只有退潮时才进得去。',
   'The Rope Market. The traders here take tide glass.': '悬索集市。这里的商人收潮汐玻璃。',
 
+  // what an ill part of the land wants done (guide.ts)
+  '{key} shows the way': '按 {key} 指路', 'The lamp button shows the way': '按灯泡按钮指路',
+  'The whole wood is short of breath. Look at the soot in the ground.': '整片林子都喘不上气。看地上，全是烟灰。',
+  'Look for soot in the ground': '找地上的烟灰', 'Burn the mouths in the ground free': '把地上堵住的口子烧通',
+  'Let a Lampwick, one of the floating candles, spit fire at this mouth. Then step aside': '引一只灯芯灵（飘着的蜡烛）朝这个口子喷火，自己往旁边让一步',
+  'Or light it yourself, with flint and steel': '有打火石的话，自己点也行', '{n} of {all} mouths of this tree are free': '这棵树的口子通了 {n} 个，一共 {all} 个',
+  'Trees {n}/{of}': '树 {n}/{of}', 'Cliffs {n}/{of}': '崖 {n}/{of}', 'Shells {n}/{of}': '耳螺 {n}/{of}',
+  'The lava is in. It goes out again in {n} seconds': '岩浆涨上来了，再过 {n} 秒退潮', 'The lava is coming in. Get up high': '岩浆在涨，快上高处', 'The lava is going out': '岩浆在退', 'Sand and soil come up with bare hands': '沙子和土，徒手就能挖',
+  'Step into the hole in the floor. The air sets you down softly': '踩进脚下的洞里，热气会托着你落地',
+  'Pick it up': '捡起来', 'It is in your bag': '它在背包里',
+  'The lava comes in soon': '快涨潮了',
+  'When the wind skips a note, a ring of light answers far off. Go there': '风吹到缺的音，远处就亮一圈光。往那儿走',
+  'It draws again. Look up': '通了，抬头看',
+  'These cliffs have gone cold. The fire does not get up them any more.': '这片崖凉透了。火上不去了。',
+  'Follow the foot of the black cliffs': '沿着黑崖的崖脚走', 'Find where the stone gutter is broken': '找到石槽断开的地方',
+  'Lay stone across the gap, from end to end': '用石头把断口从这头铺到那头', 'Dig a few blocks of rock to bridge the gap': '先挖几块石头，好接上断口',
+ 'Joined. Look up': '接上了，抬头看',
+  'Not a sound here. Not even your own steps.': '这里一点声音都没有。连你自己的脚步声也没有。',
+  'Look for a great coiled shell': '找一只很大的耳螺', 'Go to the circle of glass and listen': '去那圈玻璃旁边，听一听',
+ '{n} notes are missing from the circle': '圈里还缺 {n} 个音', 'One note is missing from the circle': '圈里还缺 1 个音',
+  'Knock on it, and break it loose': '敲敲它，把它敲下来', 'Carry the note back to the circle': '把这块带回玻璃圈', 'Set the note into its gap': '把它填进缺口', 'The pillar behind the gap shows the same colour': '缺口后面的细柱子是同一个颜色',
+  'Walk the tune the wind plays': '照着风吹的曲子踩一遍', 'Watch which ones light up, then step on them in turn': '看哪几块依次亮起来，再按顺序踩',
+  'The sound winds into the shell. Look up': '声音正绕进耳螺，抬头看',
+
+  'This part is well again. Reload the page to start over': '这一处治好了。想从头再来，刷新页面就行',
+
   // the Bellows Wood
-  'It\'s all bunged up with soot. This needs a flame.': '口子让烟灰堵死了。得有火。',
-  'Lampwicks spit fire. Get one to chase you here, then step aside.': '灯芯灵会喷火。把它引到这儿来，再往旁边让一步。',
   'The ground moved. Only a little.': '脚底下动了一下。',
 
   // the Updraught
   'The fire stops here. Any old stone would bridge it.': '火到这儿就断了。随便拿几块石头就能接上。',
-  'Lay stone from one broken end to the other, before the tide comes in.': '从这头到那头铺一条石头，要赶在涨潮前。',
   'Fire Vein': '火脉', 'Cold Vein': '冷掉的火脉',
 
   // the Listening Flats
-  'Notes are missing from the circle. Out on the flats, something answers.': '这一圈缺了几个音。可远处平原上，有东西在应它。',
   'Dumb all through. Somewhere there is one that still sounds.': '这根哑透了。总还有一根是响的。',
-  'It still sounds. Take it back to its gap in the circle.': '它还响着。带回圈里，填进它自己的缺口。',
   'That is not its note. The pillar behind each gap shows its colour.': '音不对。缺口后面的细柱子上，还留着它的颜色。',
-  'The circle is whole. Walk the tune the wind plays.': '一圈都齐了。听风怎么吹，就怎么踩。',
   'Listening Glass': '听琉璃', 'Dull Listening Glass': '哑了的听琉璃', 'Split Listening Glass': '裂开的听琉璃', 'Coiled Shell': '耳螺壳', 'Shell Rib': '耳螺壳棱', 'Hearing Line': '听线', 'Dull Shell': '暗淡的耳螺壳', 'Dull Hearing Line': '断了的听线',
   'Dumb Glass': '哑玻璃', 'Hushed Glass': '噤声的玻璃',
 

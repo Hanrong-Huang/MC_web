@@ -62,7 +62,7 @@ export class PlaceLife {
       for (const i of c.glowers) {
         if (c.data[i] !== N.HEARTH_VENT) continue;
         const x = c.cx * 16 + (i & 15), z = c.cz * 16 + ((i >> 4) & 15), y = i >> 8;
-        if (Math.abs(x - p.pos.x) + Math.abs(z - p.pos.z) < 26 && Math.abs(y - p.pos.y) < 24) this.vents.push({ x, y, z, k: 0, lift: 0 });
+        if (Math.abs(x - p.pos.x) + Math.abs(z - p.pos.z) < 26 && Math.abs(y - p.pos.y) < 30) this.vents.push({ x, y, z, k: 0, lift: 0 });
       }
     }
     const old = this.choir;
@@ -72,10 +72,17 @@ export class PlaceLife {
 
   /** While the wood breathes in, its mouths carry whoever stands on them up into a sac. */
   private breathe(dt: number): void {
-    const p = this.host.player;
+    const p = this.host.player, W = this.wood;
+    // (whoever has stood in a sac is not blown back into it: the hole in its floor lets them down, softly)
+    if (W.inside) {
+      const i = W.inside, dx = p.pos.x - i.x - 0.5, dz = p.pos.z - i.z - 0.5, up = p.pos.y - i.y - 1;
+      if (up < 2.5 || dx * dx + dz * dz > 100) W.inside = null;
+      else if (dx * dx + dz * dz < 6 && !p.onGround) { if (p.vel.y < -6) p.vel.y = Math.min(-6, p.vel.y + 60 * dt); p.softFall(); return; }
+    }
     for (const v of this.vents) {
       [v.k, v.lift] = this.wood.blow(v.x, v.y, v.z);
       const dx = p.pos.x - v.x - 0.5, dz = p.pos.z - v.z - 0.5, up = p.pos.y - v.y - 1, blast = v.k > 1;
+      if (p.onGround && up > 4 && up > v.lift - 7 && dx * dx + dz * dz < 25) { W.inside = { x: v.x, y: v.y, z: v.z }; return; }
       if (v.k < 0.2 || up < -0.2 || up > v.lift + 1 || dx * dx + dz * dz > (blast && up < 6 ? 16 : 2.6)) continue;
       const want = 11 * v.k * (1 - Math.max(0, up - v.lift + 4) / 5);
       if (p.vel.y < want) p.vel.y = Math.min(want, p.vel.y + 70 * dt);
@@ -190,6 +197,6 @@ export class PlaceLife {
     if (this.flats.answer(c, p.note)) return; // (that note is gone from here: what is left of it answers from out there)
     this.sing(p.note, p.x + 1, c.y, p.z + 1, 0.7);
     for (let i = 0; i < 6; i++) particles.ember(p.x + Math.random() * 2, c.y + 0.1, p.z + Math.random() * 2, 2.2);
-    this.host.tune?.();
+    if (!this.flats.waits(c)) this.host.tune?.();
   }
 }
