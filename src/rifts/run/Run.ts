@@ -182,7 +182,7 @@ export class Run implements PlayerRules {
     return true;
   }
   /** May the player ask to go on from the last camp? (Not at home, and not once the boss has fallen.) */
-  get astray(): boolean { return !this.home && !this.save.bag?.paid && this.seal.state === 'none' && !this.view.moving; }
+  get astray(): boolean { const b = this.level.boss; return !this.home && !(b && b.phase > 0 && b.hp <= 0) && !this.save.bag?.paid && this.seal.state === 'none' && !this.view.moving; }
   /** Fell out of the place: back to the last safe spot for a heart, or, with no
    *  such spot or no heart to spare, to the camp. */
   private lost(): void {
