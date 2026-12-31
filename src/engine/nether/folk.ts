@@ -68,7 +68,7 @@ export class TideFolk {
   /** Height of the lava at a spot, if there is any about the feet. */
   private surface(x: number, y: number, z: number): number {
     const w = this.h.world, X = floor(x), Z = floor(z), Y = floor(y + 0.3), t = w.tide;
-    if (t && y < t.level + 0.7 && (w.isTide(X, min(Y, t.top), Z) || w.isTide(X, Y, Z)) && y > t.level - 14) return t.level;
+    if (t && y < t.level + 0.7 && (w.isTide(X, min(Y, t.top), Z) || w.isTide(X, Y, Z)) && y > t.level - 14) return t.surface(x, z);
     for (let q = Y; q >= Y - 1; q--) if (w.getBlock(X, q, Z) === B.LAVA) { let k = q; while (k < q + 6 && w.getBlock(X, k + 1, Z) === B.LAVA) k++; return k + 0.9; }
     return NaN;
   }
@@ -410,7 +410,7 @@ export class TideFolk {
   private whale(e: Entity, dt: number, J: Joints): void {
     const w = this.h.world, t = w.tide!, x = e.mx, p = this.h.player, on = this.aboard === e;
     e.mesh.scale.setScalar(WHALE_SCALE);
-    const up = t.height > 0.62 && !(t.phase === 'falling'), deep = t.level - 1.35 + sin(e.age * 0.8) * 0.12;
+    const up = t.height > 0.62 && !(t.phase === 'falling'), deep = t.surface(e.pos.x, e.pos.z) - 1.35 + sin(e.age * 0.8) * 0.12;
     const dir = (a: number, r: number): boolean => { const X = e.pos.x - sin(a) * r, Z = e.pos.z - cos(a) * r; return this.open(X, Z) && this.open(X + cos(a) * 2.4, Z - sin(a) * 2.4) && this.open(X - cos(a) * 2.4, Z + sin(a) * 2.4); };
     let want = 1.5, turn = 0;
     if (on && p) {

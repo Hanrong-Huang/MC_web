@@ -194,7 +194,7 @@ export class Game {
   private saveOff = false;
   /** the world for trying the paired abilities in (Trial.ts; only in builds made for that) */
   private trying = false;
-  private trial: { update(dt: number): void; dispose(): void } | null = null;
+  private trial: { update(dt: number): void; dispose(): void; toggle?(): void } | null = null;
   private hiddenAt = -1e9;
   private weather!: Weather;
   private adv = new AdvancementTracker();
@@ -2089,7 +2089,7 @@ export class Game {
         } }
         break;
       case 'players':
-        if (playing && import.meta.env.VITE_TRY && this.trial) this.trial.toggle();
+        if (playing && import.meta.env.VITE_TRY && this.trial) this.trial.toggle?.();
         else if (playing) { const l = this.playerListRows(); this.chat.showPlayers(l.title, l.rows); }
         break;
       case 'ability':

@@ -5,6 +5,8 @@
 import type { Msg } from '../../i18n';
 import type { AudioEngine } from '../Audio';
 import type { EntityManager } from '../EntityManager';
+import { heave, lava } from '../gfx/Lava';
+import { particles } from '../gfx/Particles';
 import type { Player } from '../Player';
 import type { Renderer } from '../Renderer';
 import type { World } from '../World';
@@ -54,6 +56,12 @@ export class TideLand {
     this.tide = host.world.tide!;
     this.sea = new SeaMesh(host.renderer.scene, host.renderer.env, host.renderer.atlasTexture);
     host.renderer.addMaterial(this.sea.mesh.material);
+    this.tide.heave = heave; // (whoever stands on it goes up and down with it)
+    this.sea.onPop = (x, y, z, size) => {
+      const p = host.player.pos, near = 1 - Math.hypot(p.x - x, p.y - y, p.z - z) / 22;
+      for (let i = 0; i < 3 + size * 6; i++) particles.ember(x + (Math.random() - 0.5) * size, y + 0.1, z + (Math.random() - 0.5) * size, 1.8);
+      if (near > 0) host.audio.play('lavaPop', near * near * 0.5);
+    };
     this.sign = new TideSign(root);
     const land = host.world.generator.nether as LandGen;
     this.wood = new Wood(host, land, !host.online);
@@ -90,9 +98,10 @@ export class TideLand {
     if (here) {
       const p = player.pos;
       renderer.netherAir.lavaY = tide.level;
+      lava.stir += (tide.moving - lava.stir) * Math.min(1, dt * 0.6);
       this.sea.update(dt, world, tide.level, tide.warning || (tide.phase === 'rising' ? 1 : 0), p.x, p.z);
       if (run) { this.call(); this.life.update(dt); this.cliffs.update(dt); }
-    } else { this.sea.hide(); this.life.clear(); this.cliffs.clear(); }
+    } else { lava.stir = 0; this.sea.hide(); this.life.clear(); this.cliffs.clear(); }
     this.guide.update(dt, here && run);
     this.signT -= dt;
     if (this.signT <= 0) {

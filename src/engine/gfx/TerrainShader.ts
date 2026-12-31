@@ -8,6 +8,7 @@
 // phone GPUs can skip every pixel that something nearer covers.
 
 import { BREATH_GLSL, RING_GLSL } from '../nether/breath';
+import { LAVA_GLSL, LAVA_LITE } from './Lava';
 import { PET_GLOW_GLSL } from '../pets/glow';
 import { INK_GLSL, PENCIL_GLSL } from '../../rifts/ink/wash';
 import { SKY_GLSL, FOG_GLSL, TONE_GLSL, SHADOW_GLSL, LIGHT_UNIFORMS_GLSL, TINT_GLSL, VOLUME_GLSL } from './Env';
@@ -289,6 +290,7 @@ vec3 lavaTex(vec4 r, vec2 p, vec2 gx, vec2 gy) {
   vec2 sz = r.zw - r.xy;
   return textureGrad(map, r.xy + fract(p) * sz, gx * sz, gy * sz).rgb;
 }
+${LAVA_GLSL}
 // LAVA: vTint = (flow x, flow z | fall speed, face kind 0 top / 1 side / 2 under)
 vec3 lavaColor(vec3 wdx, vec3 wdy) {
   float t = uTime;
@@ -298,17 +300,15 @@ vec3 lavaColor(vec3 wdx, vec3 wdy) {
     vec2 p = vWorld.xz;
     float spd = length(vTint.xy);
     vec2 fd = spd > 0.001 ? vTint.xy / spd : vec2(0.0, 1.0);
-    // still: two slow layers churning against each other
-    vec3 a = lavaTex(uLavaStill, p + vec2(t * 0.021, t * 0.013), wdx.xz, wdy.xz);
-    vec3 b = lavaTex(uLavaStill, p * 0.5 + vec2(0.31 - t * 0.016, 0.57 + t * 0.011), wdx.xz * 0.5, wdy.xz * 0.5);
-    vec3 still = max(a, b) * 0.62 + min(a, b) * 0.38;
-    // big slow continents of heat, so a lava sea doesn't read as tiles from afar
-    float big = sin(p.x * 0.21 + sin(p.y * 0.13 + t * 0.03) * 2.0) * sin(p.y * 0.17 + sin(p.x * 0.11 - t * 0.02) * 2.0);
-    still *= 1.0 + 0.3 * big;
-    // flowing: the streaked tile turned downstream, crawling along
-    mat2 turn = mat2(fd.y, fd.x, -fd.x, fd.y);
-    vec2 q = turn * p - vec2(0.0, t * (0.1 + spd * 0.22));
-    lc = mix(still, lavaTex(uLavaFlow, q, turn * wdx.xz, turn * wdy.xz), smoothstep(0.02, 0.35, spd));
+    // the same skin the Nether's sea has (gfx/Lava.ts): crust adrift on what is molten,
+    // on a slow round of its own where it stands, downstream where it runs
+    float runs = smoothstep(0.02, 0.35, spd);
+    vec2 idle = vec2(sin(p.y * 0.11 + 1.3), sin(p.x * 0.09)) * 0.4;
+    float second;
+    vec4 at = lavaAt(p, mix(idle, fd * min(1.0, 0.55 + spd), runs), 0.0, second);
+${LAVA_LITE ? /* glsl */ `    vec3 hot = lavaTex(uLavaStill, p * 0.375 + vec2(t * 0.012, -t * 0.009), wdx.xz * 0.375, wdy.xz * 0.375);` : /* glsl */ `    vec3 hot = mix(lavaTex(uLavaStill, at.xy * 0.375, wdx.xz * 0.375, wdy.xz * 0.375), lavaTex(uLavaStill, at.zw * 0.375, wdx.xz * 0.375, wdy.xz * 0.375), second);`}
+    float cool = 0.5 + 0.3 * sin(p.x * 0.21 + sin(p.y * 0.13 + t * 0.03) * 2.0) * sin(p.y * 0.17 + sin(p.x * 0.11 - t * 0.02) * 2.0);
+    lc = lavaSkin(at, second, cool * (1.0 - 0.45 * runs), hot, wdx.xz, wdy.xz);
   } else if (kind < 1.5) {
     // sides: sheets oozing down (faster where it pours off a ledge)
     lc = lavaTex(uLavaFlow, vec2(vWorld.x + vWorld.z, vWorld.y + t * (0.08 + vTint.y * 0.3)), vec2(wdx.x + wdx.z, wdx.y), vec2(wdy.x + wdy.z, wdy.y));
