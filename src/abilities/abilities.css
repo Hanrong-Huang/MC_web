@@ -15,7 +15,7 @@
 .abi-pic { image-rendering: pixelated; display: block; }
 .abi-badge.spent .abi-face { opacity: 0.28; }
 .abi-num { position: absolute; font-family: var(--pf); font-size: 16px; color: #fff; text-shadow: 2px 2px 0 rgba(12, 8, 20, 0.9), 0 0 6px #000; }
-.abi-badge.on .abi-num { top: -24px; left: 12px; }
+.abi-badge.on .abi-num { top: -37px; left: 0; right: 0; text-align: center; } /* (over the small signs at its corners) */
 .abi-key { position: absolute; right: -5px; bottom: -4px; min-width: 16px; padding: 1px 3px; font-size: 11px; line-height: 14px; text-align: center; color: #efe6d6; background: #2a211b; box-shadow: 0 0 0 1px #0c0907; }
 .abi-badge.kick .abi-face { animation: abikick 0.3s cubic-bezier(.3, 1.4, .5, 1); }
 .abi-badge.dud { animation: abidud 0.28s; }
@@ -96,7 +96,7 @@ html:is(.abi-card, .abi-open) .hint-card, html.abi-open :is(#subtitles, .abi-nex
 .les-body { min-width: 190px; }
 .les-head { display: flex; align-items: center; gap: 6px; font-family: var(--pf); font-size: 20px; line-height: 1.15; color: var(--amber); text-shadow: var(--sh); }
 .les-head .plus { color: var(--muted); font-size: 16px; }
-.les-line { max-width: 18em; margin-top: 4px; font-size: 17px; line-height: 1.35; color: var(--cream); text-wrap: balance; }
+.les-line { max-width: 24em; margin-top: 4px; font-size: 17px; line-height: 1.35; color: var(--cream); text-wrap: balance; }
 .les-line::first-letter { text-transform: uppercase; }
 .les-keys { display: flex; align-items: center; gap: 4px; margin-top: 5px; font-size: 13px; color: var(--muted); }
 .les-keys kbd { opacity: 0.45; font-size: 15px; } .les-keys kbd.due { opacity: 1; border-image-source: var(--f-go); } .les-keys kbd.done { opacity: 1; } .les-keys kbd.down { border-image-source: var(--f-key-dn); }
@@ -104,7 +104,7 @@ html:is(.abi-card, .abi-open) .hint-card, html.abi-open :is(#subtitles, .abi-nex
 .les button { pointer-events: auto; font-family: var(--pf); font-size: 14px; line-height: 1; padding: 3px 5px 6px; color: var(--cream); background: none; border: 6px solid transparent; border-image: var(--f-key) 16 fill / 6px; }
 .les button.go { border-image-source: var(--f-go); } .les-foot button { margin-right: 6px; }
 .touch-ui .les { max-width: min(400px, calc(100vw - 260px)); gap: 8px; top: calc(6px + var(--st)); padding: 1px 4px 2px 2px; }
-.touch-ui .les .abi-scene { width: 108px; height: 60px; } .touch-ui .les-head { font-size: 16px; } .touch-ui .les-line { font-size: 14px; } .touch-ui .les-body { min-width: 130px; }
+.touch-ui .les .abi-scene { width: 108px; height: 60px; } .touch-ui .les-head { font-size: 16px; } .touch-ui .les-line { font-size: 14px; max-width: 18em; } .touch-ui .les-body { min-width: 130px; }
 @media (orientation: portrait) { .touch-ui .les { max-width: calc(100vw - 20px); top: calc(56px + var(--st)); } }
 .les.over .abi-scene { display: none; } .les.over { padding: 3px 8px 5px; }
 .touch-ui .les.over { max-width: calc(100vw - 330px); } .touch-ui .les.over .les-body { display: flex; align-items: center; gap: 8px; } .touch-ui .les.over .les-head { display: none; } .touch-ui .les.over .les-line, .touch-ui .les.over .les-foot { margin: 0; flex: none; }
