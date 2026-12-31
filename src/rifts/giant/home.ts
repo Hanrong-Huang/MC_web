@@ -71,6 +71,7 @@ function under(r: Room): void {
   for (let i = 0; i < 7; i++) { const x = 3 + rnd(i, 1) * 26, z = 51 + rnd(i, 2) * 25; r.ball(x, F + 0.7, z, 0.8 + rnd(i, 3) * 0.5, T.KNIT, { c: 0x6a6670, air: true }); }
   for (const [x, z] of [[12, 62.5], [27, 63], [22, 74.5], [5, 69], [16, 51.5]]) m.mark('foe', x, F, z);
   shard(m, 3, 29.5, F, 70.5);
+  m.mark('deep', 8, F, 61); // where the one box stood that stayed (night/)
   m.put(3, F, 75, B.CHEST); m.mark('chest:giant:bed', 3, F, 75);
 }
 

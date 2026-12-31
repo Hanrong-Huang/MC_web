@@ -8,7 +8,7 @@ import type { Run } from '../run/Run';
 import { BEAT } from './Again';
 import { M } from '../../engine/gfx/Marks';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
-import { EAVE_HOOK, FINISHING_STROKE, GREAT_BRUSH, IRON_FAN, MATCH_STAFF, MIRROR_BLADES, PAPER_KNIFE, PENDULUM, RETURNING_BOW, SECOND_HAND, SLINGSHOT, SNOW_BELL, THIRTEENTH, TOPSY } from './items';
+import { CATS_PAW, EAVE_HOOK, FINISHING_STROKE, GREAT_BRUSH, IRON_FAN, MATCH_STAFF, MIRROR_BLADES, PAPER_KNIFE, PENDULUM, RETURNING_BOW, SECOND_HAND, SLINGSHOT, SNOW_BELL, THIRTEENTH, TOPSY } from './items';
 
 type Dir = { x: number; y: number; z: number };
 export interface Arm {
@@ -106,6 +106,23 @@ function heft(run: Run, all: Actor[]): void {
       for (const b of run.actors.list) if (!b.dead && (b === a || !up.includes(b)) && Math.hypot(b.pos.x - a.pos.x, b.pos.z - a.pos.z) < (b === a ? 1 : 2.3 + b.kind.box.w / 2) && Math.abs(b.my - a.my) < 2.5 && run.actors.hit(b, { dmg: b === a ? 9 : 7, x: a.pos.x + 0.1, z: a.pos.z, push: b === a ? 0 : 5, lift: 3, heavy: true, stop: 0.05, from: 'world' })) { n++; run.combat.chain(); }
     }
     if (n) { run.sfx('slam', { pitch: 1, vol: 0.8 }); run.shake(0.25, 0.14); }
+  });
+}
+/** The Cat's Paw: down it comes, `r` wide, and whoever is under it is flat for a moment. Its print stays on the ground. */
+function paw(run: Run, x: number, z: number, r: number, dmg: number): void {
+  const p = run.player, y = p.pos.y, marks = run.level.manner.marks, C = run.host.renderer.camera.matrixWorld.elements;
+  // (out of the dark: four strokes fall from above)
+  for (let i = 0; i < 4; i++) { const s = (i - 1.5) * r * 0.42; marks.add({ kind: M.CUT, x: x + C[0] * s, y: y + 2.1 * p.up, z: z + C[2] * s, dx: 0, dy: -p.up, dz: 0, w: 3.4, h: 0.42, bend: 0.12 * Math.sign(s), life: 0.2, color: 0xe8b04a, a: 0.9 }); }
+  run.crew.again.in(0.1, null, () => {
+    run.level.manner.slam(x, y, z, p.up, 1);
+    run.sfx('slam', { x, y, z, pitch: 1, vol: 0.8 }); run.shake(0.24, 0.13);
+    let n = 0;
+    for (const a of run.actors.list) {
+      if (a.dead || a.up !== p.up || Math.hypot(a.pos.x - x, a.pos.z - z) > r + a.kind.box.w / 2 || Math.abs(a.my - y - p.up) > 2.6) continue;
+      if (run.actors.hit(a, { dmg, x, z, push: 0.5, lift: 0, heavy: true, stop: 0.06, from: 'world' })) n++;
+      a.stun = Math.max(a.stun, 1.1 * (1 - a.kind.weight * 0.7)); a.vel.x *= 0.1; a.vel.z *= 0.1;
+    }
+    if (n) run.combat.chain(n);
   });
 }
 function count(run: Run, a: Actor): void {
@@ -365,6 +382,20 @@ const ARMS: Record<number, Arm> = {
       for (const a of run.actors.list) if (!a.dead && Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) < r + a.kind.box.w / 2 && Math.abs(a.my - p.pos.y - 1) < 2.5 && hit(a, 0.7 + 0.5 * k, 1, 3)) all.push(a);
       if (k > 0.6) heft(run, all);
     },
+  },
+  // the third swing is a great paw: down on all who stand ahead
+  [CATS_PAW]: {
+    swung(run, third, d) { if (!third) return; const p = run.player, h = Math.hypot(d.x, d.z) || 1, k = 0.5 + 0.5 * p.size; paw(run, p.pos.x + d.x / h * 2.6 * k, p.pos.z + d.z / h * 2.6 * k, 2.7, 11); },
+    slam(run) { const p = run.player; paw(run, p.pos.x, p.pos.z, 4, 8); },
+    // held: you pounce, as far as there is room, and it comes down with you
+    charged(run, d, k, hit) {
+      const p = run.player, h = Math.hypot(d.x, d.z) || 1, f = { x: d.x / h, y: 0, z: d.z / h }, l = clearWay(run, f, 4.5 + 3 * k);
+      for (const a of along(run, p.pos.x, p.pos.y + p.box.h * 0.5, p.pos.z, f, l, 0.9)) hit(a, 0.5 + 0.3 * k, 2, 2);
+      run.combat.dash(f, l); run.sfx('swish', { pitch: -4 });
+      const x = p.pos.x + f.x * (l + 0.8), z = p.pos.z + f.z * (l + 0.8);
+      run.crew.again.in(0.08, null, () => { if (!p.dead) paw(run, x, z, 2.8 + 0.8 * k, 10 + 6 * k); });
+    },
+    finish(run) { run.player.hp = Math.min(20, run.player.hp + 0.5); },
   },
   // it has a beat of its own: whoever strikes as it passes the middle strikes much harder
   [PENDULUM]: {

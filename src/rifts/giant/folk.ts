@@ -104,6 +104,7 @@ const foureyes: Person = {
     { id: 'halt', when: (h) => !h.home, text: [m('Halt! ... Oh. You are not the cat.')] },
     ...POSTS.flatMap((q, i): Line[] => (q.say ? [{ id: `at${i}`, when: (h) => !h.home && post(h) === q, text: [q.say] }] : [])),
     { id: 'fell', when: (h) => !h.home && h.run.save.falls >= 3 && h.run.t < 6, text: [m('Buttons fall off all the time. One sews them on again.')] },
+    { id: 'deep', when: (h) => h.home && h.has('clue:van') && !h.has('clue:label'), text: [m('There is a light under the bed, where that last box stood. I don\'t go there. I am on duty.')] },
     { id: 'homeday', when: home, text: [m('Morning! Real morning. Have you seen the window?')] },
     { id: 'a', again: true, when: (h) => !h.home, text: [m('All in order here. More or less.')] },
     { id: 'b', again: true, when: (h) => !h.home, text: [m('Four eyes, and I still didn\'t see you coming.')] },
@@ -121,6 +122,8 @@ const foureyes: Person = {
     { id: 'again3', again: true, when: home, text: [m('It is your room now. Somebody ought to live in it.')] },
   ],
   topics: [
+    { id: 'glow', label: m('What is that light under the bed?'), when: (h) => h.home && !h.has('clue:label'), text: [m('One box was left there, the last evening. It is gone, and something of that evening isn\'t. When I listen, I hear ticking.'), m('It must be the night the cat didn\'t want to go in its box. We were all awake.')] },
+    { id: 'label', label: m('The cat had an address'), when: (h) => h.home && h.has('clue:label'), text: [m('On its box? With all four of its legs in it?'), m('Then we were not forgotten. We were on the list. I will straighten my helmet.')] },
     { id: 'way', label: m('Which way now?'), when: (h) => !h.home && !!lv(h).goal(), text: (h) => { h.run.ui.guide.show(); const g = lv(h).goal(); return g ? [g.text] : []; } },
     { id: 'how', label: m('And how do I do that?'), when: (h) => !h.home && !!how(h), text: (h) => { const t = how(h); return t ? [t] : []; } },
     { id: 'who', label: m('Who lived here?'), text: [m('A child. This high. Higher than the bed.'), m('It lost me off its coat one morning, and it looked for me for a whole hour. So you see I can\'t just leave.')], then: (h) => h.set('clue:child') },
@@ -195,5 +198,6 @@ export const giantCast: Cast = {
     ['clue:van', m('"Come, the van is waiting. It is ten past four."')],
     ['clue:box', m('One box stayed under the bed. "We will fetch it next time." A snow globe was in it.')],
     ['clue:moved', m('The child has moved away. Nobody forgot them on purpose. But nobody came back.')],
+    ['clue:label', m('The cat had a box of its own, with holes to breathe and a label: "This is the cat. Please carry it flat. It is afraid of the dark." It wouldn\'t go in that night, and so it stayed behind. The new address is still on the lid.')],
   ],
 };

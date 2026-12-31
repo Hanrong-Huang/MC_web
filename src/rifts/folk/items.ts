@@ -21,6 +21,7 @@ export const WINDING_KEY = 681;
 export const FINISHING_STROKE = 682;
 export const THIRTEENTH = 683;
 export const TOPSY = 684;
+export const CATS_PAW = 685;
 
 interface Item { id: number; name: string; label: string; sprite: string; stack: number; toolInfo: { kind: 'sword'; tier: number; damage: number; speed: number }; durability: number }
 const arm = (id: number, name: string, label: string, damage: number): Item =>
@@ -41,6 +42,7 @@ export const FOLK_ITEMS: Item[] = [
   arm(FINISHING_STROKE, 'finishing_stroke', 'Finishing Stroke', 6),
   arm(THIRTEENTH, 'thirteenth', 'Thirteenth Stroke', 7),
   arm(TOPSY, 'topsy', 'Topsy Maul', 7),
+  arm(CATS_PAW, 'cats_paw', 'Cat\'s Paw', 6),
 ];
 const RIFT_ARMS = new Set(FOLK_ITEMS.map((i) => i.id));
 export const isRiftArm = (id: number): boolean => RIFT_ARMS.has(id);
@@ -63,6 +65,7 @@ export const FOLK_TIPS: Record<number, string> = {
   [FINISHING_STROKE]: 'every blow draws a stroke on them, and with the fourth the drawing is finished and goes off; held and let go, two strokes on everybody ahead',
   [THIRTEENTH]: 'it counts your blows, and the thirteenth rings out: everybody near stands still for a moment; held and let go, a heavy blow all round that counts for each it meets',
   [TOPSY]: 'the third blow takes their weight away: up they go, and come down on the others; held and let go, everybody round you',
+  [CATS_PAW]: 'the third blow is a great paw out of the dark, down on all of them at once; held and let go, you pounce',
   [PENDULUM]: 'strike in its own slow beat and it falls much harder; held and let go, it swings there and back',
 };
 
