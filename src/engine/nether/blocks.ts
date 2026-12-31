@@ -130,7 +130,7 @@ export function defineNether(r: BlockReg): void {
 
 /** What to say when one is taken in hand (joins TIPS in ItemText.ts). */
 export const TIDE_TIPS: Record<number, string> = {
-  [N.KINDLING]: '{use} a ring of stone to light it; the hole wants to be two wide and three high',
+  [N.KINDLING]: '{use} a ring of stone, two wide and three high inside, to make a way down',
   [N.LAST_FIRE]: 'carry it home',
   [N.TIDE_CLOCK]: 'carry it to see how long until the tide turns',
   [N.GLASS_BOW]: '{hold} to draw; its arrows burst and cut everything close by',

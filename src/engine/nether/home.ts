@@ -37,8 +37,11 @@ export class Home {
   private last: V3 | null = null;
   /** seconds into the end; -1 before */
   private t = -1;
+  /** what falls off it then is nothing */
+  private stray = 0;
   private lookT = 0; private stepT = 0; private wave = 0;
   private busy = false;
+  private turning = false;
   private escort: { e: Entity; side: number; back: number }[] = [];
   private pit: Pit | null = null;
   private stone: NameStone | null = null;
@@ -87,7 +90,7 @@ export class Home {
     lead: (p): Lead | null => {
       if (!this.on || !this.pit) return null;
       const q = this.pit, count = (n: number): Msg => m('Step {n}/{of}', { n, of: 3 }), mid = { x: q.x, y: PIT_Y, z: q.z }, by = (o: V3): number => hypot(o.x - p.x, o.z - p.z);
-      if (this.t >= 0) return { id: this.t < HUSH ? 'hush' : 'up', text: this.t < HUSH ? m('Listen now') : m('It breathes'), at: null, near: 0, done: 3, count: count(3), look: this.t > HUSH && this.t < OVER - 4 ? { x: q.sx, y: PIT_Y + 2, z: q.sz } : undefined };
+      if (this.t >= 0) return { id: this.t < HUSH ? 'hush' : this.t < SAID ? 'up' : 'name', text: this.t < HUSH ? m('Listen now') : this.t < SAID ? m('It breathes') : m('Its name is the Heart'), at: null, near: 0, done: 3, count: count(3), look: this.t > HUSH && this.t < OVER - 4 ? { x: q.sx, y: PIT_Y + 2, z: q.sz } : undefined };
       if (this.inPit) {
         const ash = this.h.player.inventory.count(N.ASH_SOIL) > 0;
         if (ash) return { id: 'cover', text: m('Cover the fire with the ash, so that it lasts the night'), at: mid, near: 4, done: 3, count: count(3), cells: [mid] };
@@ -97,8 +100,8 @@ export class Home {
         const c = l.sort((a, b) => by(a) - by(b))[0] ?? { x: q.x + (q.az ? 1 : 0), y: PIT_Y - 1, z: q.z + (q.az ? 0 : 1) };
         return { id: 'ash', text: m('Dig up a handful of ash beside the pit'), at: c, near: 3, done: 2, count: count(3), cells: [c] };
       }
-      if (this.carried) return by(mid) < 7 ? { id: 'set', text: m('Set the fire down in the middle of the pit'), at: mid, near: 3, done: 1, count: count(2), cells: [{ x: q.x, y: PIT_Y - 1, z: q.z }] }
-        : { id: 'carry', text: m('Carry the fire back along the old road, to the cold fire pit'), note: m('The sea waits for you'), at: mid, near: 6, done: 1, count: count(2) };
+      if (this.carried || this.h.player.inventory.count(N.LAST_FIRE) > 0) return by(mid) < 7 ? { id: 'set', text: m('Set the fire down in the middle of the pit'), at: mid, near: 3, done: 1, count: count(2), cells: [{ x: q.x, y: PIT_Y - 1, z: q.z }] }
+        : { id: 'carry', text: m('Carry the fire back along the old road, to the cold fire pit'), note: m('The sea stays out until you are there'), at: mid, near: 6, done: 1, count: count(2) };
       const drop = this.lying(), at = drop ? { x: floor(drop.pos.x), y: floor(drop.pos.y), z: floor(drop.pos.z) } : this.at;
       if (!at) return { id: 'down', text: m('Go down the old road, to what still glows there'), at: null, near: 0, done: 0, count: count(1) };
       return drop ? { id: 'pick', text: m('Pick it up'), at, near: 2, done: 0, count: count(1) }
@@ -130,7 +133,9 @@ export class Home {
       } else { this.at = { x, y, z }; this.carried = false; } // (set down for a moment: it waits there)
     } else if (was === N.LAST_FIRE && now !== N.LAST_FIRE) {
       if (mid && this.inPit && now === N.ASH_SOIL) { this.set(x, y, z, N.BANKED); this.begin(); return; }
-      if (mid) this.inPit = false;
+      if (mid && this.inPit && now === B.AIR) { // (once it lies in its place no blow puts it out)
+        this.set(x, y, z, N.LAST_FIRE); this.stray = 0.4; return;
+      }
       this.at = null; this.last = { x, y, z };
       if (this.on && !this.carried) { a.play('ignite', 0.6); (a as AudioEngine).noteBlock('chime', 7, 0.7); this.ring(x, z, 24, 1.8, y); }
     }
@@ -210,6 +215,11 @@ export class Home {
     const at = (s: number): boolean => was < s && this.t >= s;
     if (at(HUSH)) { const s = this.h.world.tide; if (s?.phase === 'low') s.set(TIDE_LOW - 0.5); a.landBreath(); // (and with that breath the sea turns)
        p.shakeT = p.shakeDur = 3.5; p.shakeMag = 0.03; }
+    // (your eyes are led to the stone, if you look somewhere else)
+    if (this.t > HUSH + 0.6 && this.t < HUSH + 3) {
+      const dx = q.sx + 0.5 - p.pos.x, dz = q.sz + 0.5 - p.pos.z, off = atan2(sin(atan2(-dx, -dz) - p.yaw), cos(atan2(-dx, -dz) - p.yaw));
+      if (this.turning || Math.abs(off) > 0.75) { this.turning = true; const k = min(1, dt * 2.4); p.yaw += off * k; p.pitch += (atan2(PIT_Y + 2.4 - p.pos.y - 1.6, hypot(dx, dz)) - p.pitch) * k; }
+    } else this.turning = false;
     if (at(HUSH + 1)) this.ring(q.x, q.z, 90, 7);
     if (at(5)) a.noteBlock('chime', 0, 0.8); if (at(5.8)) a.noteBlock('chime', 7, 0.8); if (at(6.6)) a.noteBlock('chime', 12, 0.9);
     if (at(NAMED)) { this.named('The Hearth'); a.play('level'); }
@@ -250,6 +260,7 @@ export class Home {
     const q = this.pit, me = this.h.player.pos;
     if (!q) return;
     this.stone?.update(hypot(me.x - q.x, me.z - q.z) < 70, this.lit);
+    if (this.stray > 0) { this.stray -= dt; const d = this.lying(); if (d) d.dead = true; }
     if (this.t >= 0) { this.end(dt); return; }
     if (this.ok) { if (hypot(me.x - q.x, me.z - q.z) < 30 && random() < dt * 1.6 && this.h.world.getBlock(q.x, PIT_Y, q.z) === N.BANKED) particles.ember(q.x + 0.5 + (random() - 0.5) * 0.6, PIT_Y + 1, q.z + 0.5 + (random() - 0.5) * 0.6, 0.9); return; }
     if ((this.lookT -= dt) <= 0) {

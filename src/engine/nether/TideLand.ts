@@ -129,7 +129,7 @@ export class TideLand {
     if (this.signT <= 0) {
       this.signT = 0.12;
       const clock = player.inventory.count(N.TIDE_CLOCK) > 0;
-      this.sign.update(here || clock ? tide : null, clock);
+      this.sign.update(here || clock ? tide : null, clock, !!this.home.phase);
       if (here) this.where(player.pos.x, player.pos.z); else this.at = '';
     }
   }

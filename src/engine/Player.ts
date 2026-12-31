@@ -2810,6 +2810,10 @@ export class Player {
     if (!t) return false;
     const { world, audio } = this.deps;
     const held = this.inventory.getSelected();
+    if (t.id === N.LAST_FIRE) { // (taken up with either hand; not once it lies where it belongs)
+      if (clicked && world.setBlock(t.x, t.y, t.z, B.AIR) && world.getBlock(t.x, t.y, t.z) === B.AIR) { this.inventory.add(N.LAST_FIRE, 1); this.placeCooldown = 0.7; }
+      return true;
+    }
     if (GATE_IDS.has(t.id) || t.id === B.BARREL) {
       if (clicked && this.placeCooldown <= 0) this.useDecorBlock(t.x, t.y, t.z, t.id);
       return clicked || !this.holdsToUse();

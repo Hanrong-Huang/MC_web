@@ -248,6 +248,7 @@ export class NetherController {
     lightFrame(w, rec);
     remember(this.portals[w.dimension as Dim], rec);
     this.host.audio.play('portalLight');
+    this.host.toast(w.dimension === 'nether' ? 'The fire pulls upward. Step into it and stand still.' : 'The fire pulls inward. Step into it and stand still.');
     const [ax, az] = rec.axis === 'x' ? [1, 0] : [0, 1];
     netherFX.portalBurst(rec.x + ax * rec.w / 2 + 0.5 * az, rec.y + rec.h / 2, rec.z + az * rec.w / 2 + 0.5 * ax, 40, 1.4);
     portalFX.dirty();

@@ -30,13 +30,13 @@ export class TideSign {
   enter(name: string): void { put(this.name, name); this.name.classList.add('on'); this.nameT = 34; }
 
   /** `clock`: a tide clock in the pack keeps the count up all the time. */
-  update(tide: Tide | null, clock: boolean): void {
+  update(tide: Tide | null, clock: boolean, still = false): void {
     this.box.classList.toggle('hidden', !tide);
     if (!tide) return;
     this.place();
     if (this.nameT > 0 && --this.nameT === 0) this.name.classList.remove('on');
     const ph = tide.phase, left = Math.ceil(tide.left), soon = ph === 'low' && left <= TIDE_WARN;
-    const say = clock || soon || ph === 'rising' || ph !== 'low';
+    const say = !still && (clock || soon || ph !== 'low'); // (`still`: nothing to be hurried by)
     const h = Math.round(tide.height * 6), blink = soon || ph === 'rising' ? Math.floor(tide.t * 2) & 1 : 0;
     const key = `${ph}|${h}|${say ? left : -1}|${blink}|${soon}`;
     if (key === this.key) return;
