@@ -17,7 +17,7 @@ import { NetherAtmosphere, NetherBiome } from './NetherAtmosphere';
 import { netherFX } from './NetherFX';
 import { portalFX } from './PortalFX';
 import {
-  Dim, PortalRec, hearthStone, lightFrame, ringNear, stonesMissing, portalSheet, collapseIfBroken, scaleToDim, portalStands,
+  Dim, PortalRec, findFrame, hearthStone, lightFrame, ringNear, stonesMissing, portalSheet, collapseIfBroken, scaleToDim, portalStands,
   findPortalSite, buildPortal, scanForPortal, nearestRec, remember, NETHER_MIN_Y, NETHER_MAX_Y,
   PORTAL_TIME_SURVIVAL, PORTAL_TIME_CREATIVE,
 } from './NetherPortal';
@@ -245,6 +245,20 @@ export class NetherController {
         : m('No hearth here. Put stones round a hole, two wide and three high'));
       return false;
     }
+    this.kindle(rec);
+    return true;
+  }
+
+  /** Flint and steel wakes a fire only below, in a whole ring: whoever came down before there
+   *  were Kindlings has nothing else in hand to get home with. */
+  relight(x: number, y: number, z: number): boolean {
+    const w = this.host.world, rec = w.dimension === 'nether' ? findFrame(w, x, y, z) : null;
+    if (rec) this.kindle(rec);
+    return !!rec;
+  }
+
+  private kindle(rec: PortalRec): void {
+    const w = this.host.world;
     lightFrame(w, rec);
     remember(this.portals[w.dimension as Dim], rec);
     this.host.audio.play('portalLight');
@@ -252,7 +266,6 @@ export class NetherController {
     const [ax, az] = rec.axis === 'x' ? [1, 0] : [0, 1];
     netherFX.portalBurst(rec.x + ax * rec.w / 2 + 0.5 * az, rec.y + rec.h / 2, rec.z + az * rec.w / 2 + 0.5 * ax, 40, 1.4);
     portalFX.dirty();
-    return true;
   }
 
   // --- travel -----------------------------------------------------------------------

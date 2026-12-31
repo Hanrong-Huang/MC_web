@@ -638,6 +638,7 @@ export class Game {
       },
       throwItem: (id, x, y, z, dx, dy, dz) => { if (!this.rifts?.locked()) this.throwables.throw(id, x, y, z, dx, dy, dz); },
       lightPortal: (x, y, z) => this.nether.tryLight(x, y, z),
+      relightPortal: (x, y, z) => this.nether.relight(x, y, z),
       useAnchor: (x, y, z, held) => this.nether.useAnchor(x, y, z, held, this.player.mode === 'creative'),
     });
 

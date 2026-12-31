@@ -193,6 +193,8 @@ export interface PlayerDeps {
   throwItem?: (itemId: number, x: number, y: number, z: number, dx: number, dy: number, dz: number) => void;
   /** hold a Kindling to this cell: the ring of stone about it takes fire; false if there's none */
   lightPortal?: (x: number, y: number, z: number) => boolean;
+  /** the same with flint and steel, which only wakes a way up from below */
+  relightPortal?: (x: number, y: number, z: number) => boolean;
   /** right-click on a respawn anchor (charge / set spawn / explode); true if used */
   useAnchor?: (x: number, y: number, z: number, heldId: number) => boolean;
 }
@@ -2415,7 +2417,7 @@ export class Player {
         this.damageHeldTool();
         return;
       }
-      if (this.deps.ignite?.(t.x + t.nx, t.y + t.ny, t.z + t.nz)) {
+      if (this.deps.relightPortal?.(t.x + t.nx, t.y + t.ny, t.z + t.nz) || this.deps.ignite?.(t.x + t.nx, t.y + t.ny, t.z + t.nz)) {
         audio.play('ignite');
         this.damageHeldTool();
       } else {
