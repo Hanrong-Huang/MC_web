@@ -73,6 +73,8 @@ export interface TouchFrame {
   creative: boolean;
   /** the player is actually sprinting (hungry players can't) */
   sprinting: boolean;
+  /** a rift's dodge is up, which held down also sneaks */
+  dodge: boolean;
 }
 
 /** Can this device do touch at all? (The UI itself follows the last input used.) */
@@ -343,7 +345,7 @@ export class TouchControls {
    *  must be consumed with it first) */
   private aimRelease = 0;
   private frameState: TouchFrame = {
-    flying: false, swimming: false, riding: false, breaking: -1, context: null, multiplayer: false, creative: false, sprinting: false,
+    flying: false, swimming: false, riding: false, breaking: -1, context: null, multiplayer: false, creative: false, sprinting: false, dodge: false
   };
   private lastFrame = 0;
   private filter = new LookFilter();
@@ -443,11 +445,11 @@ export class TouchControls {
     const c = this.el;
     c.classList.toggle('scheme-dpad', s.touchScheme === 'dpad');
     c.classList.toggle('scheme-joystick', s.touchScheme === 'joystick');
-    c.classList.toggle('action-buttons', s.actionButtons);
+    c.classList.toggle('action-buttons', s.actionButtons || s.attackButton);
     c.classList.toggle('left-handed', s.leftHanded);
     c.style.setProperty('--tb-a', String(s.touchOpacity));
     // the crosshair hides while taps act at the finger, unless buttons aim with it
-    document.documentElement.classList.toggle('aim-tap', s.touchAim === 'tap' && !s.actionButtons);
+    document.documentElement.classList.toggle('aim-tap', s.touchAim === 'tap' && !s.actionButtons && !s.attackButton);
     if (!s.sprintLock) this.setRunLock(false);
     this.setGyro(s.gyro);
     this.layout();
@@ -469,8 +471,8 @@ export class TouchControls {
     put('attack', this.attackBtn); put('use', this.useBtn); put('swap', this.swapBtn);
     put('dpad', this.dpadEl);
     put('ctx', this.ctxBtn);
-    for (const [id, e] of [['attack', this.attackBtn], ['use', this.useBtn], ['swap', this.swapBtn]] as const) {
-      e.classList.toggle('off', !controlShown(id, set));
+    for (const [id, e] of [['attack', this.attackBtn], ['use', this.useBtn], ['swap', this.swapBtn], ['sneak', this.sneakBtn]] as const) {
+      e.classList.toggle('off', !controlShown(id, set, this.dodge));
     }
     // the toolbar sizes itself; only its corner is set
     const n = [...this.topEl.children].filter((b) => !b.classList.contains('hidden') && !b.classList.contains('tb-showhud')).length;
@@ -501,6 +503,7 @@ export class TouchControls {
     this.el.style.setProperty('--lock-y', `${Math.round(-LOCK_REACH * this.stickR)}px`);
   }
 
+  private dodge = false;
   private stickRest = { x: 0, y: 0 };
   private stickR = 46;
   private restStick(): void {
@@ -511,7 +514,7 @@ export class TouchControls {
   private tapAim(): boolean { return getControls().touchAim === 'tap'; }
   /** With no finger on the world, does anything get aimed at? Tap aim targets
    *  nothing between touches, unless Attack / Use buttons need the crosshair. */
-  private idleAimOff(): boolean { return this.visible && this.tapAim() && !getControls().actionButtons; }
+  private idleAimOff(): boolean { return this.visible && this.tapAim() && !getControls().actionButtons && !getControls().attackButton; }
 
   /** Idle aim: tap-mode aims at nothing between touches; crosshair mode at the centre. */
   private syncAim(): void {
@@ -1021,6 +1024,7 @@ export class TouchControls {
     ];
     let moved = false;
     for (const [b, on] of show) if (b.classList.contains('hidden') === on) { b.classList.toggle('hidden', !on); moved = true; }
+    if (f.dodge !== this.dodge) { this.dodge = f.dodge; document.documentElement.classList.toggle('dodge-up', f.dodge); moved = true; if (f.dodge && this.sneakLatched) { this.sneakLatched = false; this.syncSneakKey(); } }
     if (moved) this.layout();
     this.flyBtn.classList.toggle('on', f.flying);
 

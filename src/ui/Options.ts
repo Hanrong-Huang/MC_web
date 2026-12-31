@@ -228,7 +228,8 @@ export class OptionsScreen {
     this.slider('Button Size', '', [70, 150, 5], ...pc('touchSize'));
     this.slider('Button Opacity', '', [25, 100, 5], ...pc('touchOpacity'));
     this.toggle('Left-Handed', 'Stick on the right, buttons on the left.', ...this.ctl('leftHanded'));
-    this.toggle('Attack and Use Buttons', 'Extra buttons that act at the crosshair. Taps still work.', ...this.ctl('actionButtons'));
+    this.toggle('Attack Button', 'Hits and breaks what the crosshair is on. Taps still work.', ...this.ctl('attackButton'));
+    this.toggle('Use Button', 'Places and uses at the crosshair. Taps still work.', ...this.ctl('actionButtons'));
     this.toggle('Last Item Button', 'Flips back to the item you held before.', ...this.ctl('swapButton'));
     this.group('Moving');
     this.choice('Movement', '', [['joystick', 'Stick##touch'], ['dpad', 'D-pad']] as ['joystick' | 'dpad', string][], ...this.ctl('touchScheme'));

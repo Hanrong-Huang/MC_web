@@ -1791,6 +1791,7 @@ export class Game {
       multiplayer: !!this.net,
       creative: p.mode === 'creative',
       sprinting: p.sprinting,
+      dodge: !!this.rifts?.run && !this.rifts.run.home,
     });
     // (held down it goes on at what fights you, not at a pet or a villager who walks by)
     const foe = t.mining && !p.digging && !p.heldBlow.busy && p.attackCharge() >= 1 ? p.aimedEntity() : null;

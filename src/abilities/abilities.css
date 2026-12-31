@@ -47,6 +47,7 @@ html:is(.abi-card, .abi-open) .hint-card, html.abi-open :is(#subtitles, .abi-nex
 
 /* on a phone it is a button over jump */
 .touch-ui .abi-badge { left: var(--x); top: var(--y); bottom: auto; width: var(--w); height: var(--w); transform: none; pointer-events: auto; touch-action: none; display: flex; }
+.touch-ui .abi-badge::before { content: ''; position: absolute; inset: -12px; }
 .touch-ui .abi-key { display: none; }
 .touch-ui .abi:not(.shown) .abi-badge { pointer-events: none; }
 .touch-ui.abi-up #touch-controls .tb-ctx { translate: 0 var(--abi-lift, 0); }

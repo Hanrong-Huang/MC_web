@@ -9,7 +9,7 @@ import { getControls, onControlsChange } from '../engine/ControlsSettings';
 import { m, put, type Msg } from '../i18n';
 import { el } from '../ui/dom';
 import { touchUI } from '../ui/TouchControls';
-import { getTouchLayout, onTouchLayout, placeControl, readScreen, type ControlId, type Spot } from '../ui/touchMath';
+import { getTouchLayout, onTouchLayout, placeControl, placeExtras, readScreen } from '../ui/touchMath';
 import { LIGHT, SIGN, css, drawSign, type SignId } from '../rifts/gate/signs';
 import type { Abilities } from './Abilities';
 import { ABILITIES, PLACES, idOf, placeAt, type AbilityId, type Move } from './ids';
@@ -112,11 +112,9 @@ export class Badge {
     place();
   }
 
-  /** On a phone: over jump (over Use, if that is up). The mob button moves up for it. */
+  /** On a phone: over Attack, where the thumb goes next. The mob button moves up for it. */
   private place(): void {
-    const s = getControls(), scr = readScreen(), lay = getTouchLayout(), at = (id: ControlId): Spot => placeControl(id, scr, s, lay);
-    const j = at('jump'), use = at('use'), ctx = at('ctx'), w = Math.max(56, j.w * 0.86), x = j.cx;
-    const under = s.actionButtons && Math.abs(use.cx - x) < (use.w + w) / 2 ? use : j, y = under.cy - under.h / 2 - w / 2 - 12;
+    const s = getControls(), scr = readScreen(), lay = getTouchLayout(), ctx = placeControl('ctx', scr, s, lay), p = placeExtras(['power'], scr, s, lay).power!, w = p.w, x = p.cx, y = p.cy;
     const st = this.box.style;
     st.setProperty('--x', `${Math.round(x - w / 2)}px`); st.setProperty('--y', `${Math.round(y - w / 2)}px`); st.setProperty('--w', `${Math.round(w)}px`);
     // the words beside the button go to the side with more room
