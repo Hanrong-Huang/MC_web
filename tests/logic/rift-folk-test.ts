@@ -15,6 +15,7 @@ import { clockCast, formOf, ROAD } from '../../src/rifts/clock/folk';
 import { LAST, px, pz, TOP as DIAL } from '../../src/rifts/clock/plan';
 import { cityCast, EAVES, ROAD as STREETS } from '../../src/rifts/city/folk';
 import { BASE } from '../../src/rifts/city/home';
+import { MOVERS, OUT_THERE } from '../../src/rifts/folk/moving';
 import { giantCast } from '../../src/rifts/giant/folk';
 
 const casts: [string, Cast][] = [['ink', inkCast]];
@@ -181,5 +182,17 @@ for (const [id, cast] of casts) {
   }
   assert.ok(trees > 30 && trees < 700 && water > 60, `${trees} trees, ${water} water`);
   console.log(`ok   the blank paper: ${cells} columns, ${trees} trees, ${water} of water, a way through`);
+}
+{ // one of each finished rift may be asked to move out, once, and only at home
+  const casts = { ink: inkCast, clock: clockCast, city: cityCast, giant: giantCast } as const;
+  for (const [id, cast] of Object.entries(casts)) {
+    const who = cast.people.find((p) => p.id === MOVERS[id as keyof typeof casts]);
+    assert.ok(who, `${id}: nobody to move out`);
+    const q = who.topics?.find((t) => t.id === 'move'), flags = new Set<string>(), at = (home: boolean): Here => ({ home, has: (f: string) => flags.has(f) }) as unknown as Here;
+    assert.ok(q && q.when!(at(true)) && !q.when!(at(false)), `${id}: not asked at home`);
+    flags.add(OUT_THERE(who.id)); assert.ok(!q.when!(at(true)), `${id}: asked twice`);
+    assert.equal(cast.people.filter((p) => p.topics?.some((t) => t.id === 'move')).length, 1, `${id}: more than one may go`);
+  }
+  console.log('ok   one of each finished rift may move out into the world');
 }
 void sheet;

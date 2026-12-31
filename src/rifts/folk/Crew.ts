@@ -15,6 +15,7 @@ import { Purse } from './Purse';
 import { Again } from './Again';
 import { Shots } from './Shots';
 import { Snow } from './Snow';
+import { OUT_THERE } from './moving';
 import { Someone } from './Someone';
 import { TalkUI, type Choice } from './TalkUI';
 
@@ -105,7 +106,7 @@ export class Crew implements Here {
   private place(s: Someone, now: boolean): void {
     // (they are at the places of the next part before that comes into sight)
     this.early = true;
-    const at = s.who.stands.find((q) => !q.when || q.when(this)) ?? null;
+    const at = this.home && this.has(OUT_THERE(s.who.id)) ? null : s.who.stands.find((q) => !q.when || q.when(this)) ?? null; // (who has moved out is not at home)
     this.early = false;
     if (at === s.stand && (s.root.visible || !at)) return;
     if (at && s.stand && !now && s.root.visible && at.x === s.stand.x && at.z === s.stand.z && at.up !== s.stand.up) { s.leap(at); return; } // (you turned over, so they do)
@@ -186,8 +187,9 @@ export class Crew implements Here {
   }
   private get free(): boolean { const r = this.run; return !r.player.dead && !r.view.moving && r.seal.state === 'none' && !this.trouble(); }
   private near(): Someone | null {
-    let best = this.run.view.across() ? BESIDE : NEAR, who: Someone | null = null;
-    for (const s of this.people) { if (!s.root.visible || !s.awake || s.shown < 1 || s.hidden > 0.3 || !this.hears(s)) continue; const d = this.off(s); if (d < best) { best = d; who = s; } }
+    const side = !!this.run.view.across(), reach = side ? BESIDE : NEAR; // (of two beside you it is the one you look at)
+    let best = 1e9, who: Someone | null = null;
+    for (const s of this.people) { if (!s.root.visible || !s.awake || s.shown < 1 || s.hidden > 0.3 || !this.hears(s)) continue; const d = this.off(s) + (side || this.aimed(s) ? 0 : reach); if (this.off(s) < reach && d < best) { best = d; who = s; } }
     return who;
   }
 
@@ -205,6 +207,8 @@ export class Crew implements Here {
     const t = Math.max(0, x * d.x + dy * d.y + z * d.z);
     return Math.hypot(x - d.x * t, z - d.z * t) < (c ? 0.75 : 1) && Math.abs(dy - d.y * t) < (c ? 1.35 : 1.6);
   }
+  /** The power here is something held, so a talk takes a short tap. (At home the button has no power.) */
+  private get held(): boolean { return this.run.level.holds && !this.home; }
   /** Somebody to talk to is right here. */
   get close(): boolean { return !this.with && this.wait <= 0 && !!this.cast && this.free && !!this.near(); }
   /** The use button. True when somebody took it. `sure`: a finger, or a short tap where the power is something held. */
@@ -213,7 +217,7 @@ export class Crew implements Here {
     if (this.wait > 0) return true; // (the click that ended it, or one too many: not a throw in their face)
     if (!this.cast || !this.free) return false;
     const s = this.near();
-    if (!s || !(sure || (!this.run.level.holds && this.meant(s)))) return false;
+    if (!s || !(sure || (!this.held && this.meant(s)))) return false;
     this.talk(s);
     return true;
   }
@@ -390,7 +394,7 @@ export class Crew implements Here {
     }
     if (this.barking && (this.barking.t -= dt) <= 0) this.barking = null;
     const close = !bad && this.free ? this.near() : null, b = this.barking;
-    const how = !close ? 0 : touchUI() ? 1 : this.run.level.holds ? 2 : this.meant(close) ? 3 : 4;
+    const how = !close ? 0 : touchUI() ? 1 : this.held ? 2 : this.meant(close) ? 3 : 4;
     if (b && (!close || close === b.s)) this.ui.over_(b.s, b.text, how); else this.ui.over_(close, null, how);
   }
   /** Hops along behind you. */

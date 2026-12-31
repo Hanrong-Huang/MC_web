@@ -19,6 +19,8 @@ import { landing } from './gate/landing';
 import { salvaged } from './home/Camps';
 import { firstLand, openLand, packLand, sameLand, type CampSave } from './home/land';
 import type { Mode, Run } from './run/Run';
+import { MOVERS, OUT_THERE } from './folk/moving';
+import type { Neighbours } from './folk/Neighbours';
 
 /** what can make another go harder (home/AgainPanel.ts says what each does) */
 export type Hard = 'fast' | 'camps' | 'dark';
@@ -82,6 +84,8 @@ export interface RiftHost {
   give(items: SlotData[]): void;
   /** what is cooking on campfires in the rift, taken out of the world's list */
   campfires(put?: NonNullable<LandSave['campfires']>): NonNullable<LandSave['campfires']>;
+  /** the sun comes up (somebody who moved out can do that) */
+  morning?(): void; night?(): boolean;
   /** a rift was beaten: what it gives, and what it changes outside (src/echoes) */
   won?(id: RiftId): void;
 }
@@ -322,12 +326,24 @@ export class Rifts {
   update(dt: number): void {
     if (this.run && !this.inside) this.close(); // taken elsewhere by a command
     this.run?.update(dt);
+    this.neighbours(dt);
   }
+  /** those of a finished rift who have moved out (folk/Neighbours.ts), fetched once there is one */
+  private out: Neighbours | null = null;
+  private fetching = false;
+  private neighbours(dt: number): void {
+    if (this.inside) { this.out?.dispose(); this.out = null; return; }
+    if (this.out) { this.out.update(dt); return; }
+    if (this.fetching || !Object.entries(MOVERS).some(([id, who]) => this.known[id as RiftId]?.folk?.[OUT_THERE(who)])) return;
+    this.fetching = true;
+    void import('./folk/Neighbours').then((c) => { if (!this.inside && !this.over) this.out = new c.Neighbours(this); }).catch(() => { /* asked for again */ }).finally(() => { this.fetching = false; });
+  }
+  private over = false;
   ability(): void { if (this.inside) this.run?.ability(); }
   /** The ability key in a run: what the fight has filled. */
   great(): void { if (this.inside) this.run?.great.press(); }
   /** The use button: true when somebody near took it for a word. */
-  use(): boolean { return this.inside && !!this.run?.crew.use(); }
+  use(): boolean { return this.inside ? !!this.run?.crew.use() : !!this.out?.use(); }
   /** The player's health ran out: true when the rift deals with it. */
   fell(): boolean { return this.inside && !!this.run?.fell(); }
   /** No digging or building while the run is on, but for some furniture at the
@@ -394,7 +410,7 @@ export class Rifts {
       ...(a && [a.x, a.y, a.z].every(Number.isFinite) ? { at: { x: a.x, y: a.y, z: a.z, yaw: a.yaw || 0, up: a.up === -1 ? -1 : 1 } } : {}) };
   }
 
-  dispose(): void { if (this.run) this.close(); }
+  dispose(): void { this.over = true; this.out?.dispose(); this.out = null; if (this.run) this.close(); }
 }
 
 /** One rift's record out of a save, with only what makes sense left in it. */

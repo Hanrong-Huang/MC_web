@@ -3,6 +3,7 @@
 // and the tin can still says what was said into it on the last day. The question
 // here: where has the one gone who lived in this room?
 
+import { invite } from '../folk/moving';
 import { m, type Msg } from '../../i18n';
 import { share } from '../../engine/ease';
 import type { Joint } from '../../engine/mobs/rig';
@@ -156,6 +157,7 @@ const eighthands: Person = {
   ],
   topics: [
     { id: 'shop', label: m('Show me what you have'), shop: true },
+    invite('eighthands', [m('And who does your hems out there? Nobody? I thought so. One sees it.'), m('I will bring the thread, and whatever is still in the drawer.')]),
     { id: 'buttons', label: m('Where do all the buttons go?'), when: (h) => h.has('clue:jar'), text: [m('Down. Somewhere below there must be a place where it rains buttons. I hope nobody lives there.')] },
   ],
   goods: [

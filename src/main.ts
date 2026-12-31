@@ -350,6 +350,8 @@ export class Game {
       give: (items) => { this.restorePendingItems(items); },
       campfires: (put) => this.campfires.of(RIFT, put),
       won: (id) => this.echoes?.won(id),
+      night: () => Math.sin(this.dayTime * Math.PI * 2) < -0.06,
+      morning: () => { void app.veil.cover(0.5, 'light').then(() => { if (this.dayTime > 0.001) this.worldDays++; this.dayTime = 0; this.wasNight = false; this.survivedNight = false; return app.veil.lift(0.8); }); },
     });
     if (this.rifts) { const r = this.rifts; this.entities.pets.riftOpen = () => r.home; }
     if (this.rifts && !bench) {
