@@ -84,7 +84,7 @@ function floorBits(g: LandGen, c: Chunk, floors: number[]): void {
         break;
       case MOSS: {
         const n = g.poolNoise(wx, wz);
-        if (n > 0.2 && y < DRY_Y + 8 && !g.nearClock(wx, wz) && !hollowRoom(g, wx, wz) && g.held(wx, y, wz)) {
+        if (n > 0.2 && y < DRY_Y + 8 && !g.nearClock(wx, wz) && !hollowRoom(g, wx, wz, 22) && g.held(wx, y, wz)) {
           // a pool of lava under a skin of rock, open in its middle
           d[p] = n > 0.86 ? B.LAVA : N.CRUST;
           if (g.held(wx, y - 1, wz)) { d[p - 256] = B.LAVA; if (n > 0.4 && g.held(wx, y - 2, wz)) d[p - 512] = B.LAVA; }
