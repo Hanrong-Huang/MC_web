@@ -132,13 +132,13 @@ export const PLACES: Record<ControlId | ExtraId, Place> = {
   stick: { h: 'l', v: 'b', x: 82, y: 84, w: 116, hh: 116 },
   dpad: { h: 'l', v: 'b', x: 88, y: 88, w: 144, hh: 144 },
   attack: { h: 'r', v: 'b', x: 58, y: 60, w: 76, hh: 76 },
-  jump: { h: 'r', v: 'b', x: 137, y: 95, w: 62, hh: 62 },
+  jump: { h: 'r', v: 'b', x: 139, y: 95, w: 62, hh: 62 },
   power: { h: 'r', v: 'b', x: 50, y: 149, w: 62, hh: 62 },
   dodge: { h: 'r', v: 'b', x: 121, y: 174, w: 56, hh: 56 },
   sneak: { h: 'r', v: 'b', x: 121, y: 174, w: 52, hh: 52 }, // (where there is a dodge it is the same button)
-  craft: { h: 'r', v: 'b', x: 197, y: 154, w: 56, hh: 56 },
-  use: { h: 'r', v: 'b', x: 197, y: 154, w: 56, hh: 56 },
-  swap: { h: 'r', v: 'b', x: 190, y: 220, w: 48, hh: 48 },
+  craft: { h: 'r', v: 'b', x: 197, y: 166, w: 56, hh: 56 },
+  use: { h: 'r', v: 'b', x: 197, y: 166, w: 56, hh: 56 },
+  swap: { h: 'r', v: 'b', x: 190, y: 230, w: 48, hh: 48 },
   ctx: { h: 'r', v: 'b', x: 62, y: 238, w: 96, hh: 48 },
   bar: { h: 'l', v: 't', x: 118, y: 28, w: 220, hh: 44 },
 };
@@ -159,9 +159,11 @@ export function placeControl(id: ControlId | ExtraId, scr: Screen, set: LayoutSe
   const d = PLACES[id];
   const own: Placed | undefined = layout[id as ControlId];
   // tablets get bigger buttons, spaced to match; the Button Size option scales both
-  const base = (Math.min(scr.w, scr.h) >= 600 ? 1.2 : 1) * (id === 'bar' ? 1 : set.touchSize);
+  // (a very narrow phone: the thumb's buttons draw together a little, so that the hotbar keeps its size)
+  const tight = !own && d.h === 'r' && scr.w > scr.h ? Math.max(0.84, Math.min(1, (scr.w - scr.safe.l - scr.safe.r) / 660)) : 1;
+  const base = (Math.min(scr.w, scr.h) >= 600 ? 1.2 : 1) * (id === 'bar' ? 1 : set.touchSize) * tight;
   const s = (own?.s ?? 1) * (id === 'bar' ? set.touchSize : 1);
-  const w = (size?.w ?? d.w * (id === 'bar' ? 1 : base)) * s, h = (size?.h ?? d.hh * (id === 'bar' ? 1 : base)) * s;
+  const w = (size?.w ?? Math.max(d.w * (id === 'bar' ? 1 : base), tight < 1 ? 44 : 0)) * s, h = (size?.h ?? Math.max(d.hh * (id === 'bar' ? 1 : base), tight < 1 ? 44 : 0)) * s;
   // held upright, the hotbar spans the bottom: lift the thumb controls over it
   const lift = scr.h > scr.w && (own?.v ?? d.v) === 'b' && !own ? 84 : 0;
   const a = own ?? { h: d.h, v: d.v, x: d.x * base, y: d.v === 'b' && d.y > 200 && scr.h < scr.w ? Math.min(d.y * base, scr.h - scr.safe.t - scr.safe.b - 54 * set.touchSize - h / 2) : d.y * base }; // (a low screen: under the toolbar)
@@ -169,7 +171,8 @@ export function placeControl(id: ControlId | ExtraId, scr: Screen, set: LayoutSe
   let cy = a.v === 't' ? scr.safe.t + a.y : scr.h - scr.safe.b - a.y - lift;
   // the toolbar and the mob button hug their edge whatever their width
   if (!own && id === 'bar') { cx = scr.safe.l + 8 + w / 2; cy = scr.safe.t + 6 + h / 2; }
-  if (!own && id === 'ctx') cx = scr.w - scr.safe.r - (a.y < d.y * base ? 226 * base : 14) - w / 2; // (a low screen: beside the rest)
+  if (!own && id === 'ctx') cx = scr.w - scr.safe.r - (a.y < d.y * base ? (set.actionButtons ? 298 : 226) * base : 14) - w / 2; // (a low screen: beside the rest)
+  if (!own && id === 'swap' && set.actionButtons && a.y < d.y * base - 1) cx -= 72 * base;
   if (set.leftHanded && id !== 'bar') cx = scr.w - cx + (scr.safe.l - scr.safe.r);
   cx = Math.max(scr.safe.l + w / 2 + 2, Math.min(scr.w - scr.safe.r - w / 2 - 2, cx));
   cy = Math.max(scr.safe.t + h / 2 + 2, Math.min(scr.h - scr.safe.b - h / 2 - 2, cy));
@@ -203,10 +206,10 @@ export function fitBottom(want: number, scr: Screen, set: LayoutSettings, layout
  *  nothing, whatever is up and wherever the player put it. The gap closes only where a screen is full. */
 export function placeExtras(which: readonly ExtraId[], scr: Screen, set: LayoutSettings, layout: TouchLayout): Partial<Record<ExtraId, Spot>> {
   const dodge = which.includes('dodge'), bar = fitBottom(1, scr, set, layout, dodge); // (nor the hotbar and what stands on it)
-  const taken = IDS.filter((id) => controlShown(id, set, dodge)).map((id) => ({ ...placeControl(id, scr, set, layout, id === 'bar' ? { w: 5 * 44 + 20, h: 44 } : undefined), round: id !== 'ctx' && id !== 'bar' && id !== 'dpad' }));
+  const taken = IDS.filter((id) => controlShown(id, set, dodge)).map((id) => ({ ...placeControl(id, scr, set, layout, id === 'bar' ? { w: 5 * 44 + 20, h: 44 } : undefined), round: id === 'stick', wide: id === 'ctx' || id === 'bar' }));
   const free = (x: number, y: number, w: number, gap: number): boolean => x - w / 2 >= scr.safe.l + 4 && x + w / 2 <= scr.w - scr.safe.r - 4 && y - w / 2 >= scr.safe.t + 4 && y + w / 2 <= scr.h - scr.safe.b - 4 &&
     (Math.abs(x - scr.w / 2) >= 274 * bar + w / 2 || y + w / 2 <= scr.h - scr.safe.b - 5 - 110 * bar) &&
-    taken.every((t) => (t.round ? Math.hypot(t.cx - x, t.cy - y) >= (t.w + w) / 2 + gap : Math.abs(t.cx - x) >= (t.w + w) / 2 + 4 || Math.abs(t.cy - y) >= (t.h + w) / 2 + 4));
+    taken.every((t) => (t.round ? Math.hypot(t.cx - x, t.cy - y) >= (t.w + w) / 2 + gap : Math.abs(t.cx - x) >= (t.w + w) / 2 + (t.wide ? 6 : gap) || Math.abs(t.cy - y) >= (t.h + w) / 2 + (t.wide ? 6 : gap)));
   const out: Partial<Record<ExtraId, Spot>> = {};
   for (const id of which) {
     const p = placeControl(id, scr, set, {});
@@ -217,7 +220,7 @@ export function placeExtras(which: readonly ExtraId[], scr: Screen, set: LayoutS
       if (d < (gap === 12 ? 90 * 90 : 215 * 215)) break look;
     }
     const s: Spot = { cx: best.x, cy: best.y, w: best.w, h: best.w, s: 1 };
-    taken.push({ ...s, round: true }); out[id] = s;
+    taken.push({ ...s, round: false, wide: false }); out[id] = s;
   }
   return out;
 }
