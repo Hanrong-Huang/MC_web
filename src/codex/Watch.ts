@@ -126,13 +126,10 @@ export class Watch {
     const { world: w, player: p } = this.h, x = Math.floor(p.pos.x), y = Math.floor(p.pos.y + 0.9), z = Math.floor(p.pos.z);
     const drop = (): number => { for (let k = 1; k < 40; k++) if (isSolid(w.getBlock(x, y - k, z)) || isLiquid(w.getBlock(x, y - k, z))) return k; return 40; };
     switch (id) {
-      case 'flip+rewind': { // a roof over water
-        for (let k = 1; k < 26; k++) { const b = w.getBlock(x, y - k, z); if (isLiquid(b)) return true; if (isSolid(b)) return false; }
-        return false;
-      }
+      case 'flip+rewind': return true; // (these two are what they are anywhere)
       case 'flip+brush': return first === 'brush'; // up to the underside of your own bridge
       case 'flip+shrink': return y > 78 && drop() > 8;
-      case 'brush+rewind': return drop() > 14;
+      case 'brush+rewind': return true;
       case 'brush+shrink': return drop() > 8;
       case 'shrink+rewind': return w.dimension === 'nether' ? !!(w.generator.nether instanceof LandGen && w.generator.nether.city(x, z)) : w.generator.nearLandmark(x, z, 6) || w.generator.inVillage(x, z, 4);
     }

@@ -367,6 +367,7 @@ export class Game {
         root: app.root, scene: this.renderer.scene, world: this.world, player: this.player, audio: this.audio, entities: this.entities, input: this.input, rifts: this.rifts,
         playing: () => this.state === 'playing' && !this.jumping, toast: (x) => this.hud.toast(x),
         reach: () => this.echoes?.reach() ?? 0, free: () => this.echoes?.free() ?? false, brushed: () => this.echoes?.brushed() ?? false,
+        hand: this.renderer.hand, shake: (size, secs) => { const p = this.player; p.shakeMag = size; p.shakeT = p.shakeDur = secs; },
       });
       const echoes = this.echoes = new Echoes({
         root: app.root, scene: this.renderer.scene, world: this.world, player: this.player, audio: this.audio, entities: this.entities, weather: () => this.weather, renderer: this.renderer, input: this.input, rifts: this.rifts,
@@ -2998,7 +2999,7 @@ export class Game {
     this.raf = requestAnimationFrame(this.loop);
     const bench = this.bench;
     if (bench?.resting) { this.pacer.reset(now); bench.idle(now); return; }
-    const dt = this.pacer.begin(now);
+    const real = this.pacer.begin(now), dt = this.abilities ? real * this.abilities.flow(real) : real; // (slower while you choose an ability)
     bench?.pose(dt);
     this.elapsed += dt;
     if (this.waiters.length) {
@@ -3144,7 +3145,7 @@ export class Game {
     const p0 = this.player;
     const bed = this.sleepBed;
     this.rig.update(dt, {
-      x: p0.pos.x, y: p0.pos.y + p0.eyeHeight() + (this.rifts?.eyeShift() ?? 0) + (this.abilities?.shift ?? 0), z: p0.pos.z, yaw: p0.yaw, pitch: p0.pitch, up: p0.up,
+      x: p0.pos.x, y: p0.pos.y + p0.eyeHeight() + (this.rifts?.eyeShift() ?? 0) + (this.abilities?.shift ?? 0), z: p0.pos.z, yaw: p0.yaw, pitch: p0.pitch + (this.abilities?.nod ?? 0), up: p0.up,
       walk: p0.onGround && !p0.flying ? Math.hypot(p0.vel.x, p0.vel.z) : 0,
       bob: this.hud.settings.bob && !p0.isRiding(),
       shake: p0.shakeT / p0.shakeDur, shakeSize: p0.shakeMag,
