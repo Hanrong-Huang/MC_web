@@ -13,6 +13,7 @@ import { B, allDefs, def, hasDef, registryId } from '../Blocks';
 import { moveEntity, type MoveResult } from '../Physics';
 import { SEA_LEVEL } from '../WorldGenerator';
 import { TideFolk, isTideKind } from '../nether/folk';
+import { FoodWeb } from './web/Web';
 import { waterFX } from '../WaterFX';
 import { particles } from '../gfx/Particles';
 import {
@@ -113,7 +114,9 @@ export class MobBrain {
   private scale = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 0.65 : 1;
   /** the creatures of the tide lands have a mind of their own (nether/folk.ts) */
   readonly tide: TideFolk;
-  constructor(private h: Host) { this.tide = new TideFolk(h); }
+  /** who eats whom, and whose fright starts whose */
+  readonly web: FoodWeb;
+  constructor(private h: Host) { this.web = new FoodWeb(h, this); this.tide = new TideFolk(h, this.web.shore); }
 
   // --- water helpers ------------------------------------------------------------------
 
@@ -157,6 +160,9 @@ export class MobBrain {
         return true;
       case 'parrot': this.flyParrot(e, dt, p); return true;
       case 'bee': this.flyBee(e, dt, p); return true;
+      case 'fox':
+        x.wet = this.isWet(e);
+        return this.web.drive(e, dt, p);
       default:
         x.wet = this.isWet(e);
         return false;
@@ -533,6 +539,7 @@ export class MobBrain {
       if (e.state === 'flee' && e.stateTime <= 0) e.state = 'idle';
       return true;
     }
+    if (this.web.leads(e)) return true;
     if (kind === 'stone_guardian') this.guard(e, p);
     else if (kind === 'gloomlure') this.stalk(e, p, isNight);
     if (NEW_STATS[kind as NewKind]?.hostile) return false;
@@ -547,7 +554,7 @@ export class MobBrain {
         x.act = '';
         e.state = 'flee'; e.stateTime = 1.4 + random() * 1.4;
         e.yaw = atan2(p.pos.x - e.pos.x, p.pos.z - e.pos.z) + (random() - 0.5) * 0.7;
-        if (kind === 'deer') this.startle(e);
+        if (kind === 'deer') { this.startle(e); this.web.alarm(e, p.pos.x, p.pos.z); }
         return false;
       }
     }
@@ -791,6 +798,7 @@ export class MobBrain {
       if (n > 0) fish += n; else sea -= n;
     }
     if (land < 9 * S && random() < 0.45) this.landSpawn(isNight, air < 5 * S);
+    this.web.stock(isNight, land, 9 * S);
     // a stone guardian keeps watch over any peopled village
     const vs = w.generator.villageSpawns;
     if (villagers >= 3 && guards === 0 && vs.length) {
@@ -870,6 +878,27 @@ export class MobBrain {
       if (!flies && this.leafy(gx, gy - 1, gz)) continue;
       if (i > 0 && !flies && random() < 0.18) this.h.spawnBaby(kind as MobKind, gx + 0.5, gy, gz + 0.5);
       else this.h.spawnMob(kind as MobKind, gx + 0.5, gy + (kind === 'bee' ? 1.4 : 0), gz + 0.5, coat ?? undefined);
+    }
+  }
+
+  /** A few of one kind from beyond, on open ground (a fox or a rabbit missing from the web). */
+  bring(kind: 'rabbit' | 'fox' | 'deer', n: number): void {
+    const w = this.h.world, p = this.h.player!;
+    let [wx, wz] = this.column(17, 32);
+    // rabbits and deer like each other's company
+    const friend = kind === 'rabbit' ? 'deer' : kind === 'deer' ? 'rabbit' : '';
+    for (const o of this.h.mobList) if (o.kind === friend && !o.tamed && hypot(o.pos.x - p.pos.x, o.pos.z - p.pos.z) < 36) {
+      const a = random() * PI * 2, x = floor(o.pos.x + cos(a) * 9), z = floor(o.pos.z + sin(a) * 9);
+      if (hypot(x - p.pos.x, z - p.pos.z) > 18) { wx = x; wz = z; break; }
+    }
+    const y = this.roost(wx, wz);
+    if (y < 5 || y >= 160 || w.anyTorchNear(wx, y, wz, 9)) return;
+    const label = w.generator.biomeLabel(wx, wz);
+    for (let i = 0; i < n; i++) {
+      const gx = wx + (i ? floor((random() - 0.5) * 6) : 0), gz = wz + (i ? floor((random() - 0.5) * 6) : 0), gy = i ? this.roost(gx, gz) : y;
+      if (gy < 0 || abs(gy - y) > 3 || !w.isSolidAt(gx, gy - 1, gz) || !this.airy(gx, gy, gz, 2) || this.leafy(gx, gy - 1, gz)) continue;
+      const coat = kind === 'rabbit' ? (isSnowy(label) ? 1 : [0, 0, 4, 3][floor(random() * 4)]) : biomeCoat(kind, label, 0.5);
+      this.h.spawnMob(kind as MobKind, gx + 0.5, gy, gz + 0.5, coat ?? undefined);
     }
   }
 

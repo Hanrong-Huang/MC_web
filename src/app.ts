@@ -120,8 +120,9 @@ export class App {
         void this.loadEngine().catch(() => { /* asked again on Play */ }).then(() => offline.start());
       }, 200);
       // …/?bench goes straight to the Speed Test (and nothing is fetched beside it)
-      // …/#try=combos: a world to try the paired abilities in (builds made for that)
-      if (import.meta.env.VITE_TRY && /try=combos/.test(location.hash)) { void this.tryOut(); return; }
+      // …/#try=combos: a world to try the paired abilities in; #try=web, #try=tide: animals to watch (builds made for that)
+      const what = import.meta.env.VITE_TRY ? /try=(combos|web|tide)/.exec(location.hash)?.[1] : undefined;
+      if (what) { void this.tryOut(what); return; }
       const asked = new URLSearchParams(location.search).get('bench');
       if (asked === null) { fetchRest(); return; }
       this.afterTest = fetchRest;
@@ -301,7 +302,7 @@ export class App {
     } finally { this.opening = false; }
   }
 
-  private async tryOut(): Promise<void> {
+  private async tryOut(what: string): Promise<void> {
     if (!import.meta.env.VITE_TRY) return;
     if (this.opening || this.game) return;
     this.opening = true;
@@ -309,7 +310,7 @@ export class App {
       const main = await this.engineOrSay();
       if (!main) return;
       await this.veil.cover(0.16);
-      this.openWorld(() => new main.Game(this, 'try:combos', null, { seed: 83, mode: 'survival' }), () => {});
+      this.openWorld(() => new main.Game(this, `try:${what}`, null, { seed: 83, mode: 'survival' }), () => {});
     } finally { this.opening = false; }
   }
 
