@@ -57,7 +57,7 @@ export class Tiny {
       this.size(e, o.k);
       if (o.kick > 0 || p.dead || p.flying || p.isRiding() || p.size < 1) continue;
       const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, d = Math.hypot(dx, dz), v = Math.hypot(p.vel.x, p.vel.z);
-      if (d > 0.62 + e.box.w / 2 || p.pos.y > e.pos.y + 0.9 || p.pos.y < e.pos.y - 0.7) continue;
+      if (d > (!p.onGround && p.vel.y < -2.5 ? 0.95 : 0.62) + e.box.w / 2 || p.pos.y > e.pos.y + 0.9 || p.pos.y < e.pos.y - 0.7) continue;
       if (!p.onGround && p.vel.y < -2.5 && p.pos.y > e.pos.y - 0.2) { // on top of it
         o.kick = 0.4; p.vel.y = 6.5; p.clearFall();
         this.h.entities.hurt(e, 12, dx || 0.1, dz, p);
