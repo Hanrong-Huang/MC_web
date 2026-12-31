@@ -79,7 +79,33 @@ function sling(c: Ctx): void {
   put(c, p);
 }
 
-export const FOLK_PAINTERS: Record<string, (c: Ctx) => void> = { great_brush: brush, iron_fan: fan, paper_knife: knife, match_staff: match, slingshot: sling };
+/** The second hand off a great clock: a long thin blade, a ring for its counterweight. */
+function second(c: Ctx): void {
+  const p: Pix = new Array(N * N).fill(null);
+  along(p, 9, 28, 1, (a, s) => (a > 26 && s !== 0 ? null : s < 0 ? '#ffe9a8' : s === 0 ? '#e0b048' : '#97691f'));
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const r = Math.hypot(x - 3.5, y - 11.5); if (r < 3.4 && r > 1.5) p[at(x, y)] = x - 3.5 + (y - 11.5) < 0 ? '#ffe08a' : '#b07f2c'; else if (r <= 1.5) p[at(x, y)] = '#3f6f93'; }
+  along(p, 0, 2, 1, (_a, s) => (s < 0 ? '#d9a441' : '#8a5f1c'));
+  put(c, p);
+}
+/** A bow made of two mainsprings; the arrow on it has feathers at both ends. */
+function returning(c: Ctx): void {
+  const p: Pix = new Array(N * N).fill(null);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const r = Math.hypot(x - 1.5, y - 14); if (r > 10.4 && r < 12.8 && x > 0 && y < 15) p[at(x, y)] = r > 12 ? '#dfe8ee' : r > 11.2 ? '#97a5b0' : '#5d6a75'; }
+  for (let i = 0; i < 12; i++) p[at(2 + i, 2 + i)] ??= '#e9dfc4';
+  for (const [x, y] of [[1, 2], [2, 1], [13, 14], [14, 13]]) p[at(x, y)] = '#d8a53c';
+  along(p, 3, 24, 0, (a) => (a > 21 ? '#f4f8fb' : a % 2 ? '#c98d4a' : '#9c6630'));
+  for (const [x, y, k] of [[2, 11, '#c8472f'], [4, 13, '#c8472f'], [1, 12, '#e8745a'], [3, 14, '#96301f'], [12, 5, '#4a8fae'], [10, 3, '#4a8fae']] as [number, number, string][]) p[at(x, y)] = k;
+  put(c, p);
+}
+/** A pendulum: a flat brass bob on an iron rod, held by the wrong end. */
+function pendulum(c: Ctx): void {
+  const p: Pix = new Array(N * N).fill(null);
+  along(p, 2, 22, 1, (a, s) => (s > 0 ? null : s < 0 ? '#8d99a4' : a < 8 ? (a % 2 ? '#8c3a2c' : '#c8553a') : '#5d6670'));
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const dx = x - 10.5, dy = y - 4.5, r = Math.hypot(dx, dy); if (r > 4.9) continue; p[at(x, y)] = r > 4 ? (dx + dy < 0 ? '#ffe08a' : '#8a5f1c') : r > 2.6 ? (dx + dy < 0 ? '#e6b94e' : '#c08f34') : r > 1.6 ? '#8a5f1c' : dx + dy < 0 ? '#ffeeb0' : '#d9a441'; }
+  put(c, p);
+}
+
+export const FOLK_PAINTERS: Record<string, (c: Ctx) => void> = { great_brush: brush, iron_fan: fan, paper_knife: knife, match_staff: match, slingshot: sling, second_hand: second, returning_bow: returning, pendulum };
 
 /** A coat button with four holes, 16x16. */
 export function button(c: Ctx, col = '#d8553a', light = '#f58d68', dark = '#96301f'): void {

@@ -35,7 +35,7 @@ export class Home {
   constructor(private run: Run) {
     const map = run.map, s = map.at('start'), root = run.host.root;
     const back = s.yaw ?? 0, bx = Math.sin(back), bz = Math.cos(back); // (you arrive with the gate behind you)
-    this.out = map.all('gate')[0] ?? this.clear(s.x + bx * 5, s.y, s.z + bz * 5) ?? s;
+    this.out = map.all('gate')[0] ?? map.all('out')[0] ?? this.clear(s.x + bx * 5, s.y, s.z + bz * 5) ?? s;
     this.again = map.all('again')[0] ?? this.beside(s, bx, bz);
     this.fx = new GateFX(run.scene);
     this.card = el('div', 'gate-card', root);

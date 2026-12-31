@@ -145,7 +145,7 @@ void main() {
     this.did.paint++;
     run.sfx('splash', { x: t.x, y: t.y, z: t.z, vol: 0.6 }); run.host.renderer.triggerSwing();
     const [r, g, b] = TINT[PIGMENTS[this.painted]];
-    for (let i = 0, n = particles.amount(16); i < n; i++) particles.add({ kind: P.DOT, x: t.x + Math.random(), y: t.y + Math.random(), z: t.z + Math.random(), vx: (Math.random() - 0.5) * 3, vy: Math.random() * 2.4, vz: (Math.random() - 0.5) * 3, life: 0.5, size: 0.14, grow: 0.05, r, g, b, a: 0.9, grav: 7, lit: LIT.SELF, outT: 0.25 });
+    for (let i = 0, n = particles.amount(16); i < n; i++) particles.add({ kind: P.PIXEL, x: t.x + Math.random(), y: t.y + Math.random(), z: t.z + Math.random(), vx: (Math.random() - 0.5) * 3, vy: Math.random() * 2.4, vz: (Math.random() - 0.5) * 3, life: 0.5, size: 0.07, grow: 0, r, g, b, a: 0.8, grav: 7, lit: LIT.SELF, outT: 0.25 });
     return true;
   }
 

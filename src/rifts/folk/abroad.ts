@@ -7,8 +7,9 @@ import { LIT, P, particles } from '../../engine/gfx/Particles';
 import { overlapsAny } from '../../engine/Physics';
 import type { Player } from '../../engine/Player';
 import type { World } from '../../engine/World';
+import { BEAT } from './Again';
 import { FULL, gust, HOLD, stroke, tongue } from './arms';
-import { GREAT_BRUSH, IRON_FAN, isRiftArm, MATCH_STAFF, PAPER_KNIFE, SLINGSHOT } from './items';
+import { GREAT_BRUSH, IRON_FAN, isRiftArm, MATCH_STAFF, PAPER_KNIFE, PENDULUM, RETURNING_BOW, SECOND_HAND, SLINGSHOT } from './items';
 
 /** seconds ink slows somebody down */
 const SLOW = 2;
@@ -49,11 +50,19 @@ function button(em: EntityManager, w: World, foes: Entity[], x: number, y: numbe
   }
 }
 
+/** What comes a little later: a second blow, an arrow on its way back. */
+const later: { t: number; go: () => void }[] = [];
+const wait = (t: number, go: () => void): void => { if (later.length < 24) later.push({ t, go }); };
+const glint = (x: number, y: number, z: number, d: { x: number; y: number; z: number }, l: number, n: number): void => { for (let i = 0, c = particles.amount(n); i < c; i++) { const t = i / c * l; particles.add({ kind: P.PIXEL, x: x + d.x * t, y: y + d.y * t, z: z + d.z * t, vx: d.x * 2, vy: 0, vz: d.z * 2, life: 0.22, size: 0.05, grow: 0.01, r: 0.75, g: 0.55, b: 0.24, a: 0.8, lit: LIT.SELF, outT: 0.15 }); } };
+
 /** After a full blow with the weapon `id`, `d` being where it went. */
 export function abroadHit(id: number, em: EntityManager, w: World, e: Entity | null, from: { x: number; y: number; z: number }, d: { x: number; y: number; z: number }): void {
   if (id === GREAT_BRUSH && e) { e.slowT = Math.max(e.slowT, SLOW); stroke(from.x, from.y - 0.3, from.z, d); }
   if (id === MATCH_STAFF && e) { em.setMobOnFire(e, 3); tongue(null, from.x, from.y - 0.3, from.z, d, 2.6, 16); }
   if (id === SLINGSHOT && e) { const near = em.entities.filter((m) => m !== e && !m.dead && em.isMob(m) && !m.tamed && !m.pet && m.kind !== 'villager'); button(em, w, near, e.pos.x, e.pos.y + e.box.h * 0.6, e.pos.z, { x: 0, y: 0, z: 0 }, 6, 0, 4, null); }
+  if (id === SECOND_HAND && e) wait(1, () => { if (!e.dead && Math.hypot(e.pos.x - from.x, e.pos.z - from.z) < 24) { em.hurt(e, 4, 0, 0); glint(e.pos.x - 0.6, e.pos.y + e.box.h * 0.6, e.pos.z, { x: 1, y: 0.3, z: 0 }, 1.2, 10); } });
+  if (id === RETURNING_BOW) flight(em, w, from.x, from.y - 0.2, from.z, d, 8, 4, null, e);
+  if (id === PENDULUM && e) for (const m of em.entities) if (m !== e && !m.dead && em.isFoe(m) && Math.hypot(m.pos.x - e.pos.x, m.pos.y - e.pos.y, m.pos.z - e.pos.z) < 2.6 && open(w, from.x, from.y, from.z, m)) em.hurt(m, 3, m.pos.x - e.pos.x, m.pos.z - e.pos.z);
   if (id !== IRON_FAN) return;
   gust(from.x, from.y - 0.3, from.z, d);
   for (const m of em.entities) {
@@ -66,6 +75,16 @@ export function abroadHit(id: number, em: EntityManager, w: World, e: Entity | n
     const k = 11 * (1 - l / 9);
     m.vel.x += d.x * k; m.vel.z += d.z * k; m.vel.y = Math.max(m.vel.y, 4);
   }
+}
+
+/** An arrow of the Returning Bow: through whoever is on its way, and back through them. */
+function flight(em: EntityManager, w: World, x: number, y: number, z: number, d: { x: number; y: number; z: number }, far: number, dmg: number, p: Player | null, but: Entity | null = null): void {
+  let l = 0; while (l < far && !overlapsAny(w, { x: x + d.x * l, y: y + d.y * l, z: z + d.z * l }, DOT)) l += 0.25;
+  const on = (m: Entity): boolean => { if (m.dead || !em.isMob(m) || m.tamed || m.pet || m.kind === 'villager' || (!p && !em.isFoe(m))) return false; const X = m.pos.x - x, Y = m.pos.y + m.box.h / 2 - y, Z = m.pos.z - z, t = Math.max(0, Math.min(l, X * d.x + Y * d.y + Z * d.z)); return Math.hypot(X - d.x * t, (Y - d.y * t) * 0.7, Z - d.z * t) < 0.6 + m.box.w / 2; };
+  const met = em.entities.filter((m) => m !== p?.riding && on(m));
+  glint(x, y, z, d, l, l * 4);
+  for (const m of met) if (m !== but) em.hurt(m, dmg, d.x, d.z, p ?? undefined);
+  wait(0.5, () => { glint(x + d.x * l, y + d.y * l, z + d.z * l, { x: -d.x, y: -d.y, z: -d.z }, l, l * 4); for (const m of met) if (!m.dead) em.hurt(m, dmg, -d.x, -d.z, p ?? undefined); });
 }
 
 /** The attack held and let go, out here too: the same blow as in a rift, weaker.
@@ -92,6 +111,7 @@ export class HeldBlow {
   /** Each frame. True while the button belongs to the weapon and not to digging. */
   update(p: Player, em: EntityManager, w: World, down: boolean, block: { dist: number } | null, dt: number): boolean {
     if (p.onGround || p.onLadder || p.swimming || p.flying) this.aloft = false;
+    for (let i = later.length - 1; i >= 0; i--) if ((later[i].t -= dt) <= 0) { const q = later.splice(i, 1)[0]; if (!p.dead && !p.rules) q.go(); }
     const id = p.heldId(), arm = isRiftArm(id);
     if (!arm || p.dead || p.rules || p.riding || (this.on && id !== this.with)) { this.on = false; this.t = 0; this.was = down; if (!down) this.cut = null; return false; }
     if (down && !this.was) {
@@ -146,6 +166,15 @@ export class HeldBlow {
         if (!this.aloft) { const v = 11 + 5 * k; p.vel.x = d.x / h * v; p.vel.z = d.z / h * v; p.vel.y = Math.max(3.5, d.y * v); this.aloft = true; p.onGround = false; p.softFall(); }
         for (const m of line(3, 0.8)) cut(m, dmg * (0.7 + 0.4 * k), d.x, d.z);
       } else button(em, w, em.entities.filter((m) => !m.dead && em.isMob(m) && !m.tamed && !m.pet && m.kind !== 'villager' && m !== p.riding && Math.hypot(m.pos.x - x, m.pos.z - z) < 20), x, y, z, d, 14 + 4 * k, 1 + Math.round(2 * k), dmg * (0.9 + 0.5 * k), p);
+    } else if (id === SECOND_HAND) {
+      const r = 3.2 + 0.8 * k, go = (n: number): void => { for (const m of foes) if (!m.dead && Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z) < r + m.box.w / 2 && Math.abs(m.pos.y - p.pos.y) < 2.2) cut(m, dmg * n, m.pos.x - p.pos.x, m.pos.z - p.pos.z); for (let i = 0; i < 12; i++) { const u = i / 12 * 6.283; glint(p.pos.x + Math.cos(u) * r * 0.85, p.pos.y + 1, p.pos.z + Math.sin(u) * r * 0.85, { x: -Math.sin(u), y: 0, z: Math.cos(u) }, 1.4, 3); } };
+      go(0.7 + 0.4 * k); if (k > 0.95) wait(0.6, () => go(0.5));
+    } else if (id === RETURNING_BOW) flight(em, w, x, y, z, d, 12 + 6 * k, dmg * (0.7 + 0.4 * k), p);
+    else if (id === PENDULUM) {
+      const l = 3.8 + k, met = line(l, 1.3);
+      glint(x, y, z, d, l, 18);
+      for (const m of met) cut(m, dmg * (0.7 + 0.4 * k), d.x * 1.5, d.z * 1.5);
+      wait(BEAT, () => { glint(x + d.x * l, y, z + d.z * l, { x: -d.x, y: 0, z: -d.z }, l, 18); for (const m of met) if (!m.dead) em.hurt(m, dmg * (0.6 + 0.3 * k), -d.x, -d.z, p); });
     } else {
       const h = Math.hypot(d.x, d.z) || 1;
       for (const m of line(4 + 1.5 * k, 0.9)) cut(m, dmg * (1 + 0.5 * k) * (m.slowT > 0 ? 1.5 : 1), d.x, d.z);

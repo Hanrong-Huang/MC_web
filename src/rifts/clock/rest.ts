@@ -112,7 +112,7 @@ export class Rest {
     if (this.way <= 0) return;
     const c = this.crops, n = c.length / 3;
     this.due += n * GROWTH * 3 * Math.min(1, this.round) * dt;
-    if (n && particles.room(0.6) && Math.random() < dt * 26) { const i = Math.floor(Math.random() * n) * 3; particles.add({ kind: P.DOT, x: c[i] + Math.random(), y: c[i + 1] + 0.2 + Math.random() * 0.6, z: c[i + 2] + Math.random(), vx: 0, vy: 0.7, vz: 0, life: 1.1, size: 0.09, grow: 0.02, r: 1, g: 0.82, b: 0.32, a: 0.9, add: true, lit: LIT.SELF, inT: 0.2, outT: 0.6 }); }
+    if (n && particles.room(0.6) && Math.random() < dt * 26) { const i = Math.floor(Math.random() * n) * 3; particles.add({ kind: P.PIXEL, x: c[i] + Math.random(), y: c[i + 1] + 0.2 + Math.random() * 0.6, z: c[i + 2] + Math.random(), vx: 0, vy: 0.7, vz: 0, life: 1.1, size: 0.09, grow: 0.02, r: 1, g: 0.82, b: 0.32, a: 0.75, lit: LIT.SELF, inT: 0.2, outT: 0.6 }); }
     while (this.due >= 1 && n) {
       this.due--;
       const i = Math.floor(Math.random() * n) * 3, next = NEXT.get(w.getBlock(c[i], c[i + 1], c[i + 2]));

@@ -10,8 +10,10 @@ import { bed, hills, house, rnd, shard, soft, steps, type HouseLook, type Side }
 import { CT } from './ids';
 import { FLOORS, HOUR, OUT, px, pz, R, ROUND, TOP, WALL } from './plan';
 
+/** the last storey under the face */
+const HIGH = 89;
 /** where the lift stops: height, and how far round the bridge to it leaves the ring */
-export const STOPS: [number, number][] = [[14, 0], [30, ROUND], [41, 1.25 * ROUND], [50, 2 * ROUND], [56, 2.5 * ROUND], [70, 508], [84, 3.49 * ROUND], [98, 4 * ROUND], [TOP, 0]];
+export const STOPS: [number, number][] = [[14, 0], [30, ROUND], [41, 1.25 * ROUND], [50, 2 * ROUND], [56, 2.5 * ROUND], [70, 508], [84, 3.49 * ROUND], [HIGH, 4 * ROUND], [TOP, 0]];
 /** the garden in the middle of the glasshouse: its box, and its soil */
 export const GARDEN = { x0: 6, x1: 20, z0: -13, z1: 13, y: 41 };
 export const TANK = { y0: 4, y1: 11, r: 23.4 };
@@ -52,17 +54,26 @@ function climb(m: RiftMap, s0: number, s1: number, y0: number, y1: number, r1 = 
   });
 }
 
+/** gaps of the run that are floor now */
+const LEVEL: [number, number, number, number?][] = [[29, 41, 14], [57, 61, 14], [105, 119, 20], [137, 142, 20], [230, 263, 41, CT.MOSAIC], [291, 297, 41, CT.MOSAIC], [345, 361, 50], [411, 430, 56], [479, 482, 62], [635, 647, HIGH]];
+/** and stairs up to every next storey: from s to s, from y to y, out to */
+const STAIRS: [number, number, number, number, number?][] = [
+  [46, 60.6, 14, 20, WIDE - 0.4], [119, 141, 20, 30], [167, 190, 30, 41], [277, 296.2, 41, 50], [358, 372, 50, 56, WIDE - 0.4], [480, 497, 62, 70, WIDE - 0.4], [531.5, 560, 70, 84, WIDE - 0.4], [602, 622, 88, HIGH, WIDE - 0.4], [639, 689.5, HIGH, TOP],
+];
+
 export function homeClock(m: RiftMap): void {
   // treadwheels, pits and gaps: floor
   for (const f of FLOORS) if (!f.rise) along(f.s0, f.s1, IN, WIDE, (x, z) => { if (!m.get(x, f.y - 1, z) || m.get(x, f.y - 1, z) === B.STONE_BRICK_SLAB) { m.put(x, f.y - 1, z, CT.FLOOR); if (!m.get(x, f.y - 2, z)) m.put(x, f.y - 2, z, CT.IRON); } });
-  flat(m, 29, 41, 14); flat(m, 105, 119, 20); flat(m, 230, 263, 41, CT.MOSAIC); flat(m, 345, 361, 50); flat(m, 411, 430, 56); flat(m, 479, 482, 62); flat(m, 618, 630, 98); flat(m, 640, 652, 98);
-  climb(m, 59, 72, 14, 20, WIDE - 0.4); climb(m, 121, 141, 20, 30); climb(m, 168, 190, 30, 41); climb(m, 279, 297, 41, 50); climb(m, 360, 372, 50, 56, WIDE - 0.4); climb(m, 481, 497, 62, 70, WIDE - 0.4); climb(m, 519, 547, 70, 84); climb(m, 588, 608, 88, 98); climb(m, 655, 688, 98, TOP);
+  for (const [s0, s1, y, id] of LEVEL) flat(m, s0, s1, y, id);
+  for (const [s0, s1, y0, y1, r] of STAIRS) climb(m, s0, s1, y0, y1, r);
   // (a rail along the open side)
-  along(682, 690, MIDDLE, MIDDLE + 1, (x, z) => { m.put(x, TOP, z, CT.BRASS_OLD); });
+  along(678, 690, MIDDLE, MIDDLE + 1, (x, z) => { m.put(x, TOP, z, CT.BRASS_OLD); });
   shaft(m); garden(m); tank(m); rooms(m); town(m); cellar(m);
   m.tint = [0.72, 0.74, 0.34];
-  m.marks.set('start', [{ x: 0, y: 14, z: -18.5, yaw: Math.PI }]);
-  m.mark('again', px(-14, 26.2), 14, pz(-14, 26.2));
+  // (you see both: the lift, and who is waiting along the ring)
+  m.marks.set('start', [{ x: 0, y: 14, z: -25.4, yaw: -2.3 }]);
+  // (left along the ring: one way out, and past it the way in again)
+  m.mark('out', px(-7), 14, pz(-7)); m.mark('again', px(-15), 14, pz(-15));
 }
 
 /** The lift's cage up the middle, and a bridge to it on every storey. */
@@ -145,16 +156,16 @@ function rooms(m: RiftMap): void {
   for (let x = -40; x < 40; x++) for (let z = -40; z < 40; z++) {
     const X = x + 0.5, Z = z + 0.5, r = Math.hypot(X, Z), a = Math.atan2(X, -Z);
     if (r < OUT - 0.4 || r > 38.6 || Math.abs(a - 0.3) > 1.15) continue;
-    if (!m.get(x, 97, z)) m.put(x, 97, z, r > 37.6 ? CT.BRASS : CT.FLOOR);
-    if (!m.get(x, 96, z)) m.put(x, 96, z, r < 36 ? CT.BRASS_OLD : CT.IRON);
-    if (r < 35.2) m.put(x, 95, z, CT.BRASS_OLD);
-    if (r > 37.6 || Math.abs(a - 0.3) > 1.12) m.put(x, 98, z, Math.floor(a * 24) % 6 === 0 ? CT.LAMP : CT.PIPES);
+    if (!m.get(x, HIGH - 1, z)) m.put(x, HIGH - 1, z, r > 37.6 ? CT.BRASS : CT.FLOOR);
+    if (!m.get(x, HIGH - 2, z)) m.put(x, HIGH - 2, z, r < 36 ? CT.BRASS_OLD : CT.IRON);
+    if (r < 35.2) m.put(x, HIGH - 3, z, CT.BRASS_OLD);
+    if (r > 37.6 || Math.abs(a - 0.3) > 1.12) m.put(x, HIGH, z, Math.floor(a * 24) % 6 === 0 ? CT.LAMP : CT.PIPES);
   }
-  door(m, 4 * ROUND + HOUR * 0.5 + 1.1, 98, 5);
+  door(m, 4 * ROUND + HOUR * 0.5 + 1.1, HIGH, 5);
   // where you might live: under the face, by the windows
   const at = (s: number, r: number): [number, number] => [Math.floor(px(s, r)), Math.floor(pz(s, r))];
-  const [bx, bz] = at(646, 27.4); for (let k = 0; k < 3; k++) for (const d of [0, -1]) m.put(bx, 98 + k, bz + d, 0); bed(m, bx, 98, bz, 0);
-  for (const [s, id] of [[632.5, B.BOOKSHELF], [633.6, B.BOOKSHELF], [635, B.TABLE], [637.6, CT.CASE], [649.4, B.BARREL]] as [number, number][]) { const [x, z] = at(s, 28.6); m.put(x, 98, z, id); if (id === B.BOOKSHELF) m.put(x, 99, z, id); if (id === CT.CASE) m.put(x, 99, z, CT.LAMP); }
+  const [bx, bz] = at(659, 27.4); for (let k = 0; k < 3; k++) for (const d of [0, -1]) m.put(bx, HIGH + k, bz + d, 0); bed(m, bx, HIGH, bz, 0);
+  for (const [s, id] of [[632.5, B.BOOKSHELF], [633.6, B.BOOKSHELF], [635, B.TABLE], [637.6, CT.CASE], [649.4, B.BARREL]] as [number, number][]) { const [x, z] = at(s, 28.6); m.put(x, HIGH, z, id); if (id === B.BOOKSHELF) m.put(x, HIGH + 1, z, id); if (id === CT.CASE) m.put(x, HIGH + 1, z, CT.LAMP); }
   // pieces of the story: on the ledge over the tree, and in the candle gallery's high corner
   climb(m, 156, 164, 39, 43, IN + 1.2);
   shard(m, 3, px(169), 43, pz(169));

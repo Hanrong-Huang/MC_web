@@ -4,9 +4,10 @@
 
 import type { Actor } from '../run/Actors';
 import type { Run } from '../run/Run';
+import { BEAT } from './Again';
 import { M } from '../../engine/gfx/Marks';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
-import { GREAT_BRUSH, IRON_FAN, MATCH_STAFF, PAPER_KNIFE, SLINGSHOT } from './items';
+import { GREAT_BRUSH, IRON_FAN, MATCH_STAFF, PAPER_KNIFE, PENDULUM, RETURNING_BOW, SECOND_HAND, SLINGSHOT } from './items';
 
 type Dir = { x: number; y: number; z: number };
 export interface Arm {
@@ -163,6 +164,60 @@ const ARMS: Record<number, Arm> = {
       for (const a of along(run, p.pos.x, p.pos.y + 0.4, p.pos.z, f, l, 0.6)) hit(a, 0.8 + 0.5 * k, 2, 4);
       run.combat.dash(f, l); run.level.launched();
       run.level.manner.line(p.pos.x, p.pos.y + 0.3, p.pos.z, f, l, 0.3);
+    },
+  },
+  // whom the third swing meets, it meets again a second later
+  [SECOND_HAND]: {
+    swung(run, third, d) {
+      if (!third) return;
+      const p = run.player, y = p.pos.y + p.eyeHeight() - 0.4 * p.size;
+      for (const a of along(run, p.pos.x, y, p.pos.z, d, 3.4, 1.2)) run.crew.again.repeat(a, 11);
+    },
+    slam(run) { const p = run.player; for (const a of run.actors.list) if (!a.dead && Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) < 3.6 + a.kind.box.w / 2 && Math.abs(a.my - p.pos.y - 1) < 2.6) run.crew.again.repeat(a, 12); },
+    // held: it goes all the way round you, once or, held long enough, twice
+    charged(run, d, k, hit) {
+      const p = run.player;
+      run.sfx('sweep', { pitch: 2 });
+      run.crew.again.round(d, (3.4 + 1.1 * k) * (0.4 + 0.6 * p.size), k > 0.95 ? 2 : 1, (a, times) => { if (hit(a, (0.9 + 0.5 * k) * times, 6, 4)) run.combat.chain(); });
+    },
+  },
+  // the third swing looses an arrow: out through all of them, and back through all of them
+  [RETURNING_BOW]: {
+    swung(run, third, d) {
+      if (!third) return;
+      const p = run.player, y = p.pos.y + p.eyeHeight() - 0.45 * p.size;
+      run.crew.again.loose(p.pos.x + d.x * 0.5, y + d.y * 0.5, p.pos.z + d.z * 0.5, d, 9, 7);
+      run.sfx('swish', { pitch: 7 });
+    },
+    // down on them: one to either side
+    slam(run, n) { const p = run.player, d = p.aimDir(), l = Math.hypot(d.x, d.z) || 1; if (n) for (const s of [-1, 1]) run.crew.again.loose(p.pos.x, p.pos.y + 0.8, p.pos.z, { x: d.x / l * s, y: 0, z: d.z / l * s }, 7, 7); },
+    charged(run, d, k) {
+      const p = run.player, y = p.pos.y + p.eyeHeight() - 0.45 * p.size;
+      run.crew.again.loose(p.pos.x + d.x * 0.5, y + d.y * 0.5, p.pos.z + d.z * 0.5, d, 11 + 5 * k, 11 + 7 * k, 1.8);
+      run.sfx('swish', { pitch: 2 });
+    },
+  },
+  // it has a beat of its own: whoever strikes as it passes the middle strikes much harder
+  [PENDULUM]: {
+    cut: (_a, run) => (run.crew.again.beat ? 1.9 : 0.9),
+    swung(run, third, d, n) {
+      const g = run.crew.again, on = g.beat && n > 0, p = run.player;
+      g.swung(n > 0);
+      if (on) { run.sfx('hour', { pitch: 5, vol: 0.35 }); run.punch(0, 2.5); }
+      if (!third) return;
+      for (const a of along(run, p.pos.x, p.pos.y + 1, p.pos.z, d, 4, 1.4)) a.stun = Math.max(a.stun, (on ? 1.2 : 0.6) * (1 - a.kind.weight * 0.7));
+    },
+    slam(run) { const p = run.player; run.crew.again.swung(true); for (const a of run.actors.list) if (!a.dead && a.onGround && Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) < 6 && Math.abs(a.my - p.pos.y - 1) < 2.6) { const w = 1 - a.kind.weight * 0.85; a.vel.y = Math.max(a.vel.y, 7 * w); a.onGround = false; a.stun = Math.max(a.stun, 0.9 * w); } },
+    // held: out on its rod, through everybody in front, and back again the other way
+    charged(run, d, k, hit) {
+      const p = run.player, l = 4.4 + 1.4 * k, go = (back: boolean, early: boolean): void => {
+        const y = p.pos.y + p.eyeHeight() - 0.7 * p.size;
+        run.level.manner.heave(p.pos.x, y, p.pos.z, back ? { x: d.x, y: d.y + 0.25, z: d.z } : d, k, l * 0.8);
+        for (const a of along(run, p.pos.x, y, p.pos.z, d, l, 1.5)) if (hit(a, (back ? 1 : 0.9) * (1 + 0.6 * k) * (early ? 1.4 : 1), 5, 5) && back) { const w = 1 - a.kind.weight * 0.8; a.vel.x = -d.x * 6 * w; a.vel.z = -d.z * 6 * w; run.combat.chain(); }
+        if (back) { run.sfx('heave', { pitch: 3, vol: 0.7 }); run.shake(0.18, 0.1); }
+      };
+      go(false, false); run.crew.again.swung(false);
+      run.crew.again.in(BEAT, null, (early) => { if (!p.dead) go(true, early); });
     },
   },
 };

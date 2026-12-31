@@ -41,7 +41,7 @@ export class Paw {
     for (const c of this.cells) { a.x += (c.x + 0.5) / n; a.y += (c.y + 0.5) / n; a.z += (c.z + 0.5) / n; }
     // the print is on both faces of the door, whichever way that looks
     const thin = Math.max(...this.cells.map((c) => c.x)) === Math.min(...this.cells.map((c) => c.x)) ? 'x' : 'z', flat = Math.max(...this.cells.map((c) => c.y)) === Math.min(...this.cells.map((c) => c.y)) && n > 2;
-    const g = new THREE.PlaneGeometry(0.9, 0.9), mat = new THREE.MeshBasicMaterial({ map: paw(), transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false });
+    const g = new THREE.PlaneGeometry(0.9, 0.9), mat = new THREE.MeshBasicMaterial({ map: paw(), transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
     this.mesh = new THREE.Mesh(g, mat);
     const other = new THREE.Mesh(g, mat);
     for (const [o, s] of [[this.mesh, 0.52], [other, -0.52]] as const) { o.position.set(a.x + (thin === 'x' && !flat ? s : 0), a.y + (flat ? s : 0), a.z + (thin === 'z' && !flat ? s : 0)); if (flat) o.rotation.x = -Math.PI / 2; else if (thin === 'x') o.rotation.y = Math.PI / 2; o.renderOrder = 4; }
@@ -62,8 +62,8 @@ export class Paw {
     this.t += dt;
     const e = d < 9 ? run.host.entities.pets.along(this.pet, 1, 0, true) : null, near = !!e && Math.hypot(e.pos.x - a.x, e.pos.y - a.y, e.pos.z - a.z) < 9;
     this.glow = damp(this.glow, near ? 1 : 0, 3, dt);
-    const k = 0.35 + 0.12 * Math.sin(this.t * 2) + 1.3 * this.glow;
-    mesh.material.color.copy(this.dress).multiplyScalar(k);
+    // (a mark painted on it, which gets warmer; no light of its own over the picture)
+    mesh.material.color.copy(this.dress).multiplyScalar(0.62 + 0.38 * this.glow); mesh.material.opacity = 0.62 + 0.06 * Math.sin(this.t * 2) + 0.32 * this.glow;
     const w = run.world, c = this.cells[0];
     if (w.getChunk(Math.floor(c.x) >> 4, Math.floor(c.z) >> 4)?.ready && this.cells.every((q) => !w.isSolidAt(q.x, q.y, q.z))) { this.shut(); return; } // (opened before)
     if (!near || d > 4.2 || this.glow < 0.85) return;
