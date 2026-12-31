@@ -492,7 +492,7 @@ export class CatBoss implements RiftBoss {
   private wakes(): void {
     const run = this.run; this.choose();
     this.enter('out');
-    this.phase = this.cogs + 1; this.omen = 1; run.sfx('warnPurr', { ...this.at(), pitch: -3 }); run.ui.title(this.name, this.cogs === 0 ? m('Nothing hurts it from outside') : this.cogs === 1 ? m('Look where it is soft: from below') : m('After three leaps it has to let off steam')); this.gone = run.save.bag?.metcat === 1; (run.save.bag ??= {}).metcat = 1; this.again = this.gone;
+    this.phase = this.cogs + 1; this.omen = 1; run.sfx('warnPurr', { ...this.at(), pitch: -3 }); run.ui.title(this.name, this.cogs === 0 ? m('You can\'t hurt it from the outside') : this.cogs === 1 ? m('It\'s soft underneath') : m('After three pounces it has to let off steam')); this.gone = run.save.bag?.metcat === 1; (run.save.bag ??= {}).metcat = 1; this.again = this.gone;
   }
   // --- its bag of blows ---
   private bag: string[] = [];
@@ -512,10 +512,10 @@ export class CatBoss implements RiftBoss {
   private then = false;
   private tailed(): void {
     this.enter('tail'); this.did = 'tail'; this.log.tails++; this.sign = this.band.disc(this.body.pos.x, F, this.body.pos.z, 9);
-    this.run.sfx('warnWind', this.at()); this.run.blows.warn('tail', { from: this.spotAt, secs: TAIL, trick: true, hint: m('Shrink: the tail goes over you') });
+    this.run.sfx('warnWind', this.at()); this.run.blows.warn('tail', { from: this.spotAt, secs: TAIL, trick: true, hint: m('Shrink. The tail goes over your head') });
   }
-  private breathe(): void { this.enter('inhale'); this.did = 'inhale'; this.log.breaths++; this.tick = 0; this.run.sfx('warnWind', { ...this.at(), pitch: -5 }); this.run.blows.warn('inhale', { from: this.spotAt, secs: 0.9, trick: true, hint: m('Be big: its breath carries off what weighs nothing') }); if (!this.told.has(`in${this.cogs}`)) { this.told.add(`in${this.cogs}`); this.run.ui.say(m('Be big: its breath carries off what weighs nothing'), 2.2); } }
-  private rears(): void { this.enter('rear'); this.did = 'rear'; this.log.rears++; this.sign = this.band.disc(this.body.pos.x, F, this.body.pos.z, 7); this.run.sfx('warnPurr', this.at()); this.run.blows.warn('rear', { from: this.spotAt, secs: REAR, trick: true, hint: m('Small, and right under its belly') }); }
+  private breathe(): void { this.enter('inhale'); this.did = 'inhale'; this.log.breaths++; this.tick = 0; this.run.sfx('warnWind', { ...this.at(), pitch: -5 }); this.run.blows.warn('inhale', { from: this.spotAt, secs: 0.9, trick: true, hint: m('Stay big. Its breath only blows light things away') }); if (!this.told.has(`in${this.cogs}`)) { this.told.add(`in${this.cogs}`); this.run.ui.say(m('Stay big. Its breath only blows light things away'), 2.2); } }
+  private rears(): void { this.enter('rear'); this.did = 'rear'; this.log.rears++; this.sign = this.band.disc(this.body.pos.x, F, this.body.pos.z, 7); this.run.sfx('warnPurr', this.at()); this.run.blows.warn('rear', { from: this.spotAt, secs: REAR, trick: true, hint: m('Shrink and get right under its belly') }); }
   private tick = 0;
   /** its head, for the signs (moves along) */
   private spotAt = { x: 0, y: F + 6, z: 0 };
@@ -597,7 +597,7 @@ export class CatBoss implements RiftBoss {
   /** what it creeps up for */
   private want_ = 'swipe';
   private hits(): void {
-    this.run.blows.warn('swipe', { from: this.spotAt, secs: 0.85, hint: m('Dodge behind it') });
+    this.run.blows.warn('swipe', { from: this.spotAt, secs: 0.85, hint: m('Dodge round behind it') });
     this.enter('swipe'); this.did = 'swipe'; this.sign = this.band.disc(this.body.pos.x, F, this.body.pos.z, 3.4); this.run.sfx('warnSweep', { ...this.at(), in: 0.1 });
   }
   private gather(quick = false): void {
@@ -683,7 +683,7 @@ export class CatBoss implements RiftBoss {
   private shown = false;
   private scene(): void {
     const two = this.cogs === 1;
-    this.run.stage({ title: two ? m('It has had enough of boxes') : m('Its spring is wound too tight'), sub: two ? m('Look where it is soft: from below') : m('After three leaps it has to let off steam'), at: this.pos, face: this.body.yaw, far: 15, high: 5, look: 5, act: () => { for (const k of this.crates) if (k.state !== 'flat') { if (k.state === 'up') this.solid(k, false); k.state = 'used'; k.t = 0; } this.run.sfx('sweep', this.at()); if (!two) this.thud(6); } });
+    this.run.stage({ title: two ? m('It won\'t fall for the shoeboxes any more') : m('It\'s wound far too tight'), sub: two ? m('It\'s soft underneath') : m('After three pounces it has to let off steam'), at: this.pos, face: this.body.yaw, far: 15, high: 5, look: 5, act: () => { for (const k of this.crates) if (k.state !== 'flat') { if (k.state === 'up') this.solid(k, false); k.state = 'used'; k.t = 0; } this.run.sfx('sweep', this.at()); if (!two) this.thud(6); } });
   }
   /** Hot, after three leaps. */
   private steams(): void { this.enter('steam'); this.log.steams++; this.run.sfx('warnPurr', { ...this.at(), pitch: 5 }); }

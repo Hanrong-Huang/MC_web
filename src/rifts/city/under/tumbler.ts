@@ -63,7 +63,7 @@ const LOOKS: Look[] = [
   { id: 'doll3', hp: 56, h: 1.7, w: 1.05, scale: 0.42, speed: 4.4, tip: 0.6, back: 1.3, g: 0.72, dmg: 3 },
 ];
 const HEAD = 3.4, SLAM = 0.85, SPIN = 0.75, BORE = 0.95, STUCK = 4;
-const TITLES: Msg[] = [m('The Nest Tumbler'), m('There is another one inside'), m('And three more')];
+const TITLES: Msg[] = [m('The Nesting Tumbler'), m('There\'s another one inside'), m('And three more')];
 
 export class Tumbler implements RiftBoss {
   readonly name = TITLES[0];
@@ -136,7 +136,7 @@ export class Tumbler implements RiftBoss {
     if (a.state === 'bore') { this.run.sfx('block', { x: a.pos.x, y: a.my, z: a.pos.z, vol: 0.5, pitch: -6 }); return; } // (it holds on)
     const rest = a.state !== 'fall';
     // (whoever has the idea and not the moment is told so)
-    if (a.up < 0 && this.log.heads < 2) { if (!rest && !a.n.gold) this.run.ui.say(m('Too soon: wait until it has rolled over'), 2); else if (a.state === 'roof' && a.t < 3) this.run.ui.say(m('Too late: it stands again. Turn while it is still in the air'), 2.4); }
+    if (a.up < 0 && this.log.heads < 2) { if (!rest && !a.n.gold) this.run.ui.say(m('Too soon. Wait for the somersault'), 2); else if (a.state === 'roof' && a.t < 3) this.run.ui.say(m('Too late, it\'s landed. Turn the city while it\'s still in the air'), 2.4); }
     this.off(a);
     a.turn(); (a as { floor: number }).floor = a.up > 0 ? LOW : HIGH; a.vel.x *= 0.3; a.vel.z *= 0.3; if (rest) a.vel.y = 1;
     a.n.g = rest ? k.g : 1; a.n.from = a.n.th; a.n.tip = rest ? k.tip : k.back; a.n.gold = 0;
@@ -165,7 +165,7 @@ export class Tumbler implements RiftBoss {
     this.log.glanced++; this.vain++;
     a.dull = true; a.n.lean = 1; a.n.lx = Math.sign((a.pos.x - h.x) * Math.cos(a.yaw) - (a.pos.z - h.z) * Math.sin(a.yaw)) || 1;
     run.sfx('block', { x: a.pos.x, y: a.my, z: a.pos.z, vol: 0.45, pitch: i * 4 - 2 });
-    if (!a.n.back && a.up > 0 && a.onGround && a.state === 'stand') { a.n.back = i === 2 ? 0.75 : 0.62; run.blows.warn('back', { from: a, secs: a.n.back, hint: m('It swings back when you push it. Strike and step away') }); }
+    if (!a.n.back && a.up > 0 && a.onGround && a.state === 'stand') { a.n.back = i === 2 ? 0.75 : 0.62; run.blows.warn('back', { from: a, secs: a.n.back, hint: m('Push it and it swings back at you. Hit once, then step away') }); }
     return dmg * (i === 2 ? 0.4 : 0.3);
   }
   /** On its head it is. */
@@ -222,9 +222,9 @@ export class Tumbler implements RiftBoss {
         if (a.rest > 0 || this.busy > 0 || p.dead || run.show.on) break;
         this.busy = i === 2 ? 0.9 : 0.5; a.n.hit = 0;
         const last = a.n.last;
-        if (i === 1 && last !== 3 && d < 11) { a.n.last = 3; a.enter('aim'); a.n.x = p.pos.x; a.n.z = p.pos.z; run.blows.warn('bore', { from: a, secs: BORE, hint: m('It bores itself into the floor and holds on there. Lure it under something heavy, turn the city, and turn it back') }); break; }
-        if (d < near + 1.6 && last !== 1) { a.n.last = 1; a.enter('tilt'); run.blows.warn('slam', { from: a, secs: SLAM * (i === 2 ? 0.75 : 1), hint: m('It falls its whole length. Step to the side') }); break; }
-        a.n.last = 2; a.enter('wind'); run.blows.warn('spin', { from: a, secs: SPIN, lasts: 1.2, hint: m('It spins straight on. Step to the side, and strike while it is dizzy') });
+        if (i === 1 && last !== 3 && d < 11) { a.n.last = 3; a.enter('aim'); a.n.x = p.pos.x; a.n.z = p.pos.z; run.blows.warn('bore', { from: a, secs: BORE, hint: m('It digs in and holds on. Lure it under something heavy, turn the city over, then back') }); break; }
+        if (d < near + 1.6 && last !== 1) { a.n.last = 1; a.enter('tilt'); run.blows.warn('slam', { from: a, secs: SLAM * (i === 2 ? 0.75 : 1), hint: m('It\'s about to fall flat on you. Get to the side') }); break; }
+        a.n.last = 2; a.enter('wind'); run.blows.warn('spin', { from: a, secs: SPIN, lasts: 1.2, hint: m('It spins straight at you. Step aside, then hit it while it\'s dizzy') });
         break;
       }
       case 'tilt': {

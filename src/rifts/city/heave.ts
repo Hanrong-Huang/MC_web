@@ -24,7 +24,7 @@ type Leg = 'stand' | 'up' | 'hang' | 'down' | 'lie';
 interface One { a: Actor; leg: Leg; t: number; late: number; up: 1 | -1; x: number; z: number }
 
 export class Heave implements Feat {
-  readonly what = m('everybody falls into the sky, and down again');
+  readonly what = m('everyone falls into the sky and back down');
   readonly glyph = 'great-city';
   private all: One[] = [];
   private t = 0;

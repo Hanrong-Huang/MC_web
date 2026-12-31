@@ -18,7 +18,7 @@ export const STILL = 3, GOES = 0.3;
 const LATE = 0.6;
 
 export class Stop implements Feat {
-  readonly what = m('time stands still for three seconds, and only you move');
+  readonly what = m('time stops for three seconds for everyone but you');
   readonly glyph = 'great-clock';
   private t = 0;
   private ticks = 0;

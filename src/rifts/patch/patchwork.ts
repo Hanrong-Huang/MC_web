@@ -30,14 +30,14 @@ export const STAGE_HP = 220;
 export type Move = 'sleep' | 'enter' | 'walk' | 'crouch' | 'rear' | 'leap' | 'thrown' | 'belly' | 'right' | 'land' | 'shed' | 'curl' | 'roll' | 'dizzy' | 'shift'
   | 'sit' | 'stand' | 'slam' | 'twelve' | 'slamDown' | 'swipeUp' | 'swipe' | 'hours' | 'bare' | 'close' | 'kneel' | 'palm' | 'palmDown' | 'gape' | 'inside' | 'cough' | 'fall' | 'gone';
 const HELP: Record<string, () => Msg> = {
-  leap: () => m('It lands where the ring is. Turn over while it is in the air: {key}', { key: RiftUI.press(m('the arrows button')) }),
-  quake: () => m('The whole floor jumps. Be on the lid when it does: {key}', { key: RiftUI.press(m('the arrows button')) }),
-  tiles: () => m('Tiles come down where the rings are. Keep moving'), roll: () => m('Step out of the strip before it rolls'),
-  tail: () => m('Step aside when the line fills up. Then ink the tail'), sweep: () => m('Jump over the tail'),
-  wash: () => m('Nowhere to hide. Throw ink at the tip before it comes down: {key}', { key: RiftUI.press(m('the brush')) }),
-  slam: () => m('It strikes ahead of you. Stop short for a moment, then run on'), swipe: () => m('Jump over the pencil'),
-  twelve: () => m('It is about to strike twelve. Turn its clock back: hold {key}', { key: RiftUI.press(m('the clock button')) }),
-  palm: () => m('Step out of the ring before the hand comes down'),
+  leap: () => m('It lands in the ring. Turn over while it\'s in the air: {key}', { key: RiftUI.press(m('the arrows button')) }),
+  quake: () => m('The whole floor\'s about to jump. Turn over onto the ceiling: {key}', { key: RiftUI.press(m('the arrows button')) }),
+  tiles: () => m('Tiles land in the rings. Keep moving'), roll: () => m('Get off that strip before it rolls through'),
+  tail: () => m('Step aside when the line\'s nearly full. Then ink the tail'), sweep: () => m('Jump over the tail'),
+  wash: () => m('Nowhere to hide. Ink the tip before it comes down: {key}', { key: RiftUI.press(m('the brush')) }),
+  slam: () => m('It aims ahead of you. Stop for a moment, then run on'), swipe: () => m('Jump over the pencil'),
+  twelve: () => m('It\'s about to strike twelve. Hold {key} to turn its clock back', { key: RiftUI.press(m('the clock button')) }),
+  palm: () => m('Get out of the ring before the hand comes down'),
 };
 interface Drop { s: Sign; at: number; dur: number; let: boolean }
 

@@ -36,7 +36,7 @@ export function showResults(run: Run, r: Result, home: () => void): () => void {
   row(m('Rift Shards##end'), r.shards, (n) => `+${n}`);
   const got = el('div', 'rift-end-got', p);
   if (r.pet) put(el('div', '', got), m('{name} is on your pet page now', { name: r.pet }));
-  put(el('div', '', got), run.mode === 'deep' ? (r.first ? m('Nobody else has been on this side. What you brought back is in your bag') : m('It is still there, and nobody but you has been here')) : r.first ? m('This rift is yours now. Come back whenever you like, build here, and look for what is still hidden') : m('Your own place here is as you left it'));
+  put(el('div', '', got), run.mode === 'deep' ? (r.first ? m('You\'re the first to come round this side. What you found is in your bag') : m('Still here. You\'re still the only one who\'s come')) : r.first ? m('This rift is yours now. Come back whenever you like and build here. There are still secrets to find') : m('Everything you built here is still here'));
   const foot = el('div', 'menu-row', p);
   let gone = false, raf = 0;
   const shut = (): void => { if (gone) return; gone = true; cancelAnimationFrame(raf); document.removeEventListener('keydown', onKey, true); ov.remove(); };

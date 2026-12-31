@@ -95,7 +95,7 @@ export class Echoes {
     this.phrase = new Phrase(h.audio);
     this.cranes = new Cranes({
       scene: h.scene, world: h.world, audio: h.audio, eye: () => this.eye(), dark: () => Math.sin(h.time() * Math.PI * 2) < 0,
-      landed: () => this.tell('pool', 'The crane left a pool of ink. Use Brushstroke on it.'),
+      landed: () => this.tell('pool', 'The crane turned into a puddle of ink. Use Brushstroke on it.'),
     });
     h.player.gear = this.gear;
   }
@@ -126,7 +126,7 @@ export class Echoes {
     }
     if (names.length === 2) this.h.toast(m('You got: {a} and {b}', { a: names[0], b: names[1] }));
     else if (names.length === 1) this.h.toast(m('You got: {a}', { a: names[0] }));
-    else if (names.length) this.h.toast('Trophies and gear from the rifts you beat are in your bag');
+    else if (names.length) this.h.toast('The trophies and gear from the rifts you beat are in your bag');
   }
 
   /** Begin a rift's echo, on land nobody has changed. */
@@ -229,7 +229,7 @@ export class Echoes {
   private ring(dt: number, live: boolean): void {
     if (this.told.has('ring') || this.show || !live || !this.h.playing() || this.got.has('patch') || !ECHO.every((id) => this.got.has(id))) { this.ringT = 7; return; }
     if ((this.ringT -= dt) > 0) return;
-    this.tell('ring', 'All four signs are lit in the ring of stones where you began. Look into the middle of it.');
+    this.tell('ring', 'All four signs are lit in the ring of stones where you started. Look in the middle.');
     void this.phrase.play('patch', 9);
     this.h.lead(...this.middle());
   }
@@ -253,7 +253,7 @@ export class Echoes {
     const { world, player } = this.h, g = world.generator, p = player.pos, plan = this.plan;
     const nearest = (l: Spot[]): Spot | null => l.reduce<Spot | null>((a, s) => (!a || Math.hypot(s.x - p.x, s.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? s : a), null);
     this.isle = plan.on.city ? nearest(spotsNear(g, plan, 'i', p.x, p.z, 40)) : null;
-    if (this.isle && player.up > 0 && this.under(p.x, p.y, p.z)) this.tell('isle', 'Use Flip here to walk on the underside. It lasts as long as you like.');
+    if (this.isle && player.up > 0 && this.under(p.x, p.y, p.z)) this.tell('isle', 'Use Flip here to walk on the underside. You can stay as long as you like.');
     if (!plan.on.giant) return;
     const c = this.cup = nearest(spotsNear(g, plan, 'c', p.x, p.z, 80)), d = c ? Math.hypot(c.x - p.x, c.z - p.z) : 99;
     if (this.family && (!c || this.family.s.key !== c.key || d > 26 || !this.cupStands(c))) { this.family.dispose(); this.family = null; }
@@ -288,7 +288,7 @@ export class Echoes {
       if (!today) {
         this.days[key] = day;
         this.scatter('cup', at.x, at.y, at.z);
-        this.tell('cup', 'The flufflings have something for you every day. They love coat buttons, too.');
+        this.tell('cup', 'The flufflings have something for you every day. They like coat buttons.');
         this.hearts(at);
       }
       const button = BUTTONS.find((b) => inv.count(b) > 0);
@@ -296,7 +296,7 @@ export class Echoes {
         this.days[`b${key}`] = day;
         inv.removeOne(button);
         this.scatter('button', at.x, at.y, at.z);
-        this.h.toast('They took a button and gave you something for it');
+        this.h.toast('They took a button and gave you a present');
         this.hearts(at);
       }
     }
@@ -347,7 +347,7 @@ export class Echoes {
         this.house.relics = this.scatter('bell', rx + 0.5, r.y + RELIC[1] + 0.1, rz + 0.5);
         for (const e of this.house.relics) { e.vel.x = e.vel.z = 0; e.vel.y = 1; e.age = 0; e.lent = true; }
       }
-      this.tell('house', 'The old house stands again, for one minute. Take what lies on its table.');
+      this.tell('house', 'The old house is back, for one minute. Take what\'s on the table.');
       break;
     }
   }

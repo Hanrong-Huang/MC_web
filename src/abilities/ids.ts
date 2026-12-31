@@ -12,10 +12,10 @@ export const ABILITY_OF: Partial<Record<RiftId, AbilityId>> = { city: 'flip', in
 
 export interface AbilityInfo { name: Msg; /** what it does, in one line */ line: Msg; /** seconds it lasts, seconds it rests */ secs: number; rest: number }
 export const ABILITIES: Record<AbilityId, AbilityInfo> = {
-  flip: { name: m('Flip'), line: m('Walk on the ceiling for 6 seconds. Under the open sky, you and the monsters near you fall up, then down. It never hurts you.'), secs: 6, rest: 16 },
-  brush: { name: m('Brushstroke'), line: m('Paint a bridge 8 blocks long. It lasts 10 seconds, and monsters that touch it slow down.'), secs: 10, rest: 20 },
-  rewind: { name: m('Rewind'), line: m('Back to where you were 4 seconds ago, with the health you had.'), secs: 1.4, rest: 32 },
-  shrink: { name: m('Shrink'), line: m('Small for 30 seconds: you fit through a gap one block high, and monsters can\'t see you until you strike.'), secs: 30, rest: 20 },
+  flip: { name: m('Flip'), line: m('Walk on the ceiling for 6 seconds. Under open sky, you and nearby monsters fall up and then drop. You don\'t get hurt.'), secs: 6, rest: 16 },
+  brush: { name: m('Brushstroke'), line: m('Paint a bridge 8 blocks long that lasts 10 seconds. Monsters slow down when they touch the ink.'), secs: 10, rest: 20 },
+  rewind: { name: m('Rewind'), line: m('Go back to where you were 4 seconds ago, with the health you had then.'), secs: 1.4, rest: 32 },
+  shrink: { name: m('Shrink'), line: m('Small for 30 seconds. You fit through gaps one block high, and monsters can\'t see you unless you hit something.'), secs: 30, rest: 20 },
 };
 /** both rest this long after they were used together */
 export const PAIR_REST = 40;
@@ -25,12 +25,12 @@ export const PAIR_REST = 40;
 export interface PairInfo { ids: readonly [AbilityId, AbilityId]; kind: 'own' | 'old' | 'not'; name: Msg; line: Msg }
 /** Clockwise from the top. Opposite each other lie two pairs that share nothing. */
 export const PAIRS: readonly PairInfo[] = [
-  { ids: ['flip', 'rewind'], kind: 'own', name: m('Falling Bell'), line: m('Drop from above and slam. Time takes you back up, three times, heavier each time.') },
-  { ids: ['rewind', 'brush'], kind: 'own', name: m('Ink Blade'), line: m('The way you just walked becomes a blade. A loop cuts everybody inside it.') },
-  { ids: ['brush', 'flip'], kind: 'old', name: m('Flip and Brushstroke'), line: m('A bridge overhead, and you walk on its underside.') },
-  { ids: ['brush', 'shrink'], kind: 'not', name: m('Brushstroke and Shrink'), line: m('Nothing of their own yet: one after the other.') },
-  { ids: ['shrink', 'flip'], kind: 'not', name: m('Flip and Shrink'), line: m('Nothing of their own yet: one after the other.') },
-  { ids: ['rewind', 'shrink'], kind: 'not', name: m('Shrink and Rewind'), line: m('Nothing of their own yet: one after the other.') },
+  { ids: ['flip', 'rewind'], kind: 'own', name: m('Falling Bell'), line: m('Slam down from above. Time pulls you back up, three times, harder each time.') },
+  { ids: ['rewind', 'brush'], kind: 'own', name: m('Ink Blade'), line: m('The path you just walked turns into a blade. Walk in a circle to cut everyone inside.') },
+  { ids: ['brush', 'flip'], kind: 'old', name: m('Flip and Brushstroke'), line: m('A bridge over your head, and you walk on the bottom of it.') },
+  { ids: ['brush', 'shrink'], kind: 'not', name: m('Brushstroke and Shrink'), line: m('These two don\'t combine yet. You get one after the other.') },
+  { ids: ['shrink', 'flip'], kind: 'not', name: m('Flip and Shrink'), line: m('These two don\'t combine yet. You get one after the other.') },
+  { ids: ['rewind', 'shrink'], kind: 'not', name: m('Shrink and Rewind'), line: m('These two don\'t combine yet. You get one after the other.') },
 ];
 export const pairOf = (a: AbilityId, b: AbilityId): PairInfo => PAIRS.find((p) => p.ids.includes(a) && p.ids.includes(b) && a !== b)!;
 /** Do these two do something together? */

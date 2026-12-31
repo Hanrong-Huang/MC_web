@@ -85,10 +85,10 @@ function walk(a: Actor, run: Run, s: number, speed: number): void {
 function start(a: Actor): void { a.n.tok = 0; a.n.seed = Math.random() * 6.28; a.rest = 0.4 + Math.random() * 0.7; a.awake = true; }
 /** what helps against each, for whoever keeps being caught */
 const HELP = (): Record<string, Msg> => ({
-  man: m('Step back or dodge, then strike'), lancer: m('Dodge through the lance'), imp: m('Hold {key}: drink the blot out of the air', { key: RiftUI.key() }), crane: m('Ink it before it dives'),
-  carp: m('Ink it in the air and it lies there'), seal: m('Ink it before it drops: it sticks'), faint: m('It is only lines. Ink gives it a body'), brolly: m('Hold {key}: pull the umbrella out of its hand', { key: RiftUI.key() }),
+  man: m('Step back or dodge, then hit'), lancer: m('Dodge through the lance'), imp: m('Hold {key} to catch the ink blot in the air', { key: RiftUI.key() }), crane: m('Ink it before it dives'),
+  carp: m('Ink it in mid-air and it drops'), seal: m('Ink it before it lands and it gets stuck'), faint: m('It\'s only lines. Ink it, then hit it'), brolly: m('Hold {key} to pull the umbrella out of its hand', { key: RiftUI.key() }),
 });
-function warn(a: Actor, run: Run, pitch: number, secs = WIND): void { run.sfx('warn', { ...at(a), pitch, vol: 0.8 }); run.blows.warn(a.kind.id, { from: a, secs, hint: a.kind.id === 'brolly' && run.mode === 'deep' ? m('Its umbrella doesn\'t help it when the floor is gone: ink what it stands on') : HELP()[a.kind.id] }); }
+function warn(a: Actor, run: Run, pitch: number, secs = WIND): void { run.sfx('warn', { ...at(a), pitch, vol: 0.8 }); run.blows.warn(a.kind.id, { from: a, secs, hint: a.kind.id === 'brolly' && run.mode === 'deep' ? m('It has an umbrella, so turning the city won\'t hurt it. Ink the floor under it and it drops') : HELP()[a.kind.id] }); }
 
 // --- posing --------------------------------------------------------------------------------------------
 

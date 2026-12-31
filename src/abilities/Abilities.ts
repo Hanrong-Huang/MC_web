@@ -297,10 +297,10 @@ export class Abilities {
       this.host.hand?.play('over');
     } else if (a === 'brush') {
       if (this.host.brushed?.()) { this.tire('brush', 1.5); this.badge.kick(); return true; }
-      if (!this.stroke(i.secs)) return this.no(m('No room to paint here'));
+      if (!this.stroke(i.secs)) return this.no(m('There\'s no room to paint here'));
       this.host.hand?.play('paint');
     } else if (a === 'rewind') {
-      if (!this.goBack()) return this.no(m('Nothing to go back to yet'));
+      if (!this.goBack()) return this.no(m('There\'s nowhere to go back to yet'));
       this.host.hand?.play('back');
     } else if (!this.resize(true)) return this.no();
     // (after the way back there is a moment in which the second may still follow)
@@ -346,7 +346,7 @@ export class Abilities {
   private bell(): boolean {
     const p = this.host.player, high = p.up < 0 || (!p.onGround && this.sky >= 0);
     if (p.swimming || p.flying) return this.no(m('Not in water'));
-    if (!this.footing()) return this.no(m('Nothing here to come down on'));
+    if (!this.footing()) return this.no(m('There\'s nothing to land on here'));
     if (p.up < 0) { const v = p.onGround ? 0 : -p.vel.y; this.turn(false); p.vel.y = v; } // (the one time the view turns: from here on you stay upright)
     this.sky = -1; this.falling = false;
     p.untouchable = true;
@@ -399,7 +399,7 @@ export class Abilities {
 
   private blade(): boolean {
     const { way, long } = this.way.drawn();
-    if (long < 3) return this.no(m('Walk first: the way behind you becomes the blade'));
+    if (long < 3) return this.no(m('Walk a few steps first. The path behind you turns into the blade'));
     const at: number[] = [];
     let s = 0;
     way.forEach((q, i) => { if (i) s += Math.hypot(q.x - way[i - 1].x, q.y - way[i - 1].y, q.z - way[i - 1].z); at.push(s); });
@@ -456,12 +456,12 @@ export class Abilities {
   private ink(b: AbilityId): boolean {
     const on = this.on!, p = this.host.player;
     if (b === 'brush') { // on a ceiling: the bridge hangs under the soles
-      if (this.sky >= 0 || !this.stroke(ABILITIES.brush.secs)) return this.no(m('No room to paint here'));
+      if (this.sky >= 0 || !this.stroke(ABILITIES.brush.secs)) return this.no(m('There\'s no room to paint here'));
       on.t = Math.max(on.t, ABILITIES.brush.secs); on.total = Math.max(on.total, on.t);
       this.host.hand?.play('paint');
     } else { // a bridge overhead, and up to its underside
       if (p.flying || p.swimming) return this.no();
-      if (!this.overhead()) return this.no(m('No room to paint here'));
+      if (!this.overhead()) return this.no(m('There\'s no room to paint here'));
       this.turn();
       this.host.hand?.play('over');
       on.t = ABILITIES.brush.secs; on.total = on.t;

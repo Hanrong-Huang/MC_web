@@ -228,7 +228,7 @@ export class Court {
       if (ray.phase > 0) { this.state = 'fight'; this.bag().met = 1; } else if (k > 0.42 && !this.gone) {
         this.gone = 1;
         run.sfx('roar', { x: ray.pos.x, y: ray.pos.y, z: ray.pos.z }); run.shake(1, 0.3);
-        run.ui.title(m('Roofback Ray'), [m('Its back is a roof. Its belly is soft.'), m('What lies loose on the ground falls with you'), m('It uses everything it has. Listen for the bell')][Math.min(2, this.bag().stage ?? 0)]);
+        run.ui.title(m('Roofback Ray'), [m('Its back is all tiles. Its belly is soft.'), m('Anything loose on the ground falls with you'), m('It\'s going all out now. Listen for the bell')][Math.min(2, this.bag().stage ?? 0)]);
       }
     }
     if (ray.phase - 1 > (this.bag().stage ?? 0)) this.bag().stage = ray.phase - 1; // (another try begins there)

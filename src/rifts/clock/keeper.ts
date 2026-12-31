@@ -40,8 +40,8 @@ type Blow = 'rest' | 'swing' | 'slam' | 'hours' | 'cog' | 'rush' | 'hand' | 'bel
 
 /** what helps, for whoever was caught twice */
 const HINTS: Record<string, () => ReturnType<typeof m>> = {
-  swing: () => m('He swings his blade across. Step back out of the red, or get behind him'), slam: () => m('A ring is running at you. Jump over it, or hold {key} and it runs back', { key: RiftUI.press(m('the clock button')) }), hours: () => m('Weights are falling into the blue rings. Get out, or hold {key}: they rise, and then come down on him', { key: RiftUI.press(m('the clock button')) }), cog: () => m('Get off the blue lane. Once the wheel has flown past, hold {key}: it flies back and hits him', { key: RiftUI.press(m('the clock button')) }),
-  rush: () => m('He is about to charge and cannot stop. Get off the red lane'), hand: () => m('You cannot jump the great hand. When it is almost upon you, hold {key}: it turns back and sweeps him away', { key: RiftUI.press(m('the clock button')) }), bell: () => m('The whole floor is falling. Hold {key} until every piece is back in its place', { key: RiftUI.press(m('the clock button')) }), shears: () => m('The two hands close on you from both sides. Hold {key}: they swing back and strike him', { key: RiftUI.press(m('the clock button')) }), again: () => m('The shadow is about to repeat his last blow. Get out of the ring, and lure him into it'), round: () => m('A ring is running at you. Jump as it reaches your feet'),
+  swing: () => m('He\'s swinging sideways. Get out of the red, or get behind him'), slam: () => m('A ring\'s coming at you. Jump over it, or hold {key} to send it back', { key: RiftUI.press(m('the clock button')) }), hours: () => m('Weights are falling on the blue rings. Get out, or hold {key} to lift them and let them drop on him', { key: RiftUI.press(m('the clock button')) }), cog: () => m('Get off the blue lane. Once the gear\'s gone past, hold {key} to send it back into him', { key: RiftUI.press(m('the clock button')) }),
+  rush: () => m('He\'s about to charge, and he can\'t stop. Get off the red lane'), hand: () => m('You can\'t jump the big hand. When it\'s nearly on you, hold {key}. It swings back and hits him', { key: RiftUI.press(m('the clock button')) }), bell: () => m('The whole floor\'s falling. Hold {key} until every piece is back', { key: RiftUI.press(m('the clock button')) }), shears: () => m('Two hands are closing in on you. Hold {key} to swing them back into him', { key: RiftUI.press(m('the clock button')) }), again: () => m('The shadow\'s about to repeat his last hit. Get out of the ring, and lure him into it'), round: () => m('A ring\'s coming at you. Jump when it reaches your feet'),
 };
 
 /** How he is, for the other games. */
@@ -155,7 +155,7 @@ export class Keeper implements Him {
     else if (this.help === 'slam') { const l = A.rings.filter((q) => q.dmg); over = !l.length && was > 0; now = l.length > 0 && (was > 0 || l.some((q) => q.r > 1.8)); }
     else if (this.help === 'hours') { over = was > 0.8; now = !over && (was > 0 || A.weights.some((q) => q.t >= 1.15)); }
     else if (this.help === 'cog') { over = was > 0 && !A.cogs.length; now = was > 0 || A.cogs.some((q) => q.t > 0.45); }
-    if (over || was > 3.5) { this.help = ''; this.going = 0; this.run.ui.say(m('That was {key}, held down. Now you try', { key: RiftUI.press(m('the clock button')) }), 3.2); return; }
+    if (over || was > 3.5) { this.help = ''; this.going = 0; this.run.ui.say(m('I held {key} for you that time. Next time it\'s you', { key: RiftUI.press(m('the clock button')) }), 3.2); return; }
     if (now) { this.going += dt; const t = this.pack.time; t.sand = Math.max(t.sand, 0.7); }
   }
   private hit(dmg: number, x: number, z: number, push: number, by: string): boolean { return this.here && this.pack.strike(dmg, x, z, push, by); }
@@ -235,7 +235,7 @@ export class Keeper implements Him {
     const two = this.phase === 2;
     const act = (): void => { if (two) this.arena.part(true); this.arena.ring(this.x, this.z, 14, 0); this.at('impact'); this.at('hour', -5); };
     if (!this.here) { act(); return; }
-    this.run.stage({ title: two ? m('The floor comes apart') : m('He has learnt from you'), sub: two ? m('The edge of the floor falls away. Stay near the middle') : m('Each of his blows now falls a second time'), at: this.pos, far: 10, high: 3.5, secs: 2.5, act });
+    this.run.stage({ title: two ? m('The floor\'s coming apart') : m('He\'s learnt your trick'), sub: two ? m('The outer ring falls away. Stay near the middle') : m('Now every one of his hits lands twice'), at: this.pos, far: 10, high: 3.5, secs: 2.5, act });
   }
   private fall(): void {
     if (this.led) this.tells('kf');

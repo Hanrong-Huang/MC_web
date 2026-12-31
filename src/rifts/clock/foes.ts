@@ -65,7 +65,7 @@ export class Pack {
   free(a: Actor, rest: number): void { a.n.tok = 0; a.n.due = 99; a.rest = Math.max(a.rest, rest); }
   /** It is about to strike, in `secs`. */
   warn(a: Actor, id: string, secs: number, pitch = 0): void { this.seen.warned++; a.n.due = secs; this.run.blows.warn(id, { from: a, secs, hint: HINTS[id]?.() }); this.run.sfx('warn', { x: a.pos.x, y: a.my, z: a.pos.z, pitch }); }
-  strike(dmg: number, x: number, z: number, push: number, id = ''): boolean { const h = this.run.strike(dmg, x, z, push, 'Out of time in the clocktower', id); if (h) this.seen.hits++; return h; }
+  strike(dmg: number, x: number, z: number, push: number, id = ''): boolean { const h = this.run.strike(dmg, x, z, push, 'Ran out of time in the clocktower', id); if (h) this.seen.hits++; return h; }
   /** is the player within r of (s, y), no higher than `high` over it? */
   caught(s: number, y: number, r: number, high = 1.8): boolean { return Math.abs(this.s - s) < r && this.y - y < high && this.y - y > -1.7; }
 
@@ -236,8 +236,8 @@ export class Pack {
 
 /** what helps, for whoever was caught twice */
 const HINTS: Record<string, () => ReturnType<typeof m>> = {
-  stab: () => m('It pulls back before it stabs. That is when to step aside, or hold {key}', { key: RiftUI.press(m('the clock button')) }), arrow: () => m('Jump over the arrow, or hold {key} and it flies back', { key: RiftUI.press(m('the clock button')) }), roll: () => m('Jump over it as it rolls at you. Once it is past, hold {key} and it rolls back', { key: RiftUI.press(m('the clock button')) }),
-  cracker: () => m('The cracker is about to go off. Get away, or hold {key} and it flies back', { key: RiftUI.press(m('the clock button')) }), hammer: () => m('It strikes where the light lies on the floor. Step out of it'), ring: () => m('A ring is running at you. Jump over it, or hold {key} and it runs back', { key: RiftUI.press(m('the clock button')) }),
+  stab: () => m('It pulls back before it stabs. Step aside then, or hold {key}', { key: RiftUI.press(m('the clock button')) }), arrow: () => m('Jump over the arrow, or hold {key} to send it back', { key: RiftUI.press(m('the clock button')) }), roll: () => m('Jump over it when it rolls at you. Once it\'s past, hold {key} to roll it back', { key: RiftUI.press(m('the clock button')) }),
+  cracker: () => m('That firecracker\'s about to go off. Get away, or hold {key} to send it back', { key: RiftUI.press(m('the clock button')) }), hammer: () => m('It hits where the floor is lit. Get out of the light'), ring: () => m('A ring\'s coming at you. Jump over it, or hold {key} to send it back', { key: RiftUI.press(m('the clock button')) }),
 };
 
 const packs = new WeakMap<Run, Pack>();

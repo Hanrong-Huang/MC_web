@@ -231,7 +231,7 @@ export class Prowl {
         if (seen && this.chasing) { this.spot.x = p.pos.x; this.spot.z = p.pos.z; const q = this.lair.within(this.spot.x, this.spot.z) ? this.lair.bait(this.spot.x, this.spot.z) : null; if (q) { this.spot.x = q.x; this.spot.z = q.z; } }
         const there = this.walk(this.spot.x, this.spot.z, 8.5, dt), near = d < LEAP && (this.ground.straight(c.x, c.z, this.spot.x, this.spot.z) || this.lair.within(this.spot.x, this.spot.z));
         if (near || (there && d < 13)) {
-          this.enter('crouch'); this.wait = this.chasing ? this.gather : Math.max(this.gather, this.grace - this.since); run.blows.warn('pounce', { from: this.head, secs: this.wait + FLY, hint: this.size.small ? m('Run: it comes down where you were') : m('You are big, and it hears you. Be small and run') });
+          this.enter('crouch'); this.wait = this.chasing ? this.gather : Math.max(this.gather, this.grace - this.since); run.blows.warn('pounce', { from: this.head, secs: this.wait + FLY, hint: this.size.small ? m('Run! The cat\'s about to land on you') : m('It can hear you when you\'re big. Shrink and run') });
           run.sfx('warnPurr', { x: c.x, y: F + 3, z: c.z });
           this.sign = this.band.disc(this.spot.x, F, this.spot.z, PAWS);
         } else if (there || this.t > 9) this.enter('paw');

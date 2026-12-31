@@ -30,9 +30,9 @@ const learn = (id: string): void => { try { const k = known(); if (!k.includes(i
 function moves(run: Run): Cue[] {
   const old = new Set(known()), c = run.combat, near = (f: (a: { awake: boolean; heat: number; dead: boolean; n: Record<string, number> }) => boolean): boolean => run.actors.list.some((a) => !a.dead && a.awake && f(a) && Math.hypot(a.pos.x - run.player.pos.x, a.pos.z - run.player.pos.z) < 7);
   const l: Cue[] = [
-    { id: 'move:dodge', when: () => near((a) => a.heat > 0.15 && !a.n.open), done: () => c.dodge.times > 0, text: (t) => (t ? m('It is about to strike. Tap the dodge button and slip away') : m('It is about to strike. Tap {key} with a direction to slip away', { key: keyMsg(bindingFor('sneak')) })) },
-    { id: 'move:charge', when: () => c.tally.hits > 9 && !run.level.boss?.phase && near((a) => a.heat > 0.05), done: () => c.charges > 0, text: (t) => (t ? m('Hold the attack button, then let go: a heavy blow that no shield stops') : m('Hold the attack, then let go: a heavy blow that no shield stops')) },
-    { id: 'move:close', when: () => c.dodge.times > 2 && !run.level.boss?.phase && near(() => true), done: () => c.dodge.close > 0, text: () => m('Slip away at the very last moment and time slows. Then strike back') },
+    { id: 'move:dodge', when: () => near((a) => a.heat > 0.15 && !a.n.open), done: () => c.dodge.times > 0, text: (t) => (t ? m('It\'s about to hit you. Tap the dodge button to get away') : m('It\'s about to hit you. Hold a direction and tap {key} to dodge', { key: keyMsg(bindingFor('sneak')) })) },
+    { id: 'move:charge', when: () => c.tally.hits > 9 && !run.level.boss?.phase && near((a) => a.heat > 0.05), done: () => c.charges > 0, text: (t) => (t ? m('Hold the attack button, then let go for a heavy hit that breaks through shields') : m('Hold attack, then let go for a heavy hit that breaks through shields')) },
+    { id: 'move:close', when: () => c.dodge.times > 2 && !run.level.boss?.phase && near(() => true), done: () => c.dodge.close > 0, text: () => m('Dodge at the very last moment and time slows down. Then hit back') },
   ];
   const f = run.level.feat, g = run.great, id = `move:great:${run.id}`;
   if (f) l.push({ id, when: () => g.fits && g.since > 0.6, done: () => g.uses > 0, text: (t) => (t ? m('Your ultimate is full. Tap the button with the ring: {what}', { what: f.what }) : m('Your ultimate is full. Press {key}: {what}', { key: keyMsg(bindingFor('ability')), what: f.what })) });
@@ -120,7 +120,7 @@ export class RiftUI {
     this.big.className = 'rift-title show'; this.titleT = 4.2;
   }
   part(name: Msg, cold = false): void {
-    put(this.name, name); put(this.sub, cold ? m('This camp stays cold. You still start again from the last one') : m('Camp reached. You start again from here.'));
+    put(this.name, name); put(this.sub, cold ? m('This campfire won\'t light. You\'ll still start again from the last one') : m('You\'ve reached a camp. You\'ll start again from here.'));
     this.big.className = 'rift-title small show'; this.titleT = 3;
   }
   /** Something worth a name was found. */

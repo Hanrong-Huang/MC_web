@@ -13,12 +13,12 @@ const done = (h: Here): boolean => !!h.run.save.bag?.paid;
 
 interface Post { id: string; on(h: Here): boolean; at: [number, number, number]; say: Msg; how: Msg }
 const POSTS: Post[] = [
-  { id: 'bed', on: () => true, at: [21.5, F, 66.5], say: m('Psst! Small! Stay small!'), how: m('That carton is too much for the two of us. The cat could do it. It jumps on whatever thumps. So thump, right beside the carton, and then be nobody again.') },
-  { id: 'room', on: (h) => lv(h).leg >= 1, at: [46.5, F, 74.5], say: m('In here. No paw gets under a book.'), how: m('There is a big stiff button in the middle, and a gate that hangs on it. You are too light, even when you are big. I know somebody who isn\'t.') },
-  { id: 'watch', on: (h) => lv(h).leg >= 2, at: [82.5, F, 48.5], say: m('The night watch. Tin, all of them, and it is just behind them.'), how: m('They are strong when they stand together. So get big in the middle of them and be gone. It will be there in a moment.') },
-  { id: 'ruler', on: (h) => lv(h).leg === 2 && lv(h).fought, at: [84, F, 19.5], say: m('One end up, one end down. Do you see it too?'), how: m('Get big under the high end, then be small and run through to the low one. When it lands, you fly. I fly anyway.') },
-  { id: 'box', on: (h) => lv(h).leg >= 3, at: [50, F, 43.5], say: m('That is its box. It has holes to breathe through, and its blanket is in it.'), how: m('It won\'t go in when it is asked. It goes where something thumps. You get out by the hole at the bottom, it doesn\'t. Then thump under a flap from outside: it can\'t leave a thing that moves alone, and pulls it shut.') },
-  { id: 'end', on: done, at: [16.5, F, 19], say: m('Listen! It purrs. I can feel it in my feet.'), how: m('Over there, by the paper moon.') },
+  { id: 'bed', on: () => true, at: [21.5, F, 66.5], say: m('Psst! Small! Stay small!'), how: m('We can\'t shift that carton. The cat could! It jumps on anything that goes thump. So go thump right next to it, then get small and get out!') },
+  { id: 'room', on: (h) => lv(h).leg >= 1, at: [46.5, F, 74.5], say: m('In here! In here! Its paw won\'t fit!'), how: m('See that big stiff button? It opens the gate. You\'re too light for it, even big. But I know who isn\'t.') },
+  { id: 'watch', on: (h) => lv(h).leg >= 2, at: [82.5, F, 48.5], say: m('That\'s the night watch. All tin. And the cat\'s just behind them.'), how: m('There\'s too many to fight! Run into the middle, go big, then get out. The cat\'ll do the rest!') },
+  { id: 'ruler', on: (h) => lv(h).leg === 2 && lv(h).fought, at: [84, F, 19.5], say: m('One end\'s up, one end\'s down. Ooh, I\'ve had a thought. It\'s a horrible one.'), how: m('Go big under the high end, then small, and run through to the low end. It lands, you fly. I\'m all right, I\'ve got wings.') },
+  { id: 'box', on: (h) => lv(h).leg >= 3, at: [50, F, 43.5], say: m('That\'s its box. Air holes and everything. They\'ve even put its blanket in.'), how: m('It won\'t go in for asking. Go thump in there, and it\'ll come! Then out by the hole at the bottom, you fit, it doesn\'t. And thump under a flap from outside. It\'ll grab at you and shut itself in!') },
+  { id: 'end', on: done, at: [16.5, F, 19], say: m('Listen! It\'s purring! I can feel it in my feet!'), how: m('Over there, by the paper moon.') },
 ];
 const post = (h: Here): Post => { for (let i = POSTS.length - 1; i > 0; i--) if (POSTS[i].on(h)) return POSTS[i]; return POSTS[0]; };
 
@@ -27,32 +27,32 @@ const fray: Person = {
   stands: POSTS.map((q): Stand => ({ when: (h) => post(h) === q, x: q.at[0], y: q.at[1], z: q.at[2] })),
   barks: [
     ...POSTS.map((q): Line => ({ id: `nt-${q.id}`, when: (h) => post(h) === q, text: [q.say] })),
-    { id: 'nt-a', again: true, when: (h) => !done(h), text: [m('Not so loud. Not so big.')] },
-    { id: 'nt-b', again: true, when: (h) => !done(h), text: [m('It is only two lamps with a cat behind them. That is what I tell myself.')] },
+    { id: 'nt-a', again: true, when: (h) => !done(h), text: [m('Not so loud! Not so big!')] },
+    { id: 'nt-b', again: true, when: (h) => !done(h), text: [m('It\'s just two lamps with a cat behind them. Just two lamps. Just two lamps.')] },
   ],
   lines: [
     { id: 'nt-end', when: done, text: [
-      m('Now it is in there. The whole house looked for it that morning, until ten past four. It was behind the cupboard, waiting for somebody to thump.'),
-      m('There is a label on the lid. I eat wool, I don\'t read. Go on, what does it say?'),
-      m('"This is the cat. Please carry it flat. It is afraid of the dark." And under that an address, in very careful letters.'),
-      m('So it was meant to come along. They all were. There is a line for each of them.'),
+      m('It\'s in! It\'s in! Last time it hid behind the cupboard, and they looked right up to ten past four! Not this time!'),
+      m('There\'s a label on the lid. I only eat wool, I can\'t read. Go on, what\'s it say?'),
+      m('"This is the cat. Please keep it the right way up. It is afraid of the dark." And there\'s an address underneath, in ever such neat writing.'),
+      m('So it was going with them! All the toys were! Look, there\'s a line for every one!'),
     ] },
     { id: 'nt-hello', when: (h) => post(h).id === 'bed', text: [
-      m('You came back by the box, didn\'t you? The one that stayed. This is the night before the van.'),
-      m('The lights are out, and it is awake. What its eyes shine on, it sees, and what it sees, it catches.'),
-      m('Small ones it doesn\'t hear. But when somebody gets big, that thumps, and then it comes and jumps right there. Every time. It can\'t help it.'),
+      m('You got here through that box, didn\'t you? The one they left. It\'s the night before the van comes.'),
+      m('Lights are out, and it\'s wide awake. If its eyes land on you, it\'s got you.'),
+      m('It can\'t hear you when you\'re small. But go big and the floor goes thump, and it\'ll jump right on that spot. Every time! It can\'t help it.'),
     ] },
-    { id: 'nt-room', when: (h) => post(h).id === 'room', text: [m('All of it in cartons. The books went first. I had only just settled in the coat.'), m('Go behind the cartons, where the light doesn\'t reach. And if it does see you, get under something.')] },
-    { id: 'nt-watch', when: (h) => post(h).id === 'watch', text: [m('The tin soldiers keep watch over the cartons. Nobody told them to. They always do as if somebody had.')] },
-    { id: 'nt-box', when: (h) => post(h).id === 'box', text: [m('They put it in there twice this evening. Twice it climbed out again. It thinks it is a game, and it thinks it is winning.')] },
-    { id: 'nt1', again: true, when: (h) => !done(h), text: [m('Do you happen to have a sock on you? No? Never mind.')] },
-    { id: 'nt2', again: true, when: (h) => !done(h), text: [m('I would help you, but I only weigh something when I have eaten.')] },
-    { id: 'nt3', again: true, when: done, text: [m('An address. Fancy that. One could simply go there.')] },
+    { id: 'nt-room', when: (h) => post(h).id === 'room', text: [m('Everything\'s in cartons. They did the books first. And I\'d only just moved into the coat!'), m('Keep behind the cartons, out of the light. If it does see you, get under something!')] },
+    { id: 'nt-watch', when: (h) => post(h).id === 'watch', text: [m('The tin soldiers are guarding the cartons. Nobody asked them to. You try telling them.')] },
+    { id: 'nt-box', when: (h) => post(h).id === 'box', text: [m('They\'ve put it in that box twice tonight, and twice it\'s climbed out. It thinks it\'s a game. It thinks it\'s winning.')] },
+    { id: 'nt1', again: true, when: (h) => !done(h), text: [m('You haven\'t got a sock on you, have you? No? Doesn\'t matter.')] },
+    { id: 'nt2', again: true, when: (h) => !done(h), text: [m('I\'d help, but I don\'t weigh anything till I\'ve eaten.')] },
+    { id: 'nt3', again: true, when: done, text: [m('An address! So that\'s where they went! Well, you could just go!')] },
   ],
   topics: [
     { id: 'nt-way', label: m('Which way now?'), when: (h) => !!lv(h).goal(), text: (h) => { h.run.ui.guide.show(); const g = lv(h).goal(); return g ? [g.text] : []; } },
-    { id: 'nt-how', label: m('And how do I do that?'), text: (h) => [post(h).how] },
-    { id: 'nt-who', label: m('Is the child still here?'), when: (h) => !done(h), text: [m('Asleep, up there on the bed. The last thing it did was put the paper moon in the corner, so that nobody down here has to be afraid.')] },
+    { id: 'nt-how', label: m('How do I do that?'), text: (h) => [post(h).how] },
+    { id: 'nt-who', label: m('Is the child still here?'), when: (h) => !done(h), text: [m('Asleep, up on the bed. Put the paper moon down in the corner first, though. In case it\'s dark for anybody under here.')] },
     { id: 'known', label: m('What do I know so far?'), when: (h) => h.clues > 0, text: (h) => (h as unknown as { known(): Msg[] }).known() },
   ],
 };

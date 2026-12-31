@@ -45,12 +45,12 @@ const TIDE = { warn: 1.7, go: 2.1, lie: 3.6 }, HAMMER = { warn: 1.6, beat: 1.55,
 /** what helps against each: said to whoever keeps being caught. `here`: it is meant for the street the player is on */
 const key = (): Msg => (touchUI() ? m('the arrows button') : RiftUI.key());
 const HINT: Record<string, (here: boolean) => Msg> = {
-  sweep: () => m('It is about to rush through. Get off the red lane, or press {key} to turn over', { key: key() }),
-  shower: () => m('Tiles are about to fall into the blue rings. Keep moving'),
-  tail: () => m('Its tail is coming down. Get out of the red ring'),
-  tide: () => m('The wave is too wide to run from. Press {key} to turn over. Once the ray lies flat, stand in the golden ring and press {key} again: you land on its back', { key: key() }),
-  hammer: (here) => (here ? m('The street under your feet is about to be struck. Press {key} to turn over', { key: key() }) : m('It strikes the other street next. Stay where you are')),
-  bell: () => m('On the eighth stroke of the bell the city turns over. Press {key} as you hear it, and turn with the city', { key: key() }),
+  sweep: () => m('It\'s about to charge through. Get off the red lane, or press {key} to turn over', { key: key() }),
+  shower: () => m('Tiles are about to land in the blue rings. Keep moving'),
+  tail: () => m('Its tail\'s coming down. Get out of the red ring'),
+  tide: () => m('The wave\'s too wide to outrun. Press {key} to turn over. When the ray lies flat, stand in the golden ring and press {key} again to land on its back', { key: key() }),
+  hammer: (here) => (here ? m('Your street\'s about to be hit. Press {key} to turn over', { key: key() }) : m('It\'s going for the other street next. Stay where you are')),
+  bell: () => m('On the eighth stroke of the bell the city turns over. Press {key} on eight to turn with it', { key: key() }),
 };
 /** the bell: a beat (126 to the minute), and how many are counted */
 export const BEAT = 60 / 126, COUNT = 8;
@@ -155,7 +155,7 @@ export class Ray {
     for (let i = 0, n = particles.amount(big ? 26 : 16); i < n; i++) { const u = Math.random() * 6.28, v = 3 + Math.random() * 6; particles.add({ kind: P.PIXEL, x: a.pos.x, y: a.my, z: a.pos.z, vx: Math.cos(u) * v, vy: (Math.random() * 6 - 1) * from, vz: Math.sin(u) * v, life: 0.7, size: 0.26, grow: 0.1, r: 0.09, g: 0.13, b: 0.2, grav: 15 * from, drag: 0.5, outT: 0.2 }); }
     a.dead = true; a.gone = 0.2;
     if (from !== this.face && !sure && this.wild <= 0) { // (on the roof: no use)
-      this.at('block', -5); this.why(m('That hit its back, and its back is a roof. Throw from the street its belly faces'), true); return;
+      this.at('block', -5); this.why(m('That only hit its back. Throw from the street its belly faces'), true); return;
     }
     this.log.flung++; this.flinch = 1; this.dizzy = Math.min(SORES, this.dizzy + 1); this.fails = 0; this.actor.flash = 1;
     this.at('impact', big ? -4 : 0); this.at('break', this.dizzy * 2); this.run.shake(0.35, big ? 0.28 : 0.22); this.run.punch(0.02, 4);
@@ -168,18 +168,18 @@ export class Ray {
     if (this.spent || this.phase < 1 || this.state === 'shift') return;
     if (!this.led) { // (whoever leads counts them; it comes down when they say so)
       this.run.party!.level('rs', this.run.player.up, this.wild > 0 ? 1 : 0);
-      if (this.dizzy >= SORES) (this.run.save.bag ??= {}).tiles = 1; else if (this.wild <= 0) this.run.ui.say(m('Into the belly, {n} of {of}!', { n: this.dizzy, of: SORES }), 1.6);
+      if (this.dizzy >= SORES) (this.run.save.bag ??= {}).tiles = 1; else if (this.wild <= 0) this.run.ui.say(m('Right in the belly, {n} of {of}!', { n: this.dizzy, of: SORES }), 1.6);
       return;
     }
     if (this.fells(this.run.player.up)) return;
-    if (this.wild <= 0) { if (this.state === 'offer' && !this.learnt) this.t = Math.min(this.t, 1); this.run.ui.say(this.learnt ? m('Into the belly, {n} of {of}!', { n: this.dizzy, of: SORES }) : m('Into the belly, {n} of {of}! Turn back and throw the next heap', { n: this.dizzy, of: SORES }), this.learnt ? 1.6 : 2.8); }
+    if (this.wild <= 0) { if (this.state === 'offer' && !this.learnt) this.t = Math.min(this.t, 1); this.run.ui.say(this.learnt ? m('Right in the belly, {n} of {of}!', { n: this.dizzy, of: SORES }) : m('Right in the belly, {n} of {of}! Turn over again and throw the next heap', { n: this.dizzy, of: SORES }), this.learnt ? 1.6 : 2.8); }
   }
   /** Enough of them have hit home: down it comes, belly to that street. */
   private fells(up: 1 | -1): boolean {
     if (this.dizzy >= SORES && ['swim', 'shower', 'offer', 'tailUp', 'tail', 'sweepUp', 'shrug', 'roll'].includes(this.state)) {
       const first = !this.learnt; (this.run.save.bag ??= {}).tiles = 1; this.log.felled++;
       this.clear(); this.face = up; this.rear(first ? LONG : STRUCK); this.torn = true; this.at('roar', 5, 0.8);
-      this.run.ui.say(m('The tiles brought it down. Strike its belly, quick!'), 3);
+      this.run.ui.say(m('It\'s down! Hit its belly, quick!'), 3);
       return true;
     }
     return false;
@@ -212,7 +212,7 @@ export class Ray {
     this.missed = 99; this.took = this.log.flung; for (const a of this.run.actors.list) if (this.usable(a) && a.up === was) this.missed = Math.min(this.missed, Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z));
     if (this.missed < 11) this.turnT = 0.2;
   }
-  private stayed(): void { if (this.log.flung === this.took && !this.run.actors.list.some((a) => (a.kind === heap || a.kind === load) && !a.dead && a.n.over)) this.why(m('Too far from the heap, it stayed behind. Go into the golden ring first, then press {key}', { key: key() }), true); }
+  private stayed(): void { if (this.log.flung === this.took && !this.run.actors.list.some((a) => (a.kind === heap || a.kind === load) && !a.dead && a.n.over)) this.why(m('You were too far from the heap, so it stayed put. Get in the golden ring first, then press {key}', { key: key() }), true); }
   /** Takes it, and goes on to the next stage if that was the end of this one. */
   /** The whole street came up at it: that hurts, and it stays what it was doing. */
   jar(share: number): void {
@@ -257,7 +257,7 @@ export class Ray {
       this.glances++; this.at('block', -6);
       const d = p.aimDir(), X = h.from === 'swing' ? p.pos.x + d.x * 2 : q.x, Y = h.from === 'swing' ? p.pos.y + p.eyeHeight() + d.y * 2 : q.y, Z = h.from === 'swing' ? p.pos.z + d.z * 2 : q.z;
       for (let i = 0, n = particles.amount(12); i < n; i++) { const chip = i % 2 === 0; particles.add({ kind: P.PIXEL, x: X, y: Y, z: Z, vx: (Math.random() - 0.5) * 7, vy: (Math.random() - 0.3) * 5, vz: (Math.random() - 0.5) * 7, life: chip ? 0.5 : 0.25, size: chip ? 0.1 : 0.09, grow: 0.01, ...(chip ? { r: 0.09, g: 0.12, b: 0.18, grav: 14 * p.up } : { r: 0.55, g: 0.57, b: 0.6 }), outT: 0.2 }); }
-      if (this.glances > 1 && this.state !== 'beach') this.why(m('Its back is a roof, no blade gets through. Strike the glowing belly'), false);
+      if (this.glances > 1 && this.state !== 'beach') this.why(m('Blades can\'t get through its back. Hit the glowing belly'), false);
       return 0;
     }
     const v = (arrow && this.state !== 'open' ? 0.6 : cracked ? 1.35 : 1) * dmg;
@@ -272,7 +272,7 @@ export class Ray {
     this.clear();
     this.enter('shift');
     const two = this.phase === 2;
-    this.run.stage({ title: two ? m('It tears up the street') : m('It rings its bell'), sub: two ? m('What lies loose on the ground falls with you') : m('It uses everything it has. Listen for the bell'), at: this.pos, face: this.yaw, far: 13, high: 2.5, look: 0, secs: 2.4, act: () => { this.scatter(40); this.tear(this.phase); } });
+    this.run.stage({ title: two ? m('It rips up the street') : m('It rings its bell'), sub: two ? m('Anything loose on the ground falls with you') : m('It\'s going all out now. Listen for the bell'), at: this.pos, face: this.yaw, far: 13, high: 2.5, look: 0, secs: 2.4, act: () => { this.scatter(40); this.tear(this.phase); } });
     this.cycles = 0; this.n = 0; this.dizzy = 0;
   }
   private fall(): void {
@@ -337,7 +337,7 @@ export class Ray {
     run.flip.refill();
     if (!run.flip.turn()) return;
     run.sfx('flip');
-    if (!this.told) run.ui.say(m('That was {key}. Now you try', { key: key() }), 2.8);
+    if (!this.told) run.ui.say(m('That one was done for you. Next time, press {key} yourself', { key: key() }), 2.8);
     if (id !== 'hammer') this.help = ''; else this.told = true;
   }
   private land(id: string, dmg: number, x: number, z: number, push: number): boolean { const hit = this.pack.strike(dmg, x, z, push, id); if (hit) this.log.caught[id] = (this.log.caught[id] ?? 0) + 1; return hit; }

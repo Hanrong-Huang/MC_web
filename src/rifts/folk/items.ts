@@ -52,21 +52,21 @@ export const FOLK_THINGS = [{ id: WINDING_KEY, name: 'winding_key', label: 'Wind
 
 /** The line under the name when one is taken in hand. */
 export const FOLK_TIPS: Record<number, string> = {
-  [GREAT_BRUSH]: 'its blows leave ink that slows; held and let go, one long stroke through everybody',
-  [IRON_FAN]: 'blows them away, arrows too; held and let go, it lifts you off the ground',
-  [PAPER_KNIFE]: 'cuts deep into whatever is held or slowed; held and let go, it carries you through them',
-  [MATCH_STAFF]: 'sets them alight; held and let go, a tongue of fire, and its hot air lifts you while you are small',
-  [SLINGSHOT]: 'a button jumps from one to the next; held and let go it goes further, and while you are small you are the shot',
-  [SECOND_HAND]: 'what it strikes, it strikes once more a second later; held and let go, it goes all the way round you',
-  [RETURNING_BOW]: 'its arrow comes back and strikes both ways; held and let go, a heavier one that flies further',
-  [EAVE_HOOK]: 'fetches them to you; held and let go, it goes further, and in the Inverted City over to the other street',
-  [MIRROR_BLADES]: 'every blow also strikes behind you, and in the Inverted City on the other street; held and let go, all round',
-  [SNOW_BELL]: 'its ring makes them cold and slow; held and let go, it snows round you for a while',
-  [FINISHING_STROKE]: 'every blow draws a stroke on them, and with the fourth the drawing is finished and goes off; held and let go, two strokes on everybody ahead',
-  [THIRTEENTH]: 'it counts your blows, and the thirteenth rings out: everybody near stands still for a moment; held and let go, a heavy blow all round that counts for each it meets',
-  [TOPSY]: 'the third blow takes their weight away: up they go, and come down on the others; held and let go, everybody round you',
-  [CATS_PAW]: 'the third blow is a great paw out of the dark, down on all of them at once; held and let go, you pounce',
-  [PENDULUM]: 'strike in its own slow beat and it falls much harder; held and let go, it swings there and back',
+  [GREAT_BRUSH]: 'hits splash ink that slows them; hold and let go for one long stroke through everyone ahead',
+  [IRON_FAN]: 'blows back enemies and their arrows; hold and let go to lift off the ground',
+  [PAPER_KNIFE]: 'hits harder on frozen or slowed enemies; hold and let go to dash through them',
+  [MATCH_STAFF]: 'sets enemies on fire; hold and let go for a burst of flame, and its heat lifts you while you\'re small',
+  [SLINGSHOT]: 'a button bounces from enemy to enemy; hold and let go for more bounces, or to fire yourself while you\'re small',
+  [SECOND_HAND]: 'every hit lands again a second later; hold and let go to sweep all the way round',
+  [RETURNING_BOW]: 'arrows come back and hit again on the way; hold and let go for a heavier shot that goes further',
+  [EAVE_HOOK]: 'pulls enemies to you; hold and let go to reach further, and in the Inverted City right across to the other street',
+  [MIRROR_BLADES]: 'every hit also lands behind you, and in the Inverted City on the other street; hold and let go to spin all the way round',
+  [SNOW_BELL]: 'its ring chills and slows enemies; hold and let go to make it snow round you for a while',
+  [FINISHING_STROKE]: 'every hit paints a stroke, and the fourth goes off with a bang; hold and let go for two strokes on everyone ahead',
+  [THIRTEENTH]: 'it counts your hits, and the thirteenth rings out and freezes everyone nearby; hold and let go for a heavy spin that counts every enemy it hits',
+  [TOPSY]: 'the third hit sends them flying, and they land on the others; hold and let go to launch everyone round you',
+  [CATS_PAW]: 'the third hit brings a giant paw down on everyone ahead; hold and let go to pounce',
+  [PENDULUM]: 'swing in time with the tick and it hits much harder; hold and let go to swing it out and back',
 };
 
 /** made once a rift is yours: a blade of ink stone, its grip wrapped in rice paper; a brass bob on an iron rod;

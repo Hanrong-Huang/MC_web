@@ -33,7 +33,7 @@ function legs(): { group: THREE.Group; joints: Joints } {
 }
 
 export class Stamp implements Feat {
-  readonly what = m('for a moment you are the giant, and stamp your foot');
+  readonly what = m('you turn giant and stamp your foot');
   readonly glyph = 'great-giant';
   private t = 0;
   private big = MOST;
@@ -59,7 +59,7 @@ export class Stamp implements Feat {
     for (let y = Math.floor(p.pos.y + 0.1); h < 10 && !w.isSolidAt(x, y + h, z); h++);
     return Math.min(MOST, (h - 0.3) / 1.85);
   }
-  may(): Msg | null { return (this.size.small && !this.size.room()) || this.room() < LEAST ? m('No room to be a giant here') : null; }
+  may(): Msg | null { return (this.size.small && !this.size.room()) || this.room() < LEAST ? m('There\'s no room to turn giant here') : null; }
 
   start(): void {
     const run = this.run, p = run.player;

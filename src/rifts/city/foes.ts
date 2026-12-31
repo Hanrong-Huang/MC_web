@@ -296,7 +296,7 @@ export const house: Kind = {
     const [fx, fz] = fwd(a);
     const over = (rest: number): void => { pk.free(a, rest * (angry ? 0.65 : 1)); a.enter('idle'); };
     a.face = toward(a, p.pos.x, p.pos.z);
-    if (a.n.crack >= CRACKS && a.state !== 'kneel') { a.n.crack = 0; drop(a, run); a.n.tok = 0; a.enter('kneel'); if (!a.n.told) { a.n.told = 1; run.ui.say(run.mode === 'deep' ? m('It is on its knees! Strike now') : m('It is on its knees! Press {key} beside it', { key: RiftUI.press(m('the arrows button')) }), 2.6); } run.shake(0.4, 0.2); tilesOff(a, 30); run.sfx('slam', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: -5 }); }
+    if (a.n.crack >= CRACKS && a.state !== 'kneel') { a.n.crack = 0; drop(a, run); a.n.tok = 0; a.enter('kneel'); if (!a.n.told) { a.n.told = 1; run.ui.say(run.mode === 'deep' ? m('It\'s on its knees! Hit it now') : m('It\'s on its knees! Press {key} next to it', { key: RiftUI.press(m('the arrows button')) }), 2.6); } run.shake(0.4, 0.2); tilesOff(a, 30); run.sfx('slam', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: -5 }); }
     switch (a.state) {
       case 'idle':
         if (angry && !a.n.called) { a.n.called = 1; a.enter('call'); pk.warn(a, 1.3, -7); break; }

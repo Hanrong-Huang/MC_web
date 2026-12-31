@@ -43,7 +43,7 @@ const LIDS: [number, number, number][] = [];
 for (let i = -5; i <= 5; i++) for (let k = -5; k <= 5; k++) if (Math.hypot(i, k) < 5.6) LIDS.push([i * 4, k * 4, Math.abs(Math.sin(i * 12.9 + k * 78.2) * 43758.5) % 1]);
 
 /** what each stage after the first is called, and what it comes from */
-const NEXT: [Msg, Msg][] = [[m('The Tail'), m('A brush, and it is full of ink')], [m('The Clock in Its Chest'), m('It shut the clock in there itself')], [m('Out of Breath'), m('Its heart is a wheel')]];
+const NEXT: [Msg, Msg][] = [[m('The Tail'), m('It\'s a brush, full of ink')], [m('The Clock in Its Chest'), m('That clock in there? It put it there itself')], [m('Out of Breath'), m('Its heart is a gear')]];
 
 export class Last extends Stage {
   private paper: Air = air(PAPER, PAPER.map((v) => v * 1.02), PAPER.map((v) => v * 1.01), [0.52, 0.5, 0.46], [1, 0.97, 0.92], [0.5, 0.46, 0.4], 60, 150, [-0.35, 0.8, 0.4]);
@@ -92,16 +92,16 @@ export class Last extends Stage {
     this.brush.landed = (x, y) => this.tail.inked(x, y);
     const b = this.body, key = { key: RiftUI.key() }, light = (x: Msg, touch: boolean): Msg => { if (touch) run.ui.glow(true); return x; }, at = (n: number): boolean => this.state === 'fight' && b.phase === n;
     this.cues = [
-      { id: 'l-leap', when: () => at(1) && b.log.thrown === 0, done: () => b.log.thrown > 0, text: (t) => light(t ? m('It leaps. Tap to turn over while it is in the air, and it lands on its back') : m('It leaps. Press {key} while it is in the air, and it lands on its back', key), t) },
-      { id: 'l-belly', when: () => at(1) && b.state === 'belly' && b.hp === b.maxHp, done: () => b.hp < b.maxHp, text: () => m('Its belly is soft. Now') },
-      { id: 'l-tail', when: () => at(2) && this.tail.log.held === 0, done: () => this.tail.log.held > 0, text: (t) => light(t ? m('When the tail is stuck in the ground, tap the brush. With a colour on it, it can be hit') : m('When the tail is stuck in the ground, press {key}. With a colour on it, it can be hit', key), t) },
-      { id: 'l-clock', when: () => at(3) && b.log.opens < 4 && b.state !== 'bare', done: () => b.log.opens > 3 || this.time.spent > 1.5 && b.state === 'bare', text: (t) => light(m('Run round it to the right: every step turns its clock back. Hold {key} to go faster. When all the marks glow, its chest opens', { key: RiftUI.press(m('the clock button')) }), t) },
-      { id: 'l-gasp', when: () => at(4) && this.heart.taken < 2 && b.state === 'gape', done: () => this.state === 'heart', text: (t) => light(t ? m('It gasps. Tap to turn small and slip into the light') : m('It gasps. Press {key}, and slip small into the light', key), t) },
-      { id: 'l-hole', when: () => this.state === 'heart' && this.heart.taken === 0 && run.player.pos.z > this.heart.z - 9, done: () => run.player.pos.z < this.heart.z - 9, text: () => m('Small, you fit through the hole under the yellow block') },
-      { id: 'l-cog', when: () => this.state === 'heart' && this.heart.close && this.size.small, done: () => !this.size.small, text: (t) => light(m('Full size, and knock the wheel out'), t) },
-      { id: 'l-take', when: () => this.state === 'end' && this.end.state === 'offer', done: () => this.end.state !== 'offer', text: () => m('It holds out the last block. Take it') },
-      { id: 'l-place', when: () => this.state === 'end' && this.end.state === 'carry', done: () => this.end.state !== 'carry', text: () => m('Put it where one is missing') },
-      { id: 'l-orb', when: () => b.spent && this.end.state === 'little', done: () => this.end.state !== 'little', text: (t) => (t ? m('It would like to come along. Tap to throw the orb of light') : m('It would like to come along. Attack to throw the orb of light')) },
+      { id: 'l-leap', when: () => at(1) && b.log.thrown === 0, done: () => b.log.thrown > 0, text: (t) => light(t ? m('It\'s jumping. Tap to turn over while it\'s in the air, and it lands on its back') : m('It\'s jumping. Press {key} while it\'s in the air, and it lands on its back', key), t) },
+      { id: 'l-belly', when: () => at(1) && b.state === 'belly' && b.hp === b.maxHp, done: () => b.hp < b.maxHp, text: () => m('Its belly\'s soft. Hit it now') },
+      { id: 'l-tail', when: () => at(2) && this.tail.log.held === 0, done: () => this.tail.log.held > 0, text: (t) => light(t ? m('When its tail gets stuck in the ground, tap the brush. With some colour on it, you can hit it') : m('When its tail gets stuck in the ground, press {key}. With some colour on it, you can hit it', key), t) },
+      { id: 'l-clock', when: () => at(3) && b.log.opens < 4 && b.state !== 'bare', done: () => b.log.opens > 3 || this.time.spent > 1.5 && b.state === 'bare', text: (t) => light(m('Run round it to the right. Every step turns its clock back, and holding {key} is faster. When all the marks glow, its chest opens', { key: RiftUI.press(m('the clock button')) }), t) },
+      { id: 'l-gasp', when: () => at(4) && this.heart.taken < 2 && b.state === 'gape', done: () => this.state === 'heart', text: (t) => light(t ? m('It\'s gasping. Tap to shrink and get into the light') : m('It\'s gasping. Press {key} to shrink and get into the light', key), t) },
+      { id: 'l-hole', when: () => this.state === 'heart' && this.heart.taken === 0 && run.player.pos.z > this.heart.z - 9, done: () => run.player.pos.z < this.heart.z - 9, text: () => m('Shrink to fit through the hole under the yellow block') },
+      { id: 'l-cog', when: () => this.state === 'heart' && this.heart.close && this.size.small, done: () => !this.size.small, text: (t) => light(m('Grow, and knock the gear out'), t) },
+      { id: 'l-take', when: () => this.state === 'end' && this.end.state === 'offer', done: () => this.end.state !== 'offer', text: () => m('It\'s holding out the last block. Take it') },
+      { id: 'l-place', when: () => this.state === 'end' && this.end.state === 'carry', done: () => this.end.state !== 'carry', text: () => m('Put it where there\'s one missing') },
+      { id: 'l-orb', when: () => b.spent && this.end.state === 'little', done: () => this.end.state !== 'little', text: (t) => (t ? m('It wants to come with you. Tap to throw the orb of light') : m('It wants to come with you. Attack to throw the orb of light')) },
     ];
   }
 
@@ -141,11 +141,11 @@ export class Last extends Stage {
   override get feats(): Feat[] { return this.great; }
   override goal(): Goal | null {
     const b = this.body, e = this.end, at = { x: b.x, y: G, z: b.z };
-    if (this.state === 'ask') return { id: 'last', text: m('Go up to the Patchwork in the middle of the yard'), at };
-    if (this.state === 'heart') return this.heart.out ? null : { id: 'heart', text: m('Through its chest to the wheel, and knock it out'), at: this.run.map.all('heart:cog')[Math.max(0, this.heart.at)], straight: true };
-    if (this.state === 'fight') return b.phase === 1 ? { id: 'l1', text: m('Throw it on its back: turn over while it leaps'), at, foe: true, straight: true } : b.phase === 2 ? { id: 'l2', text: m('Ink its tail while it is stuck, then strike'), at: { x: this.tail.x, y: G, z: Z }, foe: true, straight: true } : b.phase === 3 ? { id: 'l3', text: b.state === 'bare' ? m('Its chest is open: strike now') : m('Run round it to the right: its clock goes back, and its chest opens'), at, foe: true, straight: true } : b.phase === 4 ? { id: 'l4', text: b.state === 'gape' ? m('Small, into the light') : m('Hold out until it is out of breath'), at: b.state === 'gape' ? { x: b.mouth.x, y: G, z: b.mouth.z } : at, foe: true, straight: true } : null;
+    if (this.state === 'ask') return { id: 'last', text: m('Go to the Patchwork in the middle of the yard'), at };
+    if (this.state === 'heart') return this.heart.out ? null : { id: 'heart', text: m('Get in through its chest and knock the gear out'), at: this.run.map.all('heart:cog')[Math.max(0, this.heart.at)], straight: true };
+    if (this.state === 'fight') return b.phase === 1 ? { id: 'l1', text: m('Put it on its back: turn over while it\'s jumping'), at, foe: true, straight: true } : b.phase === 2 ? { id: 'l2', text: m('Ink its tail while it\'s stuck, then hit it'), at: { x: this.tail.x, y: G, z: Z }, foe: true, straight: true } : b.phase === 3 ? { id: 'l3', text: b.state === 'bare' ? m('Its chest is open. Hit it now') : m('Run round it to the right. Its clock goes back and its chest opens'), at, foe: true, straight: true } : b.phase === 4 ? { id: 'l4', text: b.state === 'gape' ? m('Shrink, and into the light') : m('Hold on until it\'s out of breath'), at: b.state === 'gape' ? { x: b.mouth.x, y: G, z: b.mouth.z } : at, foe: true, straight: true } : null;
     if (e.state === 'offer') return { id: 'take', text: m('Take the last block'), at };
-    if (e.state === 'carry') return { id: 'put', text: m('Put it where one is missing'), at: { x: GAP.x + 0.5, y: G, z: GAP.z + 2.5 } };
+    if (e.state === 'carry') return { id: 'put', text: m('Put it where there\'s one missing'), at: { x: GAP.x + 0.5, y: G, z: GAP.z + 2.5 } };
     return null;
   }
 

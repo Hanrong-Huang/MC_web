@@ -24,25 +24,25 @@ const z = (h: Here): number => h.run.player.pos.z, up = (h: Here): 1 | -1 => h.r
 /** Up to `to` she waits at (x, z): on the other street, or on the only one there is. What she calls over, and what she says when asked. */
 export interface Post { to: number; x: number; z: number; only?: 1 | -1; say?: Msg; way: Msg; how: Msg }
 export const ROAD: Post[] = [
-  { to: 337, x: 45.5, z: 350, way: m('Straight on, over the bridge. Mine, not yours.'), how: m('Yours is broken. Mine is whole. Turn over, and it is yours too.') },
-  { to: 309, x: 45.5, z: 314, say: m('There, now we have swapped! A house bars the way, up where you are.'), way: m('Back down to the street I am on now, past the house.'), how: m('No house is as wide as both cities. Turn over before you reach it.') },
-  { to: 285, x: 45.5, z: 290, say: m('And here the wall is on your side. They take turns, the walls.'), way: m('Up to my street, and past the wall.'), how: m('Look at the lamps: where one burns blue, it is time to turn over.') },
-  { to: 246, x: 44.5, z: 268, say: m('Mind the edge! There is no street after it. Down here there is a bridge with a roof.'), way: m('Through the bridge with the roof, on my side.'), how: m('Turn over before the edge, then walk through under the roof.') },
-  { to: 212, x: 45.5, z: 218, only: -1, say: m('Over here! My garden lies deep, don\'t fall in. You have to come down behind it.'), way: m('Across the hole, and up to the piece of street where I am.'), how: m('Run, jump off the edge, and only then turn over. In the air you keep going.') },
-  { to: 203, x: 50.5, z: 206, only: 1, say: m('Again! Off the edge first, then over.'), way: m('To the next island. They lie by turns, one here, one there.'), how: m('Jump, and turn over in the middle. Everyone who hurries turns too soon.') },
-  { to: 178, x: 46.5, z: 186, say: m('Almost there. There is a fire. Sit down for a moment, I have lamps to light.'), way: m('To the fire, and then into the market.'), how: m('One more jump, one more turn. You know how by now.') },
-  { to: 150, x: 46.5, z: 156, say: m('The golden plate opens the gate. It wants something heavy.'), way: m('Through the market, once the plate has what it wants.'), how: m('Nothing here is tied down. What stands beside you when you turn over comes along.') },
-  { to: 113, x: 53.5, z: 122, say: m('They were rude to my lamps as well. Thank you.'), way: m('On along the lane. This plate is up here, with me.'), how: m('Push the stone until it stands right under the plate. Then turn over beside it.') },
-  { to: 75, x: 52.5, z: 88, say: m('Come up here if you like roofs. There is one that nobody else has been on.'), way: m('Along the lane, to the yard where they dye the cloth.'), how: m('The house that walks goes over only on its knees. Hit it from above, and more than once.') },
-  { to: 40, x: 47.5, z: 46, way: m('Down the lane, to the city gate.'), how: m('There are two plates there, and each stone is on the wrong street. So take each one across.') },
-  { to: 14, x: 46.5, z: 20, say: m('I don\'t go near the water much. It runs past my lamps upside down, and they hiss.'), way: m('Out by the gate, to the water.'), how: m('Two plates, two stones, and each on the wrong street.') },
-  { to: -2, x: 45.5, z: 2, say: m('Barrels! They come in rows.'), way: m('Up the water, against it.'), how: m('Stand in the gap. And if there is no gap, there is none on your street only.') },
-  { to: -56, x: 39.5, z: -50, say: m('Behind falling water there is always something. That is all I will say.'), way: m('Up the channels, now one city, now the other.'), how: m('Where the water falls off the edge, turn over and go on in mine.') },
-  { to: -134, x: 47.5, z: -112, say: m('The mills! They turn the right way round on one side only. Guess which.'), way: m('Past the mills, up the long water.'), how: m('This plate wants two stones at once. Bring one over, then push them together.') },
-  { to: -191, x: 44.5, z: -182, only: 1, say: m('For once we are on the same street. Mine ends here. Strange, isn\'t it, having you so near?'), way: m('Through the gatehouse. They will shut it behind you.'), how: m('They come on both streets at once. Take these along to those, and they fall on each other.') },
-  { to: -226, x: 45.5, z: -220, say: m('That was the loudest gate I have ever heard open.'), way: m('Through the gate, to the last fire.'), how: m('Straight on. For once.') },
-  { to: -242, x: 46.5, z: -236, way: m('Along the pillars, into the round court.'), how: m('It swims through the sky, tiles on its back and light in its belly. What it drops is heavy. Remember what heavy things do when you turn over.') },
-  { to: -9999, x: 45.5, z: -252, say: m('I lit all of these. It puts them out again every night.'), way: m('In there. I will keep a lamp on for you.'), how: m('Stand on the street its belly looks at. Turn over beside a heap of its tiles, and the heap goes up into the light.') },
+  { to: 337, x: 45.5, z: 350, way: m('Straight on, over the bridge. My bridge, not yours!'), how: m('Yours is broken, mine isn\'t. Turn over and come across on mine.') },
+  { to: 309, x: 45.5, z: 314, say: m('Ha, we\'ve swapped! There\'s a house in the way on your side.'), way: m('Back down to the street I\'m on now, past the house.'), how: m('The house is only on one side. Turn over before you get to it.') },
+  { to: 285, x: 45.5, z: 290, say: m('Now the wall\'s on your side! They take turns.'), way: m('Up to my street, past the wall.'), how: m('Watch the lamps. Where there\'s a blue one, turn over.') },
+  { to: 246, x: 44.5, z: 268, say: m('Mind the edge! Your street stops there. There\'s a covered bridge over here.'), way: m('Through the covered bridge, on my side.'), how: m('Turn over before the edge, then walk through under the roof.') },
+  { to: 212, x: 45.5, z: 218, only: -1, say: m('Over here! There\'s a hole in my garden, a big one! Come down on the far side of it!'), way: m('Over the hole, then up to the bit of street I\'m on.'), how: m('Run, jump off the edge, and then turn over. You\'ll keep going, just the other way up.') },
+  { to: 203, x: 50.5, z: 206, only: 1, say: m('Same again! Jump first, then turn over!'), way: m('On to the next island. One\'s on your side, the next one\'s on mine.'), how: m('Jump, and turn over halfway. Don\'t rush it. I always used to rush it.') },
+  { to: 178, x: 46.5, z: 186, say: m('Nearly there! There\'s a fire, go and sit down for a bit. I\'ve got lamps to do.'), way: m('To the fire, then into the market.'), how: m('One more jump, one more turn. You\'re good at this!') },
+  { to: 150, x: 46.5, z: 156, say: m('See the golden scale? Put something heavy on it and the gate opens.'), way: m('Through the market, once the gate\'s open.'), how: m('Nothing\'s tied down round here. Whatever\'s next to you when you turn over comes with you.') },
+  { to: 113, x: 53.5, z: 122, say: m('They kept knocking my lamps down. Thanks!'), way: m('On down the lane. This scale\'s on my side.'), how: m('Push the stone till it\'s right opposite the scale. Then turn over next to it.') },
+  { to: 75, x: 52.5, z: 88, say: m('Do you like roofs? Come on up! Nobody\'s ever been on this one.'), way: m('Along the lane, to the yard where they dye cloth.'), how: m('That walking house won\'t come with you till it\'s on its knees. Drop on it from above. A few times ought to do it.') },
+  { to: 40, x: 47.5, z: 46, way: m('Down the lane to the city gate.'), how: m('Two scales, two stones, and the stones are on the wrong streets. Take each one across.') },
+  { to: 14, x: 46.5, z: 20, say: m('I\'m not keen on the water. It runs upside down right past my lamps, and they hiss.'), way: m('Out through the gate, to the water.'), how: m('Two scales, two stones, both on the wrong street.') },
+  { to: -2, x: 45.5, z: 2, say: m('Barrels! Whole rows of them!'), way: m('Up the channel, against the water.'), how: m('Get in the gap. No gap? There\'ll be one on my side.') },
+  { to: -56, x: 39.5, z: -50, say: m('Have a look behind the waterfall. I\'m not saying any more!'), way: m('Up the channels, a bit on your side, a bit on mine.'), how: m('Where the water drops off the edge, turn over and keep going on my side.') },
+  { to: -134, x: 47.5, z: -112, say: m('The water mills! They only turn the right way on one side. Guess which!'), way: m('Past the mills, then up the long channel.'), how: m('This scale needs two stones at once. Bring one over, then push them together.') },
+  { to: -191, x: 44.5, z: -182, only: 1, say: m('Hey, we\'re on the same street! Mine stops here. It\'s funny seeing you the right way up.'), way: m('Through the gatehouse. They\'ll shut it behind you.'), how: m('They come at you on both streets. Turn over with this lot and drop them on that lot!') },
+  { to: -226, x: 45.5, z: -220, say: m('That gate\'s so loud! My lamps are still shaking!'), way: m('Through the gate, to the last fire.'), how: m('Just straight on, this time.') },
+  { to: -242, x: 46.5, z: -236, way: m('Along the pillars, into the round court.'), how: m('It swims about up there, tiles all over its back, belly all lit up. It drops tiles, whole heaps of them. And you know what to do with heavy stuff!') },
+  { to: -9999, x: 45.5, z: -252, say: m('I light every one of these. Every night it puts them out. Every night!'), way: m('It\'s in there. I\'ll leave a lamp on for you.'), how: m('Go to the street its belly\'s facing. Turn over next to a pile of its tiles and they\'ll fly up and hit it.') },
 ];
 export const post = (h: Here): Post => { const at = z(h); return ROAD.find((q) => at > q.to) ?? ROAD[ROAD.length - 1]; };
 const ground = (u: 1 | -1): number => (u > 0 ? LOW : HIGH);
@@ -79,10 +79,10 @@ function playing(s: Someone, dt: number): void {
 
 const eaveTopics: Topic[] = [
   { id: 'way', label: m('Which way now?'), when: (h) => !h.home, text: (h) => { h.run.ui.guide.show(); return [post(h).way]; } },
-  { id: 'how', label: m('And how do I do that?'), when: (h) => !h.home, text: (h) => [post(h).how] },
-  { id: 'who', label: m('Why are you always over there?'), text: [m('I am not. You are always over there.'), m('Somebody has to light the other side. When you turn over, that is this one. So I turn over too. It is only polite.')] },
-  { id: 'snow', label: m('Does it ever snow here?'), text: [m('It did, every evening. First it all went up past me. Then it came down again. Then it lay still and it was beautiful.'), m('And then one evening it didn\'t. I have kept the lamps on ever since, so that it finds us.')], then: (h) => h.set('clue:snow') },
-  { id: 'arm', label: m('Anything I could fight with?'), when: (h) => !h.home && !h.has('got:hook'), text: [m('I lost the hook I hang the lamps up with. On the quiet side street, up in the other city, right before the bridge with the roof.'), m('It fetches things over. Lamps, I mean. But who am I to tell you what to fetch?')] },
+  { id: 'how', label: m('How do I do that?'), when: (h) => !h.home, text: (h) => [post(h).how] },
+  { id: 'who', label: m('Why are you always on the other side?'), text: [m('Me? You\'re the one who\'s always over there!'), m('Somebody\'s got to do the lamps on the other side, haven\'t they? Only you keep turning over, and then this is the other side! So I turn over too.')] },
+  { id: 'snow', label: m('Does it ever snow here?'), text: [m('It used to, every evening! First it all went up, then it all came down, and then it just lay there. You should have seen it.'), m('Then one evening it didn\'t. I keep the lamps lit anyway. It might not be able to see where to land.')], then: (h) => h.set('clue:snow') },
+  { id: 'arm', label: m('Got anything I could fight with?'), when: (h) => !h.home && !h.has('got:hook'), text: [m('I lost the hook I hang my lamps with. It\'s up in the other city, on that quiet little side street, just before the covered bridge.'), m('It\'s for pulling lamps over. If you pull something else over, I didn\'t see anything.')] },
   { id: 'known', label: m('What do I know so far?'), when: (h) => h.clues > 0, text: (h) => (h as unknown as { known(): Msg[] }).known() },
 ];
 const roadStands = ROAD.flatMap((q): Stand[] => (q.only ? [q.only] : [1, -1] as const).map((u) => ({ ...at(q.x, q.z, u), when: (h: Here): boolean => !h.home && post(h) === q && (!!q.only || up(h) !== u) })));
@@ -90,24 +90,24 @@ const eave: Person = {
   id: 'eave', name: m('Eave the Lamplighter'), model: eaveModel, tall: 2.3, scale: 1.28, pose: lighting, across: 'over',
   stands: [...([1, -1] as const).map((u) => ({ ...at(45.5, 350, u), when: (h: Here): boolean => h.home && up(h) !== u })), ...roadStands],
   barks: [
-    { id: 'hello', when: (h) => !h.home, text: [m('Hey! Down there! No, up there. Oh, whichever.')] },
+    { id: 'hello', when: (h) => !h.home, text: [m('Hey! You down there! Up there! Whichever!')] },
     ...ROAD.flatMap((q, i): Line[] => (q.say ? [{ id: `at${i}`, when: (h) => !h.home && post(h) === q, text: [q.say] }] : [])),
-    { id: 'fell', when: (h) => !h.home && h.run.save.falls >= 3 && h.run.t < 6, text: [m('You fell past me. I waved. Did you see?')] },
-    { id: 'homeday', when: home, text: [m('It is snowing! Up, and down! Look at it!')] },
-    { id: 'a', again: true, when: (h) => !h.home, text: [m('One lamp more, and it is a street again.')] },
-    { id: 'b', again: true, when: (h) => !h.home, text: [m('Is it cold up there? Down there. You know what I mean.')] },
-    { id: 'c', again: true, when: home, text: [m('I light them later now. The snow is bright enough.')] },
+    { id: 'fell', when: (h) => !h.home && h.run.save.falls >= 3 && h.run.t < 6, text: [m('You just fell right past me! I waved! Did you see?')] },
+    { id: 'homeday', when: home, text: [m('It\'s snowing! Up AND down! Look at it!')] },
+    { id: 'a', again: true, when: (h) => !h.home, text: [m('One more lamp here and it\'ll look like a street again.')] },
+    { id: 'b', again: true, when: (h) => !h.home, text: [m('Is it cold up there? Down there. You know what I mean!')] },
+    { id: 'c', again: true, when: home, text: [m('I don\'t have to start so early now. The snow\'s bright enough.')] },
   ],
   lines: [
-    { id: 'end', when: (h) => h.home && h.has('clue:key'), text: [m('A key, down there? In the dark, all this time?'), m('Then there is no upside down. There is one hand that turns us over, and puts us down again. And one evening it put us down and went away.'), m('I am not sad about it. Whoever turned us over liked to see it snow. You do, too.')], then: (h) => h.set('clue:why') },
-    { id: 'after', when: (h) => h.home && !h.has('clue:key'), text: [m('It lay down in the court and shook itself, and with that it began to snow. You did that.'), m('The snow has drifted into stairs, beyond the first square, down to where the floor of everything is. I don\'t dare to. Look for me?')] },
-    { id: 'hello', text: [m('Eave. I light the lamps. On this street, or on that one, always the one you are not on.'), m('Turn over and I turn over too. We meet in the middle, every time. Do say hello as you fly past.')] },
-    { id: 'court', when: (h) => !h.home && z(h) < -226, text: [m('When it still snowed, there was music. From under the floor. A little slower every time, and slower, and then the last note never came.'), m('The one in the court has been swimming round and round to that music. It doesn\'t know that it has stopped.')], then: (h) => h.set('clue:tune') },
-    { id: 'again1', again: true, when: (h) => !h.home, text: [m('Go on. Where I am is where you will be, sooner or later.')] },
-    { id: 'again2', again: true, when: (h) => !h.home, text: [m('A blue lamp means: turn over here. I paint the paper myself.')] },
-    { id: 'again3', again: true, when: home, text: [m('First it goes up past me and then it comes down. No: that was before. Now it does both at once. I like it better.')] },
+    { id: 'end', when: (h) => h.home && h.has('clue:key'), text: [m('A key? Down there? All this time?'), m('So nobody\'s upside down! Somebody used to pick us all up and wind us and tip us over, and that was the snow! Then one evening they didn\'t.'), m('Well, it\'s snowing now! Come on, let\'s look at it.')], then: (h) => h.set('clue:why') },
+    { id: 'after', when: (h) => h.home && !h.has('clue:key'), text: [m('It lay down in the court and gave itself a shake, and it started snowing! That was you!'), m('The snow\'s made a staircase, past the first square. It goes right down to the bottom of everything. I\'m not going down there. Will you have a look for me?')] },
+    { id: 'hello', text: [m('I\'m Eave, I do the lamps. This street and that street. Whichever one you\'re not on.'), m('You turn over, I turn over. We\'ll pass each other in the middle. Say hello, won\'t you?')] },
+    { id: 'court', when: (h) => !h.home && z(h) < -226, text: [m('When it snowed there used to be music, from under the ground. Slower and slower every time. Then it stopped, and it never got to the last note.'), m('The big one in there goes round and round to that music. I don\'t think anyone\'s told it the music\'s stopped.')], then: (h) => h.set('clue:tune') },
+    { id: 'again1', again: true, when: (h) => !h.home, text: [m('Go on, go on! I\'ll wait for you up ahead!')] },
+    { id: 'again2', again: true, when: (h) => !h.home, text: [m('A blue lamp means turn over here. I dyed the paper myself!')] },
+    { id: 'again3', again: true, when: home, text: [m('It used to go up first and then come down. Now it does both at once! This is better!')] },
   ],
-  topics: [invite('eave', [m('Where there is only one street, and it stays where it is?'), m('I will pack my lamps. Which way is down, so that I know?')]), ...eaveTopics],
+  topics: [invite('eave', [m('There\'s only one street out there? And it just stays put?'), m('I\'ll get my lamps! Hang on, which way\'s down out there?')]), ...eaveTopics],
 };
 
 // --- the bat --------------------------------------------------------------------------------------------------------
@@ -127,27 +127,27 @@ export const EAVES: Stand[] = [
 const updown: Person = {
   id: 'updown', name: m('Uncle Updown'), model: batModel, tall: 1.75, scale: 1.12, pose: hanging, across: 'near', stands: EAVES,
   barks: [
-    { id: 'first', text: [m('Careful, you are standing on the ceiling.')] },
-    { id: 'homeday', when: home, text: [m('Snow in my pockets! From below! That is new.')] },
-    { id: 'a', again: true, text: [m('Fresh goods! Nothing has fallen out, and I would know.')] },
-    { id: 'b', again: true, text: [m('Don\'t look at me like that. All the blood will run to your feet.')] },
+    { id: 'first', text: [m('Watch your step, you\'re on the ceiling.')] },
+    { id: 'homeday', when: home, text: [m('There\'s snow in my pockets! From underneath! Now I\'ve seen everything.')] },
+    { id: 'a', again: true, text: [m('Fresh goods, fresh goods! Not a thing dropped!')] },
+    { id: 'b', again: true, text: [m('What are you staring at? Steady on, all that blood\'s running to your feet.')] },
   ],
   lines: [
-    { id: 'hello', text: [m('They call me Uncle Updown. An insult! I have never once in my life been upside down. You are.'), m('I hang where I hang, and the cities go round me. Buttons for goods, goods for buttons. Hold out your hands, I let go, and it falls to you. Or I take it back up.')] },
-    { id: 'after', when: home, text: [m('It has gone quiet up there. Down there. I sleep badly without a bit of a roar.'), m('Business is good, though. Everybody wants a shovel, and nobody knows in which direction.')] },
-    { id: 'again1', again: true, text: [m('Buy something, or walk on along your ceiling.')] },
-    { id: 'again2', again: true, text: [m('Buttons fall up as well as down, did you know? No other money does that.')] },
+    { id: 'hello', text: [m('They call me Updown. The cheek! I\'ve never been upside down in my life. That\'s you.'), m('I stay put. It\'s the cities that go round me. Put your hands out, I let go, it\'s yours. No buttons, no letting go.')] },
+    { id: 'after', when: home, text: [m('It\'s gone very quiet over your way. I can\'t get a wink without the roaring.'), m('Business is good, mind. Everybody wants a snow shovel. Which way they\'re shovelling is their problem.')] },
+    { id: 'again1', again: true, text: [m('Buying? If not, off you go along your ceiling.')] },
+    { id: 'again2', again: true, text: [m('Buttons. They fall up, they fall down, they spend the same either way.')] },
   ],
   topics: [
-    { id: 'shop', label: m('Show me what you have'), shop: true },
-    { id: 'which', label: m('So which city is upside down?'), text: [m('The one with you in it.'), m('Ask the two at the boards. They have been arguing about it since before the lamps, and each of them is quite sure.')] },
-    { id: 'chip', label: m('Where did you get that piece of the sky?'), when: (h) => h.has('had:chip'), text: [m('Flew against it one night. Bonk. A long way out, past the last roof.'), m('It goes all the way round us, smooth and cold. I tried it on every side. So we are inside of something. That is all I care to know.')] },
+    { id: 'shop', label: m('Show me what you\'ve got'), shop: true },
+    { id: 'which', label: m('So which city is upside down?'), text: [m('Whichever one you\'re in.'), m('Ask those two at the board. They\'ve been at it since before there were lamps, and neither one\'s given an inch.')] },
+    { id: 'chip', label: m('Where did you get that bit of sky?'), when: (h) => h.has('had:chip'), text: [m('Flew into it one night. Bonk! A long way out, past the last roof.'), m('It goes all the way round. Cold, slippery, no way out. I\'ve tried every side. So we\'re inside something, and I\'ll leave it at that.')] },
   ],
   goods: [
-    { id: 'blades', item: MIRROR_BLADES, once: true, price: 50, line: m('Every blow falls on the other street as well. Hold and let go: all the way round, on both') },
-    { id: 'bun', name: m('A Steamed Bun, Dropped'), price: 8, line: m('Falls into your hands still warm. Five hearts'), when: (h) => !h.home, take: (h) => { const p = h.run.player; p.hp = Math.min(20, p.hp + 10); }, draw: pic(['................', '................', '.....w...w......', '......w...w.....', '................', '......bbbb......', '....bbBbbBbb....', '...bbbbBBbbbb...', '..bbBbbrrbbBbb..', '..bbbbbrrbbbbb..', '..bbbbbbbbbbbs..', '..sbbbbbbbbbss..', '...sssssssss....', '..gggggggggggg..', '...GGGGGGGGGG...', '................'], { w: '#dfe6ea', b: '#fbf1dc', B: '#e4d3b0', r: '#d0452f', s: '#cdb88f', g: '#b98a5a', G: '#8a5f36' }) },
-    { id: 'stone', name: m('A Lodestone'), once: true, price: 26, line: m('Your turn takes along what stands further away, for this run'), when: (h) => !h.home, take: (h) => (h.run.level as City).gift(), draw: pic(['................', '...rrr....bbb...', '...rRR....bBB...', '...rRR....bBB...', '...www....www...', '...sSS....sSS...', '...sSS....sSS...', '...sSS....sSS...', '...sSS....sSS...', '...sSSs..ssSS...', '...ssSSssSSSS...', '....sSSSSSSS....', '.....sSSSSS.....', '......sSSS......', '................', '................'], { r: '#e2705a', R: '#b8331f', b: '#7fa8d8', B: '#3f6ba8', w: '#eef2f4', s: '#9aa6b0', S: '#5f6b76' }) },
-    { id: 'chip', name: m('A piece of the sky'), once: true, price: 10, line: m('Curved, and clear as glass. He lets you hold it'), take: (h) => h.set('clue:chip'), tells: [m('It is glass. On the outside there is a print in the dust: a thumb, as wide as a house.'), m('Somebody held the sky with both hands, once.')], draw: pic(['................', '..........ww....', '.......wwwcCw...', '.....wwcccccC...', '....wccccwccC...', '...wcccwwcccC...', '..wccccwccccC...', '..wcccccccccC...', '..wccccccccC....', '...wcccccccC....', '...CccccccC.....', '....CccccC......', '.....CCccC......', '.......CC.......', '................', '................'], { w: '#ffffff', c: '#a9d0e2', C: '#5f92ac' }) },
+    { id: 'blades', item: MIRROR_BLADES, once: true, price: 50, line: m('Every hit lands on the other street as well. Hold and let go to spin all the way round on both') },
+    { id: 'bun', name: m('A Dropped Steamed Bun'), price: 8, line: m('Falls into your hands still warm. Heals five hearts'), when: (h) => !h.home, take: (h) => { const p = h.run.player; p.hp = Math.min(20, p.hp + 10); }, draw: pic(['................', '................', '.....w...w......', '......w...w.....', '................', '......bbbb......', '....bbBbbBbb....', '...bbbbBBbbbb...', '..bbBbbrrbbBbb..', '..bbbbbrrbbbbb..', '..bbbbbbbbbbbs..', '..sbbbbbbbbbss..', '...sssssssss....', '..gggggggggggg..', '...GGGGGGGGGG...', '................'], { w: '#dfe6ea', b: '#fbf1dc', B: '#e4d3b0', r: '#d0452f', s: '#cdb88f', g: '#b98a5a', G: '#8a5f36' }) },
+    { id: 'stone', name: m('A Lodestone'), once: true, price: 26, line: m('For this run, things a bit further off come with you when you turn over'), when: (h) => !h.home, take: (h) => (h.run.level as City).gift(), draw: pic(['................', '...rrr....bbb...', '...rRR....bBB...', '...rRR....bBB...', '...www....www...', '...sSS....sSS...', '...sSS....sSS...', '...sSS....sSS...', '...sSS....sSS...', '...sSSs..ssSS...', '...ssSSssSSSS...', '....sSSSSSSS....', '.....sSSSSS.....', '......sSSS......', '................', '................'], { r: '#e2705a', R: '#b8331f', b: '#7fa8d8', B: '#3f6ba8', w: '#eef2f4', s: '#9aa6b0', S: '#5f6b76' }) },
+    { id: 'chip', name: m('A bit of the sky'), once: true, price: 10, line: m('Curved, and clear as glass. You can hold it for a moment'), take: (h) => h.set('clue:chip'), tells: [m('It is glass. There\'s a print in the dust on the outside. A thumb, as wide as a house.'), m('There\'ll be four fingers round the back, I expect.')], draw: pic(['................', '..........ww....', '.......wwwcCw...', '.....wwcccccC...', '....wccccwccC...', '...wcccwwcccC...', '..wccccwccccC...', '..wcccccccccC...', '..wccccccccC....', '...wcccccccC....', '...CccccccC.....', '....CccccC......', '.....CCccC......', '.......CC.......', '................', '................'], { w: '#ffffff', c: '#a9d0e2', C: '#5f92ac' }) },
   ],
 };
 
@@ -159,39 +159,39 @@ const stand = (u: 1 | -1): Stand[] => [{ when: home, ...at(52.5, 357, u, 0) }, {
 const lower: Person = {
   id: 'lower', name: m('Lower Hand'), model: lowerModel, tall: 1.55, scale: 1.15, pose: playing, stands: stand(1),
   barks: [
-    { id: 'first', text: [m('Hush. I am thinking. I have been thinking since the last snow.')] },
-    { id: 'wait', when: (h) => game(h) === 3, text: [m('You have it! What did the ceiling answer?')] },
-    { id: 'a', again: true, text: [m('My move. It is always my move. That is the trouble with it.')] },
+    { id: 'first', text: [m('Hush! I\'m thinking! I\'ve been thinking since it last snowed!')] },
+    { id: 'wait', when: (h) => game(h) === 3, text: [m('You\'ve got it! Well? Where did he go?')] },
+    { id: 'a', again: true, text: [m('My move again. Why\'s it always my move?')] },
   ],
   lines: [
-    { id: 'hello', text: [m('We play, my friend up there on the ceiling and I. A board here and a board there, and it is one game.'), m('We used to throw the stones across. Now nothing falls that far any more, unless somebody goes along.')] },
-    { id: 'after', when: home, text: [m('Snow on the board. I shall count it as a stone of mine.')] },
-    { id: 'again1', again: true, when: (h) => game(h) < 6, text: [m('The street I sit on is the ground. That is not an opinion. Look, I am sitting on it.')] },
-    { id: 'again2', again: true, when: (h) => game(h) >= 6, text: [m('A draw. After all that time. I am so happy that I could start again.')] },
+    { id: 'hello', text: [m('I\'m playing him, up there on the ceiling. One board here, one board there, same game.'), m('We used to just throw the stones over. They don\'t fall that far any more. Somebody\'s got to carry them.')] },
+    { id: 'after', when: home, text: [m('Snow on my board! That\'s my stone, that is. It counts!')] },
+    { id: 'again1', again: true, when: (h) => game(h) < 6, text: [m('This is the ground, here. I\'m sitting on it, aren\'t I?')] },
+    { id: 'again2', again: true, when: (h) => game(h) >= 6, text: [m('A draw! All that time, and a draw! Come on, set them up again!')] },
   ],
   topics: [
-    { id: 'take', label: m('Shall I take your stone up?'), when: (h) => game(h) === 0, text: [m('Would you? This one. Second line, third point. Tell the ceiling it is in trouble now.')], then: (h) => h.set('game', 1) },
-    { id: 'give', label: m('Here is the answer from up there'), when: (h) => game(h) === 3, text: [m('There? THERE? Oh, that is good. That is wicked. Wait. Wait!'), m('Take this one up. It is my last, and I have kept it warm.')], then: (h) => h.set('game', 5) },
-    { id: 'which', label: m('Which city is upside down?'), text: [m('The upper one, naturally. Why else would they call it that?'), m('He says the same of us. He has said it so nicely, for so long, that I have never been able to be angry.')], then: (h) => h.set(h.has('clue:both1') ? 'clue:both' : 'clue:both0') },
+    { id: 'take', label: m('Shall I take your stone up to him?'), when: (h) => game(h) === 0, text: [m('Well, go on, then! This one. Second line, third point. Tell him he\'s in trouble!')], then: (h) => h.set('game', 1) },
+    { id: 'give', label: m('Here\'s his answer'), when: (h) => game(h) === 3, text: [m('There? THERE? Oh, you crafty old... Hang on. Hang on!'), m('Take him this. It\'s my last one. I\'ve been holding it so long it\'s warm.')], then: (h) => h.set('game', 5) },
+    { id: 'which', label: m('Which city is upside down?'), text: [m('The upper one, of course! That\'s why it\'s up there!'), m('He says it\'s us. All these years he\'s been saying it, and so politely I can\'t even shout at him.')], then: (h) => h.set(h.has('clue:both1') ? 'clue:both' : 'clue:both0') },
   ],
 };
 const upper: Person = {
   id: 'upper', name: m('Upper Hand'), model: upperModel, tall: 1.55, scale: 1.15, pose: playing, stands: stand(-1),
   barks: [
-    { id: 'first', text: [m('A visitor from the ceiling! Do mind your head. Your feet, I mean.')] },
-    { id: 'wait', when: (h) => game(h) === 1 || game(h) === 5, text: [m('You are carrying a stone. Is it? It is!')] },
-    { id: 'a', again: true, text: [m('He takes long, down there on the ceiling. I don\'t mind. I like the back of his head.')] },
+    { id: 'first', text: [m('A visitor from the ceiling. Do watch your feet.')] },
+    { id: 'wait', when: (h) => game(h) === 1 || game(h) === 5, text: [m('You\'ve got a stone there. Is it his? It is his!')] },
+    { id: 'a', again: true, text: [m('He does take his time, down there. I don\'t mind. I\'ve got my tea.')] },
   ],
   lines: [
-    { id: 'hello', text: [m('My friend sits up there on the ceiling, right over my board. We play. I have not seen his face for ages, only his ears.'), m('He owes me a move. If you should be going that way.')] },
-    { id: 'after', when: home, text: [m('It falls away from me and it falls on him. No, it falls on both of us. How very fair.')] },
-    { id: 'again1', again: true, when: (h) => game(h) < 6, text: [m('The street I sit on is the ground. You are standing on it yourself, so you must agree.')] },
-    { id: 'again2', again: true, when: (h) => game(h) >= 6, text: [m('A draw! That means neither of us sits on the ceiling. Or both.')] },
+    { id: 'hello', text: [m('My friend sits on the ceiling, right above my board. I haven\'t seen his face in years. Only the tips of his ears.'), m('It\'s his move. If you happen to be going that way, there\'s no rush.')] },
+    { id: 'after', when: home, text: [m('The snow\'s leaving me and landing on him. Oh, and on me as well. Lovely.')] },
+    { id: 'again1', again: true, when: (h) => game(h) < 6, text: [m('This street is the ground. You\'re standing on it too, so I needn\'t say more.')] },
+    { id: 'again2', again: true, when: (h) => game(h) >= 6, text: [m('A draw. So he\'s calling for another, I take it? Tell him I\'m finishing my tea first.')] },
   ],
   topics: [
-    { id: 'give', label: m('A stone from below, for you'), when: (h) => game(h) === 1, text: [m('Second line, third point! He has been planning that since the last snow. I have been waiting for it since the snow before.'), m('Here, my answer. Don\'t let him see my face when you give it to him. Well, he can\'t.')], then: (h) => h.set('game', 3) },
-    { id: 'last', label: m('And this is his last one'), when: (h) => game(h) === 5, text: [m('...'), m('A draw. Nobody has won, and nobody hangs from the ceiling. Tell him he plays beautifully. No. I shall shout it.'), m('Do you know why we never got this far? Before every snow there was a shaking. The street was over us, then under us, then over us, and all the stones lay in a heap. We began again every time.'), m('It has been quiet for so long that we could finish. I am not sure I like that. Take these, they were the stakes.')], then: (h) => { h.set('game', 6); h.set('clue:shake'); h.run.crew.purse.add(30); } },
-    { id: 'which', label: m('Which city is upside down?'), text: [m('The one over my head. It hangs there day and night and never falls down. Admirable, really.'), m('He thinks it is me who hangs. I let him.')], then: (h) => h.set(h.has('clue:both0') ? 'clue:both' : 'clue:both1') },
+    { id: 'give', label: m('He\'s sent you a stone'), when: (h) => game(h) === 1, text: [m('Second line, third point. He\'s been working up to that since the last snow. I spotted it the snow before.'), m('There, that\'s my answer. He\'ll shout. He always shouts.')], then: (h) => h.set('game', 3) },
+    { id: 'last', label: m('And this is his last one'), when: (h) => game(h) === 5, text: [m('...'), m('A draw. Would you tell him he played beautifully? No, I\'ll do it. HE PLAYED BEAUTIFULLY!'), m('We never got to finish before. Whenever it was about to snow, the whole place shook. Up, down, up again, stones everywhere, and we\'d have to start again.'), m('Then it all went quiet, and we got to the end. I\'d sooner have had the snow. Here, this is what we were playing for. You have it.')], then: (h) => { h.set('game', 6); h.set('clue:shake'); h.run.crew.purse.add(30); } },
+    { id: 'which', label: m('Which city is upside down?'), text: [m('Him above me? Hangs up there day and night and never once falls off. How does he do it?'), m('He thinks I\'m the one hanging. I let him.')], then: (h) => h.set(h.has('clue:both0') ? 'clue:both' : 'clue:both1') },
   ],
 };
 
@@ -201,7 +201,7 @@ const lies = (u: 1 | -1, x: number, Z: number, h = 0): { x: number; y: number; z
 export const cityCast: Cast = {
   people: [eave, updown, lower, upper],
   finds: [
-    { id: 'hook', ...lies(-1, 30.5, 272.5), item: EAVE_HOOK, note: m('The third swing throws it and pulls them to you. Hold and let go: it goes over to the other street, and they come down on yours') },
+    { id: 'hook', ...lies(-1, 30.5, 272.5), item: EAVE_HOOK, note: m('The third swing throws the hook and pulls them to you. Hold and let go to reach across to the other street and pull them down to yours') },
     { id: 'plaza', ...lies(1, 39.5, 353.5), buttons: 12 },
     { id: 'garden', ...lies(-1, 48.5, 236.5, -4), buttons: 16 },
     { id: 'dead', ...lies(-1, 56.5, 178.5), buttons: 12 },
@@ -209,7 +209,7 @@ export const cityCast: Cast = {
     { id: 'mill', ...lies(-1, 38.5, -112.5), buttons: 14 },
     { id: 'yard', ...lies(-1, 36.5, -200.5), buttons: 14 },
     // under the floor of everything, for whoever goes down the snow
-    { id: 'key', x: BASE.x + 0.5, y: BASE.y + 1.4, z: BASE.z + 0.5, shows: WINDING_KEY, when: home, note: m('It sticks in the underside of the world. It has been turned many times: the brass is bright where fingers were'), then: (h) => h.set('clue:key') },
+    { id: 'key', x: BASE.x + 0.5, y: BASE.y + 1.4, z: BASE.z + 0.5, shows: WINDING_KEY, when: home, note: m('It\'s stuck in the underside of the world. The brass is worn shiny where someone\'s fingers turned it'), then: (h) => h.set('clue:key') },
   ],
   /** Her lamp is to be seen from the other street: a warm haze round it. */
   tick(h, dt) {
@@ -218,15 +218,15 @@ export const cityCast: Cast = {
     const u = s.leaping ? Math.cos(s.root.rotation.z) : s.up, c = Math.cos(s.yaw), n = Math.sin(s.yaw), x = 0.37 * u, d = -0.62; // (where the pole ends)
     particles.add({ kind: P.DOT, x: s.pos.x + x * c + d * n, y: s.root.position.y + 2.3 * u, z: s.pos.z - x * n + d * c, vx: 0, vy: 0, vz: 0, life: 0.5, size: 1.5, grow: 0.3, r: 1, g: 0.6, b: 0.24, a: 0.2, lit: LIT.SELF, inT: 0.15, outT: 0.3 });
   },
-  question: m('Which of the two cities is upside down, and why did the snow stop?'),
+  question: m('Which city is upside down, and why did the snow stop?'),
   clues: [
-    ['clue:both', m('Each street says that the other one hangs from the ceiling.')],
-    ['clue:snow', m('It used to snow every evening: first up, then down, then it lay still.')],
-    ['clue:shake', m('Before every snow the whole place was shaken, and all that wasn\'t tied down lay in a heap.')],
-    ['clue:chip', m('The sky is glass, all the way round. On the outside there is the print of a thumb.')],
-    ['clue:tune', m('When it snowed there was music from under the floor. It ran down and stopped before the last note.')],
-    ['clue:key', m('A winding key sticks in the underside of the world, bright with use. It belongs to something with wheels in it, like a clock.')],
-    ['clue:why', m('Neither is upside down. Somebody used to turn them over, to see it snow, and one evening set them down and never came back.')],
-    ['clue:box', m('Under both cities lies the music box that turns them. A card still hangs on it, never opened: "For you, so that you can make it snow when I am gone."')],
+    ['clue:both', m('Each street says it\'s the other one that\'s on the ceiling.')],
+    ['clue:snow', m('It used to snow every evening. The snow went up first, then came down and settled.')],
+    ['clue:shake', m('Just before it snowed, every time, the whole place shook, and anything loose ended up in a heap.')],
+    ['clue:chip', m('The sky is glass, all the way round. There\'s a thumbprint on the outside.')],
+    ['clue:tune', m('When it snowed, music played under the ground. It got slower and stopped one note before the end.')],
+    ['clue:key', m('There\'s a winding key in the underside of the world, worn shiny. Whatever it winds has gears in it, like a clock.')],
+    ['clue:why', m('Neither of them. Somebody used to turn the whole thing over to make it snow. One evening they put it down and didn\'t come back.')],
+    ['clue:box', m('Under the two cities there\'s a music box that turns them over. There\'s a card tied to it, ribbon still on: "For you, so you can make it snow when I\'m gone."')],
   ],
 };
