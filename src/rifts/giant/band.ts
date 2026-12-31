@@ -37,16 +37,17 @@ export class Band {
   disc(x: number, y: number, z: number, r: number): Sign | null { return this.signs.get(SIGN.DISC, x, y, z, 1, r); }
   strip(x: number, y: number, z: number, wide: number, long: number, yaw: number): Sign | null { return this.signs.get(SIGN.STRIP, x, y, z, 1, wide, long, yaw); }
 
-  /** Nobody leaves the ground of the fight. */
-  hold(): void {
+  /** Nobody leaves the ground of the fight. (`you`: you are in it too; with friends you may still be on the way) */
+  hold(you = true): void {
     const b = this.pen, p = this.run.player;
     if (b === WIDE) return;
     const keep = (pos: { x: number; z: number }, vel: { x: number; z: number }, m: number): void => {
       if (pos.x < b.x0 + m) { pos.x = b.x0 + m; vel.x = Math.max(0, vel.x); } else if (pos.x > b.x1 - m) { pos.x = b.x1 - m; vel.x = Math.min(0, vel.x); }
       if (pos.z < b.z0 + m) { pos.z = b.z0 + m; vel.z = Math.max(0, vel.z); } else if (pos.z > b.z1 - m) { pos.z = b.z1 - m; vel.z = Math.min(0, vel.z); }
     };
-    keep(p.pos, p.vel, 0.4);
-    for (const a of this.run.actors.list) if (!a.dead) keep(a.pos, a.vel, a.kind.box.w / 2);
+    if (you) keep(p.pos, p.vel, 0.4);
+    const q = this.run.party;
+    for (const a of this.run.actors.list) if (!a.dead && (!q || q.owns(a))) keep(a.pos, a.vel, a.kind.box.w / 2);
   }
   open(): void { this.pen = WIDE; this.calls = 0; }
 

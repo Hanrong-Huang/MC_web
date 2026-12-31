@@ -48,6 +48,8 @@ export class Stamp implements Feat {
     for (const g of [this.fig, this.own.group]) { g.traverse((o) => { o.frustumCulled = false; }); run.scene.add(g); }
   }
   get pace(): number { return this.t < DOWN ? 0.22 : 1; }
+  /** (for friends: how large you stand there) */
+  get looms(): number | null { return this.size.held && this.fig.visible !== this.own.group.visible ? this.now : null; }
   get left(): number { return clamp01(1 - this.t / OVER); }
 
   /** how large there is room for */

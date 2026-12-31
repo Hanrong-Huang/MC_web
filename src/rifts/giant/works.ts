@@ -7,7 +7,7 @@ import { P, particles } from '../../engine/gfx/Particles';
 import type { Actor, Kind } from '../run/Actors';
 import type { Model } from '../../engine/mobs/parts';
 import type { Run } from '../run/Run';
-import { cogs } from './foes';
+import { cogs, tiny } from './foes';
 import { tin } from './foeModels';
 import { IN } from './mapCat';
 import { M, T, type Shape } from './room';
@@ -33,7 +33,7 @@ const cogModel: Model = (k) => {
 export const cog: Kind = {
   id: 'cog', hp: 45, box: { w: 1.7, h: 2.3 }, weight: 1, speed: 0, flies: true, model: cogModel, burst: 0xd8973a,
   think() { /* it turns */ },
-  guard(a, dmg, h) { return h.from === 'swing' && a.n.tiny ? dmg * 0.15 : dmg; },
+  guard(_a, dmg, h) { return h.from === 'swing' && tiny() ? dmg * 0.15 : dmg; },
   beaten(a) { cogs(a.pos.x, a.my, a.pos.z, 40, 7); },
   pose(a, dt) { a.n.v = (a.n.v ?? 3) + ((3 + (1 - a.hp / a.maxHp) * 9) - (a.n.v ?? 3)) * share(4, dt); a.joints.spin.rotation.z -= dt * a.n.v; a.joints.root.rotation.x = a.flash * 0.35 * Math.sin(a.age * 60); },
 };
@@ -72,8 +72,11 @@ export class Works {
   }
   enter(n: number): void {
     this.at = n; this.t = 0; this.show(n);
-    const s = this.run.map.all('cog')[n];
+    const s = this.run.map.all('cog')[n], q = this.run.party;
+    this.wheel = null;
+    if (q && !q.leads) return; // (it is one for all of you: whoever leads puts it there)
     this.wheel = this.run.actors.add({ ...cog, hp: 40 + n * 8 }, s.x, s.y + 0.6, s.z, 1, 0);
+    if (q) this.wheel.hp = Math.round(this.wheel.hp * (1 + 0.6 * (q.size - 1)));
     this.wheel.maxHp = this.wheel.hp;
   }
   leave(): void { this.at = -1; this.show(-1); this.wheel = null; }
@@ -81,8 +84,8 @@ export class Works {
   update(dt: number): void {
     if (this.at < 0 || dt <= 0) return;
     const run = this.run, p = run.player, n = this.at;
-    this.t += dt;
-    if (this.wheel) { this.wheel.n.tiny = p.size < 1 ? 1 : 0; this.wheel.vel.x = this.wheel.vel.z = this.wheel.vel.y = 0; const s = run.map.all('cog')[n]; this.wheel.pos.x = s.x; this.wheel.pos.y = s.y + 0.6; }
+    if (run.party) { this.t = run.party.clock; if (!this.wheel) this.wheel = run.actors.list.find((a) => a.kind.id === 'cog' && !a.dead) ?? null; } else this.t += dt;
+    if (this.wheel) { this.wheel.vel.x = this.wheel.vel.z = this.wheel.vel.y = 0; const s = run.map.all('cog')[n]; this.wheel.pos.x = s.x; this.wheel.pos.y = s.y + 0.6; }
     for (const w of this.wheels) if (w.mesh.visible) w.mesh.rotation.z += w.v * dt;
     for (const q of this.pistons[n]) {
       // up slowly, a breath, down hard

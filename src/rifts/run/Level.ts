@@ -113,6 +113,8 @@ export abstract class Level {
   ability(): boolean | null { return null; }
   /** Its power let off all at once (Great.ts). */
   readonly feat: Feat | null = null;
+  /** how large friends see you, where that is not your size (null: it is) */
+  get looms(): number | null { return null; }
   /** Somebody to fight, not a thing that can be struck. */
   counts(a: Actor): boolean { return a.maxHp < 9000; }
   /** a blow to this one fills it */

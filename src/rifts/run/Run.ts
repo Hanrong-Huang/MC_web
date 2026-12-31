@@ -97,7 +97,7 @@ export class Run implements PlayerRules {
   part: number;
   /** seconds in this part since it was set up */
   t = 0;
-  private retrying = false;
+  retrying = false;
   private over = false;
 
   /** `save` is the progress of this go, `base` what is kept of the rift for good. */

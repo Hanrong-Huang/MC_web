@@ -38,6 +38,9 @@ interface Remote {
   heldMesh: THREE.Object3D | null;
   prevX: number;
   prevZ: number;
+  /** how large they are drawn, and how wide their name is */
+  size: number;
+  wide: number;
 }
 
 function hash(s: string): number {
@@ -90,7 +93,7 @@ export class RemotePlayers {
     this.scene.add(root);
     const r: Remote = {
       id, name, root, body, limbs: built.limbs, tag, snaps: [], outside: null, inside: false, tilt: 0, walk: 0,
-      lastSwing: pose?.swing ?? 0, swingT: 1, heldId: 0, heldMesh: null, prevX: 0, prevZ: 0,
+      lastSwing: pose?.swing ?? 0, swingT: 1, heldId: 0, heldMesh: null, prevX: 0, prevZ: 0, size: 1, wide: tag.scale.x,
     };
     this.players.set(id, r);
     if (pose) this.pose(id, pose);
@@ -163,12 +166,15 @@ export class RemotePlayers {
       if (!r.root.visible) continue;
       if (p.seat) r.root.position.set(p.seat.x, p.seat.y, p.seat.z); else r.root.position.set(x, y, z);
       this.turnOver(r, p, dt);
+      // (small or huge in a rift; the name stays readable)
+      const size = r.inside ? p.size ?? 1 : 1;
+      if (r.size !== size) { r.size += (size - r.size) * (1 - Math.exp(-16 * dt)); if (Math.abs(r.size - size) < 0.004) r.size = size; r.root.scale.setScalar(r.size); r.tag.scale.set(r.wide / r.size, 0.3 / r.size, 1); }
       // mob models face -z, the way a player's yaw 0 looks
       r.body.rotation.y = yaw;
       const sneak = p.sneak && !p.riding;
       const over = (1 - Math.cos(r.tilt)) / 2; // (0 on their feet, 1 on the other face: the box stays where it is)
       r.body.position.y = 1.8 * over + (sneak ? -0.12 : 0) * (1 - 2 * over);
-      { const y = p.fallen ? 1 : sneak ? 1.95 : 2.15; r.tag.position.y = y + (1.8 - 2 * y) * over; }
+      { const y = (p.fallen ? 1 : sneak ? 1.95 : 2.15) + (r.size < 1 ? 0.35 / r.size - 0.35 : 0); r.tag.position.y = y + (1.8 - 2 * y) * over; }
       // lying in bed: tip over onto the back
       r.body.rotation.x = p.sleeping ? Math.PI / 2 : 0;
       if (p.sleeping) r.body.position.y = 0.55;
