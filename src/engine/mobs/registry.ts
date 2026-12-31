@@ -10,6 +10,7 @@ import * as wild from './modelsWild';
 import { PET_MODELS } from '../pets/models';
 import * as tide from '../nether/models';
 import * as beast from './modelsBeasts';
+import * as kin from './modelsBeasts2';
 
 const MODELS: Record<string, Model> = {
   pig: farm.pig, cow: farm.cow, sheep: farm.sheep, chicken: farm.chicken, rabbit: farm.rabbit,
@@ -30,6 +31,7 @@ const MODELS: Record<string, Model> = {
 /** Which beast stands in for which of the first monsters (samples). */
 const BEASTS: Record<string, [string, Model]> = {
   zombie: ['shanxiao', beast.shanxiao], skeleton: ['yu', beast.yu], phantom: ['gudiao', beast.gudiao], slime: ['taisui', beast.taisui],
+  stray: ['bingyu', beast.bingyu], creeper: ['huodou', kin.huodou], spider: ['xiaoshao', kin.xiaoshao], cave_spider: ['biqian', kin.biqian], husk: ['hanba', kin.hanba], drowned: ['wuzhiqi', kin.wuzhiqi],
 };
 
 export interface Rigged {

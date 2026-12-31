@@ -3,6 +3,7 @@
 import type { Entity } from '../EntityManager';
 import type { Joint, Joints } from './rig';
 import type { MobX } from './state';
+import { FUSE } from './modelsBeasts2';
 
 const PI = Math.PI;
 const { sin, cos, abs, max, min } = Math;
@@ -78,4 +79,62 @@ function taisui(e: Entity, J: Joints, x: MobX, dt: number): void {
   look(J, 0.35);
 }
 
-export const BEAST_POSES: Record<string, (e: Entity, J: Joints, x: MobX, dt: number) => void> = { shanxiao, yu, gudiao, taisui };
+/** Trots like a dog; when it is lit the spark runs down its own tail towards it. */
+function huodou(e: Entity, J: Joints, x: MobX, dt: number): void {
+  const t = e.age + x.seed, a = e.limbAmt, w = e.walkCycle * 1.1, lit = e.state === 'fuse', f = lit ? clamp(1 - e.fuseT / 1.5, 0, 1) : 0;
+  x.rest += ((lit ? 1 : 0) - x.rest) * min(1, 7 * dt);
+  for (let i = 0; i < 4; i++) rot(J[DOG[i]], sin(w + (i === 0 || i === 3 ? 0 : PI)) * 0.6 * a, 0, x.rest * (i % 2 ? 0.16 : -0.16));
+  J.body.position.y = J.body.p0.y + abs(sin(w)) * 0.05 * a + sin(t * 2) * 0.008 - x.rest * 0.06;
+  rot(J.body, x.rest * -0.06, 0, sin(e.age * 46) * f * 0.03);
+  J.tail.rotation.set(J.tail.r0.x + sin(t * 1.6) * 0.05 + sin(w * 2) * 0.04 * a, 0, sin(t * 1.1) * 0.07 * (1 - x.rest));
+  // what has burnt is gone
+  const at = (1 - f) * (FUSE.length - 1), i = min(FUSE.length - 2, Math.floor(at)), u = at - i;
+  for (let q = 1; q < FUSE.length; q++) { const s = q <= at + 0.5 ? 1 : 0.001; J[`seg${q}`].scale.set(s, s, s); }
+  const end = FUSE[FUSE.length - 1], A = FUSE[i], B = FUSE[i + 1], m = J.ember;
+  m.position.set(m.p0.x, m.p0.y + (A[1] + (B[1] - A[1]) * u - end[1]) / 16, m.p0.z + (A[2] + (B[2] - A[2]) * u - end[2]) / 16);
+  const g = 0.9 + sin(t * 17) * 0.1 + f * 0.5; m.scale.set(g, g, g);
+  look(J, 0.8);
+  J.jaw.rotation.x = J.jaw.r0.x - x.rest * 0.4 - (x.voice > 0 ? 0.35 : 0);
+}
+const DOG = ['legFL', 'legFR', 'legBL', 'legBR'];
+
+/** A little weight slung between eight stilts: the legs step, the body only sways. */
+const stilts = (reach: number) => (e: Entity, J: Joints, x: MobX): void => {
+  const w = e.walkCycle * 1.1, a = e.limbAmt, t = e.age + x.seed, hit = e.swingT > 0 ? sin((1 - min(1, e.swingT / 0.3)) * PI) : 0;
+  for (let i = 0; i < 4; i++) for (let s = 0; s < 2; s++) {
+    const ph = w + (i % 2 ? PI : 0) + (s ? PI : 0), up = max(0, cos(ph)) * a, side = s ? 1 : -1;
+    rot(J[STILT[i][s]], i === 0 ? hit * 0.5 : 0, sin(ph) * reach * a, side * (up * 0.2 + sin(t * 1.2 + i) * 0.012));
+    rot(J[STILT[i][s + 2]], 0, 0, side * up * -0.12);
+  }
+  J.body.position.y = J.body.p0.y + sin(t * 1.5) * 0.03 + sin(w * 2) * 0.02 * a - hit * 0.12;
+  rot(J.body, hit * 0.35 + (e.state === 'chase' ? 0.08 : 0), 0, sin(t * 0.9) * 0.05 + sin(w) * 0.05 * a);
+  look(J, 0.6);
+};
+const STILT = [0, 1, 2, 3].map((i) => [`leg${i}R`, `leg${i}L`, `shin${i}R`, `shin${i}L`]);
+
+/** Runs like the wind, arms streaming behind, the great mask held level. */
+function hanba(e: Entity, J: Joints, x: MobX, dt: number): void {
+  const t = e.age + x.seed, a = e.limbAmt, w = e.walkCycle * 0.9, k = min(1, 9 * dt), hit = strike(e), hunt = e.state === 'chase';
+  rot(J.legL, sin(w) * a); rot(J.legR, -sin(w) * a); rot(J.kneeL, -max(0, cos(w)) * 0.9 * a); rot(J.kneeR, -max(0, -cos(w)) * 0.9 * a);
+  J.body.position.y = J.body.p0.y + abs(sin(w)) * 0.06 * a + sin(t * 1.6) * 0.008;
+  to(J.body, k, -0.3 * a - hit * 0.3, sin(w) * 0.08 * a);
+  to(J.armL, k, -1.1 * a + hit * 2.6 + sin(t) * 0.05, 0, -0.1 * a); to(J.armR, k, -1.1 * a + hit * 2.6 - sin(t) * 0.05, 0, 0.1 * a);
+  look(J, 0.5); J.head.rotation.x += 0.25 * a;
+  // the eyes slide out at you once it has seen you
+  const out = hunt ? 0 : 0.14 + sin(t * 0.9) * 0.04;
+  J.orbL.position.z += (J.orbL.p0.z + out - J.orbL.position.z) * k; J.orbR.position.z += (J.orbR.p0.z + out - J.orbR.position.z) * k;
+}
+
+/** An ape that sends its head on ahead: the neck sways, coils back and strikes. */
+function wuzhiqi(e: Entity, J: Joints, x: MobX, dt: number): void {
+  const t = e.age + x.seed, a = e.limbAmt, w = e.walkCycle, k = min(1, 8 * dt), hit = strike(e), hunt = e.state === 'chase';
+  rot(J.legL, sin(w) * 0.7 * a); rot(J.legR, -sin(w) * 0.7 * a);
+  J.body.position.y = J.body.p0.y + abs(sin(w)) * 0.05 * a + sin(t * 1.3) * 0.01; to(J.body, k, hunt ? -0.08 : 0, sin(w) * 0.08 * a);
+  to(J.armL, k, -sin(w) * 0.5 * a + hit * 0.6); to(J.armR, k, sin(w) * 0.5 * a + hit * 0.6);
+  const lean = hunt ? 0.05 : 0;
+  for (let i = 0; i < 4; i++) to(J[`neck${i}`], k, (i < 2 ? -1 : 1) * lean * 1.5 - hit * 0.3 + sin(t * 1.1 - i * 0.7) * 0.05, 0, sin(t * 0.8 - i * 0.8) * 0.09);
+  look(J, 0.7); J.head.rotation.x += hit * 0.9;
+  J.jaw.rotation.x = J.jaw.r0.x - 0.05 - hit * 0.5 - (x.voice > 0 ? 0.4 : 0);
+}
+
+export const BEAST_POSES: Record<string, (e: Entity, J: Joints, x: MobX, dt: number) => void> = { shanxiao, yu, gudiao, taisui, bingyu: yu, huodou, xiaoshao: stilts(0.3), biqian: stilts(0.4), hanba, wuzhiqi };
