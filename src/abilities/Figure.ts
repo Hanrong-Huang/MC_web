@@ -24,21 +24,23 @@ void main() {
 }`;
 const FRAG = /* glsl */ `
 varying vec3 vN; varying vec3 vP; varying vec4 vFog;
-uniform float uK; uniform float uTime;
+uniform float uK; uniform float uTime; uniform float uFar;
 void main() {
   // one dot in every few, on a grid that stays put on the picture; bands run down it slowly
   vec2 g = mod(floor(gl_FragCoord.xy / 2.0), 4.0);
   float bay = mod(g.x * 2.0 + g.y * 3.0 + floor(g.y / 2.0) * 5.0, 8.0) / 8.0;
   float band = 0.5 + 0.5 * sin(floor(vP.y * 16.0) * 0.55 + uTime * 2.4);
-  if (bay >= uK * (0.2 + 0.14 * band)) discard;
-  vec3 c = vec3(0.42, 0.29, 0.13) * (0.55 + 0.45 * max(0.0, vN.y * 0.6 + vN.x * 0.25 + 0.4));
+  // brass dots for the night, dark ones between them for bright ground; closer together far off, where few are left
+  float gold = 0.2 + 0.14 * band + 0.1 * uFar;
+  if (bay >= uK * (gold + 0.2 + 0.2 * uFar)) discard;
+  vec3 c = bay < uK * gold ? vec3(0.42, 0.29, 0.13) * (0.55 + 0.45 * max(0.0, vN.y * 0.6 + vN.x * 0.25 + 0.4)) : vec3(0.055, 0.032, 0.014);
   gl_FragColor = vec4(mix(c, vFog.rgb, vFog.a), 1.0);
   #include <colorspace_fragment>
 }`;
 
 export class Figure {
   private mesh: THREE.Mesh;
-  private u = { ...skyUniforms(), uK: { value: 0 }, uTime: { value: 0 }, uFogP: ENV.uFogP, uMist: ENV.uMist };
+  private u = { ...skyUniforms(), uK: { value: 0 }, uTime: { value: 0 }, uFar: { value: 0 }, uFogP: ENV.uFogP, uMist: ENV.uMist };
   private k = 0;
   private at = { x: 0, y: 0, z: 0, yaw: 0 };
 
@@ -70,7 +72,7 @@ export class Figure {
     const m = this.mesh;
     m.visible = this.k > 0.03;
     if (!m.visible) return;
-    this.u.uK.value = this.k; this.u.uTime.value += dt;
+    this.u.uK.value = this.k; this.u.uFar.value = Math.max(0, Math.min(1, (far - 5) / 9)); this.u.uTime.value += dt;
     m.position.set(this.at.x, this.at.y, this.at.z); m.rotation.y = this.at.yaw;
   }
   dispose(): void { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); }

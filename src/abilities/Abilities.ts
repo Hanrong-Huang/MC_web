@@ -351,6 +351,7 @@ export class Abilities {
     this.sky = -1; this.falling = false;
     p.untouchable = true;
     this.slam = new Slam(p, this.host.world, high, (n) => this.struck(n), (f) => this.phase(f));
+    if (this.slam.phase === 'drop') this.sign(this.slam); // (from the air it goes straight down: the sign comes with it)
     this.on!.t = this.on!.total = 9;
     return true;
   }
@@ -365,11 +366,13 @@ export class Abilities {
     if (f === 'drop') h.hand?.play('fist');
     if (f === 'rise') { sound(h.audio, 'over', 0, 0.7); h.hand?.play('over'); }
     if (f === 'back') { sound(h.audio, 'back', 0, 0.8); h.hand?.play('back'); this.brass(p.pos.x, p.pos.y + 0.6, p.pos.z, 10); }
-    if ((f === 'hang' || f === 'drop') && s) { // where it will come down
-      const y = s.ground(), n = s.n;
-      s.mark.x = p.pos.x; s.mark.y = y + 0.03; s.mark.z = p.pos.z;
-      if (f === 'hang') effects.marks?.add({ kind: M.RING, x: p.pos.x, y: y + 0.03, z: p.pos.z, w: BLOWS[n].r * 2, h: BLOWS[n].r * 2, life: 0.75, grow: 1, color: 0xb98a42, a: 0.5, grid: 16, flat: true, on: s.mark });
-    }
+    if (f === 'hang' && s) this.sign(s);
+  }
+  /** A ring on the ground: where it will come down, and how far the blow reaches. */
+  private sign(s: Slam): void {
+    const p = this.host.player, r = BLOWS[s.n].r * 2;
+    s.mark.x = p.pos.x; s.mark.y = s.ground() + 0.03; s.mark.z = p.pos.z;
+    effects.marks?.add({ kind: M.RING, x: s.mark.x, y: s.mark.y, z: s.mark.z, w: r, h: r, life: 0.75, grow: 1, color: 0xb98a42, a: 0.5, grid: 16, flat: true, on: s.mark });
   }
   /** It comes down for the `n`th time. */
   private struck(n: number): void {
