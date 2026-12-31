@@ -103,7 +103,7 @@ export class Court {
     // (whoever stands there is thrown clear first)
     { const p = this.run.player, dx = p.pos.x - h.x, dz = p.pos.z - h.z, l = Math.hypot(dx, dz); if (p.up === up && l < R + 1.6) { const ux = l > 0.1 ? dx / l : 0, uz = l > 0.1 ? dz / l : 1; p.pos.x = h.x + ux * (R + 1.8); p.pos.z = h.z + uz * (R + 1.8); p.vel.x = ux * 4; p.vel.z = uz * 4; } }
     this.run.sfx('fall', { x: h.x, y: up > 0 ? LOW : HIGH, z: h.z, pitch: -4 });
-    for (let i = 0; i < 3; i++) { const u = i * 2.09 + stage, s = i % 2 ? -1 : 1; this.run.actors.add(load, h.x + Math.cos(u) * 8, s > 0 ? LOW : HIGH, h.z + Math.sin(u) * 8, s as 1 | -1, u); }
+    if (!this.run.party || this.run.party.leads) for (let i = 0; i < 3; i++) { const u = i * 2.09 + stage, s = i % 2 ? -1 : 1; this.run.actors.add(load, h.x + Math.cos(u) * 8, s > 0 ? LOW : HIGH, h.z + Math.sin(u) * 8, s as 1 | -1, u); }
   }
   private rip(all = false): void {
     const w = this.run.world;
@@ -182,8 +182,11 @@ export class Court {
   }
 
   /** You are in; the way back is shut, and there it comes. */
-  private meet(): void {
-    const again = !!this.bag().court;
+  /** `told`: somebody else is in there already, and it has been through so many stages. */
+  meet(told?: number): void {
+    const party = this.run.party, again = !!this.bag().court;
+    if (party && !party.leads && told === undefined) { if (this.run.t - this.asked > 0.4 || this.run.t < this.asked) { this.asked = this.run.t; party.level('meet'); } return; }
+    if (this.state !== 'wait') return;
     this.bag().court = 1;
     this.state = 'intro'; this.t = 0;
     for (const w of this.walls) w.shut = true;
@@ -191,16 +194,27 @@ export class Court {
     for (const l of this.lamps.all) l.want = l.post ? 0.12 : 0;
     this.pack.clear();
     this.ray = new Ray(this.run, this.pack, this.signs, this.hall, this.hearts, this.pull, (n) => this.tear(n));
-    { const stage = Math.min(2, this.bag().stage ?? 0); this.ray.begin(again, stage); this.paid = 1 + stage; }
+    if (party) { this.ray.led = party.leads; this.ray.maxHp = Math.round(760 * (1 + 0.6 * (party.size - 1))); }
+    { const stage = Math.min(2, told ?? this.bag().stage ?? 0); this.ray.begin(again, stage); this.paid = 1 + stage; this.from = stage; }
+    this.in_ = this.within();
     if (!again) this.run.host.save();
   }
 
   /** Nobody leaves by the doors while it lasts. */
   private hold(): void {
     const p = this.run.player, a = this.hall.z + this.hall.r + 1, b = this.hall.z - this.hall.r - 1;
+    if (this.run.party) { // (friends may come in later: the light lets them through, one way)
+      if (this.within()) this.in_ = true; else if (Math.abs(p.pos.z - this.hall.z) > this.hall.r + 4) this.in_ = false;
+      if (!this.in_) return;
+    }
     if (Math.abs(p.pos.x - this.hall.x) > 4) return;
     if (p.pos.z > a) { p.pos.z = a; p.vel.z = Math.min(0, p.vel.z); } else if (p.pos.z < b) { p.pos.z = b; p.vel.z = Math.max(0, p.vel.z); }
   }
+
+  private in_ = true; private asked = -9;
+  /** the stage it began with */
+  from = 0;
+  private within(): boolean { const p = this.run.player.pos; return Math.hypot(p.x - this.hall.x, p.z - this.hall.z) < this.hall.r; }
 
   private fight(dt: number): void {
     const run = this.run, ray = this.ray!;

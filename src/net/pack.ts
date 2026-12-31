@@ -11,12 +11,12 @@ export const q = (v: number): number => Math.round(v * POS);
 export const qa = (a: number): number => ((Math.round(a / TURN * 256) % 256) + 256) % 256;
 export const unqa = (n: number): number => (n > 128 ? n - 256 : n) / 256 * TURN;
 
-const F = { sneak: 1, dead: 2, riding: 4, sleeping: 8, creative: 16 } as const;
+const F = { sneak: 1, dead: 2, riding: 4, sleeping: 8, creative: 16, rift: 32 } as const;
 
 /** [x, y, z, yaw, pitch, flags, held, swing, dimension, view] */
 export function packPose(p: Pose): number[] {
   const f = (p.sneak ? F.sneak : 0) | (p.dead ? F.dead : 0) | (p.riding ? F.riding : 0) | (p.sleeping ? F.sleeping : 0) |
-    (p.mode === 'creative' ? F.creative : 0);
+    (p.mode === 'creative' ? F.creative : 0) | (p.rift ? F.rift : 0);
   return [q(p.x), q(p.y), q(p.z), qa(p.yaw), Math.round(p.pitch * 100), f, p.held, p.swing, DIMS.indexOf(p.dim), p.view ?? 8];
 }
 
@@ -30,7 +30,7 @@ export function unpackPose(a: unknown): Pose | null {
   return {
     x: x / POS, y: y / POS, z: z / POS, yaw: unqa(yaw), pitch: pitch / 100, dim, view,
     sneak: !!(f & F.sneak), dead: !!(f & F.dead), riding: !!(f & F.riding), sleeping: !!(f & F.sleeping),
-    mode: f & F.creative ? 'creative' : 'survival', held, swing,
+    mode: f & F.creative ? 'creative' : 'survival', held, swing, ...(f & F.rift ? { rift: true } : {}),
   };
 }
 

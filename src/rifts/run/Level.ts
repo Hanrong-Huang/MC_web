@@ -11,6 +11,7 @@ import type { RiftBoss } from './Boss';
 import type { Cast } from '../folk/cast';
 import type { Feat } from './Great';
 import type { Run } from './Run';
+import type { Shared } from '../together/Party';
 
 /** Air and light of a place (all colours linear). */
 export interface Air {
@@ -156,5 +157,7 @@ export abstract class Level {
   readonly prize: { item: number; note: Msg; clue: string } | null = null;
   /** seconds and falls for a gold medal (twice the time, or three falls more: silver) */
   readonly par: [number, number] = [1500, 2];
+  /** What friends who play it together share of it (together/). Null: this one is for one alone so far. */
+  get shared(): Shared | null { return null; }
   abstract dispose(): void;
 }

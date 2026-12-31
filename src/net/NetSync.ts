@@ -24,7 +24,7 @@ import type { ChestSave, FurnaceSave } from '../engine/Persistence';
 import type { NetClient } from './NetClient';
 import { Chunk, chunkKey } from '../engine/Chunk';
 import { cellHash } from './pack';
-import { DIMS, type CellState, type Dim, type PlayerSave, type ServerMsg } from './protocol';
+import { DIMS, isDim, type CellState, type Dim, type PlayerSave, type ServerMsg } from './protocol';
 
 export interface SyncHooks {
   /** light a tracked fire (so it burns out like a local one); false = not possible */
@@ -87,7 +87,7 @@ export class NetSync {
   }
 
   private mark(d: Dim, k: string): void {
-    if (this.depth > 0 && !this.applying) this.touched.set(`${d}|${k}`, { d, k });
+    if (this.depth > 0 && !this.applying && isDim(d)) this.touched.set(`${d}|${k}`, { d, k });
   }
 
   /** A block changed (World.onBlockChanged). */
@@ -120,7 +120,7 @@ export class NetSync {
    *  furnace. The authoritative cell is applied before this resolves. */
   acquireContainer(d: Dim, k: string): Promise<ContainerLeaseResult> {
     const id = `${d}|${k}`;
-    if (this.heldContainer === id) return Promise.resolve({ ok: true });
+    if (this.heldContainer === id || !isDim(d)) return Promise.resolve({ ok: true }); // (in a rift it is nobody's but yours)
     const waiting = this.pendingContainer.get(id);
     if (waiting) return waiting.promise;
 
@@ -205,6 +205,7 @@ export class NetSync {
    *  ordering guarantees the server observes that snapshot before `close`. */
   releaseContainer(d: Dim, k: string): void {
     const id = `${d}|${k}`;
+    if (!isDim(d)) return;
     if (this.heldContainer === id) this.heldContainer = null;
     // A block-change hook can close the HUD from inside an outer capture
     // (fire/explosion). Its final AIR/no-BE cell must precede the unlock.

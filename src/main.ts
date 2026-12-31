@@ -72,6 +72,7 @@ import type { App } from './app';
 import type { Bench } from './Bench';
 import { NetGame } from './net/NetGame';
 import { Rifts } from './rifts/Rifts';
+import { Band } from './rifts/together/Band';
 import { RIFT, RIFT_NAMES } from './rifts/ids';
 import { homeOf, riftMap } from './rifts/build';
 import type { Run } from './rifts/run/Run';
@@ -231,8 +232,10 @@ export class Game {
   private campfires = new Campfires();
   /** Nether pass: biome air, portal sheets + travel, respawn anchor, portal compass */
   private nether!: NetherController;
-  /** the rifts of this world (null in multiplayer) */
+  /** the rifts of this world */
   private rifts: Rifts | null = null;
+  /** ... and in a shared world, the friends who go in with you */
+  private band: Band | null = null;
   /** what the rifts have taught (null in multiplayer) */
   private abilities: Abilities | null = null;
   /** what beaten rifts leave in this world, the trophies and the gear from them */
@@ -338,7 +341,8 @@ export class Game {
       world: this.world, player: this.player, renderer: this.renderer, audio: this.audio, entities: this.entities,
       toast: (text) => this.hud.toast(text), unlock: (id) => this.adv.unlock(id), clearBedSpawn: () => { this.spawnPoint = null; },
     }, app.root);
-    if (!net) this.rifts = new Rifts({
+    const band = this.band = net ? new Band({ get id() { return net.id; }, get open() { return net.open; }, name: net.name, send: (x) => net.send(x, true) }) : null;
+    this.rifts = new Rifts({
       root: app.root, world: this.world, player: this.player, renderer: this.renderer, audio: this.audio, entities: this.entities, input: this.input,
       playing: () => this.state === 'playing' && !this.jumping,
       toast: (x) => this.hud.toast(x),
@@ -352,9 +356,10 @@ export class Game {
       give: (items) => { this.restorePendingItems(items); },
       campfires: (put) => this.campfires.of(RIFT, put),
       won: (id) => this.echoes?.won(id),
+      ...(band ? { band, friend: (id, pose) => this.remotes?.visit(id, pose), swings: () => this.swingCount } : {}),
     });
     if (this.rifts) { const r = this.rifts; this.entities.pets.riftOpen = () => r.home; }
-    if (this.rifts && !bench) {
+    if (this.rifts && !bench && !net) { // (in a shared world your abilities and what a beaten rift changes outside stay out for now)
       this.abilities = new Abilities({
         root: app.root, scene: this.renderer.scene, world: this.world, player: this.player, audio: this.audio, entities: this.entities, input: this.input, rifts: this.rifts,
         playing: () => this.state === 'playing' && !this.jumping, toast: (x) => this.hud.toast(x),
@@ -843,6 +848,7 @@ export class Game {
     net.follow(() => (this.state === 'loading' ? null : this.makePose()));
     this.chat.add(null, m('Connected to "{world}" as {name} — {n} online. Press {key} to chat.', { world: w.world, name: w.name, n: w.players.length + 1, key: keyMsg(bindingFor('chat')) }));
     net.listen((m) => this.onNet(m));
+    this.netGame.onBack = (fresh) => this.band?.back(fresh);
     this.netGame.greet();
   }
 
@@ -877,7 +883,7 @@ export class Game {
   }
 
   private onNet(m: ServerMsg): void {
-    if (this.disposed || this.netGame?.handle(m)) return;
+    if (this.disposed || this.band?.handle(m) || this.netGame?.handle(m)) return;
     switch (m.t) {
       case 'join': this.remotes?.add(m.id, m.name); break;
       case 'leave': this.remotes?.remove(m.id); break;
@@ -926,7 +932,9 @@ export class Game {
 
   /** Where we are and what we look like doing it (NetClient decides when it goes out). */
   private makePose(): Pose {
-    const p = this.player;
+    const p = this.player, gate = this.rifts?.outside();
+    // (in a rift you are nowhere to be seen out here)
+    if (gate) return { x: gate.x, y: gate.y, z: gate.z, yaw: 0, pitch: 0, dim: gate.dim, view: 2, sneak: false, held: 0, swing: 0, dead: false, riding: false, sleeping: false, mode: p.mode, rift: true };
     return {
       x: Math.round(p.pos.x * 100) / 100, y: Math.round(p.pos.y * 100) / 100, z: Math.round(p.pos.z * 100) / 100,
       yaw: Math.round(p.yaw * 1000) / 1000, pitch: Math.round(p.pitch * 1000) / 1000,
@@ -938,13 +946,14 @@ export class Game {
 
   /** The per-player part of the save, kept by the server under your name. */
   private buildPlayerSave(includeActiveCatchers = false): PlayerSave {
-    const pendingItems = this.pendingSaveItems(includeActiveCatchers);
+    const pendingItems = this.pendingSaveItems(includeActiveCatchers), outside = this.rifts?.outside(), rifts = this.rifts?.serialize();
     return {
       gameMode: this.player.mode,
-      player: this.player.serialize(),
+      player: { ...this.player.serialize(), ...(outside ? { x: outside.x, y: outside.y, z: outside.z, yaw: outside.yaw, pitch: outside.pitch } : {}) },
       inventory: this.player.inventory.serialize(),
       ...(pendingItems.length ? { pendingItems } : {}),
-      dimension: this.world.dimension,
+      dimension: outside?.dim ?? this.world.dimension,
+      ...(rifts ? { rifts } : {}),
       ...(this.spawnPoint ? { spawn: { ...this.spawnPoint } } : {}),
       advancements: this.adv.serialize(),
       pets: this.entities.savePets(),
@@ -1285,7 +1294,7 @@ export class Game {
     if (!this.net || !this.remotes) return { title: t('Single player'), rows: [me] };
     const rows = [me, ...this.remotes.list().map((r) => ({
       name: r.name,
-      note: r.pose ? (r.pose.dim === 'nether' ? t('Nether') : t('{n} m', { n: Math.round(Math.hypot(r.pose.x - this.player.pos.x, r.pose.z - this.player.pos.z)) })) : '',
+      note: r.pose ? (r.pose.rift ? t('In a rift') : r.pose.dim === 'nether' ? t('Nether') : t('{n} m', { n: Math.round(Math.hypot(r.pose.x - this.player.pos.x, r.pose.z - this.player.pos.z)) })) : '',
     }))];
     return { title: t('{world} — {n} online', { world: this.net.welcome.world, n: rows.length }), rows };
   }
@@ -2382,7 +2391,7 @@ export class Game {
    *  only players expected to have that chunk loaded participate, so a distant
    *  lower-id client cannot freeze a furnace it cannot see. */
   private isSimulationAuthority(x?: number, z?: number): boolean {
-    if (!this.net) return true;
+    if (!this.net || this.rifts?.inside) return true;
     let owner = this.net.id;
     const cx = x === undefined ? 0 : Math.floor(x / CX);
     const cz = z === undefined ? 0 : Math.floor(z / CZ);
@@ -2394,7 +2403,7 @@ export class Game {
         owner = Math.min(owner, other.id);
         continue;
       }
-      if (pose.dim !== this.world.dimension) continue;
+      if (pose.dim !== this.world.dimension || pose.rift) continue;
       if (x !== undefined && z !== undefined) {
         const radius = Math.max(2, Math.min(32, Math.floor(pose.view ?? 8))) + 3;
         const dx = Math.floor(pose.x / CX) - cx;
@@ -2410,12 +2419,12 @@ export class Game {
    *  that actual coverage, rather than chunk view distance, when suppressing a
    *  duplicate sample from another nearby client. */
   private isRandomTickAuthority(x: number, z: number): boolean {
-    if (!this.net) return true;
+    if (!this.net || this.rifts?.inside) return true;
     let owner = this.net.id;
     for (const other of this.remotes?.list() ?? []) {
       const pose = other.pose;
       if (!pose) { owner = Math.min(owner, other.id); continue; }
-      if (pose.dim !== this.world.dimension || Math.abs(pose.x - (x + 0.5)) > 17 ||
+      if (pose.dim !== this.world.dimension || pose.rift || Math.abs(pose.x - (x + 0.5)) > 17 ||
         Math.abs(pose.z - (z + 0.5)) > 17) continue;
       owner = Math.min(owner, other.id);
     }

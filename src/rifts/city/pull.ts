@@ -99,7 +99,7 @@ export class Pull {
     if (p.up !== this.side) { this.side = p.up; if (run.flip.since < 0.2 && !p.dead) this.turned(); }
     for (const a of run.actors.list) {
       if (a.dead || a.n.hurl) continue; // (heave.ts has it)
-      if (a.n.over) this.fall(a, dt); else {
+      if (a.n.over && (!run.party || run.party.owns(a))) this.fall(a, dt); else {
         // what would come along shows it, more so while you are off the ground
         const on = live && this.near(a) && this.goes(a), k = a.n.blue = clamp01((a.n.blue ?? 0) + (on ? 5 : -5) * dt), q = Math.max(this.lit?.(a) ?? 0, k * (p.onGround ? 0.5 : 1));
         a.dye = q > 0.01 ? [1 + (TINT[0] - 1) * q, 1 + (TINT[1] - 1) * q, 1 + (TINT[2] - 1) * q] : null;
@@ -123,6 +123,7 @@ export class Pull {
   }
   /** Off it goes, to the other street. */
   take(a: Actor): void {
+    this.run.party?.claim(a, true);
     a.n.sure = loose(a) && (this.lit?.(a) ?? 0) > 0 ? 1 : 0; // (it was marked: then it strikes, whatever the ray does meanwhile)
     a.n.over = 1; a.n.group = this.group; a.n.came = 0; a.n.lies = 0;
     a.turn(); a.vel.y = 2; (a as { floor: number }).floor = a.up > 0 ? LOW : HIGH;
