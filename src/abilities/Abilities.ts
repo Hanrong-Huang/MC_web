@@ -725,13 +725,14 @@ export class Abilities {
     if ((this.inkT -= dt) > 0) return;
     this.inkT = 0.12;
     for (const e of this.host.entities.entities) {
-      if (e.remote || !this.foe(e)) continue; // (those a friend looks after, they slow down)
+      const wee = this.wee && !!this.on;
+      if ((e.remote && !wee) || !this.foe(e)) continue; // (those a friend looks after, they slow down)
       for (const b of this.bridges) {
         const h = b.at(e.pos.x, e.pos.z, 0.15 + e.box.w / 2);
         if (h === null || e.pos.y > h + 1.2 || e.pos.y + e.box.h < h - 0.4) continue;
         if (e.slow < 0.4) this.drops(e.pos.x, e.pos.y + e.box.h * 0.5, e.pos.z, 6);
         e.slow = Math.max(e.slow, 3);
-        if (this.wee && this.on) this.tiny.take(e);
+        if (wee) this.tiny.take(e);
         break;
       }
     }
