@@ -9,6 +9,7 @@ import type { Player } from '../../engine/Player';
 import type { Renderer } from '../../engine/Renderer';
 import type { World } from '../../engine/World';
 import { def } from '../../engine/Blocks';
+import { isOrb } from '../../engine/pets/items';
 import { reducedMotion } from '../../engine/ease';
 import { m, type Msg } from '../../i18n';
 import { RiftAudio, type BossMood, type RiftSfx, type SfxAt } from '../audio';
@@ -299,7 +300,9 @@ export class Run implements PlayerRules {
     return true;
   }
   /** A finger on the world hits, rather than uses what is in the hand. */
-  fights(): boolean { return this.home ? this.view.away || this.combat.near(5) : (this.view.away || this.seal.state !== 'none' || this.combat.near(5)); }
+  fights(): boolean { return this.home ? this.view.away || this.combat.near(5) : (this.view.away || this.seal.state !== 'none' || this.combat.near(5) || this.close()); }
+  /** Somebody comes at you, from whichever side: a tap is a blow then, wherever it lands (an orb in the hand is still thrown). */
+  private close(): boolean { const p = this.player.pos; return !isOrb(this.player.heldId()) && this.actors.list.some((a) => !a.dead && a.awake && a.maxHp < 9999 && Math.hypot(a.pos.x - p.x, a.pos.y - p.y, a.pos.z - p.z) < 8); }
   turn(dx: number, dy: number): boolean { return this.view.turn(dx, dy); }
   steer(fwd: number, strafe: number): ReturnType<View['steer']> { return this.view.steer(fwd, strafe); }
   aim(): ReturnType<View['aim']> { return this.view.aim(); }
