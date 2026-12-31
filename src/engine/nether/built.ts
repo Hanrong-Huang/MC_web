@@ -8,6 +8,7 @@ import { HIGH_Y, LOW_Y, N } from './ids';
 import { cityNear, drawCities } from './cities';
 import { clear, put, squares } from './grow';
 import { GLASS, type LandGen } from './LandGen';
+import { cliffsNear } from './updraught';
 
 export function drawBuilt(g: LandGen, c: Chunk): void {
   flatRuins(g, c);
@@ -20,7 +21,7 @@ export function drawBuilt(g: LandGen, c: Chunk): void {
 function flatRuins(g: LandGen, c: Chunk): void {
   squares(g, c, 0x7600, 42, 7, 0.75, (x, z, r) => {
     const f = g.standAt(x, z, LOW_Y - 4, 60);
-    if (f < LOW_Y + 2 || f > HIGH_Y - 3) return;
+    if (f < LOW_Y + 2 || f > HIGH_Y - 3 || cliffsNear(g, x, z, 27).length) return; // (never across a gutter)
     const w = 3 + ((r() * 2) | 0), d = 3 + ((r() * 2) | 0), door = (r() * 4) | 0;
     for (let dz = -d; dz <= d; dz++) for (let dx = -w; dx <= w; dx++) {
       const wall = Math.abs(dx) === w || Math.abs(dz) === d, h = hash3(g.seed ^ 0x7604, x + dx, 1, z + dz), post = Math.abs(dx) === w && Math.abs(dz) === d;

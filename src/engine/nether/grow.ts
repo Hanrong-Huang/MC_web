@@ -9,6 +9,7 @@ import { B } from '../Blocks';
 import { hash2, hash3, mulberry32 } from '../Noise';
 import { DRY_Y, HIGH_Y, LOW_Y, N } from './ids';
 import { drawBellows, groundIll } from './bellows';
+import { cliffsNear, drawCliffs } from './updraught';
 import { BONE, GLASS, HEARTH, MOSS, UPFLOW, type LandGen } from './LandGen';
 
 /** cells a thing may grow into */
@@ -58,6 +59,7 @@ export function growPlaces(g: LandGen, c: Chunk, floors: number[], ceils: number
   if (near(MOSS, 14)) giantCaps(g, c);
   if (near(BONE, 34)) skeletons(g, c);
   if (near(UPFLOW, 20)) falls(g, c);
+  drawCliffs(g, c);
   glowstone(c, rand, 2);
 }
 const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]];
@@ -242,7 +244,7 @@ function skeletons(g: LandGen, c: Chunk): void {
 /** Lava running up a cliff, and an old platform hanging above where it ends. */
 export interface Fall { x: number; z: number; y0: number; y1: number; dx: number; dz: number }
 export function fallIn(g: LandGen, x: number, z: number): Fall | null {
-  if (g.indexAt(x, z) !== UPFLOW) return null;
+  if (g.indexAt(x, z) !== UPFLOW || cliffsNear(g, x, z, 27).length) return null; // (the vessels have their cliff to themselves)
   const foot = g.standAt(x, z, LOW_Y - 6, 62);
   if (foot < 0) return null;
   for (const [dx, dz] of SIDES) {
@@ -259,6 +261,13 @@ export function fallIn(g: LandGen, x: number, z: number): Fall | null {
   }
   return null;
 }
+/** The falls run all the way up again: the rest of each, where it was left out. */
+export function flows(g: LandGen, c: Chunk): void {
+  squares(g, c, 0x7500, 14, 18, 0.95, (x, z, r) => {
+    const f = fallIn(g, x, z), wide = 1 + ((r() * 3) | 0);
+    if (f) for (let p = -1; p <= wide; p++) for (let y = f.y0 + Math.round((f.y1 - f.y0) * 0.4); y < f.y1; y++) put(c, f.x + f.dz * p, y, f.z + f.dx * p, N.UPFLOW);
+  });
+}
 function falls(g: LandGen, c: Chunk): void {
   squares(g, c, 0x7500, 14, 18, 0.95, (x, z, r) => {
     const f = fallIn(g, x, z);
@@ -266,7 +275,9 @@ function falls(g: LandGen, c: Chunk): void {
     const wide = 1 + ((r() * 3) | 0);
     for (let p = -1; p <= wide; p++) {
       const X = f.x + f.dz * p, Z = f.z + f.dx * p;
-      for (let y = f.y0 - 1; y < f.y1; y++) {
+      // (cold, the fire gives out not half way up)
+      const y1 = g.cold ? f.y0 + Math.round((f.y1 - f.y0) * 0.4) : f.y1;
+      for (let y = f.y0 - 1; y < y1; y++) {
         if (y < f.y0) put(c, X, y, Z, y > HIGH_Y ? B.LAVA : N.TIDE, true);
         else put(c, X, y, Z, N.UPFLOW);
       }

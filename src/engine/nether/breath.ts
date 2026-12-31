@@ -22,7 +22,20 @@ export function setPod(i: number, p: Pod | null, full: number, ill: boolean): vo
   v.set(p.x, p.y, p.z, Math.round(p.r * 4) + (ill ? 64 : 0) + Math.min(0.98, Math.max(0.01, full)));
 }
 
+const front = new THREE.Vector4(0, 0, 0, 0);
+(front as unknown as { clone: () => THREE.Vector4 }).clone = () => front;
+/** Fire on its way up from a point, and how far it has come (w; 0: nowhere on its way). */
+export const BEAT: { value: THREE.Vector4 } = { value: front };
+
 export const BREATH_GLSL = /* glsl */ `
+uniform vec4 uBeat;
+/** how brightly a vessel shines just now: two beats close together, running upward */
+float beatAt(vec3 at) {
+  float p = fract(uTime * 0.62 - at.y * 0.034 + sin(at.x * 0.05) * 0.06 + sin(at.z * 0.05) * 0.06);
+  float b = 0.5 + 0.62 * exp(-5.0 * p) + 0.42 * exp(-6.0 * fract(p + 0.76));
+  if (uBeat.w > 0.0) { float d = distance(at, uBeat.xyz); if (d < 64.0) b = d > uBeat.w ? 0.0 : b + 0.9 * exp((d - uBeat.w) * 0.35); }
+  return b;
+}
 uniform vec4 uPods[${PODS_MAX}];
 /** where a corner of a sac is just now, and how brightly it shines */
 vec4 breathe(vec3 at) {

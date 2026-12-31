@@ -1,6 +1,6 @@
 // The haze and light of the five places, keyed like the old biomes' (the music
 // and the ambience beds still go by those names): wastes = Glass Waste, crimson
-// = Hearthwood, warped = Glowmoss Sea, soul = Bone Valley, basalt = Upflow Cliffs.
+// = Bellows Wood, warped = Glowmoss Sea, soul = Bone Valley, basalt = the Updraught.
 
 import * as THREE from 'three';
 import type { Air, NetherBiome } from '../NetherAtmosphere';

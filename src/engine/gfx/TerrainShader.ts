@@ -140,7 +140,7 @@ ${FOG_GLSL}
 void main() {
   vUv2 = uv;
   // flag bits above the block light: 1 sway, 2 lava, 4.. soul share (0-7),
-  // 32.. face (0 none, then +x -x +y -y +z -z), 256 glows by itself, 512 breathes
+  // 32.. face (0 none, then +x -x +y -y +z -z), 256 glows by itself, 512 breathes, 1024 beats
   float f = floor(alight.y * 0.5);
   float torch = alight.y - f * 2.0;
   float sway = mod(f, 2.0);
@@ -162,7 +162,9 @@ void main() {
     wp.x += sin(uTime * 1.7 + ph) * 0.028 * gust;
     wp.z += cos(uTime * 1.3 + ph * 1.21) * 0.022 * gust;
   }
-  if (f > 511.5) { vec4 b = breathe(wp.xyz); wp.xyz = b.xyz; emit *= b.w; torch *= 0.55 + 0.45 * b.w; }
+  float beat = f > 1023.5 ? beatAt(wp.xyz) : 1.0;
+  if (f > 1023.5) { emit *= beat; torch *= 0.25 + 0.75 * min(beat, 1.0); }
+  else if (f > 511.5) { vec4 b = breathe(wp.xyz); wp.xyz = b.xyz; emit *= b.w; torch *= 0.55 + 0.45 * b.w; }
   vWorld = wp.xyz;
   torch = petGlow(torch, wp.xyz);
 
@@ -208,7 +210,7 @@ void main() {
   vLit = max(lit, uAmbient * (0.55 + 0.45 * k));
 
   // slow drift of hue across big surfaces, so a meadow or a cliff never tiles
-  vTint = atint;
+  vTint = atint * (0.2 + 0.8 * min(beat, 1.0));
   if (lava < 0.5) {
     float n = sin(wp.x * 0.37 + wp.z * 0.21) + sin(wp.z * 0.43 - wp.x * 0.17 + 1.7) + sin((wp.x + wp.z) * 0.093 + wp.y * 0.41);
     vTint *= 1.0 + n * vec3(0.026, 0.012, -0.022);

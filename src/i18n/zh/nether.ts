@@ -1,7 +1,7 @@
 // The Nether of the lava tide: its places, blocks, creatures and signs.
 const nether: Record<string, string> = {
   // places
-  'Glass Waste': '琉璃荒原', 'Bellows Wood': '息林', 'Glowmoss Sea': '荧苔海', 'Bone Valley': '巨骨谷', 'Upflow Cliffs': '逆流崖',
+  'Glass Waste': '琉璃荒原', 'Bellows Wood': '息林', 'Glowmoss Sea': '荧苔海', 'Bone Valley': '巨骨谷', 'The Updraught': '回火崖',
   'Sunken Forge': '沉没的锻炉城', 'Rope Market': '悬索集市',
 
   // the tide
@@ -16,6 +16,11 @@ const nether: Record<string, string> = {
   'It\'s all bunged up with soot. This needs a flame.': '口子让烟灰堵死了。得有火。',
   'Lampwicks spit fire. Get one to chase you here, then step aside.': '灯芯灵会喷火。把它引到这儿来，再往旁边让一步。',
   'The ground moved. Only a little.': '脚底下动了一下。',
+
+  // the Updraught
+  'The fire stops here. Any old stone would bridge it.': '火到这儿就断了。随便拿几块石头就能接上。',
+  'Lay stone from one broken end to the other, before the tide comes in.': '从这头到那头铺一条石头，要赶在涨潮前。',
+  'Fire Vein': '火脉', 'Cold Vein': '冷掉的火脉',
 
   // blocks and things
   'Lava Tide': '岩浆潮', 'Upflow': '逆流岩浆', 'Cinderstone': '烬石', 'Shore Stone': '潮线石', 'Glass Sand': '琉璃沙',

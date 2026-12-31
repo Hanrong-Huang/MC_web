@@ -63,7 +63,7 @@ export class Wood {
   save(): WoodSave | undefined { return !this.g.ill ? { ok: 1 } : this.g.healed.size ? { h: [...this.g.healed] } : undefined; }
   /** (before any land is made) */
   load(s: WoodSave | undefined): void {
-    this.h.world.setWood(!s?.ok, Array.isArray(s?.h) ? s!.h.filter((e) => Array.isArray(e) && typeof e[0] === 'string' && Number.isFinite(e[1])) : []);
+    this.h.world.setBody({ ill: !s?.ok, healed: Array.isArray(s?.h) ? s!.h.filter((e) => Array.isArray(e) && typeof e[0] === 'string' && Number.isFinite(e[1])) : [] });
   }
   get ill(): boolean { return this.g.ill; }
   /** trees freed so far */
@@ -147,7 +147,7 @@ export class Wood {
     let bits = (g.healed.get(t.key) ?? 0) | 1 << m.arm;
     if ((bits & t.arms) === t.arms) bits = WHOLE;
     const all = bits === WHOLE;
-    world.setWood(true, [...g.healed.entries()].filter(([k]) => k !== t.key).concat([[t.key, bits]]));
+    world.setBody({ healed: [...g.healed.entries()].filter(([k]) => k !== t.key).concat([[t.key, bits]]) });
     let n = 0;
     for (const q of t.pods) if (q.arm === m.arm) {
       this.fresh.set(q, this.time + 0.15 + n++ * 0.45);
@@ -181,7 +181,7 @@ export class Wood {
     }
     for (const m of t.mouths) for (let i = 0; i < 12; i++) particles.ember(m.x + random(), m.y + 0.5, m.z + random(), 9);
     const all = this.done >= TREES;
-    if (all) { this.h.world.setWood(false, []); this.tell(256, 'The ground moved. Only a little.'); }
+    if (all) { this.h.world.setBody({ ill: false, healed: [] }); this.tell(256, 'The ground moved. Only a little.'); }
     this.spread(t.x, t.z, all);
     this.onWell?.(all);
   }

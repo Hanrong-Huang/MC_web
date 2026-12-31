@@ -30,6 +30,9 @@ const PILLAR = 60;
 
 type Col = Float32Array;
 
+/** How the parts of the land's body are: what is ill, and what has got well in spite of it. */
+export interface Body { ill: boolean; healed: [string, number][]; cold: boolean; joined: string[] }
+
 /** The clock tower's ground: a round floor bare at low tide, and a shelf over
  *  the high-water line behind it. */
 export interface ClockSite {
@@ -63,6 +66,15 @@ export class LandGen {
   ill = false;
   /** the trees that have got well meanwhile, by their square: a bit to a bough */
   readonly healed = new Map<string, number>();
+  /** Are the vessels of the cliffs cold (updraught.ts), and which are joined again? */
+  cold = false;
+  readonly joined = new Set<string>();
+  /** all of that in one, for the workers */
+  get body(): Body { return { ill: this.ill, healed: [...this.healed], cold: this.cold, joined: [...this.joined] }; }
+  set body(b: Body) {
+    this.ill = b.ill; this.healed.clear(); for (const [k, v] of b.healed) this.healed.set(k, v);
+    this.cold = b.cold; this.joined.clear(); for (const k of b.joined) this.joined.add(k);
+  }
   /** the clock tower's ground, once the world's gates have been worked out */
   site: ClockSite | null = null;
   /** works them out (WorldGenerator sets it) */
@@ -132,7 +144,7 @@ export class LandGen {
     f += (3 + r * 1.6) * smoothstep(-0.26, 0.1, T);
     f += (land - 34.5 + r * roll - r * 1.6) * smoothstep(0.1, 0.2, T);
     // the cliffs: a second step, straight up
-    if (w[UPFLOW] > 0.02) f += w[UPFLOW] * (25 + 6 * r) * smoothstep(0.262, 0.28, T + r * 0.04);
+    if (w[UPFLOW] > 0.02) f += w[UPFLOW] * (27 + 7 * r) * smoothstep(0.13, 0.155, T + r * 0.03);
     // causeways over the deep, bare at low tide only
     const c = Math.abs(n.road.noise(x * 0.0068, z * 0.0068) + 0.12 * n.road.noise(x * 0.03 + 9, z * 0.03));
     if (c < 0.1) f = Math.max(f, 16 + 16.6 * smoothstep(0.1, 0.045, c));

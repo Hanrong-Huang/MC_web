@@ -54,6 +54,8 @@ export function defineNether(r: BlockReg): void {
   add(N.DRY_SOIL, 'dry_hearth_soil', 'Cracked Hearth Soil', 0.6, 'grass', { top: 'dry_hearth_soil_top', bottom: 'cinderstone', sides: 'dry_hearth_soil' }, { tool: 'shovel' });
   add(N.DRY_GRASS, 'dry_embergrass', 'Withered Embergrass', 0, 'grass', all('dry_embergrass'), thin);
   add(N.SOOT, 'soot', 'Soot', 0.3, 'sand', all('soot'), { tool: 'shovel' });
+  add(N.VEIN, 'fire_vein', 'Fire Vein', 1.4, 'stone', all('fire_vein'), pick);
+  add(N.VEIN_COLD, 'cold_vein', 'Cold Vein', 1.4, 'stone', all('cold_vein'), pick);
   add(N.HEARTH_VENT, 'hearth_vent', 'Breath Hole', 2, 'wood', { top: 'hearth_vent', bottom: 'sac_rib', sides: 'sac_rib' }, { tool: 'axe' });
   add(N.EMBERGRASS, 'embergrass', 'Embergrass', 0, 'grass', all('embergrass'), thin);
   add(N.GLOWMOSS, 'glowmoss', 'Glowmoss', 0.5, 'grass', { top: 'glowmoss_top', bottom: 'cinderstone', sides: 'glowmoss' }, { tool: 'shovel' });
@@ -66,7 +68,7 @@ export function defineNether(r: BlockReg): void {
 
   for (const id of [N.EMBERGRASS, N.DRY_GRASS, N.GLOWCAP]) { r.cross.add(id); r.floor.add(id); }
   for (const id of GLASS_NOTES) r.lights.set(id, 9);
-  r.lights.set(N.SAC, 11);
+  r.lights.set(N.SAC, 11).set(N.VEIN, 12);
   r.lights.set(N.UPFLOW, 12).set(N.TIDE_GLASS_ORE, 7).set(N.HEARTH_VENT, 13).set(N.GLOWCAP, 11).set(N.HEARTH_CROWN, 4).set(N.CRUST, 5).set(N.TIDE_GLASS_BLOCK, 10).set(N.GLASS_CRACKED, 5);
 
   r.item({ id: N.TIDE_GLASS, name: 'tide_glass', label: 'Tide Glass', sprite: 'tide_glass' });
