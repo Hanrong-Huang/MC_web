@@ -18,7 +18,7 @@ import { canLockKeys } from '../engine/KeyLock';
 import { getControls, onControlsChange } from '../engine/ControlsSettings';
 import { Action, bindingFor, keyMsg, keySettings, normalizeCode } from '../engine/Keybinds';
 import {
-  scaled, countCanvas, heartIcon, shankIcon, armorIcon, bubbleIcon,
+  scaled, countCanvas, heartIcon, shankIcon, armorIcon, bubbleIcon, stripPiece,
   GUI_ICONS, drawPlayerFigure, Fill,
 } from './Pixel';
 import { el, key, relabel, closeKey, tip, txt } from './dom';
@@ -1075,14 +1075,19 @@ export class HUD {
     this.hungerEl.innerHTML = '';
     this.airEl.innerHTML = '';
     const fill = (v: number): Fill => (v >= 2 ? 'full' : v === 1 ? 'half' : 'empty');
-    // armor bar (only shown when wearing armor); each icon = 2 defense points
+    // each is one strip sewn along the belt, a stitch to every two points
+    const strip = (into: HTMLElement, kind: 'health' | 'ash' | 'food' | 'armor', v: number, back = false, flash = false): void => {
+      for (let i = 0; i < 10; i++) { const f = fill(v - i * 2); into.appendChild(stripPiece(kind, f, i, f === 'half' || (f === 'empty' && v === i * 2 && v > 0), back, flash)); }
+    };
+    // armor bar (only shown when wearing armor)
     if (armor > 0) {
-      for (let i = 0; i < 10; i++) this.armorEl.appendChild(armorIcon(fill(armor - i * 2)));
+      this.armorEl.appendChild(armorIcon('full'));
+      strip(this.armorEl, 'armor', armor);
     }
-    for (let i = 0; i < 10; i++) {
-      this.heartsEl.appendChild(heartIcon(fill(hp - i * 2), blink, withered));
-      this.hungerEl.appendChild(shankIcon(fill(hunger - i * 2)));
-    }
+    this.heartsEl.appendChild(heartIcon('full', blink, withered));
+    strip(this.heartsEl, withered ? 'ash' : 'health', hp, false, blink);
+    this.hungerEl.appendChild(shankIcon('full'));
+    strip(this.hungerEl, 'food', hunger, true);
     // air bubbles only while submerged / recovering (popped ones read as empty)
     if (air < 20) {
       const n = Math.ceil(air / 2);

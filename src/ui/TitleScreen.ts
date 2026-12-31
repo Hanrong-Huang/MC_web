@@ -35,10 +35,11 @@ export interface TitleHost {
 }
 
 const SPLASHES = [
-  m('Punch a tree!'), m('Now with beds!'), m('Also try the Nether!'), m('Mind the burstpods!'), m('Tame a wolf!'),
-  m('Every pixel is code!'), m('Diamonds!'), m('Watch out for lava!'), m('Sleep through the night!'), m('Pets fight back!'),
-  m('Built from scratch!'), m('Craft away!'), m('Never dig straight down!'), m('Blocky and proud!'), m('Mind the skeletons!'),
-  m('Chunk by chunk!'), m('Moo!'), m('Villagers trade!'), m('Hold to run!'), m('Look behind you!'),
+  m('Somebody hung a city upside down.'), m('The clock stopped. Keep walking.'), m('Bring a torch. Then bring another.'),
+  m('A red and blue face in the dark? Give it room.'), m('Save the bones. A wolf will follow.'), m('The ink is still wet.'),
+  m('Be home before the light goes.'), m('Dig sideways. Down is a long way.'), m('That bell is heavier than it looks.'),
+  m('Leave a light on for yourself.'), m('Look up once in a while.'), m('Lava first, diamonds second.'),
+  m('Every rift was home to somebody.'),
 ];
 
 function playTime(sec: number): string {
@@ -48,32 +49,28 @@ function playTime(sec: number): string {
   return t('{n} h played', { n: (min / 60).toFixed(min < 600 ? 1 : 0) });
 }
 
-/** A stand-in picture for a world that has none yet: hills from its seed. */
-function seedPicture(atlas: Atlas, seed: number, creative: boolean): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = 128; c.height = 72;
+/** A stand-in picture for a world that has none yet: a page of a traveller's sketchbook, its hills from the seed. */
+function seedPicture(seed: number, creative: boolean): HTMLCanvasElement {
+  const c = document.createElement('canvas'), W = 64, H = 36;
+  c.width = W; c.height = H;
   const x = c.getContext('2d')!;
   let s = (seed ^ 0x9e3779b9) >>> 0;
   const r = (): number => { s = (Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) >>> 0; return s / 4294967296; };
-  const dusk = !creative && r() < 0.35;
-  const g = x.createLinearGradient(0, 0, 0, 72);
-  g.addColorStop(0, dusk ? '#3f4c86' : '#6ea2ee'); g.addColorStop(1, dusk ? '#f0a878' : '#cfe3f8');
-  x.fillStyle = g; x.fillRect(0, 0, 128, 72);
-  x.fillStyle = dusk ? '#ffd9a0' : '#fffbe0';
-  x.fillRect(20 + Math.floor(r() * 80), 8 + Math.floor(r() * 10), 9, 9);
-  const tile = (n: string): HTMLCanvasElement | null => { try { return atlas.tileCanvas(n); } catch { return null; } };
-  const grass = tile('grass_side'), dirt = tile('dirt'), stone = tile('stone');
-  const a = r() * 6, b = r() * 6;
-  for (let layer = 0; layer < 2; layer++) {
-    for (let i = 0; i < 16; i++) {
-      const h = Math.round((layer ? 5.6 : 3.6) + Math.sin(i * 0.5 + a + layer * 2) * 1.3 + Math.sin(i * 1.1 + b) * 0.7);
-      for (let y = h; y < 9; y++) {
-        const t = y === h ? grass : y < h + 2 ? dirt : stone;
-        if (t) x.drawImage(t, i * 8, y * 8, 8, 8);
-      }
-    }
-    if (!layer) { x.fillStyle = dusk ? 'rgba(120,96,130,0.5)' : 'rgba(168,200,236,0.55)'; x.fillRect(0, 0, 128, 72); }
-  }
+  const at = (px: number, py: number, col: string, w = 1, h = 1): void => { x.fillStyle = col; x.fillRect(Math.round(px), Math.round(py), w, h); };
+  // four hours of the day, in washes laid one over the other
+  const [sky, low, sun, far, mid, near] = [
+    ['#5f7580', '#c7b98c', '#f0dfae', '#7f8b78', '#5d6b4c', '#38412c'], ['#3b4256', '#b9774c', '#f2bd78', '#6b5a5c', '#4a4338', '#2a2620'],
+    ['#8a9a90', '#d8ca9e', '#f6ebc6', '#93997e', '#6d7650', '#424a2e'], ['#4c5b5e', '#a59a74', '#e6d6a6', '#6c776a', '#4d5a48', '#2f382b']][creative ? 2 : Math.floor(r() * 4)];
+  const bay = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) at(i, y, y / 26 * 16 > bay[(i & 3) + (y & 3) * 4] + 0.5 ? low : sky);
+  const sx = 8 + r() * 46, sy = 6 + r() * 8;
+  for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (dx * dx + dy * dy < 11) at(sx + dx, sy + dy, sun);
+  [far, mid, near].forEach((col, l) => {
+    const a = r() * 6, b = r() * 6, base = 18 + l * 5, amp = 5 - l;
+    const top = (i: number): number => base + Math.sin(i * (0.07 + l * 0.03) + a) * amp + Math.sin(i * 0.23 + b) * (1.6 - l * 0.3) + (l ? 0 : Math.abs(((i * 0.09 + a) % 2) - 1) * -5);
+    for (let i = 0; i < W; i++) { const h = Math.round(top(i)); at(i, h, col, 1, H - h); if ((i * 7 + l * 3) % 11 < 2) at(i, h + 2, l === 2 ? mid : near, 1, 2); }
+    if (l) for (let n = 0; n < 5; n++) { const i = Math.floor(r() * W), h = Math.round(top(i)), k = 3 + Math.floor(r() * 3) + l; for (let q = 0; q < k; q++) at(i - (q >> 1), h - k + q, l === 2 ? '#20271a' : near, (q >> 1) * 2 + 1); at(i, h, near); }
+  });
   return c;
 }
 
@@ -213,7 +210,7 @@ export class TitleScreen {
       // last view of the world, captured when it was saved
       const img = el('img', '', box);
       img.src = wm.thumb; img.alt = '';
-    } else box.appendChild(seedPicture(this.host.atlas, info.seed, info.gameMode === 'creative'));
+    } else box.appendChild(seedPicture(info.seed, info.gameMode === 'creative'));
   }
 
   // --- worlds ------------------------------------------------------------------------
@@ -229,9 +226,7 @@ export class TitleScreen {
     list.setAttribute('role', 'list');
     if (sorted.length === 0) {
       const empty = el('div', 'world-empty', list);
-      const c = el('canvas', 'pix', empty);
-      c.width = 32; c.height = 32;
-      c.getContext('2d')!.drawImage(atlas.icon(B.GRASS), 0, 0);
+      empty.appendChild(icon('worlds', 32));
       txt('div', '', empty, 'No worlds yet. Make your first one!');
       key(empty, 'New World', () => this.go('create'), audio, 'go');
     }

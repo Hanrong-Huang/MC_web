@@ -123,8 +123,8 @@ function cloth(w: number, h: number, seed: number): Sheet {
   for (let x = 4; x < w - 4; x++) { dash(x, 2, false, x + seed); dash(x, h - 3, false, x + seed * 3); }
   for (let y = 4; y < h - 4; y++) { dash(2, y, true, y + seed); dash(w - 3, y, true, y + seed * 2); }
   if (w > 90 && h > 60) { // somebody mended it once
-    const pw = 22, ph = 17, px = w - pw - 9, py = h - ph - 8;
-    for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) { if ((x === 0 || x === pw - 1) && (y === 0 || y === ph - 1)) continue; const b = x === 0 || y === 0 || x === pw - 1 || y === ph - 1; s.set(px + x, py + y, hex('#6d5a3e'), (b ? 0.62 : (x + y) & 1 ? 1.03 : 0.93) * (0.88 + soft(x / 6, y / 5, seed) * 0.24)); }
+    const pw = 22, ph = 17, px = Math.round(w * 0.36), py = 7;
+    for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) { if ((x === 0 || x === pw - 1) && (y === 0 || y === ph - 1)) continue; const b = x === 0 || y === 0 || x === pw - 1 || y === ph - 1; s.set(px + x, py + y, hex('#5a573f'), (b ? 0.62 : (x + y) & 1 ? 1.03 : 0.93) * (0.88 + soft(x / 6, y / 5, seed) * 0.24)); }
     for (let x = 2; x < pw - 2; x += 4) { s.set(px + x, py - 1, thread); s.set(px + x, py + 1, thread, 0.8); s.set(px + x + 1, py + ph, thread); s.set(px + x + 1, py + ph - 2, thread, 0.8); }
     for (let y = 3; y < ph - 2; y += 4) { s.set(px - 1, py + y, thread); s.set(px + 1, py + y, thread, 0.8); s.set(px + pw, py + y, thread); s.set(px + pw - 2, py + y, thread, 0.8); }
   }
@@ -204,11 +204,14 @@ const HAS = (e: Element, c: string): boolean => e.classList.contains(c);
 /** what an element is made of, or '' to leave it alone */
 function stuffOf(e: Element): string {
   if (e.id === 'hotbar') return 'belt';
+  if (HAS(e, 'craft-main') || HAS(e, 'hot-section')) return e.closest('.compact') ? '' : HAS(e, 'craft-main') ? 'board' : 'belt';
   if (HAS(e, 'mc-panel')) {
     if (HAS(e, 'hint-card') || HAS(e, 'touch-guide')) return 'note';
     if (HAS(e, 'book-panel')) return 'paper';
     return HAS(e, 'main-panel') ? 'cloth' : 'board';
   }
+  if (HAS(e, 'tb') || HAS(e, 'map-btn')) return HAS(e, 'on') ? 'copper' : 'wood';
+  if (HAS(e, 'world-info') || HAS(e, 'minimap')) return 'off';
   if (HAS(e, 'title-note')) return 'note';
   if (HAS(e, 'continue-card')) return 'moss';
   if (HAS(e, 'world-row') || HAS(e, 'mode-card')) return HAS(e, 'on') ? 'copper' : 'off';
@@ -222,7 +225,7 @@ function stuffOf(e: Element): string {
 const STUFF: Record<string, Stuff> = {
   board: (w, h, s) => board(w, h, s), cloth, belt, paper: (w, h, s) => paper(w, h, s), note: (w, h, s) => paper(w, h, s, true),
 };
-const SEL = '#hotbar, .mc-panel, .title-note, .continue-card, .world-row, .mode-card, .mc-btn, .ctr-close, .ctr-tool';
+const SEL = '#hotbar, .touch-top .tb, .map-btn, .world-info, .minimap, .hot-section, .craft-main, .mc-panel, .title-note, .continue-card, .world-row, .mode-card, .mc-btn, .ctr-close, .ctr-tool';
 
 const made = new Map<string, string>(), worn = new WeakMap<Element, string>(), count = new Map<string, number>();
 let sizes: ResizeObserver | null = null;
@@ -273,10 +276,10 @@ const SKETCH: Record<string, Mark[]> = {
   foe: [['l', 4, 26, 5, 14, 9, 8, 14, 6, 20, 9, 23, 15, 24, 26], ['h', 6, 15, 16, 11, 3], ['r', 9, 14, 12, 15], ['r', 19, 14, 16, 15], ['l', 10, 20, 12, 18, 14, 20, 16, 18, 18, 20]],
   note: [['l', 6, 25, 6, 4, 19, 4, 23, 8, 23, 25, 6, 25], ['l', 19, 4, 19, 8, 23, 8], ['l', 9, 11, 19, 11], ['l', 9, 15, 20, 15], ['l', 9, 19, 15, 19], ['r', 17, 22, 24, 15], ['r', 24, 15, 26, 17, 19, 23]],
   bag: [['l', 5, 25, 4, 13, 8, 9, 20, 9, 24, 13, 23, 25, 5, 25], ['l', 10, 9, 10, 5, 18, 5, 18, 9], ['l', 4, 14, 14, 18, 24, 14], ['r', 13, 17, 15, 17, 15, 20, 13, 20, 13, 17], ['h', 6, 19, 16, 5, 4]],
-  walk: [['l', 14, 14, 8, 15, 6, 20, 9, 25, 16, 26, 21, 23, 22, 17, 19, 14, 14, 14], ['l', 14, 14, 13, 8, 16, 6, 18, 9, 18, 14], ['h', 9, 19, 11, 6, 3], ['r', 5, 11, 5, 3], ['r', 3, 5, 5, 3, 7, 5]],
+  walk: [['l', 9, 4, 19, 4, 25, 10, 25, 19, 19, 25, 9, 25, 3, 19, 3, 10, 9, 4], ['l', 11, 5, 17, 5, 20, 8, 20, 12, 17, 15, 11, 15, 8, 12, 8, 8, 11, 5], ['h', 10, 7, 9, 7, 3], ['r', 14, 9, 14, 0], ['r', 11, 3, 14, 0, 17, 3], ['l', 7, 13, 6, 16], ['l', 21, 13, 22, 16]],
   look: [['l', 3, 14, 8, 9, 14, 7, 20, 9, 25, 14, 20, 19, 14, 21, 8, 19, 3, 14], ['l', 11, 14, 14, 11, 17, 14, 14, 17, 11, 14], ['h', 12, 12, 4, 4, 2], ['r', 3, 25, 25, 25], ['r', 5, 23, 3, 25, 5, 27], ['r', 23, 23, 25, 25, 23, 27]],
-  hold: [['l', 13, 27, 9, 22, 7, 17, 10, 16, 12, 18, 12, 6, 14, 4, 16, 6, 16, 14, 21, 15, 23, 19, 21, 27], ['h', 13, 18, 9, 8, 3], ['r', 7, 6, 9, 2, 14, 0, 19, 2, 21, 6], ['r', 9, 9, 10, 7]],
-  tap: [['l', 13, 27, 9, 22, 7, 17, 10, 16, 12, 18, 12, 8, 14, 6, 16, 8, 16, 15, 21, 16, 23, 20, 21, 27], ['h', 13, 19, 9, 7, 3], ['r', 14, 0, 14, 3], ['r', 7, 3, 9, 5], ['r', 21, 3, 19, 5]],
+  hold: [['l', 8, 27, 9, 19, 9, 13, 11, 10, 14, 9, 17, 10, 19, 13, 19, 19, 21, 27], ['l', 11, 15, 12, 12, 14, 11, 16, 12, 17, 15], ['l', 11, 21, 16, 21], ['r', 6, 14, 8, 9, 14, 6, 20, 9, 22, 14], ['r', 2, 14, 5, 6, 14, 2, 23, 6, 26, 14]],
+  tap: [['l', 8, 27, 9, 19, 9, 13, 11, 10, 14, 9, 17, 10, 19, 13, 19, 19, 21, 27], ['l', 11, 15, 12, 12, 14, 11, 16, 12, 17, 15], ['l', 11, 21, 16, 21], ['r', 14, 6, 14, 2], ['r', 7, 8, 4, 5], ['r', 21, 8, 24, 5]],
 };
 const FOR: Record<string, string> = { wood: 'tree', planks: 'planks', table: 'table', stone: 'pick', 'wrong-tool': 'pick', dusk: 'dusk', eat: 'eat', starving: 'eat', furnace: 'fire', fight: 'foe', catcher: 'foe', way: 'dusk', move: 'walk', look: 'look', hold: 'hold', tap: 'tap', bag: 'bag', caught: 'bag' };
 

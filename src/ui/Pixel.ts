@@ -280,6 +280,45 @@ export function armorIcon(fill: Fill): HTMLCanvasElement {
     { O: '#0c0c14', M: '#d8d8e6', m: '#8e8ea8' },
     { O: '#0c0c14', M: '#26262f', m: '#1c1c24' }, fill, 'left', false);
 }
+/** How a strip on the belt is made: the lit stuff, its shade and thread, and what shows where it is used up. */
+interface Strip { base: string; hi: string; lo: string; bare: string; dot: string; how: 'cloth' | 'braid' | 'scale' }
+const STRIPS: Record<'health' | 'ash' | 'food' | 'armor', Strip> = {
+  health: { base: '#b23a28', hi: '#d5654a', lo: '#7f2618', bare: '#2a1b15', dot: '#4a3024', how: 'cloth' },
+  ash: { base: '#3a3438', hi: '#5c5359', lo: '#211d20', bare: '#17110f', dot: '#33272a', how: 'cloth' },
+  food: { base: '#c98f3c', hi: '#ecc173', lo: '#8a5a22', bare: '#2a1f13', dot: '#4a3820', how: 'braid' },
+  armor: { base: '#8d9696', hi: '#c5cdcb', lo: '#565f61', bare: '#1f2122', dot: '#383d3e', how: 'scale' },
+};
+/** One hand's breadth (two points) of a strip sewn along the belt: red wool for health, plaited straw for
+ *  food, scales for armour. `end` frays it where it stops; `back` runs it from the right. */
+export function stripPiece(kind: keyof typeof STRIPS, fill: Fill, i: number, end: boolean, back = false, flash = false): HTMLCanvasElement {
+  const ck = `strip:${kind}:${fill}:${i % 3}:${end}:${back}:${flash}`;
+  let src = iconCache.get(ck);
+  if (!src) {
+    const s = STRIPS[kind], W = 8, H = 9;
+    src = document.createElement('canvas'); src.width = W; src.height = H;
+    const x = src.getContext('2d')!, at = (px: number, py: number, c: string): void => { x.fillStyle = c; x.fillRect(back ? W - 1 - px : px, py, 1, 1); };
+    const upto = fill === 'full' ? W : fill === 'half' ? 4 : 0, ink = flash ? '#fff4e0' : '#140f0c';
+    for (let px = 0; px < W; px++) {
+      at(px, 1, ink); at(px, 8, ink);
+      for (let py = 2; py < 8; py++) {
+        // loose threads: every other row runs on a little past the end
+        const loose = end ? (py % 2 ? 1 : py === 4 ? -1 : 0) + (fill === 'empty' ? 0 : 0) : 0, on = px < upto + loose && (upto > 0 || (loose > 0 && px < loose));
+        if (!on) { at(px, py, (px + i) % 4 === 0 && (py === 2 || py === 7) ? s.dot : s.bare); continue; }
+        let c = s.base;
+        if (s.how === 'cloth') c = py === 2 ? s.hi : py === 7 ? s.lo : (px + py * 2 + i) % 5 === 0 ? s.lo : (px * 2 + py + i) % 7 === 0 ? s.hi : s.base;
+        else if (s.how === 'braid') { const k = (px + (py < 5 ? py : 9 - py)) % 4; c = k === 0 ? s.lo : k === 1 ? s.hi : s.base; }
+        else { const k = (px + (py > 4 ? 2 : 0)) % 4; c = k === 0 ? s.lo : py === 2 || py === 5 ? s.hi : s.base; }
+        at(px, py, c);
+      }
+      if (px === W - 1) { at(px, 2, s.dot); at(px, 7, s.dot); } // a stitch marks every two points
+    }
+    iconCache.set(ck, src);
+  }
+  const c = document.createElement('canvas');
+  c.width = 8; c.height = 9; c.className = 'stat-icon strip';
+  c.getContext('2d')!.drawImage(src, 0, 0);
+  return c;
+}
 export function bubbleIcon(popping = false): HTMLCanvasElement {
   return statIcon('bubble', BUBBLE,
     { O: '#1d3a63', B: '#3f8ee0', L: '#cfe8ff', d: '#2a64b0' },

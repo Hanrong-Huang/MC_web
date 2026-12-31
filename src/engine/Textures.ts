@@ -652,10 +652,10 @@ function toolPx(m: ToolMat, top: number, head: string[]): Px {
 // a haft that is not quite straight, every kind with an outline of its own.
 const CORD = { T: '#d2bd8e', t: '#8c7450' };
 const madePx = (m: ToolMat, rows: string[]): Px => outlinePx(spritePx(rows, { ...m, ...CORD }));
-// one long beak, like a horn, and a stub to balance it
+// a bar of stone ground to a point at both ends, straight across the haft
 const PICK = [
-  '................', '.........Tt.....', '....LLLLLTtMm...', '..LLMMMMMTtMMm..', '.LMMmmmmmTtmmd..', '.LMmd....Hht....',
-  'LMmd....Hh......', 'LMd.....Hh......', 'Lm.....Hh.......', '.d....HhT.......', '......Tt........', '....THh.........',
+  '................', '.L..............', '..LMLL..........', '...dMMMLLTt.....', '....dmMMMtTMm...', '......ddTtTmMm..',
+  '........Hhtmmmm.', '.......Hh..ddmm.', '......TtT.....md', '......THh.......', '.....Hh.........', '....Hh..........',
   '....Hh..........', '...Hh...........', '..Hh............', '..h.............',
 ];
 // a wedge of an axe: broad cheek, cord crossed over it
@@ -666,15 +666,15 @@ const AXE = [
 ];
 // a spade split from one plank, the crack still in it
 const SPADE = [
-  '................', '...........LLm..', '.........LLMMMm.', '........LMMmMMm.', '.......LMMmMMMm.', '.......LMmMMMmd.',
-  '.......LMmMMmd..', '........TmMmd...', '.......TtTmd....', '......HhtT......', '......Hh........', '....THh.........',
-  '....Ht..........', '...Hh...........', '..Hh............', '..h.............',
+  '................', '.........LLLLLL.', '.......LLMMMMmd.', '......LMMMMMmMd.', '......LMMMMmMMd.', '.......MMMmMMMd.',
+  '.......tMmMMMMd.', '......TtTMMMMd..', '......hTtTMMd...', '.....Hh.t.......', '....Hh..........', '...THt..........',
+  '...Hh...........', '..Hh............', '.HHh............', '..h.............',
 ];
 // a broad cutting blade, heavy toward the end, with a rag for a grip
 const BLADE = [
-  '................', '............LL..', '..........LLMm..', '.........LMMMm..', '........LMMMmd..', '.......LMMMmd...',
-  '........MMmd....', '......LMMMmd....', '.....LMMMmd.....', '.....LMMmd......', '....LMMmd.......', '...TTMmd........',
-  '..TtTtd.........', '..tTtT..........', '.TtTt...........', '..tT............',
+  '.............L..', '............LM..', '...........LMm..', '..........LMMm..', '.........LMMMm..', '........LMMMmd..',
+  '.......LMMMmd...', '......LMMMmd....', '.....LMMMmd.....', '...T.LMMmd......', '...tTMmmd.......', '....tTtd........',
+  '...HhtTt........', '..HhT..T........', '.Hhh............', '.hh.............',
 ];
 // flat blade jutting left from the haft top, hooked down at its tip
 const HOE_HEAD = [
