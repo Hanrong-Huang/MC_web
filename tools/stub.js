@@ -50,3 +50,7 @@ if (/[?&]dbg/.test(location.search)) { const L = []; addEventListener('keydown',
 // ?fakefs: a browser that grants fullscreen (the remote one never does)
 if (/[?&]fakefs/.test(location.search)) { let el = null; Object.defineProperty(document, 'fullscreenElement', { get: () => el }); const say = () => document.dispatchEvent(new Event('fullscreenchange'));
   Element.prototype.requestFullscreen = async function () { if (!this.isConnected) throw new TypeError('no'); el = this; say(); }; document.exitFullscreen = async () => { el = null; say(); }; }
+
+// (the game shows itself to the test pages only under #dev: kept across a change of look)
+if (/[?&]round/.test(location.search)) { const r = history.replaceState.bind(history); if (/try=/.test(location.hash) && !/dev/.test(location.hash)) r(null, '', location.pathname + location.search + location.hash + '&dev-nointro');
+  history.replaceState = (a, b, u) => r(a, b, u && !/#/.test(u) ? u + '#dev-nointro' : u); }

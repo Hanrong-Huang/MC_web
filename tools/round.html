@@ -2,7 +2,7 @@
 // TEST PAGE ONLY: new > old > new > old > new with the pause button, same world. ?touch  ?arena
 const q=new URLSearchParams(location.search),T=q.has('touch'),A=q.has('arena'),o=document.getElementById('o'),f=document.createElement('iframe');
 f.style.cssText=`width:${T?844:1280}px;height:${T?390:720}px;border:0;display:block`;f.setAttribute('aria-hidden','true');
-f.src='../new/index.html?'+(T?'touch&':'')+(A?'':'play=生存')+'#'+(A?'try=beasts&at=3':'dev-nointro');document.body.prepend(f);
+f.src='../new/index.html?round&'+(T?'touch&':'')+(A?'':'play=生存')+'#'+(A?'try=beasts&at=3':'dev-nointro');document.body.prepend(f);
 const say=(...a)=>{o.textContent+=a.join(' ')+'\n';},W=()=>f.contentWindow,D=()=>f.contentDocument,G=()=>W().__game,nap=(t)=>new Promise(r=>setTimeout(r,t)),until=async(c,ms=40000)=>{const e=Date.now()+ms;while(Date.now()<e){try{if(c())return true;}catch{}await nap(80);}return false;};
 const see=(s)=>[...D().querySelectorAll(s)].find(e=>e.getClientRects().length);
 const key=(t,c,k=c)=>D().dispatchEvent(new (W().KeyboardEvent)(t,{code:c,key:k,bubbles:true,cancelable:true}));
