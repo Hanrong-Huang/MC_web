@@ -26,6 +26,8 @@ export interface RiftBoss {
   readonly again?: boolean;
   /** how large the light it turns into is (blocks) */
   readonly size?: number;
+  /** Something enormous struck it: costs it this much of a stage (0..1), and never the whole of what is left of it. */
+  jar?(share: number): void;
   /** the orb has it: take it away, light the place up */
   sealed(): void;
 }

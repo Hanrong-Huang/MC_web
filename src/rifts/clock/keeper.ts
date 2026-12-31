@@ -28,7 +28,7 @@ import { SIGN, type Sign, type Signs } from './signs';
 
 const SCALE = 1.62;
 /** what his whole armour lets through, and while he catches his breath */
-const WHOLE = 0.25, BREATH = 0.45, REEL = 0.65;
+const STILL = 0.8, WHOLE = 0.25, BREATH = 0.45, REEL = 0.65;
 /** a blow taken back this shortly before it lands trips him */
 const DOT = 0.24;
 type Move = 'enter' | 'walk' | 'swing' | 'swung' | 'raise' | 'down' | 'call' | 'throw' | 'aim' | 'rush' | 'point' | 'push' | 'spread' | 'toll' | 'ring' | 'rest' | 'reel' | 'open' | 'hang' | 'mend' | 'shift' | 'spent' | 'gone';
@@ -103,8 +103,11 @@ export class Keeper implements Him {
     if (this.spent || this.state === 'enter' || this.state === 'shift') return 0;
     const echo = h.from === 'world', open = this.open;
     if (open && !echo) this.pack.past.blow(a, this.pack.time.w, dmg, h.heavy);
-    a.dull = !open && !echo && this.state !== 'rest';
-    if (!open && !echo) {
+    // (time stands still, for him as well: nothing turns a blow aside, though it isn't as if he lay open)
+    const still = this.run.great.on && !echo;
+    a.dull = !open && !echo && !still && this.state !== 'rest';
+    if (still && !open) dmg *= STILL;
+    else if (!open && !echo) {
       this.clang = 1; this.at('block', a.dull ? -6 : 0);
       const l = Math.hypot(h.x - this.x, h.z - this.z) || 1;
       for (let i = 0, n = particles.amount(8); i < n; i++) particles.add({ kind: P.PIXEL, x: this.x + (h.x - this.x) / l, y: TOP + 1.6 + Math.random(), z: this.z + (h.z - this.z) / l, vx: (Math.random() - 0.5) * 7, vy: Math.random() * 4, vz: (Math.random() - 0.5) * 7, life: 0.3, size: 0.055, grow: 0.02, ...(a.dull ? { r: 0.378, g: 0.387, b: 0.368 } : { r: 0.72, g: 0.81, b: 0.8 }), lit: LIT.SELF, outT: 0.2 });

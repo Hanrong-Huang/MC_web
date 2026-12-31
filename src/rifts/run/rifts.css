@@ -156,3 +156,20 @@ html.touch-ui .rift-combo { top: 30%; right: calc(150px + var(--sr, 0px)); } htm
 #app[data-rift='ink'] .rift-tell i::after { border-radius: 50%; }
 #app[data-rift='ink'] .rift-cold { background: radial-gradient(ellipse at center, transparent 52%, rgba(35, 80, 110, 0.2) 100%); }
 #app[data-rift='ink'] .rift-cold.flash { animation: none; }
+
+/* the great one: a ring that fills in a fight; full, its sign takes on colour */
+.rift-chip.rift-great { left: calc(50% - 304px * var(--gui, 1)); box-shadow: 0 0 0 2px rgba(12, 9, 7, 0.85); }
+.rift-fill { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; background: conic-gradient(var(--ra) var(--k, 0deg), rgba(255, 236, 205, 0.14) 0); -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px)); mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px)); }
+.tb.rift-great .rift-fill { inset: 4px; }
+.rift-great .rift-glyph { opacity: 0.34; transition: opacity 0.3s; }
+.rift-great.full .rift-glyph, .rift-great.on .rift-glyph { opacity: 1; }
+.rift-chip.rift-great.full { background: rgba(58, 40, 24, 0.86); }
+.rift-great.pop { animation: riftpop 0.55s cubic-bezier(.3, 1.3, .5, 1); }
+.rift-great.no .rift-glyph { animation: riftno 0.3s linear; }
+@keyframes riftpop { 0% { scale: 1; } 35% { scale: 1.22; } 100% { scale: 1; } }
+@keyframes riftno { 25% { translate: -3px 0; } 75% { translate: 3px 0; } }
+.rift-glyph.great-city { width: 54%; height: 60%; clip-path: polygon(50% 0, 74% 24%, 60% 24%, 60% 44%, 40% 44%, 40% 24%, 26% 24%, 0 0, 0 0, 26% 62%, 40% 62%, 40% 74%, 26% 74%, 50% 100%, 74% 74%, 60% 74%, 60% 62%, 100% 62%, 100% 53%, 0 53%, 0 62%, 26% 62%, 26% 24%); }
+.rift-glyph.great-clock { width: 58%; height: 58%; clip-path: circle(50%); background: linear-gradient(currentColor, currentColor) 38% 50% / 13% 48% no-repeat, linear-gradient(currentColor, currentColor) 62% 50% / 13% 48% no-repeat, #ffe6b8 !important; color: #2a211b; }
+.rift-glyph.great-giant { width: 56%; height: 60%; clip-path: polygon(22% 0, 58% 0, 58% 46%, 92% 60%, 100% 78%, 22% 78%, 22% 0, 0 100%, 0 90%, 100% 90%, 100% 100%, 0 100%); }
+.rift-glyph.great-ink { width: 62%; height: 56%; clip-path: polygon(0 62%, 12% 40%, 30% 34%, 46% 48%, 60% 50%, 68% 38%, 64% 20%, 78% 0, 82% 14%, 100% 22%, 98% 38%, 84% 42%, 82% 60%, 66% 74%, 44% 72%, 30% 58%, 18% 62%, 20% 80%, 34% 88%, 30% 100%, 10% 94%); }
+@media (prefers-reduced-motion: reduce) { .rift-great.pop, .rift-great.no .rift-glyph { animation: none; } }

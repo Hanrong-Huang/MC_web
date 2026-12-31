@@ -310,6 +310,8 @@ export class Rifts {
     this.run?.update(dt);
   }
   ability(): void { if (this.inside) this.run?.ability(); }
+  /** The ability key in a run: what the fight has filled. */
+  great(): void { if (this.inside) this.run?.great.press(); }
   /** The use button: true when somebody near took it for a word. */
   use(): boolean { return this.inside && !!this.run?.crew.use(); }
   /** The player's health ran out: true when the rift deals with it. */

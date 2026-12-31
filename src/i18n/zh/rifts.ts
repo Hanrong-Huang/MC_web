@@ -2,7 +2,15 @@
 const rifts: Record<string, string> = {
   // the run
   'The Inverted City': '倒悬城', 'The Living Scroll': '水墨山河', 'The Stopped Clocktower': '停摆钟楼', "The Giant's Room": '巨人的房间', 'The Unfinished World': '没搭完的世界',
-  'Rift Ability': '裂缝能力', 'the right mouse button': '鼠标右键', RMB: '右键',
+  'Ability, ultimate in a rift': '能力（在副本里是大招）', 'The ability you learnt. In a rift: your ultimate, once it is full': '学会的能力。在副本里是大招，攒满才能放',
+  Ultimate: '大招', Ability: '能力', 'Keep it for a fight': '留到打斗时再用',
+  'Your ultimate is full. Press {key}: {what}': '大招攒满了。按 {key}：{what}', 'Your ultimate is full. Tap the button with the ring: {what}': '大招攒满了。点带圆环的按钮：{what}',
+  'everybody falls into the sky, and down again': '所有敌人一起掉到天上，再砸回来',
+  'time stands still for three seconds, and only you move': '时间停住三秒，只有你能动',
+  'your ink becomes a dragon and sweeps through the whole picture': '墨汁化成一条小墨龙，横扫整幅画',
+  'for a moment you are the giant, and stamp your foot': '你变成巨人，重重跺一脚',
+  'No room to be a giant here': '这里太矮，变不了巨人',
+  'the right mouse button': '鼠标右键', RMB: '右键',
   'Camp reached. You start again from here.': '到了歇脚点，之后都从这里重新开始。',
   'The rift would not open. Check your connection and try again.': '裂缝打不开，请检查网络后再试一次。',
   'Beaten in a rift': '在裂缝里被打倒了',

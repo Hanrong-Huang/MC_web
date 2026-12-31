@@ -188,6 +188,15 @@ export class Ray {
   }
   private stayed(): void { if (this.log.flung === this.took && !this.run.actors.list.some((a) => (a.kind === heap || a.kind === load) && !a.dead && a.n.over)) this.why(m('Too far from the heap, it stayed behind. Go into the golden ring first, then press {key}', { key: key() }), true); }
   /** Takes it, and goes on to the next stage if that was the end of this one. */
+  /** The whole street came up at it: that hurts, and it stays what it was doing. */
+  jar(share: number): void {
+    if (this.spent || this.phase < 1 || this.state === 'enter' || this.state === 'shift') return;
+    const v = Math.min(share * this.maxHp / 3, this.hp - this.maxHp * (1 - this.phase / 3) - 2);
+    this.scatter(40); this.at('hitTile', -4); this.at('roar', 6, 0.5);
+    if (v < 1) return;
+    this.actor.flash = 1; this.run.host.entities.onPlayerHit?.({ x: this.pos.x, y: this.pos.y - this.face * 2.5, z: this.pos.z }, Math.round(v), true, false);
+    this.hp -= v;
+  }
   private hurt(v: number): void {
     this.hp = Math.max(0, this.hp - v);
     if (this.hp <= 0) this.fall(); else if (this.phase < 3 && this.hp <= this.maxHp * (1 - this.phase / 3)) this.shift();

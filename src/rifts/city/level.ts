@@ -30,6 +30,7 @@ import { Curtain, shimmer } from './foeLights';
 import { Pack } from './foePack';
 import { KINDS, setPack, type FoeId } from './foes';
 import { DRIFT, drifts } from './tiles';
+import { Heave } from './heave';
 import { heap, load, loose, Pull } from './pull';
 import { SORES } from './ray';
 import { Riddle } from './riddle';
@@ -106,6 +107,8 @@ export class City extends Level {
   override readonly kinds = { ...KINDS, load, heap };
   readonly pack: Pack;
   readonly pull: Pull;
+  override readonly feat: Heave;
+  override counts(a: Actor): boolean { return !loose(a) && a.kind !== cask && a.maxHp < 9000; }
   readonly riddles: Riddle[];
   private stray: Actor[] = [];
   /** those that lie too far off to be there yet */
@@ -139,6 +142,7 @@ export class City extends Level {
     this.pack = new Pack(run);
     setPack(run, this.pack);
     this.pull = new Pull(run, this.pack);
+    this.feat = new Heave(run, this.pack, (a) => this.counts(a) && !a.kind.flies && !a.kind.open && !a.n.over);
     this.riddles = RIDDLES.map((q) => new Riddle(q, run));
     this.court = new Court(run, this.pack, () => { this.won_ = true; this.place.way(true); }, (hp) => this.hearts(hp), this.pull);
     this.air = this.court.air;

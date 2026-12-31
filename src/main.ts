@@ -2010,7 +2010,7 @@ export class Game {
         if (playing) { const l = this.playerListRows(); this.chat.showPlayers(l.title, l.rows); }
         break;
       case 'ability':
-        if (playing && this.rifts?.inside && !this.rifts.home) this.rifts.ability();
+        if (playing && this.rifts?.inside && !this.rifts.home) this.rifts.great();
         else if (playing) this.abilities?.press();
         break;
       case 'back': case 'left': case 'right': case 'sprint':
