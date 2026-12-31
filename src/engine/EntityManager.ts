@@ -2340,7 +2340,7 @@ export class EntityManager {
         this.entities.splice(i, 1);
         if (e.nid) {
           this.byNid.delete(e.nid);
-          if (!e.remote && !e.netSilent && (!this.net?.modern || this.stream.knows(e))) this.netGoneQ.push({ id: e.nid, why: e.netWhy ?? (e.corpse ? 'die' : 'despawn') });
+          if (!e.remote && !e.netSilent && (!this.net?.modern || this.stream.knows(e) || e.netTakeAt > 0)) this.netGoneQ.push({ id: e.nid, why: e.netWhy ?? (e.corpse ? 'die' : 'despawn') });
         }
       }
     }
