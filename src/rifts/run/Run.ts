@@ -159,16 +159,16 @@ export class Run implements PlayerRules {
     this.part = part;
     this.save.far = Math.max(part, this.save.far ?? 0);
     this.t = 0;
-    if (cold) { this.ui.part(this.level.parts[part].name, true); this.level.begin(part); this.ui.guide.again(); this.crew.begin(); return; }
+    if (cold) { this.ui.part(this.level.parts[part].name, true); this.level.pass(part); this.ui.guide.again(); this.crew.pass(); return; }
     this.save.part = part;
     const p = this.player;
     p.hp = 20;
     if (p.hunger < 14) p.hunger = 14;
     this.sfx('camp');
     this.ui.part(this.level.parts[part].name);
-    this.level.begin(part);
+    this.level.pass(part);
     this.ui.guide.again();
-    this.crew.begin();
+    this.crew.pass();
     this.host.saveSoon();
   }
 

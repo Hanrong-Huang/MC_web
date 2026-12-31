@@ -71,7 +71,8 @@ export class Crew implements Here {
     }
   }
   get home(): boolean { return this.run.home; }
-  get part(): number { return this.run.level?.leg ?? this.run.part; }
+  private early = false;
+  get part(): number { const l = this.run.level; return l ? (this.early ? l.soon : l.leg) : this.run.part; }
   get clues(): number { return this.cast?.clues.filter(([id]) => this.has(id)).length ?? 0; }
   /** What you know so far, for whoever is asked. */
   known(): Msg[] {
@@ -81,8 +82,14 @@ export class Crew implements Here {
 
   // --- where they are ----------------------------------------------------------------------------------------
 
+  /** Camp reached on foot: nobody moves before your eyes, and they may speak to you again. */
+  pass(): void {
+    this.barked.clear();
+    if (!this.home) this.set('visits', this.count('visits') + 1);
+  }
   /** A part begins, or you came back: everybody to their place. */
   begin(): void {
+    if (!this.ready) { this.ready = true; this.rehearse(); }
     this.end();
     this.fire.clear(); this.shots.clear();
     this.barked.clear(); this.barking = null;
@@ -90,18 +97,52 @@ export class Crew implements Here {
     if (!this.home) this.set('visits', this.count('visits') + 1);
   }
   private place(s: Someone, now: boolean): void {
+    // (they are at the places of the next part before that comes into sight)
+    this.early = true;
     const at = s.who.stands.find((q) => !q.when || q.when(this)) ?? null;
-    if (at === s.stand && s.root.visible) return;
-    // (never before your eyes)
-    if (!now && ((s.stand && this.far(s) < 20) || (at && this.far({ pos: at }) < 20))) return;
+    this.early = false;
+    if (at === s.stand && (s.root.visible || !at)) return;
+    // (never before your eyes: neither where they were nor where they will be. At a calm distance they come in their own way, never right beside you)
+    let enter = false;
+    if (!now) {
+      if (s.root.visible && this.sees(s.pos)) return;
+      if (at && this.sees(at)) { const d = this.far({ pos: at }); if (d < 8 || d > 26) return; enter = true; }
+    }
     this.barked.delete(s);
     s.root.visible = !!at;
     s.stand = at;
     if (!at) return;
     s.put(at);
     s.dress(!s.who.asleep || this.home || this.has(`woke:${s.who.id}`), true);
+    s.enter(enter);
+    if (enter) this.run.level.manner.blink(at.x, at.y, at.z);
   }
+  /** Could the player see somebody at this place now? */
+  private sees(q: { x: number; y: number; z: number }): boolean {
+    const cam = this.run.host.renderer.camera, v = this.v.set(q.x, q.y + 1, q.z), away = this.run.view.away, d = v.distanceTo(cam.position);
+    if (!away && d > 60) return false;
+    v.project(cam);
+    const m = 1 + 2.5 / Math.max(3, d); // (room for a body at the edge)
+    if (v.z > 1 || Math.abs(v.x) > m || Math.abs(v.y) > m + 0.1) return false;
+    if (away) return true;
+    const p = cam.position, x = q.x - p.x, y = q.y + 1 - p.y, z = q.z - p.z, w = this.run.world.raycast(p.x, p.y, p.z, x / d, y / d, z / d, d);
+    return !w || w.dist > d - 0.8 || !this.run.world.isSolidAt(w.x, w.y, w.z);
+  }
+  private v = new THREE.Vector3();
   private far(s: { pos: { x: number; y: number; z: number } }): number { const p = this.run.player.pos; return Math.hypot(s.pos.x - p.x, s.pos.y - p.y, s.pos.z - p.z); }
+
+  /** Everybody and everything of it in front of the lens for a few frames behind the curtain:
+   *  no model, picture or shader is made later, while you walk. */
+  private ready = false;
+  private extras: THREE.Object3D[] = [];
+  private shown = 0;
+  private rehearse(): void {
+    const p = this.run.player.pos, add = (g: THREE.Object3D): void => { g.visible = true; g.position.set(p.x, p.y, p.z); g.traverse((o) => { o.frustumCulled = false; }); this.run.scene.add(g); this.extras.push(g); };
+    for (const s of this.people) for (const awake of s.who.asleep ? [false, true] : [true]) add(s.likeness(awake));
+    for (const q of this.finds) if (!q.got) { this.look(q); add(q.g.clone()); }
+    this.shown = 5;
+  }
+  private dismiss(): void { for (const g of this.extras) { g.removeFromParent(); g.traverse((o) => { if (o.userData.own) ((o as THREE.Mesh).material as THREE.Material).dispose(); }); } this.extras.length = 0; }
 
   /** The rift's rule reached this place (ink came down on it): who sleeps there wakes. */
   reach(x: number, y: number, rx: number, ry: number): boolean {
@@ -135,7 +176,7 @@ export class Crew implements Here {
   private get free(): boolean { const r = this.run; return !r.player.dead && !r.view.moving && r.seal.state === 'none' && !this.trouble(); }
   private near(): Someone | null {
     let best = NEAR, who: Someone | null = null;
-    for (const s of this.people) { if (!s.root.visible || !s.awake || s.hidden > 0.3 || s.up !== this.run.player.up) continue; const d = this.far(s); if (d < best) { best = d; who = s; } }
+    for (const s of this.people) { if (!s.root.visible || !s.awake || s.shown < 1 || s.hidden > 0.3 || s.up !== this.run.player.up) continue; const d = this.far(s); if (d < best) { best = d; who = s; } }
     return who;
   }
 
@@ -287,6 +328,7 @@ export class Crew implements Here {
 
   update(dt: number, playing: boolean): void {
     this.t += dt; this.wait = Math.max(0, this.wait - dt);
+    if (this.shown > 0 && --this.shown === 0) this.dismiss();
     this.purse.update(dt); this.fire.update(dt); this.shots.update(dt);
     if (!this.cast) return;
     const p = this.run.player, bad = this.trouble();
@@ -298,7 +340,7 @@ export class Crew implements Here {
       if (s.awake && s.who.follows?.(this)) this.follow(s, dt);
       s.hidden += ((bad && s.awake ? 1 : 0) - s.hidden) * (1 - Math.exp(-9 * dt));
       if (d < 46) s.update(dt, d < 14 ? p.pos : null, this);
-      if (s.awake && s.up === p.up && d < d0) { d0 = d; first = s; }
+      if (s.awake && s.shown >= 1 && s.up === p.up && d < d0) { d0 = d; first = s; }
     }
     this.hunt(dt); this.leading(dt);
     if (playing && !p.dead) this.cast.tick?.(this, dt);
@@ -331,7 +373,7 @@ export class Crew implements Here {
   }
 
   dispose(): void {
-    this.end();
+    this.end(); this.dismiss();
     this.ui.dispose(); this.purse.dispose(); this.shots.dispose();
     for (const s of this.people) s.dispose();
     for (const q of this.finds) { q.g.removeFromParent(); q.g.traverse((o) => { const w = o as THREE.Mesh; w.geometry?.dispose(); (w.material as THREE.Material | undefined)?.dispose(); }); }

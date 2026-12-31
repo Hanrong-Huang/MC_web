@@ -99,15 +99,13 @@ export class Hunt {
   survey(): void {
     const w = this.run.world, raw = this.list;
     for (let k = 0; k < D; k++) for (let i = 0; i < W; i++) { let s = 0; for (let y = 0; y < 3 && !s; y++) if (w.isSolidAt(X0 + i, F + y, Z0 + k)) s = 1; raw[k * W + i] = s; }
-    const r = Math.ceil(GIRTH);
+    // (whatever is solid keeps its body off all round; only the rim of it has to be drawn wider)
+    const r = Math.ceil(GIRTH), out = this.solid;
+    for (let k = 0; k < D; k++) for (let i = 0; i < W; i++) out[k * W + i] = i < 2 || k < 2 || i >= W - 1 || k >= D - 1 || raw[k * W + i] ? 1 : 0;
     for (let k = 0; k < D; k++) for (let i = 0; i < W; i++) {
-      let s = i < 2 || k < 2 || i >= W - 1 || k >= D - 1 ? 1 : 0;
-      for (let b = -r; b <= r && !s; b++) for (let a = -r; a <= r; a++) {
-        const p = i + a, q = k + b;
-        if (p < 0 || q < 0 || p >= W || q >= D || Math.hypot(a, b) > GIRTH) continue;
-        if (raw[q * W + p]) { s = 1; break; }
-      }
-      this.solid[k * W + i] = s;
+      const c = k * W + i;
+      if (!raw[c] || (i > 0 && i < W - 1 && k > 0 && k < D - 1 && raw[c - 1] && raw[c + 1] && raw[c - W] && raw[c + W])) continue;
+      for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) if (i + a >= 0 && k + b >= 0 && i + a < W && k + b < D && Math.hypot(a, b) <= GIRTH) out[(k + b) * W + i + a] = 1;
     }
   }
   /** The free cell nearest a place on its own side. */
