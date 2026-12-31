@@ -3,7 +3,8 @@
 
 import { registryId } from '../../engine/Blocks';
 import { dice, type Setting, type Vox } from './booth';
-import { beams, edge, glow, motes, scroll, shelf, wash } from './scenes';
+import { beams, edge, glow, motes, wash } from './paint';
+import { scroll, shelf } from './scenes';
 
 const id = (n: string): number => registryId(n);
 const NONE = { at: [0, 0, 0] as [number, number, number], yaw: 0 };

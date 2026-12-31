@@ -47,8 +47,35 @@ export const SKILL_LEVEL = 15;
 export interface Stats { hp: [number, number]; hit: [number, number] }
 const PLAIN: Stats = { hp: [20, 40], hit: [3, 7] };
 const STATS: Record<string, Stats> = {
+  zombie: { hp: [26, 50], hit: [3, 6.5] }, // slow and tough
+  skeleton: { hp: [16, 32], hit: [4, 8.5] }, // thin, and hits hard
   spider: { hp: [18, 34], hit: [3.5, 8] }, // thin-skinned, a quick bite
+  creeper: { hp: [18, 36], hit: [3, 7] },
+  slime: { hp: [24, 54], hit: [2, 5.5] }, // soft all round
+  phantom: { hp: [16, 32], hit: [4, 8] },
+  cave_spider: { hp: [14, 28], hit: [4.5, 9] }, // the smallest, the sharpest bite
+  gloomlure: { hp: [22, 42], hit: [4.5, 9] },
+  husk: { hp: [28, 54], hit: [3, 6.5] },
+  drowned: { hp: [24, 46], hit: [3.5, 7] },
+  stray: { hp: [18, 34], hit: [4, 8] },
+  cinderling: { hp: [14, 28], hit: [4, 8.5] },
+  ashstalker: { hp: [20, 38], hit: [4.5, 9] },
+  emberghast: { hp: [14, 30], hit: [4.5, 9] }, // from far off
+  magma_cube: { hp: [26, 56], hit: [3, 6.5] },
+  blaze: { hp: [18, 34], hit: [3, 6] }, // from far off, and fast
+  piglin: { hp: [20, 40], hit: [4, 8] },
+  zombified_piglin: { hp: [22, 44], hit: [4, 8] },
+  hoglin: { hp: [32, 62], hit: [4, 8.5] },
+  wither_skeleton: { hp: [24, 46], hit: [5, 10] },
+  lampwick: { hp: [14, 28], hit: [3, 6.5] },
+  shellcrab: { hp: [30, 60], hit: [2.5, 5.5] },
+  ash_fox: { hp: [18, 36], hit: [3.5, 7.5] },
+  hornstove: { hp: [30, 58], hit: [4.5, 9] },
+  forge_guard: { hp: [34, 66], hit: [4.5, 9] },
+  whale_calf: { hp: [30, 60], hit: [2.5, 6] },
+  eaves_ray: { hp: [22, 44], hit: [3.5, 7.5] },
   ink_carp: { hp: [24, 48], hit: [3.5, 7.5] },
+  cog_owl: { hp: [20, 42], hit: [4, 8] },
   fluffling: { hp: [28, 60], hit: [2.5, 6] }, // takes a beating, hits softly
 };
 export const statsOf = (sp: string): Stats => STATS[sp] ?? PLAIN;
@@ -122,12 +149,39 @@ export const SKILLS: Record<string, string> = {
   lampwick: 'It lights the dark around you. Press it with raw food in hand to cook it.',
 };
 export const FIGHTS = 'It fights beside you.';
+/** How a monster fights as a pet, where it is not simply fists or teeth. */
+export const WAYS: Record<string, string> = {
+  zombie: 'Slow, but it can take a lot of beating.',
+  skeleton: 'It breaks easily and hits hard.',
+  spider: 'A quick bite, and it does not wait to be asked.',
+  creeper: 'It fights beside you, and does not blow up.',
+  slime: 'It hops right on top of them.',
+  phantom: 'It flies over your head and dives at them.',
+  cave_spider: 'The smallest of all, and it bites as hard as a hunter.',
+  gloomlure: 'It strikes much harder than you would think.',
+  husk: 'Tougher than a zombie, and just as patient.',
+  drowned: 'Unhurried, and hard to wear down.',
+  stray: 'A little tougher than a skeleton, and it hits hard.',
+  cinderling: 'It bites faster than any other pet. Fire does nothing to it.',
+  ashstalker: 'It runs them down and bites hard.',
+  emberghast: 'It hangs back in the air and throws fireballs.',
+  magma_cube: 'It hops right on top of them. Fire does nothing to it.',
+  blaze: 'It hovers and throws small fireballs, one after another.',
+  piglin: 'It hits hard, and wants no gold for it.',
+  zombified_piglin: 'It hits as hard as a piglin and lasts longer. Fire does nothing to it.',
+  hoglin: 'A wall with tusks: very tough, and it hits hard.',
+  wither_skeleton: 'The hardest blow of any pet. Fire does nothing to it.',
+  lampwick: 'It flies beside you with its flame.',
+  shellcrab: 'It takes a great deal and hits softly.',
+  hornstove: 'Strong, heavy and hard to bring down.',
+  forge_guard: 'The toughest of them all.',
+};
 
 /** Species by id: one with three forms, or a monster caught as it is. */
 export function speciesOf(id: string): Species {
   let s = BY_ID.get(id);
   if (!s) {
-    s = { id, forms: [{ name: mobLabel(id), kind: id, level: 1, does: FIGHTS }], ...(SKILLS[id] ? { skill: SKILLS[id] } : {}) };
+    s = { id, forms: [{ name: mobLabel(id), kind: id, level: 1, does: WAYS[id] ?? FIGHTS }], ...(SKILLS[id] ? { skill: SKILLS[id] } : {}) };
     BY_ID.set(id, s);
   }
   return s;

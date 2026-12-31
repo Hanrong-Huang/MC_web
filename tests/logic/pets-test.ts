@@ -1,6 +1,9 @@
 // Catching and pets: the chances are those of the design's table, every pet of
 // a level is equal, three walk with you and one of them may be a boss's young,
 // a beaten one rests, and all of it survives a save, older ones included.
+import { CAPTURABLE } from '../../src/engine/Blocks';
+import { sceneOf } from '../../src/ui/cards/scenes';
+import { SETS, TALES } from '../../src/ui/cards/tales';
 import * as THREE from 'three';
 
 const ctx = (): unknown => new Proxy({}, {
@@ -56,7 +59,7 @@ const make = () => {
 // --- growing
 let g = make();
 const a = g.pets.add('zombie')!, b = g.pets.add('spider')!;
-ok(a.lvl === 1 && a.hp === D.petHealth(a.sp, 1) && D.petHealth('zombie', 1) === 20 && D.petHealth('zombie', 30) === 40 && D.petHit('zombie', 1) === 3 && D.petHit('zombie', 30) === 7, 'from 20 to 40 health and 3 to 7 a hit, where a species has no numbers of its own');
+ok(a.lvl === 1 && a.hp === D.petHealth(a.sp, 1) && D.petHealth('zombie', 1) === 26 && D.petHealth('zombie', 30) === 50 && D.petHit('zombie', 1) === 3 && D.petHit('zombie', 30) === 6.5 && D.petHealth('no such', 30) === 40 && D.petHit('no such', 30) === 7, 'each species has its numbers, and there are some for one without');
 ok(D.petHealth('fluffling', 30) > D.petHealth('spider', 30) && D.petHit('spider', 30) > D.petHit('fluffling', 30) && a.met?.d === 1, 'the cards\' species have their own, and remember the day');
 let kills = 0;
 while (a.lvl < 30 && kills < 5000) { g.pets.gain(a, D.xpOf(20)); kills++; }
@@ -98,6 +101,13 @@ ok(r.form === 1 && !g.pets.evolve(r), 'the last form waits for its shards');
 g.pets.giveShards(4);
 ok(g.pets.evolve(r) && r.form === 2 && g.inv.count(RIFT_SHARD) === 1 && g.pets.rideable(g.pets.entity(r)!), 'three shards, and it can be ridden');
 
+// --- the cards: every creature that can be caught has one, with all that belongs on it
+{
+  const kinds = [...new Set([...CAPTURABLE].map((k) => D.speciesFor(k)))], cards = SETS.flatMap((q) => q.has);
+  ok(new Set(cards).size === cards.length && kinds.every((k) => cards.includes(k)), 'each creature that can be caught has its card, once');
+  ok(cards.every((k) => TALES[k] && TALES[k].say !== TALES[k].grown && TALES[k].tale.length < 270), 'a voice, a second line and a story for each');
+  ok(cards.every((k) => D.speciesOf(k).forms.every((_, i) => !!sceneOf(k, i))), 'and a place for its portrait, in every form');
+}
 // --- saving
 g.pets.rename(r, '  Tile  '); g.pets.entity(r)!.hp = 11; g.pets.entity(r)!.sitting = true;
 g.em.hurt(g.pets.entity(c)!, 1000, 1, 0);
@@ -110,7 +120,7 @@ const mp = cleanSave({ gameMode: 'survival', player: { x: 0, y: 60, z: 0 }, inve
 ok(mp.bad === 0 && JSON.stringify(mp.save.pets) === JSON.stringify(saved), 'a server keeps them as they are');
 const junk = make();
 junk.em.loadPets([{ kind: 'zombie', x: 0, y: 0, z: 0, hp: 1, sitting: false, pg: { sp: 'zombie', form: 9, lvl: 900, xp: -5, hp: NaN } }, { kind: 'zombie', x: 0, y: 0, z: 0, hp: 1, sitting: false, pg: { sp: 'dragon' } }, { kind: 'zombie', x: 0, y: 0, z: 0, hp: 1, sitting: false, pg: { sp: 5 } }] as never);
-ok(junk.pets.list.length === 1 && junk.pets.list[0].lvl === 30 && junk.pets.list[0].form === 0 && junk.pets.list[0].hp === 40, 'a damaged record is mended or left out');
+ok(junk.pets.list.length === 1 && junk.pets.list[0].lvl === 30 && junk.pets.list[0].form === 0 && junk.pets.list[0].hp === D.petHealth('zombie', 30), 'a damaged record is mended or left out');
 
 // --- older saves: pets that ran loose, and orbs with something inside
 const old = make();

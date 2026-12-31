@@ -6,7 +6,7 @@ import './petpage.css';
 import type { AudioEngine } from '../engine/Audio';
 import type { Atlas } from '../engine/Textures';
 import type { Pet, Pets, Spot } from '../engine/pets/Pets';
-import { FIGHTS, MAX_HOME, MAX_LEVEL, MAX_OUT, SKILL_LEVEL, petHealth, petHit, xpFor } from '../engine/pets/data';
+import { MAX_HOME, MAX_LEVEL, MAX_OUT, SKILL_LEVEL, petHealth, petHit, xpFor } from '../engine/pets/data';
 import { m, put, putAttr, type Msg } from '../i18n';
 import { bindingFor } from '../engine/Keybinds';
 import { closeKey, el, key, txt } from './dom';
@@ -224,7 +224,7 @@ export class PetPage {
     if (s.forms.length > 1) {
       s.forms.forEach((f, i) => step(f.name, f.does, i <= p.form, f.shards ? m('Level {n} and {k} Rift Shards', { n: f.level, k: f.shards }) : m('Level {n}', { n: f.level })));
     } else {
-      step(null, FIGHTS, true, null);
+      step(null, s.forms[0].does, true, null);
       if (s.skill) step(null, s.skill, p.lvl >= SKILL_LEVEL, m('Level {n}', { n: SKILL_LEVEL }));
     }
     const next = pets.next(p);
