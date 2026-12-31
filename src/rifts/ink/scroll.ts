@@ -295,7 +295,8 @@ function falls(s: Sheet): void {
   for (let y = 10; y < 50; y++) { const w = Math.round(1.6 * Math.sin(y * 0.5) + 1.4 * Math.sin(y * 0.23 + 2)); s.box(g(288) + w, g(299), y, y, K.ROCK); }
   s.grow('fall', g(313), 50, 3, 50);
   // A: a vine up the first pillar
-  s.rock(g(322), g(327), 0, 9, K.EARTH); s.vine(g(321), 0, 10, { name: 'vine' });
+  // (up against the right hand rock: whoever falls down from E comes to stand on it, not in a shaft behind it)
+  s.rock(g(322), g(330), 0, 9, K.EARTH); s.vine(g(321), 0, 10, { name: 'vine' });
   s.group('foot', g(304), g(301), g(320), 0, [...row('man', 3, g(314), 0), ['imp', g(319), 0, 0.8], ['brolly', g(318), 0, 0.5]]);
   // B: stones in the falling water, back to the right
   s.step(g(317), g(319), 11, K.STONE, { fade: F, name: 'wet' }); s.step(g(313), g(315), 12, K.STONE, { fade: F, name: 'wet' }); s.step(g(309), g(311), 13, K.STONE, { fade: F, name: 'wet' });
