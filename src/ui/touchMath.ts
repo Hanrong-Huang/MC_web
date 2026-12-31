@@ -209,13 +209,13 @@ export function placeExtras(which: readonly ExtraId[], scr: Screen, set: LayoutS
   const taken = IDS.filter((id) => controlShown(id, set, dodge)).map((id) => ({ ...placeControl(id, scr, set, layout, id === 'bar' ? { w: 5 * 44 + 20, h: 44 } : undefined), round: id === 'stick', wide: id === 'ctx' || id === 'bar' }));
   const free = (x: number, y: number, w: number, gap: number): boolean => x - w / 2 >= scr.safe.l + 4 && x + w / 2 <= scr.w - scr.safe.r - 4 && y - w / 2 >= scr.safe.t + 4 && y + w / 2 <= scr.h - scr.safe.b - 4 &&
     (Math.abs(x - scr.w / 2) >= 274 * bar + w / 2 || y + w / 2 <= scr.h - scr.safe.b - 5 - 110 * bar) &&
-    taken.every((t) => (t.round ? Math.hypot(t.cx - x, t.cy - y) >= (t.w + w) / 2 + gap : Math.abs(t.cx - x) >= (t.w + w) / 2 + (t.wide ? 6 : gap) || Math.abs(t.cy - y) >= (t.h + w) / 2 + (t.wide ? 6 : gap)));
+    taken.every((t) => (t.round ? Math.hypot(t.cx - x, t.cy - y) >= (t.w + w) / 2 + gap : Math.abs(t.cx - x) >= (t.w + w) / 2 + (t.wide ? 8 : gap) || Math.abs(t.cy - y) >= (t.h + w) / 2 + (t.wide ? 8 : gap)));
   const out: Partial<Record<ExtraId, Spot>> = {};
   for (const id of which) {
     const p = placeControl(id, scr, set, {});
     let best = { x: p.cx, y: p.cy, w: p.w }, d = Infinity;
     // (rather higher or lower than far over the picture; smaller only where a small screen is full of big buttons)
-    look: for (const k of [p.w, Math.max(48, p.w * 0.8), 44]) for (const gap of [12, 6]) {
+    look: for (const k of [p.w, Math.max(48, p.w * 0.8), 44]) for (const gap of [12, 8]) {
       for (let dy = -400; dy <= 400; dy += 4) for (let dx = -400; dx <= 400; dx += 4) { const c = dx * dx * 1.3 + dy * dy; if (c < d && free(p.cx + dx, p.cy + dy, k, gap)) { d = c; best = { x: p.cx + dx, y: p.cy + dy, w: k }; } }
       if (d < (gap === 12 ? 90 * 90 : 215 * 215)) break look;
     }
