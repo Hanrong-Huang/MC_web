@@ -49,7 +49,7 @@ const home: Record<string, string> = {
   '{key}: what they do': '{key}：看看每招做什么',
   'Tap once: {name}': '点一下：{name}', 'Tap once': '点一下', 'Twice: {name}': '点两下：{name}', 'once': '按一下',
   // learning them (Course.ts)
-  'press {key}': '按 {key}', 'press {key} again': '再按 {key}', 'tap the button': '点一下按钮', 'tap the button again': '再点一下', 'Tap': '点', 'Again': '再点',
+  'press {key}': '按 {key}', 'press {key} again': '再按 {key}', 'tap the button': '点一下按钮', 'tap the button again': '再点一下', 'Again': '再点',
   '{tap} to fall up. You land softly': '{tap}，翻上天去。落下来不疼', 'Look ahead and {tap} to paint a bridge': '看着前面，{tap}，画一座桥',
   'Walk a few steps, then {tap} to go back in time': '先走几步，{tap}，回到刚才', '{tap} to become small': '{tap}，变小', '{tap} to grow again': '{tap}，变回来',
   '{tap} to fall up': '{tap}，翻上天', '{tap} to slam down': '{tap}，砸下来', '{tap} to wet the brush': '{tap}，蘸上墨',

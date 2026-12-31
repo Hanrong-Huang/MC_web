@@ -45,12 +45,12 @@ export class Trial {
     c.auto = true; c.onDone = () => this.mark();
     this.hint = el('div', 'try-hint', h.root);
     this.menu = el('div', 'try-menu mc-panel hidden', h.root); put(el('h2', 'panel-title', this.menu), m('Where to?'));
-    const list = el('div', 'try-list', this.menu), row = (name: Msg, key: string, f: () => void): void => {
-      const b = el('button', 'btn try-row', list); b.type = 'button'; b.dataset.key = key; el('kbd', '', b).textContent = key.replace(/Digit|Key/, ''); put(el('span', '', b), name);
+    const list = el('div', 'try-list', this.menu), row = (name: Msg, cap: string, f: () => void): void => {
+      const b = el('button', 'btn try-row', list); b.type = 'button'; b.dataset.key = (/\d/.test(cap) ? 'Digit' : 'Key') + cap; el('kbd', '', b).textContent = cap; put(el('span', '', b), name);
       b.addEventListener('click', () => { this.toggle(false); f(); }); this.rows.push(b);
     };
-    WAY.forEach((s, i) => row(s.name, `Digit${(i + 1) % 10}`, () => this.go(i)));
-    row(m('Free practice with foes'), 'KeyF', () => this.go(WAY.length)); row(m('From the beginning'), 'KeyN', () => this.go(0));
+    WAY.forEach((s, i) => row(s.name, String((i + 1) % 10), () => this.go(i)));
+    row(m('Free practice with foes'), 'F', () => this.go(WAY.length)); row(m('From the beginning'), 'N', () => this.go(0));
     window.addEventListener('keydown', this.key, true);
     this.off = onLang(() => this.say()); this.say(); this.go(0);
   }
