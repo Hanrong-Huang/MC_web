@@ -328,6 +328,9 @@ export class App {
     if (back) void this.startGame(back, null);
   }
 
+  /** The page goes to the other look: nothing here holds the world, and the browser has nothing to ask. */
+  putAway(): void { this.game = null; this.closeWorld(); }
+
   /** Let go of the world that was open. */
   private closeWorld(): void {
     leaveFreely();
