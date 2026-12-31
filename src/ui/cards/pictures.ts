@@ -28,6 +28,10 @@ export class Pictures {
     if (this.pack !== this.atlas.generation) { this.pack = this.atlas.generation; this.made.clear(); } // (another texture pack)
     const key = `${kind}:${sp}:${form}:${unknown ? 1 : rare ? 2 : 0}`, have = this.made.get(key);
     if (have) { this.made.delete(key); this.made.set(key, have); done(have); return; }
+    if (kind === 'mini') { // (there is a large one: made smaller, at once)
+      const big = this.made.get(key.replace('mini', 'face'));
+      if (big) { const c = document.createElement('canvas'), x = c.getContext('2d')!; c.width = MINI_W; c.height = MINI_H; x.imageSmoothingQuality = 'high'; x.drawImage(big, 0, 0, MINI_W, MINI_H); this.made.set(key, c); done(c); return; }
+    }
     if (kind === 'face') { const small = this.made.get(key.replace('face', 'mini')); if (small) done(small); }
     let job = this.jobs.find((j) => j.key === key);
     if (!job) {

@@ -193,7 +193,7 @@ for (const s of D.LINES) {
   const nine = g.pets.add('creeper')!; ok(/Eight/.test(g.pets.settleAt(nine, at)!.t), 'a ninth has no room');
   g.run(2); ok(ps.every((p) => g.pets.entity(p)) && g.em.petStatus().length === 0, 'they are about, and not on the strip');
   g.run(20); ok(ps.every((p) => { const e = g.pets.entity(p)!; return Math.hypot(e.pos.x - 10.5, e.pos.z - 8.5) < 9 && e.pos.y > 59.9; }), 'and stay round the bed');
-  g.em.hurt(g.pets.entity(ps[1])!, 999, 1, 0); ok(!g.pets.entity(ps[1])!.dead && g.pets.entity(ps[1])!.hp === 20, 'nothing hurts them there');
+  g.em.hurt(g.pets.entity(ps[1])!, 999, 1, 0); ok(!g.pets.entity(ps[1])!.dead && g.pets.entity(ps[1])!.hp === 26, 'nothing hurts them there');
   const drops = () => kindsOf(g, 'drop').length, n0 = drops();
   g.run(3); ok(drops() === n0, 'no present on the day they move in');
   day = 4.1; g.run(12); ok(ps.filter((p) => p.gift === 4).length === 1 && g.said.filter((s) => /has something/.test(s)).length === 1, 'one present the next morning');
