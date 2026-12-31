@@ -16,25 +16,26 @@ const AROUND: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1
 export class Ground {
   /** bit per row: something is there; bit 3: the cat can't be here */
   readonly cells = new Uint8Array(W * D);
+  private raw = new Uint8Array(W * D);
   private far = new Int16Array(W * D);
   private list = new Int32Array(W * D);
   readonly goal = { x: 0, z: 0 };
   constructor(private w: Pick<World, 'isSolidAt'>) {}
 
   private i(x: number, z: number): number { const a = Math.floor(x), b = Math.floor(z); return a < 0 || b < 0 || a >= W || b >= D ? -1 : b * W + a; }
-  /** Look at it all again: something has moved. */
-  survey(): void {
-    const c = this.cells, w = this.w, raw = new Uint8Array(W * D);
-    for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
-      let v = 0; ROWS.forEach((y, k) => { if (w.isSolidAt(x, F + y, z)) v |= 1 << k; });
+  /** Look at it again: something has moved, here (x0, z0, x1, z1) or who knows where. */
+  survey(x0 = 0, z0 = 0, x1 = W, z1 = D): void {
+    const c = this.cells, w = this.w, raw = this.raw, r = Math.ceil(GIRTH);
+    x0 = Math.max(0, x0); z0 = Math.max(0, z0); x1 = Math.min(W, x1); z1 = Math.min(D, z1);
+    for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) {
+      let v = 0; for (let k = 0; k < ROWS.length; k++) if (w.isSolidAt(x, F + ROWS[k], z)) v |= 1 << k;
       let s = v ? 1 : 0; for (let y = 0; y < TALL && !s; y++) if (w.isSolidAt(x, F + y, z)) s = 1;
-      c[z * W + x] = v; raw[z * W + x] = s;
+      c[z * W + x] = v | (c[z * W + x] & 8); raw[z * W + x] = s;
     }
-    const r = Math.ceil(GIRTH);
-    for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
-      if (x < 2 || z < 2 || x >= W - 2 || z >= D - 2) c[z * W + x] |= 8;
-      if (!raw[z * W + x]) continue;
-      for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) if (x + a >= 0 && z + b >= 0 && x + a < W && z + b < D && Math.hypot(a, b) <= GIRTH) c[(z + b) * W + x + a] |= 8;
+    for (let z = Math.max(0, z0 - r); z < Math.min(D, z1 + r); z++) for (let x = Math.max(0, x0 - r); x < Math.min(W, x1 + r); x++) {
+      let near = x < 2 || z < 2 || x >= W - 2 || z >= D - 2;
+      for (let b = -r; b <= r && !near; b++) for (let a = -r; a <= r; a++) if (a * a + b * b <= GIRTH * GIRTH && x + a >= 0 && z + b >= 0 && x + a < W && z + b < D && raw[(z + b) * W + x + a]) { near = true; break; }
+      if (near) c[z * W + x] |= 8; else c[z * W + x] &= 7;
     }
   }
   free(x: number, z: number): boolean { const i = this.i(x, z); return i >= 0 && !(this.cells[i] & 8); }

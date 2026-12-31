@@ -243,7 +243,7 @@ export class Prowl {
         if (this.sign) this.sign.k = clamp01((this.wait + this.t) / (this.wait + FLY));
         if (k < 1) break;
         c.y = F; const over = this.state === 'over';
-        if (over) { run.sfx('slam', { x: c.x, y: F, z: c.z, pitch: -6, vol: 0.6 }); run.shake(0.2, 0.08); this.ground.survey(); this.enter('round'); break; }
+        if (over) { run.sfx('slam', { x: c.x, y: F, z: c.z, pitch: -6, vol: 0.6 }); run.shake(0.2, 0.08); this.enter('round'); break; }
         this.enter('after'); this.land();
         if (this.inBox && this.left <= 0) { this.log.boxed++; this.left = this.stay; this.late = null; this.enter('boxed'); }
         break;

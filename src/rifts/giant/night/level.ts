@@ -77,8 +77,8 @@ export class Night extends Level {
     setTricks(this.tricks); setBand(run, this.band); setRun(run);
     this.set = new RoomSet(run.scene, run.host.renderer, room, 'night');
     this.place = new GiantScene(run, true);
-    this.props = new Props(run, room, this.size, { pad: () => { this.props.shut('gate', false); this.cat.ground.survey(); }, fell: () => { /* */ }, pushing: () => { /* */ } });
-    this.fights = new Fights(run, this.band, [{ n: 1, part: 2, y: F, pen: PEN, most: 7, waves: [[['soldier', 3], ['beetle', 2]], [['major', 1], ['soldier', 2], ['beetle', 2]]], gates: [[86, 43.5, 12, false, 6]] }], () => { this.cat.ground.survey(); });
+    this.props = new Props(run, room, this.size, { pad: () => { this.props.shut('gate', false); this.cat.ground.survey(GATE.x0, 52, GATE.x1, 57); }, fell: () => { /* */ }, pushing: () => { /* */ } });
+    this.fights = new Fights(run, this.band, [{ n: 1, part: 2, y: F, pen: PEN, most: 7, waves: [[['soldier', 3], ['beetle', 2]], [['major', 1], ['soldier', 2], ['beetle', 2]]], gates: [[86, 43.5, 12, false, 6]] }], () => { /* */ });
     this.things = new Things(run);
     this.cat = new Prowl(run, this.place, this.size, this.band, { bait: (x, z) => this.bait(x, z), landed: (x, z) => this.landed(x, z), within: (x, z) => this.within(x, z) });
     this.size.onTurn = (big) => { if (!big) { this.tricks.shrunk(); return; } this.tricks.grown(); const p = run.player.pos; if (run.player.onGround) this.noise(p.x, p.y, p.z); };
@@ -112,7 +112,7 @@ export class Night extends Level {
     this.run.crew.again.in(1.6, null, () => { this.run.cleared(); this.light(); });
   }
   private bait(x: number, z: number): { x: number; z: number } | null {
-    if (this.within(x, z)) return { x: Math.max(BOX.x0 + 4.4, Math.min(BOX.x1 - 4.4, x)), z: Math.max(BOX.z0 + 4.4, Math.min(BOX.z1 - 4.4, z)) };
+    if (this.within(x, z)) return { x: Math.max(BOX.x0 + 6, Math.min(BOX.x1 - 6, x)), z: Math.max(BOX.z0 + 6, Math.min(BOX.z1 - 6, z)) };
     const b = BUTTON, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
     if (!this.props.isDown(b.id) && Math.hypot(x - cx, z - cz) < 3) return { x: cx, z: cz };
     return this.things.bait(x, z);
@@ -120,7 +120,7 @@ export class Night extends Level {
   private landed(x: number, z: number): void {
     const run = this.run;
     this.props.struck(x, F, z, 9);
-    if (this.things.struck(x, z)) { this.did.crushed++; this.cat.ground.survey(); }
+    const c = this.things.struck(x, z); if (c) { this.did.crushed++; this.cat.ground.survey(...c); }
     let n = 0;
     for (const a of [...run.actors.list]) {
       const d = Math.hypot(a.pos.x - x, a.pos.z - z) - a.kind.box.w / 2;

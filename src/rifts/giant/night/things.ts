@@ -67,16 +67,16 @@ export class Things {
     if (Math.hypot(x - hx, z - q.z) < 3) return { x: hx + q.high * 0.6, z: q.z };
     return null;
   }
-  /** The cat has come down here. True when something gave way. */
-  struck(x: number, z: number): boolean {
-    let any = false;
+  /** The cat has come down here. What gave way (its ground), or null. */
+  struck(x: number, z: number): Weak['at'] | null {
+    let any: Weak['at'] | null = null;
     for (const c of this.crates) if (!c.down && Math.hypot(x - c.def.land[0], z - c.def.land[1]) < 1.5) {
-      c.down = true; c.t = 0; any = true;
+      c.down = true; c.t = 0; any = c.def.at;
       this.fill(c.def.at, c.def.h, 0);
       const p = c.mesh.position; this.run.sfx('topple', { x: p.x, y: F, z: p.z }); this.run.shake(0.4, 0.2); scraps(p.x, F + 1, p.z, 34, 6);
     }
     const q = RULER, hx = q.x + q.high * (q.half - 1);
-    if (Math.hypot(x - hx, z - q.z) < 3) { this.tip(); any = true; }
+    if (Math.hypot(x - hx, z - q.z) < 3) { this.tip(); any = [0, 0, 0, 0]; }
     return any;
   }
   /** Down goes the high end, and up whatever sits on the low one. */
