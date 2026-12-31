@@ -3691,7 +3691,7 @@ export class EntityManager {
     // contact damage during a dive
     if (dive && distH < 1.4 && Math.abs(dy) < 2 && !p.dead && p.mode === 'survival' && e.attackCooldown <= 0) {
       e.attackCooldown = 1.2;
-      p.damage(3, undefined, 'Slain by a Phantom');
+      p.damage(3, undefined, 'Slain by a Gudiao');
       p.applyKnockback(dx, dz, 5);
     }
     e.attackCooldown = Math.max(0, e.attackCooldown - dt);

@@ -150,11 +150,11 @@ const almanac: Record<string, string> = {
   'Stands well back and shoots. Get behind a corner and let it come to you.': '站得老远射你。躲到拐角后面，等它自己过来。',
   'Climbs any wall. Leaves you alone in the daytime, unless you hit it.': '什么墙都爬得上去。白天不惹它就没事。',
   'Creeps up without a sound, swells up and explodes. Back away in time and it goes down again.': '一声不响走到你跟前，鼓起来就炸。赶紧退开，它又瘪下去了。',
-  'Cut it in half and there are two. The little ones just hop about.': '一刀切成俩。小的只会乱蹦。',
+  'Cut it in half and there are two, each with an eye of its own. The little ones just hop about.': '一刀切成俩，各睁一只眼。小的只会乱蹦。',
   'Small, blue and fast. Lives deep down, in the tight tunnels.': '又小又蓝，跑得飞快。住在最深、最窄的洞里。',
   'Walks about on the bottom. When it smells you, it starts swimming.': '平时在水底走。闻见你了，就游上来。',
   'Baked dry by the desert. Sunlight won\'t get rid of this one.': '在沙漠里烤得干透了。它不怕太阳，别等天亮。',
-  'A skeleton from the snow. Its arrows slow you down.': '雪地里的骷髅。中了它的箭，走路都慢。',
+  'It comes with the snow. Its arrows slow you down.': '下雪的地方才有。中了它的箭，走路都慢。',
   'Comes for you if you haven\'t slept for three nights. Go to bed.': '三天不睡觉，它就来找你。快去睡。',
   'Look at it and it freezes. Turn round and it\'s walking again. Daylight finishes it.': '你盯着它，它不动；你一扭头，它就过来了。天一亮就化。',
   // the Nether

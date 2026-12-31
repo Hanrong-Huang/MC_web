@@ -53,11 +53,11 @@ export const FACTS: Record<string, Msg> = {
   skeleton: m('Stands well back and shoots. Get behind a corner and let it come to you.'),
   spider: m('Climbs any wall. Leaves you alone in the daytime, unless you hit it.'),
   creeper: m('Creeps up without a sound, swells up and explodes. Back away in time and it goes down again.'),
-  slime: m('Cut it in half and there are two. The little ones just hop about.'),
+  slime: m('Cut it in half and there are two, each with an eye of its own. The little ones just hop about.'),
   cave_spider: m('Small, blue and fast. Lives deep down, in the tight tunnels.'),
   drowned: m('Walks about on the bottom. When it smells you, it starts swimming.'),
   husk: m('Baked dry by the desert. Sunlight won\'t get rid of this one.'),
-  stray: m('A skeleton from the snow. Its arrows slow you down.'),
+  stray: m('It comes with the snow. Its arrows slow you down.'),
   phantom: m('Comes for you if you haven\'t slept for three nights. Go to bed.'),
   gloomlure: m('Look at it and it freezes. Turn round and it\'s walking again. Daylight finishes it.'),
   // the Nether
