@@ -20,7 +20,7 @@ import { WARN_SECS, type RiftSfx } from '../audio';
 import { clamp01, damp, easeOut, reducedMotion, share, smooth, smoother, turnTo } from '../../engine/ease';
 import type { Joint } from '../../engine/mobs/rig';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
-import type { Actor, Kind } from '../run/Actors';
+import type { Actor, Hit, Kind } from '../run/Actors';
 import type { Run } from '../run/Run';
 import { RiftUI } from '../run/UI';
 import { touchUI } from '../../ui/TouchControls';
@@ -29,6 +29,7 @@ import type { Pack } from './foePack';
 import { heap, load, type Pull } from './pull';
 import { dust, lift, to } from './foes';
 import { HIGH, LOW } from './kit';
+import { bellySide } from './sides';
 import { rayModel, RAY_MID, RAY_SCALE } from './rayModel';
 import { SIGN, type Sign, type Signs } from './signs';
 
@@ -39,19 +40,28 @@ const WARN = { sweep: 1.2, shower: 1, tail: 1.1 };
 const OPEN = 1.5, STRUCK = 2.8, LONG = 3.8;
 /** the tide: warning, crossing, and how long it lies there; the hammer: warning, and from stroke to stroke */
 const TIDE = { warn: 1.7, go: 2.1, lie: 3.6 }, HAMMER = { warn: 1.6, beat: 1.55, quick: 1.35 };
-const HINT: Record<string, Msg> = {
-  sweep: m('Get out of its lane, or turn over'), shower: m('Keep moving. The heaps are yours to throw: turn over beside one'), tail: m('Step out of the ring'),
-  tide: m('Too wide to run from. Turn over, then come down on its back'), hammer: m('The violet street is struck next. Be on the other one'), bell: m('Turn over on the very last beat, together with the city'),
+/** what helps against each: said to whoever keeps being caught. `here`: it is meant for the street the player is on */
+const key = (): Msg => (touchUI() ? m('the arrows button') : RiftUI.key());
+const HINT: Record<string, (here: boolean) => Msg> = {
+  sweep: () => m('It is about to rush through. Get off the red lane, or press {key} to turn over', { key: key() }),
+  shower: () => m('Tiles are about to fall into the blue rings. Keep moving'),
+  tail: () => m('Its tail is coming down. Get out of the red ring'),
+  tide: () => m('The wave is too wide to run from. Press {key} to turn over. Once the ray lies flat, stand in the golden ring and press {key} again: you land on its back', { key: key() }),
+  hammer: (here) => (here ? m('The street under your feet is about to be struck. Press {key} to turn over', { key: key() }) : m('It strikes the other street next. Stay where you are')),
+  bell: () => m('On the eighth stroke of the bell the city turns over. Press {key} as you hear it, and turn with the city', { key: key() }),
 };
 /** the bell: a beat (126 to the minute), and how many are counted */
 export const BEAT = 60 / 126, COUNT = 8;
 /** half the width of the pass, and how near a lamp post is near enough */
 const WIDE = 3.1, REACH = 2.5;
+/** heaps into the belly that bring it down; how long it holds still for whoever has never done it, and how often */
+export const SORES = 3;
+const OFFER = { secs: 10, most: 3 };
 /** what the bell on its tail hits */
 const TAIL = 2.8;
 
 export interface Hall { x: number; z: number; r: number; posts: { x: number; z: number }[] }
-type Move = 'enter' | 'swim' | 'sweepUp' | 'sweep' | 'shower' | 'tailUp' | 'tail' | 'rear' | 'open' | 'shrug' | 'roll' | 'shift' | 'bell' | 'tideUp' | 'tide' | 'beach' | 'pinned' | 'hammer' | 'spent' | 'gone';
+type Move = 'enter' | 'swim' | 'sweepUp' | 'sweep' | 'shower' | 'offer' | 'tailUp' | 'tail' | 'rear' | 'open' | 'shrug' | 'roll' | 'shift' | 'bell' | 'tideUp' | 'tide' | 'beach' | 'pinned' | 'hammer' | 'spent' | 'gone';
 interface Fall { s: Sign; at: number; up: 1 | -1; let: boolean }
 
 const ground = (up: number): number => (up > 0 ? LOW : HIGH);
@@ -75,7 +85,7 @@ export class Ray {
   beat = 0;
   private stroke = 0;
   /** how the fight went (for tests) */
-  readonly log = { hits: 0, opens: 0, bells: 0, thrown: 0, flung: 0, tricks: 0, held: 0, blows: {} as Record<string, number>, caught: {} as Record<string, number>, stage: [0, 0, 0] };
+  readonly log = { hits: 0, opens: 0, bells: 0, thrown: 0, flung: 0, felled: 0, tricks: 0, held: 0, blows: {} as Record<string, number>, caught: {} as Record<string, number>, stage: [0, 0, 0] };
   private actor: Actor;
   private yaw = Math.PI; private pitch = 0; private roll = 0; private bank = 0;
   private ang = Math.PI / 2;
@@ -88,8 +98,16 @@ export class Ray {
   private struck = false; private brief = false;
   /** how long it opens this time */
   private open = OPEN;
-  /** heaps that hit home since it last opened */
-  private dizzy = 0; private dizzyT = 0;
+  /** heaps that hit home since it last opened: each leaves a tear in the belly that glows */
+  private dizzy = 0;
+  get sores(): number { return this.dizzy; }
+  /** tries with the heaps that came to nothing, one after the other (three in a row of anything else do not count) */
+  fails = 0;
+  /** knows how it is done: it was brought down with heaps once */
+  get learnt(): boolean { return !!this.run.save.bag?.tiles; }
+  /** brought down with heaps: all the panes stay torn while it is open */
+  private torn = false;
+  private offers = 0; private shed_ = false; private saidT = 0; private side: 1 | -1 = 1;
   /** the player turned over and has not landed since */
   private flown = false;
   /** the hammer: which street next, which stroke, and whether one landed on the player */
@@ -103,29 +121,69 @@ export class Ray {
 
   constructor(private run: Run, private pack: Pack, private signs: Signs, private hall: Hall, private hearts: (hp: number) => void, private pull: Pull, private tear: (stage: number) => void) {
     const kind: Kind = { id: 'ray', hp: this.maxHp, box: { w: 7, h: 2.2 }, weight: 1, speed: 0, flies: true, open: true, model: rayModel, scale: RAY_SCALE, burst: 0x46506a,
-      think: (a) => this.place(a), pose: (a, dt) => this.pose(a, dt), guard: (a, dmg, h) => this.guard(a, dmg, h.from === 'arrow') };
+      think: (a) => this.place(a), pose: (a, dt) => this.pose(a, dt), guard: (a, dmg, h) => this.guard(a, dmg, h) };
     this.actor = run.actors.add(kind, hall.x, MID, hall.z - 44);
     this.actor.awake = true;
     this.pos.x = hall.x; this.pos.z = hall.z - 44;
     pull.passed = (a) => this.flung(a);
-    pull.drawn = () => (this.target ? this.pos : null);
+    pull.lit = (a) => (this.usable(a) ? 0.55 + 0.3 * Math.sin(this.run.t * 6) : 0);
+    pull.drawn = (a) => (this.target || (a.n.sure && this.phase > 0 && !this.spent) ? this.pos : null);
   }
   /** can something be thrown at it now? */
   private get target(): boolean { return !this.spent && !['enter', 'shift', 'gone', 'beach', 'pinned', 'tide'].includes(this.state) && !this.run.show.on; }
 
   /** Something loose on its way to the other city meets it in the middle. */
   private flung(a: Actor): void {
-    if (!this.target || Math.hypot(a.pos.x - this.pos.x, a.pos.z - this.pos.z) > 5.5) return;
+    const sure = !!a.n.sure && this.phase > 0 && !this.spent && this.state !== 'shift';
+    if (!sure && !this.target || Math.hypot(a.pos.x - this.pos.x, a.pos.z - this.pos.z) > (sure ? 8 : 5.5)) return;
     const big = a.kind === load, from = -a.up;
     for (let i = 0, n = particles.amount(big ? 26 : 16); i < n; i++) { const u = Math.random() * 6.28, v = 3 + Math.random() * 6; particles.add({ kind: P.PIXEL, x: a.pos.x, y: a.my, z: a.pos.z, vx: Math.cos(u) * v, vy: (Math.random() * 6 - 1) * from, vz: Math.sin(u) * v, life: 0.7, size: 0.26, grow: 0.1, r: 0.09, g: 0.13, b: 0.2, grav: 15 * from, drag: 0.5, outT: 0.2 }); }
     a.dead = true; a.gone = 0.2;
-    if (from !== this.face && this.wild <= 0) { this.at('block'); this.glances++; return; } // (on the roof: no use)
-    this.log.flung++; this.flinch = 1; this.dizzy++; this.dizzyT = 9;
-    this.at('impact', big ? -4 : 0); this.run.shake(0.3, big ? 0.24 : 0.16); this.run.punch(0.02, 3);
+    if (from !== this.face && !sure && this.wild <= 0) { // (on the roof: no use)
+      this.at('block', -5); this.why(m('That hit its back, and its back is a roof. Throw from the street its belly faces'), true); return;
+    }
+    this.log.flung++; this.flinch = 1; this.dizzy = Math.min(SORES, this.dizzy + 1); this.fails = 0; this.actor.flash = 1;
+    this.at('impact', big ? -4 : 0); this.at('break', this.dizzy * 2); this.run.shake(0.35, big ? 0.28 : 0.22); this.run.punch(0.02, 4);
+    this.pos.y += this.face * 1.5; // (it is knocked upward, off the belly)
+    for (let i = 0, n = particles.amount(34); i < n; i++) { const u = Math.random() * 6.28, v = 3 + Math.random() * 7; particles.add({ kind: P.SPARK, x: this.pos.x, y: this.pos.y - this.face * 1.8, z: this.pos.z, vx: Math.cos(u) * v, vy: -this.face * (1 + Math.random() * 5), vz: Math.sin(u) * v, life: 0.5, size: 0.2, grow: 0.02, r: 1, g: 0.7, b: 0.25, add: true, lit: LIT.SELF, grav: 9 * this.face, outT: 0.3 }); }
     const c = this.run.combat; c.combo++; c['comboT'] = 2.4;
-    this.hurt(this.wild > 0 ? 12 : big ? 30 : 16);
-    if (this.dizzy >= 3 && this.phase > 0 && !this.spent && ['swim', 'shower', 'tailUp', 'tail', 'sweepUp', 'shrug', 'roll'].includes(this.state)) { this.clear(); this.face = this.run.player.up; this.rear(STRUCK); }
+    { const v = this.wild > 0 ? 12 : big ? 34 : 24; this.run.host.entities.onPlayerHit?.({ x: this.pos.x, y: this.pos.y - this.face * 2.5, z: this.pos.z }, v, true, false); this.hurt(v); }
+    if (this.spent || this.phase < 1 || this.state === 'shift') return;
+    if (this.dizzy >= SORES && ['swim', 'shower', 'offer', 'tailUp', 'tail', 'sweepUp', 'shrug', 'roll'].includes(this.state)) {
+      const first = !this.learnt; (this.run.save.bag ??= {}).tiles = 1; this.log.felled++;
+      this.clear(); this.face = this.run.player.up; this.rear(first ? LONG : STRUCK); this.torn = true; this.at('roar', 5, 0.8);
+      this.run.ui.say(m('The tiles brought it down. Strike its belly, quick!'), 3);
+    } else if (this.wild <= 0) { if (this.state === 'offer' && !this.learnt) this.t = Math.min(this.t, 1); this.run.ui.say(this.learnt ? m('Into the belly, {n} of {of}!', { n: this.dizzy, of: SORES }) : m('Into the belly, {n} of {of}! Turn back and throw the next heap', { n: this.dizzy, of: SORES }), this.learnt ? 1.6 : 2.8); }
   }
+  /** Why a try with the heaps came to nothing, in a few words, not over and over. */
+  private why(t: Msg, fail: boolean): void { if (fail) this.fails++; if (this.saidT > 0) return; this.saidT = 5; this.run.ui.say(t, 3); }
+  /** Will this one hit the belly if you turn over beside it? */
+  usable(a: Actor): boolean { return this.target && this.phase > 0 && !a.dead && !a.n.over && (a.kind === heap || a.kind === load) && a.up === this.face && Math.hypot(a.pos.x - this.pos.x, a.pos.z - this.pos.z) < 22 && Math.hypot(a.pos.x - this.hall.x, a.pos.z - this.hall.z) < this.hall.r + 2; }
+  /** The heaps that are of use: a golden ring round each, and from the one beside you light runs up to where it will strike. */
+  private rings: (Sign | null)[] = []; private spot: Sign | null = null;
+  private show(dt: number): void {
+    const p = this.run.player, l = this.run.actors.list; let n = 0, near: Actor | null = null, d = this.pull.reach + 0.5;
+    if (!p.dead) for (const a of l) {
+      if (n >= 5 || !this.usable(a)) continue;
+      const s = this.rings[n] ??= this.signs.get(SIGN.SAFE, 0, 0, 0, a.up, 1.7); n++;
+      if (s) { s.x = a.pos.x; s.z = a.pos.z; s.y = a.soles; s.up = a.up; s.k = 0; s.a = this.state === 'offer' ? 1 : 0.6; }
+      const q = Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z); if (p.up === a.up && q < d) { d = q; near = a; }
+    }
+    for (let i = n; i < this.rings.length; i++) { const s = this.rings[i]; if (s) s.on = false; } this.rings.length = n;
+    if (near) {
+      const s = this.spot ??= this.signs.get(SIGN.SAFE, 0, 0, 0, 1, 2.6), y = this.pos.y - this.face * 2;
+      if (s) { s.x = this.pos.x; s.z = this.pos.z; s.y = y; s.up = -this.face as 1 | -1; s.k = 0; }
+      if (particles.room(0.6)) for (let i = 0; i < 2; i++) if (Math.random() < dt * 40) { const k = Math.random() * 0.8, T = 0.7; particles.add({ kind: P.DOT, x: near.pos.x + (this.pos.x - near.pos.x) * k, y: near.my + (y - near.my) * k, z: near.pos.z + (this.pos.z - near.pos.z) * k, vx: (this.pos.x - near.pos.x) * 0.3 / T, vy: (y - near.my) * 0.3 / T, vz: (this.pos.z - near.pos.z) * 0.3 / T, life: T, size: 0.24, grow: 0.04, r: 0.35, g: 0.75, b: 1.3, a: 0.9, add: true, lit: LIT.SELF, inT: 0.15, outT: 0.25 }); }
+    } else if (this.spot) { this.spot.on = false; this.spot = null; }
+  }
+  /** You turned over: did you mean a heap, and was it too far off? (asked a moment later, once it is clear whether one came along) */
+  private turnT = 0; private took = 0; private missed = 99;
+  private turned(): void {
+    const p = this.run.player, was = -p.up; this.turnT = 0; if (this.learnt || !this.target || ['tideUp', 'hammer', 'bell', 'sweep'].includes(this.state)) return;
+    this.missed = 99; this.took = this.log.flung; for (const a of this.run.actors.list) if (this.usable(a) && a.up === was) this.missed = Math.min(this.missed, Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z));
+    if (this.missed < 11) this.turnT = 0.2;
+  }
+  private stayed(): void { if (this.log.flung === this.took && !this.run.actors.list.some((a) => (a.kind === heap || a.kind === load) && !a.dead && a.n.over)) this.why(m('Too far from the heap, it stayed behind. Go into the golden ring first, then press {key}', { key: key() }), true); }
   /** Takes it, and goes on to the next stage if that was the end of this one. */
   private hurt(v: number): void {
     this.hp = Math.max(0, this.hp - v);
@@ -146,13 +204,20 @@ export class Ray {
 
   // --- being hit ---------------------------------------------------------------------------
 
-  private guard(a: Actor, dmg: number, arrow: boolean): number {
+  /** The way its belly looks, as its body lies in this very moment (rolled over, reared up). */
+  private belly(o: THREE.Vector3): THREE.Vector3 { return o.set(0, -1, 0).applyQuaternion(this.actor.joints.body.getWorldQuaternion(Q1)); }
+  /** Does a blow from there meet the belly? Where it comes from counts, not which way the weight of whoever strikes it goes. */
+  soft(x: number, y: number, z: number): boolean { return bellySide(this.belly(V), this.pos, x, y, z); }
+  private guard(a: Actor, dmg: number, h: Hit): number {
     if (this.spent) return 0;
     if (this.state === 'enter' || this.state === 'shift') return 0;
-    const cracked = this.state === 'pinned';
-    if (!cracked && (this.run.player.up !== this.face || this.state === 'beach')) {
-      this.glances++; this.at('block');
-      for (let i = 0, n = particles.amount(8); i < n; i++) particles.add({ kind: P.SPARK, x: a.pos.x + (Math.random() - 0.5) * 3, y: a.my, z: a.pos.z + (Math.random() - 0.5) * 3, vx: (Math.random() - 0.5) * 6, vy: Math.random() * 3, vz: (Math.random() - 0.5) * 6, life: 0.3, size: 0.1, grow: 0.01, r: 1, g: 0.8, b: 0.5, add: true, lit: LIT.SELF, outT: 0.2 });
+    const p = this.run.player, cracked = this.state === 'pinned', arrow = h.from === 'arrow', q = h.at ?? (h.from === 'world' ? { x: h.x, y: ground(p.up) + p.up, z: h.z } : { x: p.pos.x, y: p.pos.y + 0.9, z: p.pos.z });
+    if (!cracked && (this.state === 'beach' || !this.soft(q.x, q.y, q.z))) {
+      // off the roof: a dull clank, grey sparks and chips of slate, right where you struck
+      this.glances++; this.at('block', -6);
+      const d = p.aimDir(), X = h.from === 'swing' ? p.pos.x + d.x * 2 : q.x, Y = h.from === 'swing' ? p.pos.y + p.eyeHeight() + d.y * 2 : q.y, Z = h.from === 'swing' ? p.pos.z + d.z * 2 : q.z;
+      for (let i = 0, n = particles.amount(12); i < n; i++) { const chip = i % 2 === 0; particles.add({ kind: chip ? P.PIXEL : P.SPARK, x: X, y: Y, z: Z, vx: (Math.random() - 0.5) * 7, vy: (Math.random() - 0.3) * 5, vz: (Math.random() - 0.5) * 7, life: chip ? 0.5 : 0.25, size: chip ? 0.1 : 0.09, grow: 0.01, ...(chip ? { r: 0.09, g: 0.12, b: 0.18, grav: 14 * p.up } : { r: 0.5, g: 0.55, b: 0.62, add: true, lit: LIT.SELF }), outT: 0.2 }); }
+      if (this.glances > 1 && this.state !== 'beach') this.why(m('Its back is a roof, no blade gets through. Strike the glowing belly'), false);
       return 0;
     }
     const v = (arrow && this.state !== 'open' ? 0.6 : cracked ? 1.35 : 1) * dmg;
@@ -167,7 +232,7 @@ export class Ray {
     this.clear();
     this.enter('shift');
     const two = this.phase === 2;
-    this.run.stage({ title: two ? m('It tears up the street') : m('It rings for the end'), sub: two ? m('What lies loose falls with you') : m('Everything at once, and then the bell'), at: this.pos, face: this.yaw, far: 13, high: 2.5, look: 0, secs: 2.4, act: () => { this.scatter(40); this.tear(this.phase); } });
+    this.run.stage({ title: two ? m('It tears up the street') : m('It rings its bell'), sub: two ? m('What lies loose on the ground falls with you') : m('It uses everything it has. Listen for the bell'), at: this.pos, face: this.yaw, far: 13, high: 2.5, look: 0, secs: 2.4, act: () => { this.scatter(40); this.tear(this.phase); } });
     this.cycles = 0; this.n = 0; this.dizzy = 0;
   }
   private fall(): void {
@@ -179,7 +244,7 @@ export class Ray {
     this.run.shake(0.6, 0.3);
     this.at('fall'); this.scatter(60);
   }
-  private clear(): void { this.drop(); for (const f of this.falls) f.s.on = false; this.falls.length = 0; for (const s of this.safe) s.on = false; this.safe.length = 0; this.beat = 0; this.signs.tide.on = false; for (const id in HINT) this.run.blows.off(id); }
+  private clear(): void { this.drop(); for (const s of this.rings) if (s) s.on = false; this.rings.length = 0; if (this.spot) this.spot.on = false; this.spot = null; for (const f of this.falls) f.s.on = false; this.falls.length = 0; for (const s of this.safe) s.on = false; this.safe.length = 0; this.beat = 0; this.signs.tide.on = false; for (const id in HINT) this.run.blows.off(id); }
 
   private scatter(n: number): void {
     for (let i = 0, c = particles.amount(n); i < c; i++) {
@@ -193,6 +258,12 @@ export class Ray {
 
   private next(): void {
     const p = this.run.player, same = p.up === this.face, last = this.phase === 3;
+    if (this.shed_) {
+      this.shed_ = false; const n = this.run.actors.list.some((a) => a.kind === heap && this.usable(a));
+      if (n && !this.learnt && this.offers < OFFER.most) { // (across the heaps from you, low enough to be seen without looking straight up)
+        const l = Math.hypot(this.hall.x - p.pos.x, this.hall.z - p.pos.z), ux = l > 1 ? (this.hall.x - p.pos.x) / l : -Math.sin(p.yaw), uz = l > 1 ? (this.hall.z - p.pos.z) / l : -Math.cos(p.yaw);
+        this.a.x = p.pos.x + ux * 11; this.a.z = p.pos.z + uz * 11; this.enter('offer'); return; }
+    }
     if (this.n >= this.limit) {
       this.n = 0; this.cycles++; this.limit = last ? 2 : 3;
       const all = this.phase === 1 ? ['tide'] : this.phase === 2 ? ['hammer', 'hammer', 'tide'] : ['bell', 'hammer', 'tide'], pick = all[(this.cycles - 1) % all.length];
@@ -208,7 +279,7 @@ export class Ray {
     if (pick === 'sweep') this.sweepUp(); else if (pick === 'tail') this.tailUp(); else this.shower();
   }
   /** Say that it comes, count it, and tell whoever keeps being caught what helps. */
-  private warn(id: string, secs: number, trick = false, lasts = 0): void { if (id !== 'hammer' || !this.hits) this.log.blows[id] = (this.log.blows[id] ?? 0) + 1; this.run.blows.warn(id, { from: this.pos, secs, trick, lasts, hint: HINT[id], part: id === 'hammer' }); if (this.run.blows.show(id)) { this.help = id; this.told = false; } }
+  private warn(id: string, secs: number, trick = false, lasts = 0): void { if (id !== 'hammer' || !this.hits) this.log.blows[id] = (this.log.blows[id] ?? 0) + 1; this.run.blows.warn(id, { from: this.pos, secs, trick, lasts, hint: HINT[id](this.street === this.run.player.up), part: id === 'hammer' }); if (this.run.blows.show(id)) { this.help = id; this.told = false; } }
   // --- the answer, once, for whoever died of the same blow twice: the city turns over by itself -----------
   private help = ''; private told = false;
   private lesson(): void {
@@ -223,8 +294,8 @@ export class Ray {
     if (!now || p.dead) return;
     run.flip.refill();
     if (!run.flip.turn()) return;
-    run.sfx('flip'); const touch = touchUI();
-    if (!this.told) run.ui.say(touch ? m('That was the arrows button. Now you') : m('That was {key}. Now you', { key: RiftUI.key() }), 2.8);
+    run.sfx('flip');
+    if (!this.told) run.ui.say(m('That was {key}. Now you try', { key: key() }), 2.8);
     if (id !== 'hammer') this.help = ''; else this.told = true;
   }
   private land(id: string, dmg: number, x: number, z: number, push: number): boolean { const hit = this.pack.strike(dmg, x, z, push, id); if (hit) this.log.caught[id] = (this.log.caught[id] ?? 0) + 1; return hit; }
@@ -290,7 +361,7 @@ export class Ray {
   /** Up on its tail before you, belly bared. */
   private rear(secs: number): void {
     const p = this.run.player.pos, h = this.hall, l = Math.hypot(h.x - p.x, h.z - p.z) || 1;
-    this.open = secs; this.enter('rear'); this.log.opens++; this.got = 0; this.dizzy = 0;
+    this.open = secs; this.torn = false; this.enter('rear'); this.log.opens++; this.got = 0; this.dizzy = 0;
     this.a.x = p.x + (h.x - p.x) / l * 5.9; this.a.z = p.z + (h.z - p.z) / l * 5.9;
     if (this.phase > 1 && l < 9.5) { const k = l < 0.5 ? 0 : 1, ux = k ? (p.x - h.x) / l : 1, uz = k ? (p.z - h.z) / l : 0, r = Math.max(9.4, l + 5.4); this.a.x = h.x + ux * r; this.a.z = h.z + uz * r; } // (not over the hole)
     else if (l < 2) { this.a.x = p.x - Math.sin(this.yaw) * 5.9; this.a.z = p.z - Math.cos(this.yaw) * 5.9; }
@@ -315,7 +386,9 @@ export class Ray {
     this.t += dt;
     if (this.phase > 0 && !this.spent) this.log.stage[this.phase - 1] += dt;
     if (p.onGround) this.flown = false; else if (run.flip.since < 0.1) this.flown = true;
-    if ((this.dizzyT -= dt) <= 0) this.dizzy = 0;
+    this.saidT -= dt; if (p.up !== this.side) { this.side = p.up; if (run.flip.since < 0.2 && !p.dead) this.turned(); }
+    if (this.turnT > 0 && (this.turnT -= dt) <= 0) this.stayed();
+    this.show(dt);
     this.wild -= dt;
     this.flinch = Math.max(0, this.flinch - dt * 2.5);
     if (this.help) this.lesson();
@@ -371,7 +444,19 @@ export class Ray {
         this.go(h.x + Math.cos(this.ang) * 6, MID - f * 0.5, h.z + Math.sin(this.ang) * 6, 1.6, dt);
         this.turn(this.toward(p.pos.x, p.pos.z), 1.6, dt);
         bank = Math.sin(this.t * 38) * 0.03 * bristle;
-        if (this.t > 1.75) this.resume(this.phase === 3 ? 0.2 : 0.7);
+        if (this.t > 1.75) {
+          this.shed_ = true;
+          // (in the first stage, and until you know what they are for, its belly comes round to the street its tiles lie in)
+          if (p.up !== f && !p.dead && (this.phase === 1 || !this.learnt)) { this.enter('roll'); this.at('warnRoll'); } else this.resume(this.phase === 3 ? 0.2 : 0.7);
+        }
+        break;
+      }
+      case 'offer': { // it hangs there, belly over the heaps, and does nothing: a good moment to find out what they are for
+        this.go(this.a.x, MID - f * (1.6 + 0.5 * Math.sin(this.t * 1.6)), this.a.z, 1.8, dt); pitch = 0.32; // (its belly a little toward you)
+        this.turn(this.toward(p.pos.x, p.pos.z), 1.4, dt);
+        beatRate = 1.1; bank = Math.sin(this.flinch * 9) * this.flinch * 0.5; let left = 0;
+        for (const a of run.actors.list) if (a.kind === heap && !a.dead) { a.n.lies = Math.min(a.n.lies ?? 0, 3); if (a.up === f) left++; }
+        if (this.t > OFFER.secs || (!left && this.t > 2)) { if (this.t > OFFER.secs) this.fails++; this.offers++; this.resume(0.6); }
         break;
       }
       case 'tailUp': {
@@ -482,7 +567,7 @@ export class Ray {
           for (let i = 0; i < 6; i++) dust(h.x + Math.cos(i) * 9, ground(u), h.z + Math.sin(i) * 9, u, 10, 6);
           this.pack.wave(h.x, ground(u), h.z, u, h.r, 0);
           const feet = p.up > 0 ? p.pos.y : p.pos.y + 1.8;
-          if (p.up === u && (feet - ground(u)) * u < 4 && Math.hypot(p.pos.x - h.x, p.pos.z - h.z) < h.r + 6 && this.land('hammer', 4, h.x, h.z, 6)) { this.clean = false; p.vel.y = 7 * u; }
+          if (p.up === u && (feet - ground(u)) * u < 4 && Math.hypot(p.pos.x - h.x, p.pos.z - h.z) < h.r + 6 && this.land('hammer', 4, h.x, h.z, 6)) { this.clean = false; p.vel.y = 7; }
           if (this.hits >= (this.phase === 3 ? 5 : 4)) { this.drop(); if (this.clean) { run.blows.got('hammer'); this.log.tricks++; this.at('roar', 5, 0.7); this.face = p.up; this.rear(LONG); } else { this.face = p.up; this.rear(OPEN); } break; }
           this.street = -u as 1 | -1; const w = this.phase === 3 ? HAMMER.quick : HAMMER.beat; this.stroke += w; this.mark(w);
         }
@@ -507,6 +592,7 @@ export class Ray {
     const want = this.face > 0 ? 0 : Math.PI;
     if (this.state === 'roll') { const k = smoother(this.t); this.roll = (this.struck ? want - Math.PI : want) + Math.PI * k; } else this.roll = damp(this.roll, want, 11, dt);
     this.flap += dt * beatRate; this.bristle = damp(this.bristle, bristle, 9, dt);
+    this.actor.n.open = ['rear', 'open', 'beach', 'pinned'].includes(this.state) ? 1 : 0; // (its glow is no warning now)
     this.actor.heat = Math.max(this.actor.heat, heat);
     this.shades(Math.hypot(c.x - was.x, c.z - was.z));
   }
@@ -515,7 +601,7 @@ export class Ray {
     const run = this.run, p = run.player, c = this.pos;
     this.drop(); this.log.tricks++; this.log.opens++; this.got = 0; this.open = LONG;
     this.enter('pinned');
-    p.vel.y = 8 * p.up; p.softFall(); run.flip.refill(); this.flown = false;
+    p.vel.y = 8; p.softFall(); run.flip.refill(); this.flown = false;
     run.shake(0.6, 0.4); run.punch(0.04, 8); if (!reducedMotion()) run.combat.stop = 0.14;
     this.at('slam', -5); this.at('impact', -2); this.at('roar', 4, 0.6); this.scatter(46);
     for (let i = 0; i < 4; i++) dust(c.x + (i - 1.5) * 3, ground(this.face), c.z, this.face, 14, 7);
@@ -528,7 +614,7 @@ export class Ray {
     const dx = p.pos.x - c.x, dz = p.pos.z - c.z, sx = Math.sin(this.yaw), cz = Math.cos(this.yaw), along = Math.abs(dx * sx + dz * cz), side = Math.abs(dx * cz - dz * sx);
     if (along > 6.4 || side > 4.6) return;
     const top = c.y + f * 1.75, feet = f > 0 ? p.pos.y : p.pos.y + 1.8, under = (top - feet) * f;
-    if (under < 0 || under > 2.4 || p.vel.y * f > 0.5) return;
+    if (under < 0 || under > 2.4 || p.vel.y > 0.5) return;
     p.pos.y = f > 0 ? top : top - 1.8; p.vel.y = 0; p.onGround = true; p.softFall(); this.run.flip.refill();
     this.run.combat.down(); // (a blow on the way down lands here: this ground is not the world's)
   }
@@ -653,6 +739,7 @@ export class Ray {
     lift(j.roof as Joint, k, this.bristle * 2.2 + (this.bristle > 0.1 ? Math.sin(a.age * 60) * 0.35 * this.bristle : 0));
     j.roof.rotation.z = this.bristle * Math.sin(a.age * 47) * 0.02;
     j.body.scale.y = sp ? 1 + 0.05 * br : up ? 1 + 0.03 * Math.sin(this.t * 6) : 1;
+    for (let i = 0; i < SORES; i++) { const q = j[`sore${i}`], v = i < (this.torn && (st === 'rear' || st === 'open') ? SORES : this.dizzy) ? 1 + 0.12 * Math.sin(a.age * 11 + i) : 0.01; q.scale.setScalar(q.scale.x + (v - q.scale.x) * share(i < this.dizzy ? 22 : 6, dt)); }
     // the tail: trails, whips, or lies along the ground when it stands on it
     const over = st === 'tailUp' ? smooth(this.t / 0.6) : 0, hit = st === 'tail' ? 1 - smooth(this.t / 0.7) : 0, ring = st === 'bell' || st === 'hammer';
     for (let i = 0; i < 4; i++) {
@@ -664,6 +751,6 @@ export class Ray {
   }
 
   /** Taken away (sealed, or the run is over). */
-  leave(): void { this.clear(); this.pull.passed = this.pull.drawn = null; for (const a of this.run.actors.list) if (a.kind === heap) { a.dead = true; a.gone = 1; } this.state = 'gone'; for (const s of this.shade) if (s) s.on = false; this.shade = [null, null]; this.actor.dead = true; this.actor.gone = 1; }
+  leave(): void { this.clear(); this.pull.passed = this.pull.drawn = this.pull.lit = null; for (const a of this.run.actors.list) if (a.kind === heap) { a.dead = true; a.gone = 1; } this.state = 'gone'; for (const s of this.shade) if (s) s.on = false; this.shade = [null, null]; this.actor.dead = true; this.actor.gone = 1; }
   get body(): Actor { return this.actor; }
 }

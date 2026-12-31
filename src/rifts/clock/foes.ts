@@ -16,6 +16,7 @@ import { LIT, P, particles } from '../../engine/gfx/Particles';
 import { PX, type Joint } from '../../engine/mobs/rig';
 import type { Actor, Hit, Kind } from '../run/Actors';
 import type { Run } from '../run/Run';
+import { RiftUI } from '../run/UI';
 import { T, type Draw } from './draw';
 import { beetleModel, bellModel, bowModel, cuckooModel, guardModel } from './models';
 import { Past } from './past';
@@ -59,7 +60,7 @@ export class Pack {
   }
   free(a: Actor, rest: number): void { a.n.tok = 0; a.n.due = 99; a.rest = Math.max(a.rest, rest); }
   /** It is about to strike, in `secs`. */
-  warn(a: Actor, id: string, secs: number, pitch = 0): void { this.seen.warned++; a.n.due = secs; this.run.blows.warn(id, { from: a, secs, hint: HINTS[id] }); this.run.sfx('warn', { x: a.pos.x, y: a.my, z: a.pos.z, pitch }); }
+  warn(a: Actor, id: string, secs: number, pitch = 0): void { this.seen.warned++; a.n.due = secs; this.run.blows.warn(id, { from: a, secs, hint: HINTS[id]?.() }); this.run.sfx('warn', { x: a.pos.x, y: a.my, z: a.pos.z, pitch }); }
   strike(dmg: number, x: number, z: number, push: number, id = ''): boolean { const h = this.run.strike(dmg, x, z, push, 'Out of time in the clocktower', id); if (h) this.seen.hits++; return h; }
   /** is the player within r of (s, y), no higher than `high` over it? */
   caught(s: number, y: number, r: number, high = 1.8): boolean { return Math.abs(this.s - s) < r && this.y - y < high && this.y - y > -1.7; }
@@ -225,9 +226,9 @@ export class Pack {
 }
 
 /** what helps, for whoever was caught twice */
-const HINTS: Record<string, ReturnType<typeof m>> = {
-  stab: m('It has to pull back before it stabs'), arrow: m('It came from somewhere. It can go back there'), roll: m('It has just rolled past you. Where was it before?'),
-  cracker: m('The cracker still knows who threw it'), hammer: m('Look where the light falls'), ring: m('Rings run out. Rings can run in'),
+const HINTS: Record<string, () => ReturnType<typeof m>> = {
+  stab: () => m('It pulls back before it stabs. That is when to step aside, or hold {key}', { key: RiftUI.press(m('the clock button')) }), arrow: () => m('Jump over the arrow, or hold {key} and it flies back', { key: RiftUI.press(m('the clock button')) }), roll: () => m('Jump over it as it rolls at you. Once it is past, hold {key} and it rolls back', { key: RiftUI.press(m('the clock button')) }),
+  cracker: () => m('The cracker is about to go off. Get away, or hold {key} and it flies back', { key: RiftUI.press(m('the clock button')) }), hammer: () => m('It strikes where the light lies on the floor. Step out of it'), ring: () => m('A ring is running at you. Jump over it, or hold {key} and it runs back', { key: RiftUI.press(m('the clock button')) }),
 };
 
 const packs = new WeakMap<Run, Pack>();
@@ -455,7 +456,7 @@ const bell: Kind = {
       case 'idle':
         if (d > 2.8) go(a, k, w, angry ? 3.2 : 2.3);
         if (a.rest <= 0 && !run.player.dead && k.busy() < 2) {
-          if (d < 4.6 && level(a, k)) { a.n.tok = 1; a.n.n++; const ring = a.n.n % 2 === 0; a.enter(ring ? 'ringUp' : 'raise'); if (ring) { run.sfx('warnWind', { x: a.pos.x, y: a.my, z: a.pos.z }); run.blows.warn('ring', { from: a, secs: 1.1, hint: HINTS.ring, trick: true }); } else k.warn(a, 'hammer', SLAM * (angry ? 0.8 : 1), -5); } else if (d > 9) { a.n.tok = 1; a.enter('ringUp'); run.blows.warn('ring', { from: a, secs: 1.1, hint: HINTS.ring, trick: true }); run.sfx('warnWind', { x: a.pos.x, y: a.my, z: a.pos.z }); }
+          if (d < 4.6 && level(a, k)) { a.n.tok = 1; a.n.n++; const ring = a.n.n % 2 === 0; a.enter(ring ? 'ringUp' : 'raise'); if (ring) { run.sfx('warnWind', { x: a.pos.x, y: a.my, z: a.pos.z }); run.blows.warn('ring', { from: a, secs: 1.1, hint: HINTS.ring(), trick: true }); } else k.warn(a, 'hammer', SLAM * (angry ? 0.8 : 1), -5); } else if (d > 9) { a.n.tok = 1; a.enter('ringUp'); run.blows.warn('ring', { from: a, secs: 1.1, hint: HINTS.ring(), trick: true }); run.sfx('warnWind', { x: a.pos.x, y: a.my, z: a.pos.z }); }
         }
         break;
       case 'raise': { // a hammer goes up over a marked place

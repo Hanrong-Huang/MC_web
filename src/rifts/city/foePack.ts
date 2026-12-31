@@ -10,6 +10,7 @@ import { LIT, P, particles } from '../../engine/gfx/Particles';
 import type { Actor } from '../run/Actors';
 import { m } from '../../i18n';
 import type { Run } from '../run/Run';
+import { RiftUI } from '../run/UI';
 import { lampModel, slabModel } from './foeModels';
 
 /** where they may be: between the light curtains */
@@ -131,7 +132,7 @@ export class Pack {
   free(a: Actor, rest: number): void { a.n.tok = 0; a.rest = Math.max(a.rest, rest); this.run.blows.off('blow', a); }
 
   /** What goes before every blow, `secs` ahead: the sound, and the sign over whoever it is (at the edge of the picture while they are behind you). */
-  warn(a: Actor, secs: number, pitch = 0, id = 'blow'): void { this.seen.warned++; this.run.blows.warn(id, { from: a, secs, hint: id === 'lamp' ? m('Turn over as a lantern comes down, and it flies home') : undefined }); this.run.sfx('warn', { x: a.pos.x, y: a.my, z: a.pos.z, pitch }); }
+  warn(a: Actor, secs: number, pitch = 0, id = 'blow'): void { this.seen.warned++; this.run.blows.warn(id, { from: a, secs, hint: id === 'lamp' ? m('Press {key} just before the lantern hits you: it flies back at whoever threw it', { key: RiftUI.press(m('the arrows button')) }) : undefined }); this.run.sfx('warn', { x: a.pos.x, y: a.my, z: a.pos.z, pitch }); }
 
   // --- marks, shots, waves ------------------------------------------------------------------
 

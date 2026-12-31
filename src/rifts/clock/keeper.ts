@@ -37,9 +37,9 @@ const REACH = 4.7;
 type Blow = 'swing' | 'slam' | 'hours' | 'cog' | 'rush' | 'hand' | 'bell' | 'shears';
 
 /** what helps, for whoever was caught twice */
-const HINTS: Record<string, ReturnType<typeof m>> = {
-  swing: m('A step back, or behind him'), slam: m('Rings run out. Rings can run in'), hours: m('What fell can rise. What rose falls again'), cog: m('It knows the way home'),
-  rush: m('He cannot stop. See what he runs across'), hand: m('Where was that hand a moment ago? And who walks behind it?'), bell: m('A moment ago the floor was whole'), shears: m('They came from where he stands'), again: m('His blows fall twice, on whoever is there'), round: m('Jump over the ring as it reaches you'),
+const HINTS: Record<string, () => ReturnType<typeof m>> = {
+  swing: () => m('He swings his blade across. Step back out of the red, or get behind him'), slam: () => m('A ring is running at you. Jump over it, or hold {key} and it runs back', { key: RiftUI.press(m('the clock button')) }), hours: () => m('Weights are falling into the blue rings. Get out, or hold {key}: they rise, and then come down on him', { key: RiftUI.press(m('the clock button')) }), cog: () => m('Get off the blue lane. Once the wheel has flown past, hold {key}: it flies back and hits him', { key: RiftUI.press(m('the clock button')) }),
+  rush: () => m('He is about to charge and cannot stop. Get off the red lane'), hand: () => m('You cannot jump the great hand. When it is almost upon you, hold {key}: it turns back and sweeps him away', { key: RiftUI.press(m('the clock button')) }), bell: () => m('The whole floor is falling. Hold {key} until every piece is back in its place', { key: RiftUI.press(m('the clock button')) }), shears: () => m('The two hands close on you from both sides. Hold {key}: they swing back and strike him', { key: RiftUI.press(m('the clock button')) }), again: () => m('The shadow is about to repeat his last blow. Get out of the ring, and lure him into it'), round: () => m('A ring is running at you. Jump as it reaches your feet'),
 };
 
 export class Keeper implements Him {
@@ -91,11 +91,11 @@ export class Keeper implements Him {
     else if (this.help === 'slam') { const l = A.rings.filter((q) => q.dmg); over = !l.length && was > 0; now = l.length > 0 && (was > 0 || l.some((q) => q.r > 1.8)); }
     else if (this.help === 'hours') { over = was > 0.8; now = !over && (was > 0 || A.weights.some((q) => q.t >= 1.15)); }
     else if (this.help === 'cog') { over = was > 0 && !A.cogs.length; now = was > 0 || A.cogs.some((q) => q.t > 0.45); }
-    if (over || was > 3.5) { this.help = ''; this.going = 0; const touch = touchUI(); this.run.ui.say(touch ? m('That was the clock button, held down. Now you') : m('That was {key}, held down. Now you', { key: RiftUI.key() }), 3.2); return; }
+    if (over || was > 3.5) { this.help = ''; this.going = 0; this.run.ui.say(m('That was {key}, held down. Now you try', { key: RiftUI.press(m('the clock button')) }), 3.2); return; }
     if (now) { this.going += dt; const t = this.pack.time; t.sand = Math.max(t.sand, 0.7); }
   }
   private hit(dmg: number, x: number, z: number, push: number, by: string): boolean { return this.pack.strike(dmg, x, z, push, by); }
-  private warn(id: string, secs: number, trick = false, lasts = 0): void { this.log.blows[id] = (this.log.blows[id] ?? 0) + 1; this.run.blows.warn(id, { from: this.actor, secs, hint: HINTS[id], trick, lasts }); }
+  private warn(id: string, secs: number, trick = false, lasts = 0): void { this.log.blows[id] = (this.log.blows[id] ?? 0) + 1; this.run.blows.warn(id, { from: this.actor, secs, hint: HINTS[id]?.(), trick, lasts }); }
 
   // --- being hit -------------------------------------------------------------------------
 
@@ -149,7 +149,7 @@ export class Keeper implements Him {
   private shift(): void {
     this.phase++; this.put(); this.arena.clear(true); this.enter('shift'); this.n = this.trick = 0; this.last = ''; this.hearts(10); this.pack.time.give(9); this.pack.past.clear();
     const two = this.phase === 2;
-    this.run.stage({ title: two ? m('The hours fall') : m('He has watched you'), sub: two ? m('The floor is a clock, and it is coming apart') : m('Now every blow falls twice'), at: this.pos, far: 10, high: 3.5, secs: 2.5, act: () => { if (two) this.arena.part(true); this.arena.ring(this.x, this.z, 14, 0); this.at('impact'); this.at('hour', -5); } });
+    this.run.stage({ title: two ? m('The floor comes apart') : m('He has learnt from you'), sub: two ? m('The edge of the floor falls away. Stay near the middle') : m('Each of his blows now falls a second time'), at: this.pos, far: 10, high: 3.5, secs: 2.5, act: () => { if (two) this.arena.part(true); this.arena.ring(this.x, this.z, 14, 0); this.at('impact'); this.at('hour', -5); } });
   }
   private fall(): void {
     this.spent = true; this.put(); this.arena.clear(true); this.enter('spent');

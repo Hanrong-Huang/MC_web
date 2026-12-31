@@ -107,6 +107,13 @@ export class Court {
     const w = this.run.world;
     for (let n = 0; this.todo.length && (all || n < 26);) { const [x, y, z] = this.todo.shift()!, id = w.getBlock(x, y, z); if (id === B.AIR) continue; n++; this.torn.push([x, y, z, id]); w.setBlock(x, y, z, B.AIR); if (n % 4 === 0) for (let i = 0; i < 2; i++) particles.add({ kind: P.PIXEL, x: x + 0.5, y: y + 0.5, z: z + 0.5, vx: (Math.random() - 0.5) * 3, vy: (y < 57 ? -1 : 1) * 2, vz: (Math.random() - 0.5) * 3, life: 1, size: 0.4, grow: 0.2, r: 0.3, g: 0.27, b: 0.26, grav: y < 57 ? 14 : -14, outT: 0.3 }); }
   }
+  /** Whoever comes down from the other street is carried past the edge of the hole: nobody can see it from up there. */
+  private brink(dt: number): void {
+    const p = this.run.player, h = this.hall, phase = this.ray?.phase ?? 0; if (p.dead || p.onGround || (p.up > 0 ? phase < 2 : phase < 3)) return;
+    const high = p.up > 0 ? p.pos.y - LOW : HIGH - p.pos.y - p.box.h, dx = p.pos.x - h.x, dz = p.pos.z - h.z, l = Math.hypot(dx, dz), R = 5.6;
+    if (high < 0.4 || this.run.flip.since > 1.6 || l >= R) return;
+    const v = Math.min(9, (R - l) * 6 + 1) * dt, ux = l > 0.1 ? dx / l : 0, uz = l > 0.1 ? dz / l : 1; p.pos.x += ux * v; p.pos.z += uz * v;
+  }
   /** Whole again. */
   private mend(): void {
     this.todo.length = 0;
@@ -151,6 +158,7 @@ export class Court {
     if (z > -200 && this.state === 'wait') return;
     this.t += dt;
     if (this.todo.length) this.rip();
+    if (this.torn.length) this.brink(dt);
     if (this.state === 'wait') this.approach(z);
     else if (this.state === 'intro' || this.state === 'fight') this.fight(dt);
     else if (this.state === 'spent') { this.ray!.update(dt); this.hold(); } else this.after(dt);
@@ -204,7 +212,7 @@ export class Court {
       if (ray.phase > 0) { this.state = 'fight'; this.bag().met = 1; } else if (k > 0.42 && !this.gone) {
         this.gone = 1;
         run.sfx('roar', { x: ray.pos.x, y: ray.pos.y, z: ray.pos.z }); run.shake(1, 0.3);
-        run.ui.title(m('Roofback Ray'), [m('Its back is a roof. Its belly is soft.'), m('What lies loose falls with you'), m('Everything at once, and then the bell')][Math.min(2, this.bag().stage ?? 0)]);
+        run.ui.title(m('Roofback Ray'), [m('Its back is a roof. Its belly is soft.'), m('What lies loose on the ground falls with you'), m('It uses everything it has. Listen for the bell')][Math.min(2, this.bag().stage ?? 0)]);
       }
     }
     if (ray.phase - 1 > (this.bag().stage ?? 0)) this.bag().stage = ray.phase - 1; // (another try begins there)

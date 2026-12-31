@@ -72,7 +72,9 @@ export class Pull {
   /** something passed on its way across (the ray wants to know) */
   passed: ((a: Actor) => void) | null = null;
   /** where loose things are drawn to while they fall */
-  drawn: ((a: Actor) => { x: number; z: number } | null) | null = null;
+  drawn: ((a: Actor) => { x: number; y: number; z: number } | null) | null = null;
+  /** 0..1: glows from afar (what the ray's belly has to fear) */
+  lit: ((a: Actor) => number) | null = null;
   private side: 1 | -1 = 1;
   private group = 0;
   constructor(private run: Run, private pack: Pack) { this.side = run.player.up; }
@@ -99,8 +101,8 @@ export class Pull {
       if (a.dead) continue;
       if (a.n.over) this.fall(a, dt); else {
         // what would come along shows it, more so while you are off the ground
-        const on = live && this.near(a) && this.goes(a), k = a.n.blue = clamp01((a.n.blue ?? 0) + (on ? 5 : -5) * dt), q = k * (p.onGround ? 0.5 : 1);
-        a.dye = k > 0.01 ? [1 + (TINT[0] - 1) * q, 1 + (TINT[1] - 1) * q, 1 + (TINT[2] - 1) * q] : null;
+        const on = live && this.near(a) && this.goes(a), k = a.n.blue = clamp01((a.n.blue ?? 0) + (on ? 5 : -5) * dt), q = Math.max(this.lit?.(a) ?? 0, k * (p.onGround ? 0.5 : 1));
+        a.dye = q > 0.01 ? [1 + (TINT[0] - 1) * q, 1 + (TINT[1] - 1) * q, 1 + (TINT[2] - 1) * q] : null;
       }
     }
   }
@@ -121,6 +123,7 @@ export class Pull {
   }
   /** Off it goes, to the other street. */
   take(a: Actor): void {
+    a.n.sure = loose(a) && (this.lit?.(a) ?? 0) > 0 ? 1 : 0; // (it was marked: then it strikes, whatever the ray does meanwhile)
     a.n.over = 1; a.n.group = this.group; a.n.came = 0; a.n.lies = 0;
     a.turn(); a.vel.y = 2; (a as { floor: number }).floor = a.up > 0 ? LOW : HIGH;
     a.vel.x *= 0.4; a.vel.z *= 0.4;
@@ -132,9 +135,14 @@ export class Pull {
 
   private fall(a: Actor, dt: number): void {
     a.stun = Math.max(a.stun, 0.2); a.n.came += dt;
-    if (!a.n.half && Math.abs(a.my - (LOW + HIGH) / 2) < 2) { a.n.half = 1; this.passed?.(a); }
+    const aim = a.n.sure && !a.n.half ? this.drawn?.(a) : null;
+    if (aim) { // (marked: along the line of light, straight at it, past eaves and lamps)
+      const dx = aim.x - a.pos.x, dy = aim.y - a.my, dz = aim.z - a.pos.z, l = Math.hypot(dx, dy, dz) || 1, v = Math.min(l, (6 + 34 * clamp01(a.n.came * 1.6)) * dt);
+      a.pos.x += dx / l * v; a.pos.y += dy / l * v; a.pos.z += dz / l * v; a.vel.x = a.vel.y = a.vel.z = 0; a.onGround = false;
+      if (l < 3.2 || a.n.came > 2.5) { a.n.half = 1; this.passed?.(a); }
+    } else if (!a.n.half && !aim && Math.abs(a.my - (LOW + HIGH) / 2) < 2) { a.n.half = 1; this.passed?.(a); }
     // (a body that falls finds somebody to fall on, if there is one about)
-    const to = loose(a) && !a.n.half ? this.drawn?.(a) : null;
+    const to = loose(a) && !a.n.sure && !a.n.half ? this.drawn?.(a) : null;
     if (to) { const l = Math.hypot(to.x - a.pos.x, to.z - a.pos.z) || 1, v = Math.min(15, l * 4), k = Math.min(1, dt * 9); a.vel.x += ((to.x - a.pos.x) / l * v - a.vel.x) * k; a.vel.z += ((to.z - a.pos.z) / l * v - a.vel.z) * k; }
     if (!to && a.kind !== heap && a.n.came > 0.35) {
       let b: Actor | null = null, d = loose(a) ? 3.8 : 4.2;
@@ -142,7 +150,7 @@ export class Pull {
       if (b) { a.vel.x += ((b.pos.x - a.pos.x) * 2.6 - a.vel.x) * Math.min(1, dt * 7); a.vel.z += ((b.pos.z - a.pos.z) * 2.6 - a.vel.z) * Math.min(1, dt * 7); }
     }
     if (particles.room(0.6)) particles.add({ kind: P.DOT, x: a.pos.x + (Math.random() - 0.5) * a.kind.box.w, y: a.my, z: a.pos.z + (Math.random() - 0.5) * a.kind.box.w, vx: 0, vy: 0, vz: 0, life: 0.4, size: 0.2, grow: 0.01, r: 0.3, g: 0.6, b: 1.1, a: 0.7, add: true, lit: LIT.SELF, outT: 0.3 });
-    if (a.onGround && a.n.came > 0.12) this.crash(a); else if (a.n.came > 4) { a.n.over = a.n.half = 0; a.dye = null; }
+    if (a.onGround && !aim && a.n.came > 0.12) this.crash(a); else if (a.n.came > 4) { a.n.over = a.n.half = 0; a.dye = null; }
   }
 
   /** It is down. */
