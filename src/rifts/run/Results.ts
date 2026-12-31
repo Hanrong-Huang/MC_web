@@ -36,12 +36,12 @@ export function showResults(run: Run, r: Result, home: () => void): () => void {
   row(m('Rift Shards##end'), r.shards, (n) => `+${n}`);
   const got = el('div', 'rift-end-got', p);
   if (r.pet) put(el('div', '', got), m('{name} is on your pet page now', { name: r.pet }));
-  put(el('div', '', got), run.host.band ? m('Go in by the gate again whenever you like, alone or with friends') : run.mode === 'deep' ? (r.first ? m('Nobody else has been on this side. What you brought back is in your bag') : m('It is still there, and nobody but you has been here')) : r.first ? m('This rift is yours now. Come back whenever you like, build here, and look for what is still hidden') : m('Your own place here is as you left it'));
+  put(el('div', '', got), run.mode === 'deep' ? (r.first ? m('Nobody else has been on this side. What you brought back is in your bag') : m('It is still there, and nobody but you has been here')) : r.first ? m('This rift is yours now. Come back whenever you like, build here, and look for what is still hidden') : m('Your own place here is as you left it'));
   const foot = el('div', 'menu-row', p);
   let gone = false, raf = 0;
   const shut = (): void => { if (gone) return; gone = true; cancelAnimationFrame(raf); document.removeEventListener('keydown', onKey, true); ov.remove(); };
   const go = (): void => { if (!gone) { shut(); home(); } };
-  const b = key(foot, run.mode !== 'deep' && (r.first || run.mode !== 'again' || run.host.band) ? 'Back to the World' : 'Go On', go, run.host.audio, 'go');
+  const b = key(foot, run.mode !== 'deep' && (r.first || run.mode !== 'again') ? 'Back to the World' : 'Go On', go, run.host.audio, 'go');
   const born = performance.now();
   const onKey = (e: KeyboardEvent): void => {
     e.stopPropagation();

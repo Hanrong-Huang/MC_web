@@ -3537,7 +3537,7 @@ export class Game {
     }
 
     this.world.unhurried(() => this.randomTicks());
-    if (!this.net) this.growIndoors();
+    if (!this.net || this.rifts?.home) this.growIndoors();
     // fluids step on vanilla's clock: water every 5 ticks, lava every 30
     // (every 10 in the Nether)
     this.world.tickFluids();

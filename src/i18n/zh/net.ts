@@ -532,7 +532,7 @@ const net: Record<string, string> = {
   'A friend beside you can help you up': '队友走到你身边，就能拉你起来',
   'A friend beside you can help you up. {key}: back to the camp': '队友走到你身边，就能拉你起来。按 {key} 自己回营地',
   'Helping {name} up': '正在拉 {name} 起来',
-  'Go in by the gate again whenever you like, alone or with friends': '随时可以从门再进来，自己来或者带朋友都行',
+  'This home has grown too large for the server. What you changed last is not stored.': '这个家园太大了，服务器装不下。你刚才改的没有存上。',
   'This world is older than the rifts. Their gates are only lights here, find them on the map ({key}). A new world has the stone gates and the new Nether.': '这个世界是裂缝出现以前建的。这里的裂缝门只有一道光，位置看地图（{key}）。新建的世界才有石门和新下界。',
 };
 export default net;
