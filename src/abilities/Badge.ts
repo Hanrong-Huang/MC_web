@@ -184,8 +184,10 @@ export class Badge {
     box.classList.add('coming');
     const u = i * Math.PI * 2 / PLACES, fly = el('span', 'abi-fly', this.disc); fly.append(picture(q.ids, 5));
     fly.style.setProperty('--dx', String(Math.sin(u))); fly.style.setProperty('--dy', String(-Math.cos(u)));
-    fly.addEventListener('animationend', () => { fly.remove(); box.classList.remove('coming'); if (this.showing > 0) { box.classList.add('on'); this.a.landedSign(); } });
+    let there = false; const land = (): void => { if (there) return; there = true; fly.remove(); box.classList.remove('coming'); if (this.showing > 0) { box.classList.add('on'); this.a.landedSign(); } };
+    fly.addEventListener('animationend', land); this.land = land; this.landT = 1.05; // (an animation that never ran leaves nothing behind)
   }
+  private land: (() => void) | null = null; private landT = 0;
   get busy(): boolean { return this.showing > 0; }
   /** Which of them rest, and for how long. */
   private waits(): void {
@@ -223,6 +225,7 @@ export class Badge {
     if (a.open) this.waits();
     if (this.shows && a.open) this.scene.play(dt / Math.max(0.2, a.pace), reducedMotion());
     if (this.said > 0 && (this.said -= dt) <= 0) { this.next.classList.remove('shown', 'picked'); this.drawn = ''; }
+    if (this.land && (this.landT -= dt) <= 0) { this.land(); this.land = null; }
     if (this.showing > 0 && !a.open && (this.showing -= dt) <= 0) this.wheel(false);
     const on = a.on, own = a.own() === c, touch = touchUI(), face: readonly AbilityId[] = a.then && !own ? [c, a.then] : [c], key = face.join('+'), rest = on || own ? 0 : a.rest[c], b = on ? a.partner() : null;
     const small = a.unseen.hidden ? 'hid' : a.unseen.found > 0 ? 'found' : '';

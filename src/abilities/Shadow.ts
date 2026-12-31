@@ -121,9 +121,9 @@ export class Show {
         const q = s.wall; if (!q) return false;
         const H = Math.min(3.2, q.h - 0.4), up = k01(t, 1.2, 2.2), fall = k01(t, 2.6, 2.95), to = all[0]?.e.pos ?? { x: q.x + q.nx * 2, y: q.y, z: q.z + q.nz * 2 };
         me.lit = ease(k01(t, 0.45, 0.65)); me.size = 1 - 0.5 * me.lit; this.once('small', 0.45, () => s.say('small')); this.once('grip', 1.05, () => s.say('grip', 1));
-        const gap = 0.12, foot = 1 - k01(t, 0.6, 1.0) * 1; me.yaw = Math.atan2(q.nx, q.nz); me.walk = up * 22 + k01(t, 0.6, 1) * 6;
+        const gap = 0.24, foot = 1 - k01(t, 0.6, 1.0) * 1; me.yaw = Math.atan2(q.nx, q.nz); me.walk = up * 22 + k01(t, 0.6, 1) * 6;
         // (beside the figure, not behind it)
-        const b = 1.5 * (1 - fall); me.x = q.x + q.nx * (gap + foot * 1.2) - q.nz * b; me.z = q.z + q.nz * (gap + foot * 1.2) + q.nx * b; me.y = q.y + up * H; me.lean = up > 0 && fall <= 0 ? -1.35 : 0;
+        const b = 1.5 * (1 - fall); me.x = q.x + q.nx * (gap + foot * 1.2) - q.nz * b; me.z = q.z + q.nz * (gap + foot * 1.2) + q.nx * b; me.y = q.y + up * H; me.lean = up > 0 && fall <= 0 ? 0.12 : 0;
         if (fall > 0) { me.x += (to.x - me.x) * fall; me.z += (to.z - me.z) * fall; me.y = q.y + H + Math.sin(fall * Math.PI) * 0.5 + (1.9 - H) * fall; }
         this.once('hit', 2.95, () => { s.say('slam', 1); all[0]?.hit(9, -q.nx || 0.1, -q.nz); this.ring(to.x, to.y + 1.8, to.z, 1.6); });
         break;
