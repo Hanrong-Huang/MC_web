@@ -30,6 +30,7 @@ export interface CityBoss {
   readonly spent: boolean;
   /** 0..1 on the walk to its door (for the music to thin out) */
   readonly omen: number;
+  jar(share: number): void;
   readonly pos: { x: number; y: number; z: number };
   /** sealed: it is gone into the light, and the evening comes in */
   sealed(): void;
@@ -84,6 +85,7 @@ export class Court {
       get side() { return c.ray && c.ray.face < 0 ? -1 as const : 1 as const; },
       get again() { return !!c.bag().met; },
       size: 8,
+      jar: (k) => c.ray?.jar(k),
       sealed: () => this.sealed(),
     };
   }

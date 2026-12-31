@@ -35,6 +35,7 @@ import { GiantScene } from './scene';
 import { prepare, RoomSet, U } from './set';
 import { ALONG, Plane, ShelfLife } from './shelf';
 import { Size } from './size';
+import { Stamp } from './stamp';
 import { Tricks } from './tricks';
 import './giant.css';
 
@@ -60,6 +61,7 @@ export class Giant extends Level {
     key: new THREE.Color(0.32, 0.44, 0.66), dir: new THREE.Vector3(0.8232, 0.5659, -0.0515), near: 40, far: 120,
   };
   readonly size: Size;
+  override readonly feat: Stamp;
   readonly tricks: Tricks;
   readonly band: Band;
   readonly props: Props;
@@ -83,7 +85,7 @@ export class Giant extends Level {
   constructor(run: Run) {
     super(run);
     const room = roomOf(run.map);
-    this.size = new Size(run);
+    this.size = new Size(run); this.feat = new Stamp(run, this.size);
     this.tricks = new Tricks(run, this.size); setTricks(this.tricks);
     this.size.onTurn = (big) => (big ? this.tricks.grown() : this.tricks.shrunk());
     this.tricks.onFall = (x, y, z, far) => { this.props.struck(x, y, z, far); this.cat.fallen(x, z, far); if (run.part === 1 && far > 2) this.hunt.tripped(4.4); };
@@ -419,7 +421,7 @@ export class Giant extends Level {
   override beaten(a: Actor): void { if (a.kind.weight > 0.9) cogs(a.pos.x, a.my, a.pos.z, 20); }
 
   dispose(): void {
-    this.day?.dispose();
+    this.day?.dispose(); this.feat.dispose();
     this.run.player.resize(1);
     setRun(null); setTricks(null);
     this.fights.dispose(); this.band.dispose(); this.props.dispose(); this.hunt.dispose(); this.keys.dispose(); this.plane.dispose(); this.shelf.dispose(); this.cat.dispose(); this.door.dispose(this.run.scene); this.place.dispose(); this.set.dispose();

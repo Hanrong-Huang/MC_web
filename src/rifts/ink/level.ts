@@ -26,6 +26,7 @@ import { Blots } from './blots';
 import { Colour } from './colour';
 import { Deep } from './deep';
 import { Dragon } from './dragon';
+import { Flight } from './flight';
 import { Drink, THING, type Inked } from './drink';
 import { Carps } from './carps';
 import { E } from '../../echoes/ids';
@@ -85,6 +86,9 @@ export class Ink extends Level implements Inked {
   readonly carps = new Carps(this.run);
   readonly fights: Fight[] = sheet().groups.map((g) => ({ g, state: 'wait', wave: -1, t: 0, queue: [] }));
   readonly dragon: Dragon;
+  override readonly feat: Flight;
+  override fills(a: Actor): boolean { return a.maxHp < 9000 || !!a.n.dragon; }
+  override counts(a: Actor): boolean { return !a.n.dragon && a.maxHp < 9000; }
   /** (the dragon's own way to the run) */
   get host(): Run { return this.run; }
   private pot = new Pot(this.run);
@@ -146,7 +150,7 @@ export class Ink extends Level implements Inked {
     this.road = [uOf(run.map.at('camp:cloud').x) + 5.5, s.spots.shelter[s.spots.shelter.length - 1][0]];
     this.pieces.onReal = (l) => this.became(l);
     this.pieces.inside = (l) => this.within(l);
-    this.dragon = new Dragon(this);
+    this.dragon = new Dragon(this); this.feat = new Flight(run);
     this.cues = this.hints();
   }
 
@@ -692,7 +696,7 @@ export class Ink extends Level implements Inked {
 
   dispose(): void {
     this.run.host.root.classList.remove('ink-rift');
-    this.colour.dispose(); this.place.dispose(); this.blots.dispose(); this.blank?.dispose(); this.carps.dispose(); this.pot.dispose(); this.dragon.dispose(); this.deep?.dispose();
+    this.colour.dispose(); this.place.dispose(); this.blots.dispose(); this.blank?.dispose(); this.carps.dispose(); this.pot.dispose(); this.dragon.dispose(); this.feat.dispose(); this.deep?.dispose();
     field.blots = null; field.run = null;
   }
 }

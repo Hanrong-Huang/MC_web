@@ -25,6 +25,7 @@ import type { Shot } from '../../run/View';
 import { Blots } from '../blots';
 import { Colour } from '../colour';
 import { Drink, THING, type Inked } from '../drink';
+import { Flight } from '../flight';
 import { field, hold, KINDS, splash } from '../foes';
 import { FULL, Pot } from '../hud';
 import { Brushwork, drops } from '../manner';
@@ -112,12 +113,15 @@ export class Back extends Level implements Inked {
   private seam = -1;
   private going = false;
 
+  /** (the same dragon as on the front; the unfinished ones only feel it when they are open) */
+  override readonly feat: Flight;
+  override fills(a: Actor): boolean { return a.maxHp < 9000 || !!a.n.dragon; }
   constructor(run: Run) {
     super(run);
     run.host.root.classList.add('ink-rift');
     field.blots = this.blots; field.run = run;
     this.camps = this.parts.map((q) => sOf(run.map.at(q.camp).x) - 5);
-    this.drafts = new Drafts(this);
+    this.drafts = new Drafts(this); this.feat = new Flight(run);
     // (a blot that comes down on a drawing eats it as a throw does)
     this.blots.landed = (x, y) => { this.lines.ink(uOf(x), y, 0.9, 0.9); };
     this.cues = this.hints();
@@ -364,7 +368,7 @@ export class Back extends Level implements Inked {
   dispose(): void {
     this.run.host.root.classList.remove('ink-rift');
     this.stain.removeFromParent(); this.stain.geometry.dispose(); (this.stain.material as THREE.Material).dispose();
-    this.drafts.dispose(); this.dark(); this.colour.dispose(); this.place.dispose(); this.blots.dispose(); this.pot.dispose();
+    this.feat.dispose(); this.drafts.dispose(); this.dark(); this.colour.dispose(); this.place.dispose(); this.blots.dispose(); this.pot.dispose();
     field.blots = null; field.run = null;
     turnTo(null); back(false);
   }

@@ -11,6 +11,8 @@ import { t } from '../i18n';
 import { drawGates } from '../rifts/gate/signs';
 import type { GateMark } from '../rifts/gate/Gates';
 import type { GateId } from '../rifts/places';
+import { flagPicture } from './MapFlag';
+import { drawWay } from './WayGuide';
 
 export interface MapMarkers {
   x: number; z: number; yaw: number;
@@ -18,6 +20,8 @@ export interface MapMarkers {
   home: { x: number; z: number } | null;
   /** the rifts' gates in this world */
   gates: readonly GateMark<GateId | 'nether'>[];
+  /** the way to the flag, which is its last point */
+  way: readonly { x: number; z: number }[];
 }
 
 const SPAN = 128; // blocks across the map (1 px per block)
@@ -29,6 +33,7 @@ export class MapOverlay {
   private needle: HTMLCanvasElement;
   private compassText: HTMLDivElement;
   private redrawT = 0;
+  private flag: HTMLCanvasElement | null = null;
   private colors = new Map<number, [number, number, number]>();
 
   constructor(root: HTMLElement, private atlas: Atlas) {
@@ -129,7 +134,9 @@ export class MapOverlay {
     };
     if (m.home) mark(m.home.x, m.home.z, '#f2f2f2', false);
     if (m.death) mark(m.death.x, m.death.z, '#e8322a', true);
+    if (m.way.length > 1) drawWay(ctx, m.way.map((q) => ({ x: q.x - x0, y: q.z - z0 })), 5, 0.75, 9);
     drawGates(ctx, m.gates, SPAN, m.x, m.z, 1);
+    if (m.way.length > 1) { const f = m.way[m.way.length - 1]; ctx.drawImage(this.flag ??= flagPicture(1), Math.round(Math.max(1, Math.min(SPAN - 10, f.x - x0 - 1.5))), Math.round(Math.max(1, Math.min(SPAN - 12, f.z - z0 - 10)))); }
     // player arrow pointing along the view
     const cx = SPAN / 2, cz = SPAN / 2;
     const fx = -Math.sin(m.yaw), fz = -Math.cos(m.yaw);

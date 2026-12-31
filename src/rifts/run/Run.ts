@@ -28,6 +28,7 @@ import { Combat } from './Combat';
 import { Scene, type Stage } from './Scene';
 import { Body } from './Body';
 import { Seal } from './Boss';
+import { Great } from './Great';
 import { Flip } from './Flip';
 import { showResults, type Result } from './Results';
 import type { Air, Level } from './Level';
@@ -63,6 +64,8 @@ export class Run implements PlayerRules {
   readonly actors: Actors;
   readonly combat: Combat;
   /** what comes before a blow, and who has been caught by it twice */
+  /** the power of the place, let off all at once */
+  readonly great: Great;
   readonly blows: Blows;
   readonly show: Scene;
   private bars: Bars;
@@ -103,6 +106,7 @@ export class Run implements PlayerRules {
     this.actors = new Actors(this);
     this.combat = new Combat(this);
     this.blows = new Blows(this); this.show = new Scene(this); this.bars = new Bars(this.scene);
+    this.great = new Great(this);
     this.flip = new Flip(h.player);
     this.view = new View(this);
     this.body = new Body(this);
@@ -138,10 +142,11 @@ export class Run implements PlayerRules {
     }
     this.player.rules = this;
     this.camps!.open();
-    this.combat.recall(this.save.bag ?? {});
+    this.combat.recall(this.save.bag ?? {}); this.great.recall(this.save.bag ?? {});
     this.stand();
     this.actors.rehearse(Object.values(this.level.kinds));
     this.level.begin(this.part);
+    this.great.begin();
     // (what only shows later on is made ready while the picture is still dark)
     this.host.renderer.warm([]);
     this.crew.begin();
@@ -160,7 +165,7 @@ export class Run implements PlayerRules {
     p.flying = p.sprinting = false;
     p.clearFall();
     this.flip.set(up);
-    this.combat.reset();
+    this.great.stop(); this.combat.reset();
     this.blows.clear(); this.show.reset();
     this.seal.reset();
     this.view.cut();
@@ -278,7 +283,7 @@ export class Run implements PlayerRules {
   steer(fwd: number, strafe: number): ReturnType<View['steer']> { return this.view.steer(fwd, strafe); }
   aim(): ReturnType<View['aim']> { return this.view.aim(); }
 
-  /** The right button, where the hand has no use for it: the same as the ability key, held and let go like it. */
+  /** The right button, where the hand has no use for it: this rift's power, tapped or held. */
   second(): boolean {
     if (this.home || this.player.dead || !this.host.playing()) return false;
     if (this.level.holds && this.crew.close) this.tap = this.t;
@@ -293,15 +298,15 @@ export class Run implements PlayerRules {
     if (this.t - this.tap < 0.25) this.crew.use(true);
     this.tap = -1;
   }
-  /** Is the ability held: by its key, the right button, or a finger? */
+  /** Is the ability held: by the right button, or a finger? (at home: by its key) */
   get holding(): boolean {
     const i = this.host.input;
     this.right &&= i.rightDown;
-    return i.held('ability') || this.right || this.ui.holding;
+    return this.right || this.ui.holding || (this.home && i.held('ability'));
   }
   busy(): boolean { const p = this.player.pos; return !this.home && this.actors.list.some((a) => !a.dead && a.awake && Math.hypot(a.pos.x - p.x, a.pos.z - p.z) < 12); }
 
-  /** The ability key: in this rift, whatever its rule is. */
+  /** The power of this rift, whatever its rule is. */
   ability(): void {
     if (this.player.dead || !this.host.playing()) return;
     this.crew.end();
@@ -323,7 +328,7 @@ export class Run implements PlayerRules {
    *  one announced as a `trick` finds you through a dodge too) */
   strike(dmg: number, x: number, z: number, push = 5, why = 'Beaten in a rift', blow = ''): boolean {
     const p = this.player;
-    if (this.show.on) return false;
+    if (this.show.on || this.great.on) return false;
     if (!this.blows.trick(blow) && this.combat.dodge.slip(x, z)) return false;
     if (p.dead || p.untouchable || this.retrying || this.flip.since < 0.12 || this.view.moving || (this.seal.state !== 'none' && this.seal.state !== 'done')) return false;
     const hurt = p.damage(dmg, undefined, why);
@@ -375,7 +380,8 @@ export class Run implements PlayerRules {
     this.ledge();
     this.feel(dt);
     // (after a dodge at the last moment everything but you takes its time)
-    const live = this.combat.stop > 0 ? 0 : dt * Math.min(this.combat.dodge.pace, this.blows.pace, this.show.pace);
+    const live = this.combat.stop > 0 ? 0 : dt * Math.min(this.combat.dodge.pace, this.blows.pace, this.show.pace, this.great.pace);
+    this.great.update(dt);
     this.show.update(dt); this.blows.update(live);
     this.level.update(live, dt);
     const pace = this.level.pace() * (this.hard.has('fast') ? 1.25 : 1);
@@ -500,7 +506,9 @@ export class Run implements PlayerRules {
   private result: Result | null = null;
   private ending: (() => void) | null = null;
 
-  pose(): ReturnType<Level['pose']> { return this.show.pose(this.view.pose() ?? this.level.pose()); }
+  /** the player's own eyes, for a moment somewhere else than in the head */
+  eyes: ReturnType<Level['pose']> = null;
+  pose(): ReturnType<Level['pose']> { return this.show.pose(this.view.pose() ?? this.eyes ?? this.level.pose()); }
   fov(base: number): number { return this.view.fov(base) + this.kick.fov * (this.view.shot ? 0.25 : 0.3 + 0.7 * this.flip.calm); }
 
   /** The place's own air, over what the renderer has set for "no open sky". */
@@ -524,13 +532,13 @@ export class Run implements PlayerRules {
   keep(): void {
     if (this.home) return;
     this.camps!.keep();
-    if (!this.done) this.combat.keep(this.save.bag ??= {});
+    if (!this.done) { this.combat.keep(this.save.bag ??= {}); this.great.keep(this.save.bag); }
   }
 
   dispose(): void {
     this.over = true;
     this.player.late = 0;
-    this.combat.reset(); this.show.reset(true);
+    this.great.stop(); this.combat.reset(); this.show.reset(true);
     this.audio.leave();
     if (this.ending) { this.ending(); this.player.untouchable = false; this.host.panel(false); }
     this.bars.dispose();

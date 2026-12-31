@@ -88,7 +88,7 @@ export class Pull {
   /** Would it come along if you turned over now? */
   goes(a: Actor): boolean {
     const id = a.kind.id;
-    if (a.dead || a.up !== this.run.player.up || a.n.over) return false;
+    if (a.dead || a.up !== this.run.player.up || a.n.over || a.n.hurl) return false;
     if (id === 'imp' || id === 'bearer' || loose(a)) return true;
     if (id === 'guard') return !a.onGround || a.stun > 0.05 || a.reeling > 0 || a.n.open > 0 || a.state === 'open';
     if (id === 'house') return a.state === 'kneel';
@@ -102,7 +102,7 @@ export class Pull {
     const run = this.run, p = run.player, live = !p.dead && run.flip.ready;
     if (p.up !== this.side) { this.side = p.up; if (run.flip.since < 0.2 && !p.dead) this.turned(); }
     for (const a of run.actors.list) {
-      if (a.dead) continue;
+      if (a.dead || a.n.hurl) continue; // (heave.ts has it)
       if (a.n.over) this.fall(a, dt); else {
         // what would come along shows it, more so while you are off the ground
         const on = live && this.near(a) && this.goes(a), k = a.n.blue = clamp01((a.n.blue ?? 0) + (on ? 5 : -5) * dt), q = Math.max(this.lit?.(a) ?? 0, k * (p.onGround ? 0.5 : 1));

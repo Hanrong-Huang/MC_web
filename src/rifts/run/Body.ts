@@ -19,6 +19,8 @@ export class Body {
   private yaw = 0;
   private air = 0;
   on = false;
+  /** somebody else stands in for it (the giant) */
+  hidden = false;
   /** size of the figure: it runs after that of the player's body */
   scale = 1;
 
@@ -41,7 +43,7 @@ export class Body {
   update(dt: number): void {
     const g = this.root, p = this.run.player;
     if (!this.on || !g) return;
-    g.visible = !p.dead && this.run.view.k > 0.12;
+    g.visible = !p.dead && !this.hidden && this.run.view.k > 0.12;
     this.yaw += turnTo(this.yaw, p.yaw) * (1 - Math.exp(-16 * dt));
     g.position.set(p.pos.x, p.up > 0 ? p.pos.y : p.pos.y + p.box.h, p.pos.z);
     g.rotation.set(0, this.yaw, p.up > 0 ? 0 : Math.PI);

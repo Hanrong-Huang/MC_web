@@ -26,7 +26,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'sprint', label: 'Sprint', def: '', group: 'Movement' },
   { id: 'fly', label: 'Toggle Flight', def: 'KeyF', group: 'Movement' },
   { id: 'drop', label: 'Drop Selected Item', def: 'KeyQ', group: 'Gameplay' },
-  { id: 'ability', label: 'Rift Ability', def: 'KeyR', group: 'Gameplay' },
+  { id: 'ability', label: 'Ability, ultimate in a rift', def: 'KeyR', group: 'Gameplay' },
   { id: 'chat', label: 'Open Chat', def: 'KeyT', group: 'Gameplay' },
   { id: 'players', label: 'List Players', def: 'Tab', group: 'Gameplay' },
   { id: 'inventory', label: 'Open Inventory', def: 'KeyE', group: 'Screens' },

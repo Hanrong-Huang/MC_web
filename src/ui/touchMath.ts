@@ -192,10 +192,10 @@ export function fitBottom(want: number, scr: Screen, set: LayoutSettings, layout
   return want;
 }
 
-/** Two round buttons more, for the rifts: the ability over jump, the dodge on the
- *  side the thumb comes from. Each at the nearest place to that where it covers
+/** Three round buttons more, for the rifts: the ability over jump, the dodge on the
+ *  side the thumb comes from, the great one over the ability. Each at the nearest place to that where it covers
  *  nothing, whatever buttons are up and wherever the player put them. */
-export function placeRift(scr: Screen, set: LayoutSettings, layout: TouchLayout): { ability: Spot; dodge: Spot } {
+export function placeRift(scr: Screen, set: LayoutSettings, layout: TouchLayout): { ability: Spot; dodge: Spot; great: Spot } {
   const j = placeControl('jump', scr, set, layout), q = placeControl('sneak', scr, set, layout), w = Math.min(Math.max(56, j.w * 0.86), 74);
   const taken = IDS.filter((id) => controlShown(id, set)).map((id) => ({ ...placeControl(id, scr, set, layout, id === 'bar' ? { w: 5 * 44 + 20, h: 44 } : undefined), round: id !== 'ctx' && id !== 'bar' && id !== 'dpad' }));
   const bar = fitBottom(1, scr, set, layout); // (nor the hotbar and what stands on it)
@@ -215,7 +215,8 @@ export function placeRift(scr: Screen, set: LayoutSettings, layout: TouchLayout)
     return s;
   };
   const y = j.cy - j.h / 2 - w / 2 - 12;
-  return { ability: put(j.cx, y), dodge: put(q.cx, Math.min(y + w * 0.2, q.cy - q.h / 2 - w / 2 - 10)) };
+  const ability = put(j.cx, y), dodge = put(q.cx, Math.min(y + w * 0.2, q.cy - q.h / 2 - w / 2 - 10));
+  return { ability, dodge, great: put(ability.cx, ability.cy - ability.h / 2 - w / 2 - 10) };
 }
 
 /** Record a control dropped with its centre at (cx, cy). */

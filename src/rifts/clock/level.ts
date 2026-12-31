@@ -18,6 +18,7 @@ import type { Shot } from '../run/View';
 import './clock.css';
 import { Draw, lamps, T } from './draw';
 import { clamp01 } from '../../engine/ease';
+import { Stop } from './stop';
 import { el } from '../../ui/dom';
 import { RiftUI } from '../run/UI';
 import { baseAt, CAMPS, floorAt, px, pz, R, ROUND, sOf, TOP, LAST } from './plan';
@@ -78,6 +79,7 @@ export class Clock extends Level {
   ];
   readonly air: Air = newAir();
   readonly time = new Time();
+  override readonly feat = new Stop(this.run);
   readonly draw: Draw;
   readonly place: Scene;
   readonly works: Work[] = [];
@@ -374,6 +376,8 @@ export class Clock extends Level {
     if (this.high) this.face.tint(this.air, real);
     else if (this.face.boss.omen > 0 && p.pos.y > 80) { const k = 1 - this.face.boss.omen * 0.5; this.air.ambient.multiplyScalar(k); this.air.sky.multiplyScalar(k); } // (it gets dark on the way up)
     if (t.cold > 0.02) { const k = t.cold * 0.55, a = this.air; a.ambient.r *= 1 - k * 0.6; a.ambient.g *= 1 - k * 0.2; a.ambient.b *= 1 + k * 0.35; a.sky.r *= 1 - k * 0.6; a.sky.g *= 1 - k * 0.15; a.sky.b *= 1 + k * 0.3; a.fog.r *= 1 - k * 0.7; a.fog.b *= 1 + k * 0.6; }
+    const still = this.feat.k;
+    if (still > 0.02) { const k = still * 0.5, a = this.air; for (const c of [a.ambient, a.sky, a.fog]) { const g = (c.r + c.g + c.b) / 3; c.r += (g * 1.02 - c.r) * k * 1.6; c.g += (g * 0.97 - c.g) * k * 1.6; c.b += (g * 0.9 - c.b) * k * 1.6; c.multiplyScalar(1 - 0.35 * k); } } // (the colour goes out of it, like an old photograph)
     const o = t.cold.toFixed(2); if (this.cold.style.opacity !== o) this.cold.style.opacity = o;
     this.place.update(real, this.time, this.s, p.pos.y, run.view.shot?.kind === 'tower');
     this.paint(real);
@@ -455,6 +459,7 @@ export class Clock extends Level {
   private paint(real: number): void {
     const d = this.draw, s = this.s, y = this.run.player.pos.y;
     d.begin(real);
+    this.feat.draw(d, s, R, this.high);
     if (this.high) { this.face.draw(d, this.run.t); this.sands(d); d.end(); return; }
     this.place.props(d, s, y, this.time);
     for (const w of this.works) if (w.s1 > s - 22 && w.s0 < s + 22 && w.y1 > y - 13 && w.y0 < y + 15) { d.plain(); d.light = lamps((w.s0 + w.s1) / 2); w.draw(d, this.time); }
@@ -557,7 +562,7 @@ export class Clock extends Level {
   override readonly par: [number, number] = [1080, 3];
   override pace(): number { return Math.max(0, this.time.flow); }
   override get boss(): RiftBoss { return this.face.boss; }
-  override mood(): { time: number } { if (this.quiet) { this.heard.time = this.quiet.way; return this.heard; } this.heard.time = this.time.way; return this.heard; }
+  override mood(): { time: number } { if (this.quiet) { this.heard.time = this.quiet.way; return this.heard; } this.heard.time = this.feat.k > 0.5 ? 0 : this.time.way; return this.heard; }
   private heard = { time: 0 };
   override bounds(): [number, number] { if (this.quiet) return [2.5, 999]; return [this.safe.y - 9, 166]; }
   override rescue(): Spot | null { if (this.quiet) return null; if (this.high) { this.face.keeper?.arena.mercy(); const k = this.face.keeper, a = k && k.phase > 1 ? Math.atan2(-k.x, -k.z) : 0, r = k && k.phase > 1 ? 9 : 15; return { x: Math.sin(a) * r, y: TOP, z: Math.cos(a) * r, yaw: a }; } const y = this.safe.y, s = inland(this.safe.s, y); return { x: px(s), y, z: pz(s), yaw: -s / R }; }

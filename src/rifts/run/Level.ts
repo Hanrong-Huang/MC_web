@@ -9,6 +9,7 @@ import type { Actor, Kind } from './Actors';
 import type { Manner } from './Manner';
 import type { RiftBoss } from './Boss';
 import type { Cast } from '../folk/cast';
+import type { Feat } from './Great';
 import type { Run } from './Run';
 
 /** Air and light of a place (all colours linear). */
@@ -107,6 +108,12 @@ export abstract class Level {
   /** The ability key: true or false = the level's own rule took it (and whether it
    *  worked); null = gravity turns over, as in the city. */
   ability(): boolean | null { return null; }
+  /** Its power let off all at once (Great.ts). */
+  readonly feat: Feat | null = null;
+  /** Somebody to fight, not a thing that can be struck. */
+  counts(a: Actor): boolean { return a.maxHp < 9000; }
+  /** a blow to this one fills it */
+  fills(a: Actor): boolean { return this.counts(a); }
   /** The blow right after the ability (or after a dodge at the last moment, `counter`):
    *  this rift's own, done here with `hit` (times the weapon's strength, push, lift).
    *  False: the usual sweep. */

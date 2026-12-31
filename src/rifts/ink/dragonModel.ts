@@ -36,6 +36,7 @@ void main() {
 }`;
 const FRAG = /* glsl */ `
 uniform float uFade;
+uniform float uBlack;
 varying vec3 vN; varying vec3 vE; varying vec4 vA; varying float vK;
 ${INK_GLSL}
 void main() {
@@ -61,6 +62,8 @@ void main() {
   }
   if (uInkBack > 0.5) { paper *= CHALK / PAPER; pig = SILK * 0.35; }
   vec3 c = mix(mix(paper, pig, k), SOOT, ink * mix(0.92, 0.78, k));
+  // all brushwork: wet black, and the lines are where the brush ran dry
+  if (uBlack > 0.5) { float dry = 0.5 + 0.5 * sin(s * 5.0 + r * 31.0 + sin(s * 1.7) * 3.0); c = mix(SOOT, PAPER, clamp(ink * 0.5 * dry + 0.1 * smoothstep(0.86, 1.0, dry), 0.0, 1.0)); }
   if (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5) > uFade) discard;
   gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
@@ -120,7 +123,7 @@ export class Body {
   headColour = 0;
   private t = 0;
 
-  constructor(private run: Run, readonly size = 1) {
+  constructor(private run: Run, readonly size = 1, readonly black = false) {
     this.at = new Float32Array(NODES * 3);
     for (let i = 0; i < NODES; i++) this.pts.push(new THREE.Vector4(0, -200, 0, size * thick(i)));
     const p: number[] = [], idx: number[] = [], n = SIDESN + 1;
@@ -131,12 +134,13 @@ export class Body {
     for (let i = 0; i < RINGS; i++) idx.push(o + i * 2, o + i * 2 + 1, o + i * 2 + 2, o + i * 2 + 2, o + i * 2 + 1, o + i * 2 + 3);
     const g = this.geo = new THREE.BufferGeometry();
     g.setAttribute('aAt', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('position', g.attributes.aAt); g.setIndex(idx);
-    this.mat = new THREE.ShaderMaterial({ uniforms: { ...INK_U, uP: { value: this.pts }, uC: { value: this.colour }, uFade: { value: 1 } }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
+    this.mat = new THREE.ShaderMaterial({ uniforms: { ...INK_U, uP: { value: this.pts }, uC: { value: this.colour }, uFade: { value: 1 }, uBlack: { value: black ? 1 : 0 } }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
     const m = new THREE.Mesh(g, this.mat); m.frustumCulled = false;
     this.root.add(m);
-    this.heads = [make(headModel({ skin: PAPER, jaw: '#e3d8bd', mane: '#cbbfa2', horn: '#e6dcc4', eye: false })), make(headModel({ skin: '#2f8f86', jaw: '#e2b04a', mane: '#c9402a', horn: '#e9c878', eye: true }))];
+    const dark = { skin: '#26252b', jaw: '#36343c', mane: '#131217', horn: '#8f897c', eye: true };
+    this.heads = black ? [make(headModel(dark))] : [make(headModel({ skin: PAPER, jaw: '#e3d8bd', mane: '#cbbfa2', horn: '#e6dcc4', eye: false })), make(headModel({ skin: '#2f8f86', jaw: '#e2b04a', mane: '#c9402a', horn: '#e9c878', eye: true }))];
     for (const h of this.heads) { h.group.scale.setScalar(1.5 * size); this.root.add(h.group); }
-    for (const [node, side] of [[7, 1], [7, -1], [19, 1], [19, -1]]) { const b = [make(clawModel(PAPER, '#e3d8bd')), make(clawModel('#2f8f86', '#e2b04a'))]; for (const q of b) { q.group.scale.setScalar(1.25 * size); this.root.add(q.group); } this.claws.push({ b, node, side }); }
+    for (const [node, side] of [[7, 1], [7, -1], [19, 1], [19, -1]]) { const b = black ? [make(clawModel('#26252b', '#8f897c'))] : [make(clawModel(PAPER, '#e3d8bd')), make(clawModel('#2f8f86', '#e2b04a'))]; for (const q of b) { q.group.scale.setScalar(1.25 * size); this.root.add(q.group); } this.claws.push({ b, node, side }); }
     run.scene.add(this.root);
   }
   set fade(k: number) { this.mat.uniforms.uFade.value = k; for (const h of this.heads) h.group.visible = false; if (k < 0.99) for (const c of this.claws) for (const b of c.b) b.group.visible = false; }

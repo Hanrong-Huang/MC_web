@@ -55,7 +55,7 @@ export class Drafts implements RiftBoss {
   get fighting(): boolean { return this.phase > 0 && !this.done; }
   get again(): boolean { return !!this.bag.met; }
   sealed(): void { /* nobody catches these */ }
-  get hp(): number { let n = 0; for (let k = this.phase; k < 3; k++) n += LIFE[k].reduce((a, b) => a + b, 0); if (this.phase) for (const d of this.list) n += Math.max(0, d.hp); return n; }
+  get hp(): number { let n = 0; for (let k = this.phase; k < 3; k++) n += LIFE[k].reduce((a, b) => a + b, 0); if (this.phase) { let up = 0; for (const d of this.list) up += Math.max(0, d.hp); n += up || (this.done ? 0 : LIFE[this.phase - 1].reduce((a, b) => a + b, 0)); } return n; } // (between two stages the next ones are still on their way)
   private sfx(d: Draft, name: RiftSfx, pitch = 0, vol = 1): void { this.run.sfx(name, { x: d.x, y: d.y, z: WALK, pitch, vol }); }
   private enter(d: Draft, s: Move): void { d.state = s; d.t = 0; }
 
@@ -100,6 +100,16 @@ export class Drafts implements RiftBoss {
     o.flash = 0;
     if (++d.got % 5 === 4 && this.lv.ink < this.lv.full) this.lv.ink++;
     return Math.min(dmg, 1);
+  }
+  /** Your own dragon goes through them: they feel it, but it sends nobody home. */
+  jar(share: number): void {
+    for (const d of this.list) {
+      if (d.hp <= 0 || d.state === 'enter' || d.state === 'calm' || d.state === 'off') continue;
+      const v = Math.min(share * d.max, d.hp - 2);
+      if (v < 1) continue;
+      d.hp -= v; d.hit = 1; splash(d.x, d.y, 10);
+      this.run.host.entities.onPlayerHit?.({ x: d.x, y: d.y + 1, z: WALK }, Math.round(v), true, false);
+    }
   }
   private hurt(d: Draft, dmg: number): void {
     d.hp = Math.max(0, d.hp - dmg); d.hit = 1;

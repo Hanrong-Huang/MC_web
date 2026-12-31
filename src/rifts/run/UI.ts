@@ -5,7 +5,7 @@
 import { Vector3 } from 'three';
 import { bindingFor, keyMsg } from '../../engine/Keybinds';
 import { getControls, onControlsChange } from '../../engine/ControlsSettings';
-import { m, put, type Msg } from '../../i18n';
+import { m, put, putAttr, type Msg } from '../../i18n';
 import { el } from '../../ui/dom';
 import { hudStack } from '../../ui/hudStack';
 import { icon } from '../../ui/icons';
@@ -34,6 +34,8 @@ function moves(run: Run): Cue[] {
     { id: 'move:charge', when: () => c.tally.hits > 9 && !run.level.boss?.phase && near((a) => a.heat > 0.05), done: () => c.charges > 0, text: (t) => (t ? m('Hold the attack button, then let go: a heavy blow that no shield stops') : m('Hold the attack, then let go: a heavy blow that no shield stops')) },
     { id: 'move:close', when: () => c.dodge.times > 2 && !run.level.boss?.phase && near(() => true), done: () => c.dodge.close > 0, text: () => m('Slip away at the very last moment and time slows. Then strike back') },
   ];
+  const f = run.level.feat, g = run.great, id = `move:great:${run.id}`;
+  if (f) l.push({ id, when: () => g.fits && g.since > 0.6, done: () => g.uses > 0, text: (t) => (t ? m('Your ultimate is full. Tap the button with the ring: {what}', { what: f.what }) : m('Your ultimate is full. Press {key}: {what}', { key: keyMsg(bindingFor('ability')), what: f.what })) });
   return l.filter((q) => !old.has(q.id));
 }
 
@@ -47,6 +49,8 @@ export class RiftUI {
   private glyph: HTMLElement;
   /** the same on a computer: beside the hotbar, with its key */
   private chip: HTMLElement; private chipGlyph: HTMLElement; private chipKey: HTMLElement;
+  /** the great one: its button, and beside the hotbar its sign. The ring round it fills. */
+  private big_: HTMLButtonElement; private bigChip: HTMLElement; private bigGlyphs: HTMLElement[] = []; private bigK = -1;
   private dot: HTMLElement;
   private spot = new Vector3();
   private cue: Cue | null = null;
@@ -86,13 +90,19 @@ export class RiftUI {
     this.fight = new FightUI(run, box);
     const b = this.btn = el('button', 'tb tb-round rift-ability', box);
     b.type = 'button';
-    b.setAttribute('aria-label', 'R');
+    putAttr(b, 'aria-label', m('Ability'));
     el('span', 'rift-ring', b); this.glyph = el('span', 'rift-glyph', b);
     this.dot = el('div', 'rift-aim', box);
     this.chip = el('div', 'rift-chip', box); this.chipGlyph = el('span', 'rift-glyph', this.chip); this.chipKey = el('span', 'rift-chip-key', this.chip);
     put(this.chipKey, m('RMB'));
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); run.ability(); });
-    for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, () => b.classList.remove('down'));
+    const g = this.big_ = el('button', 'tb tb-round rift-ability rift-great', box); g.type = 'button'; putAttr(g, 'aria-label', m('Ultimate'));
+    this.bigChip = el('div', 'rift-chip rift-great', box);
+    for (const c of [g, this.bigChip]) { el('span', 'rift-fill', c); this.bigGlyphs.push(el('span', 'rift-glyph', c)); }
+    this.bigKey = el('span', 'rift-chip-key', this.bigChip);
+    for (const [q, use] of [[b, () => run.ability()], [g, () => run.great.press()]] as const) {
+      q.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); q.classList.add('down'); use(); });
+      for (const t of ['pointerup', 'pointercancel', 'pointerleave']) q.addEventListener(t, () => q.classList.remove('down'));
+    }
     const place = (): void => this.place();
     this.off.push(onControlsChange(place), onTouchLayout(place), () => window.removeEventListener('resize', place));
     window.addEventListener('resize', place);
@@ -102,7 +112,7 @@ export class RiftUI {
   /** Beside jump, on the side the thumb comes from. */
   private place(): void {
     const at = placeRift(readScreen(), getControls(), getTouchLayout());
-    for (const [b, p] of [[this.btn, at.ability], [this.fight.btn, at.dodge]] as const) Object.assign(b.style, { left: `${Math.round(p.cx - p.w / 2)}px`, top: `${Math.round(p.cy - p.h / 2)}px`, width: `${Math.round(p.w)}px`, height: `${Math.round(p.h)}px` });
+    for (const [b, p] of [[this.btn, at.ability], [this.fight.btn, at.dodge], [this.big_, at.great]] as const) Object.assign(b.style, { left: `${Math.round(p.cx - p.w / 2)}px`, top: `${Math.round(p.cy - p.h / 2)}px`, width: `${Math.round(p.w)}px`, height: `${Math.round(p.h)}px` });
   }
 
   title(name: Msg, part: Msg): void {
@@ -134,6 +144,23 @@ export class RiftUI {
   }
   /** a finger rests on the ability button */
   get holding(): boolean { return this.btn.classList.contains('down'); }
+  private bigKey: HTMLElement;
+  private bounce(l: HTMLElement[], how: string): void { for (const b of l) { b.classList.remove('kick', 'pop', 'no'); void b.offsetWidth; b.classList.add(how); } }
+  /** The great one is full, was let go, or can't be just now. */
+  full(): void { this.bounce([this.big_, this.bigChip], 'pop'); }
+  gone(): void { this.bounce([this.big_, this.bigChip], 'kick'); }
+  refused(): void { this.bounce([this.big_, this.bigChip], 'no'); }
+  /** Its sign goes with what has filled. */
+  private might(touch: boolean, playing: boolean): void {
+    const g = this.run.great, f = this.run.level.feat, on = playing && !this.run.home && !!f;
+    this.big_.classList.toggle('shown', touch && on); this.bigChip.classList.toggle('shown', !touch && on);
+    if (!f || !on) return;
+    const c = `rift-glyph ${f.glyph}`, k = Math.round(g.level * 60);
+    if (this.bigGlyphs[0].className !== c) { for (const q of this.bigGlyphs) q.className = c; put(this.bigKey, keyMsg(bindingFor('ability'))); }
+    if (k === this.bigK) return;
+    this.bigK = k;
+    for (const q of [this.big_, this.bigChip]) { q.style.setProperty('--k', `${k * 6}deg`); q.classList.toggle('full', g.ready); q.classList.toggle('on', g.on); }
+  }
   /** The ability was used: the button answers. */
   used(): void { for (const b of [this.btn, this.chip]) { b.classList.remove('kick'); void b.offsetWidth; b.classList.add('kick'); } }
 
@@ -152,6 +179,7 @@ export class RiftUI {
     this.btn.classList.toggle('spent', !this.run.level.charged); this.chip.classList.toggle('spent', !this.run.level.charged);
     const g = `rift-glyph ${this.run.level.glyph}`;
     if (this.glyph.className !== g) { this.glyph.className = this.chipGlyph.className = g; }
+    this.might(touch, playing);
     if (this.staged > 0 && (this.staged -= dt) <= 0) this.box.classList.remove('staged');
     this.aim(playing);
     this.guide.update(dt, playing);
