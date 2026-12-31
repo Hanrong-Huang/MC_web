@@ -18,6 +18,10 @@ const { Tide, TIDE_LOW, TIDE_WARN } = await import('../../src/engine/nether/tide
 const { EntityManager } = await import('../../src/engine/EntityManager');
 const { FEWEST, THOUGHTS } = await import('../../src/engine/mobs/web/Web');
 
+// (chance decides who gets away: the same chances every time)
+const { mulberry32 } = await import('../../src/engine/Noise');
+Math.random = mulberry32(Number(process.argv[2] ?? 7));
+
 let fails = 0;
 const ok = (c: unknown, m: string): void => { if (!c) { fails++; console.log('FAIL', m); } else console.log('PASS', m); };
 type EM = InstanceType<typeof EntityManager>;

@@ -40,7 +40,9 @@ export class Beds {
   private home: { b: Bed; s: Slab; t: number; done: boolean; seen: number } | null = null;
   /** what was printed there, on its way to the next slab: how far along it is */
   private soul: { print: number; way: [number, number][]; i: number; t: number; to: Slab } | null = null;
-  private end5: { b: Bed; t: number } | null = null;
+  private end5: { b: Bed; s: Slab; t: number } | null = null;
+  /** for a while afterwards nobody comes to spoil it */
+  private peace = 0;
   private aim: Slab | null = null;
   private k = -1; private to = 0;
   private mending: Mending;
@@ -61,7 +63,7 @@ export class Beds {
   private count(b: Bed): number { return b.slabs.filter((s) => !slabLoose(this.g, s)).length; }
   get done(): number { return this.near.length ? Math.max(...this.near.map((b) => this.count(b))) : 0; }
   /** A hill that has forgotten everything knows no foes, either. */
-  calm(x: number, z: number): boolean { return this.g.slipped && bedsNear(this.g, x, z, HILL + 4).length > 0; }
+  calm(x: number, z: number): boolean { return (this.g.slipped || this.peace > 0) && bedsNear(this.g, x, z, HILL + 4).length > 0; }
 
   /** Read off the blocks how far a slab still has to go; -1 when there is not much left of it. */
   private read(s: Slab): number {
@@ -112,7 +114,7 @@ export class Beds {
     lead: (p) => {
       if (!this.g.slipped && !this.home) return null;
       const of = PRINTS;
-      if (this.home) { const { b, s, done } = this.home, [x, z] = cell(s, HALF, 1), n = this.g.slipped ? this.count(b) + (done ? 0 : 1) : of; return { id: 'up', text: m('Both halves meet. Turn round and look'), at: null, near: 0, done: n, count: m('Prints {n}/{of}', { n, of }), look: { x, y: FOOT + 3, z } }; }
+      if (this.home) { const { b, s, done } = this.home, [x, z] = cell(s, HALF, 1), n = this.g.slipped ? this.count(b) + (done ? 0 : 1) : of; return { id: 'up', text: m('Both halves meet'), at: null, near: 0, done: n, count: m('Prints {n}/{of}', { n, of }), look: { x, y: FOOT + 3, z } }; }
       const o = this.next(p.x, p.z);
       if (!o) return { id: 'far', text: m('Look for a hill of folded earth'), at: null, near: 0, done: 0, count: m('Prints {n}/{of}', { n: 0, of }) };
       const at = this.end(o.s, o.off), by = hypot(at.x + 0.5 - p.x, at.z + 0.5 - p.z), done = this.count(o.b), count = m('Prints {n}/{of}', { n: done, of });
@@ -129,7 +131,7 @@ export class Beds {
     for (const b of this.near) for (const s of b.slabs) {
       if (!slabLoose(this.g, s)) continue;
       const off = this.off.get(s.key) ?? s.off, dx = p.pos.x - 0.5 - s.x, dz = p.pos.z - 0.5 - s.z, a = dx * s.ax + dz * s.az - HALF - off, n = dx * s.nx + dz * s.nz;
-      if (a < HALF + 0.2 || a > HALF + 1.6 || n < 0.7 || n > DEEP + 0.7 || -(X * s.ax + Z * s.az) < k * 0.7) continue;
+      if (a < HALF + 0.2 || a > HALF + 1.6 || n < -DEEP || n > DEEP + 0.7 || -(X * s.ax + Z * s.az) < k * 0.7) continue;
       const by = max(-dt * 2.6, min(dt * 2.6, 1.3 - n));
       p.pos.x += s.nx * by; p.pos.z += s.nz * by;
       return;
@@ -164,6 +166,7 @@ export class Beds {
     p.shakeT = p.shakeDur = 0.22; p.shakeMag = 0.035;
     for (let i = 0; i < 12; i++) { const [x, z] = cell(s, HALF + off + random() * HALF - 0.5, DEEP - 0.6 + random() * 0.4); particles.dust(x + 0.5, FOOT + 0.1 + random() * 0.5, z + 0.5, 0.5, 0.2, s.nx * 0.7, s.nz * 0.7); }
     for (let i = 0; i < 4; i++) { const [x, z] = cell(s, HALF + off + i, DEEP); particles.blockBurst(x, FOOT, z, N.LOOSE, 2); }
+    if (off === 0) this.soul = null;
     if (off === 0) this.home = { b, s, t: 0, done: false, seen: 0 };
   }
   /** Its half is where it belongs. */
@@ -172,13 +175,32 @@ export class Beds {
     if (!o) return;
     o.t += dt;
     if (o.t < REST) return;
-    if (!o.done) { o.done = true; this.mend(o.b, o.s); return; }
+    if (!o.done) { o.done = true; this.mend(o.b, o.s); this.view = this.turn(o.s); return; }
     // (long enough to have turned round to it)
     const p = this.h.player, [x, z] = cell(o.s, HALF - 0.5, 0), dx = x + 0.5 - p.pos.x, dy = FOOT + 3 - p.pos.y - 1.6, dz = z + 0.5 - p.pos.z, v = p.lookDir();
     if ((dx * v.x + dy * v.y + dz * v.z) / hypot(dx, dy, dz) > 0.75) o.seen += dt;
-    if (o.t < REST + GLOW || (o.seen < 1.2 && o.t < REST + GLOW * 2)) return;
+    if (hypot(dx, dz) < 9 && (o.t < REST + GLOW || (o.seen < 1.2 && o.t < REST + GLOW * 2))) return;
     this.home = null;
     if (this.g.slipped) this.wake(o.b, o.s);
+  }
+  /** It sets you back a few steps, turned to what you have made whole. */
+  private view: { x: number; z: number; yaw: number; pitch: number; t: number; was: number } | null = null;
+  private turn(s: Slab): Beds['view'] {
+    const p = this.h.player, [x, z] = cell(s, HALF - 0.5, 4.6), dx = p.pos.x - 0.5 - s.x, dz = p.pos.z - 0.5 - s.z, a = dx * s.ax + dz * s.az, n = dx * s.nx + dz * s.nz;
+    if (a < -4 || a > 16 || n < -DEEP || n > 6 || abs(p.pos.y - FOOT) > 2) return null;
+    // (never left standing where the wall has just closed)
+    if (n < 1.32) { p.pos.x += s.nx * (1.32 - n); p.pos.z += s.nz * (1.32 - n); }
+    if (p.flying) return null;
+    return { x: x + 0.5, z: z + 0.5, yaw: Math.atan2(s.nx, s.nz), pitch: 0.29, t: 0, was: p.yaw };
+  }
+  private see(dt: number): void {
+    const v = this.view, p = this.h.player;
+    if (!v) return;
+    // (a hand on the mouse is stronger)
+    if (abs(p.yaw - v.was) > 0.02 || p.dead || (v.t += dt) > 1.5) { this.view = null; return; }
+    const k = 1 - Math.exp(-dt * min(1, v.t * 3) * 5), d = Math.atan2(sin(v.yaw - p.yaw), cos(v.yaw - p.yaw));
+    p.yaw += d * k; p.pitch += (v.pitch - p.pitch) * k; v.was = p.yaw;
+    p.pos.x += (v.x - p.pos.x) * k; p.pos.z += (v.z - p.pos.z) * k; p.vel.x = p.vel.z = 0;
   }
   /** What had been printed there gets up and goes ahead to the next slab. */
   private wake(b: Bed, s: Slab): void {
@@ -200,32 +222,46 @@ export class Beds {
     const v = d > 13 ? 0 : d < 5 ? 7.5 : 5;
     const was = floor(o.t / 0.11); o.t += dt; o.i = min(last, o.i + v * dt);
     if (floor(o.t / 0.11) === was || !particles.room(0.7)) return;
-    const [x, z] = o.way[floor(o.i)], [X, Z] = o.way[min(last, floor(o.i) + 1)], l = hypot(X - x, Z - z) || 1, ux = (X - x) / l, uz = (Z - z) / l, k = was, side = k & 2 ? 1 : -1;
-    const dot = (f: number, u: number, y: number, size: number, life: number, vy = 0): void => particles.add({ kind: P.DOT, x: x + ux * f - uz * u, y: FOOT + y, z: z + uz * f + ux * u, vx: 0, vy, vz: 0, life, size, r: 1, g: 0.78, b: 0.42, a: 0.9, add: true, lit: LIT.SELF, inT: 0.12, outT: min(1, life * 0.4) });
-    if (o.i >= last) { if (k % 3 === 0) dot((random() - 0.5) * 1.2, (random() - 0.5) * 1.2, 0.2, 0.13, 1.4, 1.2); return; }
-    if (v && k % 2 === 0) {
-      if (o.print === 0) { dot(0, side * 0.5, 0.13, 0.26, 3); for (const a of [-0.16, 0, 0.16]) dot(0.3, side * 0.5 + a, 0.13, 0.11, 3); }
-      else if (o.print === 4) { dot(0, side * 0.24, 0.13, 0.2, 3); dot(0.24, side * 0.24, 0.13, 0.2, 3); }
-      else if (o.print === 3) { dot(0, side * 0.4, 1.3 + sin(k) * 0.1, 0.2, 2.2); for (let i = -1; i < 2; i++) dot(i * 0.12, side * 0.4, 1.52, 0.09, 2.2); }
-    }
-    if (o.print === 1) { const y = 1.3 + sin(o.t * 3) * 0.35; for (let i = 0; i < 3; i++) dot(-i * 0.28, sin(o.t * 6 - i) * 0.24, y, 0.3 - i * 0.08, 0.7); }
-    else if (o.print === 2) dot((random() - 0.5) * 0.8, (random() - 0.5) * 1.2, 1.9, 0.17, 2, -0.8);
-    dot((random() - 0.5) * 0.7, (random() - 0.5) * 0.7, 0.4 + random() * 1.3, 0.1, 0.6, 0.5); // (something to see from afar)
+    const [x, z] = o.way[floor(o.i)], [X, Z] = o.way[min(last, floor(o.i) + 1)], l = hypot(X - x, Z - z) || 1, ux = (X - x) / l, uz = (Z - z) / l, k = was;
+    this.track(o.print, x, z, ux, uz, k, o.t, v > 0 && o.i < last);
   }
-  /** All five: one after another they call out over the walls, and it is the same tune. */
+  /** One step of it: a glow at the height of its body, and what it leaves behind. */
+  private track(print: number, x: number, z: number, ux: number, uz: number, k: number, t: number, on: boolean): void {
+    const side = k & 2 ? 1 : -1, dot = (f: number, u: number, y: number, size: number, life: number, vy = 0, a = 0.9): void => particles.add({ kind: P.DOT, x: x + ux * f - uz * u, y: FOOT + y, z: z + uz * f + ux * u, vx: 0, vy, vz: 0, life, size, r: 1, g: 0.78, b: 0.42, a, add: true, lit: LIT.SELF, inT: 0.12, outT: min(1, life * 0.4) });
+    const high = print === 1 ? 1.3 + sin(t * 3) * 0.35 : 0.9;
+    dot(0, 0, high, 1.1, 0.5, 0, 0.3); dot(0, 0, high, 0.42, 0.4, 0, 0.8);
+    if (!on) { dot((random() - 0.5) * 1.2, (random() - 0.5) * 1.2, 0.2, 0.13, 1.4, 1.2); return; }
+    if (k % 2 === 0) {
+      if (print === 0) { dot(0, side * 0.5, 0.13, 0.3, 3.4); for (const a of [-0.17, 0, 0.17]) dot(0.32, side * 0.5 + a, 0.13, 0.13, 3.4); }
+      else if (print === 4) { dot(0, side * 0.24, 0.13, 0.24, 3.4); dot(0.26, side * 0.24, 0.13, 0.24, 3.4); }
+      else if (print === 3) { dot(0, side * 0.4, 1.3 + sin(k) * 0.1, 0.22, 2.6); for (let i = -1; i < 2; i++) dot(i * 0.12, side * 0.4, 1.54, 0.1, 2.6); }
+    }
+    if (print === 1) for (let i = 0; i < 4; i++) dot(-i * 0.3, sin(t * 6 - i) * 0.26, high, 0.42 - i * 0.09, 0.8);
+    else if (print === 2) dot((random() - 0.5) * 0.8, (random() - 0.5) * 1.2, 1.9, 0.2, 2, -0.8);
+    dot((random() - 0.5) * 0.7, (random() - 0.5) * 0.7, 0.4 + random() * 1.3, 0.1, 0.6, 0.5);
+  }
+  /** All five: they go by before you, one behind the other, and then call out over the
+   *  walls, each from its own place, and it is one tune. */
   private finale(dt: number): void {
     const o = this.end5;
+    this.peace -= dt;
     if (!o) return;
-    const was = floor((o.t - 1.4) / 0.42); o.t += dt;
-    const i = floor((o.t - 1.4) / 0.42);
-    if (i === was || i < 0) return;
-    if (i > 8) { this.end5 = null; return; }
-    const fx = this.h.audio as AudioEngine;
-    if (i < 5) {
-      const s = o.b.slabs[i], [x, z] = cell(s, HALF, 1);
-      fx.noteBlock('chime', [0, 4, 7, 9, 12][i], 1);
-      for (let k = 0; k < 34; k++) { const a = random() * 6.28, r = 0.4 + random(); particles.add({ kind: random() < 0.4 ? P.SPARK : P.DOT, x: x + 0.5 + cos(a) * r, y: FOOT + random() * 9, z: z + 0.5 + sin(a) * r, vx: 0, vy: 3 + random() * 5, vz: 0, life: 2.4, size: 0.16 + random() * 0.14, r: 1, g: 0.78, b: 0.42, a: 0.9, add: true, lit: LIT.SELF, inT: 0.1, outT: 0.8 }); }
-    } else if (i === 7) { fx.noteBlock('chime', 12, 0.7); fx.noteBlock('chime', 0, 0.9); fx.noteBlock('bass', 0, 0.8); }
+    const was = o.t, fx = this.h.audio as AudioEngine; o.t += dt;
+    const k = floor(o.t / 0.09), s = o.s;
+    if (k !== floor(was / 0.09)) for (let i = 0; i < PRINTS; i++) {
+      const a = 13 - (o.t - 1.1 - i * 0.75) * 5.4;
+      if (a > 13 || a < -3 || !particles.room(0.6)) continue;
+      const [x, z] = cell(s, a, 1.6);
+      this.track((s.print + 1 + i) % PRINTS, x + 0.5, z + 0.5, -s.ax, -s.az, k, o.t, true);
+    }
+    const n = floor((o.t - 5.6) / 0.42);
+    if (n === floor((was - 5.6) / 0.42) || n < 0) return;
+    if (n > 8) { this.end5 = null; return; }
+    if (n < PRINTS) {
+      const [x, z] = cell(o.b.slabs[(s.i + 1 + n) % PRINTS], HALF, 1);
+      fx.noteBlock('chime', [0, 4, 7, 9, 12][n], 1);
+      for (let i = 0; i < 40; i++) { const a = random() * 6.28, r = 0.4 + random(); particles.add({ kind: random() < 0.4 ? P.SPARK : P.DOT, x: x + 0.5 + cos(a) * r, y: FOOT + random() * 14, z: z + 0.5 + sin(a) * r, vx: 0, vy: 3 + random() * 6, vz: 0, life: 2.6, size: 0.2 + random() * 0.2, r: 1, g: 0.78, b: 0.42, a: 0.9, add: true, lit: LIT.SELF, inT: 0.1, outT: 0.9 }); }
+    } else if (n === 7) { fx.noteBlock('chime', 12, 0.7); fx.noteBlock('chime', 0, 0.9); fx.noteBlock('bass', 0, 0.8); this.tell(256, 'The ground moved. Only a little.'); }
   }
   private mend(b: Bed, s: Slab): void {
     const { world: w, audio, player: p } = this.h, before = this.g.body, all = this.count(b) + 1 >= PRINTS;
@@ -240,8 +276,7 @@ export class Beds {
     p.shakeT = p.shakeDur = 0.45; p.shakeMag = 0.09;
     for (let i = 0; i < 46; i++) { const [a, c] = cell(s, random() * HALF * 2 - 0.5, 0.7 + random() * 0.5); particles.glint(a + 0.5, FOOT + random() * TALL, c + 0.5, 1); }
     this.h.toast(m(LINES[s.print]));
-    if (all) this.end5 = { b, t: 0 };
-    if (all) this.tell(256, 'The ground moved. Only a little.');
+    if (all) { this.end5 = { b, s, t: 0 }; this.peace = 45; }
     this.onWell?.(all);
   }
 
@@ -271,9 +306,10 @@ export class Beds {
       this.to = groundSlipped(g, floor(p.x), floor(p.z)) ? 0 : 1;
       if (this.k < 0) this.k = this.to;
     }
-    if (g.slipped && !this.home) { this.hold(dt); this.push(dt); }
+    if (g.slipped && (!this.home || this.home.done)) { this.hold(dt); this.push(dt); }
     if (this.healT > 0 && (this.healT -= dt) <= 0) this.heal();
     this.join(dt);
+    this.see(dt);
     this.walk(dt);
     this.finale(dt);
     this.mending.update(dt, p);
@@ -284,7 +320,7 @@ export class Beds {
 
   clear(): void {
     if (this.home && !this.home.done) { const { b, s } = this.home; this.h.world.setBody(this.count(b) + 1 >= PRINTS ? { slipped: false, mended: [] } : { mended: [...this.g.mended, s.key] }); }
-    this.home = null; this.soul = this.end5 = null; this.near = []; this.off.clear(); this.mending.clear(); this.lookT = 0; this.k = -1; this.healT = 0; this.aim = null;
+    this.home = null; this.soul = this.end5 = this.view = null; this.peace = 0; this.near = []; this.off.clear(); this.mending.clear(); this.lookT = 0; this.k = -1; this.healT = 0; this.aim = null;
   }
   dispose(): void { this.clear(); air.fog.copy(WELL.fog); air.ambient.copy(WELL.ambient); air.glow.copy(WELL.glow); air.glowK = WELL.glowK; }
 }

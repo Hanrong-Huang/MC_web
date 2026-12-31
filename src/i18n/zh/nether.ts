@@ -49,7 +49,7 @@ const nether: Record<string, string> = {
   'The beds remember all of it again': '忆层什么都想起来了', 'Prints {n}/{of}': '印子 {n}/{of}',
   'Look for a hill of folded earth': '找一座土层叠成褶的小山', 'Go in between the striped walls. One piece of wall has slid out into the lane': '走进一道道土墙中间。有一截墙滑到路上来了', 'Go after what you woke. It knows the way to the next one': '跟着你叫醒的那个走，它认得去下一处的路',
   'Walk straight against it and push it back along the wall': '正对着它往前顶，沿着墙把它推回去', 'The other half of the print is waiting there': '另外半个印子就在那头等着', 'Not from here. Push where the lines of light are': '这边推不动。从亮着光框的那一面推',
-  'Both halves meet. Turn round and look': '对上了，转过身看看',
+  'Both halves meet': '两半对上了',
   'Something heavy went by here, long before you.': '很久以前，有个很重的东西从这儿走过。', 'This was all sea once.': '这里从前全是海。', 'A tree stood here. Nobody planted it.': '这儿有过一棵树，不是谁种的。', 'Somebody put a hand to the wall while it was still soft.': '墙还软的时候，有人把手按了上来。', 'Your own size.': '跟你的脚一样大。',
   'Umber Bed': '褐土层', 'Amber Bed': '琥珀土层', 'Pale Bed': '白土层', 'Dull Umber Bed': '褪色的褐土层', 'Dull Amber Bed': '褪色的琥珀土层', 'Dull Pale Bed': '褪色的白土层', 'Remembered Print': '记住了的印子', 'Forgotten Print': '忘掉的印子', 'Loose Slab': '松动的石板',
 
