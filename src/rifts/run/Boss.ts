@@ -32,6 +32,8 @@ export interface RiftBoss {
 
 type State = 'none' | 'ready' | 'fly' | 'draw' | 'shake' | 'done';
 const FLY = 0.55, DRAW = 0.9, CLICK = 0.55;
+/** nobody has thrown it after this long: it flies by itself */
+const PATIENCE = 14;
 
 export class Seal {
   state: State = 'none';
@@ -84,6 +86,10 @@ export class Seal {
       g.scale.setScalar(easeOut(clamp01(this.t / 0.5)));
       r.spin.rotation.y += dt * 1.6;
       if (Math.random() < dt * 14) this.dot(g.position, 0.35, -0.6);
+      // it wants to go there: small lights run ahead of it, and in the end it goes by itself
+      const c = b!.pos, D = Math.hypot(c.x - g.position.x, c.z - g.position.z);
+      if (this.t > 1 && Math.random() < dt * 22) this.ahead(g.position, c);
+      if (this.t > PATIENCE || (this.t > 3 && D > 18)) this.press();
     } else if (s === 'fly') {
       const k = clamp01(this.t / FLY);
       g.position.lerpVectors(this.from, this.to, k);
@@ -123,9 +129,14 @@ export class Seal {
 
   /** A mote of light: `pull` > 0 flies to the middle, < 0 away from it. */
   private dot(c: THREE.Vector3, r: number, pull: number): void {
-    const u = Math.random() * 6.28, w = Math.acos(Math.random() * 2 - 1), x = Math.sin(w) * Math.cos(u), y = Math.cos(w), z = Math.sin(w) * Math.sin(u), s = pull > 0 ? r * pull : -pull;
-    particles.add({ kind: P.DOT, x: c.x + x * r, y: c.y + y * r, z: c.z + z * r, vx: x * (pull > 0 ? -s : s), vy: y * (pull > 0 ? -s : s), vz: z * (pull > 0 ? -s : s),
-      life: pull > 0 ? 1 / pull : 0.5 + Math.random() * 0.4, size: 0.22, grow: 0.04, r: 1, g: 0.8, b: 0.45, a: 0.85, add: true, lit: LIT.SELF, drag: pull > 0 ? 0 : 2.4, inT: 0.05, outT: 0.25 });
+    const u = Math.random() * 6.28, w = Math.acos(Math.random() * 2 - 1), x = Math.sin(w) * Math.cos(u), y = Math.cos(w), z = Math.sin(w) * Math.sin(u), s = pull > 0 ? r * pull : -pull, paper = this.run.level.paper;
+    particles.add({ kind: paper ? P.INK : P.PIXEL, x: c.x + x * r, y: c.y + y * r, z: c.z + z * r, vx: x * (pull > 0 ? -s : s), vy: y * (pull > 0 ? -s : s), vz: z * (pull > 0 ? -s : s),
+      life: pull > 0 ? 1 / pull : 0.5 + Math.random() * 0.4, size: paper ? 0.13 : 0.075, grow: 0.03, r: paper ? 0.42 : 1, g: paper ? 0.045 : 0.66, b: paper ? 0.02 : 0.28, a: 0.9, lit: LIT.SELF, drag: pull > 0 ? 0 : 2.4, inT: 0.05, outT: 0.25 });
+  }
+  /** A mote on the path the throw would take. */
+  private ahead(a: { x: number; y: number; z: number }, c: { x: number; y: number; z: number }): void {
+    const k = (this.t * 0.9) % 1, u = this.run.player.up, paper = this.run.level.paper;
+    particles.add({ kind: paper ? P.INK : P.PIXEL, x: a.x + (c.x - a.x) * k, y: a.y + (c.y + 0.6 - a.y) * k + Math.sin(k * Math.PI) * 1.4 * u, z: a.z + (c.z - a.z) * k, vx: 0, vy: 0, vz: 0, life: 0.55, size: paper ? 0.13 : 0.08, grow: 0.03, r: paper ? 0.42 : 1, g: paper ? 0.045 : 0.66, b: paper ? 0.02 : 0.28, a: 0.9, lit: LIT.SELF, inT: 0.05, outT: 0.4 });
   }
   private drop(): void { if (this.rig) { this.rig.root.removeFromParent(); disposeOrb(this.rig.root); this.rig = null; } }
   reset(): void { this.drop(); this.go('none'); }

@@ -18,6 +18,7 @@ import { skyUniforms } from './Sky';
 import { OPAQUE_LUT } from '../Blocks';
 import { reducedMotion } from '../ease';
 import type { World } from '../World';
+import { M, Marks } from './Marks';
 
 /** How a card stands. FACE: square to the eye, middle on the spot. UP: upright
  *  on the ground, turned to the eye. FLAT: lying on the ground. SWING: a tilted
@@ -36,7 +37,7 @@ interface Look {
   from?: 1 | 2;
   /** a wave or a sweep over much of the view: not for people who asked for less motion */
   moves?: boolean;
-  /** opening white flash, in frames; skipped for them too */
+  /** opening white flash, in frames; always skipped */
   flash?: number;
   /** painted in greys: a colour asked for goes on all of it */
   grey?: boolean;
@@ -232,6 +233,9 @@ export class Effects {
   private F = new Float64Array(MAX * 16);
   n = 0;
   private eye = new THREE.Vector3();
+  /** the cuts of blades: paint on the blocks' own grid, the same as in the rifts */
+  marks: Marks | null = null;
+  private hung: THREE.Scene | null = null;
   /** 0 few, 1 some, 2 all */
   level: 0 | 1 | 2 = 2;
   ready = false;
@@ -243,6 +247,7 @@ export class Effects {
     this.clear();
     if (!this.mesh) this.build();
     scene.add(this.mesh!);
+    if (this.hung !== scene) { this.marks?.dispose(); this.marks = new Marks(scene); this.hung = scene; }
     this.loading ??= this.load().catch(() => { this.loading = null; }); // offline and not stored: particles alone, try again next world
   }
 
@@ -314,7 +319,17 @@ export class Effects {
     this.ready = true;
   }
 
-  clear(): void { this.follow.fill(null); this.clip.fill(null); this.n = 0; }
+  /** A blade's arc in front of somebody at (x, y, z), its way along dx, dz; `cross`: the short second stroke of a critical blow. */
+  cut(x: number, y: number, z: number, dx: number, dz: number, size = 1, cross = false): void {
+    const l = Math.hypot(dx, dz) || 1, s = this.side = -this.side;
+    dx /= l; dz /= l;
+    this.marks?.add(cross
+      ? { kind: M.CUT, x, y, z, dx: -dz * s, dy: 0.9, dz: dx * s, w: 1.7 * size, h: 0.3 * size, bend: 0.25, life: 0.24, color: 0xffd9a0, a: 0.9, grid: 16, dry: 0.3 }
+      : { kind: M.CUT, x: x + dx * 1.9, y, z: z + dz * 1.9, dx: -dz * s, dy: -0.12, dz: dx * s, w: 2.7 * size, h: 0.5 * size, bend: 0.75, life: 0.2, color: 0xe6e2d6, a: 0.62, grid: 16, dry: 0.55 });
+  }
+  private side = 1;
+
+  clear(): void { this.marks?.clear(); this.follow.fill(null); this.clip.fill(null); this.n = 0; }
 
   play(name: EffectName, x: number, y: number, z: number, o: EffectOptions = {}): boolean {
     const c = this.clips[name], look = c?.look;
@@ -343,7 +358,8 @@ export class Effects {
     F[k] = f ? x - f.x : x; F[k + 1] = f ? y - f.y : y; F[k + 2] = f ? z - f.z : z;
     F[k + 3] = (look.size ?? 1) * (o.size ?? 1) * PX;
     if (o.color !== undefined) { COL.setHex(o.color); F[k + 4] = COL.r; F[k + 5] = COL.g; F[k + 6] = COL.b; F[k + 7] = look.grey ? 2 : 1; } else F[k + 7] = 0;
-    F[k + 8] = calm && look.flash && !o.delay ? c.ends[look.flash - 1] : -(o.delay ?? 0);
+    // (no white flash for anybody: an effect opens on its first drawn frame)
+    F[k + 8] = look.flash && !o.delay ? c.ends[look.flash - 1] : -(o.delay ?? 0);
     F[k + 9] = o.time ? c.ends[c.n - 1] / o.time : 1;
     F[k + 10] = o.alpha ?? 1;
     F[k + 11] = Math.random() < 0.5 ? 1 : 0; // mirrored at random (sided ones by where they point, if that shows)
@@ -361,6 +377,8 @@ export class Effects {
   /** Move everything on and fill the draw. Call once a frame, after the camera is placed. */
   update(dt: number, cam: THREE.Camera): void {
     this.eye.copy(cam.position);
+    const key = ENV.uKeyCol.value;
+    this.marks?.update(dt, 0.32 + 0.68 * Math.min(1, Math.max(key.r, key.g) * 0.9));
     if (!this.mesh) return;
     const F = this.F;
     for (let i = 0; i < this.n;) {

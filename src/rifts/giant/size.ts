@@ -32,6 +32,8 @@ export class Size {
   t = 9; changes = 0; refused = 0;
   /** no changing now (thrown about, on the way in or out of somewhere) */
   held = false;
+  /** the change made by the key itself (tricks.ts) */
+  onTurn: ((big: boolean) => void) | null = null;
   constructor(private run: Run) {}
 
   get small(): boolean { return this.run.player.size < 1; }
@@ -40,12 +42,13 @@ export class Size {
   turn(): boolean {
     const run = this.run, p = run.player;
     if (this.held || this.t < 0.18) return false;
-    if (!this.small) { this.set(BEAN); run.sfx('shrink'); return true; }
+    if (!this.small) { this.set(BEAN); run.sfx('shrink'); this.onTurn?.(false); return true; }
     const to = this.room();
     if (!to) { this.refused++; run.sfx('flipDud'); run.shake(0.12, 0.03); return false; }
     p.pos.x = to.x; p.pos.y = to.y; p.pos.z = to.z;
     this.set(1);
     run.sfx('grow');
+    this.onTurn?.(true);
     return true;
   }
 

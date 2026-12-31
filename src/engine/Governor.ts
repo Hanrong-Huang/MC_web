@@ -6,6 +6,11 @@
 // late, asks whether it helped only once it can go no lower, and climbs back
 // slowly. A resolution that didn't hold is left alone for a while, each time
 // longer: that also keeps a phone from heating itself up again and again.
+//
+// It doesn't ask whether script held the frame up: a browser that is waiting for
+// the GPU may let the script wait inside a drawing command (Safari does), so a
+// busy script can mean just that. Going down and looking is the only sure test;
+// where it brings nothing the sharpness comes back within seconds.
 
 const WINDOW = 0.4;      // seconds a look at the frames takes
 const LATE = 1.35;       // a frame this many times too long was dropped
@@ -24,7 +29,7 @@ export class Governor {
   private atFloor = 0;
   private lid: number; private lidT = 0; private rest = FIRST_REST;
   private climbedT = 99;
-  private stuckT = 0;
+  private stuckT = 0; private stuckRest = 60;
 
   constructor(start: number, private readonly floor: number, private readonly top = 1) {
     this.scale = start; this.lid = top;
@@ -33,11 +38,9 @@ export class Governor {
   /** As low as it goes, and still not enough. */
   get spent(): boolean { return this.stuck || this.scale <= this.floor + 0.001; }
 
-  /**
-   * A frame of the game took `ms`, of which `busy` were script; `target` is the
-   * time it should take. Returns true when the scale has changed.
-   */
-  feed(ms: number, busy: number, target: number): boolean {
+  /** A frame of the game took `ms`, `target` is the time it should take. Returns
+   *  true when the scale has changed. */
+  feed(ms: number, target: number): boolean {
     if (ms <= 0 || ms > 400) return false;
     const dt = ms / 1000;
     this.climbedT += dt;
@@ -51,7 +54,7 @@ export class Governor {
     const share = this.late / this.n, mean = this.sum / this.n, t = this.t;
     this.t = this.n = this.late = this.sum = 0;
 
-    if (share > 0.2 && busy < target * 0.75) {
+    if (share > 0.2) {
       this.clean = 0;
       if (this.stuck) return false;
       this.from ??= { scale: this.scale, ms: mean };
@@ -67,7 +70,7 @@ export class Governor {
         this.atFloor = 0;
         if (mean > this.from.ms * 0.88) {
           // nothing gained by any of it: give the sharpness back
-          this.stuck = true; this.stuckT = 60;
+          this.stuck = true; this.stuckT = this.stuckRest; this.stuckRest = Math.min(LONGEST_REST, this.stuckRest * 2);
           return this.go(this.from.scale);
         }
       }

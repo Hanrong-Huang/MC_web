@@ -1,11 +1,17 @@
-// First-hour hints: one short line at the top of the screen, at the moment it
-// helps, each shown once. They name the keys (or gestures) of whatever you are
-// playing with, never block anything, step aside for menus and the touch
-// guide, and can be switched off (and brought back) in Options > Interface.
+// First-hour hints: a card at the top of the screen at the moment it helps. A
+// step stays up until it is done and comes back if it isn't (hintPlan.ts); a key
+// (a button on touch) puts the card away and calls it up again. They name the
+// keys (or gestures) of whatever you are playing with, never block anything,
+// step aside for menus and the touch guide, and can be switched off (and brought
+// back) in Options > Interface.
 
 import { bindingFor, keyMsg } from '../engine/Keybinds';
+import { canLockKeys } from '../engine/KeyLock';
 import { m, put, type Msg } from '../i18n';
 import { el } from './dom';
+import { HintPlan, type Step } from './hintPlan';
+import { hudStack } from './hudStack';
+import { icon } from './icons';
 import { touchUI } from './TouchControls';
 
 /** What the hints look at, sampled about twice a second. */
@@ -20,16 +26,24 @@ export interface HintView {
   riding: string; bobber: boolean; bite: boolean; swimmingLow: boolean;
   /** was here before (a saved world): skip the very first steps */
   veteran: boolean; tableNear: boolean; died: boolean; gliderWorn: boolean; pets: boolean; catcher: boolean; caught: boolean;
+  /** Ctrl was pressed where it can't sprint */
+  ctrl: boolean;
+  /** something that means you harm is close */
+  foe: boolean;
 }
 
-const KEY = 'voxelcraft-hints';
-interface Hint { id: string; when: (v: HintView) => boolean; text: (touch: boolean) => string | Msg; until?: (v: HintView) => boolean; hold?: number }
+// (a new name: under the old one a hint counted as seen the moment it appeared)
+const KEY = 'voxelcraft-hints-done';
+interface Hint extends Step<HintView> { text: (touch: boolean) => string | Msg }
 
 const k = (a: Parameters<typeof bindingFor>[0]): Msg => keyMsg(bindingFor(a));
 
 const HINTS: Hint[] = [
-  { id: 'bite', when: (v) => v.bite, until: (v) => !v.bobber, hold: 2.5, text: (t) => m(t ? 'A bite! Tap now to reel it in.' : 'A bite! Right-click now to reel it in.') },
-  { id: 'air', when: (v) => v.swimmingLow, hold: 5, text: (t) => (t ? m('You are running out of air. Hold the jump button to swim up.') : m('You are running out of air. Hold {jump} to swim up.', { jump: k('jump') })) },
+  { id: 'bite', brief: true, when: (v) => v.bite, until: (v) => !v.bobber, hold: 2.5, text: (t) => m(t ? 'A bite! Tap now to reel it in.' : 'A bite! Right-click now to reel it in.') },
+  { id: 'air', brief: true, when: (v) => v.swimmingLow, hold: 7, text: (t) => (t ? m('You are running out of air. Hold the jump button to swim up.') : m('You are running out of air. Hold {jump} to swim up.', { jump: k('jump') })) },
+  { id: 'ctrl', when: (v) => v.ctrl && !touchUI(), hold: 12, text: () => (canLockKeys() ? m('Press {forward} twice to sprint. For Ctrl, press F11 first: in a window Ctrl + W closes the page.', { forward: k('forward') })
+    : m('Press {forward} twice to sprint. Careful with Ctrl: Ctrl + W closes the page.', { forward: k('forward') })) },
+  { id: 'fight', when: (v) => v.foe, hold: 9, text: (t) => m(t ? 'A monster! Hold your finger on it to keep hitting. A blow while you fall hits harder.' : 'A monster! Hold the left button to keep hitting. A blow while you fall hits harder.') },
   { id: 'ride-boat', when: (v) => v.riding === 'boat', hold: 7, text: (t) => (t ? m('Push the stick forward to row and sideways to steer. The sneak button gets you out.')
     : m('{forward} rows, {left} and {right} steer, {sneak} gets you out.', { forward: k('forward'), left: k('left'), right: k('right'), sneak: k('sneak') })) },
   { id: 'ride-buck', when: (v) => v.riding === 'horse', hold: 7, text: () => m('A wild horse may throw you. Keep getting on until hearts appear, then it is yours to saddle.') },
@@ -54,53 +68,62 @@ const HINTS: Hint[] = [
 
 export function forgetHints(): void { try { localStorage.removeItem(KEY); } catch { /* storage blocked */ } }
 
+/** For the key when nothing has been said yet. */
+const HELP: Hint = { id: 'help', when: () => false, hold: 7, text: (t) => (t ? m('Tips show here when they can help. The pause menu lists every gesture under Controls.') : m('Tips show here when they can help. {key} lists every key.', { key: k('controls') })) };
+
+function load(): string[] {
+  let s: unknown = [];
+  try { s = JSON.parse(localStorage.getItem(KEY) ?? '[]'); } catch { /* storage blocked */ }
+  return Array.isArray(s) ? s as string[] : [];
+}
+
 export class Hints {
   private box: HTMLElement;
-  private seen: Set<string>;
-  private cur: Hint | null = null;
-  private left = 0;
-  private rest = 0;
+  private text: HTMLElement;
+  private foot: HTMLElement;
+  private plan: HintPlan<HintView, Hint>;
   private off = false;
+  private view: HintView | null = null;
 
-  constructor(root: HTMLElement) {
-    this.box = el('div', 'hint-card mc-panel hidden', root);
+  constructor(root: HTMLElement, private audio?: { ui(k: 'toggleOn'): void }) {
+    this.box = el('div', 'hint-card mc-panel hidden', hudStack(root, 'mid'));
     this.box.setAttribute('role', 'status');
-    this.seen = this.load();
+    this.box.appendChild(icon('tip', 0, 'hint-ico'));
+    const col = el('div', 'hint-col', this.box);
+    this.text = el('div', 'hint-text', col);
+    this.foot = el('div', 'hint-foot', col);
+    const seen = new Set(load());
+    this.plan = new HintPlan(HINTS, seen, () => { try { localStorage.setItem(KEY, JSON.stringify([...seen])); } catch { /* storage blocked */ } });
+    this.plan.last = HELP;
   }
 
-  private load(): Set<string> {
-    let s: unknown = [];
-    try { s = JSON.parse(localStorage.getItem(KEY) ?? '[]'); } catch { /* storage blocked */ }
-    return new Set(Array.isArray(s) ? s as string[] : []);
-  }
-
-  get showing(): string { return this.cur?.id ?? ''; }
+  get showing(): string { return this.plan.cur?.id ?? ''; }
 
   update(dt: number, on: boolean, busy: boolean, v: HintView): void {
-    if (!on || !v.playing) { this.box.classList.add('hidden'); if (!on) { this.cur = null; this.off = true; } return; }
-    if (this.off) { this.off = false; this.seen = this.load(); } // switched back on: start over
-    if (this.cur) {
-      this.box.classList.remove('hidden');
-      this.left -= dt;
-      const done = this.cur.until?.(v);
-      const urgent = this.cur.id !== 'bite' && v.bite && !this.seen.has('bite');
-      if (this.left > 0 && !done && !urgent) return;
-      this.box.classList.add('hidden');
-      this.cur = null;
-      this.rest = done || urgent ? 0.6 : 3;
-      return;
-    }
-    this.rest -= dt;
-    if (this.rest > 0 || busy) return;
-    const h = HINTS.find((x) => !this.seen.has(x.id) && x.when(v));
+    this.view = v;
+    if (!v.playing) { this.box.classList.add('hidden'); return; } // (its time stands still)
+    if (!on) this.off = true;
+    else if (this.off) { this.off = false; this.plan.restart(load()); } // switched back on: start over
+    if (this.plan.update(dt, on, busy, v)) this.paint();
+    else this.box.classList.toggle('hidden', !this.plan.cur);
+  }
+
+  /** The key or button for tips: away with this one, or the last one again. */
+  toggle(): void {
+    this.plan.toggle(this.view);
+    this.paint();
+  }
+
+  private paint(): void {
+    const h = this.plan.cur;
+    this.box.classList.toggle('hidden', !h);
     if (!h) return;
-    this.cur = h;
-    this.left = h.hold ?? 8;
-    this.seen.add(h.id);
-    try { localStorage.setItem(KEY, JSON.stringify([...this.seen])); } catch { /* storage blocked */ }
-    put(this.box, h.text(touchUI()));
-    this.box.classList.remove('hidden');
+    const touch = touchUI(), key = bindingFor('tip');
+    put(this.text, h.text(touch));
+    this.foot.classList.toggle('hidden', touch || !key);
+    if (key) put(this.foot, '{key} hides this and brings it back', { key: keyMsg(key) });
     this.box.style.animation = 'none'; void this.box.offsetWidth; this.box.style.animation = '';
+    this.audio?.ui('toggleOn');
   }
 
   dispose(): void { this.box.remove(); }

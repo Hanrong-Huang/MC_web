@@ -8,6 +8,7 @@ import { ChestState, FurnaceState } from '../../engine/Inventory';
 import { rleEncode, type BlockEntitySave, type ChestSave, type FurnaceSave, type GroundDropSave, type LandSave } from '../../engine/Persistence';
 import { emptyDim, type DimData, type RedstoneState } from '../../engine/World';
 import type { RiftMap } from '../build';
+import { LOOT } from './loot';
 
 /** What a land holds besides its blocks. */
 export interface LandExtras {
@@ -100,5 +101,13 @@ export function firstLand(map: RiftMap, camp?: CampSave): LandSave {
     fill(map.doors, d.doorStates);
   }
   for (const [k, c] of put) d.savedChunks.set(k, rleEncode(c));
-  return packLand(d, map, noExtras());
+  // what lies in its chests, and the boats on its water
+  const x = noExtras();
+  for (const [name, at] of map.marks) if (name.startsWith('chest:')) {
+    const lot = LOOT[name.slice(6)], c = new ChestState();
+    lot?.forEach(([id, count], i) => { c.slots[(i * 5 + 2) % c.slots.length] = { id, count }; });
+    if (lot) d.blockEntities.set(`${at[0].x},${at[0].y},${at[0].z}`, c);
+  }
+  for (const b of map.all('boat')) x.boats.push({ x: b.x, y: b.y, z: b.z, yaw: b.yaw ?? 0 });
+  return packLand(d, map, x);
 }

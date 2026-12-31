@@ -2,13 +2,16 @@
 // at once), the ground marks that tell where something is about to land, and
 // what is in the air.
 
+import type { Chips } from '../run/Manner';
 import * as THREE from 'three';
 import { bake, instantiate, Kit, type Template } from '../../engine/mobs/rig';
 import type { Model } from '../../engine/mobs/parts';
 import { clamp01, easeOut } from '../../engine/ease';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import type { Actor } from '../run/Actors';
+import { m } from '../../i18n';
 import type { Run } from '../run/Run';
+import { RiftUI } from '../run/UI';
 import { lampModel, slabModel } from './foeModels';
 
 /** where they may be: between the light curtains */
@@ -24,18 +27,20 @@ class Mark {
   private fill: THREE.Mesh;
   constructor() {
     const mat = (o: number, c: number): THREE.MeshBasicMaterial => {
-      const m = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
+      const m = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide, fog: false });
       this.mats.push(m); return m;
     };
-    this.group.add(new THREE.Mesh(RING, mat(1, 0xff5a1c)));
-    this.group.add(this.fill = new THREE.Mesh(DISC, mat(0.4, 0xff4010)));
-    this.group.add(new THREE.Mesh(WALL, mat(1, 0xff6a26)));
+    this.group.add(new THREE.Mesh(RING, mat(0.85, 0xe0562a)));
+    this.group.add(this.fill = new THREE.Mesh(DISC, mat(0.3, 0xd2451f)));
+    this.group.add(new THREE.Mesh(WALL, mat(0.5, 0xe0622e)));
     (this.group.children[2] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.vertexColors = true;
     this.group.visible = false;
     this.group.renderOrder = 5;
     for (const c of this.group.children) c.renderOrder = 5;
   }
-  show(x: number, y: number, z: number, up: 1 | -1, r: number, dur: number): this {
+  /** `own`: the creature itself comes down there (red). Otherwise something it threw: blue, for that goes along when you turn over */
+  show(x: number, y: number, z: number, up: 1 | -1, r: number, dur: number, own: boolean): this {
+    (own ? [0xff3a14, 0xff2a08, 0xff4a1a] : [0x37b4ff, 0x1c86e8, 0x48bcff]).forEach((c, i) => this.mats[i].color.setHex(c));
     this.on = true; this.t = 0; this.dur = dur; this.up = up; this.r = r;
     this.move(x, y, z);
     return this;
@@ -67,7 +72,7 @@ const WALL = ((): THREE.BufferGeometry => {
 })();
 
 /** Something thrown: it goes from one place to another in a set time. */
-interface Shot { on: boolean; group: THREE.Group; mark: Mark; t: number; dur: number; x: number; y: number; z: number; tx: number; ty: number; tz: number; from: number; up: 1 | -1; r: number; dmg: number; heavy: boolean }
+interface Shot { on: boolean; group: THREE.Group; mark: Mark; t: number; dur: number; x: number; y: number; z: number; tx: number; ty: number; tz: number; from: number; up: 1 | -1; r: number; dmg: number; heavy: boolean; /** on its way back to whoever threw it */ by: Actor | null; home: boolean }
 /** A ring running outward along the ground. */
 interface Wave { on: boolean; mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; x: number; y: number; z: number; up: 1 | -1; r: number; max: number; dmg: number; hit: boolean }
 
@@ -98,10 +103,10 @@ export class Pack {
     for (let i = 0; i < 4; i++) {
       const b = thing(i < 3 ? lampModel : slabModel);
       b.group.visible = false; this.mats.push(...b.mats); run.scene.add(b.group);
-      this.shots.push({ on: false, group: b.group, mark: this.marks[0], t: 0, dur: 1, x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, from: 1, up: 1, r: 1, dmg: 0, heavy: i === 3 });
+      this.shots.push({ on: false, group: b.group, mark: this.marks[0], t: 0, dur: 1, x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, from: 1, up: 1, r: 1, dmg: 0, heavy: i === 3, by: null, home: false });
     }
     for (let i = 0; i < 2; i++) {
-      const mat = new THREE.MeshBasicMaterial({ color: 0xffa050, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }), mesh = new THREE.Mesh(WALL, mat);
+      const mat = new THREE.MeshBasicMaterial({ color: 0xe9a35c, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, fog: false }), mesh = new THREE.Mesh(WALL, mat);
       mat.vertexColors = true; mesh.visible = false; mesh.renderOrder = 5; this.mats.push(mat); run.scene.add(mesh);
       this.waves.push({ on: false, mesh, x: 0, y: 0, z: 0, up: 1, r: 0, max: 1, dmg: 0, hit: false });
     }
@@ -125,16 +130,16 @@ export class Pack {
     return true;
   }
   /** It is done (or was stopped); it rests this long. */
-  free(a: Actor, rest: number): void { a.n.tok = 0; a.rest = Math.max(a.rest, rest); }
+  free(a: Actor, rest: number): void { a.n.tok = 0; a.rest = Math.max(a.rest, rest); this.run.blows.off('blow', a); }
 
-  /** The sound that goes before every blow. */
-  warn(a: Actor, pitch = 0): void { this.seen.warned++; this.run.sfx('warn', { x: a.pos.x, y: a.my, z: a.pos.z, pitch }); }
+  /** What goes before every blow, `secs` ahead: the sound, and the sign over whoever it is (at the edge of the picture while they are behind you). */
+  warn(a: Actor, secs: number, pitch = 0, id = 'blow'): void { this.seen.warned++; this.run.blows.warn(id, { from: a, secs, hint: id === 'lamp' ? m('Press {key} just before the lantern hits you: it flies back at whoever threw it', { key: RiftUI.press(m('the arrows button')) }) : undefined }); this.run.sfx('warn', { x: a.pos.x, y: a.my, z: a.pos.z, pitch }); }
 
   // --- marks, shots, waves ------------------------------------------------------------------
 
-  mark(x: number, y: number, z: number, up: 1 | -1, r: number, dur: number): Mark | null {
+  mark(x: number, y: number, z: number, up: 1 | -1, r: number, dur: number, own = false): Mark | null {
     const m = this.marks.find((o) => !o.on);
-    return m ? m.show(x, y, z, up, r, dur) : null;
+    return m ? m.show(x, y, z, up, r, dur, own) : null;
   }
   unmark(m: Mark | null): void { if (m) m.on = false; }
 
@@ -154,15 +159,29 @@ export class Pack {
   toss(a: Actor, x: number, y: number, z: number, mark: Mark, dur: number, dmg: number, heavy: boolean): void {
     const s = this.shots.find((o) => !o.on && o.heavy === heavy);
     if (!s) { this.unmark(mark); return; }
-    s.on = true; s.t = 0; s.dur = dur; s.mark = mark; s.dmg = dmg; s.r = mark.r; s.up = mark.up; s.from = a.up;
+    s.on = true; s.t = 0; s.dur = dur; s.mark = mark; s.by = a; s.home = false; s.dmg = dmg; s.r = mark.r; s.up = mark.up; s.from = a.up;
     s.x = x; s.y = y; s.z = z; s.tx = mark.x; s.ty = mark.y; s.tz = mark.z;
     s.group.visible = true;
     this.run.sfx('swish', { x, y, z });
   }
 
+  /** You turned over: what flies near you turns with you, home to whoever threw it. How many. */
+  turned(x: number, y: number, z: number, r: number): number {
+    let n = 0;
+    for (const s of this.shots) {
+      const g = s.group.position;
+      if (!s.on || s.home || (Math.hypot(g.x - x, g.y - y, g.z - z) > r && !(s.t > s.dur * 0.45 && Math.hypot(s.tx - x, s.tz - z) < r))) continue;
+      const b = s.by, on = b && !b.dead;
+      s.home = true; s.x = g.x; s.y = g.y; s.z = g.z; s.tx = on ? b.pos.x : s.x; s.tz = on ? b.pos.z : s.z; s.ty = on ? b.soles : s.from > 0 ? 48 : 66;
+      s.up = s.from as 1 | -1; s.t = 0; s.dur = 0.62; s.mark.show(s.tx, s.ty, s.tz, s.up, 2.6, 0.62, false); n++;
+      this.run.sfx('swish', { x: s.x, y: s.y, z: s.z, pitch: 6 });
+    }
+    return n;
+  }
+
   wave(x: number, y: number, z: number, up: 1 | -1, max: number, dmg: number): void {
     const w = this.waves.find((o) => !o.on) ?? this.waves[0];
-    w.on = true; w.hit = false; w.x = x; w.y = y; w.z = z; w.up = up; w.r = 1.5; w.max = max; w.dmg = dmg;
+    w.on = true; w.hit = !dmg; w.x = x; w.y = y; w.z = z; w.up = up; w.r = 1.5; w.max = max; w.dmg = dmg;
   }
 
   /** Is the player within `r` of a place on a face, no higher than `high` over it? */
@@ -170,8 +189,8 @@ export class Pack {
     const p = this.run.player, d = Math.hypot(p.pos.x - x, p.pos.z - z), feet = p.up > 0 ? p.pos.y : p.pos.y + 1.8, h = (feet - y) * up;
     return p.up === up ? d < r && h > -1.2 && h < high : d < r && h > -1 && h < high + 1.8;
   }
-  strike(dmg: number, x: number, z: number, push: number): boolean {
-    const hurt = this.run.strike(dmg, x, z, push);
+  strike(dmg: number, x: number, z: number, push: number, blow = ''): boolean {
+    const hurt = this.run.strike(dmg, x, z, push, undefined, blow);
     if (hurt) this.seen.hits++;
     return hurt;
   }
@@ -180,12 +199,10 @@ export class Pack {
     const { tx: x, ty: y, tz: z, up } = s;
     s.on = false; s.group.visible = false; this.unmark(s.mark);
     this.run.sfx('beaten', { x, y, z, vol: 0.7 });
-    if (this.caught(x, y, z, up, s.r + 0.2, 1.5)) this.strike(s.dmg, x, z, s.heavy ? 9 : 6);
-    for (let i = 0, n = particles.amount(s.heavy ? 34 : 24); i < n; i++) {
-      const u = i / n * 6.28, v = (0.4 + Math.random() * 0.8) * s.r * 2.2, h = 1 + Math.random() * 4;
-      if (s.heavy && i % 2) particles.add({ kind: P.PIXEL, x, y: y + 0.3 * up, z, vx: Math.cos(u) * v, vy: h * up, vz: Math.sin(u) * v, life: 0.5 + Math.random() * 0.4, size: 0.2, grow: 0.06, r: 0.07, g: 0.09, b: 0.14, grav: 14 * up, drag: 0.8, outT: 0.2 });
-      else particles.add({ kind: P.DOT, x, y: y + 0.2 * up, z, vx: Math.cos(u) * v, vy: h * 0.5 * up, vz: Math.sin(u) * v, life: 0.3 + Math.random() * 0.4, size: 0.55, grow: 0.1, r: 1, g: 0.42, b: 0.1, a: 0.8, add: true, lit: LIT.SELF, drag: 3, outT: 0.25 });
-    }
+    if (s.home) {
+      for (const a of this.run.actors.list) if (!a.dead && a.up === up && a.kind.hp < 9000 && Math.hypot(a.pos.x - x, a.pos.z - z) < 2.7 + a.kind.box.w / 2) { if (a === s.by && s.heavy) a.n.crack = (a.n.crack ?? 0) + 1; this.run.actors.hit(a, { dmg: s.heavy ? 40 : 20, x, z, push: 6, lift: 7, heavy: true, breaks: true, stop: 0.08, from: 'world' }); }
+    } else if (this.caught(x, y, z, up, s.r + 0.2, 1.5)) this.strike(s.dmg, x, z, s.heavy ? 9 : 6, s.heavy ? 'slab' : 'lamp');
+    (this.run.level.manner as Chips).burst(x, y, z, up, s.r, !s.heavy);
     if (s.heavy) this.run.shake(0.25, 0.14);
   }
 
@@ -196,7 +213,7 @@ export class Pack {
       if (!s.on) continue;
       s.t += dt;
       const k = Math.min(1, s.t / s.dur), g = s.group.position;
-      if (s.from === s.up) {
+      if (s.home) { const e = k * k * (3 - 2 * k); g.set(s.x + (s.tx - s.x) * k, s.y + (s.ty - s.y) * e, s.z + (s.tz - s.z) * k); } else if (s.from === s.up) {
         // over the same street: an ordinary throw
         g.set(s.x + (s.tx - s.x) * k, s.y + (s.ty - s.y) * k + 4 * k * (1 - k) * 3.6 * s.up, s.z + (s.tz - s.z) * k);
       } else {

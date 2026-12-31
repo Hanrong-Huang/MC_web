@@ -13,13 +13,13 @@ import { CX, CZ, CY, isGlower } from './Chunk';
 import { VARIETY, altName, placeHash } from './TileVariety';
 import { BED_BOXES } from './pets/bed';
 import { PET_BED } from './pets/items';
-import { B, def, hasDef, ID_LIMIT, OPAQUE_LUT, OCCLUDE_LUT, CROSS_BLOCKS, TINTED_TILES, SHAPED, SLAB_IDS, STAIR_IDS, FENCE_IDS, GATE_IDS, DOOR_IDS, DOOR_LOWERS, REDSTONE_ONLY_DOORS, TRAPDOOR_IDS, connectsTo, crossTile, SOUL_LIGHTS, emitLevel, doorFootprints, DOOR_THICK, trapdoorBox, dustShape, H4, RAIL_IDS, WET_LUT, PLANT_MODELS } from './Blocks';
+import { B, def, hasDef, ID_LIMIT, OPAQUE_LUT, OCCLUDE_LUT, CROSS_BLOCKS, CROPS, TINTED_TILES, SHAPED, SLAB_IDS, STAIR_IDS, FENCE_IDS, GATE_IDS, DOOR_IDS, DOOR_LOWERS, REDSTONE_ONLY_DOORS, TRAPDOOR_IDS, connectsTo, crossTile, SOUL_LIGHTS, emitLevel, doorFootprints, DOOR_THICK, trapdoorBox, dustShape, H4, RAIL_IDS, WET_LUT, PLANT_MODELS } from './Blocks';
 import { emitPlantModel, wideParts } from './MesherPlants';
 import { skyLight, beginLight, seedLight, floodLight, regionIdx, RX0, RX1, RW, SKYR, TORCHR, SOULR, TORCH_LEVEL, LAVA_LEVEL, openLava } from './MesherLight';
 import { SECTIONS, sectionGraph } from './Sections';
 import { N } from './nether/ids';
-import { UNSEEN } from '../rifts/giant/blocks';
 import { echoParts } from '../echoes/shapes';
+import { RIM, UNSEEN } from '../rifts/giant/blocks';
 import type { Box } from './Blocks';
 import type { UVRect } from './Textures';
 
@@ -88,6 +88,9 @@ export const FLAG_SOUL = 8;
 /** Which way the quad faces (1..6 = +x -x +y -y +z -z, 0 = thin plants and
  *  anything slanted), written by GeoBuilder.build() for every quad. */
 export const FLAG_FACE = 64;
+/** Put in for a facing: an upright quad that is lit like the thin plants all the
+ *  same (the rows of a crop); markFaces takes it out again. */
+export const FLAG_THIN = 7 * FLAG_FACE;
 /** The block gives off light: its bright texels shine by themselves. */
 export const FLAG_EMIT = 512;
 
@@ -275,7 +278,9 @@ export class GeoBuilder {
     const { pos, lit, idx } = this.p;
     for (let i = 0; i < this.idxCount; i += 6) {
       const a = idx[i], b = idx[i + 1], c = idx[i + 2], d = idx[i + 4] === a || idx[i + 4] === b || idx[i + 4] === c ? idx[i + 5] : idx[i + 4];
-      if (lit[a * 2 + 1] % FLAG_EMIT >= FLAG_FACE) continue; // (second winding of a two-sided quad)
+      const had = lit[a * 2 + 1] % FLAG_EMIT;
+      if (had >= FLAG_THIN) { for (const v of [a, b, c, d]) lit[v * 2 + 1] -= FLAG_THIN; continue; }
+      if (had >= FLAG_FACE) continue; // (second winding of a two-sided quad)
       const ux = pos[b * 3] - pos[a * 3], uy = pos[b * 3 + 1] - pos[a * 3 + 1], uz = pos[b * 3 + 2] - pos[a * 3 + 2];
       const vx = pos[c * 3] - pos[a * 3], vy = pos[c * 3 + 1] - pos[a * 3 + 1], vz = pos[c * 3 + 2] - pos[a * 3 + 2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
@@ -616,7 +621,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
         const pi = padIdx(x, y, z);
         let id = PAD[pi];
         if (emitFrom >= 0) { solid.markEmit(emitFrom); emitFrom = -1; }
-        if (id === B.AIR) continue;
+        if (id === B.AIR || id === RIM) continue; // (RIM: the outside of a rift's land)
         if (glows(id)) emitFrom = solid.vertCount;
         const kind = kindOf(id);
         // buried opaque cube: nothing to draw (the common case, so bail early)
@@ -727,7 +732,8 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
           let tileName = crossTile(id, get(x, y - 1, z), get(x, y + 1, z));
           if (id === B.BERRY_BUSH && world.bedFacings.get(`${bx + x},${y},${bz + z}`) === 1) tileName = 'berry_bush_bare';
           const tint = TINTED_TILES.has(tileName) ? tintAt(x, z) : null;
-          emitCross(solid, atlas, tileName, x, y, z, skyAt(x, y, z), torchAt(x, y, z), tint, !NO_SWAY.has(id) && !tileName.includes('vines'));
+          if (CROPS.has(id)) emitCrop(solid, atlas, tileName, x, y, z, skyAt(x, y, z), torchAt(x, y, z) + soulFlagAt(x, y, z));
+          else emitCross(solid, atlas, tileName, x, y, z, skyAt(x, y, z), torchAt(x, y, z), tint, !NO_SWAY.has(id) && !tileName.includes('vines'));
           // a water plant stands in its own water: go on and draw that too
           if (!WET_LUT[id]) continue;
           id = B.WATER;
@@ -944,6 +950,26 @@ function emitCross(g: GeoBuilder, atlas: MeshAtlas, tile: string, x: number, y: 
       }
       g.tri2(base, base + 1, base + 2, base, base + 2, base + 3);
     }
+  }
+}
+
+/** Four upright planes in a #, a pixel deep in the soil: rows that run on through
+ *  a whole field. Each is seen from one side only, the one towards the middle, so
+ *  a plant shows two of them from outside and all four from above, for the eight
+ *  triangles of a cross. */
+function emitCrop(g: GeoBuilder, atlas: MeshAtlas, tile: string, x: number, y: number, z: number, sky: number, torch: number): void {
+  const r = atlas.rect(tile), y0 = y - 1 / 16, y1 = y + 15 / 16, flags = torch + FLAG_THIN;
+  for (let side = 0; side < 4; side++) {
+    // from the plane's left end to its right end, looking at it
+    const far = (side & 1) === 1, alongZ = side < 2, at = far ? 12 / 16 : 4 / 16;
+    const l = alongZ === far ? 0 : 1, e = 1 - l;
+    const ax = x + (alongZ ? at : l), az = z + (alongZ ? l : at), bx = x + (alongZ ? at : e), bz = z + (alongZ ? e : at);
+    const base = g.vertCount;
+    g.v(ax, y0, az, sky, flags, 1, 1, 1, r.u0, r.v1);
+    g.v(bx, y0, bz, sky, flags, 1, 1, 1, r.u1, r.v1);
+    g.v(bx, y1, bz, sky, flags + FLAG_SWAY, 1, 1, 1, r.u1, r.v0);
+    g.v(ax, y1, az, sky, flags + FLAG_SWAY, 1, 1, 1, r.u0, r.v0);
+    g.tri2(base, base + 1, base + 2, base, base + 2, base + 3);
   }
 }
 

@@ -15,20 +15,24 @@ export class Pot {
   private shown = -1;
   private stay = 0;
   private dark = -1;
+  /** how many there may be: a sixth from the pedlar */
+  private full = 0;
   constructor(private run: Run) {
     this.box = el('div', 'ink-pot', run.host.root);
-    for (let i = 0; i < FULL; i++) this.drops.push(el('i', '', this.box));
+    for (let i = 0; i < FULL + 1; i++) this.drops.push(el('i', '', this.box));
     this.edge = el('div', 'ink-edge', run.host.root);
   }
-  update(dt: number, n: number, part: number, on: boolean): void {
+  update(dt: number, n: number, part: number, on: boolean, full = FULL, rich = false): void {
+    this.box.classList.toggle('rich', rich); if (rich) this.stay = Math.max(this.stay, 0.5);
+    if (full !== this.full) { this.full = full; this.drops[FULL].hidden = full <= FULL; }
     if (n !== this.shown) {
       this.shown = n; this.stay = 2.6;
       this.drops.forEach((d, i) => d.classList.toggle('full', i < n));
       this.box.classList.toggle('none', n === 0);
     }
-    this.drops[Math.min(FULL - 1, n)].style.setProperty('--k', n < FULL ? part.toFixed(1) : '1');
+    this.drops[Math.min(full - 1, n)].style.setProperty('--k', n < full ? part.toFixed(1) : '1');
     this.stay -= dt;
-    const see = on && (n < FULL || this.stay > 0);
+    const see = on && (n < full || this.stay > 0);
     this.box.classList.toggle('show', see);
     if (!see) return;
     const p = this.run.player, r = this.run.host.root, v = this.v.set(p.pos.x, p.pos.y + 2.45, p.pos.z).project(this.run.host.renderer.camera);

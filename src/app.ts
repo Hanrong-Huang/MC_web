@@ -29,7 +29,8 @@ import type { ProblemAction } from './ui/Problem';
 import { setSavesApi } from './ui/SavesPanel';
 import { TitleNotes } from './ui/TitleNotes';
 import type { TitleNote } from './ui/TitleNotes';
-import { initInputMode } from './ui/TouchControls';
+import { initInputMode, touchUI, enterFullscreen, exitFullscreen, isFullscreen, canFullscreen } from './ui/TouchControls';
+import { askBeforeLeaving, leaveFreely } from './engine/KeyLock';
 import { deliver, fileName } from './ui/download';
 import type { Game } from './main';
 import type { Bench } from './Bench';
@@ -96,6 +97,17 @@ export class App {
       else this.audio.ensure();
     });
     window.addEventListener('pagehide', () => this.game?.saveOnHide());
+    // F11: the game's own fullscreen, which can have Ctrl+W and Esc for itself
+    // (the browser's own can't)
+    let refused = false;
+    window.addEventListener('keydown', (e) => {
+      if (e.code !== 'F11' || e.repeat || touchUI() || !canFullscreen() || refused) return;
+      e.preventDefault();
+      if (isFullscreen()) { exitFullscreen(); return; }
+      enterFullscreen();
+      // (a browser that won't take a key press for it: the next F11 is its own)
+      setTimeout(() => { refused = !isFullscreen(); }, 1500);
+    });
     Object.assign(window, { __audio: this.audio, __setLang: setLang }); // dev: harnesses for the title music and the languages
 
     setSavesApi({ exportAll: () => this.exportAll(), importFile: (f) => void this.importFile(f), toast: (x) => this.hud.toast(x) });
@@ -301,6 +313,7 @@ export class App {
 
   /** Let go of the world that was open. */
   private closeWorld(): void {
+    leaveFreely();
     this.testing?.end();
     this.testing = null;
     this.lock?.release();
@@ -433,7 +446,13 @@ export class App {
       this.hud.hideMenu();
       this.audio.setMenuMusic(false);
       setSavesApi({ exportAll: () => this.exportAll(), importFile: null, toast: (x) => this.hud.toast(x) });
-      try { this.game = make(); void this.veil.lift(0.3); return; } catch (err) {
+      try {
+        this.game = make();
+        // (phones close pages without asking anyway: they save when hidden)
+        if (!touchUI() && !this.testing) askBeforeLeaving(() => this.game?.saveOnHide(true));
+        void this.veil.lift(0.3);
+        return;
+      } catch (err) {
         console.error('Could not start the world', err);
         broke = err;
         why = 'Something went wrong while starting the 3D view. Your worlds are safe. Reloading the page usually fixes it.';

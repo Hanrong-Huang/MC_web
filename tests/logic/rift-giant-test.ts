@@ -23,6 +23,14 @@ for (const [name, spots] of m.marks) for (const s of spots) {
 check('room to stand at every place', bad.length === 0, bad.join('; '));
 check('small map', room.shapes.length < 1500, `${room.shapes.length} shapes`);
 
+// the button that wants a fall: the tea's steam goes up right beside it, high enough, and nothing to climb on is
+{
+  const pad = room.pads.find((q) => q.hard)!, tea = room.winds.find((w) => w.id === 'tea')!, up = tea.y1 - pad.y;
+  const mid = (pad.z0 + pad.z1) / 2;
+  check('the tea lifts you over the stiff button', !!pad && pad.x0 - tea.x1 < 2 && mid > tea.z0 && mid < tea.z1 && up > 6 && tea.v[0] > 0, `${up} up, ${(pad.x0 - tea.x1).toFixed(1)} across`);
+  check('only one button is stiff', room.pads.filter((q) => q.hard).length === 1);
+}
+
 // only what the physics asks of a world
 const w = { getBlock: (x: number, y: number, z: number) => m.get(x, y, z), doorStates: m.doors, bedFacings: m.meta, doorShape: () => null } as unknown as World;
 const FULL = { w: 0.6, h: 1.8 }, BEAN = { w: 0.24, h: 0.45, step: 0.2 };

@@ -13,8 +13,9 @@ import type { Msg } from '../i18n';
 import { B } from '../engine/Blocks';
 import type { GroundDropSave, LandSave, SlotData } from '../engine/Persistence';
 import { emptyDim, type Dimension } from '../engine/World';
-import { RIFT, RIFT_IDS, type RiftId } from './ids';
+import { RIFT, RIFT_IDS, RIFT_PETS, type RiftId } from './ids';
 import { homeOf, riftMap, type Spot } from './build';
+import { landing } from './gate/landing';
 import { salvaged } from './home/Camps';
 import { firstLand, openLand, packLand, sameLand, type CampSave } from './home/land';
 import type { Mode, Run } from './run/Run';
@@ -31,10 +32,14 @@ export interface RiftSave {
   falls: number; time: number;
   /** what the level wants to remember of itself */
   bag?: Record<string, number>;
+  /** what the people here remember, clues, things found and bought (folk/Crew.ts) */
+  folk?: Record<string, number>;
   /** the best of all runs; medal 1 bronze .. 3 gold */
   cleared?: { time: number; falls: number; day: number; medal?: number; hard?: number };
   /** what stands at the camps of the run under way, and what lies about in it */
   camp?: CampSave;
+  /** the farthest camp that was walked to, lit or not */
+  far?: number;
   drops?: GroundDropSave[];
   /** another go at a beaten rift: a run of its own, with what makes it harder */
   again?: RiftSave;
@@ -44,6 +49,10 @@ type Place = { x: number; y: number; z: number; yaw: number; pitch: number; dim:
 export interface RiftsSave {
   v: 1;
   known: Partial<Record<RiftId, RiftSave>>;
+  /** buttons, the money of the rifts */
+  purse?: number;
+  /** things still to be handed over (from a camp whose run is over) */
+  owed?: SlotData[];
   /** the abilities chosen (src/abilities) */
   able?: { chosen?: string; second?: string };
   /** in a rift when the game was closed: which one, and where its gate stands */
@@ -62,6 +71,8 @@ export interface RiftHost {
   cover(seconds: number): Promise<void>; lift(seconds: number): Promise<void>;
   arrive(): void;
   save(): void;
+  /** in a few seconds, without a dropped frame */
+  saveSoon(): void;
   day(): number;
   /** a panel opens over the game, or closes */
   panel(open: boolean): void;
@@ -78,6 +89,8 @@ export class Rifts {
   private back: Place | null = null;
   private wanted: RiftsSave['inside'] | null = null;
   run: Run | null = null;
+  /** buttons, the money of the rifts */
+  purse = 0;
   private busy = false;
 
   /** the lands that are the player's own, folded up, and those the save hasn't got yet */
@@ -113,19 +126,21 @@ export class Rifts {
   }
 
   /** Go in: on with the run, or, once the rift is beaten, home. `at` is where you
-   *  stood when the game was closed. */
-  enter(id: RiftId, back?: Place, at?: RiftsSave['inside'] extends infer I ? Partial<NonNullable<I>> : never): Promise<boolean> {
+   *  stood when the game was closed; `camp` says it is a camp you travel to, where
+   *  something may have been built since. */
+  enter(id: RiftId, back?: Place, at?: RiftsSave['inside'] extends infer I ? Partial<NonNullable<I>> : never, camp = false): Promise<boolean> {
     if (this.inside) return Promise.resolve(false);
     const { player, world } = this.host;
     const from: Place = back ?? { ...player.pos, yaw: player.yaw, pitch: player.pitch, dim: world.dimension };
     const done = !!this.known[id]?.cleared;
-    return this.go(id, done && at?.again && this.known[id]?.again ? 'again' : done ? 'home' : 'run', from, at?.at);
+    return this.go(id, done && at?.again && this.known[id]?.again ? 'again' : done ? 'home' : 'run', from, at?.at, camp);
   }
 
   /** Another go at a beaten rift, from its home. */
   async again(id: RiftId, hard: Hard[], over: boolean): Promise<void> {
     const k = this.known[id];
     if (!k || !this.back || this.busy) return;
+    this.closeAgain(id);
     if (over || !k.again) {
       if (k.again) this.salvage(k.again);
       k.again = { part: 0, falls: 0, time: 0, hard: hard.slice() };
@@ -133,7 +148,7 @@ export class Rifts {
     await this.go(id, 'again', this.back);
   }
 
-  private async go(id: RiftId, mode: Mode, from: Place, at?: Spot & { up?: 1 | -1 }): Promise<boolean> {
+  private async go(id: RiftId, mode: Mode, from: Place, at?: Spot & { up?: 1 | -1 }, camp = false): Promise<boolean> {
     if (this.busy) return false;
     this.busy = true;
     const { world, player, entities } = this.host, was = this.inside;
@@ -162,7 +177,7 @@ export class Rifts {
         entities.loadDrops(land ? land.drops ?? [] : save.drops ?? [], RIFT);
         if (land) { entities.loadCarts(land.carts ?? [], RIFT); entities.loadBoats(land.boats ?? [], RIFT); this.host.campfires(land.campfires ?? []); }
         this.run = run;
-        run.start(at);
+        run.start(at && camp ? this.landing(at) : at);
         this.settle();
       }, 'light', 0.35, 0.8);
       if (!there) run?.dispose();
@@ -173,6 +188,16 @@ export class Rifts {
       this.host.toast('The rift would not open. Check your connection and try again.');
       return false;
     } finally { this.busy = false; }
+  }
+
+  /** Room to stand at a camp of the home you are in, or near it; failing that, where you wake up. */
+  private landing(at: Spot): Spot { return landing(this.host.world, at) ?? this.run!.place!.wake(); }
+  /** From one place of your home to a camp. */
+  visit(at: Spot): void {
+    const run = this.run;
+    if (!this.home || !run) return;
+    run.stand(this.landing(at), 1);
+    run.place!.open(); // (set down in the gate's light, you don't go straight out again)
   }
 
   /** Back out through the gate, to where the player came from; out of another go, to the home. */
@@ -203,8 +228,7 @@ export class Rifts {
       run.keep();
       if (run.home) this.fold(run);
       else { // what lay about comes along
-        delete run.save.drops;
-        for (const d of entities.saveDrops(RIFT)) this.owed.push({ id: d.id, count: d.count, ...(d.dur ? { dur: d.dur } : {}), ...(d.mob ? { mob: d.mob } : {}), ...(d.ench ? { ench: d.ench } : {}) });
+        this.sweep(run.save);
       }
     }
     entities.clearLoose(RIFT);
@@ -219,11 +243,21 @@ export class Rifts {
     player.rules = null;
   }
 
+  /** What lies about in the run comes along, once. */
+  sweep(s: RiftSave): void {
+    const e = this.host.entities;
+    delete s.drops;
+    for (const d of e.saveDrops(RIFT)) this.owed.push({ id: d.id, count: d.count, ...(d.dur ? { dur: d.dur } : {}), ...(d.mob ? { mob: d.mob } : {}), ...(d.ench ? { ench: d.ench } : {}) });
+    e.clearLoose(RIFT);
+  }
+
   /** Things from a run that is over or thrown away: the player gets them back. */
   salvage(s: RiftSave): void {
     this.owed.push(...salvaged(s.camp), ...(s.drops ?? []).map((d) => ({ id: d.id, count: d.count, ...(d.dur ? { dur: d.dur } : {}), ...(d.mob ? { mob: d.mob } : {}), ...(d.ench ? { ench: d.ench } : {}) })));
     delete s.camp; delete s.drops;
   }
+  /** Another go whose boss is caught and paid for is over, even if the player never walked out by the gate. */
+  private closeAgain(id: RiftId): void { const k = this.known[id]; if (k?.again?.bag?.paid) { this.salvage(k.again); delete k.again; } }
   private settle(): void { if (this.owed.length) this.host.give(this.owed.splice(0)); }
 
   /** After loading a save made inside a rift. */
@@ -233,7 +267,14 @@ export class Rifts {
     if (w) { void this.enter(w.id, w.back, w); return; }
     // (a link with #rift=city goes straight in, to try one without the walk)
     const id = /rift=(\w+)/.exec(location.hash)?.[1];
+    // (... and with `after` as well, to the place as it is once its boss is beaten)
+    if (RIFT_IDS.includes(id as RiftId) && /after/.test(location.hash) && !this.known[id as RiftId]) {
+      this.known[id as RiftId] = { part: 0, falls: 0, time: 0, cleared: { time: 0, falls: 0, day: 1, medal: 1 } };
+      const pets = this.host.entities.pets, pet = pets.add(RIFT_PETS[id as RiftId]);
+      if (pet) pets.settle(pet);
+    }
     if (RIFT_IDS.includes(id as RiftId)) void this.enter(id as RiftId);
+    else this.settle();
   }
 
   // --- the lands -----------------------------------------------------------------------
@@ -269,20 +310,23 @@ export class Rifts {
     this.run?.update(dt);
   }
   ability(): void { if (this.inside) this.run?.ability(); }
+  /** The use button: true when somebody near took it for a word. */
+  use(): boolean { return this.inside && !!this.run?.crew.use(); }
   /** The player's health ran out: true when the rift deals with it. */
   fell(): boolean { return this.inside && !!this.run?.fell(); }
   /** No digging or building while the run is on, but for some furniture at the
    *  camps (`held`: what would be put into the cell; without it the cell is dug). */
   locked(x?: number, y?: number, z?: number, held?: number): boolean {
-    if (!this.inside || this.run?.home) return false;
+    if (!this.inside) return false;
+    if (this.run?.home) return this.run.view.away || (held !== undefined && this.host.player.size < 1); // (in a flat picture the hands are for walking, and tiny ones build nothing)
     return x === undefined || y === undefined || z === undefined || !this.run?.camps?.may(x, y, z, held);
   }
   /** Colours of the air (Renderer), roll of the head and offset of the eyes. */
   look(renderer: Renderer): void { if (this.inside) this.run?.look(renderer); }
-  roll(): number { return this.run?.flip.roll ?? 0; }
+  roll(): number { return this.run ? this.run.flip.roll + this.run.kick.roll * this.run.flip.calm : 0; }
   eyeShift(): number { return this.run?.flip.shift ?? 0; }
   /** Seen from somewhere else, the lens is longer. */
-  fov(base: number): number | null { return this.run?.view.pose() ? this.run.fov(base) : null; }
+  fov(base: number): number | null { return this.run && (this.run.view.pose() || Math.abs(this.run.kick.fov) > 0.05) ? this.run.fov(base) : null; }
   pose(): { x: number; y: number; z: number; yaw: number; pitch: number } | null { return this.run?.pose() ?? null; }
 
   // --- saving ------------------------------------------------------------------------------
@@ -298,10 +342,10 @@ export class Rifts {
     if (this.inside && run && this.back) {
       run.keep();
       if (!run.home) { const d = this.host.entities.saveDrops(RIFT); if (d.length) run.save.drops = d; else delete run.save.drops; }
-      inside = { id: run.id, back: this.back, ...(run.mode === 'again' ? { again: true } : {}),
+      inside = { id: run.id, back: this.back, ...(run.mode === 'again' && !run.done ? { again: true } : {}),
         ...(run.home && !p.dead ? { at: { x: p.pos.x, y: p.up > 0 ? p.pos.y : p.pos.y + 1.8, z: p.pos.z, yaw: p.yaw, up: p.up } } : {}) };
     }
-    return JSON.parse(JSON.stringify({ v: 1, known: this.known, ...(inside ? { inside } : {}) })) as RiftsSave;
+    return JSON.parse(JSON.stringify({ v: 1, known: this.known, ...(this.purse ? { purse: this.purse } : {}), ...(this.owed.length ? { owed: this.owed } : {}), ...(inside ? { inside } : {}) })) as RiftsSave;
   }
 
   /** The lands a save has to write: those that changed since the last one that
@@ -323,8 +367,10 @@ export class Rifts {
     if (!o || typeof o !== 'object' || !o.known) return;
     for (const id of RIFT_IDS) {
       const k = readSave(o.known[id]);
-      if (k) this.known[id] = k;
+      if (k) { this.known[id] = k; this.closeAgain(id); }
     }
+    if (typeof o.purse === 'number' && o.purse > 0) this.purse = Math.min(9999, Math.floor(o.purse));
+    if (Array.isArray(o.owed)) this.owed = o.owed.filter((d) => d && Number.isInteger(d.id) && d.id > 0 && Number.isInteger(d.count) && d.count > 0 && d.count <= 64);
     const i = o.inside, b = i?.back;
     if (!i || !this.known[i.id] || !b || ![b.x, b.y, b.z].every(Number.isFinite)) return;
     const a = i.at;
@@ -342,8 +388,9 @@ function readSave(k: RiftSave | undefined, deep = true): RiftSave | null {
   const cells = Array.isArray(k.camp?.cells) ? k.camp.cells.filter((c) => Array.isArray(c) && c.length >= 4 && c.every((v) => Number.isInteger(v))) : [];
   const again = deep ? readSave(k.again, false) : null, hard = Array.isArray(k.hard) ? HARD.filter((h) => k.hard!.includes(h)) : [];
   return {
-    part: n(k.part), falls: n(k.falls), time: n(k.time),
+    part: n(k.part), ...(n(k.far) ? { far: n(k.far) } : {}), falls: n(k.falls), time: n(k.time),
     ...(k.bag && typeof k.bag === 'object' ? { bag: Object.fromEntries(Object.entries(k.bag).filter((e) => typeof e[1] === 'number')) } : {}),
+    ...(k.folk && typeof k.folk === 'object' ? { folk: Object.fromEntries(Object.entries(k.folk).filter((e) => typeof e[1] === 'number')) } : {}),
     ...(k.cleared ? { cleared: { time: n(k.cleared.time), falls: n(k.cleared.falls), day: n(k.cleared.day), medal: n(k.cleared.medal), hard: n(k.cleared.hard) } } : {}),
     ...(cells.length ? { camp: { cells, be: k.camp!.be && typeof k.camp!.be === 'object' ? k.camp!.be : {} } } : {}),
     ...(Array.isArray(k.drops) && k.drops.length ? { drops: k.drops } : {}),

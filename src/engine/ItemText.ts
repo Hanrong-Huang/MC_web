@@ -4,6 +4,7 @@ import { getLang, m, t, type Msg } from '../i18n';
 import { GOLDEN_ORB, HEART_ORB, PET_BED, RIFT_SHARD } from './pets/items';
 import { TIDE_TIPS } from './nether/blocks';
 import { E } from '../echoes/ids';
+import { FOLK_TIPS } from '../rifts/folk/items';
 import { allDefs, B, I, CREATIVE_ITEMS, ENCHANTS, ROMAN, def, mobLabel, type Def } from './Blocks';
 
 /** "Sharpness III, Unbreaking II": goes into a text as a list. */
@@ -55,6 +56,7 @@ export const TIPS: Record<number, string> = {
   [E.STRAW_CLOAK]: 'a hit on you splashes ink and slows what is close',
   [E.POCKET_WATCH]: '{hold} to stop everything close for 3 seconds',
   [E.PIN_LANCE]: 'reaches further than a sword',
+  ...FOLK_TIPS,
 };
 
 /** The same for whole groups of items. */

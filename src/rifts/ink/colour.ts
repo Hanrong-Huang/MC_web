@@ -55,6 +55,9 @@ export class Colour {
     INK_U.uInk.value.set(1, 0, 0, 0);
   }
 
+  /** Everything has its colour, and nothing runs out into bare paper any more. */
+  full(): void { this.data.fill(255); this.dirty = true; this.idle = 1; }
+
   at(x: number, y: number): number {
     const u = Math.floor(uOf(x) + 0.5), v = Math.floor(y) - LOW;
     return u < 0 || u >= W || v < 0 || v >= H ? 0 : this.data[(col(u) + v * W) * 2] / 255;

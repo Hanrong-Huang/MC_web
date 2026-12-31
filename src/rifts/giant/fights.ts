@@ -4,6 +4,7 @@ import { m, type Msg } from '../../i18n';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import type { Spot } from '../build';
 import { Curtain } from '../city/foeLights';
+import type { Actor } from '../run/Actors';
 import type { Run } from '../run/Run';
 import type { Band, Box } from './band';
 import { KINDS, type FoeId } from './foes';
@@ -23,20 +24,27 @@ export interface FightDef {
   /** at most this many up at a time */
   most?: number;
 }
-export interface Fight { d: FightDef; state: 'wait' | 'on' | 'over' | 'done'; wave: number; t: number; queue: FoeId[]; next: number; walls: Curtain[] }
+export interface Fight { d: FightDef; state: 'wait' | 'on' | 'over' | 'done'; wave: number; t: number; queue: FoeId[]; next: number; walls: Curtain[]; /** seconds since anybody of it was hurt, and what they all had left then */ idle: number; sum: number }
 
 export class Fights {
   readonly all: Fight[];
   constructor(private run: Run, private band: Band, defs: FightDef[], private won: (n: number) => void) {
-    this.all = defs.map((d) => ({ d, state: 'wait', wave: -1, t: 0, queue: [], next: 0,
+    this.all = defs.map((d) => ({ d, state: 'wait', wave: -1, t: 0, queue: [], next: 0, idle: 0, sum: 0,
       walls: (d.gates ?? []).map(([x, z, w, turned, h]) => { const c = new Curtain(run.scene, x, d.y + (h ?? 7) / 2, z, w, h ?? 7); if (turned) c.mesh.rotation.y = Math.PI / 2; return c; }) }));
   }
   get(n: number): Fight { return this.all.find((f) => f.d.n === n)!; }
+  /** the last few of a fight: whoever is nearest (for the mark) */
+  get left(): Actor | null { const f = this.on, l = this.run.actors.list.filter((a) => !a.dead); if (!f || f.queue.length || l.length > 2) return null; const p = this.run.player.pos, d = (a: Actor): number => Math.hypot(a.pos.x - p.x, a.pos.z - p.z); return l.sort((a, b) => d(a) - d(b))[0] ?? null; }
   get on(): Fight | null { return this.all.find((f) => f.state === 'on') ?? null; }
   /** everything before `part` counts as fought */
   begin(part: number): void {
     this.band.open();
     for (const f of this.all) { f.state = f.d.part < part ? 'done' : 'wait'; f.wave = -1; f.t = 0; f.queue.length = 0; for (const w of f.walls) w.shut = false; }
+  }
+  /** (a camp reached on foot) */
+  pass(part: number): void {
+    this.band.open();
+    for (const f of this.all) if (f.d.part < part) { f.state = 'done'; f.wave = -1; f.t = 0; f.queue.length = 0; for (const w of f.walls) w.shut = false; }
   }
   ready(part: number): boolean { return this.all.every((f) => f.d.part >= part || f.state === 'done' || f.state === 'over'); }
 
@@ -45,12 +53,13 @@ export class Fights {
     if (f.state !== 'wait') return;
     f.state = 'on';
     for (const w of f.walls) w.shut = true;
-    this.band.pen = f.d.pen;
+    this.band.pen = f.d.pen; this.band.most = f.d.n > 3 ? 3 : 2;
     this.run.sfx('gate');
     this.wave(f, 0);
   }
   private wave(f: Fight, n: number): void {
-    f.wave = n; f.t = 0; f.next = 0.2;
+    f.wave = n; f.t = 0; f.next = 0.2; f.idle = 0;
+    if (n > 0) { this.run.ui.say(m('More are coming'), 1.8); f.next = 1.1; }
     if (f.d.waves[n].some(([id]) => BIG[id])) { this.hearts(8); f.next = 1.4; }
     for (const [id, c] of f.d.waves[n]) for (let i = 0; i < c; i++) f.queue.push(id);
   }
@@ -62,6 +71,7 @@ export class Fights {
     for (const s of this.run.map.all(`foe:${f.d.n}`)) {
       const d = Math.hypot(s.x - p.pos.x, s.z - p.pos.z);
       let v = Math.random() * 3 - Math.abs(d - (big ? 11 : 8)) * 0.4 - (d < 4 ? 20 : 0);
+      if (big) for (const [x, z] of [[1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]]) if (this.run.world.isSolidAt(Math.floor(s.x + x), Math.floor(s.y + 0.5), Math.floor(s.z + z))) v -= 50; // (room for all of him)
       for (const a of this.run.actors.list) if (!a.dead && Math.hypot(a.pos.x - s.x, a.pos.z - s.z) < 1.5) v -= 12;
       if (v > score) { score = v; best = s; }
     }
@@ -93,20 +103,60 @@ export class Fights {
       for (const w of f.walls) w.update(real, p.pos.x, p.pos.y, p.pos.z);
     }
   }
+  /** The last of them, with something between you and them, come over by themselves. A fight nobody can finish ends all the same. */
+  private stray(f: Fight, dt: number): void {
+    const run = this.run, p = run.player, l = run.actors.list.filter((a) => !a.dead);
+    const sum = l.reduce((n, a) => n + a.hp, 0) + l.length;
+    if (sum !== f.sum) { f.sum = sum; f.idle = 0; } else f.idle += dt;
+    if (!l.length || l.length > 4 || f.idle < 5) { for (const a of l) a.n.cut = 0; return; }
+    for (const a of l) {
+      a.n.cut = Math.max(0, (a.n.cut ?? 0) + (this.open(a.pos.x, a.pos.z, a.pos.y) ? -2 : 1) * dt);
+      const wait = 5 + 5 * (a.n.came ?? 0); // (longer each time: it isn't to hop about)
+      if ((a.n.cut < wait && f.idle < 8 * wait) || a.state !== 'idle' || a.n.tok > 0 || p.untouchable) continue;
+      const s = this.beside(f, a);
+      if (s) { a.blink(s.x, s.y, s.z); this.band.free(a, 0.9); a.n.cut = 0; a.n.came = (a.n.came ?? 0) + 1; }
+    }
+    if (f.idle > 75) { run.actors.lost(l[0]); f.idle = 0; }
+  }
+  /** Is there nothing in the straight way from the player to there, down at the feet? */
+  private open(x: number, z: number, y: number): boolean {
+    const w = this.run.world, p = this.run.player.pos, dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), n = Math.ceil(d / 0.25);
+    if (Math.abs(y - p.y) > 1.3) return false;
+    const Y = Math.floor(Math.max(y, p.y) + 0.05);
+    for (let i = 1; i < n; i++) if (w.isSolidAt(Math.floor(p.x + dx * i / n), Y, Math.floor(p.z + dz * i / n))) return false;
+    return true;
+  }
+  /** A free place on the player's side of things, a few steps off, before their eyes if there is one. */
+  private beside(f: Fight, a: Actor): Spot | null {
+    const w = this.run.world, p = this.run.player, b = f.d.pen, r = a.kind.box.w / 2 + 0.1, h = Math.ceil(a.kind.box.h + 0.1), y = Math.floor(p.pos.y + 0.05);
+    let best: Spot | null = null, score = -1e9;
+    for (let i = 0; i < 48; i++) {
+      const u = i / 16 * 6.2832, d = 3 + Math.floor(i / 16) * 1.1, x = p.pos.x - Math.sin(u) * d, z = p.pos.z - Math.cos(u) * d;
+      if (x < b.x0 + r + 0.2 || x > b.x1 - r - 0.2 || z < b.z0 + r + 0.2 || z > b.z1 - r - 0.2 || !this.open(x, z, y)) continue;
+      let ok = true;
+      for (const [qx, qz] of [[-r, -r], [r, -r], [-r, r], [r, r]]) { const X = Math.floor(x + qx), Z = Math.floor(z + qz); if (!w.isSolidAt(X, y - 1, Z)) ok = false; for (let k = 0; k < h; k++) if (w.isSolidAt(X, y + k, Z)) ok = false; }
+      if (!ok) continue;
+      let v = Math.cos(u - p.yaw) * 3 - Math.abs(d - 4.1);
+      for (const o of this.run.actors.list) if (o !== a && !o.dead && Math.hypot(o.pos.x - x, o.pos.z - z) < 1.2) v -= 6;
+      if (v > score) { score = v; best = { x, y, z }; }
+    }
+    return best;
+  }
   private fight(f: Fight, dt: number): void {
     const run = this.run, b = this.band;
     b.hold();
     // thrown up onto something: it doesn't stay there, or the fight would never end
     for (const a of run.actors.list) {
       if (a.dead || a.n.tok > 0 || a.pos.y < f.d.y + 1.4) a.n.high = 0;
-      else if ((a.n.high = (a.n.high ?? 0) + dt) > 3) { const s = run.map.all(`foe:${f.d.n}`)[0]; particles.poof(a.pos.x, a.pos.y, a.pos.z); a.pos.x = s.x; a.pos.y = s.y; a.pos.z = s.z; a.n.high = 0; }
+      else if ((a.n.high = (a.n.high ?? 0) + dt) > 3) { const s = run.map.all(`foe:${f.d.n}`)[0]; a.blink(s.x, s.y, s.z); a.n.high = 0; }
     }
+    if (!f.queue.length && !run.player.dead && !run.view.moving) this.stray(f, dt);
     f.t += dt;
     while (b.calls > 0) { b.calls--; f.queue.push('beetle'); }
     const up = run.actors.count();
     if (f.queue.length) { if ((f.next -= dt) <= 0 && up < (f.d.most ?? 12)) { this.raise(f); f.next = 0.22; } return; }
     const last = f.wave >= f.d.waves.length - 1;
-    if (!last && f.t > 1.5 && up <= (f.d.n > 1 ? 2 : 1)) this.wave(f, f.wave + 1);
+    if (!last && f.t > 1.5 && up <= (f.d.n === 2 || f.d.n === 1 ? 0 : 1)) this.wave(f, f.wave + 1);
     else if (last && up === 0) { f.state = 'over'; f.t = 0; b.clear(); this.hearts(8); if (run.player.hunger < 14) run.player.hunger = 14; run.sfx('camp'); }
   }
   dispose(): void { for (const f of this.all) for (const w of f.walls) w.dispose(this.run.scene); }

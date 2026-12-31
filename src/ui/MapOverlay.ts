@@ -4,18 +4,20 @@
 // pointing back to where you last died).
 
 import { setStyle } from './frameDom';
+import { hudStack } from './hudStack';
 import type { Atlas } from '../engine/Textures';
 import { B, def, hasDef, TINTED_TILES } from '../engine/Blocks';
 import { t } from '../i18n';
 import { drawGates } from '../rifts/gate/signs';
 import type { GateMark } from '../rifts/gate/Gates';
+import type { GateId } from '../rifts/places';
 
 export interface MapMarkers {
   x: number; z: number; yaw: number;
   death: { x: number; z: number } | null;
   home: { x: number; z: number } | null;
   /** the rifts' gates in this world */
-  gates: readonly GateMark[];
+  gates: readonly GateMark<GateId | 'nether'>[];
 }
 
 const SPAN = 128; // blocks across the map (1 px per block)
@@ -37,7 +39,7 @@ export class MapOverlay {
     this.mapCanvas.width = SPAN; this.mapCanvas.height = SPAN;
     this.mapCanvas.className = 'pix';
     this.mapEl.appendChild(this.mapCanvas);
-    root.appendChild(this.mapEl);
+    hudStack(root, 'end').appendChild(this.mapEl);
 
     this.compassEl = document.createElement('div');
     this.compassEl.id = 'recovery-compass';
@@ -47,7 +49,7 @@ export class MapOverlay {
     this.needle.width = 32; this.needle.height = 32;
     this.compassText = document.createElement('div');
     this.compassEl.append(this.needle, this.compassText);
-    root.appendChild(this.compassEl);
+    hudStack(root, 'mid').appendChild(this.compassEl);
   }
 
   /** Average colour of a block's top tile (cached). Grass and leaves come

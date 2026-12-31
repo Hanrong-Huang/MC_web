@@ -1,274 +1,405 @@
-// The Timekeeper. He belongs to an hour: at noon his armour is whole and
-// nothing gets in; run round the face against the clock and you turn him back to
-// before he put it on. Then he can be hurt, and he is quicker. The hour creeps
-// back to noon by itself.
-//   1  the hand he carries, and the hours that fall
-//   2  the great hand of the face comes round; he rushes
-//   3  he runs too, the other way, and pulls the hour back while you turn it
-// He moves by plan: this class says where he is, the Actor carries the body.
+// The Timekeeper. Time runs back for everything on his face, and not for him: he
+// walks on. So he is beaten with what goes back: weights that rise and come down
+// on him, rings that close, wheels that fly home, his own great hands.
+//   1  hammer blows, falling hours; the great hand comes round, too high to jump
+//   2  the outer hours of the floor fall; he rushes, throws wheels, rings the noon
+//      bell that takes the whole floor
+//   3  every blow falls twice; two great hands close like shears
+// His armour lets little through until something of his own has thrown him. He
+// moves by plan: this class says where he is, the Actor carries the body. What he
+// throws is in arena.ts.
 
 import { clamp01, damp, easeOut, reducedMotion, share, smooth, turnTo } from '../../engine/ease';
 import type { Joint } from '../../engine/mobs/rig';
 import { PX } from '../../engine/mobs/rig';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
+import { m } from '../../i18n';
 import { WARN_SECS, type RiftSfx } from '../audio';
-import type { Actor, Kind } from '../run/Actors';
+import type { Actor, Hit, Kind } from '../run/Actors';
 import type { Run } from '../run/Run';
-import { T as TILE, type Draw } from './draw';
+import { RiftUI } from '../run/UI';
+import { touchUI } from '../../ui/TouchControls';
+import { Arena, HAND_ON, HAND_WARN, RIM, SHEAR_ON, SHEAR_WARN, type Him } from './arena';
+import type { Draw } from './draw';
 import type { Pack } from './foes';
 import { keeperModel, PIECES } from './keeperModel';
-import { ARENA, TOP } from './plan';
+import { TOP } from './plan';
 import { SIGN, type Sign, type Signs } from './signs';
 
 const SCALE = 1.62;
-/** hours: here the last piece of armour is off; here it is whole again */
-const BARE = 9, SHUT = 10.5;
-type Move = 'enter' | 'walk' | 'raise' | 'down' | 'call' | 'point' | 'sweep' | 'aim' | 'rush' | 'rest' | 'run' | 'turned' | 'shift' | 'spent' | 'gone';
-interface Drop { s: Sign; at: number; dur: number }
-interface Ring { s: Sign; r: number; max: number; hit: boolean }
+/** what his whole armour lets through, and while he catches his breath */
+const WHOLE = 0.25, BREATH = 0.45, REEL = 0.65;
+/** a blow taken back this shortly before it lands trips him */
+const DOT = 0.24;
+type Move = 'enter' | 'walk' | 'swing' | 'swung' | 'raise' | 'down' | 'call' | 'throw' | 'aim' | 'rush' | 'point' | 'push' | 'spread' | 'toll' | 'ring' | 'rest' | 'reel' | 'open' | 'hang' | 'mend' | 'shift' | 'spent' | 'gone';
+/** how far the hand he carries reaches */
+const REACH = 4.7;
+type Blow = 'swing' | 'slam' | 'hours' | 'cog' | 'rush' | 'hand' | 'bell' | 'shears';
 
-export class Keeper {
-  readonly maxHp = 420;
+/** what helps, for whoever was caught twice */
+const HINTS: Record<string, () => ReturnType<typeof m>> = {
+  swing: () => m('He swings his blade across. Step back out of the red, or get behind him'), slam: () => m('A ring is running at you. Jump over it, or hold {key} and it runs back', { key: RiftUI.press(m('the clock button')) }), hours: () => m('Weights are falling into the blue rings. Get out, or hold {key}: they rise, and then come down on him', { key: RiftUI.press(m('the clock button')) }), cog: () => m('Get off the blue lane. Once the wheel has flown past, hold {key}: it flies back and hits him', { key: RiftUI.press(m('the clock button')) }),
+  rush: () => m('He is about to charge and cannot stop. Get off the red lane'), hand: () => m('You cannot jump the great hand. When it is almost upon you, hold {key}: it turns back and sweeps him away', { key: RiftUI.press(m('the clock button')) }), bell: () => m('The whole floor is falling. Hold {key} until every piece is back in its place', { key: RiftUI.press(m('the clock button')) }), shears: () => m('The two hands close on you from both sides. Hold {key}: they swing back and strike him', { key: RiftUI.press(m('the clock button')) }), again: () => m('The shadow is about to repeat his last blow. Get out of the ring, and lure him into it'), round: () => m('A ring is running at you. Jump as it reaches your feet'),
+};
+
+export class Keeper implements Him {
+  readonly maxHp = 1700;
   hp = this.maxHp;
   phase = 0;
   spent = false;
   readonly pos = { x: 0, y: TOP + 2.4, z: 0 };
   state: Move = 'enter';
   t = 0;
-  /** his hour */
-  hour = 12;
-  open = false;
-  /** blows his armour turned */
-  glances = 0;
-  /** where the hour is going: 1 to noon, -1 back */
-  pull = 1;
-  readonly log = { hits: 0, opens: 0, sweeps: 0, hurt: {} as Record<string, number> };
-  /** how the great hand lies while it moves (NaN: at rest) */
-  sweepAt = NaN;
+  readonly log = { hits: 0, opens: 0, reels: 0, blows: {} as Record<string, number>, hurt: {} as Record<string, number>, dealt: {} as Record<string, number> };
+  readonly arena: Arena;
   private actor: Actor;
-  private x = 0; private z = 0; private y = 0; private yaw = Math.PI;
+  x = 0; z = 0; private y = 0; private yaw = Math.PI;
   private dx = 0; private dz = 1;
-  private n = 0; private limit = 3; private last = ''; private wait = 1; private struck = false; private brief = false;
-  private lane: Sign | null = null; private mark: Sign | null = null; private drops: Drop[] = []; private rings: Ring[] = [];
-  private from = 0; private armour = [1, 1, 1, 1, 1, 1, 1]; private walked = 0; private moved = 0; private clang = 0; private got = 0; private hands = 1; private around = 0;
+  private n = 0; private last = ''; private trick = 0; private wait = 1; private struck = false; private brief = false; private long = 4; private due = 99; private sway = 0; private tricks = 0; private thrownBy = '';
+  private lane: Sign | null = null; private mark: Sign | null = null;
+  private armour = [1, 1, 1, 1, 1, 1, 1]; private walked = 0; private moved = 0; private clang = 0; private vx = 0; private vz = 0; private left = 0;
 
   constructor(private run: Run, private pack: Pack, private signs: Signs, private hearts: (n: number) => void) {
     const kind: Kind = { id: 'keeper', hp: this.maxHp, box: { w: 1.9, h: 4.6 }, weight: 1, speed: 0, flies: true, model: keeperModel, scale: SCALE, burst: 0x4a5264,
-      think: (a) => this.place(a), pose: (a, dt) => this.pose(a, dt), guard: (a, dmg, h) => this.guard(a, dmg, h.x, h.z) };
+      think: (a) => this.place(a), pose: (a, dt) => this.pose(a, dt), guard: (a, dmg, h) => this.guard(a, dmg, h) };
     this.actor = run.actors.add(kind, 0, TOP, 0); this.actor.awake = true;
+    this.arena = new Arena(run, pack, signs, this);
   }
-  begin(brief: boolean): void { this.brief = brief; this.y = 40; this.place(this.actor); this.enter('enter'); }
+  /** `stage`: how many you have been through already (0 to 2) */
+  begin(brief: boolean, stage = 0): void { this.done = stage; this.hp = this.maxHp * (1 - stage / 3); this.brief = brief; this.y = 40; this.place(this.actor); this.enter('enter'); }
+  private done = 0;
   get entrance(): number { return this.brief ? 1.3 : 3.6; }
-  private enter(s: Move): void { this.state = s; this.t = 0; this.struck = false; }
+  /** thrown off his feet: everything gets in */
+  get open(): boolean { return this.state === 'open' || this.state === 'hang' || this.state === 'reel'; }
+  get away(): boolean { return this.spent || this.state === 'enter' || this.state === 'shift' || this.state === 'gone' || this.state === 'open' || this.state === 'hang'; }
+  private enter(s: Move): void { this.state = this.actor.state = s; this.t = 0; this.struck = false; this.due = 99; }
   private at(name: RiftSfx, pitch = 0, vol = 1, in_ = 0): void { this.run.sfx(name, { x: this.x, y: TOP + 2, z: this.z, pitch, vol, in: in_ }); }
   private pd(): number { const p = this.run.player.pos; return Math.hypot(p.x - this.x, p.z - this.z); }
-  private hit(dmg: number, x: number, z: number, push: number, by: string): boolean { const h = this.pack.strike(dmg, x, z, push); if (h) this.log.hurt[by] = (this.log.hurt[by] ?? 0) + dmg; return h; }
+  // --- the answer, once, for whoever died of the same blow twice: time runs back by itself --------------
+  private help = ''; private going = 0;
+  /** is it the tower that holds the key just now? */
+  get helping(): boolean { return this.going > 0; }
+  private teach(b: Blow): void { if (this.run.blows.show(b)) { this.help = b; this.going = 0; } }
+  private lesson(dt: number): void {
+    const A = this.arena, h = A.hands, p = this.run.player.pos, was = this.going;
+    let now = false, over = false;
+    if (this.away && !this.going) { this.help = ''; return; }
+    if (this.help === 'hand' || this.help === 'shears') {
+      over = !h && was > 0 || !!h?.gone;
+      if (h && !over) now = was > 0 || (h.kind === 'shears' ? h.t > 1.1 : h.t > 0.4 && ((d) => d > -0.4 && d < 0.7)(turnTo(A.angles(h)[0], Math.atan2(p.x, -p.z)) * h.dir));
+    } else if (this.help === 'bell') { over = !A.bell && was > 0; now = !!A.bell && (was > 0 || A.bell.most >= 6); }
+    else if (this.help === 'slam') { const l = A.rings.filter((q) => q.dmg); over = !l.length && was > 0; now = l.length > 0 && (was > 0 || l.some((q) => q.r > 1.8)); }
+    else if (this.help === 'hours') { over = was > 0.8; now = !over && (was > 0 || A.weights.some((q) => q.t >= 1.15)); }
+    else if (this.help === 'cog') { over = was > 0 && !A.cogs.length; now = was > 0 || A.cogs.some((q) => q.t > 0.45); }
+    if (over || was > 3.5) { this.help = ''; this.going = 0; this.run.ui.say(m('That was {key}, held down. Now you try', { key: RiftUI.press(m('the clock button')) }), 3.2); return; }
+    if (now) { this.going += dt; const t = this.pack.time; t.sand = Math.max(t.sand, 0.7); }
+  }
+  private hit(dmg: number, x: number, z: number, push: number, by: string): boolean { return this.pack.strike(dmg, x, z, push, by); }
+  private warn(id: string, secs: number, trick = false, lasts = 0): void { this.log.blows[id] = (this.log.blows[id] ?? 0) + 1; this.run.blows.warn(id, { from: this.actor, secs, hint: HINTS[id]?.(), trick, lasts }); }
 
   // --- being hit -------------------------------------------------------------------------
 
-  private guard(a: Actor, dmg: number, hx: number, hz: number): number {
+  private guard(a: Actor, dmg: number, h: Hit): number {
     if (this.spent || this.state === 'enter' || this.state === 'shift') return 0;
-    if (!this.open) {
-      this.glances++; this.clang = 1; this.at('block');
-      const l = Math.hypot(hx - this.x, hz - this.z) || 1;
-      for (let i = 0, n = particles.amount(8); i < n; i++) particles.add({ kind: P.SPARK, x: this.x + (hx - this.x) / l, y: TOP + 1.6 + Math.random(), z: this.z + (hz - this.z) / l, vx: (Math.random() - 0.5) * 7, vy: Math.random() * 4, vz: (Math.random() - 0.5) * 7, life: 0.3, size: 0.1, grow: 0.01, r: 0.8, g: 0.9, b: 1, add: true, lit: LIT.SELF, outT: 0.2 });
-      return 0;
+    const echo = h.from === 'world', open = this.open;
+    if (open && !echo) this.pack.past.blow(a, this.pack.time.w, dmg, h.heavy);
+    a.dull = !open && !echo && this.state !== 'rest';
+    if (!open && !echo) {
+      this.clang = 1; this.at('block', a.dull ? -6 : 0);
+      const l = Math.hypot(h.x - this.x, h.z - this.z) || 1;
+      for (let i = 0, n = particles.amount(8); i < n; i++) particles.add({ kind: P.PIXEL, x: this.x + (h.x - this.x) / l, y: TOP + 1.6 + Math.random(), z: this.z + (h.z - this.z) / l, vx: (Math.random() - 0.5) * 7, vy: Math.random() * 4, vz: (Math.random() - 0.5) * 7, life: 0.3, size: 0.055, grow: 0.02, ...(a.dull ? { r: 0.378, g: 0.387, b: 0.368 } : { r: 0.72, g: 0.81, b: 0.8 }), lit: LIT.SELF, outT: 0.2 });
+      dmg *= this.state === 'rest' ? BREATH : h.breaks ? WHOLE * 1.6 : WHOLE;
     }
-    this.log.hits++; this.got++;
-    this.hp = Math.max(0, this.hp - dmg);
-    if (this.hp <= 0) this.fall(); else if (this.phase < 3 && this.hp <= this.maxHp * (1 - this.phase / 3)) this.shift();
-    return Math.min(dmg, a.hp - 1);
+    if (this.state === 'reel' && !echo) dmg *= REEL;
+    this.log.hits++;
+    return this.lose(dmg, echo ? 'echo' : open ? 'open' : 'whole');
   }
+  /** what is left of him; says how much of it counts for the body */
+  private lose(dmg: number, how: string): number {
+    const floor = this.phase < 3 ? this.maxHp * (1 - this.phase / 3) : 0, was = this.hp;
+    this.hp = Math.max(floor, this.hp - dmg); this.log.dealt[how] = (this.log.dealt[how] ?? 0) + was - this.hp;
+    if (this.hp <= 0) this.fall(); else if (this.hp <= floor) this.shift();
+    return Math.min(dmg, this.actor.hp - 1);
+  }
+  /** by something of his own: a number over his head, and a blow in the ears */
+  private own(dmg: number, how: string): void {
+    this.actor.flash = 1; this.run.host.entities.onPlayerHit?.({ x: this.x, y: TOP + 3.6 + this.y, z: this.z }, Math.round(dmg), true, false);
+    const c = this.run.combat; c.combo++; c['comboT'] = 2.4; c.tally.hits++; c.tally.best = Math.max(c.tally.best, c.combo);
+    this.lose(dmg, how); this.actor.hp = Math.max(2, this.hp);
+  }
+  stagger(how: string, dmg: number): void {
+    if (this.away) return;
+    this.log.reels++; this.put(); this.scatter(10); this.at('hitHeavy', 2); this.run.shake(0.25, 0.14); this.pack.time.give(0.7);
+    if (this.state !== 'reel') { const l = Math.hypot(this.x, this.z) || 1; this.vx = -this.x / l * 2; this.vz = -this.z / l * 2; }
+    this.enter('reel'); this.own(dmg, how);
+  }
+  thrown(how: string, dmg: number, secs: number): void {
+    if (this.away) return;
+    if (how === 'hand' || how === 'shears') this.run.blows.off(how); else if (this.arena.hands) { this.run.blows.off(this.arena.hands.kind); this.arena.hands.gone = true; } // (nobody pushes it any more)
+    this.log.opens++; this.thrownBy = how; this.put(); this.long = secs; this.pack.time.give(1.6); this.hearts(4);
+    if (!reducedMotion()) this.run.combat.stop = Math.max(this.run.combat.stop, 0.14);
+    this.at('break'); this.at('gate', 5, 0.7); this.scatter(34); this.run.shake(0.6, 0.3); this.run.punch(0, 7);
+    if (how === 'hand' || how === 'shears') { const l = Math.hypot(this.x, this.z) || 1; this.vx = -this.x / l * 13; this.vz = -this.z / l * 13; } else this.vx = this.vz = 0;
+    this.enter(how === 'fell' ? 'hang' : 'open'); this.own(dmg, how);
+  }
+  /** The key went down. Whoever does that just before a blow of his lands trips him. */
+  caught(): void { if (this.due < DOT && this.due > -0.12 && this.pd() < 6) { this.pack.dot(null); this.pack.seen.back++; this.stagger('dot', 12); } }
 
-  /** Noon strikes: he is whole again, and does things another way. */
-  private shift(): void { this.phase++; this.clear(); this.enter('shift'); this.at('roar'); this.at('hour', -5); this.run.shake(0.7, 0.25); this.n = 0; this.hearts(10); }
+  /** He goes on another way. */
+  private shift(): void {
+    this.phase++; this.put(); this.arena.clear(true); this.enter('shift'); this.n = this.trick = 0; this.last = ''; this.hearts(10); this.pack.time.give(9); this.pack.past.clear();
+    const two = this.phase === 2;
+    this.run.stage({ title: two ? m('The floor comes apart') : m('He has learnt from you'), sub: two ? m('The edge of the floor falls away. Stay near the middle') : m('Each of his blows now falls a second time'), at: this.pos, far: 10, high: 3.5, secs: 2.5, act: () => { if (two) this.arena.part(true); this.arena.ring(this.x, this.z, 14, 0); this.at('impact'); this.at('hour', -5); } });
+  }
   private fall(): void {
-    this.spent = true; this.clear(); this.enter('spent');
+    this.spent = true; this.put(); this.arena.clear(true); this.enter('spent');
     if (!reducedMotion()) this.run.combat.stop = 0.5;
     this.run.shake(0.6, 0.3); this.at('fall'); this.scatter(50);
   }
-  private clear(): void { for (const s of [this.lane, this.mark]) if (s) s.on = false; this.lane = this.mark = null; for (const d of this.drops) d.s.on = false; this.drops.length = 0; for (const r of this.rings) r.s.on = false; this.rings.length = 0; this.sweepAt = NaN; }
+  /** what he was about to do comes to nothing */
+  private put(): void { for (const s of [this.lane, this.mark]) if (s) s.on = false; this.lane = this.mark = null; for (const id of ['swing', 'slam', 'rush', 'cog']) this.run.blows.off(id); if (this.state === 'toll' || this.state === 'ring') this.run.blows.off('bell'); }
   private scatter(n: number, x = this.x, z = this.z): void { for (let i = 0, c = particles.amount(n); i < c; i++) { const u = Math.random() * 6.28, v = 2 + Math.random() * 6; particles.add({ kind: P.PIXEL, x, y: TOP + 1 + Math.random() * 3, z, vx: Math.cos(u) * v, vy: 2 + Math.random() * 6, vz: Math.sin(u) * v, life: 0.9, size: 0.2, grow: 0.08, r: 0.2, g: 0.18, b: 0.14, grav: 15, drag: 0.6, lit: LIT.WORLD, outT: 0.2 }); } }
-  private dust(x: number, z: number, n: number, v: number): void { for (let i = 0, c = particles.amount(n); i < c; i++) { const u = i / c * 6.28; particles.add({ kind: P.PUFF, x: x + Math.cos(u) * 0.8, y: TOP + 0.3, z: z + Math.sin(u) * 0.8, vx: Math.cos(u) * v, vy: 0.6, vz: Math.sin(u) * v, life: 0.6, size: 0.4, grow: 1.3, r: 0.6, g: 0.6, b: 0.62, a: 0.4, drag: 3, outT: 0.45 }); } }
 
   // --- what next ---------------------------------------------------------------------------
 
   private next(): void {
-    if (this.n >= this.limit) { this.n = 0; this.limit = 3 + (Math.random() < 0.4 ? 1 : 0); this.got = 0; this.enter('rest'); this.at('retry', -6, 0.5); return; }
-    this.n++;
-    const d = this.pd(), all = this.open ? (d > 5 ? ['rush', 'call', 'rush'] : ['raise', 'rush', 'raise']) : this.phase === 1 ? ['raise', 'call'] : ['raise', 'call', 'point'];
-    if (this.phase === 3 && this.last !== 'run') all.push('run', 'run');
-    const can = all.filter((x) => x !== this.last), pick = this.phase === 2 && this.n === 1 && this.log.sweeps === 0 ? 'point' : can[Math.floor(Math.random() * can.length)] ?? all[0];
+    const d = this.pd(), f = this.phase;
+    if (this.n >= (f === 3 ? 5 : 4)) { this.n = 0; this.enter('rest'); this.at('retry', -6, 0.5); return; }
+    this.n++; this.trick++;
+    let pick: Blow;
+    if (this.trick > (this.tricks ? 4 : 2) && !this.arena.hands && !this.arena.bell) { this.trick = 0; pick = f === 1 ? 'hand' : f === 2 ? 'bell' : this.tricks % 3 === 1 ? 'hand' : 'shears'; } else {
+      const all: Blow[] = f === 1 ? (d < 5 ? ['swing', 'slam', 'hours'] : ['slam', 'hours']) : f === 2 ? (d < 5 ? ['swing', 'slam', 'cog', 'rush'] : ['rush', 'cog', 'slam', 'hours']) : d < 5 ? ['swing', 'slam', 'rush', 'hours'] : ['rush', 'cog', 'slam', 'hours'];
+      const can = all.filter((q) => q !== this.last && !(q === 'hours' && this.arena.weights.length > 3));
+      if (!can.length) { this.n--; this.trick--; this.wait = 0.4; return; } // (nothing fits from here: he comes nearer)
+      pick = can[Math.floor(Math.random() * can.length)];
+    }
     this.last = pick;
-    if (pick === 'raise') this.enter('raise');
-    else if (pick === 'call') this.call();
-    else if (pick === 'point') { this.log.sweeps++; this.hands = this.phase === 3 ? 2 : 1; const p = this.run.player.pos; this.from = Math.atan2(p.x, -p.z) - 1.9; this.enter('point'); this.lane = this.signs.get(SIGN.LANE, 0, 0, 0.7, ARENA / 2); this.at('warnWind', 0, 1, 1.15 - WARN_SECS.warnWind); }
-    else if (pick === 'rush') { this.enter('aim'); this.lane = this.signs.get(SIGN.LANE, 0, 0, 1.5, 6); this.at('warnSweep', 0, 1, 0); }
-    else { this.around = 0; this.enter('run'); this.at('turnOn', -3); }
+    this.start(pick);
   }
-  /** The hours come down: where you stand, and on some of the numbers. */
+  /** (tests ask for one) */
+  start(b: Blow): void {
+    const p = this.run.player.pos, quick = this.phase === 3 ? 0.82 : 1, a = Math.atan2(p.x, -p.z);
+    if (b === 'swing') { this.enter('swing'); this.warn('swing', 0.85 * quick); this.at('warnSweep', 2, 0.7, 0); }
+    else if (b === 'slam') { this.enter('raise'); this.warn('slam', 1.15 * quick); }
+    else if (b === 'hours') this.call();
+    else if (b === 'cog') { this.enter('throw'); this.left = this.phase === 3 ? 3 : 2; this.warn('cog', 0.75); this.at('warnSweep', 5, 0.8, 0); }
+    else if (b === 'rush') { this.enter('aim'); this.lane = this.signs.get(SIGN.LANE, 0, 0, 1.5, 7); this.warn('rush', 0.85 * quick); this.at('warnSweep', 0, 1, 0); }
+    else {
+      const t = this.pack.time; this.tricks++; t.sand = Math.max(t.sand, Math.min(t.max, b === 'hand' ? 2.4 : 3.4)); // (the glass is turned over for you)
+      if (b === 'hand') { const dir = Math.random() < 0.5 ? 1 : -1; this.sway = dir; this.arena.hand(a - dir * 1.9, dir, this.phase === 3 ? 2.7 : 3.1); this.enter('point'); this.warn('hand', HAND_WARN + HAND_ON, true, 2.6); this.at('warnWind', 0, 1, Math.max(0, HAND_WARN - WARN_SECS.warnWind)); }
+      else if (b === 'shears') { this.arena.shears(a, 2.5); this.enter('spread'); this.warn('shears', SHEAR_WARN + SHEAR_ON, true, 1.4); this.at('warnWind', -3, 1, Math.max(0, SHEAR_WARN - WARN_SECS.warnWind)); }
+      else { this.enter('toll'); this.warn('bell', 3.2, true, 3); this.at('warnWind', -5, 1, 0); }
+    }
+    this.teach(b);
+  }
+  /** The hours come down: where you stand, between you and him, and round about. */
   private call(): void {
-    this.enter('call'); this.at('warnTiles', -5, 1, 1.2 - WARN_SECS.warnTiles);
-    const p = this.run.player.pos, n = this.phase + 4, off = Math.floor(Math.random() * 12);
+    this.enter('call'); this.warn('hours', 1.15); this.at('warnTiles', -5, 1, 1.15 - WARN_SECS.warnTiles);
+    const p = this.run.player.pos, n = this.phase === 1 ? 4 : 3, k = this.pd() > 6 ? 0.5 : 0.75, off = Math.random() * 6.28, most = this.phase === 1 ? 16 : RIM - 2.4;
     for (let i = 0; i < n; i++) {
-      const a = (off + i * 5) % 12 / 12 * 6.283, r = i % 2 ? 9.2 : 15.2, x = i ? Math.sin(a) * r : p.x, z = i ? -Math.cos(a) * r : p.z, s = this.signs.get(SIGN.DISC, x, z, 2.5);
-      if (s) this.drops.push({ s, at: 1.2 + (i % 3) * 0.22, dur: 1.2 + (i % 3) * 0.22 });
+      let x = i === 0 ? p.x : i === 1 ? this.x + (p.x - this.x) * k + (p.x - this.x) * 0 : p.x + Math.sin(off + i * 2.1) * 5.2, z = i === 0 ? p.z : i === 1 ? this.z + (p.z - this.z) * k : p.z + Math.cos(off + i * 2.1) * 5.2;
+      const r = Math.hypot(x, z); if (r > most) { x *= most / r; z *= most / r; }
+      if (i === 1 && Math.hypot(x - p.x, z - p.z) < 3) continue;
+      this.arena.weight(x, z, i * 0.12);
     }
   }
 
   // --- each frame -----------------------------------------------------------------------------
 
-  private step(x: number, z: number, v: number, dt: number): void {
-    const dx = x - this.x, dz = z - this.z, l = Math.hypot(dx, dz) || 1, m = Math.min(l, v * dt);
-    this.x += dx / l * m; this.z += dz / l * m; this.moved = m / Math.max(dt, 1e-3);
-    const r = Math.hypot(this.x, this.z); if (r > 16) { this.x *= 16 / r; this.z *= 16 / r; }
+  /** `free`: he does not mind where there is no floor */
+  private step(x: number, z: number, v: number, dt: number, free = false): void {
+    const dx = x - this.x, dz = z - this.z, l = Math.hypot(dx, dz) || 1, q = Math.min(l, v * dt);
+    let nx = this.x + dx / l * q, nz = this.z + dz / l * q;
+    const r = Math.hypot(nx, nz); if (r > 16.6) { nx *= 16.6 / r; nz *= 16.6 / r; }
+    // round whatever lies there
+    for (const w of this.arena.weights) if (w.up < 4.2) { const ex = nx - w.x, ez = nz - w.z, e = Math.hypot(ex, ez) || 1; if (e < 2.1) { const s = Math.sign(ex * dz - ez * dx) || 1; nx = w.x + ex / e * 2.1 + dz / l * s * v * dt * 0.7; nz = w.z + ez / e * 2.1 - dx / l * s * v * dt * 0.7; } }
+    if (!free && !this.arena.firm(nx, nz) && this.arena.firm(this.x, this.z)) return; // (he looks where he goes)
+    this.moved = Math.hypot(nx - this.x, nz - this.z) / Math.max(dt, 1e-3); this.x = nx; this.z = nz;
   }
   private look(x: number, z: number, rate: number, dt: number): void { this.yaw += turnTo(this.yaw, Math.atan2(this.x - x, this.z - z)) * share(rate, dt); }
+  /** a blow's shadow stays behind, to fall once more */
+  private echo(kind: 'slam' | 'swing', bx: number, bz: number, r: number): void { if (this.phase === 3) this.arena.shade(kind, this.x, this.z, this.yaw, bx, bz, r); }
 
-  /** `turned`: hours the player ran round the face this frame (against the clock < 0). */
-  update(dt: number, turned: number): void {
+  /** `step`: seconds gone by in the tower (< 0: back); his own go by with `dt`. */
+  update(step: number, dt: number): void {
     if (dt <= 0) return;
-    const run = this.run, p = run.player, was = this.hour;
-    this.t += dt; this.moved = 0; this.clang = Math.max(0, this.clang - dt * 4);
-    // the hour: you, and noon
-    if (this.phase > 0 && !this.spent && this.state !== 'shift') {
-      let to = this.phase === 1 ? 0.15 : 0.22;
-      if (this.state === 'run') to += 0.62; else if (this.state === 'rest') to = 0.05; else if (this.state === 'turned') to = 0;
-      this.hour = Math.max(5.6, Math.min(12, this.hour + turned + to * dt));
-      const v = (this.hour - was) / dt; this.pull = damp(this.pull, v > 0.05 ? 1 : v < -0.05 ? -1 : this.open ? -1 : 1, 5, dt);
-      if (!this.open && this.hour <= BARE) { this.open = true; this.log.opens++; this.hearts(2); this.clear(); this.enter('turned'); this.at('turnBack'); this.at('gate', 5, 0.5); this.scatter(26); run.shake(0.35, 0.16); } else if (this.open && this.hour >= SHUT) { this.open = false; this.at('gate', 2, 0.7); this.at('turnOn', -4); if (this.state === 'rest') this.enter('walk'); }
-    }
-    if (this.state === 'shift') this.hour = damp(this.hour, 12, 4, dt);
-    const px = p.pos.x, pz = p.pos.z, quick = this.open ? 1.35 : 1;
+    const run = this.run, p = run.player, arena = this.arena, quick = this.phase === 3 ? 0.82 : 1;
+    this.t += dt; this.moved = 0; this.clang = Math.max(0, this.clang - dt * 4); this.due -= dt;
+    arena.update(step, dt); if (this.help) this.lesson(dt);
+    const px = p.pos.x, pz = p.pos.z;
+    // nothing under his feet any more
+    if (!this.away && this.y < 0.5 && !arena.firm(this.x, this.z)) { arena.did.fell = (arena.did.fell ?? 0) + 1; this.thrown('fell', 60, 5); }
     switch (this.state) {
       case 'enter': {
         const T0 = this.entrance, k = clamp01((this.t - T0 * 0.4) / 0.55);
         this.y = 40 * (1 - k * k);
-        if (k >= 1 && !this.struck) { this.struck = true; this.at('slam', -7); this.at('impact'); run.shake(0.9, 0.4); this.dust(0, 0, 40, 9); this.ring(0, 0, 12, 0); }
+        if (k >= 1 && !this.struck) { this.struck = true; this.at('slam', -7); this.at('impact'); run.shake(0.9, 0.4); arena.dust(0, 0, 40, 9); arena.ring(0, 0, 12, 0); if (this.done) arena.part(true); }
         this.look(px, pz, 5, dt);
-        if (this.t >= T0) { this.phase = 1; this.wait = 0.6; this.enter('walk'); }
+        if (this.t >= T0) { this.phase = 1 + this.done; this.wait = 0.6; this.enter('walk'); }
         break;
       }
-      case 'walk':
-        this.look(px, pz, 5 * quick, dt);
-        if (this.pd() > 3.4) this.step(px, pz, (this.phase === 3 ? 3.4 : 2.7) * quick, dt);
-        if ((this.wait -= dt * quick) <= 0 && !p.dead) this.next();
+      case 'walk': {
+        this.look(px, pz, 5, dt);
+        const v = this.phase === 3 ? 3.9 : this.phase === 2 ? 3.3 : 2.9;
+        if (this.pd() > 3) this.step(px, pz, step < 0 ? v * 1.25 : v, dt); // (he makes for you while you are busy)
+        else if (this.thin < 0.7) this.step(this.x + (this.x < px ? -4 : 4), this.z, v, dt); // (out of the picture's way)
+        else if (this.pd() < 2.3) this.step(this.x * 2 - px, this.z * 2 - pz, v * 0.8, dt); // (and leaves you room to stand)
+        if (step >= 0 && (this.wait -= dt) <= 0 && !p.dead) this.next();
         break;
+      }
+      case 'swing': { // the hand he carries, once across in front of him
+        const W = 0.85 * quick, k = clamp01(this.t / W);
+        if (!this.mark) this.mark = this.signs.get(SIGN.FAN, px, pz, REACH);
+        if (this.t < W * 0.5) { this.look(px, pz, 9, dt); this.step(px, pz, 3.2, dt); }
+        const x = this.x - Math.sin(this.yaw) * 2.1, z = this.z - Math.cos(this.yaw) * 2.1; if (this.mark) { this.mark.x = this.x; this.mark.z = this.z; this.mark.yaw = this.yaw; this.mark.k = k; }
+        this.due = W - this.t; this.actor.heat = Math.max(this.actor.heat, k * 0.4);
+        if (k >= 1) { if (this.mark) this.mark.on = false; this.mark = null; this.enter('swung'); this.at('sweep', -2); if (this.pd() < REACH + 0.1 && (this.pd() < 1.3 || Math.abs(turnTo(this.yaw, Math.atan2(this.x - px, this.z - pz))) < 1.15 + 0.3 / Math.max(1, this.pd())) && p.pos.y - TOP < 1.9) this.hit(4, this.x, this.z, 9, 'swing'); this.echo('swing', x, z, 2.9); }
+        break;
+      }
+      case 'swung': if (this.t > 0.6) this.resume(0.4); break;
       case 'raise': { // the hand goes up, a dial fills under where it will fall
-        const W = this.open ? 0.85 : 1.05, k = clamp01(this.t / W);
-        if (!this.mark) { this.mark = this.signs.get(SIGN.DISC, px, pz, 3); this.at('warnSweep', -5, 1, W - WARN_SECS.warnSweep); }
-        const m = this.mark;
-        if (this.t < W * 0.55) { this.look(px, pz, 9, dt); const d = Math.min(4.4, this.pd()), l = this.pd() || 1; if (m) { m.x = this.x + (px - this.x) / l * d; m.z = this.z + (pz - this.z) / l * d; } if (this.pd() > 4) this.step(px, pz, 5, dt); }
-        if (m) m.k = k;
+        const W = 1.15 * quick, k = clamp01(this.t / W);
+        if (!this.mark) { this.mark = this.signs.get(SIGN.DISC, px, pz, 3); this.at('warnSweep', -5, 1, Math.max(0, W - WARN_SECS.warnSweep)); }
+        const q = this.mark;
+        if (this.t < W * 0.45) { this.look(px, pz, 9, dt); const d = Math.min(4.4, this.pd()), l = this.pd() || 1; if (q) { q.x = this.x + (px - this.x) / l * d; q.z = this.z + (pz - this.z) / l * d; } if (this.pd() > 4) this.step(px, pz, 5, dt); }
+        if (q) q.k = k; this.due = W - this.t;
         this.actor.heat = Math.max(this.actor.heat, k * 0.4);
         if (k >= 1) {
-          const x = m?.x ?? px, z = m?.z ?? pz; if (m) m.on = false; this.mark = null;
-          this.enter('down'); run.sfx('impact', { x, y: TOP, z }); run.shake(0.4, 0.26); this.dust(x, z, 26, 7);
-          if (Math.hypot(px - x, pz - z) < 3 && p.pos.y - TOP < 1.6) this.hit(3, this.x, this.z, 9, 'hand'); else this.ring(x, z, 9, 2);
+          const x = q?.x ?? px, z = q?.z ?? pz; if (q) q.on = false; this.mark = null;
+          this.enter('down'); run.sfx('impact', { x, y: TOP, z }); run.shake(0.4, 0.26); arena.dust(x, z, 26, 7);
+          if (Math.hypot(px - x, pz - z) < 2.75 && p.pos.y - TOP < 1.6) this.hit(5, this.x, this.z, 9, 'slam');
+          arena.ring(x, z, 9.5, 3, 'slam'); this.echo('slam', x, z, 3);
+          if (Math.hypot(x, z) > RIM - 1) arena.drop(arena.hour(x, z));
         }
         break;
       }
-      case 'down': if (this.t > (this.open ? 0.8 : 0.75)) this.resume(0.45); break;
-      case 'call': this.look(px, pz, 3, dt); if (this.t > 1.5) this.resume(0.5); break;
-      case 'point': { // the great hand lights up where it lies
-        const k = clamp01(this.t / 1.15), s = this.lane, r = ARENA / 2;
-        this.step(0, 0, 4, dt); this.look(Math.sin(this.from) * 9, -Math.cos(this.from) * 9, 6, dt);
-        if (s) { s.x = Math.sin(this.from) * r; s.z = -Math.cos(this.from) * r; s.yaw = Math.atan2(Math.sin(this.from), -Math.cos(this.from)); s.k = k; s.rz = r; }
-        if (k >= 1) { if (s) s.on = false; this.lane = null; this.sweepAt = this.from; this.enter('sweep'); this.at('sweep', -8); this.at('slam', 3, 0.5); }
-        break;
-      }
-      case 'sweep': { // and goes round once, with the clock: jump it, or run ahead of it
-        const D = 3.3 - this.phase * 0.15, k = this.t / D, turn = 6.283 * (this.hands === 2 ? 0.75 : 1.02) * (k < 0.12 ? k * k / 0.24 : k - 0.06) / 0.94, r = Math.hypot(px, pz), before = this.sweepAt;
-        this.sweepAt = this.from + turn; this.yaw = -this.sweepAt; void before;
-        for (let i = 0; i < this.hands; i++) { const d = turnTo(this.sweepAt + i * Math.PI, Math.atan2(px, -pz)) * r; if (r > 1.5 && r < ARENA && d > -1.1 && d < 0.55 && p.pos.y - TOP < 0.62) { this.hit(3, px - Math.cos(this.sweepAt) * 2, pz - Math.sin(this.sweepAt) * 2, 8, 'sweep'); } }
-        if (k >= 1) { this.sweepAt = NaN; this.resume(0.5); }
+      case 'down': if (this.t > 0.75 * quick) this.resume(0.45); break;
+      case 'call': this.look(px, pz, 3, dt); if (this.t > 1.2) this.resume(0.7); break;
+      case 'throw': { // wheels off his back, one after another
+        const W = 0.75, k = clamp01(this.t / W);
+        this.look(px, pz, 8, dt); this.actor.heat = Math.max(this.actor.heat, k * 0.4);
+        { if (!this.lane && this.t < W) this.lane = this.signs.get(SIGN.TRACK, this.x, this.z, 0.95, 7.5); const s = this.lane, l = this.pd() || 1; if (s) { s.x = this.x + (px - this.x) / l * 8; s.z = this.z + (pz - this.z) / l * 8; s.yaw = Math.atan2(px - this.x, pz - this.z); s.k = k; } }
+        if (k >= 1 && this.t >= W + (this.phase === 3 ? 0.22 : 0.42) * (this.phase === 3 ? 3 - this.left : 2 - this.left)) {
+          const l = this.pd() || 1, a = Math.atan2(px - this.x, pz - this.z) + (this.phase === 3 ? (this.left - 2) * 0.26 : 0); void l;
+          arena.cog(this.x + Math.sin(a) * 1.4, this.z + Math.cos(a) * 1.4, Math.sin(a), Math.cos(a)); this.at('swish', -4); this.at('cog', 3, 0.6);
+          if (--this.left <= 0) { if (this.lane) this.lane.on = false; this.lane = null; this.enter('swung'); }
+        }
         break;
       }
       case 'aim': {
-        const W = 0.78, k = clamp01(this.t / W), s = this.lane;
+        const W = 0.85 * quick, k = clamp01(this.t / W), s = this.lane;
         if (this.t < W * 0.6) { this.look(px, pz, 10, dt); const l = this.pd() || 1; this.dx = (px - this.x) / l; this.dz = (pz - this.z) / l; }
-        if (s) { s.x = this.x + this.dx * 6; s.z = this.z + this.dz * 6; s.yaw = Math.atan2(this.dx, this.dz); s.k = k; }
-        this.actor.heat = Math.max(this.actor.heat, k * 0.5);
+        if (s) { s.x = this.x + this.dx * 7; s.z = this.z + this.dz * 7; s.yaw = Math.atan2(this.dx, this.dz); s.k = k; }
+        this.actor.heat = Math.max(this.actor.heat, k * 0.5); this.due = W + 0.1 - this.t;
         if (k >= 1) { if (s) s.on = false; this.lane = null; this.enter('rush'); this.at('dive', -3); }
         break;
       }
       case 'rush': {
-        const k = this.t / 0.5; this.step(this.x + this.dx * 5, this.z + this.dz * 5, 23 * (1 - k * 0.5), dt);
-        if (!this.struck && this.pd() < 2 && p.pos.y - TOP < 2.5) { this.struck = true; this.hit(3, this.x - this.dx, this.z - this.dz, 10, 'rush'); }
-        if (particles.room(0.6)) this.dust(this.x, this.z, 2, 2);
+        const k = this.t / 0.62; this.step(this.x + this.dx * 5, this.z + this.dz * 5, 25 * (1 - k * 0.5), dt, true);
+        if (!this.struck && this.pd() < 2 && p.pos.y - TOP < 2.5) { this.struck = true; this.hit(4, this.x - this.dx, this.z - this.dz, 10, 'rush'); }
+        if (particles.room(0.6)) arena.dust(this.x, this.z, 2, 2);
         if (k >= 1) this.resume(0.75);
         break;
       }
-      case 'run': { // with the clock, as fast as he can: every step brings noon nearer
-        const a = Math.atan2(this.x, -this.z) + 0.5; this.around += dt;
-        const x = Math.sin(a) * 10.5, z = -Math.cos(a) * 10.5; this.step(x, z, 6.6 * (this.open ? 1.1 : 1), dt); this.look(x, z, 9, dt);
-        if (!this.struck && this.pd() < 1.8 && p.pos.y - TOP < 2.5) { this.struck = true; this.hit(3, this.x, this.z, 9, 'run'); }
-        if (this.t > 3.4) this.resume(0.3);
+      case 'point': case 'push': { // the great hand: he goes round behind it, his shoulder to it
+        const h = arena.hands;
+        if (!h || h.kind !== 'hand') { this.resume(0.6); break; }
+        const [a] = arena.angles(h), my = Math.atan2(this.x, -this.z), want = a - h.dir * (h.t < 0 ? 0.55 : 0.4), far = turnTo(my, want), v = h.t < 0 ? 9 : 6.2, r = 7.5, q = my + Math.sign(far) * Math.min(Math.abs(far), 0.35), tx = Math.sin(h.t < 0 ? want : q) * r, tz = -Math.cos(h.t < 0 ? want : q) * r;
+        if (h.t >= 0 && this.state === 'point') this.enter('push');
+        if (step >= 0 && (h.t < 0 || far * h.dir > 0.02)) this.step(tx, tz, v, dt, true);
+        this.look(this.x + Math.cos(my) * h.dir * 4, this.z + Math.sin(my) * h.dir * 4, 9, dt);
         break;
       }
-      case 'rest': if (this.t > (this.open ? 2.3 : 1.7)) { if (this.got >= 5) this.hearts(2); this.resume(0.4); } break;
-      case 'turned': this.look(px, pz, 2, dt); if (this.t > 1.5) { this.n = 0; this.resume(0.2); } break;
-      case 'shift': this.step(0, 0, 6, dt); this.look(px, pz, 3, dt); if (this.t > 1.9) { this.open = false; this.ring(this.x, this.z, 14, 2); this.at('impact'); this.last = ''; this.resume(0.5); } break;
-      case 'spent': this.step(0, 0, 2, dt); if (this.t > 0.8) this.look(this.x, this.z + 9, 3, dt); // (so that the small one inside is seen)
-        this.y = damp(this.y, 0, 5, dt); break;
+      case 'spread': { // two hands: he stands where they come from, and draws them together
+        const h = arena.hands;
+        if (!h || h.kind !== 'shears') { this.resume(0.6); break; }
+        this.step(-Math.sin(h.at) * 9, Math.cos(h.at) * 9, 12, dt, true); this.look(0, 0, 9, dt);
+        break;
+      }
+      case 'toll': // into the middle, and the hand goes up over the bell of the face
+        this.step(0, 0, 11, dt, true); this.look(px, pz, 5, dt); this.actor.heat = Math.max(this.actor.heat, clamp01(this.t) * 0.5);
+        if (this.t > 0.9) { this.enter('ring'); arena.startBell(arena.hour(px, pz)); this.at('hour', -7); run.shake(0.4, 0.2); }
+        break;
+      case 'ring': this.look(px, pz, 2, dt); if (!arena.bell) this.resume(0.9); break;
+      case 'rest': if (this.t > 1.5) this.resume(0.3); break;
+      case 'reel': this.slide(dt, 4); if (this.t > 1.5) this.resume(0.25); break;
+      case 'open': this.slide(dt, 5); if (this.t > this.long) this.enter('mend'); break;
+      case 'hang': { const r = Math.hypot(this.x, this.z) || 1, k = clamp01(this.t / 0.25), w = RIM - 0.4; this.x += (this.x / r * w - this.x) * k; this.z += (this.z / r * w - this.z) * k; this.y = damp(this.y, -2, 9, dt); this.look(0, 0, 8, dt); if (this.t > this.long) { this.x *= (w - 2.4) / w; this.z *= (w - 2.4) / w; this.enter('mend'); } break; }
+      case 'mend': this.y = damp(this.y, 0, 12, dt); if (!this.struck) { this.struck = true; this.at('gate', 2, 0.7); this.mark = this.signs.get(SIGN.DISC, this.x, this.z, 3); this.warn('round', 0.7); } if (this.mark) this.mark.k = clamp01(this.t / 0.7); if (this.t > 0.7) { this.y = 0; this.put(); arena.ring(this.x, this.z, 7, 2); this.at('impact', 0, 0.6); run.shake(0.2, 0.12); this.n = 0; this.resume(0.5); } break;
+      case 'shift': this.y = damp(this.y, 0, 9, dt); this.step(0, 0, 9, dt, true); this.look(px, pz, 5, dt); if (!run.show.on && this.t > 0.3) { this.y = 0; this.resume(0.5); } break;
+      case 'spent': this.y = damp(this.y, 0, 5, dt); this.step(0, 0, 2, dt, true); if (this.t > 0.8) this.look(this.x, this.z + 9, 3, dt); // (so that the small one inside is seen)
+        break;
       case 'gone': break;
     }
-    this.fallings(dt);
-    for (let i = this.rings.length - 1; i >= 0; i--) {
-      const q = this.rings[i]; q.r += dt * 8.6; q.s.rx = q.s.rz = q.r; q.s.a = clamp01((q.max - q.r) / 2);
-      if (!q.hit && q.s.k > 0 && Math.abs(Math.hypot(px - q.s.x, pz - q.s.z) - q.r) < 0.55 && p.pos.y - TOP < 0.5) { q.hit = true; this.hit(q.s.k > 1 ? 3 : 2, q.s.x, q.s.z, 5, 'ring'); }
-      if (q.r >= q.max) { q.s.on = false; this.rings.splice(i, 1); }
-    }
-    this.walked += this.moved * dt;
+    this.walked += this.moved * dt; this.bare(dt);
     this.pos.x = this.x; this.pos.z = this.z; this.pos.y = TOP + 2.4 + this.y;
   }
-  private ring(x: number, z: number, max: number, dmg: number): void { const s = this.signs.get(SIGN.RING, x, z, 1); if (s) { s.k = dmg ? 0.6 : 0; this.rings.push({ s, r: 1, max, hit: false }); } }
-  private resume(wait: number): void { this.wait = wait * (this.phase === 3 ? 0.7 : 1); this.enter('walk'); }
-  private fallings(dt: number): void {
-    const p = this.run.player;
-    for (let i = this.drops.length - 1; i >= 0; i--) {
-      const q = this.drops[i]; q.at -= dt; q.s.k = clamp01(1 - q.at / q.dur);
-      if (q.at > 0) continue;
-      q.s.on = false; this.drops.splice(i, 1);
-      if (Math.hypot(p.pos.x - q.s.x, p.pos.z - q.s.z) < 2.55 && p.pos.y - TOP < 2) this.hit(3, q.s.x, q.s.z, 6, 'hours');
-      this.run.sfx('slam', { x: q.s.x, y: TOP, z: q.s.z, vol: 0.55, pitch: 3 }); this.dust(q.s.x, q.s.z, 8, 4); this.run.shake(0.12, 0.07);
+  /** 1 .. 0.2: how solid he looks. You are seen through him when he stands between you and the camera. */
+  private thin = 1; private drawn = 0;
+  private bare(dt: number): void {
+    const p = this.run.player.pos, c = this.run.host.renderer.camera.position, foot = TOP + this.y; let over = false;
+    for (const h of [0.4, 1.4]) {
+      const x = p.x - this.x, z = p.z - this.z, dx = c.x - p.x, dy = c.y - p.y - h, dz = c.z - p.z, k = Math.max(0, Math.min(1, -(x * dx + z * dz) / (dx * dx + dz * dz || 1))), y = p.y + h + dy * k;
+      if (k > 0 && y > foot && y < foot + 5.2 && Math.hypot(x + dx * k, z + dz * k) < 1.25) over = true;
     }
+    this.thin = damp(this.thin, over && !this.spent && !this.run.show.on ? 0.2 : 1, over ? 12 : 6, dt); if (this.thin > 0.995) this.thin = 1;
+    this.actor.see(this.thin); const q = this.thin < 1 ? 6 : 0;
+    if (this.drawn !== q) { this.drawn = q; this.actor.group.traverse((o) => { o.renderOrder = q; }); } // (drawn after you, or you would not show)
   }
+  private slide(dt: number, brake: number): void { const f = Math.exp(-brake * dt); this.x += this.vx * dt; this.z += this.vz * dt; this.vx *= f; this.vz *= f; const r = Math.hypot(this.x, this.z), most = this.arena.loose ? RIM - 1.2 : 16; if (r > most) { this.x *= most / r; this.z *= most / r; } }
+  private resume(wait: number): void { this.wait = wait * (this.phase === 3 ? 0.45 : 1); this.enter('walk'); }
 
   // --- drawing ------------------------------------------------------------------------------------
 
-  /** Weights on their way down, and the great hands: the hour he is at, and the one that sweeps. */
   draw(d: Draw): void {
-    d.plain(); d.light = 0.9;
-    for (const q of this.drops) if (q.at < 0.6) { const y = TOP + 1 + q.at * q.at * 60 + q.at * 6; d.at(TILE.brass, q.s.x, y, q.s.z, 1, 0, 1.7, 2.3, 1.7); d.at(TILE.brass_old, q.s.x, y + 1.35, q.s.z, 1, 0, 1, 0.5, 1); d.at(TILE.iron, q.s.x, y + 3.2, q.s.z, 1, 0, 0.16, 3.4, 0.16); }
-    if (!Number.isNaN(this.sweepAt)) for (let i = 0; i < this.hands; i++) {
-      const a = this.sweepAt + i * Math.PI, ux = Math.sin(a), uz = -Math.cos(a);
-      d.plain(); d.at(TILE.iron, ux * 8.6, TOP + 0.4, uz * 8.6, ux, uz, 16.4, 0.5, 0.9); d.at(TILE.brass, ux * 14.4, TOP + 0.42, uz * 14.4, ux, uz, 3.4, 0.56, 1.9); d.at(TILE.brass, ux * 17.4, TOP + 0.42, uz * 17.4, ux, uz, 2.6, 0.5, 0.8);
-      d.glowing = 1; d.tint(1.3, 0.5, 0.12); d.at(TILE.glow, ux * 9.6 + uz * -0.5, TOP + 0.4, uz * 9.6 + ux * 0.5, ux, uz, 18, 0.16, 0.12); d.plain();
-      for (let j = 3; j < 18; j += 3) d.glow(ux * j, TOP + 0.5, uz * j, 1.1, 0.5, 0.18, 0.04);
-    }
-    if (this.open && !this.spent) d.glow(this.x - Math.sin(this.yaw) * 0.5, TOP + 2.7 + this.y, this.z - Math.cos(this.yaw) * 0.5, 2 + Math.sin(this.t * 9) * 0.25, 1.1, 0.6, 0.2);
+    this.arena.draw(d, this.pack.time.cold);
+    if (this.spent) return;
+    // (and what he is about to do: red at his side for the blade, blue over his head for what falls)
+    const side = this.state === 'swing' ? Math.min(1, this.t / 0.25) : 0, over = this.state === 'raise' ? Math.min(1, this.t / 0.25) : 0;
+    if (side) for (let i = 0; i < 4; i++) { const q = 1.2 + i * 0.75; d.glow(this.x + Math.cos(this.yaw) * q, TOP + 1.7, this.z - Math.sin(this.yaw) * q, 0.95, 1.5 * side, 0.16 * side, 0.05 * side); }
+    if (over) for (let i = 0; i < 3; i++) d.glow(this.x, TOP + 5 + i * 0.7, this.z, 1.1, 0.12 * over, 0.7 * over, 1.2 * over);
+    if (this.open) d.glow(this.x - Math.sin(this.yaw) * 0.5, TOP + 2.7 + this.y, this.z - Math.cos(this.yaw) * 0.5, 2.4 + Math.sin(this.t * 9) * 0.3, 1.3, 0.7, 0.24);
+    // blows of yours that still hang there: they land again
+    const n = Math.min(8, this.pack.past.hanging(this.actor, this.pack.time.w, 4)); for (let i = 0; i < n; i++) { const u = (i - (n - 1) / 2) * 0.42; d.glow(this.x + u, TOP + 5.6 + this.y, this.z, 0.26, 0.4, 0.7, 1.2); }
   }
 
-  private place(a: Actor): void { a.pos.x = this.x; a.pos.z = this.z; a.pos.y = TOP + this.y; a.vel.x = a.vel.y = a.vel.z = 0; a.face = this.yaw; a.yaw = this.yaw; a.stun = 0; }
-  leave(): void { this.clear(); const i = this.run.actors.list.indexOf(this.actor); if (i >= 0) { this.run.scene.remove(this.actor.group); this.actor.dispose(); this.run.actors.list.splice(i, 1); } this.state = 'gone'; }
+  private place(a: Actor): void { a.pos.x = this.x; a.pos.z = this.z; a.pos.y = TOP + this.y; a.vel.x = a.vel.y = a.vel.z = 0; a.face = this.yaw; a.yaw = this.yaw; a.stun = 0; a.state = this.state; a.reeling = 0; a.hp = Math.max(2, this.hp); }
+  leave(): void { this.put(); this.arena.clear(true); const i = this.run.actors.list.indexOf(this.actor); if (i >= 0) { this.run.scene.remove(this.actor.group); this.actor.dispose(); this.run.actors.list.splice(i, 1); } this.state = 'gone'; }
 
   private pose(a: Actor, dt: number): void {
-    const j = a.joints, k = share(12 * (this.open ? 1.4 : 1), dt), w = this.walked * 1.15, v = clamp01(this.moved / 3), s = Math.sin(w) * v, st = this.state, t = this.t;
+    const j = a.joints, k = share(this.phase === 3 ? 15 : 12, dt), w = this.walked * 1.15, v = clamp01(this.moved / 3), s = Math.sin(w) * v, st = this.state, t = this.t;
     const to = (q: Joint, r: number, x: number, y = 0, z = 0): void => { q.rotation.x += (q.r0.x + x - q.rotation.x) * r; q.rotation.y += (q.r0.y + y - q.rotation.y) * r; q.rotation.z += (q.r0.z + z - q.rotation.z) * r; };
     const lift = (q: Joint, r: number, y: number): void => { q.position.y += (q.p0.y + y * PX - q.position.y) * r; };
     let body = 0.06 + v * 0.12, armR = 0.35 - s * 0.35, armL = s * 0.5, hand = -0.3, twist = 0, low = Math.abs(Math.cos(w)) * v * 1.2, rate = k, out = 0.1;
-    if (st === 'raise') { const e = easeOut(t / 0.5); body = 0.25 * e; armR = 2.9 * e; armL = 2.5 * e; hand = -1.1 * e; twist = 0.2 * e; } else if (st === 'down') { rate = share(44, dt); const b = smooth((t - 0.4) * 2.4); body = -0.55 * (1 - b); armR = 0.95 * (1 - b) + 0.3 * b; hand = -0.75 * (1 - b); armL = 0.8 * (1 - b); low = -3 * (1 - b); } else if (st === 'call') { const e = easeOut(t / 0.35); body = 0.2 * e; armL = 2.8 * e; armR = 0.4; } else if (st === 'point' || st === 'sweep') { body = -0.1; armR = 1.45; hand = -1.5; armL = -0.5; low = -1; } else if (st === 'aim') { const e = easeOut(t / 0.4); body = -0.3 * e; twist = -0.7 * e; armR = -0.6 * e; hand = 0.5; low = -3 * e; } else if (st === 'rush') { rate = share(40, dt); body = -0.6; twist = 0.3; armR = 1.5; hand = -1.4; armL = -0.8; } else if (st === 'rest') { const e = easeOut(t / 0.4); body = -0.45 * e; armR = 0.6 * e; armL = 0.5 * e; low = -3 * e + Math.sin(t * 5) * 0.4; } else if (st === 'turned') { body = 0.3 * Math.exp(-t * 1.5); armL = 1 * Math.exp(-t); armR = 0.8 * Math.exp(-t); out = 0.6 * Math.exp(-t); twist = Math.sin(t * 13) * 0.2 * Math.exp(-t * 2); } else if (st === 'shift') { const e = Math.sin(clamp01(t / 1.9) * 3.14); body = 0.35 * e; armR = 2.6 * e; armL = 2.6 * e; out = 0.5 * e; } else if (st === 'spent') { const e = smooth(t / 0.9); body = -0.35 * e; armR = 0.35 * e; armL = 0.35 * e; hand = -0.2; low = -13 * e; } else if (st === 'enter' && this.y > 0.5) { body = -0.2; armR = 2.6; hand = -1; armL = 0.8; }
+    if (st === 'raise') { const e = easeOut(t / 0.35); body = 0.3 * e; armR = 3.05 * e; armL = 2.9 * e; hand = -0.9 * e; low = 5 * e; out = 0.05; }
+    else if (st === 'down') { rate = share(44, dt); const b = smooth((t - 0.4) * 2.4); body = -0.55 * (1 - b); armR = 0.95 * (1 - b) + 0.3 * b; hand = -0.75 * (1 - b); armL = 0.8 * (1 - b); low = -3 * (1 - b); }
+    else if (st === 'swing') { const e = easeOut(t / 0.3); body = -0.35 * e; twist = -1.45 * e; armR = 1 * e; out = 1.5 * e; hand = -1.4 * e; armL = 0.9 * e; low = -6 * e; }
+    else if (st === 'swung' && this.last === 'swing') { rate = share(40, dt); const b = smooth((t - 0.25) * 3); body = -0.2 * (1 - b); twist = 1.2 * (1 - b); armR = 1.3 * (1 - b); out = -0.5 * (1 - b) + 0.1; hand = -1.3 * (1 - b); low = -1.5 * (1 - b); }
+    else if (st === 'throw') { const e = easeOut(t / 0.5); body = 0.2 * e; twist = 0.9 * e * Math.cos(Math.max(0, t - 0.75) * 9); armL = 1.9 * e; armR = 0.5; low = -1 * e; }
+    else if (st === 'call' || st === 'spread') { const e = easeOut(t / 0.35), k2 = st === 'spread' ? 1 : 0; body = 0.2 * e; armL = 2.8 * e; armR = 0.4 + 2.2 * e * k2; out = 0.1 + 0.7 * e * k2; }
+    else if (st === 'point' || st === 'push') { body = -0.34 - v * 0.15; armR = 1.5; hand = -1.5; armL = 1.4; low = -2 + Math.abs(Math.cos(w)) * v; twist = 0.3; }
+    else if (st === 'toll') { const e = easeOut(t / 0.6); body = 0.3 * e; armR = 3 * e; armL = 2.8 * e; hand = -1.2 * e; }
+    else if (st === 'ring') { rate = share(30, dt); body = -0.6; armR = 1 + Math.sin(t * 12) * 0.05; armL = 1; hand = -0.9; low = -5; }
+    else if (st === 'aim') { const e = easeOut(t / 0.4); body = -0.3 * e; twist = -0.7 * e; armR = -0.6 * e; hand = 0.5; low = -3 * e; }
+    else if (st === 'rush') { rate = share(40, dt); body = -0.6; twist = 0.3; armR = 1.5; hand = -1.4; armL = -0.8; }
+    else if (st === 'rest') { const e = easeOut(t / 0.4); body = -0.45 * e; armR = 0.6 * e; armL = 0.5 * e; low = -3 * e + Math.sin(t * 5) * 0.4; }
+    else if (st === 'reel') { const e = Math.exp(-t * 1.6); body = 0.45 * e; armL = 1.2 * e; armR = 1 * e; out = 0.7 * e; twist = Math.sin(t * 12) * 0.3 * e; }
+    else if (st === 'open') { const e = t < 0.35 ? t / 0.35 : 1; rate = share(20, dt); body = -0.5 * e + Math.sin(t * 7) * 0.05; twist = Math.sin(t * 3) * 0.12; armR = 0.3; armL = 0.2; out = 0.5; hand = -0.2; low = -12 * e; }
+    else if (st === 'hang') { rate = share(20, dt); body = -0.25 + Math.sin(t * 8) * 0.06; armR = 2.7; armL = 2.7; out = 0.3; hand = -1.4; }
+    else if (st === 'mend') { const e = Math.sin(clamp01(t / 0.7) * 3.14); body = 0.25 * e; armR = 1.6 * e; armL = 1.6 * e; out = 0.8 * e; }
+    else if (st === 'shift') { const e = Math.sin(clamp01(t / 1.9) * 3.14); body = 0.35 * e; armR = 2.6 * e; armL = 2.6 * e; out = 0.5 * e; }
+    else if (st === 'spent') { const e = smooth(t / 0.9); body = -0.35 * e; armR = 0.35 * e; armL = 0.35 * e; hand = -0.2; low = -13 * e; }
+    else if (st === 'enter' && this.y > 0.5) { body = -0.2; armR = 2.6; hand = -1; armL = 0.8; }
     to(j.body, rate, body, twist, this.clang * 0.05); lift(j.body, rate, low);
     to(j.armR, rate, armR, 0, out); to(j.armL, rate, armL, 0, -out); to(j.hand, rate, hand);
-    const kneel = st === 'spent' ? smooth(t / 0.9) : 0;
+    const kneel = st === 'spent' ? smooth(t / 0.9) : st === 'open' ? Math.min(1, t / 0.35) * 0.9 : 0;
     to(j.legL, k, s * 0.7 + kneel * 1.5); to(j.legR, k, -s * 0.7 + kneel * 1.5); lift(j.legL, k, -kneel * 12); lift(j.legR, k, -kneel * 12);
-    to(j.head, k, st === 'spent' || st === 'rest' ? -0.35 : 0.05, 0, Math.sin(a.age * 1.3) * 0.05); to(j.cloak, share(6, dt), -v * 0.35 - 0.05 + Math.sin(a.age * 2) * 0.04);
-    j.hh.rotation.z = -this.hour / 12 * 6.283; j.mh.rotation.z = -this.hour * 6.283; j.heart.rotation.y += dt * (this.open ? 5 : 1.4); const beat = 1 + (this.open ? 0.12 * Math.sin(a.age * 11) : 0); j.heart.scale.setScalar(beat);
-    // the armour: each piece has its hour, and flies there and back
+    to(j.head, k, st === 'spent' || st === 'rest' || st === 'open' ? -0.35 : 0.05, 0, Math.sin(a.age * 1.3) * 0.05); to(j.cloak, share(6, dt), -v * 0.35 - 0.05 + Math.sin(a.age * 2) * 0.04);
+    const hour = this.pack.time.h; j.hh.rotation.z = -hour / 12 * 6.283; j.mh.rotation.z = -hour * 6.283; j.heart.rotation.y += dt * (this.open ? 5 : 1.4); const beat = 1 + (this.open ? 0.12 * Math.sin(a.age * 11) : 0); j.heart.scale.setScalar(beat);
+    // the armour: it springs off him when he is thrown, piece after piece, and is drawn back on
     PIECES.forEach((n, i) => {
-      const want = this.spent ? 0 : st === 'enter' ? 1 : smooth((this.hour - (BARE + i * 0.4)) / 0.3); // (open and shut follow the hour)
-      const q = this.armour[i] = damp(this.armour[i], want, this.spent ? 3 : 9, dt), g = j[n] as Joint, o = 1 - q, side = n.endsWith('L') ? -1 : n.endsWith('R') ? 1 : 0;
+      const want = this.spent ? 0 : st === 'open' || st === 'hang' ? (t > i * 0.03 ? 0 : 1) : st === 'reel' ? 0.72 : 1;
+      const q = this.armour[i] = damp(this.armour[i], want, this.spent ? 3 : want < 0.5 ? 16 : 9, dt), g = j[n] as Joint, o = 1 - q, side = n.endsWith('L') ? -1 : n.endsWith('R') ? 1 : 0;
       g.scale.setScalar(Math.max(0.001, q > 0.03 ? 1 - o * 0.45 : 0.001));
       g.position.set(g.p0.x + side * o * 1.6 + Math.sin(i * 2.1) * o * (side ? 0 : 0.8), g.p0.y + o * (n === 'helm' ? 1.7 : 0.5) - (this.spent ? o * 2.2 : 0), g.p0.z - o * (side ? 0.3 : 1.4));
       g.rotation.set(o * 2 * (i % 2 ? 1 : -1), 0, o * 2.4 * (side || 1));

@@ -207,12 +207,12 @@ void main() {
   update(dt: number, time: Time, s: number, y: number, show: boolean): void {
     this.time.value += dt;
     this.ask = Math.max(0, this.ask - dt);
-    const want = !show ? 0 : this.ask > 0 ? 0.85 : 0.17 + 0.3 * Math.min(1, Math.abs(time.dh) / Math.max(dt, 0.001) * 0.9);
+    const want = !show ? 0 : this.ask > 0 ? 0.85 : 0.13 + 0.62 * time.cold;
     this.lit = damp(this.lit, want, this.ask > 0 ? 9 : 4, dt);
     this.dialY = Math.abs(this.dialY - y) > 14 ? y : damp(this.dialY, y, 3, dt);
     const cam = this.run.view.shot ? this.run.view.yaw() : -s / R;
     this.dial.rotation.y = cam; this.dial.position.y = this.dialY + 5.2; this.dial.visible = this.lit > 0.02;
-    this.hand.value.set((time.h / 12) * 6.2832, time.h * 6.2832, smooth(this.lit) * 0.9 + this.lit * 0.1, time.flow);
+    this.hand.value.set((time.h / 12) * 6.2832, time.h * 6.2832, smooth(this.lit) * 0.9 + this.lit * 0.1, time.flow > 0 ? time.flow * 0.3 : time.flow * 0.6);
   }
 
   dispose(): void { this.root.removeFromParent(); this.root.traverse((o) => { (o as THREE.Mesh).geometry?.dispose(); }); for (const m of this.mats) m.dispose(); }
