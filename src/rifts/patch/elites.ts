@@ -46,7 +46,7 @@ const FOUR: Elite[] = [
   { id: 'ink', kind: { ...INK.seal, hp: 230 }, name: m('The Walking Seal'), with: [INK.man, INK.man, INK.lancer], again: [0.66, 0.33] },
   { id: 'clock', kind: { ...CLOCK.bell, hp: 250 }, name: m('The Quarter Bell'), with: [CLOCK.guard, CLOCK.bow], again: [0.6, 0.3] },
   { id: 'city', kind: { ...CITY.house, hp: 260 }, name: m('The Walking House'), with: [CITY.imp, CITY.imp, CITY.guard], again: [0.6] },
-  { id: 'giant', kind: { ...GIANT.major, hp: 230, turn: 1.6 }, name: m('The Drum Major'), with: [GIANT.beetle, GIANT.soldier], again: [0.45] },
+  { id: 'giant', kind: { ...GIANT.major, turn: 1.8 }, name: m('The Drum Major'), with: [GIANT.beetle, GIANT.soldier], again: [0.45] },
 ];
 /** half of the ring's piece they fight on, and of the scroll's */
 const ARC = 24, SPAN = 25;
@@ -229,8 +229,8 @@ export class Clearing extends Stage {
       return;
     }
     while (this.city.calls > 0) { this.city.calls--; this.queue.push(CITY.imp, CITY.imp); }
-    while (this.band.calls > 0) { this.band.calls--; if (run.actors.count() < 4) this.queue.push(GIANT.beetle); }
-    if (this.calls < e.again.length && this.name.k < e.again[this.calls]) { this.calls++; for (const k of e.with) this.queue.push(k); }
+    while (this.band.calls > 0) { this.band.calls--; if (run.actors.count() + this.queue.length < 4) this.queue.push(GIANT.beetle); }
+    if (this.calls < e.again.length && this.name.k < e.again[this.calls]) { this.calls++; for (const k of e.with) if (e.id !== 'giant' || run.actors.count() + this.queue.length < 4) this.queue.push(k); }
     if (this.queue.length && (this.next -= dt) <= 0 && run.actors.count() < 8) { this.raise(this.queue.shift()!); this.next = 0.35; }
   }
 
