@@ -52,7 +52,7 @@ export class Things {
   private fill([x0, z0, x1, z1]: readonly number[], h: number, id: number): void { const w = this.run.world; for (let y = 0; y < h; y++) for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) w.setBlock(x, F + y, z, id); }
   /** As they stand at the beginning of part `i`. */
   begin(i: number): void {
-    for (const c of this.crates) { const down = c.def.part < i; this.fill(c.def.at, c.def.h, 0); this.fill(c.def.at, down ? 1 : c.def.h, G.PAPER); c.down = down; c.t = 9; }
+    for (const c of this.crates) { const down = c.def.part < i; this.fill(c.def.at, c.def.h, down ? 0 : G.PAPER); c.down = down; c.t = 9; }
     const q = RULER; this.fill([q.x - 1, q.z - 1, q.x + 1, q.z + 1].map(Math.floor), 1, G.WOOD);
     this.ruler.t = 9; this.ruler.tipped = false; this.ruler.k = 0;
     this.set();
@@ -72,7 +72,7 @@ export class Things {
     let any = false;
     for (const c of this.crates) if (!c.down && Math.hypot(x - c.def.land[0], z - c.def.land[1]) < 1.5) {
       c.down = true; c.t = 0; any = true;
-      this.fill(c.def.at, c.def.h, 0); this.fill(c.def.at, 1, G.PAPER);
+      this.fill(c.def.at, c.def.h, 0);
       const p = c.mesh.position; this.run.sfx('topple', { x: p.x, y: F, z: p.z }); this.run.shake(0.4, 0.2); scraps(p.x, F + 1, p.z, 34, 6);
     }
     const q = RULER, hx = q.x + q.high * (q.half - 1);
@@ -87,7 +87,7 @@ export class Things {
     if (p.dead || Math.abs(p.pos.x - lx) > 2 || Math.abs(p.pos.z - q.z) > 1.6 || p.pos.y > F + 1.6) return;
     const small = p.size < 1;
     p.pos.y = Math.max(p.pos.y, F + 0.6); p.onGround = false; p.clearFall();
-    p.vel.y = small ? 14.5 : 8; p.vel.x = small ? -q.high * 4.2 : 0; p.vel.z = 0;
+    p.vel.y = small ? 17.5 : 8; p.vel.x = small ? -q.high * 4.2 : 0; p.vel.z = 0;
     if (small) r.thrown++; else r.heavy++;
     run.punch(0, 6);
   }
@@ -107,7 +107,7 @@ export class Things {
   }
 
   private set(): void {
-    for (const c of this.crates) { const k = c.down ? easeOut(clamp01(c.t / 0.22)) : 0; c.mesh.scale.set(1 + 0.12 * k, 1 - 0.83 * k, 1 + 0.12 * k); c.mesh.rotation.y = c.down ? 0.05 * k * (rnd(c.def.at[0]) > 0.5 ? 1 : -1) : 0; }
+    for (const c of this.crates) { const k = c.down ? easeOut(clamp01(c.t / 0.22)) : 0; c.mesh.scale.set(1 + 0.12 * k, 1 - 0.965 * k, 1 + 0.12 * k); c.mesh.rotation.y = c.down ? 0.05 * k * (rnd(c.def.at[0]) > 0.5 ? 1 : -1) : 0; }
     const q = RULER, u = Math.asin(q.up / q.half) * q.high * (1 - 2 * this.ruler.k);
     this.rule.position.set(q.x, F + q.up, q.z); this.rule.rotation.z = u;
     for (const f of this.flaps) { // hanging down outside .. straight up .. folded over the box

@@ -6,12 +6,15 @@
 import assert from 'node:assert/strict';
 import { def } from '../../src/engine/Blocks';
 import { deepOf, hasDeep, homeOf, riftMap } from '../../src/rifts/build';
-import { FINISHING_STROKE, THIRTEENTH, TOPSY } from '../../src/rifts/folk/items';
+import { CATS_PAW, FINISHING_STROKE, THIRTEENTH, TOPSY } from '../../src/rifts/folk/items';
 import { DEEP_NAMES, RIFT_IDS } from '../../src/rifts/ids';
 import { HIGH, LOW } from '../../src/rifts/city/kit';
 import { CAMPS as UNDER, COURT, SCALES, STONES, WEIGHTS } from '../../src/rifts/city/under/plan';
 import { load } from '../../src/rifts/city/pull';
 import { Turning } from '../../src/rifts/city/under/turning';
+import { Beam, Ground } from '../../src/rifts/giant/night/ground';
+import { BOX, BUTTON, CAMPS as NIGHT, FOES, GATE, HUTS, ROUNDS, RULER, SIDES, WEAK } from '../../src/rifts/giant/night/plan';
+import { FLOOR } from '../../src/rifts/giant/room';
 import { px, pz } from '../../src/rifts/clock/plan';
 import { CAMPS as HOURS, GROUND, groundAt, ROOMS, STOREYS } from '../../src/rifts/clock/hour/plan';
 import { Belt, Bob, Door, Ferry, Hoist, Span, Wax } from '../../src/rifts/clock/hour/works';
@@ -28,7 +31,7 @@ for (const id of RIFT_IDS) if (hasDeep(id)) {
   assert.ok(!free(d.x, d.y - 1, d.z) && free(d.x, d.y, d.z) && free(d.x, d.y + 1, d.z), `${id}: its light stands in a wall or on nothing`);
   assert.ok(riftMap(id).all('deep').length === 0, `${id}: seen before the clear`);
 }
-assert.equal(def(FINISHING_STROKE).label, 'Finishing Stroke'); assert.equal(def(THIRTEENTH).label, 'Thirteenth Stroke'); assert.equal(def(TOPSY).label, 'Topsy Maul');
+assert.equal(def(FINISHING_STROKE).label, 'Finishing Stroke'); assert.equal(def(THIRTEENTH).label, 'Thirteenth Stroke'); assert.equal(def(TOPSY).label, 'Topsy Maul'); assert.equal(def(CATS_PAW).label, 'Cat\'s Paw');
 console.log('ok   every other side has its own land, a name, a way in and a way out');
 
 const B = backSheet();
@@ -133,5 +136,32 @@ const mid = (l: (typeof L.all)[number]): number => (l.p.u0 + l.p.u1) / 2;
   assert.ok(t.turn()); assert.deepEqual(all.map((a) => a.up), [-1, -1, 1, -1], 'only a shield that stands firm stays'); assert.ok(!t.turn(), 'it turns again before anything has landed');
   t.cool = 0; assert.ok(t.turn()); assert.deepEqual(all.map((a) => a.up), [1, 1, 1, 1], 'all of them come back');
   console.log('ok   what isn\'t tied down goes up and comes back, and a shield stays');
+}
+{ // after lights out: where the cat goes it can go, where you hide its light doesn't come, and each thing in the way is one it can reach
+  const n = riftMap(deepOf('giant')), F = FLOOR, shut = new Set<string>(), k = (x: number, y: number, z: number): string => `${x},${y},${z}`, solid = (x: number, y: number, z: number): boolean => shut.has(k(Math.floor(x), y, Math.floor(z))) || n.get(Math.floor(x), y, Math.floor(z)) !== 0;
+  const fill = ([x0, z0, x1, z1]: readonly number[], h: number, on: boolean): void => { for (let x = x0; x < x1; x++) for (let z = z0; z < z1; z++) for (let y = F; y < F + h; y++) if (on) shut.add(k(x, y, z)); else shut.delete(k(x, y, z)); };
+  for (const [name, x, y, z] of NIGHT) assert.ok(solid(x, y - 1, z) && !solid(x, y, z) && !solid(x, y + 1, z), `${name}: no place to stand`);
+  for (const [x, z] of FOES) assert.ok(!solid(x, F, z) && !solid(x, F + 1, z), `a soldier in a wall at ${x}, ${z}`);
+  for (const w of WEAK) { for (let x = w.at[0]; x < w.at[2]; x++) for (let z = w.at[1]; z < w.at[3]; z++) for (let y = 0; y < w.h; y++) assert.ok(!solid(x, F + y, z), `${w.id}: something stands in it`); fill(w.at, w.h, true); }
+  const g = new Ground({ isSolidAt: solid } as never); g.survey();
+  const way = (x: number, z: number, X: number, Z: number): number => { assert.ok(g.aim(X, Z, x, z)); return Math.hypot(g.goal.x - X, g.goal.z - Z); };
+  ROUNDS.forEach((r, i) => { assert.ok(g.free(r.from[0], r.from[1]), `part ${i}: it comes down on something`); for (const [x, z] of r.way) { assert.ok(g.free(x, z), `part ${i}: ${x}, ${z} is no place for a cat`); assert.ok(way(r.from[0], r.from[1], x, z) < 1, `part ${i}: it never gets to ${x}, ${z}`); } });
+  for (const w of WEAK) assert.ok(way(...ROUNDS[w.part].from.slice(0, 2) as [number, number], ...w.land) < 8, `${w.id}: out of its reach`);
+  assert.ok(way(74, 60, (BUTTON.x0 + BUTTON.x1) / 2, (BUTTON.z0 + BUTTON.z1) / 2) < 8); assert.ok(way(92, 34, RULER.x + RULER.high * (RULER.half - 1), RULER.z) < 6); assert.ok(way(33, 44, (BOX.x0 + BOX.x1) / 2, (BOX.z0 + BOX.z1) / 2) < 10.5);
+  // somebody small gets from the bed to the wall once the carton and the gate are gone, and not before
+  const bean = (x: number, z: number, X: number, Z: number): boolean => { const seen = new Set([Math.floor(z) * 200 + Math.floor(x)]), l = [[Math.floor(x), Math.floor(z)]]; while (l.length) { const [a, b] = l.pop()!; if (a === Math.floor(X) && b === Math.floor(Z)) return true; for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const i = a + u, j = b + v; if (i < 0 || j < 0 || i > 127 || j > 103 || solid(i, F, j) || seen.has(j * 200 + i)) continue; seen.add(j * 200 + i); l.push([i, j]); } } return false; };
+  const gate = [GATE.x0, Math.round(GATE.z0), GATE.x1, Math.round(GATE.z1)];
+  assert.ok(!bean(17, 71, 43, 64), 'out from under the bed without the cat'); fill(WEAK[0].at, 5, false); assert.ok(bean(17, 71, 43, 64));
+  assert.ok(solid(86, F, GATE.z0 + 0.5) && !bean(43, 64, 86, 48), 'past the gate without the button');
+  for (let x = gate[0]; x < gate[2]; x++) for (let z = 53; z < 56; z++) for (let y = F; y < F + 6; y++) if (n.get(x, y, z)) n.put(x, y, z, 0);
+  assert.ok(bean(43, 64, 86, 48) && bean(86, 48, 68, 16)); assert.ok(!bean(68, 16, 50, 30), 'there is a way round the high wall');
+  assert.ok(solid(61, F + 7, 16) && !solid(61, F + 8, 16), 'nothing to land on over the ruler');
+  for (const s of SIDES) { const x = (BOX.x0 + BOX.x1) / 2 + s.dx * ((BOX.x1 - BOX.x0) / 2 - 0.5), z = (BOX.z0 + BOX.z1) / 2 + s.dz * ((BOX.z1 - BOX.z0) / 2 - 0.5); assert.ok(!solid(x, F, z) && solid(x, F + 1, z), `no hole to the ${s.id}`); assert.ok(bean(50, 30, x + s.dx * 2, z + s.dz * 2)); }
+  // the light: before a carton and not behind it; under a book it sees feet, not a head
+  const b = new Beam(g); g.survey(); b.x = 48; b.z = 65; b.yaw = -Math.PI / 2; b.cast();
+  assert.ok(b.on(51, F, 65, 0.45) && !b.on(61, F, 65, 1.8), 'light through a carton'); assert.ok(!b.on(48, F, 75, 1.8), 'light behind its back');
+  b.lit = 0; assert.ok(!b.on(51, F, 65, 1.8), 'it sees with its eyes shut');
+  for (const [x0, z0, x1, z1] of HUTS) { const x = (x0 + x1) / 2, z = (z0 + z1) / 2; assert.ok(!solid(x, F, z) && solid(x, F + 1, z), 'no roof over a hiding place'); }
+  console.log('ok   after lights out the cat gets where it must, you get nowhere without it, and its light stops at a carton');
 }
 turnTo(null); assert.equal(sheet(), front());

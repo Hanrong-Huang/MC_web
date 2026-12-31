@@ -52,9 +52,9 @@ export const SIDES: { id: 'n' | 'e' | 's' | 'w'; dx: number; dz: number }[] = [{
 
 /** Where the cat goes round, part by part; and where it comes down when it changes over. */
 export const ROUNDS: { from: [number, number, number]; way: [number, number][] }[] = [
-  { from: [52, 76, 0], way: [[46, 78], [45, 60], [47, 68]] },
+  { from: [52, 77, 0], way: [[46, 81], [47, 62], [47, 68]] },
   { from: [74, 60, 1.6], way: [[74, 80], [74, 98], [58, 99], [46, 84], [61, 74], [61, 62], [74, 60], [92, 70], [92, 81]] },
-  { from: [92, 34, 1.2], way: [[90, 33], [81, 20], [68, 24], [82, 38]] },
+  { from: [92, 34, 1.2], way: [[86, 30], [81, 20], [68, 24], [82, 38]] },
   { from: [33, 44, 0], way: [[33, 44], [47, 36], [48, 20], [33, 17], [18, 20], [18, 36]] },
 ];
 /** the watch: their ground */
