@@ -21,6 +21,9 @@ const HANG = 1.7, AGAIN = 2.4;
 /** it begins this far from where it was painted: you walk into it, it doesn't take you unasked */
 const FROM = 1.3, TALL = 4.6, GO = 0.5;
 
+/** where its edges begin to run */
+const NEAR = 2.8;
+
 const VERT = /* glsl */ `
 attribute vec3 aS;  // along, height, which edge
 varying vec3 vS; varying vec4 vFog;
@@ -61,7 +64,7 @@ export class Rise {
       for (const [s, v, q] of [[s0, w0, 0], [s1, w1, l]]) for (const y of [0, TALL]) { pos.push(dx * s - dz * v, b.slope * s + y, dz * s + dx * v); at.push(q, y, e); }
       idx.push(n, n + 1, n + 2, n + 2, n + 1, n + 3);
     };
-    wall(1, FROM, -w, b.long, -w); wall(2, FROM, w, b.long, w); wall(3, b.long, -w, b.long, w); wall(4, FROM, -w, FROM, w);
+    wall(1, NEAR, -w, b.long, -w); wall(2, NEAR, w, b.long, w); wall(3, b.long, -w, b.long, w); // (none right before the eyes)
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aS', new THREE.Float32BufferAttribute(at, 3)); g.setIndex(idx);
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide }));
@@ -74,7 +77,7 @@ export class Rise {
     this.k = damp(this.k, this.t > 0 ? 1 : 0, this.t > 0 ? 7 : 6, dt);
     this.u.uK.value = this.k; this.u.uTime.value += dt * (reducedMotion() ? 0.25 : 1);
     if (this.t > 0 && !reducedMotion() && Math.random() < dt * 22 && particles.room(0.6)) {
-      const b = this.b, s = FROM + Math.random() * (b.long - FROM), w = (Math.random() - 0.5) * WIDE, dx = -Math.sin(b.yaw), dz = -Math.cos(b.yaw);
+      const b = this.b, s = NEAR + Math.random() * (b.long - NEAR), w = (Math.random() - 0.5) * WIDE, dx = -Math.sin(b.yaw), dz = -Math.cos(b.yaw);
       particles.add({ kind: P.INK, x: b.x + dx * s - dz * w, y: b.y + b.slope * s + 0.05, z: b.z + dz * s + dx * w, vy: 1.5, life: 0.9, size: 0.09 + Math.random() * 0.07, r: 0.012, g: 0.014, b: 0.022, a: 1, grav: -7, outT: 0.3 });
     }
     return this.t > -GO;

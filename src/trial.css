@@ -1,5 +1,5 @@
 /* the practice ground (Trial.ts) */
-.try-hint { position: absolute; left: calc(12px + var(--sl)); top: calc(12px + var(--st)); z-index: 30; font-size: 14px; color: var(--cream); text-shadow: 1px 1px 0 #000, 0 0 3px #000; pointer-events: none; }
+.try-hint { position: absolute; left: calc(12px + var(--sl)); top: calc(12px + var(--st)); z-index: 30; font-family: var(--pf); font-size: 16px; color: var(--cream); text-shadow: 1px 1px 0 #000, 0 0 3px #000; pointer-events: none; }
 .touch-ui .try-hint { left: calc(8px + var(--sl)); top: calc(58px + var(--st)); } .try-hint button { pointer-events: auto; font-size: 13px; padding: 1px 4px 3px; min-height: 0; }
 .try-menu { position: absolute; left: 50%; top: 50%; translate: -50% -50%; z-index: 60; width: min(440px, calc(100vw - 20px)); pointer-events: auto; max-height: calc(100vh - 20px); }
 .try-menu.hidden { display: none; } .try-menu .panel-title { margin: 0 0 8px; font-size: 20px; }

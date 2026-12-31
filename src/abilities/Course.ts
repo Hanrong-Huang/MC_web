@@ -157,7 +157,9 @@ export class Course {
     const s = this.stage, x = this.task;
     this.show?.stop(); this.show = null;
     if (!s || x?.kind !== 'pair') return;
-    this.show = new Show({ ...s, scene: this.h.scene, world: this.h.world, straws: this.straws, say: (n, k) => sound(this.h.audio, n, k, 0.7), dust: (px, py, pz, n) => this.dust(px, py, pz, n) }, idOf(x.q));
+    // (from the side, so that nobody stands before what is to be seen)
+    const side = [1, -1].find((k) => [-4.6, -3, 3].every((q) => this.floor(s.x - s.fz * k * q, s.y, s.z + s.fx * k * q) === s.y)) ?? 1, over = s.wall ? s : { ...s, fx: -s.fz * side, fz: s.fx * side };
+    this.show = new Show({ ...over, scene: this.h.scene, world: this.h.world, straws: this.straws, say: (n, k) => sound(this.h.audio, n, k, 0.7), dust: (px, py, pz, n) => this.dust(px, py, pz, n) }, idOf(x.q));
   }
   private dust(x: number, y: number, z: number, n: number): void { for (let i = 0, k = particles.amount(n); i < k; i++) { const u = i / k * 6.283; particles.add({ kind: P.PIXEL, x: x + Math.cos(u) * 0.3, y, z: z + Math.sin(u) * 0.3, vx: Math.cos(u) * 2, vy: 0.8, vz: Math.sin(u) * 2, life: 0.45, size: 0.08, grow: 0.03, r: 0.5, g: 0.36, b: 0.16, grav: 5, drag: 1.6, spin: 4, outT: 0.18 }); } }
 
@@ -221,7 +223,7 @@ export class Course {
     if (!s) return;
     this.stage = { ...s, wall: null };
     const yaw = Math.atan2(s.fx, s.fz);
-    for (const [a, b] of [[-1.3, -0.45], [0.3, 0.5], [1.8, -0.35]]) { const px = s.x + s.fx * a - s.fz * b, pz = s.z + s.fz * a + s.fx * b, y = this.floor(px, s.y, pz); this.straw(px, y ?? s.y, pz, yaw); }
+    for (const [a, b] of [[-0.75, -0.3], [0.45, 0.75], [0.75, -0.7]]) { const px = s.x + s.fx * a - s.fz * b, pz = s.z + s.fz * a + s.fx * b, y = this.floor(px, s.y, pz); this.straw(px, y ?? s.y, pz, yaw); }
   }
   private straw(x: number, y: number, z: number, yaw: number): void { this.straws.push(new Straw(this.h.entities, this.h.world, { x, y, z }, yaw)); }
 

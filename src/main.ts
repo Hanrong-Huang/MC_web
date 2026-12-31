@@ -394,7 +394,7 @@ export class Game {
       this.course = new Course({
         root: app.root, scene: this.renderer.scene, world: this.world, player: this.player, entities: this.entities, audio: this.audio, input: this.input, abilities: this.abilities,
         playing: () => this.state === 'playing' && !this.jumping,
-        free: () => !rifts.inside && !this.player.swimming && this.introT >= INTRO_TIME && !this.showingOff() && !this.hud.titleUp && !this.hints.showing,
+        free: () => !rifts.inside && !this.player.swimming && this.introT >= INTRO_TIME && !this.showingOff() && !this.hud.titleUp,
       });
       const echoes = this.echoes = new Echoes({
         root: app.root, scene: this.renderer.scene, world: this.world, player: this.player, audio: this.audio, entities: this.entities, weather: () => this.weather, renderer: this.renderer, input: this.input, rifts: this.rifts,
@@ -421,7 +421,7 @@ export class Game {
     this.hud.onPets = () => this.petPage.show();
     this.almanac = new Almanac({
       root: app.root, world: this.world, player: this.player, renderer: this.renderer, audio: this.audio, atlas: this.atlas, entities: this.entities,
-      adv: this.adv, rifts: this.rifts, abilities: this.abilities, petPage: this.petPage, echoes: () => this.echoes?.met ?? [],
+      adv: this.adv, rifts: this.rifts, abilities: this.abilities, course: () => this.course, petPage: this.petPage, echoes: () => this.echoes?.met ?? [],
       server: net ? `${net.to.address}|${net.to.world}|${net.name}` : null,
       playing: () => this.state === 'playing' && !this.jumping, may: () => this.state === 'playing' || this.state === 'paused', toast: (x) => this.hud.toast(x),
       onToggle: (open) => {
@@ -2070,7 +2070,7 @@ export class Game {
         if (playing) this.openChat();
         break;
       case 'tip':
-        if (playing) { if (this.course?.key() || this.catchCard.callOut()) break; if (this.rifts?.run && !this.rifts.home) this.rifts.run.ui.toggle(); else {
+        if (playing) { if (this.abilities?.help() || this.course?.key() || this.catchCard.callOut()) break; if (this.rifts?.run && !this.rifts.home) this.rifts.run.ui.toggle(); else {
           // (with a flag up it shows the way there first, then it is the tips' again)
           const go = this.flag.at?.dim === this.world.dimension && !this.way.lit;
           if (go) this.way.ask();
@@ -3081,7 +3081,7 @@ export class Game {
 
       if (this.state === 'sleeping') this.updateSleep(dt);
       // (between two places the body waits for the ground to be there)
-      if (this.abilities?.open) this.abilities.point(...this.input.consumeMouse()); // (the hand is at the wheel)
+      if (this.abilities?.open) this.abilities.point(...this.input.consumeMouse()); else this.abilities?.feel(...this.input.peekMouse()); // (the hand is at the wheel)
       if (this.jumping) this.input.consumeMouse();
       else { this.abilities?.before(); this.friendly?.before(); this.capture(() => this.player.update(dt)); }
       this.friendly?.update(dt, !this.jumping);

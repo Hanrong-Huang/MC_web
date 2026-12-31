@@ -42,7 +42,11 @@ import { sound } from './sounds';
 import { Tiny } from './Tiny';
 import { Unseen } from './Unseen';
 
-const BOX = { w: 0.6, h: 1.8 }, UPTO = 24, HOLD = 0.2, SLOWTAP = 0.45;
+const BOX = { w: 0.6, h: 1.8 }, UPTO = 24;
+/** seconds the key is down: from here on the hand chooses and the eyes stand still; from here on the wheel is drawn; until here nothing chosen is still a tap */
+const HOLD = 0.16, SEEN = 0.32, SLOWTAP = 0.45;
+/** a flick: this far (pixels) within so many seconds */
+const FLICK = 44, HURL = 100, BURST = 0.06;
 /** how long the way back takes to see */
 const REEL = 0.5;
 /** a press this much too early still counts; a second one this soon after the first is a slip of the finger */
@@ -256,21 +260,51 @@ export class Abilities {
     // with only one learnt there is nothing to pick: it can't wait
     if (this.learnt().length < 2) { this.use(); return; }
     if (!this.on && !(this.rest[this.first] > EARLY)) { this.host.hand?.play('ready'); sound(this.host.audio, 'raise'); }
-    this.held = 0;
-    this.point_.x = this.point_.y = 0;
+    this.held = 0; this.since = performance.now();
+    this.point_.x = this.point_.y = 0; this.moved.length = 0; this.unturn.yaw = this.unturn.pitch = 0;
   }
   release(): void {
     if (this.held < 0) return;
-    const slow = this.held < SLOWTAP;
+    this.held = this.down();
+    const { held, host: h } = this, slow = held < SLOWTAP;
+    if (this.open && !this.byTouch) this.point(...h.input.consumeMouse()); // (what the hand did since the last picture counts too)
     this.held = -1;
     this.keep = KEEP;
-    if (!this.open) { this.use(); return; }
+    if (!this.open) { const c = this.byTouch ? null : this.meant(held, HURL); if (c && c !== this.move()) this.took(c); else this.use(); return; } // (over before anything was asked: a tap, unless the hand was flung)
     this.open = false;
-    const c = this.badge.pointed();
+    let c = this.meant(held);
     this.badge.wheel(false);
-    if (c) { sound(this.host.audio, 'pick'); this.pick(c.ids[0], c.ids[1]); for (const f of this.onPick) f(c); } else if (slow) this.use(); // (nobody wanted the wheel: a tap that took a little longer)
+    if (c && held < SEEN && c === this.move()) c = null; // (what is in the hand already: that was a tap)
+    if (c) this.took(c); else if (slow) this.use(); // (nobody wanted the wheel: a tap that took a little longer)
     else if (this.on) this.end(); // (let go in the middle: what runs is over)
   }
+  private took(c: Move): void { sound(this.host.audio, 'pick'); this.pick(c.ids[0], c.ids[1]); this.badge.say(c); for (const f of this.onPick) f(c); }
+  /** What a hand that has let go meant: a place, or (null) no place at all. A key
+   *  held only for a moment while the eyes go on turning is a tap, so a quick one
+   *  has to be a real flick; and a flick may have begun with the press itself. */
+  private meant(held: number, least = FLICK): Move | null {
+    if (this.byTouch || (held >= SEEN && this.badge.pointed())) return this.badge.pointed();
+    // the fastest moment of it: eyes that follow somebody go evenly, a flick is a burst
+    const w = this.moved; let from = -1, best = 0;
+    for (let i = 0; i < w.length; i++) { let x = 0, y = 0; for (let k = i; k < w.length && w[k].t < w[i].t + BURST; k++) { x += w[k].x; y += w[k].y; } const l = Math.hypot(x, y); if (l > best) { best = l; from = i; } }
+    const all = w.reduce((n, q) => n + Math.hypot(q.x, q.y), 0);
+    if (best < least || best / BURST < 1.35 * all / held) return null;
+    let x = 0, y = 0; for (let k = from; k < w.length; k++) { x += w[k].x; y += w[k].y; }
+    if (least !== FLICK) this.badge.ready_();
+    this.badge.aim(x, y, 1);
+    // the eyes were still free when it began: they go back to where they looked
+    if (w[from].t < HOLD) { const e = held < HOLD ? this.host.player : this.eyes_; this.unturn.yaw = w[from].yaw - e.yaw; this.unturn.pitch = w[from].pitch - e.pitch; }
+    return this.badge.pointed();
+  }
+  /** how the hand moved since the key went down, and where the eyes were then; where they were when it began to choose */
+  private moved: { t: number; x: number; y: number; yaw: number; pitch: number }[] = []; private eyes_ = { yaw: 0, pitch: 0 };
+  private unturn = { yaw: 0, pitch: 0 };
+  /** seconds since the key went down, by the clock (a frame is too coarse for a tap) */
+  private since = 0; private down(): number { return (performance.now() - this.since) / 1000; }
+  /** The hand moves while the key is down and the eyes are still free. */
+  feel(dx: number, dy: number): void { if (this.held >= 0 && !this.byTouch && (dx || dy)) this.moved.push({ t: this.down(), x: dx, y: dy, yaw: this.host.player.yaw, pitch: this.host.player.pitch }); }
+  /** The key of the tips, at the wheel: what the moves do, for whoever wants to see it. */
+  help(): boolean { if (!this.open) return false; this.badge.help(); return true; }
   /** Not let go but taken away (a menu, another place). */
   private let_(): void { if (this.held < 0) return; this.held = -1; if (this.open) { this.open = false; this.badge.wheel(false); } }
   /** How fast the world goes: slowly while you choose. Called with the real time of a frame, first of all. */
@@ -282,8 +316,9 @@ export class Abilities {
   /** The hand moves while the wheel is open. */
   point(dx: number, dy: number): void {
     if (this.byTouch || (!dx && !dy)) return;
+    this.feel(dx, dy);
     const p = this.point_, l = Math.hypot(p.x += dx, p.y += dy);
-    if (l > 70) { p.x *= 70 / l; p.y *= 70 / l; }
+    if (l > 90) { p.x *= 90 / l; p.y *= 90 / l; }
     this.badge.aim(p.x, p.y);
   }
   /** The finger: how far it is from where it came down. */
@@ -299,7 +334,7 @@ export class Abilities {
   enter(q: Move): void { if (!this.open) this.badge.enter(q); }
   get showing(): boolean { return this.badge.busy; }
   want(q: Move | null): void { this.badge.want = q; }
-  private unfold(): void { this.open = true; this.badge.wheel(true); }
+  private unfold(): void { this.open = true; this.eyes_.yaw = this.host.player.yaw; this.eyes_.pitch = this.host.player.pitch; this.badge.wheel(true, this.held < SEEN); }
 
   // --- using one -----------------------------------------------------------------------------------
 
@@ -841,11 +876,13 @@ export class Abilities {
     if (this.entered) { this.entered = false; this.atHome(); }
     for (const a of ABILITY_IDS) if (this.rest[a] > 0) this.rest[a] = Math.max(0, this.rest[a] - dt);
     this.keep = Math.max(0, this.keep - this.real);
+    { const u = this.unturn; if (u.yaw || u.pitch) { const k = Math.min(1, this.real * 16), dy = u.yaw * k, dp = u.pitch * k; p.yaw += dy; p.pitch += dp; u.yaw -= dy; u.pitch -= dp; if (Math.abs(u.yaw) + Math.abs(u.pitch) < 0.002) u.yaw = u.pitch = 0; } }
     // the key
     if (this.held >= 0) {
-      this.held += this.real;
+      this.held = this.down();
       if (!this.host.playing()) this.let_(); else {
         if (!this.open && this.held > HOLD) this.unfold();
+        if (this.open && this.held > SEEN) this.badge.draw_();
         if (!this.byTouch && !input.held('ability')) this.release();
       }
     }

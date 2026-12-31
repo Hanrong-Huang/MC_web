@@ -85,8 +85,8 @@ export class Show {
         me.up = t > 0.55 && t < 1.45 ? -1 : 1;
         this.once('over', 0.55, () => s.say('over')); this.once('back', 1.5, () => s.say('back'));
         if (t > 1.5) { h = 5; for (let i = 0; i < 3; i++) { const from = i ? hits[i - 1] : 1.57; if (t >= hits[i]) h = 0; else if (t >= from) { const mid = i ? from + 0.34 : from; h = t < mid ? 5 * ease(k01(t, from, mid)) : 5 * (1 - k01(t, mid, hits[i]) ** 2); break; } } }
-        this.put(me, 0.2, 0, h);
-        hits.forEach((q, i) => this.once('hit' + i, q, () => { const [x, y, z] = this.at(0.2, 0); s.say('slam', i); this.ring(x, y, z, 4 + i * 1.6); for (const d of all) { const dx = d.e.pos.x - x, dz = d.e.pos.z - z, l = Math.hypot(dx, dz) || 1; d.toss(dx / l * 1.4, 4.4 + i, dz / l * 1.4); } }));
+        this.put(me, -2, 0, h);
+        hits.forEach((q, i) => this.once('hit' + i, q, () => { const [x, y, z] = this.at(-2, 0); s.say('slam', i); this.ring(x, y, z, 4 + i * 1.6); for (const d of all) { const dx = d.e.pos.x - x, dz = d.e.pos.z - z, l = Math.hypot(dx, dz) || 1; d.toss(dx / l * 1.4, 4.4 + i, dz / l * 1.4); } }));
         break;
       }
       case 'brush+rewind': {
@@ -120,7 +120,8 @@ export class Show {
         const H = Math.min(3.2, q.h - 0.4), up = k01(t, 1.2, 2.2), fall = k01(t, 2.6, 2.95), to = all[0]?.e.pos ?? { x: q.x + q.nx * 2, y: q.y, z: q.z + q.nz * 2 };
         me.size = 1 - 0.68 * ease(k01(t, 0.45, 0.65)); this.once('small', 0.45, () => s.say('small')); this.once('grip', 1.05, () => s.say('grip', 1));
         const gap = 0.12, foot = 1 - k01(t, 0.6, 1.0) * 1; me.yaw = Math.atan2(q.nx, q.nz); me.walk = up * 22 + k01(t, 0.6, 1) * 6;
-        me.x = q.x + q.nx * (gap + foot * 1.2); me.z = q.z + q.nz * (gap + foot * 1.2); me.y = q.y + up * H; me.lean = up > 0 && fall <= 0 ? -1.35 : 0;
+        // (beside the figure, not behind it)
+        const b = 1.5 * (1 - fall); me.x = q.x + q.nx * (gap + foot * 1.2) - q.nz * b; me.z = q.z + q.nz * (gap + foot * 1.2) + q.nx * b; me.y = q.y + up * H; me.lean = up > 0 && fall <= 0 ? -1.35 : 0;
         if (fall > 0) { me.x += (to.x - me.x) * fall; me.z += (to.z - me.z) * fall; me.y = q.y + H + Math.sin(fall * Math.PI) * 0.5 + (1.9 - H) * fall; }
         this.once('hit', 2.95, () => { s.say('slam', 1); all[0]?.hit(9, -q.nx || 0.1, -q.nz); this.ring(to.x, to.y + 1.8, to.z, 1.6); });
         break;

@@ -46,8 +46,7 @@ const home: Record<string, string> = {
   'Brushstroke and Shrink': '落笔加缩小', 'Flip and Shrink': '翻转加缩小', 'Shrink and Rewind': '缩小加回溯',
   'Walk a few steps first. The path behind you turns into the blade': '先走几步：身后的路才会变成墨刃',
   'Tap again: {name}': '再点一下：{name}', '{key} again: {name}': '再按 {key}：{name}',
-  'Slide to one and let go': '滑向想要的那个，松手就选好', 'Flick to one and let go': '朝想要的那个甩一下鼠标，松手就选好',
-  'Slide to one. Let go here to end what runs': '滑向想要的那个。原地松手，就提前结束', 'Flick to one. Let go without moving to end what runs': '朝想要的那个甩一下鼠标。不动就松手，会提前结束',
+  '{key}: what they do': '{key}：看看每招做什么',
   'Tap once: {name}': '点一下：{name}', 'Tap once': '点一下', 'Twice: {name}': '点两下：{name}', 'once': '按一下',
   // learning them (Course.ts)
   'press {key}': '按 {key}', 'press {key} again': '再按 {key}', 'tap the button': '点一下按钮', 'tap the button again': '再点一下', 'Tap': '点', 'Again': '再点',

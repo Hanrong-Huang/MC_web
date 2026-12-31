@@ -34,7 +34,7 @@
 /* the second may follow now */
 .abi-badge.chain .abi-mini { width: 21px; height: 21px; right: -10px; top: -10px; box-shadow: 0 0 0 2px var(--amber), 0 0 0 4px #0f0b08; }
 .abi-next { position: absolute; left: calc(50% - 272px * var(--gui, 1)); bottom: calc(16px + var(--sb, 0px)); transform: translate(-100%, 0); max-width: calc(50vw - 290px * var(--gui, 1)); padding: 4px 9px; font-size: 14px; line-height: 1.25; text-align: right; color: #fff3da; background: rgba(20, 15, 12, 0.78); box-shadow: 0 0 0 2px rgba(12, 9, 7, 0.85); opacity: 0; }
-.abi-next.shown { opacity: 1; transition: opacity 0.1s; }
+.abi-next.shown { opacity: 1; transition: opacity 0.1s; } .abi-next.picked { color: var(--amber); font-family: var(--pf); }
 /* one card at a time */
 html:is(.abi-card, .abi-open) .hint-card, html.abi-open :is(#subtitles, .abi-next) { visibility: hidden !important; }
 /* small and unseen: an eye shut; found: open */
@@ -53,17 +53,21 @@ html:is(.abi-card, .abi-open) .hint-card, html.abi-open :is(#subtitles, .abi-nex
 .touch-ui .abi-next { bottom: auto; top: calc(var(--y) + 14px); left: calc(var(--x) - 8px); transform: translate(-100%, -100%); max-width: none; white-space: nowrap; }
 .touch-ui .abi.left .abi-next { left: calc(var(--x) + var(--w) + 14px); transform: translate(0, -100%); text-align: left; }
 
-/* the wheel: six places round what the one you point at does, and only the direction counts */
-.abi-wheel { --rx: 178px; --ry: 158px; position: absolute; left: 50%; top: 47%; width: 0; height: 0; opacity: 0; transition: opacity 0.08s; }
+/* the wheel: six large signs, and what is behind them stays in view; only the direction counts */
+.abi-wheel { --rx: 132px; --ry: 128px; position: absolute; left: 50%; top: 47%; width: 0; height: 0; opacity: 0; transition: opacity 0.08s; }
 .abi-wheel.show { opacity: 1; }
-.abi-place { --d: 58px; position: absolute; left: 0; top: 0; width: var(--d); height: var(--d); margin: calc(var(--d) / -2); display: flex; align-items: center; justify-content: center;
+.abi-place { --d: 68px; position: absolute; left: 0; top: 0; width: var(--d); height: var(--d); margin: calc(var(--d) / -2); display: flex; align-items: center; justify-content: center;
   border: 8px solid transparent; border-image: var(--f-card) 16 fill / 8px;
   transform: translate(calc(sin(var(--at)) * var(--rx)), calc(cos(var(--at)) * var(--ry) * -1)); transition: scale 0.09s steps(3); }
-.abi-place.none { display: none; }
-.abi-place.alone { --d: 48px; }
+.abi-wheel.quick .abi-place:not(.on), .abi-wheel.quick :is(.abi-foot, .abi-ask) { visibility: hidden; }
+.abi-wheel:not(.help) .abi-mid { display: none; }
+.abi-wheel.help { --rx: 190px; --ry: 172px; }
+.abi-place.none { opacity: 0.35; } .abi-place.none > * { display: none; } /* (something will come here) */
+.abi-place.alone { --d: 56px; }
 .abi-place.coming .abi-sign, .abi-place.coming .abi-what { visibility: hidden; }
 .abi-sign { display: flex; }
-.abi-what { position: absolute; top: calc(100% + 11px); width: 120px; text-align: center; font-family: var(--pf); font-size: 13px; line-height: 1.1; color: var(--cream); text-shadow: 1px 1px 0 #000, 0 0 3px #000; }
+.abi-what { position: absolute; top: calc(100% + 11px); width: 120px; text-align: center; font-family: var(--pf); font-size: 16px; line-height: 1.1; color: var(--cream); text-shadow: 1px 1px 0 #000, 0 0 3px #000; }
+.abi-place:nth-of-type(2) .abi-what { top: auto; bottom: calc(100% + 11px); }
 .abi-place.now { border-image-source: var(--f-key); }
 .abi-place.on { border-image-source: var(--f-on); scale: 1.18; z-index: 1; }
 .abi-place.on .abi-what { color: var(--amber); }
@@ -78,6 +82,8 @@ html:is(.abi-card, .abi-open) .hint-card, html.abi-open :is(#subtitles, .abi-nex
 .abi-keys kbd, .les-keys kbd { font-family: var(--pf); font-size: 13px; line-height: 1; padding: 0 1px 2px; color: var(--cream); border: 5px solid transparent; border-image: var(--f-key) 16 fill / 5px; }
 .abi-keys span { margin-right: 7px; } .abi-keys span:last-child { margin-right: 0; } .abi-keys .both { color: var(--cream); }
 .abi-line { font-size: 13px; line-height: 1.35; color: var(--cream); text-wrap: balance; }
+.abi-ask { display: none; position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; padding: 0 0 3px; font-family: var(--pf); font-size: 16px; color: var(--cream); background: none; border: 6px solid transparent; border-image: var(--f-key) 16 fill / 6px; pointer-events: auto; }
+.touch-ui .abi-wheel.show .abi-ask { display: block; } .touch-ui .abi-wheel.help .abi-ask { left: auto; right: -110px; top: -100px; z-index: 2; }
 .abi-foot { position: absolute; left: 0; top: calc(var(--ry) + 62px); transform: translate(-50%, 0); width: max-content; max-width: min(88vw, 420px); text-align: center; font-size: 13px; color: var(--cream); text-shadow: 1px 1px 0 #000, 0 0 3px #000; }
 .abi-fly { position: absolute; left: 0; top: 0; margin: -22px; z-index: 3; animation: abifly 0.95s cubic-bezier(.5, 0, .3, 1) forwards; }
 @keyframes abifly { 0% { transform: scale(0.4); opacity: 0; } 18% { transform: scale(1.6); opacity: 1; } 45% { transform: scale(1.5); } 100% { transform: translate(calc(var(--dx) * var(--rx)), calc(var(--dy) * var(--ry))) scale(0.75); opacity: 1; } }
@@ -100,7 +106,7 @@ html:is(.abi-card, .abi-open) .hint-card, html.abi-open :is(#subtitles, .abi-nex
 .touch-ui .les .abi-scene { width: 108px; height: 60px; } .touch-ui .les-head { font-size: 16px; } .touch-ui .les-line { font-size: 14px; } .touch-ui .les-body { min-width: 130px; }
 @media (orientation: portrait) { .touch-ui .les { max-width: calc(100vw - 20px); top: calc(56px + var(--st)); } }
 html.abi-open .les { visibility: hidden; } html.abi-open .les.over { visibility: visible; }
-@media (max-height: 430px) { .abi-wheel { --rx: 156px; --ry: 122px; top: 49%; } .abi-place { --d: 48px; } .abi-place.alone { --d: 42px; } .abi-mid { width: 206px; gap: 3px; padding: 0 3px 3px; } .abi-mid .abi-scene { width: 108px; height: 60px; } .abi-name { font-size: 19px; } .abi-line, .abi-keys { font-size: 12px; line-height: 1.25; } .abi-what { top: calc(100% + 8px); font-size: 12px; } .abi-place:nth-of-type(5) .abi-what { top: auto; bottom: calc(100% + 8px); } .abi-foot { display: none; } }
-@media (max-width: 420px) { .abi-wheel { --rx: 142px; --ry: 158px; } .abi-mid { width: 190px; } }
+@media (max-height: 430px) { .abi-wheel { --rx: 116px; --ry: 104px; top: 49%; } .abi-wheel.help { --rx: 160px; --ry: 126px; } .abi-place { --d: 60px; } .abi-wheel.help .abi-place { --d: 50px; } .abi-place.alone { --d: 50px; } .abi-mid { width: 206px; gap: 3px; padding: 0 3px 3px; } .abi-mid .abi-scene { width: 108px; height: 60px; } .abi-name { font-size: 19px; } .abi-line, .abi-keys { font-size: 12px; line-height: 1.25; } .abi-what { top: calc(100% + 7px); font-size: 14px; } .abi-place:nth-of-type(5) .abi-what { top: auto; bottom: calc(100% + 7px); } .abi-foot { display: none; } }
+@media (max-width: 420px) { .abi-wheel.help { --rx: 142px; --ry: 158px; } .abi-mid { width: 190px; } }
 @media (prefers-reduced-motion: reduce) { .abi-badge.kick .abi-face, .abi-badge.dud, .abi-badge.turn .abi-face, .abi-badge.turn .abi-mini, .abi-place.want::before, .les { animation: none; } .abi-wheel, .abi-place { transition: none; } }
 .les-keys.hidden { display: none; }

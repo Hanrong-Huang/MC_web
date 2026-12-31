@@ -42,7 +42,7 @@ export class Trial {
     entities.mobsEnabled = false; // only those from here
     p.inventory.slots[0] = { id: I.IRON_SWORD, count: 1 }; p.inventory.onChange?.();
     this.build();
-    c.auto = true; c.onDone = () => this.mark(); a.onPick.push(this.called);
+    c.auto = true; c.onDone = () => this.mark();
     this.hint = el('div', 'try-hint', h.root);
     this.menu = el('div', 'try-menu mc-panel hidden', h.root); put(el('h2', 'panel-title', this.menu), m('Where to?'));
     const list = el('div', 'try-list', this.menu), row = (name: Msg, key: string, f: () => void): void => {

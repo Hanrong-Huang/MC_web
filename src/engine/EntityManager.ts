@@ -3809,7 +3809,7 @@ export class EntityManager {
     this.brain.separate();
 
     for (const e of this.entities) {
-      if (!this.isMob(e) || e.remote || e.held || e.still > 0) continue;
+      if (!this.isMob(e) || e.straw || e.remote || e.held || e.still > 0) continue;
       const p = this.focus(e);
       const stats = MOB_STATS[e.kind as MobKind];
       if (e.dead) continue;
