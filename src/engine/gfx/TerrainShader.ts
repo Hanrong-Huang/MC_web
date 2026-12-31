@@ -7,6 +7,7 @@
 // the shadow lookup when sun shadows are on. With NO_HOLES it never discards, so
 // phone GPUs can skip every pixel that something nearer covers.
 
+import { BREATH_GLSL } from '../nether/breath';
 import { PET_GLOW_GLSL } from '../pets/glow';
 import { INK_GLSL, PENCIL_GLSL } from '../../rifts/ink/wash';
 import { SKY_GLSL, FOG_GLSL, TONE_GLSL, SHADOW_GLSL, LIGHT_UNIFORMS_GLSL, TINT_GLSL, VOLUME_GLSL } from './Env';
@@ -128,6 +129,7 @@ varying vec3 vShE;
 uniform vec4 uShP;
 ${LIGHT_UNIFORMS_GLSL}
 ${PET_GLOW_GLSL}
+${BREATH_GLSL}
 #ifndef LITE
 ${VOLUME_GLSL}
 ${TINT_GLSL}
@@ -138,14 +140,14 @@ ${FOG_GLSL}
 void main() {
   vUv2 = uv;
   // flag bits above the block light: 1 sway, 2 lava, 4.. soul share (0-7),
-  // 32.. face (0 none, then +x -x +y -y +z -z), 256 glows by itself
+  // 32.. face (0 none, then +x -x +y -y +z -z), 256 glows by itself, 512 breathes
   float f = floor(alight.y * 0.5);
   float torch = alight.y - f * 2.0;
   float sway = mod(f, 2.0);
   float lava = mod(floor(f * 0.5), 2.0);
   float soul = mod(floor(f * 0.25), 8.0) / 7.0;
   float face = mod(floor(f / 32.0), 8.0);
-  float emit = floor(f / 256.0);
+  float emit = mod(floor(f / 256.0), 2.0);
   // sky light, with the face shade x corner occlusion packed above it
   float kq = floor(alight.x * 0.5);
   float sky = alight.x - kq * 2.0;
@@ -160,6 +162,7 @@ void main() {
     wp.x += sin(uTime * 1.7 + ph) * 0.028 * gust;
     wp.z += cos(uTime * 1.3 + ph * 1.21) * 0.022 * gust;
   }
+  if (f > 511.5) { vec4 b = breathe(wp.xyz); wp.xyz = b.xyz; emit *= b.w; torch *= 0.55 + 0.45 * b.w; }
   vWorld = wp.xyz;
   torch = petGlow(torch, wp.xyz);
 
@@ -392,11 +395,11 @@ void main() {
   vec3 col = tex.rgb * vTint * light;
 #endif
   if (vMat.x > 0.5) col = lavaColor(wdx, wdy); // self-lit, animated, follows its flow
-  else if (vMat.y > 0.5) {
+  else if (vMat.y > 0.05) {
     // lamps, embers, glowing plants: their bright texels shine by themselves
     float l = max(tex.r, max(tex.g, tex.b));
     float e = smoothstep(0.25, 0.8, l);
-    col = max(col, tex.rgb * e * mix(vec3(1.0), tex.rgb, 0.45) * (0.9 + uLightP.z * e * (1.0 - 0.75 * min(tex.r, min(tex.g, tex.b)))));
+    col = max(col, tex.rgb * e * vMat.y * mix(vec3(1.0), tex.rgb, 0.45) * (0.9 + uLightP.z * e * (1.0 - 0.75 * min(tex.r, min(tex.g, tex.b)))));
   }
   if (uUnder > 0.5 && vMat.x < 0.5) {
     // eye under water: sunlight caustics dance over everything in view

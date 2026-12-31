@@ -352,7 +352,7 @@ export class Game {
     this.entities.onIgnite = (x, y, z) => { this.fire.ignite(x, y, z); }; // blaze fireballs
     this.nether = new NetherController({
       world: this.world, player: this.player, renderer: this.renderer, audio: this.audio, entities: this.entities,
-      toast: (text) => this.hud.toast(text), unlock: (id) => this.adv.unlock(id), clearBedSpawn: () => { this.spawnPoint = null; },
+      online: !!net, toast: (text) => this.hud.toast(text), unlock: (id) => this.adv.unlock(id), clearBedSpawn: () => { this.spawnPoint = null; },
     }, app.root);
     const band = this.band = net ? new Band({ get id() { return net.id; }, get open() { return net.open; }, name: net.name, send: (x) => net.send(x, true) }) : null;
     const homes = this.homes = net ? new LandSync(net) : null;

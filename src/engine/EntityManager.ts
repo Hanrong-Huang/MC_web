@@ -563,6 +563,10 @@ export class EntityManager {
   private lastDim = '';
   /** a blaze's small fireball struck a block: light the open cell it flew through */
   onIgnite: ((x: number, y: number, z: number) => void) | null = null;
+  /** a burst of flame, whatever it struck */
+  onScorch: ((x: number, y: number, z: number) => void) | null = null;
+  /** a place where the creatures of the Nether leave you be (nether/wood.ts) */
+  calm: ((x: number, z: number) => boolean) | null = null;
   private smallFireMats: THREE.MeshBasicMaterial[] | null = null;
 
   constructor(scene: THREE.Scene, world: World, atlas: Atlas, audio: AudioEngine) {
@@ -3778,6 +3782,7 @@ export class EntityManager {
    *  emberghast's big one bursts with a deeper whump and smoke. */
   private fireballBurst(e: Entity, x: number, y: number, z: number): void {
     const vol = this.voiceVol(e);
+    this.onScorch?.(x, y, z);
     if (e.proj === 'small_fireball') {
       this.audio.mobSound('small_fireball_hit', vol, 'idle');
       netherFX.fireBurst(x, y, z, 10);

@@ -123,7 +123,7 @@ export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): v
   });
   tile('hearthwood_top', () => ringsPx(pal(['#1d1615', '#312523', '#4a3a34', '#594840']), pal(['#6a2a12', '#a8461a', '#dc6e24', '#f59a3c']), 7093));
   tile('hearth_vent', () => {
-    const p = ringsPx(pal(['#1d1615', '#312523', '#4a3a34', '#594840']), pal(['#3a1a10', '#6a2a12', '#8a3a18', '#a8461a']), 7094);
+    const p = ringsPx(pal(['#62301f', '#8a5236', '#a0643f', '#b67a4e']), pal(['#3a1a10', '#6a2a12', '#8a3a18', '#a8461a']), 7094);
     for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const d = Math.hypot(x - 7.5, y - 7.5); if (d < 5.6) p.set(x, y, d < 2.4 ? '#fff3c4' : d < 3.8 ? '#ffce62' : d < 4.9 ? '#ff8f2c' : '#c4441a'); }
     return p;
   });
@@ -136,6 +136,60 @@ export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): v
     '................', '................', '................', '................', '.......y........', '..y....o....y...', '..o....o...yo...', '...o...r...o....',
     '...o..or..o.....', '.y.r..o...o..y..', '.o..r.o..r..yo..', '..o.r.r..r..o...', '..r.r.r.r..o....', '...rrddrr.or....', '...drddrd.r.....', '....ddddddd.....',
   ], { y: '#ffd873', o: '#f08c34', r: '#b34a1e', d: '#5c2414' }));
+
+  // --- the Bellows Wood: a skin with light behind it, stretched over clay ribs;
+  // wood ringed like a windpipe
+  const sac = (cols: string[], vein: string, k: number): P => {
+    // soft light behind a stretched skin; two or three veins wander down it
+    const g = pal(cols), f = fbm(7301, [[2, 0.5, 2], [4, 0.35], [16, 0.15]], 1.3), r = mulberry32(7302), vc = hex(vein);
+    const p = new Px().fill((x, y) => { const q = Math.max(0, Math.min(g.length - 1.01, f(x, y) * (g.length - 0.4) - 0.2)), i = Math.floor(q); return mixC(g[i], g[i + 1], q - i); });
+    for (const x0 of [2, 8, 13]) { let x = x0; for (let y = 0; y < 16; y++) { p.set(x & 15, y, mixC(p.get(x & 15, y), vc, k)); if (r() < 0.36) { x += r() < 0.5 ? 1 : -1; p.set(x & 15, y, mixC(p.get(x & 15, y), vc, k)); } if (y === 15 || Math.abs(x - x0) > 2) x = x0; if (r() < 0.12) for (let j = 1; j < 4; j++) p.set((x + j) & 15, (y + (j >> 1)) & 15, mixC(p.get((x + j) & 15, (y + (j >> 1)) & 15), vc, k * 0.7)); } }
+    return p;
+  };
+  tile('breath_sac', () => sac(['#cf5f1c', '#e07a28', '#ee9638', '#f7ae4e', '#fcc56c'], '#a8400f', 0.34));
+  tile('dry_sac', () => {
+    const p = sac(['#a87a46', '#b88a52', '#c79a60', '#d4a96f', '#dfb87f'], '#7a5230', 0.45), r = mulberry32(7303);
+    // creases where it has folded on itself
+    for (let i = 0; i < 3; i++) { let x = rnd(r, 16); const y0 = rnd(r, 8); for (let j = 0; j < 7; j++) { p.mul(x & 15, y0 + j, 0.76); p.mul((x + 1) & 15, y0 + j, 1.12); if (r() < 0.3) x += r() < 0.5 ? 1 : -1; } }
+    return p;
+  });
+  const CLAY = ['#8f5538', '#ab6b45', '#c28356', '#d59c6c', '#e4b487', '#f1cca2'];
+  tile('sac_rib', () => {
+    const f = fbm(7311, [[4, 0.4, 3], [16, 0.6]], 1.4), g = pal(CLAY);
+    return new Px().fill((x, y) => { const u = Math.abs(x - 6.5) / 8; return g[clampI(4 - u * u * 3.4 + (f(x, y) - 0.5) * 1.4, 6)]; });
+  });
+  // rings of pale clay with dark skin between them; dry, the rings have split
+  const pipe = (seed: number, ring: string[], skin: string[], dry: boolean): P => {
+    const a = pal(ring), b = pal(skin), f = fbm(seed, [[8, 0.5, 1], [16, 0.5]], 1.5), r = mulberry32(seed + 1), p = new Px();
+    p.fill((x, y) => { const q = y % 8, k = (f(x, y) - 0.5) * 2; return q < 5 ? a[clampI([4.4, 3.8, 3, 2.2, 1][q] + k, 6)] : b[clampI([0, 1.4, 1.2][q - 5] + k, 3)]; });
+    if (dry) for (let i = 0; i < 5; i++) { let x = rnd(r, 16); const y0 = (i & 1) * 8; for (let j = 0; j < 5; j++) { p.set(x, y0 + j, '#3a2820'); p.mul(x + 1, y0 + j, 1.12); if (r() < 0.4) x += r() < 0.5 ? 1 : -1; } }
+    return p;
+  };
+  tile('breathwood', () => pipe(7321, CLAY, ['#4c241a', '#62301f', '#7c3f26'], false));
+  tile('dry_breathwood', () => pipe(7321, ['#6d5341', '#7c614b', '#8b7058', '#9a8067', '#a99178', '#b8a28a'], ['#352722', '#43312a', '#523d33'], true));
+  tile('breathwood_top', () => ringsPx(pal(['#62301f', '#a0643f', '#b67a4e', '#ca9262']), pal(['#7c3f26', '#a5552e', '#d07a3c', '#eba055']), 7324));
+  tile('dry_breathwood_top', () => ringsPx(pal(['#43312a', '#7c614b', '#8b7058', '#9a8067']), pal(['#3a2820', '#5a4234', '#735746', '#8b6c57']), 7324));
+  tile('dry_hearth_soil_top', () => {
+    const v = voronoi(7331, 6, 1), g = pal(['#6a4630', '#77513a', '#855d43', '#946b4e', '#a3795a']), f = fbm(7332, [[8, 0.5], [16, 0.5]], 1.5), p = new Px();
+    p.fill((x, y) => g[clampI(1 + (cellAt(v, x, y) % 3) * 0.6 + f(x, y) * 2.2, 5)]);
+    // it has dried into plates: dark cracks, a lit edge below each
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (cellAt(v, x, y) !== cellAt(v, (x + 1) & 15, y) || cellAt(v, x, y) !== cellAt(v, x, (y + 1) & 15)) { p.set(x, y, '#2e1c15'); }
+    return p;
+  });
+  tile('dry_hearth_soil', () => {
+    const p = cinder(7085), r = mulberry32(7086), g = pal(['#5c3e2c', '#7b553d', '#977052']);
+    for (let x = 0; x < 16; x++) { const n = 3 + rnd(r, 3); for (let y = 0; y < n; y++) p.set(x, y, g[y === 0 ? 2 : y === n - 1 ? 0 : 1]); if (r() < 0.2) for (let y = 0; y < n + 3; y++) p.set(x, y, '#2e1c15'); }
+    return p;
+  });
+  tile('soot', () => {
+    const p = rampFill(new Px(), pal(['#19140f', '#221b16', '#2b231d', '#352b24', '#41362e']), fbm(7341, [[4, 0.3], [8, 0.3], [16, 0.4]], 1.6), 7342, 0.4), r = mulberry32(7343);
+    for (let i = 0; i < 3; i++) p.set(rnd(r, 16), rnd(r, 16), '#8a3f1c');
+    return p;
+  });
+  tile('dry_embergrass', () => spritePx([
+    '................', '................', '................', '................', '................', '................', '.....y..........', '...yo......yy...',
+    '..o.......o..y..', '.....r...o......', '.y...r..o...y...', '.o..r...r..o....', '..r.r.r.r.o.....', '...rrddrr.r.....', '...drddrd.r.....', '....ddddddd.....',
+  ], { y: '#c9a878', o: '#a5805a', r: '#7c5a40', d: '#4a3226' }));
 
   // --- glowmoss sea
   const MOSS = pal(['#0c4a4c', '#11605f', '#187a74', '#22968a', '#3ab8a4', '#6fdcc4']);

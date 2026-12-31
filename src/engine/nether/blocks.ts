@@ -45,7 +45,16 @@ export function defineNether(r: BlockReg): void {
   add(N.HEARTH_SOIL, 'hearth_soil', 'Hearth Soil', 0.6, 'grass', { top: 'hearth_soil_top', bottom: 'cinderstone', sides: 'hearth_soil' }, { tool: 'shovel' });
   add(N.HEARTHWOOD, 'hearthwood', 'Hearthwood Log', 2, 'wood', { top: 'hearthwood_top', bottom: 'hearthwood_top', sides: 'hearthwood' }, { tool: 'axe' });
   add(N.HEARTH_CROWN, 'hearth_crown', 'Ember Leaves', 0.3, 'grass', all('hearth_crown'), { opaque: false, occludes: true });
-  add(N.HEARTH_VENT, 'hearth_vent', 'Chimney Mouth', 2, 'wood', { top: 'hearth_vent', bottom: 'hearthwood_top', sides: 'hearthwood' }, { tool: 'axe' });
+  // the Bellows Wood, well and ill
+  add(N.SAC, 'breath_sac', 'Breath Sac', 0.5, 'grass', all('breath_sac'));
+  add(N.SAC_RIB, 'sac_rib', 'Sac Rib', 1, 'wood', all('sac_rib'), { tool: 'axe' });
+  add(N.BREATHWOOD, 'breathwood', 'Breathwood', 2, 'wood', { top: 'breathwood_top', bottom: 'breathwood_top', sides: 'breathwood' }, { tool: 'axe' });
+  add(N.SAC_DRY, 'dry_sac', 'Slack Sac', 0.4, 'grass', all('dry_sac'));
+  add(N.DRY_WOOD, 'dry_breathwood', 'Parched Breathwood', 1.6, 'wood', { top: 'dry_breathwood_top', bottom: 'dry_breathwood_top', sides: 'dry_breathwood' }, { tool: 'axe' });
+  add(N.DRY_SOIL, 'dry_hearth_soil', 'Cracked Hearth Soil', 0.6, 'grass', { top: 'dry_hearth_soil_top', bottom: 'cinderstone', sides: 'dry_hearth_soil' }, { tool: 'shovel' });
+  add(N.DRY_GRASS, 'dry_embergrass', 'Withered Embergrass', 0, 'grass', all('dry_embergrass'), thin);
+  add(N.SOOT, 'soot', 'Soot', 0.3, 'sand', all('soot'), { tool: 'shovel' });
+  add(N.HEARTH_VENT, 'hearth_vent', 'Breath Hole', 2, 'wood', { top: 'hearth_vent', bottom: 'sac_rib', sides: 'sac_rib' }, { tool: 'axe' });
   add(N.EMBERGRASS, 'embergrass', 'Embergrass', 0, 'grass', all('embergrass'), thin);
   add(N.GLOWMOSS, 'glowmoss', 'Glowmoss', 0.5, 'grass', { top: 'glowmoss_top', bottom: 'cinderstone', sides: 'glowmoss' }, { tool: 'shovel' });
   add(N.GLOWCAP, 'glowcap', 'Glowcap', 0, 'grass', all('glowcap'), thin);
@@ -55,8 +64,9 @@ export function defineNether(r: BlockReg): void {
   add(N.COLUMN_ROCK, 'column_rock', 'Column Rock', 1.4, 'stone', { top: 'column_rock_top', bottom: 'column_rock_top', sides: 'column_rock' }, pick);
   add(N.FORGE_BRICK, 'forge_brick', 'Forge Brick', 2, 'stone', all('forge_brick'), pick);
 
-  for (const id of [N.EMBERGRASS, N.GLOWCAP]) { r.cross.add(id); r.floor.add(id); }
+  for (const id of [N.EMBERGRASS, N.DRY_GRASS, N.GLOWCAP]) { r.cross.add(id); r.floor.add(id); }
   for (const id of GLASS_NOTES) r.lights.set(id, 9);
+  r.lights.set(N.SAC, 11);
   r.lights.set(N.UPFLOW, 12).set(N.TIDE_GLASS_ORE, 7).set(N.HEARTH_VENT, 13).set(N.GLOWCAP, 11).set(N.HEARTH_CROWN, 4).set(N.CRUST, 5).set(N.TIDE_GLASS_BLOCK, 10).set(N.GLASS_CRACKED, 5);
 
   r.item({ id: N.TIDE_GLASS, name: 'tide_glass', label: 'Tide Glass', sprite: 'tide_glass' });
@@ -84,7 +94,7 @@ export const TIDE_TIPS: Record<number, string> = {
 export function tideRecipes(k: { planks: number; stick: number; string: number; clock: number; leather: number }): { shape: number[][]; out: number; n: number }[] {
   const T = N.TIDE_GLASS, M = N.MOLTEN_SCALE, C = N.CINDERSTONE;
   return [
-    { shape: [[N.HEARTHWOOD]], out: k.planks, n: 4 },
+    { shape: [[N.HEARTHWOOD]], out: k.planks, n: 4 }, { shape: [[N.BREATHWOOD]], out: k.planks, n: 4 }, { shape: [[N.DRY_WOOD]], out: k.planks, n: 2 },
     { shape: [[T, T], [T, T]], out: N.TIDE_GLASS_BLOCK, n: 1 }, { shape: [[N.TIDE_GLASS_BLOCK]], out: T, n: 4 },
     { shape: [[C, C], [C, C]], out: N.FORGE_BRICK, n: 4 },
     { shape: [[0, T, k.string], [T, 0, k.string], [0, T, k.string]], out: N.GLASS_BOW, n: 1 },

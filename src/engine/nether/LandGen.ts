@@ -10,6 +10,7 @@ import { B } from '../Blocks';
 import { Simplex2, Simplex3, hash2, hash3, mulberry32, smoothstep } from '../Noise';
 import { DRY_Y, HIGH_Y, LOW_Y, N, PLACES, type Place } from './ids';
 import type { NetherBiome } from '../NetherGen';
+import { groundIll } from './bellows';
 import { growPlaces } from './grow';
 import { drawBuilt } from './built';
 import { cityNear, type City } from './cities';
@@ -58,6 +59,10 @@ export class LandGen {
   private ch = 0; private cw = 0;
   private wts = new Float32Array(5);
   readonly colPlace = new Uint8Array(CX * CZ);
+  /** Is the wood ill (bellows.ts)? World.setIll changes it, here and in the workers. */
+  ill = false;
+  /** the trees that have got well meanwhile, by their square: a bit to a bough */
+  readonly healed = new Map<string, number>();
   /** the clock tower's ground, once the world's gates have been worked out */
   site: ClockSite | null = null;
   /** works them out (WorldGenerator sets it) */
@@ -424,7 +429,7 @@ export class LandGen {
     if (road && run === 0 && h < 0.6) return h < 0.42 ? N.FORGE_BRICK : B.BASALT;
     switch (b) {
       case GLASS: return run <= 2 ? N.GLASS_SAND : 0;
-      case HEARTH: return run === 0 ? N.HEARTH_SOIL : 0;
+      case HEARTH: return run !== 0 ? 0 : !groundIll(this, wx, wz) ? N.HEARTH_SOIL : patch + (h - 0.5) * 0.3 > 0.52 ? N.SOOT : N.DRY_SOIL;
       case MOSS: return run === 0 ? (patch + (h - 0.5) * 0.4 < -0.5 ? B.BASALT : N.GLOWMOSS) : 0;
       case BONE: return run <= 2 ? N.ASH_SOIL : 0;
       default: return N.COLUMN_ROCK;

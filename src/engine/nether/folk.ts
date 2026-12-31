@@ -47,6 +47,7 @@ const WARES: [number | string, number, number | string, number][] = [
 type Full = Host & {
   spawnBlazeCharge(x: number, y: number, z: number, dx: number, dy: number, dz: number, owner?: 'mob' | 'pet'): void;
   onToast: ((t: string | Msg) => void) | null;
+  calm: ((x: number, z: number) => boolean) | null;
 };
 
 export class TideFolk {
@@ -170,7 +171,7 @@ export class TideFolk {
   }
 
   private lampwick(e: Entity, dt: number, p: PlayerLike, J: Joints, far: boolean): void {
-    const x = e.mx, out = x.act === 'out', d = this.hunts(e, p, 22);
+    const x = e.mx, out = x.act === 'out', d = e.angryT <= 0 && (this.h as Full).calm?.(e.pos.x, e.pos.z) ? -1 : this.hunts(e, p, 22); // (the wood is well: no quarrel)
     if (out && x.actT <= 0) { x.act = ''; particles.flame(e.pos.x, e.pos.y + 1.1, e.pos.z, 0.2); this.h.audio.play('ignite', this.vol(e)); }
     if (out) {
       // on the ground without its light: it can only hop away
@@ -503,6 +504,7 @@ export class TideFolk {
   onHurt(e: Entity, byPlayer: boolean): boolean {
     if (e.pet) return true;
     const x = e.mx;
+    if (e.kind === 'lampwick' && byPlayer) e.angryT = 15;
     if (e.kind === 'lampwick' && x.act !== 'out') { x.act = 'out'; x.actT = 5; e.vel.y = 0; this.h.spawnSmoke(e.pos.x, e.pos.y + 1.2, e.pos.z, 6); this.h.audio.play('fizz', this.vol(e)); }
     else if (e.kind === 'charcoal_trader' && byPlayer) for (const o of this.h.mobList) if (o.kind === e.kind && !o.dead && hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) < 14) { if (o.angryT <= 0) this.h.spawnAngry(o.pos.x, o.pos.y + 2.1, o.pos.z); o.angryT = 20; }
     if (e.kind === 'ash_fox' && x.act === '') { x.act = 'away'; x.actT = 6; }

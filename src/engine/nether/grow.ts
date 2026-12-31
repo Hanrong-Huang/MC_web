@@ -1,4 +1,5 @@
-// What grows and stands in the five places: glass pillars, chimney trees,
+// What grows and stands in the five places: glass pillars, trees that
+// hang from the roof (bellows.ts),
 // crusted pools and giant caps, skeletons, falls that run upwards. Things wider
 // than a chunk are worked out from their own square of land and drawn piece by
 // piece, so neighbouring chunks agree.
@@ -7,10 +8,11 @@ import { Chunk, CX, CY, CZ } from '../Chunk';
 import { B } from '../Blocks';
 import { hash2, hash3, mulberry32 } from '../Noise';
 import { DRY_Y, HIGH_Y, LOW_Y, N } from './ids';
+import { drawBellows, groundIll } from './bellows';
 import { BONE, GLASS, HEARTH, MOSS, UPFLOW, type LandGen } from './LandGen';
 
 /** cells a thing may grow into */
-const SOFT = new Set<number>([B.AIR, N.TIDE, N.EMBERGRASS, N.GLOWCAP]);
+const SOFT = new Set<number>([B.AIR, N.TIDE, N.EMBERGRASS, N.DRY_GRASS, N.GLOWCAP]);
 
 /** Write one block of a thing, if it falls in this chunk: into open cells only,
  *  or through anything but bedrock with `force`. */
@@ -52,7 +54,7 @@ export function growPlaces(g: LandGen, c: Chunk, floors: number[], ceils: number
     return false;
   };
   if (near(GLASS, 14)) glassPillars(g, c);
-  if (near(HEARTH, 14)) chimneyTrees(g, c);
+  drawBellows(g, c);
   if (near(MOSS, 14)) giantCaps(g, c);
   if (near(BONE, 34)) skeletons(g, c);
   if (near(UPFLOW, 20)) falls(g, c);
@@ -71,7 +73,9 @@ function floorBits(g: LandGen, c: Chunk, floors: number[]): void {
         if (h < 0.012) { const id = TONES[(h * 5e4 | 0) % 5]; for (let k = 0; k < 1 + (h * 1e4 | 0) % 3; k++) put(c, wx, y + 1 + k, wz, id); }
         break;
       case HEARTH:
-        if (h < 0.13) d[up] = N.EMBERGRASS;
+        if (d[p] === N.SOOT || h >= 0.15) break;
+        if (!groundIll(g, wx, wz)) d[up] = N.EMBERGRASS;
+        else if (h < 0.08) d[up] = N.DRY_GRASS;
         break;
       case MOSS: {
         const n = g.poolNoise(wx, wz);
@@ -106,7 +110,7 @@ function ceilBits(g: LandGen, c: Chunk, ceils: number[]): void {
     const q = (h * 1e5) | 0;
     let id: number = N.CINDERSTONE, len = 0, tip = 0;
     if (b === GLASS && h < 0.024) { id = TONES[Math.floor((g.patchNoise(wx * 0.05, wz * 0.05) + 1) * 2.49)]; len = 2 + q % 9; }
-    else if (b === HEARTH && h < 0.016) { id = N.HEARTHWOOD; len = 3 + q % 10; tip = N.HEARTH_CROWN; }
+    else if (b === HEARTH && h < 0.016) { const dry = groundIll(g, wx, wz); id = dry ? N.DRY_WOOD : N.BREATHWOOD; len = 2 + q % 6; tip = dry ? N.SAC_DRY : N.SAC; }
     else if (b === MOSS) { id = N.GLOWMOSS; len = 1 + q % 6; tip = q % 5 === 0 ? N.GLASS_4 : 0; }
     else if (b === BONE && h < 0.014) { id = N.GIANT_BONE; len = 3 + q % 8; }
     else if (b === UPFLOW && h < 0.03) { id = N.COLUMN_ROCK; len = 3 + q % 12; }
@@ -151,38 +155,6 @@ function hex(c: Chunk, x: number, foot: number, z: number, R: number, H: number,
   }
 }
 
-/** Trees like chimneys: a mouth of fire at the top, another in the ground
- *  beside them; both breathe (game side: Places.ts). */
-function chimneyTrees(g: LandGen, c: Chunk): void {
-  squares(g, c, 0x7200, 13, 8, 0.7, (x, z, r) => {
-    if (g.indexAt(x, z) !== HEARTH) return;
-    const f = g.floorAt(x, z, 80);
-    if (f < 0) return;
-    let gap = 0;
-    while (gap < 34 && g.densityAt(x, f + gap, z) <= 0) gap++;
-    const H = Math.min(10 + ((r() * 8) | 0), gap - 9);
-    if (H < 8) return;
-    for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
-      const m = Math.max(Math.abs(dx), Math.abs(dz)), s = Math.abs(dx) + Math.abs(dz);
-      // roots, a thick trunk, a lip round the mouth
-      const top = m <= 1 ? (m === 0 ? H - 1 : s === 2 ? H - 1 : H) : s <= 3 ? 1 + ((hash3(g.seed ^ 0x7203, x + dx, 1, z + dz) * 3) | 0) : 0;
-      for (let y = f - 3; y < f + top; y++) put(c, x + dx, y, z + dz, N.HEARTHWOOD, y < f || m <= 1);
-    }
-    put(c, x, f + H - 1, z, N.HEARTH_VENT, true);
-    // the crown: a ragged ring to stand on, thinner above, tufts hanging below
-    const R = 3 + (r() < 0.5 ? 1 : 0);
-    for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) {
-      const q = Math.hypot(dx, dz), h = hash3(g.seed ^ 0x7204, x + dx, f, z + dz);
-      if (q < 1.5 || q > R + 0.3) continue;
-      put(c, x + dx, f + H - 3, z + dz, N.HEARTH_CROWN);
-      if (q < R - 0.4 || h < 0.3) put(c, x + dx, f + H - 2, z + dz, N.HEARTH_CROWN);
-      if (h > 0.62) for (let k = 0; k < 1 + ((h * 40) | 0) % 3; k++) put(c, x + dx, f + H - 4 - k, z + dz, N.HEARTH_CROWN);
-    }
-    // the mouth in the ground, clear of the crown
-    const a = ((r() * 8) | 0) * 0.785, vx = Math.round(x + Math.cos(a) * (R + 2)), vz = Math.round(z + Math.sin(a) * (R + 2)), vf = g.floorAt(vx, vz, 80);
-    if (vf > 0 && Math.abs(vf - f) < 5) { put(c, vx, vf - 1, vz, N.HEARTH_VENT, true); for (const [dx, dz] of SIDES) if (hash3(g.seed ^ 0x7205, vx + dx, 1, vz + dz) < 0.7) put(c, vx + dx, vf - 1, vz + dz, N.HEARTHWOOD, true); }
-  });
-}
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 /** Moss-capped stems, green light under their gills. */
