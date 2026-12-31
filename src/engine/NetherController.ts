@@ -72,7 +72,7 @@ export class NetherController {
     portalFX.attach(host.renderer.scene);
     this.land = host.world.tide ? new TideLand(host, root) : null;
     host.entities.onScorch = (x, y, z) => this.land?.wood.scorch(x, y, z);
-    host.entities.calm = (x, z) => host.world.dimension === 'nether' && !!this.land?.wood.calm(x, z);
+    host.entities.calm = (x, z) => host.world.dimension === 'nether' && !!this.land?.calm(x, z);
     if (this.land) this.atmo.air = TIDE_AIR;
   }
 

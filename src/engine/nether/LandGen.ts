@@ -513,7 +513,7 @@ export class LandGen {
   patchNoise(x: number, z: number): number { return this.n.patch.noise(x, z); }
 }
 
-const LABELS = ['glass_waste', 'hearthwood', 'glowmoss_sea', 'bone_valley', 'upflow_cliffs'];
+const LABELS = ['listening_flats', 'bellows_wood', 'glowmoss_sea', 'bone_valley', 'the_updraught'];
 
 function tri(a: Col, b: Col, c: Col, d: Col, fx: number, fz: number, y: number): number {
   const iy = y >> 2, fy = (y & 3) * 0.25, lo = bil(a[iy], b[iy], c[iy], d[iy], fx, fz), hi = bil(a[iy + 1], b[iy + 1], c[iy + 1], d[iy + 1], fx, fz);

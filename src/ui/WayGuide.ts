@@ -43,6 +43,12 @@ export class WayGuide {
     return [{ x: me.x, z: me.z }, ...this.path.slice(this.seg + 1), ...(this.whole && this.path.length ? [] : [{ x: f.x, z: f.z }])];
   }
 
+  /** The place so far ahead of you on the way, or the end of what is known of it. */
+  ahead(me: Spot, d: number): Spot | null {
+    if (!this.flag || this.path.length < 2) return null;
+    return this.point(me, this.flag, d) ?? this.path[this.path.length - 1];
+  }
+
   /** `out`: you are out in the world, and lights would be seen. */
   frame(dt: number, me: Walker, flag: Flag | null, dim: string, out: boolean): void {
     if (flag && flag.dim !== dim) flag = null;

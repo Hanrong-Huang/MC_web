@@ -1383,7 +1383,7 @@ export class Game {
       if (land && /^(wood|cliff|ear)$/.test(part)) {
         const { TrialBody } = await import('./TrialBody');
         if (this.disposed) return;
-        this.trial = new TrialBody({ root: this.app.root, world: this.world, player: this.player, entities: this.entities, land, go: (x, y, z, dim) => this.jump({ dim, x, z }, () => this.teleportTo(x, y, z, dim)) }, part as 'wood');
+        this.trial = new TrialBody({ toast: (x) => this.hud.toast(x), world: this.world, player: this.player, entities: this.entities, land, go: (x, y, z, dim) => this.jump({ dim, x, z }, () => this.teleportTo(x, y, z, dim)) }, part as 'wood');
       }
       const kind = this.slot === 'try:web' ? 'web' : this.slot === 'try:tide' ? 'tide' : null;
       const Trial = kind || this.trial ? null : (await import('./Trial')).Trial, Watch = kind ? (await import('./TrialWeb')).TrialWeb : null;
@@ -2083,6 +2083,8 @@ export class Game {
           // (with a flag up it shows the way there first, then it is the tips' again)
           const go = this.flag.at?.dim === this.world.dimension && !this.way.lit;
           if (go) this.way.ask();
+          // (in an ill part of the Nether it shows what is next there)
+          if (!go && this.nether.land?.guide.ask()) break;
           if (!go || this.hints.showing) this.hints.toggle();
         } }
         break;
@@ -3765,7 +3767,7 @@ export class Game {
     const br = p.breaking, bid = br ? this.world.getBlock(br.x, br.y, br.z) : 0;
     // (a hint that can't wait may stand beside a place name; the others take turns)
     const now = !!p.bobber && p.bobber.biteT > 0 || p.air < 12;
-    this.hints.update(dt, this.hud.settings.hints && !this.trying, this.showingOff() || this.hud.titleUp && !now, {
+    this.hints.update(dt, this.hud.settings.hints && !this.trying, this.showingOff() || (this.hud.titleUp || !!this.nether.land?.guide.now) && !now, {
       playing: this.state === 'playing' && !this.rifts?.inside, survival: p.mode === 'survival', nether: this.world.dimension === 'nether',
       t: this.worldT, dayTime: this.dayTime, day: Math.floor(this.worldDays) + 1,
       logs, planks, table, pick, stone, torch, food, ore, furnace, bed: bed || !!this.spawnPoint,

@@ -12,6 +12,9 @@ import { BEAT } from './breath';
 import { flows } from './grow';
 import { N } from './ids';
 import type { LandGen } from './LandGen';
+import { m } from '../../i18n';
+import type { AudioEngine } from '../Audio';
+import type { Part } from './guide';
 import type { LandHost } from './TideLand';
 import { across, BREAK, type Cliff, cliffCold, cliffsNear, GAP, gutter, warm } from './updraught';
 
@@ -35,7 +38,7 @@ export class Cliffs {
   private from: [number, number] = [0, 0];
   private spreadT = 0;
   private emberT = 0;
-  private stood = 0;
+  private beatT = 0;
   private air = -1;
   private airTo = 0;
   tell: (bit: number, text: string) => void = () => {};
@@ -59,6 +62,24 @@ export class Cliffs {
     const [X, Z] = gutter(best, BREAK + (GAP + 1) / 2);
     return { x: X, y: best.y, z: Z, c: best };
   }
+
+  /** What is next for whoever walks here (guide.ts). */
+  readonly part: Part = {
+    place: 'upflow', bit: 65536, first: 'These cliffs have gone cold. The fire does not get up them any more.', hue: [1, 0.5, 0.22],
+    lead: (p) => {
+      if (!this.g.cold) return null;
+      const of = CLIFFS, done = min(this.done, of - 1), count = m('Cliffs {n}/{of}', { n: done, of }), o = this.nearest(p.x, p.z), w = this.h.world, tide = w.tide!;
+      if (this.run) return { id: 'up', text: m('Joined. Look up'), at: null, near: 0, done, count };
+      if (!o) return { id: 'far', text: m('Follow the foot of the black cliffs'), at: null, near: 0, done, count };
+      const by = hypot(o.x + 0.5 - p.x, o.z + 0.5 - p.z) < 10, high = tide.height > 0.02, at = { x: o.x, y: o.y, z: o.z };
+      const ph = tide.phase, note = ph === 'high' ? m('The lava is in. It goes out again in {n} seconds', { n: Math.ceil(tide.left / 5) * 5 }) : ph === 'rising' ? m('The lava is coming in. Get up high') : ph === 'falling' ? m('The lava is going out') : tide.untilRise < 60 ? m('The lava comes in soon') : undefined, wait = high && ph !== 'falling';
+      if (!by) return { id: 'find', text: m('Find where the stone gutter is broken'), note, wait, at, near: 6, done, count };
+      const cells: { x: number; y: number; z: number }[] = [];
+      for (let i = BREAK + 1; i <= BREAK + GAP; i++) { const [x, z] = gutter(o.c, i); if (!isSolid(w.getBlock(x, o.y, z))) cells.push({ x, y: o.y, z }); }
+      const have = this.h.player.mode === 'creative' || this.h.player.inventory.slots.some((s) => !!s && s.count > 0 && isSolid(s.id));
+      return { id: have ? 'lay' : 'dig', text: have ? m('Lay stone across the gap, from end to end') : m('Dig a few blocks of rock to bridge the gap'), note: note ?? (have ? undefined : m('Sand and soil come up with bare hands')), wait, at, near: 6, done, count, cells };
+    },
+  };
 
   /** Something was laid here: does it reach across? */
   laid(x: number, y: number, z: number): void {
@@ -154,16 +175,24 @@ export class Cliffs {
       this.emberT = 0.12;
       for (const c of this.near) if (cliffCold(g, c) && hypot(c.x - p.x, c.z - p.z) < 48 && particles.room(0.5)) { const [x, z] = gutter(c, BREAK + GAP + 1); particles.ember(x + random(), c.y + 0.9, z + random(), 1.6); }
     }
+    // and the fire beats against it: louder the nearer you come
+    if ((this.beatT -= dt) <= 0) {
+      this.beatT = 1.62;
+      const o = this.run ? null : this.nearest(p.x, p.z), d = o ? hypot(o.x - p.x, o.z - p.z) : 99, v = 0.75 * (1 - d / 60);
+      if (v > 0.03) { const a = this.h.audio as AudioEngine; a.noteBlock('basedrum', 0, v); setTimeout(() => a.noteBlock('basedrum', 0, v * 0.6), 260); }
+    }
     this.air += (this.airTo - this.air) * min(1, dt * 0.7);
     const a = TIDE_AIR.basalt, k = this.air;
     a.fog.copy(COLD.fog).lerp(WELL.fog, k); a.ambient.copy(COLD.ambient).lerp(WELL.ambient, k); a.glow.copy(COLD.glow).lerp(WELL.glow, k); a.glowK = COLD.glowK + (WELL.glowK - COLD.glowK) * k;
   }
 
+  /** By the foot of a cold cliff there is nothing left for anybody to quarrel over. */
+  calm(x: number, z: number): boolean { return this.g.cold && this.near.some((c) => cliffCold(this.g, c) && hypot(c.x - x, c.z - z) < 34); }
+
   private hint(x: number, y: number, z: number): void {
-    const m = this.nearest(x, z);
-    if (!m || this.run || hypot(m.x - x, m.z - z) > 9 || abs(m.y - y) > 7) return;
+    const o = this.nearest(x, z);
+    if (!o || this.run || hypot(o.x - x, o.z - z) > 9 || abs(o.y - y) > 7) return;
     this.tell(128, 'The fire stops here. Any old stone would bridge it.');
-    if ((this.stood += 0.6) > 14) this.tell(512, 'Lay stone from one broken end to the other, before the tide comes in.');
   }
 
   clear(): void {

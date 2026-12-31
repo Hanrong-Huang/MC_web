@@ -9,13 +9,15 @@ import * as THREE from 'three';
 import type { AudioEngine } from '../Audio';
 import { B } from '../Blocks';
 import { Chunk, chunkKey, CX, CZ } from '../Chunk';
-import { particles } from '../gfx/Particles';
+import { LIT, P, particles } from '../gfx/Particles';
 import { TIDE_AIR } from './air';
 import { RINGS, RINGS_MAX } from './breath';
 import type { Choir } from './built';
 import { N, PITCH } from './ids';
 import type { Body, LandGen } from './LandGen';
 import { type Ear, earDeaf, earsNear, groundDeaf, HEARD, type Piece } from './listening';
+import { m } from '../../i18n';
+import type { Part } from './guide';
 import type { LandHost } from './TideLand';
 
 const { abs, exp, floor, hypot, max, min, random } = Math;
@@ -80,8 +82,17 @@ export class Flats {
     for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) if ((p.x + a !== x || p.z + b !== z) && w.getBlock(p.x + a, c.y - 1, p.z + b) === NOTES[note]) return false;
     return true;
   }
+  /** Would a note put down here slide into its own gap? */
+  slides(id: number, x: number, y: number, z: number): boolean {
+    const note = NOTES.indexOf(id);
+    if (note < 0 || !this.g.deaf || this.h.world.dimension !== 'nether') return false;
+    return earsNear(this.g, x, z, 14).some((e) => { const c = e.choir, q = c.pads[note];
+      return earDeaf(this.g, e) && (y === c.y || y === c.y - 1) && !!q && x >= q.x - 1 && x <= q.x + 2 && z >= q.z - 1 && z <= q.z + 2 && e.pieces.some((p) => p.note === note) && this.open(c, note); });
+  }
   /** How many notes are still missing from it. */
   gaps(c: Choir): number { const e = this.earOf(c); return e && earDeaf(this.g, e) ? e.pieces.filter((p) => this.open(c, p.note)).length : 0; }
+  /** A deaf floor carries no steps, so nobody notices you on it. */
+  calm(x: number, z: number): boolean { return this.g.deaf && this.g.placeAt(x, z) === 'glass' && groundDeaf(this.g, floor(x), floor(z)); }
   private there(p: Piece): boolean { return this.h.world.getBlock(p.x, p.y, p.z) === N.GLASS_HUSHED; }
   /** The piece, gap or circle to go to next. */
   nearest(x: number, z: number): { x: number; y: number; z: number; what: 'piece' | 'gap' | 'tune'; e: Ear } | null {
@@ -95,6 +106,27 @@ export class Flats {
     for (const p of miss) { const d = hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } }
     return best ? { x: best.x, y: best.y, z: best.z, what: 'piece', e } : { x: c.x, y: c.y, z: c.z, what: 'tune', e };
   }
+
+  /** the circles whose tune has been heard */
+  private heard = new Set<string>();
+  /** What is next for whoever walks here (guide.ts). */
+  readonly part: Part = {
+    place: 'glass', bit: 131072, first: 'Not a sound here. Not even your own steps.', hue: [0.8, 0.72, 1],
+    lead: (p) => {
+      if (!this.g.deaf) return null;
+      const of = EARS, done = min(this.done, of - 1), count = m('Shells {n}/{of}', { n: done, of });
+      if (this.wakes) return { id: 'up', text: m('The sound winds into the shell. Look up'), at: null, near: 0, done, count };
+      const o = this.nearest(p.x, p.z);
+      if (!o) return { id: 'far', text: m('Look for a great coiled shell'), at: null, near: 0, done, count };
+      const c = o.e.choir, left = this.gaps(c), by = hypot(o.x + 0.5 - p.x, o.z + 0.5 - p.z), miss = left > 1 ? m('{n} notes are missing from the circle', { n: left }) : left ? m('One note is missing from the circle') : undefined;
+      if (o.what === 'gap') { const q = { x: o.x, y: c.y, z: o.z }, id = NOTES[c.pads.findIndex((k) => k.x === o.x && k.z === o.z)], deep = !this.h.player.inventory.slots.slice(0, 9).some((s) => s?.id === id); return { id: by < 8 ? 'fill' : 'carry', text: by < 8 ? m('Set the note into its gap') : m('Carry the note back to the circle'), note: deep ? m('It is in your bag') : by < 8 ? m('The pillar behind the gap shows the same colour') : undefined, at: q, near: 5, done, count, cells: [0, 1, 2, 3].map((i) => ({ x: o.x + (i & 1), y: c.y - 1, z: o.z + (i >> 1) })) }; }
+      if (o.what === 'tune') return { id: 'tune', text: m('Walk the tune the wind plays'), note: hypot(c.x - p.x, c.z - p.z) < 12 ? m('Watch which ones light up, then step on them in turn') : undefined, at: { x: c.x, y: c.y, z: c.z }, near: 9, done, count };
+      if (!this.heard.has(o.e.key)) return { id: 'listen', text: m('Go to the circle of glass and listen'), at: { x: c.x, y: c.y, z: c.z }, near: 9, done, count };
+      const piece = o.e.pieces.find((q) => q.x === o.x && q.z === o.z)!;
+      if (!this.there(piece) && this.lying(piece)) return { id: 'pick', text: m('Pick it up'), at: { x: o.x, y: o.y, z: o.z }, near: 4, done, count };
+      return { id: by < 6 ? 'knock' : `seek${left}`, text: by < 6 ? m('Knock on it, and break it loose') : m('When the wind skips a note, a ring of light answers far off. Go there'), note: miss, at: { x: o.x, y: o.y, z: o.z }, near: 4, done, count, cells: [{ x: o.x, y: o.y, z: o.z }] };
+    },
+  };
 
   // --- rings ---------------------------------------------------------------------------
 
@@ -143,6 +175,8 @@ export class Flats {
 
   // --- the notes that are gone ------------------------------------------------------------
 
+  /** Is a note of this kind lying about here? */
+  private lying(p: Piece): boolean { return this.h.entities.entities.some((d) => d.kind === 'drop' && !d.dead && d.itemId === NOTES[p.note] && hypot(d.pos.x - p.x, d.pos.z - p.z) < 12); }
   private sing(note: number, x: number, y: number, z: number, vol: number, amp: number): void {
     (this.h.audio as AudioEngine).noteBlock('chime', PITCH[note], vol);
     particles.note(x, y, z, HUE[note]);
@@ -154,10 +188,12 @@ export class Flats {
     if (!e || !earDeaf(this.g, e) || !e.pieces.some((p) => p.note === note) || !this.open(c, note)) return false;
     const p = e.pieces.find((q) => q.note === note)!, me = this.h.player.pos;
     if (!this.there(p)) return true;
+    this.heard.add(e.key);
     const far = hypot(p.x - me.x, p.z - me.z);
     this.sing(note, p.x + 0.5, p.y + 1, p.z + 0.5, 0.75 * max(0.25, 1 - far / 60), 0.95);
-    for (let i = 0; i < 7; i++) particles.glint(p.x + random(), p.y + random() * 5, p.z + random(), 1);
-    this.tell(1024, 'Notes are missing from the circle. Out on the flats, something answers.');
+    // (a tall glimmer over it, to be seen from the circle)
+    const [r, g, b] = [[1, 0.72, 0.4], [1, 0.58, 0.68], [0.76, 0.6, 1], [0.52, 0.8, 1], [0.55, 1, 0.82]][note];
+    for (let i = 0; i < 34; i++) particles.add({ kind: random() < 0.3 ? P.SPARK : P.DOT, x: p.x + 0.5 + (random() - 0.5) * 0.8, y: p.y + random() * random() * 15, z: p.z + 0.5 + (random() - 0.5) * 0.8, vx: 0, vy: 1.2 + random() * 1.4, vz: 0, life: 1.6 + random() * 0.8, size: 0.24 + random() * 0.2, r, g, b, add: true, a: 0.9, lit: LIT.SELF, inT: 0.1, outT: 0.8 });
     return true;
   }
   private pieceAt(x: number, y: number, z: number): Piece | null {
@@ -172,7 +208,7 @@ export class Flats {
     if (!b) return;
     const id = this.h.world.getBlock(b.x, b.y, b.z);
     if (id === N.GLASS_DUMB) { this.ring(b.x + 0.5, b.z + 0.5, 0.3, 0, 0.3, 1.7); this.tell(8192, 'Dumb all through. Somewhere there is one that still sounds.'); }
-    else if (id === N.GLASS_HUSHED) { const p = this.pieceAt(b.x, b.y, b.z); if (p) this.sing(p.note, b.x + 0.5, b.y + 1, b.z + 0.5, 1, 0.9); }
+    else if (id === N.GLASS_HUSHED) { const p = this.pieceAt(b.x, b.y, b.z); if (p) for (const e of this.near) if (e.pieces.includes(p)) this.heard.add(e.key); if (p) this.sing(p.note, b.x + 0.5, b.y + 1, b.z + 0.5, 1, 0.9); }
   }
   /** Something was dug out or put down here. */
   changed(x: number, y: number, z: number, was: number, now: number): void {
@@ -183,7 +219,6 @@ export class Flats {
       if (!p) return;
       this.h.entities.spawnDrop(x + 0.5, y + 0.4, z + 0.5, NOTES[p.note], 1);
       this.sing(p.note, x + 0.5, y + 1, z + 0.5, 1.1, 0.97);
-      this.tell(2048, 'It still sounds. Take it back to its gap in the circle.');
       return;
     }
     const note = NOTES.indexOf(now);
@@ -203,7 +238,7 @@ export class Flats {
       for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { w.setBlock(q.x + a, c.y - 1, q.z + b, now); particles.blockBurst(q.x + a, c.y, q.z + b, now, 4); }
       this.filling = false;
       this.sing(note, q.x + 1, c.y, q.z + 1, 1.1, 0.97);
-      if (!this.gaps(c)) { this.h.audio.play('level'); this.tell(16384, 'The circle is whole. Walk the tune the wind plays.'); }
+      if (!this.gaps(c)) { this.h.audio.play('level'); }
       return;
     }
   }
