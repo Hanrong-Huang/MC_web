@@ -72,7 +72,7 @@ const WALL = ((): THREE.BufferGeometry => {
 })();
 
 /** Something thrown: it goes from one place to another in a set time. */
-interface Shot { on: boolean; group: THREE.Group; mark: Mark; t: number; dur: number; x: number; y: number; z: number; tx: number; ty: number; tz: number; from: number; up: 1 | -1; r: number; dmg: number; heavy: boolean; /** on its way back to whoever threw it */ by: Actor | null; home: boolean }
+interface Shot { on: boolean; group: THREE.Group; mark: Mark; t: number; dur: number; x: number; y: number; z: number; tx: number; ty: number; tz: number; from: number; up: 1 | -1; r: number; dmg: number; heavy: boolean; /** on its way back to whoever threw it */ by: Actor | null; home: boolean; /** (friends) what it is called, and whether it was you who sent it back */ id: string; mine: boolean }
 /** A ring running outward along the ground. */
 interface Wave { on: boolean; mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; x: number; y: number; z: number; up: 1 | -1; r: number; max: number; dmg: number; hit: boolean }
 
@@ -100,16 +100,20 @@ export class Pack {
 
   constructor(readonly run: Run) {
     for (let i = 0; i < 5; i++) { const m = new Mark(); this.marks.push(m); run.scene.add(m.group); }
-    for (let i = 0; i < 4; i++) {
-      const b = thing(i < 3 ? lampModel : slabModel);
-      b.group.visible = false; this.mats.push(...b.mats); run.scene.add(b.group);
-      this.shots.push({ on: false, group: b.group, mark: this.marks[0], t: 0, dur: 1, x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, from: 1, up: 1, r: 1, dmg: 0, heavy: i === 3, by: null, home: false });
-    }
+    for (let i = 0; i < 4; i++) this.shot(i === 3);
     for (let i = 0; i < 2; i++) {
       const mat = new THREE.MeshBasicMaterial({ color: 0xe9a35c, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, fog: false }), mesh = new THREE.Mesh(WALL, mat);
       mat.vertexColors = true; mesh.visible = false; mesh.renderOrder = 5; this.mats.push(mat); run.scene.add(mesh);
       this.waves.push({ on: false, mesh, x: 0, y: 0, z: 0, up: 1, r: 0, max: 1, dmg: 0, hit: false });
     }
+  }
+
+  private shot(heavy: boolean): Shot {
+    const b = thing(heavy ? slabModel : lampModel);
+    b.group.visible = false; this.mats.push(...b.mats); this.run.scene.add(b.group);
+    const s: Shot = { on: false, group: b.group, mark: this.marks[0], t: 0, dur: 1, x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, from: 1, up: 1, r: 1, dmg: 0, heavy, by: null, home: false, id: '', mine: true };
+    this.shots.push(s);
+    return s;
   }
 
   // --- turns ----------------------------------------------------------------------------
@@ -138,14 +142,15 @@ export class Pack {
   // --- marks, shots, waves ------------------------------------------------------------------
 
   mark(x: number, y: number, z: number, up: 1 | -1, r: number, dur: number, own = false): Mark | null {
-    const m = this.marks.find((o) => !o.on);
+    let m = this.marks.find((o) => !o.on);
+    if (!m && this.run.party && this.marks.length < 12) { this.marks.push(m = new Mark()); this.run.scene.add(m.group); } // (more of you, more of them)
     return m ? m.show(x, y, z, up, r, dur, own) : null;
   }
   unmark(m: Mark | null): void { if (m) m.on = false; }
 
   /** Where the player stands (or will come down): the ground below the feet. */
-  ground(out: THREE.Vector3): THREE.Vector3 {
-    const p = this.run.player, up = p.up, w = this.run.world;
+  ground(out: THREE.Vector3, p: { pos: { x: number; y: number; z: number }; up: 1 | -1 } = this.run.player): THREE.Vector3 {
+    const up = p.up, w = this.run.world;
     let y = up > 0 ? p.pos.y : p.pos.y + 1.8;
     const cx = Math.floor(p.pos.x), cz = Math.floor(p.pos.z);
     for (let i = 0; i < 22; i++) {
@@ -156,13 +161,32 @@ export class Pack {
   }
 
   /** Throw something at a marked place. */
-  toss(a: Actor, x: number, y: number, z: number, mark: Mark, dur: number, dmg: number, heavy: boolean): void {
-    const s = this.shots.find((o) => !o.on && o.heavy === heavy);
+  toss(a: Actor, x: number, y: number, z: number, mark: Mark, dur: number, dmg: number, heavy: boolean, id = ''): void {
+    const party = this.run.party;
+    if (party && !id) { id = `${party.me}s${++this.count}`; party.level('toss', id, a.net?.id ?? '', x, y, z, mark.x, mark.y, mark.z, mark.up, mark.r, dur, dmg, heavy ? 1 : 0); }
+    const s = this.shots.find((o) => !o.on && o.heavy === heavy) ?? (party && this.shots.length < 10 ? this.shot(heavy) : undefined);
     if (!s) { this.unmark(mark); return; }
+    s.id = id; s.mine = true;
     s.on = true; s.t = 0; s.dur = dur; s.mark = mark; s.by = a; s.home = false; s.dmg = dmg; s.r = mark.r; s.up = mark.up; s.from = a.up;
     s.x = x; s.y = y; s.z = z; s.tx = mark.x; s.ty = mark.y; s.tz = mark.z;
     s.group.visible = true;
     this.run.sfx('swish', { x, y, z });
+  }
+
+  private count = 0;
+  /** A friend's creature threw something: it flies here too, and hurts whoever stands where it lands. */
+  tossed([id, by, x, y, z, mx, my, mz, up, r, dur, dmg, heavy]: [string, string, number, number, number, number, number, number, 1 | -1, number, number, number, number]): void {
+    const a = this.run.actors.list.find((q) => q.net?.id === by), mk = this.mark(mx, my, mz, up, r, dur);
+    if (a && mk) this.toss(a, x, y, z, mk, dur, dmg, !!heavy, id); else this.unmark(mk);
+  }
+  /** ... and a friend sent one back. */
+  sentHome(id: string): void { const s = this.shots.find((o) => o.on && !o.home && o.id === id); if (s) this.homeward(s, false); }
+  private homeward(s: Shot, mine: boolean): void {
+    const g = s.group.position, b = s.by, on = b && !b.dead;
+    s.mine = mine;
+    s.home = true; s.x = g.x; s.y = g.y; s.z = g.z; s.tx = on ? b.pos.x : s.x; s.tz = on ? b.pos.z : s.z; s.ty = on ? b.soles : s.from > 0 ? 48 : 66;
+    s.up = s.from as 1 | -1; s.t = 0; s.dur = 0.62; s.mark.show(s.tx, s.ty, s.tz, s.up, 2.6, 0.62, false);
+    this.run.sfx('swish', { x: s.x, y: s.y, z: s.z, pitch: 6 });
   }
 
   /** You turned over: what flies near you turns with you, home to whoever threw it. How many. */
@@ -171,15 +195,15 @@ export class Pack {
     for (const s of this.shots) {
       const g = s.group.position;
       if (!s.on || s.home || (Math.hypot(g.x - x, g.y - y, g.z - z) > r && !(s.t > s.dur * 0.45 && Math.hypot(s.tx - x, s.tz - z) < r))) continue;
-      const b = s.by, on = b && !b.dead;
-      s.home = true; s.x = g.x; s.y = g.y; s.z = g.z; s.tx = on ? b.pos.x : s.x; s.tz = on ? b.pos.z : s.z; s.ty = on ? b.soles : s.from > 0 ? 48 : 66;
-      s.up = s.from as 1 | -1; s.t = 0; s.dur = 0.62; s.mark.show(s.tx, s.ty, s.tz, s.up, 2.6, 0.62, false); n++;
-      this.run.sfx('swish', { x: s.x, y: s.y, z: s.z, pitch: 6 });
+      this.homeward(s, true); n++;
+      this.run.party?.level('home', s.id);
     }
     return n;
   }
 
-  wave(x: number, y: number, z: number, up: 1 | -1, max: number, dmg: number): void {
+  /** `by`: only this game knows of it (what the boss does they all do) */
+  wave(x: number, y: number, z: number, up: 1 | -1, max: number, dmg: number, by?: Actor): void {
+    if (by) this.run.party?.level('wave', x, y, z, up, max, dmg);
     const w = this.waves.find((o) => !o.on) ?? this.waves[0];
     w.on = true; w.hit = !dmg; w.x = x; w.y = y; w.z = z; w.up = up; w.r = 1.5; w.max = max; w.dmg = dmg;
   }
@@ -200,7 +224,7 @@ export class Pack {
     s.on = false; s.group.visible = false; this.unmark(s.mark);
     this.run.sfx('beaten', { x, y, z, vol: 0.7 });
     if (s.home) {
-      for (const a of this.run.actors.list) if (!a.dead && a.up === up && a.kind.hp < 9000 && Math.hypot(a.pos.x - x, a.pos.z - z) < 2.7 + a.kind.box.w / 2) { if (a === s.by && s.heavy) a.n.crack = (a.n.crack ?? 0) + 1; this.run.actors.hit(a, { dmg: s.heavy ? 40 : 20, x, z, push: 6, lift: 7, heavy: true, breaks: true, stop: 0.08, from: 'world' }); }
+      if (s.mine) for (const a of this.run.actors.list) if (!a.dead && a.up === up && a.kind.hp < 9000 && Math.hypot(a.pos.x - x, a.pos.z - z) < 2.7 + a.kind.box.w / 2) { if (a === s.by && s.heavy) a.n.crack = (a.n.crack ?? 0) + 1; this.run.actors.hit(a, { dmg: s.heavy ? 40 : 20, x, z, push: 6, lift: 7, heavy: true, breaks: true, stop: 0.08, from: 'world' }); }
     } else if (this.caught(x, y, z, up, s.r + 0.2, 1.5)) this.strike(s.dmg, x, z, s.heavy ? 9 : 6, s.heavy ? 'slab' : 'lamp');
     (this.run.level.manner as Chips).burst(x, y, z, up, s.r, !s.heavy);
     if (s.heavy) this.run.shake(0.25, 0.14);

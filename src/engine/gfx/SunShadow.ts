@@ -76,6 +76,11 @@ export class SunShadow {
   /** build in progress: casters still to draw */
   private queue: Caster[] = [];
   private building = false;
+  /** the spare map still holds an older picture */
+  private unwiped = false;
+  /** chunks taken away while they waited in the queue: meshed again they take
+   *  their place there, or the map would come out with a hole in its shadows */
+  private gap = new Set<string>();
   private stale = true;
   private nextDir = new THREE.Vector3();
   private shownDir = new THREE.Vector3(0, 0, 0);
@@ -168,7 +173,9 @@ export class SunShadow {
       meshes.push(mesh);
     }
     const b = geo.boundingBox!;
-    this.casters.set(key, { key, meshes, cx, cz, y0: b.min.y, y1: b.max.y, floor: this.ground(cx, cz), low: 0 });
+    const c: Caster = { key, meshes, cx, cz, y0: b.min.y, y1: b.max.y, floor: this.ground(cx, cz), low: 0 };
+    this.casters.set(key, c);
+    if (this.building && this.gap.delete(key)) { this.lowOf(c); this.queue.push(c); }
     this.touched(cx, cz);
   }
 
@@ -178,7 +185,7 @@ export class SunShadow {
     for (const m of c.meshes) this.terrain.remove(m);
     this.casters.delete(key);
     const i = this.queue.indexOf(c);
-    if (i >= 0) this.queue.splice(i, 1);
+    if (i >= 0) { this.queue.splice(i, 1); this.gap.add(key); }
     this.touched(c.cx, c.cz);
   }
 
@@ -242,7 +249,7 @@ export class SunShadow {
     if (this.building) {
       const spare = this.maps[1];
       gl.setRenderTarget(spare);
-      if (this.queue.length === this.total) gl.clear(true, true, false);
+      if (this.unwiped) { gl.clear(true, true, false); this.unwiped = false; }
       const n = first ? this.queue.length : Math.min(this.queue.length, this.phone ? PHONE.perFrame : PER_FRAME);
       const batch = this.queue.splice(0, n);
       for (const c of batch) for (const m of c.meshes) { m.visible = true; this.lastDraws++; }
@@ -280,9 +287,16 @@ export class SunShadow {
     gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
   }
 
-  private total = -1;
+  /** The lowest band of a chunk the sun can reach, or reach past. */
+  private lowOf(c: Caster): void {
+    let low = c.floor;
+    for (let i = 0; i < 4; i++) low = Math.min(low, this.casters.get(chunkKey(c.cx + SIDE_X[i], c.cz + SIDE_Z[i]))?.floor ?? low);
+    c.low = Math.max(0, low - 1) >> 4;
+  }
+
   private begin(eye: THREE.Vector3, dir: THREE.Vector3): void {
-    this.building = true;
+    this.building = this.unwiped = true;
+    this.gap.clear();
     this.stale = false;
     this.changedT = performance.now() + 120; // edits in a row share one redraw
     this.nextDir.copy(dir);
@@ -296,12 +310,9 @@ export class SunShadow {
       const x = c.cx * 16 + 8 - o.x, z = c.cz * 16 + 8 - o.z, y = (c.y0 + c.y1) / 2 - o.y, h = (c.y1 - c.y0) / 2;
       if (Math.abs(x * this.x.x + y * this.x.y + z * this.x.z) > r + hx + h * Math.abs(this.x.y)) continue;
       if (Math.abs(x * this.y.x + y * this.y.y + z * this.y.z) > r + hy + h * Math.abs(this.y.y)) continue;
-      let low = c.floor;
-      for (let i = 0; i < 4; i++) low = Math.min(low, this.casters.get(chunkKey(c.cx + SIDE_X[i], c.cz + SIDE_Z[i]))?.floor ?? low);
-      c.low = Math.max(0, low - 1) >> 4;
+      this.lowOf(c);
       this.queue.push(c);
     }
-    this.total = this.queue.length;
   }
 
   private finish(): void {

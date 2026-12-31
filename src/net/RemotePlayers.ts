@@ -27,6 +27,10 @@ interface Remote {
   limbs: LimbSet;
   tag: THREE.Sprite;
   snaps: Snap[];
+  /** where the server says they are, while a friend's own word is what is drawn */
+  outside: Pose | null;
+  inside: boolean;
+  tilt: number;
   walk: number;
   lastSwing: number;
   swingT: number;
@@ -85,7 +89,7 @@ export class RemotePlayers {
     root.visible = false;
     this.scene.add(root);
     const r: Remote = {
-      id, name, root, body, limbs: built.limbs, tag, snaps: [], walk: 0,
+      id, name, root, body, limbs: built.limbs, tag, snaps: [], outside: null, inside: false, tilt: 0, walk: 0,
       lastSwing: pose?.swing ?? 0, swingT: 1, heldId: 0, heldMesh: null, prevX: 0, prevZ: 0,
     };
     this.players.set(id, r);
@@ -112,13 +116,26 @@ export class RemotePlayers {
   pose(id: number, p: Pose): void {
     const r = this.players.get(id);
     if (!r) return;
+    r.outside = p;
+    if (!r.inside) this.seen(r, p);
+  }
+
+  /** In the same rift: where they are in there, by their own word (null: not any more). */
+  visit(id: number, p: Pose | null): void {
+    const r = this.players.get(id);
+    if (!r) return;
+    if (r.inside !== !!p) { r.inside = !!p; r.snaps.length = 0; r.tilt = p?.over ? Math.PI : 0; if (!p && r.outside) this.seen(r, r.outside); }
+    if (p) this.seen(r, p);
+  }
+
+  private seen(r: Remote, p: Pose): void {
     r.snaps.push({ t: this.clock, p });
     if (r.snaps.length > 30) r.snaps.splice(0, r.snaps.length - 30);
     if (p.swing !== r.lastSwing) { r.lastSwing = p.swing; r.swingT = 0; }
   }
 
   list(): { id: number; name: string; pose: Pose | null }[] {
-    return [...this.players.values()].map((r) => ({ id: r.id, name: r.name, pose: r.snaps.at(-1)?.p ?? null }));
+    return [...this.players.values()].map((r) => ({ id: r.id, name: r.name, pose: r.outside ?? null }));
   }
 
   update(dt: number, dim: Dim): void {
@@ -142,17 +159,20 @@ export class RemotePlayers {
       const yaw = pa.yaw + dy * k;
       const pitch = pa.pitch + (pb.pitch - pa.pitch) * k;
       const p = pb;
-      r.root.visible = p.dim === dim && !p.dead;
+      r.root.visible = p.dim === dim && !p.dead && (r.inside || !p.rift);
       if (!r.root.visible) continue;
       r.root.position.set(x, y, z);
+      this.turnOver(r, p, dt);
       // mob models face -z, the way a player's yaw 0 looks
       r.body.rotation.y = yaw;
       const sneak = p.sneak && !p.riding;
-      r.body.position.y = sneak ? -0.12 : 0;
-      r.tag.position.y = sneak ? 1.95 : 2.15;
+      const over = (1 - Math.cos(r.tilt)) / 2; // (0 on their feet, 1 on the other face: the box stays where it is)
+      r.body.position.y = 1.8 * over + (sneak ? -0.12 : 0) * (1 - 2 * over);
+      { const y = p.fallen ? 1 : sneak ? 1.95 : 2.15; r.tag.position.y = y + (1.8 - 2 * y) * over; }
       // lying in bed: tip over onto the back
       r.body.rotation.x = p.sleeping ? Math.PI / 2 : 0;
       if (p.sleeping) r.body.position.y = 0.55;
+      if (p.fallen) { r.body.rotation.x = Math.PI / 2; r.body.position.y = 1.8 * over + 0.25 * (1 - 2 * over); }
 
       // walk cycle from ground speed
       const speed = Math.hypot(x - r.prevX, z - r.prevZ) / Math.max(dt, 1e-3);
@@ -177,6 +197,13 @@ export class RemotePlayers {
       if (head) head.rotation.x = pitch * (sneak ? 0.6 : 1);
       if (p.held !== r.heldId) this.setHeld(r, p.held);
     }
+  }
+
+  /** Friends in a rift may stand on its other face: heels over head, with the name still the right way up. */
+  private turnOver(r: Remote, p: Pose, dt: number): void {
+    r.tilt = r.inside ? r.tilt + ((p.over ? Math.PI : 0) - r.tilt) * (1 - Math.exp(-13 * dt)) : 0;
+    r.body.rotation.order = r.inside ? 'YXZ' : 'XYZ';
+    r.body.rotation.z = r.tilt;
   }
 
   private setHeld(r: Remote, id: number): void {

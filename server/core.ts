@@ -12,6 +12,7 @@
 //   validate.ts   what may be stored or passed on at all
 //   limits.ts     rate limits, wrong-password locks
 //   relay.ts      who hears about which entity, how often
+//   rooms.ts      friends in a rift together
 //   commands.ts   the chat commands
 //   storage.ts    how a world is written down
 
@@ -29,6 +30,7 @@ import { runCommand } from './commands';
 import { randomId } from './accounts';
 import { Limits } from './limits';
 import { Relay, View, type NetEnt } from './relay';
+import { Rooms } from './rooms';
 import {
   cellPos, cleanEnt, cleanFx, cleanHit, cleanSave, onlyUsed, validCell, validContainerCommit, validContainerRef, validLeasedCellUpdate,
 } from './validate';
@@ -227,6 +229,8 @@ export function newWorld(seed: number, mode: NetMode): WorldData {
 
 export class WorldCore {
   readonly conns = new Map<number, Conn>();
+  /** who is in a rift with whom */
+  readonly rooms = new Rooms<Conn>((c, m) => this.send(c, m));
   /** One editor per chest/furnace. Clients commit each item change while the
    *  lease is held; close or disconnect releases it. */
   private readonly containerLocks = new Map<string, number>();
@@ -314,6 +318,7 @@ export class WorldCore {
     s.away = this.now();
     s.handed = false;
     s.sleeping = false;
+    this.rooms.changed(s);
     this.updateSleepers();
     s.onSave?.();
   }
@@ -323,6 +328,7 @@ export class WorldCore {
     if (!this.conns.delete(c.id) || !c.joined) return;
     c.joined = false;
     this.releaseContainer(c.id);
+    this.rooms.leave(c);
     this.orphan(c, false);
     this.requests.delete(c.id);
     if (!c.handed) this.broadcast({ t: 'leave', id: c.id, name: c.name });
@@ -454,7 +460,7 @@ export class WorldCore {
   }
 
   /** Is their game running, not just their connection? */
-  private running(c: Conn): boolean { return !c.away && this.now() - c.poseAt < ASLEEP_MS; }
+  private running(c: Conn): boolean { return !c.away && !c.pose?.rift && this.now() - c.poseAt < ASLEEP_MS; }
 
   private nearestTo(s: EntState, except?: Conn): { c: Conn; d: number } | null {
     let best: { c: Conn; d: number } | null = null;
@@ -508,7 +514,7 @@ export class WorldCore {
     const gone: string[] = [];
     for (const [id, e] of this.ents) {
       if (e.owner !== c.id) continue;
-      if (e.s.on === c.name) { if (!waiting) gone.push(id); continue; }
+      if (e.s.on === c.name) { if (!waiting || c.pose?.rift) gone.push(id); continue; } // (into a rift they go along)
       const heir = this.nearestTo(e.s, c);
       if (isVehicle(e.s.k)) {
         if (e.s.f) e.s.f &= ~ENT_FLAGS.ridden;
@@ -744,6 +750,7 @@ export class WorldCore {
     this.welcome(s, { resumed: true, q: s.q });
     this.sendCells(s, since);
     if (was) this.broadcast({ t: 'join', id: s.id, name: s.name }, s);
+    this.rooms.changed(s);
   }
 
   // --- messages ---------------------------------------------------------------------
@@ -914,6 +921,13 @@ export class WorldCore {
         }
         break;
       }
+      case 'rift':
+        if (!c.limits.commands.take(now)) return;
+        if (msg.op === 'in') this.rooms.enter(c, msg); else if (msg.op === 'out') this.rooms.leave(c); else if (msg.op === 'shut') this.rooms.shut(c);
+        break;
+      case 'rm':
+        if (Array.isArray(msg.m) && c.limits.rift.take(now, JSON.stringify(msg.m).length)) this.rooms.pass(c, msg.m, msg.to);
+        break;
       case 'sleep': {
         // (the night skips below; sleeping players also let the weather clear)
         c.sleeping = !!msg.on;
@@ -943,7 +957,8 @@ export class WorldCore {
     c.pose = p;
     c.poseAt = now;
     this.relay.posed(c);
-    if (was?.dim !== p.dim || was?.dead !== p.dead) this.updateSleepers();
+    if (p.rift && !was?.rift) this.orphan(c, true); // (what they looked after out here goes to whoever is near)
+    if (was?.dim !== p.dim || was?.dead !== p.dead || was?.rift !== p.rift) this.updateSleepers();
   }
 
   /** Nobody moves this far this fast on their own: put them back. Portals,

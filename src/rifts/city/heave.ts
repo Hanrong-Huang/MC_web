@@ -40,7 +40,7 @@ export class Heave implements Feat {
   start(): void {
     const run = this.run, p = run.player;
     this.all.length = 0; this.t = this.since = this.downs = 0; this.leg = 'tremble';
-    for (const a of run.actors.list) if (!a.dead && this.takes(a) && Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) < REACH) this.all.push({ a, leg: 'stand', t: 0, late: Math.random() * 0.16, up: a.up, x: a.pos.x, z: a.pos.z });
+    for (const a of run.actors.list) if (!a.dead && this.takes(a) && Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) < REACH && (run.party?.claim(a, !a.n.hurl) ?? true)) this.all.push({ a, leg: 'stand', t: 0, late: Math.random() * 0.16, up: a.up, x: a.pos.x, z: a.pos.z });
     run.host.renderer.triggerSwing(); run.host.renderer.hand.sweep(-1, 2);
     run.sfx('flip', { pitch: -9 }); run.sfx('warnTiles', { pitch: -5, vol: 0.7 });
     run.shake(0.5, 0.1);

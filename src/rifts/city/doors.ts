@@ -123,7 +123,7 @@ export const doors: Kind = {
         if (!a.onGround && a.t < 3) break;
         drop(a, run); a.vel.x = a.vel.z = 0; a.enter('stuck');
         if (pk.caught(a.pos.x, a.soles, a.pos.z, a.up, 3, 1.4)) pk.strike(5, a.pos.x, a.pos.z, 9);
-        pk.wave(a.pos.x, a.soles, a.pos.z, a.up, 8, 3);
+        pk.wave(a.pos.x, a.soles, a.pos.z, a.up, 8, 3, a);
         run.sfx('slam', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: -4 }); run.shake(0.4, 0.24); dust(a.pos.x, a.soles, a.pos.z, a.up, 26, 6);
         break;
       }
