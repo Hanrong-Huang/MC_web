@@ -54,6 +54,7 @@ export class Badge {
   private drawn = '';
   private deg = -1;
   private secs = -1;
+  private carded = false;
 
   constructor(root: HTMLElement, private a: Abilities) {
     const box = this.box = el('div', 'abi hidden', root);
@@ -147,7 +148,7 @@ export class Badge {
   // --- the wheel ---------------------------------------------------------------------
 
   wheel(open: boolean): void {
-    this.disc.classList.toggle('show', open);
+    this.disc.classList.toggle('show', open); document.documentElement.classList.toggle('abi-open', open);
     if (!open) return;
     const { a } = this, l = a.learnt();
     this.mark = null;
@@ -219,8 +220,10 @@ export class Badge {
     if (deg !== this.deg) { this.deg = deg; this.ring.style.setProperty('--p', `${deg}deg`); }
     if (secs !== this.secs) { this.secs = secs; this.num.textContent = secs > 0 ? String(secs) : ''; }
     this.teach(dt, show);
-    if (this.cardT > 0) { if (show) this.cardT -= dt; } this.card.classList.toggle('hidden', !show || this.cardT <= 0);
+    if (this.cardT > 0 && show) this.cardT -= dt;
+    const card = show && this.cardT > 0;
+    if (card !== this.carded) { this.carded = card; this.card.classList.toggle('hidden', !card); document.documentElement.classList.toggle('abi-card', card); }
   }
 
-  dispose(): void { for (const f of this.off) f(); this.box.remove(); document.documentElement.classList.remove('abi-up'); }
+  dispose(): void { for (const f of this.off) f(); this.box.remove(); document.documentElement.classList.remove('abi-up', 'abi-card', 'abi-open'); }
 }

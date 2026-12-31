@@ -4,7 +4,7 @@
 .abi.hidden { display: none; }
 #app.hud-off .abi { opacity: 0; }
 .abi-badge {
-  position: absolute; left: calc(50% - 252px * var(--gui, 1)); bottom: calc(6px + var(--sb, 0px)); width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  position: absolute; left: calc(50% - 258px * var(--gui, 1)); bottom: calc(6px + var(--sb, 0px)); width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
   transform: scale(var(--gui, 1)); transform-origin: 0 100%; background: rgba(20, 15, 12, 0.72); box-shadow: 0 0 0 2px rgba(12, 9, 7, 0.85); display: flex; align-items: center; justify-content: center;
 }
 .abi-ring { --p: 360deg; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--abi, #fff) var(--p), rgba(255, 236, 205, 0.16) 0);
@@ -15,7 +15,7 @@
 .abi-pic { image-rendering: pixelated; display: block; }
 .abi-badge.spent .abi-face { opacity: 0.28; }
 .abi-num { position: absolute; font-family: var(--pf); font-size: 16px; color: #fff; text-shadow: 2px 2px 0 rgba(12, 8, 20, 0.9), 0 0 6px #000; }
-.abi-badge.on .abi-num { top: -20px; }
+.abi-badge.on .abi-num { top: -21px; translate: -5px 0; }
 .abi-key { position: absolute; right: -5px; bottom: -4px; min-width: 16px; padding: 1px 3px; font-size: 11px; line-height: 14px; text-align: center; color: #efe6d6; background: #2a211b; box-shadow: 0 0 0 1px #0c0907; }
 .abi-badge.kick .abi-face { animation: abikick 0.3s cubic-bezier(.3, 1.4, .5, 1); }
 .abi-badge.dud { animation: abidud 0.28s; }
@@ -32,11 +32,13 @@
 .abi-badge.cant .abi-ring { opacity: 0.2; }
 .abi-badge.cant::after { content: ''; position: absolute; left: 22%; right: 22%; top: calc(50% - 1.5px); height: 3px; background: #e6d9be; box-shadow: 0 0 0 1px #0c0907; transform: rotate(-45deg); }
 /* the second may follow now */
-.abi-badge.chain .abi-mini { width: 26px; height: 26px; right: -13px; top: -11px; box-shadow: 0 0 0 2.5px var(--abi, #fff), 0 0 0 4px #0c0907; }
-.abi-next { position: absolute; left: calc(50% - 276px * var(--gui, 1)); bottom: calc(16px + var(--sb, 0px)); transform: translate(-100%, 0); max-width: calc(50vw - 290px * var(--gui, 1)); padding: 4px 9px; font-size: 14px; line-height: 1.25; text-align: right; color: #fff3da; background: rgba(20, 15, 12, 0.78); box-shadow: 0 0 0 2px rgba(12, 9, 7, 0.85); opacity: 0; }
+.abi-badge.chain .abi-mini { width: 24px; height: 24px; right: -9px; top: -11px; box-shadow: 0 0 0 2.5px var(--abi, #fff), 0 0 0 4px #0c0907; }
+.abi-next { position: absolute; left: calc(50% - 272px * var(--gui, 1)); bottom: calc(16px + var(--sb, 0px)); transform: translate(-100%, 0); max-width: calc(50vw - 290px * var(--gui, 1)); padding: 4px 9px; font-size: 14px; line-height: 1.25; text-align: right; color: #fff3da; background: rgba(20, 15, 12, 0.78); box-shadow: 0 0 0 2px rgba(12, 9, 7, 0.85); opacity: 0; }
 .abi-next.shown { opacity: 1; transition: opacity 0.1s; }
+/* one card at a time */
+html:is(.abi-card, .abi-open) .hint-card:not(.abi-hint), html.abi-open :is(#subtitles, .abi-next, .abi-hint) { visibility: hidden !important; }
 /* small and unseen: an eye shut; found: open */
-.abi-eye { position: absolute; left: -10px; top: -9px; width: 20px; height: 14px; display: none; background: #1b1410; box-shadow: 0 0 0 1.5px #0c0907; }
+.abi-eye { position: absolute; left: -24px; top: -8px; width: 20px; height: 14px; display: none; background: #1b1410; box-shadow: 0 0 0 1.5px #0c0907; }
 .abi-eye.hid, .abi-eye.found { display: block; }
 .abi-eye.hid::before { content: ''; position: absolute; left: 3px; right: 3px; top: 7px; height: 2px; background: #a9c6ff; box-shadow: -1px -2px 0 -0px transparent, 0 0 0 0 #a9c6ff; }
 .abi-eye.hid::after { content: ''; position: absolute; left: 4px; top: 9px; width: 2px; height: 2px; background: #a9c6ff; box-shadow: 5px 0 0 #a9c6ff, 10px 0 0 #a9c6ff; }
@@ -48,8 +50,8 @@
 .touch-ui .abi-key { display: none; }
 .touch-ui .abi:not(.shown) .abi-badge { pointer-events: none; }
 .touch-ui.abi-up #touch-controls .tb-ctx { translate: 0 var(--abi-lift, 0); }
-.touch-ui .abi-next { bottom: auto; top: calc(var(--y) + var(--w) / 2); left: calc(var(--x) - 20px); transform: translate(-100%, -50%); max-width: 32vw; }
-.touch-ui .abi.left .abi-next { left: calc(var(--x) + var(--w) + 20px); transform: translate(0, -50%); text-align: left; }
+.touch-ui .abi-next { bottom: auto; top: calc(var(--y) + 14px); left: calc(var(--x) - 8px); transform: translate(-100%, -100%); max-width: none; white-space: nowrap; }
+.touch-ui .abi.left .abi-next { left: calc(var(--x) + var(--w) + 14px); transform: translate(0, -100%); text-align: left; }
 
 /* the wheel: six places, and only the direction counts */
 .abi-wheel { --r: 118px; position: absolute; left: 50%; top: 46%; width: calc(var(--r) * 2 + 74px); height: calc(var(--r) * 2 + 74px); translate: -50% -50%; border-radius: 50%; opacity: 0; transform: scale(0.9); transition: opacity 0.08s, transform 0.12s ease-out;
