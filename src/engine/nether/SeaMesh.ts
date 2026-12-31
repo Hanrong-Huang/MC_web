@@ -6,11 +6,16 @@
 import * as THREE from 'three';
 import { CX, CZ, type Chunk } from '../Chunk';
 import { FOG_GLSL, SKY_GLSL, TONE_GLSL } from '../gfx/Env';
+import { HEAVE_GLSL, LAVA_GLSL, LAVA_UNIFORMS, heave } from '../gfx/Lava';
 import type { World } from '../World';
+import { Current, CURRENT_WIDE } from './Current';
 import { HIGH_Y, N } from './ids';
 
-/** rectangles are cut this long, so the haze across one stays right */
-const CUT = 8;
+/** Rectangles end at every fourth block, the same everywhere: the surface heaves,
+ *  and is straight from one such line to the next, so neighbours always meet. */
+const CUT = 4;
+/** bubbles near enough to be seen at a time */
+const BUBBLES = 3;
 /** floats per rectangle: x y z kind, width depth top - */
 const F = 8;
 
@@ -23,6 +28,13 @@ uniform vec4 uShore; // warning 0..1, x, z, radius lit so far
 varying vec3 vP;
 varying vec2 vKind; // kind, glow
 varying vec4 vFog;
+varying float vHeave;
+${HEAVE_GLSL}
+// (straight between the lines the rectangles are cut at)
+float sheet(vec2 p) {
+  vec2 c = floor(p / 4.0) * 4.0, f = (p - c) / 4.0;
+  return mix(mix(heave(c), heave(c + vec2(4.0, 0.0)), f.x), mix(heave(c + vec2(0.0, 4.0)), heave(c + 4.0), f.x), f.y);
+}
 ${SKY_GLSL}
 ${FOG_GLSL}
 void main() {
@@ -30,7 +42,11 @@ void main() {
   vec2 q = position.xy;
   float k = a.w;
   vKind = vec2(k, 0.0);
-  if (k < 0.5) p += vec3(q.x * b.x, uLevel - a.y, q.y * b.y);
+  vHeave = 0.0;
+  if (k < 0.5) {
+    p += vec3(q.x * b.x, uLevel - a.y, q.y * b.y);
+    if (uLavaRun.w > 0.0) { vHeave = sheet(p.xz); p.y += vHeave * uLavaRun.w; }
+  }
   else if (k < 1.5) { // a side of a fall: the two corners along x or z, and its height
     p += vec3(q.x * b.x, q.y * b.z, q.x * b.y);
   } else { // a shore stone's top, or a side of it
@@ -52,10 +68,14 @@ uniform vec4 uFlow;
 uniform float uTime;
 uniform vec3 uTintMul;
 uniform vec4 uLightP;
+uniform sampler2D uCurrent;
+uniform vec4 uBubble[${BUBBLES}]; // x, z, age 0..1 (over 1: none), size
 varying vec3 vP;
 varying vec2 vKind;
 varying vec4 vFog;
+varying float vHeave;
 ${TONE_GLSL}
+${LAVA_GLSL}
 vec3 tex(vec4 r, vec2 p) {
   vec2 s = r.zw - r.xy;
   return textureGrad(map, r.xy + fract(p) * s, dFdx(p) * s, dFdy(p) * s).rgb;
@@ -65,15 +85,31 @@ void main() {
   vec3 c;
   if (vKind.x < 0.5) {
     vec2 p = vP.xz;
-    // slow rafts of cooling crust, bright seams between them
-    vec2 w = p * 0.105 + vec2(sin(p.y * 0.09 + t * 0.05), cos(p.x * 0.08 - t * 0.04)) * 0.7 + vec2(t * 0.012, -t * 0.017);
-    float raft = sin(w.x * 2.1 + sin(w.y * 1.7) * 1.4) * sin(w.y * 2.3 - sin(w.x * 1.3) * 1.2);
-    float seam = 1.0 - smoothstep(0.0, 0.2, abs(raft - 0.18));
-    vec3 a = tex(uStill, p * 0.25 + vec2(t * 0.008, -t * 0.006));
-    vec3 e = tex(uStill, vec2(p.x * 0.41 + p.y * 0.28, p.y * 0.41 - p.x * 0.28) + vec2(0.31 - t * 0.012, 0.57 + t * 0.01));
-    c = max(a, e) * 0.5 + min(a, e) * 0.5;
-    c = mix(c * 0.92, c * vec3(0.4, 0.3, 0.32) + vec3(0.03, 0.012, 0.014), smoothstep(0.16, 0.62, raft));
-    c += vec3(1.0, 0.5, 0.12) * seam * (0.2 + 0.14 * sin(t * 1.3 + p.x * 0.4 + p.y * 0.3));
+    vec4 w = texture2D(uCurrent, p * ${(1 / CURRENT_WIDE).toFixed(8)});
+    vec2 v = w.xy * 2.0 - 1.0, gx = dFdx(p), gy = dFdy(p);
+    float second;
+    vec4 at = lavaAt(p, v, w.z, second);
+    // molten, seen between the plates
+    vec2 s = uStill.zw - uStill.xy;
+    vec3 hot = mix(textureGrad(map, uStill.xy + fract(at.xy * 0.375) * s, gx * 0.375 * s, gy * 0.375 * s).rgb, textureGrad(map, uStill.xy + fract(at.zw * 0.375) * s, gx * 0.375 * s, gy * 0.375 * s).rgb, second);
+    float cool = smoothstep(0.18, 0.86, w.w + 0.12 * sin(t * 0.09 + w.z * 9.0) - 0.16 * uLavaHot.w);
+    c = lavaSkin(at, second, cool, hot, gx, gy);
+    // a long swell reads by its light: warmer on its back, darker in its hollow
+    c *= 1.0 + 0.2 * (vHeave + 0.42);
+    for (int i = 0; i < ${BUBBLES}; i++) {
+      vec4 u = uBubble[i];
+      if (u.z > 1.0) continue;
+      vec2 q = floor((p - u.xy) * 8.0 + 0.5) / 8.0;
+      float d = length(q);
+      if (u.z < 0.62) { // swells: a dark skin, stretched thin and hot at its edge and top
+        float r = u.w * sqrt(u.z / 0.62), in_ = 1.0 - smoothstep(r - 0.05, r + 0.02, d);
+        float edge = in_ * smoothstep(r * 0.62, r, d), top = in_ * (1.0 - smoothstep(0.0, r * 0.5, length(q + vec2(0.0, r * 0.3))));
+        c = mix(c, c * 0.62 + uLavaDark, in_ * 0.7) + uLavaCrack.rgb * (edge * 0.4 + top * 0.3 * u.z);
+      } else { // gone: what was under it glows, and a ring runs out
+        float g = (u.z - 0.62) / 0.38, r = u.w * (1.0 + g * 1.5);
+        c += uLavaCrack.rgb * ((1.0 - g) * (1.0 - g) * 0.6 * (1.0 - smoothstep(u.w * 0.5, u.w, d)) + (1.0 - g) * 0.3 * (1.0 - smoothstep(0.0, 0.14, abs(d - r))));
+      }
+    }
   } else if (vKind.x < 1.5) {
     // running up: long bright threads, faster than any fall
     vec2 p = vec2(vP.x + vP.z, vP.y - t * 2.6);
@@ -109,6 +145,13 @@ export class SeaMesh {
   private flow: { x: number; y0: number; y1: number; z: number }[] = [];
   private readonly shore = new THREE.Vector4();
   private readonly level = { value: 0 };
+  private masks = new Map<string, Uint8Array>();
+  private readonly current = new Current((cx, cz) => this.masks.get(`${cx},${cz}`) ?? null);
+  /** where bubbles stand: x, z, how far along, how wide */
+  private readonly bubbles = Array.from({ length: BUBBLES }, () => new THREE.Vector4(0, 0, 9, 0));
+  private bubbleT = 2;
+  /** one has burst (x, height, z): sparks and a sound */
+  onPop: ((x: number, y: number, z: number, size: number) => void) | null = null;
 
   constructor(private scene: THREE.Scene, private env: Record<string, THREE.IUniform>, atlas: THREE.Texture) {
     const g = new THREE.InstancedBufferGeometry();
@@ -117,7 +160,8 @@ export class SeaMesh {
     this.buf = this.newBuffer(g);
     g.instanceCount = 0;
     const m = new THREE.ShaderMaterial({
-      uniforms: { ...env, map: { value: atlas }, uLevel: this.level, uShore: { value: this.shore }, uStill: env.uLavaStill, uFlow: env.uLavaFlow },
+      uniforms: { ...env, map: { value: atlas }, uLevel: this.level, uShore: { value: this.shore }, uStill: env.uLavaStill, uFlow: env.uLavaFlow,
+        ...LAVA_UNIFORMS, uCurrent: { value: this.current.texture }, uBubble: { value: this.bubbles } },
       vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide,
     });
     this.mesh = new THREE.Mesh(g, m);
@@ -141,7 +185,7 @@ export class SeaMesh {
 
   hide(): void {
     this.mesh.visible = false;
-    if (this.parts.size) { this.parts.clear(); this.changed = true; }
+    if (this.parts.size) { this.parts.clear(); this.masks.clear(); this.current.clear(); this.changed = true; }
   }
 
   /** `warn` 0..1 lights the shore stones ring by ring around (x, z). */
@@ -152,7 +196,34 @@ export class SeaMesh {
     this.t -= dt;
     if (this.t <= 0) { this.t = 0.1; this.scan(world); }
     if (this.changed) this.fill();
+    this.current.update(dt);
+    this.simmer(dt, x, z);
   }
+
+  /** Height of the surface at a spot, as it is drawn. */
+  heightAt(x: number, z: number): number { return this.level.value + heave(x, z); }
+
+  /** Now and then a bubble comes up near the player, stands for a moment and bursts. */
+  private simmer(dt: number, x: number, z: number): void {
+    const stir = LAVA_UNIFORMS.uLavaHot.value.w, still = LAVA_UNIFORMS.uLavaRun.value.w === 0;
+    for (const b of this.bubbles) {
+      if (b.z > 1) continue;
+      const was = b.z;
+      b.z += dt / (1.5 + b.w);
+      if (was < 0.62 && b.z >= 0.62) this.onPop?.(b.x, this.heightAt(b.x, b.y), b.y, b.w);
+      if (b.z > 1) b.z = 9;
+    }
+    this.bubbleT -= dt * (1 + stir * 2);
+    if (this.bubbleT > 0 || still) return;
+    this.bubbleT = 1.6 + Math.random() * 3.4;
+    const free = this.bubbles.find((b) => b.z > 1);
+    if (!free) return;
+    for (let k = 0; k < 8; k++) {
+      const u = Math.random() * 6.283, r = 3 + Math.random() * 15, X = x + Math.cos(u) * r, Z = z + Math.sin(u) * r;
+      if ([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([i, j]) => this.isSea(X + i, Z + j))) { free.set(X, Z, 0, 0.3 + Math.random() * 0.45); return; }
+    }
+  }
+  private isSea(x: number, z: number): boolean { const X = Math.floor(x), Z = Math.floor(z), m = this.masks.get(`${X >> 4},${Z >> 4}`); return !!m && m[(X & 15) | ((Z & 15) << 4)] === 1; }
 
   /** Read the chunks that came, changed or went, a few at a time. */
   private scan(world: World): void {
@@ -166,7 +237,9 @@ export class SeaMesh {
         if (p.version === c.version || left <= 0) continue;
       } else if (left <= 0) continue;
       left--;
-      this.parts.set(c.key, { version: c.version, seen: true, data: read(c) });
+      const data = read(c), sea = seaOf(mask0), k = `${c.cx},${c.cz}`, old = this.masks.get(k);
+      this.parts.set(c.key, { version: c.version, seen: true, data });
+      if (!old || old.some((v, i) => v !== sea[i])) { this.masks.set(k, sea); this.current.touched(c.cx, c.cz); }
       this.changed = true;
     }
     for (const [k, p] of this.parts) if (!p.seen) { this.parts.delete(k); this.changed = true; }
@@ -197,23 +270,27 @@ export class SeaMesh {
   get count(): number { return this.mesh.geometry.instanceCount; }
 
   dispose(): void {
+    this.current.dispose();
     this.scene.remove(this.mesh);
     this.mesh.geometry.dispose(); this.mesh.material.dispose();
   }
 }
 
-const mask = new Uint8Array(CX * CZ);
+const mask = new Uint8Array(CX * CZ), mask0 = new Uint8Array(CX * CZ);
+const seaOf = (m: Uint8Array): Uint8Array => new Uint8Array(m);
 /** One chunk's rectangles: sea, falls, shore stones. */
 function read(c: Chunk): Float32Array {
   const d = c.data, out: number[] = [], bx = c.cx * CX, bz = c.cz * CZ;
   let any = false;
   mask.fill(0);
   for (let i = 0; i < 256; i++) for (let y = HIGH_Y; y > HIGH_Y - 16; y--) if (d[i | (y << 8)] === N.TIDE) { mask[i] = 1; any = true; break; }
+  mask0.set(mask);
   if (any) for (let z = 0; z < CZ; z++) for (let x = 0; x < CX; x++) {
     if (!mask[x | (z << 4)]) continue;
     let w = 1, h = 1;
-    while (w < CUT && x + w < CX && mask[(x + w) | (z << 4)]) w++;
-    grow: while (h < CUT && z + h < CZ) { for (let i = 0; i < w; i++) if (!mask[(x + i) | ((z + h) << 4)]) break grow; h++; }
+    const W = CUT - (x % CUT), H = CUT - (z % CUT); // (to the next line)
+    while (w < W && x + w < CX && mask[(x + w) | (z << 4)]) w++;
+    grow: while (h < H && z + h < CZ) { for (let i = 0; i < w; i++) if (!mask[(x + i) | ((z + h) << 4)]) break grow; h++; }
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) mask[(x + i) | ((z + j) << 4)] = 0;
     out.push(bx + x, 0, bz + z, 0, w, h, 0, 0);
   }

@@ -27,6 +27,9 @@ export class Tide {
   /** the surface, and the highest cell that is lava now */
   level = LOW_LEVEL;
   top = Math.floor(LOW_LEVEL - 0.5);
+  /** how far the drawn surface stands off its level at a spot (gfx/Lava.ts; nothing without a picture) */
+  heave: (x: number, z: number) => number = () => 0;
+  surface(x: number, z: number): number { return this.level + this.heave(x, z); }
 
   /** Let `dt` seconds pass. */
   advance(dt: number): void {
@@ -56,6 +59,11 @@ export class Tide {
   get untilRise(): number { const s = TIDE_LOW - this.t; return s > 0 ? s : s + TIDE_ROUND; }
   /** 0..1 through the warning before it climbs (0 = no warning). */
   get warning(): number { const s = TIDE_LOW - this.t; return s > 0 && s <= TIDE_WARN ? 1 - s / TIDE_WARN : 0; }
+  /** 0 while it stands, up to 1 in the middle of a rise or a fall. */
+  get moving(): number {
+    const k = this.phase === 'rising' ? (this.t - TIDE_LOW) / TIDE_MOVE : this.phase === 'falling' ? (this.t - TIDE_LOW - TIDE_MOVE - TIDE_HIGH) / TIDE_MOVE : 0;
+    return k > 0 && k < 1 ? Math.min(1, 4 * k * (1 - k) * 1.25) : 0;
+  }
   /** 0 at low tide, 1 at high. */
   get height(): number { return (this.level - LOW_LEVEL) / (HIGH_LEVEL - LOW_LEVEL); }
 }
