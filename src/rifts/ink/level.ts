@@ -274,6 +274,12 @@ export class Ink extends Level implements Inked {
     return true;
   }
 
+  override wants(): boolean {
+    const p = this.run.player, d = this.run.view.pointing;
+    if (this.run.home || !this.run.view.away || this.ink <= 0) return false;
+    const du = d ? -d.x : Math.sin(p.yaw) >= 0 ? 1 : -1, dy = d ? d.y : 0.12;
+    return this.pieces.wants(this.u + du * AHEAD, p.pos.y + 1 + dy * AHEAD, RX, RY);
+  }
   override ability(): boolean {
     if (this.run.home) return this.blank?.over(this.run.player.pos.x) ? this.pour() : this.deep!.paint();
     const run = this.run, p = run.player, eye = this.dragon.stroke();

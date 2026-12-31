@@ -190,7 +190,10 @@ export class Crew implements Here {
   }
 
   /** Is the hand, or the eye, on them? The right button is the rift's own power as well, and they stand where that is needed. */
-  private meant(s: Someone): boolean {
+  private meant(s: Someone): boolean { return this.run.player.onGround && this.aimed(s) && (this.news(s) || !this.run.level.wants()); } // (in the middle of a jump nobody means to chat)
+  /** Have they anything to say that has not been said? */
+  private news(s: Someone): boolean { return s.who.lines.some((l) => !l.again && !this.has(`s:${s.who.id}:${l.id}`) && (!l.when || l.when(this))); }
+  private aimed(s: Someone): boolean {
     const p = this.run.player, view = this.run.view, d = p.aimDir(), y = p.pos.y + p.eyeHeight();
     let x = s.pos.x - p.pos.x, z = s.pos.z - p.pos.z;
     const dy = s.pos.y + 1 * s.up - y;

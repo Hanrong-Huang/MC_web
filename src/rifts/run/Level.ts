@@ -130,6 +130,8 @@ export abstract class Level {
   gust(_x: number, _y: number, _z: number, _d: { x: number; y: number; z: number }, _reach: number): void { /* nothing flies */ }
   /** its power is something held: a short tap of the button is free for talking */
   readonly holds: boolean = false;
+  /** Something lies where the hand points that the power is meant for (then who has nothing new to say lets it by). */
+  wants(): boolean { return false; }
   /** time runs back just now: what will strike again does it at once */
   get turning(): boolean { return false; }
   /** May the player walk through this one just now? (somebody who is being taken back where they came from can't give way) */

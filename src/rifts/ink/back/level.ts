@@ -205,6 +205,12 @@ export class Back extends Level implements Inked {
 
   // --- throwing ink, and drawing it out --------------------------------------------------------------------
 
+  override wants(): boolean {
+    const p = this.run.player, d = this.run.view.pointing;
+    if (!this.run.view.away || this.ink <= 0) return false;
+    const u = this.u + (d ? -d.x : Math.sin(p.yaw) >= 0 ? 1 : -1) * AHEAD, y = p.pos.y + 1 + (d ? d.y : 0.12) * AHEAD, off = (v: number, a: number, b: number): number => (v < a ? a - v : v > b ? v - b : 0);
+    return this.lines.all.some((l) => this.lines.there(l) && (off(u, l.p.u0, l.p.u1) / RX) ** 2 + (off(y, l.p.y0, l.p.y1 + 1) / RY) ** 2 <= 1);
+  }
   override ability(): boolean {
     const run = this.run, p = run.player;
     if (run.view.moving || !run.view.away) return false;
