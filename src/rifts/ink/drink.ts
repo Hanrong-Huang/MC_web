@@ -85,10 +85,10 @@ export class Drink {
     // people
     for (const a of run.actors.list) {
       if (a.dead || a.n.dragon || !this.reaches(uOf(a.pos.x), a.my, a.kind.box.w / 2)) continue;
-      if (a.kind.id === 'brolly' && !a.n.bare) { a.n.pull = (a.n.pull ?? 0) + dt; busy = true; this.stream(a.pos.x, a.my + 0.3, x, y, dt * 40, true); if (a.n.pull > SHADE) { strip(a, run); this.log.shades++; this.lv.did.pulled++; } continue; }
+      if (a.kind.id === 'brolly' && !a.n.bare) { this.mine(a); a.n.pull = (a.n.pull ?? 0) + dt; busy = true; this.stream(a.pos.x, a.my + 0.3, x, y, dt * 40, true); if (a.n.pull > SHADE) { strip(a, run); this.log.shades++; this.lv.did.pulled++; } continue; }
       const inked = a.kind.id === 'seal' ? a.state === 'stuck' : a.n.held > 0 && a.stun > 0;
       if (!inked) continue;
-      busy = true;
+      busy = true; this.mine(a);
       a.n.pull = (a.n.pull ?? 0) + dt;
       this.stream(a.pos.x, a.my, x, y, dt * 60);
       if (a.kind.weight < 0.8) a.vel.x += Math.sign(x - a.pos.x) * dt * 14;
@@ -101,6 +101,8 @@ export class Drink {
     if ((this.hum -= dt) <= 0) { this.hum = 0.3; run.sfx('wash', { vol: busy ? 0.4 : 0.16, pitch: 7 + Math.min(6, this.t * 4) }); }
     if (!busy) { const d = this.dir(), a = (Math.random() - 0.5) * 1.6, c = Math.cos(a), s = Math.sin(a), r = 2 + Math.random() * 3; this.stream(x - (d.u * c - d.y * s) * r, y + (d.u * s + d.y * c) * r, x, y, dt * 34, false, 0.35); }
   }
+  /** With friends: whoever draws at one has it (a great one stays where it is played). */
+  private mine(a: Actor): void { const q = this.lv.host.party; if (!q || q.owns(a) || a.kind.weight >= 0.8) return; const t = a.stun; if (q.claim(a, true)) a.stun = Math.max(t, 0.6); }
   /** The ink goes, and takes them along. */
   private pop(a: Actor): void {
     const lv = this.lv, run = lv.host, p = run.player, marks = a.n.marks ?? 0;
@@ -110,6 +112,7 @@ export class Drink {
     const s = Math.sign(a.pos.x - p.pos.x) || 1;
     for (let i = 0, n = particles.amount(26); i < n; i++) { const u = Math.random() * 6.28, v = 3 + Math.random() * 6; particles.add({ kind: P.INK, x: a.pos.x, y: a.my, z: 9 + Math.random(), vx: Math.cos(u) * v - s * 3, vy: Math.sin(u) * v, life: 0.35 + Math.random() * 0.25, size: 0.186, grow: 0.062, r: i % 3 ? 0.02 : 0.1, g: i % 3 ? 0.022 : 0.35, b: i % 3 ? 0.03 : 0.5, a: 0.95, drag: 2, lit: LIT.SELF, outT: 0.2 }); }
     run.actors.hit(a, { dmg: (a.kind.id === 'seal' ? 26 : BURST) + MARK * marks, x: a.pos.x + s, z: a.pos.z, push: 4, lift: 6, heavy: true, stop: 0.05, from: 'world' });
+    if (run.party && !run.party.owns(a)) run.party.level('pop', a.net?.id);
     run.combat.chain();
     run.sfx('hitHeavy', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: Math.min(12, this.burst * 2), vol: 0.8 });
     run.shake(0.18, 0.05 + 0.03 * Math.min(5, this.burst));

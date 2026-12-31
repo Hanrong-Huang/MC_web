@@ -42,6 +42,13 @@ export class Flight implements Feat {
     if (on) { for (let i = 0; i < NODES; i++) { this.body.at[i * 3] = p.x + i * 0.1; this.body.at[i * 3 + 1] = p.y + 2; this.body.at[i * 3 + 2] = WALK - 3; } this.body.update(0); } else this.hide();
   }
 
+  /** A friend's: it is only to be seen, their game says whom it strikes. */
+  guest = false;
+  /** on its way (a guest) */
+  get out(): boolean { return this.body.root.visible; }
+  /** ... along the way they tell */
+  comes(at: [number, number][]): void { this.guest = true; this.trace(at); this.s = this.drip = 0; this.body.root.visible = true; this.body.fade = 1; this.run.sfx('roar', { x: at[0][0], y: at[0][1], z: WALK, pitch: 5, vol: 0.55 }); splash(at[0][0], at[0][1], 18); }
+
   start(): void {
     const run = this.run, p = run.player, x = p.pos.x, y = p.pos.y + 1.1, seen = run.view.pointing, w = seen && Math.abs(seen.x) > 0.15 ? Math.sign(seen.x) : -Math.sin(run.view.heading) >= 0 ? 1 : -1;
     const foes = run.actors.list.filter((a) => !a.dead && run.level.counts(a) && Math.abs(a.pos.x - x) < FAR && Math.abs(a.my - y) < 11).sort((a, b) => (a.pos.x - b.pos.x) * w), b = run.level.boss;
@@ -53,7 +60,7 @@ export class Flight implements Feat {
     for (const a of foes.reverse()) at.push([a.pos.x, a.my + 0.2]);
     const back = Math.min(...foes.map((a) => (a.pos.x - x) * w), -4);
     at.push([x + w * (back - EDGE), y + 2.4], [x + w * (back - EDGE * 2.2), y + 9], [x + w * (back - EDGE * 3), y + 20]);
-    this.trace(at);
+    this.trace(at); run.party?.level('flight', at.map((q) => q.map((v) => Math.round(v * 10) / 10)));
     this.meets = b && b.phase > 0 && !b.spent ? this.way.find((q) => Math.hypot(q[0] - at[4][0], q[1] - at[4][1]) < 0.01)?.[2] ?? 0 : 0;
     this.s = 0; this.struck.clear(); this.jarred = 0; this.drip = 0; this.body.root.visible = true; this.body.fade = 1;
     run.host.renderer.triggerSwing(); run.combat.shown = 2; run.combat.age = 0;
@@ -96,7 +103,7 @@ export class Flight implements Feat {
     // drops off its back
     for (this.drip += (this.s - was) * 1.5; this.drip > 1; this.drip--) { const i = Math.floor(Math.random() * NODES * 0.8) * 3; if (this.s > i / 3 * GAP * SIZE) particles.add({ kind: P.INK, x: a[i], y: a[i + 1] - 0.3, z: a[i + 2], vx: (Math.random() - 0.5) * 2, vy: -Math.random() * 2, vz: 0, life: 0.5, size: 0.12 + Math.random() * 0.12, grow: -0.04, r: 0.02, g: 0.02, b: 0.026, a: 0.9, grav: 9, drag: 0.4 }); }
     // whoever its head goes through
-    for (let q = was; q < this.s; q += 0.5) {
+    if (!this.guest) for (let q = was; q < this.s; q += 0.5) {
       this.at(q, o);
       for (const f of [...run.actors.list]) {
         if (f.dead || !run.level.counts(f) || Math.hypot(f.pos.x - o.x, (f.my - o.y) * 0.8) > 1.5 + f.kind.box.w / 2 || this.s - (this.struck.get(f) ?? -99) < 9) continue;

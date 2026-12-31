@@ -401,6 +401,8 @@ export class Party {
     p.untouchable = true; this.safeT = 1.6;
     this.run.combat.reset(); this.run.sfx('camp'); this.ui.up(by); this.say();
   }
+  /** It is won while you lie there: up with you. */
+  lift(): void { if (this.lying >= 0) this.rise([...this.mates.values()].find((m) => m.here && !m.dead)?.name ?? ''); }
   /** Enough of lying there: to the camp. */
   give_up(): void { if (this.lying > 0.6) this.lying = LIE; }
   private wiped(gen: number): void { this.gen = gen; this.lying = -1; this.anew = true; this.run.wipe(); }
