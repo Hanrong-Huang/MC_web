@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { CX, CZ, type Chunk } from '../Chunk';
 import { FOG_GLSL, SKY_GLSL, TONE_GLSL } from '../gfx/Env';
-import { HEAVE_GLSL, LAVA_GLSL, LAVA_UNIFORMS, heave } from '../gfx/Lava';
+import { HEAVE_GLSL, LAVA_GLSL, LAVA_LITE, LAVA_UNIFORMS, heave } from '../gfx/Lava';
 import type { World } from '../World';
 import { Current, CURRENT_WIDE } from './Current';
 import { HIGH_Y, N } from './ids';
@@ -91,7 +91,8 @@ void main() {
     vec4 at = lavaAt(p, v, w.z, second);
     // molten, seen between the plates
     vec2 s = uStill.zw - uStill.xy;
-    vec3 hot = mix(textureGrad(map, uStill.xy + fract(at.xy * 0.375) * s, gx * 0.375 * s, gy * 0.375 * s).rgb, textureGrad(map, uStill.xy + fract(at.zw * 0.375) * s, gx * 0.375 * s, gy * 0.375 * s).rgb, second);
+${LAVA_LITE ? /* glsl */ `    vec2 m = p * 0.375 + vec2(t * 0.012, -t * 0.009);
+    vec3 hot = textureGrad(map, uStill.xy + fract(m) * s, gx * 0.375 * s, gy * 0.375 * s).rgb;` : /* glsl */ `    vec3 hot = mix(textureGrad(map, uStill.xy + fract(at.xy * 0.375) * s, gx * 0.375 * s, gy * 0.375 * s).rgb, textureGrad(map, uStill.xy + fract(at.zw * 0.375) * s, gx * 0.375 * s, gy * 0.375 * s).rgb, second);`}
     float cool = smoothstep(0.18, 0.86, w.w + 0.12 * sin(t * 0.09 + w.z * 9.0) - 0.16 * uLavaHot.w);
     c = lavaSkin(at, second, cool, hot, gx, gy);
     // a long swell reads by its light: warmer on its back, darker in its hollow
@@ -104,10 +105,11 @@ void main() {
       if (u.z < 0.62) { // swells: a dark skin, stretched thin and hot at its edge and top
         float r = u.w * sqrt(u.z / 0.62), in_ = 1.0 - smoothstep(r - 0.05, r + 0.02, d);
         float edge = in_ * smoothstep(r * 0.62, r, d), top = in_ * (1.0 - smoothstep(0.0, r * 0.5, length(q + vec2(0.0, r * 0.3))));
-        c = mix(c, c * 0.62 + uLavaDark, in_ * 0.7) + uLavaCrack.rgb * (edge * 0.4 + top * 0.3 * u.z);
+        c = mix(mix(c, c * 0.62 + uLavaDark, in_ * 0.7), hot * uLavaHot.rgb * 1.15, edge * 0.85 + top * 0.6 * u.z);
       } else { // gone: what was under it glows, and a ring runs out
         float g = (u.z - 0.62) / 0.38, r = u.w * (1.0 + g * 1.5);
-        c += uLavaCrack.rgb * ((1.0 - g) * (1.0 - g) * 0.6 * (1.0 - smoothstep(u.w * 0.5, u.w, d)) + (1.0 - g) * 0.3 * (1.0 - smoothstep(0.0, 0.14, abs(d - r))));
+        c = mix(c, hot * uLavaHot.rgb * 1.3, (1.0 - g) * (1.0 - g) * (1.0 - smoothstep(u.w * 0.6, u.w, d)));
+        c += uLavaCrack.rgb * (1.0 - g) * 0.35 * (1.0 - smoothstep(0.0, 0.14, abs(d - r)));
       }
     }
   } else if (vKind.x < 1.5) {

@@ -7,7 +7,7 @@
 // the shadow lookup when sun shadows are on. With NO_HOLES it never discards, so
 // phone GPUs can skip every pixel that something nearer covers.
 
-import { LAVA_GLSL } from './Lava';
+import { LAVA_GLSL, LAVA_LITE } from './Lava';
 import { PET_GLOW_GLSL } from '../pets/glow';
 import { INK_GLSL, PENCIL_GLSL } from '../../rifts/ink/wash';
 import { SKY_GLSL, FOG_GLSL, TONE_GLSL, SHADOW_GLSL, LIGHT_UNIFORMS_GLSL, TINT_GLSL, VOLUME_GLSL } from './Env';
@@ -297,7 +297,7 @@ vec3 lavaColor(vec3 wdx, vec3 wdy) {
     vec2 idle = vec2(sin(p.y * 0.11 + 1.3), sin(p.x * 0.09)) * 0.4;
     float second;
     vec4 at = lavaAt(p, mix(idle, fd * min(1.0, 0.55 + spd), runs), 0.0, second);
-    vec3 hot = mix(lavaTex(uLavaStill, at.xy * 0.375, wdx.xz * 0.375, wdy.xz * 0.375), lavaTex(uLavaStill, at.zw * 0.375, wdx.xz * 0.375, wdy.xz * 0.375), second);
+${LAVA_LITE ? /* glsl */ `    vec3 hot = lavaTex(uLavaStill, p * 0.375 + vec2(t * 0.012, -t * 0.009), wdx.xz * 0.375, wdy.xz * 0.375);` : /* glsl */ `    vec3 hot = mix(lavaTex(uLavaStill, at.xy * 0.375, wdx.xz * 0.375, wdy.xz * 0.375), lavaTex(uLavaStill, at.zw * 0.375, wdx.xz * 0.375, wdy.xz * 0.375), second);`}
     float cool = 0.5 + 0.3 * sin(p.x * 0.21 + sin(p.y * 0.13 + t * 0.03) * 2.0) * sin(p.y * 0.17 + sin(p.x * 0.11 - t * 0.02) * 2.0);
     lc = lavaSkin(at, second, cool * (1.0 - 0.45 * runs), hot, wdx.xz, wdy.xz);
   } else if (kind < 1.5) {

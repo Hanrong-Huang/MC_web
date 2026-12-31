@@ -24,6 +24,9 @@ export const lava = {
   breath: 0.62,
 };
 
+/** a phone reads what is molten once, not once for each of the two pictures (it only shows in the cracks) */
+export const LAVA_LITE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+
 const U = {
   uLavaRaft: { value: null as THREE.Texture | null },
   /** how far it has run (in RUNs), its clock, evenness, depth of the heave */
