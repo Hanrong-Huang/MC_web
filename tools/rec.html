@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8"><title>Interface, step by step</title><style>body{margin:0;background:#333;overflow:hidden}iframe{border:0;position:absolute;transform-origin:0 0}</style><body><script>
 // ?r=<ui file>&b=<build>&t=<seconds from>&d=<seconds between>&n=<how many>&c=<across>&k=<scale>&bg=<colour>
 const q=new URLSearchParams(location.search),B=q.get('b')||'play',N=+(q.get('n')||9),C=+(q.get('c')||3),K=+(q.get('k')||.5);
-(async()=>{const U=await(await fetch(q.get('r')||'ui.json')).json(),css=await(await fetch(`css-${B}.json`)).json();
+(async()=>{const R=q.get('r')||'ui.json',F=await fetch(R),U=R.endsWith('gz')?JSON.parse(await new Response(F.body.pipeThrough(new DecompressionStream('gzip'))).text()):await F.json(),css=await(await fetch(`css-${B}.json`)).json();
 const touch=/touch-ui/.test(U.states[0]),T0=+(q.get('t')||0),dt=+(q.get('d')||.5);window.U=U;
 const ts=q.get('list')?q.get('list').split(',').map(Number):Array.from({length:N},(_,i)=>T0+i*dt);
 for(const[i,t]of ts.entries()){const f=document.createElement('iframe');f.style.cssText=`width:${U.w}px;height:${U.h}px;left:${i%C*U.w*K}px;top:${Math.floor(i/C)*U.h*K}px;transform:scale(${K})`;document.body.append(f);
