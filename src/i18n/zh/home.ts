@@ -33,6 +33,7 @@ const home: Record<string, string> = {
   'Get off first': '先下来', 'Not while flying': '飞着的时候不行', 'Not in water': '在水里不行',
   'Not enough room overhead': '头顶的空间不够',
   'Rests for another {n} s': '还要歇 {n} 秒',
+  'Nothing here to come down on': '下面没有能落脚的地方',
   'No room to paint here': '这里没有地方画',
   'Nothing to go back to yet': '还没有可以回去的地方',
   'You learnt {ability}. Tap the button over jump. {line}': '学会了{ability}。点跳跃键上面的按钮。{line}',

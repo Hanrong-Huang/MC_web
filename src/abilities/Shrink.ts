@@ -30,6 +30,7 @@ export class Eyes {
   private from = 0;
   private to = 0;
   shift = 0;
+  get busy(): boolean { return this.t < 1; }
   /** The body has just changed: `was` is how high over the feet the eyes were. */
   go(p: Player, was: number, full: number): void {
     if (reducedMotion()) { this.t = 1; this.shift = 0; return; }

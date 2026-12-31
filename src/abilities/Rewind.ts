@@ -35,6 +35,22 @@ export class Trail {
   back(i: number): Moment { return this.ring[(this.head - Math.min(i, this.n - 1) + SIZE * 2) % SIZE]; }
   get length(): number { return this.n; }
 
+  /** A place on the way back, `k` tenths of a second ago of `from`: the hops and turns of the way
+   *  rounded off, since it goes by eight times as fast; exact at both ends. */
+  along(k: number, from: number): Vec3 {
+    const wide = Math.min(3.5, k, from - k), o = this.at;
+    let sum = 0;
+    o.x = o.y = o.z = 0;
+    for (let i = -4; i <= 4; i++) {
+      const s = k + i * wide / 4, w = 1.1 - Math.abs(i) / 4, j = Math.max(0, Math.floor(s)), f = Math.max(0, s - j), a = this.back(j), b = this.back(Math.min(from, j + 1));
+      o.x += (a.x + (b.x - a.x) * f) * w; o.y += (a.y + (b.y - a.y) * f) * w; o.z += (a.z + (b.z - a.z) * f) * w;
+      sum += w;
+    }
+    o.x /= sum; o.y /= sum; o.z /= sum;
+    return o;
+  }
+  private at: Vec3 = { x: 0, y: 0, z: 0 };
+
   /** The oldest of them where a body still fits, or null. */
   target(free: (m: Moment) => boolean): number | null {
     for (let i = this.n - 1; i >= Math.min(3, this.n - 1); i--) if (free(this.back(i))) return i;

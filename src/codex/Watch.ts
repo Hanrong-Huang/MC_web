@@ -117,10 +117,11 @@ export class Watch {
 
   /** Two abilities at once, in the kind of place they are made for. */
   private pair(): void {
-    const a = this.h.abilities, on = a?.on, over = a?.over;
-    if (!on || !over) return;
-    const id = pairId(on.id, over);
-    if (id && !this.book.been(`pair:${id}`) && this.suits(id, on.id)) this.book.found(`pair:${id}`);
+    // (some are over within a moment: the abilities keep a list)
+    for (const [first, then] of this.h.abilities?.tried.splice(0) ?? []) {
+      const id = pairId(first, then);
+      if (id && !this.book.been(`pair:${id}`) && this.suits(id, first)) this.book.found(`pair:${id}`);
+    }
   }
   private suits(id: PairId, first: string): boolean {
     const { world: w, player: p } = this.h, x = Math.floor(p.pos.x), y = Math.floor(p.pos.y + 0.9), z = Math.floor(p.pos.z);

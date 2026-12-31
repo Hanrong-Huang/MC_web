@@ -3,7 +3,7 @@
 // heavier. The head stays upright: only the way there may have turned you over.
 
 import { isSolid } from '../engine/Blocks';
-import { reducedMotion, smoother } from '../engine/ease';
+import { clamp01, reducedMotion, smoother } from '../engine/ease';
 import type { Player } from '../engine/Player';
 import type { World } from '../engine/World';
 import { CY } from '../engine/Chunk';
@@ -14,7 +14,7 @@ const UP = 20, HANG = 0.34, BACK = 0.4, TOP = 46;
 
 export type Phase = 'rise' | 'hang' | 'drop' | 'back' | 'still';
 export class Slam {
-  phase: Phase = 'hang';
+  phase: Phase = 'still';
   t = 0;
   /** blows so far */
   n = 0;
@@ -22,6 +22,7 @@ export class Slam {
   /** the way down, for the way up */
   private fell: { x: number; y: number; z: number }[] = [];
   private y = 0;
+  private v0 = 0;
   /** the ground under you, for the sign on it */
   readonly mark = { x: 0, y: 0, z: 0 };
 
@@ -34,8 +35,9 @@ export class Slam {
   }
 
   private go(f: Phase): void {
+    const was = this.phase;
     this.phase = f; this.t = 0;
-    if (f === 'drop') this.fell.length = 0;
+    if (f === 'drop') { this.fell.length = 0; this.v0 = this.n === 0 && was !== 'hang' ? Math.max(-12, Math.min(13, this.p.vel.y)) : 0; }
     if (f === 'hang') this.y = this.p.pos.y;
     this.onPhase(f);
   }
@@ -78,12 +80,12 @@ export class Slam {
           if (this.t <= 2.2) this.blow(); else this.done = true;
           break;
         }
-        // it begins softly and then lets go
-        p.vel.y = -Math.min(TOP, 5 + 95 * this.t);
+        // it grows out of whatever you were doing (going up still, or hanging there), and then lets go
+        p.vel.y = Math.max(-TOP, this.v0 - 100 * this.t);
         break;
       }
       case 'back': {
-        const l = this.fell, k = Math.min(1, this.t / BACK), i = (l.length - 1) * (1 - smoother(k)), a = l[Math.floor(i)], b = l[Math.ceil(i)], f = i - Math.floor(i);
+        const l = this.fell, k = Math.min(1, this.t / BACK), i = (l.length - 1) * clamp01(1 - smoother(k)), a = l[Math.floor(i)], b = l[Math.ceil(i)], f = i - Math.floor(i);
         p.pos.x = a.x + (b.x - a.x) * f; p.pos.y = a.y + (b.y - a.y) * f; p.pos.z = a.z + (b.z - a.z) * f;
         p.vel.x = p.vel.y = p.vel.z = 0; p.onGround = false;
         if (k >= 1) this.go('hang');

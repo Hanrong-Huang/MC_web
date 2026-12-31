@@ -77,6 +77,8 @@ export class Abilities {
   /** the one that runs, and the one laid over it */
   on: Running | null = null;
   over: AbilityId | null = null;
+  /** pairs used since somebody last looked (the almanac) */
+  readonly tried: [AbilityId, AbilityId][] = [];
   readonly rest: Record<AbilityId, number> = { flip: 0, brush: 0, rewind: 0, shrink: 0 };
   /** (what the rest began at, for the ring) */
   readonly restOf: Record<AbilityId, number> = { flip: 1, brush: 1, rewind: 1, shrink: 1 };
@@ -95,6 +97,8 @@ export class Abilities {
   then: AbilityId | null = null;
   private keep = 0;
   private pin = 0;
+  /** the second of two that have nothing of their own, as soon as the first has let go of the eyes */
+  private later: AbilityId | null = null;
   /** a press that came a little early */
   private early = 0;
   /** 1 as ever, less while the wheel is open; and the time the hand on the key feels */
@@ -301,10 +305,16 @@ export class Abilities {
     if (on.age < SLIP) return false; // (twice by accident: the second is not spent)
     const b = this.partner();
     if (this.over || !b) { if (on.id !== 'rewind') this.end(); return true; }
-    if (!pairs(on.id, b)) { this.end(); return !this.on && this.start(b); } // (nothing of their own yet: one after the other)
+    if (!pairs(on.id, b)) { // (nothing of their own yet: one after the other)
+      this.end();
+      if (this.on) return false;
+      if (this.eyes.busy) { this.later = b; return true; } // (grown first)
+      return this.start(b);
+    }
     const both = (x: AbilityId, y: AbilityId): boolean => (on.id === x && b === y) || (on.id === y && b === x);
     if (both('flip', 'rewind') ? !this.bell() : both('brush', 'rewind') ? !this.blade() : !this.ink(b)) return false;
     if (this.on) this.over = b;
+    this.tried.push([on.id, b]);
     if (this.taught < 1) this.taught = 1;
     this.badge.kick();
     return true;
@@ -322,12 +332,19 @@ export class Abilities {
   private bell(): boolean {
     const p = this.host.player, high = p.up < 0 || (!p.onGround && this.sky >= 0);
     if (p.swimming || p.flying) return this.no(m('Not in water'));
-    if (p.up < 0) this.turn(false); // (the one time the view turns: from here on you stay upright)
+    if (!this.footing()) return this.no(m('Nothing here to come down on'));
+    if (p.up < 0) { const v = p.onGround ? 0 : -p.vel.y; this.turn(false); p.vel.y = v; } // (the one time the view turns: from here on you stay upright)
     this.sky = -1; this.falling = false;
     p.untouchable = true;
     this.slam = new Slam(p, this.host.world, high, (n) => this.struck(n), (f) => this.phase(f));
     this.on!.t = this.on!.total = 9;
     return true;
+  }
+  /** Something firm below, before anything that burns? */
+  private footing(): boolean {
+    const { world, player: p } = this.host, x = Math.floor(p.pos.x), z = Math.floor(p.pos.z);
+    for (let y = Math.floor(p.pos.y + 0.01) - 1; y > 0; y--) { const id = world.getBlock(x, y, z); if (id === B.LAVA || id === B.FIRE) return false; if (isSolid(id) || isWet(id)) return true; }
+    return false;
   }
   private phase(f: Phase): void {
     const h = this.host, p = h.player, s = this.slam;
@@ -354,10 +371,11 @@ export class Abilities {
       if (!this.foe(e)) continue;
       const dx = e.pos.x - x, dz = e.pos.z - z, d = Math.max(0, Math.hypot(dx, dz) - e.box.w / 2);
       if (d > b.r || Math.abs(e.pos.y - y) > 2.6) continue;
-      ent.hurt(e, Math.max(1, Math.round(b.dmg * (1 - 0.5 * d / b.r))), dx || 0.1, dz, p, n === 2);
+      ent.hurt(e, Math.max(1, Math.round(b.dmg * (1 - 0.5 * d / b.r))), dx || 0.1, dz, p);
       if (e.dead) continue;
-      // (up rather than away, and slow for a while: the next one finds them)
-      e.vel.x *= 0.25; e.vel.z *= 0.25; e.vel.y = 5 + n;
+      // (up rather than away, and slow for a while: the next one finds them; but out of your face)
+      const l = Math.hypot(dx, dz) || 1, out = l < 2 ? 6 : 1.5;
+      e.vel.x = (dx || 0.1) / l * out; e.vel.z = dz / l * out; e.vel.y = 5 + n;
       e.stopT = Math.max(e.stopT, 0.05 + n * 0.02); e.slow = Math.max(e.slow, 1.3);
     }
   }
@@ -459,7 +477,7 @@ export class Abilities {
   private drop(): void {
     const p = this.host.player;
     if (this.slam) this.landed();
-    this.sky = -1; this.flung.length = 0; this.cutting = null; this.ribbon.hide(); this.way.clear(); this.early = 0;
+    this.sky = -1; this.flung.length = 0; this.cutting = null; this.ribbon.hide(); this.way.clear(); this.early = 0; this.later = null;
     if (this.on) {
       if (this.on.id === 'shrink' && !body.set?.(p, false, this.host.world)) p.resize(1);
       this.tire(this.on.id, this.over ? PAIR_REST : ABILITIES[this.on.id].rest);
@@ -661,8 +679,8 @@ export class Abilities {
   private rewinding(dt: number): void {
     const r = this.reel!, p = this.host.player, t = this.trail;
     r.t += dt / (reducedMotion() ? 0.05 : REEL);
-    const end = r.t >= 1, k = end ? r.from : r.from * r.t * r.t * (3 - 2 * r.t), i = Math.floor(k), f = k - i, a = t.back(i), b = t.back(Math.min(r.from, i + 1));
-    p.pos.x = a.x + (b.x - a.x) * f; p.pos.y = a.y + (b.y - a.y) * f; p.pos.z = a.z + (b.z - a.z) * f;
+    const end = r.t >= 1, k = end ? r.from : r.from * r.t * r.t * (3 - 2 * r.t), q = t.along(k, r.from);
+    p.pos.x = q.x; p.pos.y = q.y; p.pos.z = q.z;
     p.vel.x = p.vel.y = p.vel.z = 0;
     p.clearFall();
     if (particles.room(0.7)) particles.add({ kind: P.PIXEL, x: p.pos.x + (Math.random() - 0.5) * 0.7, y: p.pos.y + Math.random() * 1.2, z: p.pos.z + (Math.random() - 0.5) * 0.7, life: 0.55, size: 0.07, grow: 0.02, ...BRASS[Math.floor(Math.random() * 3)], spin: 5, outT: 0.3 });
@@ -714,6 +732,7 @@ export class Abilities {
         if (!this.byTouch && !input.held('ability')) this.release();
       }
     }
+    if (this.later && !this.eyes.busy) { const b = this.later; this.later = null; if (!this.on && !(this.rest[b] > 0)) this.start(b); }
     if (this.early > 0 && !this.reel && !this.cutting && this.held < 0) { this.early -= dt; const a = this.first; if (this.on ? this.on.age >= SLIP : a && this.rest[a] <= 0) { this.early = 0; this.use(); } }
     if (this.reel) this.rewinding(dt);
     else if (this.slam) { this.slam.update(dt); if (this.slam.done) this.end(); } else {
