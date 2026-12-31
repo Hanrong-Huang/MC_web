@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf-8"><title>round</title><body style="margin:0;background:#222;color:#eee;font:13px monospace"><pre id="o" style="white-space:pre-wrap;margin:6px"></pre><script>
+// TEST PAGE ONLY: new > old > new > old > new with the pause button, same world. ?touch  ?arena
+const q=new URLSearchParams(location.search),T=q.has('touch'),A=q.has('arena'),o=document.getElementById('o'),f=document.createElement('iframe');
+f.style.cssText=`width:${T?844:1280}px;height:${T?390:720}px;border:0;display:block`;f.setAttribute('aria-hidden','true');
+f.src='../new/index.html?'+(T?'touch&':'')+(A?'':'play=生存')+'#'+(A?'try=beasts&at=3':'dev-nointro');document.body.prepend(f);
+const say=(...a)=>{o.textContent+=a.join(' ')+'\n';},W=()=>f.contentWindow,D=()=>f.contentDocument,G=()=>W().__game,nap=(t)=>new Promise(r=>setTimeout(r,t)),until=async(c,ms=40000)=>{const e=Date.now()+ms;while(Date.now()<e){try{if(c())return true;}catch{}await nap(80);}return false;};
+const see=(s)=>[...D().querySelectorAll(s)].find(e=>e.getClientRects().length);
+const key=(t,c,k=c)=>D().dispatchEvent(new (W().KeyboardEvent)(t,{code:c,key:k,bubbles:true,cancelable:true}));
+const ptr=(el,t,x,y,id=7)=>el.dispatchEvent(new (W().PointerEvent)(t,{bubbles:true,cancelable:true,clientX:x,clientY:y,pointerId:id,pointerType:'touch',button:0,isPrimary:true}));
+const tap=async(el)=>{const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;ptr(el,'pointerdown',x,y);await nap(60);ptr(el,'pointerup',x,y);el.click();};
+const state=()=>{const g=G(),p=g.player;return{look:/\/(new|old)\//.exec(W().location.pathname)[1],slot:g.slot,x:p.pos.x.toFixed(2),y:p.pos.y.toFixed(2),z:p.pos.z.toFixed(2),yaw:p.yaw.toFixed(2),hp:p.hp,mark:mark&&g.world.getBlock(...mark),time:Math.round(g.sky?.time??g.time??0),items:p.inventory.slots.map(s=>s?s.id+'x'+s.count:'').join(','),at:g.trial?.at};};
+let mark=null;
+(async()=>{
+ if(!await until(()=>G()?.state==='playing'||G()?.state==='paused')){say('NO START',G()?.state);return;} await nap(1500);
+ for(let i=0;i<4;i++){
+  const g=G(),p=g.player;let asked=0;
+  if(g.state==='paused'){const b=see('.btn-resume,.pause-resume');say('  opened paused',!!b);}
+  const x0=p.pos.x,z0=p.pos.z;
+  if(T){const z=D().querySelector('.touch-move-zone'),r=z.getBoundingClientRect(),x=r.left+90,y=r.bottom-90;ptr(z,'pointerdown',x,y,3);ptr(W(),'pointermove',x,y-40,3);await nap(900);ptr(W(),'pointerup',x,y-40,3);}
+  else{key('keydown','KeyW','w');await nap(900);key('keyup','KeyW','w');}
+  await nap(500);say(' walked',Math.hypot(p.pos.x-x0,p.pos.z-z0).toFixed(2));
+  if(!A){p.inventory.add(5,1);mark=[Math.floor(p.pos.x)+2+i,Math.floor(p.pos.y)+3,Math.floor(p.pos.z)];g.world.setBlock(...mark,5);}
+  await nap(200);
+  if(T)await tap(see('.tb-pause')||see('[data-icon="pause"]'));else{key('keydown','Escape');key('keyup','Escape');}
+  if(!await until(()=>see('.look-btn'),4000)){say('NO PAUSE MENU',g.state);if(!T){say('lock',!!D().pointerLockElement);}return;}
+  await nap(400);const was=state(),old=W();const L=see('.look-btn');say(i+1,was.look,'button:',L.textContent.trim());
+  let ask=0;const ev=new (W().Event)('beforeunload',{cancelable:true});
+  if(T)await tap(L);else L.click();
+  await until(()=>g.disposed,5000);W().dispatchEvent(ev);ask=ev.defaultPrevented;
+  if(!await until(()=>/\/(new|old)\//.exec(W().location.pathname)[1]!==was.look&&G()&&/playing|paused/.test(G().state))){say('NOT OPENED',W().location.href,G()?.state,D().body.innerText.slice(0,200));return;}
+  await nap(1200);const now=state(),bad=Object.keys(was).filter(k=>k!=='look'&&k!=='time'&&String(was[k])!==String(now[k])&&!(A&&'xyz'.includes(k))&&!(A&&k==='yaw'));
+  say('  ->',now.look,G().state,'browser asks:',ask,bad.length?'DIFFERENT '+bad.map(k=>k+' '+was[k]+' > '+now[k]).join('; '):'same world',now.slot,now.x,now.y,now.z,'mark',now.mark,'at',now.at,'errs',(W().__errs||[]).length,W().location.hash);
+ }
+ say('DONE');document.title='round done';
+})().catch(e=>say('ERR',e.stack));
+</script>
