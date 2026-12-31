@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { reducedMotion } from '../ease';
 
 /** blocks from one change of the drawn phase to the next (two take turns, so no plate is stretched far) */
-const RUN = 7;
+const RUN = 13;
 /** the picture of the plates: this many dots square, over this many blocks */
 const DOTS = 256, WIDE = 32;
 
@@ -94,8 +94,8 @@ vec4 lavaAt(vec2 p, vec2 v, float own, out float second) {
 vec3 lavaSkin(vec4 at, float second, float cool, vec3 hot, vec2 gx, vec2 gy) {
   const float k = ${(1 / WIDE).toFixed(6)};
   vec3 r0 = textureGrad(uLavaRaft, at.xy * k, gx * k, gy * k).rgb, r1 = textureGrad(uLavaRaft, at.zw * k, gx * k, gy * k).rgb;
-  // a plate's own cracks close as the other picture's open: nothing fades through
-  float d = min(r0.r + second * 0.7, r1.r + (1.0 - second) * 0.7);
+  // new cracks run through a plate before its old ones heal: nothing fades through, and it is never shut all over
+  float d = min(r0.r + 0.7 * smoothstep(0.42, 1.0, second), r1.r + 0.7 * smoothstep(0.42, 1.0, 1.0 - second));
   float tone = mix(r0.g, r1.g, smoothstep(0.3, 0.7, second)), fine = mix(r0.b, r1.b, second);
   float gap = mix(0.62, 0.1, cool) + 0.05 * uLavaHot.w;
   float crust = smoothstep(gap, gap + 0.09, d);
