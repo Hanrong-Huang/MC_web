@@ -42,10 +42,12 @@ export const shanxiao: Model = (k) => {
   k.bone('root', null, 0, 0, 0);
   // the one leg: a heavy haunch, a bare shank, a foot that points behind it
   k.bone('leg', 'root', 0, 14.5, 1.5).bone('knee', 'leg', 0, 8.4, -1).bone('foot', 'knee', 0, 1.8, 0.4);
-  k.box('leg', 0, 8, 0.4, 8.6, 7.4, 8, fur, coat()).box('leg', 0, 5.6, 0.2, 9.6, 6.4, 8.8, fur, shag(1), { cut: true });
-  k.box('knee', 0, 1.4, -0.2, 4.8, 7.6, 4.8, skin, { a: (f) => cut(f, '#a08a66', { step: 2, fill: 0.5 }) }).box('knee', 0, 6.4, -1, 4.2, 2.6, 4, skin, { f: (f) => f.p('#a08a66', 1, 0, 2, 1) });
-  k.box('foot', 0, 0, 2.8, 6.8, 2.4, 8.4, skin, { t: (f) => cut(f, '#a08a66', { step: 2 }) }).box('foot', 0, 0, -1.8, 3.4, 2, 2.4, skin);
-  for (const i of [-1, 0, 1]) k.box('foot', i * 2.1, 0, 7.6, 1.6, 1.8, 3.6, skin, undefined, { key: 'toe', rot: [0, i * 0.26, 0] }).box('foot', i * 2.7, 0, 10.2, 1, 1.2, 2.2, claw, undefined, { key: 'tc', rot: [0.1, i * 0.26, 0] });
+  const bare = flat('#a78a63', '#94774f', 0.14), crease = '#4a3826';
+  k.box('leg', 0, 10.4, 0.4, 7, 8.4, 7, fur, coat()).box('leg', 0, 9, 0.2, 7.8, 3.6, 7.6, fur, shag(1), { cut: true });
+  k.box('knee', 0, 1.6, -0.2, 3.8, 9.6, 3.8, bare, { a: (f) => cut(f, crease, { step: 3, fill: 0.4 }) }).box('knee', 0, 7.4, -1, 4.6, 3, 4.6, bare, { f: (f) => f.p(crease, 1, 1, 3, 1) });
+  // the heel leads and the toes trail: whoever tracks it walks the wrong way
+  k.box('foot', 0, 0, 3.6, 6.4, 2.4, 9, bare, { t: (f) => cut(f, crease, { step: 3, fill: 0.5 }) }).box('foot', 0, 0, -2.2, 4.4, 3, 3.4, bare, { f: (f) => f.p(crease, 0, f.h - 1, f.w, 1) });
+  for (const i of [-1, 0, 1]) k.box('foot', i * 2.6, 0, 9.6, 2, 2, 5, bare, undefined, { key: 'toe', rot: [0, i * 0.34, 0] }).box('foot', i * 3.8, 0, 13.4, 1.2, 1.4, 3.4, claw, undefined, { key: 'tc', rot: [0.1, i * 0.34, 0] });
   // a hunched trunk, all shoulder
   k.bone('body', 'root', 0, 13.6, 1.5, -0.3);
   k.box('body', 0, 11.4, 1.4, 6.6, 5, 6, fur, coat());
@@ -74,7 +76,7 @@ export const shanxiao: Model = (k) => {
   k.box('jaw', 0, 16.2, -9.6, 3.4, 3.4, 2, flat('#8a6d42'), { a: (f) => { cut(f, BONE, { step: 2 }); torn(f, 3, 2); }, u: gone }, { cut: true }); // beard
   // arms almost to the ground, three claws each
   for (const [sx, S] of SIDES) {
-    k.bone(`arm${S}`, 'body', sx * 7.4, 24.4, 1, 0.3, 0, sx * 0.2).bone(`fore${S}`, `arm${S}`, sx * 8, 15.6, 1.4);
+    k.bone(`arm${S}`, 'body', sx * 7.4, 24.4, 1, 0.3, 0, sx * 0.42).bone(`fore${S}`, `arm${S}`, sx * 8, 15.6, 1.4);
     k.box(`arm${S}`, sx * 7.8, 15.6, 1.2, 4.2, 10, 4.8, fur, coat(), { key: 'ua' }).box(`arm${S}`, sx * 8, 14.6, 1.2, 5, 5.6, 5.6, fur, shag(6), { cut: true, key: 'uas' });
     k.box(`fore${S}`, sx * 8, 8.4, 1, 3.6, 7.8, 4, fur, coat(), { key: 'fa' }).box(`fore${S}`, sx * 8, 7, 1, 5.4, 6.8, 5.8, fur, shag(8), { cut: true, key: 'fas' });
     k.bone(`hand${S}`, `fore${S}`, sx * 8, 7.4, 1);
@@ -99,22 +101,23 @@ export const yu: Model = (k) => {
   // a gaunt neck, a wedge of a head with no eyes in it, ears like torn leaves
   k.bone('neck', 'body', 0, 11, -5, 0.1).bone('head', 'neck', 0, 14, -9.6);
   k.box('neck', 0, 7.6, -8, 6.4, 7, 7.6, skin, hide(), { rot: [0.5, 0, 0] });
-  k.bone('throat', 'neck', 0, 9, -9.4).box('throat', 0, 6.4, -10.6, 6.4, 4.8, 5, flat('#a87732', '#8a5f28', 0.3), { a: (f) => cut(f, '#e2bd77', { step: 2, fill: 0.4 }) });
+  // the pouch it spits from: dull at rest, lit from inside while it draws
+  k.bone('throat', 'neck', 0, 9, -9.4).box('throat', 0, 4.6, -9.6, 7, 6, 6, flat('#8a6a34', '#6f5328', 0.3), { a: (f) => { cut(f, '#c49a55', { step: 2, fill: 0.4 }); f.glow('#e08a2c', 2, 2, f.w - 4, f.h - 3, 0.35); } });
+  k.bone('ember', 'throat', 0, 7.4, -9.6).box('ember', 0, 4.4, -9.6, 7.2, 6, 6.2, '#ffb648', { a: (f) => { f.glow('#ffb648', 0, 0, f.w, f.h, 1); f.glow('#fff0b8', 2, 1, f.w - 4, f.h - 3, 1); for (let n = 0; n < 9; n++) f.glow('#c25a1c', Math.floor(rnd(n, 41) * f.w), Math.floor(rnd(n, 42) * f.h), 1, 2, 0.8); } });
   k.box('head', 0, 11.4, -12, 9.6, 6.6, 7.4, skin, hide('h', 0.4), { rot: [0.16, 0, 0] });
   k.box('head', 0, 11.6, -16.6, 7.6, 4.6, 4.6, skin, join(hide('v', 0.4), { f: (f) => f.p(INK, 0, f.h - 2, f.w, 2).p(maw, 1, f.h - 2, f.w - 2, 1).p(INK, 2, 0, 1, 1).p(INK, f.w - 3, 0, 1, 1) }), { rot: [0.24, 0, 0] });
   k.box('head', 0, 17.4, -12.4, 3, 1, 9, flat('#6b5c3a'), { a: (f) => cut(f, '#c0b080', { step: 2 }) }, { rot: [0.2, 0, 0] }); // skin grown over where eyes might have been
   for (const [sx] of SIDES) for (const n of [0, 1, 2]) k.box('head', sx * 4.9, 11.6, -9.6 - n * 1.7, 0.6, 5 - n, 0.7, INK, undefined, { key: `gill${n}`, rot: [0.3, 0, 0] }); // it hears through its skin
   // its mouth is a crossbow of its own horn
   k.box('head', 0, 8.6, -9.4, 8, 4, 2.4, flat(maw, '#6b190f', 0.25));
-  k.bone('jaw', 'head', 0, 9, -9.4, -0.2).box('jaw', 0, 5.8, -14, 8.6, 1.8, 10.4, skin, { t: (f) => { f.p(maw, 1, 1, f.w - 2, f.h - 1); cut(f, '#c04a2e', { step: 2, fill: 0.4 }); }, f: (f) => cut(f, line, { step: 2 }), s: (f) => cut(f, line, { dir: 'h', step: 2 }) });
-  for (const [sx] of SIDES) for (const n of [0, 1]) k.box('jaw', sx * (3.6 - n * 1.6), 7.2, -18.6, 0.9, 2.6 - n * 0.8, 0.9, BONE, undefined, { key: `fang${n}` });
+  k.bone('jaw', 'head', 0, 9, -9.4, -0.2).box('jaw', 0, 6.4, -12.6, 7, 1.6, 7.6, skin, { t: (f) => { f.p(maw, 1, 1, f.w - 2, f.h - 1); cut(f, '#c04a2e', { step: 2, fill: 0.4 }); }, f: (f) => cut(f, line, { step: 2 }), s: (f) => cut(f, line, { dir: 'h', step: 2 }) });
   k.box('head', 0, 11, -17.4, 1.8, 1.4, 11, flat('#8a6a3c', '#6d522d', 0.3)); // the stock, lying along the tongue
   beam(k, 'head', [0, 12.8, -13], [0, 12.8, -25], 0.8, flat('#efe2bd')); // the bolt
-  k.box('head', 0, 12.1, -26, 1.5, 1.5, 2.6, flat(RED, '#d9562f', 0.3));
+  k.box('head', 0, 12, -26, 1.7, 1.7, 2.6, '#ffb648', { a: (f) => f.glow('#ffb648', 0, 0, f.w, f.h, 0.9) });
   for (const [sx, S] of SIDES) {
     k.bone(`bow${S}`, 'head', sx * 0.8, 11.6, -22);
     let q: [number, number, number] = [0, 11.6, -22.4];
-    for (const [i, p] of ([[4, 11.2, -23.8], [7.8, 10.8, -23], [10.8, 10.8, -20.4], [12.2, 11.2, -16.8]] as [number, number, number][]).entries()) { const e: [number, number, number] = [sx * p[0], p[1], p[2]]; beam(k, `bow${S}`, q, e, [1.6, 1.4, 1.1, 0.8][i], horn, `b${i}`); q = e; }
+    for (const [i, p] of ([[4, 11.2, -23.8], [7.8, 10.8, -23], [10.8, 10.8, -20.4], [12.2, 11.2, -16.8]] as [number, number, number][]).entries()) { const e: [number, number, number] = [sx * p[0], p[1], p[2]]; beam(k, `bow${S}`, q, e, [2.2, 1.9, 1.5, 1.1][i], horn, `b${i}`); q = e; }
     k.bone(`str${S}`, `bow${S}`, sx * 11.9, 11.2, -17.4);
     beam(k, `str${S}`, [sx * 11.9, 11.2, -17.4], [0, 12.8, -14], 0.6, '#fff4d6', 'st');
   }
@@ -128,7 +131,7 @@ export const yu: Model = (k) => {
     k.box(`knee${id}`, fx, 0, fz - 0.6, 3.6, 1.4, 4, flat('#2c3423'), undefined, { key: 'ft', rot: [0, ry, 0] });
     for (const i of [-1, 0, 1]) k.box(`knee${id}`, fx + i * 1.8 - Math.sin(ry) * 3.6, 0, fz - Math.cos(ry) * 4, 0.9, 0.9, 4, BONE, undefined, { key: 'tc', rot: [0, ry - i * 0.4, 0] });
   };
-  leg('L', -5, -2.4, -6, -2.4, 0.5); leg('R', 5, -2.4, 6, -2.4, -0.5); leg('B', 0, 9, 1.6, 7, 0);
+  leg('L', -6, 1, -8.4, -0.6, 0.9); leg('R', 6, 1, 8.4, -0.6, -0.9); leg('B', 0, 9, 1.6, 7, 0);
   return { legLen: 9 / 16 };
 };
 
@@ -137,6 +140,7 @@ export const yu: Model = (k) => {
 export const gudiao: Model = (k) => {
   const dark = flat('#3a2b20', '#2a1f18', 0.2), quill = '#8a7148', pale = '#d9c79c';
   const plume = (step = 3, c = quill): Paint => ({ a: (f) => { for (let y = 1; y < f.h; y += step) for (let x = 0; x < f.w; x++) { const s = (x + Math.floor(y / step) * 2) % 4; if (s < 2) f.p(c, x, y); else if (s === 2) f.p(c, x, y + 1); } } });
+  const under: Paint = { u: (f) => { f.p('#b79f6e', 0, 0, f.w, f.h); for (let y = 0; y < f.h; y += 2) for (let x = (y >> 1) % 3; x < f.w; x += 3) f.p('#6f5a38', x, y, 2, 1); } }; // seen from below against the sky
   k.bone('root', null, 0, 5, 0).bone('body', 'root', 0, 5, 0);
   k.box('body', 0, 2, 0.4, 7, 6, 12, dark, plume()).box('body', 0, 1.6, -3, 6, 5, 5, flat('#8a6d44', '#6f5535', 0.25), plume(2, pale));
   // tail: a fan of five
@@ -157,14 +161,14 @@ export const gudiao: Model = (k) => {
   // wings: an arm of small feathers, then fingers that part at the tip
   for (const [sx, S] of SIDES) {
     k.bone(`wing${S}`, 'body', sx * 3, 6.6, -1.4);
-    k.box(`wing${S}`, sx * 8.6, 5.6, -3.4, 11.4, 1.9, 3.6, dark, plume(2, quill), { key: 'arm' });
-    k.box(`wing${S}`, sx * 8.6, 5.7, 1, 11.4, 1, 6, dark, plume(3), { key: 'cov' });
-    k.box(`wing${S}`, sx * 8.4, 5.5, 5.6, 11, 0.7, 5, flat('#5a4430', '#3a2b20', 0.2), { a: (f) => { for (let x = 1; x < f.w; x += 3) f.p(quill, x, 0, 1, f.h); if (f.h > 3) f.p(pale, 0, f.h - 2, f.w, 1); } }, { key: 'sec' });
+    k.box(`wing${S}`, sx * 8.6, 5.6, -3.4, 11.4, 1.9, 3.6, dark, join(plume(2, quill), under), { key: 'arm' });
+    k.box(`wing${S}`, sx * 8.6, 5.7, 1, 11.4, 1, 6, dark, join(plume(3), under), { key: 'cov' });
+    k.box(`wing${S}`, sx * 8.4, 5.5, 5.6, 11, 0.7, 5, flat('#5a4430', '#3a2b20', 0.2), { a: (f) => { for (let x = 1; x < f.w; x += 3) f.p(quill, x, 0, 1, f.h); if (f.h > 3) f.p(pale, 0, f.h - 2, f.w, 1); }, u: (f) => { f.p('#c4ae7e', 0, 0, f.w, f.h); for (let x = 1; x < f.w; x += 3) f.p('#8a7148', x, 0, 1, f.h); f.p(INK, 0, f.h - 1, f.w, 1); } }, { key: 'sec' });
     k.bone(`tip${S}`, `wing${S}`, sx * 14, 6.6, -1.4);
-    k.box(`tip${S}`, sx * 17.4, 5.8, -2.6, 7.4, 1.5, 4, dark, plume(2), { key: 'hand' });
+    k.box(`tip${S}`, sx * 17.4, 5.8, -2.6, 7.4, 1.5, 4, dark, join(plume(2), under), { key: 'hand' });
     for (let i = 0; i < 5; i++) {
       const a = [0.16, 0.5, 0.86, 1.2, 1.5][i], len = [12, 12.4, 11.4, 10, 8.6][i], x0 = sx * (19.4 - i * 1.7), z0 = -2.8 + i * 0.7;
-      k.box(`tip${S}`, x0 + sx * len / 2, 5.9 - i * 0.12, z0, len, 0.6, 2.2, dark, { t: (f) => f.p(quill, 0, 1, f.w, 1), a: (f) => { if (f.w > 6) f.p(pale, sx < 0 ? 3 : f.w - 4, 0, 1, f.h).p(INK, sx < 0 ? 0 : f.w - 2, 0, 2, f.h); } }, { rot: [0, sx * -a, 0], at: [x0, 6, z0], key: `f${i}${S}` });
+      k.box(`tip${S}`, x0 + sx * len / 2, 5.9 - i * 0.12, z0, len, 0.6, 2.2, dark, { t: (f) => f.p(quill, 0, 1, f.w, 1), u: (f) => { f.p('#c4ae7e', 0, 0, f.w, f.h); f.p('#8a7148', 0, 1, f.w, 1); }, a: (f) => { if (f.w > 6) f.p(pale, sx < 0 ? 3 : f.w - 4, 0, 1, f.h).p(INK, sx < 0 ? 0 : f.w - 2, 0, 2, f.h); } }, { rot: [0, sx * -a, 0], at: [x0, 6, z0], key: `f${i}${S}` });
     }
     k.bone(`leg${S}`, 'body', sx * 1.9, 3, 2.4, 0.9);
     k.box(`leg${S}`, sx * 1.9, -1, 2.4, 2.6, 4.4, 2.8, flat('#6f5535'), { a: (f) => { cut(f, pale, { step: 2 }); torn(f, 2, 2); }, u: gone }, { cut: true, key: 'th' }).box(`leg${S}`, sx * 1.9, -3.6, 2.4, 1.2, 3.4, 1.2, OCHRE, undefined, { key: 'sh' });

@@ -27,7 +27,7 @@ function shanxiao(e: Entity, J: Joints, x: MobX, dt: number): void {
   // the leg folds to spring and trails in the air
   to(J.leg, k, dn * 0.5 - h * 0.35); to(J.knee, k, -dn * 0.95 - h * 0.25); to(J.foot, k, dn * 0.45 + h * 0.6);
   to(J.body, k, -h * 0.12 - dn * 0.12 - hit * 0.35 + sin(t * 1.3) * 0.03, 0, sin(t * 0.9) * 0.05 * (1 - a) + sin(w) * 0.05 * a);
-  J.body.position.y = J.body.p0.y - dn * 0.1 + sin(t * 1.7) * 0.01;
+  J.body.position.y = J.body.p0.y + 0.18 - dn * 0.1 + sin(t * 1.7) * 0.01; // carried high, so the one leg shows
   const up = h * 0.35 + (hunt ? 0.75 : 0); // reaching, not cheering
   to(J.armL, k, up + hit * 1.6 + sin(t * 1.1) * 0.05, 0, -0.1 - h * 0.22); to(J.armR, k, up * 0.85 + hit * 1.2 - sin(t * 1.1) * 0.05, 0, 0.1 + h * 0.22);
   to(J.foreL, k, 0.12 + dn * 0.3 + (hunt ? 0.4 : 0)); to(J.foreR, k, 0.12 + dn * 0.3 + (hunt ? 0.4 : 0));
@@ -50,6 +50,8 @@ function yu(e: Entity, J: Joints, x: MobX, dt: number): void {
   to(J.bowL, k, 0, draw * 0.42, 0); to(J.bowR, k, 0, -draw * 0.42, 0);
   const p = 1 + draw * 0.3 + sin(t * 3) * 0.04;
   J.throat.scale.set(p, p, p);
+  const lit = 0.3 + draw * 0.78; // hidden inside the pouch until it draws
+  J.ember.scale.set(lit, lit, lit);
 }
 const LEGS3: [string, number, number][] = [['L', 0, -1], ['R', PI * 0.66, 1], ['B', PI * 1.33, 0]];
 
