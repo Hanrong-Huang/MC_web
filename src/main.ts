@@ -86,10 +86,12 @@ import { WorldMap } from './ui/WorldMap';
 import { CatchCard } from './ui/CatchCard';
 import { Album } from './ui/cards/Album';
 import { MapFlag } from './ui/MapFlag';
+import { WayGuide } from './ui/WayGuide';
 import { SHEETS, Walked } from './ui/riftSheet';
 import { hasCard } from './ui/cards/PetCard';
 import { Pictures } from './ui/cards/pictures';
 import { PetPage } from './ui/PetPage';
+import { Almanac } from './codex/Almanac';
 import { runLocal, type LocalHost } from './net/localCommands';
 import { showHelp } from './ui/HelpPanel';
 import { NetSync } from './net/NetSync';
@@ -240,11 +242,14 @@ export class Game {
   private gates: Gates;
   private travel: Travel;
   private petPage: PetPage;
+  /** the book: creatures, places, story, advancements */
+  private almanac: Almanac;
   private catchCard: CatchCard;
   private pictures: Pictures;
   private album: Album;
   private walked = new Walked();
   private flag: MapFlag;
+  private way: WayGuide;
   private map: WorldMap;
   private campfireHurtT = 0;
   /** explorer map + recovery compass overlays */
@@ -375,11 +380,21 @@ export class Game {
     this.album = new Album({ root: app.root, audio: this.audio, pets: this.entities.pets, pics: this.pictures });
     this.petPage = new PetPage({
       root: app.root, audio: this.audio, atlas: this.atlas, pets: this.entities.pets,
-      may: () => this.state === 'paused' || this.state === 'container',
+      may: () => this.state === 'paused' || this.state === 'container' || this.almanac.open,
       toast: (text) => this.hud.toast(text), confirm: (text, yes, opts) => this.hud.showConfirm(text, yes, opts),
       album: (sp) => this.album.show(sp),
     });
     this.hud.onPets = () => this.petPage.show();
+    this.almanac = new Almanac({
+      root: app.root, world: this.world, player: this.player, renderer: this.renderer, audio: this.audio, atlas: this.atlas, entities: this.entities,
+      adv: this.adv, rifts: this.rifts, abilities: this.abilities, petPage: this.petPage, echoes: () => this.echoes?.met ?? [],
+      server: net ? `${net.to.address}|${net.to.world}|${net.name}` : null,
+      playing: () => this.state === 'playing' && !this.jumping, may: () => this.state === 'playing' || this.state === 'paused', toast: (x) => this.hud.toast(x),
+      onToggle: (open) => {
+        if (this.state === 'paused') { this.hud.refreshPause(); return; }
+        if (open) { this.suppressPauseOnUnlock = this.input.pointerLocked; this.input.keys.clear(); this.input.clearClicks(); this.input.exitLock(); } else if (this.state === 'playing' && !this.disposed) { this.input.clearClicks(); this.input.requestLock(); }
+      },
+    });
     this.catchCard = new CatchCard(app.root, this.atlas, this.entities.pets, (t) => this.hud.toast(t), this.pictures, this.audio);
     this.entities.pets.onCaught = (pet, fresh, boss) => this.catchCard.show({ pet, fresh, boss });
     const pets = this.entities.pets;
@@ -388,9 +403,11 @@ export class Game {
     // (a shared world counts no days: there a present may come once in the time a day takes)
     pets.clock = () => (this.net ? Math.floor(Date.now() / (DAY_LENGTH * 1000)) : Math.floor(this.worldDays)) + this.dayTime;
     pets.onBag = (p, bag) => this.openPetBag(pets.nameOf(p), bag);
+    const ground = (x: number, z: number): number | null => { const c = this.world.getChunk(Math.floor(x / CX), Math.floor(z / CZ)); return c?.ready && this.world.dimension === 'overworld' ? c.heightmap[(z & 15) * 16 + (x & 15)] : null; };
+    this.way = new WayGuide({ getBlock: (x, y, z) => this.world.getBlock(x, y, z), loaded: (x, z) => !!this.world.getChunk(Math.floor(x / CX), Math.floor(z / CZ))?.ready }, ground);
     this.flag = new MapFlag(app.root, {
-      ground: (x, z) => { const c = this.world.getChunk(Math.floor(x / CX), Math.floor(z / CZ)); return c?.ready && this.world.dimension === 'overworld' ? c.heightmap[(z & 15) * 16 + (x & 15)] : null; },
-      there: () => { this.hud.toast('You are at your flag'); this.audio.play('pop', 0.6); },
+      ground,
+      there: () => { this.hud.toast('You are there'); this.audio.play('pop', 0.6); },
     });
     this.map = this.makeMap();
     // outline hugs slabs, stairs, fences and other shaped blocks
@@ -403,7 +420,7 @@ export class Game {
       if (this.state !== 'playing') return;
       this.hud.flashHitMarker(crit, killed);
       this.travel.fought();
-      if (killed) this.xpOrbs.spawn(pos.x, pos.y + 0.5, pos.z, this.killXp(this.lastKilledKind));
+      if (killed) { this.xpOrbs.spawn(pos.x, pos.y + 0.5, pos.z, this.killXp(this.lastKilledKind)); this.almanac.book.beaten(this.lastKilledKind); }
       const v = new THREE.Vector3(pos.x, pos.y + 0.9, pos.z).project(this.renderer.camera);
       if (v.z < 1) { // in front of the camera
         const canvas = this.renderer.canvas;
@@ -464,7 +481,7 @@ export class Game {
     });
     this.adv.onChange = () => {
       let t: { id: string; label: string; icon: string } | null;
-      while ((t = this.adv.popToast())) { if (!this.bench) this.hud.showAdvancementToast(t.icon, t.label); this.audio.play('advancement'); }
+      while ((t = this.adv.popToast())) { if (!this.bench) this.hud.showAdvancementToast(t.icon, t.label); this.audio.play('advancement'); this.almanac.book.advanced(t.id); }
     };
 
     this.world.onChunkRemoved = (key) => {
@@ -577,7 +594,7 @@ export class Game {
       onDeath: () => this.onDeath(),
       onTeleport: () => this.portalJump(),
       toast: (text) => this.hud.toast(text),
-      onAdvance: (id) => this.adv.unlock(id),
+      onAdvance: (id) => { this.adv.unlock(id); if (id === 'milk') this.almanac.book.met('cow'); },
       ignite: (x, y, z) => this.fire.ignite(x, y, z),
       onXp: (x, y, z, n) => this.xpOrbs.spawn(x, y, z, n),
       cookOnCampfire: (x, y, z, id) => {
@@ -606,9 +623,10 @@ export class Game {
       this.rifts?.load(save.rifts, save.lands);
       this.abilities?.load(save.rifts?.able);
       this.map.seen.load(save.seen);
+      this.almanac.load(save.book);
       this.walked.load(save.seen?.r);
       const f = save.seen?.f;
-      if (Array.isArray(f) && Number.isFinite(f[0]) && Number.isFinite(f[1]) && (f[2] === 'overworld' || f[2] === 'nether')) this.flag.set({ x: f[0], z: f[1], dim: f[2] });
+      if (Array.isArray(f) && Number.isFinite(f[0]) && Number.isFinite(f[1]) && (f[2] === 'overworld' || f[2] === 'nether')) this.flag.set({ x: f[0], z: f[1], dim: f[2], ...(Number.isFinite(f[3]) ? { y: f[3] } : {}) });
 
       const ow = this.world.dimData.overworld;
       for (const [k, v] of Object.entries(save.world ?? {})) ow.savedChunks.set(k, v);
@@ -1210,6 +1228,7 @@ export class Game {
       inside: () => { const id = this.rifts?.run?.id; return id && id in SHEETS ? id as GateMark['id'] : null; },
       picture: (id, done) => this.pictures.place(id, done),
       flag: () => this.flag.at, setFlag: (f) => this.flag.set(f),
+      way: () => (this.flag.at?.dim === this.world.dimension ? this.way.line(p.pos) : []), wayNew: () => this.way.version,
       onToggle: (open) => {
         if (open) { this.suppressPauseOnUnlock = this.input.pointerLocked; this.input.keys.clear(); this.input.clearClicks(); this.input.exitLock(); } else if (this.state === 'playing' && !this.disposed) { this.input.clearClicks(); this.input.requestLock(); }
       },
@@ -1252,7 +1271,7 @@ export class Game {
 
   private seenSave(): SaveState['seen'] {
     const s = this.map.seen.save(), r = this.walked.save(), f = this.flag.at;
-    return s || r || f ? { ...s, ...(r ? { r: r as Record<string, string> } : {}), ...(f ? { f: [f.x, f.z, f.dim] } : {}) } : undefined;
+    return s || r || f ? { ...s, ...(r ? { r: r as Record<string, string> } : {}), ...(f ? { f: f.y === undefined ? [f.x, f.z, f.dim] : [f.x, f.z, f.dim, f.y] } : {}) } : undefined;
   }
 
   /** Gates for the little maps, looked up a few times a second. */
@@ -1596,9 +1615,6 @@ export class Game {
   // --- input wiring --------------------------------------------------------------
 
   private wireInput(): void {
-    this.hud.onCloseAdvancements = () => {
-      if (!this.disposed && this.state === 'playing') this.input.requestLock();
-    };
     this.renderer.canvas.addEventListener('mousedown', () => {
       this.audio.ensure();
       if (this.state === 'playing' && !this.input.pointerLocked) this.input.requestLock();
@@ -1610,8 +1626,7 @@ export class Game {
       if (!locked && this.input.touchActive) return; // switched to the touch layout
       if (!locked) {
         if (this.suppressPauseOnUnlock) { this.suppressPauseOnUnlock = false; return; }
-        if (this.hud.isAdvancementsOpen()) return;
-        if (this.hud.isControlsOpen() || this.map.open) return; // the controls page or the map freed the mouse
+        if (this.hud.isControlsOpen() || this.map.open || this.almanac.open) return; // the controls page, the map or the book freed the mouse
         if (this.state === 'playing') this.openPause();
       }
     };
@@ -1657,10 +1672,9 @@ export class Game {
         case 'Escape':
           // with pointer lock active the browser eats Esc and frees the mouse;
           // this handles menus, and playing in the fullscreen that has all keys
-          if (keyLock.active && this.state === 'playing' && !this.hud.isControlsOpen() && !this.hud.isAdvancementsOpen()) this.openPause();
+          if (keyLock.active && this.state === 'playing' && !this.hud.isControlsOpen() && !this.almanac.open) this.openPause();
           else if (this.hud.isControlsOpen()) this.closeControls();
           else if (this.state === 'container') this.closeContainer();
-          else if (this.hud.isAdvancementsOpen()) this.hud.hideAdvancements();
           else if (this.state === 'sleeping') this.leaveBed();
           else if (this.state === 'paused') this.resume();
           break;
@@ -1909,7 +1923,7 @@ export class Game {
       onResume: () => this.resume(),
       onSave: () => this.saveGame(),
       onSaveQuit: () => void this.saveAndQuit(),
-      ...(this.rifts?.inside ? { onLeaveRift: () => { this.resume(); void this.rifts?.leave(); }, riftHome: this.rifts.run?.mode !== 'again' } : {}),
+      ...(this.rifts?.inside ? { onLeaveRift: () => { this.resume(); void this.rifts?.leave(); }, riftHome: this.rifts.run?.mode !== 'again' && this.rifts.run?.mode !== 'deep' } : {}),
       ...(this.rifts?.run?.astray ? { onLastCamp: () => { this.resume(); this.rifts?.run?.fell(); } } : {}),
       ...(this.net ? {} : { onSpeedTest: () => void this.saveAndTest() }),
       onToggleMode: () => {
@@ -1943,7 +1957,8 @@ export class Game {
       touchLook: () => getControls().touchLook,
       onMouseSens: (mult: number) => { setControls({ mouseSens: mult }); },
       onTouchLook: (mult: number) => { setControls({ touchLook: mult }); },
-      onAdvancements: () => this.hud.toggleAdvancements(this.adv.list()),
+      onBook: () => this.almanac.show(),
+      bookNews: () => this.almanac.book.fresh(),
       onScreenshot: () => this.takeScreenshot(),
       onHideHud: () => { this.resume(); this.setHudHidden(true); },
       onTutorial: () => { this.resume(); this.startTutorial(); },
@@ -1980,17 +1995,13 @@ export class Game {
         }
         break;
       case 'advancements':
-        if (this.hud.isAdvancementsOpen()) this.hud.hideAdvancements();
-        else if (playing) {
-          this.suppressPauseOnUnlock = this.input.pointerLocked;
-          this.input.exitLock();
-          this.hud.toggleAdvancements(this.adv.list());
-        }
+        if (this.almanac.open) this.almanac.close();
+        else if (playing && !this.jumping && !this.map.open && !this.hud.isControlsOpen()) this.almanac.show();
         break;
       case 'map':
         if (this.map.open) this.map.close();
-        else if (playing && !this.jumping && !this.hud.isAdvancementsOpen() && !this.hud.isControlsOpen()) {
-          if (this.rifts?.inside && !(this.rifts.run && this.rifts.run.id in SHEETS)) this.hud.toast('The map is no use in here');
+        else if (playing && !this.jumping && !this.almanac.open && !this.hud.isControlsOpen()) {
+          if (this.rifts?.inside && !(this.rifts.run && this.rifts.run.id in SHEETS && this.rifts.run.mode !== 'deep')) this.hud.toast('The map is no use in here');
           else this.map.show();
         }
         break;
@@ -2013,13 +2024,18 @@ export class Game {
         if (playing) this.openChat();
         break;
       case 'tip':
-        if (playing) { if (this.catchCard.callOut()) break; if (this.rifts?.run && !this.rifts.home) this.rifts.run.ui.toggle(); else this.hints.toggle(); }
+        if (playing) { if (this.catchCard.callOut()) break; if (this.rifts?.run && !this.rifts.home) this.rifts.run.ui.toggle(); else {
+          // (with a flag up it shows the way there first, then it is the tips' again)
+          const go = this.flag.at?.dim === this.world.dimension && !this.way.lit;
+          if (go) this.way.ask();
+          if (!go || this.hints.showing) this.hints.toggle();
+        } }
         break;
       case 'players':
         if (playing) { const l = this.playerListRows(); this.chat.showPlayers(l.title, l.rows); }
         break;
       case 'ability':
-        if (playing && this.rifts?.inside && !this.rifts.home) this.rifts.ability();
+        if (playing && this.rifts?.inside && !this.rifts.home) this.rifts.great();
         else if (playing) this.abilities?.press();
         break;
       case 'back': case 'left': case 'right': case 'sprint':
@@ -2798,7 +2814,7 @@ export class Game {
     // needs the pending-item recovery path.
     const pendingItems = this.pendingSaveItems(includeActiveCatchers);
     const drops = this.entities.saveDrops();
-    const outside = this.rifts?.outside(), rifts = this.rifts?.serialize(), lands = this.rifts?.landsToSave(allLands), echo = this.echoes?.save();
+    const outside = this.rifts?.outside(), rifts = this.rifts?.serialize(), lands = this.rifts?.landsToSave(allLands), echo = this.echoes?.save(), book = this.almanac.save();
 
     return {
       version: SAVE_VERSION,
@@ -2845,6 +2861,7 @@ export class Game {
       ...(rifts ? { rifts: { ...rifts, able: this.abilities?.save() } } : {}), ...(lands ? { lands } : {}),
       ...(echo ? { echo } : {}),
       seen: this.seenSave(),
+      ...(book ? { book } : {}),
       ...(this.spawnPoint ? { spawn: { ...this.spawnPoint } } : {}),
       ...(this.home ? { home: { ...this.home } } : {}),
       lastPlayed: Date.now(),
@@ -2985,12 +3002,12 @@ export class Game {
 
     // show the touch overlay only while actually playing in touch mode
     if (this.touch) {
-      const tv = this.state === 'playing' && this.input.touchActive && !this.map.open;
+      const tv = this.state === 'playing' && this.input.touchActive && !this.map.open && !this.almanac.open;
       if (tv !== this.touchVisible) { this.touchVisible = tv; this.touch.setVisible(tv); }
       if (tv) this.touchFrame();
     }
 
-    const paused = (this.state === 'paused' || this.map.open) && !this.net; // a shared world keeps running
+    const paused = (this.state === 'paused' || this.map.open || this.almanac.open) && !this.net; // a shared world keeps running
     if (paused) { this.player.rest(); if (this.map.open) this.travel.idle(dt); }
     if (!paused) {
       const prevDay = this.dayTime;
@@ -3025,6 +3042,7 @@ export class Game {
       this.rifts?.update(dt);
       this.echoes?.update(dt);
       this.gates.update(dt, this.elapsed);
+      this.almanac.update(dt);
       this.travel.update(dt);
       if (!this.jumping) this.map.seen.tick(dt, this.player.pos.x, this.player.pos.z);
       const rift = this.rifts?.run?.id;
@@ -3167,7 +3185,12 @@ export class Game {
     });
     this.hud.updatePets(this.entities.petStatus(), this.entities.pets.unseen);
     this.flag.frame(this.renderer.camera, this.player.pos, this.world.dimension, this.state === 'playing' && !this.map.open);
+    if (this.state !== 'loading' && !this.jumping) {
+      const p = this.player, on = p.riding;
+      this.way.frame(dt, { ...p.pos, aloft: p.flying || p.gliding, boat: on?.kind === 'boat' }, this.flag.at, this.world.dimension, this.state === 'playing' && !this.map.open);
+    }
     this.petPage.frame(dt);
+    this.almanac.frame();
     this.album.frame(dt);
     // (in a fight only a crumb of each frame; in a menu there is time)
     this.foresee(dt);
@@ -3178,6 +3201,7 @@ export class Game {
     // Night Vision lifts the darkness floor (and brightens caves)
     const nv = this.player.effects.get('night_vision');
     this.renderer.minAmbient = nv ? (nv.t < 10 ? 0.45 * (0.5 + 0.5 * Math.sin(nv.t * 6)) : 0.45) : 0;
+    const goal = this.flag.at?.dim === this.world.dimension ? this.flag.at : null;
     {
       const held = this.player.heldId();
       const pd = this.player.lastDeath;
@@ -3188,7 +3212,7 @@ export class Game {
           x: p.x, z: p.z, yaw: this.player.yaw,
           death: pd && pd.dim === this.world.dimension ? { x: pd.x, z: pd.z } : null,
           home: this.spawnPoint && this.world.dimension === 'overworld' ? { x: this.spawnPoint.x, z: this.spawnPoint.z } : null,
-          gates: this.gateMarks(),
+          gates: this.gateMarks(), way: goal && held === I.MAP ? this.way.line(p) : [],
         },
         (wx, wz) => {
           const c = this.world.getChunk(Math.floor(wx / 16), Math.floor(wz / 16));
@@ -3198,8 +3222,11 @@ export class Game {
         });
     }
     if (this.state === 'container' && this.container?.kind === 'furnace') this.hud.updateFurnace();
-    const showMinimap = this.player.inventory.count(I.COMPASS) > 0 || this.player.mode === 'creative';
+    const compass = this.player.inventory.count(I.COMPASS) > 0 || this.player.mode === 'creative';
+    // (a flag brings the small map with it, compass or not)
+    const showMinimap = compass || !!goal;
     this.hud.setMinimapVisible(showMinimap);
+    this.hud.setMapFar(goal ? Math.round(Math.hypot(goal.x - this.player.pos.x, goal.z - this.player.pos.z)) : -1);
     // minimap redraw (throttled; block sampling is relatively expensive)
     this.minimapT -= dt;
     if (showMinimap && this.minimapT <= 0) {
@@ -3233,7 +3260,7 @@ export class Game {
           } else { out.r = c[0]; out.g = c[1]; out.b = c[2]; }
           return true;
         },
-        this.gateMarks(),
+        this.gateMarks(), goal ? this.way.line(p) : [], goal ? `${goal.x},${goal.z},${this.way.version}` : '',
       );
     }
     // the corner chip and biome titles
@@ -3244,7 +3271,7 @@ export class Game {
       this.hud.updateInfo({
         biome: this.world.generator.biomeLabel(Math.floor(p.x), Math.floor(p.z)),
         dayTime: this.dayTime, day: Math.floor(this.worldDays) + 1, nether: this.world.dimension === 'nether',
-        x: p.x, y: p.y, z: p.z, yaw: this.player.yaw, compass: showMinimap,
+        x: p.x, y: p.y, z: p.z, yaw: this.player.yaw, compass,
         clock: this.player.inventory.count(I.CLOCK) > 0 || this.player.mode === 'creative',
       });
     }
@@ -3673,7 +3700,7 @@ export class Game {
       veteran: this.veteran, tableNear: false, died: this.diedNow, gliderWorn: inv.armor.some((a) => a?.id === I.GLIDER),
       pets: this.entities.petStatus().length > 0, catcher, caught: this.entities.pets.list.length > 0,
       ctrl: performance.now() - keyLock.missed < 5000,
-      foe: p.mode === 'survival' && this.entities.foeNear(p.pos, 8),
+      foe: p.mode === 'survival' && this.entities.foeNear(p.pos, 8), flag: this.flag.at?.dim === this.world.dimension,
     });
   }
 
@@ -4013,6 +4040,7 @@ export class Game {
     this.rifts?.dispose();
     this.gates.dispose();
     this.map.dispose();
+    this.almanac.dispose();
     this.album.close();
     this.pictures.dispose();
     this.flag.dispose();

@@ -101,11 +101,20 @@ export class CatBoss implements RiftBoss {
     this.fluff = instantiate(fluffT); this.fluff.group.scale.setScalar(1.5); run.scene.add(this.fluff.group);
     this.show(false);
   }
-  get hp(): number { return this.spent ? 0 : Math.max(1, this.maxHp - this.cogs * 100 - (this.works.wheel ? 100 * (1 - Math.max(0, this.works.wheel.hp) / this.works.wheel.maxHp) : 0)); }
+  get hp(): number { return this.spent ? 0 : Math.max(1, this.maxHp - this.cogs * 100 - (this.within ? 0 : 100 * this.loose) - (this.works.wheel ? 100 * (1 - Math.max(0, this.works.wheel.hp) / this.works.wheel.maxHp) : 0)); }
   /** where to get in, while there is a way */
   get ring(): { x: number; z: number } | null { return this.hole; }
   /** is it on? (names, bar) */
   get on(): boolean { return this.phase > 0 && !this.spent; }
+  /** how loose the next wheel sits already (it was stamped at) */
+  private loose = 0;
+  /** A foot came down beside it: something inside comes loose, and it crouches with its ears back. */
+  jar(share: number): void {
+    if (!this.on || this.within || this.busy) return;
+    this.loose = Math.min(0.45, this.loose + share); this.wait = Math.max(this.wait, 1.6);
+    this.run.sfx('cog', this.at()); this.run.sfx('warnPurr', { ...this.at(), pitch: 5, vol: 0.6 });
+    this.run.host.entities.onPlayerHit?.(this.at(), Math.round(share * 100), true, false);
+  }
   get within(): boolean { return this.state === 'inside'; }
 
   private show(on: boolean): void { this.body.show(on); this.fluff.group.visible = false; for (const c of this.crates) c.mesh.visible = on; }
@@ -115,7 +124,7 @@ export class CatBoss implements RiftBoss {
   begin(on: boolean): void {
     // after two losses the wheels already knocked out stay out (all but the last: with none left there is nothing to win)
     if (!on) this.losses = this.cogs = 0; else if (this.phase > 0 && !this.won) { if (++this.losses < 2) this.cogs = 0; else this.cogs = Math.min(2, this.cogs); } else this.cogs = 0;
-    this.bag = []; this.fresh = true; this.last = this.did = ''; this.twice = 0; this.then = this.shown = false; this.phase = 0; this.spent = this.won = this.busy = false; this.omen = 0; this.wait = 1.4; this.n = 0; this.crate = null; this.helpers = 0;
+    this.loose = 0; this.bag = []; this.fresh = true; this.last = this.did = ''; this.twice = 0; this.then = this.shown = false; this.phase = 0; this.spent = this.won = this.busy = false; this.omen = 0; this.wait = 1.4; this.n = 0; this.crate = null; this.helpers = 0;
     this.drop(); this.works.leave(); this.show(on);
     this.place.rain = 1;
     this.props.shut('quilt', false, true);
@@ -174,6 +183,7 @@ export class CatBoss implements RiftBoss {
       p.pos = { x: s.x, y: s.y + 0.01, z: s.z }; p.vel = { x: 0, y: 0, z: 0 }; p.clearFall();
       run.actors.clear();
       this.works.enter(n);
+      { const w = this.works.wheel!; w.hp = w.maxHp * (1 - this.loose); this.loose = 0; }
       run.view.set({ kind: 'side', yaw: 0, on: { x: 0, z: IN.z }, dist: 17, lift: 2.6, wide: 13.5, tall: 56 }, 0); run.view.cut();
     } else {
       this.cogs++;

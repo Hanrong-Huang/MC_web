@@ -14,7 +14,7 @@ import { B } from '../engine/Blocks';
 import type { GroundDropSave, LandSave, SlotData } from '../engine/Persistence';
 import { emptyDim, type Dimension } from '../engine/World';
 import { RIFT, RIFT_IDS, RIFT_PETS, type RiftId } from './ids';
-import { homeOf, riftMap, type Spot } from './build';
+import { deepOf, homeOf, riftMap, type Spot } from './build';
 import { landing } from './gate/landing';
 import { salvaged } from './home/Camps';
 import { firstLand, openLand, packLand, sameLand, type CampSave } from './home/land';
@@ -46,6 +46,8 @@ export interface RiftSave {
   /** another go at a beaten rift: a run of its own, with what makes it harder */
   again?: RiftSave;
   hard?: Hard[];
+  /** the other side of a beaten rift: how far you are there, and whether you have been through */
+  deep?: RiftSave;
 }
 type Place = { x: number; y: number; z: number; yaw: number; pitch: number; dim: Dimension };
 export interface RiftsSave {
@@ -58,7 +60,7 @@ export interface RiftsSave {
   /** the abilities chosen (src/abilities) */
   able?: { chosen?: string; second?: string };
   /** in a rift when the game was closed: which one, and where its gate stands */
-  inside?: { id: RiftId; back: Place; /** in another go; or where in the home (soles) */ again?: boolean; at?: Spot & { up?: 1 | -1 } };
+  inside?: { id: RiftId; back: Place; /** in another go, or on the other side; or where in the home (soles) */ again?: boolean; deep?: boolean; at?: Spot & { up?: 1 | -1 } };
 }
 
 export interface RiftHost {
@@ -108,6 +110,8 @@ export class Rifts {
   private unsaved = new Set<RiftId>();
   /** where you wake up in the home you are in */
   bed: LandSave['bed'];
+  /** a creature of a rift was beaten, as 'city:imp' (the book counts them) */
+  onBeaten: ((id: string) => void) | null = null;
   /** handed over once the player stands somewhere again */
   private owed: SlotData[] = [];
 
@@ -122,9 +126,9 @@ export class Rifts {
   // --- in and out ----------------------------------------------------------------
 
   /** Get a rift's code and land ready, so stepping in has nothing to wait for. */
-  async preload(id: RiftId): Promise<typeof import('./run/Run')> {
+  async preload(id: RiftId, deep = false): Promise<typeof import('./run/Run')> {
     const code = import('./run/Run');
-    void code.then((c) => { c.RiftAudio.preload(this.host.audio, id); return c.level(id); }).catch(() => { /* asked for again on entering */ });
+    void code.then((c) => { c.RiftAudio.preload(this.host.audio, id); return c.level(id, deep); }).catch(() => { /* asked for again on entering */ });
     const land = this.known[id]?.cleared ? homeOf(id) : id, w = this.host.world;
     if (!this.inside && w.generator.rift !== land) {
       w.generator.rift = land;
@@ -144,7 +148,7 @@ export class Rifts {
     const from: Place = back ?? { ...player.pos, yaw: player.yaw, pitch: player.pitch, dim: world.dimension };
     const done = !!this.known[id]?.cleared;
     if (this.host.band) return this.go(id, done ? 'again' : 'run', from); // (in a shared world there are no homes yet: another go)
-    return this.go(id, done && at?.again && this.known[id]?.again ? 'again' : done ? 'home' : 'run', from, at?.at, camp);
+    return this.go(id, done && at?.again && this.known[id]?.again ? 'again' : done && at?.deep && this.known[id]?.deep ? 'deep' : done ? 'home' : 'run', from, at?.at, camp);
   }
 
   /** Another go at a beaten rift, from its home. */
@@ -159,17 +163,25 @@ export class Rifts {
     await this.go(id, 'again', this.back);
   }
 
+  /** Through to the other side of a beaten rift, from its home. */
+  async deep(id: RiftId): Promise<void> {
+    const k = this.known[id];
+    if (!k?.cleared || !this.back || this.busy) return;
+    k.deep ??= { part: 0, falls: 0, time: 0 };
+    await this.go(id, 'deep', this.back);
+  }
+
   private async go(id: RiftId, mode: Mode, from: Place, at?: Spot & { up?: 1 | -1 }, camp = false): Promise<boolean> {
     if (this.busy) return false;
     this.busy = true;
     const { world, player, entities } = this.host, was = this.inside;
     let run: Run | null = null, there = false;
-    const band = mode !== 'home' && TOGETHER.includes(id) ? this.host.band : undefined;
+    const band = mode !== 'home' && mode !== 'deep' && TOGETHER.includes(id) ? this.host.band : undefined;
     try {
-      const code = await this.preload(id), make = await code.level(id);
+      const code = await this.preload(id, mode === 'deep'), make = await code.level(id, mode === 'deep');
       // (who is in there already? then it is their run you join, where it stands)
       const room = band ? await band.join(id, from, false) : 0, snap = room && band && !band.leads ? await ask(band) : null;
-      const base = this.known[id] ??= { part: 0, falls: 0, time: 0 }, save = mode === 'again' ? (base.again ??= { part: 0, falls: 0, time: 0 }) : base;
+      const base = this.known[id] ??= { part: 0, falls: 0, time: 0 }, save = mode === 'again' ? (base.again ??= { part: 0, falls: 0, time: 0 }) : mode === 'deep' ? (base.deep ??= { part: 0, falls: 0, time: 0 }) : base;
       const party = room && band ? await import('./together/Party') : null;
       const build = (): Run => {
         const r = new code.Run(this, id, save, make, mode, base), s = snap as { part?: number; hard?: Hard[] } | null;
@@ -179,13 +191,13 @@ export class Rifts {
       };
       // (from one side of a rift to the other the old one goes first)
       if (!was) run = build();
-      const c = at ?? (mode === 'home' ? riftMap(homeOf(id)).at('start') : run?.camp() ?? riftMap(id).at('start'));
+      const c = at ?? (mode === 'home' ? riftMap(homeOf(id)).at('start') : run?.camp() ?? riftMap(mode === 'deep' ? deepOf(id) : id).at('start'));
       await this.host.jump({ dim: RIFT, x: c.x, z: c.z }, () => {
         there = true;
         if (was) { this.close(); world.switchDimension(from.dim); }
         run ??= build();
         this.back = from;
-        world.generator.rift = mode === 'home' ? homeOf(id) : id;
+        world.generator.rift = mode === 'home' ? homeOf(id) : mode === 'deep' ? deepOf(id) : id;
         world.dropSpares();
         const land = mode === 'home' ? this.landOf(id) : null;
         (world.dimData as unknown as Record<string, unknown>)[RIFT] = land ? openLand(land) : emptyDim();
@@ -226,6 +238,8 @@ export class Rifts {
     const to = this.back;
     if (this.busy || !to || !this.inside) return;
     if (this.run?.mode === 'again' && !this.host.band) { await this.go(this.run.id, 'home', to); this.host.save(); return; }
+    // (from the other side you come out where you went in)
+    if (this.run?.mode === 'deep') { const id = this.run.id, d = riftMap(homeOf(id)).at('deep'); await this.go(id, 'home', to, d); this.host.save(); return; }
     this.busy = true;
     const { world, player } = this.host;
     await this.host.jump({ dim: to.dim, x: to.x, z: to.z }, () => {
@@ -331,6 +345,8 @@ export class Rifts {
     this.run?.update(dt);
   }
   ability(): void { if (this.inside) this.run?.ability(); }
+  /** The ability key in a run: what the fight has filled. */
+  great(): void { if (!this.inside) return; if (this.host.player.dead) this.run?.party?.give_up(); else this.run?.great.press(); }
   /** The use button: true when somebody near took it for a word. */
   use(): boolean { return this.inside && !!this.run?.crew.use(); }
   /** The player's health ran out: true when the rift deals with it. */
@@ -363,7 +379,7 @@ export class Rifts {
     if (this.inside && run && this.back) {
       run.keep();
       if (!run.home) { const d = this.host.entities.saveDrops(RIFT); if (d.length) run.save.drops = d; else delete run.save.drops; }
-      inside = { id: run.id, back: this.back, ...(run.mode === 'again' && !run.done ? { again: true } : {}),
+      inside = { id: run.id, back: this.back, ...(run.mode === 'again' && !run.done ? { again: true } : {}), ...(run.mode === 'deep' ? { deep: true } : {}),
         ...(run.home && !p.dead ? { at: { x: p.pos.x, y: p.up > 0 ? p.pos.y : p.pos.y + 1.8, z: p.pos.z, yaw: p.yaw, up: p.up } } : {}) };
     }
     return JSON.parse(JSON.stringify({ v: 1, known: this.known, ...(this.purse ? { purse: this.purse } : {}), ...(this.owed.length ? { owed: this.owed } : {}), ...(inside ? { inside } : {}) })) as RiftsSave;
@@ -395,7 +411,7 @@ export class Rifts {
     const i = o.inside, b = i?.back;
     if (!i || !this.known[i.id] || !b || ![b.x, b.y, b.z].every(Number.isFinite)) return;
     const a = i.at;
-    this.wanted = { id: i.id, back: { ...b, yaw: b.yaw || 0, pitch: b.pitch || 0, dim: b.dim === 'nether' ? 'nether' : 'overworld' }, ...(i.again ? { again: true } : {}),
+    this.wanted = { id: i.id, back: { ...b, yaw: b.yaw || 0, pitch: b.pitch || 0, dim: b.dim === 'nether' ? 'nether' : 'overworld' }, ...(i.again ? { again: true } : {}), ...(i.deep ? { deep: true } : {}),
       ...(a && [a.x, a.y, a.z].every(Number.isFinite) ? { at: { x: a.x, y: a.y, z: a.z, yaw: a.yaw || 0, up: a.up === -1 ? -1 : 1 } } : {}) };
   }
 
@@ -417,7 +433,7 @@ function readSave(k: RiftSave | undefined, deep = true): RiftSave | null {
   if (!k || typeof k !== 'object') return null;
   const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
   const cells = Array.isArray(k.camp?.cells) ? k.camp.cells.filter((c) => Array.isArray(c) && c.length >= 4 && c.every((v) => Number.isInteger(v))) : [];
-  const again = deep ? readSave(k.again, false) : null, hard = Array.isArray(k.hard) ? HARD.filter((h) => k.hard!.includes(h)) : [];
+  const again = deep ? readSave(k.again, false) : null, other = deep ? readSave(k.deep, false) : null, hard = Array.isArray(k.hard) ? HARD.filter((h) => k.hard!.includes(h)) : [];
   return {
     part: n(k.part), ...(n(k.far) ? { far: n(k.far) } : {}), falls: n(k.falls), time: n(k.time),
     ...(k.bag && typeof k.bag === 'object' ? { bag: Object.fromEntries(Object.entries(k.bag).filter((e) => typeof e[1] === 'number')) } : {}),
@@ -425,6 +441,6 @@ function readSave(k: RiftSave | undefined, deep = true): RiftSave | null {
     ...(k.cleared ? { cleared: { time: n(k.cleared.time), falls: n(k.cleared.falls), day: n(k.cleared.day), medal: n(k.cleared.medal), hard: n(k.cleared.hard) } } : {}),
     ...(cells.length ? { camp: { cells, be: k.camp!.be && typeof k.camp!.be === 'object' ? k.camp!.be : {} } } : {}),
     ...(Array.isArray(k.drops) && k.drops.length ? { drops: k.drops } : {}),
-    ...(again ? { again } : {}), ...(hard.length ? { hard } : {}),
+    ...(again ? { again } : {}), ...(other ? { deep: other } : {}), ...(hard.length ? { hard } : {}),
   };
 }

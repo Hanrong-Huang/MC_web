@@ -6,7 +6,6 @@ import { reducedMotion } from '../../engine/ease';
 import { el, key, txt } from '../../ui/dom';
 import { css, gateIcon, LIGHT } from '../gate/signs';
 import { clock, MEDALS } from '../home/AgainPanel';
-import { RIFT_NAMES } from '../ids';
 import type { Run } from './Run';
 
 export interface Result { time: number; falls: number; medal: number; shards: number; best: number | null; pet: Msg | null; first: boolean }
@@ -18,7 +17,7 @@ export function showResults(run: Run, r: Result, home: () => void): () => void {
   const head = el('div', 'rift-end-head', p);
   head.append(gateIcon(run.id, 'cleared', 3));
   const names = el('div', '', head);
-  txt('h2', '', names, m(RIFT_NAMES[run.id]));
+  txt('h2', '', names, run.name);
   txt('div', 'rift-end-sub', names, r.first ? m('Cleared for the first time') : m('Cleared again'));
   const medal = el('div', `rift-end-medal medal${r.medal}`, head); el('i', '', medal); txt('span', '', medal, MEDALS[r.medal]);
 
@@ -37,12 +36,12 @@ export function showResults(run: Run, r: Result, home: () => void): () => void {
   row(m('Rift Shards##end'), r.shards, (n) => `+${n}`);
   const got = el('div', 'rift-end-got', p);
   if (r.pet) put(el('div', '', got), m('{name} is on your pet page now', { name: r.pet }));
-  put(el('div', '', got), run.host.band ? m('Go in by the gate again whenever you like, alone or with friends') : r.first ? m('This rift is yours now. Come back whenever you like, build here, and look for what is still hidden') : m('Your own place here is as you left it'));
+  put(el('div', '', got), run.host.band ? m('Go in by the gate again whenever you like, alone or with friends') : run.mode === 'deep' ? (r.first ? m('Nobody else has been on this side. What you brought back is in your bag') : m('It is still there, and nobody but you has been here')) : r.first ? m('This rift is yours now. Come back whenever you like, build here, and look for what is still hidden') : m('Your own place here is as you left it'));
   const foot = el('div', 'menu-row', p);
   let gone = false, raf = 0;
   const shut = (): void => { if (gone) return; gone = true; cancelAnimationFrame(raf); document.removeEventListener('keydown', onKey, true); ov.remove(); };
   const go = (): void => { if (!gone) { shut(); home(); } };
-  const b = key(foot, r.first || run.mode !== 'again' || run.host.band ? 'Back to the World' : 'Go On', go, run.host.audio, 'go');
+  const b = key(foot, run.mode !== 'deep' && (r.first || run.mode !== 'again' || run.host.band) ? 'Back to the World' : 'Go On', go, run.host.audio, 'go');
   const born = performance.now();
   const onKey = (e: KeyboardEvent): void => {
     e.stopPropagation();

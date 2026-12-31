@@ -324,7 +324,10 @@ export class Actors {
       run.sfx('break', { x: a.pos.x, y: a.my, z: a.pos.z }); run.shake(0.2, 0.12);
     }
     const beat = a.hp <= 0;
-    if (!run.party?.quietly) run.host.entities.onPlayerHit?.({ x: a.pos.x, y: a.pos.y + (a.up > 0 ? 0 : a.kind.box.h - 1), z: a.pos.z }, Math.round(dmg), h.heavy, false);
+    if (!run.party?.quietly) {
+      run.great.struck(a, h, dmg);
+      run.host.entities.onPlayerHit?.({ x: a.pos.x, y: a.pos.y + (a.up > 0 ? 0 : a.kind.box.h - 1), z: a.pos.z }, Math.round(dmg), h.heavy, false);
+    }
     if (beat) this.beat(a); else a.kind.hurt?.(a, run);
     return true;
   }

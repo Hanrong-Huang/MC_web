@@ -9,6 +9,7 @@ import type { Actor, Kind } from './Actors';
 import type { Manner } from './Manner';
 import type { RiftBoss } from './Boss';
 import type { Cast } from '../folk/cast';
+import type { Feat } from './Great';
 import type { Run } from './Run';
 import type { Shared } from '../together/Party';
 
@@ -108,6 +109,12 @@ export abstract class Level {
   /** The ability key: true or false = the level's own rule took it (and whether it
    *  worked); null = gravity turns over, as in the city. */
   ability(): boolean | null { return null; }
+  /** Its power let off all at once (Great.ts). */
+  readonly feat: Feat | null = null;
+  /** Somebody to fight, not a thing that can be struck. */
+  counts(a: Actor): boolean { return a.maxHp < 9000; }
+  /** a blow to this one fills it */
+  fills(a: Actor): boolean { return this.counts(a); }
   /** The blow right after the ability (or after a dodge at the last moment, `counter`):
    *  this rift's own, done here with `hit` (times the weapon's strength, push, lift).
    *  False: the usual sweep. */
@@ -124,6 +131,8 @@ export abstract class Level {
   gust(_x: number, _y: number, _z: number, _d: { x: number; y: number; z: number }, _reach: number): void { /* nothing flies */ }
   /** its power is something held: a short tap of the button is free for talking */
   readonly holds: boolean = false;
+  /** Something lies where the hand points that the power is meant for (then who has nothing new to say lets it by). */
+  wants(): boolean { return false; }
   /** time runs back just now: what will strike again does it at once */
   get turning(): boolean { return false; }
   /** May the player walk through this one just now? (somebody who is being taken back where they came from can't give way) */
@@ -138,12 +147,14 @@ export abstract class Level {
   launched(): void { /* nothing more to it */ }
   /** something hunts the player that isn't one of the creatures: no time for a talk */
   get tense(): boolean { return false; }
-  /** what the phone button shows (a class of its own in the level's css) */
+  /** what the phone button shows (a class of its own in the level's css); empty: there is nothing to press */
   readonly glyph: string = 'flip';
   /** how fast time goes for the creatures (0 = they stand still) */
   pace(): number { return 1; }
   /** what the music should know of this place (colour, time, small, water...) */
   mood(): Partial<Mood> | null { return null; }
+  /** what the other side of a rift gives, the first time: a thing, what it does, and the last piece of the answer */
+  readonly prize: { item: number; note: Msg; clue: string } | null = null;
   /** seconds and falls for a gold medal (twice the time, or three falls more: silver) */
   readonly par: [number, number] = [1500, 2];
   /** What friends who play it together share of it (together/). Null: this one is for one alone so far. */

@@ -200,13 +200,13 @@ export class Party {
     const t = a.net!;
     if (t.owner === owner) return;
     t.owner = owner; t.at = t.seen = this.now(); t.said = '';
-    if (owner !== this.me) { this.snap(a, t); this.run.blows.off('blow', a); }
+    if (owner !== this.me) { this.snap(a, t); this.run.blows.off('blow', a); } else if (a.n.hurl) a.n.hurl = 0; // (whoever flung it up is gone: it just falls)
   }
   /** Have it, now: you struck it, or it goes with you. False when somebody else has just done so. */
   claim(a: Actor, sure = false): boolean {
     const t = a.net;
     if (!t || t.owner === this.me) return true;
-    if (!sure && t.owner && this.now() - t.at < HELD) return false;
+    if (!sure && (a.n.hurl || (t.owner && this.now() - t.at < HELD))) return false;
     this.own(a, this.me); this.seen.claims++;
     this.passed(a);
     return true;
@@ -228,6 +228,7 @@ export class Party {
     // (what comes of it is up to the other game; what it looks like you see at once)
     const dmg = a.kind.guard ? a.kind.guard(a, h.dmg, h) : h.dmg;
     if (dmg <= 0) { a.sore = 0; return false; }
+    this.run.great.struck(a, h, dmg);
     a.flash = 1; a.sore = 0; a.held = Math.max(a.held, h.stop ?? 0);
     this.run.host.entities.onPlayerHit?.({ x: a.pos.x, y: a.pos.y + (a.up > 0 ? 0 : a.kind.box.h - 1), z: a.pos.z }, Math.round(dmg * (a.reeling > 0 ? 1.5 : 1)), h.heavy, false);
     return true;
@@ -324,7 +325,7 @@ export class Party {
         if (to === from && a.net.owner === this.me && this.now() - a.net.at < 0.3 && this.me < from) { this.passed(a); break; }
         const mine = to === this.me;
         this.own(a, to);
-        if (mine) this.put(a, t[3] as Rec); else { a.up = (t[3] as Rec).up; this.num(a, (t[3] as Rec).n); }
+        if (mine) { this.put(a, t[3] as Rec); a.n.hurl = 0; } else { a.up = (t[3] as Rec).up; this.num(a, (t[3] as Rec).n); }
         break;
       }
       case 'hurt': { const a = this.find(t[1] as string); if (a) this.loses(a, t[2] as number); break; }
@@ -347,6 +348,7 @@ export class Party {
     if (a.hp > 0) return;
     a.dead = true; a.hp = 0;
     this.run.level.manner.gone(a);
+    this.run.rifts.onBeaten?.(`${this.run.id}:${a.kind.id}`);
     this.run.sfx('beaten', { x: a.pos.x, y: a.my, z: a.pos.z, vol: 0.7 });
     a.kind.beaten?.(a, this.run);
   }
@@ -387,7 +389,7 @@ export class Party {
     this.run.combat.reset(); this.run.sfx('camp'); this.ui.up(by); this.say();
   }
   /** Enough of lying there: to the camp. */
-  give_up(): void { if (this.lying >= 0) this.lying = LIE; }
+  give_up(): void { if (this.lying > 0.6) this.lying = LIE; }
   private wiped(gen: number): void { this.gen = gen; this.lying = -1; this.anew = true; this.run.wipe(); }
   /** What is said while the curtain is down waits until all is set up again. */
   hold(): void { this.held ??= []; }

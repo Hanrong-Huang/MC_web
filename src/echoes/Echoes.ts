@@ -55,6 +55,8 @@ const HOUSE_NEAR = 84, BELL_FAR = 260;
 /** pools a day */
 const POOLS = 3;
 
+const MET: Partial<Record<RiftId, string>> = { city: 'isle', ink: 'pool', clock: 'house', giant: 'cup' };
+
 export class Echoes {
   readonly trophies: Trophies;
   readonly gear: Gear;
@@ -96,6 +98,8 @@ export class Echoes {
   private eye(): { x: number; y: number; z: number; yaw: number } { const p = this.h.player; return { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw }; }
   /** Only in land that has the gates and the room for it. */
   private get land(): boolean { return this.h.world.generator.genV >= RIFT_LAND; }
+  /** Which of the four changes this player has stood before (the book asks). */
+  get met(): RiftId[] { return (Object.keys(MET) as RiftId[]).filter((id) => this.told.has(MET[id]!)); }
   private tell(key: string, x: string | Msg): void { if (this.told.has(key)) return; this.told.add(key); this.h.toast(x); }
 
   // --- a rift is beaten ------------------------------------------------------------------------

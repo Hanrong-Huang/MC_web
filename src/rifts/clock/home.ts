@@ -33,6 +33,8 @@ function along(s0: number, s1: number, r0: number, r1: number, f: (x: number, z:
     if (s < s1) f(x, z, s, r);
   }
 }
+/** half past twelve */
+const EXTRA = Math.PI / 12;
 const IN = R - 1.75, MIDDLE = R + 1.3, WIDE = R + 3;
 
 /** a stretch of level floor where the run had a gap */
@@ -68,6 +70,9 @@ export function homeClock(m: RiftMap): void {
   for (const [s0, s1, y0, y1, r] of STAIRS) climb(m, s0, s1, y0, y1, r);
   // (a rail along the open side)
   along(678, 690, MIDDLE, MIDDLE + 1, (x, z) => { m.put(x, TOP, z, CT.BRASS_OLD); });
+  // one mark too many on the great face, between the twelve and the one: the way into the hour behind them
+  for (let x = -20; x < 20; x++) for (let z = -20; z < 0; z++) { const r = Math.hypot(x + 0.5, z + 0.5), a = Math.atan2(x + 0.5, -(z + 0.5)) - EXTRA; if (r > 13.6 && r < 17.4 && Math.abs(a) * r < 1) m.put(x, TOP - 1, z, CT.FACE_GLASS); }
+  m.mark('deep', Math.sin(EXTRA) * 15.5, TOP, -Math.cos(EXTRA) * 15.5, 0);
   shaft(m); garden(m); tank(m); rooms(m); town(m); cellar(m);
   m.tint = [0.72, 0.74, 0.34];
   // (you see both: the lift, and who is waiting along the ring)

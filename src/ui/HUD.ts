@@ -25,6 +25,8 @@ import { el, key, relabel, closeKey, tip, txt } from './dom';
 import { getLang, locale, m, msg, onLang, put, putAttr, setLang, t, type Lang, type Msg } from '../i18n';
 import { SFX_CAPTIONS, mobCaption } from './captions';
 import { mapButton } from './MapButton';
+import { flagPicture } from './MapFlag';
+import { drawWay } from './WayGuide';
 import { drawGates } from '../rifts/gate/signs';
 import type { GateMark } from '../rifts/gate/Gates';
 import type { GateId } from '../rifts/places';
@@ -96,7 +98,9 @@ export interface PauseHandlers {
   onTouchLook: (mult: number) => void;
   mouseSens: () => number;
   touchLook: () => number;
-  onAdvancements: () => void;
+  onBook: () => void;
+  /** has something come into the book since it was last read? */
+  bookNews: () => boolean;
   onScreenshot: () => void;
   onHideHud: () => void;
   /** show the touch guide again */
@@ -398,8 +402,6 @@ export class HUD {
   onContainerChange: () => void = () => {};
   /** rewards released when a player actually removes furnace output */
   onFurnaceReward: (xp: number, iron: boolean) => void = () => {};
-  /** fired whenever the advancement overlay closes */
-  onCloseAdvancements: () => void = () => {};
 
   constructor(root: HTMLElement, atlas: Atlas, audio: AudioEngine) {
     this.root = root;
@@ -455,6 +457,7 @@ export class HUD {
     this.minimapEl = el('div', 'minimap', this.hud);
     this.minimapCanvas = el('canvas') as HTMLCanvasElement;
     this.minimapEl.appendChild(this.minimapCanvas);
+    this.minimapFar = el('b', 'hidden', this.minimapEl);
     this.minimapKey = el('kbd', 'hidden', this.minimapEl);
     // on a phone the little map opens the big one; so does a button where it would be
     this.minimapEl.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
@@ -717,7 +720,6 @@ export class HUD {
     this.containerEl.classList.add('hidden');
     this.cursorEl.classList.add('hidden');
     this.hideTooltip();
-    this.hideAdvancements();
   }
 
   /** F1: hide every HUD element for clean screenshots (vanilla's hide-GUI). */
@@ -805,7 +807,7 @@ export class HUD {
         [[m('Hold a slot')], m('Let go when white: throw one. When red: the stack')],
         [[m('Last item')], m('Back to the item you held before')],
         [[m('Bag')], m('Inventory and crafting')],
-        [[m('Pause menu')], m('Settings, advancements, screenshot, hide HUD')]]],
+        [[m('Pause menu')], m('Settings, the Almanac, screenshot, hide HUD')]]],
       [m('In the inventory'), [
         [[m('Tap')], m('Pick up or put down a stack')],
         [[m('Drag')], m('Carry a stack, or spread the one you hold')],
@@ -823,8 +825,9 @@ export class HUD {
         [[K('fly')], m('Fly or land')]]],
       [m('Actions'), [[[m('Left click')], m('Break, attack (hold to go on)')], [[m('Right click')], m('Place, use, eat, open. In a rift: its power')], [[m('Middle click')], m('Pick block')],
         [[K('drop')], m('Drop item (Ctrl+{key}: stack)', { key: K('drop') })], [[m('1 – 9'), m('wheel')], m('Choose hotbar slot')],
+        [[K('ability')], m('The ability you learnt. In a rift: your ultimate, once it is full')],
         [[K('chat')], m('Chat')], [[K('players')], m('Player list (hold)')]]],
-      [m('Screens'), [[[K('inventory')], m('Inventory and crafting')], [[K('map')], m('Map')], [[K('advancements')], m('Advancements')], [[m('Esc')], m('Pause, close menus')], [[K('controls')], m('This page')], [[K('tip')], m('Hide the tip, or show the last one again')]]],
+      [m('Screens'), [[[K('inventory')], m('Inventory and crafting')], [[K('map')], m('Map')], [[K('advancements')], m('Almanac')], [[m('Esc')], m('Pause, close menus')], [[K('controls')], m('This page')], [[K('tip')], m('Hide the tip, or show the last one again')]]],
       [m('Display'), [[[m('F1')], m('Hide the HUD')], [[m('F2')], m('Save a screenshot')], ...(canFullscreen() ? [[[m('F11')], m('Fullscreen')] as [Msg[], Msg]] : []), [[m('F3')], m('Debug info and coordinates')]]],
       [m('In menus'), [[[m('Shift + click')], m('Quick-move a stack')], [[m('Right click')], m('Split a stack, place one')], [[m('Drag')], m('Move a stack, or spread the one you hold')],
         [[m('1 – 9 over slot')], m('Swap with hotbar')], [[m('Q over slot')], m('Drop it')], [[m('Click outside')], m('Throw the held stack (right click: one)')]]],
@@ -1331,6 +1334,15 @@ export class HUD {
     setClass(this.minimapKey, 'hidden', !label);
   }
 
+  private flagPic: HTMLCanvasElement | null = null;
+  /** How far it still is to the flag, in the small map's corner (-1: there is none). */
+  setMapFar(n: number): void {
+    if (n === this.minimapFarN) return;
+    this.minimapFarN = n;
+    setClass(this.minimapFar, 'hidden', n < 0);
+    if (n >= 0) put(this.minimapFar, '{n} m', { n });
+  }
+
   /** Show the minimap chrome only while carrying a compass (or in creative). */
   setMinimapVisible(visible: boolean): void {
     setClass(this.minimapEl, 'hidden', !visible);
@@ -1354,6 +1366,9 @@ export class HUD {
   private minimapAt = '';
   private minimapT0 = 0;
   private minimapYaw = NaN;
+  private minimapWay = '';
+  private minimapFar!: HTMLElement;
+  private minimapFarN = -1;
   /** Called about 18 times a second. The map is sampled in quarters (a whole
    *  one is thousands of columns, too much for one frame), and only when there
    *  is news: a step, or a second gone by (land coming in, blocks changed).
@@ -1364,10 +1379,13 @@ export class HUD {
     /** surface at a column: writes rgb (0..255) + height into `out`; false = not loaded */
     sample: (wx: number, wz: number, out: { r: number; g: number; b: number; h: number }) => boolean,
     gates: readonly GateMark<GateId | 'nether'>[] = [],
+    /** the flag, and the way there from where you are */
+    way: { x: number; z: number }[] = [], wayKey = '',
   ): void {
     const at = `${Math.floor(px)},${Math.floor(pz)},${getLang()}`, now = performance.now();
     const sampling = this.minimapRow > 0 || at !== this.minimapAt || now - this.minimapT0 > 1000;
-    if (!sampling && Math.abs(yaw - this.minimapYaw) < 0.01) return;
+    if (!sampling && Math.abs(yaw - this.minimapYaw) < 0.01 && wayKey === this.minimapWay) return;
+    this.minimapWay = wayKey;
     if (sampling && this.minimapRow === 0) { this.minimapAt = at; this.minimapT0 = now; }
     this.minimapYaw = yaw;
     const ctx = this.minimapCanvas.getContext('2d')!;
@@ -1408,7 +1426,16 @@ export class HUD {
     ctx.fillStyle = '#28282c';
     ctx.fillRect(0, 0, W, W);
     ctx.drawImage(this.minimapBase!, Math.round((mx - Math.floor(px)) / SCALE), Math.round((mz - Math.floor(pz)) / SCALE));
+    if (way.length > 1) drawWay(ctx, way.map((q) => ({ x: W / 2 + (q.x - px) / SCALE, y: W / 2 + (q.z - pz) / SCALE })), 5 * k, 0.75 * k, 9 * k);
     drawGates(ctx, gates, W, px, pz, 1 / SCALE, 18);
+    if (way.length > 1) {
+      // (further off than the map goes: at its rim, on the line to it)
+      const f = way[way.length - 1], dx = (f.x - px) / SCALE, dz = (f.z - pz) / SCALE, over = Math.max(1, Math.abs(dx) / (W / 2 - 7 * k), Math.abs(dz) / (W / 2 - 9 * k)), pic = this.flagPic ??= flagPicture(1);
+      // (its foot stands on the spot)
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(pic, Math.round(W / 2 + dx / over - 1.5 * k), Math.round(W / 2 + dz / over - (over > 1 ? 5.5 : 10) * k), 9 * k, 11 * k);
+      ctx.imageSmoothingEnabled = true;
+    }
     // player arrow at center (pointing the look direction)
     const ang = yaw; // player yaw; 0 = -z (north)
     ctx.save();
@@ -1505,12 +1532,11 @@ export class HUD {
     this.toastTimer = setTimeout(() => this.toastEl.classList.remove('show'), 2600);
   }
 
-  // --- advancement toasts + panel ------------------------------------------
+  // --- advancement toasts ------------------------------------------
 
   private advToastEl: HTMLElement | null = null;
   private advToastQueue: { icon: string; label: string | Msg }[] = [];
   private advToastTimer: ReturnType<typeof setTimeout> | null = null;
-  private advPanel: HTMLElement | null = null;
 
   /** Queue an advancement unlock toast (slides in from the right). */
   showAdvancementToast(icon: string, label: string | Msg): void {
@@ -1546,34 +1572,6 @@ export class HUD {
     }, 4000);
   }
 
-  /** Toggle the advancement list panel. */
-  toggleAdvancements(list: { icon: string; label: string; desc: string; done: boolean }[]): void {
-    if (this.advPanel) { this.hideAdvancements(); return; }
-    this.advPanel = el('div', 'overlay', this.root);
-    this.advPanel.id = 'adv-panel';
-    const panel = el('div', 'mc-panel', this.advPanel);
-    const head = el('div', 'ctr-header', panel);
-    const done = list.filter((a) => a.done).length;
-    txt('h2', 'panel-title', head, 'Advancements');
-    put(el('span', 'adv-count', head), '{done} of {n}', { done, n: list.length });
-    closeKey(head, () => { this.audio.play('click'); this.hideAdvancements(); });
-    const prog = el('div', 'adv-progress', panel);
-    const pf = el('div', 'fill', prog);
-    pf.style.width = `${list.length ? Math.round((done / list.length) * 100) : 0}%`;
-    const listEl = el('div', 'adv-list', panel);
-    for (const a of list) {
-      const row = el('div', `adv-row${a.done ? ' done' : ''}`, listEl);
-      const ic = el('span', 'adv-row-icon', row);
-      if (a.done) ic.textContent = a.icon;
-      else ic.appendChild(icon('lock'));
-      const text = el('div', 'adv-row-text', row);
-      const name = el('div', 'adv-row-name', text);
-      put(name, a.label);
-      const desc = el('div', 'adv-row-desc', text);
-      put(desc, a.desc);
-    }
-  }
-
   /** In-menu confirm dialog (world delete, etc.). Enter confirms, Esc cancels. */
   showConfirm(message: string | Msg, onConfirm: () => void, opts: { title?: string | Msg; yes?: string | Msg; no?: string | Msg; detail?: string | Msg } = {}): void {
     this.confirmEl.classList.remove('hidden');
@@ -1602,15 +1600,6 @@ export class HUD {
     document.addEventListener('keydown', this.confirmKey, true);
     if (!touchUI()) setTimeout(() => no.focus(), 0);
   }
-
-  hideAdvancements(): void {
-    if (!this.advPanel) return;
-    this.advPanel.remove();
-    this.advPanel = null;
-    this.onCloseAdvancements();
-  }
-
-  isAdvancementsOpen(): boolean { return this.advPanel !== null; }
 
   // =========================================================================
   // Loading screen
@@ -1721,7 +1710,8 @@ export class HUD {
     key(grid, 'Options…', () => this.openOptions(), a, 'pause-options', 'gear');
     key(grid, 'Controls…', () => this.toggleControls(), a, '', 'keys');
     // the ways in that a phone has no keys for (L, F2, F1)
-    key(grid, 'Advancements', () => this.pauseH?.onAdvancements(), a, '', 'trophy');
+    const book = key(grid, 'Almanac', () => this.pauseH?.onBook(), a, '', 'book');
+    this.pauseSyncers.push(() => { const n = !!this.pauseH?.bookNews(); book.classList.toggle('news', n); if (n) putAttr(book, 'title', 'Something new'); else book.removeAttribute('title'); });
     key(grid, 'Pets', () => this.onPets(), a, '', 'paw');
     key(grid, 'Screenshot', () => this.pauseH?.onScreenshot(), a, '', 'camera');
     key(grid, 'Hide HUD', () => this.pauseH?.onHideHud(), a, '', 'eye');
@@ -1766,6 +1756,8 @@ export class HUD {
     this.options?.sync();
   }
 
+  /** Something the menu shows has changed under it. */
+  refreshPause(): void { if (this.pauseBuilt) this.syncPauseUi(); }
   hidePause(): void { this.pauseEl.classList.add('hidden'); this.closeOptions(); }
   isPauseOpen(): boolean { return !this.pauseEl.classList.contains('hidden'); }
 

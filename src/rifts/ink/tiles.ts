@@ -25,6 +25,12 @@ export function registerInkTextures(k: TexKit, tiles: Record<string, (c: Ctx, x:
     }
     return p;
   };
+  tile('chalk', () => {
+    const p = wash(['#e9e6dc', '#efece2', '#f4f1e8', '#f8f6ee'], 8091, [[4, 0.5], [16, 0.5]], 1.2), r = mulberry32(8092);
+    for (let i = 0; i < 16; i++) { p.mul(i, 0, 0.97); p.mul(i, 15, 0.94); p.mul(0, i, 0.97); p.mul(15, i, 0.95); }
+    for (let i = 0; i < 26; i++) p.mul((r() * 16) | 0, (r() * 16) | 0, 0.97);
+    return p;
+  });
   tile('rock', () => dabs(dabs(wash(['#5a9aa6', '#66a5a8', '#74b0a6', '#86b9a2'], 8101, [[8, 0.5], [16, 0.5]], 1.2), 8102, 8, 5, '#2f5f74', 0.34), 8103, 5, 4, '#d6d2a8', 0.26));
   tile('rock_top', () => dabs(wash(['#3f9d84', '#55ae8e', '#6dbd97', '#8dcaa1'], 8111, [[4, 0.6], [8, 0.4]], 1.4), 8112, 9, 2, '#23705f', 0.35, 0.2));
   tile('earth', () => {

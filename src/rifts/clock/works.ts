@@ -112,7 +112,7 @@ export class Plates implements Work {
 }
 
 /** a chain from y up out of the picture */
-function chain(d: Draw, s: number, y: number, r: number, n = 24): void { for (let h = y + 0.7 - y % 0.7, i = 0; i < n; h += 0.7, i++) d.box(i % 2 ? T.iron : T.brass_old, s, h, r, i % 2 ? 0.14 : 0.3, 0.52, 0.16); }
+export function chain(d: Draw, s: number, y: number, r: number, n = 24): void { for (let h = y + 0.7 - y % 0.7, i = 0; i < n; h += 0.7, i++) d.box(i % 2 ? T.iron : T.brass_old, s, h, r, i % 2 ? 0.14 : 0.3, 0.52, 0.16); }
 
 /** A weight that came down off its chain. Stand on it, and go back up with it. */
 export class Weight implements Work {

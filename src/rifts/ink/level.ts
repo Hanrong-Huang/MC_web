@@ -26,7 +26,8 @@ import { Blots } from './blots';
 import { Colour } from './colour';
 import { Deep } from './deep';
 import { Dragon } from './dragon';
-import { Drink } from './drink';
+import { Flight } from './flight';
+import { Drink, THING, type Inked } from './drink';
 import { Carps } from './carps';
 import { E } from '../../echoes/ids';
 import { CLOAK } from '../../gear/data';
@@ -62,7 +63,7 @@ const bagOf = (run: Run): Record<string, number> => (run.save.bag ??= {});
 interface Drawn { x: number; y: number; t: number }
 interface Fight { g: Group; state: 'wait' | 'on' | 'done'; wave: number; t: number; /** those of this wave who are there already */ queue: number[] }
 
-export class Ink extends Level {
+export class Ink extends Level implements Inked {
   override readonly kinds = KINDS;
   readonly manner = new Brushwork(this.run);
   override readonly paper = true;
@@ -85,6 +86,9 @@ export class Ink extends Level {
   readonly carps = new Carps(this.run);
   readonly fights: Fight[] = sheet().groups.map((g) => ({ g, state: 'wait', wave: -1, t: 0, queue: [] }));
   readonly dragon: Dragon;
+  override readonly feat: Flight;
+  override fills(a: Actor): boolean { return a.maxHp < 9000 || !!a.n.dragon; }
+  override counts(a: Actor): boolean { return !a.n.dragon && a.maxHp < 9000; }
   /** (the dragon's own way to the run) */
   get host(): Run { return this.run; }
   private pot = new Pot(this.run);
@@ -146,7 +150,7 @@ export class Ink extends Level {
     this.road = [uOf(run.map.at('camp:cloud').x) + 5.5, s.spots.shelter[s.spots.shelter.length - 1][0]];
     this.pieces.onReal = (l) => this.became(l);
     this.pieces.inside = (l) => this.within(l);
-    this.dragon = new Dragon(this);
+    this.dragon = new Dragon(this); this.feat = new Flight(run);
     this.cues = this.hints();
   }
 
@@ -270,6 +274,12 @@ export class Ink extends Level {
     return true;
   }
 
+  override wants(): boolean {
+    const p = this.run.player, d = this.run.view.pointing;
+    if (this.run.home || !this.run.view.away || this.ink <= 0) return false;
+    const du = d ? -d.x : Math.sin(p.yaw) >= 0 ? 1 : -1, dy = d ? d.y : 0.12;
+    return this.pieces.wants(this.u + du * AHEAD, p.pos.y + 1 + dy * AHEAD, RX, RY);
+  }
   override ability(): boolean {
     if (this.run.home) return this.blank?.over(this.run.player.pos.x) ? this.pour() : this.deep!.paint();
     const run = this.run, p = run.player, eye = this.dragon.stroke();
@@ -540,6 +550,32 @@ export class Ink extends Level {
     }
   }
 
+  /** The brush draws colour out of the drawings before it, and the dragon's breath out of the air (never out of what you stand on). */
+  sip(dt: number, d: Drink, x: number, y: number): boolean {
+    let any = false;
+    for (const l of this.pieces.all) {
+      if (!Pieces.loose(l)) continue;
+      const q = l.p, u = Math.max(q.u0, Math.min(q.u1, this.u)), v = Math.max(q.y0, Math.min(q.y1 + 1, y));
+      if (!d.reaches(u, v) || this.stands(l)) { l.out = Math.max(0, l.out - dt); continue; }
+      any = true;
+      l.out += dt / THING;
+      d.stream(wx(q.u0 + Math.random() * (q.u1 - q.u0)), q.y0 + Math.random() * (q.y1 - q.y0 + 1), x, y, dt * 60);
+      if (l.out < 1) continue;
+      this.pieces.drain(l);
+      d.log.things++; if (q.kind === 'ink') { d.log.thick++; this.did.thick++; }
+      d.gain();
+      this.run.sfx('wash', { x: wx((q.u0 + q.u1) / 2), y: q.y1, z: 8.5, vol: 0.5, pitch: 4 });
+    }
+    return this.dragon.drink(dt, d) || any;
+  }
+  /** what is under your feet stays */
+  private stands(l: Live): boolean {
+    const p = this.run.player, u = this.u, q = l.p;
+    if (q.kind === 'flow' || q.kind === 'vine') return u > q.u0 - 1 && u < q.u1 + 1 && p.pos.y > q.y0 - 0.5 && p.pos.y < q.y1 + 1.5 && (q.kind === 'flow' || p.onLadder);
+    return u > q.u0 - 0.9 && u < q.u1 + 0.9 && p.pos.y > q.y1 + 0.5 && p.pos.y < q.y1 + 2.2;
+  }
+
+
   // --- fights ------------------------------------------------------------------------------------------------
 
   private fighting(dt: number): void {
@@ -666,7 +702,7 @@ export class Ink extends Level {
 
   dispose(): void {
     this.run.host.root.classList.remove('ink-rift');
-    this.colour.dispose(); this.place.dispose(); this.blots.dispose(); this.blank?.dispose(); this.carps.dispose(); this.pot.dispose(); this.dragon.dispose(); this.deep?.dispose();
+    this.colour.dispose(); this.place.dispose(); this.blots.dispose(); this.blank?.dispose(); this.carps.dispose(); this.pot.dispose(); this.dragon.dispose(); this.feat.dispose(); this.deep?.dispose();
     field.blots = null; field.run = null;
   }
 }

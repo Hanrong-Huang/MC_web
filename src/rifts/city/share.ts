@@ -69,7 +69,7 @@ export class CityShare implements Shared {
       case 'wave': c.pack.wave(...(t.slice(1) as [number, number, number, 1 | -1, number, number])); break;
       case 'meet': if (lead) c.court.meet(this.run.save.bag?.stage ?? 0); break;
       case 'ray': if (!lead) { if (!ray && c.court.state === 'wait') break; ray?.take(t[1] as RayTold, !!t[2]); } break;
-      case 'rh': case 'rs': case 'rc': case 'rb': ray?.hear(t[0], (t[1] as number) ?? 0, (t[2] as number) ?? 0); break;
+      case 'rh': case 'rj': case 'rs': case 'rc': case 'rb': ray?.hear(t[0], (t[1] as number) ?? 0, (t[2] as number) ?? 0); break;
     }
   }
 

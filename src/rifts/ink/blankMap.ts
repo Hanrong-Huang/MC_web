@@ -4,13 +4,15 @@
 
 import type { RiftMap } from '../build';
 import { K } from './ids';
-import { BACK, bx, FRONT, sheet, WALK, wx, type Piece } from './scroll';
+import { BACK, bx, FRONT, front, WALK, wx, type Piece } from './scroll';
 
 /** water, poppy, dandelion, cornflower, grass (engine/Blocks.ts; this file has no imports from there) */
 const WATER = 10, POPPY = 35, DANDELION = 36, GRASS = 37, CORNFLOWER = 211;
 /** the sheet: from x = X1 down to X0, its top layer at TOP */
 export const X0 = -84, X1 = 44, TOP = 136, Z0 = -48, Z1 = 65;
 const MID = 8.5;
+/** where a corner of the sheet has come loose */
+const DEEP_Z = 16;
 
 const hash = (x: number, z: number, s: number): number => { let h = Math.imul(x, 374761393) ^ Math.imul(z, 668265263) ^ Math.imul(s, 2147483629); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 function soft(x: number, z: number, s: number): number {
@@ -86,6 +88,9 @@ export function homeBlank(m: RiftMap): void {
   for (let z = -4; z <= 21; z++) for (let y = 0; y < 16; y++) m.put(X0 + 6, TOP + 1 + y, z, K.SHEET);
   for (const z of [-5, 22]) for (let y = 0; y < 17; y++) m.put(X0 + 6, TOP + 1 + y, z, K.POST);
   for (let z = -6; z <= 23; z++) m.put(X0 + 6, TOP + 17, z, K.LACQUER);
+  // one corner of it has come loose: it curls up, and behind it is the other side
+  for (const [dz, y0, y1] of [[4, 0, 1], [5, 1, 3], [6, 3, 4], [7, 4, 4]]) for (let x = X0 + 9; x <= X0 + 15; x++) for (let y = y0; y <= y1; y++) if (x + dz > X0 + 14 - y) m.put(x, TOP + 1 + y, DEEP_Z + dz - 1, K.SHEET);
+  m.mark('deep', X0 + 13.5, TOP + 1, DEEP_Z + 0.5, 0);
   m.mark('blank', X1 + 0.5, TOP + 1, WALK, Math.PI / 2);
   m.mark('pencil', X0 + 7.02, TOP + 1, 9, 0);
 }

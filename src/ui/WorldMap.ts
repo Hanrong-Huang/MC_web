@@ -2,7 +2,7 @@
 // as a grey sketch, with the start, your bed, the place you last died and the
 // rifts' gates on it. Drag to move, wheel or two fingers to zoom. A gate that
 // was beaten can be travelled to from its card, and one that was entered can be looked
-// into (RiftLayer.ts). The right button, or a long press, puts up a flag. The picture is made a few
+// into (RiftLayer.ts). The right button, or a long press, puts up a flag; dots lead there (WayGuide.ts). The picture is made a few
 // milliseconds at a time (mapData.ts), coarse first.
 
 import type { AudioEngine } from '../engine/Audio';
@@ -19,6 +19,8 @@ import { closeKey, el, key, tip, txt } from './dom';
 import { Seen, TILE, Tiles, type MapDim, type Paint, type Tile } from './mapData';
 import { flagPicture, type Flag } from './MapFlag';
 import { RiftLayer, type LayerHost } from './RiftLayer';
+import { touchUI } from './TouchControls';
+import { drawWay } from './WayGuide';
 import './worldmap.css';
 
 type At = { x: number; y: number; z: number };
@@ -39,6 +41,8 @@ export interface MapHost {
   picture(id: GateMark['id'], done: (c: HTMLCanvasElement) => void): void;
   /** the flag: read it, put it up, take it down */
   flag(): Flag | null; setFlag(f: Flag | null): void;
+  /** the way there from where you are (its last point is the flag), and a number that changes with it */
+  way(): { x: number; z: number }[]; wayNew(): number;
   /** the map went up or came down */
   onToggle(open: boolean): void;
 }
@@ -72,6 +76,8 @@ export class WorldMap {
   private layer!: HTMLElement;
   private card!: HTMLElement;
   private where!: HTMLElement;
+  private how!: HTMLElement;
+  private wayAt = -1;
   private tabs: Partial<Record<MapDim, HTMLButtonElement>> = {};
   private marks: Mark[] = [];
   private dim: MapDim = 'overworld';
@@ -137,7 +143,9 @@ export class WorldMap {
     tool('+', 'Zoom in', () => this.scale(1.6, this.w / 2, this.h / 2));
     tool('−', 'Zoom out', () => this.scale(1 / 1.6, this.w / 2, this.h / 2));
     tool('me', 'Show where I am', () => this.home());
-    this.where = el('div', 'wm-where', box);
+    const low = el('div', 'wm-low', box);
+    this.how = el('div', 'wm-how', low);
+    this.where = el('div', 'wm-where', low);
     this.card = el('div', 'mc-panel wm-card hidden', box);
     this.card.addEventListener('pointerenter', () => { this.closeT = 0; });
     this.card.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !this.pinned) this.closeT = 0.25; });
@@ -194,13 +202,23 @@ export class WorldMap {
     if (old && dim === 'overworld') { const c = gateIcon('nether', 'cleared', 2, false); c.style.width = `${ICON_W * 1.6}px`; c.style.height = `${ICON_H * 1.6}px`; this.place('old', old, m('The Old Gate to the Nether'), c); }
     if (death && death.dim === dim) this.place('death', death, m('Where you last died'), picture('death', 2));
     const f = this.host.flag();
-    if (f && f.dim === dim) this.place('flag', { x: f.x, y: 0, z: f.z }, m('Your flag'), flagPicture(2));
+    if (f && f.dim === dim && !this.isGoal(f)) this.place('flag', { x: f.x, y: 0, z: f.z }, m('Your flag'), flagPicture(2));
     for (const g of this.host.gates(dim)) {
       const pic = gateIcon(g.id as SignId, g.state, 2);
       pic.style.width = `${ICON_W * 1.6}px`; pic.style.height = `${ICON_H * 1.6}px`;
       this.place(g.id, g, g.state === 'unknown' ? m('Unknown rift') : m(RIFT_NAMES[g.id]), pic, g);
     }
+    // a place that is the goal carries the flag itself
+    if (f && f.dim === dim) for (const mk of this.marks) if (mk.key !== 'flag' && this.same(mk, f)) mk.el.appendChild(flagPicture(1)).className = 'wm-goal';
+    const touch = touchUI();
+    put(this.how, f && f.dim === dim ? (touch ? m('Press and hold another place to move the flag') : m('Right-click another place to move the flag')) : touch ? m('Press and hold a place to put your flag there') : m('Right-click a place to put your flag there'));
     this.dirty = true;
+  }
+  private same(at: At, f: Flag): boolean { return f.y !== undefined && Math.abs(at.x - f.x) < 1.5 && Math.abs(at.z - f.z) < 1.5; }
+  /** Is the flag at one of the places that have a mark of their own? */
+  private isGoal(f: Flag): boolean {
+    const { spawn, bed, death, old } = this.host.spots();
+    return (this.dim === 'overworld' && [spawn, bed, old].some((q) => !!q && this.same(q, f))) || (!!death && death.dim === this.dim && this.same(death, f)) || this.host.gates(this.dim).some((g) => this.same(g, f));
   }
 
   private place(k: string, at: At, name: Msg, pic: HTMLCanvasElement, gate?: GateMark): void {
@@ -212,7 +230,7 @@ export class WorldMap {
     const mk: Mark = { key: k, x: at.x, y: at.y, z: at.z, el: b, w: 44, h: 48, gate, name };
     b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !this.pinned) { this.closeT = 0; this.select(mk); } });
     b.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !this.pinned) this.closeT = 0.25; });
-    b.addEventListener('pointerdown', (e) => { this.touch = e.pointerType !== 'mouse'; });
+    b.addEventListener('pointerdown', (e) => { this.touch = e.pointerType !== 'mouse'; if (e.button === 2 && k !== 'flag') { e.preventDefault(); this.goal(mk); } });
     b.onclick = (e) => {
       this.host.audio.play('click');
       // the mouse has seen the card already: a click goes in
@@ -225,6 +243,17 @@ export class WorldMap {
   }
 
   private enter(mk: Mark): void { const [x, y] = this.spot(mk); if (mk.gate) this.look(mk.gate.id, { x, y }); }
+
+  /** Make a place the goal, or no longer. */
+  private goal(mk: Mark, up = true): void {
+    const h = this.host;
+    h.setFlag(up ? { x: mk.x, z: mk.z, y: mk.y, dim: this.dim } : null);
+    h.audio.play(up ? 'pop' : 'click', 0.7);
+    this.turn(this.dim);
+    const now = this.marks.find((q) => q.key === mk.key);
+    if (now) this.select(now, true);
+    this.draw();
+  }
 
   /** Put the flag up here (there is only one), or take it down. */
   private plant(p: { x: number; y: number } | null): void {
@@ -284,6 +313,11 @@ export class WorldMap {
         this.refresh();
       }
     }
+    if (mk.key !== 'flag') {
+      const f = this.host.flag(), is = !!f && f.dim === this.dim && this.same(mk, f);
+      if (is || !near || dist >= 12) key(c, is ? 'Take the flag down' : 'Show me the way', () => this.goal(mk, !is), this.host.audio, `wm-go${g ? ' tight' : ''}`);
+    }
+    if (!near && (mk.key === 'flag' || this.host.flag()?.dim === this.dim && this.same(mk, this.host.flag()!))) txt('div', 'wm-line dim', c, 'The way shows once you are in that world');
     this.seat();
   }
   private refresh: (() => void) | null = null;
@@ -395,6 +429,7 @@ export class WorldMap {
     if (this.closeT > 0 && (this.closeT -= dt) <= 0) this.select(null);
     if ((this.waitT -= dt) <= 0) { this.waitT = 0.25; if (this.sel?.gate?.state === 'cleared') this.refresh?.(); }
     if ((this.stampT -= dt) <= 0) { this.stampT = 2; this.tiles!.stamp = this.seen.version; this.todoKey = ''; }
+    if (this.wayAt !== this.host.wayNew()) { this.wayAt = this.host.wayNew(); this.dirty = true; }
     const me = this.host.me(), at = `${Math.round(me.x)},${Math.round(me.z)},${me.yaw.toFixed(1)}`;
     if (at !== this.drawnAt) { this.drawnAt = at; this.dirty = true; }
     if (this.step(this.host.budget())) this.dirty = true;
@@ -464,6 +499,8 @@ export class WorldMap {
     const me = this.host.me();
     if (me.dim === this.dim) {
       c.setTransform(d, 0, 0, d, 0, 0);
+      const way = this.host.way();
+      if (way.length > 1) drawWay(c, way.map((q) => ({ x: this.w / 2 + (q.x - this.x) * this.zoom, y: this.h / 2 + (q.z - this.z) * this.zoom })), 11, 2, 22);
       c.translate(this.w / 2 + (me.x - this.x) * this.zoom, this.h / 2 + (me.z - this.z) * this.zoom);
       c.rotate(-me.yaw);
       c.beginPath(); c.moveTo(0, -17); c.lineTo(7, 9); c.lineTo(0, 4); c.lineTo(-7, 9); c.closePath();
@@ -473,7 +510,7 @@ export class WorldMap {
     const L = 30, T = 78, R = this.w - 30, B = this.h - 34, cx = this.w / 2, cy = this.h / 2;
     for (const mk of this.marks) {
       let [px, py] = this.spot(mk);
-      if (mk.key === 'spawn') { px += 7; py -= 11; } // (the flag's foot marks the spot)
+      if (mk.key === 'spawn') { px += 7; py -= 11; } else if (mk.key === 'flag') { px += 6; py -= 10; } // (the flag's foot marks the spot)
       const out = px < L || px > R || py < T || py > B;
       if (out) {
         const dx = px - cx, dy = py - cy, k = Math.min(dx > 0 ? (R - cx) / dx : dx < 0 ? (L - cx) / dx : 9, dy > 0 ? (B - cy) / dy : dy < 0 ? (T - cy) / dy : 9);

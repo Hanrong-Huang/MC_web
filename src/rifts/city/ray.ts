@@ -214,6 +214,16 @@ export class Ray {
   }
   private stayed(): void { if (this.log.flung === this.took && !this.run.actors.list.some((a) => (a.kind === heap || a.kind === load) && !a.dead && a.n.over)) this.why(m('Too far from the heap, it stayed behind. Go into the golden ring first, then press {key}', { key: key() }), true); }
   /** Takes it, and goes on to the next stage if that was the end of this one. */
+  /** The whole street came up at it: that hurts, and it stays what it was doing. */
+  jar(share: number): void {
+    if (this.spent || this.phase < 1 || this.state === 'enter' || this.state === 'shift') return;
+    if (!this.led) this.run.party!.level('rj', share);
+    const v = Math.min(share * this.maxHp / 3, this.hp - this.maxHp * (1 - this.phase / 3) - 2);
+    this.scatter(40); this.at('hitTile', -4); this.at('roar', 6, 0.5);
+    if (v < 1) return;
+    this.actor.flash = 1; this.run.host.entities.onPlayerHit?.({ x: this.pos.x, y: this.pos.y - this.face * 2.5, z: this.pos.z }, Math.round(v), true, false);
+    this.hp -= v;
+  }
   private hurt(v: number): void {
     if (!this.led) { this.hp = Math.max(1, this.hp - v); this.run.party!.level('rh', Math.round(v * 10) / 10); return; }
     this.hp = Math.max(0, this.hp - v);
@@ -814,6 +824,7 @@ export class Ray {
     if (!this.led || this.spent) return;
     if (k === 'rh') { if (this.state !== 'enter' && this.state !== 'shift') this.hurt(v); }
     else if (k === 'rs') { this.flinch = 1; this.dizzy = Math.min(SORES, this.dizzy + 1); this.fails = 0; if (!wild && this.phase > 0 && this.state !== 'shift') this.fells(v > 0 ? 1 : -1); }
+    else if (k === 'rj') this.jar(v);
     else if (k === 'rc') { if (this.state === 'beach') { this.crashed(); this.hurt(38); } }
     else if (k === 'rb') { if (this.state === 'bell' || this.state === 'rear' || this.state === 'open' || (this.state === 'swim' && this.last === 'bell')) { this.clear(); this.face = v > 0 ? 1 : -1; const one = this.run.party?.standing().find((s) => s.p.up === this.face); if (one) { this.preyId = one.id; this.prey_ = one.p; } this.rear(LONG); } }
   }

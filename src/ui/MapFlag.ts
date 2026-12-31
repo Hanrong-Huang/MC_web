@@ -7,7 +7,7 @@ import { put } from '../i18n';
 import { el } from './dom';
 import type { MapDim } from './mapData';
 
-export interface Flag { x: number; z: number; dim: MapDim }
+export interface Flag { x: number; z: number; dim: MapDim; /** how high, for a place known by more than the map */ y?: number }
 /** this near you are there */
 const THERE = 5;
 
@@ -33,11 +33,11 @@ export class MapFlag {
   set(f: Flag | null): void { this.at = f; }
   frame(cam: Camera, me: { x: number; y: number; z: number }, dim: string, show: boolean): void {
     const f = this.at, d = f ? Math.hypot(f.x - me.x, f.z - me.z) : 0;
-    if (f && show && f.dim === dim && d < THERE) { this.at = null; this.h.there(); }
+    if (f && show && f.dim === dim && d < THERE && (f.y === undefined || Math.abs(f.y - me.y) < 6)) { this.at = null; this.h.there(); }
     const on = !!this.at && show && f!.dim === dim;
     this.box.classList.toggle('hidden', !on);
     if (!on) return;
-    const w = this.root.clientWidth || innerWidth, h = this.root.clientHeight || innerHeight, v = this.v.set(f!.x, (this.h.ground(Math.floor(f!.x), Math.floor(f!.z)) ?? me.y) + 2.2, f!.z).applyMatrix4(cam.matrixWorldInverse), behind = v.z > -0.1;
+    const w = this.root.clientWidth || innerWidth, h = this.root.clientHeight || innerHeight, v = this.v.set(f!.x, (f!.y ?? this.h.ground(Math.floor(f!.x), Math.floor(f!.z)) ?? me.y) + 2.2, f!.z).applyMatrix4(cam.matrixWorldInverse), behind = v.z > -0.1;
     if (behind) v.z = -0.1;
     v.applyMatrix4(cam.projectionMatrix);
     let { x, y } = v;

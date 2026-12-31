@@ -3,10 +3,10 @@
 
 import type { RiftMap } from '../build';
 import { K } from './ids';
-import { BACK, bx, FRONT, LEN, LOW, sheet, TALL, WALK, wx } from './scroll';
+import { BACK, bx, FRONT, LEN, LOW, front, TALL, WALK, wx } from './scroll';
 
 export function buildInk(m: RiftMap): void {
-  const s = sheet();
+  const s = front();
   for (let y = LOW; y < LOW + TALL; y++) for (let u = 0; u < LEN; u++) {
     const id = s.at(u, y);
     if (id) for (let z = BACK; z <= FRONT; z++) m.put(bx(u), y, z, id);

@@ -13,7 +13,7 @@ const C: Record<string, string> = {
 /** before the colours: paper inside, lines round it, and a little shade */
 const L: Record<string, string> = Object.fromEntries(Object.keys(C).map((k) => [k, k === 'o' || k === 'e' ? '#4b4a4d' : /[A-Z]/.test(k) ? '#b9b19b' : '#d9d2bf']));
 
-function sheet(k: Kit, v: number, bone: string, x: number, y: number, z: number, rows: string[], thick = 0.8, shut?: string[]): void {
+export function sheet(k: Kit, v: number, bone: string, x: number, y: number, z: number, rows: string[], thick = 0.8, shut?: string[]): void {
   const pal = v ? C : L, w = Math.max(...rows.map((r) => r.length)), none = (f: Face): void => { f.clear(0, 0, f.w, f.h); };
   k.box(bone, x, y, z, thick, rows.length, w, L.w, { f: none, b: none, t: none, u: none, s: (f) => { f.clear(0, 0, f.w, f.h); if (shut) f.eyes('', (g) => { g.map(rows, pal); }, (g) => { g.map(shut, pal); }); else f.map(rows, pal); } }, { cut: true });
 }

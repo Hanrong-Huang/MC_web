@@ -122,6 +122,11 @@ export class Pieces {
     return n;
   }
 
+  /** Would ink that came down here give a drawing its body? */
+  wants(u: number, y: number, rx: number, ry: number): boolean {
+    return this.all.some((l) => !l.real && !l.gone && l.p.kind !== 'paper' && l.p.kind !== 'ink' && (near(u, l.p.u0, l.p.u1) / rx) ** 2 + (near(y, l.p.y0, l.p.y1 + 1) / ry) ** 2 <= 1 && !this.cased(l.p));
+  }
+
   /** shut up in thick ink? */
   cased(p: Piece): boolean { return p.kind === 'lamp' && this.all.some((l) => l.p.kind === 'ink' && l.real && l.p.u0 <= p.u0 && l.p.u1 >= p.u1 && l.p.y0 <= p.y0 && l.p.y1 >= p.y1); }
 

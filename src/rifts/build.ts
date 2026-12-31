@@ -12,7 +12,9 @@ import { buildClock } from './clock/map';
 import { homeGiant } from './giant/home';
 import { buildGiant } from './giant/map';
 import { homeInk } from './ink/home';
+import { buildHour } from './clock/hour/map';
 import { buildInk } from './ink/map';
+import { buildBack } from './ink/back/map';
 import { homeBlank } from './ink/blankMap';
 
 export interface Spot { x: number; y: number; z: number; yaw?: number }
@@ -94,6 +96,9 @@ const HOMES: Record<string, (m: RiftMap) => void> = {
   clock: homeClock,
   giant: homeGiant,
 };
+/** The other side of a rift: a second, harder way through it by its rule turned
+ *  round, found in the place that is already yours. (One line each.) */
+const DEEPS: Record<string, (m: RiftMap) => void> = { ink: buildBack, clock: buildHour };
 /** the ones that can be walked into (one line each, so that each can be added by itself) */
 const OPEN: Record<string, boolean> = {
   city: true,
@@ -107,6 +112,9 @@ export const isOpen = (id: string): boolean => !!OPEN[id];
 
 /** The name of a rift's land after the clear, for riftMap and the terrain workers. */
 export const homeOf = (id: string): string => `${id}+`;
+/** ... and of its other side. */
+export const deepOf = (id: string): string => `${id}-`;
+export const hasDeep = (id: string): boolean => !!DEEPS[id];
 
 export function riftMap(id: string): RiftMap {
   let m = built.get(id);
@@ -115,7 +123,7 @@ export function riftMap(id: string): RiftMap {
     const base = id.slice(0, -1);
     m = riftMap(base);
     if (HOMES[base]) { m = m.copy(); HOMES[base](m); }
-  } else { m = new RiftMap(); BUILDERS[id]?.(m); }
+  } else if (id.endsWith('-')) { m = new RiftMap(); DEEPS[id.slice(0, -1)]?.(m); } else { m = new RiftMap(); BUILDERS[id]?.(m); }
   built.set(id, m);
   return m;
 }

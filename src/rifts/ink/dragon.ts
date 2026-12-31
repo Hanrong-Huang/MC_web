@@ -150,6 +150,14 @@ export class Dragon implements RiftBoss {
     if (this.hp <= 0) this.fall(); else if (this.phase < 3 && this.hp <= this.maxHp * (1 - this.phase / 3)) this.shift();
     return Math.min(dmg, 1);
   }
+  /** The small one got its teeth into it: that hurts, and it goes on with what it was doing. */
+  jar(share: number): void {
+    if (this.phase < 1 || this.hp <= 0 || this.state === 'enter' || this.state === 'shift' || this.state === 'still') return;
+    const v = Math.min(share * this.maxHp / 3, this.hp - this.maxHp * (1 - this.phase / 3) - 2);
+    this.at('roar', 4, 0.6); this.run.shake(0.3, 0.14);
+    if (v < 1) return;
+    this.hp -= v; this.run.host.entities.onPlayerHit?.({ x: this.pos.x, y: this.pos.y + 1, z: WALK }, Math.round(v), true, false);
+  }
   private shift(): void {
     this.phase++; this.bag.stage = this.phase - 1; this.tint = Math.max(0.25, this.tint);
     this.shed(); this.enter('shift'); this.great = false; this.drops = this.storm = 0; this.told = false; this.bag_.length = 0; this.last = '';
