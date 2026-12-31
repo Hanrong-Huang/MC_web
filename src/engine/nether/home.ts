@@ -87,7 +87,7 @@ export class Home {
     lead: (p): Lead | null => {
       if (!this.on || !this.pit) return null;
       const q = this.pit, count = (n: number): Msg => m('Step {n}/{of}', { n, of: 3 }), mid = { x: q.x, y: PIT_Y, z: q.z }, by = (o: V3): number => hypot(o.x - p.x, o.z - p.z);
-      if (this.t >= 0) return { id: this.t < HUSH ? 'hush' : 'up', text: this.t < HUSH ? m('Listen') : m('It breathes'), at: null, near: 0, done: 3, count: count(3), look: this.t > HUSH && this.t < OVER - 4 ? { x: q.sx, y: PIT_Y + 2, z: q.sz } : undefined };
+      if (this.t >= 0) return { id: this.t < HUSH ? 'hush' : 'up', text: this.t < HUSH ? m('Listen now') : m('It breathes'), at: null, near: 0, done: 3, count: count(3), look: this.t > HUSH && this.t < OVER - 4 ? { x: q.sx, y: PIT_Y + 2, z: q.sz } : undefined };
       if (this.inPit) {
         const ash = this.h.player.inventory.count(N.ASH_SOIL) > 0;
         if (ash) return { id: 'cover', text: m('Cover the fire with the ash, so that it lasts the night'), at: mid, near: 4, done: 3, count: count(3), cells: [mid] };

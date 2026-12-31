@@ -64,7 +64,7 @@ const nether: Record<string, string> = {
   'Go down the old road, to what still glows there': '沿老路走下去，找到那点亮', 'Take the fire up in your hands': '把火捧起来', 'Step {n}/{of}': '第{n}步，共{of}步',
   'Carry the fire back along the old road, to the cold fire pit': '捧着火，沿老路走回那座冷火塘', 'The sea waits for you': '潮水停着，在等你',
   'Set the fire down in the middle of the pit': '把火放在火塘当中', 'Dig up a handful of ash beside the pit': '从火塘边挖一捧灰',
-  'Cover the fire with the ash, so that it lasts the night': '用灰把火盖上，它才过得了夜', 'Listen': '听', 'It breathes': '它在呼吸',
+  'Cover the fire with the ash, so that it lasts the night': '用灰把火盖上，它才过得了夜', 'Listen now': '听', 'It breathes': '它在呼吸',
   'It sleeps, the way it used to': '它睡着了，像从前那样', 'The fire is home': '火回家了',
   'It has had a name all along: the Heart. All this way you have been walking on it.': '它早就有名字，叫息。这一路，你都走在它身上。',
   'The fire is still where you had it last.': '火还留在你最后捧着它的地方。', 'The fire stays with its land. It lies where you last stood.': '火离不开这片地，它留在你最后站的地方。',
