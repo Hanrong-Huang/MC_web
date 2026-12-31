@@ -240,7 +240,7 @@ const almanac: Record<string, string> = {
   'You go up, you come down. What if something yanked you back up halfway?': '上去了就得下来。要是还没落稳，又给拉回去了呢？',
   'Flip, then Rewind. You come down with a crash and get pulled back up, three times, harder each time. The bell in the stopped tower does it like that.': '先翻转，再回溯。砸下来，又被拉回高处，一共三次，一次比一次重。停摆钟楼那口大钟就是这么敲的。',
   'There\'s no ceiling out in the open. Somebody would have to paint one.': '外头空地上没有天花板。得有人画一个。',
-  'Paint a bridge over your head, then Flip and walk along the bottom of it.': '在头顶画一座桥，再翻过去，走桥底。',
+  'Brushstroke, then Flip. A bridge appears over your head and you walk along the bottom of it.': '先落笔，再翻转。头顶多出一座桥，你走桥底。',
   'There are little holes under the floating islands. You\'re too big for them, and too heavy to get up there.': '浮岛底下有些小洞。你现在太大，钻不进去，也太重，飘不上去。',
   'Small and turned over, you\'re light enough to float up into the holes under an island.': '变小再翻身，身子就轻了，能飘进浮岛底下的小洞。',
   'You leave a trail when you walk. What if it had an edge to it?': '你走过的地方有条印子。那条印子，也能砍人。',

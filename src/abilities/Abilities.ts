@@ -1,9 +1,9 @@
 // The abilities a player brings home from the rifts, used in the main world, in
 // the Nether and in the rifts that are their own: turning over, an ink bridge,
 // four seconds back, being small. One key does it all: a tap uses the first of
-// the two in hand, a tap while it runs lays the second over it, and what the two
+// the move in hand, a tap while it runs lays the second over it, and what the two
 // do together neither can do alone. Held, the key opens a wheel with a place for
-// each pair (Badge.ts). While the chosen pair rests the key holds the other two.
+// each move (Badge.ts). What was picked stays in hand, resting or not.
 // In a shared world the others are told what they need to see (Friends.ts).
 
 import * as THREE from 'three';
@@ -30,7 +30,7 @@ import { Ribbon, Way, inside, loopOf, type Step } from './Blade';
 import { Bridge, carry, roomFor } from './Bridge';
 import { Figure } from './Figure';
 import { along, type Tell } from './Friends';
-import { ABILITIES, ABILITY_IDS, ABILITY_OF, PAIR_REST, inHand, pairOf, pairs, type AbilityId } from './ids';
+import { ABILITIES, ABILITY_IDS, ABILITY_OF, PAIR_REST, fit, pairs, places, type AbilityId, type Move } from './ids';
 import { Trail } from './Rewind';
 import { Eyes, body } from './Shrink';
 import { BLOWS, Slam, type Phase } from './Slam';
@@ -42,8 +42,8 @@ const BOX = { w: 0.6, h: 1.8 }, UPTO = 24, HOLD = 0.2, SLOWTAP = 0.45;
 const REEL = 0.5;
 /** a press this much too early still counts; a second one this soon after the first is a slip of the finger */
 const EARLY = 0.25, SLIP = 0.22;
-/** after a press the key holds what it held for this long; a pair just picked stays in hand for this long though it rests */
-const KEEP = 0.5, PIN = 4;
+/** after a press the key holds what it held for this long */
+const KEEP = 0.5;
 /** the world, while the wheel is open */
 const SLOW = 0.25;
 /** under the open sky: how long you fall up, how far round it takes the others along */
@@ -75,6 +75,7 @@ interface Running { id: AbilityId; t: number; total: number; age: number }
 export class Abilities {
   /** learnt without a rift (a console, a test) */
   private given = new Set<AbilityId>();
+  /** what was picked: the first of it, and the second (none for one by itself) */
   chosen: AbilityId | null = null;
   second: AbilityId | null = null;
   /** the one that runs, and the one laid over it */
@@ -99,9 +100,6 @@ export class Abilities {
   first: AbilityId | null = null;
   then: AbilityId | null = null;
   private keep = 0;
-  private pin = 0;
-  /** the second of two that have nothing of their own, as soon as the first has let go of the eyes */
-  private later: AbilityId | null = null;
   /** a press that came a little early */
   private early = 0;
   /** 1 as ever, less while the wheel is open; and the time the hand on the key feels */
@@ -149,33 +147,30 @@ export class Abilities {
   /** The rule of the rift you are at home in, if it is one of these: used freely there. */
   own(): AbilityId | null { const r = this.host.rifts; return r.home && r.run ? ABILITY_OF[r.run.id] ?? null : null; }
 
-  /** A pair from the wheel: which goes first, and which after it. */
-  pick(first: AbilityId, second: AbilityId): void {
-    this.guest = false; this.chosen = first; this.second = second;
-    this.pin = PIN; this.keep = 0;
+  /** what the wheel offers, place by place */
+  places(): (Move | null)[] { return places(this.list); }
+  /** the move that is chosen */
+  move(): Move | null { return this.chosen ? fit(this.list, this.chosen, this.second) : null; }
+  /** (Trial.ts) */
+  onPick: ((q: Move) => void) | null = null;
+  /** One from the wheel; the order inside a move is always its own. */
+  pick(a: AbilityId, b: AbilityId | null = null): void {
+    this.guest = false; this.set(fit(this.list, a, b)); this.keep = 0;
     if (this.taught < 2) this.taught = 2;
     this.hold();
     this.badge.draw();
   }
-  /** the chosen pair stays in hand while it rests (Trial.ts) */
-  stay = false;
-  /** What the key holds: it never changes under a finger, nor while something runs. */
+  private set(q: Move | null): void { this.chosen = q?.ids[0] ?? null; this.second = q?.ids[1] ?? null; }
+  /** What the key holds: what was picked, resting or not. It never changes under a finger, nor while something runs. */
   private hold(): void {
     if (this.on || this.reel || this.held >= 0 || this.keep > 0 || this.cutting) return;
-    const h = this.pin > 0 || this.stay || this.guest ? { first: this.chosen, second: this.second } : inHand(this.list, this.chosen, this.second, this.rest);
-    if (h.first === this.first && h.second === this.then) return;
-    const turned = !!this.first && h.first !== this.first;
-    this.first = h.first; this.then = h.second; this.hereT = 0;
+    const then = this.guest ? null : this.second;
+    if (this.chosen === this.first && then === this.then) return;
+    const turned = !!this.first && this.chosen !== this.first;
+    this.first = this.chosen; this.then = then; this.hereT = 0;
     this.badge.draw(turned);
   }
 
-  choose(a: AbilityId, second = false): void {
-    this.guest = false; // (picked by hand: it stays)
-    if (second) { if (a !== this.chosen) this.second = a; } else if (a !== this.chosen) { if (this.chosen) this.second = this.chosen; this.chosen = a; }
-    this.pin = PIN; this.keep = 0;
-    this.hold();
-    this.badge.draw();
-  }
   /** in a home the key is that place's own rule to begin with; what was chosen before comes back outside */
   private guest = false;
   private entered = true;
@@ -184,27 +179,20 @@ export class Abilities {
     const own = this.own();
     if (own && this.list.includes(own) && own !== this.chosen) {
       if (!this.guest) this.before_ = { chosen: this.chosen, second: this.second };
-      this.chosen = own; this.guest = true; this.two(); this.badge.draw();
+      this.chosen = own; this.second = null; this.guest = true; this.badge.draw();
     }
     else if (!own && this.guest) {
       const b = this.before_; this.guest = false;
-      if (b?.chosen) { this.chosen = b.chosen; this.second = b.second; }
-      this.two(); this.badge.draw();
+      this.set(fit(this.list, b?.chosen, b?.second)); this.badge.draw();
     }
-  }
-  /** The two of a pair are never one and the same. */
-  private two(): void {
-    const l = this.list;
-    if (!this.chosen || !l.includes(this.chosen)) this.chosen = l[0] ?? null;
-    if (!this.second || !l.includes(this.second) || this.second === this.chosen) this.second = l.find((a) => a !== this.chosen) ?? null;
   }
   /** Something was learnt since: say so, once. */
   private look(): void {
     const old = this.list, l = this.count();
     if (l.length === old.length) return;
-    this.two();
+    const news = l.find((a) => !old.includes(a)), now = this.guest ? null : fit(l, this.chosen ?? l[0], this.second ?? news); // (one by itself, and now it makes a move with the new one)
+    if (now) this.set(now);
     this.badge.draw();
-    const news = l.find((a) => !old.includes(a));
     if (news) this.badge.hint(news);
     this.hold();
   }
@@ -212,8 +200,7 @@ export class Abilities {
   load(s: { chosen?: string; second?: string; taught?: number } | undefined): void {
     this.taught = Math.max(0, Math.min(2, Number(s?.taught) || 0));
     const l = this.count(), pick = (v: unknown): AbilityId | null => (l.includes(v as AbilityId) ? v as AbilityId : null);
-    this.chosen = pick(s?.chosen) ?? this.chosen; this.second = pick(s?.second) ?? this.second;
-    this.two();
+    this.set(l.length ? fit(l, pick(s?.chosen) ?? this.chosen, pick(s?.second) ?? (s?.chosen ? null : this.second)) : null);
     this.hold();
     this.badge.draw();
   }
@@ -242,7 +229,7 @@ export class Abilities {
     this.open = false;
     const c = this.badge.pointed();
     this.badge.wheel(false);
-    if (c) { sound(this.host.audio, 'pick'); this.pick(c.first, c.second); } else if (slow) this.use(); // (nobody wanted the wheel: a tap that took a little longer)
+    if (c) { sound(this.host.audio, 'pick'); this.pick(c.ids[0], c.ids[1]); this.onPick?.(c); } else if (slow) this.use(); // (nobody wanted the wheel: a tap that took a little longer)
     else if (this.on) this.end(); // (let go in the middle: what runs is over)
   }
   /** Not let go but taken away (a menu, another place). */
@@ -266,6 +253,8 @@ export class Abilities {
     if (!this.open && Math.hypot(dx, dy) > 18) this.unfold();
     if (this.open) this.badge.aim(dx * 1.4, dy * 1.4);
   }
+  /** the hand came over a place of the wheel */
+  touched(): void { sound(this.host.audio, 'aim'); }
   private unfold(): void { this.open = true; this.badge.wheel(true); }
 
   // --- using one -----------------------------------------------------------------------------------
@@ -277,7 +266,7 @@ export class Abilities {
     return false;
   }
 
-  /** A tap: start the first of the two in hand, or lay the second over the one that runs. */
+  /** A tap: start the first of what is in hand, or lay the second over the one that runs. */
   use(): boolean {
     const p = this.host.player, a = this.first;
     if (!a || p.dead) return false;
@@ -301,7 +290,7 @@ export class Abilities {
       this.host.hand?.play('over');
     } else if (a === 'brush') {
       if (this.host.brushed?.()) { this.tire('brush', 1.5); this.badge.kick(); return true; }
-      if (!this.stroke(i.secs)) return this.no(m('There\'s no room to paint here'));
+      if (!this.stroke(i.secs) && !this.blading()) return this.no(m('There\'s no room to paint here'));
       this.host.hand?.play('paint');
     } else if (a === 'rewind') {
       if (!this.goBack()) return this.no(m('There\'s nowhere to go back to yet'));
@@ -315,6 +304,8 @@ export class Abilities {
     return true;
   }
 
+  /** The brush for the blade: the way you walk is what counts, a wall right ahead is no matter. */
+  private blading(): boolean { return this.then === 'rewind' && this.rest.rewind <= 0; }
   /** The second of the two over the one that runs. */
   pair(): boolean {
     const on = this.on;
@@ -323,12 +314,6 @@ export class Abilities {
     if (on.age < SLIP) return false; // (twice by accident: the second is not spent)
     const b = this.partner();
     if (this.over || !b) { if (on.id !== 'rewind') this.end(); return true; }
-    if (!pairs(on.id, b)) { // (nothing of their own yet: one after the other)
-      this.end();
-      if (this.on) return false;
-      if (this.eyes.busy) { this.later = b; return true; } // (grown first)
-      return this.start(b);
-    }
     const both = (x: AbilityId, y: AbilityId): boolean => (on.id === x && b === y) || (on.id === y && b === x);
     if (both('flip', 'rewind') ? !this.bell() : both('brush', 'rewind') ? !this.blade() : !this.ink(b)) return false;
     if (this.on) this.over = b;
@@ -500,7 +485,7 @@ export class Abilities {
   private drop(): void {
     const p = this.host.player;
     if (this.slam) this.landed();
-    this.sky = -1; this.flung.length = 0; this.cutting = null; this.ribbon.hide(); this.way.clear(); this.early = 0; this.later = null;
+    this.sky = -1; this.flung.length = 0; this.cutting = null; this.ribbon.hide(); this.way.clear(); this.early = 0;
     if (this.on) {
       if (this.on.id === 'shrink' && !body.set?.(p, false, this.host.world)) p.resize(1);
       this.tire(this.on.id, this.over ? PAIR_REST : ABILITIES[this.on.id].rest);
@@ -758,7 +743,7 @@ export class Abilities {
     }
     if (this.entered) { this.entered = false; this.atHome(); }
     for (const a of ABILITY_IDS) if (this.rest[a] > 0) this.rest[a] = Math.max(0, this.rest[a] - dt);
-    this.keep = Math.max(0, this.keep - this.real); this.pin = Math.max(0, this.pin - dt);
+    this.keep = Math.max(0, this.keep - this.real);
     // the key
     if (this.held >= 0) {
       this.held += this.real;
@@ -767,7 +752,6 @@ export class Abilities {
         if (!this.byTouch && !input.held('ability')) this.release();
       }
     }
-    if (this.later && !this.eyes.busy) { const b = this.later; this.later = null; if (!this.on && !(this.rest[b] > 0)) this.start(b); }
     if (this.early > 0 && !this.reel && !this.cutting && this.held < 0) { this.early -= dt; const a = this.first; if (this.on ? this.on.age >= SLIP : a && this.rest[a] <= 0) { this.early = 0; this.use(); } }
     if (this.reel) this.rewinding(dt);
     else if (this.slam) { this.slam.update(dt); if (this.slam.done) this.end(); } else {
@@ -804,7 +788,7 @@ export class Abilities {
     if (!a || this.on || p.isRiding()) return !p.isRiding();
     if (a === 'flip') return !p.flying && !p.swimming && (this.open_() || this.ceiling());
     if (a === 'rewind') return this.trail.ready;
-    if (a === 'brush') return roomFor(this.host.world, p.pos.x, p.pos.y + 0.015, p.pos.z, p.yaw, 0, p.up) >= 1.4;
+    if (a === 'brush') return this.blading() || roomFor(this.host.world, p.pos.x, p.pos.y + 0.015, p.pos.z, p.yaw, 0, p.up) >= 1.4;
     return true;
   }
 

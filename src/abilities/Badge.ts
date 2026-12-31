@@ -1,8 +1,8 @@
 // The sign of the ability in hand: beside the hotbar, or on a phone a round
 // button beside jump. A ring runs down while it lasts and fills up while it
 // rests; a small sign at its edge is the one that follows. Held, the key opens
-// the wheel: six places, one for each pair, always the same. Only the direction
-// counts, and the half of the place you lean to is the one that goes first.
+// the wheel: one place, one move, always in the same spot. Only the direction
+// counts, and the nearest place wins, however roughly the hand goes there.
 
 import { bindingFor, keyMsg } from '../engine/Keybinds';
 import { getControls, onControlsChange } from '../engine/ControlsSettings';
@@ -12,7 +12,7 @@ import { touchUI } from '../ui/TouchControls';
 import { getTouchLayout, onTouchLayout, placeControl, readScreen, type ControlId, type Spot } from '../ui/touchMath';
 import { LIGHT, SIGN, css, drawSign, type SignId } from '../rifts/gate/signs';
 import type { Abilities } from './Abilities';
-import { ABILITIES, PAIRS, pairOf, placeAt, type AbilityId } from './ids';
+import { ABILITIES, PLACES, placeAt, type AbilityId, type Move } from './ids';
 import './abilities.css';
 
 const SIGN_OF: Record<AbilityId, SignId> = { flip: 'city', brush: 'ink', rewind: 'clock', shrink: 'giant' };
@@ -20,10 +20,18 @@ const SIGN_OF: Record<AbilityId, SignId> = { flip: 'city', brush: 'ink', rewind:
 const DEAD = 14;
 const light = (a: AbilityId, k = 1): string => css(LIGHT[SIGN_OF[a]], k);
 
-function picture(a: AbilityId, px: number): HTMLCanvasElement {
-  const c = document.createElement('canvas');
+/** the moves have signs of their own, in the lights of both abilities: a bell that comes
+ *  down, a stroke of ink that runs back, somebody walking under a bridge */
+const JOINED: Record<string, string[]> = {
+  'flip+rewind': ['.....b.....', '....bbb....', '...bbbbb...', '...bbbbb...', '...bbbbb...', '..bbbbbbb..', '..bbbbbbb..', '.bbbbbbbbb.', '.....b.....', 'a..a...a..a', '.a..aaa..a.'],
+  'brush+rewind': ['....aaaa...', '..aaaa.....', '.aaa.......', '.aa....b...', 'aaa...bb...', 'aaa..bbb...', 'aaa...bb...', '.aa....b...', '.aaa.....a.', '..aaaaaaa..', '....aaa....'],
+  'brush+flip': ['aaaaaaaaaaa', 'aaaaaaaaaaa', 'aa..b.b..aa', 'a...b.b...a', '....b.b....', '...bbbbb...', '..b.bbb.b..', '..b.bbb.b..', '.....b.....', '....bbb....', '....bbb....'],
+};
+function picture(ids: readonly AbilityId[], px: number): HTMLCanvasElement {
+  const c = document.createElement('canvas'), x = c.getContext('2d')!, art = JOINED[ids.join('+')];
   c.width = c.height = SIGN * px;
-  drawSign(c.getContext('2d')!, SIGN_OF[a], 0, 0, px, light(a, 1.15));
+  if (!art) drawSign(x, SIGN_OF[ids[0]], 0, 0, px, light(ids[0], 1.15));
+  else art.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') { x.fillStyle = light(ids[ch === 'a' ? 0 : 1], 1.15); x.fillRect(i * px, j * px, px, px); } }));
   c.className = 'abi-pic';
   return c;
 }
@@ -40,11 +48,12 @@ export class Badge {
   /** "R again: …", beside the badge while the second may follow */
   private next: HTMLElement;
   private disc: HTMLElement;
-  private places: { box: HTMLElement; half: [HTMLElement, HTMLElement]; may: boolean }[] = [];
+  private places: { box: HTMLElement; pic: HTMLElement; num: HTMLElement; name: HTMLElement; ids: string; secs: number }[] = [];
+  private all: (Move | null)[] = [];
   private name: HTMLElement;
   private line: HTMLElement;
   private foot: HTMLElement;
-  private mark: { i: number; half: number } | null = null;
+  private mark: number | null = null;
   private off: (() => void)[] = [];
   private card: HTMLElement;
   private cardT = 0;
@@ -70,12 +79,11 @@ export class Badge {
     this.disc = el('div', 'abi-wheel', box);
     const mid = el('div', 'abi-mid', this.disc);
     this.name = el('div', 'abi-name', mid); this.line = el('div', 'abi-line', mid);
-    PAIRS.forEach((p, i) => {
-      const s = el('div', 'abi-place', this.disc);
-      s.style.setProperty('--at', `${i * 60}deg`);
-      const half = p.ids.map((id, k) => { const h = el('span', `abi-half h${k}`, s); h.style.setProperty('--abi', light(id)); h.append(picture(id, 2)); return h; }) as [HTMLElement, HTMLElement];
-      this.places.push({ box: s, half, may: false });
-    });
+    for (let i = 0; i < PLACES; i++) {
+      const s = el('div', 'abi-place', this.disc), pic = el('span', 'abi-sign', s);
+      s.style.setProperty('--at', `${i * 360 / PLACES}deg`);
+      this.places.push({ box: s, pic, num: el('span', 'abi-wait', s), name: el('span', 'abi-what', s), ids: '', secs: -1 });
+    }
     this.foot = el('div', 'abi-foot', this.disc);
     this.card = el('div', 'hint-card mc-panel abi-hint hidden', box);
     this.card.setAttribute('role', 'status');
@@ -124,18 +132,18 @@ export class Badge {
     put(this.card, touchUI() ? m('You learnt {ability}. Tap the button over jump. {line}', { ability: what.name, line: what.line }) : m('You learnt {ability}. Press {key}. {line}', { ability: what.name, key: keyMsg(bindingFor('ability')), line: what.line }));
     this.cardT = 9;
   }
-  /** With two of them: use them together once, then pick a pair once. Each line stays until it is done. */
+  /** With two of them: use them together once, then pick another once. Each line stays until it is done. */
   private teach(dt: number, show: boolean): void {
-    const { a } = this, n = a.learnt().length, step = n < 2 || a.taught > 1 || !a.chosen || !a.second || a.chosen === a.second ? -1 : a.taught;
-    if (step < 0 || a.own() || (step === 1 && n < 3)) { if (this.lesson >= 0) { this.lesson = -1; this.cardT = 0; } return; }
+    const { a } = this, n = a.learnt().length, step = n < 2 || a.taught > 1 ? -1 : a.taught;
+    if (step < 0 || a.own() || (step === 1 && a.places().filter((q) => !!q).length < 2)) { if (this.lesson >= 0) { this.lesson = -1; this.cardT = 0; } return; }
     if (this.cardT > 0 && this.lesson < 0) return; // (first what was learnt)
     if (this.lesson !== step) {
       this.lesson = step; this.cardT = 26;
-      const c = a.chosen!, d = a.second!, p = pairOf(c, d), key = keyMsg(bindingFor('ability')), t = touchUI();
+      const p = a.move()!, key = keyMsg(bindingFor('ability')), t = touchUI();
       if (step === 0) {
-        if (p.kind === 'not') { put(this.card, t ? m('You have two abilities now. Hold the button and slide to a pair to pick what comes first') : m('You have two abilities now. Hold {key} and flick to a pair to pick what comes first', { key })); return; }
+        if (p.ids.length < 2) { put(this.card, t ? m('You have two abilities now. Hold the button, slide to the one you want and let go') : m('You have two abilities now. Hold {key}, flick to the one you want and let go', { key })); return; }
         put(this.card, t ? m('Two abilities go together. Tap the button, and tap it again while the first one runs: {pair}. {line}', { pair: p.name, line: p.line }) : m('Two abilities go together. Press {key}, and {key} again while the first one runs: {pair}. {line}', { key, pair: p.name, line: p.line }));
-      } else put(this.card, t ? m('Hold the button and slide towards another pair, then let go. The half you slide to goes first') : m('Hold {key}, flick the mouse towards another pair and let go. The half you flick to goes first', { key }));
+      } else put(this.card, t ? m('To change, hold the button, slide towards another one and let go') : m('To change, hold {key}, flick the mouse towards another one and let go', { key }));
     }
     // (put away for now: it comes back in another world, or once more is learnt)
     if (show && this.cardT <= dt && this.cardT > 0) a.taught = Math.max(a.taught, step);
@@ -150,41 +158,43 @@ export class Badge {
   wheel(open: boolean): void {
     this.disc.classList.toggle('show', open); document.documentElement.classList.toggle('abi-open', open);
     if (!open) return;
-    const { a } = this, l = a.learnt();
-    this.mark = null;
-    PAIRS.forEach((p, i) => {
-      const q = this.places[i];
-      q.may = p.ids.every((id) => l.includes(id));
-      q.box.classList.toggle('dark', !q.may);
-      q.box.classList.toggle('now', q.may && p.ids.includes(a.chosen!) && p.ids.includes(a.second!));
+    const { a } = this, now = a.move();
+    this.mark = null; this.all = a.places();
+    this.places.forEach((q, i) => {
+      const w = this.all[i], ids = w?.ids.join('+') ?? '';
+      q.box.classList.toggle('none', !w);
+      q.box.classList.toggle('alone', w?.ids.length === 1);
+      q.box.classList.toggle('now', !!w && w === now || w?.ids.length === 1 && now?.ids.length === 1 && w.ids[0] === now.ids[0]);
       q.box.classList.remove('on');
-      p.ids.forEach((id, k) => { q.half[k].classList.toggle('gone', !l.includes(id)); q.half[k].classList.toggle('one', q.may && a.chosen === id && p.ids.includes(a.second!)); });
+      if (w && ids !== q.ids) { q.pic.replaceChildren(picture(w.ids, w.ids.length > 1 ? 3 : 2)); q.box.style.setProperty('--abi', light(w.ids[0])); }
+      if (w) put(q.name, w.name);
+      q.ids = ids; q.secs = -1;
     });
-    put(this.foot, a.on ? (touchUI() ? m('Slide to a pair. Let go here to end what runs') : m('Flick to a pair. Let go without moving to end what runs')) : touchUI() ? m('Slide to a pair and let go') : m('Flick to a pair and let go'));
+    this.waits();
+    put(this.foot, a.on ? (touchUI() ? m('Slide to one. Let go here to end what runs') : m('Flick to one. Let go without moving to end what runs')) : touchUI() ? m('Slide to one and let go') : m('Flick to one and let go'));
     this.tell();
+  }
+  /** Which of them rest, and for how long. */
+  private waits(): void {
+    this.places.forEach((q, i) => {
+      const w = this.all[i], n = w ? Math.ceil(Math.max(...w.ids.map((id) => this.a.rest[id]))) : 0;
+      if (n === q.secs) return;
+      q.secs = n; q.num.textContent = n > 0 ? String(n) : ''; q.box.classList.toggle('rests', n > 0);
+    });
   }
   /** Which way the hand points, in pixels from the middle. */
   aim(x: number, y: number): void {
-    const was = this.mark, now = Math.hypot(x, y) <= DEAD ? null : placeAt(Math.atan2(x, -y) * 180 / Math.PI, was, (i) => this.places[i].may);
-    if (now?.i === was?.i && now?.half === was?.half) return;
+    const was = this.mark, now = Math.hypot(x, y) <= DEAD ? null : placeAt(Math.atan2(x, -y) * 180 / Math.PI, was, this.all);
+    if (now === was) return;
     this.mark = now;
-    this.places.forEach((q, i) => {
-      const on = now?.i === i;
-      q.box.classList.toggle('on', on);
-      q.half.forEach((h, k) => h.classList.toggle('one', on ? now!.half === k : !now && q.box.classList.contains('now') && PAIRS[i].ids[k] === this.a.chosen));
-    });
+    this.places.forEach((q, i) => q.box.classList.toggle('on', now === i));
+    if (now !== null) this.a.touched();
     this.tell();
   }
-  pointed(): { first: AbilityId; second: AbilityId } | null {
-    const k = this.mark;
-    return k ? { first: PAIRS[k.i].ids[k.half], second: PAIRS[k.i].ids[1 - k.half] } : null;
-  }
+  pointed(): Move | null { return this.mark === null ? null : this.all[this.mark]; }
   private tell(): void {
-    const c = this.pointed() ?? (this.a.chosen && this.a.second ? { first: this.a.chosen, second: this.a.second } : null);
-    if (!c || c.first === c.second) return;
-    const p = pairOf(c.first, c.second);
-    put(this.name, p.kind === 'own' ? p.name : m('{a}, then {b}', { a: ABILITIES[c.first].name, b: ABILITIES[c.second].name }));
-    put(this.line, p.line);
+    const c = this.pointed() ?? this.a.move();
+    if (c) { put(this.name, c.name); put(this.line, c.line); }
   }
 
   // --- each frame ------------------------------------------------------------------------
@@ -192,25 +202,26 @@ export class Badge {
   update(dt: number, show: boolean): void {
     const { a } = this, c = a.first;
     if (!c) return;
-    const on = a.on, own = a.own() === c, touch = touchUI(), face = on ? on.id : c, rest = on || own ? 0 : a.rest[c], b = on ? a.partner() : null;
+    if (a.open) this.waits();
+    const on = a.on, own = a.own() === c, touch = touchUI(), face: readonly AbilityId[] = a.then && !own ? [c, a.then] : [c], key = face.join('+'), rest = on || own ? 0 : a.rest[c], b = on ? a.partner() : null;
     const small = a.unseen.hidden ? 'hid' : a.unseen.found > 0 ? 'found' : '';
     const ready = b && on!.age > 0.2 && !a.slam ? b : null;
-    const state = `${show ? 1 : 0}${touch ? 1 : 0}${face}${on ? 1 : 0}${a.over ?? ''}${rest > 0 ? 'r' : ''}${ready ?? ''}${own ? 'o' : ''}${a.then ?? ''}${a.then && a.rest[a.then] > 0 ? 'q' : ''}${a.here ? '' : 'x'}${small}`;
+    const state = `${show ? 1 : 0}${touch ? 1 : 0}${key}${on ? 1 : 0}${a.over ?? ''}${rest > 0 ? 'r' : ''}${ready ?? ''}${own ? 'o' : ''}${a.then ?? ''}${a.then && a.rest[a.then] > 0 ? 'q' : ''}${a.here ? '' : 'x'}${small}`;
     if (state !== this.drawn) {
       this.drawn = state;
       this.box.classList.toggle('shown', show); document.documentElement.classList.toggle('abi-up', show && touch);
       const l = this.btn.classList;
       l.toggle('tb', touch); l.toggle('tb-round', touch);
       l.toggle('on', !!on); l.toggle('spent', !on && rest > 0); l.toggle('cant', !on && rest <= 0 && !a.here && !own); l.toggle('chain', !!ready);
-      this.btn.style.setProperty('--abi', light(face));
-      if (this.pic.dataset.a !== face) { this.pic.dataset.a = face; this.pic.replaceChildren(picture(face, 2)); }
-      // the one that follows
-      const f = on ? (a.over ?? b) : a.then;
+      this.btn.style.setProperty('--abi', light(on ? on.id : c));
+      if (this.pic.dataset.a !== key) { this.pic.dataset.a = key; this.pic.replaceChildren(picture(face, 2)); }
+      // the one that follows, once it may, or while it still rests
+      const f = on ? (a.over ?? b) : a.then && rest <= 0 && a.rest[a.then] > 0 ? a.then : null;
       this.mini.classList.toggle('shown', !!f && !own); this.mini.classList.toggle('spent', !!f && !a.over && a.rest[f] > 0);
-      if (f) { this.mini.style.setProperty('--abi', light(f)); if (this.mini.dataset.a !== f) { this.mini.dataset.a = f; this.mini.replaceChildren(picture(f, 1)); } }
+      if (f) { this.mini.style.setProperty('--abi', light(f)); if (this.mini.dataset.a !== f) { this.mini.dataset.a = f; this.mini.replaceChildren(picture([f], 1)); } }
       this.next.classList.toggle('shown', !!ready && show);
       if (ready) {
-        const p = pairOf(on!.id, ready), name: Msg = p.kind === 'own' ? p.name : ABILITIES[ready].name;
+        const name: Msg = a.move()!.name;
         put(this.next, touch ? m('Tap again: {name}', { name }) : m('{key} again: {name}', { key: keyMsg(bindingFor('ability')), name }));
       }
       this.eye.className = `abi-eye ${small}`;

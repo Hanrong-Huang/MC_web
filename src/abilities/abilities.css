@@ -54,24 +54,24 @@ html:is(.abi-card, .abi-open) .hint-card:not(.abi-hint), html.abi-open :is(#subt
 .touch-ui .abi.left .abi-next { left: calc(var(--x) + var(--w) + 14px); transform: translate(0, -100%); text-align: left; }
 
 /* the wheel: six places, and only the direction counts */
-.abi-wheel { --r: 118px; position: absolute; left: 50%; top: 46%; width: calc(var(--r) * 2 + 74px); height: calc(var(--r) * 2 + 74px); translate: -50% -50%; border-radius: 50%; opacity: 0; transform: scale(0.9); transition: opacity 0.08s, transform 0.12s ease-out;
+.abi-wheel { --r: 118px; position: absolute; left: 50%; top: 46%; width: calc(var(--r) * 2 + 104px); height: calc(var(--r) * 2 + 104px); translate: -50% -50%; border-radius: 50%; opacity: 0; transform: scale(0.9); transition: opacity 0.08s, transform 0.12s ease-out;
   background: radial-gradient(closest-side, rgba(20, 15, 12, 0.88) 0 62%, rgba(20, 15, 12, 0.62) 99%, transparent); }
 .abi-wheel.show { opacity: 1; transform: none; }
-.abi-place { position: absolute; left: 50%; top: 50%; width: 88px; height: 46px; margin: -23px -44px; border-radius: 23px; background: rgba(12, 9, 7, 0.78); box-shadow: 0 0 0 2px rgba(255, 236, 205, 0.22);
-  transform: rotate(var(--at)) translateY(calc(var(--r) * -1)); transition: box-shadow 0.08s, background 0.08s; }
-.abi-half { position: absolute; top: 5px; width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; rotate: calc(var(--at) * -1); transition: scale 0.08s; }
-.abi-half.h0 { left: 6px; } .abi-half.h1 { right: 6px; }
-.abi-half.one { box-shadow: 0 0 0 2.5px var(--abi); background: rgba(255, 236, 205, 0.1); }
-.abi-half.one::after { content: '1'; position: absolute; right: -4px; top: -5px; width: 15px; height: 15px; line-height: 15px; text-align: center; font-size: 11px; color: #1b130e; background: #ffd98a; border-radius: 50%; }
+.abi-place { --d: 64px; position: absolute; left: 50%; top: 50%; width: var(--d); height: var(--d); margin: calc(var(--d) / -2); border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(12, 9, 7, 0.82); box-shadow: 0 0 0 2px rgba(255, 236, 205, 0.22);
+  transform: rotate(var(--at)) translateY(calc(var(--r) * -1)) rotate(calc(var(--at) * -1)); transition: box-shadow 0.08s, background 0.08s, scale 0.1s cubic-bezier(.3, 1.6, .5, 1); }
+.abi-place.none { display: none; }
+.abi-place.alone { --d: 46px; }
+.abi-sign { display: flex; }
+.abi-what { position: absolute; top: calc(100% + 4px); width: 110px; text-align: center; font-size: 13px; line-height: 1.1; color: #e6d9be; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
 .abi-place.now { box-shadow: 0 0 0 2px rgba(255, 217, 138, 0.6); }
-.abi-place.on { background: rgba(58, 44, 34, 0.96); box-shadow: 0 0 0 3px #ffd98a; }
-.abi-place.on .one { scale: 1.12; }
-.abi-place.dark { opacity: 0.35; }
-.abi-half.gone { visibility: hidden; }
-.abi-mid { position: absolute; left: 50%; top: 50%; width: 142px; transform: translate(-50%, -50%); text-align: center; }
+.abi-place.on { background: rgba(74, 55, 40, 0.98); box-shadow: 0 0 0 3px #ffd98a, 0 0 18px var(--abi); scale: 1.16; z-index: 1; }
+.abi-place.on .abi-what { color: #fff; }
+.abi-place.rests .abi-sign { opacity: 0.3; }
+.abi-wait { position: absolute; font-family: var(--pf); font-size: 18px; color: #fff; text-shadow: 2px 2px 0 rgba(12, 8, 20, 0.9), 0 0 6px #000; }
+.abi-mid { position: absolute; left: 50%; top: 50%; width: 138px; transform: translate(-50%, -50%); text-align: center; }
 .abi-name { font-family: var(--pf); font-size: 17px; line-height: 1.15; color: #fff; text-shadow: var(--sh); }
 .abi-line { font-size: 13px; line-height: 1.3; color: #e6d9be; margin-top: 4px; text-wrap: balance; }
 .abi-foot { position: absolute; left: 50%; top: 100%; transform: translate(-50%, 4px); width: max-content; max-width: min(88vw, 420px); text-align: center; font-size: 13px; color: #efe6d6; text-shadow: 0 1px 2px #000, 0 0 5px #000; }
-@media (max-height: 430px) { .abi-wheel { --r: 104px; top: 45%; } .abi-line { font-size: 12px; } .abi-mid { width: 124px; } .abi-foot { left: auto; right: 100%; top: 50%; transform: translate(-10px, -50%); max-width: 130px; text-align: right; text-wrap: balance; } }
+@media (max-height: 430px) { .abi-wheel { --r: 104px; top: 47%; } .abi-place { --d: 56px; } .abi-line { font-size: 12px; } .abi-mid { width: 124px; } .abi-foot { left: auto; right: 100%; top: 50%; transform: translate(-10px, -50%); max-width: 130px; text-align: right; text-wrap: balance; } }
 @media (max-width: 380px) { .abi-wheel { --r: 108px; } }
-@media (prefers-reduced-motion: reduce) { .abi-badge.kick .abi-face, .abi-badge.dud, .abi-badge.turn .abi-face, .abi-badge.turn .abi-mini { animation: none; } .abi-wheel { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .abi-badge.kick .abi-face, .abi-badge.dud, .abi-badge.turn .abi-face, .abi-badge.turn .abi-mini { animation: none; } .abi-wheel, .abi-place { transition: none; } }

@@ -825,7 +825,7 @@ export class HUD {
         [[K('fly')], m('Fly or land')]]],
       [m('Actions'), [[[m('Left click')], m('Break, attack (hold to go on)')], [[m('Right click')], m('Place, use, eat, open. In a rift: its power')], [[m('Middle click')], m('Pick block')],
         [[K('drop')], m('Drop item (Ctrl+{key}: stack)', { key: K('drop') })], [[m('1 – 9'), m('wheel')], m('Choose hotbar slot')],
-        [[K('ability')], m('Your ability; again while it runs, the two together. Hold: pick two. In a rift: your ultimate, once it is full')],
+        [[K('ability')], m('Your ability; again while it runs, the two together. Hold and flick: pick another. In a rift: your ultimate, once it is full')],
         [[K('chat')], m('Chat')], [[K('players')], m('Player list (hold)')]]],
       [m('Screens'), [[[K('inventory')], m('Inventory and crafting')], [[K('map')], m('Map')], [[K('advancements')], m('Almanac')], [[m('Esc')], m('Pause, close menus')], [[K('controls')], m('This page')], [[K('tip')], m('Hide the tip, or show the last one again')]]],
       [m('Display'), [[[m('F1')], m('Hide the HUD')], [[m('F2')], m('Save a screenshot')], ...(canFullscreen() ? [[[m('F11')], m('Fullscreen')] as [Msg[], Msg]] : []), [[m('F3')], m('Debug info and coordinates')]]],

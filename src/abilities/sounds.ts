@@ -4,12 +4,12 @@
 
 import type { AudioEngine } from '../engine/Audio';
 
-export type AbilitySound = 'raise' | 'over' | 'down' | 'slam' | 'back' | 'paint' | 'blade' | 'loop' | 'small' | 'big' | 'found' | 'ready' | 'pick';
+export type AbilitySound = 'raise' | 'over' | 'down' | 'slam' | 'back' | 'paint' | 'blade' | 'loop' | 'small' | 'big' | 'found' | 'ready' | 'aim' | 'pick';
 
 export function sound(audio: AudioEngine, name: AbilitySound, step = 0, vol = 1): void {
   const k = audio.kit();
   if (!k || !k.soundOn()) return;
-  const e = k.open(name === 'pick' || name === 'ready' ? 'ui' : 'sfx', vol);
+  const e = k.open(name === 'pick' || name === 'aim' || name === 'ready' ? 'ui' : 'sfx', vol);
   if (!e) return;
   const v = 0.96 + Math.random() * 0.08;
   const tiles = (at: number, n: number, spread: number, loud: number): void => {
@@ -66,7 +66,8 @@ export function sound(audio: AudioEngine, name: AbilitySound, step = 0, vol = 1)
     }
     case 'found': k.tn(e, { dur: 0.11, f: 520, f1: 640, vol: 0.14, attack: 0.004, type: 'triangle' }); k.tn(e, { at: 0.1, dur: 0.16, f: 390, f1: 370, vol: 0.13, attack: 0.004, type: 'triangle' }); break;
     case 'ready': k.tn(e, { dur: 0.16, f: 784, vol: 0.05, attack: 0.004 }); k.tn(e, { at: 0.06, dur: 0.2, f: 1175, vol: 0.04, attack: 0.004 }); break;
-    case 'pick': tick(0, 1700, 0.13); break;
+    case 'aim': tick(0, 1250, 0.05); break;
+    case 'pick': tick(0, 1700, 0.13); k.tn(e, { at: 0.03, dur: 0.12, f: 590, f1: 580, vol: 0.05, attack: 0.004 }); break;
   }
   k.seal(e);
 }

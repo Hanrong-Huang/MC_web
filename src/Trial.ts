@@ -9,7 +9,7 @@ import { CY } from './engine/Chunk';
 import type { Entity, EntityManager, MobKind } from './engine/EntityManager';
 import type { Player } from './engine/Player';
 import type { World } from './engine/World';
-import { getLang, onLang } from './i18n';
+import { getLang, onLang, put, type Msg } from './i18n';
 import { touchUI } from './ui/TouchControls';
 import './trial.css';
 
@@ -29,7 +29,8 @@ export class Trial {
     const { player: p, entities, abilities: a } = h;
     entities.mobsEnabled = false; // only those from here
     p.inventory.slots[0] = { id: I.IRON_SWORD, count: 1 }; p.inventory.onChange?.();
-    a.grant(); a.stay = true; a.pick('flip', 'rewind');
+    a.grant(); a.pick('flip', 'rewind');
+    a.onPick = (q) => this.called(q.name);
     this.box.className = 'try-card mc-panel'; h.root.append(this.box);
     this.off = onLang(() => { this.shown = ''; });
   }
@@ -38,8 +39,6 @@ export class Trial {
     const { player: p, abilities: a, entities } = this.h;
     this.h.setTime(NIGHT);
     for (const id of ABILITY_IDS) if (a.rest[id] > REST) a.rest[id] = a.restOf[id] = REST;
-    // (whichever half was flicked at: the way back comes second, as the card says)
-    if (a.chosen === 'rewind' && a.second && a.second !== 'shrink' && !a.on && !a.open) a.pick(a.second, 'rewind');
     // (blows are felt, but nobody dies here)
     p.hunger = 20; if (!p.dead) p.hp = Math.min(20, Math.max(8, p.hp + dt * 1.2));
     this.foes = this.foes.filter((e) => {
@@ -66,21 +65,30 @@ export class Trial {
   }
 
   private tell(): void {
-    const a = this.h.abilities, pair = [a.chosen, a.second], on = pair.includes('flip') && pair.includes('rewind') ? 0 : pair.includes('brush') && pair.includes('rewind') ? 1 : -1, zh = getLang() === 'zh', touch = touchUI(), key = `${on}${zh}${touch}`;
+    const a = this.h.abilities, on = a.second ? (a.chosen === 'flip' ? 0 : a.second === 'rewind' ? 1 : 2) : -1, zh = getLang() === 'zh', touch = touchUI(), key = `${on}${zh}${touch}`;
     if (key === this.shown) return;
     this.shown = key;
     const lines = zh
-      ? touch ? [['坠钟', '点能力按钮翻上天，再点一下砸下来'], ['墨刃', '点能力按钮，绕着怪跑一圈，再点一下'], ['', '换连招：按住能力按钮，往上滑是坠钟，往右上滑是墨刃']]
-        : [['坠钟', '点一下 R 翻上天，再点一下砸下来'], ['墨刃', '点一下 R，绕着怪跑一圈，再点一下'], ['', '换连招：按住 R，鼠标往上甩是坠钟，往右上甩是墨刃']]
-      : touch ? [['Falling Bell', 'Tap the ability button to fly up, tap again to slam'], ['Ink Blade', 'Tap it, run a circle round them, tap again'], ['', 'To change: hold it, slide up for the Bell, up and right for the Blade']]
-        : [['Falling Bell', 'Tap R to fly up, tap again to slam'], ['Ink Blade', 'Tap R, run a circle round them, tap again'], ['', 'To change: hold R, flick up for the Bell, up and right for the Blade']];
+      ? touch ? [['坠钟', '点能力按钮翻上天，再点一下砸下来'], ['墨刃', '点能力按钮，绕着怪跑一圈，再点一下'], ['倒桥', '点能力按钮，再点一下，走到桥底下'], ['', '换招：按住能力按钮滑一下。上是坠钟，右上是墨刃，右下是倒桥，左边是单个技能']]
+        : [['坠钟', '点一下 R 翻上天，再点一下砸下来'], ['墨刃', '点一下 R，绕着怪跑一圈，再点一下'], ['倒桥', '点一下 R，再点一下，走到桥底下'], ['', '换招：按住 R 甩一下鼠标。上是坠钟，右上是墨刃，右下是倒桥，左边是单个技能']]
+      : touch ? [['Falling Bell', 'Tap the ability button to fly up, tap again to slam'], ['Ink Blade', 'Tap it, run a circle round them, tap again'], ['Underbridge', 'Tap it, tap again, and walk under the bridge'], ['', 'To change: hold it and slide. Up is the Bell, up right the Blade, down right the Bridge, left one ability by itself']]
+        : [['Falling Bell', 'Tap R to fly up, tap again to slam'], ['Ink Blade', 'Tap R, run a circle round them, tap again'], ['Underbridge', 'Tap R, tap again, and walk under the bridge'], ['', 'To change: hold R and flick. Up is the Bell, up right the Blade, down right the Bridge, left one ability by itself']];
     this.box.replaceChildren(...lines.map(([name, text], i) => {
       const d = document.createElement('div'), b = document.createElement('b');
-      d.className = i === on ? 'on' : i === 2 ? 'how' : ''; b.textContent = name;
+      d.className = i === on ? 'on' : i === 3 ? 'how' : ''; b.textContent = name;
       d.append(...(name ? [b] : []), text);
       return d;
     }));
   }
 
-  dispose(): void { this.off(); this.box.remove(); }
+  /** What was picked, large for a moment. */
+  private called(name: Msg): void {
+    const d = document.createElement('div');
+    d.className = 'try-name'; put(d, name);
+    this.big?.remove(); this.big = d; this.h.root.append(d);
+    d.addEventListener('animationend', () => d.remove());
+  }
+  private big: HTMLElement | null = null;
+
+  dispose(): void { this.off(); this.box.remove(); this.big?.remove(); this.h.abilities.onPick = null; }
 }

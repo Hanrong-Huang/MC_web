@@ -1,7 +1,6 @@
 // The four abilities a player brings home from the rifts: which rift teaches
-// which, what they are called, how long they last and rest; the six ways two of
-// them go together, each at its own place on the wheel; and which two the key
-// holds at the moment.
+// which, what they are called, how long they last and rest; the moves two of them
+// make together; and what stands where on the wheel.
 
 import { m, type Msg } from '../i18n';
 import type { RiftId } from '../rifts/ids';
@@ -20,43 +19,40 @@ export const ABILITIES: Record<AbilityId, AbilityInfo> = {
 /** both rest this long after they were used together */
 export const PAIR_REST = 40;
 
-/** `own`: together they do something of their own; `old`: what they did before still holds;
- *  `not`: not put together yet, the second simply follows the first */
-export interface PairInfo { ids: readonly [AbilityId, AbilityId]; kind: 'own' | 'old' | 'not'; name: Msg; line: Msg }
-/** Clockwise from the top. Opposite each other lie two pairs that share nothing. */
-export const PAIRS: readonly PairInfo[] = [
-  { ids: ['flip', 'rewind'], kind: 'own', name: m('Falling Bell'), line: m('Slam down from above. Time pulls you back up, three times, harder each time.') },
-  { ids: ['rewind', 'brush'], kind: 'own', name: m('Ink Blade'), line: m('The path you just walked turns into a blade. Walk in a circle to cut everyone inside.') },
-  { ids: ['brush', 'flip'], kind: 'old', name: m('Flip and Brushstroke'), line: m('A bridge over your head, and you walk on the bottom of it.') },
-  { ids: ['brush', 'shrink'], kind: 'not', name: m('Brushstroke and Shrink'), line: m('These two don\'t combine yet. You get one after the other.') },
-  { ids: ['shrink', 'flip'], kind: 'not', name: m('Flip and Shrink'), line: m('These two don\'t combine yet. You get one after the other.') },
-  { ids: ['rewind', 'shrink'], kind: 'not', name: m('Shrink and Rewind'), line: m('These two don\'t combine yet. You get one after the other.') },
+/** What the wheel offers: two abilities that make one move, always in the same order, or one by itself. */
+export interface Move { /** its place on the wheel, sixths of a turn clockwise from the top */ at: number; ids: readonly AbilityId[]; name: Msg; line: Msg }
+/** Each has a place for good: the hand learns where it is. The places left free are for those still to come. */
+export const MOVES: readonly Move[] = [
+  { at: 0, ids: ['flip', 'rewind'], name: m('Falling Bell'), line: m('Slam down from above. Time pulls you back up, three times, harder each time.') },
+  { at: 1, ids: ['brush', 'rewind'], name: m('Ink Blade'), line: m('The path you just walked turns into a blade. Walk in a circle to cut everyone inside.') },
+  { at: 2, ids: ['brush', 'flip'], name: m('Underbridge'), line: m('A bridge over your head, and you walk on the bottom of it.') },
 ];
-export const pairOf = (a: AbilityId, b: AbilityId): PairInfo => PAIRS.find((p) => p.ids.includes(a) && p.ids.includes(b) && a !== b)!;
-/** Do these two do something together? */
-export const pairs = (a: AbilityId, b: AbilityId): boolean => a !== b && pairOf(a, b).kind !== 'not';
+export const PLACES = 6;
+/** where each stands by itself, until a move that begins with it takes the place */
+const ALONE: Record<AbilityId, number> = { flip: 0, brush: 1, shrink: 4, rewind: 5 };
 
-const TURN = 360 / PAIRS.length, STICKY = 7, STICKY_HALF = 4;
-/** Which place, and which half of it, a direction means (degrees clockwise from the
- *  top); `was` is what it meant a moment ago, and holds on a little at an edge. */
-export function placeAt(deg: number, was: { i: number; half: number } | null, may: (i: number) => boolean): { i: number; half: number } | null {
-  const off = (i: number): number => ((deg - i * TURN) % 360 + 540) % 360 - 180;
-  if (was && may(was.i) && Math.abs(off(was.i)) < TURN / 2 + STICKY) {
-    const o = off(was.i);
-    return { i: was.i, half: was.half ? (o > -STICKY_HALF ? 1 : 0) : o < STICKY_HALF ? 0 : 1 };
-  }
-  // (a dark place gives way to a lit one right beside it)
-  let best = -1, d = TURN * 0.85;
-  for (let i = 0; i < PAIRS.length; i++) if (may(i) && Math.abs(off(i)) < d) { d = Math.abs(off(i)); best = i; }
-  return best < 0 ? null : { i: best, half: off(best) < 0 ? 0 : 1 };
+/** What is at each place, for somebody who has learnt these: the moves, and each ability by itself where its place is free. */
+export function places(learnt: readonly AbilityId[]): (Move | null)[] {
+  const out: (Move | null)[] = Array.from({ length: PLACES }, () => null), has = MOVES.filter((q) => q.ids.every((a) => learnt.includes(a)));
+  for (const q of has) out[q.at] = q;
+  for (const a of learnt) if (!out[ALONE[a]]) out[ALONE[a]] = { at: ALONE[a], ids: [a], name: ABILITIES[a].name, line: ABILITIES[a].line };
+  return out;
 }
+/** The one that is meant by these two, in whichever order (older saves hold two that make no move). */
+export function fit(learnt: readonly AbilityId[], a: AbilityId | null | undefined, b?: AbilityId | null): Move | null {
+  const all = places(learnt).filter((q) => !!q);
+  return (b && all.find((q) => q.ids.length > 1 && q.ids.includes(a!) && q.ids.includes(b))) || all.find((q) => q.at === ALONE[a!]) || all[0] || null;
+}
+/** Do these two do something together? */
+export const pairs = (a: AbilityId, b: AbilityId): boolean => a !== b && MOVES.some((q) => q.ids.includes(a) && q.ids.includes(b));
 
-/** What the key holds: the pair that was chosen, or, while its first one rests, the
- *  other two; with nothing else ready, the second alone. */
-export function inHand(learnt: readonly AbilityId[], first: AbilityId | null, second: AbilityId | null, rest: Record<AbilityId, number>): { first: AbilityId | null; second: AbilityId | null } {
-  if (!first || rest[first] <= 0) return { first, second };
-  const o = learnt.filter((a) => a !== first && a !== second).sort((a, b) => rest[a] - rest[b]);
-  if (o.length && rest[o[0]] <= 0) return { first: o[0], second: o[1] ?? null };
-  if (second && rest[second] <= 0) return { first: second, second: first };
-  return { first, second };
+/** at an edge the hand may tremble; one by itself is a smaller aim than a move */
+const STICKY = 11, SMALL = 8;
+/** Which place a direction means (degrees clockwise from the top): the nearest one
+ *  that holds something, however far off. `was` is what it meant a moment ago. */
+export function placeAt(deg: number, was: number | null, all: readonly (Move | null)[]): number | null {
+  const off = (i: number): number => Math.abs(((deg - i * 360 / PLACES) % 360 + 540) % 360 - 180) + (all[i]!.ids.length > 1 ? 0 : SMALL);
+  let best = -1;
+  for (let i = 0; i < all.length; i++) if (all[i] && (best < 0 || off(i) < off(best))) best = i;
+  return best < 0 ? null : was !== null && all[was] && off(was) < off(best) + STICKY ? was : best;
 }
