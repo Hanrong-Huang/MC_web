@@ -7,7 +7,7 @@
 import './petpage.css';
 import type { Atlas } from '../engine/Textures';
 import { bindingFor, keyMsg } from '../engine/Keybinds';
-import { FIGHTS, petHealth, petHit, SKILL_LEVEL } from '../engine/pets/data';
+import { petHealth, petHit, SKILL_LEVEL } from '../engine/pets/data';
 import type { Pet, Pets } from '../engine/pets/Pets';
 import { m, put, type Msg } from '../i18n';
 import { el } from './dom';
@@ -17,7 +17,7 @@ import type { AudioEngine } from '../engine/Audio';
 import { bestOf } from './cards/Album';
 import { hasCard, PetCard } from './cards/PetCard';
 import type { Pictures } from './cards/pictures';
-import { CARDS } from './cards/scenes';
+import { SETS } from './cards/tales';
 
 export interface Caught { pet: Pet; /** first of its kind */ fresh: boolean; boss: boolean }
 const STAY = 12;
@@ -67,7 +67,7 @@ export class CatchCard {
     // (the numbers it fights with, and what it can do now or first learns)
     const p = c.pet, sp = this.pets.species(p), many = sp.forms.length > 1;
     put(el('div', 'catch-nums', col), m('Health {hp}   Attack {hit}   Level {n}', { hp: petHealth(p.sp, p.lvl), hit: petHit(p.sp, p.lvl), n: p.lvl }));
-    put(el('div', 'catch-does', col), many ? m(sp.forms[p.form].does) : m(sp.skill && p.lvl >= SKILL_LEVEL ? sp.skill : FIGHTS));
+    put(el('div', 'catch-does', col), many ? m(sp.forms[p.form].does) : m(sp.skill && p.lvl >= SKILL_LEVEL ? sp.skill : sp.forms[0].does));
     if (!many && sp.skill && p.lvl < SKILL_LEVEL) put(el('div', 'catch-does next', col), m('At level {n}: {does}', { n: SKILL_LEVEL, does: m(sp.skill) }));
     const touch = touchUI(), key = bindingFor('tip'), no = this.pets.refuse(c.pet);
     put(el('div', 'catch-where', col), m('It is on your pet page now (open the bag, press the paw).'));
@@ -98,9 +98,11 @@ export class CatchCard {
   /** The album slides in, open at the page with the card's place on it. */
   private bring(c: Caught): void {
     const book = this.book = el('div', 'deal-book', this.root), page = el('div', 'book-page', book);
-    for (const sp of CARDS) {
+    // (five places: its own and those beside it)
+    const set = SETS.find((s) => s.has.includes(c.pet.sp))!.has, from = Math.max(0, Math.min(set.length - 5, set.indexOf(c.pet.sp) - 2));
+    for (const sp of set.slice(from, from + 5)) {
       const mine = sp === c.pet.sp, have = !!bestOf(this.pets.list.filter((p) => p !== c.pet), sp), s = el('div', `book-slot${have ? ' have' : ''}${mine ? ' mine' : ''}`, page);
-      if (have || mine) this.pics.ask('face', sp, bestOf(this.pets.list, sp)?.form ?? 0, false, (p) => { const a = document.createElement('canvas'); a.width = 100; a.height = 140; a.getContext('2d')!.drawImage(p, 0, 0, 100, 140); s.appendChild(a); });
+      if (have || mine) this.pics.ask('mini', sp, bestOf(this.pets.list, sp)?.form ?? 0, false, (p) => { const a = document.createElement('canvas'); a.width = 100; a.height = 140; a.getContext('2d')!.drawImage(p, 0, 0, 100, 140); s.appendChild(a); });
       if (mine) put(el('b', 'book-stamp', s), m(c.fresh ? 'New' : 'Caught##stamp'));
     }
   }

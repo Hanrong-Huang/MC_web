@@ -35,6 +35,8 @@ export interface Setting {
   eye: V3; at: V3; fov: number;
   /** the creature: where, which way (0 = at the viewer), what it is doing */
   who: { at: V3; yaw: number; act?: string; phase?: number; scale?: number; tilt?: [number, number]; pose?: (J: Joints) => void; /** how much larger than usual its figure stands in the orb */ orb?: number };
+  /** how far the picture is moved up, in parts of its height: the card's plate covers the foot of it */
+  raise?: number;
   /** how much more light the creature gets than the place */
   lift?: number;
   /** mist, beams and dust, painted over the picture */
@@ -290,6 +292,7 @@ export function* portrait(gl: THREE.WebGLRenderer, atlas: Atlas, s: Setting, kin
   yield;
   const { geo, tex } = yield* mesh(v, s, atlas), sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(s.fov, w / h, 0.1, 90);
   cam.position.set(...s.eye); cam.lookAt(...s.at); cam.updateMatrixWorld(true);
+  if (kind) cam.setViewOffset(w, h, 0, h * (s.raise ?? 0.12), w, h);
   const [skyC, skyX] = canvas(w, h);
   s.sky(skyX, w, h);
   yield;
