@@ -6,8 +6,12 @@
 import assert from 'node:assert/strict';
 import { def } from '../../src/engine/Blocks';
 import { deepOf, hasDeep, homeOf, riftMap } from '../../src/rifts/build';
-import { FINISHING_STROKE, THIRTEENTH } from '../../src/rifts/folk/items';
+import { FINISHING_STROKE, THIRTEENTH, TOPSY } from '../../src/rifts/folk/items';
 import { DEEP_NAMES, RIFT_IDS } from '../../src/rifts/ids';
+import { HIGH, LOW } from '../../src/rifts/city/kit';
+import { CAMPS as UNDER, COURT, SCALES, STONES, WEIGHTS } from '../../src/rifts/city/under/plan';
+import { load } from '../../src/rifts/city/pull';
+import { Turning } from '../../src/rifts/city/under/turning';
 import { px, pz } from '../../src/rifts/clock/plan';
 import { CAMPS as HOURS, GROUND, groundAt, ROOMS, STOREYS } from '../../src/rifts/clock/hour/plan';
 import { Belt, Bob, Door, Ferry, Hoist, Span, Wax } from '../../src/rifts/clock/hour/works';
@@ -24,7 +28,7 @@ for (const id of RIFT_IDS) if (hasDeep(id)) {
   assert.ok(!free(d.x, d.y - 1, d.z) && free(d.x, d.y, d.z) && free(d.x, d.y + 1, d.z), `${id}: its light stands in a wall or on nothing`);
   assert.ok(riftMap(id).all('deep').length === 0, `${id}: seen before the clear`);
 }
-assert.equal(def(FINISHING_STROKE).label, 'Finishing Stroke'); assert.equal(def(THIRTEENTH).label, 'Thirteenth Stroke');
+assert.equal(def(FINISHING_STROKE).label, 'Finishing Stroke'); assert.equal(def(THIRTEENTH).label, 'Thirteenth Stroke'); assert.equal(def(TOPSY).label, 'Topsy Maul');
 console.log('ok   every other side has its own land, a name, a way in and a way out');
 
 const B = backSheet();
@@ -97,5 +101,37 @@ const mid = (l: (typeof L.all)[number]): number => (l.p.u0 + l.p.u1) / 2;
   // the bridge and the door that want two hours: there is one hour for each, and none for both
   const g = new Span(28, 38, 4, 89, 1, [16, 45], [-13, 0, 0], (t, i) => (-t - 0.2 - (3 - i) * 0.6) / 2.4), at = (t: number): boolean => { g.t = t; g.set(); return g.whole; };
   assert.ok(at(-6) && !at(-2)); console.log('ok   what goes by your steps goes back by them');
+}
+{ // between the weights: whichever way the city lies, there is a next step
+  const u = riftMap(deepOf('city')), solid = (x: number, y: number, z: number): boolean => u.get(Math.floor(x), y, Math.floor(z)) !== 0;
+  for (const [n, z, h] of UNDER) assert.ok(solid(48, LOW + h - 1, z) && !solid(48, LOW + h, z) && !solid(48, LOW + h + 1, z), `${n}: no place to stand`);
+  for (const [x, z, h = 0] of STONES) assert.ok(solid(x, LOW + h - 1, z) && !solid(x, LOW + h, z) && solid(x, HIGH, z) && !solid(x, HIGH - 1, z), `a stone at ${x}, ${z} has no floor or no ceiling`);
+  for (const [x, z] of SCALES) for (let y = LOW; y < HIGH; y++) assert.equal(u.get(Math.floor(x), y, Math.floor(z)), 0, 'something is between a scale and the floor');
+  // nothing is in the way of what goes up and down, and at one of its stops each is level with the ground beside it
+  for (const w of WEIGHTS) {
+    for (let x = w.x0; x <= w.x1; x++) for (let z = w.z0; z <= w.z1; z++) for (let y = Math.min(w.lo, w.hi); y < Math.max(w.lo, w.hi) + w.tall; y++) assert.equal(u.get(x, y, z), 0, `${w.id} is stuck at ${x}, ${y}, ${z}`);
+    if (!w.gate) assert.ok([w.lo, w.hi].some((y) => solid(48, y, w.z1 + 1) || solid(48, y, w.z0 - 1) || WEIGHTS.some((o) => o !== w && (o.lo === y || o.hi === y) && (o.z1 === w.z0 - 1 || o.z0 === w.z1 + 1))), `${w.id} leads nowhere`);
+  }
+  // the whole way, turning where it needs it: from the start to the court, on ground or on a weight
+  const top = (z: number, w: 1 | -1, y: number): number | null => { const l = WEIGHTS.filter((q) => z >= q.z0 && z <= q.z1), at = (h: number): boolean => solid(48, h, z) || l.some((q) => { const b = w > 0 ? q.lo : q.hi; return h >= b && h < b + q.tall; }); for (let h = y + 1; h >= y - 8; h--) if (at(h - 1) && !at(h) && !at(h + 1)) return h; return null; };
+  const seen = new Set<string>(), todo: [number, number, 1 | -1][] = [[-3, LOW, -1]]; let far = 0;
+  while (todo.length) {
+    const [z, y, w] = todo.pop()!, k = `${z},${y},${w}`; if (seen.has(k)) continue; seen.add(k); far = Math.min(far, z);
+    for (const d of [1, -1]) { const h = top(z + d, w, y); if (h !== null && z + d < 2) todo.push([z + d, h, w]); }
+    const r = WEIGHTS.find((q) => !q.gate && z >= q.z0 && z <= q.z1 && (w > 0 ? q.lo : q.hi) + 1 === y); // (it takes you along)
+    todo.push([z, r ? (w > 0 ? r.hi : r.lo) + 1 : y, -w as 1 | -1]);
+  }
+  assert.ok(far <= COURT.z, `the way ends at ${far}`);
+  for (const w of [1, -1] as const) { const one = new Set<number>(), go: [number, number][] = [[-3, LOW]]; while (go.length) { const [z, y] = go.pop()!; if (one.has(z)) continue; one.add(z); for (const d of [1, -1]) { const h = top(z + d, w, y); if (h !== null && z + d < 2) go.push([z + d, h]); } } assert.ok(Math.min(...one) > -60, 'one can walk through without ever turning the city'); }
+  console.log('ok   between the weights every step has its turn, and no way through without one');
+
+  // what falls and what holds on
+  const quiet = (): void => { /* */ }, mk = (id: string, up: 1 | -1, n: object = {}): Record<string, unknown> => ({ kind: id === 'load' ? load : { id, box: { w: 1, h: 1 }, weight: 0 }, up, pos: { x: 40, y: up > 0 ? LOW : HIGH - 1, z: 0 }, vel: { x: 0, y: 0, z: 0 }, my: LOW, soles: up > 0 ? LOW : HIGH, onGround: true, stun: 0, reeling: 0, state: 'idle', dead: false, n: {}, enter: quiet, turn(this: { up: number }) { this.up = -this.up; }, ...n });
+  const small = mk('imp', 1), stone = mk('load', 1), shield = mk('guard', 1), tired = mk('guard', 1, { reeling: 1 }), all = [small, stone, shield, tired];
+  const r = { player: { pos: { x: 0, y: LOW, z: 0 }, up: 1, dead: false }, flip: { since: 9, ready: true }, actors: { list: all }, sfx: quiet, punch: quiet, shake: quiet }, pack = { turned: () => 0, free: quiet };
+  const t = new Turning(r as never, pack as never); t.set(1);
+  assert.ok(t.turn()); assert.deepEqual(all.map((a) => a.up), [-1, -1, 1, -1], 'only a shield that stands firm stays'); assert.ok(!t.turn(), 'it turns again before anything has landed');
+  t.cool = 0; assert.ok(t.turn()); assert.deepEqual(all.map((a) => a.up), [1, 1, 1, 1], 'all of them come back');
+  console.log('ok   what isn\'t tied down goes up and comes back, and a shield stays');
 }
 turnTo(null); assert.equal(sheet(), front());

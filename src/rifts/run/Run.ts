@@ -46,6 +46,7 @@ const LEVELS: Partial<Record<RiftId, () => Promise<Make>>> = {
 /** the other side of each (build.ts, DEEPS) */
 const DEEPS: Partial<Record<RiftId, () => Promise<Make>>> = {
   ink: async () => { const { Back } = await import('../ink/back/level'); return (run) => new Back(run); },
+  city: async () => { const { Under } = await import('../city/under/level'); return (run) => new Under(run); },
   clock: async () => { const { Hour } = await import('../clock/hour/level'); return (run) => new Hour(run); },
 };
 export const level = (id: RiftId, deep = false): Promise<Make> => (deep ? DEEPS : LEVELS)[id]?.() ?? Promise.reject(new Error(`No rift "${id}"`));

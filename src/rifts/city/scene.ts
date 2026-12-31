@@ -16,6 +16,9 @@ const MID = (LOW + HIGH) / 2;
 const ROW = 667;
 /** where the sun goes down: a little left of the way ahead, where the void lies open */
 const SUN = new THREE.Vector3(CITY_AIR.dir.x, 0.045, CITY_AIR.dir.z).normalize().multiplyScalar(700);
+const ROLL = /* glsl */ `
+uniform float uRoll;
+vec3 rolled(vec3 w) { float c = cos(uRoll), s = sin(uRoll); vec2 q = w.xy - vec2(48.5, ${MID.toFixed(1)}); return vec3(vec2(48.5, ${MID.toFixed(1)}) + vec2(q.x * c - q.y * s, q.x * s + q.y * c), w.z); }`;
 type Uniforms = Record<string, THREE.IUniform>;
 const env = (own: Uniforms): Uniforms => ({ ...(ENV as unknown as Uniforms), ...own });
 
@@ -61,19 +64,22 @@ const quad = (w = 1, h = 1): THREE.BufferGeometry => new THREE.PlaneGeometry(w, 
 export class CityScene {
   private root = new THREE.Group();
   private time = { value: 0 };
-  private sun: THREE.Mesh;
+  private sun: THREE.Mesh | null = null;
+  /** how far the rest of the city has been turned round the way (radians): only its other side sees it turn */
+  readonly roll = { value: 0 };
   private eye: THREE.Vector3;
   private mats: THREE.Material[] = [];
-  private water: CityWater;
+  private water: CityWater | null = null;
   /** the light that leads out, dark until the city is won */
   private out: THREE.Mesh | null = null;
 
-  constructor(private run: Run) {
+  /** `under`: seen from between the weights, at night (under/) */
+  constructor(private run: Run, under = false) {
     this.eye = run.host.renderer.camera.position;
     run.scene.add(this.root);
-    this.sun = this.sunset();
-    this.sun.rotation.y = Math.atan2(-SUN.x, -SUN.z);
+    if (!under) { this.sun = this.sunset(); this.sun.rotation.y = Math.atan2(-SUN.x, -SUN.z); }
     this.quarters();
+    if (under) { this.adrift(); this.embers(); return; }
     this.ropes();
     this.adrift();
     this.petals();
@@ -87,11 +93,11 @@ export class CityScene {
 
   update(dt: number): void {
     this.time.value += dt;
-    this.sun.position.copy(this.eye).add(SUN);
+    this.sun?.position.copy(this.eye).add(SUN);
   }
 
   dispose(): void {
-    this.water.dispose();
+    this.water?.dispose();
     this.root.removeFromParent();
     this.root.traverse((o) => { (o as THREE.Mesh).geometry?.dispose(); });
     for (const m of this.mats) m.dispose();
@@ -181,13 +187,14 @@ void main() {
     g.setAttribute('aKind', new THREE.Float32BufferAttribute(kind, 1));
     this.add(instanced(g, at.length / 4, { iAt: [new Float32Array(at), 4], iSize: [new Float32Array(size), 4] }), this.mat(/* glsl */ `
 attribute vec4 iAt; attribute vec4 iSize; attribute float aKind;
+${ROLL}
 varying vec3 vL; varying vec3 vW; varying float vKind; varying float vSeed;
 void main() {
   vec3 q = vec3(position.x * iSize.x, position.y < 0.0 ? 0.0 : 40.0 + position.y * iSize.y, position.z * iSize.z);
   vL = vec3(q.x, position.y * 3.0, q.z); vKind = aKind; vSeed = iSize.w;
   float row = step(abs(iAt.w), 1.5), z = mix(iAt.z, cameraPosition.z - 330.0 + mod(iAt.z - cameraPosition.z + 330.0, ${ROW.toFixed(1)}), row);
   float in1 = mix(1.0, smoothstep(330.0, 270.0, abs(z - cameraPosition.z)), row); // (sunk into the haze where it comes and goes)
-  vW = vec3(iAt.x + q.x, iAt.y + (q.y - (1.0 - in1) * 60.0) * sign(iAt.w), z + q.z);
+  vW = rolled(vec3(iAt.x + q.x, iAt.y + (q.y - (1.0 - in1) * 60.0) * sign(iAt.w), z + q.z));
   gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
 }`, /* glsl */ `
 ${SKY_GLSL}
@@ -213,7 +220,7 @@ void main() {
   }
   gl_FragColor = vec4(mix(c, sky, fog), 1.0);
   #include <colorspace_fragment>
-}`, { side: THREE.DoubleSide }));
+}`, { side: THREE.DoubleSide }, { uRoll: this.roll }));
   }
 
   /** Strings of lanterns across the streets, each hanging toward its own ground. */
@@ -265,6 +272,7 @@ void main() {
     this.add(instanced(lampGeometry(), n, { iAt: [a, 4], iCol: [b, 3] }), this.mat(/* glsl */ `
 attribute vec4 iAt; attribute vec3 iCol;
 uniform float uT;
+${ROLL}
 varying vec3 vCol; varying float vH; varying float vRib; varying vec4 vFog;
 ${SKY_GLSL}
 ${FOG_GLSL}
@@ -273,11 +281,11 @@ void main() {
   float ph = iAt.y * 40.0, grow = smoothstep(0.0, 0.1, k) * smoothstep(1.0, 0.86, k);
   vec3 c = vec3(iAt.x + sin(uT * 0.21 + ph) * 2.0, ${MID.toFixed(1)} + iAt.w * (k * 62.0 - 40.0), cameraPosition.z - 150.0 + mod(iAt.z - cameraPosition.z + 150.0, 300.0) + cos(uT * 0.17 + ph) * 2.0);
   grow *= smoothstep(150.0, 130.0, abs(c.z - cameraPosition.z));
-  vec3 wp = c + position * vec3(1.5, 1.7 * iAt.w, 1.5) * grow;
+  vec3 wp = rolled(c + position * vec3(1.5, 1.7 * iAt.w, 1.5) * grow);
   vCol = iCol * (0.9 + 0.1 * sin(uT * 3.0 + ph)); vH = position.y; vRib = 0.5; vFog = envFog(wp);
   vFog.a *= 0.55; // (lights carry further than walls)
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
-}`, LAMP_FRAG, { side: THREE.DoubleSide }));
+}`, LAMP_FRAG, { side: THREE.DoubleSide }, { uRoll: this.roll }));
   }
 
   /** Maple leaves going down and cherry petals going up, in the box of air around the eye. */

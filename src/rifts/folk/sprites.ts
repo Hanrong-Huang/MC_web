@@ -141,7 +141,10 @@ function finishing(c: Ctx): void {
 /** A clapper on a staff of dark wood, its head a piece of a dial with one mark too many. */
 const clapper = (c: Ctx): void => rows(c, { g: '#ffe08a', G: '#d9a441', b: '#8a5f1e', w: '#f2ecd8', W: '#cfc6a8', k: '#2b2a33', B: '#8fb4ff', c: '#6d4128', C: '#432616' }, ['..........gg....', '........ggGGgg..', '.......gGwkwWGg.', '......gGwwwwwWGb', '......gGkwwBwkGb', '......gGwwwBBWGb', '......bGWwwwwWGb', '.......bGWkWWGb.', '......ccbGGGGb..', '.....cCC.bbbb...', '....cCC.........', '...cCC..........', '..cCC...........', '.gCC............', 'gGb.............', '.b..............']);
 
-export const FOLK_PAINTERS: Record<string, (c: Ctx) => void> = { thirteenth: clapper, finishing_stroke: finishing, great_brush: brush, iron_fan: fan, paper_knife: knife, match_staff: match, slingshot: sling, second_hand: second, returning_bow: returning, pendulum, eave_hook: hook, mirror_blades: blades, snow_bell: bell, winding_key: winder };
+/** A maul: the head is a doll of red lacquer with a gold belt, as round below as above. */
+const maul = (c: Ctx): void => rows(c, { r: '#d8604a', R: '#a8392b', D: '#7a261f', g: '#ffe08a', G: '#d9a441', c: '#6d4128', C: '#432616' }, ['..........rr....', '.........rRRr...', '........ggRRRr..', '.......gGGgRRRr.', '......rGggGGRRRr', '.....rRRgGGGgRRR', '.....rRRRGgggGRr', '......rRRRGGGgg.', '.......DRRRGGG..', '......cD.RRRR...', '.....cC...RR....', '....cC..........', '...cC...........', '..cC............', '.gC.............', 'gG..............']);
+
+export const FOLK_PAINTERS: Record<string, (c: Ctx) => void> = { topsy: maul, thirteenth: clapper, finishing_stroke: finishing, great_brush: brush, iron_fan: fan, paper_knife: knife, match_staff: match, slingshot: sling, second_hand: second, returning_bow: returning, pendulum, eave_hook: hook, mirror_blades: blades, snow_bell: bell, winding_key: winder };
 
 /** A coat button with four holes, 16x16. */
 export function button(c: Ctx, col = '#d8553a', light = '#f58d68', dark = '#96301f'): void {
