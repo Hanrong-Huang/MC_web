@@ -211,6 +211,8 @@ export interface PlayerSave {
   pets?: unknown;
   /** how far they are in the rifts, and what they have from them (RiftsSave) */
   rifts?: unknown;
+  /** trophies and gear from them: which were handed out, where the trophies stand (EchoSave) */
+  echo?: unknown;
 }
 
 export interface PlayerInfo { id: number; name: string; pose?: Pose }

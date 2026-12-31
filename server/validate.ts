@@ -176,6 +176,7 @@ const str = (v: unknown, max: number): v is string => typeof v === 'string' && v
 
 const MAX_SAVE = 96 * 1024;
 /** what somebody has done in the rifts (never their homes: those are too large for this) */
+const MAX_ECHO = 8_000;
 const MAX_RIFTS = 24 * 1024;
 
 /** The stacks of a list, mended rather than thrown away: a count over the
@@ -240,6 +241,7 @@ export function cleanSave(raw: unknown, mode: NetMode | null): { save: PlayerSav
       // (pets keep every field they have: later versions add to them)
       ...(raw.pets !== undefined ? { pets: Array.isArray(raw.pets) ? raw.pets.filter((x) => objectRecord(x) && str(x.kind, 40)).slice(0, 48) : [] } : {}),
       ...(objectRecord(raw.rifts) && objectRecord(raw.rifts.known) && JSON.stringify(raw.rifts).length <= MAX_RIFTS ? { rifts: raw.rifts } : {}),
+      ...(objectRecord(raw.echo) && JSON.stringify(raw.echo).length <= MAX_ECHO ? { echo: raw.echo } : {}),
     },
   };
 }

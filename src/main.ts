@@ -385,11 +385,9 @@ export class Game {
         ...(net && friends ? { inks: () => friends.inks, tell: (a: string, x: number, y: number, z: number, ...v: number[]) => { if (!rifts.inside) net.send({ t: 'fx', fx: { k: 'able', a, x: short(x), y: short(y), z: short(z), v: v.map(short) } }); } } : {}),
         hand: this.renderer.hand, shake: (size, secs) => { const p = this.player; p.shakeMag = size; p.shakeT = p.shakeDur = secs; },
       });
-    }
-    if (this.rifts && !bench && !net) { // (what a beaten rift changes outside stays out of a shared world for now)
       const echoes = this.echoes = new Echoes({
         root: app.root, scene: this.renderer.scene, world: this.world, player: this.player, audio: this.audio, entities: this.entities, weather: () => this.weather, renderer: this.renderer, input: this.input, rifts: this.rifts,
-        time: () => this.dayTime, day: () => Math.floor(this.worldDays) + 1, playing: () => this.state === 'playing' && !this.jumping, live: () => !this.jumping,
+        shared: !!net, time: () => this.dayTime, day: () => Math.floor(this.worldDays) + 1, playing: () => this.state === 'playing' && !this.jumping, live: () => !this.jumping,
         panel: (open) => this.panelOver(open), toast: (x) => this.hud.toast(x), give: (items) => { this.restorePendingItems(items); },
         lead: (x, y, z) => { if (!this.flag.at) this.flag.set({ x, y, z, dim: 'overworld' }); },
       });
@@ -573,7 +571,7 @@ export class Game {
       }
 
       this.redstone.blockChanged(x, y, z, _oldId, newId);
-      this.echoes?.trophies.changed(x, y, z, _oldId, newId);
+      this.echoes?.trophies.changed(x, y, z, _oldId, newId, !this.sync?.applying);
     };
     this.gfx = new Director({
       renderer: this.renderer, world: this.world, entities: this.entities, weather: this.weather, player: this.player,
@@ -971,7 +969,7 @@ export class Game {
 
   /** The per-player part of the save, kept by the server under your name. */
   private buildPlayerSave(includeActiveCatchers = false): PlayerSave {
-    const pendingItems = this.pendingSaveItems(includeActiveCatchers), outside = this.rifts?.outside(), rifts = this.rifts?.serialize();
+    const pendingItems = this.pendingSaveItems(includeActiveCatchers), outside = this.rifts?.outside(), rifts = this.rifts?.serialize(), echo = this.echoes?.save();
     return {
       gameMode: this.player.mode,
       player: { ...this.player.serialize(), ...(outside ? { x: outside.x, y: outside.y, z: outside.z, yaw: outside.yaw, pitch: outside.pitch } : {}) },
@@ -979,6 +977,7 @@ export class Game {
       ...(pendingItems.length ? { pendingItems } : {}),
       dimension: outside?.dim ?? this.world.dimension,
       ...(rifts ? { rifts: { ...rifts, able: this.abilities?.save() } } : {}),
+      ...(echo ? { echo } : {}),
       ...(this.spawnPoint ? { spawn: { ...this.spawnPoint } } : {}),
       advancements: this.adv.serialize(),
       pets: this.entities.savePets(),

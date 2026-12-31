@@ -345,7 +345,7 @@ export class Player {
   private gait = GAIT;
   /** the rules of the rift the player is in (src/rifts), else null */
   rules: PlayerRules | null = null;
-  /** what the gear from the rifts does (src/gear; none in a shared world) */
+  /** what the gear from the rifts does (src/gear) */
   gear: Gear | null = null;
   /** the row of blocks `d` under the soles, whichever way they point */
   below(d: number): number { return Math.floor(this.up > 0 ? this.pos.y - d : this.pos.y + this.box.h + d); }

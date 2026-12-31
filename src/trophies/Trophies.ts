@@ -26,7 +26,8 @@ import { Picture } from './picture';
 
 export interface TrophyHost {
   root: HTMLElement; scene: THREE.Scene; world: World; player: Player; audio: AudioEngine; entities: EntityManager; weather(): Weather; renderer: Renderer;
-  /** (none in a shared world) */
+  /** in a shared world */
+  shared?: boolean;
   rifts: Rifts | null;
   time(): number;
   playing(): boolean;
@@ -42,7 +43,10 @@ const MODELS: Partial<Record<number, (k: Kit) => void>> = { [E.TILE_LANTERN]: fl
 const baked = new Map<number, Template>();
 
 export class Trophies {
+  /** where the player's own stand */
   list: Placed[] = [];
+  /** in a shared world: those of others round here */
+  private theirs: Placed[] = [];
   private live: Live[] = [];
   private lookT = 0;
   readonly light: HomeLight;
@@ -55,11 +59,11 @@ export class Trophies {
   // --- what they do -------------------------------------------------------------------
 
   /** Is one of this kind near enough to a place in the player's world? */
-  near(boon: Boon, x: number, y: number, z: number): boolean { return this.list.length > 0 && felt(this.list, boon, this.where(), x, y, z); }
+  near(boon: Boon, x: number, y: number, z: number): boolean { return (this.list.length > 0 && felt(this.list, boon, this.where(), x, y, z)) || (this.theirs.length > 0 && felt(this.theirs, boon, this.where(), x, y, z)); }
   /** The purring cat a burstpod keeps away from. */
   cat(x: number, y: number, z: number): { pos: { x: number; y: number; z: number } } | null {
     if (!this.near('cat', x, y, z)) return null;
-    const dim = this.where(), c = this.list.find((p) => p.id === E.TIN_CAT && p.dim === dim && Math.hypot(p.x + 0.5 - x, p.y + 0.5 - y, p.z + 0.5 - z) <= REACH);
+    const dim = this.where(), c = [...this.list, ...this.theirs].find((p) => p.id === E.TIN_CAT && p.dim === dim && Math.hypot(p.x + 0.5 - x, p.y + 0.5 - y, p.z + 0.5 - z) <= REACH);
     return c ? { pos: { x: c.x + 0.5, y: c.y, z: c.z + 0.5 } } : null;
   }
   mine(boon: Boon): boolean { const p = this.h.player.pos; return this.near(boon, p.x, p.y + 0.9, p.z); }
@@ -68,16 +72,23 @@ export class Trophies {
 
   medal(id: number): number { const r = RIFT_OF.get(id); return r ? this.h.rifts?.progress(r)?.cleared?.medal ?? 0 : 0; }
 
-  /** Any block of the world changed. */
-  changed(x: number, y: number, z: number, was: number, now: number): void {
+  /** Any block of the world changed; `own` = in this player's game, not by word of the server. */
+  changed(x: number, y: number, z: number, was: number, now: number, own = true): void {
     if (was === now) return;
     if (isTrophy(was)) {
       const dim = this.where(), i = this.list.findIndex((p) => p.x === x && p.y === y && p.z === z && p.dim === dim);
       if (i >= 0) { this.list.splice(i, 1); this.lookT = 0; if (!this.carried(was)) this.h.give([{ id: was, count: 1 }]); }
+      const j = this.theirs.findIndex((p) => p.x === x && p.y === y && p.z === z && p.dim === dim); // (it goes back to whoever put it there)
+      if (j >= 0) { this.theirs.splice(j, 1); this.lookT = 0; }
     }
     if (isTrophy(now)) {
       const dim = this.where();
       if (!dim) return;
+      if (!own) { // (a friend's, or your own as you come near it again)
+        const at = (p: Placed): boolean => p.x === x && p.y === y && p.z === z && p.dim === dim;
+        if (!this.list.some(at) && !this.theirs.some(at)) { this.theirs.push({ id: now, dim, x, y, z }); this.lookT = 0; }
+        return;
+      }
       this.list.push({ id: now, dim, x, y, z });
       this.lookT = 0;
       this.base(this.list[this.list.length - 1], this.meta(x, y, z));
@@ -112,6 +123,7 @@ export class Trophies {
   audit(): void {
     const { rifts } = this.h, lost: SlotData[] = [];
     if (!rifts) return;
+    if (this.h.shared && !rifts.allHome()) return; // (one may lie in a chest of a home that is still with the server)
     for (const r of RIFT_IDS) if (rifts.progress(r)?.cleared && !this.somewhere(TROPHY_OF[r])) lost.push({ id: TROPHY_OF[r], count: 1 });
     if (!lost.length) return;
     this.h.give(lost);
@@ -121,7 +133,7 @@ export class Trophies {
   // --- each frame ------------------------------------------------------------------------------------
 
   update(dt: number): void {
-    if (this.list.length === 0 && this.live.length === 0) return;
+    if (this.list.length === 0 && this.theirs.length === 0 && this.live.length === 0) return;
     if ((this.lookT -= dt) <= 0) { this.lookT = 0.5; this.look(); }
     const p = this.h.player.pos;
     for (const l of this.live) {
@@ -141,7 +153,13 @@ export class Trophies {
       if (here) this.base(t, this.meta(t.x, t.y, t.z));
       if (here && at < 0) this.raise(t); else if (!here && at >= 0) this.drop(at);
     }
-    for (let i = this.live.length - 1; i >= 0; i--) if (!this.list.includes(this.live[i].at)) this.drop(i);
+    for (let i = this.theirs.length - 1; i >= 0; i--) {
+      const t = this.theirs[i], near = t.dim === dim && !!world.getChunk(Math.floor(t.x / 16), Math.floor(t.z / 16))?.ready;
+      if (near && world.getBlock(t.x, t.y, t.z) !== t.id) { this.theirs.splice(i, 1); continue; }
+      const at = this.live.findIndex((l) => l.at === t), here = near && Math.hypot(t.x + 0.5 - p.x, t.z + 0.5 - p.z) < SEEN;
+      if (here && at < 0) this.raise(t); else if (!here && at >= 0) this.drop(at);
+    }
+    for (let i = this.live.length - 1; i >= 0; i--) if (!this.list.includes(this.live[i].at) && !this.theirs.includes(this.live[i].at)) this.drop(i);
     this.light.look(this.list, dim);
   }
 

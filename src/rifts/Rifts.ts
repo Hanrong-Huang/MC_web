@@ -415,6 +415,8 @@ export class Rifts {
     return JSON.parse(JSON.stringify({ v: 1, known: this.known, ...(this.purse ? { purse: this.purse } : {}), ...(this.owed.length ? { owed: this.owed } : {}), ...(inside ? { inside } : {}) })) as RiftsSave;
   }
 
+  /** Is every home there is known here (in a shared world they come from the server one by one)? */
+  allHome(): boolean { return RIFT_IDS.every((id) => !this.known[id]?.cleared || !!this.lands[id]); }
   /** The lands a save has to write: those that changed since the last one that
    *  went through, or `all` of them (an export). */
   landsToSave(all = false): Record<string, LandSave> | undefined {
