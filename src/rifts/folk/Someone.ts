@@ -93,7 +93,7 @@ export class Someone {
       // a drawing is drawn: its lines grow darker behind the brush; who has a body gets up from the floor
       if (!w.asleep) r.scale.y *= 0.04 + 0.96 * k;
       else for (const m of this.body!.mats) { m.opacity = (this.awake ? 1 : LINES) * k; const thin = !this.awake || this.shown < 1; if (m.transparent !== thin) { m.transparent = thin; m.needsUpdate = true; } }
-      if (w.asleep && Math.random() < dt * 90) { const h = w.tall * (1 - Math.abs(this.shown * 4 % 2 - 1)), x = ((this.shown * 4) % 1 - 0.5) * 1.2; particles.add({ kind: P.DOT, x: this.pos.x + x, y: this.pos.y + h, z: this.pos.z + 0.25, vx: 0, vy: 0, vz: 0, life: 0.35, size: 0.13, grow: -0.04, r: 0.03, g: 0.033, b: 0.045, a: 0.7, lit: LIT.SELF, inT: 0.03, outT: 0.25 }); }
+      if (w.asleep && Math.random() < dt * 90) { const h = w.tall * (1 - Math.abs(this.shown * 4 % 2 - 1)), x = ((this.shown * 4) % 1 - 0.5) * 1.2; particles.add({ kind: P.INK, x: this.pos.x + x, y: this.pos.y + h, z: this.pos.z + 0.25, vx: 0, vy: 0, vz: 0, life: 0.35, size: 0.13, grow: -0.04, r: 0.03, g: 0.033, b: 0.045, a: 0.7, lit: LIT.SELF, inT: 0.03, outT: 0.25 }); }
     }
     // eyes
     if ((this.blink -= dt) < -0.13) this.blink = 1.8 + Math.random() * 4;

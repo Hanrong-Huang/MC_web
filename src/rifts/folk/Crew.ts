@@ -115,6 +115,7 @@ export class Crew implements Here {
     s.put(at);
     s.dress(!s.who.asleep || this.home || this.has(`woke:${s.who.id}`), true);
     s.enter(enter);
+    if (enter) this.run.level.manner.blink(at.x, at.y, at.z);
   }
   /** Could the player see somebody at this place now? */
   private sees(q: { x: number; y: number; z: number }): boolean {
