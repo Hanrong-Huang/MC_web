@@ -19,8 +19,8 @@ export type GateId = Exclude<RiftId, 'patch'>;
 export const GATE_IDS: readonly GateId[] = ['city', 'ink', 'clock', 'giant'];
 
 /** A gate: two cells wide, four high. */
-export interface GateSpot {
-  id: RiftId;
+export interface GateSpot<I = RiftId> {
+  id: I;
   dim: 'overworld' | 'nether';
   /** middle of the light, and the height you stand at */
   x: number; y: number; z: number;
@@ -31,7 +31,9 @@ export interface GateSpot {
 }
 export interface RingStone { id: GateId; /** middle of its foot */ x: number; y: number; z: number; /** way to the middle of the ring */ dir: number }
 export interface Ring { x: number; y: number; z: number; stones: RingStone[]; gate: GateSpot }
-export interface RiftPlaces { spawn: { x: number; y: number; z: number }; gates: Record<GateId, GateSpot>; ring: Ring }
+export interface RiftPlaces { spawn: { x: number; y: number; z: number }; gates: Record<GateId, GateSpot>; ring: Ring; /** the old way down to the Nether, lit since before you came */ old: GateSpot<'nether'> }
+/** any of them */
+export type AnyGate = GateSpot<RiftId | 'nether'>;
 
 export const DX = [0, -1, 0, 1] as const, DZ = [-1, 0, 1, 0] as const;
 /** the direction code that points most nearly along (dx, dz) */
@@ -40,14 +42,14 @@ const toward = (dx: number, dz: number): number => (Math.abs(dx) > Math.abs(dz) 
 /** how far the paved part of a gate and of the ring reaches */
 export const GATE_R = 6, RING_R = 6;
 
-function gate(id: RiftId, dim: GateSpot['dim'], bx: number, y: number, bz: number, dir: number): GateSpot {
+function gate<I extends RiftId | 'nether'>(id: I, dim: GateSpot['dim'], bx: number, y: number, bz: number, dir: number): GateSpot<I> {
   const alongX = (dir & 1) === 0;
   return { id, dim, bx, bz, y, dir, x: bx + (alongX ? 1 : 0.5), z: bz + (alongX ? 0.5 : 1) };
 }
 
 /** A cell of the ground around a gate: u runs across it (its light is u 0..1), v away from the viewer. */
-export const cellX = (g: GateSpot, u: number, v: number): number => g.bx + ((g.dir & 1) === 0 ? u : -DX[g.dir] * v);
-export const cellZ = (g: GateSpot, u: number, v: number): number => g.bz + ((g.dir & 1) === 0 ? -DZ[g.dir] * v : u);
+export const cellX = (g: AnyGate, u: number, v: number): number => g.bx + ((g.dir & 1) === 0 ? u : -DX[g.dir] * v);
+export const cellZ = (g: AnyGate, u: number, v: number): number => g.bz + ((g.dir & 1) === 0 ? -DZ[g.dir] * v : u);
 
 const known = new WeakMap<WorldGenerator, RiftPlaces>();
 
@@ -64,7 +66,8 @@ export function riftPlaces(gen: WorldGenerator): RiftPlaces {
     const ring = ringAt(gen, sx, sz, city);
     const ink = land(gen, 'ink', sx, sz, 430, 930, 560, taken);
     const giant = land(gen, 'giant', sx, sz, 430, 930, 680, taken);
-    p = { spawn: s, gates: { city, ink, giant, clock: clockAt(gen, sx, sz) }, ring };
+    const old = land(gen, 'nether', sx, sz, 140, 300, 190, taken);
+    p = { spawn: s, gates: { city, ink, giant, clock: clockAt(gen, sx, sz) }, ring, old };
   } finally { gen.dimension = was; }
   known.set(gen, p);
   return p;
@@ -85,7 +88,7 @@ function footing(gen: WorldGenerator, x: number, z: number, R: number, wet: bool
 }
 
 /** places that suit a rift, by the name of the land */
-const LIKES: Partial<Record<RiftId, RegExp>> = {
+const LIKES: Partial<Record<AnyGate['id'], RegExp>> = {
   city: /plains|meadow|flower|savanna|lavender|cherry/,
   ink: /karst|bamboo|cherry|autumn|lotus|lavender/,
   giant: /plains|meadow|flower|savanna/,
@@ -93,8 +96,8 @@ const LIKES: Partial<Record<RiftId, RegExp>> = {
 /** thick forest: nobody would see the gate for the trees */
 const DARK = /jungle|dark_forest|old_growth|mushroom|swamp|hot_spring/;
 
-function land(gen: WorldGenerator, id: RiftId, sx: number, sz: number, r0: number, r1: number, want: number, taken: [number, number, number][]): GateSpot {
-  const S = gen.seed ^ (id === 'city' ? 0x51c1 : id === 'ink' ? 0x51c2 : 0x51c3), N = 260, turn = hash2(S, 1, 2) * Math.PI * 2;
+function land<I extends RiftId | 'nether'>(gen: WorldGenerator, id: I, sx: number, sz: number, r0: number, r1: number, want: number, taken: [number, number, number][]): GateSpot<I> {
+  const S = gen.seed ^ (id === 'city' ? 0x51c1 : id === 'ink' ? 0x51c2 : id === 'giant' ? 0x51c3 : 0x51c5), N = 260, turn = hash2(S, 1, 2) * Math.PI * 2;
   let best = -1e9, bx = 0, bz = 0, by = 0;
   // from what is asked for down to whatever there is
   for (let pass = 0; pass < 4 && best === -1e9; pass++) {
@@ -107,10 +110,10 @@ function land(gen: WorldGenerator, id: RiftId, sx: number, sz: number, r0: numbe
       const f = footing(gen, x, z, GATE_R + 1, false);
       if (!f || f[1] - f[0] > steep) continue;
       const label = gen.biomeLabel(x, z);
-      let score = -(f[1] - f[0]) * 3 - Math.abs(r - want) / (id === 'city' ? 25 : 60) + (LIKES[id]?.test(label) ? 7 : 0) - (DARK.test(label) ? 9 : 0) - Math.max(0, f[1] - 92) * 0.4;
+      let score = -(f[1] - f[0]) * 3 - Math.abs(r - want) / (id === 'city' || id === 'nether' ? 25 : 60) + (LIKES[id]?.test(label) ? 7 : 0) - (DARK.test(label) ? 9 : 0) - Math.max(0, f[1] - 92) * 0.4;
       if (score <= best || gen.inVillage(x, z, 14) || gen.nearLandmark(x, z, 12)) continue;
       // a dry walk there is worth something
-      for (let q = 1; q < 12; q++) if (gen.heightAt(Math.round(sx + (x - sx) * q / 12), Math.round(sz + (z - sz) * q / 12)) < SEA) score -= id === 'city' ? 1.6 : 0.5;
+      for (let q = 1; q < 12; q++) if (gen.heightAt(Math.round(sx + (x - sx) * q / 12), Math.round(sz + (z - sz) * q / 12)) < SEA) score -= id === 'city' || id === 'nether' ? 1.6 : 0.5;
       if (score > best) { best = score; bx = x; bz = z; by = Math.round((f[0] + f[1]) / 2); }
     }
   }
@@ -185,8 +188,8 @@ function clockAt(gen: WorldGenerator, sx: number, sz: number): GateSpot {
  *  tall grows there. */
 export function keptClear(gen: WorldGenerator, x: number, z: number): boolean {
   const p = riftPlaces(gen), R = GATE_R + 3;
-  for (const id of LAND_GATES) {
-    const g = p.gates[id], dx = x - g.bx, dz = z - g.bz;
+  for (const g of landGates(p)) {
+    const dx = x - g.bx, dz = z - g.bz;
     if (dx * dx + dz * dz > 900) continue;
     if (dx * dx + dz * dz < R * R) return true;
     // the way up to it
@@ -198,12 +201,13 @@ export function keptClear(gen: WorldGenerator, x: number, z: number): boolean {
   const c = cupAt(gen, Math.floor(x / CUP_CELL), Math.floor(z / CUP_CELL));
   return !!c && (x - c.x) * (x - c.x) + (z - c.z) * (z - c.z) < CUP_R * CUP_R;
 }
-const LAND_GATES = ['city', 'ink', 'giant'] as const;
+/** all that stand in the main world */
+export const landGates = (p: RiftPlaces): AnyGate[] => [p.gates.city, p.gates.ink, p.gates.giant, p.old];
 
 /** The same for buildings, with room to spare. */
 export function keptFrom(gen: WorldGenerator, x: number, z: number, pad: number): boolean {
   const p = riftPlaces(gen), R = GATE_R + 8 + pad;
-  for (const id of LAND_GATES) if (Math.hypot(x - p.gates[id].x, z - p.gates[id].z) < R) return true;
+  for (const g of landGates(p)) if (Math.hypot(x - g.x, z - g.z) < R) return true;
   if (Math.hypot(x - p.ring.x, z - p.ring.z) < R) return true;
   for (let gz = Math.floor((z - 40) / CUP_CELL); gz <= Math.floor((z + 40) / CUP_CELL); gz++) for (let gx = Math.floor((x - 40) / CUP_CELL); gx <= Math.floor((x + 40) / CUP_CELL); gx++) {
     const c = cupAt(gen, gx, gz);
@@ -236,31 +240,45 @@ function cached<T>(m: Map<string, T | null>, gx: number, gz: number, make: () =>
   return v;
 }
 
-/** The free air of ISLE_CELL square (gx, gz), if it has any over land. Nothing is
- *  built there yet. */
-export function islandAt(gen: WorldGenerator, gx: number, gz: number): IslandSpot | null {
-  return cached(cellsOf(gen).isles, gx, gz, () => {
+/** Room for an island of size `r` over (x, z), `up` higher than it needs to be. */
+export function freeIsle(gen: WorldGenerator, x: number, z: number, r: number, up: number): IslandSpot | null {
+  if (gen.heightAt(x, z) < SEA) return null;
+  let hi = SEA;
+  for (let a = 0; a < 30; a++) { const q = r * [1, 0.75, 0.4][a % 3]; hi = Math.max(hi, gen.heightAt(Math.round(x + Math.cos(a * 2.4) * q), Math.round(z + Math.sin(a * 2.4) * q))); }
+  const y = hi + ISLE_GAP + ISLE_BELOW + up;
+  if (y + ISLE_ABOVE > CY - 4 || gen.nearIsland(x, z, r + 6)) return null; // (the ordinary floating ones)
+  return { x, y, z, r };
+}
+
+type Free = (x: number, z: number, r: number) => boolean;
+/** The free air of ISLE_CELL square (gx, gz), if it has any over land; with `ok`,
+ *  the first place there that suits it (src/echoes builds there). */
+export function islandAt(gen: WorldGenerator, gx: number, gz: number, ok?: Free): IslandSpot | null {
+  const find = (): IslandSpot | null => {
     const S = gen.seed ^ 0x51d1, p = riftPlaces(gen);
     for (let k = 0; k < 14; k++) {
       const r = 8 + Math.floor(hash2(S ^ (k * 7 + 1), gx, gz) * 6), room = r + 4;
       const x = gx * ISLE_CELL + room + Math.floor(hash2(S ^ (k * 7 + 2), gx, gz) * (ISLE_CELL - 2 * room));
       const z = gz * ISLE_CELL + room + Math.floor(hash2(S ^ (k * 7 + 3), gx, gz) * (ISLE_CELL - 2 * room));
-      if (gen.heightAt(x, z) < SEA) continue;
-      let hi = SEA;
-      for (let a = 0; a < 30; a++) { const q = r * [1, 0.75, 0.4][a % 3]; hi = Math.max(hi, gen.heightAt(Math.round(x + Math.cos(a * 2.4) * q), Math.round(z + Math.sin(a * 2.4) * q))); }
-      const y = hi + ISLE_GAP + ISLE_BELOW + Math.floor(hash2(S ^ (k * 7 + 4), gx, gz) * 10);
-      if (y + ISLE_ABOVE > CY - 4 || y - ISLE_BELOW - hi < ISLE_GAP) continue;
-      if (Math.hypot(x - p.ring.x, z - p.ring.z) < 48 || LAND_GATES.some((id) => Math.hypot(x - p.gates[id].x, z - p.gates[id].z) < 40)) continue;
-      if (gen.nearIsland(x, z, r + 6)) continue; // (the ordinary floating ones)
-      return { x, y, z, r };
+      const s = freeIsle(gen, x, z, r, Math.floor(hash2(S ^ (k * 7 + 4), gx, gz) * 10));
+      if (!s || Math.hypot(x - p.ring.x, z - p.ring.z) < 48 || landGates(p).some((g) => Math.hypot(x - g.x, z - g.z) < 40)) continue;
+      if (!ok || ok(x, z, r)) return s;
     }
     return null;
-  });
+  };
+  return ok ? find() : cached(cellsOf(gen).isles, gx, gz, find);
 }
 
-/** The level patch of grass kept in CUP_CELL square (gx, gz), if there is one. */
-export function cupAt(gen: WorldGenerator, gx: number, gz: number): CupSpot | null {
-  return cached(cellsOf(gen).cups, gx, gz, () => {
+/** A level patch of grass at (x, z), whatever lies around it. */
+export function freeCup(gen: WorldGenerator, x: number, z: number): CupSpot | null {
+  const f = footing(gen, x, z, 5, false);
+  return !f || f[1] - f[0] > 2 || gen.inVillage(x, z, 12) || gen.nearLandmark(x, z, 10) ? null : { x, y: gen.heightAt(x, z) + 1, z };
+}
+
+/** The level patch of grass kept in CUP_CELL square (gx, gz), if there is one; with
+ *  `ok`, the first place there that suits it. */
+export function cupAt(gen: WorldGenerator, gx: number, gz: number, ok?: Free): CupSpot | null {
+  const find = (): CupSpot | null => {
     const S = gen.seed ^ 0x51d2, p = riftPlaces(gen), was = gen.dimension;
     if (hash2(S, gx, gz) > 0.75) return null;
     gen.dimension = 'overworld';
@@ -270,11 +288,12 @@ export function cupAt(gen: WorldGenerator, gx: number, gz: number): CupSpot | nu
         if (!/plains|meadow|flower|savanna|cherry|lavender|autumn|birch|^forest$/.test(gen.biomeLabel(x, z))) continue;
         const f = footing(gen, x, z, 5, false);
         if (!f || f[1] - f[0] > 1) continue;
-        if (Math.hypot(x - p.ring.x, z - p.ring.z) < 40 || LAND_GATES.some((id) => Math.hypot(x - p.gates[id].x, z - p.gates[id].z) < 44)) continue;
+        if (Math.hypot(x - p.ring.x, z - p.ring.z) < 40 || landGates(p).some((g) => Math.hypot(x - g.x, z - g.z) < 44)) continue;
         if (gen.inVillage(x, z, 12) || gen.nearLandmark(x, z, 10)) continue;
-        return { x, y: gen.heightAt(x, z) + 1, z };
+        if (!ok || ok(x, z, CUP_R - 1)) return { x, y: gen.heightAt(x, z) + 1, z };
       }
       return null;
     } finally { gen.dimension = was; }
-  });
+  };
+  return ok ? find() : cached(cellsOf(gen).cups, gx, gz, find);
 }

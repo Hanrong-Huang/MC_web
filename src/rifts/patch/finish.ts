@@ -88,7 +88,7 @@ export class Finish {
       case 'place': { const x = GAP.x + 0.5, z = GAP.z + 0.5, k = smooth(t / 0.4), h = this.hold; this.block(d, h.x + (x - h.x) * k, h.y + (GAP.y + 0.5 - h.y) * k, h.z + (z - h.z) * k, 0, 0.5 + 0.5 * k); break; }
       case 'flood': {
         const was = this.flood; this.flood = 0.6 + t * 2.2 + t * t * 2.6; this.day = smooth((t - 0.6) / 5);
-        for (let i = 0, n = particles.amount(6); i < n; i++) { const u = Math.random() * 6.28, r = this.flood; if (r < 34) particles.add({ kind: P.DOT, x: this.fx + Math.cos(u) * r, y: G + Math.random() * 3, z: this.fz + Math.sin(u) * r, vx: Math.cos(u) * 3, vy: 1.2, vz: Math.sin(u) * 3, life: 0.8, size: 0.2, grow: 0.03, r: 1, g: 0.8, b: 0.4, a: 0.9, add: true, lit: LIT.SELF, outT: 0.5 }); }
+        for (let i = 0, n = particles.amount(6); i < n; i++) { const u = Math.random() * 6.28, r = this.flood; if (r < 34) particles.add({ kind: P.PIXEL, x: this.fx + Math.cos(u) * r, y: G + Math.random() * 3, z: this.fz + Math.sin(u) * r, vx: Math.cos(u) * 3, vy: 1.2, vz: Math.sin(u) * 3, life: 0.8, size: 0.100, grow: 0.03, r: 1, g: 0.8, b: 0.4, a: 0.9, lit: LIT.SELF, outT: 0.5 }); }
         if (was < 12 && this.flood >= 12) run.sfx('title');
         if (t > 4.6) { this.go('little'); this.small.group.visible = true; this.sx = this.fx; this.sz = this.fz + 1; this.sy = G; run.sfx('turnOn', { pitch: 7, vol: 0.6 }); }
         break;

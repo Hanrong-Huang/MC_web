@@ -11,6 +11,13 @@ import type { Mood } from '../audio';
 import type { Spot } from '../build';
 import { Signs } from '../city/signs';
 import { Draw, T } from '../clock/draw';
+import { Heave } from '../city/heave';
+import { Pack } from '../city/foePack';
+import { Stop } from '../clock/stop';
+import { Time } from '../clock/time';
+import { Stamp } from '../giant/stamp';
+import { Flight } from '../ink/flight';
+import type { Feat } from '../run/Great';
 import { Size } from '../giant/size';
 import '../giant/giant.css';
 import { Blots } from '../ink/blots';
@@ -18,22 +25,25 @@ import { field } from '../ink/foes';
 import { INK_U } from '../ink/wash';
 import type { Actor } from '../run/Actors';
 import type { RiftBoss } from '../run/Boss';
-import type { Air } from '../run/Level';
+import type { Air, Goal } from '../run/Level';
 import type { Run } from '../run/Run';
 import { RiftUI } from '../run/UI';
 import type { Shot } from '../run/View';
 import { Brush } from './brush';
 import { Finish } from './finish';
 import { Heart } from './heart';
-import { hearts } from './kit';
+import { hearts, Sand } from './kit';
 import { Patchwork } from './patchwork';
 import { air, Stage } from './stage';
 import { Tail } from './tail';
-import { G, LID, WIDE, X, Z } from './yard';
+import { G, GAP, LID, WIDE, X, Z } from './yard';
 
 const PAPER = [0.835, 0.765, 0.625];
 const LIDS: [number, number, number][] = [];
 for (let i = -5; i <= 5; i++) for (let k = -5; k <= 5; k++) if (Math.hypot(i, k) < 5.6) LIDS.push([i * 4, k * 4, Math.abs(Math.sin(i * 12.9 + k * 78.2) * 43758.5) % 1]);
+
+/** what each stage after the first is called, and what it comes from */
+const NEXT: [Msg, Msg][] = [[m('The Tail'), m('A brush, and it is full of ink')], [m('The Clock in Its Chest'), m('It shut the clock in there itself')], [m('Out of Breath'), m('Its heart is a wheel')]];
 
 export class Last extends Stage {
   private paper: Air = air(PAPER, PAPER.map((v) => v * 1.02), PAPER.map((v) => v * 1.01), [0.52, 0.5, 0.46], [1, 0.97, 0.92], [0.5, 0.46, 0.4], 60, 150, [-0.35, 0.8, 0.4]);
@@ -50,6 +60,9 @@ export class Last extends Stage {
   readonly heart: Heart;
   readonly end: Finish;
   private blots: Blots;
+  /** the great one of each stage, and the sand of the third */
+  private readonly great: Feat[];
+  readonly time = new Time(); private sand = new Sand(); private asked = 0;
   state: 'ask' | 'fight' | 'heart' | 'end' = 'ask';
   /** the lid over the yard: 1 there .. 0 fallen */
   private lid = 1;
@@ -72,6 +85,7 @@ export class Last extends Stage {
     this.body = new Patchwork(run, this.signs);
     this.tail = new Tail(run, this.body, this.blots);
     this.heart = new Heart(run, this.draw);
+    this.great = [new Heave(run, new Pack(run), () => true, [G, LID]), new Flight(run), new Stop(run), new Stamp(run, this.size)];
     this.end = new Finish(run, this.body);
     this.body.hearts = (n) => hearts(run, n);
     this.body.onShift = (n) => this.next(n);
@@ -81,7 +95,7 @@ export class Last extends Stage {
       { id: 'l-leap', when: () => at(1) && b.log.thrown === 0, done: () => b.log.thrown > 0, text: (t) => light(t ? m('It leaps. Tap to turn over while it is in the air, and it lands on its back') : m('It leaps. Press {key} while it is in the air, and it lands on its back', key), t) },
       { id: 'l-belly', when: () => at(1) && b.state === 'belly' && b.hp === b.maxHp, done: () => b.hp < b.maxHp, text: () => m('Its belly is soft. Now') },
       { id: 'l-tail', when: () => at(2) && this.tail.log.held === 0, done: () => this.tail.log.held > 0, text: (t) => light(t ? m('When the tail is stuck in the ground, tap the brush. With a colour on it, it can be hit') : m('When the tail is stuck in the ground, press {key}. With a colour on it, it can be hit', key), t) },
-      { id: 'l-clock', when: () => at(3) && b.log.opens < 4 && b.state !== 'bare', done: () => b.state === 'bare', text: () => m('Run round it against the clock, back to before the clock was put in') },
+      { id: 'l-clock', when: () => at(3) && b.log.opens < 4 && b.state !== 'bare', done: () => b.log.opens > 3 || this.time.spent > 1.5 && b.state === 'bare', text: (t) => light(m('Run round it against the clock, or hold {key}: back to before the clock was put in', { key: RiftUI.press(m('the clock button')) }), t) },
       { id: 'l-gasp', when: () => at(4) && this.heart.taken === 0 && b.state === 'gape', done: () => this.state === 'heart', text: (t) => light(t ? m('It gasps. Tap to turn small and slip into the light') : m('It gasps. Press {key}, and slip small into the light', key), t) },
       { id: 'l-hole', when: () => this.state === 'heart' && this.heart.taken === 0 && run.player.pos.z > this.heart.z - 9, done: () => run.player.pos.z < this.heart.z - 9, text: () => m('Small, you fit through the hole under the yellow block') },
       { id: 'l-cog', when: () => this.state === 'heart' && this.heart.close && this.size.small, done: () => !this.size.small, text: (t) => light(m('Full size, and knock the wheel out'), t) },
@@ -117,9 +131,22 @@ export class Last extends Stage {
   private next(n: number): void {
     const run = this.run, bag = run.save.bag ??= {};
     bag.last = n; this.to = n;
+    run.ui.act(NEXT[n - 2][0], NEXT[n - 2][1], 2.4);
     this.tail.show(false); this.brush.off(); this.blots.clear(); this.size.reset();
     for (const a of run.actors.list) if (!a.dead && a !== this.body.actor) run.actors.lost(a);
     if (n === 2) { this.lidT = 0; if (run.player.up < 0) { run.flip.ready = true; run.flip.turn(); run.sfx('flipBack'); } }
+  }
+
+  override get feat(): Feat { return this.great[Math.max(0, Math.min(3, (this.state === 'heart' ? 4 : this.body.phase || 1) - 1))]; }
+  override get feats(): Feat[] { return this.great; }
+  override goal(): Goal | null {
+    const b = this.body, e = this.end, at = { x: b.x, y: G, z: b.z };
+    if (this.state === 'ask') return { id: 'last', text: m('Go up to the Patchwork in the middle of the yard'), at };
+    if (this.state === 'heart') return this.heart.out ? null : { id: 'heart', text: m('Through its chest to the wheel, and knock it out'), at: this.run.map.all('heart:cog')[Math.max(0, this.heart.at)], straight: true };
+    if (this.state === 'fight') return b.phase === 1 ? { id: 'l1', text: m('Throw it on its back: turn over while it leaps'), at, foe: true, straight: true } : b.phase === 2 ? { id: 'l2', text: m('Ink its tail while it is stuck, then strike'), at: { x: this.tail.x, y: G, z: Z }, foe: true, straight: true } : b.phase === 3 ? { id: 'l3', text: m('Turn the clock on its chest back'), at, foe: true, straight: true } : b.phase === 4 ? { id: 'l4', text: b.state === 'gape' ? m('Small, into the light') : m('Hold out until it is out of breath'), at: b.state === 'gape' ? { x: b.mouth.x, y: G, z: b.mouth.z } : at, foe: true, straight: true } : null;
+    if (e.state === 'offer') return { id: 'take', text: m('Take the last block'), at };
+    if (e.state === 'carry') return { id: 'put', text: m('Put it where one is missing'), at: { x: GAP.x + 0.5, y: G, z: GAP.z + 2.5 } };
+    return null;
   }
 
   // --- the key --------------------------------------------------------------------------------------------------
@@ -129,10 +156,11 @@ export class Last extends Stage {
     const n = this.rule;
     if (n === 1) return null;
     if (n === 2) { const ok = this.brush.use(); if (ok) this.did.ink++; return ok; }
+    if (n === 3) { if (this.time.sand <= 0.05) { this.run.sfx('flipDud'); return false; } this.asked = 0.13; return true; }
     if (n === 4) { const ok = this.size.turn(); if (ok) this.did.small++; return ok; }
     return false;
   }
-  override get charged(): boolean { const n = this.rule; return n === 1 ? this.run.flip.ready : n === 2 ? this.brush.ink > 0 : n === 4 && !this.size.held; }
+  override get charged(): boolean { const n = this.rule; return n === 1 ? this.run.flip.ready : n === 2 ? this.brush.ink > 0 : n === 3 ? this.time.sand > 0.3 : n === 4 && !this.size.held; }
   override get glyph(): string { const n = this.rule; return n === 2 ? 'ink' : n === 3 ? 'clock' : n === 4 ? (this.size.small ? 'giant-big' : 'giant-small') : 'flip'; }
 
   // --- each frame ----------------------------------------------------------------------------------------------------
@@ -149,6 +177,8 @@ export class Last extends Stage {
       if (d < 12 && !p.dead && run.t > 0.6) { this.state = 'fight'; b.wake(); run.ui.title(b.name, m('It doesn\'t want to be finished')); (run.save.bag ??= {}).met = 1; const n = run.save.bag.last ?? 1; if (n === 2 || n === 3) this.to = n; b.omen = 1; }
     }
     if (this.state === 'fight') { this.tail.update(b.phase === 2 && b.state !== 'shift' ? dt : 0); this.slip(); }
+    this.asked = Math.max(0, this.asked - real);
+    { const t = this.time; if (this.rule === 3) { if (t.run(real, !p.dead && run.host.playing() && !run.great.on && (this.asked > 0 || run.holding), true)) run.sfx('turnBack', { vol: 0.6 }); } else t.stop(); b.back = this.rule === 3 && t.back; }
     b.update(dt);
     if (b.state === 'fall' && this.state !== 'end') { (run.save.bag ??= {}).last = 5; this.state = 'end'; this.end.heap(b.x, b.z, false); for (const a of run.actors.list) if (!a.dead) run.actors.lost(a); }
     if (this.state === 'heart') { this.heart.update(dt, this.size.small); if (this.heart.out && !this.busy) void this.go(false); }
@@ -163,7 +193,7 @@ export class Last extends Stage {
     run.view.lean.x = top ? (b.x - p.pos.x) * 0.42 : 0; run.view.lean.z = top ? (b.z - p.pos.z) * 0.42 : 0;
     this.look();
     this.paint();
-    this.heard.small = this.size.k; this.heard.inside = this.state === 'heart' ? 1 : 0; this.heard.colour = this.state === 'end' ? this.end.day : this.tail.colour; this.heard.time = b.phase === 3 ? (b.state === 'bare' ? -1 : 1) : 1;
+    this.heard.small = this.size.k; this.heard.inside = this.state === 'heart' ? 1 : 0; this.heard.colour = this.state === 'end' ? this.end.day : this.tail.colour; this.heard.time = b.phase === 3 ? (b.state === 'bare' || this.time.back ? -1 : 1) : 1;
   }
 
   /** Nobody falls off the yard; and the lid is a floor to whoever hangs there. */
@@ -260,7 +290,7 @@ export class Last extends Stage {
     }
     if (this.state === 'fight') {
       this.tail.draw(d);
-      if (b.state === 'gape') { const g = b.mouth; d.glow(g.x, G + 0.8, g.z, 2.8 + Math.sin(run.t * 5) * 0.3, 1, 0.66, 0.25); d.glow((g.x + b.x) / 2, G + 2.4, (g.z + b.z) / 2, 2, 0.8, 0.5, 0.2, 2); if (particles.room(0.6) && Math.random() < 0.4) particles.add({ kind: P.DOT, x: g.x + (Math.random() - 0.5) * 2, y: G + 0.2, z: g.z + (Math.random() - 0.5) * 2, vx: (b.x - g.x) * 0.4, vy: 1.4, vz: (b.z - g.z) * 0.4, life: 0.9, size: 0.14, grow: 0.02, r: 1, g: 0.7, b: 0.3, add: true, outT: 0.4 }); }
+      if (b.state === 'gape') { const g = b.mouth; d.glow(g.x, G + 0.8, g.z, 2.8 + Math.sin(run.t * 5) * 0.3, 1, 0.66, 0.25); d.glow((g.x + b.x) / 2, G + 2.4, (g.z + b.z) / 2, 2, 0.8, 0.5, 0.2, 2); if (particles.room(0.6) && Math.random() < 0.4) particles.add({ kind: P.PIXEL, x: g.x + (Math.random() - 0.5) * 2, y: G + 0.2, z: g.z + (Math.random() - 0.5) * 2, vx: (b.x - g.x) * 0.4, vy: 1.4, vz: (b.z - g.z) * 0.4, life: 0.9, size: 0.070, grow: 0.02, r: 1, g: 0.7, b: 0.3, outT: 0.4 }); }
       if (b.phase === 3) this.clock(d);
       // the arm that comes round is a pencil as long as the yard is wide
       if (!Number.isNaN(b.swipeAt)) {
@@ -270,6 +300,7 @@ export class Last extends Stage {
         d.plain();
       }
     }
+    if (this.rule === 3) { (this.great[2] as Stop).draw(d, 0, 0, true, G); this.sand.draw(d, this.time, p, !run.player.dead); }
     if (run.view.away) d.glow(p.x, p.y + 1, p.z, 2.2, 0.05, 0.04, 0.03);
     d.end();
   }
@@ -299,6 +330,7 @@ export class Last extends Stage {
     this.gone = true; this.busy = false;
     const run = this.run;
     INK_U.uInk.value.set(0, 0, 0, 0);
+    for (const f of this.great) { f.stop(); f.dispose?.(); }
     run.player.untouchable = false; run.player.resize(1); run.view.wide = 1; run.view.lean.x = run.view.lean.z = 0;
     this.tail.dispose(); this.body.dispose(); this.heart.dispose(); this.end.dispose(); this.blots.dispose(); this.brush.dispose(); this.signs.dispose(); this.draw.dispose();
     field.run = null; field.blots = null;

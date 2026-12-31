@@ -2,8 +2,10 @@
 // Blocks.ts read this.
 
 export const PB = {
-  /** a building block nobody has painted yet, and the painted ones */
-  BLANK: 950, RED: 951, BLUE: 952, YELLOW: 953, GREEN: 954, PLUM: 955,
+  /** a building block nobody has painted yet */
+  BLANK: 950,
+  /** and the painted ones: the child has one box of them (giant/toys.ts) */
+  RED: 880, YELLOW: 881, GREEN: 882, BLUE: 883, PLUM: 884,
   /** squared paper, and the ink road that lifts off it */
   PAPER: 956, ROAD: 957,
   /** the table top */

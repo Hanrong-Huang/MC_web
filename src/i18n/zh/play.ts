@@ -9,6 +9,8 @@ const play: Record<string, string> = {
   '{forward} rows, {left} and {right} steer, {sneak} gets you out.': '{forward}划船，{left}和{right}转向，{sneak}下船。',
   'A wild horse may throw you. Keep getting on until hearts appear, then it is yours to saddle.': '野马可能会把你甩下来。多骑几次，冒出爱心就驯服了，之后可以装鞍。',
   'Watch the float. When it dips under, tap to reel in.': '盯着浮标，它往下沉时点击屏幕收竿。',
+  'A monster! Hold your finger on it to keep hitting. A blow while you fall hits harder.': '有怪物！手指按住它就会一直打。跳起来下落时打，伤害更高。',
+  'A monster! Hold the left button to keep hitting. A blow while you fall hits harder.': '有怪物！按住左键就会一直打。跳起来下落时打，伤害更高。',
   'Watch the float. When it dips under, right-click to reel in.': '盯着浮标，它往下沉时按右键收竿。',
   'This block needs a better pickaxe. It will break, but give you nothing.': '这种方块要用更好的镐。现在挖得碎，但什么也得不到。',
   'Find a tree. Hold your finger on its trunk to chop wood.': '找一棵树，手指按住树干就能砍木头。',
@@ -193,7 +195,7 @@ const play: Record<string, string> = {
   'Movement': '移动', 'Gameplay': '游戏', 'Screens': '界面',
   'Walk Forwards': '向前走', 'Walk Backwards': '向后走', 'Strafe Left': '向左走', 'Strafe Right': '向右走', 'Jump': '跳跃', 'Sneak': '潜行', 'Sprint': '疾跑',
   'Toggle Flight': '切换飞行', 'Drop Selected Item': '丢弃手中物品', 'Open Chat': '打开聊天', 'List Players': '玩家列表', 'Open Inventory': '打开背包',
-  'Advancements': '进度', 'Controls Help': '操作说明',
+  'Controls Help': '操作说明',
   'Not bound': '未设置', 'Space##key': '空格键', 'Num {key}': '小键盘{key}',
   'Up Arrow': '↑', 'Down Arrow': '↓', 'Left Arrow': '←', 'Right Arrow': '→',
 

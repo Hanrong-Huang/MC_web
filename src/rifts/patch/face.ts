@@ -16,6 +16,8 @@ import { Draw, T } from '../clock/draw';
 import { Band } from '../giant/band';
 import { KINDS, setBand, setRun, type FoeId } from '../giant/foes';
 import { Size } from '../giant/size';
+import { Stamp } from '../giant/stamp';
+import type { Goal } from '../run/Level';
 import '../giant/giant.css';
 import type { Actor } from '../run/Actors';
 import type { Run } from '../run/Run';
@@ -37,6 +39,8 @@ export class ClockFace extends Stage {
   readonly air = air([0.06, 0.035, 0.03], [0.03, 0.025, 0.05], [0.1, 0.05, 0.03], [0.34, 0.27, 0.22], [0.86, 0.7, 0.52], [0, 0, 0], 40, 110);
   override tune = 1;
   readonly size: Size;
+  private stamp: Stamp;
+  override get feat(): Stamp { return this.stamp; }
   readonly band: Band;
   readonly draw: Draw;
   private sky: NightSky;
@@ -61,7 +65,7 @@ export class ClockFace extends Stage {
 
   constructor(run: Run) {
     super(run);
-    this.size = new Size(run); this.band = new Band(run); this.draw = new Draw(run.scene);
+    this.size = new Size(run); this.stamp = new Stamp(run, this.size); this.band = new Band(run); this.draw = new Draw(run.scene);
     setBand(run, this.band); setRun(run);
     this.sky = new NightSky(run.scene, 60);
     this.shot = this.frame();
@@ -83,6 +87,13 @@ export class ClockFace extends Stage {
     run.view.set(this.shot, 0); run.view.cut();
   }
 
+  override goal(): Goal | null {
+    const p = this.run.player.pos;
+    if (this.state === 'on') return { id: 'fight', text: m('Beat them all and the way opens') };
+    if (this.state === 'over') return null;
+    const w = WHEELS.find((q) => q.open && p.z > q.z - 2);
+    return w ? { id: 'wheels', text: m('Over the wheels to the clock face. They turn while you walk'), at: { x: w.x, y: TY, z: w.z }, straight: true, left: Math.max(0, p.z - CZ - 16) } : { id: 'face', text: m('Step onto the clock face'), at: { x: CX, y: TY, z: CZ }, straight: true };
+  }
   override ability(): boolean { return this.size.turn(); }
   override get charged(): boolean { return !this.size.held; }
   override get glyph(): string { return this.size.small ? 'giant-big' : 'giant-small'; }
@@ -237,5 +248,5 @@ export class ClockFace extends Stage {
   override bounds(): [number, number] { return [TY - 6, TY + 40]; }
   override rescue(): Spot { return this.safe ?? this.run.map.at('camp:table'); }
   override beaten(a: Actor): void { a.n.tok = 0; }
-  dispose(): void { this.run.player.resize(1); setRun(null); this.run.view.wide = 1; this.band.dispose(); this.draw.dispose(); this.sky.dispose(); }
+  dispose(): void { this.stamp.stop(); this.stamp.dispose(); this.run.player.resize(1); setRun(null); this.run.view.wide = 1; this.band.dispose(); this.draw.dispose(); this.sky.dispose(); }
 }

@@ -16,7 +16,8 @@ import { clamp01, damp, easeOut, reducedMotion, share, smooth, turnTo } from '..
 import type { Joint } from '../../engine/mobs/rig';
 import { PX } from '../../engine/mobs/rig';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
-import { m } from '../../i18n';
+import { m, type Msg } from '../../i18n';
+import { RiftUI } from '../run/UI';
 import { WARN_SECS, type RiftSfx } from '../audio';
 import { SIGN, type Sign, type Signs } from '../city/signs';
 import { Actor, type Kind } from '../run/Actors';
@@ -26,8 +27,18 @@ import { patchworkModel, SCALE } from './patchworkModel';
 import { G, LID, WIDE, X, Z } from './yard';
 
 export const STAGE_HP = 220;
-export type Move = 'sleep' | 'enter' | 'walk' | 'crouch' | 'leap' | 'thrown' | 'belly' | 'right' | 'land' | 'shed' | 'curl' | 'roll' | 'dizzy' | 'shift'
-  | 'sit' | 'stand' | 'slam' | 'slamDown' | 'swipeUp' | 'swipe' | 'hours' | 'bare' | 'close' | 'kneel' | 'palm' | 'palmDown' | 'gape' | 'inside' | 'cough' | 'fall' | 'gone';
+export type Move = 'sleep' | 'enter' | 'walk' | 'crouch' | 'rear' | 'leap' | 'thrown' | 'belly' | 'right' | 'land' | 'shed' | 'curl' | 'roll' | 'dizzy' | 'shift'
+  | 'sit' | 'stand' | 'slam' | 'twelve' | 'slamDown' | 'swipeUp' | 'swipe' | 'hours' | 'bare' | 'close' | 'kneel' | 'palm' | 'palmDown' | 'gape' | 'inside' | 'cough' | 'fall' | 'gone';
+const HELP: Record<string, () => Msg> = {
+  leap: () => m('It lands where the ring is. Turn over while it is in the air: {key}', { key: RiftUI.press(m('the arrows button')) }),
+  quake: () => m('The whole floor jumps. Be on the lid when it does: {key}', { key: RiftUI.press(m('the arrows button')) }),
+  tiles: () => m('Tiles come down where the rings are. Keep moving'), roll: () => m('Step out of the strip before it rolls'),
+  tail: () => m('Step aside when the line fills up. Then ink the tail'), sweep: () => m('Jump over the tail'),
+  wash: () => m('Nowhere to hide. Throw ink at the tip before it comes down: {key}', { key: RiftUI.press(m('the brush')) }),
+  slam: () => m('Turn round: it strikes ahead of where you run'), swipe: () => m('Jump over the pencil'),
+  twelve: () => m('It is about to strike twelve. Turn its clock back: hold {key}', { key: RiftUI.press(m('the clock button')) }),
+  palm: () => m('Step out of the ring before the hand comes down'),
+};
 interface Drop { s: Sign; at: number; dur: number; let: boolean }
 
 /** hours: shut at twelve; here the clock hasn't been put in yet */
@@ -44,6 +55,8 @@ export class Patchwork implements RiftBoss {
   phase = 0;
   spent = false;
   omen = 0;
+  /** (3) the button is held: its hours run back */
+  back = false;
   side: 1 | -1 = 1;
   again = false;
   readonly size = 1.6;
@@ -53,7 +66,7 @@ export class Patchwork implements RiftBoss {
   /** the face it stands on, and which side its soft belly looks at while it lies there */
   face: 1 | -1 = 1;
   hour = 12;
-  readonly log = { thrown: 0, opens: 0, glances: 0, turned: 0, gapes: 0, hurt: {} as Record<string, number> };
+  readonly log = { quakes: 0, twelves: 0, thrown: 0, opens: 0, glances: 0, turned: 0, gapes: 0, hurt: {} as Record<string, number> };
   readonly actor: Actor;
   /** told when a stage is over (the next one's number) */
   onShift: (n: number) => void = () => { /* */ };
@@ -89,7 +102,7 @@ export class Patchwork implements RiftBoss {
 
   /** Set it up at the beginning of stage `n`. */
   begin(n: number, brief: boolean): void {
-    this.clear(); this.spent = false; this.brief = brief; this.again = brief;
+    this.clear(); this.spent = false; this.brief = brief; this.noon = this.full = 0; this.again = brief;
     this.phase = 0; this.hp = this.maxHp - (n - 1) * STAGE_HP;
     this.x = X; this.z = Z - 5; this.y = G; this.yaw = Math.PI; this.face = 1; this.roll = this.rollTo = 0; this.quad = n === 3 ? 0 : 1; this.sit = 0;
     this.hour = 12; this.n = 0; this.wait = 1.2; this.actor.group.visible = true; this.actor.group.scale.setScalar(SCALE);
@@ -105,7 +118,9 @@ export class Patchwork implements RiftBoss {
   enter(s: Move): void { this.state = s; this.t = 0; this.struck = false; }
   at(name: RiftSfx, pitch = 0, vol = 1, in_ = 0): void { this.run.sfx(name, { x: this.x, y: this.y + 2, z: this.z, pitch, vol, in: in_ }); }
   private pd(): number { const p = this.run.player.pos; return Math.hypot(p.x - this.x, p.z - this.z); }
-  strike(dmg: number, x: number, z: number, push: number, by: string): boolean { const h = this.run.strike(dmg, x, z, push, 'Taken apart by the Patchwork'); if (h) this.log.hurt[by] = (this.log.hurt[by] ?? 0) + dmg; return h; }
+  /** What comes, in `secs`, and what helps (`trick`: only this stage's own rule). */
+  tell(by: string, secs: number, trick = false): void { this.run.blows.warn(by, { from: this.actor, secs, hint: HELP[by]?.(), trick }); }
+  strike(dmg: number, x: number, z: number, push: number, by: string): boolean { const h = this.run.strike(dmg, x, z, push, 'Taken apart by the Patchwork', by); if (h) this.log.hurt[by] = (this.log.hurt[by] ?? 0) + dmg; return h; }
   private feet(): number { const p = this.run.player; return p.up > 0 ? p.pos.y : p.pos.y + p.box.h; }
   private level(up: number): number { return up > 0 ? G : LID; }
 
@@ -117,12 +132,21 @@ export class Patchwork implements RiftBoss {
     if (!this.open) {
       this.log.glances++; this.clang = 1; this.at('block');
       const p = this.run.player.pos, l = this.pd() || 1;
-      for (let i = 0, n = particles.amount(8); i < n; i++) particles.add({ kind: P.SPARK, x: this.x + (p.x - this.x) / l * 2, y: a.my, z: this.z + (p.z - this.z) / l * 2, vx: (Math.random() - 0.5) * 7, vy: Math.random() * 4, vz: (Math.random() - 0.5) * 7, life: 0.3, size: 0.09, grow: 0.01, r: 1, g: 0.85, b: 0.5, add: true, lit: LIT.SELF, outT: 0.15 });
+      for (let i = 0, n = particles.amount(8); i < n; i++) particles.add({ kind: P.PIXEL, x: this.x + (p.x - this.x) / l * 2, y: a.my, z: this.z + (p.z - this.z) / l * 2, vx: (Math.random() - 0.5) * 7, vy: Math.random() * 4, vz: (Math.random() - 0.5) * 7, life: 0.3, size: 0.06, grow: 0.02, r: 0.86, g: 0.68, b: 0.34, grav: 9, lit: LIT.SELF, outT: 0.15 });
       return 0;
     }
     this.got++;
     this.hurt(dmg);
     return Math.min(dmg, a.hp - 1);
+  }
+  /** Something enormous struck it: that costs it something, never a stage. */
+  jar(share: number): void {
+    if (this.spent || this.phase < 1 || this.hp <= 0 || this.state === 'enter' || this.state === 'shift' || this.state === 'fall') return;
+    const v = Math.min(share * STAGE_HP, this.hp - (this.maxHp - this.phase * STAGE_HP) - 2);
+    this.chips(this.x, this.y + 2, this.z, 30, 6); this.at('roar', 4, 0.5);
+    if (v < 1) return;
+    this.actor.flash = 1; this.hp -= v;
+    this.run.host.entities.onPlayerHit?.({ x: this.x, y: this.y + 4, z: this.z }, Math.round(v), true, false);
   }
   /** Something got through to it. */
   hurt(dmg: number): void {
@@ -155,7 +179,7 @@ export class Patchwork implements RiftBoss {
     if (!reducedMotion()) this.run.combat.stop = 0.5;
     this.run.shake(0.8, 0.3); this.at('fall');
   }
-  clear(): void { if (this.mark) this.mark.on = false; this.mark = null; for (const d of this.drops) d.s.on = false; this.drops.length = 0; this.swipeAt = NaN; }
+  clear(): void { this.run.blows.clear(); if (this.mark) this.mark.on = false; this.mark = null; for (const d of this.drops) d.s.on = false; this.drops.length = 0; this.swipeAt = NaN; }
 
   // --- moving about ------------------------------------------------------------------------------------------
 
@@ -173,6 +197,7 @@ export class Patchwork implements RiftBoss {
 
   /** Roof tiles come down on marked places, one of them yours. */
   private rain(n: number, up: 1 | -1, first = 1.1): void {
+    this.tell('tiles', first);
     const p = this.run.player.pos;
     this.at('warnTiles', 0, 1, Math.max(0, first - WARN_SECS.warnTiles));
     for (let i = 0; i < n; i++) {
@@ -240,7 +265,7 @@ export class Patchwork implements RiftBoss {
 
   private one(dt: number): void {
     const run = this.run, p = run.player, px = p.pos.x, pz = p.pos.z, quick = this.hp < this.maxHp - STAGE_HP / 2 ? 1.2 : 1;
-    this.quad = damp(this.quad, 1, 6, dt); this.h = damp(this.h, 4.2, 8, dt);
+    const rear = this.state === 'rear'; this.quad = damp(this.quad, rear ? 0.1 : 1, 6, dt); this.h = damp(this.h, rear ? 6.4 : 4.2, 8, dt);
     switch (this.state) {
       case 'walk':
         this.look(px, pz, 4, dt);
@@ -248,7 +273,7 @@ export class Patchwork implements RiftBoss {
         if (this.pd() > 4.5) this.step(px, pz, 2.5 * quick, dt);
         if ((this.wait -= dt * quick) <= 0 && !p.dead && run.flip.since > 0.6) {
           this.n++;
-          if (p.up !== this.face || this.n % 2 === 0) this.crouch(); else if (this.n % 4 === 1) { this.enter('shed'); this.rain(5, p.up); } else { this.enter('curl'); this.at('warnRoll', 0, 1, Math.max(0, 0.95 - WARN_SECS.warnRoll)); this.mark = this.signs.get(SIGN.STRIP, this.x, this.level(this.face), this.z, this.face, 2.3, 8); }
+          if (p.up !== this.face || this.n % 2 === 0) this.crouch(); else if (this.n % 4 === 1 && (quick === 1 || this.n % 8 === 1)) { this.enter('shed'); this.rain(5, p.up); } else if (this.n % 4 === 1) { this.enter('rear'); this.tell('quake', 1.7, true); this.at('warnSweep', -7); } else { this.enter('curl'); this.tell('roll', 0.95); this.at('warnRoll', 0, 1, Math.max(0, 0.95 - WARN_SECS.warnRoll)); this.mark = this.signs.get(SIGN.STRIP, this.x, this.level(this.face), this.z, this.face, 2.3, 8); }
         }
         break;
       case 'crouch': { // down on its haunches, and a place fills up
@@ -290,6 +315,15 @@ export class Patchwork implements RiftBoss {
       case 'right': if (this.t > 0.8) { this.wait = 0.8; this.enter('walk'); } break;
       case 'land': if (this.t > 1) { this.wait = 0.5; this.enter('walk'); } break;
       case 'shed': this.look(px, pz, 3, dt); if (this.t > 1.8) { this.wait = 0.4; this.enter('walk'); } break;
+      case 'rear': { // up on its hind legs, and then all of it comes down: the floor jumps
+        const W = 1.7, k = clamp01(this.t / W); this.look(px, pz, 3, dt); this.actor.heat = Math.max(this.actor.heat, k * 0.6);
+        if (k >= 1) {
+          this.enter('land'); this.at('impact', -5); run.shake(0.7, 0.4); this.dust(this.x, this.level(this.face), this.z, 40, 11, this.face); this.log.quakes++;
+          for (let i = 0; i < 3; i++) this.dust(this.x, this.level(this.face), this.z, 16, 5 + i * 5, this.face);
+          if (p.up === this.face && Math.abs(this.feet() - this.level(this.face)) < 3) this.strike(5, this.x, this.z, 6, 'quake');
+        }
+        break;
+      }
       case 'curl': { // pulls itself in, and rolls along a strip
         const W = 0.95, k = clamp01(this.t / W), s = this.mark;
         if (this.t < W * 0.6) { this.look(px, pz, 9, dt); const l = this.pd() || 1; this.dir.x = (px - this.x) / l; this.dir.z = (pz - this.z) / l; }
@@ -309,8 +343,8 @@ export class Patchwork implements RiftBoss {
       default: break;
     }
   }
-  private crouch(): void { const p = this.run.player; this.enter('crouch'); this.at('warnSweep', -2, 1, Math.max(0, 1.15 + AIR - 0.6 - WARN_SECS.warnSweep)); this.mark = this.signs.get(SIGN.DISC, p.pos.x, this.level(p.up), p.pos.z, p.up, 3.6); }
-  private thrown(up: 1 | -1): void { if (this.mark) this.mark.on = false; this.mark = null; this.face = up; this.vy = 6 * -up; this.enter('thrown'); this.at('flip', -6); }
+  private crouch(): void { const p = this.run.player; this.enter('crouch'); this.tell('leap', 1.15 + AIR); this.at('warnSweep', -2, 1, Math.max(0, 1.15 + AIR - 0.6 - WARN_SECS.warnSweep)); this.mark = this.signs.get(SIGN.DISC, p.pos.x, this.level(p.up), p.pos.z, p.up, 3.6); }
+  private thrown(up: 1 | -1): void { if (this.mark) this.mark.on = false; this.mark = null; this.face = up; this.vy = 6 * -up; this.enter('thrown'); this.run.blows.off('leap'); this.at('flip', -6); }
   /** It comes down on its feet. */
   private land(r: number, dmg: number): void {
     if (this.mark) this.mark.on = false; this.mark = null;
@@ -333,17 +367,24 @@ export class Patchwork implements RiftBoss {
     const a = this.around(), d = turnTo(this.angle, a); this.angle = a;
     if (this.state !== 'shift' && this.state !== 'enter' && !bare && this.state !== 'close') {
       const was = this.hour;
-      this.hour = Math.max(BEFORE - 0.1, Math.min(12, this.hour + (Math.abs(d) < 0.5 && !p.dead ? d * 1.91 : 0) + (late ? 0.42 : 0.3) * dt));
+      this.hour = Math.max(BEFORE - 0.1, Math.min(12, this.hour + (Math.abs(d) < 0.5 && !p.dead ? d * 1.91 : 0) + (this.back ? -1.15 : late ? 0.42 : 0.3) * dt));
       if (this.hour < was) this.log.turned += was - this.hour;
-      if (this.hour <= BEFORE) { this.clear(); this.log.opens++; this.got = 0; this.enter('bare'); this.at('turnBack'); this.at('gate', 5, 0.6); this.chips(this.x, G + 4, this.z, 26, 6); run.shake(0.4, 0.18); this.hearts(2); return; }
+      if (this.hour <= BEFORE) { this.clear(); this.log.opens++; this.got = 0; this.enter('bare'); this.at('turnBack'); this.run.blows.off('twelve'); this.noon = 0; this.at('gate', 5, 0.6); this.chips(this.x, G + 4, this.z, 26, 6); run.shake(0.4, 0.18); this.hearts(2); return; }
+    }
+    // left alone, it strikes twelve: that is heard everywhere
+    if (!bare && this.state !== 'close' && this.state !== 'shift' && this.state !== 'enter') {
+      if (this.noon > 0) {
+        if (this.hour < 11.1) { this.noon = 0; run.blows.off('twelve'); run.sfx('turnBack', { pitch: 4, vol: 0.6 }); }
+        else if ((this.noon -= dt) <= 0) { this.noon = 0; this.full = 0; this.log.twelves++; this.at('hour', -9); run.shake(0.6, 0.35); for (let i = 0; i < 4; i++) this.dust(this.x, G, this.z, 18, 4 + i * 5); this.strike(5, this.x, this.z, 7, 'twelve'); }
+      } else if (this.hour > 11.9) { if ((this.full += dt) > (late ? 5 : 7) && this.state === 'stand') { this.noon = 2.6; this.tell('twelve', 2.6, true); this.at('hour', -5); this.at('hour', -5, 0.8, 0.8); this.at('hour', -5, 0.6, 1.6); } } else this.full = 0;
     }
     switch (this.state) {
       case 'stand': // turns after you, slowly; keeps to the middle
         this.look(px, pz, 3.2, dt); this.step(X, Z, 1.5, dt);
         if ((this.wait -= dt) <= 0 && !p.dead) {
           this.n++;
-          if (this.n % 3 === 1) { this.hand = this.hand > 0 ? -1 : 1; this.enter('slam'); this.mark = this.signs.get(SIGN.DISC, px, G, pz, 1, 2.9); this.at('warnSweep', -4, 1, Math.max(0, 1.15 - WARN_SECS.warnSweep)); }
-          else if (this.n % 3 === 2) { this.enter('swipeUp'); this.at('warnWind', 0, 1, Math.max(0, 1 - WARN_SECS.warnWind)); }
+          if (this.n % 3 === 1) { this.hand = this.hand > 0 ? -1 : 1; this.enter('slam'); this.tell('slam', 1.15); this.mark = this.signs.get(SIGN.DISC, px, G, pz, 1, 2.9); this.at('warnSweep', -4, 1, Math.max(0, 1.15 - WARN_SECS.warnSweep)); }
+          else if (this.n % 3 === 2) { this.enter('swipeUp'); this.tell('swipe', 1.3); this.at('warnWind', 0, 1, Math.max(0, 1 - WARN_SECS.warnWind)); }
           else { this.enter('hours'); this.rain(late ? 7 : 5, 1, 1.15); }
         }
         break;
@@ -382,6 +423,8 @@ export class Patchwork implements RiftBoss {
     if (this.state !== 'swipe' && this.state !== 'swipeUp') this.bang = 0; else this.bang0 = this.state === 'swipeUp' ? this.bang : this.bang0;
   }
   private bang0 = 0;
+  /** seconds it has stood at twelve, and until it strikes */
+  private full = 0; noon = 0;
 
   // --- 4: out of breath -----------------------------------------------------------------------------------------------------------------
 
@@ -397,7 +440,7 @@ export class Patchwork implements RiftBoss {
         this.look(px, pz, 2.6, dt); if (this.pd() > 7) this.step(px, pz, 1.6, dt);
         if ((this.wait -= dt) <= 0 && !p.dead) {
           if (this.n >= 4) { this.n = 0; this.log.gapes++; this.enter('gape'); this.at('retry', -6, 0.6); this.at('warnBreath', -4, 0.7); this.mark = this.signs.get(SIGN.SAFE, this.mouth.x, G, this.mouth.z, 1, 1.5); break; }
-          this.n++; this.hand = this.hand > 0 ? -1 : 1; this.enter('palm'); this.mark = this.signs.get(SIGN.DISC, px, G, pz, 1, 2.6); this.at('warnSweep', -1, 1, Math.max(0, 1.1 - WARN_SECS.warnSweep));
+          this.n++; this.hand = this.hand > 0 ? -1 : 1; this.enter('palm'); this.tell('palm', 1.1); this.mark = this.signs.get(SIGN.DISC, px, G, pz, 1, 2.6); this.at('warnSweep', -1, 1, Math.max(0, 1.1 - WARN_SECS.warnSweep));
           if (this.n === 3) this.rain(4, 1, 1.3);
         }
         break;

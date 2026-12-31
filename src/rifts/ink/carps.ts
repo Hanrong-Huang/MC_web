@@ -29,7 +29,7 @@ export class Carps {
 
   update(dt: number, level: { hopped(): void }): void {
     const p = this.run.player, u = uOf(p.pos.x);
-    if (this.run.part >= 3 && !this.list.length) this.build();
+    if (this.run.part >= 2 && !this.list.length) this.build();
     if (!this.list.length || u < this.list[0].u - 24 || u > this.list[this.list.length - 1].u + 24) { if (this.on) for (const c of this.list) c.b.group.visible = false; this.lastY = p.pos.y; return; }
     this.on = true;
     for (const c of this.list) {

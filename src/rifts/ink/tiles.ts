@@ -25,6 +25,12 @@ export function registerInkTextures(k: TexKit, tiles: Record<string, (c: Ctx, x:
     }
     return p;
   };
+  tile('chalk', () => {
+    const p = wash(['#e9e6dc', '#efece2', '#f4f1e8', '#f8f6ee'], 8091, [[4, 0.5], [16, 0.5]], 1.2), r = mulberry32(8092);
+    for (let i = 0; i < 16; i++) { p.mul(i, 0, 0.97); p.mul(i, 15, 0.94); p.mul(0, i, 0.97); p.mul(15, i, 0.95); }
+    for (let i = 0; i < 26; i++) p.mul((r() * 16) | 0, (r() * 16) | 0, 0.97);
+    return p;
+  });
   tile('rock', () => dabs(dabs(wash(['#5a9aa6', '#66a5a8', '#74b0a6', '#86b9a2'], 8101, [[8, 0.5], [16, 0.5]], 1.2), 8102, 8, 5, '#2f5f74', 0.34), 8103, 5, 4, '#d6d2a8', 0.26));
   tile('rock_top', () => dabs(wash(['#3f9d84', '#55ae8e', '#6dbd97', '#8dcaa1'], 8111, [[4, 0.6], [8, 0.4]], 1.4), 8112, 9, 2, '#23705f', 0.35, 0.2));
   tile('earth', () => {
@@ -61,6 +67,12 @@ export function registerInkTextures(k: TexKit, tiles: Record<string, (c: Ctx, x:
     for (let i = 0; i < 16; i++) { p.mul(i, 0, 1.15); p.mul(i, 15, 0.7); }
     return p;
   });
+  tile('thick', () => {
+    const p = dabs(wash(['#0b0c12', '#11131b', '#181b26', '#212636'], 8301, [[4, 0.5], [8, 0.5]], 1.5), 8302, 9, 6, '#2f3a55', 0.4, 0.2), r = mulberry32(8303);
+    for (let i = 0; i < 5; i++) { const x = (r() * 14) | 0, y = (r() * 15) | 0; p.set(x, y, '#5b6d94'); p.set(x + 1, y, '#3a4766'); }
+    return p;
+  });
+  tile('sheet', () => dabs(dabs(wash(['#ece3cc', '#efe7d2', '#f1ead7'], 8191, [[4, 0.5], [8, 0.5]], 0.8, 0.12), 8192, 3, 3, '#d9ceb2', 0.3, 1.4), 8193, 3, 2, '#fbf6e8', 0.4, -1));
   tile('paper', () => {
     const p = wash(['#e6dabf', '#ebe0c8', '#f0e7d2', '#f4eddb'], 8201, [[8, 0.5], [16, 0.5]], 1.1);
     for (let i = 0; i < 16; i++) { p.set(i, 0, '#8d6239'); p.set(0, i, '#8d6239'); p.set(i, 15, '#75502d'); p.set(15, i, '#75502d'); p.set(i, 8, '#a57a4c'); p.set(8, i, '#a57a4c'); }
@@ -93,5 +105,23 @@ export function registerInkTextures(k: TexKit, tiles: Record<string, (c: Ctx, x:
     return p;
   });
   leaves('pine', ['#1f4f3c', '#2b6549', '#3a7c56', '#54966a'], 8241, 26);
+  tile('plaster', () => dabs(wash(['#e9e2d2', '#eee8da', '#f3eee2', '#f7f3e9'], 8261, [[4, 0.5], [8, 0.5]], 1.1), 8262, 3, 5, '#c9bfa8', 0.3));
+  // five pigments laid thin over what is there: its own lights and darks stay
+  const PIGMENT = ['#2f73ab', '#3f9a72', '#c07a3c', '#c23a26', '#e2ae35'], OVER = ['plaster', 'stone', 'plank', 'tile', 'earth_top', 'earth'];
+  OVER.forEach((under, s) => PIGMENT.forEach((c, i) => {
+    tiles[`ink_wash_${s}_${i}`] = (ctx, x, y) => {
+      tiles[`ink_${under}`](ctx, x, y);
+      const d = ctx.getImageData(x, y, 16, 16), q = d.data, p = hex(c) as unknown as number[], r = mulberry32(8300 + s * 9 + i);
+      let mid = 0;
+      for (let k = 0; k < q.length; k += 4) mid += q[k] * 0.3 + q[k + 1] * 0.59 + q[k + 2] * 0.11;
+      mid /= 256;
+      for (let k = 0; k < q.length; k += 4) {
+        const l = (q[k] * 0.3 + q[k + 1] * 0.59 + q[k + 2] * 0.11) / mid, w = 0.94 + r() * 0.1, dry = r() < 0.07 ? 0.45 : 0.86;
+        if (s === 5 && (k >> 6) > 5) continue; // (earth: only its moss takes the colour)
+        for (let j = 0; j < 3; j++) q[k + j] = Math.max(0, Math.min(255, (p[j] * Math.pow(l, 0.9) * w) * dry + q[k + j] * (1 - dry)));
+      }
+      ctx.putImageData(d, x, y);
+    };
+  }));
   leaves('blossom', ['#d9688a', '#e88aa4', '#f3adc0', '#fbd3dc', '#fff0f2'], 8251, 24);
 }

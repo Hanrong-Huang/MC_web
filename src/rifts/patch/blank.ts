@@ -21,12 +21,14 @@ export const RUBBER = { z: -73, reach: 10, y: 63 };
 /** fights: leaf, places */
 export const ARENAS = [1, 2, 5];
 
+/** Is this cell of sheet `n` folded away or torn off? (its corners) */
+export function torn(n: number, x: number, z: number): boolean { const l = LEAVES[n]; return Math.min(x - l.x0, l.x1 - x) + Math.min(z - l.z0, l.z1 - z) < (n === 1 || n === 5 ? 3 : 1); }
+
 export function blank(m: RiftMap): void {
   LEAVES.forEach((l, n) => {
     for (let x = l.x0; x <= l.x1; x++) for (let z = l.z0; z <= l.z1; z++) {
       // a corner that has been folded, an edge that is torn
-      const c = Math.min(x - l.x0, l.x1 - x) + Math.min(z - l.z0, l.z1 - z);
-      if (c < (n === 1 || n === 5 ? 3 : 1)) continue;
+      if (torn(n, x, z)) continue;
       m.put(BX + x, l.y - 1, BZ + z, PB.PAPER);
     }
   });

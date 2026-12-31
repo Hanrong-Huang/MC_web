@@ -20,17 +20,6 @@ export function registerPatchTextures(k: TexKit, tiles: Record<string, (c: Ctx, 
     for (let i = 1; i < 15; i++) { p.mul(i, 1, 1 + 0.06 * k); p.mul(i, 14, 1 - 0.1 * k); }
     return p;
   };
-  const paint = (name: string, cols: string[], seed: number): void => tile(name, () => {
-    const p = wash(cols, seed, [[2, 0.7, 8], [8, 0.3]], 1.2), r = mulberry32(seed + 1);
-    // the wood shows where hands have been
-    for (let i = 0; i < 3; i++) { const x = 2 + ((r() * 12) | 0), y = 2 + ((r() * 12) | 0); p.set(x, y, mixC(p.get(x, y), hex('#e8c896'), 0.5)); if (r() < 0.6) p.set(x + 1, y, mixC(p.get(x + 1, y), hex('#e8c896'), 0.3)); }
-    return bevel(p);
-  });
-  paint('red', ['#b93a2c', '#c6452f', '#cf4f36', '#d65a3e'], 9101);
-  paint('blue', ['#2f6fa8', '#377cb6', '#4287c0', '#4f93c9'], 9111);
-  paint('yellow', ['#d9a02c', '#e2ac38', '#ebb946', '#f1c454'], 9121);
-  paint('green', ['#4c8f4a', '#579b52', '#64a75c', '#72b368'], 9131);
-  paint('plum', ['#7a4a7e', '#86558a', '#926096', '#9e6ca1'], 9141);
   tile('blank', () => {
     const p = bevel(wash(['#d9cbb0', '#e0d3ba', '#e7dbc4', '#ece2cd'], 9151, [[2, 0.7, 8], [8, 0.3]], 1.2), 0.6);
     // the pencil it was marked with
@@ -62,7 +51,7 @@ export function registerPatchTextures(k: TexKit, tiles: Record<string, (c: Ctx, 
   });
   tile('pencil', () => { const p = wash(['#e0a52e', '#e8b038', '#efbb44', '#f3c653'], 9201, [[16, 0.6, 1], [8, 0.4, 2]], 1.1); for (let i = 0; i < 16; i++) { p.mul(i, 5, 0.78); p.mul(i, 10, 0.82); p.mul(i, 6, 1.08); } return p; });
   tile('rubber', () => { const p = wash(['#d98f92', '#e19da0', '#e8abad', '#eebabb'], 9211, [[4, 0.6], [8, 0.4]], 1.2); return bevel(p, 0.4); });
-  tile('felt', () => wash(['#5f9a52', '#6aa65b', '#76b266', '#84bd72'], 9221, [[8, 0.4], [16, 0.6]], 1.3));
-  tile('felt_side', () => { const p = wash(['#d9cbb0', '#e0d3ba', '#e7dbc4', '#ece2cd'], 9151, [[2, 0.7, 8], [8, 0.3]], 1.2); for (let x = 0; x < 16; x++) { const d = 3 + ((x * 7) % 3); for (let y = 0; y < d; y++) p.set(x, y, y === d - 1 ? '#4f8a45' : '#6aa65b'); p.mul(x, 15, 0.7); } return p; });
+  tile('green_felt', () => wash(['#5f9a52', '#6aa65b', '#76b266', '#84bd72'], 9221, [[8, 0.4], [16, 0.6]], 1.3));
+  tile('green_felt_side', () => { const p = wash(['#d9cbb0', '#e0d3ba', '#e7dbc4', '#ece2cd'], 9151, [[2, 0.7, 8], [8, 0.3]], 1.2); for (let x = 0; x < 16; x++) { const d = 3 + ((x * 7) % 3); for (let y = 0; y < d; y++) p.set(x, y, y === d - 1 ? '#4f8a45' : '#6aa65b'); p.mul(x, 15, 0.7); } return p; });
   tile('last', () => { const p = bevel(wash(['#ffd77a', '#ffe08e', '#ffe9a6', '#fff2c2'], 9231, [[4, 0.6], [8, 0.4]], 1.2), 0.5); for (let i = 4; i < 12; i++) for (const [x, y] of [[i, 4], [i, 11], [4, i], [11, i]]) p.set(x, y, '#c98a2c'); return p; });
 }

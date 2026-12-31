@@ -12,11 +12,6 @@ export function definePatch(r: BlockReg & { slabs: Set<number>; shaped: Set<numb
     r.placeable.push(id); r.creative.push(id);
   };
   add(PB.BLANK, 'blank', 'Blank Toy Block', 'wood');
-  add(PB.RED, 'red', 'Red Toy Block', 'wood');
-  add(PB.BLUE, 'blue', 'Blue Toy Block', 'wood');
-  add(PB.YELLOW, 'yellow', 'Yellow Toy Block', 'wood');
-  add(PB.GREEN, 'green', 'Green Toy Block', 'wood');
-  add(PB.PLUM, 'plum', 'Plum Toy Block', 'wood');
   add(PB.PAPER, 'paper', 'Squared Paper', 'grass');
   add(PB.ROAD, 'road', 'Ink Road', 'sand');
   add(PB.TABLE, 'table', 'Table Top', 'wood');
@@ -25,7 +20,7 @@ export function definePatch(r: BlockReg & { slabs: Set<number>; shaped: Set<numb
   add(PB.LINES, 'lines', 'Pencil Block', 'grass', { opaque: false, occludes: false });
   add(PB.PENCIL, 'pencil', 'Pencil Wood', 'wood');
   add(PB.RUBBER, 'rubber', 'Rubber', 'grass');
-  add(PB.FELT, 'felt', 'Green Felt', 'grass', { faces: { top: 'toy_felt', bottom: 'toy_table', sides: 'toy_felt_side' } });
+  add(PB.FELT, 'green_felt', 'Green Felt', 'grass', { faces: { top: 'toy_green_felt', bottom: 'toy_table', sides: 'toy_green_felt_side' } });
   add(PB.ROAD_SLAB, 'road_slab', 'Ink Road Slab', 'sand', { opaque: false, occludes: false, faces: { top: 'toy_road', bottom: 'toy_road', sides: 'toy_road' } });
   r.slabs.add(PB.ROAD_SLAB);
   for (const s of r.shaped) s.add(PB.ROAD_SLAB);

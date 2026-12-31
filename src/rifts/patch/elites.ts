@@ -5,33 +5,37 @@
 //
 // The four, their helpers and their rules are the rifts' own (foes.ts of each).
 
-import { damp } from '../../engine/ease';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import { m, type Msg } from '../../i18n';
 import type { Mood } from '../audio';
 import type { Spot } from '../build';
 import { Pack as CityPack } from '../city/foePack';
+import { Heave } from '../city/heave';
 import { KINDS as CITY, setPack as setCity } from '../city/foes';
 import { Draw, T } from '../clock/draw';
 import { KINDS as CLOCK, Pack as ClockPack, setPack as setClock } from '../clock/foes';
 import { px, pz, R, sOf } from '../clock/plan';
+import { Stop } from '../clock/stop';
 import { Time } from '../clock/time';
 import { LIGHT } from '../gate/signs';
 import { Band } from '../giant/band';
 import { KINDS as GIANT, setBand, setRun } from '../giant/foes';
 import { Size } from '../giant/size';
+import { Stamp } from '../giant/stamp';
 import '../giant/giant.css';
 import { Blots } from '../ink/blots';
 import { field, KINDS as INK } from '../ink/foes';
+import { Flight } from '../ink/flight';
 import { WALK } from '../ink/scroll';
 import { Actor, type Kind } from '../run/Actors';
-import type { Cue } from '../run/Level';
+import type { Feat } from '../run/Great';
+import type { Cue, Goal } from '../run/Level';
 import type { Run } from '../run/Run';
 import { RiftUI } from '../run/UI';
 import type { Shot } from '../run/View';
 import { Brush } from './brush';
-import { ASLEEP, GY, OVER, WIDE } from './clearing';
-import { hearts } from './kit';
+import { ASLEEP, GY, OVER, SKY, WIDE } from './clearing';
+import { hearts, Sand } from './kit';
 import { air, Stage } from './stage';
 
 type Id = 'ink' | 'clock' | 'city' | 'giant';
@@ -65,7 +69,8 @@ export class Clearing extends Stage {
   private queue: Kind[] = [];
   private next = 0;
   private s = 0; private s0 = 0;
-  private pace_ = 1;
+  private sand = new Sand(); private asked = 0; private held = false;
+  private readonly great: Record<Id, Feat>;
   private shot: Shot | null = null;
   private safe: Spot | null = null;
   private heard: Partial<Mood> = {};
@@ -78,14 +83,15 @@ export class Clearing extends Stage {
     this.brush = new Brush(run);
     this.size = new Size(run);
     this.city = new CityPack(run); setCity(run, this.city);
-    this.clock = new ClockPack(run); setClock(run, this.clock);
+    this.clock = new ClockPack(run, this.time); setClock(run, this.clock);
     this.band = new Band(run); setBand(run, this.band); setRun(run);
     this.blots = new Blots(run); field.run = run; field.blots = this.blots;
+    this.great = { ink: new Flight(run), clock: new Stop(run), city: new Heave(run, this.city, () => true, [GY, SKY]), giant: new Stamp(run, this.size) };
     const key = { key: RiftUI.key() }, on = (id: Id): boolean => this.state === 'on' && FOUR[this.n].id === id, light = (x: Msg, touch: boolean): Msg => { if (touch) run.ui.glow(true); return x; };
     const cues: Cue[] = [
       { id: 'c-go', when: () => this.state === 'wait' && run.t > 1.5, done: () => this.state !== 'wait', text: () => m('Four of them, one from each world. Walk into the middle') },
       { id: 'c-ink', when: () => on('ink') && this.did.ink === 0, done: () => this.did.ink > 0, text: (t) => light(t ? m('Tap the brush to throw ink. Red, it sticks to its own print') : m('{key} throws ink. Red, it sticks to its own print', key), t) },
-      { id: 'c-clock', when: () => on('clock'), done: () => this.clock.seen.home > 0 || this.name.k < 0.7, text: () => m('Time moves while you walk. Walk left and arrows fly home') },
+      { id: 'c-clock', when: () => on('clock'), done: () => this.time.spent > 0.8 || this.name.k < 0.7, text: (t) => light(m('Hold {key} and time runs back: arrows fly home, and the ring of the bell runs back into it', { key: RiftUI.press(m('the clock button')) }), t) },
       { id: 'c-city', when: () => on('city') && this.did.flips === 0, done: () => this.did.flips > 0, text: (t) => light(t ? m('Turn over, then strike as you come down on it') : m('{key} turns you over. Strike as you come down on it', key), t) },
       { id: 'c-giant', when: () => on('giant') && this.did.small === 0, done: () => this.did.small > 0, text: (t) => light(t ? m('Small, you slip behind him. The key in his back is his weak spot') : m('{key} makes you small. The key in his back is his weak spot', key), t) },
     ];
@@ -127,9 +133,17 @@ export class Clearing extends Stage {
     if (r === 'ink') { const ok = this.brush.use(); if (ok) this.did.ink++; return ok; }
     if (r === 'giant') { const ok = this.size.turn(); if (ok) this.did.small++; return ok; }
     if (r === 'city') { if (this.run.flip.ready) this.did.flips++; return null; }
+    if (r === 'clock') { if (this.time.sand <= 0.05) { this.run.sfx('flipDud'); return false; } this.asked = 0.13; return true; }
     return false;
   }
-  override get charged(): boolean { const r = this.rule; return r === 'ink' ? this.brush.ink > 0 : r === 'city' ? this.run.flip.ready : r !== null; }
+  override get charged(): boolean { const r = this.rule; return r === 'ink' ? this.brush.ink > 0 : r === 'city' ? this.run.flip.ready : r === 'clock' ? this.time.sand > 0.3 : r !== null; }
+  override get feat(): Feat | null { return this.great[this.n < 4 ? FOUR[this.n].id : 'giant']; }
+  override get feats(): Feat[] { return Object.values(this.great); }
+  override goal(): Goal | null {
+    if (this.state === 'wait' || this.state === 'pull') return { id: 'four', text: m('Step into the middle: four strong ones wake, one after another'), at: { x: 0.5, y: GY, z: 0.5 } };
+    const b = this.boss_;
+    return this.state === 'on' && b && !b.dead ? { id: `four${this.n}`, text: m('Beat {name}', { name: FOUR[this.n].name }), at: b.pos, foe: true, straight: true } : null;
+  }
   override get glyph(): string { const r = this.rule; return r === 'ink' ? 'ink' : r === 'giant' ? (this.size.small ? 'giant-big' : 'giant-small') : r === 'clock' ? 'clock' : 'flip'; }
 
   // --- one after the other ---------------------------------------------------------------------------------
@@ -143,7 +157,7 @@ export class Clearing extends Stage {
     if (d < 0.2) return true;
     const v = Math.min(d, Math.min(15, 4 + this.t * 22) * dt);
     p.pos.x += dx / d * v; p.pos.z += dz / d * v; p.vel.x = p.vel.z = 0;
-    if (particles.room(0.5)) particles.add({ kind: P.DOT, x: p.pos.x + Math.random() - 0.5, y: p.pos.y + Math.random() * 1.8, z: p.pos.z + Math.random() - 0.5, vx: -dx / d * 2, vy: 0.4, vz: -dz / d * 2, life: 0.6, size: 0.16, grow: 0.03, ...this.rgb(id), a: 0.8, add: true, lit: LIT.SELF, outT: 0.4 });
+    if (particles.room(0.5)) particles.add({ kind: P.PIXEL, x: p.pos.x + Math.random() - 0.5, y: p.pos.y + Math.random() * 1.8, z: p.pos.z + Math.random() - 0.5, vx: -dx / d * 2, vy: 0.4, vz: -dz / d * 2, life: 0.6, size: 0.080, grow: 0.03, ...this.rgb(id), a: 0.8, lit: LIT.SELF, outT: 0.4 });
     return false;
   }
   private rgb(id: Id): { r: number; g: number; b: number } { const c = LIGHT[id]; return { r: (c >> 16) / 255, g: (c >> 8 & 255) / 255, b: (c & 255) / 255 }; }
@@ -160,7 +174,7 @@ export class Clearing extends Stage {
     if (a0) { this.puff(a0.pos.x, GY + 1, a0.pos.z, e.id, 26); this.lay(a0); this.asleep[this.n] = null; }
     let [x, z] = ASLEEP[this.n];
     if (e.id === 'ink') { x = p.pos.x > 0 ? p.pos.x - 11 : p.pos.x + 11; z = WALK; }
-    if (e.id === 'clock') { this.s = this.s0 = sOf(p.pos.x, p.pos.z, 0); x = px(this.s + 11); z = pz(this.s + 11); this.clock.a = this.s0 - ARC; this.clock.b = this.s0 + ARC; this.time.flow = 0; }
+    if (e.id === 'clock') { this.s = this.s0 = sOf(p.pos.x, p.pos.z, 0); x = px(this.s + 11); z = pz(this.s + 11); this.clock.a = this.s0 - ARC; this.clock.b = this.s0 + ARC; this.time.stop(); this.held = false; this.asked = 0; }
     if (e.id === 'city') { this.city.pen = { z0: -OVER, z1: OVER }; if (Math.hypot(x - p.pos.x, z - p.pos.z) < 7) { x = -x; z = -z; } }
     if (e.id === 'giant') { this.band.pen = { x0: -21, x1: 21, z0: -21, z1: 21 }; if (Math.hypot(x - p.pos.x, z - p.pos.z) < 7) { x = -x; z = -z; } }
     const a = this.boss_ = run.actors.add(e.kind, x, GY, z, 1, Math.atan2(x - p.pos.x, z - p.pos.z));
@@ -246,18 +260,22 @@ export class Clearing extends Stage {
     }
     // the hour is walked, and theirs is yours
     if (this.rule === 'clock') {
-      const now = sOf(p.pos.x, p.pos.z, this.s), ds = p.dead || Math.abs(now - this.s) > 2.5 ? 0 : now - this.s;
-      this.s = now; this.time.walk(ds, real);
-      const swing = run.host.renderer.swingAge() < 0.42 ? 0.8 : 0, f = this.time.flow;
-      this.pace_ = damp(this.pace_, Math.max(0.06, f, swing, f < -0.1 || p.onGround ? 0 : 0.35), 14, dt);
-      for (const a of run.actors.list) if (a.dead || a.age < 0.36) a.update(run, dt * (1 - Math.min(1, this.pace_)));
-      this.clock.s = this.s; this.clock.y = p.pos.y; this.clock.update(dt, f, this.pace_);
-      this.heard.time = this.time.way;
-    } else { this.pace_ = 1; this.heard.time = 1; }
+      const now = sOf(p.pos.x, p.pos.z, this.s);
+      this.s = now; this.asked = Math.max(0, this.asked - real);
+      const t = this.time, want = !p.dead && run.host.playing() && !run.great.on && (this.asked > 0 || run.holding);
+      if (t.run(real, want, true, real > 0 ? dt / real : 0)) this.clock.turned();
+      else if (this.held && !t.back && t.flow >= 0) { this.clock.released(); if (want) run.sfx('flipDud'); }
+      this.held = t.back || (this.held && t.flow < 0);
+      const k = 1 - this.pace();
+      if (k > 0) for (const a of run.actors.list) if (a.dead) a.update(run, dt * k);
+      this.clock.s = this.s; this.clock.y = p.pos.y; this.clock.update(t.step, dt);
+      this.heard.time = t.way;
+    } else this.heard.time = 1;
     this.size.update(real);
     this.heard.small = this.size.k;
     this.heard.colour = this.rule === 'ink' ? 0.6 : 0;
     run.view.wide = 1;
+    if (this.rule === 'city') for (const a of run.actors.list) (a as { floor: number }).floor = a.up > 0 ? GY : SKY; // (whoever goes over to the other ground hasn't fallen out of the place)
     this.city.update(dt); this.band.update(dt, real); this.blots.update(dt); this.brush.update(real, this.rule === 'ink');
     if (p.onGround && p.up > 0 && Math.hypot(p.pos.x, p.pos.z) < WIDE - 2) this.safe = { x: p.pos.x, y: GY, z: p.pos.z, yaw: p.yaw };
     this.paint(real, id);
@@ -266,7 +284,7 @@ export class Clearing extends Stage {
   private paint(real: number, id: Id | null): void {
     const d = this.draw, p = this.run.player.pos, on = this.state === 'on' || this.state === 'turn';
     d.begin(real); d.light = 0.9;
-    if (this.rule === 'clock') { this.clock.draw(d); d.plain(); }
+    if (this.rule === 'clock') { this.clock.draw(d); d.plain(); (this.great.clock as Stop).draw(d, this.s, R, false); this.sand.draw(d, this.time, p, !this.run.player.dead, { s: this.s, r: R + 0.75 }); }
     if (id && on) {
       const { r, g, b } = this.rgb(id), k = this.state === 'on' ? Math.min(1, this.t * 1.5) : 0;
       d.glowing = 1; d.tint(r, g, b);
@@ -282,13 +300,14 @@ export class Clearing extends Stage {
 
   // --- the rest ---------------------------------------------------------------------------------------------------
 
-  override pace(): number { return this.rule === 'clock' ? this.pace_ : 1; }
+  override pace(): number { return this.rule === 'clock' ? Math.max(0, Math.min(1, this.time.flow)) : 1; }
   override mood(): Partial<Mood> { return this.heard; }
   override bounds(): [number, number] { return [GY - 14, GY + 34]; }
   override rescue(): (Spot & { up?: 1 | -1 }) | null { return this.safe ? { ...this.safe, up: 1 } : null; }
-  override beaten(a: Actor): void { a.n.tok = 0; if (this.rule === 'ink') this.brush.refill(1); }
+  override beaten(a: Actor): void { a.n.tok = 0; if (this.rule === 'ink') this.brush.refill(1); if (this.rule === 'clock') this.time.give(0.8); }
   dispose(): void {
     const run = this.run;
+    for (const f of this.feats) { f.stop(); f.dispose?.(); }
     run.player.untouchable = false; run.player.resize(1); run.view.wide = 1;
     for (const a of this.asleep) if (a) this.lay(a);
     this.asleep.length = 0;

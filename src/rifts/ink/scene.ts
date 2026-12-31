@@ -44,7 +44,7 @@ export class InkScene {
     run.scene.add(this.root);
     const b = new Brush(seed);
     drawLand(b); drawPieces(b); drawGrows(b);
-    for (const [u0, u1, y] of sheet().spots.water) for (let i = 0; i < (u1 - u0) * 2.4; i++) { const x = bx(u0 + b.rnd() * (u1 - u0)), q = b.rnd(); b.line(x + 1 + q, y - q * 2.2, x - 1 - q, y - q * 2.2, 0.09 + q * 0.05, { z: 6.4 + b.rnd() * 5, kind: S.WAVE, bend: 0.1 + q * 0.16, pigment: 0x3f8fb0, dark: 0.75 - q * 0.4 }); }
+    for (const [u0, u1, y] of sheet().spots.water ?? []) for (let i = 0; i < (u1 - u0) * 2.4; i++) { const x = bx(u0 + b.rnd() * (u1 - u0)), q = b.rnd(); b.line(x + 1 + q, y - q * 2.2, x - 1 - q, y - q * 2.2, 0.09 + q * 0.05, { z: 6.4 + b.rnd() * 5, kind: S.WAVE, bend: 0.1 + q * 0.16, pigment: 0x3f8fb0, dark: 0.75 - q * 0.4 }); }
     this.strokes = b.make();
     this.root.add(this.strokes.root);
 
@@ -99,6 +99,7 @@ void main() {
   float ink = (1.0 - smoothstep(0.0, uK.y * (0.55 + 0.6 * n), d)) * (0.8 + 0.2 * dry * smoothstep(0.0, 2.0 * s, d)) + 0.55 * (1.0 - smoothstep(0.0, 0.5 * s, d));
   float col = uInk.z * (1.0 - 0.45 * uK.w);
   vec3 tone = mix(vec3(0.16, 0.18, 0.21), mix(vec3(0.05, 0.22, 0.34), vec3(0.10, 0.36, 0.27), smoothstep(0.1, 0.75, d / uK.y + 0.2 * dry)), col);
+  tone = mix(tone, SILK * 2.6 + 0.05, uInkBack);
   gl_FragColor = vec4(mix(PAPER, tone, clamp(ink * uK.x * (1.0 + 0.35 * col), 0.0, 1.0)), 1.0);
   #include <colorspace_fragment>
 }`, { side: THREE.DoubleSide }, { uK: { value: new THREE.Vector4(dark, 8 + i * 9, 1 + i * 1.6, far) } }));
@@ -116,7 +117,7 @@ void main() {
   float r = length(vP), n = inkGrain(vP * 2.3);
   float a = (1.0 - smoothstep(0.93, 0.97, r + n * 0.02)) * (0.8 + 0.12 * n) * smoothstep(-1.0, 0.2, vP.y + 0.3 * n + 0.3);
   if (a < 0.01) discard;
-  gl_FragColor = vec4(vec3(0.62, 0.075, 0.03), a * (0.55 + 0.4 * uInk.z));
+  gl_FragColor = vec4(vec3(0.62, 0.075, 0.03), a * mix(0.55 + 0.4 * uInk.z, 0.34, uInkBack)); // (it only just shows through)
   #include <colorspace_fragment>
 }`, { transparent: true, depthWrite: false }));
     m.scale.setScalar(46); m.frustumCulled = false; m.renderOrder = -5;
@@ -233,6 +234,15 @@ void main() {
   }
   private eye = 60;
 
+  /** No longer a drawing: its lines go, and the painted hills give way to real ones. */
+  deepen(): void {
+    this.deep = true;
+    this.strokes.root.visible = false;
+    for (const h of this.hills) h.m.visible = false;
+    for (const b of Object.values(this.boats)) { b.lines.root.visible = false; b.body.visible = true; }
+  }
+  private deep = false;
+
   /** The picture gets depth: hills all around. */
   round(on: boolean): void { this.far.visible = on; }
 
@@ -244,7 +254,7 @@ void main() {
     k.z = this.colour;
     for (const h of this.hills) h.m.position.y = c.y + h.base - (c.y - 84) * (1 - h.follow) * 0.22;
     // the sun hangs over the way ahead
-    this.sun.position.set(c.x - 62, c.y + 39, -170);
+    if (this.deep) { this.sun.position.set(c.x - 128, c.y + 74, c.z - 104); this.sun.lookAt(c); this.sun.renderOrder = -14; } else this.sun.position.set(c.x + (sheet().flip ? 62 : -62), c.y + 39, -170);
   }
 
   dispose(): void {

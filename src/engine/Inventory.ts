@@ -5,6 +5,9 @@ import { tideRecipes } from './nether/blocks';
 import { OAK_BOAT } from './mobs/kinds';
 import { orbRecipes } from './pets/items';
 import { bedRecipes } from './pets/bed';
+import { CT } from '../rifts/clock/ids';
+import { folkRecipes } from '../rifts/folk/items';
+import { K as INK } from '../rifts/ink/ids';
 import { B, B2, I, def, hasDef, SLAB_KINDS, WOOL_COLORS, registryId, NEW_WOODS, CORALS } from './Blocks';
 import { MaybeSlot, FurnaceSave, ChestSave } from './Persistence';
 
@@ -497,6 +500,7 @@ const RECIPES: Recipe[] = [
   ...tideRecipes({ planks: B.PLANKS, stick: I.STICK, string: I.STRING, clock: I.CLOCK, leather: I.LEATHER }),
   ...WIDE_RECIPES,
   ...bedRecipes(B.WOOL, I.STICK),
+  ...folkRecipes(INK.SLATE, INK.PAPER, CT.BRASS, CT.IRON, B.ROOF_TILES, B.SNOW_BLOCK),
 ];
 
 function mirror(shape: number[][]): number[][] {

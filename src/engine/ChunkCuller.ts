@@ -43,6 +43,8 @@ const HERE = 64;            // the camera's own section: every way out is open
 export class ChunkCuller {
   /** off: everything in view is drawn whole (for comparing pictures) */
   occlusion = true;
+  /** a place that knows better which chunks can't be seen (behind a tower, inside it) */
+  hidden: ((cx: number, cz: number) => boolean) | null = null;
   camera: THREE.Camera | null = null;
   /** sections drawn / there, for the debug overlay */
   shown = 0;
@@ -107,7 +109,7 @@ export class ChunkCuller {
         // (a little wider than the cells: leaning plants and swaying tops)
         this.box.min.set(e.cx * 16 - 1.5, e.lo * 16 - 1.5, e.cz * 16 - 1.5);
         this.box.max.set(e.cx * 16 + 17.5, e.hi * 16 + 18.5, e.cz * 16 + 17.5);
-        vis = this.frustum.intersectsBox(this.box);
+        vis = this.frustum.intersectsBox(this.box) && !this.hidden?.(e.cx, e.cz);
       }
       this.total += SECTIONS;
       if (vis) this.shown += e.hi - e.lo + 1;

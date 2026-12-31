@@ -4,13 +4,20 @@
 // the way to the next.
 
 import { m } from '../../i18n';
+import { Chips } from '../run/Manner';
+import type { Feat } from '../run/Great';
+import { OUT } from '../run/Guide';
+import { KINDS as CITY } from '../city/foes';
+import { KINDS as CLOCK } from '../clock/foes';
+import { KINDS as GIANT } from '../giant/foes';
+import { KINDS as INK } from '../ink/foes';
 import type { Spot } from '../build';
 import { shimmer } from '../city/foeLights';
 import { GateFX, K } from '../gate/GateFX';
 import { LIGHT } from '../gate/signs';
-import type { Actor } from '../run/Actors';
+import type { Actor, Kind } from '../run/Actors';
 import type { RiftBoss } from '../run/Boss';
-import { Level, type Air, type Part } from '../run/Level';
+import { Level, type Air, type Goal, type Part } from '../run/Level';
 import type { Mood } from '../audio';
 import type { Run } from '../run/Run';
 import { Drawing } from './drawing';
@@ -23,9 +30,15 @@ import type { Stage } from './stage';
 import { Street } from './street';
 import './patch.css';
 
+/** (two rifts may each have a creature of the same name) */
+const all = (id: string, k: Readonly<Record<string, Kind>>): Record<string, Kind> => Object.fromEntries(Object.entries(k).map(([n, q]) => [`${id}:${n}`, q]));
+
 const MAKE: ((run: Run) => Stage)[] = [(r) => new Drawing(r), (r) => new Street(r), (r) => new ClockFace(r), (r) => new Sheet(r), (r) => new Clearing(r), (r) => new Last(r)];
 
 export class Patch extends Level {
+  readonly manner = new Chips(this.run, { cut: 0xf0e4cc, charged: 0xe2a23c, counter: 0x6aa6b5, bits: [0xb9503c, 0x416f9a, 0xc99a3c, 0x5f9272, 0x7f5475, 0xe2d6bd], dust: 0xd8c9ae });
+  override readonly made = 'wood';
+  override readonly kinds = { ...all('city', CITY), ...all('clock', CLOCK), ...all('giant', GIANT), ...all('ink', INK) };
   readonly parts: Part[] = [
     { name: m('The Upside-Down Drawing'), camp: 'start' },
     { name: m('The Turning Street'), camp: 'camp:street' },
@@ -43,6 +56,8 @@ export class Patch extends Level {
   private stood = 0;
   private leaving = 0;
   private time = 0;
+  /** frames the great one still lies before the lens, unseen */
+  private shown = 0;
 
   constructor(run: Run) {
     super(run);
@@ -63,6 +78,8 @@ export class Patch extends Level {
     const run = this.run, yaw = run.player.yaw;
     this.stage.begin();
     if (!run.view.away) run.player.yaw = yaw; // (coming out of a side view it would look along that)
+    this.power(); for (const f of this.stage.feats) f.show?.(true);
+    this.shown = 5;
     this.passing = -1; this.stood = 0;
     this.sign(-1);
   }
@@ -88,14 +105,14 @@ export class Patch extends Level {
     if (e) this.run.sfx('title', { x: e.x, y: e.y, z: e.z, vol: 0.5 });
   }
   /** Through the light: a pale moment, and you stand at the next camp. */
-  private pass(i: number): void {
+  private go(i: number): void {
     const run = this.run, h = run.host, p = run.player;
     if (this.passing >= 0) return;
     this.passing = i;
     p.untouchable = true;
     run.sfx('flip', { pitch: 7 });
     void h.cover(0.35).then(() => {
-      if (run.level === this && this.passing === i) {
+      if ((run.level as Level) === this && this.passing === i) {
         run.stand(run.map.at(this.parts[i].camp), 1);
         run.reach(i);
         h.arrive();
@@ -114,7 +131,7 @@ export class Patch extends Level {
     const e = run.map.at(`exit:${i}`), d = Math.hypot(p.pos.x - e.x, p.pos.z - e.z);
     if (d < 34) shimmer(e.x, e.y, e.z, 1.3, real, 20);
     this.stood = d < 1.15 && Math.abs(p.pos.y - e.y) < 2.6 ? this.stood + real : 0;
-    if (this.stood > 0.12) { if (last) this.out(); else this.pass(i + 1); }
+    if (this.stood > 0.12) { if (last) this.out(); else this.go(i + 1); }
   }
   /** Into the light at the end of it all. */
   private out(): void {
@@ -124,7 +141,20 @@ export class Patch extends Level {
     run.ui.title(m('The world is finished'), m('{time}, longest combo {n}', { time: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, n: run.combat.tally.best }));
   }
   /** (tests) */
-  skip(i: number): void { this.pass(i); }
+  skip(i: number): void { this.go(i); }
+
+  /** The great one of whichever rift's rule holds just now. */
+  private power(): void {
+    const f = this.stage.feat;
+    if (f === this.feat || this.run.great.on) return;
+    (this as { feat: Feat | null }).feat = f;
+  }
+  override goal(): Goal | null {
+    const e = this.run.map.at(`exit:${this.at}`), last = this.at >= this.parts.length - 1;
+    if (this.passing >= 0) return null;
+    if (this.stage.done) return { id: `exit${this.at}`, text: last ? OUT : m('On into the light: {name}', { name: this.parts[this.at + 1].name }), at: e, straight: this.run.view.away };
+    return this.stage.goal();
+  }
 
   // --- each frame -------------------------------------------------------------------------------------
 
@@ -132,6 +162,8 @@ export class Patch extends Level {
     this.time += real;
     const s = this.stage, g = s.glyph;
     s.update(dt, real);
+    this.power();
+    if (this.shown > 0 && --this.shown === 0) for (const f of s.feats) f.show?.(false);
     if (this.glyph !== g) (this as { glyph: string }).glyph = g;
     const b = s.boss, f = s.foe;
     this.run.ui.foe(b && b.phase > 0 && b.hp > 0 ? b.name : f?.name ?? null, b && b.phase > 0 ? b.hp / b.maxHp : f?.k ?? 0);
@@ -141,6 +173,8 @@ export class Patch extends Level {
   get air(): Air { return this.stage.air; }
   override readonly glyph: string = 'flip';
   override readonly par: [number, number] = [2700, 5];
+  override wants(): boolean { return this.stage.wants(); }
+  override readonly feat: Feat | null = null;
   override ability(): boolean | null { return this.passing >= 0 ? false : this.stage.ability(); }
   override get charged(): boolean { return this.stage.charged; }
   override pace(): number { return this.stage.pace(); }

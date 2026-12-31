@@ -7,7 +7,8 @@ import type { Mood } from '../audio';
 import type { Spot } from '../build';
 import type { Actor } from '../run/Actors';
 import type { RiftBoss } from '../run/Boss';
-import type { Air, Cue } from '../run/Level';
+import type { Feat } from '../run/Great';
+import type { Air, Cue, Goal } from '../run/Level';
 import type { Run } from '../run/Run';
 import type { Msg } from '../../i18n';
 
@@ -29,6 +30,14 @@ export abstract class Stage {
   constructor(readonly run: Run) {}
   /** From its camp, everything as at the start. */
   abstract begin(): void;
+  /** where it goes on in here (nothing said: to the light at its end) */
+  goal(): Goal | null { return null; }
+  /** the great one of the rift this part comes from */
+  get feat(): Feat | null { return null; }
+  /** all of them that may be used in here (drawn once behind the curtain) */
+  get feats(): Feat[] { return this.feat ? [this.feat] : []; }
+  /** the button is meant for something that lies there (then who has nothing new to say lets it by) */
+  wants(): boolean { return false; }
   abstract update(dt: number, real: number): void;
   abstract dispose(): void;
   ability(): boolean | null { return null; }

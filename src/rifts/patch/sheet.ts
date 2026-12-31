@@ -16,12 +16,14 @@ import type { Spot } from '../build';
 import { Pack } from '../city/foePack';
 import { KINDS, setPack, type FoeId } from '../city/foes';
 import { Curtain } from '../city/foeLights';
+import { Heave } from '../city/heave';
+import type { Goal } from '../run/Level';
 import { Draw, T } from '../clock/draw';
 import '../ink/ink.css';
 import type { Run } from '../run/Run';
 import { RiftUI } from '../run/UI';
 import type { Shot } from '../run/View';
-import { ARENAS, BX, BZ, LEAVES, RUBBER, type Leaf } from './blank';
+import { ARENAS, BX, BZ, LEAVES, RUBBER, torn, type Leaf } from './blank';
 import { PB } from './ids';
 import { hearts, treasure } from './kit';
 import { air, Stage } from './stage';
@@ -46,6 +48,8 @@ export class Sheet extends Stage {
   private shot: Shot = { kind: 'top', yaw: 0, dist: 22, pitch: -1.08, fov: 42, wide: 17, tall: 52 };
   readonly pack: Pack;
   readonly draw: Draw;
+  private heave: Heave;
+  override get feat(): Heave { return this.heave; }
   readonly fights: Fight[];
   readonly lines: Line[] = Array.from({ length: 7 }, () => ({ on: false, cells: [], n: 0, t: 0, k: 0 }));
   ink = FULL;
@@ -67,6 +71,7 @@ export class Sheet extends Stage {
     super(run);
     this.pack = new Pack(run); setPack(run, this.pack);
     this.draw = new Draw(run.scene);
+    this.heave = new Heave(run, this.pack, () => true, [60, 90]);
     this.fights = ARENAS.map((n, i) => { const leaf = LEAVES[n], mid = BX + (leaf.x0 + leaf.x1 + 1) / 2, w = leaf.x1 - leaf.x0 + 1; return { leaf, i, state: 'wait', wave: -1, t: 0, queue: [], next: 0, walls: [BZ + leaf.z0, BZ + leaf.z1 + 1].map((z) => new Curtain(run.scene, mid, leaf.y + 2, z, w, 4)) }; });
     this.pot = el('div', 'ink-pot patch-pot', run.host.root);
     for (let i = 0; i < FULL; i++) this.drops.push(el('i', '', this.pot));
@@ -126,6 +131,13 @@ export class Sheet extends Stage {
     this.lay(p.pos.x, Math.round(y * 2) / 2, p.pos.z, dx, dz, rise);
     return true;
   }
+  override goal(): Goal | null {
+    const p = this.run.player.pos, f = this.fights.find((q) => q.state === 'on' || q.state === 'over');
+    if (f) return { id: 'fight', text: m('Beat them all and the way opens') };
+    if (this.done) return null;
+    const i = LEAVES.findIndex((l, n) => n < 6 && p.z > BZ + l.z1 - 4), l = LEAVES[i < 0 ? 5 : i];
+    return { id: `leaf${i}`, text: m('Draw a road to the next sheet, and cross on it'), at: { x: BX + (l.x0 + l.x1 + 1) / 2, y: l.y, z: BZ + l.z1 - 4 }, straight: true };
+  }
   override get charged(): boolean { return this.ink > 0; }
   override get glyph(): string { return 'ink'; }
 
@@ -147,14 +159,15 @@ export class Sheet extends Stage {
         // near a sheet it makes for its edge
         let up = rise;
         for (let k = 1; k <= 6; k++) { const l = this.near(cx + dx * k, cz + dz * k, at); if (l && l.y !== y) { up = Math.max(-0.5, Math.min(0.5, (l.y - at) / Math.max(0.5, k - 0.8))); break; } }
-        if (off > 1) at += up * 0.5;
+        at += up * 0.5; // (from its first step: some sheets are only just near enough for a road this steep)
       }
-      const half = leaf ? 0.2 : 1.6, h = Math.round(at * 2) / 2;
+      const half = leaf && off === 0 && !this.brink(cx + dx * 1.5, cz + dz * 1.5, leaf) ? 0.2 : 1.6, h = Math.round(at * 2) / 2;
       for (let q = -half; q <= half + 0.01; q += 0.4) {
         const X = Math.floor(cx - dz * q), Z = Math.floor(cz + dx * q), key = `${X},${Z}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        if (leaf) { if (w.getBlock(X, leaf.y - 1, Z) === PB.PAPER) line.cells.push(X, leaf.y - 1, Z, PB.ROAD, d); continue; }
+        // (over a corner that is gone it is a road already)
+        if (leaf) { const b = w.getBlock(X, leaf.y - 1, Z); if (b === PB.PAPER || !b) line.cells.push(X, leaf.y - 1, Z, PB.ROAD, d); continue; }
         const whole = Number.isInteger(h), Y = whole ? h - 1 : Math.floor(h), id = whole ? PB.ROAD : PB.ROAD_SLAB;
         if (!w.getBlock(X, Y, Z)) line.cells.push(X, Y, Z, id, d);
       }
@@ -164,6 +177,8 @@ export class Sheet extends Stage {
     if (road) this.log.roads++;
     this.log.held += held;
   }
+  /** the sheet ends here */
+  private brink(x: number, z: number, l: Leaf): boolean { return this.leafAt(x, l.y, z) !== l || torn(LEAVES.indexOf(l), Math.floor(x) - BX, Math.floor(z) - BZ); }
   private fade(l: Line): void {
     const c = l.cells;
     for (let i = l.k * 5; i < l.n * 5; i += 5) this.off(c[i], c[i + 1], c[i + 2], c[i + 3]);
@@ -173,7 +188,8 @@ export class Sheet extends Stage {
   private off(x: number, y: number, z: number, id: number): void {
     const w = this.run.world;
     if (w.getBlock(x, y, z) !== id) return;
-    w.setBlock(x, y, z, this.leafAt(x + 0.5, y + 1, z + 0.5) ? PB.PAPER : 0);
+    const l = this.leafAt(x + 0.5, y + 1, z + 0.5);
+    w.setBlock(x, y, z, l && y === l.y - 1 && !torn(LEAVES.indexOf(l), x - BX, z - BZ) ? PB.PAPER : 0);
   }
   private wipe(): void { for (const l of this.lines) if (l.on) this.fade(l); }
 
@@ -186,7 +202,7 @@ export class Sheet extends Stage {
       for (let k = 0; l.n < total && c[l.n * 5 + 4] < front && k < 14; k++, l.n++) {
         const i = l.n * 5;
         w.setBlock(c[i], c[i + 1], c[i + 2], c[i + 3]);
-        if (k % 3 === 0 && particles.room(0.6)) particles.add({ kind: P.DOT, x: c[i] + 0.5, y: c[i + 1] + 1, z: c[i + 2] + 0.5, vx: (Math.random() - 0.5) * 2, vy: 1 + Math.random() * 2, vz: (Math.random() - 0.5) * 2, life: 0.4, size: 0.18, grow: 0.04, r: 0.03, g: 0.03, b: 0.045, a: 0.9, grav: 9, outT: 0.2 });
+        if (k % 3 === 0 && particles.room(0.6)) particles.add({ kind: P.INK, x: c[i] + 0.5, y: c[i + 1] + 1, z: c[i + 2] + 0.5, vx: (Math.random() - 0.5) * 2, vy: 1 + Math.random() * 2, vz: (Math.random() - 0.5) * 2, life: 0.4, size: 0.112, grow: 0.04, r: 0.03, g: 0.03, b: 0.045, a: 0.9, grav: 9, outT: 0.2 });
       }
       // it dries up from its beginning, but not under your feet
       if (l.t > LAST) {
@@ -247,7 +263,7 @@ export class Sheet extends Stage {
     for (const s of spots) { const d = Math.hypot(s.x - p.x, s.z - p.z); let v = Math.random() * 3 - Math.abs(d - 8) * 0.4 - (d < 4 ? 20 : 0); for (const a of run.actors.list) if (!a.dead && Math.hypot(a.pos.x - s.x, a.pos.z - s.z) < 1.5) v -= 12; if (v > score) { score = v; best = s; } }
     const a = run.actors.add(KINDS[id], best.x, best.y, best.z, 1, Math.atan2(best.x - p.x, best.z - p.z));
     a.dye = GREY.slice() as [number, number, number];
-    for (let i = 0, n = particles.amount(12); i < n; i++) { const u = i / n * 6.28; particles.add({ kind: P.DOT, x: best.x, y: best.y + 0.2, z: best.z, vx: Math.cos(u) * 2.5, vy: 1.6, vz: Math.sin(u) * 2.5, life: 0.5, size: 0.24, grow: 0.05, r: 0.03, g: 0.03, b: 0.045, a: 0.9, grav: 7, outT: 0.3 }); }
+    for (let i = 0, n = particles.amount(12); i < n; i++) { const u = i / n * 6.28; particles.add({ kind: P.INK, x: best.x, y: best.y + 0.2, z: best.z, vx: Math.cos(u) * 2.5, vy: 1.6, vz: Math.sin(u) * 2.5, life: 0.5, size: 0.149, grow: 0.05, r: 0.03, g: 0.03, b: 0.045, a: 0.9, grav: 7, outT: 0.3 }); }
     run.sfx('swish', { x: best.x, y: a.my, z: best.z, pitch: 2, vol: 0.6 });
   }
 
@@ -291,5 +307,5 @@ export class Sheet extends Stage {
   override mood(): Partial<Mood> { return this.heard; }
   override bounds(): [number, number] { return [(this.safe?.y ?? 60) - 17, 150]; }
   override rescue(): Spot { this.ink = FULL; this.wipe(); return this.safe ?? this.run.map.at('camp:sheet'); }
-  dispose(): void { this.wipe(); this.pack.clear(); this.pack.dispose(); this.draw.dispose(); this.pot.remove(); for (const f of this.fights) for (const w of f.walls) w.dispose(this.run.scene); }
+  dispose(): void { this.heave.stop(); this.wipe(); this.pack.clear(); this.pack.dispose(); this.draw.dispose(); this.pot.remove(); for (const f of this.fights) for (const w of f.walls) w.dispose(this.run.scene); }
 }

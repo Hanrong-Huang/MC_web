@@ -1,12 +1,15 @@
 // Pointer-lock mouse look + keyboard state with double-tap detection.
 
-import { Action, bindingFor, normalizeCode } from './Keybinds';
+import { Action, actionsFor, bindingFor, normalizeCode } from './Keybinds';
+import { keyLock } from './KeyLock';
 
 export class Input {
   keys = new Set<string>();
   mouseDX = 0;
   mouseDY = 0;
   leftDown = false;
+  /** how often the buttons were forgotten rather than let go */
+  cleared = 0;
   rightDown = false;
   pointerLocked = false;
   /** touch devices drive movement/look without pointer lock (see TouchControls) */
@@ -55,9 +58,11 @@ export class Input {
     if (this.disposed) return;
     // typing into a text field (chat, world name, server address) never drives the game
     if (isTextField(e.target)) return;
-    // Tab is the player list; Ctrl+Q tosses a stack. (Ctrl+W can't be caught —
-    // the browser keeps it to close the tab — so no movement key uses Ctrl.)
-    if (e.code === 'Tab' || (e.ctrlKey && e.code === 'KeyQ')) e.preventDefault();
+    // Tab is the player list; Ctrl+Q tosses a stack. While playing no other
+    // shortcut may get in the way either (Ctrl+S, Ctrl+D ...). Ctrl+W can't be
+    // caught in a window, only in the game's own fullscreen (KeyLock.ts).
+    if (e.code === 'Tab' || ((e.ctrlKey || e.metaKey) && (e.code === 'KeyQ' || this.pointerLocked || keyLock.active))) e.preventDefault();
+    if (keyLock.active && e.code === 'Escape') e.preventDefault(); // (held down it still leaves fullscreen)
     if (e.repeat) return;
     const code = normalizeCode(e.code);
     const now = performance.now();
@@ -96,6 +101,7 @@ export class Input {
    *  closes, so a click spent on the UI (or the right-click that opened a chest)
    *  isn't replayed into the world and reopens the chest you're looking at. */
   clearClicks(): void {
+    this.cleared++;
     this.leftDown = false;
     this.rightDown = false;
     this.rightClickQueued = false;
@@ -167,7 +173,9 @@ export class Input {
    *  key the touch controls press? */
   held(a: Action): boolean {
     const code = bindingFor(a);
-    return (!!code && this.keys.has(code)) || this.keys.has(`@${a}`);
+    if ((!!code && this.keys.has(code)) || this.keys.has(`@${a}`)) return true;
+    // Ctrl sprints where Ctrl+W can't close the page, unless it was given another job
+    return a === 'sprint' && keyLock.active && this.keys.has('ControlLeft') && !actionsFor('ControlLeft').length;
   }
 
   dispose(): void {

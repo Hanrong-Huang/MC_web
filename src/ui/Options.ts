@@ -190,6 +190,10 @@ export class OptionsScreen {
     this.group('Size');
     this.choice('GUI Scale', 'Size of the hotbar and menus. Auto fits your screen.', [[0, 'Auto'], [1, 'Small'], [2, 'Normal'], [3, 'Large']],
       ...this.ui('gui', () => this.host.guiChanged()));
+    if (!touchUI()) {
+      this.choice('Minimap', 'The map in the corner, shown while you carry a compass.', [[0, 'Small'], [1, 'Normal'], [2, 'Large']],
+        ...this.ui('map', () => this.host.guiChanged()));
+    }
     this.group('On screen');
     this.toggle('World Info', 'Time, day and biome in the corner.', ...this.ui('info'));
     this.toggle('Show Coordinates', 'Your position beside the world info.', ...this.ui('coords'));
@@ -295,7 +299,7 @@ export class OptionsScreen {
         b.classList.remove('kb-wait');
         b.classList.toggle('kb-clash', !!c && (counts.get(c) ?? 0) > 1);
         b.classList.toggle('kb-none', !c);
-        if (c === 'ControlLeft' && a.group === 'Movement') warn = m('Careful: Ctrl + W closes the browser tab. Ctrl is a risky movement key.');
+        if (c === 'ControlLeft' && a.group === 'Movement') warn = m('Careful: outside fullscreen Ctrl + W closes the page. Ctrl is a risky movement key.');
       }
       put(hint, warn ?? idle);
       hint.classList.toggle('on', !!warn);

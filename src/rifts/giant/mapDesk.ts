@@ -25,7 +25,7 @@ export function desk(r: Room): void {
   r.box(98, F, 62, 126, D - 2, 92, T.GRAIN, { c: C.OAK });
   for (const [y0, y1, z0, z1, out] of [[1, 6, 63.5, 76, 0.4], [1, 6, 78, 91, 0.4], [7.5, 12.5, 63.5, 76, 0.4], [13.5, 17.5, 63.5, 76, 0.4], [13.5, 17.5, 78, 91, 0.4]]) { r.box(98 - out, F + y0, z0, 98.2, F + y1, z1, T.GRAIN, { c: 0xa87048, air: true }); r.ball(97.2, F + (y0 + y1) / 2, (z0 + z1) / 2, 0.9, T.TIN, { c: C.GOLD, air: true }); }
   r.box(90, F + 7, 77, 98, F + 8, 90, T.GRAIN, { c: 0xa87048 }).box(89.4, F + 7, 77, 90, F + 12, 90, T.GRAIN, { c: 0xa87048, air: true }).fill(90, F + 8, 77, 91, F + 11, 90).box(90, F + 8, 77, 98, F + 11, 77.6, T.GRAIN, { c: 0xa87048, air: true }).box(90, F + 8, 89.4, 98, F + 11, 90, T.GRAIN, { c: 0xa87048, air: true }).fill(90, F + 8, 89, 98, F + 11, 90);
-  r.drum(94, 83, 1.5, F + 8, F + 8.4, T.PLAIN, { c: C.RED, air: true, print: M.PRINT, sign: 5 }, 10).brick(95, F + 8, 86, 2, C.SAGE, 33);
+  r.drum(94, 83, 1.5, F + 8, F + 8.4, T.PLAIN, { c: C.RED, air: true, print: M.PRINT, sign: 5 }, 10).brick(95, F + 8, 87, 2, C.SAGE, 33).brick(94, F + 8, 88, 1, C.GOLD, 5); // (steps: who fell in gets out again)
   r.m.mark('treasure', 95.5, F + 8, 81.5);
   // the far edge: the sill, a row of schoolbooks
   let z = 36; for (let k = 0; z < 92; k++) { const w = 2 + Math.floor(rnd(k, 81) * 2.4), e = Math.min(92, z + w), h = 7 + Math.floor(rnd(k, 82) * 4), c = [C.RED, C.BLUE, C.SAGE, C.PLUM, C.GOLD][k % 5]; if (z < 44) { z = 44; continue; } r.fill(124, D, z, 127, D + h, e, 862).box(124, D, z, 124.35, D + h, e, T.CLOTH, { c, air: true, print: M.SPINE, sign: k % 8 }).box(124.35, D, z, 127, D + h, z + 0.35, T.CLOTH, { c, air: true }).box(124.35, D, e - 0.35, 127, D + h, e, T.CLOTH, { c, air: true }).box(124.35, D, z + 0.35, 127, D + h - 0.3, e - 0.35, T.PAGES, { c: 0xe9dcc0, air: true }); z = e; }
@@ -42,8 +42,11 @@ export function desk(r: Room): void {
   r.box(107, D + 1, 77.5, 110, D + 3, 80.5, T.PLAIN, { c: 0xd8a0a0, print: M.PRINT, sign: 10 }); // an eraser over the crack
   r.box(99, D, 82, 112, D + 0.12, 90.5, T.PAPER, { c: 0xe6e0d0, air: true, print: M.PRINT, sign: 8, yaw: 0.06 });
   r.drum(120, 86, 2.6, D, D + 4, T.TIN, { c: 0x2b3a52 }, 10).drum(120, 86, 1.6, D + 4, D + 5.4, T.TIN, { c: C.DARK }, 10);
-  r.brick(98, D, 88, 2, C.SAGE, 11).brick(115, D, 82, 2, C.PLUM, 34);
-  r.pad('desk', 104, D, 85, 107, 88, C.GOLD);
+  r.brick(98, D, 89, 2, C.SAGE, 11).brick(115, D, 82, 2, C.PLUM, 34);
+  // a stiff button: it wants a fall. And a cup of tea, steaming, to get up there with
+  r.pad('desk', 104, D, 84.5, 107.4, 88, C.PLUM, true);
+  r.drum(100.5, 86, 1.7, D, D + 1, T.PLAIN, { c: C.CREAM, print: M.PRINT, sign: 10 }, 14).drum(100.5, 86, 1.4, D + 1, D + 1.06, T.PLAIN, { c: 0x7a4a28, glow: 0.12, air: true }, 14);
+  r.wind('tea', 98.6, D + 0.4, 84, 103, D + 8.5, 88, [1.1, 6.5, 0]);
   for (const [x, zz] of [[100, 82.5], [112, 89], [117.5, 81.5], [122, 90], [113, 83]]) r.m.mark('foe:3', x, D, zz);
   r.m.mark('arena:3', 109, D, 85);
   // the wall before the field: books lying down, a gate in the middle

@@ -32,11 +32,6 @@ html.touch-ui .cs-note { display: none; }
 /* (what an item or a choice is called stays, and in Chinese what a command does: its English name says little) */
 html.touch-ui .cs-item.named .cs-note, html.touch-ui[lang="zh-CN"] .cs-note { display: block; max-width: 44vw; }
 
-@media (orientation: portrait) and (max-width: 560px) {
-  /* (below the clock, so the line can be as wide as the screen) */
-  html.touch-ui .chat-root.open { top: calc(72px + var(--st)); width: calc(100vw - 16px - var(--sl) - var(--sr)); }
-}
-
 /* ---------- panels over the game ---------- */
 
 .net-overlay {

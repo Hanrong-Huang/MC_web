@@ -26,9 +26,9 @@ function one(k: Parameters<Model>[0]): void {
   for (const [sx, S] of SIDES) { k.bone(`leg${S}`, 'root', sx * 2, 2, 0); k.box(`leg${S}`, sx * 2, 0, -0.4, 2.2, 2, 3, wood(sx < 0 ? RED : BLUE), undefined, { key: `f${S}` }); }
 }
 function three(k: Parameters<Model>[0]): void {
-  k.bone('root', null, 0, 0, 0);
+  k.bone('root', null, 0, 0, 0).bone('body', 'root', 0, 0, 0);
   [[RED, 1.8, 'a'], [BLUE, 8.2, 'b'], [YELLOW, 14.6, 'c']].forEach(([c, y, n], i) => {
-    k.bone(`b${n}`, 'root', 0, (y as number) + 3.2, 0);
+    k.bone(`b${n}`, 'body', 0, (y as number) + 3.2, 0);
     k.box(`b${n}`, 0, y as number, 0, 8, 6.4, 8, wood(c as string), { a: bevel(c as string), ...(i === 2 ? { f: (f: Face) => face(f, c as string) } : { f: (f: Face) => { bevel(c as string)(f); f.p(THREAD, 3, 2, 2, 2); } }) });
   });
   for (const [sx, S] of SIDES) {

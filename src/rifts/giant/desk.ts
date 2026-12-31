@@ -70,10 +70,10 @@ export class Keys {
       const m = s / 2 + 0.35 + a.kind.box.w * 0.3;
       if (a.dead || a.age < 0.4 || Math.abs(a.pos.x - x) > m || Math.abs(a.pos.z - z) > m || a.pos.y > DESK + 1.2) continue;
       const heavy = a.kind.weight > 0.9;
-      if (run.actors.hit(a, { dmg: heavy ? 12 : 9, x: x + (run.player.pos.x - x) * 2, z: z + (run.player.pos.z - z) * 2, push: 9, lift: 11, heavy: true, from: 'world' })) n++;
+      if (run.actors.hit(a, { dmg: heavy ? 12 : 9, x: x + (run.player.pos.x - x) * 2, z: z + (run.player.pos.z - z) * 2, push: 9, lift: 11, heavy: true, stop: 0.07, from: 'world' })) n++;
     }
-    run.sfx(n ? 'hitHeavy' : 'grow', { x, y: DESK, z, pitch: n ? n + 2 : 6, vol: n ? 1 : 0.28 });
-    if (n) { this.flung += n; run.shake(0.18, 0.1); run.combat.stop = Math.max(run.combat.stop, 0.06); }
+    run.sfx('spring', { x, y: DESK, z, vol: n ? 1 : 0.4 }); if (n) run.sfx('hitHeavy', { x, y: DESK, z, pitch: n + 2 });
+    if (n) { this.flung += n; run.shake(0.18, 0.1); }
     for (let i = 0, c = particles.amount(n ? 10 : 4); i < c; i++) { const u = Math.random() * 6.283; particles.add({ kind: P.PUFF, x: x + Math.cos(u) * 1.4, y: DESK + 0.2, z: z + Math.sin(u) * 1.4, vx: Math.cos(u) * 2.5, vy: 1, vz: Math.sin(u) * 2.5, life: 0.4, size: 0.15, grow: 0.5, r: 0.8, g: 0.75, b: 0.65, a: 0.5, drag: 3, outT: 0.3 }); }
   }
   reset(): void { this.state.fill(0); this.t.fill(9); }

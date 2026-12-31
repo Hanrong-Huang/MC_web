@@ -29,6 +29,12 @@ export const rayModel: Model = (k) => {
   k.box('body', 0, C - 6, 0, 38, 9, 56, SKIN, { ...paper(1), s: (f) => { for (let i = 0; i < 5; i++) f.p('#2a3448', 8 + i * 6, 3, 2, 5); } });
   // gills, two rows of lit slits
   for (const [sx] of SIDES) for (let i = 0; i < 4; i++) k.box('body', sx * 13, C - 6.6, -14 + i * 7, 7, 1, 2, '#ff9a3c', { a: (f) => f.glow('#ff8a30', 0, 0, f.w, f.h, 0.6) }, { key: 'gill' });
+  // three panes in the belly, a frame round each: a heap of tiles tears one open, and the light comes out
+  [-15, 0, 15].forEach((z, i) => {
+    k.box('body', 0, C - 10.7, z, 12, 0.8, 11, '#6b4426', { a: (f) => { if (f.w > 6 && f.h > 6) f.p('#e8c690', 2, 2, f.w - 4, f.h - 4); } }, { key: 'pane' });
+    k.bone(`sore${i}`, 'body', 0, C - 11, z);
+    k.box(`sore${i}`, 0, C - 11.4, z, 11, 1.2, 10, '#ff5a1e', { a: (f) => { f.glow('#ff5a1e', 0, 0, f.w, f.h, 1); if (f.w > 6 && f.h > 6) f.glow('#fff2c0', 3, 2, f.w - 6, f.h - 4, 1); } });
+  });
   // the roof on its back, in steps, and its ridge
   k.bone('roof', 'body', 0, C + 3, 0);
   k.box('roof', 0, C + 3, 1, 44, 3, 62, SLATE, eaves).box('roof', 0, C + 6, 1, 34, 3, 52, SLATE, tl).box('roof', 0, C + 9, 1, 24, 3, 42, SLATE, tl).box('roof', 0, C + 12, 1, 14, 2.6, 32, SLATE, tl).box('roof', 0, C + 14, 1, 4, 3, 36, RIDGE);

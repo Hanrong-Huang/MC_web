@@ -16,6 +16,7 @@ import { LM_CELL, planLandmark, drawLandmark, type Landmark } from './Landmarks'
 import { generateRift, riftTint } from '../rifts/build';
 import { RIFT, RIFT_NAMES, type RiftId } from '../rifts/ids';
 import { RIFT_LAND, keptClear, keptFrom, riftPlaces } from '../rifts/places';
+import { drawDial, drawEchoes, lidsOf, type EchoPlan } from '../echoes/plan';
 import { drawRiftLand, drawRiftNether } from '../rifts/gate/ruins';
 import { NetherGen, type NetherBiome } from './NetherGen';
 import { drawNetherStructures } from './NetherStructures';
@@ -151,6 +152,8 @@ export class WorldGenerator {
   dimension: 'overworld' | 'nether' = 'overworld';
   /** the rift generate() builds while the dimension is 'rift' */
   rift = '';
+  /** what beaten rifts have added to this world (src/echoes), or null */
+  echo: EchoPlan | null = null;
   /** Nether terrain + biomes (NetherGen.ts) */
   readonly nether: NetherGen | LandGen;
   /** @internal */ readonly hills: Simplex2;
@@ -651,7 +654,7 @@ export class WorldGenerator {
    *  (the Nether biome while in the Nether). */
   biomeLabel(wx: number, wz: number): string {
     if (this.dimension === 'nether') return this.nether.label(wx, wz);
-    if (this.dimension === RIFT) return RIFT_NAMES[this.rift.replace('+', '') as RiftId] ?? 'rift';
+    if (this.dimension === RIFT) return RIFT_NAMES[this.rift.replace(/[+-]/, '') as RiftId] ?? 'rift';
     const i = this.slot(wx, wz);
     const f = this.cF[i];
     if (f === F_VOLCANO) return 'volcano';
@@ -977,6 +980,7 @@ export class WorldGenerator {
       // --- Nether structures (fortresses, bastions, ruined portals, small features) ---
       if (!(this.nether instanceof LandGen)) drawNetherStructures(this, chunk);
       if (this.riftLand) drawRiftNether(this, chunk);
+      if (this.riftLand && this.echo) drawDial(this, chunk, this.echo);
       chunk.computeHeightmap(); // mark ready like the overworld path does at the end
       chunk.scanTorches();
       chunk.ready = true;
@@ -1166,6 +1170,7 @@ export class WorldGenerator {
     if (this.riftLand) drawRiftLand(this, chunk);
     this.placeSprings(chunk, bx, bz, maxH);
     this.v2?.tidy(chunk, maxH);
+    if (this.riftLand && this.echo) { drawEchoes(this, chunk, this.echo); chunk.lid = lidsOf(this, chunk.cx, chunk.cz); }
 
     chunk.computeHeightmap();
     chunk.scanTorches();

@@ -138,6 +138,7 @@ void main() {
   private quarters(): void {
     const at: number[] = [], size: number[] = [];
     let k = 0;
+    const out = this.run.home ? 58 : 0; // (your own city is wider, the haze thinner)
     const put = (x: number, z: number, face: number, near: number): void => {
       k++;
       // mostly broad halls, now and then a slim tower; the roofs stay off the
@@ -152,12 +153,12 @@ void main() {
     let still = false;
     for (const face of [1, -1]) {
       for (let z = 0; z < ROW; z += 23) for (const s of [-1, 1]) {
-        put(50 + s * (52 + rnd(z, s + face, 5) * 14), z + rnd(z, s + face, 6) * 10, face, 1);
-        put(50 + s * (82 + rnd(z, s + face, 7) * 20), z + rnd(z, s + face, 8) * 14, face, 0);
-        put(50 + s * (124 + rnd(z, s + face, 10) * 60), z + rnd(z, s + face, 9) * 14, face, 0);
+        put(50 + s * (52 + out + rnd(z, s + face, 5) * 14), z + rnd(z, s + face, 6) * 10, face, 1);
+        put(50 + s * (82 + out + rnd(z, s + face, 7) * 20), z + rnd(z, s + face, 8) * 14, face, 0);
+        put(50 + s * (124 + out + rnd(z, s + face, 10) * 60), z + rnd(z, s + face, 9) * 14, face, 0);
       }
       still = true;
-      for (let x = -30; x <= 130; x += 21) { put(x, -372 - rnd(x, face, 11) * 50, face, 0); put(x + 9, 440 + rnd(x, face, 12) * 40, face, 0); }
+      for (let x = -30; x <= 130; x += 21) { put(x, -372 - out - rnd(x, face, 11) * 50, face, 0); put(x + 9, 440 + out + rnd(x, face, 12) * 40, face, 0); }
       still = false;
     }
     // one block: a 40 high rock, then three storeys (each a third of the height) under wide hipped roofs

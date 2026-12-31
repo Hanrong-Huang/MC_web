@@ -2,7 +2,7 @@
 // button layout (defaults, moved, mirrored, on every screen size) and the
 // generated pixel font file. Bundle with esbuild and run in Node.
 import {
-  stickState, LookFilter, LOCK_REACH, attitude, gyroTurn, placeControl, dropControl, controlShown, cleanLayout,
+  stickState, LookFilter, LOCK_REACH, attitude, gyroTurn, placeControl, placeRift, dropControl, controlShown, fitBottom, cleanLayout,
   ControlId, Screen, Spot, TouchLayout,
 } from '../../src/ui/touchMath';
 import { buildPixelFont } from '../../src/ui/PixelFont';
@@ -80,10 +80,30 @@ for (const [name, scr] of SCREENS) {
     const clash: string[] = [];
     spots.forEach(([a, p], i) => spots.slice(i + 1).forEach(([b, q]) => { if (hit(p, q)) clash.push(`${a}×${b}`); }));
     check(`${label}: on screen, nothing overlaps`, !off.length && !clash.length, [...off, ...clash].join(' '));
+    { // the rifts' two buttons
+      const r = placeRift(scr, set, {}), two: [string, Spot][] = [['ability', r.ability], ['dodge', r.dodge], ['great', r.great]], bad: string[] = [];
+      two.forEach(([a, p], i) => [...spots, ...two.slice(i + 1)].forEach(([b, q]) => { const box = b === 'ctx' || b === 'bar' || b === 'dpad'; if (box ? hit(p, q) : Math.hypot(p.cx - q.cx, p.cy - q.cy) < (p.w + q.w) / 2) bad.push(`${a}×${b}`); }));
+      const j = placeControl('jump', scr, set, {}), far = two.map(([, p]) => Math.round(Math.hypot(p.cx - j.cx, p.cy - j.cy)));
+      check(`${label}: ability and dodge cover nothing and are near the thumb`, !bad.length && Math.max(far[0], far[1], far[2] - 60) < 215 * (Math.min(scr.w, scr.h) >= 600 ? 1.35 : 1) && two.every(([, p]) => p.cx - p.w / 2 >= 0 && p.cx + p.w / 2 <= scr.w && p.cy - p.h / 2 >= 0), `${bad.join(' ')} ${far.join(',')} at ${two.map(([, p]) => `${p.cx.toFixed(0)},${p.cy.toFixed(0)}`).join(' ')}`);
+    }
     const small = spots.filter(([, p]) => Math.min(p.w, p.h) < 40).map(([id]) => id);
     check(`${label}: targets are 40px or more`, !small.length, small.join(' '));
+    const k = [0.8, 1, 1.25].map((v) => fitBottom(v, scr, set, {}));
+    check(`${label}: the hotbar keeps a readable size beside them`, k.every((v, i) => v >= 0.65 && v <= [0.8, 1, 1.25][i]) && k[2] >= k[0] - 0.011, k.map((v) => v.toFixed(2)).join(' '));
   }
 }
+// big buttons on small screens, and the jump button dragged to the top: still nothing covered
+for (const [name, scr] of [['568×320', phone(568, 320)], ['640×300', phone(640, 300)], ['667×375', phone(667, 375)], ['844×390', phone(844, 390, 47, 47, 21)]] as [string, Screen][]) {
+  for (const touchSize of [1, 1.3, 1.5]) for (const actionButtons of [false, true]) for (const leftHanded of [false, true]) for (const top of [false, true]) {
+    const set = { ...base, touchSize, actionButtons, leftHanded }, layout: TouchLayout = top ? { jump: dropControl('jump', scr.w - 70, 50, 1, scr, false) } : {};
+    const r = placeRift(scr, set, layout), two: [string, Spot][] = [['ability', r.ability], ['dodge', r.dodge], ['great', r.great]], bad: string[] = [];
+    const spots = IDS.filter((id) => controlShown(id, set)).map((id) => [id, placeControl(id, scr, set, layout, id === 'bar' ? { w: 5 * 44 + 20, h: 44 } : undefined)] as [string, Spot]);
+    two.forEach(([a, p], i) => [...spots, ...two.slice(i + 1)].forEach(([b, q]) => { const box = b === 'ctx' || b === 'bar' || b === 'dpad'; if (box ? hit(p, q) : Math.hypot(p.cx - q.cx, p.cy - q.cy) < (p.w + q.w) / 2) bad.push(`${a}×${b}`); }));
+    const off = two.filter(([, p]) => p.cx - p.w / 2 < 0 || p.cx + p.w / 2 > scr.w || p.cy - p.h / 2 < 0 || p.cy + p.h / 2 > scr.h).map(([a]) => a);
+    if (bad.length || off.length || two.some(([, p]) => p.w < 44)) check(`${name} at ${touchSize * 100}%${actionButtons ? ' +attack/use' : ''}${leftHanded ? ' left-handed' : ''}${top ? ' jump on top' : ''}: ability and dodge are free`, false, [...bad, ...off].join(' ') + ' ' + two.map(([, p]) => `${p.cx.toFixed(0)},${p.cy.toFixed(0)},${p.w.toFixed(0)}`).join(' '));
+  }
+}
+check('small screens, big buttons: looked at', true);
 {
   const scr = phone(844, 390);
   const own: TouchLayout = { jump: dropControl('jump', 600, 200, 1.4, scr, false) };

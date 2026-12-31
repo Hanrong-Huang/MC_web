@@ -43,6 +43,8 @@ export class Scene {
   private mats: THREE.Material[] = [];
   /** how bright the light dial is asked to be (the key shows it for a moment) */
   ask = 0;
+  /** how bright it is when nobody asks */
+  low = 0.13;
   private lit = 0.3;
   /** clocks that go again (after the keeper): how far up the tower it has come */
   alive = 0;
@@ -182,7 +184,7 @@ void main() {
     }
   }
 
-  private wheels(d: Draw, m: number, s: number, y: number, q: number): void {
+  wheels(d: Draw, m: number, s: number, y: number, q: number): void {
     const a = rnd(m, 1, 8), r1 = 2.5 + a * 0.8, r2 = 1.35 + rnd(m, 2, 8) * 0.5, r3 = 1.05, D = WALL + 1.5;
     const x1 = s - 1.6, y1 = y + 3.9, u = 0.5 + a * 0.5, x2 = x1 + Math.cos(u) * (r1 + r2) * 0.955, y2 = y1 + Math.sin(u) * (r1 + r2) * 0.955, x3 = x2 + Math.cos(-1.2) * (r2 + r3) * 0.95, y3 = y2 + Math.sin(-1.2) * (r2 + r3) * 0.95;
     d.light = 0.8; d.gear(T.brass, x1, y1, D, r1, 0.6, q); d.gear(T.brass_old, x2, y2, D - 0.05, r2, 0.5, -q * r1 / r2 + 0.13); d.gear(T.brass, x3, y3, D + 0.05, r3, 0.5, q * r1 / r3);
@@ -194,7 +196,7 @@ void main() {
   }
 
   /** A clock that stopped, each at an hour of its own. */
-  private clock(d: Draw, m: number, s: number, y: number, time: Time): void {
+  clock(d: Draw, m: number, s: number, y: number, time: Time): void {
     const cy = y + 4.7, r = WALL + 1.6, go = this.alive > y ? 1 : 0, h = go ? this.time.value * 0.25 : rnd(m, 5, 9) * 12, a = h / 12 * 6.2832, b = h * 6.2832;
     d.light = 0.8; d.gear(T.brass, s, cy, r + 0.2, 2.9, 0.4, 0);
     d.glowing = go ? 0.85 : 0.22; d.box(T.dial, s, cy, r, 3.6, 3.6, 0.3); d.box(T.dial, s, cy, r + 0.01, 3.6, 3.6, 0.3, 0.785); d.glowing = 0;
@@ -207,12 +209,12 @@ void main() {
   update(dt: number, time: Time, s: number, y: number, show: boolean): void {
     this.time.value += dt;
     this.ask = Math.max(0, this.ask - dt);
-    const want = !show ? 0 : this.ask > 0 ? 0.85 : 0.17 + 0.3 * Math.min(1, Math.abs(time.dh) / Math.max(dt, 0.001) * 0.9);
+    const want = !show ? 0 : this.ask > 0 ? 0.85 : this.low + 0.62 * time.cold;
     this.lit = damp(this.lit, want, this.ask > 0 ? 9 : 4, dt);
     this.dialY = Math.abs(this.dialY - y) > 14 ? y : damp(this.dialY, y, 3, dt);
     const cam = this.run.view.shot ? this.run.view.yaw() : -s / R;
     this.dial.rotation.y = cam; this.dial.position.y = this.dialY + 5.2; this.dial.visible = this.lit > 0.02;
-    this.hand.value.set((time.h / 12) * 6.2832, time.h * 6.2832, smooth(this.lit) * 0.9 + this.lit * 0.1, time.flow);
+    this.hand.value.set((time.h / 12) * 6.2832, time.h * 6.2832, smooth(this.lit) * 0.9 + this.lit * 0.1, time.flow > 0 ? time.flow * 0.3 : time.flow * 0.6);
   }
 
   dispose(): void { this.root.removeFromParent(); this.root.traverse((o) => { (o as THREE.Mesh).geometry?.dispose(); }); for (const m of this.mats) m.dispose(); }

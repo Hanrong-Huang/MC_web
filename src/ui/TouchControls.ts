@@ -18,6 +18,7 @@
 // Everything drives the same Input fields the keyboard/mouse path uses, via
 // '@action' virtual keys, so rebinding the keyboard never touches touch play.
 
+import { fullscreenWithKeys } from '../engine/KeyLock';
 import { GAME } from '../brand';
 import { Input } from '../engine/Input';
 import { touchLookSens, mouseLookSens, getControls, onControlsChange, ControlSettings } from '../engine/ControlsSettings';
@@ -35,6 +36,8 @@ export interface TouchHooks {
   onChat: () => void;
   onFly: () => void;
   onPlayers: () => void;
+  /** put the tip away, or bring the last one back */
+  onTip: () => void;
   /** double-tap jump (creative flight toggle, like double-tapping Space) */
   onJumpDouble: () => void;
   /** contextual button pressed (interact with the centred mob) */
@@ -170,7 +173,7 @@ export function enterFullscreen(): void {
     try { o?.lock?.('landscape').catch(() => { /* not allowed here */ }); } catch { /* unsupported */ }
   };
   try {
-    if (de.requestFullscreen) de.requestFullscreen({ navigationUI: 'hide' }).then(lock, () => { /* refused */ });
+    if (de.requestFullscreen) (touchUI() ? de.requestFullscreen({ navigationUI: 'hide' }) : fullscreenWithKeys(de)).then(lock, () => { /* refused */ });
     else { de.webkitRequestFullscreen?.(); lock(); }
   } catch { /* unsupported */ }
 }
@@ -445,10 +448,17 @@ export class TouchControls {
     }
     // the toolbar sizes itself; only its corner is set
     const n = [...this.topEl.children].filter((b) => !b.classList.contains('hidden') && !b.classList.contains('tb-showhud')).length;
-    const bar = placeControl('bar', scr, set, own, { w: n * 44 + (n - 1) * 5, h: 44 });
+    // held upright, what doesn't fit beside the map starts a second row
+    const row = own.bar || scr.w >= 480 ? n : Math.min(n, Math.floor(((scr.w - 128 - scr.safe.l - scr.safe.r) / set.touchSize + 5) / 49));
+    const bar = placeControl('bar', scr, set, own, { w: row * 44 + (row - 1) * 5, h: 44 });
+    this.topEl.style.width = `${Math.ceil(bar.w + 1)}px`;
     this.topEl.style.setProperty('--bs', String(bar.s));
     this.topEl.style.left = `${Math.round(bar.cx - bar.w / 2)}px`;
     this.topEl.style.top = `${Math.round(bar.cy - bar.h / 2)}px`;
+    // (the day card and the stacks under it keep clear)
+    const at = (name: string, v: number): void => this.el.parentElement?.style.setProperty(name, `${own.bar ? 0 : Math.round(v)}px`);
+    at('--bar-end', bar.cx + bar.w / 2);
+    at('--bar-low', bar.cy - bar.h / 2 + bar.s * (Math.ceil(n / row) * 49 - 5));
     // the stick rests at its spot; its zone is that whole corner of the screen
     const st = placeControl('stick', scr, set, own);
     const left = st.cx < scr.w / 2;
@@ -767,6 +777,7 @@ export class TouchControls {
     this.pickBtn = this.tap(top, 'tb tb-pick', 'pick', () => this.pressPick(), 'Pick block');
     this.flyBtn = this.tap(top, 'tb tb-fly hidden', 'fly', () => this.hooks.onFly(), 'Toggle flight');
     this.playersBtn = this.tap(top, 'tb tb-players hidden', 'players', () => this.hooks.onPlayers(), 'Player list');
+    this.tap(top, 'tb tb-tip', 'tip', () => this.hooks.onTip(), 'Show or Hide the Tip');
     this.fsBtn = this.tap(top, 'tb tb-fs hidden', 'fs',
       () => (needsHomeScreen() ? showIphoneFullscreenHelp() : enterFullscreen()), 'Fullscreen', true);
     this.tap(top, 'tb tb-showhud', 'eye', () => this.hooks.onShowHud(), 'Show HUD');
@@ -1061,6 +1072,11 @@ export class TouchControls {
     // idle aim: tap-mode aims at nothing until a finger lands
     this.input.aimNDC = null;
     this.input.aimOff = this.idleAimOff();
+  }
+
+  /** The card that asks to turn the phone sideways covers the screen. */
+  get asking(): boolean {
+    return this.visible && !this.el.classList.contains('rotate-ok') && matchMedia('(orientation: portrait) and (max-width: 820px)').matches;
   }
 
   /** Forget the sneak latch (death, new world). */

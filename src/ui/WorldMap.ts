@@ -1,7 +1,8 @@
 // The full-screen map: ground you have been over in its real colours, the rest
 // as a grey sketch, with the start, your bed, the place you last died and the
 // rifts' gates on it. Drag to move, wheel or two fingers to zoom. A gate that
-// was beaten can be travelled to from its card. The picture is made a few
+// was beaten can be travelled to from its card, and one that was entered can be looked
+// into (RiftLayer.ts). The right button, or a long press, puts up a flag; dots lead there (WayGuide.ts). The picture is made a few
 // milliseconds at a time (mapData.ts), coarse first.
 
 import type { AudioEngine } from '../engine/Audio';
@@ -16,6 +17,10 @@ import { RIFT_NAMES, RIFT_PETS } from '../rifts/ids';
 import type { RiftSave } from '../rifts/Rifts';
 import { closeKey, el, key, tip, txt } from './dom';
 import { Seen, TILE, Tiles, type MapDim, type Paint, type Tile } from './mapData';
+import { flagPicture, type Flag } from './MapFlag';
+import { RiftLayer, type LayerHost } from './RiftLayer';
+import { touchUI } from './TouchControls';
+import { drawWay } from './WayGuide';
 import './worldmap.css';
 
 type At = { x: number; y: number; z: number };
@@ -24,12 +29,20 @@ export interface MapHost {
   me(): { x: number; y: number; z: number; yaw: number; dim: MapDim };
   gates(dim: MapDim): GateMark[];
   rift(id: GateMark['id']): RiftSave | undefined;
-  spots(): { spawn: At; bed: At | null; death: (At & { dim: MapDim }) | null };
+  spots(): { spawn: At; bed: At | null; death: (At & { dim: MapDim }) | null; /** the old gate to the Nether */ old?: At };
   /** milliseconds a frame may spend on drawing */
   budget(): number;
   /** why the player can't travel right now, or null */
   wait(): Msg | null;
   travel(g: GateMark): void;
+  /** the rifts' own sheets, and the one you are in now */
+  layer: Omit<LayerHost, 'audio' | 'paint'>; inside(): GateMark['id'] | null;
+  /** a picture of the place behind a gate */
+  picture(id: GateMark['id'], done: (c: HTMLCanvasElement) => void): void;
+  /** the flag: read it, put it up, take it down */
+  flag(): Flag | null; setFlag(f: Flag | null): void;
+  /** the way there from where you are (its last point is the flag), and a number that changes with it */
+  way(): { x: number; z: number }[]; wayNew(): number;
   /** the map went up or came down */
   onToggle(open: boolean): void;
 }
@@ -63,6 +76,8 @@ export class WorldMap {
   private layer!: HTMLElement;
   private card!: HTMLElement;
   private where!: HTMLElement;
+  private how!: HTMLElement;
+  private wayAt = -1;
   private tabs: Partial<Record<MapDim, HTMLButtonElement>> = {};
   private marks: Mark[] = [];
   private dim: MapDim = 'overworld';
@@ -81,6 +96,10 @@ export class WorldMap {
   private fingers = new Map<number, { x: number; y: number }>();
   private moved = 0;
   private off: (() => void)[] = [];
+  private deep: RiftLayer | null = null;
+  /** a long press on its way to becoming a flag */
+  private press: { x: number; y: number; t: number } | null = null;
+  private touch = false;
   /** the slowest piece of work since the map was opened, ms (for tests) */
   worst = 0;
 
@@ -124,7 +143,9 @@ export class WorldMap {
     tool('+', 'Zoom in', () => this.scale(1.6, this.w / 2, this.h / 2));
     tool('−', 'Zoom out', () => this.scale(1 / 1.6, this.w / 2, this.h / 2));
     tool('me', 'Show where I am', () => this.home());
-    this.where = el('div', 'wm-where', box);
+    const low = el('div', 'wm-low', box);
+    this.how = el('div', 'wm-how', low);
+    this.where = el('div', 'wm-where', low);
     this.card = el('div', 'mc-panel wm-card hidden', box);
     this.card.addEventListener('pointerenter', () => { this.closeT = 0; });
     this.card.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !this.pinned) this.closeT = 0.25; });
@@ -138,6 +159,16 @@ export class WorldMap {
     h.onToggle(true);
     this.step(12);
     this.draw();
+    const here = h.inside();
+    if (here) this.look(here, null, true);
+  }
+
+  /** Into a rift's own sheet. `alone`: there is no way back to the big map (you are in it). */
+  look(id: GateMark['id'], from: { x: number; y: number } | null, alone = false): void {
+    if (!this.box || this.deep) return;
+    this.select(null);
+    const h = this.host;
+    this.deep = new RiftLayer(this.box, { ...h.layer, audio: h.audio, paint: h.paint }, id, from, () => { this.deep = null; if (alone) this.close(); else this.dirty = true; }, alone, () => this.close());
   }
 
   close(): void {
@@ -147,7 +178,7 @@ export class WorldMap {
     this.off = [];
     this.box.remove();
     this.box = null;
-    this.marks = []; this.sel = null; this.todo = []; this.fingers.clear();
+    this.marks = []; this.sel = null; this.todo = []; this.fingers.clear(); this.deep = null; this.press = null;
     this.host.onToggle(false);
   }
 
@@ -163,18 +194,31 @@ export class WorldMap {
     this.select(null);
     this.layer.replaceChildren();
     this.marks = [];
-    const { spawn, bed, death } = this.host.spots();
+    const { spawn, bed, death, old } = this.host.spots();
     if (dim === 'overworld') {
       this.place('spawn', spawn, m('Where you began'), picture('spawn', 2));
       if (bed) this.place('bed', bed, m('Where you wake up'), picture('bed', 2));
     }
+    if (old && dim === 'overworld') { const c = gateIcon('nether', 'cleared', 2, false); c.style.width = `${ICON_W * 1.6}px`; c.style.height = `${ICON_H * 1.6}px`; this.place('old', old, m('The Old Gate to the Nether'), c); }
     if (death && death.dim === dim) this.place('death', death, m('Where you last died'), picture('death', 2));
+    const f = this.host.flag();
+    if (f && f.dim === dim && !this.isGoal(f)) this.place('flag', { x: f.x, y: 0, z: f.z }, m('Your flag'), flagPicture(2));
     for (const g of this.host.gates(dim)) {
       const pic = gateIcon(g.id as SignId, g.state, 2);
       pic.style.width = `${ICON_W * 1.6}px`; pic.style.height = `${ICON_H * 1.6}px`;
       this.place(g.id, g, g.state === 'unknown' ? m('Unknown rift') : m(RIFT_NAMES[g.id]), pic, g);
     }
+    // a place that is the goal carries the flag itself
+    if (f && f.dim === dim) for (const mk of this.marks) if (mk.key !== 'flag' && this.same(mk, f)) mk.el.appendChild(flagPicture(1)).className = 'wm-goal';
+    const touch = touchUI();
+    put(this.how, f && f.dim === dim ? (touch ? m('Press and hold another place to move the flag') : m('Right-click another place to move the flag')) : touch ? m('Press and hold a place to put your flag there') : m('Right-click a place to put your flag there'));
     this.dirty = true;
+  }
+  private same(at: At, f: Flag): boolean { return f.y !== undefined && Math.abs(at.x - f.x) < 1.5 && Math.abs(at.z - f.z) < 1.5; }
+  /** Is the flag at one of the places that have a mark of their own? */
+  private isGoal(f: Flag): boolean {
+    const { spawn, bed, death, old } = this.host.spots();
+    return (this.dim === 'overworld' && [spawn, bed, old].some((q) => !!q && this.same(q, f))) || (!!death && death.dim === this.dim && this.same(death, f)) || this.host.gates(this.dim).some((g) => this.same(g, f));
   }
 
   private place(k: string, at: At, name: Msg, pic: HTMLCanvasElement, gate?: GateMark): void {
@@ -186,13 +230,39 @@ export class WorldMap {
     const mk: Mark = { key: k, x: at.x, y: at.y, z: at.z, el: b, w: 44, h: 48, gate, name };
     b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !this.pinned) { this.closeT = 0; this.select(mk); } });
     b.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !this.pinned) this.closeT = 0.25; });
-    b.onclick = () => {
+    b.addEventListener('pointerdown', (e) => { this.touch = e.pointerType !== 'mouse'; if (e.button === 2 && k !== 'flag') { e.preventDefault(); this.goal(mk); } });
+    b.onclick = (e) => {
       this.host.audio.play('click');
+      // the mouse has seen the card already: a click goes in
+      if (gate && gate.state !== 'unknown' && !this.touch && e.detail > 0 && !b.classList.contains('edge')) { this.enter(mk); return; }
       if (this.sel === mk && this.pinned) { this.select(null); return; }
       this.select(mk, true);
       if (b.classList.contains('edge')) this.go(mk.x, mk.z); // from the rim: bring it into view
     };
     this.marks.push(mk);
+  }
+
+  private enter(mk: Mark): void { const [x, y] = this.spot(mk); if (mk.gate) this.look(mk.gate.id, { x, y }); }
+
+  /** Make a place the goal, or no longer. */
+  private goal(mk: Mark, up = true): void {
+    const h = this.host;
+    h.setFlag(up ? { x: mk.x, z: mk.z, y: mk.y, dim: this.dim } : null);
+    h.audio.play(up ? 'pop' : 'click', 0.7);
+    this.turn(this.dim);
+    const now = this.marks.find((q) => q.key === mk.key);
+    if (now) this.select(now, true);
+    this.draw();
+  }
+
+  /** Put the flag up here (there is only one), or take it down. */
+  private plant(p: { x: number; y: number } | null): void {
+    const h = this.host;
+    h.setFlag(p && { x: Math.floor(this.x + (p.x - this.w / 2) / this.zoom) + 0.5, z: Math.floor(this.z + (p.y - this.h / 2) / this.zoom) + 0.5, dim: this.dim });
+    h.audio.play(p ? 'pop' : 'click', 0.7);
+    this.turn(this.dim);
+    if (p) { const mk = this.marks.find((q) => q.key === 'flag'); if (mk) this.select(mk, true); }
+    this.draw();
   }
 
   // --- its card ---------------------------------------------------------------------------
@@ -207,6 +277,12 @@ export class WorldMap {
     if (!mk) return;
     mk.el.classList.add('sel');
     c.replaceChildren();
+    c.classList.toggle('pic', !!mk.gate);
+    if (mk.gate) {
+      const pic = el('div', `wm-pic ${mk.gate.state}`, c);
+      this.host.picture(mk.gate.id, (p) => { const a = document.createElement('canvas'); a.width = p.width; a.height = p.height; a.getContext('2d')!.drawImage(p, 0, 0); pic.prepend(a); });
+      if (mk.gate.state === 'unknown') el('b', '', pic, '?');
+    }
     const me = this.host.me(), g = mk.gate, near = me.dim === this.dim;
     const top = el('div', 'wm-card-top', c);
     txt('div', 'wm-name', top, mk.name);
@@ -214,12 +290,13 @@ export class WorldMap {
     const dist = Math.round(Math.hypot(mk.x - me.x, mk.z - me.z)), wind = WINDS[(Math.round(Math.atan2(mk.x - me.x, me.z - mk.z) / (Math.PI / 4)) + 8) % 8];
     const far = (): void => { if (near) put(el('div', 'wm-line', c), dist < 12 ? m('You are here') : m('{n} blocks to the {wind}', { n: dist, wind })); };
     const coords = (): void => { txt('div', 'wm-line', c, m('At {x}, {y}, {z}', { x: Math.floor(mk.x), y: Math.floor(mk.y), z: Math.floor(mk.z) })); };
-    if (!g) { coords(); far(); } else if (g.state === 'unknown') { txt('div', 'wm-line', c, 'Not explored yet'); far(); } else {
+    if (mk.key === 'flag') { txt('div', 'wm-line', c, m('At {x}, {z}', { x: Math.floor(mk.x), z: Math.floor(mk.z) })); far(); key(c, 'Take it down', () => this.plant(null), this.host.audio, 'wm-go'); } else if (!g) { coords(); far(); } else if (g.state === 'unknown') { txt('div', 'wm-line', c, 'Not explored yet'); far(); } else {
       const s = this.host.rift(g.id);
       if (g.state === 'entered') {
         txt('div', 'wm-line', c, m('Part {n} reached, {min} min so far', { n: (s?.part ?? 0) + 1, min: Math.max(1, Math.round((s?.time ?? 0) / 60)) }));
         far();
         txt('div', 'wm-line dim', c, 'Walk in to go on from your last camp');
+        key(c, 'Look inside', () => this.enter(mk), this.host.audio, 'wm-go', 'search');
       } else {
         coords(); far();
         if (s?.cleared) txt('div', 'wm-line', c, m('Beaten in {min} min, {falls} falls', { min: Math.max(1, Math.round(s.cleared.time / 60)), falls: s.cleared.falls }));
@@ -228,12 +305,19 @@ export class WorldMap {
         bit('Medal', MEDAL[s?.cleared?.medal ?? 1] ?? MEDAL[1]);
         if (able) bit('Ability', ABILITIES[able].name);
         bit('Pet', m(LINES.find((l) => l.id === RIFT_PETS[g.id])?.forms[0].name ?? '-'));
-        const go = key(c, 'Teleport', () => { if (this.host.wait()) return; const to = g; this.close(); this.host.travel(to); }, this.host.audio, 'go wm-go');
+        const row = el('div', 'wm-two', c);
+        const go = key(row, 'Teleport', () => { if (this.host.wait()) return; const to = g; this.close(); this.host.travel(to); }, this.host.audio, 'go wm-go');
+        key(row, 'Look inside', () => this.enter(mk), this.host.audio, 'wm-go', 'search');
         const why = el('div', 'wm-line dim wm-why', c);
         this.refresh = () => { const w = this.host.wait(); go.disabled = !!w; why.classList.toggle('hidden', !w); if (w) put(why, w); };
         this.refresh();
       }
     }
+    if (mk.key !== 'flag') {
+      const f = this.host.flag(), is = !!f && f.dim === this.dim && this.same(mk, f);
+      if (is || !near || dist >= 12) key(c, is ? 'Take the flag down' : 'Show me the way', () => this.goal(mk, !is), this.host.audio, `wm-go${g ? ' tight' : ''}`);
+    }
+    if (!near && (mk.key === 'flag' || this.host.flag()?.dim === this.dim && this.same(mk, this.host.flag()!))) txt('div', 'wm-line dim', c, 'The way shows once you are in that world');
     this.seat();
   }
   private refresh: (() => void) | null = null;
@@ -265,9 +349,11 @@ export class WorldMap {
     const cv = this.cv, on = <K extends keyof HTMLElementEventMap>(t: K, f: (e: HTMLElementEventMap[K]) => void, o?: AddEventListenerOptions): void => cv.addEventListener(t, f, o);
     const local = (e: { clientX: number; clientY: number }): { x: number; y: number } => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
     on('pointerdown', (e) => {
+      if (e.button === 2) { this.plant(local(e)); e.preventDefault(); return; }
       if (e.button > 0) return;
       this.fingers.set(e.pointerId, local(e));
       if (this.fingers.size === 1) this.moved = 0;
+      this.press = e.pointerType !== 'mouse' && this.fingers.size === 1 ? { ...local(e), t: 0.55 } : null;
       try { cv.setPointerCapture(e.pointerId); } catch { /* already gone */ }
       e.preventDefault();
     });
@@ -284,10 +370,13 @@ export class WorldMap {
         if (d0 > 8 && d1 > 8) this.scale(d1 / d0, (p.x + other.x) / 2, (p.y + other.y) / 2);
       }
       this.moved += Math.hypot(p.x - was.x, p.y - was.y);
+      if (this.moved > 9) this.press = null;
       was.x = p.x; was.y = p.y;
     });
     const up = (e: PointerEvent): void => {
-      if (!this.fingers.delete(e.pointerId)) return;
+      const long = !!this.press && this.press.t <= 0;
+      this.press = null;
+      if (!this.fingers.delete(e.pointerId) || long) return;
       if (!this.fingers.size && this.moved < 8) this.select(null); // a tap on the open map
     };
     on('pointerup', up); on('pointercancel', up);
@@ -302,6 +391,7 @@ export class WorldMap {
       if (c === 'F2' || c === 'F11' || c === 'F12' || c === 'F5') return;
       e.stopPropagation();
       if (e.repeat && !c.startsWith('Arrow')) return;
+      if (this.deep && c !== bindingFor('map')) { if (this.deep.key(c)) e.preventDefault(); return; }
       if (c === 'Escape' && this.sel) this.select(null);
       else if (c === 'Escape' || c === bindingFor('map')) this.close();
       else if (c === 'ArrowLeft' || c === 'KeyA') this.go(this.x - pan, this.z); else if (c === 'ArrowRight' || c === 'KeyD') this.go(this.x + pan, this.z);
@@ -311,7 +401,7 @@ export class WorldMap {
       e.preventDefault();
     };
     document.addEventListener('keydown', keys, true);
-    const size = (): void => { this.measure(); this.seat(); };
+    const size = (): void => { this.measure(); this.seat(); this.deep?.measure(); };
     window.addEventListener('resize', size);
     this.off.push(() => document.removeEventListener('keydown', keys, true), () => window.removeEventListener('resize', size));
   }
@@ -334,9 +424,12 @@ export class WorldMap {
   /** While the map is up: a few milliseconds of drawing, and only if something changed. */
   update(dt: number): void {
     if (!this.box) return;
+    if (this.deep) { this.deep.update(dt); return; } // (it covers everything)
+    if (this.press && this.press.t > 0 && (this.press.t -= dt) <= 0) this.plant(this.press);
     if (this.closeT > 0 && (this.closeT -= dt) <= 0) this.select(null);
     if ((this.waitT -= dt) <= 0) { this.waitT = 0.25; if (this.sel?.gate?.state === 'cleared') this.refresh?.(); }
     if ((this.stampT -= dt) <= 0) { this.stampT = 2; this.tiles!.stamp = this.seen.version; this.todoKey = ''; }
+    if (this.wayAt !== this.host.wayNew()) { this.wayAt = this.host.wayNew(); this.dirty = true; }
     const me = this.host.me(), at = `${Math.round(me.x)},${Math.round(me.z)},${me.yaw.toFixed(1)}`;
     if (at !== this.drawnAt) { this.drawnAt = at; this.dirty = true; }
     if (this.step(this.host.budget())) this.dirty = true;
@@ -406,6 +499,8 @@ export class WorldMap {
     const me = this.host.me();
     if (me.dim === this.dim) {
       c.setTransform(d, 0, 0, d, 0, 0);
+      const way = this.host.way();
+      if (way.length > 1) drawWay(c, way.map((q) => ({ x: this.w / 2 + (q.x - this.x) * this.zoom, y: this.h / 2 + (q.z - this.z) * this.zoom })), 11, 2, 22);
       c.translate(this.w / 2 + (me.x - this.x) * this.zoom, this.h / 2 + (me.z - this.z) * this.zoom);
       c.rotate(-me.yaw);
       c.beginPath(); c.moveTo(0, -17); c.lineTo(7, 9); c.lineTo(0, 4); c.lineTo(-7, 9); c.closePath();
@@ -415,7 +510,7 @@ export class WorldMap {
     const L = 30, T = 78, R = this.w - 30, B = this.h - 34, cx = this.w / 2, cy = this.h / 2;
     for (const mk of this.marks) {
       let [px, py] = this.spot(mk);
-      if (mk.key === 'spawn') { px += 7; py -= 11; } // (the flag's foot marks the spot)
+      if (mk.key === 'spawn') { px += 7; py -= 11; } else if (mk.key === 'flag') { px += 6; py -= 10; } // (the flag's foot marks the spot)
       const out = px < L || px > R || py < T || py > B;
       if (out) {
         const dx = px - cx, dy = py - cy, k = Math.min(dx > 0 ? (R - cx) / dx : dx < 0 ? (L - cx) / dx : 9, dy > 0 ? (B - cy) / dy : dy < 0 ? (T - cy) / dy : 9);

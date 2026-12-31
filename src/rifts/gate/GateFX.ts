@@ -11,7 +11,7 @@ import { SIGN, drawSign, type SignId } from './signs';
 /** what a card is */
 export const K = { SEAM: 0, HALO: 1, BEAM: 2, FLOOR: 3, RAY: 4, SIGN: 5, CUT: 6 } as const;
 const MAX = 48;
-const SIGNS: SignId[] = ['city', 'ink', 'clock', 'giant', 'patch', 'unknown'];
+const SIGNS: SignId[] = ['city', 'ink', 'clock', 'giant', 'patch', 'nether', 'unknown'];
 
 const VERT = /* glsl */ `
 attribute vec4 iPos;   // foot of the card, what it is
@@ -25,6 +25,7 @@ varying vec4 vCol;
 varying vec4 vP;       // what, open, phase, lit
 varying vec2 vSize;
 varying vec2 vS;
+varying float vWho;
 ${SKY_GLSL}${FOG_GLSL}
 void main() {
   float k = iPos.w;
@@ -32,7 +33,8 @@ void main() {
   vCol = iCol;
   vP = vec4(k, iPar.x, iSize.w, iPar.w);
   vSize = iSize.xy;
-  vS = vec2((iPar.y + 0.5 + position.x) / 6.0, position.y + 0.5);
+  vWho = iPar.y;
+  vS = vec2((iPar.y + 0.5 + position.x) / 7.0, position.y + 0.5);
   vec3 base = iPos.xyz, wp;
   vec2 to = base.xz - cameraPosition.xz;
   float d = length(to);
@@ -80,11 +82,22 @@ varying vec4 vCol;
 varying vec4 vP;
 varying vec2 vSize;
 varying vec2 vS;
+varying float vWho;
 float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n2(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h1(i), h1(i + vec2(1.0, 0.0)), f.x), mix(h1(i + vec2(0.0, 1.0)), h1(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// half the width of the light at a height (blocks), each gate its own: two drops
+// point to point, a stroke of a brush, a dial, a keyhole, a row of blocks
+float shape(inout vec2 q, float y, float t) {
+  float arch = pow(sin(3.14159 * clamp(y, 0.001, 0.999)), 0.62), who = floor(vWho + 0.5);
+  if (who < 0.5) { float v = abs(y - 0.5) * 2.0; return mix(0.16, 1.12, pow(sin(3.14159 * clamp(v, 0.0, 1.0)), 0.8)) * smoothstep(1.0, 0.94, v); }
+  if (who < 1.5) { q.x -= (y - 0.5) * 0.9 + sin(y * 5.0) * 0.12; return arch * (0.72 + 0.5 * (n2(vec2(q.y * 3.1, 7.0)) - 0.5) + 0.35 * step(0.6, n2(vec2(q.y * 9.0, sign(q.x) * 4.0)))); }
+  if (who < 2.5) { float dy = q.y - 2.1; return max(sqrt(max(0.0, 1.9 - dy * dy)), 0.12 * arch); }
+  if (who < 3.5) { float dy = q.y - 2.95, head = sqrt(max(0.0, 0.86 - dy * dy)); return max(head, q.y < 2.95 ? mix(0.98, 0.36, smoothstep(0.0, 2.3, q.y)) : 0.0); }
+  return floor(arch * 5.0 + 0.5) / 5.0;
 }
 void main() {
   float k = vP.x, a = 0.0, add = 1.0, t = uTime + vP.z * 7.0;
@@ -93,17 +106,27 @@ void main() {
     // the seam, on the same sixteenths of a block as everything else
     vec2 q = (floor(vec2(vU.x * vSize.x * 0.5, vU.y * vSize.y) * 16.0) + 0.5) / 16.0;
     float y = clamp(q.y / vSize.y, 0.0, 1.0), open = vP.y;
-    float arch = pow(sin(3.14159 * clamp(y, 0.001, 0.999)), 0.62);
+    float arch = shape(q, y, t);
     float wob = (n2(vec2(q.y * 1.7 - t * 0.9, vP.z)) - 0.5) * 0.3 + (n2(vec2(q.y * 5.0 + t * 1.6, 3.0 + step(0.0, q.x) * 9.0)) - 0.5) * 0.16;
-    float hw = arch * mix(0.15, 0.92, open) * (1.0 + wob * mix(1.6, 1.0, open));
+    float still = vWho > 1.5 && vWho < 3.5 ? 0.25 : 1.0; // (a dial and a keyhole keep their edge)
+    float hw = arch * mix(0.15, 0.92, open) * (1.0 + wob * mix(1.6, 1.0, open) * still);
     float e = abs(q.x) / max(hw, 0.001);
     if (e < 1.0) {
       // light streams up through it, whitest along the middle and at the rim
       float s = n2(vec2(q.x * 5.0, q.y * 1.1 - t * 1.3)) * 0.6 + n2(vec2(q.x * 11.0 + 4.0, q.y * 2.6 - t * 2.4)) * 0.4;
       float core = exp(-e * e * 7.0), rim = smoothstep(0.72, 1.0, e);
       vec3 deep = col * col * 0.35, body = mix(deep, col, smoothstep(0.25, 0.8, s + core * 0.35));
-      col = mix(body, mix(col, vec3(1.0), 0.75), clamp(core * (0.65 + 0.5 * s) + rim * 0.55, 0.0, 1.0));
-      col *= 1.0 + uHdr * (core * 0.9 + rim * 0.5);
+      col = mix(body, mix(col, vec3(1.0), 0.62), clamp(core * (0.55 + 0.45 * s) + rim * 0.45, 0.0, 1.0));
+      col *= 1.0 + uHdr * (core * 0.45 + rim * 0.3);
+      if (vWho > 0.5 && vWho < 1.5) { // ink runs along its rim
+        float inkk = smoothstep(0.7, 0.86, e + (n2(vec2(q.x * 6.0, q.y * 2.0 - t * 0.3)) - 0.5) * 0.35);
+        col = mix(col, vec3(0.012, 0.013, 0.018), inkk);
+      } else if (vWho > 1.5 && vWho < 2.5) { // two hands go round on it, the long one twelve times as fast
+        vec2 h = q - vec2(0.0, 2.1); float r = length(h), an = atan(h.x, h.y);
+        float m1 = abs(sin((an - t * 0.55) * 0.5)) * r * 2.0, m2 = abs(sin((an - t * 0.0458) * 0.5)) * r * 2.0, tick = abs(sin(an * 6.0)) * r / 6.0;
+        float dark = max(max(step(m1, 0.09) * step(r, 1.08), step(m2, 0.12) * step(r, 0.72)), step(tick, 0.035) * step(1.06, r) * step(r, 1.24));
+        col = mix(col, vec3(0.05, 0.026, 0.01), dark * open * 0.9);
+      }
       a = mix(0.8, 0.95, open); add = 0.15;
     } else {
       // threads of light that come loose at its edge
@@ -111,6 +134,7 @@ void main() {
       float hair = step(0.72, n2(vec2(q.x * 9.0 - sign(q.x) * t * 0.8, q.y * 7.0 - t)));
       a = g * (0.3 + hair * 0.4) * arch * mix(0.5, 1.0, open);
       col = mix(col, vec3(1.0), 0.2);
+      if (vWho > 0.5 && vWho < 1.5) { float spill = step(0.66, n2(vec2(q.x * 7.0, q.y * 6.0 - t * 0.2))) * g * arch; col = mix(col, vec3(0.012, 0.013, 0.018), spill); a = max(a, spill * 0.9); add = 1.0 - spill; }
     }
   } else if (k < 1.5) {
     vec2 p = vec2(vU.x, (vU.y - 0.5) * 2.0);

@@ -5,8 +5,11 @@
 import type { Def } from '../../engine/Blocks';
 
 export const G = { WOOD: 860, CLOTH: 861, PAPER: 862, TIN: 863 } as const;
+/** Where a land ends: nothing is drawn of it, and nothing of what leans against
+ *  it on that side either (faces nobody could ever see). */
+export const RIM = 879;
 /** ids the mesher draws nothing for */
-export const UNSEEN = [860, 879] as const;
+export const UNSEEN = [860, 878] as const;
 
 type Reg = (d: Partial<Def> & { id: number; name: string; label: string; hardness: number; sound: Def['sound']; faces: Def['faces'] }) => void;
 
@@ -18,4 +21,6 @@ export function defineGiant(block: Reg, opaque: Uint8Array, occlude: Uint8Array)
     block({ id, name, label, hardness: -1, sound, faces: { top: tile, bottom: tile, sides: tile }, drop: null, opaque: false, occludes: false });
     opaque[id] = 0; occlude[id] = 0;
   }
+  block({ id: RIM, name: 'rift_rim', label: 'Rim of the Rift', hardness: -1, sound: 'stone', faces: { top: 'stone', bottom: 'stone', sides: 'stone' }, drop: null });
+  opaque[RIM] = 1; occlude[RIM] = 1;
 }

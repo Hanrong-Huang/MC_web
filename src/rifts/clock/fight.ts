@@ -2,22 +2,28 @@
 // gates go up again. The first try at each is the same every time but for where
 // they come up.
 
+import type { Chips } from '../run/Manner';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import type { Run } from '../run/Run';
 import { KINDS, type FoeId, type Pack } from './foes';
 import { px, pz, R } from './plan';
 import type { Gate } from './works';
 
-export interface FightPlan { s0: number; s1: number; y: number; waves: Partial<Record<FoeId, number>>[]; /** none: nobody is shut in */ open?: boolean }
+export interface FightPlan { s0: number; s1: number; y: number; /** won within so many seconds: a grain of sand */ par?: number; waves: Partial<Record<FoeId, number>>[]; /** none: nobody is shut in */ open?: boolean }
 
 export class Fight {
   state: 'wait' | 'on' | 'over' | 'done' = 'wait';
   wave = -1;
   t = 0;
+  /** seconds it has lasted */
+  took = 0;
   private queue: FoeId[] = []; private next = 0;
   constructor(readonly plan: FightPlan, private run: Run, private pack: Pack, private gates: [Gate, Gate] | null, private won: () => void) { for (const g of gates ?? []) g.k = g.want = 1; }
 
-  reset(done: boolean): void { this.state = done ? 'done' : 'wait'; this.wave = -1; this.queue.length = 0; for (const g of this.gates ?? []) g.k = g.want = 1; }
+  reset(done: boolean): void { this.state = done ? 'done' : 'wait'; this.wave = -1; this.took = 0; this.queue.length = 0; for (const g of this.gates ?? []) g.k = g.want = 1; }
+
+  /** You went past it and into the next one: who is left here stays behind. */
+  leave(): void { this.queue.length = 0; this.state = 'done'; for (const a of this.run.actors.list) if (!a.dead) { a.dead = true; a.gone = 0; } }
 
   update(dt: number, s: number, y: number): void {
     const p = this.plan, run = this.run;
@@ -29,11 +35,18 @@ export class Fight {
     }
     if (this.state === 'over') { if ((this.t += dt) > 0.7) { this.state = 'done'; for (const g of this.gates ?? []) g.want = 1; run.sfx('gate'); } return; }
     if (this.state !== 'on') return;
+    this.took += dt;
     // nobody leaves while it lasts
     for (const a of run.actors.list) {
       if (a.dead) continue;
       const q = this.pack.of(a), w = a.kind.box.w / 2 + 0.25, c = Math.max(p.s0 + w, Math.min(p.s1 - w, q));
-      if (c !== q || a.pos.y < p.y - 1.5) { a.pos.x = px(c); a.pos.z = pz(c); if (a.pos.y < p.y - 1.5) { a.pos.y = p.y + 0.2; a.vel.y = 0; } a.n.wall = 0.2; }
+      if (a.pos.y < p.y - 1.5) { a.blink(px(c), p.y + 0.1, pz(c)); continue; }
+      if (c !== q) { // (back in at a walk, and it stops where the gate is)
+        const far = Math.max(-6 * dt, Math.min(6 * dt, c - q)), to = Math.abs(c - q) < 0.35 ? c : q + far;
+        a.pos.x = px(to); a.pos.z = pz(to); a.n.wall = 0.2;
+        const u = q / 26, out = (a.vel.x * Math.cos(u) + a.vel.z * Math.sin(u)) * Math.sign(q - c);
+        if (out > 0) { a.vel.x -= Math.cos(u) * out * Math.sign(q - c); a.vel.z -= Math.sin(u) * out * Math.sign(q - c); }
+      }
     }
     if (this.queue.length) { if ((this.next -= dt) <= 0 && run.actors.count() < 12) { this.raise(s); this.next = 0.22; } return; }
     const left = run.actors.count(), last = this.wave >= p.waves.length - 1;
@@ -48,12 +61,12 @@ export class Fight {
     let best = 0, score = -1e9;
     for (let i = 0; i < 14; i++) {
       const c = p.s0 + 1.4 + w + Math.random() * (p.s1 - p.s0 - 2.8 - w * 2), d = Math.abs(c - s);
-      let v = Math.random() * 2 - (d < 4.5 ? 20 - d : 0) - Math.abs(d - (id === 'bow' ? 11 : 8)) * 0.3;
+      let v = Math.random() * 2 - (d < 4.5 ? 20 - d : 0) - Math.abs(d - (id === 'bow' || id === 'cuckoo' ? 11 : 8)) * 0.3;
       for (const a of this.run.actors.list) if (!a.dead && Math.abs(this.pack.of(a) - c) < w + 0.6) v -= 9;
       if (v > score) { score = v; best = c; }
     }
     const x = px(best), z = pz(best), a = this.run.actors.add(KINDS[id], x, p.y, z, 1, -best / R + (best > s ? 1.57 : -1.57));
-    for (let i = 0, n = particles.amount(big ? 30 : 12); i < n; i++) { const u = Math.random() * 6.28, v = big ? 4 : 2; particles.add({ kind: i % 3 ? P.PUFF : P.SPARK, x, y: p.y + 0.3, z, vx: Math.cos(u) * v, vy: 1 + Math.random() * 3, vz: Math.sin(u) * v, life: 0.5, size: i % 3 ? 0.3 : 0.07, grow: i % 3 ? 0.8 : 0.01, r: i % 3 ? 0.5 : 1, g: i % 3 ? 0.45 : 0.7, b: i % 3 ? 0.38 : 0.3, a: 0.5, drag: 2, grav: i % 3 ? 0 : 9, lit: i % 3 ? LIT.WORLD : LIT.SELF, add: i % 3 === 0, outT: 0.35 }); }
+    (this.run.level.manner as Chips).burst(x, p.y, z, 1, big ? 3 : 1.4, false);
     this.run.sfx(big ? 'slam' : 'turnOn', { x, y: a.my, z, vol: big ? 1 : 0.45, pitch: big ? -5 : 5 });
     if (big) this.run.shake(0.5, 0.22);
   }

@@ -12,7 +12,7 @@ import type { World } from '../engine/World';
 
 export type MapDim = 'overworld' | 'nether';
 /** what a save keeps: for each square of 16 by 16 chunks, which were seen (base64) */
-export interface SeenSave { o?: Record<string, string>; n?: Record<string, string> }
+export interface SeenSave { o?: Record<string, string>; n?: Record<string, string>; /** the rifts' sheets (riftSheet.ts) and the flag (MapFlag.ts) */ r?: Record<string, string>; f?: [number, number, MapDim, number?] }
 
 const SEA = 64;
 /** chunks count as seen within this many of the player */

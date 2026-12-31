@@ -192,10 +192,11 @@ float pane(vec3 p) { // through which part of the window does the moon come, and
   return m * (1.0 + uRain * 0.34 * w);
 }
 vec3 roomLight(vec3 p, vec3 n) {
-  if (p.x > 200.0) { // inside the cat
+  if (p.x > 270.0) { // inside the cat
     vec3 v = uIn - p; float d = dot(v, v);
     return vec3(0.1, 0.055, 0.05) + uInCol * (0.3 + 0.7 * max(dot(n, v) * inversesqrt(d + 0.01), 0.0)) / (1.0 + d * 0.018);
   }
+  if (p.x > 130.2) return mix(uGround, uSky, n.y * 0.5 + 0.5) * 1.15 + uMoon * 0.42 * max(dot(n, uMoonDir), 0.0); // out before the window
   vec4 s = texture(uShade, (p + n * 1.3 - uOrg) / uDim);
   float open = 0.26 + 0.74 * s.b * s.b;
   vec3 l = mix(uGround, uSky, n.y * 0.5 + 0.5) * open * (1.0 + uFlash * 2.5 * max(0.3, n.x));

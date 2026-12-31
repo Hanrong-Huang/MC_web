@@ -49,6 +49,10 @@ void main() {
   vC.a = aInk.a * (1.0 - back) * smoothstep(0.03, 0.6, m.z);
   if (aLife.y > 1.5) vC.a *= 0.82;
   if (aLife.y > 1.5) vC.rgb = mix(vC.rgb, vec3(0.05, 0.11, 0.27), 0.75 * (0.6 + 0.4 * sin(uInk.y * 2.4 + aEnds.x * 0.4)));
+  if (uInkBack > 0.5) { // chalk: ink runs over it, and what it ate is only a trace
+    vC.rgb = mix(CHALK, SOOT, m.x * near * 0.85);
+    vC.a = aInk.a * (1.0 - back * 1.15) * smoothstep(0.03, 0.6, m.z) * (aLife.y > 1.5 ? 0.24 : 1.0);
+  }
   vS = vec4(t, s, seed, kind); vL = len; vZ = w;
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;

@@ -13,7 +13,8 @@ import type { Mood } from '../audio';
 import type { Spot } from '../build';
 import type { Actor } from '../run/Actors';
 import type { Run } from '../run/Run';
-import type { Cue } from '../run/Level';
+import type { Cue, Goal } from '../run/Level';
+import { Flight } from '../ink/flight';
 import { RiftUI } from '../run/UI';
 import type { Shot } from '../run/View';
 import { Blots } from '../ink/blots';
@@ -22,7 +23,7 @@ import { field, hold, KINDS, splash } from '../ink/foes';
 import { FULL, Pot } from '../ink/hud';
 import { Pieces, type Live } from '../ink/pieces';
 import { InkScene } from '../ink/scene';
-import { lend, uOf, WALK, wx, type Group } from '../ink/scroll';
+import { turnTo, uOf, WALK, wx, type Group } from '../ink/scroll';
 import { hearts, treasure } from './kit';
 import { LOWER, page, UPPER } from './page';
 import { air, Stage } from './stage';
@@ -60,15 +61,17 @@ export class Drawing extends Stage {
   private look = 0;
   private heard: Partial<Mood> = { colour: 0 };
   private did = { flips: 0, sky: 0 };
+  private flight: Flight;
+  override get feat(): Flight { return this.flight; }
 
   constructor(run: Run) {
     super(run);
-    lend(this.sheet);
+    turnTo(this.sheet);
     run.host.root.classList.add('ink-rift');
     this.colour = new Colour();
     this.place = new InkScene(run, 91);
     this.pieces = new Pieces(run, this.place, this.colour);
-    this.blots = new Blots(run);
+    this.blots = new Blots(run); this.flight = new Flight(run);
     this.pot = new Pot(run);
     field.blots = this.blots; field.run = run;
     this.fights = this.sheet.groups.map((g) => ({ g, state: 'wait', wave: -1, t: 0 }));
@@ -114,6 +117,20 @@ export class Drawing extends Stage {
 
   // --- one key, two rules --------------------------------------------------------------------------------
 
+  override goal(): Goal | null {
+    const run = this.run, u = this.u, p = run.player.pos, to = (id: string, text: Msg, a: number, y: number, left = 256 - u): Goal => ({ id, text, at: { x: wx(a), y, z: WALK }, left: Math.max(0, left), straight: true });
+    if (this.fights.some((f) => f.state === 'on' && f.g.id !== 'river' && f.g.id !== 'shaft' && f.g.id !== 'stones')) return { id: 'fight', text: m('Beat them all and the way opens') };
+    if (this.done) return null;
+    if (u > 107 && u < 121 && !this.pieces.all.some((l) => l.p.kind === 'lamp' && l.real)) return to('lamp', m('Burn the paper wall: its lantern hangs up a chimney in the sky'), 113.5, UPPER);
+    if (u > 150 && !this.boat.l.real && u < 166) return to('boat', m('Ink the boat on the river overhead and cross on it'), 161, UPPER);
+    if (u > 205 && u < 230) return to('shaft', m('Up the shaft: turn over, walk to the edge, turn back'), 228, LOWER + 16);
+    return to('on', m('Go left along the drawing, on either land'), Math.min(256, u + 11), p.y);
+  }
+  override wants(): boolean {
+    const run = this.run, p = run.player, d = run.view.pointing;
+    if (!run.view.away || !this.stands || this.ink <= 0) return false;
+    return this.pieces.wants(this.u + (d ? -d.x : Math.sin(p.yaw) >= 0 ? 1 : -1) * 5.6, p.pos.y + 1 + (d ? d.y : 0.12) * 5.6, RX, RY);
+  }
   private get stands(): boolean { const p = this.run.player; return p.onGround || p.onLadder; }
   override ability(): boolean | null {
     const run = this.run;
@@ -147,7 +164,7 @@ export class Drawing extends Stage {
     const tx = wx(f.u);
     for (let i = 0, c = particles.amount(34); i < c; i++) {
       const a = Math.random() * 6.28, q = Math.sqrt(Math.random()), T = 0.18 + Math.random() * 0.2, ex = tx + Math.cos(a) * q * RX * 0.85, ey = f.y + Math.sin(a) * q * RY * 0.85;
-      particles.add({ kind: P.DOT, x: p.pos.x, y, z: 8.6 + Math.random() * 1.6, vx: (ex - p.pos.x) / T, vy: (ey - y) / T, vz: 0, life: T, size: 0.3, grow: 0.14 + Math.random() * 0.25, r: 0.02, g: 0.022, b: 0.03, a: 0.92, lit: LIT.SELF, inT: 0, outT: 0.05 });
+      particles.add({ kind: P.INK, x: p.pos.x, y, z: 8.6 + Math.random() * 1.6, vx: (ex - p.pos.x) / T, vy: (ey - y) / T, vz: 0, life: T, size: 0.186, grow: (0.14 + Math.random() * 0.25) * 0.62, r: 0.02, g: 0.022, b: 0.03, a: 0.92, lit: LIT.SELF, inT: 0, outT: 0.05 });
     }
     return true;
   }
@@ -288,10 +305,11 @@ export class Drawing extends Stage {
     return s;
   }
   dispose(): void {
+    this.flight.stop(); this.flight.dispose();
     this.run.view.flat = false;
     this.run.host.root.classList.remove('ink-rift');
     this.colour.dispose(); this.place.dispose(); this.blots.dispose(); this.pot.dispose();
     field.blots = null; field.run = null;
-    lend(null);
+    turnTo(null);
   }
 }

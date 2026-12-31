@@ -13,8 +13,9 @@ import { HEART_ORB, isOrb, RIFT_SHARD } from '../engine/pets/items';
 import { SaveSummary, SlotData } from '../engine/Persistence';
 import { AudioEngine, SfxName, MobVoice } from '../engine/Audio';
 import type { GameMode } from '../engine/Player';
-import { touchUI, onInputMode, followPointer, buzz } from './TouchControls';
-import { getControls } from '../engine/ControlsSettings';
+import { touchUI, onInputMode, followPointer, buzz, canFullscreen, enterFullscreen, exitFullscreen, isFullscreen } from './TouchControls';
+import { canLockKeys } from '../engine/KeyLock';
+import { getControls, onControlsChange } from '../engine/ControlsSettings';
 import { Action, bindingFor, keyMsg, keySettings, normalizeCode } from '../engine/Keybinds';
 import {
   scaled, countCanvas, heartIcon, shankIcon, armorIcon, bubbleIcon,
@@ -24,9 +25,14 @@ import { el, key, relabel, closeKey, tip, txt } from './dom';
 import { getLang, locale, m, msg, onLang, put, putAttr, setLang, t, type Lang, type Msg } from '../i18n';
 import { SFX_CAPTIONS, mobCaption } from './captions';
 import { mapButton } from './MapButton';
+import { flagPicture } from './MapFlag';
+import { drawWay } from './WayGuide';
 import { drawGates } from '../rifts/gate/signs';
 import type { GateMark } from '../rifts/gate/Gates';
+import type { GateId } from '../rifts/places';
 import { icon } from './icons';
+import { hudStack } from './hudStack';
+import { fitBottom, getTouchLayout, onTouchLayout, readScreen } from './touchMath';
 import { installTheme } from './theme';
 import { GAME_FILE } from '../brand';
 import { TitleScreen } from './TitleScreen';
@@ -92,7 +98,9 @@ export interface PauseHandlers {
   onTouchLook: (mult: number) => void;
   mouseSens: () => number;
   touchLook: () => number;
-  onAdvancements: () => void;
+  onBook: () => void;
+  /** has something come into the book since it was last read? */
+  bookNews: () => boolean;
   onScreenshot: () => void;
   onHideHud: () => void;
   /** show the touch guide again */
@@ -102,6 +110,8 @@ export interface PauseHandlers {
   /** only while in a rift; `riftHome` false: out of another go, back to the home */
   onLeaveRift?: () => void;
   riftHome?: boolean;
+  /** only on the way through a rift: on from the last camp */
+  onLastCamp?: () => void;
 }
 
 /** Client-side display preferences (persisted in localStorage). */
@@ -132,6 +142,8 @@ export interface UiSettings {
   particles: 0 | 1 | 2;
   /** render distance in chunks */
   view: number;
+  /** the map in the corner, with a mouse: 0 small, 1 normal, 2 large */
+  map: 0 | 1 | 2;
   /** time, day and biome in the corner */
   info: boolean;
   /** coordinates beside the world info */
@@ -153,7 +165,7 @@ const UI_KEY = 'voxelcraft.ui';
 const UI_DEFAULTS: UiSettings = {
   fov: 70, gui: 0, bob: true, fps: false, book: true, subs: false, scale: 0, fancy: true,
   ...(coarsePointer() ? { shadows: 0, post: false, materials: false, particles: 1 } as const : { shadows: 2, post: true, materials: true, particles: 2 } as const),
-  view: 8, info: true, coords: false, biomes: true, pickups: true, hints: true,
+  view: 8, map: 1, info: true, coords: false, biomes: true, pickups: true, hints: true,
 };
 const SCALE_STEPS = [0, 1, 0.75, 0.5];
 
@@ -168,7 +180,7 @@ function loadUiSettings(): UiSettings {
     if (raw) {
       const p = JSON.parse(raw) as Partial<UiSettings>;
       const bool = (k: 'post' | 'materials' | 'info' | 'coords' | 'biomes' | 'pickups' | 'hints'): boolean => (typeof p[k] === 'boolean' ? p[k]! : UI_DEFAULTS[k]);
-      const level = (k: 'shadows' | 'particles'): 0 | 1 | 2 => (p[k] === 0 || p[k] === 1 || p[k] === 2 ? p[k]! : UI_DEFAULTS[k]);
+      const level = (k: 'shadows' | 'particles' | 'map'): 0 | 1 | 2 => (p[k] === 0 || p[k] === 1 || p[k] === 2 ? p[k]! : UI_DEFAULTS[k]);
       return {
         fov: typeof p.fov === 'number' ? Math.max(50, Math.min(110, p.fov)) : UI_DEFAULTS.fov,
         gui: typeof p.gui === 'number' ? Math.max(0, Math.min(3, p.gui | 0)) : UI_DEFAULTS.gui,
@@ -180,7 +192,7 @@ function loadUiSettings(): UiSettings {
         fancy: typeof p.fancy === 'boolean' ? p.fancy : UI_DEFAULTS.fancy,
         shadows: level('shadows'), post: bool('post'), materials: bool('materials'), particles: level('particles'),
         view: typeof p.view === 'number' && p.view >= 6 && p.view <= 12 ? Math.round(p.view / 2) * 2 : UI_DEFAULTS.view,
-        info: bool('info'), coords: bool('coords'), biomes: bool('biomes'), pickups: bool('pickups'), hints: bool('hints'),
+        map: level('map'), info: bool('info'), coords: bool('coords'), biomes: bool('biomes'), pickups: bool('pickups'), hints: bool('hints'),
       };
     }
   } catch { /* private mode / corrupt value: fall back to defaults */ }
@@ -255,6 +267,8 @@ export class HUD {
   private audio: AudioEngine;
 
   readonly settings: UiSettings = loadUiSettings();
+  /** the living picture hangs near: dyeing uses up no dye (src/trophies) */
+  freeDye: () => boolean = () => false;
   /** in a multiplayer world (pause menu says Disconnect) */
   multiplayer = false;
 
@@ -278,6 +292,7 @@ export class HUD {
   /** the pet page was asked for (the bag, the pause menu) */
   onPets: () => void = () => {};
   private minimapCanvas: HTMLCanvasElement;
+  private minimapKey: HTMLElement;
   private infoEl: HTMLElement;
   private infoIcon: HTMLElement;
   private infoTop: HTMLElement;
@@ -369,6 +384,8 @@ export class HUD {
   private pauseSyncers: Array<() => void> = [];
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private subsEl: HTMLElement;
+  /** hudStack's stacks: shown with the game, like the HUD itself */
+  private stacks: HTMLElement;
   private subRows = new Map<string, { el: HTMLElement; t: number }>();
   private fpsFrames = 0;
   private fpsT0 = 0;
@@ -385,8 +402,6 @@ export class HUD {
   onContainerChange: () => void = () => {};
   /** rewards released when a player actually removes furnace output */
   onFurnaceReward: (xp: number, iron: boolean) => void = () => {};
-  /** fired whenever the advancement overlay closes */
-  onCloseAdvancements: () => void = () => {};
 
   constructor(root: HTMLElement, atlas: Atlas, audio: AudioEngine) {
     this.root = root;
@@ -431,15 +446,19 @@ export class HUD {
     more.appendChild(icon('bag'));
     more.addEventListener('pointerdown', (e) => { e.preventDefault(); buzz(); this.onHotbarMore(); });
     this.debugEl = el('div', 'hidden', this.hud); this.debugEl.id = 'debug';
-    this.fpsEl = el('div', 'hidden', this.hud); this.fpsEl.id = 'fps';
-    this.subsEl = el('div', '', this.hud); this.subsEl.id = 'subtitles';
+    this.fpsEl = el('div', 'hidden', hudStack(this.root, 'side')); this.fpsEl.id = 'fps';
+    const side = hudStack(root, 'side'), mid = hudStack(root, 'mid');
+    this.stacks = side.parentElement!;
+    this.stacks.classList.add('hidden');
+    this.subsEl = el('div', '', mid); this.subsEl.id = 'subtitles';
     this.subsEl.setAttribute('aria-live', 'polite');
 
     // minimap: small canvas top-right showing nearby terrain + facing arrow
     this.minimapEl = el('div', 'minimap', this.hud);
     this.minimapCanvas = el('canvas') as HTMLCanvasElement;
-    this.minimapCanvas.width = 96; this.minimapCanvas.height = 96;
     this.minimapEl.appendChild(this.minimapCanvas);
+    this.minimapFar = el('b', 'hidden', this.minimapEl);
+    this.minimapKey = el('kbd', 'hidden', this.minimapEl);
     // on a phone the little map opens the big one; so does a button where it would be
     this.minimapEl.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
     this.minimapEl.addEventListener('click', () => this.onMap());
@@ -451,8 +470,8 @@ export class HUD {
     this.infoTop = el('div', 'wi-top', wi);
     this.infoBiome = el('div', 'wi-biome', wi);
     this.infoPos = el('div', 'wi-pos', wi);
-    this.biomeTitleEl = el('div', '', this.hud); this.biomeTitleEl.id = 'biome-title';
-    this.pickupsEl = el('div', '', this.hud); this.pickupsEl.id = 'pickups';
+    this.biomeTitleEl = el('div', '', mid); this.biomeTitleEl.id = 'biome-title';
+    this.pickupsEl = el('div', '', side); this.pickupsEl.id = 'pickups';
     this.pickupsEl.setAttribute('aria-live', 'polite');
 
     this.lowhpEl = el('div', '', root); this.lowhpEl.id = 'lowhp';
@@ -462,7 +481,7 @@ export class HUD {
     this.flashEl = el('div', '', root); this.flashEl.id = 'shot-flash';
     this.sleepEl = el('div', '', root); this.sleepEl.id = 'sleep-fade';
     this.sleepPromptEl = el('div', 'hidden', root); this.sleepPromptEl.id = 'sleep-prompt';
-    this.petsEl = el('div', 'hidden', root); this.petsEl.id = 'pet-strip';
+    this.petsEl = el('div', 'hidden', side); this.petsEl.id = 'pet-strip';
     this.portalEl = el('div', '', root); this.portalEl.id = 'portal-fade';
     this.netherTintEl = el('div', '', root); this.netherTintEl.id = 'nether-tint';
     this.lowHealthEl = el('div', '', root); this.lowHealthEl.id = 'low-health';
@@ -553,7 +572,9 @@ export class HUD {
       // a phone turned (or its browser bars moved): the slot panels re-flow
       if (this.view && !this.gesture && !(document.activeElement instanceof HTMLInputElement)) { this.renderContainer(this.viewMode); }
     });
-    onInputMode(() => this.applyGuiScale()); // the touch layout caps it for the bag button
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => this.placeStacks()).observe(this.infoEl);
+    // the touch layout caps it, wherever its buttons are
+    onInputMode(() => this.applyGuiScale()); onControlsChange(() => this.applyGuiScale()); onTouchLayout(() => this.applyGuiScale());
     onLang(() => this.relang());
   }
 
@@ -579,6 +600,11 @@ export class HUD {
   }
 
   private guiScaleValue(): number {
+    const v = this.guiWanted();
+    // touch: whatever size was picked, never under the thumbs
+    return touchUI() ? fitBottom(v, readScreen(), getControls(), getTouchLayout()) : v;
+  }
+  private guiWanted(): number {
     const g = this.settings.gui;
     if (g === 1) return 0.8;
     if (g === 2) return 1;
@@ -597,6 +623,14 @@ export class HUD {
 
   private applyGuiScale(): void {
     document.documentElement.style.setProperty('--gui', String(this.guiScaleValue()));
+    this.sizeMinimap();
+    this.placeStacks();
+  }
+
+  /** Touch: the stacks start under the day card, however many lines it has.
+   *  (Called when its size, its place or the screen changes, never by the frame.) */
+  private placeStacks(): void {
+    if (touchUI()) this.stacks.style.setProperty('--info-low', `${Math.round(this.infoEl.getBoundingClientRect().bottom)}px`);
   }
 
   // =========================================================================
@@ -665,14 +699,16 @@ export class HUD {
 
   showGameUI(): void {
     this.hud.classList.remove('hidden');
+    this.stacks.classList.remove('hidden');
     this.shadeEl.classList.remove('hidden');
     this.pickBase = null;
     this.previousSlot = 0;
-    this.biomeSeen.clear(); this.biomeNow = ''; this.biomeNext = ''; this.biomeTitleEl.classList.remove('show');
+    this.biomeSeen.clear(); this.biomeNow = ''; this.biomeNext = ''; this.titleUntil = 0; this.biomeTitleEl.classList.remove('show');
     this.placeHotbarSel(); // layout exists only once the HUD is displayed
   }
   hideGameUI(): void {
     this.hud.classList.add('hidden');
+    this.stacks.classList.add('hidden');
     this.shadeEl.classList.add('hidden');
     this.setHudHidden(false);
     this.hideControls();
@@ -684,13 +720,23 @@ export class HUD {
     this.containerEl.classList.add('hidden');
     this.cursorEl.classList.add('hidden');
     this.hideTooltip();
-    this.hideAdvancements();
   }
 
   /** F1: hide every HUD element for clean screenshots (vanilla's hide-GUI). */
   setHudHidden(v: boolean): void {
     this.hudHidden = v;
     this.root.classList.toggle('hud-off', v);
+    this.hudNote?.remove(); this.hudNote = null;
+    if (v) this.noteHidden();
+  }
+  private hudNote: HTMLElement | null = null;
+  /** Everything is out of the picture: say for a moment how to get it back. */
+  noteHidden(): void {
+    if (!this.hudHidden || touchUI()) return; // (touch keeps its eye button)
+    this.hudNote?.remove();
+    const n = this.hudNote = el('div', 'hud-note', this.root);
+    put(n, m('The HUD is hidden. Press F1 to bring it back.'));
+    n.addEventListener('animationend', () => { n.remove(); if (this.hudNote === n) this.hudNote = null; });
   }
   isHudHidden(): boolean { return this.hudHidden; }
 
@@ -761,7 +807,7 @@ export class HUD {
         [[m('Hold a slot')], m('Let go when white: throw one. When red: the stack')],
         [[m('Last item')], m('Back to the item you held before')],
         [[m('Bag')], m('Inventory and crafting')],
-        [[m('Pause menu')], m('Settings, advancements, screenshot, hide HUD')]]],
+        [[m('Pause menu')], m('Settings, the Almanac, screenshot, hide HUD')]]],
       [m('In the inventory'), [
         [[m('Tap')], m('Pick up or put down a stack')],
         [[m('Drag')], m('Carry a stack, or spread the one you hold')],
@@ -775,12 +821,14 @@ export class HUD {
         [[K('jump')], m('Jump. Twice to fly (creative)')],
         [[K('sneak')], keySettings().sneakToggle ? m("Sneak (won't fall off edges), dismount. Press again to stand") : m("Sneak (won't fall off edges), dismount")],
         [[...(bindingFor('sprint') ? [K('sprint')] : []), m('{w} {w}', { w: K('forward') })], m('Sprint (press forward twice)')],
+        ...(canLockKeys() && !bindingFor('sprint') ? [[[m('Ctrl')], m('Sprint, in fullscreen only')] as [Msg[], Msg]] : []),
         [[K('fly')], m('Fly or land')]]],
-      [m('Actions'), [[[m('Left click')], m('Break, attack')], [[m('Right click')], m('Place, use, eat, open')], [[m('Middle click')], m('Pick block')],
+      [m('Actions'), [[[m('Left click')], m('Break, attack (hold to go on)')], [[m('Right click')], m('Place, use, eat, open. In a rift: its power')], [[m('Middle click')], m('Pick block')],
         [[K('drop')], m('Drop item (Ctrl+{key}: stack)', { key: K('drop') })], [[m('1 – 9'), m('wheel')], m('Choose hotbar slot')],
+        [[K('ability')], m('The ability you learnt. In a rift: your ultimate, once it is full')],
         [[K('chat')], m('Chat')], [[K('players')], m('Player list (hold)')]]],
-      [m('Screens'), [[[K('inventory')], m('Inventory and crafting')], [[K('map')], m('Map')], [[K('advancements')], m('Advancements')], [[m('Esc')], m('Pause, close menus')], [[K('controls')], m('This page')]]],
-      [m('Display'), [[[m('F1')], m('Hide the HUD')], [[m('F2')], m('Save a screenshot')], [[m('F3')], m('Debug info and coordinates')]]],
+      [m('Screens'), [[[K('inventory')], m('Inventory and crafting')], [[K('map')], m('Map')], [[K('advancements')], m('Almanac')], [[m('Esc')], m('Pause, close menus')], [[K('controls')], m('This page')], [[K('tip')], m('Hide the tip, or show the last one again')]]],
+      [m('Display'), [[[m('F1')], m('Hide the HUD')], [[m('F2')], m('Save a screenshot')], ...(canFullscreen() ? [[[m('F11')], m('Fullscreen')] as [Msg[], Msg]] : []), [[m('F3')], m('Debug info and coordinates')]]],
       [m('In menus'), [[[m('Shift + click')], m('Quick-move a stack')], [[m('Right click')], m('Split a stack, place one')], [[m('Drag')], m('Move a stack, or spread the one you hold')],
         [[m('1 – 9 over slot')], m('Swap with hotbar')], [[m('Q over slot')], m('Drop it')], [[m('Click outside')], m('Throw the held stack (right click: one)')]]],
     ];
@@ -1041,6 +1089,9 @@ export class HUD {
     }
   }
 
+  /** what the readout adds: the share of the screen's resolution drawn, and the game's own time a frame */
+  frameInfo: (() => { scale: number; busy: number }) | null = null;
+
   /** Rolling frames-per-second readout (only when enabled in Options). */
   private tickFps(): void {
     if (!this.settings.fps) {
@@ -1051,7 +1102,8 @@ export class HUD {
     this.fpsFrames++;
     if (now - this.fpsT0 >= 500) {
       const fps = Math.round((this.fpsFrames * 1000) / Math.max(1, now - this.fpsT0));
-      this.fpsEl.textContent = t('{n} fps', { n: fps });
+      const i = this.frameInfo?.();
+      this.fpsEl.textContent = t('{n} fps', { n: fps }) + (i ? '\n' + t('sharpness {p}%, script {ms} ms', { p: Math.round(i.scale * 100), ms: i.busy.toFixed(0) }) : '');
       this.fpsEl.classList.toggle('slow', fps < 30);
       this.fpsEl.classList.remove('hidden');
       this.fpsFrames = 0;
@@ -1184,8 +1236,8 @@ export class HUD {
   }
 
   /** Roster strip for captured pets: icon + health pips + stay/fight state. */
-  updatePets(pets: { kind: string; hp: number; maxHp: number; sitting: boolean; fighting: boolean; name?: Msg; icon?: string }[]): void {
-    if (pets.length === 0) {
+  updatePets(pets: { kind: string; hp: number; maxHp: number; sitting: boolean; fighting: boolean; name?: Msg; icon?: string }[], fresh = 0): void {
+    if (pets.length === 0 && !fresh) {
       if (!this.petsEl.classList.contains('hidden')) {
         this.petsEl.classList.add('hidden');
         this.petsEl.innerHTML = '';
@@ -1193,14 +1245,15 @@ export class HUD {
       }
       return;
     }
-    const sig = pets.map((p) => `${p.icon ?? p.kind}${p.name ? msg(p.name) : ''}:${Math.ceil(p.hp)}/${p.maxHp}:${p.sitting}${p.fighting}`).join('|');
+    const sig = pets.map((p) => `${p.icon ?? p.kind}${p.name ? msg(p.name) : ''}:${Math.ceil(p.hp)}/${p.maxHp}:${p.sitting}${p.fighting}`).join('|') + `+${fresh}`;
     if (sig === this.petSig) return;   // nothing changed: skip the DOM churn
     this.petSig = sig;
     this.petsEl.classList.remove('hidden');
     this.petsEl.innerHTML = '';
+    if (fresh) { const n = el('div', 'pet-row pet-fresh', this.petsEl); n.appendChild(icon('paw')); put(el('span', '', n), m('New on your pet page: {n}', { n: fresh })); }
     for (const p of pets) {
       const row = el('div', `pet-row${p.fighting ? ' fighting' : ''}`, this.petsEl);
-      const icon = el('div', 'pet-icon', row);
+      const face = el('div', 'pet-icon', row);
       const sprite = this.atlas.sprite(p.icon ?? `mob_catcher_filled_${p.kind}`);
       if (!sprite) { // a tame animal, not an orb-kept one: a paw print
         const c = document.createElement('canvas');
@@ -1210,14 +1263,14 @@ export class HUD {
         for (const [x, y, w, h] of [[4, 6, 4, 4], [3, 7, 6, 2], [1, 4, 2, 2], [4, 2, 2, 2], [6, 2, 2, 2], [9, 4, 2, 2]]) ctx.fillRect(x, y, w, h);
         c.style.width = c.style.height = '24px';
         c.style.imageRendering = 'pixelated';
-        icon.appendChild(c);
+        face.appendChild(c);
       } else {
         const c = document.createElement('canvas');
         c.width = 24; c.height = 24;
         const ctx = c.getContext('2d')!;
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(sprite, 0, 0, 16, 16, 0, 0, 24, 24);
-        icon.appendChild(c);
+        face.appendChild(c);
       }
       const meta = el('div', 'pet-meta', row);
       const label = el('div', 'pet-name', meta);
@@ -1260,52 +1313,93 @@ export class HUD {
     this.debugEl.innerHTML = lines.map((l) => `<span>${l}</span>`).join('<br>');
   }
 
+  /** With a mouse the map in the corner grows with the window (touch screens
+   *  have fixed sizes, see style.css), and its picture with it: a block a pixel. */
+  private sizeMinimap(): void {
+    const w = window.innerWidth, h = window.innerHeight, c = this.minimapCanvas, touch = touchUI();
+    const part = [0.13, 0.2, 0.3][this.settings.map];
+    const size = touch ? 96 : Math.round(Math.max(96, Math.min(h * part, w * part * 0.75, 420)));
+    const px = size > 120 ? 192 : 96;
+    document.documentElement.style.setProperty('--map', `${size}px`);
+    c.style.imageRendering = (size * window.devicePixelRatio) % px < 0.01 || px === 96 ? 'pixelated' : 'auto';
+    if (c.width === px) return;
+    c.width = c.height = px;
+    this.minimapImg = this.minimapBase = null;
+    this.minimapRow = 0; this.minimapAt = '';
+  }
+
+  /** The key that opens the whole map, shown in the small one's corner (null: none). */
+  setMapKey(label: string | null): void {
+    this.minimapKey.textContent = label ?? '';
+    setClass(this.minimapKey, 'hidden', !label);
+  }
+
+  private flagPic: HTMLCanvasElement | null = null;
+  /** How far it still is to the flag, in the small map's corner (-1: there is none). */
+  setMapFar(n: number): void {
+    if (n === this.minimapFarN) return;
+    this.minimapFarN = n;
+    setClass(this.minimapFar, 'hidden', n < 0);
+    if (n >= 0) put(this.minimapFar, '{n} m', { n });
+  }
+
   /** Show the minimap chrome only while carrying a compass (or in creative). */
   setMinimapVisible(visible: boolean): void {
     setClass(this.minimapEl, 'hidden', !visible);
+    if (this.root.classList.contains('has-minimap') === visible) return;
     setClass(this.root, 'has-minimap', visible);
+    this.placeStacks();
   }
 
   /** Redraw the minimap: a top-down block sample around the player, a facing
    *  arrow, and compass/clock text readouts. */
   private minimapImg: ImageData | null = null;
-  private minimapHeights = new Int16Array(96);
+  private minimapHeights = new Int16Array(192);
   private minimapRow = 0;
   /** the last whole map, drawn under the arrow */
   private minimapBase: HTMLCanvasElement | null = null;
+  /** the block in the middle of it */
+  private minimapMid: [number, number] = [0, 0];
   private minimapX = 0;
   private minimapZ = 0;
   /** where, when and how it was last drawn */
   private minimapAt = '';
   private minimapT0 = 0;
   private minimapYaw = NaN;
+  private minimapWay = '';
+  private minimapFar!: HTMLElement;
+  private minimapFarN = -1;
   /** Called about 18 times a second. The map is sampled in quarters (a whole
    *  one is thousands of columns, too much for one frame), and only when there
    *  is news: a step, or a second gone by (land coming in, blocks changed).
+   *  (A big one has four times the columns and takes four times the turns.)
    *  Nothing at all is drawn while the player stands and looks ahead. */
   updateMinimap(
     px: number, pz: number, yaw: number,
     /** surface at a column: writes rgb (0..255) + height into `out`; false = not loaded */
     sample: (wx: number, wz: number, out: { r: number; g: number; b: number; h: number }) => boolean,
-    gates: readonly GateMark[] = [],
+    gates: readonly GateMark<GateId | 'nether'>[] = [],
+    /** the flag, and the way there from where you are */
+    way: { x: number; z: number }[] = [], wayKey = '',
   ): void {
     const at = `${Math.floor(px)},${Math.floor(pz)},${getLang()}`, now = performance.now();
     const sampling = this.minimapRow > 0 || at !== this.minimapAt || now - this.minimapT0 > 1000;
-    if (!sampling && Math.abs(yaw - this.minimapYaw) < 0.01) return;
+    if (!sampling && Math.abs(yaw - this.minimapYaw) < 0.01 && wayKey === this.minimapWay) return;
+    this.minimapWay = wayKey;
     if (sampling && this.minimapRow === 0) { this.minimapAt = at; this.minimapT0 = now; }
     this.minimapYaw = yaw;
     const ctx = this.minimapCanvas.getContext('2d')!;
-    const W = 96, RADIUS = 48, SCALE = 2; // 1 pixel per 2 blocks -> 96-block view
+    const W = this.minimapCanvas.width, k = W / 96, SCALE = 2 / k; // 192 blocks across
     const first = !this.minimapImg;
     const img = this.minimapImg ??= ctx.createImageData(W, W);
     const d = img.data;
     const up = this.minimapHeights; // the row above (north), for relief shading
     const s = { r: 0, g: 0, b: 0, h: 0 };
     if (this.minimapRow === 0) {
-      this.minimapX = Math.floor(px) - RADIUS * SCALE; this.minimapZ = Math.floor(pz) - RADIUS * SCALE;
+      this.minimapX = Math.floor(px) - 96; this.minimapZ = Math.floor(pz) - 96;
     }
     const x0 = this.minimapX, z0 = this.minimapZ;
-    const rowEnd = !sampling ? 0 : first ? W : this.minimapRow + W / 4;
+    const rowEnd = !sampling ? 0 : first ? W : this.minimapRow + 2304 / W;
     for (let py = this.minimapRow; py < rowEnd; py++) {
       const wz = z0 + py * SCALE;
       for (let pxx = 0; pxx < W; pxx++) {
@@ -1316,22 +1410,38 @@ export class HUD {
         }
         // vanilla map relief: lighter where the ground rises from the north
         const prev = py > 0 ? up[pxx] : -1;
-        const k = prev < 0 ? 1 : s.h > prev ? 1.14 : s.h < prev ? 0.82 : 1;
+        const hill = prev < 0 ? 1 : s.h > prev ? 1.14 : s.h < prev ? 0.82 : 1;
         up[pxx] = s.h;
-        d[o] = Math.min(255, s.r * k); d[o + 1] = Math.min(255, s.g * k); d[o + 2] = Math.min(255, s.b * k); d[o + 3] = 255;
+        d[o] = Math.min(255, s.r * hill); d[o + 1] = Math.min(255, s.g * hill); d[o + 2] = Math.min(255, s.b * hill); d[o + 3] = 255;
       }
     }
     this.minimapRow = rowEnd % W;
     if (sampling && this.minimapRow === 0) {
       const base = this.minimapBase ??= Object.assign(document.createElement('canvas'), { width: W, height: W });
       base.getContext('2d')!.putImageData(img, 0, 0);
+      this.minimapMid = [x0 + 96, z0 + 96];
     }
-    ctx.drawImage(this.minimapBase!, 0, 0);
+    // (you have walked on since it was drawn: it moves along under the arrow)
+    const [mx, mz] = this.minimapMid;
+    ctx.fillStyle = '#28282c';
+    ctx.fillRect(0, 0, W, W);
+    ctx.drawImage(this.minimapBase!, Math.round((mx - Math.floor(px)) / SCALE), Math.round((mz - Math.floor(pz)) / SCALE));
+    if (way.length > 1) drawWay(ctx, way.map((q) => ({ x: W / 2 + (q.x - px) / SCALE, y: W / 2 + (q.z - pz) / SCALE })), 5 * k, 0.75 * k, 9 * k);
     drawGates(ctx, gates, W, px, pz, 1 / SCALE, 18);
+    if (way.length > 1) {
+      // (further off than the map goes: at its rim, on the line to it)
+      const f = way[way.length - 1], dx = (f.x - px) / SCALE, dz = (f.z - pz) / SCALE, over = Math.max(1, Math.abs(dx) / (W / 2 - 7 * k), Math.abs(dz) / (W / 2 - 9 * k)), pic = this.flagPic ??= flagPicture(1);
+      // (its foot stands on the spot)
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(pic, Math.round(W / 2 + dx / over - 1.5 * k), Math.round(W / 2 + dz / over - (over > 1 ? 5.5 : 10) * k), 9 * k, 11 * k);
+      ctx.imageSmoothingEnabled = true;
+    }
     // player arrow at center (pointing the look direction)
     const ang = yaw; // player yaw; 0 = -z (north)
     ctx.save();
-    ctx.translate(RADIUS, RADIUS);
+    ctx.scale(k, k);
+    ctx.save();
+    ctx.translate(48, 48);
     ctx.rotate(-ang);
     ctx.fillStyle = '#000000';
     ctx.beginPath();
@@ -1344,11 +1454,12 @@ export class HUD {
     ctx.restore();
     // north marker
     ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.fillRect(RADIUS - 5, 1, 10, 10);
+    ctx.fillRect(43, 1, 10, 10);
     ctx.fillStyle = '#ff5555';
     ctx.font = 'bold 9px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(t('N##north on the map'), RADIUS, 9);
+    ctx.fillText(t('N##north on the map'), 48, 9);
+    ctx.restore();
   }
 
   // --- world info chip + biome titles ------------------------------------------
@@ -1359,6 +1470,13 @@ export class HUD {
   private biomeSince = 0;
   /** when each biome's title last showed (walking its edge shouldn't repeat it) */
   private biomeSeen = new Map<string, number>();
+
+  /** Is the guide, a hint or another card up? Then a place name waits (one
+   *  thing to read at a time). Set by the game. */
+  speaking: () => boolean = () => false;
+  private titleUntil = 0;
+  /** a place name is on the screen (hints wait for it in turn) */
+  get titleUp(): boolean { return performance.now() < this.titleUntil; }
 
   /** Called a few times a second while playing. */
   updateInfo(i: WorldInfo): void {
@@ -1391,10 +1509,13 @@ export class HUD {
     }
     // a biome has to hold for a moment before it gets its title
     const now = performance.now();
+    if (now > this.titleUntil) this.biomeTitleEl.classList.remove('show');
     if (pretty !== this.biomeNext) { this.biomeNext = pretty; this.biomeSince = now; return; }
     if (pretty === this.biomeNow || now - this.biomeSince < 1400) return;
+    if (!s.biomes || now - (this.biomeSeen.get(pretty) ?? -1e9) < 120_000) { this.biomeNow = pretty; return; }
+    if (this.speaking() || this.advToastEl?.classList.contains('show')) return; // its turn comes when that is gone
     this.biomeNow = pretty;
-    if (!s.biomes || now - (this.biomeSeen.get(pretty) ?? -1e9) < 120_000) return;
+    this.titleUntil = now + 4200;
     this.biomeSeen.set(pretty, now);
     put(this.biomeTitleEl, pretty);
     this.biomeTitleEl.classList.remove('show');
@@ -1411,12 +1532,11 @@ export class HUD {
     this.toastTimer = setTimeout(() => this.toastEl.classList.remove('show'), 2600);
   }
 
-  // --- advancement toasts + panel ------------------------------------------
+  // --- advancement toasts ------------------------------------------
 
   private advToastEl: HTMLElement | null = null;
   private advToastQueue: { icon: string; label: string | Msg }[] = [];
   private advToastTimer: ReturnType<typeof setTimeout> | null = null;
-  private advPanel: HTMLElement | null = null;
 
   /** Queue an advancement unlock toast (slides in from the right). */
   showAdvancementToast(icon: string, label: string | Msg): void {
@@ -1432,7 +1552,9 @@ export class HUD {
       return;
     }
     if (!this.advToastEl) {
-      this.advToastEl = el('div', 'adv-toast', this.root);
+      // (first in its stack: a hint after it makes room, see style.css)
+      this.advToastEl = el('div', 'adv-toast');
+      hudStack(this.root, 'mid').prepend(this.advToastEl);
       this.advToastEl.setAttribute('role', 'status');
     }
     this.advToastEl.innerHTML = '';
@@ -1448,34 +1570,6 @@ export class HUD {
       if (this.advToastEl) this.advToastEl.classList.remove('show');
       this.advToastTimer = setTimeout(() => this.advanceAdvancementToast(), 600);
     }, 4000);
-  }
-
-  /** Toggle the advancement list panel. */
-  toggleAdvancements(list: { icon: string; label: string; desc: string; done: boolean }[]): void {
-    if (this.advPanel) { this.hideAdvancements(); return; }
-    this.advPanel = el('div', 'overlay', this.root);
-    this.advPanel.id = 'adv-panel';
-    const panel = el('div', 'mc-panel', this.advPanel);
-    const head = el('div', 'ctr-header', panel);
-    const done = list.filter((a) => a.done).length;
-    txt('h2', 'panel-title', head, 'Advancements');
-    put(el('span', 'adv-count', head), '{done} of {n}', { done, n: list.length });
-    closeKey(head, () => { this.audio.play('click'); this.hideAdvancements(); });
-    const prog = el('div', 'adv-progress', panel);
-    const pf = el('div', 'fill', prog);
-    pf.style.width = `${list.length ? Math.round((done / list.length) * 100) : 0}%`;
-    const listEl = el('div', 'adv-list', panel);
-    for (const a of list) {
-      const row = el('div', `adv-row${a.done ? ' done' : ''}`, listEl);
-      const ic = el('span', 'adv-row-icon', row);
-      if (a.done) ic.textContent = a.icon;
-      else ic.appendChild(icon('lock'));
-      const text = el('div', 'adv-row-text', row);
-      const name = el('div', 'adv-row-name', text);
-      put(name, a.label);
-      const desc = el('div', 'adv-row-desc', text);
-      put(desc, a.desc);
-    }
   }
 
   /** In-menu confirm dialog (world delete, etc.). Enter confirms, Esc cancels. */
@@ -1506,15 +1600,6 @@ export class HUD {
     document.addEventListener('keydown', this.confirmKey, true);
     if (!touchUI()) setTimeout(() => no.focus(), 0);
   }
-
-  hideAdvancements(): void {
-    if (!this.advPanel) return;
-    this.advPanel.remove();
-    this.advPanel = null;
-    this.onCloseAdvancements();
-  }
-
-  isAdvancementsOpen(): boolean { return this.advPanel !== null; }
 
   // =========================================================================
   // Loading screen
@@ -1625,7 +1710,8 @@ export class HUD {
     key(grid, 'Options…', () => this.openOptions(), a, 'pause-options', 'gear');
     key(grid, 'Controls…', () => this.toggleControls(), a, '', 'keys');
     // the ways in that a phone has no keys for (L, F2, F1)
-    key(grid, 'Advancements', () => this.pauseH?.onAdvancements(), a, '', 'trophy');
+    const book = key(grid, 'Almanac', () => this.pauseH?.onBook(), a, '', 'book');
+    this.pauseSyncers.push(() => { const n = !!this.pauseH?.bookNews(); book.classList.toggle('news', n); if (n) putAttr(book, 'title', 'Something new'); else book.removeAttribute('title'); });
     key(grid, 'Pets', () => this.onPets(), a, '', 'paw');
     key(grid, 'Screenshot', () => this.pauseH?.onScreenshot(), a, '', 'camera');
     key(grid, 'Hide HUD', () => this.pauseH?.onHideHud(), a, '', 'eye');
@@ -1637,8 +1723,17 @@ export class HUD {
         setTimeout(() => { relabel(save, 'Save Game'); save.disabled = false; }, 1200);
       });
     }, a, '', 'save');
-    const out = key(panel, 'Leave the Rift', () => this.pauseH?.onLeaveRift?.(), a, 'wide', 'door');
-    this.pauseSyncers.push(() => { out.classList.toggle('hidden', !this.pauseH?.onLeaveRift); relabel(out, this.pauseH?.riftHome === false ? 'Leave This Run' : 'Leave the Rift'); });
+    // (in a rift: wherever you have got stuck, the last camp is one press away)
+    const rift = el('div', 'pause-rift', panel), camp = key(rift, 'Back to the Last Camp', () => this.pauseH?.onLastCamp?.(), a, 'camp-btn', 'undo');
+    const out = key(rift, 'Leave the Rift', () => this.pauseH?.onLeaveRift?.(), a, '', 'door');
+    this.pauseSyncers.push(() => { rift.classList.toggle('hidden', !this.pauseH?.onLeaveRift); camp.classList.toggle('hidden', !this.pauseH?.onLastCamp); relabel(out, this.pauseH?.riftHome === false ? 'Leave This Run' : 'Leave the Rift'); });
+    const full = key(grid, '', () => { if (isFullscreen()) exitFullscreen(); else enterFullscreen(); }, a, 'pause-full', 'fs');
+    const syncFull = (): void => {
+      setClass(full, 'hidden', touchUI() || !canFullscreen());
+      relabel(full, isFullscreen() ? 'Leave Fullscreen' : canLockKeys() ? 'Fullscreen (F11), Ctrl sprints there' : 'Fullscreen (F11)');
+    };
+    this.pauseSyncers.push(syncFull);
+    document.addEventListener('fullscreenchange', syncFull);
     const foot = el('div', 'pause-foot', panel);
     const modeBtn = key(foot, '', () => this.pauseH?.onToggleMode(), a, '', 'mode');
     this.pauseSyncers.push(() => relabel(modeBtn, this.pauseMode === 'survival' ? 'Game Mode: Survival' : 'Game Mode: Creative'));
@@ -1661,6 +1756,8 @@ export class HUD {
     this.options?.sync();
   }
 
+  /** Something the menu shows has changed under it. */
+  refreshPause(): void { if (this.pauseBuilt) this.syncPauseUi(); }
   hidePause(): void { this.pauseEl.classList.add('hidden'); this.closeOptions(); }
   isPauseOpen(): boolean { return !this.pauseEl.classList.contains('hidden'); }
 
@@ -2910,7 +3007,7 @@ export class HUD {
         const craftOnce = (): number => {
           for (let i = 0; i < view.craftGrid.length; i++) {
             const s = view.craftGrid[i];
-            if (s) { s.count--; if (s.count <= 0) view.craftGrid[i] = null; }
+            if (s && !(s.id >= I.RED_DYE && s.id <= I.BLACK_DYE && def(result.id).block && this.freeDye())) { s.count--; if (s.count <= 0) view.craftGrid[i] = null; }
           }
           this.onCraft(result.id);
           return result.count;

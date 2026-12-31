@@ -4,6 +4,7 @@
 // Compass readout (a needle + distance to the portal you last used).
 
 import { setStyle } from './frameDom';
+import { hudStack } from './hudStack';
 import { t } from '../i18n';
 
 const SW = 128, SH = 72; // swirl canvas; CSS scales it smoothly to the screen
@@ -58,7 +59,7 @@ export class NetherOverlay {
     this.needle.width = 32; this.needle.height = 32;
     this.compassText = document.createElement('div');
     this.compassEl.append(this.needle, this.compassText);
-    root.appendChild(this.compassEl);
+    hudStack(root, 'mid').appendChild(this.compassEl);
   }
 
   /** Edge tint: `css` is an rgba() for the rim, or null to fade it away. */

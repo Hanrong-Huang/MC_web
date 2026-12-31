@@ -42,7 +42,7 @@ export class Brush {
     run.host.renderer.triggerSwing(); run.sfx('splash');
     for (let i = 0, c = particles.amount(30); i < c; i++) {
       const a = Math.random() * 6.28, q = Math.sqrt(Math.random()), s = 0.18 + Math.random() * 0.2, ex = x + Math.cos(a) * q * RX * 0.8, ey = y + Math.sin(a) * q * RY * 0.8;
-      particles.add({ kind: P.DOT, x: x0, y: y0, z: p.pos.z + Math.random() * 1.4 - 0.3, vx: (ex - x0) / s, vy: (ey - y0) / s, vz: 0, life: s, size: 0.3, grow: 0.14 + Math.random() * 0.25, r: 0.02, g: 0.022, b: 0.03, a: 0.92, lit: LIT.SELF, inT: 0, outT: 0.05 });
+      particles.add({ kind: P.INK, x: x0, y: y0, z: p.pos.z + Math.random() * 1.4 - 0.3, vx: (ex - x0) / s, vy: (ey - y0) / s, vz: 0, life: s, size: 0.186, grow: (0.14 + Math.random() * 0.25) * 0.62, r: 0.02, g: 0.022, b: 0.03, a: 0.92, lit: LIT.SELF, inT: 0, outT: 0.05 });
     }
     return true;
   }

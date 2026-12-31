@@ -1,8 +1,9 @@
 // 2, the turning street. You walk round a tower and time walks with you, as in
-// the clocktower; but here gravity goes by the clock. From six to twelve the
-// street stands on its head: everybody falls to the other one, you, the
-// creatures and the houses, one after the other. Bells along the way put the
-// hour on or back; the great ones turn it by six.
+// the clocktower long ago; but here gravity goes by the clock. From six to
+// twelve the street stands on its head: everybody falls to the other one, you,
+// the creatures and the houses, one after the other. Bells along the way put the
+// hour on or back; the great ones turn it by six. Held, the button takes back the
+// last seconds, and with them the hour and the way things fall (steps.ts).
 //
 // The guards, their time and the batches things are drawn with are the
 // clocktower's (rifts/clock).
@@ -15,14 +16,17 @@ import type { Spot } from '../build';
 import { Draw, T } from '../clock/draw';
 import { KINDS, Pack, setPack, type FoeId } from '../clock/foes';
 import { HOUR, px, pz, R, rnd, sOf } from '../clock/plan';
-import { Time } from '../clock/time';
+import { Stop } from '../clock/stop';
+import type { Goal } from '../run/Level';
+import { RiftUI } from '../run/UI';
 import type { Actor } from '../run/Actors';
 import type { Run } from '../run/Run';
 import type { Shot } from '../run/View';
-import { hearts, treasure } from './kit';
+import { hearts, Sand, treasure } from './kit';
 import { BELLS, EXIT, FIGHTS, FIRST, groundAt, LANES, RUSH, TREAT, TURNERS } from './ring';
 import { NightSky } from './sky';
 import { air, Stage } from './stage';
+import { Steps } from './steps';
 
 const WAVES: Partial<Record<FoeId, number>>[][] = [
   [{ guard: 2 }, { guard: 3, beetle: 1 }, { beetle: 3, guard: 1 }],
@@ -38,7 +42,12 @@ interface Bell { s: number; lane: number; worth: number; ring: number; rest: num
 export class Street extends Stage {
   readonly air = air([0.045, 0.05, 0.14], [0.012, 0.018, 0.075], [0.2, 0.09, 0.11], [0.3, 0.27, 0.34], [0.56, 0.52, 0.68], [0, 0, 0], 28, 95);
   override tune = 2;
-  readonly time = new Time();
+  readonly time = new Steps();
+  private stop: Stop;
+  override get feat(): Stop { return this.stop; }
+  private sand = new Sand();
+  /** the button went down since the last frame, and has hold of time */
+  private asked = 0; private held = false;
   readonly draw: Draw;
   readonly pack: Pack;
   private sky: NightSky;
@@ -67,11 +76,12 @@ export class Street extends Stage {
     super(run);
     this.draw = new Draw(run.scene);
     this.sky = new NightSky(run.scene);
-    this.pack = new Pack(run); setPack(run, this.pack);
+    this.pack = new Pack(run, this.time); setPack(run, this.pack);
+    this.stop = new Stop(run);
     this.shot = this.frame();
     this.cues = [
       { id: 's-six', when: () => run.t > 1.5 && this.s > 8 && this.did.over === 0, done: () => this.did.over > 0, text: () => m('Walk right and time runs on. From six to twelve the street stands on its head') },
-      { id: 's-back', when: () => this.did.over > 0 && this.s > 30 && this.s < 46 && run.t < 40, done: () => this.s > 47, text: () => m('Walk back past the line and you come down again') },
+      { id: 's-back', when: () => this.did.over > 0 && this.s > 30 && this.s < 46 && run.t < 40, done: () => this.s > 47, text: (t) => { if (t) run.ui.glow(true); return m('Walk back past the line, or hold {key} and time runs back: you come down again', { key: RiftUI.press(m('the clock button')) }); } },
       { id: 's-house', when: () => this.s > 71 && this.s < 84 && this.up < 0, done: () => this.s > 88, text: () => m('Houses lie down for you at their hour. Keep going') },
       { id: 's-bell', when: () => this.s > 94 && this.s < 105 && this.up < 0, done: () => this.did.bells > 0, text: () => m('Strike the bell: an hour goes by') },
       { id: 's-great', when: () => this.fights[1].state === 'on' && this.did.great === 0, done: () => this.did.great > 0, text: () => m('The great bell is worth six hours. Everybody falls') },
@@ -106,7 +116,7 @@ export class Street extends Stage {
   }
 
   /** Gravity goes by the clock. */
-  private turn(): void {
+  private turn(back = false): void {
     const run = this.run, p = run.player, want = this.day >= 6 ? -1 : 1;
     if (want === this.up) return;
     this.up = want; this.turnT = 0; this.turnS = this.s;
@@ -114,8 +124,9 @@ export class Street extends Stage {
     run.sfx(want < 0 ? 'flip' : 'flipBack');
     run.shake(0.25, 0.1);
     if (p.up !== want) { run.flip.ready = true; run.flip.turn(); }
-    for (const a of run.actors.list) if (!a.dead && a.up !== want) { a.turn(); a.n.fell = 1; a.stun = Math.max(a.stun, 1); a.n.tok = 0; a.enter('idle'); }
-    this.pack.arrows.length = 0;
+    // (taken back, they go where they came from by themselves: clock/past.ts)
+    if (!back) for (const a of run.actors.list) if (!a.dead && a.up !== want) { a.turn(); a.n.fell = 1; a.stun = Math.max(a.stun, 1); this.pack.free(a, 0.4); a.enter('idle'); }
+    if (!back) { this.pack.arrows.length = 0; for (const w of this.pack.waves) w.on = false; }
   }
 
   // --- setting up -------------------------------------------------------------------------------------------
@@ -125,7 +136,7 @@ export class Street extends Stage {
     this.done = false;
     this.pack.clear(); this.pack.a = -1e9; this.pack.b = 1e9;
     for (const f of this.fights) { f.state = 'wait'; f.wave = -1; f.queue.length = 0; f.k = 0; }
-    this.time.h = FIRST; this.time.flow = 0; this.owed = 0;
+    this.time.stop(); this.time.set(FIRST); this.time.flow = 0; this.owed = 0; this.asked = 0; this.held = false;
     this.s = 2; this.up = 1; this.turnT = 9; this.rush = false;
     this.safe = { s: 2, y: LANES[0][0], up: 1, h: FIRST };
     for (const b of this.bells) b.ring = b.rest = 0;
@@ -146,11 +157,15 @@ export class Street extends Stage {
     else if (this.rush && now > RUSH[1]) this.rush = false;
     const by = Math.max(-1, Math.min(1, this.owed)) * Math.min(1, dt * 7) + Math.sign(this.owed) * Math.min(Math.abs(this.owed), dt * 1.5);
     const put = Math.abs(by) > Math.abs(this.owed) ? this.owed : by;
-    this.owed -= put;
-    this.time.walk(ds * (this.rush ? 3 : 1), dt);
-    this.time.h += put;
-    if (put !== 0) this.time.flow = Math.sign(put) * Math.max(Math.abs(this.time.flow), 0.6);
-    this.turn();
+    if (!this.run.great.on) this.owed -= put;
+    const run = this.run, still = run.great.on, fight = this.fights.some((f) => f.state === 'on');
+    this.asked = Math.max(0, this.asked - dt);
+    const want = !p.dead && !still && run.host.playing() && (this.asked > 0 || run.holding);
+    if (this.time.walk(dt, still ? 0 : ds, this.rush ? 3 : 1, still ? 0 : put, still ? 0 : this.pace_, want, fight)) this.pack.turned();
+    else if (this.held && !this.time.back) { this.pack.released(); if (want) run.sfx('flipDud'); }
+    this.held = this.time.back;
+    if (this.held) this.owed = 0;
+    this.turn(this.held);
     // houses that lie flat
     const soles = p.up > 0 ? p.pos.y : p.pos.y + p.box.h;
     for (let i = 0; i < TURNERS.length; i++) {
@@ -177,7 +192,7 @@ export class Street extends Stage {
     this.turnT += real;
     this.pack.s = this.s; this.pack.y = p.pos.y;
     this.breath(dt);
-    this.pack.update(dt, this.time.flow, this.pace_);
+    this.pack.update(run.great.on ? 0 : this.time.step, dt);
     // a blade that meets a bell rings it
     const age = run.host.renderer.swingAge(), hit = age < this.swung, dir = this.facing();
     this.swung = age;
@@ -207,8 +222,9 @@ export class Street extends Stage {
   /** The creatures' time is yours (as in the clocktower); a swing or a leap gives them a little. */
   private breath(dt: number): void {
     const run = this.run, p = run.player, swing = run.host.renderer.swingAge() < 0.42 ? 0.8 : 0, up = !p.onGround ? 0.35 : 0;
-    this.pace_ = damp(this.pace_, Math.max(0.06, this.time.flow, swing, this.time.flow < -0.1 ? 0 : up), 14, dt);
-    for (const a of run.actors.list) if (a.dead || a.age < 0.36 || a.n.fell) a.update(run, dt * (1 - Math.min(1, this.pace_)));
+    this.pace_ = damp(this.pace_, Math.max(0.06, Math.min(1, this.time.flow), swing, this.time.flow < -0.1 ? 0 : up), 14, dt);
+    const k = 1 - this.pace();
+    if (k > 0) for (const a of run.actors.list) if (a.dead || (!this.held && (a.age < 0.36 || a.n.fell))) a.update(run, dt * k);
   }
 
   private fight(f: Fight, waves: Partial<Record<FoeId, number>>[], dt: number): void {
@@ -267,6 +283,7 @@ export class Street extends Stage {
     this.line(d, s, lo, hi);
     this.dial(d, s, (lo + hi) / 2);
     this.pack.draw(d); d.plain();
+    this.feat.draw(d, s, R, false); this.sand.draw(d, this.time, this.run.player.pos, !this.run.player.dead, { s, r: R + 0.75 });
     if (this.done) d.glowAt(EXIT, lo + 1.5, R, 3, 0.6, 0.45, 0.2);
     d.glowAt(s, this.run.player.pos.y + 1, R + 1.4, 2.4, 0.22, 0.16, 0.12);
     d.end();
@@ -363,20 +380,28 @@ export class Street extends Stage {
 
   // --- what the run asks ---------------------------------------------------------------------------------------------------
 
-  /** Walking is the rule here: the key only tells the hour. */
-  override ability(): boolean { const h = Math.floor(this.day) || 12; this.run.sfx('hour', { vol: 0.4 }); this.run.host.toast(m('{h} o\'clock in the street', { h })); return true; }
-  override get charged(): boolean { return true; }
+  override goal(): Goal | null {
+    if (this.fights.some((f) => f.state === 'on')) return { id: 'fight', text: m('Beat them all and the way opens') };
+    if (this.done) return null;
+    const over = this.lane === 0, end = over ? 153.5 : EXIT, s = Math.min(end, this.s + 11);
+    if (over && this.s > 149.5) return { id: 's-up', text: m('Turn the street over and fall up to the next one'), at: { x: px(153.5), y: LANES[1][0], z: pz(153.5) }, straight: true };
+    return { id: over ? 's-1' : 's-2', text: over ? m('Go round the tower, on whichever street is down') : m('On along the upper lane'), at: { x: px(s), y: this.run.player.pos.y, z: pz(s) }, left: Math.max(0, end - this.s), straight: true };
+  }
+
+  /** Held, time runs back. */
+  override ability(): boolean { if (this.run.view.moving || this.run.great.on) return false; if (this.time.sand <= 0.05) { this.run.sfx('flipDud'); return false; } this.asked = 0.1; return true; }
+  override get charged(): boolean { return this.time.sand > 0.05; }
   override get glyph(): string { return 'clock'; }
-  override pace(): number { return this.pace_; }
+  override pace(): number { return this.held ? 0 : Math.min(1, this.pace_); }
   override mood(): Partial<Mood> { return this.heard; }
   override bounds(): [number, number] { const lane = this.lane; return lane ? [50, 88] : [31, this.s > 149 ? 99 : 58]; }
   override rescue(): Spot & { up?: 1 | -1 } {
     const f = this.safe;
-    this.time.h = f.h; this.owed = 0; this.up = f.up; this.turnT = 9; this.s = f.s;
+    this.time.set(f.h); this.owed = 0; this.up = f.up; this.turnT = 9; this.s = f.s;
     return { x: px(f.s), y: f.y, z: pz(f.s), yaw: -f.s / R, up: f.up };
   }
-  override beaten(a: Actor): void { a.n.tok = 0; }
-  dispose(): void { this.run.view.flat = false; this.pack.clear(); this.draw.dispose(); this.sky.dispose(); }
+  override beaten(a: Actor): void { a.n.tok = 0; this.time.give(0.8); }
+  dispose(): void { this.feat.stop(); this.run.view.flat = false; this.pack.clear(); this.draw.dispose(); this.sky.dispose(); }
 }
 const HOUSE = 5.6;
 const COL: [number, number, number][] = [[1.05, 0.62, 0.42], [0.62, 0.82, 0.95], [1.1, 0.95, 0.55], [0.7, 0.9, 0.62], [0.95, 0.72, 0.82], [1.05, 1, 0.92]];

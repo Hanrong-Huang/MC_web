@@ -51,6 +51,10 @@ export interface PetData {
   home?: Spot;
   /** the day it last brought a present */
   gift?: number;
+  /** caught, and nobody has been told yet (the orb was still on its way) */
+  nu?: boolean;
+  /** when and where it was caught: the day, and the name of the place */
+  met?: { d: number; p: string };
   /** what a cat carries (only the filled places) */
   bag?: BagSave;
 }
@@ -116,6 +120,10 @@ export class Pets {
   onChange: () => void = () => {};
   /** days since the world began, with the time of day as the fraction (0.5 = sunset) */
   clock: () => number = () => 0.25;
+  /** the name of the place you are in now (a text of the game) */
+  placeNow: () => string = () => '';
+  /** an orb is closing on one of these: its card will be wanted in a moment */
+  onHeld: (sp: string) => void = () => {};
   /** may pets come into the rift you are in? (only a cleared one) */
   riftOpen: () => boolean = () => false;
   /** open a cat's bag on the screen */
@@ -170,23 +178,33 @@ export class Pets {
   add(species: string, level = 1, more: Partial<Omit<PetData, 'bag'>> = {}): Pet | null {
     if ((this.full() && !speciesOf(species).boss) || !playable(species) || (speciesOf(species).forms.length === 1 && !CAPTURABLE.has(species))) return null;
     const lvl = clampInt(level, 1, MAX_LEVEL, 1);
-    const p: Pet = { id: ++this.ids, sp: species, form: lvl >= 10 && speciesOf(species).forms.length > 1 ? 1 : 0, lvl, xp: 0, hp: petHealth(lvl), ...more };
+    const p: Pet = { id: ++this.ids, sp: species, form: lvl >= 10 && speciesOf(species).forms.length > 1 ? 1 : 0, lvl, xp: 0, hp: petHealth(species, lvl), met: this.now(), ...more };
     this.list.push(p);
     this.onChange();
     return p;
   }
 
+  /** The day and the place. (A shared world counts no days: its clock runs in the millions.) */
+  private now(): { d: number; p: string } { const d = Math.floor(this.clock()) + 1; return { d: d > 1e5 ? 0 : d, p: this.placeNow() }; }
+
   /** An orb closed on this one. */
   caught(e: Entity): Pet | null {
-    return this.add(speciesFor(e.kind as string), 1, e.variant ? { v: e.variant } : {});
+    this.onHeld(speciesFor(e.kind as string));
+    return this.add(speciesFor(e.kind as string), 1, { nu: true, ...(e.variant ? { v: e.variant } : {}) });
   }
 
-  /** The orb clicked shut: say so, and let the pet out if there is room beside you. */
+  /** The orb is home again with someone in it: show who. It stays on the pet page
+   *  until it is called out. */
   settle(p: Pet): void {
-    const out = this.refuse(p) === null;
-    if (out) this.callOut(p);
-    this.h.onToast?.(m(out ? 'Captured {mob}! It comes along with you.' : 'Captured {mob}! It waits on your pet page.', { mob: this.nameOf(p) }));
+    const fresh = !this.list.some((o) => o !== p && o.sp === p.sp);
+    this.unseen++; delete p.nu;
+    if (this.onCaught) this.onCaught(p, fresh, !!speciesOf(p.sp).boss);
+    else this.h.onToast?.(m('Captured {mob}! It waits on your pet page.', { mob: this.nameOf(p) }));
   }
+  onCaught: ((p: Pet, fresh: boolean, boss: boolean) => void) | null = null;
+  /** caught since the page was last open */
+  unseen = 0;
+  private told = false;
 
   /** Orbs with a creature inside, from older saves: each becomes a pet. */
   openOrbs(inv: Inventory): void {
@@ -320,7 +338,7 @@ export class Pets {
     e.tamed = true;
     e.ownerName = 'player';
     e.pet = p;
-    e.hp = Math.max(1, Math.min(petHealth(p.lvl), p.hp));
+    e.hp = Math.max(1, Math.min(petHealth(p.sp, p.lvl), p.hp));
     e.yaw = e.visYaw = this.h.player?.yaw ?? 0;
     e.sitting = !!p.stay && !this.atHome(p);
     if (e.shadow && this.floats(e.kind as string)) e.shadow.visible = false;
@@ -376,6 +394,7 @@ export class Pets {
     this.skills.update(dt);
     this.whale.update(dt);
     this.owl.update(dt);
+    if (!this.told) { this.told = true; for (const p of [...this.list]) if (p.nu) this.settle(p); } // (the game was closed while its orb still shook)
     if (!this.list.length) return;
     this.ray.update(dt);
     this.carp.update(dt);
@@ -405,9 +424,9 @@ export class Pets {
       }
       if (p.rest) {
         p.rest = Math.max(0, p.rest - step);
-        if (!p.rest) { delete p.rest; p.hp = petHealth(p.lvl); h.onToast?.(m('{mob} is rested and ready.', { mob: this.nameOf(p) })); this.onChange(); }
+        if (!p.rest) { delete p.rest; p.hp = petHealth(p.sp, p.lvl); h.onToast?.(m('{mob} is rested and ready.', { mob: this.nameOf(p) })); this.onChange(); }
       } else {
-        p.hp = Math.min(petHealth(p.lvl), p.hp + step * 0.4);
+        p.hp = Math.min(petHealth(p.sp, p.lvl), p.hp + step * 0.4);
         if ((p.out || this.home.about(p)) && (dim !== RIFT || this.riftOpen())) this.arrive(p);
       }
     }
@@ -444,7 +463,7 @@ export class Pets {
   }
 
   private levelled(p: Pet, up: number): void {
-    const h = this.h, e = this.entity(p), more = petHealth(p.lvl) - petHealth(p.lvl - up);
+    const h = this.h, e = this.entity(p), more = petHealth(p.sp, p.lvl) - petHealth(p.sp, p.lvl - up);
     if (e) {
       e.hp += more;
       const glow = ORB_GLOW[e.kind as string] ?? ORB_IDLE_GLOW;
@@ -476,7 +495,7 @@ export class Pets {
   private change(p: Pet): void {
     const h = this.h, was = this.nameOf(p), old = this.entity(p);
     p.form++;
-    p.hp = petHealth(p.lvl);
+    p.hp = petHealth(p.sp, p.lvl);
     if (old) {
       const { x, y, z } = old.pos, sit = old.sitting;
       this.leave(p, old);
@@ -555,7 +574,7 @@ export class Pets {
   status(): { kind: string; hp: number; maxHp: number; sitting: boolean; fighting: boolean; name: Msg; icon: string }[] {
     return this.list.filter((p) => this.entity(p) && !this.atHome(p)).map((p) => {
       const e = this.entity(p)!;
-      return { kind: e.kind as string, hp: Math.max(0, e.hp), maxHp: petHealth(p.lvl), sitting: e.sitting, fighting: !!e.target && !e.target.dead, name: m('{mob} {n}', { mob: this.nameOf(p), n: p.lvl }), icon: this.icon(p) };
+      return { kind: e.kind as string, hp: Math.max(0, e.hp), maxHp: petHealth(p.sp, p.lvl), sitting: e.sitting, fighting: !!e.target && !e.target.dead, name: m('{mob} {n}', { mob: this.nameOf(p), n: p.lvl }), icon: this.icon(p) };
     });
   }
 
@@ -579,7 +598,7 @@ export class Pets {
       const pg: PetData = {
         sp: p.sp, form: p.form, lvl: p.lvl, xp: p.xp, hp, ...(p.name ? { name: p.name } : {}), ...(p.v ? { v: p.v } : {}),
         ...(p.out ? { out: true } : {}), ...(at0 ? { stay: true, at: at0 } : {}), ...(p.rest ? { rest: Math.ceil(p.rest) } : {}),
-        ...(p.home ? { home: { ...p.home } } : {}), ...(p.gift ? { gift: p.gift } : {}),
+        ...(p.home ? { home: { ...p.home } } : {}), ...(p.gift ? { gift: p.gift } : {}), ...(p.nu ? { nu: true } : {}), ...(p.met ? { met: { ...p.met } } : {}),
       };
       const bag = Fluff.save(p);
       if (bag) pg.bag = bag;
@@ -601,14 +620,14 @@ export class Pets {
         const lvl = clampInt(g.lvl, 1, MAX_LEVEL, 1), r = clampInt(g.rest, 0, REST, 0);
         this.list.push({
           id: ++this.ids, sp: g.sp, form: clampInt(g.form, 0, forms - 1, 0), lvl, xp: clampInt(g.xp, 0, xpFor(lvl), 0),
-          hp: Math.max(0, Math.min(petHealth(lvl), Number.isFinite(g.hp) ? g.hp : petHealth(lvl))),
+          hp: Math.max(0, Math.min(petHealth(g.sp, lvl), Number.isFinite(g.hp) ? g.hp : petHealth(g.sp, lvl))),
           ...(typeof g.name === 'string' && g.name.trim() ? { name: g.name.trim().slice(0, 16) } : {}),
           ...(Number.isInteger(g.v) ? { v: g.v } : {}), ...(r ? { rest: r } : {}),
           ...(g.out && !r ? { out: true } : {}), ...(g.out && !r && at ? { stay: true, at } : {}),
-          ...(home && this.list.filter((o) => o.home).length < MAX_HOME ? { home } : {}), ...(Number.isInteger(g.gift) ? { gift: g.gift } : {}), ...(bag ? { bag } : {}),
+          ...(home && this.list.filter((o) => o.home).length < MAX_HOME ? { home } : {}), ...(Number.isInteger(g.gift) ? { gift: g.gift } : {}), ...(g.nu ? { nu: true } : {}), ...(g.met && Number.isInteger(g.met.d) && typeof g.met.p === 'string' ? { met: { d: g.met.d, p: g.met.p.slice(0, 40) } } : {}), ...(bag ? { bag } : {}),
         });
       } else if (s && CAPTURABLE.has(s.kind) && !s.tame) {
-        const p: Pet = { id: ++this.ids, sp: speciesFor(s.kind), form: 0, lvl: 1, xp: 0, hp: petHealth(1), ...(s.v ? { v: s.v } : {}) };
+        const p: Pet = { id: ++this.ids, sp: speciesFor(s.kind), form: 0, lvl: 1, xp: 0, hp: petHealth(speciesFor(s.kind), 1), ...(s.v ? { v: s.v } : {}) };
         this.list.push(p);
         if (this.list.filter((o) => o.out).length < MAX_OUT) p.out = true;
       } else rest.push(s);

@@ -3,13 +3,17 @@
 // low sun throws shafts of light, then one last pass rolls the highlights off,
 // grades the colours by the hour and place and darkens the corners a little.
 //
-// Phones get the same look from a shorter chain (`lite`): colours in 32 bits a
-// pixel instead of 64 and two samples instead of four, so a frame moves about a
-// third of the memory; glow from a quarter-size picture through three steps
-// instead of five from half size; shafts at an eighth with ten steps.
+// Phones get the same look from a shorter chain (`lite`). Their GPUs draw in
+// tiles, and every change of target costs a trip of the whole picture to memory
+// and back, whatever its size; that, not the pixels, is what made effects slow
+// there. So a frame changes target four times instead of nine: the glow and the
+// shafts take turns, two small passes a frame, and edges are smoothed in the
+// last pass instead of with several samples a pixel. Colours take 32 bits a
+// pixel instead of 64, and nothing that won't be read again is written out.
 
 import * as THREE from 'three';
 import { TONE_GLSL } from './Env';
+import { SOUND_GLSL } from './TerrainShader';
 
 const VERT = 'varying vec2 vU; void main() { vU = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
@@ -19,9 +23,11 @@ const BRIGHT = /* glsl */ `
 uniform sampler2D src;
 uniform vec2 px;
 varying vec2 vU;
+${SOUND_GLSL}
 vec3 take(vec2 o) {
   vec3 c = texture2D(src, vU + o * px).rgb;
-  c = (c.r >= 0.0 && c.r < 1000.0) ? min(max(c, 0.0), 24.0) : vec3(0.0);
+  if (!sound(c)) return vec3(0.0);
+  c = clamp(c, 0.0, 24.0);
   float l = max(c.r, max(c.g, c.b));
   float k = clamp(l - 0.75, 0.0, 0.7);
   return c * max(k * k * 0.72, l - 1.1) / max(l, 0.001);
@@ -60,6 +66,21 @@ void main() {
   gl_FragColor = vec4(c / 12.0 * k, 1.0);
 }
 `;
+/** phones: one wide, round blur in place of the walk up through the sizes */
+const WIDE = /* glsl */ `
+uniform sampler2D src;
+uniform vec2 px;
+varying vec2 vU;
+void main() {
+  vec3 c = texture2D(src, vU).rgb * 0.16;
+  for (int i = 0; i < 6; i++) {
+    float a = float(i) * 1.0471976;
+    c += texture2D(src, vU + vec2(cos(a), sin(a)) * px * 1.5).rgb * 0.085;
+    c += texture2D(src, vU + vec2(cos(a + 0.52), sin(a + 0.52)) * px * 3.6).rgb * 0.055;
+  }
+  gl_FragColor = vec4(c, 1.0);
+}
+`;
 const RAYS = (n: number): string => /* glsl */ `
 uniform sampler2D src;
 uniform vec3 sun; // screen position, reach
@@ -89,9 +110,46 @@ uniform vec3 uTint;
 uniform vec3 uShadow; // colour of the darks
 varying vec2 vU;
 ${TONE_GLSL}
+${SOUND_GLSL}
+vec3 clean(vec3 c) { return sound(c) ? clamp(c, 0.0, 60000.0) : vec3(0.0); }
+// a pixel that came out as no colour at all takes its neighbours', never black
+vec3 mend(vec2 u) {
+  ivec2 size = textureSize(src, 0), at = ivec2(u * vec2(size));
+  vec3 c = vec3(0.0); float n = 0.0;
+  for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+    vec3 q = texelFetch(src, clamp(at + ivec2(x, y), ivec2(0), size - 1), 0).rgb;
+    float w = sound(q) ? 1.0 / float(1 + x * x + y * y) : 0.0;
+    if (w > 0.0) { c += max(q, 0.0) * w; n += w; }
+  }
+  return c / max(n, 0.001);
+}
+#ifdef LITE
+uniform vec2 px;
+float lum(vec2 o) { float l = dot(clean(texture2D(src, vU + o * px).rgb), vec3(0.3, 0.59, 0.11)); return sqrt(l / (1.0 + l)); }
+// block edges without the stairs: along an edge, take a little from both ways
+vec3 edges(vec3 c) {
+  float a = lum(vec2(-1.0, -1.0)), b = lum(vec2(1.0, -1.0)), d = lum(vec2(-1.0, 1.0)), e = lum(vec2(1.0, 1.0));
+  float m = lum(vec2(0.0));
+  float lo = min(m, min(min(a, b), min(d, e))), hi = max(m, max(max(a, b), max(d, e)));
+  if (hi - lo < max(0.06, hi * 0.14)) return c;
+  vec2 dir = vec2((d + e) - (a + b), (a + d) - (b + e));
+  float small = 1.0 / (min(abs(dir.x), abs(dir.y)) + max((a + b + d + e) * 0.03, 0.008));
+  dir = clamp(dir * small, -6.0, 6.0) * px;
+  vec3 n = 0.5 * (clean(texture2D(src, vU + dir * -0.1667).rgb) + clean(texture2D(src, vU + dir * 0.1667).rgb));
+  vec3 w = 0.5 * n + 0.25 * (clean(texture2D(src, vU + dir * -0.5).rgb) + clean(texture2D(src, vU + dir * 0.5).rgb));
+  float l = dot(w, vec3(0.3, 0.59, 0.11)); l = sqrt(l / (1.0 + l));
+  return l < lo || l > hi ? n : w;
+}
+#endif
 void main() {
   vec3 c = texture2D(src, vU).rgb;
-  c = (c.r >= 0.0 && c.r < 60000.0) ? max(c, 0.0) : vec3(0.0);
+  c = sound(c) ? clean(c) : mend(vU);
+#ifdef LITE
+  c = edges(c);
+  // (the glow right at the light: the passes below only have it spread out)
+  float top = max(c.r, max(c.g, c.b)), over = clamp(top - 0.75, 0.0, 0.7);
+  c += min(c, 24.0) * (max(over * over * 0.72, top - 1.1) / max(top, 0.001)) * uBloom;
+#endif
   c += texture2D(bloom, vU).rgb * uBloom;
   if (uRays.r > 0.0) c += texture2D(rays, vU).rgb * uRays;
   c *= uGrade.x * uTint;
@@ -133,10 +191,13 @@ export class Post {
   private bright = this.pass(BRIGHT);
   private down = this.pass(DOWN);
   private up = this.pass(UP, { k: { value: 1 } });
+  private wide = this.pass(WIDE);
+  private turn = 0;
   private rays: THREE.ShaderMaterial;
   private readonly levels: number;
   /** smooth block edges (several samples a pixel) */
   smooth = true;
+  private fresh = true;
   private sampled = 0;
   /** the way a phone keeps its colours: set once it is known to work */
   private packed: boolean | null = null;
@@ -149,6 +210,7 @@ export class Post {
   constructor(private gl: THREE.WebGLRenderer, private readonly lite = false) {
     this.rays = this.pass(RAYS(lite ? 10 : 22), this.rayOpts);
     this.levels = lite ? 3 : 5;
+    if (lite) this.final.defines = { LITE: '' };
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     this.quad = new THREE.Mesh(g, this.final);
@@ -178,10 +240,12 @@ export class Post {
     this.sampled = samples;
     this.packed ??= this.lite && this.canPack();
     const o = { ...(this.packed ? { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type } as const : { type: THREE.HalfFloatType } as const), generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter } as const;
-    this.target = new THREE.WebGLRenderTarget(w, h, { ...o, samples, depthBuffer: true });
+    this.target = new THREE.WebGLRenderTarget(w, h, { ...o, samples, depthBuffer: true, resolveDepthBuffer: false });
+    this.fresh = true;
     let mw = this.lite ? w >> 1 : w, mh = this.lite ? h >> 1 : h;
     for (let i = 0; i < this.levels; i++) {
-      mw = Math.max(1, mw >> 1); mh = Math.max(1, mh >> 1);
+      // (a phone's third is as large as its second: the wide blur of it)
+      if (!this.lite || i < 2) { mw = Math.max(1, mw >> 1); mh = Math.max(1, mh >> 1); }
       this.mips.push(new THREE.WebGLRenderTarget(mw, mh, { ...o, depthBuffer: false }));
     }
     this.ray = new THREE.WebGLRenderTarget(Math.max(1, w >> (this.lite ? 3 : 2)), Math.max(1, h >> (this.lite ? 3 : 2)), { ...o, depthBuffer: false });
@@ -212,12 +276,20 @@ export class Post {
   private draw(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null): void {
     this.quad.material = m;
     this.gl.setRenderTarget(to);
+    if (this.lite && to) this.forget(false);
     this.gl.render(this.scene, this.cam);
   }
 
-  /** Glow, shafts, grade: from the world's target to the canvas. */
-  finish(): void {
-    const g = this.grade, src = this.target!, m = this.mips;
+  /** What the bound target holds (or its depth) won't be read: a tiled GPU then
+   *  neither fetches it from memory nor writes it back. */
+  private forget(depth: boolean): void {
+    const gl = this.gl.getContext() as WebGL2RenderingContext;
+    gl.invalidateFramebuffer(gl.FRAMEBUFFER, [depth ? gl.DEPTH_ATTACHMENT : gl.COLOR_ATTACHMENT0]);
+  }
+
+  /** From the world's target: the glow into the first of `mips`, the shafts into `ray`. */
+  private glow(shafts: boolean): void {
+    const src = this.target!, m = this.mips;
     this.bright.uniforms.src.value = src.texture;
     // (four taps between texels: they cover 4x4 of them, all of a quarter-size pixel)
     (this.bright.uniforms.px.value as THREE.Vector2).set(1 / src.width, 1 / src.height);
@@ -228,9 +300,8 @@ export class Post {
       (this.down.uniforms.px.value as THREE.Vector2).set(1 / m[i - 1].width, 1 / m[i - 1].height);
       this.draw(this.down, m[i]);
     }
-    const shafts = this.sun.z > 0 && g.rays.r > 0.004;
     if (shafts) {
-      this.rays.uniforms.src.value = m[this.lite ? 0 : 1].texture;
+      this.rays.uniforms.src.value = m[1].texture;
       (this.rays.uniforms.sun.value as THREE.Vector3).set(this.sun.x, this.sun.y, 1.15);
       this.draw(this.rays, this.ray);
     }
@@ -240,9 +311,44 @@ export class Post {
       (this.up.uniforms.px.value as THREE.Vector2).set(0.5 / m[i].width, 0.5 / m[i].height);
       this.draw(this.up, m[i - 1]);
     }
+  }
+
+  /** Phones: what glows on one frame, its glow and the shafts on the next. Both
+   *  are soft enough that a frame's delay doesn't show. */
+  private glowByTurns(shafts: boolean): void {
+    const src = this.target!, m = this.mips, all = this.fresh;
+    this.fresh = false;
+    this.turn ^= 1;
+    if (all || this.turn) {
+      this.bright.uniforms.src.value = src.texture;
+      (this.bright.uniforms.px.value as THREE.Vector2).set(1 / src.width, 1 / src.height);
+      this.draw(this.bright, m[0]);
+      this.down.uniforms.src.value = m[0].texture;
+      (this.down.uniforms.px.value as THREE.Vector2).set(1 / m[0].width, 1 / m[0].height);
+      this.draw(this.down, m[1]);
+    }
+    if (all || !this.turn) {
+      this.wide.uniforms.src.value = m[1].texture;
+      (this.wide.uniforms.px.value as THREE.Vector2).set(1 / m[1].width, 1 / m[1].height);
+      this.draw(this.wide, m[2]);
+      if (shafts) {
+        this.rays.uniforms.src.value = m[0].texture;
+        (this.rays.uniforms.sun.value as THREE.Vector3).set(this.sun.x, this.sun.y, 1.15);
+        this.draw(this.rays, this.ray);
+      }
+    }
+  }
+
+  /** Glow, shafts, grade: from the world's target to the canvas. */
+  finish(): void {
+    const g = this.grade, src = this.target!, m = this.mips;
+    if (!this.sampled) this.forget(true);
+    const shafts = this.sun.z > 0 && g.rays.r > 0.004;
+    if (this.lite) this.glowByTurns(shafts); else this.glow(shafts);
     const u = this.final.uniforms;
     u.src.value = src.texture;
-    u.bloom.value = m[0].texture;
+    u.bloom.value = m[this.lite ? 2 : 0].texture;
+    (u.px.value as THREE.Vector2).set(1 / src.width, 1 / src.height);
     u.rays.value = this.ray!.texture;
     u.uBloom.value = g.bloom;
     const rk = shafts ? 1 : 0;
@@ -256,7 +362,7 @@ export class Post {
   /** Compile every pass (loading screen). */
   warm(): void {
     this.begin();
-    for (const m of [this.bright, this.down, this.up, this.rays]) { this.quad.material = m; this.gl.setRenderTarget(this.mips[1]); this.gl.compile(this.scene, this.cam); }
+    for (const m of [this.bright, this.down, this.lite ? this.wide : this.up, this.rays]) { this.quad.material = m; this.gl.setRenderTarget(this.mips[1]); this.gl.compile(this.scene, this.cam); }
     this.quad.material = this.final; this.gl.setRenderTarget(null); this.gl.compile(this.scene, this.cam);
   }
 
@@ -272,7 +378,7 @@ export class Post {
 
   dispose(): void {
     this.free();
-    for (const m of [this.bright, this.down, this.up, this.rays, this.final]) m.dispose();
+    for (const m of [this.bright, this.down, this.up, this.wide, this.rays, this.final]) m.dispose();
     this.quad.geometry.dispose();
   }
 }

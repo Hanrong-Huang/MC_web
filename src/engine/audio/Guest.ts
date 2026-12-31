@@ -45,6 +45,9 @@ export interface Kit {
   /** a drum or a piece of metal by file name (silent until loaded) */
   strike(file: string, set: SampledInst, at: number, vel: number, to: AudioNode, o?: { pan?: number; rate?: number; hold?: number; rel?: number; lp?: number }): void;
   need(insts: Iterable<Inst>): void;
+  /** a set of recordings that no score names; and whether one of them has come */
+  fetch(set: SampledInst): void;
+  has(file: string, set: SampledInst): boolean;
   /** stop whatever sounds into a node that is going away */
   free(to: AudioNode): void;
   forget(to: AudioNode): void;
@@ -96,6 +99,8 @@ export abstract class Lodge extends Ambience {
       note: (n, at, to) => this.note(n, at, to, ANY),
       strike: (file, set, at, vel, to, o) => { this.samples?.hit(file, set, at, vel, to, o); },
       need: (i) => this.want(i),
+      fetch: (set) => { void this.samples?.load([set]); },
+      has: (file, set) => !!this.samples?.has(file, set),
       free: (to) => { this.release(to); this.samples?.drop(to); },
       forget: (to) => this.samples?.forget(to),
       duck: (depth, hold, rel) => this.duck(depth, hold, rel),
