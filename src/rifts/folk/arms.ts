@@ -7,7 +7,7 @@ import type { Run } from '../run/Run';
 import { BEAT } from './Again';
 import { M } from '../../engine/gfx/Marks';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
-import { EAVE_HOOK, GREAT_BRUSH, IRON_FAN, MATCH_STAFF, MIRROR_BLADES, PAPER_KNIFE, PENDULUM, RETURNING_BOW, SECOND_HAND, SLINGSHOT, SNOW_BELL } from './items';
+import { EAVE_HOOK, FINISHING_STROKE, GREAT_BRUSH, IRON_FAN, MATCH_STAFF, MIRROR_BLADES, PAPER_KNIFE, PENDULUM, RETURNING_BOW, SECOND_HAND, SLINGSHOT, SNOW_BELL } from './items';
 
 type Dir = { x: number; y: number; z: number };
 export interface Arm {
@@ -67,6 +67,25 @@ function shade(run: Run, d: Dir, w: number): void {
   run.level.manner.marks.add({ kind: M.CUT, x: p.pos.x + d.x / h * k, y: twin ? p.pos.y + (p.up > 0 ? 17 : -15.2) : p.pos.y + p.box.h * 0.6, z: p.pos.z + d.z / h * k, dx: -d.z / h, dy: 0, dz: d.x / h, w, h: twin ? 1.1 : 0.5, bend: 0.3, life: 0.26, color: run.level.paper ? 0x2f3a6c : 0x8fa4dc, a: 0.85 });
 }
 
+const LINES = 0xe9e6dc, GOLD = 0xe8b84a;
+/** `n` more strokes on this one. True when that was the last one missing. */
+function sketch(run: Run, a: Actor, n: number): boolean {
+  if (a.dead) return false;
+  const was = a.age - (a.n.sketchAt ?? -9) < 9 ? a.n.sketch ?? 0 : 0, now = was + n, done = now >= 4, i = now % 4, marks = run.level.manner.marks;
+  a.n.sketch = done ? 0 : now; a.n.sketchAt = a.age;
+  // the strokes stay on it for a moment: a back, a belly, a horn, an eye
+  const w = Math.max(1, a.kind.box.w * 1.6), S = [[0.9, 0.3], [0.9, -0.35], [0.3, 0.9]][Math.max(0, i - 1)] ?? [1, 0], c = run.host.renderer.camera, X = c.matrixWorld.elements;
+  marks.add({ kind: M.CUT, x: a.pos.x, y: a.my + (i === 2 ? -0.3 : 0.3), z: a.pos.z, dx: X[0] * S[0], dy: S[1], dz: X[2] * S[0], w, h: 0.22, bend: i === 2 ? -0.3 : 0.3, life: done ? 0.3 : 0.9, color: done ? GOLD : LINES, a: 0.95 });
+  run.sfx('dot', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: now * 3, vol: 0.45 });
+  if (!done) return false;
+  const p = run.player, h = Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) || 1, d = { x: (a.pos.x - p.pos.x) / h, y: 0.06, z: (a.pos.z - p.pos.z) / h }, x = a.pos.x - d.x, y = a.my, z = a.pos.z - d.z, l = 7;
+  run.crew.again.in(0.1, null, () => {
+    for (const s of [-1, 1]) marks.add({ kind: M.CUT, x: x + d.x * l / 2, y: y + 0.25 * s, z: z + d.z * l / 2, dx: d.x, dy: d.y, dz: d.z, w: l, h: 0.7, bend: 0.22 * s, life: 0.42, color: s > 0 ? GOLD : LINES, a: 0.95, dry: 0.3 });
+    for (const o of along(run, x, y, z, d, l, 1.4)) if (run.actors.hit(o, { dmg: 15, x: o.pos.x - d.x, z: o.pos.z - d.z, push: 6, lift: 6, heavy: true, stop: 0.05, from: 'world' })) run.combat.chain();
+    run.sfx('sweep', { x, y, z, pitch: 6 }); run.shake(0.2, 0.1); run.punch(0, -4);
+  });
+  return true;
+}
 /** can't move: held by ink, knocked silly */
 export const stuck = (a: Actor): boolean => a.stun > 0.25 || a.n.held > 0 || a.n.ink > 0;
 
@@ -276,6 +295,16 @@ const ARMS: Record<number, Arm> = {
       run.crew.snow.fall(p.pos.x, p.pos.y + 1, p.pos.z, 5.5 + 2 * k, 4 + 2 * k);
       for (const a of run.actors.list) if (!a.dead && Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) < 3.6 + k && Math.abs(a.my - p.pos.y - 1) < 2.6) hit(a, 0.7 + 0.4 * k, 6, 4);
       run.crew.snow.flakes(p.pos.x, p.pos.y + 1, p.pos.z, 1.5, 26, 0);
+    },
+  },
+  // every blow draws a stroke on whoever it meets; the fourth finishes the drawing, and out of it flies a dragon
+  [FINISHING_STROKE]: {
+    cut(a, run) { return sketch(run, a, 1) ? 1.4 : 1; },
+    // held: two strokes on everybody in one long line
+    charged(run, d, k, hit) {
+      const p = run.player, y = p.pos.y + p.eyeHeight() - 0.45 * p.size, l = 5 + 2 * k;
+      run.level.manner.line(p.pos.x, y, p.pos.z, d, l, 0.7);
+      for (const a of along(run, p.pos.x, y, p.pos.z, d, l, 1.3)) { if (k > 0.95) sketch(run, a, 1); hit(a, 1 + 0.5 * k, 2, 3); }
     },
   },
   // it has a beat of its own: whoever strikes as it passes the middle strikes much harder

@@ -1885,7 +1885,7 @@ export class Game {
       onResume: () => this.resume(),
       onSave: () => this.saveGame(),
       onSaveQuit: () => void this.saveAndQuit(),
-      ...(this.rifts?.inside ? { onLeaveRift: () => { this.resume(); void this.rifts?.leave(); }, riftHome: this.rifts.run?.mode !== 'again' } : {}),
+      ...(this.rifts?.inside ? { onLeaveRift: () => { this.resume(); void this.rifts?.leave(); }, riftHome: this.rifts.run?.mode !== 'again' && this.rifts.run?.mode !== 'deep' } : {}),
       ...(this.rifts?.run?.astray ? { onLastCamp: () => { this.resume(); this.rifts?.run?.fell(); } } : {}),
       ...(this.net ? {} : { onSpeedTest: () => void this.saveAndTest() }),
       onToggleMode: () => {
@@ -1966,7 +1966,7 @@ export class Game {
       case 'map':
         if (this.map.open) this.map.close();
         else if (playing && !this.jumping && !this.hud.isAdvancementsOpen() && !this.hud.isControlsOpen()) {
-          if (this.rifts?.inside && !(this.rifts.run && this.rifts.run.id in SHEETS)) this.hud.toast('The map is no use in here');
+          if (this.rifts?.inside && !(this.rifts.run && this.rifts.run.id in SHEETS && this.rifts.run.mode !== 'deep')) this.hud.toast('The map is no use in here');
           else this.map.show();
         }
         break;

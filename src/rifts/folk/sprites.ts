@@ -125,7 +125,20 @@ const bell = (c: Ctx): void => rows(c, { s: '#ffffff', S: '#cfe0ee', t: '#5f7f98
 /** A key for a spring: two brass wings on a square shaft. */
 const winder = (c: Ctx): void => rows(c, { g: '#ffe08a', G: '#d9a441', b: '#9a6a22', i: '#9fb0bd', I: '#5f707e' }, ['................', '.ggG......gGG...', 'gGGGG....gGGGb..', 'gG..Gb..gG..Gb..', 'gG..GGggGG..Gb..', '.GGGGGGGGGGGb...', '..bbbGGGGbbb....', '......GGb.......', '......GGb.......', '......iiI.......', '......iiI.......', '......iiI.......', '......iiI.......', '.....iiiII......', '......iiI.......', '................']);
 
-export const FOLK_PAINTERS: Record<string, (c: Ctx) => void> = { great_brush: brush, iron_fan: fan, paper_knife: knife, match_staff: match, slingshot: sling, second_hand: second, returning_bow: returning, pendulum, eave_hook: hook, mirror_blades: blades, snow_bell: bell, winding_key: winder };
+/** A brush cut down to a blade: white hair to a point, a gold ferrule, blue silk round the grip. */
+function finishing(c: Ctx): void {
+  const p: Pix = new Array(N * N).fill(null);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const a = x - y + 15, s = x + y - 15;
+    if (a < 3 || a > 28) continue;
+    const w = a < 13 ? 1 : a < 16 ? 2 : a < 24 ? 2 : a < 27 ? 1 : 0;
+    if (Math.abs(s) > w) continue;
+    p[at(x, y)] = a < 13 ? (a % 3 === 0 ? '#c8a24a' : s < 0 ? '#6f92c4' : s === 0 ? '#4f6f9f' : '#304a72') : a < 16 ? (s < 0 ? '#ffe49a' : s < 2 ? '#dba83e' : '#946420') : a > 25 ? '#1b1c22' : s < 0 ? '#ffffff' : s === 0 ? '#ece8dc' : '#b7b2a4';
+  }
+  put(c, p);
+}
+
+export const FOLK_PAINTERS: Record<string, (c: Ctx) => void> = { finishing_stroke: finishing, great_brush: brush, iron_fan: fan, paper_knife: knife, match_staff: match, slingshot: sling, second_hand: second, returning_bow: returning, pendulum, eave_hook: hook, mirror_blades: blades, snow_bell: bell, winding_key: winder };
 
 /** A coat button with four holes, 16x16. */
 export function button(c: Ctx, col = '#d8553a', light = '#f58d68', dark = '#96301f'): void {

@@ -8,11 +8,12 @@ import type { AudioEngine } from '../../engine/Audio';
 import type { Player } from '../../engine/Player';
 import type { Renderer } from '../../engine/Renderer';
 import type { World } from '../../engine/World';
+import { def } from '../../engine/Blocks';
 import { reducedMotion } from '../../engine/ease';
-import { m } from '../../i18n';
+import { m, type Msg } from '../../i18n';
 import { RiftAudio, type BossMood, type RiftSfx, type SfxAt } from '../audio';
-import { homeOf, riftMap, type RiftMap, type Spot } from '../build';
-import { RIFT_NAMES, RIFT_PETS, type RiftId } from '../ids';
+import { deepOf, homeOf, riftMap, type RiftMap, type Spot } from '../build';
+import { DEEP_NAMES, RIFT_NAMES, RIFT_PETS, type RiftId } from '../ids';
 import type { PlayerRules } from '../gravity';
 import type { Hard, Rifts, RiftHost, RiftSave } from '../Rifts';
 import { Crew } from '../folk/Crew';
@@ -40,10 +41,14 @@ const LEVELS: Partial<Record<RiftId, () => Promise<Make>>> = {
   clock: async () => { const { Clock } = await import('../clock/level'); return (run) => new Clock(run); },
   ink: async () => { const { Ink } = await import('../ink/level'); return (run) => new Ink(run); },
 };
-export const level = (id: RiftId): Promise<Make> => LEVELS[id]?.() ?? Promise.reject(new Error(`No rift "${id}"`));
+/** the other side of each (build.ts, DEEPS) */
+const DEEPS: Partial<Record<RiftId, () => Promise<Make>>> = {
+  ink: async () => { const { Back } = await import('../ink/back/level'); return (run) => new Back(run); },
+};
+export const level = (id: RiftId, deep = false): Promise<Make> => (deep ? DEEPS : LEVELS)[id]?.() ?? Promise.reject(new Error(`No rift "${id}"`));
 
-/** a first run, the place once it is your own, or another go at a beaten rift */
-export type Mode = 'run' | 'home' | 'again';
+/** a first run, the place once it is your own, another go at a beaten rift, or its other side */
+export type Mode = 'run' | 'home' | 'again' | 'deep';
 export { RiftAudio };
 export class Run implements PlayerRules {
   readonly host: RiftHost;
@@ -86,7 +91,7 @@ export class Run implements PlayerRules {
     this.hard = new Set(save.hard);
     const h = this.host = rifts.host;
     this.world = h.world; this.player = h.player; this.scene = h.renderer.scene;
-    this.map = riftMap(this.home ? homeOf(id) : id);
+    this.map = riftMap(this.home ? homeOf(id) : mode === 'deep' ? deepOf(id) : id);
     this.part = this.home ? 0 : save.part;
     this.actors = new Actors(this);
     this.combat = new Combat(this);
@@ -103,6 +108,8 @@ export class Run implements PlayerRules {
     if (this.home) this.place = new Home(this); else this.camps = new Camps(this);
   }
 
+  /** what the place is called */
+  get name(): Msg { return m(this.mode === 'deep' ? DEEP_NAMES[this.id]! : RIFT_NAMES[this.id]); }
   camp(): Spot { return this.map.at(this.level.parts[this.part].camp); }
 
   // --- in, on, again --------------------------------------------------------------------
@@ -131,7 +138,7 @@ export class Run implements PlayerRules {
     this.host.renderer.warm([]);
     this.crew.begin();
     this.audio.enter();
-    this.ui.title(m(RIFT_NAMES[this.id]), this.level.parts[this.part].name);
+    this.ui.title(this.name, this.level.parts[this.part].name);
     this.sfx('title');
   }
 
@@ -416,7 +423,7 @@ export class Run implements PlayerRules {
 
   /** The orb closed on the boss: the rift is beaten. */
   cleared(): void {
-    const s = this.save, b = this.base, first = !b.cleared, [gold, falls] = this.level.par, hard = this.hard.size;
+    const s = this.save, deep = this.mode === 'deep', b = deep ? s : this.base, first = !b.cleared, [gold, falls] = this.level.par, hard = this.hard.size;
     const medal = s.time <= gold && s.falls <= falls ? 3 : s.time <= gold * 2 && s.falls <= falls + 3 ? 2 : 1;
     const old = b.cleared;
     (s.bag ??= {}).paid = 1;
@@ -426,8 +433,9 @@ export class Run implements PlayerRules {
     const pets = this.host.entities.pets;
     pets.giveShards(shards);
     pets.reward(first ? 60 : 30, true);
-    const pet = first ? pets.add(RIFT_PETS[this.id]) : null;
+    const pet = first && !deep ? pets.add(RIFT_PETS[this.id]) : null, prize = this.level.prize;
     if (pet) pets.settle(pet);
+    if (first && deep && prize) { this.host.give([{ id: prize.item, count: 1 }]); this.ui.found(m(def(prize.item).label), prize.note); this.crew.set(prize.clue); }
     this.result = { time: Math.round(s.time), falls: s.falls, medal, shards, best, pet: pet ? m(pets.form(pet).name) : null, first };
     this.host.toast(m('Rift Shards: {n}', { n: shards }));
     this.host.save();
@@ -441,7 +449,7 @@ export class Run implements PlayerRules {
     const r = this.result;
     // (as things stand now, not as they were when the boss fell: what lies about is handed over)
     this.camps!.keep(); this.rifts.sweep(s);
-    if (this.mode === 'again') { this.rifts.salvage(s); delete this.base.again; }
+    if (this.mode === 'again') { this.rifts.salvage(s); delete this.base.again; } else if (this.mode === 'deep') this.rifts.salvage(s);
     this.part = s.part = 0; s.bag = {}; s.time = s.falls = 0; delete s.far;
     if (!r) { void this.rifts.leave(); return; } // (closed after that: the numbers of the fight are gone)
     this.player.untouchable = true;

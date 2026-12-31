@@ -12,4 +12,6 @@ export const K = {
   SHEET: 800,
   /** ink laid on so thick that it stands: drawn out of it, only its lines are left */
   INK: 801,
+  /** on the back of the painting: a drawing in chalk, as solid as it looks */
+  CHALK: 802,
 } as const;

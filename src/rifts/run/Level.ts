@@ -136,6 +136,8 @@ export abstract class Level {
   pace(): number { return 1; }
   /** what the music should know of this place (colour, time, small, water...) */
   mood(): Partial<Mood> | null { return null; }
+  /** what the other side of a rift gives, the first time: a thing, what it does, and the last piece of the answer */
+  readonly prize: { item: number; note: Msg; clue: string } | null = null;
   /** seconds and falls for a gold medal (twice the time, or three falls more: silver) */
   readonly par: [number, number] = [1500, 2];
   abstract dispose(): void;

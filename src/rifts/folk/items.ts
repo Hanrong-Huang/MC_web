@@ -17,6 +17,9 @@ export const SNOW_BELL = 680;
 /** only ever seen, never in a bag: what winds the city up */
 export const WINDING_KEY = 681;
 
+/** from the other side of the rifts: one each, for whoever goes all the way through */
+export const FINISHING_STROKE = 682;
+
 interface Item { id: number; name: string; label: string; sprite: string; stack: number; toolInfo: { kind: 'sword'; tier: number; damage: number; speed: number }; durability: number }
 const arm = (id: number, name: string, label: string, damage: number): Item =>
   ({ id, name, label, sprite: name, stack: 1, toolInfo: { kind: 'sword', tier: 6, damage, speed: 1.5 }, durability: 1100 });
@@ -33,6 +36,7 @@ export const FOLK_ITEMS: Item[] = [
   arm(EAVE_HOOK, 'eave_hook', 'Eave Hook', 6),
   arm(MIRROR_BLADES, 'mirror_blades', 'Mirror Blades', 5),
   arm(SNOW_BELL, 'snow_bell', 'Snow Bell', 5),
+  arm(FINISHING_STROKE, 'finishing_stroke', 'Finishing Stroke', 6),
 ];
 const RIFT_ARMS = new Set(FOLK_ITEMS.map((i) => i.id));
 export const isRiftArm = (id: number): boolean => RIFT_ARMS.has(id);
@@ -52,6 +56,7 @@ export const FOLK_TIPS: Record<number, string> = {
   [EAVE_HOOK]: 'fetches them to you; held and let go, it goes further, and in the Inverted City over to the other street',
   [MIRROR_BLADES]: 'every blow also strikes behind you, and in the Inverted City on the other street; held and let go, all round',
   [SNOW_BELL]: 'its ring makes them cold and slow; held and let go, it snows round you for a while',
+  [FINISHING_STROKE]: 'every blow draws a stroke on them, and with the fourth the drawing is finished and goes off; held and let go, two strokes on everybody ahead',
   [PENDULUM]: 'strike in its own slow beat and it falls much harder; held and let go, it swings there and back',
 };
 

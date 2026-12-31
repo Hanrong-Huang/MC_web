@@ -1,0 +1,78 @@
+// The other sides of the rifts (src/rifts/*/back and the like).
+
+const deep: Record<string, string> = {
+  // the way through, and the end of it
+  'Step in to go through once more': '走进光里，再走一遍',
+  'Step in to go on where you were': '走进光里，接着上次的地方走',
+  'There is another side to this place. Step through': '这个地方还有另一面。走进去看看',
+  'Nobody else has been on this side. What you brought back is in your bag': '这一面从来没有别人来过。你带回来的东西在背包里',
+  'It is still there, and still unfinished': '它还在那儿，还是没画完',
+
+  // the back of the painting
+  'The Back of the Painting': '画的背面',
+  'The Hem': '裱边', 'The Pillars': '立柱', 'The Three Floors': '三层楼', 'The Scrap Heap': '废稿堆',
+  'Go on into the scrap heap': '往废稿堆里走',
+  'On this side drawings are solid, and ink eats them. Tap the brush': '在背面，画出来的线是实的，墨会把它化掉。点一下画笔',
+  'On this side drawings are solid, and ink eats them. Press {key}': '在背面，画出来的线是实的，墨会把它化掉。按 {key}',
+  'Solid rock. But what are you standing on?': '前面是石头。可你脚下踩的是什么？',
+  'They are standing on a drawing. You are not': '他们站在一笔画上，你没有',
+  'Something is under that old ink. Hold the brush button and draw it out': '那滩旧墨底下有东西。按住画笔，把墨吸出来',
+  'Something is under that old ink. Hold {key} and draw it out': '那滩旧墨底下有东西。按住 {key}，把墨吸出来',
+  'Ink it away, stand where it was, and wait': '把柱子化掉，站到它原来的位置上，等一等',
+  'It is chalk too: ink in its face. Or ink the floor and drop, and it goes over you': '它也是粉线画的：迎面泼它一脸墨。或者化掉脚下的地板落下去，让它从头上过去',
+  'The Drafts': '废稿',
+  'The first draft': '第一张废稿',
+  'Two more, and they are cross': '又来两张，还在生气',
+  'All of them': '全都来了',
+  'Ink in its face, or ink the floor and drop: it goes over you': '迎面泼它一脸墨，或者化掉脚下的地板落下去，让它从头上过去',
+  'Step aside, and strike while its head is stuck': '闪开，趁它的头扎在地里打它',
+  'Chalk Drawing': '粉线画',
+
+  // Draft the First
+  'Draft the First': '初稿',
+  'Right, through the wall. It is only a drawing: ink it, and be quick, it comes back.': '往右，穿过那堵墙。那只是画的：泼上墨，动作快点，它会长回来。',
+  'Solid rock. The Hand never drew a way through. It drew a floor, though.': '实心的石头。那只手没画过去的路。不过它画了地板。',
+  'Down. Ink the piece you stand on.': '往下。把你脚下那块化掉。',
+  'Orders again, those paper men. They always march over the bridge. All of them. At once.': '那些纸人又接到命令了。他们过桥总是一起过。所有人。同时。',
+  'Over the bridge. Mind who else is on it, and who isn\'t.': '过桥去。留心谁在桥上，谁不在桥上。',
+  'Up? I never got wings. I stand where a pillar was, and then it is there again. With me on it.': '上去？我没画翅膀。我就站在柱子原来的地方，等它再长出来，我就在顶上了。',
+  'Ink the pillar, step into its place, and wait. It lifts you.': '把柱子化掉，走到它原来的位置，等着。它会把你托上去。',
+  'Another one. With company on top, poor things.': '又一根。上面还有客人，怪可怜的。',
+  'The same again with the next pillar. Ink it, and they come down to you.': '下一根柱子也一样。化掉它，他们就下来找你了。',
+  'Three floors, and every one of them only lines. I like to watch from here.': '三层楼，每一层都只是几根线。我喜欢在这儿看。',
+  'Down through the floors, right to the bottom, and on to the right.': '一层一层化下去，到最底下，再往右走。',
+  'This is where we live. The ones that weren\'t good enough. The big ones are not very friendly today.': '我们就住这儿。画得不够好的，都在这儿。大的那几个今天脾气不太好。',
+  'Into the heap. They only want somebody to look at them.': '进废稿堆去。他们只是想有人看他们一眼。',
+  'Oh! Somebody from the good side!': '呀！正面来的人！',
+  'They have stopped growling. Listen. They are humming.': '他们不吼了。你听，在哼歌呢。',
+  'I would come along, but I stop just behind the ribs.': '我也想跟你去，可我只画到肋骨后面一点。',
+  'To the right, always to the right. Over here a scroll reads the other way.': '往右，一直往右。在这一面，画卷是反着读的。',
+  'There is something written here, at the very edge. Not in ink. In pencil, like the room.': '最边上这儿写着几个字。不是墨，是铅笔，跟那间屋子一样。',
+  '"We are moving on Saturday. Stay here, so I can find you."': '“我们星期六搬家。你待在这儿别走，我好回来找你。”',
+  'So that is why the Hand never gave it its eyes. It wasn\'t afraid of a dragon. It was afraid of coming back to an empty scroll.': '原来那只手是因为这个才不敢点睛。它怕的不是龙，是有一天回来，画里已经空了。',
+  'We drafts all have eyes. Nobody was ever afraid that we might leave. Take the brush. It is the one from that last evening.': '我们废稿都有眼睛。从来没有人怕我们会走。这支笔你拿着吧，最后那个晚上用的就是它。',
+  'You came round the edge? Nobody comes round the edge! Mind the lines. Over here they are hard.': '你是从边上绕过来的？从来没人绕过来！小心那些线，在这边它们是硬的。',
+  'I am the first dragon the Hand ever drew. It got as far as here, and then it turned the sheet over and began again, better.': '我是那只手画的第一条龙。画到这儿，它把纸翻过去，重新画了一条更好的。',
+  'Ink is the other way round too: it eats us. Only for a moment, though. Chalk always comes back.': '墨在这边也是反的：它会把我们吃掉。不过只有一小会儿，粉线总会长回来。',
+  'The Hand practised everything here first. Walls, bridges, dragons. What was good went on to the front.': '那只手什么都先在这儿练。墙、桥、龙。画好了，才画到正面去。',
+  'Do you know what a draft is? It is what you need to make a good one. That is what I tell the others.': '你知道什么叫废稿吗？没有它，就没有后来那张好的。我就是这么跟他们说的。',
+  'They are angry because they were thrown away. I wasn\'t. I was kept as a bookmark.': '他们生气，是因为被扔掉了。我没有。我被留下来当书签。',
+  'How is the finished one? Is it handsome? Don\'t tell the others.': '画完的那条怎么样？好看吗？别告诉他们几个。',
+  'If you fall, never mind. I have fallen off this sheet hundreds of times.': '掉下去也没关系。我从这张纸上掉下去好几百回了。',
+  'The back of the painting. Blue silk, so that the front stays flat. And practice paper, because silk was there anyway.': '画的背面。裱一层蓝绢，正面才平整。反正绢铺在这儿，就拿来当草稿纸了。',
+  'You have eyes': '你有眼睛',
+  'Two! All of us have. The Hand never thought twice about ours. Only the last one, on the front, it couldn\'t. I have wondered about that for a long time.': '两只呢！我们都有。那只手给我们点睛从来不犹豫。只有正面最后那条，它下不了笔。我琢磨这事很久了。',
+
+  // on the front, about the back
+  'Beside the pencil drawing a corner of the paper has come loose. There is light in the gap.': '铅笔画旁边，纸有一角翘起来了，缝里透着光。',
+  'Azurite glued it twice. It won\'t stay down. As if somebody on the back wanted out.': '石青粘过两回，就是粘不住。好像背面有谁想出来似的。',
+  'You were on the back? I felt you walk past. It tickled.': '你去过背面了？你走过去的时候我感觉到了，怪痒的。',
+  'Moving, are they? Then that was no window left open. That was an empty room.': '要搬家啊？那就不是谁忘了关窗，是屋子已经空了。',
+  'On the back, in pencil: "We are moving on Saturday. Stay here, so I can find you." So that is why it was never given its eyes.': '背面用铅笔写着：“我们星期六搬家。你待在这儿别走，我好回来找你。”所以才一直没给它点睛。',
+
+  // what they give
+  'Finishing Stroke': '点睛笔',
+  'Every blow leaves a stroke on them. The fourth finishes the drawing, and it goes off': '每打一下，就在怪身上画一笔。第四笔画完，一条龙飞出来',
+  'every blow draws a stroke on them, and with the fourth the drawing is finished and goes off; held and let go, two strokes on everybody ahead': '每打一下画一笔，第四笔画完就炸开；蓄力松手，给前面一排怪各添两笔',
+};
+export default deep;

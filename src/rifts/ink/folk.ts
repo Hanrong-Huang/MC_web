@@ -98,6 +98,8 @@ const halfstroke: Person = {
     { id: 'again1', again: true, when: (h) => !h.home, text: [m('Go on. I will be there before you. Don\'t ask how.')] },
     { id: 'again2', again: true, when: (h) => !h.home, text: [m('When you run out of ink, beat somebody. It comes back.')] },
     { id: 'blank', when: (h) => h.home && h.run.player.pos.x < wx(700), text: [m('Go on, step out on it. The land comes up where you walk. Throw ink, and it comes up faster.'), m('And there, at the far end: that isn\'t ink. A small hand drew that, with something harder than a brush.')] },
+    { id: 'corner', when: (h) => h.home && h.run.player.pos.x < wx(700) && h.has('s:halfstroke:blank'), text: [m('Beside the pencil drawing a corner of the paper has come loose. There is light in the gap.'), m('Azurite glued it twice. It won\'t stay down. As if somebody on the back wanted out.')] },
+    { id: 'behind', when: (h) => h.home && h.has('clue:back'), text: [m('You were on the back? I felt you walk past. It tickled.'), m('Moving, are they? Then that was no window left open. That was an empty room.')] },
     { id: 'againhome', again: true, when: home, text: [m('Build what you like. Nobody will wash it off now.')] },
   ],
   topics: [
@@ -225,6 +227,7 @@ export const inkCast: Cast = {
     ['clue:eye', m('The Hand held the brush over the eye until dark. It trembled, and it never made the last stroke.')],
     ['clue:stayed', m('You made it. The dragon flew one round and came back. It was never going to leave.')],
     ['clue:room', m('At the left end somebody drew a room in pencil: a bed, a window with rain on it, a cat. Whose room is it?')],
+    ['clue:back', m('On the back, in pencil: "We are moving on Saturday. Stay here, so I can find you." So that is why it was never given its eyes.')],
   ],
   way(h) { if (h.home) return null; const r = post(h); return { text: r.way, x: wx(r.to[0]), y: r.to[1], z: 8.5 }; },
   tick(h, dt) {

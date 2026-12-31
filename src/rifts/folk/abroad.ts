@@ -9,7 +9,7 @@ import type { Player } from '../../engine/Player';
 import type { World } from '../../engine/World';
 import { BEAT } from './Again';
 import { FULL, gust, HOLD, stroke, tongue } from './arms';
-import { EAVE_HOOK, GREAT_BRUSH, IRON_FAN, isRiftArm, MATCH_STAFF, MIRROR_BLADES, PAPER_KNIFE, PENDULUM, RETURNING_BOW, SECOND_HAND, SLINGSHOT, SNOW_BELL } from './items';
+import { EAVE_HOOK, FINISHING_STROKE, GREAT_BRUSH, IRON_FAN, isRiftArm, MATCH_STAFF, MIRROR_BLADES, PAPER_KNIFE, PENDULUM, RETURNING_BOW, SECOND_HAND, SLINGSHOT, SNOW_BELL } from './items';
 
 /** seconds ink slows somebody down */
 const SLOW = 2;
@@ -55,6 +55,17 @@ const later: { t: number; go: () => void }[] = [];
 const wait = (t: number, go: () => void): void => { if (later.length < 24) later.push({ t, go }); };
 const glint = (x: number, y: number, z: number, d: { x: number; y: number; z: number }, l: number, n: number): void => { for (let i = 0, c = particles.amount(n); i < c; i++) { const t = i / c * l; particles.add({ kind: P.PIXEL, x: x + d.x * t, y: y + d.y * t, z: z + d.z * t, vx: d.x * 2, vy: 0, vz: d.z * 2, life: 0.22, size: 0.05, grow: 0.01, r: 0.75, g: 0.55, b: 0.24, a: 0.8, lit: LIT.SELF, outT: 0.15 }); } };
 
+/** The Finishing Stroke: how much of the drawing on each is there. */
+const drawn = new WeakMap<Entity, number>();
+function sketch(em: EntityManager, w: World, e: Entity, from: { x: number; y: number; z: number }, d: { x: number; y: number; z: number }): void {
+  const n = (drawn.get(e) ?? 0) + 1, x = e.pos.x, y = e.pos.y + e.box.h * 0.6, z = e.pos.z;
+  drawn.set(e, n % 4);
+  glint(x - d.z * 0.7, y + (n % 2 ? 0.3 : -0.3), z + d.x * 0.7, { x: d.z, y: 0, z: -d.x }, 1.4, 8);
+  if (n < 4) return;
+  const l = 5; glint(x, y, z, d, l, 34);
+  wait(0.1, () => { for (const m of em.entities) { if (m.dead || (m !== e && !em.isFoe(m))) continue; const X = m.pos.x - x, Y = m.pos.y + m.box.h / 2 - y, Z = m.pos.z - z, t = Math.max(0, Math.min(l, X * d.x + Y * d.y + Z * d.z)); if (Math.hypot(X - d.x * t, Y - d.y * t, Z - d.z * t) < 1.3 + m.box.w / 2 && open(w, from.x, from.y, from.z, m)) em.hurt(m, 6, d.x, d.z); } });
+}
+
 /** To your feet with them. */
 function fetch(m: Entity, x: number, z: number): void { const X = x - m.pos.x, Z = z - m.pos.z, l = Math.hypot(X, Z) || 1, v = Math.min(13, Math.max(0, l - 1.6) * 3.4); m.vel.x = X / l * v; m.vel.z = Z / l * v; m.vel.y = Math.max(m.vel.y, 4); }
 function flakes(x: number, y: number, z: number, r: number, n: number): void { for (let i = 0, c = particles.amount(n); i < c; i++) { const u = Math.random() * 6.28, q = Math.sqrt(Math.random()) * r; particles.add({ kind: P.DOT, x: x + Math.cos(u) * q, y: y + 1.5 + Math.random() * 1.5, z: z + Math.sin(u) * q, vx: (Math.random() - 0.5) * 0.6, vy: -1.8, vz: (Math.random() - 0.5) * 0.6, life: 1.3, size: 0.06, grow: 0, r: 0.88, g: 0.93, b: 1, a: 0.9, lit: LIT.SELF, inT: 0.15, outT: 0.4 }); } }
@@ -69,6 +80,7 @@ export function abroadHit(id: number, em: EntityManager, w: World, e: Entity | n
   if (id === PENDULUM && e) for (const m of em.entities) if (m !== e && !m.dead && em.isFoe(m) && Math.hypot(m.pos.x - e.pos.x, m.pos.y - e.pos.y, m.pos.z - e.pos.z) < 2.6 && open(w, from.x, from.y, from.z, m)) em.hurt(m, 3, m.pos.x - e.pos.x, m.pos.z - e.pos.z);
   if (id === MIRROR_BLADES) for (const m of em.entities) if (m !== e && !m.dead && em.isFoe(m) && Math.hypot(m.pos.x - from.x + d.x * 1.6, m.pos.z - from.z + d.z * 1.6) < 2 + m.box.w / 2 && Math.abs(m.pos.y + m.box.h / 2 - from.y + 0.7) < 2 && open(w, from.x, from.y, from.z, m)) { em.hurt(m, 4, -d.x, -d.z); glint(m.pos.x + d.z * 0.7, m.pos.y + m.box.h * 0.6, m.pos.z - d.x * 0.7, { x: -d.z, y: 0, z: d.x }, 1.4, 8); }
   if (id === SNOW_BELL && e) { flakes(e.pos.x, e.pos.y, e.pos.z, 1.6, 14); for (const m of em.entities) if (!m.dead && (m === e || em.isFoe(m)) && Math.hypot(m.pos.x - e.pos.x, m.pos.y - e.pos.y, m.pos.z - e.pos.z) < 2.6) m.slowT = Math.max(m.slowT, SLOW); }
+  if (id === FINISHING_STROKE && e) sketch(em, w, e, from, d);
   if (id !== IRON_FAN) return;
   gust(from.x, from.y - 0.3, from.z, d);
   for (const m of em.entities) {
@@ -186,6 +198,9 @@ export class HeldBlow {
       const r = 4.5 + 1.5 * k;
       flakes(p.pos.x, p.pos.y, p.pos.z, r, 60);
       for (const m of foes) if (Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z) < r && Math.abs(m.pos.y - p.pos.y) < 3 && cut(m, dmg * (0.4 + 0.3 * k), m.pos.x - p.pos.x, m.pos.z - p.pos.z)) m.slowT = Math.max(m.slowT, 3 + 2 * k);
+    } else if (id === FINISHING_STROKE) {
+      const l = 4.5 + 2 * k; glint(x, y, z, d, l, l * 4);
+      for (const m of line(l, 1)) if (cut(m, dmg * (0.8 + 0.4 * k), d.x, d.z)) { sketch(em, w, m, { x, y, z }, d); if (k > 0.95) sketch(em, w, m, { x, y, z }, d); }
     } else if (id === RETURNING_BOW) flight(em, w, x, y, z, d, 12 + 6 * k, dmg * (0.7 + 0.4 * k), p);
     else if (id === PENDULUM) {
       const l = 3.8 + k, met = line(l, 1.3);

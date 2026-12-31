@@ -6,16 +6,28 @@
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import type { Actor } from '../run/Actors';
 import { strip } from './foes';
-import type { Ink } from './level';
-import { Pieces, type Live } from './pieces';
-import { uOf, wx } from './scroll';
+import type { Blots } from './blots';
+import type { Run } from '../run/Run';
+import { uOf } from './scroll';
 
 /** held this long before it begins; how far it reaches; how wide (cosine) */
+export const THING = 0.28;
 const HOLD = 0.2, REACH = 8.5, WIDE = 0.25;
 /** seconds to empty a person, a drawing, an umbrella */
-const FOE = 0.3, THING = 0.28, SHADE = 0.3;
+const FOE = 0.3, SHADE = 0.3;
 /** what bursting does, and how much more for each blow it took while it was held */
 const BURST = 9, MARK = 6;
+
+/** what a level with a brush has: how much is in it, and what the brush meets */
+export interface Inked {
+  readonly host: Run;
+  ink: number; readonly full: number; rich: number;
+  readonly u: number;
+  readonly did: Record<string, number>;
+  readonly blots: Blots;
+  /** its things: whatever drawings can be drawn out (true: some were in reach) */
+  sip(dt: number, d: Drink, x: number, y: number): boolean;
+}
 
 export class Drink {
   /** seconds the key has been down (-1: not) */
@@ -30,7 +42,7 @@ export class Drink {
   /** for the hints and the tests */
   readonly log = { times: 0, burst: 0, best: 0, things: 0, blots: 0, thick: 0, shades: 0 };
   private hum = 0;
-  constructor(private lv: Ink) {}
+  constructor(private lv: Inked) {}
 
   /** The key went down (a throw goes out with it, if there is anything to throw). */
   press(): void { this.down = 0; this.armed = true; }
@@ -82,34 +94,13 @@ export class Drink {
       if (a.kind.weight < 0.8) a.vel.x += Math.sign(x - a.pos.x) * dt * 14;
       if (a.n.pull > FOE) this.pop(a);
     }
-    // things (never what you stand on)
-    for (const l of lv.pieces.all) {
-      if (!Pieces.loose(l)) continue;
-      const q = l.p, u = Math.max(q.u0, Math.min(q.u1, lv.u)), v = Math.max(q.y0, Math.min(q.y1 + 1, y));
-      if (!this.reaches(u, v) || this.under(l)) { l.out = Math.max(0, l.out - dt); continue; }
-      busy = true;
-      l.out += dt / THING;
-      this.stream(wx(q.u0 + Math.random() * (q.u1 - q.u0)), q.y0 + Math.random() * (q.y1 - q.y0 + 1), x, y, dt * 60);
-      if (l.out < 1) continue;
-      lv.pieces.drain(l);
-      this.log.things++; if (q.kind === 'ink') { this.log.thick++; lv.did.thick++; }
-      this.gain();
-      run.sfx('wash', { x: wx((q.u0 + q.u1) / 2), y: q.y1, z: 8.5, vol: 0.5, pitch: 4 });
-    }
+    if (lv.sip(dt, this, x, y)) busy = true;
     const n = lv.blots.drink(x, y, (u, v) => this.reaches(u, v, 2), dt);
     if (n) { this.log.blots += n; this.gain(n); run.sfx('splash', { vol: 0.5, pitch: 6 }); }
-    if (lv.dragon.drink(dt, this)) busy = true;
     // a breath in, over and over
     if ((this.hum -= dt) <= 0) { this.hum = 0.3; run.sfx('wash', { vol: busy ? 0.4 : 0.16, pitch: 7 + Math.min(6, this.t * 4) }); }
     if (!busy) { const d = this.dir(), a = (Math.random() - 0.5) * 1.6, c = Math.cos(a), s = Math.sin(a), r = 2 + Math.random() * 3; this.stream(x - (d.u * c - d.y * s) * r, y + (d.u * s + d.y * c) * r, x, y, dt * 34, false, 0.35); }
   }
-  /** what is under your feet stays */
-  private under(l: Live): boolean {
-    const p = this.lv.host.player, u = this.lv.u, q = l.p;
-    if (q.kind === 'flow' || q.kind === 'vine') return u > q.u0 - 1 && u < q.u1 + 1 && p.pos.y > q.y0 - 0.5 && p.pos.y < q.y1 + 1.5 && (q.kind === 'flow' || p.onLadder);
-    return u > q.u0 - 0.9 && u < q.u1 + 0.9 && p.pos.y > q.y1 + 0.5 && p.pos.y < q.y1 + 2.2;
-  }
-
   /** The ink goes, and takes them along. */
   private pop(a: Actor): void {
     const lv = this.lv, run = lv.host, p = run.player, marks = a.n.marks ?? 0;
@@ -128,7 +119,7 @@ export class Drink {
 
   private owed = 0;
   /** Ink on its way back to the brush. */
-  private stream(x0: number, y0: number, x: number, y: number, n: number, red = false, a = 0.95): void {
+  stream(x0: number, y0: number, x: number, y: number, n: number, red = false, a = 0.95): void {
     this.owed += n;
     for (; this.owed > 1; this.owed--) {
       const T = 0.16 + Math.random() * 0.16, ax = x0 + (Math.random() - 0.5) * 0.9, ay = y0 + (Math.random() - 0.5) * 0.9, up = 3 + Math.random() * 3;

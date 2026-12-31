@@ -59,6 +59,7 @@ void main() {
     paper = PAPER * (1.0 - 0.12 * (1.0 - a));
     pig = mix(mix(vec3(0.10, 0.42, 0.33), vec3(0.045, 0.21, 0.34), a), vec3(0.86, 0.6, 0.22), belly) * (0.75 + 0.35 * a + 0.25 * (1.0 - scale));
   }
+  if (uInkBack > 0.5) { paper *= CHALK / PAPER; pig = SILK * 0.35; }
   vec3 c = mix(mix(paper, pig, k), SOOT, ink * mix(0.92, 0.78, k));
   if (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5) > uFade) discard;
   gl_FragColor = vec4(c, 1.0);
@@ -112,6 +113,10 @@ export class Body {
   private claws: { b: Built3[]; node: number; side: number }[] = [];
   /** how far its jaws are open, and its colour from the head on */
   jaw = 0;
+  /** it was given legs */
+  legs = true;
+  /** always as lines, head and claws (on the back of the painting) */
+  plain = false;
   headColour = 0;
   private t = 0;
 
@@ -144,7 +149,7 @@ export class Body {
     for (let i = 0; i < NODES; i++) this.pts[i].set(a[i * 3], a[i * 3 + 1], a[i * 3 + 2], this.size * thick(i));
     if (this.fade < 0.99) return;
     D.set(a[0] - a[6], a[1] - a[7], a[2] - a[8]).normalize();
-    const lit = this.headColour > 0.5 ? 1 : 0, yaw = Math.atan2(-D.x, -D.z), pitch = Math.asin(Math.max(-1, Math.min(1, D.y)));
+    const lit = this.headColour > 0.5 && !this.plain ? 1 : 0, yaw = Math.atan2(-D.x, -D.z), pitch = Math.asin(Math.max(-1, Math.min(1, D.y)));
     this.heads.forEach((h, i) => {
       h.group.visible = i === lit;
       if (i !== lit) return;
@@ -153,10 +158,10 @@ export class Body {
       for (const s of [-1, 1]) { const w = h.joints[`whisk${s}`]; w.rotation.y = w.r0.y + Math.sin(this.t * 2.6 + s) * 0.18; w.rotation.x = w.r0.x + Math.sin(this.t * 2.1 + s * 2) * 0.16; }
     });
     for (const c of this.claws) {
-      const n = c.node, x = a[(n - 1) * 3] - a[(n + 1) * 3], y = a[(n - 1) * 3 + 1] - a[(n + 1) * 3 + 1], z = a[(n - 1) * 3 + 2] - a[(n + 1) * 3 + 2], l = Math.hypot(x, z) || 1, on = this.colour[n] > 0.5 ? 1 : 0;
+      const n = c.node, x = a[(n - 1) * 3] - a[(n + 1) * 3], y = a[(n - 1) * 3 + 1] - a[(n + 1) * 3 + 1], z = a[(n - 1) * 3 + 2] - a[(n + 1) * 3 + 2], l = Math.hypot(x, z) || 1, on = this.colour[n] > 0.5 && !this.plain ? 1 : 0;
       c.b.forEach((b, i) => {
-        b.group.visible = i === on;
-        if (i !== on) return;
+        b.group.visible = i === on && this.legs;
+        if (!b.group.visible) return;
         const w = this.size * thick(n) * 0.8;
         b.group.position.set(a[n * 3] - z / l * c.side * w, a[n * 3 + 1] - w * 0.5, a[n * 3 + 2] + x / l * c.side * w);
         b.group.rotation.set(Math.atan2(y, l) * 0.6 + Math.sin(this.t * 2.2 + n + c.side) * 0.35, Math.atan2(-x, -z), 0);

@@ -25,7 +25,7 @@ import { bankInk } from './blankMap';
 import { Blots } from './blots';
 import { Colour } from './colour';
 import { Dragon } from './dragon';
-import { Drink } from './drink';
+import { Drink, THING, type Inked } from './drink';
 import { Carps } from './carps';
 import { field, hold, KINDS, splash } from './foes';
 import { inkCast } from './folk';
@@ -55,7 +55,7 @@ const bagOf = (run: Run): Record<string, number> => (run.save.bag ??= {});
 interface Drawn { x: number; y: number; t: number }
 interface Fight { g: Group; state: 'wait' | 'on' | 'done'; wave: number; t: number; /** those of this wave who are there already */ queue: number[] }
 
-export class Ink extends Level {
+export class Ink extends Level implements Inked {
   override readonly kinds = KINDS;
   readonly manner = new Brushwork(this.run);
   override readonly paper = true;
@@ -519,6 +519,32 @@ export class Ink extends Level {
       }
     }
   }
+
+  /** The brush draws colour out of the drawings before it, and the dragon's breath out of the air (never out of what you stand on). */
+  sip(dt: number, d: Drink, x: number, y: number): boolean {
+    let any = false;
+    for (const l of this.pieces.all) {
+      if (!Pieces.loose(l)) continue;
+      const q = l.p, u = Math.max(q.u0, Math.min(q.u1, this.u)), v = Math.max(q.y0, Math.min(q.y1 + 1, y));
+      if (!d.reaches(u, v) || this.stands(l)) { l.out = Math.max(0, l.out - dt); continue; }
+      any = true;
+      l.out += dt / THING;
+      d.stream(wx(q.u0 + Math.random() * (q.u1 - q.u0)), q.y0 + Math.random() * (q.y1 - q.y0 + 1), x, y, dt * 60);
+      if (l.out < 1) continue;
+      this.pieces.drain(l);
+      d.log.things++; if (q.kind === 'ink') { d.log.thick++; this.did.thick++; }
+      d.gain();
+      this.run.sfx('wash', { x: wx((q.u0 + q.u1) / 2), y: q.y1, z: 8.5, vol: 0.5, pitch: 4 });
+    }
+    return this.dragon.drink(dt, d) || any;
+  }
+  /** what is under your feet stays */
+  private stands(l: Live): boolean {
+    const p = this.run.player, u = this.u, q = l.p;
+    if (q.kind === 'flow' || q.kind === 'vine') return u > q.u0 - 1 && u < q.u1 + 1 && p.pos.y > q.y0 - 0.5 && p.pos.y < q.y1 + 1.5 && (q.kind === 'flow' || p.onLadder);
+    return u > q.u0 - 0.9 && u < q.u1 + 0.9 && p.pos.y > q.y1 + 0.5 && p.pos.y < q.y1 + 2.2;
+  }
+
 
   // --- fights ------------------------------------------------------------------------------------------------
 
