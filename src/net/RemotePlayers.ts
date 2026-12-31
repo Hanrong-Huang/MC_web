@@ -168,7 +168,7 @@ export class RemotePlayers {
       const sneak = p.sneak && !p.riding;
       const over = (1 - Math.cos(r.tilt)) / 2; // (0 on their feet, 1 on the other face: the box stays where it is)
       r.body.position.y = 1.8 * over + (sneak ? -0.12 : 0) * (1 - 2 * over);
-      r.tag.position.y = p.fallen ? 1 : sneak ? 1.95 : 2.15;
+      { const y = p.fallen ? 1 : sneak ? 1.95 : 2.15; r.tag.position.y = y + (1.8 - 2 * y) * over; }
       // lying in bed: tip over onto the back
       r.body.rotation.x = p.sleeping ? Math.PI / 2 : 0;
       if (p.sleeping) r.body.position.y = 0.55;
