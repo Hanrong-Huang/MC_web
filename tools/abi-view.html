@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><title>Abilities view</title><body style="margin:0;background:#222"><script>
+const q=new URLSearchParams(location.search),w=+(q.get('w')||844),h=+(q.get('h')||390),lang=q.get('l')||'zh',s=q.get('s')||'ready',n=q.get('n')||'flip,brush,rewind,shrink',p=(q.get('p')||'flip,rewind').split(','),t=q.has('touch')||w<1000;
+localStorage.setItem('harocraft.lang',lang);
+const js=`localStorage.setItem('harocraft.lang','${lang}');const a=g.abilities,B=a.badge;${s==='lesson'?'':'a.taught=2;'}a.grant(${n.split(',').map(x=>`'${x}'`)});setTimeout(()=>{B.cardT=0;${s==='lesson'?`a.taught=${q.get('step')||0};`:`a.pick('${p[0]}','${p[1]}');`}
+const S='${s}';let ang=${q.get('a')||20};
+setInterval(()=>{if(S==='rest'){a.rest.flip=a.rest.rewind=33;a.rest.brush=9;a.rest.shrink=12;a.pin=9}if(S==='run'){a.on={id:'${p[0]}',t:4,total:6,age:1}}if(S==='hid'||S==='found'){a.on={id:'shrink',t:21,total:30,age:1};Object.defineProperty(a.unseen,'hidden',{get:()=>S==='hid',configurable:true});a.unseen.found=S==='found'?3:0;}if(S==='cant'){a.here=false;a.hereT=9}
+if(S==='wheel'&&!a.open){a.press(${t});a.held=0.3;a.unfold();const u=ang*Math.PI/180;${q.has('mid')?'':'B.aim(Math.sin(u)*50,-Math.cos(u)*50);'}window.__hold=1;}if(S==='wheel'){a.held=0.3;a.byTouch=true;}},30)},900);`;
+const f=document.createElement('iframe');f.style.cssText=`width:${w}px;height:${h}px;border:0;display:block`;f.src=`../${q.get('b')||'ui'}/stub.html?${t?'touch&':''}play=Survival&run=${encodeURIComponent(js)}#dev-nointro`;document.body.append(f);</script>
