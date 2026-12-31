@@ -163,7 +163,7 @@ html.touch-ui .rift-combo { top: 30%; right: calc(150px + var(--sr, 0px)); } htm
 .tb.rift-great .rift-fill { inset: 4px; }
 .rift-great .rift-glyph { opacity: 0.34; transition: opacity 0.3s; }
 .rift-great.full .rift-glyph, .rift-great.on .rift-glyph { opacity: 1; }
-.rift-great.full { background: var(--ra) !important; } .rift-great.full .rift-glyph { background: #2a1a10; }
+.rift-chip.rift-great.full { background: var(--ra); } .rift-great.full .rift-glyph { position: relative; background: #2a1a10; } .tb.rift-great.full .rift-fill { -webkit-mask: none; mask: none; }
 .rift-great.pop { animation: riftpop 0.55s cubic-bezier(.3, 1.3, .5, 1); }
 .rift-great.no .rift-glyph { animation: riftno 0.3s linear; }
 @keyframes riftpop { 0% { scale: 1; } 35% { scale: 1.22; } 100% { scale: 1; } }
