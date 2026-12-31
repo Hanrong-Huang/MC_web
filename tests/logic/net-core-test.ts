@@ -587,7 +587,7 @@ assert.equal(unpackPose([1, 2, 3]), null);
   a.pose(0, 0); b.pose(20, 0); far.pose(500, 0); for (const x of [a, b, far]) x.clear();
   const fx = { k: 'able', a: 'ink', x: 0, y: 70, z: 0, v: [1, 0.5, 0, 8, 12] };
   a.send({ t: 'fx', fx }); assert.deepEqual(b.all('fx'), [{ t: 'fx', from: a.c.id, fx }]); assert.equal(far.all('fx').length + a.all('fx').length, 0);
-  for (const bad of [{ a: 'x<' }, { v: ['1'] }, { v: Array(13).fill(0) }, { v: undefined }, { x: null }]) a.send({ t: 'fx', fx: { ...fx, ...bad } });
+  for (const bad of [{ a: 'x<' }, { v: ['1'] }, { v: Array(61).fill(0) }, { v: undefined }, { x: null }]) a.send({ t: 'fx', fx: { ...fx, ...bad } });
   assert.equal(b.all('fx').length, 1, 'nothing else passes');
 }
 

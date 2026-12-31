@@ -1694,15 +1694,18 @@ export class EntityManager {
     return this.remoteTargets.size ? [me, ...this.remoteTargets.values()] : [me];
   }
 
+  /** Being small in the main world: whom a mob takes for you, whether it has given up, how hard a blow out of hiding is. */
+  sight: { seenBy(e: Entity): PlayerLike | null; lost(e: Entity): boolean; struck(): number } | null = null;
   /** The player a mob pays attention to: the nearest living one. */
   private focus(e: Entity): PlayerLike {
-    const me = this.player!, ghost = this.pets.fox.hides(); // (lost in the fox's smoke)
+    const ghost = this.pets.fox.hides(); // (lost in the fox's smoke)
     if (ghost && !e.tamed) return ghost;
+    const me = this.sight?.seenBy(e) ?? this.player!; // (you may be too small to be seen: src/abilities)
     if (!this.remoteTargets.size) return me;
     let best: PlayerLike = me;
     let bd = me.dead ? Infinity : Math.hypot(me.pos.x - e.pos.x, me.pos.z - e.pos.z);
     for (const t of this.remoteTargets.values()) {
-      if (t.dead || t.unseen) continue;
+      if (t.dead || (t.unseen && this.fullHp(e) < 60)) continue; // (the great ones do sense something)
       const d = Math.hypot(t.pos.x - e.pos.x, t.pos.z - e.pos.z);
       if (d < bd) { bd = d; best = t; }
     }
@@ -3842,7 +3845,7 @@ export class EntityManager {
           if (sky >= 0.95 && !inWater(this.world, e.pos, e.box)) e.burnT = Math.max(e.burnT, 3);
         }
         const dark = this.world.skyLight(Math.floor(e.pos.x), Math.floor(e.pos.y + 1), Math.floor(e.pos.z)) < 0.7;
-        const aggressive = this.wantsPlayer(e, isNight, dark, p);
+        const aggressive = this.wantsPlayer(e, isNight, dark, p) && !(this.sight?.lost(e) && !(p instanceof RemotePlayerTarget));
         // a pet that has engaged this mob becomes its quarry (they brawl while
         // the owner keeps their distance); dropped when it dies or runs off
         if (e.foe && (e.foe.dead || !this.fights(e.foe)
@@ -4594,6 +4597,7 @@ export class EntityManager {
     if (e.dead || !this.isMob(e)) return;
     if (!this.claim(e)) return; // another player's pet or mount
     if (e.pet && this.pets.atHome(e.pet)) return; // (nothing hurts them at their bed)
+    if (attacker === this.player && this.sight) { const k = this.sight.struck(); if (k > 1) { dmg = Math.round(dmg * k); crit = true; } }
     if (e.armorTier > 0) dmg *= 0.5; // iron horse barding halves damage
     if (isTideKind(e.kind) && (dmg = this.brain.tide.armor(e, dmg, kbX, kbZ, attacker)) <= 0) return; // turned aside
     e.hp -= dmg;

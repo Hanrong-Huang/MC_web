@@ -377,12 +377,13 @@ export class Game {
     });
     if (this.rifts) { const r = this.rifts; this.entities.pets.riftOpen = () => r.home; }
     if (this.rifts && !bench) {
-      const rifts = this.rifts, friends = this.friendly = net ? new FriendAbilities({ scene: this.renderer.scene, world: this.world, player: this.player, audio: this.audio }) : null;
+      const rifts = this.rifts, friends = this.friendly = net ? new FriendAbilities({ scene: this.renderer.scene, world: this.world, player: this.player, audio: this.audio, entities: this.entities }) : null;
       this.abilities = new Abilities({
         root: app.root, scene: this.renderer.scene, world: this.world, player: this.player, audio: this.audio, entities: this.entities, input: this.input, rifts: this.rifts,
         playing: () => this.state === 'playing' && !this.jumping, toast: (x) => this.hud.toast(x),
         reach: () => this.echoes?.reach() ?? 0, free: () => this.echoes?.free() ?? false, brushed: () => this.echoes?.brushed() ?? false,
         ...(net && friends ? { inks: () => friends.inks, tell: (a: string, x: number, y: number, z: number, ...v: number[]) => { if (!rifts.inside) net.send({ t: 'fx', fx: { k: 'able', a, x: short(x), y: short(y), z: short(z), v: v.map(short) } }); } } : {}),
+        hand: this.renderer.hand, shake: (size, secs) => { const p = this.player; p.shakeMag = size; p.shakeT = p.shakeDur = secs; },
       });
     }
     if (this.rifts && !bench && !net) { // (what a beaten rift changes outside stays out of a shared world for now)
@@ -964,7 +965,7 @@ export class Game {
       dim: this.world.dimension, view: this.world.viewDist,
       sneak: p.sneaking, held: p.heldId(), swing: this.swingCount,
       dead: p.dead, riding: p.isRiding(), sleeping: this.state === 'sleeping', mode: p.mode,
-      ...(p.up < 0 ? { over: true } : {}), ...(p.unseen ? { unseen: true } : {}), ...(p.size !== 1 ? { size: p.size } : {}),
+      ...(p.up < 0 ? { over: true } : {}), ...(this.abilities?.unseen.hidden ? { unseen: true } : {}), ...(p.size !== 1 ? { size: p.size } : {}),
     };
   }
 
@@ -3029,7 +3030,7 @@ export class Game {
     this.raf = requestAnimationFrame(this.loop);
     const bench = this.bench;
     if (bench?.resting) { this.pacer.reset(now); bench.idle(now); return; }
-    const dt = this.pacer.begin(now);
+    const real = this.pacer.begin(now), pace = this.abilities?.flow(real) ?? 1, dt = this.net ? real : real * pace; // (slower while you choose an ability; a shared world waits for nobody)
     bench?.pose(dt);
     this.elapsed += dt;
     if (this.waiters.length) {
@@ -3176,7 +3177,7 @@ export class Game {
     const p0 = this.player;
     const bed = this.sleepBed;
     this.rig.update(dt, {
-      x: p0.pos.x, y: p0.pos.y + p0.eyeHeight() + (this.rifts?.eyeShift() ?? 0) + (this.abilities?.shift ?? 0), z: p0.pos.z, yaw: p0.yaw, pitch: p0.pitch, up: p0.up,
+      x: p0.pos.x, y: p0.pos.y + p0.eyeHeight() + (this.rifts?.eyeShift() ?? 0) + (this.abilities?.shift ?? 0), z: p0.pos.z, yaw: p0.yaw, pitch: p0.pitch + (this.abilities?.nod ?? 0), up: p0.up,
       walk: p0.onGround && !p0.flying ? Math.hypot(p0.vel.x, p0.vel.z) : 0,
       bob: this.hud.settings.bob && !p0.isRiding(),
       shake: p0.shakeT / p0.shakeDur, shakeSize: p0.shakeMag,
@@ -4084,7 +4085,7 @@ export class Game {
     this.throwables.clear();
     this.nether.dispose();
     this.abilities?.dispose();
-    this.friendly?.clear();
+    this.friendly?.dispose();
     this.echoes?.dispose();
     this.rifts?.dispose();
     this.gates.dispose();

@@ -92,7 +92,7 @@ export interface Pose {
   seat?: { x: number; y: number; z: number };
   /** how large they are (1: as ever) */
   size?: number;
-  /** mobs don't notice them (Player.unseen) */
+  /** mobs don't notice them (abilities/Unseen.ts) */
   unseen?: boolean;
   /** gone into a rift: this is where its gate stands, and nobody is to be seen here */
   rift?: boolean;

@@ -341,8 +341,6 @@ export class Player {
   box: EntBox = BOX;
   /** size of the body, 1 = as ever (see resize) */
   size = 1;
-  /** in a shared world: mobs that others look after don't notice you */
-  unseen = false;
   /** how the body moves at this size: speed, jump, weight, fastest fall */
   private gait = GAIT;
   /** the rules of the rift the player is in (src/rifts), else null */

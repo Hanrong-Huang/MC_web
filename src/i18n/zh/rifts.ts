@@ -2,7 +2,7 @@
 const rifts: Record<string, string> = {
   // the run
   'The Inverted City': '倒悬城', 'The Living Scroll': '水墨山河', 'The Stopped Clocktower': '停摆钟楼', "The Giant's Room": '巨人的房间', 'The Unfinished World': '没搭完的世界',
-  'Ability, ultimate in a rift': '能力（在副本里是大招）', 'The ability you learnt. In a rift: your ultimate, once it is full': '学会的能力。在副本里是大招，攒满才能放',
+  'Ability, ultimate in a rift': '能力（在副本里是大招）', 'Your ability; again while it runs, the two together. Hold: pick two. In a rift: your ultimate, once it is full': '放能力，还在时再按就是连招。按住可以换一对。在副本里是大招，攒满才能放',
   Ultimate: '大招', Ability: '能力', 'Keep it for a fight': '留到打斗时再用',
   'Your ultimate is full. Press {key}: {what}': '大招攒满了。按 {key}：{what}', 'Your ultimate is full. Tap the button with the ring: {what}': '大招攒满了。点带圆环的按钮：{what}',
   'everybody falls into the sky, and down again': '所有敌人一起掉到天上，再砸回来',

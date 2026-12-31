@@ -54,8 +54,6 @@ export class Bridge {
   readonly mesh: THREE.Mesh;
   /** seconds left */
   t: number;
-  /** its number among this player's, for telling the others about it */
-  n = 0;
   private age = 0;
   private u: Record<string, THREE.IUniform>;
   private dx: number; private dz: number;
