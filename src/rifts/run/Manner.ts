@@ -8,7 +8,7 @@
 import { particles, P, LIT } from '../../engine/gfx/Particles';
 import { reducedMotion } from '../../engine/ease';
 import type { Actor } from './Actors';
-import { M, Marks } from '../../engine/gfx/Marks';
+import { M, Marks, type Live } from '../../engine/gfx/Marks';
 import type { Run } from './Run';
 
 export interface Dir { x: number; y: number; z: number }
@@ -70,12 +70,35 @@ export interface Paint {
   /** small sparks where metal meets metal */
   sparks?: boolean;
 }
+/** something that was knocked off, on its way */
+interface Loose { m: Live; at: { x: number; y: number; z: number }; vx: number; vy: number; vz: number; g: number; floor: number; up: number; back: number }
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 const part = (h: number, s: number): number => { const v = (h >> s & 255) / 255; return v * v; };
 
 /** The way of the three rifts that stand in the round: chips, dust, and cuts on the blocks' own grid of pixels. */
 export class Chips extends Manner {
+  private loose: Loose[] = [];
   constructor(run: Run, protected c: Paint) { super(run); }
+  /** A piece flies: pulled by `g` towards its ground (less than nothing: away from it), springing back from `floor` by `back`. */
+  protected toss(m: { kind: number; size: number; color: number; spin: number; life: number; of?: number }, x: number, y: number, z: number, v: Dir, o: { g: number; floor: number; up: number; back?: number }): void {
+    const at = { x, y, z };
+    this.loose.push({ m: this.marks.add({ kind: m.kind, x, y, z, dx: 1, w: m.size, h: m.size, bend: m.spin, life: m.life, color: m.color, a: 1, grid: 16, dry: m.of, on: at }), at, vx: v.x, vy: v.y, vz: v.z, g: o.g * o.up, floor: o.floor, up: o.up, back: o.back ?? 0.35 });
+  }
+  override update(dt: number): void {
+    for (let i = this.loose.length - 1; i >= 0; i--) {
+      const w = this.loose[i], p = w.at;
+      if (w.m.t >= w.m.life) { this.loose.splice(i, 1); continue; }
+      w.vy -= w.g * dt; p.x += w.vx * dt; p.y += w.vy * dt; p.z += w.vz * dt;
+      if ((p.y - w.floor) * w.up < 0 && w.vy * w.up < 0) { p.y = w.floor; w.vy *= -w.back; w.vx *= 0.6; w.vz *= 0.6; }
+    }
+    super.update(dt);
+  }
+  override clear(): void { this.loose.length = 0; super.clear(); }
+  /** a step towards the eye, so that nobody stands in front of it */
+  protected near(x: number, y: number, z: number, by = 0.55): { x: number; y: number; z: number } {
+    const c = this.run.host.renderer.camera.position, X = c.x - x, Y = c.y - y, Z = c.z - z, l = by / (Math.hypot(X, Y, Z) || 1);
+    return { x: x + X * l, y: y + Y * l, z: z + Z * l };
+  }
   protected bits(x: number, y: number, z: number, n: number, s: number, d: Dir | null, up = 1): void {
     for (let i = 0, c = particles.amount(n); i < c; i++) {
       const u = Math.random() * 6.28, h = this.c.bits[i % this.c.bits.length], v = s * rnd(0.4, 1);

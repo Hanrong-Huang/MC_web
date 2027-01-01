@@ -11,7 +11,7 @@
 import type { Bar, LayeredScore } from '../../engine/audio/Layers';
 import { HOME, chordNotes, part, rootOver, sing, tune, voicings } from './harmony';
 import type { Now, Theme } from './theme';
-import { cityPlace } from './cityPlace';
+import { CITY_FX, cityPlace } from './cityPlace';
 import { BOSS, cityBoss, cityBossFaders, cityVoice } from './cityBoss';
 
 // sixteen bars: a call that reaches up a fifth and settles, twice over the chords
@@ -188,7 +188,7 @@ const FIGHT = ['tom', 'frame', 'bdrum', 'celli', 'basses', 'spic', 'trem', 'horn
 export const CITY: Theme = {
   road, gain: 1.9,
   calm: CALM, fight: FIGHT, foe: BOSS, space: 'street',
-  boss: cityBoss, voice: cityVoice,
+  boss: cityBoss, voice: cityVoice, fx: CITY_FX,
   faders(now, set) {
     if (now.act) { cityBossFaders(now, set); return; }
     const o = now.omen, lead = (now.camp ? 0 : 1 + 0.4 * now.danger) * Math.max(0, 1 - o * 2.5), up = now.up > 0;

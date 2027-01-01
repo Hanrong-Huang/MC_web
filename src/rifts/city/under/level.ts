@@ -19,7 +19,7 @@ import type { Actor, Kind } from '../../run/Actors';
 import type { RiftBoss } from '../../run/Boss';
 import { OUT } from '../../run/Guide';
 import { Level, type Air, type Cue, type Goal, type Part } from '../../run/Level';
-import { Chips } from '../../run/Manner';
+import { Tiles } from '../manner';
 import type { Run } from '../../run/Run';
 import { RiftUI } from '../../run/UI';
 import { Curtain } from '../foeLights';
@@ -44,7 +44,7 @@ interface Fight { q: Bout; state: 'wait' | 'on' | 'done'; wave: number; t: numbe
 interface Lying { x: number; z: number; h: number; a: Actor | null; gone: number }
 
 export class Under extends Level {
-  readonly manner = new Chips(this.run, { cut: 0xdfe8f3, charged: 0xe8963c, counter: 0x8fb4e0, bits: [0x46525f, 0x5d6a77, 0x8a5a3c], dust: 0xb9c2cf });
+  readonly manner = new Tiles(this.run, 0xb9c2cf);
   override readonly made = 'tile';
   readonly parts: Part[] = [
     { name: m('The First Weight'), camp: 'start' }, { name: m('The Stones'), camp: 'camp:stones' }, { name: m('The Shutters'), camp: 'camp:shutters' }, { name: m('The Music Box'), camp: 'camp:court' },

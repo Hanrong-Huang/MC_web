@@ -17,12 +17,8 @@ const GRID = 16;
 const CATCH = 0.06;
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 
-/** a wheel on its way down */
-interface Wheel { m: Live; at: { x: number; y: number; z: number }; vx: number; vy: number; vz: number; floor: number; up: number }
-
 export class Hands extends Chips {
   override readonly hold = CATCH;
-  private wheels: Wheel[] = [];
   private wound: Live | null = null;
   private teeth = 0;
   constructor(run: Run) { super(run, { cut: IVORY, charged: BRASS, counter: STEEL, bits: [0xb98a3e, 0x8a6430, 0x5b5148], dust: 0xcfc6b4, sparks: true }); }
@@ -30,11 +26,6 @@ export class Hands extends Chips {
   private get away(): boolean { return this.run.view.away; }
   /** 1: to the right of the picture, -1: to the left */
   private side(d: Dir): 1 | -1 { const c = this.run.host.renderer.camera.matrixWorld.elements; return d.x * c[0] + d.y * c[1] + d.z * c[2] < 0 ? -1 : 1; }
-  /** a step towards the eye, so that nobody stands in front of it */
-  private near(x: number, y: number, z: number, by = 0.55): { x: number; y: number; z: number } {
-    const c = this.run.host.renderer.camera.position, X = c.x - x, Y = c.y - y, Z = c.z - z, l = by / (Math.hypot(X, Y, Z) || 1);
-    return { x: x + X * l, y: y + Y * l, z: z + Z * l };
-  }
   /** One hand. `mid`: where the middle of its way points, over (+) or under (-) ahead; `round`: how far it goes, down (+) or up (-); radians. */
   private hand(x: number, y: number, z: number, d: Dir, mid: number, round: number, r: number, color: number, o: { held?: number; wait?: number; life?: number; a?: number } = {}): void {
     const s = this.side(d), c = this.run.host.renderer.camera.matrixWorld.elements, k = Math.cos(mid), u = Math.sin(mid), q = this.near(x, y, z);
@@ -47,19 +38,10 @@ export class Hands extends Chips {
   private wheel(x: number, y: number, z: number, size: number, d: Dir | null, floor: number, up: number): void {
     if (reducedMotion()) return;
     const at = this.near(x, y, z, 0.4), u = Math.random() * 6.28, v = rnd(0.5, 1.6);
-    const m = this.marks.add({ kind: M.GEAR, ...at, dx: 1, w: size, h: size, bend: Math.random() < 0.5 ? 1 : -1, life: rnd(0.65, 0.85), color: Math.random() < 0.6 ? BRASS : DARK, a: 1, grid: GRID, on: at });
-    this.wheels.push({ m, at, vx: (d?.x ?? 0) * 2.4 + Math.cos(u) * v, vz: (d?.z ?? 0) * 2.4 + Math.sin(u) * v, vy: rnd(3.2, 5) * up, floor: floor + size / 2 * up, up });
+    this.toss({ kind: M.GEAR, size, color: Math.random() < 0.6 ? BRASS : DARK, spin: Math.random() < 0.5 ? 1 : -1, life: rnd(0.65, 0.85) }, at.x, at.y, at.z,
+      { x: (d?.x ?? 0) * 2.4 + Math.cos(u) * v, y: rnd(3.2, 5) * up, z: (d?.z ?? 0) * 2.4 + Math.sin(u) * v }, { g: 15, floor: floor + size / 2 * up, up });
   }
-  override update(dt: number): void {
-    for (let i = this.wheels.length - 1; i >= 0; i--) {
-      const w = this.wheels[i], p = w.at;
-      if (w.m.t >= w.m.life) { this.wheels.splice(i, 1); continue; }
-      w.vy -= 15 * w.up * dt; p.x += w.vx * dt; p.y += w.vy * dt; p.z += w.vz * dt;
-      if ((p.y - w.floor) * w.up < 0 && w.vy * w.up < 0) { p.y = w.floor; w.vy *= -0.35; w.vx *= 0.6; w.vz *= 0.6; }
-    }
-    super.update(dt);
-  }
-  override clear(): void { this.wheels.length = 0; this.wound = null; super.clear(); }
+  override clear(): void { this.wound = null; super.clear(); }
 
   override swing(x: number, y: number, z: number, d: Dir, step: number, reach: number): void {
     if (reducedMotion()) return;
