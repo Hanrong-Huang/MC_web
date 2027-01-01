@@ -7,6 +7,7 @@
 // out from you that bends every sound down until nothing is left (Desk.wind).
 // At the end a crack runs through the silence, and the clock goes like glass.
 
+import { Vector2 } from 'three';
 import { clamp01, easeOut } from '../../engine/ease';
 import { P, particles } from '../../engine/gfx/Particles';
 import { m } from '../../i18n';
@@ -34,6 +35,8 @@ export class Stop implements Feat {
   private heard = 0;
   private did = 0;
   private pane: Pane | null = null;
+  private size = new Vector2();
+  private mid = { x: 0, y: 0, z: 0 };
   private from = { x: 0, y: 0, z: 0 };
   private owed = new Map<Actor, number>();
   /** 0 .. 1: how still it is (the light, the sound) */
@@ -62,6 +65,8 @@ export class Stop implements Feat {
     if (this.did < 2 && t >= BLOW + 0.08) { this.did = 2; run.audio.wind('halt', DOWN); }
     while (this.heard < QUIET.length && t >= QUIET[this.heard][0]) { const w = QUIET[this.heard++][1]; run.sfx(w, w === 'heart' ? { pitch: 210, vol: 2 } : { pitch: this.heard >> 1, vol: 0.8 }); }
     if (this.did < 3 && t >= STILL - BREAK) { this.did = 3; run.sfx('shatter'); }
+    const cam = run.host.renderer.camera, p = run.player.pos, at = this.mid; at.x = p.x; at.y = p.y + 0.95; at.z = p.z;
+    this.pane?.grey(cam, run.host.renderer.three.getDrawingBufferSize(this.size), t < STILL ? at : null, clamp01((t - BLOW) / WAVE));
     this.pane?.set(run.host.renderer.camera, t < BLOW + WAVE ? this.from : null, clamp01((t - BLOW) / WAVE), clamp01((t - STILL + BREAK) / BREAK), clamp01((t - STILL) / GOES));
     if (was < STILL && this.t >= STILL) this.goes();
     return this.t < STILL + GOES;

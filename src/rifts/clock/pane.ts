@@ -5,6 +5,7 @@
 // only while there is something to see, in the same coarse pixels as the blows.
 
 import * as THREE from 'three';
+import { ENV } from '../../engine/gfx/Env';
 import type { Vec3 } from '../../engine/Physics';
 
 const VERT = 'varying vec2 vQ; uniform vec3 at; void main() { vQ = position.xy * vec2(at.z, 1.0) - at.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -48,11 +49,16 @@ void main() {
     vec3 c = pane(p); float h = h1(c.y * 1.7), far = length(p), seen = step(far, 0.06 + 2.6 * k.y * k.y * (0.6 + 0.4 * h1(floor(c.y)))), gap = s * 0.13 * (0.4 + h);
     float gone = step(h * 0.75 + 0.25, s), edge = step(c.x, px * 0.55 + gap) * step(gap * 0.9, c.x + px * 0.3) * seen * (1.0 - gone);
     float body = step(gap, c.x) * seen * (1.0 - gone) * smoothstep(0.0, 0.12, s);
-    add += vec3(0.92, 0.95, 0.96) * edge * (1.0 - s * 0.5) + mix(vec3(0.3, 0.42, 0.48), vec3(0.95, 0.9, 0.78), step(0.72, h)) * body * (0.1 + 0.3 * h * h) * (1.0 - s);
+    add += vec3(0.92, 0.95, 0.96) * edge * (1.0 - s * 0.5) + mix(vec3(0.24, 0.38, 0.46), vec3(0.8, 0.66, 0.42), step(0.72, h)) * body * (0.06 + 0.16 * h * h) * (1.0 - s);
     // what was on the glass goes with it: the rim of a dial and its hours
     float a = atan(p.x, p.y) / 6.2831853 + 0.5, m = fract(a * 12.0 + 0.5) - 0.5, whole = seen * (1.0 - gone) * step(gap, c.x) * smoothstep(0.55, 1.0, k.y);
-    float face = max(step(abs(far - 0.84), px * 0.7), step(abs(m) / 12.0 * 6.2831853 * far, px * 1.3) * step(abs(far - 0.7), 0.075)) * whole;
+    float u = fract(a * 60.0 + 0.5) - 0.5, arc = 6.2831853 * far;
+    float face = max(step(abs(far - 0.84), px * 0.7), step(abs(m) / 12.0 * arc, px * 1.3) * step(abs(far - 0.7), 0.075));
+    // (and farther out the rim of the great one, for the large pieces)
+    face = max(face, max(step(abs(far - 1.62), px * 1.6), max(step(abs(m) / 12.0 * arc, px * 2.2) * step(abs(far - 1.36), 0.17), step(abs(u) / 60.0 * arc, px * 0.7) * step(abs(far - 1.54), 0.05)))) * whole;
     add = mix(add, vec3(0.86, 0.6, 0.24) * (1.0 - s * 0.4), face); dark = max(dark, face);
+    // the edge of a piece is set in brass, here and there
+    float set = edge * step(0.45, fract(h * 5.7 + 0.2 * step(0.0, p.y))) * step(0.12, far); add = mix(add, vec3(0.8, 0.52, 0.2) * (1.0 - s * 0.4), set * 0.85);
     dark = max(dark, max(edge * 0.95, body * (0.12 + 0.3 * fract(h * 7.3)) * (1.0 - s)));
     add += vec3(1.0, 0.94, 0.8) * exp(-s * 26.0) * step(0.001, s) * 0.3;
   }
@@ -75,6 +81,16 @@ export class Pane {
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 60; this.mesh.visible = false;
     scene.add(this.mesh);
   }
+  /** Within the dial (and, once it has run out, everywhere) the picture has no colour, but for a small round about
+   *  `p`; `reach`: as large as that is, in blocks. Null: the colour is back. */
+  grey(camera: THREE.PerspectiveCamera, size: THREE.Vector2, p: Vec3 | null, wave = 1, reach = 2.9): void {
+    const u = ENV.uStill.value;
+    if (!p || wave <= 0) { u.set(0, 0, 0, 0); return; }
+    const a = this.a.set(p.x, p.y, p.z).project(camera), m = camera.matrixWorld.elements, b = this.b.set(p.x + m[0] * reach, p.y + m[1] * reach, p.z + m[2] * reach).project(camera);
+    const r = wave >= 1 ? 9 : 0.1 + 2.9 * wave * (0.35 + 0.65 * wave);
+    u.set((a.x + 1) / 2 * size.x, (a.y + 1) / 2 * size.y, r * size.y / 2, Math.hypot((b.x - a.x) * size.x, (b.y - a.y) * size.y) / 2);
+  }
+  private a = new THREE.Vector3(); private b = new THREE.Vector3();
   /** 0..1 each: how far the wave has run, how far the cracks, and how long the pieces have been falling. */
   set(camera: THREE.PerspectiveCamera, from: Vec3 | null, wave: number, crack: number, fall: number): void {
     const on = (wave > 0 && wave < 1) || (crack > 0 && fall < 1);
@@ -84,6 +100,6 @@ export class Pane {
     this.at.z = camera.aspect;
     this.k.set(wave, crack, fall, 0);
   }
-  show(on: boolean): void { this.mesh.visible = on; this.k.set(0, 0, 0, 0); this.at.z = 1; }
-  dispose(): void { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); }
+  show(on: boolean): void { ENV.uStill.value.set(0, 0, 0, 0); this.mesh.visible = on; this.k.set(0, 0, 0, 0); this.at.z = 1; }
+  dispose(): void { ENV.uStill.value.set(0, 0, 0, 0); this.scene.remove(this.mesh); this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); }
 }

@@ -12,7 +12,7 @@
 // pixel instead of 64, and nothing that won't be read again is written out.
 
 import * as THREE from 'three';
-import { TONE_GLSL } from './Env';
+import { ENV, TONE_GLSL } from './Env';
 import { SOUND_GLSL } from './TerrainShader';
 
 const VERT = 'varying vec2 vU; void main() { vU = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -204,7 +204,7 @@ export class Post {
   private readonly rayOpts = { sun: { value: new THREE.Vector3() } };
   private final = this.pass(FINAL, {
     bloom: { value: null }, rays: { value: null }, uBloom: { value: 0.5 }, uRays: { value: new THREE.Color() },
-    uGrade: { value: new THREE.Vector4() }, uTint: { value: new THREE.Color() }, uShadow: { value: new THREE.Color() },
+    uGrade: { value: new THREE.Vector4() }, uTint: { value: new THREE.Color() }, uShadow: { value: new THREE.Color() }, uStill: ENV.uStill,
   });
 
   constructor(private gl: THREE.WebGLRenderer, private readonly lite = false) {

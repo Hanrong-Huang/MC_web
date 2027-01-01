@@ -81,6 +81,8 @@ export const ENV = {
   uVolDim: v4(1, 1, 1, 0),
   /** the cast over everything while the eye is in a liquid */
   uTintMul: col(1, 1, 1),
+  /** where on the screen colour is gone: the middle (pixels from below), as far as, and but for so much in the middle; z = 0: nowhere */
+  uStill: v4(),
   ...INK_U, // the painted scroll (rifts/ink)
 };
 
@@ -145,7 +147,12 @@ vec4 envFog(vec3 wp) {
 /** Soft shoulder for the direct (no post) path: identity up to 0.7, then rolls
  *  off instead of clipping. The post chain applies the same curve at the end. */
 export const TONE_GLSL = /* glsl */ `
+uniform vec4 uStill;
 vec3 shoulder(vec3 c) {
+  if (uStill.z > 0.0) { // (time stands still: no colour, but right round whoever stopped it)
+    float d = distance(gl_FragCoord.xy, uStill.xy), g = dot(c, vec3(0.3, 0.59, 0.11));
+    c = mix(c, vec3(0.9, 0.97, 1.06) * g, 0.92 * step(d, uStill.z) * step(uStill.w, d));
+  }
 #ifndef POST
   c *= 0.98;
 #endif
