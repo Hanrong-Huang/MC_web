@@ -20,6 +20,7 @@ document.body.style.overflow = 'hidden';
     if (t === 'at ' + last) break;
     if (t?.startsWith('at ')) { f.contentDocument.getElementById('next').click(); await new Promise((r) => setTimeout(r, 700)); }
   }
+  for (const [f] of fs) try { const d = f.contentDocument.querySelector('iframe').contentDocument; d.head.append(Object.assign(d.createElement('style'), { textContent: '.hint-card,.touch-guide,#adv-toast,.adv-toast,#perf,#toast{display:none!important}' })); } catch (e) { console.log(e); }
   await new Promise((r) => setTimeout(r, 600));
   document.body.append(Object.assign(document.createElement('span'), { textContent: 'SHEET READY' }));
 })();
