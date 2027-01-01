@@ -65,6 +65,7 @@ const world = [
     for (const [i, n] of [[4, 3], [5, 2], [17, 9]]) G.player.inventory.add(i, n);
   }],
   ['great', () => { close(); const G = game(); document.documentElement.classList.contains('x'); G.player.air = 120; }],
+  ['mine', () => { close(); const G = game(), I = G.player.inventory; [[132,1],[17,64],[139,6],[101,24],[114,9],[4,64],[5,21],[147,1],[30,12]].forEach(([id, count], i) => { I.slots[i] = { id, count }; }); for (let i = 0; i < 4; i++) I.armor[i] = { id: 560 + i, count: 1 }; G.player.food = 13; G.player.hunger = 13; I.onChange?.(); }],
   ['rattan', () => { close(); const G = game(), I = G.player.inventory; for (let i = 0; i < 4; i++) I.armor[i] = { id: 560 + i, count: 1 }; I.onChange?.(); G.abilities.taught = 2; G.abilities.grant(); if (G.abilities.badge) G.abilities.badge.cardT = 0; }],
   ['pause', () => { close(); const G = game(); G.hud.showPause(G.pauseHandlers(), 'survival', 8); }],
   ['video', opt('video')], ['interface', opt('interface')], ['touch', opt('touch')], ['saves', opt('saves')],
