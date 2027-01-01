@@ -10,7 +10,7 @@
 
 const SECS = 12, LEAN = 9;
 
-const CODE = `registerProcessor('tape', class extends AudioWorkletProcessor {
+export const CODE = `registerProcessor('tape', class extends AudioWorkletProcessor {
   constructor(o) {
     super();
     const n = this.n = Math.floor(sampleRate * o.processorOptions.secs);

@@ -204,7 +204,7 @@ const kit = {
   open: (_p: string, _v: number, o: { at?: number } = {}) => ({ t: o.at ?? ctx.currentTime, out: {}, nodes: [], srcs: [] }), seal: () => { /* */ },
   nz: () => { /* */ }, tn: () => { /* */ }, fm: () => { /* */ }, vox: () => { /* */ }, creak: () => { /* */ }, knock: () => { /* */ }, strike: () => { /* */ },
   grains: () => new Float32Array(8), turn: () => 0, gate: () => true, note: (n: MNote, at: number, to: unknown) => { heard.push({ at, n, to }); }, need: () => { /* */ }, fetch: () => {}, has: () => false,
-  free: () => { /* */ }, forget: () => { /* */ }, duck: () => { /* */ }, room: () => { /* */ }, bed: (name: string) => { beds.add(name); }, bedStop: (name: string) => { beds.delete(name); },
+  free: () => { /* */ }, forget: () => { /* */ }, duck: () => { /* */ }, roll: () => { /* */ }, wind: () => false, room: () => { /* */ }, bed: (name: string) => { beds.add(name); }, bedStop: (name: string) => { beds.delete(name); },
   loopSrc: node, filt: node, tidy: () => { /* */ },
 } as unknown as Kit;
 const beds = new Set<string>();
