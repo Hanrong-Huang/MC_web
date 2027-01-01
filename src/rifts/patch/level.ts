@@ -4,7 +4,7 @@
 // the way to the next.
 
 import { m } from '../../i18n';
-import { Chips } from '../run/Manner';
+import { Blocks } from './manner';
 import type { Feat } from '../run/Great';
 import { OUT } from '../run/Guide';
 import { KINDS as CITY } from '../city/foes';
@@ -36,7 +36,7 @@ const all = (id: string, k: Readonly<Record<string, Kind>>): Record<string, Kind
 const MAKE: ((run: Run) => Stage)[] = [(r) => new Drawing(r), (r) => new Street(r), (r) => new ClockFace(r), (r) => new Sheet(r), (r) => new Clearing(r), (r) => new Last(r)];
 
 export class Patch extends Level {
-  readonly manner = new Chips(this.run, { cut: 0xf0e4cc, charged: 0xe2a23c, counter: 0x6aa6b5, bits: [0xb9503c, 0x416f9a, 0xc99a3c, 0x5f9272, 0x7f5475, 0xe2d6bd], dust: 0xd8c9ae });
+  readonly manner = new Blocks(this.run);
   override readonly made = 'wood';
   override readonly kinds = { ...all('city', CITY), ...all('clock', CLOCK), ...all('giant', GIANT), ...all('ink', INK) };
   readonly parts: Part[] = [

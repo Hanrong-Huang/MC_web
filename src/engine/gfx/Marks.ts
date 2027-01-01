@@ -152,7 +152,7 @@ float broken(vec2 q, float of, float px, inout vec3 col) {
     float u = R * 0.34;
     for (float i = 0.0; i < 8.5; i += 1.0) {
       vec2 g = vec2(mod(i, 3.0) - 1.0, floor(i / 3.0) - 1.0); float h = hash(vec2(i, vS.x)); if (h < 0.22 && i != 4.0) continue;
-      vec2 o = q - g * u * (1.0 + 1.1 * s) + vec2(1.0, 0.0) * R * s * s * (0.3 + 0.5 * h); vec3 c = base; if (h > 0.6) c = c.brg;
+      vec2 o = q - g * u * (1.0 + 1.1 * s) + vec2(1.0, 0.0) * R * s * s * (0.3 + 0.5 * h); vec3 c = h > 0.6 ? mix(base, vec3(0.78, 0.7, 0.54), 0.6) : base * (0.85 + 0.3 * h);
       o = turn(o, 1.5708); float t = thing(turn(o, s * (h - 0.5) * 2.0), 4.0, u, px, c);
       if (k < 0.16) { t *= step(u * 0.5 - px * 1.6, max(abs(o.x), abs(o.y))); c = vec3(0.93, 0.9, 0.82); }
       if (t > a) { a = t; col = c; }
