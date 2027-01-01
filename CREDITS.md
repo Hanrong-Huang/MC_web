@@ -64,7 +64,7 @@ only when a piece of music or a place asks for it.
 | `harp/` `cello/` `celli/` `strings/` `basses/` `spic/` `trem/` `flute/` `oboe/` `clarinet/` `horn/` `brass/` (tenor trombone), and in `drums/` the timpani and big mallet drum, in `metal/` the gong | [VSCO 2: Community Edition](https://github.com/sgossner/VSCO-2-CE) | Versilian Studios / Sam Gossner | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `bell/` (hand chimes) `celesta/` (glockenspiel) `glass/` (bowed vibraphone) `kalimba/` `ocarina/` `zither/` (dan tranh) `chimes/` (tubular bells) `clock/` (woodblock and anvil), and in `drums/` the bass and frame drums, in `metal/` the cymbal | [VCSL, Versilian Community Sample Library](https://github.com/sgossner/VCSL) | Versilian Studios / Sam Gossner and contributors | CC0 1.0 |
 | `dongxiao/` (xiao, the end-blown bamboo flute) `qudi/` (bamboo side flute) | [pattingthestar instruments](https://github.com/NeoSoundFonts/pattingthestar-instruments) | pattingthestar; prepared by Yingchun Soul | CC0 1.0 |
-| `erhu/` | [Aliexpress erhu](https://github.com/sfzinstruments/aliexpress-erhu) | Karoryfer Samples | CC0 1.0 |
+| `erhu/` | [Aliexpress erhu](https://github.com/sfzinstruments/aliexpress-erhu) | sfzinstruments and its contributors | CC0 1.0 |
 | `zheng/` (guzheng) | [XSXB-Band-Samples](https://github.com/sparklecatta-lang/XSXB-Band-Samples), cut from [a recording on Freesound](https://freesound.org/people/Pufermufin/sounds/396868/) | Pufermufin; cut by sparklecatta-lang | CC0 1.0 |
 | `pad/` | made for this game by stretching VSCO 2 CE strings | | CC0 1.0 (source) |
 | `choir/` | made for this game, all synthesis | | |
