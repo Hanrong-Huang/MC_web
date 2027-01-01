@@ -959,7 +959,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
           else target.tri2(base + 1, base + 2, base + 3, base + 1, base + 3, base);
 
           // a lit room shows in its windows from outside
-          if (id === B.GLASS && n[1] === 0 && torchAt(x - n[0], y, z - n[2]) > 0.16 && skyAt(x - n[0], y, z - n[2]) < 0.3) {
+          if (id === B.GLASS && n[1] === 0 && torchAt(x - n[0], y, z - n[2]) > 0.3 && skyAt(x - n[0], y, z - n[2]) < skyAt(x + n[0], y, z + n[2]) - 0.03) {
             const r = atlas.rect('window_glow'), b0 = target.vertCount, lit = torchAt(x - n[0], y, z - n[2]);
             for (let q = 0; q < 4; q++) {
               const a = q === 1 || q === 2 ? 1 : 0, b = q >> 1;

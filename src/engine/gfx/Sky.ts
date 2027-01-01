@@ -438,7 +438,7 @@ function paintSky(N: number): THREE.DataTexture {
         const p = at(Math.round(cx + x), y0 + y); if (y0 + y >= H) continue;
         // lit along the top, body, shade at the foot; each lump rounds off on its own
         let own = 9; for (const [lx, lh, lr] of lumps) { const q = 1 - ((x - lx) / lr) ** 2; if (q > 0) { const e = lh * Math.sqrt(q) - y; if (e >= 0 && e < own) own = e; } }
-        const v = 2.75 - own * 0.3 - (1 - y / Math.max(3, h * 0.8)) * 1.05 - (x / w) * 0.45;
+        const v = 3.35 - (t - y) * 0.2 / k - (1 - y / Math.max(3, h * 0.8)) * 1.0 - (x / w) * 0.45 + (own < 1.6 * k ? 0.45 : own < 3.5 * k ? 0.15 : 0);
         tone[p] = Math.max(1, Math.min(3, Math.floor(v) + ((v - Math.floor(v) - 0.5) * 2.2 + 0.5 > 1 - bayer(Math.round(cx + x), y0 + y) ? 1 : 0)));
       }
     }
