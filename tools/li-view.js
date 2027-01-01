@@ -26,7 +26,7 @@ const opt = (t) => () => {
   click('.tab-' + t);
 };
 const title = [
-  ['worlds', () => click('.nav-worlds')], ['create', () => click('.nav-create')], ['mp', () => click('.nav-mp')],
+  ['worlds', () => click('.nav-worlds')], ['create', () => click('.nav-create')], ['mp', () => click('.nav-mp')], ['old', () => click('.old-photo')],
   ['delete', () => { click('.nav-worlds'); click('.wbtns .danger'); }],
   ['video', () => { click('#confirm-overlay .mc-btn', 1); opt('video')(); }], ['sound', opt('sound')], ['interface', opt('interface')], ['controls', opt('controls')],
   ['keys', () => click('.opt-body .mc-btn', 0)], ['touch', opt('touch')], ['saves', opt('saves')],
