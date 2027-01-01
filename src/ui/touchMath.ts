@@ -185,11 +185,11 @@ export function placeControl(id: Any, scr: Screen, set: LayoutSettings, layout: 
   const w = (size?.w ?? (side ? side.w * (id === 'bar' ? 1 : own ? base : of) : id === 'ctx' ? 96 * (own ? base : k) : own ? at![2] * base : px(at![2]))) * s;
   const h = (size?.h ?? (side ? side.hh * (id === 'bar' ? 1 : own ? base : of) : id === 'ctx' ? own ? 48 * base : px(48) : own ? at![2] * base : px(at![2]))) * s;
   // held upright, the hotbar spans the bottom: lift the thumb controls over it
-  const lift = scr.h > scr.w && (own?.v ?? side?.v ?? 'b') === 'b' && !own ? 84 : 0;
-  // (the mob button beyond the block, level with Attack; held upright, where the stick is near, over it)
+  const lift = scr.h > scr.w && (own?.v ?? side?.v ?? 'b') === 'b' && !own ? 124 : 0;
+  // (the mob button beyond the block, level with the strong one and well over the bag; held upright, where the stick is near, over it)
   const up = scr.h > scr.w;
   const a = own ?? (side ? { h: side.h, v: side.v, x: side.x * of, y: side.y * of }
-    : { h: 'r', v: 'b', x: at ? col(at[0]) : (up ? EDGE : col(2) - px(MID) / 2) + w / 2, y: at ? row(at[1]) : up ? row(2) + px(TOP) / 2 + gap + h / 2 : row(1) });
+    : { h: 'r', v: 'b', x: at ? col(at[0]) : (up ? EDGE : col(2) - px(MID) / 2) + w / 2, y: at ? row(at[1]) : up ? row(2) + px(TOP) / 2 + gap + h / 2 : row(2) });
   let cx = a.h === 'l' ? scr.safe.l + a.x : scr.w - scr.safe.r - a.x;
   let cy = a.v === 't' ? scr.safe.t + a.y : scr.h - scr.safe.b - a.y - lift;
   // the toolbar hugs its corner whatever its width
@@ -202,27 +202,29 @@ export function placeControl(id: Any, scr: Screen, set: LayoutSettings, layout: 
   return { cx, cy, w, h, s };
 }
 
-/** The belt with the bag at its end, and what stands on it, on touch at scale 1: px from
- *  its middle and up from 5 px over the screen's bottom edge (l, r, low, high). */
-export const beltParts = (leftHanded: boolean): [number, number, number, number][] => [
-  [-239, 239, -1, 55],   // nine slots and the bag
-  [-239, 239, 55, 72],   // experience
-  leftHanded ? [-46, 225, 72, 128] : [-225, 46, 72, 128], // health, armour, food, breath: all at the end away from the buttons
-];
+/** The belt, what stands on it, and the bag, on touch at scale 1: px from its middle and up from 5 px over the
+ *  screen's bottom edge (l, r, low, high), and the air each needs to a thumb's control. Mirrored for left-handers:
+ *  what is only looked at stands away from the buttons, the bag at the end toward them, well clear of them. */
+export const beltParts = (leftHanded: boolean): [number, number, number, number, number][] => ([
+  [-214, 214, -1, 55, 8],    // nine slots
+  [-214, 214, 55, 72, 8],    // experience
+  [-200, 72, 72, 128, 8],    // health, armour, food, breath
+  [154, 214, 72, 128, 24],   // the bag
+] as [number, number, number, number, number][]).map(([l, r, lo, hi, air]) => (leftHanded ? [-r, -l, lo, hi, air] : [l, r, lo, hi, air]));
 /** Where the belt goes: as large as it can be up to `want`, and as near the middle, clear of the thumbs'
  *  controls. (Something of the player's own put right on it: as it was.) */
 export function placeBelt(want: number, scr: Screen, set: LayoutSettings, layout: TouchLayout, fight = false): { k: number; x: number } {
   const spots = IDS.filter((id) => id !== 'bar' && id !== 'ctx' && controlShown(id, set, fight)).map((id) => ({ ...placeControl(id, scr, set, layout, undefined, fight), round: id === 'stick' }));
   if (fight) for (const id of ['craft', 'dodge'] as const) spots.push({ ...placeControl(id, scr, set, {}), round: false });
-  const floor = scr.h - scr.safe.b - 5, mid = scr.w / 2, air = 8;
-  const parts = beltParts(set.leftHanded), clear = (k: number, m: number): boolean => parts.every(([l, r, lo, hi]) => m + l * k >= Math.min(scr.safe.l + 4, mid - 1) && m + r * k <= scr.w - scr.safe.r - 4 && spots.every((p) => {
+  const floor = scr.h - scr.safe.b - 5, mid = scr.w / 2;
+  const parts = beltParts(set.leftHanded), clear = (k: number, m: number): boolean => parts.every(([l, r, lo, hi, air]) => m + l * k >= Math.min(scr.safe.l + 4, mid - 1) && m + r * k <= scr.w - scr.safe.r - 4 && spots.every((p) => {
     const x = Math.max(m + l * k - p.cx, p.cx - m - r * k, 0), y = Math.max(floor - hi * k - p.cy, p.cy - floor + lo * k, 0);
-    return p.round ? Math.hypot(x, y) >= p.w / 2 + 4 : x >= p.w / 2 + air || y >= p.h / 2 + air / 2;
+    return p.round ? Math.hypot(x, y) >= p.w / 2 + 4 : x >= p.w / 2 + air || y >= p.h / 2 + (air > 8 ? air : 4);
   }));
   for (let k = want; k >= 0.56; k -= 0.01) for (let d = 0; d <= (scr.w > scr.h ? 150 : 0); d += 2) for (const x of d ? [-d, d] : [0]) if (clear(k, mid + x)) return { k, x };
   if (Object.keys(layout).length || scr.h > scr.w) return { k: want, x: 0 };
   // (a tiny screen and big buttons: small, and right beside Attack)
-  const edge = Math.min(...spots.filter((p) => !p.round && p.cx > mid === !set.leftHanded).map((p) => (p.cx - mid) * (set.leftHanded ? -1 : 1) - p.w / 2)), x = (edge - 8 - 239 * 0.56) * (set.leftHanded ? -1 : 1);
+  const edge = Math.min(...spots.filter((p) => !p.round && p.cx > mid === !set.leftHanded).map((p) => (p.cx - mid) * (set.leftHanded ? -1 : 1) - p.w / 2)), x = (edge - 24 - 214 * 0.56) * (set.leftHanded ? -1 : 1);
   return { k: 0.56, x: Math.round(x) };
 }
 

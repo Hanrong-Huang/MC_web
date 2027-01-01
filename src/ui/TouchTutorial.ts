@@ -21,7 +21,7 @@ function steps(): Step[] {
     { text: 'Drag anywhere else to look around.', on: 'look' },
     { text: 'Hold your finger on a block to break it.', on: 'hold' },
     { text: 'Tap to place a block, open a door or hit a mob.', on: 'tap' },
-    { text: 'The bag opens your inventory. Hold a hotbar slot to throw an item.', mark: '#hotbar-wrap .hotbar-more' },
+    { text: 'The bag opens your inventory. Hold a hotbar slot to throw an item.', mark: '.hotbar-more' },
   ];
 }
 

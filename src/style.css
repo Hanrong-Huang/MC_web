@@ -870,8 +870,8 @@ html.touch-ui #screen-shade { display: none; }
 .touch-tap { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 3px solid var(--cream); pointer-events: none; animation: tapring 0.32s ease-out both; }
 @keyframes tapring { from { opacity: 0.8; transform: scale(0.4); } to { opacity: 0; transform: scale(1.1); } }
 
-/* the hotbar on touch: roomier slots, and the bag as the tenth */
-html.touch-ui #hotbar-wrap { display: flex; align-items: center; } html.touch-ui #stats { padding: 0 14px; }
+/* the hotbar on touch: roomier slots, and the bag over the last of them, clear of the buttons */
+html.touch-ui #stats { padding: 0 14px; }
 /* …and everything you carry at the end away from the buttons */
 html.touch-ui #stats > .stat-row { margin: 0 4px 0 0; } html.touch-ui #hunger { order: 3; } html.touch-ui #air { order: 4; } html.touch-ui :is(#hunger, #air) { flex-direction: row-reverse; justify-content: flex-end; }
 html.touch-ui.lefty #stats { flex-direction: row-reverse; } html.touch-ui.lefty #stats > .stat-row { margin: 0 0 0 4px; }
@@ -880,10 +880,11 @@ html.touch-ui #hotbar .hotbar-slot { width: 44px; height: 46px; }
 html.touch-ui #hotbar .hotbar-slot > canvas { width: 34px; height: 34px; }
 .hotbar-more { display: none; }
 html.touch-ui .hotbar-more {
-  display: flex; flex: none; margin-left: 2px; width: 48px; height: 54px; align-items: center; justify-content: center;
+  display: flex; position: absolute; right: 0; bottom: calc(100% + 18px); width: 60px; height: 56px; align-items: center; justify-content: center;
   pointer-events: auto; touch-action: none; border: 8px solid transparent; border-image: var(--f-touch) 16 fill / 8px;
 }
-.hotbar-more .icon { width: 36px; height: 36px; margin: -6px; }
+html.touch-ui.lefty .hotbar-more { right: auto; left: 0; }
+.hotbar-more .icon { width: 36px; height: 36px; margin: -4px; }
 html.touch-ui .hotbar-more:active { border-image-source: var(--f-touch-dn); }
 /* resting a finger on a slot fills it (one item), then red (the stack) */
 .hotbar-slot.holding::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(255,250,235,0.4); pointer-events: none; animation: fillup 0.55s linear forwards; }
@@ -937,7 +938,7 @@ html:not(.touch-ui) .adv-toast.show ~ .hint-card, html:not(.touch-ui) #app:has(.
 .le-item.clash::after { border-color: var(--berry); }
 .le-item.drag { cursor: grabbing; }
 .le-ghost { position: absolute; border: 2px dashed rgba(244,234,212,0.25); color: rgba(244,234,212,0.45); font-size: 12px; display: flex; align-items: center; justify-content: center; }
-.le-hotbar { left: calc(50% + var(--belt-x, 0px)); bottom: calc(5px + var(--sb)); width: calc(478px * var(--gui)); height: calc(126px * var(--gui)); transform: translateX(-50%); }
+.le-hotbar { left: calc(50% + var(--belt-x, 0px)); bottom: calc(5px + var(--sb)); width: calc(428px * var(--gui)); height: calc(128px * var(--gui)); transform: translateX(-50%); }
 .le-map { right: calc(8px + var(--sr)); top: calc(8px + var(--st)); width: 88px; height: 88px; }
 .le-panel { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); width: 300px; padding: 0 4px; z-index: 1; display: flex; flex-direction: column; gap: 2px; overflow: visible; }
 .le-hint { font-size: 12px; color: var(--muted); min-height: 17px; }
@@ -1055,7 +1056,7 @@ html.touch-ui #app.has-minimap .world-info { top: calc(8px + var(--st)); right: 
   /* one message at a time where there is no height for two */
   html.touch-ui #hud-stacks .adv-toast.show ~ .hint-card { position: absolute; visibility: hidden; }
   html.touch-ui #app:has(#toast.show) #item-name { visibility: hidden; }
-  html.touch-ui #app:has(#item-name.show) > #toast { bottom: calc(112px * var(--gui) + var(--sb)); }
+  html.touch-ui #toast { bottom: calc(138px * var(--gui) + var(--sb)); } html.touch-ui #app:has(#item-name.show) > #toast { bottom: calc(182px * var(--gui) + var(--sb)); }
   /* (between the thumbs) */
   html.touch-ui #app:has(#touch-controls:not(.hidden)) > #toast { max-width: calc(100vw - 336px - 2 * max(var(--sl), var(--sr))); }
 }
