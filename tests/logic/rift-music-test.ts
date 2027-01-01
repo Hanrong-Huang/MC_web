@@ -11,7 +11,7 @@ import type { LayeredScore } from '../../src/engine/audio/Layers';
 import type { Inst, MNote } from '../../src/engine/audio/score';
 import { mod12 } from '../../src/engine/audio/theory';
 import { CALL, CITY, REPLY } from '../../src/rifts/audio/city';
-import { CLOCK, STRIKES, WINDING } from '../../src/rifts/audio/clock';
+import { CLOCK, STRIKES, WEIGHTS, WINDING } from '../../src/rifts/audio/clock';
 import { FX } from '../../src/rifts/audio/fx';
 import type { FxTable, RiftSfx } from '../../src/rifts/audio/fx';
 import { BOSS_FX, WARN_SECS } from '../../src/rifts/audio/fxBoss';
@@ -33,7 +33,7 @@ const WHITE = [0, 2, 4, 5, 7, 9, 11], FIVE = [0, 2, 4, 7, 9], MINOR = [0, 2, 4, 
 
 // 1. the rules of a tune (a waltz's beat is longer than theirs: every one of its counts)
 const tunes: Record<string, [Tune, number]> = {
-  call: [CALL, 1], reply: [REPLY, 1], brush: [BRUSH, 1], water: [WATER, 1], winding: [WINDING, 1], strikes: [STRIKES, 1],
+  call: [CALL, 1], reply: [REPLY, 1], brush: [BRUSH, 1], water: [WATER, 1], winding: [WINDING, 1], strikes: [STRIKES, 1], weights: [WEIGHTS, 1],
   waltz: [WALTZ_IN_FOUR, 1], chimes: [inBars(CHIMES, 3, 4), 1],
 };
 for (const [name, [t, short]] of Object.entries(tunes)) {
@@ -184,8 +184,8 @@ ok(made === freed, `left behind: ${made - freed}`);
   p.start(S, { tonic: HOME, seed: 1, heat: 0 });
   go(9.3); const t1 = ctx.currentTime; p.go(-1); go(6); const t2 = ctx.currentTime; p.go(0); go(4); const t3 = ctx.currentTime; p.go(1); go(8);
   heard = heard.filter((h) => h.at < (left.get(h.to) ?? 1e9) + 0.27).sort((x, y) => x.at - y.at);
-  const cello = (from: number, to: number): number[] => heard.filter((h) => h.n.i === 'cello' && h.at >= from && h.at < to).map((h) => h.n.m);
-  const before = cello(0, t1 + 0.25), back = cello(t1 + 0.25, t2);
+  const wound = (from: number, to: number): number[] => heard.filter((h) => (h.n.i === 'celesta' || h.n.i === 'backbell' && h.n.v > 0.35) && h.at >= from && h.at < to).map((h) => h.n.m);
+  const before = wound(0, t1 + 0.25), back = wound(t1 + 0.25, t2);
   ok(back.length > 4 && [...before].reverse().join(' ').includes(back.join(' ')), `backwards: ${before.join(' ')} | ${back.join(' ')}`);
   const still = heard.filter((h) => h.at > t2 + 0.3 && h.at < t3 && h.n.i !== 'tick');
   ok(!still.length, `something plays while time stands: ${[...new Set(still.map((h) => h.n.i))].join(' ')}`);
