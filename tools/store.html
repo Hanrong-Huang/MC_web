@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>Storage</title><pre id="o">…</pre><script>
+const h=async(s)=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].slice(0,5).map(x=>x.toString(16).padStart(2,'0')).join('');
+(async()=>{let t='';const dbs=(await indexedDB.databases()).sort((a,b)=>a.name<b.name?-1:1);
+for(const d of dbs){t+=`DB ${d.name} v${d.version}\n`;const db=await new Promise((r,j)=>{const q=indexedDB.open(d.name);q.onsuccess=()=>r(q.result);q.onerror=j});
+for(const s of db.objectStoreNames){const st=db.transaction(s).objectStore(s);const all=await new Promise(r=>{const out=[];const c=st.openCursor();c.onsuccess=()=>{const k=c.result;if(!k)return r(out);out.push([k.key,k.value]);k.continue()}});
+const str=JSON.stringify(all,(k,v)=>ArrayBuffer.isView(v)?Array.from(new Uint8Array(v.buffer,v.byteOffset,v.byteLength)).join():v instanceof ArrayBuffer?Array.from(new Uint8Array(v)).join():v);t+=`  ${s}: ${all.length} rows ${str.length} ${await h(str)} ${all.slice(0,4).map(x=>String(x[0]).slice(0,40)).join(' | ')}\n`}db.close()}
+t+='CACHES '+(await caches.keys()).length+'\n';for(const k of (await caches.keys()).sort())t+='  '+k.slice(0,120)+'\n';
+t+='LOCAL\n';for(const k of Object.keys(localStorage).sort())t+=`  ${k} ${localStorage[k].length} ${await h(localStorage[k])}\n`;o.textContent=t+'END'})().catch(e=>o.textContent='ERR '+e)
+</script>
