@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { B } from './Blocks';
 import { CX, CZ } from './Chunk';
 import { portalAxisAt, PortalAxis } from './NetherPortal';
+import { HearthCrust } from './nether/HearthCrust';
 
 interface PortalWorldView {
   getChunk(cx: number, cz: number): { cx: number; cz: number; ready: boolean; data: Uint16Array; glowers: Set<number> } | undefined;
@@ -32,7 +33,7 @@ void main() {
 `;
 
 const FRAG = /* glsl */ `
-uniform float uTime, uWay, uTide, uIll;
+uniform float uTime, uWay, uTide, uIll, uLight;
 varying vec4 vM;
 #include <fog_pars_fragment>
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -49,39 +50,41 @@ void main() {
   // one slow breath, deeper at high tide; ill, it catches
   float catchy = step(0.62, vnoise(vec2(t * 1.7, 3.0))) * uIll;
   float breath = (0.5 + 0.5 * sin(t * 1.15)) * (1.0 - 0.75 * catchy);
-  float heat;
-  float dark = 0.0;
-  if (uWay < 0.0) {
-    // from the rim to a mouth low in the middle: long tongues that all lean inward
-    vec2 c = vec2(q.x, q.y - h * 0.42);
-    vec2 e = c / vec2(w, h * 0.55);
-    float r = length(e), a = atan(c.y, c.x);
-    // (they wind a little as they go in, like water down a drain)
-    float b = a + 1.1 / (r + 0.35) - t * 0.35;
-    float n = fbm(vec2(cos(b), sin(b)) * 2.6 + vec2(0.0, r * 2.2 + t * 1.3));
-    float ray = 0.5 + 0.5 * sin(b * 7.0 + n * 4.0);
-    heat = 0.9 * smoothstep(0.32, 1.5, r + (n - 0.5) * 0.9 + (ray - 0.5) * 0.34 + (breath - 0.5) * 0.24 + uTide * 0.08);
-    dark = 1.0 - smoothstep(0.05, 0.62, r + (n - 0.5) * 0.35);
-  } else {
-    // up from the floor, thinning toward the flue
-    float y = q.y / h;
-    float n = fbm(vec2(q.x * 2.1 + sin(q.y * 2.0 + t) * 0.15, q.y * 1.3 - t * 1.9));
-    float edge = 1.0 - 0.35 * pow(abs(q.x) / w, 3.0);
-    heat = clamp((1.12 - y * 0.92 + (n - 0.5) * 1.15 + (breath - 0.5) * 0.24 + uTide * 0.1) * edge, 0.0, 1.0);
-    heat = 0.97 * smoothstep(0.14, 1.06, heat);
-  }
-  // five flat steps, coal to white heat
-  float s = floor(heat * 5.0 + hash(floor(q * 16.0)) * 0.35);
-  vec3 col = s < 1.0 ? vec3(0.10, 0.018, 0.012) : s < 2.0 ? vec3(0.36, 0.055, 0.02) : s < 3.0 ? vec3(0.78, 0.17, 0.03) : s < 4.0 ? vec3(1.0, 0.42, 0.07) : s < 5.0 ? vec3(1.0, 0.70, 0.22) : vec3(1.0, 0.90, 0.58);
-  col = mix(col, vec3(0.025, 0.006, 0.008), dark * 0.85);
-  // sparks going the way the fire goes
+  vec3 col;
   vec2 g = floor(q * 16.0);
-  vec2 way = uWay < 0.0 ? floor(normalize(vec2(q.x, q.y - h * 0.42) + 0.001) * t * 9.0) : vec2(0.0, -floor(t * 14.0));
-  float tw = step(0.991, hash(g + way));
-  col += tw * vec3(1.0, 0.72, 0.36);
-  col *= 0.86 + 0.2 * breath;
-  float alpha = uWay < 0.0 ? 0.97 : clamp(0.35 + heat * 0.75, 0.0, 0.97);
-  if (heat < 0.06 && uWay > 0.0) discard;
+  float grain = hash(g);
+  if (uWay < 0.0) {
+    // the way down: warm dark earth, in slow layers that all slide toward a mouth low in the middle
+    vec2 c = vec2(q.x, q.y - h * 0.44);
+    float r = length(c / vec2(w, h * 0.56)), a = atan(c.y, c.x), lr = log(r + 0.18);
+    float b = a + 0.9 * lr - t * 0.05;
+    float n = fbm(vec2(cos(b), sin(b)) * 1.9 + vec2(lr * 1.1 + t * 0.10, 4.0));
+    float lay = n * 4.2 + lr * 1.9 + t * 0.16;
+    float f = fract(lay), id = floor(lay);
+    float tone = 0.35 + 0.5 * hash(vec2(id, 3.0)) + (grain - 0.5) * 0.10 + (f - 0.5) * 0.40;
+    tone *= 0.25 + 0.85 * smoothstep(0.12, 0.95, r);
+    col = tone < 0.13 ? vec3(0.008, 0.004, 0.004) : tone < 0.28 ? vec3(0.030, 0.013, 0.009) : tone < 0.46 ? vec3(0.066, 0.027, 0.015) : tone < 0.66 ? vec3(0.118, 0.049, 0.024) : vec3(0.185, 0.083, 0.040);
+    col *= 0.45 + 0.55 * uLight;
+    // where one layer slides under the next the ember shows, most at the rim and as it breathes in
+    float seam = smoothstep(0.17, 0.0, f) * smoothstep(0.18, 0.85, r) * (0.30 + 0.75 * breath + uTide * 0.15) * (0.45 + 0.9 * vnoise(vec2(b * 2.5, id)));
+    float s = floor(seam * 4.0 + grain * 0.35);
+    if (s > 0.5) col = s < 1.5 ? vec3(0.34, 0.055, 0.014) : s < 2.5 ? vec3(0.82, 0.19, 0.03) : vec3(1.0, 0.50, 0.12);
+    // dust of ember, drawn the same way
+    vec2 d = vec2(floor((b + 3.2) * 9.0), floor((lr * 1.6 + t * 0.34) * 7.0));
+    float mote = step(0.975, hash(d)) * step(0.80, grain) * smoothstep(0.1, 0.5, r);
+    col += mote * vec3(1.0, 0.42, 0.10);
+  } else {
+    // the way home: the same earth, and through it daylight coming down the flue
+    float y = q.y / h;
+    float n = fbm(vec2(q.x * 1.5 + sin(t * 0.13) * 0.3, q.y * 0.9 - t * 0.12));
+    float ray = vnoise(vec2((q.x + q.y * 0.28) * 4.2 + 9.0, t * 0.16));
+    float l = y * 0.92 + (ray - 0.5) * 0.42 * (0.35 + y) + (n - 0.5) * 0.55 + (breath - 0.5) * 0.10 + (grain - 0.5) * 0.06;
+    col = l < 0.16 ? vec3(0.030, 0.013, 0.009) : l < 0.32 ? vec3(0.085, 0.040, 0.020) : l < 0.48 ? vec3(0.23, 0.125, 0.058) : l < 0.64 ? vec3(0.50, 0.33, 0.155) : l < 0.82 ? vec3(0.82, 0.66, 0.38) : l < 1.0 ? vec3(0.95, 0.87, 0.64) : vec3(0.98, 0.96, 0.86);
+    // dust going up in it
+    float mote = step(0.992, hash(g + vec2(floor(sin(g.y * 0.2) * 2.0), -floor(t * 5.0))));
+    col = mix(col, vec3(1.0, 0.95, 0.74), mote);
+  }
+  float alpha = 0.985;
   gl_FragColor = vec4(col, alpha);
   #include <fog_fragment>
   #include <colorspace_fragment>
@@ -97,10 +100,11 @@ export class PortalFX {
   private sig = '';
   private scanT = 0;
   private scene: THREE.Scene | null = null;
+  private crust = new HearthCrust();
 
   constructor() {
     this.mat = new THREE.ShaderMaterial({
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uWay: { value: -1 }, uTide: { value: 0.5 }, uIll: { value: 0 } }]),
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uWay: { value: -1 }, uTide: { value: 0.5 }, uIll: { value: 0 }, uLight: { value: 1 } }]),
       vertexShader: VERT,
       fragmentShader: FRAG,
       transparent: true,
@@ -116,6 +120,7 @@ export class PortalFX {
     this.sig = '';
     this.cells = [];
     if (this.mesh) { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh = null; }
+    this.crust.clear();
   }
 
   /** Forget everything (dimension switch); the next update rescans. */
@@ -124,15 +129,17 @@ export class PortalFX {
     this.scanT = 0;
     this.cells = [];
     if (this.mesh) { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh = null; }
+    this.crust.clear();
   }
 
   /** Force a rescan on the next frame (a portal was lit or broken). */
   dirty(): void { this.scanT = 0; }
 
   /** `way`: -1 the fire is drawn in and down (above), 1 it stands up (below). `tide` 0..1, `ill` 0 or 1. */
-  update(dt: number, world: PortalWorldView, cx: number, cz: number, time: number, way = -1, tide = 0.5, ill = 0): void {
+  update(dt: number, world: PortalWorldView, cx: number, cz: number, time: number, way = -1, tide = 0.5, ill = 0, light = 1): void {
     const u = this.mat.uniforms;
-    u.uTime.value = time % 3600; u.uWay.value = way; u.uTide.value = tide; u.uIll.value = ill;
+    u.uTime.value = time % 3600; u.uWay.value = way; u.uTide.value = tide; u.uIll.value = ill; u.uLight.value = Math.min(1, light);
+    this.crust.update(time, way, light, ill);
     this.scanT -= dt;
     if (this.scanT > 0) return;
     this.scanT = 0.3;
@@ -158,6 +165,7 @@ export class PortalFX {
     for (const c of found) c.axis = portalAxisAt(get, c.x, c.y, c.z);
     this.cells = found;
     this.rebuild();
+    if (this.scene) this.crust.build(this.scene, found, get, way > 0);
   }
 
   private rebuild(): void {

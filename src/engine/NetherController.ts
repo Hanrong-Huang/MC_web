@@ -132,7 +132,7 @@ export class NetherController {
       this.overlay.setVignette(null);
     }
     // (the fire goes with the breath of what lies below: up and down with the tide, by fits while it is ill)
-    portalFX.update(dt, world, cam.x, cam.z, elapsed, nether ? 1 : -1, world.tide?.height ?? 0.5, this.land?.unwell ? 1 : 0);
+    portalFX.update(dt, world, cam.x, cam.z, elapsed, nether ? 1 : -1, world.tide?.height ?? 0.5, this.land?.unwell ? 1 : 0, nether ? 0.45 + renderer.netherAir.ambient.r * 1.6 : Math.max(0.16, renderer.daylight));
     const air = renderer.netherAir;
     netherFX.update(dt, world, cam, nether ? this.atmo.w : null, portalFX.cells,
       nether ? 0.55 + air.ambient.r * 2 : Math.max(0.35, renderer.daylight),
