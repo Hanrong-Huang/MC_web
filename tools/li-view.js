@@ -43,6 +43,7 @@ const close = () => {
 const box = (kind, extra) => () => {
   close();
   const G = game();
+  if (q.has('full')) { const I = G.player.inventory, L = [[132,1],[17,12],[139,6],[111,3],[101,24],[114,9],[116,3],[143,5],[147,1],[159,7],[160,1],[312,1],[317,2],[119,8],[4,64],[5,21],[1,9],[3,44],[561,1],[541,4],[127,1],[122,2],[541,1],[162,1]]; L.forEach(([id, count], i) => { I.slots[i] = { id, count }; }); [166, 561, 164, 563].forEach((id, i) => { I.armor[i] = { id, count: 1 }; }); if (extra?.chest) L.slice(0, 20).forEach(([id, count], i) => { extra.chest.slots[i * 27 / 20 | 0] = { id, count }; }); I.onChange?.(); }
   G.hud.openContainer({ kind, craftW: kind === 'table' ? 3 : kind === 'inventory' ? 2 : 0, craftGrid: Array(kind === 'table' ? 9 : 4).fill(null), furnace: null, chest: null, trades: [], ...extra },
     G.player.inventory, kind === 'creative' ? 'creative' : 'survival');
 };
@@ -72,6 +73,7 @@ const world = [
   ['tooltip', () => enter(every('.main-panel .mc-slot').filter((x) => x.querySelector('canvas'))[0])],
   ['table', box('table')],
   ['chest', () => box('chest', { chest: { slots: Array(27).fill(null) } })()],
+  ['chest2', () => box('chest', { chest: { slots: Array(54).fill(null) } })()],
   ['furnace', () => box('furnace', { furnace: { input: { id: 4, count: 3 }, fuel: null, output: null, burn: 0, burnTotal: 0, cook: 0, claimRewards: () => ({ xp: 0, iron: false }) } })()],
   ['trade', () => box('trade', { trades: [{ give: 4, giveCount: 3, get: 5, getCount: 1, uses: 0, max: 8 }, { give: 5, giveCount: 30, get: 17, getCount: 1, uses: 0, max: 8 }, { give: 5, giveCount: 3, get: 17, getCount: 1, uses: 8, max: 8 }] })()],
   ['creative', box('creative')],
