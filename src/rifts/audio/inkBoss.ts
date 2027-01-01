@@ -3,11 +3,12 @@
 //   1  every stretch of it that takes colour brings one more player; when it
 //      drinks the colour out of the ground they are gone again
 //   2  all of them, low down
-//   3  the last stretch
+//   3  the last stretch: everything stops, wind, one cry on the suona, heard here and
+//      nowhere else; the big drum and the gong come in under its last note, then all
 //   4  after the last blow (the dot in its eye): one beat of nothing, then
 //      everybody at once, from the bottom to the top, for as long as it carries you
 
-import type { Bar, LayeredScore } from '../../engine/audio/Layers';
+import type { Bar, Layer, LayeredScore } from '../../engine/audio/Layers';
 import { beat, doubled, hanging } from './cityBoss';
 import { hum } from './far';
 import { HOME, fiveNotes, sing } from './harmony';
@@ -16,6 +17,12 @@ import type { Now, Theme } from './theme';
 
 const moved = (b: Bar): number => b.tonic - HOME;
 const at16 = (n: number): number => ((n % 16) + 16) % 16;
+
+/** The suona's cry (public/audio/suona/cry.mp3; to change it, change the file and
+ *  this): seconds into it where the blow falls. The blow is on bar HUSH. */
+const CRY = 5.5, HUSH = 4;
+/** not before the cry is over */
+const risen = (l: Layer): Layer => ({ ...l, play: (b) => { if (b.n >= HUSH) l.play(b); } });
 
 export function inkBoss(now: Now): LayeredScore {
   /** a pattern across the strings, in quavers */
@@ -76,14 +83,23 @@ export function inkBoss(now: Now): LayeredScore {
         if (b.n % 4 === 3 && !now.lean) brush(b, 3, 57, 11, 0.5, 0.08);
       } },
 
-      doubled(now, 3, 16, 0.72),
-      hanging(now, 3, 0.9),
-      { id: 'cry', from: 0, phases: [3], level: 1, play: (b) => {
+      { id: 'suona', from: 0, phases: [3], level: 1, play: (b) => {
+        const u = moved(b), at = HUSH * b.meter - CRY / b.sec; // in beats, from the top of the phase
+        if (at >= b.n * b.meter && at < (b.n + 1) * b.meter) b.put(at - b.n * b.meter, 'suona', 81 + u, 1, CRY + 2);
+        // the ground comes up under its last note
+        if (b.n === HUSH - 1) for (let i = 0; i < 16; i++) b.put(i / 4, 'tom', i % 2 ? 38 : 36, 0.1 + 0.5 * (i / 15) ** 1.6, 0.3, i % 2 ? 0.2 : -0.2);
+        if (b.n !== HUSH) return;
+        b.put(0, 'tom', 36, 1, 1); b.put(0, 'bdrum', 36, 0.9, 1); b.put(0, 'gong', 40, 0.7, 6);
+        [38, 50, 57, 62, 69, 74].forEach((m, i) => b.put(i * 0.03, 'zheng', m + u, 0.8, 3, -0.3 + i * 0.1));
+      } },
+      risen(doubled(now, 3, 16, 0.72)),
+      risen(hanging(now, 3, 0.9)),
+      risen({ id: 'cry', from: 0, phases: [3], level: 1, play: (b) => {
         const u = moved(b), up = Math.min(3, b.n >> 1);
         if (b.n % 2 === 0) { b.put(0, 'qudi', 69 + u, 0.7, 0.45, 0.2); b.put(0.5, 'qudi', 67 + u, 0.66, 0.45, 0.2); b.put(1, 'qudi', [64, 69, 74, 76][up] + u, 0.8, 5.6, 0.2, -2); }
         const row = [50, 55, 57, 62, 64, 67, 69, 74];
         for (let i = 0; i < 8; i++) if (!now.lean || i % 2 === 0) b.put(i * 0.5, 'zheng', row[(i + up) % 8] + u, 0.44 + 0.04 * i, 0.3, i % 2 ? 0.3 : -0.3);
-      } },
+      } }),
 
       { id: 'ride', from: 0, phases: [4], level: 1, play: (b) => {
         const k = at16(b.n), high = b.n >= 4, u = moved(b);
@@ -125,7 +141,7 @@ export function inkBoss(now: Now): LayeredScore {
   };
 }
 
-export const INK_FOE = ['tom', 'bdrum', 'tick', 'zheng', 'qudi', 'erhu', 'horn', 'brass', 'celli', 'basses', 'trem', 'strings', 'gong', 'swell', 'chime', 'timp'] as const;
+export const INK_FOE = ['tom', 'bdrum', 'tick', 'zheng', 'qudi', 'erhu', 'horn', 'brass', 'celli', 'basses', 'trem', 'strings', 'gong', 'swell', 'chime', 'timp', 'suona'] as const;
 
 export const inkBossFaders: Theme['faders'] = (now, set) => {
   ['one', 'two', 'three', 'four', 'five'].forEach((id, i) => set(id, ease(now.colour, i * 0.19 + 0.02, i * 0.19 + 0.12), 0.35));

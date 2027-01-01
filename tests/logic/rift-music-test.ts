@@ -92,7 +92,7 @@ const node = (): Record<string, unknown> => {
 const ctx = { currentTime: 0, createGain: node, createWaveShaper: node };
 type Heard = { at: number; n: MNote; to: unknown };
 let heard: Heard[] = [];
-const SKIN = new Set(['tom', 'frame', 'bdrum', 'swell', 'timp', 'tick', 'anvil', 'gong', 'roll']);
+const SKIN = new Set(['tom', 'frame', 'bdrum', 'swell', 'timp', 'tick', 'anvil', 'gong', 'roll', 'suona']);
 const TAIL: Record<string, number> = { pad: 4, bass: 2, harp: 2.2, strings: 1.5, celli: 0.7, basses: 1.2, spic: 0.5, trem: 1.5, tom: 1, frame: 0.8, timp: 1.2, bdrum: 1, guzheng: 0.9, musicbox: 1.4, bell: 2.2, chime: 3, tick: 0.3, anvil: 0.8, gong: 5, roll: 1, brass: 0.4, celesta: 1, pizz: 0.2 };
 /** what a phone sounds at once (roughly: each note and its release) */
 const voices = (notes: Heard[]): number => {
@@ -229,9 +229,16 @@ for (const id of ['city', 'ink', 'clock', 'giant'] as Where[]) {
   for (const [phase, health] of [[2, 0.6], [3, 0.3], [3, 0.1]] as const) {
     t = ctx.currentTime; i = heard.length;
     go(6, boss({ phase, health }));
-    ok(after(t, i) < 2.2, `${id}: stage ${phase} (${health}) comes after ${after(t, i).toFixed(2)} s`);
+    ok(after(t, i) < (id === 'ink' && health < 0.2 ? 3.7 : 2.2), `${id}: stage ${phase} (${health}) comes after ${after(t, i).toFixed(2)} s`);
   }
   if (id === 'city') { const s = R.bell(); ok(s > 4 && s < 4.9, `the world turns ${s.toFixed(2)} s after the bell is asked for`); go(1, boss({ phase: 3, health: 0.1 })); }
+  if (id === 'ink') { // the last stretch: wind, then the suona alone, then the blow
+    const from = t, cry = heard.find((h) => h.n.i === 'suona')!; go(4, boss({ phase: 3, health: 0.1 }));
+    const first = heard.find((h) => h.at > cry.at && h.n.i !== 'suona')!, gong = heard.find((h) => h.at > cry.at && h.n.i === 'gong')!;
+    ok(cry.at - from > 1.4 && cry.at - from < 4.2, `the suona comes after ${(cry.at - from).toFixed(2)} s`);
+    ok(first.at - cry.at > 3 && Math.abs(gong.at - cry.at - 5.5) < 0.05, `it is alone for ${(first.at - cry.at).toFixed(2)} s, the blow after ${(gong.at - cry.at).toFixed(2)}`);
+    ok(heard.filter((h) => h.n.i === 'suona').length === 1, 'the suona cries more than once');
+  }
   t = ctx.currentTime; i = heard.length;
   go(6, boss({ phase: 3, health: 0, spent: true }));
   if (id === 'ink') ok(after(t, i) > 0.4 && after(t, i) < 0.75, `ink: it rises after ${after(t, i).toFixed(2)} s`); else ok(i === heard.length, `${id}: music over a beaten boss`);
