@@ -1044,7 +1044,7 @@ html.touch-ui #app.has-minimap .world-info { top: calc(8px + var(--st)); right: 
 
 @media (max-height: 460px) {
   html.touch-ui #app.has-minimap { --map-w: 88px; }
-  html.touch-ui .minimap canvas { width: 76px; height: 76px; }
+  html.touch-ui .minimap canvas { width: min(76px, calc(100vh - var(--sb) - 216px)); height: min(76px, calc(100vh - var(--sb) - 216px)); }
   html.touch-ui #hud-stacks #explorer-map { width: min(33vh, calc(100vh - 176px - var(--sb) - max(56px, var(--info-low, 0px)))); }
   /* the side ends over the stick; the chat gives way, its newest line last */
   html.touch-ui #hud-stacks > .hud-side { max-height: calc(100vh - var(--stack-top) - 146px - var(--st) - var(--sb)); }
