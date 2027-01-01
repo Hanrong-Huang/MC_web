@@ -100,19 +100,19 @@ export const CRAG_R = pal(['#3c3a45', '#4f4c56', '#625f66', '#767274', '#8b8682'
  *  cracks that go deep. `beds` > 0 lays it in courses. */
 export function cragPx(seed: number, o: { n?: number; kx?: number; ky?: number; tone?: number; crack?: string[] } = {}, ramp = CRAG_R): Px {
   const c: Cells = cells(seed, o.n ?? 4, o.kx ?? 0.8, o.ky ?? 1.2), r = mulberry32(seed + 1), g = wander(seed + 3, 4, 6), t: number[] = [], gx: number[] = [], gy: number[] = [];
-  for (let i = 0; i < c.n; i++) { const a = r() * 6.28; gx.push(Math.cos(a) * 0.7); gy.push(0.5 + Math.sin(a) * 0.5); t.push((o.tone ?? 3.1) + (r() - 0.5) * 1.3); }
+  for (let i = 0; i < c.n; i++) { const a = r() * 6.28; gx.push(Math.cos(a) * 0.7); gy.push(0.5 + Math.sin(a) * 0.5); t.push((o.tone ?? 3.1) + (r() - 0.5) * 1.0); }
   const s = new Steps(), id = (x: number, y: number): number => c.id[((y & 15) << 4) | (x & 15)];
   for (let k = 0; k < 256; k++) {
     const i = c.id[k], x = k & 15, y = k >> 4;
     let v = t[i] - ((c.dx[k] * gx[i] + c.dy[k] * gy[i]) / c.r) * 0.95 + (g(x, y) - 0.5) * 1.1;
-    if (id(x, y - 1) !== i) v += 0.85; else if (id(x - 1, y) !== i) v += 0.35;
-    if (id(x, y + 1) !== i) v -= 1.15; else if (id(x + 1, y) !== i) v -= 0.6;
+    if (id(x, y - 1) !== i) v += 0.7; else if (id(x - 1, y) !== i) v += 0.25;
+    if (id(x, y + 1) !== i) v -= 0.8; else if (id(x + 1, y) !== i) v -= 0.4;
     s.v[k] = v;
   }
-  for (const q of o.crack ?? []) { let [x, y] = q.split(',').map(Number); for (const ch of q.split(',')[2]) { s.set(x, y, 0.1); s.set(x, y + 1, Math.max(s.at(x, y + 1), 4.1)); if (ch === 'r') x++; else if (ch === 'd') y++; else if (ch === 'e') { x++; y++; } else if (ch === 'u') { x++; y--; } else if (ch === 'w') { x--; y++; } } }
+  for (const q of o.crack ?? []) { let [x, y] = q.split(',').map(Number); for (const ch of q.split(',')[2]) { s.set(x, y, 1.1); s.set(x, y + 1, Math.max(s.at(x, y + 1), 3.9)); if (ch === 'r') x++; else if (ch === 'd') y++; else if (ch === 'e') { x++; y++; } else if (ch === 'u') { x++; y--; } else if (ch === 'w') { x--; y++; } } }
   return lay(s, ramp, 0.42);
 }
-const CRACKS = [['3,6,rrerr', '11,12,rre'], ['9,3,rrrdw'], ['5,10,rurr'], ['12,5,wdw', '2,13,rrr']];
+const CRACKS = [[], ['9,3,rrrdw'], ['5,10,rurr'], []];
 export const rockPx = (n = 0): Px => cragPx(4501 + n * 41, { crack: CRACKS[n & 3] });
 export const rockRamp = (c: string[], seed: number, o: Parameters<typeof cragPx>[1] = {}): Make => (n) => cragPx(seed + n * 29, o, pal(c));
 /** Field stones in dark earth. */
