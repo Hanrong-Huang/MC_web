@@ -21,6 +21,9 @@
       getOwnPropertyDescriptor: (_, k) => { const v = api.getItem(k); return v === null ? undefined : { value: v, writable: true, enumerable: true, configurable: true }; },
     });
     Object.defineProperty(window, kind, { configurable: true, get: () => store });
+    // (one thing is looked at once, never written: the language chosen in the newer game)
+    const lang = 'harocraft.lang', chosen = kind === 'localStorage' && real.getItem(own(lang)) === null && real.getItem(lang);
+    if (chosen) try { real.setItem(own(lang), chosen); } catch { /* full: it asks the browser */ }
   }
   // the worlds
   const P = window.IDBFactory && IDBFactory.prototype;

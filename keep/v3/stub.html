@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
   <head><script src="../../tools/stub.js"></script>
-    <script data-kept="v3">(function apart(mark) {
+    <script data-kept="v3">(function apart(mark, offline) {
   const own = (n) => mark + n;
   // localStorage and sessionStorage: the same object to the game, other names underneath
   for (const kind of ['localStorage', 'sessionStorage']) {
@@ -21,6 +21,9 @@
       getOwnPropertyDescriptor: (_, k) => { const v = api.getItem(k); return v === null ? undefined : { value: v, writable: true, enumerable: true, configurable: true }; },
     });
     Object.defineProperty(window, kind, { configurable: true, get: () => store });
+    // (one thing is looked at once, never written: the language chosen in the newer game)
+    const lang = 'harocraft.lang', chosen = kind === 'localStorage' && real.getItem(own(lang)) === null && real.getItem(lang);
+    if (chosen) try { real.setItem(own(lang), chosen); } catch { /* full: it asks the browser */ }
   }
   // the worlds
   const P = window.IDBFactory && IDBFactory.prototype;
@@ -38,13 +41,13 @@
     C.delete = function (n) { return del.call(this, own(n)); };
     C.keys = async function () { return (await keys.call(this)).filter((k) => k.startsWith(mark)).map((k) => k.slice(mark.length)); };
   }
-  try { Object.defineProperty(Navigator.prototype, 'serviceWorker', { configurable: true, get: () => undefined }); } catch { /* there is none */ }
+  if (!offline) try { Object.defineProperty(Navigator.prototype, 'serviceWorker', { configurable: true, get: () => undefined }); } catch { /* there is none */ }
   // alone: nothing leaves for another address
   const away = (u) => { try { return new URL(u instanceof Request ? u.url : u, location.href).origin !== location.origin; } catch { return true; } };
   const real = window.fetch;
   window.fetch = function (u, o) { return away(u) ? Promise.reject(new TypeError('This kept version plays offline only')) : real.call(window, u, o); };
   window.WebSocket = class { constructor() { throw new Error('This kept version plays offline only'); } };
-})("v3:")</script>
+})("v3:", false)</script>
     <meta name="build" content="d6b5fc067b71@1798721767" />
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
