@@ -85,6 +85,11 @@ class Seeds {
   }
 }
 
+/** Signs nobody reads any more, cut by whoever lit the first of these: lines on a square of 12 by 12. */
+const SIGNS = ['1b18,1838,68ab,ab9b,4a4a,6a6a,3050,5070,5158', '0b2b,2b27,2784,8498,98ab,3050,5653,5351,5171', '1a5b,5b9a,2836,3666,6698,9888,5562,6230,6291', '2b29,2957,578b,5750,2444,4464,6484,1232,6292', '1919,193b,3b6b,6b89,8986,8664,6424,2416,1619,5858,6450,3050,5070',
+  '0959,5999,5b50,2636,6676,1434,3431,7494,7471', '1b4a,4a7b,1815,1543,4373,7395,9598,5057,3858', '2b26,2646,6b66,6686,4462,6280,4420,4050'].map((s) => s.split(',').map((q) => [...q].map((c) => parseInt(c, 16))));
+/** The pixels a sign is cut in. */
+function signPx(s: number[][]): Uint8Array { const o = new Uint8Array(256); for (const [a, b, c, d] of s) { const n = Math.max(Math.abs(c - a), Math.abs(d - b), 1); for (let i = 0; i <= n; i++) o[3 + Math.round(a + (c - a) * i / n) + (2 + Math.round(b + (d - b) * i / n)) * 16] = 1; } return o; }
 const COLS = 32; // faces side by side in the painted skin
 const FACES: [number, number, number][] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 
@@ -96,6 +101,8 @@ export class HearthCrust {
   });
   private pos: number[] = []; private nor: number[] = []; private col: number[] = []; private skin: number[] = []; private idx: number[] = [];
   private tex: THREE.DataTexture | null = null; private px = new Uint8Array(0); private faces = 0; private rows = 0;
+  /** the stones of the posts that bear a sign, and along which axis */
+  private signed = new Set<string>();
   private job: ((ms: number) => void) | null = null;
   private plates = new Seeds(0.52, 1); private hairs = new Seeds(0.21, 31);
 
@@ -114,6 +121,8 @@ export class HearthCrust {
     const open = (x: number, y: number, z: number): boolean => { const id = get(x, y, z); return id === B.AIR || id === B.PORTAL || !hearthStone(id) && id !== B.GRASS && id !== B.DIRT && id !== B.SAND; };
     // the ring, and what stands free around it: how far each stone is from the fire
     const far = new Map<string, [number, number, number, number]>();
+    this.signed.clear();
+    for (const c of cells) if (get(c.x, c.y - 1, c.z) !== B.PORTAL) for (const a of [-1, 1]) { const x = c.x + (c.axis === 'x' ? a : 0), z = c.z + (c.axis === 'x' ? 0 : a); if (hearthStone(get(x, c.y + 1, z))) this.signed.add(`${x},${c.y + 1},${z},${c.axis === 'x' ? 2 : 0}`); }
     for (const c of cells) {
       const X = c.axis === 'x' ? 1 : 0, Z = 1 - X;
       for (let a = -2; a <= 2; a++) for (let h = -1; h <= 3; h++) {
@@ -157,17 +166,22 @@ export class HearthCrust {
     const ax = f[0] ? 0 : f[1] ? 1 : 2, ua = ax === 0 ? 2 : 0, va = ax === 1 ? 2 : 1, side = f[0] + f[1] + f[2], o = [x, y, z];
     const no = this.faces++, tx = (no % COLS) * 16, ty = Math.floor(no / COLS) * 16, W = COLS * 16, P = this.plates, n = 8, H = new Float32Array(n * n);
     const p = [x + 0.5, y + 0.5, z + 0.5]; p[ax] += side * 0.5;
+    const mark = ax !== 1 && this.signed.has(`${x},${y},${z},${ax}`) ? signPx(SIGNS[Math.floor(h3(x, y, z, 78) * SIGNS.length)]) : null, pale = EARTH[2];
     for (let v = 0; v < 16; v++) for (let u = 0; u < 16; u++) {
       p[ua] = o[ua] + (u + 0.5) / 16; p[va] = o[va] + (v + 0.5) / 16; P.at(p, ax);
-      const e = P.edge, c = EARTH[Math.floor(P.id * 91) % EARTH.length]; let k = 1, glow = 0;
+      const e = P.edge; let c = EARTH[Math.floor(P.id * 91) % EARTH.length], k = 1, glow = 0;
       if (e < 0.034) { // most seams are cold by now; here and there, more of them by the fire, something still goes on in them
         k = 0.16; glow = Math.round(Math.max(0, Math.min(1, (soft(p[0], p[1], p[2], 0.55) - (d > 1 ? 0.62 : 0.40)) * 4)) * 4) / 4;
       } else if (e < 0.1) k = 0.76; else { this.hairs.at(p, ax); if (this.hairs.edge < 0.024 && h3(Math.floor(p[0] * 2), Math.floor(p[1] * 2), Math.floor(p[2] * 2), 9) < 0.45) k = 0.42; }
+      if (mark && u > 0 && u < 15 && v > 0 && v < 15) { // (that plate was smoothed for it, and is worn again: here and there a stroke has gone)
+        const at = (a: number, b: number): boolean => mark[a + b * 16] === 1 && h3(x + a, y + b, z, 79) > 0.05;
+        c = pale; if (at(u, v)) { k = 0.13; glow = soft(p[0], p[1], p[2], 0.5) > 0.5 ? 0.5 : 0; } else { k = at(u, v + 1) ? 1.35 : 0.98; glow = 0; }
+      }
       const q = ((ty + v) * W + tx + u) * 4;
       this.px[q] = c.r * k * 255; this.px[q + 1] = c.g * k * 255; this.px[q + 2] = c.b * k * 255; this.px[q + 3] = glow * 255;
     }
     // (further out it thins, and the old stone shows between the plates)
-    for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) { p[ua] = o[ua] + (u + 0.5) / n; p[va] = o[va] + (v + 0.5) / n; P.at(p, ax); H[u + v * n] = P.id > (d > 1 ? 0.5 : 0.93) ? 0 : 0.7 + Math.floor(P.id * 3.2) * 0.8; }
+    for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) { p[ua] = o[ua] + (u + 0.5) / n; p[va] = o[va] + (v + 0.5) / n; P.at(p, ax); H[u + v * n] = mark ? 1.5 : P.id > (d > 1 ? 0.5 : 0.93) ? 0 : 0.7 + Math.floor(P.id * 3.2) * 0.8; }
     const at = (u: number, v: number, h: number): [number, number, number] => { const q: [number, number, number] = [0, 0, 0]; q[ax] = o[ax] + (side > 0 ? 1 + h / 16 : -h / 16); q[ua] = o[ua] + u / n; q[va] = o[va] + v / n; return q; };
     const su = (u: number): number => (tx + u * 2) / W, sv = (v: number): number => (ty + v * 2) / (this.rows * 16), ph = (x + y * 2 + z) * 0.5;
     const done = new Uint8Array(n * n);
