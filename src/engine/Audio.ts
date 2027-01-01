@@ -19,7 +19,7 @@
 
 import type { MusicBiomeKey } from './AudioMusic';
 import type { SampledInst } from './AudioSamples';
-import { Desk } from './audio/Desk';
+import { Desk, type Wind } from './audio/Desk';
 import { FIRST } from './audio/Director';
 import { Lodge } from './audio/Guest';
 import { Pool, clamp } from './audio/Synth';
@@ -113,7 +113,7 @@ export class AudioEngine extends Lodge {
     if (!d) return;
     const fx = s.sound ? s.soundVol : 0;
     this.glide(d.music.gain, s.music ? s.musicVol : 0, 0.5);
-    for (const b of [d.sfx, d.mob]) this.glide(b.gain, fx, 0.08);
+    for (const b of [d.sfx, d.mob, d.over]) this.glide(b.gain, fx, 0.08);
     this.glide(d.ui.gain, fx * UI_LEVEL, 0.08);
     this.glide(d.amb.gain, s.sound ? s.ambVol : 0, 0.4);
   }
@@ -240,7 +240,7 @@ export class AudioEngine extends Lodge {
       this.amb = d.amb;
       this.musicBus = d.music;
       this.lean = phone;
-      d.sfx.gain.value = d.mob.gain.value = s.sound ? s.soundVol : 0;
+      d.sfx.gain.value = d.mob.gain.value = d.over.gain.value = s.sound ? s.soundVol : 0;
       d.ui.gain.value = (s.sound ? s.soundVol : 0) * UI_LEVEL;
       d.amb.gain.value = s.sound ? s.ambVol : 0;
       d.music.gain.value = s.music ? s.musicVol : 0;
@@ -301,7 +301,13 @@ export class AudioEngine extends Lodge {
     if (on === this.paused) return;
     this.paused = on;
     this.desk?.dim(on);
+    if (on && this.desk?.winding === 'back') this.desk.wind('on');
   }
+
+  /** Somebody here can turn time: keep what is heard from now on. */
+  roll(): void { this.desk?.roll(); }
+  /** Time runs back, stands, goes on: and the sound with it (Desk.wind). */
+  wind(w: Wind, k?: number): boolean { return this.desk?.wind(w, k) ?? false; }
 
   /** Scheduler heartbeat (timer-driven so the title screen has music too):
    *  instantiates notes just ahead of the audio clock and starts new pieces. */

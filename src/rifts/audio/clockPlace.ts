@@ -5,7 +5,7 @@
 import { mtof } from '../../engine/audio/theory';
 import { placeOf, rand, swing } from './far';
 import type { Far } from './far';
-import type { FxTable } from './fx';
+import { FX, type FxTable } from './fx';
 import { HOME } from './harmony';
 
 export const FAR: Far[] = [
@@ -82,6 +82,43 @@ export const clockPlace = placeOf({
 });
 
 export const CLOCK_FX: FxTable = {
+  // blows here go by the clock: into the air a tick, and a tock for the next
+  swish: { gain: 1.1, gap: 0.05, build: ({ k, e, turn }) => {
+    const v = turn(2) > 0 ? 1 : 0.74;
+    k.knock(e, 0, 1500 * v, 0.55, 0.035); k.nz(e, { dur: 0.016, vol: 0.5, type: 'bandpass', f: 4300 * v, q: 2.2 });
+    k.nz(e, { dur: 0.12, vol: 0.34, color: 'pink', type: 'bandpass', f: 1300, f1: 2100, q: 1.1, attack: 0.03 });
+  } },
+  // once round the dial
+  sweep: { gain: 1.1, gap: 0.05, build: ({ k, e }) => {
+    for (let i = 0; i < 4; i++) { const v = i % 2 ? 0.74 : 1; k.knock(e, i * 0.042, 1500 * v, 0.34 + i * 0.07, 0.03); k.nz(e, { at: i * 0.042, dur: 0.014, vol: 0.34, type: 'bandpass', f: 4300 * v, q: 2.2 }); }
+    k.nz(e, { dur: 0.24, vol: 0.6, color: 'pink', type: 'bandpass', f: 800, f1: 1900, q: 1, attack: 0.08 });
+  } },
+  // it lands: the old blow under it, brass over it, and the tick it was caught on
+  hit: { gain: 0.45, gap: 0.03, build: (x) => {
+    FX.hit!.build(x);
+    const { k, e, turn } = x, p = 1 + turn(3) * 0.03;
+    for (const [m, v, d] of [[1, 0.16, 0.2], [2.76, 0.12, 0.13], [5.4, 0.06, 0.07]]) k.tn(e, { dur: d, f: 760 * p * m, vol: v, attack: 0.001 });
+    k.knock(e, 0.085, 1250, 0.42, 0.03);
+  } },
+  hitHeavy: { gain: 0.5, gap: 0.05, build: (x) => {
+    FX.hitHeavy!.build(x);
+    const { k, e } = x;
+    for (const [m, v, d] of [[1, 0.2, 0.5], [2.41, 0.13, 0.34], [3.9, 0.07, 0.2]]) k.tn(e, { dur: d, f: 520 * m, vol: v, attack: 0.001 });
+    k.knock(e, 0.11, 1250, 0.5, 0.03); k.knock(e, 0.16, 930, 0.4, 0.03);
+  } },
+  // the spring is wound, a tooth at a time, and runs off
+  ratchet: { gain: 0.9, gap: 0.02, build: ({ k, e, step }) => {
+    const f = 620 * Math.pow(2, step / 12); k.knock(e, 0, f, 0.5, 0.03); k.nz(e, { dur: 0.012, vol: 0.45, type: 'bandpass', f: f * 4.2, q: 2 });
+  } },
+  heave: { gain: 1.15, gap: 0.05, build: ({ k, e }) => {
+    for (let i = 0; i < 7; i++) k.knock(e, 0.012 * i + 0.003 * i * i, 1500 - i * 130, 0.42, 0.026);
+    k.nz(e, { dur: 0.3, vol: 0.9, color: 'pink', type: 'bandpass', f: 520, f1: 1500, q: 0.9, attack: 0.09 });
+    k.tn(e, { dur: 0.24, f: 190, f1: 90, vol: 0.28, attack: 0.02 });
+  } },
+  dodge: { gain: 1, gap: 0.05, build: ({ k, e }) => {
+    k.knock(e, 0, 1100, 0.34, 0.03); k.knock(e, 0.06, 1480, 0.28, 0.03);
+    k.nz(e, { dur: 0.18, vol: 0.55, color: 'pink', type: 'bandpass', f: 900, f1: 1700, q: 1, attack: 0.04 });
+  } },
   // time takes hold: a wheel bites, and everything leans forward
   turnOn: { gain: 0.7, gap: 0.25, build: ({ k, e, key }) => {
     k.knock(e, 0, 520, 0.8, 0.08);

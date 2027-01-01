@@ -25,6 +25,7 @@ import type { Shot } from '../run/View';
 import { hearts, Sand, treasure } from './kit';
 import { BELLS, EXIT, FIGHTS, FIRST, groundAt, LANES, RUSH, TREAT, TURNERS } from './ring';
 import { NightSky } from './sky';
+import { turned } from '../clock/turned';
 import { air, Stage } from './stage';
 import { Steps } from './steps';
 
@@ -270,7 +271,7 @@ export class Street extends Stage {
     run.sfx('cog', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: 3, vol: 0.5 });
   }
 
-  private voice(): void { const w = this.time.way; if (w === this.told) return; if (w > 0 && this.told <= 0) this.run.sfx('turnOn', { vol: 0.35 }); else if (w < 0 && this.told >= 0) this.run.sfx('turnBack', { vol: 0.45 }); this.told = w; }
+  private voice(): void { const w = this.time.way; if (w !== this.told) this.told = turned(this.run, w, this.told); }
 
   // --- how it looks ----------------------------------------------------------------------------------------------------
 
@@ -412,7 +413,7 @@ export class Street extends Stage {
   /** The hour it is at s when you have only walked there, where the way needs it. */
   private due(s: number): number | null { return s < 96 ? FIRST + (s - 2) / HOUR : this.safe.y > 57 && s > RUSH[0] && s < RUSH[1] ? (s - RUSH[0]) * 3 / HOUR : null; }
   override beaten(a: Actor): void { a.n.tok = 0; this.time.give(0.8); }
-  dispose(): void { this.feat.stop(); this.run.view.flat = false; this.pack.clear(); this.draw.dispose(); this.sky.dispose(); }
+  dispose(): void { this.feat.stop(); this.feat.dispose(); this.run.view.flat = false; this.pack.clear(); this.draw.dispose(); this.sky.dispose(); }
 }
 const HOUSE = 5.6;
 const COL: [number, number, number][] = [[1.05, 0.62, 0.42], [0.62, 0.82, 0.95], [1.1, 0.95, 0.55], [0.7, 0.9, 0.62], [0.95, 0.72, 0.82], [1.05, 1, 0.92]];

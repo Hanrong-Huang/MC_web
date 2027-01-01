@@ -7,7 +7,8 @@
 
 import * as THREE from 'three';
 
-export const M = { CUT: 0, SPLAT: 1, WASH: 2, RING: 3, SEAL: 4 } as const;
+/** (the clocktower's own: a clock's hand on its way, the twelve marks, a wheel, a single mark) */
+export const M = { CUT: 0, SPLAT: 1, WASH: 2, RING: 3, SEAL: 4, HAND: 5, DIAL: 6, GEAR: 7, TICK: 8 } as const;
 export interface Mark {
   kind: number;
   x: number; y: number; z: number;
@@ -15,7 +16,8 @@ export interface Mark {
   dx?: number; dy?: number; dz?: number;
   /** length and height, in blocks */
   w: number; h: number;
-  /** a cut: how far its middle bulges to the left of its way (-1..1) */
+  /** a cut: how far its middle bulges to the left of its way (-1..1); a hand: how far it goes round (radians, its way in
+   *  the middle); a wheel: how fast it turns */
   bend?: number;
   /** seconds until it is gone, seconds before it begins */
   life: number; wait?: number;
@@ -25,7 +27,7 @@ export interface Mark {
   color: number; a?: number;
   /** pixels to a block (0: no grid, as a brush leaves it) */
   grid?: number;
-  /** 0 full and wet, 1 hardly any paint in the brush */
+  /** 0 full and wet, 1 hardly any paint in the brush; a hand: seconds it is caught for half way; a dial: how many of the twelve (0..1) */
   dry?: number;
   /** lies on the ground */
   flat?: boolean;
@@ -117,6 +119,36 @@ void main() {
     a = 1.0 - smoothstep(1.0 - edge * 3.0, 1.0, abs(v));
     float hair = soft(vec2(v * 4.5 + seed * 3.0, an * 14.0)), gone = dry * (0.1 + 0.6 * an) + smoothstep(0.35, 1.0, k) * 1.05;
     a *= smoothstep(gone - (grid > 0.0 ? 0.001 : 0.15), gone + 0.04, hair + 0.06) * step(an, min(0.94, secs * 7.0));
+  } else if (kind > 4.5) {
+    float r = length(p), px = grid > 0.0 ? 1.0 / (vH.x * grid) : 0.02;
+    if (kind < 5.5) {
+      // the hand of a clock: it goes in ticks, and the marks it has passed stay for a moment
+      const float T = 0.14;
+      float sw = vS.z, q = secs < T * 0.5 ? secs / T : clamp((secs - dry) / T, 0.5, 1.0), n = max(2.0, floor(abs(sw) / 0.5 + 0.5));
+      float f = q * n, cur = min(n, floor(f) + smoothstep(0.0, 0.55, fract(f))) / n, th = (cur - 0.5) * sw, an = atan(p.y, p.x);
+      vec2 h = vec2(cos(th), sin(th)); float on = dot(p, h), off = abs(p.x * h.y - p.y * h.x);
+      if (abs(sw) > 0.2) {
+        float s = an / sw + 0.5, i = floor(an * 3.8197 + 0.5), m = abs(an * 3.8197 - i) * 0.2618 * r, big = step(abs(mod(i, 2.0)), 0.5);
+        float was = step(0.0, s) * step(s, cur) * (0.3 + 0.7 * smoothstep(-0.75, 0.0, s - cur));
+        a = was * 0.9 * (1.0 - smoothstep(0.35, 1.0, k)) * max(step(m, px * (0.5 + 0.35 * big)) * step(0.83 - 0.11 * big, r) * step(r, 0.95), step(abs(r - 0.97), px * 0.55) * 0.65);
+      }
+      float w = max(px * 0.55, mix(0.06, 0.028, on)), tip = max(px * 0.55, (0.95 - on) * 0.42), ring = length(vec2(on - 0.6, off));
+      float body = step(0.2, on) * step(on, 0.8) * step(off, w) * step(0.065, ring) + step(0.8, on) * step(on, 0.95) * step(off, tip) + step(ring, 0.07 + px * 1.1) * step(0.065, ring);
+      float rim = step(0.2 - px, on) * step(on, 0.8) * step(off, w + px) + step(0.78, on) * step(on, 0.96) * step(off, tip + px) + step(ring, 0.07 + px * 2.1) * step(0.065 - px, ring);
+      float left = 1.0 - smoothstep(0.5, 0.85, k);
+      if (body > 0.5) a = max(a, left); else if (rim > 0.5 && left * 0.8 > a) { a = left * 0.8; col *= 0.16; }
+    } else if (kind < 6.5) {
+      // the twelve marks of a dial, one after the other
+      float an = atan(p.x, p.y) / 6.2832; an = fract(an + 1.0 / 24.0) * 12.0;
+      float i = floor(an), m = abs(an - i - 0.5) * 0.5236 * r, big = step(mod(i, 3.0), 0.5), u = (i + 0.5) / 12.0;
+      a = step(m, px * (0.6 + 0.6 * big)) * step(0.76 - 0.14 * big, r) * step(r, 0.97) * step(u, dry) * step(u, secs * 9.0) * step(k * 1.5 - 0.5, u);
+    } else if (kind < 7.5) {
+      // a wheel, turning in jerks
+      float t = secs * 7.0, an = atan(p.y, p.x) + vS.z * (floor(t) + smoothstep(0.0, 0.4, fract(t))) * 0.3927, tooth = step(0.5, fract(an * 1.2732)), sp = abs(fract(an * 0.6366 + 0.25) - 0.5) * 1.5708 * r;
+      a = max(step(r, 0.74 + 0.22 * tooth) * step(0.5, r), max(step(r, 0.24) * step(0.1, r), step(sp, px * 0.9) * step(r, 0.55) * step(0.1, r)));
+      if (r > 0.64 + 0.22 * tooth || r < 0.5 + px) col *= 0.45;
+      a *= step(hash(floor(p / px) + seed), 1.3 - smoothstep(0.55, 1.0, k) * 1.3);
+    } else a = step(k, 0.35 + 0.65 * hash(vec2(floor(p.x * 3.0), seed))) * (1.0 - 0.6 * k);
   } else {
     // a seal: a stamped square, a few strokes left bare in it
     vec2 q = abs(p); float n = soft(p * 9.0 + seed * 20.0);
@@ -132,7 +164,7 @@ void main() {
 
 const LIN = new Map<number, THREE.Color>();
 const lin = (h: number): THREE.Color => { let c = LIN.get(h); if (!c) LIN.set(h, c = new THREE.Color(h)); return c; };
-interface Live extends Mark { t: number; seed: number }
+export interface Live extends Mark { t: number; seed: number }
 
 export class Marks {
   private list: Live[] = [];
@@ -150,9 +182,12 @@ export class Marks {
     scene.add(this.mesh);
   }
   get count(): number { return this.list.length; }
-  add(m: Mark): void {
+  /** (what comes back may be changed while it lasts) */
+  add(m: Mark): Live {
     if (this.list.length >= N) this.list.shift();
-    this.list.push({ ...m, x: m.x - (m.on?.x ?? 0), y: m.y - (m.on?.y ?? 0), z: m.z - (m.on?.z ?? 0), t: -(m.wait ?? 0), seed: Math.random() });
+    const l: Live = { ...m, x: m.x - (m.on?.x ?? 0), y: m.y - (m.on?.y ?? 0), z: m.z - (m.on?.z ?? 0), t: -(m.wait ?? 0), seed: Math.random() };
+    this.list.push(l);
+    return l;
   }
   /** `light`: how bright the place is (paint does not shine at night) */
   update(dt: number, light = 1): void {
@@ -162,7 +197,7 @@ export class Marks {
     let n = 0;
     for (const m of l) {
       if (m.t < 0) continue;
-      const o = n * 4, k = m.t / m.life, c = lin(m.color), pop = m.kind === M.CUT ? 1 : m.kind === M.SEAL ? 1 + 0.35 * Math.max(0, 1 - m.t / 0.06) : 0.55 + 0.45 * (1 - (1 - Math.min(1, m.t / 0.09)) ** 3), g = pop * (1 + ((m.grow ?? 1) - 1) * (1 - (1 - k) ** 2)) / 2;
+      const o = n * 4, k = m.t / m.life, c = lin(m.color), pop = m.kind === M.CUT || m.kind >= M.HAND ? 1 : m.kind === M.SEAL ? 1 + 0.35 * Math.max(0, 1 - m.t / 0.06) : 0.55 + 0.45 * (1 - (1 - Math.min(1, m.t / 0.09)) ** 3), g = pop * (1 + ((m.grow ?? 1) - 1) * (1 - (1 - k) ** 2)) / 2;
       pos[o] = m.x + (m.on?.x ?? 0); pos[o + 1] = m.y + (m.on?.y ?? 0); pos[o + 2] = m.z + (m.on?.z ?? 0); pos[o + 3] = m.seed;
       dir[o] = m.dx ?? 0; dir[o + 1] = m.dy ?? 0; dir[o + 2] = m.dz ?? 0; dir[o + 3] = m.kind + (m.flat ? 16 : 0);
       size[o] = m.w * g; size[o + 1] = m.h * g; size[o + 2] = m.bend ?? 0; size[o + 3] = m.a ?? 1;

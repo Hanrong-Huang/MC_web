@@ -1,10 +1,14 @@
-// The Stopped Clocktower: a clock goes on whatever you do, and a cello plays over
+// The Stopped Clocktower: a clock goes on whatever you do, and a tune plays over
 // it only while you walk. To the right it plays as written; to the left the same
 // bars are read from their end, from the very note you turned on (LayerPlayer.go);
 // stand still, and there is nothing but the ticking.
 //
-// So everything here has to make sense from both ends: long notes, one chord to
-// the bar, and bells that ring backwards when time does.
+// The tune is a key being wound: four quick steps up an octave, and one back. It
+// is a bell's (and a bell rings backwards when time does); thumb pianos are the
+// wheels, and a cello comes in under the second half.
+//
+// Everything here has to make sense from both ends: one chord to the bar, and
+// under the tune nothing but long notes and wheels.
 
 import type { Bar, LayeredScore } from '../../engine/audio/Layers';
 import { CLOCK_FOE, clockBoss, clockBossFaders, clockVoice } from './clockBoss';
@@ -12,8 +16,12 @@ import { CLOCK_FX, clockPlace } from './clockPlace';
 import { HOME, chordNotes, part, rootOver, sing, tune, voicings } from './harmony';
 import type { Now, Theme } from './theme';
 
-export const WINDING = tune("6- 2 3 | 1'-- 6 | 5- 3 5 | 5-- 4_ 2_ | 6 5 4_ 3_ 2 | 3-- 5 | 6- 5 3 | 5- 2-"
-  + " | 2'- 1'_ 6_ 5_ 6_ | 1'- 6- | 5 6_ 5_ 3 1 | 2--- | 2 6, 2 3 | 1- 3- | 6. 5_ 3 1 | 2- 5,-");
+// sixteen bars: wound up twice, wound further, run down; then let go and wound again
+export const WINDING = tune("2 5_ 6_ 2' 6 | 1'- 6- | 1 5_ 6_ 1' 5 | 6- 5- | 2 5_ 6_ 2' 3' | 3'- 1'- | 6 5_ 3_ 5 6 | 2---"
+  + " | 2' 6_ 5_ 2 3 | 5- 6- | 1' 5_ 3_ 1 2 | 2- 5- | 2 5_ 6_ 2' 3' | 3'- 1'- | 6 5_ 3_ 5 6 | 2---");
+// the cello under it
+export const WEIGHTS = tune("0--- | 0--- | 0--- | 0--- | 6,--- | 3,- 5,- | 6,- 1- | 2---"
+  + " | 6,--- | 1--- | 5,--- | 5,--- | 6,--- | 3,- 5,- | 6,- 1- | 2---");
 export const STRIKES = tune("0--- | 0- 6_ 1'_ 3' | 0--- | 0- 0 2' | 0--- | 0--- | 0--- | 0- 2'_ 1'_ 6"
   + " | 0--- | 0--- | 0--- | 0 5_ 6_ 1'_ 2'_ 5' | 0--- | 0--- | 0--- | 0 2' 5 2'");
 
@@ -21,7 +29,8 @@ const BED = voicings(3, 60);
 const moved = (b: Bar): number => b.tonic - HOME;
 /** a bell, or the same bell backwards */
 const bells = (b: Bar): 'bell' | 'backbell' => (b.dir < 0 ? 'backbell' : 'bell');
-const GEARS = [[0, 2, 1, 3, 2, 4, 1, 2], [0, 1, 3, 2, 4, 2, 3, 1]];
+// the wheels: on the beat, just after it, and a limp (beat, which note of the chord, blow)
+const GEARS: [number, number, number][] = [[0.5, 1, 0.5], [1.5, 2, 0.36], [2, 1, 0.48], [3, 0, 0.36], [3.5, 2, 0.38]];
 // eighths of a beat pair: sixteenths of the bar, pitch, blow
 const SKINS: [number, number, number][][] = [
   [[0, 36, 0.78], [3, 41, 0.34], [6, 38, 0.52], [8, 36, 0.56], [11, 43, 0.32], [12, 38, 0.5], [14, 41, 0.4]],
@@ -43,15 +52,21 @@ function road(now: Now): LayeredScore {
     id: 'clock', bpm: 120, meter: 4, phrase: 4, needs: [...CALM, ...FIGHT],
     layers: [
       ticking(now, 1.1, { fader: 1 }),
-      { id: 'bed', from: 0, until: 0.62, level: 1.5, fader: 1, play: (b) => {
+      { id: 'bed', from: 0, until: 0.62, level: 0.9, fader: 1, play: (b) => {
         const { chord } = part(b.n);
         BED[chord].forEach((m, i) => { if (i < 2 || !now.lean) b.put(0, 'pad', m + moved(b), 0.26 - i * 0.03, 3.7, [-0.35, 0.35, 0][i]); });
         b.put(0, 'bass', rootOver(chord, 36) + moved(b), 0.19, 3.7, 0);
       } },
       { id: 'hand', from: 0, level: 1, fader: 1, play: (b) => {
         const p = part(b.n);
-        if (p.sing === 1) { sing(b, WINDING, p.bar, 'cello', 0.92, { oct: -1, pan: -0.1 }); }
-        if (p.sing === 2) { sing(b, WINDING, p.bar, 'cello', 0.8, { pan: -0.1 }); if (!now.lean) sing(b, WINDING, p.bar, 'cello', 0.36, { oct: -1, pan: 0.2 }); }
+        const late = p.bar > 3;
+        if (p.sing === 1) {
+          // (a clock's bell one way, the same bell breathed in the other)
+          sing(b, WINDING, p.bar, b.dir < 0 ? 'backbell' : 'celesta', b.dir < 0 ? 0.5 : 0.72, { oct: 1, pan: 0.12 });
+          if (late && !now.lean) sing(b, WINDING, p.bar, 'kalimba', 0.5, { pan: 0.05 });
+          sing(b, WEIGHTS, p.bar, 'cello', 0.7, { pan: -0.15 });
+        }
+        if (p.sing === 2) { sing(b, WINDING, p.bar, 'cello', 0.84, { oct: -1, pan: -0.1 }); if (!now.lean) sing(b, WINDING, p.bar, 'celesta', 0.26, { oct: 1, pan: 0.3 }); }
       } },
       { id: 'strikes', from: 0, until: 0.75, level: 1.4, fader: 1, play: (b) => {
         const p = part(b.n);
@@ -59,11 +74,12 @@ function road(now: Now): LayeredScore {
         else if (p.bar % 4 === 0) b.put(0, bells(b), 74 + moved(b), 0.3, 3, 0.4);
       } },
       { id: 'gears', from: 0, until: 0.5, level: 1.2, fader: 0.7, play: (b) => {
-        const p = part(b.n), row = chordNotes(p.chord, 57, 81).filter((m) => m % 12 !== 5);
-        GEARS[b.n & 1].forEach((k, i) => {
-          if (i % 2 && (now.lean || b.r() < 0.2)) return;
-          b.put(i * 0.5, 'pizz', row[Math.min(k, row.length - 1)] + moved(b), i % 4 === 0 ? 0.44 : 0.28, 0.4, i % 2 ? 0.35 : -0.35);
-        });
+        const p = part(b.n), row = chordNotes(p.chord, 67, 79).filter((m) => m % 12 !== 5);
+        b.put(0, 'pizz', rootOver(p.chord, 38) + moved(b), 0.5, 0.5, -0.1);
+        for (const [at, k, v] of GEARS) {
+          if (at === 3.5 && (now.lean || b.r() < 0.2)) continue;
+          b.put(at, 'kalimba', row[Math.min(k, row.length - 1)] + moved(b), v, 0.5, at % 1 ? 0.35 : -0.35);
+        }
       } },
       { id: 'camp', from: 0, level: 1.5, fader: 0, play: (b) => {
         if (!now.camp) return;
@@ -115,8 +131,8 @@ function road(now: Now): LayeredScore {
   };
 }
 
-const CALM = ['tick', 'pad', 'bass', 'cello', 'bell', 'pizz'] as const;
-const FIGHT = ['tom', 'frame', 'bdrum', 'celli', 'basses', 'spic', 'trem', 'horn', 'timp', 'anvil', 'celesta'] as const;
+const CALM = ['tick', 'pad', 'bass', 'cello', 'celesta', 'kalimba', 'bell', 'pizz'] as const;
+const FIGHT = ['tom', 'frame', 'bdrum', 'celli', 'basses', 'spic', 'trem', 'horn', 'timp', 'anvil'] as const;
 
 export const CLOCK: Theme = {
   road, gain: 1.9, space: 'tower', timed: true,

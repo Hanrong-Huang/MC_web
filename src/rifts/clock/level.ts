@@ -5,7 +5,7 @@
 // here they are put in their places, with the fights and the hints, and the
 // player is carried by whatever moves under the feet.
 
-import { Chips } from '../run/Manner';
+import { Hands } from './manner';
 import { HALL, Plate, Shade, Weighed } from './shade';
 import { m } from '../../i18n';
 import type { Spot } from '../build';
@@ -37,6 +37,7 @@ import { Candles, Flowers, Grinder, Tree } from './grow';
 import { airAt, newAir, Scene } from './scene';
 import { Dial, Time } from './time';
 import { TowerShare } from './share';
+import { turned } from './turned';
 import type { Mate } from '../together/Party';
 import { Ballista, Bucket, Climb, Gate, Gong, Great, moment, Pendulum, Plates, Stones, Weight, type Top, type Work } from './works';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
@@ -73,7 +74,7 @@ function inland(s: number, y: number): number {
 }
 
 export class Clock extends Level {
-  readonly manner = new Chips(this.run, { cut: 0xe9e2d0, charged: 0xd9a441, counter: 0x86b7c4, bits: [0xb98a3e, 0x8a6430, 0x5b5148], dust: 0xcfc6b4, sparks: true });
+  readonly manner = new Hands(this.run);
   override readonly made = 'metal';
   override readonly kinds = KINDS;
   /** what friends share of it */
@@ -121,6 +122,7 @@ export class Clock extends Level {
 
   constructor(run: Run) {
     super(run);
+    run.audio.roll();
     this.draw = new Draw(run.scene);
     this.place = new Scene(run);
     this.shot = this.frame();
@@ -497,7 +499,7 @@ export class Clock extends Level {
   /** Time takes hold, or lets go: you hear it. */
   private voice(dt: number): void {
     const w = this.time.way;
-    if (w !== this.told) { if (w > 0 && this.told <= 0) this.run.sfx('turnOn', { vol: 0.5 }); else if (w < 0 && this.told >= 0) this.run.sfx('turnBack', { vol: 0.6 }); this.told = w; }
+    if (w !== this.told) this.told = turned(this.run, w, this.told);
     void dt;
   }
 
@@ -625,5 +627,5 @@ export class Clock extends Level {
     return Math.abs(this.s - s) < 4.4 && Math.abs(p.pos.y - y) < 3 && p.onGround && this.fights.every((f) => f.state !== 'on' && (f.plan.s0 > s || f.state === 'done' || !!f.plan.open));
   }
   beaten(a: Actor): void { a.n.tok = 0; }
-  dispose(): void { this.quiet?.dispose(); this.cold.remove(); this.face.dispose(); this.pack.clear(); this.draw.dispose(); this.place.dispose(); }
+  dispose(): void { this.feat.stop(); this.feat.dispose(); this.quiet?.dispose(); this.cold.remove(); this.face.dispose(); this.pack.clear(); this.draw.dispose(); this.place.dispose(); }
 }

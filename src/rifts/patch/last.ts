@@ -37,6 +37,7 @@ import { Patchwork } from './patchwork';
 import { air, Stage } from './stage';
 import { Tail } from './tail';
 import { G, GAP, LID, WIDE, X, Z } from './yard';
+import { turned } from '../clock/turned';
 
 const PAPER = [0.835, 0.765, 0.625];
 const LIDS: [number, number, number][] = [];
@@ -62,7 +63,7 @@ export class Last extends Stage {
   private blots: Blots;
   /** the great one of each stage, and the sand of the third */
   private readonly great: Feat[];
-  readonly time = new Time(); private sand = new Sand(); private asked = 0;
+  readonly time = new Time(); private sand = new Sand(); private asked = 0; private told = 1;
   state: 'ask' | 'fight' | 'heart' | 'end' = 'ask';
   /** the lid over the yard: 1 there .. 0 fallen */
   private lid = 1;
@@ -178,7 +179,7 @@ export class Last extends Stage {
     }
     if (this.state === 'fight') { this.tail.update(b.phase === 2 && b.state !== 'shift' ? dt : 0); this.slip(); }
     this.asked = Math.max(0, this.asked - real);
-    { const t = this.time; if (this.rule === 3) { if (t.run(real, !p.dead && run.host.playing() && !run.great.on && (this.asked > 0 || run.holding), true)) run.sfx('turnBack', { vol: 0.6 }); } else t.stop(); b.back = this.rule === 3 && t.back; }
+    { const t = this.time; if (this.rule === 3) { t.run(real, !p.dead && run.host.playing() && !run.great.on && (this.asked > 0 || run.holding), true); } else t.stop(); const way = this.rule === 3 && t.back ? -1 : 1; if (way !== this.told) this.told = turned(run, way, this.told); b.back = this.rule === 3 && t.back; }
     b.update(dt);
     if (b.state === 'fall' && this.state !== 'end') { (run.save.bag ??= {}).last = 5; this.state = 'end'; this.end.heap(b.x, b.z, false); for (const a of run.actors.list) if (!a.dead) run.actors.lost(a); }
     if (this.state === 'heart') { this.heart.update(dt, this.size.small); if (this.heart.out && !this.busy) void this.go(false); }
