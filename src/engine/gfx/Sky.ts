@@ -12,7 +12,7 @@ import { Hills } from './Hills';
 /** The sun's path leans over toward +z, so walls facing north and south get sun too. */
 const TILT = 0.42;
 /** css pixels to one cell of the sky, about what the title uses */
-const CELL = 3.1;
+const CELL = 2.6;
 const CLOUD_H = 176;
 
 const smooth = (a: number, b: number, x: number): number => {
@@ -444,8 +444,8 @@ function paintSky(N: number): THREE.DataTexture {
   };
   for (let i = 0; i < 16; i++) heap((i + rnd() * 0.8) / 16 * N, Math.round((3 + rnd() * 9) * k), (24 + rnd() * 46) * k, (4 + rnd() * 7) * k, 1);
   for (let i = 0; i < 9; i++) heap((i + 0.15 + rnd() * 0.7) / 9 * N, Math.round((21 + rnd() * 16) * k), (38 + rnd() * 48) * k, (13 + rnd() * 13) * k, 1.4);
-  for (let i = 0; i < 6; i++) heap((i + rnd()) / 6 * N, Math.round((58 + rnd() * 22) * k), (34 + rnd() * 40) * k, (9 + rnd() * 9) * k, 1.6);
-  for (let i = 0; i < 26; i++) streak(rnd() * N, Math.round((8 + rnd() * 100) * k), (24 + rnd() * 76) * k, rnd() < 0.4 ? 2 : 1, rnd() < 0.5 ? 2 : 3);
+  for (let i = 0; i < 6; i++) heap((i + rnd()) / 6 * N, Math.round((52 + rnd() * 16) * k), (34 + rnd() * 40) * k, (9 + rnd() * 9) * k, 1.6);
+  for (let i = 0; i < 26; i++) streak(rnd() * N, Math.round((8 + rnd() * 74) * k), (24 + rnd() * 76) * k, rnd() < 0.4 ? 2 : 1, rnd() < 0.5 ? 2 : 3);
   for (let p = 0; p < N * H; p++) { d[p * 4] = [0, 70, 160, 255][tone[p]]; d[p * 4 + 3] = 255; }
   // stars, a third of them crowded into a band that leans over the sky
   for (let i = 0; i < N * 1.5; i++) {

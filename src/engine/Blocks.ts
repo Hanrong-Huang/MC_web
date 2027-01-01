@@ -1571,7 +1571,7 @@ export const SELF_STACKING = new Set<number>([B.SUGAR_CANE, B.CACTUS]);
 
 /** Atlas tiles whose faces take the per-biome grass/foliage tint. */
 export const TINTED_TILES = new Set<string>([
-  'grass_top', 'leaves', 'birch_leaves', 'tall_grass',
+  'grass_top', 'grass_rise', 'grass_lip', 'leaves', 'birch_leaves', 'tall_grass',
 ]);
 
 /** Can the held item harvest drops from this block (tool-tier gate)? */

@@ -25,6 +25,7 @@ export const VARIETY: Record<string, Variety> = {
   log_top: v(0, 7, 0), birch_log_top: v(0, 7, 0), spruce_log_top: v(0, 7, 0), jungle_log_top: v(0, 7, 0), cherry_log_top: v(0, 7, 0), maple_log_top: v(0, 7, 0),
   crimson_stem_side: v(0, 1, 9), warped_stem_side: v(0, 1, 9), crimson_stem_top: v(0, 7, 0), warped_stem_top: v(0, 7, 0), basalt_top: v(0, 7, 0),
   brown_mushroom_block: v(0, 7, 1), red_mushroom_block: v(0, 7, 1),
+  grass_rise: v(1, 0, 1), snow_rise: v(1, 0, 1), grass_lip: v(1, 0, 1), snow_lip: v(1, 0, 1), sand_lip: v(1, 0, 1),
 };
 for (const c of ['pink', 'orange', 'yellow', 'purple', 'blue']) VARIETY[`${c}_coral_block`] = v(0, 7, 1);
 

@@ -9,6 +9,8 @@ import * as THREE from 'three';
 export const HILL_N = 512; // directions
 const RANGES = [[1, 1.3, 1.75, 2.3], [3, 3.9, 5], [6.6, 8.8, 11.5]]; // x view distance
 const SEA = 62;
+/** how fast a hill may drop from one direction to the next */
+const FALL = 0.011;
 const PER = RANGES.reduce((n, r) => n + r.length, 0);
 
 interface Land { heightAt(x: number, z: number): number }
@@ -25,6 +27,7 @@ export class Hills {
   private shown = new Float32Array(HILL_N * 4).fill(-9);
   /** where the water in front of each range ends; w: the sea's own horizon */
   readonly shore = new THREE.Vector4(-9, -9, -9, -9);
+  private tops = new Float32Array(HILL_N * 3);
   private at = new THREE.Vector3(NaN, 0, 0);
   private from = new THREE.Vector3();
   private next = HILL_N;
@@ -70,6 +73,7 @@ export class Hills {
     const d = this.data, v = this.shown, h = this.heights, eye = this.from, half = THREE.DataUtils.toHalfFloat;
     const edge = (q: number): number => row(SEA - eye.y, q * this.view);
     this.shore.set(edge(RANGES[0][0]), edge(RANGES[1][0]), edge(RANGES[2][0]), edge(24));
+    const t = this.tops;
     for (let i = 0; i < HILL_N; i++) {
       let o = i * PER;
       for (let l = 0; l < 3; l++) {
@@ -81,10 +85,16 @@ export class Hills {
           const wood = y > 118 || grain(i >> 3, l) < 0.35 ? 0 : 2 + grain(i, l + 7) * 5;
           top = Math.max(top, row(y + wood - eye.y, q * this.view));
         }
-        const at = i * 4 + l;
-        v[at] = top < -8 || v[at] < -8 ? top : v[at] + (top - v[at]) * k;
-        d[at] = half(v[at]);
+        t[i * 3 + l] = top;
       }
+    }
+    // no hill ends in a wall: each slopes down to the water on either side
+    for (let n = 1, i = 1; n < HILL_N * 2; n++, i = n % HILL_N) for (let l = 0; l < 3; l++) { const q = t[((i + HILL_N - 1) % HILL_N) * 3 + l] - FALL; if (q > t[i * 3 + l]) t[i * 3 + l] = q; }
+    for (let n = HILL_N * 2; n > 0; n--) { const i = n % HILL_N; for (let l = 0; l < 3; l++) { const q = t[((i + 1) % HILL_N) * 3 + l] - FALL; if (q > t[i * 3 + l]) t[i * 3 + l] = q; } }
+    for (let i = 0; i < HILL_N; i++) for (let l = 0; l < 3; l++) {
+      const at = i * 4 + l, top = t[i * 3 + l];
+      v[at] = top < -1 || v[at] < -1 ? top : v[at] + (top - v[at]) * k;
+      d[at] = half(v[at]);
     }
     this.tex.needsUpdate = true;
   }

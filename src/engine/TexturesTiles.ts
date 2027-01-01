@@ -14,6 +14,8 @@ import {
   stepCutPx, stoneBricksPx, strataPx, tableSidePx, tableTopPx, tntPx, tuffPx, wartPx,
 } from './TexturesBuilt';
 
+import { LAND_TILES } from './TexturesLand';
+
 type Make = (n: number) => Px;
 
 // average biome tint applied to the untinted grass-side lip so it matches the tinted top
@@ -184,4 +186,4 @@ export function dyedWoolPx(col: string): Px {
   return knitPx([0, 0.28, 0.52, 0.72, 0.88, 1].map((t) => (t < 0.72 ? mixC(dark, c, t / 0.72) : mixC(c, light, (t - 0.72) / 0.28))));
 }
 
-export const MATERIAL_TILES: Record<string, Make> = { ...GROUND, ...ROCK, ...WOODS, ...BUILT };
+export const MATERIAL_TILES: Record<string, Make> = { ...GROUND, ...ROCK, ...WOODS, ...BUILT, ...LAND_TILES };

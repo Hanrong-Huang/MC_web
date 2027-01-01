@@ -448,6 +448,23 @@ function grassSideTint(t: Float32Array): Float32Array {
   return SIDE_SCRATCH;
 }
 
+// The ground's finer points: one step of a green or snowy slope is turf all the way
+// down instead of a cut bank, and turf, snow and sand run out a little way over the
+// neighbour's top in a ragged lip.
+let groundAtlas: MeshAtlas | null = null;
+const GROUND_RECTS: Record<string, UVRect[]> = {};
+function groundRect(atlas: MeshAtlas, tile: string, n: number): UVRect {
+  if (atlas !== groundAtlas) { groundAtlas = atlas; for (const t of ['grass_rise', 'snow_rise', 'grass_lip', 'snow_lip', 'sand_lip']) GROUND_RECTS[t] = [atlas.rect(t), atlas.rect(altName(t, 1))]; }
+  return GROUND_RECTS[tile][n & 1];
+}
+const LIP_RANK = new Uint8Array(ID_LIMIT);
+for (const id of [B.DIRT, B.GRAVEL, B.STONE, B.ANDESITE, B.TUFF, B.CALCITE, B.LIMESTONE, B.CLAY, B.MUD]) LIP_RANK[id] = 1;
+LIP_RANK[B.SAND] = 2; LIP_RANK[B.GRASS] = 3; LIP_RANK[B.SNOW_GRASS] = LIP_RANK[B.SNOW_BLOCK] = 4;
+const LIP_TILE = ['', '', 'sand_lip', 'grass_lip', 'snow_lip'];
+const LIP_DEEP = 0.44;
+/** sky and block light of the top face just built, by corner (x + 2z) */
+const TOP_SKY = new Float32Array(4), TOP_LIT = new Float32Array(4);
+
 export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: MeshAtlas): ChunkMeshData {
   const solid = new GeoBuilder(0);
   const water = new GeoBuilder(1);
@@ -831,9 +848,17 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
             rect = alts[(h & 255) % alts.length];
             turn = (h >>> 8) & vary & 7;
           }
+          let rise = false;
+          if ((id === B.GRASS || id === B.SNOW_GRASS) && face !== 2 && face !== 3) {
+            const foot = PAD[pi + PAD_STEP[face] - 1]; // what stands in front, one lower
+            if (foot === B.GRASS || foot === B.SNOW_GRASS || foot === B.SNOW_BLOCK) {
+              const h = placeHash(bx + x, y, bz + z, face);
+              rect = groundRect(atlas, id === B.GRASS ? 'grass_rise' : 'snow_rise', h); turn = (h >>> 8) & 1; rise = true;
+            }
+          }
           const shade = FACE_SHADE[face];
           const base = target.vertCount;
-          const tint = FACE_TINTED[id * 6 + face] ? tintAt(x, z) : id === B.GRASS && face !== 3 ? grassSideTint(tintAt(x, z)) : WHITE;
+          const tint = FACE_TINTED[id * 6 + face] || (rise && id === B.GRASS) ? tintAt(x, z) : id === B.GRASS && face !== 3 ? grassSideTint(tintAt(x, z)) : WHITE;
 
           // Sample the 3x3 grid of cells in the layer in front of this face ONCE,
           // then each corner reads from it (the 4 corners share these samples).
@@ -922,6 +947,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
                 a ? rect.u1 : rect.u0, b ? rect.v0 : rect.v1);
               continue;
             }
+            if (face === 2) { TOP_SKY[px + pz * 2] = skyK; TOP_LIT[px + pz * 2] = k * torch + flag + soul * FLAG_SOUL; }
             target.v(x + px, y + py, z + pz, skyK, k * torch + flag + soul * FLAG_SOUL,
               tint[0], tint[1], tint[2],
               (turn & 4 ? b : a) ^ (turn & 1) ? rect.u1 : rect.u0,
@@ -931,6 +957,26 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
           // flip the quad diagonal when AO is anisotropic
           if (ao0 + ao2 >= ao1 + ao3) target.tri2(base, base + 1, base + 2, base, base + 2, base + 3);
           else target.tri2(base + 1, base + 2, base + 3, base + 1, base + 3, base);
+
+          const rank = face === 2 ? LIP_RANK[id] : 0;
+          if (rank) for (let d = 0; d < 4; d++) {
+            const dx = d === 0 ? 1 : d === 1 ? -1 : 0, dz = d === 2 ? 1 : d === 3 ? -1 : 0, step = d < 2 ? PAD_STEP[d] : PAD_STEP[d + 2];
+            const over = LIP_RANK[PAD[pi + step]];
+            if (over <= rank || over < 2 || OPAQUE_LUT[PAD[pi + step + 1]]) continue;
+            const inside = x + dx >= 0 && x + dx < CX && z + dz >= 0 && z + dz < CZ;
+            const t = over === 3 ? tintAt(inside ? x + dx : x, inside ? z + dz : z) : WHITE;
+            const h = placeHash(bx + x, y, bz + z, d + 7), r = groundRect(atlas, LIP_TILE[over], h), flip = (h >>> 9) & 1;
+            // the edge shared with that neighbour, then the same edge a little way in
+            const ex = dx > 0 ? 1 : 0, ez = dz > 0 ? 1 : 0, b0 = target.vertCount, vIn = r.v0 + (r.v1 - r.v0) * LIP_DEEP;
+            for (let q = 0; q < 4; q++) {
+              const along = q === 1 || q === 2 ? 1 : 0, far = q >= 2 ? 1 : 0;
+              const near = (dx ? ex : along) + (dx ? along : ez) * 2;
+              const lx = dx ? ex - dx * far * LIP_DEEP : along, lz = dx ? along : ez - dz * far * LIP_DEEP;
+              // (flag bits ride above the light, so a corner's own is taken, never a mean)
+              target.v(x + lx, y + 1.006, z + lz, TOP_SKY[near], TOP_LIT[near], t[0], t[1], t[2], along ^ flip ? r.u1 : r.u0, far ? vIn : r.v0);
+            }
+            if (d === 1 || d === 2) target.tri2(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3); else target.tri2(b0, b0 + 2, b0 + 1, b0, b0 + 3, b0 + 2);
+          }
         }
       }
     }

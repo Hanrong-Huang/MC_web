@@ -48,6 +48,14 @@ export const DITHER_GLSL = /* glsl */ `
 // 4x4 ordered (Bayer) dither for the chunk fade-in (stays in the opaque pass)
 float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
 float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
+// Light laid down in tones, like the title's sky and the glow round its fire: each
+// texel of a block takes one tone or the next, so shade, corners and lamplight end
+// in stitches instead of a smooth blur. Fades out where texels get small.
+vec3 toned(vec3 light, vec2 texel, float far) {
+  float l = max(light.r, max(light.g, light.b));
+  float s = sqrt(l) * 11.0, q = floor(s + bayer4(mod(texel, 4.0)) + 0.03) / 11.0;
+  return light * mix(1.0, q * q / max(l, 0.002), 0.85 * (1.0 - smoothstep(14.0, 34.0, far)));
+}
 `;
 
 // SURFACE: what the material map (Materials.ts) adds, near the eye only.
@@ -217,7 +225,8 @@ void main() {
   vTint = atint * (0.2 + 0.8 * min(beat, 1.0));
   if (lava < 0.5) {
     float n = sin(wp.x * 0.37 + wp.z * 0.21) + sin(wp.z * 0.43 - wp.x * 0.17 + 1.7) + sin((wp.x + wp.z) * 0.093 + wp.y * 0.41);
-    vTint *= 1.0 + n * vec3(0.026, 0.012, -0.022);
+    vTint *= 1.0 + n * vec3(0.03, 0.012, -0.02);
+    vLit *= 1.0 + n * 0.035; // (and of tone, which the dither breaks into patches)
   }
   vMat = vec4(lava, rings > 0.5 ? -max(N.y, 0.0) : emit, (N.y > 0.5 ? 1.0 : 0.4) * max(sky, 0.25), torch * (1.0 - 0.8 * sky * uLightP.x));
 
@@ -365,6 +374,7 @@ void main() {
   light *= clamp(1.0 + dot(tilt, up) * 0.95 * min(vMat.w * 1.6, 1.0), 0.35, 1.8);
 #endif
   light += uKeyCol * key * raised;
+  light = toned(light, floor(vUv2 * vec2(256.0, 1024.0)), vKey.z);
   vec3 base = tex.rgb * vTint * (1.0 - 0.15 * sf.metal * sf.gloss * near) * (1.0 - 0.45 * sf.puddle * near);
   vec3 col = base * light;
   if (near > 0.0 && sf.gloss > 0.02) {
@@ -398,7 +408,7 @@ void main() {
 #ifdef SHADOWS
   light += uKeyCol * key;
 #endif
-  vec3 col = tex.rgb * vTint * light;
+  vec3 col = tex.rgb * vTint * toned(light, floor(vUv2 * vec2(256.0, 1024.0)), vKey.z);
 #endif
   if (vMat.x > 0.5) col = lavaColor(wdx, wdy); // self-lit, animated, follows its flow
   else if (vMat.y > 0.05) {
