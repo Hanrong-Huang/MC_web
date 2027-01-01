@@ -1350,9 +1350,11 @@ export class Game {
     // (early, so that the island has turned the right way by the time the view goes down to it)
     const face = (): void => {
       faced = true;
-      if (this.isNew && !this.bench) this.faceOpenLand();
+      if (this.isNew && !this.bench) { this.faceOpenLand(); if (!this.trying) this.gates.greet(); }
       if (!fly) return;
-      this.inbound = new Arrival(this.eyes(), this.player.yaw, this.player.pitch, this.hud.settings.fov);
+      const e = this.eyes(), p = this.player.pos;
+      for (let d = 0; d < 6 && !isSolid(this.world.getBlock(Math.floor(p.x), Math.floor(p.y - d) - 1, Math.floor(p.z))); d++) e.y = Math.floor(p.y - d) - 1 + this.player.eyeHeight(); // (a start hangs a little in the air)
+      this.inbound = new Arrival(e, this.player.yaw, this.player.pitch, this.hud.settings.fov);
       this.inbound.look((x, y, z) => isSolid(this.world.getBlock(x, y, z)));
       this.hud.setLoadingView(this.player.yaw + this.inbound.side);
     };
@@ -1377,7 +1379,6 @@ export class Game {
     }
     if (this.disposed) return;
     if (!faced) face();
-    if (this.isNew && !this.bench && !this.trying) this.gates.greet();
     this.app.worldReady(this);
     this.warmUp();
     // the world goes on coming in behind the end of the loading screen

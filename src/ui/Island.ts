@@ -105,7 +105,14 @@ export class Island {
     if (max < min) return;
     this.high = max - this.y0;
     const H = max - min + 1, grid = new Uint16Array(S * S * H), at = (x: number, y: number, z: number): number => (x < 0 || z < 0 || x >= S || z >= S || y < min || y > max ? 0 : grid[((y - min) * S + z) * S + x]);
-    for (let i = 0; i < S * S; i++) { const c = this.cols[i]; if (c && c !== NONE) for (let q = 0; q < c.ids.length; q++) grid[(c.low + q - min) * S * S + i] = c.ids[q]; }
+    // (a crown whose trunk stands outside the cut would hang in the air)
+    const trunk = this.cols.map((c) => !!c && c.ids.some((id) => isLog(id)));
+    const held = (i: number): boolean => { for (let z = -4; z <= 4; z++) for (let x = -4; x <= 4; x++) if (Math.abs(x) + Math.abs(z) < 7 && trunk[i + z * S + x] && (i % S) + x >= 0 && (i % S) + x < S) return true; return false; };
+    for (let i = 0; i < S * S; i++) {
+      const c = this.cols[i]; if (!c || c === NONE) continue;
+      const h = held(i);
+      for (let q = 0; q < c.ids.length; q++) if (h || !LEAF_BLOCKS.has(c.ids[q])) grid[(c.low + q - min) * S * S + i] = c.ids[q];
+    }
     const plant = (id: number): boolean => LEAF_BLOCKS.has(id) || isLog(id), [sx, sy, sz] = this.sun;
     const pieceOf = (x: number, z: number, id: number): number => (((z + Math.floor(hash(x >> 2, 3) * 3)) >> 2) * 16 + ((x + Math.floor(hash(z >> 2, 9) * 3)) >> 2)) + (plant(id) ? 256 : 0);
     for (let z = 0; z < S; z++) for (let x = 0; x < S; x++) {
