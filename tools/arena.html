@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><title>arena</title><body style="margin:0;background:#222;display:flex;flex-wrap:wrap;gap:6px;color:#fff;font:12px monospace"><script>
+// TEST PAGE ONLY: the night ground at several phone sizes. ?c=<commit> &s=844x390,… &safe &at=1 &k=tries|world
+const q=new URLSearchParams(location.search),c=q.get('c'),root=c?`/Hanrong-Huang/MC_web/${c}/`:'../';
+for(const s of (q.get('s')||'844x390,844x331,932x430,667x331').split(',')){const [w,h]=s.split('x'),d=document.createElement('div'),f=document.createElement('iframe'),t=document.createElement('div');f.style.cssText=`border:0;display:block;width:${w}px;height:${h}px`;f.setAttribute('aria-hidden','true');
+f.src=root+(q.get('b')||'new')+'/index.html?touch'+(q.has('world')?'&play=生存':'')+'#dev-nointro'+(q.has('world')?'':'&try=beasts&at='+(q.get('at')||1));d.append(f,t);document.body.append(d);
+setInterval(()=>{try{const D=f.contentDocument;if(q.has('safe')){const r=D.documentElement.style;r.setProperty('--sl','47px');r.setProperty('--sr','47px');r.setProperty('--sb','21px');}
+const o=[];for(const k of ['jump','attack','sneak','use','ctx','bag']){const e=D.querySelector('.tb-'+k);if(!e)continue;const r=e.getBoundingClientRect(),m=D.elementFromPoint(r.left+r.width/2,r.top+r.height/2);o.push(k+' '+[r.left,r.top,r.width].map(Math.round)+(getComputedStyle(e).display==='none'?' none':'')+(m&&!e.contains(m)?' UNDER '+(m.className||m.id):''));}t.textContent=s+': '+o.join(' | ');}catch(e){t.textContent=e.message}},1000);}
+</script>
