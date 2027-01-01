@@ -7,8 +7,10 @@ import * as THREE from 'three';
 import type { World } from './World';
 import type { Atlas } from './Textures';
 import type { EntityManager } from './EntityManager';
+import type { AudioEngine } from './Audio';
 import { B, I, def, hasDef } from './Blocks';
 import { netherFX } from './NetherFX';
+import { firecrackerBurst } from './WideWorld';
 
 interface Shot {
   id: number;
@@ -28,6 +30,9 @@ export class Throwables {
   onWarp: (x: number, y: number, z: number) => void = () => {};
   /** a fire charge burst here: light a fire in this air cell */
   onIgnite: (x: number, y: number, z: number) => void = () => {};
+
+  /** plays the bangs of a firecracker (set by the game) */
+  audio: AudioEngine | null = null;
 
   constructor(private scene: THREE.Scene, private world: World, private atlas: Atlas, private entities: EntityManager) {}
 
@@ -109,6 +114,8 @@ export class Throwables {
       // the flame takes in the open cell it flew through (the shot's current
       // position is still on the air side of whatever it struck)
       if (this.world.getBlock(bx, by, bz) === B.AIR) this.onIgnite(bx, by, bz);
+    } else if (s.id === I.FIRECRACKER) {
+      firecrackerBurst(this.entities, this.audio, s.x, s.y, s.z);
     } else {
       this.entities.spawnBlockParticles(bx, by, bz, B.SNOW_BLOCK, 8);
     }

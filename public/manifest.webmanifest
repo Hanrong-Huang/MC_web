@@ -1,7 +1,7 @@
 {
-  "name": "Voxelcraft",
-  "short_name": "Voxelcraft",
-  "description": "A from-scratch Minecraft-style sandbox in the browser.",
+  "name": "{{GAME}}",
+  "short_name": "{{GAME}}",
+  "description": "A block-building sandbox in the browser. 在浏览器里玩的方块沙盒游戏。",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

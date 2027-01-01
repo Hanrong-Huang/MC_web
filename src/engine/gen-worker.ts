@@ -7,6 +7,7 @@
 import { WorldGenerator } from './WorldGenerator';
 import type { DoorState } from './World';
 import { Chunk } from './Chunk';
+import { redstoneCells } from './RedstoneCells';
 
 export interface GenJob { id: number; cx: number; cz: number; dim: 'overworld' | 'nether'; }
 export interface GenResult {
@@ -16,6 +17,8 @@ export interface GenResult {
   tint: Float32Array;
   doors: [string, DoorState][]; torchFacings: [string, number][]; beds: [string, number][];
   spawns: { x: number; y: number; z: number }[];
+  /** redstone parts among the blocks (packed indices) */
+  red: Uint32Array<ArrayBuffer>;
   /** springs to wake once installed: x, y, z, fluid (0 water / 1 lava) quads */
   springs: number[];
 }
@@ -30,7 +33,7 @@ const ctx = self as unknown as {
 
 ctx.onmessage = (e: MessageEvent) => {
   const msg = e.data;
-  if (msg.type === 'init') { gen = new WorldGenerator(msg.seed as number); return; }
+  if (msg.type === 'init') { gen = new WorldGenerator(msg.seed as number, (msg.genV as number | undefined) ?? 1); return; }
   if (msg.type !== 'job' || !gen) return;
   const job = msg.job as GenJob;
   const t0 = performance.now();
@@ -50,12 +53,13 @@ ctx.onmessage = (e: MessageEvent) => {
   }
   const torches = Uint32Array.from(chunk.torches);
   const glowers = Uint32Array.from(chunk.glowers);
+  const red = new Uint32Array(redstoneCells(chunk.data));
   const res: GenResult = {
     id: job.id, cx: job.cx, cz: job.cz, dim: job.dim, ms: performance.now() - t0,
-    data: chunk.data, heightmap: chunk.heightmap, torches, glowers, tint,
+    data: chunk.data, heightmap: chunk.heightmap, torches, glowers, tint, red,
     doors: [...sink.doorStates], torchFacings: [...sink.torchFacings], beds: [...sink.bedFacings],
     spawns,
     springs: gen.takeSprings(),
   };
-  ctx.postMessage({ type: 'done', res }, [chunk.data.buffer, chunk.heightmap.buffer, torches.buffer, glowers.buffer, tint.buffer]);
+  ctx.postMessage({ type: 'done', res }, [chunk.data.buffer, chunk.heightmap.buffer, torches.buffer, glowers.buffer, tint.buffer, red.buffer]);
 };

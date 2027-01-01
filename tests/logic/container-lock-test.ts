@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { WorldCore, newWorld, type Socket } from '../../server/core';
+import { WorldCore, newWorld, type Host, type Socket } from '../../server/core';
 import { B, I } from '../../src/engine/Blocks';
 import { World } from '../../src/engine/World';
 import { NetSync } from '../../src/net/NetSync';
@@ -15,13 +15,16 @@ class TestSocket implements Socket {
   clear(): void { this.messages.length = 0; }
 }
 
-const core = new WorldCore(newWorld(123, 'survival'), { world: 'test', maxPlayers: 4 });
+const host: Host = {
+  presence: () => {}, passwd: async () => ({ ok: false, msg: '' }), resetPassword: async () => null,
+  admin: async () => ({ ok: false, msg: '' }), adminOff: async () => {}, bar: async () => '',
+};
+const core = new WorldCore(newWorld(123, 'survival'), { id: 'w', world: 'test', maxPlayers: 4, host });
 const aSock = new TestSocket();
 const bSock = new TestSocket();
-const a = core.connect(aSock);
-const b = core.connect(bSock);
-core.message(a, JSON.stringify({ t: 'hello', v: PROTOCOL, name: 'Alice' }));
-core.message(b, JSON.stringify({ t: 'hello', v: PROTOCOL, name: 'Bob' }));
+const a = core.connect(aSock, { name: 'Alice' });
+const b = core.connect(bSock, { name: 'Bob' });
+for (const c of [a, b]) core.message(c, JSON.stringify({ t: 'hello', v: PROTOCOL }));
 aSock.clear();
 bSock.clear();
 
@@ -175,10 +178,10 @@ const freshDenied = aSock.messages.find((m) => m.t === 'container');
 assert(freshDenied?.t === 'container' && !freshDenied.ok);
 assert.deepEqual(freshDenied.cell, freshBaseline, 'the owner-published baseline becomes authoritative');
 
-core.disconnect(b);
+core.message(b, JSON.stringify({ t: 'bye' }));
 const cSock = new TestSocket();
-const c = core.connect(cSock);
-core.message(c, JSON.stringify({ t: 'hello', v: PROTOCOL, name: 'Cara' }));
+const c = core.connect(cSock, { name: 'Cara' });
+core.message(c, JSON.stringify({ t: 'hello', v: PROTOCOL }));
 cSock.clear();
 core.message(c, JSON.stringify({ t: 'container', op: 'open', d: 'overworld', k: freshKey, req: 1 }));
 const cGrant = cSock.messages.find((m) => m.t === 'container');
@@ -211,7 +214,7 @@ assert(destructionRelay?.t === 'cells' && destructionRelay.cells[0].id === 0,
   'accepted owner destruction is broadcast');
 
 aSock.clear();
-core.disconnect(c);
+core.message(c, JSON.stringify({ t: 'bye' }));
 assert(aSock.messages.some((m) => m.t === 'containerLock' && m.k === freshKey && m.owner === null),
   'disconnect should broadcast lease release');
 

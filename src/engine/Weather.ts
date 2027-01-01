@@ -6,7 +6,8 @@
 
 import * as THREE from 'three';
 import { World } from './World';
-import { B } from './Blocks';
+import { B, WET_LUT } from './Blocks';
+import { ENV } from './gfx/Env';
 
 export type WeatherKind = 'clear' | 'rain' | 'thunder';
 
@@ -17,7 +18,6 @@ export interface WeatherHooks {
   isColdAt: (x: number, z: number) => boolean;
 }
 
-const MAX_DROPS = 1400;
 const SPAN = 70;
 
 /** Ground height (top of the highest light-blocking block) for columns
@@ -25,8 +25,10 @@ const SPAN = 70;
  *  tree canopies and overhangs instead of falling through them indoors. */
 class RoofGrid {
   private h = new Int16Array(SPAN * SPAN);
-  private ox = 1e9;
-  private oz = 1e9;
+  ox = 1e9;
+  oz = 1e9;
+  /** the same heights for the vertex shader */
+  readonly tex = new THREE.DataTexture(new Float32Array(SPAN * SPAN), SPAN, SPAN, THREE.RedFormat, THREE.FloatType);
   private age = 99;
 
   refresh(world: World, cx: number, cz: number, dt: number): void {
@@ -41,119 +43,95 @@ class RoofGrid {
         this.h[z * SPAN + x] = c && c.ready ? c.heightmap[(wz & 15) * 16 + (wx & 15)] : -999;
       }
     }
-  }
-
-  /** Height a drop at (x,z) lands on (-999 when unknown). */
-  at(x: number, z: number): number {
-    const gx = Math.floor(x) - this.ox, gz = Math.floor(z) - this.oz;
-    if (gx < 0 || gz < 0 || gx >= SPAN || gz >= SPAN) return -999;
-    return this.h[gz * SPAN + gx];
+    (this.tex.image.data as Float32Array).set(this.h);
+    this.tex.needsUpdate = true;
   }
 }
 
-/** Soft round flake sprite for snow. */
-function flakeTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 16; c.height = 16;
-  const ctx = c.getContext('2d')!;
-  const g = ctx.createRadialGradient(8, 8, 0, 8, 8, 8);
-  g.addColorStop(0, 'rgba(255,255,255,1)');
-  g.addColorStop(0.45, 'rgba(255,255,255,0.85)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 16, 16);
-  return new THREE.CanvasTexture(c);
+const FALL_VERT = /* glsl */ `
+attribute vec4 iSeed; // where in the box, and how fast
+uniform float uTime;
+uniform vec4 uBox;    // centre x, camera y, centre z, box size
+uniform vec4 uKind;   // fall speed, streak length (0 = flake), width, share shown
+uniform vec4 uRoof;   // roof map origin x, z, size
+uniform highp sampler2D uRoofMap;
+varying vec2 vC;
+varying float vA;
+void main() {
+  float s = uBox.w, snow = step(uKind.y, 0.0);
+  // drops live at fixed spots of a repeating box, so the camera moves through
+  // the rain instead of carrying it along
+  float v = uKind.x * (0.8 + iSeed.w * 0.4), H = 30.0;
+  vec3 p = vec3(iSeed.x * s, iSeed.y * H - uTime * v, iSeed.z * s);
+  p.xz += snow * vec2(sin(uTime * 0.9 + iSeed.w * 40.0), cos(uTime * 0.7 + iSeed.x * 40.0)) * 0.7 + (1.0 - snow) * vec2(0.07, 0.03) * -p.y;
+  p.xz = mod(p.xz - uBox.xz + s * 0.5, s) - s * 0.5 + uBox.xz;
+  p.y = mod(p.y - uBox.y + 8.0, H) - 8.0 + uBox.y;
+  vC = position.xy * 2.0;
+  // nothing falls below a roof, a canopy or the ground
+  vec2 q = (floor(p.xz) - uRoof.xy + 0.5) / uRoof.z;
+  float roof = textureLod(uRoofMap, q, 0.0).r;
+  float d = distance(p, cameraPosition);
+  vA = step(iSeed.x * 0.37 + iSeed.z * 0.63, uKind.w) * step(roof, p.y) * smoothstep(0.7, 2.2, d) * (1.0 - smoothstep(s * 0.32, s * 0.5, length(p.xz - uBox.xz)));
+  vec3 wp;
+  if (snow > 0.5) {
+    vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), u = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+    wp = p + (r * position.x + u * position.y) * uKind.z * (0.6 + iSeed.w * 0.8);
+  } else {
+    vec3 dir = normalize(vec3(0.07, 1.0, 0.03));
+    wp = p + dir * (position.y + 0.5) * uKind.y * (0.7 + 0.6 * iSeed.w) + normalize(cross(dir, cameraPosition - p)) * position.x * uKind.z * (1.0 + d * 0.06);
+  }
+  gl_Position = vA > 0.0 ? projectionMatrix * viewMatrix * vec4(wp, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
 }
+`;
+const FALL_FRAG = /* glsl */ `
+uniform vec3 uCol;
+uniform vec4 uKind;
+varying vec2 vC;
+varying float vA;
+void main() {
+  float a = uKind.y > 0.0 ? (1.0 - abs(vC.x)) * (0.5 - 0.5 * vC.y) * 0.62 : smoothstep(1.0, 0.35, length(vC)) * 0.92;
+  gl_FragColor = vec4(uCol, a * vA);
+  #include <colorspace_fragment>
+}
+`;
 
+/** Everything that falls: one instanced draw, moved entirely on the GPU. */
 class DropField {
-  points: THREE.Object3D;
-  protected pos: Float32Array;
-  protected vel: Float32Array;
-  /** rain: 2 vertices per drop (a short streak along its velocity) */
-  protected verts: Float32Array;
-  count = 0;
-  protected geo: THREE.BufferGeometry;
-  protected material: THREE.PointsMaterial | THREE.LineBasicMaterial;
-  protected fallSpeed: number;
-  protected drift: number;
-  private streak: boolean;
+  readonly points: THREE.Mesh;
+  private geo = new THREE.InstancedBufferGeometry();
+  private mat: THREE.ShaderMaterial;
 
-  constructor(color: number, size: number, fallSpeed: number, drift: number, opacity: number, streak: boolean) {
-    this.streak = streak;
-    this.pos = new Float32Array(MAX_DROPS * 3);
-    this.vel = new Float32Array(MAX_DROPS * 3);
-    this.verts = streak ? new Float32Array(MAX_DROPS * 6) : this.pos;
-    this.geo = new THREE.BufferGeometry();
-    this.geo.setAttribute('position', new THREE.BufferAttribute(this.verts, 3));
-    if (streak) {
-      this.material = new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false });
-      this.points = new THREE.LineSegments(this.geo, this.material);
-    } else {
-      this.material = new THREE.PointsMaterial({
-        color, size, transparent: true, opacity, depthWrite: false,
-        fog: false, sizeAttenuation: true, map: flakeTexture(), alphaTest: 0.05,
-      });
-      this.points = new THREE.Points(this.geo, this.material);
-    }
+  constructor(n: number, roof: THREE.Texture, speed: number, streak: number, width: number, private size: number) {
+    const g = this.geo;
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    const seed = new Float32Array(n * 4);
+    for (let i = 0; i < seed.length; i++) seed[i] = Math.random();
+    g.setAttribute('iSeed', new THREE.InstancedBufferAttribute(seed, 4));
+    g.instanceCount = n;
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 }, uBox: { value: new THREE.Vector4(0, 0, 0, size) }, uKind: { value: new THREE.Vector4(speed, streak, width, 0) },
+        uRoof: { value: new THREE.Vector4(0, 0, SPAN, 0) }, uRoofMap: { value: roof }, uCol: { value: new THREE.Color(1, 1, 1) },
+      },
+      vertexShader: FALL_VERT, fragmentShader: FALL_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    });
+    this.points = new THREE.Mesh(g, this.mat);
     this.points.frustumCulled = false;
-    this.fallSpeed = fallSpeed;
-    this.drift = drift;
+    this.points.renderOrder = 8;
   }
 
-  /** Fill `n` drops in a box around the camera at the given height band. */
-  seed(n: number, cx: number, cy: number, cz: number, span: number): void {
-    // the count follows the fading intensity every frame: only scatter the
-    // drops that are new (reseeding them all cost a full refill + upload per
-    // frame and made the rain jump about)
-    const from = Math.min(this.count, n);
-    this.count = n;
-    for (let i = from; i < n; i++) {
-      this.pos[i * 3] = cx + (Math.random() - 0.5) * span;
-      this.pos[i * 3 + 1] = cy + Math.random() * 24 - 4;
-      this.pos[i * 3 + 2] = cz + (Math.random() - 0.5) * span;
-      this.vel[i * 3] = (Math.random() - 0.5) * this.drift;
-      this.vel[i * 3 + 1] = -this.fallSpeed * (0.8 + Math.random() * 0.4);
-      this.vel[i * 3 + 2] = (Math.random() - 0.5) * this.drift;
-    }
-    this.geo.attributes.position.needsUpdate = true;
-    this.geo.setDrawRange(0, this.streak ? n * 2 : n);
+  /** `k` 0..1 = how much of it falls; colour comes from the sky's light. */
+  update(t: number, x: number, y: number, z: number, k: number, roof: RoofGrid, light: THREE.Color, white: number): void {
+    const u = this.mat.uniforms;
+    u.uTime.value = t;
+    (u.uBox.value as THREE.Vector4).set(x, y, z, this.size);
+    (u.uKind.value as THREE.Vector4).w = k;
+    (u.uRoof.value as THREE.Vector4).set(roof.ox, roof.oz, SPAN, 0);
+    (u.uCol.value as THREE.Color).setRGB(0.05 + light.r * white, 0.055 + light.g * white, 0.07 + light.b * white * 1.06);
   }
 
-  update(dt: number, cx: number, cy: number, cz: number, span: number, roof: RoofGrid, t: number): void {
-    const half = span / 2;
-    const P = this.pos, V = this.vel;
-    for (let i = 0; i < this.count; i++) {
-      const ix = i * 3;
-      // snow flutters side to side as it falls
-      const sway = this.streak ? 0 : Math.sin(t * 1.3 + i * 0.7) * 0.6;
-      P[ix] += (V[ix] + sway) * dt;
-      P[ix + 1] += V[ix + 1] * dt;
-      P[ix + 2] += V[ix + 2] * dt;
-      // recycle when below the camera feet, under a roof, or out of the box
-      if (P[ix + 1] < cy - 4 || P[ix + 1] < roof.at(P[ix], P[ix + 2]) ||
-        Math.abs(P[ix] - cx) > half || Math.abs(P[ix + 2] - cz) > half) {
-        P[ix] = cx + (Math.random() - 0.5) * span;
-        P[ix + 1] = cy + 18 + Math.random() * 6;
-        P[ix + 2] = cz + (Math.random() - 0.5) * span;
-      }
-      if (this.streak) {
-        const o = i * 6, k = 0.045; // streak length ~ velocity * 45 ms
-        this.verts[o] = P[ix]; this.verts[o + 1] = P[ix + 1]; this.verts[o + 2] = P[ix + 2];
-        this.verts[o + 3] = P[ix] - V[ix] * k; this.verts[o + 4] = P[ix + 1] - V[ix + 1] * k;
-        this.verts[o + 5] = P[ix + 2] - V[ix + 2] * k;
-      }
-    }
-    this.geo.attributes.position.needsUpdate = true;
-  }
-
-  setVisible(v: boolean): void { this.points.visible = v; }
-  setOpacity(o: number): void { this.material.opacity = o; }
-  dispose(): void {
-    this.geo.dispose();
-    const m = this.material as THREE.PointsMaterial;
-    if (m.map) m.map.dispose();
-    this.material.dispose();
-  }
+  dispose(): void { this.geo.dispose(); this.mat.dispose(); }
 }
 
 export class Weather {
@@ -184,11 +162,11 @@ export class Weather {
     this.scene = scene;
     this.world = world;
     this.hooks = hooks;
-    // rain: small streaks; snow: slower, drifting dots
-    this.rain = new DropField(0xa9bfdc, 0, 22, 1.4, 0.5, true);
-    this.snow = new DropField(0xffffff, 0.12, 3.2, 0.9, 0.9, false);
-    this.rain.setVisible(false);
-    this.snow.setVisible(false);
+    // rain: fine streaks; snow: slow, drifting flakes. Phones get half as many
+    const few = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 0.5 : 1;
+    this.rain = new DropField(4200 * few, this.roof.tex, 24, 1.05, 0.02, SPAN - 8);
+    this.snow = new DropField(3600 * few, this.roof.tex, 2.6, 0, 0.085, 40);
+    this.rain.points.visible = this.snow.points.visible = false;
     scene.add(this.rain.points);
     scene.add(this.snow.points);
   }
@@ -209,8 +187,7 @@ export class Weather {
       this.intensity += (0 - this.intensity) * Math.min(1, dt * 1.2);
       this.darken += (0 - this.darken) * Math.min(1, dt * 1.2);
       this.flashT = Math.max(0, this.flashT - dt);
-      this.rain.setVisible(false);
-      this.snow.setVisible(false);
+      this.rain.points.visible = this.snow.points.visible = false;
       return;
     }
     this.timer -= dt;
@@ -225,26 +202,16 @@ export class Weather {
     const wantDark = active ? (this.kind === 'thunder' ? 0.42 : 0.28) : 0;
     this.darken += (wantDark - this.darken) * Math.min(1, dt * 0.6);
 
-    // split drops between rain and snow by the biome under the camera
+    // rain or snow by the biome under the camera
+    const cold = active && this.hooks.isColdAt(camX, camZ);
+    this.rain.points.visible = active && !cold;
+    this.snow.points.visible = cold;
     if (active) {
-      const cold = this.hooks.isColdAt(camX, camZ);
-      const total = Math.floor(MAX_DROPS * this.intensity);
-      const span = SPAN;
       this.t += dt;
       this.roof.refresh(this.world, camX, camZ, dt);
-      const rainN = cold ? 0 : total;
-      const snowN = cold ? total : 0;
-      if (this.rain.count !== rainN) this.rain.seed(rainN, camX, camY + 6, camZ, span);
-      if (this.snow.count !== snowN) this.snow.seed(snowN, camX, camY + 6, camZ, span);
-      this.rain.setOpacity(0.5 * this.intensity);
-      this.snow.setOpacity(0.9 * this.intensity);
-      if (rainN > 0) this.rain.update(dt, camX, camY, camZ, span, this.roof, this.t); else this.rain.setVisible(false);
-      if (snowN > 0) this.snow.update(dt, camX, camY, camZ, span, this.roof, this.t); else this.snow.setVisible(false);
-      this.rain.setVisible(rainN > 0);
-      this.snow.setVisible(snowN > 0);
-    } else {
-      this.rain.setVisible(false);
-      this.snow.setVisible(false);
+      const k = this.intensity * (this.kind === 'thunder' ? 1 : 0.75), l = ENV.uSkyLight.value;
+      if (cold) this.snow.update(this.t, camX, camY, camZ, k, this.roof, l, 1.5);
+      else this.rain.update(this.t, camX, camY, camZ, k, this.roof, l, 1.35);
     }
 
     // lightning: only during thunder, attempt a strike on a timer
@@ -282,7 +249,7 @@ export class Weather {
     let y = 150;
     while (y > 1) {
       const id = this.world.getBlock(x, y, z);
-      if (id !== B.AIR && id !== B.WATER) break;
+      if (id !== B.AIR && !WET_LUT[id]) break;
       y--;
     }
     if (y <= 1) return;
@@ -305,5 +272,6 @@ export class Weather {
     this.scene.remove(this.snow.points);
     this.rain.dispose();
     this.snow.dispose();
+    this.roof.tex.dispose();
   }
 }

@@ -1,6 +1,9 @@
 // Run-length chunk compression + promise-wrapped IndexedDB save-slot store.
 // (localStorage is deliberately not used: its ~5MB cap is too small for worlds.)
 
+import { t } from '../i18n';
+import { looksWhole } from './SaveCheck';
+
 /** `ench`: enchantments on the stack ({ sharpness: 3 }); absent on plain items. */
 export interface SlotData { id: number; count: number; dur?: number; mob?: string; ench?: Record<string, number> }
 export type MaybeSlot = SlotData | null;
@@ -48,9 +51,14 @@ export interface PlayerSave {
   lastDeath?: { x: number; y: number; z: number; dim: 'overworld' | 'nether' };
 }
 
+/** SaveState.version written today */
+export const SAVE_VERSION = 2;
+
 export interface SaveState {
   version: number;
   seed: number;
+  /** WorldGenerator version the terrain was made with (absent = 1) */
+  genV?: number;
   gameMode: 'survival' | 'creative';
   player: PlayerSave;
   inventory: { slots: MaybeSlot[]; selected: number; armor?: MaybeSlot[] };
@@ -88,12 +96,14 @@ export interface SaveState {
   villageSpawns?: { x: number; y: number; z: number }[];
   /** bed spawn point, if set */
   spawn?: { x: number; y: number; z: number };
-  /** captured pets following the player (wild mobs are not persisted) */
-  pets?: { kind: string; x: number; y: number; z: number; hp: number; sitting: boolean }[];
+  /** tame, fed and bred creatures (other wild mobs are not persisted) */
+  pets?: import('./mobs/keep').PetSave[];
   /** single-player ground item entities; multiplayer drops live on the server */
   drops?: GroundDropSave[];
   /** placed minecarts (each remembers its dimension) */
   carts?: { x: number; y: number; z: number; dim: string }[];
+  /** placed boats, kept apart so an older client skips them */
+  boats?: { x: number; y: number; z: number; yaw: number; dim: string }[];
   /** unlocked advancement ids */
   advancements?: string[];
   /** burning fires: "dimension|x,y,z" + seconds of burn left */
@@ -181,7 +191,9 @@ export function rleEncodeLegacy(data: ArrayLike<number>): Uint8Array<ArrayBuffer
 // so the per-dimension chunk maps are base64-encoded into a portable .json file
 // that can be downloaded and re-imported on another machine/server.
 
+// (named after the game's first title; files of every version carry it)
 const WORLD_FILE_FORMAT = 'voxelcraft-world';
+const WORLDS_FILE_FORMAT = 'voxelcraft-worlds';
 
 function u8ToB64(u: Uint8Array): string {
   let s = '';
@@ -205,127 +217,306 @@ function encodeChunks(rec?: Record<string, Uint8Array>): Record<string, string> 
 }
 function decodeChunks(rec?: Record<string, string>): Record<string, Uint8Array> {
   const out: Record<string, Uint8Array> = {};
-  if (rec) for (const k in rec) out[k] = b64ToU8(rec[k]);
+  if (rec) for (const k in rec) { try { out[k] = b64ToU8(rec[k]); } catch { /* one bad chunk: it grows back from the seed */ } }
   return out;
 }
 
-/** Serialize a saved world to a downloadable Blob (JSON with base64 chunks). */
-export function exportWorld(slot: string, state: SaveState): Blob {
-  const envelope = {
+/** The title-card extras that travel with a world (play time, day, picture). */
+export type FileMeta = Record<string, unknown>;
+export interface WorldFile { slot: string; state: SaveState; meta?: FileMeta }
+
+function envelope({ slot, state, meta }: WorldFile): string {
+  return JSON.stringify({
     format: WORLD_FILE_FORMAT,
     fileVersion: 1,
     slot,
+    ...(meta ? { meta } : {}),
     state: {
       ...state,
       world: encodeChunks(state.world),
       worldNether: encodeChunks(state.worldNether),
     },
-  };
-  return new Blob([JSON.stringify(envelope)], { type: 'application/json' });
+  });
 }
 
-/** Parse a world file produced by exportWorld back into a slot name + SaveState. */
-export function importWorld(text: string): { slot: string; state: SaveState } {
-  const env = JSON.parse(text) as {
-    format?: string; slot?: string;
+/** Serialize a saved world to a downloadable Blob (JSON with base64 chunks). */
+export function exportWorld(slot: string, state: SaveState, meta?: FileMeta): Blob {
+  return new Blob([envelope({ slot, state, meta })], { type: 'application/json' });
+}
+
+/** Several worlds in one file: a list of single-world envelopes. Give it the
+ *  worlds one by one (they are read from storage as it goes), so a phone never
+ *  holds them all at once. */
+export class WorldsFile {
+  private parts: BlobPart[] = [];
+  count = 0;
+  add(w: WorldFile): void {
+    this.parts.push(new Blob([this.count++ ? ',\n' : '', envelope(w)]));
+  }
+  blob(): Blob {
+    return new Blob([`{"format":"${WORLDS_FILE_FORMAT}","fileVersion":1,"worlds":[\n`, ...this.parts, '\n]}'], { type: 'application/json' });
+  }
+}
+
+/** Parse a world file: one world, or everything "Export All" wrote. */
+export function importWorlds(text: string): WorldFile[] {
+  type Env = {
+    format?: string; slot?: string; meta?: FileMeta; worlds?: unknown[];
     state?: SaveState & { world?: Record<string, string>; worldNether?: Record<string, string> };
   };
-  if (!env || env.format !== WORLD_FILE_FORMAT || !env.state) {
-    throw new Error('Not a Voxelcraft world file');
+  let env: Env | null = null;
+  try { env = JSON.parse(text) as Env; } catch { /* not JSON, or cut short */ }
+  const all = env?.format === WORLDS_FILE_FORMAT && Array.isArray(env.worlds) ? env.worlds as Env[] : env?.format === WORLD_FILE_FORMAT ? [env] : null;
+  if (!all) throw new Error('Not a world file');
+  const out: WorldFile[] = [];
+  for (const e of all) {
+    const s = e?.state;
+    if (!s || typeof s !== 'object') continue;
+    out.push({
+      slot: typeof e.slot === 'string' && e.slot ? e.slot : t('Imported World'),
+      state: {
+        ...(s as unknown as SaveState),
+        world: decodeChunks(s.world as unknown as Record<string, string>),
+        worldNether: s.worldNether ? decodeChunks(s.worldNether as unknown as Record<string, string>) : undefined,
+      },
+      ...(e.meta && typeof e.meta === 'object' ? { meta: e.meta } : {}),
+    });
   }
-  const s = env.state;
-  const state: SaveState = {
-    ...(s as unknown as SaveState),
-    world: decodeChunks(s.world as unknown as Record<string, string>),
-    worldNether: s.worldNether
-      ? decodeChunks(s.worldNether as unknown as Record<string, string>)
-      : undefined,
-  };
-  return { slot: typeof env.slot === 'string' && env.slot ? env.slot : 'Imported World', state };
+  if (!out.length) throw new Error('Not a world file');
+  return out;
 }
 
+/** The first world of a file. */
+export function importWorld(text: string): WorldFile { return importWorlds(text)[0]; }
+
 // --- IndexedDB ---------------------------------------------------------------
+//
+// Three stores, all keyed by world name:
+//   saves   the current save
+//   prev    one earlier good copy (the world as it last opened fine, then
+//           renewed every BACKUP_EVERY of play), for "Restore"
+//   info    the few facts the title screen lists, so it never has to read
+//           whole worlds
+// A save and its bookkeeping are one transaction: a tab killed halfway leaves
+// the old save exactly as it was.
 
 const DB_NAME = 'voxelcraft';
-const STORE = 'saves';
+const SAVES = 'saves', PREV = 'prev', INFO = 'info';
+const STORES = [SAVES, PREV, INFO];
+const BACKUP_EVERY = 20 * 60_000;
+const OPEN_WAIT = 8000;
 
 export interface SaveSummary {
   slot: string;
-  /** single-player /sethome spot */
-  home?: { x: number; y: number; z: number; dim: 'overworld' | 'nether' };
   lastPlayed: number;
   gameMode: string;
   seed: number;
+  /** the save can't be read or opened */
+  damaged?: boolean;
+  /** when the backup copy was played last (absent = there is none) */
+  backup?: number;
 }
+interface Info { lastPlayed: number; gameMode: string; seed: number; damaged?: boolean; backup?: number }
+
+/** Why storage failed, in terms a player can act on. */
+export type StorageTrouble =
+  | 'full'      // the device or the browser's share of it is full
+  | 'blocked'   // no storage for this page (private window, blocked cookies)
+  | 'othertab'  // an old tab holds the storage open
+  | 'other';
+export class SaveError extends Error {
+  constructor(readonly kind: StorageTrouble, cause?: unknown) { super(`storage: ${kind}${cause ? ` (${String(cause)})` : ''}`); }
+}
+const troubleOf = (err: unknown): StorageTrouble => {
+  if (err instanceof SaveError) return err.kind;
+  const name = (err as { name?: string } | null)?.name ?? '';
+  if (name === 'QuotaExceededError') return 'full';
+  if (name === 'SecurityError' || name === 'NotAllowedError' || name === 'InvalidStateError') return 'blocked';
+  return 'other';
+};
+const infoOf = (s: Partial<SaveState> | null | undefined): Info => ({
+  lastPlayed: Number(s?.lastPlayed) || 0, gameMode: s?.gameMode === 'creative' ? 'creative' : 'survival', seed: Number(s?.seed) || 0,
+});
 
 export class SaveDB {
   private db: IDBDatabase | null = null;
+  private opening: Promise<IDBDatabase> | null = null;
+  /** the open world: the last state written, when its backup was renewed and
+   *  how old that copy is */
+  private last = new Map<string, { state: SaveState; backedUp: number; backup?: number }>();
 
   private open(): Promise<IDBDatabase> {
     if (this.db) return Promise.resolve(this.db);
+    // without a version: whatever is there, also when a newer game made it
+    return (this.opening ??= this.connect().then((db) => (STORES.every((s) => db.objectStoreNames.contains(s)) ? db : (db.close(), this.connect(db.version + 1)))).then((db) => {
+      this.db = db;
+      const drop = (): void => { if (this.db === db) this.db = null; };
+      db.onversionchange = () => { db.close(); drop(); }; // never stand in a newer tab's way
+      db.onclose = drop;                                   // the browser cut it (memory, cleared data)
+      return db;
+    }).finally(() => { this.opening = null; }));
+  }
+
+  private connect(version?: number): Promise<IDBDatabase> {
     return new Promise((resolve, reject) => {
-      const req = indexedDB.open(DB_NAME, 1);
-      req.onupgradeneeded = () => {
-        if (!req.result.objectStoreNames.contains(STORE)) {
-          req.result.createObjectStore(STORE);
-        }
+      if (typeof indexedDB === 'undefined' || !indexedDB) { reject(new SaveError('blocked')); return; }
+      let req: IDBOpenDBRequest;
+      try { req = indexedDB.open(DB_NAME, version); } catch (err) { reject(new SaveError('blocked', err)); return; }
+      let held = false, late = false;
+      const timer = setTimeout(() => { late = true; reject(new SaveError(held ? 'othertab' : 'other', 'no answer')); }, OPEN_WAIT);
+      req.onupgradeneeded = () => { for (const s of STORES) if (!req.result.objectStoreNames.contains(s)) req.result.createObjectStore(s); };
+      req.onblocked = () => { held = true; };
+      req.onsuccess = () => { clearTimeout(timer); if (late) req.result.close(); else resolve(req.result); };
+      req.onerror = () => { clearTimeout(timer); reject(new SaveError(troubleOf(req.error) === 'full' ? 'full' : 'blocked', req.error)); };
+    });
+  }
+
+  /** Run one transaction; `work` gets it and leaves its answer in the box.
+   *  With the database already open this starts at once, in the same task: a
+   *  page that is being closed has no later. */
+  private run<T>(stores: string[], mode: IDBTransactionMode, work: (tx: IDBTransaction, box: { value: T }) => void, first: T): Promise<T> {
+    const go = (db: IDBDatabase): Promise<T> => new Promise((resolve, reject) => {
+      const box = { value: first };
+      // "strict": on the disk, not only on its way there, when we say saved
+      const tx = db.transaction(stores, mode, mode === 'readwrite' ? { durability: 'strict' } : undefined);
+      tx.oncomplete = () => resolve(box.value);
+      tx.onabort = () => reject(tx.error ?? new Error('aborted'));
+      try { work(tx, box); } catch (err) { try { tx.abort(); } catch { /* already over */ } reject(err); }
+    });
+    const fail = (err: unknown): never => { throw err instanceof SaveError ? err : new SaveError(troubleOf(err), err); };
+    const again = (): Promise<T> => this.open().then(go).catch(fail);
+    if (!this.db) return again();
+    let p: Promise<T>;
+    try { p = go(this.db); } catch (err) { p = Promise.reject(err); }
+    return p.catch((err: unknown) => {
+      // a connection the browser dropped behind our back: once more on a new one
+      const name = (err as { name?: string } | null)?.name;
+      if (name !== 'InvalidStateError' && name !== 'UnknownError') return fail(err);
+      try { this.db?.close(); } catch { /* gone */ }
+      this.db = null;
+      return again();
+    });
+  }
+
+  /** The world was closed: let go of its state. */
+  release(): void { this.last.clear(); }
+
+  /** Write a world. When space runs out the backup copies make way (this
+   *  world's first): the answer says so with `backupLost`. `quick` is for a
+   *  page on its way out: everything is handed over in one go. */
+  async save(slot: string, state: SaveState, opts: { quick?: boolean } = {}): Promise<{ backupLost: boolean }> {
+    const kept = this.last.get(slot);
+    const renew = !opts.quick && kept && Date.now() - kept.backedUp > BACKUP_EVERY && looksWhole(kept.state) ? kept.state : null;
+    const write = (give: 'none' | 'own' | 'all'): Promise<number | undefined> => this.run<number | undefined>(STORES, 'readwrite', (tx, box) => {
+      const info = tx.objectStore(INFO), prev = tx.objectStore(PREV);
+      if (give === 'own') prev.delete(slot);
+      if (give === 'all') prev.clear();
+      if (renew && give === 'none') prev.put(renew, slot);
+      tx.objectStore(SAVES).put(state, slot);
+      const note = (backup?: number): void => {
+        box.value = backup;
+        info.put({ ...infoOf(state), ...(backup ? { backup } : {}) } satisfies Info, slot);
       };
-      req.onsuccess = () => { this.db = req.result; resolve(req.result); };
-      req.onerror = () => reject(req.error);
-    });
+      if (give !== 'none') note();
+      else if (renew) note(renew.lastPlayed);
+      else if (opts.quick) { note(kept?.backup); tx.commit?.(); } // no waiting for answers
+      else {
+        const old = info.get(slot);
+        old.onsuccess = () => note((old.result as Info | undefined)?.backup);
+      }
+    }, undefined);
+    let backupLost = false;
+    let backup: number | undefined;
+    try { backup = await write('none'); } catch (err) {
+      if (troubleOf(err) !== 'full') throw err;
+      backupLost = true;
+      try { await write('own'); } catch (e2) {
+        if (troubleOf(e2) !== 'full') throw e2;
+        await write('all');
+      }
+    }
+    this.last.set(slot, { state, backedUp: renew || !kept ? Date.now() : kept.backedUp, ...(backup ? { backup } : {}) });
+    return { backupLost };
   }
 
-  async save(slot: string, state: SaveState): Promise<void> {
-    const db = await this.open();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, 'readwrite');
-      tx.objectStore(STORE).put(state, slot);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
+  /** Keep `state` (just opened without trouble) as the world's backup copy. */
+  async keepBackup(slot: string, state: SaveState): Promise<void> {
+    if (!looksWhole(state)) return;
+    await this.run<null>([PREV, INFO], 'readwrite', (tx) => {
+      const info = tx.objectStore(INFO), old = info.get(slot);
+      old.onsuccess = () => {
+        if ((old.result as Info | undefined)?.backup === state.lastPlayed) return; // that very copy is there
+        tx.objectStore(PREV).put(state, slot);
+        info.put({ ...infoOf(state), ...(old.result as Info | undefined), damaged: undefined, backup: state.lastPlayed } satisfies Info, slot);
+      };
+    }, null);
+    this.last.set(slot, { state, backedUp: Date.now(), backup: state.lastPlayed });
   }
 
-  async load(slot: string): Promise<SaveState | null> {
-    const db = await this.open();
-    return new Promise((resolve, reject) => {
-      const req = db.transaction(STORE, 'readonly').objectStore(STORE).get(slot);
-      req.onsuccess = () => resolve((req.result as SaveState) ?? null);
-      req.onerror = () => reject(req.error);
-    });
+  /** Go back to the backup copy. The two change places, so going back again
+   *  undoes it; a damaged save is dropped instead. */
+  async restore(slot: string): Promise<boolean> {
+    this.last.delete(slot);
+    return this.run<boolean>(STORES, 'readwrite', (tx, box) => {
+      const saves = tx.objectStore(SAVES), prev = tx.objectStore(PREV), info = tx.objectStore(INFO);
+      const was = info.get(slot), copy = prev.get(slot);
+      copy.onsuccess = () => {
+        const good = copy.result as SaveState | undefined;
+        if (!good) return;
+        box.value = true;
+        const put = (current?: SaveState): void => {
+          saves.put(good, slot);
+          if (current) prev.put(current, slot); else prev.delete(slot);
+          info.put({ ...infoOf(good), ...(current ? { backup: current.lastPlayed } : {}) } satisfies Info, slot);
+        };
+        if ((was.result as Info | undefined)?.damaged) { put(); return; }
+        const cur = saves.get(slot);
+        cur.onsuccess = () => put(looksWhole(cur.result) ? cur.result as SaveState : undefined);
+        cur.onerror = (e) => { e.preventDefault(); e.stopPropagation(); put(); }; // unreadable: that's why we are here
+      };
+    }, false);
+  }
+
+  /** Remember that a world wouldn't open, so the list can say so. */
+  async markDamaged(slot: string): Promise<void> {
+    await this.run<null>([INFO], 'readwrite', (tx) => {
+      const info = tx.objectStore(INFO), old = info.get(slot);
+      old.onsuccess = () => { info.put({ ...infoOf(null), ...(old.result as Info | undefined), damaged: true } satisfies Info, slot); };
+    }, null);
+  }
+
+  load(slot: string, from: 'saves' | 'prev' = SAVES): Promise<SaveState | null> {
+    return this.run<SaveState | null>([from], 'readonly', (tx, box) => {
+      const req = tx.objectStore(from).get(slot);
+      req.onsuccess = () => { box.value = (req.result as SaveState | undefined) ?? null; };
+    }, null);
   }
 
   async delete(slot: string): Promise<void> {
-    const db = await this.open();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, 'readwrite');
-      tx.objectStore(STORE).delete(slot);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
+    this.last.delete(slot);
+    await this.run<null>(STORES, 'readwrite', (tx) => { for (const s of STORES) tx.objectStore(s).delete(slot); }, null);
   }
 
   async list(): Promise<SaveSummary[]> {
-    const db = await this.open();
-    return new Promise((resolve, reject) => {
-      const store = db.transaction(STORE, 'readonly').objectStore(STORE);
-      const keysReq = store.getAllKeys();
-      const valsReq = store.getAll();
-      let keys: IDBValidKey[] | null = null;
-      let vals: SaveState[] | null = null;
-      const done = () => {
-        if (keys && vals) {
-          resolve(keys.map((k, i) => ({
-            slot: String(k),
-            lastPlayed: vals![i]?.lastPlayed ?? 0,
-            gameMode: vals![i]?.gameMode ?? 'survival',
-            seed: vals![i]?.seed ?? 0,
-          })));
-        }
-      };
-      keysReq.onsuccess = () => { keys = keysReq.result; done(); };
-      valsReq.onsuccess = () => { vals = valsReq.result; done(); };
-      keysReq.onerror = () => reject(keysReq.error);
-      valsReq.onerror = () => reject(valsReq.error);
-    });
+    const got = await this.run<{ keys: string[]; info: Map<string, Info> }>([SAVES, INFO], 'readonly', (tx, box) => {
+      const keys = tx.objectStore(SAVES).getAllKeys();
+      keys.onsuccess = () => { box.value.keys = keys.result.map(String); };
+      const names = tx.objectStore(INFO).getAllKeys(), rows = tx.objectStore(INFO).getAll();
+      rows.onsuccess = () => { names.result.forEach((k, i) => box.value.info.set(String(k), rows.result[i] as Info)); };
+    }, { keys: [], info: new Map() });
+    const out: SaveSummary[] = [];
+    for (const slot of got.keys) {
+      let info = got.info.get(slot);
+      if (!info) {
+        // from before there was an info store: read the world once and note it
+        let s: SaveState | null = null;
+        try { s = await this.load(slot); } catch { /* unreadable */ }
+        info = { ...infoOf(s), ...(typeof s?.seed === 'number' ? {} : { damaged: true }) };
+        const row = info;
+        await this.run<null>([INFO], 'readwrite', (tx) => { tx.objectStore(INFO).put(row, slot); }, null).catch(() => { /* next time */ });
+      }
+      out.push({ slot, lastPlayed: info.lastPlayed, gameMode: info.gameMode, seed: info.seed, ...(info.damaged ? { damaged: true } : {}), ...(info.backup ? { backup: info.backup } : {}) });
+    }
+    return out;
   }
 }

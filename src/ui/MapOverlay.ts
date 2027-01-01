@@ -3,8 +3,11 @@
 // your bed and your last death) and the Recovery Compass (a needle + distance
 // pointing back to where you last died).
 
+import { setStyle } from './frameDom';
+import { hudStack } from './hudStack';
 import type { Atlas } from '../engine/Textures';
 import { B, def, hasDef, TINTED_TILES } from '../engine/Blocks';
+import { t } from '../i18n';
 
 export interface MapMarkers {
   x: number; z: number; yaw: number;
@@ -26,30 +29,22 @@ export class MapOverlay {
   constructor(root: HTMLElement, private atlas: Atlas) {
     this.mapEl = document.createElement('div');
     this.mapEl.id = 'explorer-map';
-    Object.assign(this.mapEl.style, {
-      // sits under the compass minimap in the top-right corner
-      position: 'absolute', right: '12px', top: '160px', width: '236px', height: '236px', padding: '10px',
-      background: '#d9c89c', border: '3px solid #6f5a3a', boxShadow: 'inset 0 0 0 2px #efe2bd, 0 4px 14px rgba(0,0,0,0.45)',
-      display: 'none', pointerEvents: 'none', zIndex: '12', boxSizing: 'border-box',
-    } as CSSStyleDeclaration);
+    this.mapEl.style.display = 'none';
     this.mapCanvas = document.createElement('canvas');
     this.mapCanvas.width = SPAN; this.mapCanvas.height = SPAN;
-    Object.assign(this.mapCanvas.style, { width: '100%', height: '100%', imageRendering: 'pixelated', display: 'block' } as CSSStyleDeclaration);
+    this.mapCanvas.className = 'pix';
     this.mapEl.appendChild(this.mapCanvas);
-    root.appendChild(this.mapEl);
+    hudStack(root, 'end').appendChild(this.mapEl);
 
     this.compassEl = document.createElement('div');
     this.compassEl.id = 'recovery-compass';
-    Object.assign(this.compassEl.style, {
-      position: 'absolute', left: '50%', top: '18px', transform: 'translateX(-50%)', display: 'none',
-      alignItems: 'center', gap: '8px', padding: '4px 10px 4px 4px', background: 'rgba(8,24,28,0.62)',
-      border: '1px solid #3de8e0', color: '#bff8f4', font: 'bold 14px monospace', pointerEvents: 'none', zIndex: '12',
-    } as CSSStyleDeclaration);
+    this.compassEl.className = 'needle-chip';
+    this.compassEl.style.display = 'none';
     this.needle = document.createElement('canvas');
     this.needle.width = 32; this.needle.height = 32;
     this.compassText = document.createElement('div');
     this.compassEl.append(this.needle, this.compassText);
-    root.appendChild(this.compassEl);
+    hudStack(root, 'mid').appendChild(this.compassEl);
   }
 
   /** Average colour of a block's top tile (cached). Grass and leaves come
@@ -78,8 +73,8 @@ export class MapOverlay {
 
   update(dt: number, showMap: boolean, showCompass: boolean, m: MapMarkers,
     sample: (wx: number, wz: number) => { id: number; h: number } | null): void {
-    this.mapEl.style.display = showMap ? 'block' : 'none';
-    this.compassEl.style.display = showCompass ? 'flex' : 'none';
+    setStyle(this.mapEl, 'display', showMap ? 'block' : 'none');
+    setStyle(this.compassEl, 'display', showCompass ? 'flex' : 'none');
     if (showMap) {
       this.redrawT -= dt;
       if (this.redrawT <= 0) { this.redrawT = 0.5; this.drawMap(m, sample); }
@@ -154,7 +149,7 @@ export class MapOverlay {
       // no death recorded: the needle spins aimlessly
       const a = performance.now() / 180;
       this.drawNeedle(ctx, a);
-      this.compassText.textContent = 'No death point';
+      this.compassText.textContent = t('No death point');
       return;
     }
     const dx = m.death.x - m.x, dz = m.death.z - m.z;
@@ -162,7 +157,7 @@ export class MapOverlay {
     const bearing = Math.atan2(dx, -dz);
     const heading = Math.atan2(-Math.sin(m.yaw), Math.cos(m.yaw));
     this.drawNeedle(ctx, bearing - heading);
-    this.compassText.textContent = `${Math.round(Math.hypot(dx, dz))} m to last death`;
+    this.compassText.textContent = t('{n} m to last death', { n: Math.round(Math.hypot(dx, dz)) });
   }
 
   private drawNeedle(ctx: CanvasRenderingContext2D, angle: number): void {

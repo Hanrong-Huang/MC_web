@@ -4,12 +4,14 @@
 import { Chunk, chunkKey, CX, CZ, CY, isGlower, nextChunkVersion } from './Chunk';
 import { WorldGenerator } from './WorldGenerator';
 import { B, isSolid, def, hasDef, DOOR_IDS, DOOR_LOWERS, DOOR_UPPERS, TRAPDOOR_IDS, doorBox, trapdoorBox, REDSTONE_IDS, PLATE_IDS, POLL_IDS, RAIL_IDS } from './Blocks';
-import { CROSS_BLOCKS, CLIMBABLE } from './Blocks';
+import { CROSS_BLOCKS, CLIMBABLE, AQUATIC, GROUND_COVER, isWet, emitLevel } from './Blocks';
 import type { Box } from './Blocks';
 import { BlockEntity } from './Inventory';
 import { rleDecode, rleEncode, rleIsLegacy } from './Persistence';
 import type { GenResult } from './gen-worker';
 import type { BlockData } from './Chunk';
+import { CellMap, CellSet } from './CellMap';
+import { REDSTONE_LUT, redstoneCells } from './RedstoneCells';
 
 /** Old (u8-id) saves predate the vine blocks: hanging crimson roots were drawn
  *  as weeping vines and stacked warped roots as twisting vines. Turn those into
@@ -90,6 +92,11 @@ function rayBox(ox: number, oy: number, oz: number, dx: number, dy: number, dz: 
   return { t: tMin, nx: axis === 0 ? sign : 0, ny: axis === 1 ? sign : 0, nz: axis === 2 ? sign : 0 };
 }
 
+/** Block light an id gives off, at most (0 = none). */
+function lightOf(id: number): number {
+  return id === B.TORCH ? 14 : isGlower(id) ? (id === B.RESPAWN_ANCHOR ? 15 : emitLevel(id)) : 0;
+}
+
 export interface RayHit {
   x: number; y: number; z: number;     // block coords
   nx: number; ny: number; nz: number;  // face normal
@@ -100,9 +107,31 @@ export interface RayHit {
 /** Blocks flowing fluid washes away (vanilla canHoldFluid: no collision, not
  *  a door/sign/ladder/sugar cane/portal): plants, crops, torches, dust, fire. */
 const FLUID_WASHABLE = new Set<number>([
-  ...[...CROSS_BLOCKS].filter((id) => id !== B.SUGAR_CANE && !CLIMBABLE.has(id)),
+  ...[...CROSS_BLOCKS].filter((id) => id !== B.SUGAR_CANE && !CLIMBABLE.has(id) && !AQUATIC.has(id)),
+  ...GROUND_COVER, B.LARGE_GRASS, B.GLOW_LICHEN,
   B.TORCH, B.SOUL_TORCH, B.REDSTONE_TORCH, B.REDSTONE_TORCH_OFF, B.REDSTONE_WIRE,
 ]);
+
+const WILD_LIGHTS = new Set<number>([B.LAVA, B.FIRE, B.MAGMA, B.PORTAL, B.GLOW_LICHEN, B.GLOW_BERRY_VINES, B.AMETHYST_CLUSTER, B.SEA_PICKLE]);
+export type Dimension = 'overworld' | 'nether';
+/** Everything a dimension keeps while you are in the other one. */
+export interface DimData {
+  savedChunks: Map<string, Uint8Array>;
+  blockEntities: Map<string, BlockEntity>;
+  doorStates: CellMap<DoorState>;
+  torchFacings: CellMap<number>;
+  bedFacings: CellMap<number>;
+  waterLevels: CellMap<number>;
+  lavaLevels: CellMap<number>;
+  redstonePower: CellMap<number>;
+  redstoneStates: CellMap<RedstoneState>;
+  pistonFacings: Map<string, number>;
+  redstoneBlocks: CellSet;
+}
+
+/** loaded chunks are looked up in a grid this wide (a power of two well past
+ *  the largest view), which spares building a string key for every read */
+const GRID = 64;
 
 export class World {
   readonly generator: WorldGenerator;
@@ -116,18 +145,18 @@ export class World {
   /** furnace/chest states keyed by "x,y,z" */
   blockEntities = new Map<string, BlockEntity>();
   /** door states keyed by the lower-half "x,y,z" */
-  doorStates = new Map<string, DoorState>();
+  doorStates = new CellMap<DoorState>();
   /** wall-torch facings keyed by "x,y,z": 0=+x,1=-x,2=+z,3=-z. Floor torches
    *  are absent from this map. */
-  torchFacings = new Map<string, number>();
+  torchFacings = new CellMap<number>();
   /** 2-block bed facing keyed by "x,y,z" (both halves): 0=-z,1=-x,2=+z,3=+x,
    *  the direction from the foot half toward the head half */
-  bedFacings = new Map<string, number>();
+  bedFacings = new CellMap<number>();
 
-  redstonePower = new Map<string, number>();
-  redstoneStates = new Map<string, RedstoneState>();
+  redstonePower = new CellMap<number>();
+  redstoneStates = new CellMap<RedstoneState>();
   pistonFacings = new Map<string, number>();
-  redstoneBlocks = new Set<string>();
+  redstoneBlocks = new CellSet();
   /** loaded pressure plates (the per-tick "is anyone standing on it" scan) */
   plateBlocks = new Set<string>();
   /** loaded comparators + daylight detectors (re-read on a timer) */
@@ -138,6 +167,10 @@ export class World {
   /** fired after every successful setBlock (gravity blocks, torch supports, ...) */
   onBlockChanged: (x: number, y: number, z: number, oldId: number, newId: number) => void = () => {};
 
+  /** multiplayer: true keeps fluid from flowing sideways across this border (claimed land) */
+  fluidWall: ((x: number, z: number, nx: number, nz: number) => boolean) | null = null;
+
+  /** missing chunks in reach, the most wanted one last */
   private genQueue: { cx: number; cz: number; d: number }[] = [];
   private queued = new Set<string>();
   // Terrain generation runs in Web Workers when available (the sync path
@@ -147,44 +180,17 @@ export class World {
   private genInFlight = new Map<string, number>(); // key -> job id
   private genJobId = 0;
   private genRR = 0;
-  private lastPcx = 0;
-  private lastPcz = 0;
+  private lastPcx = NaN;
+  private lastPcz = NaN;
   /** EMA of worker generation time per chunk (ms), for the debug overlay */
   genMs = 0;
 
-  dimension: 'overworld' | 'nether' = 'overworld';
-  dimData: {
-    overworld: {
-      savedChunks: Map<string, Uint8Array>;
-      blockEntities: Map<string, BlockEntity>;
-      doorStates: Map<string, DoorState>;
-      torchFacings: Map<string, number>;
-      bedFacings: Map<string, number>;
-      waterLevels: Map<string, number>;
-      lavaLevels: Map<string, number>;
-      redstonePower: Map<string, number>;
-      redstoneStates: Map<string, RedstoneState>;
-      pistonFacings: Map<string, number>;
-      redstoneBlocks: Set<string>;
-    };
-    nether: {
-      savedChunks: Map<string, Uint8Array>;
-      blockEntities: Map<string, BlockEntity>;
-      doorStates: Map<string, DoorState>;
-      torchFacings: Map<string, number>;
-      bedFacings: Map<string, number>;
-      waterLevels: Map<string, number>;
-      lavaLevels: Map<string, number>;
-      redstonePower: Map<string, number>;
-      redstoneStates: Map<string, RedstoneState>;
-      pistonFacings: Map<string, number>;
-      redstoneBlocks: Set<string>;
-    };
-  };
+  dimension: Dimension = 'overworld';
+  dimData: Record<Dimension, DimData>;
 
-  constructor(seed: number) {
+  constructor(seed: number, genV = 1) {
     this.seed = seed | 0;
-    this.generator = new WorldGenerator(this.seed);
+    this.generator = new WorldGenerator(this.seed, genV);
     this.dimData = {
       overworld: {
         savedChunks: this.savedChunks,
@@ -202,30 +208,54 @@ export class World {
       nether: {
         savedChunks: new Map(),
         blockEntities: new Map(),
-        doorStates: new Map(),
-        torchFacings: new Map(),
-        bedFacings: new Map(),
-        waterLevels: new Map(),
-        lavaLevels: new Map(),
-        redstonePower: new Map(),
-        redstoneStates: new Map(),
+        doorStates: new CellMap(),
+        torchFacings: new CellMap(),
+        bedFacings: new CellMap(),
+        waterLevels: new CellMap(),
+        lavaLevels: new CellMap(),
+        redstonePower: new CellMap(),
+        redstoneStates: new CellMap(),
         pistonFacings: new Map(),
-        redstoneBlocks: new Set(),
+        redstoneBlocks: new CellSet(),
       }
     };
   }
 
-  // one-chunk lookup cache: block reads cluster (physics boxes, fluid and
-  // light scans, raycasts), and building the string key for every read was a
-  // top cost — and garbage — in profiles. Reset on every change to the map.
+  // block reads cluster (physics boxes, fluid and light scans, raycasts), so
+  // the last chunk is remembered; other lookups go through the grid
   private cacheCx = NaN;
   private cacheCz = NaN;
   private cacheChunk: Chunk | undefined;
-  private chunksChanged(): void { this.cacheCx = NaN; this.cacheChunk = undefined; }
+  private grid: (Chunk | undefined)[] = new Array(GRID * GRID).fill(undefined);
+
+  /** two loaded chunks shared a slot (only for a moment, after a long jump) */
+  private gridClash = false;
+
+  private putChunk(c: Chunk): void {
+    this.chunks.set(c.key, c);
+    const i = (c.cx & (GRID - 1)) + (c.cz & (GRID - 1)) * GRID;
+    if (this.grid[i] && this.grid[i] !== c) this.gridClash = true;
+    this.grid[i] = c;
+    this.cacheCx = NaN; this.cacheChunk = undefined;
+  }
+  private dropChunk(c: Chunk): void {
+    this.chunks.delete(c.key);
+    this.grid[(c.cx & (GRID - 1)) + (c.cz & (GRID - 1)) * GRID] = undefined;
+    this.cacheCx = NaN; this.cacheChunk = undefined;
+    if (!this.gridClash) return;
+    this.gridClash = false;
+    this.grid.fill(undefined);
+    for (const o of this.chunks.values()) {
+      const i = (o.cx & (GRID - 1)) + (o.cz & (GRID - 1)) * GRID;
+      if (this.grid[i]) this.gridClash = true;
+      this.grid[i] = o;
+    }
+  }
 
   getChunk(cx: number, cz: number): Chunk | undefined {
     if (cx === this.cacheCx && cz === this.cacheCz) return this.cacheChunk;
-    const c = this.chunks.get(chunkKey(cx, cz));
+    let c = this.grid[(cx & (GRID - 1)) + (cz & (GRID - 1)) * GRID];
+    if (c && (c.cx !== cx || c.cz !== cz)) c = this.chunks.get(chunkKey(cx, cz));
     this.cacheCx = cx; this.cacheCz = cz; this.cacheChunk = c;
     return c;
   }
@@ -235,16 +265,25 @@ export class World {
    *  destination ready *now* so we can build a landing platform and place the
    *  player on solid ground (otherwise setBlock no-ops and the player falls). */
   ensureChunk(cx: number, cz: number): Chunk {
-    const key = chunkKey(cx, cz);
-    const existing = this.chunks.get(key);
+    const existing = this.getChunk(cx, cz);
     if (existing) return existing;
+    const key = chunkKey(cx, cz);
     this.queued.delete(key);
     this.genInFlight.delete(key); // a pending worker result for it is now stale
+    const chunk = this.takeSpare(cx, cz) ?? this.makeChunk(cx, cz, key);
+    this.markDirty(cx - 1, cz); this.markDirty(cx + 1, cz);
+    this.markDirty(cx, cz - 1); this.markDirty(cx, cz + 1);
+    return chunk;
+  }
+
+  /** Decode a saved chunk or generate a fresh one, here and now. */
+  private makeChunk(cx: number, cz: number, key: string): Chunk {
     const chunk = new Chunk(cx, cz);
     const saved = this.savedChunks.get(key);
     if (saved) {
       chunk.data = decodeSaved(saved, chunk.data.length);
       chunk.version = nextChunkVersion();
+      if (!rleIsLegacy(saved)) chunk.stashed = chunk.version; // (an old blob is written anew)
       chunk.computeHeightmap();
       chunk.scanTorches();
       chunk.ready = true;
@@ -253,15 +292,7 @@ export class World {
       this.generator.generate(chunk);
       this.generator.drainStates(this);
     }
-    const springs = this.generator.takeSprings();
-    this.chunks.set(key, chunk);
-    this.chunksChanged();
-    this.dirtySet.add(key);
-    this.scanRedstoneInChunk(chunk);
-    this.markDirty(cx - 1, cz); this.markDirty(cx + 1, cz);
-    this.markDirty(cx, cz - 1); this.markDirty(cx, cz + 1);
-    this.wakeFluids(chunk, springs);
-    this.onChunkInstalled(cx, cz);
+    this.installChunk(chunk, this.generator.takeSprings());
     return chunk;
   }
 
@@ -282,8 +313,22 @@ export class World {
     return c.data[(wx & 15) | ((wz & 15) << 4) | (wy << 8)];
   }
 
+  /** The block at a cell as the fluids see it: a water plant is water. */
+  fluidAt(wx: number, wy: number, wz: number): number {
+    const id = this.getBlock(wx, wy, wz);
+    return isWet(id) ? B.WATER : id;
+  }
+
   isSolidAt(wx: number, wy: number, wz: number): boolean {
     return isSolid(this.getBlock(wx, wy, wz));
+  }
+
+  /** Has anyone changed the land within `r` (up to 16) blocks of here? */
+  touched(wx: number, wz: number, r: number): boolean {
+    for (const dx of [-r, r]) for (const dz of [-r, r]) {
+      if (this.getChunk(Math.floor((wx + dx) / CX), Math.floor((wz + dz) / CZ))?.modified) return true;
+    }
+    return false;
   }
 
   skyLight(wx: number, wy: number, wz: number): number {
@@ -300,22 +345,21 @@ export class World {
     if (!c || !c.ready) return false;
     const lx = wx & 15, lz = wz & 15;
     const oldId = c.get(lx, wy, lz);
+    // a water plant grew in its own water: removing it leaves the water
+    if (id === B.AIR && AQUATIC.has(oldId)) id = B.WATER;
     c.set(lx, wy, lz, id);
-    c.modified = true;
+    // springs running by themselves are no one's work: a chunk only they
+    // changed is made again from the seed, and they run again
+    if (this.flowing) c.flowed = true; else c.modified = true;
 
-    // torch light spans chunks: remesh the whole 3x3 neighborhood when the
-    // edit involves a torch or happens near existing torch light
-    if (id === B.TORCH || oldId === B.TORCH || isGlower(id) || isGlower(oldId) || this.lightsNear(cx, cz)) {
-      for (let dz = -1; dz <= 1; dz++) {
-        for (let dx = -1; dx <= 1; dx++) this.markDirty(cx + dx, cz + dz);
-      }
-    } else {
-      this.markDirty(cx, cz);
-      if (lx === 0) this.markDirty(cx - 1, cz);
-      if (lx === 15) this.markDirty(cx + 1, cz);
-      if (lz === 0) this.markDirty(cx, cz - 1);
-      if (lz === 15) this.markDirty(cx, cz + 1);
-    }
+    this.softNear(wy);
+    this.markDirty(cx, cz);
+    if (lx === 0) this.markDirty(cx - 1, cz);
+    if (lx === 15) this.markDirty(cx + 1, cz);
+    if (lz === 0) this.markDirty(cx, cz - 1);
+    if (lz === 15) this.markDirty(cx, cz + 1);
+    // block light spans chunks: the neighbours it can change need a remesh too
+    this.relight(cx, cz, wx, wy, wz, Math.max(lightOf(id), lightOf(oldId)));
     const posKey = `${wx},${wy},${wz}`;
     if (REDSTONE_IDS.has(oldId)) {
       this.redstoneBlocks.delete(posKey);
@@ -340,30 +384,54 @@ export class World {
     return true;
   }
 
-  private lightsNear(cx: number, cz: number): boolean {
+  /** An edit at this cell changes block light as far as the light passing
+   *  through it can still travel: `level` (the light placed or removed there),
+   *  or what is left of a nearby source when it gets here. Remesh the
+   *  neighbours that lie within that reach (counting the rim they sample). */
+  private relight(cx: number, cz: number, wx: number, wy: number, wz: number, level: number): void {
+    let reach = level;
     for (let dz = -1; dz <= 1; dz++) {
       for (let dx = -1; dx <= 1; dx++) {
-        const c = this.chunks.get(chunkKey(cx + dx, cz + dz));
-        if (c && (c.torches.size > 0 || c.glowers.size > 0)) return true;
+        const c = this.getChunk(cx + dx, cz + dz);
+        if (!c || (c.torches.size === 0 && c.glowers.size === 0)) continue;
+        const ox = c.cx * CX - wx, oz = c.cz * CZ - wz;
+        for (let k = 0; k < 2; k++) {
+          for (const i of k ? c.glowers : c.torches) {
+            const left = 15 - Math.abs(ox + (i & 15)) - Math.abs(oz + ((i >> 4) & 15)) - Math.abs((i >> 8) - wy);
+            if (left > reach) reach = left;
+          }
+        }
       }
     }
-    return false;
+    if (reach <= 0) return;
+    const lx = wx & 15, lz = wz & 15;
+    for (let dz = -1; dz <= 1; dz++) {
+      const az = dz < 0 ? lz : dz > 0 ? 15 - lz : 0; // steps to the neighbour's sampled rim
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dz === 0) continue;
+        const ax = dx < 0 ? lx : dx > 0 ? 15 - lx : 0;
+        if (ax + az <= reach) this.markDirty(cx + dx, cz + dz);
+      }
+    }
   }
 
-  /** Is any torch within `r` blocks (used to gate cave mob spawns)? */
+  /** Is any torch or lamp within `r` blocks (monsters don't appear there)? */
   anyTorchNear(wx: number, wy: number, wz: number, r: number): boolean {
     const cx = Math.floor(wx / CX), cz = Math.floor(wz / CZ);
     const r2 = r * r;
     for (let dz = -1; dz <= 1; dz++) {
       for (let dx = -1; dx <= 1; dx++) {
-        const c = this.chunks.get(chunkKey(cx + dx, cz + dz));
+        const c = this.getChunk(cx + dx, cz + dz);
         if (!c) continue;
-        for (const idx of c.torches) {
-          const tx = c.cx * CX + (idx & 15);
-          const tz = c.cz * CZ + ((idx >> 4) & 15);
-          const ty = idx >> 8;
-          const d = (tx - wx) ** 2 + (ty - wy) ** 2 + (tz - wz) ** 2;
-          if (d <= r2) return true;
+        for (const set of [c.torches, c.glowers]) {
+          for (const idx of set) {
+            const tx = c.cx * CX + (idx & 15);
+            const tz = c.cz * CZ + ((idx >> 4) & 15);
+            const ty = idx >> 8;
+            const d = (tx - wx) ** 2 + (ty - wy) ** 2 + (tz - wz) ** 2;
+            // lamps count like torches; wild light (lava, fire, glowing plants) doesn't
+            if (d <= r2 && (set === c.torches || !WILD_LIGHTS.has(c.data[idx]))) return true;
+          }
         }
       }
     }
@@ -451,9 +519,14 @@ export class World {
     const rate = 7; // ~0.14s for a full 90deg swing (MC-like snappy motion)
     let changed = false;
     for (const [key, st] of this.doorStates) {
-      const [wx, wy, wz] = key.split(',').map(Number);
-      if (!DOOR_LOWERS.has(this.getBlock(wx, wy, wz))) continue;
       const target = st.open ? 1 : 0;
+      if (st.swing === target) continue; // at rest: nearly all of them, nearly always
+      const [wx, wy, wz] = key.split(',').map(Number);
+      if (!DOOR_LOWERS.has(this.getBlock(wx, wy, wz))) {
+        // trapdoors and gates have no swing; a real door's waits for its chunk
+        if (this.getChunk(Math.floor(wx / CX), Math.floor(wz / CZ))) st.swing = target;
+        continue;
+      }
       const cur = st.swing ?? target;
       if (Math.abs(cur - target) < 0.001) {
         if (st.swing !== target) { st.swing = target; changed = true; }
@@ -514,8 +587,8 @@ export class World {
   // overworld lava), or evenly when there is none. Steps run every 5 game
   // ticks for water, 30 (overworld) / 10 (Nether) for lava; `tickFluids()` is
   // called from the 20 Hz logic tick, `tickWater()`/`tickLava()` run one step.
-  waterLevels = new Map<string, number>();
-  lavaLevels = new Map<string, number>();
+  waterLevels = new CellMap<number>();
+  lavaLevels = new CellMap<number>();
   private waterQueue: string[] = [];
   private waterQueued = new Set<string>();
   private lavaQueue: string[] = [];
@@ -556,7 +629,7 @@ export class World {
       const nx = x + (i === 1 ? 1 : i === 2 ? -1 : 0);
       const ny = y + (i === 3 ? 1 : i === 4 ? -1 : 0);
       const nz = z + (i === 5 ? 1 : i === 6 ? -1 : 0);
-      const id = this.getBlock(nx, ny, nz);
+      const id = this.fluidAt(nx, ny, nz);
       if (id === B.WATER) this.scheduleFluid(B.WATER, nx, ny, nz);
       else if (id === B.LAVA && !this.hardenLava(nx, ny, nz)) this.scheduleFluid(B.LAVA, nx, ny, nz);
     }
@@ -566,9 +639,9 @@ export class World {
    *  it turns to obsidian (source) or cobblestone (flowing). */
   private hardenLava(x: number, y: number, z: number): boolean {
     const W = B.WATER;
-    if (this.getBlock(x + 1, y, z) !== W && this.getBlock(x - 1, y, z) !== W &&
-      this.getBlock(x, y, z + 1) !== W && this.getBlock(x, y, z - 1) !== W &&
-      this.getBlock(x, y + 1, z) !== W) return false;
+    if (this.fluidAt(x + 1, y, z) !== W && this.fluidAt(x - 1, y, z) !== W &&
+      this.fluidAt(x, y, z + 1) !== W && this.fluidAt(x, y, z - 1) !== W &&
+      this.fluidAt(x, y + 1, z) !== W) return false;
     const source = !this.lavaLevels.has(`${x},${y},${z}`);
     if (!this.setBlock(x, y, z, source ? B.OBSIDIAN : B.COBBLE)) return false;
     this.onFluidFizz(x, y, z);
@@ -602,8 +675,25 @@ export class World {
   /** Called every 20 Hz logic tick: runs the water/lava steps that are due. */
   tickFluids(): void {
     this.fluidClock++;
-    if (this.fluidClock % this.fluidDelay(B.WATER) === 0) this.tickWater();
-    if (this.fluidClock % this.fluidDelay(B.LAVA) === 0) this.tickLava();
+    this.stepFluid(B.WATER, 1500);
+    this.stepFluid(B.LAVA, 600);
+  }
+
+  /** cells of the step under way that are still to do, per fluid */
+  private fluidLeft = { water: 0, lava: 0 };
+  /** One tick's part of a fluid step. A step starts on the fluid's clock and
+   *  takes the cells queued by then; a big one (a flood, springs in every cave
+   *  around) is spread over the ticks until the next. */
+  private stepFluid(fluid: number, maxOps: number): void {
+    const which = fluid === B.LAVA ? 'lava' : 'water';
+    const queue = fluid === B.LAVA ? this.lavaQueue : this.waterQueue;
+    const delay = this.fluidDelay(fluid);
+    if (this.fluidLeft[which] <= 0 && this.fluidClock % delay === 0) this.fluidLeft[which] = Math.min(queue.length, maxOps);
+    const left = Math.min(this.fluidLeft[which], queue.length);
+    if (left <= 0) { this.fluidLeft[which] = 0; return; }
+    const n = Math.min(left, Math.max(60, Math.ceil(left / Math.max(1, delay - (this.fluidClock % delay)))));
+    this.fluidLeft[which] = left - n;
+    this.tickFluid(fluid, n);
   }
 
   /** One water step (op budget per step; the rest carries over). */
@@ -628,12 +718,16 @@ export class World {
     // cells scheduled meanwhile append behind it and wait for the next step,
     // so a flood advances one block per step like vanilla's scheduled ticks
     const n = Math.min(queue.length, maxOps);
-    for (let i = 0; i < n; i++) {
-      const key = queue[i];
-      queued.delete(key);
-      const c1 = key.indexOf(','), c2 = key.indexOf(',', c1 + 1);
-      this.updateFluidCell(fluid, +key.slice(0, c1), +key.slice(c1 + 1, c2), +key.slice(c2 + 1));
-    }
+    this.flowing = true;
+    this.unhurried(() => {
+      for (let i = 0; i < n; i++) {
+        const key = queue[i];
+        queued.delete(key);
+        const c1 = key.indexOf(','), c2 = key.indexOf(',', c1 + 1);
+        this.updateFluidCell(fluid, +key.slice(0, c1), +key.slice(c1 + 1, c2), +key.slice(c2 + 1));
+      }
+    });
+    this.flowing = false;
     queue.splice(0, n);
   }
 
@@ -641,6 +735,7 @@ export class World {
   private clearFluidQueues(): void {
     this.waterQueue.length = 0; this.waterQueued.clear();
     this.lavaQueue.length = 0; this.lavaQueued.clear();
+    this.fluidLeft.water = this.fluidLeft.lava = 0;
   }
 
   private levelsFor(fluid: number): Map<string, number> {
@@ -650,13 +745,13 @@ export class World {
   /** Vanilla amount: 8 for a source or a falling cell, 8 - level when
    *  flowing, 0 when the fluid isn't there. */
   private fluidAmount(fluid: number, x: number, y: number, z: number): number {
-    if (this.getBlock(x, y, z) !== fluid) return 0;
+    if (this.fluidAt(x, y, z) !== fluid) return 0;
     const l = this.levelsFor(fluid).get(`${x},${y},${z}`);
     return l === undefined || l >= World.FALLING ? 8 : 8 - l;
   }
 
   private isFluidSource(fluid: number, x: number, y: number, z: number): boolean {
-    return this.getBlock(x, y, z) === fluid && !this.levelsFor(fluid).has(`${x},${y},${z}`);
+    return this.fluidAt(x, y, z) === fluid && !this.levelsFor(fluid).has(`${x},${y},${z}`);
   }
 
   /** Can fluid flow into a cell holding `id` (air or a block it washes away)? */
@@ -678,17 +773,17 @@ export class World {
       if (a > maxAmt) maxAmt = a;
     }
     if (fluid === B.WATER && sources >= 2) {
-      const below = this.getBlock(x, y - 1, z);
+      const below = this.fluidAt(x, y - 1, z);
       if (isSolid(below) || this.isFluidSource(B.WATER, x, y - 1, z)) return 0;
     }
-    if (this.getBlock(x, y + 1, z) === fluid) return World.FALLING;
+    if (this.fluidAt(x, y + 1, z) === fluid) return World.FALLING;
     const k = maxAmt - this.dropOff(fluid);
     return k <= 0 ? -1 : 8 - k;
   }
 
   /** One scheduled fluid tick at a cell (vanilla FlowingFluid.tick). */
   private updateFluidCell(fluid: number, x: number, y: number, z: number): void {
-    if (this.getBlock(x, y, z) !== fluid) return;
+    if (this.fluidAt(x, y, z) !== fluid) return;
     if (fluid === B.LAVA && this.hardenLava(x, y, z)) return;
     const key = `${x},${y},${z}`;
     const levels = this.levelsFor(fluid);
@@ -709,13 +804,14 @@ export class World {
   private fluidLevelChanged(x: number, y: number, z: number): void {
     const cx = Math.floor(x / CX), cz = Math.floor(z / CZ);
     const lx = x - cx * CX, lz = z - cz * CZ;
+    this.softNear(y);
     this.markDirty(cx, cz);
     // the surface corners average the neighbouring columns
     if (lx === 0) this.markDirty(cx - 1, cz);
     if (lx === 15) this.markDirty(cx + 1, cz);
     if (lz === 0) this.markDirty(cx, cz - 1);
     if (lz === 15) this.markDirty(cx, cz + 1);
-    const id = this.getBlock(x, y, z);
+    const id = this.fluidAt(x, y, z);
     this.onBlockChanged(x, y, z, id, id); // multiplayer: the cell's new level goes out
     this.fluidNeighbourChanged(x, y, z);
   }
@@ -723,7 +819,7 @@ export class World {
   /** Vanilla spread: down if it can, else (sources, or anything not resting
    *  on more of itself) sideways toward the nearest drop. */
   private spreadFluid(fluid: number, x: number, y: number, z: number, level: number): void {
-    const below = this.getBlock(x, y - 1, z);
+    const below = this.fluidAt(x, y - 1, z);
     if (this.canHoldFluid(below) || (fluid === B.LAVA && below === B.WATER)) {
       this.spreadTo(fluid, x, y - 1, z, World.FALLING, true);
       // a source with 3+ source neighbours also feeds its sides (lake edges)
@@ -758,8 +854,9 @@ export class World {
     for (let d = 0; d < 4; d++) {
       if (!(dirs & (1 << d))) continue;
       const nx = x + World.DIRS[d][0], nz = z + World.DIRS[d][1];
-      const id = this.getBlock(nx, y, nz);
+      const id = this.fluidAt(nx, y, nz);
       if (id === fluid || !this.canHoldFluid(id)) continue; // existing fluid re-derives itself
+      if (this.fluidWall?.(x, z, nx, nz)) continue;
       const nl = this.newLiquid(fluid, nx, y, nz);
       if (nl >= 0) this.spreadTo(fluid, nx, y, nz, nl, false);
     }
@@ -768,14 +865,14 @@ export class World {
   /** Can the fluid pass into this cell at all (free, or flowing — not a
    *  source — of the same fluid)? */
   private canPassThrough(fluid: number, x: number, y: number, z: number): boolean {
-    const id = this.getBlock(x, y, z);
+    const id = this.fluidAt(x, y, z);
     if (id === fluid) return this.levelsFor(fluid).has(`${x},${y},${z}`);
     return this.canHoldFluid(id);
   }
 
   /** Would fluid standing above this cell fall into it? */
   private isHole(fluid: number, x: number, y: number, z: number): boolean {
-    const id = this.getBlock(x, y, z);
+    const id = this.fluidAt(x, y, z);
     return id === fluid || this.canHoldFluid(id);
   }
 
@@ -799,7 +896,7 @@ export class World {
   /** Put fluid into a free cell (washing away what's there). Lava pouring
    *  down onto water turns it to stone. */
   private spreadTo(fluid: number, x: number, y: number, z: number, level: number, down: boolean): void {
-    const id = this.getBlock(x, y, z);
+    const id = this.fluidAt(x, y, z);
     if (fluid === B.LAVA && id === B.WATER) {
       if (down && this.setBlock(x, y, z, B.STONE)) this.onFluidFizz(x, y, z);
       return;
@@ -817,23 +914,23 @@ export class World {
    *  pressed against a wall). Zero for still water. */
   fluidFlow(fluid: number, x: number, y: number, z: number, out: { x: number; y: number; z: number }): void {
     out.x = 0; out.y = 0; out.z = 0;
-    if (this.getBlock(x, y, z) !== fluid) return;
+    if (this.fluidAt(x, y, z) !== fluid) return;
     const own = this.fluidHeight(fluid, x, y, z);
     for (const [dx, dz] of World.DIRS) {
       const nx = x + dx, nz = z + dz;
-      const nid = this.getBlock(nx, y, nz);
+      const nid = this.fluidAt(nx, y, nz);
       let diff = 0;
       if (nid === fluid) diff = own - this.fluidHeight(fluid, nx, y, nz);
       else if (nid === B.AIR || FLUID_WASHABLE.has(nid)) {
         // open neighbour: water runs toward it if it pours off a ledge there
-        if (this.getBlock(nx, y - 1, nz) === fluid) diff = own - (this.fluidHeight(fluid, nx, y - 1, nz) - 8 / 9);
+        if (this.fluidAt(nx, y - 1, nz) === fluid) diff = own - (this.fluidHeight(fluid, nx, y - 1, nz) - 8 / 9);
       }
       out.x += dx * diff; out.z += dz * diff;
     }
     const lvl = this.levelsFor(fluid).get(`${x},${y},${z}`);
     if (lvl !== undefined && lvl >= World.FALLING) {
       for (const [dx, dz] of World.DIRS) {
-        if (isSolid(this.getBlock(x + dx, y, z + dz)) || isSolid(this.getBlock(x + dx, y + 1, z + dz))) { out.y = -6; break; }
+        if (isSolid(this.fluidAt(x + dx, y, z + dz)) || isSolid(this.fluidAt(x + dx, y + 1, z + dz))) { out.y = -6; break; }
       }
     }
     const len = Math.hypot(out.x, out.y, out.z);
@@ -845,13 +942,30 @@ export class World {
     return this.fluidAmount(fluid, x, y, z) / 9;
   }
 
+  /** set while the fluids step */
+  private flowing = false;
+  /** set while the world changes by itself */
+  private softEdits = false;
+  /** ... the sections the edit under way touches (bits) */
+  private softAt = 0;
+
+  /** Changes nobody is waiting for (fluids stepping, grass creeping, ice
+   *  forming): their chunks can wait a moment for a remesh, see MeshPipeline. */
+  unhurried(fn: () => void): void {
+    const was = this.softEdits;
+    this.softEdits = true;
+    try { fn(); } finally { this.softEdits = was; }
+  }
+  private softNear(y: number): void {
+    this.softAt = (1 << (y >> 4)) | (1 << (Math.max(0, y - 1) >> 4)) | (1 << (Math.min(CY - 1, y + 1) >> 4));
+  }
+
   markDirty(cx: number, cz: number): void {
-    const key = chunkKey(cx, cz);
-    const c = this.chunks.get(key);
-    if (c && c.ready) {
-      c.dirty = true;
-      this.dirtySet.add(key);
-    }
+    const c = this.getChunk(cx, cz);
+    if (!c || !c.ready) return;
+    if (!c.dirty) { c.dirty = true; c.dirtyAt = this.clock; }
+    if (this.softEdits) c.trickled |= this.softAt; else c.urgent = true;
+    this.dirtySet.add(c.key);
   }
 
   /** A chunk is meshable when all 8 neighbours are generated: the mesher
@@ -862,83 +976,107 @@ export class World {
     for (let dz = -1; dz <= 1; dz++) {
       for (let dx = -1; dx <= 1; dx++) {
         if (dx === 0 && dz === 0) continue;
-        const c = this.chunks.get(chunkKey(cx + dx, cz + dz));
+        const c = this.getChunk(cx + dx, cz + dz);
         if (!c || !c.ready) return false;
       }
     }
     return true;
   }
 
+  // --- streaming ---------------------------------------------------------------
+
+  /** unit view heading on the ground: what you look at comes in first */
+  lookX = 0;
+  lookZ = -1;
+  private sortLookX = 0;
+  private sortLookZ = 0;
+  /** ms clock, set once per update (stamps how long a remesh has waited) */
+  private clock = 0;
+  private lastR = -1;
+  private rescan = true;
+  /** finished chunks from the workers, waiting for a frame with room */
+  private arrived: GenResult[] = [];
+
+  /** Chunks still to be made or put in. */
+  get streaming(): number { return this.genQueue.length + this.genInFlight.size + this.arrived.length; }
+
+  /** How soon a chunk should come in: nearer first, and what is in view well
+   *  before what is behind. */
+  streamOrder(dx: number, dz: number): number {
+    const d = dx * dx + dz * dz;
+    if (d <= 2) return d; // the ground under you, whichever way you look
+    const front = (dx * this.lookX + dz * this.lookZ) / Math.sqrt(d); // -1..1
+    return front > 0.6 ? d * 0.45 : front > 0 ? d * 0.8 : d * 1.25;
+  }
+
   /** Stream chunks around the player; generate up to a small time budget. */
   update(px: number, pz: number, budgetMs: number): void {
+    const t0 = this.clock = performance.now();
     const pcx = Math.floor(px / CX), pcz = Math.floor(pz / CZ);
     const R = this.viewDist + 1;
-
-    // queue missing chunks
-    for (let dz = -R; dz <= R; dz++) {
-      for (let dx = -R; dx <= R; dx++) {
-        const d = dx * dx + dz * dz;
-        if (d > R * R + 1) continue;
-        const cx = pcx + dx, cz = pcz + dz;
-        const key = chunkKey(cx, cz);
-        if (this.chunks.has(key) || this.queued.has(key)) continue;
-        this.queued.add(key);
-        this.genQueue.push({ cx, cz, d });
+    // the ring only changes when you cross into another chunk
+    const moved = this.rescan || pcx !== this.lastPcx || pcz !== this.lastPcz || R !== this.lastR;
+    this.lastPcx = pcx; this.lastPcz = pcz; this.lastR = R;
+    if (moved) {
+      this.rescan = false;
+      this.unloadFar(pcx, pcz);
+      for (let dz = -R; dz <= R; dz++) {
+        for (let dx = -R; dx <= R; dx++) {
+          if (dx * dx + dz * dz > R * R + 1) continue;
+          const cx = pcx + dx, cz = pcz + dz;
+          if (this.getChunk(cx, cz)) continue;
+          const key = chunkKey(cx, cz);
+          if (this.queued.has(key)) continue;
+          this.queued.add(key);
+          this.genQueue.push({ cx, cz, d: 0 });
+        }
       }
     }
-    this.lastPcx = pcx; this.lastPcz = pcz;
+    // chunks the workers finished (at least one a frame, so none can wait forever)
+    let n = 0;
+    while (n < this.arrived.length && (n === 0 || performance.now() - t0 < budgetMs * 0.6)) this.installResult(this.arrived[n++]);
+    if (n > 0) this.arrived.splice(0, n);
+
     if (this.genQueue.length) {
-      // re-prioritise by the current distance (entries go stale as you move)
-      for (const j of this.genQueue) {
-        const dx = j.cx - pcx, dz = j.cz - pcz;
-        j.d = dx * dx + dz * dz;
+      if (moved || this.lookX * this.sortLookX + this.lookZ * this.sortLookZ < 0.8) {
+        // re-prioritise from here (entries go stale as you move and turn)
+        this.sortLookX = this.lookX; this.sortLookZ = this.lookZ;
+        for (const j of this.genQueue) j.d = this.streamOrder(j.cx - pcx, j.cz - pcz);
+        this.genQueue.sort((a, b) => b.d - a.d); // the next one last: popping is cheap
       }
-      this.genQueue.sort((a, b) => a.d - b.d);
       const pool = this.ensureGenWorkers();
       const maxInFlight = pool ? pool.length * 2 : 0;
-      const t0 = performance.now();
       while (this.genQueue.length && performance.now() - t0 < budgetMs) {
         if (pool && this.genInFlight.size >= maxInFlight) break;
-        const job = this.genQueue.shift()!;
-        const key = chunkKey(job.cx, job.cz);
-        if (job.d > R * R + 1) { this.queued.delete(key); continue; } // player moved away
-        const saved = this.savedChunks.get(key);
-        if (!saved && pool) {
+        const { cx, cz } = this.genQueue.pop()!;
+        const key = chunkKey(cx, cz);
+        const dx = cx - pcx, dz = cz - pcz;
+        if (dx * dx + dz * dz > R * R + 1 || this.getChunk(cx, cz)) { this.queued.delete(key); continue; } // player moved away
+        if (this.takeSpare(cx, cz)) { this.queued.delete(key); continue; }
+        if (pool && !this.savedChunks.has(key)) {
           // off-thread: stays in `queued` until the result is installed
-          const id = ++this.genJobId;
-          this.genInFlight.set(key, id);
-          pool[this.genRR++ % pool.length].postMessage({ type: 'job', job: { id, cx: job.cx, cz: job.cz, dim: this.dimension } });
+          this.genInFlight.set(key, this.postGen(pool, cx, cz, this.dimension, false));
           continue;
         }
         this.queued.delete(key);
-        const chunk = new Chunk(job.cx, job.cz);
-        if (saved) {
-          chunk.data = decodeSaved(saved, chunk.data.length);
-          chunk.version = nextChunkVersion();
-          chunk.computeHeightmap();
-          chunk.scanTorches();
-          chunk.ready = true;
-          chunk.modified = true;
-        } else {
-          this.generator.generate(chunk);
-          this.generator.drainStates(this);
-        }
-        this.installChunk(key, chunk, this.generator.takeSprings());
+        this.makeChunk(cx, cz, key);
       }
     }
+    if (this.spareWant.length) this.pumpSpares();
+  }
 
-    // unload far chunks
+  /** Drop the chunks well outside the view (edited ones keep a snapshot). */
+  private unloadFar(pcx: number, pcz: number): void {
     const U = this.viewDist + 3;
-    for (const [key, c] of this.chunks) {
+    for (const c of this.chunks.values()) {
       const dx = c.cx - pcx, dz = c.cz - pcz;
-      if (dx * dx + dz * dz > U * U) {
-        if (c.modified) this.savedChunks.set(key, rleEncode(c.data));
-        this.forgetRedstoneInChunk(c.cx, c.cz);
-        this.chunks.delete(key);
-        this.chunksChanged();
-        this.dirtySet.delete(key);
-        this.onChunkRemoved(key);
-      }
+      if (dx * dx + dz * dz <= U * U) continue;
+      this.stash(c);
+      this.forgetFlow(c);
+      this.forgetRedstoneInChunk(c.cx, c.cz);
+      this.dropChunk(c);
+      this.dirtySet.delete(c.key);
+      this.onChunkRemoved(c.key);
     }
   }
 
@@ -947,11 +1085,12 @@ export class World {
    *  neighborsReady), so none of them was meshed without this one — they are
    *  either still waiting in dirtySet or were meshed while an identical copy
    *  of it was loaded. */
-  private installChunk(key: string, chunk: Chunk, springs: number[] = []): void {
-    this.chunks.set(key, chunk);
-    this.chunksChanged();
-    this.dirtySet.add(key);
-    this.scanRedstoneInChunk(chunk);
+  private installChunk(chunk: Chunk, springs: number[] = [], red?: ArrayLike<number>): void {
+    this.putChunk(chunk);
+    chunk.dirty = true;
+    chunk.dirtyAt = this.clock;
+    this.dirtySet.add(chunk.key);
+    this.scanRedstoneInChunk(chunk, red);
     this.wakeFluids(chunk, springs);
     this.onChunkInstalled(chunk.cx, chunk.cz);
   }
@@ -963,24 +1102,29 @@ export class World {
     for (let i = 0; i < springs.length; i += 4) {
       this.scheduleFluid(springs[i + 3] ? B.LAVA : B.WATER, springs[i], springs[i + 1], springs[i + 2]);
     }
-    if (this.waterLevels.size === 0 && this.lavaLevels.size === 0) return;
+    const flowsIn = (c: Chunk): boolean => c.modified || this.waterLevels.hasChunk(c.cx, c.cz) || this.lavaLevels.hasChunk(c.cx, c.cz);
+    const here = flowsIn(chunk);
     for (const [dx, dz] of World.DIRS) {
       const nb = this.getChunk(chunk.cx + dx, chunk.cz + dz);
       if (!nb || !nb.ready) continue;
+      const there = flowsIn(nb);
       // the seam's two columns: this chunk's edge and the neighbour's edge
-      for (let k = 0; k < 16; k++) {
-        for (const [c, lx, lz] of [
-          [chunk, dx > 0 ? 15 : dx < 0 ? 0 : k, dz > 0 ? 15 : dz < 0 ? 0 : k],
-          [nb, dx > 0 ? 0 : dx < 0 ? 15 : k, dz > 0 ? 0 : dz < 0 ? 15 : k],
-        ] as [Chunk, number, number][]) {
-          const base = lx | (lz << 4);
-          for (let y = 1; y < CY; y++) {
-            const id = c.data[base | (y << 8)];
-            if (id !== B.WATER && id !== B.LAVA) continue;
-            const wx = c.cx * CX + lx, wz = c.cz * CZ + lz;
-            if (this.levelsFor(id).has(`${wx},${y},${wz}`)) this.scheduleFluid(id, wx, y, wz);
-          }
-        }
+      if (here) this.wakeEdge(chunk, dx, dz);
+      if (there) this.wakeEdge(nb, -dx, -dz);
+    }
+  }
+
+  /** Wake the flowing fluid in the edge columns of `c` that face (dx, dz), and
+   *  a source there (someone's bucket) with room to run across the seam. */
+  private wakeEdge(c: Chunk, dx: number, dz: number): void {
+    for (let k = 0; k < 16; k++) {
+      const lx = dx > 0 ? 15 : dx < 0 ? 0 : k, lz = dz > 0 ? 15 : dz < 0 ? 0 : k;
+      const base = lx | (lz << 4);
+      for (let y = 1; y < CY; y++) {
+        const id = c.data[base | (y << 8)];
+        if (id !== B.WATER && id !== B.LAVA) continue;
+        const wx = c.cx * CX + lx, wz = c.cz * CZ + lz;
+        if (this.levelsFor(id).has(`${wx},${y},${wz}`) || (c.modified && this.getBlock(wx + dx, y, wz + dz) === B.AIR)) this.scheduleFluid(id, wx, y, wz);
       }
     }
   }
@@ -995,7 +1139,7 @@ export class World {
       const pool: Worker[] = [];
       for (let i = 0; i < n; i++) {
         const w = new Worker(new URL('./gen-worker.ts', import.meta.url), { type: 'module' });
-        w.postMessage({ type: 'init', seed: this.seed });
+        w.postMessage({ type: 'init', seed: this.seed, genV: this.generator.genV });
         w.onmessage = (e: MessageEvent) => { if (e.data?.type === 'done') this.onGenDone(e.data.res as GenResult); };
         w.onerror = () => this.dropGenWorkers();
         pool.push(w);
@@ -1007,6 +1151,17 @@ export class World {
     return this.genWorkers;
   }
 
+  private postGen(pool: Worker[], cx: number, cz: number, dim: Dimension, spare: boolean): number {
+    const id = ++this.genJobId;
+    if (!spare) {
+      // already on its way as a spare: that result will do
+      const s = this.spareFlight.get(`${dim}|${chunkKey(cx, cz)}`);
+      if (s !== undefined) { this.spareFlight.delete(`${dim}|${chunkKey(cx, cz)}`); return s; }
+    }
+    pool[this.genRR++ % pool.length].postMessage({ type: 'job', job: { id, cx, cz, dim } });
+    return id;
+  }
+
   /** Worker failure: fall back to synchronous generation and requeue the
    *  in-flight chunks. */
   private dropGenWorkers(): void {
@@ -1014,21 +1169,38 @@ export class World {
     this.genWorkers = null;
     for (const key of this.genInFlight.keys()) this.queued.delete(key);
     this.genInFlight.clear();
+    this.spareFlight.clear(); this.spareWant.length = 0;
+    this.rescan = true;
   }
 
+  /** A worker finished a chunk: keep it until update() has room for it. */
   private onGenDone(res: GenResult): void {
     const key = chunkKey(res.cx, res.cz);
+    const sk = `${res.dim}|${key}`;
+    if (this.spareFlight.get(sk) === res.id) {
+      this.spareFlight.delete(sk);
+      this.spares.set(sk, res);
+      return;
+    }
     if (this.genInFlight.get(key) !== res.id) return; // stale (dimension switch)
     this.genInFlight.delete(key);
-    this.queued.delete(key);
     this.genMs = this.genMs * 0.9 + res.ms * 0.1;
-    if (res.dim !== this.dimension || this.chunks.has(key)) return; // ensureChunk won the race
+    this.arrived.push(res);
+  }
+
+  private installResult(res: GenResult): Chunk | null {
+    const key = chunkKey(res.cx, res.cz);
+    if (res.dim !== this.dimension) return null;
+    this.queued.delete(key);
+    if (this.getChunk(res.cx, res.cz)) return null; // ensureChunk won the race
     const dx = res.cx - this.lastPcx, dz = res.cz - this.lastPcz;
     const R = this.viewDist + 1;
-    if (dx * dx + dz * dz > R * R + 1) return;
-    const chunk = new Chunk(res.cx, res.cz);
-    chunk.data = res.data;
-    chunk.version = nextChunkVersion();
+    if (dx * dx + dz * dz > R * R + 1) { this.rescan = true; return null; }
+    return this.installGenerated(res);
+  }
+
+  private installGenerated(res: GenResult): Chunk {
+    const chunk = new Chunk(res.cx, res.cz, res.data);
     chunk.heightmap = res.heightmap;
     for (const t of res.torches) chunk.torches.add(t);
     for (const t of res.glowers) chunk.glowers.add(t);
@@ -1042,7 +1214,70 @@ export class World {
     for (const s of res.spawns) {
       if (!vs.some((o) => o.x === s.x && o.y === s.y && o.z === s.z)) vs.push(s);
     }
-    this.installChunk(key, chunk, res.springs ?? []);
+    this.installChunk(chunk, res.springs ?? [], res.red);
+    return chunk;
+  }
+
+  // --- chunks made ahead of a jump -----------------------------------------------
+  // A portal, a respawn or a /tp lands you somewhere the world hasn't been
+  // built yet. The workers can make those chunks beforehand (also in the other
+  // dimension); they wait here until the jump and then go in at once.
+
+  private spares = new Map<string, GenResult>();
+  private spareFlight = new Map<string, number>();
+  private spareWant: { cx: number; cz: number; dim: Dimension }[] = [];
+
+  /** Start making the chunks within `r` of a spot (nearest first). */
+  prepare(dim: Dimension, x: number, z: number, r: number): void {
+    if (!this.ensureGenWorkers()) return; // no workers: ensureChunk makes them on arrival
+    const cx = Math.floor(x / CX), cz = Math.floor(z / CZ);
+    const want: { cx: number; cz: number; dim: Dimension; d: number }[] = [];
+    for (let dz = -r; dz <= r; dz++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (dx * dx + dz * dz <= r * r + 1 && !this.prepared(dim, cx + dx, cz + dz)) want.push({ cx: cx + dx, cz: cz + dz, dim, d: dx * dx + dz * dz });
+      }
+    }
+    want.sort((a, b) => a.d - b.d);
+    this.spareWant = want;
+    this.pumpSpares();
+  }
+
+  private prepared(dim: Dimension, cx: number, cz: number): boolean {
+    const key = chunkKey(cx, cz);
+    return this.spares.has(`${dim}|${key}`) || (dim === this.dimension && !!this.getChunk(cx, cz)) || this.dimData[dim].savedChunks.has(key);
+  }
+
+  /** Are the chunks within `r` of a spot there (or quick to put in)? */
+  isPrepared(dim: Dimension, x: number, z: number, r: number): boolean {
+    if (!this.genWorkers) return true;
+    const cx = Math.floor(x / CX), cz = Math.floor(z / CZ);
+    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) if (!this.prepared(dim, cx + dx, cz + dz)) return false;
+    return true;
+  }
+
+  private pumpSpares(): void {
+    const pool = this.genWorkers;
+    if (!pool) { this.spareWant.length = 0; return; }
+    while (this.spareWant.length && this.spareFlight.size < pool.length * 2) {
+      const { cx, cz, dim } = this.spareWant.shift()!;
+      const sk = `${dim}|${chunkKey(cx, cz)}`;
+      if (this.spareFlight.has(sk) || this.prepared(dim, cx, cz)) continue;
+      this.spareFlight.set(sk, this.postGen(pool, cx, cz, dim, true));
+    }
+  }
+
+  /** Forget chunks made ahead for a jump that isn't coming. */
+  dropSpares(): void { this.spares.clear(); this.spareWant.length = 0; this.spareFlight.clear(); }
+
+  /** Put in a chunk that was made ahead, if there is one. */
+  private takeSpare(cx: number, cz: number): Chunk | null {
+    if (this.spares.size === 0) return null;
+    const key = chunkKey(cx, cz), sk = `${this.dimension}|${key}`;
+    const res = this.spares.get(sk);
+    if (!res) return null;
+    this.spares.delete(sk);
+    if (this.savedChunks.has(key)) return null; // the saved copy is the real one
+    return this.installGenerated(res);
   }
 
   /** A fresh copy of a chunk's per-column biome tint (256 x rgb, index
@@ -1066,12 +1301,49 @@ export class World {
     if (this.genWorkers) for (const w of this.genWorkers) w.terminate();
     this.genWorkers = null;
     this.genInFlight.clear();
+    this.arrived.length = 0;
+    this.dropSpares();
   }
 
   /** Snapshot all currently-modified chunks into savedChunks (for saving). */
   stashModified(): void {
-    for (const [key, c] of this.chunks) {
-      if (c.modified) this.savedChunks.set(key, rleEncode(c.data));
+    for (const c of this.chunks.values()) this.stash(c);
+  }
+
+  /** A chunk that isn't kept takes the levels of what flowed there with it. */
+  private forgetFlow(c: Chunk): void {
+    if (c.modified || !c.flowed) return;
+    this.waterLevels.dropChunk(c.cx, c.cz);
+    this.lavaLevels.dropChunk(c.cx, c.cz);
+  }
+
+  /** The fluid levels that belong in a save: those of the chunks that are kept. */
+  savedLevels(dim: Dimension, fluid: 'water' | 'lava'): Record<string, number> {
+    const m = this.dimData[dim][fluid === 'water' ? 'waterLevels' : 'lavaLevels'];
+    const skip = new Set<string>();
+    if (dim === this.dimension) {
+      for (const c of this.chunks.values()) if (!c.modified && c.flowed) for (const k of m.keysIn(c.cx, c.cz)) skip.add(k);
+    }
+    const rec: Record<string, number> = {};
+    for (const [k, v] of m) if (!skip.has(k)) rec[k] = v;
+    return rec;
+  }
+
+  /** Keep a chunk's edits as a compressed snapshot, unless the one there is
+   *  still right. */
+  private stash(c: Chunk): boolean {
+    if (!c.modified || c.stashed === c.version) return false;
+    this.savedChunks.set(c.key, rleEncode(c.data));
+    c.stashed = c.version;
+    return true;
+  }
+
+  /** Snapshot a few edited chunks at a time, so a save right after finds next
+   *  to nothing left to do. */
+  stashSome(budgetMs: number): void {
+    const t0 = performance.now();
+    for (const c of this.chunks.values()) {
+      if (this.stash(c) && performance.now() - t0 > budgetMs) return;
     }
   }
 
@@ -1090,7 +1362,7 @@ export class World {
 
     for (let i = 0; i < 256; i++) {
       const id = this.getBlock(x, y, z);
-      if (id !== B.AIR && id !== B.WATER && t <= maxDist) {
+      if (id !== B.AIR && id !== B.WATER && t <= maxDist) { // water plants can be aimed at
         // thin blocks are hit by their shape (aim past an open door, at a cart on a rail)
         const shape = this.doorShape(x, y, z, id) ?? this.railShape(x, y, z, id);
         if (!shape) return { x, y, z, nx, ny, nz, id, dist: t };
@@ -1111,18 +1383,22 @@ export class World {
     return null;
   }
 
-  switchDimension(dim: 'overworld' | 'nether'): void {
+  switchDimension(dim: Dimension): void {
     if (this.dimension === dim) return;
     this.stashModified();
-    for (const key of this.chunks.keys()) {
-      this.onChunkRemoved(key);
+    for (const c of this.chunks.values()) {
+      this.forgetFlow(c);
+      this.onChunkRemoved(c.key);
     }
     this.chunks.clear();
-    this.chunksChanged();
+    this.grid.fill(undefined); this.gridClash = false;
+    this.cacheCx = NaN; this.cacheChunk = undefined;
     this.dirtySet.clear();
+    this.rescan = true;
     this.genQueue.length = 0;
     this.queued.clear();
     this.genInFlight.clear(); // late worker results for the old dimension are dropped
+    this.arrived.length = 0;
     this.clearFluidQueues();
 
     this.dimension = dim;
@@ -1142,32 +1418,21 @@ export class World {
     this.pollBlocks.clear();
   }
 
-  scanRedstoneInChunk(chunk: Chunk): void {
-    const bx = chunk.cx * CX, bz = chunk.cz * CZ;
-    for (let y = 0; y < CY; y++) {
-      for (let z = 0; z < CZ; z++) {
-        for (let x = 0; x < CX; x++) {
-          const id = chunk.data[x | (z << 4) | (y << 8)];
-          if (REDSTONE_IDS.has(id)) {
-            this.redstoneBlocks.add(`${bx + x},${y},${bz + z}`);
-            if (PLATE_IDS.has(id)) this.plateBlocks.add(`${bx + x},${y},${bz + z}`);
-            if (POLL_IDS.has(id)) this.pollBlocks.add(`${bx + x},${y},${bz + z}`);
-          }
-        }
-      }
+  scanRedstoneInChunk(chunk: Chunk, cells: ArrayLike<number> = redstoneCells(chunk.data)): void {
+    for (let n = 0; n < cells.length; n++) {
+      const i = cells[n], f = REDSTONE_LUT[chunk.data[i]];
+      const key = `${chunk.cx * CX + (i & 15)},${i >> 8},${chunk.cz * CZ + ((i >> 4) & 15)}`;
+      this.redstoneBlocks.add(key);
+      if (f & 2) this.plateBlocks.add(key);
+      if (f & 4) this.pollBlocks.add(key);
     }
   }
 
   forgetRedstoneInChunk(cx: number, cz: number): void {
-    const bx0 = cx * CX, bx1 = bx0 + CX;
-    const bz0 = cz * CZ, bz1 = bz0 + CZ;
-    for (const key of this.redstoneBlocks) {
-      const [x, y, z] = key.split(',').map(Number);
-      if (x >= bx0 && x < bx1 && z >= bz0 && z < bz1) {
-        this.redstoneBlocks.delete(key);
-        this.plateBlocks.delete(key);
-        this.pollBlocks.delete(key);
-      }
+    for (const key of this.redstoneBlocks.inChunk(cx, cz)) {
+      this.redstoneBlocks.delete(key);
+      this.plateBlocks.delete(key);
+      this.pollBlocks.delete(key);
     }
   }
 

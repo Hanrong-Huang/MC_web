@@ -11,7 +11,7 @@ const COOK_TIME = 30;
 export function campfireCooks(id: number): number | undefined {
   const out = smeltResult(id);
   return out !== undefined && [I.COOKED_PORKCHOP, I.COOKED_CHICKEN, I.COOKED_MUTTON, I.COOKED_BEEF,
-    I.COOKED_FISH, I.BAKED_POTATO].includes(out) ? out : undefined;
+    I.COOKED_FISH, I.BAKED_POTATO, I.COOKED_SALMON, I.COOKED_VENISON, I.COOKED_DUCK, I.ROASTED_CHESTNUT, I.DRIED_KELP].includes(out) ? out : undefined;
 }
 
 interface Fire { items: number[]; t: number[] }

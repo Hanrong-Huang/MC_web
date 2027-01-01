@@ -1,0 +1,314 @@
+// Music in layers, for when something is after you: every layer plays bar by bar
+// on one shared grid and is faded in or out by how hot the moment is, so the
+// score can grow, thin out, change gear or stop dead without ever losing its
+// place. The chases in the game run on it (chase.ts); so will boss fights.
+//
+// Writing a score: a LayeredScore is a tempo and a list of layers. A layer says
+// from which heat (0..1) it plays and, if it matters, in which phases; its play()
+// writes the notes of one bar. Cues are short figures thrown in at will.
+//
+// Playing it (all of it safe to call at any moment, on or off the beat):
+//   start(score, {tonic})   begins on a downbeat a moment from now
+//   heat(v)                 the music follows from the next bar, its loudness at once
+//   phase(n)                a new phase, on the next bar ('phrase' = the next 4-bar line,
+//                           'now' = cut: whatever sounds stops and n starts on a new downbeat)
+//   cue(name, when)         a stinger 'now', on the next 'beat' or 'bar'; the layers make room
+//   hush(secs)              instant silence; the score comes back in on a downbeat
+//   duck(depth, hold)       step back for a moment (a roar, a line of text)
+//   pulse(bpm)              a heartbeat under everything, on through a hush; 0 stops it
+//   end('won' | 'lost' | 'calm')  the score's own ending, then silence
+//   stop(fade)              just fade
+// A boss: start() at the door with heat 0.2, pulse(60), phase(1) and cue('strike')
+// when it wakes, heat() from its health and distance, hush(1.5) before a big
+// attack, end('won') as it falls. `needs` lists the instruments to load ahead.
+
+import type { Inst, MNote } from './score';
+import { rng } from './theory';
+import type { Rng } from './theory';
+
+/** What a layer sees while it writes a bar. */
+export interface Bar {
+  n: number;          // bars since the phase began
+  phase: number;
+  heat: number;
+  tonic: number;      // MIDI, octave 3
+  meter: number;
+  r: Rng;
+  /** beat in the bar, instrument, pitch, loudness, length in beats, pan */
+  put(beat: number, i: Inst, m: number, v: number, d: number, p?: number): void;
+}
+export interface Layer {
+  id: string;
+  /** heat at which it enters, and at which it is at full level (default: the same) */
+  from: number;
+  full?: number;
+  /** heat above which it leaves again */
+  until?: number;
+  phases?: readonly number[];
+  level?: number;
+  play(b: Bar): void;
+}
+export type Ending = 'won' | 'lost' | 'calm';
+export interface LayeredScore {
+  id: string;
+  /** beats a minute, per phase if it is a list (the last one goes on) */
+  bpm: number | readonly number[];
+  meter: number;
+  /** bars in a phrase: what phase(n, 'phrase') waits for (default 4) */
+  phrase?: number;
+  layers: readonly Layer[];
+  cues?: Record<string, (b: Bar) => void>;
+  ends?: Partial<Record<Ending, { bars: number; play(b: Bar): void }>>;
+  needs: readonly Inst[];
+}
+
+/** What the player borrows from the engine. */
+export interface LayerHost {
+  ctx: BaseAudioContext;
+  bus: AudioNode;
+  note(n: MNote, at: number, to: AudioNode): void;
+  /** stop whatever still sounds into a node that is going away */
+  free(to: AudioNode): void;
+  /** what sounds into it is fading to nothing: it may stop counting as voices */
+  leave(to: AudioNode): void;
+}
+
+interface Take { out: GainNode; layers: GainNode[]; cue: GainNode; end: number }
+
+export class LayerPlayer {
+  private score: LayeredScore | null = null;
+  private take: Take | null = null;       // the nodes playing now; a cut starts a fresh set
+  private gone: Take[] = [];
+  private beatNode: GainNode | null = null;
+  private on_: boolean[] = [];
+  private level: number[] = [];
+  private nextBar = 0;
+  private barAt = 0;                      // when the newest written bar starts, and its beat
+  private beatSec = 0.5;
+  private bars = 0;
+  private hot = 0;
+  private ph = 0;
+  private wantPhase: { n: number; when: 'bar' | 'phrase' } | null = null;
+  private tonic = 50;
+  private pulseAt = 0;
+  private pulseSec = 0;
+  private pulseV = 0.6;
+  private endAt = 0;                      // everything is over by then (0 = still playing)
+  private r: Rng = rng(1);
+
+  constructor(private host: LayerHost) {}
+
+  get playing(): boolean { return !!this.score && !this.endAt; }
+  /** still sounding, endings included */
+  get busy(): boolean { return !!this.score; }
+  get id(): string { return this.score?.id ?? ''; }
+  get currentPhase(): number { return this.ph; }
+
+  private newTake(): Take {
+    const { ctx, bus } = this.host;
+    const out = ctx.createGain();
+    out.gain.value = this.swell();
+    out.connect(bus);
+    const cue = ctx.createGain();
+    cue.connect(bus);
+    const layers = this.score!.layers.map(() => { const g = ctx.createGain(); g.gain.value = 0; g.connect(out); return g; });
+    return { out, layers, cue, end: Infinity };
+  }
+  /** the whole score leans in a little as it heats up */
+  private swell(): number { return 0.72 + 0.28 * this.hot; }
+
+  start(score: LayeredScore, o: { tonic?: number; heat?: number; phase?: number; seed?: number; in?: number } = {}): void {
+    this.retire(0.3);
+    this.finish();
+    this.score = score;
+    this.hot = o.heat ?? 0.3;
+    this.ph = o.phase ?? 0;
+    this.tonic = o.tonic ?? 50;
+    this.r = rng(o.seed ?? (Math.random() * 2 ** 31) | 0);
+    this.wantPhase = null;
+    this.endAt = 0;
+    this.bars = 0;
+    this.on_ = score.layers.map(() => false);
+    this.level = score.layers.map(() => 0);
+    this.take = this.newTake();
+    this.barAt = 0;
+    this.nextBar = this.host.ctx.currentTime + (o.in ?? 0.12);
+  }
+
+  heat(v: number): void {
+    const h = Math.max(0, Math.min(1, v));
+    if (Math.abs(h - this.hot) < 0.01) return;
+    this.hot = h;
+    if (this.playing) this.take!.out.gain.setTargetAtTime(this.swell(), this.host.ctx.currentTime, 0.25);
+  }
+
+  phase(n: number, when: 'now' | 'bar' | 'phrase' = 'bar'): void {
+    if (!this.playing) return;
+    if (when !== 'now') { this.wantPhase = { n, when }; return; }
+    this.wantPhase = null;
+    this.ph = n;
+    this.bars = 0;
+    this.cut(0.05, 0.09);
+  }
+
+  /** Drop everything that sounds or is written, and begin again `gap` seconds on. */
+  private cut(fade: number, gap: number): void {
+    const t = this.host.ctx.currentTime;
+    this.retire(fade);
+    this.take = this.newTake();
+    this.on_.fill(false);
+    this.level.fill(0);
+    this.nextBar = t + gap;
+  }
+
+  private retire(fade: number): void {
+    const k = this.take;
+    if (!k) return;
+    const t = this.host.ctx.currentTime;
+    for (const g of [k.out, k.cue]) {
+      g.gain.cancelScheduledValues(t);
+      g.gain.setValueAtTime(g.gain.value, t);
+      g.gain.linearRampToValueAtTime(0, t + fade);
+    }
+    k.end = t + fade + 0.05;
+    if (fade < 0.5) for (const g of k.layers) this.host.leave(g);
+    this.gone.push(k);
+    this.take = null;
+  }
+
+  hush(secs: number): void { if (this.playing) this.cut(0.04, Math.max(0.1, secs)); }
+
+  duck(depth: number, hold: number, release = 0.8): void {
+    if (!this.playing) return;
+    const g = this.take!.out.gain, t = this.host.ctx.currentTime, v = this.swell();
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(v * (1 - depth), t + 0.05);
+    g.setValueAtTime(v * (1 - depth), t + 0.05 + hold);
+    g.linearRampToValueAtTime(v, t + 0.05 + hold + release);
+  }
+
+  cue(name: string, when: 'now' | 'beat' | 'bar' = 'beat'): boolean {
+    const c = this.score?.cues?.[name];
+    if (!c || !this.playing) return false;
+    const now = this.host.ctx.currentTime;
+    let at = now + 0.02;
+    if (when !== 'now' && this.barAt) {
+      const step = when === 'beat' ? this.beatSec : this.beatSec * this.score!.meter;
+      at = this.barAt + Math.ceil((now + 0.03 - this.barAt) / step) * step;
+      if (at > this.nextBar) at = this.nextBar;
+    }
+    c(this.bar(at, this.take!.cue));
+    // the layers make room for it
+    const g = this.take!.out.gain, v = this.swell();
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(g.value, now);
+    g.setTargetAtTime(v * 0.55, at - 0.02, 0.03);
+    g.setTargetAtTime(v, at + 0.9, 0.5);
+    return true;
+  }
+
+  pulse(bpm: number, v = 0.6): void {
+    this.pulseV = v;
+    const sec = bpm > 0 ? 60 / bpm : 0;
+    if (sec && !this.pulseSec) this.pulseAt = this.host.ctx.currentTime + 0.05;
+    this.pulseSec = sec;
+    if (sec && !this.beatNode) { this.beatNode = this.host.ctx.createGain(); this.beatNode.connect(this.host.bus); }
+  }
+
+  end(how: Ending = 'calm'): void {
+    if (!this.playing) return;
+    const e = this.score!.ends?.[how];
+    const now = this.host.ctx.currentTime;
+    // it lands on the next beat; what was playing falls away under it
+    const at = this.barAt ? Math.min(this.nextBar, this.barAt + Math.ceil((now + 0.06 - this.barAt) / this.beatSec) * this.beatSec) : now + 0.05;
+    this.pulseSec = 0;
+    this.retire(how === 'calm' ? 2.6 : Math.max(0.12, at - now + 0.12));
+    this.take = this.newTake();
+    this.take.out.gain.value = 1;
+    if (e) e.play(this.bar(Math.max(at, now + 0.02), this.take.cue));
+    this.endAt = at + (e ? e.bars * this.score!.meter * this.beatSec + 4 : 0.2);
+  }
+
+  stop(fade = 1.5): void {
+    if (!this.score) return;
+    const t = this.host.ctx.currentTime;
+    this.pulseSec = 0;
+    this.retire(fade);
+    this.endAt = t + fade + 0.1;
+  }
+
+  private bar(at: number, to: AudioNode): Bar {
+    const beat = this.beatSec, r = this.r;
+    return {
+      n: this.bars, phase: this.ph, heat: this.hot, tonic: this.tonic, meter: this.score!.meter, r,
+      put: (b, i, m, v, d, p) => this.host.note({ t: 0, i, m, v: v * (0.93 + r() * 0.13), d: d * beat, p }, at + b * beat + r() * 0.007, to),
+    };
+  }
+
+  /** Write the bars up to `now + ahead`. */
+  pump(now: number, ahead: number): void {
+    if (this.gone.length) this.gone = this.gone.filter((k) => { if (now < k.end) return true; this.dispose(k); return false; });
+    const s = this.score;
+    if (!s) return;
+    if (this.pulseSec && this.beatNode) {
+      if (this.pulseAt < now - 1) this.pulseAt = now + 0.02;
+      while (this.pulseAt < now + ahead) {
+        // two soft blows, the second one behind
+        this.host.note({ t: 0, i: 'bdrum', m: 36, v: 0.55 * this.pulseV, d: 1 }, this.pulseAt, this.beatNode);
+        this.host.note({ t: 0, i: 'bdrum', m: 36, v: 0.34 * this.pulseV, d: 1 }, this.pulseAt + Math.min(0.26, this.pulseSec * 0.28), this.beatNode);
+        this.pulseAt += this.pulseSec;
+      }
+    }
+    if (this.endAt) { if (now > this.endAt) this.finish(); return; }
+    // (a sleeping tab: don't write the bars it slept through)
+    if (this.nextBar < now - 1) this.nextBar = now + 0.05;
+    while (this.nextBar < now + ahead) this.write();
+  }
+
+  private write(): void {
+    const s = this.score!, k = this.take!, at = this.nextBar;
+    const w = this.wantPhase;
+    if (w && (w.when === 'bar' || this.bars % (s.phrase ?? 4) === 0)) { this.ph = w.n; this.bars = 0; this.wantPhase = null; }
+    const bpm = typeof s.bpm === 'number' ? s.bpm : s.bpm[Math.min(this.ph, s.bpm.length - 1)];
+    this.beatSec = 60 / bpm;
+    s.layers.forEach((l, i) => {
+      // a layer that is in leaves only once the heat is clearly below its door
+      const here = !l.phases || l.phases.includes(this.ph);
+      const on = here && this.hot >= l.from - (this.on_[i] ? 0.07 : 0) && (l.until === undefined || this.hot <= l.until + (this.on_[i] ? 0.05 : 0));
+      const full = l.full ?? l.from;
+      const lv = on ? (l.level ?? 1) * (full > l.from ? 0.45 + 0.55 * Math.max(0, Math.min(1, (this.hot - l.from) / (full - l.from))) : 1) : 0;
+      if (Math.abs(lv - this.level[i]) > 0.01) {
+        const p = k.layers[i].gain;
+        if (on && !this.on_[i]) p.setValueAtTime(lv, Math.max(at - 0.01, this.host.ctx.currentTime)); // new notes speak from the downbeat
+        else p.setTargetAtTime(lv, at, on ? this.beatSec : this.beatSec * 0.5);
+        this.level[i] = lv;
+      }
+      this.on_[i] = on;
+      if (on) l.play(this.bar(at, k.layers[i]));
+    });
+    this.barAt = at;
+    this.bars++;
+    this.nextBar = at + this.beatSec * s.meter;
+  }
+
+  private dispose(k: Take): void {
+    for (const g of [...k.layers, k.cue]) { this.host.free(g); g.disconnect(); }
+    k.out.disconnect();
+  }
+
+  private finish(): void {
+    if (this.take) { this.dispose(this.take); this.take = null; }
+    const b = this.beatNode;
+    if (b) {
+      const t = this.host.ctx.currentTime;
+      b.gain.setValueAtTime(1, t);
+      b.gain.linearRampToValueAtTime(0, t + 0.3);
+      this.gone.push({ out: b, layers: [], cue: b, end: t + 0.35 });
+      this.beatNode = null;
+    }
+    this.score = null;
+    this.endAt = 0;
+    this.pulseSec = 0;
+  }
+}

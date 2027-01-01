@@ -1,5 +1,7 @@
 // Block + item registry: the single source of truth for every id in the game.
 
+import { MOB_ITEMS, MOB_LABELS, NEW_CAPTURABLE } from './mobs/kinds';
+
 export enum B {
   AIR = 0,
   GRASS = 1,
@@ -381,6 +383,79 @@ export enum I {
   IRON_DOOR = 392,
   /** places a minecart entity on a rail (EntityManager kind 'minecart') */
   MINECART = 395,
+}
+
+// --- "wide world" pass: ids 400-499 (blocks) and 500-599 (items); defs live at
+// the end of this file, tiles + sprites in TexturesWorld.ts, terrain in TerrainV2.ts
+export enum B {
+  // cherry wood
+  CHERRY_LOG = 400, CHERRY_PLANKS = 401, CHERRY_LEAVES = 402, CHERRY_SAPLING = 403, CHERRY_SLAB = 404, CHERRY_STAIRS = 405,
+  CHERRY_FENCE = 406, CHERRY_FENCE_GATE = 407, CHERRY_DOOR_LOWER = 408, CHERRY_DOOR_UPPER = 409, CHERRY_TRAPDOOR = 410,
+  // maple wood: one trunk, three autumn leaf colours
+  MAPLE_LOG = 411, MAPLE_PLANKS = 412, MAPLE_LEAVES = 413, MAPLE_SAPLING = 414, MAPLE_SLAB = 415, MAPLE_STAIRS = 416,
+  MAPLE_FENCE = 417, MAPLE_FENCE_GATE = 418, MAPLE_DOOR_LOWER = 419, MAPLE_DOOR_UPPER = 420, MAPLE_TRAPDOOR = 421,
+  ORANGE_MAPLE_LEAVES = 422, GOLDEN_MAPLE_LEAVES = 423,
+  /** a bundle of stalks: the bamboo set's "log" */
+  BAMBOO_BLOCK = 424, BAMBOO_PLANKS = 425, BAMBOO_LEAVES = 426,
+  /** a thin living stalk; stacks on itself, leafy near its tip */
+  BAMBOO = 427,
+  BAMBOO_SHOOT = 428, BAMBOO_SLAB = 429, BAMBOO_STAIRS = 430, BAMBOO_FENCE = 431, BAMBOO_FENCE_GATE = 432,
+  BAMBOO_DOOR_LOWER = 433, BAMBOO_DOOR_UPPER = 434, BAMBOO_TRAPDOOR = 435,
+  // ground cover
+  PINK_PETALS = 436, LEAF_LITTER = 437, MOSS_BLOCK = 438, MOSS_CARPET = 439, FERN = 440,
+  /** one cell, drawn almost two blocks tall */
+  LARGE_GRASS = 441,
+  YELLOW_TERRACOTTA = 442,
+  LAVENDER = 443, RED_TULIP = 444, PINK_TULIP = 445, YELLOW_TULIP = 446, WHITE_TULIP = 447,
+  /** lies on still water; you can stand on it */
+  LOTUS_PAD = 448, LOTUS_FLOWER = 449,
+  /** drops rice */
+  WILD_RICE = 450,
+  // under water ("aquatic": the cell counts as a water source, see WET_LUT)
+  KELP = 451, SEAGRASS = 452,
+  PINK_CORAL_BLOCK = 453, ORANGE_CORAL_BLOCK = 454, YELLOW_CORAL_BLOCK = 455, PURPLE_CORAL_BLOCK = 456, BLUE_CORAL_BLOCK = 457,
+  PINK_CORAL_FAN = 458, ORANGE_CORAL_FAN = 459, YELLOW_CORAL_FAN = 460, PURPLE_CORAL_FAN = 461, BLUE_CORAL_FAN = 462,
+  SEA_PICKLE = 463,
+  SEA_LANTERN = 464, RED_TERRACOTTA = 465, PRISMARINE_BRICKS = 466,
+  // caves
+  DRIPSTONE_BLOCK = 467, STALACTITE = 468, STALAGMITE = 469, AMETHYST_BLOCK = 470, AMETHYST_CLUSTER = 471,
+  /** clings to every solid face around its cell */
+  GLOW_LICHEN = 472,
+  GLOW_BERRY_VINES = 473,
+  /** climbs walls, hangs from leaves; climbable */
+  VINES = 474,
+  // rock + soil
+  RED_SAND = 475, RED_SANDSTONE = 476, CALCITE = 477, TUFF = 478, ANDESITE = 479, LIMESTONE = 480, MUD = 481,
+  COPPER_ORE = 482, COPPER_BLOCK = 483, LAPIS_ORE = 484, LAPIS_BLOCK = 485, EMERALD_ORE = 486,
+  CELADON_TILES = 487,
+  /** a hot-spring fumarole: the ambient effects puff steam above it */
+  STEAM_VENT = 488,
+  PAPER_LANTERN = 489, BLUE_PAPER_LANTERN = 490, STONE_LANTERN = 491,
+  ROOF_TILES = 492, ROOF_TILE_SLAB = 493, ROOF_TILE_STAIRS = 494,
+  MYCELIUM = 495, MUSHROOM_STEM = 496, RED_MUSHROOM_BLOCK = 497, BROWN_MUSHROOM_BLOCK = 498,
+  /** ripe sweet berries: use it to pick them, the bush stays */
+  BERRY_BUSH = 499,
+}
+
+export enum I {
+  COPPER_INGOT = 500, COPPER_PICK = 501, COPPER_AXE = 502, COPPER_SHOVEL = 503, COPPER_SWORD = 504,
+  COPPER_HELMET = 505, COPPER_CHEST = 506, COPPER_LEGS = 507, COPPER_BOOTS = 508,
+  LAPIS = 509,
+  CHERRY_DOOR = 510, MAPLE_DOOR = 511, BAMBOO_DOOR = 512,
+  // garden + kitchen
+  SWEET_BERRIES = 513, GLOW_BERRIES = 514, CHERRIES = 515, CHESTNUT = 516, ROASTED_CHESTNUT = 517, RICE = 518,
+  LOTUS_ROOT = 519, DRIED_KELP = 520, MAPLE_SYRUP = 521,
+  RICE_BALL = 522, SUSHI_ROLL = 523, BAMBOO_RICE = 524, HOT_POT = 525, LOTUS_SOUP = 526, BERRY_PIE = 527, MOONCAKE = 528,
+  PANCAKES = 529, SAKURA_MOCHI = 530, FLOWER_TEA = 531,
+  // fun things
+  FIRECRACKER = 532,
+  /** a gust: shoves everything in front of you, and you backwards / upwards while gliding */
+  PAPER_FAN = 533,
+  // what the new animals leave behind (looked up by registry name)
+  RAW_SALMON = 540, COOKED_SALMON = 541, VENISON = 542, COOKED_VENISON = 543, INK_SAC = 544, GLOW_INK_SAC = 545,
+  HONEY_BOTTLE = 546, HONEYCOMB = 547, SLIME_BALL = 548, TURTLE_SCUTE = 549, TROPICAL_FISH = 550, GOAT_HORN = 551,
+  RAW_DUCK = 552, COOKED_DUCK = 553,
+  TURTLE_HELMET = 554,
 }
 
 /** Wearable-armor slot index: 0 head, 1 chest, 2 legs, 3 feet. */
@@ -1251,7 +1326,7 @@ for (const [id, stem, label] of POTIONS) {
 export function isPotion(id: number): boolean { return id >= I.POTION_HEALING && id <= I.POTION_REGENERATION; }
 /** Drinkables (potions, bottles, milk) are sipped rather than chewed. */
 export function isDrink(id: number): boolean {
-  return isPotion(id) || id === I.WATER_BOTTLE || id === I.EXPERIENCE_BOTTLE || id === I.MILK_BUCKET;
+  return isPotion(id) || id === I.FLOWER_TEA || id === I.HONEY_BOTTLE || id === I.MAPLE_SYRUP || id === I.WATER_BOTTLE || id === I.EXPERIENCE_BOTTLE || id === I.MILK_BUCKET;
 }
 
 itemDef({ id: I.MAP, name: 'map', label: 'Explorer Map', sprite: 'map', stack: 1 });
@@ -1359,6 +1434,12 @@ export function shapeBoxes(id: number, meta: number, conn: number, open: boolean
     case B.CAKE: return [[(1 + 2 * Math.min(6, meta)) * P16, 0, P16, 15 * P16, 0.5, 15 * P16]];
     case B.FLOWER_POT: return [[5 * P16, 0, 5 * P16, 11 * P16, 6 * P16, 11 * P16]];
     case B.DAYLIGHT_DETECTOR: return [[0, 0, 0, 1, 6 * P16, 1]];
+    case B.PAPER_LANTERN: case B.BLUE_PAPER_LANTERN: return [[3 * P16, 1 * P16, 3 * P16, 13 * P16, 15 * P16, 13 * P16]];
+    case B.STONE_LANTERN: return [[2 * P16, 0, 2 * P16, 14 * P16, 1, 14 * P16]];
+    case B.BAMBOO: return [[5 * P16, 0, 5 * P16, 11 * P16, 1, 11 * P16]];
+    case B.LOTUS_PAD: case B.LOTUS_FLOWER: return [[P16, 0, P16, 15 * P16, P16 / 4, 15 * P16]];
+    case B.PINK_PETALS: case B.LEAF_LITTER: case B.MOSS_CARPET: return [[0, 0, 0, 1, P16, 1]];
+    case B.LARGE_GRASS: return [[2 * P16, 0, 2 * P16, 14 * P16, 1, 14 * P16]];
     default: return null;
   }
 }
@@ -1377,18 +1458,19 @@ export const CAPTURABLE = new Set<string>([
   'zombie', 'skeleton', 'spider', 'creeper',
   'cinderling', 'ashstalker', 'emberghast', 'phantom',
   'piglin', 'zombified_piglin', 'hoglin', 'blaze', 'wither_skeleton', 'magma_cube',
+  ...NEW_CAPTURABLE,
 ]);
 
 /** Friendly label for a captured mob kind. */
 export function mobLabel(kind: string): string {
   const m: Record<string, string> = {
-    zombie: 'Zombie', skeleton: 'Skeleton', spider: 'Spider', creeper: 'Creeper',
+    zombie: 'Zombie', skeleton: 'Skeleton', spider: 'Spider', creeper: 'Burstpod',
     cinderling: 'Cinderling', ashstalker: 'Ashstalker',
     emberghast: 'Emberghast', phantom: 'Phantom',
     piglin: 'Piglin', zombified_piglin: 'Zombified Piglin', hoglin: 'Hoglin', strider: 'Strider',
     blaze: 'Blaze', wither_skeleton: 'Wither Skeleton', magma_cube: 'Magma Cube',
   };
-  return m[kind] ?? kind;
+  return m[kind] ?? MOB_LABELS[kind] ?? kind;
 }
 
 /** Resolve the sprite name for a stack: filled catchers show a per-mob sprite. */
@@ -1405,7 +1487,7 @@ export function occludes(id: number): boolean { return id !== B.AIR && def(id).o
 
 /** Upper bound (exclusive) on block ids: chunks store u16 ids, and the per-id
  *  lookup tables below (and the mesher's) are sized to this. Blocks use 1-99,
- *  200-299 and 1000-4095; items use 100-199 and 300-999. */
+ *  200-299, 400-499 and 1000-4095; items use 100-199, 300-399 and 500-999. */
 export const ID_LIMIT = 4096;
 
 /** Fast lookup tables for the mesher hot path (avoid per-face def() Map.gets). */
@@ -1428,6 +1510,12 @@ export const CROSS_BLOCKS = new Set<number>([
   B.FIRE,
   B.CORNFLOWER, B.ALLIUM, B.OXEYE_DAISY, B.BROWN_MUSHROOM, B.RED_MUSHROOM,
   B.PUMPKIN_STEM, B.MELON_STEM,
+]);
+
+/** Of those, the ones that stand in rows (Mesher.emitCrop). */
+export const CROPS = new Set<number>([
+  B.WHEAT_0, B.WHEAT_1, B.WHEAT_2, B.CARROT_0, B.CARROT_1, B.CARROT_2,
+  B.POTATO_0, B.POTATO_1, B.POTATO_2, B.BEETROOT_0, B.BEETROOT_1, B.BEETROOT_2,
 ]);
 
 /** How readily a block burns: `burn` = chance of being consumed by adjacent
@@ -1471,7 +1559,6 @@ export const SELF_STACKING = new Set<number>([B.SUGAR_CANE, B.CACTUS]);
 /** Atlas tiles whose faces take the per-biome grass/foliage tint. */
 export const TINTED_TILES = new Set<string>([
   'grass_top', 'leaves', 'birch_leaves', 'tall_grass',
-  'carrot_0', 'carrot_1', 'potato_0', 'potato_1',
 ]);
 
 /** Can the held item harvest drops from this block (tool-tier gate)? */
@@ -1556,7 +1643,7 @@ export const ENCHANTS: EnchantDef[] = [
   { id: 'respiration', label: 'Respiration', max: 3, fits: (d) => d.armor?.slot === ARMOR_HEAD },
   { id: 'unbreaking', label: 'Unbreaking', max: 3, fits: (d) => !!d.durability },
 ];
-const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
+export const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
 export function enchantLabel(id: string, level: number): string {
   const e = ENCHANTS.find((x) => x.id === id);
   return `${e?.label ?? id} ${ROMAN[level] ?? level}`;
@@ -1578,6 +1665,9 @@ export function repairMaterial(itemId: number): number {
   const n = def(itemId).name;
   if (n.startsWith('wooden_') || n === 'bow' || n === 'shield' || n === 'fishing_rod') return B.PLANKS;
   if (n.startsWith('stone_')) return B.COBBLE;
+  if (n.startsWith('copper_')) return I.COPPER_INGOT;
+  if (n === 'turtle_helmet') return I.TURTLE_SCUTE;
+  if (n === 'paper_fan') return I.PAPER;
   if (n.startsWith('iron_') || n === 'shears' || n === 'flint_and_steel') return I.IRON_INGOT;
   if (n.startsWith('golden_')) return I.GOLD_INGOT;
   if (n.startsWith('diamond_')) return I.DIAMOND;
@@ -1947,6 +2037,8 @@ export function crossTile(id: number, below: number, above: number): string {
   if (id === B.FIRE) return below === B.SOUL_SAND || below === B.SOUL_SOIL ? 'soul_fire' : 'fire';
   if (id === B.WEEPING_VINES) return below === B.WEEPING_VINES ? 'weeping_vines' : 'weeping_vines_tip';
   if (id === B.TWISTING_VINES) return above === B.TWISTING_VINES ? 'twisting_vines' : 'twisting_vines_tip';
+  const wide = wideCrossTile(id, below, above);
+  if (wide) return wide;
   return DEFS.get(id)!.faces!.sides;
 }
 
@@ -2077,6 +2169,12 @@ export function netheriteUpgrade(id: number): number {
 }
 /** Soul-fire light sources: their block light is tinted a cold cyan. */
 export const SOUL_LIGHTS = new Set<number>([B.SOUL_TORCH, B.SOUL_LANTERN]);
+/** The colour each light throws, brightest channel 1 (gfx/LightVolume); the rest burn like a torch. */
+export const LIGHT_COLOR = new Map<number, readonly [number, number, number]>([
+  [B.LAVA, [1, 0.46, 0.17]], [B.MAGMA, [1, 0.42, 0.18]], [B.GLOWSTONE, [1, 0.83, 0.5]], [B.SHROOMLIGHT, [1, 0.62, 0.32]],
+  [B.REDSTONE_TORCH, [1, 0.2, 0.1]], [B.SOUL_TORCH, [0.36, 0.84, 1]], [B.SOUL_LANTERN, [0.36, 0.84, 1]], [B.PORTAL, [0.68, 0.32, 1]],
+  [B.RESPAWN_ANCHOR, [0.74, 0.42, 1]],
+]);
 /** Block-light level (0..15) of an emitter; the respawn anchor glows by charge. */
 export function emitLevel(id: number, meta = 0): number {
   switch (id) {
@@ -2085,7 +2183,7 @@ export function emitLevel(id: number, meta = 0): number {
     case B.PORTAL: return 11;
     case B.REDSTONE_TORCH: return 7;
     case B.RESPAWN_ANCHOR: return [0, 6, 9, 12, 15][Math.max(0, Math.min(4, meta))];
-    default: return 15;
+    default: return WIDE_LIGHTS.get(id) ?? 15;
   }
 }
 
@@ -2252,6 +2350,8 @@ for (const list of [PLACEABLE, CREATIVE_ITEMS]) {
   list.splice(list.indexOf(B.DAYLIGHT_DETECTOR) + 1, 0, B.RAIL, B.POWERED_RAIL, B.DETECTOR_RAIL, B.ACTIVATOR_RAIL);
 }
 CREATIVE_ITEMS.splice(CREATIVE_ITEMS.indexOf(B.ACTIVATOR_RAIL) + 1, 0, I.MINECART);
+// items the creatures module brings (boats)
+for (const d of MOB_ITEMS) { itemDef(d); CREATIVE_ITEMS.splice(CREATIVE_ITEMS.indexOf(I.MINECART) + 1, 0, d.id); }
 
 /** Rail shapes (vanilla order): 0 N-S, 1 E-W, 2 up to the east, 3 up to the
  *  west, 4 up to the north, 5 up to the south, 6 S-E curve, 7 S-W, 8 N-W, 9 N-E
@@ -2345,3 +2445,358 @@ export function railRelinks(get: Get, shapeAt: Get, x: number, y: number, z: num
 
 /** Rail surface height above its block's floor (carts ride on this). */
 export const RAIL_Y = 1 / 16;
+
+// =============================================================================
+// "Wide world" pass (blocks 400-499, items 500-599): cherry / maple / bamboo
+// woods, flowers and ground cover, water plants and corals, cave decoration,
+// new rock and ores, lanterns and tiles, copper gear, and a bigger kitchen.
+// Registered after the tables above, which are extended in place.
+// =============================================================================
+
+/** Cells that count as a still water source while holding a plant (kelp,
+ *  seagrass, coral fans ...). Fluids, physics, the mesher and swimming all
+ *  treat them as water; breaking one leaves water behind (World.setBlock). */
+export const AQUATIC = new Set<number>([
+  B.KELP, B.SEAGRASS, B.PINK_CORAL_FAN, B.ORANGE_CORAL_FAN, B.YELLOW_CORAL_FAN, B.PURPLE_CORAL_FAN, B.BLUE_CORAL_FAN, B.SEA_PICKLE,
+]);
+/** 1 for water and every aquatic plant. */
+export const WET_LUT = new Uint8Array(ID_LIMIT);
+WET_LUT[B.WATER] = 1;
+for (const id of AQUATIC) WET_LUT[id] = 1;
+/** Is there water in a cell holding this block? */
+export function isWet(id: number): boolean { return WET_LUT[id] === 1; }
+
+/** Flat decals on the ground: petals, fallen leaves, a carpet of moss. */
+export const GROUND_COVER = new Set<number>([B.PINK_PETALS, B.LEAF_LITTER, B.MOSS_CARPET]);
+/** Thin growths drawn against the solid faces around their own cell. */
+export const CLINGING = new Set<number>([B.GLOW_LICHEN, B.VINES]);
+/** Lie on the water below them. */
+export const FLOATING = new Set<number>([B.LOTUS_PAD, B.LOTUS_FLOWER]);
+/** New special-model blocks (drawn by MesherPlants.ts, not as cubes). */
+export const PLANT_MODELS = new Set<number>([...GROUND_COVER, ...CLINGING, ...FLOATING, B.BAMBOO, B.LARGE_GRASS]);
+/** New blocks daylight passes through untouched (Chunk's heightmap skips them). */
+export const SKY_THIN = new Set<number>([...PLANT_MODELS, B.PAPER_LANTERN, B.BLUE_PAPER_LANTERN]);
+/** Block light of the new emitters. */
+for (const [id, c] of [
+  [B.SEA_LANTERN, [0.66, 0.95, 1]], [B.SEA_PICKLE, [0.72, 1, 0.55]], [B.GLOW_LICHEN, [0.45, 1, 0.78]], [B.GLOW_BERRY_VINES, [1, 0.7, 0.26]],
+  [B.AMETHYST_CLUSTER, [0.74, 0.46, 1]], [B.BLUE_PAPER_LANTERN, [0.45, 0.72, 1]], [B.PAPER_LANTERN, [1, 0.55, 0.34]],
+] as const) LIGHT_COLOR.set(id, c);
+export const WIDE_LIGHTS = new Map<number, number>([
+  [B.SEA_LANTERN, 15], [B.SEA_PICKLE, 9], [B.GLOW_LICHEN, 9], [B.GLOW_BERRY_VINES, 12], [B.AMETHYST_CLUSTER, 10],
+  [B.PAPER_LANTERN, 14], [B.BLUE_PAPER_LANTERN, 13], [B.STONE_LANTERN, 13],
+]);
+
+const cutout = { solid: false, opaque: false, occludes: false } as const;
+const plantDef = (id: number, name: string, label: string, extra: Partial<Def> = {}, tile = name): void => blockDef({
+  id, name, label, hardness: 0, sound: 'grass', ...cutout, faces: { top: tile, bottom: tile, sides: tile }, ...extra,
+});
+
+/** The new woods: [stem, label, log, planks, sapling, slab, stairs, fence, gate, door lower, upper, trapdoor, door item]. */
+export const NEW_WOODS: [string, string, number, number, number, number, number, number, number, number, number, number, number][] = [
+  ['cherry', 'Cherry', B.CHERRY_LOG, B.CHERRY_PLANKS, B.CHERRY_SAPLING, B.CHERRY_SLAB, B.CHERRY_STAIRS, B.CHERRY_FENCE, B.CHERRY_FENCE_GATE,
+    B.CHERRY_DOOR_LOWER, B.CHERRY_DOOR_UPPER, B.CHERRY_TRAPDOOR, I.CHERRY_DOOR],
+  ['maple', 'Maple', B.MAPLE_LOG, B.MAPLE_PLANKS, B.MAPLE_SAPLING, B.MAPLE_SLAB, B.MAPLE_STAIRS, B.MAPLE_FENCE, B.MAPLE_FENCE_GATE,
+    B.MAPLE_DOOR_LOWER, B.MAPLE_DOOR_UPPER, B.MAPLE_TRAPDOOR, I.MAPLE_DOOR],
+  ['bamboo', 'Bamboo', B.BAMBOO_BLOCK, B.BAMBOO_PLANKS, B.BAMBOO_SHOOT, B.BAMBOO_SLAB, B.BAMBOO_STAIRS, B.BAMBOO_FENCE, B.BAMBOO_FENCE_GATE,
+    B.BAMBOO_DOOR_LOWER, B.BAMBOO_DOOR_UPPER, B.BAMBOO_TRAPDOOR, I.BAMBOO_DOOR],
+];
+/** Slabs and stairs share one def shape: [slab, stairs, full block, tile, label, tool]. */
+function slabSet(slab: number, stairs: number, full: number, tile: string, label: string, tool: 'pickaxe' | 'axe'): void {
+  const wood = tool === 'axe';
+  const common = {
+    hardness: 2, tool, minTier: wood ? undefined : 2, sound: (wood ? 'wood' : 'stone') as SoundClass,
+    opaque: false, occludes: false, faces: { top: tile, bottom: tile, sides: tile }, ...(wood ? { fuel: 7 } : {}),
+  };
+  const stem = label.toLowerCase().replace(/ /g, '_');
+  blockDef({ id: slab, name: `${stem}_slab`, label: `${label} Slab`, ...common });
+  blockDef({ id: stairs, name: `${stem}_stairs`, label: `${label} Stairs`, ...common });
+  SLAB_KINDS.push([slab, stairs, full, tile, tile, label, tool]);
+  SLAB_IDS.add(slab); STAIR_IDS.add(stairs);
+  for (const id of [slab, stairs]) { SHAPED.add(id); META_BLOCKS.add(id); }
+}
+for (const [stem, label, log, planks, sapling, slab, stairs, fence, gate, lower, upper, trap, item] of NEW_WOODS) {
+  const p = `${stem}_planks`, wood = { tool: 'axe' as const, sound: 'wood' as const };
+  const logName = stem === 'bamboo' ? 'bamboo_block' : `${stem}_log`;
+  blockDef({
+    id: log, name: logName, label: stem === 'bamboo' ? 'Block of Bamboo' : `${label} Log`, hardness: 2, ...wood, fuel: 15,
+    faces: { top: `${logName}_top`, bottom: `${logName}_top`, sides: `${logName}_side` },
+  });
+  blockDef({ id: planks, name: p, label: `${label} Planks`, hardness: 2, ...wood, fuel: 15, faces: { top: p, bottom: p, sides: p } });
+  if (stem === 'bamboo') plantDef(sapling, 'bamboo_shoot', 'Bamboo Shoot', { sound: 'wood', food: 1, sat: 0.6 });
+  else plantDef(sapling, `${stem}_sapling`, `${label} Sapling`);
+  slabSet(slab, stairs, planks, p, label, 'axe');
+  blockDef({ id: fence, name: `${stem}_fence`, label: `${label} Fence`, hardness: 2, ...wood, fuel: 15, opaque: false, occludes: false, faces: { top: p, bottom: p, sides: p } });
+  blockDef({ id: gate, name: `${stem}_fence_gate`, label: `${label} Fence Gate`, hardness: 2, ...wood, fuel: 15, opaque: false, occludes: false, faces: { top: p, bottom: p, sides: p } });
+  FENCE_IDS.add(fence); GATE_IDS.add(gate);
+  for (const id of [fence, gate]) { SHAPED.add(id); META_BLOCKS.add(id); }
+  const dl = `${stem}_door_lower`, du = `${stem}_door_upper`, tr = `${stem}_trapdoor`;
+  blockDef({ id: lower, name: `${stem}_door_bottom`, label: `${label} Door`, hardness: 1, ...wood, fuel: 10, ...cutout, drop: { id: item, min: 1, max: 1 }, faces: { top: p, bottom: p, sides: dl, front: dl } });
+  blockDef({ id: upper, name: `${stem}_door_top`, label: `${label} Door`, hardness: 1, ...wood, fuel: 10, ...cutout, drop: null, faces: { top: p, bottom: p, sides: du, front: du } });
+  blockDef({ id: trap, name: tr, label: `${label} Trapdoor`, hardness: 1, ...wood, fuel: 10, ...cutout, faces: { top: tr, bottom: tr, sides: tr } });
+  itemDef({ id: item, name: `${stem}_door`, label: `${label} Door`, sprite: `${stem}_door` });
+  DOOR_KINDS.push([lower, upper, item]);
+  DOOR_LOWERS.add(lower); DOOR_UPPERS.add(upper); DOOR_IDS.add(lower).add(upper); DOOR_ITEMS.add(item); TRAPDOOR_IDS.add(trap);
+  for (const id of [lower, upper, trap]) REDSTONE_IDS.add(id);
+}
+slabSet(B.ROOF_TILE_SLAB, B.ROOF_TILE_STAIRS, B.ROOF_TILES, 'roof_tiles', 'Roof Tile', 'pickaxe');
+
+for (const [id, name, label] of [
+  [B.CHERRY_LEAVES, 'cherry_leaves', 'Cherry Blossoms'], [B.MAPLE_LEAVES, 'maple_leaves', 'Red Maple Leaves'],
+  [B.ORANGE_MAPLE_LEAVES, 'orange_maple_leaves', 'Orange Maple Leaves'], [B.GOLDEN_MAPLE_LEAVES, 'golden_maple_leaves', 'Golden Maple Leaves'],
+  [B.BAMBOO_LEAVES, 'bamboo_leaves', 'Bamboo Leaves'],
+] as [number, string, string][]) {
+  blockDef({ id, name, label, hardness: 0.2, sound: 'grass', opaque: false, occludes: true, drop: null, faces: { top: name, bottom: name, sides: name } });
+  LEAF_BLOCKS.add(id);
+}
+
+// ground cover, flowers and grasses
+plantDef(B.PINK_PETALS, 'pink_petals', 'Pink Petals');
+plantDef(B.LEAF_LITTER, 'leaf_litter', 'Fallen Leaves', { fuel: 5 });
+plantDef(B.MOSS_CARPET, 'moss_carpet', 'Moss Carpet', {}, 'moss_block');
+plantDef(B.FERN, 'fern', 'Fern', { drop: null });
+plantDef(B.LARGE_GRASS, 'large_grass', 'Large Grass', { drop: null }, 'large_grass_top');
+plantDef(B.LAVENDER, 'lavender', 'Lavender');
+plantDef(B.RED_TULIP, 'red_tulip', 'Red Tulip');
+plantDef(B.PINK_TULIP, 'pink_tulip', 'Pink Tulip');
+plantDef(B.YELLOW_TULIP, 'yellow_tulip', 'Yellow Tulip');
+plantDef(B.WHITE_TULIP, 'white_tulip', 'White Tulip');
+plantDef(B.WILD_RICE, 'wild_rice', 'Wild Rice', { drop: { id: I.RICE, min: 1, max: 3 } });
+plantDef(B.BERRY_BUSH, 'berry_bush', 'Berry Bush', { hardness: 0.2, drop: { id: I.SWEET_BERRIES, min: 1, max: 3 } });
+plantDef(B.LOTUS_PAD, 'lotus_pad', 'Lotus Pad', { solid: true });
+plantDef(B.LOTUS_FLOWER, 'lotus_flower', 'Lotus Flower', { solid: true });
+def(B.LOTUS_FLOWER).faces = { top: 'lotus_bloom', bottom: 'lotus_bloom', sides: 'lotus_bloom' }; // the bloom is the tile, 'lotus_flower' only the icon
+plantDef(B.VINES, 'vines', 'Vines', { hardness: 0.2, drop: null });
+plantDef(B.GLOW_LICHEN, 'glow_lichen', 'Glow Lichen', { hardness: 0.2 });
+plantDef(B.GLOW_BERRY_VINES, 'glow_berry_vines', 'Glow Berry Vines', { drop: { id: I.GLOW_BERRIES, min: 1, max: 2 } });
+plantDef(B.BAMBOO, 'bamboo', 'Bamboo', { hardness: 0.6, tool: 'axe', sound: 'wood', solid: true, fuel: 2.5 }, 'bamboo_stalk');
+// under water
+plantDef(B.KELP, 'kelp', 'Kelp');
+plantDef(B.SEAGRASS, 'seagrass', 'Seagrass', { drop: null });
+plantDef(B.SEA_PICKLE, 'sea_pickle', 'Sea Pickle');
+/** Corals: [block, fan, stem, label]. */
+export const CORALS: [number, number, string, string][] = [
+  [B.PINK_CORAL_BLOCK, B.PINK_CORAL_FAN, 'pink', 'Pink'], [B.ORANGE_CORAL_BLOCK, B.ORANGE_CORAL_FAN, 'orange', 'Orange'],
+  [B.YELLOW_CORAL_BLOCK, B.YELLOW_CORAL_FAN, 'yellow', 'Yellow'], [B.PURPLE_CORAL_BLOCK, B.PURPLE_CORAL_FAN, 'purple', 'Purple'],
+  [B.BLUE_CORAL_BLOCK, B.BLUE_CORAL_FAN, 'blue', 'Blue'],
+];
+for (const [block, fan, stem, label] of CORALS) {
+  cube(block, `${stem}_coral_block`, `${label} Coral Block`, `${stem}_coral_block`);
+  plantDef(fan, `${stem}_coral_fan`, `${label} Coral Fan`);
+}
+
+// rock, soil, ores
+cube(B.CALCITE, 'calcite', 'Calcite', 'calcite', { hardness: 0.75 });
+cube(B.TUFF, 'tuff', 'Tuff', 'tuff');
+cube(B.ANDESITE, 'andesite', 'Andesite', 'andesite');
+cube(B.LIMESTONE, 'limestone', 'Limestone', 'limestone');
+cube(B.DRIPSTONE_BLOCK, 'dripstone_block', 'Dripstone Block', 'dripstone_block');
+cube(B.AMETHYST_BLOCK, 'amethyst_block', 'Block of Amethyst', 'amethyst_block', { sound: 'glass' });
+cube(B.RED_SAND, 'red_sand', 'Red Sand', 'red_sand', { hardness: 0.5, tool: 'shovel', minTier: undefined, sound: 'sand' });
+blockDef({
+  id: B.RED_SANDSTONE, name: 'red_sandstone', label: 'Red Sandstone', hardness: 0.8, tool: 'pickaxe', minTier: 2, sound: 'stone',
+  faces: { top: 'red_sandstone_top', bottom: 'red_sandstone_top', sides: 'red_sandstone_side' },
+});
+cube(B.RED_TERRACOTTA, 'red_terracotta', 'Red Terracotta', 'red_terracotta', { hardness: 1.25 });
+cube(B.YELLOW_TERRACOTTA, 'yellow_terracotta', 'Yellow Terracotta', 'yellow_terracotta', { hardness: 1.25 });
+cube(B.MUD, 'mud', 'Mud', 'mud', { hardness: 0.5, tool: 'shovel', minTier: undefined, sound: 'sand' });
+cube(B.MOSS_BLOCK, 'moss_block', 'Moss Block', 'moss_block', { hardness: 0.1, tool: 'hoe', minTier: undefined, sound: 'grass' });
+blockDef({
+  id: B.MYCELIUM, name: 'mycelium', label: 'Mycelium', hardness: 0.6, tool: 'shovel', sound: 'grass',
+  faces: { top: 'mycelium_top', bottom: 'dirt', sides: 'mycelium_side' },
+});
+blockDef({
+  id: B.STEAM_VENT, name: 'steam_vent', label: 'Steam Vent', hardness: 1.5, tool: 'pickaxe', minTier: 2, sound: 'stone',
+  faces: { top: 'steam_vent_top', bottom: 'calcite', sides: 'steam_vent_side' },
+});
+cube(B.COPPER_ORE, 'copper_ore', 'Copper Ore', 'copper_ore', { hardness: 3, minTier: 4 });
+cube(B.LAPIS_ORE, 'lapis_ore', 'Lapis Lazuli Ore', 'lapis_ore', { hardness: 3, minTier: 4, drop: { id: I.LAPIS, min: 3, max: 6 } });
+cube(B.EMERALD_ORE, 'emerald_ore', 'Emerald Ore', 'emerald_ore', { hardness: 3, minTier: 6, drop: { id: I.EMERALD, min: 1, max: 1 } });
+cube(B.COPPER_BLOCK, 'copper_block', 'Block of Copper', 'copper_block', { hardness: 3, minTier: 4 });
+cube(B.LAPIS_BLOCK, 'lapis_block', 'Block of Lapis Lazuli', 'lapis_block', { hardness: 3, minTier: 4 });
+plantDef(B.STALACTITE, 'stalactite', 'Stalactite', { hardness: 0.6, tool: 'pickaxe', sound: 'stone' }, 'stalactite_tip');
+plantDef(B.STALAGMITE, 'stalagmite', 'Stalagmite', { hardness: 0.6, tool: 'pickaxe', sound: 'stone' }, 'stalagmite_tip');
+plantDef(B.AMETHYST_CLUSTER, 'amethyst_cluster', 'Amethyst Cluster', { hardness: 0.8, tool: 'pickaxe', sound: 'glass', drop: { id: I.AMETHYST, min: 2, max: 4 } });
+for (const [id, name, label, tile] of [
+  [B.MUSHROOM_STEM, 'mushroom_stem', 'Mushroom Stem', 'mushroom_stem'], [B.RED_MUSHROOM_BLOCK, 'red_mushroom_block', 'Red Mushroom Block', 'red_mushroom_block'],
+  [B.BROWN_MUSHROOM_BLOCK, 'brown_mushroom_block', 'Brown Mushroom Block', 'brown_mushroom_block'],
+] as [number, string, string, string][]) cube(id, name, label, tile, { hardness: 0.2, tool: 'axe', minTier: undefined, sound: 'wood' });
+
+// building
+cube(B.SEA_LANTERN, 'sea_lantern', 'Sea Lantern', 'sea_lantern', { hardness: 0.3, minTier: undefined, sound: 'glass' });
+cube(B.PRISMARINE_BRICKS, 'prismarine_bricks', 'Prismarine Bricks', 'prismarine_bricks');
+cube(B.CELADON_TILES, 'celadon_tiles', 'Celadon Tiles', 'celadon_tiles', { hardness: 1.25 });
+cube(B.ROOF_TILES, 'roof_tiles', 'Roof Tiles', 'roof_tiles', { hardness: 1.5 });
+for (const [id, name, label] of [
+  [B.PAPER_LANTERN, 'paper_lantern', 'Paper Lantern'], [B.BLUE_PAPER_LANTERN, 'blue_paper_lantern', 'Blue Paper Lantern'],
+] as [number, string, string][]) {
+  blockDef({ id, name, label, hardness: 0.3, sound: 'wood', opaque: false, occludes: false, faces: { top: 'paper_lantern_cap', bottom: 'paper_lantern_cap', sides: name } });
+  SHAPED.add(id); META_BLOCKS.add(id);
+}
+blockDef({
+  id: B.STONE_LANTERN, name: 'stone_lantern', label: 'Stone Lantern', hardness: 1.5, tool: 'pickaxe', minTier: 2, sound: 'stone',
+  opaque: false, occludes: false, faces: { top: 'andesite', bottom: 'andesite', sides: 'andesite' },
+});
+SHAPED.add(B.STONE_LANTERN); META_BLOCKS.add(B.STONE_LANTERN);
+for (const id of PLANT_MODELS) SHAPED.add(id); // outline + collision boxes come from shapeBoxes
+SOUL_LIGHTS.add(B.BLUE_PAPER_LANTERN); SOUL_LIGHTS.add(B.AMETHYST_CLUSTER); SOUL_LIGHTS.add(B.GLOW_LICHEN); // their glow is tinted cool
+
+// --- items ---
+itemDef({ id: I.COPPER_INGOT, name: 'copper_ingot', label: 'Copper Ingot', sprite: 'copper_ingot' });
+itemDef({ id: I.LAPIS, name: 'lapis_lazuli', label: 'Lapis Lazuli', sprite: 'lapis' });
+for (const [id, kind, damage] of [
+  [I.COPPER_PICK, 'pickaxe', 3], [I.COPPER_AXE, 'axe', 6], [I.COPPER_SHOVEL, 'shovel', 3], [I.COPPER_SWORD, 'sword', 5],
+] as [number, ToolKind, number][]) {
+  // between stone and iron: digs like stone, faster, and lasts longer
+  itemDef({
+    id, name: `copper_${kind}`, label: `Copper ${kind[0].toUpperCase()}${kind.slice(1)}`, sprite: `copper_${kind}`, stack: 1,
+    toolInfo: { kind, tier: 4, damage, speed: 5 }, durability: 190,
+  });
+}
+armorDef(I.COPPER_HELMET, 'copper_helmet', 'Copper Helmet', 'copper_helmet', ARMOR_HEAD, 2, 121);
+armorDef(I.COPPER_CHEST, 'copper_chestplate', 'Copper Chestplate', 'copper_chest', ARMOR_CHEST, 4, 176);
+armorDef(I.COPPER_LEGS, 'copper_leggings', 'Copper Leggings', 'copper_legs', ARMOR_LEGS, 3, 165);
+armorDef(I.COPPER_BOOTS, 'copper_boots', 'Copper Boots', 'copper_boots', ARMOR_FEET, 1, 143);
+armorDef(I.TURTLE_HELMET, 'turtle_helmet', 'Turtle Shell', 'turtle_helmet', ARMOR_HEAD, 2, 275);
+
+const foodDef = (id: number, name: string, label: string, food: number, sat: number, extra: Partial<Def> = {}): void =>
+  itemDef({ id, name, label, sprite: name, food, sat, ...extra });
+foodDef(I.SWEET_BERRIES, 'sweet_berries', 'Sweet Berries', 2, 1.2);
+foodDef(I.GLOW_BERRIES, 'glow_berries', 'Glow Berries', 2, 1.2, { alwaysEdible: true });
+foodDef(I.CHERRIES, 'cherries', 'Cherries', 3, 1.8);
+itemDef({ id: I.CHESTNUT, name: 'chestnut', label: 'Chestnut', sprite: 'chestnut' });
+foodDef(I.ROASTED_CHESTNUT, 'roasted_chestnut', 'Roasted Chestnuts', 5, 6);
+itemDef({ id: I.RICE, name: 'rice', label: 'Rice', sprite: 'rice' });
+foodDef(I.LOTUS_ROOT, 'lotus_root', 'Lotus Root', 2, 1.2);
+foodDef(I.DRIED_KELP, 'dried_kelp', 'Dried Kelp', 1, 0.6);
+itemDef({ id: I.MAPLE_SYRUP, name: 'maple_syrup', label: 'Maple Syrup', sprite: 'maple_syrup', stack: 16, food: 4, sat: 1.2 });
+foodDef(I.RICE_BALL, 'rice_ball', 'Rice Ball', 5, 5);
+foodDef(I.SUSHI_ROLL, 'sushi_roll', 'Sushi Roll', 6, 7.2);
+foodDef(I.BAMBOO_RICE, 'bamboo_rice', 'Bamboo Rice', 8, 9.6, { stack: 16 });
+foodDef(I.HOT_POT, 'hot_pot', 'Hot Pot', 12, 16, { stack: 1 });
+foodDef(I.LOTUS_SOUP, 'lotus_soup', 'Lotus Root Soup', 8, 10, { stack: 1 });
+foodDef(I.BERRY_PIE, 'berry_pie', 'Berry Pie', 8, 6);
+foodDef(I.MOONCAKE, 'mooncake', 'Mooncake', 7, 9);
+foodDef(I.PANCAKES, 'pancakes', 'Maple Pancakes', 9, 9, { stack: 16 });
+foodDef(I.SAKURA_MOCHI, 'sakura_mochi', 'Sakura Mochi', 5, 5);
+itemDef({ id: I.FLOWER_TEA, name: 'flower_tea', label: 'Flower Tea', sprite: 'flower_tea', stack: 16, food: 2, sat: 2, alwaysEdible: true });
+itemDef({ id: I.FIRECRACKER, name: 'firecracker', label: 'Firecrackers', sprite: 'firecracker', stack: 16 });
+itemDef({ id: I.PAPER_FAN, name: 'paper_fan', label: 'Paper Fan', sprite: 'paper_fan', stack: 1, durability: 96 });
+foodDef(I.RAW_SALMON, 'raw_salmon', 'Raw Salmon', 2, 0.4);
+foodDef(I.COOKED_SALMON, 'cooked_salmon', 'Cooked Salmon', 6, 9.6);
+foodDef(I.VENISON, 'venison', 'Raw Venison', 3, 1.8);
+foodDef(I.COOKED_VENISON, 'cooked_venison', 'Cooked Venison', 8, 12.8);
+foodDef(I.RAW_DUCK, 'raw_duck', 'Raw Duck', 2, 1.2);
+foodDef(I.COOKED_DUCK, 'cooked_duck', 'Roast Duck', 7, 9);
+foodDef(I.TROPICAL_FISH, 'tropical_fish', 'Tropical Fish', 1, 0.2);
+itemDef({ id: I.INK_SAC, name: 'ink_sac', label: 'Ink Sac', sprite: 'ink_sac' });
+itemDef({ id: I.GLOW_INK_SAC, name: 'glow_ink_sac', label: 'Glow Ink Sac', sprite: 'glow_ink_sac' });
+itemDef({ id: I.HONEY_BOTTLE, name: 'honey_bottle', label: 'Honey Bottle', sprite: 'honey_bottle', stack: 16, food: 6, sat: 1.2 });
+itemDef({ id: I.HONEYCOMB, name: 'honeycomb', label: 'Honeycomb', sprite: 'honeycomb' });
+itemDef({ id: I.SLIME_BALL, name: 'slime_ball', label: 'Slimeball', sprite: 'slime_ball' });
+itemDef({ id: I.TURTLE_SCUTE, name: 'turtle_scute', label: 'Turtle Scute', sprite: 'turtle_scute' });
+itemDef({ id: I.GOAT_HORN, name: 'goat_horn', label: 'Goat Horn', sprite: 'goat_horn', stack: 1 });
+
+/** What eating leaves in your hand: the bowl, bottle or bamboo it came in (0 = nothing). */
+export function emptyContainer(id: number): number {
+  switch (id) {
+    case I.HOT_POT: case I.LOTUS_SOUP: return I.BOWL;
+    case I.MAPLE_SYRUP: case I.FLOWER_TEA: case I.HONEY_BOTTLE: return I.GLASS_BOTTLE;
+    default: return 0;
+  }
+}
+
+// --- tables ---
+const WIDE_CROSS = [
+  B.CHERRY_SAPLING, B.MAPLE_SAPLING, B.BAMBOO_SHOOT, B.FERN, B.LAVENDER, B.RED_TULIP, B.PINK_TULIP, B.YELLOW_TULIP, B.WHITE_TULIP,
+  B.WILD_RICE, B.BERRY_BUSH, B.GLOW_BERRY_VINES, B.STALACTITE, B.STALAGMITE, B.AMETHYST_CLUSTER,
+];
+for (const id of [...WIDE_CROSS, ...AQUATIC]) CROSS_BLOCKS.add(id);
+for (const id of [...WIDE_CROSS, ...AQUATIC, ...GROUND_COVER, B.LARGE_GRASS, B.BAMBOO, ...FLOATING, ...CLINGING]) FLOOR_BLOCKS.add(id);
+SELF_STACKING.add(B.BAMBOO).add(B.KELP).add(B.STALAGMITE);
+HANGING_PLANTS.add(B.GLOW_BERRY_VINES).add(B.STALACTITE);
+VINE_BLOCKS.add(B.VINES);
+CLIMBABLE.add(B.VINES).add(B.GLOW_BERRY_VINES);
+GRAVITY_BLOCKS.add(B.RED_SAND);
+for (const t of ['fern', 'large_grass', 'large_grass_top', 'vines']) TINTED_TILES.add(t);
+
+/** Give way when something is placed on them: tufts, litter, fire, lava. */
+export const REPLACEABLE = new Set<number>([
+  B.TALL_GRASS, B.FERN, B.LARGE_GRASS, B.SEAGRASS, B.LEAF_LITTER, B.VINES, B.GLOW_LICHEN, B.CRIMSON_ROOTS, B.WARPED_ROOTS, B.FIRE, B.LAVA,
+]);
+
+/** Which half of a stacked plant this cell shows (crossTile for the new ones). */
+function wideCrossTile(id: number, below: number, above: number): string | null {
+  if (id === B.KELP) return above === B.KELP ? 'kelp_body' : 'kelp';
+  if (id === B.GLOW_BERRY_VINES) return below === id ? 'glow_berry_vines_body' : 'glow_berry_vines';
+  if (id === B.STALACTITE) return below === id ? 'stalactite_base' : 'stalactite_tip';
+  if (id === B.STALAGMITE) return above === id ? 'stalagmite_base' : 'stalagmite_tip';
+  return null;
+}
+
+/** Is a new plant held where it stands? null = the usual rules (floor, or
+ *  hanging) apply. Used by the support checks and when placing. */
+export function plantSupported(get: (x: number, y: number, z: number) => number, x: number, y: number, z: number, id: number): boolean | null {
+  if (FLOATING.has(id)) return isWet(get(x, y - 1, z));
+  if (CLINGING.has(id)) {
+    if (id === B.VINES && get(x, y + 1, z) === B.VINES) return true;
+    for (const [dx, dy, dz] of D6) if ((id !== B.VINES || dy !== -1) && isSolid(get(x + dx, y + dy, z + dz))) return true;
+    return false;
+  }
+  if (AQUATIC.has(id)) {
+    const b = get(x, y - 1, z);
+    return isSolid(b) || (id === B.KELP && b === B.KELP);
+  }
+  return null;
+}
+
+const wideFlam = (burn: number, catchK: number, ...ids: number[]): void => { for (const id of ids) FLAMMABLE.set(id, { burn, catch: catchK }); };
+wideFlam(5, 5, B.CHERRY_LOG, B.MAPLE_LOG, B.BAMBOO_BLOCK);
+for (const w of NEW_WOODS) wideFlam(20, 5, w[3], w[5], w[6], w[7], w[8], w[11]);
+wideFlam(60, 30, B.CHERRY_LEAVES, B.MAPLE_LEAVES, B.ORANGE_MAPLE_LEAVES, B.GOLDEN_MAPLE_LEAVES, B.BAMBOO_LEAVES, B.BAMBOO, B.VINES, B.PAPER_LANTERN, B.BLUE_PAPER_LANTERN);
+wideFlam(100, 60, B.PINK_PETALS, B.LEAF_LITTER, B.FERN, B.LARGE_GRASS, B.LAVENDER, B.RED_TULIP, B.PINK_TULIP, B.YELLOW_TULIP, B.WHITE_TULIP, B.BERRY_BUSH, B.WILD_RICE);
+
+const range = (a: number, b: number): number[] => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+const WIDE_BLOCKS = range(B.CHERRY_LOG, B.BERRY_BUSH);
+for (const id of WIDE_BLOCKS) {
+  const d = DEFS.get(id)!;
+  OPAQUE_LUT[id] = d.opaque ? 1 : 0;
+  OCCLUDE_LUT[id] = d.occludes ? 1 : 0;
+}
+const doorHalves = new Set<number>(NEW_WOODS.flatMap((w) => [w[9], w[10]]));
+// creative: each block beside its relatives, so the panel stays easy to scan
+{
+  const after = (anchor: number, ...ids: number[]): void => {
+    for (const list of [PLACEABLE, CREATIVE_ITEMS]) list.splice(list.indexOf(anchor) + 1, 0, ...ids);
+  };
+  after(B.JUNGLE_LOG, B.CHERRY_LOG, B.MAPLE_LOG, B.BAMBOO_BLOCK);
+  after(B.PLANKS, B.CHERRY_PLANKS, B.MAPLE_PLANKS, B.BAMBOO_PLANKS);
+  after(B.JUNGLE_LEAVES, B.CHERRY_LEAVES, B.MAPLE_LEAVES, B.ORANGE_MAPLE_LEAVES, B.GOLDEN_MAPLE_LEAVES, B.BAMBOO_LEAVES);
+  after(B.SAPLING, B.CHERRY_SAPLING, B.MAPLE_SAPLING, B.BAMBOO_SHOOT, B.BAMBOO);
+  after(B.TALL_GRASS, B.FERN, B.LARGE_GRASS, B.LAVENDER, B.RED_TULIP, B.PINK_TULIP, B.YELLOW_TULIP, B.WHITE_TULIP, B.WILD_RICE, B.BERRY_BUSH,
+    B.PINK_PETALS, B.LEAF_LITTER, B.MOSS_CARPET, B.VINES, B.LOTUS_PAD, B.LOTUS_FLOWER, B.KELP, B.SEAGRASS, B.SEA_PICKLE,
+    ...CORALS.map((c) => c[1]), ...CORALS.map((c) => c[0]));
+  after(B.STONE, B.ANDESITE, B.TUFF, B.CALCITE, B.LIMESTONE, B.DRIPSTONE_BLOCK, B.STALACTITE, B.STALAGMITE);
+  after(B.SAND, B.RED_SAND, B.MUD, B.MOSS_BLOCK, B.MYCELIUM);
+  after(B.SANDSTONE, B.RED_SANDSTONE);
+  after(B.TERRACOTTA, B.RED_TERRACOTTA, B.YELLOW_TERRACOTTA, B.CELADON_TILES, B.ROOF_TILES, B.ROOF_TILE_SLAB, B.ROOF_TILE_STAIRS, B.PRISMARINE_BRICKS);
+  after(B.AMETHYST_ORE, B.COPPER_ORE, B.LAPIS_ORE, B.EMERALD_ORE);
+  after(B.DIAMOND_BLOCK, B.COPPER_BLOCK, B.LAPIS_BLOCK, B.AMETHYST_BLOCK, B.AMETHYST_CLUSTER);
+  after(B.LANTERN, B.PAPER_LANTERN, B.BLUE_PAPER_LANTERN, B.STONE_LANTERN, B.SEA_LANTERN, B.GLOW_LICHEN, B.GLOW_BERRY_VINES);
+  after(B.RED_MUSHROOM, B.MUSHROOM_STEM, B.RED_MUSHROOM_BLOCK, B.BROWN_MUSHROOM_BLOCK);
+  after(B.OAK_SLAB, ...NEW_WOODS.map((w) => w[5])); after(B.OAK_STAIRS, ...NEW_WOODS.map((w) => w[6]));
+  after(B.OAK_FENCE, ...NEW_WOODS.map((w) => w[7])); after(B.FENCE_GATE, ...NEW_WOODS.map((w) => w[8]));
+  after(B.TRAPDOOR, ...NEW_WOODS.map((w) => w[11]));
+  after(B.MAGMA, B.STEAM_VENT);
+  const put = (anchor: number, ...ids: number[]): void => { CREATIVE_ITEMS.splice(CREATIVE_ITEMS.indexOf(anchor) + 1, 0, ...ids); };
+  put(I.WOOD_DOOR, I.CHERRY_DOOR, I.MAPLE_DOOR, I.BAMBOO_DOOR);
+  put(I.IRON_INGOT, I.COPPER_INGOT); put(I.EMERALD, I.LAPIS);
+  put(I.STONE_SWORD, I.COPPER_PICK, I.COPPER_AXE, I.COPPER_SHOVEL, I.COPPER_SWORD);
+  put(I.LEATHER_BOOTS, I.COPPER_HELMET, I.COPPER_CHEST, I.COPPER_LEGS, I.COPPER_BOOTS, I.TURTLE_HELMET);
+  put(I.COOKED_BEEF, I.VENISON, I.COOKED_VENISON, I.RAW_DUCK, I.COOKED_DUCK);
+  put(I.COOKED_FISH, I.RAW_SALMON, I.COOKED_SALMON, I.TROPICAL_FISH);
+  put(I.APPLE, I.CHERRIES, I.SWEET_BERRIES, I.GLOW_BERRIES, I.CHESTNUT, I.ROASTED_CHESTNUT, I.RICE, I.LOTUS_ROOT, I.DRIED_KELP, I.MAPLE_SYRUP,
+    I.HONEY_BOTTLE, I.RICE_BALL, I.SUSHI_ROLL, I.BAMBOO_RICE, I.HOT_POT, I.LOTUS_SOUP, I.BERRY_PIE, I.MOONCAKE, I.PANCAKES, I.SAKURA_MOCHI, I.FLOWER_TEA);
+  put(I.SNOWBALL, I.SLIME_BALL, I.HONEYCOMB, I.INK_SAC, I.GLOW_INK_SAC, I.TURTLE_SCUTE);
+  put(I.FIREWORK_ROCKET, I.FIRECRACKER, I.PAPER_FAN, I.GOAT_HORN);
+}
+if (WIDE_BLOCKS.some((id) => !doorHalves.has(id) && !PLACEABLE.includes(id))) throw new Error('a new block is missing from the creative panel');

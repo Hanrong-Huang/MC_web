@@ -15,9 +15,12 @@ import type { DoorState } from './World';
 import { LM_CELL, planLandmark, drawLandmark, type Landmark } from './Landmarks';
 import { NetherGen, type NetherBiome } from './NetherGen';
 import { drawNetherStructures } from './NetherStructures';
+import { TerrainV2, V2_LABELS, V_AUTUMN, V_CHERRY, V_HOT, V_MUSHROOM } from './TerrainV2';
 
 // Raised well above bedrock (y=0) so there's a deep stone column to mine through.
 export const SEA_LEVEL = 64;
+
+export { GEN_VERSION } from './genVersion';
 
 export type BiomeId = 'plains' | 'forest' | 'desert' | 'snow' | 'taiga' | 'swamp' | 'mountains' | 'jungle';
 const BIOMES: readonly BiomeId[] = ['plains', 'forest', 'desert', 'snow', 'taiga', 'swamp', 'mountains', 'jungle'];
@@ -29,34 +32,36 @@ const PLAINS = 0, FOREST = 1, DESERT = 2, SNOW = 3, TAIGA = 4, SWAMP = 5, MOUNTA
 const V_NONE = 0, V_SAVANNA = 1, V_MEADOW = 2, V_BIRCH = 3, V_FLOWER = 4, V_DARK = 5, V_BADLANDS = 6,
   V_ICE_SPIKES = 7, V_SNOWY_TAIGA = 8, V_OLD_TAIGA = 9;
 const VARIANT_LABEL = ['', 'savanna', 'meadow', 'birch_forest', 'flower_forest', 'dark_forest', 'badlands',
-  'ice_spikes', 'snowy_taiga', 'old_growth_taiga'];
+  'ice_spikes', 'snowy_taiga', 'old_growth_taiga', ...V2_LABELS];
+/** everything biomeLabel() can answer up here (tests check that each has a name in every language) */
+export const BIOME_LABELS: readonly string[] = [...BIOMES, ...VARIANT_LABEL.slice(1), 'volcano', 'impact_crater', 'sinkhole', 'river', 'deep_ocean', 'ocean'];
 // Column-scale landforms folded into the height field.
 const F_NONE = 0, F_VOLCANO = 1, F_CRATER = 2, F_SINKHOLE = 3;
 const VOLC_CELL = 640, CRATER_CELL = 448, SINK_CELL = 256, ISLAND_CELL = 208;
 
-/** Block id by registry name when it exists, else a fallback — lets the
- *  generator pick up newer blocks (ice, terracotta, …) without hard ids. */
-const blk = (name: string, fallback: number): number => {
-  const v = (B as unknown as Record<string, number | undefined>)[name];
-  return typeof v === 'number' ? v : fallback;
+/** Blocks of the older biomes, by generator version: version 1 was written
+ *  before some of these existed and must keep the stand-ins it used. */
+const PALETTE_V1 = {
+  CALCITE: B.QUARTZ_BLOCK, MUSHROOM_STEM: B.QUARTZ_BLOCK, RED_CAP: B.RED_WOOL, BROWN_CAP: B.TERRACOTTA, MOSS: B.GRASS, RED_SAND: B.SAND,
+  GEODE: B.AMETHYST_ORE, GEODE_RIND: B.COBBLE,
+  /** badlands strata, bottom-up; repeats every BAND_N blocks with a wobble */
+  BANDS: [
+    B.SANDSTONE, B.SANDSTONE, B.TERRACOTTA, B.SANDSTONE, B.QUARTZ_BLOCK, B.DIRT, B.SANDSTONE,
+    B.NETHERRACK, B.SANDSTONE, B.TERRACOTTA, B.SANDSTONE, B.SMOOTH_STONE,
+  ] as number[],
 };
-const ICE_SPIKE = blk('PACKED_ICE', blk('ICE', B.QUARTZ_BLOCK));
-const CALCITE = blk('CALCITE', B.QUARTZ_BLOCK);
-const MUSHROOM_STEM = blk('MUSHROOM_STEM', B.QUARTZ_BLOCK);
-const RED_CAP = blk('RED_MUSHROOM_BLOCK', blk('RED_WOOL', B.NETHERRACK));
-const BROWN_CAP = blk('BROWN_MUSHROOM_BLOCK', blk('TERRACOTTA', B.DIRT));
-const MOSS = blk('MOSS_BLOCK', B.GRASS);
-/** badlands strata, bottom-up; repeats every BAND_N blocks with a wobble */
-const BADLANDS_BANDS = [
-  B.SANDSTONE, blk('ORANGE_TERRACOTTA', B.SANDSTONE), blk('TERRACOTTA', B.NETHERRACK), B.SANDSTONE,
-  blk('WHITE_TERRACOTTA', B.QUARTZ_BLOCK), blk('BROWN_TERRACOTTA', B.DIRT), B.SANDSTONE,
-  blk('RED_TERRACOTTA', B.NETHERRACK), blk('YELLOW_TERRACOTTA', B.SANDSTONE), blk('TERRACOTTA', B.SMOOTH_STONE),
-  B.SANDSTONE, blk('LIGHT_GRAY_TERRACOTTA', B.SMOOTH_STONE),
-];
-const RED_SAND = blk('RED_SAND', B.SAND);
+const PALETTE_V2: typeof PALETTE_V1 = {
+  CALCITE: B.CALCITE, MUSHROOM_STEM: B.MUSHROOM_STEM, RED_CAP: B.RED_MUSHROOM_BLOCK, BROWN_CAP: B.BROWN_MUSHROOM_BLOCK, MOSS: B.MOSS_BLOCK, RED_SAND: B.RED_SAND,
+  GEODE: B.AMETHYST_BLOCK, GEODE_RIND: B.TUFF,
+  BANDS: [
+    B.TERRACOTTA, B.RED_SANDSTONE, B.RED_TERRACOTTA, B.TERRACOTTA, B.YELLOW_TERRACOTTA, B.RED_SANDSTONE, B.TERRACOTTA,
+    B.LIMESTONE, B.RED_TERRACOTTA, B.TERRACOTTA, B.YELLOW_TERRACOTTA, B.RED_SANDSTONE,
+  ],
+};
+const ICE_SPIKE = B.PACKED_ICE;
 /** flower-forest / meadow palette, ordered so neighbouring drifts harmonise */
 const MEADOW_FLOWERS = [
-  blk('ALLIUM', B.POPPY), B.POPPY, blk('OXEYE_DAISY', B.DANDELION), B.DANDELION, blk('CORNFLOWER', B.POPPY),
+  B.ALLIUM, B.POPPY, B.OXEYE_DAISY, B.DANDELION, B.CORNFLOWER,
 ];
 
 interface Volcano { x: number; z: number; r: number; h: number; base: number; lava: number }
@@ -84,6 +89,7 @@ const CACHE_N = 256 * 256;
 /** Blocks the vegetation pass writes above ground (cleared around structures). */
 const TREE_BLOCKS = new Set<number>([
   B.LOG, B.BIRCH_LOG, B.SPRUCE_LOG, B.JUNGLE_LOG, B.LEAVES, B.BIRCH_LEAVES, B.SPRUCE_LEAVES, B.JUNGLE_LEAVES,
+  B.CHERRY_LOG, B.MAPLE_LOG, B.CHERRY_LEAVES, B.MAPLE_LEAVES, B.ORANGE_MAPLE_LEAVES, B.GOLDEN_MAPLE_LEAVES, B.BAMBOO_LEAVES, B.BAMBOO,
 ]);
 
 // --- structure layout ------------------------------------------------------
@@ -126,31 +132,39 @@ const STYLE_DESERT: Style = {
   roof: B.SANDSTONE, ridge: B.SANDSTONE, path: B.SANDSTONE, pathAlt: B.GRAVEL, farmEdge: B.SANDSTONE, flat: true,
   accent: B.JUNGLE_LOG,
 };
+/** version-2 worlds: villages of the cherry groves and the maple woods */
+const STYLE_CHERRY: Style = {
+  ...STYLE_OAK, found: B.STONE_BRICKS, base: B.STONE_BRICKS, floor: B.CHERRY_PLANKS, wall: B.CHERRY_PLANKS, post: B.CHERRY_LOG, roof: B.ROOF_TILES, ridge: B.CHERRY_LOG,
+  path: B.ANDESITE, pathAlt: B.GRAVEL, farmEdge: B.CHERRY_LOG,
+};
+const STYLE_MAPLE: Style = {
+  ...STYLE_OAK, floor: B.MAPLE_PLANKS, wall: B.MAPLE_PLANKS, post: B.MAPLE_LOG, roof: B.ROOF_TILES, ridge: B.MAPLE_LOG, farmEdge: B.MAPLE_LOG,
+};
 
 export class WorldGenerator {
   readonly seed: number;
   dimension: 'overworld' | 'nether' = 'overworld';
   /** Nether terrain + biomes (NetherGen.ts) */
   readonly nether: NetherGen;
-  private hills: Simplex2;
-  private continent: Simplex2;
-  private ridge: Simplex2;
-  private temp: Simplex2;
-  private humid: Simplex2;
-  private cave1: Simplex3;
+  /** @internal */ readonly hills: Simplex2;
+  /** @internal */ readonly continent: Simplex2;
+  /** @internal */ readonly ridge: Simplex2;
+  /** @internal */ readonly temp: Simplex2;
+  /** @internal */ readonly humid: Simplex2;
+  /** @internal */ readonly cave1: Simplex3;
   private cave2: Simplex3;
-  private river: Simplex2;
-  private erosion: Simplex2;
-  private detail: Simplex2;
+  /** @internal */ readonly river: Simplex2;
+  /** @internal */ readonly erosion: Simplex2;
+  /** @internal */ readonly detail: Simplex2;
   private ravine: Simplex2;
-  private plateau: Simplex2;
-  private lake: Simplex2;
-  private patch: Simplex2;
-  private flora: Simplex2;
+  /** @internal */ readonly plateau: Simplex2;
+  /** @internal */ readonly lake: Simplex2;
+  /** @internal */ readonly patch: Simplex2;
+  /** @internal */ readonly flora: Simplex2;
   /** low-frequency field that picks sub-biome variants and badlands */
   private variety: Simplex2;
   /** lush-cave / cave-lake regions */
-  private lush: Simplex2;
+  /** @internal */ readonly lush: Simplex2;
   /** villager spawn positions queued by village generation (consumed by EntityManager) */
   villageSpawns: { x: number; y: number; z: number }[] = [];
   /** door/torch/bed side-state written by the last generate(); World drains it */
@@ -163,34 +177,34 @@ export class WorldGenerator {
   // column cache (see CACHE_N)
   private cKx = new Int32Array(CACHE_N).fill(0x7fffffff);
   private cKz = new Int32Array(CACHE_N);
-  private cH = new Int16Array(CACHE_N);
-  private cB = new Uint8Array(CACHE_N);
-  private cT = new Float32Array(CACHE_N);
-  private cM = new Float32Array(CACHE_N);
-  private cP = new Float32Array(CACHE_N);
-  private cR = new Float32Array(CACHE_N);
+  readonly cH = new Int16Array(CACHE_N);
+  readonly cB = new Uint8Array(CACHE_N);
+  readonly cT = new Float32Array(CACHE_N);
+  readonly cM = new Float32Array(CACHE_N);
+  readonly cP = new Float32Array(CACHE_N);
+  readonly cR = new Float32Array(CACHE_N);
   /** sub-biome variant (V_*) */
-  private cV = new Uint8Array(CACHE_N);
+  readonly cV = new Uint8Array(CACHE_N);
   /** column landform (F_*) and its 0..1 strength / radial position */
-  private cF = new Uint8Array(CACHE_N);
+  readonly cF = new Uint8Array(CACHE_N);
   private cK = new Float32Array(CACHE_N);
   /** special fluid level (volcano lava lake), 0 = none */
-  private cL = new Int16Array(CACHE_N);
+  readonly cL = new Int16Array(CACHE_N);
 
   // raw-column scratch outputs (see rawColumn)
-  private rT = 0;
-  private rM = 0;
-  private rPeak = 0;
-  private rRv = 0;
-  private rDetail = 0;
-  private rBad = 0;
-  private rVn = 0;
+  rT = 0;
+  rM = 0;
+  rPeak = 0;
+  rRv = 0;
+  rDetail = 0;
+  rBad = 0;
+  rVn = 0;
 
   private volcanoes = new Map<number, Volcano | null>();
   private craters = new Map<number, Crater | null>();
   private sinkholes = new Map<number, Sinkhole | null>();
 
-  constructor(seed: number) {
+  constructor(seed: number, readonly genV = 1) {
     this.seed = seed | 0;
     this.nether = new NetherGen(this.seed);
     this.hills = new Simplex2(this.seed ^ 0x1357);
@@ -210,6 +224,8 @@ export class WorldGenerator {
     this.flora = new Simplex2(this.seed ^ 0xf102);
     this.variety = new Simplex2(this.seed ^ 0x7a21);
     this.lush = new Simplex2(this.seed ^ 0x105b);
+    this.v2 = genV >= 2 ? new TerrainV2(this) : null;
+    this.pal = genV >= 2 ? PALETTE_V2 : PALETTE_V1;
   }
 
   /** Move the door/torch/bed state written by generate() into the world's maps.
@@ -275,6 +291,7 @@ export class WorldGenerator {
   }
 
   temperatureAt(wx: number, wz: number): number {
+    if (this.v2) return this.v2.temperature(wx, wz);
     // biomes stay fairly small so a single trek crosses several of them
     // broad climate zones (so snow and desert come as regions, not blobs)
     // with a finer regional wobble on top
@@ -283,6 +300,7 @@ export class WorldGenerator {
   }
 
   humidityAt(wx: number, wz: number): number {
+    if (this.v2) return this.v2.humidity(wx, wz);
     const n = this.humid.fbm(wx * 0.001, wz * 0.001, 3) * 0.75 + this.humid.noise(wx * 0.004 - 61.7, wz * 0.004 + 23.9) * 0.3;
     return Math.max(0, Math.min(1, n * 0.62 + 0.5));
   }
@@ -301,7 +319,7 @@ export class WorldGenerator {
     return this.cH[this.slot(wx, wz)];
   }
 
-  private slot(wx: number, wz: number): number {
+  slot(wx: number, wz: number): number {
     const i = (wx & 255) | ((wz & 255) << 8);
     if (this.cKx[i] !== wx || this.cKz[i] !== wz) this.fillColumn(i, wx, wz);
     return i;
@@ -356,6 +374,7 @@ export class WorldGenerator {
     this.cT[i] = t; this.cM[i] = m;
     this.cP[i] = peak; this.cR[i] = rv;
     this.cF[i] = feat; this.cK[i] = fk; this.cL[i] = fluid;
+    if (this.v2) { this.v2.classify(i, hi, feat !== F_NONE); return; }
     const b = this.pickBiome(hi, t + detail * 0.012, m - detail * 0.012, feat === F_VOLCANO ? Math.max(peak, 0.45) : peak, this.rBad);
     this.cB[i] = b;
     this.cV[i] = this.pickVariant(b, hi, t, m, this.rVn, this.rBad, wx, wz);
@@ -364,6 +383,7 @@ export class WorldGenerator {
   /** Base terrain height of a column from the climate fields (no landforms);
    *  climate side outputs land in the r* scratch fields. */
   private rawColumn(wx: number, wz: number): number {
+    if (this.v2) return this.v2.raw(wx, wz);
     const cont = this.continent.fbm(wx * 0.0011, wz * 0.0011, 4);
     const ero = this.erosion.fbm(wx * 0.0021, wz * 0.0021, 3) * 0.5 + 0.5;
     const pv = 1 - Math.abs(this.ridge.fbm(wx * 0.0024, wz * 0.0024, 4));
@@ -461,7 +481,7 @@ export class WorldGenerator {
   }
 
   /** Extra height of a badlands hoodoo (sandstone spire) at this column, 0 if none. */
-  private hoodoo(wx: number, wz: number): number {
+  hoodoo(wx: number, wz: number): number {
     const gx = Math.floor(wx / 9), gz = Math.floor(wz / 9);
     let best = 0;
     for (let dz = -1; dz <= 1; dz++) {
@@ -575,6 +595,7 @@ export class WorldGenerator {
 
   /** Per-column grass/foliage tint multiplier (warm-dry, lush, cold-pale). */
   grassTint(wx: number, wz: number, out: { r: number; g: number; b: number }): void {
+    if (this.v2) { this.v2.tint(wx, wz, out); return; }
     const i = this.slot(wx, wz);
     const t = this.cT[i];
     const m = this.cM[i];
@@ -600,6 +621,12 @@ export class WorldGenerator {
     }
   }
 
+  /** Still water ices over here (cold country, but never a hot spring). */
+  freezes(wx: number, wz: number): boolean {
+    const b = this.biomeAt(wx, wz);
+    return (b === 'snow' || b === 'taiga') && !(this.v2 && this.biomeLabel(wx, wz) === 'hot_springs');
+  }
+
   biomeAt(wx: number, wz: number): BiomeId {
     return BIOMES[this.cB[this.slot(wx, wz)]];
   }
@@ -619,6 +646,8 @@ export class WorldGenerator {
     if (f === F_CRATER) return 'impact_crater';
     if (f === F_SINKHOLE) return 'sinkhole';
     const h = this.cH[i];
+    const wide = this.v2?.label(i);
+    if (wide) return wide;
     if (this.cR[i] > 0.3 && h < SEA_LEVEL) return 'river';
     if (h < SEA_LEVEL - 14) return 'deep_ocean';
     if (h < SEA_LEVEL - 4 && this.cB[i] !== SWAMP) return 'ocean';
@@ -642,16 +671,21 @@ export class WorldGenerator {
     return Math.max(Math.abs(h - a), Math.abs(h - b), Math.abs(h - c), Math.abs(h - d));
   }
   /** set by slopeAt: how far the lowest 4-neighbour sits below the column */
-  private sDrop = 0;
+  sDrop = 0;
 
   // surface-rule outputs (scratch, avoids allocating per column)
-  private sTop = 0;
-  private sFill = 0;
-  private sDepth = 0;
-  private sUnder = 0;
-  private sUnderDepth = 0;
+  sTop = 0;
+  sFill = 0;
+  sDepth = 0;
+  sUnder = 0;
+  sUnderDepth = 0;
   /** filler follows the badlands strata table instead of sFill */
-  private sBands = false;
+  sBands = false;
+  /** filler and deep rock follow the mountain strata (version 2) */
+  sStrata = false;
+  /** version 2 rules, or null in version-1 worlds */
+  readonly v2: TerrainV2 | null;
+  private readonly pal: typeof PALETTE_V1;
 
   /** badlands strata by height: a seeded table of 1-3 block bands */
   private bandTable: Uint16Array | null = null;
@@ -668,7 +702,7 @@ export class WorldGenerator {
       const tab = new Uint16Array(64);
       let k = 0;
       while (k < 64) {
-        const id = BADLANDS_BANDS[Math.floor(rnd() * BADLANDS_BANDS.length)];
+        const id = this.pal.BANDS[Math.floor(rnd() * this.pal.BANDS.length)];
         const n = 1 + Math.floor(rnd() * 3);
         for (let j = 0; j < n && k < 64; j++) tab[k++] = id;
       }
@@ -679,7 +713,11 @@ export class WorldGenerator {
 
   /** Pick top / filler / under-layer blocks for a column from biome, altitude,
    *  slope and a couple of patch noises. Pure function of the column. */
-  private surfaceRule(wx: number, wz: number): void {
+  surfaceRule(wx: number, wz: number): void {
+    this.baseSurface(wx, wz);
+    this.v2?.surface(wx, wz);
+  }
+  private baseSurface(wx: number, wz: number): void {
     const i = this.slot(wx, wz);
     const h = this.cH[i], b = this.cB[i], t = this.cT[i], peak = this.cP[i];
     const slope = this.slopeAt(wx, wz, h);
@@ -724,8 +762,8 @@ export class WorldGenerator {
       this.sBands = true;
       this.sDepth = Math.max(4, h - SEA_LEVEL + 8);
       if (steep || slope >= 2) this.sTop = this.bandAt(wx, h, wz);
-      else if (h > SEA_LEVEL + 16) this.sTop = pat > 0.1 ? B.GRASS : r < 0.5 ? B.DIRT : RED_SAND;
-      else { this.sTop = RED_SAND; this.sDepth = Math.max(4, h - SEA_LEVEL + 8); }
+      else if (h > SEA_LEVEL + 16) this.sTop = pat > 0.1 ? B.GRASS : r < 0.5 ? B.DIRT : this.pal.RED_SAND;
+      else { this.sTop = this.pal.RED_SAND; this.sDepth = Math.max(4, h - SEA_LEVEL + 8); }
       return;
     }
     if (b === DESERT) {
@@ -764,7 +802,7 @@ export class WorldGenerator {
     }
     if (b === TAIGA && pat > (v === V_OLD_TAIGA ? 0.1 : 0.55) && slope <= 1) this.sTop = B.DIRT; // bare needle-litter patches
     if (v === V_SAVANNA && pat > 0.5 && r < 0.6) this.sTop = B.DIRT; // coarse, sun-cracked patches
-    if (v === V_DARK && pat > 0.45 && r < 0.5) this.sTop = MOSS;
+    if (v === V_DARK && pat > 0.45 && r < 0.5) this.sTop = this.pal.MOSS;
     if (b === SWAMP && h <= SEA_LEVEL && pat < -0.2) this.sTop = B.DIRT; // mud flats at the waterline
     // highland soil is a thin skin: where a step face is exposed, show rock
     // under the turf instead of brown dirt bands
@@ -775,6 +813,7 @@ export class WorldGenerator {
   }
 
   findSpawn(): { x: number; y: number; z: number } {
+    if (this.v2) return this.v2.findSpawn();
     const isGood = (wx: number, wz: number): number | null => {
       const h = this.heightAt(wx, wz);
       const biome = this.biomeAt(wx, wz);
@@ -865,6 +904,7 @@ export class WorldGenerator {
   /** Which ore (if any) a 4x4x4 cell hosts, banded by the cell's mid height;
    *  rarer and deeper toward the top of the list. */
   private pickOre(cx: number, cy: number, cz: number): number {
+    if (this.v2) return this.v2.ore(cx, cy, cz);
     const y = cy * 4 + 2;
     const roll = hash3(this.seed ^ 0x0e51, cx, cy, cz);
     let acc = 0;
@@ -888,7 +928,7 @@ export class WorldGenerator {
     const id = this.oreId;
     if (!id) return 0;
     // vein ellipsoid inside the cell (bigger for common ores)
-    const big = id === B.COAL_ORE ? 1.35 : id === B.IRON_ORE ? 1.15 : 1;
+    const big = id === B.COAL_ORE ? 1.35 : id === B.IRON_ORE || id === B.COPPER_ORE ? 1.15 : id === B.EMERALD_ORE ? 0.7 : 1;
     const ex = cx * 4 + 0.5 + hash3(this.seed ^ 0x0e52, cx, cy, cz) * 3;
     const ey = cy * 4 + 0.5 + hash3(this.seed ^ 0x0e53, cx, cy, cz) * 3;
     const ez = cz * 4 + 0.5 + hash3(this.seed ^ 0x0e54, cx, cy, cz) * 3;
@@ -930,7 +970,7 @@ export class WorldGenerator {
         const underFrom = fillFrom - this.sUnderDepth, under = this.sUnder;
         // caves may breach dry surface (hillside entrances) but never near water;
         // big caverns stay a few blocks down so they don't swallow meadows
-        const tunnelCeil = h < SEA_LEVEL + 2 ? h - 8 : h;
+        const tunnelCeil = h < SEA_LEVEL + 2 ? h - 8 : this.v2 ? this.v2.caveRoof(wx, wz, h) : h;
         const cavernCeil = h - 7;
         // ravine: a deep open slot. Only on dry land; the floor rises toward the
         // rim (high rvFloor at the edges) so the walls step down into a canyon.
@@ -939,6 +979,7 @@ export class WorldGenerator {
         this.caveColumn(x, z, ny);
         const bandOff = this.sBands ? this.bandOffset(wx, wz) : 0;
         const bands = this.sBands;
+        const v2 = this.v2, strata = !!v2 && this.sStrata;
         // underground regions: flooded cavern lakes, and lush pockets (moss,
         // grass, hanging leaves, glow clusters) under humid country
         const ln = this.lush.noise(wx * 0.014 + 77.1, wz * 0.014 - 31.9);
@@ -960,10 +1001,10 @@ export class WorldGenerator {
           }
           let id: number;
           if (y === h) id = top;
-          else if (y > fillFrom) id = bands ? this.bandRow(y + bandOff) : fill;
+          else if (y > fillFrom) id = bands ? this.bandRow(y + bandOff) : strata && fill === B.STONE ? v2!.rockRow(y, wx, wz) : fill;
           else if (y > underFrom) id = under;
           else {
-            id = B.STONE;
+            id = !v2 ? B.STONE : strata && y > SEA_LEVEL + 4 ? v2.rockRow(y, wx, wz) : v2.rock(wx, y, wz);
             const ore = this.oreAt(wx, y, wz);
             if (ore) id = ore;
             else {
@@ -978,20 +1019,24 @@ export class WorldGenerator {
         for (let y = h + 1; y <= SEA_LEVEL; y++) chunk.setRaw(x, y, z, B.WATER);
         const lavaTop = this.cL[this.slot(wx, wz)];
         for (let y = h + 1; y <= lavaTop; y++) chunk.setRaw(x, y, z, B.LAVA); // volcano crater lake
-        if (lushCol) this.lushColumn(chunk, x, z, wx, wz, h);
+        for (let y = h + 1; y <= -lavaTop; y++) chunk.setRaw(x, y, z, B.WATER); // hot-spring basin
+        if (v2) v2.caves(chunk, x, z, wx, wz, h);
+        else if (lushCol) this.lushColumn(chunk, x, z, wx, wz, h);
       }
     }
     this.decorateLandforms(chunk, bx, bz);
+    this.v2?.decorate(chunk, bx, bz);
 
     // --- vegetation: trees, bushes, fallen logs ---------------------------
     // Candidates within a 6-block margin are visited in world order, so a
     // crown that straddles a border is written identically by both chunks.
-    const TM = 6;
+    const TM = this.v2 ? 8 : 6; // (the new trees reach further)
     for (let z = -TM; z < CZ + TM; z++) {
       for (let x = -TM; x < CX + TM; x++) {
         const wx = bx + x, wz = bz + z;
         const r = hash2(this.seed ^ 0x7777, wx, wz);
         if (r >= 0.09) continue; // above every biome's density: cheap early out
+        if (this.v2?.plant(chunk, wx, wz, r)) continue;
         this.plantAt(chunk, wx, wz, r);
       }
     }
@@ -1000,6 +1045,7 @@ export class WorldGenerator {
     for (let z = 0; z < CZ; z++) {
       for (let x = 0; x < CX; x++) {
         const wx = bx + x, wz = bz + z;
+        if (this.v2?.cover(chunk, x, z, wx, wz)) continue;
         const h = this.heightAt(wx, wz);
         if (h < SEA_LEVEL || h > CY - 12) continue;
         if (chunk.get(x, h + 1, z) !== B.AIR) continue;
@@ -1017,7 +1063,7 @@ export class WorldGenerator {
             const k = Math.max(0, Math.min(MEADOW_FLOWERS.length - 1, Math.floor((tint + 1) * 0.5 * MEADOW_FLOWERS.length)));
             chunk.setRaw(x, h + 1, z, MEADOW_FLOWERS[k]);
           } else if (r < fl + gr) chunk.setRaw(x, h + 1, z, B.TALL_GRASS);
-        } else if (surface === RED_SAND && vr === V_BADLANDS) {
+        } else if (surface === this.pal.RED_SAND && vr === V_BADLANDS) {
           if (r < 0.003 && this.cactusRoom(chunk, x, h, z)) {
             for (let dy = 1; dy <= 1 + Math.floor(hash2(this.seed ^ 0xcac7, wx, wz) * 2); dy++) chunk.setRaw(x, h + dy, z, B.CACTUS);
           } else if (r > 0.975) chunk.setRaw(x, h + 1, z, B.TALL_GRASS); // dead bush (dry tint)
@@ -1086,6 +1132,7 @@ export class WorldGenerator {
     }
     this.placeVillages(chunk, bx, bz);
     this.placeSprings(chunk, bx, bz, maxH);
+    this.v2?.tidy(chunk, maxH);
 
     chunk.computeHeightmap();
     chunk.scanTorches();
@@ -1101,7 +1148,7 @@ export class WorldGenerator {
       if (chunk.get(x, y, z) !== B.AIR) continue;
       const below = chunk.get(x, y - 1, z);
       if (below === B.STONE || below === B.DIRT || below === B.GRAVEL) {
-        chunk.setRaw(x, y - 1, z, MOSS);
+        chunk.setRaw(x, y - 1, z, this.pal.MOSS);
         const r = hash3(S, wx, y, wz);
         if (r < 0.32) chunk.setRaw(x, y, z, B.TALL_GRASS);
         else if (r < 0.36) chunk.setRaw(x, y, z, r < 0.34 ? B.POPPY : B.DANDELION);
@@ -1192,7 +1239,7 @@ export class WorldGenerator {
             for (let dy = -n; dy <= n; dy++) {
               const d = Math.hypot(dx, dy * 1.1, dz) + hash3(S ^ 0x6e12, cx + dx, cy + dy, cz + dz) * 0.5;
               if (d > R + 0.3) continue;
-              const id = d < R - 2.4 ? B.AIR : d < R - 1.4 ? B.AMETHYST_ORE : d < R - 0.5 ? CALCITE : B.COBBLE;
+              const id = d < R - 2.4 ? B.AIR : d < R - 1.4 ? this.pal.GEODE : d < R - 0.5 ? this.pal.CALCITE : this.pal.GEODE_RIND;
               this.put(chunk, cx + dx, cy + dy, cz + dz, id);
             }
           }
@@ -1456,7 +1503,7 @@ export class WorldGenerator {
   }
 
   /** Big oak: tall trunk, 2-4 rising branches, each ending in a leaf cloud. */
-  private placeBigOak(chunk: Chunk, wx: number, wy: number, wz: number, v: number): void {
+  placeBigOak(chunk: Chunk, wx: number, wy: number, wz: number, v: number): void {
     const height = 7 + Math.floor(v * 4);
     const branches = 2 + Math.floor(hash2(this.seed ^ 0xb1a0, wx, wz) * 3);
     for (let k = 0; k < branches; k++) {
@@ -1526,7 +1573,7 @@ export class WorldGenerator {
   }
 
   /** Conical spruce; `tall` makes a lanky one with a bare lower trunk. */
-  private placeSpruce(chunk: Chunk, wx: number, wy: number, wz: number, height: number, tall: boolean): void {
+  placeSpruce(chunk: Chunk, wx: number, wy: number, wz: number, height: number, tall: boolean): void {
     const start = tall ? Math.floor(height * 0.35) : 2;
     for (let dy = start; dy <= height + 1; dy++) {
       let rad: number;
@@ -1601,7 +1648,7 @@ export class WorldGenerator {
   }
 
   /** Short, wide oak with drooping leaves for swamp edges. */
-  private placeSwampTree(chunk: Chunk, wx: number, wy: number, wz: number, height: number): void {
+  placeSwampTree(chunk: Chunk, wx: number, wy: number, wz: number, height: number): void {
     for (let dy = 0; dy < height; dy++) this.put(chunk, wx, wy + dy, wz, B.LOG);
     for (let dy = height - 2; dy <= height + 1; dy++) {
       const rad = dy >= height ? 2 : 3;
@@ -1683,10 +1730,10 @@ export class WorldGenerator {
   }
 
   /** Huge mushroom: a pale stem under a red domed cap (or a flat brown one). */
-  private placeHugeMushroom(chunk: Chunk, wx: number, wy: number, wz: number, v: number): void {
+  placeHugeMushroom(chunk: Chunk, wx: number, wy: number, wz: number, v: number): void {
     const red = v < 0.55;
     const H = 5 + Math.floor(v * 4) % 3;
-    for (let dy = 0; dy < H; dy++) this.put(chunk, wx, wy + dy, wz, MUSHROOM_STEM);
+    for (let dy = 0; dy < H; dy++) this.put(chunk, wx, wy + dy, wz, this.pal.MUSHROOM_STEM);
     if (red) {
       // dome: 5x5 ring hanging down the sides, 3x3 cap on top
       for (let dy = -3; dy <= 0; dy++) {
@@ -1696,7 +1743,7 @@ export class WorldGenerator {
             if (dy < 0 && Math.abs(dx) < 2 && Math.abs(dz) < 2) continue; // hollow skirt
             if (dy < 0 && Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
             const spot = hash3(this.seed ^ 0x3a5f, wx + dx, wy + dy, wz + dz) < 0.12;
-            this.put(chunk, wx + dx, wy + H + dy, wz + dz, spot ? B.QUARTZ_BLOCK : RED_CAP);
+            this.put(chunk, wx + dx, wy + H + dy, wz + dz, spot && !this.v2 ? B.QUARTZ_BLOCK : this.pal.RED_CAP);
           }
         }
       }
@@ -1705,7 +1752,7 @@ export class WorldGenerator {
       for (let dx = -3; dx <= 3; dx++) {
         for (let dz = -3; dz <= 3; dz++) {
           if (Math.abs(dx) === 3 && Math.abs(dz) === 3) continue;
-          this.put(chunk, wx + dx, wy + H, wz + dz, BROWN_CAP);
+          this.put(chunk, wx + dx, wy + H, wz + dz, this.pal.BROWN_CAP);
         }
       }
     }
@@ -1858,7 +1905,9 @@ export class WorldGenerator {
     // the plaza needs gentle ground
     const [plo, phi] = this.groundRange(cx - 5, cz - 5, 11, 11);
     if (phi - plo > 4 || plo <= SEA_LEVEL) return null;
-    const style = b === DESERT ? STYLE_DESERT : b === TAIGA || b === SNOW ? STYLE_SPRUCE : STYLE_OAK;
+    const vr = this.v2 ? this.cV[this.slot(cx, cz)] : 0;
+    if (vr === V_HOT || vr === V_MUSHROOM) return null; // (never in version-1 worlds)
+    const style = b === DESERT ? STYLE_DESERT : b === TAIGA || b === SNOW ? STYLE_SPRUCE : vr === V_CHERRY ? STYLE_CHERRY : vr === V_AUTUMN ? STYLE_MAPLE : STYLE_OAK;
     const rnd = mulberry32((S ^ Math.imul(gx, 73856093) ^ Math.imul(gz, 19349663)) | 0);
     const v: Village = { cx, cz, style, pieces: [], roads: [], minX: cx - 5, maxX: cx + 5, minZ: cz - 5, maxZ: cz + 5 };
     const taken: number[][] = [[cx - 4, cz - 4, cx + 4, cz + 4]]; // occupied rects x0,z0,x1,z1
@@ -2332,8 +2381,9 @@ export class WorldGenerator {
       const b = this.biomeIdx(ox + 3, oz + 3);
       const [lo, hi] = this.groundRange(ox, oz, sx, sz);
       if (lo > SEA_LEVEL && hi - lo <= 4 && hi <= SEA_LEVEL + 34 && b !== SWAMP && b !== MOUNTAINS &&
-        !this.blocked(ox, oz, 12)) {
-        const st = b === DESERT ? STYLE_DESERT : b === TAIGA || b === SNOW ? STYLE_SPRUCE : STYLE_OAK;
+        !this.blocked(ox, oz, 12) && !this.v2?.wild(ox + 3, oz + 3)) {
+        const vr = this.cV[this.slot(ox + 3, oz + 3)];
+        const st = b === DESERT ? STYLE_DESERT : b === TAIGA || b === SNOW ? STYLE_SPRUCE : vr === V_CHERRY ? STYLE_CHERRY : vr === V_AUTUMN ? STYLE_MAPLE : STYLE_OAK;
         this.clearTrees(chunk, ox - 2, oz - 2, ox + sx + 1, oz + sz + 1, lo);
         this.buildHouse(chunk, { kind: 'house', x0: ox, z0: oz, sx, sz, y: Math.ceil((lo + hi) / 2), side, v: roll(0xbef1) }, st);
       }
