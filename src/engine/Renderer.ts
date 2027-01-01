@@ -19,6 +19,7 @@ import { ENV } from './gfx/Env';
 import { CHUNK_VERT, CHUNK_FRAG } from './gfx/TerrainShader';
 import { WATER_VERT, WATER_FRAG } from './gfx/WaterShader';
 import { Sky } from './gfx/Sky';
+import { LAMP } from './gfx/Palette';
 import { SunShadow } from './gfx/SunShadow';
 import { Post } from './gfx/Post';
 import { patchLambert, setLitDefines } from './gfx/LitPatch';
@@ -98,7 +99,6 @@ const DEG = Math.PI / 180;
 // little forward tip so the top and two sides show.
 /** the hand's own key light, from the upper left of the view */
 const HAND_KEY = new THREE.Vector3(-0.45, 0.8, 0.65);
-const TORCH_LIGHT = new THREE.Color(1.12, 0.8, 0.47);
 const SOUL_LIGHT = new THREE.Color(0.42, 0.86, 1.0);
 const SWING_TIME = 0.28;
 const ARM_POS = new THREE.Vector3(0.44, -0.45, -0.82);
@@ -324,10 +324,6 @@ export class Renderer {
 
     this.shadows = new SunShadow(this.three, atlas.texture);
     this.sky = new Sky(this.scene, this.three.getPixelRatio());
-    // water reflects the same cloud layer (same map, color and drift)
-    this.waterMat.uniforms.uCloudMap.value = this.sky.cloudMap;
-    this.waterMat.uniforms.uCloudCol.value = this.sky.cloudCol;
-    this.waterMat.uniforms.uCloudInfo.value = this.sky.cloudInfo;
 
     // held-item overlay: soft sky fill + a key light from the upper left so the
     // extruded pixel edges read as 3D
@@ -522,9 +518,6 @@ export class Renderer {
         uStillRect: { value: new THREE.Vector4() },
         uFlowRect: { value: new THREE.Vector4() },
         uWaterLum: { value: 0.1 },
-        uCloudMap: { value: null },
-        uCloudCol: { value: new THREE.Color(1, 1, 1) },
-        uCloudInfo: { value: new THREE.Vector3(0, 0, 0) },
       },
       vertexShader: WATER_VERT,
       fragmentShader: WATER_FRAG,
@@ -556,6 +549,9 @@ export class Renderer {
     for (let i = 0; i < d.length; i += 4) sum += 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]);
     u.uWaterLum.value = Math.max(0.01, sum / (w * h));
   }
+
+  /** how far the land is drawn before it is all haze (blocks) */
+  get viewReach(): number { return this.viewFar; }
 
   setViewDistance(chunks: number): void {
     const d = chunks * 16;
@@ -715,7 +711,7 @@ export class Renderer {
     e.uTime.value = elapsed;
     // torch light: warm with a subtle flicker
     const flick = 0.98 + 0.02 * Math.sin(elapsed * 9.3) + 0.012 * Math.sin(elapsed * 23.1 + 1.3);
-    e.uTorchCol.value.copy(TORCH_LIGHT).multiplyScalar(flick);
+    e.uTorchCol.value.copy(LAMP).multiplyScalar(flick);
     e.uSoulCol.value.copy(SOUL_LIGHT).multiplyScalar(0.97 + 0.03 * Math.sin(elapsed * 5.1 + 0.7));
 
     if (isNether) {
@@ -779,7 +775,7 @@ export class Renderer {
     this.tmpV.y = 0;
     if (this.tmpV.lengthSq() < 1e-6) this.tmpV.set(1, 0, 0);
     this.tmpV.normalize();
-    this.skyColorCPU(this.tmpV, this.fog.color).lerp(CAVE_FOG, cave);
+    this.farColorCPU(this.tmpV, this.fog.color).lerp(CAVE_FOG, cave);
     this.setGrade(this.sky.dayK, weatherDark, false);
     return light;
   }
@@ -832,17 +828,14 @@ export class Renderer {
     g.rays.copy(ENV.uGlow.value).lerp(this.tmpC.setRGB(1, 1, 1), 0.35).multiplyScalar(Math.max(0, k));
   }
 
-  /** CPU mirror of the GLSL skyColor(), for three's entity fog. */
-  private skyColorCPU(d: THREE.Vector3, out: THREE.Color): THREE.Color {
+  /** CPU mirror of the GLSL farColor(), for three's entity fog. */
+  private farColorCPU(d: THREE.Vector3, out: THREE.Color): THREE.Color {
     const e = this.env, p = e.uSkyP.value;
-    const q = 1 - Math.max(0, Math.min(1, d.y));
-    out.copy(e.uHorizon.value).lerp(e.uZenith.value, 1 - q * q * q);
-    const sd = d.dot(e.uSunDir.value), s2 = Math.max(0, sd) ** 2;
-    out.lerp(e.uGlow2.value, p.w * (1 - smooth(-0.05, 0.6, d.y)) * (0.3 + 0.35 * (sd + 1) * (sd + 1) * 0.5));
-    out.lerp(e.uGlow.value, Math.min(0.92, p.x * (s2 * s2 * s2 * 0.85 + s2 * 0.14) * (1 - smooth(-0.1, 0.45, d.y))));
-    out.lerp(e.uMistCol.value, p.z * (1 - smooth(0, 0.32, d.y)));
-    if (p.y > 0) out.lerp(e.uFlatCol.value, p.y);
-    return out;
+    if (p.y > 0) return out.copy(e.uFlatCol.value);
+    const s = Math.max(0, d.dot(e.uSunDir.value)), s2 = s * s, s8 = s2 ** 4, r = e.uRampP.value;
+    const k = Math.min(Math.abs(d.y) * (d.y > 0 ? 2.8 : 2.2), 1), up = k * (2 - k);
+    return out.copy(e.uFarLand.value).lerp(e.uRamp.value[6], 0.32 * (1 - up)).lerp(e.uRamp.value[6], r.z * s2 * s2 * (1 - 0.5 * k))
+      .lerp(e.uGlow.value, Math.min(r.w * (s2 * 0.1 + s2 * s2 * 0.16 + s8 * 0.34 + s8 ** 4 * 0.4) * (1 - 0.6 * Math.min(1, Math.max(0, d.y * 1.4))), 0.9) * 0.6).lerp(e.uMistCol.value, p.z * 0.8);
   }
 
   /** Light the hand like the place it is in: sky fill, sun or moon from its
@@ -1354,6 +1347,7 @@ export class Renderer {
     const gl = this.three;
     gl.info.reset();
     this.shadows.update(this.camera.position, this.creatures, m !== 'lava' && flat === 0);
+    if (m === 'air') this.sky.paint(gl);
     const target = this.postOn ? this.post!.begin() : null;
     // (from the air nobody sees the water's far side; a phone needn't draw it)
     this.waterBackMat.visible = !this.phone || m === 'water';

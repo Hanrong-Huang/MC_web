@@ -48,6 +48,15 @@ export const DITHER_GLSL = /* glsl */ `
 // 4x4 ordered (Bayer) dither for the chunk fade-in (stays in the opaque pass)
 float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
 float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
+// Light laid down in tones, like the title's sky and the glow round its fire: each
+// texel of a block leans to one tone or the next, just enough to give a soft shade the
+// grain of the texels it falls on. Fades out where texels get small.
+vec3 toned(vec3 light, vec2 texel, float far) {
+  // (even steps of a seventh, so the dark is stitched as finely as the day)
+  float l = log2(max(max(light.r, max(light.g, light.b)), 0.004)) * 5.2, f = floor(l);
+  float q = f + step(1.0 - bayer4(mod(texel, 4.0)), clamp((l - f - 0.5) * 1.5 + 0.5, 0.0, 0.999));
+  return light * exp2((q - l) / 5.2 * 0.8 * (1.0 - smoothstep(14.0, 34.0, far)));
+}
 `;
 
 // SURFACE: what the material map (Materials.ts) adds, near the eye only.
@@ -187,7 +196,14 @@ void main() {
     float th = max(dot(toV, uKeyDir) / max(dist, 0.001), 0.0);
     nl += th * th * th * uLightP.w * (1.0 - lava);
   }
-  float ao = mix(1.0, k, 0.55);
+  float ao = mix(1.0, k, 0.68);
+  // slow drift of hue and tone across big surfaces, so a meadow or a cliff never tiles
+  float drift = sin(wp.x * 0.37 + wp.z * 0.21) + sin(wp.z * 0.43 - wp.x * 0.17 + 1.7);
+  // the shadows of clouds wander over the land, soft-edged and wide
+  if (nl * uLightP.w > 0.01 && sky > 0.5) {
+    vec2 cw = wp.xz + vec2(uTime * 1.3, uTime * 0.5);
+    nl *= 1.0 - 0.5 * uLightP.w * smoothstep(0.25, 1.25, sin(cw.x * 0.043 + drift * 0.22) + sin(cw.y * 0.052 - cw.x * 0.019));
+  }
   vKey = vec3(nl * ao * smoothstep(0.06, 0.3, sky), nl * ao * smoothstep(0.3, 0.92, sky), length(toV.xz));
 
   // sky fill: cooler and brighter from above, warm bounce from below; the two
@@ -201,7 +217,8 @@ void main() {
 #ifndef LITE
   if (torch > 0.02) bc = blockColor(wp.xyz + (plant ? vec3(0.0) : N * 0.5), bc);
 #endif
-  lit += bc * (torch * (1.0 - 0.62 * sky * uLightP.x));
+  // (lamplight carries a little further than the light level says, and warms as it thins)
+  lit += bc * mix(vec3(1.12, 0.86, 0.66), vec3(1.0), min(torch * 1.6, 1.0)) * (torch * (1.55 - 0.55 * torch) * (1.0 - 0.62 * sky * uLightP.x));
   if (uNetherGlow.a > 0.0) {
     // the lava sea lights the Nether from below: strongest on faces turned down
     // toward it (so the cavern roof glows), plus a faint bounce everywhere
@@ -213,13 +230,9 @@ void main() {
   }
   vLit = max(lit, uAmbient * (0.55 + 0.45 * k));
 
-  // slow drift of hue across big surfaces, so a meadow or a cliff never tiles
   vTint = atint * (0.2 + 0.8 * min(beat, 1.0));
-  if (lava < 0.5) {
-    float n = sin(wp.x * 0.37 + wp.z * 0.21) + sin(wp.z * 0.43 - wp.x * 0.17 + 1.7) + sin((wp.x + wp.z) * 0.093 + wp.y * 0.41);
-    vTint *= 1.0 + n * vec3(0.026, 0.012, -0.022);
-  }
-  vMat = vec4(lava, rings > 0.5 ? -max(N.y, 0.0) : emit, (N.y > 0.5 ? 1.0 : 0.4) * max(sky, 0.25), torch * (1.0 - 0.8 * sky * uLightP.x));
+  if (lava < 0.5) { vTint *= 1.0 + drift * vec3(0.036, 0.015, -0.025); vLit *= 1.0 + drift * 0.04; }
+  vMat = vec4(lava, rings > 0.5 ? -max(N.y, 0.0) : emit * (1.0 - 0.7 * sky * uLightP.x), (N.y > 0.5 ? 1.0 : 0.4) * max(sky, 0.25), torch * (1.0 - 0.8 * sky * uLightP.x));
 
   gl_Position = projectionMatrix * viewMatrix * wp;
   gl_Position.xy += underwaterWobble(gl_Position, uTime) * uUnder;
@@ -365,6 +378,7 @@ void main() {
   light *= clamp(1.0 + dot(tilt, up) * 0.95 * min(vMat.w * 1.6, 1.0), 0.35, 1.8);
 #endif
   light += uKeyCol * key * raised;
+  light = toned(light, floor(vUv2 * vec2(256.0, 1024.0)), vKey.z);
   vec3 base = tex.rgb * vTint * (1.0 - 0.15 * sf.metal * sf.gloss * near) * (1.0 - 0.45 * sf.puddle * near);
   vec3 col = base * light;
   if (near > 0.0 && sf.gloss > 0.02) {
@@ -398,7 +412,7 @@ void main() {
 #ifdef SHADOWS
   light += uKeyCol * key;
 #endif
-  vec3 col = tex.rgb * vTint * light;
+  vec3 col = tex.rgb * vTint * toned(light, floor(vUv2 * vec2(256.0, 1024.0)), vKey.z);
 #endif
   if (vMat.x > 0.5) col = lavaColor(wdx, wdy); // self-lit, animated, follows its flow
   else if (vMat.y > 0.05) {
