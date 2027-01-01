@@ -938,7 +938,7 @@ html:not(.touch-ui) .adv-toast.show ~ .hint-card, html:not(.touch-ui) #app:has(.
 .le-item.clash::after { border-color: var(--berry); }
 .le-item.drag { cursor: grabbing; }
 .le-ghost { position: absolute; border: 2px dashed rgba(244,234,212,0.25); color: rgba(244,234,212,0.45); font-size: 12px; display: flex; align-items: center; justify-content: center; }
-.le-hotbar { left: calc(50% + var(--belt-x, 0px)); bottom: calc(5px + var(--sb)); width: calc(428px * var(--gui)); height: calc(128px * var(--gui)); transform: translateX(-50%); }
+.le-hotbar { left: calc(50% + var(--belt-x, 0px)); bottom: calc(5px + var(--sb)); width: calc(444px * var(--gui)); height: calc(128px * var(--gui)); transform: translateX(-50%); }
 .le-map { right: calc(8px + var(--sr)); top: calc(8px + var(--st)); width: 88px; height: 88px; }
 .le-panel { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); width: 300px; padding: 0 4px; z-index: 1; display: flex; flex-direction: column; gap: 2px; overflow: visible; }
 .le-hint { font-size: 12px; color: var(--muted); min-height: 17px; }

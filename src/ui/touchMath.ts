@@ -206,10 +206,10 @@ export function placeControl(id: Any, scr: Screen, set: LayoutSettings, layout: 
  *  screen's bottom edge (l, r, low, high), and the air each needs to a thumb's control. Mirrored for left-handers:
  *  what is only looked at stands away from the buttons, the bag at the end toward them, well clear of them. */
 export const beltParts = (leftHanded: boolean): [number, number, number, number, number][] => ([
-  [-214, 214, -1, 55, 8],    // nine slots
-  [-214, 214, 55, 72, 8],    // experience
-  [-200, 72, 72, 128, 8],    // health, armour, food, breath
-  [154, 214, 72, 128, 24],   // the bag
+  [-222, 222, -1, 55, 8],    // nine slots
+  [-222, 222, 55, 72, 8],    // experience
+  [-208, 64, 72, 128, 8],    // health, armour, food, breath
+  [162, 222, 72, 128, 25],   // the bag
 ] as [number, number, number, number, number][]).map(([l, r, lo, hi, air]) => (leftHanded ? [-r, -l, lo, hi, air] : [l, r, lo, hi, air]));
 /** Where the belt goes: as large as it can be up to `want`, and as near the middle, clear of the thumbs'
  *  controls. (Something of the player's own put right on it: as it was.) */
@@ -224,7 +224,7 @@ export function placeBelt(want: number, scr: Screen, set: LayoutSettings, layout
   for (let k = want; k >= 0.56; k -= 0.01) for (let d = 0; d <= (scr.w > scr.h ? 150 : 0); d += 2) for (const x of d ? [-d, d] : [0]) if (clear(k, mid + x)) return { k, x };
   if (Object.keys(layout).length || scr.h > scr.w) return { k: want, x: 0 };
   // (a tiny screen and big buttons: small, and right beside Attack)
-  const edge = Math.min(...spots.filter((p) => !p.round && p.cx > mid === !set.leftHanded).map((p) => (p.cx - mid) * (set.leftHanded ? -1 : 1) - p.w / 2)), x = (edge - 24 - 214 * 0.56) * (set.leftHanded ? -1 : 1);
+  const edge = Math.min(...spots.filter((p) => !p.round && p.cx > mid === !set.leftHanded).map((p) => (p.cx - mid) * (set.leftHanded ? -1 : 1) - p.w / 2)), x = (edge - 25 - 222 * 0.56) * (set.leftHanded ? -1 : 1);
   return { k: 0.56, x: Math.round(x) };
 }
 

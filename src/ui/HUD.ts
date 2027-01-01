@@ -619,7 +619,7 @@ export class HUD {
     else if (h < 640) v = 0.9;
     else if (h > 1150 && w > 1700) v = 1.25;
     // touch: the nine slots must fit a phone held upright, and the bag over them keep under the thumb's buttons
-    if (touchUI()) v = Math.min(h < 460 ? Math.max(v, w < 700 ? 0.87 : 0.9) : v, (w - 10) / 430, w < h && w < 600 ? 0.84 : 9);
+    if (touchUI()) v = Math.min(h < 460 ? Math.max(v, w < 700 ? 0.87 : 0.9) : v, (w - 10) / 446, w < h && w < 600 ? 0.84 : 9);
     return v;
   }
 
