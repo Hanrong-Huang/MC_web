@@ -15,7 +15,7 @@ import { buildOrbRig, disposeOrb, fitFigurine, orbSkin, ORB_GLOW, ORB_IDLE_GLOW,
 import { isOrb } from './pets/items';
 import { MobModels } from './MobModels';
 import type { MobKind } from './EntityManager';
-import { ENV, SKY_PAGE } from './gfx/Env';
+import { ENV } from './gfx/Env';
 import { CHUNK_VERT, CHUNK_FRAG } from './gfx/TerrainShader';
 import { WATER_VERT, WATER_FRAG } from './gfx/WaterShader';
 import { Sky } from './gfx/Sky';
@@ -512,7 +512,7 @@ export class Renderer {
   private makeWaterMaterial(): THREE.ShaderMaterial {
     const mat = new THREE.ShaderMaterial({
       uniforms: {
-        ...this.env, uSkyPage: SKY_PAGE,
+        ...this.env,
         map: { value: this.atlas.texture },
         uFade: { value: 1 },
         uStillRect: { value: new THREE.Vector4() },
@@ -834,8 +834,8 @@ export class Renderer {
     if (p.y > 0) return out.copy(e.uFlatCol.value);
     const s = Math.max(0, d.dot(e.uSunDir.value)), s2 = s * s, s8 = s2 ** 4, r = e.uRampP.value;
     const k = Math.min(Math.abs(d.y) * (d.y > 0 ? 2.8 : 2.2), 1), up = k * (2 - k);
-    return out.copy(e.uFarLand.value).lerp(e.uRamp.value[6], 0.5 * (1 - up)).lerp(e.uRamp.value[6], r.z * s2 * s2 * (1 - 0.5 * k))
-      .lerp(e.uGlow.value, Math.min(r.w * (s2 * 0.1 + s2 * s2 * 0.16 + s8 * 0.34 + s8 ** 4 * 0.4) * (1 - 0.6 * Math.min(1, Math.max(0, d.y * 1.4))), 0.9)).lerp(e.uMistCol.value, p.z * 0.8);
+    return out.copy(e.uFarLand.value).lerp(e.uRamp.value[6], 0.32 * (1 - up)).lerp(e.uRamp.value[6], r.z * s2 * s2 * (1 - 0.5 * k))
+      .lerp(e.uGlow.value, Math.min(r.w * (s2 * 0.1 + s2 * s2 * 0.16 + s8 * 0.34 + s8 ** 4 * 0.4) * (1 - 0.6 * Math.min(1, Math.max(0, d.y * 1.4))), 0.9) * 0.6).lerp(e.uMistCol.value, p.z * 0.8);
   }
 
   /** Light the hand like the place it is in: sky fill, sun or moon from its

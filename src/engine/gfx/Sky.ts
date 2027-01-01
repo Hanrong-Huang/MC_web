@@ -6,15 +6,15 @@
 // hour (key light, sky fill, haze) and writes it into the shared ENV uniforms.
 
 import * as THREE from 'three';
-import { ENV, SKY_GLSL, SKY_PAGE } from './Env';
+import { ENV, SKY_GLSL } from './Env';
 import { AWAY, FILL, GLOW, GLOWS, HILLS, HOT, MOON, SEA, SKY, SUN, hour } from './Palette';
 import { Hills } from './Hills';
 import { HIGH, LOW, ROOM } from './SkyPage';
 
 /** The sun's path leans over toward +z, so walls facing north and south get sun too. */
 const TILT = 0.42;
-/** css pixels to one cell of the sky: no coarser than the texels of a block a few steps off */
-const CELL = 1.2;
+/** css pixels to one cell of the sky, about what the title uses */
+const CELL = 2.6;
 /** how high the painted clouds and stars reach, in turns of the sky */
 const CLOUDS = 0.37;
 /** the picture is painted in strips, one a frame, all the time: a round takes about a second or two */
@@ -110,16 +110,22 @@ float vn(vec3 x) {
 }
 // the folds of a hillside: spurs that run down from the crest (a whole number of them to a turn)
 float folds(float az, float down, float k, float seed) {
-  vec2 q = vec2(cos(az), sin(az)) * k;
+  vec2 q = vec2(cos(az) + 2.37, sin(az) + 3.71) * k;
   float n = vn(vec3(q * 9.0, seed + down * 7.0)) - 0.5;
   // spurs fan out to either side as they come down
   float a = vn(vec3(q * 15.0 + n * 1.6, seed + 3.0 + down * 9.0)), b = vn(vec3(q * 34.0 - n * 2.2, seed + 7.0 + down * 21.0));
   return a * 0.68 + b * 0.32;
 }
-vec3 openSky(vec3 c, float th) {
-  // many fine steps: the dither only takes the edge off each
-  float tone = step4(skyTone(c), 5.0, th), k = min(floor(tone), 6.0);
-  return sunGlow(mix(uRamp[int(k)], uRamp[int(k) + 1], tone - k), c);
+vec3 openSky(vec3 c, float az, float cv, float th) {
+  // eight flat tones. Their borders wander, in long strokes, so that none closes into a
+  // ring overhead; the stitches between them thin out as the sky climbs
+  float t = skyTone(c) + (vn(vec3(cos(az) * 2.6 + 11.3, sin(az) * 2.6 + 23.7, cv * 5.0)) - 0.5) * 1.9 * smoothstep(0.15, 0.6, c.y) + (vn(vec3(cos(az) * 9.0 + 31.6, sin(az) * 9.0 + 17.2, cv * 16.0 + 7.0)) - 0.5) * 0.7 * smoothstep(0.05, 0.4, c.y);
+  t = clamp(t, 0.0, 7.0);
+  float f = floor(t), seam = mix(1.9, 9.0, smoothstep(0.25, 0.75, c.y));
+  vec3 col = uRamp[int(min(f + step(1.0 - th, clamp((t - f - 0.5) * seam + 0.5, 0.0, 0.999)), 7.0))];
+  // the glow round the sun, laid on in rings of a brush's width
+  float s = max(dot(c, uSunDir), 0.0), s2 = s * s, s4 = s2 * s2, s8 = s4 * s4, s32 = s8 * s8 * s8 * s8;
+  return mix(col, uGlow, min(step4(uRampP.w * (s8 * 0.22 + s32 * 0.5), 9.0, th), 0.9));
 }
 void main() {
   // which cell: square ones all the way up (the row counts like a sea chart's),
@@ -133,7 +139,7 @@ void main() {
   vec3 c = vec3(cos(az) * ch, 1.0 - 2.0 / (ev * ev + 1.0), sin(az) * ch);
   float th = dither4(cell);
   vec2 pix = vec2(az / unit, cell.y * big);
-  vec3 col = openSky(c, th);
+  vec3 col = openSky(c, az, cv, th);
   float hot = 0.0;
   vec3 h = vec3(-9.0);
   if (uHillP.x > 0.0 && cv < 1.4) h = textureLod(uHills, vec2(az / 6.2831853, 0.5), 0.0).rgb;
@@ -190,16 +196,11 @@ void main() {
       float sa = 1.0 - s;
       if (sa < 0.0017) { col = mix(col, uSunCol, uHillP.z * (sa < 0.0012 ? 1.0 : 0.72)); hot = sa < 0.0012 ? uHillP.z : 0.0; }
     }
-    // --- clouds: shade, body and light, each with its own colour, glowing toward the sun
-    if (paint.r > 0.02) {
-      float l = clamp((paint.r * 255.0 - 30.0) / 225.0, 0.0, 1.0);
-      l = step4(l, 10.0, th);
-      vec3 cc = l < 0.5 ? mix(uCloud[0], uCloud[1], l * 2.0) : mix(uCloud[1], uCloud[2], l * 2.0 - 1.0);
-      cc = mix(cc, sunGlow(uCloud[2], c) * 1.12, step4(s4 * s4 * uDrift.w * (0.25 + 0.55 * l), 10.0, th));
-      // far off and low down they stand in the same air as everything else
-      cc = mix(cc, col, (1.0 - smoothstep(0.02, 0.3, c.y)) * 0.55);
-      col = mix(col, cc, hot > 0.0 ? 0.35 : 1.0);
-      hot *= 0.0;
+    // --- clouds in three flat tones, the nearest to the sun catching fire
+    if (paint.r > 0.1) {
+      vec3 cc = paint.r > 0.9 ? uCloud[2] : paint.r > 0.5 ? uCloud[1] : uCloud[0];
+      col = mix(cc, paint.r > 0.5 ? uRamp[7] * 1.05 : uRamp[6], min(1.0, floor(s4 * uDrift.w * 4.0 + th) / 4.0));
+      hot = 0.0;
     }
   } else if (land) {
     vec3 back = col, feet = farColor(c, uHill[0]);
@@ -212,11 +213,12 @@ void main() {
           float fi = float(i), down = top - cv, tall = max(top - uShore[i], 0.03), up = clamp((cv - uShore[i]) / max(tall, 0.1), 0.0, 1.0);
           // the crest stands clear, the feet are lost in the mist
           float k = smoothstep(0.0, 0.95, up);
-          vec3 t = mix(mix(farColor(c, uHill[i]), back, 0.12 + 0.18 * fi), feet, (1.0 - k) * (0.8 - 0.1 * fi));
+          k = step4(k, 7.0, th);
+          vec3 t = mix(mix(farColor(c, uHill[i]), uRamp[6], 0.04 + 0.08 * fi), feet, (1.0 - k) * (0.8 - 0.1 * fi));
           // spurs and hollows, one side of each toward the sun
           float f0 = folds(az, down, 1.0 + fi * 0.6, fi * 9.0 + 2.0), f1 = folds(az + 0.01 * (side < 0.0 ? -1.0 : 1.0), down - 0.014, 1.0 + fi * 0.6, fi * 9.0 + 2.0);
           float lit = clamp((f0 - f1) * 4.5 * (0.5 + 0.5 * abs(side)) + (f0 - 0.5) * (0.5 + 0.4 * face), -1.0, 1.0);
-          lit = step4(lit * (0.35 + 0.65 * k), 7.0, th) * (1.0 - 0.27 * fi);
+          lit = step4(lit * (0.35 + 0.65 * k), 3.0, th) * (0.7 - 0.2 * fi);
           t *= 1.0 + lit * (lit > 0.0 ? 0.17 : 0.15);
           t += uGlow * max(lit, 0.0) * uHillP.y * 0.16;
           // the last row or two against the sky is half air
@@ -318,7 +320,7 @@ export class Sky {
   private measure(): void {
     const h = typeof window === 'undefined' ? 720 : window.innerHeight, f = h / 2 / Math.tan(35 * Math.PI / 180);
     const cell = CELL * Math.max(1, h / 620); // (a big screen sits further off)
-    const n = Math.max(768, Math.min(2048, Math.round(f * Math.PI * 2 / cell / 32) * 32));
+    const n = Math.max(384, Math.min(1024, Math.round(f * Math.PI * 2 / cell / 32) * 32));
     if (n === this.cells) return;
     this.cells = n;
     (this.mat.uniforms.uPaint.value as THREE.Texture | null)?.dispose();
@@ -329,7 +331,7 @@ export class Sky {
     this.show.uniforms.uCells.value = n;
     this.page?.dispose();
     this.page = new THREE.WebGLRenderTarget(n, rows, { depthBuffer: false, magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter, wrapS: THREE.RepeatWrapping, generateMipmaps: false });
-    this.show.uniforms.uCellsMap.value = SKY_PAGE.value = this.page.texture;
+    this.show.uniforms.uCellsMap.value = this.page.texture;
     this.page.scissorTest = true;
     this.strip = 0;
     this.hurry = true;
@@ -442,11 +444,10 @@ export class Sky {
     const turn = this.cells / (Math.PI * 2);
     this.drift.set(Math.floor(q.elapsed * 0.35 * this.cells / 544), Math.floor(ang * turn), night, 0.25 + 0.75 * low);
     const cl = u.uCloud.value as THREE.Color[];
-    // by day warm white over blue shade; at dusk rose and gold over violet; at night a little paler than the sky
-    const noon = dayK * (1 - low);
-    cl[0].copy(ramp[2]).lerp(ramp[4], 0.3).lerp(this.tmp.setRGB(0.4, 0.55, 0.68), 0.75 * noon);
-    cl[1].copy(ramp[4]).lerp(ramp[5], 0.5).lerp(this.tmp.setRGB(0.74, 0.8, 0.82), 0.8 * noon);
-    cl[2].copy(ramp[6]).lerp(this.tmp.setRGB(0.99, 0.96, 0.88), 0.9 * noon).lerp(ramp[7], 0.3 * low);
+    // by day cream over blue shade; at dusk the embers' colours; at night a little paler than the sky
+    cl[0].copy(ramp[3]).lerp(this.tmp.setRGB(0.47, 0.55, 0.58), 0.55 * dayK * (1 - low)).lerp(ramp[2], 0.25 * low);
+    cl[1].copy(ramp[5]).lerp(this.tmp.setRGB(0.77, 0.77, 0.67), 0.6 * dayK * (1 - low));
+    cl[2].copy(ramp[6]).lerp(this.tmp.setRGB(0.95, 0.9, 0.76), 0.85 * dayK * (1 - low * 0.6));
     if (night > 0) for (let k = 0; k < 3; k++) cl[k].lerp(ramp[k + 2], night * 0.75);
     if (wet > 0) { const g = (0.4 - storm * 0.2) * lvl; for (let k = 0; k < 3; k++) cl[k].lerp(this.tmp.setRGB(g, g * 1.03, g * 1.05).multiplyScalar(0.7 + k * 0.2), wet); }
     if (q.flash > 0) for (const c of cl) c.lerp(FLASH, q.flash);
@@ -545,76 +546,52 @@ export function skyUniforms(): Record<string, THREE.IUniform> {
   };
 }
 
-/** Clouds (r: how much light falls on them, 0 none) and stars (g light, b clock), a full
- *  turn wide. Banks with flat feet low down, heaps higher up, and the long thin streaks
- *  of the title. */
+/** Clouds (r: three tones) and stars (g light, b clock), a full turn wide. Banks with
+ *  flat feet low down, heaps higher up, and the long thin streaks of the title. */
 function paintSky(N: number): THREE.DataTexture {
-  const H = Math.round(N * CLOUDS), d = new Uint8Array(N * H * 4), light = new Float32Array(N * H);
+  const H = Math.round(N * CLOUDS), d = new Uint8Array(N * H * 4), tone = new Uint8Array(N * H);
   let seed = 70231;
   const rnd = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const k = N / 544;
   const at = (x: number, y: number): number => y * N + ((x % N) + N) % N;
   // a level line in the air runs straight past the eye: seen on the chart it bends down to either side
-  const bend = (y0: number, dx: number): number => { const u = Math.PI * 2 / N; return Math.round(Math.asinh(Math.sinh((y0 + 0.5) * u) * Math.cos(dx * u)) / u - y0 - 0.5); };
-  // smooth noise, the same all round
-  const G = 64, grid = new Float32Array(G * G).map(() => rnd());
-  const noise = (x: number, y: number): number => {
-    const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, u = a * a * (3 - 2 * a), w = b * b * (3 - 2 * b);
-    const g = (p: number, q: number): number => grid[((q & 63) << 6) | (p & 63)];
-    return (g(i, j) * (1 - u) + g(i + 1, j) * u) * (1 - w) + (g(i, j + 1) * (1 - u) + g(i + 1, j + 1) * u) * w;
-  };
-  /** a heap of round lumps on a flat foot: big ones, and small ones along their tops */
+  const bend = (y0: number, dx: number): number => { const u = Math.PI * 2 / N; return Math.round((Math.asinh(Math.sinh((y0 + 0.5) * u) * Math.cos(dx * u)) / u - y0 - 0.5) * 0.25); };
+  const B = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  const bayer = (x: number, y: number): number => (B[(y & 3) * 4 + (((x % 4) + 4) & 3)] + 0.5) / 16;
+  /** a heap of round lumps on a flat foot */
   const heap = (cx: number, y0: number, w: number, h: number, rag: number): void => {
-    const lumps: [number, number, number][] = [], n = 3 + Math.floor(w / k / 11), nx = rnd() * 64;
-    for (let i = 0; i < n; i++) { const t = (i + 0.2 + rnd() * 0.6) / n, mid = Math.sin(Math.PI * Math.min(0.96, Math.max(0.04, t))); lumps.push([(t - 0.5) * w, h * (0.35 + 0.65 * rnd()) * mid ** 0.8, (0.11 + rnd() * 0.11) * w + 3 * k]); }
-    const half = Math.ceil(w * 0.62), tops = new Float32Array(half * 2 + 1);
-    const big = (x: number): number => { let t = 0; for (const [lx, lh, lr] of lumps) { const q = 1 - ((x - lx) / lr) ** 2; if (q > 0) t = Math.max(t, lh * Math.sqrt(q)); } return t; };
-    for (let x = -half; x <= half; x++) {
-      const t = big(x), b1 = Math.abs(noise(nx + x / (4.2 * k), 3) * 2 - 1), b2 = Math.abs(noise(nx + x / (1.7 * k), 9) * 2 - 1);
-      const foot = Math.abs(x) < w * 0.5 - 2 * k ? k * (0.7 + rag * noise(nx + x / (5 * k), 21)) : 0;
-      const thin = Math.min(1, (half - Math.abs(x)) / (7 * k));
-      tops[x + half] = Math.sqrt(thin) * Math.max(t > 0 ? t + Math.min(1, t / (3 * k)) * ((1 - b1) * 1.9 + (1 - b2) * 0.9 - 1.1) * k : 0, foot);
-    }
-    for (let x = -half; x <= half; x++) {
-      const t = Math.round(tops[x + half]), cols = Math.round(cx + x), b0 = y0 + bend(y0, x);
-      // which way the cloud's skin leans here: toward the light on the upper left, or away
-      const lean = (tops[Math.min(half * 2, x + half + Math.round(2 * k))] - tops[Math.max(0, x + half - Math.round(2 * k))]) / (4 * k);
-      for (let y = Math.max(0, -b0); y < t && b0 + y < H; y++) {
-        let own = 99; for (const [lx, lh, lr] of lumps) { const q = 1 - ((x - lx) / lr) ** 2; if (q > 0) { const e = lh * Math.sqrt(q) - y; if (e >= 0 && e < own) own = e; } }
-        const puff = noise(nx + x / (3.4 * k), 30 + y / (2.6 * k)) - 0.5 + (noise(nx + x / (1.3 * k), 40 + y / (1.1 * k)) - 0.5) * 0.45;
-        const v = 0.86 - (t - y) / k * 0.05 - (1 - y / Math.max(3 * k, h * 0.85)) * 0.34 - (x / w) * 0.16 + Math.max(-0.16, Math.min(0.16, lean * 0.22)) + Math.max(0, 1 - own / (3.4 * k)) * 0.24 + puff * 0.3 + (t - y < 1.3 * k ? 0.14 : 0);
-        light[at(cols, b0 + y)] = 0.13 + 0.87 * Math.max(0, Math.min(1, v));
+    const lumps: [number, number, number][] = [], n = 3 + Math.floor(w / 13);
+    for (let i = 0; i < n; i++) { const t = (i + 0.2 + rnd() * 0.6) / n, mid = Math.sin(Math.PI * Math.min(0.96, Math.max(0.04, t))); lumps.push([(t - 0.5) * w, h * (0.35 + 0.65 * rnd()) * mid ** 0.8, (0.11 + rnd() * 0.11) * w + 3]); }
+    for (let x = -Math.ceil(w * 0.62); x <= w * 0.62; x++) {
+      let top = 0;
+      for (const [lx, lh, lr] of lumps) { const q = 1 - ((x - lx) / lr) ** 2; if (q > 0) top = Math.max(top, lh * Math.sqrt(q)); }
+      const foot = Math.abs(x) < w * 0.5 - 2 ? 1 + Math.round(rag * (0.5 + 0.5 * Math.sin(x * 0.21 + cx))) : 0;
+      const t = Math.round(Math.max(top, foot));
+      const b0 = y0 + bend(y0, x);
+      for (let y = Math.max(0, -b0); y < t; y++) {
+        const p = at(Math.round(cx + x), b0 + y); if (b0 + y >= H) continue;
+        // lit along the top, body, shade at the foot; each lump rounds off on its own
+        let own = 9; for (const [lx, lh, lr] of lumps) { const q = 1 - ((x - lx) / lr) ** 2; if (q > 0) { const e = lh * Math.sqrt(q) - y; if (e >= 0 && e < own) own = e; } }
+        const v = 3.35 - (t - y) * 0.2 / k - (1 - y / Math.max(3, h * 0.8)) * 1.0 - (x / w) * 0.45 + (own < 1.6 * k ? 0.45 : own < 3.5 * k ? 0.15 : 0);
+        tone[p] = Math.max(1, Math.min(3, Math.floor(v) + ((v - Math.floor(v) - 0.5) * 2.2 + 0.5 > 1 - bayer(Math.round(cx + x), b0 + y) ? 1 : 0)));
       }
     }
   };
-  /** a thin streak, thick in the middle, combed out toward its ends */
+  /** a thin streak, thick in the middle, broken toward its ends */
   const streak = (cx: number, y: number, n: number, thick: number, c: number): void => {
-    const nx = rnd() * 64;
-    for (let x = 0; x < n; x++) {
-      const mid = Math.sin(x / n * Math.PI), t = mid * thick * (0.55 + 0.9 * noise(nx + x / (9 * k), 5)), yy = y + bend(y, x - n / 2);
-      for (let q = -Math.ceil(t); q <= t; q++) {
-        if (yy + q < 0 || yy + q >= H) continue;
-        const wisp = noise(nx + x / (7 * k), 50 + q / (0.55 * k)) + mid * 0.5 - Math.abs(q) / Math.max(1, t) * 0.35;
-        if (wisp < 0.52) continue;
-        const p = at(Math.round(cx + x + q * 2.5), yy + q);
-        light[p] = Math.max(light[p], 0.2 + 0.8 * Math.max(0, Math.min(1, c + q / Math.max(1, t) * 0.25 + (wisp - 0.8) * 0.5)));
-      }
-    }
+    for (let x = 0; x < n; x++) { const t = Math.round(Math.sin(x / n * Math.PI) * thick); for (let q = 0; q <= t; q++) if (Math.sin(x * 0.37 + cx) + Math.sin(x * 0.13 + cx * 3) > (q === t ? -0.5 : -1.3) - Math.sin(x / n * Math.PI)) tone[at(Math.round(cx + x), Math.max(0, y + bend(y, x - n / 2)) + q)] = q === t && c > 1 ? c : Math.max(1, c - 1); }
   };
   for (let i = 0; i < 16; i++) heap((i + rnd() * 0.8) / 16 * N, Math.round((3 + rnd() * 9) * k), (24 + rnd() * 46) * k, (4 + rnd() * 7) * k, 1);
   for (let i = 0; i < 5; i++) heap((i + 0.15 + rnd() * 0.7) / 5 * N, Math.round((21 + rnd() * 18) * k), (38 + rnd() * 48) * k, (13 + rnd() * 13) * k, 1.4);
-  for (let i = 0; i < 12; i++) streak((i + rnd()) / 12 * N, Math.round((8 + rnd() * rnd() * 52) * k), (30 + rnd() * 64) * k, (1 + rnd() * 1.6) * k, 0.5 + rnd() * 0.3);
-  for (let p = 0; p < N * H; p++) { d[p * 4] = Math.round(light[p] * 255); d[p * 4 + 3] = 255; }
+  for (let i = 0; i < 10; i++) streak((i + rnd()) / 10 * N, Math.round((8 + rnd() * rnd() * 46) * k), (26 + rnd() * 54) * k, rnd() < 0.5 ? 2 : 1, rnd() < 0.6 ? 2 : 3);
+  for (let p = 0; p < N * H; p++) { d[p * 4] = [0, 70, 160, 255][tone[p]]; d[p * 4 + 3] = 255; }
   // stars, a third of them crowded into a band that leans over the sky
-  for (let i = 0; i < 1500; i++) {
+  for (let i = 0; i < N * 1.5; i++) {
     const x = Math.floor(rnd() * N), band = i % 3 === 0;
     const y = band ? Math.round(H * (0.5 + 0.36 * Math.sin(x / N * Math.PI * 2) + (rnd() + rnd() - 1) * 0.16)) : Math.floor(rnd() * H);
-    if (y < 2 || y >= H - 2) continue;
-    const b = rnd(), c = Math.floor(rnd() * 255), g = b > 0.95 ? 255 : b > 0.6 ? 190 : band ? 110 : 145;
-    const dot = (X: number, Y: number, v: number): void => { const p = at(X, Y) * 4; d[p + 1] = Math.max(d[p + 1], v); d[p + 2] = c; };
-    dot(x, y, g);
-    // (the brightest have four short rays)
-    if (b > 0.95) for (const [a, e] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) dot(x + a, y + e, 120); else if (b > 0.85) dot(x + 1, y, 150);
+    if (y < 2 || y >= H) continue;
+    const p = at(x, y) * 4, b = rnd();
+    d[p + 1] = b > 0.94 ? 255 : b > 0.6 ? 170 : band ? 90 : 120; d[p + 2] = Math.floor(rnd() * 255);
   }
   const tex = new THREE.DataTexture(d, N, H, THREE.RGBAFormat);
   tex.wrapS = THREE.RepeatWrapping;

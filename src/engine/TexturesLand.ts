@@ -5,7 +5,7 @@
 
 import { mulberry32 } from './Noise';
 import { Px, clampI, hex, mixC, pal, tileNoise, type RGB } from './TexturesKit';
-import { Steps, bladeSteps, cells, lumps, type Cells } from './TexturesNature';
+import { Steps, cells, lumps, type Cells } from './TexturesNature';
 import { ORE_NAMES, orePx } from './TexturesBuilt';
 
 type Make = (n: number) => Px;
@@ -22,7 +22,7 @@ const wander = (seed: number, c: number, r = c): ((x: number, y: number) => numb
 
 // --- turf -------------------------------------------------------------------------------
 // (shown under each biome's tint, which takes some blue and adds some red)
-export const TURF_R = pal(['#35593a', '#46713f', '#568546', '#699b4e', '#7fab59', '#9fc070']);
+export const TURF_R = pal(['#32523d', '#416641', '#537a47', '#688e4f', '#82a45d', '#a2bc76']);
 /** tufts: short strokes that fan out of one root */
 const TUFT = [['.4..4.', '.34.3.', '..343.', '..23..', '..11..'], ['4...', '34.4', '.343', '.23.', '.11.'], ['..4.', '4.3.', '343.', '.32.', '.1..'], ['4.4', '343', '121']];
 function tufts(s: Steps, seed: number, n: number, up = 0): void {
@@ -35,11 +35,10 @@ function tufts(s: Steps, seed: number, n: number, up = 0): void {
   }
 }
 export function turfPx(n = 0, ramp = TURF_R): Px {
-  // blades seen from above, every one drawn, over soft patches of deeper and lighter green
-  const s = bladeSteps(1501 + n * 47, 6, 6, 2, 5), a = wander(4101 + n * 31, 2), b = wander(4107 + n * 31, 7), t = new Steps(-9);
-  s.each((x, y, v) => Math.max(0.6, v + (a(x, y) - 0.5) * 1.15 + (b(x, y) - 0.5) * 0.75));
-  tufts(t, 4111 + n * 17, n === 3 ? 1 : 2);
-  const p = lay(s, ramp, 0.8);
+  const a = wander(4101 + n * 31, 2), b = wander(4107 + n * 31, 5);
+  const s = new Steps().each((x, y) => 1.15 + a(x, y) * 2.5 + b(x, y) * 0.7);
+  const p = lay(s, ramp, 0.55), t = new Steps(-9);
+  tufts(t, 4111 + n * 17, n === 3 ? 2 : 4);
   for (let i = 0; i < 256; i++) { const v = t.v[i]; if (v > -5) p.set(i & 15, i >> 4, ramp[clampI(v, ramp.length)]); }
   return p;
 }
@@ -55,7 +54,7 @@ const bladesPx = (): Px => { const p = new Px(); BLADES.forEach((row, y) => { fo
 export const EARTH_R = pal(['#33252a', '#46332f', '#5a4236', '#6f533f', '#85674b', '#9d7f5c']);
 /** Packed earth in thin leaning beds, with stones and old roots in it. */
 export function earthPx(n = 0): Px {
-  const a = wander(4201 + n * 37, 3, 5), b = wander(4203 + n * 37, 6, 8), c = cells(4207 + n * 37, 15, 0.8, 1.35), l = lumps(c, 4209 + n, { tone: 2.6, vary: 0.7, light: 0.95 });
+  const a = wander(4201 + n * 37, 3, 5), b = wander(4203 + n * 37, 6, 8), c = cells(4207 + n * 37, 9, 0.7, 1.5), l = lumps(c, 4209 + n, { tone: 2.55, vary: 0.45, light: 0.75 });
   const s = new Steps().each((x, y) => l.at(x, y) + (a(x, y) - 0.5) * 1.1 + (b(x, y) - 0.5) * 0.7);
   const p = lay(s, EARTH_R, 0.5), r = mulberry32(4211 + n);
   const stone = (x: number, y: number, w: number): void => {
@@ -107,12 +106,12 @@ export const CRAG_R = pal(['#3c3a45', '#4f4c56', '#625f66', '#767274', '#8b8682'
 /** Weathered rock: broad faces that lean their own way, broken edges lit from above,
  *  cracks that go deep. `beds` > 0 lays it in courses. */
 export function cragPx(seed: number, o: { n?: number; kx?: number; ky?: number; tone?: number; crack?: string[] } = {}, ramp = CRAG_R): Px {
-  const c: Cells = cells(seed, o.n ?? 4, o.kx ?? 0.8, o.ky ?? 1.2), r = mulberry32(seed + 1), g = wander(seed + 3, 4, 6), fine = wander(seed + 9, 11, 14), t: number[] = [], gx: number[] = [], gy: number[] = [];
+  const c: Cells = cells(seed, o.n ?? 4, o.kx ?? 0.8, o.ky ?? 1.2), r = mulberry32(seed + 1), g = wander(seed + 3, 4, 6), t: number[] = [], gx: number[] = [], gy: number[] = [];
   for (let i = 0; i < c.n; i++) { const a = r() * 6.28; gx.push(Math.cos(a) * 0.7); gy.push(0.5 + Math.sin(a) * 0.5); t.push((o.tone ?? 3.1) + (r() - 0.5) * 1.0); }
   const s = new Steps(), id = (x: number, y: number): number => c.id[((y & 15) << 4) | (x & 15)];
   for (let k = 0; k < 256; k++) {
     const i = c.id[k], x = k & 15, y = k >> 4;
-    let v = t[i] - ((c.dx[k] * gx[i] + c.dy[k] * gy[i]) / c.r) * 0.95 + (g(x, y) - 0.5) * 1.1 + (fine(x, y) - 0.5) * 1.15;
+    let v = t[i] - ((c.dx[k] * gx[i] + c.dy[k] * gy[i]) / c.r) * 0.95 + (g(x, y) - 0.5) * 1.1;
     if (id(x, y - 1) !== i) v += 0.7; else if (id(x - 1, y) !== i) v += 0.25;
     if (id(x, y + 1) !== i) v -= 0.8; else if (id(x + 1, y) !== i) v -= 0.4;
     s.v[k] = v;
@@ -137,13 +136,13 @@ const shinglePx = (n = 0): Px => {
 };
 
 // --- sand, snow, clay ----------------------------------------------------------------------
-export const DUNE_R = pal(['#bd9f70', '#cdb282', '#dac493', '#e5d2a3', '#eedfb3', '#f8ecc8']);
+export const DUNE_R = pal(['#b08f63', '#c3a473', '#d3b785', '#e0c797', '#ebd6a9', '#f5e5bf']);
 /** Wind ripples: long low waves, a lit crest over a shaded lee. */
 export function dunePx(n = 0, ramp = DUNE_R): Px {
   const a = wander(4801 + n * 23, 2, 3), b = wander(4803 + n * 23, 7, 6), s = new Steps();
-  s.each((x, y) => { const w = (y + Math.sin((x / 16) * Math.PI * 2 + n * 2) * 1.5 + a(x, y) * 2.2) * (Math.PI * 2) / 5.3333; return 2.9 + Math.sin(w) * 0.6 * (0.35 + a(x + 5, y) * 0.9) + (b(x, y) - 0.5) * 0.9; });
-  const p = lay(s, ramp, 0.9), r = mulberry32(4805 + n);
-  for (let i = 0; i < 4; i++) { const x = (r() * 16) | 0, y = (r() * 16) | 0; p.set(x, y, ramp[5]); p.set(x + 1, y + 1, ramp[0]); }
+  s.each((x, y) => { const w = (y + Math.sin((x / 16) * Math.PI * 2 + n * 2) * 1.5 + a(x, y) * 2.2) * (Math.PI * 2) / 5.3333; return 2.75 + Math.sin(w) * 0.85 * (0.45 + a(x + 5, y) * 0.8) + (b(x, y) - 0.5) * 0.55; });
+  const p = lay(s, ramp, 0.6), r = mulberry32(4805 + n);
+  for (let i = 0; i < 2; i++) { const x = (r() * 16) | 0, y = (r() * 16) | 0; p.set(x, y, ramp[5]); p.set(x + 1, y + 1, ramp[0]); }
   return p;
 }
 export const DRIFT_R = pal(['#8fa3bd', '#afc0d1', '#cad6de', '#dfe6e6', '#eeefe8', '#faf7ec']);
@@ -171,7 +170,7 @@ export function boardsPx(ramp: RGB[], seam: RGB, seed: number, n = 0): Px {
   ([[0, 5], [5, 3], [8, 4], [12, 4]] as const).forEach(([y0, h], b) => {
     const tone = W / 2 - 0.35 + [0.35, -0.55, 0.1, -0.35][(b + n * 2) & 3], j = (n ? [12, 4, 7, 1] : [3, 9, 14, 6])[b];
     for (let y = 0; y < h; y++) for (let x = 0; x < 16; x++) {
-      const gr = g(x, y0 + y) - 0.5, v = y === h - 1 ? -1 : tone + gr * 1.0 + (f(x, y0 + y) - 0.5) * 0.9 + (r() < 0.12 ? -0.8 : 0) + (y === 0 ? 0.8 : 0);
+      const gr = g(x, y0 + y) - 0.5, v = y === h - 1 ? -1 : tone + gr * 1.15 + (f(x, y0 + y) - 0.5) * 0.5 + (y === 0 ? 0.8 : 0);
       p.set(x, y0 + y, v < -0.5 ? seam : ramp[clampI(v + ((BAYER[((y0 + y) & 3) * 4 + (x & 3)] + 0.5) / 16 - 0.5) * 0.6 + 0.5, W)]);
     }
     for (let y = 0; y < h - 1; y++) { p.set(j, y0 + y, seam); p.set(j + 1, y0 + y, ramp[clampI(tone + 1.4, W)]); }

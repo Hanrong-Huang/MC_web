@@ -33,9 +33,6 @@ function emptyVolume(): THREE.Data3DTexture {
   return t;
 }
 
-/** the painted sky (gfx/Sky), for whatever mirrors it */
-export const SKY_PAGE: U<THREE.Texture | null> = { value: null };
-
 export const ENV = {
   // --- sky -------------------------------------------------------------------
   uZenith: col(), uHorizon: col(),
@@ -134,10 +131,10 @@ vec3 skyColor(vec3 d) {
 vec3 farColor(vec3 d, vec3 tone) {
   if (uSkyP.y > 0.0) return skyColor(d);
   float k = d.y > 0.0 ? min(d.y * 2.8, 1.0) : min(-d.y * 2.2, 1.0);
-  vec3 c = mix(mix(tone, uRamp[6], 0.5), tone, k * (2.0 - k));
+  vec3 c = mix(mix(tone, uRamp[6], 0.32), tone, k * (2.0 - k));
   float s = max(dot(d, uSunDir), 0.0), s2 = s * s;
   c = mix(c, uRamp[6], uRampP.z * s2 * s2 * (1.0 - 0.5 * k));
-  return mix(sunGlow(c, d), uMistCol, uSkyP.z * 0.8);
+  return mix(mix(c, sunGlow(c, d), 0.6), uMistCol, uSkyP.z * 0.8);
 }
 `;
 
