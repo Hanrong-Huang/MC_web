@@ -94,6 +94,8 @@ export class Chips extends Manner {
     super.update(dt);
   }
   override clear(): void { this.loose.length = 0; super.clear(); }
+  /** seen from outside: 1 to the right of the picture, -1 to the left (a bow is a bow either way) */
+  protected face(d: Dir): 1 | -1 { if (!this.run.view.away) return 1; const c = this.run.host.renderer.camera.matrixWorld.elements; return d.x * c[0] + d.y * c[1] + d.z * c[2] < 0 ? -1 : 1; }
   /** a step towards the eye, so that nobody stands in front of it */
   protected near(x: number, y: number, z: number, by = 0.55): { x: number; y: number; z: number } {
     const c = this.run.host.renderer.camera.position, X = c.x - x, Y = c.y - y, Z = c.z - z, l = by / (Math.hypot(X, Y, Z) || 1);

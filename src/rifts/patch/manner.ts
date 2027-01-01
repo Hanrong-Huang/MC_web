@@ -32,7 +32,7 @@ export class Blocks extends Chips {
   }
   private row(x: number, y: number, z: number, d: Dir, step: number, w: number, h: number, color: number, life: number, lift = 0.42): void {
     const s = step === 1 ? -1 : 1, side = this.away ? { x: d.x, z: d.z } : { x: -d.z * s, z: d.x * s };
-    this.marks.add({ kind: M.BOW, x, y, z, dx: side.x, dy: step === 2 ? 0.06 : lift * s, dz: side.z, w, h, bend: step === 2 ? 0.7 : 0.5, life, color, a: 1, grid: GRID, dry: OF.BLOCK });
+    this.marks.add({ kind: M.BOW, x, y, z, dx: side.x, dy: step === 2 ? 0.06 : lift * s, dz: side.z, w, h, bend: (step === 2 ? 0.7 : 0.5) * this.face(d), life, color, a: 1, grid: GRID, dry: OF.BLOCK });
   }
   private wall(x: number, y: number, z: number, size: number, color: number, up: number, life: number): void {
     this.marks.add({ kind: M.BREAK, ...this.near(x, y, z, this.away ? 0.55 : 0.3), dx: 0, dy: up, dz: 0, w: size, h: size, life, color, a: 1, grid: GRID, dry: OF.BLOCK });

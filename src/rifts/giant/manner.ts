@@ -39,7 +39,7 @@ export class Toys extends Chips {
   }
   private sew(of: number, x: number, y: number, z: number, d: Dir, step: number, w: number, h: number, color: number, life: number, lift = 0.42): void {
     const s = step === 1 ? -1 : 1, side = this.away ? { x: d.x, z: d.z } : { x: -d.z * s, z: d.x * s };
-    this.marks.add({ kind: M.BOW, x, y, z, dx: side.x, dy: step === 2 ? 0.06 : lift * s, dz: side.z, w, h, bend: step === 2 ? 0.7 : 0.5, life, color, a: 1, grid: GRID, dry: of });
+    this.marks.add({ kind: M.BOW, x, y, z, dx: side.x, dy: step === 2 ? 0.06 : lift * s, dz: side.z, w, h, bend: (step === 2 ? 0.7 : 0.5) * this.face(d), life, color, a: 1, grid: GRID, dry: of });
   }
   /** it gives, and springs back */
   private give(x: number, y: number, z: number, size: number, color: number, life = 0.36): void {

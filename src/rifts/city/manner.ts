@@ -42,7 +42,7 @@ export class Tiles extends Chips {
   /** things in a row, across the view (or along it, seen from outside) */
   private row(of: number, x: number, y: number, z: number, d: Dir, step: number, w: number, h: number, color: number, life: number, a = 1): void {
     const s = step === 1 ? -1 : 1, side = this.away ? { x: d.x, z: d.z } : { x: -d.z * s, z: d.x * s };
-    this.marks.add({ kind: M.BOW, x, y, z, dx: side.x, dy: step === 2 ? 0.06 : 0.42 * s, dz: side.z, w, h, bend: step === 2 ? 0.7 : 0.5, life, color, a, grid: GRID, dry: of });
+    this.marks.add({ kind: M.BOW, x, y, z, dx: side.x, dy: step === 2 ? 0.06 : 0.42 * s, dz: side.z, w, h, bend: (step === 2 ? 0.7 : 0.5) * this.face(d), life, color, a, grid: GRID, dry: of });
   }
   private crack(x: number, y: number, z: number, size: number, color: number, up: number, life = 0.42, wait = 0): void {
     const q = this.near(x, y, z, this.away ? 0.55 : 0.3); // (its own way is up: that is where the pieces go)
