@@ -30,6 +30,7 @@ import { Dragon } from './dragon';
 import { Flight } from './flight';
 import { Drink, THING, type Inked } from './drink';
 import { Carps } from './carps';
+import { Garden } from './garden';
 import { E } from '../../echoes/ids';
 import { CLOAK } from '../../gear/data';
 import { wears } from '../../gear/Gear';
@@ -91,6 +92,7 @@ export class Ink extends Level implements Inked {
   readonly pieces = new Pieces(this.run, this.place, this.colour);
   readonly blots = new Blots(this.run);
   readonly carps = new Carps(this.run);
+  readonly garden = new Garden(this.run);
   readonly fights: Fight[] = sheet().groups.map((g) => ({ g, state: 'wait', wave: -1, t: 0, queue: [] }));
   readonly dragon: Dragon;
   override readonly feat: Flight;
@@ -451,7 +453,7 @@ export class Ink extends Level implements Inked {
     this.fighting(dt);
     this.pieces.update(dt, real);
     this.raining(dt);
-    this.carps.update(dt, this);
+    this.carps.update(dt, this); this.garden.update(dt);
     this.blots.update(dt);
     if (this.soon === 5 && this.leg < 5) this.dragon.floor(); // (its floor is there before you see it)
     this.dragon.update(dt, real);
@@ -763,7 +765,7 @@ export class Ink extends Level implements Inked {
 
   dispose(): void {
     this.run.host.root.classList.remove('ink-rift');
-    this.colour.dispose(); this.place.dispose(); this.blots.dispose(); this.blank?.dispose(); this.carps.dispose(); this.pot.dispose(); this.dragon.dispose(); this.feat.dispose(); this.guest?.dispose(); this.deep?.dispose();
+    this.colour.dispose(); this.place.dispose(); this.blots.dispose(); this.blank?.dispose(); this.carps.dispose(); this.garden.dispose(); this.pot.dispose(); this.dragon.dispose(); this.feat.dispose(); this.guest?.dispose(); this.deep?.dispose();
     field.blots = null; field.run = null;
   }
 }

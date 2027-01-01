@@ -46,6 +46,9 @@ export interface Group { id: string; u: number; u0: number; u1: number; part: nu
 export type GrowKind = 'bamboo' | 'pine' | 'reed' | 'rock' | 'lotus' | 'plum' | 'pavilion' | 'fall' | 'post' | 'grass' | 'curl' | 'arch' | 'boat' | 'willow' | 'arrow';
 export interface Grow { kind: GrowKind; u: number; y: number; z: number; s: number; n: number }
 
+/** what stands by the water: a wall with a round gate (and a window), a stone with holes */
+export interface Yard { kind: 'wall' | 'rock'; u: number; y: number; z: number; w: number; h: number; moon: number; pane: number }
+
 export class Sheet {
   readonly land = new Uint16Array(LEN * TALL);
   /** how thin the ink has become there: ground runs out into bare paper */
@@ -56,6 +59,7 @@ export class Sheet {
   readonly marks: [string, number, number][] = [];
   /** water, places where carp jump, shelters... */
   readonly spots: Record<string, number[][]> = {};
+  readonly yard: Yard[] = [];
   part = 0;
   /** 0, or the painting's back: read from left to right, so what is laid out as u lies at `flip` - u */
   constructor(readonly flip = 0) {}
@@ -127,6 +131,10 @@ export class Sheet {
   }
   grow(kind: GrowKind, u: number, y: number, z: number, s = 1, n = 0): void { this.grows.push({ kind, u: this.c(u), y: y + this.h, z, s, n: n || (this.rnd() * 1e6) | 0 }); }
   mark(name: string, u: number, y: number): void { this.marks.push([name, this.c(u), y + this.h]); }
+  /** The ground between u0 and u1 becomes a bridge over a pool: what you walk on stays where it is. */
+  pond(u0: number, u1: number, y: number): void { this.box(u0, u1, y - 16, y - 2, 0); this.box(u0, u1, y - 1, y - 1, K.STONE); this.spot('pond', u0, u1, y); }
+  wall(u: number, y: number, w: number, moon: number, pane = 0): void { this.yard.push({ kind: 'wall', u: this.c(u), y: y + this.h, z: 3.4, w, h: 6.1, moon, pane }); }
+  stone(u: number, y: number, z: number, w: number, h: number): void { this.yard.push({ kind: 'rock', u: this.c(u), y: y + this.h, z, w, h, moon: 0, pane: 0 }); }
   camp(name: string, u: number, y: number): void { this.part++; this.mark(name, u, y); }
   spot(name: string, u0: number, u1: number, y: number): void { (this.spots[name] ??= []).push([Math.min(this.c(u0), this.c(u1)), Math.max(this.c(u0), this.c(u1)), y + this.h]); }
 }
@@ -227,6 +235,7 @@ function bamboo(s: Sheet): void {
   s.group('row', 22, 15, 38, 0, row('man', 5, 33, 0));
   for (const [u, z, k] of [[23, 4, 1], [27, 2.5, 1.3], [30, 5.5, 1.1], [35, 3.4, 1.4]]) clump(u, 0, z, k);
   grass(24, 0);
+  s.pond(9, 26, 0); s.wall(13.5, 0, 14, 8.6, 3.6); s.stone(21.6, 0, 4.4, 2.5, 3.3); s.stone(20, 0, 5.4, 1.3, 1.4);
   s.ground(39, 41, 1); s.ground(42, 48, 2);
   clump(42, 2, 4.6, 1.2); clump(47, 2, 2, 1.5); grass(44, 2);
   // a gap for one stalk; then from both sides
