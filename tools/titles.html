@@ -1,0 +1,5 @@
+<!doctype html><meta charset="utf-8"><title>titles</title><body style="margin:0;background:#222"><script>
+// TEST PAGE ONLY: the title at several sizes at once
+localStorage.setItem('harocraft.lang',new URLSearchParams(location.search).get('l')||'zh');
+for(const [x,y,w,h,z,t] of [[0,0,390,844,.9,1],[360,0,1280,720,.62,0],[360,455,667,331,1,1],[1160,0,820,1180,.5,1],[1160,600,1000,620,.5,0]]){const f=document.createElement('iframe');f.style.cssText=`position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;border:0;transform:scale(${z});transform-origin:0 0`;f.setAttribute('aria-hidden','true');f.src=`../new/stub.html?${t?'touch':''}#dev-nointro`;document.body.append(f);}
+</script>
