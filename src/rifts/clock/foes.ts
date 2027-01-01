@@ -10,8 +10,7 @@
 // What anyone does is announced, never more than two attack at once, and the
 // blows you landed land again on whoever is taken back past them (past.ts).
 
-import { M } from '../../engine/gfx/Marks';
-import type { Chips } from '../run/Manner';
+import type { Hands } from './manner';
 import { clamp01, easeOut, share } from '../../engine/ease';
 import { m } from '../../i18n';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
@@ -140,7 +139,7 @@ export class Pack {
       a.held = 0;
       run.sfx(heavy ? 'hitHeavy' : 'hit', { x: a.pos.x, y, z: a.pos.z, pitch: Math.min(14, 4 + run.combat.combo) });
       // the blow, drawn the other way round and cold
-      run.level.manner.marks.add({ kind: M.CUT, x: a.pos.x + n * -0.9, y, z: a.pos.z + c * 0.9, dx: -c, dy: 0.45, dz: -n, w: heavy ? 3.2 : 2.4, h: heavy ? 1.1 : 0.8, bend: 0.5, life: 0.28, color: 0x86b7c4, a: 0.9, grid: 16, dry: 0.35 });
+      (run.level.manner as Hands).again(a, heavy);
       run.shake(0.1, heavy ? 0.09 : 0.05);
     }, (a) => this.mine(a));
     for (const a of run.actors.list) if (!a.dead && a.kind.id !== 'keeper') { if (this.mine(a)) a.sync(dt); else run.party!.follow(a, dt); }
@@ -201,7 +200,7 @@ export class Pack {
   private boom(s: number, y: number, back: boolean): void {
     const run = this.run, x = px(s), z = pz(s);
     run.sfx(back ? 'turnBack' : 'impact', { x, y, z, vol: back ? 0.5 : 0.8, pitch: 4 }); if (!back) run.shake(0.22, 0.14);
-    (run.level.manner as Chips).burst(x, y - 0.3, z, 1, 2, true, back);
+    (run.level.manner as Hands).burst(x, y - 0.3, z, 1, 2, true, back);
   }
   private burst(q: Arrow): void { for (let i = 0, n = particles.amount(6); i < n; i++) particles.add({ kind: P.PIXEL, x: px(q.s), y: q.y, z: pz(q.s), vx: (Math.random() - 0.5) * 5, vy: Math.random() * 4, vz: (Math.random() - 0.5) * 5, life: 0.3, size: 0.039, grow: 0.02, r: 0.9, g: 0.675, b: 0.28, lit: LIT.SELF, grav: 9, outT: 0.15 }); }
 
@@ -298,7 +297,7 @@ const guard: Kind = {
         break;
       case 'wind':
         look(a, k, a.n.dir); a.heat = Math.max(a.heat, clamp01(a.t / PIKE)); wound(a, dt, 26);
-        if (a.t >= PIKE) { a.n.hit = 0; a.enter('stab'); run.sfx('sweep', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: 2 }); }
+        if (a.t >= PIKE) { a.n.hit = 0; a.enter('stab'); run.level.manner.line(a.pos.x, a.my - 0.1, a.pos.z, { x: Math.cos(k.of(a) / R) * a.n.dir, y: 0, z: Math.sin(k.of(a) / R) * a.n.dir }, 2.5, 0.5); run.sfx('sweep', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: 2 }); }
         break;
       case 'stab': {
         look(a, k, a.n.dir); go(a, k, a.n.dir, a.t < 0.16 ? 8 : 0);

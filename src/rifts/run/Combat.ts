@@ -77,6 +77,8 @@ export class Combat {
     this.swing();
   }
 
+  /** how long a place's own way of striking holds on to somebody (not to the great ones) */
+  private grip(a: Actor): number { return a.maxHp < 130 ? this.run.level.manner.hold : 0; }
   /** how far the arm gets, for the size of the body */
   private arm(): number { return 0.35 + 0.65 * this.run.player.size; }
   /** a lance reaches further, in a narrower arc, and takes longer */
@@ -119,13 +121,14 @@ export class Combat {
     for (const a of [...run.actors.list]) { // (who comes out of a beaten one is not hit by the same blow)
       if (a.dead || !this.reaches(a, px, y, pz, d, reach, arc)) continue;
       const was = stuck(a);
-      if (run.actors.hit(a, { dmg: this.power() * s.dmg * (counter ? 1.7 : 1) * (arm?.cut?.(a, run, third) ?? 1), breaks: counter, x: p.pos.x, z: p.pos.z, push: s.push, lift: s.lift, heavy: third, stop: s.stop, from: 'swing' })) { n++; met ??= a; this.spark(a, third, counter ? 'counter' : null); if (was && a.dead) arm?.finish?.(run, a, d); }
+      if (run.actors.hit(a, { dmg: this.power() * s.dmg * (counter ? 1.7 : 1) * (arm?.cut?.(a, run, third) ?? 1), breaks: counter, x: p.pos.x, z: p.pos.z, push: s.push, lift: s.lift, heavy: third, stop: s.stop + this.grip(a), from: 'swing' })) { n++; met ??= a; this.spark(a, third, counter ? 'counter' : null); if (was && a.dead) arm?.finish?.(run, a, d); }
     }
     if (!n) run.level.manner.swing(p.pos.x, y - 0.15 * p.up, p.pos.z, d, this.step, reach * 0.62);
     arm?.swung?.(run, third, d, n);
     this.wait = s.gap * (long ? LANCE.slow : 1); this.since = 0;
     this.step = (this.step + 1) % 3;
     if (!n) { run.sfx(third ? 'sweep' : 'swish'); return; }
+    this.caught = run.level.manner.hold;
     this.landed(n, third, met, counter ? 'counter' : null);
     p.addExhaustion(0.05);
   }
@@ -285,12 +288,16 @@ export class Combat {
   }
   /** the blow that has had its main shape already (they all land in the same frame) */
   private drawn = false;
+  private caught = 0;
 
   update(dt: number): void {
     this.drawn = false;
     this.stop = Math.max(0, this.stop - dt);
     this.wait = Math.max(0, this.wait - dt);
-    this.since += dt; this.age += dt; this.primed = Math.max(0, this.primed - dt);
+    this.since += dt;
+    // (where the arm is caught on what it meets, it goes on a moment later)
+    if (this.caught > 0 && this.age > 0.05) this.caught -= dt; else this.age += dt;
+    this.primed = Math.max(0, this.primed - dt);
     // (a menu took the keys away: that is neither a blow nor a step)
     const input = this.run.host.input;
     if (input.cleared !== this.cleared) { this.cleared = input.cleared; this.charge = this.queued = 0; this.dodge.forget(); }

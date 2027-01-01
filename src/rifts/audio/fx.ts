@@ -22,7 +22,9 @@ export type RiftSfx =
   // the ink scroll: a throw of ink, colour washed away, the last dot of the eye
   | 'splash' | 'wash' | 'dot'
   // the clocktower: time takes hold (forwards, backwards), the hour, a wheel that has caught something
-  | 'turnOn' | 'turnBack' | 'hour' | 'cog'
+  | 'turnOn' | 'turnBack' | 'hour' | 'cog' | 'ratchet'
+  // time stands still: how it stops, a tick in the silence, how the clock breaks (a crack first: it goes at BREAK)
+  | 'freeze' | 'still' | 'shatter'
   // the giant's room: small, big again, a wheel knocked out of the cat
   | 'shrink' | 'grow' | 'cogOut'
   // the Nether: the call before the tide, a glass pillar's own note, the wind humming one, glass going
@@ -38,6 +40,8 @@ export interface Fx { k: Kit; e: Ev; out: AudioNode; vol: number; pan: number; l
 export interface FxDef { gain: number; gap?: number; build(x: Fx): void }
 export type FxTable = Partial<Record<RiftSfx, FxDef>>;
 
+/** seconds from the first crack to the glass going */
+export const BREAK = 0.3;
 const FIVE = [0, 3, 5, 7, 10]; // the five notes that sit on every chord (harmony.ts), over the tonic
 /** the nth step of the ladder, in Hz */
 const rung = (key: number, n: number): number => mtof(key + 12 + FIVE[n % 5] + 12 * Math.floor(n / 5));
@@ -57,6 +61,20 @@ export function shards(x: Fx, at: number, n: number, spread: number, vol: number
 }
 
 export const FX: FxTable = {
+  // (until their recordings are there)
+  freeze: { gain: 1.1, build: ({ k, e }) => {
+    k.nz(e, { dur: 0.24, vol: 0.7, type: 'bandpass', f: 400, f1: 4200, q: 1.4, attack: 0.22 });
+    k.tn(e, { at: 0.24, dur: 0.7, f: 150, f1: 46, vol: 0.7, attack: 0.002 }); k.tn(e, { at: 0.24, dur: 0.4, f: 420, f1: 190, vol: 0.4, attack: 0.002 });
+    for (const [q, v] of [[1, 0.16], [1.48, 0.14], [2.07, 0.14], [2.61, 0.1], [3.34, 0.08]]) k.tn(e, { at: 0.24, dur: 1.1, f: 290 * q, f1: 40 * q, vol: v, attack: 0.002 });
+    k.nz(e, { at: 0.26, dur: 1.1, vol: 1.1, type: 'bandpass', f: 4200, f1: 170, q: 2, attack: 0.08 });
+    k.knock(e, 1.42, 420, 0.9, 0.09);
+  } },
+  still: { gain: 0.8, build: ({ k, e, step }) => { const f = step % 2 ? 1180 : 1560; k.knock(e, 0, f, 0.5, 0.05); k.nz(e, { dur: 0.016, vol: 0.45, type: 'bandpass', f: f * 2.8, q: 2 }); k.tn(e, { dur: 0.5, f: f * 0.5, vol: 0.05, attack: 0.002 }); } },
+  shatter: { gain: 1, build: ({ k, e }) => {
+    for (const at of [0, 0.11, 0.18, 0.225, 0.255, 0.28]) k.nz(e, { at, dur: 0.02, vol: 0.6, type: 'highpass', f: 2200 });
+    k.nz(e, { at: BREAK, dur: 0.3, vol: 1.3, type: 'highpass', f: 2200 }); k.tn(e, { at: BREAK, dur: 0.14, f: 240, f1: 120, vol: 0.4, attack: 0.002 });
+    for (let i = 0; i < 14; i++) k.tn(e, { at: BREAK + 0.02 + Math.random() ** 2 * 0.8, dur: 0.1 + Math.random() * 0.2, f: 1800 + Math.random() * 5200, vol: 0.09, attack: 0.001 });
+  } },
   // a blade through the air: up, and away
   swish: { gain: 1.4, gap: 0.05, build: ({ k, e, turn }) => {
     const v = turn(4), p = 0.86 + v * 0.09;

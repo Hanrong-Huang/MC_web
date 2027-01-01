@@ -30,6 +30,8 @@ export abstract class Manner {
   readonly marks: Marks;
   /** a creature that is hit turns dark for a moment instead of light */
   readonly dark: boolean = false;
+  /** seconds somebody you hit, and your own arm with it, is caught for, on top of what a blow always takes */
+  readonly hold: number = 0;
   constructor(protected run: Run) { this.marks = new Marks(run.scene); }
   update(dt: number): void { this.marks.update(dt); }
   clear(): void { this.marks.clear(); }
@@ -73,22 +75,22 @@ const part = (h: number, s: number): number => { const v = (h >> s & 255) / 255;
 
 /** The way of the three rifts that stand in the round: chips, dust, and cuts on the blocks' own grid of pixels. */
 export class Chips extends Manner {
-  constructor(run: Run, private c: Paint) { super(run); }
-  private bits(x: number, y: number, z: number, n: number, s: number, d: Dir | null, up = 1): void {
+  constructor(run: Run, protected c: Paint) { super(run); }
+  protected bits(x: number, y: number, z: number, n: number, s: number, d: Dir | null, up = 1): void {
     for (let i = 0, c = particles.amount(n); i < c; i++) {
       const u = Math.random() * 6.28, h = this.c.bits[i % this.c.bits.length], v = s * rnd(0.4, 1);
       particles.add({ kind: P.PIXEL, x, y, z, vx: Math.cos(u) * v * 0.7 + (d?.x ?? 0) * v, vy: rnd(0.2, 0.9) * s * up, vz: Math.sin(u) * v * 0.7 + (d?.z ?? 0) * v, life: rnd(0.35, 0.7), size: rnd(0.06, 0.11), grow: 0.03,
         r: part(h, 16), g: part(h, 8), b: part(h, 0), grav: 14 * up, drag: 1, spin: rnd(-6, 6), hit: up > 0 ? 3 : 0, outT: 0.2 });
     }
   }
-  private dust(x: number, y: number, z: number, n: number, s: number, size: number, up = 1): void {
+  protected dust(x: number, y: number, z: number, n: number, s: number, size: number, up = 1): void {
     const h = this.c.dust;
     for (let i = 0, c = particles.amount(n); i < c; i++) {
       const u = i / c * 6.28 + Math.random() * 0.5;
       particles.add({ kind: P.PUFF, x: x + Math.cos(u) * 0.35, y, z: z + Math.sin(u) * 0.35, vx: Math.cos(u) * s, vy: rnd(0.1, 0.5) * up, vz: Math.sin(u) * s, life: rnd(0.4, 0.7), size: size * 0.5, grow: size, r: part(h, 16), g: part(h, 8), b: part(h, 0), a: 0.32, drag: 3.6, inT: 0.02, outT: 0.4 });
     }
   }
-  private sparks(x: number, y: number, z: number, n: number, d: Dir | null): void {
+  protected sparks(x: number, y: number, z: number, n: number, d: Dir | null): void {
     for (let i = 0, c = particles.amount(n); i < c; i++) { const u = Math.random() * 6.28, s = rnd(2, 4.5); particles.add({ kind: P.PIXEL, x, y, z, vx: Math.cos(u) * s + (d?.x ?? 0) * 2, vy: rnd(0, 0.8) * s, vz: Math.sin(u) * s + (d?.z ?? 0) * 2, life: rnd(0.16, 0.32), size: 0.045, grow: 0.02, r: 1, g: 0.62, b: 0.2, lit: LIT.SELF, grav: 9, drag: 2, outT: 0.1 }); }
   }
   /** across the view, a little up or down by turns */

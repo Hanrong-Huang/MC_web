@@ -233,6 +233,7 @@ export class Abilities {
   /** Something was learnt since: say so, once. */
   private look(): void {
     const old = this.list, l = this.count();
+    if (l.includes('rewind')) this.host.audio.roll?.(); // (the way back is heard backwards)
     if (l.length === old.length) return;
     if (!this.guest && !this.lent) this.set(l.length ? fit(l, this.chosen ?? l[0], this.second, this.known) : null);
     this.badge.draw();
@@ -637,7 +638,7 @@ export class Abilities {
     }
     this.wipe();
     for (const b of this.bridges.splice(0)) b.dispose();
-    if (this.reel) { this.reel = null; p.untouchable = false; }
+    if (this.reel) { this.reel = null; p.untouchable = false; this.host.audio.wind?.('on'); }
     this.flip.roll = this.flip.shift = 0;
     this.falling = false;
     this.trail.clear();
@@ -819,7 +820,7 @@ export class Abilities {
     this.left = { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw };
     p.untouchable = true;
     p.gliding = false;
-    sound(this.host.audio, 'back');
+    sound(this.host.audio, 'back', 0, this.host.audio.wind?.('back', 2.2) ? 0.6 : 1);
     this.brass(p.pos.x, p.pos.y + 0.9, p.pos.z, 14);
     { const q = t.back(i); this.host.tell?.('back', p.pos.x, p.pos.y, p.pos.z, q.x, q.y, q.z); }
     return true;
@@ -844,6 +845,7 @@ export class Abilities {
     p.air = Math.max(p.air, m0.air);
     p.untouchable = false;
     this.reel = null;
+    this.host.audio.wind?.('on');
     this.trail.clear(); // (not back and back again)
     this.brass(p.pos.x, p.pos.y + 0.5, p.pos.z, 8);
   }
