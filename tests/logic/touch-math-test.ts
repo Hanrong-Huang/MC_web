@@ -63,7 +63,7 @@ for (const smooth of [0, 0.3, 1]) {
 }
 
 // --- layout
-const base = { touchSize: 1, leftHanded: false, attackButton: true, actionButtons: false, swapButton: true, touchScheme: 'joystick' as const };
+const base = { touchSize: 1, leftHanded: false, attack: 'rifts' as 'rifts' | 'always' | 'never', actionButtons: false, swapButton: true, touchScheme: 'joystick' as const };
 const IDS: ControlId[] = ['stick', 'dpad', 'jump', 'sneak', 'attack', 'use', 'swap', 'ctx', 'bar'];
 const phone = (w: number, h: number, l = 0, r = 0, b = 0): Screen => ({ w, h, safe: { l, r, t: 0, b } });
 const hit = (a: Spot, b: Spot): boolean => Math.abs(a.cx - b.cx) < (a.w + b.w) / 2 - 1 && Math.abs(a.cy - b.cy) < (a.h + b.h) / 2 - 1;
@@ -72,19 +72,27 @@ const SCREENS: [string, Screen][] = [
   ['812×292', phone(812, 292)], ['1180×820', phone(1180, 820)], ['390×844 upright', phone(390, 844, 0, 0, 34)],
 ];
 for (const [name, scr] of SCREENS) {
-  for (const set of [base, { ...base, actionButtons: true }, { ...base, leftHanded: true }, { ...base, touchScheme: 'dpad' as const, touchSize: 1.15 }]) {
-    const label = `${name}${set.actionButtons ? ' +attack/use' : ''}${set.leftHanded ? ' left-handed' : ''}${set.touchScheme === 'dpad' ? ' d-pad 115%' : ''}`;
+  for (const set of [base, { ...base, actionButtons: true, attack: 'always' as const }, { ...base, actionButtons: true }, { ...base, attack: 'always' as const }, { ...base, attack: 'never' as const }, { ...base, leftHanded: true }, { ...base, touchScheme: 'dpad' as const, touchSize: 1.15 }]) {
+    const label = `${name}${set.actionButtons ? ' +attack/use' : ''}${set.attack === 'rifts' ? '' : ` attack ${set.attack}`}${set.leftHanded ? ' left-handed' : ''}${set.touchScheme === 'dpad' ? ' d-pad 115%' : ''}`;
     const shown = IDS.filter((id) => controlShown(id, set));
     const spots = shown.map((id) => [id, placeControl(id, scr, set, {}, id === 'bar' ? { w: 5 * 44 + 20, h: 44 } : undefined)] as const);
+    const fight = IDS.filter((id) => controlShown(id, set, true) && id !== 'attack').map((id) => [id, placeControl(id, scr, set, {}, id === 'bar' ? { w: 5 * 44 + 20, h: 44 } : undefined, true)] as const);
     const off = spots.filter(([, p]) => p.cx - p.w / 2 < scr.safe.l || p.cx + p.w / 2 > scr.w - scr.safe.r || p.cy - p.h / 2 < 0 || p.cy + p.h / 2 > scr.h - scr.safe.b).map(([id]) => id);
     const clash: string[] = [];
     spots.forEach(([a, p], i) => spots.slice(i + 1).forEach(([b, q]) => { if (hit(p, q)) clash.push(`${a}×${b}`); }));
     check(`${label}: on screen, nothing overlaps`, !off.length && !clash.length, [...off, ...clash].join(' '));
     { // the rifts' two buttons
-      const r = placeExtras(['dodge', 'craft', 'power'], scr, set, {}), two: [string, Spot][] = [['craft', r.craft!], ['dodge', r.dodge!], ['power', r.power!]], bad: string[] = [];
-      two.forEach(([a, p], i) => [...spots.filter(([b]) => b !== 'sneak' && b !== 'swap'), ...two.slice(i + 1)].forEach(([b, q]) => { const box = b === 'ctx' || b === 'bar' || b === 'dpad'; if (box ? hit(p, q) : Math.hypot(p.cx - q.cx, p.cy - q.cy) < (p.w + q.w) / 2) bad.push(`${a}×${b}`); }));
+      const r = placeExtras(['dodge', 'craft', 'great'], scr, set, {}), two: [string, Spot][] = [['craft', r.craft!], ['dodge', r.dodge!], ['great', r.great!], ...(r.attack ? [['attack', r.attack] as [string, Spot]] : [])], bad: string[] = [];
+      two.forEach(([a, p], i) => [...fight.filter(([b]) => b !== 'sneak' && b !== 'swap'), ...two.slice(i + 1)].forEach(([b, q]) => { const box = b === 'ctx' || b === 'bar' || b === 'dpad'; if (box ? hit(p, q) : Math.hypot(p.cx - q.cx, p.cy - q.cy) < (p.w + q.w) / 2) bad.push(`${a}×${b}`); }));
       const j = placeControl('jump', scr, set, {}), far = two.map(([, p]) => Math.round(Math.hypot(p.cx - j.cx, p.cy - j.cy)));
-      check(`${label}: ability and dodge cover nothing and are near the thumb`, !bad.length && Math.max(far[0], far[1], far[2] - 60) < 215 * (Math.min(scr.w, scr.h) >= 600 ? 1.35 : 1) && two.every(([, p]) => p.cx - p.w / 2 >= 0 && p.cx + p.w / 2 <= scr.w && p.cy - p.h / 2 >= 0), `${bad.join(' ')} ${far.join(',')} at ${two.map(([, p]) => `${p.cx.toFixed(0)},${p.cy.toFixed(0)}`).join(' ')}`);
+      check(`${label}: ability and dodge cover nothing and are near the thumb`, !bad.length && Math.max(far[0], far[1], far[2] - 60) < 215 * set.touchSize * (Math.min(scr.w, scr.h) >= 600 ? 1.35 : 1) && two.every(([, p]) => p.cx - p.w / 2 >= 0 && p.cx + p.w / 2 <= scr.w && p.cy - p.h / 2 >= 0), `${bad.join(' ')} ${far.join(',')} at ${two.map(([, p]) => `${p.cx.toFixed(0)},${p.cy.toFixed(0)}`).join(' ')}`);
+    }
+    if (Math.min(scr.w, scr.h) < 600 && scr.w > scr.h && !set.actionButtons && set.touchScheme === 'joystick') { // room for a thumb
+      const r = placeExtras(['dodge', 'craft', 'great'], scr, set, {}), h = placeExtras(['power'], scr, set, {});
+      const air = (l: [string, Spot][]): number => Math.min(...l.flatMap(([, p], i) => l.slice(i + 1).map(([, q]) => Math.max(Math.abs(p.cx - q.cx) - (p.w + q.w) / 2, Math.abs(p.cy - q.cy) - (p.h + q.h) / 2))));
+      const round = (f: boolean): [string, Spot][] => (f ? fight : spots).filter(([id]) => id !== 'stick' && id !== 'bar' && (f || (id !== 'ctx' && id !== 'attack'))) as [string, Spot][];
+      const a = air([...round(true), ...Object.entries(r)]), b = air([...round(false), ...Object.entries(h)]), least = scr.h < 300 ? 10 : scr.w < 700 ? 12 : 16, all = [...round(true), ...Object.entries(r), ...round(false), ...Object.entries(h)];
+      check(`${label}: ${least} px of air between the thumb's buttons, none under 48`, a >= least - 0.5 && b >= least - 0.5 && all.every(([, p]) => Math.min(p.w, p.h) >= 47.9), `in a fight ${a.toFixed(1)}, at home ${b.toFixed(1)}; ${all.filter(([, p]) => Math.min(p.w, p.h) < 47.9).map(([id]) => id)}`);
     }
     const small = spots.filter(([, p]) => Math.min(p.w, p.h) < 40).map(([id]) => id);
     check(`${label}: targets are 40px or more`, !small.length, small.join(' '));
@@ -96,8 +104,8 @@ for (const [name, scr] of SCREENS) {
 for (const [name, scr] of [['568×320', phone(568, 320)], ['640×300', phone(640, 300)], ['667×375', phone(667, 375)], ['844×390', phone(844, 390, 47, 47, 21)]] as [string, Screen][]) {
   for (const touchSize of [1, 1.3, 1.5]) for (const actionButtons of [false, true]) for (const leftHanded of [false, true]) for (const top of [false, true]) {
     const set = { ...base, touchSize, actionButtons, leftHanded }, layout: TouchLayout = top ? { jump: dropControl('jump', scr.w - 70, 50, 1, scr, false) } : {};
-    const r = placeExtras(['dodge', 'craft', 'power'], scr, set, layout), two: [string, Spot][] = [['craft', r.craft!], ['dodge', r.dodge!], ['power', r.power!]], bad: string[] = [];
-    const spots = IDS.filter((id) => controlShown(id, set)).map((id) => [id, placeControl(id, scr, set, layout, id === 'bar' ? { w: 5 * 44 + 20, h: 44 } : undefined)] as [string, Spot]);
+    const r = placeExtras(['dodge', 'craft', 'great'], scr, set, layout), two: [string, Spot][] = [['craft', r.craft!], ['dodge', r.dodge!], ['great', r.great!], ['attack', r.attack!]], bad: string[] = [];
+    const spots = IDS.filter((id) => controlShown(id, set, true) && id !== 'attack').map((id) => [id, placeControl(id, scr, set, layout, id === 'bar' ? { w: 5 * 44 + 20, h: 44 } : undefined, true)] as [string, Spot]);
     two.forEach(([a, p], i) => [...spots.filter(([b]) => b !== 'sneak' && b !== 'swap'), ...two.slice(i + 1)].forEach(([b, q]) => { const box = b === 'ctx' || b === 'bar' || b === 'dpad'; if (box ? hit(p, q) : Math.hypot(p.cx - q.cx, p.cy - q.cy) < (p.w + q.w) / 2) bad.push(`${a}×${b}`); }));
     const off = two.filter(([, p]) => p.cx - p.w / 2 < 0 || p.cx + p.w / 2 > scr.w || p.cy - p.h / 2 < 0 || p.cy + p.h / 2 > scr.h).map(([a]) => a);
     if (bad.length || off.length || two.some(([, p]) => p.w < 44)) check(`${name} at ${touchSize * 100}%${actionButtons ? ' +attack/use' : ''}${leftHanded ? ' left-handed' : ''}${top ? ' jump on top' : ''}: ability and dodge are free`, false, [...bad, ...off].join(' ') + ' ' + two.map(([, p]) => `${p.cx.toFixed(0)},${p.cy.toFixed(0)},${p.w.toFixed(0)}`).join(' '));
@@ -108,7 +116,7 @@ check('small screens, big buttons: looked at', true);
   const scr = phone(844, 390);
   const own: TouchLayout = { jump: dropControl('jump', 600, 200, 1.4, scr, false) };
   const p = placeControl('jump', scr, base, own);
-  check('a dropped button stays where it was put', near(p.cx, 600, 1) && near(p.cy, 200, 1) && near(p.w, 62 * 1.4, 1));
+  check('a dropped button stays where it was put', near(p.cx, 600, 1) && near(p.cy, 200, 1) && near(p.w, 72 * 1.4, 1));
   const q = placeControl('jump', phone(844, 330), base, own);
   check('…and keeps its distance to its corner when the bars take height', near(330 - q.cy, 390 - p.cy, 1));
   const m = placeControl('jump', scr, { ...base, leftHanded: true }, own);

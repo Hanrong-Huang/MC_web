@@ -31,7 +31,7 @@ function moves(run: Run): Cue[] {
   const old = new Set(known()), c = run.combat, near = (f: (a: { awake: boolean; heat: number; dead: boolean; n: Record<string, number> }) => boolean): boolean => run.actors.list.some((a) => !a.dead && a.awake && f(a) && Math.hypot(a.pos.x - run.player.pos.x, a.pos.z - run.player.pos.z) < 7);
   const l: Cue[] = [
     { id: 'move:dodge', when: () => near((a) => a.heat > 0.15 && !a.n.open), done: () => c.dodge.times > 0, text: (t) => (t ? m('It\'s about to hit you. Tap the dodge button to get away') : m('It\'s about to hit you. Hold a direction and tap {key} to dodge', { key: keyMsg(bindingFor('sneak')) })) },
-    { id: 'move:charge', when: () => c.tally.hits > 9 && !run.level.boss?.phase && near((a) => a.heat > 0.05), done: () => c.charges > 0, text: (t) => (t ? m('Hold the attack button, then let go for a heavy hit that breaks through shields') : m('Hold attack, then let go for a heavy hit that breaks through shields')) },
+    { id: 'move:charge', when: () => c.tally.hits > 9 && !run.level.boss?.phase && near((a) => a.heat > 0.05), done: () => c.charges > 0, text: (t) => (t ? m('Keep a finger on the enemy, then let go for a heavy hit that breaks through shields') : m('Hold attack, then let go for a heavy hit that breaks through shields')) },
     { id: 'move:close', when: () => c.dodge.times > 2 && !run.level.boss?.phase && near(() => true), done: () => c.dodge.close > 0, text: () => m('Dodge at the very last moment and time slows down. Then hit back') },
   ];
   const f = run.level.feat, g = run.great, id = `move:great:${run.id}`;
@@ -109,10 +109,10 @@ export class RiftUI {
     place();
   }
 
-  /** Beside jump, on the side the thumb comes from. */
+  /** Over jump and beside it, on the side the thumb comes from. */
   private place(): void {
-    const at = placeExtras(['dodge', 'craft', 'power'], readScreen(), getControls(), getTouchLayout());
-    for (const [b, p] of [[this.btn, at.craft!], [this.fight.btn, at.dodge!], [this.big_, at.power!]] as const) Object.assign(b.style, { left: `${Math.round(p.cx - p.w / 2)}px`, top: `${Math.round(p.cy - p.h / 2)}px`, width: `${Math.round(p.w)}px`, height: `${Math.round(p.h)}px` });
+    const at = placeExtras(['dodge', 'craft', 'great'], readScreen(), getControls(), getTouchLayout());
+    for (const [b, p] of [[this.btn, at.craft!], [this.fight.btn, at.dodge!], [this.big_, at.great!]] as const) Object.assign(b.style, { left: `${Math.round(p.cx - p.w / 2)}px`, top: `${Math.round(p.cy - p.h / 2)}px`, width: `${Math.round(p.w)}px`, height: `${Math.round(p.h)}px` });
   }
 
   title(name: Msg, part: Msg): void {

@@ -9,7 +9,7 @@ import { getControls, onControlsChange } from '../engine/ControlsSettings';
 import { m, put, type Msg } from '../i18n';
 import { el } from '../ui/dom';
 import { touchUI } from '../ui/TouchControls';
-import { getTouchLayout, onTouchLayout, placeControl, placeExtras, readScreen } from '../ui/touchMath';
+import { controlShown, getTouchLayout, onTouchLayout, placeControl, placeExtras, readScreen } from '../ui/touchMath';
 import { LIGHT, SIGN, css, drawSign, type SignId } from '../rifts/gate/signs';
 import type { Abilities } from './Abilities';
 import { ABILITIES, PLACES, idOf, placeAt, type AbilityId, type Move } from './ids';
@@ -112,16 +112,16 @@ export class Badge {
     place();
   }
 
-  /** On a phone: over Attack, where the thumb goes next. The mob button moves up for it. */
+  /** On a phone: over Jump, where the thumb goes next. The mob button moves up for it. */
   private place(): void {
     const s = getControls(), scr = readScreen(), lay = getTouchLayout(), ctx = placeControl('ctx', scr, s, lay), p = placeExtras(['power'], scr, s, lay).power!, w = p.w, x = p.cx, y = p.cy;
     const st = this.box.style;
     st.setProperty('--x', `${Math.round(x - w / 2)}px`); st.setProperty('--y', `${Math.round(y - w / 2)}px`); st.setProperty('--w', `${Math.round(w)}px`);
     // the words beside the button go to the side with more room
     this.box.classList.toggle('left', x < scr.w / 2);
-    // (and past Sneak, where that stands between)
-    const sn = placeControl('sneak', scr, s, lay), by = Math.abs(sn.cy - y) < 70 && Math.abs(sn.cx - x) < 130, l = x < scr.w / 2;
-    st.setProperty('--say', `${Math.round(by && sn.cx > x === l ? (l ? sn.cx + sn.w / 2 + 12 : sn.cx - sn.w / 2 - 12) : l ? x + w / 2 + 14 : x - w / 2 - 8)}px`);
+    // (and past whatever stands between)
+    const l = x < scr.w / 2, by = (['sneak', 'swap', 'attack'] as const).filter((id) => controlShown(id, s)).map((id) => placeControl(id, scr, s, lay)).filter((q) => Math.abs(q.cy - y) < q.h / 2 + 16 && Math.abs(q.cx - x) < 130 && q.cx > x === l);
+    st.setProperty('--say', `${Math.round(l ? Math.max(x + w / 2 + 14, ...by.map((q) => q.cx + q.w / 2 + 12)) : Math.min(x - w / 2 - 8, ...by.map((q) => q.cx - q.w / 2 - 12)))}px`);
     // the seconds stand over the button: leave them room too
     const top = y - w / 2 - 38, meet = Math.abs(ctx.cx - x) < (ctx.w + w) / 2 && ctx.cy - ctx.h / 2 < y + w / 2;
     document.documentElement.style.setProperty('--abi-lift', `${meet ? Math.round(Math.min(0, top - ctx.cy - ctx.h / 2)) : 0}px`);

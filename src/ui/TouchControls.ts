@@ -26,7 +26,7 @@ import { icon, contextIcon } from './icons';
 import { rich, tip } from './dom';
 import { m, msg, onLang, put, putAttr, t, type Msg } from '../i18n';
 import {
-  LookFilter, stickState, LOCK_REACH, attitude, gyroTurn, placeControl, controlShown, readScreen,
+  LookFilter, stickState, LOCK_REACH, attitude, gyroTurn, placeControl, placeExtras, controlShown, readScreen,
   getTouchLayout, onTouchLayout, ControlId, Spot,
 } from './touchMath';
 
@@ -445,11 +445,8 @@ export class TouchControls {
     const c = this.el;
     c.classList.toggle('scheme-dpad', s.touchScheme === 'dpad');
     c.classList.toggle('scheme-joystick', s.touchScheme === 'joystick');
-    c.classList.toggle('action-buttons', s.actionButtons || s.attackButton);
     c.classList.toggle('left-handed', s.leftHanded);
     c.style.setProperty('--tb-a', String(s.touchOpacity));
-    // the crosshair hides while taps act at the finger, unless buttons aim with it
-    document.documentElement.classList.toggle('aim-tap', s.touchAim === 'tap' && !s.actionButtons && !s.attackButton);
     if (!s.sprintLock) this.setRunLock(false);
     this.setGyro(s.gyro);
     this.layout();
@@ -459,8 +456,11 @@ export class TouchControls {
   /** Put every control where the settings and the player's own layout say. */
   private layout(): void {
     const set = getControls(), own = getTouchLayout(), scr = readScreen();
+    this.el.classList.toggle('action-buttons', this.aims());
+    // the crosshair hides while taps act at the finger, unless buttons aim with it
+    document.documentElement.classList.toggle('aim-tap', this.tapAim() && !this.aims());
     const put = (id: ControlId, e: HTMLElement, size?: { w: number; h: number }): Spot => {
-      const p = placeControl(id, scr, set, own, size);
+      const p = (id === 'attack' ? placeExtras(this.dodge ? ['dodge'] : [], scr, set, own).attack : undefined) ?? placeControl(id, scr, set, own, size, this.dodge);
       e.style.left = `${Math.round(p.cx - p.w / 2)}px`;
       e.style.top = `${Math.round(p.cy - p.h / 2)}px`;
       e.style.width = `${Math.round(p.w)}px`;
@@ -504,6 +504,8 @@ export class TouchControls {
   }
 
   private dodge = false;
+  /** while a fight's buttons come or go */
+  private fade = 0;
   private stickRest = { x: 0, y: 0 };
   private stickR = 46;
   private restStick(): void {
@@ -514,7 +516,8 @@ export class TouchControls {
   private tapAim(): boolean { return getControls().touchAim === 'tap'; }
   /** With no finger on the world, does anything get aimed at? Tap aim targets
    *  nothing between touches, unless Attack / Use buttons need the crosshair. */
-  private idleAimOff(): boolean { return this.visible && this.tapAim() && !getControls().actionButtons && !getControls().attackButton; }
+  private idleAimOff(): boolean { return this.visible && this.tapAim() && !this.aims(); }
+  private aims(): boolean { const s = getControls(); return controlShown('attack', s, this.dodge) || controlShown('use', s, this.dodge); }
 
   /** Idle aim: tap-mode aims at nothing between touches; crosshair mode at the centre. */
   private syncAim(): void {
@@ -1024,8 +1027,10 @@ export class TouchControls {
     ];
     let moved = false;
     for (const [b, on] of show) if (b.classList.contains('hidden') === on) { b.classList.toggle('hidden', !on); moved = true; }
-    if (f.dodge !== this.dodge) { this.dodge = f.dodge; document.documentElement.classList.toggle('dodge-up', f.dodge); moved = true; if (f.dodge && this.sneakLatched) { this.sneakLatched = false; this.syncSneakKey(); } }
-    if (moved) this.layout();
+    // (a fight's buttons come and go, but never under a finger that is down)
+    if (f.dodge !== this.dodge && !this.primary && !this.attackHeld && !this.useHeld && !this.sneakHeld) { this.dodge = f.dodge; this.fade = now + 400; this.el.classList.add('swap-in'); document.documentElement.classList.toggle('dodge-up', f.dodge); moved = true; if (f.dodge && this.sneakLatched) { this.sneakLatched = false; this.syncSneakKey(); } }
+    if (moved) { this.layout(); this.syncAim(); }
+    if (this.fade && now > this.fade) { this.fade = 0; this.el.classList.remove('swap-in'); }
     this.flyBtn.classList.toggle('on', f.flying);
 
     // the swap button wears the item it would bring back
