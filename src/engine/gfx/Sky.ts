@@ -88,83 +88,87 @@ void main() {
     float ev = exp(cv), ch = 2.0 / (ev + 1.0 / ev);
     vec3 c = vec3(cos(az) * ch, 1.0 - 2.0 / (ev * ev + 1.0), sin(az) * ch);
     float th = dither4(cell);
-    float tone = skyTone(c);
-    float ms = max(dot(c, uMoonP.xyz), 0.0);
-    ms *= ms; ms *= ms; ms *= ms; ms *= ms; ms *= ms;
-    tone = min(tone + ms * uHillP.w, 7.0);
-    // (flat tones with a seam of stitches between them, not stitches all over)
-    float tf = floor(tone);
-    vec3 col = uRamp[int(min(tf + step(1.0 - th, clamp((tone - tf - 0.5) * 1.5 + 0.5, 0.0, 0.999)), 7.0))];
     vec2 pix = vec2(az / unit, cell.y * big);
-    vec3 paint = vec3(0.0);
-    if (c.y > 0.0) {
-      // stars and clouds come painted, and drift a whole cell at a time
-      if (uDrift.z > 0.01) {
-        vec4 st = textureLod(uPaint, vec2(fract((pix.x + uDrift.y) / uCells), (pix.y + 0.5) / ${CLOUD_H}.0), 0.0);
-        float tw = 0.72 + 0.28 * sin(uTime * (0.8 + st.b * 2.0) + st.b * 40.0);
-        col += mix(vec3(0.62, 0.7, 0.86), vec3(1.0, 0.82, 0.55), step(0.6, st.b)) * st.g * st.g * tw * uDrift.z * smoothstep(0.02, 0.25, c.y);
+    vec3 col;
+    // what stands in front decides what has to be worked out at all: hills, clouds, open sky
+    vec3 h = vec3(-9.0);
+    if (uHillP.x > 0.0 && cv < 1.4) h = textureLod(uHills, vec2(az / 6.2831853, 0.5), 0.0).rgb;
+    bool land = uHillP.x > 0.0 ? cv < max(max(h.x, h.y), max(h.z, uShore.w)) : c.y < 0.0;
+    float cl = !land && c.y > 0.0 && pix.y < ${CLOUD_H}.0 ? textureLod(uPaint, vec2(fract((pix.x + uDrift.x) / uCells), (pix.y + 0.5) / ${CLOUD_H}.0), 0.0).r : 0.0;
+    if (land) {
+      col = farColor(c, uFarSea);
+      if (uHillP.x > 0.0) {
+        float warm = uHillP.y * (0.35 + 0.65 * (0.5 + 0.5 * dot(normalize(c.xz), normalize(uSunDir.xz + 1e-4))));
+        float cellH = unit * big;
+        for (int i = 2; i >= 0; i--) {
+          float top = h[i];
+          if (cv < top) {
+            vec3 t = farColor(c, uHill[i]);
+            // mist gathers at their feet
+            float foot = clamp(1.0 - (cv - uShore[i]) / max(0.16, (top - uShore[i]) * 0.75), 0.0, 1.0);
+            float mf = foot * foot * 3.2, mi = floor(mf);
+            t = mix(t, i < 2 ? uHill[i + 1] : mix(uHill[2], uRamp[5], 0.5), (mi + step(1.0 - th, clamp((mf - mi - 0.5) * 2.2 + 0.5, 0.0, 0.999))) / 5.0);
+            col = cv > top - cellH ? mix(t, uRim, warm) : t;
+          }
+          if (i > 0 && cv < uShore[i]) col = farColor(c, uFarSea); // water in front of them
+        }
       }
+    } else if (cl > 0.1) {
+      vec3 cc = cl > 0.9 ? uCloud[2] : cl > 0.5 ? uCloud[1] : uCloud[0];
+      float s = max(dot(c, uSunDir), 0.0); s *= s; s *= s;
+      cc = mix(cc, cl > 0.5 ? uRamp[7] * 1.05 : uRamp[6], min(1.0, floor(s * uDrift.w * 4.0 + th) / 4.0));
+      col = cc;
+    } else {
+      float tone = skyTone(c);
+      float ms = max(dot(c, uMoonP.xyz), 0.0);
+      ms *= ms; ms *= ms; ms *= ms; ms *= ms; ms *= ms;
+      tone = min(tone + ms * uHillP.w, 7.0);
+      // (flat tones with a seam of stitches between them, not stitches all over)
+      float tf = floor(tone);
+      col = uRamp[int(min(tf + step(1.0 - th, clamp((tone - tf - 0.5) * 1.5 + 0.5, 0.0, 0.999)), 7.0))];
+      if (c.y > 0.0) {
+        // stars and clouds come painted, and drift a whole cell at a time
+        if (uDrift.z > 0.01) {
+          vec4 st = textureLod(uPaint, vec2(fract((pix.x + uDrift.y) / uCells), (pix.y + 0.5) / ${CLOUD_H}.0), 0.0);
+          float tw = 0.72 + 0.28 * sin(uTime * (0.8 + st.b * 2.0) + st.b * 40.0);
+          col += mix(vec3(0.62, 0.7, 0.86), vec3(1.0, 0.82, 0.55), step(0.6, st.b)) * st.g * st.g * tw * uDrift.z * smoothstep(0.02, 0.25, c.y);
+        }
 #ifdef HQ
-      if (uAurora > 0.01 && uDrift.z > 0.01) {
-        vec2 p = c.xz / (c.y + 0.25);
-        vec3 au = vec3(0.0);
-        for (int i = 0; i < 6; i++) {
-          float h = float(i) / 6.0;
-          vec2 a = p * (1.0 + h * 0.42);
-          float w = vn(vec3(a * vec2(0.9, 1.6) + vec2(uTime * 0.02, 0.0), uTime * 0.03)) * 2.0 - 1.0;
-          float r = 1.0 - abs(w + sin(a.x * 1.4 + uTime * 0.05) * 0.25);
-          r = r * r * r; r *= r * r;
-          au += mix(vec3(0.1, 0.6, 0.36), vec3(0.36, 0.2, 0.55), h) * r * (1.0 - h * 0.75);
+        if (uAurora > 0.01 && uDrift.z > 0.01) {
+          vec2 p = c.xz / (c.y + 0.25);
+          vec3 au = vec3(0.0);
+          for (int i = 0; i < 6; i++) {
+            float h = float(i) / 6.0;
+            vec2 a = p * (1.0 + h * 0.42);
+            float w = vn(vec3(a * vec2(0.9, 1.6) + vec2(uTime * 0.02, 0.0), uTime * 0.03)) * 2.0 - 1.0;
+            float r = 1.0 - abs(w + sin(a.x * 1.4 + uTime * 0.05) * 0.25);
+            r = r * r * r; r *= r * r;
+            au += mix(vec3(0.1, 0.6, 0.36), vec3(0.36, 0.2, 0.55), h) * r * (1.0 - h * 0.75);
+          }
+          float k = max(au.g, au.b) * uAurora * uDrift.z * smoothstep(0.02, 0.25, c.y) * (1.0 - smoothstep(0.75, 1.0, c.y));
+          col += au / max(max(au.g, au.b), 0.001) * floor(k * 3.0 + th) / 3.0 * 0.17;
         }
-        float k = max(au.g, au.b) * uAurora * uDrift.z * smoothstep(0.02, 0.25, c.y) * (1.0 - smoothstep(0.75, 1.0, c.y));
-        col += au / max(max(au.g, au.b), 0.001) * floor(k * 3.0 + th) / 3.0 * 0.17;
-      }
-      if (uRainbow > 0.01) {
-        float a = acos(clamp(dot(c, -uSunDir), -1.0, 1.0)), x = (a - 0.685) / 0.065;
-        if (x > 0.0 && x < 1.0) {
-          vec3 hue = clamp(abs(fract(0.78 - floor(x * 6.0) / 6.0 * 0.78 + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
-          col = mix(col, col * 0.5 + hue * 0.42 + 0.06, 0.5 * uRainbow * smoothstep(-0.02, 0.12, c.y));
+        if (uRainbow > 0.01) {
+          float a = acos(clamp(dot(c, -uSunDir), -1.0, 1.0)), x = (a - 0.685) / 0.065;
+          if (x > 0.0 && x < 1.0) {
+            vec3 hue = clamp(abs(fract(0.78 - floor(x * 6.0) / 6.0 * 0.78 + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+            col = mix(col, col * 0.5 + hue * 0.42 + 0.06, 0.5 * uRainbow * smoothstep(-0.02, 0.12, c.y));
+          }
         }
-      }
 #endif
-      // the sun: a disc of whole cells in two tones
-      float sa = 1.0 - dot(c, uSunDir);
-      if (uHillP.z > 0.0 && sa < 0.0024) col = mix(col, sa < 0.0015 ? uSunCol : uRamp[7] * 1.08, uHillP.z);
-      if (uMoonP.w > 0.01 && dot(c, uMoonP.xyz) > 0.99) {
-        float mv = 0.5 * log((1.0 + uMoonP.y) / (1.0 - uMoonP.y)), ma = atan(uMoonP.z, uMoonP.x);
-        float da = az - ma; da -= 6.2831853 * floor(da / 6.2831853 + 0.5);
-        vec2 m = vec2(floor(da / unit / big + 8.0), floor((mv - cv) / unit / big + 8.0));
-        if (m.x >= 0.0 && m.y >= 0.0 && m.x < 16.0 && m.y < 16.0) { vec4 t = textureLod(uMoon, (m + 0.5) / 16.0, 0.0); col = mix(col, t.rgb, t.a * uMoonP.w); }
-      }
-      vec2 q = vec2(az - uStreak.x, cv - uStreak.y); q.x -= 6.2831853 * floor(q.x / 6.2831853 + 0.5);
-      if (uStreak.w > 0.0 && q.x > 0.0 && q.x < 0.22 && abs(q.y - q.x * uStreak.z) < unit * 0.6) col += vec3(0.9, 0.86, 0.7) * uStreak.w * (1.0 - q.x / 0.22);
-      float cl = textureLod(uPaint, vec2(fract((pix.x + uDrift.x) / uCells), (pix.y + 0.5) / ${CLOUD_H}.0), 0.0).r;
-      if (cl > 0.1) {
-        vec3 cc = cl > 0.9 ? uCloud[2] : cl > 0.5 ? uCloud[1] : uCloud[0];
-        float s = max(dot(c, uSunDir), 0.0); s *= s; s *= s;
-        cc = mix(cc, cl > 0.5 ? uRamp[7] * 1.05 : uRamp[6], min(1.0, floor(s * uDrift.w * 4.0 + th) / 4.0));
-        col = cc;
+        // the sun: a disc of whole cells in two tones
+        float sa = 1.0 - dot(c, uSunDir);
+        if (uHillP.z > 0.0 && sa < 0.0024) col = mix(col, sa < 0.0015 ? uSunCol : uRamp[7] * 1.08, uHillP.z);
+        if (uMoonP.w > 0.01 && dot(c, uMoonP.xyz) > 0.99) {
+          float mv = 0.5 * log((1.0 + uMoonP.y) / (1.0 - uMoonP.y)), ma = atan(uMoonP.z, uMoonP.x);
+          float da = az - ma; da -= 6.2831853 * floor(da / 6.2831853 + 0.5);
+          vec2 m = vec2(floor(da / unit / big + 8.0), floor((mv - cv) / unit / big + 8.0));
+          if (m.x >= 0.0 && m.y >= 0.0 && m.x < 16.0 && m.y < 16.0) { vec4 t = textureLod(uMoon, (m + 0.5) / 16.0, 0.0); col = mix(col, t.rgb, t.a * uMoonP.w); }
+        }
+        vec2 q = vec2(az - uStreak.x, cv - uStreak.y); q.x -= 6.2831853 * floor(q.x / 6.2831853 + 0.5);
+        if (uStreak.w > 0.0 && q.x > 0.0 && q.x < 0.22 && abs(q.y - q.x * uStreak.z) < unit * 0.6) col += vec3(0.9, 0.86, 0.7) * uStreak.w * (1.0 - q.x / 0.22);
       }
     }
-    if (uHillP.x > 0.0) {
-      vec4 h = textureLod(uHills, vec2(az / 6.2831853, 0.5), 0.0);
-      float warm = uHillP.y * (0.35 + 0.65 * (0.5 + 0.5 * dot(normalize(c.xz), normalize(uSunDir.xz + 1e-4))));
-      float cellH = unit * big;
-      // the sea's far edge is a straight line, a shade deeper than the air above it
-      if (cv < uShore.w) col = farColor(c, uFarSea);
-      for (int i = 2; i >= 0; i--) {
-        float top = h[i];
-        if (cv < top) {
-          vec3 t = farColor(c, uHill[i]);
-          // mist gathers at their feet
-          float foot = clamp(1.0 - (cv - uShore[i]) / max(0.16, (top - uShore[i]) * 0.75), 0.0, 1.0);
-          float mf = foot * foot * 3.2, mi = floor(mf);
-          t = mix(t, i < 2 ? uHill[i + 1] : mix(uHill[2], uRamp[5], 0.5), (mi + step(1.0 - th, clamp((mf - mi - 0.5) * 2.2 + 0.5, 0.0, 0.999))) / 5.0);
-          col = cv > top - cellH ? mix(t, uRim, warm) : t;
-        }
-        if (i > 0 && cv < uShore[i]) col = farColor(c, uFarSea); // water in front of them
-      }
-    } else if (c.y < 0.0) col = farColor(c, uFarSea);
     if (uSkyP.z > 0.0) col = mix(col, uMistCol, floor(uSkyP.z * (1.0 - smoothstep(0.0, 0.3, c.y)) * 6.0 + th) / 6.0);
     gl_FragColor = vec4(col, 1.0);
   }
