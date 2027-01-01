@@ -472,7 +472,8 @@ export class TouchControls {
     put('dpad', this.dpadEl);
     put('ctx', this.ctxBtn);
     for (const [id, e] of [['attack', this.attackBtn], ['use', this.useBtn], ['swap', this.swapBtn], ['sneak', this.sneakBtn]] as const) {
-      e.classList.toggle('off', !controlShown(id, set, this.dodge));
+      const off = !controlShown(id, set, this.dodge), was = e.classList.contains('off');
+      e.classList.toggle('off', off); if (off !== was) e.classList.toggle('fresh', was);
     }
     // the toolbar sizes itself; only its corner is set
     const n = [...this.topEl.children].filter((b) => !b.classList.contains('hidden') && !b.classList.contains('tb-showhud')).length;
@@ -504,8 +505,6 @@ export class TouchControls {
   }
 
   private dodge = false;
-  /** while a fight's buttons come or go */
-  private fade = 0;
   private stickRest = { x: 0, y: 0 };
   private stickR = 46;
   private restStick(): void {
@@ -1028,9 +1027,8 @@ export class TouchControls {
     let moved = false;
     for (const [b, on] of show) if (b.classList.contains('hidden') === on) { b.classList.toggle('hidden', !on); moved = true; }
     // (a fight's buttons come and go, but never under a finger that is down)
-    if (f.dodge !== this.dodge && !this.primary && !this.attackHeld && !this.useHeld && !this.sneakHeld) { this.dodge = f.dodge; this.fade = now + 400; this.el.classList.add('swap-in'); document.documentElement.classList.toggle('dodge-up', f.dodge); moved = true; if (f.dodge && this.sneakLatched) { this.sneakLatched = false; this.syncSneakKey(); } }
+    if (f.dodge !== this.dodge && !this.primary && !this.attackHeld && !this.useHeld && !this.sneakHeld) { this.dodge = f.dodge; document.documentElement.classList.toggle('dodge-up', f.dodge); moved = true; if (f.dodge && this.sneakLatched) { this.sneakLatched = false; this.syncSneakKey(); } }
     if (moved) { this.layout(); this.syncAim(); }
-    if (this.fade && now > this.fade) { this.fade = 0; this.el.classList.remove('swap-in'); }
     this.flyBtn.classList.toggle('on', f.flying);
 
     // the swap button wears the item it would bring back

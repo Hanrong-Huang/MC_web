@@ -63,7 +63,7 @@ for (const smooth of [0, 0.3, 1]) {
 }
 
 // --- layout
-const base = { touchSize: 1, leftHanded: false, attack: 'rifts' as 'rifts' | 'always' | 'never', actionButtons: false, swapButton: true, touchScheme: 'joystick' as const };
+const base = { touchSize: 1, leftHanded: false, attack: 'always' as 'rifts' | 'always' | 'never', actionButtons: false, swapButton: true, touchScheme: 'joystick' as const };
 const IDS: ControlId[] = ['stick', 'dpad', 'jump', 'sneak', 'attack', 'use', 'swap', 'ctx', 'bar'];
 const phone = (w: number, h: number, l = 0, r = 0, b = 0): Screen => ({ w, h, safe: { l, r, t: 0, b } });
 const hit = (a: Spot, b: Spot): boolean => Math.abs(a.cx - b.cx) < (a.w + b.w) / 2 - 1 && Math.abs(a.cy - b.cy) < (a.h + b.h) / 2 - 1;
@@ -72,8 +72,8 @@ const SCREENS: [string, Screen][] = [
   ['812×292', phone(812, 292)], ['1180×820', phone(1180, 820)], ['390×844 upright', phone(390, 844, 0, 0, 34)],
 ];
 for (const [name, scr] of SCREENS) {
-  for (const set of [base, { ...base, actionButtons: true, attack: 'always' as const }, { ...base, actionButtons: true }, { ...base, attack: 'always' as const }, { ...base, attack: 'never' as const }, { ...base, leftHanded: true }, { ...base, touchScheme: 'dpad' as const, touchSize: 1.15 }]) {
-    const label = `${name}${set.actionButtons ? ' +attack/use' : ''}${set.attack === 'rifts' ? '' : ` attack ${set.attack}`}${set.leftHanded ? ' left-handed' : ''}${set.touchScheme === 'dpad' ? ' d-pad 115%' : ''}`;
+  for (const set of [base, { ...base, actionButtons: true }, { ...base, actionButtons: true, attack: 'rifts' as const }, { ...base, attack: 'rifts' as const }, { ...base, attack: 'never' as const }, { ...base, leftHanded: true }, { ...base, touchScheme: 'dpad' as const, touchSize: 1.15 }]) {
+    const label = `${name}${set.actionButtons ? ' +attack/use' : ''}${set.attack === 'always' ? '' : ` attack ${set.attack}`}${set.leftHanded ? ' left-handed' : ''}${set.touchScheme === 'dpad' ? ' d-pad 115%' : ''}`;
     const shown = IDS.filter((id) => controlShown(id, set));
     const spots = shown.map((id) => [id, placeControl(id, scr, set, {}, id === 'bar' ? { w: 5 * 44 + 20, h: 44 } : undefined)] as const);
     const fight = IDS.filter((id) => controlShown(id, set, true) && id !== 'attack').map((id) => [id, placeControl(id, scr, set, {}, id === 'bar' ? { w: 5 * 44 + 20, h: 44 } : undefined, true)] as const);
@@ -100,6 +100,11 @@ for (const [name, scr] of SCREENS) {
     check(`${label}: the hotbar keeps a readable size beside them`, k.every((v, i) => v >= 0.65 && v <= [0.8, 1, 1.25][i]) && k[2] >= k[0] - 0.011, k.map((v) => v.toFixed(2)).join(' '));
   }
 }
+for (const [name, scr] of SCREENS) for (const leftHanded of [false, true]) { // going into a rift moves nothing under the thumb
+  const set = { ...base, leftHanded }, h = placeExtras(['power'], scr, set, {}), r = placeExtras(['dodge', 'craft', 'great'], scr, set, {}), sneak = placeControl('sneak', scr, set, {}), jump = placeControl('jump', scr, set, {});
+  const same = (a: Spot, b: Spot): boolean => near(a.cx, b.cx, 0.6) && near(a.cy, b.cy, 0.6) && near(a.w, b.w, 0.6);
+  check(`${name}${leftHanded ? ' left-handed' : ''}: the same places at home and in a rift, Jump the largest`, same(h.attack!, r.attack!) && same(sneak, r.dodge!) && same(h.power!, r.craft!) && same(jump, placeControl('jump', scr, set, {}, undefined, true)) && [h.attack!, sneak, h.power!, r.great!].every((p) => p.w < jump.w), JSON.stringify([h.attack, r.attack, sneak, r.dodge, h.power, r.craft].map((p) => [p!.cx, p!.cy, p!.w].map(Math.round))));
+}
 // big buttons on small screens, and the jump button dragged to the top: still nothing covered
 for (const [name, scr] of [['568×320', phone(568, 320)], ['640×300', phone(640, 300)], ['667×375', phone(667, 375)], ['844×390', phone(844, 390, 47, 47, 21)]] as [string, Screen][]) {
   for (const touchSize of [1, 1.3, 1.5]) for (const actionButtons of [false, true]) for (const leftHanded of [false, true]) for (const top of [false, true]) {
@@ -116,7 +121,7 @@ check('small screens, big buttons: looked at', true);
   const scr = phone(844, 390);
   const own: TouchLayout = { jump: dropControl('jump', 600, 200, 1.4, scr, false) };
   const p = placeControl('jump', scr, base, own);
-  check('a dropped button stays where it was put', near(p.cx, 600, 1) && near(p.cy, 200, 1) && near(p.w, 72 * 1.4, 1));
+  check('a dropped button stays where it was put', near(p.cx, 600, 1) && near(p.cy, 200, 1) && near(p.w, 76 * 1.4, 1));
   const q = placeControl('jump', phone(844, 330), base, own);
   check('…and keeps its distance to its corner when the bars take height', near(330 - q.cy, 390 - p.cy, 1));
   const m = placeControl('jump', scr, { ...base, leftHanded: true }, own);

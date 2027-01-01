@@ -124,35 +124,37 @@ type LayoutSettings = Pick<ControlSettings, 'touchSize' | 'leftHanded' | 'action
 export type ExtraId = 'power' | 'dodge' | 'craft' | 'great';
 interface Place { h: 'l' | 'r'; v: 't' | 'b'; x: number; y: number; w: number; hh: number }
 /** THE table of a phone held sideways: every button's centre in px from its safe
- *  corner, and its size. Jump has the corner and never moves; Sneak (in a fight the
- *  dodge) lies to its left, what you can do over it, the great one on top: 16 px or
- *  more apart, clear of the hotbar and of what stands on it. Everything else (tablets,
+ *  corner, and its size. Jump has the corner, is the largest and never moves. Without an
+ *  Attack button Sneak (in a fight the dodge) lies to its left, what you can do over it,
+ *  the great one on top: 16 px or more apart, clear of the hotbar and of what stands on
+ *  it. Everything else (tablets,
  *  held upright, left-handed, small screens, Button Size, what the player moved) is
  *  worked out from this. */
 export const PLACES: Record<ControlId | ExtraId, Place> = {
   stick: { h: 'l', v: 'b', x: 82, y: 84, w: 116, hh: 116 },
   dpad: { h: 'l', v: 'b', x: 88, y: 88, w: 144, hh: 144 },
-  jump: { h: 'r', v: 'b', x: 58, y: 72, w: 72, hh: 72 },
-  sneak: { h: 'r', v: 'b', x: 142, y: 92, w: 56, hh: 56 },
-  dodge: { h: 'r', v: 'b', x: 140, y: 92, w: 60, hh: 60 }, // (the same button: held down it sneaks)
-  swap: { h: 'r', v: 'b', x: 142, y: 160, w: 48, hh: 48 },
-  power: { h: 'r', v: 'b', x: 58, y: 155, w: 62, hh: 62 },
-  craft: { h: 'r', v: 'b', x: 58, y: 155, w: 62, hh: 62 },
+  jump: { h: 'r', v: 'b', x: 58, y: 72, w: 76, hh: 76 },
+  sneak: { h: 'r', v: 'b', x: 144, y: 92, w: 56, hh: 56 },
+  dodge: { h: 'r', v: 'b', x: 142, y: 92, w: 60, hh: 60 }, // (the same button: held down it sneaks)
+  swap: { h: 'r', v: 'b', x: 144, y: 160, w: 48, hh: 48 },
+  power: { h: 'r', v: 'b', x: 58, y: 157, w: 62, hh: 62 },
+  craft: { h: 'r', v: 'b', x: 58, y: 157, w: 62, hh: 62 },
   great: { h: 'r', v: 'b', x: 58, y: 246, w: 58, hh: 58 }, // (well away: no slip sets it off)
-  attack: { h: 'r', v: 'b', x: 148, y: 100, w: 76, hh: 76 },
-  use: { h: 'r', v: 'b', x: 58, y: 156, w: 64, hh: 64 },
-  ctx: { h: 'r', v: 'b', x: 62, y: 148, w: 96, hh: 48 },
+  attack: { h: 'r', v: 'b', x: 148, y: 100, w: 72, hh: 72 },
+  use: { h: 'r', v: 'b', x: 58, y: 158, w: 64, hh: 64 },
+  ctx: { h: 'r', v: 'b', x: 62, y: 150, w: 96, hh: 48 },
   bar: { h: 'l', v: 't', x: 118, y: 28, w: 220, hh: 44 },
 };
 type At = Partial<Record<ControlId | ExtraId, Partial<Place>>>;
 /** With an Attack button: it lies where the thumb rests, beside Jump, and the rest goes round
- *  the two of them in the order a fight needs it. */
+ *  the two of them in the order a fight needs it. The same at home and in a rift: there
+ *  the dodge has Sneak's place, the right button R's, and the great one joins further out. */
 const ROUND: At = {
-  sneak: { x: 58, y: 161 }, dodge: { x: 58, y: 161 }, craft: { x: 148, y: 186, w: 60, hh: 60 }, power: { x: 148, y: 186 },
-  great: { x: 58, y: 250 }, swap: { x: 224, y: 180 }, ctx: { x: 62, y: 229 },
+  sneak: { x: 58, y: 161, w: 60, hh: 60 }, dodge: { x: 58, y: 161 }, craft: { x: 148, y: 186, w: 62, hh: 62 }, power: { x: 148, y: 186 },
+  great: { x: 58, y: 250 }, swap: { x: 224, y: 180 }, ctx: { x: 60, y: 232 },
 };
 /** Attack on the left, Use on the right. */
-const BOTH: At = { ...ROUND, use: { x: 58, y: 161, w: 62, hh: 62 }, sneak: { x: 148, y: 184 }, power: { x: 58, y: 241 }, ctx: { x: 153, y: 254 } };
+const BOTH: At = { ...ROUND, use: { x: 58, y: 161, w: 62, hh: 62 }, sneak: { x: 148, y: 184, w: 56, hh: 56 }, power: { x: 58, y: 241 }, ctx: { x: 153, y: 254 } };
 const USE: At = { power: { x: 58, y: 237 }, ctx: { x: 153, y: 234 } };
 /** The mob button where a fight's buttons are up. */
 const TALK: [Partial<Place>, Partial<Place>] = [{ x: 153, y: 254 }, { x: 153, y: 257 }];
@@ -174,10 +176,10 @@ export function controlShown(id: ControlId, set: LayoutSettings, fight = false):
 /** Where a control's centre goes and how big it is, clamped to the screen. */
 export function placeControl(id: ControlId | ExtraId, scr: Screen, set: LayoutSettings, layout: TouchLayout, size?: { w: number; h: number }, fight = id === 'dodge' || id === 'craft' || id === 'great'): Spot {
   const own: Placed | undefined = layout[id as ControlId], hit = attackShown(set, fight), use = set.actionButtons && !fight;
-  const d: Place = { ...PLACES[id], ...(hit ? use ? BOTH : ROUND : use ? USE : {})[id], ...(fight && id === 'ctx' ? TALK[+hit] : {}) };
+  const d: Place = { ...PLACES[id], ...(hit ? use ? BOTH : ROUND : use ? USE : {})[id], ...(fight && id === 'ctx' ? TALK[+hit] : {}), ...(hit && id === 'swap' && scr.h > scr.w ? { x: 148, y: use ? 322 : 258 } : {}) };
   // tablets get bigger buttons, spaced to match; the Button Size option scales both
   // (a narrow phone: the thumb's buttons draw together a little, so that the hotbar keeps its size)
-  const tight = !own && d.h === 'r' && scr.w > scr.h ? Math.max(0.84, Math.min(1, (scr.w - scr.safe.l - scr.safe.r) / 730)) : 1;
+  const room = scr.w - scr.safe.l - scr.safe.r, tight = own || d.h !== 'r' ? 1 : Math.max(0.84, Math.min(1, scr.w > scr.h ? room / 730 : set.touchScheme === 'dpad' ? room / 430 : 1));
   const base = (Math.min(scr.w, scr.h) >= 600 ? 1.2 : 1) * (id === 'bar' ? 1 : set.touchSize) * tight;
   const s = (own?.s ?? 1) * (id === 'bar' ? set.touchSize : 1), least = tight < 1 ? 48 * Math.min(1, set.touchSize) : 0;
   const w = (size?.w ?? Math.max(d.w * (id === 'bar' ? 1 : base), least)) * s, h = (size?.h ?? Math.max(d.hh * (id === 'bar' ? 1 : base), least)) * s;
@@ -190,6 +192,8 @@ export function placeControl(id: ControlId | ExtraId, scr: Screen, set: LayoutSe
   if (!own && id === 'bar') { cx = scr.safe.l + 8 + w / 2; cy = scr.safe.t + 6 + h / 2; }
   if (!own && id === 'ctx') cx = scr.w - scr.safe.r - (d.x - d.w / 2) * base - w / 2;
   if (set.leftHanded && id !== 'bar') cx = scr.w - cx + (scr.safe.l - scr.safe.r);
+  // (left-handed on a very low screen it would reach the toolbar: past its end, then)
+  if (!own && id === 'ctx' && set.leftHanded && scr.w > scr.h && cy - h / 2 < scr.safe.t + 54 * set.touchSize) cx = Math.max(cx, scr.safe.l + 264 * set.touchSize + w / 2);
   cx = Math.max(scr.safe.l + w / 2 + 2, Math.min(scr.w - scr.safe.r - w / 2 - 2, cx));
   cy = Math.max(scr.safe.t + h / 2 + 2, Math.min(scr.h - scr.safe.b - h / 2 - 2, cy));
   return { cx, cy, w, h, s };

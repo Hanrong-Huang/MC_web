@@ -33,7 +33,7 @@ export interface ControlSettings {
   /** mirror the thumb controls: stick on the right, buttons on the left */
   leftHanded: boolean;
   /** when there is an Attack button, at the crosshair (taps on the world still work) */
-  attack: 'rifts' | 'always' | 'never';
+  attack: 'always' | 'rifts' | 'never';
   /** a Use button beside it */
   actionButtons: boolean;
   /** show the button that flips back to the item held before */
@@ -51,7 +51,7 @@ const DEFAULTS: ControlSettings = {
   touchScheme: 'joystick', touchAim: 'tap', touchSize: 1, touchOpacity: 0.7,
   autoJump: true, fullscreen: true,
   lookSmooth: 0.3, lookAccel: 0.3, sprintLock: true, leftHanded: false,
-  attack: 'rifts', actionButtons: false, swapButton: true, haptics: true, gyro: false, gyroSens: 1,
+  attack: 'always', actionButtons: false, swapButton: true, haptics: true, gyro: false, gyroSens: 1,
 };
 
 let cached: ControlSettings | null = null;
@@ -91,7 +91,7 @@ function load(): ControlSettings {
     if (raw) {
       const p = JSON.parse(raw) as Partial<ControlSettings> & { attackButton?: boolean };
       // (from when it was a yes or no: Attack used to come with Use, and a no was somebody's choice)
-      if (p.attack === undefined && (p.actionButtons === true || p.attackButton === false)) p.attack = p.actionButtons ? 'always' : 'never';
+      if (p.attack === undefined && p.attackButton === false && p.actionButtons !== true) p.attack = 'never';
       return sanitize(p, DEFAULTS);
     }
   } catch { /* defaults */ }
