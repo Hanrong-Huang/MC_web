@@ -442,7 +442,7 @@ export class HUD {
     const hotbarWrap = el('div', '', this.bottomEl); hotbarWrap.id = 'hotbar-wrap';
     this.hotbarEl = el('div', '', hotbarWrap); this.hotbarEl.id = 'hotbar';
     this.wireHotbar();
-    // touch: the bag at the end of the hotbar opens the inventory
+    // touch: the bag, over the hotbar's end in the row of what you carry, opens the inventory
     const more = el('button', 'hotbar-more', hotbarWrap);
     more.type = 'button';
     tip(more, 'Inventory');
@@ -618,8 +618,8 @@ export class HUD {
     if (h < 460 || w < 420) v = 0.8;
     else if (h < 640) v = 0.9;
     else if (h > 1150 && w > 1700) v = 1.25;
-    // touch: the nine slots and the bag must fit a phone held upright
-    if (touchUI()) v = Math.min(h < 460 ? Math.max(v, w < 700 ? 0.87 : 0.9) : v, (w - 10) / 478);
+    // touch: the nine slots must fit a phone held upright, and the bag over them keep under the thumb's buttons
+    if (touchUI()) v = Math.min(h < 460 ? Math.max(v, w < 700 ? 0.87 : 0.9) : v, (w - 10) / 446, w < h && w < 600 ? 0.84 : 9);
     return v;
   }
 
