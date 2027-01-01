@@ -75,7 +75,7 @@ const rifts: Record<string, string> = {
   hits: '连击',
   'It\'s about to hit you. Tap the dodge button to get away': '它要打你了，点闪避按钮躲开',
   'It\'s about to hit you. Hold a direction and tap {key} to dodge': '它要打你了，按住方向键再点一下 {key} 闪开',
-  'Hold the attack button, then let go for a heavy hit that breaks through shields': '按住攻击再松开：重击，盾牌也挡不住',
+  'Keep a finger on the enemy, then let go for a heavy hit that breaks through shields': '手指按住敌人再松开：重击，盾牌也挡不住',
   'Hold attack, then let go for a heavy hit that breaks through shields': '按住左键再松开：重击，盾牌也挡不住',
   'Dodge at the very last moment and time slows down. Then hit back': '最后一刻再闪开，时间会变慢，趁机还手',
   // where to go
