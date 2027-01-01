@@ -1,4 +1,4 @@
 <!doctype html><meta charset="utf-8"><title>Buttons, side by side</title><style>body{margin:0;overflow:hidden}iframe{border:0;position:absolute;width:852px;height:393px;transform-origin:0 0}</style><body><script>
 const q=new URLSearchParams(location.search),bg=q.get('bg')||'000000',K=+(q.get('k')||.8);document.body.style.background='#'+bg;
-['oldm','oldr','nowm','nowr','newm','newr'].forEach((n,i)=>{const f=document.createElement('iframe');f.setAttribute('aria-hidden','true');f.src=`rec.html?r=btn-${n}.gz&n=1&c=1&k=1&t=99&nolabel=1&bg=${bg}`;f.style.cssText=`left:${i%2*852*K}px;top:${(i>>1)*393*K}px;transform:scale(${K})`;document.body.append(f)});
+(q.get('l')||'oldm,prevm,newm').split(',').forEach((n,i)=>{const f=document.createElement('iframe');f.setAttribute('aria-hidden','true');f.src=`rec.html?r=btn-${n}.gz&n=1&c=1&k=1&t=99&nolabel=1&bg=${bg}`;f.style.cssText=`left:${(i%2)*852*K}px;top:${(i>>1)*393*K}px;transform:scale(${K})`;document.body.append(f)});
 </script>
