@@ -13,17 +13,22 @@ const SKY = ['#161a24', '#1d232f', '#262c38', '#343440', '#4b3d42', '#6b4840', '
 const hash = (x: number, y: number): number => { let h = Math.imul(x + 31, 374761393) ^ Math.imul(y + 7, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const wave = (x: number, w: number, base: number, a: [number, number, number][]): number => a.reduce((h, [k, f, p]) => h + k * Math.sin(x / w * Math.PI * 2 * f + p), base);
 
+// one sky for the title and for the loading screen that follows it: the same
+// clock and the same lean, so that one can be laid over the other unseen
+let epoch = 0;
+const look = { x: 0, y: 0, tx: 0, ty: 0 };
+
 export class TitleBackdrop {
   readonly canvas: HTMLCanvasElement;
+  /** 0: the title's view. 1: looking up, the hills gone down and the sky left free. */
+  lift = 0;
   private raf = 0;
-  private start = 0;
   private reduced = false;
   private size = '';
   private layers: { c: HTMLCanvasElement; k: number; y: number }[] = [];
-  private look = { x: 0, y: 0, tx: 0, ty: 0 };
   private onPointer = (e: PointerEvent): void => {
-    this.look.tx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
-    this.look.ty = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
+    look.tx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+    look.ty = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
   };
 
   constructor(_atlas: Atlas) {
@@ -88,11 +93,11 @@ export class TitleBackdrop {
 
   mount(parent: HTMLElement): void {
     parent.prepend(this.canvas);
-    this.start = performance.now();
+    epoch ||= performance.now();
     window.addEventListener('pointermove', this.onPointer);
     cancelAnimationFrame(this.raf);
     const frame = (now: number): void => {
-      this.draw((now - this.start) / 1000);
+      this.draw(now);
       if (!this.reduced) this.raf = requestAnimationFrame(frame);
     };
     this.raf = requestAnimationFrame(frame);
@@ -105,14 +110,16 @@ export class TitleBackdrop {
     this.canvas.remove();
   }
 
-  private draw(t: number): void {
+  draw(now: number): void {
+    epoch ||= now;
+    const t = this.reduced ? 0 : (now - epoch) / 1000;
     const cv = this.canvas, W = Math.max(1, Math.ceil(cv.clientWidth / Z)), H = Math.max(1, Math.ceil(cv.clientHeight / Z));
     if (this.size !== `${W}x${H}`) { this.size = `${W}x${H}`; cv.width = W; cv.height = H; this.build(W, H); }
-    const g = cv.getContext('2d')!, l = this.look;
+    const g = cv.getContext('2d')!, l = look, down = (k: number): number => (k < 0.2 ? 0 : Math.round(this.lift * k * H * 0.42));
     l.x += (l.tx - l.x) * 0.05; l.y += (l.ty - l.y) * 0.05;
-    for (const s of this.layers) g.drawImage(s.c, Math.round(-24 - l.x * s.k * 14 + Math.sin(t * 0.06) * s.k * 6), Math.round(-4 - l.y * s.k * 5));
+    for (const s of this.layers) g.drawImage(s.c, Math.round(-24 - l.x * s.k * 14 + Math.sin(t * 0.06) * s.k * 6), Math.round(-4 - l.y * s.k * 5) + down(s.k));
     // sparks from the fire
-    for (let i = 0; i < 9; i++) { const a = (t * (0.09 + hash(i, 1) * 0.06) + hash(i, 2)) % 1, x = W * 0.45 + Math.sin(a * 7 + i) * 9 * a + a * 16, y = H * 0.86 - a * H * 0.4; g.globalAlpha = (1 - a) * 0.9; g.fillStyle = i % 3 ? '#d9853f' : '#f2c46c'; g.fillRect(Math.round(x), Math.round(y), 1, 1); }
+    for (let i = 0; i < 9; i++) { const a = (t * (0.09 + hash(i, 1) * 0.06) + hash(i, 2)) % 1, x = W * 0.45 + Math.sin(a * 7 + i) * 9 * a + a * 16, y = H * 0.86 + down(1) - a * H * (0.4 + Math.min(1, this.lift) * 0.45); g.globalAlpha = (1 - a) * 0.9; g.fillStyle = i % 3 ? '#d9853f' : '#f2c46c'; g.fillRect(Math.round(x), Math.round(y), 1, 1); }
     g.globalAlpha = 1;
   }
 }

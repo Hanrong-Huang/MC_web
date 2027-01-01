@@ -41,7 +41,9 @@ import { TitleScreen } from './TitleScreen';
 import { OptionsScreen, OptionsHost } from './Options';
 import { openLayoutEditor } from './LayoutEditor';
 import { forgetTutorial } from './TouchTutorial';
-import { LoadingScreen, LoadSampler } from './LoadingScreen';
+import { LoadingScreen } from './LoadingScreen';
+import type { Land } from './Island';
+import type { Arrival } from '../engine/arrival';
 
 export type ContainerKind = 'inventory' | 'table' | 'furnace' | 'chest' | 'creative' | 'trade';
 
@@ -309,7 +311,6 @@ export class HUD {
   private containerEl: HTMLElement;
   private loadingEl: HTMLElement;
   private loader: LoadingScreen | null = null;
-  private loadFadeTimer: ReturnType<typeof setTimeout> | null = null;
   private toastEl: HTMLElement;
   private cursorEl: HTMLElement;
   private tooltipEl!: HTMLElement;
@@ -1566,57 +1567,48 @@ export class HUD {
   // Loading screen
   // =========================================================================
 
-  /** World loading ('Generating world', a live terrain diorama + stages) or an
-   *  indeterminate spinner (progress = false: saving, quitting). */
-  showLoading(text: string | Msg, progress = true): void {
-    if (this.loadFadeTimer) { clearTimeout(this.loadFadeTimer); this.loadFadeTimer = null; }
-    this.loadingEl.classList.remove('hidden', 'fade-out');
-    this.loadingEl.innerHTML = '';
-    try {
-      const dirt = this.atlas.tileCanvas('dirt').toDataURL();
-      this.loadingEl.style.backgroundImage =
-        `radial-gradient(ellipse at 50% 42%, rgba(60,48,36,0.25), rgba(0,0,0,0.82) 75%), url(${dirt})`;
-      this.loadingEl.style.backgroundSize = 'auto, 64px 64px';
-    } catch { /* plain background */ }
-    if (!this.loader) this.loader = new LoadingScreen(this.atlas);
-    this.loader.mount(this.loadingEl, text, progress ? 'world' : 'spinner');
+  /** The screen between the title and a world (`into`), or the one line while a
+   *  world is put away. Resolves once nothing shows through it. */
+  showLoading(text: string | Msg, into = true): Promise<void> {
+    const box = this.loadingEl, up = !box.classList.contains('hidden');
+    this.loader ??= new LoadingScreen(this.atlas);
+    this.toastEl.classList.remove('show'); // ("Loading the game…" is over)
+    this.loader.mount(box, text, into ? 'world' : 'save');
+    if (up) return Promise.resolve();
+    box.classList.remove('hidden');
+    box.style.opacity = '0';
+    void box.offsetWidth; // (so that it fades from nothing)
+    box.style.opacity = '';
+    return new Promise((r) => setTimeout(r, 300));
   }
 
-  /** Legacy single-number progress (kept for callers that only know a fraction). */
-  setLoadingProgress(frac: number): void {
-    this.loader?.setProgress(frac, frac);
-  }
+  /** The part of the ground around the start that is generated, and meshed. */
+  setLoadingDetail(gen: number, mesh: number): void { this.loader?.setProgress(gen, mesh); }
 
-  /** Spawn-area progress: fraction of chunks generated and meshed. */
-  setLoadingDetail(gen: number, mesh: number): void {
-    this.loader?.setProgress(gen, mesh);
+  /** The ground that the loading screen's island is cut from. */
+  setLoadingLand(eye: { x: number; y: number; z: number }, ground: number, yaw: number, land: Land): void {
+    this.loader?.setLand(eye, ground, yaw, this.settings.fov, land);
   }
+  setLoadingView(yaw: number): void { this.loader?.face(yaw); }
 
-  /** Live terrain source for the loading diorama. */
-  setLoadingTerrain(cx: number, cz: number, h0: number, sample: LoadSampler): void {
-    this.loader?.setTerrain(cx, cz, h0, sample);
-  }
-
-  /** Complete the bar, play the sting, then fade the screen away. Resolves once
-   *  the world should start rendering (the fade finishes over the live game). */
-  finishLoading(): Promise<void> {
-    this.loader?.finish();
+  /** The world is there: fly down to it (`way`), or just take the screen away.
+   *  Resolves once the world should be drawing; the rest goes on over it. */
+  finishLoading(way: Arrival | null): Promise<void> {
     this.audio.ui('loaded');
-    return new Promise((resolve) => {
-      this.loadFadeTimer = setTimeout(() => {
-        this.loadingEl.classList.add('fade-out');
-        this.loadFadeTimer = setTimeout(() => { this.loadFadeTimer = null; this.hideLoading(); }, 750);
-        resolve();
-      }, 650);
-    });
+    return this.loader?.finish(way, () => this.hideLoading()) ?? Promise.resolve();
   }
 
   hideLoading(): void {
-    if (this.loadFadeTimer) { clearTimeout(this.loadFadeTimer); this.loadFadeTimer = null; }
     this.loadingEl.classList.add('hidden');
-    this.loadingEl.classList.remove('fade-out');
     this.loader?.unmount();
   }
+
+  /** The title is up behind "Saving world": let the line go. */
+  leaveLoading(): void {
+    if (this.loader?.mode === 'save') this.loader.leave(() => this.hideLoading()); else this.hideLoading();
+  }
+  /** Is a world being put away? (Its screen then stays until the title is up.) */
+  get savingUp(): boolean { return this.loader?.mode === 'save'; }
 
   // =========================================================================
   // Pause + Options
@@ -1701,7 +1693,7 @@ export class HUD {
     const quit = key(foot, 'Save and Quit', () => {
       relabel(quit, this.multiplayer ? 'Disconnecting…' : 'Saving…');
       quit.disabled = true;
-      this.showLoading('Saving world', false);
+      void this.showLoading('Saving world', false);
       this.pauseH?.onSaveQuit();
     }, a, 'danger quit-btn', 'door');
     this.pauseQuit = quit;
@@ -1740,7 +1732,7 @@ export class HUD {
     }
     const col = el('div', 'death-col', box);
     const r = key(col, 'Respawn', () => onRespawn(), this.audio, 'go', 'heart');
-    const q = key(col, 'Title Screen', () => { this.showLoading('Saving world', false); onTitle(); }, this.audio, '', 'door');
+    const q = key(col, 'Title Screen', () => { void this.showLoading('Saving world', false); onTitle(); }, this.audio, '', 'door');
     // like vanilla, the buttons wake up after a beat so a panicked click
     // doesn't respawn you before you've read the screen
     r.disabled = true; q.disabled = true;

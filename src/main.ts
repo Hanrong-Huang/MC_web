@@ -21,7 +21,8 @@ import { showProblem } from './ui/Problem';
 import { HUD, ContainerView, recordWorldMeta, readWorldMeta } from './ui/HUD';
 import { StatusHUD } from './ui/StatusHUD';
 import { Hints } from './ui/Hints';
-import type { LoadColumn } from './ui/LoadingScreen';
+import type { Land } from './ui/Island';
+import { ARRIVE, Arrival, type Pose as ArrivalPose } from './engine/arrival';
 import { SAVE_VERSION } from './engine/Persistence';
 import type { SaveState, ChestSave, FurnaceSave, BlockEntitySave, SlotData } from './engine/Persistence';
 import { FurnaceState, ChestState } from './engine/Inventory';
@@ -108,7 +109,7 @@ import { Chat } from './ui/Chat';
 const DAY_LENGTH = 1200; // 20 real minutes
 
 const AUTOSAVE_SECONDS = 25;
-const INTRO_TIME = 1.9; // camera sweep from above into the player's eyes after loading
+const INTRO_TIME = ARRIVE; // the way down from the loading screen's island into the player's eyes
 
 /** a number as it travels: whole thousandths are fine enough */
 const short = (v: number): number => Math.round(v * 1000) / 1000;
@@ -1338,10 +1339,23 @@ export class Game {
   // --- boot -------------------------------------------------------------------
 
   private async pregenerate(): Promise<void> {
-    this.hud.showLoading(t(this.world.dimension === 'nether' ? 'Going down to the Hearth' : 'Generating world'));
+    void this.hud.showLoading(this.world.dimension === 'nether' ? m('Going down to the Hearth') : this.isNew ? m('Generating world') : m('Opening the world'));
     const px = this.player.pos.x, pz = this.player.pos.z;
-    // the loading diorama samples real spawn terrain as each chunk arrives
-    this.hud.setLoadingTerrain(px, pz, Math.floor(this.player.pos.y) - 1, (wx, wz) => this.sampleLoadColumn(wx, wz));
+    // the island of the loading screen is cut out of the real ground, as its chunks arrive
+    this.hud.setLoadingLand(this.eyes(), Math.floor(this.player.pos.y) - 1, this.player.yaw, this.landToShow());
+    // one way down, from there into the player's eyes (dev/test hooks skip it so harness screenshots keep their framing)
+    const fly = !this.bench && !/nointro|debug|test/.test(location.hash) && !reducedMotion() && !(this.player.mode === 'creative' && this.player.flying);
+    this.introT = fly ? 0 : INTRO_TIME;
+    let faced = false;
+    // (early, so that the island has turned the right way by the time the view goes down to it)
+    const face = (): void => {
+      faced = true;
+      if (this.isNew && !this.bench) this.faceOpenLand();
+      if (!fly) return;
+      this.inbound = new Arrival(this.eyes(), this.player.yaw, this.player.pitch, this.hud.settings.fov);
+      this.inbound.look((x, y, z) => isSolid(this.world.getBlock(x, y, z)));
+      this.hud.setLoadingView(this.player.yaw + this.inbound.side);
+    };
     for (let i = 0; i < 400 && !this.disposed; i++) {
       this.world.update(px, pz, 14);
       this.processMeshing(14);
@@ -1356,24 +1370,26 @@ export class Game {
         }
       }
       this.hud.setLoadingDetail(gen / 25, meshed / 25);
+      if (gen === 25 && !faced) face();
       if (meshed === 25) break;
       this.bakeAhead(1); // a few animals, so the first ones don't cost a frame
       await new Promise((r) => requestAnimationFrame(r));
     }
     if (this.disposed) return;
-    if (this.isNew && !this.bench) { this.faceOpenLand(); if (!this.trying) this.gates.greet(); }
+    if (!faced) face();
+    if (this.isNew && !this.bench && !this.trying) this.gates.greet();
     this.app.worldReady(this);
     this.warmUp();
     // the world goes on coming in behind the end of the loading screen
     let ending = true;
     void (async () => {
       while (ending && !this.disposed) {
-        this.world.update(px, pz, 8);
-        this.processMeshing(8);
+        this.world.update(px, pz, 5);
+        this.processMeshing(5);
         await new Promise((r) => requestAnimationFrame(r));
       }
     })();
-    try { await this.hud.finishLoading(); } finally { ending = false; }
+    try { await this.hud.finishLoading(this.inbound); } finally { ending = false; }
     if (this.disposed) return;
     this.hud.showGameUI();
     this.state = 'playing';
@@ -1410,9 +1426,6 @@ export class Game {
         }
       }
     }
-    // sweep the camera down into the player's eyes (dev/test hooks skip it so
-    // harness screenshots keep their framing)
-    this.introT = this.bench || /nointro|debug|test/.test(location.hash) ? INTRO_TIME : 0;
     // dev helper: #dev only exposes the game to harnesses (multiplayer tests)
     if (location.hash.includes('dev') && !location.hash.includes('debugmobs')) {
       (window as unknown as { __game: unknown; __B: unknown }).__game = this;
@@ -1574,54 +1587,40 @@ export class Game {
   }
   private bakedFor = '';
 
-  /** After loading, the view starts high behind the player looking down at the
-   *  spawn and eases into first person (skipped for reduced-motion users). */
-  private applyIntroSweep(cam: THREE.PerspectiveCamera, dt: number): void {
-    this.introT += dt;
-    if (reducedMotion() || this.player.mode === 'creative' && this.player.flying) { this.introT = INTRO_TIME; return; }
-    const x = Math.min(1, this.introT / INTRO_TIME);
-    const k = 1 - smoother(x); // 1 → 0
-    if (k <= 0) return;
-    const yaw = this.player.yaw + k * 0.9;
-    let back = 8 * k, up = 7 * k;
-    const px = cam.position.x, py = cam.position.y, pz = cam.position.z;
-    // keep the sweep out of hillsides: rise until the camera sits in air
-    for (let i = 0; i < 12 && k > 0.05; i++) {
-      const id = this.world.getBlock(Math.floor(px + Math.sin(yaw) * back), Math.floor(py + up), Math.floor(pz + Math.cos(yaw) * back));
-      if (id === B.AIR || !def(id).solid) break;
-      up += 1;
-    }
-    cam.position.set(px + Math.sin(yaw) * back, py + up, pz + Math.cos(yaw) * back);
-    cam.rotation.set(this.player.pitch * (1 - k) - 0.62 * k, yaw, 0);
+  private inbound: Arrival | null = null;
+  private frameAt = 0;
+  private wayPose: ArrivalPose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, k: 0 };
+  private eyes(): { x: number; y: number; z: number } { const p = this.player; return { x: p.pos.x, y: p.pos.y + p.eyeHeight(), z: p.pos.z }; }
+
+  /** The last part of the way down from the loading screen's island, by its own
+   *  clock: it ends in first person, wherever the player has walked by then. */
+  private applyIntroSweep(cam: THREE.PerspectiveCamera): void {
+    const w = this.inbound; if (!w) { this.introT = INTRO_TIME; return; }
+    this.introT = w.now(this.frameAt);
+    const k = w.inner(w.k(this.introT)), p = this.wayPose;
+    // (the hand comes up at the end of it)
+    this.renderer.setHeldVisible(false); this.renderer.raiseHand();
+    if (this.introT >= INTRO_TIME || k <= 0) { this.introT = INTRO_TIME; this.inbound = null; this.renderer.setHeldVisible(true); return; }
+    w.at(k, p, cam.position, this.player.yaw, this.player.pitch);
+    cam.position.set(p.x, p.y, p.z);
+    cam.rotation.set(p.pitch, p.yaw, 0);
   }
 
-  /** One terrain column for the loading diorama: ground block + height, any
-   *  water above it, a tree standing on it, and the biome grass tint. */
-  private sampleLoadColumn(wx: number, wz: number): LoadColumn | null {
-    const c = this.world.getChunk(Math.floor(wx / CX), Math.floor(wz / CZ));
-    if (!c || !c.ready) return null;
-    let y = c.heightmap[(wz & 15) * 16 + (wx & 15)] - 1;
-    // the Nether has a roof: start just above spawn height and dig down to open air
-    if (this.world.dimension === 'nether') {
-      y = Math.min(y, Math.floor(this.player.pos.y) + 6);
-      while (y > 1 && this.world.getBlock(wx, y, wz) !== B.AIR) y--;
-    }
-    let water = -1, leaf = 0, log = 0;
-    for (; y > 0; y--) {
-      const id = this.world.getBlock(wx, y, wz);
-      if (id === B.AIR) continue;
-      if (id === B.LEAVES || id === B.BIRCH_LEAVES || id === B.SPRUCE_LEAVES) { if (!leaf) leaf = id; continue; }
-      if (id === B.LOG || id === B.BIRCH_LOG || id === B.SPRUCE_LOG) { log = id; continue; }
-      const d = def(id);
-      if (d.liquid) { if (water < 0 && id === B.WATER) water = y; continue; }
-      if (!d.solid) continue;
-      // the worker-computed biome tint rides on the chunk (no main-thread noise)
-      const ti = ((wz & 15) * 16 + (wx & 15)) * 3;
-      const t = c.tint;
-      const tint: [number, number, number] = t ? [Math.min(1, t[ti]), Math.min(1, t[ti + 1]), Math.min(1, t[ti + 2])] : [0.9, 1, 0.7];
-      return { y, id, water, leaf, log, tint };
-    }
-    return null;
+  /** The world as the loading screen's island reads it. */
+  private landToShow(): Land {
+    const w = this.world, chunk = (x: number, z: number) => w.getChunk(Math.floor(x / CX), Math.floor(z / CZ));
+    return {
+      ready: (x, z) => !!chunk(x, z)?.ready,
+      id: (x, y, z) => w.getBlock(x, y, z),
+      top: (x, z) => {
+        let y = chunk(x, z)!.heightmap[(z & 15) * 16 + (x & 15)] - 1;
+        // (below ground there is a roof: from a little over the start down to open air)
+        if (w.dimension !== 'overworld') { y = Math.min(y, Math.floor(this.player.pos.y) + 6); while (y > 1 && w.getBlock(x, y, z) !== B.AIR) y--; }
+        return y;
+      },
+      // (the tint that came with the chunk)
+      tint: (x, z) => { const c = chunk(x, z)?.tint, i = ((z & 15) * 16 + (x & 15)) * 3; return c ? [Math.min(1, c[i]), Math.min(1, c[i + 1]), Math.min(1, c[i + 2])] : [0.9, 1, 0.7]; },
+    };
   }
 
   private setupFluidTestScene(): void {
@@ -3042,7 +3041,7 @@ export class Game {
       await new Promise((r) => setTimeout(r, 150)); // let the save frame leave
       if (this.disposed) return;
     }
-    await this.app.veil.cover(0.12); // (behind "Saving world")
+    await new Promise((r) => setTimeout(r, 200)); // ("Saving world" is all the way up)
     this.dispose();
     void this.app.showMenu();
   }
@@ -3062,6 +3061,7 @@ export class Game {
   private loop = (now: number): void => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
+    this.frameAt = now;
     const bench = this.bench;
     if (bench?.resting) { this.pacer.reset(now); bench.idle(now); return; }
     const real = this.pacer.begin(now), pace = this.abilities?.flow(real) ?? 1, dt = this.net ? real : real * pace; // (slower while you choose an ability; a shared world waits for nobody)
@@ -3222,7 +3222,7 @@ export class Game {
       bed: bed ? { x: bed.cx, y: bed.y + 1.45, z: bed.cz, yaw: bed.yaw, pitch: -0.38 } : this.rifts?.pose() ?? null,
     }, p0.view);
     p0.view = noEvents();
-    if (!bed && this.introT < INTRO_TIME) this.applyIntroSweep(cam, dt);
+    if (!bed && this.introT < INTRO_TIME) this.applyIntroSweep(cam);
     this.updateReach(dt);
 
     this.renderer.updateEnvironment(
@@ -4139,7 +4139,7 @@ export class Game {
     this.status.dispose();
     this.hints.dispose();
     this.hud.hideGameUI();
-    this.hud.hideLoading();
+    if (!this.hud.savingUp) this.hud.hideLoading(); // ("Saving world" stays until the title is up)
     this.gfx.dispose();
     this.renderer.dispose();
   }

@@ -175,6 +175,7 @@ export class App {
     });
     this.syncNotes();
     void this.veil.lift(0.35);
+    this.hud.leaveLoading();
     if (played) {
       offline.check();
       void this.keepWorlds(true);
@@ -258,7 +259,7 @@ export class App {
       this.opened = save ? { slot, save } : null;
       lock.onAsked = () => void this.game?.handOver(false);
       lock.onLost = () => void this.game?.handOver(true);
-      await this.veil.cover(0.16);
+      await this.hud.showLoading(save ? m('Opening the world') : m('Generating world'));
       this.openWorld(() => new main.Game(this, slot, save, fresh), () => {});
     } finally { this.opening = false; }
   }
@@ -310,7 +311,7 @@ export class App {
     try {
       const main = await this.engineOrSay();
       if (!main) return;
-      await this.veil.cover(0.16);
+      await this.hud.showLoading(m('Generating world'));
       this.openWorld(() => new main.Game(this, `try:${what}`, null, { seed: 83, mode: 'survival' }), () => {});
     } finally { this.opening = false; }
   }
@@ -450,6 +451,7 @@ export class App {
       ...(you.echo ? { echo: you.echo as SaveState['echo'] } : {}),
       lastPlayed: Date.now(),
     } : null;
+    void this.hud.showLoading(save ? m('Opening the world') : m('Generating world'));
     this.openWorld(() => new main.Game(this, `mp:${w.wid}`, save, save ? null : { seed: w.seed, mode: w.mode }, net), () => net.close());
   }
 
