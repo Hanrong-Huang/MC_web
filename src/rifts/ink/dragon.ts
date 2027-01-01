@@ -14,7 +14,7 @@
 // its depth, and it carries you home over the whole scroll. There it waits for
 // the orb (Boss.ts).
 
-import { M } from '../../engine/gfx/Marks';
+import { M, type Live as Mark } from '../../engine/gfx/Marks';
 import { CINNABAR } from './manner';
 import { touchUI } from '../../ui/TouchControls';
 import * as THREE from 'three';
@@ -113,10 +113,13 @@ export class Dragon implements RiftBoss {
   /** ... the short way: only the two beats */
   private quick = false;
   private step = 0;
+  /** the ink it comes out of */
+  private pool: Mark[] | null = null;
+  private dry(): void { if (this.pool) for (const m of this.pool) m.t = m.life; this.pool = null; }
   get skippable(): boolean { return this.state === 'enter' && this.film && !this.quick && this.t > 0.5 && this.t < AGAIN - 0.8 && (!!this.run.base.cleared || known().includes(SEEN)); }
   skip(): boolean {
     if (!this.skippable) return false;
-    this.run.audio.skip(); this.t = AGAIN; this.quick = true; this.step = 2; if (this.body) this.body.root.visible = true;
+    this.run.audio.skip(); this.dry(); this.t = AGAIN; this.quick = true; this.step = 2; if (this.body) this.body.root.visible = true;
     return true;
   }
   get riding(): boolean { return this.state === 'ride' || (this.state === 'wake' && this.t > 1.7); }
@@ -228,7 +231,7 @@ export class Dragon implements RiftBoss {
       think: (o) => { o.vel.x = o.vel.y = o.vel.z = 0; }, pose: () => { /* it is only a place */ }, guard: (o, dmg) => this.guard(o, dmg) };
     for (let i = 0; i < 3; i++) { const b = this.run.actors.add(kind, this.cx, -60, WALK); b.awake = true; b.n.dragon = 1; b.group.visible = false; this.bits.push(b); }
     if (!party) this.run.view.set(COURT_VIEW);
-    this.enter('enter'); this.step = 0; this.got = 0;
+    this.enter('enter'); this.step = 0; this.dry(); this.got = 0;
     this.quick = this.again_; this.film = this.run.audio.comes(this.quick ? AGAIN : 0);
     if (this.film) { this.t = this.quick ? AGAIN : 0; if (this.quick) this.step = 2; }
   }
@@ -499,6 +502,13 @@ export class Dragon implements RiftBoss {
       // ink comes along the floor from everywhere, more and more of it
       const g = clamp01((T - COMES.gather + 0.6) / (COMES.leap - COMES.gather + 0.6));
       gloom = 0.34 * g;
+      // ... and lies there in one pool, blacker and wider, until something is under it
+      if (g > 0.08 && this.near) {
+        const mk = run.level.manner.marks, p = this.pool ??= [M.WASH, M.SPLAT].map((kind) => mk.add({ kind, x: cx, y, z: 8.4, dx: 1, w: 1, h: 1, life: 1, color: 0x14151a, a: 0, dry: 0 }));
+        const [wash, body] = p, beat = 0.06 * Math.sin(T * 9) * g;
+        wash.t = 0.1; wash.w = 3 + 13 * g; wash.h = 0.9 + 1.5 * g; wash.y = y + 0.1; wash.a = 0.5 * g;
+        body.t = 0.1; body.w = (1.5 + 8 * g * g) * (1 + beat); body.h = (0.7 + 2.4 * g * g) * (1 + beat); body.y = y + 0.1; body.a = Math.min(0.95, 0.2 + g);
+      }
       if (g > 0 && dt > 0) {
         if (particles.room(0.8)) for (let i = 0, n = Math.random() < 0.3 + g ? 1 + Math.round(2 * g) : 0; i < n; i++) { const s = Math.random() < 0.5 ? -1 : 1, d = 4 + Math.random() * 15, q = 0.9 - 0.4 * g; particles.add({ kind: P.INK, x: cx + s * d, y: y + 0.08, z: 7.6 + Math.random() * 2, vx: -s * d / q, vy: 0, life: q, size: 0.12 + 0.1 * g, grow: 0.05, r: 0.02, g: 0.02, b: 0.03, a: 0.85, lit: LIT.SELF, inT: 0.1, outT: 0.08 }); }
         if ((this.tick -= dt) <= 0) { this.tick = 0.5 - 0.3 * g; splash(cx + (Math.random() - 0.5) * (1.5 + 3 * g), y, 7 + Math.round(4 * g)); if (g > 0.55 && this.near) run.shake(0.2, 0.03 + 0.07 * g); }
@@ -507,10 +517,10 @@ export class Dragon implements RiftBoss {
     }
     if (this.step < 1) {
       // up, out of it
-      this.step = 1;
+      this.step = 1; this.dry();
       b.root.visible = true;
       for (let i = 0; i < NODES; i++) { a[i * 3] = cx; a[i * 3 + 1] = y - 3 - i * GAP; a[i * 3 + 2] = 3; }
-      burst(cx, 7);
+      burst(cx, 10);
       if (this.near) { run.shake(1.1, 0.3); run.punch(0, -8); run.ui.title(m('The Ink Dragon'), m('You can only hit it where it has colour')); }
     }
     if (T < COMES.slide && !this.quick) {
@@ -523,17 +533,18 @@ export class Dragon implements RiftBoss {
     if (T < COMES.one) {
       // down with the slide, and its face in front of yours
       if (this.step < 2) { this.step = 2; if (this.near) run.punch(0, 4); }
-      this.seek(b, px, y + 3 + 0.14 * Math.sin(this.time * 2), WALK - 0.8, this.quick ? 9 : 6, this.quick ? 90 : 44, dt);
+      this.seek(b, px, y + 4.2 + (T < COMES.still - 0.6 ? 0.14 * Math.sin(this.time * 2) : 0), WALK - 0.8, this.quick ? 9 : 6, this.quick ? 90 : 44, dt);
       if (T >= COMES.still && !this.quick) learn(SEEN);
       return [T < COMES.land + 0.5 && !this.quick ? 1 : 0.14, 0.16];
     }
     // one; and two
     if (this.step < 3) this.step = 3;
     if (T >= COMES.two && this.step < 4) this.step = 4;
-    const two = this.step === 4, s = T - (two ? COMES.two : COMES.one), hit = Math.exp(-s * 5);
+    // (its chin is on the floor with the beat; before the second it is already on its way)
+    const two = this.step === 4, s = T - (two ? COMES.two : COMES.one), hit = Math.exp(-s * 5), low = s < 0.1 || (!two && T > COMES.two - 0.1);
     if (this.step !== was && this.near) { run.shake(two ? 1 : 0.7, two ? 0.38 : 0.28); run.punch(two ? 0.03 : -0.03, two ? -9 : -6); }
     if (this.step !== was) { burst(px - side * 2, two ? 5 : 3); burst(cx - side * 9, two ? 5 : 3); for (const l of this.slabs) if (l.real) splash(wx((l.p.u0 + l.p.u1) / 2), y, 7); }
-    this.seek(b, px, y + 1.5 + (two ? 3.4 : 1.6) * (1 - hit), WALK - 0.8, 16, 60, dt);
+    this.seek(b, px, low ? y + 0.9 : y + 1.2 + (two ? 4.2 : 3.4) * (1 - Math.exp(-s * 6)), WALK - 0.8, low ? 60 : 16, 60, dt);
     jaw = two ? 1 : 0.5; gloom = 0.45 * hit;
     if (T >= COMES.fight) { this.phase = 1 + (run.party ? this.from0 : this.won); if (this.phase > 1) this.arena(); this.bag.met = 1; this.wait = 1; this.ang = side > 0 ? 0 : Math.PI; this.film = false; this.enter('swim'); }
     return [jaw, gloom];
