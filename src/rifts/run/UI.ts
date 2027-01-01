@@ -1,6 +1,6 @@
 // What a rift puts on the screen: its name on entering, the names of its parts,
 // one hint at a time (at the place it is about), and on a phone the ability
-// button beside jump.
+// button over jump.
 
 import { Vector3 } from 'three';
 import { bindingFor, keyMsg } from '../../engine/Keybinds';

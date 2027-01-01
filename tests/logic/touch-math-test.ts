@@ -159,5 +159,12 @@ check('small screens, big buttons: looked at', true);
   check('unknown characters fall through to the next font', glyphOf('世'.charCodeAt(0)) === 0);
 }
 
+// jump then flip, attack then dodge: each pair one over the other, and no further than a thumb rolls
+{
+  const scr = { w: 852, h: 393, safe: { l: 59, r: 59, t: 0, b: 21 } }, x = placeExtras(['dodge', 'craft', 'great'], scr, base, {}), jump = placeControl('jump', scr, base, {}), home = placeControl('sneak', scr, base, {});
+  const over = (a: { cx: number; cy: number; h: number }, b: { cx: number; cy: number; h: number }): boolean => Math.abs(a.cx - b.cx) < 4 && b.cy - a.cy >= (a.h + b.h) / 2 + 12 && b.cy - a.cy < 92;
+  check('the flip over Jump, the dodge over Attack, Sneak where the dodge is', over(x.craft!, jump) && over(x.dodge!, x.attack!) && home.cx === x.dodge!.cx && home.cy === x.dodge!.cy);
+}
+
 console.log(failed ? `${failed} FAILED` : 'ALL PASSED');
 process.exit(failed ? 1 : 0);

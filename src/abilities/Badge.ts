@@ -1,5 +1,5 @@
 // The sign of the ability in hand: beside the hotbar, or on a phone a round
-// button beside jump. A ring runs down while it lasts and fills up while it
+// button over jump. A ring runs down while it lasts and fills up while it
 // rests; a small sign at its edge is the one that follows. Held, the key opens
 // the wheel: one place, one move, always in the same spot. Only the direction
 // counts, and the nearest place wins, however roughly the hand goes there.

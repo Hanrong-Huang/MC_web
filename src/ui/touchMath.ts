@@ -146,15 +146,15 @@ export const PLACES: Record<ControlId | ExtraId, Place> = {
   bar: { h: 'l', v: 't', x: 118, y: 28, w: 220, hh: 44 },
 };
 type At = Partial<Record<ControlId | ExtraId, Partial<Place>>>;
-/** With an Attack button: it lies where the thumb rests, beside Jump, and the rest goes round
- *  the two of them in the order a fight needs it. The same at home and in a rift: there
- *  the dodge has Sneak's place, the right button R's, and the great one joins further out. */
+/** With an Attack button: it lies where the thumb rests, beside Jump, and over each of the two is what
+ *  follows it. Jump, then R: in a rift its right button (jump, then flip). Attack, then Sneak: in a rift the
+ *  dodge. The great one joins further out. */
 const ROUND: At = {
-  sneak: { x: 58, y: 161, w: 60, hh: 60 }, dodge: { x: 58, y: 161 }, craft: { x: 148, y: 186, w: 62, hh: 62 }, power: { x: 148, y: 186 },
+  sneak: { x: 148, y: 182, w: 60, hh: 60 }, dodge: { x: 148, y: 182 }, craft: { x: 58, y: 157 }, power: { x: 58, y: 157 },
   great: { x: 58, y: 250 }, swap: { x: 224, y: 180 }, ctx: { x: 60, y: 232 },
 };
 /** Attack on the left, Use on the right. */
-const BOTH: At = { ...ROUND, use: { x: 58, y: 161, w: 62, hh: 62 }, sneak: { x: 148, y: 184, w: 56, hh: 56 }, power: { x: 58, y: 241 }, ctx: { x: 153, y: 254 } };
+const BOTH: At = { ...ROUND, use: { x: 58, y: 161, w: 62, hh: 62 }, power: { x: 58, y: 241 }, ctx: { x: 153, y: 254 } };
 const USE: At = { power: { x: 58, y: 237 }, ctx: { x: 153, y: 234 } };
 /** The mob button where a fight's buttons are up. */
 const TALK: [Partial<Place>, Partial<Place>] = [{ x: 153, y: 254 }, { x: 153, y: 257 }];
