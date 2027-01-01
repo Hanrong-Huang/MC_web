@@ -28,7 +28,7 @@ export const TALES: Record<string, Tale> = {
   zombie: {
     place: 'Anywhere dark', clue: 'Somebody knocks at night. On doors, on trees, on you. It is not fussy.',
     say: 'Door? ... Door? ... No. Tree again.', grown: 'I am late for supper. A hundred years or so. Somebody said they would keep it warm.',
-    tale: 'It has one leg and hops, so every knock comes with a thump. It is looking for one particular door, and knocks on everything to be on the safe side. First it squats, then it jumps, then it has to find its foot again. The sun sets it alight, so it only ever gets half the way.',
+    tale: 'It has one leg and hops, so every knock comes with a thump. It wants one particular door, and knocks on everything to be on the safe side. First it squats, then it jumps, then it has to find its foot again. The sun sets it alight, so it only ever gets half the way.',
     spin: 'Stop. I have one leg and nothing to hold on to.',
   },
   skeleton: {
@@ -40,7 +40,7 @@ export const TALES: Record<string, Tale> = {
   spider: {
     place: 'Mossy cave', clue: 'By day, look under the ground. By night, look up: those thin poles are legs.',
     say: 'Good news! You have a visitor. It is me.', grown: 'All these years of good news, and nobody has asked me to stay for dinner.',
-    tale: 'The old books say that when it comes down in front of you, a guest is on the way. It brings the news even to upstairs windows, on those legs. It runs, stops, runs again. When it rears up to tell you, step aside. It goes straight up walls, and cannot think what stairs are for.',
+    tale: 'The old books say that when it comes down in front of you, a guest is on the way. On those legs it reaches even upstairs windows. It runs, stops, runs again. When it rears up to tell you, step aside. It goes straight up walls, and cannot think what stairs are for.',
     spin: 'Eight legs, one knot. Is that good news too?',
   },
   creeper: {
@@ -76,13 +76,13 @@ export const TALES: Record<string, Tale> = {
   husk: {
     place: 'Desert', clue: 'It walks about the desert at noon. The puddles leave before it comes.',
     say: 'Excuse me, have you seen a well? There was one here until I came.', grown: 'I found a well. I look at it from far away. We get on wonderfully.',
-    tale: 'Where it goes, it does not rain. It has given up explaining. What it looks at dries out, and leaves you hungry, like a bad harvest. It turns slowly, so people stand behind it, and it thinks it has no friends. It writes to the Wuzhiqi about water. Neither believes the other.',
+    tale: 'Where it goes, it does not rain. It has given up explaining. What it looks at dries out, and leaves you hungry, like a bad harvest. It turns slowly, so people stand behind it, and it thinks it is alone. It writes to the Wuzhiqi about water. Neither believes the other.',
     spin: 'There goes the dust. That was most of me.',
   },
   drowned: {
     place: 'The sea bed', clue: 'A white head a long way out of the water, and the rest of it a long way under.',
     say: "Blub. You haven't got a key, have you? A small one?", grown: 'The Hanba sent me a bag of sand. It got here wet. It is the thought that counts.',
-    tale: 'A whole river was its own, until someone chained it to the bottom for making floods. The chain has rusted through. It says it had not noticed. When the neck coils back, step aside: it comes out straight, and brings home whatever it meets. By day it stays under, for the sun burns it.',
+    tale: 'A whole river was its own, until someone chained it to the bottom for making floods. The chain has rusted through; it never noticed. When the neck coils back, step aside: it comes out straight, and brings home what it meets. By day it stays under, as the sun burns it.',
     spin: 'Mind the chain! It is an antique.',
   },
   stray: {

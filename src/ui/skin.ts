@@ -206,7 +206,7 @@ function stuffOf(e: Element): string {
     if (HAS(e, 'book-panel')) return 'paper';
     return HAS(e, 'main-panel') ? 'cloth' : 'board';
   }
-  if (HAS(e, 'tb') || HAS(e, 'map-btn')) return HAS(e, 'on') ? 'copper' : HAS(e, 'tb-jump') ? 'moss' : 'wood'; // (jump is the green one: found at a glance)
+  if (HAS(e, 'tb') || HAS(e, 'map-btn')) return HAS(e, 'on') ? 'copper' : HAS(e, 'tb-jump') ? 'moss' : HAS(e, 'tb-attack') ? 'rust' : 'wood'; // (jump is green and attack is red: told apart at a glance)
   if (HAS(e, 'world-info') || HAS(e, 'minimap')) return 'off';
   if (HAS(e, 'opt-tab')) return HAS(e, 'on') ? 'copper' : '';
   if (HAS(e, 'seg-btn')) return HAS(e, 'on') ? 'moss' : '';

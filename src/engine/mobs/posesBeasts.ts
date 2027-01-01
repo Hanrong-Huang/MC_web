@@ -143,7 +143,7 @@ const stilts = (reach: number) => (e: Entity, J: Joints, x: MobX): void => {
 const coinWalk = stilts(0.4);
 function biqian(e: Entity, J: Joints, x: MobX): void {
   const tip = inMove(e, x, 'tip'), roll = x.move === 'roll' ? 1 : 0, rest = inMove(e, x, 'settle'), on = tip ? min(1, tip * 2) : roll ? 1 : rest ? 1 - min(1, rest * 1.3) : 0;
-  coinWalk(e, J, x, 0);
+  coinWalk(e, J, x);
   const legs = on > 0.3 ? 0.001 : 1;
   for (const S of STILT) { J[S[0]].scale.setScalar(legs); J[S[1]].scale.setScalar(legs); }
   if (!tip && !roll && !rest) { x.pitch = 0; return; }
