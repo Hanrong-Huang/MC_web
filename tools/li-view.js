@@ -63,6 +63,7 @@ const world = [
     G.hud.showItemName('Water Bucket - right-click to pour it out', 1);
     for (const [i, n] of [[4, 3], [5, 2], [17, 9]]) G.player.inventory.add(i, n);
   }],
+  ['rattan', () => { close(); const G = game(), I = G.player.inventory; for (let i = 0; i < 4; i++) I.armor[i] = { id: 560 + i, count: 1 }; I.onChange?.(); G.abilities.taught = 2; G.abilities.grant(); if (G.abilities.badge) G.abilities.badge.cardT = 0; }],
   ['pause', () => { close(); const G = game(); G.hud.showPause(G.pauseHandlers(), 'survival', 8); }],
   ['video', opt('video')], ['interface', opt('interface')], ['touch', opt('touch')], ['saves', opt('saves')],
   ['confirm', () => { close(); game().hud.showConfirm('Delete this world', () => {}, { title: 'Restore World', yes: 'Restore', detail: 'It will be lost forever! (A long time!)' }); }],
