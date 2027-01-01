@@ -22,6 +22,13 @@ def read(p):
     return np.frombuffer(r.stdout, np.float32).astype(float)
 
 
+def side(p):
+    """the stronger side alone: the erhu was recorded so wide that its two sides half cancel when they are added"""
+    r = subprocess.run(['ffmpeg', '-v', 'error', '-i', p, '-ac', '2', '-ar', str(SR), '-f', 'f32le', '-'], capture_output=True, check=True)
+    x = np.frombuffer(r.stdout, np.float32).reshape(-1, 2).T.astype(float)
+    return x[int(np.argmax((x ** 2).mean(1)))]
+
+
 def pitch(x, near, t0, t1):
     s = x[int(t0 * SR):int(t1 * SR)]
     n = 2 ** 18
@@ -52,6 +59,6 @@ for folder, part in (('dongxiao', 'Beixiao-Raw/'), ('qudi', 'Qudi_(Raw)/')):
     for f in sorted(glob.glob(glob.escape(SF + part) + '*L_*.wav')):
         write(folder, int(re.search(r'_(\d+)\.wav', f)[1]), read(f), True, 4.6, 64)
 for note, m in (('a5', 69), ('c6', 72), ('d6', 74), ('e6', 76), ('g5', 67), ('d5', 62), ('g6', 79), ('a6', 81)):
-    write('erhu', m, read(f'{ERHU}Samples/sus/erhu_{note}_sus_rr1.wav'), True, 2.3, 64)
+    write('erhu', m, side(f'{ERHU}Samples/sus/erhu_{note}_sus_rr1.wav'), True, 2.3, 64)
 for m, v, r in ((38, 1, 1), (45, 1, 1), (50, 1, 1), (55, 1, 2), (57, 1, 3), (60, 1, 1), (62, 1, 3), (67, 2, 2), (72, 1, 1), (74, 1, 1), (79, 1, 1), (86, 1, 1)):
     write('zheng', m, read(f'{BAND}samples/guzheng/guzheng-{m}-v{v}-rr{r}.flac'), False, 3.4, 64)

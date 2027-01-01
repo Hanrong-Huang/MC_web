@@ -17,4 +17,4 @@ export const COMES = {
 export const AGAIN = COMES.one - 0.9;
 
 /** each file's level, as it was brought to full scale */
-export const LEVEL = { rise: 0.417, two: 0.727 } as const;
+export const LEVEL = { rise: 0.377, two: 0.72 } as const;
