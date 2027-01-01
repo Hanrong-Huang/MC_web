@@ -17,6 +17,7 @@
 // to be asked for, because it answers when the world will turn.
 
 import type { AudioEngine } from '../../engine/Audio';
+import type { Wind } from '../../engine/audio/Desk';
 import type { Guest, Kit } from '../../engine/audio/Guest';
 import { LayerPlayer } from '../../engine/audio/Layers';
 import type { Inst } from '../../engine/audio/score';
@@ -105,6 +106,8 @@ async function fetchTheme(id: Where): Promise<Theme> {
   if (!t) { t = await LATE[id]!(); themes.set(id, t); }
   return t;
 }
+/** what is heard even while time stands */
+const OVER: ReadonlySet<RiftSfx> = new Set<RiftSfx>(['freeze', 'stopped', 'still', 'strain', 'shatter']);
 const EFFECTS: FxTable = { ...FX, ...BOSS_FX };
 
 /** Straight up to a quarter of full scale, then bending over to two fifths: a
@@ -210,6 +213,7 @@ export class RiftAudio implements Guest {
     const k = this.kit;
     if (k) {
       const t = k.ctx.currentTime;
+      k.wind('on');
       this.player?.stop(2.2);
       this.scenery?.leave(1.8);
       this.scenery = null;
@@ -241,6 +245,7 @@ export class RiftAudio implements Guest {
     this.stage.curve = rounding();
     this.stage.connect(k.sfx);
     k.room(th.space, 1);
+    if (this.rolls) k.roll();
     this.scenery = th.place(k, this.air);
     this.player = new LayerPlayer({ ctx, bus: this.song, note: k.note, free: k.free, leave: k.forget });
     k.need(th.calm);
@@ -517,6 +522,12 @@ export class RiftAudio implements Guest {
     this.sound(name, at);
   }
 
+  /** Time runs back, or stands, or goes on, and the sound with it. False: there is no tape for that. */
+  wind(w: Wind, k?: number): boolean { return this.kit?.wind(w, k) ?? false; }
+  /** Here time can be turned: the tape runs from now on. */
+  roll(): void { this.rolls = true; this.kit?.roll(); }
+  private rolls = false;
+
   private sound(name: RiftSfx, at: SfxAt): void {
     const k = this.kit, like = LIKE[name], f = this.theme?.fx?.[name] ?? EFFECTS[name] ?? (like && EFFECTS[like[0]]);
     if (!k || !f || !k.soundOn()) return;
@@ -535,10 +546,10 @@ export class RiftAudio implements Guest {
     if (vol <= 0.02 || (f.gap && !k.gate(`rift:${name}`, f.gap))) return;
     // a recording, where there is one
     const c = CLIPS[name];
-    if (c && this.clip(k, c, vol, pan, lp, at)) { if (!c.under) return; vol *= c.under; }
+    if (c && this.clip(k, c, vol, pan, lp, at, OVER.has(name))) { if (!c.under) return; vol *= c.under; }
     else if (like) vol *= like[1];
     if (vol <= 0.02) return;
-    const e = k.open('sfx', f.gain * vol, { pan, lp: lp < 15000 ? lp : undefined, to: this.stage!, at: at.in ? k.ctx.currentTime + Math.max(0.005, at.in) : undefined });
+    const e = k.open('sfx', f.gain * vol, { pan, lp: lp < 15000 ? lp : undefined, to: OVER.has(name) ? k.over : this.stage!, at: at.in ? k.ctx.currentTime + Math.max(0.005, at.in) : undefined });
     if (!e) return;
     f.build({ k, e, out: this.stage!, vol: Math.min(1, vol), pan, lp, step: Math.max(0, Math.round(at.pitch ?? 0)), key: this.key, turn: (n) => k.turn(`rift:${name}`, n) });
     k.seal(e);
@@ -546,12 +557,12 @@ export class RiftAudio implements Guest {
 
   private turns = new Map<Clip, number>();
   /** Play a recording. False while it hasn't come. */
-  private clip(k: Kit, c: Clip, vol: number, pan: number, lp: number, at: SfxAt): boolean {
+  private clip(k: Kit, c: Clip, vol: number, pan: number, lp: number, at: SfxAt, over = false): boolean {
     const i = ((this.turns.get(c) ?? Math.floor(Math.random() * c.files.length)) + 1 + (c.files.length > 2 && Math.random() < 0.4 ? 1 : 0)) % c.files.length, file = c.files[i];
     if (!k.has(file, 'rift')) return false;
     this.turns.set(c, i);
     const r = (n = 0): number => (Math.random() * 2 - 1) * n;
-    k.strike(file, 'rift', k.ctx.currentTime + Math.max(0.005, at.in ?? 0), gainOf(c.db + (c.each?.[i] ?? 0) + r(c.jitter)) * vol, k.sfx, { pan, lp: Math.min(16000, lp), rate: Math.pow(2, (r(c.tune)) / 12) });
+    k.strike(file, 'rift', k.ctx.currentTime + Math.max(0.005, at.in ?? 0), gainOf(c.db + (c.each?.[i] ?? 0) + r(c.jitter)) * vol, over ? k.over : k.sfx, { pan, lp: Math.min(16000, lp), rate: Math.pow(2, (r(c.tune)) / 12) });
     if (c.duck) k.duck(c.duck[0] * vol, c.duck[1], 0.8);
     return true;
   }

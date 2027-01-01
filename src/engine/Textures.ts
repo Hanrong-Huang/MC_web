@@ -21,13 +21,14 @@ import { B, hasDef, SHAPED, FENCE_IDS, GATE_IDS, shapeBoxes, SLAB_KINDS, WOOL_CO
 const COLS = 16;
 const ROWS = 64;
 
-import { TILE, Px, hex, shade, mixC, pal, clampI, tileNoise, fbm, rampFill, voronoi, cellAt, type Ctx, type RGB } from './TexturesKit';
+import { TILE, Px, hex, shade, mixC, pal, clampI, tileNoise, fbm, rampFill, voronoi, cellAt, outlinePx, spritePx, type Ctx, type RGB } from './TexturesKit';
 import { STONE_R, planksPx, ringsPx, stonePx } from './TexturesNature';
 import { casingPx, cobblePx, pumpkinSidePx, stoneBricksPx } from './TexturesBuilt';
 import { CROP_TILES } from './TexturesCrops';
 import { MATERIAL_TILES, OAK_R, OAK_SEAM, CRIMSON_R, CRIMSON_SEAM, WARPED_R, WARPED_SEAM, dyedWoolPx } from './TexturesTiles';
 import { VARIETY, altName } from './TileVariety';
 import { paintBoat, MOB_OCCUPANTS } from './mobs/sprites';
+import { MADE } from './TexturesMade';
 import { PET_ITEM_PAINTERS } from './pets/sprites';
 import { FOLK_PAINTERS } from '../rifts/folk/sprites';
 import { BED_BOXES } from './pets/bed';
@@ -581,39 +582,6 @@ for (let stage = 0; stage < 10; stage++) {
 // Item sprites (16x16 pixel maps)
 // ---------------------------------------------------------------------------
 
-/** Paint rows + palette into a Px ('.' / ' ' / unknown chars stay clear). */
-function spritePx(rows: string[], colors: Record<string, string>, into = new Px()): Px {
-  for (let y = 0; y < rows.length; y++) {
-    for (let x = 0; x < rows[y].length; x++) {
-      const col = colors[rows[y][x]];
-      if (col) into.set(x, y, col);
-    }
-  }
-  return into;
-}
-
-/**
- * Vanilla-style item outline: every clear pixel touching paint (4-way) takes
- * a deep shade of the paint it borders, so outlines keep the item's hue
- * (dark teal round diamond, dark brown round wood) instead of flat black.
- */
-function outlinePx(p: Px, k = 0.3): Px {
-  const src = p.copy();
-  for (let y = 0; y < TILE; y++) {
-    for (let x = 0; x < TILE; x++) {
-      if (src.a(x, y) > 0) continue;
-      let r = 0, g = 0, b = 0, n = 0;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nx = x + dx, ny = y + dy;
-        if (nx < 0 || ny < 0 || nx > 15 || ny > 15 || src.a(nx, ny) === 0) continue;
-        const c = src.get(nx, ny); r += c[0]; g += c[1]; b += c[2]; n++;
-      }
-      if (n) p.set(x, y, [r / n * k, g / n * k, b / n * k]);
-    }
-  }
-  return p;
-}
-
 /**
  * Build a sprite in diagonal tool space: a = x - y runs along the handle
  * (bottom-left -> top-right), c = x + y runs across it (15 = centre line).
@@ -635,8 +603,8 @@ function diagPx(fn: (a: number, c: number) => string | null, colors: Record<stri
 type ToolMat = { L: string; M: string; m: string; d: string; H: string; h: string; O: string };
 const HANDLE = { H: '#9c7440', h: '#664722', O: '#241b10' };
 const WOOD: ToolMat = { L: '#caa870', M: '#a8864e', m: '#846638', d: '#634a26', ...HANDLE };
-const STONEC: ToolMat = { L: '#b4b4b4', M: '#929292', m: '#727272', d: '#555555', ...HANDLE };
-const IRONC: ToolMat = { L: '#ffffff', M: '#dcdcdc', m: '#aeaeae', d: '#828282', ...HANDLE };
+const STONEC: ToolMat = { L: '#aaa394', M: '#847d70', m: '#655f54', d: '#47423a', ...HANDLE };
+const IRONC: ToolMat = { L: '#eceeea', M: '#bcc1c0', m: '#8b9192', d: '#5d6366', ...HANDLE };
 const DIAMONDC: ToolMat = { L: '#c4fff6', M: '#52efdb', m: '#2cbcb0', d: '#1a8c84', ...HANDLE };
 
 /** Diagonal stick from the bottom-left corner up to `top` along the axis. */
@@ -649,46 +617,45 @@ function toolPx(m: ToolMat, top: number, head: string[]): Px {
   return outlinePx(spritePx(head, { ...m }, p));
 }
 
-// crescent head bowed back toward the grip, tips at top-left + bottom-right
-const PICK_HEAD = [
-  '................', '...MLLLLL.......', '..dMMMMMMLL.....', '.........MMLL...',
-  '...........mL...', '............mM..', '............mM..', '.............mM.',
-  '.............mM.', '.............mM.', '.............mM.', '.............mM.',
-  '.............md.', '.............d..', '................', '................',
+// Tools a traveller would make: a head lashed on with cord (T light, t dark),
+// a haft that is not quite straight, every kind with an outline of its own.
+const CORD = { T: '#d2bd8e', t: '#8c7450' };
+const madePx = (m: ToolMat, rows: string[]): Px => outlinePx(spritePx(rows, { ...m, ...CORD }));
+// a bar of stone ground to a point at both ends, straight across the haft
+const PICK = [
+  '................', '.L..............', '..LMLL..........', '...dMMMLLTt.....', '....dmMMMtTMm...', '......ddTtTmMm..',
+  '........Hhtmmmm.', '.......Hh..ddmm.', '......TtT.....md', '......THh.......', '.....Hh.........', '....Hh..........',
+  '....Hh..........', '...Hh...........', '..Hh............', '..h.............',
 ];
-// broad bit on the upper-left of the haft, keen edge lit
-const AXE_HEAD = [
-  '................', '......LLLL......', '.....LMMMMmm....', '....LMMMMMmm....',
-  '....LMMMMmm.....', '.....LMMmm......', '......Lmm.......', '................',
+// a wedge of an axe: broad cheek, cord crossed over it
+const AXE = [
+  '................', '...........Hh...', '...LLL....THt...', '..LMMmMMLtTmT...', '.LMmMMMMMTtTmm..', '.LMMMMmMmtTtmd..',
+  '..MMMmmm.Tht....', '..LMMm..Hh......', '...LMm..Hh......', '....m..Hh.......', '......Hht.......', '.....THt........',
+  '....Hh..........', '...Hh...........', '...Hh...........', '..Hh............',
 ];
-// rounded spade capping the haft
-const SHOVEL_HEAD = [
-  '................', '...........LL...', '..........LMMM..', '.........LMMMmm.',
-  '.........LMMmm..', '..........Mmm...', '................',
+// a spade split from one plank, the crack still in it
+const SPADE = [
+  '................', '.........LLLLLL.', '.......LLMMMMmd.', '......LMMMMMmMd.', '......LMMMMmMMd.', '.......MMMmMMMd.',
+  '.......tMmMMMMd.', '......TtTMMMMd..', '......hTtTMMd...', '.....Hh.t.......', '....Hh..........', '...THt..........',
+  '...Hh...........', '..Hh............', '.HHh............', '..h.............',
+];
+// a broad cutting blade, heavy toward the end, with a rag for a grip
+const BLADE = [
+  '.............L..', '............LM..', '...........LMm..', '..........LMMm..', '.........LMMMm..', '........LMMMmd..',
+  '.......LMMMmd...', '......LMMMmd....', '.....LMMMmd.....', '...T.LMMmd......', '...tTMmmd.......', '....tTtd........',
+  '...HhtTt........', '..HhT..T........', '.Hhh............', '.hh.............',
 ];
 // flat blade jutting left from the haft top, hooked down at its tip
 const HOE_HEAD = [
   '................', '.......LLLLLL...', '......LMMMMMMm..', '......Mm........',
   '......m.........', '................',
 ];
-const pickaxePx = (m: ToolMat): Px => toolPx(m, 6, PICK_HEAD);
-const axePx = (m: ToolMat): Px => toolPx(m, 10, AXE_HEAD);
-const shovelPx = (m: ToolMat): Px => toolPx(m, 4, SHOVEL_HEAD);
+const pickaxePx = (m: ToolMat): Px => madePx(m, PICK);
+const axePx = (m: ToolMat): Px => madePx(m, AXE);
+const shovelPx = (m: ToolMat): Px => madePx(m, SPADE);
 const hoePx = (m: ToolMat): Px => toolPx(m, 10, HOE_HEAD);
 
-function swordPx(m: ToolMat): Px {
-  return outlinePx(diagPx((a, c) => {
-    // blade: lit edge, bright ridge, shaded edge; tapers to a point
-    if (a >= -1 && a <= 13 && c >= 14 && c <= 16) {
-      if (a >= 12 && c !== 15) return null;
-      return c === 14 ? 'L' : c === 15 ? (a > 10 ? 'L' : 'M') : 'm';
-    }
-    if (a >= -3 && a <= -2 && c >= 11 && c <= 20) return c <= 12 || c >= 19 ? 'd' : 'm'; // crossguard
-    if (a >= -10 && a <= -4 && (c === 15 || c === 16)) return c === 15 ? 'H' : 'h';     // grip
-    if (a >= -12 && a <= -11 && c >= 14 && c <= 17) return 'd';                          // pommel
-    return null;
-  }, { ...m }));
-}
+const swordPx = (m: ToolMat): Px => madePx(m, BLADE);
 
 // Armor: O = outline, L = highlight, M = main metal/leather, m = shade
 const LEATHERAC = { O: '#2e1a0c', L: '#b0744a', M: '#8e5a34', m: '#6a4024' };
@@ -930,6 +897,12 @@ const ITEM_PAINTERS: Record<string, (ctx: Ctx) => void> = {
     if (a >= -13 && a <= 6 && (cc === 15 || cc === 16)) return cc === 15 ? 'H' : 'h';
     return null;
   }, { L: '#d8d8d8', m: '#8a8a8a', F: '#ffffff', f: '#cfcfcf', ...HANDLE })).put(c, 0, 0),
+  // for the bag: a rag soaked in fat, tied round a stick (the block in the world keeps its tile)
+  torch: (c) => outlinePx(spritePx([
+    '........r.......', '........rr......', '.......ryr......', '......ryyrr.....', '......yYYyr.....', '.....ryWYyr.....',
+    '.....tTYTtr.....', '.....TtTtT......', '.....tTtTt......', '......HhT.......', '......Hh.T......', '.....Hh.........',
+    '.....Hh.........', '....Hh..........', '....Hh..........', '....h...........',
+  ], { r: '#b8431c', y: '#e8862c', Y: '#f8c24e', W: '#fff2b8', T: '#a08a62', t: '#6e5a3c', H: '#8a6a3e', h: '#5f4526' })).put(c, 0, 0),
   bow: (c) => bowSprite(c, -1),
   // Minecraft's three draw frames: the string pulls back toward the lower right
   // and the nocked arrow slides with it (swapped in by the held-bow draw pose)
@@ -1227,16 +1200,16 @@ const ORB_OCCUPANTS: Record<string, OrbOccupant> = {
     pal: { B: '#dccb9e', b: '#a48c5a', o: '#ffb648', O: '#fff0b8', T: '#25404a', t: '#3a6068', l: '#4f7f80' },
     haze: '#ffc45a',
   },
-  // the burstpod: two round ember eyes over a collar of leaves, fire in its seams
+  // a black dog's head, and the lit end of its tail over it
   creeper: {
-    rows: ['...bb...', '..bBBb..', '..yBBy..', 'lLlLLlLl', 'pPoPPoPp', 'pPoPPoPp'],
-    pal: { b: '#8a6238', B: '#c99a68', y: '#fff0b8', l: '#a86c2a', L: '#d9983f', P: '#a5738a', p: '#6e4458', o: '#ff9a3c' },
+    rows: ['....Oo..', 'k...b..k', 'kKKKKKKk', 'KyKKKKyK', '.KKhhKK.', '..KooK..'],
+    pal: { K: '#3a302c', k: '#1d1715', h: '#57493f', y: '#ffc23a', o: '#ff7a2a', O: '#fff0b8', b: '#a48c5a' },
     haze: '#ffae5a',
   },
-  // dark head, big red eyes, fangs, legs splayed out to the glass edge
+  // a speck on long legs
   spider: {
-    rows: ['..ssssss..', 'k.SrSSrS.k', 'kkRRSSRRkk', 'k.RRSSRR.k', 'kkSSSSSSkk', '..sfssfs..'],
-    pal: { s: '#2e2429', S: '#43363d', k: '#231b1f', r: '#c8301e', R: '#ff4a30', f: '#d9c8aa' },
+    rows: ['.l......l.', 'l.l....l.l', 'l..lssl..l', 'l..SrrS..l', 'l...SS...l', 'l........l'],
+    pal: { s: '#5a4248', S: '#43363d', l: '#2e2429', r: '#ff4a30' },
     haze: '#e0604a',
   },
   // a crying mask under one horn
@@ -1319,12 +1292,12 @@ function bedSprite(c: Ctx): void {
  *  the string is pulled to a point toward the lower right and a nocked arrow
  *  lies along the draw line with its flint head just past the grip. */
 function bowSprite(c: Ctx, stage: number): void {
-  pixmap(c, 0, 0, [
-    '................', '......OHHO......', '....OHHhhHO.....', '...OHhO..OHO....',
-    '..OHhO....OHO...', '..OHO......O....', '.OHhO...........', '.OHO............',
-    '.OHO............', '.OHhO...........', '..OHO...........', '..OHhO..........',
-    '...OO...........', '................', '................', '................',
-  ], { O: '#241b10', H: '#8a6232', h: '#a87c46' });
+  // a long upper limb and a short lower one, tips flicked out, a rag round the grip
+  outlinePx(spritePx([
+    '................', '...........hh...', '......hhhH..hH..', '....hhHHHHHHhH..', '...hHHH...HHH...', '..hHH...........',
+    '..TtH...........', '.TtTt...........', '.tTtT...........', '..tTt...........', '..hHH...........', '..hHH...........',
+    '..hHHH..........', '.hHHH...........', '.hH.............', '................',
+  ], { h: '#b08a55', H: '#6f4c2a', T: '#c9b48a', t: '#8c7450' })).put(c, 0, 0);
   const px = (x: number, y: number, col: string): void => {
     if (x < 0 || y < 0 || x > 15 || y > 15) return;
     c.fillStyle = col;
@@ -2725,7 +2698,7 @@ for (const [, , stem] of WOOL_COLORS) {
 // --- inventory icons + held/dropped geometry for shaped blocks ------------------
 
 /** Blocks shown in the inventory by their hand-drawn item sprite (like the bed). */
-export const BLOCK_SPRITE_ICONS = new Set<string>(['cake', 'flower_pot', 'campfire', 'bamboo', 'lotus_pad', 'lotus_flower', ...ECHO_SPRITES]);
+export const BLOCK_SPRITE_ICONS = new Set<string>(['torch', 'cake', 'flower_pot', 'campfire', 'bamboo', 'lotus_pad', 'lotus_flower', ...ECHO_SPRITES]);
 
 /** Isometric icon shapes for partial blocks: boxes [p0,p1,q0,q1,h0,h1], drawn in order. */
 export const ICON_SHAPES: Record<string, number[][]> = {
@@ -3553,3 +3526,6 @@ for (const [name, path, kind, tint] of WORLD_PACK) if (!PACK_MAP[name]) PACK_MAP
 
 /** how many tiles there are, and how many the picture has room for (tests/logic) */
 export const tileCount = (): [number, number] => [Object.keys(TILE_PAINTERS).filter((n) => !n.startsWith('crack_')).length, COLS * ROWS];
+
+// what the traveller's bag holds looks the way TexturesMade.ts makes it
+for (const k of Object.keys(MADE)) if (ITEM_PAINTERS[k]) ITEM_PAINTERS[k] = MADE[k]; else throw new Error(`No item ${k}`);

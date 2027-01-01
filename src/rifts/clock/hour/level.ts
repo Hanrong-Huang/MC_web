@@ -14,7 +14,7 @@ import { THIRTEENTH } from '../../folk/items';
 import { GateFX, K as G } from '../../gate/GateFX';
 import { OUT } from '../../run/Guide';
 import { Level, type Air, type Cue, type Flight, type Goal, type Part } from '../../run/Level';
-import { Chips } from '../../run/Manner';
+import { Hands } from '../manner';
 import type { Run } from '../../run/Run';
 import type { Shot } from '../../run/View';
 import '../clock.css';
@@ -38,7 +38,7 @@ const CHASE: [gear: number, ahead: number][] = [[1, HOUR], [2.2, HOUR * 1.12]];
 const FAR = 21;
 
 export class Hour extends Level {
-  readonly manner = new Chips(this.run, { cut: 0xe9e2d0, charged: 0xd9a441, counter: 0x86b7c4, bits: [0xb98a3e, 0x8a6430, 0x5b5148], dust: 0xcfc6b4, sparks: true });
+  readonly manner = new Hands(this.run);
   override readonly made = 'metal';
   /** (no button does it here) */
   override readonly glyph = '';

@@ -10,6 +10,19 @@ this game (`src/engine/audio/pieces.ts`, `src/rifts/audio/`).
 |---|---|---|
 | [three.js](https://threejs.org/) | MIT | WebGL rendering |
 
+## Fonts (`public/fonts/`)
+
+`cn10.woff2` and `small12.woff2` are the Chinese pixel letters. They hold only the characters the game uses, cut from
+open fonts under the SIL Open Font License 1.1, which allows use in a game that is sold. The licence ships next to
+them as `public/fonts/OFL.txt`.
+
+| Font | Use |
+|---|---|
+| Ark Pixel Font, by TakWolf | most characters, 10 and 12 pixels high |
+| Fusion Pixel Font, by TakWolf | characters Ark Pixel does not have yet |
+| BoutiqueBitmap9x9 | a few gaps |
+| Cubic 11 | a few gaps |
+
 ## Pixel effects (`public/fx/`)
 
 Blasts, hits, sparkles, splashes and lightning are frames painted by
@@ -101,4 +114,5 @@ speeds, with their own envelopes and filters (`src/engine/AudioSamples.ts`).
 ## Generated for Harocraft
 
 `public/audio/rift/` (the bosses' roar, fall, blows and door, what weapons meet, chains, drips and more) and `public/audio/amb/citywind.mp3`
-were generated for this game with a sound generator.
+were generated for this game with a sound generator, except the three
+`time-*`, which were built for it from plain waves and noise.

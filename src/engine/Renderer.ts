@@ -1010,6 +1010,9 @@ export class Renderer {
     this.heldGroup.visible = v;
   }
 
+  /** Bring the hand up from below again. */
+  raiseHand(): void { this.raiseT = 0; }
+
   setBowCharge(charge: number): void {
     this.bowCharge = Math.max(0, Math.min(1, charge));
   }

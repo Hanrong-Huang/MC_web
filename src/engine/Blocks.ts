@@ -1479,7 +1479,7 @@ export const CAPTURABLE = new Set<string>([
 /** Friendly label for a captured mob kind. */
 export function mobLabel(kind: string): string {
   const m: Record<string, string> = {
-    zombie: 'Shanxiao', skeleton: 'Yu', spider: 'Spider', creeper: 'Burstpod',
+    zombie: 'Shanxiao', skeleton: 'Yu', spider: 'Xizhu', creeper: 'Huodou',
     cinderling: 'Cinderling', ashstalker: 'Ashstalker',
     emberghast: 'Emberghast', phantom: 'Gudiao',
     piglin: 'Piglin', zombified_piglin: 'Zombified Piglin', hoglin: 'Hoglin', strider: 'Strider',

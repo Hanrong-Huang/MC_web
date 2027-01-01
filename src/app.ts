@@ -4,6 +4,7 @@
 // the 3D engine) is a second download that arrives behind the title screen.
 
 import './style.css';
+import './ui/skin.css';
 import './ui/multiplayer.css';
 import { GAME, GAME_FILE } from './brand';
 import { locale, m, msg, preferred, setLang, t, tn } from './i18n';
@@ -120,8 +121,8 @@ export class App {
         void this.loadEngine().catch(() => { /* asked again on Play */ }).then(() => offline.start());
       }, 200);
       // …/?bench goes straight to the Speed Test (and nothing is fetched beside it)
-      // …/#try=combos: a world to try the paired abilities in; #try=web, #try=tide: animals to watch; #try=wood, #try=cliff, #try=ear: parts of the Nether, ill (builds made for that)
-      const what = import.meta.env.VITE_TRY ? /try=(combos|web|tide|wood|cliff|ear|bed|seed|hearth|home)/.exec(location.hash)?.[1] : undefined;
+      // …/#try=combos: a world to try the paired abilities in; #try=beasts: the night's ten, one after the other; #try=web, #try=tide: animals to watch; #try=wood, #try=cliff, #try=ear: parts of the Nether, ill (builds made for that)
+      const what = import.meta.env.VITE_TRY ? /try=(combos|beasts|web|tide|wood|cliff|ear|bed|seed|hearth|home)/.exec(location.hash)?.[1] : undefined;
       if (what) { void this.tryOut(what); return; }
       const asked = new URLSearchParams(location.search).get('bench');
       if (asked === null) { fetchRest(); return; }
@@ -174,6 +175,7 @@ export class App {
     });
     this.syncNotes();
     void this.veil.lift(0.35);
+    this.hud.leaveLoading();
     if (played) {
       offline.check();
       void this.keepWorlds(true);
@@ -257,7 +259,7 @@ export class App {
       this.opened = save ? { slot, save } : null;
       lock.onAsked = () => void this.game?.handOver(false);
       lock.onLost = () => void this.game?.handOver(true);
-      await this.veil.cover(0.16);
+      await this.hud.showLoading(save ? m('Opening the world') : m('Generating world'));
       this.openWorld(() => new main.Game(this, slot, save, fresh), () => {});
     } finally { this.opening = false; }
   }
@@ -309,7 +311,7 @@ export class App {
     try {
       const main = await this.engineOrSay();
       if (!main) return;
-      await this.veil.cover(0.16);
+      await this.hud.showLoading(m('Generating world'));
       this.openWorld(() => new main.Game(this, `try:${what}`, null, { seed: 83, mode: 'survival' }), () => {});
     } finally { this.opening = false; }
   }
@@ -449,6 +451,7 @@ export class App {
       ...(you.echo ? { echo: you.echo as SaveState['echo'] } : {}),
       lastPlayed: Date.now(),
     } : null;
+    void this.hud.showLoading(save ? m('Opening the world') : m('Generating world'));
     this.openWorld(() => new main.Game(this, `mp:${w.wid}`, save, save ? null : { seed: w.seed, mode: w.mode }, net), () => net.close());
   }
 

@@ -5,7 +5,7 @@
 import type { LoopName, SampledInst } from '../AudioSamples';
 import { Ambience } from './Ambience';
 import type { Bed } from './Beds';
-import type { Space } from './Desk';
+import type { Space, Wind } from './Desk';
 import type { Inst, MNote } from './score';
 import type { Ev, NzOpt, Pool, Synth, TnOpt, VoxOpt } from './Synth';
 
@@ -26,6 +26,8 @@ export interface Kit {
   readonly music: AudioNode;
   readonly sfx: AudioNode;
   readonly amb: AudioNode;
+  /** heard even while time stands */
+  readonly over: AudioNode;
   musicOn(): boolean;
   soundOn(): boolean;
   open(pool: Pool, vol: number, o?: { pan?: number; at?: number; to?: AudioNode; lp?: number }): Ev | null;
@@ -52,6 +54,8 @@ export interface Kit {
   free(to: AudioNode): void;
   forget(to: AudioNode): void;
   duck(depth: number, hold: number, release?: number): void;
+  roll(): void;
+  wind(w: Wind, k?: number): boolean;
   room(space: Space, secs?: number): void;
   bed(name: string, loop: LoopName | null, level: number, o: { pan?: number; lp?: number; tc?: number }, gain?: number, build?: (into: AudioNode, b: Bed) => void): void;
   bedStop(name: string, fade?: number): void;
@@ -82,7 +86,7 @@ export abstract class Lodge extends Ambience {
     if (!ctx || !d) return null;
     if (this.kit_?.ctx === ctx) return this.kit_;
     return this.kit_ = {
-      ctx, lean: this.lean, music: d.music, sfx: d.sfx, amb: d.amb,
+      ctx, lean: this.lean, music: d.music, sfx: d.sfx, amb: d.amb, over: d.over,
       musicOn: () => this.musicAllowed(),
       soundOn: () => this.settingsSound(),
       open: (p, v, o) => this.open(p, v, o),
@@ -105,6 +109,8 @@ export abstract class Lodge extends Ambience {
       forget: (to) => this.samples?.forget(to),
       duck: (depth, hold, rel) => this.duck(depth, hold, rel),
       room: (s, secs) => d.enter(s, secs),
+      roll: () => d.roll(),
+      wind: (w, v) => d.wind(w, v),
       bed: (name, loop, level, o, gain = 1, build) => {
         if (loop) this.recBed(name, loop, level, o, gain, build);
         else if (build) this.bedSet(name, level, o, build);

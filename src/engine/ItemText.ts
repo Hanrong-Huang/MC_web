@@ -52,7 +52,7 @@ export const TIPS: Record<number, string> = {
   [I.CARROT]: 'eat it, or plant it on farmland', [I.POTATO]: 'eat it, or plant it on farmland',
   ...TIDE_TIPS,
   ...Object.fromEntries(RATTAN.map((id) => [id, 'light, and good against arrows, but it catches fire'])),
-  [E.TILE_LANTERN]: 'falling near it doesn\'t hurt', [E.LIVING_PICTURE]: 'dyeing near it uses no dye', [E.HOUSE_CLOCK]: 'furnaces near it go twice as fast', [E.TIN_CAT]: 'burstpods won\'t come near it',
+  [E.TILE_LANTERN]: 'falling near it doesn\'t hurt', [E.LIVING_PICTURE]: 'dyeing near it uses no dye', [E.HOUSE_CLOCK]: 'furnaces near it go twice as fast', [E.TIN_CAT]: 'the Huodou won\'t come near it',
   [E.BLANK_BLOCK]: 'put all five trophies near it to open a rift of your own',
   [E.TILE_BOOTS]: 'fall from high up and you hit everything around you, and only take half the damage',
   [E.STRAW_CLOAK]: 'when you\'re hit, ink splashes out and slows enemies nearby',

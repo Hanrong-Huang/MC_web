@@ -2,18 +2,39 @@
 // seconds, and only you are not in it. Wheels, arrows, weights and people stay
 // where they are. What you strike meanwhile feels it when time goes on, all of
 // it in one moment.
+//
+// It has a beginning and an end to it. Nobody moves from the first frame on, but
+// the clock takes a second to run down: with every tick, each later and heavier
+// than the last, a dial jumps farther out from you, and every sound goes down
+// with it (Desk.wind); the last one stops dead, and the weight lands on it. At
+// the end the glass strains without a sound worth the name, and then all of it
+// goes at once: the clock, the blows held back, and the sound of the world.
 
+import { Vector2 } from 'three';
 import { clamp01, easeOut } from '../../engine/ease';
 import { P, particles } from '../../engine/gfx/Particles';
 import { m } from '../../i18n';
 import type { Actor } from '../run/Actors';
 import type { Feat } from '../run/Great';
 import type { Run } from '../run/Run';
+import { TICKS } from '../audio/fx';
 import { T, type Draw } from './draw';
+import { Pane } from './pane';
 import { TOP } from './plan';
 
 /** seconds it lasts, and how it goes on again */
-export const STILL = 3, GOES = 0.3;
+export const STILL = 3, GOES = 0.85;
+/** seconds: the clock has run down; the glass begins to give, this long before it goes */
+const DEAD = TICKS[TICKS.length - 1], BREAK = 0.24;
+/** how far out the dial is at time `t`: a jump to every tick, and hardly a creep between them */
+function ran(t: number): number {
+  let n = 0; while (n < TICKS.length && t >= TICKS[n]) n++;
+  if (!n) return 0;
+  const a = (n - 1) / TICKS.length, b = n / TICKS.length, k = (t - TICKS[n - 1]) / 0.09;
+  return Math.min(1, a + (b - a) * (k < 1 ? 0.9 * easeOut(k) : 0.9 + 0.1 * Math.min(1, (k - 1) / 2)));
+}
+/** what is heard in the silence: when, and is it a tick or your heart */
+const QUIET: [number, 'still' | 'heart'][] = [[1.75, 'heart'], [2, 'still'], [2.35, 'heart']];
 /** of what a blow took, this much more comes when time goes on */
 const LATE = 0.6;
 
@@ -21,7 +42,12 @@ export class Stop implements Feat {
   readonly what = m('time stops for three seconds for everyone but you');
   readonly glyph = 'great-clock';
   private t = 0;
-  private ticks = 0;
+  private heard = 0;
+  private did = 0;
+  private pane: Pane | null = null;
+  private size = new Vector2();
+  private mid = { x: 0, y: 0, z: 0 };
+  private from = { x: 0, y: 0, z: 0 };
   private owed = new Map<Actor, number>();
   /** 0 .. 1: how still it is (the light, the sound) */
   k = 0;
@@ -30,10 +56,11 @@ export class Stop implements Feat {
   get left(): number { return clamp01(1 - this.t / STILL); }
 
   start(): void {
-    this.t = this.ticks = 0; this.owed.clear();
+    this.t = this.heard = this.did = 0; this.owed.clear();
     const run = this.run, p = run.player;
-    run.sfx('hour', { pitch: -9 }); run.sfx('gate', { pitch: -7, vol: 0.8 });
-    run.shake(0.25, 0.12); run.punch(0, -7);
+    run.sfx('freeze'); run.punch(0, 5); // (the picture draws in with the air)
+    this.from.x = p.pos.x; this.from.y = p.pos.y + p.box.h * 0.55; this.from.z = p.pos.z;
+    this.pane ??= new Pane(run.scene);
     // the dust in the air stops with it
     for (let i = 0, n = particles.amount(30); i < n; i++) { const u = Math.random() * 6.28, r = 1.5 + Math.random() * 6; particles.add({ kind: P.PIXEL, x: p.pos.x + Math.cos(u) * r, y: p.pos.y + Math.random() * 4, z: p.pos.z + Math.sin(u) * r, vx: 0, vy: 0, vz: 0, life: STILL + Math.random() * 0.3, size: 0.06, r: 0.75, g: 0.6, b: 0.35, a: 0.8, inT: 0.1, outT: 0.2 }); }
   }
@@ -42,24 +69,33 @@ export class Stop implements Feat {
 
   update(dt: number): boolean {
     const was = this.t; this.t += dt;
-    this.k = this.t < STILL ? easeOut(clamp01(this.t / 0.18)) : 1 - clamp01((this.t - STILL) / GOES);
-    if (this.t < STILL && Math.floor(this.t) > this.ticks) { this.ticks++; this.run.sfx('count', { pitch: this.ticks, vol: 0.8 }); }
+    const run = this.run, t = this.t;
+    this.k = t < STILL ? ran(t) : 1 - clamp01((t - STILL) / 0.3);
+    if (this.did < 1 && t >= TICKS[0]) { this.did = 1; run.shake(0.25, 0.12); run.punch(0, -5); run.audio.wind('halt', DEAD - TICKS[0]); }
+    if (this.did < 2 && t >= DEAD) { this.did = 2; run.sfx('stopped'); run.shake(0.6, 0.24); run.punch(0, -7); }
+    while (this.heard < QUIET.length && t >= QUIET[this.heard][0]) { const w = QUIET[this.heard++][1]; run.sfx(w, w === 'heart' ? { pitch: 210, vol: 2 } : { pitch: this.heard >> 1, vol: 0.8 }); }
+    if (this.did < 3 && t >= STILL - BREAK) { this.did = 3; run.sfx('strain'); }
+    const cam = run.host.renderer.camera, p = run.player.pos, at = this.mid; at.x = p.x; at.y = p.y + 0.95; at.z = p.z;
+    this.pane?.grey(cam, run.host.renderer.three.getDrawingBufferSize(this.size), t < STILL ? at : null, ran(t));
+    this.pane?.set(run.host.renderer.camera, t < DEAD ? this.from : null, ran(t), clamp01((t - STILL + BREAK) / BREAK), clamp01((t - STILL) / GOES), t >= DEAD && t < DEAD + 0.5 ? 1 - (t - DEAD) / 0.5 : 0);
     if (was < STILL && this.t >= STILL) this.goes();
     return this.t < STILL + GOES;
   }
   private goes(): void {
     const run = this.run, p = run.player;
-    run.sfx('turnOn'); run.sfx('hour', { pitch: -2 });
+    run.audio.wind('go'); run.sfx('shatter');
     let n = 0;
     for (const [a, dmg] of this.owed) {
       if (a.dead) { n++; continue; }
       const v = Math.hypot(a.vel.x, a.vel.z), k = v > 13 ? 13 / v : 1; a.vel.x *= k; a.vel.z *= k; a.vel.y = Math.min(a.vel.y, 9);
       if (run.actors.hit(a, { dmg: Math.max(3, dmg * LATE), x: p.pos.x, z: p.pos.z, push: 6, lift: 5, heavy: true, breaks: true, from: 'world' })) { n++; run.combat.chain(); }
     }
-    if (n) { run.sfx('slam', { pitch: -3 }); run.shake(0.45, 0.16 + Math.min(4, n) * 0.04); run.punch(0, 7); }
+    run.shake(0.75, 0.3 + Math.min(4, n) * 0.03); run.punch(0, 10);
     this.owed.clear();
   }
-  stop(): void { this.k = 0; this.t = STILL + GOES; this.owed.clear(); }
+  stop(): void { this.k = 0; if (this.t < STILL && this.did) this.run.audio.wind('go'); this.t = STILL + GOES; this.did = 3; this.owed.clear(); this.pane?.show(false); }
+  show(on: boolean): void { this.pane ??= new Pane(this.run.scene); this.pane.show(on); }
+  dispose(): void { this.pane?.dispose(); this.pane = null; }
 
   /** Twelve marks round you, and a hand that puts them out. */
   draw(d: Draw, s: number, r: number, high: boolean, floor = TOP): void {

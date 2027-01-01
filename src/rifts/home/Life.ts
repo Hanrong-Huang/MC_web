@@ -34,7 +34,8 @@ export function roam(k: Kind, o: { hp?: number; dmg: number; reach: number; spee
   const wind = o.wind ?? 0.6, blow = o.blow ?? 'cut';
   return {
     ...k, id: k.id, hp: o.hp ?? k.hp, speed: o.speed, guard: undefined, beaten: undefined,
-    start(a) { a.rest = 0.6 + Math.random(); a.n.way = Math.random() * 6.28; a.n.seed = Math.random() * 6.28; },
+    // (its own start first: how it stands is worked out from what that sets)
+    start(a, run) { k.start?.(a, run); a.awake = false; a.rest = 0.6 + Math.random(); a.n.way = Math.random() * 6.28; a.n.seed = Math.random() * 6.28; },
     hurt(a) { if (a.state !== blow) a.enter('idle'); a.rest = Math.max(a.rest, 0.35); },
     think(a, run, dt) {
       const p = run.player, dx = p.pos.x - a.pos.x, dz = p.pos.z - a.pos.z, d = Math.hypot(dx, dz) || 1, level = Math.abs(p.pos.y - a.pos.y) < 2.2, far = Math.hypot(a.pos.x - a.home.x, a.pos.z - a.home.z);

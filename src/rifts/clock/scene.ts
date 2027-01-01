@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { clamp01, damp, smooth } from '../../engine/ease';
-import { ENV, FOG_GLSL, SKY_GLSL } from '../../engine/gfx/Env';
+import { ENV, FOG_GLSL, SKY_GLSL, STILL_GLSL } from '../../engine/gfx/Env';
 import type { Air } from '../run/Level';
 import type { Run } from '../run/Run';
 import { T, type Draw } from './draw';
@@ -64,10 +64,11 @@ export class Scene {
     for (let i = 0; i < N; i++) { const q = i * 2; idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-    return this.add(g, new THREE.ShaderMaterial({ uniforms: { uH: this.hand }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    return this.add(g, new THREE.ShaderMaterial({ uniforms: { uH: this.hand, uStill: ENV.uStill }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
       vertexShader: /* glsl */ `
 varying vec2 vP;
 void main() { vP = vec2(atan(position.x, -position.z) * ${R.toFixed(1)}, position.y); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`, fragmentShader: /* glsl */ `
+${STILL_GLSL}
 varying vec2 vP;
 uniform vec4 uH; // hour angle, minute angle, strength, which way
 float hand(float a, float len, float w) { vec2 d = vec2(sin(a), cos(a)); float l = dot(vP, d), o = abs(vP.x * d.y - vP.y * d.x); return smoothstep(w, w * 0.45, o * (0.6 + 0.6 * l / len)) * step(-0.7, l) * step(l, len); }
@@ -81,7 +82,7 @@ void main() {
   float h = max(hand(uH.x, 3.1, 0.3), hand(uH.y, 5.0, 0.2));
   float v = max(max(ring, tick), h * 1.25) + sweep + 0.05 * step(r, 6.1);
   vec3 c = mix(vec3(1.0, 0.7, 0.34), vec3(0.45, 0.7, 1.0), step(uH.w, -0.05) * min(1.0, -uH.w * 1.6));
-  gl_FragColor = vec4(c * v * uH.z, 1.0);
+  gl_FragColor = vec4(still(c * v * uH.z), 1.0);
   #include <colorspace_fragment>
 }` }), 2);
   }
@@ -97,7 +98,7 @@ void main() {
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     g.setAttribute('iA', new THREE.InstancedBufferAttribute(at, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(k, 4)); g.instanceCount = n;
-    this.add(g, new THREE.ShaderMaterial({ uniforms: { uT: this.time }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: /* glsl */ `
+    this.add(g, new THREE.ShaderMaterial({ uniforms: { uT: this.time, uStill: ENV.uStill }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: /* glsl */ `
 attribute vec4 iA; attribute vec4 iB;
 uniform float uT;
 varying vec2 vP; varying vec3 vC;
@@ -111,8 +112,9 @@ void main() {
   vC = mix(vec3(1.0, 0.6, 0.27), vec3(0.55, 0.75, 1.0), smoothstep(0.3, 0.75, iB.z)) * iB.y * on;
   gl_Position = on < 0.01 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(wp, 1.0);
 }`, fragmentShader: /* glsl */ `
+${STILL_GLSL}
 varying vec2 vP; varying vec3 vC;
-void main() { float a = (1.0 - vP.x * vP.x) * smoothstep(0.0, 0.35, vP.y) * smoothstep(1.0, 0.7, vP.y) * 0.17; gl_FragColor = vec4(vC * a, 1.0);
+void main() { float a = (1.0 - vP.x * vP.x) * smoothstep(0.0, 0.35, vP.y) * smoothstep(1.0, 0.7, vP.y) * 0.17; gl_FragColor = vec4(still(vC * a), 1.0);
   #include <colorspace_fragment>
 }` }), 3);
   }
@@ -124,7 +126,7 @@ void main() { float a = (1.0 - vP.x * vP.x) * smoothstep(0.0, 0.35, vP.y) * smoo
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     g.setAttribute('iA', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = n;
-    this.add(g, new THREE.ShaderMaterial({ uniforms: { uT: this.time, uH: this.hand }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: /* glsl */ `
+    this.add(g, new THREE.ShaderMaterial({ uniforms: { uT: this.time, uH: this.hand, uStill: ENV.uStill }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: /* glsl */ `
 attribute vec4 iA;
 uniform float uT;
 varying vec2 vP; varying vec3 vC;
@@ -140,8 +142,9 @@ void main() {
   v.xy += position.xy * mix(0.05, 0.045, ember);
   gl_Position = projectionMatrix * v;
 }`, fragmentShader: /* glsl */ `
+${STILL_GLSL}
 varying vec2 vP; varying vec3 vC;
-void main() { gl_FragColor = vec4(vC * smoothstep(1.0, 0.2, length(vP)), 1.0);
+void main() { gl_FragColor = vec4(still(vC * smoothstep(1.0, 0.2, length(vP))), 1.0);
   #include <colorspace_fragment>
 }` }), 4);
   }
@@ -154,6 +157,7 @@ varying vec3 vW; varying vec4 vFog;
 ${SKY_GLSL}
 ${FOG_GLSL}
 void main() { vW = position; vFog = envFog(position); vFog.a *= 0.55; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`, fragmentShader: /* glsl */ `
+${STILL_GLSL}
 varying vec3 vW; varying vec4 vFog;
 uniform float uT;
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.98, 78.23))) * 43758.5); }
@@ -162,7 +166,7 @@ void main() {
   vec2 p = floor(vW.xz * 2.0) / 2.0 * 0.23;
   float v = n(p + uT * 0.05) * 0.6 + n(p * 2.7 - uT * 0.09) * 0.4;
   vec3 c = mix(vec3(1.7, 0.42, 0.05), vec3(0.24, 0.045, 0.03), smoothstep(0.35, 0.66, v));
-  gl_FragColor = vec4(mix(c, vFog.rgb, vFog.a), 1.0);
+  gl_FragColor = vec4(still(mix(c, vFog.rgb, vFog.a)), 1.0);
   #include <colorspace_fragment>
 }` }));
   }

@@ -5,6 +5,7 @@
 import type { Kit } from '../../engine/audio/Guest';
 import type { Ev } from '../../engine/audio/Synth';
 import { mtof } from '../../engine/audio/theory';
+import { FX, type FxTable } from './fx';
 import { HOME } from './harmony';
 import type { Now, Place } from './theme';
 
@@ -165,3 +166,44 @@ export function cityPlace(k: Kit, air: AudioNode): Place {
     leave(fade) { for (const b of ['riftWind', 'riftCity', 'riftEaves', 'riftWater']) k.bedStop(b, fade); },
   };
 }
+
+/** one roof tile on another: dry, no ring to speak of */
+const clack = (k: Kit, e: Ev, at: number, f: number, v: number): void => {
+  k.knock(e, at, f, v, 0.028); k.nz(e, { at, dur: 0.014, vol: v * 0.8, type: 'bandpass', f: f * 3.1, q: 1.8 }); k.tn(e, { at, dur: 0.06, f: f * 2.3, vol: v * 0.1, attack: 0.001 });
+};
+/** what lets go here goes up: bits of it, each a little higher and softer than the last */
+const away = (k: Kit, e: Ev, at: number, n: number, v: number): void => {
+  for (let i = 0; i < n; i++) { const t = at + i * 0.045 + i * i * 0.006, f = 1700 * Math.pow(1.17, i); k.tn(e, { at: t, dur: 0.07, f, f1: f * 1.05, vol: v * (1 - i / (n + 1)), attack: 0.001 }); k.nz(e, { at: t, dur: 0.01, vol: v * 1.6 * (1 - i / (n + 1)), type: 'bandpass', f: f * 1.9, q: 2.4 }); }
+};
+const link = (k: Kit, e: Ev, at: number, f: number, v: number): void => {
+  for (const [m, a, d] of [[1, 1, 0.07], [2.63, 0.7, 0.05], [4.1, 0.4, 0.03]]) k.tn(e, { at, dur: d, f: f * m, vol: v * a, attack: 0.001 });
+  k.nz(e, { at, dur: 0.012, vol: v * 2.2, type: 'bandpass', f: f * 3, q: 1.6 });
+};
+export const CITY_FX: FxTable = {
+  // a hand along the edge of a roof: three tiles, one after the other
+  swish: { gain: 1.1, gap: 0.05, build: ({ k, e, turn }) => {
+    const p = 0.94 + turn(3) * 0.06;
+    k.nz(e, { dur: 0.13, vol: 0.4, color: 'pink', type: 'bandpass', f: 700 * p, f1: 1900 * p, q: 1.2, attack: 0.05 });
+    for (let i = 0; i < 3; i++) clack(k, e, 0.02 + i * 0.03, (820 + i * 110) * p, 0.3 + i * 0.07);
+  } },
+  // ... and the whole row
+  sweep: { gain: 1.1, gap: 0.05, build: ({ k, e }) => {
+    k.nz(e, { dur: 0.28, vol: 0.55, color: 'pink', type: 'bandpass', f: 420, f1: 1600, q: 1.1, attack: 0.11 });
+    for (let i = 0; i < 7; i++) clack(k, e, 0.01 + i * 0.03, 700 + i * 85, 0.24 + 0.05 * Math.min(i, 4));
+    k.tn(e, { dur: 0.3, f: 105, f1: 72, vol: 0.09, attack: 0.1 });
+  } },
+  hit: { gain: 0.45, gap: 0.03, build: (x) => { FX.hit!.build(x); away(x.k, x.e, 0.05, 3, 0.1); } },
+  hitHeavy: { gain: 0.5, gap: 0.05, build: (x) => { FX.hitHeavy!.build(x); clack(x.k, x.e, 0.02, 620, 0.5); away(x.k, x.e, 0.07, 6, 0.13); } },
+  // the chain runs out, faster and faster, and is there
+  heave: { gain: 1, gap: 0.05, build: ({ k, e, turn }) => {
+    const p = 1 + turn(3) * 0.04;
+    let at = 0; for (let i = 0; i < 9; i++) { link(k, e, at, (560 + (i % 2) * 150 + i * 16) * p, 0.09 + i * 0.008); at += 0.036 - i * 0.0026; }
+    k.nz(e, { dur: 0.3, vol: 0.8, color: 'pink', type: 'bandpass', f: 480, f1: 1400, q: 0.9, attack: 0.1 });
+    k.tn(e, { dur: 0.26, f: 170, f1: 82, vol: 0.3, attack: 0.02 });
+  } },
+  // a foot through the snow on the tiles
+  dodge: { gain: 1, gap: 0.05, build: ({ k, e }) => {
+    k.nz(e, { dur: 0.2, vol: 0.8, color: 'pink', type: 'bandpass', f: 1500, f1: 800, q: 0.7, attack: 0.03 });
+    k.nz(e, { at: 0.03, dur: 0.16, vol: 0.12, type: 'highpass', f: 4200, attack: 0.03 }); clack(k, e, 0.07, 760, 0.24);
+  } },
+};

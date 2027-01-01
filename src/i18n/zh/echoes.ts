@@ -2,7 +2,7 @@
 const echoes: Record<string, string> = {
   // trophies
   'Upturned Lantern': '倒挂瓦灯', 'Living Picture': '活的画', 'Longcase Clock': '落地钟', 'Purring Tin Cat': '打呼噜的发条猫', 'Unpainted Block': '没上色的积木',
-  'falling near it doesn\'t hurt': '在它附近摔下来不疼', 'dyeing near it uses no dye': '在它附近染色不消耗染料', 'furnaces near it go twice as fast': '附近的熔炉快一倍', 'burstpods won\'t come near it': '爆荚怪不敢靠近它',
+  'falling near it doesn\'t hurt': '在它附近摔下来不疼', 'dyeing near it uses no dye': '在它附近染色不消耗染料', 'furnaces near it go twice as fast': '附近的熔炉快一倍', 'the Huodou won\'t come near it': '祸斗不敢靠近它',
   'put all five trophies near it to open a rift of your own': '把五件战利品都摆在它旁边，会开出一道新的光缝',
   '{item} found its way back to you': '{item}自己回到了你手里', 'Your trophies found their way back to you': '你的战利品自己回来了',
   'A Light of Your Own': '自己的光缝',

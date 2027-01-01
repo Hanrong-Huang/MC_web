@@ -61,6 +61,7 @@ export class Patch extends Level {
 
   constructor(run: Run) {
     super(run);
+    run.audio.roll();
     this.exit = new GateFX(run.scene);
     this.stage = run.home ? new Homeland(run) : this.build(Math.min(run.part, MAKE.length - 1));
     this.cues = this.stage.cues;

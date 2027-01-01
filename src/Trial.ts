@@ -35,7 +35,7 @@ export class Trial {
   private hint: HTMLElement;
   private big: HTMLElement | null = null;
   private off: () => void;
-  private at = { x: 0, z: 0 };
+  readonly at = { x: 0, z: 0 };
 
   constructor(private h: Host) {
     const { player: p, entities, abilities: a, course: c } = h;
