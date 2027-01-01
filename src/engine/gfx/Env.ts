@@ -36,10 +36,14 @@ function emptyVolume(): THREE.Data3DTexture {
 export const ENV = {
   // --- sky -------------------------------------------------------------------
   uZenith: col(), uHorizon: col(),
+  /** the sky's tones, overhead to horizon (gfx/Palette) */
+  uRamp: { value: share(Array.from({ length: 8 }, () => new THREE.Color())) } as U<THREE.Color[]>,
+  /** tones the far side lags, tones gained round the sun, land haze warmed by the sun */
+  uRampP: v4(0, 0, 0, 0),
+  uFarLand: col(0.5, 0.6, 0.6), uFarSea: col(0.5, 0.6, 0.6),
   uSunDir: v3(1, 0, 0),
   uGlow: col(1, 0.4, 0.15),   // near the low sun
-  uGlow2: col(1, 0.5, 0.45),  // the wide pink band of dusk
-  uMistCol: col(0.7, 0.75, 0.8),
+    uMistCol: col(0.7, 0.75, 0.8),
   uFlatCol: col(), uFlatTop: col(), uFlatLow: col(), // under water / Nether: middle, up, down
   /** sun glow, flat (1 = no sky), mist on the horizon, dusk band */
   uSkyP: v4(),
@@ -92,32 +96,35 @@ export function bindShared(u: U<THREE.Texture>, t: THREE.Texture): void { u.valu
 export const SKY_GLSL = /* glsl */ `
 uniform vec3 uZenith;
 uniform vec3 uHorizon;
+uniform vec3 uRamp[8];
+uniform vec4 uRampP;
 uniform vec3 uSunDir;
-uniform vec3 uGlow;
-uniform vec3 uGlow2;
 uniform vec3 uMistCol;
 uniform vec3 uFlatCol;
 uniform vec3 uFlatTop;
 uniform vec3 uFlatLow;
 uniform vec4 uSkyP;
+// which of the eight tones (0 overhead .. 7 on the horizon) a direction has
+float skyTone(vec3 d) {
+  float q = 1.0 - clamp(d.y * 1.18, 0.0, 1.0);
+  float side = 0.5 + 0.5 * dot(d.xz, uSunDir.xz) * inversesqrt(max(dot(d.xz, d.xz) * dot(uSunDir.xz, uSunDir.xz), 1e-6));
+  float s = max(dot(d, uSunDir), 0.0), s2 = s * s, s8 = s2 * s2 * s2 * s2;
+  return clamp(7.0 * q * sqrt(q) - uRampP.x * (1.0 - side) + uRampP.y * s8 * s8, 0.0, 7.0);
+}
 vec3 skyColor(vec3 d) {
-  float up = clamp(d.y, 0.0, 1.0);
-  float q = 1.0 - up;
-  vec3 c = mix(uHorizon, uZenith, 1.0 - q * q * q);
-  float sd = dot(d, uSunDir);
-  float s = max(sd, 0.0), s2 = s * s, s4 = s2 * s2;
-  // dusk: a pink band all round, strongest on the sun's side
-  float band = 1.0 - smoothstep(-0.05, 0.6, d.y);
-  c = mix(c, uGlow2, uSkyP.w * band * (0.3 + 0.35 * (sd + 1.0) * (sd + 1.0) * 0.5));
-  // and the fire around the sun itself, fanning out along the horizon
-  float low = 1.0 - smoothstep(-0.1, 0.45, d.y);
-  c = mix(c, uGlow, min(uSkyP.x * (s4 * s2 * 0.85 + s2 * 0.14) * low, 0.92));
+  if (uSkyP.y > 0.999) return mix(uFlatCol, d.y > 0.0 ? uFlatTop : uFlatLow, smoothstep(0.0, 0.95, abs(d.y)));
+  float t = skyTone(d), k = min(floor(t), 6.0);
+  vec3 c = mix(uRamp[int(k)], uRamp[int(k) + 1], t - k);
   c = mix(c, uMistCol, uSkyP.z * (1.0 - smoothstep(0.0, 0.32, d.y)));
-  if (uSkyP.y > 0.0) {
-    vec3 f = mix(uFlatCol, d.y > 0.0 ? uFlatTop : uFlatLow, smoothstep(0.0, 0.95, abs(d.y)));
-    c = mix(c, f, uSkyP.y);
-  }
+  if (uSkyP.y > 0.0) c = mix(c, mix(uFlatCol, d.y > 0.0 ? uFlatTop : uFlatLow, smoothstep(0.0, 0.95, abs(d.y))), uSkyP.y);
   return c;
+}
+// what the land (or the sea) turns into with distance: the tone of the nearest hills
+vec3 farColor(vec3 d, vec3 tone) {
+  if (uSkyP.y > 0.0) return skyColor(d);
+  float s = max(dot(d, uSunDir), 0.0), s2 = s * s;
+  vec3 c = mix(tone, uRamp[6], uRampP.z * s2 * s2);
+  return mix(c, uMistCol, uSkyP.z * 0.8);
 }
 `;
 
@@ -125,7 +132,9 @@ vec3 skyColor(vec3 d) {
 export const FOG_GLSL = /* glsl */ `
 uniform vec4 uFogP;
 uniform vec4 uMist;
-vec4 envFog(vec3 wp) {
+uniform vec3 uFarLand;
+uniform vec3 uFarSea;
+vec4 fogOf(vec3 wp, vec3 tone) {
   vec3 toV = wp - cameraPosition;
   // cylindrical (chunks stream in a circle); height counts a little in air so
   // the ground stays in view from high up
@@ -137,9 +146,10 @@ vec4 envFog(vec3 wp) {
     a = 1.0 - (1.0 - a) * (1.0 - m);
   }
   if (a <= 0.002) return vec4(0.0);
-  vec3 c = skyColor(toV / max(length(toV), 0.001));
-  return vec4(mix(c, vec3(0.012, 0.015, 0.024), uMist.w), a); // deep in a cave the distance is dark
+  vec3 c = farColor(toV / max(length(toV), 0.001), tone);
+  return vec4(mix(c, vec3(0.012, 0.011, 0.014), uMist.w), a); // deep in a cave the distance is dark
 }
+vec4 envFog(vec3 wp) { return fogOf(wp, uFarLand); }
 `;
 
 /** Soft shoulder for the direct (no post) path: identity up to 0.7, then rolls

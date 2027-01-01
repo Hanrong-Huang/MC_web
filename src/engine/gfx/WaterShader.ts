@@ -53,7 +53,7 @@ void main() {
   vWorld = wp.xyz;
   gl_Position = projectionMatrix * viewMatrix * wp;
   gl_Position.xy += underwaterWobble(gl_Position, uTime) * uUnder;
-  vFog = envFog(wp.xyz);
+  vFog = fogOf(wp.xyz, uFarSea);
 #ifdef SHADOWS
   vSh = (uShMat * vec4(wp.xyz + vec3(0.0, 0.1, 0.0), 1.0)).xyz;
 #endif

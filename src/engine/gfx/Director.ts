@@ -151,6 +151,7 @@ export class Director {
     air.rainbow = Math.min(1, this.bow * 3) * smooth(0.5, 0.15, rain) * smooth(0, 0.12, sun);
     air.aurora = ease(air.aurora, this.cold && /snow|ice/.test(this.label) ? 1 : this.cold ? 0.35 : 0, this.snap ? 1 : Math.min(1, dt * 0.2));
 
+    r.sky.hills.update(nether ? null : world.generator, eye, r.viewReach, dt);
     air.cave = ease(air.cave, nether ? 0 : smooth(0.3, 0.05, air.eyeSky) * smooth(66, 56, eye.y), this.snap ? 1 : Math.min(1, dt * 1.2));
     // --- light around the eye --------------------------------------------------------------
     this.vol.colours(!r.phone);
