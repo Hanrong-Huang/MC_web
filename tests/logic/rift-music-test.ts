@@ -285,6 +285,7 @@ for (const id of ['city', 'ink', 'clock', 'giant'] as Where[]) {
     const door: Partial<Mood> = { boss: { phase: 0, door: 1 } }, on: Partial<Mood> = { boss: { phase: 1, health: 1, x: 5, y: 0, z: 5, again: way === 'again' } };
     go(8, {}); go(4, door);
     let t = ctx.currentTime;
+    const page = heard.length; // (what the road had written before this fades with it)
     const from = way === 'again' ? AGAIN : 0, late = way === 'again' || way === 'skipped' ? AGAIN : 0;
     t -= from;
     ok(R.comes(from), `entrance, ${way}: it does not begin`);
@@ -293,12 +294,12 @@ for (const id of ['city', 'ink', 'clock', 'giant'] as Where[]) {
       if (way === 'paused') { go(6, door); const c = R.coming; go(30, {}, true); ok(Math.abs(R.coming - c) < 0.11, `entrance: ${(R.coming - c).toFixed(2)} s go by in a pause`); go(0.05, door); t = ctx.currentTime - c; ok(struck.some((s) => s.file === 'rise' && Math.abs((s.from ?? 0) - c) < 0.11), 'entrance: it begins again from the top'); }
       if (way === 'skipped') { go(4, door); R.skip(); t = ctx.currentTime - AGAIN; }
       while (R.coming >= 0 && R.coming < COMES.fight) go(0.05, door);
-      const notes = heard.filter((h) => h.at > t + late + 0.2 && h.at > ctx.currentTime - 5).map((h) => h.at), two = struck[struck.length - 1];
+      const notes = heard.slice(page).filter((h) => h.at > t + late + 0.2 && h.at > ctx.currentTime - 5).map((h) => h.at), two = struck[struck.length - 1];
       ok(two.file === 'two' && Math.abs(two.at - t - COMES.one) < 0.25, `entrance, ${way}: the two beats at ${(two.at - t).toFixed(2)}`);
       go(4, on);
-      const first = Math.min(...heard.map((h) => h.at).filter((x) => x > t + late + 1.2));
+      const first = Math.min(...heard.slice(page).map((h) => h.at).filter((x) => x > t + late + 1.2));
       ok(Math.abs(first - two.at - (COMES.fight - COMES.one)) < 0.05, `entrance, ${way}: the fight ${(first - two.at).toFixed(2)} s after the first beat`);
-      ok(notes.every((x) => x > first - 0.02), `entrance, ${way}: something plays over it`);
+      { const over = notes.filter((x) => x <= first - 0.02); ok(!over.length, `entrance, ${way}: something plays over it: ${over.map((x) => (x - t).toFixed(2)).join(' ')} (first ${(first - t).toFixed(2)})`); }
       ok(R.coming < 0, `entrance, ${way}: never over`);
       if (way === 'whole') ok(struck.length === 2 && Math.abs(struck[0].at - t) < 0.2, `entrance: ${struck.map((s) => s.file).join(' ')}`);
       if (way === 'again') ok(struck.length === 1, 'entrance: the whole of it the second time');
