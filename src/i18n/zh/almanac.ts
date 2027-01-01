@@ -116,7 +116,7 @@ const almanac: Record<string, string> = {
   'Falls off high places flapping like mad, and lands fine. Likes seeds.': '从高处掉下来一路扑腾，摔不着。爱吃种子。',
   'Gone before you\'ve got a proper look. Sneak up with a carrot.': '刚看见就没影了。潜行过去，拿胡萝卜引它。',
   'Give it a bone or two and it\'s yours for good. Hit one and you\'ve upset the whole pack.': '给一两根骨头，它就跟定你了。打了一只，整群都跟你急。',
-  'It\'ll come for fish. Whether it stays is up to the cat. Exploding monsters run from it.': '拿鱼能引来。留不留下，看它高兴。爆荚怪见了它就躲。',
+  'It\'ll come for fish. Whether it stays is up to the cat. Exploding monsters run from it.': '拿鱼能引来。留不留下，看它高兴。祸斗见了它就躲。',
   'Nothing\'s faster over open grass. Get on, get thrown off, get on again, till it lets you stay.': '草原上数它最快。骑上去，摔下来，再骑，骑到它认你为止。',
   'Everyone\'s got a trade. They\'ll swap what they make for what they need.': '各有各的手艺，拿做好的东西跟你换要用的。',
   // the wild

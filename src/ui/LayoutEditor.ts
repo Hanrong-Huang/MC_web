@@ -9,7 +9,7 @@ import { m, put, putAttr, type Msg } from '../i18n';
 import { icon } from './icons';
 import { followPointer, paintStickArt, buzz } from './TouchControls';
 import {
-  ControlId, TouchLayout, controlShown, dropControl, getTouchLayout, placeControl, readScreen, setTouchLayout,
+  ControlId, TouchLayout, controlShown, dropControl, getTouchLayout, layoutBefore, placeControl, readScreen, setTouchLayout,
 } from './touchMath';
 
 const NAMES: Record<ControlId, [Msg, string]> = {
@@ -64,6 +64,8 @@ export function openLayoutEditor(root: HTMLElement, audio: AudioEngine, onClose:
     ov.remove(); open = null; onClose();
   };
   key(btns, 'Reset', () => { for (const k of Object.keys(work)) delete work[k as ControlId]; select(null); place(); }, audio);
+  const moved = layoutBefore();
+  if (moved) key(btns, 'My Old Layout', () => { for (const k of Object.keys(work)) delete work[k as ControlId]; Object.assign(work, moved); select(null); place(); }, audio);
   key(btns, 'Cancel', () => { setControls({ touchOpacity: before.opacity }); close(); }, audio);
   key(btns, 'Save', () => { setTouchLayout(work); close(); }, audio, 'go');
   const onKey = (e: KeyboardEvent): void => {

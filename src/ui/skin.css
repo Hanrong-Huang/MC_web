@@ -1,0 +1,176 @@
+/* The interface in its new stuff (skin.ts paints --sheet for every .skin). */
+
+/* drawn for this game: CREDITS.md. Ten pixels tall beside 'Voxel', twelve for small text */
+@font-face { font-family: 'Haro CN'; src: url('/fonts/cn10.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Haro Small'; src: url('/fonts/small12.woff2') format('woff2'); font-display: swap; }
+
+:root {
+  --cream: #e9dcbc; --muted: #cdbb96; --dim: #b3a27f; --amber: #d99a4e; --grass: #7d8a47; --grass-hi: #b3bf72; --berry: #b8502f; --sky: #9dbac0;
+  --wood-0: #1f1812; --wood-1: #2b211a; --wood-2: #3a2d22; --wood-3: #4d3c2c; --wood-4: #705a42;
+  --pf: 'Voxel', 'Haro CN', ui-monospace, Menlo, monospace, var(--cjk);
+  --ff: 'Haro Small', system-ui, -apple-system, 'Segoe UI', Roboto, var(--cjk), sans-serif;
+}
+html[lang='zh-CN'] { --pf: 'Voxel', 'Haro CN', var(--cjk), monospace; }
+html, body { font-size: 12px; -webkit-font-smoothing: none; }
+/* small print has one size, so its pixels stay square */
+:is(.hint-text, .tg-text) { font-family: var(--pf); }
+:is(.field-label, .ctr-label, .recipe-hint, .menu-help, .mp-status, .opt-hint, .cont-name, .recipe-empty, .menu-input::placeholder, #toast, #sleep-prompt .sleep-text) { font-size: 12px; line-height: 1.5; }
+.menu-help { text-shadow: 1px 1px 0 #000, 0 0 4px #000; } .menu-help b { font-weight: normal; color: #e8b56a; } .cont-name { font-weight: normal; }
+
+.skin, .skin:hover, .skin:focus-visible, .skin:active { border-image: none !important; background: var(--sheet) 0 0 / 100% 100% no-repeat border-box !important; image-rendering: pixelated; }
+.cont-pic > *, .wicon.thumb > * { image-rendering: auto; }
+.mc-btn.skin:hover:not(:disabled), .continue-card.skin:hover, .world-row.skin:hover, .ctr-tool.skin:hover, .ctr-close.skin:hover { filter: brightness(1.14); }
+.mc-btn.skin:active:not(:disabled) { filter: brightness(0.86); }
+
+/* the small frames (theme.ts) are laid, not stretched: a long one has no long grain */
+*, *::before, *::after { border-image-repeat: round !important; }
+
+/* paper: ink on it, no shadows */
+:is([data-stuff='paper'], [data-stuff='note']) {
+  --cream: #34261a; --muted: #5d4830; --dim: #6b5539; --grass-hi: #3b4915; --amber: #84360f; --sh: none; color: var(--cream);
+}
+:is([data-stuff='paper'], [data-stuff='note']) :is(.need-miss) { color: #842610; }
+:is([data-stuff='paper'], [data-stuff='note']) .mc-btn { --cream: #e9dcbc; color: #e9dcbc; text-shadow: 2px 2px 0 rgba(0,0,0,0.55); }
+[data-stuff='paper'] { padding-left: 14px !important; }
+
+/* pockets */
+.mc-slot, .recipe-card { border-color: transparent !important; background: var(--pocket-0) 0 0 / 100% 100% no-repeat border-box !important; image-rendering: pixelated; }
+.mc-slot:nth-child(5n + 1) { background-image: var(--pocket-1) !important; } .mc-slot:nth-child(7n + 3) { background-image: var(--pocket-2) !important; }
+.mc-slot:nth-child(4n + 2) { background-image: var(--pocket-3) !important; } .mc-slot:nth-child(11n + 5) { background-image: var(--pocket-4) !important; } .mc-slot:nth-child(6n + 4) { background-image: var(--pocket-5) !important; }
+.mc-slot.result.ready, .recipe-card.avail { background-image: var(--pocket-ready) !important; }
+.recipe-grid { background: none; } .recipe-pip { background: rgba(70,50,30,0.16); border-color: rgba(52,38,26,0.55); }
+.recipe-detail, .filter-tab, .filter-tab.on, .filter-tab:hover { border-image: none !important; border-color: transparent; } .recipe-detail { background: linear-gradient(rgba(52,38,26,0.5) 0 0) 0 0 / 100% 2px no-repeat border-box; }
+.filter-tab { opacity: 0.75; } .filter-tab.on { opacity: 1; background: linear-gradient(#a23a1e 0 0) 50% 100% / 26px 2px no-repeat border-box; }
+[data-stuff='paper'] .menu-input { border-image: none; border-color: transparent; background: linear-gradient(rgba(52,38,26,0.55) 0 0) 0 100% / 100% 2px no-repeat border-box; }
+
+/* at hand: a belt with loops, and a bent copper wire round the one in use */
+#hotbar { box-shadow: none; padding: 4px; }
+.hotbar-slot { background: rgba(18,12,8,0.5); box-shadow: inset 0 0 0 2px rgba(18,12,8,0.45); } .hotbar-slot.selected { background: rgba(214,150,84,0.2); }
+.hotbar-sel::before { inset: -3px; border: 4px solid; border-color: #d08a4c #a4592c #8a4722 #c47a40; border-radius: 3px 0 4px 0; box-shadow: 0 0 0 2px #15100c, inset 0 0 0 2px rgba(21,16,12,0.8); }
+
+.player-preview { border-color: #16130d; background: linear-gradient(#5e5a4a, #8a7a58 62%, #4c4a2c 62% 72%, #3f2f20 72%); }
+
+/* the card at the top, with its drawing */
+.hint-card .sketch, .touch-guide .sketch { width: 56px; height: 56px; flex: none; }
+.hint-card { padding: 8px 18px 8px 22px !important; font-size: 16px !important; line-height: 1.5 !important; }
+html .hint-card .hint-text, html .touch-guide .tg-text { color: #2f2217; text-shadow: none; }
+html .hint-card .hint-foot { color: #47351f; text-shadow: none; }
+.hint-foot { font-family: var(--ff); font-size: 12px; opacity: 1; }
+.touch-guide { padding: 6px 12px 6px 22px !important; } .tg-main { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; } .tg-text { flex: 1; font-size: 16px; line-height: 1.45; text-align: left; padding: 0; }
+.touch-guide.ok .tg-text { color: #47561c; } .tg-pips i { background: rgba(52,38,26,0.3); } .tg-pips i.on { background: #a23a1e; }
+
+/* the title: a trail sign on a post */
+.menu-nav { position: relative; }
+.menu-nav::before { content: ''; position: absolute; left: 34px; top: -14px; bottom: -34px; width: 14px; background: linear-gradient(90deg, #15100c 0 2px, #6b4f36 2px 6px, #4d3826 6px 12px, #15100c 12px); z-index: -1; }
+.nav-btn.skin { padding-left: 12px; } .menu-nav > .nav-btn:nth-child(1) { width: 94%; } .menu-nav > .nav-btn:nth-child(2) { width: 100%; } .menu-nav > .nav-btn:nth-child(3) { width: 90%; }
+.menu-splash { left: 0; right: 0; bottom: -24px; text-align: center; color: #e8d3a4; text-shadow: 2px 2px 0 #2a1a0e; animation: none; transform: none; }
+.cont-label { font-size: 16px; } .cont-name { color: #f0e6c8; } .cont-meta { color: #d9d2a6; }
+.world-row, .mode-card { color: var(--cream); } .wname, .mode-name { color: #efe3c4; }
+#menu { background-color: #1a1713; background-image: none !important; }
+#container-screen { background: rgba(14,11,8,0.6); }
+
+.recipe-hint, .hint-text, .tg-text, .menu-help { text-wrap: balance; }
+
+.recipe-card.missing > canvas:not(.ptext) { opacity: 0.78; filter: saturate(0.6); } html .recipe-search::placeholder { color: #5d4830; opacity: 1; }
+.xp-level { color: #ffe09a; }
+
+/* the bag: whoever carries it, with what they wear on both sides; beside them a board to make things on; a belt below */
+.craft-area:has(> .player-preview) { display: grid; grid-template-columns: 1fr auto auto auto; grid-template-rows: repeat(4, auto); gap: 0 4px; align-items: center; }
+.craft-area:has(> .player-preview) > .armor-col { display: contents; }
+.craft-area:has(> .player-preview) > .armor-col > .armor-slot:nth-child(-n + 2) { grid-column: 2; } .craft-area:has(> .player-preview) > .armor-col > .armor-slot:nth-child(n + 3) { grid-column: 4; }
+.craft-area:has(> .player-preview) > .armor-col > :nth-child(odd) { grid-row: 1 / span 2; } .craft-area:has(> .player-preview) > .armor-col > :nth-child(even) { grid-row: 3 / span 2; }
+.craft-area > .player-preview { grid-column: 3; grid-row: 1 / span 4; } .craft-area:has(> .player-preview) > .craft-block { grid-column: 1; grid-row: 1 / span 4; align-items: flex-start; }
+
+.recipe-card.locked > canvas:not(.ptext) { opacity: 0.72; filter: saturate(0.45); }
+.world-info.skin { text-shadow: 2px 2px 0 #1b120b; }
+/* three pockets of three, and three loops of a belt, wherever things are kept */
+.ctr-grid.pockets { --gap: 8px; gap: 2px; grid-template-columns: repeat(3, var(--slot)) var(--gap) repeat(3, var(--slot)) var(--gap) repeat(3, var(--slot)); justify-content: center; }
+.pockets > :nth-child(9n + 1) { grid-column: 1; } .pockets > :nth-child(9n + 2) { grid-column: 2; } .pockets > :nth-child(9n + 3) { grid-column: 3; } .pockets > :nth-child(9n + 4) { grid-column: 5; } .pockets > :nth-child(9n + 5) { grid-column: 6; }
+.pockets > :nth-child(9n + 6) { grid-column: 7; } .pockets > :nth-child(9n + 7) { grid-column: 9; } .pockets > :nth-child(9n + 8) { grid-column: 10; } .pockets > :nth-child(9n + 9) { grid-column: 11; }
+.inv-section.skin > .ctr-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.inv-section.skin, .chest-section.skin { padding: 9px 4px 5px; } .hot-section.skin { margin: 6px 0 0; padding: 5px 4px; }
+.chest-section.skin { padding: 11px 4px 7px; } .chest-section .mc-slot { background-image: var(--well) !important; }
+.hotbar-slot:nth-child(3), .hotbar-slot:nth-child(6) { margin-right: 12px; }
+:is(.inv-section, .hot-section) .mc-slot { background-image: var(--sewn-0) !important; } :is(.inv-section, .hot-section) .mc-slot:nth-child(3n) { background-image: var(--sewn-3) !important; }
+.hotbar-slot { background: var(--sewn-0) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; box-shadow: none; } .hotbar-slot:nth-child(3n) { background-image: var(--sewn-2); } .hotbar-slot:nth-child(3n + 1) { background-image: var(--sewn-4); }
+.hotbar-slot.selected { background-color: transparent; }
+.compact .main-panel { width: calc(9 * var(--slot) + 60px); } .compact .chest-panel { width: calc(9 * var(--slot) + 60px); }
+/* (a chest and a trade stand over the whole bag: seven rows have to fit the height) */
+#container-screen.compact:has(.kind-chest):not(:has(.chest-panel)) { --slot: min(40px, calc((100vh - var(--st, 0px) - var(--sb, 0px) - 126px) / 7)); }
+.compact .kind-trade .main-panel .trade-list { max-height: calc(100vh - 264px); }
+.compact :is(.main-panel, .chest-panel) > .ctr-header { padding-left: 6px; }
+.compact .inv-section.skin { padding: 8px 4px 4px; } .compact .hot-section.skin { margin-top: 4px; padding: 4px; } .compact .chest-section.skin { padding: 9px 4px 5px; }
+/* things are made on a hide, or on the bench: hollows worn round, a mallet, a wooden plate */
+.craft-main.skin { padding: 10px 14px; gap: 8px; } .kind-table .craft-main.skin { padding: 10px 16px 16px; }
+.craft-main .mc-slot:not(.result) { background-image: var(--spot-hide) !important; } .kind-table .craft-main .mc-slot:not(.result) { background-image: var(--spot-bench) !important; }
+.craft-main .mc-slot.result { background-image: var(--spot-dish) !important; } .craft-main .mc-slot.result.ready { background-image: var(--spot-done) !important; animation: none; box-shadow: none; }
+.craft-tool { width: 32px; height: 32px; flex: none; opacity: 0.55; } .craft-tool .icon { margin: 0 !important; } .craft-tool.ready { opacity: 1; animation: strike 1.1s steps(1) infinite; transform-origin: 80% 90%; }
+@keyframes strike { 0%, 100% { transform: none; } 62% { transform: rotate(-24deg); } 78% { transform: rotate(10deg); } 90% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .craft-tool.ready { animation: none; } }
+/* the kiln: fire in its mouth, the chamber above, the shelf beside it */
+.furnace-area.skin, .furnace-area { display: block; position: relative; width: 320px; height: 148px; margin: 0 auto 8px; padding: 0 !important; }
+.furnace-area > * { position: absolute; } .furnace-area .mc-slot { background-image: none !important; }
+.kiln-room { left: calc(46% - var(--slot) / 2); top: calc(50% - var(--slot) / 2); } .kiln-mouth { left: calc(20% - var(--slot) / 2); bottom: 12px; } .kiln-shelf { left: calc(87.5% - var(--slot) / 2 - 5px); bottom: 28%; } .furnace-area .kiln-shelf .mc-slot { background-image: var(--spot-dish) !important; }
+.kiln-mouth .furnace-flame { position: absolute; left: 50%; bottom: 78%; margin-left: -14px; }
+.furnace-arrow { left: 58%; top: 63%; width: 17%; height: 6px; background: #1a110c; box-shadow: 0 0 0 2px #5c3826; } .furnace-arrow .fill { position: absolute; left: 0; top: 0; height: 100%; width: 0; background: linear-gradient(#ffd27a 2px, #e8742a 2px); }
+.compact .furnace-area { height: 124px; margin-bottom: 4px; }
+/* who carries it, with the plates on both sides */
+.mc-slot > .ghost { opacity: 0.2; filter: grayscale(1) brightness(1.5); } .armor-slot[class*='empty-']:not(.pressing)::before { display: none; }
+/* (the page of the book beside the bags: where it is narrow, without the traveller) */
+.compact .book-panel { container-type: inline-size; }
+@container (max-width: 312px) { .craft-area:has(> .player-preview) { --slot: 36px; } .craft-area > .player-preview { display: none !important; } }
+.compact .craft-area:has(> .player-preview) { grid-template-columns: auto auto auto auto; gap: 0 3px; justify-content: center; } .compact .craft-area > .player-preview { width: 56px; height: calc(2 * var(--slot)); padding-bottom: 4px; }
+.compact .craft-area > .craft-block { margin-right: 12px; } .compact .craft-main.skin { padding: 6px 10px; gap: 5px; } .compact .kind-table .craft-main.skin { padding: 6px 12px 12px; } .compact .preview-armor { display: none; }
+@media (max-width: 719px) { .hotbar-slot:nth-child(3), .hotbar-slot:nth-child(6) { margin-right: 8px; } .ctr-grid.pockets { --gap: 4px; } }
+
+/* thumbs: wood under every button, a little of the world left to show; lit when held */
+.tb.skin { opacity: 0.95; } .tb.skin.held { filter: brightness(1.35); opacity: 1; } .tb.skin.on { opacity: 1; }
+/* settings: the slider's filling and the switches in moss, not in plastic green */
+:root { --grass: #76813b; --grass-hi: #b3bd74; }
+.seg-btn.skin, .opt-tab.skin { color: #fff; } .sw-knob.skin { background-origin: border-box !important; }
+/* a phone is held further off than its pixels are wide: small letters at 14, at 16 where that is four dots of the screen to one of the letter's */
+@media (pointer: coarse) { :root { --small: 14px; } } @media (pointer: coarse) and (min-resolution: 2.5dppx) { :root { --small: 16px; } }
+@media (pointer: coarse) {
+html body :is(.wi-biome, .effect-text, .sub-row, #pet-strip .pet-name, .pause-info, .opt-desc, .opt-hint, .confirm-detail, .death-pos, .adv-row-desc, .adv-top, .controls-row, .tn-more, .cont-meta, .menu-help, .ios-fs-link, .field-label, .mode-desc, .mp-status, .wmeta, .wseed, .id-help, .hint-foot, .le-hint, .le-name, .ios-note, .load-tip, .cont-name, #toast, #sleep-prompt .sleep-text, .menu-input::placeholder, .cs-note, .help-admin, .help-text, .help-foot, .mp-note, .mp-remember, .tt-cat, .tt-line) { font-size: var(--small, 12px); line-height: 1.3; }
+html body :is(.ctr-label, .recipe-hint, .recipe-needs, .recipe-status, .recipe-empty, .trade-uses, .preview-armor, .in-tip) { font-size: calc(var(--small, 12px) / var(--gui, 1)); line-height: 1.3; }
+}
+@media (max-height: 520px) { .menu-splash { display: none; } }
+
+/* what the rifts, the abilities and the land below say, on the same stuff */
+html body :is(.rift-goal, .body-goal, .rift-mate, .rift-help, .hud-note, .sub-row, .pick-row, .abi-next, .folk-purse, .folk-chip) { background: none; border: 1px solid transparent; border-image: var(--f-chip) 16 fill / 8px; box-shadow: none; }
+html body .rift-mate.down { border-image-source: var(--f-bad); }
+html body :is(.rift-down-quit, .folk-chip.tap) { background: none; border: 1px solid transparent; border-image: var(--f-key) 16 fill / 8px; }
+html body :is(.again-cell, .again-pick, .home-light-pick, .folk-good) { background: none; border: 2px solid transparent; border-image: var(--f-off) 16 fill / 8px; }
+html body :is(.again-pick, .home-light-pick, .folk-good):hover:not(:disabled) { background: none; border-image-source: var(--f-key); }
+html body .again-pick.on { background: none; border-image-source: var(--f-on); }
+html body .folk-bark-text { background: none; border: 1px solid transparent; border-image: var(--f-paper) 16 fill / 8px; }
+
+/* one pixel size: signs of 16 stand at 32, those of 24 at 48, and lean into the room round them */
+html body .icon { width: 32px; height: 32px; margin: -4px; } html body .icon.big { width: 48px; height: 48px; }
+html body .tb .icon { width: 32px; height: 32px; margin: -8px; max-width: none; max-height: none; } html body .tb .icon.big { width: 48px; height: 48px; }
+html body .mc-btn .icon.big { width: 32px; height: 32px; }
+html body .tb-swap.has-item .icon { width: 16px; height: 16px; margin: 0; } html body .cx-own .icon { width: 16px; height: 16px; margin: 0; }
+html body :is(.opt-tab, .nav-btn, .pause-grid .mc-btn) > .icon { margin-right: 4px; }
+/* what you type is as large as what you read */
+html body .menu-input { font-size: 16px; }
+@media (pointer: coarse) { html body .menu-input::placeholder { font-size: 16px; } }
+/* the chosen ability: a plank like the rest of the thumb's buttons */
+html.touch-ui body .abi-badge:not(.on) { border-image-source: var(--f-touch); }
+
+/* the old world: a faded photograph pinned to the title screen (OldPhoto.ts) */
+.menu-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 14px; }
+.old-photo { position: fixed; right: calc(16px + var(--sr)); bottom: calc(16px + var(--sb)); z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 6px 4px; cursor: pointer; outline: none;
+  background: #e4d6b0; box-shadow: 0 0 0 2px #17100b, inset 2px 2px 0 #f1e6c6, inset -2px -2px 0 #b9a678, 4px 6px 0 2px rgba(12,8,5,0.45); animation: fadeup 0.4s 0.5s ease both; }
+.old-photo .op-pic { display: block; outline: 2px solid #8f7a52; } .old-photo .op-pic canvas + canvas { display: none; } .old-photo .op-pic canvas { display: block; width: 104px; height: 60px; image-rendering: pixelated; }
+.old-photo .op-name { font-family: var(--pf); font-size: 16px; line-height: 20px; color: #55412b; text-shadow: none; white-space: nowrap; }
+.old-photo::before { content: ''; position: absolute; left: 50%; top: -5px; width: 10px; height: 10px; margin-left: -5px; background: linear-gradient(135deg, #f0b27c 0 4px, #b5683a 4px 9px, #7c3f20 9px); box-shadow: 0 0 0 2px #17100b, 2px 4px 0 2px rgba(12,8,5,0.3); }
+.old-photo:is(:hover, :focus-visible) { filter: brightness(1.08); } .old-photo:active { translate: 0 2px; }
+@media (max-height: 680px), (max-width: 760px) {
+  .old-photo { position: relative; right: auto; bottom: auto; gap: 4px; padding: 5px 5px 2px; }
+  .old-photo .op-pic canvas { display: none; } .old-photo .op-pic canvas + canvas { display: block; width: 72px; height: 36px; } .old-photo .op-name { line-height: 16px; }
+  html[lang='en'] .old-photo .op-name { font-family: var(--ff); font-size: 12px; line-height: 14px; }
+}
+@media (max-height: 560px) { .menu-top { justify-content: space-between; gap: 2px; padding-right: 6px; } .menu-top .menu-logo-wrap { margin-bottom: 0; } }
+@media (max-width: 760px) and (orientation: portrait) { .menu-top .menu-logo-wrap { margin-bottom: 20px; } }
+.old-way { position: fixed; inset: 0; z-index: 400; overflow: hidden; background: #e4d6b0; animation: old-way 0.68s cubic-bezier(.5,0,.3,1) both; } .old-way canvas { width: 100%; height: 100%; image-rendering: pixelated; display: block; }
+@keyframes old-way { from { transform: translate(var(--fx), var(--fy)) scale(var(--fs)); opacity: 0.6; } 25% { opacity: 1; } 80%, to { transform: none; } }

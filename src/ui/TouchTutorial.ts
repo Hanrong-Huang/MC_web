@@ -5,6 +5,7 @@
 import { getControls } from '../engine/ControlsSettings';
 import { el, txt } from './dom';
 import { hudStack } from './hudStack';
+import { sketch } from './skin';
 import type { TouchControls, TouchSignal } from './TouchControls';
 
 const KEY = 'voxelcraft-touch-guide';
@@ -51,7 +52,9 @@ export class TouchTutorial {
     const s = this.list[this.i];
     this.box.innerHTML = '';
     this.box.classList.remove('ok');
-    txt('div', 'tg-text', this.box, s.text);
+    const main = el('div', 'tg-main', this.box);
+    main.appendChild(sketch(s.on ?? 'bag'));
+    txt('div', 'tg-text', main, s.text);
     const row = el('div', 'tg-row', this.box);
     const last = this.i === this.list.length - 1;
     const btn = (label: string, cls: string, run: () => void): void => {

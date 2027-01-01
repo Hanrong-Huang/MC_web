@@ -97,8 +97,8 @@ const things: Record<string, string> = {
   'Pig': '猪', 'Cow': '牛', 'Sheep': '绵羊', 'Chicken': '鸡', 'Rabbit': '兔子', 'Wolf': '狼', 'Cat': '猫', 'Horse': '马', 'Villager': '村民', 'Bat': '蝙蝠',
   'Fox': '狐狸', 'Deer': '鹿', 'Panda': '大熊猫', 'Red Panda': '小熊猫', 'Mountain Goat': '山羊', 'Polar Bear': '北极熊', 'Penguin': '企鹅', 'Duck': '鸭子',
   'Frog': '青蛙', 'Hedgehog': '刺猬', 'Parrot': '鹦鹉', 'Bee': '蜜蜂', 'Capybara': '水豚', 'Camel': '骆驼', 'Cod': '鳕鱼', 'Salmon': '鲑鱼', 'Squid': '鱿鱼',
-  'Glow Squid': '发光鱿鱼', 'Dolphin': '海豚', 'Sea Turtle': '海龟', 'Jellyfish': '水母', 'Shroomling': '蘑菇精', 'Stone Guardian': '石像守卫', 'Shanxiao': '山魈',
-  'Husk': '干尸', 'Drowned': '水鬼', 'Yu': '蜮', 'Stray': '冰原骷髅', 'Spider': '蜘蛛', 'Cave Spider': '洞穴蜘蛛', 'Burstpod': '爆荚怪', 'Taisui': '太岁',
+  'Glow Squid': '发光鱿鱼', 'Dolphin': '海豚', 'Sea Turtle': '海龟', 'Jellyfish': '水母', 'Shroomling': '蘑菇精', 'Stone Guardian': '石像守卫', 'Shanxiao': '山魈', 'Huodou': '祸斗', 'Hanba': '旱魃', 'Fuzhu': '夫诸', 'Xizhu': '喜蛛', 'Biqian': '壁钱', 'Wuzhiqi': '无支祁',
+  'Yu': '蜮', 'Taisui': '太岁',
   'Gloomlure': '幽灯怪', 'Gudiao': '蛊雕', 'Cinderling': '余烬小鬼', 'Ashstalker': '灰烬猎手', 'Emberghast': '余烬幽灵', 'Piglin': '猪人', 'Zombified Piglin': '僵尸猪人',
   'Hoglin': '獠牙野猪', 'Strider': '踏火兽', 'Blaze': '烈焰灵', 'Wither Skeleton': '黑骨骷髅', 'Magma Cube': '岩浆太岁',
   // places

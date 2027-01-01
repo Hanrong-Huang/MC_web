@@ -7,13 +7,11 @@
 import { setStyle } from './frameDom';
 import { hudStack } from './hudStack';
 import { getLang, m, msg, type Msg } from '../i18n';
-import { drawHeart } from '../engine/Textures';
 import type { EffectId } from '../engine/Player';
 
 export interface StatusView {
   visible: boolean;
   survival: boolean;
-  absorb: number;
   armor: number;
   effects: { id: EffectId; amp: number; t: number; total: number }[];
   /** 0..1 swing recharge; the meter only shows while recharging */
@@ -115,29 +113,6 @@ function effectIcon(id: EffectId): HTMLCanvasElement {
   return c;
 }
 
-/** A heart recoloured gold for Absorption (reuses the HUD heart shape). */
-function goldHeart(half: boolean): HTMLCanvasElement {
-  const src = drawHeart(half ? 'half' : 'full');
-  const [c, ctx] = canvas(src.width, src.height);
-  ctx.drawImage(src, 0, 0);
-  const img = ctx.getImageData(0, 0, c.width, c.height);
-  const d = img.data;
-  for (let i = 0; i < d.length; i += 4) {
-    if (d[i + 3] < 8) continue;
-    const r = d[i], g = d[i + 1], b = d[i + 2];
-    if (r > 150 && r - g > 50) {
-      // bright red body/highlight -> gold, keeping the highlight lighter
-      const hi = g > 100;
-      d[i] = hi ? 255 : 236; d[i + 1] = hi ? 240 : 186; d[i + 2] = hi ? 150 : 38;
-    } else if (r < 90 && g < 60 && b < 60 && r > 45) {
-      // empty (dark red) container half -> dark bronze
-      d[i] = 70; d[i + 1] = 52; d[i + 2] = 20;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  return c;
-}
-
 /** Redraw a strip of pixel flames (white-hot base, red tips) into `c`. */
 function paintFlames(c: HTMLCanvasElement, phase: number): void {
   const ctx = c.getContext('2d')!;
@@ -163,7 +138,6 @@ function fmtTime(t: number): string {
 }
 
 export class StatusHUD {
-  private absorbEl: HTMLDivElement;
   private effectsEl: HTMLDivElement;
   private attackEl: HTMLDivElement;
   private attackFill: HTMLDivElement;
@@ -171,19 +145,10 @@ export class StatusHUD {
   private fireEl: HTMLCanvasElement;
   private firePhase = 0;
   private fireRedrawAt = 0;
-  private lastAbsorbKey = '';
-  private absorbFrames = 0;
   private rows = new Map<EffectId, { el: HTMLDivElement; name: HTMLSpanElement; time: HTMLSpanElement; bar: HTMLElement; key: string }>();
   private iconCache = new Map<string, HTMLCanvasElement>();
 
   constructor(root: HTMLElement) {
-    // golden hearts row, parked above the health bar (and above armor if worn)
-    this.absorbEl = document.createElement('div');
-    this.absorbEl.id = 'absorb-bar';
-    Object.assign(this.absorbEl.style, {
-      position: 'absolute', left: '0', display: 'flex', gap: '1px', pointerEvents: 'none',
-    });
-
     this.effectsEl = document.createElement('div');
     this.effectsEl.id = 'effect-list';
     hudStack(root, 'side').prepend(this.effectsEl);
@@ -224,39 +189,6 @@ export class StatusHUD {
 
   update(v: StatusView): void {
     const show = v.visible;
-    // --- absorption hearts ---------------------------------------------------
-    const stats = document.getElementById('stats');
-    if (stats && this.absorbEl.parentElement !== stats) stats.appendChild(this.absorbEl);
-    const absorb = show && v.survival ? Math.ceil(v.absorb) : 0;
-    const aKey = `${absorb}|${v.armor > 0}`;
-    // re-anchor now and then too: the HUD bars can shift after they first draw
-    if (absorb > 0 && ++this.absorbFrames % 30 === 0) this.lastAbsorbKey = '';
-    if (aKey !== this.lastAbsorbKey) {
-      this.lastAbsorbKey = aKey;
-      this.absorbEl.innerHTML = '';
-      // sit one row above the topmost bar on the left (armor if worn, else hearts)
-      const hearts = document.getElementById('hearts');
-      const armorBar = document.getElementById('armor-bar');
-      const anchor = v.armor > 0 && armorBar && armorBar.offsetHeight > 0 ? armorBar : hearts;
-      if (stats && anchor) {
-        // measure the icons themselves: the bar containers may carry padding
-        const icon = (anchor.firstElementChild ?? anchor) as HTMLElement;
-        // offsets are relative to whichever ancestor actually positions us
-        const base = (this.absorbEl.offsetParent as HTMLElement | null) ?? stats;
-        const sr = base.getBoundingClientRect(), ar = icon.getBoundingClientRect();
-        const rowH = (hearts?.firstElementChild as HTMLElement | null)?.getBoundingClientRect().height || 16;
-        this.absorbEl.style.top = `${Math.round(ar.top - sr.top - rowH - 3)}px`;
-        this.absorbEl.style.left = `${Math.round(ar.left - sr.left)}px`;
-      } else {
-        this.absorbEl.style.top = v.armor > 0 ? '-38px' : '-19px';
-      }
-      for (let i = 0; i < Math.ceil(absorb / 2); i++) {
-        const h = goldHeart(absorb - i * 2 === 1);
-        h.className = 'stat-icon';
-        this.absorbEl.appendChild(h);
-      }
-    }
-
     // --- effect badges ---------------------------------------------------------
     const effects = show && v.survival ? v.effects : [];
     for (const [id, r] of this.rows) {
@@ -315,7 +247,6 @@ export class StatusHUD {
   }
 
   dispose(): void {
-    this.absorbEl.remove();
     this.effectsEl.remove();
     this.attackEl.remove();
     this.scopeEl.remove();
