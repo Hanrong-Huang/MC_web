@@ -12,7 +12,7 @@ const one = (s) => f.contentDocument.querySelector(s);
 const every = (s) => [...f.contentDocument.querySelectorAll(s)];
 const win = () => f.contentWindow;
 const game = () => win().__game;
-setInterval(() => { const D = f.contentDocument; if (D?.head && !D.getElementById('nohint') && !/hint|hud/.test(q.get('only') || '')) D.head.insertAdjacentHTML('beforeend', '<style id=nohint>.hint-card,.touch-guide,.adv-toast{display:none!important}</style>'); }, 300);
+setInterval(() => { const D = f.contentDocument; if (D?.head && !D.getElementById('nohint') && !/hint|hud/.test(q.get('only') || '')) D.head.insertAdjacentHTML('beforeend', '<style id=nohint>'+(q.has('touch')?':root{--small:16px}':'')+'.hint-card,.touch-guide,.adv-toast{display:none!important}</style>'); }, 300);
 const sleep = (t) => new Promise((r) => setTimeout(r, t));
 const click = (s, i = 0) => {
   const e = every(s).filter((x) => x.offsetWidth)[i];
