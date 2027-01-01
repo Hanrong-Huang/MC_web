@@ -7,7 +7,7 @@ const fs = q.get('s').split(',').map((s) => {
   const d = document.createElement('div'), f = document.createElement('iframe');
   d.style.cssText = `width:${w * z}px;height:${h * z}px;overflow:hidden`;
   f.style.cssText = `border:0;width:${w}px;height:${h}px;transform:scale(${z});transform-origin:0 0`;
-  setTimeout(() => { f.src = `li-view.html?b=${q.get("b")||"new"}&lang=${q.get('lang') || 'zh'}&set=${q.get('set') || 'title'}&w=${w}&h=${h}${q.has('touch') ? '&touch' : ''}${q.has('full') ? '&full' : ''}&only=${s.replaceAll(' ', ',').replaceAll('+', ',')}`; }, 4000);
+  setTimeout(() => { f.src = `li-view.html?b=${q.get("b")||"new"}&lang=${q.get('lang') || 'zh'}&set=${q.get('set') || 'title'}&w=${w}&h=${h}${q.has('touch') ? '&touch' : ''}${q.has('full') ? '&full' : ''}${q.get('safe') ? '&safe=' + q.get('safe') : ''}&only=${s.replaceAll(' ', ',').replaceAll('+', ',')}`; }, 4000);
   d.setAttribute('aria-hidden', 'true'); f.setAttribute('aria-hidden', 'true'); d.append(f); document.body.append(d);
   return [f, s.split(/[ +]/).pop()];
 });
