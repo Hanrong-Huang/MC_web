@@ -18,10 +18,14 @@ vec3 pane(vec2 q) {
   float r = length(q), a = atan(q.y, q.x) / 6.2831853 + 0.5, n = 13.0;
   float bend = (h1(floor(r * 5.0)) - 0.5) * 0.25 + (h1(floor(r * 5.0) + 1.0) - h1(floor(r * 5.0))) * fract(r * 5.0) * 0.25;
   float s = a * n + bend, id = floor(s), f = fract(s);
-  float l = 0.18 + 0.3 * h1(mod(id, n)), id2 = mod(id, n);
+  float id2 = mod(id, n), l = 0.16 + 0.34 * h1(id2);
+  if (r < 0.085 + 0.03 * h1(id2 + 40.0)) return vec3(0.1 - r, 99.0, 1.0);
   float side = min(f, 1.0 - f) * r * 6.2831853 / n, lo = 0.0, hi = l; float ring = 0.0;
   for (int i = 0; i < 4; i++) { if (r > hi) { lo = hi; ring += 1.0; hi = hi * (1.55 + 0.5 * h1(id2 * 3.1 + ring)) + 0.05; } }
   float across = min(r - lo, hi - r) + (lo == 0.0 ? r : 0.0);
+  // (every other crack stops short of the middle)
+  if (ring == 0.0 && mod(id2, 2.0) < 1.0 && f > 0.5) side = (1.0 - f) * r * 6.2831853 / n + max(0.0, 0.3 - r) * 0.6;
+  if (ring == 0.0 && mod(id2, 2.0) > 0.0 && f < 0.5) side = f * r * 6.2831853 / n + max(0.0, 0.3 - r) * 0.6;
   return vec3(min(side, across), id2 + ring * 17.0, side < across ? 0.0 : 1.0);
 }
 void main() {
@@ -30,7 +34,7 @@ void main() {
   vec3 add = vec3(0.0); float dark = 0.0;
   if (k.x > 0.0 && k.x < 1.0) {
     float R = 0.12 + 2.9 * k.x * (0.35 + 0.65 * k.x), fade = (1.0 - k.x) * smoothstep(0.0, 0.08, k.x), a = atan(q.x, q.y) / 6.2831853 + 0.5;
-    float w = px * (0.9 + 2.2 * (1.0 - k.x)), m = fract(a * 12.0 + 0.5) - 0.5, u = fract(a * 60.0 + 0.5) - 0.5;
+    float w = px * (0.8 + 1.1 * (1.0 - k.x)), m = fract(a * 12.0 + 0.5) - 0.5, u = fract(a * 60.0 + 0.5) - 0.5;
     float rim = step(abs(r - R), w), thin = step(abs(r - R * 0.8), px * 0.6) * 0.5;
     float big = step(abs(m) / 12.0 * 6.2831853 * r, px * 1.6) * step(R * 0.82, r) * step(r, R), small = step(abs(u) / 60.0 * 6.2831853 * r, px * 0.6) * step(R * 0.9, r) * step(r, R) * 0.6;
     float lit = max(max(rim, big), max(thin, small));
@@ -42,9 +46,13 @@ void main() {
   if (k.y > 0.0) {
     float s = k.z; vec2 p = q * (1.0 - 0.3 * s) + vec2(0.0, s * s * 0.95);
     vec3 c = pane(p); float h = h1(c.y * 1.7), far = length(p), seen = step(far, 0.06 + 2.6 * k.y * k.y * (0.6 + 0.4 * h1(floor(c.y)))), gap = s * 0.13 * (0.4 + h);
-    float gone = step(h * 0.75 + 0.25, s), edge = step(c.x, px * (0.55 + 0.5 * step(far, 0.5)) + gap) * step(gap * 0.9, c.x + px * 0.3) * seen * (1.0 - gone);
+    float gone = step(h * 0.75 + 0.25, s), edge = step(c.x, px * 0.55 + gap) * step(gap * 0.9, c.x + px * 0.3) * seen * (1.0 - gone);
     float body = step(gap, c.x) * seen * (1.0 - gone) * smoothstep(0.0, 0.12, s);
     add += vec3(0.92, 0.95, 0.96) * edge * (1.0 - s * 0.5) + mix(vec3(0.3, 0.42, 0.48), vec3(0.95, 0.9, 0.78), step(0.72, h)) * body * (0.1 + 0.3 * h * h) * (1.0 - s);
+    // what was on the glass goes with it: the rim of a dial and its hours
+    float a = atan(p.x, p.y) / 6.2831853 + 0.5, m = fract(a * 12.0 + 0.5) - 0.5, whole = seen * (1.0 - gone) * step(gap, c.x) * smoothstep(0.55, 1.0, k.y);
+    float face = max(step(abs(far - 0.84), px * 0.7), step(abs(m) / 12.0 * 6.2831853 * far, px * 1.3) * step(abs(far - 0.7), 0.075)) * whole;
+    add = mix(add, vec3(0.86, 0.6, 0.24) * (1.0 - s * 0.4), face); dark = max(dark, face);
     dark = max(dark, max(edge * 0.95, body * (0.12 + 0.3 * fract(h * 7.3)) * (1.0 - s)));
     add += vec3(1.0, 0.94, 0.8) * exp(-s * 26.0) * step(0.001, s) * 0.3;
   }
