@@ -287,13 +287,14 @@ for (const id of ['city', 'ink', 'clock', 'giant'] as Where[]) {
     let t = ctx.currentTime;
     const from = way === 'again' ? AGAIN : 0, late = way === 'again' || way === 'skipped' ? AGAIN : 0;
     t -= from;
+    const had = heard.length; // (what was written before it fades with its player)
     ok(R.comes(from), `entrance, ${way}: it does not begin`);
     if (way === 'off') { go(5, door); go(1, {}); ok(R.coming < 0, 'entrance: it goes on after you have left'); go(3, {}); ok(heard.some((h) => h.at > t + 5), 'entrance: no road after it was called off'); }
     else {
       if (way === 'paused') { go(6, door); const c = R.coming; go(30, {}, true); ok(Math.abs(R.coming - c) < 0.11, `entrance: ${(R.coming - c).toFixed(2)} s go by in a pause`); go(0.05, door); t = ctx.currentTime - c; ok(struck.some((s) => s.file === 'rise' && Math.abs((s.from ?? 0) - c) < 0.11), 'entrance: it begins again from the top'); }
       if (way === 'skipped') { go(4, door); R.skip(); t = ctx.currentTime - AGAIN; }
       while (R.coming >= 0 && R.coming < COMES.fight) go(0.05, door);
-      const notes = heard.filter((h) => h.at > t + late + 0.2 && h.at > ctx.currentTime - 5).map((h) => h.at), two = struck[struck.length - 1];
+      const notes = heard.slice(had).filter((h) => h.at > t + late + 0.2 && h.at > ctx.currentTime - 5).map((h) => h.at), two = struck[struck.length - 1];
       ok(two.file === 'two' && Math.abs(two.at - t - COMES.one) < 0.25, `entrance, ${way}: the two beats at ${(two.at - t).toFixed(2)}`);
       go(4, on);
       const first = Math.min(...heard.map((h) => h.at).filter((x) => x > t + late + 1.2));
