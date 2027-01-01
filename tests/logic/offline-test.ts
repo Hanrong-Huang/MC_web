@@ -306,14 +306,14 @@ const pageCode = esbuild.buildSync({ entryPoints: [path.join(root, 'src/offline/
 function openPage(mine: string, w: { active?: string; waiting?: string }, session = new Map<string, string>(), secure = true): { side: Side; log: string[] } {
   const log: string[] = [], heard = new Map<string, () => void>();
   const worker = (id: string): object => ({ state: 'installed', addEventListener() {}, postMessage(m: { type: string }, ports?: MessagePort[]) { log.push(`${id.split('@')[0]}:${m.type}`); if (m.type === 'build') ports![0].postMessage(id); if (m.type === 'apply') heard.get('controllerchange')?.(); } });
-  const reg = { active: w.active ? worker(w.active) : null, waiting: w.waiting ? worker(w.waiting) : null, installing: null, addEventListener() {}, update: async () => {} };
+  const reg = { scope: 'https://here/', active: w.active ? worker(w.active) : null, waiting: w.waiting ? worker(w.waiting) : null, installing: null, addEventListener() {}, update: async () => {} };
   const container = { getRegistration: async () => (w.active ? reg : undefined), register: async (u: string) => { log.push(`register ${u}`); reg.active ??= worker(`${mine}`) as never; return reg; }, ready: Promise.resolve(reg), startMessages() {}, addEventListener: (t: string, f: () => void) => { heard.set(t, f); } };
   const module = { exports: {} as { offline: Side } };
   vm.runInNewContext(pageCode, {
-    module, exports: module.exports, console, MessageChannel, Promise, Date, setInterval: () => 0, clearTimeout, setTimeout: (f: () => void, ms: number) => (ms >= 3000 ? 0 : setTimeout(f, ms)),
+    URL, module, exports: module.exports, console, MessageChannel, Promise, Date, setInterval: () => 0, clearTimeout, setTimeout: (f: () => void, ms: number) => (ms >= 3000 ? 0 : setTimeout(f, ms)),
     navigator: { serviceWorker: container, onLine: true }, window: { isSecureContext: secure },
     document: { querySelector: () => ({ getAttribute: () => mine }), addEventListener() {}, hidden: false },
-    location: { reload: () => log.push('reload') }, sessionStorage: { getItem: (k: string) => session.get(k) ?? null, setItem: (k: string, v: string) => { session.set(k, v); } },
+    location: { href: 'https://here/', reload: () => log.push('reload') }, sessionStorage: { getItem: (k: string) => session.get(k) ?? null, setItem: (k: string, v: string) => { session.set(k, v); } },
   });
   return { side: module.exports.offline, log };
 }
