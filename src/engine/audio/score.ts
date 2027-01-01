@@ -10,6 +10,7 @@ import type { Harmony, Rng, Tone } from './theory';
 export type Inst = 'piano' | 'felt' | 'epiano' | 'bell' | 'celesta' | 'pad' | 'bass' | 'drone'
   | 'harp' | 'musicbox' | 'flute' | 'ocarina' | 'strings' | 'cello' | 'tom'
   | 'guzheng' | 'xiao' | 'dizi' | 'fiddle' | 'pizz' | 'air'          // made from the harp, flute, violin and cello samples
+  | 'bangu' | 'daluo' | 'xiaoluo' | 'naobo'                           // and its drum and gongs (m: which stroke)
   | 'zheng' | 'dongxiao' | 'qudi' | 'erhu'                            // the real ones, for the ink landscape alone
   | 'kalimba' | 'glass' | 'choir' | 'bowl' | 'horn' | 'shaker' | 'block' | 'frame'
   | 'clarinet' | 'oboe' | 'celli' | 'basses' | 'spic' | 'trem'           // the orchestra: full celli, contrabasses, short bows, tremolo

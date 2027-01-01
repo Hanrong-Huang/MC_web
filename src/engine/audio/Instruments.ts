@@ -51,6 +51,7 @@ export abstract class Instruments extends Synth {
       case 'brass': this.horn(at, f, n.v * 1.2, Math.min(n.d, 0.5), to, pan); break;
       case 'chime': this.bell(at, f, n.v, n.d + 2, to, pan, 2.76); break;
       case 'tick': this.perc('block', at, f / 2, n.v, to, pan); break;
+      case 'bangu': this.perc('block', at, 900, n.v, to, pan); break;
       case 'anvil': this.anvil(at, n.v, to, pan); break;
       case 'backbell': this.backbell(at, f, n.v, n.d, to, pan); break;
       case 'shaker': case 'block': case 'frame': this.perc(n.i, at, f, n.v, to, pan); break;

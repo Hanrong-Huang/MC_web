@@ -79,6 +79,7 @@ only when a piece of music or a place asks for it.
 | `dongxiao/` (xiao, the end-blown bamboo flute) `qudi/` (bamboo side flute) | [pattingthestar instruments](https://github.com/NeoSoundFonts/pattingthestar-instruments) | pattingthestar; prepared by Yingchun Soul | CC0 1.0 |
 | `erhu/` | [Aliexpress erhu](https://github.com/sfzinstruments/aliexpress-erhu) | sfzinstruments and its contributors | CC0 1.0 |
 | `zheng/` (guzheng) | [XSXB-Band-Samples](https://github.com/sparklecatta-lang/XSXB-Band-Samples), cut from [a recording on Freesound](https://freesound.org/people/Pufermufin/sounds/396868/) | Pufermufin; cut by sparklecatta-lang | CC0 1.0 |
+| `gongs/` (clapper drum, two gongs and cymbals of the Beijing opera) | [Beijing Opera Percussion Instrument Dataset](https://doi.org/10.5281/zenodo.1285212) | Mi Tian, Ajay Srinivasamurthy, Mark Sandler and Xavier Serra; played by Ying Wan | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `pad/` | made for this game by stretching VSCO 2 CE strings | | CC0 1.0 (source) |
 | `choir/` | made for this game, all synthesis | | |
 | `amb/` rain, roof, surf, waves, fire | the field recordings below, from the ESC-10 part of [ESC-50](https://github.com/karolpiczak/ESC-50) | collected by Karol J. Piczak | ESC-10: CC BY 3.0; each clip: CC0 1.0 |
@@ -87,6 +88,9 @@ only when a piece of music or a place asks for it.
 The piano samples are changed from the original (trimmed to 4–9 s, faded,
 downmixed, 32 kHz MP3), and so are the field recordings (cut, mixed, looped,
 filtered); the CC BY 3.0 attributions above cover that use.
+
+The gongs are changed from the original too (single strokes chosen, trimmed,
+faded, brought to one level, MP3); the CC BY 4.0 attribution covers that use.
 
 Field recordings, all [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
 on freesound.org according to the ESC-50 licence file:

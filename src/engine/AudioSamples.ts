@@ -21,7 +21,7 @@ import type { Inst } from './AudioMusic';
 
 /** A folder of notes under public/audio. */
 export type SampledInst = 'piano' | 'harp' | 'cello' | 'strings' | 'flute' | 'pad' | 'choir' | 'horn' | 'basses' | 'celli' | 'spic' | 'trem'
-  | 'clarinet' | 'oboe' | 'ocarina' | 'glass' | 'bell' | 'celesta' | 'kalimba' | 'zither' | 'zheng' | 'dongxiao' | 'qudi' | 'erhu' | 'brass' | 'chimes' | 'drums' | 'metal' | 'clock' | 'rift';
+  | 'clarinet' | 'oboe' | 'ocarina' | 'glass' | 'bell' | 'celesta' | 'kalimba' | 'zither' | 'zheng' | 'dongxiao' | 'qudi' | 'erhu' | 'gongs' | 'brass' | 'chimes' | 'drums' | 'metal' | 'clock' | 'rift';
 /** An ambience loop or one-shot (public/audio/amb). */
 export type LoopName = 'rain' | 'roof' | 'surf' | 'fire' | 'wind' | 'canopy' | 'stream' | 'cave' | 'deep' | 'embers' | 'citywind' | 'wave1' | 'wave2' | 'wave3';
 type State = 'idle' | 'loading' | 'ready' | 'failed';
@@ -58,6 +58,7 @@ const SPECS: Record<SampledInst, Spec> = {
   dongxiao: { notes: [60, 62, 67, 69, 71, 72, 74, 81], cents: [20, 4, 4, 17, -10, 45, 31, -39] },
   qudi: { notes: [69, 71, 73, 74, 76, 78, 79], cents: [-5, -11, -20, -6, 2, -16, 32] },
   erhu: { notes: [62, 67, 69, 72, 74, 76, 79, 81], cents: [-10, 6, 10, 16, 22, 1, 4, 25] },
+  gongs: { notes: [], hits: ['bangu1', 'bangu2', 'bangu3', 'bangu4', 'bangu5', 'daluo1', 'daluo2', 'daluo3', 'daluo4', 'daluo5', 'xiaoluo3', 'xiaoluo4', 'xiaoluo5', 'naobo3', 'naobo4'] },
   brass: { notes: [41, 46, 53, 58, 65] },
   chimes: { notes: [62, 74] },
   clock: { notes: [], hits: ['wood1', 'wood2', 'anvil'] },
@@ -141,6 +142,11 @@ const HITS: Partial<Record<Inst, { from: SampledInst; pick: (v: number, m: numbe
   tick: { from: 'clock', pick: (_v, m) => (m < 84 ? { file: 'wood2', gain: 0.5, at: 88 } : { file: 'wood1', gain: 0.5, at: 88 }) },
   anvil: { from: 'clock', pick: () => ({ file: 'anvil', gain: 0.42 }) },
   roll: { from: 'drums', rel: 0.4, pick: () => ({ file: 'roll', gain: 0.6 }) },
+  // the Beijing opera's clapper drum, two gongs and small cymbals: the written note is the stroke (36 + which), its length the hand laid on it
+  bangu: { from: 'gongs', pick: (_v, m) => ({ file: `bangu${m - 36}`, gain: 0.5 }) },
+  daluo: { from: 'gongs', rel: 0.12, pick: (_v, m) => ({ file: `daluo${m - 36}`, gain: 0.5 }) },
+  xiaoluo: { from: 'gongs', rel: 0.1, pick: (_v, m) => ({ file: `xiaoluo${m - 36}`, gain: 0.5 }) },
+  naobo: { from: 'gongs', rel: 0.1, pick: (_v, m) => ({ file: `naobo${m - 36}`, gain: 0.5 }) },
   gong: { from: 'metal', pick: () => ({ file: 'gong', gain: 0.7 }) },
   swell: { from: 'metal', pick: () => ({ file: 'swell', gain: 0.6 }) },
   bowed: { from: 'metal', pick: (_v, m) => (m < 71 ? { file: 'bow1', gain: 0.7, at: 64.9 } : { file: 'bow2', gain: 0.5, at: 77.94 }) },

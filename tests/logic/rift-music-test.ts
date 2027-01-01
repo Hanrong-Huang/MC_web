@@ -92,7 +92,7 @@ const node = (): Record<string, unknown> => {
 const ctx = { currentTime: 0, createGain: node, createWaveShaper: node };
 type Heard = { at: number; n: MNote; to: unknown };
 let heard: Heard[] = [];
-const SKIN = new Set(['tom', 'frame', 'bdrum', 'swell', 'timp', 'tick', 'anvil', 'gong', 'roll']);
+const SKIN = new Set(['tom', 'frame', 'bdrum', 'swell', 'timp', 'tick', 'anvil', 'gong', 'roll', 'bangu', 'daluo', 'xiaoluo', 'naobo']);
 const TAIL: Record<string, number> = { pad: 4, bass: 2, harp: 2.2, strings: 1.5, celli: 0.7, basses: 1.2, spic: 0.5, trem: 1.5, tom: 1, frame: 0.8, timp: 1.2, bdrum: 1, guzheng: 0.9, musicbox: 1.4, bell: 2.2, chime: 3, tick: 0.3, anvil: 0.8, gong: 5, roll: 1, brass: 0.4, celesta: 1, pizz: 0.2 };
 /** what a phone sounds at once (roughly: each note and its release) */
 const voices = (notes: Heard[]): number => {
@@ -163,7 +163,7 @@ for (const [id, th] of themes) {
     const end = heard.slice(from), lastStart = Math.max(...end.map((h) => h.at)) - t0, over = Math.max(...end.map((h) => h.at + h.n.d)) - t0;
     ok(lastStart > 3 && over > 4 && over < 9, `${id}: its ending lasts ${over.toFixed(1)} s`);
     // (whatever is still held at the very end)
-    const home = end.filter((h) => h.n.d > 1 && h.at + h.n.d - t0 > over - 0.7);
+    const home = end.filter((h) => !SKIN.has(h.n.i) && h.n.d > 1 && h.at + h.n.d - t0 > over - 0.7);
     ok(home.length > 3 && home.some((h) => mod12(h.n.m) === 6) && home.every((h) => [2, 6, 9].includes(mod12(h.n.m))), `${id}: it does not come home in major`);
     for (const i of new Set(heard.map((h) => h.n.i))) ok(i === 'backbell' || (th.foe as readonly string[]).includes(i), `${id}: ${i} is in the boss's score and never sent for`);
     total += heard.length;
