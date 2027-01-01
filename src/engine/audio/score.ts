@@ -10,6 +10,8 @@ import type { Harmony, Rng, Tone } from './theory';
 export type Inst = 'piano' | 'felt' | 'epiano' | 'bell' | 'celesta' | 'pad' | 'bass' | 'drone'
   | 'harp' | 'musicbox' | 'flute' | 'ocarina' | 'strings' | 'cello' | 'tom'
   | 'guzheng' | 'xiao' | 'dizi' | 'fiddle' | 'pizz' | 'air'          // made from the harp, flute, violin and cello samples
+  | 'bangu' | 'daluo' | 'xiaoluo' | 'naobo'                           // and its drum and gongs (m: which stroke)
+  | 'zheng' | 'dongxiao' | 'qudi' | 'erhu'                            // the real ones, for the ink landscape alone
   | 'kalimba' | 'glass' | 'choir' | 'bowl' | 'horn' | 'shaker' | 'block' | 'frame'
   | 'clarinet' | 'oboe' | 'celli' | 'basses' | 'spic' | 'trem'           // the orchestra: full celli, contrabasses, short bows, tremolo
   | 'brass' | 'chime' | 'tick' | 'anvil' | 'backbell'                    // trombones, tubular bells, a clock's wood, iron, a bell played backwards
@@ -109,7 +111,7 @@ function parsed(sec: Section, meter: number): { ch: Harmony[]; lines: Map<string
   return c as { ch: Harmony[]; lines: Map<string, Tone[]> };
 }
 
-const SUSTAINED = new Set<Inst>(['clarinet', 'oboe', 'celli', 'basses', 'trem', 'flute', 'ocarina', 'strings', 'cello', 'xiao', 'dizi', 'fiddle', 'horn', 'choir', 'pad', 'air', 'glass']);
+const SUSTAINED = new Set<Inst>(['clarinet', 'oboe', 'celli', 'basses', 'trem', 'flute', 'ocarina', 'strings', 'cello', 'xiao', 'dizi', 'fiddle', 'dongxiao', 'qudi', 'erhu', 'horn', 'choir', 'pad', 'air', 'glass']);
 const sustained = (i: Inst): boolean => SUSTAINED.has(i);
 /** nearest octave of a pitch class to a target */
 const near = (pc: number, to: number): number => to + ((mod12(pc - to) + 5) % 12) - 5;

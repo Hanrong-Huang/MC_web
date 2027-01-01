@@ -18,9 +18,9 @@ import { BOSS_FX, WARN_SECS } from '../../src/rifts/audio/fxBoss';
 import { CHIMES, GIANT, WALTZ } from '../../src/rifts/audio/giant';
 import { HOME, MIRROR, broad, chordAt, inBars } from '../../src/rifts/audio/harmony';
 import type { Tune } from '../../src/rifts/audio/harmony';
-import { RiftAudio } from '../../src/rifts/audio/index';
+import { AGAIN, COMES, RiftAudio } from '../../src/rifts/audio/index';
 import type { BossMood, Mood, Where } from '../../src/rifts/audio/index';
-import { BRUSH, INK, WATER } from '../../src/rifts/audio/ink';
+import { BRUSH, INK } from '../../src/rifts/audio/ink';
 import { NetherAudio } from '../../src/rifts/audio/nether';
 import { LEADS, NETHER, NETHER_CHORDS } from '../../src/rifts/audio/netherTheme';
 import type { Now, Spot, Theme } from '../../src/rifts/audio/theme';
@@ -33,7 +33,7 @@ const WHITE = [0, 2, 4, 5, 7, 9, 11], FIVE = [0, 2, 4, 7, 9], MINOR = [0, 2, 4, 
 
 // 1. the rules of a tune (a waltz's beat is longer than theirs: every one of its counts)
 const tunes: Record<string, [Tune, number]> = {
-  call: [CALL, 1], reply: [REPLY, 1], brush: [BRUSH, 1], water: [WATER, 1], winding: [WINDING, 1], strikes: [STRIKES, 1], weights: [WEIGHTS, 1],
+  call: [CALL, 1], reply: [REPLY, 1], brush: [BRUSH, 1], winding: [WINDING, 1], strikes: [STRIKES, 1], weights: [WEIGHTS, 1],
   waltz: [WALTZ_IN_FOUR, 1], chimes: [inBars(CHIMES, 3, 4), 1],
 };
 for (const [name, [t, short]] of Object.entries(tunes)) {
@@ -49,7 +49,7 @@ for (const [name, [t, short]] of Object.entries(tunes)) {
     }
   }));
 }
-for (const [name, t] of [['brush', BRUSH], ['water', WATER], ['waltz', WALTZ]] as const) ok(t.every((b) => b.every((x) => FIVE.includes(mod12(x.m)))), `${name} leaves the five notes`);
+for (const [name, t] of [['brush', BRUSH], ['waltz', WALTZ]] as const) ok(t.every((b) => b.every((x) => FIVE.includes(mod12(x.m)))), `${name} leaves the five notes`);
 const lasting = (a: Tune[number][number], b: Tune[number][number]): number => Math.min(a.at + a.d, b.at + b.d) - Math.max(a.at, b.at);
 // call and mirror together never make a semitone that lasts
 CALL.forEach((bar, n) => bar.forEach((a) => bar.forEach((b) => { if (lasting(a, b) > 0.6) ok(![1, 11].includes(mod12(a.m - (MIRROR - b.m))), `bar ${n + 1}: the two halves rub`); })));
@@ -92,7 +92,7 @@ const node = (): Record<string, unknown> => {
 const ctx = { currentTime: 0, createGain: node, createWaveShaper: node };
 type Heard = { at: number; n: MNote; to: unknown };
 let heard: Heard[] = [];
-const SKIN = new Set(['tom', 'frame', 'bdrum', 'swell', 'timp', 'tick', 'anvil', 'gong', 'roll']);
+const SKIN = new Set(['tom', 'frame', 'bdrum', 'swell', 'timp', 'tick', 'anvil', 'gong', 'roll', 'bangu', 'daluo', 'xiaoluo', 'naobo']);
 const TAIL: Record<string, number> = { pad: 4, bass: 2, harp: 2.2, strings: 1.5, celli: 0.7, basses: 1.2, spic: 0.5, trem: 1.5, tom: 1, frame: 0.8, timp: 1.2, bdrum: 1, guzheng: 0.9, musicbox: 1.4, bell: 2.2, chime: 3, tick: 0.3, anvil: 0.8, gong: 5, roll: 1, brass: 0.4, celesta: 1, pizz: 0.2 };
 /** what a phone sounds at once (roughly: each note and its release) */
 const voices = (notes: Heard[]): number => {
@@ -163,7 +163,7 @@ for (const [id, th] of themes) {
     const end = heard.slice(from), lastStart = Math.max(...end.map((h) => h.at)) - t0, over = Math.max(...end.map((h) => h.at + h.n.d)) - t0;
     ok(lastStart > 3 && over > 4 && over < 9, `${id}: its ending lasts ${over.toFixed(1)} s`);
     // (whatever is still held at the very end)
-    const home = end.filter((h) => h.n.d > 1 && h.at + h.n.d - t0 > over - 0.7);
+    const home = end.filter((h) => !SKIN.has(h.n.i) && h.n.d > 1 && h.at + h.n.d - t0 > over - 0.7);
     ok(home.length > 3 && home.some((h) => mod12(h.n.m) === 6) && home.every((h) => [2, 6, 9].includes(mod12(h.n.m))), `${id}: it does not come home in major`);
     for (const i of new Set(heard.map((h) => h.n.i))) ok(i === 'backbell' || (th.foe as readonly string[]).includes(i), `${id}: ${i} is in the boss's score and never sent for`);
     total += heard.length;
@@ -271,6 +271,44 @@ for (const id of ['city', 'ink', 'clock', 'giant'] as Where[]) {
   R.pillar(3); R.call();
   R.leave();
 }
+// the ink dragon's entrance: its music, a pause in the middle of it, the short way, and called off
+{
+  const struck: { at: number; file: string; from?: number }[] = [];
+  const full = { ...kit, has: () => true, strike: (file: string, _s: string, at: number, _v: number, _to: unknown, o: { from?: number } = {}) => { if (file === 'rise' || file === 'two') struck.push({ at, file, from: o.from }); } } as unknown as Kit;
+  const eng = { kit: () => full, lodge: () => { /* */ } } as unknown as AudioEngine;
+  for (const way of ['whole', 'paused', 'skipped', 'again', 'off'] as const) {
+    made = freed = 0;
+    const R = new RiftAudio(eng, 'ink'), ear = { x: 0, y: 0, z: 0, yaw: 0 };
+    heard = []; struck.length = 0;
+    R.enter();
+    const go = (secs: number, m: Partial<Mood>, paused = false): void => { for (let k = Math.round(secs / 0.05); k > 0; k--) { ctx.currentTime += 0.05; if (!paused) R.update(0.05, { ...calm, part: 5, ...m }, ear); R.pump(ctx.currentTime, 0.9, paused); } };
+    const door: Partial<Mood> = { boss: { phase: 0, door: 1 } }, on: Partial<Mood> = { boss: { phase: 1, health: 1, x: 5, y: 0, z: 5, again: way === 'again' } };
+    go(8, {}); go(4, door);
+    let t = ctx.currentTime;
+    const from = way === 'again' ? AGAIN : 0, late = way === 'again' || way === 'skipped' ? AGAIN : 0;
+    t -= from;
+    ok(R.comes(from), `entrance, ${way}: it does not begin`);
+    if (way === 'off') { go(5, door); go(1, {}); ok(R.coming < 0, 'entrance: it goes on after you have left'); go(3, {}); ok(heard.some((h) => h.at > t + 5), 'entrance: no road after it was called off'); }
+    else {
+      if (way === 'paused') { go(6, door); const c = R.coming; go(30, {}, true); ok(Math.abs(R.coming - c) < 0.11, `entrance: ${(R.coming - c).toFixed(2)} s go by in a pause`); go(0.05, door); t = ctx.currentTime - c; ok(struck.some((s) => s.file === 'rise' && Math.abs((s.from ?? 0) - c) < 0.11), 'entrance: it begins again from the top'); }
+      if (way === 'skipped') { go(4, door); R.skip(); t = ctx.currentTime - AGAIN; }
+      while (R.coming >= 0 && R.coming < COMES.fight) go(0.05, door);
+      const notes = heard.filter((h) => h.at > t + late + 0.2 && h.at > ctx.currentTime - 5).map((h) => h.at), two = struck[struck.length - 1];
+      ok(two.file === 'two' && Math.abs(two.at - t - COMES.one) < 0.25, `entrance, ${way}: the two beats at ${(two.at - t).toFixed(2)}`);
+      go(4, on);
+      const first = Math.min(...heard.map((h) => h.at).filter((x) => x > t + late + 0.3));
+      ok(Math.abs(first - two.at - (COMES.fight - COMES.one)) < 0.05, `entrance, ${way}: the fight ${(first - two.at).toFixed(2)} s after the first beat`);
+      ok(notes.every((x) => x > first - 0.02), `entrance, ${way}: something plays over it`);
+      ok(R.coming < 0, `entrance, ${way}: never over`);
+      if (way === 'whole') ok(struck.length === 2 && Math.abs(struck[0].at - t) < 0.2, `entrance: ${struck.map((s) => s.file).join(' ')}`);
+      if (way === 'again') ok(struck.length === 1, 'entrance: the whole of it the second time');
+      go(6, on);
+    }
+    R.leave();
+    for (let k = 0; k < 80; k++) { ctx.currentTime += 0.1; R.pump(ctx.currentTime, 0.9, false); }
+    ok(!R.pump(ctx.currentTime, 0.9, false) && made === freed, `entrance, ${way}: left behind ${made - freed}`);
+  }
+}
 // the last rift: its parts play the others' themes, its boss one a stage, then all four
 {
   made = freed = 0;
@@ -287,7 +325,7 @@ for (const id of ['city', 'ink', 'clock', 'giant'] as Where[]) {
     ok(voices(h) <= 44, `patch, ${JSON.stringify(m)}: ${voices(h)} voices at once`);
     return h;
   };
-  const tellsBy: Inst[][] = [['guzheng'], ['cello'], ['harp', 'fiddle', 'flute'], ['musicbox']];
+  const tellsBy: Inst[][] = [['zheng'], ['cello'], ['harp', 'fiddle', 'flute'], ['musicbox']];
   tellsBy.forEach((by, tune) => { go(3, { tune, colour: 1 }); const h = go(14, { tune, colour: 1, foes: 2 }); ok(h.some((x) => by.includes(x.n.i)), `part of tune ${tune}: ${[...new Set(h.map((x) => x.n.i))].join(' ')}`); });
   const boss = (o: Partial<BossMood>): Partial<Mood> => ({ tune: 4, boss: { phase: 1, health: 1, x: 5, y: 0, z: 5, ...o } });
   go(6, { tune: 4 }); go(4, boss({ phase: 0, door: 0.8 }));

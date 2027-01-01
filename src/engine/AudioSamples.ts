@@ -21,7 +21,7 @@ import type { Inst } from './AudioMusic';
 
 /** A folder of notes under public/audio. */
 export type SampledInst = 'piano' | 'harp' | 'cello' | 'strings' | 'flute' | 'pad' | 'choir' | 'horn' | 'basses' | 'celli' | 'spic' | 'trem'
-  | 'clarinet' | 'oboe' | 'ocarina' | 'glass' | 'bell' | 'celesta' | 'kalimba' | 'zither' | 'brass' | 'chimes' | 'drums' | 'metal' | 'clock' | 'rift' | 'time';
+  | 'clarinet' | 'oboe' | 'ocarina' | 'glass' | 'bell' | 'celesta' | 'kalimba' | 'zither' | 'zheng' | 'dongxiao' | 'qudi' | 'erhu' | 'gongs' | 'dragon' | 'brass' | 'chimes' | 'drums' | 'metal' | 'clock' | 'rift' | 'time';
 /** An ambience loop or one-shot (public/audio/amb). */
 export type LoopName = 'rain' | 'roof' | 'surf' | 'fire' | 'wind' | 'canopy' | 'stream' | 'cave' | 'deep' | 'embers' | 'citywind' | 'wave1' | 'wave2' | 'wave3';
 type State = 'idle' | 'loading' | 'ready' | 'failed';
@@ -54,6 +54,13 @@ const SPECS: Record<SampledInst, Spec> = {
   celesta: { notes: [84, 91, 96] },
   kalimba: { notes: [66, 71, 75, 78] },
   zither: { notes: [47, 54, 61, 68, 73, 78, 83] },
+  zheng: { notes: [38, 45, 50, 55, 57, 60, 62, 67, 72, 74, 79, 86], cents: [-6, 9, 11, 8, 8, 16, -4, 20, 2, 9, 10, 27] },
+  dongxiao: { notes: [60, 62, 67, 69, 71, 72, 74, 81], cents: [20, 4, 4, 17, -10, 45, 31, -39] },
+  qudi: { notes: [69, 71, 73, 74, 76, 78, 79], cents: [-5, -11, -20, -6, 2, -16, 32] },
+  erhu: { notes: [62, 67, 69, 72, 74, 76, 79, 81], cents: [-10, 6, 10, 16, 22, 1, 4, 25] },
+  gongs: { notes: [], hits: ['bangu1', 'bangu2', 'bangu3', 'bangu4', 'bangu5', 'daluo1', 'daluo2', 'daluo3', 'daluo4', 'daluo5', 'xiaoluo3', 'xiaoluo4', 'xiaoluo5', 'naobo3', 'naobo4'] },
+  // (not notes: the ink dragon's entrance, src/rifts/audio/entrance.ts)
+  dragon: { notes: [], hits: ['rise', 'two'] },
   brass: { notes: [41, 46, 53, 58, 65] },
   chimes: { notes: [62, 74] },
   clock: { notes: [], hits: ['wood1', 'wood2', 'anvil'] },
@@ -97,6 +104,11 @@ const VOICES: Partial<Record<Inst, Voicing>> = {
   flute: { from: 'flute', gain: 0.8, lp: 6500, bowed: true },
   xiao: { from: 'flute', gain: 0.78, lp: 2800, shift: 7, bowed: true, atk: 0.13, rel: 0.32 },     // end-blown bamboo: dark and breathy
   dizi: { from: 'flute', gain: 0.52, lp: 7000, peak: [2600, 1.2, 3], shift: -5, bowed: true, atk: 0.035, rel: 0.14 },
+  // the ink landscape's own: a real guzheng, xiao, qudi and erhu, as they were recorded
+  zheng: { from: 'zheng', gain: 0.38, lp: 9000, vib: 14, ring: 1.1 },
+  dongxiao: { from: 'dongxiao', gain: 0.44, lp: 6500, bowed: true, atk: 0.1, rel: 0.34 },
+  qudi: { from: 'qudi', gain: 0.34, lp: 8000, bowed: true, atk: 0.03, rel: 0.16 },
+  erhu: { from: 'erhu', gain: 0.3, lp: 5200, bowed: true, atk: 0.09, rel: 0.26 },
   clarinet: { from: 'clarinet', gain: 0.5, lp: 5200, bowed: true, atk: 0.07, rel: 0.22 },
   oboe: { from: 'oboe', gain: 0.42, lp: 6000, bowed: true, atk: 0.05, rel: 0.2 },
   ocarina: { from: 'ocarina', gain: 0.92, lp: 5000, bowed: true, atk: 0.05, rel: 0.18 },
@@ -134,6 +146,11 @@ const HITS: Partial<Record<Inst, { from: SampledInst; pick: (v: number, m: numbe
   tick: { from: 'clock', pick: (_v, m) => (m < 84 ? { file: 'wood2', gain: 0.5, at: 88 } : { file: 'wood1', gain: 0.5, at: 88 }) },
   anvil: { from: 'clock', pick: () => ({ file: 'anvil', gain: 0.42 }) },
   roll: { from: 'drums', rel: 0.4, pick: () => ({ file: 'roll', gain: 0.6 }) },
+  // the Beijing opera's clapper drum, two gongs and small cymbals: the written note is the stroke (36 + which), its length the hand laid on it
+  bangu: { from: 'gongs', pick: (_v, m) => ({ file: `bangu${m - 36}`, gain: 0.5 }) },
+  daluo: { from: 'gongs', rel: 0.12, pick: (_v, m) => ({ file: `daluo${m - 36}`, gain: 0.5 }) },
+  xiaoluo: { from: 'gongs', rel: 0.1, pick: (_v, m) => ({ file: `xiaoluo${m - 36}`, gain: 0.5 }) },
+  naobo: { from: 'gongs', rel: 0.1, pick: (_v, m) => ({ file: `naobo${m - 36}`, gain: 0.5 }) },
   gong: { from: 'metal', pick: () => ({ file: 'gong', gain: 0.7 }) },
   swell: { from: 'metal', pick: () => ({ file: 'swell', gain: 0.6 }) },
   bowed: { from: 'metal', pick: (_v, m) => (m < 71 ? { file: 'bow1', gain: 0.7, at: 64.9 } : { file: 'bow2', gain: 0.5, at: 77.94 }) },
@@ -233,7 +250,7 @@ export class SampleBank {
     const seconds = new Map<number, Cut>();
     const take = async (path: string, keep: (c: Cut) => void): Promise<void> => {
       let c = await this.fetchCut(path);
-      if (this.mono && (k === 'piano' || k === 'rift' || k === 'time')) c = this.fold(c);
+      if (this.mono && (k === 'piano' || k === 'rift' || k === 'dragon' || k === 'time')) c = this.fold(c);
       bank.bytes += c.buf.length * c.buf.numberOfChannels * 4;
       keep(c);
     };
@@ -434,14 +451,14 @@ export class SampleBank {
   }
 
   /** A drum or a piece of metal, struck. `rate` tunes it freely. */
-  hit(file: string, set: SampledInst, at: number, vel: number, dest: AudioNode, o: { pan?: number; rate?: number; hold?: number; rel?: number; lp?: number } = {}): boolean {
+  hit(file: string, set: SampledInst, at: number, vel: number, dest: AudioNode, o: { pan?: number; rate?: number; hold?: number; rel?: number; lp?: number; /** begin this far into it (s) */ from?: number } = {}): boolean {
     const b = this.banks.get(set);
     const c = b?.hits.get(file);
     if (!b || !c) return false;
     if (this.full(at)) { this.lost++; return true; }
     b.used = Math.max(b.used, at);
     const g = this.group('tom', o.lp ?? 9000, undefined, dest, Math.round(clamp(o.pan ?? 0, -0.8, 0.8) * 5) / 5);
-    this.ends.push({ s: at, t: this.voice(c, o.rate ?? 1, g.input, at, vel, 0, o.hold ?? 20, o.rel ?? 0.4), to: dest });
+    this.ends.push({ s: at, t: this.voice(o.from === undefined ? c : { buf: c.buf, from: o.from }, o.rate ?? 1, g.input, at, vel, 0, o.hold ?? 20, o.rel ?? 0.4), to: dest });
     return true;
   }
 

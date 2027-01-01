@@ -27,10 +27,12 @@ import { APART, CLIPS, gainOf, LIKE, STRAYS, type Clip } from './clips';
 import { FX } from './fx';
 import type { FxTable, RiftSfx } from './fx';
 import { BOSS_FX, WARN_SECS } from './fxBoss';
+import { AGAIN, COMES, LEVEL } from './entrance';
 import { HOME } from './harmony';
 import type { Now, Place, Theme } from './theme';
 
 export type { RiftSfx };
+export { AGAIN, COMES };
 export { WARN_SECS };
 export interface SfxAt {
   /** how many hits in a row before this one */ pitch?: number; vol?: number;
@@ -169,7 +171,10 @@ export class RiftAudio implements Guest {
   private scene: 'none' | 'hush' | 'fight' | 'spent' | 'over' = 'none';
   private playAt = 0;        // no music before this
   private stillTo = 0;       // nothing at all until then
+  /** its entrance, while that plays: when it began on the audio clock, or (paused) how far it had come */
+  private come: { at: number; held: number; out: GainNode | null } | null = null;
   private voiceT = 0;
+  private lateT = 0;
   private hasVoice = false;
   // time, size, health
   private turnAt = 0;
@@ -198,6 +203,60 @@ export class RiftAudio implements Guest {
     void fetchTheme(id).then((t) => engine.kit()?.need(t.calm)).catch(() => { /* asked for again on entering */ });
   }
 
+  // --- the boss comes: music that the picture follows --------------------------------------
+
+  /** Begin its entrance, `from` seconds into it. False: its recordings aren't here, or nobody
+   *  would hear them; then it comes the short way. */
+  comes(from = 0): boolean {
+    const k = this.kit, c = this.theme?.comes;
+    if (!k || !c || !this.here || !k.musicOn() || !k.has('two', c.set) || (from < COMES.still && !k.has('rise', c.set))) return false;
+    this.player?.stop(from ? 0.1 : 1.2);
+    this.scene = 'hush';
+    if (this.theme!.foe) k.need(this.theme!.foe);
+    this.come = { at: 0, held: from, out: null };
+    this.roll_(from ? 0.02 : 0.1);
+    return true;
+  }
+  /** How far its entrance has come (s), or -1 when none plays. Stands while the game is paused. */
+  get coming(): number { const c = this.come, k = this.kit; return !c || !k ? -1 : c.held >= 0 ? c.held : Math.max(0, k.ctx.currentTime - c.at); }
+  /** Seen it: on to the two beats. */
+  skip(): void { const c = this.come; if (c && c.held < 0 && this.coming < AGAIN) { this.hold(0.12); c.held = AGAIN; this.roll_(0.14); } }
+
+  private roll_(wait: number): void {
+    const k = this.kit!, c = this.come!, t = k.ctx.currentTime, set = this.theme!.comes!.set, from = c.held, at = c.at = t + wait - from;
+    c.held = -1;
+    const out = c.out = k.ctx.createGain();
+    out.gain.setValueAtTime(0, t);
+    out.gain.linearRampToValueAtTime(this.theme!.gain, t + wait + (from && from < COMES.still ? 0.25 : 0.01));
+    out.connect(this.tone!); // (past the gap, which keeps everything else quiet meanwhile)
+    if (from < COMES.still) k.strike('rise', set, t + wait, LEVEL.rise, out, { lp: 16000, hold: 30, from });
+    if (from < COMES.one) k.strike('two', set, at + COMES.one, LEVEL.two, out, { lp: 16000, hold: 30, from: 0 });
+    this.playAt = this.stillTo = at + COMES.fight;
+    this.rest(t, this.stillTo - 0.06, 0, 0.05);
+  }
+  /** Stop its sound where it is. */
+  private hold(fade: number): void {
+    const k = this.kit, c = this.come, o = c?.out;
+    if (!k || !c || !o) return;
+    const t = k.ctx.currentTime;
+    c.held = Math.max(0, t - c.at); c.out = null;
+    o.gain.cancelScheduledValues(t); o.gain.setValueAtTime(o.gain.value, t); o.gain.linearRampToValueAtTime(0, t + fade);
+    this.out(o, t + fade + 0.05);
+  }
+  /** what is fading, and when it can go */
+  private leaving: { g: GainNode; t: number }[] = [];
+  private out(g: GainNode, t: number): void { this.leaving.push({ g, t }); }
+  private sweep(now: number): void {
+    for (let i = this.leaving.length - 1; i >= 0; i--) { const l = this.leaving[i]; if (now < l.t) continue; this.kit!.free(l.g); l.g.disconnect(); this.leaving.splice(i, 1); }
+  }
+  /** It is over, or called off: the two beats may ring on into the fight. */
+  private came(off: boolean): void {
+    const c = this.come;
+    if (!c) return;
+    if (off) this.hold(0.5); else if (c.out) this.out(c.out, c.at + COMES.one + 5);
+    this.come = null;
+  }
+
   // --- in and out ------------------------------------------------------------------
 
   enter(): void {
@@ -214,6 +273,7 @@ export class RiftAudio implements Guest {
     if (k) {
       const t = k.ctx.currentTime;
       k.wind('on');
+      this.came(true);
       this.player?.stop(2.2);
       this.scenery?.leave(1.8);
       this.scenery = null;
@@ -265,13 +325,20 @@ export class RiftAudio implements Guest {
   pump(now: number, ahead: number, paused: boolean): boolean {
     const k = this.kit, p = this.player;
     if (!k || !p) return this.here;
+    this.sweep(now);
+    const c = this.come;
+    if (c && this.here) {
+      // (the game stands still: so does this, unless it is about to be over)
+      if (paused && c.held < 0 && now < c.at + COMES.one - 0.1) { this.hold(0.1); this.playAt = this.stillTo = now + 1e6; }
+      else if (!paused && c.held >= 0) this.roll_(0.08);
+    }
     if (this.here) {
       if (!k.musicOn()) { if (p.playing) p.stop(0.5); }
       else if (!p.busy && now >= this.playAt - 0.3) this.play(now);
       p.heat(paused ? Math.min(0.1, this.now.danger) : this.now.danger);
     }
     p.pump(now, ahead);
-    if (this.here || !p.idle || now < this.airOff) return true;
+    if (this.here || !p.idle || now < this.airOff || this.leaving.length) return true;
     // gone, and quiet: hand everything back
     if (this.air) k.free(this.air);
     if (this.stage) k.free(this.stage);
@@ -307,6 +374,7 @@ export class RiftAudio implements Guest {
     n.small = clamp01(m.small ?? 0);
     n.inside = clamp01(m.inside ?? 0);
     if (!k || !p) return;
+    if (this.theme!.comes && (m.part >= this.theme!.comes.part || n.omen > 0) && (this.lateT -= dt) <= 0) { this.lateT = 5; k.fetch(this.theme!.comes.set); }
     n.tune = m.tune ?? 0;
     this.fight(b, k, p);
     this.swap(k, p);
@@ -374,6 +442,11 @@ export class RiftAudio implements Guest {
       if (th.foe && t > this.wantT) { this.wantT = t + 5; k.need(th.foe); }
     }
     if (!th.boss) return;
+    if (this.come) {
+      if (b && !b.sealed && !b.spent && b.phase > 0) n.act = Math.min(3, b.phase);
+      if (b && t < this.playAt + 1.5 && !(b.phase > 0 && t > this.playAt)) return;
+      this.came(!b);
+    }
     if (b?.sealed) { if (this.scene !== 'over') this.won(); return; }
     if (b?.spent) { if (this.scene === 'hush' || this.scene === 'fight') this.spent(k, p); return; }
     if (b && b.phase > 0) {
@@ -514,7 +587,7 @@ export class RiftAudio implements Guest {
     const t = k.ctx.currentTime;
     if (name === 'retry') this.fall();
     if (name === 'bell') { this.bell(at); return; }
-    if (name === 'roar' && this.scene === 'hush') this.playAt = Math.max(this.playAt, t + 1.1); // (its music waits for it to finish)
+    if (name === 'roar' && this.scene === 'hush' && !this.come) this.playAt = Math.max(this.playAt, t + 1.1); // (its music waits for it to finish)
     // (a blow falls into a tenth of a second of nothing: its warning knows when)
     const lead = (WARN_SECS as Partial<Record<RiftSfx, number>>)[name];
     if (lead || name === 'warn') this.warnTo = Math.max(this.warnTo, t + (at.in ?? 0) + (lead ?? 0.6));

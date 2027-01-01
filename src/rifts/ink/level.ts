@@ -221,6 +221,7 @@ export class Ink extends Level implements Inked {
       { id: 'rain', when: () => this.rainK > 0.1, done: () => this.leg > 3, text: () => m('The ink rain is washing the path away behind you. Keep moving') },
       { id: 'carp', when: () => this.leg === 4 && some('solid', false, 5) && run.t > 1, done: () => this.did.hop > 1, text: () => m('Land on a carp\'s back to bounce up') },
       { id: 'stamp', when: () => run.actors.list.some((a) => a.kind.id === 'seal' && !a.dead && (a.n.dull ?? 0) > 1), done: () => run.actors.list.some((a) => a.kind.id === 'seal' && a.state === 'stuck'), text: (t) => light(m('Your hits bounce off. Ink it before it lands and it sticks to the ground'), t) },
+      { id: 'comes', when: () => this.dragon.skippable, done: () => this.dragon.state !== 'enter', text: (t) => (t ? m('Tap to skip') : m('Attack to skip')) },
       { id: 'colour', when: () => this.dragon.fighting && this.dragon.log.caught === 0 && ['swim', 'aim', 'dive'].includes(this.dragon.state), done: () => this.dragon.log.caught > 0, text: (t) => light(m('It dives along the red line. Ink it as it passes, then hit the coloured part'), t) },
       { id: 'floor', when: () => this.dragon.fighting && this.dragon.log.gulps > 0 && this.pieces.all.some((l) => l.p.name === 'slab' && !l.real), done: () => this.dragon.log.gulps > 2, text: (t) => light(m('It\'s drinking the colour off the floor. Hit its throat, then ink the floor again'), t) },
       { id: 'eye', when: () => this.dragon.state === 'still' && this.dragon.t > 1.2, done: () => this.dragon.state !== 'still', text: (t) => light(t ? m('It has no eyes yet. Tap the brush to paint them') : m('It has no eyes yet. Press {key} to paint them', { key: key() }), t) },
@@ -738,6 +739,7 @@ export class Ink extends Level implements Inked {
   override mood(): Partial<Mood> { if (this.deep) return CALM; return { colour: this.dragon.phase > 0 ? this.dragon.tint : this.shareK * 1.3 }; }
   override get boss(): RiftBoss | null { return this.dragon.phase > 0 || this.dragon.omen > 0 ? this.dragon : null; }
   override pace(): number { return this.dragon.stopped ? 0 : 1; }
+  override enough(): boolean { return this.dragon.skip(); }
 
   // --- the end of it --------------------------------------------------------------------------------------------------
 

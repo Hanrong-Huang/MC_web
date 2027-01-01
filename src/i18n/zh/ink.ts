@@ -40,6 +40,7 @@ const ink: Record<string, string> = {
   'It\'s breathing ink. Face it and hold {key} to soak it up': '它喷的是墨。对着它按住 {key}，一直吸', 'It\'s breathing ink. Face it and hold the brush button to soak it up': '它喷的是墨。对着它按住毛笔按钮，一直吸',
   'Hold {key} to open a gap in the ring of ink': '按住 {key}，把围住你的墨吸出一个缺口', 'Hold the brush button to open a gap in the ring of ink': '按住毛笔按钮，把围住你的墨吸出一个缺口',
   // the dragon's stages
+  'Tap to skip': '点一下跳过', 'Attack to skip': '按攻击键跳过',
   'It\'s thirsty': '它渴了', 'It rips the sky open': '它把天撕开了',
 
   // blocks

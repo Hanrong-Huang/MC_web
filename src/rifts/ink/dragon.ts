@@ -20,7 +20,8 @@ import { touchUI } from '../../ui/TouchControls';
 import * as THREE from 'three';
 import { clamp01, damp, easeOut, reducedMotion, smooth, smoother, turnTo } from '../../engine/ease';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
-import { RiftUI } from '../run/UI';
+import { known, learn, RiftUI } from '../run/UI';
+import { AGAIN, COMES } from '../audio/entrance';
 import { m } from '../../i18n';
 import type { RiftSfx } from '../audio';
 import type { Actor, Kind } from '../run/Actors';
@@ -43,6 +44,8 @@ const LONGER = 2, HARDER = 1.6;
 const CHOKE = 1.15, UNTIE = 0.5;
 /** the wave: blocks a second, and how high */
 const RUSH = 15, TALL = 9;
+/** (remembered between games: whoever has seen it come may go straight to the fight) */
+const SEEN = 'ink-dragon-came';
 type Move = 'away' | 'enter' | 'swim' | 'aim' | 'dive' | 'caught' | 'loose' | 'gulp' | 'gorged' | 'rain' | 'inhale' | 'breath' | 'coil' | 'squeeze' | 'swell' | 'wave' | 'tear' | 'shift' | 'still' | 'dot' | 'wake' | 'ride' | 'home' | 'gone';
 const V = new THREE.Vector3();
 /** farther back, and looking higher: it needs the sky */
@@ -102,7 +105,20 @@ export class Dragon implements RiftBoss {
   private get won(): number { return Math.min(2, this.bag.stage ?? 0); }
   get fighting(): boolean { return this.phase > 0 && this.hp > 0; }
   /** the world stands still for the beat before it wakes */
-  get stopped(): boolean { return this.state === 'dot' && this.t < 1; }
+  get stopped(): boolean { return (this.state === 'dot' && this.t < 1) || this.hushed; }
+  /** it has come, and looks at you, and nothing moves: until the first of the two beats */
+  private get hushed(): boolean { return this.state === 'enter' && this.film && !this.quick && !this.run.party && this.t >= COMES.still && this.t < COMES.one; }
+  /** it comes to its music (audio/entrance.ts); then `t` is how far that has come */
+  private film = false;
+  /** ... the short way: only the two beats */
+  private quick = false;
+  private step = 0;
+  get skippable(): boolean { return this.state === 'enter' && this.film && !this.quick && this.t > 0.5 && this.t < AGAIN - 0.8 && (!!this.run.base.cleared || known().includes(SEEN)); }
+  skip(): boolean {
+    if (!this.skippable) return false;
+    this.run.audio.skip(); this.t = AGAIN; this.quick = true; this.step = 2; if (this.body) this.body.root.visible = true;
+    return true;
+  }
   get riding(): boolean { return this.state === 'ride' || (this.state === 'wake' && this.t > 1.7); }
 
   private enter(s: Move): void { this.state = s; this.t = 0; }
@@ -136,7 +152,7 @@ export class Dragon implements RiftBoss {
   leads(on: boolean): void { this.led = on; if (on && this.body && !this.over) { this.choose(); this.wait = Math.max(this.wait, 0.5); } }
   report(): DragonTold { return { s: this.state, t: r2(this.t), ph: this.phase, hp: r2(this.hp), max: this.maxHp, q: this.preyId, v: [this.from, this.hand, this.low, this.hold, this.n0, this.great ? 1 : 0, this.twice, this.drops, this.ang, this.crest].map(r2), w: '' }; }
   take(d: DragonTold): void {
-    if (this.led || !this.body || !d || this.over) return;
+    if (this.led || !this.body || !d || this.over || d.s === 'enter') return;
     this.maxHp = d.max; this.preyId = d.q;
     if (d.s !== 'still') this.hp = d.hp;
     const v = d.v, set = (): void => { [this.from, this.hand, this.low, this.hold, this.n0] = v as [number, 1 | -1, number, number, number]; this.great = !!v[5]; [this.twice, this.drops, this.ang] = v.slice(6, 9); };
@@ -150,7 +166,7 @@ export class Dragon implements RiftBoss {
     this.wrong = 0; // (word of it was lost, or you have only just come)
     if (d.s === 'still') { this.phase = 3; this.hp = 0; this.fall(); return; }
     if (this.phase && d.ph > this.phase) { this.shift(); return; }
-    if (this.state === 'enter' && d.s !== 'enter' && d.ph > 0) { this.phase = d.ph; if (d.ph > 1) this.arena(); this.bag.met = 1; }
+    if (this.state === 'enter' && d.ph > 0) { this.phase = d.ph; if (d.ph > 1) this.arena(); this.bag.met = 1; }
     this.shed(); this.calm(); set(); this.told = false;
     if (d.s === 'caught') this.paint(this.n0); else if (d.s === 'gorged') for (let i = 0; i < 9; i++) this.body.colour[i] = 1;
     this.enter(d.s); this.t = d.t; this.crest = v[9];
@@ -192,7 +208,7 @@ export class Dragon implements RiftBoss {
     this.body?.dispose(); this.body = null;
     this.bits.length = 0; this.drunk.length = 0;
     for (const t of this.tears) { t.m.removeFromParent(); t.m.geometry.dispose(); (t.m.material as THREE.Material).dispose(); }
-    this.tears.length = 0; this.storm = this.drops = this.gap = 0; this.sip = this.sipped = 0; this.great = false; this.told = false; this.twice = 0; this.bag_.length = 0; this.last = ''; this.n = 0;
+    this.tears.length = 0; this.storm = this.drops = this.gap = 0; this.sip = this.sipped = 0; this.great = false; this.told = this.film = false; this.twice = 0; this.bag_.length = 0; this.last = ''; this.n = 0;
     if (this.surf) { this.surf.removeFromParent(); this.surf.geometry.dispose(); (this.surf.material as THREE.Material).dispose(); this.surf = null; }
     this.lv.place.round(false);
   }
@@ -212,7 +228,9 @@ export class Dragon implements RiftBoss {
       think: (o) => { o.vel.x = o.vel.y = o.vel.z = 0; }, pose: () => { /* it is only a place */ }, guard: (o, dmg) => this.guard(o, dmg) };
     for (let i = 0; i < 3; i++) { const b = this.run.actors.add(kind, this.cx, -60, WALK); b.awake = true; b.n.dragon = 1; b.group.visible = false; this.bits.push(b); }
     if (!party) this.run.view.set(COURT_VIEW);
-    this.enter('enter');
+    this.enter('enter'); this.step = 0; this.got = 0;
+    this.quick = this.again_; this.film = this.run.audio.comes(this.quick ? AGAIN : 0);
+    if (this.film) { this.t = this.quick ? AGAIN : 0; if (this.quick) this.step = 2; }
   }
 
   /** until the next stroke of the way it will come */
@@ -428,12 +446,12 @@ export class Dragon implements RiftBoss {
       if (this.led && run.party.with && (this.toldT -= dt) <= 0) { this.toldT = 0.4; this.tells('d', this.report()); }
       if (this.led && !this.court(this.prey)) this.choose();
     }
-    if (this.phase > 0 && this.hp > 0 && this.near) this.pen();
+    if (((this.phase > 0 && this.hp > 0) || (this.state === 'enter' && this.film)) && this.near) this.pen();
     if (this.storm > 0 && this.fighting && (this.gap -= dt) <= 0) { this.gap = 0.24; this.storm--; const p = this.some; if (this.led) this.lv.blots.drop(this.storm % 3 === 0 ? p.pos.x + p.vel.x * 0.5 : this.cx + (Math.random() - 0.5) * 24, this.y + 10.5, 3, 0.85); }
     this.move(b, dt, real);
     this.torn(dt);
     this.pos.x = b.at[0]; this.pos.y = b.at[1]; this.pos.z = b.at[2];
-    b.update(real);
+    b.update(this.hushed ? 0 : real);
     this.zones(b);
     // the floor it drank comes back by itself in the end (what it is still drinking is there, and stays on the list)
     if (this.state !== 'gulp') for (let i = this.drunk.length - 1; i >= 0; i--) { const l = this.drunk[i]; l.t += dt; if (l.real) this.drunk.splice(i, 1); else if (l.t > 11) { this.lv.pieces.make(l); this.drunk.splice(i, 1); } }
@@ -464,11 +482,69 @@ export class Dragon implements RiftBoss {
     this.lead(b, a[0] + (x - a[0]) * s, a[1] + (y - a[1]) * s, a[2] + (z - a[2]) * s);
   }
 
+  /** It comes, and the music says when: a line behind the hills, ink that runs together on the
+   *  floor, and on the leap of the tune it rises out of that. The long slide brings it down to
+   *  you. Nothing moves. Then it strikes the floor twice, and on the third beat it is a fight. */
+  private comes(b: Body, dt: number, real: number): [jaw: number, gloom: number] {
+    const run = this.run, { cx, y } = this, a = b.at, c = run.audio.coming, was = this.step;
+    if (c >= 0) this.t = c; else if (this.hushed) this.t += real;
+    const T = this.t, side = this.prey.pos.x > cx ? -1 : 1, px = Math.max(cx - 12, Math.min(cx + 12, this.prey.pos.x + side * 6));
+    const burst = (x: number, n: number): void => { for (let i = 0; i < n; i++) splash(x + (Math.random() - 0.5) * 5, y, 8 + (i % 3) * 3); };
+    let jaw = 0.1, gloom = 0;
+    if (T < COMES.leap && !this.quick) {
+      // far off, and only a line; it goes down behind the hills as the bow begins
+      const k = clamp01(T / COMES.gather), down = smooth(clamp01((T - COMES.gather + 1.6) / 2));
+      this.lead(b, cx + 30 - 50 * k - 6 * down, y + 11 + 2.4 * Math.sin(T * 0.9) - 26 * down, -34);
+      b.root.visible = down < 1;
+      // ink comes along the floor from everywhere, more and more of it
+      const g = clamp01((T - COMES.gather + 0.6) / (COMES.leap - COMES.gather + 0.6));
+      gloom = 0.34 * g;
+      if (g > 0 && dt > 0) {
+        if (particles.room(0.8)) for (let i = 0, n = Math.random() < 0.3 + g ? 1 + Math.round(2 * g) : 0; i < n; i++) { const s = Math.random() < 0.5 ? -1 : 1, d = 4 + Math.random() * 15, q = 0.9 - 0.4 * g; particles.add({ kind: P.INK, x: cx + s * d, y: y + 0.08, z: 7.6 + Math.random() * 2, vx: -s * d / q, vy: 0, life: q, size: 0.12 + 0.1 * g, grow: 0.05, r: 0.02, g: 0.02, b: 0.03, a: 0.85, lit: LIT.SELF, inT: 0.1, outT: 0.08 }); }
+        if ((this.tick -= dt) <= 0) { this.tick = 0.5 - 0.3 * g; splash(cx + (Math.random() - 0.5) * (1.5 + 3 * g), y, 7 + Math.round(4 * g)); if (g > 0.55 && this.near) run.shake(0.2, 0.03 + 0.07 * g); }
+      }
+      return [jaw, gloom];
+    }
+    if (this.step < 1) {
+      // up, out of it
+      this.step = 1;
+      b.root.visible = true;
+      for (let i = 0; i < NODES; i++) { a[i * 3] = cx; a[i * 3 + 1] = y - 3 - i * GAP; a[i * 3 + 2] = 3; }
+      burst(cx, 7);
+      if (this.near) { run.shake(1.1, 0.3); run.punch(0, -8); run.ui.title(m('The Ink Dragon'), m('You can only hit it where it has colour')); }
+    }
+    if (T < COMES.slide && !this.quick) {
+      const u = T - COMES.leap, w = (u - 1.1) * 1.55;
+      if (u < 1.1) this.lead(b, cx + Math.sin(u * 3) * 1.1, y - 3 + 17 * easeOut(u / 1.1), 3);
+      else this.seek(b, cx + 14 * Math.sin(w), y + 12 + 2.2 * Math.cos(w * 1.3), 2 + 2 * Math.cos(w), 6, 34, dt);
+      if (u < 1.6 && dt > 0 && particles.room(0.8)) for (let i = 0; i < 3; i++) { const j = Math.floor(Math.random() * NODES) * 3; if (a[j + 1] > y) particles.add({ kind: P.INK, x: a[j], y: a[j + 1], z: a[j + 2] + 1, vx: (Math.random() - 0.5) * 3, vy: -2, life: 0.5, size: 0.16, grow: 0.03, r: 0.02, g: 0.02, b: 0.03, a: 0.9, grav: 14, lit: LIT.SELF, outT: 0.2 }); }
+      return [1, 0.12];
+    }
+    if (T < COMES.one) {
+      // down with the slide, and its face in front of yours
+      if (this.step < 2) { this.step = 2; if (this.near) run.punch(0, 4); }
+      this.seek(b, px, y + 3 + 0.14 * Math.sin(this.time * 2), WALK - 0.8, this.quick ? 9 : 6, this.quick ? 90 : 44, dt);
+      if (T >= COMES.still && !this.quick) learn(SEEN);
+      return [T < COMES.land + 0.5 && !this.quick ? 1 : 0.14, 0.16];
+    }
+    // one; and two
+    if (this.step < 3) this.step = 3;
+    if (T >= COMES.two && this.step < 4) this.step = 4;
+    const two = this.step === 4, s = T - (two ? COMES.two : COMES.one), hit = Math.exp(-s * 5);
+    if (this.step !== was && this.near) { run.shake(two ? 1 : 0.7, two ? 0.38 : 0.28); run.punch(two ? 0.03 : -0.03, two ? -9 : -6); }
+    if (this.step !== was) { burst(px - side * 2, two ? 5 : 3); burst(cx - side * 9, two ? 5 : 3); for (const l of this.slabs) if (l.real) splash(wx((l.p.u0 + l.p.u1) / 2), y, 7); }
+    this.seek(b, px, y + 1.5 + (two ? 3.4 : 1.6) * (1 - hit), WALK - 0.8, 16, 60, dt);
+    jaw = two ? 1 : 0.5; gloom = 0.45 * hit;
+    if (T >= COMES.fight) { this.phase = 1 + (run.party ? this.from0 : this.won); if (this.phase > 1) this.arena(); this.bag.met = 1; this.wait = 1; this.ang = side > 0 ? 0 : Math.PI; this.film = false; this.enter('swim'); }
+    return [jaw, gloom];
+  }
+
   private move(b: Body, dt: number, real: number): void {
     const run = this.run, p = run.player, q_ = this.prey, { cx, y } = this, a = b.at;
     let jaw = 0.12 + 0.1 * Math.sin(this.time * 1.7), gloom = [0, 0.12, 0.42, 0.85][this.phase] ?? 0;
     switch (this.state) {
       case 'enter': {
+        if (this.film) { [jaw, gloom] = this.comes(b, dt, real); break; }
         // far behind the hills first, only a line; then it turns and comes
         const T = this.again_ ? 1.8 : 4.2, k = clamp01(this.t / T), w = k * 6.6 + 0.4;
         const far = 1 - smooth(k * 1.2 - 0.2);

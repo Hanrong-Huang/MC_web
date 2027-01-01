@@ -155,6 +155,8 @@ export abstract class Level {
   readonly glyph: string = 'flip';
   /** how fast time goes for the creatures (0 = they stand still) */
   pace(): number { return 1; }
+  /** The attack key while something is only being shown: true when that was enough of it. */
+  enough(): boolean { return false; }
   /** what the music should know of this place (colour, time, small, water...) */
   mood(): Partial<Mood> | null { return null; }
   /** what the other side of a rift gives, the first time: a thing, what it does, and the last piece of the answer */

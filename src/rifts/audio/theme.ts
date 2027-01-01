@@ -5,6 +5,7 @@ import type { Bed } from '../../engine/audio/Beds';
 import type { Kit } from '../../engine/audio/Guest';
 import type { LayeredScore } from '../../engine/audio/Layers';
 import type { Inst } from '../../engine/audio/score';
+import type { SampledInst } from '../../engine/AudioSamples';
 import type { FxTable } from './fx';
 
 /** The Nether's five places. */
@@ -87,4 +88,6 @@ export interface Theme {
   calm: readonly Inst[];
   fight: readonly Inst[];
   foe?: readonly Inst[];
+  /** recordings of its boss's entrance, sent for from this part on */
+  comes?: { set: SampledInst; part: number };
 }

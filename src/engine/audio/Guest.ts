@@ -45,7 +45,7 @@ export interface Kit {
   /** a note of the score: its recording once that is here, else the synth voice */
   note(n: MNote, at: number, to: AudioNode): void;
   /** a drum or a piece of metal by file name (silent until loaded) */
-  strike(file: string, set: SampledInst, at: number, vel: number, to: AudioNode, o?: { pan?: number; rate?: number; hold?: number; rel?: number; lp?: number }): void;
+  strike(file: string, set: SampledInst, at: number, vel: number, to: AudioNode, o?: { pan?: number; rate?: number; hold?: number; rel?: number; lp?: number; from?: number }): void;
   need(insts: Iterable<Inst>): void;
   /** a set of recordings that no score names; and whether one of them has come */
   fetch(set: SampledInst): void;
