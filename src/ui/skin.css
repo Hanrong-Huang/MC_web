@@ -86,14 +86,14 @@ html .hint-card .hint-foot { color: #47351f; text-shadow: none; }
 .craft-area:has(> .player-preview) ~ :is(.inv-section, .hot-section) .ctr-grid { justify-content: center; }
 
 .recipe-card.locked > canvas:not(.ptext) { opacity: 0.72; filter: saturate(0.45); }
-.touch-top .tb.skin { opacity: 0.94; } .world-info.skin { text-shadow: 2px 2px 0 #1b120b; }
+.world-info.skin { text-shadow: 2px 2px 0 #1b120b; }
 /* three pockets, and three loops of a belt, in place of one wide sheet of squares */
 .craft-area:has(> .player-preview) ~ :is(.inv-section, .hot-section) .ctr-grid { grid-template-columns: repeat(3, var(--slot)) 12px repeat(3, var(--slot)) 12px repeat(3, var(--slot)); }
 .craft-area:has(> .player-preview) ~ :is(.inv-section, .hot-section) .ctr-grid > :nth-child(9n + 5) { grid-column: 6; } .craft-area:has(> .player-preview) ~ :is(.inv-section, .hot-section) .ctr-grid > :nth-child(9n + 1) { grid-column: 1; } .craft-area:has(> .player-preview) ~ :is(.inv-section, .hot-section) .ctr-grid > :nth-child(9n + 2) { grid-column: 2; } .craft-area:has(> .player-preview) ~ :is(.inv-section, .hot-section) .ctr-grid > :nth-child(9n + 3) { grid-column: 3; } .craft-area:has(> .player-preview) ~ :is(.inv-section, .hot-section) .ctr-grid > :nth-child(9n + 4) { grid-column: 5; } .craft-area:has(> .player-preview) ~ :is(.inv-section, .hot-section) .ctr-grid > :nth-child(9n + 6) { grid-column: 7; } .craft-area:has(> .player-preview) ~ :is(.inv-section, .hot-section) .ctr-grid > :nth-child(9n + 7) { grid-column: 9; } .craft-area:has(> .player-preview) ~ :is(.inv-section, .hot-section) .ctr-grid > :nth-child(9n + 8) { grid-column: 10; } .craft-area:has(> .player-preview) ~ :is(.inv-section, .hot-section) .ctr-grid > :nth-child(9n + 9) { grid-column: 11; }
 @media (min-width: 720px) { .hotbar-slot:nth-child(3), .hotbar-slot:nth-child(6) { margin-right: 8px; } }
 
 /* thumbs: wood under every button, a little of the world left to show; lit when held */
-.tb.skin { opacity: 0.86; } .touch-top .tb.skin { opacity: 0.94; } .tb.skin.held { filter: brightness(1.35); opacity: 1; } .tb.skin.on { opacity: 1; }
+.tb.skin { opacity: 0.95; } .tb.skin.held { filter: brightness(1.35); opacity: 1; } .tb.skin.on { opacity: 1; }
 /* settings: the slider's filling and the switches in moss, not in plastic green */
 :root { --grass: #76813b; --grass-hi: #b3bd74; }
 .seg-btn.skin, .opt-tab.skin { color: #fff; } .sw-knob.skin { background-origin: border-box !important; }
@@ -113,3 +113,9 @@ html body :is(.again-cell, .again-pick, .home-light-pick, .folk-good) { backgrou
 html body :is(.again-pick, .home-light-pick, .folk-good):hover:not(:disabled) { background: none; border-image-source: var(--f-key); }
 html body .again-pick.on { background: none; border-image-source: var(--f-on); }
 html body .folk-bark-text { background: none; border: 1px solid transparent; border-image: var(--f-paper) 16 fill / 8px; }
+
+/* one pixel size: signs of 16 stand at 32, those of 24 at 48, and lean into the room round them */
+html body .icon { width: 32px; height: 32px; margin: -4px; } html body .icon.big { width: 48px; height: 48px; }
+html body .tb .icon { width: 32px; height: 32px; margin: -8px; max-width: none; max-height: none; } html body .tb .icon.big { width: 48px; height: 48px; }
+html body .mc-btn .icon.big { width: 32px; height: 32px; }
+html body .tb-swap.has-item .icon { width: 16px; height: 16px; margin: 0; } html body .cx-own .icon { width: 16px; height: 16px; margin: 0; }

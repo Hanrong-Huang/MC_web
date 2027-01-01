@@ -36,10 +36,10 @@ function frame(p: Piece): string {
     let k = 1, c = base;
     if (p.stuff === 'wood') {
       const f = hash(mx >> 2, my, seed);
-      k = (0.8 + wrap(u, v, 2, 14, seed) * 0.36) * (f > 0.88 ? 0.86 : f < 0.07 ? 1.13 : 1);
+      k = (0.9 + wrap(u, v, 2, 12, seed) * 0.18) * (f > 0.95 ? 0.9 : 1);
       if (p.boards) { if (my === 7) k *= 0.5; else if (my === 8) k *= 1.2; else if (my === 6) k *= 0.84; }
-      if (paint && wrap(u, v, 5, 6, seed + 1) * 0.7 + hash(mx >> 1, my, seed) * 0.3 < 0.7) { c = paint; k = 0.86 + wrap(u, v, 2, 8, seed) * 0.24; }
-    } else if (p.stuff === 'cloth') k = (0.84 + wrap(u, v, 3, 2, seed) * 0.28) * ((x + y) & 1 ? 1.06 : 0.94);
+      if (paint && wrap(u, v, 4, 6, seed + 1) < 0.84) { c = paint; k = 0.94 + wrap(u, v, 2, 8, seed) * 0.12; }
+    } else if (p.stuff === 'cloth') k = (0.92 + wrap(u, v, 2, 1, seed) * 0.14) * ((x + y) & 1 ? 1.025 : 0.975);
     else k = 0.93 + wrap(u, v, 2, 2, seed) * 0.1 + (hash(mx, my, seed) - 0.5) * 0.05;
     const top = y === 1, low = y === H - lip - 2;
     if (p.stuff !== 'cloth') k *= (p.sunk ? low : top) ? 1.24 : (p.sunk ? top : low) ? 0.72 : 1;

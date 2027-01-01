@@ -7,10 +7,10 @@ const PAL: Record<string, string> = {
 };
 
 const ART: Record<string, string[]> = {
-  jump: ['.......ww.......', '......wwww......', '.....wwwwww.....', '....wwwwwwww....', '...wwwwwwwwww...', '..wwwwwwwwwwww..', '..nnnnwwwwnnnn..', '......wwww......', '......wwww......', '......wwww......', '......nnnn......'],
+  jump: ['..........wwww..........', '.........wwwwww.........', '..ww.....wwwwww.....ww..', '..www....wwwwww....www..', '...www....wwww....www...', '....wwww.wwwwww.wwww....', '.....wwwwwwwwwwwwww.....', '.......wwwwwwwwww.......', '........wwwwwwww........', '........wwwwwwww........', '........wwwwwwww........', '.......wwwwwwwwww.......', '......wwww....wwww......', '.....wwww......wwww.....', '.....www........wwww....', '.....wwww........www....', '......www.......www.....', '................ww......', '....y......y......y.....', '....y......y......y.....', '....y......y......y.....', '........................', '..nnnnnnnnnnnnnnnnnnnn..'],
   up: ['.......cc.......', '......cccc......', '.....cccccc.....', '....cccccccc....', '...cccccccccc...', '..cccccccccccc..', '..CCCCccccCCCC..', '......cccc......', '......cccc......', '......cccc......', '......CCCC......'],
   down: ['......cccc......', '......cccc......', '......cccc......', '......cccc......', '..cccccccccccc..', '..CccccccccccC..', '...CccccccccC...', '....CccccccC....', '.....CccccC.....', '......CccC......', '.......CC.......'],
-  sneak: ['.......wwww.....', '.......wwww.....', '.......wwww.....', '.......nwwn.....', '....wwwwww......', '...wwwwwwww.....', '..www.wwwwww....', '..ww..wwww.ww...', '......wwww......', '....wwwwwww.....', '...www...www....', '...ww.....ww....', '..www....www....'],
+  sneak: ['............wwwww.......', '...........wwwwwww......', '...........wwwwwww......', '...........wwwwwww......', '......wwwwwwwwwww.......', '.....wwwwwwwwwww........', '....wwwwwwwwwwwwww......', '....wwwwwwwwww.wwww.....', '....wwwwwwwww...www.....', '....wwwwwwww............', '...wwwwwwwwwwww.........', '...wwww...wwwwww........', '...wwww.....wwww........', '....wwww....www.........', '.....www....www.........', '....wwww....wwww........', '........................', '..nnnnnnnnnnnnnnnnnnnn..'],
   dismount: ['..........ww....', '..........www...', '..wwwwwwwwwwww..', '..wwwwwwwwwwwww.', '..wwwwwwwwwwww..', '..........www...', '..........ww....', '................', '..bbbbbbbbbb....', '.bbbbbbbbbbbb...', '.BB........BB...', '.BB........BB...'],
   pause: ['...www....www...', '...www....www...', '...www....www...', '...www....www...', '...www....www...', '...www....www...', '...www....www...', '...www....www...', '...www....www...', '...nnn....nnn...'],
   tip: ['.....yyyyyy.....', '....yyWWyyyy....', '...yyWyyyyyyy...', '...yWyyyyyyyy...', '...yyyyyyyyyy...', '...yyyyyyyyyy...', '....yyyyyyyy....', '.....yyyyyy.....', '......yyyy......', '......SSSS......', '......ssss......', '......SSSS......', '.......ss.......'],
@@ -20,7 +20,7 @@ const ART: Record<string, string[]> = {
   fs: ['wwwww......wwwww', 'wwwww......wwwww', 'ww............ww', 'ww............ww', 'ww............ww', '................', '................', 'ww............ww', 'ww............ww', 'ww............ww', 'wwwww......wwwww', 'nnnnn......nnnnn'],
   eye: ['.....wwwwww.....', '...wwwwwwwwww...', '..wwwwkkkkwwww..', '.wwwwkkcckkwwww.', '.wwwwkkcckkwwww.', '..wwwwkkkkwwww..', '...wwwwwwwwww...', '.....nnnnnn.....'],
   players: ['...ww......ww...', '..wwww....wwww..', '..wwww....wwww..', '...ww......ww...', '.wwwwww..wwwwww.', 'wwwwwwwwwwwwwwww', 'wwwwwwwwwwwwwwww', 'nnnnnnnnnnnnnnnn'],
-  attack: ['............ssss', '...........sWsSs', '..........sWsSs.', '.........sWsSs..', '........sWsSs...', '.......sWsSs....', '......sWsSs.....', '.bb..sWsSs......', '..bbsWsSs.......', '...bbsSs........', '...bbbs.........', '..bbybbb........', '.bb...bbb.......', '.b.....bb.......'],
+  attack: ['........................', '.....................ss.', '....................sWS.', '...................sWS..', '..................sWS...', '.................sWS....', '................sWS.....', '...............sWS......', '..............sWS.......', '.............sWS........', '............sWS.........', '...........sWS..........', '..........sWS...........', '...o.....sWS............', '..YyY...sWS.............', '...YyY.sWS..............', '....YyYWS...............', '.....YyY................', '....BbYyY...............', '...BbB.Yyo..............', '..BbB...Yy..............', '.ybB....................', '.YY.....................', '........................'],
   use: ['.....ww.........', '.....ww.ww......', '.....ww.ww.ww...', '.....ww.ww.ww...', '.....ww.ww.ww...', '..ww.wwwwwwww...', '..wwwwwwwwwww...', '..wwwwwwwwwww...', '...wwwwwwwwww...', '....wwwwwwwn....', '.....wwwwwn.....', '.....nnnnn......'],
   swap: ['..........ww....', '..........www...', '..wwwwwwwwwwww..', '..wwwwwwwwwwwww.', '..nnnnnnnnwwww..', '..........wnn...', '................', '....ww..........', '...www..........', '..wwwwwwwwwwww..', '.wwwwwwwwwwwww..', '..wwwwnnnnnnnn..', '...nnw..........'],
   bag: ['......kkkk......', '.....kkkkkk.....', '.....kk..kk.....', '...bbbbbbbbbb...', '..bbbbbbbbbbbb..', '..bBBBBBBBBBBb..', '..bbbbyyyybbbb..', '..bbbbyYYybbbb..', '..bbbbbyybbbbb..', '..bbbbbbbbbbbb..', '..bbbbbbbbbbbb..', '..BBBBBBBBBBBB..', '...BBBBBBBBBB...'],
@@ -75,22 +75,21 @@ const cache = new Map<string, HTMLCanvasElement>();
 export function icon(name: string, size?: number, cls = ''): HTMLCanvasElement {
   let src = cache.get(name);
   if (!src) {
-    const rows = ART[name] ?? ART.all;
+    const rows = ART[name] ?? ART.all, N = rows[0].length > 16 ? 24 : 16;
     src = document.createElement('canvas');
-    src.width = src.height = 16;
-    const x = src.getContext('2d')!;
-    const dy = Math.floor((16 - rows.length) / 2);
-    rows.forEach((row, y) => {
-      for (let i = 0; i < Math.min(16, row.length); i++) {
-        const col = PAL[row[i]];
-        if (col) { x.fillStyle = col; x.fillRect(i, y + dy, 1, 1); }
-      }
-    });
+    src.width = src.height = N;
+    const x = src.getContext('2d')!, dy = Math.floor((N - rows.length) / 2), at = (i: number, j: number): string | undefined => PAL[rows[j - dy]?.[i] ?? ''];
+    // all of them stand in the same light, and have the same thin dark line round them
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const c = at(i, j);
+      if (c) { x.fillStyle = c; x.fillRect(i, j, 1, 1); if (!at(i, j + 1)) { x.fillStyle = 'rgba(40,24,12,0.3)'; x.fillRect(i, j, 1, 1); } else if (!at(i, j - 1) || !at(i - 1, j)) { x.fillStyle = 'rgba(255,255,255,0.22)'; x.fillRect(i, j, 1, 1); } }
+      else if (at(i - 1, j) || at(i + 1, j) || at(i, j - 1) || at(i, j + 1)) { x.fillStyle = 'rgba(21,16,12,0.9)'; x.fillRect(i, j, 1, 1); }
+    }
     cache.set(name, src);
   }
   const c = document.createElement('canvas');
-  c.width = c.height = 16;
-  c.className = `pix icon${cls ? ` ${cls}` : ''}`;
+  c.width = c.height = src.width;
+  c.className = `pix icon${src.width > 16 ? ' big' : ''}${cls ? ` ${cls}` : ''}`;
   c.setAttribute('aria-hidden', 'true');
   c.getContext('2d')!.drawImage(src, 0, 0);
   if (size) { c.style.width = `${size}px`; c.style.height = `${size}px`; }

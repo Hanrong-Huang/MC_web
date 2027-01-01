@@ -52,152 +52,144 @@ export class Sheet {
 
 const INK = hex('#15100c'), RUST: C[] = [hex('#7a4126'), hex('#6e3a24'), hex('#4b3329'), hex('#8c4f2c')], IRON = hex('#4a4540');
 
-/** one plank: long grain, a lit upper edge, a dark lower one, now and then a knot or a crack */
+/** light falls from the upper left: what faces it is this much brighter, what turns away this much darker */
+const LIT = 1.26, SHADE = 0.68;
+
+/** one plank: long calm grain, a lit upper edge, a dark lower one, now and then a knot */
 function plank(s: Sheet, x0: number, y0: number, w: number, h: number, base: C, seed: number, wear = 1): void {
-  const tone = 0.9 + hash(seed, 1, 3) * 0.2;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const g = soft((x + seed * 31) / 17, (y + seed * 7) * 0.9, seed), f = hash((x + (y & 1) * 2) >> 2, y, seed);
-    let k = tone * (0.8 + g * 0.36) * (f > 0.86 ? 0.86 : f < 0.07 ? 1.13 : 1);
-    if (y === 0) k *= 1.22; else if (y === h - 1) k *= 0.62; else if (y === h - 2) k *= 0.86;
-    if (wear && soft((x + seed * 5) / 9, y / 4, seed + 50) > 0.8) k *= 1.12;
-    s.set(x0 + x, y0 + y, base, k);
+  const tone = 0.95 + hash(seed, 1, 3) * 0.1;
+  for (let y = 0; y < h; y++) {
+    const line = 0.95 + hash(y, seed, 4) * 0.1; // a year of the tree
+    for (let x = 0; x < w; x++) {
+      const g = soft((x + seed * 31) / 26, (y + seed * 7) * 0.7, seed), f = hash((x + (y & 1) * 3) >> 3, y, seed);
+      let k = tone * line * (0.9 + g * 0.18) * (f > 0.95 ? 0.9 : 1) * (1.05 - 0.1 * y / h);
+      if (y === 0) k *= 1.2; else if (y === h - 1) k *= 0.6; else if (y === h - 2) k *= 0.88;
+      if (wear && soft((x + seed * 5) / 14, y / 5, seed + 50) > 0.86) k *= 1.07;
+      s.set(x0 + x, y0 + y, base, k);
+    }
   }
-  if (w > 26 && hash(seed, 2, 9) > 0.45) { // a knot
-    const kx = x0 + 8 + Math.floor(hash(seed, 3, 9) * (w - 16)), ky = y0 + (h >> 1);
-    for (let y = -2; y <= 2; y++) for (let x = -4; x <= 4; x++) { const d = Math.hypot(x / 2, y); if (d < 2.2 && y0 + y + (h >> 1) > y0 && y + (h >> 1) < h - 1) s.mul(kx + x, ky + y, d < 0.8 ? 0.55 : d < 1.5 ? 1.12 : 0.82); }
-  }
-  if (w > 30 && hash(seed, 4, 9) > 0.5) { // a crack running in from one end
-    const left = hash(seed, 5, 9) > 0.5, n = 6 + Math.floor(hash(seed, 6, 9) * 14); let y = y0 + 2 + Math.floor(hash(seed, 7, 9) * Math.max(1, h - 5));
-    for (let i = 0; i < n; i++) { if (hash(i, seed, 8) > 0.8) y += hash(i, seed, 2) > 0.5 ? 1 : -1; const x = left ? x0 + i : x0 + w - 1 - i; s.mul(x, y, 0.45); s.mul(x, y + 1, 1.15); }
+  if (w > 60 && h > 9 && hash(seed, 2, 9) > 0.62) { // a knot: two rings and a dark heart
+    const kx = x0 + 10 + Math.floor(hash(seed, 3, 9) * (w - 20)), ky = y0 + (h >> 1);
+    for (let y = -2; y <= 2; y++) for (let x = -5; x <= 5; x++) { const d = Math.hypot(x / 2.2, y); if (d < 2.3) s.mul(kx + x, ky + y, d < 0.7 ? 0.62 : d < 1.4 ? 1.06 : 0.86); }
   }
 }
-function nail(s: Sheet, x: number, y: number): void { s.set(x, y, hex('#a08c74')); s.set(x + 1, y, hex('#5d5046')); s.set(x, y + 1, hex('#5d5046')); s.set(x + 1, y + 1, INK); s.over(x, y + 2, RUST[1], 0.55); s.over(x + 1, y + 2, RUST[1], 0.35); }
+function nail(s: Sheet, x: number, y: number): void { s.set(x, y, hex('#b29a7c')); s.set(x + 1, y, hex('#75624f')); s.set(x, y + 1, hex('#75624f')); s.set(x + 1, y + 1, hex('#2a1f17')); }
 
-/** worn boards with rusty corners */
-function board(w: number, h: number, seed: number, base = hex('#4a3829')): Sheet {
-  const s = new Sheet(w, h);
-  let y = 0, i = 0;
-  while (y < h) {
-    let ph = 11 + Math.floor(hash(i, seed, 1) * 6); if (h - y - ph < 8) ph = h - y;
-    const l = Math.floor(hash(i, seed, 2) * 2.6), r = Math.floor(hash(i, seed, 3) * 2.6);
-    plank(s, l, y, w - l - r, ph, base, seed * 13 + i);
-    y += ph; i++;
+/** the frame round a panel: a raised strip, lit on two sides, with a fine groove inside it */
+function strip(s: Sheet, c: C, n: number, seed: number): void {
+  const { w, h } = s;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const e = Math.min(x, y, w - 1 - x, h - 1 - y); if (e > n + 1) continue;
+    if (e > n) { s.mul(x, y, x - n - 1 === e - n - 1 + 0 || y === e ? 0.72 : 0.84); continue; } // its shadow on what it frames
+    const up = y === e && x >= e && x <= w - 1 - e, left = x === e && y >= e && y <= h - 1 - e, along = up || y === h - 1 - e ? x : y;
+    const k = (0.95 + soft(along / 24, e, seed) * 0.12) * (e === 1 ? (up || left ? LIT : 0.86) : e === n ? (up || left ? 0.74 : 1.14) : 1);
+    s.set(x, y, c, k);
   }
-  // ends of the boards are chipped
-  for (let q = 0; q < h; q++) { if (hash(q, seed, 20) > 0.82) s.cut(Math.floor(hash(q, seed, 21) * 2), q); if (hash(q, seed, 22) > 0.82) s.cut(w - 1 - Math.floor(hash(q, seed, 23) * 2), q); }
+}
+
+/** worn boards in a frame, held at the corners by iron */
+function board(w: number, h: number, seed: number, base = hex('#4b3a2b')): Sheet {
+  const s = new Sheet(w, h), n = Math.max(1, Math.round(h / 15)), ph = h / n;
+  for (let i = 0; i < n; i++) { const y = Math.round(i * ph); plank(s, 0, y, w, Math.round((i + 1) * ph) - y, base, seed * 13 + i); }
+  // the light lies over the whole of it, brighter above and to the left
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) s.mul(x, y, 1.05 - 0.13 * (x / w * 0.4 + y / h * 0.6));
+  if (w > 40 && h > 24) strip(s, hex('#5d4733'), 3, seed);
+  for (const [x, y] of [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]]) s.cut(x, y);
   s.outline(INK);
-  // a worn frame of darker air just inside, so what is on it sits calmly
-  for (let x = 0; x < w; x++) for (let q = 1; q < 4; q++) { s.mul(x, q, 0.9); s.mul(x, h - 1 - q, 0.82); }
   if (w > 60 && h > 34) for (const [cx, cy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) corner(s, cx, cy, seed + cx * 3 + cy * 7);
   return s;
 }
-/** an iron corner: two arms, a rivet in each, more rust than iron */
+/** an iron corner: two arms of one length, a rivet in each, rust where the rain sat */
 function corner(s: Sheet, cx: number, cy: number, seed: number): void {
-  const L = 11 + Math.floor(hash(seed, 1, 60) * 4), M = 9 + Math.floor(hash(seed, 2, 60) * 3), T = 5;
-  const put = (x: number, y: number, c: C, k: number): void => s.set(cx ? s.w - 1 - x : x, cy ? s.h - 1 - y : y, c, k);
-  for (let y = 0; y < M; y++) for (let x = 0; x < L; x++) {
+  const L = 11, T = 5, put = (x: number, y: number, c: C, k: number): void => s.set(cx ? s.w - 1 - x : x, cy ? s.h - 1 - y : y, c, k);
+  for (let y = 0; y < L; y++) for (let x = 0; x < L; x++) {
     if (x >= T && y >= T) continue;
-    const end = x === L - 1 || y === M - 1 || (x >= T && y === T - 1) || (y >= T && x === T - 1);
-    if ((x === L - 1 && (y === 0 || y === T - 1)) || (y === M - 1 && (x === 0 || x === T - 1))) continue; // clipped tips
-    const r = soft(x / 3 + seed, y / 3, seed), c = r > 0.62 ? RUST[3] : r > 0.42 ? RUST[0] : r > 0.28 ? RUST[1] : IRON;
-    const lit = (cy ? y === T - 2 : y === 1) || (cx ? false : x === 1);
-    put(x, y, x === 0 || y === 0 || end ? INK : c, x === 0 || y === 0 || end ? 1 : (lit ? 1.25 : 0.95) * (hash(x, y, seed) > 0.85 ? 0.8 : 1));
+    if ((x === L - 1 && (y === 0 || y === T - 1)) || (y === L - 1 && (x === 0 || x === T - 1)) || (x === 0 && y === 0)) continue; // clipped tips
+    const ink = x === 0 || y === 0 || x === L - 1 || y === L - 1 || (x >= T && y === T - 1) || (y >= T && x === T - 1);
+    const r = soft(x / 4 + seed, y / 4, seed), c = r > 0.56 ? RUST[3] : r > 0.34 ? RUST[0] : IRON;
+    const up = (cy ? y === T - 2 : y === 1) || (cx ? x === T - 2 && y > 1 : x === 1);
+    put(x, y, ink ? INK : c, ink ? 1 : up ? LIT : 0.96);
   }
-  for (const [x, y] of [[L - 4, 2], [2, M - 4], [2, 2]]) { put(x, y, hex('#c08a5c'), 1); put(x + 1, y, INK, 1); put(x, y + 1, INK, 1); }
+  for (const [x, y] of [[L - 4, 2], [2, L - 4]]) put(x, y, hex('#d09a68'), 1);
 }
 
-/** waxed canvas: a visible weave, folds, stitches, a patch, and leather round the edge */
+/** waxed canvas: a fine weave, one soft fold, a hem of leather with even stitches */
 function cloth(w: number, h: number, seed: number): Sheet {
-  const s = new Sheet(w, h), base = hex('#4c4a37'), leather = hex('#5b3c26'), thread = hex('#b9a576'), T = 5;
-  const wob = (q: number, k: number): number => (soft(q / 7, k, seed) > 0.62 ? 1 : 0);
+  const s = new Sheet(w, h), base = hex('#4d4b38'), leather = hex('#5f4029'), thread = hex('#c0ab7a'), T = 5;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if (x < wob(y, 1) || x >= w - wob(y, 2) || y < wob(x, 3) || y >= h - wob(x, 4)) continue;
-    const e = Math.min(x, y, w - 1 - x, h - 1 - y);
-    if (e < T) { // the hem
-      const g = soft(x / 5, y / 5, seed + 9);
-      s.set(x, y, leather, (0.8 + g * 0.4) * (e === 1 ? 1.25 : e === T - 1 ? 0.62 : 1) * (hash(x, y, seed) > 0.93 ? 0.78 : 1));
-      continue;
-    }
-    const weave = (x + y) & 1 ? 1.05 : 0.95, warp = hash(x, 0, seed) > 0.8 ? 1.08 : 1, weft = hash(0, y, seed) > 0.8 ? 0.91 : 1;
-    const fold = 0.8 + soft(x / 34 + 3, y / 26, seed + 2) * 0.36, stain = soft(x / 13, y / 11, seed + 5) > 0.74 ? 0.9 : 1;
-    s.set(x, y, base, weave * warp * weft * fold * stain * (e < T + 2 ? 0.78 : 1));
+    const e = Math.min(x, y, w - 1 - x, h - 1 - y), lit = y === e || x === e;
+    if (e < T) { s.set(x, y, leather, (0.94 + soft((x + y) / 14, e, seed + 9) * 0.14) * (e === 1 ? (lit ? LIT : 0.84) : e === T - 1 ? 0.66 : 1)); continue; }
+    const weave = (x + y) & 1 ? 1.025 : 0.975, fold = 0.9 + soft(x / 46 + 3, y / 34, seed + 2) * 0.16;
+    s.set(x, y, base, weave * fold * (1.05 - 0.14 * (x / w * 0.4 + y / h * 0.6)) * (e === T ? 0.74 : e === T + 1 ? 0.88 : 1));
   }
+  for (const [x, y] of [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]]) s.cut(x, y);
   s.outline(INK);
-  const dash = (x: number, y: number, v: boolean, n: number): void => { if (n % 5 < 3) { s.over(x, y, thread, n % 5 === 2 ? 0.55 : 0.85); s.mul(v ? x + 1 : x, v ? y : y + 1, 0.7); } };
-  for (let x = 4; x < w - 4; x++) { dash(x, 2, false, x + seed); dash(x, h - 3, false, x + seed * 3); }
-  for (let y = 4; y < h - 4; y++) { dash(2, y, true, y + seed); dash(w - 3, y, true, y + seed * 2); }
-  if (w > 90 && h > 60) { // somebody mended it once
-    const pw = 22, ph = 17, px = Math.round(w * 0.36), py = 7;
-    for (let y = 0; y < ph; y++) for (let x = 0; x < pw; x++) { if ((x === 0 || x === pw - 1) && (y === 0 || y === ph - 1)) continue; const b = x === 0 || y === 0 || x === pw - 1 || y === ph - 1; s.set(px + x, py + y, hex('#5a573f'), (b ? 0.62 : (x + y) & 1 ? 1.03 : 0.93) * (0.88 + soft(x / 6, y / 5, seed) * 0.24)); }
-    for (let x = 2; x < pw - 2; x += 4) { s.set(px + x, py - 1, thread); s.set(px + x, py + 1, thread, 0.8); s.set(px + x + 1, py + ph, thread); s.set(px + x + 1, py + ph - 2, thread, 0.8); }
-    for (let y = 3; y < ph - 2; y += 4) { s.set(px - 1, py + y, thread); s.set(px + 1, py + y, thread, 0.8); s.set(px + pw, py + y, thread); s.set(px + pw - 2, py + y, thread, 0.8); }
-  }
+  const dash = (x: number, y: number, n: number): void => { const k = n % 5; if (k < 3) s.over(x, y, thread, 0.72); };
+  for (let x = 6; x < w - 6; x++) { dash(x, 2, x - 6); dash(x, h - 3, x - 6); }
+  for (let y = 6; y < h - 6; y++) { dash(2, y, y - 6); dash(w - 3, y, y - 6); }
   return s;
 }
 
-/** a page out of a notebook: fibres, browned edges, one torn side, and the holes where it was bound */
+/** a page out of a notebook: browned edges, one torn side, and the holes where it was bound */
 function paper(w: number, h: number, seed: number, pin = false): Sheet {
-  const s = new Sheet(w, h), base = hex('#cdbb8f');
-  const tear = (q: number, k: number, d: number): number => Math.floor(soft(q / 5, k, seed) * d * 0.7 + hash(q >> 1, k, seed) * d * 0.5);
-  const L = (y: number): number => tear(y, 1, 5), R = (y: number): number => tear(y, 2, 2.4), U = (x: number): number => tear(x, 3, 1.8), D = (x: number): number => tear(x, 4, 3.4);
-  const fold = Math.round(w * (0.46 + hash(seed, 1, 1) * 0.12));
+  const s = new Sheet(w, h), base = hex('#d3c298');
+  const tear = (q: number, k: number, d: number): number => Math.floor(soft(q / 7, k, seed) * d);
+  const L = (y: number): number => tear(y, 1, 4), D = (x: number): number => tear(x, 4, 2.4);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const l = x - L(y), r = w - 1 - R(y) - x, u = y - U(x), d = h - 1 - D(x) - y, e = Math.min(l, r, u, d);
+    const l = x - L(y), d = h - 1 - D(x) - y, e = Math.min(l, w - 1 - x, y, d);
     if (e < 0) continue;
-    let k = 0.93 + soft(x / 21, y / 16, seed + 3) * 0.11 + (hash(x, y, seed) - 0.5) * 0.05;
-    if (hash(x >> 1, y, seed + 6) > 0.975) k *= 0.88;                       // fibres
-    if (e < 9) k *= 0.8 + 0.2 * Math.min(1, (e + soft(x / 6, y / 6, seed + 8) * 5) / 9); // years of thumbs
-    if (x === fold) k *= 0.92; else if (x === fold + 1) k *= 1.04;
-    s.set(x, y, e === 0 ? hex('#e9ddb8') : base, e === 0 ? 0.98 : k);
+    let k = 0.96 + soft(x / 30, y / 22, seed + 3) * 0.07 + (hash(x, y, seed) - 0.5) * 0.022;
+    if (e < 7) k *= 0.86 + 0.14 * Math.min(1, (e + soft(x / 9, y / 9, seed + 8) * 3) / 7); // years of thumbs
+    s.set(x, y, e === 0 ? hex('#ecdfba') : base, e === 0 ? 0.97 : k);
   }
-  if (w > 80 && h > 50) { const cx = w * 0.8, cy = h * 0.74, rr = 11 + hash(seed, 9, 1) * 5; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const q = Math.abs(Math.hypot(x - cx, y - cy) - rr); if (q < 1.1 && soft(x / 5, y / 5, seed) > 0.3) s.mul(x, y, 0.88); } } // where a cup stood
+  for (const [x, y] of [[w - 1, 0], [w - 1, h - 1 - D(w - 1)]]) s.cut(x, y);
   const edge: number[] = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!s.on(x, y) && (s.on(x, y - 1) || s.on(x - 1, y))) edge.push(x, y);
-  for (let i = 0; i < edge.length; i += 2) s.set(edge[i], edge[i + 1], INK, 1, 150); // its thin shadow
-  for (let y = 9; y < h - 6; y += 13) for (const [x, q] of [[6, y], [7, y], [6, y + 1], [7, y + 1]]) s.set(x, q, hex('#3a2c1e'));
-  if (pin) { const x = w >> 1; for (const [a, b, c] of [[0, 1, '#d08a4c'], [1, 1, '#a4592c'], [0, 2, '#a4592c'], [1, 2, '#6b3519'], [-1, 2, '#6b3519'], [2, 2, '#3a1f10'], [0, 3, '#3a1f10'], [1, 3, '#3a1f10']] as [number, number, string][]) s.set(x + a, b, hex(c)); }
+  for (let i = 0; i < edge.length; i += 2) s.set(edge[i], edge[i + 1], INK, 1, 130); // its thin shadow
+  const holes = Math.max(1, Math.floor((h - 8) / 14)), gap = h / holes;
+  for (let i = 0; i < holes; i++) { const y = Math.round(gap * (i + 0.5)) - 1; for (const [x, q, c] of [[6, y, '#33261a'], [7, y, '#4a3826'], [6, y + 1, '#4a3826'], [7, y + 1, '#8f7a54']] as [number, number, string][]) s.set(x, q, hex(c)); }
+  if (pin) { const x = w >> 1; for (const [a, b, c] of [[0, 1, '#dc9a5a'], [1, 1, '#b0622f'], [0, 2, '#b0622f'], [1, 2, '#7a3d1c'], [-1, 2, '#7a3d1c'], [2, 2, '#4a2712'], [0, 3, '#4a2712'], [1, 3, '#4a2712']] as [number, number, string][]) s.set(x + a, b, hex(c)); }
   return s;
 }
 
-const TONES: Record<string, C> = { wood: hex('#6a5038'), moss: hex('#6a5038'), copper: hex('#7e4a2a'), rust: hex('#6b3024'), off: hex('#3f362e'), sign: hex('#6a5038') };
-/** something to press: a single plank with a nail at each end. 'moss' is the same wood under flaking green paint. */
+const TONES: Record<string, C> = { wood: hex('#6b523a'), moss: hex('#6b523a'), copper: hex('#84502d'), rust: hex('#733627'), off: hex('#3f362d'), sign: hex('#6b523a') };
+/** something to press: a single plank on a dark lip, a nail at each end. 'moss' is the same wood under green paint. */
 function key(w: number, h: number, seed: number, tone: string): Sheet {
-  const s = new Sheet(w, h), lip = 2, base = TONES[tone] ?? TONES.wood, point = tone === 'sign' || tone === 'sign-on';
-  plank(s, 0, 0, w, h - lip, tone === 'sign-on' ? TONES.copper : base, seed, 1);
-  for (let x = 0; x < w; x++) for (let y = h - lip; y < h; y++) s.set(x, y, base, 0.42);
-  if (tone === 'moss') for (let y = 0; y < h - lip; y++) for (let x = 0; x < w; x++) {
-    const flake = soft((x + seed) / 5, y / 2.6, seed + 1) * 0.7 + hash(x >> 1, y, seed) * 0.3, e = Math.min(x, y, w - 1 - x, h - lip - 1 - y);
-    if (flake < 0.72 - (e < 3 ? 0.2 : 0)) s.set(x, y, hex('#58622f'), (0.84 + soft(x / 15, y, seed) * 0.26) * (y === 0 ? 1.2 : y === h - lip - 1 ? 0.7 : 1));
+  const s = new Sheet(w, h), lip = tone === 'off' ? 1 : 2, base = tone === 'sign-on' ? TONES.copper : TONES[tone] ?? TONES.wood, point = tone === 'sign' || tone === 'sign-on', body = h - lip;
+  plank(s, 0, 0, w, body, base, seed, 1);
+  for (let x = 0; x < w; x++) for (let y = body; y < h; y++) s.set(x, y, base, 0.44);
+  if (tone === 'moss') for (let y = 0; y < body; y++) for (let x = 0; x < w; x++) {
+    const e = Math.min(x, y, w - 1 - x, body - 1 - y), bare = soft((x + seed * 9) / 7, y / 2.4, seed + 1) > (e < 2 ? 0.62 : 0.84);
+    if (!bare) s.set(x, y, hex('#5d6833'), (0.94 + soft(x / 22, y * 0.7, seed) * 0.12) * (1.06 - 0.12 * y / body));
   }
-  // corners knocked off, ends a little uneven
+  // a bevel: light above and to the left, shade below and to the right
+  for (let x = 1; x < w - 1; x++) { s.mul(x, 1, LIT); s.mul(x, body - 1, SHADE + 0.1); }
+  for (let y = 2; y < body - 1; y++) { s.mul(1, y, 1.14); s.mul(w - 2, y, 0.8); }
   for (const [x, y] of [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]]) s.cut(x, y);
-  for (let y = 1; y < h - 1; y++) { if (hash(y >> 1, seed, 31) > 0.7) s.cut(0, y); if (hash(y >> 1, seed, 32) > 0.7) s.cut(w - 1, y); }
   if (point) { const m = (h - 1) / 2, n = Math.min(9, h / 2.4); for (let y = 0; y < h; y++) { const c = Math.round(Math.abs(y - m) / m * n); for (let i = 0; i < c; i++) s.cut(w - 1 - i, y); } }
   s.outline(INK);
-  if (w > 34 && h > 14) { const y = (h - lip) / 2 - 1 | 0; nail(s, 3, y + (seed % 3) - 1); if (!point) nail(s, w - 5, y - (seed % 3) + 1); }
+  if (w > 34 && h > 14 && tone !== 'off') { const y = (body >> 1) - 1; nail(s, 4, y); if (!point) nail(s, w - 6, y); }
   return s;
 }
 
 /** a pocket sewn into the canvas, seen from in front */
 function pocket(n: number, seed: number, h = n, ready = false): Sheet {
-  const s = new Sheet(n, h), base = hex(ready ? '#3c4a26' : '#2a271d'), thread = hex(ready ? '#a9b86a' : '#8d7d58');
+  const s = new Sheet(n, h), base = hex(ready ? '#3f4d28' : '#2b281e'), thread = hex(ready ? '#b4c272' : '#94835c');
   for (let y = 0; y < h; y++) for (let x = 0; x < n; x++) {
     const e = Math.min(x, y, n - 1 - x, h - 1 - y);
-    if (e === 0 && hash(x + y, seed, 3) > 0.9) continue;
-    s.set(x, y, e === 0 ? hex('#16130d') : base, e === 0 ? 1 : ((x + y) & 1 ? 1.06 : 0.94) * (0.86 + soft(x / 6, y / 6, seed) * 0.3) * (y < 3 ? 0.66 : x === 1 ? 0.8 : y === h - 2 || x === n - 2 ? 1.4 : 1));
+    s.set(x, y, e === 0 ? hex('#16130d') : base, e === 0 ? 1 : ((x + y) & 1 ? 1.03 : 0.97) * (0.94 + soft(x / 9, y / 9, seed) * 0.1) * (y === 1 ? 0.62 : y === 2 || x === 1 ? 0.8 : y === h - 2 || x === n - 2 ? 1.34 : 1));
   }
-  for (let x = 2 + (seed % 2); x < n - 2; x += 3) s.over(x, h - 2, thread, hash(x, seed, 1) > 0.15 ? 0.8 : 0.1);
-  for (let y = 3 + (seed % 2); y < h - 2; y += 3) { s.over(1, y, thread, 0.42); s.over(n - 2, y, thread, 0.6); }
+  for (const [x, y] of [[0, 0], [n - 1, 0], [0, h - 1], [n - 1, h - 1]]) s.cut(x, y);
+  for (let x = 3; x < n - 3; x += 3) s.over(x, h - 2, thread, 0.6);
   return s;
 }
-/** a belt for what is at hand */
+/** a belt for what is at hand: smooth leather, a line of thread along each edge */
 function belt(w: number, h: number, seed: number): Sheet {
-  const s = new Sheet(w, h), base = hex('#4b3222');
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if ((y === 0 && soft(x / 6, 1, seed) > 0.75) || (y === h - 1 && soft(x / 6, 2, seed) > 0.75)) continue;
-    s.set(x, y, base, (0.82 + soft(x / 9, y / 4, seed) * 0.4) * (y === 1 ? 1.3 : y >= h - 2 ? 0.7 : 1) * (hash(x, y, seed) > 0.94 ? 0.75 : 1));
-  }
+  const s = new Sheet(w, h), base = hex('#51371f'), thread = hex('#b89a68');
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) s.set(x, y, base, (0.93 + soft(x / 20, y / 7, seed) * 0.16) * (1.07 - 0.16 * y / h) * (y === 1 ? LIT : y === h - 2 ? SHADE : 1));
+  for (const [x, y] of [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]]) s.cut(x, y);
   s.outline(INK);
+  if (h > 16) for (let x = 4; x < w - 4; x++) if (x % 4 < 2) { s.over(x, 2, thread, 0.42); s.over(x, h - 3, thread, 0.3); }
   return s;
 }
 
@@ -214,7 +206,7 @@ function stuffOf(e: Element): string {
     if (HAS(e, 'book-panel')) return 'paper';
     return HAS(e, 'main-panel') ? 'cloth' : 'board';
   }
-  if (HAS(e, 'tb') || HAS(e, 'map-btn')) return HAS(e, 'on') ? 'copper' : 'wood';
+  if (HAS(e, 'tb') || HAS(e, 'map-btn')) return HAS(e, 'on') ? 'copper' : HAS(e, 'tb-jump') ? 'moss' : 'wood'; // (jump is the green one: found at a glance)
   if (HAS(e, 'world-info') || HAS(e, 'minimap')) return 'off';
   if (HAS(e, 'opt-tab')) return HAS(e, 'on') ? 'copper' : '';
   if (HAS(e, 'seg-btn')) return HAS(e, 'on') ? 'moss' : '';
