@@ -33,14 +33,14 @@ export abstract class Instruments extends Synth {
       case 'air': this.pad(at, f, n.v, n.d, to); break;
       case 'bass': this.bass(at, f, n.v, n.d, to); break;
       case 'drone': this.drone(at, f, n.v, n.d, to); break;
-      case 'harp': this.harp(at, f, n.v, n.d, to, pan); break;
+      case 'harp': case 'zheng': this.harp(at, f, n.v, n.d, to, pan); break;
       case 'guzheng': this.harp(at, f, n.v, n.d, to, pan); break;
       case 'pizz': this.harp(at, f, n.v, 0.05, to, pan); break;
       case 'musicbox': this.musicbox(at, f, n.v, to, pan); break;
-      case 'flute': case 'dizi': this.flute(at, f, n.v, n.d, to, pan, false); break;
-      case 'ocarina': case 'xiao': this.flute(at, f, n.v, n.d, to, pan, true); break;
+      case 'flute': case 'dizi': case 'qudi': this.flute(at, f, n.v, n.d, to, pan, false); break;
+      case 'ocarina': case 'xiao': case 'dongxiao': this.flute(at, f, n.v, n.d, to, pan, true); break;
       case 'strings': this.strings(at, f, n.v, n.d, to, pan); break;
-      case 'fiddle': this.strings(at, f, n.v * 1.8, n.d, to, pan); break;
+      case 'fiddle': case 'erhu': this.strings(at, f, n.v * 1.8, n.d, to, pan); break;
       case 'cello': this.cello(at, f, n.v, n.d, to, pan); break;
       case 'tom': this.tom(at, f, n.v, to); break;
       case 'kalimba': this.kalimba(at, f, n.v, to, pan); break;

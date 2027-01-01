@@ -21,7 +21,7 @@ import type { Inst } from './AudioMusic';
 
 /** A folder of notes under public/audio. */
 export type SampledInst = 'piano' | 'harp' | 'cello' | 'strings' | 'flute' | 'pad' | 'choir' | 'horn' | 'basses' | 'celli' | 'spic' | 'trem'
-  | 'clarinet' | 'oboe' | 'ocarina' | 'glass' | 'bell' | 'celesta' | 'kalimba' | 'zither' | 'brass' | 'chimes' | 'drums' | 'metal' | 'clock' | 'rift';
+  | 'clarinet' | 'oboe' | 'ocarina' | 'glass' | 'bell' | 'celesta' | 'kalimba' | 'zither' | 'zheng' | 'dongxiao' | 'qudi' | 'erhu' | 'brass' | 'chimes' | 'drums' | 'metal' | 'clock' | 'rift';
 /** An ambience loop or one-shot (public/audio/amb). */
 export type LoopName = 'rain' | 'roof' | 'surf' | 'fire' | 'wind' | 'canopy' | 'stream' | 'cave' | 'deep' | 'embers' | 'citywind' | 'wave1' | 'wave2' | 'wave3';
 type State = 'idle' | 'loading' | 'ready' | 'failed';
@@ -54,6 +54,10 @@ const SPECS: Record<SampledInst, Spec> = {
   celesta: { notes: [84, 91, 96] },
   kalimba: { notes: [66, 71, 75, 78] },
   zither: { notes: [47, 54, 61, 68, 73, 78, 83] },
+  zheng: { notes: [38, 45, 50, 55, 57, 60, 62, 67, 72, 74, 79, 86], cents: [-6, 9, 11, 8, 8, 16, -4, 20, 2, 9, 10, 27] },
+  dongxiao: { notes: [60, 62, 67, 69, 71, 72, 74, 81], cents: [20, 4, 4, 17, -10, 45, 31, -39] },
+  qudi: { notes: [69, 71, 73, 74, 76, 78, 79], cents: [-5, -11, -20, -6, 2, -16, 32] },
+  erhu: { notes: [62, 67, 69, 72, 74, 76, 79, 81], cents: [-10, 6, 10, 16, 22, 1, 4, 25] },
   brass: { notes: [41, 46, 53, 58, 65] },
   chimes: { notes: [62, 74] },
   clock: { notes: [], hits: ['wood1', 'wood2', 'anvil'] },
@@ -95,6 +99,11 @@ const VOICES: Partial<Record<Inst, Voicing>> = {
   flute: { from: 'flute', gain: 0.8, lp: 6500, bowed: true },
   xiao: { from: 'flute', gain: 0.78, lp: 2800, shift: 7, bowed: true, atk: 0.13, rel: 0.32 },     // end-blown bamboo: dark and breathy
   dizi: { from: 'flute', gain: 0.52, lp: 7000, peak: [2600, 1.2, 3], shift: -5, bowed: true, atk: 0.035, rel: 0.14 },
+  // the ink landscape's own: a real guzheng, xiao, qudi and erhu, as they were recorded
+  zheng: { from: 'zheng', gain: 0.38, lp: 9000, vib: 14, ring: 1.1 },
+  dongxiao: { from: 'dongxiao', gain: 0.44, lp: 6500, bowed: true, atk: 0.1, rel: 0.34 },
+  qudi: { from: 'qudi', gain: 0.34, lp: 8000, bowed: true, atk: 0.03, rel: 0.16 },
+  erhu: { from: 'erhu', gain: 0.3, lp: 5200, bowed: true, atk: 0.09, rel: 0.26 },
   clarinet: { from: 'clarinet', gain: 0.5, lp: 5200, bowed: true, atk: 0.07, rel: 0.22 },
   oboe: { from: 'oboe', gain: 0.42, lp: 6000, bowed: true, atk: 0.05, rel: 0.2 },
   ocarina: { from: 'ocarina', gain: 0.92, lp: 5000, bowed: true, atk: 0.05, rel: 0.18 },

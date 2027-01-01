@@ -20,7 +20,7 @@ import { HOME, MIRROR, broad, chordAt, inBars } from '../../src/rifts/audio/harm
 import type { Tune } from '../../src/rifts/audio/harmony';
 import { RiftAudio } from '../../src/rifts/audio/index';
 import type { BossMood, Mood, Where } from '../../src/rifts/audio/index';
-import { BRUSH, INK, WATER } from '../../src/rifts/audio/ink';
+import { BRUSH, INK } from '../../src/rifts/audio/ink';
 import { NetherAudio } from '../../src/rifts/audio/nether';
 import { LEADS, NETHER, NETHER_CHORDS } from '../../src/rifts/audio/netherTheme';
 import type { Now, Spot, Theme } from '../../src/rifts/audio/theme';
@@ -33,7 +33,7 @@ const WHITE = [0, 2, 4, 5, 7, 9, 11], FIVE = [0, 2, 4, 7, 9], MINOR = [0, 2, 4, 
 
 // 1. the rules of a tune (a waltz's beat is longer than theirs: every one of its counts)
 const tunes: Record<string, [Tune, number]> = {
-  call: [CALL, 1], reply: [REPLY, 1], brush: [BRUSH, 1], water: [WATER, 1], winding: [WINDING, 1], strikes: [STRIKES, 1], weights: [WEIGHTS, 1],
+  call: [CALL, 1], reply: [REPLY, 1], brush: [BRUSH, 1], winding: [WINDING, 1], strikes: [STRIKES, 1], weights: [WEIGHTS, 1],
   waltz: [WALTZ_IN_FOUR, 1], chimes: [inBars(CHIMES, 3, 4), 1],
 };
 for (const [name, [t, short]] of Object.entries(tunes)) {
@@ -49,7 +49,7 @@ for (const [name, [t, short]] of Object.entries(tunes)) {
     }
   }));
 }
-for (const [name, t] of [['brush', BRUSH], ['water', WATER], ['waltz', WALTZ]] as const) ok(t.every((b) => b.every((x) => FIVE.includes(mod12(x.m)))), `${name} leaves the five notes`);
+for (const [name, t] of [['brush', BRUSH], ['waltz', WALTZ]] as const) ok(t.every((b) => b.every((x) => FIVE.includes(mod12(x.m)))), `${name} leaves the five notes`);
 const lasting = (a: Tune[number][number], b: Tune[number][number]): number => Math.min(a.at + a.d, b.at + b.d) - Math.max(a.at, b.at);
 // call and mirror together never make a semitone that lasts
 CALL.forEach((bar, n) => bar.forEach((a) => bar.forEach((b) => { if (lasting(a, b) > 0.6) ok(![1, 11].includes(mod12(a.m - (MIRROR - b.m))), `bar ${n + 1}: the two halves rub`); })));
@@ -287,7 +287,7 @@ for (const id of ['city', 'ink', 'clock', 'giant'] as Where[]) {
     ok(voices(h) <= 44, `patch, ${JSON.stringify(m)}: ${voices(h)} voices at once`);
     return h;
   };
-  const tellsBy: Inst[][] = [['guzheng'], ['cello'], ['harp', 'fiddle', 'flute'], ['musicbox']];
+  const tellsBy: Inst[][] = [['zheng'], ['cello'], ['harp', 'fiddle', 'flute'], ['musicbox']];
   tellsBy.forEach((by, tune) => { go(3, { tune, colour: 1 }); const h = go(14, { tune, colour: 1, foes: 2 }); ok(h.some((x) => by.includes(x.n.i)), `part of tune ${tune}: ${[...new Set(h.map((x) => x.n.i))].join(' ')}`); });
   const boss = (o: Partial<BossMood>): Partial<Mood> => ({ tune: 4, boss: { phase: 1, health: 1, x: 5, y: 0, z: 5, ...o } });
   go(6, { tune: 4 }); go(4, boss({ phase: 0, door: 0.8 }));
