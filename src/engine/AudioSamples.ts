@@ -21,7 +21,7 @@ import type { Inst } from './AudioMusic';
 
 /** A folder of notes under public/audio. */
 export type SampledInst = 'piano' | 'harp' | 'cello' | 'strings' | 'flute' | 'pad' | 'choir' | 'horn' | 'basses' | 'celli' | 'spic' | 'trem'
-  | 'clarinet' | 'oboe' | 'ocarina' | 'glass' | 'bell' | 'celesta' | 'kalimba' | 'zither' | 'brass' | 'chimes' | 'drums' | 'metal' | 'clock' | 'rift';
+  | 'clarinet' | 'oboe' | 'ocarina' | 'glass' | 'bell' | 'celesta' | 'kalimba' | 'zither' | 'brass' | 'chimes' | 'drums' | 'metal' | 'clock' | 'rift' | 'time';
 /** An ambience loop or one-shot (public/audio/amb). */
 export type LoopName = 'rain' | 'roof' | 'surf' | 'fire' | 'wind' | 'canopy' | 'stream' | 'cave' | 'deep' | 'embers' | 'citywind' | 'wave1' | 'wave2' | 'wave3';
 type State = 'idle' | 'loading' | 'ready' | 'failed';
@@ -62,7 +62,9 @@ const SPECS: Record<SampledInst, Spec> = {
   // (not the score's: what happens in a rift, src/rifts/audio/clips.ts)
   rift: { notes: [], hits: ['roar', 'fall', 'chain1', 'chain2', 'chain3', 'drip1', 'drip2',
     'hit-wood-1', 'hit-wood-2', 'hit-tile-1', 'hit-tile-2', 'hit-metal-1', 'hit-metal-2', 'hit-charged', 'hit-counter', 'boss-blow-1', 'boss-blow-2', 'boss-blow-3', 'boss-gate',
-    'courtyard-turn', 'clock-hand', 'clock-rewind', 'time-stop', 'time-hit', 'time-break', 'ink-brush', 'ink-splash', 'giant-spring', 'giant-block'] },
+    'courtyard-turn', 'clock-hand', 'clock-rewind', 'ink-brush', 'ink-splash', 'giant-spring', 'giant-block'] },
+  // (only where time can be stopped)
+  time: { notes: [], hits: ['stop', 'hit', 'break'] },
 };
 /** loop length in seconds: each file repeats its own beginning at its end, folded back here */
 const LOOPS: Partial<Record<LoopName, number>> = { rain: 11.4, roof: 7.6, surf: 11.4, fire: 12.9, wind: 12, canopy: 12, stream: 12, cave: 14, deep: 12, embers: 12, citywind: 29.9 };
@@ -231,7 +233,7 @@ export class SampleBank {
     const seconds = new Map<number, Cut>();
     const take = async (path: string, keep: (c: Cut) => void): Promise<void> => {
       let c = await this.fetchCut(path);
-      if (this.mono && (k === 'piano' || k === 'rift')) c = this.fold(c);
+      if (this.mono && (k === 'piano' || k === 'rift' || k === 'time')) c = this.fold(c);
       bank.bytes += c.buf.length * c.buf.numberOfChannels * 4;
       keep(c);
     };

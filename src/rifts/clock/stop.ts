@@ -24,7 +24,7 @@ import { Pane } from './pane';
 import { TOP } from './plan';
 
 /** seconds it lasts, and how it goes on again */
-export const STILL = 3.75, GOES = 0.85;
+export const STILL = 3.8, GOES = 0.85;
 /** seconds: the clock has run down; the glass begins to give, this long before it goes */
 const DEAD = WEIGHT, BREAK = 0.24, RUN = [...TICKS, WEIGHT];
 /** how far out the dial is at time `t`: a jump to every tick, and hardly a creep between them */
@@ -60,7 +60,7 @@ export class Stop implements Feat {
   start(): void {
     this.t = this.heard = this.did = this.tick = 0; this.owed.clear();
     const run = this.run, p = run.player;
-    run.audio.wind('halt', 0.07, DEAD); run.sfx('freeze'); run.punch(0, 5); // (the picture draws in with the air)
+    run.audio.wind('halt', 0.07, DEAD); run.sfx('freeze', { in: TICKS[0] }); run.punch(0, 5); // (the picture draws in with the air)
     this.from.x = p.pos.x; this.from.y = p.pos.y + p.box.h * 0.55; this.from.z = p.pos.z;
     this.pane ??= new Pane(run.scene);
     // the dust in the air stops with it

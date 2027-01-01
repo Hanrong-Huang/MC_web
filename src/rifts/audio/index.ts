@@ -251,6 +251,7 @@ export class RiftAudio implements Guest {
     k.need(th.calm);
     k.need(th.fight);
     k.fetch('rift');
+    if (this.rolls) k.fetch('time');
   }
 
   private ask(): void {
@@ -525,7 +526,7 @@ export class RiftAudio implements Guest {
   /** Time runs back, or stands, or goes on, and the sound with it. False: there is no tape for that. */
   wind(w: Wind, k?: number, clear?: number): boolean { return this.kit?.wind(w, k, clear) ?? false; }
   /** Here time can be turned: the tape runs from now on. */
-  roll(): void { this.rolls = true; this.kit?.roll(); }
+  roll(): void { this.rolls = true; this.kit?.roll(); this.kit?.fetch('time'); }
   private rolls = false;
 
   private sound(name: RiftSfx, at: SfxAt): void {
@@ -559,10 +560,11 @@ export class RiftAudio implements Guest {
   /** Play a recording. False while it hasn't come. */
   private clip(k: Kit, c: Clip, vol: number, pan: number, lp: number, at: SfxAt, over = false): boolean {
     const i = ((this.turns.get(c) ?? Math.floor(Math.random() * c.files.length)) + 1 + (c.files.length > 2 && Math.random() < 0.4 ? 1 : 0)) % c.files.length, file = c.files[i];
-    if (!k.has(file, 'rift')) return false;
+    const set = c.set ?? 'rift';
+    if (!k.has(file, set)) return false;
     this.turns.set(c, i);
     const r = (n = 0): number => (Math.random() * 2 - 1) * n;
-    k.strike(file, 'rift', k.ctx.currentTime + Math.max(0.005, at.in ?? 0), gainOf(c.db + (c.each?.[i] ?? 0) + r(c.jitter)) * vol, over ? k.over : k.sfx, { pan, lp: Math.min(16000, lp), rate: Math.pow(2, (r(c.tune)) / 12) });
+    k.strike(file, set, k.ctx.currentTime + Math.max(0.005, at.in ?? 0), gainOf(c.db + (c.each?.[i] ?? 0) + r(c.jitter)) * vol, over ? k.over : k.sfx, { pan, lp: Math.min(16000, lp), rate: Math.pow(2, (r(c.tune)) / 12) });
     if (c.duck) k.duck(c.duck[0] * vol, c.duck[1], 0.8);
     return true;
   }
