@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { MobModels, type LimbSet } from '../../engine/MobModels';
 import { clamp01, damp, easeOut, reducedMotion, turnTo } from '../../engine/ease';
+import { wornBits } from '../../engine/Rattan';
+import { Woven, type Bones } from '../../engine/Woven';
 import { heldMesh } from '../../net/RemotePlayers';
 import type { Run } from './Run';
 
@@ -12,6 +14,7 @@ const SWING = [0.27, 0.27, 0.4];
 export class Body {
   private root: THREE.Group | null = null;
   private limbs!: LimbSet;
+  private woven!: Woven;
   private held = -1;
   private item: THREE.Object3D | null = null;
   private walk = 0;
@@ -32,7 +35,7 @@ export class Body {
     if (on && !this.root) {
       const b = new MobModels().player('#a8482f', '#4a3f38', '#3b2616', 11);
       this.root = new THREE.Group();
-      this.root.add(b.mesh); this.limbs = b.limbs;
+      this.root.add(b.mesh); this.limbs = b.limbs; this.woven = new Woven(b.limbs as unknown as Bones);
       this.root.rotation.order = 'YXZ';
       this.yaw = this.run.player.yaw;
     }
@@ -69,6 +72,7 @@ export class Body {
     // held back for a charged blow, trembling once it is full
     if (c.full >= 0) { const f = c.full; a1.rotation.x = 1.2 + 1.7 * easeOut(f * 1.6) + (f >= 1 ? Math.sin(c.age * 60) * 0.05 : 0); a1.rotation.z = 0.35; g.rotation.y -= 0.35 * f; }
     if (this.limbs.head) this.limbs.head.rotation.x = p.pitch * 0.6 + this.lean * 0.6;
+    this.woven.wear(wornBits(p.inventory.armor, false));
     const id = p.heldId();
     if (id !== this.held) {
       this.held = id;

@@ -47,6 +47,8 @@ import { PORTAL_TIME_CREATIVE, PORTAL_TIME_SURVIVAL } from './NetherPortal';
 import { buttonTicks } from './Redstone';
 import { RAIL_IDS, railShapeFor, railRelinks } from './Blocks';
 import { isWet, emptyContainer } from './Blocks';
+import { CANE, RATTAN, canes, isFire, isShot } from './Rattan';
+import { smoulder } from './Woven';
 import { wideDrops, wideFoodEffects, canPlant, pickBerries, useWideItem, WIDE_COMPOST, WIDE_POTTABLE } from './WideWorld';
 import type { UseCtx } from './WideWorld';
 import { damp, share60 } from './ease';
@@ -233,6 +235,12 @@ export class Player {
   /** who set the player alight ("a Blaze"), for the burn death message */
   private fireBy: string | Msg = '';
   private burnTickT = 0;
+  /** what fire did to rattan beyond whole points, kept for the next time */
+  private singe = 0;
+  private smoulderT = 0;
+  private scorched = false;
+  /** the rattan on you is burning */
+  get smoulders(): boolean { return this.fireT > 0 && canes(this.inventory.armor) > 0; }
   /** remaining air bubbles (x2 half-bubbles like hearts), 20 = full */
   air = 20;
   dead = false;
@@ -531,7 +539,7 @@ export class Player {
   setOnFire(seconds: number, by: string | Msg = ''): void {
     if (this.mode !== 'survival' || this.dead || this.effects.has('fire_resistance')) return;
     if (this.fireT <= 0 || by) this.fireBy = by;
-    this.fireT = Math.max(this.fireT, seconds);
+    this.fireT = Math.max(this.fireT, seconds * (1 + canes(this.inventory.armor) * CANE.long));
   }
 
   /** Active effects, longest-lived first, for the HUD. */
@@ -802,7 +810,8 @@ export class Player {
     else if (this.sprinting) speed = SPRINT_SPEED;
     else speed = WALK_SPEED;
     if (!this.flying) speed *= this.gait.speed;
-    if (wasInWater && !this.flying) speed *= 0.5;
+    const cane = canes(this.inventory.armor);
+    if (wasInWater && !this.flying) speed *= 0.5 * (1 + cane * CANE.swim);
     const towed = wasInLava && !this.rules && this.deps.entities.pets.whale.tows();
     if (wasInLava && !this.flying && !towed) speed *= 0.3;
     if ((this.blocking || this.scoping) && !this.flying) speed *= 0.3;
@@ -865,7 +874,7 @@ export class Player {
       this.vel.y += (upWish - this.vel.y) * share60(10, dt);
       this.fallDist = 0;
     } else if (wasInWater) {
-      const targetVy = (space ? 3.9 : -2.2) + pushY;
+      const targetVy = (space ? 3.9 : -2.2 * (1 - cane * CANE.sink)) + pushY;
       this.vel.y += (targetVy - this.vel.y) * share60(5, dt);
       this.fallDist = 0;
     } else if (wasInLava) {
@@ -1060,6 +1069,12 @@ export class Player {
     if (this.fireT > 0) {
       this.fireT = Math.max(0, this.fireT - dt);
       this.burnTickT += dt;
+      if (this.smoulders && (this.smoulderT -= dt) <= 0) { // the weave smokes and snaps, just below your eyes
+        if (!this.scorched) { this.scorched = true; this.deps.toast('Rattan catches fire! Get into water, and take it off around flames.'); } // (said once)
+        this.smoulderT = 0.22; const d = this.lookDir(), h = this.box.h;
+        smoulder(this.pos.x + d.x * 0.5, this.pos.y + h * 0.35, this.pos.z + d.z * 0.5, h * 0.3);
+        if (Math.random() < 0.45) this.deps.audio.play('crackle', 0.8);
+      }
       if (this.burnTickT >= 1) {
         this.burnTickT = 0;
         if (!this.effects.has('fire_resistance')) {
@@ -3240,8 +3255,9 @@ export class Player {
   }
 
   /** Hurt the player; true when the blow landed (not creative, not inside the
-   *  hurt-immunity window, not shrugged off by Fire Resistance or a shield). */
-  damage(amount: number, source?: Entity, why?: string | Msg): boolean {
+   *  hurt-immunity window, not shrugged off by Fire Resistance or a shield).
+   *  `shot`: something flew at you, whatever `why` calls it. */
+  damage(amount: number, source?: Entity, why?: string | Msg, shot = false): boolean {
     const cause = typeof why === 'object' ? why.t : why; // the English source, for the rules below
     if (this.mode === 'creative' || this.dead || this.untouchable) return false;
     if (this.hurtCooldown > 0) return false;
@@ -3265,9 +3281,11 @@ export class Player {
     if (source) this.deps.entities.onOwnerHurt(source);
     // armor absorbs a share of the blow (MC: 4% per defense point, capped at 80%)
     // and each worn piece loses a point of durability.
-    const ap = cause && UNARMOURED.test(cause) ? 0 : this.inventory.armorPoints();
-    if (ap > 0) {
-      amount = Math.max(0, Math.round(amount * (1 - Math.min(20, ap) * 0.04)));
+    const cane = canes(this.inventory.armor), hot = cane > 0 && isFire(cause, source?.kind);
+    // (against fire rattan is no cover at all: it feeds it)
+    const ap = cause && UNARMOURED.test(cause) ? 0 : this.inventory.armorPoints() - (hot ? RATTAN.reduce((n, id, i) => n + (this.inventory.armor[i]?.id === id ? def(id).armor!.points : 0), 0) : 0);
+    if (ap > 0 || hot) {
+      amount = Math.max(0, Math.round(amount * (1 - Math.min(20, ap) * 0.04) * (shot || isShot(cause) ? 1 - cane * CANE.shot : 1)));
       // netherite toughness: each worn piece turns aside a further 4%
       let neth = 0;
       for (const s of this.inventory.armor) if (s && def(s.id).name.startsWith('netherite_')) neth++;
@@ -3283,6 +3301,7 @@ export class Player {
     // Resistance: 20% less per level
     const res = this.effects.get('resistance');
     if (res) amount = Math.max(0, Math.round(amount * (1 - Math.min(1, 0.2 * (res.amp + 1)))));
+    if (hot) { const x = amount * (1 + cane * CANE.fire) + this.singe; amount = Math.floor(x + 1e-6); this.singe = Math.max(0, x - amount); }
     // Absorption hearts soak up damage before real health
     if (this.absorb > 0 && amount > 0) {
       const soak = Math.min(this.absorb, amount);

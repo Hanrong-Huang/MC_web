@@ -13,11 +13,11 @@ export const unqa = (n: number): number => (n > 128 ? n - 256 : n) / 256 * TURN;
 
 const F = { sneak: 1, dead: 2, riding: 4, sleeping: 8, creative: 16, rift: 32, over: 64, unseen: 128 } as const;
 
-/** [x, y, z, yaw, pitch, flags, held, swing, dimension, view], and the size in hundredths when it isn't 1 */
+/** [x, y, z, yaw, pitch, flags, held, swing, dimension, view], then, where there is more to say, the size in hundredths and what they wear */
 export function packPose(p: Pose): number[] {
   const f = (p.sneak ? F.sneak : 0) | (p.dead ? F.dead : 0) | (p.riding ? F.riding : 0) | (p.sleeping ? F.sleeping : 0) |
     (p.mode === 'creative' ? F.creative : 0) | (p.rift ? F.rift : 0) | (p.over ? F.over : 0) | (p.unseen ? F.unseen : 0);
-  return [q(p.x), q(p.y), q(p.z), qa(p.yaw), Math.round(p.pitch * 100), f, p.held, p.swing, DIMS.indexOf(p.dim), p.view ?? 8, ...(p.size !== undefined && p.size !== 1 ? [Math.round(p.size * 100)] : [])];
+  return [q(p.x), q(p.y), q(p.z), qa(p.yaw), Math.round(p.pitch * 100), f, p.held, p.swing, DIMS.indexOf(p.dim), p.view ?? 8, ...(p.worn || (p.size !== undefined && p.size !== 1) ? [Math.round((p.size ?? 1) * 100)] : []), ...(p.worn ? [p.worn] : [])];
 }
 
 /** The pose a packed one stands for, or null when it isn't one. */
@@ -25,13 +25,14 @@ export function unpackPose(a: unknown): Pose | null {
   if (!Array.isArray(a) || a.length < 10) return null;
   for (let i = 0; i < 10; i++) if (!Number.isInteger(a[i])) return null;
   const [x, y, z, yaw, pitch, f, held, swing, d, view] = a as number[];
-  const size: unknown = a[10];
+  const size: unknown = a[10], worn: unknown = a[11];
   const dim = DIMS[d] as Dim | undefined;
   if (!dim) return null;
   return {
     x: x / POS, y: y / POS, z: z / POS, yaw: unqa(yaw), pitch: pitch / 100, dim, view,
     sneak: !!(f & F.sneak), dead: !!(f & F.dead), riding: !!(f & F.riding), sleeping: !!(f & F.sleeping),
     mode: f & F.creative ? 'creative' : 'survival', held, swing, ...(f & F.rift ? { rift: true } : {}), ...(f & F.over ? { over: true } : {}), ...(f & F.unseen ? { unseen: true } : {}),
+    ...(Number.isInteger(worn) ? { worn: (worn as number) & 31 } : {}),
     ...(Number.isInteger(size) ? { size: Math.min(3, Math.max(0.1, (size as number) / 100)) } : {}),
   };
 }
