@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { MobModels, LimbSet } from '../engine/MobModels';
 import { Atlas, extrudeSpriteGeometry } from '../engine/Textures';
 import { def, hasDef, spriteNameFor } from '../engine/Blocks';
+import { Woven, type Bones } from '../engine/Woven';
 import type { Pose, Dim } from './protocol';
 
 const DELAY = 0.12; // seconds of interpolation delay
@@ -36,6 +37,7 @@ interface Remote {
   swingT: number;
   heldId: number;
   heldMesh: THREE.Object3D | null;
+  woven: Woven;
   prevX: number;
   prevZ: number;
   /** how large they are drawn, and how wide their name is */
@@ -93,7 +95,7 @@ export class RemotePlayers {
     this.scene.add(root);
     const r: Remote = {
       id, name, root, body, limbs: built.limbs, tag, snaps: [], outside: null, inside: false, tilt: 0, walk: 0,
-      lastSwing: pose?.swing ?? 0, swingT: 1, heldId: 0, heldMesh: null, prevX: 0, prevZ: 0, size: 1, wide: tag.scale.x,
+      lastSwing: pose?.swing ?? 0, swingT: 1, heldId: 0, heldMesh: null, woven: new Woven(built.limbs as unknown as Bones), prevX: 0, prevZ: 0, size: 1, wide: tag.scale.x,
     };
     this.players.set(id, r);
     if (pose) this.pose(id, pose);
@@ -202,6 +204,7 @@ export class RemotePlayers {
       const head = r.limbs.head;
       if (head) head.rotation.x = pitch * (sneak ? 0.6 : 1);
       if (p.held !== r.heldId) this.setHeld(r, p.held);
+      r.woven.wear(p.worn ?? 0); if (p.worn) r.woven.burn(dt, p.worn, x, y, z);
     }
   }
 

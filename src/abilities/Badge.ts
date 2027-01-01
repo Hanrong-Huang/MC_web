@@ -112,7 +112,7 @@ export class Badge {
     place();
   }
 
-  /** On a phone: over Jump, where the thumb goes next. The mob button moves up for it. */
+  /** On a phone: over Sneak, or over Jump where there is no Attack button. The mob button moves up for it. */
   private place(): void {
     const s = getControls(), scr = readScreen(), lay = getTouchLayout(), ctx = placeControl('ctx', scr, s, lay), p = placeExtras(['power'], scr, s, lay).power!, w = p.w, x = p.cx, y = p.cy;
     const st = this.box.style;
@@ -120,7 +120,7 @@ export class Badge {
     // the words beside the button go to the side with more room
     this.box.classList.toggle('left', x < scr.w / 2);
     // (and past whatever stands between)
-    const l = x < scr.w / 2, by = (['sneak', 'swap', 'attack'] as const).filter((id) => controlShown(id, s)).map((id) => placeControl(id, scr, s, lay)).filter((q) => Math.abs(q.cy - y) < q.h / 2 + 16 && Math.abs(q.cx - x) < 130 && q.cx > x === l);
+    const l = x < scr.w / 2, by = (['sneak', 'swap', 'attack', 'use', 'ctx'] as const).filter((id) => controlShown(id, s)).map((id) => placeControl(id, scr, s, lay)).filter((q) => Math.abs(q.cy - y) < q.h / 2 + 16 && Math.abs(q.cx - x) < 130 && q.cx > x === l);
     st.setProperty('--say', `${Math.round(l ? Math.max(x + w / 2 + 14, ...by.map((q) => q.cx + q.w / 2 + 12)) : Math.min(x - w / 2 - 8, ...by.map((q) => q.cx - q.w / 2 - 12)))}px`);
     // the seconds stand over the button: leave them room too
     const top = y - w / 2 - 38, meet = Math.abs(ctx.cx - x) < (ctx.w + w) / 2 && ctx.cy - ctx.h / 2 < y + w / 2;

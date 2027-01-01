@@ -40,6 +40,8 @@ import type { Party } from '../together/Party';
 type Make = (run: Run) => Level;
 /** seen from the side, a jump still counts this long after the edge */
 const LATE = 0.13;
+/** blows that come flying (Rattan.ts) */
+const SHOT = new Set(['arrow', 'lamp', 'imp']);
 const LEVELS: Partial<Record<RiftId, () => Promise<Make>>> = {
   city: async () => { const { City } = await import('../city/level'); return (run) => new City(run); },
   giant: async () => { const { Giant } = await import('../giant/level'); return (run) => new Giant(run); },
@@ -356,7 +358,7 @@ export class Run implements PlayerRules {
     if (this.show.on || this.great.on) return false;
     if (!this.blows.trick(blow) && this.combat.dodge.slip(x, z)) return false;
     if (p.dead || p.untouchable || this.retrying || this.flip.since < 0.12 || this.view.moving || (this.seal.state !== 'none' && this.seal.state !== 'done')) return false;
-    const hurt = p.damage(dmg, undefined, why);
+    const hurt = p.damage(dmg, undefined, why, SHOT.has(blow));
     if (hurt && blow) { this.blows.hit(blow); if (p.dead || p.hp <= 0 || this.retrying) this.blows.ended(blow); }
     if (hurt) p.applyKnockback(p.pos.x - x, p.pos.z - z, this.edge(p.pos.x - x, p.pos.z - z) ? Math.min(push, 1.5) : push);
     return hurt;

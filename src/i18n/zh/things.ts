@@ -71,6 +71,7 @@ const things: Record<string, string> = {
   'Diamond Shovel': '钻石锹', 'Hearthsteel Shovel': '炉钢锹', 'Wood Sword': '木剑', 'Stone Sword': '石剑', 'Copper Sword': '铜剑', 'Iron Sword': '铁剑',
   'Golden Sword': '金剑', 'Diamond Sword': '钻石剑', 'Hearthsteel Sword': '炉钢剑', 'Hoe': '锄头', 'Shears': '剪刀', 'Bow': '弓', 'Arrow': '箭', 'Shield': '盾牌',
   'Fishing Rod': '钓鱼竿', 'Flint and Steel': '打火石', 'Spyglass': '望远镜', 'Compass': '指南针', 'Clock': '时钟', 'Saddle': '鞍', 'Iron Horse Armor': '铁马铠',
+  'Rattan Cap': '藤帽', 'Rattan Armor': '藤甲', 'Rattan Skirt': '藤裙', 'Rattan Shoes': '藤鞋',
   'Leather Cap': '皮革帽', 'Leather Tunic': '皮革外衣', 'Leather Pants': '皮革裤', 'Leather Boots': '皮革靴', 'Turtle Shell': '龟壳头盔', 'Copper Helmet': '铜头盔',
   'Copper Chestplate': '铜胸甲', 'Copper Leggings': '铜护腿', 'Copper Boots': '铜靴子', 'Iron Helmet': '铁头盔', 'Iron Chestplate': '铁胸甲',
   'Iron Leggings': '铁护腿', 'Iron Boots': '铁靴子', 'Golden Helmet': '金头盔', 'Golden Chestplate': '金胸甲', 'Golden Leggings': '金护腿', 'Golden Boots': '金靴子',

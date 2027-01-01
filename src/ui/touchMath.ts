@@ -146,15 +146,15 @@ export const PLACES: Record<ControlId | ExtraId, Place> = {
   bar: { h: 'l', v: 't', x: 118, y: 28, w: 220, hh: 44 },
 };
 type At = Partial<Record<ControlId | ExtraId, Partial<Place>>>;
-/** With an Attack button: it lies where the thumb rests, beside Jump, and over each of the two is what
- *  follows it. Jump, then R: in a rift its right button (jump, then flip). Attack, then Sneak: in a rift the
- *  dodge. The great one joins further out. */
+/** With an Attack button: it lies where the thumb rests, beside Jump, and each of the two has one right over
+ *  it. At home Sneak over Jump and Swap over Attack; in a rift what follows them in a fight, the flip over
+ *  Jump and the dodge over Attack. Over those, further out, is the strong one: R at home, in a rift the great one. */
 const ROUND: At = {
-  sneak: { x: 148, y: 182, w: 60, hh: 60 }, dodge: { x: 148, y: 182 }, craft: { x: 58, y: 157 }, power: { x: 58, y: 157 },
-  great: { x: 58, y: 250 }, swap: { x: 224, y: 180 }, ctx: { x: 60, y: 232 },
+  sneak: { x: 58, y: 156, w: 60, hh: 60 }, swap: { x: 148, y: 178, w: 52, hh: 52 }, craft: { x: 58, y: 157 }, dodge: { x: 148, y: 182 },
+  power: { x: 58, y: 244 }, great: { x: 58, y: 244 }, ctx: { x: 153, y: 243 },
 };
-/** Attack on the left, Use on the right. */
-const BOTH: At = { ...ROUND, use: { x: 58, y: 161, w: 62, hh: 62 }, power: { x: 58, y: 241 }, ctx: { x: 153, y: 254 } };
+/** Attack on the left, Use over it: Swap makes room. */
+const BOTH: At = { ...ROUND, use: { x: 148, y: 182, w: 60, hh: 60 }, swap: { x: 224, y: 180 }, ctx: { x: 153, y: 252 } };
 const USE: At = { power: { x: 58, y: 237 }, ctx: { x: 153, y: 234 } };
 /** The mob button where a fight's buttons are up. */
 const TALK: [Partial<Place>, Partial<Place>] = [{ x: 153, y: 254 }, { x: 153, y: 257 }];
@@ -176,7 +176,7 @@ export function controlShown(id: ControlId, set: LayoutSettings, fight = false):
 /** Where a control's centre goes and how big it is, clamped to the screen. */
 export function placeControl(id: ControlId | ExtraId, scr: Screen, set: LayoutSettings, layout: TouchLayout, size?: { w: number; h: number }, fight = id === 'dodge' || id === 'craft' || id === 'great'): Spot {
   const own: Placed | undefined = layout[id as ControlId], hit = attackShown(set, fight), use = set.actionButtons && !fight;
-  const d: Place = { ...PLACES[id], ...(hit ? use ? BOTH : ROUND : use ? USE : {})[id], ...(fight && id === 'ctx' ? TALK[+hit] : {}), ...(hit && id === 'swap' && scr.h > scr.w ? { x: 148, y: use ? 322 : 258 } : {}) };
+  const d: Place = { ...PLACES[id], ...(hit ? use ? BOTH : ROUND : use ? USE : {})[id], ...(fight && id === 'ctx' ? TALK[+hit] : {}), ...(use && hit && id === 'swap' && scr.h > scr.w ? { x: 148, y: 322 } : {}) };
   // tablets get bigger buttons, spaced to match; the Button Size option scales both
   // (a narrow phone: the thumb's buttons draw together a little, so that the hotbar keeps its size)
   const room = scr.w - scr.safe.l - scr.safe.r, tight = own || d.h !== 'r' ? 1 : Math.max(0.84, Math.min(1, scr.w > scr.h ? room / 730 : set.touchScheme === 'dpad' ? room / 430 : 1));
@@ -213,13 +213,16 @@ const BOTTOM: readonly (readonly [number, number, number, number])[] = [
 export function fitBottom(want: number, scr: Screen, set: LayoutSettings, layout: TouchLayout, dodge = false): number {
   const spots = IDS.filter((id) => id !== 'bar' && id !== 'ctx' && controlShown(id, set, dodge)).map((id) => {
     const p = placeControl(id, scr, set, layout), round = id === 'stick' ? 14 : 0; // (the corners of a round thing are free)
-    return { ...p, w: p.w - round, h: p.h - round };
+    return { ...p, w: p.w - round, h: p.h - round, round };
   });
-  if (dodge) spots.push(placeControl('dodge', scr, set, {}));
+  if (dodge) spots.push({ ...placeControl('dodge', scr, set, {}), round: 0 });
   const floor = scr.h - scr.safe.b - 5, mid = scr.w / 2;
-  const clear = (k: number): boolean => BOTTOM.every(([l, r, lo, hi]) => mid + r * k < scr.w && spots.every((p) =>
-    mid + r * k <= p.cx - p.w / 2 || mid + l * k >= p.cx + p.w / 2 || floor - lo * k <= p.cy - p.h / 2 || floor - hi * k >= p.cy + p.h / 2));
-  for (let k = want; k >= 0.6; k -= 0.01) if (clear(k)) return k;
+  const clear = (k: number, ring: boolean): boolean => BOTTOM.every(([l, r, lo, hi]) => mid + r * k < scr.w && spots.every((p) => {
+    const x = Math.max(mid + l * k - p.cx, p.cx - mid - r * k), y = Math.max(floor - hi * k - p.cy, p.cy - floor + lo * k);
+    return x >= p.w / 2 || y >= p.h / 2 || (ring && !!p.round && Math.hypot(Math.max(0, x), Math.max(0, y)) >= (p.w + p.round) / 2);
+  }));
+  // (the stick is round: where nothing else fits, the bag may stand in its corner)
+  for (const ring of [false, true]) for (let k = want; k >= 0.6; k -= 0.01) if (clear(k, ring)) return k;
   return want;
 }
 
@@ -238,12 +241,12 @@ export function placeExtras(which: readonly ExtraId[], scr: Screen, set: LayoutS
   for (const id of attack ? ['attack' as const, ...which] : which) {
     const p = placeControl(id, scr, set, {}, undefined, dodge);
     let best = { x: p.cx, y: p.cy, w: p.w }, d = Infinity;
-    // (rather higher or lower than far over the picture; smaller only where a small screen is full of big buttons)
+    // (rather higher or lower than far over the picture, and rather a little smaller than far from its place)
     if (free(p.cx, p.cy, p.w, 12)) d = 0;
-    else look: for (const k of [p.w, Math.max(48, p.w * 0.8), 48]) for (const gap of [16, 12, 8]) {
+    else look: for (const far of [40 * 40, 215 * 215]) { d = Infinity; for (const k of [p.w, Math.max(48, p.w * 0.9), Math.max(48, p.w * 0.8), 48]) for (const gap of [16, 12, 10, 8]) {
       for (let dy = -400; dy <= 400; dy += 4) for (let dx = -400; dx <= 400; dx += 4) { const c = dx * dx * 1.3 + dy * dy; if (c < d && free(p.cx + dx, p.cy + dy, k, gap)) { d = c; best = { x: p.cx + dx, y: p.cy + dy, w: k }; } }
-      if (d < (gap > 8 ? 40 * 40 : 215 * 215)) break look;
-    }
+      if (d < far) break look;
+    } }
     const s: Spot = { cx: best.x, cy: best.y, w: best.w, h: best.w, s: 1 };
     taken.push({ ...s, round: false, wide: false }); out[id] = s;
   }

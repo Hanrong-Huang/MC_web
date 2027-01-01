@@ -3,6 +3,8 @@
 // glyphs. Everything is painted at 1 art-pixel = 1 canvas pixel and scaled up in
 // CSS with image-rendering: pixelated, so it stays razor sharp at any size.
 
+import { ropeAt, weaveAt } from '../engine/Straw';
+
 type Pal = Record<string, string>;
 
 /** Paint a char-grid ('.' = transparent) into a fresh canvas. */
@@ -298,14 +300,20 @@ export function drawPlayerFigure(armorNames: (string | null)[], blink = false): 
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) dot(x0 + x, y0 + y, x === w - 1 ? m[2] : (x + y) & 1 ? m[1] : m[0]);
   };
   const line = (col: string, x0: number, y: number, w: number): void => { g.fillStyle = col; g.fillRect(x0, y, w, 1); };
+  // rattan is woven, tied off with a rope at the lower edge, and its cap is wide
+  const woven = (i: number, rects: [number, number, number, number][]): boolean => {
+    if (!armorNames[i]?.startsWith('rattan_')) return false;
+    for (const [x, y, w, h] of rects) for (let b = y; b < y + h; b++) for (let a = x; a < x + w; a++) dot(a, b, b === y + h - 1 ? ropeAt(a, b) : weaveAt(a, b));
+    return true;
+  };
   const [head, chest, legs, feet] = armorNames.map(of);
-  if (legs) { plates(legs, 3, 18, 5, 5); plates(legs, 9, 18, 6, 5); line(legs[3], 3, 17, 12); line(legs[3], 3, 23, 5); line(legs[3], 9, 23, 6); }
-  if (chest) {
+  if (legs && !woven(2, [[3, 18, 12, 2], [3, 20, 5, 4], [9, 20, 6, 4]])) { plates(legs, 3, 18, 5, 5); plates(legs, 9, 18, 6, 5); line(legs[3], 3, 17, 12); line(legs[3], 3, 23, 5); line(legs[3], 9, 23, 6); }
+  if (chest && !woven(1, [[3, 12, 12, 6], [1, 11, 2, 5], [15, 11, 3, 5]])) {
     plates(chest, 3, 12, 12, 5); plates(chest, 1, 11, 2, 4); plates(chest, 15, 11, 3, 4); line(chest[3], 1, 15, 2); line(chest[3], 15, 15, 3); line(chest[3], 3, 17, 12);
     for (const [x, y, k] of [[8, 12, 0], [9, 12, 0], [7, 13, 0], [8, 13, 0], [9, 13, 1], [10, 13, 1], [7, 14, 0], [8, 14, 1], [9, 14, 1], [10, 14, 2], [8, 15, 2], [9, 15, 2]]) dot(x, y, chest[k]);
   }
-  if (feet) for (const [x, w] of [[4, 5], [10, 5]]) { for (let y = 27; y < 31; y++) for (let q = 0; q < w; q++) dot(x + q, y, q === 0 ? feet[0] : q === w - 1 ? feet[2] : feet[1]); line(feet[3], x, 28, w); }
-  if (head) {
+  if (feet && !woven(3, [[4, 27, 5, 4], [10, 27, 5, 4]])) for (const [x, w] of [[4, 5], [10, 5]]) { for (let y = 27; y < 31; y++) for (let q = 0; q < w; q++) dot(x + q, y, q === 0 ? feet[0] : q === w - 1 ? feet[2] : feet[1]); line(feet[3], x, 28, w); }
+  if (head && !woven(0, [[7, 0, 5, 1], [5, 1, 9, 2], [2, 3, 15, 2]])) {
     for (let y = 0; y < 4; y++) for (let x = 0; x < 11; x++) { const e = y === 0 ? 3 : y === 1 ? 1 : 0; if (x >= e && x < 11 - e) dot(4 + x, y, x < 3 + e ? head[0] : x > 7 ? head[2] : head[1]); }
     line(head[3], 4, 4, 11); plates(head, 4, 5, 1, 4); plates(head, 14, 5, 1, 4);
   }

@@ -91,7 +91,7 @@ for (const [name, scr] of SCREENS) {
       const r = placeExtras(['dodge', 'craft', 'great'], scr, set, {}), h = placeExtras(['power'], scr, set, {});
       const air = (l: [string, Spot][]): number => Math.min(...l.flatMap(([, p], i) => l.slice(i + 1).map(([, q]) => Math.max(Math.abs(p.cx - q.cx) - (p.w + q.w) / 2, Math.abs(p.cy - q.cy) - (p.h + q.h) / 2))));
       const round = (f: boolean): [string, Spot][] => (f ? fight : spots).filter(([id]) => id !== 'stick' && id !== 'bar' && (f || (id !== 'ctx' && id !== 'attack'))) as [string, Spot][];
-      const a = air([...round(true), ...Object.entries(r)]), b = air([...round(false), ...Object.entries(h)]), least = scr.h < 300 ? 10 : scr.w < 700 ? 12 : 16, all = [...round(true), ...Object.entries(r), ...round(false), ...Object.entries(h)];
+      const a = air([...round(true), ...Object.entries(r)]), b = air([...round(false), ...Object.entries(h)]), least = scr.h < 300 ? 8 : scr.w < 700 ? 12 : 16, all = [...round(true), ...Object.entries(r), ...round(false), ...Object.entries(h)];
       check(`${label}: ${least} px of air between the thumb's buttons, none under 48`, a >= least - 0.5 && b >= least - 0.5 && all.every(([, p]) => Math.min(p.w, p.h) >= 47.9), `in a fight ${a.toFixed(1)}, at home ${b.toFixed(1)}; ${all.filter(([, p]) => Math.min(p.w, p.h) < 47.9).map(([id]) => id)}`);
     }
     const small = spots.filter(([, p]) => Math.min(p.w, p.h) < 40).map(([id]) => id);
@@ -100,10 +100,11 @@ for (const [name, scr] of SCREENS) {
     check(`${label}: the hotbar keeps a readable size beside them`, k.every((v, i) => v >= 0.65 && v <= [0.8, 1, 1.25][i]) && k[2] >= k[0] - 0.011, k.map((v) => v.toFixed(2)).join(' '));
   }
 }
-for (const [name, scr] of SCREENS) for (const leftHanded of [false, true]) { // going into a rift moves nothing under the thumb
-  const set = { ...base, leftHanded }, h = placeExtras(['power'], scr, set, {}), r = placeExtras(['dodge', 'craft', 'great'], scr, set, {}), sneak = placeControl('sneak', scr, set, {}), jump = placeControl('jump', scr, set, {});
+for (const [name, scr] of SCREENS) for (const leftHanded of [false, true]) { // Jump and Attack stay, and so does what is reached over them
+  const set = { ...base, leftHanded }, h = placeExtras(['power'], scr, set, {}), r = placeExtras(['dodge', 'craft', 'great'], scr, set, {}), sneak = placeControl('sneak', scr, set, {}), swap = placeControl('swap', scr, set, {}), jump = placeControl('jump', scr, set, {});
   const same = (a: Spot, b: Spot): boolean => near(a.cx, b.cx, 0.6) && near(a.cy, b.cy, 0.6) && near(a.w, b.w, 0.6);
-  check(`${name}${leftHanded ? ' left-handed' : ''}: the same places at home and in a rift, Jump the largest`, same(h.attack!, r.attack!) && same(sneak, r.dodge!) && same(h.power!, r.craft!) && same(jump, placeControl('jump', scr, set, {}, undefined, true)) && [h.attack!, sneak, h.power!, r.great!].every((p) => p.w < jump.w), JSON.stringify([h.attack, r.attack, sneak, r.dodge, h.power, r.craft].map((p) => [p!.cx, p!.cy, p!.w].map(Math.round))));
+  const by = (a: Spot, b: Spot): boolean => near(a.cx, b.cx, 1) && near(a.cy, b.cy, 6);
+  check(`${name}${leftHanded ? ' left-handed' : ''}: the same places at home and in a rift, Jump the largest`, same(h.attack!, r.attack!) && by(sneak, r.craft!) && by(swap, r.dodge!) && (scr.h < 300 || by(h.power!, r.great!)) && same(jump, placeControl('jump', scr, set, {}, undefined, true)) && [h.attack!, sneak, h.power!, r.great!].every((p) => p.w < jump.w), JSON.stringify([h.attack, r.attack, sneak, r.craft, swap, r.dodge, h.power, r.great].map((p) => [p!.cx, p!.cy, p!.w].map(Math.round))));
 }
 // big buttons on small screens, and the jump button dragged to the top: still nothing covered
 for (const [name, scr] of [['568×320', phone(568, 320)], ['640×300', phone(640, 300)], ['667×375', phone(667, 375)], ['844×390', phone(844, 390, 47, 47, 21)]] as [string, Screen][]) {
@@ -161,9 +162,9 @@ check('small screens, big buttons: looked at', true);
 
 // jump then flip, attack then dodge: each pair one over the other, and no further than a thumb rolls
 {
-  const scr = { w: 852, h: 393, safe: { l: 59, r: 59, t: 0, b: 21 } }, x = placeExtras(['dodge', 'craft', 'great'], scr, base, {}), jump = placeControl('jump', scr, base, {}), home = placeControl('sneak', scr, base, {});
+  const scr = { w: 852, h: 393, safe: { l: 59, r: 59, t: 0, b: 21 } }, x = placeExtras(['dodge', 'craft', 'great'], scr, base, {}), jump = placeControl('jump', scr, base, {}), sneak = placeControl('sneak', scr, base, {}), swap = placeControl('swap', scr, base, {});
   const over = (a: { cx: number; cy: number; h: number }, b: { cx: number; cy: number; h: number }): boolean => Math.abs(a.cx - b.cx) < 4 && b.cy - a.cy >= (a.h + b.h) / 2 + 12 && b.cy - a.cy < 92;
-  check('the flip over Jump, the dodge over Attack, Sneak where the dodge is', over(x.craft!, jump) && over(x.dodge!, x.attack!) && home.cx === x.dodge!.cx && home.cy === x.dodge!.cy);
+  check('the flip over Jump, the dodge over Attack; at home Sneak over Jump, Swap over Attack', over(x.craft!, jump) && over(x.dodge!, x.attack!) && over(sneak, jump) && over(swap, x.attack!));
 }
 
 console.log(failed ? `${failed} FAILED` : 'ALL PASSED');

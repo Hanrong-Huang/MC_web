@@ -6,6 +6,7 @@
 // (Band.leads) says who comes and when. What else a level shares, it says
 // itself (Shared).
 
+import { wornBits } from '../../engine/Rattan';
 import type { Actor, Hit, Kind } from '../run/Actors';
 import type { Run } from '../run/Run';
 import type { Pose } from '../../net/protocol';
@@ -377,13 +378,13 @@ export class Party {
   private say(): void {
     const p = this.run.player, h = this.run.host, size = this.run.level.looms ?? p.size;
     this.tell('me', r2(p.pos.x), r2(p.pos.y), r2(p.pos.z), r2(p.yaw), r2(p.pitch),
-      (p.up > 0 ? 1 : 0) | (p.onGround ? 2 : 0) | (p.sneaking ? 4 : 0) | (p.dead ? 8 : 0) | (this.lying >= 0 ? 16 : 0), p.heldId(), h.swings?.() ?? 0, Math.ceil(p.hp), ...(size === 1 ? [] : [r2(size)]));
+      (p.up > 0 ? 1 : 0) | (p.onGround ? 2 : 0) | (p.sneaking ? 4 : 0) | (p.dead ? 8 : 0) | (this.lying >= 0 ? 16 : 0) | (wornBits(p.inventory.armor, p.smoulders) << 5), p.heldId(), h.swings?.() ?? 0, Math.ceil(p.hp), ...(size === 1 ? [] : [r2(size)]));
   }
   private pose(m: Mate, t: Told): void {
     const [, x, y, z, yaw, pitch, f, held, swing, hp, size = 1] = t as [string, number, number, number, number, number, number, number, number, number, number?];
     m.vel.x = (x - m.pos.x) / POSE; m.vel.z = (z - m.pos.z) / POSE; m.vel.y = (y - m.pos.y) / POSE;
     m.pos.x = x; m.pos.y = y; m.pos.z = z; m.yaw = yaw; m.up = f & 1 ? 1 : -1; m.onGround = !!(f & 2); m.dead = !!(f & 8); m.down = !!(f & 16); m.hp = hp; m.here = true; m.size = size;
-    const pose: Pose = { x, y, z, yaw, pitch, dim: this.run.world.dimension, sneak: !!(f & 4), held, swing, dead: m.dead && !m.down, riding: false, sleeping: false, over: m.up < 0, fallen: m.down, ...(size === 1 ? {} : { size }) }, seat = this.run.level.shared?.seat?.(m.id);
+    const pose: Pose = { x, y, z, yaw, pitch, dim: this.run.world.dimension, sneak: !!(f & 4), held, swing, dead: m.dead && !m.down, riding: false, sleeping: false, over: m.up < 0, fallen: m.down, ...(f >> 5 ? { worn: f >> 5 } : {}), ...(size === 1 ? {} : { size }) }, seat = this.run.level.shared?.seat?.(m.id);
     if (seat) { pose.riding = true; pose.seat = seat; }
     this.run.host.friend?.(m.id, pose);
   }

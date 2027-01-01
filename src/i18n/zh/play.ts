@@ -3,6 +3,7 @@ const play: Record<string, string> = {
   // hints
   'A bite! Tap now to reel it in.': '上钩了！快点击屏幕收竿。',
   'A bite! Right-click now to reel it in.': '上钩了！快按右键收竿。',
+  'Rattan catches fire! Get into water, and take it off around flames.': '藤甲着火了！快跳进水里，有火的地方先脱下来。',
   'You are running out of air. Hold the jump button to swim up.': '快没气了，按住跳跃按钮往上游。',
   'You are running out of air. Hold {jump} to swim up.': '快没气了，按住{jump}往上游。',
   'Push the stick forward to row and sideways to steer. The sneak button gets you out.': '摇杆往前推划船，往两边推转向，按潜行按钮下船。',
@@ -47,6 +48,7 @@ const play: Record<string, string> = {
   '{use} water, then {use} the boat to get in': '{use}水面放下，再{use}船坐进去',
   '{use} a rail to place it': '{use}铁轨放上去',
   'sleep through the night in it; it sets where you wake up': '躺下睡过夜晚，死后会在这里醒来',
+  'light, and good against arrows, but it catches fire': '轻便，能挡箭，就是怕火',
   '{use} to put it on': '{use}就能穿上',
   '{use} dirt or grass to make farmland': '{use}泥土或草地，开垦耕地',
   '{hold} to block attacks from the front': '{hold}就能挡住正面的攻击',

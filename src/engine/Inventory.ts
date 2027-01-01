@@ -320,6 +320,7 @@ const WIDE_RECIPES: Recipe[] = ((): Recipe[] => {
     { shape: [[I.PAPER, I.RED_DYE], [G, G], [ST, 0]], out: I.FIRECRACKER, n: 4 },
     // copper, lapis, amethyst
     ...toolRecipes(CU, I.COPPER_PICK, I.COPPER_AXE, I.COPPER_SHOVEL, I.COPPER_SWORD),
+    ...armorRecipes(B.VINES, I.RATTAN_HELMET, I.RATTAN_CHEST, I.RATTAN_LEGS, I.RATTAN_BOOTS),
     ...armorRecipes(CU, I.COPPER_HELMET, I.COPPER_CHEST, I.COPPER_LEGS, I.COPPER_BOOTS),
     { shape: cube9(CU), out: B.COPPER_BLOCK, n: 1 }, { shape: [[B.COPPER_BLOCK]], out: CU, n: 9 },
     { shape: cube9(LA), out: B.LAPIS_BLOCK, n: 1 }, { shape: [[B.LAPIS_BLOCK]], out: LA, n: 9 },

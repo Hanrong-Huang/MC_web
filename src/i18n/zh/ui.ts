@@ -504,6 +504,7 @@ const ui: Record<string, string> = {
   'When drawn:': '拉弓时：',
   'Hold to charge, release to fire': '按住蓄力，松开射出',
   'When worn:': '穿戴时：',
+  'Arrows do less': '挡箭', 'Lighter in water': '在水里轻快', 'Fire does more': '怕火',
   '+{n} armor': '+{n} 护甲',
   'Restores {n}': '恢复 {n}',
   'Fuel: smelts {n} items': '燃料：可烧炼{n}个物品',

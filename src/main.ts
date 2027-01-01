@@ -102,6 +102,7 @@ import { showHelp } from './ui/HelpPanel';
 import { NetSync } from './net/NetSync';
 import { isOrb } from './engine/pets/items';
 import { speciesFor } from './engine/pets/data';
+import { canes, wornBits } from './engine/Rattan';
 import { RemotePlayers } from './net/RemotePlayers';
 import type { ServerMsg, Pose, PlayerSave, NetAction, Dim, NameState } from './net/protocol';
 import { Chat } from './ui/Chat';
@@ -976,7 +977,7 @@ export class Game {
       dim: this.world.dimension, view: this.world.viewDist,
       sneak: p.sneaking, held: p.heldId(), swing: this.swingCount,
       dead: p.dead, riding: p.isRiding(), sleeping: this.state === 'sleeping', mode: p.mode,
-      ...(p.up < 0 ? { over: true } : {}), ...(this.abilities?.unseen.hidden ? { unseen: true } : {}), ...(p.size !== 1 ? { size: p.size } : {}),
+      ...(p.up < 0 ? { over: true } : {}), ...(this.abilities?.unseen.hidden ? { unseen: true } : {}), ...(p.size !== 1 ? { size: p.size } : {}), ...(canes(p.inventory.armor) ? { worn: wornBits(p.inventory.armor, p.smoulders) } : {}),
     };
   }
 
@@ -3806,7 +3807,7 @@ export class Game {
     if (id === B.SAPLING) { this.growTree(x, y, z); return true; }
     const wide = boneMealWide(this.world, x, y, z, id);
     if (wide !== null) return wide;
-    if (id === B.WEEPING_VINES || id === B.TWISTING_VINES) return this.growVine(x, y, z, id);
+    if (id === B.WEEPING_VINES || id === B.TWISTING_VINES || id === B.VINES) return this.growVine(x, y, z, id);
     if (id === B.PUMPKIN_STEM || id === B.MELON_STEM) {
       return this.growFruit(x, y, z, id === B.PUMPKIN_STEM ? B.PUMPKIN : B.MELON);
     }
@@ -3830,10 +3831,10 @@ export class Game {
     return false;
   }
 
-  /** Bone meal on a Nether vine: its free end (bottom of weeping, top of
-   *  twisting) grows 1-4 cells into open air. Returns true if it grew. */
+  /** Bone meal on a vine: its free end (the top of a twisting one, the bottom
+   *  of every other) grows 1-4 cells into open air. Returns true if it grew. */
   private growVine(x: number, y: number, z: number, id: number): boolean {
-    const dir = id === B.WEEPING_VINES ? -1 : 1;
+    const dir = id === B.TWISTING_VINES ? 1 : -1;
     let ty = y;
     for (let i = 0; i < CY && this.world.getBlock(x, ty + dir, z) === id; i++) ty += dir;
     const n = 1 + ((Math.random() * 4) | 0);
