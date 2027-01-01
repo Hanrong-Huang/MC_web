@@ -32,6 +32,7 @@ export class Hills {
   private from = new THREE.Vector3();
   private next = HILL_N;
   private first = true;
+  private calm = 0;
   private land: Land | null = null;
   private view = 0;
   on = false;
@@ -46,8 +47,9 @@ export class Hills {
   update(land: Land | null, eye: THREE.Vector3, view: number, dt: number, budget = 10): void {
     this.on = land !== null;
     if (!land) return;
-    if (land !== this.land) { this.land = land; this.first = true; }
-    if (this.first || this.next >= HILL_N && (Math.hypot(eye.x - this.at.x, eye.z - this.at.z) > 10 || view !== this.view)) {
+    // (somewhere else altogether: look at everything at once)
+    if (land !== this.land || view !== this.view || Math.hypot(eye.x - this.at.x, eye.z - this.at.z) > 64) { this.land = land; this.first = true; }
+    if (this.first || this.next >= HILL_N && Math.hypot(eye.x - this.at.x, eye.z - this.at.z) > 10) {
       this.at.copy(eye); this.view = view; this.next = 0;
     }
     if (this.next < HILL_N) {
@@ -55,6 +57,9 @@ export class Hills {
       for (; this.next < end; this.next++) this.look(land, this.next);
     }
     const k = this.first ? 1 : Math.min(1, dt * 2.5);
+    // (standing still, once everything has settled, there is nothing to do)
+    if (this.first || this.next < HILL_N || Math.abs(eye.y - this.from.y) > 0.04) this.calm = 0;
+    else if ((this.calm += dt) > 2.5) return;
     this.first = false;
     this.from.copy(eye);
     this.lay(k);

@@ -210,7 +210,8 @@ void main() {
 #ifndef LITE
   if (torch > 0.02) bc = blockColor(wp.xyz + (plant ? vec3(0.0) : N * 0.5), bc);
 #endif
-  lit += bc * (torch * (1.0 - 0.62 * sky * uLightP.x));
+  // (lamplight carries a little further than the light level says, and warms as it thins)
+  lit += bc * mix(vec3(1.12, 0.86, 0.66), vec3(1.0), min(torch * 1.6, 1.0)) * (torch * (1.55 - 0.55 * torch) * (1.0 - 0.62 * sky * uLightP.x));
   if (uNetherGlow.a > 0.0) {
     // the lava sea lights the Nether from below: strongest on faces turned down
     // toward it (so the cavern roof glows), plus a faint bounce everywhere
@@ -229,7 +230,7 @@ void main() {
     vTint *= 1.0 + n * vec3(0.03, 0.012, -0.02);
     vLit *= 1.0 + n * 0.035; // (and of tone, which the dither breaks into patches)
   }
-  vMat = vec4(lava, rings > 0.5 ? -max(N.y, 0.0) : emit, (N.y > 0.5 ? 1.0 : 0.4) * max(sky, 0.25), torch * (1.0 - 0.8 * sky * uLightP.x));
+  vMat = vec4(lava, rings > 0.5 ? -max(N.y, 0.0) : emit * (1.0 - 0.7 * sky * uLightP.x), (N.y > 0.5 ? 1.0 : 0.4) * max(sky, 0.25), torch * (1.0 - 0.8 * sky * uLightP.x));
 
   gl_Position = projectionMatrix * viewMatrix * wp;
   gl_Position.xy += underwaterWobble(gl_Position, uTime) * uUnder;

@@ -158,7 +158,8 @@ void main() {
           vec3 t = farColor(c, uHill[i]);
           // mist gathers at their feet
           float foot = clamp(1.0 - (cv - uShore[i]) / max(0.16, (top - uShore[i]) * 0.75), 0.0, 1.0);
-          t = mix(t, i < 2 ? uHill[i + 1] : uRamp[5], floor(foot * foot * 3.4 + th) / 5.5);
+          float mf = foot * foot * 3.2, mi = floor(mf);
+          t = mix(t, i < 2 ? uHill[i + 1] : mix(uHill[2], uRamp[5], 0.5), (mi + step(1.0 - th, clamp((mf - mi - 0.5) * 2.2 + 0.5, 0.0, 0.999))) / 5.0);
           col = cv > top - cellH ? mix(t, uRim, warm) : t;
         }
         if (i > 0 && cv < uShore[i]) col = farColor(c, uFarSea); // water in front of them
@@ -336,6 +337,7 @@ export class Sky {
     cl[0].copy(ramp[3]).lerp(this.tmp.setRGB(0.47, 0.55, 0.58), 0.55 * dayK * (1 - low)).lerp(ramp[2], 0.25 * low);
     cl[1].copy(ramp[5]).lerp(this.tmp.setRGB(0.77, 0.77, 0.67), 0.6 * dayK * (1 - low));
     cl[2].copy(ramp[6]).lerp(this.tmp.setRGB(0.95, 0.9, 0.76), 0.85 * dayK * (1 - low * 0.6));
+    if (night > 0) for (let k = 0; k < 3; k++) cl[k].lerp(ramp[k + 2], night * 0.75);
     if (wet > 0) { const g = (0.4 - storm * 0.2) * lvl; for (let k = 0; k < 3; k++) cl[k].lerp(this.tmp.setRGB(g, g * 1.03, g * 1.05).multiplyScalar(0.7 + k * 0.2), wet); }
     if (q.flash > 0) for (const c of cl) c.lerp(FLASH, q.flash);
     u.uAurora.value = q.aurora;
@@ -433,7 +435,7 @@ function paintSky(N: number): THREE.DataTexture {
         // lit along the top, body, shade at the foot; each lump rounds off on its own
         let own = 9; for (const [lx, lh, lr] of lumps) { const q = 1 - ((x - lx) / lr) ** 2; if (q > 0) { const e = lh * Math.sqrt(q) - y; if (e >= 0 && e < own) own = e; } }
         const v = 2.75 - own * 0.3 - (1 - y / Math.max(3, h * 0.8)) * 1.05 - (x / w) * 0.45;
-        tone[p] = Math.max(1, Math.min(3, Math.floor(v + bayer(Math.round(cx + x), y0 + y))));
+        tone[p] = Math.max(1, Math.min(3, Math.floor(v) + ((v - Math.floor(v) - 0.5) * 2.2 + 0.5 > 1 - bayer(Math.round(cx + x), y0 + y) ? 1 : 0)));
       }
     }
   };
@@ -442,9 +444,8 @@ function paintSky(N: number): THREE.DataTexture {
     for (let x = 0; x < n; x++) { const t = Math.round(Math.sin(x / n * Math.PI) * thick); for (let q = 0; q <= t; q++) if (Math.sin(x * 0.37 + cx) + Math.sin(x * 0.13 + cx * 3) > (q === t ? -0.5 : -1.3) - Math.sin(x / n * Math.PI)) tone[at(Math.round(cx + x), y + q)] = q === t && c > 1 ? c : Math.max(1, c - 1); }
   };
   for (let i = 0; i < 16; i++) heap((i + rnd() * 0.8) / 16 * N, Math.round((3 + rnd() * 9) * k), (24 + rnd() * 46) * k, (4 + rnd() * 7) * k, 1);
-  for (let i = 0; i < 7; i++) heap((i + 0.15 + rnd() * 0.7) / 7 * N, Math.round((21 + rnd() * 16) * k), (38 + rnd() * 48) * k, (13 + rnd() * 13) * k, 1.4);
-  for (let i = 0; i < 4; i++) heap((i + rnd()) / 4 * N, Math.round((52 + rnd() * 16) * k), (34 + rnd() * 40) * k, (9 + rnd() * 9) * k, 1.6);
-  for (let i = 0; i < 13; i++) streak((i + rnd()) / 13 * N, Math.round((8 + rnd() * rnd() * 46) * k), (26 + rnd() * 54) * k, rnd() < 0.5 ? 2 : 1, rnd() < 0.6 ? 2 : 3);
+  for (let i = 0; i < 5; i++) heap((i + 0.15 + rnd() * 0.7) / 5 * N, Math.round((21 + rnd() * 18) * k), (38 + rnd() * 48) * k, (13 + rnd() * 13) * k, 1.4);
+  for (let i = 0; i < 10; i++) streak((i + rnd()) / 10 * N, Math.round((8 + rnd() * rnd() * 46) * k), (26 + rnd() * 54) * k, rnd() < 0.5 ? 2 : 1, rnd() < 0.6 ? 2 : 3);
   for (let p = 0; p < N * H; p++) { d[p * 4] = [0, 70, 160, 255][tone[p]]; d[p * 4 + 3] = 255; }
   // stars, a third of them crowded into a band that leans over the sky
   for (let i = 0; i < N * 1.5; i++) {

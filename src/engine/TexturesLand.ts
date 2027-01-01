@@ -22,7 +22,7 @@ const wander = (seed: number, c: number, r = c): ((x: number, y: number) => numb
 
 // --- turf -------------------------------------------------------------------------------
 // (shown under each biome's tint, which takes some blue and adds some red)
-export const TURF_R = pal(['#41604a', '#53734d', '#688752', '#809b5e', '#9ab070', '#b6c68b']);
+export const TURF_R = pal(['#32523d', '#416641', '#537a47', '#688e4f', '#82a45d', '#a2bc76']);
 /** tufts: short strokes that fan out of one root */
 const TUFT = [['.4..4.', '.34.3.', '..343.', '..23..', '..11..'], ['4...', '34.4', '.343', '.23.', '.11.'], ['..4.', '4.3.', '343.', '.32.', '.1..'], ['4.4', '343', '121']];
 function tufts(s: Steps, seed: number, n: number, up = 0): void {
@@ -43,20 +43,12 @@ export function turfPx(n = 0, ramp = TURF_R): Px {
   return p;
 }
 
-/** A stand of grass: a few broad blades that bend over, lit at the tip, one dark root. */
-function bladesPx(): Px {
-  const p = new Px(), r = mulberry32(4151);
-  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < (pass ? 7 : 6); i++) {
-    const x0 = 2 + Math.round((i + 0.2 + r() * 0.5) * 12 / (pass ? 7 : 6)), h = pass ? 6 + ((r() * 7) | 0) : 4 + ((r() * 5) | 0), lean = (x0 < 8 ? -1 : 1) * (r() < 0.8 ? 1 : -1), bend = 0.5 + r() * 0.25;
-    for (let j = 0; j < h; j++) {
-      const t = j / h, x = x0 + (t > bend ? lean : 0) + (t > bend + 0.28 ? lean : 0);
-      if (x < 0 || x > 15) continue;
-      p.set(x, 15 - j, TURF_R[clampI(t * 4.4 + (pass ? 0.9 : 0.1), 6)]);
-      if (pass && t < 0.45 && x0 + lean >= 0 && x0 + lean < 16) p.set(x0 - lean, 15 - j, TURF_R[1]);
-    }
-  }
-  return p;
-}
+/** A stand of grass: separate blades that arch outward, dark at the root, pale at the tip. */
+const BLADES = [
+  '................', '................', '..........5.....', '...5.....54.....', '...45....4......', '....4....4...5..', '.5..43..53..54..', '.45.33.543..4...',
+  '..4..3.43..43.5.', '..43.3343.433.45', '5..3.323.43..34.', '45.3.2323322.33.', '.43.2223.222.3..', '..32.222.21.32..', '..22.12.121.22..', '...2.11..1..1...',
+];
+const bladesPx = (): Px => { const p = new Px(); BLADES.forEach((row, y) => { for (let x = 0; x < 16; x++) if (row[x] !== '.') p.set(x, y, TURF_R[clampI(row.charCodeAt(x) - 48, 6)]); }); return p; };
 
 // --- earth -------------------------------------------------------------------------------
 export const EARTH_R = pal(['#33252a', '#46332f', '#5a4236', '#6f533f', '#85674b', '#9d7f5c']);
@@ -169,11 +161,11 @@ export function boardsPx(ramp: RGB[], seam: RGB, seed: number, n = 0): Px {
   ([[0, 5], [5, 3], [8, 4], [12, 4]] as const).forEach(([y0, h], b) => {
     const tone = W / 2 - 0.35 + [0.35, -0.55, 0.1, -0.35][(b + n * 2) & 3], j = (n ? [12, 4, 7, 1] : [3, 9, 14, 6])[b];
     for (let y = 0; y < h; y++) for (let x = 0; x < 16; x++) {
-      const gr = g(x, y0 + y) - 0.5, v = y === h - 1 ? -1 : tone + gr * 1.7 + (f(x, y0 + y) - 0.5) * 0.9 + (y === 0 ? 0.9 : 0);
+      const gr = g(x, y0 + y) - 0.5, v = y === h - 1 ? -1 : tone + gr * 1.15 + (f(x, y0 + y) - 0.5) * 0.5 + (y === 0 ? 0.8 : 0);
       p.set(x, y0 + y, v < -0.5 ? seam : ramp[clampI(v + ((BAYER[((y0 + y) & 3) * 4 + (x & 3)] + 0.5) / 16 - 0.5) * 0.6 + 0.5, W)]);
     }
     for (let y = 0; y < h - 1; y++) { p.set(j, y0 + y, seam); p.set(j + 1, y0 + y, ramp[clampI(tone + 1.4, W)]); }
-    const ny = y0 + (h > 3 ? 1 : 0); p.set(j + 2, ny, '#3a2620'); p.set(j + 2, ny + 1 < y0 + h - 1 ? ny + 1 : ny, mixC(ramp[1], hex('#8a4a2c'), 0.6)); p.set(j - 2, ny, '#3a2620');
+    const ny = y0 + (h > 3 ? 1 : 0); if (b % 2 === n) { p.set(j + 2, ny, mixC(ramp[0], seam, 0.4)); p.set(j + 2, ny + 1, mixC(ramp[2], hex('#9a5836'), 0.5)); }
   });
   const kx = 3 + ((r() * 9) | 0), ky = n ? 9 : 2;
   p.set(kx, ky, ramp[0]); p.set(kx + 1, ky, mixC(ramp[0], seam, 0.5)); for (const [a, b] of [[-1, 0], [2, 0], [0, -1], [1, -1]]) p.set(kx + a, ky + b, ramp[1]);
@@ -217,28 +209,30 @@ export function lipPx(src: Px, seed: number, deep: number, shadow: number): Px {
   return p;
 }
 
-export const BOARD_R = pal(['#4b372b', '#5f4733', '#745940', '#8a6c4d', '#a0815c', '#b7976f']), BOARD_SEAM = hex('#2a1d1a');
+export const BOARD_R = pal(['#5a4231', '#6d5139', '#816346', '#957652', '#a98a62', '#bfa076']), BOARD_SEAM = hex('#43302a');
 const ores: Record<string, Make> = {};
 for (const o of ORE_NAMES) if (!o.startsWith('nether')) ores[o] = () => orePx(o, rockPx(0));
-const LIMB = ['#2a1f1f', '#3b2b27', '#4e3a30', '#634a3a', '#7a5d47', '#947457'];
+const LIMB = ['#33261f', '#473529', '#5b4534', '#705641', '#88694e', '#a2815f'];
 
 export const LAND_TILES: Record<string, Make> = {
   grass_top: (n) => turfPx(n), grass_side: bankPx, grass_rise: (n) => risePx(n), dirt: earthPx,
   tall_grass: () => bladesPx(),
   snow_top: driftPx, snow_side: snowBankPx, snow_rise: snowRisePx, sand: (n) => dunePx(n), gravel: shinglePx,
-  red_sand: (n) => dunePx(n + 3, pal(['#83402e', '#984f37', '#ab6042', '#bd734f', '#cd8860', '#dda077'])),
+  red_sand: (n) => dunePx(n + 3, pal(['#7c3d28', '#924c30', '#a65c3a', '#b86f47', '#c98558', '#db9f70'])),
   grass_lip: (n) => lipPx(turfPx(n), 5001 + n * 7, 6, 0.35), snow_lip: (n) => lipPx(driftPx(n), 5003 + n * 7, 6, 0.22), sand_lip: (n) => lipPx(dunePx(n), 5005 + n * 7, 6, 0.12),
+  // the light of a room seen through its window: every other texel, brightest low in the middle
+  window_glow: () => { const p = new Px(); for (let y = 1; y < 15; y++) for (let x = 1; x < 15; x++) if ((x + y) & 1) { const d = Math.hypot(x - 7.5, (y - 9.5) * 0.9); p.set(x, y, d < 3.6 ? '#ffe2a0' : d < 6.2 ? '#f4b95e' : '#d98b3c'); } return p; },
   stone: rockPx, cobble: fieldPx, ...ores,
   andesite: rockRamp(['#3b3e49', '#4f535c', '#64686e', '#7b7e80', '#939490', '#aba9a0'], 4521, { n: 9, kx: 1, ky: 1.1, tone: 2.7 }),
   tuff: rockRamp(['#2f3236', '#43463f', '#585b50', '#6d7062', '#858775', '#9d9e89'], 4541, { n: 8, kx: 0.9, ky: 1.2, tone: 2.5 }),
   calcite: rockRamp(['#8f8a90', '#aba59f', '#c3bcb0', '#d6cfbf', '#e6dfcd', '#f4eedd'], 4551, { n: 6, tone: 3 }),
   limestone: rockRamp(['#6c6459', '#867c6c', '#9f9480', '#b6aa93', '#cabfa6', '#ddd3bb'], 4561, { n: 7, kx: 0.5, ky: 1.9, tone: 2.9 }),
   planks: (n) => boardsPx(BOARD_R, BOARD_SEAM, 5101, n),
-  log_side: () => huskPx(pal(LIMB), 5201), spruce_log_side: () => huskPx(pal(['#1e1719', '#2d2222', '#3f2f2b', '#523e36', '#695043']), 5203, { n: 11, ky: 0.5 }),
+  log_side: () => huskPx(pal(LIMB), 5201), spruce_log_side: () => huskPx(pal(['#291e1c', '#3a2b26', '#4d3a30', '#614a3b', '#785d48']), 5203, { n: 11, ky: 0.5 }),
   leaves: crown(['#22382f', '#2f4d37', '#40643f', '#557c49', '#719656', '#93b06a'], 5301),
   birch_leaves: crown(['#3b5536', '#4f6c3e', '#668347', '#809a54', '#9db166', '#bac77f'], 5311, { boughs: 6, n: 18 }),
   spruce_leaves: crown(['#14262a', '#1d3532', '#29473b', '#385b46', '#4d7153', '#688a66'], 5321, { boughs: 6, ky: 1.5, leaf: [['1..', '.21', '..0'], ['21', '.0'], ['1.', '21', '.0']], n: 17 }),
-  jungle_leaves: crown(['#16322b', '#204633', '#2e5d3b', '#427644', '#5e9150', '#82ac64'], 5331, { boughs: 4, leaf: [['.12.', '1221', '.10.'], ['121', '011']], n: 12 }),
+  jungle_leaves: crown(['#1c3528', '#28492f', '#396136', '#4f7a40', '#6d954e', '#92b064'], 5331, { boughs: 4, leaf: [['.12.', '1221', '.10.'], ['121', '011']], n: 12 }),
   cherry_leaves: crown(['#8a4f6c', '#a8677f', '#c28494', '#d7a2aa', '#e8c0c0', '#f6ddd6'], 5341, { boughs: 5, n: 16 }),
   maple_leaves: crown(['#4c1f22', '#6b2a26', '#8a382b', '#a84b33', '#c36541', '#dc8758'], 5351, { boughs: 5 }),
   orange_maple_leaves: crown(['#64331f', '#824624', '#a05c2c', '#bb7638', '#d29349', '#e7b364'], 5361, { boughs: 5 }),

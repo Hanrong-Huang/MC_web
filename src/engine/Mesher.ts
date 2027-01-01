@@ -958,6 +958,16 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
           if (ao0 + ao2 >= ao1 + ao3) target.tri2(base, base + 1, base + 2, base, base + 2, base + 3);
           else target.tri2(base + 1, base + 2, base + 3, base + 1, base + 3, base);
 
+          // a lit room shows in its windows from outside
+          if (id === B.GLASS && n[1] === 0 && torchAt(x - n[0], y, z - n[2]) > 0.16 && skyAt(x - n[0], y, z - n[2]) < 0.3) {
+            const r = atlas.rect('window_glow'), b0 = target.vertCount, lit = torchAt(x - n[0], y, z - n[2]);
+            for (let q = 0; q < 4; q++) {
+              const a = q === 1 || q === 2 ? 1 : 0, b = q >> 1;
+              target.v(x + geo.o[0] + a * ux + b * vx - n[0] * 0.06, y + geo.o[1] + a * uy + b * vy, z + geo.o[2] + a * uz + b * vz - n[2] * 0.06, 2 * 31 + skyAt(x + n[0], y, z + n[2]), lit + flag + FLAG_EMIT, 1, 1, 1, a ? r.u1 : r.u0, b ? r.v0 : r.v1);
+            }
+            target.tri2(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3);
+          }
+
           const rank = face === 2 ? LIP_RANK[id] : 0;
           if (rank) for (let d = 0; d < 4; d++) {
             const dx = d === 0 ? 1 : d === 1 ? -1 : 0, dz = d === 2 ? 1 : d === 3 ? -1 : 0, step = d < 2 ? PAD_STEP[d] : PAD_STEP[d + 2];
