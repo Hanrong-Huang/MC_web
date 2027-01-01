@@ -41,7 +41,7 @@ export interface FxDef { gain: number; gap?: number; build(x: Fx): void }
 export type FxTable = Partial<Record<RiftSfx, FxDef>>;
 
 /** the strokes a clock runs down with, seconds from the key: the last one jams; and then, after nothing at all, the weight of it */
-export const TICKS = [0.08, 0.3, 0.6, 1.02, 1.62] as const, WEIGHT = 1.9;
+export const TICKS = [0.08, 0.3, 0.6, 1.02, 1.62] as const, WEIGHT = 1.92;
 const FIVE = [0, 3, 5, 7, 10]; // the five notes that sit on every chord (harmony.ts), over the tonic
 /** the nth step of the ladder, in Hz */
 const rung = (key: number, n: number): number => mtof(key + 12 + FIVE[n % 5] + 12 * Math.floor(n / 5));

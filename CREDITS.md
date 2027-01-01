@@ -121,4 +121,4 @@ speeds, with their own envelopes and filters (`src/engine/AudioSamples.ts`).
 `public/audio/rift/` (the bosses' roar, fall, blows and door, what weapons meet, chains, drips and more) and `public/audio/amb/citywind.mp3`
 were generated for this game with a sound generator, and so were the glass,
 the brass and the strokes in `public/audio/time/`; the bass in there was built
-from plain waves and noise.
+for it from those and from plain waves and noise.

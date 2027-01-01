@@ -94,7 +94,11 @@ export class Desk {
     limiter.ratio.value = 16;
     limiter.attack.value = 0.002;
     limiter.release.value = 0.16;
-    this.master.connect(limiter).connect(ctx.destination);
+    // (it needs a moment to take hold: the first instant of a great blow is rounded off after it, never cut)
+    const top = ctx.createWaveShaper(), curve = new Float32Array(2049);
+    for (let i = 0; i < 2049; i++) { const v = (i - 1024) / 1024, a = Math.abs(v); curve[i] = Math.sign(v) * (a < 0.7 ? a : 0.7 + 0.19 * Math.tanh((a - 0.7) / 0.19)); }
+    top.curve = curve;
+    this.master.connect(limiter).connect(top).connect(ctx.destination);
     this.pauseGain = gain();
     this.gates = { world: gain(), music: gain(), amb: gain() };
     this.pauseGain.connect(this.gates.world).connect(this.master);
