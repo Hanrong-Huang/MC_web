@@ -52,10 +52,14 @@ float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
 // texel of a block leans to one tone or the next, just enough to give a soft shade the
 // grain of the texels it falls on. Fades out where texels get small.
 vec3 toned(vec3 light, vec2 texel, float far) {
+#ifdef LITE
+  return light; // (a phone saves itself the trouble: it is hardly seen there)
+#else
   // (even steps of a seventh, so the dark is stitched as finely as the day)
   float l = log2(max(max(light.r, max(light.g, light.b)), 0.004)) * 5.2, f = floor(l);
   float q = f + step(1.0 - bayer4(mod(texel, 4.0)), clamp((l - f - 0.5) * 1.5 + 0.5, 0.0, 0.999));
   return light * exp2((q - l) / 5.2 * 0.3 * (1.0 - smoothstep(10.0, 24.0, far)));
+#endif
 }
 `;
 
@@ -197,10 +201,13 @@ void main() {
     nl += th * th * th * uLightP.w * (1.0 - lava);
   }
   float ao = mix(1.0, k, 0.68);
+  // slow drift of hue and tone across big surfaces, so a meadow or a cliff never tiles
+  float drift = sin(wp.x * 0.37 + wp.z * 0.21) + sin(wp.z * 0.43 - wp.x * 0.17 + 1.7);
   // the shadows of clouds wander over the land, soft-edged and wide
-  vec2 cw = wp.xz + vec2(uTime * 1.3, uTime * 0.5);
-  float cs = sin(cw.x * 0.043 + sin(cw.y * 0.031) * 1.7) + sin(cw.y * 0.052 - cw.x * 0.017 + 2.1) + 0.5 * sin((cw.x + cw.y) * 0.13);
-  nl *= 1.0 - 0.5 * uLightP.w * smoothstep(0.35, 1.5, cs);
+  if (nl * uLightP.w > 0.01 && sky > 0.5) {
+    vec2 cw = wp.xz + vec2(uTime * 1.3, uTime * 0.5);
+    nl *= 1.0 - 0.5 * uLightP.w * smoothstep(0.25, 1.25, sin(cw.x * 0.043 + drift * 0.22) + sin(cw.y * 0.052 - cw.x * 0.019));
+  }
   vKey = vec3(nl * ao * smoothstep(0.06, 0.3, sky), nl * ao * smoothstep(0.3, 0.92, sky), length(toV.xz));
 
   // sky fill: cooler and brighter from above, warm bounce from below; the two
@@ -227,13 +234,8 @@ void main() {
   }
   vLit = max(lit, uAmbient * (0.55 + 0.45 * k));
 
-  // slow drift of hue across big surfaces, so a meadow or a cliff never tiles
   vTint = atint * (0.2 + 0.8 * min(beat, 1.0));
-  if (lava < 0.5) {
-    float n = sin(wp.x * 0.37 + wp.z * 0.21) + sin(wp.z * 0.43 - wp.x * 0.17 + 1.7) + sin((wp.x + wp.z) * 0.093 + wp.y * 0.41);
-    vTint *= 1.0 + n * vec3(0.03, 0.012, -0.02);
-    vLit *= 1.0 + n * 0.035; // (and of tone, which the dither breaks into patches)
-  }
+  if (lava < 0.5) { vTint *= 1.0 + drift * vec3(0.036, 0.015, -0.025); vLit *= 1.0 + drift * 0.04; }
   vMat = vec4(lava, rings > 0.5 ? -max(N.y, 0.0) : emit * (1.0 - 0.7 * sky * uLightP.x), (N.y > 0.5 ? 1.0 : 0.4) * max(sky, 0.25), torch * (1.0 - 0.8 * sky * uLightP.x));
 
   gl_Position = projectionMatrix * viewMatrix * wp;

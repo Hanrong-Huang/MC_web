@@ -17,8 +17,8 @@ const TILT = 0.42;
 const CELL = 1.2;
 /** how high the painted clouds and stars reach, in turns of the sky */
 const CLOUDS = 0.37;
-/** the picture is painted in strips, one a frame, all the time */
-const STRIPS = 12;
+/** the picture is painted in strips, one a frame, all the time: a round takes about a second or two */
+const STRIPS = 48;
 
 const smooth = (a: number, b: number, x: number): number => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -34,30 +34,30 @@ const pickN = (a: number[], i: number, f: number): number => a[i] + (a[i + 1] - 
 
 const SKY_VERT = /* glsl */ `
 varying vec3 vDir;
+varying vec2 vAt; // the turn and the row: laid along the dome's own lines, so a pixel needn't work them out
 void main() {
-  vDir = position;
+  vDir = position; vAt = uv;
   gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; // pinned to the far plane
 }
 `;
 const SKY_FRAG = /* glsl */ `
 varying vec3 vDir;
+varying vec2 vAt;
 uniform sampler2D uCellsMap;
 uniform float uCells;
 uniform vec2 uBright; // how far over white the sun goes (with post), lightning
 uniform vec4 uStreak; // shooting star: head (turn, row), slope, light
 ${SKY_GLSL}
 void main() {
-  vec3 d = normalize(vDir);
   if (uSkyP.y > 0.999) {
-    gl_FragColor = vec4(skyColor(d), 1.0);
+    gl_FragColor = vec4(skyColor(normalize(vDir)), 1.0);
   } else {
-    float y = clamp(d.y, -0.78, 0.98), az = atan(d.z, d.x), cv = 0.5 * log((1.0 + y) / (1.0 - y));
-    vec4 t = textureLod(uCellsMap, vec2(az * 0.15915494, (cv - (${LOW.toFixed(1)})) * ${(1 / (HIGH - LOW)).toFixed(6)}), 0.0);
+    vec4 t = textureLod(uCellsMap, vAt, 0.0);
     vec3 col = t.rgb * t.rgb * ${ROOM} * (1.0 + t.a * uBright.x);
     if (uBright.y > 0.0) col = mix(col, vec3(0.86, 0.89, 1.0), uBright.y * 0.8);
     if (uStreak.w > 0.0) {
       float unit = 6.2831853 / uCells;
-      vec2 q = (floor(vec2(az, cv) / unit) + 0.5) * unit - uStreak.xy;
+      vec2 q = (floor(vec2(vAt.x * 6.2831853, vAt.y * ${(HIGH - LOW).toFixed(1)} + (${LOW.toFixed(1)})) / unit) + 0.5) * unit - uStreak.xy;
       q.x -= 6.2831853 * floor(q.x / 6.2831853 + 0.5);
       if (q.x > 0.0 && q.x < 0.22 && abs(q.y - q.x * uStreak.z) < unit * 0.8) col += vec3(0.9, 0.86, 0.7) * uStreak.w * (1.0 - q.x / 0.22);
     }
@@ -294,9 +294,9 @@ export class Sky {
     this.show = new THREE.ShaderMaterial({
       uniforms: { ...skyUniforms(), uCellsMap: { value: null }, uCells: { value: 1024 }, uBright: { value: new THREE.Vector2() }, uStreak: { value: new THREE.Vector4() } },
       vertexShader: SKY_VERT, fragmentShader: SKY_FRAG,
-      side: THREE.BackSide, depthWrite: false, depthFunc: THREE.LessEqualDepth,
+      side: THREE.DoubleSide, depthWrite: false, depthFunc: THREE.LessEqualDepth,
     });
-    this.dome = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 24), this.show);
+    this.dome = new THREE.Mesh(domeGeometry(), this.show);
     // drawn after the solid world, so only the pixels where sky shows cost anything
     this.dome.renderOrder = 20;
     this.dome.frustumCulled = false;
@@ -341,6 +341,8 @@ export class Sky {
     const page = this.page, flash = (this.show.uniforms.uBright.value as THREE.Vector2).y;
     // (a flash of lightning goes over the whole picture afterwards, not into it)
     if (!page || ENV.uSkyP.value.y > 0.999 || (flash > 0 && !this.hurry)) return;
+    // (every other frame is enough for a phone)
+    if (!this.hurry && !this.mat.defines?.HQ && (this.beat = !this.beat)) return;
     const all = this.hurry, rows = page.height;
     if (all || this.strip >= STRIPS) this.strip = 0;
     if (this.strip === 0) (this.mat.uniforms.uDrift.value as THREE.Vector4).copy(this.drift);
@@ -356,6 +358,7 @@ export class Sky {
     gl.autoClear = auto;
   }
   private strip = 0;
+  private beat = false;
   private drift = new THREE.Vector4();
 
   hideAll(): void { /* the sky draws itself flat there (uSkyP.y) */ }
@@ -513,6 +516,24 @@ export class Sky {
   }
 
   dispose(): void { this.scene.remove(this.dome); this.page?.dispose(); this.hills.dispose(); }
+}
+
+/** A dome whose rings stand at even steps of the picture's rows, so that `uv` runs evenly. */
+function domeGeometry(): THREE.BufferGeometry {
+  const turns = 72, rings = 44, pos: number[] = [], uv: number[] = [], ix: number[] = [], R = 10;
+  for (let j = -1; j <= rings + 1; j++) for (let i = 0; i <= turns; i++) {
+    const v = Math.max(0, Math.min(1, j / rings)), cv = LOW + (HIGH - LOW) * v, a = i / turns * Math.PI * 2;
+    // (one more ring at either end closes it over the pole)
+    const ch = j < 0 || j > rings ? 0 : 1 / Math.cosh(cv), y = j < 0 ? -1 : j > rings ? 1 : Math.tanh(cv);
+    pos.push(Math.cos(a) * ch * R, y * R, Math.sin(a) * ch * R); uv.push(i / turns, v * 0.9999);
+  }
+  const W = turns + 1;
+  for (let j = 0; j < rings + 2; j++) for (let i = 0; i < turns; i++) { const a = j * W + i; ix.push(a, a + 1, a + W, a + 1, a + W + 1, a + W); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(ix);
+  return g;
 }
 
 /** The uniforms SKY_GLSL reads. */
