@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><title>rift4</title><body style="margin:0;background:#222;display:flex;flex-wrap:wrap;gap:4px"><script>
+// TEST PAGE ONLY: ?w&h&touch : a rift, somebody to talk to, their wares, a second rift
+const q=new URLSearchParams(location.search),w=q.get('w')||844,h=q.get('h')||390;localStorage.setItem('harocraft.lang',q.get('l')||'zh');
+for(const [r,S] of [['city','line'],['ink','shop'],['clock','bark'],['giant','']]){const d=document.createElement('div'),f=document.createElement('iframe');d.style.cssText=`width:${w}px;height:${h}px;overflow:hidden`;f.style.cssText=`width:${w}px;height:${h}px;border:0`;f.setAttribute('aria-hidden','true');
+f.src=`../new/stub.html?${q.has('touch')?'touch&':''}play=生存#dev-nointro&rift=${r}`;d.append(f);document.body.append(d);let done=0;
+setInterval(()=>{try{const g=f.contentWindow.__game,R=g?.rifts?.run;if(!R||g.rifts.busy||!S||done)return;done=1;const C=R.crew,p=g.player,s=C.people[0];C.trouble=()=>false;C.place=()=>{};s.dress(true,true);s.shown=1;s.hidden=0;s.pos={x:p.pos.x+.3,y:p.pos.y,z:p.pos.z-2.8};p.yaw=0;p.pitch=-.1;
+if(S==='line'){C.talk(s);C.ui.say('它不进去，请也请不动。你进去咚一声，它准跟进来。',true);}if(S==='shop'){C.talk(s);C.with=s;C.wares(s);}if(S==='bark')setInterval(()=>{C.barking={s,text:'慢一点，这口钟比看上去重。',t:99};},60);}catch(e){document.title='ERR '+e.message;}},300);}
+</script>
