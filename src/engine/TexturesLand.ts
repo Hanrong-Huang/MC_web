@@ -78,10 +78,10 @@ const bankPx = (n = 0): Px => { const a = wander(4301 + n, 4, 3); return hang(ea
 export function risePx(n = 0, ramp = TURF_R, earth = true): Px {
   const r = mulberry32(4401 + n * 13), a = wander(4403 + n * 13, 5, 2), s = new Steps();
   const fall = Array.from({ length: 16 }, (_, x) => a(x, 3));
-  s.each((x, y) => 4.15 - y * 0.17 + (fall[x] - 0.5) * 1.5 + (a(x, y) - 0.5) * 0.6);
+  s.each((x, y) => 3.9 - y * 0.15 + (fall[x] - 0.5) * 1.5 + (a(x, y) - 0.5) * 0.6);
   // blades that part and leave dark between them
   for (let i = 0; i < 9; i++) { const x = (i * 16 / 9 + r() * 1.6) | 0, y0 = 4 + ((r() * 7) | 0), l = 3 + ((r() * 5) | 0); for (let k = 0; k < l; k++) { s.add(x + (k > l / 2 ? 1 : 0), y0 + k, -1.1); s.add(x + 1 + (k > l / 2 ? 1 : 0), y0 + k, 0.55); } }
-  for (let x = 0; x < 16; x++) s.set(x, 0, 4.6);
+  for (let x = 0; x < 16; x++) s.set(x, 0, 4.1);
   const p = lay(s, ramp, 0.55);
   if (earth) for (const [x, w] of n ? [[2, 3], [11, 2]] : [[6, 4], [14, 1]]) for (let i = 0; i < w; i++) { p.set(x + i, 15, '#4e4a3c'); if (i && i < w - 1) p.set(x + i, 14, '#5d5743'); }
   return p;

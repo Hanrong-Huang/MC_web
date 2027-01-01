@@ -10,7 +10,7 @@ export const HILL_N = 512; // directions
 const RANGES = [[1, 1.3, 1.75, 2.3], [3, 3.9, 5], [6.6, 8.8, 11.5]]; // x view distance
 const SEA = 62;
 /** how fast a hill may drop from one direction to the next */
-const FALL = 0.011;
+const FALL = 0.02;
 const PER = RANGES.reduce((n, r) => n + r.length, 0);
 
 interface Land { heightAt(x: number, z: number): number }

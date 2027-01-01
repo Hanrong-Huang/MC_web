@@ -324,10 +324,6 @@ export class Renderer {
 
     this.shadows = new SunShadow(this.three, atlas.texture);
     this.sky = new Sky(this.scene, this.three.getPixelRatio());
-    // water reflects the same cloud layer (same map, color and drift)
-    this.waterMat.uniforms.uCloudMap.value = this.sky.cloudMap;
-    this.waterMat.uniforms.uCloudCol.value = this.sky.cloudCol;
-    this.waterMat.uniforms.uCloudInfo.value = this.sky.cloudInfo;
 
     // held-item overlay: soft sky fill + a key light from the upper left so the
     // extruded pixel edges read as 3D
@@ -522,9 +518,6 @@ export class Renderer {
         uStillRect: { value: new THREE.Vector4() },
         uFlowRect: { value: new THREE.Vector4() },
         uWaterLum: { value: 0.1 },
-        uCloudMap: { value: null },
-        uCloudCol: { value: new THREE.Color(1, 1, 1) },
-        uCloudInfo: { value: new THREE.Vector3(0, 0, 0) },
       },
       vertexShader: WATER_VERT,
       fragmentShader: WATER_FRAG,

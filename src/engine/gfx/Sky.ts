@@ -92,7 +92,9 @@ void main() {
     float ms = max(dot(c, uMoonP.xyz), 0.0);
     ms *= ms; ms *= ms; ms *= ms; ms *= ms; ms *= ms;
     tone = min(tone + ms * uHillP.w, 7.0);
-    vec3 col = uRamp[int(min(floor(tone + th), 7.0))];
+    // (flat tones with a seam of stitches between them, not stitches all over)
+    float tf = floor(tone);
+    vec3 col = uRamp[int(min(tf + step(1.0 - th, clamp((tone - tf - 0.5) * 1.5 + 0.5, 0.0, 0.999)), 7.0))];
     vec2 pix = vec2(az / unit, cell.y * big);
     vec3 paint = vec3(0.0);
     if (c.y > 0.0) {
@@ -154,6 +156,9 @@ void main() {
         float top = h[i];
         if (cv < top) {
           vec3 t = farColor(c, uHill[i]);
+          // mist gathers at their feet
+          float foot = clamp(1.0 - (cv - uShore[i]) / max(0.16, (top - uShore[i]) * 0.75), 0.0, 1.0);
+          t = mix(t, i < 2 ? uHill[i + 1] : uRamp[5], floor(foot * foot * 3.4 + th) / 5.5);
           col = cv > top - cellH ? mix(t, uRim, warm) : t;
         }
         if (i > 0 && cv < uShore[i]) col = farColor(c, uFarSea); // water in front of them
@@ -186,10 +191,6 @@ export class Sky {
   private moonPhase = -1;
   dayCount = 0;
   private lastT = -1;
-  /** what the water mirrors of the clouds: nothing now but the sky's own tones */
-  readonly cloudMap: THREE.DataTexture;
-  readonly cloudInfo = new THREE.Vector3();
-  readonly cloudCol = new THREE.Color(1, 1, 1);
   /** everything else that can't be seen from inside a liquid (the sky is one thing now) */
   readonly objs: THREE.Object3D[] = [];
   /** the hour's day share, for others (0 night .. 1 day) */
@@ -211,8 +212,6 @@ export class Sky {
     this.moonTex.flipY = false;
     this.moonTex.colorSpace = THREE.SRGBColorSpace;
     this.drawMoon(0);
-    this.cloudMap = new THREE.DataTexture(new Uint8Array(4), 1, 1);
-    this.cloudMap.needsUpdate = true;
     this.mat = new THREE.ShaderMaterial({
       uniforms: {
         ...skyUniforms(), uFarSea: ENV.uFarSea, uTime: { value: 0 }, uCells: { value: 544 }, uPaint: { value: null }, uDrift: { value: new THREE.Vector4() },
@@ -440,12 +439,12 @@ function paintSky(N: number): THREE.DataTexture {
   };
   /** a thin streak, thick in the middle, broken toward its ends */
   const streak = (cx: number, y: number, n: number, thick: number, c: number): void => {
-    for (let x = 0; x < n; x++) { const t = Math.round(Math.sin(x / n * Math.PI) * thick); for (let q = 0; q <= t; q++) if (rnd() > (q === t ? 0.35 : 0.06)) tone[at(Math.round(cx + x), y + q)] = q === t && c > 1 ? c : Math.max(1, c - 1); }
+    for (let x = 0; x < n; x++) { const t = Math.round(Math.sin(x / n * Math.PI) * thick); for (let q = 0; q <= t; q++) if (Math.sin(x * 0.37 + cx) + Math.sin(x * 0.13 + cx * 3) > (q === t ? -0.5 : -1.3) - Math.sin(x / n * Math.PI)) tone[at(Math.round(cx + x), y + q)] = q === t && c > 1 ? c : Math.max(1, c - 1); }
   };
   for (let i = 0; i < 16; i++) heap((i + rnd() * 0.8) / 16 * N, Math.round((3 + rnd() * 9) * k), (24 + rnd() * 46) * k, (4 + rnd() * 7) * k, 1);
-  for (let i = 0; i < 9; i++) heap((i + 0.15 + rnd() * 0.7) / 9 * N, Math.round((21 + rnd() * 16) * k), (38 + rnd() * 48) * k, (13 + rnd() * 13) * k, 1.4);
-  for (let i = 0; i < 6; i++) heap((i + rnd()) / 6 * N, Math.round((52 + rnd() * 16) * k), (34 + rnd() * 40) * k, (9 + rnd() * 9) * k, 1.6);
-  for (let i = 0; i < 26; i++) streak(rnd() * N, Math.round((8 + rnd() * 74) * k), (24 + rnd() * 76) * k, rnd() < 0.4 ? 2 : 1, rnd() < 0.5 ? 2 : 3);
+  for (let i = 0; i < 7; i++) heap((i + 0.15 + rnd() * 0.7) / 7 * N, Math.round((21 + rnd() * 16) * k), (38 + rnd() * 48) * k, (13 + rnd() * 13) * k, 1.4);
+  for (let i = 0; i < 4; i++) heap((i + rnd()) / 4 * N, Math.round((52 + rnd() * 16) * k), (34 + rnd() * 40) * k, (9 + rnd() * 9) * k, 1.6);
+  for (let i = 0; i < 13; i++) streak((i + rnd()) / 13 * N, Math.round((10 + rnd() * rnd() * 80) * k), (40 + rnd() * 80) * k, rnd() < 0.5 ? 2 : 1, rnd() < 0.6 ? 2 : 3);
   for (let p = 0; p < N * H; p++) { d[p * 4] = [0, 70, 160, 255][tone[p]]; d[p * 4 + 3] = 255; }
   // stars, a third of them crowded into a band that leans over the sky
   for (let i = 0; i < N * 1.5; i++) {
