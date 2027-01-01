@@ -13,7 +13,7 @@ import { SaveSummary, SlotData } from '../engine/Persistence';
 import { AudioEngine, SfxName, MobVoice } from '../engine/Audio';
 import type { GameMode } from '../engine/Player';
 import { touchUI, onInputMode, followPointer, buzz, canFullscreen, enterFullscreen, exitFullscreen, isFullscreen } from './TouchControls';
-import { canLockKeys } from '../engine/KeyLock';
+import { canLockKeys, leaveFreely } from '../engine/KeyLock';
 import { getControls, onControlsChange } from '../engine/ControlsSettings';
 import { Action, bindingFor, keyMsg, keySettings, normalizeCode } from '../engine/Keybinds';
 import {
@@ -27,7 +27,7 @@ import { icon } from './icons';
 import { hudStack } from './hudStack';
 import { fitBottom, getTouchLayout, onTouchLayout, readScreen } from './touchMath';
 import { installTheme } from './theme';
-import { GAME_FILE } from '../brand';
+import { GAME_FILE, NEW_GAME } from '../brand';
 import { TitleScreen } from './TitleScreen';
 import { OptionsScreen, OptionsHost } from './Options';
 import { openLayoutEditor } from './LayoutEditor';
@@ -1714,6 +1714,15 @@ export class HUD {
       this.pauseH?.onSaveQuit();
     }, a, 'danger quit-btn', 'door');
     this.pauseQuit = quit;
+    const back = key(foot, 'Save, Back to the New Game', () => {
+      relabel(back, 'Saving…');
+      back.disabled = true;
+      void this.pauseH?.onSave().then((ok) => {
+        if (ok) { leaveFreely(); location.href = NEW_GAME; return; }
+        relabel(back, 'Save failed');
+        setTimeout(() => { relabel(back, 'Save, Back to the New Game'); back.disabled = false; }, 1200);
+      });
+    }, a, 'pause-new', 'dismount');
     this.pauseSyncers.push(() => { if (!quit.disabled) relabel(quit, this.multiplayer ? 'Disconnect' : 'Save and Quit'); });
     this.pauseSyncers.push(() => {
       this.pauseInfoEl!.textContent = [this.infoKey ? this.infoTop.textContent!.split('  ')[0] : '', t(this.biomeNext)].filter(Boolean).join(t(', ##between words'));

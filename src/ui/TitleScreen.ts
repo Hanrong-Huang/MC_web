@@ -11,15 +11,13 @@ import { B, I } from '../engine/Blocks';
 import type { MenuHandlers, WorldMeta } from './HUD';
 import { el, key, rich, timeAgo, txt } from './dom';
 import { getLang, m, onLang, putAttr, t, type Lang, type Msg } from '../i18n';
-import { linked } from '../net/servers';
-import { MultiplayerCard } from './Multiplayer';
 import { icon } from './icons';
 import { drawLogo } from './Logo';
-import { GAME } from '../brand';
+import { GAME, NEW_GAME } from '../brand';
 import { TitleBackdrop } from './TitleBackdrop';
 import { touchUI, needsHomeScreen, showIphoneFullscreenHelp, canFullscreen, enterFullscreen, exitFullscreen, isFullscreen, isStandalone } from './TouchControls';
 
-export type TitleTab = 'worlds' | 'create' | 'mp';
+export type TitleTab = 'worlds' | 'create';
 
 export interface TitleHost {
   atlas: Atlas;
@@ -81,21 +79,19 @@ export class TitleScreen {
   private backdrop: TitleBackdrop;
   private tabs = new Map<TitleTab, { nav: HTMLElement; card: HTMLElement }>();
   private lastTab: TitleTab | null = null;
-  private mp: MultiplayerCard | null = null;
   private unlang = (): void => {};
 
   constructor(private root: HTMLElement, private host: TitleHost) {
     this.backdrop = new TitleBackdrop(host.atlas);
   }
 
-  hide(): void { this.unlang(); this.mp?.show(false); this.root.classList.add('hidden'); this.backdrop.unmount(); }
+  hide(): void { this.unlang(); this.root.classList.add('hidden'); this.backdrop.unmount(); }
 
   show(saves: SaveSummary[], h: MenuHandlers): void {
     const { atlas, audio } = this.host;
     const root = this.root;
     root.classList.remove('hidden');
     this.unlang();
-    this.mp?.show(false);
     root.innerHTML = '';
     /** what put() can't keep: drawn once now, and again when the language changes */
     const redraw: (() => void)[] = [];
@@ -122,7 +118,7 @@ export class TitleScreen {
     logo.style.width = `${logo.width * Math.max(1, Math.floor((column * dpr) / logo.width) / dpr)}px`;
     logoWrap.appendChild(logo);
     el('h1', 'menu-title sr-only', logoWrap, GAME);
-    txt('div', 'menu-splash', logoWrap, SPLASHES[Math.floor(Math.random() * SPLASHES.length)]);
+    txt('div', 'menu-splash', logoWrap, 'The Old World');
 
     const play = (slot: string): void => { audio.ensure(); h.onPlay(slot, null); };
     if (sorted.length) {
@@ -161,9 +157,7 @@ export class TitleScreen {
       if (top) list.querySelector('.world-list')!.scrollTop = top;
     });
     this.create(add('create', m('New World'), 'plus', 'nav-create', 'create-card'), saves, h, live);
-    this.mp = new MultiplayerCard(add('mp', m('Multiplayer'), 'players', 'nav-mp', 'mp-card'), {
-      atlas, audio, join: h.onJoin, confirm: this.host.confirm, notice: h.notice ?? '',
-    });
+    key(nav, 'Back to the New Game', () => { location.href = NEW_GAME; }, audio, 'nav-btn nav-new', 'dismount');
     const row = el('div', 'nav-row', nav);
     key(row, 'Settings', () => this.host.openOptions(), audio, 'nav-btn nav-settings', 'gear');
     if (!touchUI() && canFullscreen() && !isStandalone()) {
@@ -186,9 +180,8 @@ export class TitleScreen {
       ? '**Left thumb** moves, **drag** looks around. **Tap** places, uses or hits. **Hold** breaks blocks.'
       : '**WASD** moves, **Space** jumps, **E** opens the inventory. **Left click** breaks, **right click** places. **H** lists every key.'));
 
-    const link = linked();
-    this.go(h.notice ? 'mp' : this.lastTab && (this.lastTab !== 'worlds' || sorted.length) && this.lastTab !== 'create' ? this.lastTab
-      : link.server || link.world ? 'mp' : sorted.length ? 'worlds' : 'create', false);
+    this.go(this.lastTab && (this.lastTab !== 'worlds' || sorted.length) && this.lastTab !== 'create' ? this.lastTab
+      : sorted.length ? 'worlds' : 'create', false);
 
     // retire the index.html boot splash once the real title screen exists
     const boot = document.getElementById('boot');
@@ -197,7 +190,6 @@ export class TitleScreen {
 
   private go(id: TitleTab, scroll = true): void {
     this.lastTab = id;
-    this.mp?.show(id === 'mp');
     for (const [k, { nav, card }] of this.tabs) {
       nav.classList.toggle('on', k === id);
       nav.setAttribute('aria-selected', String(k === id));

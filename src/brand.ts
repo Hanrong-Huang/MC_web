@@ -8,5 +8,7 @@
 // format id, the Cloudflare worker, the package and the repository.
 
 export const GAME = 'Harocraft';
+/** This copy is the old world: it lives in a folder inside the new game, plays alone, and leads back there. */
+export const NEW_GAME = '../index.html';
 /** the same, safe in a file name */
 export const GAME_FILE = 'harocraft';

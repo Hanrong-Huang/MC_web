@@ -19,6 +19,12 @@ const tag = (): [string, number] => {
   return [b ?? '', Number(t) || 0];
 };
 
+/** This folder's own worker, never the one of the game around it. */
+async function ours(sw: ServiceWorkerContainer): Promise<ServiceWorkerRegistration | undefined> {
+  const reg = await sw.getRegistration();
+  return reg?.scope === new URL('./', location.href).href ? reg : undefined;
+}
+
 export class Offline {
   state: OfflineState = 'off';
   /** the music recordings are stored too */
@@ -49,7 +55,7 @@ export class Offline {
     const sw = this.worker;
     if (!sw) return false;
     try {
-      const reg = await sw.getRegistration();
+      const reg = await ours(sw);
       if (!reg?.waiting) return false;
       this.reg = reg;
       return await this.useWaiting(reg.waiting);
@@ -66,7 +72,7 @@ export class Offline {
     });
     sw.startMessages?.();
     try {
-      this.state = (await sw.getRegistration())?.active ? 'ready' : 'fetching';
+      this.state = (await ours(sw))?.active ? 'ready' : 'fetching';
       this.changed();
       // 'none': never judge sw.js by a copy in the browser's own cache
       const reg = this.reg = await sw.register(`${import.meta.env.BASE_URL}sw.js`, { updateViaCache: 'none' });
