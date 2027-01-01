@@ -5,6 +5,7 @@
 // in at a few points and keeps the shared parts (ground walking, combat,
 // taming, breeding, the network).
 
+import type { NightHunt } from './night';
 import type { World } from '../World';
 import type { AudioEngine } from '../Audio';
 import type { Player } from '../Player';
@@ -40,6 +41,7 @@ export interface Host {
   isPet(e: Entity): boolean;
   isLureFood(kind: MobKind, held: number): boolean;
   netApplying: boolean;
+  hunt: NightHunt;
 }
 
 const { sin, cos, abs, max, min, floor, random, hypot, atan2 } = Math;
@@ -404,10 +406,7 @@ export class MobBrain {
       const near = d < 0.75 ? 0 : 1;
       wx = dx / d * near; wz = dz / d * near; vy = max(-2, min(2, dy * 1.2));
       e.yaw = atan2(-dx, -dz);
-      if (e.attackCooldown <= 0 && d < 1.3 && abs(dy) < 2 && (foe || !p.dead)) {
-        e.attackCooldown = 1; e.swingT = 0.3;
-        if (foe) h.hurt(foe, 3, dx, dz, e); else if (p.mode === 'survival') { p.damage(3, e, 'Dragged under by a Wuzhiqi'); p.applyKnockback(dx, dz, 3); }
-      }
+      if ((foe || !p.dead) && h.hunt.swims(e, dt, dx, dy, dz, d)) { wx = 0; wz = 0; vy = 0; if (e.mx.move !== 'coil') e.yaw = atan2(-e.mx.lx, -e.mx.lz); }
     } else if (e.state === 'wander') { wx = -sin(e.yaw) * 0.5; wz = -cos(e.yaw) * 0.5; }
     const k = min(1, 4 * dt), sp = e.moveSpeed * 1.15;
     e.vel.x += (wx * sp - e.vel.x) * k; e.vel.z += (wz * sp - e.vel.z) * k; e.vel.y += (vy - e.vel.y) * k;

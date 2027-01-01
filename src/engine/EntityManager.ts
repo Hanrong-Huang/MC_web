@@ -33,6 +33,7 @@ import { Keeper } from './mobs/keep';
 import type { PetSave } from './mobs/keep';
 import { MobBrain, dietOf, type Host } from './mobs/brain';
 import { MobX, ACTS } from './mobs/state';
+import { NightHunt, NIGHT, type Mark } from './mobs/night';
 import { animateRig } from './mobs/anim';
 import { babyHead } from './mobs/registry';
 import { SLIME_SIZES } from './mobs/modelsHostile';
@@ -541,6 +542,8 @@ export class EntityManager {
   private models = new MobModels();
   /** what the overworld creatures do with themselves */
   readonly brain: MobBrain;
+  /** how the night beasts go about it */
+  readonly hunt: NightHunt;
   /** where the camera looks this frame (animation is skipped behind it) */
   private camF = new THREE.Vector3(0, 0, -1);
   /** dying mobs' meshes playing the topple-over before their poof */
@@ -582,6 +585,7 @@ export class EntityManager {
     this.audio = audio;
     this.pets = new Pets(this as unknown as PetHost);
     this.ring = new CatchRing(this as unknown as ConstructorParameters<typeof CatchRing>[0]);
+    this.hunt = new NightHunt(this as unknown as ConstructorParameters<typeof NightHunt>[0]);
     this.brain = new MobBrain(this as unknown as Host);
     this.keeper = new Keeper(this as unknown as ConstructorParameters<typeof Keeper>[0]);
     this.brain.isFoe = (m) => MOB_STATS[m.kind as MobKind]?.hostile === true && !this.isPet(m);
@@ -1791,6 +1795,7 @@ export class EntityManager {
       if (e.variant) s.v = e.variant;
       if (e.state !== 'idle') s.st = e.state;
       else if (e.mx.act) s.st = e.mx.act; // a pastime (older clients just see it standing)
+      if (e.mx.move) s.st = `${e.state}:${e.mx.move}`; // what it is winding up to
       if (e.baby) f |= ENT_FLAGS.baby;
       if (e.sheared) f |= ENT_FLAGS.sheared;
       if (e.tamed) f |= ENT_FLAGS.tamed;
@@ -2055,8 +2060,9 @@ export class EntityManager {
         e.angryT = has(ENT_FLAGS.angry) ? 1 : 0;
       }
       e.cold = has(ENT_FLAGS.cold);
-      const act = st.st !== undefined && ACTS.has(st.st) ? st.st : '';
-      e.state = (act ? 'idle' : st.st ?? 'idle') as Entity['state'];
+      const [does, move = ''] = (st.st ?? 'idle').split(':'), act = ACTS.has(does) ? does : '';
+      e.state = (act ? 'idle' : does) as Entity['state'];
+      if (!own) this.hunt.told(e, move);
       if (act !== e.mx.act) e.mx.act = act;
       e.mx.actT = 9;
       if (st.ft !== undefined) e.fuseT = st.ft;
@@ -2133,6 +2139,7 @@ export class EntityManager {
     if (this.isMob(e)) {
       e.hurtFlash = Math.max(0, e.hurtFlash - dt);
       e.swingT = Math.max(0, e.swingT - dt);
+      e.mx.moveT -= dt;
       this.tintMob(e);
       if (e.burnT > 0 && Math.random() < dt * 8) {
         this.spawnTorchFlame(e.pos.x + (Math.random() - 0.5) * e.box.w, e.pos.y + Math.random() * e.box.h,
@@ -2725,7 +2732,7 @@ export class EntityManager {
     }
 
     // steering by state
-    let wishX = 0, wishZ = 0;
+    let wishX = 0, wishZ = 0, hunting = 0; // (hunting: the speed a night beast has set itself)
     const distToPlayer = Math.hypot(p.pos.x - e.pos.x, p.pos.z - e.pos.z);
 
     // tamed wolf/cat + captured pets: follow the owner (sit = stay put)
@@ -2819,15 +2826,13 @@ export class EntityManager {
         e.stateTime = 0.6 + Math.random() * 1.2;
         e.yaw += Math.PI * (0.6 + Math.random() * 0.8);
       }
+    } else if (e.state === 'chase' && NIGHT.has(e.kind) && this.hunt.drive(e, dt, this.mark(foe ?? p, foe ? foe.box.w : 0.6), foe ? null : p)) {
+      wishX = this.hunt.wx; wishZ = this.hunt.wz; hunting = this.hunt.sp;
     } else if (e.state === 'chase') {
       const dx = qx - e.pos.x, dz = qz - e.pos.z;
       const d = Math.hypot(dx, dz) || 1;
       let dir = d < e.box.w * 0.5 + 0.4 ? 0 : 1; // toe to toe is close enough
-      if (ARCHERS.has(e.kind)) {
-        // keep bow range: retreat when close, hold at mid range
-        if (d < 6) dir = -1;
-        else if (d < 13) dir = 0;
-      } else if (e.kind === 'piglin' && (e.variant & 1)) {
+      if (e.kind === 'piglin' && (e.variant & 1)) {
         // crossbow piglins hold a firing line a little closer in
         if (d < 4) dir = -1;
         else if (d < 9) dir = 0;
@@ -2836,9 +2841,10 @@ export class EntityManager {
       wishZ = (dz / d) * dir;
       e.yaw = Math.atan2(-(dx / d), -(dz / d));
     } else if (e.state === 'fuse') {
-      // creeper stands its ground while hissing
-      const dx = qx - e.pos.x, dz = qz - e.pos.z;
+      // lit, it still trots after you; the last of it it sits out where it is
+      const dx = qx - e.pos.x, dz = qz - e.pos.z, d = Math.hypot(dx, dz) || 1;
       e.yaw = Math.atan2(-dx, -dz);
+      if (e.fuseT > 0.6 && d > 1.1) { wishX = dx / d; wishZ = dz / d; hunting = e.moveSpeed * 0.6; }
       e.fuseT -= dt;
       if (Math.hypot(dx, dz) > 5) {
         e.state = 'chase'; // quarry escaped: cancel
@@ -2869,6 +2875,7 @@ export class EntityManager {
     }
     // rabbits, frogs and slimes bound: they only cover ground mid-hop
     if (HOPPERS.has(e.kind) && (wishX !== 0 || wishZ !== 0) && this.brain.hop(e, dt)) { wishX = 0; wishZ = 0; }
+    if (hunting > 0) speed = hunting; else if (NIGHT.has(e.kind) && e.state !== 'chase' && e.state !== 'fuse') this.hunt.calm(e, dt);
     const airborne = !e.onGround;
     const res = this.applyGroundMove(e, dt, wishX, wishZ, speed);
     // a magma cube lands with a squash and a wet slap
@@ -2897,7 +2904,7 @@ export class EntityManager {
     // (crossbow piglins shoot instead; babies only play)
     const shooter = e.kind === 'piglin' && (e.variant & 1) !== 0;
     if ((MELEE_MOBS.has(e.kind as MobKind) || angryWolf || beast || (foe && e.kind === 'stone_guardian')) && !shooter && !e.baby && e.attackCooldown <= 0 && e.state === 'chase'
-      && (foe || !p.dead)) {
+      && (foe || !p.dead) && !(hunting > 0 || e.mx.move)) {
       const dx = qx - e.pos.x, dz = qz - e.pos.z;
       const dy = qy - e.pos.y;
       let [dmg, reach, cd] = MELEE[e.kind as MobKind] ?? [3, 1.1, 1];
@@ -2917,8 +2924,6 @@ export class EntityManager {
         } else if (p.mode === 'survival') {
           const landed = p.damage(dmg, e, m('Slain by {who}', { who: mobWithArticle(e.kind as string) }));
           p.applyKnockback(dx, dz, e.kind === 'ashstalker' ? 7 : e.kind === 'hoglin' || e.kind === 'stone_guardian' ? 11 : e.kind === 'goat' ? 10 : 5);
-          if (e.kind === 'husk' && landed) p.addEffect('hunger', 8, 0);
-          if (e.kind === 'cave_spider' && landed) p.addEffect('poison', 6, 0);
           if (e.kind === 'goat') e.angryT = 0; // one good butt settles it
           // a hoglin tosses you skyward with its tusks; wither skeletons wither
           // (vanilla: 10 s of Wither I per landed cut)
@@ -2943,6 +2948,23 @@ export class EntityManager {
     // animation
     this.animateMob(e, dt, p);
     this.placeMob(e, dt);
+  }
+
+  private quarry: Mark = { x: 0, y: 0, z: 0, w: 0.6, h: 1.8 };
+  private mark(t: PlayerLike | Entity, w: number): Mark {
+    const q = this.quarry; q.x = t.pos.x; q.y = t.pos.y; q.z = t.pos.z; q.w = w; q.h = (t as Entity).box?.h ?? 1.8;
+    return q;
+  }
+  /** A night beast's blow lands on whoever it is after (the pet it brawls with, or the player). */
+  nightHit(e: Entity, dmg: number, dx: number, dz: number, kb: number, fx?: [string, number]): void {
+    const foe = e.foe && !e.foe.dead ? e.foe : null, p = this.focus(e);
+    if (e.might < 1) dmg = Math.max(1, Math.round(dmg * e.might));
+    e.swingT = Math.max(e.swingT, 0.3);
+    if (foe) { this.hurt(foe, dmg, dx * Math.sign(kb), dz * Math.sign(kb), e); return; }
+    if (p.dead || p.mode !== 'survival') return;
+    const landed = p.damage(dmg, e, e.kind === 'drowned' && e.mx.wet ? 'Dragged under by a Wuzhiqi' : m('Slain by {who}', { who: mobWithArticle(e.kind as string) }));
+    p.applyKnockback(dx * Math.sign(kb), dz * Math.sign(kb), Math.abs(kb));
+    if (fx && landed) p.addEffect(fx[0] as 'hunger' | 'poison', fx[1], 0);
   }
 
   /** Colour state for a ground mob: red hurt flash, burning flicker, burstpod
@@ -3667,39 +3689,11 @@ export class EntityManager {
     const p = this.focus(e);
     this.tintMob(e);
     e.circling += dt;
-    const dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z;
-    const dy = (p.pos.y + 2) - e.pos.y;
-    const distH = Math.hypot(dx, dz);
-    // orbit then dive
-    const dive = e.circling > 4 && distH < 6;
-    const ang = Math.atan2(dz, dx);
-    let wishX: number, wishZ: number;
-    if (dive) {
-      wishX = dx / (distH || 1);
-      wishZ = dz / (distH || 1);
-      e.vel.y += (dy * 0.6 - e.vel.y) * Math.min(1, 2 * dt);
-      if (e.circling > 5.5) e.circling = 0;
-    } else {
-      // circle: perpendicular to the player direction
-      wishX = -Math.sin(ang);
-      wishZ = Math.cos(ang);
-      // hold altitude ~5 blocks above the player
-      e.vel.y += ((p.pos.y + 5 - e.pos.y) * 0.5 - e.vel.y) * Math.min(1, 1.5 * dt);
-    }
-    const speed = e.moveSpeed;
-    e.vel.x += (wishX * speed - e.vel.x) * Math.min(1, 3 * dt);
-    e.vel.z += (wishZ * speed - e.vel.z) * Math.min(1, 3 * dt);
-    e.yaw = Math.atan2(-wishX, -wishZ);
-    // phantoms ignore block collision (they fly) but despawn in daylight
+    this.hunt.soar(e, dt, this.mark(p, 0.6), !p.dead && p.mode === 'survival');
+    // (it flies through what stands in its way, and goes at first light)
     e.pos.x += e.vel.x * dt;
     e.pos.y += e.vel.y * dt;
     e.pos.z += e.vel.z * dt;
-    // contact damage during a dive
-    if (dive && distH < 1.4 && Math.abs(dy) < 2 && !p.dead && p.mode === 'survival' && e.attackCooldown <= 0) {
-      e.attackCooldown = 1.2;
-      p.damage(3, undefined, 'Slain by a Gudiao');
-      p.applyKnockback(dx, dz, 5);
-    }
     e.attackCooldown = Math.max(0, e.attackCooldown - dt);
     this.animateMob(e, dt, p);
     // it leans into its turns, nose down in a dive
@@ -3886,29 +3880,6 @@ export class EntityManager {
           if (cat) this.fleeFrom(e, cat);
         }
 
-        // skeleton archery (at its pet quarry if it has one, else the player)
-        if (ARCHERS.has(e.kind) && e.state === 'chase') {
-          const aim = e.foe && !e.foe.dead ? e.foe : null;
-          const aimD = aim ? foeD : d;
-          e.shootCooldown -= 0.05;
-          if (e.shootCooldown <= 0 && aimD > 3.5 && aimD < 15) {
-            const ex = e.pos.x, ey = e.pos.y + 1.5, ez = e.pos.z;
-            const tx = aim ? aim.pos.x : p.pos.x;
-            const ty = aim ? aim.pos.y + aim.box.h * 0.6 : p.pos.y + 1.4;
-            const tz = aim ? aim.pos.z : p.pos.z;
-            const dist3 = Math.hypot(tx - ex, ty - ey, tz - ez);
-            const hit = this.world.raycast(ex, ey, ez, (tx - ex) / dist3, (ty - ey) / dist3, (tz - ez) / dist3, dist3);
-            if (!hit) {
-              e.shootCooldown = 2.2;
-              const spread = () => (Math.random() - 0.5) * 0.06;
-              this.shootArrow(e.kind, ex, ey, ez,
-                (tx - ex) / dist3 + spread(),
-                (ty - ey) / dist3 + 0.035 * dist3 / 15 + spread(),
-                (tz - ez) / dist3 + spread(),
-                22, 3);
-            }
-          }
-        }
         // crossbow piglins: cock (bolt shows), then loose a bolt when in range
         if (e.kind === 'piglin' && (e.variant & 1) && e.state === 'chase' && !e.baby) {
           const aim = e.foe && !e.foe.dead ? e.foe : null;
@@ -4629,6 +4600,7 @@ export class EntityManager {
     e.vel.z += (kbZ / len) * 7;
     e.vel.y = Math.max(e.vel.y, 5);
     e.kbX = kbX / len; e.kbZ = kbZ / len;
+    if (NIGHT.has(e.kind) && !e.tamed && !this.isPet(e)) this.hunt.struck(e);
     e.grazeT = 0;
     this.audio.play('hit');
     this.audio.mobSound(e.pet ? voiceOf(e) : e.kind as string, 0.85, e.hp <= 0 ? 'death' : 'hurt');

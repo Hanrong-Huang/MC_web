@@ -17,6 +17,7 @@ import { touchUI, onInputMode, followPointer, buzz, canFullscreen, enterFullscre
 import { canLockKeys } from '../engine/KeyLock';
 import { getControls, onControlsChange } from '../engine/ControlsSettings';
 import { Action, bindingFor, keyMsg, keySettings, normalizeCode } from '../engine/Keybinds';
+import { BARS } from './Bars';
 import {
   scaled, countCanvas, heartIcon, shankIcon, armorIcon, bubbleIcon, stripPiece,
   GUI_ICONS, drawPlayerFigure, Fill,
@@ -1079,6 +1080,8 @@ export class HUD {
     const strip = (into: HTMLElement, kind: 'health' | 'ash' | 'food' | 'armor', v: number, back = false, flash = false): void => {
       for (let i = 0; i < 10; i++) { const f = fill(v - i * 2); into.appendChild(stripPiece(kind, f, i, f === 'half' || (f === 'empty' && v === i * 2 && v > 0), back, flash)); }
     };
+    const way = BARS[Number((globalThis as { __bars?: number }).__bars ?? -1)];
+    if (way) { if (armor > 0) way(this.armorEl, 'armor', armor, false); way(this.heartsEl, withered ? 'ash' : 'health', hp, blink || !!(globalThis as { __flash?: number }).__flash); way(this.hungerEl, 'food', hunger, false); } else {
     // armor bar (only shown when wearing armor)
     if (armor > 0) {
       this.armorEl.appendChild(armorIcon('full'));
@@ -1088,6 +1091,7 @@ export class HUD {
     strip(this.heartsEl, withered ? 'ash' : 'health', hp, false, blink);
     this.hungerEl.appendChild(shankIcon('full'));
     strip(this.hungerEl, 'food', hunger, true);
+    }
     // air bubbles only while submerged / recovering (popped ones read as empty)
     if (air < 20) {
       const n = Math.ceil(air / 2);

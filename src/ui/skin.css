@@ -119,3 +119,11 @@ html body .icon { width: 32px; height: 32px; margin: -4px; } html body .icon.big
 html body .tb .icon { width: 32px; height: 32px; margin: -8px; max-width: none; max-height: none; } html body .tb .icon.big { width: 48px; height: 48px; }
 html body .mc-btn .icon.big { width: 32px; height: 32px; }
 html body .tb-swap.has-item .icon { width: 16px; height: 16px; margin: 0; } html body .cx-own .icon { width: 16px; height: 16px; margin: 0; }
+html body :is(.opt-tab, .nav-btn, .pause-grid .mc-btn) > .icon { margin-right: 4px; }
+/* what you type is as large as what you read */
+html body .menu-input { font-size: 16px; }
+@media (pointer: coarse) { html body .menu-input::placeholder { font-size: 16px; } }
+/* the chosen ability: a plank like the rest of the thumb's buttons */
+html.touch-ui body .abi-badge:not(.on) { border-image-source: var(--f-touch); }
+.stat-icon.bar-art { margin: 0 !important; image-rendering: pixelated; }
+.bar-n { font: 16px/14px var(--pf); color: #fff1d6; text-shadow: 2px 0 #140f0c, -2px 0 #140f0c, 0 2px #140f0c, 0 -2px #140f0c, 2px 2px #140f0c, -2px 2px #140f0c; margin: 0 5px; align-self: center; }
