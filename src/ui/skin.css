@@ -22,6 +22,9 @@ html, body { font-size: 12px; -webkit-font-smoothing: none; }
 .mc-btn.skin:hover:not(:disabled), .continue-card.skin:hover, .world-row.skin:hover, .ctr-tool.skin:hover, .ctr-close.skin:hover { filter: brightness(1.14); }
 .mc-btn.skin:active:not(:disabled) { filter: brightness(0.86); }
 
+/* the small frames (theme.ts) are laid, not stretched: a long one has no long grain */
+*, *::before, *::after { border-image-repeat: round !important; }
+
 /* paper: ink on it, no shadows */
 :is([data-stuff='paper'], [data-stuff='note']) {
   --cream: #34261a; --muted: #5d4830; --dim: #6b5539; --grass-hi: #3b4915; --amber: #84360f; --sh: none; color: var(--cream);
@@ -101,3 +104,12 @@ html body :is(.wi-biome, .effect-text, .sub-row, #pet-strip .pet-name, .pause-in
 html body :is(.ctr-label, .recipe-hint, .recipe-needs, .recipe-status, .recipe-empty, .trade-uses, .preview-armor, .in-tip) { font-size: calc(var(--small, 12px) / var(--gui, 1)); line-height: 1.3; }
 }
 @media (max-height: 520px) { .menu-splash { display: none; } }
+
+/* what the rifts, the abilities and the land below say, on the same stuff */
+html body :is(.rift-goal, .body-goal, .rift-mate, .rift-help, .hud-note, .sub-row, .pick-row, .abi-next, .folk-purse, .folk-chip) { background: none; border: 1px solid transparent; border-image: var(--f-chip) 16 fill / 8px; box-shadow: none; }
+html body .rift-mate.down { border-image-source: var(--f-bad); }
+html body :is(.rift-down-quit, .folk-chip.tap) { background: none; border: 1px solid transparent; border-image: var(--f-key) 16 fill / 8px; }
+html body :is(.again-cell, .again-pick, .home-light-pick, .folk-good) { background: none; border: 2px solid transparent; border-image: var(--f-off) 16 fill / 8px; }
+html body :is(.again-pick, .home-light-pick, .folk-good):hover:not(:disabled) { background: none; border-image-source: var(--f-key); }
+html body .again-pick.on { background: none; border-image-source: var(--f-on); }
+html body .folk-bark-text { background: none; border: 1px solid transparent; border-image: var(--f-paper) 16 fill / 8px; }

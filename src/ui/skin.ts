@@ -10,9 +10,9 @@
 // Moss-green paint marks the one key that goes on, copper what is chosen.
 // Layout stays in the style sheets; skin.css only takes the old frames off.
 
-type C = [number, number, number];
-const hex = (s: string): C => { const n = parseInt(s.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
-const hash = (x: number, y: number, s: number): number => { let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 2147483629); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+export type C = [number, number, number];
+export const hex = (s: string): C => { const n = parseInt(s.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+export const hash = (x: number, y: number, s: number): number => { let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 2147483629); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 /** smooth noise, 0..1 */
 function soft(x: number, y: number, s: number): number {
   const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
@@ -20,7 +20,7 @@ function soft(x: number, y: number, s: number): number {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
-class Sheet {
+export class Sheet {
   readonly d: Uint8ClampedArray;
   constructor(readonly w: number, readonly h: number) { this.d = new Uint8ClampedArray(w * h * 4); }
   on(x: number, y: number): boolean { return x >= 0 && y >= 0 && x < this.w && y < this.h && this.d[(y * this.w + x) * 4 + 3] > 0; }
@@ -39,9 +39,13 @@ class Sheet {
     for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) if (this.on(x, y) && !(this.on(x - 1, y) && this.on(x + 1, y) && this.on(x, y - 1) && this.on(x, y + 1))) edge.push(x, y);
     for (let i = 0; i < edge.length; i += 2) this.set(edge[i], edge[i + 1], c);
   }
-  url(): string {
+  url(big = 1): string {
     const c = document.createElement('canvas'); c.width = this.w; c.height = this.h;
     const x = c.getContext('2d')!, im = x.createImageData(this.w, this.h); im.data.set(this.d); x.putImageData(im, 0, 0);
+    if (big > 1) {
+      const b = document.createElement('canvas'), y = b.getContext('2d')!; b.width = this.w * big; b.height = this.h * big; y.imageSmoothingEnabled = false;
+      y.drawImage(c, 0, 0, b.width, b.height); return `url(${b.toDataURL()})`;
+    }
     return `url(${c.toDataURL()})`;
   }
 }
