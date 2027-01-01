@@ -2,7 +2,7 @@
 const rifts: Record<string, string> = {
   // the run
   'The Inverted City': '倒悬城', 'The Living Scroll': '水墨山河', 'The Stopped Clocktower': '停摆钟楼', "The Giant's Room": '巨人的房间', 'The Unfinished World': '没搭完的世界',
-  'Ability, ultimate in a rift': '能力（在副本里是大招）', 'Your ability; again while it runs, the two together. Hold: pick two. In a rift: your ultimate, once it is full': '放能力，还在时再按就是连招。按住可以换一对。在副本里是大招，攒满才能放',
+  'Ability, ultimate in a rift': '能力（在副本里是大招）', 'Your ability; again while it runs, the two together. Hold and flick: pick another. In a rift: your ultimate, once it is full': '放能力，还在时再按就是连招。按住甩一下，换一个。在副本里是大招，攒满才能放',
   Ultimate: '大招', Ability: '能力', 'Keep it for a fight': '留到打斗时再用',
   'Your ultimate is full. Press {key}: {what}': '大招攒满了。按 {key}：{what}', 'Your ultimate is full. Tap the button with the ring: {what}': '大招攒满了。点带圆环的按钮：{what}',
   'everyone falls into the sky and back down': '所有敌人一起掉到天上，再砸回来',
@@ -58,7 +58,7 @@ const rifts: Record<string, string> = {
   'Right-click another place to move the flag': '右键点别处，把标旗挪过去', 'Press and hold another place to move the flag': '长按别处，把标旗挪过去',
   'The small lights lead to your flag. {key} shows them again.': '跟着地上的小光点走，就能到标旗。按 {key} 可以再看一次。', 'The small lights lead to your flag. The lamp button shows them again.': '跟着地上的小光点走，就能到标旗。点灯泡按钮可以再看一次。',
   'Unknown rift': '未知裂缝', 'Not explored yet': '还没探索',
-  'Where you began': '出生点', 'Where you wake up': '你的床', 'The Old Gate to the Nether': '通往下界的古门', 'Where you last died': '上次倒下的地方',
+  'Where you began': '出生点', 'Where you wake up': '你的床', 'The Old Hearth, the way down': '通往息壤的老石炉', 'Where you last died': '上次倒下的地方',
   'You are here': '你就在这里', '{n} blocks to the {wind}': '往{wind}走 {n} 格', 'At {x}, {y}, {z}': '坐标 {x}, {y}, {z}',
   north: '北', northeast: '东北', east: '东', southeast: '东南', south: '南', southwest: '西南', west: '西', northwest: '西北',
   'Part {n} reached, {min} min so far': '到了第 {n} 段，已用 {min} 分钟', 'Walk in to go on from your last camp': '走进门里，从上一个营地继续',
@@ -75,7 +75,7 @@ const rifts: Record<string, string> = {
   hits: '连击',
   'It\'s about to hit you. Tap the dodge button to get away': '它要打你了，点闪避按钮躲开',
   'It\'s about to hit you. Hold a direction and tap {key} to dodge': '它要打你了，按住方向键再点一下 {key} 闪开',
-  'Hold the attack button, then let go for a heavy hit that breaks through shields': '按住攻击再松开：重击，盾牌也挡不住',
+  'Keep a finger on the enemy, then let go for a heavy hit that breaks through shields': '手指按住敌人再松开：重击，盾牌也挡不住',
   'Hold attack, then let go for a heavy hit that breaks through shields': '按住左键再松开：重击，盾牌也挡不住',
   'Dodge at the very last moment and time slows down. Then hit back': '最后一刻再闪开，时间会变慢，趁机还手',
   // where to go

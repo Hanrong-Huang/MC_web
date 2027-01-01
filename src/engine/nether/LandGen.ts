@@ -10,6 +10,10 @@ import { B } from '../Blocks';
 import { Simplex2, Simplex3, hash2, hash3, mulberry32, smoothstep } from '../Noise';
 import { DRY_Y, HIGH_Y, LOW_Y, N, PLACES, type Place } from './ids';
 import type { NetherBiome } from '../NetherGen';
+import { groundIll } from './bellows';
+import { groundDeaf } from './listening';
+import { CRADLES, cradled, GROUND, type Hollow } from './cradle';
+import { groundSlipped, type Hill, hillsMeet, HILL, levelled, OFF } from './keepsake';
 import { growPlaces } from './grow';
 import { drawBuilt } from './built';
 import { cityNear, type City } from './cities';
@@ -20,14 +24,22 @@ export const GLASS = 0, HEARTH = 1, MOSS = 2, BONE = 3, UPFLOW = 4;
 /** where each sits by heat and wet */
 const PT_H = [0.02, 0.42, 0.02, -0.02, -0.42], PT_W = [0.02, 0, 0.44, -0.44, 0], PT_BIAS = [-0.055, 0, 0, 0, 0];
 const LAND = [44.5, 46.5, 43.5, 44, 44];     // the dry ground
-const ROLL = [2.6, 5, 0.5, 1.6, 1.5];        // how much it rolls
+const ROLL = [0.5, 5, 0.5, 1.6, 1.5];        // how much it rolls
 const CEIL = [112, 108, 104, 110, 124];
-const CRAG = [0.5, 0.65, 0.3, 0.45, 0.95];   // ledges and overhangs above the tide
-const ISLES = [0.5, 0.2, 0.15, 0.25, 1];
+const CRAG = [0.07, 0.65, 0.3, 0.45, 0.95];   // ledges and overhangs above the tide
+const ISLES = [0.12, 0.2, 0.15, 0.25, 1];
 const LY = (CY >> 2) + 1;
 const PILLAR = 60;
+/** one wide floor of the flats to a square of this size, and how high it lies */
+export const WIDE = 104;
+const FLOOR = 44.4;
+/** one hill of the Keepsake Beds to a square of this size */
+export const BEDS = 150;
 
 type Col = Float32Array;
+
+/** How the parts of the land's body are: what is ill, and what has got well in spite of it. */
+export interface Body { ill: boolean; healed: [string, number][]; cold: boolean; joined: string[]; deaf: boolean; heard: string[]; slipped: boolean; mended: string[]; barren: boolean }
 
 /** The clock tower's ground: a round floor bare at low tide, and a shelf over
  *  the high-water line behind it. */
@@ -58,6 +70,29 @@ export class LandGen {
   private ch = 0; private cw = 0;
   private wts = new Float32Array(5);
   readonly colPlace = new Uint8Array(CX * CZ);
+  /** Is the wood ill (bellows.ts)? World.setIll changes it, here and in the workers. */
+  ill = false;
+  /** the trees that have got well meanwhile, by their square: a bit to a bough */
+  readonly healed = new Map<string, number>();
+  /** Are the vessels of the cliffs cold (updraught.ts), and which are joined again? */
+  cold = false;
+  readonly joined = new Set<string>();
+  /** Is the floor of the flats dull (listening.ts), and which ears hear again? */
+  deaf = false;
+  readonly heard = new Set<string>();
+  /** Have the layers of the Keepsake Beds slipped (keepsake.ts), and which slabs are home again? */
+  slipped = false;
+  readonly mended = new Set<string>();
+  /** Has the Seedbed dried up (cradle.ts)? */
+  barren = false;
+  /** all of that in one, for the workers */
+  get body(): Body { return { ill: this.ill, healed: [...this.healed], cold: this.cold, joined: [...this.joined], deaf: this.deaf, heard: [...this.heard], slipped: this.slipped, mended: [...this.mended], barren: this.barren }; }
+  set body(b: Body) {
+    this.ill = b.ill; this.healed.clear(); for (const [k, v] of b.healed) this.healed.set(k, v);
+    this.cold = b.cold; this.joined.clear(); for (const k of b.joined) this.joined.add(k);
+    this.deaf = b.deaf; this.heard.clear(); for (const k of b.heard) this.heard.add(k);
+    this.slipped = b.slipped; this.mended.clear(); for (const k of b.mended) this.mended.add(k); this.barren = b.barren;
+  }
   /** the clock tower's ground, once the world's gates have been worked out */
   site: ClockSite | null = null;
   /** works them out (WorldGenerator sets it) */
@@ -75,14 +110,32 @@ export class LandGen {
   // --- places -------------------------------------------------------------------
 
   private climate(x: number, z: number): void {
+    this.weather(x, z);
+    let h = this.ch, w = this.cw; // (looking for a floor asks for the weather elsewhere)
+    // (about the wide floor before an ear it is all glass)
+    for (let gz = Math.floor((z - 56) / WIDE); gz <= Math.floor((z + 56) / WIDE); gz++) for (let gx = Math.floor((x - 56) / WIDE); gx <= Math.floor((x + 56) / WIDE); gx++) {
+      const f = this.floorIn(gx, gz);
+      if (!f) continue;
+      const d = Math.hypot(x - f.x, z - f.z);
+      if (d < 56) { const k = 1 - smoothstep(40, 56, d); h += (PT_H[GLASS] - h) * k; w += (PT_W[GLASS] - w) * k; }
+    }
+    // (and about a hill of the Keepsake Beds it is all theirs)
+    const f = this.hillNear(x, z, 60, 46);
+    if (f) { const k = levelled(f, x, z); h += (PT_H[BONE] - h) * k; w += (PT_W[BONE] - w) * k; }
+    // (as about a hollow of the Seedbed)
+    const c = this.hollowNear(x, z, GROUND);
+    if (c) { const k = cradled(c, x, z); h += (PT_H[MOSS] - h) * k; w += (PT_W[MOSS] - w) * k; }
+    this.ch = h; this.cw = w;
+  }
+  private weather(x: number, z: number): void {
     const n = this.n, wx = x + n.warp.noise(x * 0.011, z * 0.011) * 24, wz = z + n.warp.noise(x * 0.011 + 71.3, z * 0.011 - 13.7) * 24;
     this.ch = n.heat.noise(wx * 0.0046, wz * 0.0046) * 0.88 + n.heat.noise(wx * 0.019 + 40, wz * 0.019) * 0.12;
     this.cw = n.wet.noise(wx * 0.0046, wz * 0.0046) * 0.88 + n.wet.noise(wx * 0.019, wz * 0.019 + 40) * 0.12;
   }
 
   /** Which place a column belongs to, 0..4. */
-  indexAt(x: number, z: number): number {
-    this.climate(x, z);
+  indexAt(x: number, z: number, raw = false): number {
+    if (raw) this.weather(x, z); else this.climate(x, z);
     const j = this.jit.noise(x * 0.19, z * 0.19) * 0.025, h = this.ch + j, w = this.cw - j;
     let best = 0, bd = 1e9;
     for (let b = 0; b < 5; b++) {
@@ -118,7 +171,7 @@ export class LandGen {
 
   /** Height of the ground before crags, shaped for the tide. */
   private ground(x: number, z: number, w: Float32Array): number {
-    const n = this.n, T = this.inland(x, z);
+    const n = this.n, T = this.inland(x, z) + w[GLASS] * 0.09; // (the flats are wide)
     let land = 0, roll = 0;
     for (let b = 0; b < 5; b++) { land += w[b] * LAND[b]; roll += w[b] * ROLL[b]; }
     const r = n.roll.noise(x * 0.016, z * 0.016) * 0.7 + n.roll.noise(x * 0.05 + 31, z * 0.05 - 17) * 0.3;
@@ -127,7 +180,7 @@ export class LandGen {
     f += (3 + r * 1.6) * smoothstep(-0.26, 0.1, T);
     f += (land - 34.5 + r * roll - r * 1.6) * smoothstep(0.1, 0.2, T);
     // the cliffs: a second step, straight up
-    if (w[UPFLOW] > 0.02) f += w[UPFLOW] * (25 + 6 * r) * smoothstep(0.262, 0.28, T + r * 0.04);
+    if (w[UPFLOW] > 0.02) f += w[UPFLOW] * (27 + 7 * r) * smoothstep(0.13, 0.155, T + r * 0.03);
     // causeways over the deep, bare at low tide only
     const c = Math.abs(n.road.noise(x * 0.0068, z * 0.0068) + 0.12 * n.road.noise(x * 0.03 + 9, z * 0.03));
     if (c < 0.1) f = Math.max(f, 16 + 16.6 * smoothstep(0.1, 0.045, c));
@@ -137,11 +190,136 @@ export class LandGen {
     return f;
   }
 
+  /** Where the old road begins, on the open ground you come out at. */
+  get start(): { x: number; z: number; ux: number; uz: number; len: number } | null { if (!this.old) this.col(0, 0); return this.old; }
+  /** The middle of the old road `t` blocks along, and how high it runs there. */
+  roadAt(t: number): { x: number; z: number; h: number } | null {
+    const o = this.old;
+    if (!o) return null;
+    const w = -this.roadOff(o, 0, 0, t), i = Math.min(o.h.length - 2, Math.floor(t / 4)), f = t / 4 - i;
+    return { x: o.x + o.ux * t - o.uz * w, z: o.z + o.uz * t + o.ux * w, h: o.h[i] + (o.h[i + 1] - o.h[i]) * f };
+  }
   /** On the old road that runs along the causeways? */
   onRoad(x: number, z: number): boolean {
     const n = this.n.road;
     if (this.old && this.nearRoad(x, z, 2.2)) return true;
     return Math.abs(n.noise(x * 0.0068, z * 0.0068) + 0.12 * n.noise(x * 0.03 + 9, z * 0.03)) < 0.013;
+  }
+
+  /** The middle of the wide floor before an ear (listening.ts), one to a square of
+   *  land at most: well inside the glass, off the road. Goes by the climate alone. */
+  floorIn(gx: number, gz: number): { x: number; z: number } | null {
+    if (this.settle && !this.site) return null; // (not before the gates are)
+    const key = gx * 65536 + gz;
+    let f = this.wide.get(key);
+    if (f !== undefined) return f;
+    f = null;
+    let most = 8;
+    for (let t = 0; t < 26; t++) {
+      const x = gx * WIDE + 14 + Math.floor(hash2(this.seed ^ 0x7720, gx * 31 + t, gz) * (WIDE - 28)), z = gz * WIDE + 14 + Math.floor(hash2(this.seed ^ 0x7721, gx, gz * 31 + t) * (WIDE - 28));
+      if (this.indexAt(x, z, true) !== GLASS || this.nearClock(x, z, 38) || this.nearRoad(x, z, 44)) continue;
+      let n = 0;
+      for (let a = 0; a < 8; a++) for (const r of [20, 38]) if (this.indexAt(Math.round(x + Math.cos(a * 0.7854) * r), Math.round(z + Math.sin(a * 0.7854) * r), true) === GLASS) n++;
+      if (n > most) { most = n; f = { x, z }; }
+    }
+    if (this.wide.size > 600) this.wide.clear();
+    this.wide.set(key, f);
+    return f;
+  }
+  private wide = new Map<number, { x: number; z: number } | null>();
+
+  /** A hill of the Keepsake Beds (keepsake.ts) and the side its rise is on, one to a square
+   *  of land at most: where it is theirs all about, off the road, away from the wide floors
+   *  and from every other hill. */
+  hillIn(gx: number, gz: number): Hill | null {
+    if (this.settle && !this.site) return null;
+    const key = gx * 65536 + gz;
+    let f = this.hills.get(key);
+    if (f !== undefined) return f;
+    f = this.hillAt(gx, gz);
+    // (where two would run into each other, one of them gives way)
+    if (f) for (let b = -2; b <= 2 && f; b++) for (let a = -2; a <= 2 && f; a++) {
+      if (!a && !b) continue;
+      const o = this.hillAt(gx + a, gz + b);
+      if (o && (o.p > f.p || (o.p === f.p && (b > 0 || (!b && a > 0)))) && hillsMeet(f, o)) f = null;
+    }
+    if (this.hills.size > 600) this.hills.clear();
+    this.hills.set(key, f);
+    return f;
+  }
+  private hills = new Map<number, Hill | null>();
+  private hillAt(gx: number, gz: number): Hill | null {
+    const key = gx * 65536 + gz;
+    let f = this.hopes.get(key);
+    if (f !== undefined) return f;
+    f = null;
+    let most = 7;
+    for (let t = 0; t < 30; t++) {
+      const x = gx * BEDS + 20 + Math.floor(hash2(this.seed ^ 0x7820, gx * 31 + t, gz) * (BEDS - 40)), z = gz * BEDS + 20 + Math.floor(hash2(this.seed ^ 0x7821, gx, gz * 31 + t) * (BEDS - 40));
+      if (this.indexAt(x, z, true) !== BONE || this.nearClock(x, z, 60) || this.nearRoad(x, z, 74)) continue;
+      let n = 0;
+      for (let a = 0; a < 8; a++) for (const r of [20, 38]) if (this.indexAt(Math.round(x + Math.cos(a * 0.7854) * r), Math.round(z + Math.sin(a * 0.7854) * r), true) === BONE) n++;
+      if (n <= most) continue;
+      const near: { x: number; z: number }[] = [];
+      for (let b = Math.floor((z - 176) / WIDE); b <= Math.floor((z + 176) / WIDE); b++) for (let a = Math.floor((x - 176) / WIDE); a <= Math.floor((x + 176) / WIDE); a++) { const o = this.floorIn(a, b); if (o) near.push(o); }
+      if (near.some((o) => Math.hypot(o.x - x, o.z - z) < 116)) continue;
+      // the side one comes from: the one with the most of their own ground, and room for the rise
+      let side = -1, best = -1;
+      for (let s = 0; s < 4; s++) {
+        const dx = DX[s], dz = DZ[s], X = x + dx * OFF, Z = z + dz * OFF;
+        if (this.nearClock(X, Z, 48) || this.nearRoad(X, Z, 60) || near.some((o) => Math.hypot(o.x - X, o.z - Z) < 102)) continue;
+        let q = hash2(this.seed ^ 0x7811, gx * 4 + s, gz);
+        for (const k of [46, OFF, 72]) for (const u of [-16, 0, 16]) if (this.indexAt(x + dx * k - dz * u, z + dz * k + dx * u, true) === BONE) q++;
+        if (q > best) { best = q; side = s; }
+      }
+      if (side < 0) continue;
+      most = n; f = { x, z, dx: DX[side], dz: DZ[side], p: hash2(this.seed ^ 0x7822, gx, gz) };
+    }
+    if (this.hopes.size > 900) this.hopes.clear();
+    this.hopes.set(key, f);
+    return f;
+  }
+  private hopes = new Map<number, Hill | null>();
+  /** Is a hill nearer than `reach`, or its rise nearer than `rise`? */
+  hillNear(x: number, z: number, reach: number, rise = reach): Hill | null {
+    const r = Math.max(reach, rise + OFF);
+    for (let gz = Math.floor((z - r) / BEDS); gz <= Math.floor((z + r) / BEDS); gz++) for (let gx = Math.floor((x - r) / BEDS); gx <= Math.floor((x + r) / BEDS); gx++) {
+      const f = this.hillIn(gx, gz);
+      if (f && (Math.hypot(x - f.x, z - f.z) < reach || Math.hypot(x - f.x - f.dx * OFF, z - f.z - f.dz * OFF) < rise)) return f;
+    }
+    return null;
+  }
+
+  /** A hollow of the Seedbed (cradle.ts), one to a square of land at most: in the thick of the
+   *  moss, and away from everything else that has its place. */
+  hollowIn(gx: number, gz: number): Hollow | null {
+    if (this.settle && !this.site) return null;
+    const key = gx * 65536 + gz;
+    let f = this.hollows.get(key);
+    if (f !== undefined) return f;
+    f = null;
+    let most = 8;
+    for (let t = 0; t < 34; t++) {
+      const x = gx * CRADLES + 64 + Math.floor(hash2(this.seed ^ 0x7830, gx * 37 + t, gz) * (CRADLES - 128)), z = gz * CRADLES + 64 + Math.floor(hash2(this.seed ^ 0x7831, gx, gz * 37 + t) * (CRADLES - 128));
+      if (this.indexAt(x, z, true) !== MOSS || this.nearClock(x, z, 66) || this.nearRoad(x, z, 74)) continue;
+      let n = 0;
+      for (let a = 0; a < 8; a++) for (const r of [22, 40]) if (this.indexAt(Math.round(x + Math.cos(a * 0.7854) * r), Math.round(z + Math.sin(a * 0.7854) * r), true) === MOSS) n++;
+      if (n <= most) continue;
+      let free = !this.hillNear(x, z, GROUND + 60, GROUND + 46);
+      for (let b = Math.floor((z - 118) / WIDE); b <= Math.floor((z + 118) / WIDE) && free; b++) for (let a = Math.floor((x - 118) / WIDE); a <= Math.floor((x + 118) / WIDE); a++) { const o = this.floorIn(a, b); if (o && Math.hypot(o.x - x, o.z - z) < 118) { free = false; break; } }
+      if (!free) continue;
+      let side = 0, best = -1;
+      for (let s = 0; s < 4; s++) { let q = hash2(this.seed ^ 0x7832, gx * 4 + s, gz); for (const k of [44, 56, 70]) for (const u of [-14, 0, 14]) if (this.indexAt(x + DX[s] * k - DZ[s] * u, z + DZ[s] * k + DX[s] * u, true) === MOSS) q++; if (q > best) { best = q; side = s; } }
+      most = n; f = { x, z, dx: DX[side], dz: DZ[side] };
+    }
+    if (this.hollows.size > 400) this.hollows.clear();
+    this.hollows.set(key, f);
+    return f;
+  }
+  private hollows = new Map<number, Hollow | null>();
+  hollowNear(x: number, z: number, reach: number): Hollow | null {
+    for (let gz = Math.floor((z - reach) / CRADLES); gz <= Math.floor((z + reach) / CRADLES); gz++) for (let gx = Math.floor((x - reach) / CRADLES); gx <= Math.floor((x + reach) / CRADLES); gx++) { const f = this.hollowIn(gx, gz); if (f && Math.hypot(x - f.x, z - f.z) < reach) return f; }
+    return null;
   }
 
   /** How far to the side of the old road's middle. */
@@ -175,6 +353,28 @@ export class LandGen {
     for (let b = 0; b < 5; b++) { ceil += w[b] * CEIL[b]; crag += w[b] * CRAG[b]; isles += w[b] * ISLES[b]; }
     ceil += 9 * this.n.ceil.noise(x * 0.014, z * 0.014);
     let calm = 1;
+    // the wide floors of the flats: dead level, with nothing hanging over them
+    if (w[GLASS] > 0.05) for (let gz = Math.floor((z - 52) / WIDE); gz <= Math.floor((z + 52) / WIDE); gz++) for (let gx = Math.floor((x - 52) / WIDE); gx <= Math.floor((x + 52) / WIDE); gx++) {
+      const f = this.floorIn(gx, gz), d = f ? Math.hypot(x - f.x, z - f.z) : 99;
+      if (d > 52) continue;
+      const k = (1 - smoothstep(38, 52, d));
+      floor += (FLOOR - floor) * k; calm = Math.min(calm, 1 - k); ceil = Math.max(ceil, 60 + 48 * k);
+      if (k > 0.1) isles = 0;
+    }
+    // the ground about a hill of the Keepsake Beds, and room over it
+    const hill = this.hillNear(x, z, 60, 46);
+    if (hill) {
+      const k = levelled(hill, x, z);
+      floor += (FLOOR - floor) * k; calm = Math.min(calm, 1 - k); ceil = Math.max(ceil, 60 + 48 * k);
+      if (k > 0.1) isles = 0;
+    }
+    // a hollow of the Seedbed: its ground, and the room over it
+    const den = this.hollowNear(x, z, GROUND);
+    if (den) {
+      const k = cradled(den, x, z);
+      floor += (FLOOR - floor) * k; calm = Math.min(calm, 1 - k); ceil = Math.max(ceil, 60 + 52 * k);
+      if (k > 0.1) isles = 0;
+    }
     // the old road, and the open ground it starts from
     const o = this.old;
     if (o) {
@@ -230,6 +430,8 @@ export class LandGen {
       const px = cx * PILLAR + 8 + hash2(this.seed ^ 0x7912, cx, cz) * (PILLAR - 16), pz = cz * PILLAR + 8 + hash2(this.seed ^ 0x7913, cx, cz) * (PILLAR - 16);
       if (this.site && Math.hypot(px - this.site.x, pz - this.site.z) < 40) continue;
       if (this.old && this.nearRoad(px, pz, 16)) continue;
+      { const f = this.floorIn(Math.floor(px / WIDE), Math.floor(pz / WIDE)); if (f && Math.hypot(px - f.x, pz - f.z) < 48) continue; }
+      if (this.hillNear(px, pz, HILL + 46) || this.hollowNear(px, pz, GROUND + 10)) continue;
       const r = 2.8 + hash2(this.seed ^ 0x7914, cx, cz) * 3.2, d = Math.hypot(x - px, z - pz);
       if (d - r < bd - br) { bd = d; br = r; }
     }
@@ -293,7 +495,7 @@ export class LandGen {
       ledge: { x: bx - DX[dir] * 22, y: DRY_Y + 3, z: bz - DZ[dir] * 22 },
     };
     this.layRoad(ox, oz, this.site);
-    this.cols.clear();
+    this.cols.clear(); this.wide.clear(); this.hills.clear();
     return this.site;
   }
   /** Is this column part of that ground? Nothing grows or is built there. */
@@ -419,16 +621,22 @@ export class LandGen {
         if (y > LOW_Y + 1 && y < HIGH_Y - 3 && h < 0.3 && this.n.pool.noise(wx * 0.11 + 50, wz * 0.11) > 0.62) return N.TIDE_GLASS_ORE;
         if (y <= LOW_Y + 1) return h < 0.5 ? B.MAGMA : B.BASALT;
       }
+      if (b === GLASS && run === 0 && patch < 0.42) return this.glassFloor(wx, wz);
       return patch > 0.3 ? N.GLASS_SAND : patch < -0.35 ? B.GRAVEL : patch < -0.1 ? B.BASALT : 0;
     }
     if (road && run === 0 && h < 0.6) return h < 0.42 ? N.FORGE_BRICK : B.BASALT;
     switch (b) {
-      case GLASS: return run <= 2 ? N.GLASS_SAND : 0;
-      case HEARTH: return run === 0 ? N.HEARTH_SOIL : 0;
-      case MOSS: return run === 0 ? (patch + (h - 0.5) * 0.4 < -0.5 ? B.BASALT : N.GLOWMOSS) : 0;
-      case BONE: return run <= 2 ? N.ASH_SOIL : 0;
+      case GLASS: return run === 0 && patch + (h - 0.5) * 0.06 < 0.46 ? this.glassFloor(wx, wz) : run <= 2 ? N.GLASS_SAND : 0;
+      case HEARTH: return run !== 0 ? 0 : !groundIll(this, wx, wz) ? N.HEARTH_SOIL : patch + (h - 0.5) * 0.3 > 0.52 ? N.SOOT : N.DRY_SOIL;
+      case MOSS: return run !== 0 ? 0 : patch + (h - 0.5) * 0.4 < -0.5 ? B.BASALT : !this.barren ? N.GLOWMOSS : Math.abs(this.n.pool.noise(wx * 0.06 + 40, wz * 0.06) + this.n.pool.noise(wx * 0.21, wz * 0.21) * 0.2) < 0.05 ? N.MOSS_SPLIT : N.MOSS_DRY;
+      case BONE: return run > 2 ? 0 : run || this.slipped || patch + (h - 0.5) * 0.2 < 0.1 ? N.ASH_SOIL : N.BED_UMBER;
       default: return N.COLUMN_ROCK;
     }
+  }
+
+  /** The floor of the flats, dull or not; it has split along long lines. */
+  private glassFloor(wx: number, wz: number): number {
+    return !groundDeaf(this, wx, wz) ? N.EAR : Math.abs(this.n.pool.noise(wx * 0.045 + 20, wz * 0.045) + this.n.pool.noise(wx * 0.17, wz * 0.17) * 0.22) < 0.035 ? N.EAR_CRACKED : N.EAR_DULL;
   }
 
   /** Is this cell rock on all four sides, so that lava put into it stays? */
@@ -439,7 +647,7 @@ export class LandGen {
   patchNoise(x: number, z: number): number { return this.n.patch.noise(x, z); }
 }
 
-const LABELS = ['glass_waste', 'hearthwood', 'glowmoss_sea', 'bone_valley', 'upflow_cliffs'];
+const LABELS = ['listening_flats', 'bellows_wood', 'the_seedbed', 'keepsake_beds', 'the_updraught'];
 
 function tri(a: Col, b: Col, c: Col, d: Col, fx: number, fz: number, y: number): number {
   const iy = y >> 2, fy = (y & 3) * 0.25, lo = bil(a[iy], b[iy], c[iy], d[iy], fx, fz), hi = bil(a[iy + 1], b[iy + 1], c[iy + 1], d[iy + 1], fx, fz);

@@ -61,7 +61,7 @@ export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): v
     ['singing_glass_4', ['#12604f', '#1d8469', '#35a985', '#62cba4', '#9be6c6', '#dbfbec']],
   ];
   GLASS.forEach(([name, cols], n) => {
-    const g = pal(cols);
+    const g = pal(cols).map((q) => mixC(q, hex('#a99fc4'), 0.3)); // (a little of the flats' own colour in each)
     tile(name, () => {
       // three broad faces, each a soft slope of light; one thin bright edge
       const f = fbm(7041 + n, [[4, 0.7, 1], [8, 0.3, 4]], 1.5);
@@ -71,7 +71,7 @@ export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): v
       });
       for (let y = 0; y < 16; y++) { p.set(6, y, mixC(p.get(6, y), g[4], 0.7)); p.mul(5, y, 0.86); p.mul(15, y, 0.8); }
       const r = mulberry32(7031 + n);
-      for (let i = 0; i < 2; i++) { const x = 1 + rnd(r, 13), y = rnd(r, 11); for (let j = 0; j < 4; j++) p.set(x, y + j, mixC(p.get(x, y + j), g[5], 0.6 - j * 0.12)); }
+      for (let i = 0; i < 2; i++) { const x = 1 + rnd(r, 13), y = rnd(r, 11); for (let j = 0; j < 4; j++) p.set(x, y + j, mixC(p.get(x, y + j), g[5], 0.3 - j * 0.06)); }
       return p;
     });
     tile(`${name}_top`, () => {
@@ -123,7 +123,7 @@ export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): v
   });
   tile('hearthwood_top', () => ringsPx(pal(['#1d1615', '#312523', '#4a3a34', '#594840']), pal(['#6a2a12', '#a8461a', '#dc6e24', '#f59a3c']), 7093));
   tile('hearth_vent', () => {
-    const p = ringsPx(pal(['#1d1615', '#312523', '#4a3a34', '#594840']), pal(['#3a1a10', '#6a2a12', '#8a3a18', '#a8461a']), 7094);
+    const p = ringsPx(pal(['#62301f', '#8a5236', '#a0643f', '#b67a4e']), pal(['#3a1a10', '#6a2a12', '#8a3a18', '#a8461a']), 7094);
     for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const d = Math.hypot(x - 7.5, y - 7.5); if (d < 5.6) p.set(x, y, d < 2.4 ? '#fff3c4' : d < 3.8 ? '#ffce62' : d < 4.9 ? '#ff8f2c' : '#c4441a'); }
     return p;
   });
@@ -136,6 +136,185 @@ export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): v
     '................', '................', '................', '................', '.......y........', '..y....o....y...', '..o....o...yo...', '...o...r...o....',
     '...o..or..o.....', '.y.r..o...o..y..', '.o..r.o..r..yo..', '..o.r.r..r..o...', '..r.r.r.r..o....', '...rrddrr.or....', '...drddrd.r.....', '....ddddddd.....',
   ], { y: '#ffd873', o: '#f08c34', r: '#b34a1e', d: '#5c2414' }));
+
+  // --- the Bellows Wood: a skin with light behind it, stretched over clay ribs;
+  // wood ringed like a windpipe
+  const sac = (cols: string[], vein: string, k: number): P => {
+    // (little that repeats: hundreds of these side by side must read as one skin)
+    const g = pal(cols), f = fbm(7301, [[8, 0.45], [16, 0.55]], 1.1), r = mulberry32(7302), vc = hex(vein);
+    const p = new Px().fill((x, y) => mixC(g[1], f(x, y) < 0.5 ? g[0] : g[2], Math.min(1, Math.abs(f(x, y) - 0.5) * 1.5)));
+    // a few short veins that end inside the tile
+    for (let i = 0; i < 4; i++) { let x = rnd(r, 16), y = rnd(r, 16); for (let j = 0, n = 4 + rnd(r, 4); j < n; j++) { p.set(x & 15, y & 15, mixC(p.get(x & 15, y & 15), vc, k * (1 - j / n * 0.6))); y++; if (r() < 0.4) x += r() < 0.5 ? 1 : -1; } }
+    return p;
+  };
+  tile('breath_sac', () => sac(['#d96c22', '#ea8a32', '#f6a648'], '#b04a14', 0.42));
+  tile('dry_sac', () => {
+    const p = sac(['#b88d5c', '#ca9f6b', '#d9b17e'], '#80583a', 0.6), r = mulberry32(7303);
+    // creases where it has folded on itself
+    for (let i = 0; i < 2; i++) { let x = rnd(r, 16); const y0 = rnd(r, 8); for (let j = 0; j < 6; j++) { p.mul(x & 15, y0 + j, 0.84); p.mul((x + 1) & 15, y0 + j, 1.08); if (r() < 0.3) x += r() < 0.5 ? 1 : -1; } }
+    return p;
+  });
+  const CLAY = ['#8f5538', '#ab6b45', '#c28356', '#d59c6c', '#e4b487', '#f1cca2'];
+  tile('sac_rib', () => {
+    const f = fbm(7311, [[4, 0.4, 3], [16, 0.6]], 1.4), g = pal(CLAY);
+    return new Px().fill((x, y) => { const u = Math.abs(x - 6.5) / 8; return g[clampI(4 - u * u * 3.4 + (f(x, y) - 0.5) * 1.4, 6)]; });
+  });
+  // rings of pale clay with dark skin between them; dry, the rings have split
+  const pipe = (seed: number, ring: string[], skin: string[], dry: boolean): P => {
+    const a = pal(ring), b = pal(skin), f = fbm(seed, [[8, 0.5, 1], [16, 0.5]], 1.5), r = mulberry32(seed + 1), p = new Px();
+    p.fill((x, y) => { const q = y % 8, k = (f(x, y) - 0.5) * 2; return q < 5 ? a[clampI([4.4, 3.8, 3, 2.2, 1][q] + k, 6)] : b[clampI([0, 1.4, 1.2][q - 5] + k, 3)]; });
+    if (dry) for (let i = 0; i < 5; i++) { let x = rnd(r, 16); const y0 = (i & 1) * 8; for (let j = 0; j < 5; j++) { p.set(x, y0 + j, '#3a2820'); p.mul(x + 1, y0 + j, 1.12); if (r() < 0.4) x += r() < 0.5 ? 1 : -1; } }
+    return p;
+  };
+  tile('breathwood', () => pipe(7321, CLAY, ['#4c241a', '#62301f', '#7c3f26'], false));
+  tile('dry_breathwood', () => pipe(7321, ['#6d5341', '#7c614b', '#8b7058', '#9a8067', '#a99178', '#b8a28a'], ['#352722', '#43312a', '#523d33'], true));
+  tile('breathwood_top', () => ringsPx(pal(['#62301f', '#a0643f', '#b67a4e', '#ca9262']), pal(['#7c3f26', '#a5552e', '#d07a3c', '#eba055']), 7324));
+  tile('dry_breathwood_top', () => ringsPx(pal(['#43312a', '#7c614b', '#8b7058', '#9a8067']), pal(['#3a2820', '#5a4234', '#735746', '#8b6c57']), 7324));
+  tile('dry_hearth_soil_top', () => {
+    const v = voronoi(7331, 6, 1), g = pal(['#6a4630', '#77513a', '#855d43', '#946b4e', '#a3795a']), f = fbm(7332, [[8, 0.5], [16, 0.5]], 1.5), p = new Px();
+    p.fill((x, y) => g[clampI(1 + (cellAt(v, x, y) % 3) * 0.6 + f(x, y) * 2.2, 5)]);
+    // it has dried into plates: dark cracks, a lit edge below each
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (cellAt(v, x, y) !== cellAt(v, (x + 1) & 15, y) || cellAt(v, x, y) !== cellAt(v, x, (y + 1) & 15)) { p.set(x, y, '#2e1c15'); }
+    return p;
+  });
+  tile('dry_hearth_soil', () => {
+    const p = cinder(7085), r = mulberry32(7086), g = pal(['#5c3e2c', '#7b553d', '#977052']);
+    for (let x = 0; x < 16; x++) { const n = 3 + rnd(r, 3); for (let y = 0; y < n; y++) p.set(x, y, g[y === 0 ? 2 : y === n - 1 ? 0 : 1]); if (r() < 0.2) for (let y = 0; y < n + 3; y++) p.set(x, y, '#2e1c15'); }
+    return p;
+  });
+  tile('soot', () => {
+    const p = rampFill(new Px(), pal(['#19140f', '#221b16', '#2b231d', '#352b24', '#41362e']), fbm(7341, [[4, 0.3], [8, 0.3], [16, 0.4]], 1.6), 7342, 0.4), r = mulberry32(7343);
+    for (let i = 0; i < 3; i++) p.set(rnd(r, 16), rnd(r, 16), '#8a3f1c');
+    return p;
+  });
+  tile('dry_embergrass', () => spritePx([
+    '................', '................', '................', '................', '................', '................', '.....y..........', '...yo......yy...',
+    '..o.......o..y..', '.....r...o......', '.y...r..o...y...', '.o..r...r..o....', '..r.r.r.r.o.....', '...rrddrr.r.....', '...drddrd.r.....', '....ddddddd.....',
+  ], { y: '#c9a878', o: '#a5805a', r: '#7c5a40', d: '#4a3226' }));
+
+  // --- the Updraught: fire under a skin that is cooler at the edges, and the same gone cold
+  tile('fire_vein', () => {
+    const f = fbm(7401, [[8, 0.6, 1], [16, 0.4]], 1.3), g = pal(['#cf480c', '#e86a14', '#f78e24', '#ffb444', '#ffdc88']);
+    return new Px().fill((x, y) => { const q = Math.max(0, Math.min(3.99, f(x, y) * 4.4 - 0.3)), i = Math.floor(q); return mixC(g[i], g[i + 1], q - i); });
+  });
+  tile('cold_vein', () => {
+    const p = rampFill(new Px(), pal(['#4a261c', '#5b2f22', '#6d3a29', '#804832']), fbm(7411, [[8, 0.5], [16, 0.5]], 1.4), 7412, 0.3), r = mulberry32(7413);
+    // cracks in the crust, one or two with a last red in them
+    for (let i = 0; i < 4; i++) { let x = rnd(r, 16), y = rnd(r, 16); for (let j = 0; j < 5; j++) { p.set(x & 15, y & 15, i === 0 && j < 3 ? '#b8431e' : '#2c1510'); y++; if (r() < 0.5) x += r() < 0.5 ? 1 : -1; } }
+    return p;
+  });
+
+  // --- the Listening Flats: broad plates of dark glass with a cool sheen, and the same dull and cracked
+  const plates = (cols: string[], seam: string, lit: string): P => {
+    const g = pal(cols), f = fbm(7501, [[4, 0.55], [8, 0.3], [16, 0.15]], 1.2), sc = hex(seam), lc = hex(lit), p = new Px();
+    p.fill((x, y) => { const q = Math.max(0, Math.min(2.99, f(x, y) * 3.2 - 0.1)), i = Math.floor(q); return mixC(g[i], g[Math.min(i + 1, g.length - 1)], q - i); });
+    // (one seam a block, not all the way round: whole panes, not squares)
+    for (let i = 0; i < 16; i++) { p.set(i, 15, mixC(p.get(i, 15), sc, 0.55)); if (i > 2 && i < 13) p.set(i, 0, mixC(p.get(i, 0), lc, 0.22)); p.set(15, i, mixC(p.get(15, i), sc, 0.38)); }
+    return p;
+  };
+  tile('listening_glass', () => plates(['#3a2b60', '#45346f', '#503e7e', '#5c498d'], '#251a42', '#a08cd6'));
+  tile('dull_listening_glass', () => plates(['#4a4155', '#544a5f', '#5e5469', '#695f74'], '#332c3c', '#8b8096'));
+  tile('split_listening_glass', () => {
+    const p = plates(['#453c50', '#4f4659', '#594f64', '#645a6f'], '#2c2534', '#7d7288'), v = voronoi(7508, 5, 1);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (cellAt(v, x, y) !== cellAt(v, (x + 1) & 15, y) || cellAt(v, x, y) !== cellAt(v, x, (y + 1) & 15)) { p.set(x, y, '#1d1724'); p.mul((x + 1) & 15, (y + 1) & 15, 1.2); }
+    return p;
+  });
+  const lip = (cols: string[], edge: string): P => { const p = cinder(7505), g = pal(cols), r = mulberry32(7506); for (let x = 0; x < 16; x++) { const n = 5 + rnd(r, 3); for (let y = 0; y < n; y++) p.set(x, y, y === 0 ? edge : g[y === n - 1 ? 0 : 1 + (x >> 2) % 2]); } return p; };
+  tile('listening_glass_side', () => lip(['#251a42', '#3a2b60', '#503e7e'], '#9d88d8'));
+  tile('dull_listening_glass_side', () => lip(['#332c3c', '#4a4155', '#5e5469'], '#7d7288'));
+  // the shell: laid down in thin layers, each a little paler at its rim
+  const layers = (cols: string[], seed: number): P => { const g = pal(cols), f = fbm(seed, [[4, 0.4, 1], [16, 0.6, 3]], 1.4); return new Px().fill((x, y) => g[clampI([1.2, 0.6, 1.4, 2.3][y & 3] + (f(x, y) - 0.5) * 1.8, cols.length)]); };
+  tile('ear_shell', () => layers(['#2a2048', '#352956', '#413466', '#4f4177'], 7511));
+  tile('ear_shell_rib', () => layers(['#7a68a8', '#8d7cba', '#a294cb', '#b9addc'], 7512));
+  tile('dull_ear_shell', () => layers(['#443c4d', '#4f4659', '#5a5165', '#665d71'], 7511));
+  // the Keepsake Beds: fine silt, laid down a line at a time; dull, it has dried and split
+  const silt = (cols: string[], seed: number, dry = false): P => {
+    const g = pal(cols), f = fbm(seed, [[4, 0.35, 3], [8, 0.35, 1], [16, 0.3]], 1.3), r = mulberry32(seed + 1);
+    const p = new Px().fill((x, y) => { const w = Math.sin((x / 16) * Math.PI * 2 + (y >> 2)) * 0.5; return g[clampI([1.6, 1.1, 0.7, 1.9][(y + Math.round(w)) & 3] + (f(x, y) - 0.5) * 2.4, g.length)]; });
+    if (dry) for (let i = 0; i < 3; i++) { let x = rnd(r, 16); const y0 = rnd(r, 12); for (let j = 0; j < 5; j++) { p.mul(x & 15, (y0 + j) & 15, 0.66); p.mul((x + 1) & 15, (y0 + j) & 15, 1.1); if (r() < 0.45) x += r() < 0.5 ? 1 : -1; } }
+    else for (let i = 0; i < 3; i++) p.set(rnd(r, 16), rnd(r, 16), g[g.length - 1]);
+    return p;
+  };
+  tile('umber_bed', () => silt(['#6e361d', '#7c4024', '#8a4b2b', '#985733'], 7601));
+  tile('amber_bed', () => silt(['#b87a34', '#c68940', '#d3984d', '#dfa85e'], 7602));
+  tile('pale_bed', () => silt(['#d8b27a', '#e2bf8a', '#ebcc9b', '#f3d9ae'], 7603));
+  tile('dull_umber_bed', () => silt(['#4a3a31', '#554338', '#604d40', '#6b574a'], 7601, true));
+  tile('dull_amber_bed', () => silt(['#786450', '#836e59', '#8e7963', '#99846e'], 7602, true));
+  tile('dull_pale_bed', () => silt(['#94836e', '#9f8e78', '#aa9983', '#b5a48e'], 7603, true));
+  tile('lit_print', () => { const g = pal(['#c08a4a', '#c99654', '#d2a260', '#dbaf6e']), f = fbm(7611, [[8, 0.6], [16, 0.4]], 1.2); return new Px().fill((x, y) => { const q = Math.max(0, Math.min(2.99, f(x, y) * 3)), i = Math.floor(q); return mixC(g[i], g[i + 1], q - i); }); });
+  tile('dull_print', () => rampFill(new Px(), pal(['#241a15', '#2d211b', '#372922']), fbm(7611, [[8, 0.6], [16, 0.4]], 1.3), 7612, 0.3));
+  // (a slab that has come loose is paler than its wall, and split all over)
+  tile('loose_slab', () => {
+    const p = silt(['#a08a6c', '#ae9878', '#bca685', '#cab493'], 7613, true), v = voronoi(7614, 4, 1);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (cellAt(v, x, y) !== cellAt(v, (x + 1) & 15, y) || cellAt(v, x, y) !== cellAt(v, x, (y + 1) & 15)) p.mul(x, y, 0.62);
+    return p;
+  });
+  tile('ear_line', () => { const g = pal(['#dcc4ae', '#e2ccb7', '#e8d4c0', '#eedccb']), f = fbm(7521, [[8, 0.6], [16, 0.4]], 1.2); return new Px().fill((x, y) => g[clampI(0.8 + f(x, y) * 2.6, 4)]); });
+  tile('dull_ear_line', () => rampFill(new Px(), pal(['#312a38', '#3a3242', '#433b4c']), fbm(7521, [[8, 0.6], [16, 0.4]], 1.3), 7522, 0.3));
+  // glass that has gone dumb: the same facets with the light gone out of them
+  const dumb = (spark: boolean): P => {
+    const g = pal(['#4d4558', '#5b5267', '#6a6176', '#7a7186', '#8c8498']), f = fbm(7531, [[4, 0.7, 1], [8, 0.3, 4]], 1.5), r = mulberry32(7532);
+    const p = new Px().fill((x, y) => { const u = x < 6 ? x / 6 : x < 11 ? (x - 6) / 5 : (x - 11) / 5; return g[clampI((x < 6 ? 2.6 : x < 11 ? 1.9 : 1.2) + 0.8 * (1 - u) + (f(x, y) - 0.5) * 1.2, 5)]; });
+    for (let y = 0; y < 16; y++) p.mul(15, y, 0.82);
+    for (let c = 0; c < 2; c++) { let x = 2 + rnd(r, 11), y = rnd(r, 6); for (let j = 0; j < 7; j++) { p.set(x & 15, y, '#393242'); y++; if (r() < 0.5) x++; } }
+    if (spark) for (const [x, y] of [[4, 6], [4, 7], [5, 8], [9, 4], [9, 5], [8, 10], [8, 11]]) p.set(x, y, '#d8ccf0');
+    return p;
+  };
+  tile('dumb_glass', () => dumb(false));
+  tile('hushed_glass', () => dumb(true));
+  tile('dumb_glass_top', () => { const g = pal(['#4d4558', '#6a6176', '#7a7186']), v = voronoi(7535, 6, 1); return new Px().fill((x, y) => { const c = cellAt(v, x, y); return cellAt(v, (x + 1) & 15, y) !== c || cellAt(v, x, (y + 1) & 15) !== c ? g[0] : g[1 + c % 2]; }); });
+
+  // --- the Seedbed
+  const dryMoss = (split: boolean): P => {
+    const g = pal(['#5b5a53', '#67665f', '#74726a', '#817f76', '#8d8b81']), f = fbm(7651, [[4, 0.3], [8, 0.3], [16, 0.4]], 1.6), r = mulberry32(7652);
+    const p = new Px().fill((x, y) => g[clampI(f(x, y) * 5, 5)]);
+    // (blades that have lain down and dried)
+    for (let i = 0; i < 16; i++) { const x = rnd(r, 16), y = rnd(r, 16), d = r() < 0.5 ? 1 : -1, k = r() < 0.5 ? 1.16 : 0.84; for (let j = 0; j < 3; j++) p.mul((x + j * d) & 15, (y + (j >> 1)) & 15, k); }
+    if (split) for (let c = 0; c < 2; c++) { let x = rnd(r, 16), y = 0; const go = c ? 1 : 0; for (let j = 0; j < 16; j++) { const X = go ? j : x & 15, Y = go ? x & 15 : y & 15; p.set(X, Y, '#1d1a18'); p.mul(go ? X : (X + 1) & 15, go ? (Y + 1) & 15 : Y, 0.55); y++; if (r() < 0.55) x += r() < 0.5 ? 1 : -1; } }
+    return p;
+  };
+  tile('dry_glowmoss', () => dryMoss(false));
+  tile('split_glowmoss', () => dryMoss(true));
+  const womb = (cols: string[]): P => { const g = pal(cols), f = fbm(7661, [[4, 0.35, 4], [8, 0.4, 2], [16, 0.25]], 1.4); return new Px().fill((x, y) => g[clampI([1.7, 1.2, 0.5, 1.3][y & 3] + (f(x, y) - 0.5) * 2.2, g.length)]); };
+  tile('womb_wall', () => womb(['#5a2a1c', '#6a3322', '#7b3e2a', '#8d4b33']));
+  tile('dull_womb_wall', () => womb(['#4a4541', '#544f4a', '#5f5953', '#6a645d']));
+  tile('womb_rib', () => womb(['#8a4a32', '#9c593e', '#ae694b', '#c07b5b']));
+  tile('dull_womb_rib', () => womb(['#726a62', '#7d756c', '#898077', '#958c82']));
+  // (a shell of scales laid over each other, warm from inside)
+  // (a skin of plates grown over each other, warm from inside)
+  const scales = (cols: string[], seed: number): P => { const g = pal(cols), f = fbm(seed, [[4, 0.45], [8, 0.35], [16, 0.2]], 1.4), v = voronoi(seed + 1, 3, 1); return new Px().fill((x, y) => { const c = cellAt(v, x, y), e = cellAt(v, (x + 1) & 15, y) !== c || cellAt(v, x, (y + 1) & 15) !== c; return g[clampI((e ? 0.2 : 1.7) + (f(x, y) - 0.5) * 2.2, g.length)]; }); };
+  tile('egg_shell', () => scales(['#a9723e', '#b8834c', '#c5935b', '#d0a36c'], 7671));
+  tile('dull_egg_shell', () => scales(['#69635b', '#756e66', '#817a71', '#8d867c'], 7671));
+  tile('unborn', () => rampFill(new Px(), pal(['#4a1a12', '#581f15', '#672719', '#77301f']), fbm(7672, [[4, 0.4], [8, 0.4], [16, 0.2]], 1.4), 7673, 0.3));
+  const strand = (cols: string[]): P => { const g = pal(cols), f = fbm(7681, [[4, 0.3], [16, 0.4, 2]], 1.3); return new Px().fill((x, y) => g[clampI([0.6, 1.5, 2.6, 1.6][(x + y) & 3] + (f(x, y) - 0.5) * 1.6, g.length)]); };
+  tile('cord', () => strand(['#8a4630', '#a65a3c', '#c4744c', '#e0986a']));
+  tile('dull_cord', () => strand(['#4a4340', '#56504c', '#635c57', '#706862']));
+  tile('furrow', () => { const p = dryMoss(true); for (let y = 3; y < 13; y++) for (let x = 3; x < 13; x++) { const d = Math.hypot(x - 7.5, y - 7.5); if (d < 5) p.set(x, y, d < 2 ? '#3a1c10' : d < 3.6 ? '#7a3c1c' : '#d08a3e'); } return p; });
+  tile('fern_stem', () => { const p = rampFill(new Px(), pal(['#15544f', '#1c6a62', '#268076', '#35988b']), fbm(7691, [[4, 0.4, 1], [16, 0.6, 4]], 1.4), 7692, 0.2); for (let y = 0; y < 16; y += 4) for (let x = 0; x < 16; x++) p.mul(x, y, 0.8); return p; });
+  tile('seed_pod', () => spritePx([
+    '......s.........', '......ss........', '.......s........', '......bbb.......', '....bbhhhbb.....', '...bhhwwwhhb....', '...bhwwwwwhb....', '..bhhwwLwwhhb...',
+    '..bhhwLLLwhhb...', '..bhhwwLwwhhb...', '...bhhwwwhhb....', '...bbhhhhhbb....', '....bbhhhbb.....', '......bbb.......', '.....b.b.b......', '................',
+  ], { s: '#a65a3c', b: '#8a4630', h: '#d08a4a', w: '#f3cf92', L: '#fff3d2' }));
+  tile('dry_pod', () => spritePx([
+    '................', '................', '................', '......s.........', '......ss........', '.......s........', '......bbb.......', '.....b...b......',
+    '....b.....b.....', '....b.d...b.....', '....b..d..b.....', '....bb...bb.....', '.....bb.bb......', '....b.b.b.b.....', '................', '................',
+  ], { s: '#5a534e', b: '#6a625c', d: '#403b37' }));
+  tile('land_seed', () => spritePx([
+    '................', '................', '................', '................', '................', '.......s........', '......bhb.......', '.....bhwhb......',
+    '.....bwLwb......', '....bhwLwhb.....', '....bhwLwhb.....', '.....bwwwb......', '.....bbhbb......', '......bbb.......', '................', '................',
+  ], { s: '#6fdcc4', b: '#8a4630', h: '#d08a4a', w: '#f3cf92', L: '#fff3d2' }));
+  tile('sprout_1', () => spritePx([
+    '................', '................', '................', '................', '................', '................', '................', '................',
+    '......hh........', '.....h..h.......', '.....hL.h.......', '........m.......', '.......mm.......', '..mm...m..mm....', '...mmm.m.mm.....', '.....mmmmm......',
+  ], { h: '#6fdcc4', m: '#22968a', L: '#fff3d2' }));
+  tile('sprout_2', () => spritePx([
+    '................', '................', '....hhhh........', '...hh..hh.......', '...h.LL.h.......', '...h.Lh.hh......', '...hh.h..m......', '....hhh..m......',
+    '.........m......', '..hh....mm......', '.h..h...m..hh...', '.hL.m...m.h..h..', '....mm..m.m.Lh..', '.....mm.mmm.....', '......mmmm......', '.......mm.......',
+  ], { h: '#6fdcc4', m: '#22968a', L: '#fff3d2' }));
+  tile('sprout_3', () => spritePx([
+    '..hhhhhh........', '.hhh..hhh.......', '.hh.LL..hh......', 'hh.LLLL..hh.....', 'hh.LLhh..hh.....', '.hh..hh..mh.....', '..hhhh...mm.....', '.........mm..hh.',
+    '.hhh.....mm.h..h', 'h..hh....m..hL.h', 'h.L.mm...m.....m', 'hhL..m..mm....mm', '.....mm.mm..mmm.', '......mmmmmmm...', '.......mmm......', '......mmmm......',
+  ], { h: '#6fdcc4', m: '#22968a', L: '#fff3d2' }));
 
   // --- glowmoss sea
   const MOSS = pal(['#0c4a4c', '#11605f', '#187a74', '#22968a', '#3ab8a4', '#6fdcc4']);
@@ -205,6 +384,23 @@ export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): v
     '................', '..........hh....', '.........hwL....', '........hwLL....', '.......hwLLm....', '......hwLLMm....', '.....hwLLMMm....', '.....hLLLMm.....',
     '..h..LLLMMm.....', '.hwL.LLMMm......', '.hLLmLMMm.......', '.LLMmMMm........', '..LMMMm.........', '...mmm..........', '................', '................',
   ], { h: '#eafffa', w: '#ffffff', L: '#7fe8d8', M: '#37b8ac', m: '#1b7a7a' });
+  tile('last_fire', () => spritePx([
+    '................', '.......y........', '.......y........', '......yYy.......', '......yYy..y....', '...y..YOYy.y....', '...y.yYOOYyY....', '...YyYOROYYY....',
+    '..yYYOORROYOy...', '..yYOORrROOYy...', '..yOORrrrROOy...', '..YOORrrrROOY...', '..rOROrrrORRr...', '.kkrkrRkRrkrkk..', '..kkckkkkckkk...', '................',
+  ], { y: '#fff0b0', Y: '#ffc850', O: '#ff8a26', R: '#e2511a', r: '#a02c12', k: '#241815', c: '#4a322a' }));
+  tile('banked_fire', () => new Px().fill((x, y) => {
+    const n = tileNoise(8821, 4)(x, y), d = Math.hypot(x - 7.5, y - 7.5), crack = Math.abs(Math.sin(x * 0.7 + n * 5) + Math.cos(y * 0.6 - n * 4)) < 0.16 + Math.max(0, 5 - d) * 0.05;
+    return crack && d < 7.4 ? (d < 3.4 ? '#ffc258' : d < 5.6 ? '#f2701e' : '#9a3212') : pal(['#5c534f', '#6d635e', '#7f746d', '#92867d'])[clampI((n * 0.5 + 0.5) * 4, 4)];
+  }));
+  tile('banked_fire_side', () => new Px().fill((x, y) => {
+    const n = tileNoise(8822, 4)(x, y), crack = Math.abs(Math.sin(x * 0.8 + n * 5 + y * 0.3)) < 0.13 && y > 3;
+    return crack ? (y > 10 ? '#f2701e' : '#b83c14') : pal(['#544b47', '#665c57', '#786d67', '#8a7e76'])[clampI((n * 0.5 + 0.5) * 4, 4)];
+  }));
+  // four coals about a flint, bound with a twist of straw, one corner alight
+  sprite('kindling', [
+    '................', '..........y.....', '.........yY.....', '........yYOy....', '.......kOYOk....', '.....kkcCOCkk...', '....kcCCffCCck..', '....kCCfFFfCCk..',
+    '...sssssFFsssss.', '....SsSsSsSsSs..', '....kCCffffCCk..', '....kccCCCCcck..', '.....kkccccCk...', '.......kkkk.....', '................', '................',
+  ], { k: '#1a1412', c: '#2c2522', C: '#443a36', f: '#7c7570', F: '#b0a89e', s: '#c69a4c', S: '#8a6428', y: '#ffe08a', Y: '#ffb038', O: '#ee6a1c' });
   sprite('molten_scale', [
     '................', '................', '......hhh.......', '....hhLLLLm.....', '...hLLOOLLLm....', '..hLLOYYOLLm....', '..hLOYYYYOLLm...', '..LLOYYYYOLLm...',
     '..LLLOYYOLLLm...', '..mLLLOOLLLmm...', '...mLLLLLLmm....', '....mmLLmmm.....', '......mmm.......', '................', '................', '................',

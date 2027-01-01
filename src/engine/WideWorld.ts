@@ -21,6 +21,7 @@ export function wideDrops(id: number, shears: boolean, rnd: () => number = Math.
     case B.CHERRY_LEAVES: return r < 0.07 ? [[B.CHERRY_SAPLING, 1]] : r < 0.2 ? [[I.CHERRIES, 1]] : r < 0.28 ? [[B.PINK_PETALS, 1]] : [];
     case B.MAPLE_LEAVES: case B.ORANGE_MAPLE_LEAVES: case B.GOLDEN_MAPLE_LEAVES:
       return r < 0.07 ? [[B.MAPLE_SAPLING, 1]] : r < 0.2 ? [[I.CHESTNUT, 1]] : r < 0.27 ? [[B.LEAF_LITTER, 1]] : [];
+    case B.JUNGLE_LEAVES: return r < 0.06 ? [[B.SAPLING, 1]] : r < 0.14 ? [[B.VINES, 1]] : []; // (they climb in its crown)
     case B.BAMBOO_LEAVES: return r < 0.15 ? [[B.BAMBOO_SHOOT, 1]] : [];
     case B.FERN: case B.LARGE_GRASS: case B.SEAGRASS:
       if (shears) return [[id, 1]];

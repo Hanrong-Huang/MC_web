@@ -8,11 +8,20 @@ import { HIGH_Y, LOW_Y, N } from './ids';
 import { cityNear, drawCities } from './cities';
 import { clear, put, squares } from './grow';
 import { GLASS, type LandGen } from './LandGen';
+import { drawEars, earDeaf, earIn } from './listening';
+import { drawCradles, hollowRoom } from './cradle';
+import { bedRoom, drawBeds } from './keepsake';
+import { drawPit } from './pit';
+import { cliffsNear } from './updraught';
 
 export function drawBuilt(g: LandGen, c: Chunk): void {
   flatRuins(g, c);
   choirs(g, c);
+  drawEars(g, c);
   drawCities(g, c);
+  drawBeds(g, c);
+  drawCradles(g, c);
+  drawPit(g, c);
   if (g.site) clockGround(g, c);
 }
 
@@ -20,7 +29,7 @@ export function drawBuilt(g: LandGen, c: Chunk): void {
 function flatRuins(g: LandGen, c: Chunk): void {
   squares(g, c, 0x7600, 42, 7, 0.75, (x, z, r) => {
     const f = g.standAt(x, z, LOW_Y - 4, 60);
-    if (f < LOW_Y + 2 || f > HIGH_Y - 3) return;
+    if (f < LOW_Y + 2 || f > HIGH_Y - 3 || cliffsNear(g, x, z, 27).length || bedRoom(g, x, z, 6) || hollowRoom(g, x, z, 8)) return; // (never across a gutter)
     const w = 3 + ((r() * 2) | 0), d = 3 + ((r() * 2) | 0), door = (r() * 4) | 0;
     for (let dz = -d; dz <= d; dz++) for (let dx = -w; dx <= w; dx++) {
       const wall = Math.abs(dx) === w || Math.abs(dz) === d, h = hash3(g.seed ^ 0x7604, x + dx, 1, z + dz), post = Math.abs(dx) === w && Math.abs(dz) === d;
@@ -45,7 +54,7 @@ export interface Choir {
   /** the tune, as pad numbers */
   tune: number[];
 }
-const CHOIR = 104;
+export const CHOIR = 104;
 const choirs_: WeakMap<LandGen, Map<string, Choir | null>> = new WeakMap();
 
 /** The ring in a square of land, if it has one. */
@@ -56,8 +65,9 @@ export function choirIn(g: LandGen, gx: number, gz: number): Choir | null {
   let v = m.get(k);
   if (v !== undefined) return v;
   v = null;
+  const wide = g.floorIn(gx, gz); // (before an ear, in the middle of its floor)
   for (let t = 0; t < 14 && !v; t++) {
-    const h = (a: number): number => hash3(g.seed ^ 0x7700, gx * 31 + t, a, gz), x = gx * CHOIR + 12 + Math.floor(h(1) * (CHOIR - 24)), z = gz * CHOIR + 12 + Math.floor(h(2) * (CHOIR - 24));
+    const h = (a: number): number => hash3(g.seed ^ 0x7700, gx * 31 + t, a, gz), x = wide && !t ? wide.x : gx * CHOIR + 12 + Math.floor(h(1) * (CHOIR - 24)), z = wide && !t ? wide.z : gz * CHOIR + 12 + Math.floor(h(2) * (CHOIR - 24));
     if (g.indexAt(x, z) !== GLASS || g.nearClock(x, z, 12) || g.nearRoad(x, z, 16) || cityNear(g, x, z, 14)) continue;
     const y = g.floorAt(x, z, 62);
     if (y < 0 || g.densityAt(x, y + 9, z) > 0) continue;
@@ -88,17 +98,17 @@ function choirs(g: LandGen, c: Chunk): void {
   for (let gz = Math.floor((z0 - 11) / CHOIR); gz <= Math.floor((z0 + 27) / CHOIR); gz++) for (let gx = Math.floor((x0 - 11) / CHOIR); gx <= Math.floor((x0 + 27) / CHOIR); gx++) {
     const q = choirIn(g, gx, gz);
     if (!q || q.x < x0 - 11 || q.x > x0 + 27 || q.z < z0 - 11 || q.z > z0 + 27) continue;
-    const { x, y, z } = q;
+    const { x, y, z } = q, ear = earIn(g, gx, gz), gone = ear && earDeaf(g, ear) ? ear.pieces.map((p) => p.note) : []; // (ill, notes are missing from it)
     for (let dz = -9; dz <= 9; dz++) for (let dx = -9; dx <= 9; dx++) {
       const d = Math.hypot(dx, dz);
       if (d > 9.2) continue;
-      for (let k = y - 7; k < y; k++) put(c, x + dx, k, z + dz, k === y - 1 ? (Math.abs(d - 5.4) < 1.7 || d < 2.6 ? N.FORGE_BRICK : N.GLASS_SAND) : N.CINDERSTONE, true);
+      for (let k = y - 7; k < y; k++) put(c, x + dx, k, z + dz, k === y - 1 ? (Math.abs(d - 5.4) < 1.7 || d < 2.6 ? N.FORGE_BRICK : ear && gone.length ? N.EAR_DULL : N.EAR) : N.CINDERSTONE, true);
       for (let k = y; k < y + (d < 8 ? 7 : 4); k++) clear(c, x + dx, k, z + dz);
     }
-    for (const p of q.pads) for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) put(c, p.x + a, y - 1, p.z + b, NOTES[p.note], true);
+    for (const p of q.pads) for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { if (gone.includes(p.note)) clear(c, p.x + a, y - 1, p.z + b, true); else put(c, p.x + a, y - 1, p.z + b, NOTES[p.note], true); }
     for (let i = 0; i < 5; i++) { // a slim pillar of the same note behind each
       const a = i * 1.2566 + 0.3, X = Math.round(x + Math.cos(a) * 8.6), Z = Math.round(z + Math.sin(a) * 8.6);
-      for (let k = 0; k < 4 + i; k++) put(c, X, y + k, Z, NOTES[i], true);
+      for (let k = 0; k < 4 + i; k++) put(c, X, y + k, Z, gone.includes(i) && k !== 1 ? N.GLASS_DUMB : NOTES[i], true); // (its colour still shows which is which)
     }
     // the chamber under the middle, shut by a lid of dull glass
     for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) for (let k = y - 7; k < y - 1; k++) {

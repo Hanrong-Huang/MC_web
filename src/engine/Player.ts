@@ -47,6 +47,8 @@ import { PORTAL_TIME_CREATIVE, PORTAL_TIME_SURVIVAL } from './NetherPortal';
 import { buttonTicks } from './Redstone';
 import { RAIL_IDS, railShapeFor, railRelinks } from './Blocks';
 import { isWet, emptyContainer } from './Blocks';
+import { CANE, RATTAN, canes, isFire, isShot } from './Rattan';
+import { smoulder } from './Woven';
 import { wideDrops, wideFoodEffects, canPlant, pickBerries, useWideItem, WIDE_COMPOST, WIDE_POTTABLE } from './WideWorld';
 import type { UseCtx } from './WideWorld';
 import { damp, share60 } from './ease';
@@ -191,8 +193,10 @@ export interface PlayerDeps {
   cookOnCampfire?: (x: number, y: number, z: number, itemId: number) => boolean;
   /** throw a warp pearl / snowball along a direction */
   throwItem?: (itemId: number, x: number, y: number, z: number, dx: number, dy: number, dz: number) => void;
-  /** light an obsidian frame around this air cell into a portal; false if there's none */
+  /** hold a Kindling to this cell: the ring of stone about it takes fire; false if there's none */
   lightPortal?: (x: number, y: number, z: number) => boolean;
+  /** the same with flint and steel, which only wakes a way up from below */
+  relightPortal?: (x: number, y: number, z: number) => boolean;
   /** right-click on a respawn anchor (charge / set spawn / explode); true if used */
   useAnchor?: (x: number, y: number, z: number, heldId: number) => boolean;
 }
@@ -231,6 +235,12 @@ export class Player {
   /** who set the player alight ("a Blaze"), for the burn death message */
   private fireBy: string | Msg = '';
   private burnTickT = 0;
+  /** what fire did to rattan beyond whole points, kept for the next time */
+  private singe = 0;
+  private smoulderT = 0;
+  private scorched = false;
+  /** the rattan on you is burning */
+  get smoulders(): boolean { return this.fireT > 0 && canes(this.inventory.armor) > 0; }
   /** remaining air bubbles (x2 half-bubbles like hearts), 20 = full */
   air = 20;
   dead = false;
@@ -269,6 +279,10 @@ export class Player {
   attackTimer = 10;
   private strike!: Strike;
   private placeCooldown = 0;
+  /** Does a block put down here slide away at once into a gap of its own? */
+  slidesOff: ((id: number, x: number, y: number, z: number) => boolean) | null = null;
+  /** The place of its own that a block in hand has close by, when you look about there. */
+  settles: ((id: number) => { x: number; y: number; z: number } | null) | null = null;
   /** a rift's weapon held to strike harder (rifts/folk/abroad.ts) */
   readonly heldBlow = new HeldBlow();
   /** ... and what that costs: the arm swings, the edge wears */
@@ -327,6 +341,8 @@ export class Player {
   private glideWearT = 0;
   /** pushed against a wall a moment ago; climbing it with a spider's help */
   private wallT = 0;
+  /** which way you lean against a wall, block by block (nether/beds.ts) */
+  readonly press = { x: 0, z: 0 };
   private climbing = false;
   /** seconds of firework thrust left while gliding */
   private rocketT = 0;
@@ -523,7 +539,7 @@ export class Player {
   setOnFire(seconds: number, by: string | Msg = ''): void {
     if (this.mode !== 'survival' || this.dead || this.effects.has('fire_resistance')) return;
     if (this.fireT <= 0 || by) this.fireBy = by;
-    this.fireT = Math.max(this.fireT, seconds);
+    this.fireT = Math.max(this.fireT, seconds * (1 + canes(this.inventory.armor) * CANE.long));
   }
 
   /** Active effects, longest-lived first, for the HUD. */
@@ -794,7 +810,8 @@ export class Player {
     else if (this.sprinting) speed = SPRINT_SPEED;
     else speed = WALK_SPEED;
     if (!this.flying) speed *= this.gait.speed;
-    if (wasInWater && !this.flying) speed *= 0.5;
+    const cane = canes(this.inventory.armor);
+    if (wasInWater && !this.flying) speed *= 0.5 * (1 + cane * CANE.swim);
     const towed = wasInLava && !this.rules && this.deps.entities.pets.whale.tows();
     if (wasInLava && !this.flying && !towed) speed *= 0.3;
     if ((this.blocking || this.scoping) && !this.flying) speed *= 0.3;
@@ -830,7 +847,7 @@ export class Player {
     if (underFeet === B.MAGMA && this.onGround && !this.flying && !this.sneaking &&
         this.mode === 'survival' && this.lavaT <= 0) {
       this.lavaT = 0.5;
-      this.damage(1, undefined, 'Burned by a magma block');
+      this.damage(1, undefined, 'Stood on hot coals');
       this.deps.entities.spawnBlockParticles(
         Math.floor(this.pos.x), Math.floor(this.pos.y), Math.floor(this.pos.z), B.MAGMA, 2);
     }
@@ -857,7 +874,7 @@ export class Player {
       this.vel.y += (upWish - this.vel.y) * share60(10, dt);
       this.fallDist = 0;
     } else if (wasInWater) {
-      const targetVy = (space ? 3.9 : -2.2) + pushY;
+      const targetVy = (space ? 3.9 : -2.2 * (1 - cane * CANE.sink)) + pushY;
       this.vel.y += (targetVy - this.vel.y) * share60(5, dt);
       this.fallDist = 0;
     } else if (wasInLava) {
@@ -933,6 +950,7 @@ export class Player {
     }
     this.onGround = res.onGround;
     if (res.hitX || res.hitZ) this.wallT = 0.12;
+    this.press.x = res.hitX ? wx : 0; this.press.z = res.hitZ ? wz : 0;
 
     // auto-jump on touch: hop a 1-block step while walking into it, so phone
     // players don't have to tap jump for every ledge (matches Minecraft mobile)
@@ -1035,7 +1053,7 @@ export class Player {
       } else if (inLava) {
         this.lavaT = 0.5;
         this.setOnFire(15);
-        this.damage(3, undefined, 'Tried to swim in lava');
+        this.damage(3, undefined, 'Went for a dip in the lava');
         // rising embers around the player
         const px = this.pos.x, py = this.pos.y + 0.5, pz = this.pos.z;
         for (let i = 0; i < 4; i++) {
@@ -1051,6 +1069,12 @@ export class Player {
     if (this.fireT > 0) {
       this.fireT = Math.max(0, this.fireT - dt);
       this.burnTickT += dt;
+      if (this.smoulders && (this.smoulderT -= dt) <= 0) { // the weave smokes and snaps, just below your eyes
+        if (!this.scorched) { this.scorched = true; this.deps.toast('Rattan catches fire! Get into water, and take it off around flames.'); } // (said once)
+        this.smoulderT = 0.22; const d = this.lookDir(), h = this.box.h;
+        smoulder(this.pos.x + d.x * 0.5, this.pos.y + h * 0.35, this.pos.z + d.z * 0.5, h * 0.3);
+        if (Math.random() < 0.45) this.deps.audio.play('crackle', 0.8);
+      }
       if (this.burnTickT >= 1) {
         this.burnTickT = 0;
         if (!this.effects.has('fire_resistance')) {
@@ -2042,7 +2066,7 @@ export class Player {
     if (!s || !to) return false;
     if (this.mode === 'survival' && this.inventory.count(I.NETHERITE_INGOT) < 1) {
       if ((s.dur ?? def(s.id).durability) === def(s.id).durability) {
-        toast(m('Bring a Netherite Ingot to forge this {item} into netherite', { item: m(def(s.id).label) }));
+        toast(m('Bring a Hearthsteel Ingot to forge this {item} anew', { item: m(def(s.id).label) }));
         return true;
       }
       return false; // no ingot: fall through to mending
@@ -2139,59 +2163,6 @@ export class Player {
     this.inventory.onChange();
   }
 
-  /** Light a Nether portal: from the air block where ignition starts, flood the
-   *  enclosed air pocket within a vertical obsidian frame (either the XY or ZY
-   *  plane) and fill it with portal blocks. Returns false if no valid frame. */
-  private tryIgnitePortal(sx: number, sy: number, sz: number): boolean {
-    const world = this.deps.world;
-    if (world.getBlock(sx, sy, sz) !== B.AIR) return false;
-    // a portal lies in one vertical plane; try axis-along-X (constant z) then
-    // axis-along-Z (constant x). The first plane that forms a closed obsidian
-    // frame around the seed air pocket wins.
-    for (const plane of ['x', 'z'] as const) {
-      const cells = this.collectPortalInterior(sx, sy, sz, plane);
-      if (cells) {
-        for (const [cx, cy, cz] of cells) world.setBlock(cx, cy, cz, B.PORTAL);
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /** Flood-fill the air pocket containing (sx,sy,sz) restricted to one vertical
-   *  plane. Valid only if the pocket is small and every planar edge neighbour is
-   *  obsidian (a sealed frame). Returns the interior cells, or null. */
-  private collectPortalInterior(
-    sx: number, sy: number, sz: number, plane: 'x' | 'z',
-  ): [number, number, number][] | null {
-    const world = this.deps.world;
-    const seen = new Set<string>();
-    const cells: [number, number, number][] = [];
-    const stack: [number, number, number][] = [[sx, sy, sz]];
-    // planar neighbour offsets: vertical + one horizontal axis
-    const offs: [number, number, number][] = plane === 'x'
-      ? [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]]
-      : [[0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]];
-    while (stack.length) {
-      const [x, y, z] = stack.pop()!;
-      const key = `${x},${y},${z}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      if (cells.length > 30) return null; // bigger than any sane frame -> not enclosed
-      cells.push([x, y, z]);
-      for (const [dx, dy, dz] of offs) {
-        const nx = x + dx, ny = y + dy, nz = z + dz;
-        const nid = world.getBlock(nx, ny, nz);
-        if (nid === B.AIR) {
-          stack.push([nx, ny, nz]);
-        } else if (nid !== B.OBSIDIAN) {
-          return null; // leaked into a non-obsidian boundary -> open frame
-        }
-      }
-    }
-    return cells.length > 0 ? cells : null;
-  }
-
   // --- right click: interact / eat / place ------------------------------------
 
   /** Would this click change someone else's claimed land? Doors, buttons,
@@ -2265,6 +2236,14 @@ export class Player {
     // hand to place against it instead)
     if (clicked && this.rules?.busy?.() && this.toRule(held)) return;
     if (clicked && this.placeCooldown <= 0 && !isOrb(held?.id) && this.useCreature()) return;
+    // (something with a place of its own goes there, if you look about that way)
+    const own = clicked && held && this.placeCooldown <= 0 ? this.settles?.(held.id) : null;
+    if (own && this.deps.world.setBlock(own.x, own.y, own.z, held!.id)) {
+      this.placeCooldown = 0.3; this.placed = true;
+      this.deps.renderer.triggerSwing();
+      if (this.mode === 'survival') this.inventory.consumeSelected(); else this.inventory.onChange();
+      return;
+    }
     if (this.eatT <= 0 && this.bowCharge <= 0 && !(this.sneaking && held) && !(isOrb(held?.id) && this.creatureInReach()) &&
       this.useBlock(clicked)) {
       this.eatT = 0;
@@ -2429,25 +2408,31 @@ export class Player {
       return;
     }
 
-    // flint & steel: ignite an obsidian frame into a Nether portal
+    // a Kindling lights a stone hearth, the way down and up again
+    if (held?.id === N.KINDLING) {
+      this.placeCooldown = 0.4;
+      this.deps.renderer.triggerSwing();
+      const t = this.target, d = this.aimDir();
+      const lit = t ? this.deps.lightPortal?.(t.x + t.nx, t.y + t.ny, t.z + t.nz)
+        : this.deps.lightPortal?.(Math.floor(this.pos.x + d.x * 2.5), Math.floor(this.pos.y + this.eyeHeight() + d.y * 2.5), Math.floor(this.pos.z + d.z * 2.5));
+      audio.play(lit ? 'ignite' : 'fail');
+      if (lit && this.mode === 'survival') this.inventory.consumeSelected();
+      return;
+    }
+
+    // flint & steel strikes a flame
     if (this.target && held?.id === I.FLINT_AND_STEEL) {
       this.placeCooldown = 0.3;
       this.deps.renderer.triggerSwing();
       const t = this.target;
-      const lx = t.x + t.nx, ly = t.y + t.ny, lz = t.z + t.nz;
-      if (this.deps.lightPortal ? this.deps.lightPortal(lx, ly, lz) : this.tryIgnitePortal(lx, ly, lz)) {
-        audio.play('ignite');
-        this.damageHeldTool();
-        return;
-      }
-      // otherwise strike a flame: TNT is lit directly, anything else catches
+      // TNT is lit directly, anything else catches
       // fire on the clicked face
       if (t.id === B.TNT) {
         this.deps.igniteTnt(t.x, t.y, t.z);
         this.damageHeldTool();
         return;
       }
-      if (this.deps.ignite?.(t.x + t.nx, t.y + t.ny, t.z + t.nz)) {
+      if (this.deps.relightPortal?.(t.x + t.nx, t.y + t.ny, t.z + t.nz) || this.deps.ignite?.(t.x + t.nx, t.y + t.ny, t.z + t.nz)) {
         audio.play('ignite');
         this.damageHeldTool();
       } else {
@@ -2456,7 +2441,7 @@ export class Player {
       return;
     }
 
-    // fire charge: on a block it lights portals, TNT and fires like flint &
+    // fire charge: on a block it lights TNT and fires like flint &
     // steel (one charge each); with nothing in reach it's hurled as a fireball
     if (held?.id === I.FIRE_CHARGE && this.placeCooldown <= 0) {
       this.placeCooldown = 0.35;
@@ -2465,8 +2450,7 @@ export class Player {
         const t = this.target;
         const lx = t.x + t.nx, ly = t.y + t.ny, lz = t.z + t.nz;
         let used = false;
-        if (this.deps.lightPortal ? this.deps.lightPortal(lx, ly, lz) : this.tryIgnitePortal(lx, ly, lz)) used = true;
-        else if (t.id === B.TNT) { this.deps.igniteTnt(t.x, t.y, t.z); used = true; }
+        if (t.id === B.TNT) { this.deps.igniteTnt(t.x, t.y, t.z); used = true; }
         else if (this.deps.ignite?.(lx, ly, lz)) used = true;
         audio.play(used ? 'fireCharge' : 'fail');
         if (used && this.mode === 'survival') this.inventory.consumeSelected();
@@ -2695,8 +2679,10 @@ export class Player {
       world.doorStates.set(`${px},${py},${pz}`, { facing: tf as DoorFacing, open: false, top });
     }
     // never place inside the player's own hitbox (solid blocks only)
-    if (isSolid(placeId) && boxIntersectsBlock(this.pos, this.box, px, py, pz)) return;
-    if (isSolid(placeId) && this.deps.entities.anyMobIntersecting(px, py, pz)) return;
+    // (but what slides off into its own gap may be put down at your feet)
+    const off = !!this.slidesOff?.(placeId, px, py, pz);
+    if (isSolid(placeId) && !off && boxIntersectsBlock(this.pos, this.box, px, py, pz)) return;
+    if (isSolid(placeId) && !off && this.deps.entities.anyMobIntersecting(px, py, pz)) return;
 
     const pkey = `${px},${py},${pz}`;
     if (META_BLOCKS.has(placeId)) { if (meta >= 0) world.bedFacings.set(pkey, meta); else world.bedFacings.delete(pkey); }
@@ -2841,6 +2827,10 @@ export class Player {
     if (!t) return false;
     const { world, audio } = this.deps;
     const held = this.inventory.getSelected();
+    if (t.id === N.LAST_FIRE) { // (taken up with either hand; not once it lies where it belongs)
+      if (clicked && world.setBlock(t.x, t.y, t.z, B.AIR) && world.getBlock(t.x, t.y, t.z) === B.AIR) { this.inventory.add(N.LAST_FIRE, 1); this.placeCooldown = 0.7; }
+      return true;
+    }
     if (GATE_IDS.has(t.id) || t.id === B.BARREL) {
       if (clicked && this.placeCooldown <= 0) this.useDecorBlock(t.x, t.y, t.z, t.id);
       return clicked || !this.holdsToUse();
@@ -3265,8 +3255,9 @@ export class Player {
   }
 
   /** Hurt the player; true when the blow landed (not creative, not inside the
-   *  hurt-immunity window, not shrugged off by Fire Resistance or a shield). */
-  damage(amount: number, source?: Entity, why?: string | Msg): boolean {
+   *  hurt-immunity window, not shrugged off by Fire Resistance or a shield).
+   *  `shot`: something flew at you, whatever `why` calls it. */
+  damage(amount: number, source?: Entity, why?: string | Msg, shot = false): boolean {
     const cause = typeof why === 'object' ? why.t : why; // the English source, for the rules below
     if (this.mode === 'creative' || this.dead || this.untouchable) return false;
     if (this.hurtCooldown > 0) return false;
@@ -3290,9 +3281,11 @@ export class Player {
     if (source) this.deps.entities.onOwnerHurt(source);
     // armor absorbs a share of the blow (MC: 4% per defense point, capped at 80%)
     // and each worn piece loses a point of durability.
-    const ap = cause && UNARMOURED.test(cause) ? 0 : this.inventory.armorPoints();
-    if (ap > 0) {
-      amount = Math.max(0, Math.round(amount * (1 - Math.min(20, ap) * 0.04)));
+    const cane = canes(this.inventory.armor), hot = cane > 0 && isFire(cause, source?.kind);
+    // (against fire rattan is no cover at all: it feeds it)
+    const ap = cause && UNARMOURED.test(cause) ? 0 : this.inventory.armorPoints() - (hot ? RATTAN.reduce((n, id, i) => n + (this.inventory.armor[i]?.id === id ? def(id).armor!.points : 0), 0) : 0);
+    if (ap > 0 || hot) {
+      amount = Math.max(0, Math.round(amount * (1 - Math.min(20, ap) * 0.04) * (shot || isShot(cause) ? 1 - cane * CANE.shot : 1)));
       // netherite toughness: each worn piece turns aside a further 4%
       let neth = 0;
       for (const s of this.inventory.armor) if (s && def(s.id).name.startsWith('netherite_')) neth++;
@@ -3308,6 +3301,7 @@ export class Player {
     // Resistance: 20% less per level
     const res = this.effects.get('resistance');
     if (res) amount = Math.max(0, Math.round(amount * (1 - Math.min(1, 0.2 * (res.amp + 1)))));
+    if (hot) { const x = amount * (1 + cane * CANE.fire) + this.singe; amount = Math.floor(x + 1e-6); this.singe = Math.max(0, x - amount); }
     // Absorption hearts soak up damage before real health
     if (this.absorb > 0 && amount > 0) {
       const soak = Math.min(this.absorb, amount);

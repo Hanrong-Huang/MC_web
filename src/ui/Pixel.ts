@@ -3,6 +3,8 @@
 // glyphs. Everything is painted at 1 art-pixel = 1 canvas pixel and scaled up in
 // CSS with image-rendering: pixelated, so it stays razor sharp at any size.
 
+import { ropeAt, weaveAt } from '../engine/Straw';
+
 type Pal = Record<string, string>;
 
 /** Paint a char-grid ('.' = transparent) into a fresh canvas. */
@@ -436,10 +438,16 @@ export function drawPlayerFigure(armorNames: (string | null)[], blink = false): 
       ctx.fillStyle = t[1]; ctx.fillRect(x, y + h - 1, w, 1); ctx.fillRect(x + w - 1, y, 1, h);
     }
   };
+  // rattan is woven, and its cap is wide
+  const woven = (i: number, rects: [number, number, number, number][]): boolean => {
+    if (!armorNames[i]?.startsWith('rattan_')) return false;
+    for (const [x, y, w, h] of rects) for (let b = y; b < y + h; b++) for (let a = x; a < x + w; a++) { ctx.fillStyle = b === y + h - 1 ? ropeAt(a, b) : weaveAt(a, b); ctx.fillRect(a, b, 1, 1); }
+    return true;
+  };
   // helmet: cap + cheek guards, chest: torso + shoulders, legs: pants, feet: boots
-  paint(tintOf(armorNames[0]), [[4, 0, 8, 2], [4, 2, 1, 4], [11, 2, 1, 4]]);
-  paint(tintOf(armorNames[1]), [[4, 8, 8, 12], [0, 8, 4, 4], [12, 8, 4, 4]]);
-  paint(tintOf(armorNames[2]), [[4, 20, 8, 2], [4, 22, 4, 6], [8, 22, 4, 6]]);
-  paint(tintOf(armorNames[3]), [[4, 28, 4, 4], [8, 28, 4, 4]]);
+  if (!woven(0, [[5, 0, 6, 1], [3, 1, 10, 2], [2, 2, 12, 1], [4, 3, 1, 3], [11, 3, 1, 3]])) paint(tintOf(armorNames[0]), [[4, 0, 8, 2], [4, 2, 1, 4], [11, 2, 1, 4]]);
+  if (!woven(1, [[4, 8, 8, 12], [0, 8, 4, 4], [12, 8, 4, 4]])) paint(tintOf(armorNames[1]), [[4, 8, 8, 12], [0, 8, 4, 4], [12, 8, 4, 4]]);
+  if (!woven(2, [[4, 19, 8, 3], [3, 22, 5, 4], [8, 22, 5, 4]])) paint(tintOf(armorNames[2]), [[4, 20, 8, 2], [4, 22, 4, 6], [8, 22, 4, 6]]);
+  if (!woven(3, [[4, 27, 4, 1], [8, 27, 4, 1], [3, 29, 5, 3], [8, 29, 5, 3]])) paint(tintOf(armorNames[3]), [[4, 28, 4, 4], [8, 28, 4, 4]]);
   return c;
 }

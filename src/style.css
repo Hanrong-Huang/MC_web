@@ -423,7 +423,7 @@ html:not(.touch-ui) #app.has-minimap #explorer-map { top: calc(78px + var(--map,
 @keyframes shotflash { 0% { opacity: 0.85; visibility: visible; } 100% { opacity: 0; visibility: visible; } }
 #sleep-fade { position: absolute; inset: 0; background: #000; opacity: 0; visibility: hidden; pointer-events: none; z-index: 60; transition: opacity 0.7s ease, visibility 0.7s; }
 #sleep-fade.instant { transition: none; } /* the game loop drives it frame by frame while sleeping */
-#portal-fade { position: absolute; inset: 0; background: radial-gradient(circle, rgba(140,43,176,0.3) 0%, rgba(74,14,78,0.85) 100%); opacity: 0; visibility: hidden; pointer-events: none; z-index: 55; transition: opacity 0.15s ease; }
+#portal-fade { position: absolute; inset: 0; background: radial-gradient(circle, rgba(200,84,28,0.3) 0%, rgba(74,22,8,0.85) 100%); opacity: 0; visibility: hidden; pointer-events: none; z-index: 55; transition: opacity 0.15s ease; }
 #nether-tint { position: absolute; inset: 0; background: radial-gradient(circle, rgba(120,20,10,0) 45%, rgba(90,12,6,0.5) 100%); opacity: 0; visibility: hidden; pointer-events: none; z-index: 50; transition: opacity 1.2s ease; }
 
 #sleep-prompt { position: absolute; left: 50%; bottom: 14%; transform: translateX(-50%); z-index: 61; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
@@ -731,7 +731,7 @@ html:not(.touch-ui) #app.has-minimap #explorer-map { top: calc(78px + var(--map,
 .tt-name { font-family: var(--pf); font-size: 16px; line-height: 1.25; }
 .tt-cat { font-size: 12px; color: var(--muted); }
 .tt-line { font-size: 12px; line-height: 1.45; color: #e8dcc2; white-space: pre-wrap; }
-.tt-gap { margin-top: 4px; } .tt-grey { color: var(--muted); } .tt-good { color: var(--grass-hi); } .tt-blue { color: var(--sky); }
+.tt-gap { margin-top: 4px; } .tt-grey { color: var(--muted); } .tt-good { color: var(--grass-hi); } .tt-bad { color: #e08a5c; } .tt-blue { color: var(--sky); }
 .tt-food { color: #ffd08a; display: flex; align-items: center; } .tt-epic { color: #d9a8ff; } .tt-id { color: var(--dim); }
 .tt-shank { width: 18px; height: 18px; margin-left: -3px; }
 .tt-dur { height: 4px; background: #0c0806; margin-top: 3px; } .tt-dur .fill { height: 100%; }
@@ -849,7 +849,12 @@ html.touch-ui #screen-shade { display: none; }
   position: absolute; pointer-events: auto; touch-action: none; display: flex; align-items: center; justify-content: center;
   border: 8px solid transparent; border-image: var(--f-touch) 16 fill / 8px; opacity: calc(0.35 + 0.65 * var(--tb-a)); transition: opacity 0.1s, transform 0.07s;
 }
+/* a press a little beside it still counts: the gaps are shared out between the buttons */
+.touch-ui .tb-round::before { content: ''; position: absolute; inset: -14px; }
 .tb.off { display: none; }
+/* a button that comes back comes back softly */
+.tb-round.fresh { animation: tbin 0.35s ease-out both; }
+@keyframes tbin { from { opacity: 0; } }
 .tb .icon { width: 72%; height: 72%; max-width: 48px; max-height: 48px; margin: -8px; pointer-events: none; }
 .tb.held { border-image-source: var(--f-touch-dn); opacity: 1; transform: scale(0.94); }
 .tb.on { border-image-source: var(--f-touch-on); opacity: 1; }

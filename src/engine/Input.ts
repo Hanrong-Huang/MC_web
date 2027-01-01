@@ -149,6 +149,8 @@ export class Input {
   };
 
   /** Returns accumulated mouse deltas and clears them. */
+  /** How far it has moved since it was last taken, left where it is. */
+  peekMouse(): [number, number] { return [this.mouseDX, this.mouseDY]; }
   consumeMouse(): [number, number] {
     const d: [number, number] = [this.mouseDX, this.mouseDY];
     this.mouseDX = 0;

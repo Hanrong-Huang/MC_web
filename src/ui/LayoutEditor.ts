@@ -73,8 +73,10 @@ export function openLayoutEditor(root: HTMLElement, audio: AudioEngine, onClose:
   };
   document.addEventListener('keydown', onKey, true);
 
+  // (opened in a rift: the buttons of a fight)
+  const fight = document.documentElement.classList.contains('dodge-up');
   const spot = (id: ControlId): ReturnType<typeof placeControl> =>
-    placeControl(id, readScreen(), getControls(), work, id === 'bar' ? BAR_SIZE : undefined);
+    placeControl(id, readScreen(), getControls(), work, id === 'bar' ? BAR_SIZE : undefined, fight);
 
   const select = (id: ControlId | null): void => {
     sel = id;
@@ -104,7 +106,7 @@ export function openLayoutEditor(root: HTMLElement, audio: AudioEngine, onClose:
   const set = getControls();
   ov.style.setProperty('--tb-a', String(set.touchOpacity));
   for (const id of Object.keys(NAMES) as ControlId[]) {
-    if (!controlShown(id, set)) continue;
+    if (!controlShown(id, set, fight)) continue;
     const b = el('div', `le-item le-${id}`, ov);
     b.setAttribute('role', 'button');
     putAttr(b, 'aria-label', NAMES[id][0]);

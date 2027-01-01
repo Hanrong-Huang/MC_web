@@ -9,6 +9,7 @@ import type { JoinTo } from '../net/NetClient';
 import { Atlas } from '../engine/Textures';
 import { Inventory, Slot, matchRecipe, FurnaceState, ChestState, SMELT_TIME, allRecipes, RecipeView, furnaceSlotFor, ingredientOptions } from '../engine/Inventory';
 import { def, CREATIVE_ITEMS, I, B, spriteNameFor, mobLabel, enchantLabel, DOOR_ITEMS } from '../engine/Blocks';
+import { RATTAN } from '../engine/Rattan';
 import { HEART_ORB, isOrb, RIFT_SHARD } from '../engine/pets/items';
 import { SaveSummary, SlotData } from '../engine/Persistence';
 import { AudioEngine, SfxName, MobVoice } from '../engine/Audio';
@@ -602,7 +603,7 @@ export class HUD {
   private guiScaleValue(): number {
     const v = this.guiWanted();
     // touch: whatever size was picked, never under the thumbs
-    return touchUI() ? fitBottom(v, readScreen(), getControls(), getTouchLayout()) : v;
+    return touchUI() ? fitBottom(v, readScreen(), getControls(), getTouchLayout(), document.documentElement.classList.contains('dodge-up')) : v;
   }
   private guiWanted(): number {
     const g = this.settings.gui;
@@ -799,7 +800,8 @@ export class HUD {
         [[m('Drag')], m('Look around')],
         [[m('Tap')], m('Place a block, use an item, open doors, hit a mob')],
         [[m('Hold')], m('Break blocks, keep attacking, eat, draw a bow')],
-        ...(c.actionButtons ? [[[m('Sword'), m('Hand')], m('Attack and use at the crosshair')] as [Msg[], Msg]] : []),
+        ...(c.attack !== 'never' ? [[[m('Sword')], c.attack === 'rifts' ? m('In the rifts: attack at the crosshair, drag from it to turn') : m('Attack or break at the crosshair, drag from it to turn')] as [Msg[], Msg]] : []),
+        ...(c.actionButtons ? [[[m('Hand')], m('Use at the crosshair')] as [Msg[], Msg]] : []),
         [[m('Mob button')], m('Ride, trade, feed or tame the mob in the middle')],
         [[m('Pick')], c.touchAim === 'tap' ? m('Press it, then tap a block to hold one like it') : m('Hold a block like the one you look at')]]],
       [m('Hotbar and screens'), [
@@ -825,7 +827,7 @@ export class HUD {
         [[K('fly')], m('Fly or land')]]],
       [m('Actions'), [[[m('Left click')], m('Break, attack (hold to go on)')], [[m('Right click')], m('Place, use, eat, open. In a rift: its power')], [[m('Middle click')], m('Pick block')],
         [[K('drop')], m('Drop item (Ctrl+{key}: stack)', { key: K('drop') })], [[m('1 – 9'), m('wheel')], m('Choose hotbar slot')],
-        [[K('ability')], m('Your ability; again while it runs, the two together. Hold: pick two. In a rift: your ultimate, once it is full')],
+        [[K('ability')], m('Your ability; again while it runs, the two together. Hold and flick: pick another. In a rift: your ultimate, once it is full')],
         [[K('chat')], m('Chat')], [[K('players')], m('Player list (hold)')]]],
       [m('Screens'), [[[K('inventory')], m('Inventory and crafting')], [[K('map')], m('Map')], [[K('advancements')], m('Almanac')], [[m('Esc')], m('Pause, close menus')], [[K('controls')], m('This page')], [[K('tip')], m('Hide the tip, or show the last one again')]]],
       [m('Display'), [[[m('F1')], m('Hide the HUD')], [[m('F2')], m('Save a screenshot')], ...(canFullscreen() ? [[[m('F11')], m('Fullscreen')] as [Msg[], Msg]] : []), [[m('F3')], m('Debug info and coordinates')]]],
@@ -1946,7 +1948,7 @@ export class HUD {
       l.textContent = text;
       return l;
     };
-    const tiers: Record<number, Msg> = { 2: m('Mines like wood'), 4: m('Mines like stone'), 6: m('Mines like iron'), 8: m('Mines like diamond'), 10: m('Mines like netherite') };
+    const tiers: Record<number, Msg> = { 2: m('Mines like wood'), 4: m('Mines like stone'), 6: m('Mines like iron'), 8: m('Mines like diamond'), 10: m('Mines like Hearthsteel') };
     if (d.toolInfo) {
       line(t('When in the hand:'), 'tt-gap tt-grey');
       line(` ${t('{n} attack damage', { n: d.toolInfo.damage })}`, 'tt-good');
@@ -1956,6 +1958,7 @@ export class HUD {
     if (d.armor) {
       line(t('When worn:'), 'tt-gap tt-grey');
       line(` ${t('+{n} armor', { n: d.armor.points })}`, 'tt-blue');
+      if (RATTAN.includes(item.id)) { line(` ${t('Arrows do less')}`, 'tt-good'); line(` ${t('Lighter in water')}`, 'tt-good'); line(` ${t('Fire does more')}`, 'tt-bad'); }
     }
     if (d.food) {
       const l = line(`${t('Restores {n}', { n: d.food })} `, 'tt-gap tt-food');
@@ -2518,7 +2521,7 @@ export class HUD {
   }
 
   private recipeBlockedReason(r: RecipeView, inv: Inventory, craftW: number, craftGrid: Slot[] = []): Msg {
-    if (r.out === B.PORTAL) return m('Build a 4x5 obsidian frame and light it with flint and steel. It leads to the Nether, where one block is eight up here.');
+    if (r.out === B.PORTAL) return m('Put any stones round a hole, two wide and three high, and light it with a Kindling. One block down there is eight up here.');
     if (!this.recipeFitsGrid(r, craftW)) return m('Requires crafting table');
     if (this.cursor) return m('Put down what you hold first');
     const missing = r.counts

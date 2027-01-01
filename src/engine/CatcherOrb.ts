@@ -8,8 +8,8 @@ import { GOLDEN_ORB, HEART_ORB } from './pets/items';
 
 /** Signature glow per capturable mob: filled-orb button, inner light, beams. */
 export const ORB_GLOW: Record<string, number> = {
-  zombie: 0xffc97a, skeleton: 0xe8e4ff, creeper: 0xffa04a, spider: 0xff6a50,
-  phantom: 0xa6f28e, cinderling: 0xffa050, ashstalker: 0xff8a3a, emberghast: 0xff7a30,
+  zombie: 0xf0643a, skeleton: 0xffc45a, creeper: 0xffa04a, spider: 0xff6a50,
+  phantom: 0xe4d2a4, cinderling: 0xffa050, ashstalker: 0xff8a3a, emberghast: 0xff7a30,
 };
 /** The light of an empty one. */
 export const ORB_IDLE_GLOW = 0xd8c4ff;

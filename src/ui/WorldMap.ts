@@ -127,7 +127,7 @@ export class WorldMap {
     const head = el('div', 'wm-head', box);
     const seg = el('div', 'mc-seg wm-tabs', head);
     this.tabs = {};
-    for (const [d, name] of [['overworld', 'Overworld'], ['nether', 'Nether']] as const) {
+    for (const [d, name] of [['overworld', 'Overworld'], ['nether', 'The Hearth']] as const) {
       const b = put(el('button', 'seg-btn', seg), name);
       b.type = 'button';
       b.onclick = () => { if (this.dim !== d) { h.audio.ui('tab'); this.turn(d); } };
@@ -201,7 +201,7 @@ export class WorldMap {
       this.place('spawn', spawn, m('Where you began'), picture('spawn', 2));
       if (bed) this.place('bed', bed, m('Where you wake up'), picture('bed', 2));
     }
-    if (old && dim === 'overworld') { const c = gateIcon('nether', 'cleared', 2, false); c.style.width = `${ICON_W * 1.6}px`; c.style.height = `${ICON_H * 1.6}px`; this.place('old', old, m('The Old Gate to the Nether'), c); }
+    if (old && dim === 'overworld') { const c = gateIcon('nether', 'cleared', 2, false); c.style.width = `${ICON_W * 1.6}px`; c.style.height = `${ICON_H * 1.6}px`; this.place('old', old, m('The Old Hearth, the way down'), c); }
     if (death && death.dim === dim) this.place('death', death, m('Where you last died'), picture('death', 2));
     const f = this.host.flag();
     if (f && f.dim === dim && !this.isGoal(f)) this.place('flag', { x: f.x, y: 0, z: f.z }, m('Your flag'), flagPicture(2));

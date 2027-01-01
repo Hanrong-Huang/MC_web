@@ -31,6 +31,8 @@ export interface BookHost {
   rift(id: RiftId): RiftSave | undefined;
   /** can this rift, this pair of abilities be found in this version? */
   there(place: string): boolean;
+  /** the lesson for these two abilities, if you have them both */
+  lesson(pair: string): (() => void) | null;
   /** alone: rifts, places and story; on a server only what a server has */
   alone: boolean;
   /** the Nether of this world is the one with the tide */
@@ -46,9 +48,9 @@ export interface BookHost {
 const NAMES: Record<PageId, [Msg, string]> = {
   progress: [m('Progress'), 'trophy'], creatures: [m('Creatures'), 'paw'], pets: [m('Pets'), 'heart'], places: [m('Places'), 'map'], story: [m('Story'), 'book'],
 };
-const GROUPS: [Group, Msg][] = [['over', m('Main World')], ['nether', m('The Nether')], ['city', m(RIFT_NAMES.city)], ['ink', m(RIFT_NAMES.ink)], ['clock', m(RIFT_NAMES.clock)], ['giant', m(RIFT_NAMES.giant)], ['patch', m(RIFT_NAMES.patch)]];
+const GROUPS: [Group, Msg][] = [['over', m('Main World')], ['nether', m('The Hearth')], ['city', m(RIFT_NAMES.city)], ['ink', m(RIFT_NAMES.ink)], ['clock', m(RIFT_NAMES.clock)], ['giant', m(RIFT_NAMES.giant)], ['patch', m(RIFT_NAMES.patch)]];
 const MEDALS: Record<number, Msg> = { 1: m('Bronze medal'), 2: m('Silver medal'), 3: m('Gold medal') };
-const WHERE: Record<Chapter, Msg> = { city: m(RIFT_NAMES.city), ink: m(RIFT_NAMES.ink), clock: m(RIFT_NAMES.clock), giant: m(RIFT_NAMES.giant), nether: m('The Nether'), patch: m(RIFT_NAMES.patch) };
+const WHERE: Record<Chapter, Msg> = { city: m(RIFT_NAMES.city), ink: m(RIFT_NAMES.ink), clock: m(RIFT_NAMES.clock), giant: m(RIFT_NAMES.giant), nether: m('The Hearth'), patch: m(RIFT_NAMES.patch) };
 const NETHER_OF = ['nether:glass', 'nether:hearth', 'nether:glowmoss', 'nether:bone', 'nether:upflow'];
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const nameOf = (id: string): Msg => RIFT_CREATURES[id] ?? m(mobLabel(id));
@@ -365,6 +367,8 @@ export class AlmanacBook {
       if (c) { const r = el('div', 'cx-won', box); txt('span', '', r, m('Best time {time}', { time: clock(c.time) })); txt('span', `medal${c.medal ?? 1}`, r, MEDALS[c.medal ?? 1] ?? MEDALS[1]); } else txt('div', 'cx-line amber', box, 'Entered, not beaten yet');
     }
     txt('p', has ? 'cx-text' : 'cx-text amber', box, has ? p.text : p.clue);
+    const go = kind === 'pair' ? this.h.lesson(name) : null;
+    if (go) { const b = el('button', 'mc-btn', box); b.type = 'button'; put(b, has ? m('Learn it again') : m('Learn it')); b.addEventListener('click', () => { this.close(); go(); }); }
   }
 
   // --- the story ----------------------------------------------------------------------------------------------------

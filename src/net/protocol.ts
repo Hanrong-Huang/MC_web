@@ -92,6 +92,8 @@ export interface Pose {
   seat?: { x: number; y: number; z: number };
   /** how large they are (1: as ever) */
   size?: number;
+  /** the rattan they wear, a bit for each piece, and 16 while it burns (engine/Rattan.ts) */
+  worn?: number;
   /** mobs don't notice them (abilities/Unseen.ts) */
   unseen?: boolean;
   /** gone into a rift: this is where its gate stands, and nobody is to be seen here */
@@ -414,7 +416,7 @@ export type ServerMsg =
 // --- words both ends put into their messages ------------------------------------
 
 export const modeName = (mode: NetMode): Msg => (mode === 'creative' ? m('Creative') : m('Survival'));
-export const dimName = (d: Dim): Msg => (d === 'nether' ? m('Nether') : m('Overworld'));
+export const dimName = (d: Dim): Msg => (d === 'nether' ? m('The Hearth') : m('Overworld'));
 /** Whole coordinates, saying so when they are not in the Overworld. */
 export function placeText(p: Place): Msg {
   const v = { x: Math.floor(p.x), y: Math.floor(p.y), z: Math.floor(p.z) };

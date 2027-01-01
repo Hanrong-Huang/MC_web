@@ -10,6 +10,7 @@ import type { Renderer } from '../engine/Renderer';
 import type { Atlas } from '../engine/Textures';
 import type { World } from '../engine/World';
 import type { Abilities } from '../abilities/Abilities';
+import type { Course } from '../abilities/Course';
 import { pairs } from '../abilities/Abilities';
 import type { AbilityId } from '../abilities/ids';
 import { LandGen } from '../engine/nether/LandGen';
@@ -24,7 +25,7 @@ import { Watch } from './Watch';
 
 export interface AlmanacHost {
   root: HTMLElement; world: World; player: Player; renderer: Renderer; audio: AudioEngine; atlas: Atlas; entities: EntityManager;
-  adv: AdvancementTracker; rifts: Rifts | null; abilities: Abilities | null; petPage: PetPage;
+  adv: AdvancementTracker; rifts: Rifts | null; abilities: Abilities | null; course?: () => Course | null; petPage: PetPage;
   /** on a server: the name this player's book is kept under on this device */
   server: string | null;
   /** which changes beaten rifts made were met */
@@ -76,6 +77,7 @@ export class Almanac {
       this.ui = new AlmanacBook({
         root: h.root, audio: h.audio, atlas: h.atlas, book: this.book, adv: h.adv, pets: h.entities.pets,
         rift: (id) => h.rifts?.progress(id), there: (p) => this.exists(p),
+        lesson: (id) => { const c = h.course?.() ?? null, l = h.abilities?.learnt() ?? []; return c && id.split('+').every((a) => l.includes(a as AbilityId)) ? () => c.again(id) : null; },
         alone: !!h.rifts, tide: h.world.generator.nether instanceof LandGen,
         may: h.may, covered: () => h.petPage.open, onToggle: h.onToggle,
         showPet: (p, closed) => { h.petPage.pick(p); h.petPage.show(null, closed); },

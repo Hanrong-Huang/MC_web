@@ -60,7 +60,7 @@ export interface RiftsSave {
   /** things still to be handed over (from a camp whose run is over) */
   owed?: SlotData[];
   /** the abilities chosen (src/abilities) */
-  able?: { chosen?: string; second?: string; taught?: number };
+  able?: { chosen?: string; second?: string; used?: string[]; known?: string[] };
   /** in a rift when the game was closed: which one, and where its gate stands */
   inside?: { id: RiftId; back: Place; /** in another go, or on the other side; or where in the home (soles) */ again?: boolean; deep?: boolean; at?: Spot & { up?: 1 | -1 } };
 }

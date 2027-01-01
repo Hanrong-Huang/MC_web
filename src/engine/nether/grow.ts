@@ -1,4 +1,5 @@
-// What grows and stands in the five places: glass pillars, chimney trees,
+// What grows and stands in the five places: glass pillars, trees that
+// hang from the roof (bellows.ts),
 // crusted pools and giant caps, skeletons, falls that run upwards. Things wider
 // than a chunk are worked out from their own square of land and drawn piece by
 // piece, so neighbouring chunks agree.
@@ -7,10 +8,15 @@ import { Chunk, CX, CY, CZ } from '../Chunk';
 import { B } from '../Blocks';
 import { hash2, hash3, mulberry32 } from '../Noise';
 import { DRY_Y, HIGH_Y, LOW_Y, N } from './ids';
+import { drawBellows, groundIll } from './bellows';
+import { earRoom, groundDeaf } from './listening';
+import { hollowRoom } from './cradle';
+import { bedRoom } from './keepsake';
+import { cliffsNear, drawCliffs } from './updraught';
 import { BONE, GLASS, HEARTH, MOSS, UPFLOW, type LandGen } from './LandGen';
 
 /** cells a thing may grow into */
-const SOFT = new Set<number>([B.AIR, N.TIDE, N.EMBERGRASS, N.GLOWCAP]);
+const SOFT = new Set<number>([B.AIR, N.TIDE, N.EMBERGRASS, N.DRY_GRASS, N.GLOWCAP]);
 
 /** Write one block of a thing, if it falls in this chunk: into open cells only,
  *  or through anything but bedrock with `force`. */
@@ -52,10 +58,11 @@ export function growPlaces(g: LandGen, c: Chunk, floors: number[], ceils: number
     return false;
   };
   if (near(GLASS, 14)) glassPillars(g, c);
-  if (near(HEARTH, 14)) chimneyTrees(g, c);
+  drawBellows(g, c);
   if (near(MOSS, 14)) giantCaps(g, c);
   if (near(BONE, 34)) skeletons(g, c);
   if (near(UPFLOW, 20)) falls(g, c);
+  drawCliffs(g, c);
   glowstone(c, rand, 2);
 }
 const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]];
@@ -68,22 +75,24 @@ function floorBits(g: LandGen, c: Chunk, floors: number[]): void {
     const wx = bx + (i & 15), wz = bz + (i >> 4), h = hash3(g.seed ^ 0x7f10, wx, y, wz);
     switch (g.colPlace[i]) {
       case GLASS:
-        if (h < 0.012) { const id = TONES[(h * 5e4 | 0) % 5]; for (let k = 0; k < 1 + (h * 1e4 | 0) % 3; k++) put(c, wx, y + 1 + k, wz, id); }
+        if (h < 0.004 && !earRoom(g, wx, wz)) { const id = groundDeaf(g, wx, wz) ? N.GLASS_DUMB : TONES[(h * 5e4 | 0) % 5]; for (let k = 0; k < 1 + (h * 1e4 | 0) % 3; k++) put(c, wx, y + 1 + k, wz, id); }
         break;
       case HEARTH:
-        if (h < 0.13) d[up] = N.EMBERGRASS;
+        if (d[p] === N.SOOT || h >= 0.15) break;
+        if (!groundIll(g, wx, wz)) d[up] = N.EMBERGRASS;
+        else if (h < 0.08) d[up] = N.DRY_GRASS;
         break;
       case MOSS: {
         const n = g.poolNoise(wx, wz);
-        if (n > 0.2 && y < DRY_Y + 8 && !g.nearClock(wx, wz) && g.held(wx, y, wz)) {
+        if (n > 0.2 && y < DRY_Y + 8 && !g.nearClock(wx, wz) && !hollowRoom(g, wx, wz, 22) && g.held(wx, y, wz)) {
           // a pool of lava under a skin of rock, open in its middle
           d[p] = n > 0.86 ? B.LAVA : N.CRUST;
           if (g.held(wx, y - 1, wz)) { d[p - 256] = B.LAVA; if (n > 0.4 && g.held(wx, y - 2, wz)) d[p - 512] = B.LAVA; }
-        } else if (h < 0.05) d[up] = N.GLOWCAP;
+        } else if (h < 0.05 && !g.barren) d[up] = N.GLOWCAP;
         break;
       }
       case BONE:
-        if (h < 0.007) for (let k = 0; k < 1 + (h * 1e4 | 0) % 2; k++) put(c, wx, y + 1 + k, wz, N.GIANT_BONE);
+        if (h < 0.007 && !bedRoom(g, wx, wz)) for (let k = 0; k < 1 + (h * 1e4 | 0) % 2; k++) put(c, wx, y + 1 + k, wz, N.GIANT_BONE);
         break;
       default: {
         // broken columns, in stands
@@ -105,9 +114,9 @@ function ceilBits(g: LandGen, c: Chunk, ceils: number[]): void {
     if (h > 0.045) continue;
     const q = (h * 1e5) | 0;
     let id: number = N.CINDERSTONE, len = 0, tip = 0;
-    if (b === GLASS && h < 0.024) { id = TONES[Math.floor((g.patchNoise(wx * 0.05, wz * 0.05) + 1) * 2.49)]; len = 2 + q % 9; }
-    else if (b === HEARTH && h < 0.016) { id = N.HEARTHWOOD; len = 3 + q % 10; tip = N.HEARTH_CROWN; }
-    else if (b === MOSS) { id = N.GLOWMOSS; len = 1 + q % 6; tip = q % 5 === 0 ? N.GLASS_4 : 0; }
+    if (b === GLASS && h < 0.024) { id = groundDeaf(g, wx, wz) ? N.GLASS_DUMB : TONES[Math.floor((g.patchNoise(wx * 0.05, wz * 0.05) + 1) * 2.49)]; len = 2 + q % 9; }
+    else if (b === HEARTH && h < 0.016) { const dry = groundIll(g, wx, wz); id = dry ? N.DRY_WOOD : N.BREATHWOOD; len = 2 + q % 6; tip = dry ? N.SAC_DRY : N.SAC; }
+    else if (b === MOSS) { id = g.barren ? N.MOSS_DRY : N.GLOWMOSS; len = 1 + q % 6; tip = q % 5 === 0 && !g.barren ? N.GLASS_4 : 0; }
     else if (b === BONE && h < 0.014) { id = N.GIANT_BONE; len = 3 + q % 8; }
     else if (b === UPFLOW && h < 0.03) { id = N.COLUMN_ROCK; len = 3 + q % 12; }
     for (let k = 1; k <= len; k++) put(c, wx, y - k, wz, k === len && tip ? tip : id);
@@ -130,11 +139,11 @@ function glowstone(c: Chunk, rand: () => number, n: number): void {
 
 /** Clusters of six-sided glass, one note each, slanted at the top. */
 function glassPillars(g: LandGen, c: Chunk): void {
-  squares(g, c, 0x7100, 11, 7, 0.5, (x, z, r) => {
-    if (g.indexAt(x, z) !== GLASS) return;
+  squares(g, c, 0x7100, 17, 7, 0.5, (x, z, r) => {
+    if (g.indexAt(x, z) !== GLASS || earRoom(g, x, z)) return;
     const foot = g.standAt(x, z, LOW_Y + 1, 70);
     if (foot < 0 || (foot <= HIGH_Y && r() < 0.5)) return;
-    const tone = TONES[(r() * 5) | 0], big = r(), R = big < 0.25 ? 2 : 1, H = 5 + Math.floor(r() * r() * 22) + R * 4;
+    const own = TONES[(r() * 5) | 0], tone = groundDeaf(g, x, z) ? N.GLASS_DUMB : own, big = r(), R = big < 0.25 ? 2 : 1, H = 5 + Math.floor(r() * r() * 22) + R * 4;
     hex(c, x, foot, z, R, H, r, tone);
     for (let k = 0; k < 2; k++) {
       const a = r() * 6.283, q = R + 1.6 + r(), sx = Math.round(x + Math.cos(a) * q), sz = Math.round(z + Math.sin(a) * q), sr = r(), sh = 2 + ((r() * H * 0.45) | 0), sf = g.standAt(sx, sz, LOW_Y + 1, 70);
@@ -151,56 +160,24 @@ function hex(c: Chunk, x: number, foot: number, z: number, R: number, H: number,
   }
 }
 
-/** Trees like chimneys: a mouth of fire at the top, another in the ground
- *  beside them; both breathe (game side: Places.ts). */
-function chimneyTrees(g: LandGen, c: Chunk): void {
-  squares(g, c, 0x7200, 13, 8, 0.7, (x, z, r) => {
-    if (g.indexAt(x, z) !== HEARTH) return;
-    const f = g.floorAt(x, z, 80);
-    if (f < 0) return;
-    let gap = 0;
-    while (gap < 34 && g.densityAt(x, f + gap, z) <= 0) gap++;
-    const H = Math.min(10 + ((r() * 8) | 0), gap - 9);
-    if (H < 8) return;
-    for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
-      const m = Math.max(Math.abs(dx), Math.abs(dz)), s = Math.abs(dx) + Math.abs(dz);
-      // roots, a thick trunk, a lip round the mouth
-      const top = m <= 1 ? (m === 0 ? H - 1 : s === 2 ? H - 1 : H) : s <= 3 ? 1 + ((hash3(g.seed ^ 0x7203, x + dx, 1, z + dz) * 3) | 0) : 0;
-      for (let y = f - 3; y < f + top; y++) put(c, x + dx, y, z + dz, N.HEARTHWOOD, y < f || m <= 1);
-    }
-    put(c, x, f + H - 1, z, N.HEARTH_VENT, true);
-    // the crown: a ragged ring to stand on, thinner above, tufts hanging below
-    const R = 3 + (r() < 0.5 ? 1 : 0);
-    for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) {
-      const q = Math.hypot(dx, dz), h = hash3(g.seed ^ 0x7204, x + dx, f, z + dz);
-      if (q < 1.5 || q > R + 0.3) continue;
-      put(c, x + dx, f + H - 3, z + dz, N.HEARTH_CROWN);
-      if (q < R - 0.4 || h < 0.3) put(c, x + dx, f + H - 2, z + dz, N.HEARTH_CROWN);
-      if (h > 0.62) for (let k = 0; k < 1 + ((h * 40) | 0) % 3; k++) put(c, x + dx, f + H - 4 - k, z + dz, N.HEARTH_CROWN);
-    }
-    // the mouth in the ground, clear of the crown
-    const a = ((r() * 8) | 0) * 0.785, vx = Math.round(x + Math.cos(a) * (R + 2)), vz = Math.round(z + Math.sin(a) * (R + 2)), vf = g.floorAt(vx, vz, 80);
-    if (vf > 0 && Math.abs(vf - f) < 5) { put(c, vx, vf - 1, vz, N.HEARTH_VENT, true); for (const [dx, dz] of SIDES) if (hash3(g.seed ^ 0x7205, vx + dx, 1, vz + dz) < 0.7) put(c, vx + dx, vf - 1, vz + dz, N.HEARTHWOOD, true); }
-  });
-}
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 /** Moss-capped stems, green light under their gills. */
 function giantCaps(g: LandGen, c: Chunk): void {
   squares(g, c, 0x7300, 15, 6, 0.55, (x, z, r) => {
-    if (g.indexAt(x, z) !== MOSS || g.poolNoise(x, z) > 0.15) return;
+    if (g.indexAt(x, z) !== MOSS || g.poolNoise(x, z) > 0.15 || hollowRoom(g, x, z, 4)) return;
     const f = g.floorAt(x, z, 70);
     if (f < 0 || g.densityAt(x, f + 15, z) > 0) return;
     const H = 4 + ((r() * 8) | 0), R = 2 + (H > 7 ? 2 : r() < 0.5 ? 1 : 0), lean = r() < 0.5 ? 1 : -1;
     for (let k = -2; k < H; k++) put(c, x + (k > H * 0.6 ? lean : 0), f + k, z, B.MUSHROOM_STEM, k < 0);
-    const cx = x + lean;
+    const cx = x + lean, skin = g.barren ? N.MOSS_DRY : N.GLOWMOSS;
     for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) {
       const q = Math.hypot(dx, dz);
       if (q > R + 0.35) continue;
-      put(c, cx + dx, f + H, z + dz, N.GLOWMOSS);
-      if (q < R - 0.9) put(c, cx + dx, f + H + 1, z + dz, N.GLOWMOSS);
-      if (q > R - 0.6) put(c, cx + dx, f + H - 1, z + dz, N.GLOWMOSS);
-      else if (q > 0.5 && hash3(g.seed ^ 0x7304, cx + dx, 1, z + dz) < 0.3) put(c, cx + dx, f + H - 1, z + dz, N.GLASS_4);
+      put(c, cx + dx, f + H, z + dz, skin);
+      if (q < R - 0.9) put(c, cx + dx, f + H + 1, z + dz, skin);
+      if (q > R - 0.6) put(c, cx + dx, f + H - 1, z + dz, skin);
+      else if (q > 0.5 && !g.barren && hash3(g.seed ^ 0x7304, cx + dx, 1, z + dz) < 0.3) put(c, cx + dx, f + H - 1, z + dz, N.GLASS_4);
     }
   });
 }
@@ -208,7 +185,7 @@ function giantCaps(g: LandGen, c: Chunk): void {
 /** Where a skeleton lies, for its treasure and for the fragments. */
 export interface Skeleton { x: number; y: number; z: number; alongX: boolean; len: number; tall: number; head: 1 | -1 }
 export function skeletonIn(g: LandGen, x: number, z: number, r: () => number): Skeleton | null {
-  if (g.indexAt(x, z) !== BONE) return null;
+  if (g.indexAt(x, z) !== BONE || bedRoom(g, x, z, 34)) return null;
   const y = g.floorAt(x, z, 70);
   if (y < 0 || y > DRY_Y + 12 || g.densityAt(x, y + 18, z) > 0) return null;
   const len = 34 + ((r() * 12) | 0), tall = 11 + ((r() * 4) | 0), first = r() < 0.5, head = r() < 0.5 ? 1 : -1;
@@ -270,7 +247,7 @@ function skeletons(g: LandGen, c: Chunk): void {
 /** Lava running up a cliff, and an old platform hanging above where it ends. */
 export interface Fall { x: number; z: number; y0: number; y1: number; dx: number; dz: number }
 export function fallIn(g: LandGen, x: number, z: number): Fall | null {
-  if (g.indexAt(x, z) !== UPFLOW) return null;
+  if (g.indexAt(x, z) !== UPFLOW || cliffsNear(g, x, z, 27).length) return null; // (the vessels have their cliff to themselves)
   const foot = g.standAt(x, z, LOW_Y - 6, 62);
   if (foot < 0) return null;
   for (const [dx, dz] of SIDES) {
@@ -287,6 +264,13 @@ export function fallIn(g: LandGen, x: number, z: number): Fall | null {
   }
   return null;
 }
+/** The falls run all the way up again: the rest of each, where it was left out. */
+export function flows(g: LandGen, c: Chunk): void {
+  squares(g, c, 0x7500, 14, 18, 0.95, (x, z, r) => {
+    const f = fallIn(g, x, z), wide = 1 + ((r() * 3) | 0);
+    if (f) for (let p = -1; p <= wide; p++) for (let y = f.y0 + Math.round((f.y1 - f.y0) * 0.4); y < f.y1; y++) put(c, f.x + f.dz * p, y, f.z + f.dx * p, N.UPFLOW);
+  });
+}
 function falls(g: LandGen, c: Chunk): void {
   squares(g, c, 0x7500, 14, 18, 0.95, (x, z, r) => {
     const f = fallIn(g, x, z);
@@ -294,7 +278,9 @@ function falls(g: LandGen, c: Chunk): void {
     const wide = 1 + ((r() * 3) | 0);
     for (let p = -1; p <= wide; p++) {
       const X = f.x + f.dz * p, Z = f.z + f.dx * p;
-      for (let y = f.y0 - 1; y < f.y1; y++) {
+      // (cold, the fire gives out not half way up)
+      const y1 = g.cold ? f.y0 + Math.round((f.y1 - f.y0) * 0.4) : f.y1;
+      for (let y = f.y0 - 1; y < y1; y++) {
         if (y < f.y0) put(c, X, y, Z, y > HIGH_Y ? B.LAVA : N.TIDE, true);
         else put(c, X, y, Z, N.UPFLOW);
       }

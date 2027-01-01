@@ -17,6 +17,7 @@ export class FightUI {
   private line: HTMLElement; private lineT = 0;
   private tells: HTMLElement[] = [];
   readonly btn: HTMLButtonElement;
+  private duck = 0;
   private shown = 0;
   private v = new Vector3();
 
@@ -30,8 +31,10 @@ export class FightUI {
     const b = this.btn = el('button', 'tb tb-round rift-dodge', box);
     b.type = 'button';
     el('span', 'rift-ring', b); el('span', 'rift-glyph dodge', b);
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); run.combat.dodge.go(); });
-    for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, () => b.classList.remove('down'));
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); run.combat.dodge.go(); clearTimeout(this.duck); this.duck = window.setTimeout(() => run.host.input.keys.add('@sneak'), 260); });
+    // (held down it sneaks, as the key does)
+    const up = (): void => { b.classList.remove('down'); clearTimeout(this.duck); run.host.input.keys.delete('@sneak'); };
+    for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, up);
   }
 
   /** A short line in the middle, for as long as it matters. */

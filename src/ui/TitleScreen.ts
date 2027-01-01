@@ -35,7 +35,7 @@ export interface TitleHost {
 }
 
 const SPLASHES = [
-  m('Punch a tree!'), m('Now with beds!'), m('Also try the Nether!'), m('Mind the burstpods!'), m('Tame a wolf!'),
+  m('Punch a tree!'), m('Now with beds!'), m('Somebody left a fire on down there!'), m('Mind the burstpods!'), m('Tame a wolf!'),
   m('Every pixel is code!'), m('Diamonds!'), m('Watch out for lava!'), m('Sleep through the night!'), m('Pets fight back!'),
   m('Built from scratch!'), m('Craft away!'), m('Never dig straight down!'), m('Blocky and proud!'), m('Mind the skeletons!'),
   m('Chunk by chunk!'), m('Moo!'), m('Villagers trade!'), m('Hold to run!'), m('Look behind you!'),
@@ -248,7 +248,7 @@ export class TitleScreen {
       const meta = el('div', 'wmeta', text);
       txt('span', `wmode ${creative ? 'creative' : 'survival'}`, meta, creative ? 'Creative' : 'Survival');
       if (info.damaged) txt('span', 'wmode damaged', meta, 'Damaged');
-      const bits = [wm.dim === 'nether' ? t('in the Nether') : '', wm.day !== undefined ? t('day {n}', { n: wm.day }) : '', timeAgo(info.lastPlayed)].filter(Boolean);
+      const bits = [wm.dim === 'nether' ? t('in the Hearth') : '', wm.day !== undefined ? t('day {n}', { n: wm.day }) : '', timeAgo(info.lastPlayed)].filter(Boolean);
       el('span', '', meta, bits.join(t(', ##between words')));
       const about = [t('Seed {seed}', { seed: info.seed }), wm.playSec ? playTime(wm.playSec) : ''].filter(Boolean);
       row.title = [info.slot, ...about].join('\n');

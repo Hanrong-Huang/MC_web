@@ -2534,7 +2534,7 @@ export class WorldGenerator {
         this.placePond(chunk, ox, oy, oz);
       }
     }
-    // ruined nether portal: a broken obsidian frame in a splash of netherrack
+    // a hearth gone cold: a ring of stone with gaps in it, and soot on the grass
     if (roll(0x9071) < 0.004) {
       const ox = at(0x9072, 8, scx * CX + 4), oz = at(0x9073, 8, scz * CZ + 4);
       const [lo, hi] = this.groundRange(ox - 1, oz - 1, 6, 3);
@@ -3049,9 +3049,9 @@ export class WorldGenerator {
     }
   }
 
-  /** Ruined nether portal: a 4x6 obsidian frame with blocks knocked out (some
-   *  lying in the grass nearby), scorched netherrack and magma around its foot,
-   *  and a loot chest. Enough of the frame survives to be worth repairing. */
+  /** A hearth gone cold: a 4x6 ring of old stone with blocks knocked out (some
+   *  lying in the grass nearby), cinders around its foot, and a loot chest.
+   *  Enough of the ring survives to be worth mending. */
   private placeRuinedPortal(chunk: Chunk, ox: number, g: number, oz: number, alongX: boolean): void {
     const S = this.seed ^ 0x9075;
     const at = (a: number, dy: number, id: number): void =>
@@ -3065,11 +3065,11 @@ export class WorldGenerator {
         if (d > 4.3 || r > 1.15 - d * 0.2) continue;
         const gy = this.heightAt(wx, wz);
         if (Math.abs(gy - g) > 2 || gy <= SEA_LEVEL) continue;
-        this.put(chunk, wx, gy, wz, r < 0.1 ? B.MAGMA : r < 0.16 ? B.GRAVEL : B.NETHERRACK);
+        this.put(chunk, wx, gy, wz, r < 0.05 ? B.MAGMA : r < 0.4 ? B.GRAVEL : r < 0.7 ? B.COBBLE : B.MOSSY_COBBLE);
         this.clearCol(chunk, wx, wz, gy + 1, gy + 2);
       }
     }
-    for (let a = -1; a <= 4; a++) this.underpin(chunk, alongX ? ox + a : ox, alongX ? oz : oz + a, g, B.NETHERRACK);
+    for (let a = -1; a <= 4; a++) this.underpin(chunk, alongX ? ox + a : ox, alongX ? oz : oz + a, g, B.COBBLE);
     // frame
     for (let a = 0; a < 4; a++) {
       for (let dy = 1; dy <= 6; dy++) {
@@ -3078,14 +3078,14 @@ export class WorldGenerator {
         const key = hash3(S ^ 1, ox + a, g + dy, oz);
         // bottom corners stay; higher blocks are likelier to have fallen
         const broken = !(dy === 1 && (a === 0 || a === 3)) && key < 0.12 + dy * 0.06;
-        at(a, dy, broken ? B.AIR : B.OBSIDIAN);
+        at(a, dy, broken ? B.AIR : dy === 6 ? B.SMOOTH_STONE : key > 0.8 ? B.MOSSY_STONE_BRICKS : key > 0.6 ? B.CRACKED_STONE_BRICKS : B.STONE_BRICKS);
         if (broken && key < 0.1 + dy * 0.03) {
           // the fallen block lies in the grass a few steps out
           const fa = a + Math.floor(hash3(S ^ 2, ox + a, dy, oz) * 5) - 2;
           const fs = (hash3(S ^ 3, ox + a, dy, oz) < 0.5 ? -1 : 1) * (2 + Math.floor(hash3(S ^ 4, ox + a, dy, oz) * 2));
           const wx = alongX ? ox + fa : ox + fs, wz = alongX ? oz + fs : oz + fa;
           const gy = this.heightAt(wx, wz);
-          if (Math.abs(gy - g) <= 2 && gy > SEA_LEVEL) this.put(chunk, wx, gy + 1, wz, B.OBSIDIAN);
+          if (Math.abs(gy - g) <= 2 && gy > SEA_LEVEL) this.put(chunk, wx, gy + 1, wz, B.CRACKED_STONE_BRICKS);
         }
       }
     }
