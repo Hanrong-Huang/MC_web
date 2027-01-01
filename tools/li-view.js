@@ -12,7 +12,7 @@ const one = (s) => f.contentDocument.querySelector(s);
 const every = (s) => [...f.contentDocument.querySelectorAll(s)];
 const win = () => f.contentWindow;
 const game = () => win().__game;
-setInterval(() => { const D = f.contentDocument; if (D?.head && !D.getElementById('nohint') && !/hint|hud/.test(q.get('only') || '')) D.head.insertAdjacentHTML('beforeend', '<style id=nohint>'+(q.has('touch')?':root{--small:16px}':'')+(q.get('safe')?`:root{--sl:${q.get('safe').split(',')[0]}px;--sr:${q.get('safe').split(',')[0]}px;--sb:${q.get('safe').split(',')[1]}px}`:'')+'.hint-card,.touch-guide,.adv-toast{display:none!important}</style>'), win().dispatchEvent(new Event('resize')); }, 300);
+setInterval(() => { const D = f.contentDocument; if (D?.head && !D.getElementById('nohint') && !/hint|hud/.test(q.get('only') || '')) D.head.insertAdjacentHTML('beforeend', '<style id=nohint>'+(q.has('touch')?':root{--small:16px}':'')+(q.get('safe')?`html:root:root{--sl:${q.get('safe').split(',')[0]}px;--sr:${q.get('safe').split(',')[0]}px;--sb:${q.get('safe').split(',')[1]}px}`:'')+'.hint-card,.touch-guide,.adv-toast{display:none!important}</style>'), win().dispatchEvent(new Event('resize')); }, 300);
 const sleep = (t) => new Promise((r) => setTimeout(r, t));
 const click = (s, i = 0) => {
   const e = every(s).filter((x) => x.offsetWidth)[i];
