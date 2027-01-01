@@ -177,6 +177,21 @@ await test('other projects on the same origin keep their caches', async () => {
   assert.ok(k.includes('voxelcraft:/other/:build:zzz') && k.includes('blog-v3'));
 });
 
+await test('the old world in old/ and the game around it never mix', async () => {
+  const site = new Site(PAGES, v1), b = new Browser(site), old = new Site(`${PAGES}old/`, makeBuild('o1', 500, 'OLD')), o = new Browser(old);
+  o.caches = b.caches;
+  await b.update(); site.log = [];
+  // the game's worker lets everything of the folder pass
+  for (const [u, mode] of [['old/', 'navigate'], ['old/index.html', 'navigate'], ['old/assets/index-OLD.js', 'no-cors'], [`old/${AUDIO[0]}`, 'no-cors'], ['old/manifest.webmanifest', 'no-cors']]) assert.equal(await b.request(u, { mode }), undefined, u);
+  assert.deepEqual(site.log, []);
+  await o.update(); site.build = v2; await b.update(); await b.activateWaiting(); await settle();
+  site.online = old.online = false;
+  assert.match(await b.open(), /BBB/); assert.match(await o.open(), /OLD/); assert.match(await o.open('index.html'), /OLD/);
+  assert.equal(await text(o.request('assets/index-OLD.js')), 'js OLD');
+  // the way back is a page the game's own worker answers, not the old one's
+  assert.equal(await o.request(`${PAGES}index.html`, { abs: true, mode: 'navigate' }), undefined); assert.match(await b.open('index.html'), /BBB/);
+});
+
 await test('music: stored on first use, the rest on request, played offline', async () => {
   const site = new Site(PAGES, v1), b = new Browser(site);
   await b.update();

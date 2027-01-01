@@ -57,6 +57,21 @@ The site runs on GitHub Pages, the online worlds on Cloudflare's free plan (`wor
 - The repo variable `VITE_MP_SERVER` holds the server's address for the site.
 - In mainland China `*.workers.dev` is often blocked. A custom domain on the Worker solves that.
 
+## Older versions
+
+Every version opens in the browser as it was, single player only. Each keeps its own worlds and settings, so nothing you do there reaches the current game.
+
+| Version | What is in it |
+|---|---|
+| [1](https://rawcdn.githack.com/Hanrong-Huang/MC_web/old-versions/v1/index.html) | The first game, with the original look |
+| [2](https://rawcdn.githack.com/Hanrong-Huang/MC_web/old-versions/v2/index.html) | New light, water, terrain and sound, English and Chinese, phone controls |
+| [3](https://rawcdn.githack.com/Hanrong-Huang/MC_web/old-versions/v3/index.html) | The five rifts, homes and the almanac; the old Nether |
+| [4](https://rawcdn.githack.com/Hanrong-Huang/MC_web/old-versions/v4/index.html) | A new world below, night beasts, six moves of two abilities; the old interface |
+
+Version 2 also comes with the game as **The Old World** (`public/old`, source on the branch `old-world`).
+
+The code of each is a branch that stays as it is, `version-1` to `version-4`: `git switch --detach origin/version-3` to look around, `git switch -c back-to-3 origin/version-3` to go on from there. To keep a new one: push it as `version-5`, build it, run `node scripts/keep-version.mjs dist v5 "Harocraft v5"`, and add the result as the folder `v5` on the branch `old-versions`. Worlds from a newer version may not open in an older one.
+
 ## Development
 
 ```bash
@@ -80,3 +95,14 @@ TypeScript and three.js; terrain, lighting, physics, creatures and textures are 
 **联机：** 打开**多人联机**，选服务器，再选世界，或者新建自己的世界。名字加密码就是你在这个服务器上的账号。谁建的世界谁管理，可以改名、设密码、踢人、删除（7天内能恢复）。`/link` 复制邀请链接，`/claim` 圈地保护，`/tpa` 传送到朋友身边，`/help` 看全部命令。
 
 **自己开服：** 装好 [Node.js](https://nodejs.org)，在项目文件夹里运行 `npm install`，再运行 `npm run server`。同一个 Wi-Fi 下的朋友用浏览器打开它显示的地址就能一起玩。
+
+**旧版本：** 每一版都能直接在浏览器里打开，只有单人。各版的世界和设置分开存，不会碰到现在的游戏。
+
+| 版本 | 内容 |
+|---|---|
+| [1](https://rawcdn.githack.com/Hanrong-Huang/MC_web/old-versions/v1/index.html) | 最初的样子，还叫 Voxelcraft |
+| [2](https://rawcdn.githack.com/Hanrong-Huang/MC_web/old-versions/v2/index.html) | 新的光影、水、地形和声音，中英文，手机操作 |
+| [3](https://rawcdn.githack.com/Hanrong-Huang/MC_web/old-versions/v3/index.html) | 五个裂缝副本、家和图鉴，下界还是老样子 |
+| [4](https://rawcdn.githack.com/Hanrong-Huang/MC_web/old-versions/v4/index.html) | 下界换成息壤，夜里的新怪物，六种组合技能，最后一版旧界面 |
+
+第 2 版也放在游戏里，就是**旧世界**。代码在 `version-1` 到 `version-4` 四个分支上，不再改动，`git switch --detach origin/version-3` 就能回到那一版。新版本的存档不一定能在旧版本里打开。
