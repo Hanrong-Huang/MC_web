@@ -800,7 +800,8 @@ export class HUD {
         [[m('Drag')], m('Look around')],
         [[m('Tap')], m('Place a block, use an item, open doors, hit a mob')],
         [[m('Hold')], m('Break blocks, keep attacking, eat, draw a bow')],
-        ...(c.attackButton || c.actionButtons ? [[c.actionButtons ? [m('Sword'), m('Hand')] : [m('Sword')], c.actionButtons ? m('Attack and use at the crosshair') : m('Attack or break at the crosshair')] as [Msg[], Msg]] : []),
+        ...(c.attack !== 'never' ? [[[m('Sword')], c.attack === 'rifts' ? m('In the rifts: attack at the crosshair, drag from it to turn') : m('Attack or break at the crosshair, drag from it to turn')] as [Msg[], Msg]] : []),
+        ...(c.actionButtons ? [[[m('Hand')], m('Use at the crosshair')] as [Msg[], Msg]] : []),
         [[m('Mob button')], m('Ride, trade, feed or tame the mob in the middle')],
         [[m('Pick')], c.touchAim === 'tap' ? m('Press it, then tap a block to hold one like it') : m('Hold a block like the one you look at')]]],
       [m('Hotbar and screens'), [

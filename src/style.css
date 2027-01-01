@@ -837,6 +837,9 @@ html.touch-ui #screen-shade { display: none; }
 /* a press a little beside it still counts: the gaps are shared out between the buttons */
 .touch-ui .tb-round::before { content: ''; position: absolute; inset: -14px; }
 .tb.off { display: none; }
+/* a button that comes back comes back softly */
+.tb-round.fresh { animation: tbin 0.35s ease-out both; }
+@keyframes tbin { from { opacity: 0; } }
 .tb .icon { width: 72%; height: 72%; max-width: 48px; max-height: 48px; margin: -8px; pointer-events: none; }
 .tb.held { border-image-source: var(--f-touch-dn); opacity: 1; transform: scale(0.94); }
 .tb.on { border-image-source: var(--f-touch-on); opacity: 1; }

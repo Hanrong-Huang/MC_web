@@ -32,8 +32,8 @@ export interface ControlSettings {
   sprintLock: boolean;
   /** mirror the thumb controls: stick on the right, buttons on the left */
   leftHanded: boolean;
-  /** a large Attack button under the thumb, at the crosshair (taps on the world still work) */
-  attackButton: boolean;
+  /** when there is an Attack button, at the crosshair (taps on the world still work) */
+  attack: 'always' | 'rifts' | 'never';
   /** a Use button beside it */
   actionButtons: boolean;
   /** show the button that flips back to the item held before */
@@ -51,7 +51,7 @@ const DEFAULTS: ControlSettings = {
   touchScheme: 'joystick', touchAim: 'tap', touchSize: 1, touchOpacity: 0.7,
   autoJump: true, fullscreen: true,
   lookSmooth: 0.3, lookAccel: 0.3, sprintLock: true, leftHanded: false,
-  attackButton: true, actionButtons: false, swapButton: true, haptics: true, gyro: false, gyroSens: 1,
+  attack: 'always', actionButtons: false, swapButton: true, haptics: true, gyro: false, gyroSens: 1,
 };
 
 let cached: ControlSettings | null = null;
@@ -76,7 +76,7 @@ function sanitize(p: Partial<ControlSettings>, base: ControlSettings): ControlSe
     lookAccel: clamp(num(p.lookAccel, base.lookAccel), 0, 1),
     sprintLock: bool(p.sprintLock, base.sprintLock),
     leftHanded: bool(p.leftHanded, base.leftHanded),
-    attackButton: bool(p.attackButton, base.attackButton),
+    attack: p.attack === 'rifts' || p.attack === 'always' || p.attack === 'never' ? p.attack : base.attack,
     actionButtons: bool(p.actionButtons, base.actionButtons),
     swapButton: bool(p.swapButton, base.swapButton),
     haptics: bool(p.haptics, base.haptics),
@@ -88,7 +88,12 @@ function sanitize(p: Partial<ControlSettings>, base: ControlSettings): ControlSe
 function load(): ControlSettings {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return sanitize(JSON.parse(raw) as Partial<ControlSettings>, DEFAULTS);
+    if (raw) {
+      const p = JSON.parse(raw) as Partial<ControlSettings> & { attackButton?: boolean };
+      // (from when it was a yes or no: Attack used to come with Use, and a no was somebody's choice)
+      if (p.attack === undefined && p.attackButton === false && p.actionButtons !== true) p.attack = 'never';
+      return sanitize(p, DEFAULTS);
+    }
   } catch { /* defaults */ }
   return { ...DEFAULTS };
 }
