@@ -174,7 +174,8 @@ export class NightHunt {
         else if (x.move === 'away') { go(1.6, -ux, -uz); e.yaw = atan2(ux, uz); face = false; if (over) { done(); x.hunt = 0.2; } }
         else {
           if (!near) go(1);
-          if (d < 8 && x.hunt <= 0 && e.onGround && abs(dy) < 1.6 && this.clear(e, q, 0.5)) done('tip');
+          if (d < 2.8 && x.hunt <= 0) done('away'); // it needs a run-up
+          else if (d < 8 && x.hunt <= 0 && e.onGround && abs(dy) < 1.6 && this.clear(e, q, 0.5)) done('tip');
         }
         break;
       case 'skeleton': case 'stray': this.archer(e, q, dx, dz, d, ux, uz, over, air, go, fly, done); face = x.move !== 'back' && x.move !== 'bound'; break;
