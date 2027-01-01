@@ -4,7 +4,7 @@
 // gets that far, so a frame is three or four draws whatever is going on.
 
 import * as THREE from 'three';
-import { ENV, FOG_GLSL, SKY_GLSL, TONE_GLSL } from '../../engine/gfx/Env';
+import { ENV, FOG_GLSL, SKY_GLSL, STILL_GLSL, TONE_GLSL } from '../../engine/gfx/Env';
 import { HOUR, R } from './plan';
 import { CLOCK_TILES } from './tiles';
 
@@ -131,7 +131,7 @@ export class Draw {
     const q = new THREE.InstancedBufferGeometry();
     q.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); q.setIndex([0, 1, 2, 0, 2, 3]);
     for (const [n, a] of [['iA', this.gA], ['iB', this.gB]] as const) { const b = new THREE.InstancedBufferAttribute(a, 4); b.setUsage(THREE.DynamicDrawUsage); q.setAttribute(n, b); }
-    this.glows = new THREE.Mesh(q, new THREE.ShaderMaterial({ uniforms: { uT: this.time }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    this.glows = new THREE.Mesh(q, new THREE.ShaderMaterial({ uniforms: { uT: this.time, uStill: ENV.uStill }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: /* glsl */ `
 attribute vec4 iA; attribute vec4 iB;
 uniform float uT;
@@ -145,13 +145,14 @@ void main() {
   if (tall > 1.1) v.x += sin(uT * 6.0 + iA.x * 9.0) * 0.05 * iA.w * (position.y + 1.0);
   gl_Position = projectionMatrix * v;
 }`, fragmentShader: /* glsl */ `
+${STILL_GLSL}
 varying vec2 vP; varying vec4 vB;
 void main() {
   float k = vB.w, r = length(vP), a;
   if (k > 0.5 && k < 1.5) { float w = 0.62 * (1.0 - smoothstep(-0.5, 1.0, vP.y)) * smoothstep(-1.0, -0.55, vP.y); a = smoothstep(w, w * 0.35, abs(vP.x)) * step(0.01, w) * 1.3 + 0.16 * smoothstep(1.0, 0.0, r); }
   else if (k > 1.5) a = smoothstep(1.0, 0.0, r) * 0.25 + 0.9 * smoothstep(0.09, 0.0, min(abs(vP.x), abs(vP.y))) * smoothstep(1.0, 0.2, r);
   else a = pow(max(0.0, 1.0 - r), 2.0);
-  gl_FragColor = vec4(vB.rgb * a, 1.0);
+  gl_FragColor = vec4(still(vB.rgb * a), 1.0);
   #include <colorspace_fragment>
 }` }));
     this.glows.frustumCulled = false; this.glows.renderOrder = 6;

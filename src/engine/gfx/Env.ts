@@ -146,13 +146,19 @@ vec4 envFog(vec3 wp) {
 
 /** Soft shoulder for the direct (no post) path: identity up to 0.7, then rolls
  *  off instead of clipping. The post chain applies the same curve at the end. */
-export const TONE_GLSL = /* glsl */ `
+/** Where time stands still there is no colour, but right round whoever stopped it. */
+export const STILL_GLSL = /* glsl */ `
 uniform vec4 uStill;
+vec3 still(vec3 c) {
+  if (uStill.z <= 0.0) return c;
+  float d = distance(gl_FragCoord.xy, uStill.xy), g = dot(c, vec3(0.3, 0.59, 0.11));
+  return mix(c, vec3(0.9, 0.97, 1.06) * g, 0.92 * step(d, uStill.z) * step(uStill.w, d));
+}
+`;
+export const TONE_GLSL = /* glsl */ `
+${STILL_GLSL}
 vec3 shoulder(vec3 c) {
-  if (uStill.z > 0.0) { // (time stands still: no colour, but right round whoever stopped it)
-    float d = distance(gl_FragCoord.xy, uStill.xy), g = dot(c, vec3(0.3, 0.59, 0.11));
-    c = mix(c, vec3(0.9, 0.97, 1.06) * g, 0.92 * step(d, uStill.z) * step(uStill.w, d));
-  }
+  c = still(c);
 #ifndef POST
   c *= 0.98;
 #endif
