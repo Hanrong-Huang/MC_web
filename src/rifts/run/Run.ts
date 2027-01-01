@@ -297,7 +297,7 @@ export class Run implements PlayerRules {
     if (this.crew.tap()) return true;
     // (at home the hand digs and builds, unless somebody is after you or the picture is flat)
     if (this.home) { if (!this.view.away && !this.life!.near) return false; this.combat.press(); return true; }
-    if (this.seal.press()) return true;
+    if (this.seal.press() || this.level.enough()) return true;
     this.combat.press();
     return true;
   }

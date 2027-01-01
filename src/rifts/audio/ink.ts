@@ -147,7 +147,7 @@ const FIGHT = ['tom', 'tick', 'celli', 'basses', 'qudi', 'erhu', 'trem', 'timp',
 
 export const INK: Theme = {
   road, gain: 1.9, space: 'scroll',
-  calm: CALM, fight: FIGHT, foe: INK_FOE,
+  calm: CALM, fight: FIGHT, foe: INK_FOE, comes: { set: 'dragon', part: 4 },
   boss: inkBoss, after: true, voice: inkVoice, fx: INK_FX,
   faders(now, set) {
     if (now.act) { inkBossFaders(now, set); return; }

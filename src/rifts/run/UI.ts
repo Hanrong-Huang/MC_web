@@ -25,8 +25,8 @@ const LINGER = 2.5;
 
 /** What every rift's fights are made of, said once each and never again. */
 const KNOWN = 'harocraft.moves';
-const known = (): string[] => { try { return JSON.parse(localStorage.getItem(KNOWN) ?? '[]') as string[]; } catch { return []; } };
-const learn = (id: string): void => { try { const k = known(); if (!k.includes(id)) localStorage.setItem(KNOWN, JSON.stringify([...k, id])); } catch { /* it is said again next time */ } };
+export const known = (): string[] => { try { return JSON.parse(localStorage.getItem(KNOWN) ?? '[]') as string[]; } catch { return []; } };
+export const learn = (id: string): void => { try { const k = known(); if (!k.includes(id)) localStorage.setItem(KNOWN, JSON.stringify([...k, id])); } catch { /* it is said again next time */ } };
 function moves(run: Run): Cue[] {
   const old = new Set(known()), c = run.combat, near = (f: (a: { awake: boolean; heat: number; dead: boolean; n: Record<string, number> }) => boolean): boolean => run.actors.list.some((a) => !a.dead && a.awake && f(a) && Math.hypot(a.pos.x - run.player.pos.x, a.pos.z - run.player.pos.z) < 7);
   const l: Cue[] = [

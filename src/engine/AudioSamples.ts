@@ -21,7 +21,7 @@ import type { Inst } from './AudioMusic';
 
 /** A folder of notes under public/audio. */
 export type SampledInst = 'piano' | 'harp' | 'cello' | 'strings' | 'flute' | 'pad' | 'choir' | 'horn' | 'basses' | 'celli' | 'spic' | 'trem'
-  | 'clarinet' | 'oboe' | 'ocarina' | 'glass' | 'bell' | 'celesta' | 'kalimba' | 'zither' | 'zheng' | 'dongxiao' | 'qudi' | 'erhu' | 'gongs' | 'brass' | 'chimes' | 'drums' | 'metal' | 'clock' | 'rift';
+  | 'clarinet' | 'oboe' | 'ocarina' | 'glass' | 'bell' | 'celesta' | 'kalimba' | 'zither' | 'zheng' | 'dongxiao' | 'qudi' | 'erhu' | 'gongs' | 'dragon' | 'brass' | 'chimes' | 'drums' | 'metal' | 'clock' | 'rift';
 /** An ambience loop or one-shot (public/audio/amb). */
 export type LoopName = 'rain' | 'roof' | 'surf' | 'fire' | 'wind' | 'canopy' | 'stream' | 'cave' | 'deep' | 'embers' | 'citywind' | 'wave1' | 'wave2' | 'wave3';
 type State = 'idle' | 'loading' | 'ready' | 'failed';
@@ -59,6 +59,8 @@ const SPECS: Record<SampledInst, Spec> = {
   qudi: { notes: [69, 71, 73, 74, 76, 78, 79], cents: [-5, -11, -20, -6, 2, -16, 32] },
   erhu: { notes: [62, 67, 69, 72, 74, 76, 79, 81], cents: [-10, 6, 10, 16, 22, 1, 4, 25] },
   gongs: { notes: [], hits: ['bangu1', 'bangu2', 'bangu3', 'bangu4', 'bangu5', 'daluo1', 'daluo2', 'daluo3', 'daluo4', 'daluo5', 'xiaoluo3', 'xiaoluo4', 'xiaoluo5', 'naobo3', 'naobo4'] },
+  // (not notes: the ink dragon's entrance, src/rifts/audio/entrance.ts)
+  dragon: { notes: [], hits: ['rise', 'two'] },
   brass: { notes: [41, 46, 53, 58, 65] },
   chimes: { notes: [62, 74] },
   clock: { notes: [], hits: ['wood1', 'wood2', 'anvil'] },
@@ -246,7 +248,7 @@ export class SampleBank {
     const seconds = new Map<number, Cut>();
     const take = async (path: string, keep: (c: Cut) => void): Promise<void> => {
       let c = await this.fetchCut(path);
-      if (this.mono && (k === 'piano' || k === 'rift')) c = this.fold(c);
+      if (this.mono && (k === 'piano' || k === 'rift' || k === 'dragon')) c = this.fold(c);
       bank.bytes += c.buf.length * c.buf.numberOfChannels * 4;
       keep(c);
     };
@@ -447,14 +449,14 @@ export class SampleBank {
   }
 
   /** A drum or a piece of metal, struck. `rate` tunes it freely. */
-  hit(file: string, set: SampledInst, at: number, vel: number, dest: AudioNode, o: { pan?: number; rate?: number; hold?: number; rel?: number; lp?: number } = {}): boolean {
+  hit(file: string, set: SampledInst, at: number, vel: number, dest: AudioNode, o: { pan?: number; rate?: number; hold?: number; rel?: number; lp?: number; /** begin this far into it (s) */ from?: number } = {}): boolean {
     const b = this.banks.get(set);
     const c = b?.hits.get(file);
     if (!b || !c) return false;
     if (this.full(at)) { this.lost++; return true; }
     b.used = Math.max(b.used, at);
     const g = this.group('tom', o.lp ?? 9000, undefined, dest, Math.round(clamp(o.pan ?? 0, -0.8, 0.8) * 5) / 5);
-    this.ends.push({ s: at, t: this.voice(c, o.rate ?? 1, g.input, at, vel, 0, o.hold ?? 20, o.rel ?? 0.4), to: dest });
+    this.ends.push({ s: at, t: this.voice(o.from === undefined ? c : { buf: c.buf, from: o.from }, o.rate ?? 1, g.input, at, vel, 0, o.hold ?? 20, o.rel ?? 0.4), to: dest });
     return true;
   }
 
