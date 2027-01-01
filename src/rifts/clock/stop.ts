@@ -3,9 +3,12 @@
 // where they are. What you strike meanwhile feels it when time goes on, all of
 // it in one moment.
 //
-// It has a beginning and an end to it. Air is drawn in, a blow, and a wave runs
-// out from you that bends every sound down until nothing is left (Desk.wind).
-// At the end a crack runs through the silence, and the clock goes like glass.
+// It has a beginning and an end to it. Nobody moves from the first frame on, but
+// the clock takes a second to run down: with every tick, each later and heavier
+// than the last, a dial jumps farther out from you, and every sound goes down
+// with it (Desk.wind); the last one stops dead, and the weight lands on it. At
+// the end the glass strains without a sound worth the name, and then all of it
+// goes at once: the clock, the blows held back, and the sound of the world.
 
 import { Vector2 } from 'three';
 import { clamp01, easeOut } from '../../engine/ease';
@@ -14,17 +17,24 @@ import { m } from '../../i18n';
 import type { Actor } from '../run/Actors';
 import type { Feat } from '../run/Great';
 import type { Run } from '../run/Run';
-import { BREAK } from '../audio/fx';
+import { TICKS } from '../audio/fx';
 import { T, type Draw } from './draw';
 import { Pane } from './pane';
 import { TOP } from './plan';
 
 /** seconds it lasts, and how it goes on again */
-export const STILL = 3, GOES = 0.75;
-/** seconds from the key to the blow, and until the last of the sound has gone down */
-const BLOW = 0.24, DOWN = 1.15, WAVE = 0.8;
+export const STILL = 3, GOES = 0.85;
+/** seconds: the clock has run down; the glass begins to give, this long before it goes */
+const DEAD = TICKS[TICKS.length - 1], BREAK = 0.24;
+/** how far out the dial is at time `t`: a jump to every tick, and hardly a creep between them */
+function ran(t: number): number {
+  let n = 0; while (n < TICKS.length && t >= TICKS[n]) n++;
+  if (!n) return 0;
+  const a = (n - 1) / TICKS.length, b = n / TICKS.length, k = (t - TICKS[n - 1]) / 0.09;
+  return Math.min(1, a + (b - a) * (k < 1 ? 0.9 * easeOut(k) : 0.9 + 0.1 * Math.min(1, (k - 1) / 2)));
+}
 /** what is heard in the silence: when, and is it a tick or your heart */
-const QUIET: [number, 'still' | 'heart'][] = [[1.7, 'heart'], [1.95, 'still'], [2.35, 'heart'], [2.6, 'still']];
+const QUIET: [number, 'still' | 'heart'][] = [[1.75, 'heart'], [2, 'still'], [2.35, 'heart']];
 /** of what a blow took, this much more comes when time goes on */
 const LATE = 0.6;
 
@@ -60,28 +70,27 @@ export class Stop implements Feat {
   update(dt: number): boolean {
     const was = this.t; this.t += dt;
     const run = this.run, t = this.t;
-    this.k = t < STILL ? easeOut(clamp01((t - BLOW * 0.8) / 0.4)) : 1 - clamp01((t - STILL) / 0.3);
-    if (this.did < 1 && t >= BLOW) { this.did = 1; run.shake(0.55, 0.2); run.punch(0, -9); }
-    if (this.did < 2 && t >= BLOW + 0.08) { this.did = 2; run.audio.wind('halt', DOWN); }
+    this.k = t < STILL ? ran(t) : 1 - clamp01((t - STILL) / 0.3);
+    if (this.did < 1 && t >= TICKS[0]) { this.did = 1; run.shake(0.25, 0.12); run.punch(0, -5); run.audio.wind('halt', DEAD - TICKS[0]); }
+    if (this.did < 2 && t >= DEAD) { this.did = 2; run.sfx('stopped'); run.shake(0.6, 0.24); run.punch(0, -7); }
     while (this.heard < QUIET.length && t >= QUIET[this.heard][0]) { const w = QUIET[this.heard++][1]; run.sfx(w, w === 'heart' ? { pitch: 210, vol: 2 } : { pitch: this.heard >> 1, vol: 0.8 }); }
-    if (this.did < 3 && t >= STILL - BREAK) { this.did = 3; run.sfx('shatter'); }
+    if (this.did < 3 && t >= STILL - BREAK) { this.did = 3; run.sfx('strain'); }
     const cam = run.host.renderer.camera, p = run.player.pos, at = this.mid; at.x = p.x; at.y = p.y + 0.95; at.z = p.z;
-    this.pane?.grey(cam, run.host.renderer.three.getDrawingBufferSize(this.size), t < STILL ? at : null, clamp01((t - BLOW) / WAVE));
-    this.pane?.set(run.host.renderer.camera, t < BLOW + WAVE ? this.from : null, clamp01((t - BLOW) / WAVE), clamp01((t - STILL + BREAK) / BREAK), clamp01((t - STILL) / GOES));
+    this.pane?.grey(cam, run.host.renderer.three.getDrawingBufferSize(this.size), t < STILL ? at : null, ran(t));
+    this.pane?.set(run.host.renderer.camera, t < DEAD ? this.from : null, ran(t), clamp01((t - STILL + BREAK) / BREAK), clamp01((t - STILL) / GOES), t >= DEAD && t < DEAD + 0.5 ? 1 - (t - DEAD) / 0.5 : 0);
     if (was < STILL && this.t >= STILL) this.goes();
     return this.t < STILL + GOES;
   }
   private goes(): void {
     const run = this.run, p = run.player;
-    run.audio.wind('go');
+    run.audio.wind('go'); run.sfx('shatter');
     let n = 0;
     for (const [a, dmg] of this.owed) {
       if (a.dead) { n++; continue; }
       const v = Math.hypot(a.vel.x, a.vel.z), k = v > 13 ? 13 / v : 1; a.vel.x *= k; a.vel.z *= k; a.vel.y = Math.min(a.vel.y, 9);
       if (run.actors.hit(a, { dmg: Math.max(3, dmg * LATE), x: p.pos.x, z: p.pos.z, push: 6, lift: 5, heavy: true, breaks: true, from: 'world' })) { n++; run.combat.chain(); }
     }
-    if (n) run.sfx('slam', { pitch: -3 });
-    run.shake(0.5, 0.16 + Math.min(4, n) * 0.04); run.punch(0, 7);
+    run.shake(0.75, 0.3 + Math.min(4, n) * 0.03); run.punch(0, 10);
     this.owed.clear();
   }
   stop(): void { this.k = 0; if (this.t < STILL && this.did) this.run.audio.wind('go'); this.t = STILL + GOES; this.did = 3; this.owed.clear(); this.pane?.show(false); }

@@ -107,7 +107,7 @@ async function fetchTheme(id: Where): Promise<Theme> {
   return t;
 }
 /** what is heard even while time stands */
-const OVER: ReadonlySet<RiftSfx> = new Set<RiftSfx>(['freeze', 'still', 'shatter']);
+const OVER: ReadonlySet<RiftSfx> = new Set<RiftSfx>(['freeze', 'stopped', 'still', 'strain', 'shatter']);
 const EFFECTS: FxTable = { ...FX, ...BOSS_FX };
 
 /** Straight up to a quarter of full scale, then bending over to two fifths: a

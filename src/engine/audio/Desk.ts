@@ -266,7 +266,8 @@ export class Desk {
       if (!this.wound) return false;
       const rush = this.wound === 'halt';
       if (rush) { tape?.go(); clear(20000, 0, 0.05); } else tape?.on();
-      for (const n of [g.world, g.music, g.amb]) ramp(n.gain, [rush ? n === g.world ? 0.02 : 0.3 : 0.16, 1]);
+      if (rush) { ramp(g.world.gain, [0.02, 1]); ramp(g.amb.gain, [0.25, 0.4], [0.9, 1]); ramp(g.music.gain, [0.35, 0.25], [1.3, 1]); } // (the music keeps out of the way of what broke)
+      else for (const n of [g.world, g.music, g.amb]) ramp(n.gain, [0.16, 1]);
     }
     this.wound = w === 'back' || w === 'halt' ? w : null;
     return true;

@@ -38,8 +38,9 @@ export const CLIPS: Partial<Record<RiftSfx, Clip>> = {
   hand: { files: ['clock-hand'], db: 1, jitter: 1, tune: 0.4 },
   turnBack: { files: ['clock-rewind'], db: -9, jitter: 1, tune: 0.6, under: 0.5 },
   // the clock's great one: how time stops, and how the clock breaks when it goes on
-  freeze: { files: ['time-stop-a'], db: -1 },
-  shatter: { files: ['time-break-a'], db: -2 },
+  freeze: { files: ['time-stop'], db: -2.5 },
+  stopped: { files: ['time-hit'], db: 2 },
+  shatter: { files: ['time-break'], db: 0.5 },
   brush: { files: ['ink-brush'], db: 0, jitter: 1, tune: 0.8 },
   splash: { files: ['ink-splash'], db: -3, jitter: 1.5, tune: 0.8, under: 0.4 },
   spring: { files: ['giant-spring'], db: 3, jitter: 1.5, tune: 1 },

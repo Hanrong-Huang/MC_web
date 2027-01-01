@@ -11,7 +11,7 @@ import type { Vec3 } from '../../engine/Physics';
 const VERT = 'varying vec2 vQ; uniform vec3 at; void main() { vQ = position.xy * vec2(at.z, 1.0) - at.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const FRAG = /* glsl */ `
 uniform vec3 at;   // where it goes out from, and how wide the picture is
-uniform vec4 k;    // the wave; the crack; the pieces; none
+uniform vec4 k;    // the wave; the crack; the pieces; the weight of the last tick
 varying vec2 vQ;
 float h1(float n) { return fract(sin(n * 91.345) * 47453.545); }
 // the pane as it breaks: x how far to the nearest crack, y which piece, z along the crack or across it
@@ -60,8 +60,9 @@ void main() {
     // the edge of a piece is set in brass, here and there
     float set = edge * step(0.45, fract(h * 5.7 + 0.2 * step(0.0, p.y))) * step(0.12, far); add = mix(add, vec3(0.8, 0.52, 0.2) * (1.0 - s * 0.4), set * 0.85);
     dark = max(dark, max(edge * 0.95, body * (0.12 + 0.3 * fract(h * 7.3)) * (1.0 - s)));
-    add += vec3(1.0, 0.94, 0.8) * exp(-s * 26.0) * step(0.001, s) * 0.3;
+    add += vec3(1.0, 0.94, 0.8) * exp(-s * 20.0) * step(0.001, s) * 0.55;
   }
+  if (k.w > 0.0) dark = max(dark, k.w * k.w * (0.25 + 0.5 * smoothstep(0.4, 2.0, length(vQ)))); // (the edges go dark with it)
   if (dark < 0.004 && add.r < 0.004) discard;
   gl_FragColor = vec4(add, dark);
   #include <colorspace_fragment>
@@ -92,13 +93,13 @@ export class Pane {
   }
   private a = new THREE.Vector3(); private b = new THREE.Vector3();
   /** 0..1 each: how far the wave has run, how far the cracks, and how long the pieces have been falling. */
-  set(camera: THREE.PerspectiveCamera, from: Vec3 | null, wave: number, crack: number, fall: number): void {
-    const on = (wave > 0 && wave < 1) || (crack > 0 && fall < 1);
+  set(camera: THREE.PerspectiveCamera, from: Vec3 | null, wave: number, crack: number, fall: number, thud = 0): void {
+    const on = (wave > 0 && wave < 1) || thud > 0 || (crack > 0 && fall < 1);
     this.mesh.visible = on;
     if (!on) return;
     if (from) { this.at.set(from.x, from.y, from.z).project(camera); this.at.x *= camera.aspect; } else this.at.set(0, 0, 0);
     this.at.z = camera.aspect;
-    this.k.set(wave, crack, fall, 0);
+    this.k.set(wave, crack, fall, thud);
   }
   show(on: boolean): void { ENV.uStill.value.set(0, 0, 0, 0); this.mesh.visible = on; this.k.set(0, 0, 0, 0); this.at.z = 1; }
   dispose(): void { ENV.uStill.value.set(0, 0, 0, 0); this.scene.remove(this.mesh); this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); }
