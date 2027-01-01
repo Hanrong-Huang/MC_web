@@ -91,8 +91,8 @@ export class Ink extends Level implements Inked {
   readonly place = new InkScene(this.run);
   readonly pieces = new Pieces(this.run, this.place, this.colour);
   readonly blots = new Blots(this.run);
-  readonly carps = new Carps(this.run);
   readonly garden = new Garden(this.run);
+  readonly carps = new Carps(this.run, this.garden);
   readonly fights: Fight[] = sheet().groups.map((g) => ({ g, state: 'wait', wave: -1, t: 0, queue: [] }));
   readonly dragon: Dragon;
   override readonly feat: Flight;

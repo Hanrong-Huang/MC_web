@@ -36,7 +36,8 @@ const FISH_FRAG = /* glsl */ `
 varying vec2 vP; varying vec4 vI; varying float vSide;
 ${INK_GLSL}
 const vec3 RED = vec3(0.74, 0.060, 0.022), MILK = vec3(0.93, 0.90, 0.83);
-float blob(vec2 p, vec2 c, vec2 r, float n) { return 1.0 - smoothstep(0.82, 1.06, length((p - c) / r) + n); }
+float crisp = 0.0; // 1: laid on with a loaded brush (edges that stand), 0: bled into wet paper
+float blob(vec2 p, vec2 c, vec2 r, float n) { return 1.0 - smoothstep(mix(0.82, 0.965, crisp), mix(1.06, 1.0, crisp), length((p - c) / r) + n); }
 void main() {
   vec2 p = vP; float s = p.x, r = p.y, seed = vI.x, kind = vI.z, a = 0.0; vec3 c = MILK;
   float g = inkGrain(vec2(s * 7.0 + seed * 3.1, r * 15.0 + seed));
@@ -61,7 +62,7 @@ void main() {
   } else {
     // the body: blunt head, widest behind the gills, a wrist, and the tail
     float w = 0.118 * pow(max(sin(3.14159 * pow(clamp(s / 0.96, 0.0, 1.0), 0.66)), 0.0), 0.72); w = max(w, 0.032 * step(0.1, s) * (1.0 - step(0.9, s)));
-    float side = vSide, y = mix(r, r * 0.92 + 0.008, side);
+    crisp = vSide; float side = vSide, y = mix(r, r * 0.92 + 0.008, side);
     float body = (1.0 - smoothstep(w - 0.012, w + 0.004, abs(y))) * step(0.0, s) * step(s, 0.92);
     // tail: forked, thin as silk
     float ts = (s - 0.84) / 0.34, tw = mix(0.028, 0.155, ts), fork = 1.0 - 0.42 * (1.0 - smoothstep(0.0, 0.8, abs(r) / max(tw, 0.01)));
@@ -91,13 +92,23 @@ void main() {
         float ink = max(blob(m, vec2(0.455, -0.045), vec2(0.034, 0.026), n * 2.0), max(blob(m, vec2(0.50, -0.020), vec2(0.018, 0.018), n * 2.0), blob(m, vec2(0.685, 0.004), vec2(0.030, 0.026), n * 2.0)));
         ink = max(ink, max(blob(m, vec2(0.765, 0.020), vec2(0.026, 0.020), n * 2.0), blob(m, vec2(0.865, 0.0), vec2(0.030, 0.022), n * 2.0)));
         c = mix(c, SOOT * 1.2, ink * 0.93);
-      } else c = mix(RED * 1.2, RED * 0.72, smoothstep(0.25, 0.95, back + 0.12 * g));
+      } else { c = mix(RED * 1.2, RED * 0.72, smoothstep(0.25, 0.95, back + 0.12 * g)); c = mix(c, MILK * 0.97, side * (1.0 - smoothstep(0.22, 0.34, back + 0.16 * g))); }
       // a breath of scales, the line of the gills, fins that the light goes through
       float scale = smoothstep(0.55, 0.95, sin(s * 120.0) * sin(r * 150.0 + step(0.0, sin(s * 120.0)) * 3.14159)); c *= 1.0 - 0.10 * scale * body * smoothstep(0.16, 0.24, s);
       c *= 1.0 - 0.35 * body * (1.0 - smoothstep(0.0, 0.012, abs(s - 0.175 - 0.9 * r * r * 4.0)));
       vec3 silk = kind > 1.5 ? vec3(0.16, 0.15, 0.14) : kind > 0.5 ? MILK * 0.97 : RED * 1.35;
       c = mix(c, silk * (0.74 + 0.26 * fr), (1.0 - body) * 0.95); c = mix(c, silk * (0.72 + 0.28 * ray), (1.0 - body) * step(0.0, ts));
       if (kind > 0.5 && kind < 1.5) c = mix(c, SOOT * 2.0, (1.0 - body) * step(s, 0.84) * blob(vec2(s, abs(r)), vec2(0.30, 0.15), vec2(0.03, 0.015), 0.1 * g) * 0.8);
+      if (side > 0.5) {
+        // drawn: a line that swells and runs dry round it, hairs of the brush along the back, scales as little hooks
+        float q = s * 31.0 + seed, run = 0.55 + 0.45 * sin(s * 9.0 + seed * 2.0 + (r > 0.0 ? 0.0 : 2.1)), edge = w - abs(y), th = 0.004 + 0.010 * run;
+        float hair = 0.5 + 0.5 * sin(edge * 900.0 + sin(q) * 2.0), cont = (1.0 - smoothstep(th * 0.7, th, edge)) * (1.0 - 0.75 * hair * smoothstep(0.35, 0.0, run));
+        float comb = smoothstep(0.35, 0.95, sin(r * 330.0 + sin(s * 16.0 + seed) * 1.7)) * smoothstep(0.25, 0.9, back) * smoothstep(0.2, 0.9, 0.5 + 0.5 * sin(s * 13.0 + seed + r * 20.0));
+        vec2 h = vec2(s * 30.0, r * 42.0); h.x += 0.5 * mod(floor(h.y), 2.0); vec2 f = fract(h) - 0.5; float hook = (1.0 - smoothstep(0.05, 0.11, abs(length(f) - 0.42))) * step(f.x, 0.05) * smoothstep(0.2, 0.28, s) * (1.0 - smoothstep(0.72, 0.84, s));
+        c = mix(c, mix(SOOT * 1.5, RED * 0.35, step(0.45, c.r - c.g)), body * clamp(hook * 0.34 + comb * 0.42, 0.0, 0.8)); c = mix(c, SOOT, body * cont * 0.92);
+        // the fins: a few wet strokes from the root outward
+        float out_ = (1.0 - body); c = mix(c, SOOT * 1.8, out_ * smoothstep(0.55, 0.95, max(fr * step(s, 0.84), ray * 1.6 - 0.62)) * 0.55);
+      }
       // eyes: two from above, one from the side
       float eye = 1.0 - smoothstep(0.008, 0.012, length(vec2(s - 0.075, mix(abs(r) - 0.052, r - 0.012, side)))); c = mix(c, SOOT * 0.6, eye);
       if (side > 0.5) c = mix(c, MILK * 1.02, (1.0 - smoothstep(0.016, 0.02, length(vec2(s - 0.075, r - 0.012)))) * (1.0 - eye));
@@ -173,6 +184,81 @@ void main() {
   gl_FragColor = vec4(c, a);
   #include <colorspace_fragment>
 }`;
+/** The Dragon Gate: three bays of vermilion posts, roofs over roofs with their corners up, a board with its
+ *  name in the old writing, and the river coming down through it. Its top is lost in the spray. */
+const GATE_FRAG = /* glsl */ `
+varying vec2 vQ; varying vec2 vW;
+uniform vec4 uBox;
+${INK_GLSL}
+const vec3 LACQ = vec3(0.56, 0.060, 0.028), TILE = vec3(0.055, 0.078, 0.088);
+float seg(vec2 p, vec2 a, vec2 b) { vec2 q = p - a, d = b - a; return length(q - d * clamp(dot(q, d) / dot(d, d), 0.0, 1.0)); }
+float box(vec2 p, vec2 c, vec2 h) { vec2 d = abs(p - c) - h; return max(d.x, d.y); }
+vec4 over(vec4 a, vec3 c, float k) { k = clamp(k, 0.0, 1.0); return vec4(mix(a.rgb, c, k), a.a + (1.0 - a.a) * k); }
+/** one roof: eaves at y, half as wide as w, h high */
+vec4 roof(vec4 o, vec2 p, vec2 at, float w, float h, float g) {
+  vec2 q = p - at; float ax = abs(q.x), lift = 1.15 * pow(ax / w, 3.2), y = q.y - lift, t = clamp(y / h, 0.0, 1.0), ww = mix(w, w * 0.62, pow(t, 0.55)) + 0.05 * g;
+  if (q.y < -1.3 || ax > w + 0.6) return o;
+  // brackets under it, in two rows
+  float br = step(abs(q.y + 0.48), 0.46) * step(ax, w * 0.74), k = abs(fract(q.x * 0.95 + 0.5) - 0.5), step_ = 0.18 + 0.30 * smoothstep(-0.95, -0.05, q.y);
+  o = over(o, mix(LACQ * 0.8, TILE, 0.35), br * (1.0 - smoothstep(step_ - 0.05, step_, k * 0.95)) * 0.9); o = over(o, SOOT, br * (1.0 - smoothstep(0.03, 0.06, abs(k * 0.95 - step_))) * 0.8);
+  float in_ = smoothstep(0.0, 0.05, y) * (1.0 - smoothstep(h - 0.04, h, y)) * (1.0 - smoothstep(ww - 0.06, ww, ax));
+  float row = abs(fract(q.x / ww * w * 0.95) - 0.5) * 2.0, wash = 0.5 + 0.5 * g;
+  vec3 c = mix(TILE * 1.15, PAPER * 0.42, smoothstep(0.35, 1.0, t) * 0.28 + 0.22 * wash * smoothstep(0.55, 0.1, row)); c = mix(c, SOOT, smoothstep(0.62, 0.95, row) * 0.75);
+  o = over(o, c, in_ * 0.97);
+  // the line of the eaves swells at its corners, round tile ends hang from it
+  o = over(o, SOOT, (1.0 - smoothstep(0.05 + 0.05 * ax / w, 0.10 + 0.07 * ax / w, abs(y + 0.02))) * step(ax, w + 0.45 - 0.2 * g));
+  o = over(o, PAPER * 0.6, in_ * (1.0 - smoothstep(0.07, 0.12, length(vec2((fract(q.x * 0.95) - 0.5) / 0.95, y - 0.16)))) * 0.7);
+  // ridge, and two small beasts that hold it in their mouths
+  float rw = w * 0.62; o = over(o, SOOT * 1.1, (1.0 - smoothstep(0.13, 0.19, abs(q.y - at.y * 0.0 - h - 0.35))) * step(ax, rw + 0.1));
+  vec2 b = vec2(ax - rw, q.y - h - 0.35); float curl = abs(length(b - vec2(0.0, 0.34)) - 0.34); o = over(o, SOOT, (1.0 - smoothstep(0.08, 0.14, curl)) * step(-0.2, b.x + b.y * 0.4));
+  return o;
+}
+/** the name, from right to left, as it was written on bronze */
+float name(vec2 p) {
+  float d = 9.0; vec2 a = vec2(abs(p.x + 1.02), p.y); // men: two leaves of a door
+  d = min(d, min(seg(a, vec2(0.66, 0.66), vec2(0.66, -0.66)), seg(a, vec2(0.16, 0.66), vec2(0.16, 0.0)))); d = min(d, min(seg(a, vec2(0.16, 0.66), vec2(0.66, 0.66)), min(seg(a, vec2(0.16, 0.34), vec2(0.66, 0.34)), seg(a, vec2(0.16, 0.0), vec2(0.66, 0.0)))));
+  vec2 q = p - vec2(1.02, 0.0); // long: its crown and body to the left, the dragon itself to the right
+  d = min(d, min(seg(q, vec2(-0.40, 0.74), vec2(-0.40, 0.58)), seg(q, vec2(-0.70, 0.54), vec2(-0.10, 0.54)))); d = min(d, min(seg(q, vec2(-0.56, 0.48), vec2(-0.50, 0.26)), seg(q, vec2(-0.24, 0.48), vec2(-0.30, 0.26)))); d = min(d, seg(q, vec2(-0.72, 0.20), vec2(-0.08, 0.20)));
+  d = min(d, min(seg(q, vec2(-0.62, 0.06), vec2(-0.66, -0.70)), seg(q, vec2(-0.16, 0.06), vec2(-0.16, -0.70)))); d = min(d, min(seg(q, vec2(-0.62, 0.06), vec2(-0.16, 0.06)), min(seg(q, vec2(-0.60, -0.18), vec2(-0.16, -0.18)), seg(q, vec2(-0.62, -0.42), vec2(-0.16, -0.42)))));
+  d = min(d, abs(length((q - vec2(0.34, 0.44)) * vec2(1.0, 1.1)) - 0.24) + step(q.x, 0.14) * 0.3); d = min(d, seg(q, vec2(0.14, 0.72), vec2(0.62, 0.72)));
+  d = min(d, max(abs(length(q - vec2(0.34, -0.20)) - 0.42), -(q.x - 0.10) * 0.8)); d = min(d, seg(q, vec2(0.10, 0.20), vec2(0.10, -0.56))); d = min(d, min(seg(q, vec2(0.24, 0.02), vec2(0.60, 0.02)), min(seg(q, vec2(0.24, -0.20), vec2(0.62, -0.20)), seg(q, vec2(0.24, -0.42), vec2(0.56, -0.42)))));
+  return d;
+}
+void main() {
+  float t = uInk.y; vec2 p = vec2(vW.x - uBox.x - uBox.z * 0.5, vW.y - uBox.y); float g = inkGrain(p * vec2(0.8, 0.45)), ax = abs(p.x);
+  vec4 o = vec4(PAPER, 0.0);
+  // the river: it comes over from behind the roofs and falls between the posts, long threads on bare paper
+  float fall = (1.0 - smoothstep(7.6, 9.6, ax + 0.5 * g)) * smoothstep(0.0, 1.2, p.y), th = p.x * 2.3 + 0.35 * sin(p.y * 0.35 + p.x), v = p.y * 0.34 + t * 1.25;
+  float thr = smoothstep(0.52, 0.97, sin(th * 2.6 + sin(floor(th * 0.83) * 7.3 + v * 0.35) * 0.7) * 0.5 + 0.5) * smoothstep(0.15, 0.8, 0.5 + 0.5 * sin(v * 2.1 + floor(th * 0.83) * 11.7));
+  o = over(o, PAPER * 1.05, fall * 0.80); o = over(o, vec3(0.20, 0.27, 0.31), fall * (thr * 0.62 + 0.07)); o = over(o, vec3(0.16, 0.30, 0.38), fall * 0.20 * smoothstep(7.5, 2.0, p.y) * (0.6 + 0.4 * g));
+  // posts: vermilion, wet on one side, standing in drums of stone
+  for (int i = 0; i < 2; i++) {
+    float f = float(i), x = f < 0.5 ? 3.9 : 9.2, top = f < 0.5 ? 15.6 : 10.4, d = ax - x, w = 0.36 - 0.03 * f, side = p.x > 0.0 ? d : -d;
+    float in_ = (1.0 - smoothstep(w - 0.04, w, abs(d + 0.02 * g))) * step(p.y, top) * step(0.0, p.y);
+    o = over(o, mix(LACQ * 1.25, LACQ * 0.42, smoothstep(-0.6, 1.0, side / w + 0.35 * g)), in_ * 0.98); o = over(o, SOOT, in_ * smoothstep(0.55, 0.9, sin(side * 60.0 + sin(p.y * 0.9) * 2.0)) * smoothstep(0.0, 0.3, side) * 0.35);
+    o = over(o, SOOT, (1.0 - smoothstep(0.04, 0.075, abs(abs(d) - w))) * step(p.y, top) * (0.55 + 0.45 * sin(p.y * 0.7 + x + p.x)));
+    float st = box(vec2(d, p.y), vec2(0.0, 0.45), vec2(0.62, 0.5)); o = over(o, mix(vec3(0.20, 0.215, 0.22), PAPER * 0.7, smoothstep(0.4, -0.5, side + 0.3 * g)), 1.0 - smoothstep(-0.04, 0.0, st)); o = over(o, SOOT, (1.0 - smoothstep(0.03, 0.07, abs(st))) * 0.85);
+  }
+  // beams across, with a painted band between
+  float mid = step(ax, 3.9), wing = step(3.9, ax) * step(ax, 9.5);
+  for (int i = 0; i < 4; i++) {
+    float f = float(i), y = f < 0.5 ? 9.3 : f < 1.5 ? 12.4 : f < 2.5 ? 7.1 : 9.4, on = f < 1.5 ? mid : wing, d = abs(p.y - y - 0.03 * sin(p.x * 0.8)) - 0.27;
+    o = over(o, mix(LACQ * 1.1, LACQ * 0.5, 0.5 + 0.5 * g), on * (1.0 - smoothstep(-0.03, 0.0, d))); o = over(o, SOOT, on * (1.0 - smoothstep(0.03, 0.07, abs(d))) * 0.85);
+    float e = smoothstep(0.1, 0.16, abs(abs(fract(p.x * 0.42) - 0.5) - 0.2)); o = over(o, vec3(0.10, 0.27, 0.30), on * (1.0 - smoothstep(-0.14, -0.10, d)) * (1.0 - e) * 0.9);
+  }
+  float lat = wing * step(7.4, p.y) * step(p.y, 9.1); o = over(o, LACQ * 0.55, lat * (1.0 - smoothstep(0.05, 0.09, min(abs(fract(p.x * 1.3) - 0.5) / 1.3, abs(fract(p.y * 1.3) - 0.5) / 1.3))) * 0.8);
+  o = roof(o, p, vec2(-8.0, 10.9), 4.2, 1.9, g); o = roof(o, p, vec2(8.0, 10.9), 4.2, 1.9, g);
+  o = roof(o, p, vec2(0.0, 13.6), 5.6, 1.7, g); o = roof(o, p, vec2(0.0, 17.0), 6.6, 2.4, g);
+  // the board
+  float bd = box(p, vec2(0.0, 10.85), vec2(2.15, 1.02)); o = over(o, vec3(0.030, 0.050, 0.085), 1.0 - smoothstep(-0.03, 0.0, bd)); o = over(o, LACQ * 1.1, 1.0 - smoothstep(0.05, 0.09, abs(bd + 0.02))); o = over(o, SOOT, (1.0 - smoothstep(0.02, 0.05, abs(bd - 0.1))) * 0.9);
+  o = over(o, vec3(0.78, 0.56, 0.20) * (0.85 + 0.25 * g), (1.0 - smoothstep(0.050, 0.075, name(p - vec2(0.0, 10.85)) + 0.012 * g)) * 0.97);
+  // spray: bare paper over the top of it, and where the water comes down
+  float mist = smoothstep(16.6, 20.4, p.y + 1.3 * inkGrain(p * vec2(0.28, 0.5) + vec2(t * 0.06, 0.0)) + 0.5 * g) + 0.75 * (1.0 - smoothstep(0.0, 2.2, p.y + 0.9 * inkGrain(p * vec2(0.5, 0.7) - vec2(0.0, t * 0.25)))) * (1.0 - smoothstep(6.5, 9.0, ax));
+  o.rgb = mix(o.rgb, PAPER * 1.04, clamp(mist, 0.0, 1.0) * 0.94); o.a *= 1.0 - smoothstep(18.6, 21.6, p.y + 1.2 * g);
+  if (o.a < 0.01) discard;
+  gl_FragColor = o;
+  #include <colorspace_fragment>
+}`;
 const ROCK_FRAG = /* glsl */ `
 varying vec2 vQ; varying vec2 vW;
 uniform vec4 uBox;
@@ -209,6 +295,9 @@ export class Garden {
   /** the leap of the one (drawn last, over everything that is painted) */
   leap: { x: number; y: number; z: number; len: number; way: number; bend: number; a: number } | null = null;
 
+  /** those that leap in the rapids (carps.ts says where) */
+  readonly leapers: { x: number; y: number; len: number; way: number; bend: number; t: number }[] = [];
+
   constructor(private run: Run) {
     const p: number[] = [], idx: number[] = [];
     for (let i = 0; i < COLS; i++) { const s = -0.05 + 1.27 * i / (COLS - 1); p.push(s, -0.3, 0, s, 0.3, 0); }
@@ -223,6 +312,7 @@ export class Garden {
     for (const q of sheet().yard) {
       const x = bx(q.u) + 0.5;
       if (q.kind === 'wall') this.sheet(x - q.w / 2, q.y, q.w, q.h, 3.4, WALL_FRAG, { uMoon: { value: new THREE.Vector3(q.moon, 2.05, 1.95) }, uPane: { value: new THREE.Vector3(q.pane, 2.35, q.pane ? 0.85 : 0) } });
+      else if (q.kind === 'gate') this.sheet(x - q.w / 2, q.y, q.w, q.h, q.z, GATE_FRAG, {});
       else { const m2 = this.sheet(x - q.w / 2, q.y, q.w, q.h, q.z, ROCK_FRAG, {}); ((m2.material as THREE.ShaderMaterial).uniforms.uBox.value as THREE.Vector4).x = q.u; }
     }
     run.scene.add(this.root);
@@ -286,6 +376,7 @@ export class Garden {
     for (const f of this.fish) if (Math.abs(f.x - p.pos.x) < 30) this.put(f.x - 0.34, f.pool.top - f.d - 0.42, Z - 0.02, f.len, f.way, f.bend, f.t, FISH.SHADOW, f.seed, 1);
     for (const f of this.fish) if (Math.abs(f.x - p.pos.x) < 30) this.put(f.x, f.pool.top - f.d, Z, f.len, f.way, f.bend, f.t, f.kind, f.seed, f.kind === FISH.KOI ? 1 : 0.95);
     for (const [x, y, s, k] of this.pads) if (Math.abs(x - p.pos.x) < 30) { const q = Math.sin(this.run.t * 0.5 + x) * 0.03; if (k === FISH.PAD) this.put(x - 0.2, y - 0.25, Z + 0.01, s * 2, 0, 0, 0, FISH.SHADOW, 0, 0.5); this.put(x + q, y, Z + (k === FISH.PAD ? 0.02 : 0.03), s * 2, x % 6, 0, 0, k, x % 3, 1); }
+    for (const q of this.leapers) this.put(q.x, q.y, 8.2, q.len, q.way, q.bend, q.t, FISH.RED, q.x % 7, 1, 0, Math.cos(q.way) < 0 ? -1 : 1);
     const l = this.leap;
     if (l) this.put(l.x, l.y, l.z, l.len, l.way, l.bend, this.run.t * 9, FISH.KOI, 2, l.a, 0, Math.cos(l.way) < 0 ? -1 : 1);
     this.geo.instanceCount = this.n; for (const q of this.a) q.needsUpdate = true;
