@@ -4,7 +4,7 @@
 import { mtof } from '../../engine/audio/theory';
 import { placeOf, rand, swing } from './far';
 import type { Far } from './far';
-import type { FxTable } from './fx';
+import { FX, type FxTable } from './fx';
 
 export const FAR: Far[] = [
   // somebody upstairs, crossing the room
@@ -80,7 +80,41 @@ export const giantPlace = placeOf({
   },
 });
 
+type K = Parameters<NonNullable<FxTable['swish']>['build']>[0]['k']; type E = Parameters<NonNullable<FxTable['swish']>['build']>[0]['e'];
+/** a small spring: it overshoots, comes back, and is quiet again */
+const boing = (k: K, e: E, at: number, f: number, v: number, n = 4): void => {
+  for (let i = 0; i < n; i++) { const t = at + i * 0.052, up = i % 2 ? 0.84 : 1.24, g = f * (1 + 0.05 * i); k.tn(e, { at: t, dur: 0.075, f: g, f1: g * up, glide: 0.05, vol: v * Math.pow(0.62, i), attack: 0.004, type: 'triangle' }); }
+};
+/** a button on the floor, hopping */
+const hops = (k: K, e: E, at: number, v: number): void => { let t = at; for (let i = 0; i < 4; i++) { k.knock(e, t, 1900 - i * 60, v * Math.pow(0.6, i), 0.02); t += 0.13 * Math.pow(0.66, i); } };
 export const GIANT_FX: FxTable = {
+  // a needle through cloth, and its thread after it
+  swish: { gain: 1.15, gap: 0.05, build: ({ k, e, turn }) => {
+    const p = 0.94 + turn(3) * 0.06;
+    k.nz(e, { dur: 0.15, vol: 0.5, color: 'pink', type: 'bandpass', f: 600 * p, f1: 2100 * p, q: 1, attack: 0.06 });
+    for (let i = 0; i < 4; i++) k.nz(e, { at: 0.02 + i * 0.024, dur: 0.014, vol: 0.34, type: 'bandpass', f: (2300 + i * 260) * p, q: 2.6 });
+    k.tn(e, { at: 0.05, dur: 0.12, f: 900 * p, f1: 1500 * p, vol: 0.035, attack: 0.03 });
+  } },
+  sweep: { gain: 1.1, gap: 0.05, build: ({ k, e }) => {
+    k.nz(e, { dur: 0.32, vol: 0.62, color: 'pink', type: 'bandpass', f: 400, f1: 1700, q: 1, attack: 0.13 });
+    for (let i = 0; i < 8; i++) k.nz(e, { at: 0.01 + i * 0.027, dur: 0.015, vol: 0.34, type: 'bandpass', f: 1900 + i * 190, q: 2.6 });
+    k.tn(e, { dur: 0.3, f: 110, f1: 74, vol: 0.09, attack: 0.1 });
+  } },
+  // stuffing takes the edge off it, and it gives back what it got
+  hit: { gain: 0.45, gap: 0.03, build: (x) => { const { k, e, turn } = x; FX.hit!.build(x); k.nz(e, { dur: 0.09, vol: 1.1, color: 'pink', type: 'lowpass', f: 620, attack: 0.003 }); boing(k, e, 0.02, 330 + turn(4) * 26, 0.2, 3); } },
+  hitHeavy: { gain: 0.5, gap: 0.05, build: (x) => { const { k, e, turn } = x; FX.hitHeavy!.build(x); boing(k, e, 0.03, 232 + turn(3) * 18, 0.3, 5); hops(k, e, 0.2, 0.34); } },
+  // the spring lets go, a match is struck on the way
+  heave: { gain: 1, gap: 0.05, build: ({ k, e }) => {
+    boing(k, e, 0, 176, 0.34, 6);
+    k.nz(e, { dur: 0.3, vol: 0.85, color: 'pink', type: 'bandpass', f: 480, f1: 1500, q: 0.9, attack: 0.1 });
+    k.nz(e, { at: 0.03, dur: 0.3, vol: 0.2, type: 'highpass', f: 2800, attack: 0.05 });
+    k.tn(e, { dur: 0.26, f: 165, f1: 82, vol: 0.28, attack: 0.02 });
+  } },
+  // over a cushion
+  dodge: { gain: 1, gap: 0.05, build: ({ k, e }) => {
+    k.nz(e, { dur: 0.22, vol: 0.9, color: 'pink', type: 'bandpass', f: 620, f1: 1300, q: 0.7, attack: 0.04 });
+    k.nz(e, { at: 0.02, dur: 0.1, vol: 0.8, color: 'pink', type: 'lowpass', f: 420, attack: 0.01 });
+  } },
   // everything runs away upwards, and a cork is out of a bottle
   shrink: { gain: 0.85, gap: 0.15, build: ({ k, e, key }) => {
     k.tn(e, { dur: 0.4, f: 420, f1: 1650, glide: 0.3, vol: 0.2, attack: 0.02 });

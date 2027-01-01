@@ -15,7 +15,7 @@ import { GateFX, K as G } from '../../gate/GateFX';
 import type { Actor } from '../../run/Actors';
 import { OUT } from '../../run/Guide';
 import { Level, type Air, type Cue, type Goal, type Part } from '../../run/Level';
-import { Chips } from '../../run/Manner';
+import { Toys } from '../manner';
 import type { Run } from '../../run/Run';
 import { RiftUI } from '../../run/UI';
 import { Band } from '../band';
@@ -37,7 +37,7 @@ import '../giant.css';
 const DARK: [keyof typeof U, number, number, number][] = [['uMoon', 0.2, 0.29, 0.46], ['uSky', 0.085, 0.105, 0.17], ['uGround', 0.035, 0.034, 0.055], ['uLamp', 0, 0, 0], ['uDimCol', 2.3, 1.05, 0.55], ['uHall', 0, 0, 0], ['uAir', 0.014, 0.02, 0.042], ['uYou', 0.2, 0.17, 0.15]];
 
 export class Night extends Level {
-  readonly manner = new Chips(this.run, { cut: 0xf2e6cf, charged: 0xd98a4a, counter: 0x6aa6b5, bits: [0xb98a5a, 0xe2d6bd, 0xa9523c], dust: 0xcdbfa6 });
+  readonly manner = new Toys(this.run);
   override readonly made = 'wood';
   override readonly kinds = KINDS;
   override readonly tight = true;

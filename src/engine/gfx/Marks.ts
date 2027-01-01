@@ -143,6 +143,11 @@ float broken(vec2 q, float of, float px, inout vec3 col) {
       float l = dot(q, vec2(cos(w0), sin(w0))), b = abs(q.y * cos(w0) - q.x * sin(w0) + (hash(vec2(floor(l / px / 3.0), i)) - 0.5) * px * 2.4);
       if (a < 0.5 && k < 0.4 && l > 0.0 && l < R * (0.6 + 0.38 * h) * min(1.0, vE.z * 22.0) && b < px * 0.6) { a = 0.85; col = base * 0.3; }
     }
+  } else if (of < 3.5) { // what it meets is soft: strokes go out too far, and come back
+    float w = (floor(atan(q.y, q.x) / 0.7854 + vS.x) - vS.x + 0.5) * 0.7854; vec2 e = vec2(cos(w), sin(w));
+    float on = dot(q, e), off = abs(q.x * e.y - q.y * e.x), out_ = R * (0.3 + 0.38 * (1.0 - exp(-7.0 * k) * cos(15.0 * k))), len = R * 0.17 * (1.0 + 1.1 * exp(-9.0 * k));
+    a = step(out_ - len, on) * step(on, out_ + len * 0.6) * step(off, px * (1.1 - 0.5 * smoothstep(0.4, 1.0, k)));
+    if (off > px * 0.6) col *= 0.7;
   } else {
     float u = R * 0.34;
     for (float i = 0.0; i < 8.5; i += 1.0) {
