@@ -52,9 +52,10 @@ float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
 // texel of a block takes one tone or the next, so shade, corners and lamplight end
 // in stitches instead of a smooth blur. Fades out where texels get small.
 vec3 toned(vec3 light, vec2 texel, float far) {
-  float l = max(light.r, max(light.g, light.b));
-  float s = sqrt(l) * 11.0, q = floor(s + bayer4(mod(texel, 4.0)) + 0.03) / 11.0;
-  return light * mix(1.0, q * q / max(l, 0.002), 0.85 * (1.0 - smoothstep(14.0, 34.0, far)));
+  // (even steps of a seventh, so the dark is stitched as finely as the day)
+  float l = log2(max(max(light.r, max(light.g, light.b)), 0.004)) * 5.2, f = floor(l);
+  float q = f + step(1.0 - bayer4(mod(texel, 4.0)), clamp((l - f - 0.5) * 1.5 + 0.5, 0.0, 0.999));
+  return light * exp2((q - l) / 5.2 * 0.8 * (1.0 - smoothstep(14.0, 34.0, far)));
 }
 `;
 

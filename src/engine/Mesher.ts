@@ -444,7 +444,7 @@ const SIDE_SCRATCH = new Float32Array(3);
 function grassSideTint(t: Float32Array): Float32Array {
   SIDE_SCRATCH[0] = Math.max(0.78, Math.min(1.25, t[0] / 0.98));
   SIDE_SCRATCH[1] = Math.max(0.78, Math.min(1.12, t[1]));
-  SIDE_SCRATCH[2] = Math.max(0.7, Math.min(1.2, t[2] / 0.84));
+  SIDE_SCRATCH[2] = Math.max(0.7, Math.min(1.2, t[2] / 0.86));
   return SIDE_SCRATCH;
 }
 

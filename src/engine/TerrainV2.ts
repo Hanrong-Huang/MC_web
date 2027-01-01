@@ -428,7 +428,7 @@ export class TerrainV2 {
 
   private landTint(i: number): readonly [number, number, number] {
     const v = this.g.cV[i];
-    return v ? TINT_V[v] : TINT_B[this.g.cB[i]];
+    return v ? SOFT_V[v] : SOFT_B[this.g.cB[i]];
   }
   private waterTint(i: number): readonly [number, number, number] {
     const v = this.g.cV[i], b = this.g.cB[i], t = this.g.cT[i];
@@ -1021,3 +1021,6 @@ const TINT_V: readonly Tint[] = [
   [1, 1, 1], [1.38, 1.03, 0.6], [0.92, 1.02, 0.9], [1, 1, 0.76], [0.94, 1.02, 0.84], [0.64, 0.78, 0.6], [1.36, 0.96, 0.56], [0.86, 0.96, 1.04], [0.78, 0.92, 0.98], [0.72, 0.84, 0.72],
   [0.98, 1.04, 0.86], [1.34, 0.98, 0.58], [0.9, 1.03, 0.56], [0.8, 0.98, 0.7], [1, 1, 0.8], [0.9, 1, 0.8], [0.88, 0.95, 0.9], [0.98, 1.02, 0.78], [0.86, 0.98, 0.74], [0.94, 0.98, 0.6],
 ];
+// the turf's own paint is warmer than it was: the climates lean on it less
+const soften = (t: readonly Tint[]): readonly Tint[] => t.map(([r, g, b]) => [0.32 + r * 0.66, 0.12 + g * 0.88, 0.32 + b * 0.62] as const);
+const SOFT_B = soften(TINT_B), SOFT_V = soften(TINT_V);

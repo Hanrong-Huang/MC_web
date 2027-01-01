@@ -444,7 +444,7 @@ function paintSky(N: number): THREE.DataTexture {
   for (let i = 0; i < 16; i++) heap((i + rnd() * 0.8) / 16 * N, Math.round((3 + rnd() * 9) * k), (24 + rnd() * 46) * k, (4 + rnd() * 7) * k, 1);
   for (let i = 0; i < 7; i++) heap((i + 0.15 + rnd() * 0.7) / 7 * N, Math.round((21 + rnd() * 16) * k), (38 + rnd() * 48) * k, (13 + rnd() * 13) * k, 1.4);
   for (let i = 0; i < 4; i++) heap((i + rnd()) / 4 * N, Math.round((52 + rnd() * 16) * k), (34 + rnd() * 40) * k, (9 + rnd() * 9) * k, 1.6);
-  for (let i = 0; i < 13; i++) streak((i + rnd()) / 13 * N, Math.round((10 + rnd() * rnd() * 80) * k), (40 + rnd() * 80) * k, rnd() < 0.5 ? 2 : 1, rnd() < 0.6 ? 2 : 3);
+  for (let i = 0; i < 13; i++) streak((i + rnd()) / 13 * N, Math.round((8 + rnd() * rnd() * 46) * k), (26 + rnd() * 54) * k, rnd() < 0.5 ? 2 : 1, rnd() < 0.6 ? 2 : 3);
   for (let p = 0; p < N * H; p++) { d[p * 4] = [0, 70, 160, 255][tone[p]]; d[p * 4 + 3] = 255; }
   // stars, a third of them crowded into a band that leans over the sky
   for (let i = 0; i < N * 1.5; i++) {

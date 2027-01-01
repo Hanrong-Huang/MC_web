@@ -43,6 +43,21 @@ export function turfPx(n = 0, ramp = TURF_R): Px {
   return p;
 }
 
+/** A stand of grass: a few broad blades that bend over, lit at the tip, one dark root. */
+function bladesPx(): Px {
+  const p = new Px(), r = mulberry32(4151);
+  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < (pass ? 7 : 6); i++) {
+    const x0 = 2 + Math.round((i + 0.2 + r() * 0.5) * 12 / (pass ? 7 : 6)), h = pass ? 6 + ((r() * 7) | 0) : 4 + ((r() * 5) | 0), lean = (x0 < 8 ? -1 : 1) * (r() < 0.8 ? 1 : -1), bend = 0.5 + r() * 0.25;
+    for (let j = 0; j < h; j++) {
+      const t = j / h, x = x0 + (t > bend ? lean : 0) + (t > bend + 0.28 ? lean : 0);
+      if (x < 0 || x > 15) continue;
+      p.set(x, 15 - j, TURF_R[clampI(t * 4.4 + (pass ? 0.9 : 0.1), 6)]);
+      if (pass && t < 0.45 && x0 + lean >= 0 && x0 + lean < 16) p.set(x0 - lean, 15 - j, TURF_R[1]);
+    }
+  }
+  return p;
+}
+
 // --- earth -------------------------------------------------------------------------------
 export const EARTH_R = pal(['#33252a', '#46332f', '#5a4236', '#6f533f', '#85674b', '#9d7f5c']);
 /** Packed earth in thin leaning beds, with stones and old roots in it. */
@@ -60,7 +75,7 @@ export function earthPx(n = 0): Px {
 }
 /** Turf hanging over the edge of a bank. */
 const HANG = [[4, 5, 5, 4, 3, 3, 5, 7, 6, 4, 4, 3, 5, 6, 5, 4], [4, 3, 4, 6, 7, 5, 4, 3, 3, 5, 6, 4, 4, 5, 4, 3]];
-const LIP: RGB[] = TURF_R.map((g): RGB => [g[0] * 0.98, g[1], g[2] * 0.82]);
+const LIP: RGB[] = TURF_R.map((g): RGB => [g[0] * 0.98, g[1], g[2] * 0.86]);
 function hang(under: Px, over: Steps, ramp: RGB[], depth: number[], rim: number): Px {
   for (let x = 0; x < 16; x++) {
     const d = depth[x], side = Math.min(depth[(x + 15) & 15], depth[(x + 1) & 15]);
@@ -92,14 +107,14 @@ export const CRAG_R = pal(['#3c3a45', '#4f4c56', '#625f66', '#767274', '#8b8682'
 /** Weathered rock: broad faces that lean their own way, broken edges lit from above,
  *  cracks that go deep. `beds` > 0 lays it in courses. */
 export function cragPx(seed: number, o: { n?: number; kx?: number; ky?: number; tone?: number; crack?: string[] } = {}, ramp = CRAG_R): Px {
-  const c: Cells = cells(seed, o.n ?? 6, o.kx ?? 0.75, o.ky ?? 1.35), r = mulberry32(seed + 1), g = wander(seed + 3, 4, 6), t: number[] = [], gx: number[] = [], gy: number[] = [];
+  const c: Cells = cells(seed, o.n ?? 4, o.kx ?? 0.8, o.ky ?? 1.2), r = mulberry32(seed + 1), g = wander(seed + 3, 4, 6), t: number[] = [], gx: number[] = [], gy: number[] = [];
   for (let i = 0; i < c.n; i++) { const a = r() * 6.28; gx.push(Math.cos(a) * 0.7); gy.push(0.5 + Math.sin(a) * 0.5); t.push((o.tone ?? 3.1) + (r() - 0.5) * 1.3); }
   const s = new Steps(), id = (x: number, y: number): number => c.id[((y & 15) << 4) | (x & 15)];
   for (let k = 0; k < 256; k++) {
     const i = c.id[k], x = k & 15, y = k >> 4;
-    let v = t[i] - ((c.dx[k] * gx[i] + c.dy[k] * gy[i]) / c.r) * 0.95 + (g(x, y) - 0.5) * 0.8;
-    if (id(x, y - 1) !== i) v += 1.15; else if (id(x - 1, y) !== i) v += 0.5;
-    if (id(x, y + 1) !== i) v -= 1.5; else if (id(x + 1, y) !== i) v -= 0.8;
+    let v = t[i] - ((c.dx[k] * gx[i] + c.dy[k] * gy[i]) / c.r) * 0.95 + (g(x, y) - 0.5) * 1.1;
+    if (id(x, y - 1) !== i) v += 0.85; else if (id(x - 1, y) !== i) v += 0.35;
+    if (id(x, y + 1) !== i) v -= 1.15; else if (id(x + 1, y) !== i) v -= 0.6;
     s.v[k] = v;
   }
   for (const q of o.crack ?? []) { let [x, y] = q.split(',').map(Number); for (const ch of q.split(',')[2]) { s.set(x, y, 0.1); s.set(x, y + 1, Math.max(s.at(x, y + 1), 4.1)); if (ch === 'r') x++; else if (ch === 'd') y++; else if (ch === 'e') { x++; y++; } else if (ch === 'u') { x++; y--; } else if (ch === 'w') { x--; y++; } } }
@@ -109,7 +124,7 @@ const CRACKS = [['3,6,rrerr', '11,12,rre'], ['9,3,rrrdw'], ['5,10,rurr'], ['12,5
 export const rockPx = (n = 0): Px => cragPx(4501 + n * 41, { crack: CRACKS[n & 3] });
 export const rockRamp = (c: string[], seed: number, o: Parameters<typeof cragPx>[1] = {}): Make => (n) => cragPx(seed + n * 29, o, pal(c));
 /** Field stones in dark earth. */
-export const FIELD_R = pal(['#2c2a33', '#47444c', '#5f5b61', '#77726f', '#8f8a82', '#a69f92', '#c0b8a5']);
+export const FIELD_R = pal(['#413d45', '#524e55', '#656166', '#77726f', '#8f8a82', '#a69f92', '#c0b8a5']);
 const fieldPx = (n = 0): Px => {
   const c = cells(4601 + n * 31, 9, 1, 1.15), g = wander(4603 + n, 6), l = lumps(c, 4605 + n, { tone: 3.5, vary: 0.75, light: 1.45, gap: 1.0 });
   return lay(l.each((x, y, v) => (v > 0 ? Math.max(1.2, v + (g(x, y) - 0.5) * 0.9) : 0.2)), FIELD_R, 0.45);
@@ -209,6 +224,7 @@ const LIMB = ['#2a1f1f', '#3b2b27', '#4e3a30', '#634a3a', '#7a5d47', '#947457'];
 
 export const LAND_TILES: Record<string, Make> = {
   grass_top: (n) => turfPx(n), grass_side: bankPx, grass_rise: (n) => risePx(n), dirt: earthPx,
+  tall_grass: () => bladesPx(),
   snow_top: driftPx, snow_side: snowBankPx, snow_rise: snowRisePx, sand: (n) => dunePx(n), gravel: shinglePx,
   red_sand: (n) => dunePx(n + 3, pal(['#83402e', '#984f37', '#ab6042', '#bd734f', '#cd8860', '#dda077'])),
   grass_lip: (n) => lipPx(turfPx(n), 5001 + n * 7, 6, 0.35), snow_lip: (n) => lipPx(driftPx(n), 5003 + n * 7, 6, 0.22), sand_lip: (n) => lipPx(dunePx(n), 5005 + n * 7, 6, 0.12),

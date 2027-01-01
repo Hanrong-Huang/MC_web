@@ -36,9 +36,9 @@ export const HILLS: THREE.Color[][] = [
 ];
 export const SEA = ramp('#16243a', '#232a38', '#4a3e45', '#8d7468', '#8faba3', '#74a4ae', '#6fa2b0');
 /** sunlight, by height */
-export const SUN = [rgb(0, 0, 0), rgb(0, 0, 0), rgb(0.3, 0.1, 0.035), rgb(1.3, 0.62, 0.24), rgb(1.4, 0.9, 0.48), rgb(1.26, 1.03, 0.74), rgb(1.18, 1.02, 0.78)];
+export const SUN = [rgb(0, 0, 0), rgb(0, 0, 0), rgb(0.42, 0.15, 0.05), rgb(1.3, 0.62, 0.24), rgb(1.4, 0.9, 0.48), rgb(1.26, 1.03, 0.74), rgb(1.18, 1.02, 0.78)];
 /** light of the sky itself on a face turned up */
-export const FILL = [rgb(0.05, 0.068, 0.145), rgb(0.085, 0.095, 0.165), rgb(0.255, 0.215, 0.255), rgb(0.33, 0.29, 0.33), rgb(0.33, 0.36, 0.41), rgb(0.31, 0.41, 0.5), rgb(0.31, 0.41, 0.51)];
+export const FILL = [rgb(0.05, 0.068, 0.145), rgb(0.13, 0.118, 0.17), rgb(0.3, 0.232, 0.245), rgb(0.33, 0.29, 0.33), rgb(0.33, 0.36, 0.41), rgb(0.31, 0.41, 0.5), rgb(0.31, 0.41, 0.51)];
 export const MOON = rgb(0.15, 0.185, 0.33);
 /** lamps and fires: the amber of the title's campfire */
 export const LAMP = rgb(1.18, 0.76, 0.39);
