@@ -9,6 +9,7 @@ import type { JoinTo } from '../net/NetClient';
 import { Atlas } from '../engine/Textures';
 import { Inventory, Slot, matchRecipe, FurnaceState, ChestState, SMELT_TIME, allRecipes, RecipeView, furnaceSlotFor, ingredientOptions } from '../engine/Inventory';
 import { def, CREATIVE_ITEMS, I, B, spriteNameFor, mobLabel, enchantLabel, DOOR_ITEMS } from '../engine/Blocks';
+import { RATTAN } from '../engine/Rattan';
 import { HEART_ORB, isOrb, RIFT_SHARD } from '../engine/pets/items';
 import { SaveSummary, SlotData } from '../engine/Persistence';
 import { AudioEngine, SfxName, MobVoice } from '../engine/Audio';
@@ -1909,6 +1910,7 @@ export class HUD {
     if (d.armor) {
       line(t('When worn:'), 'tt-gap tt-grey');
       line(` ${t('+{n} armor', { n: d.armor.points })}`, 'tt-blue');
+      if (RATTAN.includes(item.id)) { line(` ${t('Arrows do less')}`, 'tt-good'); line(` ${t('Lighter in water')}`, 'tt-good'); line(` ${t('Fire does more')}`, 'tt-bad'); }
     }
     if (d.food) {
       const l = line(`${t('Restores {n}', { n: d.food })} `, 'tt-gap tt-food');

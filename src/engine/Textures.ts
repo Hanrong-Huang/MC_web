@@ -14,6 +14,7 @@ import { echoParts } from '../echoes/shapes';
 import { registerToyTextures } from '../rifts/giant/toyTiles';
 import { registerDriftTextures } from '../rifts/city/tilePaint';
 import { registerPatchTextures } from '../rifts/patch/tiles';
+import { STRAW, ropeAt, weaveAt } from './Straw';
 import { def, TINTED_TILES } from './Blocks';
 import { B, hasDef, SHAPED, FENCE_IDS, GATE_IDS, shapeBoxes, SLAB_KINDS, WOOL_COLORS, POTIONS, NEW_WOODS } from './Blocks';
 
@@ -765,6 +766,28 @@ const BOOTS_MAP = [
   '................',
 ];
 
+// Rattan: w the weave, r the rope round its edges, o its outline, c the coiled boss, k the hollow inside.
+const RATTAN_MAPS = [[
+  '................', '................', '......oooo......', '.....orrrro.....', '....owwwwwwo....', '...owwwwwwwwo...', '..owwwwwwwwwwo..', '..owwwwwwwwwwo..',
+  '.orrrrrrrrrrrro.', 'orrrrrrrrrrrrrro', '.oookkkkkkkkooo.', '...owo....owo...', '...owo....owo...', '....o......o....', '................', '................',
+], [
+  '................', '..oooo....oooo..', '.owwworrrrowwwo.', 'owwwwokkkkowwwwo', 'orrrwwrrrrwwrrro', '.ooowwwwwwwwooo.', '...owwwccwwwo...', '...owwccccwwo...',
+  '...owwccccwwo...', '...owwwccwwwo...', '...owwwwwwwwo...', '...owwwwwwwwo...', '...orrrrrrrro...', '....oooooooo....', '................', '................',
+], [
+  '................', '................', '...oooooooooo...', '...orrrrrrrro...', '...owwwwwwwwo...', '..owwwwwwwwwwo..', '..owwwwwwwwwwo..', '..owwwwoowwwwo..',
+  '.owwwwwoowwwwwo.', '.owwwwwoowwwwwo.', '.orrrrroorrrrro.', '..ooooo..ooooo..', '................', '................', '................', '................',
+], [
+  '................', '................', '................', '................', '..oooo..oooo....', '..orro..orro....', '..okko..okko....', '..orro..orro....',
+  '..okko..okko....', '..owwoo.owwoo...', '..owwwwoowwwwo..', '..owwwwwowwwwwo.', '..orrrrrorrrrro.', '...ooooo.ooooo..', '................', '................',
+]];
+function rattanPx(c: Ctx, rows: string[]): void {
+  rows.forEach((row, y) => [...row].forEach((k, x) => {
+    if (k === '.') return;
+    c.fillStyle = k === 'w' ? weaveAt(x, y) : k === 'r' ? ropeAt(x, y) : k === 'c' ? STRAW[(x + y) & 1 ? 0 : 3] : k === 'k' ? '#33220f' : '#2b1b0c';
+    c.fillRect(x, y, 1, 1);
+  }));
+}
+
 // Bucket: lit rim ellipse over a tapered pail; `k` is whatever it holds.
 const BUCKET_ROWS = [
   '................',
@@ -816,6 +839,10 @@ const ITEM_PAINTERS: Record<string, (ctx: Ctx) => void> = {
   iron_chest: (c) => pixmap(c, 0, 0, CHEST_MAP, IRONAC),
   iron_legs: (c) => pixmap(c, 0, 0, LEGS_MAP, IRONAC),
   iron_boots: (c) => pixmap(c, 0, 0, BOOTS_MAP, IRONAC),
+  rattan_helmet: (c) => rattanPx(c, RATTAN_MAPS[0]),
+  rattan_chest: (c) => rattanPx(c, RATTAN_MAPS[1]),
+  rattan_legs: (c) => rattanPx(c, RATTAN_MAPS[2]),
+  rattan_boots: (c) => rattanPx(c, RATTAN_MAPS[3]),
   diamond_helmet: (c) => pixmap(c, 0, 0, HELMET_MAP, DIAMONDAC),
   diamond_chest: (c) => pixmap(c, 0, 0, CHEST_MAP, DIAMONDAC),
   diamond_legs: (c) => pixmap(c, 0, 0, LEGS_MAP, DIAMONDAC),

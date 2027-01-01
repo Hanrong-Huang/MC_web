@@ -2,6 +2,7 @@
 
 import { getLang, m, t, type Msg } from '../i18n';
 import { GOLDEN_ORB, HEART_ORB, PET_BED, RIFT_SHARD } from './pets/items';
+import { RATTAN } from './Rattan';
 import { TIDE_TIPS } from './nether/blocks';
 import { E } from '../echoes/ids';
 import { FOLK_TIPS } from '../rifts/folk/items';
@@ -50,6 +51,7 @@ export const TIPS: Record<number, string> = {
   [I.SEEDS]: 'plant on farmland', [I.BEETROOT_SEEDS]: 'plant on farmland',
   [I.CARROT]: 'eat it, or plant it on farmland', [I.POTATO]: 'eat it, or plant it on farmland',
   ...TIDE_TIPS,
+  ...Object.fromEntries(RATTAN.map((id) => [id, 'light, and good against arrows, but it catches fire'])),
   [E.TILE_LANTERN]: 'falling near it doesn\'t hurt', [E.LIVING_PICTURE]: 'dyeing near it uses no dye', [E.HOUSE_CLOCK]: 'furnaces near it go twice as fast', [E.TIN_CAT]: 'the Huodou won\'t come near it',
   [E.BLANK_BLOCK]: 'put all five trophies near it to open a rift of your own',
   [E.TILE_BOOTS]: 'fall from high up and you hit everything around you, and only take half the damage',
