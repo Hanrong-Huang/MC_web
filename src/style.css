@@ -731,7 +731,7 @@ html:not(.touch-ui) #app.has-minimap #explorer-map { top: calc(78px + var(--map,
 .tt-name { font-family: var(--pf); font-size: 16px; line-height: 1.25; }
 .tt-cat { font-size: 12px; color: var(--muted); }
 .tt-line { font-size: 12px; line-height: 1.45; color: #e8dcc2; white-space: pre-wrap; }
-.tt-gap { margin-top: 4px; } .tt-grey { color: var(--muted); } .tt-good { color: var(--grass-hi); } .tt-blue { color: var(--sky); }
+.tt-gap { margin-top: 4px; } .tt-grey { color: var(--muted); } .tt-good { color: var(--grass-hi); } .tt-bad { color: #e08a5c; } .tt-blue { color: var(--sky); }
 .tt-food { color: #ffd08a; display: flex; align-items: center; } .tt-epic { color: #d9a8ff; } .tt-id { color: var(--dim); }
 .tt-shank { width: 18px; height: 18px; margin-left: -3px; }
 .tt-dur { height: 4px; background: #0c0806; margin-top: 3px; } .tt-dur .fill { height: 100%; }

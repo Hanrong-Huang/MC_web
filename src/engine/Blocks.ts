@@ -468,6 +468,8 @@ export enum I {
   HONEY_BOTTLE = 546, HONEYCOMB = 547, SLIME_BALL = 548, TURTLE_SCUTE = 549, TROPICAL_FISH = 550, GOAT_HORN = 551,
   RAW_DUCK = 552, COOKED_DUCK = 553,
   TURTLE_HELMET = 554,
+  /** woven from vines (Rattan.ts) */
+  RATTAN_HELMET = 560, RATTAN_CHEST = 561, RATTAN_LEGS = 562, RATTAN_BOOTS = 563,
 }
 
 /** Wearable-armor slot index: 0 head, 1 chest, 2 legs, 3 feet. */
@@ -1692,6 +1694,7 @@ export function repairMaterial(itemId: number): number {
   if (n.startsWith('diamond_')) return I.DIAMOND;
   if (n.startsWith('netherite_')) return I.NETHERITE_INGOT;
   if (n.startsWith('leather_')) return I.LEATHER;
+  if (n.startsWith('rattan_')) return B.VINES;
   if (n === 'glider') return I.FEATHER;
   return 0;
 }
@@ -2680,6 +2683,10 @@ armorDef(I.COPPER_CHEST, 'copper_chestplate', 'Copper Chestplate', 'copper_chest
 armorDef(I.COPPER_LEGS, 'copper_leggings', 'Copper Leggings', 'copper_legs', ARMOR_LEGS, 3, 165);
 armorDef(I.COPPER_BOOTS, 'copper_boots', 'Copper Boots', 'copper_boots', ARMOR_FEET, 1, 143);
 armorDef(I.TURTLE_HELMET, 'turtle_helmet', 'Turtle Shell', 'turtle_helmet', ARMOR_HEAD, 2, 275);
+armorDef(I.RATTAN_HELMET, 'rattan_helmet', 'Rattan Cap', 'rattan_helmet', ARMOR_HEAD, 1, 60);
+armorDef(I.RATTAN_CHEST, 'rattan_chestplate', 'Rattan Armor', 'rattan_chest', ARMOR_CHEST, 4, 85);
+armorDef(I.RATTAN_LEGS, 'rattan_leggings', 'Rattan Skirt', 'rattan_legs', ARMOR_LEGS, 3, 80);
+armorDef(I.RATTAN_BOOTS, 'rattan_boots', 'Rattan Shoes', 'rattan_boots', ARMOR_FEET, 1, 70);
 
 const foodDef = (id: number, name: string, label: string, food: number, sat: number, extra: Partial<Def> = {}): void =>
   itemDef({ id, name, label, sprite: name, food, sat, ...extra });
@@ -2814,7 +2821,7 @@ const doorHalves = new Set<number>(NEW_WOODS.flatMap((w) => [w[9], w[10]]));
   put(I.WOOD_DOOR, I.CHERRY_DOOR, I.MAPLE_DOOR, I.BAMBOO_DOOR);
   put(I.IRON_INGOT, I.COPPER_INGOT); put(I.EMERALD, I.LAPIS);
   put(I.STONE_SWORD, I.COPPER_PICK, I.COPPER_AXE, I.COPPER_SHOVEL, I.COPPER_SWORD);
-  put(I.LEATHER_BOOTS, I.COPPER_HELMET, I.COPPER_CHEST, I.COPPER_LEGS, I.COPPER_BOOTS, I.TURTLE_HELMET);
+  put(I.LEATHER_BOOTS, I.RATTAN_HELMET, I.RATTAN_CHEST, I.RATTAN_LEGS, I.RATTAN_BOOTS, I.COPPER_HELMET, I.COPPER_CHEST, I.COPPER_LEGS, I.COPPER_BOOTS, I.TURTLE_HELMET);
   put(I.COOKED_BEEF, I.VENISON, I.COOKED_VENISON, I.RAW_DUCK, I.COOKED_DUCK);
   put(I.COOKED_FISH, I.RAW_SALMON, I.COOKED_SALMON, I.TROPICAL_FISH);
   put(I.APPLE, I.CHERRIES, I.SWEET_BERRIES, I.GLOW_BERRIES, I.CHESTNUT, I.ROASTED_CHESTNUT, I.RICE, I.LOTUS_ROOT, I.DRIED_KELP, I.MAPLE_SYRUP,
