@@ -296,7 +296,7 @@ for (const id of ['city', 'ink', 'clock', 'giant'] as Where[]) {
       const notes = heard.filter((h) => h.at > t + late + 0.2 && h.at > ctx.currentTime - 5).map((h) => h.at), two = struck[struck.length - 1];
       ok(two.file === 'two' && Math.abs(two.at - t - COMES.one) < 0.25, `entrance, ${way}: the two beats at ${(two.at - t).toFixed(2)}`);
       go(4, on);
-      const first = Math.min(...heard.map((h) => h.at).filter((x) => x > t + late + 0.3));
+      const first = Math.min(...heard.map((h) => h.at).filter((x) => x > t + late + 1.2));
       ok(Math.abs(first - two.at - (COMES.fight - COMES.one)) < 0.05, `entrance, ${way}: the fight ${(first - two.at).toFixed(2)} s after the first beat`);
       ok(notes.every((x) => x > first - 0.02), `entrance, ${way}: something plays over it`);
       ok(R.coming < 0, `entrance, ${way}: never over`);

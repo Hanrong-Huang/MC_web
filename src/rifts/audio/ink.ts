@@ -5,7 +5,8 @@
 // they go with it. One of them at a time, and seconds of nobody.
 //
 // Five notes and no others (C D E G A). Where the round's chord stands on F, the
-// low notes take its third. Fights are the same 68 with sixteenths on the skins.
+// low notes take its third. Fights are the same 68 with sixteenths on
+// the opera's clapper drum, and its gongs. (The big drum is a stand-in.)
 
 import type { Bar, LayeredScore } from '../../engine/audio/Layers';
 import { FIVE, HOME, chordAt, fiveNotes, part, rootOver, sing, tune } from './harmony';
@@ -43,12 +44,12 @@ export function brush(b: Bar, at: number, from: number, n: number, v: number, st
   }
 }
 
-// sixteenth, pitch, blow
+// sixteenth, stroke of the clapper drum (36 + which), blow
 const BEATS: [number, number, number][][] = [
-  [[0, 36, 0.78], [3, 41, 0.36], [6, 38, 0.52], [8, 36, 0.58], [11, 43, 0.34], [14, 41, 0.44]],
-  [[0, 36, 0.78], [3, 43, 0.3], [4, 41, 0.4], [7, 38, 0.5], [10, 36, 0.54], [12, 41, 0.4], [14, 43, 0.36]],
-  [[0, 36, 0.78], [3, 41, 0.36], [6, 38, 0.52], [8, 36, 0.58], [10, 43, 0.32], [13, 41, 0.44]],
-  [[0, 36, 0.78], [4, 38, 0.5], [6, 41, 0.42], [8, 36, 0.56], [10, 41, 0.4], [12, 38, 0.52], [13, 41, 0.46], [14, 43, 0.54], [15, 36, 0.62]],
+  [[0, 41, 0.78], [3, 39, 0.36], [6, 40, 0.52], [8, 41, 0.58], [11, 38, 0.34], [14, 39, 0.44]],
+  [[0, 41, 0.78], [3, 38, 0.3], [4, 39, 0.4], [7, 40, 0.5], [10, 41, 0.54], [12, 39, 0.4], [14, 38, 0.36]],
+  [[0, 41, 0.78], [3, 39, 0.36], [6, 40, 0.52], [8, 41, 0.58], [10, 38, 0.32], [13, 39, 0.44]],
+  [[0, 41, 0.78], [4, 40, 0.5], [6, 39, 0.42], [8, 41, 0.56], [10, 39, 0.4], [12, 40, 0.52], [13, 39, 0.46], [14, 38, 0.54], [15, 41, 0.62]],
 ];
 
 const COMES: Record<Who, number> = { strings: 0, breath: 0.1, bow: 0.55 };
@@ -97,24 +98,26 @@ function road(now: Now): LayeredScore {
         if (now.omen < 0.05) return;
         const u = moved(b);
         if (b.n % 2 === 0) {
-          b.put(0, 'basses', 38 + u, 0.34, 7.6, 0);
-          b.put(0, 'celli', 50 + u, 0.2, 7.6, -0.2);
+          b.put(0, 'zheng', 38 + u, 0.5, 7.6, -0.1);
+          b.put(0, 'erhu', 50 + u, 0.3, 7.4, -0.2); // (the lowest of its strings, and lower)
           if (now.omen > 0.6) b.put(2.5, 'zheng', 64 + u, 0.4, 2, 0.3, -2);
-          if (now.omen > 0.85) b.put(4, 'trem', 69 + u, 0.13, 3.8, 0.3);
+          if (now.omen > 0.85) b.put(4, 'dongxiao', 69 + u, 0.22, 3.6, 0.3, -1);
         }
         b.put(0, 'bdrum', 36, 0.32, 1);
-        b.put(0, 'tom', 41, 0.2, 1, 0.15);
+        b.put(2, 'bangu', 37, 0.16, 0.3, 0.15);
       } },
 
       // --- paper men ---------------------------------------------------------------
-      { id: 'beats', from: 0.2, full: 0.55, level: 0.76, play: (b) => {
-        for (const [s, m, v] of BEATS[b.n % 4]) b.put(s / 4, 'tom', m, v, 0.4, (m - 39) * 0.09);
-        for (const s of now.lean ? [2, 10] : [2, 5, 10, 13]) b.put(s / 4, 'tick', s % 4 === 2 ? 79 : 84, 0.34, 0.2, s % 4 === 2 ? 0.4 : -0.4);
+      { id: 'beats', from: 0.2, full: 0.55, level: 1, play: (b) => {
+        for (const [s, m, v] of BEATS[b.n % 4]) b.put(s / 4, 'bangu', m, v * 0.8, 0.3, -0.12 + (b.r() - 0.5) * 0.1);
+        b.put(0, 'bdrum', 36, 0.5, 1); b.put(2, 'bdrum', 36, 0.34, 1);
+        for (const s of now.lean ? [6] : [6, 14]) b.put(s / 4, 'xiaoluo', s === 6 ? 39 : 40, 0.22, 0.6, 0.28);
+        if (b.n % 2 === 0) b.put(0, 'daluo', b.n % 4 ? 38 : 39, 0.44, 1.6);
       } },
       { id: 'low', from: 0.42, full: 0.65, level: now.lean ? 0.9 : 0.7, play: (b) => {
         const { chord } = part(b.n), r = lowFive(chord, 38) + moved(b);
-        for (const [at, o, v] of [[0, 0, 0.56], [0.75, 0, 0.36], [1.5, 12, 0.42], [2, 0, 0.5], [2.75, 0, 0.36], [3.5, 12, 0.42]]) b.put(at, 'celli', r + o, v, 0.5, -0.25);
-        b.put(0, 'basses', r > 43 ? r - 12 : r, 0.42, 3.6, 0.15);
+        for (const [at, o, v] of [[0, 0, 0.56], [0.75, 0, 0.36], [1.5, 12, 0.42], [2, 0, 0.5], [2.75, 0, 0.36], [3.5, 12, 0.42]]) b.put(at, 'zheng', r + o, v * 1.15, 0.5, -0.25);
+        b.put(0, 'erhu', r + 12, 0.3, 3.6, 0.15);
       } },
       { id: 'runs', from: 0.5, full: 0.75, level: now.lean ? 1.2 : 0.9, play: (b) => {
         const p = part(b.n), row = fiveNotes(p.chord, 57, 81);
@@ -124,26 +127,28 @@ function road(now: Now): LayeredScore {
         }
       } },
       { id: 'wall', from: 0.7, full: 0.9, level: now.lean ? 0.95 : 0.75, play: (b) => {
-        const p = part(b.n), row = fiveNotes(p.chord, 62, 78), u = moved(b);
-        row.slice(0, now.lean ? 1 : 2).forEach((m, i) => b.put(0, 'trem', m + u, 0.3, 3.8, i ? 0.3 : -0.3));
+        const p = part(b.n);
         sing(b, BRUSH, (p.chord + 8) % 16, 'qudi', 0.6, { oct: 1, pan: 0.15 });
-        b.put(0, 'timp', lowFive(p.chord, 43) + u, 0.6, 1);
+        if (!now.lean) sing(b, BRUSH, (p.chord + 8) % 16, 'erhu', 0.5, { pan: -0.25 });
+        b.put(0, 'daluo', b.n % 4 ? 40 : 41, b.n % 4 ? 0.5 : 0.7, 2.4);
+        b.put(1, 'naobo', 39, 0.3, 0.3, 0.2); b.put(3, 'naobo', 40, 0.34, 0.3, 0.2);
       } },
       { id: 'edge', from: 0.88, level: 0.62, play: (b) => {
-        for (let s = 0; s < 16; s++) if (now.lean ? s % 4 === 2 : s % 4) b.put(s / 4, 'tom', s % 2 ? 43 : 41, 0.26 + 0.1 * (s / 16), 0.3, s % 2 ? 0.4 : -0.4);
+        for (let s = 0; s < 16; s++) if (now.lean ? s % 4 === 2 : s % 4) b.put(s / 4, 'bangu', s % 2 ? 37 : 38, 0.24 + 0.16 * (s / 16), 0.3, -0.2);
         if (b.n % 4 === 3 && !now.lean) brush(b, 3, 57, 11, 0.5, 0.08);
       } },
     ],
     cues: { start: (b) => {
-      b.put(0, 'tom', 36, 0.8, 1);
+      b.put(0, 'bangu', 41, 0.8, 0.3, -0.12);
+      b.put(0, 'daluo', 40, 0.6, 2);
       brush(b, 0, 81, -9, 0.6, 0.05);
-      b.put(0.5, 'tom', 41, 0.46, 1, -0.3);
+      b.put(0.5, 'bangu', 39, 0.5, 0.3, -0.12);
     } },
   };
 }
 
 const CALM = ['zheng', 'dongxiao', 'erhu'] as const;
-const FIGHT = ['tom', 'tick', 'celli', 'basses', 'qudi', 'erhu', 'trem', 'timp', 'bdrum'] as const;
+const FIGHT = ['bangu', 'daluo', 'xiaoluo', 'naobo', 'zheng', 'qudi', 'erhu', 'dongxiao', 'bdrum'] as const;
 
 export const INK: Theme = {
   road, gain: 1.9, space: 'scroll',
