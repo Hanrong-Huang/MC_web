@@ -12,6 +12,7 @@ const one = (s) => f.contentDocument.querySelector(s);
 const every = (s) => [...f.contentDocument.querySelectorAll(s)];
 const win = () => f.contentWindow;
 const game = () => win().__game;
+setInterval(() => { const D = f.contentDocument; if (D?.head && !D.getElementById('nohint') && !/hint|hud/.test(q.get('only') || '')) D.head.insertAdjacentHTML('beforeend', '<style id=nohint>.hint-card,.touch-guide,.adv-toast{display:none!important}</style>'); }, 300);
 const sleep = (t) => new Promise((r) => setTimeout(r, t));
 const click = (s, i = 0) => {
   const e = every(s).filter((x) => x.offsetWidth)[i];
@@ -74,6 +75,11 @@ const world = [
   ['trade', () => box('trade', { trades: [{ give: 4, giveCount: 3, get: 5, getCount: 1, uses: 0, max: 8 }, { give: 5, giveCount: 30, get: 17, getCount: 1, uses: 0, max: 8 }, { give: 5, giveCount: 3, get: 17, getCount: 1, uses: 8, max: 8 }] })()],
   ['creative', box('creative')],
   ['adv', () => { close(); game().almanac.show(); }], ['pets', () => { close(); const G = game(); (G.petPage ?? G.almanac.h?.petPage)?.show?.(); }], ['arena', () => { close(); }],
+  ['map', () => { close(); game().map.show(); }],
+  ['wheel', () => { close(); const a = game().abilities; a.taught = 2; a.grant(); a.badge.cardT = 0; setInterval(() => { if (!a.open) { a.held = 0.3; a.unfold(); } a.held = 0.3; a.byTouch = touch; a.badge.aim(30, -30); }, 30); }],
+  ['badge', () => { close(); const a = game().abilities; a.taught = 2; a.grant(); a.badge.cardT = 0; a.pick('flip', 'rewind'); setInterval(() => { a.on = { id: 'flip', t: 4, total: 6, age: 1 }; }, 30); }],
+  ['lesson', () => { close(); const a = game().abilities; a.grant(); a.taught = 0; }],
+  ['goal', () => { close(); const r = f.contentDocument.getElementById('hud-stacks') ?? f.contentDocument.getElementById('app'); r.insertAdjacentHTML('beforeend', '<div class="rift-goal"><i></i><span>去城底找到那口钟</span></div>'); f.contentDocument.getElementById('app').insertAdjacentHTML('beforeend', '<div class="body-goal" style="top:120px"><i></i><div class="body-row"><b>听坪</b><span>把三个音送回各自的缺口</span></div><div class="body-note">还差两个</div></div>'); }],
   ['page', () => { close(); game().hud.toggleControls(); }],
   ['death', () => { close(); game().hud.showDeath(() => {}, () => {}, 'Fell from a high place', { x: -120, y: 64, z: 3021 }); }],
   ['guide', () => { close(); game().startTutorial(); }],
