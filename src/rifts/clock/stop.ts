@@ -26,7 +26,7 @@ import { TOP } from './plan';
 /** seconds it lasts, and how it goes on again */
 export const STILL = 3.8, GOES = 0.85;
 /** seconds: the clock has run down; the glass begins to give, this long before it goes */
-const DEAD = WEIGHT, BREAK = 0.24, RUN = [...TICKS, WEIGHT];
+const DEAD = WEIGHT, BREAK = 0.3, RUN = [...TICKS, WEIGHT];
 /** how far out the dial is at time `t`: a jump to every tick, and hardly a creep between them */
 function ran(t: number): number {
   let n = 0; while (n < RUN.length && t >= RUN[n]) n++;
@@ -76,7 +76,7 @@ export class Stop implements Feat {
     while (this.tick < TICKS.length && t >= TICKS[this.tick]) { const i = this.tick++; run.shake(0.12 + 0.02 * i, 0.03 + 0.018 * i); if (!i) run.punch(0, -5); }
     if (this.did < 2 && t >= DEAD) { this.did = 2; run.sfx('stopped'); run.shake(0.6, 0.24); run.punch(0, -7); }
     while (this.heard < QUIET.length && t >= QUIET[this.heard][0]) { const w = QUIET[this.heard++][1]; run.sfx(w, w === 'heart' ? { pitch: 210, vol: 2 } : { pitch: this.heard >> 1, vol: 0.8 }); }
-    if (this.did < 3 && t >= STILL - BREAK) { this.did = 3; run.sfx('strain'); }
+    if (this.did < 3 && t >= STILL - BREAK) { this.did = 3; run.audio.wind('halt', 0.05, BREAK + 0.2); run.sfx('strain', { vol: 0.6 }); } // (even what you do yourself is hushed now)
     const cam = run.host.renderer.camera, p = run.player.pos, at = this.mid; at.x = p.x; at.y = p.y + 0.95; at.z = p.z;
     this.pane?.grey(cam, run.host.renderer.three.getDrawingBufferSize(this.size), t < STILL ? at : null, ran(t));
     this.pane?.set(run.host.renderer.camera, t < DEAD ? this.from : null, ran(t), clamp01((t - STILL + BREAK) / BREAK), clamp01((t - STILL) / GOES), t >= DEAD && t < DEAD + 0.5 ? 1 - (t - DEAD) / 0.5 : 0);
