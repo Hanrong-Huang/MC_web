@@ -17,6 +17,7 @@ import { icon } from './icons';
 import { drawLogo } from './Logo';
 import { GAME } from '../brand';
 import { TitleBackdrop } from './TitleBackdrop';
+import { pinOldPhoto } from './OldPhoto';
 import { touchUI, needsHomeScreen, showIphoneFullscreenHelp, canFullscreen, enterFullscreen, exitFullscreen, isFullscreen, isStandalone } from './TouchControls';
 
 export type TitleTab = 'worlds' | 'create' | 'mp';
@@ -26,7 +27,7 @@ export interface TitleHost {
   audio: AudioEngine;
   metas: () => Record<string, WorldMeta>;
   forgetMeta: (slot: string) => void;
-  confirm: (message: string | Msg, yes: () => void, opts: { title: string | Msg; yes: string | Msg; detail: string | Msg }) => void;
+  confirm: (message: string | Msg, yes: () => void, opts: { title: string | Msg; yes: string | Msg; detail: string | Msg; go?: boolean }) => void;
   pickPack: (h: MenuHandlers) => void;
   pickWorld: (h: MenuHandlers) => void;
   openOptions: () => void;
@@ -109,7 +110,7 @@ export class TitleScreen {
 
     // --- left: logo, continue, menu ------------------------------------------------
     const side = el('div', 'menu-side', inner);
-    const logoWrap = el('div', 'menu-logo-wrap', side);
+    const top = el('div', 'menu-top', side), logoWrap = el('div', 'menu-logo-wrap', top);
     let stone: HTMLCanvasElement | null = null;
     try { stone = atlas.tileCanvas('stone'); } catch { /* resource pack without stone */ }
     // as big as the column (style.css, .menu-inner) allows, in whole screen pixels
@@ -120,6 +121,7 @@ export class TitleScreen {
     logoWrap.appendChild(logo);
     el('h1', 'menu-title sr-only', logoWrap, GAME);
     txt('div', 'menu-splash', logoWrap, SPLASHES[Math.floor(Math.random() * SPLASHES.length)]);
+    pinOldPhoto(top, { audio, confirm: this.host.confirm });
 
     const play = (slot: string): void => { audio.ensure(); h.onPlay(slot, null); };
     if (sorted.length) {

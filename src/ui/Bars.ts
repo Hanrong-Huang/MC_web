@@ -1,4 +1,4 @@
-// What you carry over the belt: a gourd for health, a jar of millet for food, a rattan shield that fills with copper
+// What you carry over the belt: a gourd for health, a clay jar of rice for food, a rattan shield that fills with copper
 // plates, and under water a reed of air. Each has its figure beside it, always in the same place.
 
 type Put = (x: number, y: number, c: string, w?: number, h?: number) => void;
@@ -26,10 +26,11 @@ function figure(p: Put, x0: number, y0: number, text: string, face: string[], c:
 
 // --- the vessels: 26 high, one dark edge, light from the upper left ----------------------------------
 const GOURD = (x: number, y: number): boolean => Math.hypot(x - 9, (y - 8) * 1.05) < 4.4 || Math.hypot((x - 9) * 0.94, y - 17) < 7.3;
-const JAR = (x: number, y: number): boolean => y >= 5 && y <= 23 && (y < 8 ? Math.abs(x - 9) <= 5.4 : Math.abs(x - 9) <= 8.2 - Math.max(0, y - 18) * 0.55 - Math.max(0, 10 - y) * 0.9);
+/** a wide-mouthed clay jar: how far its wall stands from the middle, row by row (the mouth is drawn over it) */
+const JAR = [0, 0, 0, 7, 7, 7, 7, 7, 6, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 7, 7, 6, 6, 5, 5];
 type Shades = [string, string, string];
 const BLOOD: Shades = ['#ffb09a', '#dd3a30', '#93202a'], ASH: Shades = ['#b6bca6', '#5f6658', '#40453d'], VENOM: Shades = ['#e2ec96', '#8fae3a', '#55722a'], GOLD: Shades = ['#fff0b0', '#f2bd45', '#b9802a'];
-const MILLET: Shades = ['#fff0bc', '#edb445', '#c07f28'], MOULD: Shades = ['#dfe2a4', '#98a04a', '#5f6a30'];
+const RICE: Shades = ['#ffffff', '#f1ead6', '#c9bd9c'], MOULD: Shades = ['#e4e8b4', '#a9b25c', '#6c7838'];
 /** the row a level stands at */
 const row = (top: number, bot: number, v: number): number => (v <= 0 ? bot + 1 : Math.round(bot - (bot - top) * Math.min(20, v) / 20));
 
@@ -47,14 +48,23 @@ function gourd(p: Put, hp: number, lost: number, gold: number, C: Shades, hit: b
   p(4, 15, SHINE, 1, 4); p(5, 14, SHINE); p(6, 7, SHINE, 1, 2);
 }
 function jar(p: Put, v: number, lost: number, C: Shades): void {
-  const lvl = row(6, 23, v), was = row(6, 23, lost);
-  for (let y = 0; y < 26; y++) for (let x = 0; x < 19; x++) {
-    if (!JAR(x, y)) { if (JAR(x + 1, y) || JAR(x - 1, y) || JAR(x, y + 1) || JAR(x, y - 1)) p(x, y, INK); continue; }
-    if (!JAR(x - 1, y) || !JAR(x + 1, y) || !JAR(x, y + 1) || !JAR(x, y - 1)) { p(x, y, x < 9 ? '#a8693c' : '#70412a'); continue; }
-    if (y < lvl) { p(x, y, y >= was ? '#d9c79a' : GLASS); continue; }
-    p(x, y, y === lvl ? C[0] : (x * 3 + y * 5) % 7 === 0 ? C[2] : (x * 5 + y * 3) % 6 === 0 ? C[0] : C[1]);
+  const CLAY: Shades = ['#d98f62', '#b2663f', '#7c4229'], DARK = '#2a1c15', lvl = row(11, 21, v), was = row(11, 21, lost);
+  for (let y = 3; y < 26; y++) for (let x = 0; x < 19; x++) {
+    const d = Math.abs(x - 9), w = JAR[y] ?? -1;
+    if (d > w) { if (d <= w + 1 || d <= (JAR[y - 1] ?? -1) || (y > 7 && d <= (JAR[y + 1] ?? -1))) p(x, y, INK); continue; }
+    p(x, y, x < 9 - w + 2 ? CLAY[0] : x > 9 + w - 3 || y > 22 ? CLAY[2] : CLAY[1]);
   }
-  p(2, 3, INK, 15, 1); p(1, 4, INK, 17, 2); p(2, 4, '#d09058', 15, 1); p(2, 5, '#8a5232', 15, 1); p(4, 11, SHINE, 1, 6); p(5, 10, SHINE);
+  // what is in it shows through a window in its front: the rice sinks, and when it's gone there is the bottom
+  for (let y = 11; y <= 21; y++) for (let x = 5; x <= 13; x++) {
+    if ((y === 11 || y === 21) && (x === 5 || x === 13)) continue;
+    const grain = (x * 3 + y * 5) % 7;
+    p(x, y, y >= lvl ? (y === lvl ? C[0] : grain === 0 ? C[2] : grain === 3 ? C[0] : C[1]) : y >= was ? '#a58f74' : y === 21 ? '#5b3a28' : DARK);
+  }
+  p(5, 10, CLAY[2], 9, 1); p(4, 11, CLAY[2], 1, 10); p(14, 12, CLAY[0], 1, 9); p(5, 22, CLAY[0], 9, 1); // (the edge of the cut)
+  // the mouth, wide open, seen a little from above
+  p(3, 2, INK, 13, 1); p(1, 3, INK, 17, 4); p(2, 3, CLAY[0], 15, 1); p(2, 4, CLAY[1], 1, 2); p(16, 4, CLAY[2], 1, 2); p(3, 4, DARK, 13, 2); p(2, 6, CLAY[0], 15, 1); p(3, 7, CLAY[2], 13, 1);
+  if (v >= 15) { p(4, 5, C[1], 11, 1); p(5, 4, C[0], 9, 1); p(7, 5, C[2]); p(12, 5, C[2]); }
+  if (v >= 18) { p(3, 4, C[1], 13, 2); p(4, 3, C[0], 11, 2); p(6, 1, INK, 7, 1); p(4, 2, INK, 2, 1); p(13, 2, INK, 2, 1); p(6, 2, C[0], 7, 1); p(5, 5, C[2]); p(9, 4, C[2]); p(12, 5, C[2]); p(7, 3, C[2]); p(14, 4, C[2]); }
 }
 /** a round shield of woven rattan; what protects you is hammered over it in copper, from below */
 function shield(p: Put, v: number): void {
@@ -120,7 +130,7 @@ export class Bars {
     this.airEl.classList.toggle('none', s.air >= 20);
     if (s.air < 20) { const a = Math.ceil(s.air); this.draw('reed', String(a), (p) => reed(p, a)); this.draw('air', String(a), (p) => put(p, a, a <= 6 ? '#ff8a66' : '#d7f1f5')); }
     const f = Math.ceil(s.food);
-    this.draw('jar', `${row(6, 23, this.food)}|${row(6, 23, this.lostFood)}|${s.mould}`, (p) => jar(p, this.food, this.lostFood, s.mould ? MOULD : MILLET));
+    this.draw('jar', `${Math.ceil(this.food)}|${Math.ceil(this.lostFood)}|${s.mould}`, (p) => jar(p, this.food, this.lostFood, s.mould ? MOULD : RICE));
     this.draw('food', `${f}`, (p) => put(p, f, f <= 6 ? '#ff8a66' : '#ffe9b8'));
     this.hearts.classList.toggle('low', low); this.hunger.classList.toggle('low', s.food <= 6);
   }
@@ -130,6 +140,6 @@ export class Bars {
 export function millet(): HTMLCanvasElement {
   const c = document.createElement('canvas'); c.width = 9; c.height = 10; const g = c.getContext('2d')!;
   const p: Put = (x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
-  p(1, 0, INK, 7, 3); p(0, 3, INK, 9, 5); p(1, 8, INK, 7, 2); p(2, 1, '#d09058', 5, 1); p(2, 3, '#a8693c', 5, 1); p(1, 4, '#a8693c', 7, 3); p(2, 7, '#70412a', 5, 2); p(2, 4, MILLET[0], 5, 1); p(2, 5, MILLET[1], 5, 2); p(3, 6, MILLET[2]); p(5, 5, MILLET[2]); p(3, 7, MILLET[1], 3, 1);
+  p(1, 0, INK, 7, 3); p(0, 3, INK, 9, 5); p(1, 8, INK, 7, 2); p(2, 1, '#d09058', 5, 1); p(2, 3, '#a8693c', 5, 1); p(1, 4, '#a8693c', 7, 3); p(2, 7, '#70412a', 5, 2); p(2, 4, RICE[0], 5, 1); p(2, 5, RICE[1], 5, 2); p(3, 6, RICE[2]); p(5, 5, RICE[2]); p(3, 7, RICE[1], 3, 1);
   return c;
 }

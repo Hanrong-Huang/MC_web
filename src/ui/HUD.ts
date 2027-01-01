@@ -34,7 +34,7 @@ import type { GateMark } from '../rifts/gate/Gates';
 import type { RiftId } from '../rifts/ids';
 import { icon } from './icons';
 import { hudStack } from './hudStack';
-import { fitBottom, getTouchLayout, onTouchLayout, readScreen } from './touchMath';
+import { placeBelt, getTouchLayout, onTouchLayout, readScreen } from './touchMath';
 import { installTheme } from './theme';
 import { installSkin } from './skin';
 import { GAME_FILE } from '../brand';
@@ -602,10 +602,10 @@ export class HUD {
     try { localStorage.setItem(UI_KEY, JSON.stringify(this.settings)); } catch { /* storage blocked */ }
   }
 
-  private guiScaleValue(): number {
+  private guiScaleValue(): { k: number; x: number } {
     const v = this.guiWanted();
     // touch: whatever size was picked, never under the thumbs
-    return touchUI() ? fitBottom(v, readScreen(), getControls(), getTouchLayout(), document.documentElement.classList.contains('dodge-up')) : v;
+    return touchUI() ? placeBelt(v, readScreen(), getControls(), getTouchLayout(), document.documentElement.classList.contains('dodge-up')) : { k: v, x: 0 };
   }
   private guiWanted(): number {
     const g = this.settings.gui;
@@ -618,14 +618,14 @@ export class HUD {
     if (h < 460 || w < 420) v = 0.8;
     else if (h < 640) v = 0.9;
     else if (h > 1150 && w > 1700) v = 1.25;
-    // touch: the centred hotbar (9 × 46 px) plus the "…" hanging off its
-    // right end must fit a narrow portrait phone
-    if (touchUI()) v = Math.min(h < 460 ? Math.max(v, w < 700 ? 0.87 : 0.9) : v, (w / 2 - 8) / 268);
+    // touch: the nine slots and the bag must fit a phone held upright
+    if (touchUI()) v = Math.min(h < 460 ? Math.max(v, w < 700 ? 0.87 : 0.9) : v, (w - 10) / 478);
     return v;
   }
 
   private applyGuiScale(): void {
-    document.documentElement.style.setProperty('--gui', String(this.guiScaleValue()));
+    const g = this.guiScaleValue(), st = document.documentElement.style;
+    st.setProperty('--gui', String(g.k)); st.setProperty('--belt-x', `${g.x}px`);
     this.sizeMinimap();
     this.placeStacks();
   }
@@ -1536,7 +1536,7 @@ export class HUD {
   }
 
   /** In-menu confirm dialog (world delete, etc.). Enter confirms, Esc cancels. */
-  showConfirm(message: string | Msg, onConfirm: () => void, opts: { title?: string | Msg; yes?: string | Msg; no?: string | Msg; detail?: string | Msg } = {}): void {
+  showConfirm(message: string | Msg, onConfirm: () => void, opts: { title?: string | Msg; yes?: string | Msg; no?: string | Msg; detail?: string | Msg; go?: boolean } = {}): void {
     this.confirmEl.classList.remove('hidden');
     this.confirmEl.innerHTML = '';
     const panel = el('div', 'mc-panel confirm-panel', this.confirmEl);
@@ -1550,7 +1550,7 @@ export class HUD {
       this.confirmEl.classList.add('hidden');
       if (this.confirmKey) { document.removeEventListener('keydown', this.confirmKey, true); this.confirmKey = null; }
     };
-    const yes = el('button', 'mc-btn danger', row) as HTMLButtonElement;
+    const yes = el('button', `mc-btn ${opts.go ? 'go' : 'danger'}`, row) as HTMLButtonElement;
     put(yes, opts.yes ?? 'Delete');
     yes.onclick = () => { this.audio.play('click'); close(); onConfirm(); };
     const no = el('button', 'mc-btn', row) as HTMLButtonElement;
@@ -2787,7 +2787,7 @@ export class HUD {
     const rerender = (): void => { this.renderContainer(mode); this.renderCursor(); };
     // beside the bags: the recipe book, the creative palette, or (on a very
     // short phone) the chest
-    const chestAside = compact && view.kind === 'chest' && window.innerHeight < 356;
+    const chestAside = compact && (view.kind === 'chest' || view.kind === 'furnace' || view.kind === 'trade') && window.innerHeight < 356;
     const side = (hasBook && (compact || this.settings.book)) || view.kind === 'creative' || chestAside
       ? el('div', `mc-panel side-panel ${view.kind === 'creative' ? 'palette-panel' : chestAside ? 'chest-panel' : 'book-panel'}`, wrap) : null;
     const panel = el('div', 'mc-panel main-panel', wrap);
@@ -2795,11 +2795,12 @@ export class HUD {
 
     // header with the title + a tap/click close button (the only way to close
     // on touch, where there's no E/Esc key)
+    if (chestAside) txt('div', 'panel-title', el('div', 'ctr-header', side!), view.kind === 'furnace' ? 'Furnace' : view.kind === 'trade' ? 'Villager Trades' : view.title ?? 'Chest');
     const header = el('div', 'ctr-header', panel);
     const title = el('div', 'panel-title ctr-title', header);
     const name = view.kind === 'table' ? 'Crafting Table' :
-      view.kind === 'furnace' ? 'Furnace' :
-      view.kind === 'chest' && !chestAside ? view.title ?? 'Chest' :
+      chestAside ? 'Inventory' : view.kind === 'furnace' ? 'Furnace' :
+      view.kind === 'chest' ? view.title ?? 'Chest' :
       view.kind === 'trade' ? 'Villager Trades' : 'Inventory';
     put(title, name);
     putAttr(panel, 'aria-label', name);
@@ -2847,7 +2848,7 @@ export class HUD {
 
     // --- trade section (villager) -------------------------------------------
     if (view.kind === 'trade' && view.trades) {
-      const sec = el('div', 'ctr-section', panel);
+      const sec = el('div', 'ctr-section', chestAside ? side! : panel);
       const list = el('div', 'trade-list', sec);
       for (let i = 0; i < view.trades.length; i++) {
         const offer = view.trades[i];
@@ -2913,7 +2914,6 @@ export class HUD {
     if (view.kind === 'chest' && view.chest) {
       const chest = view.chest;
       const sec = el('div', 'ctr-section chest-section', chestAside ? side! : panel);
-      if (chestAside) side!.prepend(el('div', 'ctr-header')), txt('div', 'panel-title', side!.firstElementChild as HTMLElement, view.title ?? 'Chest');
       const grid = this.grid(sec, 9);
       for (let i = 0; i < chest.slots.length; i++) {
         this.slotEl(grid, chest.slots[i], (btn, shift) => {
@@ -2993,7 +2993,7 @@ export class HUD {
     // --- furnace section ------------------------------------------------------
     if (view.kind === 'furnace' && view.furnace) {
       const f = view.furnace;
-      const sec = el('div', 'ctr-section furnace-area', panel);
+      const sec = el('div', 'ctr-section furnace-area', chestAside ? side! : panel);
 
       // a clay kiln: what is to be fired in the chamber, the fire in its mouth, the shelf beside it
       const left = el('div', 'kiln-room', sec);

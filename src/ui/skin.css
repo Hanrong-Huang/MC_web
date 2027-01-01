@@ -97,8 +97,8 @@ html .hint-card .hint-foot { color: #47351f; text-shadow: none; }
 .compact .main-panel { width: calc(9 * var(--slot) + 60px); } .compact .chest-panel { width: calc(9 * var(--slot) + 60px); }
 /* (a chest and a trade stand over the whole bag: seven rows have to fit the height) */
 #container-screen.compact:has(.kind-chest):not(:has(.chest-panel)) { --slot: min(40px, calc((100vh - var(--st, 0px) - var(--sb, 0px) - 126px) / 7)); }
-.compact .kind-trade .trade-list { max-height: calc(100vh - 264px); }
-.compact .main-panel > .ctr-header { padding-left: 6px; }
+.compact .kind-trade .main-panel .trade-list { max-height: calc(100vh - 264px); }
+.compact :is(.main-panel, .chest-panel) > .ctr-header { padding-left: 6px; }
 .compact .inv-section.skin { padding: 8px 4px 4px; } .compact .hot-section.skin { margin-top: 4px; padding: 4px; } .compact .chest-section.skin { padding: 9px 4px 5px; }
 /* things are made on a hide, or on the bench: hollows worn round, a mallet, a wooden plate */
 .craft-main.skin { padding: 10px 14px; gap: 8px; } .kind-table .craft-main.skin { padding: 10px 16px 16px; }
@@ -116,6 +116,9 @@ html .hint-card .hint-foot { color: #47351f; text-shadow: none; }
 .compact .furnace-area { height: 124px; margin-bottom: 4px; }
 /* who carries it, with the plates on both sides */
 .mc-slot > .ghost { opacity: 0.2; filter: grayscale(1) brightness(1.5); } .armor-slot[class*='empty-']:not(.pressing)::before { display: none; }
+/* (the page of the book beside the bags: where it is narrow, without the traveller) */
+.compact .book-panel { container-type: inline-size; }
+@container (max-width: 312px) { .craft-area:has(> .player-preview) { --slot: 36px; } .craft-area > .player-preview { display: none !important; } }
 .compact .craft-area:has(> .player-preview) { grid-template-columns: auto auto auto auto; gap: 0 3px; justify-content: center; } .compact .craft-area > .player-preview { width: 56px; height: calc(2 * var(--slot)); padding-bottom: 4px; }
 .compact .craft-area > .craft-block { margin-right: 12px; } .compact .craft-main.skin { padding: 6px 10px; gap: 5px; } .compact .kind-table .craft-main.skin { padding: 6px 12px 12px; } .compact .preview-armor { display: none; }
 @media (max-width: 719px) { .hotbar-slot:nth-child(3), .hotbar-slot:nth-child(6) { margin-right: 8px; } .ctr-grid.pockets { --gap: 4px; } }
@@ -153,3 +156,21 @@ html body .menu-input { font-size: 16px; }
 @media (pointer: coarse) { html body .menu-input::placeholder { font-size: 16px; } }
 /* the chosen ability: a plank like the rest of the thumb's buttons */
 html.touch-ui body .abi-badge:not(.on) { border-image-source: var(--f-touch); }
+
+/* the old world: a faded photograph pinned to the title screen (OldPhoto.ts) */
+.menu-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 14px; }
+.old-photo { position: fixed; right: calc(26px + var(--sr)); bottom: calc(24px + var(--sb)); z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 6px 4px; cursor: pointer; outline: none;
+  background: #e4d6b0; box-shadow: 0 0 0 2px #17100b, inset 2px 2px 0 #f1e6c6, inset -2px -2px 0 #b9a678, 4px 6px 0 2px rgba(12,8,5,0.45); animation: fadeup 0.4s 0.5s ease both; }
+.old-photo .op-pic { display: block; outline: 2px solid #8f7a52; } .old-photo .op-pic canvas + canvas { display: none; } .old-photo .op-pic canvas { display: block; width: 104px; height: 60px; image-rendering: pixelated; }
+.old-photo .op-name { font-family: var(--pf); font-size: 16px; line-height: 20px; color: #55412b; text-shadow: none; white-space: nowrap; }
+.old-photo::before { content: ''; position: absolute; left: 50%; top: -5px; width: 10px; height: 10px; margin-left: -5px; background: linear-gradient(135deg, #f0b27c 0 4px, #b5683a 4px 9px, #7c3f20 9px); box-shadow: 0 0 0 2px #17100b, 2px 4px 0 2px rgba(12,8,5,0.3); }
+.old-photo:is(:hover, :focus-visible) { filter: brightness(1.08); } .old-photo:active { translate: 0 2px; }
+@media (max-height: 680px), (max-width: 760px) {
+  .old-photo { position: relative; right: auto; bottom: auto; gap: 4px; padding: 5px 5px 2px; }
+  .old-photo .op-pic canvas { display: none; } .old-photo .op-pic canvas + canvas { display: block; width: 72px; height: 36px; } .old-photo .op-name { line-height: 16px; }
+  html[lang='en'] .old-photo .op-name { font-family: var(--ff); font-size: 12px; line-height: 14px; }
+}
+@media (max-height: 560px) { .menu-top { justify-content: space-between; gap: 2px; padding-right: 6px; } .menu-top .menu-logo-wrap { margin-bottom: 0; } }
+@media (max-width: 760px) and (orientation: portrait) { .menu-top .menu-logo-wrap { margin-bottom: 20px; } }
+.old-way { position: fixed; inset: 0; z-index: 400; overflow: hidden; background: #e4d6b0; animation: old-way 0.68s cubic-bezier(.5,0,.3,1) both; } .old-way canvas { width: 100%; height: 100%; image-rendering: pixelated; display: block; }
+@keyframes old-way { from { transform: translate(var(--fx), var(--fy)) scale(var(--fs)); opacity: 0.6; } 25% { opacity: 1; } 80%, to { transform: none; } }

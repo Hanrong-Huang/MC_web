@@ -255,7 +255,7 @@ html.touch-ui.aim-tap #crosshair, html.touch-ui.aim-tap #cross-ring { display: n
 
 /* bottom-centre cluster: item name, stat rows, xp, hotbar — scaled as a unit */
 #hud-bottom {
-  position: absolute; left: 50%; bottom: calc(5px + var(--sb));
+  position: absolute; left: calc(50% + var(--belt-x, 0px)); bottom: calc(5px + var(--sb));
   transform: translateX(-50%) scale(var(--gui)); transform-origin: 50% 100%;
   display: flex; flex-direction: column; align-items: center;
 }
@@ -752,8 +752,8 @@ html:not(.touch-ui) #app.has-minimap #explorer-map { top: calc(78px + var(--map,
 .compact :is(.kind-chest, .kind-furnace, .kind-trade) .main-panel { max-height: 100%; }
 .compact .kind-chest { align-items: center; } .compact .chest-panel { flex: none; width: calc(9 * var(--slot) + 16px); gap: 0; align-self: stretch; }
 .chest-panel .ctr-header { min-height: 40px; }
-.compact .kind-chest:has(.chest-panel) { height: auto; margin: auto 0; }
-.compact .trade-list { max-height: calc(100vh - 240px); min-height: 60px; }
+.compact .ctr-wrap:has(.chest-panel) { height: auto; margin: auto 0; align-items: center; }
+.compact .trade-list { max-height: calc(100vh - 240px); min-height: 60px; } .compact .chest-panel .trade-list { max-height: none; height: calc(4 * var(--slot) + 34px); }
 @media (max-height: 355px) { #container-screen.compact:has(.chest-panel) { --slot: min(40px, calc((100vw - var(--sl) - var(--sr) - 110px) / 18)); } }
 @media (max-width: 680px) { .compact .craft-area { gap: 6px; } .compact .gui-arrow:not(.small) { width: 20px; } .compact .craft-main { gap: 3px; } }
 
@@ -870,16 +870,17 @@ html.touch-ui #screen-shade { display: none; }
 .touch-tap { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 3px solid var(--cream); pointer-events: none; animation: tapring 0.32s ease-out both; }
 @keyframes tapring { from { opacity: 0.8; transform: scale(0.4); } to { opacity: 0; transform: scale(1.1); } }
 
-/* the hotbar on touch: roomier slots and the bag */
+/* the hotbar on touch: roomier slots, and the bag as the tenth */
+html.touch-ui #hotbar-wrap { display: flex; align-items: center; } html.touch-ui #stats { padding: 0 14px; }
 html.touch-ui #hotbar { pointer-events: auto; touch-action: none; }
 html.touch-ui #hotbar .hotbar-slot { width: 44px; height: 46px; }
 html.touch-ui #hotbar .hotbar-slot > canvas { width: 34px; height: 34px; }
 .hotbar-more { display: none; }
 html.touch-ui .hotbar-more {
-  display: flex; position: absolute; left: 100%; bottom: -3px; margin-left: 8px; width: 56px; height: 56px; align-items: center; justify-content: center;
+  display: flex; flex: none; margin-left: 2px; width: 48px; height: 54px; align-items: center; justify-content: center;
   pointer-events: auto; touch-action: none; border: 8px solid transparent; border-image: var(--f-touch) 16 fill / 8px;
 }
-.hotbar-more .icon { width: 36px; height: 36px; margin: -4px; }
+.hotbar-more .icon { width: 36px; height: 36px; margin: -6px; }
 html.touch-ui .hotbar-more:active { border-image-source: var(--f-touch-dn); }
 /* resting a finger on a slot fills it (one item), then red (the stack) */
 .hotbar-slot.holding::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(255,250,235,0.4); pointer-events: none; animation: fillup 0.55s linear forwards; }
@@ -933,7 +934,7 @@ html:not(.touch-ui) .adv-toast.show ~ .hint-card, html:not(.touch-ui) #app:has(.
 .le-item.clash::after { border-color: var(--berry); }
 .le-item.drag { cursor: grabbing; }
 .le-ghost { position: absolute; border: 2px dashed rgba(244,234,212,0.25); color: rgba(244,234,212,0.45); font-size: 12px; display: flex; align-items: center; justify-content: center; }
-.le-hotbar { left: 50%; bottom: calc(5px + var(--sb)); width: calc(490px * var(--gui)); height: calc(78px * var(--gui)); transform: translateX(-46%); }
+.le-hotbar { left: calc(50% + var(--belt-x, 0px)); bottom: calc(5px + var(--sb)); width: calc(478px * var(--gui)); height: calc(126px * var(--gui)); transform: translateX(-50%); }
 .le-map { right: calc(8px + var(--sr)); top: calc(8px + var(--st)); width: 88px; height: 88px; }
 .le-panel { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); width: 300px; padding: 0 4px; z-index: 1; display: flex; flex-direction: column; gap: 2px; overflow: visible; }
 .le-hint { font-size: 12px; color: var(--muted); min-height: 17px; }
