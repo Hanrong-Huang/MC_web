@@ -159,7 +159,7 @@ html.touch-ui body .abi-badge:not(.on) { border-image-source: var(--f-touch); }
 
 /* the old world: a faded photograph pinned to the title screen (OldPhoto.ts) */
 .menu-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 14px; }
-.old-photo { position: fixed; right: calc(26px + var(--sr)); bottom: calc(24px + var(--sb)); z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 6px 4px; cursor: pointer; outline: none;
+.old-photo { position: fixed; right: calc(16px + var(--sr)); bottom: calc(16px + var(--sb)); z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 6px 4px; cursor: pointer; outline: none;
   background: #e4d6b0; box-shadow: 0 0 0 2px #17100b, inset 2px 2px 0 #f1e6c6, inset -2px -2px 0 #b9a678, 4px 6px 0 2px rgba(12,8,5,0.45); animation: fadeup 0.4s 0.5s ease both; }
 .old-photo .op-pic { display: block; outline: 2px solid #8f7a52; } .old-photo .op-pic canvas + canvas { display: none; } .old-photo .op-pic canvas { display: block; width: 104px; height: 60px; image-rendering: pixelated; }
 .old-photo .op-name { font-family: var(--pf); font-size: 16px; line-height: 20px; color: #55412b; text-shadow: none; white-space: nowrap; }
