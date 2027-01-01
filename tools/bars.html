@@ -3,7 +3,7 @@ const q=new URLSearchParams(location.search),V=+(q.get('v')||0);localStorage.set
 const f=document.createElement('iframe');f.style.cssText='width:844px;height:390px;border:0';f.src='../new/stub.html?touch&play=生存#dev-nointro';f.setAttribute('aria-hidden','true');document.body.append(f);
 setTimeout(()=>{const d=document.createElement('pre');d.style.color='#fff';const W=f.contentWindow,D=f.contentDocument;d.textContent='g '+!!W.__game+' c '+!!D.querySelector('#hud-bottom #hearts canvas')+' l '+(D.querySelector('#loading')||{}).className;document.body.append(d);},22000);
 const S=[[20,20,0,0],[11,10,0,0],[3,4,0,0],[9,14,0,1],[16,17,14,0],[20,20,20,0]];
-const T=setInterval(()=>{const W=f.contentWindow,g=W.__game,D=f.contentDocument;if(!g||!D.querySelector('#hud-bottom #hearts canvas')||D.querySelector('#loading:not(.hidden)'))return;clearInterval(T);
+const T=setInterval(()=>{const W=f.contentWindow,g=W.__game,D=f.contentDocument;if(!g||!D.querySelector('#hud-bottom #hearts canvas')||g.state!=='playing')return;clearInterval(T);
 setTimeout(()=>{try{const game=[...D.querySelectorAll('canvas')].filter(c=>c.width>600).sort((a,b)=>b.width-a.width)[0];
 W.__bars=V;const H=g.hud,real=H.updateStats;
 const shot=()=>{const b=D.querySelector('#hud-bottom'),c=b.cloneNode(true),A=b.querySelectorAll('canvas'),B=c.querySelectorAll('canvas');A.forEach((a,i)=>{if(a.width)B[i].getContext('2d').drawImage(a,0,0);});return c;};
