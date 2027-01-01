@@ -270,74 +270,44 @@ export const GUI_ICONS = {
 // Player preview figure (inventory screen)
 // ---------------------------------------------------------------------------
 
-const ARMOR_TINT: Record<string, [string, string]> = {
-  leather: ['#8a5530', '#6a3f22'],
-  iron: ['#d4d4dc', '#9c9ca8'],
-  gold: ['#f2d54a', '#c9a526'],
-  diamond: ['#5fe3d6', '#2fa9a0'],
-  chain: ['#9aa0a8', '#6a7078'],
+/** light, body, shade and lacing of what can be worn */
+const WORN: Record<string, [string, string, string, string]> = {
+  leather: ['#b87e4c', '#8e5a34', '#653c22', '#d2bd8e'], iron: ['#d2d4cf', '#a3a7a4', '#767b7a', '#b0462c'], gold: ['#f8dc78', '#dcae3c', '#a87a22', '#c8452a'],
+  diamond: ['#a6efe2', '#55c4b8', '#2f8f8a', '#e0cf9a'], netherite: ['#82757a', '#574d55', '#3c343c', '#d8743a'], copper: ['#f0a87c', '#c8764a', '#965030', '#6fb09a'], turtle: ['#a8cc74', '#6c9c4c', '#456e36', '#d2bd8e'],
 };
 
-/** A front-facing blocky adventurer (16x32 art px) wearing whatever armor is
- *  equipped; `armorNames` holds item names per slot (head, chest, legs, feet). */
+/** The traveller (20 x 32 drawn pixels): a scarf, an open coat, bound shins, and
+ *  whatever plates are worn, laced in rows. Names per slot: head, chest, legs, feet. */
 export function drawPlayerFigure(armorNames: (string | null)[], blink = false): HTMLCanvasElement {
-  // the traveller of mobs/modelsFolk.ts: open coat with a pale trim, satchel, boots
   const rows = [
-    '...hHHHHHHHH....',
-    '...HHHHHHHHHH...',
-    '...HHHhHHHHSH...',
-    '....HHSSHSSS....',
-    '....SWESSEWS....',
-    '....SSSnSSSS....',
-    '....SSSMMMSS....',
-    '....CCCCCCCC....',
-    'TTTTBTTCcTTTTTTT',
-    'TTTTTBTCcTTTTTTT',
-    'TTTTTTBCcTTTTTTT',
-    'TTTTTTTBcTTTTTTT',
-    'tTTTTTTCBTTTTTTt',
-    'tTTTTTTCcBTTTTTt',
-    'tTTTTTTCcTBTTTTt',
-    'CCCCLLLYLLLLCCCC',
-    'SSSSTTTCcTLLLLSS',
-    'SSSSTTTCcTLYLLSS',
-    'SSSSTTTCcTLLLLSS',
-    '....CCCCcCCC....',
-    '....PPPPpPPP....',
-    '....PPPPpPPP....',
-    '....PPPPpPPP....',
-    '....PPPPpPPP....',
-    '....PPPPpPPP....',
-    '....PPPPpPPP....',
-    '....GGGG.GGG....',
-    '....BBBB.BBB....',
-    '....BBBB.BBB....',
-    '....BBBB.BBB....',
-    '...BBBBB.BBBB...',
-    '...LLLLL.LLLL...',
+    '......HHHHHHH.......', '.....HHHhHHHHH......', '....HHhHHHHHHHH.....', '....HHHHSHHSHHH.....', '....HHSSSSSSSHH.....', '....HSWESSWESSH.....', '....HSSSSnSSSSH.....',
+    '.....SSSMMSSSH......', '......SSSSSSS.......', '....RRRRRRRRRRR.....', '...RRrRRRRrRRRRR....', '..TTTRRrRRRRTTTTT...', '.TTTTTTCcTTBTTTTTT..', '.TtTTTTCcTBTTTTTtT..',
+    '.TtTTTTCcBTTTTTTtT..', '.TtTTTTCBTTTTTTTtT..', '.TtTTTTBcTTTTTTTtT..', '.TtLLLBLLLLYLLLLtT..', '.CCTTTTCcTTTTLLLCC..', '.SSTTTTCcTTTTLYLSS..', '.SSTTTTCcTTTTLLLSS..',
+    '...TTTTCcTTTTTT.....', '...CCCCCcCCCCCC.....', '....PPPPP.PPPPP.....', '....PPPPP.PPPPP.....', '....PPPPp.PPPPp.....', '....GbGbG.GbGbG.....', '....bGbGb.bGbGb.....',
+    '....BBBBB.BBBBB.....', '....BBBBB.BBBBB.....', '....BBBBB.BBBBBB....', '....LLLLL.LLLLLL....',
   ];
   const pal: Pal = {
-    H: '#6a4426', h: '#825634', S: '#d3a07a', W: '#fbf7ef', E: blink ? '#b88866' : '#4f7a4a', n: '#b58462', M: '#96503f',
-    T: '#b5562f', t: '#9a4726', C: '#ecd9ac', c: '#7d3a20', L: '#4a3322', Y: '#d9b24a', P: '#46546a', p: '#36414f', G: '#8a6a44', B: '#5d4129',
+    H: '#4a3020', h: '#6a4830', S: '#d3a07a', W: '#fbf7ef', E: blink ? '#b88866' : '#33261c', n: '#b58462', M: '#96503f', R: '#b0402a', r: '#7c2a1a',
+    T: '#6a6f4a', t: '#50543a', C: '#d8c8a0', c: '#3c3a26', L: '#4a3322', Y: '#d9b24a', P: '#5a4a3c', p: '#43362c', G: '#c2ad80', b: '#96825a', B: '#5d4129',
   };
-  const c = pixelCanvas(rows, pal, 'pix player-fig');
-  const ctx = c.getContext('2d')!;
-  const tintOf = (name: string | null): [string, string] | null => {
-    if (!name) return null;
-    for (const k of Object.keys(ARMOR_TINT)) if (name.includes(k)) return ARMOR_TINT[k];
-    return ARMOR_TINT.iron;
+  const c = pixelCanvas(rows, pal, 'pix player-fig'), g = c.getContext('2d')!;
+  const of = (name: string | null): [string, string, string, string] | null => (name ? WORN[Object.keys(WORN).find((k) => name.includes(k)) ?? 'iron'] : null);
+  const dot = (x: number, y: number, col: string): void => { g.fillStyle = col; g.fillRect(x, y, 1, 1); };
+  /** rows of small plates, each row a half plate along, the right side in shade */
+  const plates = (m: [string, string, string, string], x0: number, y0: number, w: number, h: number): void => {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) dot(x0 + x, y0 + y, x === w - 1 ? m[2] : (x + y) & 1 ? m[1] : m[0]);
   };
-  const paint = (t: [string, string] | null, rects: [number, number, number, number][]): void => {
-    if (!t) return;
-    for (const [x, y, w, h] of rects) {
-      ctx.fillStyle = t[0]; ctx.fillRect(x, y, w, h);
-      ctx.fillStyle = t[1]; ctx.fillRect(x, y + h - 1, w, 1); ctx.fillRect(x + w - 1, y, 1, h);
-    }
-  };
-  // helmet: cap + cheek guards, chest: torso + shoulders, legs: pants, feet: boots
-  paint(tintOf(armorNames[0]), [[4, 0, 8, 2], [4, 2, 1, 4], [11, 2, 1, 4]]);
-  paint(tintOf(armorNames[1]), [[4, 8, 8, 12], [0, 8, 4, 4], [12, 8, 4, 4]]);
-  paint(tintOf(armorNames[2]), [[4, 20, 8, 2], [4, 22, 4, 6], [8, 22, 4, 6]]);
-  paint(tintOf(armorNames[3]), [[4, 28, 4, 4], [8, 28, 4, 4]]);
+  const line = (col: string, x0: number, y: number, w: number): void => { g.fillStyle = col; g.fillRect(x0, y, w, 1); };
+  const [head, chest, legs, feet] = armorNames.map(of);
+  if (legs) { plates(legs, 3, 18, 5, 5); plates(legs, 9, 18, 6, 5); line(legs[3], 3, 17, 12); line(legs[3], 3, 23, 5); line(legs[3], 9, 23, 6); }
+  if (chest) {
+    plates(chest, 3, 12, 12, 5); plates(chest, 1, 11, 2, 4); plates(chest, 15, 11, 3, 4); line(chest[3], 1, 15, 2); line(chest[3], 15, 15, 3); line(chest[3], 3, 17, 12);
+    for (const [x, y, k] of [[8, 12, 0], [9, 12, 0], [7, 13, 0], [8, 13, 0], [9, 13, 1], [10, 13, 1], [7, 14, 0], [8, 14, 1], [9, 14, 1], [10, 14, 2], [8, 15, 2], [9, 15, 2]]) dot(x, y, chest[k]);
+  }
+  if (feet) for (const [x, w] of [[4, 5], [10, 5]]) { for (let y = 27; y < 31; y++) for (let q = 0; q < w; q++) dot(x + q, y, q === 0 ? feet[0] : q === w - 1 ? feet[2] : feet[1]); line(feet[3], x, 28, w); }
+  if (head) {
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 11; x++) { const e = y === 0 ? 3 : y === 1 ? 1 : 0; if (x >= e && x < 11 - e) dot(4 + x, y, x < 3 + e ? head[0] : x > 7 ? head[2] : head[1]); }
+    line(head[3], 4, 4, 11); plates(head, 4, 5, 1, 4); plates(head, 14, 5, 1, 4);
+  }
   return c;
 }

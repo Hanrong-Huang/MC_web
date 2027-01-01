@@ -2750,14 +2750,14 @@ export class HUD {
 
   /** 3-column slot grid helper, column count via CSS var. */
   private grid(parent: HTMLElement, cols: number, cls = ''): HTMLElement {
-    const g = el('div', `ctr-grid${cls ? ` ${cls}` : ''}`, parent);
+    const g = el('div', `ctr-grid${cols === 9 ? ' pockets' : ''}${cls ? ` ${cls}` : ''}`, parent); // (nine across are always three pockets of three)
     g.style.setProperty('--cols', String(cols));
     return g;
   }
 
   private playerPreview(parent: HTMLElement, inv: Inventory): void {
     const preview = el('div', 'player-preview', parent);
-    preview.appendChild(scaled(drawPlayerFigure(inv.armor.map((a) => (a ? def(a.id).name : null))), 4));
+    preview.appendChild(scaled(drawPlayerFigure(inv.armor.map((a) => (a ? def(a.id).name : null))), this.compactLayout() ? 2 : 4));
     const pts = inv.armorPoints();
     if (pts > 0) put(el('div', 'preview-armor', preview), 'Armor {n}', { n: pts });
   }
@@ -2839,7 +2839,7 @@ export class HUD {
           else this.clickArmorSlot(inv, i, btn);
           rerender();
         }, `armor-slot${inv.armor[i] ? '' : ` empty-${i}`}`);
-        if (!inv.armor[i]) putAttr(s, 'title', names[i]);
+        if (!inv.armor[i]) { putAttr(s, 'title', names[i]); s.appendChild(this.iconCanvas({ id: [I.IRON_HELMET, I.IRON_CHEST, I.IRON_LEGS, I.IRON_BOOTS][i], count: 1 })).classList.add('ghost'); }
       }
     };
 
@@ -2929,10 +2929,8 @@ export class HUD {
       const craftArea = el('div', 'craft-area', compact ? side! : panel);
       // worn armor + player preview (player inventory only)
       if (view.kind === 'inventory') {
-        armorSlots(craftArea, compact ? 'square' : '');
-        if (!compact) {
-          this.playerPreview(craftArea, inv);
-        }
+        armorSlots(craftArea, '');
+        this.playerPreview(craftArea, inv);
       }
       const craftBlock = el('div', 'craft-block', craftArea);
       if (!compact && view.kind === 'inventory') this.sectionLabel(craftBlock, 'Crafting');
@@ -2945,8 +2943,8 @@ export class HUD {
           rerender();
         }, '', { arr: view.craftGrid, i });
       }
-      el('div', 'gui-arrow', sec);
       const result = matchRecipe(view.craftGrid, view.craftW);
+      el('div', `craft-tool${result ? ' ready' : ''}`, sec).appendChild(icon('hammer'));
       const resWrap = el('div', 'result-wrap', sec);
       this.slotEl(resWrap, result ? { id: result.id, count: result.count } : null, (btn, shift) => {
         void btn;
@@ -2995,7 +2993,8 @@ export class HUD {
       const f = view.furnace;
       const sec = el('div', 'ctr-section furnace-area', panel);
 
-      const left = el('div', 'furnace-col', sec);
+      // a clay kiln: what is to be fired in the chamber, the fire in its mouth, the shelf beside it
+      const left = el('div', 'kiln-room', sec);
       putAttr(this.slotEl(left, f.input, (btn, shift) => {
         const arr: Slot[] = [f.input];
         if (shift) this.transfer(arr, 0, inv.slots, 0, 36);
@@ -3005,10 +3004,11 @@ export class HUD {
         this.onContainerChange();
         rerender();
       }), 'title', 'Item to smelt');
-      const flame = el('div', 'furnace-flame', left);
+      const mouth = el('div', 'kiln-mouth', sec);
+      const flame = el('div', 'furnace-flame', mouth);
       flame.appendChild(scaled(GUI_ICONS.flameOut(), 2));
       el('div', 'fill', flame).appendChild(scaled(GUI_ICONS.flameLit(), 2));
-      putAttr(this.slotEl(left, f.fuel, (btn, shift) => {
+      putAttr(this.slotEl(mouth, f.fuel, (btn, shift) => {
         const arr: Slot[] = [f.fuel];
         if (shift) this.transfer(arr, 0, inv.slots, 0, 36);
         else this.clickSlot(arr, 0, btn);
@@ -3018,11 +3018,10 @@ export class HUD {
         rerender();
       }), 'title', 'Fuel');
 
-      const mid = el('div', 'furnace-col', sec);
-      const arrow = el('div', 'gui-arrow furnace-arrow', mid);
+      const arrow = el('div', 'furnace-arrow', sec);
       el('div', 'fill', arrow);
 
-      const right = el('div', 'furnace-col', sec);
+      const right = el('div', 'kiln-shelf', sec);
       this.slotEl(right, f.output, (btn, shift) => {
         const before = f.output?.count ?? 0;
         const arr: Slot[] = [f.output];

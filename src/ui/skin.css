@@ -80,15 +80,40 @@ html .hint-card .hint-foot { color: #47351f; text-shadow: none; }
 .craft-area:has(> .player-preview) > .armor-col > .armor-slot:nth-child(-n + 2) { grid-column: 2; } .craft-area:has(> .player-preview) > .armor-col > .armor-slot:nth-child(n + 3) { grid-column: 4; }
 .craft-area:has(> .player-preview) > .armor-col > :nth-child(odd) { grid-row: 1 / span 2; } .craft-area:has(> .player-preview) > .armor-col > :nth-child(even) { grid-row: 3 / span 2; }
 .craft-area > .player-preview { grid-column: 3; grid-row: 1 / span 4; } .craft-area:has(> .player-preview) > .craft-block { grid-column: 1; grid-row: 1 / span 4; align-items: flex-start; }
-.craft-main.skin { padding: 12px 14px; } .hot-section.skin { margin-left: -4px; margin-right: -4px; padding: 5px 4px; }
-.craft-area:has(> .player-preview) ~ :is(.inv-section, .hot-section) .ctr-grid { justify-content: center; }
 
 .recipe-card.locked > canvas:not(.ptext) { opacity: 0.72; filter: saturate(0.45); }
 .world-info.skin { text-shadow: 2px 2px 0 #1b120b; }
-/* three pockets, and three loops of a belt, in place of one wide sheet of squares */
-.craft-area:has(> .player-preview) ~ :is(.inv-section, .hot-section) .ctr-grid { grid-template-columns: repeat(3, var(--slot)) 12px repeat(3, var(--slot)) 12px repeat(3, var(--slot)); }
-.craft-area:has(> .player-preview) ~ :is(.inv-section, .hot-section) .ctr-grid > :nth-child(9n + 5) { grid-column: 6; } .craft-area:has(> .player-preview) ~ :is(.inv-section, .hot-section) .ctr-grid > :nth-child(9n + 1) { grid-column: 1; } .craft-area:has(> .player-preview) ~ :is(.inv-section, .hot-section) .ctr-grid > :nth-child(9n + 2) { grid-column: 2; } .craft-area:has(> .player-preview) ~ :is(.inv-section, .hot-section) .ctr-grid > :nth-child(9n + 3) { grid-column: 3; } .craft-area:has(> .player-preview) ~ :is(.inv-section, .hot-section) .ctr-grid > :nth-child(9n + 4) { grid-column: 5; } .craft-area:has(> .player-preview) ~ :is(.inv-section, .hot-section) .ctr-grid > :nth-child(9n + 6) { grid-column: 7; } .craft-area:has(> .player-preview) ~ :is(.inv-section, .hot-section) .ctr-grid > :nth-child(9n + 7) { grid-column: 9; } .craft-area:has(> .player-preview) ~ :is(.inv-section, .hot-section) .ctr-grid > :nth-child(9n + 8) { grid-column: 10; } .craft-area:has(> .player-preview) ~ :is(.inv-section, .hot-section) .ctr-grid > :nth-child(9n + 9) { grid-column: 11; }
-@media (min-width: 720px) { .hotbar-slot:nth-child(3), .hotbar-slot:nth-child(6) { margin-right: 8px; } }
+/* three pockets of three, and three loops of a belt, wherever things are kept */
+.ctr-grid.pockets { --gap: 8px; gap: 2px; grid-template-columns: repeat(3, var(--slot)) var(--gap) repeat(3, var(--slot)) var(--gap) repeat(3, var(--slot)); justify-content: center; }
+.pockets > :nth-child(9n + 1) { grid-column: 1; } .pockets > :nth-child(9n + 2) { grid-column: 2; } .pockets > :nth-child(9n + 3) { grid-column: 3; } .pockets > :nth-child(9n + 4) { grid-column: 5; } .pockets > :nth-child(9n + 5) { grid-column: 6; }
+.pockets > :nth-child(9n + 6) { grid-column: 7; } .pockets > :nth-child(9n + 7) { grid-column: 9; } .pockets > :nth-child(9n + 8) { grid-column: 10; } .pockets > :nth-child(9n + 9) { grid-column: 11; }
+.inv-section.skin, .chest-section.skin { padding: 9px 4px 5px; } .hot-section.skin { margin: 6px 0 0; padding: 5px 4px; }
+.chest-section.skin { padding: 11px 4px 7px; } .chest-section .mc-slot { background-image: var(--well) !important; }
+.hotbar-slot:nth-child(3), .hotbar-slot:nth-child(6) { margin-right: 12px; }
+:is(.inv-section, .hot-section) .mc-slot { background-image: var(--sewn-0) !important; } :is(.inv-section, .hot-section) .mc-slot:nth-child(3n) { background-image: var(--sewn-3) !important; }
+.hotbar-slot { background: var(--sewn-0) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; box-shadow: none; } .hotbar-slot:nth-child(3n) { background-image: var(--sewn-2); } .hotbar-slot:nth-child(3n + 1) { background-image: var(--sewn-4); }
+.hotbar-slot.selected { background-color: transparent; }
+.compact .main-panel { width: calc(9 * var(--slot) + 60px); } .compact .chest-panel { width: calc(9 * var(--slot) + 60px); }
+.compact .inv-section.skin { padding: 8px 4px 4px; } .compact .hot-section.skin { margin-top: 4px; padding: 4px; } .compact .chest-section.skin { padding: 9px 4px 5px; }
+/* things are made on a hide, or on the bench: hollows worn round, a mallet, a wooden plate */
+.craft-main.skin { padding: 10px 14px; gap: 8px; } .kind-table .craft-main.skin { padding: 10px 16px 16px; }
+.craft-main .mc-slot:not(.result) { background-image: var(--spot-hide) !important; } .kind-table .craft-main .mc-slot:not(.result) { background-image: var(--spot-bench) !important; }
+.craft-main .mc-slot.result { background-image: var(--spot-dish) !important; } .craft-main .mc-slot.result.ready { background-image: var(--spot-done) !important; animation: none; box-shadow: none; }
+.craft-tool { width: 32px; height: 32px; flex: none; opacity: 0.55; } .craft-tool .icon { margin: 0 !important; } .craft-tool.ready { opacity: 1; animation: strike 1.1s steps(1) infinite; transform-origin: 80% 90%; }
+@keyframes strike { 0%, 100% { transform: none; } 62% { transform: rotate(-24deg); } 78% { transform: rotate(10deg); } 90% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .craft-tool.ready { animation: none; } }
+/* the kiln: fire in its mouth, the chamber above, the shelf beside it */
+.furnace-area.skin, .furnace-area { display: block; position: relative; width: 320px; height: 148px; margin: 0 auto 8px; padding: 0 !important; }
+.furnace-area > * { position: absolute; } .furnace-area .mc-slot { background-image: none !important; }
+.kiln-room { left: calc(46% - var(--slot) / 2); top: calc(50% - var(--slot) / 2); } .kiln-mouth { left: calc(20% - var(--slot) / 2); bottom: 12px; } .kiln-shelf { left: calc(87.5% - var(--slot) / 2 - 5px); bottom: 28%; } .furnace-area .kiln-shelf .mc-slot { background-image: var(--spot-dish) !important; }
+.kiln-mouth .furnace-flame { position: absolute; left: 50%; bottom: 78%; margin-left: -14px; }
+.furnace-arrow { left: 58%; top: 63%; width: 17%; height: 6px; background: #1a110c; box-shadow: 0 0 0 2px #5c3826; } .furnace-arrow .fill { position: absolute; left: 0; top: 0; height: 100%; width: 0; background: linear-gradient(#ffd27a 2px, #e8742a 2px); }
+.compact .furnace-area { height: 124px; margin-bottom: 4px; }
+/* who carries it, with the plates on both sides */
+.mc-slot > .ghost { opacity: 0.2; filter: grayscale(1) brightness(1.5); } .armor-slot[class*='empty-']:not(.pressing)::before { display: none; }
+.compact .craft-area:has(> .player-preview) { grid-template-columns: auto auto auto auto; gap: 0 3px; justify-content: center; } .compact .craft-area > .player-preview { width: 56px; height: calc(2 * var(--slot)); padding-bottom: 4px; }
+.compact .craft-area > .craft-block { margin-right: 12px; } .compact .craft-main.skin { padding: 6px 10px; gap: 5px; } .compact .kind-table .craft-main.skin { padding: 6px 12px 12px; } .compact .preview-armor { display: none; }
+@media (max-width: 719px) { .hotbar-slot:nth-child(3), .hotbar-slot:nth-child(6) { margin-right: 8px; } .ctr-grid.pockets { --gap: 4px; } }
 
 /* thumbs: wood under every button, a little of the world left to show; lit when held */
 .tb.skin { opacity: 0.95; } .tb.skin.held { filter: brightness(1.35); opacity: 1; } .tb.skin.on { opacity: 1; }

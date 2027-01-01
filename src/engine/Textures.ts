@@ -20,13 +20,14 @@ import { B, hasDef, SHAPED, FENCE_IDS, GATE_IDS, shapeBoxes, SLAB_KINDS, WOOL_CO
 const COLS = 16;
 const ROWS = 64;
 
-import { TILE, Px, hex, shade, mixC, pal, clampI, tileNoise, fbm, rampFill, voronoi, cellAt, type Ctx, type RGB } from './TexturesKit';
+import { TILE, Px, hex, shade, mixC, pal, clampI, tileNoise, fbm, rampFill, voronoi, cellAt, outlinePx, spritePx, type Ctx, type RGB } from './TexturesKit';
 import { STONE_R, planksPx, ringsPx, stonePx } from './TexturesNature';
 import { casingPx, cobblePx, pumpkinSidePx, stoneBricksPx } from './TexturesBuilt';
 import { CROP_TILES } from './TexturesCrops';
 import { MATERIAL_TILES, OAK_R, OAK_SEAM, CRIMSON_R, CRIMSON_SEAM, WARPED_R, WARPED_SEAM, dyedWoolPx } from './TexturesTiles';
 import { VARIETY, altName } from './TileVariety';
 import { paintBoat, MOB_OCCUPANTS } from './mobs/sprites';
+import { MADE } from './TexturesMade';
 import { PET_ITEM_PAINTERS } from './pets/sprites';
 import { FOLK_PAINTERS } from '../rifts/folk/sprites';
 import { BED_BOXES } from './pets/bed';
@@ -579,39 +580,6 @@ for (let stage = 0; stage < 10; stage++) {
 // ---------------------------------------------------------------------------
 // Item sprites (16x16 pixel maps)
 // ---------------------------------------------------------------------------
-
-/** Paint rows + palette into a Px ('.' / ' ' / unknown chars stay clear). */
-function spritePx(rows: string[], colors: Record<string, string>, into = new Px()): Px {
-  for (let y = 0; y < rows.length; y++) {
-    for (let x = 0; x < rows[y].length; x++) {
-      const col = colors[rows[y][x]];
-      if (col) into.set(x, y, col);
-    }
-  }
-  return into;
-}
-
-/**
- * Vanilla-style item outline: every clear pixel touching paint (4-way) takes
- * a deep shade of the paint it borders, so outlines keep the item's hue
- * (dark teal round diamond, dark brown round wood) instead of flat black.
- */
-function outlinePx(p: Px, k = 0.3): Px {
-  const src = p.copy();
-  for (let y = 0; y < TILE; y++) {
-    for (let x = 0; x < TILE; x++) {
-      if (src.a(x, y) > 0) continue;
-      let r = 0, g = 0, b = 0, n = 0;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nx = x + dx, ny = y + dy;
-        if (nx < 0 || ny < 0 || nx > 15 || ny > 15 || src.a(nx, ny) === 0) continue;
-        const c = src.get(nx, ny); r += c[0]; g += c[1]; b += c[2]; n++;
-      }
-      if (n) p.set(x, y, [r / n * k, g / n * k, b / n * k]);
-    }
-  }
-  return p;
-}
 
 /**
  * Build a sprite in diagonal tool space: a = x - y runs along the handle
@@ -3531,3 +3499,6 @@ for (const [name, path, kind, tint] of WORLD_PACK) if (!PACK_MAP[name]) PACK_MAP
 
 /** how many tiles there are, and how many the picture has room for (tests/logic) */
 export const tileCount = (): [number, number] => [Object.keys(TILE_PAINTERS).filter((n) => !n.startsWith('crack_')).length, COLS * ROWS];
+
+// what the traveller's bag holds looks the way TexturesMade.ts makes it
+for (const k of Object.keys(MADE)) if (ITEM_PAINTERS[k]) ITEM_PAINTERS[k] = MADE[k]; else throw new Error(`No item ${k}`);

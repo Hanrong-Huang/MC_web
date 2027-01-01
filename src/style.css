@@ -192,10 +192,6 @@ html.touch-ui .mc-slot:not(.pressing, .drop-to, .spread):hover::after, html.touc
 
 /* faint silhouettes in empty armor slots */
 .armor-slot[class*='empty-']:not(.pressing)::before { content: ''; position: absolute; inset: 7px; background: rgba(184,168,142,0.24); }
-.armor-slot.empty-0::before { clip-path: polygon(10% 25%, 90% 25%, 90% 80%, 68% 80%, 68% 55%, 32% 55%, 32% 80%, 10% 80%); }
-.armor-slot.empty-1::before { clip-path: polygon(0 12%, 30% 12%, 38% 26%, 62% 26%, 70% 12%, 100% 12%, 100% 42%, 80% 42%, 80% 95%, 20% 95%, 20% 42%, 0 42%); }
-.armor-slot.empty-2::before { clip-path: polygon(15% 8%, 85% 8%, 85% 95%, 58% 95%, 55% 40%, 45% 40%, 42% 95%, 15% 95%); }
-.armor-slot.empty-3::before { clip-path: polygon(8% 30%, 38% 30%, 38% 62%, 62% 62%, 62% 30%, 92% 30%, 96% 88%, 4% 88%); }
 
 .gui-arrow {
   width: 36px; height: 26px; flex: none; position: relative; background: var(--wood-4);
@@ -758,11 +754,11 @@ html:not(.touch-ui) #app.has-minimap #explorer-map { top: calc(78px + var(--map,
 .chest-panel .ctr-header { min-height: 40px; }
 .compact .kind-chest:has(.chest-panel) { height: auto; margin: auto 0; }
 .compact .trade-list { max-height: calc(100vh - 240px); min-height: 60px; }
-@media (max-height: 355px) { #container-screen.compact:has(.chest-panel) { --slot: min(40px, calc((100vw - var(--sl) - var(--sr) - 46px) / 18)); } }
+@media (max-height: 355px) { #container-screen.compact:has(.chest-panel) { --slot: min(40px, calc((100vw - var(--sl) - var(--sr) - 110px) / 18)); } }
 @media (max-width: 680px) { .compact .craft-area { gap: 6px; } .compact .gui-arrow:not(.small) { width: 20px; } .compact .craft-main { gap: 3px; } }
 
 /* tablets, and phones held upright */
-html.touch-ui #container-screen:not(.compact) { --slot: min(46px, calc((100vw - 50px) / 9 / var(--gui))); }
+html.touch-ui #container-screen:not(.compact) { --slot: min(46px, calc((100vw - 84px) / 9 / var(--gui))); }
 html.touch-ui #container-screen:not(.compact) .palette-panel { height: min(520px, calc((100vh - 16px) / var(--gui))); }
 @media (max-width: 760px) {
   .ctr-wrap { flex-wrap: wrap; }
@@ -779,7 +775,7 @@ html.touch-ui #container-screen:not(.compact) .palette-panel { height: min(520px
   html.touch-ui #container-screen:not(.compact) :is(.panel-title, .recipe-count) { font-size: calc(16px / var(--gui)); }
   html.touch-ui #container-screen:not(.compact) :is(.ctr-label, .recipe-hint, .recipe-needs, .recipe-status, .trade-uses, .recipe-empty) { font-size: calc(var(--small, 12px) / var(--gui)); }
   html.touch-ui #container-screen:not(.compact) .recipe-search::placeholder { font-size: calc(var(--small, 13px) / var(--gui)); }
-  html.touch-ui #container-screen:not(.compact) { --slot: min(58px, calc((100vw - 50px) / 9 / var(--gui))); }
+  html.touch-ui #container-screen:not(.compact) { --slot: min(58px, calc((100vw - 78px) / 9 / var(--gui))); }
   #container-screen:not(.compact) .side-panel, html.touch-ui #container-screen:not(.compact) .palette-panel {
     height: clamp(260px, calc((100vh - 24px - var(--st) - var(--sb)) / var(--gui) - 8 * var(--slot) - 152px), 620px);
   }
