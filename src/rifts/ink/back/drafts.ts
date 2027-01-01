@@ -47,7 +47,7 @@ export class Drafts implements RiftBoss {
 
   constructor(private lv: Back) {
     for (let i = 0; i < 3; i++) {
-      const size = 0.62 - i * 0.05, body = new Body(lv.host, size);
+      const size = 0.62 - i * 0.05, body = new Body(lv.host, size, false, true);
       body.legs = i !== 0; body.plain = true;
       this.list.push({ body, bit: null, i, hp: 0, max: 1, state: 'off', t: 0, x: 0, y: -100, z: WALK, dir: 1, size, seed: i * 2.1, pit: false, hit: 0, got: 0, to: 0 });
     }

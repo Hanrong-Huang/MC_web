@@ -1,8 +1,9 @@
 // The Ink Dragon's body: one long tube bent along a row of points, all in the
-// vertex shader; the fragment shader draws it, as bare paper with ink lines, or
-// in its pigments where ink has reached it. Head and claws are block models.
+// vertex shader; the fragment shader draws it, in one wash of ink from a wet
+// black back to a bare belly, or in its pigments where ink has reached it. Head and claws are block models.
 
 import * as THREE from 'three';
+import { LIT, P, particles } from '../../engine/gfx/Particles';
 import { bake, instantiate, Kit, type Built3, type Paint } from '../../engine/mobs/rig';
 import { SIDES, type Model } from '../../engine/mobs/parts';
 import type { Run } from '../run/Run';
@@ -37,6 +38,7 @@ void main() {
 const FRAG = /* glsl */ `
 uniform float uFade;
 uniform float uBlack;
+uniform float uWash; // painted in washes (0: only its lines)
 varying vec3 vN; varying vec3 vE; varying vec4 vA; varying float vK;
 ${INK_GLSL}
 void main() {
@@ -48,7 +50,7 @@ void main() {
     float tooth = abs(fract(s * 1.25) - 0.5) * 2.0;
     if (r > 0.45 + 0.55 * tooth) discard;
     ink = max(smoothstep(0.72, 0.9, r / (0.45 + 0.55 * tooth)), smoothstep(0.8, 0.95, tooth) * 0.6);
-    paper = PAPER * 0.95; pig = mix(vec3(0.62, 0.07, 0.03), vec3(0.9, 0.34, 0.06), r);
+    paper = mix(PAPER * 0.95, SOOT * 1.5, uWash * (0.98 - 0.2 * r * r)); pig = mix(vec3(0.62, 0.07, 0.03), vec3(0.9, 0.34, 0.06), r);
   } else {
     float edge = 1.0 - abs(dot(normalize(vN), normalize(vE)));
     float a = abs(r - 0.5) * 2.0; // 0 belly .. 1 back
@@ -58,6 +60,18 @@ void main() {
     float plate = smoothstep(0.82, 0.96, fract(s * 2.0)), belly = 1.0 - smoothstep(0.26, 0.33, a);
     ink = max(smoothstep(0.62, 0.86, edge), mix(arc * 0.55, plate * 0.6, belly));
     paper = PAPER * (1.0 - 0.12 * (1.0 - a));
+    if (uWash > 0.5) {
+      // the brush goes along it: wettest on the back and at the neck, running out of ink towards the tail
+      float way = s / ${((NODES - 1) * GAP).toFixed(2)}, g = inkGrain(vec2(s * 0.55, r * 9.0)), hair = 0.5 + 0.5 * sin(r * 83.0 + sin(s * 0.9) * 2.0 + g * 2.0);
+      float wet = smoothstep(0.14, 0.64, a + 0.12 * g + 0.16 * (1.0 - smoothstep(0.0, 0.22, way)));
+      float dry = smoothstep(0.55, 1.0, way);
+      if (hair < (way - 0.9) * 9.0) discard;
+      wet *= 1.0 - 0.75 * dry * smoothstep(0.35, 0.8, hair);
+      paper = mix(paper, SOOT, wet * (0.9 + 0.09 * a));
+      // where it is black the scales are what the brush left out
+      float left = arc * (1.0 - belly) * smoothstep(0.45, 0.8, wet);
+      paper = mix(paper, PAPER * 0.5, left * 0.26); ink *= 1.0 - 0.8 * smoothstep(0.45, 0.8, wet);
+    }
     pig = mix(mix(vec3(0.10, 0.42, 0.33), vec3(0.045, 0.21, 0.34), a), vec3(0.86, 0.6, 0.22), belly) * (0.75 + 0.35 * a + 0.25 * (1.0 - scale));
   }
   if (uInkBack > 0.5) { paper *= CHALK / PAPER; pig = SILK * 0.35; }
@@ -122,8 +136,9 @@ export class Body {
   plain = false;
   headColour = 0;
   private t = 0;
+  private drip = 0;
 
-  constructor(private run: Run, readonly size = 1, readonly black = false) {
+  constructor(private run: Run, readonly size = 1, readonly black = false, lines = false) {
     this.at = new Float32Array(NODES * 3);
     for (let i = 0; i < NODES; i++) this.pts.push(new THREE.Vector4(0, -200, 0, size * thick(i)));
     const p: number[] = [], idx: number[] = [], n = SIDESN + 1;
@@ -134,13 +149,13 @@ export class Body {
     for (let i = 0; i < RINGS; i++) idx.push(o + i * 2, o + i * 2 + 1, o + i * 2 + 2, o + i * 2 + 2, o + i * 2 + 1, o + i * 2 + 3);
     const g = this.geo = new THREE.BufferGeometry();
     g.setAttribute('aAt', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('position', g.attributes.aAt); g.setIndex(idx);
-    this.mat = new THREE.ShaderMaterial({ uniforms: { ...INK_U, uP: { value: this.pts }, uC: { value: this.colour }, uFade: { value: 1 }, uBlack: { value: black ? 1 : 0 } }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
+    this.mat = new THREE.ShaderMaterial({ uniforms: { ...INK_U, uP: { value: this.pts }, uC: { value: this.colour }, uFade: { value: 1 }, uBlack: { value: black ? 1 : 0 }, uWash: { value: black || lines ? 0 : 1 } }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
     const m = new THREE.Mesh(g, this.mat); m.frustumCulled = false;
     this.root.add(m);
     const dark = { skin: '#26252b', jaw: '#36343c', mane: '#131217', horn: '#8f897c', eye: true };
-    this.heads = black ? [make(headModel(dark))] : [make(headModel({ skin: PAPER, jaw: '#e3d8bd', mane: '#cbbfa2', horn: '#e6dcc4', eye: false })), make(headModel({ skin: '#2f8f86', jaw: '#e2b04a', mane: '#c9402a', horn: '#e9c878', eye: true }))];
+    this.heads = black ? [make(headModel(dark))] : [make(headModel(lines ? { skin: PAPER, jaw: '#e3d8bd', mane: '#cbbfa2', horn: '#e6dcc4', eye: false } : { skin: '#2b2a30', jaw: '#8d8676', mane: '#151419', horn: '#9a917d', eye: false })), make(headModel({ skin: '#2f8f86', jaw: '#e2b04a', mane: '#c9402a', horn: '#e9c878', eye: true }))];
     for (const h of this.heads) { h.group.scale.setScalar(1.5 * size); this.root.add(h.group); }
-    for (const [node, side] of [[7, 1], [7, -1], [19, 1], [19, -1]]) { const b = black ? [make(clawModel('#26252b', '#8f897c'))] : [make(clawModel(PAPER, '#e3d8bd')), make(clawModel('#2f8f86', '#e2b04a'))]; for (const q of b) { q.group.scale.setScalar(1.25 * size); this.root.add(q.group); } this.claws.push({ b, node, side }); }
+    for (const [node, side] of [[7, 1], [7, -1], [19, 1], [19, -1]]) { const b = black ? [make(clawModel('#26252b', '#8f897c'))] : [make(lines ? clawModel(PAPER, '#e3d8bd') : clawModel('#2b2a30', '#151419')), make(clawModel('#2f8f86', '#e2b04a'))]; for (const q of b) { q.group.scale.setScalar(1.25 * size); this.root.add(q.group); } this.claws.push({ b, node, side }); }
     run.scene.add(this.root);
   }
   set fade(k: number) { this.mat.uniforms.uFade.value = k; for (const h of this.heads) h.group.visible = false; if (k < 0.99) for (const c of this.claws) for (const b of c.b) b.group.visible = false; }
@@ -161,6 +176,11 @@ export class Body {
       h.joints.jaw.rotation.x = h.joints.jaw.r0.x - this.jaw * 0.6;
       for (const s of [-1, 1]) { const w = h.joints[`whisk${s}`]; w.rotation.y = w.r0.y + Math.sin(this.t * 2.6 + s) * 0.18; w.rotation.x = w.r0.x + Math.sin(this.t * 2.1 + s * 2) * 0.16; }
     });
+    // a little ink comes off the end of its tail and hangs there, thinning
+    if (this.size === 1 && !this.black && this.root.visible && this.colour[NODES - 1] < 0.5 && dt > 0 && (this.drip -= dt) < 0 && particles.room(0.7)) {
+      this.drip = 0.07; const i = (NODES - 1 - Math.floor(Math.random() * 3)) * 3;
+      particles.add({ kind: P.INK, x: a[i], y: a[i + 1], z: a[i + 2], vx: (Math.random() - 0.5) * 0.6, vy: -0.25, life: 0.9, size: 0.3, grow: 0.25, r: 0.04, g: 0.04, b: 0.05, a: 0.42, drag: 1.5, lit: LIT.SELF, inT: 0.05, outT: 0.8 });
+    }
     for (const c of this.claws) {
       const n = c.node, x = a[(n - 1) * 3] - a[(n + 1) * 3], y = a[(n - 1) * 3 + 1] - a[(n + 1) * 3 + 1], z = a[(n - 1) * 3 + 2] - a[(n + 1) * 3 + 2], l = Math.hypot(x, z) || 1, on = this.colour[n] > 0.5 && !this.plain ? 1 : 0;
       c.b.forEach((b, i) => {
