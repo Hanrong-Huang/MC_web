@@ -39,12 +39,21 @@ export const SCENES: Record<string, Scene> = {
     for (let x = 0; x < 9; x++) for (let z = 0; z < 7; z++) if ((x * 5 + z * 3) % 7 !== 0 || x < 5) s.b(x < 5 ? 'grass_block' : x < 7 ? 'dirt' : 'white_wool', x, 0, z);
     s.b('oak_log', 1, 1, 1, 1, 3, 1); s.b('oak_leaves', 0, 4, 0, 2, 5, 2); s.b('oak_planks', 3, 1, 3, 5, 1, 5); s.b('oak_planks', 3, 2, 3, 3, 2, 5); s.b('oak_planks', 4, 2, 3); s.b('red_wool', 7, 3, 2); s.b('yellow_wool', 8, 5, 4); s.b('blue_wool', 6, 4, 6); } },
 
-  'nether:glass': { make: (s) => {
-    s.disc('glass_sand', 0, 6.2); s.disc('cinderstone', -1, 5);
-    [[-4, -2, 6, 0], [-1, -4, 9, 1], [2, -2, 5, 2], [4, 1, 7, 3], [-2, 2, 3, 4], [1, 3, 4, 0], [-4, 2, 5, 3]].forEach(([x, z, h, n]) => s.b(`singing_glass_${n}`, x, 1, z, x, h, z)); s.b('tide_glass_ore', 3, 1, 4); } },
+  'nether:glass': { yaw: 0.5, pitch: 0.24, make: (s) => { // the coil, side on, and rings over the floor before it
+    for (let x = -8; x <= 8; x++) for (let z = -3; z <= 7; z++) if (Math.hypot(x, z - 1) < 8.4) { const r = Math.round(Math.hypot(x + 1, z - 4)); s.b(r === 2 || r === 5 ? 'ear_shell_rib' : 'listening_glass', x, 0, z); }
+    for (let h = 0; h <= 12; h++) for (let u = -6; u <= 6; u++) {
+      const q = Math.hypot(u, h - 6), t = ((Math.atan2(h - 6, u) + 17.1) % 6.283) / 6.283, w = (6.2 - q) / 2.45 - t * 0.95;
+      if (q < 6.4 - t * 1.9) s.b(q < 0.8 || Math.abs(w - Math.floor(w) - 0.42) < 0.21 ? 'ear_line' : 'ear_shell', u, h + 1, -2);
+    }
+    for (const [x, z, h, n] of [[-6, 2, 3, 1], [6, 1, 5, 3], [5, 3, 2, 0]]) s.b(`singing_glass_${n}`, x, 1, z, x, h, z); } },
   'nether:hearth': { make: (s) => {
     s.disc('hearth_soil', 0, 6); s.disc('cinderstone', -1, 5);
-    for (const [x, z, h] of [[-3, -1, 7], [2, -3, 9], [2, 3, 5]]) { s.b('hearthwood', x, 1, z, x + 1, h, z + 1); s.disc('hearth_crown', h, 2.3, x + 0.5, z + 0.5); s.b('hearth_vent', x, h + 1, z, x + 1, h + 1, z + 1); }
+    // two sacs on their twigs, and a mouth in the ground
+    for (const [x, z, h, r] of [[-3, -2, 4, 2], [2, 1, 6, 2]]) {
+      for (let y = 0; y < 5; y++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { const w = [1.6, 2.3, 2.3, 2, 1.2][y], q = Math.hypot(i, j); if (q <= w && (q > w - 1.1 || y === 4)) s.b(i === 0 || j === 0 || y === 4 ? 'sac_rib' : 'breath_sac', x + i, h + y, z + j); }
+      s.b('breathwood', x, h + 5, z, x, 12, z);
+    }
+    s.b('hearth_vent', -3, 0, -2); for (const [x, z] of [[-4, -2], [-2, -2], [-3, -1], [-3, -3]]) s.b('sac_rib', x, 1, z);
     for (const [x, z] of [[-4, 3], [0, 1], [4, 0], [-1, 4]]) s.p('embergrass', x, 1, z); } },
   'nether:glowmoss': { make: (s) => {
     s.disc('lava_crust', 0, 6.4); s.disc('glowmoss', 0, 4.2, -2, -1); s.disc('lava', -1, 6.4); s.b('glowmoss', 4, 0, 3, 5, 0, 4);
@@ -54,8 +63,10 @@ export const SCENES: Record<string, Scene> = {
     s.b('ash_soil', -7, 0, -3, 7, 0, 3); for (let x = -6; x <= 5; x++) s.b('giant_bone', x, 6 + Math.round(1.4 * Math.sin((x + 6) / 11 * 3.14)), 0);
     for (const x of [-6, -3, 0, 3]) for (const q of [-1, 1]) { s.b('giant_bone', x, 6, q); s.b('giant_bone', x, 5, q * 2, x, 6, q * 2); s.b('giant_bone', x, 1, q * 3, x, 4, q * 3); }
     s.b('giant_bone', 5, 2, -1, 8, 5, 1); s.b('giant_bone', 6, 1, -1, 8, 1, 1); s.b('singing_glass_1', -2, 3, 0, -1, 4, 0); } },
-  'nether:upflow': { yaw: 0.6, pitch: 0.3, make: (s) => {
-    s.b('column_rock', 0, 0, 0, 9, 7, 1); s.b('column_rock', 0, 0, 2, 2, 5, 3); s.b('column_rock', 7, 0, 2, 9, 9, 3); s.b('column_rock', 8, 9, 0, 9, 10, 1); s.b('upflow', 4, 0, 2, 5, 9, 2); s.b('lava', 0, 0, 4, 9, 0, 6); s.b('lava', 3, 0, 3, 6, 0, 3); s.b('forge_brick', 1, 10, 4, 4, 10, 6); s.b('column_rock', 2, 8, 5, 3, 9, 5); s.b('forge_brick', 1, 11, 4, 1, 13, 4); } },
+  'nether:upflow': { yaw: 0.45, pitch: 0.16, make: (s) => { // a black cliff, the fire forking up it from a gutter
+    for (let x = -7; x <= 7; x++) s.b('column_rock', x, 0, -3, x, 11 - Math.round(Math.abs(x) * 0.45 + (x & 1)), -1);
+    for (const [x0, y0, x1, y1] of [[0, 0, 0, 4], [1, 3, 1, 7], [0, 6, 0, 10], [-1, 4, -1, 5], [-2, 5, -2, 7], [-3, 7, -3, 9], [-4, 6, -5, 6], [2, 6, 3, 6], [4, 6, 4, 8], [5, 8, 5, 8], [2, 3, 3, 3], [4, 3, 4, 4]]) s.b('fire_vein', x0, y0, -1, x1, y1, -1);
+    s.b('column_rock', -1, 0, 0, 1, 0, 5); s.b('fire_vein', 0, 0, 0, 0, 0, 5); s.b('lava', -7, -1, 3, 7, -1, 7); } },
 
   'echo:city': { yaw: 0.6, pitch: -0.12, make: (s) => {
     s.disc('grass_block', 9, 6); s.disc('stone', 10, 4.6); s.disc('stone', 11, 3); house(s, -3, 8, -1, 3, 3, 2, 'oak_planks', 'roof_tiles', -1); house(s, 1, 8, -2, 3, 3, 3, 'white_wool', 'celadon_tiles', -1); s.b('paper_lantern', 0, 7, 3, 0, 8, 3); s.b('oak_leaves', -5, 6, 1, -4, 7, 2); s.b('oak_log', -4, 8, 1); } },

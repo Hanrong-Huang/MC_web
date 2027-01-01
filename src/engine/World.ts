@@ -14,6 +14,7 @@ import type { BlockData } from './Chunk';
 import { CellMap, CellSet } from './CellMap';
 import { REDSTONE_LUT, redstoneCells } from './RedstoneCells';
 import { N, HIGH_Y } from './nether/ids';
+import { LandGen, type Body } from './nether/LandGen';
 import { Tide } from './nether/tide';
 import { lidsOf, type EchoPlan } from '../echoes/plan';
 import type { Lent } from '../echoes/midnight';
@@ -121,7 +122,7 @@ const FLUID_WASHABLE = new Set<number>([
 
 const SIDES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const;
 const WILD_LIGHTS = new Set<number>([B.LAVA, B.FIRE, B.MAGMA, B.PORTAL, B.GLOW_LICHEN, B.GLOW_BERRY_VINES, B.AMETHYST_CLUSTER, B.SEA_PICKLE,
-  N.UPFLOW, N.CRUST, N.TIDE_GLASS_ORE, N.GLASS_CRACKED, N.GLOWCAP, N.HEARTH_VENT, N.HEARTH_CROWN, N.GLASS_0, N.GLASS_1, N.GLASS_2, N.GLASS_3, N.GLASS_4]);
+  N.UPFLOW, N.CRUST, N.TIDE_GLASS_ORE, N.GLASS_CRACKED, N.GLOWCAP, N.HEARTH_VENT, N.HEARTH_CROWN, N.SAC, N.VEIN, N.EAR_LINE, N.PRINT, N.GLASS_0, N.GLASS_1, N.GLASS_2, N.GLASS_3, N.GLASS_4]);
 export type Dimension = 'overworld' | 'nether';
 /** Everything a dimension keeps while you are in the other one. */
 export interface DimData {
@@ -1211,6 +1212,7 @@ export class World {
         const w = new Worker(new URL('./gen-worker.ts', import.meta.url), { type: 'module' });
         w.postMessage({ type: 'init', seed: this.seed, genV: this.generator.genV });
         if (this.generator.echo) w.postMessage({ type: 'echo', plan: this.generator.echo });
+        if (this.generator.nether instanceof LandGen) w.postMessage({ type: 'body', body: this.generator.nether.body });
         w.onmessage = (e: MessageEvent) => { if (e.data?.type === 'done') this.onGenDone(e.data.res as GenResult); };
         w.onerror = () => this.dropGenWorkers();
         pool.push(w);
@@ -1348,6 +1350,28 @@ export class World {
     for (const r of this.arrived) this.queued.delete(chunkKey(r.cx, r.cz));
     this.genInFlight.clear(); this.arrived.length = 0;
     this.rescan = true;
+  }
+  /** How the parts of the Nether are now (nether/wood.ts, cliffs.ts): the workers hear
+   *  of it. Land that is there already is mended in place, or with `anew` made again. */
+  setBody(b: Partial<Body>, anew = false): void {
+    const land = this.generator.nether;
+    if (!(land instanceof LandGen)) return;
+    land.body = { ...land.body, ...b };
+    if (this.genWorkers) for (const w of this.genWorkers) w.postMessage({ type: 'body', body: land.body });
+    this.dropSpares();
+    if (this.dimension !== 'nether') return;
+    for (const key of this.genInFlight.keys()) this.queued.delete(key);
+    for (const r of this.arrived) this.queued.delete(chunkKey(r.cx, r.cz));
+    this.genInFlight.clear(); this.arrived.length = 0;
+    this.rescan = true;
+    if (!anew) return;
+    this.stashModified();
+    for (const c of this.chunks.values()) { this.forgetFlow(c); this.onChunkRemoved(c.key); }
+    this.chunks.clear();
+    this.grid.fill(undefined); this.gridClash = false;
+    this.cacheCx = NaN; this.cacheChunk = undefined;
+    this.dirtySet.clear(); this.queued.clear(); this.genQueue.length = 0;
+    this.clearFluidQueues();
   }
   /** Draw into a chunk that is there already, without it counting as changed. */
   redraw(cx: number, cz: number, draw: (c: Chunk) => void): void {

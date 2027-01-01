@@ -39,7 +39,6 @@ import { Veil, type VeilLook } from './ui/Veil';
 import { buildRigged, warmMobs } from './engine/mobs/registry';
 import { rollVariant } from './engine/MobModels';
 import { chunkKey, CX, CY, CZ } from './engine/Chunk';
-import { changeLook, LOOK } from './looks';
 import { isLiquid, allDefs, B, I, GRAVITY_BLOCKS, FLOOR_BLOCKS, SELF_STACKING, HANGING_PLANTS, def, hasDef, isSolid, mobLabel, CAPTURABLE, ID_LIMIT, canHarvest } from './engine/Blocks';
 import { Canopy, isLog, leafDrops, orphanLeaves } from './engine/Canopy';
 import { LEAF_BLOCKS, SHAPED, META_BLOCKS, FENCE_IDS, GATE_IDS, VINE_BLOCKS, vineDrops, shapeBoxes, connectsTo, isWet, plantSupported } from './engine/Blocks';
@@ -195,7 +194,7 @@ export class Game {
   private saveOff = false;
   /** the world for trying the paired abilities in (Trial.ts; only in builds made for that) */
   private trying = false;
-  private trial: import('./Trial').Trial | import('./BeastTrial').BeastTrial | null = null;
+  private trial: { update(dt: number): void; dispose(): void; toggle?(): void } | null = null;
   private hiddenAt = -1e9;
   private weather!: Weather;
   private adv = new AdvancementTracker();
@@ -295,7 +294,7 @@ export class Game {
     /** the Speed Test runs in this world, which is never saved */
     private bench: Bench | null = null) {
     this.app = app;
-    this.trying = import.meta.env.VITE_TRY ? slot.startsWith('try:') : false;
+    this.trying = import.meta.env.VITE_TRY ? !!slot?.startsWith('try:') : false;
     this.saveOff = !!bench || this.trying;
     this.net = net;
     this.chat = new Chat(app.root);
@@ -355,7 +354,7 @@ export class Game {
     this.entities.onIgnite = (x, y, z) => { this.fire.ignite(x, y, z); }; // blaze fireballs
     this.nether = new NetherController({
       world: this.world, player: this.player, renderer: this.renderer, audio: this.audio, entities: this.entities,
-      toast: (text) => this.hud.toast(text), unlock: (id) => this.adv.unlock(id), clearBedSpawn: () => { this.spawnPoint = null; },
+      online: !!net, toast: (text) => this.hud.toast(text), unlock: (id) => this.adv.unlock(id), clearBedSpawn: () => { this.spawnPoint = null; },
     }, app.root);
     const band = this.band = net ? new Band({ get id() { return net.id; }, get open() { return net.open; }, name: net.name, send: (x) => net.send(x, true) }) : null;
     const homes = this.homes = net ? new LandSync(net) : null;
@@ -433,7 +432,7 @@ export class Game {
     this.catchCard = new CatchCard(app.root, this.atlas, this.entities.pets, (t) => this.hud.toast(t), this.pictures, this.audio);
     this.entities.pets.onCaught = (pet, fresh, boss) => this.catchCard.show({ pet, fresh, boss });
     const pets = this.entities.pets;
-    pets.placeNow = () => (this.rifts?.run ? RIFT_NAMES[this.rifts.run.id] : this.world.dimension === 'nether' ? 'Nether' : placeName(this.world.generator.biomeLabel(Math.floor(this.player.pos.x), Math.floor(this.player.pos.z))));
+    pets.placeNow = () => (this.rifts?.run ? RIFT_NAMES[this.rifts.run.id] : this.world.dimension === 'nether' ? 'The Hearth' : placeName(this.world.generator.biomeLabel(Math.floor(this.player.pos.x), Math.floor(this.player.pos.z))));
     pets.onHeld = (sp) => { if (hasCard(sp)) { this.pictures.ask('face', sp, 0, false, () => {}, true); this.pictures.ask('orb', sp, 0, false, () => {}); } };
     // (a shared world counts no days: there a present may come once in the time a day takes)
     pets.clock = () => (this.net ? Math.floor(Date.now() / (DAY_LENGTH * 1000)) : Math.floor(this.worldDays)) + this.dayTime;
@@ -639,6 +638,7 @@ export class Game {
       },
       throwItem: (id, x, y, z, dx, dy, dz) => { if (!this.rifts?.locked()) this.throwables.throw(id, x, y, z, dx, dy, dz); },
       lightPortal: (x, y, z) => this.nether.tryLight(x, y, z),
+      relightPortal: (x, y, z) => this.nether.relight(x, y, z),
       useAnchor: (x, y, z, held) => this.nether.useAnchor(x, y, z, held, this.player.mode === 'creative'),
     });
 
@@ -880,7 +880,7 @@ export class Game {
     };
     net.follow(() => (this.state === 'loading' ? null : this.makePose()));
     this.chat.add(null, m('Connected to "{world}" as {name} — {n} online. Press {key} to chat.', { world: w.world, name: w.name, n: w.players.length + 1, key: keyMsg(bindingFor('chat')) }));
-    if (!this.gates.stands) this.chat.add(null, m('This world is older than the rifts. Their gates are only lights here, find them on the map ({key}). A new world has the stone gates and the new Nether.', { key: keyMsg(bindingFor('map')) }));
+    if (!this.gates.stands) this.chat.add(null, m('This world is older than the rifts. Their gates are only lights here, find them on the map ({key}). A new world has the stone gates and the Hearth below.', { key: keyMsg(bindingFor('map')) }));
     net.listen((m) => this.onNet(m));
     this.netGame.onBack = (fresh) => { this.band?.back(fresh); this.homes?.lost(); this.softSave = true; this.autosaveT = Math.max(this.autosaveT, AUTOSAVE_SECONDS - 3); };
     this.netGame.greet();
@@ -1169,7 +1169,7 @@ export class Game {
     if (this.state === 'container') this.dismissContainer(true);
     const to = this.nether.destination();
     this.nether.crossing = true;
-    void this.jump(to, () => this.nether.travel(), 'portal', 0.3, 0.7).finally(() => { this.nether.crossing = false; });
+    void this.jump(to, () => this.capture(() => this.nether.travel()), 'portal', 0.3, 0.7).finally(() => { this.nether.crossing = false; });
   }
 
   /** Move the player (switching dimension if needed). Without a y, land on
@@ -1326,11 +1326,11 @@ export class Game {
   private marksIn = '';
 
   private playerListRows(): { title: string; rows: { name: string; you?: boolean; note?: string }[] } {
-    const me = { name: this.net ? this.net.name : t('You'), you: true, note: this.world.dimension === 'nether' ? t('Nether') : '' };
+    const me = { name: this.net ? this.net.name : t('You'), you: true, note: this.world.dimension === 'nether' ? t('The Hearth') : '' };
     if (!this.net || !this.remotes) return { title: t('Single player'), rows: [me] };
     const rows = [me, ...this.remotes.list().map((r) => ({
       name: r.name,
-      note: r.pose ? (r.pose.rift ? t('In a rift') : r.pose.dim === 'nether' ? t('Nether') : t('{n} m', { n: Math.round(Math.hypot(r.pose.x - this.player.pos.x, r.pose.z - this.player.pos.z)) })) : '',
+      note: r.pose ? (r.pose.rift ? t('In a rift') : r.pose.dim === 'nether' ? t('The Hearth') : t('{n} m', { n: Math.round(Math.hypot(r.pose.x - this.player.pos.x, r.pose.z - this.player.pos.z)) })) : '',
     }))];
     return { title: t('{world} — {n} online', { world: this.net.welcome.world, n: rows.length }), rows };
   }
@@ -1338,7 +1338,7 @@ export class Game {
   // --- boot -------------------------------------------------------------------
 
   private async pregenerate(): Promise<void> {
-    this.hud.showLoading(t(this.world.dimension === 'nether' ? 'Entering the Nether' : 'Generating world'));
+    this.hud.showLoading(t(this.world.dimension === 'nether' ? 'Going down to the Hearth' : 'Generating world'));
     const px = this.player.pos.x, pz = this.player.pos.z;
     // the loading diorama samples real spawn terrain as each chunk arrives
     this.hud.setLoadingTerrain(px, pz, Math.floor(this.player.pos.y) - 1, (wx, wz) => this.sampleLoadColumn(wx, wz));
@@ -1380,16 +1380,22 @@ export class Game {
     // touch: the next lifted finger goes fullscreen again (if the setting is on);
     // iPhone Safari has no fullscreen for pages — point at Add to Home Screen
     if (import.meta.env.VITE_TRY && this.trying) {
-      const base = { root: this.app.root, world: this.world, player: this.player, entities: this.entities, setTime: (t: number) => { this.dayTime = t; } };
-      if (this.slot === 'try:beasts') {
-        const { BeastTrial } = await import('./BeastTrial');
+      const land = this.nether.land, part = this.slot.slice(4);
+      if (land && /^(wood|cliff|ear|bed|seed|home)$/.test(part)) {
+        const { TrialBody } = await import('./TrialBody');
         if (this.disposed) return;
-        this.trial = new BeastTrial(base, (Number(/[#&]at=(\d+)/.exec(location.hash)?.[1]) || 1) - 1);
-      } else {
-        const { Trial } = await import('./Trial');
-        if (this.disposed) return;
-        this.trial = new Trial({ ...base, abilities: this.abilities!, course: this.course! });
+        this.trial = new TrialBody({ toast: (x) => this.hud.toast(x), world: this.world, player: this.player, land, go: (x, y, z, dim) => this.jump({ dim, x, z }, () => this.teleportTo(x, y, z, dim)) }, part as 'wood');
       }
+      if (part === 'hearth') { const { TrialHearth } = await import('./TrialHearth'); if (this.disposed) return; this.trial = new TrialHearth({ world: this.world, player: this.player }); }
+      if (part === 'beasts') {
+        const { BeastTrial } = await import('./BeastTrial'); if (this.disposed) return;
+        this.trial = new BeastTrial({ root: this.app.root, world: this.world, player: this.player, entities: this.entities, setTime: (t) => { this.dayTime = t; } }, (Number(/[#&]at=(\d+)/.exec(location.hash)?.[1]) || 1) - 1);
+      }
+      const kind = this.slot === 'try:web' ? 'web' : this.slot === 'try:tide' ? 'tide' : null;
+      const Trial = kind || this.trial ? null : (await import('./Trial')).Trial, Watch = kind ? (await import('./TrialWeb')).TrialWeb : null;
+      if (this.disposed) return;
+      if (Watch) this.trial = new Watch({ root: this.app.root, world: this.world, player: this.player, entities: this.entities, setTime: (t) => { this.dayTime = t; }, go: (x, y, z, dim) => this.jump({ dim, x, z }, () => this.teleportTo(x, y, z, dim)) }, kind!);
+      if (Trial) this.trial = new Trial({ root: this.app.root, world: this.world, player: this.player, entities: this.entities, abilities: this.abilities!, course: this.course!, setTime: (t) => { this.dayTime = t; } });
       this.weather.netControlled = true; this.weather.setKind('clear');
     }
     if (this.bench) this.startBench(this.bench);
@@ -1978,7 +1984,6 @@ export class Game {
       onResume: () => this.resume(),
       onSave: () => this.saveGame(),
       onSaveQuit: () => void this.saveAndQuit(),
-      ...(LOOK && !this.net && !this.rifts?.inside ? { onLook: () => void this.toOtherLook() } : {}),
       ...(this.rifts?.inside ? { onLeaveRift: () => { this.resume(); void this.rifts?.leave(); }, riftHome: this.rifts.run?.mode !== 'again' && this.rifts.run?.mode !== 'deep' } : {}),
       ...(this.rifts?.run?.astray ? { onLastCamp: () => { this.resume(); this.rifts?.run?.fell(); } } : {}),
       ...(this.net ? {} : { onSpeedTest: () => void this.saveAndTest() }),
@@ -2084,11 +2089,13 @@ export class Game {
           // (with a flag up it shows the way there first, then it is the tips' again)
           const go = this.flag.at?.dim === this.world.dimension && !this.way.lit;
           if (go) this.way.ask();
+          // (in an ill part of the Nether it shows what is next there)
+          if (!go && this.nether.land?.guide.ask()) break;
           if (!go || this.hints.showing) this.hints.toggle();
         } }
         break;
       case 'players':
-        if (playing && import.meta.env.VITE_TRY && this.trial) this.trial.toggle();
+        if (playing && import.meta.env.VITE_TRY && this.trial) this.trial.toggle?.();
         else if (playing) { const l = this.playerListRows(); this.chat.showPlayers(l.title, l.rows); }
         break;
       case 'ability':
@@ -2687,7 +2694,7 @@ export class Game {
   /** Through the portal at once, without the transition (test harnesses). */
   private teleportPlayerDimension(): void {
     if (this.state === 'container') this.dismissContainer(true);
-    this.nether.travel();
+    this.capture(() => this.nether.travel());
   }
 
   private dropPlayerInventory(pos: { x: number; y: number; z: number }): void {
@@ -3038,18 +3045,6 @@ export class Game {
     await this.app.veil.cover(0.12); // (behind "Saving world")
     this.dispose();
     void this.app.showMenu();
-  }
-
-  /** The same world in the other look (looks.ts; only in builds made for that). */
-  private async toOtherLook(): Promise<void> {
-    if (!this.trying && !await this.saveGame(true)) { this.hud.toast('Save failed'); return; }
-    if (this.disposed) return;
-    this.hud.showLoading('Changing the look', false);
-    await this.app.veil.cover(0.12);
-    const at = this.slot === 'try:beasts' ? String(Number(this.trial?.at) + 1) : '';
-    this.dispose();
-    this.app.putAway();
-    changeLook(this.slot, at);
   }
 
   /** The Speed Test needs the device to itself: put this world away, and come
@@ -3425,6 +3420,7 @@ export class Game {
       const far = at ? Math.hypot((Array.isArray(at) ? at[0] + 0.5 : at.x) - p.x, (Array.isArray(at) ? at[1] : at.y) - p.y, (Array.isArray(at) ? at[2] + 0.5 : at.z) - p.z) > 9 : false;
       if (v?.dead || far) this.closeContainer();
     }
+    this.entities.brain.web.hour = this.dayTime;
     this.entities.tick(isNight);
     this.tickFire(0.05);
 
@@ -3777,7 +3773,7 @@ export class Game {
     const br = p.breaking, bid = br ? this.world.getBlock(br.x, br.y, br.z) : 0;
     // (a hint that can't wait may stand beside a place name; the others take turns)
     const now = !!p.bobber && p.bobber.biteT > 0 || p.air < 12;
-    this.hints.update(dt, this.hud.settings.hints && !this.trying, this.showingOff() || this.hud.titleUp && !now, {
+    this.hints.update(dt, this.hud.settings.hints && !this.trying, this.showingOff() || (this.hud.titleUp || !!this.nether.land?.guide.now) && !now, {
       playing: this.state === 'playing' && !this.rifts?.inside, survival: p.mode === 'survival', nether: this.world.dimension === 'nether',
       t: this.worldT, dayTime: this.dayTime, day: Math.floor(this.worldDays) + 1,
       logs, planks, table, pick, stone, torch, food, ore, furnace, bed: bed || !!this.spawnPoint,

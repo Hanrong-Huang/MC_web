@@ -48,9 +48,9 @@ export interface BookHost {
 const NAMES: Record<PageId, [Msg, string]> = {
   progress: [m('Progress'), 'trophy'], creatures: [m('Creatures'), 'paw'], pets: [m('Pets'), 'heart'], places: [m('Places'), 'map'], story: [m('Story'), 'book'],
 };
-const GROUPS: [Group, Msg][] = [['over', m('Main World')], ['nether', m('The Nether')], ['city', m(RIFT_NAMES.city)], ['ink', m(RIFT_NAMES.ink)], ['clock', m(RIFT_NAMES.clock)], ['giant', m(RIFT_NAMES.giant)], ['patch', m(RIFT_NAMES.patch)]];
+const GROUPS: [Group, Msg][] = [['over', m('Main World')], ['nether', m('The Hearth')], ['city', m(RIFT_NAMES.city)], ['ink', m(RIFT_NAMES.ink)], ['clock', m(RIFT_NAMES.clock)], ['giant', m(RIFT_NAMES.giant)], ['patch', m(RIFT_NAMES.patch)]];
 const MEDALS: Record<number, Msg> = { 1: m('Bronze medal'), 2: m('Silver medal'), 3: m('Gold medal') };
-const WHERE: Record<Chapter, Msg> = { city: m(RIFT_NAMES.city), ink: m(RIFT_NAMES.ink), clock: m(RIFT_NAMES.clock), giant: m(RIFT_NAMES.giant), nether: m('The Nether'), patch: m(RIFT_NAMES.patch) };
+const WHERE: Record<Chapter, Msg> = { city: m(RIFT_NAMES.city), ink: m(RIFT_NAMES.ink), clock: m(RIFT_NAMES.clock), giant: m(RIFT_NAMES.giant), nether: m('The Hearth'), patch: m(RIFT_NAMES.patch) };
 const NETHER_OF = ['nether:glass', 'nether:hearth', 'nether:glowmoss', 'nether:bone', 'nether:upflow'];
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const nameOf = (id: string): Msg => RIFT_CREATURES[id] ?? m(mobLabel(id));

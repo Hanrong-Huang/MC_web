@@ -13,7 +13,7 @@ export const N = {
   TIDE_GLASS_ORE: 708,
   HEARTHWOOD: 709,
   HEARTH_CROWN: 710,
-  /** a chimney tree's mouth: its breath lifts you */
+  /** a mouth in the ground: its breath lifts you */
   HEARTH_VENT: 711,
   GLOWMOSS: 712,
   /** a thin skin on lava: run over it, don't stop */
@@ -33,6 +33,33 @@ export const N = {
   /** struck by a charging Hornstove, a pillar shows what is inside */
   GLASS_CRACKED: 724,
   CINDER_QUARTZ: 725, CINDER_GOLD: 726,
+  /** the Bellows Wood (bellows.ts): the skin of a sac and its ribs, the ringed wood
+   *  that carries them; and what they turn into while the wood is ill */
+  SAC: 727, SAC_RIB: 728, BREATHWOOD: 729,
+  SAC_DRY: 730, DRY_WOOD: 731, DRY_SOIL: 732, DRY_GRASS: 733, SOOT: 734,
+  /** a vessel of the Updraught (updraught.ts), and one that nothing runs in */
+  VEIN: 735, VEIN_COLD: 736,
+  /** the Listening Flats (listening.ts): a floor that every step runs out over in rings,
+   *  the coiled shell, its ribs and the line of light that winds into it; and all of it dull */
+  EAR: 737, EAR_DULL: 738, SHELL: 739,
+  SHELL_RIB: 745, EAR_LINE: 746, SHELL_DULL: 747, EAR_LINE_DULL: 748,
+  /** singing glass that has gone dumb, and a piece that only waits for a knock */
+  GLASS_DUMB: 749, GLASS_HUSHED: 750,
+  /** where the dull floor has split */
+  EAR_CRACKED: 751,
+  /** the Keepsake Beds (keepsake.ts): three kinds of layer, the same grown dull, a print in
+   *  the wall alight and out, and the slabs that have come loose */
+  BED_UMBER: 752, BED_AMBER: 753, BED_PALE: 754, BED_UMBER_DULL: 755, BED_AMBER_DULL: 756, BED_PALE_DULL: 757,
+  PRINT: 758, PRINT_DULL: 759, LOOSE: 1000,
+  /** the Seedbed (cradle.ts): dried moss, and where it has split; the wall of the hollow; the
+   *  egg, what lies in it, and the cords that feed it; the seeds, where they go, and what comes up */
+  MOSS_DRY: 1001, MOSS_SPLIT: 1002, WOMB: 1003, WOMB_DULL: 1004, EGG: 1005, EGG_DULL: 1006, UNBORN: 1007,
+  CORD: 1008, CORD_DULL: 1009, POD: 1010, POD_DRY: 1011, FURROW: 1012, FERN: 1013,
+  SEED: 1014, SPROUT_1: 1015, SPROUT_2: 1016, SPROUT_3: 1017, WOMB_RIB: 1018, WOMB_RIB_DULL: 1019,
+  /** the last of the fire, and the same covered for the night (home.ts) */
+  LAST_FIRE: 1020, BANKED: 1021,
+  /** what lights a stone hearth (NetherPortal.ts) */
+  KINDLING: 649,
 
   TIDE_GLASS: 740,
   TIDE_CLOCK: 741,
@@ -40,6 +67,9 @@ export const N = {
   MOLTEN_CLOAK: 743,
   MOLTEN_SCALE: 744,
 } as const;
+
+/** steps of the note block for the five glasses */
+export const PITCH = [0, 3, 7, 10, 12];
 
 /** The highest cell the sea fills at low and at high tide. */
 export const LOW_Y = 28, HIGH_Y = 40;
@@ -51,5 +81,8 @@ export const DRY_Y = HIGH_Y + 1;
 export type Place = 'glass' | 'hearth' | 'glowmoss' | 'bone' | 'upflow';
 export const PLACES: readonly Place[] = ['glass', 'hearth', 'glowmoss', 'bone', 'upflow'];
 export const PLACE_NAMES: Record<Place, string> = {
-  glass: 'Glass Waste', hearth: 'Hearthwood', glowmoss: 'Glowmoss Sea', bone: 'Bone Valley', upflow: 'Upflow Cliffs',
+  glass: 'Listening Flats', hearth: 'Bellows Wood', glowmoss: 'The Seedbed', bone: 'Keepsake Beds', upflow: 'The Updraught',
 };
+
+/** how much taller than wide a sac of the Bellows Wood is, well and slack */
+export const TALL = 1.4, SLACK = 1.75;

@@ -56,7 +56,7 @@ function landGate(gen: WorldGenerator, c: Chunk, g: AnyGate): void {
     gen.clearCol(c, x, z, top + 1, Math.max(top + 14, h + 2));
     const grass = gen.freezes(x, z) ? B.SNOW_GRASS : B.GRASS;
     const paved = d < 2.4 || (d < 5.6 && r < 0.62 - d * 0.075) || (v < 0 && (u === 0 || u === 1) && r < 0.8);
-    gen.put(c, x, top, z, paved ? (g.id === 'ink' ? (r < 0.2 ? B.ANDESITE : B.CALCITE) : g.id === 'giant' ? (r < 0.3 ? B.PLANKS : B.SMOOTH_STONE) : g.id === 'nether' ? (r < 0.25 ? B.MAGMA : r < 0.55 ? B.BLACKSTONE : B.NETHERRACK) : brick(r)) : grass);
+    gen.put(c, x, top, z, paved ? (g.id === 'ink' ? (r < 0.2 ? B.ANDESITE : B.CALCITE) : g.id === 'giant' ? (r < 0.3 ? B.PLANKS : B.SMOOTH_STONE) : g.id === 'nether' ? (d < 2.4 && v < 1 && r < 0.12 ? B.MAGMA : r < 0.3 ? B.COBBLE : r < 0.5 ? B.MOSSY_COBBLE : r < 0.75 ? B.STONE_BRICKS : B.CRACKED_STONE_BRICKS) : brick(r)) : grass);
     if (!paved && r > 0.8 && d > 3) gen.put(c, x, top + 1, z, r > 0.96 ? B.OXEYE_DAISY : B.TALL_GRASS);
   }
   gen.clearTrees(c, Math.min(cellX(g, -R, -R), cellX(g, R + 1, R)), Math.min(cellZ(g, -R, -R), cellZ(g, R + 1, R)), Math.max(cellX(g, -R, -R), cellX(g, R + 1, R)), Math.max(cellZ(g, -R, -R), cellZ(g, R + 1, R)), y);
@@ -156,26 +156,29 @@ function giant(gen: WorldGenerator, g: AnyGate, y: number, at: Draw): void {
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) at((u < 0 ? 5 : -5) + a, y, -4 + b, B.STONE_SLAB, 0);
 }
 
-/** The old way down: a great black frame, lit since before anybody can say, in
- *  the ribs of a broken arch. What came through has burnt the ground around it. */
+/** The old way down: a hearth as big as a house front, lit since before anybody can say.
+ *  The house it stood in is gone. */
 function old(gen: WorldGenerator, g: AnyGate, y: number, at: Draw): void {
   const r = (u: number, k: number): number => hash3(gen.seed ^ S, u + 60, k, 9);
-  // the light is four wide and six high: this one leads to a world, not to a room
+  const worn = (k: number, l: number): number => { const q = r(k, l); return q < 0.2 ? B.MOSSY_STONE_BRICKS : q < 0.42 ? B.CRACKED_STONE_BRICKS : q < 0.6 ? B.COBBLE : B.STONE_BRICKS; };
+  // the mouth is four wide and six high: this one leads to a world, not to a room
   for (let u = -2; u <= 3; u++) for (let k = -1; k <= 6; k++) {
     const rim = u === -2 || u === 3 || k === -1 || k === 6;
-    at(u, y + k, 0, rim ? B.OBSIDIAN : B.PORTAL);
+    at(u, y + k, 0, rim ? (k === 6 ? B.SMOOTH_STONE : worn(u, k)) : B.PORTAL);
   }
-  // shoulders of blackstone leaning on it, taller on one side
-  for (const [u0, h] of [[-3, 6], [4, 8], [-4, 4], [5, 5], [-5, 1], [6, 2]] as const) for (let k = 0; k < h; k++) for (const v of [-1, 0, 1]) {
-    if (v !== 0 && (Math.abs(u0 - 0.5) > 4 || k > h - 3)) continue;
-    at(u0, y + k, v, r(u0 + v, k) < 0.16 ? B.GOLD_BLOCK : r(u0 - v, k) < 0.5 ? B.NETHER_BRICKS : B.BLACKSTONE);
+  // cheeks on both sides, as deep as a room's wall, one of them fallen in
+  for (const [u0, h] of [[-3, 6], [4, 6], [-4, 3], [5, 5], [-5, 1], [6, 2]] as const) for (let k = 0; k < h; k++) for (const v of [-1, 0, 1]) {
+    if (v !== 0 && (Math.abs(u0 - 0.5) > 4 || k > h - 2)) continue;
+    at(u0, y + k, v, worn(u0 + v * 3, k));
   }
-  // the arch over it, its middle long gone; a lamp still hangs from what is left
-  for (const [u, k] of [[4, 8], [3, 8], [3, 9], [2, 9], [2, 10], [1, 10], [-3, 7], [-2, 7], [-2, 8]]) at(u, y + k, 0, r(u, k) < 0.3 ? B.GOLD_BLOCK : B.NETHER_BRICKS);
-  at(1, y + 9, 0, B.LANTERN, 1);
+  // the shelf over the mouth, wider than all the rest
+  for (let u = -4; u <= 5; u++) for (const v of [-1, 0, 1]) if (v === 0 || (u > -4 && r(u, 30 + v) > 0.12)) at(u, y + 7, v, B.SMOOTH_STONE);
+  // the chimney narrows as it goes, and its top is long gone; a lamp still hangs from the shelf
+  for (let k = 8; k <= 13; k++) { const s = k < 10 ? 2 : 1; for (let u = -s; u <= s + 1; u++) if (k < 11 || r(u, k) > (k - 10) * 0.27) at(u, y + k, 0, worn(u, k)); }
+  at(5, y + 6, 1, B.LANTERN, 1);
   // two fires that never went out, and what fell
-  for (const u of [-4, 5]) { at(u, y - 1, -4, B.NETHERRACK); at(u, y, -4, B.NETHER_BRICKS); at(u, y + 1, -4, B.SHROOMLIGHT); }
-  for (const [u, v] of [[-5, 3], [-4, 4], [5, 3], [6, 1], [4, 5]]) at(u, y, v, r(u, v) < 0.5 ? B.BLACKSTONE : B.OBSIDIAN);
+  for (const u of [-4, 5]) { at(u, y - 1, -4, B.COBBLE); at(u, y, -4, B.STONE_BRICKS); at(u, y + 1, -4, B.SHROOMLIGHT); }
+  for (const [u, v] of [[-5, 3], [-4, 4], [5, 3], [6, 1], [4, 5]]) at(u, y, v, r(u, v) < 0.5 ? B.CRACKED_STONE_BRICKS : B.MOSSY_COBBLE);
 }
 
 /** The clock's: a great copper dial on edge, half sunk, the light where its hands were. */

@@ -30,7 +30,7 @@ export const MOB_LABELS: Record<string, string> = {
   turtle: 'Sea Turtle', jellyfish: 'Jellyfish', fox: 'Fox', deer: 'Deer', panda: 'Panda', goat: 'Mountain Goat',
   polar_bear: 'Polar Bear', penguin: 'Penguin', duck: 'Duck', frog: 'Frog', hedgehog: 'Hedgehog', red_panda: 'Red Panda',
   parrot: 'Parrot', bee: 'Bee', capybara: 'Capybara', camel: 'Camel', shroomling: 'Shroomling',
-  drowned: 'Drowned', husk: 'Husk', stray: 'Stray', slime: 'Taisui', cave_spider: 'Cave Spider', gloomlure: 'Gloomlure',
+  drowned: 'Wuzhiqi', husk: 'Hanba', stray: 'Fuzhu', slime: 'Taisui', cave_spider: 'Biqian', gloomlure: 'Gloomlure',
   stone_guardian: 'Stone Guardian', eaves_ray: 'Eaves Ray', ink_carp: 'Ink Carp', cog_owl: 'Cog Owl', fluffling: 'Fluffling', blocklet: 'Blocklet', whale_calf: 'Bone Whale Calf',
   ...TIDE_LABELS,
 };

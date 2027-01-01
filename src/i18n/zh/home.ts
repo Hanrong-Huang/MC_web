@@ -69,7 +69,7 @@ const home: Record<string, string> = {
   'Learn it': '现在学', 'I know them all': '我都会了', 'Skip': '跳过', '{key}: learn it    Hold {key}: I know them all': '{key}：现在学    按住 {key}：我都会了', '{key}: skip': '{key}：跳过',
   'Learn it again': '再学一遍',
   // the practice ground (Trial.ts)
-  'Who comes next?': '叫谁来', '{at}   ({key}: choose)': '{at}   （{key}：挑一只）', 'Back to the old look': '换回旧样子', 'Over to the new look': '换成新样子', 'Changing the look': '正在换样子',
+  'Who comes next?': '叫谁来', '{at}   ({key}: choose)': '{at}   （{key}：挑一只）',
   'Where to?': '去哪一步', 'Free practice with foes': '自由练习，有怪', 'From the beginning': '从头开始', 'Free practice': '自由练习', 'Steps': '目录', '{key}: steps': '{key}：目录',
 
   // the scroll as your own: painted blocks, the brush, gateways, who lives there

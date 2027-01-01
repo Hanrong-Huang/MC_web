@@ -7,7 +7,7 @@ export type VeilLook = 'black' | 'portal' | 'light';
 const LOOKS: Record<VeilLook, string> = {
   black: '#000',
   light: 'radial-gradient(ellipse at center, #fff6e2 0%, #ffe2b0 55%, #f3b56e 100%)',
-  portal: 'radial-gradient(ellipse at center, #3a1460 0%, #1c0a34 62%, #0c0418 100%)',
+  portal: 'radial-gradient(ellipse at center, #5a2010 0%, #2a0e08 62%, #100504 100%)',
 };
 
 export class Veil {

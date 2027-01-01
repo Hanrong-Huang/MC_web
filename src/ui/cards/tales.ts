@@ -17,7 +17,7 @@ export interface Tale {
 /** The sets of the album. A card's number is its place in the list, so new ones go at the end. */
 export const SETS: readonly { name: string; has: readonly string[] }[] = [
   { name: 'Overworld', has: ['zombie', 'skeleton', 'spider', 'creeper', 'slime', 'phantom', 'cave_spider', 'gloomlure', 'husk', 'drowned', 'stray'] },
-  { name: 'Nether', has: ['cinderling', 'ashstalker', 'emberghast', 'magma_cube', 'blaze', 'piglin', 'zombified_piglin', 'hoglin', 'wither_skeleton', 'lampwick', 'shellcrab', 'ash_fox', 'hornstove', 'forge_guard', 'whale_calf'] },
+  { name: 'The Hearth', has: ['cinderling', 'ashstalker', 'emberghast', 'magma_cube', 'blaze', 'piglin', 'zombified_piglin', 'hoglin', 'wither_skeleton', 'lampwick', 'shellcrab', 'ash_fox', 'hornstove', 'forge_guard', 'whale_calf'] },
   { name: 'The Rifts', has: ['eaves_ray', 'ink_carp', 'cog_owl', 'fluffling', 'blocklet'] },
 ];
 
@@ -34,38 +34,38 @@ export const TALES: Record<string, Tale> = {
   skeleton: {
     place: 'Anywhere dark', clue: 'Look at your own shadow. If something is looking at it too, move.',
     say: 'Hold still. Your shadow is standing on my string.', grown: 'I only ever shoot at the shadow. If people will stand next to theirs...',
-    tale: 'The old books say that it lies by the water and spits sand at shadows. It says it cannot see very well, and shadows are nice and dark. By day it waits in the shade, for the sun sets it alight. It is a fine shot from far away. Come round a corner at it and it has no idea what to do.',
+    tale: 'The old books say it lies by the water and spits sand at shadows. It says it cannot see well, and shadows are nice and dark. By day it waits in the shade, for the sun sets it alight. It is a fine shot from far away. Come round a corner and it has no idea what to do.',
     spin: 'Slowly! You will have my string off.',
   },
   spider: {
-    place: 'Mossy cave', clue: 'By day, look under the ground. By night, look behind you.',
-    say: 'Mind the corner! That is a scarf. Why does everybody say web?', grown: 'Eight legs, so eight socks. I have knitted nine. I have seven.',
-    tale: 'By day it knits, and lets you pass. In the dark every footstep sounds like dinner. It goes straight up the wall, and cannot think what stairs are for. The scarf is for the Stray, who is cold and will not admit it.',
-    spin: 'Eight legs, one knot. Are you proud of yourself?',
+    place: 'Mossy cave', clue: 'By day, look under the ground. By night, look up: those thin poles are legs.',
+    say: 'Good news! You have a visitor. It is me.', grown: 'All these years of good news, and nobody has asked me to stay for dinner.',
+    tale: 'The old books say that when it comes down in front of you, a guest is on the way. Its legs have grown so long that it brings the news to upstairs windows. By day it lets you pass. In the dark every footstep sounds like the guest. It goes straight up the wall, and cannot think what stairs are for.',
+    spin: 'Eight legs, one knot. Is that good news too?',
   },
   creeper: {
-    place: 'Woods and fields', clue: 'It is very quiet, and wants to be your friend. Run.',
-    say: "Hello! I'm so happy to meet y... oh no.", grown: 'I have had the same friend for a whole month now! Nobody say "cat".',
-    tale: 'It keeps a list of everyone it has hugged. The list is short and has holes burnt in it. Only the Taisui ever came back for a second hug, and by then there were five of it. It runs from cats. With you it has learnt to count to ten first.',
+    place: 'Woods and fields', clue: 'A smell of burning, and a dog wagging a lit tail. Run.',
+    say: 'Throw it! Throw the stick! No, the burning one!', grown: 'I have put out my own tail every night for a month now! Nobody say "cat".',
+    tale: 'The books say it eats fire, and that something burns down wherever it goes. Its tail is a fuse. When it likes somebody it gets excited, the tail catches, and the hug ends early. How early, you can tell by the tail. It runs from cats. With you it has learnt to count to ten first.',
     spin: "Don't shake me. I mean it. Seven... eight... nine...",
   },
   slime: {
     place: 'Swamps and deep caves', clue: 'If the ground is soft when you dig, and blinks, put it back.',
     say: 'I look at you, you look at me. You blink first.', grown: 'Cut me once, and there is one more eye on you. Again?',
-    tale: 'A lump of flesh out of the earth, all of it there to feed one eye. The books say that a slice of it lets you live for ever. But every slice opens an eye of its own and comes hopping after you. One cousin moved into the lava because of the damp, and writes of nothing but the weather there.',
+    tale: 'A lump of flesh out of the earth, there to feed one eye. The books say a slice of it lets you live for ever. But every slice opens an eye of its own and hops after you. One cousin moved into the lava because of the damp, and writes of nothing but the weather there.',
     spin: 'Everything is going round. And I cannot even look away.',
   },
   phantom: {
     place: 'The night sky', clue: 'Do not sleep for a few nights. Then something up there starts to cry.',
     say: 'Waaah! Why are you still up? Waaah!', grown: 'I have stopped crying. Now it is you who keeps me awake.',
-    tale: 'A bird with one horn and the voice of a baby nobody has picked up. It is only tired. It cries over anyone who has not slept for days, and when it cannot cry any more it drops on you head first. Go to bed in time and it goes too. The Cog Owl has complained about the noise, twice.',
+    tale: 'A bird with one horn and the voice of a baby nobody has picked up. It is only tired. It cries over anyone who has not slept for days, and when it can cry no more it drops on you head first. Go to bed in time and it goes too. The Cog Owl has complained, twice.',
     spin: 'Not so fast... I have only just eaten.',
   },
   cave_spider: {
-    place: 'Deep caves', clue: 'Deep down lives a spider the size of a hat. Do not say that to its face.',
-    say: 'Small? Say that again. Down here. Closer.', grown: 'Seen from outside I am small. Seen from inside your boot I am enormous.',
-    tale: 'Its big cousin knits. It bites, and the bite goes on hurting after it has let go. It comes through gaps that nobody else would fit in, so look behind you. To be measured it stands on a stone, and it says that the stone counts.',
-    spin: 'Put me down! I can climb up there by myself!',
+    place: 'Deep caves', clue: 'A coin on the floor of a deep cave. You did not drop it.',
+    say: 'Finders keepers. I found you.', grown: 'I have counted myself again. Still one.',
+    tale: 'Flat and round, with the square hole and all: a copper coin to look at. It sits on the wall and waits for somebody to be pleased. Its bite goes on hurting after it has let go, and it comes through gaps nobody else would fit in. It has been spent twice. Both shopkeepers still talk about it.',
+    spin: 'Heads or tails? Careful. Tails is where the legs are.',
   },
   gloomlure: {
     place: 'Dark forest', clue: 'A torch where nobody lives. Keep your eyes on it. Do not blink first.',
@@ -74,28 +74,28 @@ export const TALES: Record<string, Tale> = {
     spin: 'Each time you turn me over I am a little closer. Your move.',
   },
   husk: {
-    place: 'Desert', clue: 'It walks about the desert at noon and asks everyone the same question.',
-    say: 'Excuse me, have you seen a well? Round, wet, answers when you shout.', grown: 'I found the well. It was dry. We get on wonderfully.',
-    tale: 'It is so dry that the sun has given up on it, so it is out at noon as well. Its blow makes you hungry: it has been hungry for a hundred years and would like some company. It writes to the Drowned. Neither believes a word that the other says.',
-    spin: 'There goes the sand. That was most of me.',
+    place: 'Desert', clue: 'It walks about the desert at noon. The puddles leave before it comes.',
+    say: 'Excuse me, have you seen a well? There was one here until I came.', grown: 'I found a well. I look at it from far away. We get on wonderfully.',
+    tale: 'Where it goes, it does not rain. It has given up explaining. The sun cannot burn it, so it is out at noon as well. The bronze face is calm because the one behind it cracked. Its blow leaves you hungry, like a bad harvest. It writes to the Wuzhiqi about water. Neither believes the other.',
+    spin: 'There goes the dust. That was most of me.',
   },
   drowned: {
-    place: 'The sea bed', clue: 'Somebody is out for a walk on the bottom of the sea, looking for a towel.',
-    say: "Blub. You haven't got a towel, have you? A dry one?", grown: 'The Husk sent me a bag of sand. It got here wet. It is the thought that counts.',
-    tale: 'It went in for a quick swim, and has been waiting to get dry ever since. It strolls along the sea bed as if there were shops, but when it notices you it swims, and fast. The sun does dry it. Then it burns. It has tried that. Twice.',
-    spin: 'Oh, is this the spin cycle? Will I be dry after?',
+    place: 'The sea bed', clue: 'A white head a long way out of the water, and the rest of it a long way under.',
+    say: "Blub. You haven't got a key, have you? A small one?", grown: 'The Hanba sent me a bag of sand. It got here wet. It is the thought that counts.',
+    tale: 'A whole river was its own, until someone chained it to the bottom for making floods. The chain has rusted through. It says it had not noticed. It strolls along the bed as if it still owned the place, but when it sees you it swims, and fast. The sun sets it alight, so by day it stays under.',
+    spin: 'Mind the chain! It is an antique.',
   },
   stray: {
-    place: 'Snow country', clue: 'There is frost on the arrow, and somebody insisting that it is quite warm today.',
-    say: 'C-cold? Me? I am only rattling along to the m-music.', grown: 'I saw my hat the other night, on a Shanxiao. It looks better there. I said nothing.',
-    tale: 'It lost its way in a snowstorm and sat down until it was over. It is not over. The wind took its hat. Its frosty arrows leave you wading as if through deep snow. Someone keeps leaving scarves by its tree. It has eleven, and is minding them "for a friend".',
-    spin: 'The s-scarves! I had them in a nice p-pile!',
+    place: 'Snow country', clue: 'A white deer in the snow with too many horns. Do not go and count them.',
+    say: 'C-cold? Me? I am only t-tapping my horns to the m-music.', grown: 'Four horns, and not one hat shop that can help me.',
+    tale: 'The books say that high water follows wherever it is seen. It is clean and gentle, and somewhere along the way it lost the summer. The horns are ice, and still growing. It throws the splinters, and they leave you wading as if through deep snow. It hopes you will not tell the river where it is.',
+    spin: 'M-mind the horns! They are not f-finished!',
   },
   // --- the Nether ------------------------------------------------------------------------------
   cinderling: {
     place: 'Nether Wastes', clue: 'It is small, it is on fire, and it has never been happier.',
     say: 'I touched it and it caught fire! I touched another one and it caught fire TOO!', grown: 'When I am big I will be a bonfire. Or a dentist. I have not decided.',
-    tale: 'A spark that jumped out of the fire and forgot to go out. It runs everywhere, for it gets cold when it stands still, and it bites whatever it likes best. It would love to play with the Burstpod. The Burstpod says "another day", from very far away.',
+    tale: 'A spark that jumped out of the fire and forgot to go out. It runs everywhere, for it gets cold when it stands still, and it bites whatever it likes best. It would love to play with the Huodou. The Huodou says "another day", from very far away.',
     spin: 'Faster! Faster! I burn better in the wind!',
   },
   ashstalker: {
@@ -131,7 +131,7 @@ export const TALES: Record<string, Tale> = {
   zombified_piglin: {
     place: 'Nether Wastes', clue: 'Crowds of them stand in the wastes and wonder why. Do not hit one. It helps them to remember.',
     say: 'I came in here to get something. What was it? Who are you? Who am I?', grown: 'I wrote a note, so as not to forget you. Now where did I put the note?',
-    tale: 'It left the Nether to see the world, shivered for a while, and forgot how to change back. It means no harm. But hit one, and all of them remember everything at once. A piglin keeps coughing beside it. It thinks that he has a cold, and brings him soup.',
+    tale: 'It left the Hearth to see the world, shivered for a while, and forgot how to change back. It means no harm. But hit one, and all of them remember everything at once. A piglin keeps coughing beside it. It thinks that he has a cold, and brings him soup.',
     spin: 'Have we met? Have we met? Have we met?',
   },
   hoglin: {
@@ -147,25 +147,25 @@ export const TALES: Record<string, Tale> = {
     spin: 'Mind the door frame. MIND THE DOOR FRAME!',
   },
   lampwick: {
-    place: 'Hearthwood', clue: 'A small flame goes round and round among the ember trees. It is checking for draughts.',
+    place: 'Bellows Wood', clue: 'A small flame goes round and round among the ember trees. It is checking for draughts.',
     say: 'Did you feel that? That was a draught. Shut the forest!', grown: 'I am not afraid of the dark any more. I leave a light on. It is me.',
     tale: 'Its whole life hangs on one thread, so it worries. It circles over your head and spits fire three times. Put the wick out, and it hops away in a panic until it burns again. It lent its good lamp to somebody tall, who said "back in a moment" and stood very still.',
     spin: 'Wind! Wind! You are making WIND!',
   },
   shellcrab: {
-    place: 'Glowmoss Sea', clue: 'A stone with legs. Wait until it is on its back. It will tell you that was the plan.',
+    place: 'The Seedbed', clue: 'A stone with legs. Wait until it is on its back. It will tell you that was the plan.',
     say: 'Sideways IS forwards. I am not angry with you. Only disappointed.', grown: 'Stand behind me. No, that is beside me. No, that is... oh. I see the problem.',
-    tale: 'The lava set hard on its back when it was small, and no blade gets through. It jumps at you, and sometimes it lands upside down with its legs in the air. Hurry then! It says it is looking at the sky. There is no sky in the Nether.',
+    tale: 'The lava set hard on its back when it was small, and no blade gets through. It jumps at you, and sometimes it lands upside down with its legs in the air. Hurry then! It says it is looking at the sky. There is no sky down there.',
     spin: 'Upside down? I know upside down. Leave this to me.',
   },
   ash_fox: {
-    place: 'Bone Valley', clue: 'Count your things. Count them again. Now run after it.',
+    place: 'Keepsake Beds', clue: 'Count your things. Count them again. Now run after it.',
     say: 'These torches? I found them. In your bag. You should lock that.', grown: 'I have brought you a present! It was yours. But I wrapped it!',
     tale: "It takes something out of your bag, runs, and looks back so that you can keep up. It is all in a chest at home: a rib, socks, somebody's nuggets. It only wants to be chased. The Ashstalker is its best friend, and must never find out.",
     spin: 'Postmark? What postmark? There was never a postmark here.',
   },
   hornstove: {
-    place: 'Glass Waste', clue: 'When it scrapes the ground, stand in front of some glass. And never say that you have eaten.',
+    place: 'Listening Flats', clue: 'When it scrapes the ground, stand in front of some glass. And never say that you have eaten.',
     say: 'Look how thin you are! Shut that door, sit down and eat!', grown: 'One plate stays on the stove. Somebody with a hat is late for supper.',
     tale: 'It lowers its head, scrapes the ground and charges, and it cannot turn. Lead it into glass and it stands there seeing stars. It is not angry with you. You left the door open. Every morning it bakes for forty. Only the Hoglin ever comes.',
     spin: 'Put me down, there is something in the oven!',

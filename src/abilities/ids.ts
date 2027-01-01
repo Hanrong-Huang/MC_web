@@ -57,10 +57,15 @@ export const pairs = (a: AbilityId, b: AbilityId): boolean => a !== b && MOVES.s
 /** at an edge the hand may tremble; one by itself is a smaller aim than a move */
 const STICKY = 11, SMALL = 8;
 /** Which place a direction means (degrees clockwise from the top): the nearest one
- *  that holds something, however far off. `was` is what it meant a moment ago. */
-export function placeAt(deg: number, was: number | null, all: readonly (Move | null)[]): number | null {
-  const off = (i: number): number => Math.abs(((deg - i * 360 / PLACES) % 360 + 540) % 360 - 180) + (all[i]!.ids.length > 1 ? 0 : SMALL);
+ *  that holds something, however far off. `was` is what it meant a moment ago; `turn`
+ *  how strongly the hand is going round (in degrees, clockwise): near an edge the place it
+ *  goes toward wins. What still rests has a little less room than what is ready. */
+export function placeAt(deg: number, was: number | null, all: readonly (Move | null)[], turn = 0, rests?: (i: number) => boolean, sticky = STICKY): number | null {
+  const off = (i: number): number => {
+    const d = ((i * 360 / PLACES - deg) % 360 + 540) % 360 - 180;
+    return Math.abs(d) + (all[i]!.ids.length > 1 ? 0 : SMALL) + (rests?.(i) ? 4 : 0) - Math.max(0, Math.sign(d) * turn);
+  };
   let best = -1;
   for (let i = 0; i < all.length; i++) if (all[i] && (best < 0 || off(i) < off(best))) best = i;
-  return best < 0 ? null : was !== null && all[was] && off(was) < off(best) + STICKY ? was : best;
+  return best < 0 ? null : was !== null && all[was] && off(was) < off(best) + sticky ? was : best;
 }

@@ -39,7 +39,7 @@ const SPLASHES = [
   m('A red and blue face in the dark? Give it room.'), m('Save the bones. A wolf will follow.'), m('The ink is still wet.'),
   m('Be home before the light goes.'), m('Dig sideways. Down is a long way.'), m('That bell is heavier than it looks.'),
   m('Leave a light on for yourself.'), m('Look up once in a while.'), m('Lava first, diamonds second.'),
-  m('Every rift was home to somebody.'),
+  m('Every rift was home to somebody.'), m('Somebody left a fire on down there.'),
 ];
 
 function playTime(sec: number): string {
@@ -243,7 +243,7 @@ export class TitleScreen {
       const meta = el('div', 'wmeta', text);
       txt('span', `wmode ${creative ? 'creative' : 'survival'}`, meta, creative ? 'Creative' : 'Survival');
       if (info.damaged) txt('span', 'wmode damaged', meta, 'Damaged');
-      const bits = [wm.dim === 'nether' ? t('in the Nether') : '', wm.day !== undefined ? t('day {n}', { n: wm.day }) : '', timeAgo(info.lastPlayed)].filter(Boolean);
+      const bits = [wm.dim === 'nether' ? t('in the Hearth') : '', wm.day !== undefined ? t('day {n}', { n: wm.day }) : '', timeAgo(info.lastPlayed)].filter(Boolean);
       el('span', '', meta, bits.join(t(', ##between words')));
       const about = [t('Seed {seed}', { seed: info.seed }), wm.playSec ? playTime(wm.playSec) : ''].filter(Boolean);
       row.title = [info.slot, ...about].join('\n');

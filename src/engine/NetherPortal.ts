@@ -1,9 +1,9 @@
-// Nether portals as structures: frame detection for lighting (any obsidian
-// rectangle from 2x3 to 21x21 inside), the plane a portal block lies in,
-// collapsing a portal whose frame was broken, and the travel link — the 8:1
-// coordinate scale, finding the partner portal on the other side (remembered
-// ones first, then a scan of the landing area) or building a new one on a
-// safe ledge. Pure world reads/writes, no rendering or UI.
+// The way down and up again: a stone hearth. Any ring of stone round a hole (2x3 to
+// 21x21 inside) will do; what lights it is a Kindling, and the fire that stands in it is
+// B.PORTAL. Finding the ring, the plane a fire stands in, putting it out when the ring
+// breaks, and the travel link: the 8:1 coordinate scale, finding the hearth on the other
+// side (remembered ones first, then a scan of the landing area) or building a new one on
+// a safe ledge. Pure world reads/writes, no rendering or UI.
 
 import { B, def, hasDef, isSolid } from './Blocks';
 
@@ -30,6 +30,19 @@ export const PORTAL_TIME_CREATIVE = 0.6;
 /** Nether world height band a portal may be built in (above the lava sea, below the roof). */
 export const NETHER_MIN_Y = 34, NETHER_MAX_Y = 120;
 
+/** Stone that does something: no part of a hearth. */
+const WORKS = new Set<number>([B.FURNACE, B.FURNACE_LIT, B.PISTON, B.STICKY_PISTON, B.PISTON_HEAD, B.OBSERVER, B.RESPAWN_ANCHOR]);
+const STONE = new Map<number, boolean>();
+/** Can a hearth be built of it? Any whole block of stone. */
+export function hearthStone(id: number): boolean {
+  let ok = STONE.get(id);
+  if (ok === undefined) {
+    const d = hasDef(id) ? def(id) : null;
+    STONE.set(id, ok = !!d && d.block !== false && d.solid && d.opaque !== false && d.tool === 'pickaxe' && d.sound === 'stone' && !WORKS.has(id));
+  }
+  return ok;
+}
+
 const along = (axis: PortalAxis): [number, number] => (axis === 'x' ? [1, 0] : [0, 1]);
 
 /** Which vertical plane a portal block lies in, read from its neighbours. */
@@ -37,19 +50,19 @@ export function portalAxisAt(get: (x: number, y: number, z: number) => number, x
   const px = +(get(x - 1, y, z) === B.PORTAL) + +(get(x + 1, y, z) === B.PORTAL);
   const pz = +(get(x, y, z - 1) === B.PORTAL) + +(get(x, y, z + 1) === B.PORTAL);
   if (px !== pz) return px > pz ? 'x' : 'z';
-  const ox = +(get(x - 1, y, z) === B.OBSIDIAN) + +(get(x + 1, y, z) === B.OBSIDIAN);
-  const oz = +(get(x, y, z - 1) === B.OBSIDIAN) + +(get(x, y, z + 1) === B.OBSIDIAN);
+  const ox = +hearthStone(get(x - 1, y, z)) + +hearthStone(get(x + 1, y, z));
+  const oz = +hearthStone(get(x, y, z - 1)) + +hearthStone(get(x, y, z + 1));
   return oz > ox ? 'z' : 'x';
 }
 
-/** Cells a portal may be lit through (air, or flames already burning in it). */
+/** Cells a hearth may be lit through (air, or flames already burning in it). */
 const litThrough = (id: number): boolean => id === B.AIR || id === B.FIRE;
 
 /**
- * The obsidian frame enclosing (sx,sy,sz), or null. Like vanilla: from the
- * seed walk down to the floor and back to the near edge, measure the opening,
- * then require a clean rectangle of air (2..21 wide, 3..21 tall) bounded by
- * obsidian on all four sides (corners optional).
+ * The ring of stone enclosing (sx,sy,sz), or null: from the seed walk down to
+ * the floor and back to the near edge, measure the opening, then require a
+ * clean rectangle of air (2..21 wide, 3..21 tall) bounded by stone on all four
+ * sides (corners optional).
  */
 export function findFrame(w: PortalWorld, sx: number, sy: number, sz: number): PortalRec | null {
   if (!litThrough(w.getBlock(sx, sy, sz))) return null;
@@ -57,9 +70,9 @@ export function findFrame(w: PortalWorld, sx: number, sy: number, sz: number): P
     const [ax, az] = along(axis);
     let x = sx, y = sy, z = sz;
     for (let i = 0; i < MAX_SIDE && litThrough(w.getBlock(x, y - 1, z)); i++) y--;
-    if (w.getBlock(x, y - 1, z) !== B.OBSIDIAN) continue;
+    if (!hearthStone(w.getBlock(x, y - 1, z))) continue;
     for (let i = 0; i < MAX_SIDE && litThrough(w.getBlock(x - ax, y, z - az)); i++) { x -= ax; z -= az; }
-    if (w.getBlock(x - ax, y, z - az) !== B.OBSIDIAN) continue;
+    if (!hearthStone(w.getBlock(x - ax, y, z - az))) continue;
     let wd = 0;
     while (wd <= MAX_SIDE && litThrough(w.getBlock(x + ax * wd, y, z + az * wd))) wd++;
     let ht = 0;
@@ -71,7 +84,7 @@ export function findFrame(w: PortalWorld, sx: number, sy: number, sz: number): P
   return null;
 }
 
-/** Interior all `interior` (air/fire, or portal once lit) and every edge cell obsidian. */
+/** Interior all `interior` (air/fire, or portal once lit) and every edge cell stone. */
 function frameIntact(w: PortalWorld, r: PortalRec, unlit: boolean): boolean {
   const [ax, az] = along(r.axis);
   for (let a = -1; a <= r.w; a++) {
@@ -79,11 +92,43 @@ function frameIntact(w: PortalWorld, r: PortalRec, unlit: boolean): boolean {
       const edgeA = a === -1 || a === r.w, edgeH = h === -1 || h === r.h;
       if (edgeA && edgeH) continue; // corners are optional
       const id = w.getBlock(r.x + ax * a, r.y + h, r.z + az * a);
-      if (edgeA || edgeH) { if (id !== B.OBSIDIAN) return false; }
+      if (edgeA || edgeH) { if (!hearthStone(id)) return false; }
       else if (unlit ? !litThrough(id) : id !== B.PORTAL) return false;
     }
   }
   return true;
+}
+
+/** The ring round the spot a Kindling was held to: a cell of the hole itself, or one of the
+ *  stones about it. */
+export function ringNear(w: PortalWorld, x: number, y: number, z: number): PortalRec | null {
+  for (const [dx, dy, dz] of NEAR) { const r = findFrame(w, x + dx, y + dy, z + dz); if (r) return r; }
+  return null;
+}
+const NEAR: [number, number, number][] = [];
+for (let dy = -2; dy <= 2; dy++) for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) NEAR.push([dx, dy, dz]);
+NEAR.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+
+/** The stones that are still missing from the ring somebody seems to be building here (two
+ *  wide and three high inside), at most four; empty when it looks like nothing of the kind. */
+export function stonesMissing(w: PortalWorld, x: number, y: number, z: number): [number, number, number][] {
+  let best: [number, number, number][] = [], most = 5;
+  for (const axis of ['x', 'z'] as PortalAxis[]) {
+    const [ax, az] = along(axis);
+    for (let a0 = -3; a0 <= 2; a0++) for (let h0 = -4; h0 <= 1; h0++) for (let p = -1; p <= 1; p++) {
+      const at = (a: number, h: number): [number, number, number] => [x + ax * (a0 + a) + az * p, y + h0 + h, z + az * (a0 + a) + ax * p];
+      const open: [number, number, number][] = [];
+      let ok = true;
+      for (let a = -1; a <= 2 && ok; a++) for (let h = -1; h <= 3 && ok; h++) {
+        const ea = a === -1 || a === 2, eh = h === -1 || h === 3;
+        if (ea && eh) continue;
+        const c = at(a, h), id = w.getBlock(...c);
+        if (ea || eh) { if (!hearthStone(id)) { if (isSolid(id)) ok = false; else open.push(c); } } else if (!litThrough(id)) ok = false;
+      }
+      if (ok && open.length && open.length < most) { most = open.length; best = open; }
+    }
+  }
+  return best;
 }
 
 /** Fill a detected frame with portal blocks. */
@@ -120,7 +165,7 @@ export function portalSheet(w: PortalWorld, x: number, y: number, z: number): { 
 
 /**
  * A portal block lost support (its frame or a neighbour sheet cell was
- * removed): if the sheet is no longer sealed by obsidian, it all winks out.
+ * removed): if the sheet is no longer sealed by stone, it all goes out.
  * Returns the number of portal blocks removed.
  */
 export function collapseIfBroken(w: PortalWorld, x: number, y: number, z: number): number {
@@ -132,7 +177,7 @@ export function collapseIfBroken(w: PortalWorld, x: number, y: number, z: number
   for (const [cx, cy, cz] of sheet.cells) {
     for (const [dx, dy, dz] of [[ax, 0, az], [-ax, 0, -az], [0, 1, 0], [0, -1, 0]]) {
       const id = w.getBlock(cx + dx, cy + dy, cz + dz);
-      if (id !== B.PORTAL && id !== B.OBSIDIAN) { sealed = false; break; }
+      if (id !== B.PORTAL && !hearthStone(id)) { sealed = false; break; }
     }
     if (!sealed) break;
   }
@@ -208,12 +253,17 @@ export function findPortalSite(w: PortalWorld, dim: Dim, tx: number, ty: number,
   return null;
 }
 
+/** What a hearth that builds itself is made of: the ring, and the shelf over its mouth. */
+export interface HearthLook { ring: number; shelf: number }
+const PLAIN: HearthLook = { ring: B.STONE_BRICKS, shelf: B.SMOOTH_STONE };
+
 /**
- * Build a 4x5 obsidian frame with a lit 2x3 sheet whose bottom-left interior
- * cell is (x,y,z). `force` also lays an obsidian ledge (both sides) and clears
- * the space, for sites carved out of rock or hanging over the lava sea.
+ * Build a hearth with a fire of 2x3 whose bottom-left cell is (x,y,z): a ring of
+ * stone, a shelf over it a little wider than the rest, and a stub of chimney where
+ * there is room. `force` also lays a ledge (both sides) and clears the space, for
+ * sites carved out of rock or hanging over the lava sea.
  */
-export function buildPortal(w: PortalWorld, x: number, y: number, z: number, axis: PortalAxis, force: boolean): PortalRec {
+export function buildPortal(w: PortalWorld, x: number, y: number, z: number, axis: PortalAxis, force: boolean, look = PLAIN): PortalRec {
   const [ax, az] = along(axis);
   const px = az, pz = ax;
   if (force) {
@@ -226,17 +276,20 @@ export function buildPortal(w: PortalWorld, x: number, y: number, z: number, axi
         if (p !== 0) {
           for (let h = 0; h <= 3; h++) if (clearable(w.getBlock(fx, y + h, fz))) w.setBlock(fx, y + h, fz, B.AIR);
           const floor = w.getBlock(fx, y - 1, fz);
-          if (!isSolid(floor) || floor === B.LAVA) w.setBlock(fx, y - 1, fz, B.OBSIDIAN);
+          if (!isSolid(floor) || floor === B.LAVA) w.setBlock(fx, y - 1, fz, look.ring);
         }
       }
     }
   }
   for (let a = -1; a <= 2; a++) {
     for (let h = -1; h <= 3; h++) {
-      const cx = x + ax * a, cz = z + az * a;
       const edge = a === -1 || a === 2 || h === -1 || h === 3;
-      w.setBlock(cx, y + h, cz, edge ? B.OBSIDIAN : B.AIR);
+      w.setBlock(x + ax * a, y + h, z + az * a, h === 3 ? look.shelf : edge ? look.ring : B.AIR);
     }
+  }
+  for (const [a, h] of [[-2, 3], [3, 3], [0, 4], [1, 4], [0, 5], [1, 5]]) {
+    const cx = x + ax * a, cz = z + az * a;
+    if (w.getBlock(cx, y + h, cz) === B.AIR) w.setBlock(cx, y + h, cz, h === 3 ? look.shelf : look.ring);
   }
   const rec: PortalRec = { x, y, z, axis, w: 2, h: 3 };
   lightFrame(w, rec);

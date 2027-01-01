@@ -98,7 +98,7 @@ const WARPED_SPORE: RGB[] = [hex(0x3ff0d8), hex(0x7dfcff), hex(0x21b8a8)];
 const SOUL_ASH: RGB[] = [hex(0x8e969e), hex(0x6d747c), hex(0xa8aeb4)];
 const BASALT_ASH: RGB[] = [hex(0xf0eeea), hex(0xd2d0cc), hex(0xffffff)];
 const EMBER: RGB[] = [hex(0xffb24a), hex(0xff7a22), hex(0xffd27a)];
-const PORTAL: RGB[] = [hex(0xb25cff), hex(0x7a2cd8), hex(0xe0a8ff)];
+const PORTAL: RGB[] = [hex(0xff8a34), hex(0xe2511a), hex(0xffc870)];
 const SOUL_FIRE: RGB[] = [hex(0x5fe8ff), hex(0x33c4f0), hex(0x9ff6ff)];
 
 const pick = <T>(a: T[]): T => a[(Math.random() * a.length) | 0];
@@ -185,7 +185,7 @@ export class NetherFX {
 
   // --- public bursts ------------------------------------------------------------
 
-  /** Purple motes swirling out (portal travel, anchor charge). */
+  /** Embers swirling out (a hearth lit or gone through, an anchor charged). */
   portalBurst(x: number, y: number, z: number, n: number, spread = 1): void {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * 6.28, sp = rnd(0.5, 2.2) * spread;
@@ -238,7 +238,7 @@ export class NetherFX {
     this.mat.uniforms.uLight.value = light;
     (this.mat.uniforms.uFog.value as THREE.Vector2).set(Math.max(8, fogNear), Math.max(fogNear + 8, fogFar));
     if (w) this.emitAmbient(dt, world, cam, w);
-    this.emitPortals(dt, cam, portals);
+    this.emitPortals(dt, cam, portals, w !== null);
     this.emitSoulLights(dt, world, cam);
     this.simulate(dt, world);
     this.upload();
@@ -322,8 +322,8 @@ export class NetherFX {
     }
   }
 
-  /** Motes drawn into nearby portal sheets. */
-  private emitPortals(dt: number, cam: THREE.Vector3, portals: readonly PortalCell[]): void {
+  /** Embers about the hearths near you: above they are drawn into the fire, below it throws them up. */
+  private emitPortals(dt: number, cam: THREE.Vector3, portals: readonly PortalCell[], up: boolean): void {
     if (portals.length === 0) return;
     let near = 0;
     for (const c of portals) if (Math.abs(c.x - cam.x) < 20 && Math.abs(c.z - cam.z) < 20) near++;
@@ -335,7 +335,11 @@ export class NetherFX {
       const side = Math.random() < 0.5 ? -1 : 1, off = rnd(0.4, 1.3) * side;
       const ox = c.axis === 'z' ? off : 0, oz = c.axis === 'x' ? off : 0;
       const t = rnd(0.9, 1.6);
-      // start off to one side and glide into the sheet (vanilla portal particles)
+      if (up) {
+        this.spawn({ x: c.x + rnd(0, 1), y: c.y + rnd(0, 0.8), z: c.z + rnd(0, 1), vx: ox * 0.3, vy: rnd(0.8, 2.2), vz: oz * 0.3, life: t, size: rnd(0.04, 0.09), kind: K_MOTE, col: pick(PORTAL), add: true, alpha: 0.95, drag: 0.4, shrink: true });
+        continue;
+      }
+      // start off to one side and glide into the fire
       this.spawn({ x: c.x + 0.5 + ox + (c.axis === 'x' ? rnd(-0.5, 0.5) : 0), y: c.y + rnd(0, 1), z: c.z + 0.5 + oz + (c.axis === 'z' ? rnd(-0.5, 0.5) : 0),
         vx: -ox / t, vy: rnd(-0.4, 0.4), vz: -oz / t, life: t, size: rnd(0.05, 0.1), kind: K_MOTE, col: pick(PORTAL), add: true, alpha: 0.95, shrink: true });
     }

@@ -567,6 +567,12 @@ export class EntityManager {
   private lastDim = '';
   /** a blaze's small fireball struck a block: light the open cell it flew through */
   onIgnite: ((x: number, y: number, z: number) => void) | null = null;
+  /** a burst of flame, whatever it struck */
+  onScorch: ((x: number, y: number, z: number) => void) | null = null;
+  /** a place where the creatures of the Nether leave you be (nether/wood.ts) */
+  calm: ((x: number, z: number, kind?: string) => boolean) | null = null;
+  /** Does only one Lampwick at a time come for you here? */
+  single: (() => boolean) | null = null;
   private smallFireMats: THREE.MeshBasicMaterial[] | null = null;
 
   constructor(scene: THREE.Scene, world: World, atlas: Atlas, audio: AudioEngine) {
@@ -2336,7 +2342,7 @@ export class EntityManager {
         this.entities.splice(i, 1);
         if (e.nid) {
           this.byNid.delete(e.nid);
-          if (!e.remote && !e.netSilent && (!this.net?.modern || this.stream.knows(e))) this.netGoneQ.push({ id: e.nid, why: e.netWhy ?? (e.corpse ? 'die' : 'despawn') });
+          if (!e.remote && !e.netSilent && (!this.net?.modern || this.stream.knows(e) || e.netTakeAt > 0)) this.netGoneQ.push({ id: e.nid, why: e.netWhy ?? (e.corpse ? 'die' : 'despawn') });
         }
       }
     }
@@ -2838,7 +2844,7 @@ export class EntityManager {
         e.state = 'chase'; // quarry escaped: cancel
       } else if (e.fuseT <= 0) {
         e.dead = true;
-        this.explode(e.pos.x, e.pos.y + 0.6, e.pos.z, 2.6, 'Blown up by a Burstpod');
+        this.explode(e.pos.x, e.pos.y + 0.6, e.pos.z, 2.6, 'Blown up by a Huodou');
         return;
       }
     }
@@ -3784,6 +3790,7 @@ export class EntityManager {
    *  emberghast's big one bursts with a deeper whump and smoke. */
   private fireballBurst(e: Entity, x: number, y: number, z: number): void {
     const vol = this.voiceVol(e);
+    this.onScorch?.(x, y, z);
     if (e.proj === 'small_fireball') {
       this.audio.mobSound('small_fireball_hit', vol, 'idle');
       netherFX.fireBurst(x, y, z, 10);
@@ -3807,6 +3814,7 @@ export class EntityManager {
     this.refreshMobList();
     this.tickWither();
     this.brain.separate();
+    this.brain.web.step(isNight);
 
     for (const e of this.entities) {
       if (!this.isMob(e) || e.straw || e.remote || e.held || e.still > 0) continue;
@@ -3951,6 +3959,7 @@ export class EntityManager {
         e.state = 'flee';
         e.stateTime = 1.2 + Math.random();
         e.yaw = Math.atan2(-(e.pos.x - p.pos.x), -(e.pos.z - p.pos.z)) + (Math.random() - 0.5) * 0.8;
+        this.brain.web.alarm(e, p.pos.x, p.pos.z);
       }
       // villagers scatter from zombies
       if (e.kind === 'villager') {

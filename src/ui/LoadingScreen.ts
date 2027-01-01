@@ -59,7 +59,7 @@ const TIPS = [
   m('Sprinting drains hunger faster.'),
   m('The recipe book lays out the crafting grid for you. Green recipes are ready.'),
   m('Water cancels fall damage. Jump in!'),
-  m('Build a 4x5 obsidian frame and light it to reach the Nether.'),
+  m('A ring of any stone, two wide and three high inside, and a Kindling: that is a way down.'),
 ];
 const KEY_TIPS = [
   m('Hold Shift while clicking a slot to quick-move the whole stack.'),

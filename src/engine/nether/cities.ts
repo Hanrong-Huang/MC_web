@@ -37,7 +37,7 @@ export function cityIn(g: LandGen, gx: number, gz: number): City | null {
   const first: CityKind = (gx + gz) & 1 ? 'market' : 'forge';
   for (const kind of [first, first === 'forge' ? 'market' : 'forge'] as CityKind[]) for (let t = 0; t < 26 && !v; t++) {
     const h = (a: number): number => hash3(g.seed ^ 0x7a10, gx * 57 + t, a + (kind === 'forge' ? 0 : 9), gz), x = gx * CELL + 36 + floor(h(1) * (CELL - 72)), z = gz * CELL + 36 + floor(h(2) * (CELL - 72));
-    if (g.nearClock(x, z, 34) || g.nearRoad(x, z, 28)) continue;
+    if (g.nearClock(x, z, 34) || g.nearRoad(x, z, 28) || g.hillNear(x, z, 124, 110) || g.hollowNear(x, z, 126)) continue;
     v = kind === 'forge' ? forgeAt(g, x, z) : marketAt(g, x, z);
   }
   if (m.size > 100) m.clear();

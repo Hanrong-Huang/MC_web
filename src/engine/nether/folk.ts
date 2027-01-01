@@ -10,6 +10,7 @@ import type { Entity, MobKind, PlayerLike } from '../EntityManager';
 import type { Host } from '../mobs/brain';
 import type { Interaction } from '../mobs/kinds';
 import type { Joints } from '../mobs/rig';
+import type { Shore } from '../mobs/web/shore';
 import type { Player } from '../Player';
 import { B, I, def, isSolid, registryId } from '../Blocks';
 import { ChestState } from '../Inventory';
@@ -47,12 +48,15 @@ const WARES: [number | string, number, number | string, number][] = [
 type Full = Host & {
   spawnBlazeCharge(x: number, y: number, z: number, dx: number, dy: number, dz: number, owner?: 'mob' | 'pet'): void;
   onToast: ((t: string | Msg) => void) | null;
+  calm: ((x: number, z: number, kind?: string) => boolean) | null;
+  /** of all the Lampwicks about, only one at a time comes for you here */
+  single: (() => boolean) | null;
 };
 
 export class TideFolk {
   /** the whale the player stands on */
   private aboard: Entity | null = null;
-  constructor(private h: Host) {}
+  constructor(private h: Host, private shore: Shore) {}
 
   private vol(e: Entity): number {
     const p = this.h.player;
@@ -66,7 +70,7 @@ export class TideFolk {
   /** Height of the lava at a spot, if there is any about the feet. */
   private surface(x: number, y: number, z: number): number {
     const w = this.h.world, X = floor(x), Z = floor(z), Y = floor(y + 0.3), t = w.tide;
-    if (t && y < t.level + 0.7 && (w.isTide(X, min(Y, t.top), Z) || w.isTide(X, Y, Z)) && y > t.level - 14) return t.level;
+    if (t && y < t.level + 0.7 && (w.isTide(X, min(Y, t.top), Z) || w.isTide(X, Y, Z)) && y > t.level - 14) return t.surface(x, z);
     for (let q = Y; q >= Y - 1; q--) if (w.getBlock(X, q, Z) === B.LAVA) { let k = q; while (k < q + 6 && w.getBlock(X, k + 1, Z) === B.LAVA) k++; return k + 0.9; }
     return NaN;
   }
@@ -95,7 +99,7 @@ export class TideFolk {
   }
 
   /** Walk toward (dx, dz) at `speed`, hopping up steps and turning from danger. */
-  private walk(e: Entity, dt: number, dx: number, dz: number, speed: number, brave = false): MoveResult {
+  walk(e: Entity, dt: number, dx: number, dz: number, speed: number, brave = false): MoveResult {
     const l = hypot(dx, dz);
     if (l > 0.001) {
       dx /= l; dz /= l;
@@ -132,9 +136,20 @@ export class TideFolk {
     }
   }
 
+  private turn: Entity | null = null; private since = 0;
   private hunts(e: Entity, p: PlayerLike, reach: number): number {
     const d = hypot(p.pos.x - e.pos.x, p.pos.z - e.pos.z);
-    return !p.dead && p.mode === 'survival' && d < reach && abs(p.pos.y - e.pos.y) < 9 && !this.h.isPet(e) ? d : -1;
+    if (p.dead || p.mode !== 'survival' || d >= reach || abs(p.pos.y - e.pos.y) >= 9 || this.h.isPet(e)) return -1;
+    if (e.angryT > 0) return d;
+    const h = this.h as Full;
+    if (h.calm?.(e.pos.x, e.pos.z, e.kind)) return -1; // (no quarrel here)
+    if (e.kind === 'lampwick' && h.single?.()) {
+      const o = this.turn;
+      // (one that finds no way to you for a while lets another try)
+      if (o && o !== e && !o.dead && o.mx.act !== 'out' && hypot(p.pos.x - o.pos.x, p.pos.z - o.pos.z) < reach && o.age - this.since < 8) return -1;
+      if (o !== e) { this.turn = e; this.since = e.age; }
+    }
+    return d;
   }
   private hit(e: Entity, p: PlayerLike, dmg: number, reach: number, up = 0): boolean {
     if (e.attackCooldown > 0 || p.dead || p.mode !== 'survival' || hypot(p.pos.x - e.pos.x, p.pos.z - e.pos.z) > reach || p.pos.y > e.pos.y + e.box.h + 0.3 || p.pos.y + 1.8 < e.pos.y) return false;
@@ -193,8 +208,9 @@ export class TideFolk {
         else if (x.act === 'aim' && x.actT <= 0) {
           const y = e.pos.y + 1, n = this.h.entities.length;
           (this.h as Full).spawnBlazeCharge(e.pos.x, y, e.pos.z, p.pos.x - e.pos.x, p.pos.y + 0.9 - y, p.pos.z - e.pos.z);
-          const shot = this.h.entities[n]; if (shot) { shot.shooter = 'lampwick'; shot.dmg = 3; }
+          const shot = this.h.entities[n]; if (shot) { shot.shooter = 'lampwick'; shot.dmg = (this.h as Full).single?.() ? 2 : 3; }
           x.actT = 0.28;
+          if (this.turn === e) this.since = e.age;
           if (--e.burst <= 0) { x.act = ''; x.cool = 3 + random() * 1.6; }
         }
       }
@@ -258,10 +274,10 @@ export class TideFolk {
         this.walk(e, dt, dx / d * k - dz / d * 0.9 * s, dz / d * k + dx / d * 0.9 * s, e.moveSpeed);
       }
       e.yaw = atan2(-dx, -dz);
-    } else { e.state = 'idle'; const y = e.yaw; this.roam(e, dt, e.moveSpeed * 0.5); if (x.tx || x.tz) e.yaw = y + atan2(sin(e.yaw + PI / 2 - y), cos(e.yaw + PI / 2 - y)) * min(1, 6 * dt); }
+    } else if (this.shore.crab(e, dt, J, this)) { e.state = 'idle'; return; } else { e.state = 'idle'; const y = e.yaw; this.roam(e, dt, e.moveSpeed * 0.5); if (x.tx || x.tz) e.yaw = y + atan2(sin(e.yaw + PI / 2 - y), cos(e.yaw + PI / 2 - y)) * min(1, 6 * dt); }
     this.crabPose(e, J, 9, 0.25);
   }
-  private crabPose(e: Entity, J: Joints, kick: number, up: number, low = 0): void {
+  crabPose(e: Entity, J: Joints, kick: number, up: number, low = 0): void {
     const w = kick === 14 ? e.age * 14 : e.walkCycle * 6;
     for (const [s, S] of [[-1, 'L'], [1, 'R']] as const) for (let i = 0; i < 3; i++) { const j = J[`leg${S}${i}`], a = w + i * 2.1 + (s > 0 ? PI : 0); j.rotation.z = j.r0.z + s * (kick ? max(0, sin(a)) * 0.45 : 0.3) + s * low * 0.5; j.rotation.y = kick ? cos(a) * 0.35 : 0; }
     J.body.position.y = J.body.p0.y - low * 0.17;
@@ -350,8 +366,8 @@ export class TideFolk {
 
   private fox(e: Entity, dt: number, p: PlayerLike, J: Joints): void {
     const x = e.mx, d = hypot(p.pos.x - e.pos.x, p.pos.z - e.pos.z), able = !p.dead && p.mode === 'survival' && 'inventory' in p;
-    let sp = 0;
-    if (x.act === 'home') { // sits by what it has gathered
+    let sp = this.shore.fox(e, dt, this);
+    if (sp >= 0) { /* waiting on a crab */ } else if (x.act === 'home') { // sits by what it has gathered
       this.walk(e, dt, 0, 0, 0);
       if (d < 3 && x.actT <= 0) { x.act = 'away'; x.actT = 8; }
       if (x.actT < -40) x.act = '';
@@ -367,7 +383,8 @@ export class TideFolk {
     } else if (able && d < 11 && x.cool <= 0) {
       if (d < 1.5) this.steal(e, p as Player); else { sp = d > 5 ? 3.2 : 1.5; this.walk(e, dt, p.pos.x - e.pos.x, p.pos.z - e.pos.z, sp); } // creeps the last steps
     } else { this.roam(e, dt, 1.6); sp = 1.6; }
-    const low = able && x.act === '' && x.cool <= 0 && d < 5 ? 0.12 : 0;
+    sp = max(0, sp);
+    const low = this.shore.low(e) || (able && x.act === '' && x.cool <= 0 && d < 5 ? 0.12 : 0);
     legs(J, e.walkCycle * 5, min(0.9, 0.25 + sp * 0.12) * min(1, hypot(e.vel.x, e.vel.z)));
     J.body.position.y = J.body.p0.y - low - (x.act === 'home' ? 0.12 : 0); J.head.rotation.x = -low * 2;
     J.tail.rotation.x = 0.35 + (x.act === 'loot' ? 0.4 : 0) + sin(e.age * 3) * 0.08; J.tail2.rotation.y = sin(e.age * 4) * 0.25;
@@ -407,7 +424,7 @@ export class TideFolk {
   private whale(e: Entity, dt: number, J: Joints): void {
     const w = this.h.world, t = w.tide!, x = e.mx, p = this.h.player, on = this.aboard === e;
     e.mesh.scale.setScalar(WHALE_SCALE);
-    const up = t.height > 0.62 && !(t.phase === 'falling'), deep = t.level - 1.35 + sin(e.age * 0.8) * 0.12;
+    const up = t.height > 0.62 && !(t.phase === 'falling'), deep = t.surface(e.pos.x, e.pos.z) - 1.35 + sin(e.age * 0.8) * 0.12;
     const dir = (a: number, r: number): boolean => { const X = e.pos.x - sin(a) * r, Z = e.pos.z - cos(a) * r; return this.open(X, Z) && this.open(X + cos(a) * 2.4, Z - sin(a) * 2.4) && this.open(X - cos(a) * 2.4, Z + sin(a) * 2.4); };
     let want = 1.5, turn = 0;
     if (on && p) {
@@ -482,6 +499,7 @@ export class TideFolk {
     const x = e.mx;
     if (!by || e.tamed) return dmg;
     if (e.kind === 'shellcrab') {
+      if (x.bent) { x.act = 'flip'; x.actT = 6; this.h.audio.play('hit', this.vol(e)); return 0; } // (busy eating, it is over at a touch)
       if (x.act === 'flip') return dmg * 1.6;
       if (x.act !== 'leap' && x.act !== 'coil') { x.act = 'hide'; x.actT = 1.1; x.cool = min(x.cool, 0.4); }
       this.clank(e); return 0;
@@ -503,6 +521,7 @@ export class TideFolk {
   onHurt(e: Entity, byPlayer: boolean): boolean {
     if (e.pet) return true;
     const x = e.mx;
+    if (byPlayer && TIDE_STATS[e.kind as TideKind].hostile) e.angryT = 15;
     if (e.kind === 'lampwick' && x.act !== 'out') { x.act = 'out'; x.actT = 5; e.vel.y = 0; this.h.spawnSmoke(e.pos.x, e.pos.y + 1.2, e.pos.z, 6); this.h.audio.play('fizz', this.vol(e)); }
     else if (e.kind === 'charcoal_trader' && byPlayer) for (const o of this.h.mobList) if (o.kind === e.kind && !o.dead && hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) < 14) { if (o.angryT <= 0) this.h.spawnAngry(o.pos.x, o.pos.y + 2.1, o.pos.z); o.angryT = 20; }
     if (e.kind === 'ash_fox' && x.act === '') { x.act = 'away'; x.actT = 6; }

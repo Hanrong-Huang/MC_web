@@ -147,7 +147,7 @@ export class Badge {
     this.disc.classList.toggle('show', open); this.disc.classList.toggle('quick', open && quick); this.disc.classList.toggle('help', this.shows); document.documentElement.classList.toggle('abi-open', open && !quick);
     if (!open) return;
     const { a } = this, now = a.move();
-    this.mark = null; this.all = a.places();
+    this.mark = null; this.all = a.places(); this.at_.x = this.at_.y = this.at_.turn = 0;
     this.places.forEach((q, i) => {
       const w = this.all[i], ids = w?.ids.join('+') ?? '';
       q.box.classList.toggle('none', !w);
@@ -166,7 +166,7 @@ export class Badge {
   /** What was picked last needs no saying any more. */
   hush(): void { if (this.said > 0) { this.said = 0; this.next.classList.remove('shown', 'picked'); this.drawn = ''; } }
   /** (picked before the wheel was there at all) */
-  ready_(): void { this.all = this.a.places(); this.mark = null; }
+  ready_(): void { this.all = this.a.places(); this.mark = null; this.at_.x = this.at_.y = this.at_.turn = 0; }
   draw_(): void { if (!this.disc.classList.contains('quick')) return; this.disc.classList.remove('quick'); document.documentElement.classList.add('abi-open'); }
   private shows = helped();
   /** What the moves do: opened and shut by hand, and it stays as it was left. */
@@ -201,10 +201,15 @@ export class Badge {
     });
   }
   /** Which way the hand points, in pixels from the middle. */
+  private at_ = { x: 0, y: 0, turn: 0, t: 0 };
   aim(x: number, y: number, dead = DEAD): void {
-    const was = this.mark, now = Math.hypot(x, y) <= dead ? null : placeAt(Math.atan2(x, -y) * 180 / Math.PI, was, this.all);
+    // (which way round the hand is going, by what it did in the last moments; a tremble is none)
+    const l = this.at_, far = Math.hypot(x, y), gone = far > 1 ? (x * (y - l.y) - y * (x - l.x)) / far : 0;
+    if (far <= dead) l.turn = 0; else if (Math.abs(gone) > 0.2) l.turn = l.turn * 0.75 + gone;
+    l.x = x; l.y = y;
+    const was = this.mark, now = far <= dead ? null : placeAt(Math.atan2(x, -y) * 180 / Math.PI, was, this.all, Math.max(-8, Math.min(8, l.turn * 2.5)), (i) => this.all[i]!.ids.some((id) => this.a.rest[id] > 0), performance.now() - l.t > 120 ? undefined : 2); // (in a flick nothing sticks yet)
     if (now === was) return;
-    this.mark = now;
+    this.mark = now; l.t = performance.now();
     this.places.forEach((q, i) => q.box.classList.toggle('on', now === i));
     if (now !== null) this.a.touched();
     this.tell();

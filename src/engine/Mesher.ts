@@ -93,6 +93,12 @@ export const FLAG_FACE = 64;
 export const FLAG_THIN = 7 * FLAG_FACE;
 /** The block gives off light: its bright texels shine by themselves. */
 export const FLAG_EMIT = 512;
+/** Part of a sac of the Bellows Wood: it swells and sinks with the breath. */
+export const FLAG_BREATH = 1024;
+/** A vessel with fire in it: a beat runs up it. */
+export const FLAG_BEAT = 2048;
+/** Listening glass: rings run over its top. */
+export const FLAG_RINGS = 4096;
 
 // face order: +x, -x, +y, -y, +z, -z
 const FACE_NORMALS = [
@@ -271,6 +277,12 @@ export class GeoBuilder {
   markEmit(from: number): void {
     const L = this.p.lit;
     for (let i = from; i < this.vertCount; i++) L[i * 2 + 1] += FLAG_EMIT;
+  }
+
+  /** Mark every vertex from `from` on as part of something that breathes, or beats. */
+  markBreath(from: number, flag = FLAG_BREATH): void {
+    const L = this.p.lit;
+    for (let i = from; i < this.vertCount; i++) L[i * 2 + 1] += flag;
   }
 
   /** Write each axis-aligned quad's facing into its vertices' flag bits. */
@@ -613,7 +625,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
   };
 
   // --- geometry --------------------------------------------------------------
-  let emitFrom = -1; // first vertex of the glowing block just drawn, if any
+  let emitFrom = -1, breathFrom = -1, beatFrom = -1, ringFrom = -1; // first vertex of the glowing / breathing / beating block just drawn, if any
   for (let y = 0; y < maxY; y++) {
     solid.startLayer(y); water.startLayer(y);
     for (let z = 0; z < CZ; z++) {
@@ -621,8 +633,14 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
         const pi = padIdx(x, y, z);
         let id = PAD[pi];
         if (emitFrom >= 0) { solid.markEmit(emitFrom); emitFrom = -1; }
+        if (breathFrom >= 0) { solid.markBreath(breathFrom); breathFrom = -1; }
+        if (beatFrom >= 0) { solid.markBreath(beatFrom, FLAG_BEAT); beatFrom = -1; }
+        if (ringFrom >= 0) { solid.markBreath(ringFrom, FLAG_RINGS); ringFrom = -1; }
+        if (id === N.VEIN) beatFrom = solid.vertCount;
+        if (id === N.EAR || id === N.EAR_DULL || id === N.EAR_CRACKED) ringFrom = solid.vertCount;
         if (id === B.AIR || id === RIM) continue; // (RIM: the outside of a rift's land)
         if (glows(id)) emitFrom = solid.vertCount;
+        if (id === N.SAC || id === N.SAC_RIB || id === N.SAC_DRY || id === N.SOOT) breathFrom = solid.vertCount;
         const kind = kindOf(id);
         // buried opaque cube: nothing to draw (the common case, so bail early)
         if (kind === 1 && OPAQUE_LUT[id] &&
@@ -919,6 +937,9 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
   }
 
   if (emitFrom >= 0) solid.markEmit(emitFrom);
+  if (breathFrom >= 0) solid.markBreath(breathFrom);
+  if (beatFrom >= 0) solid.markBreath(beatFrom, FLAG_BEAT);
+  if (ringFrom >= 0) solid.markBreath(ringFrom, FLAG_RINGS);
   return { solid: solid.buildSolid(atlas.opaque), water: water.build(), graph: sectionGraph(chunk.data) };
 }
 

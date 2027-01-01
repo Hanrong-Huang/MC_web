@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { Governor } from './Governor';
+import { flowLava, LAVA_UNIFORMS } from './gfx/Lava';
 import { materialMap } from './gfx/Materials';
 import { ALPHA_TEST, Atlas, extrudeSpriteGeometry, shapedItemGeometry, hasShapedItemModel, BLOCK_SPRITE_ICONS } from './Textures';
 import type { ChunkMeshData, GeoArrays } from './Mesher';
@@ -500,6 +501,7 @@ export class Renderer {
       uniforms: {
         ...this.env,
         map: { value: this.atlas.texture },
+        ...LAVA_UNIFORMS,
         uMatMap: this.matMap,
         uAlphaTest: { value: ALPHA_TEST },
         uFade: { value: 1 },
@@ -709,6 +711,7 @@ export class Renderer {
     const e = this.env, air = this.air, cam = this.camera.position;
     void camX; void camZ;
     this.refreshWaterTiles();
+    flowLava(Math.max(0, Math.min(0.1, elapsed - e.uTime.value)));
     e.uTime.value = elapsed;
     // torch light: warm with a subtle flicker
     const flick = 0.98 + 0.02 * Math.sin(elapsed * 9.3) + 0.012 * Math.sin(elapsed * 23.1 + 1.3);

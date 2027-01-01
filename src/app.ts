@@ -7,7 +7,6 @@ import './style.css';
 import './ui/skin.css';
 import './ui/multiplayer.css';
 import { GAME, GAME_FILE } from './brand';
-import { broughtAlong } from './looks';
 import { locale, m, msg, preferred, setLang, t, tn } from './i18n';
 import type { Msg } from './i18n';
 import { Atlas } from './engine/Textures';
@@ -122,10 +121,9 @@ export class App {
         void this.loadEngine().catch(() => { /* asked again on Play */ }).then(() => offline.start());
       }, 200);
       // …/?bench goes straight to the Speed Test (and nothing is fetched beside it)
-      // …/#try=combos: a world to try the paired abilities in (builds made for that)
-      if (import.meta.env.VITE_TRY && /try=(combos|beasts)/.test(location.hash)) { void this.tryOut(/try=beasts/.test(location.hash) ? 'try:beasts' : 'try:combos'); return; }
-      const along = broughtAlong();
-      if (along) { void this.startGame(along, null); return; }
+      // …/#try=combos: a world to try the paired abilities in; #try=beasts: the night's ten, one after the other; #try=web, #try=tide: animals to watch; #try=wood, #try=cliff, #try=ear: parts of the Nether, ill (builds made for that)
+      const what = import.meta.env.VITE_TRY ? /try=(combos|beasts|web|tide|wood|cliff|ear|bed|seed|hearth|home)/.exec(location.hash)?.[1] : undefined;
+      if (what) { void this.tryOut(what); return; }
       const asked = new URLSearchParams(location.search).get('bench');
       if (asked === null) { fetchRest(); return; }
       this.afterTest = fetchRest;
@@ -305,7 +303,7 @@ export class App {
     } finally { this.opening = false; }
   }
 
-  private async tryOut(slot: string): Promise<void> {
+  private async tryOut(what: string): Promise<void> {
     if (!import.meta.env.VITE_TRY) return;
     if (this.opening || this.game) return;
     this.opening = true;
@@ -313,7 +311,7 @@ export class App {
       const main = await this.engineOrSay();
       if (!main) return;
       await this.veil.cover(0.16);
-      this.openWorld(() => new main.Game(this, slot, null, { seed: 83, mode: 'survival' }), () => {});
+      this.openWorld(() => new main.Game(this, `try:${what}`, null, { seed: 83, mode: 'survival' }), () => {});
     } finally { this.opening = false; }
   }
 
@@ -328,9 +326,6 @@ export class App {
     this.afterTest = null;
     if (back) void this.startGame(back, null);
   }
-
-  /** The page goes to the other look: nothing here holds the world, and the browser has nothing to ask. */
-  putAway(): void { this.game = null; this.closeWorld(); }
 
   /** Let go of the world that was open. */
   private closeWorld(): void {

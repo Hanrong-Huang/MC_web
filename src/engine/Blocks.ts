@@ -1,6 +1,5 @@
 // Block + item registry: the single source of truth for every id in the game.
 
-import { LOOK } from '../looks';
 import { MOB_ITEMS, MOB_LABELS, NEW_CAPTURABLE } from './mobs/kinds';
 import { PET_BED, PET_ITEMS } from './pets/items';
 import { FOLK_ITEMS, FOLK_THINGS } from '../rifts/folk/items';
@@ -1031,7 +1030,7 @@ itemDef({ id: I.LAVA_BUCKET, name: 'lava_bucket', label: 'Lava Bucket', sprite: 
 itemDef({ id: I.MILK_BUCKET, name: 'milk_bucket', label: 'Milk Bucket', sprite: 'milk_bucket', stack: 1, alwaysEdible: true });
 
 blockDef({
-  id: B.PORTAL, name: 'portal', label: 'Nether Portal', hardness: -1, sound: 'glass',
+  id: B.PORTAL, name: 'portal', label: 'Stone Hearth', hardness: -1, sound: 'glass',
   faces: { top: 'portal', bottom: 'portal', sides: 'portal' },
   solid: false, opaque: false, occludes: false
 });
@@ -1040,7 +1039,7 @@ blockDef({
   faces: { top: 'netherrack', bottom: 'netherrack', sides: 'netherrack' }
 });
 blockDef({
-  id: B.GLOWSTONE, name: 'glowstone', label: 'Glowstone', hardness: 0.3, sound: 'glass',
+  id: B.GLOWSTONE, name: 'glowstone', label: 'Livecoal', hardness: 0.3, sound: 'glass',
   faces: { top: 'glowstone', bottom: 'glowstone', sides: 'glowstone' }
 });
 blockDef({
@@ -1053,7 +1052,7 @@ blockDef({
   drop: { id: I.QUARTZ, min: 1, max: 1 }
 });
 blockDef({
-  id: B.MAGMA, name: 'magma', label: 'Magma Block', hardness: 0.5, tool: 'pickaxe', minTier: 2, sound: 'stone',
+  id: B.MAGMA, name: 'magma', label: 'Hot Coals', hardness: 0.5, tool: 'pickaxe', minTier: 2, sound: 'stone',
   faces: { top: 'magma', bottom: 'magma', sides: 'magma' }
 });
 blockDef({
@@ -1108,7 +1107,7 @@ blockDef({
 });
 
 itemDef({ id: I.FLINT_AND_STEEL, name: 'flint_and_steel', label: 'Flint and Steel', sprite: 'flint_and_steel', stack: 1, durability: 64 });
-itemDef({ id: I.QUARTZ, name: 'quartz', label: 'Nether Quartz', sprite: 'quartz', stack: 64 });
+itemDef({ id: I.QUARTZ, name: 'quartz', label: 'Cinder Quartz', sprite: 'quartz', stack: 64 });
 itemDef({ id: I.REDSTONE, name: 'redstone', label: 'Redstone Dust', sprite: 'redstone', stack: 64 });
 itemDef({ id: I.NETHER_BRICK, name: 'nether_brick', label: 'Nether Brick', sprite: 'nether_brick', stack: 64 });
 itemDef({ id: I.AMETHYST, name: 'amethyst', label: 'Amethyst', sprite: 'amethyst', stack: 64 });
@@ -1352,9 +1351,9 @@ itemDef({ id: I.FIREWORK_ROCKET, name: 'firework_rocket', label: 'Firework Rocke
 itemDef({ id: I.WARP_PEARL, name: 'warp_pearl', label: 'Warp Pearl', sprite: 'warp_pearl', stack: 16 });
 
 // nether mob drops
-itemDef({ id: I.BLAZE_ROD, name: 'blaze_rod', label: 'Blaze Rod', sprite: 'blaze_rod', fuel: 120 });
-itemDef({ id: I.BLAZE_POWDER, name: 'blaze_powder', label: 'Blaze Powder', sprite: 'blaze_powder' });
-itemDef({ id: I.MAGMA_CREAM, name: 'magma_cream', label: 'Magma Cream', sprite: 'magma_cream' });
+itemDef({ id: I.BLAZE_ROD, name: 'blaze_rod', label: 'Wick', sprite: 'blaze_rod', fuel: 120 });
+itemDef({ id: I.BLAZE_POWDER, name: 'blaze_powder', label: 'Tinder', sprite: 'blaze_powder' });
+itemDef({ id: I.MAGMA_CREAM, name: 'magma_cream', label: 'Crab Tallow', sprite: 'magma_cream' });
 itemDef({ id: I.GOLD_NUGGET, name: 'gold_nugget', label: 'Gold Nugget', sprite: 'gold_nugget' });
 itemDef({ id: I.GHAST_TEAR, name: 'ghast_tear', label: 'Ghast Tear', sprite: 'ghast_tear' });
 itemDef({ id: I.WITHER_SKULL, name: 'wither_skeleton_skull', label: 'Wither Skeleton Skull', sprite: 'wither_skull' });
@@ -1476,17 +1475,15 @@ export const CAPTURABLE = new Set<string>([
 ]);
 
 /** Friendly label for a captured mob kind. */
-/** what the drawn ones that wait for a yes are called, where they are shown */
-const STILL_TO_AGREE: Record<string, string> = { creeper: 'Huodou', husk: 'Hanba', stray: 'Fuzhu', spider: 'Xizhu', cave_spider: 'Biqian', drowned: 'Wuzhiqi' };
 export function mobLabel(kind: string): string {
   const m: Record<string, string> = {
-    zombie: 'Shanxiao', skeleton: 'Yu', spider: 'Spider', creeper: 'Burstpod',
+    zombie: 'Shanxiao', skeleton: 'Yu', spider: 'Xizhu', creeper: 'Huodou',
     cinderling: 'Cinderling', ashstalker: 'Ashstalker',
     emberghast: 'Emberghast', phantom: 'Gudiao',
     piglin: 'Piglin', zombified_piglin: 'Zombified Piglin', hoglin: 'Hoglin', strider: 'Strider',
     blaze: 'Blaze', wither_skeleton: 'Wither Skeleton', magma_cube: 'Magma Cube',
   };
-  return (LOOK === 'new' ? STILL_TO_AGREE[kind] : undefined) ?? m[kind] ?? MOB_LABELS[kind] ?? kind;
+  return m[kind] ?? MOB_LABELS[kind] ?? kind;
 }
 
 /** Resolve the sprite name for a stack: filled catchers show a per-mob sprite. */
@@ -1824,7 +1821,7 @@ blockDef({
   faces: { top: 'warped_wart_block', bottom: 'warped_wart_block', sides: 'warped_wart_block' },
 });
 blockDef({
-  id: B.SHROOMLIGHT, name: 'shroomlight', label: 'Shroomlight', hardness: 1, tool: 'hoe', sound: 'grass',
+  id: B.SHROOMLIGHT, name: 'shroomlight', label: 'Clinker Lamp', hardness: 1, tool: 'hoe', sound: 'grass',
   faces: { top: 'shroomlight', bottom: 'shroomlight', sides: 'shroomlight' },
 });
 blockDef({
@@ -1832,7 +1829,7 @@ blockDef({
   faces: { top: 'basalt_top', bottom: 'basalt_top', sides: 'basalt_side' },
 });
 blockDef({
-  id: B.BLACKSTONE, name: 'blackstone', label: 'Blackstone', hardness: 1.5, tool: 'pickaxe', minTier: 2, sound: 'stone',
+  id: B.BLACKSTONE, name: 'blackstone', label: 'Sootstone', hardness: 1.5, tool: 'pickaxe', minTier: 2, sound: 'stone',
   faces: { top: 'blackstone_top', bottom: 'blackstone_top', sides: 'blackstone' },
 });
 blockDef({
@@ -1845,7 +1842,7 @@ blockDef({
   faces: { top: 'nether_gold_ore', bottom: 'nether_gold_ore', sides: 'nether_gold_ore' },
 });
 blockDef({
-  id: B.ANCIENT_DEBRIS, name: 'ancient_debris', label: 'Ancient Debris', hardness: 30, tool: 'pickaxe', minTier: 8, sound: 'stone',
+  id: B.ANCIENT_DEBRIS, name: 'ancient_debris', label: 'Old Grate', hardness: 30, tool: 'pickaxe', minTier: 8, sound: 'stone',
   faces: { top: 'ancient_debris_top', bottom: 'ancient_debris_top', sides: 'ancient_debris_side' },
 });
 blockDef({
@@ -2133,7 +2130,7 @@ export function registryId(name: string, fallback = 0): number {
 }
 
 blockDef({
-  id: B.NETHERITE_BLOCK, name: 'netherite_block', label: 'Block of Netherite', hardness: 12, tool: 'pickaxe', minTier: 8, sound: 'stone',
+  id: B.NETHERITE_BLOCK, name: 'netherite_block', label: 'Block of Hearthsteel', hardness: 12, tool: 'pickaxe', minTier: 8, sound: 'stone',
   faces: { top: 'netherite_block', bottom: 'netherite_block', sides: 'netherite_block' },
 });
 blockDef({
@@ -2147,27 +2144,27 @@ blockDef({
   faces: { top: 'soul_lantern', bottom: 'soul_lantern', sides: 'soul_lantern' },
 });
 blockDef({
-  id: B.RESPAWN_ANCHOR, name: 'respawn_anchor', label: 'Respawn Anchor', hardness: 9, tool: 'pickaxe', minTier: 8, sound: 'stone',
+  id: B.RESPAWN_ANCHOR, name: 'respawn_anchor', label: 'Warming Pan', hardness: 9, tool: 'pickaxe', minTier: 8, sound: 'stone',
   faces: { top: 'respawn_anchor_top', bottom: 'respawn_anchor_bottom', sides: 'respawn_anchor_side_0' },
 });
 
-itemDef({ id: I.NETHERITE_SCRAP, name: 'netherite_scrap', label: 'Netherite Scrap', sprite: 'netherite_scrap' });
-itemDef({ id: I.NETHERITE_INGOT, name: 'netherite_ingot', label: 'Netherite Ingot', sprite: 'netherite_ingot' });
+itemDef({ id: I.NETHERITE_SCRAP, name: 'netherite_scrap', label: 'Hearthsteel Scrap', sprite: 'netherite_scrap' });
+itemDef({ id: I.NETHERITE_INGOT, name: 'netherite_ingot', label: 'Hearthsteel Ingot', sprite: 'netherite_ingot' });
 for (const [id, kind, damage] of [
   [I.NETHERITE_PICK, 'pickaxe', 6], [I.NETHERITE_AXE, 'axe', 10],
   [I.NETHERITE_SHOVEL, 'shovel', 6], [I.NETHERITE_SWORD, 'sword', 8],
 ] as [number, ToolKind, number][]) {
   itemDef({
-    id, name: `netherite_${kind}`, label: `Netherite ${kind[0].toUpperCase()}${kind.slice(1)}`, sprite: `netherite_${kind}`,
+    id, name: `netherite_${kind}`, label: `Hearthsteel ${kind[0].toUpperCase()}${kind.slice(1)}`, sprite: `netherite_${kind}`,
     stack: 1, toolInfo: { kind, tier: 9, damage, speed: 9 }, durability: 2031,
   });
 }
-armorDef(I.NETHERITE_HELMET, 'netherite_helmet', 'Netherite Helmet', 'netherite_helmet', ARMOR_HEAD, 3, 407);
-armorDef(I.NETHERITE_CHEST, 'netherite_chestplate', 'Netherite Chestplate', 'netherite_chest', ARMOR_CHEST, 8, 592);
-armorDef(I.NETHERITE_LEGS, 'netherite_leggings', 'Netherite Leggings', 'netherite_legs', ARMOR_LEGS, 6, 555);
-armorDef(I.NETHERITE_BOOTS, 'netherite_boots', 'Netherite Boots', 'netherite_boots', ARMOR_FEET, 3, 481);
+armorDef(I.NETHERITE_HELMET, 'netherite_helmet', 'Hearthsteel Helmet', 'netherite_helmet', ARMOR_HEAD, 3, 407);
+armorDef(I.NETHERITE_CHEST, 'netherite_chestplate', 'Hearthsteel Chestplate', 'netherite_chest', ARMOR_CHEST, 8, 592);
+armorDef(I.NETHERITE_LEGS, 'netherite_leggings', 'Hearthsteel Leggings', 'netherite_legs', ARMOR_LEGS, 6, 555);
+armorDef(I.NETHERITE_BOOTS, 'netherite_boots', 'Hearthsteel Boots', 'netherite_boots', ARMOR_FEET, 3, 481);
 itemDef({ id: I.FIRE_CHARGE, name: 'fire_charge', label: 'Fire Charge', sprite: 'fire_charge' });
-itemDef({ id: I.PORTAL_COMPASS, name: 'portal_compass', label: 'Portal Compass', sprite: 'portal_compass', stack: 1 });
+itemDef({ id: I.PORTAL_COMPASS, name: 'portal_compass', label: 'Hearth Needle', sprite: 'portal_compass', stack: 1 });
 
 /** Netherite gear (and ancient debris) shrugs off fire: its drops float on lava. */
 export function isFireproof(id: number): boolean {
@@ -2194,7 +2191,7 @@ export const SOUL_LIGHTS = new Set<number>([B.SOUL_TORCH, B.SOUL_LANTERN]);
 /** The colour each light throws, brightest channel 1 (gfx/LightVolume); the rest burn like a torch. */
 export const LIGHT_COLOR = new Map<number, readonly [number, number, number]>([
   [B.LAVA, [1, 0.46, 0.17]], [B.MAGMA, [1, 0.42, 0.18]], [B.GLOWSTONE, [1, 0.83, 0.5]], [B.SHROOMLIGHT, [1, 0.62, 0.32]],
-  [B.REDSTONE_TORCH, [1, 0.2, 0.1]], [B.SOUL_TORCH, [0.36, 0.84, 1]], [B.SOUL_LANTERN, [0.36, 0.84, 1]], [B.PORTAL, [0.68, 0.32, 1]],
+  [B.REDSTONE_TORCH, [1, 0.2, 0.1]], [B.SOUL_TORCH, [0.36, 0.84, 1]], [B.SOUL_LANTERN, [0.36, 0.84, 1]], [B.PORTAL, [1, 0.5, 0.2]],
   [B.RESPAWN_ANCHOR, [0.74, 0.42, 1]],
 ]);
 /** Block-light level (0..15) of an emitter; the respawn anchor glows by charge. */

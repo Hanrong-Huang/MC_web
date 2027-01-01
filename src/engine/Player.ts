@@ -191,8 +191,10 @@ export interface PlayerDeps {
   cookOnCampfire?: (x: number, y: number, z: number, itemId: number) => boolean;
   /** throw a warp pearl / snowball along a direction */
   throwItem?: (itemId: number, x: number, y: number, z: number, dx: number, dy: number, dz: number) => void;
-  /** light an obsidian frame around this air cell into a portal; false if there's none */
+  /** hold a Kindling to this cell: the ring of stone about it takes fire; false if there's none */
   lightPortal?: (x: number, y: number, z: number) => boolean;
+  /** the same with flint and steel, which only wakes a way up from below */
+  relightPortal?: (x: number, y: number, z: number) => boolean;
   /** right-click on a respawn anchor (charge / set spawn / explode); true if used */
   useAnchor?: (x: number, y: number, z: number, heldId: number) => boolean;
 }
@@ -269,6 +271,10 @@ export class Player {
   attackTimer = 10;
   private strike!: Strike;
   private placeCooldown = 0;
+  /** Does a block put down here slide away at once into a gap of its own? */
+  slidesOff: ((id: number, x: number, y: number, z: number) => boolean) | null = null;
+  /** The place of its own that a block in hand has close by, when you look about there. */
+  settles: ((id: number) => { x: number; y: number; z: number } | null) | null = null;
   /** a rift's weapon held to strike harder (rifts/folk/abroad.ts) */
   readonly heldBlow = new HeldBlow();
   /** ... and what that costs: the arm swings, the edge wears */
@@ -327,6 +333,8 @@ export class Player {
   private glideWearT = 0;
   /** pushed against a wall a moment ago; climbing it with a spider's help */
   private wallT = 0;
+  /** which way you lean against a wall, block by block (nether/beds.ts) */
+  readonly press = { x: 0, z: 0 };
   private climbing = false;
   /** seconds of firework thrust left while gliding */
   private rocketT = 0;
@@ -830,7 +838,7 @@ export class Player {
     if (underFeet === B.MAGMA && this.onGround && !this.flying && !this.sneaking &&
         this.mode === 'survival' && this.lavaT <= 0) {
       this.lavaT = 0.5;
-      this.damage(1, undefined, 'Burned by a magma block');
+      this.damage(1, undefined, 'Stood on hot coals');
       this.deps.entities.spawnBlockParticles(
         Math.floor(this.pos.x), Math.floor(this.pos.y), Math.floor(this.pos.z), B.MAGMA, 2);
     }
@@ -933,6 +941,7 @@ export class Player {
     }
     this.onGround = res.onGround;
     if (res.hitX || res.hitZ) this.wallT = 0.12;
+    this.press.x = res.hitX ? wx : 0; this.press.z = res.hitZ ? wz : 0;
 
     // auto-jump on touch: hop a 1-block step while walking into it, so phone
     // players don't have to tap jump for every ledge (matches Minecraft mobile)
@@ -1035,7 +1044,7 @@ export class Player {
       } else if (inLava) {
         this.lavaT = 0.5;
         this.setOnFire(15);
-        this.damage(3, undefined, 'Tried to swim in lava');
+        this.damage(3, undefined, 'Went for a dip in the lava');
         // rising embers around the player
         const px = this.pos.x, py = this.pos.y + 0.5, pz = this.pos.z;
         for (let i = 0; i < 4; i++) {
@@ -2042,7 +2051,7 @@ export class Player {
     if (!s || !to) return false;
     if (this.mode === 'survival' && this.inventory.count(I.NETHERITE_INGOT) < 1) {
       if ((s.dur ?? def(s.id).durability) === def(s.id).durability) {
-        toast(m('Bring a Netherite Ingot to forge this {item} into netherite', { item: m(def(s.id).label) }));
+        toast(m('Bring a Hearthsteel Ingot to forge this {item} anew', { item: m(def(s.id).label) }));
         return true;
       }
       return false; // no ingot: fall through to mending
@@ -2139,59 +2148,6 @@ export class Player {
     this.inventory.onChange();
   }
 
-  /** Light a Nether portal: from the air block where ignition starts, flood the
-   *  enclosed air pocket within a vertical obsidian frame (either the XY or ZY
-   *  plane) and fill it with portal blocks. Returns false if no valid frame. */
-  private tryIgnitePortal(sx: number, sy: number, sz: number): boolean {
-    const world = this.deps.world;
-    if (world.getBlock(sx, sy, sz) !== B.AIR) return false;
-    // a portal lies in one vertical plane; try axis-along-X (constant z) then
-    // axis-along-Z (constant x). The first plane that forms a closed obsidian
-    // frame around the seed air pocket wins.
-    for (const plane of ['x', 'z'] as const) {
-      const cells = this.collectPortalInterior(sx, sy, sz, plane);
-      if (cells) {
-        for (const [cx, cy, cz] of cells) world.setBlock(cx, cy, cz, B.PORTAL);
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /** Flood-fill the air pocket containing (sx,sy,sz) restricted to one vertical
-   *  plane. Valid only if the pocket is small and every planar edge neighbour is
-   *  obsidian (a sealed frame). Returns the interior cells, or null. */
-  private collectPortalInterior(
-    sx: number, sy: number, sz: number, plane: 'x' | 'z',
-  ): [number, number, number][] | null {
-    const world = this.deps.world;
-    const seen = new Set<string>();
-    const cells: [number, number, number][] = [];
-    const stack: [number, number, number][] = [[sx, sy, sz]];
-    // planar neighbour offsets: vertical + one horizontal axis
-    const offs: [number, number, number][] = plane === 'x'
-      ? [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]]
-      : [[0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]];
-    while (stack.length) {
-      const [x, y, z] = stack.pop()!;
-      const key = `${x},${y},${z}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      if (cells.length > 30) return null; // bigger than any sane frame -> not enclosed
-      cells.push([x, y, z]);
-      for (const [dx, dy, dz] of offs) {
-        const nx = x + dx, ny = y + dy, nz = z + dz;
-        const nid = world.getBlock(nx, ny, nz);
-        if (nid === B.AIR) {
-          stack.push([nx, ny, nz]);
-        } else if (nid !== B.OBSIDIAN) {
-          return null; // leaked into a non-obsidian boundary -> open frame
-        }
-      }
-    }
-    return cells.length > 0 ? cells : null;
-  }
-
   // --- right click: interact / eat / place ------------------------------------
 
   /** Would this click change someone else's claimed land? Doors, buttons,
@@ -2265,6 +2221,14 @@ export class Player {
     // hand to place against it instead)
     if (clicked && this.rules?.busy?.() && this.toRule(held)) return;
     if (clicked && this.placeCooldown <= 0 && !isOrb(held?.id) && this.useCreature()) return;
+    // (something with a place of its own goes there, if you look about that way)
+    const own = clicked && held && this.placeCooldown <= 0 ? this.settles?.(held.id) : null;
+    if (own && this.deps.world.setBlock(own.x, own.y, own.z, held!.id)) {
+      this.placeCooldown = 0.3; this.placed = true;
+      this.deps.renderer.triggerSwing();
+      if (this.mode === 'survival') this.inventory.consumeSelected(); else this.inventory.onChange();
+      return;
+    }
     if (this.eatT <= 0 && this.bowCharge <= 0 && !(this.sneaking && held) && !(isOrb(held?.id) && this.creatureInReach()) &&
       this.useBlock(clicked)) {
       this.eatT = 0;
@@ -2429,25 +2393,31 @@ export class Player {
       return;
     }
 
-    // flint & steel: ignite an obsidian frame into a Nether portal
+    // a Kindling lights a stone hearth, the way down and up again
+    if (held?.id === N.KINDLING) {
+      this.placeCooldown = 0.4;
+      this.deps.renderer.triggerSwing();
+      const t = this.target, d = this.aimDir();
+      const lit = t ? this.deps.lightPortal?.(t.x + t.nx, t.y + t.ny, t.z + t.nz)
+        : this.deps.lightPortal?.(Math.floor(this.pos.x + d.x * 2.5), Math.floor(this.pos.y + this.eyeHeight() + d.y * 2.5), Math.floor(this.pos.z + d.z * 2.5));
+      audio.play(lit ? 'ignite' : 'fail');
+      if (lit && this.mode === 'survival') this.inventory.consumeSelected();
+      return;
+    }
+
+    // flint & steel strikes a flame
     if (this.target && held?.id === I.FLINT_AND_STEEL) {
       this.placeCooldown = 0.3;
       this.deps.renderer.triggerSwing();
       const t = this.target;
-      const lx = t.x + t.nx, ly = t.y + t.ny, lz = t.z + t.nz;
-      if (this.deps.lightPortal ? this.deps.lightPortal(lx, ly, lz) : this.tryIgnitePortal(lx, ly, lz)) {
-        audio.play('ignite');
-        this.damageHeldTool();
-        return;
-      }
-      // otherwise strike a flame: TNT is lit directly, anything else catches
+      // TNT is lit directly, anything else catches
       // fire on the clicked face
       if (t.id === B.TNT) {
         this.deps.igniteTnt(t.x, t.y, t.z);
         this.damageHeldTool();
         return;
       }
-      if (this.deps.ignite?.(t.x + t.nx, t.y + t.ny, t.z + t.nz)) {
+      if (this.deps.relightPortal?.(t.x + t.nx, t.y + t.ny, t.z + t.nz) || this.deps.ignite?.(t.x + t.nx, t.y + t.ny, t.z + t.nz)) {
         audio.play('ignite');
         this.damageHeldTool();
       } else {
@@ -2456,7 +2426,7 @@ export class Player {
       return;
     }
 
-    // fire charge: on a block it lights portals, TNT and fires like flint &
+    // fire charge: on a block it lights TNT and fires like flint &
     // steel (one charge each); with nothing in reach it's hurled as a fireball
     if (held?.id === I.FIRE_CHARGE && this.placeCooldown <= 0) {
       this.placeCooldown = 0.35;
@@ -2465,8 +2435,7 @@ export class Player {
         const t = this.target;
         const lx = t.x + t.nx, ly = t.y + t.ny, lz = t.z + t.nz;
         let used = false;
-        if (this.deps.lightPortal ? this.deps.lightPortal(lx, ly, lz) : this.tryIgnitePortal(lx, ly, lz)) used = true;
-        else if (t.id === B.TNT) { this.deps.igniteTnt(t.x, t.y, t.z); used = true; }
+        if (t.id === B.TNT) { this.deps.igniteTnt(t.x, t.y, t.z); used = true; }
         else if (this.deps.ignite?.(lx, ly, lz)) used = true;
         audio.play(used ? 'fireCharge' : 'fail');
         if (used && this.mode === 'survival') this.inventory.consumeSelected();
@@ -2695,8 +2664,10 @@ export class Player {
       world.doorStates.set(`${px},${py},${pz}`, { facing: tf as DoorFacing, open: false, top });
     }
     // never place inside the player's own hitbox (solid blocks only)
-    if (isSolid(placeId) && boxIntersectsBlock(this.pos, this.box, px, py, pz)) return;
-    if (isSolid(placeId) && this.deps.entities.anyMobIntersecting(px, py, pz)) return;
+    // (but what slides off into its own gap may be put down at your feet)
+    const off = !!this.slidesOff?.(placeId, px, py, pz);
+    if (isSolid(placeId) && !off && boxIntersectsBlock(this.pos, this.box, px, py, pz)) return;
+    if (isSolid(placeId) && !off && this.deps.entities.anyMobIntersecting(px, py, pz)) return;
 
     const pkey = `${px},${py},${pz}`;
     if (META_BLOCKS.has(placeId)) { if (meta >= 0) world.bedFacings.set(pkey, meta); else world.bedFacings.delete(pkey); }
@@ -2841,6 +2812,10 @@ export class Player {
     if (!t) return false;
     const { world, audio } = this.deps;
     const held = this.inventory.getSelected();
+    if (t.id === N.LAST_FIRE) { // (taken up with either hand; not once it lies where it belongs)
+      if (clicked && world.setBlock(t.x, t.y, t.z, B.AIR) && world.getBlock(t.x, t.y, t.z) === B.AIR) { this.inventory.add(N.LAST_FIRE, 1); this.placeCooldown = 0.7; }
+      return true;
+    }
     if (GATE_IDS.has(t.id) || t.id === B.BARREL) {
       if (clicked && this.placeCooldown <= 0) this.useDecorBlock(t.x, t.y, t.z, t.id);
       return clicked || !this.holdsToUse();

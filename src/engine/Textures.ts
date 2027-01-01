@@ -180,7 +180,7 @@ const TILE_PAINTERS: Record<string, (ctx: Ctx, x: number, y: number) => void> = 
   lava: (c, x, y) => lavaPx(false).put(c, x, y),
   lava_flow: (c, x, y) => lavaPx(true).put(c, x, y),
   portal: (c, x, y) => {
-    const ramp = pal(['#2d0858', '#40107a', '#56189a', '#6d24b8', '#8836d2', '#a452ea', '#c07af8']);
+    const ramp = pal(['#2a0a06', '#5c140a', '#9a2a0c', '#d24c10', '#f27a1e', '#ffa63c', '#ffd880']);
     const n = tileNoise(7001, 4);
     const p = new Px().fill((px, py) => {
       const t = Math.sin((px + py * 0.5) * 0.9 + n(px, py) * 7) * 0.5 + 0.5;
@@ -1205,16 +1205,16 @@ const ORB_OCCUPANTS: Record<string, OrbOccupant> = {
     pal: { B: '#dccb9e', b: '#a48c5a', o: '#ffb648', O: '#fff0b8', T: '#25404a', t: '#3a6068', l: '#4f7f80' },
     haze: '#ffc45a',
   },
-  // the burstpod: two round ember eyes over a collar of leaves, fire in its seams
+  // a black dog's head, and the lit end of its tail over it
   creeper: {
-    rows: ['...bb...', '..bBBb..', '..yBBy..', 'lLlLLlLl', 'pPoPPoPp', 'pPoPPoPp'],
-    pal: { b: '#8a6238', B: '#c99a68', y: '#fff0b8', l: '#a86c2a', L: '#d9983f', P: '#a5738a', p: '#6e4458', o: '#ff9a3c' },
+    rows: ['....Oo..', 'k...b..k', 'kKKKKKKk', 'KyKKKKyK', '.KKhhKK.', '..KooK..'],
+    pal: { K: '#3a302c', k: '#1d1715', h: '#57493f', y: '#ffc23a', o: '#ff7a2a', O: '#fff0b8', b: '#a48c5a' },
     haze: '#ffae5a',
   },
-  // dark head, big red eyes, fangs, legs splayed out to the glass edge
+  // a speck on long legs
   spider: {
-    rows: ['..ssssss..', 'k.SrSSrS.k', 'kkRRSSRRkk', 'k.RRSSRR.k', 'kkSSSSSSkk', '..sfssfs..'],
-    pal: { s: '#2e2429', S: '#43363d', k: '#231b1f', r: '#c8301e', R: '#ff4a30', f: '#d9c8aa' },
+    rows: ['.l......l.', 'l.l....l.l', 'l..lssl..l', 'l..SrrS..l', 'l...SS...l', 'l........l'],
+    pal: { s: '#5a4248', S: '#43363d', l: '#2e2429', r: '#ff4a30' },
     haze: '#e0604a',
   },
   // a crying mask under one horn
