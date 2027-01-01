@@ -129,17 +129,32 @@ function fuzhu(e: Entity, J: Joints, x: MobX, dt: number): void {
 /** A little weight slung between eight stilts: the legs step, the body only sways. */
 const stilts = (reach: number) => (e: Entity, J: Joints, x: MobX): void => {
   const w = e.walkCycle * 1.1, a = e.limbAmt, t = e.age + x.seed, hit = e.swingT > 0 ? sin((1 - min(1, e.swingT / 0.3)) * PI) : 0;
-  const up0 = snap(max(inMove(e, x, 'rear'), inMove(e, x, 'crouch'))), flat = x.move === 'flat' ? 1 : 0;
-  x.low += ((flat || x.move === 'crouch' ? 1 : 0) - x.low) * 0.2;
+  const up0 = snap(inMove(e, x, 'rear'));
   for (let i = 0; i < 4; i++) for (let s = 0; s < 2; s++) {
     const ph = w + (i % 2 ? PI : 0) + (s ? PI : 0), up = max(0, cos(ph)) * a, side = s ? 1 : -1;
-    rot(J[STILT[i][s]], i === 0 ? hit * 0.5 + up0 * 1.1 : 0, sin(ph) * reach * a, side * (up * 0.2 + sin(t * 1.2 + i) * 0.012 * (1 - flat) + x.low * 0.35));
+    rot(J[STILT[i][s]], i === 0 ? hit * 0.5 + up0 * 1.1 : 0, sin(ph) * reach * a, side * (up * 0.2 + sin(t * 1.2 + i) * 0.012 ));
     rot(J[STILT[i][s + 2]], 0, 0, side * up * -0.12);
   }
-  J.body.position.y = J.body.p0.y + sin(t * 1.5) * 0.03 + sin(w * 2) * 0.02 * a - hit * 0.12 - x.low * 0.16;
-  rot(J.body, hit * 0.35 + up0 * 0.3 * (1 - x.low) + (e.state === 'chase' ? 0.08 : 0), 0, sin(t * 0.9) * 0.05 + sin(w) * 0.05 * a);
+  J.body.position.y = J.body.p0.y + sin(t * 1.5) * 0.03 + sin(w * 2) * 0.02 * a - hit * 0.12;
+  rot(J.body, hit * 0.35 + up0 * 0.3 + (e.state === 'chase' ? 0.08 : 0), 0, sin(t * 0.9) * 0.05 + sin(w) * 0.05 * a);
   look(J, 0.6);
 };
+/** The same gait for a coin. To get at you it draws in its legs, stands up on its edge and rolls; then it rings itself to rest. */
+const coinWalk = stilts(0.4);
+function biqian(e: Entity, J: Joints, x: MobX): void {
+  const tip = inMove(e, x, 'tip'), roll = x.move === 'roll' ? 1 : 0, rest = inMove(e, x, 'settle'), on = tip ? min(1, tip * 2) : roll ? 1 : rest ? 1 - min(1, rest * 1.3) : 0;
+  coinWalk(e, J, x, 0);
+  const legs = on > 0.3 ? 0.001 : 1;
+  for (const S of STILT) { J[S[0]].scale.setScalar(legs); J[S[1]].scale.setScalar(legs); }
+  if (!tip && !roll && !rest) { x.pitch = 0; return; }
+  const t = e.age + x.seed;
+  x.pitch -= roll * 0.36; // the turn of the wheel
+  const b = J.body.rotation;
+  b.y = on * PI / 2;
+  b.z = (roll ? x.pitch : tip ? -sin(t * 16) * 0.12 * tip : x.pitch * (1 - min(1, rest * 3)));
+  b.x = rest ? sin(rest * 46) * (1 - rest) * 0.5 : sin(t * 26) * 0.06 * tip; // it rings: faster and flatter
+  J.body.position.y = J.body.p0.y - on * 0.12 + abs(sin(t * 20)) * 0.03 * roll;
+}
 const STILT = [0, 1, 2, 3].map((i) => [`leg${i}R`, `leg${i}L`, `shin${i}R`, `shin${i}L`]);
 
 /** Comes on bent under it, arms hanging, the great mask held level. */
@@ -174,4 +189,4 @@ function wuzhiqi(e: Entity, J: Joints, x: MobX, dt: number): void {
   J.jaw.rotation.x = J.jaw.r0.x - 0.05 - hit * 0.5 - (x.voice > 0 ? 0.4 : 0);
 }
 
-export const BEAST_POSES: Record<string, (e: Entity, J: Joints, x: MobX, dt: number) => void> = { shanxiao, yu, gudiao, taisui, fuzhu, huodou, xiaoshao: stilts(0.3), biqian: stilts(0.4), hanba, wuzhiqi };
+export const BEAST_POSES: Record<string, (e: Entity, J: Joints, x: MobX, dt: number) => void> = { shanxiao, yu, gudiao, taisui, fuzhu, huodou, xiaoshao: stilts(0.3), biqian, hanba, wuzhiqi };

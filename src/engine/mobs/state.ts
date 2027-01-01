@@ -41,8 +41,8 @@ export class MobX {
   air = 0;
   /** hunting (mobs/night.ts): the move it is in, seconds left of it and its whole length, and whether its blow fell */
   move = ''; moveT = 0; moveD = 1; landed = false; set = false;
-  /** seconds to the next blow and the next step back; how long it has been looked at; still knows you */
-  hunt = 0; dodge = 0; watch = 0; seen = 0;
+  /** seconds to the next blow and the next step back; how long it still knows you */
+  hunt = 0; dodge = 0; seen = 0;
   /** the line it has committed to, and how fast; which way it sidles */
   lx = 0; lz = 0; ls = 0; side = 0;
   /** by the food web's clock (web/Web.ts): not hungry before, no thought before */

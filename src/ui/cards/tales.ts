@@ -28,25 +28,25 @@ export const TALES: Record<string, Tale> = {
   zombie: {
     place: 'Anywhere dark', clue: 'Somebody knocks at night. On doors, on trees, on you. It is not fussy.',
     say: 'Door? ... Door? ... No. Tree again.', grown: 'I am late for supper. A hundred years or so. Somebody said they would keep it warm.',
-    tale: 'It has one leg and hops, so every knock comes with a thump. It is looking for one particular door, and knocks on everything to be on the safe side. The face is painted for visiting. The sun sets it alight, so it only ever gets half the way.',
+    tale: 'It has one leg and hops, so every knock comes with a thump. It is looking for one particular door, and knocks on everything to be on the safe side. First it squats, then it jumps, then it has to find its foot again. The sun sets it alight, so it only ever gets half the way.',
     spin: 'Stop. I have one leg and nothing to hold on to.',
   },
   skeleton: {
     place: 'Anywhere dark', clue: 'Look at your own shadow. If something is looking at it too, move.',
     say: 'Hold still. Your shadow is standing on my string.', grown: 'I only ever shoot at the shadow. If people will stand next to theirs...',
-    tale: 'The old books say it lies by the water and spits sand at shadows. It says it cannot see well, and shadows are nice and dark. By day it waits in the shade, for the sun sets it alight. It is a fine shot from far away. Come round a corner and it has no idea what to do.',
+    tale: 'The old books say it lies by the water and spits sand at shadows. It says it cannot see well, and shadows are nice and dark. By day it waits in the shade, for the sun sets it alight. When its eye lights up it has made up its mind, and shoots at where you were.',
     spin: 'Slowly! You will have my string off.',
   },
   spider: {
     place: 'Mossy cave', clue: 'By day, look under the ground. By night, look up: those thin poles are legs.',
     say: 'Good news! You have a visitor. It is me.', grown: 'All these years of good news, and nobody has asked me to stay for dinner.',
-    tale: 'The old books say that when it comes down in front of you, a guest is on the way. Its legs have grown so long that it brings the news to upstairs windows. By day it lets you pass. In the dark every footstep sounds like the guest. It goes straight up the wall, and cannot think what stairs are for.',
+    tale: 'The old books say that when it comes down in front of you, a guest is on the way. It brings the news even to upstairs windows, on those legs. It runs, stops, runs again. When it rears up to tell you, step aside. It goes straight up walls, and cannot think what stairs are for.',
     spin: 'Eight legs, one knot. Is that good news too?',
   },
   creeper: {
     place: 'Woods and fields', clue: 'A smell of burning, and a dog wagging a lit tail. Run.',
     say: 'Throw it! Throw the stick! No, the burning one!', grown: 'I have put out my own tail every night for a month now! Nobody say "cat".',
-    tale: 'The books say it eats fire, and that something burns down wherever it goes. Its tail is a fuse. When it likes somebody it gets excited, the tail catches, and the hug ends early. How early, you can tell by the tail. It runs from cats. With you it has learnt to count to ten first.',
+    tale: 'The books say it eats fire, and that something burns down wherever it goes. When it likes somebody its tail catches, and it still comes trotting after them. A smack sets the spark back a little. It runs from cats. With you it has learnt to count to ten first.',
     spin: "Don't shake me. I mean it. Seven... eight... nine...",
   },
   slime: {
@@ -64,7 +64,7 @@ export const TALES: Record<string, Tale> = {
   cave_spider: {
     place: 'Deep caves', clue: 'A coin on the floor of a deep cave. You did not drop it.',
     say: 'Finders keepers. I found you.', grown: 'I have counted myself again. Still one.',
-    tale: 'Flat and round, with the square hole and all: a copper coin to look at. It sits on the wall and waits for somebody to be pleased. Its bite goes on hurting after it has let go, and it comes through gaps nobody else would fit in. It has been spent twice. Both shopkeepers still talk about it.',
+    tale: 'Flat and round, with the square hole and all: a copper coin to look at. It gets up on its edge and rolls straight at you, and cannot steer. Let it go by. It takes a while to ring itself to rest. It has been spent twice. Both shopkeepers still talk about it.',
     spin: 'Heads or tails? Careful. Tails is where the legs are.',
   },
   gloomlure: {
@@ -76,19 +76,19 @@ export const TALES: Record<string, Tale> = {
   husk: {
     place: 'Desert', clue: 'It walks about the desert at noon. The puddles leave before it comes.',
     say: 'Excuse me, have you seen a well? There was one here until I came.', grown: 'I found a well. I look at it from far away. We get on wonderfully.',
-    tale: 'Where it goes, it does not rain. It has given up explaining. The sun cannot burn it, so it is out at noon as well. The bronze face is calm because the one behind it cracked. Its blow leaves you hungry, like a bad harvest. It writes to the Wuzhiqi about water. Neither believes the other.',
+    tale: 'Where it goes, it does not rain. It has given up explaining. What it looks at dries out, and leaves you hungry, like a bad harvest. It turns slowly, so people stand behind it, and it thinks it has no friends. It writes to the Wuzhiqi about water. Neither believes the other.',
     spin: 'There goes the dust. That was most of me.',
   },
   drowned: {
     place: 'The sea bed', clue: 'A white head a long way out of the water, and the rest of it a long way under.',
     say: "Blub. You haven't got a key, have you? A small one?", grown: 'The Hanba sent me a bag of sand. It got here wet. It is the thought that counts.',
-    tale: 'A whole river was its own, until someone chained it to the bottom for making floods. The chain has rusted through. It says it had not noticed. It strolls along the bed as if it still owned the place, but when it sees you it swims, and fast. The sun sets it alight, so by day it stays under.',
+    tale: 'A whole river was its own, until someone chained it to the bottom for making floods. The chain has rusted through. It says it had not noticed. When the neck coils back, step aside: it comes out straight, and brings home whatever it meets. By day it stays under, for the sun burns it.',
     spin: 'Mind the chain! It is an antique.',
   },
   stray: {
     place: 'Snow country', clue: 'A white deer in the snow with too many horns. Do not go and count them.',
     say: 'C-cold? Me? I am only t-tapping my horns to the m-music.', grown: 'Four horns, and not one hat shop that can help me.',
-    tale: 'The books say that high water follows wherever it is seen. It is clean and gentle, and somewhere along the way it lost the summer. The horns are ice, and still growing. It throws the splinters, and they leave you wading as if through deep snow. It hopes you will not tell the river where it is.',
+    tale: 'The books say that high water follows wherever it is seen. Somewhere along the way it lost the summer. It throws its ice three at a time, politely, with room to stand in between. Go near, and it is off in one bound. It hopes you will not tell the river where it is.',
     spin: 'M-mind the horns! They are not f-finished!',
   },
   // --- the Nether ------------------------------------------------------------------------------

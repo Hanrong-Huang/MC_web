@@ -1,91 +1,135 @@
-// Health, food and armour over the belt: three ways of drawing them.
-type Kind = 'health' | 'ash' | 'food' | 'armor';
-const memo = new Map<string, HTMLCanvasElement>();
+// What you carry over the belt: a gourd for health, a jar of millet for food, a rattan shield that fills with copper
+// plates, and under water a reed of air. Each has its figure beside it, always in the same place.
+
 type Put = (x: number, y: number, c: string, w?: number, h?: number) => void;
-function art(key: string, w: number, h: number, draw: (p: Put) => void, back = false): HTMLCanvasElement {
-  let s = memo.get(key);
-  if (!s) {
-    s = document.createElement('canvas'); s.width = w; s.height = h;
-    const g = s.getContext('2d')!;
-    draw((x, y, c, pw = 1, ph = 1) => { g.fillStyle = c; g.fillRect(back ? w - x - pw : x, y, pw, ph); });
-    memo.set(key, s);
+const INK = '#150f0b', HIT = '#fff3dc', GLASS = '#33291f', SHINE = 'rgba(255,248,230,0.55)';
+
+// --- the figures ----------------------------------------------------------------------------------
+const BOLD = ['.####.|##..##|##..##|##..##|##..##|##..##|##..##|##..##|.####.', '..##..|.###..|####..|..##..|..##..|..##..|..##..|..##..|######', '.####.|##..##|....##|....##|...##.|..##..|.##...|##....|######',
+  '.####.|##..##|....##|....##|..###.|....##|....##|##..##|.####.', '....##|...###|..####|.##.##|##..##|######|....##|....##|....##', '######|##....|##....|#####.|....##|....##|....##|##..##|.####.',
+  '..###.|.##...|##....|##....|#####.|##..##|##..##|##..##|.####.', '######|....##|....##|...##.|...##.|..##..|..##..|..##..|..##..', '.####.|##..##|##..##|##..##|.####.|##..##|##..##|##..##|.####.', '.####.|##..##|##..##|##..##|.#####|....##|....##|...##.|.###..'];
+const FINE = ['.###.|#...#|#...#|#...#|#...#|#...#|.###.', '..#..|.##..|..#..|..#..|..#..|..#..|.###.', '.###.|#...#|....#|..##.|.#...|#....|#####', '.###.|#...#|....#|..##.|....#|#...#|.###.', '...#.|..##.|.#.#.|#..#.|#####|...#.|...#.',
+  '#####|#....|####.|....#|....#|#...#|.###.', '.###.|#....|#....|####.|#...#|#...#|.###.', '#####|....#|...#.|..#..|..#..|..#..|..#..', '.###.|#...#|#...#|.###.|#...#|#...#|.###.', '.###.|#...#|#...#|.####|....#|....#|.###.'];
+/** a number with a dark edge all round; returns its width */
+function figure(p: Put, x0: number, y0: number, text: string, face: string[], c: string): void {
+  const dots: [number, number][] = [];
+  let x = x0;
+  for (const ch of text) {
+    if (ch === '+') { for (const [a, b] of [[1, 1], [0, 2], [1, 2], [2, 2], [1, 3]]) dots.push([x + a, y0 + b + 1]); x += 4; continue; }
+    const rows = face[+ch].split('|');
+    rows.forEach((r, y) => { for (let i = 0; i < r.length; i++) if (r[i] === '#') dots.push([x + i, y0 + y]); });
+    x += rows[0].length + 1;
   }
-  const c = document.createElement('canvas'); c.width = w; c.height = h; c.className = 'stat-icon bar-art'; c.style.width = `${w * 2}px`; c.style.height = `${h * 2}px`;
-  c.getContext('2d')!.drawImage(s, 0, 0);
+  for (const [a, b] of dots) p(a - 1, b - 1, INK, 3, 3);
+  for (const [a, b] of dots) p(a, b, c);
+}
+
+// --- the vessels: 26 high, one dark edge, light from the upper left ----------------------------------
+const GOURD = (x: number, y: number): boolean => Math.hypot(x - 9, (y - 8) * 1.05) < 4.4 || Math.hypot((x - 9) * 0.94, y - 17) < 7.3;
+const JAR = (x: number, y: number): boolean => y >= 5 && y <= 23 && (y < 8 ? Math.abs(x - 9) <= 5.4 : Math.abs(x - 9) <= 8.2 - Math.max(0, y - 18) * 0.55 - Math.max(0, 10 - y) * 0.9);
+type Shades = [string, string, string];
+const BLOOD: Shades = ['#ffb09a', '#dd3a30', '#93202a'], ASH: Shades = ['#b6bca6', '#5f6658', '#40453d'], VENOM: Shades = ['#e2ec96', '#8fae3a', '#55722a'], GOLD: Shades = ['#fff0b0', '#f2bd45', '#b9802a'];
+const MILLET: Shades = ['#fff0bc', '#edb445', '#c07f28'], MOULD: Shades = ['#dfe2a4', '#98a04a', '#5f6a30'];
+/** the row a level stands at */
+const row = (top: number, bot: number, v: number): number => (v <= 0 ? bot + 1 : Math.round(bot - (bot - top) * Math.min(20, v) / 20));
+
+function gourd(p: Put, hp: number, lost: number, gold: number, C: Shades, hit: boolean): void {
+  const k = hit ? HIT : INK, lvl = row(4, 24, hp), was = row(4, 24, lost), sweet = gold > 0 ? row(4, 24, hp + gold) : 99, cap = gold > 0 ? Math.min(lvl, Math.max(sweet, 4)) : 99, over = gold > 0 && lvl - cap < 2 ? cap + 3 : lvl;
+  for (let y = 0; y < 26; y++) for (let x = 0; x < 19; x++) {
+    if (!GOURD(x, y)) { if (GOURD(x + 1, y) || GOURD(x - 1, y) || GOURD(x, y + 1) || GOURD(x, y - 1)) p(x, y, k); continue; }
+    if (!GOURD(x - 1, y) || !GOURD(x + 1, y) || !GOURD(x, y + 1) || !GOURD(x, y - 1)) { p(x, y, x < 9 ? '#c9a25e' : '#8a6634'); continue; }
+    if (gold > 0 && y >= cap && y < Math.max(over, cap + 1)) { p(x, y, y === cap ? GOLD[0] : x > 12 ? GOLD[2] : GOLD[1]); continue; }
+    if (y < lvl) { p(x, y, y >= was ? '#f3c7b4' : GLASS); continue; }
+    p(x, y, y === lvl ? C[0] : x > 12 || y > 22 ? C[2] : C[1]);
+  }
+  p(7, 0, k, 5, 4); p(8, 1, '#a9793f', 3, 2); p(8, 1, '#d8a865', 1, 2); // the stopper, and a red cord round its waist
+  p(4, 11, '#c83b2e', 11, 1); p(5, 12, '#7d2420', 9, 1); p(13, 12, '#c83b2e', 1, 4); p(15, 12, '#8e2622', 1, 3);
+  p(4, 15, SHINE, 1, 4); p(5, 14, SHINE); p(6, 7, SHINE, 1, 2);
+}
+function jar(p: Put, v: number, lost: number, C: Shades): void {
+  const lvl = row(6, 23, v), was = row(6, 23, lost);
+  for (let y = 0; y < 26; y++) for (let x = 0; x < 19; x++) {
+    if (!JAR(x, y)) { if (JAR(x + 1, y) || JAR(x - 1, y) || JAR(x, y + 1) || JAR(x, y - 1)) p(x, y, INK); continue; }
+    if (!JAR(x - 1, y) || !JAR(x + 1, y) || !JAR(x, y + 1) || !JAR(x, y - 1)) { p(x, y, x < 9 ? '#a8693c' : '#70412a'); continue; }
+    if (y < lvl) { p(x, y, y >= was ? '#d9c79a' : GLASS); continue; }
+    p(x, y, y === lvl ? C[0] : (x * 3 + y * 5) % 7 === 0 ? C[2] : (x * 5 + y * 3) % 6 === 0 ? C[0] : C[1]);
+  }
+  p(2, 3, INK, 15, 1); p(1, 4, INK, 17, 2); p(2, 4, '#d09058', 15, 1); p(2, 5, '#8a5232', 15, 1); p(4, 11, SHINE, 1, 6); p(5, 10, SHINE);
+}
+/** a round shield of woven rattan; what protects you is hammered over it in copper, from below */
+function shield(p: Put, v: number): void {
+  const lvl = row(6, 24, v);
+  for (let y = 4; y < 26; y++) for (let x = 0; x < 21; x++) {
+    const dx = x - 9.5, dy = y - 14.5, d = Math.hypot(dx, dy), a = Math.atan2(dy, dx) + 4, lit = -(dx + dy) / 14; // (a shallow dome: bright above and to the left)
+    if (d > 10.1) continue;
+    if (d > 9.1) { p(x, y, INK); continue; }
+    const metal = y >= lvl;
+    if (d > 7.4) { p(x, y, Math.floor(a * 4.5) % 2 ? (lit > 0 ? '#efd092' : '#b98b50') : (lit > 0 ? '#c79a5b' : '#7d5630')); continue; } // its bound rim
+    if (d < 2.9) { p(x, y, d > 1.9 ? INK : lit > 0.05 ? '#ffe6bc' : lit > -0.1 ? '#e09a5c' : '#a65a30'); continue; } // the boss
+    if (y === lvl) { p(x, y, '#ffe2b6'); continue; }
+    if (metal) { p(x, y, d > 5 && d < 5.9 ? '#8a4526' : Math.floor(a * 1.27) !== Math.floor((a + 0.16) * 1.27) ? '#8a4526' : lit > 0.28 ? '#f0a968' : lit > -0.3 ? '#d17e40' : '#a95a2e'); continue; }
+    p(x, y, d > 5 && d < 5.9 ? '#4a321d' : (Math.floor(a * (d > 5.5 ? 5 : 3.2)) + (d > 5.5 ? 1 : 0)) % 2 ? '#9a6f3f' : '#6c4a2a');
+  }
+}
+/** a hollow reed: what air is left in it stands over the water coming up */
+function reed(p: Put, v: number): void {
+  const lvl = row(4, 22, v);
+  p(1, 1, INK, 9, 25);
+  for (let y = 2; y < 25; y++) { p(2, y, '#c9b56c', 1, 1); p(3, y, '#a9944f', 5, 1); p(8, y, '#75642f', 1, 1); }
+  for (let y = 4; y < 23; y++) p(4, y, y < lvl ? '#2c567c' : y === lvl ? '#ffffff' : (y * 3) % 7 === 0 ? '#eefafa' : '#b5dfe6', 3, 1);
+  for (const y of [2, 12, 23]) { p(0, y - 1, INK, 11, 4); p(1, y, '#dccb86', 9, 1); p(1, y + 1, '#8c7a3c', 9, 1); }
+  p(4, 1, INK, 3, 1);
+}
+
+export interface Carried { hp: number; food: number; armor: number; air: number; extra: number; ash: boolean; venom: boolean; mould: boolean }
+
+function pane(into: HTMLElement, w: number): CanvasRenderingContext2D {
+  const c = document.createElement('canvas'); c.width = w; c.height = 26; c.className = 'bar-art'; c.style.width = `${w * 2}px`; into.appendChild(c);
+  return c.getContext('2d')!;
+}
+/** Draws them, and lets what was lost run out and what was gained rise. Nothing is drawn that hasn't changed. */
+export class Bars {
+  private g: Record<'hearts' | 'hp' | 'shield' | 'def' | 'reed' | 'air' | 'food' | 'jar', CanvasRenderingContext2D>;
+  private keys: Record<string, string> = {};
+  private hp = -1; private lostHp = 0; private food = -1; private lostFood = 0; private hold = 0; private holdFood = 0; private last = 0;
+  constructor(private hearts: HTMLElement, private armor: HTMLElement, private airEl: HTMLElement, private hunger: HTMLElement) {
+    this.g = { hearts: pane(hearts, 19), hp: pane(hearts, 16), shield: pane(armor, 21), def: pane(armor, 14), air: pane(airEl, 14), reed: pane(airEl, 11), food: pane(hunger, 14), jar: pane(hunger, 19) };
+  }
+  private draw(name: keyof Bars['g'], key: string, f: (p: Put) => void): void {
+    if (this.keys[name] === key) return;
+    this.keys[name] = key;
+    const g = this.g[name]; g.clearRect(0, 0, g.canvas.width, 26);
+    f((x, y, c, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(x, y, w, h); });
+  }
+  /** forget what was: the next values stand at once */
+  reset(): void { this.hp = this.food = -1; }
+
+  show(s: Carried, hit: boolean, now: number): void {
+    const dt = Math.min(0.1, (now - this.last) / 1000); this.last = now;
+    if (this.hp < 0) { this.hp = this.lostHp = s.hp; this.food = this.lostFood = s.food; }
+    // a loss stands pale for a moment and runs out; a gain rises
+    if (s.hp < this.hp) { this.hp = s.hp; this.hold = now + 380; } else this.hp = Math.min(s.hp, this.hp + dt * 14);
+    if (now > this.hold) this.lostHp = Math.max(this.hp, this.lostHp - dt * 16);
+    if (s.food < this.food) { this.food = s.food; this.holdFood = now + 250; } else this.food = Math.min(s.food, this.food + dt * 14);
+    if (now > this.holdFood) this.lostFood = Math.max(this.food, this.lostFood - dt * 10);
+    const C = s.ash ? ASH : s.venom ? VENOM : BLOOD, low = s.hp > 0 && s.hp <= 6, n = Math.ceil(s.hp), put = (p: Put, v: number, c: string): void => figure(p, v > 9 ? 1 : 7, 12, String(v), FINE, c);
+    this.draw('hearts', `${row(4, 24, this.hp)}|${row(4, 24, this.lostHp)}|${s.extra}|${C[1]}|${hit}`, (p) => gourd(p, this.hp, this.lostHp, s.extra, C, hit));
+    this.draw('hp', `${n}|${low}|${s.extra}`, (p) => { figure(p, 2, 12, String(n), BOLD, low ? '#ff8a66' : '#fff6e2'); if (s.extra > 0) figure(p, 2, 1, `+${Math.ceil(s.extra)}`, FINE, '#ffd567'); });
+    this.armor.classList.toggle('none', s.armor <= 0);
+    if (s.armor > 0) { this.draw('shield', String(s.armor), (p) => shield(p, s.armor)); this.draw('def', String(s.armor), (p) => figure(p, 1, 12, String(s.armor), FINE, '#f4cfa4')); }
+    this.airEl.classList.toggle('none', s.air >= 20);
+    if (s.air < 20) { const a = Math.ceil(s.air); this.draw('reed', String(a), (p) => reed(p, a)); this.draw('air', String(a), (p) => put(p, a, a <= 6 ? '#ff8a66' : '#d7f1f5')); }
+    const f = Math.ceil(s.food);
+    this.draw('jar', `${row(6, 23, this.food)}|${row(6, 23, this.lostFood)}|${s.mould}`, (p) => jar(p, this.food, this.lostFood, s.mould ? MOULD : MILLET));
+    this.draw('food', `${f}`, (p) => put(p, f, f <= 6 ? '#ff8a66' : '#ffe9b8'));
+    this.hearts.classList.toggle('low', low); this.hunger.classList.toggle('low', s.food <= 6);
+  }
+}
+
+/** a small jar, for what a bite is worth */
+export function millet(): HTMLCanvasElement {
+  const c = document.createElement('canvas'); c.width = 9; c.height = 10; const g = c.getContext('2d')!;
+  const p: Put = (x, y, col, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+  p(1, 0, INK, 7, 3); p(0, 3, INK, 9, 5); p(1, 8, INK, 7, 2); p(2, 1, '#d09058', 5, 1); p(2, 3, '#a8693c', 5, 1); p(1, 4, '#a8693c', 7, 3); p(2, 7, '#70412a', 5, 2); p(2, 4, MILLET[0], 5, 1); p(2, 5, MILLET[1], 5, 2); p(3, 6, MILLET[2]); p(5, 5, MILLET[2]); p(3, 7, MILLET[1], 3, 1);
   return c;
 }
-/** rows of letters, '.' left clear */
-function grid(rows: string[], pal: Record<string, string>): (p: Put) => void {
-  return (p) => rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (pal[r[x]]) p(x, y, pal[r[x]]); });
-}
-
-// --- 1: things to count: lamps and rice dumplings --------------------------------------
-const LAMP: Record<string, string[]> = {
-  full: ['...k.....', '...kk....', '..kokk...', '..koook..', '.koyyok..', '.kyyyok..', '.kyYYyk..', '.kyYYyk..', 'kkkyykkkk', 'kcCCCCcLk', 'kddcccddk', '.kkkkkkk.'],
-  half: ['.........', '.........', '.........', '.........', '....k....', '...kok...', '...kyk...', '..koyk...', 'kkkkkkkkk', 'kcCCCCcLk', 'kddcccddk', '.kkkkkkk.'],
-  empty: ['.........', '.........', '.........', '.........', '.........', '.........', '....s....', '....k....', 'kkkkkkkkk', 'keeeeeeek', 'kffffffFk', '.kkkkkkk.'],
-};
-const ZONG: Record<string, string[]> = {
-  full: ['....k....', '...kwk...', '...kWwk..', '..kWWwk..', '..kWwwwk.', '.kWWwwwk.', '.kgggggk.', 'kgGGtGGgk', 'kGGGtGGGk', 'kgGgtgGgk', '.kkkkkkk.', '.........'],
-  half: ['.........', '.........', '.........', '.........', '..k.k....', '.kwkwkk..', '.kgggggk.', 'kgGGtGGgk', 'kGGGtGGGk', 'kgGgtgGgk', '.kkkkkkk.', '.........'],
-  empty: ['.........', '.........', '.........', '.........', '.........', '.........', '.........', '.kk...kk.', 'keekkkeek', 'kfeeeeefk', '.kkkkkkk.', '.........'],
-};
-const PLATE: Record<string, string[]> = {
-  full: ['kkkkkkk', 'kLssssk', 'kLsksdk', 'kssssdk', 'ksssddk', '.kdddk.', '..kkk..'],
-  half: ['kkkkkkk', 'kLsfffk', 'kLsfffk', 'kssfffk', 'kssfffk', '.kdffk.', '..kkk..'],
-  empty: ['kkkkkkk', 'kfffffk', 'kfffffk', 'kfffffk', 'kfffffk', '.kfffk.', '..kkk..'],
-};
-function count(into: HTMLElement, kind: Kind, v: number, flash: boolean): void {
-  const k = flash ? '#fff3dc' : '#150f0b', fire = kind === 'ash';
-  for (let i = 0; i < 10; i++) {
-    const f = v >= i * 2 + 2 ? 'full' : v === i * 2 + 1 ? 'half' : 'empty';
-    if (kind === 'armor') { into.appendChild(art(`p${f}${flash}`, 7, 7, grid(PLATE[f], { k, L: '#dfe5e6', s: '#a9b2b6', d: '#727c84', f: '#2c2521' }))).style.marginRight = '4px'; continue; }
-    const c = kind === 'food' ? art(`z${f}${flash}`, 9, 12, grid(ZONG[f], { k, w: '#e9dcc0', W: '#fffaf0', g: '#5d8a3a', G: '#7fac4c', t: '#e8c98a', e: '#3b3a22', f: '#2a2818' }))
-      : art(`l${f}${flash}${kind}`, 9, 12, grid(LAMP[f], { k, o: fire ? '#4d5a4e' : '#e2412a', y: fire ? '#7d8c78' : '#ff8a3c', Y: fire ? '#aab59f' : '#ffe08a', c: '#b0613a', C: '#d8895a', L: '#eeb184', d: '#7c3f26', e: '#4a2f22', f: '#35221a', F: '#4a2f22', s: '#8d8478' }));
-    into.appendChild(c);
-  }
-}
-
-// --- 2: one fine line each, and the figure ----------------------------------------------------
-function line(into: HTMLElement, kind: Kind, v: number, flash: boolean): void {
-  const C = { health: ['#ff8f78', '#dc3b32', '#a3232a'], ash: ['#9aa08c', '#5f6658', '#40453d'], food: ['#ffdc8c', '#e5a03a', '#b06d22'], armor: ['#f0f4f4', '#b4bec2', '#7d888f'] }[kind];
-  const W = 76, n = Math.round(v / 20 * (W - 4)), thin = kind === 'armor', H = thin ? 4 : 7;
-  const c = art(`b${kind}${n}${flash}`, W, H, (p) => {
-    const k = flash ? '#fff3dc' : '#150f0b';
-    p(1, 0, k, W - 2, H); p(0, 1, k, 1, H - 2); p(W - 1, 1, k, 1, H - 2);
-    p(2, 1, '#2b211b', W - 4, H - 2);
-    if (thin) { if (n) p(2, 1, C[0], n, 1), p(2, 2, C[2], n, 1); return; }
-    if (n) { p(2, 1, C[0], n, 1); p(2, 2, C[1], n, 3); p(2, 5, C[2], n, 1); p(1 + n, 1, C[0], 1, 4); }
-    for (let i = 1; i < 4; i++) { const x = 2 + Math.round(i * (W - 4) / 4); p(x, 4, 'rgba(21,15,11,0.55)', 1, 2); }
-  }, kind === 'food');
-  into.appendChild(c);
-  if (thin) return;
-  const t = document.createElement('span'); t.className = 'bar-n'; t.textContent = String(v); into.appendChild(t);
-}
-
-// --- 3: what you carry: a gourd of blood, a jar of millet -----------------------------------
-const GOURD = (x: number, y: number): boolean => (Math.hypot(x - 9, (y - 8) * 1.05) < 4.4) || (Math.hypot((x - 9) * 0.94, y - 17) < 7.3);
-const JAR = (x: number, y: number): boolean => y >= 5 && y <= 23 && (y < 8 ? Math.abs(x - 9) <= 5.4 : Math.abs(x - 9) <= 8.2 - Math.max(0, y - 18) * 0.55 - Math.max(0, 10 - y) * 0.9);
-function vessel(into: HTMLElement, kind: Kind, v: number, flash: boolean): void {
-  if (kind === 'armor') { count(into, kind, v, flash); into.style.cssText = 'height:0;transform:translate(42px,38px)'; return; }
-  const food = kind === 'food', IN = food ? JAR : GOURD, top = food ? 5 : 4, bot = food ? 23 : 24, lvl = v <= 0 ? bot + 1 : Math.round(bot - (bot - top) * (v / 20));
-  const C = food ? ['#ffe6a0', '#edb445', '#c07f28'] : kind === 'ash' ? ['#9aa08c', '#5f6658', '#40453d'] : ['#ff9a80', '#dd3a30', '#93202a'];
-  into.appendChild(art(`v${kind}${v}${flash}`, 19, 26, (p) => {
-    const k = flash ? '#fff3dc' : '#150f0b', glass = '#3a2f27', rim = food ? '#a8693c' : '#c9a25e', dim = food ? '#70412a' : '#8a6634';
-    for (let y = 0; y < 26; y++) for (let x = 0; x < 19; x++) {
-      if (!IN(x, y)) { if (IN(x + 1, y) || IN(x - 1, y) || IN(x, y + 1) || IN(x, y - 1)) p(x, y, k); continue; }
-      const wall = !IN(x - 1, y) || !IN(x + 1, y) || !IN(x, y + 1) || !IN(x, y - 1);
-      if (wall) { p(x, y, x < 9 ? rim : dim); continue; }
-      if (y < lvl) { p(x, y, glass); continue; }
-      if (y === lvl) { p(x, y, C[0]); continue; }
-      if (food) p(x, y, (x * 3 + y * 5) % 7 === 0 ? C[2] : (x * 5 + y * 3) % 6 === 0 ? C[0] : C[1]);
-      else p(x, y, x > 12 || y > bot - 2 ? C[2] : C[1]);
-    }
-    const S = 'rgba(255,248,230,0.6)';
-    if (food) { p(2, 3, k, 15, 1); p(1, 4, k, 17, 2); p(2, 4, '#d09058', 15, 1); p(2, 5, '#8a5232', 15, 1); p(4, 11, S, 1, 6); p(5, 10, S); }
-    else { p(7, 0, k, 5, 4); p(8, 1, '#a9793f', 3, 2); p(8, 1, '#d8a865', 1, 2); p(5, 12, k, 9, 1); p(4, 11, '#c83b2e', 11, 1); p(13, 12, '#c83b2e', 1, 4); p(15, 12, '#8e2622', 1, 3); p(4, 15, S, 1, 4); p(5, 14, S); p(6, 7, S, 1, 2); }
-  }));
-  const t = document.createElement('span'); t.className = 'bar-n'; t.textContent = String(v); into.appendChild(t);
-}
-
-export const BARS = [count, line, vessel];

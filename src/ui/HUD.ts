@@ -17,10 +17,10 @@ import { touchUI, onInputMode, followPointer, buzz, canFullscreen, enterFullscre
 import { canLockKeys } from '../engine/KeyLock';
 import { getControls, onControlsChange } from '../engine/ControlsSettings';
 import { Action, bindingFor, keyMsg, keySettings, normalizeCode } from '../engine/Keybinds';
-import { BARS } from './Bars';
+import { Bars, millet } from './Bars';
 import {
-  scaled, countCanvas, heartIcon, shankIcon, armorIcon, bubbleIcon, stripPiece,
-  GUI_ICONS, drawPlayerFigure, Fill,
+  scaled, countCanvas,
+  GUI_ICONS, drawPlayerFigure,
 } from './Pixel';
 import { el, key, relabel, closeKey, tip, txt } from './dom';
 import { getLang, locale, m, msg, onLang, put, putAttr, setLang, t, type Lang, type Msg } from '../i18n';
@@ -287,6 +287,7 @@ export class HUD {
   private itemNameEl!: HTMLElement;
   private itemNameTimer: ReturnType<typeof setTimeout> | null = null;
   private statsEl: HTMLElement;
+  private bars!: Bars;
   private debugEl: HTMLElement;
   private fpsEl: HTMLElement;
   private minimapEl: HTMLElement;
@@ -339,7 +340,6 @@ export class HUD {
   private inv: Inventory | null = null;
   private viewMode: GameMode = 'survival';
   private furnaceSnapshot = '';
-  private lastHearts = '';
   private lastHp = -1;
   private hurtUntil = 0;
   private lastHotbarSel = -1;
@@ -350,7 +350,6 @@ export class HUD {
   /** item totals at the last refresh, for the pickup notes (null = start afresh) */
   private pickBase: Map<number, number> | null = null;
   private pickRows = new Map<number, { el: HTMLElement; n: number; timer: ReturnType<typeof setTimeout> }>();
-  private lastHunger = -1;
   /** the white selection frame that slides along the hotbar */
   private hotbarSelEl: HTMLElement = el('div', 'hotbar-sel');
   /** touch: the hotbar slot a finger is resting on (hold = drop), or -1 */
@@ -358,7 +357,6 @@ export class HUD {
   /** the held slot has dropped one and is counting down to the whole stack */
   private hotbarHoldAll = false;
   private hotbarHoldRaf = 0;
-  private healUntil = 0;
   private hoverSlot: HoverSlot | null = null;
   private gesture: SlotGesture | null = null;
   private readonly slotActions = new WeakMap<HTMLElement, (button: number, shift: boolean) => void>();
@@ -438,6 +436,7 @@ export class HUD {
     this.airEl = el('div', 'stat-row', this.statsEl); this.airEl.id = 'air';
     this.heartsEl = el('div', 'stat-row', this.statsEl); this.heartsEl.id = 'hearts';
     this.hungerEl = el('div', 'stat-row', this.statsEl); this.hungerEl.id = 'hunger';
+    this.bars = new Bars(this.heartsEl, this.armorEl, this.airEl, this.hungerEl);
     const hotbarWrap = el('div', '', this.bottomEl); hotbarWrap.id = 'hotbar-wrap';
     this.hotbarEl = el('div', '', hotbarWrap); this.hotbarEl.id = 'hotbar';
     this.wireHotbar();
@@ -1023,80 +1022,31 @@ export class HUD {
     c.appendChild(countCanvas(n));
   }
 
-  updateStats(hp: number, hunger: number, air: number, mode: GameMode, armor = 0, withered = false): void {
+  updateStats(hp: number, hunger: number, air: number, mode: GameMode, armor = 0, withered = false, more: { extra: number; venom: boolean; mould: boolean } = { extra: 0, venom: false, mould: false }): void {
     this.tickFps();
     this.tickSubtitles();
     setClass(this.hud, 'creative', mode === 'creative');
     if (mode === 'creative') {
       setStyle(this.statsEl, 'visibility', 'hidden');
-      setClass(this.hungerEl, 'shake', false);
-      this.lastHp = this.lastHunger = -1;
+      this.lastHp = -1; this.bars.reset();
       return;
     }
     setStyle(this.statsEl, 'visibility', 'visible');
-    setClass(this.hungerEl, 'shake', hunger > 0 && hunger <= 6);
-    setClass(this.heartsEl, 'low', hp > 0 && hp <= 4);
     const now = performance.now();
-    // damage feedback: red edge flash + hearts blinking white (vanilla's hurt blink)
     if (this.lastHp >= 0 && hp < this.lastHp) {
-      this.hurtUntil = now + 900;
+      this.hurtUntil = now + 300;
       this.vignette.classList.remove('flash');
       void this.vignette.offsetWidth;
       this.vignette.classList.add('flash');
     }
     if (this.lastHp >= 0 && hp > this.lastHp) {
-      // healing: hearts swell with a warm glow, a soft golden edge breathes in
-      this.healUntil = now + 700;
-      this.heartsEl.classList.remove('heal');
-      void this.heartsEl.offsetWidth;
-      this.heartsEl.classList.add('heal');
+      // healing: a soft golden edge breathes in while the gourd fills
       this.healGlowEl.classList.remove('flash');
       void this.healGlowEl.offsetWidth;
       this.healGlowEl.classList.add('flash');
     }
-    if (this.lastHp >= 0 && hp < this.lastHp) {
-      this.heartsEl.classList.remove('hurt');
-      void this.heartsEl.offsetWidth;
-      this.heartsEl.classList.add('hurt');
-    }
     this.lastHp = hp;
-    // eating fills the shanks with a little hop
-    if (this.lastHunger >= 0 && hunger > this.lastHunger) {
-      this.hungerEl.classList.remove('fed');
-      void this.hungerEl.offsetWidth;
-      this.hungerEl.classList.add('fed');
-    }
-    this.lastHunger = hunger;
-    const blink = now < this.hurtUntil && Math.floor((this.hurtUntil - now) / 120) % 2 === 0;
-    const key = `${hp}|${hunger}|${air}|${armor}|${blink}|${withered}`;
-    if (key === this.lastHearts) return;
-    this.lastHearts = key;
-    this.armorEl.innerHTML = '';
-    this.heartsEl.innerHTML = '';
-    this.hungerEl.innerHTML = '';
-    this.airEl.innerHTML = '';
-    const fill = (v: number): Fill => (v >= 2 ? 'full' : v === 1 ? 'half' : 'empty');
-    // each is one strip sewn along the belt, a stitch to every two points
-    const strip = (into: HTMLElement, kind: 'health' | 'ash' | 'food' | 'armor', v: number, back = false, flash = false): void => {
-      for (let i = 0; i < 10; i++) { const f = fill(v - i * 2); into.appendChild(stripPiece(kind, f, i, f === 'half' || (f === 'empty' && v === i * 2 && v > 0), back, flash)); }
-    };
-    const way = BARS[Number((globalThis as { __bars?: number }).__bars ?? -1)];
-    if (way) { if (armor > 0) way(this.armorEl, 'armor', armor, false); way(this.heartsEl, withered ? 'ash' : 'health', hp, blink || !!(globalThis as { __flash?: number }).__flash); way(this.hungerEl, 'food', hunger, false); } else {
-    // armor bar (only shown when wearing armor)
-    if (armor > 0) {
-      this.armorEl.appendChild(armorIcon('full'));
-      strip(this.armorEl, 'armor', armor);
-    }
-    this.heartsEl.appendChild(heartIcon('full', blink, withered));
-    strip(this.heartsEl, withered ? 'ash' : 'health', hp, false, blink);
-    this.hungerEl.appendChild(shankIcon('full'));
-    strip(this.hungerEl, 'food', hunger, true);
-    }
-    // air bubbles only while submerged / recovering (popped ones read as empty)
-    if (air < 20) {
-      const n = Math.ceil(air / 2);
-      for (let i = 0; i < 10; i++) this.airEl.appendChild(bubbleIcon(i >= n));
-    }
+    this.bars.show({ hp, food: hunger, armor, air, extra: more.extra, ash: withered, venom: more.venom, mould: more.mould }, now < this.hurtUntil, now);
   }
 
   /** what the readout adds: the share of the screen's resolution drawn, and the game's own time a frame */
@@ -1969,12 +1919,7 @@ export class HUD {
     }
     if (d.food) {
       const l = line(`${t('Restores {n}', { n: d.food })} `, 'tt-gap tt-food');
-      const shanks = Math.ceil(d.food / 2);
-      for (let k = 0; k < shanks; k++) {
-        const icon = shankIcon(k === shanks - 1 && d.food % 2 === 1 ? 'half' : 'full');
-        icon.className = 'pix tt-shank';
-        l.appendChild(icon);
-      }
+      const icon = millet(); icon.className = 'pix tt-shank'; l.appendChild(icon);
     }
     if (d.fuel) line(t('Fuel: smelts {n} items', { n: +(d.fuel / SMELT_TIME).toFixed(1) }), 'tt-grey');
     if (item.mob) line(t('Contains: {mob}', { mob: m(mobLabel(item.mob)) }), 'tt-epic');

@@ -6,7 +6,7 @@
 //   slime       heaves up and drops flat all round; be further off, or in the air
 //   creeper     comes round your side, lit it still trots after you, then plants itself; a blow sets the spark back
 //   spider      darts, stops, darts; rears, stabs, springs off
-//   cave_spider keeps flat as long as you look at it
+//   cave_spider is a coin: it tips up on its edge, rolls straight at you and past, and has to come to rest
 //   skeleton    shoots at where you stood when its ember flared
 //   stray       three in a fan, and away in one bound if you get near
 //   phantom     hangs still and cries, stoops at one spot, and passes low
@@ -24,14 +24,14 @@ export const MOVES: Record<string, Record<string, number>> = {
   slime: { swell: 0.75, rest: 1.0 },
   creeper: { notice: 0.5 },
   spider: { dart: 0.5, still: 0.42, rear: 0.45, stab: 0.34, back: 0.6 },
-  cave_spider: { flat: 9, crouch: 0.4, pounce: 0.6, rest: 0.5, away: 1.1 },
+  cave_spider: { tip: 0.55, roll: 1.15, settle: 1.05, away: 0.8 },
   skeleton: { draw: 0.8, lock: 0.35, back: 0.55 },
   stray: { notice: 0.5, draw: 0.9, lock: 0.45, bound: 0.9, rest: 0.45 },
   phantom: { cry: 0.8, stoop: 0.95, skim: 1.05 },
 };
 export const NIGHT = new Set(Object.keys(MOVES));
 /** the moves that come before a blow: heard as well as seen */
-const CUES = new Set(['notice', 'crouch', 'glare', 'coil', 'swell', 'rear', 'cry']);
+const CUES = new Set(['notice', 'crouch', 'glare', 'coil', 'swell', 'rear', 'cry', 'tip']);
 
 export interface Mark { x: number; y: number; z: number; w: number; h: number }
 interface Host {
@@ -63,7 +63,7 @@ export class NightHunt {
     if (v > 0) this.h.audio.mobSound(e.kind as string, v * 0.75, 'idle');
   }
   /** off the trail: it forgets what it was doing */
-  calm(e: Entity, dt: number): void { const x = e.mx; x.move = ''; x.seen -= dt; x.watch = 0; }
+  calm(e: Entity, dt: number): void { const x = e.mx; x.move = ''; x.seen -= dt; }
 
   private launch(e: Entity, ux: number, uz: number, dist: number, vy: number): void {
     const v = dist / (2 * vy / G), x = e.mx;
@@ -163,24 +163,20 @@ export class NightHunt {
           else { const s = (random() - 0.5) * (d > 4 ? 1.5 : 0.5); x.lx = ux * cos(s) - uz * sin(s); x.lz = uz * cos(s) + ux * sin(s); x.ls = e.moveSpeed * 2; e.yaw = atan2(-x.lx, -x.lz); done('dart'); }
         }
         break;
-      case 'cave_spider': {
-        const seen = p !== null && d < 13 && abs(turnTo(p.yaw ?? 0, atan2(dx, dz))) < 0.7;
-        if (x.move === 'crouch') { aim(0.14); face = !x.set; if (over) { this.launch(e, x.lx, x.lz, max(0.4, min(3.4, x.ls - 0.3)), 6.5); done('pounce'); } }
-        else if (x.move === 'pounce') {
-          fly(); face = false;
-          if (!x.landed && d < 1.25 && abs(dy) < 1.9) { x.landed = true; e.swingT = 0.3; this.h.nightHit(e, 3, dx, dz, 3, ['poison', 5]); }
-          if (over || !air()) done('rest');
-        } else if (x.move === 'rest') { if (over) { done('away'); x.watch = 0; } }
-        else if (x.move === 'away') { go(1.7, -ux, -uz); e.yaw = atan2(ux, uz); face = false; if (over) done(); }
+      case 'cave_spider':
+        if (x.move === 'tip') { aim(0.16); face = !x.set; if (over) { e.yaw = atan2(-x.lx, -x.lz); done('roll'); } }
+        else if (x.move === 'roll') {
+          face = false; this.wx = x.lx; this.wz = x.lz; this.sp = 8.2;
+          if (!x.landed && d < 1.05 && abs(dy) < 1.7) { x.landed = true; this.h.nightHit(e, 3, x.lx, x.lz, 4, ['poison', 5]); }
+          const past = dx * x.lx + dz * x.lz < -2.6, stuck = x.moveT < x.moveD - 0.25 && hypot(e.vel.x, e.vel.z) < 2.5;
+          if (over || past || stuck) { e.vel.x *= 0.25; e.vel.z *= 0.25; done('settle'); }
+        } else if (x.move === 'settle') { face = false; if (over) { done(); x.hunt = 0.7; } }
+        else if (x.move === 'away') { go(1.6, -ux, -uz); e.yaw = atan2(ux, uz); face = false; if (over) { done(); x.hunt = 0.2; } }
         else {
-          if (seen) x.watch += dt; else x.watch = max(0, x.watch - dt * 0.6);
-          const shy = seen && x.watch < 3.2; // it can't keep still for ever
-          if (shy) { if (x.move !== 'flat') this.begin(e, 'flat'); x.moveT = 9; break; }
-          if (x.move) done();
-          if (d < 3.2 && abs(dy) < 1.8 && e.onGround) done('crouch'); else if (!near) go(1.25);
+          if (!near) go(1);
+          if (d < 8 && x.hunt <= 0 && e.onGround && abs(dy) < 1.6 && this.clear(e, q, 0.5)) done('tip');
         }
         break;
-      }
       case 'skeleton': case 'stray': this.archer(e, q, dx, dz, d, ux, uz, over, air, go, fly, done); face = x.move !== 'back' && x.move !== 'bound'; break;
       default: return false;
     }
@@ -277,7 +273,7 @@ export class NightHunt {
       case 'slime': e.vel.x *= 0.55; e.vel.z *= 0.55; break;
       case 'creeper': if (e.state === 'fuse') { e.fuseT = min(1.5, e.fuseT + 0.35); this.h.spawnSmoke(e.pos.x, e.pos.y + e.box.h, e.pos.z, 3); } break;
       case 'spider': if (m === 'rear') this.begin(e, 'still', 0.7); break;
-      case 'cave_spider': if (m !== 'pounce') this.begin(e, 'away', 0.8); break;
+      case 'cave_spider': if (m === 'tip' || m === 'roll') this.begin(e, 'settle'); else if (m !== 'settle') this.begin(e, 'away'); break;
       case 'skeleton': case 'stray': if (m === 'draw' || m === 'lock') { x.move = ''; x.hunt = 0.7; } break;
       case 'phantom': if (m) { x.move = ''; e.circling = 0.8; } break;
       default: break;

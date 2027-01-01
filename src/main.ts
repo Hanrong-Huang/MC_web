@@ -3256,11 +3256,10 @@ export class Game {
       else this.hud.updateCrosshair('idle');
     }
     this.hud.updateStats(this.player.hp, this.player.hunger, this.player.air, this.player.mode, this.player.inventory.armorPoints(),
-      this.player.effects.has('wither'));
+      this.player.effects.has('wither'), { extra: this.player.absorb, venom: this.player.effects.has('poison'), mould: this.player.effects.has('hunger') });
     this.status.update({
       visible: this.state === 'playing' || this.state === 'container' || this.state === 'paused',
       survival: this.player.mode === 'survival',
-      absorb: this.player.absorb,
       armor: this.player.inventory.armorPoints(),
       effects: this.player.effectList(),
       attackCharge: this.player.attackCharge(),

@@ -71,8 +71,6 @@ html .hint-card .hint-foot { color: #47351f; text-shadow: none; }
 
 .recipe-hint, .hint-text, .tg-text, .menu-help { text-wrap: balance; }
 
-/* health, food and armour: strips sewn along the belt */
-.stat-icon.strip { width: 16px; margin: 0 !important; } #hearts .stat-icon:first-child, #armor .stat-icon:first-child { margin-right: 2px; } #hunger .stat-icon:first-child { margin-left: 2px; }
 .recipe-card.missing > canvas:not(.ptext) { opacity: 0.78; filter: saturate(0.6); } html .recipe-search::placeholder { color: #5d4830; opacity: 1; }
 .xp-level { color: #ffe09a; }
 
@@ -125,5 +123,3 @@ html body .menu-input { font-size: 16px; }
 @media (pointer: coarse) { html body .menu-input::placeholder { font-size: 16px; } }
 /* the chosen ability: a plank like the rest of the thumb's buttons */
 html.touch-ui body .abi-badge:not(.on) { border-image-source: var(--f-touch); }
-.stat-icon.bar-art { margin: 0 !important; image-rendering: pixelated; }
-.bar-n { font: 16px/14px var(--pf); color: #fff1d6; text-shadow: 2px 0 #140f0c, -2px 0 #140f0c, 0 2px #140f0c, 0 -2px #140f0c, 2px 2px #140f0c, -2px 2px #140f0c; margin: 0 5px; align-self: center; }
