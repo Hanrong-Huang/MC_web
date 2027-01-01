@@ -40,8 +40,8 @@ export interface Fx { k: Kit; e: Ev; out: AudioNode; vol: number; pan: number; l
 export interface FxDef { gain: number; gap?: number; build(x: Fx): void }
 export type FxTable = Partial<Record<RiftSfx, FxDef>>;
 
-/** the ticks a clock runs down with, seconds from the key; the last one stops dead */
-export const TICKS = [0.1, 0.19, 0.3, 0.44, 0.62, 0.84, 1.12] as const;
+/** the strokes a clock runs down with, seconds from the key: the last one jams; and then, after nothing at all, the weight of it */
+export const TICKS = [0.08, 0.22, 0.42, 0.72, 1.17, 1.7] as const, WEIGHT = 1.84;
 const FIVE = [0, 3, 5, 7, 10]; // the five notes that sit on every chord (harmony.ts), over the tonic
 /** the nth step of the ladder, in Hz */
 const rung = (key: number, n: number): number => mtof(key + 12 + FIVE[n % 5] + 12 * Math.floor(n / 5));
@@ -62,11 +62,9 @@ export function shards(x: Fx, at: number, n: number, spread: number, vol: number
 
 export const FX: FxTable = {
   // (until their recordings are there)
-  freeze: { gain: 1, build: ({ k, e }) => {
-    k.nz(e, { dur: 0.1, vol: 0.5, type: 'bandpass', f: 400, f1: 4200, q: 1.4, attack: 0.09 });
-    for (const q of [293.7, 440, 587.3]) k.tn(e, { at: 0.1, dur: 1, f: q, f1: q / 4, vol: 0.11, attack: 0.01 });
-    k.nz(e, { at: 0.1, dur: 1, vol: 0.8, type: 'bandpass', f: 4800, f1: 220, q: 2, attack: 0.05 });
-    TICKS.slice(0, -1).forEach((at, i) => { k.knock(e, at, 1250 - i * 130, 0.5 + i * 0.1, 0.05 + i * 0.012); k.tn(e, { at, dur: 0.06 + i * 0.02, f: 200, f1: 95, vol: i * 0.07, attack: 0.002 }); });
+  freeze: { gain: 1.3, build: ({ k, e }) => {
+    TICKS.forEach((at, i) => { k.knock(e, at, 1150 - i * 130, 0.7 + i * 0.1, 0.05 + i * 0.014); k.knock(e, at + 0.03 + i * 0.006, 760 - i * 70, 0.4 + i * 0.08, 0.05); k.tn(e, { at, dur: 0.07 + i * 0.03, f: 230, f1: 110, vol: 0.12 + i * 0.08, attack: 0.002 }); });
+    k.creak(e, TICKS[5] - 0.16, 0.2, 90, 40, 0.5, 0.8);
   } },
   stopped: { gain: 1.3, build: ({ k, e }) => { k.tn(e, { dur: 1, f: 62, f1: 36, vol: 0.8, attack: 0.003 }); k.tn(e, { dur: 0.6, f: 230, f1: 108, vol: 0.6, attack: 0.002 }); k.tn(e, { dur: 0.35, f: 420, f1: 216, vol: 0.3, attack: 0.002, type: 'triangle' }); k.nz(e, { dur: 0.22, vol: 1.2, color: 'pink', type: 'bandpass', f: 300, q: 0.7 }); k.knock(e, 0, 430, 0.8, 0.09); } },
   still: { gain: 0.8, build: ({ k, e, step }) => { const f = step % 2 ? 1180 : 1560; k.knock(e, 0, f, 0.5, 0.05); k.nz(e, { dur: 0.016, vol: 0.45, type: 'bandpass', f: f * 2.8, q: 2 }); k.tn(e, { dur: 0.5, f: f * 0.5, vol: 0.05, attack: 0.002 }); } },

@@ -523,7 +523,7 @@ export class RiftAudio implements Guest {
   }
 
   /** Time runs back, or stands, or goes on, and the sound with it. False: there is no tape for that. */
-  wind(w: Wind, k?: number): boolean { return this.kit?.wind(w, k) ?? false; }
+  wind(w: Wind, k?: number, clear?: number): boolean { return this.kit?.wind(w, k, clear) ?? false; }
   /** Here time can be turned: the tape runs from now on. */
   roll(): void { this.rolls = true; this.kit?.roll(); }
   private rolls = false;

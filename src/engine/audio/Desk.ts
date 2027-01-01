@@ -248,8 +248,8 @@ export class Desk {
 
   /** `back`: what was heard runs backwards, at `k` times its speed, and only your own doings are heard with it;
    *  `on`: and from there on again. `halt`: all of it slows down within `k` seconds until nothing is left, and what
-   *  sounds after that is dull; `go`: it rushes back. False if there is no tape for it (a halt works without). */
-  wind(w: Wind, k = 1): boolean {
+   *  sounds after that is dull (and hardly there at all for the first `clear_` seconds, when something has to be heard by itself); `go`: it rushes back. False if there is no tape for it (a halt works without). */
+  wind(w: Wind, k = 1, clear_ = 0): boolean {
     const t = this.ctx.currentTime, g = this.gates, tape = this.tape?.ready ? this.tape : null;
     const ramp = (p: AudioParam, ...to: [number, number][]): void => { p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); for (const [at, v] of to) p.linearRampToValueAtTime(v, t + at); };
     const clear = (hz: number, at: number, secs: number): void => { const f = this.world.frequency; f.cancelScheduledValues(t); f.setValueAtTime(f.value, t); f.setValueAtTime(f.value, t + at); f.exponentialRampToValueAtTime(hz, t + at + secs); };
@@ -260,7 +260,8 @@ export class Desk {
       for (const n of [g.music, g.amb]) ramp(n.gain, [0.03, 0]);
     } else if (w === 'halt') {
       tape?.halt(k);
-      if (tape) { ramp(g.world.gain, [0.02, 0], [k * 0.94, 0], [k, 0.95]); for (const n of [g.music, g.amb]) ramp(n.gain, [0.02, 0]); } else for (const n of [g.music, g.amb]) ramp(n.gain, [k, 0]);
+      const q = clear_ > k;
+      if (tape || q) { if (q) ramp(g.world.gain, [0.02, 0], [k, 0], [k + 0.02, 0.1], [clear_ - 0.04, 0.1], [clear_, 0.95]); else ramp(g.world.gain, [0.02, 0], [k * 0.94, 0], [k, 0.95]); for (const n of [g.music, g.amb]) ramp(n.gain, [0.02, 0]); } else for (const n of [g.music, g.amb]) ramp(n.gain, [k, 0]);
       clear(480, tape ? k * 0.9 : 0, tape ? 0.02 : k);
     } else {
       if (!this.wound) return false;

@@ -55,7 +55,7 @@ export interface Kit {
   forget(to: AudioNode): void;
   duck(depth: number, hold: number, release?: number): void;
   roll(): void;
-  wind(w: Wind, k?: number): boolean;
+  wind(w: Wind, k?: number, clear?: number): boolean;
   room(space: Space, secs?: number): void;
   bed(name: string, loop: LoopName | null, level: number, o: { pan?: number; lp?: number; tc?: number }, gain?: number, build?: (into: AudioNode, b: Bed) => void): void;
   bedStop(name: string, fade?: number): void;
@@ -110,7 +110,7 @@ export abstract class Lodge extends Ambience {
       duck: (depth, hold, rel) => this.duck(depth, hold, rel),
       room: (s, secs) => d.enter(s, secs),
       roll: () => d.roll(),
-      wind: (w, v) => d.wind(w, v),
+      wind: (w, v, c) => d.wind(w, v, c),
       bed: (name, loop, level, o, gain = 1, build) => {
         if (loop) this.recBed(name, loop, level, o, gain, build);
         else if (build) this.bedSet(name, level, o, build);

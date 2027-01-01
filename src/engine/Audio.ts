@@ -307,7 +307,7 @@ export class AudioEngine extends Lodge {
   /** Somebody here can turn time: keep what is heard from now on. */
   roll(): void { this.desk?.roll(); }
   /** Time runs back, stands, goes on: and the sound with it (Desk.wind). */
-  wind(w: Wind, k?: number): boolean { return this.desk?.wind(w, k) ?? false; }
+  wind(w: Wind, k?: number, clear?: number): boolean { return this.desk?.wind(w, k, clear) ?? false; }
 
   /** Scheduler heartbeat (timer-driven so the title screen has music too):
    *  instantiates notes just ahead of the audio clock and starts new pieces. */

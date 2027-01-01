@@ -6,7 +6,7 @@ const rifts: Record<string, string> = {
   Ultimate: '大招', Ability: '能力', 'Keep it for a fight': '留到打斗时再用',
   'Your ultimate is full. Press {key}: {what}': '大招攒满了。按 {key}：{what}', 'Your ultimate is full. Tap the button with the ring: {what}': '大招攒满了。点带圆环的按钮：{what}',
   'everyone falls into the sky and back down': '所有敌人一起掉到天上，再砸回来',
-  'time stops for three seconds for everyone but you': '时间停住三秒，只有你能动',
+  'time stops for everyone but you': '时间停住，只有你能动',
   'your ink turns into a dragon and sweeps across the whole painting': '墨汁化成一条小龙，扫过整幅画',
   'you turn giant and stamp your foot': '你变成巨人，重重跺一脚',
   'There\'s no room to turn giant here': '这里太矮，变不了巨人',
