@@ -116,7 +116,7 @@ export class Dragon implements RiftBoss {
   get skippable(): boolean { return this.state === 'enter' && this.film && !this.quick && this.t > 0.5 && this.t < AGAIN - 0.8 && (!!this.run.base.cleared || known().includes(SEEN)); }
   skip(): boolean {
     if (!this.skippable) return false;
-    this.run.audio.skip(); this.t = AGAIN; this.quick = true; this.step = 2;
+    this.run.audio.skip(); this.t = AGAIN; this.quick = true; this.step = 2; if (this.body) this.body.root.visible = true;
     return true;
   }
   get riding(): boolean { return this.state === 'ride' || (this.state === 'wake' && this.t > 1.7); }
@@ -495,6 +495,7 @@ export class Dragon implements RiftBoss {
       // far off, and only a line; it goes down behind the hills as the bow begins
       const k = clamp01(T / COMES.gather), down = smooth(clamp01((T - COMES.gather + 1.6) / 2));
       this.lead(b, cx + 30 - 50 * k - 6 * down, y + 11 + 2.4 * Math.sin(T * 0.9) - 26 * down, -34);
+      b.root.visible = down < 1;
       // ink comes along the floor from everywhere, more and more of it
       const g = clamp01((T - COMES.gather + 0.6) / (COMES.leap - COMES.gather + 0.6));
       gloom = 0.34 * g;
@@ -507,6 +508,7 @@ export class Dragon implements RiftBoss {
     if (this.step < 1) {
       // up, out of it
       this.step = 1;
+      b.root.visible = true;
       for (let i = 0; i < NODES; i++) { a[i * 3] = cx; a[i * 3 + 1] = y - 3 - i * GAP; a[i * 3 + 2] = 3; }
       burst(cx, 7);
       if (this.near) { run.shake(1.1, 0.3); run.punch(0, -8); run.ui.title(m('The Ink Dragon'), m('You can only hit it where it has colour')); }
