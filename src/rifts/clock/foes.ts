@@ -10,7 +10,7 @@
 // What anyone does is announced, never more than two attack at once, and the
 // blows you landed land again on whoever is taken back past them (past.ts).
 
-import type { Hands } from './manner';
+import type { Chips } from '../run/Manner';
 import { clamp01, easeOut, share } from '../../engine/ease';
 import { m } from '../../i18n';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
@@ -139,7 +139,7 @@ export class Pack {
       a.held = 0;
       run.sfx(heavy ? 'hitHeavy' : 'hit', { x: a.pos.x, y, z: a.pos.z, pitch: Math.min(14, 4 + run.combat.combo) });
       // the blow, drawn the other way round and cold
-      (run.level.manner as Hands).again(a, heavy);
+      run.level.manner.again(a, heavy);
       run.shake(0.1, heavy ? 0.09 : 0.05);
     }, (a) => this.mine(a));
     for (const a of run.actors.list) if (!a.dead && a.kind.id !== 'keeper') { if (this.mine(a)) a.sync(dt); else run.party!.follow(a, dt); }
@@ -200,7 +200,7 @@ export class Pack {
   private boom(s: number, y: number, back: boolean): void {
     const run = this.run, x = px(s), z = pz(s);
     run.sfx(back ? 'turnBack' : 'impact', { x, y, z, vol: back ? 0.5 : 0.8, pitch: 4 }); if (!back) run.shake(0.22, 0.14);
-    (run.level.manner as Hands).burst(x, y - 0.3, z, 1, 2, true, back);
+    (run.level.manner as Chips).burst(x, y - 0.3, z, 1, 2, true, back);
   }
   private burst(q: Arrow): void { for (let i = 0, n = particles.amount(6); i < n; i++) particles.add({ kind: P.PIXEL, x: px(q.s), y: q.y, z: pz(q.s), vx: (Math.random() - 0.5) * 5, vy: Math.random() * 4, vz: (Math.random() - 0.5) * 5, life: 0.3, size: 0.039, grow: 0.02, r: 0.9, g: 0.675, b: 0.28, lit: LIT.SELF, grav: 9, outT: 0.15 }); }
 

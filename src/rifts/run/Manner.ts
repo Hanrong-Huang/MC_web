@@ -59,6 +59,11 @@ export abstract class Manner {
   /** one long stroke from here along `d` (a dash, a lance of ink), and wind you can see */
   abstract line(x: number, y: number, z: number, d: Dir, l: number, h: number): void;
   abstract wind(x: number, y: number, z: number, d: Dir, l: number): void;
+  /** one of your blows lands again while time runs back (the clock's people turn up in the last rift too) */
+  again(a: Actor, heavy: boolean): void {
+    const d = this.run.player.aimDir();
+    this.swing(a.pos.x - d.x * 1.1, a.my, a.pos.z - d.z * 1.1, d, heavy ? 2 : 1, 1.4);
+  }
 }
 
 /** What a place paints with. */

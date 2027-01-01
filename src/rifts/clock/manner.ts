@@ -108,7 +108,7 @@ export class Hands extends Chips {
     this.marks.add({ kind: M.HAND, ...q, dx: d.x, dy: d.y, dz: d.z, w: l * 2, h: l * 2, bend: 0.05, life: 0.3, color: IVORY, a: 0.9, grid: GRID, dry: 0 });
   }
   /** One of your blows lands again, on its way back. */
-  again(a: Actor, heavy: boolean): void {
+  override again(a: Actor, heavy: boolean): void {
     const d = this.run.player.aimDir();
     this.hand(a.pos.x - d.x * 1.1, a.my, a.pos.z - d.z * 1.1, d, 0.1, heavy ? -2.6 : -1.8, heavy ? 1.9 : 1.5, STEEL, { life: 0.3 });
   }
