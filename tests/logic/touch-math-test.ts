@@ -2,7 +2,7 @@
 // button layout (defaults, moved, mirrored, on every screen size) and the
 // generated pixel font file. Bundle with esbuild and run in Node.
 import {
-  stickState, LookFilter, LOCK_REACH, attitude, gyroTurn, placeControl, placeExtras, dropControl, controlShown, BELT, placeBelt, cleanLayout,
+  stickState, LookFilter, LOCK_REACH, attitude, gyroTurn, placeControl, placeExtras, dropControl, controlShown, beltParts, placeBelt, cleanLayout,
   ControlId, Screen, Spot, TouchLayout,
 } from '../../src/ui/touchMath';
 import { buildPixelFont } from '../../src/ui/PixelFont';
@@ -104,7 +104,7 @@ for (const [name, scr] of SCREENS) for (const leftHanded of [false, true]) { // 
   const set = { ...base, leftHanded }, h = placeExtras(['power'], scr, set, {}), r = placeExtras(['dodge', 'craft', 'great'], scr, set, {}), sneak = placeControl('sneak', scr, set, {}), swap = placeControl('swap', scr, set, {}), jump = placeControl('jump', scr, set, {});
   const same = (a: Spot, b: Spot): boolean => near(a.cx, b.cx, 0.6) && near(a.cy, b.cy, 0.6) && near(a.w, b.w, 0.6);
   const by = (a: Spot, b: Spot): boolean => near(a.cx, b.cx, 1) && near(a.cy, b.cy, 6);
-  check(`${name}${leftHanded ? ' left-handed' : ''}: the same places at home and in a rift, Jump and Attack the same size on one line`, same(h.attack!, r.attack!) && by(sneak, r.craft!) && by(swap, r.dodge!) && (scr.h < 300 || by(h.power!, r.great!)) && same(jump, placeControl('jump', scr, set, {}, undefined, true)) && near(h.attack!.w, jump.w) && near(h.attack!.cy, jump.cy) && near(sneak.w, swap.w) && near(sneak.cy, swap.cy) && near(sneak.cx, jump.cx) && near(swap.cx, h.attack!.cx) && near(h.power!.cx, jump.cx) && [sneak, h.power!, r.great!].every((p) => p.w < jump.w), JSON.stringify([h.attack, r.attack, sneak, r.craft, swap, r.dodge, h.power, r.great].map((p) => [p!.cx, p!.cy, p!.w].map(Math.round))));
+  check(`${name}${leftHanded ? ' left-handed' : ''}: the same places at home and in a rift, Attack right over Jump and as large`, same(h.attack!, r.attack!) && by(sneak, r.craft!) && by(swap, r.dodge!) && (scr.h < 300 || by(h.power!, r.great!)) && same(jump, placeControl('jump', scr, set, {}, undefined, true)) && near(h.attack!.w, jump.w) && near(h.attack!.cx, jump.cx) && near(sneak.w, swap.w) && near(sneak.cx, swap.cx) && near(sneak.cy, jump.cy) && near(swap.cy, h.attack!.cy) && near(h.power!.cx, sneak.cx) && [sneak, h.power!, r.great!].every((p) => p.w < jump.w), JSON.stringify([h.attack, r.attack, sneak, r.craft, swap, r.dodge, h.power, r.great].map((p) => [p!.cx, p!.cy, p!.w].map(Math.round))));
 }
 // big buttons on small screens, and the jump button dragged to the top: still nothing covered
 for (const [name, scr] of [['568×320', phone(568, 320)], ['640×300', phone(640, 300)], ['667×375', phone(667, 375)], ['844×390', phone(844, 390, 47, 47, 21)]] as [string, Screen][]) {
@@ -164,21 +164,21 @@ check('small screens, big buttons: looked at', true);
 for (const [name, w, h, side, b] of [['an iPhone in the browser', 812, 321, 50, 21], ['…from the home screen', 812, 375, 50, 21], ['a small one', 667, 331, 0, 0], ['a large one', 932, 376, 59, 21], ['…from the home screen', 932, 430, 59, 21], ['an Android', 915, 412, 0, 0], ['…in the browser', 800, 300, 24, 0], ['upright', 375, 635, 0, 0]] as [string, number, number, number, number][]) for (const leftHanded of [false, true]) for (const fight of [false, true]) {
   const scr = phone(w, h, side, side, b), set = { ...base, leftHanded }, belt = placeBelt(w > h ? 0.9 : (w - 10) / 478, scr, set, {}, fight), mid = w / 2 + belt.x, low = h - b - 5;
   const all = { ...Object.fromEntries((['stick', 'jump', 'sneak', 'swap', 'ctx', 'bar'] as const).filter((id) => controlShown(id, set, fight)).map((id) => [id, placeControl(id, scr, set, {}, id === 'bar' ? { w: 240, h: 44 } : undefined, fight)])), ...placeExtras(fight ? ['dodge', 'craft', 'great'] : ['power'], scr, set, {}) } as Record<string, Spot>;
-  if (w > h) { const m = Math.max(44, Math.min(76, h - b - 240)) + 8; all.map = { cx: w - side - 8 - m / 2, cy: 8 + m / 2, w: m, h: m, s: 1 }; } // (the little map: style.css)
-  const box = BELT.map(([l, r, lo, hi]) => ({ cx: mid + (l + r) / 2 * belt.k, cy: low - (lo + hi) / 2 * belt.k, w: (r - l) * belt.k, h: (hi - lo) * belt.k })), list = Object.entries(all), bad: string[] = [];
+  if (w > h) { const m = 84; all.map = { cx: w - side - 8 - m / 2, cy: 8 + m / 2, w: m, h: m, s: 1 }; } // (the little map: style.css)
+  const box = beltParts(leftHanded).map(([l, r, lo, hi]) => ({ cx: mid + (l + r) / 2 * belt.k, cy: low - (lo + hi) / 2 * belt.k, w: (r - l) * belt.k, h: (hi - lo) * belt.k })), list = Object.entries(all), bad: string[] = [];
   const gap = (p: { cx: number; cy: number; w: number; h: number }, q: typeof p): [number, number] => [Math.abs(p.cx - q.cx) - (p.w + q.w) / 2, Math.abs(p.cy - q.cy) - (p.h + q.h) / 2];
   list.forEach(([a, p], i) => { list.slice(i + 1).forEach(([c, q]) => { if (Math.max(...gap(p, q)) < 6) bad.push(`${a}×${c}`); });
     box.forEach((q, n) => { const [x, y] = gap({ ...p, w: 0, h: 0 }, q); if (a === 'stick' ? Math.hypot(Math.max(0, x), Math.max(0, y)) < p.w / 2 + 3 : Math.max(...gap(p, q)) < 3) bad.push(`${a}×belt${n}`); }); });
-  const up = fight ? [all.craft, all.dodge] : [all.sneak, all.swap], top = fight ? all.great : all.power, J = all.jump, A = all.attack;
-  const grid = near(J.cy, A.cy) && near(J.w, A.w) && near(up[0].cy, up[1].cy) && near(up[0].w, up[1].w) && near(up[0].cx, J.cx) && near(up[1].cx, A.cx) && near(top.cx, J.cx) && near(J.cy - J.h / 2 - up[0].cy - up[0].h / 2, up[0].cy - up[0].h / 2 - top.cy - top.h / 2);
+  const J = all.jump, A = all.attack, low1 = fight ? all.craft : all.sneak, high1 = fight ? all.dodge : all.swap, top = fight ? all.great : all.power;
+  const grid = near(J.cx, A.cx) && near(J.w, A.w) && A.cy < J.cy && near(low1.cy, J.cy) && near(high1.cy, A.cy) && near(low1.cx, high1.cx) && near(low1.w, high1.w) && near(top.cx, low1.cx) && near(J.cx, placeControl('jump', scr, set, {}, undefined, !fight).cx);
   check(`${name} ${w}×${h}${leftHanded ? ' left-handed' : ''}${fight ? ' in a rift' : ''}: one grid, nothing under anything`, grid && !bad.length && belt.k > 0.6, `${bad.join(' ')} belt ${belt.k.toFixed(2)} ${JSON.stringify(grid ? '' : all)}`);
 }
 
-// jump then flip, attack then dodge: each pair one over the other, and no further than a thumb rolls
+// the thumb slides between Jump and Attack; what goes with each is no further than it rolls
 {
   const scr = { w: 852, h: 393, safe: { l: 59, r: 59, t: 0, b: 21 } }, x = placeExtras(['dodge', 'craft', 'great'], scr, base, {}), jump = placeControl('jump', scr, base, {}), sneak = placeControl('sneak', scr, base, {}), swap = placeControl('swap', scr, base, {});
-  const over = (a: { cx: number; cy: number; h: number }, b: { cx: number; cy: number; h: number }): boolean => Math.abs(a.cx - b.cx) < 4 && b.cy - a.cy >= (a.h + b.h) / 2 + 11 && b.cy - a.cy < 92;
-  check('the flip over Jump, the dodge over Attack; at home Sneak over Jump, Swap over Attack', over(x.craft!, jump) && over(x.dodge!, x.attack!) && over(sneak, jump) && over(swap, x.attack!));
+  const beside = (a: { cx: number; cy: number; w: number }, b: { cx: number; cy: number; w: number }): boolean => Math.abs(a.cy - b.cy) < 1 && b.cx - a.cx >= (a.w + b.w) / 2 + 10 && b.cx - a.cx < 92;
+  check('Attack over Jump; the flip and Sneak beside Jump, the dodge and Swap beside Attack', x.attack!.cy < jump.cy && beside(x.craft!, jump) && beside(x.dodge!, x.attack!) && beside(sneak, jump) && beside(swap, x.attack!));
 }
 
 console.log(failed ? `${failed} FAILED` : 'ALL PASSED');

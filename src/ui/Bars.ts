@@ -122,16 +122,16 @@ export class Bars {
     if (now > this.hold) this.lostHp = Math.max(this.hp, this.lostHp - dt * 16);
     if (s.food < this.food) { this.food = s.food; this.holdFood = now + 250; } else this.food = Math.min(s.food, this.food + dt * 14);
     if (now > this.holdFood) this.lostFood = Math.max(this.food, this.lostFood - dt * 10);
-    const C = s.ash ? ASH : s.venom ? VENOM : BLOOD, low = s.hp > 0 && s.hp <= 6, n = Math.ceil(s.hp), put = (p: Put, v: number, c: string): void => figure(p, v > 9 ? 1 : 7, 12, String(v), FINE, c);
+    const C = s.ash ? ASH : s.venom ? VENOM : BLOOD, low = s.hp > 0 && s.hp <= 6, n = Math.ceil(s.hp), aside = document.documentElement.classList.contains('touch-ui'), put = (p: Put, v: number, c: string): void => figure(p, v > 9 || aside ? 1 : 7, 12, String(v), FINE, c);
     this.draw('hearts', `${row(4, 24, this.hp)}|${row(4, 24, this.lostHp)}|${s.extra}|${C[1]}|${hit}`, (p) => gourd(p, this.hp, this.lostHp, s.extra, C, hit));
     this.draw('hp', `${n}|${low}|${s.extra}`, (p) => { figure(p, 2, 12, String(n), BOLD, low ? '#ff8a66' : '#fff6e2'); if (s.extra > 0) figure(p, 2, 1, `+${Math.ceil(s.extra)}`, FINE, '#ffd567'); });
     this.armor.classList.toggle('none', s.armor <= 0);
     if (s.armor > 0) { this.draw('shield', String(s.armor), (p) => shield(p, s.armor)); this.draw('def', String(s.armor), (p) => figure(p, 1, 12, String(s.armor), FINE, '#f4cfa4')); }
     this.airEl.classList.toggle('none', s.air >= 20);
-    if (s.air < 20) { const a = Math.ceil(s.air); this.draw('reed', String(a), (p) => reed(p, a)); this.draw('air', String(a), (p) => put(p, a, a <= 6 ? '#ff8a66' : '#d7f1f5')); }
+    if (s.air < 20) { const a = Math.ceil(s.air); this.draw('reed', String(a), (p) => reed(p, a)); this.draw('air', `${a}|${aside}`, (p) => put(p, a, a <= 6 ? '#ff8a66' : '#d7f1f5')); }
     const f = Math.ceil(s.food);
     this.draw('jar', `${Math.ceil(this.food)}|${Math.ceil(this.lostFood)}|${s.mould}`, (p) => jar(p, this.food, this.lostFood, s.mould ? MOULD : RICE));
-    this.draw('food', `${f}`, (p) => put(p, f, f <= 6 ? '#ff8a66' : '#ffe9b8'));
+    this.draw('food', `${f}|${aside}`, (p) => put(p, f, f <= 6 ? '#ff8a66' : '#ffe9b8'));
     this.hearts.classList.toggle('low', low); this.hunger.classList.toggle('low', s.food <= 6);
   }
 }

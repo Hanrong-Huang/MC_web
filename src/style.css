@@ -872,6 +872,9 @@ html.touch-ui #screen-shade { display: none; }
 
 /* the hotbar on touch: roomier slots, and the bag as the tenth */
 html.touch-ui #hotbar-wrap { display: flex; align-items: center; } html.touch-ui #stats { padding: 0 14px; }
+/* …and everything you carry at the end away from the buttons */
+html.touch-ui #stats > .stat-row { margin: 0 4px 0 0; } html.touch-ui #hunger { order: 3; } html.touch-ui #air { order: 4; } html.touch-ui :is(#hunger, #air) { flex-direction: row-reverse; justify-content: flex-end; }
+html.touch-ui.lefty #stats { flex-direction: row-reverse; } html.touch-ui.lefty #stats > .stat-row { margin: 0 0 0 4px; }
 html.touch-ui #hotbar { pointer-events: auto; touch-action: none; }
 html.touch-ui #hotbar .hotbar-slot { width: 44px; height: 46px; }
 html.touch-ui #hotbar .hotbar-slot > canvas { width: 34px; height: 34px; }
@@ -1041,7 +1044,7 @@ html.touch-ui #app.has-minimap .world-info { top: calc(8px + var(--st)); right: 
 
 @media (max-height: 460px) {
   html.touch-ui #app.has-minimap { --map-w: 88px; }
-  html.touch-ui .minimap canvas { width: clamp(44px, calc(100vh - var(--sb) - 240px), 76px); height: clamp(44px, calc(100vh - var(--sb) - 240px), 76px); }
+  html.touch-ui .minimap canvas { width: 76px; height: 76px; }
   html.touch-ui #hud-stacks #explorer-map { width: min(33vh, calc(100vh - 176px - var(--sb) - max(56px, var(--info-low, 0px)))); }
   /* the side ends over the stick; the chat gives way, its newest line last */
   html.touch-ui #hud-stacks > .hud-side { max-height: calc(100vh - var(--stack-top) - 146px - var(--st) - var(--sb)); }

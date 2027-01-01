@@ -445,7 +445,7 @@ export class TouchControls {
     const c = this.el;
     c.classList.toggle('scheme-dpad', s.touchScheme === 'dpad');
     c.classList.toggle('scheme-joystick', s.touchScheme === 'joystick');
-    c.classList.toggle('left-handed', s.leftHanded);
+    c.classList.toggle('left-handed', s.leftHanded); document.documentElement.classList.toggle('lefty', s.leftHanded);
     c.style.setProperty('--tb-a', String(s.touchOpacity));
     if (!s.sprintLock) this.setRunLock(false);
     this.setGyro(s.gyro);

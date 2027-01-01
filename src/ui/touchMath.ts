@@ -129,21 +129,22 @@ const ASIDE = {
   dpad: { h: 'l', v: 'b', x: 88, y: 88, w: 144, hh: 144 },
   bar: { h: 'l', v: 't', x: 118, y: 28, w: 220, hh: 44 },
 } as const;
-/** THE block under the right thumb, on every screen: two columns on one grid, from the safe corner. Below Jump and
- *  Attack, equally large and on one line; over each, on the next line, what follows it (at home Sneak and Swap, in a
- *  rift the flip and the dodge); over Jump once more the strong one, and beside that what you can do with a mob.
- *  Only its scale ever changes. The hotbar and what stands on it make room for it, never the other way round. */
+/** THE block under the right thumb, on every screen: one grid from the safe corner. In the outer column Attack
+ *  right over Jump, equally large, so the thumb only slides up and down; beside each, level with it, what goes with it:
+ *  Swap (in a rift the dodge) beside Attack, Sneak (in a rift its ability) beside Jump. Over those the strong one, where
+ *  no slide ends; beyond them what you can do with a mob. Only its scale ever changes. The hotbar and what stands on it
+ *  make room for it, never the other way round. */
 const BIG = 72, MID = 58, TOP = 54, GAP = 12, EDGE = 12, LOW = 8;
 /** column and row of a button of the block, and which of the sizes it has */
 function cell(id: Any, hit: boolean, use: boolean): [number, number, number] | null {
   switch (id) {
     case 'jump': return [0, 0, BIG];
-    case 'sneak': case 'craft': return [0, 1, MID];
-    case 'power': case 'great': return [0, 2, TOP];
-    case 'attack': return [1, 0, BIG];
-    case 'use': return hit ? [1, 1, MID] : [1, 0, BIG];
-    case 'dodge': return hit ? [1, 1, MID] : [1, 0, MID];
-    case 'swap': return hit && use ? [1, 2, TOP] : hit || use ? [1, 1, MID] : [1, 0, MID];
+    case 'attack': return [0, 1, BIG];
+    case 'sneak': case 'craft': return [1, 0, MID];
+    case 'dodge': return [1, 1, MID];
+    case 'use': return hit ? [1, 1, MID] : [0, 1, BIG];
+    case 'swap': return hit && use ? [1, 2, TOP] : [1, 1, MID];
+    case 'power': case 'great': return [hit && use ? 2 : 1, 2, TOP];
     default: return null;
   }
 }
@@ -154,7 +155,7 @@ const stickScale = (scr: Screen, set: LayoutSettings): number => Math.min((Math.
 function blockScale(scr: Screen, set: LayoutSettings): number {
   const wide = scr.w > scr.h, want = (Math.min(scr.w, scr.h) >= 600 ? 1.2 : 1) * set.touchSize;
   const room = scr.w - scr.safe.l - scr.safe.r, pad = (set.touchScheme === 'dpad' ? 160 : 140) * stickScale(scr, set);
-  const high = (scr.h - scr.safe.t - scr.safe.b - 56) / (LOW + BIG + MID + TOP + 2 * GAP), broad = EDGE + 2 * BIG + GAP;
+  const high = (scr.h - scr.safe.t - scr.safe.b - 70) / (LOW + 1.5 * BIG + MID / 2 + TOP + 2 * GAP), broad = EDGE + BIG + GAP + MID;
   return Math.min(want, wide ? Math.min(high, Math.max(0.84, (room - pad - 300) / broad)) : (room - pad - 8) / broad);
 }
 
@@ -179,14 +180,16 @@ export function placeControl(id: Any, scr: Screen, set: LayoutSettings, layout: 
   const side = id === 'stick' || id === 'dpad' || id === 'bar' ? ASIDE[id] : null, s = (own?.s ?? 1) * (id === 'bar' ? set.touchSize : 1);
   // (nothing to press is under 48 px, unless smaller buttons were asked for)
   const px = (v: number): number => Math.max(v * k, 48 * Math.min(1, set.touchSize)), gap = GAP * Math.min(1, k);
-  const col = (c: number): number => EDGE + px(BIG) / 2 + c * (px(BIG) + gap), row = (r: number): number => (r === 0 ? LOW + px(BIG) / 2 : LOW + px(BIG) + gap + (r === 1 ? px(MID) / 2 : px(MID) + gap + px(TOP) / 2));
+  const col = (c: number): number => EDGE + (c === 0 ? px(BIG) / 2 : px(BIG) + gap + px(MID) / 2 + (c - 1) * (px(MID) + gap));
+  const row = (r: number): number => LOW + px(BIG) / 2 + (r === 0 ? 0 : px(BIG) + gap + (r === 1 ? 0 : px(MID) / 2 + gap + px(TOP) / 2));
   const w = (size?.w ?? (side ? side.w * (id === 'bar' ? 1 : own ? base : of) : id === 'ctx' ? 96 * (own ? base : k) : own ? at![2] * base : px(at![2]))) * s;
   const h = (size?.h ?? (side ? side.hh * (id === 'bar' ? 1 : own ? base : of) : id === 'ctx' ? own ? 48 * base : px(48) : own ? at![2] * base : px(at![2]))) * s;
   // held upright, the hotbar spans the bottom: lift the thumb controls over it
   const lift = scr.h > scr.w && (own?.v ?? side?.v ?? 'b') === 'b' && !own ? 84 : 0;
-  // (the mob button beside the strong one, or beyond what stands there already)
+  // (the mob button beyond the block, level with Attack; held upright, where the stick is near, over it)
+  const up = scr.h > scr.w;
   const a = own ?? (side ? { h: side.h, v: side.v, x: side.x * of, y: side.y * of }
-    : { h: 'r', v: 'b', x: at ? col(at[0]) : col(hit && use ? 2 : 1) - px(BIG) / 2 + w / 2, y: at ? row(at[1]) : row(2) });
+    : { h: 'r', v: 'b', x: at ? col(at[0]) : (up ? EDGE : col(2) - px(MID) / 2) + w / 2, y: at ? row(at[1]) : up ? row(2) + px(TOP) / 2 + gap + h / 2 : row(1) });
   let cx = a.h === 'l' ? scr.safe.l + a.x : scr.w - scr.safe.r - a.x;
   let cy = a.v === 't' ? scr.safe.t + a.y : scr.h - scr.safe.b - a.y - lift;
   // the toolbar hugs its corner whatever its width
@@ -201,19 +204,18 @@ export function placeControl(id: Any, scr: Screen, set: LayoutSettings, layout: 
 
 /** The belt with the bag at its end, and what stands on it, on touch at scale 1: px from
  *  its middle and up from 5 px over the screen's bottom edge (l, r, low, high). */
-export const BELT: readonly (readonly [number, number, number, number])[] = [
+export const beltParts = (leftHanded: boolean): [number, number, number, number][] => [
   [-239, 239, -1, 55],   // nine slots and the bag
   [-239, 239, 55, 72],   // experience
-  [-225, -62, 72, 128],  // health, armour
-  [62, 225, 72, 128],    // food, breath
+  leftHanded ? [-46, 225, 72, 128] : [-225, 46, 72, 128], // health, armour, food, breath: all at the end away from the buttons
 ];
 /** Where the belt goes: as large as it can be up to `want`, and as near the middle, clear of the thumbs'
  *  controls. (Something of the player's own put right on it: as it was.) */
 export function placeBelt(want: number, scr: Screen, set: LayoutSettings, layout: TouchLayout, fight = false): { k: number; x: number } {
   const spots = IDS.filter((id) => id !== 'bar' && id !== 'ctx' && controlShown(id, set, fight)).map((id) => ({ ...placeControl(id, scr, set, layout, undefined, fight), round: id === 'stick' }));
-  if (fight) spots.push({ ...placeControl('dodge', scr, set, {}), round: false });
+  if (fight) for (const id of ['craft', 'dodge'] as const) spots.push({ ...placeControl(id, scr, set, {}), round: false });
   const floor = scr.h - scr.safe.b - 5, mid = scr.w / 2, air = 8;
-  const clear = (k: number, m: number): boolean => BELT.every(([l, r, lo, hi]) => m + l * k >= Math.min(scr.safe.l + 4, mid - 1) && m + r * k <= scr.w - scr.safe.r - 4 && spots.every((p) => {
+  const parts = beltParts(set.leftHanded), clear = (k: number, m: number): boolean => parts.every(([l, r, lo, hi]) => m + l * k >= Math.min(scr.safe.l + 4, mid - 1) && m + r * k <= scr.w - scr.safe.r - 4 && spots.every((p) => {
     const x = Math.max(m + l * k - p.cx, p.cx - m - r * k, 0), y = Math.max(floor - hi * k - p.cy, p.cy - floor + lo * k, 0);
     return p.round ? Math.hypot(x, y) >= p.w / 2 + 4 : x >= p.w / 2 + air || y >= p.h / 2 + air / 2;
   }));
@@ -234,7 +236,7 @@ export function placeExtras(which: readonly ExtraId[], scr: Screen, set: LayoutS
   // (at home the mob button moves up over what stands on Jump: Badge.ts)
   const taken = IDS.filter((id) => controlShown(id, set, dodge) && !(attack && id === 'attack') && (id !== 'ctx' || dodge || !!layout.ctx || set.actionButtons || attack)).map((id) => ({ ...placeControl(id, scr, set, layout, id === 'bar' ? { w: 5 * 44 + 20, h: 44 } : undefined, dodge), round: id === 'stick', wide: id === 'ctx' || id === 'bar' }));
   const free = (x: number, y: number, w: number, gap: number): boolean => x - w / 2 >= scr.safe.l + 4 && x + w / 2 <= scr.w - scr.safe.r - 4 && y - w / 2 >= scr.safe.t + 4 && y + w / 2 <= scr.h - scr.safe.b - 4 &&
-    BELT.every(([l, r, lo, hi]) => mid + r * belt.k <= x - w / 2 || mid + l * belt.k >= x + w / 2 || floor - lo * belt.k <= y - w / 2 || floor - hi * belt.k >= y + w / 2) &&
+    beltParts(set.leftHanded).every(([l, r, lo, hi]) => mid + r * belt.k <= x - w / 2 || mid + l * belt.k >= x + w / 2 || floor - lo * belt.k <= y - w / 2 || floor - hi * belt.k >= y + w / 2) &&
     taken.every((t) => (t.round ? Math.hypot(t.cx - x, t.cy - y) >= (t.w + w) / 2 + gap : Math.abs(t.cx - x) >= (t.w + w) / 2 + (t.wide ? 8 : gap) - 0.5 || Math.abs(t.cy - y) >= (t.h + w) / 2 + (t.wide ? 8 : gap) - 0.5));
   for (const id of list) {
     const p = placeControl(id, scr, set, {}, undefined, dodge);
