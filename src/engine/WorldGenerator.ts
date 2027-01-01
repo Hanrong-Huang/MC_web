@@ -13,8 +13,14 @@ import { Chunk, CX, CZ, CY } from './Chunk';
 import { B, def, hasDef } from './Blocks';
 import type { DoorState } from './World';
 import { LM_CELL, planLandmark, drawLandmark, type Landmark } from './Landmarks';
+import { generateRift, riftTint } from '../rifts/build';
+import { RIFT, RIFT_NAMES, type RiftId } from '../rifts/ids';
+import { RIFT_LAND, keptClear, keptFrom, riftPlaces } from '../rifts/places';
+import { drawDial, drawEchoes, lidsOf, type EchoPlan } from '../echoes/plan';
+import { drawRiftLand, drawRiftNether } from '../rifts/gate/ruins';
 import { NetherGen, type NetherBiome } from './NetherGen';
 import { drawNetherStructures } from './NetherStructures';
+import { LandGen } from './nether/LandGen';
 import { TerrainV2, V2_LABELS, V_AUTUMN, V_CHERRY, V_HOT, V_MUSHROOM } from './TerrainV2';
 
 // Raised well above bedrock (y=0) so there's a deep stone column to mine through.
@@ -144,8 +150,12 @@ const STYLE_MAPLE: Style = {
 export class WorldGenerator {
   readonly seed: number;
   dimension: 'overworld' | 'nether' = 'overworld';
+  /** the rift generate() builds while the dimension is 'rift' */
+  rift = '';
+  /** what beaten rifts have added to this world (src/echoes), or null */
+  echo: EchoPlan | null = null;
   /** Nether terrain + biomes (NetherGen.ts) */
-  readonly nether: NetherGen;
+  readonly nether: NetherGen | LandGen;
   /** @internal */ readonly hills: Simplex2;
   /** @internal */ readonly continent: Simplex2;
   /** @internal */ readonly ridge: Simplex2;
@@ -206,7 +216,8 @@ export class WorldGenerator {
 
   constructor(seed: number, readonly genV = 1) {
     this.seed = seed | 0;
-    this.nether = new NetherGen(this.seed);
+    this.nether = genV >= RIFT_LAND ? new LandGen(this.seed) : new NetherGen(this.seed);
+    if (this.nether instanceof LandGen) this.nether.settle = () => { riftPlaces(this); };
     this.hills = new Simplex2(this.seed ^ 0x1357);
     this.continent = new Simplex2(this.seed ^ 0x2468);
     this.ridge = new Simplex2(this.seed ^ 0x9bdf);
@@ -226,6 +237,7 @@ export class WorldGenerator {
     this.lush = new Simplex2(this.seed ^ 0x105b);
     this.v2 = genV >= 2 ? new TerrainV2(this) : null;
     this.pal = genV >= 2 ? PALETTE_V2 : PALETTE_V1;
+    this.riftLand = genV >= RIFT_LAND;
   }
 
   /** Move the door/torch/bed state written by generate() into the world's maps.
@@ -595,6 +607,7 @@ export class WorldGenerator {
 
   /** Per-column grass/foliage tint multiplier (warm-dry, lush, cold-pale). */
   grassTint(wx: number, wz: number, out: { r: number; g: number; b: number }): void {
+    if (this.dimension === RIFT) { riftTint(this.rift, out); return; }
     if (this.v2) { this.v2.tint(wx, wz, out); return; }
     const i = this.slot(wx, wz);
     const t = this.cT[i];
@@ -628,6 +641,7 @@ export class WorldGenerator {
   }
 
   biomeAt(wx: number, wz: number): BiomeId {
+    if (this.dimension === RIFT) return BIOMES[0];
     return BIOMES[this.cB[this.slot(wx, wz)]];
   }
 
@@ -640,6 +654,7 @@ export class WorldGenerator {
    *  (the Nether biome while in the Nether). */
   biomeLabel(wx: number, wz: number): string {
     if (this.dimension === 'nether') return this.nether.label(wx, wz);
+    if (this.dimension === RIFT) return RIFT_NAMES[this.rift.replace(/[+-]/, '') as RiftId] ?? 'rift';
     const i = this.slot(wx, wz);
     const f = this.cF[i];
     if (f === F_VOLCANO) return 'volcano';
@@ -812,8 +827,21 @@ export class WorldGenerator {
     }
   }
 
+  /** has the rifts' ruins, ring and clearings (off while the start is looked for: they stand around it) */
+  private riftLand = false;
+  private start: { x: number; y: number; z: number } | null = null;
+
   findSpawn(): { x: number; y: number; z: number } {
-    if (this.v2) return this.v2.findSpawn();
+    if (this.v2) {
+      if (!this.start) {
+        const was = this.riftLand, made = [this.pendingDoors, this.pendingTorches, this.pendingBeds, this.pendingSprings, this.villageSpawns] as unknown[][], n = made.map((a) => a.length);
+        this.riftLand = false;
+        try { this.start = this.v2.findSpawn(); } finally { this.riftLand = was; }
+        // (the trial chunks it made are not the real ones: forget their doors and torches)
+        if (was) made.forEach((a, i) => { a.length = n[i]; });
+      }
+      return { ...this.start };
+    }
     const isGood = (wx: number, wz: number): number | null => {
       const h = this.heightAt(wx, wz);
       const biome = this.biomeAt(wx, wz);
@@ -943,10 +971,16 @@ export class WorldGenerator {
     const bx = chunk.cx * CX;
     const bz = chunk.cz * CZ;
 
+    if (this.dimension === RIFT) {
+      generateRift(this.rift, chunk, this.pendingDoors, this.pendingTorches, this.pendingBeds);
+      return;
+    }
     if (this.dimension === 'nether') {
       this.nether.generate(chunk);
       // --- Nether structures (fortresses, bastions, ruined portals, small features) ---
-      drawNetherStructures(this, chunk);
+      if (!(this.nether instanceof LandGen)) drawNetherStructures(this, chunk);
+      if (this.riftLand) drawRiftNether(this, chunk);
+      if (this.riftLand && this.echo) drawDial(this, chunk, this.echo);
       chunk.computeHeightmap(); // mark ready like the overworld path does at the end
       chunk.scanTorches();
       chunk.ready = true;
@@ -954,6 +988,7 @@ export class WorldGenerator {
       return;
     }
 
+    if (this.riftLand) riftPlaces(this); // (makes trial chunks of its own: before this one is begun)
     // --- terrain columns -------------------------------------------------
     let maxH = SEA_LEVEL;
     for (let z = 0; z < CZ; z++) {
@@ -1036,6 +1071,7 @@ export class WorldGenerator {
         const wx = bx + x, wz = bz + z;
         const r = hash2(this.seed ^ 0x7777, wx, wz);
         if (r >= 0.09) continue; // above every biome's density: cheap early out
+        if (this.riftLand && keptClear(this, wx, wz)) continue;
         if (this.v2?.plant(chunk, wx, wz, r)) continue;
         this.plantAt(chunk, wx, wz, r);
       }
@@ -1131,8 +1167,10 @@ export class WorldGenerator {
       }
     }
     this.placeVillages(chunk, bx, bz);
+    if (this.riftLand) drawRiftLand(this, chunk);
     this.placeSprings(chunk, bx, bz, maxH);
     this.v2?.tidy(chunk, maxH);
+    if (this.riftLand && this.echo) { drawEchoes(this, chunk, this.echo); chunk.lid = lidsOf(this, chunk.cx, chunk.cz); }
 
     chunk.computeHeightmap();
     chunk.scanTorches();
@@ -1337,7 +1375,18 @@ export class WorldGenerator {
 
   /** A village or surface landmark sits within `pad` of the spot (keeps one-off structures apart). */
   private blocked(wx: number, wz: number, pad: number): boolean {
-    return this.inVillage(wx, wz, pad) || this.nearLandmark(wx, wz, pad + 6);
+    return this.inVillage(wx, wz, pad) || this.nearLandmark(wx, wz, pad + 6) || (this.riftLand && keptFrom(this, wx, wz, pad));
+  }
+
+  /** Does an ordinary floating island come within `pad` of the column? */
+  nearIsland(wx: number, wz: number, pad: number): boolean {
+    for (let gz = Math.floor((wz - 40) / ISLAND_CELL); gz <= Math.floor((wz + 40) / ISLAND_CELL); gz++) {
+      for (let gx = Math.floor((wx - 40) / ISLAND_CELL); gx <= Math.floor((wx + 40) / ISLAND_CELL); gx++) {
+        const s = this.islandAt(gx, gz);
+        if (s && Math.hypot(s.x - wx, s.z - wz) < s.r * 1.35 + pad) return true;
+      }
+    }
+    return false;
   }
 
   /** True when a surface landmark's box (+pad) touches the column. */

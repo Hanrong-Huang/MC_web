@@ -9,7 +9,7 @@ import path from 'node:path';
 
 const PORT = +(process.argv[2] ?? 5402);
 const OUT = process.env.SHOT_DIR ?? process.cwd();
-const server = await createServer({ root: process.cwd(), server: { port: PORT, watch: { ignored: ['**/.claude/**'] } } });
+const server = await createServer({ root: process.cwd(), server: { port: PORT, watch: { ignored: ['**/.*/**'] } } });
 await server.listen();
 
 const browser = await chromium.launch({

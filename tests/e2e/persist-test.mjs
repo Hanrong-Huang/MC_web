@@ -3,7 +3,7 @@
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 
-const server = await createServer({ root: process.cwd(), server: { port: 5195, watch: { ignored: ['**/.claude/**'] } } });
+const server = await createServer({ root: process.cwd(), server: { port: 5195, watch: { ignored: ['**/.*/**'] } } });
 await server.listen();
 const browser = await chromium.launch({
   channel: 'msedge', headless: true,

@@ -76,7 +76,7 @@ const things: Record<string, string> = {
   'Iron Leggings': '铁护腿', 'Iron Boots': '铁靴子', 'Golden Helmet': '金头盔', 'Golden Chestplate': '金胸甲', 'Golden Leggings': '金护腿', 'Golden Boots': '金靴子',
   'Diamond Helmet': '钻石头盔', 'Diamond Chestplate': '钻石胸甲', 'Diamond Leggings': '钻石护腿', 'Diamond Boots': '钻石靴子', 'Netherite Helmet': '下界钢头盔',
   'Netherite Chestplate': '下界钢胸甲', 'Netherite Leggings': '下界钢护腿', 'Netherite Boots': '下界钢靴子', 'Bucket': '铁桶', 'Water Bucket': '水桶',
-  'Lava Bucket': '岩浆桶', 'Milk Bucket': '牛奶桶', 'Glass Bottle': '玻璃瓶', 'Water Bottle': '水瓶', 'Mob Catcher': '精灵球', 'Captured Mob': '装着怪物的精灵球',
+  'Lava Bucket': '岩浆桶', 'Milk Bucket': '牛奶桶', 'Glass Bottle': '玻璃瓶', 'Water Bottle': '水瓶', 'Captured Mob': '装着怪物的裂晶球',
   'Explorer Map': '探险地图', 'Recovery Compass': '寻回指南针', 'Portal Compass': '传送门指南针', 'Glider': '滑翔翼', 'Firework Rocket': '烟花火箭', 'Warp Pearl': '瞬移珍珠',
   'Fire Charge': '火焰弹', 'Firecrackers': '鞭炮', 'Paper Fan': '纸扇', 'Bottle o\' Enchanting': '经验瓶', 'Potion of Healing': '治疗药水',
   'Potion of Swiftness': '迅捷药水', 'Potion of Night Vision': '夜视药水', 'Potion of Water Breathing': '水下呼吸药水', 'Potion of Fire Resistance': '抗火药水',

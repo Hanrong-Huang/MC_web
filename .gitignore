@@ -20,11 +20,12 @@ server-data/
 .wrangler/
 admin-password.txt
 
-# Local AI-assisted development files (never publish these).
-/.openai/
-/.claude/
-/CLAUDE.md
-/AGENTS.md
+# Local development files (never publish these): hidden folders and notes at the top.
+/.*/
+!/.github/
+/*.md
+!/README.md
+!/CREDITS.md
 
 # Browser screenshots and profiling output.
 /tests/artifacts/*

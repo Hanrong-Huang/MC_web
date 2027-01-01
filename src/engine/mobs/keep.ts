@@ -5,6 +5,7 @@
 // Companions that follow you come along through a portal or a long teleport.
 
 import type { World } from '../World';
+import { RIFT } from '../../rifts/ids';
 import type { Player } from '../Player';
 import type { Entity, MobKind } from '../EntityManager';
 import { B, isSolid, isWet } from '../Blocks';
@@ -21,6 +22,8 @@ export interface PetSave {
   saddle?: boolean; armor?: number; shorn?: boolean;
   /** seconds until a baby has grown */
   baby?: number;
+  /** a pet from the pet page (pets/Pets.ts) */
+  pg?: import('../pets/Pets').PetData;
 }
 
 interface Host {
@@ -35,7 +38,7 @@ interface Host {
 }
 
 /** Tame animals that stay where you leave them instead of trotting after you. */
-const STAYS = new Set<string>(['horse', 'camel', 'strider']);
+const STAYS = new Set<string>(['horse', 'camel', 'strider', 'wavestrider']);
 /** More than this many kept creatures and the longest-waiting are let go. */
 const MAX_KEPT = 240;
 
@@ -48,7 +51,7 @@ export class Keeper {
 
   /** Does this one survive distance and saving? (Shared worlds keep only your own.) */
   keeps(e: Entity): boolean {
-    if (!this.h.isMob(e) || e.dead || e.remote) return false;
+    if (!this.h.isMob(e) || e.dead || e.remote || e.pet) return false; // (the pet page keeps its own)
     return this.h.net ? e.tamed && e.ownerName === 'player' : e.tamed || e.kept;
   }
   /** Follows its owner about (rather than waiting where it is). */
@@ -151,7 +154,7 @@ export class Keeper {
       if (e.dead || e.remote || !this.h.isMob(e)) continue;
       if (!this.keeps(e)) { if (!this.h.net) { e.dead = true; this.h.clearFoe(e); } continue; }
       // (waiting in the new dimension at no particular place: they join you as soon as you stand somewhere)
-      if (this.follows(e)) { e.pos = { x: 1e7, y: 100, z: 1e7 }; this.park(e, to); } else this.park(e, from);
+      if (this.follows(e) && to !== RIFT) { e.pos = { x: 1e7, y: 100, z: 1e7 }; this.park(e, to); } else this.park(e, from);
     }
   }
 }

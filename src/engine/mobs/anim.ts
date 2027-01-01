@@ -2,6 +2,7 @@
 // (speed, falling, state) plus a few eased blends in MobX, so an owner's copy
 // and a network puppet move alike. No allocation per frame.
 
+import { PET_POSES, PET_QUADS } from '../pets/models';
 import type { Entity, PlayerLike } from '../EntityManager';
 import type { Joint, Joints } from './rig';
 import { MobX } from './state';
@@ -27,7 +28,7 @@ function lift(j: Joint | undefined, x: number, y: number, z = 0): void {
 
 // --- four-legged animals ----------------------------------------------------------
 
-interface Quad {
+export interface Quad {
   /** px the belly drops when lying down */
   drop: number;
   /** grazing: neck and head turn */
@@ -618,7 +619,7 @@ export function animateRig(e: Entity, dt: number, p: PlayerLike, tempted: boolea
   if (J.head) headAim(e, J.head, x, dt, p, tempted, hs);
 
   const swing = sin(e.walkCycle) * e.limbAmt * 0.6;
-  const q = QUADS[kind];
+  const q = QUADS[kind] ?? PET_QUADS[kind]?.[e.variant];
   if (q) quad(e, J, x, dt, q, swing);
   switch (kind) {
     case 'wolf': case 'cat': show(J.collar, e.tamed); break;
@@ -677,7 +678,7 @@ export function animateRig(e: Entity, dt: number, p: PlayerLike, tempted: boolea
     case 'jellyfish': jelly(e, J, x); break;
     case 'dolphin': dolphin(e, J, x, dt); break;
     case 'turtle': turtle(e, J, x); break;
-    default: break;
+    default: PET_POSES[kind]?.(e, J, x, dt);
   }
 }
 

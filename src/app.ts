@@ -430,6 +430,8 @@ export class App {
       ...(you.spawn ? { spawn: you.spawn } : {}),
       ...(Array.isArray(you.advancements) ? { advancements: you.advancements as string[] } : {}),
       ...(Array.isArray(you.pets) ? { pets: you.pets as SaveState['pets'] } : {}),
+      ...(you.rifts ? { rifts: you.rifts as SaveState['rifts'] } : {}),
+      ...(you.echo ? { echo: you.echo as SaveState['echo'] } : {}),
       lastPlayed: Date.now(),
     } : null;
     this.openWorld(() => new main.Game(this, `mp:${w.wid}`, save, save ? null : { seed: w.seed, mode: w.mode }, net), () => net.close());

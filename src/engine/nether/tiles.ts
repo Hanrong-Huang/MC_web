@@ -1,0 +1,228 @@
+// Pictures of the tide lands' blocks and items, painted with the helpers of
+// Textures.ts (handed over as a kit, like TexturesWorld.ts).
+
+import { mulberry32 } from '../Noise';
+import type { TexKit } from '../Textures';
+import { cellAt, voronoi } from '../TexturesKit';
+import { barkPx, LEAF, leavesPx, ringsPx } from '../TexturesNature';
+import { BRICK_BOND, coursesPx } from '../TexturesBuilt';
+
+type Ctx = CanvasRenderingContext2D;
+type Tiles = Record<string, (c: Ctx, x: number, y: number) => void>;
+type Items = Record<string, (c: Ctx) => void>;
+
+export function registerNetherTextures(k: TexKit, tiles: Tiles, items: Items): void {
+  const { Px, pal, hex, mixC, clampI, fbm, tileNoise, rampFill, spritePx, outlinePx } = k;
+  type P = InstanceType<typeof Px>;
+  const tile = (name: string, make: () => P): void => { tiles[name] = (c, x, y) => { c.clearRect(x, y, 16, 16); make().put(c, x, y); }; };
+  const sprite = (name: string, rows: string[], cols: Record<string, string>, dark = 0.34): void => { items[name] = (c) => outlinePx(spritePx(rows, cols), dark).put(c, 0, 0); };
+  const rnd = (r: () => number, n: number): number => (r() * n) | 0;
+
+  // charcoal rock with plum shadows and a few cooled sparks
+  const CINDER = pal(['#2b2127', '#33272d', '#3c2e33', '#46363a', '#514043', '#5d4b4c']);
+  const cinder = (seed: number): P => {
+    const p = rampFill(new Px(), CINDER, fbm(seed, [[4, 0.3], [8, 0.4], [16, 0.3]], 1.7), seed + 1, 0.22);
+    const r = mulberry32(seed + 2);
+    // short cracks, dark with a lit lower lip
+    for (let i = 0; i < 4; i++) { let x = rnd(r, 16), y = rnd(r, 16); for (let j = 0; j < 4; j++) { p.set(x, y, '#1e161b'); p.mul(x, y + 1, 1.16); x++; if (r() < 0.5) y += r() < 0.5 ? 1 : -1; } }
+    return p;
+  };
+  tile('cinderstone', () => { const p = cinder(7001), r = mulberry32(7004); for (let i = 0; i < 3; i++) p.set(rnd(r, 16), rnd(r, 16), '#8a4a34'); return p; });
+
+  // --- shore stone: a pale band of dried salt, and a carved wave
+  tile('shore_stone', () => {
+    const p = cinder(7011);
+    for (let x = 0; x < 16; x++) {
+      const w = Math.round(1.4 * Math.sin((x / 16) * Math.PI * 4));
+      p.set(x, 4 + w, '#d9c3a4'); p.set(x, 5 + w, '#a68a70'); p.mul(x, 3 + w, 0.7);
+      p.set(x, 10, '#6d5550'); p.mul(x, 11, 0.72);
+    }
+    return p;
+  });
+  tile('shore_stone_top', () => {
+    const p = cinder(7013);
+    for (let i = 0; i < 16; i++) for (const [x, y] of [[i, 0], [i, 15], [0, i], [15, i]]) p.set(x, y, mixC(p.get(x, y), hex('#a68a70'), 0.45));
+    return p;
+  });
+
+  // --- glass waste
+  tile('glass_sand', () => {
+    const p = rampFill(new Px(), pal(['#756a80', '#83778c', '#918598', '#9f93a4', '#ada2b0', '#bdb3bf']), fbm(7021, [[8, 0.4, 4], [16, 0.6]], 1.4), 7022, 0.4);
+    const r = mulberry32(7023);
+    for (let i = 0; i < 7; i++) p.set(rnd(r, 16), rnd(r, 16), ['#ffe0b0', '#e8d4ff', '#bfeaf4'][i % 3]);
+    return p;
+  });
+  // tall facets, bright at the core of each, so a pillar looks lit from inside
+  const GLASS: [string, string[]][] = [
+    ['singing_glass_0', ['#8a3d10', '#b85a18', '#e08226', '#f7ad48', '#ffd587', '#fff0c8']],
+    ['singing_glass_1', ['#7a1f3c', '#a53354', '#d0506f', '#ec7c92', '#fbacb5', '#ffe0e0']],
+    ['singing_glass_2', ['#472880', '#6440a8', '#855fcc', '#a986e6', '#cdb2f7', '#efe2ff']],
+    ['singing_glass_3', ['#17487e', '#2669a6', '#3f90cb', '#6cb6e4', '#a3d7f5', '#e0f4ff']],
+    ['singing_glass_4', ['#12604f', '#1d8469', '#35a985', '#62cba4', '#9be6c6', '#dbfbec']],
+  ];
+  GLASS.forEach(([name, cols], n) => {
+    const g = pal(cols);
+    tile(name, () => {
+      // three broad faces, each a soft slope of light; one thin bright edge
+      const f = fbm(7041 + n, [[4, 0.7, 1], [8, 0.3, 4]], 1.5);
+      const p = new Px().fill((x, y) => {
+        const u = x < 6 ? x / 6 : x < 11 ? (x - 6) / 5 : (x - 11) / 5, base = x < 6 ? 2.7 : x < 11 ? 2.0 : 1.3;
+        return mixC(g[clampI(base + 0.9 * (1 - u) + (f(x, y) - 0.5) * 1.3, 6)], g[2], 0.45);
+      });
+      for (let y = 0; y < 16; y++) { p.set(6, y, mixC(p.get(6, y), g[4], 0.7)); p.mul(5, y, 0.86); p.mul(15, y, 0.8); }
+      const r = mulberry32(7031 + n);
+      for (let i = 0; i < 2; i++) { const x = 1 + rnd(r, 13), y = rnd(r, 11); for (let j = 0; j < 4; j++) p.set(x, y + j, mixC(p.get(x, y + j), g[5], 0.6 - j * 0.12)); }
+      return p;
+    });
+    tile(`${name}_top`, () => {
+      const v = voronoi(7051 + n, 6, 1);
+      return new Px().fill((x, y) => { const c = cellAt(v, x, y), e = cellAt(v, (x + 1) & 15, y) !== c || cellAt(v, x, (y + 1) & 15) !== c; const d = Math.hypot(x - 7.5, y - 7.5); return mixC(g[clampI(3.4 - d * 0.14 + (c % 3) * 0.5, 6)], g[2], e ? 0 : 0.35); });
+    });
+  });
+  tile('cracked_glass', () => {
+    const p = rampFill(new Px(), pal(['#4b3f5c', '#5f5272', '#776a8b', '#9085a3']), fbm(7061, [[8, 1]], 1.4), 7062, 0.2), v = voronoi(7063, 8, 1);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (cellAt(v, x, y) !== cellAt(v, (x + 1) & 15, y) || cellAt(v, x, y) !== cellAt(v, x, (y + 1) & 15)) p.set(x, y, '#e8f6ff');
+    for (const [x, y] of [[5, 6], [6, 6], [6, 7], [10, 9], [11, 9], [10, 10]]) p.set(x, y, '#7ff0e6');
+    return p;
+  });
+  tile('tide_glass_ore', () => {
+    const p = cinder(7071);
+    // slivers of sea-green glass, a bright spine in each
+    for (const [x, y, n] of [[3, 2, 4], [10, 1, 5], [6, 8, 5], [12, 9, 4], [2, 11, 3]]) for (let j = 0; j < n; j++) {
+      const X = x + (j >> 1), Y = y + j; p.set(X, Y, '#d6fff6'); p.set(X + 1, Y, '#4fd8c4'); p.set(X + 2, Y, '#1f8f88'); p.set(X - 1, Y, '#17403f');
+    }
+    return p;
+  });
+  for (const [name, seed, cols] of [['cinder_quartz_ore', 7072, ['#fdf3ea', '#e4d2c8', '#a08a88']], ['cinder_gold_ore', 7073, ['#fff0a0', '#f2bc3a', '#a8701c']]] as const) tile(name, () => {
+    const p = cinder(7071), r = mulberry32(seed);
+    for (let i = 0; i < 6; i++) { const x = 1 + rnd(r, 12), y = 1 + rnd(r, 12); p.set(x, y, cols[0]); p.set(x + 1, y, cols[1]); p.set(x, y + 1, cols[1]); p.set(x + 1, y + 1, cols[2]); if (r() < 0.6) p.set(x + 2, y, cols[2]); }
+    return p;
+  });
+  tile('tide_glass_block', () => {
+    const g = pal(['#1b7f7c', '#2ba39a', '#45c4b6', '#76dccd', '#abf0e4', '#e6fffa']), f = fbm(7075, [[4, 0.7, 2], [8, 0.3]], 1.7);
+    return new Px().fill((x, y) => (x === 0 || y === 0 ? g[4] : x === 15 || y === 15 ? g[0] : g[clampI(f(x + y * 0.5, y) * 5 + ((x + y) % 9 === 0 ? 1.4 : 0), 6)]));
+  });
+
+  // --- hearthwood
+  tile('hearth_soil_top', () => {
+    const p = rampFill(new Px(), pal(['#4a2418', '#5a2e1c', '#6d3a22', '#824729', '#985632', '#b0693f']), fbm(7081, [[8, 0.5], [16, 0.5]], 1.6), 7082, 0.45), r = mulberry32(7083);
+    // fallen leaves
+    for (let i = 0; i < 9; i++) { const x = rnd(r, 16), y = rnd(r, 16), c = ['#d98a3c', '#c2602a', '#e9ab58'][i % 3]; p.set(x, y, c); p.set(x + 1, y, c); p.mul(x, y + 1, 0.7); }
+    return p;
+  });
+  tile('hearth_soil', () => {
+    const p = cinder(7085), r = mulberry32(7086), g = pal(['#5a2e1c', '#824729', '#b0693f']);
+    for (let x = 0; x < 16; x++) { const n = 3 + rnd(r, 3); for (let y = 0; y < n; y++) p.set(x, y, g[y === 0 ? 2 : y === n - 1 ? 0 : 1]); }
+    return p;
+  });
+  tile('hearthwood', () => {
+    const p = barkPx(pal(['#1d1615', '#261d1b', '#312523', '#3d2f2b', '#4a3a34', '#594840']), 7091), r = mulberry32(7092);
+    // heat showing between the plates of bark
+    for (const x0 of [3, 9, 13]) { let x = x0; for (let y = rnd(r, 5); y < 16; y++) { if (r() < 0.24) x += r() < 0.5 ? 1 : -1; if (r() < 0.78) { p.set(x, y, r() < 0.45 ? '#ffb54a' : '#ee6a1e'); p.set(x + 1, y, '#7e2c12'); } } }
+    return p;
+  });
+  tile('hearthwood_top', () => ringsPx(pal(['#1d1615', '#312523', '#4a3a34', '#594840']), pal(['#6a2a12', '#a8461a', '#dc6e24', '#f59a3c']), 7093));
+  tile('hearth_vent', () => {
+    const p = ringsPx(pal(['#1d1615', '#312523', '#4a3a34', '#594840']), pal(['#3a1a10', '#6a2a12', '#8a3a18', '#a8461a']), 7094);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const d = Math.hypot(x - 7.5, y - 7.5); if (d < 5.6) p.set(x, y, d < 2.4 ? '#fff3c4' : d < 3.8 ? '#ffce62' : d < 4.9 ? '#ff8f2c' : '#c4441a'); }
+    return p;
+  });
+  tile('hearth_crown', () => {
+    const p = leavesPx(pal(['#3a1410', '#521c12', '#6e2814', '#8c3818', '#a84c1e', '#c4662a']), 7101, LEAF.star, 6, 6, 0.9, 5), r = mulberry32(7102);
+    for (let i = 0; i < 5; i++) { const x = rnd(r, 16), y = rnd(r, 16); p.set(x, y, '#ffb648'); p.set(x + 1, y, '#e0702a'); }
+    return p;
+  });
+  tile('embergrass', () => spritePx([
+    '................', '................', '................', '................', '.......y........', '..y....o....y...', '..o....o...yo...', '...o...r...o....',
+    '...o..or..o.....', '.y.r..o...o..y..', '.o..r.o..r..yo..', '..o.r.r..r..o...', '..r.r.r.r..o....', '...rrddrr.or....', '...drddrd.r.....', '....ddddddd.....',
+  ], { y: '#ffd873', o: '#f08c34', r: '#b34a1e', d: '#5c2414' }));
+
+  // --- glowmoss sea
+  const MOSS = pal(['#0c4a4c', '#11605f', '#187a74', '#22968a', '#3ab8a4', '#6fdcc4']);
+  tile('glowmoss_top', () => {
+    const p = rampFill(new Px(), MOSS, fbm(7111, [[4, 0.25], [8, 0.45], [16, 0.3]], 1.9), 7112, 0.3), r = mulberry32(7113);
+    for (let i = 0; i < 10; i++) p.set(rnd(r, 16), rnd(r, 16), i % 3 ? '#8ff0da' : '#dcfff4');
+    return p;
+  });
+  tile('glowmoss', () => {
+    const p = cinder(7115), r = mulberry32(7116);
+    for (let x = 0; x < 16; x++) { const n = 3 + rnd(r, 4) + (x % 5 === 2 ? 4 : 0); for (let y = 0; y < n; y++) p.set(x, y, MOSS[y === 0 ? 4 : y === n - 1 ? 5 : 2 + rnd(r, 2)]); }
+    return p;
+  });
+  tile('glowcap', () => spritePx([
+    '................', '................', '................', '................', '................', '.....hhh........', '....hwLLh.......', '...hLLLLLm......',
+    '...mmsssmm..hh..', '......s....hwLh.', '......s....mLLm.', '..hh..s.....s...', '.hwLm.s.....s...', '..sm..s....s....', '..s...ss...s....', '..s...ss..ss....',
+  ], { h: '#c8fff0', w: '#ffffff', L: '#5fe6d0', m: '#1f9c94', s: '#7fb8ae' }));
+  tile('lava_crust', () => {
+    // broad plates of cooling rock, the lava showing in a few of the gaps
+    const v = voronoi(7121, 4, 1), f = fbm(7122, [[4, 0.4], [8, 0.6]], 1.7);
+    return new Px().fill((x, y) => {
+      const c = cellAt(v, x, y), e1 = cellAt(v, (x + 1) & 15, y) !== c || cellAt(v, x, (y + 1) & 15) !== c, e2 = cellAt(v, (x + 15) & 15, y) !== c || cellAt(v, x, (y + 15) & 15) !== c, n = f(x, y);
+      return hex(e1 ? (n > 0.5 ? '#f08a2c' : '#a84418') : e2 ? '#5c2a1e' : n < 0.35 ? '#2c2327' : n < 0.65 ? '#392d30' : '#473a3b');
+    });
+  });
+
+  // --- bone valley
+  const BONE = pal(['#9c8b72', '#b3a288', '#c8b89c', '#d9cbb0', '#e8dcc4', '#f5edda']);
+  tile('giant_bone', () => {
+    const p = rampFill(new Px(), BONE, fbm(7131, [[8, 0.6, 1], [16, 0.4, 4]], 1.7), 7132, 0.2), r = mulberry32(7133);
+    for (let i = 0; i < 3; i++) { let x = rnd(r, 16); const y0 = rnd(r, 16); for (let j = 0; j < 6; j++) { p.set(x, y0 + j, '#85745c'); if (r() < 0.3) x++; } }
+    return p;
+  });
+  tile('giant_bone_top', () => new Px().fill((x, y) => {
+    const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
+    return d > 6.6 ? BONE[4] : d > 5 ? BONE[2] : hex(((x * 7 + y * 5) % 11) < 4 ? '#6e5a48' : '#a08a70');
+  }));
+  tile('ash_soil', () => {
+    const p = rampFill(new Px(), pal(['#6a5650', '#78625a', '#867066', '#947d72', '#a28b7e', '#b29b8d']), fbm(7141, [[4, 0.3, 8], [8, 0.3], [16, 0.4]], 1.5), 7142, 0.4), r = mulberry32(7143);
+    for (let i = 0; i < 5; i++) { const x = rnd(r, 16), y = rnd(r, 16); p.set(x, y, '#e2d4bc'); p.mul(x, y + 1, 0.8); }
+    return p;
+  });
+
+  // --- upflow cliffs: six-sided columns seen from the side and from above
+  tile('column_rock', () => {
+    const f = fbm(7151, [[8, 0.5, 1], [16, 0.5, 3]], 1.6), p = new Px();
+    const g = pal(['#26242e', '#33313c', '#413e4b', '#504d5b', '#615d6d', '#757082']);
+    p.fill((x, y) => { const u = x % 8; return u === 7 ? hex('#191720') : g[clampI(1 + (u < 2 ? 2.4 : u < 5 ? 1 : 0) + (f(x, y) - 0.5) * 2.4, 6)]; });
+    for (const [x, y] of [[0, 5], [8, 12]]) for (let i = 0; i < 7; i++) { p.set(x + i, y, '#141318'); p.mul(x + i, y + 1, 1.22); }
+    return p;
+  });
+  tile('column_rock_top', () => {
+    const p = new Px().fill(() => '#1a1821'), g = pal(['#393643', '#46434f', '#54505e', '#625e6e']);
+    for (const [cx, cy, n] of [[4, 4, 1], [12, 4, 3], [0, 12, 2], [8, 12, 0], [16, 12, 2]]) for (let y = -4; y < 4; y++) for (let x = -4; x < 4; x++) {
+      if (Math.abs(x + 0.5) + Math.abs(y + 0.5) * 0.5 > 4.1 || cx + x < 0 || cx + x > 15) continue;
+      p.set(cx + x, cy + y, g[(n + (y < -2 ? 1 : 0)) & 3]);
+    }
+    return p;
+  });
+  tile('forge_brick', () => {
+    const p = coursesPx(pal(['#3d3436', '#483d3e', '#544746', '#60524f', '#6d5d58']), hex('#201a1d'), BRICK_BOND, 7161), r = mulberry32(7162);
+    for (let i = 0; i < 5; i++) { const x = rnd(r, 16), y = [3, 7, 11, 15][rnd(r, 4)]; p.set(x, y, '#e8702a'); p.set(x + 1, y, '#8a3416'); }
+    return p;
+  });
+
+  sprite('tide_glass', [
+    '................', '..........hh....', '.........hwL....', '........hwLL....', '.......hwLLm....', '......hwLLMm....', '.....hwLLMMm....', '.....hLLLMm.....',
+    '..h..LLLMMm.....', '.hwL.LLMMm......', '.hLLmLMMm.......', '.LLMmMMm........', '..LMMMm.........', '...mmm..........', '................', '................',
+  ], { h: '#eafffa', w: '#ffffff', L: '#7fe8d8', M: '#37b8ac', m: '#1b7a7a' });
+  sprite('molten_scale', [
+    '................', '................', '......hhh.......', '....hhLLLLm.....', '...hLLOOLLLm....', '..hLLOYYOLLm....', '..hLOYYYYOLLm...', '..LLOYYYYOLLm...',
+    '..LLLOYYOLLLm...', '..mLLLOOLLLmm...', '...mLLLLLLmm....', '....mmLLmmm.....', '......mmm.......', '................', '................', '................',
+  ], { h: '#8a6a68', L: '#4e3a3e', m: '#2a1e24', O: '#e8641e', Y: '#ffc04a' });
+  // the bow is the common one, cast in glass
+  const GLASSY: Record<string, string> = { '36,27,16': '#0f3a3e', '138,98,50': '#2fa79d', '168,124,70': '#a8f6e8' };
+  for (const f of ['', '_pulling_0', '_pulling_1', '_pulling_2']) items[`glass_bow${f}`] = (c) => {
+    items[`bow${f}`](c);
+    const p = c.getImageData(0, 0, 16, 16);
+    for (let i = 0; i < p.data.length; i += 4) { const to = GLASSY[`${p.data[i]},${p.data[i + 1]},${p.data[i + 2]}`]; if (to) { const [r, g, b] = hex(to); p.data[i] = r; p.data[i + 1] = g; p.data[i + 2] = b; } }
+    c.putImageData(p, 0, 0);
+  };
+  sprite('tide_clock', [
+    '................', '.....gGGg.......', '....gGYYGg......', '......dd........', '....tTTTTt......', '...tTwLLLTt.....', '..tTwLLLLLTt....', '..tTLLLLLLTt....',
+    '..tTRRLLRRTt....', '..tTOORROOTt....', '..tTOYOOYOTt....', '...tTOOOOTt.....', '....tTTTTt......', '...gGGGGGGg.....', '................', '................',
+  ], { g: '#a87a26', G: '#e0ae42', Y: '#fff0a0', d: '#7a5418', t: '#1f7f7a', T: '#6fdccc', w: '#ffffff', L: '#1b2a34', R: '#ffb040', O: '#f0641c' });
+  sprite('molten_cloak', [
+    '................', '....gg...gg.....', '...gSSggSSSg....', '...SSsSSSsSS....', '..SSOSSSSOSSS...', '..SsSSsOSsSSs...', '..SSSOSSSOSSS...', '..SOsSSsSSsOS...',
+    '..SSSSOSSOSSS...', '.SSsOSSsSSOsSS..', '.SOSSSSOSSSSOS..', '.SSSsOSSSOsSSS..', '.YOSSSSOSSSSOY..', '..YOOSSOSSOOY...', '....YYOOOYY.....', '................',
+  ], { g: '#e0ae42', S: '#57404a', s: '#35262e', O: '#e8641e', Y: '#ffc04a' });
+}

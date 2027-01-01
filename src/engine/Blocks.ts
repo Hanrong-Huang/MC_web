@@ -1,6 +1,18 @@
 // Block + item registry: the single source of truth for every id in the game.
 
 import { MOB_ITEMS, MOB_LABELS, NEW_CAPTURABLE } from './mobs/kinds';
+import { PET_BED, PET_ITEMS } from './pets/items';
+import { FOLK_ITEMS, FOLK_THINGS } from '../rifts/folk/items';
+import { bedShape, defineBed } from './pets/bed';
+import { defineClock } from '../rifts/clock/blocks';
+import { defineNether } from './nether/blocks';
+import { defineGiant } from '../rifts/giant/blocks';
+import { defineToys } from '../rifts/giant/toys';
+import { defineDrift } from '../rifts/city/tiles';
+import { defineInk } from '../rifts/ink/blocks';
+import { defineEchoes } from '../echoes/blocks';
+import { echoBoxes } from '../echoes/shapes';
+import { definePatch } from '../rifts/patch/blocks';
 
 export enum B {
   AIR = 0,
@@ -1099,8 +1111,8 @@ itemDef({ id: I.QUARTZ, name: 'quartz', label: 'Nether Quartz', sprite: 'quartz'
 itemDef({ id: I.REDSTONE, name: 'redstone', label: 'Redstone Dust', sprite: 'redstone', stack: 64 });
 itemDef({ id: I.NETHER_BRICK, name: 'nether_brick', label: 'Nether Brick', sprite: 'nether_brick', stack: 64 });
 itemDef({ id: I.AMETHYST, name: 'amethyst', label: 'Amethyst', sprite: 'amethyst', stack: 64 });
-itemDef({ id: I.MOB_CATCHER, name: 'mob_catcher', label: 'Mob Catcher', sprite: 'mob_catcher', stack: 16 });
-itemDef({ id: I.MOB_CATCHER_FILLED, name: 'mob_catcher_filled', label: 'Captured Mob', sprite: 'mob_catcher_filled', stack: 1 });
+itemDef({ id: I.MOB_CATCHER, name: 'rift_orb', label: 'Rift Orb', sprite: 'mob_catcher', stack: 16 });
+itemDef({ id: I.MOB_CATCHER_FILLED, name: 'filled_rift_orb', label: 'Captured Mob', sprite: 'mob_catcher_filled', stack: 1 });
 
 // =============================================================================
 // Building + decoration pass: masonry, ice, colored wool, garden plants,
@@ -1431,6 +1443,7 @@ export function shapeBoxes(id: number, meta: number, conn: number, open: boolean
       : [[3 * P16, 0, 0, 13 * P16, 1, 1]];
     case B.ENCHANTING_TABLE: return [[0, 0, 0, 1, 0.75, 1]];
     case B.CAMPFIRE: return [[0, 0, 0, 1, 7 * P16, 1]];
+    case PET_BED: return bedShape(collide);
     case B.CAKE: return [[(1 + 2 * Math.min(6, meta)) * P16, 0, P16, 15 * P16, 0.5, 15 * P16]];
     case B.FLOWER_POT: return [[5 * P16, 0, 5 * P16, 11 * P16, 6 * P16, 11 * P16]];
     case B.DAYLIGHT_DETECTOR: return [[0, 0, 0, 1, 6 * P16, 1]];
@@ -1440,7 +1453,7 @@ export function shapeBoxes(id: number, meta: number, conn: number, open: boolean
     case B.LOTUS_PAD: case B.LOTUS_FLOWER: return [[P16, 0, P16, 15 * P16, P16 / 4, 15 * P16]];
     case B.PINK_PETALS: case B.LEAF_LITTER: case B.MOSS_CARPET: return [[0, 0, 0, 1, P16, 1]];
     case B.LARGE_GRASS: return [[2 * P16, 0, 2 * P16, 14 * P16, 1, 14 * P16]];
-    default: return null;
+    default: return echoBoxes(id, meta, collide); // (what beaten rifts bring: echoes/shapes.ts)
   }
 }
 
@@ -1611,7 +1624,7 @@ export function attackCooldown(heldId: number): number {
   const ti = def(heldId).toolInfo;
   if (!ti) return 0.25;
   switch (ti.kind) {
-    case 'sword': return 0.625;
+    case 'sword': return heldId === 923 ? 0.8 : 0.625; // (the pin lance is long and slow)
     case 'axe': return ti.tier >= 8 ? 1.0 : ti.tier >= 6 ? 1.1 : 1.25;
     case 'pickaxe': return 0.83;
     case 'shovel': return 1.0;
@@ -1664,6 +1677,12 @@ export function repairMaterial(itemId: number): number {
   if (!hasDef(itemId)) return 0;
   const n = def(itemId).name;
   if (n.startsWith('wooden_') || n === 'bow' || n === 'shield' || n === 'fishing_rod') return B.PLANKS;
+  if (n === 'tide_glass_bow') return 740; // tide glass (nether/ids.ts)
+  if (n === 'molten_cloak') return 744; // its own scales
+  if (n === 'tile_boots') return B.ROOF_TILES;
+  if (n === 'straw_cloak') return I.WHEAT;
+  if (n === 'pocket_watch') return I.GOLD_INGOT;
+  if (n === 'pin_lance') return I.IRON_INGOT;
   if (n.startsWith('stone_')) return B.COBBLE;
   if (n.startsWith('copper_')) return I.COPPER_INGOT;
   if (n === 'turtle_helmet') return I.TURTLE_SCUTE;
@@ -2350,6 +2369,10 @@ for (const list of [PLACEABLE, CREATIVE_ITEMS]) {
   list.splice(list.indexOf(B.DAYLIGHT_DETECTOR) + 1, 0, B.RAIL, B.POWERED_RAIL, B.DETECTOR_RAIL, B.ACTIVATOR_RAIL);
 }
 CREATIVE_ITEMS.splice(CREATIVE_ITEMS.indexOf(B.ACTIVATOR_RAIL) + 1, 0, I.MINECART);
+// the weapons of the rifts (rifts/folk, ids 670-689)
+for (const d of FOLK_THINGS) itemDef(d);
+for (const [i, d] of FOLK_ITEMS.entries()) { itemDef(d); CREATIVE_ITEMS.splice(CREATIVE_ITEMS.indexOf(I.DIAMOND_SWORD) + 1 + i, 0, d.id); }
+for (const [i, d] of PET_ITEMS.entries()) { itemDef(d); CREATIVE_ITEMS.splice(CREATIVE_ITEMS.indexOf(I.MOB_CATCHER) + 1 + i, 0, d.id); }
 // items the creatures module brings (boats)
 for (const d of MOB_ITEMS) { itemDef(d); CREATIVE_ITEMS.splice(CREATIVE_ITEMS.indexOf(I.MINECART) + 1, 0, d.id); }
 
@@ -2800,3 +2823,19 @@ const doorHalves = new Set<number>(NEW_WOODS.flatMap((w) => [w[9], w[10]]));
   put(I.FIREWORK_ROCKET, I.FIRECRACKER, I.PAPER_FAN, I.GOAT_HORN);
 }
 if (WIDE_BLOCKS.some((id) => !doorHalves.has(id) && !PLACEABLE.includes(id))) throw new Error('a new block is missing from the creative panel');
+
+// the tide lands (nether/blocks.ts, ids 700-749)
+// where pets live (pets/bed.ts)
+defineBed({ block: blockDef, opaque: OPAQUE_LUT, occlude: OCCLUDE_LUT, shaped: [SHAPED, META_BLOCKS], placeable: PLACEABLE, creative: CREATIVE_ITEMS, after: B.BED });
+// what the giant's room is made of (rifts/giant/blocks.ts, ids 860-899)
+defineGiant(blockDef, OPAQUE_LUT, OCCLUDE_LUT);
+const REG = { block: blockDef, item: itemDef, opaque: OPAQUE_LUT, occlude: OCCLUDE_LUT, cross: CROSS_BLOCKS, floor: FLOOR_BLOCKS, lights: WIDE_LIGHTS, placeable: PLACEABLE, creative: CREATIVE_ITEMS, quartz: I.QUARTZ, nugget: I.GOLD_NUGGET };
+defineNether(REG);
+defineClock(REG); // the clocktower (rifts/clock/blocks.ts, ids 820-859)
+// the painted scroll (rifts/ink, ids 760-819)
+defineInk({ ...REG, climb: CLIMBABLE });
+// what beaten rifts bring into the main world (src/echoes, ids 900-939)
+defineEchoes({ ...REG, shaped: [SHAPED, META_BLOCKS] });
+defineToys(REG); // toy blocks, cloth and buttons (rifts/giant/toys.ts, ids 880-899)
+defineDrift(REG, GRAVITY_BLOCKS); // roof tiles that come down slowly (rifts/city/tiles.ts, ids 893-895)
+definePatch({ ...REG, slabs: SLAB_IDS, shaped: [SHAPED, META_BLOCKS] }); // the unfinished world (rifts/patch, ids 950-989)

@@ -30,6 +30,8 @@ export interface HintView {
   ctrl: boolean;
   /** something that means you harm is close */
   foe: boolean;
+  /** a flag is up on the map of this world */
+  flag: boolean;
 }
 
 // (a new name: under the old one a hint counted as seen the moment it appeared)
@@ -44,6 +46,7 @@ const HINTS: Hint[] = [
   { id: 'ctrl', when: (v) => v.ctrl && !touchUI(), hold: 12, text: () => (canLockKeys() ? m('Press {forward} twice to sprint. For Ctrl, press F11 first: in a window Ctrl + W closes the page.', { forward: k('forward') })
     : m('Press {forward} twice to sprint. Careful with Ctrl: Ctrl + W closes the page.', { forward: k('forward') })) },
   { id: 'fight', when: (v) => v.foe, hold: 9, text: (t) => m(t ? 'A monster! Hold your finger on it to keep hitting. A blow while you fall hits harder.' : 'A monster! Hold the left button to keep hitting. A blow while you fall hits harder.') },
+  { id: 'way', when: (v) => v.flag, until: (v) => !v.flag, hold: 11, text: (t) => (t ? m('The small lights lead to your flag. The lamp button shows them again.') : m('The small lights lead to your flag. {key} shows them again.', { key: k('tip') })) },
   { id: 'ride-boat', when: (v) => v.riding === 'boat', hold: 7, text: (t) => (t ? m('Push the stick forward to row and sideways to steer. The sneak button gets you out.')
     : m('{forward} rows, {left} and {right} steer, {sneak} gets you out.', { forward: k('forward'), left: k('left'), right: k('right'), sneak: k('sneak') })) },
   { id: 'ride-buck', when: (v) => v.riding === 'horse', hold: 7, text: () => m('A wild horse may throw you. Keep getting on until hearts appear, then it is yours to saddle.') },
@@ -60,8 +63,8 @@ const HINTS: Hint[] = [
   { id: 'furnace', when: (v) => v.survival && v.ore && v.furnace === 0, until: (v) => v.furnace > 0, hold: 10, text: () => m('Raw ore has to be smelted. Eight cobblestone make a furnace; coal, logs or planks fire it.') },
   { id: 'died', when: (v) => v.died, hold: 10, text: () => m('Your things lie where you fell and vanish five minutes after you get near. A bed sets where you wake up.') },
   { id: 'glide', when: (v) => v.gliderWorn, hold: 8, text: (t) => (t ? m('Jump off something high and tap jump again while falling to spread the glider.') : m('Jump off something high and press {jump} again while falling to spread the glider.', { jump: k('jump') })) },
-  { id: 'catcher', when: (v) => v.catcher, hold: 9, text: (t) => m(t ? 'Tap with the Mob Catcher in hand to throw it at a monster. A hit catches it.' : 'Right-click with the Mob Catcher in hand to throw it at a monster. A hit catches it.') },
-  { id: 'caught', when: (v) => v.caught, hold: 9, text: (t) => m(t ? 'There is a monster in that orb. Tap to let it out: it will fight for you.' : 'There is a monster in that orb. Right-click to let it out: it will fight for you.') },
+  { id: 'catcher', when: (v) => v.catcher, hold: 10, text: (t) => m(t ? 'Tap with the Rift Orb in hand to throw it at a monster. Fight it first: the smaller the ring at its feet, the better the chance.' : 'Right-click with the Rift Orb in hand to throw it at a monster. Fight it first: the smaller the ring at its feet, the better the chance.') },
+  { id: 'caught', when: (v) => v.caught, hold: 9, text: () => m('Your pets are on the pet page: open the bag and press the paw. Up to three come along, and they level up by fighting beside you.') },
   { id: 'pet', when: (v) => v.pets, hold: 8, text: (t) => m(t ? 'Tap your companion to make it stay or follow. Its favourite food heals it.' : 'Right-click your companion to make it stay or follow. Its favourite food heals it.') },
   { id: 'creative', when: (v) => !v.survival && v.playing && v.t > 2, hold: 9, text: (t) => (t ? m('Tap jump twice to fly. The bag holds every block there is.') : m('Press {jump} twice to fly. {key} opens every block there is.', { jump: k('jump'), key: k('inventory') })) },
 ];

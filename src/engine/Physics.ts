@@ -9,7 +9,8 @@ import { B, def, hasDef, isWet, SHAPED, FENCE_IDS, GATE_IDS, shapeBoxes, connect
 import type { Box } from './Blocks';
 
 export interface Vec3 { x: number; y: number; z: number }
-export interface EntBox { w: number; h: number } // full width (x=z) and height
+/** full width (x=z) and height; `step`: walks up ledges this high (default STEP_HEIGHT) */
+export interface EntBox { w: number; h: number; step?: number }
 
 export interface MoveResult {
   onGround: boolean;
@@ -19,6 +20,8 @@ export interface MoveResult {
 }
 
 const EPS = 0.001;
+/** a frame so short that its fall is lost in EPS would let go of the ground: whoever stands presses down at least this fast */
+export const settled = (vy: number, dt: number): number => (vy <= 0 ? Math.min(vy, -1.5 * EPS / Math.max(dt, EPS)) : vy);
 /** sunk into something deeper than this (a door shut on you, sand on your head) is not a plain contact */
 const DEEP = 0.1;
 /** vanilla step height: walk straight up slabs and stairs */
@@ -26,9 +29,22 @@ const STEP_HEIGHT = 0.6;
 const FULL: Box[] = [[0, 0, 0, 1, 1, 1]];
 const NONE: Box[] = [];
 
+/** Someone walking on a ceiling moves through the world turned over (y -> -y):
+ *  every rule below then holds for them as it stands. */
+let mirrored = false;
+export function inMirror<T>(fn: () => T): T {
+  mirrored = true;
+  try { return fn(); } finally { mirrored = false; }
+}
+function cellBoxes(world: World, x: number, y: number, z: number): Box[] {
+  if (!mirrored) return boxesAt(world, x, y, z);
+  const b = boxesAt(world, x, -1 - y, z);
+  return b === FULL || b === NONE ? b : b.map((o): Box => [o[0], 1 - o[4], o[2], o[3], 1 - o[1], o[5]]);
+}
+
 /** Collision boxes of the cell (block-local), empty when it doesn't block.
  *  Includes door leaves / trapdoors (their slab) and shaped blocks' partial boxes. */
-function cellBoxes(world: World, x: number, y: number, z: number): Box[] {
+function boxesAt(world: World, x: number, y: number, z: number): Box[] {
   const id = world.getBlock(x, y, z);
   if (id === B.AIR || isWet(id)) return NONE;
   if (SHAPED.has(id)) {
@@ -183,13 +199,13 @@ export function wayOut(world: World, pos: Vec3, box: EntBox, reach = 1.1): Vec3 
 /** Try to walk `delta` along `axis` by first lifting up to STEP_HEIGHT onto a
  *  low ledge (slab, stair). Commits and returns true only if it fits. */
 function tryStep(world: World, pos: Vec3, box: EntBox, axis: 'x' | 'z', delta: number): boolean {
-  const start = { ...pos };
-  pos.y += STEP_HEIGHT;
+  const start = { ...pos }, high = box.step ?? STEP_HEIGHT;
+  pos.y += high;
   if (overlapsAny(world, pos, box)) { Object.assign(pos, start); return false; }
   if (axis === 'x') pos.x += delta; else pos.z += delta;
   if (overlapsAny(world, pos, box)) { Object.assign(pos, start); return false; }
   // settle back down onto whatever we stepped up on
-  const down = { x: 0, y: -STEP_HEIGHT - 0.01, z: 0 };
+  const down = { x: 0, y: -high - 0.01, z: 0 };
   pos.y += down.y;
   if (collideAxis(world, pos, box, 'y', down, down.y) && pos.y >= start.y + EPS) return true;
   Object.assign(pos, start); // nothing to climb onto

@@ -2,7 +2,7 @@
 
 Everything not listed here (textures, mobs, creature voices, sound effects,
 synth instruments) is generated procedurally in code. The music itself is written for
-this game (`src/engine/audio/pieces.ts`).
+this game (`src/engine/audio/pieces.ts`, `src/rifts/audio/`).
 
 ## Libraries
 
@@ -61,8 +61,8 @@ only when a piece of music or a place asks for it.
 | Folder | Source | Author | License |
 |---|---|---|---|
 | `piano/` | [Salamander Grand Piano V3](https://archive.org/details/SalamanderGrandPianoV3) (velocity layer 6, via [sfzinstruments/SalamanderGrandPiano](https://github.com/sfzinstruments/SalamanderGrandPiano)) | Alexander Holm | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
-| `harp/` `cello/` `celli/` `strings/` `basses/` `spic/` `trem/` `flute/` `oboe/` `clarinet/` `horn/`, and in `drums/` the timpani and big mallet drum, in `metal/` the gong | [VSCO 2: Community Edition](https://github.com/sgossner/VSCO-2-CE) | Versilian Studios / Sam Gossner | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
-| `bell/` (hand chimes) `celesta/` (glockenspiel) `glass/` (bowed vibraphone) `kalimba/` `ocarina/` `zither/` (dan tranh), and in `drums/` the bass and frame drums, in `metal/` the cymbal | [VCSL, Versilian Community Sample Library](https://github.com/sgossner/VCSL) | Versilian Studios / Sam Gossner and contributors | CC0 1.0 |
+| `harp/` `cello/` `celli/` `strings/` `basses/` `spic/` `trem/` `flute/` `oboe/` `clarinet/` `horn/` `brass/` (tenor trombone), and in `drums/` the timpani and big mallet drum, in `metal/` the gong | [VSCO 2: Community Edition](https://github.com/sgossner/VSCO-2-CE) | Versilian Studios / Sam Gossner | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `bell/` (hand chimes) `celesta/` (glockenspiel) `glass/` (bowed vibraphone) `kalimba/` `ocarina/` `zither/` (dan tranh) `chimes/` (tubular bells) `clock/` (woodblock and anvil), and in `drums/` the bass and frame drums, in `metal/` the cymbal | [VCSL, Versilian Community Sample Library](https://github.com/sgossner/VCSL) | Versilian Studios / Sam Gossner and contributors | CC0 1.0 |
 | `pad/` | made for this game by stretching VSCO 2 CE strings | | CC0 1.0 (source) |
 | `choir/` | made for this game, all synthesis | | |
 | `amb/` rain, roof, surf, waves, fire | the field recordings below, from the ESC-10 part of [ESC-50](https://github.com/karolpiczak/ESC-50) | collected by Karol J. Piczak | ESC-10: CC BY 3.0; each clip: CC0 1.0 |
@@ -94,3 +94,8 @@ on freesound.org according to the ESC-50 licence file:
 Other colours heard in the music (felt piano, pizzicato, xiao, dizi, fiddle and
 so on) are not separate recordings: they are played from the files above at other
 speeds, with their own envelopes and filters (`src/engine/AudioSamples.ts`).
+
+## Generated for Harocraft
+
+`public/audio/rift/` (the bosses' roar, fall, blows and door, what weapons meet, chains, drips and more) and `public/audio/amb/citywind.mp3`
+were generated for this game with a sound generator.

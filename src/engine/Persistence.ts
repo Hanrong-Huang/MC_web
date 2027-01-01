@@ -2,7 +2,8 @@
 // (localStorage is deliberately not used: its ~5MB cap is too small for worlds.)
 
 import { t } from '../i18n';
-import { looksWhole } from './SaveCheck';
+import { RIFT_IDS } from '../rifts/ids';
+import { landWhole, looksWhole } from './SaveCheck';
 
 /** `ench`: enchantments on the stack ({ sharpness: 3 }); absent on plain items. */
 export interface SlotData { id: number; count: number; dur?: number; mob?: string; ench?: Record<string, number> }
@@ -49,6 +50,27 @@ export interface PlayerSave {
   xpProgress?: number;
   /** where the player last died, for the recovery compass */
   lastDeath?: { x: number; y: number; z: number; dim: 'overworld' | 'nether' };
+}
+
+/** One rift's land as the player left it: only what differs from its map. */
+export interface LandSave {
+  v: 1;
+  /** how many chunks `world` holds (a copy cut short gives itself away) */
+  n: number;
+  world: Record<string, Uint8Array>;
+  blockEntities: Record<string, BlockEntitySave>;
+  doors: Record<string, { facing: number; open: boolean; hingeRight: boolean; top?: boolean }>;
+  torches: Record<string, number>; beds: Record<string, number>;
+  water: Record<string, number>; lava: Record<string, number>;
+  redstonePower: Record<string, number>;
+  redstoneStates: Record<string, { active: boolean; ticksLeft?: number; facing?: number }>;
+  pistonFacings: Record<string, number>;
+  drops?: GroundDropSave[];
+  carts?: { x: number; y: number; z: number }[];
+  boats?: { x: number; y: number; z: number; yaw: number }[];
+  campfires?: { k: string; items: number[]; t: number[] }[];
+  /** where you wake up in it */
+  bed?: { x: number; y: number; z: number };
 }
 
 /** SaveState.version written today */
@@ -112,6 +134,18 @@ export interface SaveState {
   campfires?: { k: string; items: number[]; t: number[] }[];
   /** Nether pass: remembered portals per dimension, the respawn-anchor spawn */
   nether?: import('./NetherController').NetherSave;
+  /** rifts entered and cleared (src/rifts) */
+  rifts?: import('../rifts/Rifts').RiftsSave;
+  /** what beaten rifts changed in this world, and the trophies (src/echoes) */
+  echo?: import('../echoes/Echoes').EchoSave;
+  /** the lands behind the gates that are the player's own (src/rifts/home), by
+   *  rift. Each is stored by itself: a save carries only those that changed,
+   *  a load brings all of them. */
+  lands?: Record<string, LandSave>;
+  /** ground the player has been over (ui/mapData.ts) */
+  seen?: import('../ui/mapData').SeenSave;
+  /** what the book holds: creatures met, places found, pieces of the story (src/almanac) */
+  book?: import('../almanac/Notebook').NotebookSave;
   /** single-player /sethome spot */
   home?: { x: number; y: number; z: number; dim: 'overworld' | 'nether' };
   lastPlayed: number;
@@ -195,7 +229,7 @@ export function rleEncodeLegacy(data: ArrayLike<number>): Uint8Array<ArrayBuffer
 const WORLD_FILE_FORMAT = 'voxelcraft-world';
 const WORLDS_FILE_FORMAT = 'voxelcraft-worlds';
 
-function u8ToB64(u: Uint8Array): string {
+export function u8ToB64(u: Uint8Array): string {
   let s = '';
   const CH = 0x8000; // chunk the String.fromCharCode args to avoid arg-count limits
   for (let i = 0; i < u.length; i += CH) {
@@ -203,7 +237,7 @@ function u8ToB64(u: Uint8Array): string {
   }
   return btoa(s);
 }
-function b64ToU8(b: string): Uint8Array {
+export function b64ToU8(b: string): Uint8Array {
   const s = atob(b);
   const u = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
@@ -235,6 +269,7 @@ function envelope({ slot, state, meta }: WorldFile): string {
       ...state,
       world: encodeChunks(state.world),
       worldNether: encodeChunks(state.worldNether),
+      ...(state.lands ? { lands: Object.fromEntries(Object.entries(state.lands).map(([id, l]) => [id, { ...l, world: encodeChunks(l.world) }])) } : {}),
     },
   });
 }
@@ -278,6 +313,10 @@ export function importWorlds(text: string): WorldFile[] {
         ...(s as unknown as SaveState),
         world: decodeChunks(s.world as unknown as Record<string, string>),
         worldNether: s.worldNether ? decodeChunks(s.worldNether as unknown as Record<string, string>) : undefined,
+        ...(s.lands && typeof s.lands === 'object' ? { lands: Object.fromEntries(Object.entries(s.lands).map(([id, l]) => {
+          const world = decodeChunks(l?.world as unknown as Record<string, string>);
+          return [id, { ...l, world, n: Object.keys(world).length }];
+        })) } : {}),
       },
       ...(e.meta && typeof e.meta === 'object' ? { meta: e.meta } : {}),
     });
@@ -291,18 +330,21 @@ export function importWorld(text: string): WorldFile { return importWorlds(text)
 
 // --- IndexedDB ---------------------------------------------------------------
 //
-// Three stores, all keyed by world name:
+// Four stores, the first three keyed by world name:
 //   saves   the current save
 //   prev    one earlier good copy (the world as it last opened fine, then
 //           renewed every BACKUP_EVERY of play), for "Restore"
 //   info    the few facts the title screen lists, so it never has to read
 //           whole worlds
+//   lands   the lands behind the rifts, one record each (world, rift) and an
+//           earlier good copy beside it: written only when it changed
 // A save and its bookkeeping are one transaction: a tab killed halfway leaves
 // the old save exactly as it was.
 
 const DB_NAME = 'voxelcraft';
-const SAVES = 'saves', PREV = 'prev', INFO = 'info';
-const STORES = [SAVES, PREV, INFO];
+const SAVES = 'saves', PREV = 'prev', INFO = 'info', LANDS = 'lands';
+const STORES = [SAVES, PREV, INFO, LANDS];
+const landKey = (slot: string, id: string, old = false): string => `${slot}\u0000${id}${old ? '\u0000prev' : ''}`;
 const BACKUP_EVERY = 20 * 60_000;
 const OPEN_WAIT = 8000;
 
@@ -344,6 +386,9 @@ export class SaveDB {
   /** the open world: the last state written, when its backup was renewed and
    *  how old that copy is */
   private last = new Map<string, { state: SaveState; backedUp: number; backup?: number }>();
+
+  /** when the earlier copy of a land was renewed */
+  private landKept = new Map<string, number>();
 
   private open(): Promise<IDBDatabase> {
     if (this.db) return Promise.resolve(this.db);
@@ -399,12 +444,13 @@ export class SaveDB {
   }
 
   /** The world was closed: let go of its state. */
-  release(): void { this.last.clear(); }
+  release(): void { this.last.clear(); this.landKept.clear(); }
 
   /** Write a world. When space runs out the backup copies make way (this
    *  world's first): the answer says so with `backupLost`. `quick` is for a
    *  page on its way out: everything is handed over in one go. */
-  async save(slot: string, state: SaveState, opts: { quick?: boolean } = {}): Promise<{ backupLost: boolean }> {
+  async save(slot: string, full: SaveState, opts: { quick?: boolean } = {}): Promise<{ backupLost: boolean }> {
+    const { lands, ...rest } = full, state: SaveState = rest;
     const kept = this.last.get(slot);
     const renew = !opts.quick && kept && Date.now() - kept.backedUp > BACKUP_EVERY && looksWhole(kept.state) ? kept.state : null;
     const write = (give: 'none' | 'own' | 'all'): Promise<number | undefined> => this.run<number | undefined>(STORES, 'readwrite', (tx, box) => {
@@ -413,6 +459,9 @@ export class SaveDB {
       if (give === 'all') prev.clear();
       if (renew && give === 'none') prev.put(renew, slot);
       tx.objectStore(SAVES).put(state, slot);
+      // (the same transaction: a chest in a rift and your pockets never disagree)
+      if (give !== 'none') this.dropOldLands(tx, slot);
+      for (const id in lands) this.putLand(tx, slot, id, lands[id], !opts.quick && give === 'none');
       const note = (backup?: number): void => {
         box.value = backup;
         info.put({ ...infoOf(state), ...(backup ? { backup } : {}) } satisfies Info, slot);
@@ -439,8 +488,23 @@ export class SaveDB {
     return { backupLost };
   }
 
+  /** Write one land; the copy that was there becomes the earlier one, the first
+   *  time in a visit to this world and then every so often. */
+  private putLand(tx: IDBTransaction, slot: string, id: string, land: LandSave, renew: boolean): void {
+    const st = tx.objectStore(LANDS), k = landKey(slot, id);
+    if (!renew || Date.now() - (this.landKept.get(k) ?? 0) < BACKUP_EVERY) { st.put(land, k); return; }
+    this.landKept.set(k, Date.now());
+    const was = st.get(k);
+    was.onsuccess = () => { if (landWhole(was.result)) st.put(was.result, landKey(slot, id, true)); st.put(land, k); };
+    was.onerror = (e) => { e.preventDefault(); e.stopPropagation(); st.put(land, k); };
+  }
+  private dropOldLands(tx: IDBTransaction, slot: string): void {
+    for (const id of RIFT_IDS) tx.objectStore(LANDS).delete(landKey(slot, id, true));
+  }
+
   /** Keep `state` (just opened without trouble) as the world's backup copy. */
-  async keepBackup(slot: string, state: SaveState): Promise<void> {
+  async keepBackup(slot: string, full: SaveState): Promise<void> {
+    const { lands: _, ...rest } = full, state: SaveState = rest; // (a land keeps a copy of its own)
     if (!looksWhole(state)) return;
     await this.run<null>([PREV, INFO], 'readwrite', (tx) => {
       const info = tx.objectStore(INFO), old = info.get(slot);
@@ -486,15 +550,38 @@ export class SaveDB {
   }
 
   load(slot: string, from: 'saves' | 'prev' = SAVES): Promise<SaveState | null> {
-    return this.run<SaveState | null>([from], 'readonly', (tx, box) => {
+    return this.run<SaveState | null>([from, LANDS], 'readonly', (tx, box) => {
       const req = tx.objectStore(from).get(slot);
-      req.onsuccess = () => { box.value = (req.result as SaveState | undefined) ?? null; };
+      req.onsuccess = () => {
+        const s = box.value = (req.result as SaveState | undefined) ?? null;
+        if (s && typeof s === 'object') this.readLands(tx, slot, s);
+      };
     }, null);
+  }
+
+  /** Add the lands to a world just read: each as it was last written, or, where
+   *  that can't be read, the copy before it. */
+  private readLands(tx: IDBTransaction, slot: string, into: SaveState): void {
+    const st = tx.objectStore(LANDS);
+    const take = (id: string, old: boolean): void => {
+      const q = st.get(landKey(slot, id, old));
+      const no = (): void => { if (!old) take(id, true); };
+      q.onsuccess = () => {
+        if (landWhole(q.result)) (into.lands ??= {})[id] = q.result as LandSave;
+        else if (q.result !== undefined) { console.warn(`The land of ${id} is damaged; taking the copy before it`); no(); }
+      };
+      q.onerror = (e) => { e.preventDefault(); e.stopPropagation(); no(); };
+    };
+    for (const id of RIFT_IDS) take(id, false);
   }
 
   async delete(slot: string): Promise<void> {
     this.last.delete(slot);
-    await this.run<null>(STORES, 'readwrite', (tx) => { for (const s of STORES) tx.objectStore(s).delete(slot); }, null);
+    await this.run<null>(STORES, 'readwrite', (tx) => {
+      for (const s of STORES) tx.objectStore(s).delete(slot);
+      for (const id of RIFT_IDS) tx.objectStore(LANDS).delete(landKey(slot, id));
+      this.dropOldLands(tx, slot);
+    }, null);
   }
 
   async list(): Promise<SaveSummary[]> {

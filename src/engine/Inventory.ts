@@ -1,7 +1,13 @@
 // Inventory slots, shaped crafting recipes (2x2 and 3x3), furnace smelting,
 // and chest storage.
 
+import { tideRecipes } from './nether/blocks';
 import { OAK_BOAT } from './mobs/kinds';
+import { orbRecipes } from './pets/items';
+import { bedRecipes } from './pets/bed';
+import { CT } from '../rifts/clock/ids';
+import { folkRecipes } from '../rifts/folk/items';
+import { K as INK } from '../rifts/ink/ids';
 import { B, B2, I, def, hasDef, SLAB_KINDS, WOOL_COLORS, registryId, NEW_WOODS, CORALS } from './Blocks';
 import { MaybeSlot, FurnaceSave, ChestSave } from './Persistence';
 
@@ -463,8 +469,9 @@ const RECIPES: Recipe[] = [
   { shape: [[0, AU, 0], [AU, FE, AU], [0, AU, 0]], out: I.CLOCK, n: 1 },
   // bucket: three iron in a V
   { shape: [[FE, 0, FE], [0, FE, 0]], out: I.BUCKET, n: 1 },
-  // mob catcher: hollow amethyst frame (8 gems), like a chest shell
+  // rift orb: hollow amethyst frame (8 gems), like a chest shell
   { shape: [[AM, AM, AM], [AM, 0, AM], [AM, AM, AM]], out: I.MOB_CATCHER, n: 1 },
+  ...orbRecipes(AU, DI),
   // saddle: leather seat with iron buckles
   { shape: [[LE, LE, LE], [FE, 0, FE]], out: I.SADDLE, n: 1 },
   // iron horse armor: iron barding around a leather lining
@@ -490,7 +497,10 @@ const RECIPES: Recipe[] = [
   { shape: [[P, P, P], [I.BOOK, I.BOOK, I.BOOK], [P, P, P]], out: B.BOOKSHELF, n: 1 },
   ...DECOR_RECIPES,
   ...NETHER_RECIPES,
+  ...tideRecipes({ planks: B.PLANKS, stick: I.STICK, string: I.STRING, clock: I.CLOCK, leather: I.LEATHER }),
   ...WIDE_RECIPES,
+  ...bedRecipes(B.WOOL, I.STICK),
+  ...folkRecipes(INK.SLATE, INK.PAPER, CT.BRASS, CT.IRON, B.ROOF_TILES, B.SNOW_BLOCK),
 ];
 
 function mirror(shape: number[][]): number[][] {

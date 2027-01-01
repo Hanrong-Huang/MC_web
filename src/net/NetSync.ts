@@ -24,7 +24,7 @@ import type { ChestSave, FurnaceSave } from '../engine/Persistence';
 import type { NetClient } from './NetClient';
 import { Chunk, chunkKey } from '../engine/Chunk';
 import { cellHash } from './pack';
-import { DIMS, type CellState, type Dim, type PlayerSave, type ServerMsg } from './protocol';
+import { DIMS, isDim, type CellState, type Dim, type PlayerSave, type ServerMsg } from './protocol';
 
 export interface SyncHooks {
   /** light a tracked fire (so it burns out like a local one); false = not possible */
@@ -56,7 +56,7 @@ interface PendingContainerLease {
 
 export class NetSync {
   private depth = 0;
-  private applying = false;
+  applying = false;
   private touched = new Map<string, { d: Dim; k: string }>();
   /** latest known state per cell: dim → chunk key → cell key → state */
   private known = Object.fromEntries(DIMS.map((d) => [d, new Map()])) as Record<Dim, Map<string, Map<string, CellState>>>;
@@ -87,7 +87,7 @@ export class NetSync {
   }
 
   private mark(d: Dim, k: string): void {
-    if (this.depth > 0 && !this.applying) this.touched.set(`${d}|${k}`, { d, k });
+    if (this.depth > 0 && !this.applying && isDim(d)) this.touched.set(`${d}|${k}`, { d, k });
   }
 
   /** A block changed (World.onBlockChanged). */
@@ -120,7 +120,7 @@ export class NetSync {
    *  furnace. The authoritative cell is applied before this resolves. */
   acquireContainer(d: Dim, k: string): Promise<ContainerLeaseResult> {
     const id = `${d}|${k}`;
-    if (this.heldContainer === id) return Promise.resolve({ ok: true });
+    if (this.heldContainer === id || !isDim(d)) return Promise.resolve({ ok: true }); // (in a rift it is nobody's but yours)
     const waiting = this.pendingContainer.get(id);
     if (waiting) return waiting.promise;
 
@@ -205,6 +205,7 @@ export class NetSync {
    *  ordering guarantees the server observes that snapshot before `close`. */
   releaseContainer(d: Dim, k: string): void {
     const id = `${d}|${k}`;
+    if (!isDim(d)) return;
     if (this.heldContainer === id) this.heldContainer = null;
     // A block-change hook can close the HUD from inside an outer capture
     // (fire/explosion). Its final AIR/no-BE cell must precede the unlock.
@@ -328,7 +329,7 @@ export class NetSync {
 
   /** A chunk finished loading: bring its edited cells up to date. */
   onChunkInstalled(cx: number, cz: number): void {
-    const m = this.known[this.world.dimension].get(chunkKey(cx, cz));
+    const m = this.known[this.world.dimension]?.get(chunkKey(cx, cz)); // (in a home behind a rift nobody else changes anything)
     if (m) for (const c of m.values()) this.applyCell(c);
   }
 

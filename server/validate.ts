@@ -175,6 +175,9 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
 
 const MAX_SAVE = 96 * 1024;
+/** what somebody has done in the rifts (never their homes: those are too large for this) */
+const MAX_ECHO = 8_000;
+const MAX_RIFTS = 24 * 1024;
 
 /** The stacks of a list, mended rather than thrown away: a count over the
  *  stack size comes down to it, impossible wear or enchantments go. Only things
@@ -237,6 +240,8 @@ export function cleanSave(raw: unknown, mode: NetMode | null): { save: PlayerSav
       ...(raw.advancements !== undefined ? { advancements: Array.isArray(raw.advancements) ? raw.advancements.slice(0, 400) : [] } : {}),
       // (pets keep every field they have: later versions add to them)
       ...(raw.pets !== undefined ? { pets: Array.isArray(raw.pets) ? raw.pets.filter((x) => objectRecord(x) && str(x.kind, 40)).slice(0, 48) : [] } : {}),
+      ...(objectRecord(raw.rifts) && objectRecord(raw.rifts.known) && JSON.stringify(raw.rifts).length <= MAX_RIFTS ? { rifts: raw.rifts } : {}),
+      ...(objectRecord(raw.echo) && JSON.stringify(raw.echo).length <= MAX_ECHO ? { echo: raw.echo } : {}),
     },
   };
 }
@@ -304,6 +309,7 @@ export function cleanFx(raw: unknown): NetFx | null {
   if (!objectRecord(raw) || !finite(raw.x) || !finite(raw.y) || !finite(raw.z)) return null;
   const at = { x: raw.x, y: raw.y, z: raw.z };
   if (raw.k === 'bolt') return { k: 'bolt', ...at };
+  if (raw.k === 'able' && typeof raw.a === 'string' && /^[a-z]{2,12}$/.test(raw.a) && Array.isArray(raw.v) && raw.v.length <= 60 && raw.v.every(finite)) return { k: 'able', a: raw.a, ...at, v: raw.v as number[] };
   if (raw.k === 'boom' && finite(raw.power)) return { k: 'boom', ...at, power: Math.max(0, Math.min(16, raw.power)), cause: str(raw.cause, 80) ? raw.cause : '' };
   return null;
 }

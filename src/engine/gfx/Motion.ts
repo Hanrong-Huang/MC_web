@@ -25,6 +25,27 @@ class Spring {
   still(): void { this.x = this.v = 0; }
 }
 
+/** What the hand does when an ability is used: where it is (right, up, near) and how it
+ *  is turned, at which second. It starts from wherever it was, and ends at rest. */
+export type Gesture = 'ready' | 'over' | 'paint' | 'back' | 'small' | 'big' | 'fist' | 'slam' | 'blade';
+type Pose = [t: number, x: number, y: number, z: number, rx: number, ry: number, rz: number];
+const GESTURES: Record<Gesture, readonly Pose[]> = {
+  ready: [[0.07, -0.03, 0.07, 0.03, 0.14, 0, 0.05], [0.3, 0, 0, 0, 0, 0, 0]],
+  // the palm turns up, and everything with it
+  over: [[0.13, -0.08, 0.14, 0.02, 0.36, 0, 0.3], [0.3, -0.08, 0.12, 0, 0.24, 0, 0.7], [0.62, 0, 0, 0, 0, 0, 0]],
+  // from the right to the left, the wrist after the arm
+  paint: [[0.07, 0.12, 0.1, 0.02, 0.1, -0.35, -0.2], [0.27, -0.42, 0.02, -0.06, -0.15, 0.55, 0.35], [0.6, 0, 0, 0, 0, 0, 0]],
+  // a hand of a clock, turned back
+  back: [[0.1, -0.08, 0.09, -0.02, 0.16, 0, -0.28], [0.34, -0.1, 0.06, 0.03, 0.14, 0, 0.5], [0.66, 0, 0, 0, 0, 0, 0]],
+  small: [[0.15, -0.12, -0.16, 0.1, -0.25, 0.2, 0.2], [0.46, 0, 0, 0, 0, 0, 0]],
+  big: [[0.09, -0.05, -0.08, 0.08, -0.2, 0, 0], [0.22, -0.14, 0.18, -0.12, 0.45, 0, 0.12], [0.6, 0, 0, 0, 0, 0, 0]],
+  // raised, and kept there until it comes down
+  fist: [[0.12, -0.08, 0.15, 0.02, 0.42, 0, 0.1], [1.4, -0.08, 0.15, 0.02, 0.42, 0, 0.1], [1.6, 0, 0, 0, 0, 0, 0]],
+  slam: [[0.05, -0.16, -0.1, -0.12, -0.5, 0, 0.1], [0.16, -0.14, -0.08, -0.1, -0.4, 0, 0.08], [0.42, 0, 0, 0, 0, 0, 0]],
+  // drawn across and away: a stroke backwards
+  blade: [[0.06, -0.3, 0.06, 0, 0, 0.5, 0.3], [0.24, 0.2, 0.16, -0.04, 0.2, -0.6, -0.5], [0.58, 0, 0, 0, 0, 0, 0]],
+};
+
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 
 export class HandMotion {
@@ -38,8 +59,31 @@ export class HandMotion {
   private drop = new Spring(16, 0.62);
   private push = new Spring(24, 0.55);
 
+  /** 0..1: drawn back for a heavy blow (it goes there and comes back by itself) */
+  raise = 0;
+  private back = new Spring(19, 0.8);
+  private wide = new Spring(15, 0.6);
+  /** The blow goes across: to the left (-1) or to the right (1). */
+  sweep(side: number, k = 1): void { this.wide.v += side * 5.5 * k; }
+
   /** A blow or a landing shoves the hand (down for positive k). */
   dip(k: number): void { this.drop.v -= k; }
+  private pose: number[] = [0, 0, 0, 0, 0, 0];
+  private from: number[] = [0, 0, 0, 0, 0, 0];
+  private act: readonly Pose[] | null = null;
+  private actT = 0;
+  play(g: Gesture): void { this.act = GESTURES[g]; this.actT = 0; for (let i = 0; i < 6; i++) this.from[i] = this.pose[i]; }
+  private gesture(dt: number): void {
+    const l = this.act, o = this.pose;
+    if (!l) return;
+    this.actT += dt;
+    let i = 0;
+    while (i < l.length && l[i][0] < this.actT) i++;
+    if (i === l.length) { this.act = null; o.fill(0); return; }
+    const t0 = i ? l[i - 1][0] : 0, k = clamp((this.actT - t0) / (l[i][0] - t0), 0, 1), e = i ? k * k * (3 - 2 * k) : 1 - (1 - k) ** 2;
+    for (let j = 0; j < 6; j++) { const a = i ? l[i - 1][j + 1] : this.from[j]; o[j] = a + (l[i][j + 1] - a) * e; }
+  }
+
   /** The start of a swing: a little shove forward that rings out. */
   kick(): void { this.push.v += 1.1; }
 
@@ -59,6 +103,11 @@ export class HandMotion {
     const k = this.push.to(0, dt);
     this.root.position.set(x * a, (p + d) * a, -k * 0.6 * a);
     this.root.rotation.set(-p * 0.9 * a, x * 1.3 * a, -x * 0.8 * a);
+    const r = this.back.to(this.raise, dt), q = this.wide.to(0, dt);
+    this.root.position.x += r * 0.12 + q * 0.32; this.root.position.y += r * 0.16; this.root.position.z += r * 0.1;
+    this.root.rotation.x += r * 0.42; this.root.rotation.z += -r * 0.3 - q * 0.9; this.root.rotation.y -= q * 0.5;
+    this.gesture(dt);
+    if (this.act) { const g = this.pose; this.root.position.x += g[0]; this.root.position.y += g[1]; this.root.position.z += g[2]; this.root.rotation.x += g[3]; this.root.rotation.y += g[4]; this.root.rotation.z += g[5]; }
   }
 }
 

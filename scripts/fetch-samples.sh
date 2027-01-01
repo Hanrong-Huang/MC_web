@@ -54,6 +54,10 @@ get "$C" "Aerophones/Edge-blown Aerophones/Ocarina, Typical/Sustains/SusVib" oca
 get "$C" "Chordophones/Zithers/Dan Tranh/Normal" zither B1_mf_1=47 F#2_mf_1=54 C#3_mf_1=61 G#3_mf_1=68 C#4_mf_1=73 F#4_mf_1=78 B4_mf_1=83
 get $V "Woodwinds/Oboe/Vib" oboe Oboe_Vib_A#2_v1_Main=58 Oboe_Vib_F3_v1_Main=65 Oboe_Vib_A#3_v1_Main=70 Oboe_Vib_F4_v1_Main=77 Oboe_Vib_A#4_v1_Main=82
 get $V "Woodwinds/Clarinet/susLong" clarinet DCClar_susLong_D2_v1_rr1_sum=50 DCClar_susLong_A#2_v1_rr1_sum=58 DCClar_susLong_F3_v1_rr1_sum=65 DCClar_susLong_A#3_v1_rr1_sum=70 DCClar_susLong_F4_v1_rr1_sum=77
+get $V "Brass/Tenor Trombone/stac" brass tenortbn_stac_F1_v4_rr1=41 tenortbn_stac_A#1_v4_rr1=46 tenortbn_stac_F2_v4_rr1=53 tenortbn_stac_A#2_v4_rr1=58 tenortbn_stac_F3_v4_rr1=65
+get "$C" "Idiophones/Struck Idiophones/Tubular Bells 1" chimes chimes_D3_ff_rr1=62 chimes_D4_ff_rr2=74
+get "$C" "Idiophones/Struck Idiophones/Woodblock" clock wood_click3_vl2=wood1 wood_click_ff=wood2
+get "$C" "Idiophones/Struck Idiophones/Anvil" clock Anvil_Hit3_v3_rr1_Mid=anvil
 # field recordings: the ESC-10 clips whose own licence is CC0 (see CREDITS.md)
 get $H "karolpiczak/ESC-50/master/audio" esc $(for n in 3-157149-A-10 5-198321-A-10 5-181766-A-10 2-117625-A-10 2-72970-A-10 4-182613-A-11 4-182613-B-11 5-208810-A-11 5-208810-B-11 2-125966-A-11 2-133863-A-11 4-204618-A-11 4-182368-A-12 3-158476-A-12 3-145774-A-12; do echo "$n=$n"; done)
 du -sh *

@@ -1,0 +1,28 @@
+/* the panel before another go at a rift */
+#again-panel { display: flex; align-items: center; justify-content: center; z-index: 61; background: rgba(12, 8, 18, 0.6); padding: calc(8px + var(--st, 0px)) calc(10px + var(--sr, 0px)) calc(8px + var(--sb, 0px)) calc(10px + var(--sl, 0px)); }
+.again { width: min(460px, 100%); max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; animation: pagein 0.16s ease both; }
+.again-head { display: flex; align-items: center; gap: 12px; }
+.again-head canvas { image-rendering: pixelated; flex: none; }
+.again-sub { font-size: 14px; color: #d9cdb8; margin-top: 2px; }
+.again-best { display: flex; gap: 8px; }
+.again-cell { flex: 1; background: rgba(20, 15, 12, 0.35); padding: 7px 10px; }
+.again-label { font-size: 13px; color: #d9cdb8; }
+.again-value { font-size: 18px; color: #fff3da; }
+.again-cell.medal1 .again-value { color: #e3a071; } .again-cell.medal2 .again-value { color: #dfe6ee; } .again-cell.medal3 .again-value { color: #ffd560; }
+.again-text { font-size: 14px; line-height: 1.45; color: #efe6d6; margin: 0; }
+.again-hard { display: flex; flex-direction: column; gap: 6px; }
+.again-pick { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 5px 10px; text-align: left; font: inherit; color: #efe6d6; background: rgba(20, 15, 12, 0.35); border: 2px solid transparent; cursor: pointer; }
+.again-pick:hover { background: rgba(244, 234, 212, 0.12); }
+.again-pick:focus-visible { outline: 2px solid #fbe2a6; outline-offset: 1px; }
+.again-pick.on { border-color: #ffb765; background: rgba(255, 140, 70, 0.2); }
+.again-tick { flex: none; width: 20px; height: 20px; border: 2px solid #b9a98e; background: rgba(0, 0, 0, 0.3); }
+.again-pick.on .again-tick { border-color: #ffcf8a; background: #ff9a4d; box-shadow: inset 0 0 0 3px #3a1d10; }
+.again-what b { display: block; font-weight: normal; font-size: 15px; color: #fff3da; }
+.again-what small { font-size: 13px; color: #d9cdb8; }
+.again-pay { font-size: 14px; color: #ffcf8a; min-height: 1.3em; }
+@media (max-height: 430px) {
+  .again { width: min(720px, 100%); gap: 7px; }
+  .again-hard { flex-direction: row; } .again-pick { flex: 1; }
+  .again-head canvas { height: 34px; width: auto; }
+  .again-text { font-size: 13px; }
+}

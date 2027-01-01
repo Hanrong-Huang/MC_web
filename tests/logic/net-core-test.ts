@@ -74,7 +74,8 @@ const cell = (x: number, y: number, z: number, id: number, more: object = {}): C
 const invOf = (s: PlayerSave | null | undefined): unknown => (s?.inventory as { slots: unknown[] }).slots[0];
 
 // --- the table ---------------------------------------------------------------------------
-assert.equal(NEW_WORLD_GENV, GEN_VERSION, 'new servers must create worlds with the generator the client has');
+// (version 3 is the rifts' ground, which shared worlds do without until rifts work there)
+assert(NEW_WORLD_GENV <= GEN_VERSION, 'new servers must create worlds with a generator the client has');
 assert.equal(CY, 160, 'validate.ts assumes this world height');
 
 // a death cause travels as a text with values, so everyone reads it in their own language
@@ -137,7 +138,7 @@ assert.equal(unpackPose([1, 2, 3]), null);
   const a = new Peer(core, 'Alice');
   a.hello();
   const w = await a.wait('welcome');
-  assert(w.sid && w.wid === 'w1' && w.genV === GEN_VERSION && w.you === null && !w.admin && !w.boss);
+  assert(w.sid && w.wid === 'w1' && w.genV === NEW_WORLD_GENV && w.you === null && !w.admin && !w.boss);
   assert.equal(calls.pop(), 'here Alice', 'the directory hears who is in here');
   const old = new Peer(core, 'Zed'); old.send({ t: 'hello', v: 5, name: 'Zed' });
   assert(old.last('error')!.code === 'version' && /Reload/.test(old.last('error')!.msg as string) && !old.sock.open);
@@ -498,6 +499,105 @@ assert.equal(unpackPose([1, 2, 3]), null);
   assert.equal(msg(eve.last('error')!.msg), '你被 Nether 踢出了：{name} Welcome home.');
   await setLang('en', false);
   assert.equal(msg(eve.last('error')!.msg), 'You were kicked by Nether: {name} Welcome home.');
+}
+
+// --- friends in a rift together ---------------------------------------------------------
+{
+  const core = makeCore();
+  const [a, b, d, e, f] = [await join(core, 'Ada'), await join(core, 'Bo'), await join(core, 'Di'), await join(core, 'Ed'), await join(core, 'Flo')];
+  const gate = { t: 'rift', op: 'in', id: 'city', x: 100, z: -40, d: 'overworld' }, who = (p: Peer): string => p.last('rift')!.who.map((x) => x.name + (x.away ? '?' : '')).join();
+  a.pose(100, -40); b.pose(101, -40);
+  core.relay.put('1.1', a.c.id, { n: '1.1', k: 'cow', d: 'overworld', x: 100, y: 70, z: -40, yw: 0 });
+  a.send(gate); a.pose(100, -40, { rift: true });
+  assert.deepEqual([a.last('rift')!.lead, who(a)], [a.c.id, 'Ada']);
+  assert.equal(core.ents.get('1.1')!.owner, b.c.id, 'the cow outside goes to who is still there');
+  b.send({ ...gate, x: 120 }); d.send({ ...gate, x: 400 }); e.send({ ...gate, id: 'ink' });
+  assert.deepEqual([who(a), who(b), who(d), who(e)], ['Ada,Bo', 'Ada,Bo', 'Di', 'Ed'], 'the same gate, another place, another rift');
+  // what they tell one another goes to the room and nowhere else
+  for (const x of [a, b, d, e, f]) x.clear();
+  a.send({ t: 'rm', m: ['p', 1, 2] }); b.send({ t: 'rm', m: ['x'], to: a.c.id }); f.send({ t: 'rm', m: ['x'] }); a.send({ t: 'rm', m: 'text' }); a.send({ t: 'rm', m: ['y'.repeat(20_000)] });
+  assert.deepEqual(b.all('rm'), [{ t: 'rm', from: a.c.id, m: ['p', 1, 2] }]);
+  assert.deepEqual(a.all('rm'), [{ t: 'rm', from: b.c.id, m: ['x'] }]);
+  assert.equal(d.all('rm').length + e.all('rm').length + f.all('rm').length, 0);
+  // the leader's line drops: the next one leads at once, and goes on leading when they are back
+  a.drop(); assert.deepEqual([b.last('rift')!.lead, who(b)], [b.c.id, 'Bo,Ada?']);
+  const again = new Peer(core, 'Ada'); again.hello({ sid: a.c.sid });
+  assert.deepEqual([b.last('rift')!.lead, who(b), who(again)], [b.c.id, 'Bo,Ada', 'Bo,Ada']);
+  // full at four; shut once its boss is beaten, but for whoever was in there
+  f.send(gate); e.send(gate); d.send(gate);
+  assert.deepEqual([who(f), who(d)], ['Bo,Ada,Flo,Ed', 'Di'], 'a fifth opens a room of their own');
+  const n = b.last('rift')!.n;
+  again.send({ t: 'rift', op: 'shut' }); f.send({ t: 'rift', op: 'out' }); f.send({ ...gate, only: true });
+  assert.equal(f.last('rift')!.n, n, 'only the leader can shut it');
+  b.send({ t: 'rift', op: 'shut' }); d.send({ t: 'rift', op: 'out' }); f.send({ t: 'rift', op: 'out' }); f.send({ ...gate, only: true });
+  assert.deepEqual([f.last('rift')!.n, f.last('rift')!.who.length], [0, 0], 'nobody to join, and nothing opened');
+  b.send({ t: 'rift', op: 'out' }); b.send({ ...gate, back: n }); assert.equal(b.last('rift')!.n, n);
+  b.send({ t: 'bye' }); assert(!who(again).includes('Bo'));
+}
+// --- the homes behind the rifts ----------------------------------------------------------
+{
+  const disk = new Map<string, string>(); let writes = 0;
+  const core = makeCore(newWorld(5, 'survival'), { land: (k: string) => disk.get(k) });
+  // (an adapter: everything that changed is written down, homes and players together)
+  const write = (): void => { for (const k of core.lands.dirty) disk.set(k, core.lands.text(k)!); writes++; core.stored(); };
+  const a = await join(core, 'Ada'); a.pose(0, 0); a.clear();
+  const rest = (x: object = {}): string => JSON.stringify({ v: 1, ...x }), blob = 'QUJD';
+  const put = (m: object): void => { clock += 4000; a.send({ t: 'land', op: 'put', id: 'city', ...m }); };
+  const lands = (): Msg<'land'>[] => a.all('land');
+  a.send({ t: 'land', op: 'get', id: 'city' }); assert.deepEqual(lands(), [{ t: 'land', op: 'is', id: 'city', none: true }], 'none yet');
+  // a few new chunks can't go onto a home that isn't there
+  a.clear(); put({ n: 1, from: 0, set: { '0,0': blob }, rest: rest(), save: save(I.COAL, 1) }); assert.deepEqual(lands(), [{ t: 'land', op: 'no', id: 'city', n: 1, why: 'bad' }]); assert.equal(disk.size, 0);
+  // in two parts: nothing counts before the last, and then the bag comes with it
+  a.clear(); put({ n: 2, whole: true, set: { '0,0': blob } }); assert.equal(lands().length, 0);
+  put({ n: 2, whole: true, set: { '1,0': blob }, rest: rest({ a: 1 }), save: save(I.COAL, 9) });
+  assert.equal(lands().length, 0, 'not before it is on the disk'); write();
+  assert.deepEqual(lands(), [{ t: 'land', op: 'ok', id: 'city', n: 2 }]); assert.equal(writes, 1);
+  assert.deepEqual(JSON.parse(disk.get('Ada|city')!), { rest: rest({ a: 1 }), world: { '0,0': blob, '1,0': blob } });
+  assert.deepEqual(invOf(core.data.players.get('Ada')), { id: I.COAL, count: 9 });
+  // what is new goes onto it, and what is as the map again goes away
+  a.clear(); put({ n: 3, from: 2, set: { '2,0': 'QUJE' }, gone: ['0,0'], rest: rest({ a: 2 }), save: save(I.COAL, 4) }); write();
+  assert.deepEqual(JSON.parse(disk.get('Ada|city')!), { rest: rest({ a: 2 }), world: { '1,0': blob, '2,0': 'QUJE' } });
+  // one that was cut from a home we never got is refused, bag and all
+  a.clear(); put({ n: 9, from: 7, set: {}, rest: rest({ a: 3 }), save: save(I.COAL, 64) });
+  assert.deepEqual([lands()[0], invOf(core.data.players.get('Ada'))], [{ t: 'land', op: 'no', id: 'city', n: 9, why: 'bad' }, { id: I.COAL, count: 4 }]);
+  // nonsense and too much
+  for (const [m, why] of [[{ set: { x: blob } }, 'bad'], [{ set: { '0,0': '<b>' } }, 'bad'], [{ set: [] }, 'bad'], [{ rest: 5 }, 'bad'], [{ rest: '[]' }, 'bad'], [{ set: { '0,0': 'A'.repeat(200_000) } }, 'big'], [{ rest: `{"a":"${'x'.repeat(270_000)}"}` }, 'big']] as const) {
+    a.clear(); clock += 60_000; put({ n: 10, whole: true, rest: rest(), save: save(I.COAL, 64), ...m });
+    assert.equal((lands()[0] as { why?: string } | undefined)?.why, why, JSON.stringify(m).slice(0, 80));
+  }
+  assert.deepEqual(invOf(core.data.players.get('Ada')), { id: I.COAL, count: 4 }, 'and the bag stayed as it was');
+  // it is handed back in parts, to its owner alone, also by a server that was started again
+  a.drop(); clock += RESUME_MS + 1000; write();
+  const next = makeCore(newWorld(5, 'survival'), { land: (k: string) => disk.get(k) });
+  const b = await join(next, 'Ada'), c = await join(next, 'Bob'); b.clear(); c.clear();
+  b.send({ t: 'land', op: 'get', id: 'city' }); c.send({ t: 'land', op: 'get', id: 'city' });
+  assert.deepEqual(b.last('land'), { t: 'land', op: 'is', id: 'city', set: { '1,0': blob, '2,0': 'QUJE' }, rest: rest({ a: 2 }) });
+  assert.deepEqual(c.last('land'), { t: 'land', op: 'is', id: 'city', none: true });
+  // one nobody can read is never written over by a few chunks, and the player is told
+  disk.set('Bob|ink', '{"re'); c.clear(); c.send({ t: 'land', op: 'get', id: 'ink' }); assert.equal((c.last('land') as { bad?: boolean }).bad, true);
+}
+
+// --- abilities: what the others get to see ------------------------------------------------
+{
+  const tiny = at(3, 4, { over: true, unseen: true, size: 0.25 });
+  assert.deepEqual([unpackPose(packPose(tiny))!.over, unpackPose(packPose(tiny))!.unseen, unpackPose(packPose(tiny))!.size], [true, true, 0.25]);
+  assert.equal(packPose(at(3, 4)).length, 10, 'nothing more for everybody else');
+  assert.equal(unpackPose([...packPose(at(3, 4)), 9999])!.size, 3); assert.equal(unpackPose([...packPose(at(3, 4)), 'x'])!.size, undefined);
+  const core = makeCore(), a = await join(core, 'Ada'), b = await join(core, 'Bob'), far = await join(core, 'Cid');
+  a.pose(0, 0); b.pose(20, 0); far.pose(500, 0); for (const x of [a, b, far]) x.clear();
+  const fx = { k: 'able', a: 'ink', x: 0, y: 70, z: 0, v: [1, 0.5, 0, 8, 12] };
+  a.send({ t: 'fx', fx }); assert.deepEqual(b.all('fx'), [{ t: 'fx', from: a.c.id, fx }]); assert.equal(far.all('fx').length + a.all('fx').length, 0);
+  for (const bad of [{ a: 'x<' }, { v: ['1'] }, { v: Array(61).fill(0) }, { v: undefined }, { x: null }]) a.send({ t: 'fx', fx: { ...fx, ...bad } });
+  assert.equal(b.all('fx').length, 1, 'nothing else passes');
+}
+
+// --- to a gate by the map ----------------------------------------------------------------
+{
+  const core = makeCore(), a = await join(core, 'Ada');
+  const pulled = (): number => a.all('cmd').filter((m) => (m.a as { do: string }).do === 'teleport').length;
+  a.pose(0, 0); clock += 31_000; a.pose(1, 0); clock += 200; a.pose(900, 0); assert.equal(pulled(), 1, 'a hop like that is not walked');
+  clock += 2000; a.send({ t: 'rift', op: 'trip' }); a.pose(900, 0); assert.equal(pulled(), 1); assert.equal(core.placeOf(a.c)!.x, 900);
+  clock += 13_000; a.pose(901, 0); clock += 200; a.send({ t: 'rift', op: 'trip' }); a.pose(0, 0); assert.equal(pulled(), 2, 'not twice in a row');
 }
 console.log('net core tests passed');
 process.exit(0);

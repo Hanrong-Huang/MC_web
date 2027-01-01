@@ -10,7 +10,7 @@ import path from 'node:path';
 const PORT = +(process.env.PORT ?? 5231);
 const DIR = process.env.SHOT_DIR ?? process.cwd();
 const SHOTS = !process.env.NO_SHOTS;
-const server = await createServer({ root: process.cwd(), server: { port: PORT, strictPort: true, watch: { ignored: ['**/.claude/**'] } }, logLevel: 'warn' });
+const server = await createServer({ root: process.cwd(), server: { port: PORT, strictPort: true, watch: { ignored: ['**/.*/**'] } }, logLevel: 'warn' });
 await server.listen();
 const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });

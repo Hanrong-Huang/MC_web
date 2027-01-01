@@ -29,6 +29,8 @@ export interface MeshJob {
   redstonePower: [string, number][];
   waterLevels: [string, number][];
   lavaLevels: [string, number][];
+  /** World.split */
+  split?: number;
 }
 
 type Rects = Record<string, { u0: number; v0: number; u1: number; v1: number }>;
@@ -85,7 +87,7 @@ function makeWorld(job: MeshJob): MeshWorld {
   const fluid = (m: Map<string, number>, _f: number, wx: number, y: number, wz: number) =>
     m.get(`${wx},${y},${wz}`) ?? 0;
   return {
-    getChunk,
+    getChunk, split: job.split,
     getBlockForMesh: getBlock,
     waterLevel: (wx, y, wz) => fluid(waterLevels, B.WATER, wx, y, wz),
     lavaLevel: (wx, y, wz) => fluid(lavaLevels, B.LAVA, wx, y, wz),

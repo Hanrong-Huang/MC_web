@@ -6,6 +6,7 @@
 // hand, previews in menus) keep THREE's lights.
 
 import * as THREE from 'three';
+import { PET_GLOW_GLSL } from '../pets/glow';
 import { ENV, SKY_GLSL, FOG_GLSL, TONE_GLSL, SHADOW_GLSL, VOLUME_GLSL, LIGHT_UNIFORMS_GLSL, TINT_GLSL } from './Env';
 
 let done = false;
@@ -41,6 +42,7 @@ ${TINT_GLSL}
 #endif
 ${SKY_GLSL}
 ${FOG_GLSL}
+${PET_GLOW_GLSL}
 #endif
 void main() {`);
   v = swap(v, '#include <fog_vertex>', /* glsl */ `
@@ -53,7 +55,7 @@ void main() {`);
     wp4 = modelMatrix * wp4;
     vWp = wp4.xyz;
     // light a little above the feet, so nothing darkens where it meets the floor
-    vVol = volLight(wp4.xyz + vec3(0.0, 0.35, 0.0));
+    vVol = volLight(wp4.xyz + vec3(0.0, 0.35, 0.0)); vVol.y = petGlow(vVol.y, wp4.xyz);
     #ifndef LITE
       vBlk = blockColor(wp4.xyz + vec3(0.0, 0.35, 0.0), mix(uTorchCol, uSoulCol, vVol.z));
     #endif

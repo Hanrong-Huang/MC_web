@@ -1,0 +1,55 @@
+// The tide lands (the Nether of version-3 worlds): block and item ids, and the
+// heights of the tide. No imports: the workers and Blocks.ts read this.
+
+export const N = {
+  /** the lava sea's own cells: lava while the tide stands over them, air when it
+   *  is out. World.getBlock says which; nothing else needs to know (see tide.ts) */
+  TIDE: 700,
+  /** marks the high-water line; build above it */
+  SHORE_STONE: 701,
+  CINDERSTONE: 702,
+  /** five notes, low to high */
+  GLASS_0: 703, GLASS_1: 704, GLASS_2: 705, GLASS_3: 706, GLASS_4: 707,
+  TIDE_GLASS_ORE: 708,
+  HEARTHWOOD: 709,
+  HEARTH_CROWN: 710,
+  /** a chimney tree's mouth: its breath lifts you */
+  HEARTH_VENT: 711,
+  GLOWMOSS: 712,
+  /** a thin skin on lava: run over it, don't stop */
+  CRUST: 713,
+  GIANT_BONE: 714,
+  GLASS_SAND: 715,
+  GLOWCAP: 716,
+  /** lava running upwards */
+  UPFLOW: 717,
+  ASH_SOIL: 718,
+  FORGE_BRICK: 719,
+  EMBERGRASS: 720,
+  TIDE_GLASS_BLOCK: 721,
+  HEARTH_SOIL: 722,
+  /** columns of black rock at the cliffs */
+  COLUMN_ROCK: 723,
+  /** struck by a charging Hornstove, a pillar shows what is inside */
+  GLASS_CRACKED: 724,
+  CINDER_QUARTZ: 725, CINDER_GOLD: 726,
+
+  TIDE_GLASS: 740,
+  TIDE_CLOCK: 741,
+  GLASS_BOW: 742,
+  MOLTEN_CLOAK: 743,
+  MOLTEN_SCALE: 744,
+} as const;
+
+/** The highest cell the sea fills at low and at high tide. */
+export const LOW_Y = 28, HIGH_Y = 40;
+/** Where the surface is drawn then. */
+export const LOW_LEVEL = LOW_Y + 0.9, HIGH_LEVEL = HIGH_Y + 0.9;
+/** The first height that stays dry (the shore stones lie just under it). */
+export const DRY_Y = HIGH_Y + 1;
+
+export type Place = 'glass' | 'hearth' | 'glowmoss' | 'bone' | 'upflow';
+export const PLACES: readonly Place[] = ['glass', 'hearth', 'glowmoss', 'bone', 'upflow'];
+export const PLACE_NAMES: Record<Place, string> = {
+  glass: 'Glass Waste', hearth: 'Hearthwood', glowmoss: 'Glowmoss Sea', bone: 'Bone Valley', upflow: 'Upflow Cliffs',
+};

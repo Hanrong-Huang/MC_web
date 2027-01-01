@@ -13,7 +13,7 @@ export type NetherWeights = Record<NetherBiome, number>;
 export const NETHER_BIOMES: NetherBiome[] = ['wastes', 'crimson', 'warped', 'soul', 'basalt'];
 
 /** Per-biome air: haze colour + depth, ambient floor, lava-glow tint and strength, heat haze. */
-interface Air { fog: THREE.Color; ambient: THREE.Color; glow: THREE.Color; glowK: number; near: number; far: number; heat: number; tint: string }
+export interface Air { fog: THREE.Color; ambient: THREE.Color; glow: THREE.Color; glowK: number; near: number; far: number; heat: number; tint: string }
 const AIR: Record<NetherBiome, Air> = {
   // a smoky red cavern
   wastes: { fog: new THREE.Color(0x5a2016), ambient: new THREE.Color(0.2, 0.125, 0.095), glow: new THREE.Color(1.0, 0.36, 0.1), glowK: 0.85, near: 20, far: 104, heat: 1, tint: 'rgba(110,18,8,0.5)' },
@@ -37,6 +37,8 @@ interface AtmoWorld {
 
 export class NetherAtmosphere {
   /** smoothed weights (sum 1) */
+  /** the places' air (the tide lands bring their own) */
+  air = AIR;
   readonly w: NetherWeights = { wastes: 1, crimson: 0, warped: 0, soul: 0, basalt: 0 };
   private target: NetherWeights = { wastes: 1, crimson: 0, warped: 0, soul: 0, basalt: 0 };
   private sampleT = 0;
@@ -71,7 +73,7 @@ export class NetherAtmosphere {
     for (const b of NETHER_BIOMES) {
       const k = this.w[b];
       if (k <= 0.0001) continue;
-      const a = AIR[b];
+      const a = this.air[b];
       out.fog.add(this.tc.copy(a.fog).multiplyScalar(k));
       out.ambient.add(this.tc.copy(a.ambient).multiplyScalar(k));
       out.glow.add(this.tc.copy(a.glow).multiplyScalar(k));
@@ -80,7 +82,7 @@ export class NetherAtmosphere {
   }
 
   /** CSS vignette colour for the screen-edge tint (dominant biome). */
-  vignette(): string { return AIR[this.dominant()].tint; }
+  vignette(): string { return this.air[this.dominant()].tint; }
 
   private ids(): Map<number, NetherBiome> {
     if (this.byId) return this.byId;

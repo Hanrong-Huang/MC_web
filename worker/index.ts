@@ -200,7 +200,7 @@ export class World extends DurableObject<Env> {
   /** Read the world, or start it when nobody has been here before. */
   private load(w: OpenWorld): WorldCore {
     const sql = this.ctx.storage.sql;
-    for (const t of ['meta', 'boxes', 'players', 'people', 'vehicles']) table(sql, t);
+    for (const t of ['meta', 'boxes', 'players', 'people', 'vehicles', 'lands']) table(sql, t);
     const rows = <T>(name: string): Map<string, T> => {
       const out = new Map<string, T>();
       for (const r of sql.exec<{ k: string; v: string }>(`SELECT k, v FROM ${name}`)) out.set(r.k, JSON.parse(r.v) as T);
@@ -216,7 +216,9 @@ export class World extends DurableObject<Env> {
     const away = num(this.env.AWAY_MINUTES, 20);
     const dir = directory(this.env), id = w.id;
     const core = new WorldCore(data, {
-      id, world: w.name, maxPlayers: w.max, maxCells: MAX_CELLS, ...(away ? { awayMs: away * 60_000 } : {}),
+      id, world: w.name, maxPlayers: w.max, maxCells: MAX_CELLS,
+      // (a home is read when its owner asks for it, not with the world)
+      land: (key) => sql.exec<{ v: string }>('SELECT v FROM lands WHERE k = ?', key).toArray()[0]?.v, ...(away ? { awayMs: away * 60_000 } : {}),
       host: {
         presence: (names) => { this.ctx.waitUntil(dir.presence(id, names).catch((err: unknown) => console.error('presence', err))); },
         passwd: (name, old, pw, ip) => dir.passwd(name, old, pw, ip),
@@ -251,6 +253,7 @@ export class World extends DurableObject<Env> {
         save('players', core.dirtyPlayers, w.players);
         save('people', core.dirtyPeople, w.people);
         save('vehicles', core.dirtyVehicles, w.vehicles);
+        for (const k of core.lands.dirty) { const v = core.lands.text(k); if (v) keep(sql, 'lands', k, v); }
       });
     } catch (err) {
       // (say the day's free writes are used up) nothing is lost while this

@@ -18,6 +18,7 @@ import type { SampledInst } from '../AudioSamples';
 import { CHASE } from './chase';
 import type { Desk } from './Desk';
 import type { SfxName } from './Foley';
+import type { Guest } from './Guest';
 import { Habitat } from './Habitat';
 import { NONE } from './Instruments';
 import { LayerPlayer } from './Layers';
@@ -78,6 +79,8 @@ export abstract class Director extends Habitat {
   private battle_: LayerPlayer | null = null;
   protected energy = 0.35;            // how much is going on, 0..1: fills a piece out or thins it
   protected paused = false;
+  protected guest: Guest | null = null; // a place with sound of its own (Guest.ts)
+  protected parting: Guest[] = [];      // left, still ringing out
 
   protected duck(depth: number, hold: number, release = 1.8): void { this.desk?.duck(depth, hold, release); }
   protected abstract musicAllowed(): boolean;
@@ -157,6 +160,30 @@ export abstract class Director extends Habitat {
     return true;
   }
 
+  /** A guest is moving in: everything here fades and stays quiet. Or it has
+   *  moved out: read the scene afresh and start again after a breath. */
+  protected stepAside(on: boolean, fade: number): void {
+    const ctx = this.ctx;
+    this.next = null;
+    this.threat = 0;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    if (!on) {
+      this.scenes = null;
+      if (this.musicMode === 'game') this.nextPieceAt = now + rand(5, 9);
+      return;
+    }
+    this.fadePiece(fade);
+    for (const q of this.old) {
+      q.out.gain.cancelScheduledValues(now);
+      q.out.gain.setValueAtTime(q.out.gain.value, now);
+      q.out.gain.linearRampToValueAtTime(0, now + fade);
+      q.end = Math.min(q.end, now + fade + 0.15);
+    }
+    this.chase?.stop(fade);
+    this.battle_?.stop(fade);
+  }
+
   /** What the harp, the horns and the rest need to be sampled when they're wanted. */
   protected want(insts: Iterable<Inst>): void { void this.samples?.need(insts); }
 
@@ -193,7 +220,9 @@ export abstract class Director extends Habitat {
     this.battle_?.pump(now, ahead);
     this.pumpChase(now, ahead);
     const p = this.piece;
-    if (now > this.tidyAt) { this.tidyAt = now + 10; this.samples?.tidy(p?.uses ?? NONE); }
+    if (now > this.tidyAt) { this.tidyAt = now + 10; this.samples?.tidy(this.guest?.uses ?? p?.uses ?? NONE); }
+    if (this.parting.length) this.parting = this.parting.filter((g) => g.pump(now, ahead, this.paused));
+    if (this.guest) { this.guest.pump(now, ahead, this.paused); return; }
     if (p) {
       this.schedule(p, now, now + ahead);
       if (now > p.end) {
@@ -409,7 +438,7 @@ export abstract class Director extends Habitat {
    *  Sits in the scale of whatever is playing and ducks it while it sounds. */
   playStinger(kind: StingerKind, gap = 240): boolean {
     const ctx = this.ctx;
-    if (!ctx || !this.musicBus || !this.musicAllowed()) return false;
+    if (!ctx || !this.musicBus || !this.musicAllowed() || this.guest) return false;
     const now = ctx.currentTime;
     const urgent = kind === 'death' || kind === 'survived';
     if (this.inDanger() && !urgent) return false;
@@ -456,7 +485,7 @@ export abstract class Director extends Habitat {
       this.playStinger('death', 6);
     }
   }
-  protected override songKey(): number { return this.piece?.tonic ?? 53; }
+  protected override songKey(): number { return this.guest?.key ?? this.piece?.tonic ?? 53; }
 
   // ---- danger ------------------------------------------------------------------------------------
 
@@ -521,6 +550,7 @@ export abstract class Director extends Habitat {
 
   /** The music's share of ambientTick. */
   protected directMusic(dt: number, now: number): void {
+    if (this.guest) return;
     this.follow(now);
     const sc = this.scene;
     // dawn and dusk on the surface

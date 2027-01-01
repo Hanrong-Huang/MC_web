@@ -28,10 +28,6 @@ const play: Record<string, string> = {
   'Your things lie where you fell and vanish five minutes after you get near. A bed sets where you wake up.': '你的东西掉在倒下的地方，靠近后五分钟就会消失。睡过床，下次就在床边醒来。',
   'Jump off something high and tap jump again while falling to spread the glider.': '从高处跳下，下落时再点一次跳跃，展开滑翔翼。',
   'Jump off something high and press {jump} again while falling to spread the glider.': '从高处跳下，下落时再按一次{jump}，展开滑翔翼。',
-  'Tap with the Mob Catcher in hand to throw it at a monster. A hit catches it.': '拿着精灵球点击屏幕，朝怪物扔过去，打中就能收服。',
-  'Right-click with the Mob Catcher in hand to throw it at a monster. A hit catches it.': '拿着精灵球按右键，朝怪物扔过去，打中就能收服。',
-  'There is a monster in that orb. Tap to let it out: it will fight for you.': '这个球里装着怪物。点击屏幕放它出来，它会为你战斗。',
-  'There is a monster in that orb. Right-click to let it out: it will fight for you.': '这个球里装着怪物。按右键放它出来，它会为你战斗。',
   'Tap your companion to make it stay or follow. Its favourite food heals it.': '点击你的伙伴，让它留下或跟着你。喂它爱吃的东西能回血。',
   'Right-click your companion to make it stay or follow. Its favourite food heals it.': '右键点击你的伙伴，让它留下或跟着你。喂它爱吃的东西能回血。',
   'Tap jump twice to fly. The bag holds every block there is.': '连点两下跳跃就能飞。背包里有所有方块。',
@@ -39,8 +35,6 @@ const play: Record<string, string> = {
 
   // the line under an item's name
   'tap': '点击', 'right-click': '右键点击', 'hold': '按住', 'hold right-click': '按住右键',
-  '{use} to throw it at a hostile mob': '{use}就能扔向怪物',
-  '{use} to release your pet': '{use}就能放出你的宠物',
   'carry it to show heading on the minimap': '带在身上，小地图会显示方向',
   'carry it to show world time': '带在身上就能看到时间',
   '{hold} to draw, let go to shoot; needs arrows': '{hold}拉弓，松开射箭，需要箭',
@@ -106,11 +100,8 @@ const play: Record<string, string> = {
   'Poisoned': '中毒身亡',
 
   // creatures
-  'Captured {mob}!': '收服了{mob}！',
   'Recalled {mob}': '收回了{mob}',
-  'Released {mob} — it will fight for you': '放出了{mob}，它会为你战斗',
   'Your {mob} was slain': '你的{mob}倒下了',
-  'Catchers only work on hostile mobs': '精灵球只能收服怪物',
   'Someone else is using that': '有人正在用',
   'Mounted — {keys} to ride, {jump} to jump, {sneak} to dismount': '骑上了：{keys}移动，{jump}跳跃，{sneak}下来',
   'Mounted — push the stick to ride; the sneak button gets you off': '骑上了：推摇杆移动，按潜行按钮下来',
@@ -204,7 +195,7 @@ const play: Record<string, string> = {
   'Movement': '移动', 'Gameplay': '游戏', 'Screens': '界面',
   'Walk Forwards': '向前走', 'Walk Backwards': '向后走', 'Strafe Left': '向左走', 'Strafe Right': '向右走', 'Jump': '跳跃', 'Sneak': '潜行', 'Sprint': '疾跑',
   'Toggle Flight': '切换飞行', 'Drop Selected Item': '丢弃手中物品', 'Open Chat': '打开聊天', 'List Players': '玩家列表', 'Open Inventory': '打开背包',
-  'Advancements': '进度', 'Controls Help': '操作说明',
+  'Controls Help': '操作说明',
   'Not bound': '未设置', 'Space##key': '空格键', 'Num {key}': '小键盘{key}',
   'Up Arrow': '↑', 'Down Arrow': '↓', 'Left Arrow': '←', 'Right Arrow': '→',
 
@@ -238,7 +229,7 @@ const play: Record<string, string> = {
   'Survivor': '幸存者', 'Live through a full night': '活着度过一整夜',
   'Catch of the Day': '今日渔获', 'Reel in a fish with a fishing rod': '用钓鱼竿钓上一条鱼',
   'Best Friends Forever': '永远的好朋友', 'Tame a wolf with bones': '用骨头驯服一只狼',
-  'Monster Wrangler': '收服大师', 'Capture a hostile mob with a mob catcher': '用精灵球收服一只怪物',
+  'Monster Wrangler': '收服大师',
   'What a Deal!': '真划算！', 'Trade with a villager': '和村民交易一次',
   'Civilization': '人间烟火', 'Discover a village': '发现一座村庄',
   "Isn't It Iron Pick": '铁镐在手', 'Craft an iron pickaxe': '做一把铁镐',
