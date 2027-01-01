@@ -880,7 +880,7 @@ html.touch-ui #hotbar .hotbar-slot { width: 44px; height: 46px; }
 html.touch-ui #hotbar .hotbar-slot > canvas { width: 34px; height: 34px; }
 .hotbar-more { display: none; }
 html.touch-ui .hotbar-more {
-  display: flex; position: absolute; right: 0; bottom: calc(100% + 18px); width: 60px; height: 56px; align-items: center; justify-content: center;
+  display: flex; position: absolute; right: 0; bottom: calc(100% + 1px); width: 60px; height: 56px; align-items: center; justify-content: center;
   pointer-events: auto; touch-action: none; border: 8px solid transparent; border-image: var(--f-touch) 16 fill / 8px;
 }
 html.touch-ui.lefty .hotbar-more { right: auto; left: 0; }
