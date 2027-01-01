@@ -33,17 +33,20 @@ function emptyVolume(): THREE.Data3DTexture {
   return t;
 }
 
+/** the painted sky (gfx/Sky), for whatever mirrors it */
+export const SKY_PAGE: U<THREE.Texture | null> = { value: null };
+
 export const ENV = {
   // --- sky -------------------------------------------------------------------
   uZenith: col(), uHorizon: col(),
   /** the sky's tones, overhead to horizon (gfx/Palette) */
   uRamp: { value: share(Array.from({ length: 8 }, () => new THREE.Color())) } as U<THREE.Color[]>,
-  /** tones the far side lags, tones gained round the sun, land haze warmed by the sun */
+  /** tones the far side lags, tones gained round the sun, land haze warmed by the sun, glow in the air */
   uRampP: v4(0, 0, 0, 0),
   uFarLand: col(0.5, 0.6, 0.6), uFarSea: col(0.5, 0.6, 0.6),
   uSunDir: v3(1, 0, 0),
   uGlow: col(1, 0.4, 0.15),   // near the low sun
-    uMistCol: col(0.7, 0.75, 0.8),
+  uMistCol: col(0.7, 0.75, 0.8),
   uFlatCol: col(), uFlatTop: col(), uFlatLow: col(), // under water / Nether: middle, up, down
   /** sun glow, flat (1 = no sky), mist on the horizon, dusk band */
   uSkyP: v4(),
@@ -99,6 +102,7 @@ uniform vec3 uHorizon;
 uniform vec3 uRamp[8];
 uniform vec4 uRampP;
 uniform vec3 uSunDir;
+uniform vec3 uGlow;
 uniform vec3 uMistCol;
 uniform vec3 uFlatCol;
 uniform vec3 uFlatTop;
@@ -111,20 +115,29 @@ float skyTone(vec3 d) {
   float s = max(dot(d, uSunDir), 0.0), s2 = s * s, s8 = s2 * s2 * s2 * s2;
   return clamp(7.0 * q * sqrt(q) - uRampP.x * (1.0 - side) + uRampP.y * s8 * s8, 0.0, 7.0);
 }
+// the light the air throws about round the sun: wide and faint, then closer and brighter,
+// spread out along the horizon where there is more air to look through
+vec3 sunGlow(vec3 c, vec3 d) {
+  float s = max(dot(d, uSunDir), 0.0), s2 = s * s, s4 = s2 * s2, s8 = s4 * s4, s32 = s8 * s8 * s8 * s8;
+  return mix(c, uGlow, min(uRampP.w * (s2 * 0.1 + s4 * 0.16 + s8 * 0.34 + s32 * 0.4) * (1.0 - 0.6 * clamp(d.y * 1.4, 0.0, 1.0)), 0.9));
+}
 vec3 skyColor(vec3 d) {
   if (uSkyP.y > 0.999) return mix(uFlatCol, d.y > 0.0 ? uFlatTop : uFlatLow, smoothstep(0.0, 0.95, abs(d.y)));
   float t = skyTone(d), k = min(floor(t), 6.0);
-  vec3 c = mix(uRamp[int(k)], uRamp[int(k) + 1], t - k);
+  vec3 c = sunGlow(mix(uRamp[int(k)], uRamp[int(k) + 1], t - k), d);
   c = mix(c, uMistCol, uSkyP.z * (1.0 - smoothstep(0.0, 0.32, d.y)));
   if (uSkyP.y > 0.0) c = mix(c, mix(uFlatCol, d.y > 0.0 ? uFlatTop : uFlatLow, smoothstep(0.0, 0.95, abs(d.y))), uSkyP.y);
   return c;
 }
-// what the land (or the sea) turns into with distance: the tone of the nearest hills
+// what the land (or the sea) turns into with distance: pale air along the horizon,
+// clearing upward into the tone of the far hills, lit through from the sun's side
 vec3 farColor(vec3 d, vec3 tone) {
   if (uSkyP.y > 0.0) return skyColor(d);
+  float k = d.y > 0.0 ? min(d.y * 2.8, 1.0) : min(-d.y * 2.2, 1.0);
+  vec3 c = mix(mix(tone, uRamp[6], 0.5), tone, k * (2.0 - k));
   float s = max(dot(d, uSunDir), 0.0), s2 = s * s;
-  vec3 c = mix(tone, uRamp[6], uRampP.z * s2 * s2);
-  return mix(c, uMistCol, uSkyP.z * 0.8);
+  c = mix(c, uRamp[6], uRampP.z * s2 * s2 * (1.0 - 0.5 * k));
+  return mix(sunGlow(c, d), uMistCol, uSkyP.z * 0.8);
 }
 `;
 
@@ -146,6 +159,7 @@ vec4 fogOf(vec3 wp, vec3 tone) {
     a = 1.0 - (1.0 - a) * (1.0 - m);
   }
   if (a <= 0.002) return vec4(0.0);
+  if (uSkyP.y <= 0.0) a *= 0.9; // (in the open even the furthest keeps a little of its own light and shade)
   vec3 c = farColor(toV / max(length(toV), 0.001), tone);
   return vec4(mix(c, vec3(0.012, 0.011, 0.014), uMist.w), a); // deep in a cave the distance is dark
 }

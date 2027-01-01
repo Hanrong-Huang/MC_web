@@ -1,4 +1,5 @@
 // Water shading, split out of the renderer.
+import { HIGH, LOW, ROOM } from './SkyPage';
 import { SKY_GLSL, FOG_GLSL, TONE_GLSL, SHADOW_GLSL } from './Env';
 import { CAUSTIC_GLSL, WOBBLE_GLSL, DITHER_GLSL, SOUND_GLSL } from './TerrainShader';
 
@@ -62,6 +63,7 @@ void main() {
 
 export const WATER_FRAG = /* glsl */ `
 uniform sampler2D map;
+uniform sampler2D uSkyPage;
 uniform vec4 uStillRect;
 uniform vec4 uFlowRect;
 uniform float uWaterLum;
@@ -112,24 +114,20 @@ float tileLumG(vec4 r, vec2 p, vec2 gx, vec2 gy) {
   return dot(c, vec3(0.2126, 0.7152, 0.0722)) / uWaterLum;
 }
 float tileLum(vec4 r, vec2 p) { return tileLumG(r, p, dFdx(p), dFdy(p)); }
-const vec3 SHALLOW0 = vec3(0.1, 0.33, 0.36);
-const vec3 DEEP0 = vec3(0.012, 0.075, 0.125);
-const vec3 FOAM = vec3(0.9, 0.9, 0.82);
+const vec3 SHALLOW0 = vec3(0.06, 0.34, 0.46);
+const vec3 DEEP0 = vec3(0.01, 0.062, 0.17);
+const vec3 FOAM = vec3(0.9, 0.93, 0.92);
 void main() {
   if (uFade < 0.999 && bayer4(gl_FragCoord.xy) >= uFade) discard;
   float t = uTime;
   float kind = vFlow.z;
-  vec3 SHALLOW = mix(mix(mix(SHALLOW0, vec3(0.13, 0.44, 0.42), vClimate.x), vec3(0.08, 0.22, 0.34), vClimate.y),
+  vec3 SHALLOW = mix(mix(mix(SHALLOW0, vec3(0.07, 0.5, 0.56), vClimate.x), vec3(0.05, 0.21, 0.46), vClimate.y),
     vec3(0.17, 0.22, 0.13), vClimate.z * 0.85);
-  vec3 DEEP = mix(mix(mix(DEEP0, vec3(0.016, 0.11, 0.17), vClimate.x), vec3(0.014, 0.045, 0.115), vClimate.y),
+  vec3 DEEP = mix(mix(mix(DEEP0, vec3(0.012, 0.1, 0.24), vClimate.x), vec3(0.012, 0.03, 0.14), vClimate.y),
     vec3(0.03, 0.05, 0.03), vClimate.z * 0.85);
   vec3 toCam = cameraPosition - vWorld;
   float dist = length(toCam);
-  // the surface in square cells, as fine as the blocks' texels near by and coarser
-  // further off, so they never get smaller than a pixel
-  float fine = exp2(4.0 - floor(clamp(log2(max(dist, 1.0) / 11.0), 0.0, 3.0)));
-  vec2 pc = floor(vWorld.xz * fine), p = kind < 0.5 ? (pc + 0.5) / fine : vWorld.xz;
-  float th = bayer4(mod(pc, 4.0));
+  vec2 p = vWorld.xz;
   vec3 v = toCam / dist;
   vec3 light = max(vLight.x * uSkyLight + vLight.y * uTorchCol * (1.0 - 0.6 * vLight.x * uLightP.x), uAmbient);
   float sun = 1.0;
@@ -198,7 +196,6 @@ void main() {
   // --- body colour: depth-graded, lit, caustic sparkle in the shallows ------
   float depth = vDS.x;
   float dk = 1.0 - exp(-depth * 0.34);
-  if (kind < 0.5) dk = mix(dk, floor(dk * 5.0 + th) / 5.0, 0.8);
   vec3 body = mix(SHALLOW, DEEP, dk) * light * mix(0.8, 1.25, clamp(detail - 0.3, 0.0, 1.0));
 #ifdef LITE
   if (kind < 0.5) body *= 1.0 + 0.12 * (1.0 - dk);
@@ -232,8 +229,15 @@ void main() {
     if (kind > 0.5) F *= 0.35;
     vec3 r = reflect(-v, n);
     r.y = abs(r.y);
-    // the sky's tones, stitched like the sky itself
-    vec3 refl = uSkyP.y > 0.0 ? skyColor(r) : uRamp[int(min(floor(skyTone(r) + th), 7.0))];
+    vec3 refl = skyColor(r);
+#ifndef LITE
+    // the sky as it stands painted: clouds, far hills and the sun's own glow
+    if (uSkyP.y <= 0.0 && uFancy > 0.5) {
+      float ry = clamp(r.y, 0.004, 0.97);
+      vec4 pg = textureLod(uSkyPage, vec2(atan(r.z, r.x) * 0.15915494, (0.5 * log((1.0 + ry) / (1.0 - ry)) + ${(-LOW).toFixed(1)}) * ${(1 / (HIGH - LOW)).toFixed(6)}), 0.0);
+      refl = mix(refl, pg.rgb * pg.rgb * ${ROOM}, 0.8);
+    }
+#endif
     // under an overhang or deep in a cave the sky isn't there to reflect
     refl = mix(body * 0.6, refl, skyVis);
     col = mix(body, refl, F);

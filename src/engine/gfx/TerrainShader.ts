@@ -49,13 +49,13 @@ export const DITHER_GLSL = /* glsl */ `
 float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
 float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
 // Light laid down in tones, like the title's sky and the glow round its fire: each
-// texel of a block takes one tone or the next, so shade, corners and lamplight end
-// in stitches instead of a smooth blur. Fades out where texels get small.
+// texel of a block leans to one tone or the next, just enough to give a soft shade the
+// grain of the texels it falls on. Fades out where texels get small.
 vec3 toned(vec3 light, vec2 texel, float far) {
   // (even steps of a seventh, so the dark is stitched as finely as the day)
   float l = log2(max(max(light.r, max(light.g, light.b)), 0.004)) * 5.2, f = floor(l);
   float q = f + step(1.0 - bayer4(mod(texel, 4.0)), clamp((l - f - 0.5) * 1.5 + 0.5, 0.0, 0.999));
-  return light * exp2((q - l) / 5.2 * 0.8 * (1.0 - smoothstep(14.0, 34.0, far)));
+  return light * exp2((q - l) / 5.2 * 0.3 * (1.0 - smoothstep(10.0, 24.0, far)));
 }
 `;
 
@@ -196,7 +196,11 @@ void main() {
     float th = max(dot(toV, uKeyDir) / max(dist, 0.001), 0.0);
     nl += th * th * th * uLightP.w * (1.0 - lava);
   }
-  float ao = mix(1.0, k, 0.55);
+  float ao = mix(1.0, k, 0.68);
+  // the shadows of clouds wander over the land, soft-edged and wide
+  vec2 cw = wp.xz + vec2(uTime * 1.3, uTime * 0.5);
+  float cs = sin(cw.x * 0.043 + sin(cw.y * 0.031) * 1.7) + sin(cw.y * 0.052 - cw.x * 0.017 + 2.1) + 0.5 * sin((cw.x + cw.y) * 0.13);
+  nl *= 1.0 - 0.5 * uLightP.w * smoothstep(0.35, 1.5, cs);
   vKey = vec3(nl * ao * smoothstep(0.06, 0.3, sky), nl * ao * smoothstep(0.3, 0.92, sky), length(toV.xz));
 
   // sky fill: cooler and brighter from above, warm bounce from below; the two

@@ -15,7 +15,7 @@ import { buildOrbRig, disposeOrb, fitFigurine, orbSkin, ORB_GLOW, ORB_IDLE_GLOW,
 import { isOrb } from './pets/items';
 import { MobModels } from './MobModels';
 import type { MobKind } from './EntityManager';
-import { ENV } from './gfx/Env';
+import { ENV, SKY_PAGE } from './gfx/Env';
 import { CHUNK_VERT, CHUNK_FRAG } from './gfx/TerrainShader';
 import { WATER_VERT, WATER_FRAG } from './gfx/WaterShader';
 import { Sky } from './gfx/Sky';
@@ -512,7 +512,7 @@ export class Renderer {
   private makeWaterMaterial(): THREE.ShaderMaterial {
     const mat = new THREE.ShaderMaterial({
       uniforms: {
-        ...this.env,
+        ...this.env, uSkyPage: SKY_PAGE,
         map: { value: this.atlas.texture },
         uFade: { value: 1 },
         uStillRect: { value: new THREE.Vector4() },
@@ -832,8 +832,10 @@ export class Renderer {
   private farColorCPU(d: THREE.Vector3, out: THREE.Color): THREE.Color {
     const e = this.env, p = e.uSkyP.value;
     if (p.y > 0) return out.copy(e.uFlatCol.value);
-    const s2 = Math.max(0, d.dot(e.uSunDir.value)) ** 2;
-    return out.copy(e.uFarLand.value).lerp(e.uRamp.value[6], e.uRampP.value.z * s2 * s2).lerp(e.uMistCol.value, p.z * 0.8);
+    const s = Math.max(0, d.dot(e.uSunDir.value)), s2 = s * s, s8 = s2 ** 4, r = e.uRampP.value;
+    const k = Math.min(Math.abs(d.y) * (d.y > 0 ? 2.8 : 2.2), 1), up = k * (2 - k);
+    return out.copy(e.uFarLand.value).lerp(e.uRamp.value[6], 0.5 * (1 - up)).lerp(e.uRamp.value[6], r.z * s2 * s2 * (1 - 0.5 * k))
+      .lerp(e.uGlow.value, Math.min(r.w * (s2 * 0.1 + s2 * s2 * 0.16 + s8 * 0.34 + s8 ** 4 * 0.4) * (1 - 0.6 * Math.min(1, Math.max(0, d.y * 1.4))), 0.9)).lerp(e.uMistCol.value, p.z * 0.8);
   }
 
   /** Light the hand like the place it is in: sky fill, sun or moon from its
@@ -1345,6 +1347,7 @@ export class Renderer {
     const gl = this.three;
     gl.info.reset();
     this.shadows.update(this.camera.position, this.creatures, m !== 'lava' && flat === 0);
+    if (m === 'air') this.sky.paint(gl);
     const target = this.postOn ? this.post!.begin() : null;
     // (from the air nobody sees the water's far side; a phone needn't draw it)
     this.waterBackMat.visible = !this.phone || m === 'water';

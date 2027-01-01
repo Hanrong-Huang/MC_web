@@ -1022,5 +1022,5 @@ const TINT_V: readonly Tint[] = [
   [0.98, 1.04, 0.86], [1.34, 0.98, 0.58], [0.9, 1.03, 0.56], [0.8, 0.98, 0.7], [1, 1, 0.8], [0.9, 1, 0.8], [0.88, 0.95, 0.9], [0.98, 1.02, 0.78], [0.86, 0.98, 0.74], [0.94, 0.98, 0.6],
 ];
 // the turf's own paint is warmer than it was: the climates lean on it less
-const soften = (t: readonly Tint[]): readonly Tint[] => t.map(([r, g, b]) => [0.32 + r * 0.66, 0.12 + g * 0.88, 0.32 + b * 0.62] as const);
+const soften = (t: readonly Tint[]): readonly Tint[] => t.map(([r, g, b]) => [0.2 + r * 0.78, 0.07 + g * 0.93, 0.2 + b * 0.77] as const);
 const SOFT_B = soften(TINT_B), SOFT_V = soften(TINT_V);

@@ -36,6 +36,8 @@ export class Hills {
   private land: Land | null = null;
   private view = 0;
   on = false;
+  /** set when everything was looked at afresh (the sky clears it) */
+  jumped = false;
 
   constructor() {
     this.tex = new THREE.DataTexture(this.data, HILL_N, 1, THREE.RGBAFormat, THREE.HalfFloatType);
@@ -60,6 +62,7 @@ export class Hills {
     // (standing still, once everything has settled, there is nothing to do)
     if (this.first || this.next < HILL_N || Math.abs(eye.y - this.from.y) > 0.04) this.calm = 0;
     else if ((this.calm += dt) > 2.5) return;
+    if (this.first) this.jumped = true;
     this.first = false;
     this.from.copy(eye);
     this.lay(k);

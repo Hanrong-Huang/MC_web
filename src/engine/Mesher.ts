@@ -860,6 +860,9 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
           const base = target.vertCount;
           const tint = FACE_TINTED[id * 6 + face] || (rise && id === B.GRASS) ? tintAt(x, z) : id === B.GRASS && face !== 3 ? grassSideTint(tintAt(x, z)) : WHITE;
 
+          // (no two blocks of the ground are quite the same shade)
+          const own = vary || rise ? 1 + ((placeHash(bx + x, vary & 8 ? 0 : y, bz + z, 11) & 255) / 255 - 0.5) * (id === B.GRASS && face === 2 ? 0.07 : 0.13) : 1;
+
           // Sample the 3x3 grid of cells in the layer in front of this face ONCE,
           // then each corner reads from it (the 4 corners share these samples).
           const cx0 = x + n[0], cy0 = y + n[1] * up, cz0 = z + n[2];
@@ -949,7 +952,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
             }
             if (face === 2) { TOP_SKY[px + pz * 2] = skyK; TOP_LIT[px + pz * 2] = k * torch + flag + soul * FLAG_SOUL; }
             target.v(x + px, y + py, z + pz, skyK, k * torch + flag + soul * FLAG_SOUL,
-              tint[0], tint[1], tint[2],
+              tint[0] * own, tint[1] * own, tint[2] * own,
               (turn & 4 ? b : a) ^ (turn & 1) ? rect.u1 : rect.u0,
               (turn & 4 ? a : b) ^ ((turn >> 1) & 1) ? rect.v0 : rect.v1); // b=1 is the face top -> image top (flipY=false)
           }
