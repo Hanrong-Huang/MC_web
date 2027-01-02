@@ -234,7 +234,7 @@ export const major: Kind = {
         if (a.t >= POUND) {
           drop(a); a.enter('down');
           if (d < 4.5 && p.pos.y < a.pos.y + 1.1 && p.pos.y > a.pos.y - 1) { if (p.size < 1 && d < 1.7) tricks?.over(); else run.strike(4, a.pos.x, a.pos.z, 11, undefined, 'major'); }
-          run.sfx('impact', { x: a.pos.x, y: a.pos.y, z: a.pos.z, vol: 0.8 }); run.shake(0.35, 0.22); ring(a.pos.x, a.pos.y, a.pos.z, 4.4);
+          run.sfx('impact', { x: a.pos.x, y: a.pos.y, z: a.pos.z, vol: 0.8 }); run.shake(0.35, 0.22); run.level.manner.quake(a.pos.x, a.pos.y, a.pos.z, 1, 4.4); ring(a.pos.x, a.pos.y, a.pos.z, 4.4);
         }
         break;
       }

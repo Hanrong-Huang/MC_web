@@ -101,8 +101,7 @@ export class Tiles extends Chips {
     for (let i = 0; i < 3; i++) this.tile(x + rnd(-0.3, 0.3) * size, y, z + rnd(-0.3, 0.3) * size, rnd(0.34, 0.5), null, up);
   }
   override cord(x: number, y: number, z: number, to: Dir): void {
-    // (through your own eyes it leaves the hand, not the head)
-    if (!this.away) { const c = this.run.host.renderer.camera.matrixWorld.elements; x += c[0] * 0.55 - c[4] * 0.35 - c[8] * 0.9; y += c[1] * 0.55 - c[5] * 0.35 - c[9] * 0.9; z += c[2] * 0.55 - c[6] * 0.35 - c[10] * 0.9; }
+    [x, y, z] = this.fromHand(x, y, z);
     const l = Math.hypot(to.x - x, to.y - y, to.z - z) || 1;
     this.marks.add({ kind: M.BOW, x: (x + to.x) / 2, y: (y + to.y) / 2, z: (z + to.z) / 2, dx: (to.x - x) / l, dy: (to.y - y) / l, dz: (to.z - z) / l, w: l, h: 0.4, bend: 0.04, life: 0.34, color: 0x8b97a3, a: 1, grid: GRID, dry: OF.CHAIN });
   }
@@ -111,5 +110,8 @@ export class Tiles extends Chips {
   }
   override line(x: number, y: number, z: number, d: Dir, l: number, h: number): void {
     this.marks.add({ kind: M.BOW, x: x + d.x * l / 2, y: y + d.y * l / 2, z: z + d.z * l / 2, dx: d.x, dy: d.y, dz: d.z, w: l, h: Math.max(0.4, h), bend: 0.06, life: 0.32, color: 0xa9b6c2, a: 1, grid: GRID, dry: OF.CHAIN });
+  }
+  override trace(x: number, y: number, z: number, d: Dir, w: number, h: number, bend: number, life: number): void {
+    this.marks.add({ kind: M.BOW, x, y, z, dx: d.x, dy: d.y, dz: d.z, w, h, bend, life: life + 0.06, color: 0x8b97a3, a: 1, grid: GRID, dry: OF.CHAIN });
   }
 }

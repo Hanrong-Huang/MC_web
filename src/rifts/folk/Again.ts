@@ -64,7 +64,7 @@ export class Again {
     const a1 = Math.min(6.283, h.t / ROUND * 6.283);
     for (; h.mark <= a1; h.mark += 0.42) { // (its way, drawn piece by piece)
       const q = this.point(h, h.mark), t = this.point(h, h.mark + 1.571), r = h.r * 0.8;
-      run.level.manner.marks.add({ kind: M.CUT, x: h.x + q.x * r, y: h.y + q.y * r, z: h.z + q.z * r, dx: t.x, dy: t.y, dz: t.z, w: 2.3, h: 0.55, bend: 0.32, life: 0.26, color: run.level.paper ? 0x23506e : 0xe9c878, a: 0.85, grid: run.level.paper ? 0 : 16, dry: 0.3 });
+      run.level.manner.trace(h.x + q.x * r, h.y + q.y * r, h.z + q.z * r, t, 2.3, 0.55, 0.32, 0.26);
     }
     for (const a of run.actors.list) {
       if (a.dead || h.hit.has(a)) continue;

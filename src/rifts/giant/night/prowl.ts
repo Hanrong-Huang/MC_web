@@ -140,7 +140,7 @@ export class Prowl {
     if (this.state === 'asleep' || this.state === 'over' || this.state === 'spring' || Math.hypot(p.x - c.x, p.z - c.z) > r || Math.abs(p.y - F) > 4) return false;
     this.log.tripped++;
     const v = this.body.spot('head', 0, 14, 0);
-    this.run.sfx('roar', { x: v.x, y: v.y, z: v.z, pitch: 6, vol: 0.5 }); ring(c.x, F, c.z, 4); this.run.shake(0.3, 0.16);
+    this.run.sfx('roar', { x: v.x, y: v.y, z: v.z, pitch: 6, vol: 0.5 }); this.run.level.manner.quake(c.x, F, c.z, 1, 4); ring(c.x, F, c.z, 4); this.run.shake(0.3, 0.16);
     this.enter('dazed');
     return true;
   }
@@ -178,7 +178,7 @@ export class Prowl {
   private land(): void {
     const run = this.run, c = this.body.pos, p = run.player;
     run.sfx('slam', { x: c.x, y: F, z: c.z, pitch: -4, vol: 1 }); run.shake(0.3, Math.hypot(p.pos.x - c.x, p.pos.z - c.z) < 14 ? 0.18 : 0.07);
-    ring(c.x, F, c.z, 4.5);
+    run.level.manner.quake(c.x, F, c.z, 1, 4.5); ring(c.x, F, c.z, 4.5);
     this.lair.landed(c.x, c.z);
     if (!this.harm) return;
     this.log.leaps++;

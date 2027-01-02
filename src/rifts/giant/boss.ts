@@ -396,7 +396,7 @@ export class CatBoss implements RiftBoss {
         if (s) { s.x = c.pos.x + fx * 5.4; s.z = c.pos.z + fz * 5.4; s.k = k; }
         if (k >= 1 && s) {
           if (Math.hypot(p.pos.x - s.x, p.pos.z - s.z) < 3.4 && p.pos.y < F + 2 && run.strike(4, c.pos.x, c.pos.z, 10, undefined, 'swipe')) this.log.hits++;
-          ring(s.x, F, s.z, 3.2); run.sfx('impact', { x: s.x, y: F, z: s.z, vol: 0.7 }); run.shake(0.25, 0.18); this.drop();
+          run.level.manner.quake(s.x, F, s.z, 1, 3.2); ring(s.x, F, s.z, 3.2); run.sfx('impact', { x: s.x, y: F, z: s.z, vol: 0.7 }); run.shake(0.25, 0.18); this.drop();
         }
         if (this.t > 1.5) this.rest(0.8);
         break;
@@ -548,7 +548,7 @@ export class CatBoss implements RiftBoss {
     this.enter('over');
     run.sfx('roar', { ...this.at(), pitch: 4 }); run.sfx('slam', { ...this.at(), pitch: -4 }); run.sfx('cogOut', this.at());
     run.shake(0.5, 0.3); run.punch(0.04, 8); if (!reducedMotion()) run.combat.stop = 0.16;
-    ring(c.pos.x, F, c.pos.z, 5);
+    this.run.level.manner.quake(c.pos.x, F, c.pos.z, 1, 5); ring(c.pos.x, F, c.pos.z, 5);
     this.sweep();
     this.hole = this.band.signs.get(SIGN.SAFE, c.pos.x, F, c.pos.z, 1, 2.6);
   }
@@ -633,7 +633,7 @@ export class CatBoss implements RiftBoss {
     const r = Math.hypot(q.x - NEST.x, q.z - NEST.z); if (r > NEST.r) { q.x = NEST.x + (q.x - NEST.x) / r * NEST.r; q.z = NEST.z + (q.z - NEST.z) / r * NEST.r; }
   }
   private touch(r: number): boolean { const p = this.run.player, c = this.body.pos; return !p.dead && Math.hypot(p.pos.x - c.x, p.pos.z - c.z) < r && p.pos.y < c.y + 5; }
-  private thud(r: number): void { const c = this.body.pos; this.run.sfx('impact', { x: c.x, y: F, z: c.z, vol: 0.8 }); this.run.shake(0.35, 0.24); ring(c.x, F, c.z, r); }
+  private thud(r: number): void { const c = this.body.pos; this.run.sfx('impact', { x: c.x, y: F, z: c.z, vol: 0.8 }); this.run.shake(0.35, 0.24); this.run.level.manner.quake(c.x, F, c.z, 1, r); ring(c.x, F, c.z, r); }
   private rest(s: number): void { this.drop(); this.enter('prowl'); this.wait = s; const c = this.body.pos; this.ang = Math.atan2(c.x - NEST.x, c.z - NEST.z); }
 
   /** Head first into the box. */
@@ -675,7 +675,7 @@ export class CatBoss implements RiftBoss {
     } else if (k.state === 'coming') { // another comes down from above
       if (this.inside(k)) k.t = Math.min(k.t, 0.72); // (it hangs there while you stand under it)
       const q = clamp01(k.t / 1.1); k.mesh.scale.set(1, 1, 1); k.mesh.rotation.set(0, k.yaw + (1 - q) * 2, 0); k.mesh.position.set(k.x, F + 26 * (1 - q * q), k.z);
-      if (q >= 1) { this.stand(k); this.run.sfx('topple', { x: k.x, y: F, z: k.z }); ring(k.x, F, k.z, 3); }
+      if (q >= 1) { this.stand(k); this.run.sfx('topple', { x: k.x, y: F, z: k.z }); this.run.level.manner.quake(k.x, F, k.z, 1, 3); ring(k.x, F, k.z, 3); }
     }
   }
 

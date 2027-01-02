@@ -5,7 +5,7 @@
 // twelve. Who is beaten comes apart into wheels. Brass and ivory; the cold blue
 // of the steel hands is kept for time itself: the counter, and what runs back.
 
-import { M, type Live } from '../../engine/gfx/Marks';
+import { M, OF, type Live } from '../../engine/gfx/Marks';
 import { reducedMotion } from '../../engine/ease';
 import type { Actor } from '../run/Actors';
 import { Chips, type Blow, type Dir } from '../run/Manner';
@@ -111,5 +111,22 @@ export class Hands extends Chips {
   override again(a: Actor, heavy: boolean): void {
     const d = this.run.player.aimDir();
     this.hand(a.pos.x - d.x * 1.1, a.my, a.pos.z - d.z * 1.1, d, 0.1, heavy ? -2.6 : -1.8, heavy ? 1.9 : 1.5, STEEL, { life: 0.3 });
+  }
+  /** the twelve marks jump out of the floor, and a wheel or two with them */
+  override quake(x: number, y: number, z: number, up: number, r: number): void {
+    const w = Math.min(6, r * 1.1);
+    this.dial(x, y + 0.07 * up, z, w, DARK, { flat: true, grow: 1.5, life: 0.6 });
+    this.sparks(x, y + 0.2 * up, z, Math.min(12, 3 + Math.round(r * 2)), null); this.bits(x, y + 0.2 * up, z, Math.min(8, 2 + Math.round(r)), 3 + r * 0.5, null, up);
+    for (let i = 0, n = Math.min(4, Math.round(r * 0.7)); i < n; i++) { const u = i / n * 6.28 + x; this.wheel(x + Math.cos(u) * w * 0.3, y + 0.3 * up, z + Math.sin(u) * w * 0.3, rnd(0.45, 0.75), { x: Math.cos(u), y: 0, z: Math.sin(u) }, y, up); }
+  }
+  override cord(x: number, y: number, z: number, to: Dir): void {
+    [x, y, z] = this.fromHand(x, y, z); const l = Math.hypot(to.x - x, to.y - y, to.z - z) || 1;
+    this.marks.add({ kind: M.BOW, x: (x + to.x) / 2, y: (y + to.y) / 2, z: (z + to.z) / 2, dx: (to.x - x) / l, dy: (to.y - y) / l, dz: (to.z - z) / l, w: l, h: 0.4, bend: 0.04, life: 0.34, color: BRASS, a: 1, grid: GRID, dry: OF.CHAIN });
+  }
+  override wide(x: number, y: number, z: number, d: Dir, w: number, h: number, cold = false): void {
+    this.marks.add({ kind: M.BOW, x, y, z, dx: -d.z, dy: cold ? 0 : 0.3, dz: d.x, w, h, bend: cold ? 0.3 : 0.6, life: 0.36, color: cold ? STEEL : BRASS, a: 0.95, grid: GRID, dry: OF.CHAIN });
+  }
+  override trace(x: number, y: number, z: number, d: Dir, w: number, h: number, bend: number, life: number): void {
+    this.marks.add({ kind: M.BOW, x, y, z, dx: d.x, dy: d.y, dz: d.z, w, h, bend, life: life + 0.06, color: BRASS, a: 0.95, grid: GRID, dry: OF.CHAIN });
   }
 }

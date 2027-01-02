@@ -109,9 +109,9 @@ function heft(run: Run, all: Actor[]): void {
 }
 /** The Cat's Paw: down it comes, `r` wide, and whoever is under it is flat for a moment. Its print stays on the ground. */
 function paw(run: Run, x: number, z: number, r: number, dmg: number): void {
-  const p = run.player, y = p.pos.y, marks = run.level.manner.marks, C = run.host.renderer.camera.matrixWorld.elements;
+  const p = run.player, y = p.pos.y, C = run.host.renderer.camera.matrixWorld.elements;
   // (out of the dark: four strokes fall from above)
-  for (let i = 0; i < 4; i++) { const s = (i - 1.5) * r * 0.42; marks.add({ kind: M.CUT, x: x + C[0] * s, y: y + 2.1 * p.up, z: z + C[2] * s, dx: 0, dy: -p.up, dz: 0, w: 3.4, h: 0.42, bend: 0.12 * Math.sign(s), life: 0.2, color: 0xe8b04a, a: 0.9 }); }
+  for (let i = 0; i < 4; i++) { const s = (i - 1.5) * r * 0.42; run.level.manner.trace(x + C[0] * s, y + 2.1 * p.up, z + C[2] * s, { x: 0, y: -p.up, z: 0 }, 3.4, 0.42, 0.12 * Math.sign(s), 0.2); }
   run.crew.again.in(0.1, null, () => {
     run.level.manner.slam(x, y, z, p.up, 1);
     run.sfx('slam', { x, y, z, pitch: 1, vol: 0.8 }); run.shake(0.24, 0.13);

@@ -303,7 +303,7 @@ export class Arena {
     this.weights.length = this.rings.length = this.cogs.length = this.shades.length = 0; this.endBell();
     if (floor) for (const b of this.slabs) { b.on = false; b.y = b.was = b.t = 0; }
   }
-  dust(x: number, z: number, n: number, v: number): void { for (let i = 0, c = particles.amount(n); i < c; i++) { const u = i / c * 6.28; particles.add({ kind: P.PUFF, x: x + Math.cos(u) * 0.8, y: TOP + 0.3, z: z + Math.sin(u) * 0.8, vx: Math.cos(u) * v, vy: 0.6, vz: Math.sin(u) * v, life: 0.6, size: 0.4, grow: 1.3, r: 0.6, g: 0.6, b: 0.62, a: 0.4, drag: 3, outT: 0.45 }); } }
+  dust(x: number, z: number, n: number, v: number): void { if (n >= 14) this.run.level.manner.quake(x, TOP, z, 1, v * 0.5); for (let i = 0, c = particles.amount(n); i < c; i++) { const u = i / c * 6.28; particles.add({ kind: P.PUFF, x: x + Math.cos(u) * 0.8, y: TOP + 0.3, z: z + Math.sin(u) * 0.8, vx: Math.cos(u) * v, vy: 0.6, vz: Math.sin(u) * v, life: 0.6, size: 0.4, grow: 1.3, r: 0.6, g: 0.6, b: 0.62, a: 0.4, drag: 3, outT: 0.45 }); } }
 
   // --- drawing -----------------------------------------------------------------------------------------
 
