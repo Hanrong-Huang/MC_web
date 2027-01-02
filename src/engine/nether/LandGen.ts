@@ -395,7 +395,7 @@ export class LandGen {
     // the cliff with the name, and the room before it
     if (this.face) {
       const [room, rock] = faceShape(this.face, x, z);
-      if (room > 0) { floor += (Math.min(floor, PAD - 0.4) - floor) * room; calm = Math.min(calm, 1 - room); ceil = Math.max(ceil, 62 + 54 * room); if (room > 0.1) isles = 0; }
+      if (room > 0) { floor += (Math.min(floor, PAD) - floor) * room; calm = Math.min(calm, 1 - room); ceil = Math.max(ceil, 62 + 54 * room); if (room > 0.1) isles = 0; }
       if (rock > 0) { floor += (112 - floor) * rock; calm = Math.min(calm, 1 - rock * 0.8); }
     }
     // the clock tower's ground

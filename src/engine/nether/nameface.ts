@@ -9,6 +9,7 @@ import { B } from '../Blocks';
 import { hash2, hash3, Simplex2, smoothstep } from '../Noise';
 import { HIGH_Y, N } from './ids';
 import type { LandGen } from './LandGen';
+import { asideOf } from './pit';
 import { cells, RANG, XI } from './sign';
 
 /** from the middle of the open ground to the rock, and the height of the lowest stroke */
@@ -26,8 +27,7 @@ export interface NameFace {
 export function faceOf(g: LandGen): NameFace | null {
   const o = g.start;
   if (!o) return null;
-  // (on the side of the pit: the way that lies most across the road)
-  const [ax, az] = Math.abs(o.ux) < Math.abs(o.uz) ? [o.uz > 0 ? 1 : -1, 0] : [0, o.ux > 0 ? -1 : 1];
+  const [ax, az] = asideOf(o);
   return { x: Math.round(o.x) + ax * AWAY, z: Math.round(o.z) + az * AWAY, nx: -ax, nz: -az };
 }
 /** Along the face (to the right as you look at it), and out from it. */
