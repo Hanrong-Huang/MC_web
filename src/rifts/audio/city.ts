@@ -183,7 +183,7 @@ const CALM = ['wine', 'bell', 'lone', 'pluck', 'windbell'] as const;
 const FIGHT = ['knock', 'iron', 'chain', 'bows'] as const;
 
 export const CITY: Theme = {
-  road, gain: 1.9,
+  road, gain: 1.4,
   calm: CALM, fight: FIGHT, foe: BOSS, space: 'street',
   boss: cityBoss, voice: cityVoice, fx: CITY_FX,
   faders(now, set) {
