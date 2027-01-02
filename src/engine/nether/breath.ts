@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { Pod } from './bellows';
 import { SLACK, TALL } from './ids';
+import { FOOT } from './nameface';
 
 export const PODS_MAX = 12;
 /** middle, and w: a whole number of quarter blocks for the width (+ 64 when slack), its fraction how full */
@@ -26,6 +27,15 @@ const front = new THREE.Vector4(0, 0, 0, 0);
 (front as unknown as { clone: () => THREE.Vector4 }).clone = () => front;
 /** Fire on its way up from a point, and how far it has come (w; 0: nowhere on its way). */
 export const BEAT: { value: THREE.Vector4 } = { value: front };
+
+/** The cliff with the name (nameglow.ts): its middle x and z, and the way it looks. */
+const where = new THREE.Vector4(0, 0, 0, 1);
+(where as unknown as { clone: () => THREE.Vector4 }).clone = () => where;
+export const SIGN_AT: { value: THREE.Vector4 } = { value: where };
+/** How high the fire in it stands, how soft its front is, how bright it is under that; half the width (0: no cliff). */
+const level = new THREE.Vector4(0, 1, 0, 0);
+(level as unknown as { clone: () => THREE.Vector4 }).clone = () => level;
+export const SIGN_ON: { value: THREE.Vector4 } = { value: level };
 
 export const RINGS_MAX = 8;
 /** Rings on the listening glass: middle x and z, how far the front has come, and the
@@ -67,6 +77,17 @@ float beatAt(vec3 at) {
   float b = 0.5 + 0.62 * exp(-5.0 * p) + 0.42 * exp(-6.0 * fract(p + 0.76));
   if (uBeat.w > 0.0) { float d = distance(at, uBeat.xyz); if (d < 64.0) b = d > uBeat.w ? 0.0 : b + 0.9 * exp((d - uBeat.w) * 0.35); }
   return b;
+}
+uniform vec4 uSignAt, uSignOn;
+/** how much of its light the cliff with the name gives at this spot, or -1 away from it */
+float signAt(vec3 at) {
+  if (uSignOn.w <= 0.0) return -1.0;
+  vec2 d = at.xz - uSignAt.xy;
+  float q = dot(d, uSignAt.zw), u = abs(d.x * uSignAt.w - d.y * uSignAt.z);
+  if (u > uSignOn.w || q < -8.0 || q > 15.0 || at.y < ${(FOOT - 12).toFixed(1)}) return -1.0;
+  float up = 1.0 - smoothstep(uSignOn.x - uSignOn.y, uSignOn.x, at.y + sin(at.x * 0.5 + at.z * 0.5) * 1.6);
+  // (no two spots alike, and it never stands quite still)
+  return uSignOn.z * up * (0.86 + 0.16 * sin(uTime * 1.3 + at.x * 0.23 + at.z * 0.23 + at.y * 0.31));
 }
 uniform vec4 uPods[${PODS_MAX}];
 /** where a corner of a sac is just now, and how brightly it shines */

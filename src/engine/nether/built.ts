@@ -68,7 +68,7 @@ export function choirIn(g: LandGen, gx: number, gz: number): Choir | null {
   const wide = g.floorIn(gx, gz); // (before an ear, in the middle of its floor)
   for (let t = 0; t < 14 && !v; t++) {
     const h = (a: number): number => hash3(g.seed ^ 0x7700, gx * 31 + t, a, gz), x = wide && !t ? wide.x : gx * CHOIR + 12 + Math.floor(h(1) * (CHOIR - 24)), z = wide && !t ? wide.z : gz * CHOIR + 12 + Math.floor(h(2) * (CHOIR - 24));
-    if (g.indexAt(x, z) !== GLASS || g.nearClock(x, z, 12) || g.nearRoad(x, z, 16) || cityNear(g, x, z, 14)) continue;
+    if (g.indexAt(x, z) !== GLASS || g.nearClock(x, z, 12) || g.kept(x, z, 16) || cityNear(g, x, z, 14)) continue;
     const y = g.floorAt(x, z, 62);
     if (y < 0 || g.densityAt(x, y + 9, z) > 0) continue;
     let bad = 0;

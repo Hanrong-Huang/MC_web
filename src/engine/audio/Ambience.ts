@@ -719,9 +719,9 @@ export abstract class Ambience extends Director {
   /** Not a sound for so many seconds. */
   hush(secs: number): void { this.ensure(); this.desk?.hush(secs); }
   /** Something as large as the land lets its breath go, for the first time in ages. */
-  landBreath(): void {
+  landBreath(loud = 1): void {
     this.ensure();
-    const e = this.open('sfx', 1);
+    const e = this.open('sfx', loud);
     if (!e) return;
     // a short breath in, then a very long one out, with the ground humming under it
     this.nz(e, { dur: 1.5, vol: 0.2, color: 'pink', type: 'bandpass', f: 240, f1: 620, q: 1, attack: 1.1 });

@@ -5,29 +5,19 @@
 import * as THREE from 'three';
 import { getLang } from '../../i18n';
 import { PIT_Y, type Pit } from './pit';
+import { field, LETTERS, RANG, XI } from './sign';
 
 const W = 112, H = 40;
-type Line = number[];
-/** strokes on a field of 32 by 32 */
-const SIGN: Record<string, { wide: number; lines: Line[] }> = {
-  息: { wide: 2.6, lines: [
-    [16, 0, 13, 4], [8, 5, 24, 5, 24, 18, 8, 18, 8, 5], [8, 9.4, 24, 9.4], [8, 13.7, 24, 13.7],
-    [5, 22, 2, 28], [10, 21, 10.6, 27, 13, 30, 21, 30, 23, 26.5], [15, 20.5, 17.5, 24.5], [26, 21, 29.5, 26],
-  ] },
-  壤: { wide: 1.9, lines: [
-    [1, 10, 10, 10], [5.5, 3, 5.5, 24], [0, 25.5, 11, 22.5],
-    [21, 0, 22, 3], [12, 4.5, 31, 4.5], [14, 7.5, 20, 7.5, 20, 11.5, 14, 11.5, 14, 7.5], [23.5, 7.5, 29.5, 7.5, 29.5, 11.5, 23.5, 11.5, 23.5, 7.5],
-    [13, 14.6, 30, 14.6], [13, 18, 30, 18], [18, 13, 18, 21.4], [25, 13, 25, 21.4], [11, 21.4, 31.5, 21.4],
-    [20, 21.4, 11, 29], [17, 25, 17, 31, 21, 28.6], [21, 22.5, 31, 31], [29, 23.6, 24.6, 26.8],
-  ] },
-};
-const LETTER: Record<string, string[]> = {
-  H: ['#...#', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
-  E: ['#####', '#....', '#....', '####.', '#....', '#....', '#####'],
-  A: ['..#..', '.#.#.', '#...#', '#...#', '#####', '#...#', '#...#'],
-  R: ['####.', '#...#', '#...#', '####.', '#.#..', '#..#.', '#...#'],
-  T: ['#####', '..#..', '..#..', '..#..', '..#..', '..#..', '..#..'],
-};
+/** height of a sign on it, and the room between two */
+const HIGH = 33;
+interface Cut { w: number; h: number; d: Float32Array; /** pixels to a unit of its drawing */ k: number }
+/** Each sign as it is cut, in pixels: how deep inside a stroke each of them lies. */
+const made = new Map<string, Cut>();
+function cutOf(s: string): Cut {
+  let m = made.get(s);
+  if (!m) { const q = s === '息' ? XI : s === '壤' ? RANG : LETTERS[s], k = (LETTERS[s] ? 21 : HIGH) / q.h; made.set(s, m = { ...field(q, k, 2 / k), k }); }
+  return m;
+}
 
 export class NameStone {
   private mesh: THREE.Mesh | null = null;
@@ -62,31 +52,25 @@ export class NameStone {
   private draw(lit: number): void {
     const g = this.canvas!.getContext('2d')!, zh = getLang() === 'zh';
     g.clearRect(0, 0, W, H);
-    const signs = zh ? ['息', '壤'] : [...'HEARTH'], n = signs.length;
+    const signs = zh ? ['息', '壤'] : [...'HEARTH'], n = signs.length, gap = zh ? 3 : -2, all = signs.map((c) => cutOf(c)), y = Math.round((H - all[0].h) / 2);
+    let x = Math.round((W - all.reduce((q, c) => q + c.w, gap * (n - 1))) / 2);
     for (let i = 0; i < n; i++) {
-      const last = i === n - 1, step = zh ? 46 : 17.6, x = Math.round((W - step * n) / 2 + step * i + (zh ? 7 : 1.8)), y = zh ? 4 : 9;
+      const last = i === n - 1;
       // the first comes alight before the last does; until then it is a dent somebody's hands have worn away
       const k = Math.max(0, Math.min(1, last ? lit * 3 - 2 : zh ? lit * 1.7 : lit * 2.6 - i * 0.22));
       const cold = last ? 0.82 : 0.12;
       for (const [dx, dy, col, a] of [[1, 1, '120,96,88', 0.5 * cold], [0, 0, '14,8,8', cold]] as [number, number, string, number][]) if (k < 1) this.sign(g, signs[i], x + dx, y + dy, `rgba(${col},${(a * (1 - k)).toFixed(2)})`);
-      if (k > 0) { this.sign(g, signs[i], x, y, `rgba(196,64,18,${(k * 0.6).toFixed(2)})`, 1.2); this.sign(g, signs[i], x, y, `rgba(255,${Math.round(150 + 60 * k)},${Math.round(60 + 60 * k)},${k.toFixed(2)})`); }
+      // (the fire lies in the deep of the cut: dull at its edges, bright where it is widest)
+      if (k > 0) { this.sign(g, signs[i], x, y, `rgba(214,${Math.round(74 + 30 * k)},24,${k.toFixed(2)})`); this.sign(g, signs[i], x, y, `rgba(255,${Math.round(140 + 60 * k)},${Math.round(56 + 50 * k)},${k.toFixed(2)})`, 0.62); }
+      x += all[i].w + gap;
     }
     this.tex!.needsUpdate = true;
   }
   /** One sign, in whole pixels, as if cut with a square chisel. */
-  private sign(g: CanvasRenderingContext2D, s: string, x: number, y: number, style: string, more = 0): void {
+  private sign(g: CanvasRenderingContext2D, s: string, x: number, y: number, style: string, deep = 0.05): void {
+    const c = cutOf(s);
     g.fillStyle = style;
-    const cells = new Set<number>(), dot = (px: number, py: number, r: number): void => {
-      for (let v = Math.round(py - r); v < Math.round(py + r); v++) for (let u = Math.round(px - r); u < Math.round(px + r); u++) if (u >= 0 && v >= 0 && u < W && v < H) cells.add(u + v * W);
-    };
-    if (SIGN[s]) {
-      const { wide, lines } = SIGN[s];
-      for (const l of lines) for (let i = 0; i + 3 < l.length; i += 2) {
-        const [ax, ay, bx, by] = [l[i], l[i + 1], l[i + 2], l[i + 3]], n = Math.ceil(Math.hypot(bx - ax, by - ay) * 2);
-        for (let q = 0; q <= n; q++) dot(x + ax + (bx - ax) * q / n, y + ay + (by - ay) * q / n, wide / 2 + more);
-      }
-    } else LETTER[s].forEach((row, v) => [...row].forEach((ch, u) => { if (ch === '#') dot(x + u * 3 + 1.5, y + v * 3 + 1.5, 1.5 + more); }));
-    for (const c of cells) g.fillRect(c % W, Math.floor(c / W), 1, 1);
+    for (let v = 0; v < c.h; v++) for (let u = 0; u < c.w; u++) if (c.d[u + v * c.w] > deep / c.k) g.fillRect(x + u, y + v, 1, 1);
   }
 
   dispose(): void {

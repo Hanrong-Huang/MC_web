@@ -17,6 +17,7 @@ import { groundSlipped, type Hill, hillsMeet, HILL, levelled, OFF } from './keep
 import { growPlaces } from './grow';
 import { drawBuilt } from './built';
 import { cityNear, type City } from './cities';
+import { drawFace, faceOf, faceRoom, faceShape, type NameFace } from './nameface';
 
 /** the names the older systems (music, ambience, map) know these places by */
 const SLOT: readonly NetherBiome[] = ['wastes', 'crimson', 'warped', 'soul_valley', 'basalt'];
@@ -217,7 +218,7 @@ export class LandGen {
     let most = 8;
     for (let t = 0; t < 26; t++) {
       const x = gx * WIDE + 14 + Math.floor(hash2(this.seed ^ 0x7720, gx * 31 + t, gz) * (WIDE - 28)), z = gz * WIDE + 14 + Math.floor(hash2(this.seed ^ 0x7721, gx, gz * 31 + t) * (WIDE - 28));
-      if (this.indexAt(x, z, true) !== GLASS || this.nearClock(x, z, 38) || this.nearRoad(x, z, 44)) continue;
+      if (this.indexAt(x, z, true) !== GLASS || this.nearClock(x, z, 38) || this.kept(x, z, 44)) continue;
       let n = 0;
       for (let a = 0; a < 8; a++) for (const r of [20, 38]) if (this.indexAt(Math.round(x + Math.cos(a * 0.7854) * r), Math.round(z + Math.sin(a * 0.7854) * r), true) === GLASS) n++;
       if (n > most) { most = n; f = { x, z }; }
@@ -256,7 +257,7 @@ export class LandGen {
     let most = 7;
     for (let t = 0; t < 30; t++) {
       const x = gx * BEDS + 20 + Math.floor(hash2(this.seed ^ 0x7820, gx * 31 + t, gz) * (BEDS - 40)), z = gz * BEDS + 20 + Math.floor(hash2(this.seed ^ 0x7821, gx, gz * 31 + t) * (BEDS - 40));
-      if (this.indexAt(x, z, true) !== BONE || this.nearClock(x, z, 60) || this.nearRoad(x, z, 74)) continue;
+      if (this.indexAt(x, z, true) !== BONE || this.nearClock(x, z, 60) || this.kept(x, z, 74)) continue;
       let n = 0;
       for (let a = 0; a < 8; a++) for (const r of [20, 38]) if (this.indexAt(Math.round(x + Math.cos(a * 0.7854) * r), Math.round(z + Math.sin(a * 0.7854) * r), true) === BONE) n++;
       if (n <= most) continue;
@@ -267,7 +268,7 @@ export class LandGen {
       let side = -1, best = -1;
       for (let s = 0; s < 4; s++) {
         const dx = DX[s], dz = DZ[s], X = x + dx * OFF, Z = z + dz * OFF;
-        if (this.nearClock(X, Z, 48) || this.nearRoad(X, Z, 60) || near.some((o) => Math.hypot(o.x - X, o.z - Z) < 102)) continue;
+        if (this.nearClock(X, Z, 48) || this.kept(X, Z, 60) || near.some((o) => Math.hypot(o.x - X, o.z - Z) < 102)) continue;
         let q = hash2(this.seed ^ 0x7811, gx * 4 + s, gz);
         for (const k of [46, OFF, 72]) for (const u of [-16, 0, 16]) if (this.indexAt(x + dx * k - dz * u, z + dz * k + dx * u, true) === BONE) q++;
         if (q > best) { best = q; side = s; }
@@ -301,7 +302,7 @@ export class LandGen {
     let most = 8;
     for (let t = 0; t < 34; t++) {
       const x = gx * CRADLES + 64 + Math.floor(hash2(this.seed ^ 0x7830, gx * 37 + t, gz) * (CRADLES - 128)), z = gz * CRADLES + 64 + Math.floor(hash2(this.seed ^ 0x7831, gx, gz * 37 + t) * (CRADLES - 128));
-      if (this.indexAt(x, z, true) !== MOSS || this.nearClock(x, z, 66) || this.nearRoad(x, z, 74)) continue;
+      if (this.indexAt(x, z, true) !== MOSS || this.nearClock(x, z, 66) || this.kept(x, z, 74)) continue;
       let n = 0;
       for (let a = 0; a < 8; a++) for (const r of [22, 40]) if (this.indexAt(Math.round(x + Math.cos(a * 0.7854) * r), Math.round(z + Math.sin(a * 0.7854) * r), true) === MOSS) n++;
       if (n <= most) continue;
@@ -326,6 +327,13 @@ export class LandGen {
   private roadOff(o: OldRoad, rx: number, rz: number, t: number): number {
     return -rx * o.uz + rz * o.ux - 11 * Math.sin(t * 0.045 + o.ph) * Math.min(1, t / 40, (o.len - t) / 40);
   }
+  /** The cliff with the name (nameface.ts), once the road is laid. */
+  get face(): NameFace | null { return this.face_ ??= this.old && faceOf(this); }
+  private face_: NameFace | null = null;
+  /** Is this spot kept for the old road, or for the cliff with the name? */
+  kept(x: number, z: number, wide: number): boolean { return this.nearRoad(x, z, wide) || faceRoom(this.face, x, z, wide); }
+  /** The open ground where you come out, and all that lies between it and the cliff: nothing stands in the way there. */
+  clearing(x: number, z: number): boolean { const o = this.old; return !!o && (Math.hypot(x - o.x, z - o.z) < 30 || faceRoom(this.face, x, z)); }
   nearRoad(x: number, z: number, wide: number): boolean {
     const o = this.old;
     if (!o) return false;
@@ -384,6 +392,12 @@ export class LandGen {
       if (d < 30) { const e = 1 - smoothstep(13, 29, d); if (e > k) { h = d < 16 ? PAD : h; k = e; } }
       if (k > 0) { floor += (h - floor) * k; calm = 1 - k; ceil = Math.max(ceil, h + 22 * k); if (k > 0.2) isles = 0; }
     }
+    // the cliff with the name, and the room before it
+    if (this.face) {
+      const [room, rock] = faceShape(this.face, x, z);
+      if (room > 0) { floor += (Math.min(floor, PAD - 0.4) - floor) * room; calm = Math.min(calm, 1 - room); ceil = Math.max(ceil, 62 + 54 * room); if (room > 0.1) isles = 0; }
+      if (rock > 0) { floor += (112 - floor) * rock; calm = Math.min(calm, 1 - rock * 0.8); }
+    }
     // the clock tower's ground
     const st = this.site;
     if (st) {
@@ -429,7 +443,7 @@ export class LandGen {
       if (hash2(this.seed ^ 0x7911, cx, cz) > 0.28) continue;
       const px = cx * PILLAR + 8 + hash2(this.seed ^ 0x7912, cx, cz) * (PILLAR - 16), pz = cz * PILLAR + 8 + hash2(this.seed ^ 0x7913, cx, cz) * (PILLAR - 16);
       if (this.site && Math.hypot(px - this.site.x, pz - this.site.z) < 40) continue;
-      if (this.old && this.nearRoad(px, pz, 16)) continue;
+      if (this.old && this.kept(px, pz, 16)) continue;
       { const f = this.floorIn(Math.floor(px / WIDE), Math.floor(pz / WIDE)); if (f && Math.hypot(px - f.x, pz - f.z) < 48) continue; }
       if (this.hillNear(px, pz, HILL + 46) || this.hollowNear(px, pz, GROUND + 10)) continue;
       const r = 2.8 + hash2(this.seed ^ 0x7914, cx, cz) * 3.2, d = Math.hypot(x - px, z - pz);
@@ -495,7 +509,7 @@ export class LandGen {
       ledge: { x: bx - DX[dir] * 22, y: DRY_Y + 3, z: bz - DZ[dir] * 22 },
     };
     this.layRoad(ox, oz, this.site);
-    this.cols.clear(); this.wide.clear(); this.hills.clear();
+    this.cols.clear(); this.wide.clear(); this.hills.clear(); this.hopes.clear(); this.face_ = null; // (what was asked for while the road was laid knew of no road)
     return this.site;
   }
   /** Is this column part of that ground? Nothing grows or is built there. */
@@ -517,6 +531,7 @@ export class LandGen {
     this.waterline(chunk, bx, bz);
     growPlaces(this, chunk, floors, ceils, rand);
     drawBuilt(this, chunk);
+    drawFace(this, chunk);
   }
 
   private fill(chunk: Chunk, bx: number, bz: number): void {

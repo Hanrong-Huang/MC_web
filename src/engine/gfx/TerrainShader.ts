@@ -166,9 +166,10 @@ void main() {
   }
   float rings = step(2047.5, f);
   f -= rings * 2048.0;
-  float beat = f > 1023.5 ? beatAt(wp.xyz) : 1.0;
-  if (f > 1023.5) { emit *= beat; torch *= 0.25 + 0.75 * min(beat, 1.0); }
-  else if (f > 511.5) { vec4 b = breathe(wp.xyz); wp.xyz = b.xyz; emit *= b.w; torch *= 0.55 + 0.45 * b.w; }
+  float sign = signAt(wp.xyz), beat = f > 1023.5 ? sign >= 0.0 ? sign : beatAt(wp.xyz) : 1.0;
+  if (sign >= 0.0) { torch *= min(sign, 1.0); emit *= f > 1023.5 ? sign : 1.0; }
+  else if (f > 1023.5) { emit *= beat; torch *= 0.25 + 0.75 * min(beat, 1.0); }
+  else if (f > 511.5 && f < 1023.5) { vec4 b = breathe(wp.xyz); wp.xyz = b.xyz; emit *= b.w; torch *= 0.55 + 0.45 * b.w; }
   vWorld = wp.xyz;
   torch = petGlow(torch, wp.xyz);
 

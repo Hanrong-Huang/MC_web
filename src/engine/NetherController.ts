@@ -25,6 +25,8 @@ import { NetherOverlay } from '../ui/NetherOverlay';
 import { TideLand, type TideSave } from './nether/TideLand';
 import { TIDE_AIR } from './nether/air';
 import { DRY_Y, N } from './nether/ids';
+import { type Landing, landing } from './nether/arrival';
+import { LandGen } from './nether/LandGen';
 
 /** Persisted Nether-pass state (SaveState.nether). */
 export interface NetherSave {
@@ -127,6 +129,8 @@ export class NetherController {
       this.atmo.apply(renderer.netherAir);
       const warm = this.land?.home.glow ?? 0; // (the land breathes out: it grows light all about)
       if (warm > 0) { const a = renderer.netherAir; a.ambient.multiplyScalar(1 + 0.4 * warm); a.glowK *= 1 + 0.6 * warm; a.far *= 1 + 0.4 * warm; a.fog.lerp(WARMTH, 0.35 * warm); }
+      const clear = this.land?.name.clear ?? 0;
+      if (clear > 0) { const a = renderer.netherAir; a.near *= 1 + 0.5 * clear; a.far *= 1 + 0.3 * clear; }
       this.overlay.setVignette(this.atmo.vignette());
     } else {
       this.overlay.setVignette(null);
@@ -289,8 +293,13 @@ export class NetherController {
     const here = nearestRec(this.portals[from], p.x, p.y, p.z, 6);
     if (here?.link) return { dim: to, x: here.link.x, z: here.link.z };
     const t = scaleToDim(to, p.x, p.y, p.z);
-    const known = nearestRec(this.portals[to], t.x, t.y, t.z, to === 'overworld' ? 128 : 16);
+    const known = nearestRec(this.portals[to], t.x, t.y, t.z, to === 'overworld' ? 128 : 16) ?? this.first(to, t.x, t.z);
     return { dim: to, x: (known ?? t).x, z: (known ?? t).z };
+  }
+  /** The very first fire down comes out on the open ground before the cliff with the name. */
+  private first(to: Dim, x: number, z: number): Landing | null {
+    const g = this.host.world.generator.nether;
+    return to === 'nether' && !this.portals.nether.length && g instanceof LandGen ? landing(g, x, z) : null;
   }
 
   /** Take the player through the portal they're standing in. */
@@ -345,6 +354,9 @@ export class NetherController {
       if (portalStands(world, cand)) rec = cand;
       else list.splice(list.indexOf(cand), 1);
     }
+    // (the first time: on the open ground before the cliff; whoever you play with may have been there)
+    const pad = rec ? null : this.first(to, t.x, t.z);
+    if (pad) { ensure(pad.x, pad.z); if (world.getBlock(pad.x, pad.y, pad.z) === B.PORTAL) rec = portalSheet(world, pad.x, pad.y, pad.z)?.rec ?? null; }
     // 2. any portal standing in the landing area (older saves, creative builds)
     if (!rec) {
       const lo = to === 'nether' ? NETHER_MIN_Y - 2 : 2, hi = to === 'nether' ? NETHER_MAX_Y + 8 : 150;
@@ -356,15 +368,15 @@ export class NetherController {
     if (!rec) {
       const ty = to === 'overworld' ? this.overworldY(t.x, t.z, t.y) : t.y;
       const low = this.land ? DRY_Y + 1 : undefined; // (never where the tide comes)
-      let site = findPortalSite(world, to, t.x, ty, t.z, 12, low);
-      if (!site) {
+      let site = pad ? null : findPortalSite(world, to, t.x, ty, t.z, 12, low);
+      if (!site && !pad) {
         // nothing close (the lava sea, solid rock): look further afield for real ground
         ensure(t.x, t.z, 2);
         site = findPortalSite(world, to, t.x, ty, t.z, 30, low);
       }
       const look = to === 'nether' && this.land ? { ring: N.CINDERSTONE, shelf: N.FORGE_BRICK } : undefined;
       // last resort: carve a ledge, well above the Nether's lava sea
-      rec = site ? buildPortal(world, site.x, site.y, site.z, site.axis, false, look)
+      rec = pad ? buildPortal(world, pad.x, pad.y, pad.z, pad.axis, true, look) : site ? buildPortal(world, site.x, site.y, site.z, site.axis, false, look)
         : buildPortal(world, t.x, to === 'nether' ? Math.max(ty, 64) : ty, t.z, 'x', true, look);
       built = true;
     }
@@ -379,8 +391,14 @@ export class NetherController {
       const ox = rec!.axis === 'z' ? dir : 0, oz = rec!.axis === 'x' ? dir : 0;
       return !isSolid(world.getBlock(sx + ox, rec!.y, sz + oz)) && !isSolid(world.getBlock(sx + ox, rec!.y + 1, sz + oz));
     };
-    const dir = open(1) || !open(-1) ? 1 : -1;
+    const ahead = to === 'nether' ? this.toward(rec) : 0;
+    const dir = ahead && open(ahead) ? ahead : open(1) || !open(-1) ? 1 : -1;
     player.pos = { x: sx + 0.5 + (rec.w % 2 === 0 ? ax * 0.5 : 0), y: rec.y + 0.01, z: sz + 0.5 + (rec.w % 2 === 0 ? az * 0.5 : 0) };
+    // (a step out of it, where there is ground to stand on: nobody arrives with a face full of fire)
+    const ox = rec.axis === 'z' ? dir : 0, oz = rec.axis === 'x' ? dir : 0;
+    const good = (k: number): boolean => { const u = world.getBlock(sx + ox * k, rec!.y - 1, sz + oz * k); return isSolid(u) && u !== B.LAVA && !isSolid(world.getBlock(sx + ox * k, rec!.y, sz + oz * k)) && !isSolid(world.getBlock(sx + ox * k, rec!.y + 1, sz + oz * k)); };
+    const out = good(1) ? (good(2) ? 1.7 : 1) : 0;
+    player.pos.x += ox * out; player.pos.z += oz * out;
     player.vel = { x: 0, y: 0, z: 0 };
     // yaw 0 looks toward -z; face along +dir on the sheet's normal
     player.yaw = rec.axis === 'x' ? (dir > 0 ? Math.PI : 0) : (dir > 0 ? -Math.PI / 2 : Math.PI / 2);
@@ -400,6 +418,14 @@ export class NetherController {
     this.host.toast(to === 'nether'
       ? (built ? 'The fire drew you down. A hearth has come up on this side too' : 'The fire drew you down')
       : (built ? 'The fire carried you up. A hearth has come up on this side too' : 'The fire carried you up'));
+  }
+
+  /** Which way out of a hearth below looks at the cliff with the name; 0 where neither does. */
+  private toward(r: PortalRec): number {
+    const g = this.host.world.generator.nether, f = g instanceof LandGen ? g.face : null;
+    if (!f || Math.hypot(f.x - r.x, f.z - r.z) > 80) return 0;
+    const d = r.axis === 'z' ? f.x - r.x : f.z - r.z;
+    return Math.abs(d) > 20 ? Math.sign(d) : 0;
   }
 
   /** Landing height in the Overworld: stay near the scaled height, never buried in the sky. */

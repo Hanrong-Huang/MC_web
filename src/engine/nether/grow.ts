@@ -39,7 +39,7 @@ export function squares(g: LandGen, c: Chunk, salt: number, C: number, reach: nu
   for (let gz = Math.floor((bz - reach) / C); gz <= Math.floor((bz + CZ + reach) / C); gz++) for (let gx = Math.floor((bx - reach) / C); gx <= Math.floor((bx + CX + reach) / C); gx++) {
     if (hash2(g.seed ^ salt, gx, gz) > share) continue;
     const x = gx * C + edge + Math.floor(hash2(g.seed ^ (salt + 1), gx, gz) * (C - 2 * edge)), z = gz * C + edge + Math.floor(hash2(g.seed ^ (salt + 2), gx, gz) * (C - 2 * edge));
-    if (x < bx - reach || x >= bx + CX + reach || z < bz - reach || z >= bz + CZ + reach || g.nearClock(x, z) || g.nearRoad(x, z, Math.min(reach, 9))) continue;
+    if (x < bx - reach || x >= bx + CX + reach || z < bz - reach || z >= bz + CZ + reach || g.nearClock(x, z) || g.kept(x, z, Math.min(reach, 9))) continue;
     fn(x, z, mulberry32((hash2(g.seed ^ (salt + 3), gx, gz) * 4294967296) | 0));
   }
 }
@@ -99,6 +99,7 @@ function floorBits(g: LandGen, c: Chunk, floors: number[]): void {
         const n = g.patchNoise(wx * 0.23 + 300, wz * 0.23 - 80);
         let k = Math.floor((n - 0.18) * 7);
         if (h < 0.01) k = 4 + ((h * 1e4) | 0) % 7;
+        if (k > 1 && g.clearing(wx, wz)) k = 1;
         for (let q = 1; q <= k; q++) put(c, wx, y + q, wz, N.COLUMN_ROCK);
       }
     }
