@@ -164,7 +164,7 @@ export class Pull {
     a.n.over = a.n.half = 0; a.dye = null; a.vel.x = a.vel.y = a.vel.z = 0; a.stun = 0.7;
     this.seen.crashed++;
     run.sfx(heavy ? 'slam' : 'impact', { x, y, z, vol: heavy ? 1 : 0.55, pitch: heavy ? -2 : 5 }); run.shake(0.25, heavy ? 0.2 : 0.1);
-    dust(x, y, z, a.up, heavy ? 22 : 10, heavy ? 6 : 4);
+    if (heavy) run.level.manner.quake(x, y, z, a.up, (heavy ? 6 : 4) * 0.55); dust(x, y, z, a.up, heavy ? 22 : 10, heavy ? 6 : 4);
     let n = 0;
     for (const b of run.actors.list) {
       if (b === a || b.dead || b.up !== a.up || b.n.over || (b.n.group === a.n.group && !loose(a)) || Math.hypot(b.pos.x - x, b.pos.z - z) > r + b.kind.box.w / 2 || Math.abs(b.soles - y) > 2.4) continue;

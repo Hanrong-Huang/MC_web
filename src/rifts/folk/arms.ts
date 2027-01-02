@@ -54,8 +54,7 @@ function reel(run: Run, a: Actor): void {
 }
 /** The cord itself, from here to there. */
 function cord(run: Run, x: number, y: number, z: number, to: Dir): void {
-  const l = Math.hypot(to.x - x, to.y - y, to.z - z) || 1;
-  run.level.manner.marks.add({ kind: M.CUT, x: (x + to.x) / 2, y: (y + to.y) / 2, z: (z + to.z) / 2, dx: (to.x - x) / l, dy: (to.y - y) / l, dz: (to.z - z) / l, w: l, h: 0.16, bend: 0.03, life: 0.22, color: run.level.paper ? 0x7c2a1e : 0xc8553a, a: 0.95 });
+  run.level.manner.cord(x, y, z, to);
 }
 /** Those a blow of the Mirror Blades meets a second time: across the sky, or where there is none, behind you. */
 function mirrored(run: Run, d: Dir, r: number): Actor[] {
@@ -65,7 +64,7 @@ function mirrored(run: Run, d: Dir, r: number): Actor[] {
 /** The shadow of a blow, where it falls. */
 function shade(run: Run, d: Dir, w: number): void {
   const p = run.player, h = Math.hypot(d.x, d.z) || 1, twin = run.level.twin, k = twin ? 1.7 : -1.7;
-  run.level.manner.marks.add({ kind: M.CUT, x: p.pos.x + d.x / h * k, y: twin ? p.pos.y + (p.up > 0 ? 17 : -15.2) : p.pos.y + p.box.h * 0.6, z: p.pos.z + d.z / h * k, dx: -d.z / h, dy: 0, dz: d.x / h, w, h: twin ? 1.1 : 0.5, bend: 0.3, life: 0.26, color: run.level.paper ? 0x2f3a6c : 0x8fa4dc, a: 0.85 });
+  run.level.manner.wide(p.pos.x + d.x / h * k, twin ? p.pos.y + (p.up > 0 ? 17 : -15.2) : p.pos.y + p.box.h * 0.6, p.pos.z + d.z / h * k, { x: d.x / h, y: 0, z: d.z / h }, w, twin ? 1.1 : 0.5, true);
 }
 
 const LINES = 0xe9e6dc, GOLD = 0xe8b84a;
@@ -132,7 +131,7 @@ function count(run: Run, a: Actor): void {
   if (n < 13) return;
   run.sfx('hour', { pitch: -3 }); run.shake(0.35, 0.16); run.punch(0, 5);
   const x = p.pos.x, y = p.pos.y + p.box.h * 0.6, z = p.pos.z;
-  for (let i = 0; i < 12; i++) { const u = i / 12 * 6.2832, s = Math.sin(u), c = -Math.cos(u); marks.add({ kind: M.CUT, x: x + s * 3.2, y, z: z + c * 3.2, dx: s, dy: 0, dz: c, w: i % 3 ? 1.1 : 2, h: 0.4, bend: 0, life: 0.55, color: GOLD, a: 0.95 }); }
+  marks.add({ kind: M.DIAL, x, y: p.up > 0 ? p.pos.y + 0.08 : p.pos.y + p.box.h - 0.08, z, dx: 1, w: 7, h: 7, grow: 1.7, life: 0.6, color: GOLD, a: 0.95, grid: run.level.paper ? 0 : 16, dry: 1, flat: true });
   run.crew.again.in(0.06, null, () => {
     for (const o of run.actors.list) {
       if (o.dead || Math.hypot(o.pos.x - x, o.pos.z - z) > 7 + o.kind.box.w / 2 || (!run.level.twin && Math.abs(o.my - y) > 4)) continue;

@@ -15,7 +15,6 @@
 // It moves by plan, not by physics: this class sets where it is each frame and
 // the Actor only carries the body and takes the blows.
 
-import { M } from '../../engine/gfx/Marks';
 import * as THREE from 'three';
 import { WARN_SECS, type RiftSfx } from '../audio';
 import { clamp01, damp, easeOut, reducedMotion, share, smooth, smoother, turnTo } from '../../engine/ease';
@@ -33,6 +32,7 @@ import { dust, lift, to } from './foes';
 import { HIGH, LOW } from './kit';
 import { bellySide } from './sides';
 import { rayModel, RAY_MID, RAY_SCALE } from './rayModel';
+import type { Tiles } from './manner';
 import { SIGN, type Sign, type Signs } from './signs';
 
 const MID = (LOW + HIGH) / 2;
@@ -161,7 +161,7 @@ export class Ray {
     this.at('impact', big ? -4 : 0); this.at('break', this.dizzy * 2); this.run.shake(0.35, big ? 0.28 : 0.22); this.run.punch(0.02, 4);
     this.pos.y += this.face * 1.5; // (it is knocked upward, off the belly)
     // (chips of lacquer and a stroke across the belly, in lantern colours)
-    this.run.level.manner.marks.add({ kind: M.CUT, x: this.pos.x, y: this.pos.y - this.face * 2.4, z: this.pos.z, dx: 1, dy: 0.5, dz: 1, w: 6.5, h: 1.3, bend: 0.35, life: 0.3, color: 0xe8963c, a: 0.85, grid: 16, dry: 0.4 });
+    (this.run.level.manner as Tiles).split(this.pos.x, this.pos.y - this.face * 2.4, this.pos.z, 5, -this.face, true); (this.run.level.manner as Tiles).split(a.pos.x, a.my, a.pos.z, big ? 3 : 2, from);
     for (let i = 0, n = particles.amount(20); i < n; i++) { const u = Math.random() * 6.28, v = 3 + Math.random() * 6; particles.add({ kind: P.PIXEL, x: this.pos.x, y: this.pos.y - this.face * 1.8, z: this.pos.z, vx: Math.cos(u) * v, vy: -this.face * (1 + Math.random() * 5), vz: Math.sin(u) * v, life: 0.55, size: 0.14, grow: 0.03, r: 0.9, g: 0.45, b: 0.14, lit: LIT.SELF, grav: 9 * this.face, outT: 0.2 }); }
     const c = this.run.combat; c.combo++; c['comboT'] = 2.4;
     { const v = this.wild > 0 ? 12 : big ? 34 : 24; this.run.host.entities.onPlayerHit?.({ x: this.pos.x, y: this.pos.y - this.face * 2.5, z: this.pos.z }, v, true, false); this.hurt(v); }
@@ -517,7 +517,7 @@ export class Ray {
           this.drop();
           // (the ring that runs out from it is for whoever got away from the bell)
           if (this.pack.caught(x, y0, z, f, TAIL + 0.1, 1.6)) this.land('tail', 3, c.x, c.z, 8); else this.pack.wave(x, y0, z, f, 8.5, 2);
-          run.sfx('impact', { x, y: y0, z }); run.shake(0.4, 0.26); dust(x, y0, z, f, 26, 7);
+          run.sfx('impact', { x, y: y0, z }); run.shake(0.4, 0.26); run.level.manner.quake(x, y0, z, f, 3.9); dust(x, y0, z, f, 26, 7);
         }
         break;
       }
@@ -528,14 +528,14 @@ export class Ray {
         this.turn(this.toward(q.pos.x, q.pos.z), this.state === 'rear' ? 7 : 1.2, dt);
         pitch = 1.32 * up; beatRate = this.state === 'rear' ? 4 : 0.9;
         heat = this.state === 'open' ? 0.35 + 0.35 * Math.sin(this.t * 9) : 0;
-        if (this.state === 'rear') { if (this.t > 0.65) { this.enter('open'); run.shake(0.3, 0.14); this.at('slam', 2, 0.6); dust(c.x, y0, c.z, f, 20, 5); } } else if (this.t > this.open) { if (this.got >= 4) this.hearts(2); this.enter('shrug'); }
+        if (this.state === 'rear') { if (this.t > 0.65) { this.enter('open'); run.shake(0.3, 0.14); this.at('slam', 2, 0.6); run.level.manner.quake(c.x, y0, c.z, f, 2.8); dust(c.x, y0, c.z, f, 20, 5); } } else if (this.t > this.open) { if (this.got >= 4) this.hearts(2); this.enter('shrug'); }
         break;
       }
       case 'shrug': {
         const k = clamp01(this.t / 0.55);
         pitch = 1.32 * (1 - smooth(k)); beatRate = 9;
         this.go(this.a.x, MID - f, this.a.z, 2.5, dt);
-        if (!this.struck && this.t > 0.3) { this.struck = true; if (p.up === f && this.pd() < 7 && !p.dead) p.applyKnockback(p.pos.x - c.x, p.pos.z - c.z, 7); this.at('sweep', -5); dust(c.x, y0, c.z, f, 24, 9); }
+        if (!this.struck && this.t > 0.3) { this.struck = true; if (p.up === f && this.pd() < 7 && !p.dead) p.applyKnockback(p.pos.x - c.x, p.pos.z - c.z, 7); this.at('sweep', -5); this.run.level.manner.quake(c.x, y0, c.z, f, 5.0); dust(c.x, y0, c.z, f, 24, 9); }
         if (k >= 1) this.resume(1);
         break;
       }
@@ -608,7 +608,7 @@ export class Ray {
         if (left <= 0) {
           this.hits++;
           run.shake(0.5, 0.34); run.sfx('slam', { x: h.x, y: ground(u), z: h.z, pitch: -4 }); run.sfx('impact', { x: h.x, y: ground(u), z: h.z, pitch: -3 });
-          for (let i = 0; i < 6; i++) dust(h.x + Math.cos(i) * 9, ground(u), h.z + Math.sin(i) * 9, u, 10, 6);
+          for (let i = 0; i < 6; i++) { this.run.level.manner.quake(h.x + Math.cos(i) * 9, ground(u), h.z + Math.sin(i) * 9, u, 3.3); dust(h.x + Math.cos(i) * 9, ground(u), h.z + Math.sin(i) * 9, u, 10, 6); }
           this.pack.wave(h.x, ground(u), h.z, u, h.r, 0);
           const feet = p.up > 0 ? p.pos.y : p.pos.y + 1.8;
           if (p.up === u && (feet - ground(u)) * u < 4 && Math.hypot(p.pos.x - h.x, p.pos.z - h.z) < h.r + 6 && this.land('hammer', 4, h.x, h.z, 6)) { this.clean = false; p.vel.y = 7; }
@@ -624,7 +624,7 @@ export class Ray {
         c.y = this.a.x + (y - this.a.x) * k * k;
         c.x = damp(c.x, h.x, 1.6, dt); c.z = damp(c.z, h.z, 1.6, dt);
         pitch = 0.35 * (1 - k); beatRate = 0;
-        if (k >= 1 && !this.struck) { this.struck = true; run.shake(0.9, 0.4); this.run.sfx('slam', { x: c.x, y: y0, z: c.z, pitch: -8 }); this.scatter(50); for (let i = 0; i < 3; i++) dust(c.x + (i - 1) * 5, y0, c.z, f, 20, 9); }
+        if (k >= 1 && !this.struck) { this.struck = true; run.shake(0.9, 0.4); this.run.sfx('slam', { x: c.x, y: y0, z: c.z, pitch: -8 }); this.scatter(50); for (let i = 0; i < 3; i++) { this.run.level.manner.quake(c.x + (i - 1) * 5, y0, c.z, f, 5.0); dust(c.x + (i - 1) * 5, y0, c.z, f, 20, 9); } }
         break;
       }
       case 'gone': break;
@@ -649,7 +649,7 @@ export class Ray {
     p.vel.y = 8; p.softFall(); run.flip.refill(); this.flown = false;
     run.shake(0.6, 0.4); run.punch(0.04, 8); if (!reducedMotion()) run.combat.stop = 0.14;
     this.at('slam', -5); this.at('impact', -2); this.at('roar', 4, 0.6); this.scatter(46);
-    for (let i = 0; i < 4; i++) dust(c.x + (i - 1.5) * 3, ground(this.face), c.z, this.face, 14, 7);
+    for (let i = 0; i < 4; i++) { this.run.level.manner.quake(c.x + (i - 1.5) * 3, ground(this.face), c.z, this.face, 3.9); dust(c.x + (i - 1.5) * 3, ground(this.face), c.z, this.face, 14, 7); }
     if (this.led) this.hurt(38); else run.party!.level('rc');
   }
   /** Somebody else came down on it. */

@@ -320,7 +320,7 @@ export const house: Kind = {
           drop(a, run); a.enter('down');
           if (pk.caught(x, a.soles, z, a.up, 2.9, 1.3)) pk.strike(5, a.pos.x, a.pos.z, 9);
           pk.wave(x, a.soles, z, a.up, 10, 3, a);
-          run.sfx('slam', { x, y: a.soles, z, pitch: -4 }); run.shake(0.35, 0.22); dust(x, a.soles, z, a.up, 24, 6);
+          run.sfx('slam', { x, y: a.soles, z, pitch: -4 }); run.shake(0.35, 0.22); run.level.manner.quake(x, a.soles, z, a.up, 3.3); dust(x, a.soles, z, a.up, 24, 6);
         }
         break;
       }
@@ -363,7 +363,7 @@ export const house: Kind = {
     return a.state === 'kneel' ? dmg * 1.5 : a.state === 'dizzy' ? dmg * 1.25 : dmg;
   },
   beaten(a, run) {
-    drop(a, run); tilesOff(a, 60); dust(a.pos.x, a.soles, a.pos.z, a.up, 30, 5); run.shake(0.6, 0.3);
+    drop(a, run); tilesOff(a, 60); run.level.manner.quake(a.pos.x, a.soles, a.pos.z, a.up, 2.8); dust(a.pos.x, a.soles, a.pos.z, a.up, 30, 5); run.shake(0.6, 0.3);
     run.sfx('slam', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: -7 });
   },
   pose(a, dt) {

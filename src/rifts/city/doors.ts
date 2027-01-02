@@ -89,7 +89,7 @@ export const doors: Kind = {
           a.enter('clap');
           const dx = p.pos.x - a.pos.x, dz = p.pos.z - a.pos.z;
           if (touches(a, run, 2.3) && near(a, run) && (dx * fx + dz * fz) / (d || 1) > 0.3) pk.strike(4, a.pos.x, a.pos.z, 9);
-          run.sfx('slam', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: 3, vol: 0.7 }); run.shake(0.25, 0.14); dust(a.pos.x + fx * 1.8, a.soles + 0.6 * a.up, a.pos.z + fz * 1.8, a.up, 14, 5);
+          run.sfx('slam', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: 3, vol: 0.7 }); run.shake(0.25, 0.14); run.level.manner.quake(a.pos.x + fx * 1.8, a.soles + 0.6 * a.up, a.pos.z + fz * 1.8, a.up, 2.8); dust(a.pos.x + fx * 1.8, a.soles + 0.6 * a.up, a.pos.z + fz * 1.8, a.up, 14, 5);
         }
         break;
       case 'clap': a.face = a.yaw; if (a.t > 0.22) a.enter('jam'); break; // ...and to, and spring back
@@ -124,7 +124,7 @@ export const doors: Kind = {
         drop(a, run); a.vel.x = a.vel.z = 0; a.enter('stuck');
         if (pk.caught(a.pos.x, a.soles, a.pos.z, a.up, 3, 1.4)) pk.strike(5, a.pos.x, a.pos.z, 9);
         pk.wave(a.pos.x, a.soles, a.pos.z, a.up, 8, 3, a);
-        run.sfx('slam', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: -4 }); run.shake(0.4, 0.24); dust(a.pos.x, a.soles, a.pos.z, a.up, 26, 6);
+        run.sfx('slam', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: -4 }); run.shake(0.4, 0.24); run.level.manner.quake(a.pos.x, a.soles, a.pos.z, a.up, 3.3); dust(a.pos.x, a.soles, a.pos.z, a.up, 26, 6);
         break;
       }
       case 'stuck': a.face = a.yaw; if (a.t > STUCK) done(0.7); break;
@@ -138,7 +138,7 @@ export const doors: Kind = {
     a.n.clang = 1;
     return 0;
   },
-  beaten(a, run) { drop(a, run); dust(a.pos.x, a.soles, a.pos.z, a.up, 30, 5); run.shake(0.6, 0.3); run.sfx('slam', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: -7 }); },
+  beaten(a, run) { drop(a, run); run.level.manner.quake(a.pos.x, a.soles, a.pos.z, a.up, 2.8); dust(a.pos.x, a.soles, a.pos.z, a.up, 30, 5); run.shake(0.6, 0.3); run.sfx('slam', { x: a.pos.x, y: a.my, z: a.pos.z, pitch: -7 }); },
   pose(a, dt) {
     const j = a.joints, k = share(12, dt), w = a.walked * 2.4, go = Math.min(1, Math.hypot(a.vel.x, a.vel.z) / 2), s = Math.sin(w) * go, st = a.state, c = a.n.clang;
     to(j.legL, k, s * 0.6); to(j.legR, k, -s * 0.6);

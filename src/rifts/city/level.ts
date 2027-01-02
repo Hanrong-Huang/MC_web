@@ -146,6 +146,7 @@ export class City extends Level {
 
   constructor(run: Run) {
     super(run);
+    run.flip.onDown = () => { const p = run.player; this.manner.quake(p.pos.x, p.up > 0 ? p.pos.y : p.pos.y + p.box.h, p.pos.z, p.up, 1.5); };
     const map = run.map;
     this.pack = new Pack(run);
     setPack(run, this.pack);

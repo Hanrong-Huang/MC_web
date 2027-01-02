@@ -88,6 +88,27 @@ export class Tiles extends Chips {
     super.gather(x, y, z, k, now);
     if (now) { const d = this.run.player.aimDir(), e = !this.away; for (let i = 0, n = particles.amount(5); i < n; i++) particles.add({ kind: P.PIXEL, x: x + (e ? d.x * 1.6 : 0), y: y + (e ? d.y * 1.6 : 0), z: z + (e ? d.z * 1.6 : 0), vx: rnd(-1.6, 1.6), vy: rnd(-0.4, 1.6), vz: rnd(-1.6, 1.6), life: rnd(0.2, 0.34), size: 0.03, grow: 0, r: 1, g: 0.62, b: 0.22, lit: LIT.SELF, outT: 0.1 }); }
   }
+  /** the street cracks where it lands, and its tiles leave it */
+  override quake(x: number, y: number, z: number, up: number, r: number): void {
+    const w = Math.min(6.5, r * 1.3);
+    this.marks.add({ kind: M.BREAK, x, y: y + 0.07 * up, z, dx: 0, dy: 0, dz: -1, w, h: w, life: 0.65, color: DEEP, a: 0.95, grid: 16, dry: OF.TILE, flat: true });
+    for (let i = 0, n = Math.min(6, 1 + Math.round(r * 0.9)); i < n; i++) { const u = i / n * 6.28 + x; this.tile(x + Math.cos(u) * w * 0.3, y + 0.2 * up, z + Math.sin(u) * w * 0.3, rnd(0.3, 0.5), { x: Math.cos(u), y: 0, z: Math.sin(u) }, up); }
+    this.bits(x, y + 0.2 * up, z, Math.min(14, 4 + Math.round(r * 2)), 3 + r * 0.6, null, up); this.snow(x, y + 0.2 * up, z, 8 + Math.round(r * 2), 3 + r * 0.5, up);
+  }
+  /** something gives in the air: the belly of the great one, a thing that was thrown */
+  split(x: number, y: number, z: number, size: number, up: number, hot = false): void {
+    this.crack(x, y, z, size, hot ? LAMP : SLATE, up, 0.55);
+    for (let i = 0; i < 3; i++) this.tile(x + rnd(-0.3, 0.3) * size, y, z + rnd(-0.3, 0.3) * size, rnd(0.34, 0.5), null, up);
+  }
+  override cord(x: number, y: number, z: number, to: Dir): void {
+    // (through your own eyes it leaves the hand, not the head)
+    if (!this.away) { const c = this.run.host.renderer.camera.matrixWorld.elements; x += c[0] * 0.55 - c[4] * 0.35 - c[8] * 0.9; y += c[1] * 0.55 - c[5] * 0.35 - c[9] * 0.9; z += c[2] * 0.55 - c[6] * 0.35 - c[10] * 0.9; }
+    const l = Math.hypot(to.x - x, to.y - y, to.z - z) || 1;
+    this.marks.add({ kind: M.BOW, x: (x + to.x) / 2, y: (y + to.y) / 2, z: (z + to.z) / 2, dx: (to.x - x) / l, dy: (to.y - y) / l, dz: (to.z - z) / l, w: l, h: 0.4, bend: 0.04, life: 0.34, color: 0x8b97a3, a: 1, grid: GRID, dry: OF.CHAIN });
+  }
+  override wide(x: number, y: number, z: number, d: Dir, w: number, h: number, cold = false): void {
+    this.marks.add({ kind: M.BOW, x, y, z, dx: -d.z, dy: cold ? 0 : 0.3, dz: d.x, w, h, bend: cold ? 0.3 : 0.6, life: 0.36, color: cold ? FAR : SLATE, a: 0.95, grid: GRID, dry: OF.TILE });
+  }
   override line(x: number, y: number, z: number, d: Dir, l: number, h: number): void {
     this.marks.add({ kind: M.BOW, x: x + d.x * l / 2, y: y + d.y * l / 2, z: z + d.z * l / 2, dx: d.x, dy: d.y, dz: d.z, w: l, h: Math.max(0.4, h), bend: 0.06, life: 0.32, color: 0xa9b6c2, a: 1, grid: GRID, dry: OF.CHAIN });
   }

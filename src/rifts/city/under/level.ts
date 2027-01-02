@@ -80,6 +80,7 @@ export class Under extends Level {
 
   constructor(run: Run) {
     super(run);
+    run.flip.onDown = () => { const p = run.player; this.manner.quake(p.pos.x, p.up > 0 ? p.pos.y : p.pos.y + p.box.h, p.pos.z, p.up, 1.5); };
     this.pack = new Pack(run); setPack(run, this.pack);
     this.pull = new Turning(run, this.pack);
     this.weights = WEIGHTS.map((q) => new Weight(run, q, this.pull.w));
@@ -188,7 +189,7 @@ export class Under extends Level {
     const run = this.run, p = run.player, y = p.pos.y + 1, list = run.actors.list.filter((a) => !a.dead && !loose(a) && (a.n.over > 0 || a.stun > 0.2) && Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) < 4.6 && Math.abs(a.my - y) < 4.5);
     if (!list.length) return false;
     run.host.renderer.triggerSwing(); run.sfx('sweep', { pitch: 1 });
-    this.manner.marks.add({ kind: M.CUT, x: p.pos.x + d.x * 2, y: y + 0.4, z: p.pos.z + d.z * 2, dx: -d.z, dy: 0.5, dz: d.x, w: 5, h: 1.6, bend: 0.7, life: 0.26, color: 0xdfe8f3, a: 0.8, grid: 16, dry: 0.4 });
+    this.manner.wide(p.pos.x + d.x * 2, y + 0.4, p.pos.z + d.z * 2, d, 5, 1.6);
     for (const a of list) hit(a, 1.5, 2, 4);
     return true;
   }
@@ -271,7 +272,7 @@ export class Under extends Level {
       if (v > best) { best = v; x = X; z = Z; }
     }
     const y = up > 0 ? LOW : HIGH, a = this.run.actors.add(WHO[id], x, y, z, up, Math.atan2(x - p.pos.x, z - p.pos.z));
-    dust(x, y, z, up, big ? 24 : 9, big ? 5 : 2.5); this.run.sfx(big ? 'slam' : 'swish', { x, y: a.my, z, pitch: big ? -6 : 3, vol: big ? 1 : 0.6 }); if (big) this.run.shake(0.5, 0.25);
+    if (big) this.run.level.manner.quake(x, y, z, up, (big ? 5 : 2.5) * 0.55); dust(x, y, z, up, big ? 24 : 9, big ? 5 : 2.5); this.run.sfx(big ? 'slam' : 'swish', { x, y: a.my, z, pitch: big ? -6 : 3, vol: big ? 1 : 0.6 }); if (big) this.run.shake(0.5, 0.25);
   }
 
   // --- the end ----------------------------------------------------------------------------------------------------------------------------
