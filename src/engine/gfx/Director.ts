@@ -32,6 +32,8 @@ interface PlayerView {
 export interface GfxHost {
   renderer: Renderer; world: World; entities: EntityManager; weather: Weather; player: PlayerView; atlas: Atlas;
   settings(): { shadows: 0 | 1 | 2; post: boolean; materials: boolean; particles: 0 | 1 | 2; bob: boolean };
+  /** the player's own figure is in the picture (seen from outside) */
+  seen?(): boolean;
 }
 
 const ease = (a: number, b: number, k: number): number => a + (b - a) * k;
@@ -116,7 +118,7 @@ export class Director {
     const { renderer: r, world, player, weather } = this.h, set = this.h.settings();
     r.setEffects(set.shadows, set.post, set.materials);
     particles.level = effects.level = set.particles;
-    const eye = r.camera.position, air = r.air, nether = world.dimension === 'nether';
+    const eye = r.camera.position, air = r.air, nether = world.dimension !== 'overworld';
 
     if (world.dimension !== this.dim) { this.dim = world.dimension; if (!this.first) this.reset(); }
     // --- the place, twice a second -----------------------------------------------------
@@ -204,7 +206,7 @@ export class Director {
     if (this.stepD < (p.sprinting ? 1.1 : 2)) return;
     this.stepD = 0;
     const id = this.ground();
-    if (id) particles.stepDust(p.pos.x, p.pos.y, p.pos.z, id, p.sprinting ? 4 : 2, p.sprinting ? 0.8 : 0.4);
+    if (id && !this.h.seen?.()) particles.stepDust(p.pos.x, p.pos.y, p.pos.z, id, p.sprinting ? 4 : 2, p.sprinting ? 0.8 : 0.4);
   }
 
   private bodies(eye: THREE.Vector3, shadows: number, paused: boolean): void {
@@ -232,7 +234,7 @@ export class Director {
     const R = ENV.uShP.value.z + 2;
     if (shadows > 0) {
       for (const o of this.roots) if (o.parent && o.visible && Math.abs(o.position.x - eye.x) < R && Math.abs(o.position.z - eye.z) < R && Math.abs(o.position.y - eye.y) < R) list.push(o);
-      if (!player.dead && !player.underwaterEye()) {
+      if (!player.dead && !player.underwaterEye() && !this.h.seen?.()) { // (a body that is seen throws its own)
         const s = this.self, sw = Math.sin(this.gait * 2.4) * Math.min(1, Math.hypot(player.vel.x, player.vel.z) / 4) * 0.7;
         s.position.set(player.pos.x, player.pos.y, player.pos.z);
         s.rotation.y = player.yaw;

@@ -389,7 +389,7 @@ const net: Record<string, string> = {
   '{usage}: {help}': '{usage}：{help}',
   '{usage}: {help} (also {list})': '{usage}：{help}（也可以用{list}）',
   '{usage}: {help} [admin]': '{usage}：{help}［管理员］',
-  'Nether': '下界',
+  'Nether': '息壤',
   'Overworld': '主世界',
   '{x}, {y}, {z} ({dim})': '{x}, {y}, {z}（{dim}）',
   '{name} ({dim})': '{name}（{dim}）',
@@ -526,5 +526,13 @@ const net: Record<string, string> = {
   '{name} is an admin of this server.': '{name}是这个服务器的管理员。',
   '{name} is not banned from this server.': '{name}没有被这个服务器封禁。',
   '{name} is banned from every world on this server.': '{name}已被禁止进入这个服务器的所有世界。',
+  // friends in the same rift
+  'In a rift': '在副本里', 'You are down': '你倒下了', 'Back to the camp': '回营地',
+  '{name} is here': '{name} 来了', '{name} has gone': '{name} 离开了', '{name} helped you up': '{name} 把你拉了起来',
+  'A friend beside you can help you up': '队友走到你身边，就能拉你起来',
+  'A friend beside you can help you up. {key}: back to the camp': '队友走到你身边，就能拉你起来。按 {key} 自己回营地',
+  'Helping {name} up': '正在拉 {name} 起来',
+  'This home has grown too large for the server. What you changed last is not stored.': '这个家园太大了，服务器装不下。你刚才改的没有存上。',
+  'This world is older than the rifts. Their gates are only lights here, find them on the map ({key}). A new world has the stone gates and the Hearth below.': '这个世界是裂缝出现以前建的。这里的裂缝门只有一道光，位置看地图（{key}）。新建的世界才有石门，底下才是息壤。',
 };
 export default net;

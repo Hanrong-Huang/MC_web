@@ -7,7 +7,7 @@ import { World } from '../../src/engine/World';
 import { B } from '../../src/engine/Blocks';
 
 const w = new World(4242);
-w.update(8, 8, 5000);
+for (let i = 0; i < 6; i++) w.update(8, 8, 5000); // (its time is wall time: once is not enough on busy cores)
 const Y = 100;
 let fails = 0;
 const check = (name: string, ok: boolean, detail = ''): void => {
@@ -159,7 +159,7 @@ check('waterfall + pool drain away after the source is removed', hadFall && left
 
 // 12) Nether lava runs 7 blocks
 w.switchDimension('nether');
-w.update(8, 8, 5000);
+for (let i = 0; i < 6; i++) w.update(8, 8, 5000); // (its time is wall time: once is not enough on busy cores)
 arena(0, 0, 12, 4);
 source(B.LAVA, 1, Y + 1, 2);
 settle(400);

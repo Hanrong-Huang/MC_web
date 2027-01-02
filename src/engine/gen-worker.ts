@@ -5,13 +5,15 @@
 // data back. World installs the result exactly like its synchronous path.
 
 import { WorldGenerator } from './WorldGenerator';
-import type { DoorState } from './World';
+import type { Dimension, DoorState } from './World';
 import { Chunk } from './Chunk';
+import { LandGen, type Body } from './nether/LandGen';
 import { redstoneCells } from './RedstoneCells';
+import type { EchoPlan } from '../echoes/plan';
 
-export interface GenJob { id: number; cx: number; cz: number; dim: 'overworld' | 'nether'; }
+export interface GenJob { id: number; cx: number; cz: number; dim: Dimension; rift?: string; }
 export interface GenResult {
-  id: number; cx: number; cz: number; dim: 'overworld' | 'nether'; ms: number;
+  id: number; cx: number; cz: number; dim: Dimension; ms: number;
   data: Uint16Array<ArrayBuffer>; heightmap: Uint8Array<ArrayBuffer>; torches: Uint32Array; glowers: Uint32Array;
   /** biome tint per column: the worker's column cache is warm, the main one isn't */
   tint: Float32Array;
@@ -34,10 +36,13 @@ const ctx = self as unknown as {
 ctx.onmessage = (e: MessageEvent) => {
   const msg = e.data;
   if (msg.type === 'init') { gen = new WorldGenerator(msg.seed as number, (msg.genV as number | undefined) ?? 1); return; }
+  if (msg.type === 'echo') { if (gen) gen.echo = msg.plan as EchoPlan | null; return; }
+  if (msg.type === 'body') { if (gen?.nether instanceof LandGen) gen.nether.body = msg.body as Body; return; }
   if (msg.type !== 'job' || !gen) return;
   const job = msg.job as GenJob;
   const t0 = performance.now();
   gen.dimension = job.dim;
+  gen.rift = job.rift ?? '';
   const chunk = new Chunk(job.cx, job.cz);
   gen.generate(chunk);
   // collect the generator's side effects through its own drain API

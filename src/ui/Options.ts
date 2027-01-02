@@ -9,7 +9,7 @@ import { ACTIONS, Action, RESERVED, bindingFor, keyMsg, keySettings, normalizeCo
 import { el, key, toggle, choice, slider, txt, Control } from './dom';
 import { getLang, LANGS, m, onLang, put, putAttr, putRaw, t, type Lang, type Msg } from '../i18n';
 import { icon } from './icons';
-import { touchUI, isTouchDevice, enterFullscreen, exitFullscreen, needsHomeScreen, showIphoneFullscreenHelp, requestGyro } from './TouchControls';
+import { touchUI, isTouchDevice, enterFullscreen, exitFullscreen, needsHomeScreen, needsFullscreenHelp, showFullscreenHelp, requestGyro } from './TouchControls';
 import type { UiSettings } from './HUD';
 import { savesTab } from './SavesPanel';
 
@@ -228,7 +228,8 @@ export class OptionsScreen {
     this.slider('Button Size', '', [70, 150, 5], ...pc('touchSize'));
     this.slider('Button Opacity', '', [25, 100, 5], ...pc('touchOpacity'));
     this.toggle('Left-Handed', 'Stick on the right, buttons on the left.', ...this.ctl('leftHanded'));
-    this.toggle('Attack and Use Buttons', 'Extra buttons that act at the crosshair. Taps still work.', ...this.ctl('actionButtons'));
+    this.choice('Attack Button', 'Hits and breaks what the crosshair is on. Taps still work.', [['always', 'Always'], ['rifts', 'In Rifts'], ['never', 'Never']] as ['always' | 'rifts' | 'never', string][], ...this.ctl('attack'));
+    this.toggle('Use Button', 'Places and uses at the crosshair. Taps still work.', ...this.ctl('actionButtons'));
     this.toggle('Last Item Button', 'Flips back to the item you held before.', ...this.ctl('swapButton'));
     this.group('Moving');
     this.choice('Movement', '', [['joystick', 'Stick##touch'], ['dpad', 'D-pad']] as ['joystick' | 'dpad', string][], ...this.ctl('touchScheme'));
@@ -252,12 +253,12 @@ export class OptionsScreen {
     this.slider('Gyro Speed', '', [30, 300, 10], ...pc('gyroSens'));
     this.group('Feel');
     this.toggle('Vibration', 'A short buzz on presses. iPhones do not support it.', ...this.ctl('haptics'));
-    if (needsHomeScreen()) {
-      this.action('Fullscreen', 'iPhone Safari needs the game on the Home Screen for this.', 'How to…', () => showIphoneFullscreenHelp());
+    if (needsFullscreenHelp()) {
+      this.action('Fullscreen', needsHomeScreen() ? 'iPhone Safari needs the game on the Home Screen for this.' : 'This browser does not give pages the whole screen.', 'How to…', () => showFullscreenHelp());
     } else {
       this.toggle('Fullscreen', 'Fill the screen when you start playing.', () => getControls().fullscreen, (v) => {
         setControls({ fullscreen: v });
-        if (v) enterFullscreen(); else exitFullscreen(); // this click is a user gesture
+        if (v) enterFullscreen(touchUI()); else exitFullscreen(); // this click is a user gesture
       });
     }
     this.action('Touch Guide', 'The short introduction from your first game.', 'Show Again', () => this.host.onTutorial());

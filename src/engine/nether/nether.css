@@ -1,0 +1,41 @@
+/* the tide sign in the corner */
+.tide-sign { display: flex; align-items: center; gap: 5px; pointer-events: none; }
+.tide-sign.hidden { display: none; }
+.tide-sign canvas { width: 26px; height: 26px; image-rendering: pixelated; display: block; }
+.tide-left { font-family: var(--pf); font-size: 16px; color: var(--cream); text-shadow: var(--sh); }
+.tide-left:empty { display: none; }
+/* the name of the place you walked into */
+.tide-place { font-family: var(--pf); font-size: 16px; color: var(--cream); text-shadow: var(--sh); white-space: nowrap; overflow: hidden; max-width: 0; opacity: 0; margin-left: -5px; transition: max-width .5s ease, opacity .5s ease, margin .5s ease; }
+.tide-place.on { max-width: 170px; opacity: 1; margin-left: 0; }
+@media (prefers-reduced-motion: reduce) { .tide-place { transition: none; } }
+.tide-sign.soon .tide-left { color: var(--amber); }
+.tide-sign.alone {
+  position: absolute; top: calc(8px + var(--st)); right: calc(8px + var(--sr)); padding: 0 2px;
+  border: 8px solid transparent; border-image: var(--f-chip) 16 fill / 8px;
+}
+#app.has-minimap .tide-sign.alone { top: calc(118px + var(--st)); }
+html.touch-ui #app.has-minimap .tide-sign.alone { top: calc(8px + var(--st)); right: calc(116px + var(--sr)); }
+html.touch-ui #app:not(.has-minimap) .tide-sign.alone { right: calc(60px + var(--sr)); }
+@media (max-height: 430px) { html.touch-ui #app.has-minimap .tide-sign.alone { right: calc(96px + var(--sr)); } }
+#app:has(#container-screen:not(.hidden)) .tide-sign.alone { opacity: 0; }
+
+/* what an ill part of the land wants done, and the mark on where (guide.ts) */
+.body-goal { position: absolute; left: calc(10px + var(--sl)); top: calc(10px + var(--st)); z-index: 12; max-width: min(380px, 32vw); display: flex; align-items: flex-start; gap: 9px; padding: 3px 12px 5px 9px; font-size: 16px; line-height: 1.35; color: #fff3da; background: rgba(22, 15, 14, 0.62); text-shadow: 0 1px 0 rgba(20, 10, 6, 0.8); pointer-events: none; transform-origin: left top; }
+.body-goal.hidden, .body-note.hidden, .body-note:empty { display: none; }
+.body-goal > i { flex: none; width: 9px; height: 9px; margin-top: 7px; background: var(--hue, #ffb04a); transform: rotate(45deg); box-shadow: 0 0 0 2px rgba(30, 16, 10, 0.8); }
+.body-row { display: flex; align-items: baseline; gap: 10px; }
+.body-row b { flex: none; font-weight: normal; color: var(--hue, #ffb04a); }
+.body-note { font-size: 14px; opacity: 0.82; }
+.body-goal.fresh { animation: bodynew 6s ease both; }
+@keyframes bodynew { 0%, 100% { transform: scale(1); } 8%, 84% { transform: scale(1.18); background: rgba(22, 15, 14, 0.82); } }
+#app:has(.body-goal:not(.hidden)) > #effect-list, .hud-side:has(.body-goal:not(.hidden)) ~ #effect-list, #hud-stacks:has(.body-goal:not(.hidden)) #effect-list { top: calc(78px + var(--st)); }
+html.touch-ui #hud-stacks .body-goal { order: 0; font-size: 14px; max-width: 100%; }
+html.touch-ui .body-note { font-size: 12.5px; }
+html.touch-ui .body-goal.fresh { animation-name: bodyglow; }
+@keyframes bodyglow { 0%, 100% { box-shadow: none; } 10%, 74% { box-shadow: 0 0 0 2px var(--hue, #ffb04a); } }
+.body-way { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 11; opacity: 0; transition: opacity 0.35s; pointer-events: none; font-family: var(--pf); }
+.body-way.show { opacity: 0.92; }
+.body-way i { position: absolute; left: -7px; top: -7px; width: 13px; height: 13px; background: #ffc266; transform: rotate(45deg); box-shadow: 0 0 0 2px rgba(40, 20, 8, 0.8); }
+.body-way.out i { transform: rotate(var(--turn)); width: 0; height: 0; left: -10px; top: -9px; background: none; box-shadow: none; border: 10px solid transparent; border-top: 0; border-bottom: 17px solid #ffc266; filter: drop-shadow(0 0 1px #2a1408) drop-shadow(0 1px 1px #2a1408); }
+.body-way b { position: absolute; top: 13px; left: -30px; width: 60px; text-align: center; font-weight: normal; font-size: 13px; color: #ffe6b8; text-shadow: 0 1px 2px #1a0d06, 0 0 3px #1a0d06; }
+@media (prefers-reduced-motion: reduce) { .body-goal.fresh { animation: none; } }

@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { MobModels, LimbSet } from '../engine/MobModels';
 import { Atlas, extrudeSpriteGeometry } from '../engine/Textures';
 import { def, hasDef, spriteNameFor } from '../engine/Blocks';
+import { Woven, type Bones } from '../engine/Woven';
 import type { Pose, Dim } from './protocol';
 
 const DELAY = 0.12; // seconds of interpolation delay
@@ -27,13 +28,21 @@ interface Remote {
   limbs: LimbSet;
   tag: THREE.Sprite;
   snaps: Snap[];
+  /** where the server says they are, while a friend's own word is what is drawn */
+  outside: Pose | null;
+  inside: boolean;
+  tilt: number;
   walk: number;
   lastSwing: number;
   swingT: number;
   heldId: number;
   heldMesh: THREE.Object3D | null;
+  woven: Woven;
   prevX: number;
   prevZ: number;
+  /** how large they are drawn, and how wide their name is */
+  size: number;
+  wide: number;
 }
 
 function hash(s: string): number {
@@ -85,8 +94,8 @@ export class RemotePlayers {
     root.visible = false;
     this.scene.add(root);
     const r: Remote = {
-      id, name, root, body, limbs: built.limbs, tag, snaps: [], walk: 0,
-      lastSwing: pose?.swing ?? 0, swingT: 1, heldId: 0, heldMesh: null, prevX: 0, prevZ: 0,
+      id, name, root, body, limbs: built.limbs, tag, snaps: [], outside: null, inside: false, tilt: 0, walk: 0,
+      lastSwing: pose?.swing ?? 0, swingT: 1, heldId: 0, heldMesh: null, woven: new Woven(built.limbs as unknown as Bones), prevX: 0, prevZ: 0, size: 1, wide: tag.scale.x,
     };
     this.players.set(id, r);
     if (pose) this.pose(id, pose);
@@ -112,13 +121,26 @@ export class RemotePlayers {
   pose(id: number, p: Pose): void {
     const r = this.players.get(id);
     if (!r) return;
+    r.outside = p;
+    if (!r.inside) this.seen(r, p);
+  }
+
+  /** In the same rift: where they are in there, by their own word (null: not any more). */
+  visit(id: number, p: Pose | null): void {
+    const r = this.players.get(id);
+    if (!r) return;
+    if (r.inside !== !!p) { r.inside = !!p; r.snaps.length = 0; r.tilt = p?.over ? Math.PI : 0; if (!p && r.outside) this.seen(r, r.outside); }
+    if (p) this.seen(r, p);
+  }
+
+  private seen(r: Remote, p: Pose): void {
     r.snaps.push({ t: this.clock, p });
     if (r.snaps.length > 30) r.snaps.splice(0, r.snaps.length - 30);
     if (p.swing !== r.lastSwing) { r.lastSwing = p.swing; r.swingT = 0; }
   }
 
   list(): { id: number; name: string; pose: Pose | null }[] {
-    return [...this.players.values()].map((r) => ({ id: r.id, name: r.name, pose: r.snaps.at(-1)?.p ?? null }));
+    return [...this.players.values()].map((r) => ({ id: r.id, name: r.name, pose: r.outside ?? null }));
   }
 
   update(dt: number, dim: Dim): void {
@@ -142,17 +164,23 @@ export class RemotePlayers {
       const yaw = pa.yaw + dy * k;
       const pitch = pa.pitch + (pb.pitch - pa.pitch) * k;
       const p = pb;
-      r.root.visible = p.dim === dim && !p.dead;
+      r.root.visible = p.dim === dim && !p.dead && (r.inside || !p.rift);
       if (!r.root.visible) continue;
-      r.root.position.set(x, y, z);
+      if (p.seat) r.root.position.set(p.seat.x, p.seat.y, p.seat.z); else r.root.position.set(x, y, z);
+      this.turnOver(r, p, dt);
+      // (small or huge; the name stays readable)
+      const size = p.size ?? 1;
+      if (r.size !== size) { r.size += (size - r.size) * (1 - Math.exp(-16 * dt)); if (Math.abs(r.size - size) < 0.004) r.size = size; r.root.scale.setScalar(r.size); r.tag.scale.set(r.wide / r.size, 0.3 / r.size, 1); }
       // mob models face -z, the way a player's yaw 0 looks
       r.body.rotation.y = yaw;
       const sneak = p.sneak && !p.riding;
-      r.body.position.y = sneak ? -0.12 : 0;
-      r.tag.position.y = sneak ? 1.95 : 2.15;
+      const over = (1 - Math.cos(r.tilt)) / 2; // (0 on their feet, 1 on the other face: the box stays where it is)
+      r.body.position.y = 1.8 * over + (sneak ? -0.12 : 0) * (1 - 2 * over);
+      { const y = (p.fallen ? 1 : sneak ? 1.95 : 2.15) + (r.size < 1 ? 0.35 / r.size - 0.35 : 0); r.tag.position.y = y + (1.8 - 2 * y) * over; }
       // lying in bed: tip over onto the back
       r.body.rotation.x = p.sleeping ? Math.PI / 2 : 0;
       if (p.sleeping) r.body.position.y = 0.55;
+      if (p.fallen) { r.body.rotation.x = Math.PI / 2; r.body.position.y = 1.8 * over + 0.25 * (1 - 2 * over); }
 
       // walk cycle from ground speed
       const speed = Math.hypot(x - r.prevX, z - r.prevZ) / Math.max(dt, 1e-3);
@@ -162,8 +190,8 @@ export class RemotePlayers {
       const amp = moving ? Math.min(0.9, speed * 0.2) : 0;
       const legs = r.limbs.legs, arms = r.limbs.arms ?? [];
       const sw = Math.sin(r.walk) * amp;
-      if (legs[0]) legs[0].rotation.x = p.riding ? -1.3 : sw;
-      if (legs[1]) legs[1].rotation.x = p.riding ? -1.3 : -sw;
+      if (legs[0]) legs[0].rotation.x = p.riding ? 1.3 : sw;
+      if (legs[1]) legs[1].rotation.x = p.riding ? 1.3 : -sw;
       // arm swing (attack / use): a quick chop of the right arm
       if (r.swingT < 1) r.swingT = Math.min(1, r.swingT + dt / 0.3);
       const chop = Math.sin(Math.sqrt(r.swingT) * Math.PI);
@@ -176,31 +204,45 @@ export class RemotePlayers {
       const head = r.limbs.head;
       if (head) head.rotation.x = pitch * (sneak ? 0.6 : 1);
       if (p.held !== r.heldId) this.setHeld(r, p.held);
+      r.woven.wear(p.worn ?? 0); if (p.worn) r.woven.burn(dt, p.worn, x, y, z);
     }
   }
 
-  /** Put the item in the right hand: an extruded sprite, or a small block. */
+  /** Friends may stand on a ceiling, or on the other face of a rift: heels over head, with the name still the right way up. */
+  private turnOver(r: Remote, p: Pose, dt: number): void {
+    r.tilt += ((p.over ? Math.PI : 0) - r.tilt) * (1 - Math.exp(-13 * dt));
+    if (!p.over && r.tilt < 0.01) r.tilt = 0;
+    r.body.rotation.order = r.inside || r.tilt ? 'YXZ' : 'XYZ';
+    r.body.rotation.z = r.tilt;
+  }
+
   private setHeld(r: Remote, id: number): void {
     r.heldId = id;
     const arm = r.limbs.arms?.[1];
     if (r.heldMesh) { r.heldMesh.parent?.remove(r.heldMesh); r.heldMesh = null; }
-    if (!arm || !id || !hasDef(id)) return;
-    const d = def(id);
-    let mesh: THREE.Object3D | null = null;
-    const spriteName = d.sprite ?? spriteNameFor(id);
-    const sprite = spriteName ? this.atlas.sprite(spriteName) : null;
-    if (sprite) {
-      mesh = new THREE.Mesh(extrudeSpriteGeometry(sprite, 0.5), new THREE.MeshLambertMaterial({ vertexColors: true }));
-      mesh.rotation.set(-Math.PI / 2, Math.PI / 2, -Math.PI / 4); // blade out ahead of the fist
-      mesh.position.set(0, -0.66, -0.16);
-    } else if (d.block && d.faces) {
-      const r0 = this.atlas.rect(d.faces.sides);
-      const geo = new THREE.BoxGeometry(0.25, 0.25, 0.25);
-      const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) ? r0.u1 : r0.u0, uv.getY(i) ? r0.v1 : r0.v0);
-      mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: this.atlas.texture, alphaTest: 0.35 }));
-      mesh.position.set(0, -0.68, -0.1);
-    }
+    const mesh = arm && heldMesh(this.atlas, id);
     if (mesh) { arm.add(mesh); r.heldMesh = mesh; }
   }
+}
+
+/** An item for a figure's right hand: an extruded sprite, or a small block. */
+export function heldMesh(atlas: Atlas, id: number): THREE.Object3D | null {
+  if (!id || !hasDef(id)) return null;
+  const d = def(id);
+  let mesh: THREE.Object3D | null = null;
+  const spriteName = d.sprite ?? spriteNameFor(id);
+  const sprite = spriteName ? atlas.sprite(spriteName) : null;
+  if (sprite) {
+    mesh = new THREE.Mesh(extrudeSpriteGeometry(sprite, 0.5), new THREE.MeshLambertMaterial({ vertexColors: true }));
+    mesh.rotation.set(-Math.PI / 2, Math.PI / 2, -Math.PI / 4); // blade out ahead of the fist
+    mesh.position.set(0, -0.66, -0.16);
+  } else if (d.block && d.faces) {
+    const r0 = atlas.rect(d.faces.sides);
+    const geo = new THREE.BoxGeometry(0.25, 0.25, 0.25);
+    const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) ? r0.u1 : r0.u0, uv.getY(i) ? r0.v1 : r0.v0);
+    mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: atlas.texture, alphaTest: 0.35 }));
+    mesh.position.set(0, -0.68, -0.1);
+  }
+  return mesh;
 }

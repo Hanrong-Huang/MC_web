@@ -6,7 +6,9 @@
 import { m, type Msg } from '../i18n';
 import { share60 } from './ease';
 import * as THREE from 'three';
-import { World } from './World';
+import { World, sideOf } from './World';
+import { moveBody } from '../rifts/gravity';
+import { RIFT } from '../rifts/ids';
 import { moveEntity, inWater, fluidPush, rayAABB, Vec3, MoveResult } from './Physics';
 import { B, I, def, hasDef, allDefs, CROSS_BLOCKS, PLANT_MODELS, isWet, spriteNameFor, CAPTURABLE, mobLabel, BLAST_PROOF } from './Blocks';
 import { isFireproof, RAIL_IDS, RAIL_ENDS, RAIL_Y, isSolid } from './Blocks';
@@ -14,6 +16,9 @@ import { Atlas, extrudeSpriteGeometry, shapedItemGeometry, BLOCK_SPRITE_ICONS } 
 import { AudioEngine } from './Audio';
 import { SEA_LEVEL } from './WorldGenerator';
 import { netherStructureAt } from './NetherStructures';
+import { TIDE_KINDS } from './nether/kinds';
+import { isTideKind } from './nether/folk';
+import { glassArrow } from './nether/gear';
 import type { Player } from './Player';
 import { ENT_FLAGS, type EntState, type GoneWhy, type PlayerHit, type NetFx, type ClientMsg, type Dim, type Pose } from '../net/protocol';
 import { netherFX } from './NetherFX';
@@ -28,13 +33,20 @@ import { Keeper } from './mobs/keep';
 import type { PetSave } from './mobs/keep';
 import { MobBrain, dietOf, type Host } from './mobs/brain';
 import { MobX, ACTS } from './mobs/state';
+import { NightHunt, NIGHT, type Mark } from './mobs/night';
 import { animateRig } from './mobs/anim';
 import { babyHead } from './mobs/registry';
 import { SLIME_SIZES } from './mobs/modelsHostile';
 import { EntityStream, type Streamed } from '../net/EntityStream';
 import { eachMove } from '../net/pack';
 import { buildBoat, updateBoat, driveBoat } from './mobs/boat';
-import { buildOrbRig, setOrbOpen, disposeOrb, orbGlowTexture, orbStarTexture, ORB_GLOW, ORB_IDLE_GLOW, OrbRig } from './CatcherOrb';
+import { buildOrbRig, setOrbOpen, disposeOrb, orbGlowTexture, orbSkin, orbStarTexture, ORB_GLOW, ORB_IDLE_GLOW, OrbRig } from './CatcherOrb';
+import { Pets, type Pet, type PetHost } from './pets/Pets';
+import { breakOut, flyBack, flyingOrbs, goBack, letGo, touch, type CatchHost } from './pets/catch';
+import { CatchRing } from './pets/ring';
+import { voiceOf } from './pets/voice';
+import { DRIFT_FALL, drifts } from '../rifts/city/tiles';
+import { bodyOf, petHealth, petHit } from './pets/data';
 import type { GroundDropSave } from './Persistence';
 
 /** scratch flow vector for water currents (drops, swimming mobs) */
@@ -210,7 +222,7 @@ const SUNBURNT = new Set<string>(['zombie', 'skeleton', 'phantom', 'drowned', 's
 const ARCHERS = new Set<string>(['skeleton', 'stray']);
 /** Nether natives that shrug off fire: never set alight (vanilla fire immunity). */
 const FIRE_IMMUNE = new Set<string>(['blaze', 'magma_cube', 'wither_skeleton', 'zombified_piglin', 'strider',
-  'emberghast', 'cinderling', 'ashstalker']);
+  'emberghast', 'cinderling', 'ashstalker', 'whale_calf', ...TIDE_KINDS]);
 /** "a Blaze" / "an Emberghast" for death messages. */
 function mobWithArticle(kind: string): Msg {
   const label = mobLabel(kind);
@@ -228,6 +240,8 @@ const MELEE: Partial<Record<MobKind, [number, number, number]>> = {
 /** Hitbox + health for a mob of this kind/variant (magma cubes by size). */
 function mobBody(kind: MobKind, variant: number): { box: { w: number; h: number }; hp: number } {
   const st = MOB_STATS[kind];
+  const own = bodyOf(kind, variant);
+  if (own) return { box: { w: own.w, h: own.h }, hp: st.hp };
   if (kind === 'magma_cube') {
     const s = MAGMA_SIZES[variant] ?? 1;
     return { box: { w: 0.52 * s, h: 0.52 * s }, hp: s * s };
@@ -264,6 +278,8 @@ export class Entity {
   ench?: Record<string, number>;
   /** dimension containing a ground item; inactive-dimension drops stay frozen */
   dropDim: Dim = 'overworld';
+  /** which way its ground is (World.side); vel.y counts away from it */
+  up: 1 | -1 = 1;
   // mob fields
   state: 'idle' | 'wander' | 'flee' | 'chase' | 'fuse' = 'idle';
   stateTime = 0;
@@ -271,11 +287,19 @@ export class Entity {
   walkCycle = 0;
   limbs: LimbSet | null = null;
   hurtFlash = 0;
+  /** seconds left of going slowly (ink on it: rifts/folk/abroad.ts) */
+  slowT = 0;
   /** seconds it stands still because a blow has just met it */
   stopT = 0;
   /** tintMob: 1 once the plain (unhurt, unlit) tint is on the materials */
   tintPlain = 0;
   attackCooldown = 0;
+  /** seconds it stands stock-still, or goes slowly (src/gear) */
+  still = 0; slow = 0;
+  /** drawn at this size, and how much of its blow is left (src/abilities/Tiny.ts) */
+  tiny = 1; might = 1;
+  /** it is here for a while only: no save keeps it (src/echoes) */
+  lent = false;
   angryT = 0;        // spiders stay aggressive a while after being hit
   fuseT = 0;         // creeper / tnt
   shootCooldown = 0; // skeleton
@@ -291,6 +315,8 @@ export class Entity {
   dmg = 0;
   /** arrow embedded in a block: seconds since it struck (-1 = in flight) */
   stuckT = -1;
+  /** 1: a glass arrow, 2: a shard of one (nether/gear.ts) */
+  glass = 0;
   // particle fields
   life = 0;
   maxLife = 0;
@@ -375,6 +401,13 @@ export class Entity {
   shadow: THREE.Mesh | null = null;
   /** mesh handed to the death-topple animation; don't dispose on removal */
   corpse = false;
+  /** the record on the pet page this is the body of (pets/Pets.ts) */
+  pet: Pet | null = null;
+  /** shaking inside an orb that won't hold it, and (by `age`) when it can be thrown at again */
+  held = false;
+  calmAt = 0;
+  /** you or a pet had a part in this fight */
+  fought = false;
   /** thrown-catcher / capture-effect state ('catcher' and 'orbfx' kinds) */
   orb: OrbState | null = null;
   // nether mob fields
@@ -391,6 +424,8 @@ export class Entity {
   /** strider: off the lava (purple, shivering, slow) */
   cold = false;
   // multiplayer (see EntityManager "networked entities")
+  /** a practice figure (abilities/Straw.ts): it does and suffers only what that says */
+  straw: { update(dt: number): void; hit(dmg: number, kx: number, kz: number): void } | null = null;
   /** network id when this entity is shared (null in single player / local fx) */
   nid: string | null = null;
   /** someone else simulates it: this copy only follows their snapshots */
@@ -450,6 +485,9 @@ export class RemotePlayerTarget {
   dead = false;
   mode: 'survival' | 'creative' = 'survival';
   sneaking = false;
+  readonly box = { w: 0.6, h: 1.8 };
+  /** small enough, or hidden enough, that mobs don't notice */
+  unseen = false;
   yaw = 0;
   held = 0;
   hit: PlayerHit | null = null;
@@ -504,6 +542,8 @@ export class EntityManager {
   private models = new MobModels();
   /** what the overworld creatures do with themselves */
   readonly brain: MobBrain;
+  /** how the night beasts go about it */
+  readonly hunt: NightHunt;
   /** where the camera looks this frame (animation is skipped behind it) */
   private camF = new THREE.Vector3(0, 0, -1);
   /** dying mobs' meshes playing the topple-over before their poof */
@@ -530,6 +570,12 @@ export class EntityManager {
   private lastDim = '';
   /** a blaze's small fireball struck a block: light the open cell it flew through */
   onIgnite: ((x: number, y: number, z: number) => void) | null = null;
+  /** a burst of flame, whatever it struck */
+  onScorch: ((x: number, y: number, z: number) => void) | null = null;
+  /** a place where the creatures of the Nether leave you be (nether/wood.ts) */
+  calm: ((x: number, z: number, kind?: string) => boolean) | null = null;
+  /** Does only one Lampwick at a time come for you here? */
+  single: (() => boolean) | null = null;
   private smallFireMats: THREE.MeshBasicMaterial[] | null = null;
 
   constructor(scene: THREE.Scene, world: World, atlas: Atlas, audio: AudioEngine) {
@@ -537,6 +583,9 @@ export class EntityManager {
     this.world = world;
     this.atlas = atlas;
     this.audio = audio;
+    this.pets = new Pets(this as unknown as PetHost);
+    this.ring = new CatchRing(this as unknown as ConstructorParameters<typeof CatchRing>[0]);
+    this.hunt = new NightHunt(this as unknown as ConstructorParameters<typeof NightHunt>[0]);
     this.brain = new MobBrain(this as unknown as Host);
     this.keeper = new Keeper(this as unknown as ConstructorParameters<typeof Keeper>[0]);
     this.brain.isFoe = (m) => MOB_STATS[m.kind as MobKind]?.hostile === true && !this.isPet(m);
@@ -545,6 +594,10 @@ export class EntityManager {
   setPlayer(p: Player): void { this.player = p; }
 
   isMob(e: Entity): boolean { return MOB_KINDS.has(e.kind); }
+  /** Would it hurt the player? */
+  hostile(e: Entity): boolean { return this.brain.isFoe(e) || (e.angryT > 0 && !this.isPet(e)); }
+  /** the trophy of the clockwork cat, where a burstpod can hear it */
+  catNear: ((e: Entity) => { pos: { x: number; y: number; z: number } } | null) | null = null;
 
   // --- spawning ---------------------------------------------------------------
 
@@ -558,6 +611,7 @@ export class EntityManager {
     if (dur !== undefined) e.dmg = dur; // reuse field for tool durability passthrough
     if (mob !== undefined) e.mob = mob;
     if (ench) e.ench = ench;
+    if (dim === this.world.dimension) e.up = sideOf(this.world.split, y);
     e.vel = { x: (Math.random() - 0.5) * 2.4, y: 3.2, z: (Math.random() - 0.5) * 2.4 };
     this.register(e);
     this.scene.add(mesh);
@@ -565,11 +619,12 @@ export class EntityManager {
   }
 
   /** Snapshot local ground items. Callers deliberately use this only for
-   *  single-player saves; network drops are authoritative shared entities. */
-  saveDrops(): GroundDropSave[] {
+   *  single-player saves; network drops are authoritative shared entities.
+   *  What lies in a rift is kept with the rift: only `dim` asks for it. */
+  saveDrops(dim?: Dim): GroundDropSave[] {
     const out: GroundDropSave[] = [];
     for (const e of this.entities) {
-      if (e.kind !== 'drop' || e.dead || e.remote || !hasDef(e.itemId) || e.count <= 0) continue;
+      if (e.kind !== 'drop' || (dim ? e.dropDim !== dim : e.dropDim === RIFT) || e.dead || e.lent || e.remote || !hasDef(e.itemId) || e.count <= 0) continue;
       out.push({
         id: e.itemId,
         count: Math.floor(e.count),
@@ -587,13 +642,13 @@ export class EntityManager {
 
   /** Restore valid entries from a single-player save. Malformed entries are
    *  ignored rather than creating unusable or immortal entities. */
-  loadDrops(list: GroundDropSave[]): void {
+  loadDrops(list: GroundDropSave[], into?: Dim): void {
     const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
     for (const s of list) {
       if (!s || !Number.isInteger(s.id) || !hasDef(s.id) || !finite(s.count) || s.count <= 0 ||
         !finite(s.x) || !finite(s.y) || !finite(s.z)) continue;
       if (finite(s.age) && s.age >= 300) continue;
-      const dim: Dim = s.dim === 'nether' ? 'nether' : 'overworld';
+      const dim: Dim = into ?? (s.dim === 'nether' ? 'nether' : 'overworld');
       const e = this.spawnDrop(s.x, s.y, s.z, s.id, Math.floor(s.count),
         finite(s.dur) ? Math.max(0, s.dur) : undefined,
         typeof s.mob === 'string' ? s.mob : undefined,
@@ -665,18 +720,21 @@ export class EntityManager {
       && e.kind !== 'wolf' && e.kind !== 'cat' && e.kind !== 'horse';
   }
 
+  /** what is on the pet page, and the ring under what an orb is aimed at */
+  readonly pets: Pets;
+  private readonly ring: CatchRing;
   /** Tame, fed and bred creatures that outlive distance and saving (mobs/keep.ts). */
   readonly keeper: Keeper;
   known(kind: string): boolean { return MOB_KINDS.has(kind as MobKind); }
-  fullHp(e: Entity): number { return mobBody(e.kind as MobKind, e.variant).hp; }
-  savePets(): PetSave[] { return this.keeper.save(); }
-  loadPets(pets: PetSave[]): void { this.keeper.load(pets); }
+  fullHp(e: Entity): number { return e.pet ? petHealth(e.pet.sp, e.pet.lvl) : mobBody(e.kind as MobKind, e.variant).hp; }
+  savePets(): PetSave[] { return [...this.pets.save(), ...this.keeper.save()]; }
+  loadPets(pets: PetSave[]): void { this.keeper.load(this.pets.load(pets)); }
 
   /** Live roster of the player's captured pets, for the HUD strip. */
-  petStatus(): { kind: string; hp: number; maxHp: number; sitting: boolean; fighting: boolean }[] {
-    const out: { kind: string; hp: number; maxHp: number; sitting: boolean; fighting: boolean }[] = [];
+  petStatus(): { kind: string; hp: number; maxHp: number; sitting: boolean; fighting: boolean; name?: Msg; icon?: string }[] {
+    const out: ReturnType<EntityManager['petStatus']> = this.pets.status();
     for (const e of this.entities) {
-      if (e.dead || !(this.isPet(e) || (e.tamed && e.ownerName === 'player' && !e.remote))) continue;
+      if (e.dead || e.pet || !(this.isPet(e) || (e.tamed && e.ownerName === 'player' && !e.remote))) continue;
       out.push({
         kind: e.kind as string,
         hp: Math.max(0, e.hp),
@@ -710,20 +768,6 @@ export class EntityManager {
     return kind;
   }
 
-  /** Recall an owned pet back into a catcher. Returns its kind (or null). The
-   *  pet dissolves into a beam that streams back to the player's hand. */
-  recallPet(e: Entity): string | null {
-    if (!this.isPet(e) || e.dead || !CAPTURABLE.has(e.kind)) return null; // (a befriended fox isn't orb-kept)
-    const kind = e.kind;
-    e.dead = true;
-    e.netWhy = 'capture';
-    e.target = null;
-    this.clearFoe(e);
-    this.startRecallFx(e);
-    this.audio.play('orbRecall', this.orbVol(e.pos.x, e.pos.y, e.pos.z));
-    return kind;
-  }
-
   /** Drop any references to a removed entity so nothing chases a ghost. */
   private clearFoe(gone: Entity): void {
     for (const o of this.entities) {
@@ -732,30 +776,14 @@ export class EntityManager {
     }
   }
 
-  /** Release a captured mob as a pet at the given spot. Returns the new entity
-   *  (live at once); an orb tossed from the hand pops open there in a flash and
-   *  the pet grows out of it. */
-  releaseMob(kind: MobKind, x: number, y: number, z: number, yaw: number): Entity {
-    const e = this.spawnMob(kind, x, y, z);
-    e.tamed = true;
-    e.ownerName = 'player';
-    e.sitting = false;
-    e.target = null;
-    e.hp = this.fullHp(e);         // release at full health
-    e.yaw = yaw;
-    e.visYaw = yaw;
-    this.startReleaseFx(e);
-    return e;
-  }
-
   // --- thrown capture orb -------------------------------------------------------
   //
   // A throw winds up for CATCHER_WINDUP s (matching the held orb's wind-up),
   // then flies spinning with a sparkle trail. On a capturable mob the orb pops
   // open, a beam draws the shrinking mob inside, the dome snaps shut, and the
-  // orb drops to the ground, wobbles 1-3 times and clicks shut in a burst of
-  // stars — then lies there as a filled-catcher pickup. The mob is captured
-  // (dead, onCapture fired) the moment the orb touches it.
+  // orb drops to the ground and wobbles: it clicks shut in a burst of stars, or
+  // the mob breaks out and the orb flies back (pets/catch.ts, decided the
+  // moment the orb touches it).
 
   /** How far off-centre a thrown orb may pass a mob and still catch it. Generous
    *  on purpose: the orb arcs, so a strict hitbox made every throw a coin flip. */
@@ -766,15 +794,16 @@ export class EntityManager {
   private static readonly ABSORB_TIME = 0.78;
   private static readonly WOBBLE_TIME = 0.64;
 
-  /** Throw a capture orb along a direction. Captures the first capturable mob it
-   *  brushes past, recalls an owned pet, and drops back as a pickup on a miss. */
-  throwCatcher(x: number, y: number, z: number, dx: number, dy: number, dz: number): Entity {
-    const { wrap, rig, pivot } = this.buildThrownOrb();
+  /** Throw an orb along a direction. It tries the first monster it brushes past,
+   *  recalls an owned pet, and comes back to the hand when it holds nothing.
+   *  `paid`: it was taken out of the bag. */
+  throwCatcher(x: number, y: number, z: number, dx: number, dy: number, dz: number, ball: number = I.MOB_CATCHER, paid = true): Entity {
+    const { wrap, rig, pivot } = this.buildThrownOrb(ball);
     const e = new Entity('catcher', { x, y, z }, { w: 0.3, h: 0.3 }, wrap);
     const len = Math.hypot(dx, dy, dz) || 1;
     const speed = 17;
     e.vel = { x: (dx / len) * speed, y: (dy / len) * speed + 1.2, z: (dz / len) * speed };
-    e.orb = { phase: 'windup', t: 0, rig, pivot, wobbles: 0 };
+    e.orb = { phase: 'windup', t: 0, rig, pivot, wobbles: 0, ball, paid };
     wrap.visible = false;
     wrap.position.set(x, y, z);
     this.entities.push(e);
@@ -785,19 +814,7 @@ export class EntityManager {
 
   /** Item form of in-flight catcher entities, which cannot be resumed midway
    *  through their animation. Ground catchers use normal drop persistence. */
-  pendingCatcherItems(): { id: number; count: number; mob?: string }[] {
-    const out: { id: number; count: number; mob?: string }[] = [];
-    for (const e of this.entities) {
-      if (e.dead) continue;
-      if (e.kind === 'catcher') {
-        const mob = e.orb?.mob;
-        out.push(mob
-          ? { id: I.MOB_CATCHER_FILLED, count: 1, mob }
-          : { id: I.MOB_CATCHER, count: 1 });
-      }
-    }
-    return out;
-  }
+  pendingCatcherItems(): { id: number; count: number; mob?: string }[] { return flyingOrbs(this.entities); }
 
   /** Stop local-only catcher projectiles after their item forms have been sent
    *  in a multiplayer player save, so the 150 ms disconnect grace period
@@ -810,13 +827,13 @@ export class EntityManager {
 
   /** The thrown orb: wrapper at the orb's centre -> pivot at its ground contact
    *  (so wobbles rock on the floor) -> the orb rig. */
-  private buildThrownOrb(): { wrap: THREE.Group; rig: OrbRig; pivot: THREE.Group } {
+  private buildThrownOrb(ball: number = I.MOB_CATCHER): { wrap: THREE.Group; rig: OrbRig; pivot: THREE.Group } {
     const R = EntityManager.ORB_R;
     const wrap = new THREE.Group();
     const pivot = new THREE.Group();
     pivot.position.y = -R;
     wrap.add(pivot);
-    const rig = buildOrbRig(R);
+    const rig = buildOrbRig(R, orbSkin(ball).glow, undefined, orbSkin(ball));
     rig.root.position.y = R;
     pivot.add(rig.root);
     return { wrap, rig, pivot };
@@ -854,6 +871,8 @@ export class EntityManager {
       case 'absorb': this.absorbCatcher(e, o, dt); return;
       case 'fall': this.fallCatcher(e, o, dt); return;
       case 'wobble': this.wobbleCatcher(e, o); return;
+      case 'burst': breakOut(this as unknown as CatchHost, e, o); return;
+      case 'back': flyBack(this as unknown as CatchHost, e, o, dt); return;
       default: this.killOrbEntity(e);
     }
   }
@@ -871,14 +890,14 @@ export class EntityManager {
       e.pos.y += e.vel.y * sdt;
       e.pos.z += e.vel.z * sdt;
       const mob = this.catcherTarget(e);
-      if (mob) { this.resolveCatcherHit(e, mob); return; }
+      if (mob) { touch(this as unknown as CatchHost, e, mob); return; }
       const id = this.world.getBlock(Math.floor(e.pos.x), Math.floor(e.pos.y), Math.floor(e.pos.z));
       if (id !== B.AIR && id !== B.WATER && id !== B.TORCH && def(id).solid) {
-        // clanged off the terrain: the orb survives and lands as a pickup
+        // clanged off the terrain: back to the hand with it
         this.audio.play('orbWobble', this.orbVol(px, py, pz) * 0.8);
         this.orbBurst(px, py, pz, ORB_IDLE_GLOW, 5);
-        this.spawnDrop(px, py, pz, I.MOB_CATCHER, 1);
-        this.killOrbEntity(e);
+        e.pos.x = px; e.pos.y = py; e.pos.z = pz;
+        goBack(this as unknown as CatchHost, e, o);
         return;
       }
     }
@@ -899,64 +918,7 @@ export class EntityManager {
           color: white ? 0xffffff : 0xb98cff, star: white,
         });
     }
-    if (e.age > 8 || e.pos.y < -8) {
-      if (e.pos.y > -8) this.spawnDrop(e.pos.x, e.pos.y, e.pos.z, I.MOB_CATCHER, 1);
-      this.killOrbEntity(e);
-    }
-  }
-
-  /** A thrown orb reached a mob: recall a pet, capture a hostile, or bounce off
-   *  a peaceful animal (which keeps the orb, dropped at its feet). */
-  private resolveCatcherHit(e: Entity, hit: Entity): void {
-    const p = this.player;
-    const o = e.orb!;
-    if (this.isPet(hit) && CAPTURABLE.has(hit.kind)) {
-      // your own pet: it streams back to your hand along a beam
-      const kind = this.recallPet(hit);
-      this.orbBurst(e.pos.x, e.pos.y, e.pos.z, ORB_IDLE_GLOW, 8);
-      this.killOrbEntity(e);
-      effects.play('gather', e.pos.x, e.pos.y, e.pos.z, { color: ORB_IDLE_GLOW });
-      if (kind && p) {
-        p.giveFilledCatcher(kind);
-        p.inventory.onChange();
-        this.onToast?.(m('Recalled {mob}', { mob: m(mobLabel(kind)) }));
-      }
-      return;
-    }
-    // the victim's mesh outlives it: the orb draws it in (see absorbCatcher)
-    const mesh = hit.mesh, mats = hit.materials;
-    const kind = this.captureMob(hit, false);
-    if (kind) {
-      hit.corpse = true;             // keep the mesh; the orb owns it now
-      if (hit.shadow) hit.shadow.visible = false;
-      o.phase = 'absorb';
-      o.t = 0;
-      o.mob = kind as string;
-      o.victim = mesh;
-      o.victimMats = mats;
-      o.vFrom = { x: hit.pos.x, y: hit.pos.y, z: hit.pos.z };
-      o.vH = hit.box.h;
-      o.hover = { x: e.pos.x, y: e.pos.y, z: e.pos.z };
-      // bounce back off the mob a little and hang there while it opens
-      const hl = Math.hypot(e.vel.x, e.vel.z) || 1;
-      o.back = { x: -e.vel.x / hl, y: 0, z: -e.vel.z / hl };
-      e.vel = { x: 0, y: 0, z: 0 };
-      // face the open dome at the mob
-      if (o.rig) {
-        o.rig.root.rotation.set(0, Math.atan2(hit.pos.x - e.pos.x, hit.pos.z - e.pos.z), 0);
-        o.rig.spin.rotation.set(0, 0, 0);
-      }
-      e.mesh.add(mesh);            // reparent: offsets are set each frame
-      this.audio.play('orbOpen', this.orbVol(e.pos.x, e.pos.y, e.pos.z));
-      effects.play('gather', e.pos.x, e.pos.y, e.pos.z, { size: 0.7, color: ORB_GLOW[kind as string] ?? ORB_IDLE_GLOW, time: EntityManager.ABSORB_TIME, follow: e.pos });
-      return;
-    }
-    // peaceful mob: bounces off, orb recoverable on the ground
-    this.audio.play('fail');
-    this.orbBurst(e.pos.x, e.pos.y, e.pos.z, ORB_IDLE_GLOW, 5);
-    this.spawnDrop(hit.pos.x, hit.pos.y + hit.box.h * 0.5, hit.pos.z, I.MOB_CATCHER, 1);
-    this.killOrbEntity(e);
-    this.onToast?.('Catchers only work on hostile mobs');
+    if (e.age > 2.5 || e.pos.y < -8) goBack(this as unknown as CatchHost, e, o);
   }
 
   /** The dome swings open, a beam locks on and draws the shrinking, glowing
@@ -984,7 +946,7 @@ export class EntityManager {
     if (v) {
       if (k >= 1) {
         e.mesh.remove(v);
-        disposeGroup(v);
+        if (!o.held) disposeGroup(v);
         o.victim = undefined;
       } else {
         const f = o.vFrom!;
@@ -996,7 +958,7 @@ export class EntityManager {
           f.x + (tx - f.x) * pull - e.pos.x,
           f.y + (ty - f.y) * pull - e.pos.y,
           f.z + (tz - f.z) * pull - e.pos.z);
-        v.scale.setScalar(s);
+        v.scale.setScalar(s * (o.scale ?? 1));
         v.rotation.y += dt * k * 12; // swirl as it's drawn in
         for (const m of o.victimMats ?? []) m.emissive.copy(glow).multiplyScalar(0.25 + k * 0.9);
         this.orbBeam(e, o, v.position.x, v.position.y + vh * 0.5, v.position.z, 1 - k * 0.6);
@@ -1019,7 +981,7 @@ export class EntityManager {
     if (t >= T) {
       setOrbOpen(rig, 0);
       if (o.beam) { e.mesh.remove(o.beam); disposeOrb(o.beam); o.beam = undefined; }
-      if (o.victim) { e.mesh.remove(o.victim); disposeGroup(o.victim); o.victim = undefined; }
+      if (o.victim) { e.mesh.remove(o.victim); if (!o.held) disposeGroup(o.victim); o.victim = undefined; }
       o.phase = 'fall';
       o.t = 0;
       e.vel = { x: 0, y: 0.6, z: 0 };
@@ -1084,13 +1046,13 @@ export class EntityManager {
     if (landed || o.t > 5 || e.pos.y < -8) {
       o.phase = 'wobble';
       o.t = 0;
-      // 1-3 suspenseful wobbles (Pokemon-style), then the click
-      o.wobbles = 1 + Math.floor(Math.random() * 3);
+      // three wobbles and the click, or it breaks out after any of them
+      o.wobbles = o.held ? 1 + Math.floor(Math.random() * 3) : 3;
     }
   }
 
   /** Rock side to side on the floor, the button blinking; after the last one
-   *  the latch clicks, stars burst out and the orb lies there as a pickup. */
+   *  the latch clicks and stars burst out, or the mob does. */
   private wobbleCatcher(e: Entity, o: OrbState): void {
     const W = EntityManager.WOBBLE_TIME;
     const rig = o.rig!;
@@ -1114,13 +1076,11 @@ export class EntityManager {
     }
     if (o.pivot) o.pivot.rotation.z = 0;
     if (o.t < o.wobbles * W + 0.1) return;
+    if (o.held) { o.phase = 'burst'; o.t = 0; return; }
     // click: latched shut
-    const kind = o.mob ?? 'zombie';
     this.audio.play('orbClick', this.orbVol(e.pos.x, e.pos.y, e.pos.z));
     this.orbStarBurst(e.pos.x, e.pos.y + 0.1, e.pos.z, glow);
-    const d = this.spawnDrop(e.pos.x, e.pos.y, e.pos.z, I.MOB_CATCHER_FILLED, 1, undefined, kind);
-    d.vel = { x: 0, y: 2.6, z: 0 };
-    this.onToast?.(m('Captured {mob}!', { mob: m(mobLabel(kind)) }));
+    if (o.won) { o.paid = false; goBack(this as unknown as CatchHost, e, o); return; } // home to the hand with it (catch.ts, land)
     this.killOrbEntity(e);
   }
 
@@ -1131,6 +1091,7 @@ export class EntityManager {
     e.corpse = true;               // removal loop leaves the mesh to us
     this.scene.remove(e.mesh);
     const o = e.orb;
+    if (o) letGo(this as unknown as CatchHost, o);
     if (o?.victim) { e.mesh.remove(o.victim); disposeGroup(o.victim); }
     if (o?.pet && !o.pet.dead && !o.grown) this.finishReleaseGrow(o.pet);
     disposeOrb(e.mesh);
@@ -1183,7 +1144,7 @@ export class EntityManager {
     e.vel = s.vel ? { ...s.vel } : { x: 0, y: 0, z: 0 };
     e.pGrav = s.grav ?? 0;
     e.maxLife = e.life = s.life;
-    e.orb = { phase: 'spark', t: 0, rig: null, wobbles: 0, size: s.size, home: s.home, spin: (Math.random() - 0.5) * 8 };
+    e.orb = { phase: 'spark', t: 0, rig: null, wobbles: 0, ball: 0, paid: false, size: s.size, home: s.home, spin: (Math.random() - 0.5) * 8 };
     this.entities.push(e);
     this.scene.add(g);
   }
@@ -1212,8 +1173,8 @@ export class EntityManager {
       });
     }
     this.orbBurst(x, y, z, color, 10);
-    this.spawnOrbSpark(x, y, z, { life: 0.35, size: 1.4, color });
-    effects.play('burst', x, y + 0.1, z, { color });
+    this.spawnOrbSpark(x, y, z, { life: 0.3, size: 0.8, color });
+    effects.play('burst', x, y + 0.1, z, { color, size: 0.6, alpha: 0.75 });
   }
 
   /** Per-frame update for the capture effects. */
@@ -1266,7 +1227,7 @@ export class EntityManager {
     mesh.position.set(0, 0, 0);
     wrap.add(mesh);
     fx.orb = {
-      phase: 'recall', t: 0, rig: null, wobbles: 0,
+      phase: 'recall', t: 0, rig: null, wobbles: 0, ball: 0, paid: false,
       mob: pet.kind as string, victim: mesh, victimMats: pet.materials, vH: pet.box.h,
     };
     this.entities.push(fx);
@@ -1320,7 +1281,7 @@ export class EntityManager {
     const fx = new Entity('orbfx', { ...from }, { w: 0.1, h: 0.1 }, wrap);
     wrap.position.set(from.x, from.y, from.z);
     rig.root.rotation.y = Math.atan2(from.x - to.x, from.z - to.z); // button toward the player
-    fx.orb = { phase: 'release', t: 0, rig, pivot, wobbles: 0, mob: pet.kind as string, pet, from, to };
+    fx.orb = { phase: 'release', t: 0, rig, pivot, wobbles: 0, ball: 0, paid: false, mob: pet.kind as string, pet, from, to };
     pet.mesh.scale.setScalar(0.001);
     this.entities.push(fx);
     this.scene.add(wrap);
@@ -1345,11 +1306,10 @@ export class EntityManager {
       if (!o.popped) {
         o.popped = true;
         this.audio.play('orbRelease', this.orbVol(to.x, to.y, to.z));
-        // the flash: a big soft bloom + a ring of motes and stars
-        this.spawnOrbSpark(to.x, to.y + 0.3, to.z, { life: 0.4, size: 2.2, color: 0xffffff });
-        this.spawnOrbSpark(to.x, to.y + 0.3, to.z, { life: 0.55, size: 1.5, color: glow });
+        // a short glow in the creature's colour + a ring of motes and stars
+        this.spawnOrbSpark(to.x, to.y + 0.3, to.z, { life: 0.4, size: 1, color: glow });
         this.orbBurst(to.x, to.y + 0.2, to.z, glow, 14);
-        effects.play('burst', to.x, to.y + 0.6, to.z, { color: glow });
+        effects.play('burst', to.x, to.y + 0.6, to.z, { color: glow, size: 0.6, alpha: 0.75 });
         effects.play('shock', to.x, to.y - EntityManager.ORB_R, to.z, { size: 0.5, color: glow });
       }
     }
@@ -1420,6 +1380,7 @@ export class EntityManager {
     const mesh = new THREE.Group();
     mesh.add(this.makeBlockMesh(blockId, 0.98));
     const e = new Entity('falling', { x: x + 0.5, y, z: z + 0.5 }, { w: 0.98, h: 0.98 }, mesh);
+    e.up = sideOf(this.world.split, y);
     e.itemId = blockId;
     this.entities.push(e);
     this.scene.add(mesh);
@@ -1594,7 +1555,7 @@ export class EntityManager {
   /** Loose an arrow (a crossbow bolt when a piglin fires). `shooter` is
    *  'player' or the mob kind that fired it; `pet` marks a captured pet's shot. */
   shootArrow(shooter: string, x: number, y: number, z: number,
-    dx: number, dy: number, dz: number, speed: number, dmg: number, pet = false): void {
+    dx: number, dy: number, dz: number, speed: number, dmg: number, pet = false, quiet = false): Entity {
     const mesh = this.buildArrowMesh();
     const len = Math.hypot(dx, dy, dz) || 1;
     const e = new Entity('arrow', { x, y, z }, { w: 0.1, h: 0.1 }, mesh);
@@ -1604,7 +1565,8 @@ export class EntityManager {
     e.dmg = dmg;
     this.register(e);
     this.scene.add(mesh);
-    if (!this.netApplying) this.audio.play('bow');
+    if (!this.netApplying && !quiet) this.audio.play('bow');
+    return e;
   }
 
   /** MC-style block-break particles: textured flecks from the block's tile. */
@@ -1688,7 +1650,7 @@ export class EntityManager {
         p.applyKnockback(p.pos.x - x, p.pos.z - z, (1 - d / range) * 14);
       }
     }
-    this.net?.send({ t: 'fx', fx: { k: 'boom', x, y, z, power, cause } });
+    if (!this.apart) this.net?.send({ t: 'fx', fx: { k: 'boom', x, y, z, power, cause } });
     for (const e of this.mobList) {
       if (!this.isMob(e) || e.dead) continue;
       const d = Math.hypot(e.pos.x - x, e.pos.y + e.box.h / 2 - y, e.pos.z - z);
@@ -1726,13 +1688,15 @@ export class EntityManager {
   // grants every pickup exactly once.
 
   private now(): number { return performance.now() / 1000; }
+  /** in a rift: what lies about and flies there is nobody else's */
+  private get apart(): boolean { return this.world.dimension === RIFT; }
 
   /** Add a new entity; a shared kind made here (not rebuilt from the
    *  network) gets a network id, and we own it. */
   private register(e: Entity): void {
     lazyMatrices(e.mesh);
     this.entities.push(e);
-    if (this.net && !this.netApplying && NET_KINDS.has(e.kind)) {
+    if (this.net && !this.apart && !this.netApplying && NET_KINDS.has(e.kind)) {
       e.nid = `${this.net.myId}.${++this.netCounter}`;
       this.byNid.set(e.nid, e);
     }
@@ -1744,14 +1708,18 @@ export class EntityManager {
     return this.remoteTargets.size ? [me, ...this.remoteTargets.values()] : [me];
   }
 
+  /** Being small in the main world: whom a mob takes for you, whether it has given up, how hard a blow out of hiding is. */
+  sight: { seenBy(e: Entity): PlayerLike | null; lost(e: Entity): boolean; struck(): number } | null = null;
   /** The player a mob pays attention to: the nearest living one. */
   private focus(e: Entity): PlayerLike {
-    const me = this.player!;
+    const ghost = this.pets.fox.hides(); // (lost in the fox's smoke)
+    if (ghost && !e.tamed) return ghost;
+    const me = this.sight?.seenBy(e) ?? this.player!; // (you may be too small to be seen: src/abilities)
     if (!this.remoteTargets.size) return me;
     let best: PlayerLike = me;
     let bd = me.dead ? Infinity : Math.hypot(me.pos.x - e.pos.x, me.pos.z - e.pos.z);
     for (const t of this.remoteTargets.values()) {
-      if (t.dead) continue;
+      if (t.dead || (t.unseen && this.fullHp(e) < 60)) continue; // (the great ones do sense something)
       const d = Math.hypot(t.pos.x - e.pos.x, t.pos.z - e.pos.z);
       if (d < bd) { bd = d; best = t; }
     }
@@ -1763,7 +1731,7 @@ export class EntityManager {
     const seen = new Set<number>();
     for (const r of list) {
       const pose = r.pose;
-      if (!pose || pose.dim !== this.world.dimension) continue;
+      if (!pose || pose.rift || pose.dim !== this.world.dimension) continue;
       let t = this.remoteTargets.get(r.id);
       if (!t) { t = new RemotePlayerTarget(r.id, r.name); this.remoteTargets.set(r.id, t); }
       t.pos.x = pose.x; t.pos.y = pose.y; t.pos.z = pose.z;
@@ -1772,6 +1740,8 @@ export class EntityManager {
       t.sneaking = pose.sneak;
       t.yaw = pose.yaw;
       t.held = pose.held;
+      t.unseen = !!pose.unseen;
+      t.box.w = 0.6 * (pose.size ?? 1); t.box.h = 1.8 * (pose.size ?? 1);
       seen.add(r.id);
     }
     for (const id of [...this.remoteTargets.keys()]) if (!seen.has(id)) this.remoteTargets.delete(id);
@@ -1825,6 +1795,7 @@ export class EntityManager {
       if (e.variant) s.v = e.variant;
       if (e.state !== 'idle') s.st = e.state;
       else if (e.mx.act) s.st = e.mx.act; // a pastime (older clients just see it standing)
+      if (e.mx.move) s.st = `${e.state}:${e.mx.move}`; // what it is winding up to
       if (e.baby) f |= ENT_FLAGS.baby;
       if (e.sheared) f |= ENT_FLAGS.sheared;
       if (e.tamed) f |= ENT_FLAGS.tamed;
@@ -1933,11 +1904,12 @@ export class EntityManager {
   private netDimCheck(): void {
     const dim = this.world.dimension;
     if (dim === this.lastDim) return;
-    const first = this.lastDim === '';
+    const first = this.lastDim === '', back = this.lastDim === RIFT;
     this.lastDim = dim;
     if (first) return;
     for (const e of this.entities) {
       if (!e.nid || e.dead) continue;
+      if (back && !e.remote) this.stream.forget(e); // (the others have not seen it since)
       if (e.remote) { e.dead = true; e.netSilent = true; continue; }
       if (e.kind === 'drop' || isVehicle(e.kind) || (e.tamed && e.ownerName === 'player')) continue;
       e.dead = true;
@@ -2088,8 +2060,9 @@ export class EntityManager {
         e.angryT = has(ENT_FLAGS.angry) ? 1 : 0;
       }
       e.cold = has(ENT_FLAGS.cold);
-      const act = st.st !== undefined && ACTS.has(st.st) ? st.st : '';
-      e.state = (act ? 'idle' : st.st ?? 'idle') as Entity['state'];
+      const [does, move = ''] = (st.st ?? 'idle').split(':'), act = ACTS.has(does) ? does : '';
+      e.state = (act ? 'idle' : does) as Entity['state'];
+      if (!own) this.hunt.told(e, move);
       if (act !== e.mx.act) e.mx.act = act;
       e.mx.actT = 9;
       if (st.ft !== undefined) e.fuseT = st.ft;
@@ -2166,6 +2139,7 @@ export class EntityManager {
     if (this.isMob(e)) {
       e.hurtFlash = Math.max(0, e.hurtFlash - dt);
       e.swingT = Math.max(0, e.swingT - dt);
+      e.mx.moveT -= dt;
       this.tintMob(e);
       if (e.burnT > 0 && Math.random() < dt * 8) {
         this.spawnTorchFlame(e.pos.x + (Math.random() - 0.5) * e.box.w, e.pos.y + Math.random() * e.box.h,
@@ -2302,7 +2276,7 @@ export class EntityManager {
   private refreshMobList(): void {
     const l = this.mobList;
     l.length = 0;
-    for (const e of this.entities) if (this.isMob(e) && !e.dead) l.push(e);
+    for (const e of this.entities) if (this.isMob(e) && !e.dead && !e.held) l.push(e);
   }
 
   update(dt: number, elapsed: number, camQ: THREE.Quaternion): void {
@@ -2310,7 +2284,9 @@ export class EntityManager {
     if (this.net) this.netDimCheck();
     this.dimCheck();
     this.keeper.update(dt);
+    this.pets.update(dt);
     this.refreshMobList();
+    this.ring.update(dt);
     for (const e of this.entities) {
       if (e.kind === 'drop') {
         const here = e.dropDim === this.world.dimension;
@@ -2338,9 +2314,10 @@ export class EntityManager {
       }
       e.age += dt;
       if (e.remote) { this.updatePuppet(e, dt, elapsed, camQ); continue; }
+      if (e.held) continue;
       switch (e.kind) {
         case 'drop': this.updateDrop(e, dt, elapsed); break;
-        case 'arrow': this.updateArrow(e, dt, camQ); break;
+        case 'arrow': this.updateArrow(e, dt, camQ); if (e.glass) glassArrow(this as unknown as Host & this, e, this.audio); break;
         case 'tnt': this.updateTnt(e, dt); break;
         case 'falling': this.updateFalling(e, dt); break;
         case 'bobber': this.updateBobber(e, dt); break;
@@ -2353,7 +2330,12 @@ export class EntityManager {
           break;
         default:
           // no ground under it yet (its chunk isn't here): wait, don't fall
-          if (e.ridden || this.keeper.ready(e.pos.x, e.pos.z)) this.updateMob(e, dt);
+          if (e.ridden || this.keeper.ready(e.pos.x, e.pos.z)) {
+            if (e.still > 0) { e.still -= dt; e.hurtFlash = Math.max(0, e.hurtFlash - dt); this.tintMob(e); }
+            else this.updateMob(e, e.slow > 0 || (e.slowT > 0 && e.onGround) ? dt * 0.4 : dt);
+          }
+          if (e.slow > 0) e.slow -= dt;
+          if (e.slowT > 0) e.slowT -= dt;
           break;
       }
     }
@@ -2367,12 +2349,12 @@ export class EntityManager {
         this.entities.splice(i, 1);
         if (e.nid) {
           this.byNid.delete(e.nid);
-          if (!e.remote && !e.netSilent && (!this.net?.modern || this.stream.knows(e))) this.netGoneQ.push({ id: e.nid, why: e.netWhy ?? (e.corpse ? 'die' : 'despawn') });
+          if (!e.remote && !e.netSilent && (!this.net?.modern || this.stream.knows(e) || e.netTakeAt > 0)) this.netGoneQ.push({ id: e.nid, why: e.netWhy ?? (e.corpse ? 'die' : 'despawn') });
         }
       }
     }
     this.updateCorpses(dt);
-    if (this.net) this.netTick(dt);
+    if (this.net && !this.apart) this.netTick(dt);
   }
 
   /** Vanilla death: the body tips onto its side, flushed red, then vanishes in a
@@ -2404,6 +2386,9 @@ export class EntityManager {
 
   private updateDrop(e: Entity, dt: number, elapsed: number): void {
     const p = this.player!;
+    // (between two cities a thing falls to the nearer one; vel.y counts away from its ground)
+    const up = sideOf(this.world.split, e.pos.y);
+    if (up !== e.up) { e.up = up; e.vel.y = -e.vel.y; }
     if (e.reelT > 0) {
       e.reelT -= dt;
       e.vel.y -= GRAVITY * 0.55 * dt;
@@ -2419,10 +2404,10 @@ export class EntityManager {
     if (e.age > 0.6 && dist < 2.5 && !p.dead) {
       const pull = 26 * dt / Math.max(0.4, dist);
       e.vel.x += dx * pull;
-      e.vel.y += dy * pull;
+      e.vel.y += dy * pull * up;
       e.vel.z += dz * pull;
       // (nobody else has seen it yet: no need to ask the server who gets it)
-      if (dist < 0.6 && this.net && (!this.net.modern || this.stream.knows(e))) {
+      if (dist < 0.6 && this.net && !this.apart && (!this.net.modern || this.stream.knows(e))) {
         this.requestPick(e);
       } else if (dist < 0.6) {
         const leftover = this.pickupDrop(e);
@@ -2458,10 +2443,10 @@ export class EntityManager {
       e.vel.x *= 1 - Math.min(1, 6 * dt);
       e.vel.z *= 1 - Math.min(1, 6 * dt);
     }
-    e.onGround = moveEntity(this.world, e.pos, e.vel, dt, e.box).onGround;
-    if (e.age > 300) e.dead = true; // 5-minute despawn
+    e.onGround = moveBody(this.world, up, e.pos, e.vel, dt, e.box).onGround;
+    if (e.age > 300 || e.pos.y > 400) e.dead = true; // 5-minute despawn
 
-    e.mesh.position.set(e.pos.x, e.pos.y + 0.12 + Math.sin(elapsed * 2 + e.age) * 0.05, e.pos.z);
+    e.mesh.position.set(e.pos.x, e.pos.y + 0.12 * up + Math.sin(elapsed * 2 + e.age) * 0.05, e.pos.z);
     e.mesh.rotation.y = elapsed * 1.4;
   }
 
@@ -2577,8 +2562,9 @@ export class EntityManager {
         for (const p of this.playersAll()) {
           if (p.dead || p.mode !== 'survival' ||
             !(e.pos.x > p.pos.x - hw && e.pos.x < p.pos.x + hw &&
-              e.pos.y > p.pos.y && e.pos.y < p.pos.y + 1.8 &&
+              e.pos.y > p.pos.y && e.pos.y < p.pos.y + p.box.h &&
               e.pos.z > p.pos.z - hw && e.pos.z < p.pos.z + hw)) continue;
+          if (p === this.player && this.pets.skills.blocks(e)) return;
           const who = mobWithArticle(e.shooter);
           const landed = p.damage(e.dmg, undefined, fireball ? m('Fireballed by {who}', { who }) : m('Shot by {who}', { who }));
           p.applyKnockback(e.vel.x, e.vel.z, 5);
@@ -2635,7 +2621,7 @@ export class EntityManager {
    *  natives don't catch. */
   setMobOnFire(m: Entity, seconds: number): void {
     if (FIRE_IMMUNE.has(m.kind as string) || m.dead) return;
-    if (m.burnT <= 0) effects.play('flame', m.pos.x, m.pos.y, m.pos.z, { size: Math.min(1.8, 0.5 + m.box.h * 0.45) });
+    if (m.burnT <= 0) particles.lick(m.pos.x, m.pos.y, m.pos.z, m.box.w, m.box.h, 14);
     m.burnT = Math.max(m.burnT, seconds);
   }
 
@@ -2695,20 +2681,24 @@ export class EntityManager {
 
   private updateFalling(e: Entity, dt: number): void {
     e.vel.y -= GRAVITY * dt;
-    const res = moveEntity(this.world, e.pos, e.vel, dt, e.box);
+    const light = drifts(e.itemId); // (these sway down like a leaf)
+    if (light) e.vel.y = Math.max(e.vel.y, -DRIFT_FALL);
+    const res = moveBody(this.world, e.up, e.pos, e.vel, dt, e.box);
     e.mesh.position.set(e.pos.x, e.pos.y + 0.49, e.pos.z);
+    if (light) { e.mesh.rotation.set(Math.sin(e.age * 2.1) * 0.16, 0, Math.sin(e.age * 1.7 + 1) * 0.16); e.mesh.position.x += Math.sin(e.age * 1.7) * 0.12; }
     if (res.onGround) {
       e.dead = true;
-      const bx = Math.floor(e.pos.x), by = Math.floor(e.pos.y + 0.01), bz = Math.floor(e.pos.z);
+      const bx = Math.floor(e.pos.x), by = Math.floor(e.pos.y + (e.up > 0 ? 0.01 : 0.97)), bz = Math.floor(e.pos.z);
       const cur = this.world.getBlock(bx, by, bz);
       if (cur === B.AIR || cur === B.WATER) this.world.setBlock(bx, by, bz, e.itemId);
       else this.spawnDrop(bx + 0.5, by + 0.5, bz + 0.5, e.itemId, 1);
     }
-    if (e.pos.y < -8) e.dead = true;
+    if (e.pos.y < -8 || e.pos.y > 300) e.dead = true;
   }
 
   private updateMob(e: Entity, dt: number): void {
     if (e.stopT > 0) { e.stopT -= dt; dt = 1e-4; e.attackCooldown = Math.max(e.attackCooldown, 0.02); e.shootCooldown = Math.max(e.shootCooldown, 0.02); } // (and it can't strike back meanwhile)
+    if (e.straw) { e.hurtFlash = Math.max(0, e.hurtFlash - dt); e.straw.update(dt); return; }
     const owner = this.player!;
     const tamedFollow = (e.kind === 'wolf' || e.kind === 'cat') ? e.tamed : this.isPet(e);
     const p: PlayerLike = tamedFollow ? owner : this.focus(e);
@@ -2717,6 +2707,7 @@ export class EntityManager {
     e.angryT = Math.max(0, e.angryT - dt);
     e.swingT = Math.max(0, e.swingT - dt);
 
+    if ((e.pet || e.kind === 'whale_calf') && this.pets.drive(e, dt)) return;
     // captured flyers escort their owner instead of hunting them
     if ((e.kind === 'phantom' || e.kind === 'emberghast' || e.kind === 'blaze') && this.isPet(e)) {
       this.updateFlyingPet(e, dt);
@@ -2741,7 +2732,7 @@ export class EntityManager {
     }
 
     // steering by state
-    let wishX = 0, wishZ = 0;
+    let wishX = 0, wishZ = 0, hunting = 0; // (hunting: the speed a night beast has set itself)
     const distToPlayer = Math.hypot(p.pos.x - e.pos.x, p.pos.z - e.pos.z);
 
     // tamed wolf/cat + captured pets: follow the owner (sit = stay put)
@@ -2835,15 +2826,13 @@ export class EntityManager {
         e.stateTime = 0.6 + Math.random() * 1.2;
         e.yaw += Math.PI * (0.6 + Math.random() * 0.8);
       }
+    } else if (e.state === 'chase' && NIGHT.has(e.kind) && this.hunt.drive(e, dt, this.mark(foe ?? p, foe ? foe.box.w : 0.6), foe ? null : p)) {
+      wishX = this.hunt.wx; wishZ = this.hunt.wz; hunting = this.hunt.sp;
     } else if (e.state === 'chase') {
       const dx = qx - e.pos.x, dz = qz - e.pos.z;
       const d = Math.hypot(dx, dz) || 1;
       let dir = d < e.box.w * 0.5 + 0.4 ? 0 : 1; // toe to toe is close enough
-      if (ARCHERS.has(e.kind)) {
-        // keep bow range: retreat when close, hold at mid range
-        if (d < 6) dir = -1;
-        else if (d < 13) dir = 0;
-      } else if (e.kind === 'piglin' && (e.variant & 1)) {
+      if (e.kind === 'piglin' && (e.variant & 1)) {
         // crossbow piglins hold a firing line a little closer in
         if (d < 4) dir = -1;
         else if (d < 9) dir = 0;
@@ -2852,15 +2841,16 @@ export class EntityManager {
       wishZ = (dz / d) * dir;
       e.yaw = Math.atan2(-(dx / d), -(dz / d));
     } else if (e.state === 'fuse') {
-      // creeper stands its ground while hissing
-      const dx = qx - e.pos.x, dz = qz - e.pos.z;
+      // lit, it still trots after you; the last of it it sits out where it is
+      const dx = qx - e.pos.x, dz = qz - e.pos.z, d = Math.hypot(dx, dz) || 1;
       e.yaw = Math.atan2(-dx, -dz);
+      if (e.fuseT > 0.6 && d > 1.1) { wishX = dx / d; wishZ = dz / d; hunting = e.moveSpeed * 0.6; }
       e.fuseT -= dt;
       if (Math.hypot(dx, dz) > 5) {
         e.state = 'chase'; // quarry escaped: cancel
       } else if (e.fuseT <= 0) {
         e.dead = true;
-        this.explode(e.pos.x, e.pos.y + 0.6, e.pos.z, 2.6, 'Blown up by a Burstpod');
+        this.explode(e.pos.x, e.pos.y + 0.6, e.pos.z, 2.6, 'Blown up by a Huodou');
         return;
       }
     }
@@ -2885,6 +2875,7 @@ export class EntityManager {
     }
     // rabbits, frogs and slimes bound: they only cover ground mid-hop
     if (HOPPERS.has(e.kind) && (wishX !== 0 || wishZ !== 0) && this.brain.hop(e, dt)) { wishX = 0; wishZ = 0; }
+    if (hunting > 0) speed = hunting; else if (NIGHT.has(e.kind) && e.state !== 'chase' && e.state !== 'fuse') this.hunt.calm(e, dt);
     const airborne = !e.onGround;
     const res = this.applyGroundMove(e, dt, wishX, wishZ, speed);
     // a magma cube lands with a squash and a wet slap
@@ -2913,7 +2904,7 @@ export class EntityManager {
     // (crossbow piglins shoot instead; babies only play)
     const shooter = e.kind === 'piglin' && (e.variant & 1) !== 0;
     if ((MELEE_MOBS.has(e.kind as MobKind) || angryWolf || beast || (foe && e.kind === 'stone_guardian')) && !shooter && !e.baby && e.attackCooldown <= 0 && e.state === 'chase'
-      && (foe || !p.dead)) {
+      && (foe || !p.dead) && !(hunting > 0 || e.mx.move)) {
       const dx = qx - e.pos.x, dz = qz - e.pos.z;
       const dy = qy - e.pos.y;
       let [dmg, reach, cd] = MELEE[e.kind as MobKind] ?? [3, 1.1, 1];
@@ -2923,6 +2914,7 @@ export class EntityManager {
         dmg = sz === 1 ? 3 : sz === 2 ? 4 : 6; reach = e.box.w * 0.5 + 0.55; cd = 0.8;
       }
       if (e.kind === 'slime') { dmg = e.variant * 2; reach = e.box.w * 0.5 + 0.5; cd = 0.9; } // the tiny ones only bump you
+      if (e.might < 1 && dmg > 0) { dmg = Math.max(1, Math.round(dmg * e.might)); if (e.tiny < 0.9) reach = Math.min(reach, 0.8); }
       if (dmg > 0 && Math.hypot(dx, dz) < reach + (foe ? foe.box.w * 0.5 : 0) && Math.abs(dy) < 2) {
         e.attackCooldown = cd;
         e.swingT = e.kind === 'hoglin' ? 0.45 : e.kind === 'stone_guardian' ? 0.5 : 0.3;
@@ -2932,8 +2924,6 @@ export class EntityManager {
         } else if (p.mode === 'survival') {
           const landed = p.damage(dmg, e, m('Slain by {who}', { who: mobWithArticle(e.kind as string) }));
           p.applyKnockback(dx, dz, e.kind === 'ashstalker' ? 7 : e.kind === 'hoglin' || e.kind === 'stone_guardian' ? 11 : e.kind === 'goat' ? 10 : 5);
-          if (e.kind === 'husk' && landed) p.addEffect('hunger', 8, 0);
-          if (e.kind === 'cave_spider' && landed) p.addEffect('poison', 6, 0);
           if (e.kind === 'goat') e.angryT = 0; // one good butt settles it
           // a hoglin tosses you skyward with its tusks; wither skeletons wither
           // (vanilla: 10 s of Wither I per landed cut)
@@ -2958,6 +2948,23 @@ export class EntityManager {
     // animation
     this.animateMob(e, dt, p);
     this.placeMob(e, dt);
+  }
+
+  private quarry: Mark = { x: 0, y: 0, z: 0, w: 0.6, h: 1.8 };
+  private mark(t: PlayerLike | Entity, w: number): Mark {
+    const q = this.quarry; q.x = t.pos.x; q.y = t.pos.y; q.z = t.pos.z; q.w = w; q.h = (t as Entity).box?.h ?? 1.8;
+    return q;
+  }
+  /** A night beast's blow lands on whoever it is after (the pet it brawls with, or the player). */
+  nightHit(e: Entity, dmg: number, dx: number, dz: number, kb: number, fx?: [string, number]): void {
+    const foe = e.foe && !e.foe.dead ? e.foe : null, p = this.focus(e);
+    if (e.might < 1) dmg = Math.max(1, Math.round(dmg * e.might));
+    e.swingT = Math.max(e.swingT, 0.3);
+    if (foe) { this.hurt(foe, dmg, dx * Math.sign(kb), dz * Math.sign(kb), e); return; }
+    if (p.dead || p.mode !== 'survival') return;
+    const landed = p.damage(dmg, e, e.kind === 'drowned' && e.mx.wet ? 'Dragged under by a Wuzhiqi' : m('Slain by {who}', { who: mobWithArticle(e.kind as string) }));
+    p.applyKnockback(dx * Math.sign(kb), dz * Math.sign(kb), Math.abs(kb));
+    if (fx && landed) p.addEffect(fx[0] as 'hunger' | 'poison', fx[1], 0);
   }
 
   /** Colour state for a ground mob: red hurt flash, burning flicker, burstpod
@@ -3019,7 +3026,7 @@ export class EntityManager {
     const p = this.player;
     if (!p || p.dead || e.remote || e.ridden || e.sitting || p.riding) return;
     const dx = e.pos.x - p.pos.x, dz = e.pos.z - p.pos.z, r = e.box.w / 2 + 0.42;
-    if (dx > r || dx < -r || dz > r || dz < -r || e.pos.y > p.pos.y + 1.8 || p.pos.y > e.pos.y + e.box.h) return;
+    if (dx > r || dx < -r || dz > r || dz < -r || e.pos.y > p.pos.y + (p.box?.h ?? 1.8) || p.pos.y > e.pos.y + e.box.h) return;
     const d = Math.hypot(dx, dz);
     if (d >= r) return;
     const v = Math.min((r - d) / dt, 5), k = d > 0.01 ? v / d : 0;
@@ -3110,6 +3117,7 @@ export class EntityManager {
         else if (e.vel.y <= 0) { e.pos.y = fy + 1; e.vel.y = 0; res.onGround = true; }
       }
     }
+    if (isTideKind(e.kind)) this.brain.tide.onLava(e, res);
     e.onGround = res.onGround;
     return res;
   }
@@ -3322,7 +3330,7 @@ export class EntityManager {
     const f = e.state === 'fuse' ? Math.max(0, Math.min(1, 1 - e.fuseT / 1.5)) : 0;
     const wob = 1 + Math.sin(f * 100) * f * 0.01;
     const sx = (1 + f * f * 0.55) * wob, sy = (1 + f * f * 0.3) / wob;
-    e.mesh.scale.set(sx, sy, sx);
+    e.mesh.scale.set(sx * e.tiny, sy * e.tiny, sx * e.tiny);
   }
 
   /** In love mode: find a nearby same-kind mate, spawn a baby, set cooldowns. */
@@ -3365,7 +3373,9 @@ export class EntityManager {
   }
 
   /** Per-pet melee damage (reuses the wild-mob contact-damage table). */
-  private petDamage(kind: MobKind): number {
+  private petDamage(e: Entity): number {
+    if (e.pet) return petHit(e.pet.sp, e.pet.lvl);
+    const kind = e.kind;
     if (kind === 'spider') return 2;
     if (kind === 'cinderling') return 2;
     if (kind === 'ashstalker') return 4;
@@ -3438,14 +3448,16 @@ export class EntityManager {
         e.attackCooldown = 1.3;
         this.spawnBlazeCharge(e.pos.x, e.pos.y + 1.2, e.pos.z,
           t.pos.x - e.pos.x, (t.pos.y + t.box.h * 0.5) - (e.pos.y + 1.2), t.pos.z - e.pos.z, 'pet');
+        this.entities[this.entities.length - 1].dmg = this.petDamage(e);
       } else if (e.kind === 'emberghast' && distH < 16) {
         e.attackCooldown = 2.4;
         this.spawnFireball(e.pos.x, e.pos.y, e.pos.z,
           t.pos.x - e.pos.x, (t.pos.y + t.box.h * 0.5) - e.pos.y, t.pos.z - e.pos.z, 'pet');
+        this.entities[this.entities.length - 1].dmg = this.petDamage(e);
       } else if (e.kind === 'phantom' && distH < 1.8
         && Math.abs(t.pos.y + t.box.h * 0.5 - e.pos.y) < 2.2) {
         e.attackCooldown = 1.1;
-        this.hurt(t, this.petDamage(e.kind as MobKind), dx, dz, e);
+        this.hurt(t, this.petDamage(e), dx, dz, e);
       }
     }
     // wing flap (a blaze spins its rods instead)
@@ -3614,7 +3626,7 @@ export class EntityManager {
     const reach = e.kind === 'spider' ? 1.4 : e.kind === 'ashstalker' ? 1.3 : 1.2;
     if (d < reach && Math.abs(t.pos.y - e.pos.y) < 2 && e.attackCooldown <= 0) {
       e.attackCooldown = e.kind === 'cinderling' ? 0.7 : 1;
-      this.hurt(t, this.petDamage(e.kind as MobKind), dx, dz, e);
+      this.hurt(t, this.petDamage(e), dx, dz, e);
     }
   }
 
@@ -3634,7 +3646,7 @@ export class EntityManager {
       const dy = m.pos.y - e.pos.y;
       if (Math.hypot(dx, dz) < 1.5 && Math.abs(dy) < 1.5) {
         e.attackCooldown = 0.7;
-        this.hurt(m, this.petDamage(e.kind as MobKind), dx, dz, e);
+        this.hurt(m, this.petDamage(e), dx, dz, e);
         return;
       }
     }
@@ -3677,39 +3689,11 @@ export class EntityManager {
     const p = this.focus(e);
     this.tintMob(e);
     e.circling += dt;
-    const dx = p.pos.x - e.pos.x, dz = p.pos.z - e.pos.z;
-    const dy = (p.pos.y + 2) - e.pos.y;
-    const distH = Math.hypot(dx, dz);
-    // orbit then dive
-    const dive = e.circling > 4 && distH < 6;
-    const ang = Math.atan2(dz, dx);
-    let wishX: number, wishZ: number;
-    if (dive) {
-      wishX = dx / (distH || 1);
-      wishZ = dz / (distH || 1);
-      e.vel.y += (dy * 0.6 - e.vel.y) * Math.min(1, 2 * dt);
-      if (e.circling > 5.5) e.circling = 0;
-    } else {
-      // circle: perpendicular to the player direction
-      wishX = -Math.sin(ang);
-      wishZ = Math.cos(ang);
-      // hold altitude ~5 blocks above the player
-      e.vel.y += ((p.pos.y + 5 - e.pos.y) * 0.5 - e.vel.y) * Math.min(1, 1.5 * dt);
-    }
-    const speed = e.moveSpeed;
-    e.vel.x += (wishX * speed - e.vel.x) * Math.min(1, 3 * dt);
-    e.vel.z += (wishZ * speed - e.vel.z) * Math.min(1, 3 * dt);
-    e.yaw = Math.atan2(-wishX, -wishZ);
-    // phantoms ignore block collision (they fly) but despawn in daylight
+    this.hunt.soar(e, dt, this.mark(p, 0.6), !p.dead && p.mode === 'survival');
+    // (it flies through what stands in its way, and goes at first light)
     e.pos.x += e.vel.x * dt;
     e.pos.y += e.vel.y * dt;
     e.pos.z += e.vel.z * dt;
-    // contact damage during a dive
-    if (dive && distH < 1.4 && Math.abs(dy) < 2 && !p.dead && p.mode === 'survival' && e.attackCooldown <= 0) {
-      e.attackCooldown = 1.2;
-      p.damage(3, undefined, 'Slain by a Phantom');
-      p.applyKnockback(dx, dz, 5);
-    }
     e.attackCooldown = Math.max(0, e.attackCooldown - dt);
     this.animateMob(e, dt, p);
     // it leans into its turns, nose down in a dive
@@ -3800,15 +3784,16 @@ export class EntityManager {
    *  emberghast's big one bursts with a deeper whump and smoke. */
   private fireballBurst(e: Entity, x: number, y: number, z: number): void {
     const vol = this.voiceVol(e);
+    this.onScorch?.(x, y, z);
     if (e.proj === 'small_fireball') {
       this.audio.mobSound('small_fireball_hit', vol, 'idle');
       netherFX.fireBurst(x, y, z, 10);
-      effects.play('flame', x, y - 0.4, z, { size: 0.9 });
+      particles.lick(x, y - 0.3, z, 0.8, 0.8, 12);
       return;
     }
     this.audio.mobSound('fireball_hit', vol, 'idle');
     netherFX.fireBurst(x, y, z, 18);
-    effects.play('blast', x, y, z, { size: 0.45 });
+    particles.lick(x, y - 0.4, z, 1.1, 1, 18);
     this.spawnSmoke(x, y, z, 3);
     for (let i = 0; i < 8; i++) {
       this.spawnFirefly(x + (Math.random() - 0.5) * 0.8, y + (Math.random() - 0.5) * 0.8, z + (Math.random() - 0.5) * 0.8);
@@ -3823,9 +3808,10 @@ export class EntityManager {
     this.refreshMobList();
     this.tickWither();
     this.brain.separate();
+    this.brain.web.step(isNight);
 
     for (const e of this.entities) {
-      if (!this.isMob(e) || e.remote) continue;
+      if (!this.isMob(e) || e.straw || e.remote || e.held || e.still > 0) continue;
       const p = this.focus(e);
       const stats = MOB_STATS[e.kind as MobKind];
       if (e.dead) continue;
@@ -3857,7 +3843,7 @@ export class EntityManager {
       const dv = Math.hypot(me.pos.x - e.pos.x, me.pos.z - e.pos.z);
       if (dv < 24 && Math.random() < (e.state === 'chase' ? 0.008 : 0.0035) && e.mx.act !== 'sleep') {
         e.mx.voice = 0.6; // opens its mouth
-        this.audio.mobSound(e.kind, (1 - dv / 24) * 0.9, 'idle', ((e.pos.x - me.pos.x) * Math.cos(me.yaw) - (e.pos.z - me.pos.z) * Math.sin(me.yaw)) / Math.max(1, dv) * 0.7);
+        this.audio.mobSound(e.pet ? voiceOf(e) : e.kind, (1 - dv / 24) * 0.9, 'idle', ((e.pos.x - me.pos.x) * Math.cos(me.yaw) - (e.pos.z - me.pos.z) * Math.sin(me.yaw)) / Math.max(1, dv) * 0.7);
       }
 
       if (stats.hostile && e.state !== 'fuse' && !this.isPet(e)) {
@@ -3867,7 +3853,7 @@ export class EntityManager {
           if (sky >= 0.95 && !inWater(this.world, e.pos, e.box)) e.burnT = Math.max(e.burnT, 3);
         }
         const dark = this.world.skyLight(Math.floor(e.pos.x), Math.floor(e.pos.y + 1), Math.floor(e.pos.z)) < 0.7;
-        const aggressive = this.wantsPlayer(e, isNight, dark, p);
+        const aggressive = this.wantsPlayer(e, isNight, dark, p) && !(this.sight?.lost(e) && !(p instanceof RemotePlayerTarget));
         // a pet that has engaged this mob becomes its quarry (they brawl while
         // the owner keeps their distance); dropped when it dies or runs off
         if (e.foe && (e.foe.dead || !this.fights(e.foe)
@@ -3890,33 +3876,10 @@ export class EntityManager {
         }
         // creepers are terrified of cats (vanilla): bolt away from one within 6
         if (e.kind === 'creeper') {
-          const cat = this.nearestOf(e, 'cat', 6);
+          const cat = this.nearestOf(e, 'cat', 6) ?? this.catNear?.(e) ?? null; // (a real one, or a tin one that purrs)
           if (cat) this.fleeFrom(e, cat);
         }
 
-        // skeleton archery (at its pet quarry if it has one, else the player)
-        if (ARCHERS.has(e.kind) && e.state === 'chase') {
-          const aim = e.foe && !e.foe.dead ? e.foe : null;
-          const aimD = aim ? foeD : d;
-          e.shootCooldown -= 0.05;
-          if (e.shootCooldown <= 0 && aimD > 3.5 && aimD < 15) {
-            const ex = e.pos.x, ey = e.pos.y + 1.5, ez = e.pos.z;
-            const tx = aim ? aim.pos.x : p.pos.x;
-            const ty = aim ? aim.pos.y + aim.box.h * 0.6 : p.pos.y + 1.4;
-            const tz = aim ? aim.pos.z : p.pos.z;
-            const dist3 = Math.hypot(tx - ex, ty - ey, tz - ez);
-            const hit = this.world.raycast(ex, ey, ez, (tx - ex) / dist3, (ty - ey) / dist3, (tz - ez) / dist3, dist3);
-            if (!hit) {
-              e.shootCooldown = 2.2;
-              const spread = () => (Math.random() - 0.5) * 0.06;
-              this.shootArrow(e.kind, ex, ey, ez,
-                (tx - ex) / dist3 + spread(),
-                (ty - ey) / dist3 + 0.035 * dist3 / 15 + spread(),
-                (tz - ez) / dist3 + spread(),
-                22, 3);
-            }
-          }
-        }
         // crossbow piglins: cock (bolt shows), then loose a bolt when in range
         if (e.kind === 'piglin' && (e.variant & 1) && e.state === 'chase' && !e.baby) {
           const aim = e.foe && !e.foe.dead ? e.foe : null;
@@ -3945,12 +3908,7 @@ export class EntityManager {
       if (e.burnT > 0) {
         e.burnT -= 0.05;
         if (inWater(this.world, e.pos, e.box) || FIRE_IMMUNE.has(e.kind as string)) e.burnT = 0;
-        if (Math.random() < 0.5) {
-          this.spawnTorchFlame(e.pos.x + (Math.random() - 0.5) * e.box.w, e.pos.y + Math.random() * e.box.h,
-            e.pos.z + (Math.random() - 0.5) * e.box.w);
-        }
-        // wrapped in fire, one lick after another
-        if (e.burnTick % 12 === 5) effects.play('flame', e.pos.x, e.pos.y, e.pos.z, { size: Math.min(1.8, 0.45 + e.box.h * 0.42), alpha: 0.9, delay: -0.16, follow: e.pos });
+        particles.lick(e.pos.x, e.pos.y, e.pos.z, e.box.w, e.box.h, 2 + e.box.h * 1.6);
         if (++e.burnTick >= 20) {
           e.burnTick = 0;
           e.hp -= 2;
@@ -3972,6 +3930,7 @@ export class EntityManager {
         e.state = 'flee';
         e.stateTime = 1.2 + Math.random();
         e.yaw = Math.atan2(-(e.pos.x - p.pos.x), -(e.pos.z - p.pos.z)) + (Math.random() - 0.5) * 0.8;
+        this.brain.web.alarm(e, p.pos.x, p.pos.z);
       }
       // villagers scatter from zombies
       if (e.kind === 'villager') {
@@ -4036,7 +3995,7 @@ export class EntityManager {
     // spawn attempts once per second
     if (++this.spawnTick >= 20) {
       this.spawnTick = 0;
-      if (!this.net) this.mergeDrops();
+      if (!this.net || this.apart) this.mergeDrops();
       this.trySpawns(isNight);
     }
   }
@@ -4259,7 +4218,7 @@ export class EntityManager {
   }
 
   /** Run directly away from `threat` for a couple of seconds. */
-  private fleeFrom(e: Entity, threat: Entity): void {
+  private fleeFrom(e: Entity, threat: { pos: { x: number; z: number } }): void {
     e.state = 'flee';
     e.stateTime = 1.5;
     e.grazeT = 0;
@@ -4312,7 +4271,7 @@ export class EntityManager {
     // consumed) and persisted, so a village keeps its villagers after they
     // despawn or after a save/reload — it just won't double up on an occupied one.
     const vs = this.world.generator.villageSpawns;
-    if (vs.length) {
+    if (vs.length && !(this.world.tide && this.world.dimension === 'nether')) { // (their villages are in the other world)
       let villagerCount = 0;
       for (const e of this.entities) if (e.kind === 'villager') villagerCount++;
       for (const s of vs) {
@@ -4395,6 +4354,7 @@ export class EntityManager {
     // ground block or the generator's nether biome), and the overworld spawns
     // are skipped. It stays populated in both modes (its mobs can't hurt a
     // creative player anyway) — two attempts per tick so pockets fill reliably.
+    if (this.world.dimension === 'nether' && this.world.tide) { this.brain.tide.spawn(hostile + passive); return; }
     if (this.world.dimension === 'nether') {
       if (hostile + passive < 24 && Math.random() < 0.8) {
         for (let attempt = 0; attempt < 2; attempt++) this.netherSpawn();
@@ -4622,7 +4582,11 @@ export class EntityManager {
   hurt(e: Entity, dmg: number, kbX: number, kbZ: number, attacker?: Entity | Player, crit = false): void {
     if (e.dead || !this.isMob(e)) return;
     if (!this.claim(e)) return; // another player's pet or mount
+    if (e.pet && this.pets.atHome(e.pet)) return; // (nothing hurts them at their bed)
+    if (attacker === this.player && this.sight) { const k = this.sight.struck(); if (k > 1) { dmg = Math.round(dmg * k); crit = true; } }
+    if (e.straw) { e.straw.hit(dmg, kbX, kbZ); this.audio.play('hit'); if (attacker === this.player) this.onPlayerHit?.(e.pos, dmg, crit, false); return; }
     if (e.armorTier > 0) dmg *= 0.5; // iron horse barding halves damage
+    if (isTideKind(e.kind) && (dmg = this.brain.tide.armor(e, dmg, kbX, kbZ, attacker)) <= 0) return; // turned aside
     e.hp -= dmg;
     e.hurtFlash = 0.35;
     if (e.kind === 'spider' || e.kind === 'cave_spider') {
@@ -4636,11 +4600,16 @@ export class EntityManager {
     e.vel.z += (kbZ / len) * 7;
     e.vel.y = Math.max(e.vel.y, 5);
     e.kbX = kbX / len; e.kbZ = kbZ / len;
+    if (NIGHT.has(e.kind) && !e.tamed && !this.isPet(e)) this.hunt.struck(e);
     e.grazeT = 0;
     this.audio.play('hit');
-    this.audio.mobSound(e.kind as string, 0.85, e.hp <= 0 ? 'death' : 'hurt');
+    this.audio.mobSound(e.pet ? voiceOf(e) : e.kind as string, 0.85, e.hp <= 0 ? 'death' : 'hurt');
     // where the blow met it, on the side it came from
-    if (attacker) effects.play(crit ? 'crit' : 'hit', e.pos.x - e.kbX * e.box.w * 0.5, e.pos.y + e.box.h * 0.6, e.pos.z - e.kbZ * e.box.w * 0.5, { dx: e.kbX, dz: e.kbZ, size: crit || dmg > 3 ? 1 : 0.7 });
+    if (attacker) {
+      const x = e.pos.x - e.kbX * e.box.w * 0.55, y = e.pos.y + e.box.h * 0.6, z = e.pos.z - e.kbZ * e.box.w * 0.55;
+      particles.chips(x, y, z, dmg > 3 ? 8 : 5, 0xd9cdb2, 2.4, e.kbX, e.kbZ);
+      if (crit) effects.cut(x - e.kbX * 0.2, y, z - e.kbZ * 0.2, e.kbX, e.kbZ, 1, true);
+    }
     if (e.kind === 'wolf' && !e.tamed && attacker === this.player) {
       // strike a wild wolf and the whole pack turns on you (vanilla)
       for (const o of this.mobList) {
@@ -4667,6 +4636,7 @@ export class EntityManager {
     const byOwner = attacker === this.player
       || (attacker !== undefined && this.isMob(attacker as Entity) && (attacker as Entity).tamed);
     if (byOwner && !this.fights(e) && !(e.tamed && e.ownerName === 'player')) {
+      e.fought = true;
       for (const pet of this.mobList) {
         if (this.fights(pet) && !pet.target && !pet.sitting) pet.target = e;
       }
@@ -4685,9 +4655,11 @@ export class EntityManager {
   /** A mob's health hit zero: loot, forget it as anyone's quarry, and hand its
    *  mesh to the death topple (the poof comes when that finishes). */
   private killMob(e: Entity): void {
+    if (e.pet) { this.pets.beaten(e); return; } // never lost: it rests in its orb
+    this.pets.killed(e, MOB_STATS[e.kind as MobKind].hostile, this.fullHp(e));
     const wasPet = e.tamed && e.ownerName === 'player';
     e.dead = true;
-    this.dropLoot(e);
+    this.pets.fox.share(e, () => this.dropLoot(e));
     // a slain magma cube bursts into two to four of the next size down
     if (e.kind === 'magma_cube' && e.variant > 0) {
       const n = 2 + Math.floor(Math.random() * 3);
@@ -4822,6 +4794,8 @@ export class EntityManager {
       this.spawnHearts(e.pos.x, e.pos.y + e.box.h * 0.7, e.pos.z);
       return 'love';
     }
+    const own1 = e.pet && this.pets.press(e, heldId);
+    if (own1) return own1;
     // a captured pet obeys stay/follow like a tamed wolf does
     if (this.isPet(e) && !this.canBreed(e, heldId)) {
       e.sitting = !e.sitting;
@@ -4906,6 +4880,7 @@ export class EntityManager {
     if (isVehicle(e.kind)) return e.ridden ? null : 'Ride';
     if (e.remote && e.tamed) return null; // someone else's pet
     if (e.tamed && e.ownerName === 'player' && e.hp < this.fullHp(e) && heldId && this.foodsFor(e.kind as MobKind)?.includes(heldId)) return 'Feed';
+    if (e.pet) return this.pets.pressLabel(e, heldId) ?? (e.sitting ? 'Follow' : 'Stay');
     if (this.isPet(e) && !this.canBreed(e, heldId)) return e.sitting ? 'Follow' : 'Stay';
     const own = this.brain.interactLabel(e, heldId);
     if (own) return own;
@@ -5016,12 +4991,13 @@ export class EntityManager {
 
   /** Can the player ride this mob (horse, or a saddled strider)? */
   isMount(e: Entity): boolean {
-    return e.kind === 'horse' || e.kind === 'camel' || (e.kind === 'strider' && e.saddled);
+    return e.kind === 'horse' || e.kind === 'camel' || e.kind === 'wavestrider' || (e.kind === 'strider' && e.saddled) || this.pets.rideable(e);
   }
 
   /** Rider seat height above the mount's feet. */
   mountSeat(e: Entity): number {
-    return e.kind === 'strider' ? 1.62 * e.mesh.scale.y : e.kind === 'camel' ? 1.42 : 0.9;
+    if (e.pet) return bodyOf(e.kind, e.variant)?.seat ?? 1;
+    return e.kind === 'strider' ? 1.62 * e.mesh.scale.y : e.kind === 'camel' ? 1.42 : e.kind === 'wavestrider' ? 1.32 : 0.9;
   }
 
   /** Fit iron barding on a tamed horse (visual + damage-resist flag). */
@@ -5056,7 +5032,7 @@ export class EntityManager {
     e.ridden = true;
     e.sitting = false;
     e.vel.x = 0; e.vel.z = 0;
-    if (e.kind === 'camel') { e.tamed = true; e.ownerName = null; e.mx.act = ''; } // camels don't mind (kept, but nobody's pet)
+    if (e.kind === 'camel' || e.kind === 'wavestrider') { e.tamed = true; e.ownerName = null; e.mx.act = ''; } // camels don't mind (kept, but nobody's pet)
     else if (!e.tamed) e.bucking = 1.5 + Math.random() * 1.3;
   }
 
@@ -5070,6 +5046,7 @@ export class EntityManager {
   /** Drive a ridden horse from player input. Returns true if the rider was
    *  bucked off (an untamed horse that finished its buck without taming). */
   rideHorse(e: Entity, dt: number, fwd: number, strafe: number, lookYaw: number, jump: boolean): boolean {
+    if (e.pet) return this.pets.ride(e, dt, fwd, strafe, lookYaw, jump);
     const p = this.player!;
     // untamed: rear + hop in place, then either tame or throw the rider
     if (e.bucking > 0) {
@@ -5099,13 +5076,14 @@ export class EntityManager {
     const len = Math.hypot(wishX, wishZ);
     if (len > 1) { wishX /= len; wishZ /= len; }
     e.yaw = lookYaw; // (standing too: its head is where you look, as in vanilla)
-    const speed = e.kind === 'strider'
+    const speed = e.kind === 'wavestrider' ? e.moveSpeed * (fwd > 0 ? 2.1 : 1.2)
+      : e.kind === 'strider'
       ? e.moveSpeed * (fwd > 0 ? 1.9 : 1.2) * (e.cold ? 0.45 : 1) // a strider plods; lava is its road
       : e.moveSpeed * (fwd > 0 ? 2.4 : 1.5) * (e.saddled ? 1.18 : 1); // saddle = faster gallop
     const res = this.applyGroundMove(e, dt, wishX, wishZ, speed);
     if (jump && e.onGround) e.vel.y = JUMP_V * 1.15;
     else if ((res.hitX || res.hitZ) && e.onGround && (wishX !== 0 || wishZ !== 0)) e.vel.y = JUMP_V;
-    this.animateMob(e, dt, p);
+    if (e.kind === 'wavestrider') this.brain.tide.ridden(e, dt); else this.animateMob(e, dt, p);
     // hoofbeats while galloping on the ground
     if ((e.kind === 'horse' || e.kind === 'camel') && e.onGround && Math.hypot(e.vel.x, e.vel.z) > 1.5) {
       e.restT -= dt;
@@ -5305,14 +5283,14 @@ export class EntityManager {
     return false;
   }
 
-  saveCarts(): { x: number; y: number; z: number; dim: string }[] {
-    return this.entities.filter((e) => e.kind === 'minecart' && !e.dead)
+  saveCarts(dim?: Dim): { x: number; y: number; z: number; dim: string }[] {
+    return this.entities.filter((e) => e.kind === 'minecart' && !e.dead && (dim ? e.cartDim === dim : e.cartDim !== RIFT))
       .map((e) => ({ x: e.pos.x, y: e.pos.y, z: e.pos.z, dim: e.cartDim }));
   }
 
-  loadCarts(list: { x: number; y: number; z: number; dim: string }[]): void {
+  loadCarts(list: { x: number; y: number; z: number; dim?: string }[], into?: Dim): void {
     for (const c of list) {
-      const e = this.spawnMinecart(Math.floor(c.x), Math.floor(c.y), Math.floor(c.z), c.dim === 'nether' ? 'nether' : 'overworld');
+      const e = this.spawnMinecart(Math.floor(c.x), Math.floor(c.y), Math.floor(c.z), into ?? (c.dim === 'nether' ? 'nether' : 'overworld'));
       e.pos.x = c.x; e.pos.y = c.y; e.pos.z = c.z;
     }
   }
@@ -5341,16 +5319,21 @@ export class EntityManager {
     return driveBoat(e, dt, this.world, fwd, turn, this.audio);
   }
 
-  saveBoats(): { x: number; y: number; z: number; yaw: number; dim: string }[] {
-    return this.entities.filter((e) => e.kind === 'boat' && !e.dead)
+  saveBoats(dim?: Dim): { x: number; y: number; z: number; yaw: number; dim: string }[] {
+    return this.entities.filter((e) => e.kind === 'boat' && !e.dead && (dim ? e.cartDim === dim : e.cartDim !== RIFT))
       .map((e) => ({ x: e.pos.x, y: e.pos.y, z: e.pos.z, yaw: e.yaw, dim: e.cartDim }));
   }
 
-  loadBoats(list: { x: number; y: number; z: number; yaw: number; dim: string }[]): void {
+  loadBoats(list: { x: number; y: number; z: number; yaw: number; dim?: string }[], into?: Dim): void {
     for (const b of list) {
       if (![b.x, b.y, b.z].every(Number.isFinite)) continue;
-      this.spawnBoat(b.x, b.y, b.z, Number.isFinite(b.yaw) ? b.yaw : 0, b.dim === 'nether' ? 'nether' : 'overworld');
+      this.spawnBoat(b.x, b.y, b.z, Number.isFinite(b.yaw) ? b.yaw : 0, into ?? (b.dim === 'nether' ? 'nether' : 'overworld'));
     }
+  }
+
+  /** Take away what lies and stands about in a dimension (a rift that is left). */
+  clearLoose(dim: Dim): void {
+    for (const e of this.entities) if ((e.kind === 'drop' && e.dropDim === dim) || (isVehicle(e.kind) && e.cartDim === dim)) { e.dead = true; e.netSilent = true; }
   }
 
   /** Angry storm-cloud puffs over a mob that has turned on the player. */
@@ -5516,7 +5499,7 @@ function lazyMatrices(root: THREE.Object3D): void {
   };
 }
 
-function disposeGroup(g: THREE.Object3D): void {
+export function disposeGroup(g: THREE.Object3D): void {
   g.traverse((o) => {
     const m = o as THREE.Mesh;
     (o as THREE.SkinnedMesh).skeleton?.dispose(); // the joint texture is each mob's own
@@ -5530,8 +5513,8 @@ function disposeGroup(g: THREE.Object3D): void {
 const UNIT_QUAD = new THREE.PlaneGeometry(1, 1);
 UNIT_QUAD.userData.shared = true;
 /** Thrown-catcher phases + the capture/release/recall effects' state. */
-interface OrbState {
-  phase: 'windup' | 'fly' | 'absorb' | 'fall' | 'wobble' | 'spark' | 'recall' | 'release';
+export interface OrbState {
+  phase: 'windup' | 'fly' | 'absorb' | 'fall' | 'wobble' | 'burst' | 'back' | 'spark' | 'recall' | 'release';
   t: number;
   rig: OrbRig | null;
   /** ground-contact pivot the wobble rocks on */
@@ -5550,6 +5533,14 @@ interface OrbState {
   hover?: Vec3;
   back?: Vec3;
   beam?: THREE.Mesh;
+  /** which orb was thrown, and whether it came out of the bag */
+  ball: number;
+  paid: boolean;
+  /** the pet it became, or the creature that will break out */
+  won?: Pet;
+  held?: Entity;
+  /** the creature's own size (a young one is small) */
+  scale?: number;
   // sparks
   size?: number;
   home?: Vec3;

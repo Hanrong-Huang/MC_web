@@ -14,8 +14,8 @@ import { transformWithEsbuild, type Plugin, type ResolvedConfig } from 'vite';
 import { GAME } from '../src/brand';
 
 const MANIFEST = 'manifest.webmanifest';
-/** public files players don't need offline */
-const LEAVE_OUT = [/^screenshot\./, /\.map$/, /^sw\.js$/, /^\./];
+/** public files players don't need offline (the old world looks after its own, once it is opened) */
+const LEAVE_OUT = [/^screenshot\./, /^old\//, /\.map$/, /^sw\.js$/, /^\./];
 const named = (s: string): string => s.replaceAll('{{GAME_UPPER}}', GAME.toUpperCase()).replaceAll('{{GAME}}', GAME);
 
 function files(dir: string, rel = ''): string[] {

@@ -161,18 +161,15 @@ export class XpBar {
     this.level = level; this.progress = progress;
     const ctx = this.canvas.getContext('2d')!;
     ctx.clearRect(0, 0, 182, 5);
-    ctx.fillStyle = '#140f0c';
-    ctx.fillRect(0, 0, 182, 5);
-    ctx.fillStyle = '#2f3a22';
-    ctx.fillRect(1, 1, 180, 3);
+    // a cord along the belt that takes on a glow as it fills, with a bead of light at its end
+    const px = (x: number, y: number, w: number, c: string): void => { ctx.fillStyle = c; ctx.fillRect(x, y, w, 1); };
+    px(0, 1, 182, '#140f0c'); px(0, 2, 182, '#140f0c'); px(0, 3, 182, '#140f0c'); px(0, 4, 182, 'rgba(20,15,12,0.5)');
     const w = Math.round(progress * 180);
-    if (w > 0) {
-      ctx.fillStyle = '#80ff20'; ctx.fillRect(1, 1, w, 3);
-      ctx.fillStyle = '#c8ff80'; ctx.fillRect(1, 1, w, 1);
+    for (let x = 1; x < 181; x++) {
+      const lit = x <= w, up = x % 4 < 2;
+      px(x, up ? 2 : 3, 1, lit ? '#f0cf78' : '#6d5b3f'); px(x, up ? 3 : 2, 1, lit ? '#b98a34' : '#3d3222');
     }
-    // segment ticks like vanilla's bar
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    for (let i = 1; i < 18; i++) ctx.fillRect(1 + Math.round(i * 10.1), 1, 1, 3);
+    if (w > 0) { ctx.fillStyle = '#140f0c'; ctx.fillRect(w - 1, 0, 5, 5); ctx.fillStyle = '#ffe9ad'; ctx.fillRect(w, 1, 3, 3); px(w, 1, 2, '#fffbe6'); }
     this.label.textContent = level > 0 ? String(level) : '';
   }
 

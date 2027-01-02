@@ -9,6 +9,8 @@ import type { JoinTo } from '../net/NetClient';
 import { Atlas } from '../engine/Textures';
 import { Inventory, Slot, matchRecipe, FurnaceState, ChestState, SMELT_TIME, allRecipes, RecipeView, furnaceSlotFor, ingredientOptions } from '../engine/Inventory';
 import { def, CREATIVE_ITEMS, I, B, spriteNameFor, mobLabel, enchantLabel, DOOR_ITEMS } from '../engine/Blocks';
+import { RATTAN } from '../engine/Rattan';
+import { HEART_ORB, isOrb, RIFT_SHARD } from '../engine/pets/items';
 import { SaveSummary, SlotData } from '../engine/Persistence';
 import { AudioEngine, SfxName, MobVoice } from '../engine/Audio';
 import type { GameMode } from '../engine/Player';
@@ -16,23 +18,33 @@ import { touchUI, onInputMode, followPointer, buzz, canFullscreen, enterFullscre
 import { canLockKeys } from '../engine/KeyLock';
 import { getControls, onControlsChange } from '../engine/ControlsSettings';
 import { Action, bindingFor, keyMsg, keySettings, normalizeCode } from '../engine/Keybinds';
+import { Bars, millet } from './Bars';
 import {
-  scaled, countCanvas, heartIcon, shankIcon, armorIcon, bubbleIcon,
-  GUI_ICONS, drawPlayerFigure, Fill,
+  scaled, countCanvas,
+  GUI_ICONS, drawPlayerFigure,
 } from './Pixel';
 import { el, key, relabel, closeKey, tip, txt } from './dom';
 import { getLang, locale, m, msg, onLang, put, putAttr, setLang, t, type Lang, type Msg } from '../i18n';
 import { SFX_CAPTIONS, mobCaption } from './captions';
+import { mapButton } from './MapButton';
+import { flagPicture } from './MapFlag';
+import { drawWay } from './WayGuide';
+import { drawGates } from '../rifts/gate/signs';
+import type { GateMark } from '../rifts/gate/Gates';
+import type { RiftId } from '../rifts/ids';
 import { icon } from './icons';
 import { hudStack } from './hudStack';
-import { fitBottom, getTouchLayout, onTouchLayout, readScreen } from './touchMath';
+import { placeBelt, getTouchLayout, onTouchLayout, readScreen } from './touchMath';
 import { installTheme } from './theme';
+import { installSkin } from './skin';
 import { GAME_FILE } from '../brand';
 import { TitleScreen } from './TitleScreen';
 import { OptionsScreen, OptionsHost } from './Options';
 import { openLayoutEditor } from './LayoutEditor';
 import { forgetTutorial } from './TouchTutorial';
-import { LoadingScreen, LoadSampler } from './LoadingScreen';
+import { LoadingScreen } from './LoadingScreen';
+import type { Land } from './Island';
+import type { Arrival } from '../engine/arrival';
 
 export type ContainerKind = 'inventory' | 'table' | 'furnace' | 'chest' | 'creative' | 'trade';
 
@@ -50,6 +62,8 @@ export interface ContainerView {
   chest: ChestState | null;
   /** villager trade offers (kind === 'trade') */
   trades: TradeOffer[];
+  /** instead of "Chest" */
+  title?: Msg | string;
 }
 
 export interface MenuHandlers {
@@ -89,13 +103,20 @@ export interface PauseHandlers {
   onTouchLook: (mult: number) => void;
   mouseSens: () => number;
   touchLook: () => number;
-  onAdvancements: () => void;
+  onBook: () => void;
+  /** has something come into the book since it was last read? */
+  bookNews: () => boolean;
   onScreenshot: () => void;
   onHideHud: () => void;
   /** show the touch guide again */
   onTutorial: () => void;
   /** measure how fast this device draws (not in multiplayer) */
   onSpeedTest?: () => void;
+  /** only while in a rift; `riftHome` false: out of another go, back to the home */
+  onLeaveRift?: () => void;
+  riftHome?: boolean;
+  /** only on the way through a rift: on from the last camp */
+  onLastCamp?: () => void;
 }
 
 /** Client-side display preferences (persisted in localStorage). */
@@ -184,7 +205,7 @@ function loadUiSettings(): UiSettings {
 }
 
 /** The first things anyone makes, in the order they are needed. */
-const BASICS = new Map(['oak_planks', 'cherry_planks', 'maple_planks', 'bamboo_planks', 'crafting_table', 'stick', 'wooden_pickaxe', 'wooden_axe', 'wooden_sword', 'stone_pickaxe', 'stone_axe', 'stone_sword', 'torch', 'furnace', 'chest', 'oak_door', 'bed', 'bread', 'bucket', 'iron_pickaxe', 'shield', 'bow', 'arrow', 'oak_boat', 'mob_catcher', 'map']
+const BASICS = new Map(['oak_planks', 'cherry_planks', 'maple_planks', 'bamboo_planks', 'crafting_table', 'stick', 'wooden_pickaxe', 'wooden_axe', 'wooden_sword', 'stone_pickaxe', 'stone_axe', 'stone_sword', 'torch', 'furnace', 'chest', 'oak_door', 'bed', 'bread', 'bucket', 'iron_pickaxe', 'shield', 'bow', 'arrow', 'oak_boat', 'rift_orb', 'map']
   .map((n, i) => [n, i]));
 const READY = m('Ready');
 /** Does an item's name hold what was typed, in the language shown or in English? */
@@ -251,6 +272,8 @@ export class HUD {
   private audio: AudioEngine;
 
   readonly settings: UiSettings = loadUiSettings();
+  /** the living picture hangs near: dyeing uses up no dye (src/trophies) */
+  freeDye: () => boolean = () => false;
   /** in a multiplayer world (pause menu says Disconnect) */
   multiplayer = false;
 
@@ -267,9 +290,13 @@ export class HUD {
   private itemNameEl!: HTMLElement;
   private itemNameTimer: ReturnType<typeof setTimeout> | null = null;
   private statsEl: HTMLElement;
+  private bars!: Bars;
   private debugEl: HTMLElement;
   private fpsEl: HTMLElement;
   private minimapEl: HTMLElement;
+  onMap: () => void = () => {};
+  /** the pet page was asked for (the bag, the pause menu) */
+  onPets: () => void = () => {};
   private minimapCanvas: HTMLCanvasElement;
   private minimapKey: HTMLElement;
   private infoEl: HTMLElement;
@@ -285,7 +312,6 @@ export class HUD {
   private containerEl: HTMLElement;
   private loadingEl: HTMLElement;
   private loader: LoadingScreen | null = null;
-  private loadFadeTimer: ReturnType<typeof setTimeout> | null = null;
   private toastEl: HTMLElement;
   private cursorEl: HTMLElement;
   private tooltipEl!: HTMLElement;
@@ -316,7 +342,6 @@ export class HUD {
   private inv: Inventory | null = null;
   private viewMode: GameMode = 'survival';
   private furnaceSnapshot = '';
-  private lastHearts = '';
   private lastHp = -1;
   private hurtUntil = 0;
   private lastHotbarSel = -1;
@@ -327,7 +352,6 @@ export class HUD {
   /** item totals at the last refresh, for the pickup notes (null = start afresh) */
   private pickBase: Map<number, number> | null = null;
   private pickRows = new Map<number, { el: HTMLElement; n: number; timer: ReturnType<typeof setTimeout> }>();
-  private lastHunger = -1;
   /** the white selection frame that slides along the hotbar */
   private hotbarSelEl: HTMLElement = el('div', 'hotbar-sel');
   /** touch: the hotbar slot a finger is resting on (hold = drop), or -1 */
@@ -335,7 +359,6 @@ export class HUD {
   /** the held slot has dropped one and is counting down to the whole stack */
   private hotbarHoldAll = false;
   private hotbarHoldRaf = 0;
-  private healUntil = 0;
   private hoverSlot: HoverSlot | null = null;
   private gesture: SlotGesture | null = null;
   private readonly slotActions = new WeakMap<HTMLElement, (button: number, shift: boolean) => void>();
@@ -381,14 +404,12 @@ export class HUD {
   onContainerChange: () => void = () => {};
   /** rewards released when a player actually removes furnace output */
   onFurnaceReward: (xp: number, iron: boolean) => void = () => {};
-  /** fired whenever the advancement overlay closes */
-  onCloseAdvancements: () => void = () => {};
 
   constructor(root: HTMLElement, atlas: Atlas, audio: AudioEngine) {
     this.root = root;
     this.atlas = atlas;
     this.audio = audio;
-    installTheme();
+    installTheme(); installSkin();
 
     this.menu = el('div', 'hidden', root);
     this.menu.id = 'menu';
@@ -417,10 +438,11 @@ export class HUD {
     this.airEl = el('div', 'stat-row', this.statsEl); this.airEl.id = 'air';
     this.heartsEl = el('div', 'stat-row', this.statsEl); this.heartsEl.id = 'hearts';
     this.hungerEl = el('div', 'stat-row', this.statsEl); this.hungerEl.id = 'hunger';
+    this.bars = new Bars(this.heartsEl, this.armorEl, this.airEl, this.hungerEl);
     const hotbarWrap = el('div', '', this.bottomEl); hotbarWrap.id = 'hotbar-wrap';
     this.hotbarEl = el('div', '', hotbarWrap); this.hotbarEl.id = 'hotbar';
     this.wireHotbar();
-    // touch: the bag at the end of the hotbar opens the inventory
+    // touch: the bag, over the hotbar's end in the row of what you carry, opens the inventory
     const more = el('button', 'hotbar-more', hotbarWrap);
     more.type = 'button';
     tip(more, 'Inventory');
@@ -438,7 +460,12 @@ export class HUD {
     this.minimapEl = el('div', 'minimap', this.hud);
     this.minimapCanvas = el('canvas') as HTMLCanvasElement;
     this.minimapEl.appendChild(this.minimapCanvas);
+    this.minimapFar = el('b', 'hidden', this.minimapEl);
     this.minimapKey = el('kbd', 'hidden', this.minimapEl);
+    // on a phone the little map opens the big one; so does a button where it would be
+    this.minimapEl.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
+    this.minimapEl.addEventListener('click', () => this.onMap());
+    mapButton(this.hud, () => this.onMap());
     // the chip beside it: time of day, day count, biome (and coordinates)
     this.infoEl = el('div', 'world-info hidden', this.hud);
     this.infoIcon = el('div', 'wi-icon', this.infoEl);
@@ -575,10 +602,10 @@ export class HUD {
     try { localStorage.setItem(UI_KEY, JSON.stringify(this.settings)); } catch { /* storage blocked */ }
   }
 
-  private guiScaleValue(): number {
+  private guiScaleValue(): { k: number; x: number } {
     const v = this.guiWanted();
     // touch: whatever size was picked, never under the thumbs
-    return touchUI() ? fitBottom(v, readScreen(), getControls(), getTouchLayout()) : v;
+    return touchUI() ? placeBelt(v, readScreen(), getControls(), getTouchLayout(), document.documentElement.classList.contains('dodge-up')) : { k: v, x: 0 };
   }
   private guiWanted(): number {
     const g = this.settings.gui;
@@ -591,14 +618,14 @@ export class HUD {
     if (h < 460 || w < 420) v = 0.8;
     else if (h < 640) v = 0.9;
     else if (h > 1150 && w > 1700) v = 1.25;
-    // touch: the centred hotbar (9 × 46 px) plus the "…" hanging off its
-    // right end must fit a narrow portrait phone
-    if (touchUI()) v = Math.min(h < 460 ? Math.max(v, w < 700 ? 0.87 : 0.9) : v, (w / 2 - 8) / 268);
+    // touch: the nine slots must fit a phone held upright, and the bag over them keep under the thumb's buttons
+    if (touchUI()) v = Math.min(h < 460 ? Math.max(v, w < 700 ? 0.87 : 0.9) : v, (w - 10) / 446, w < h && w < 600 ? 0.84 : 9);
     return v;
   }
 
   private applyGuiScale(): void {
-    document.documentElement.style.setProperty('--gui', String(this.guiScaleValue()));
+    const g = this.guiScaleValue(), st = document.documentElement.style;
+    st.setProperty('--gui', String(g.k)); st.setProperty('--belt-x', `${g.x}px`);
     this.sizeMinimap();
     this.placeStacks();
   }
@@ -696,13 +723,23 @@ export class HUD {
     this.containerEl.classList.add('hidden');
     this.cursorEl.classList.add('hidden');
     this.hideTooltip();
-    this.hideAdvancements();
   }
 
   /** F1: hide every HUD element for clean screenshots (vanilla's hide-GUI). */
   setHudHidden(v: boolean): void {
     this.hudHidden = v;
     this.root.classList.toggle('hud-off', v);
+    this.hudNote?.remove(); this.hudNote = null;
+    if (v) this.noteHidden();
+  }
+  private hudNote: HTMLElement | null = null;
+  /** Everything is out of the picture: say for a moment how to get it back. */
+  noteHidden(): void {
+    if (!this.hudHidden || touchUI()) return; // (touch keeps its eye button)
+    this.hudNote?.remove();
+    const n = this.hudNote = el('div', 'hud-note', this.root);
+    put(n, m('The HUD is hidden. Press F1 to bring it back.'));
+    n.addEventListener('animationend', () => { n.remove(); if (this.hudNote === n) this.hudNote = null; });
   }
   isHudHidden(): boolean { return this.hudHidden; }
 
@@ -765,7 +802,8 @@ export class HUD {
         [[m('Drag')], m('Look around')],
         [[m('Tap')], m('Place a block, use an item, open doors, hit a mob')],
         [[m('Hold')], m('Break blocks, keep attacking, eat, draw a bow')],
-        ...(c.actionButtons ? [[[m('Sword'), m('Hand')], m('Attack and use at the crosshair')] as [Msg[], Msg]] : []),
+        ...(c.attack !== 'never' ? [[[m('Sword')], c.attack === 'rifts' ? m('In the rifts: attack at the crosshair, drag from it to turn') : m('Attack or break at the crosshair, drag from it to turn')] as [Msg[], Msg]] : []),
+        ...(c.actionButtons ? [[[m('Hand')], m('Use at the crosshair')] as [Msg[], Msg]] : []),
         [[m('Mob button')], m('Ride, trade, feed or tame the mob in the middle')],
         [[m('Pick')], c.touchAim === 'tap' ? m('Press it, then tap a block to hold one like it') : m('Hold a block like the one you look at')]]],
       [m('Hotbar and screens'), [
@@ -773,7 +811,7 @@ export class HUD {
         [[m('Hold a slot')], m('Let go when white: throw one. When red: the stack')],
         [[m('Last item')], m('Back to the item you held before')],
         [[m('Bag')], m('Inventory and crafting')],
-        [[m('Pause menu')], m('Settings, advancements, screenshot, hide HUD')]]],
+        [[m('Pause menu')], m('Settings, the Almanac, screenshot, hide HUD')]]],
       [m('In the inventory'), [
         [[m('Tap')], m('Pick up or put down a stack')],
         [[m('Drag')], m('Carry a stack, or spread the one you hold')],
@@ -789,10 +827,11 @@ export class HUD {
         [[...(bindingFor('sprint') ? [K('sprint')] : []), m('{w} {w}', { w: K('forward') })], m('Sprint (press forward twice)')],
         ...(canLockKeys() && !bindingFor('sprint') ? [[[m('Ctrl')], m('Sprint, in fullscreen only')] as [Msg[], Msg]] : []),
         [[K('fly')], m('Fly or land')]]],
-      [m('Actions'), [[[m('Left click')], m('Break, attack (hold to go on)')], [[m('Right click')], m('Place, use, eat, open')], [[m('Middle click')], m('Pick block')],
+      [m('Actions'), [[[m('Left click')], m('Break, attack (hold to go on)')], [[m('Right click')], m('Place, use, eat, open. In a rift: its power')], [[m('Middle click')], m('Pick block')],
         [[K('drop')], m('Drop item (Ctrl+{key}: stack)', { key: K('drop') })], [[m('1 – 9'), m('wheel')], m('Choose hotbar slot')],
+        [[K('ability')], m('Your ability; again while it runs, the two together. Hold and flick: pick another. In a rift: your ultimate, once it is full')],
         [[K('chat')], m('Chat')], [[K('players')], m('Player list (hold)')]]],
-      [m('Screens'), [[[K('inventory')], m('Inventory and crafting')], [[K('advancements')], m('Advancements')], [[m('Esc')], m('Pause, close menus')], [[K('controls')], m('This page')], [[K('tip')], m('Hide the tip, or show the last one again')]]],
+      [m('Screens'), [[[K('inventory')], m('Inventory and crafting')], [[K('map')], m('Map')], [[K('advancements')], m('Almanac')], [[m('Esc')], m('Pause, close menus')], [[K('controls')], m('This page')], [[K('tip')], m('Hide the tip, or show the last one again')]]],
       [m('Display'), [[[m('F1')], m('Hide the HUD')], [[m('F2')], m('Save a screenshot')], ...(canFullscreen() ? [[[m('F11')], m('Fullscreen')] as [Msg[], Msg]] : []), [[m('F3')], m('Debug info and coordinates')]]],
       [m('In menus'), [[[m('Shift + click')], m('Quick-move a stack')], [[m('Right click')], m('Split a stack, place one')], [[m('Drag')], m('Move a stack, or spread the one you hold')],
         [[m('1 – 9 over slot')], m('Swap with hotbar')], [[m('Q over slot')], m('Drop it')], [[m('Click outside')], m('Throw the held stack (right click: one)')]]],
@@ -986,72 +1025,31 @@ export class HUD {
     c.appendChild(countCanvas(n));
   }
 
-  updateStats(hp: number, hunger: number, air: number, mode: GameMode, armor = 0, withered = false): void {
+  updateStats(hp: number, hunger: number, air: number, mode: GameMode, armor = 0, withered = false, more: { extra: number; venom: boolean; mould: boolean } = { extra: 0, venom: false, mould: false }): void {
     this.tickFps();
     this.tickSubtitles();
     setClass(this.hud, 'creative', mode === 'creative');
     if (mode === 'creative') {
       setStyle(this.statsEl, 'visibility', 'hidden');
-      setClass(this.hungerEl, 'shake', false);
-      this.lastHp = this.lastHunger = -1;
+      this.lastHp = -1; this.bars.reset();
       return;
     }
     setStyle(this.statsEl, 'visibility', 'visible');
-    setClass(this.hungerEl, 'shake', hunger > 0 && hunger <= 6);
-    setClass(this.heartsEl, 'low', hp > 0 && hp <= 4);
     const now = performance.now();
-    // damage feedback: red edge flash + hearts blinking white (vanilla's hurt blink)
     if (this.lastHp >= 0 && hp < this.lastHp) {
-      this.hurtUntil = now + 900;
+      this.hurtUntil = now + 300;
       this.vignette.classList.remove('flash');
       void this.vignette.offsetWidth;
       this.vignette.classList.add('flash');
     }
     if (this.lastHp >= 0 && hp > this.lastHp) {
-      // healing: hearts swell with a warm glow, a soft golden edge breathes in
-      this.healUntil = now + 700;
-      this.heartsEl.classList.remove('heal');
-      void this.heartsEl.offsetWidth;
-      this.heartsEl.classList.add('heal');
+      // healing: a soft golden edge breathes in while the gourd fills
       this.healGlowEl.classList.remove('flash');
       void this.healGlowEl.offsetWidth;
       this.healGlowEl.classList.add('flash');
     }
-    if (this.lastHp >= 0 && hp < this.lastHp) {
-      this.heartsEl.classList.remove('hurt');
-      void this.heartsEl.offsetWidth;
-      this.heartsEl.classList.add('hurt');
-    }
     this.lastHp = hp;
-    // eating fills the shanks with a little hop
-    if (this.lastHunger >= 0 && hunger > this.lastHunger) {
-      this.hungerEl.classList.remove('fed');
-      void this.hungerEl.offsetWidth;
-      this.hungerEl.classList.add('fed');
-    }
-    this.lastHunger = hunger;
-    const blink = now < this.hurtUntil && Math.floor((this.hurtUntil - now) / 120) % 2 === 0;
-    const key = `${hp}|${hunger}|${air}|${armor}|${blink}|${withered}`;
-    if (key === this.lastHearts) return;
-    this.lastHearts = key;
-    this.armorEl.innerHTML = '';
-    this.heartsEl.innerHTML = '';
-    this.hungerEl.innerHTML = '';
-    this.airEl.innerHTML = '';
-    const fill = (v: number): Fill => (v >= 2 ? 'full' : v === 1 ? 'half' : 'empty');
-    // armor bar (only shown when wearing armor); each icon = 2 defense points
-    if (armor > 0) {
-      for (let i = 0; i < 10; i++) this.armorEl.appendChild(armorIcon(fill(armor - i * 2)));
-    }
-    for (let i = 0; i < 10; i++) {
-      this.heartsEl.appendChild(heartIcon(fill(hp - i * 2), blink, withered));
-      this.hungerEl.appendChild(shankIcon(fill(hunger - i * 2)));
-    }
-    // air bubbles only while submerged / recovering (popped ones read as empty)
-    if (air < 20) {
-      const n = Math.ceil(air / 2);
-      for (let i = 0; i < 10; i++) this.airEl.appendChild(bubbleIcon(i >= n));
-    }
+    this.bars.show({ hp, food: hunger, armor, air, extra: more.extra, ash: withered, venom: more.venom, mould: more.mould }, now < this.hurtUntil, now);
   }
 
   /** what the readout adds: the share of the screen's resolution drawn, and the game's own time a frame */
@@ -1130,8 +1128,8 @@ export class HUD {
   private itemAccent(id: number): string {
     const d = def(id);
     const n = d.name;
-    if (id === I.MOB_CATCHER_FILLED) return '#ff55ff';                       // epic
-    if (n.includes('diamond') || n.includes('emerald') || id === I.MOB_CATCHER || id === I.AMETHYST ||
+    if (id === I.MOB_CATCHER_FILLED || id === HEART_ORB) return '#ff55ff';     // epic
+    if (n.includes('diamond') || n.includes('emerald') || id === I.MOB_CATCHER || id === RIFT_SHARD || id === I.AMETHYST ||
         n.includes('obsidian') || n.includes('beacon')) return '#55ffff';    // rare
     if (n.includes('gold') || id === I.GOLDEN_CARROT || n.includes('glowstone') ||
         n.includes('quartz')) return '#ffff55';                              // uncommon
@@ -1201,8 +1199,8 @@ export class HUD {
   }
 
   /** Roster strip for captured pets: icon + health pips + stay/fight state. */
-  updatePets(pets: { kind: string; hp: number; maxHp: number; sitting: boolean; fighting: boolean }[]): void {
-    if (pets.length === 0) {
+  updatePets(pets: { kind: string; hp: number; maxHp: number; sitting: boolean; fighting: boolean; name?: Msg; icon?: string }[], fresh = 0): void {
+    if (pets.length === 0 && !fresh) {
       if (!this.petsEl.classList.contains('hidden')) {
         this.petsEl.classList.add('hidden');
         this.petsEl.innerHTML = '';
@@ -1210,15 +1208,16 @@ export class HUD {
       }
       return;
     }
-    const sig = pets.map((p) => `${p.kind}:${Math.ceil(p.hp)}/${p.maxHp}:${p.sitting}${p.fighting}`).join('|');
+    const sig = pets.map((p) => `${p.icon ?? p.kind}${p.name ? msg(p.name) : ''}:${Math.ceil(p.hp)}/${p.maxHp}:${p.sitting}${p.fighting}`).join('|') + `+${fresh}`;
     if (sig === this.petSig) return;   // nothing changed: skip the DOM churn
     this.petSig = sig;
     this.petsEl.classList.remove('hidden');
     this.petsEl.innerHTML = '';
+    if (fresh) { const n = el('div', 'pet-row pet-fresh', this.petsEl); n.appendChild(icon('paw')); put(el('span', '', n), m('New on your pet page: {n}', { n: fresh })); }
     for (const p of pets) {
       const row = el('div', `pet-row${p.fighting ? ' fighting' : ''}`, this.petsEl);
-      const icon = el('div', 'pet-icon', row);
-      const sprite = this.atlas.sprite(`mob_catcher_filled_${p.kind}`);
+      const face = el('div', 'pet-icon', row);
+      const sprite = this.atlas.sprite(p.icon ?? `mob_catcher_filled_${p.kind}`);
       if (!sprite) { // a tame animal, not an orb-kept one: a paw print
         const c = document.createElement('canvas');
         c.width = c.height = 12;
@@ -1227,18 +1226,18 @@ export class HUD {
         for (const [x, y, w, h] of [[4, 6, 4, 4], [3, 7, 6, 2], [1, 4, 2, 2], [4, 2, 2, 2], [6, 2, 2, 2], [9, 4, 2, 2]]) ctx.fillRect(x, y, w, h);
         c.style.width = c.style.height = '24px';
         c.style.imageRendering = 'pixelated';
-        icon.appendChild(c);
+        face.appendChild(c);
       } else {
         const c = document.createElement('canvas');
         c.width = 24; c.height = 24;
         const ctx = c.getContext('2d')!;
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(sprite, 0, 0, 16, 16, 0, 0, 24, 24);
-        icon.appendChild(c);
+        face.appendChild(c);
       }
       const meta = el('div', 'pet-meta', row);
       const label = el('div', 'pet-name', meta);
-      put(label, p.sitting ? '{mob} (staying)' : p.fighting ? '{mob} (fighting)' : '{mob}', { mob: m(mobLabel(p.kind)) });
+      put(label, p.sitting ? '{mob} (staying)' : p.fighting ? '{mob} (fighting)' : '{mob}', { mob: p.name ?? m(mobLabel(p.kind)) });
       const bar = el('div', 'pet-bar', meta);
       const fill = el('div', 'pet-bar-fill', bar);
       const frac = Math.max(0, Math.min(1, p.hp / p.maxHp));
@@ -1298,6 +1297,15 @@ export class HUD {
     setClass(this.minimapKey, 'hidden', !label);
   }
 
+  private flagPic: HTMLCanvasElement | null = null;
+  /** How far it still is to the flag, in the small map's corner (-1: there is none). */
+  setMapFar(n: number): void {
+    if (n === this.minimapFarN) return;
+    this.minimapFarN = n;
+    setClass(this.minimapFar, 'hidden', n < 0);
+    if (n >= 0) put(this.minimapFar, '{n} m', { n });
+  }
+
   /** Show the minimap chrome only while carrying a compass (or in creative). */
   setMinimapVisible(visible: boolean): void {
     setClass(this.minimapEl, 'hidden', !visible);
@@ -1321,6 +1329,9 @@ export class HUD {
   private minimapAt = '';
   private minimapT0 = 0;
   private minimapYaw = NaN;
+  private minimapWay = '';
+  private minimapFar!: HTMLElement;
+  private minimapFarN = -1;
   /** Called about 18 times a second. The map is sampled in quarters (a whole
    *  one is thousands of columns, too much for one frame), and only when there
    *  is news: a step, or a second gone by (land coming in, blocks changed).
@@ -1330,10 +1341,14 @@ export class HUD {
     px: number, pz: number, yaw: number,
     /** surface at a column: writes rgb (0..255) + height into `out`; false = not loaded */
     sample: (wx: number, wz: number, out: { r: number; g: number; b: number; h: number }) => boolean,
+    gates: readonly GateMark<RiftId | 'nether'>[] = [],
+    /** the flag, and the way there from where you are */
+    way: { x: number; z: number }[] = [], wayKey = '',
   ): void {
     const at = `${Math.floor(px)},${Math.floor(pz)},${getLang()}`, now = performance.now();
     const sampling = this.minimapRow > 0 || at !== this.minimapAt || now - this.minimapT0 > 1000;
-    if (!sampling && Math.abs(yaw - this.minimapYaw) < 0.01) return;
+    if (!sampling && Math.abs(yaw - this.minimapYaw) < 0.01 && wayKey === this.minimapWay) return;
+    this.minimapWay = wayKey;
     if (sampling && this.minimapRow === 0) { this.minimapAt = at; this.minimapT0 = now; }
     this.minimapYaw = yaw;
     const ctx = this.minimapCanvas.getContext('2d')!;
@@ -1374,6 +1389,16 @@ export class HUD {
     ctx.fillStyle = '#28282c';
     ctx.fillRect(0, 0, W, W);
     ctx.drawImage(this.minimapBase!, Math.round((mx - Math.floor(px)) / SCALE), Math.round((mz - Math.floor(pz)) / SCALE));
+    if (way.length > 1) drawWay(ctx, way.map((q) => ({ x: W / 2 + (q.x - px) / SCALE, y: W / 2 + (q.z - pz) / SCALE })), 5 * k, 0.75 * k, 9 * k);
+    drawGates(ctx, gates, W, px, pz, 1 / SCALE, 18);
+    if (way.length > 1) {
+      // (further off than the map goes: at its rim, on the line to it)
+      const f = way[way.length - 1], dx = (f.x - px) / SCALE, dz = (f.z - pz) / SCALE, over = Math.max(1, Math.abs(dx) / (W / 2 - 7 * k), Math.abs(dz) / (W / 2 - 9 * k)), pic = this.flagPic ??= flagPicture(1);
+      // (its foot stands on the spot)
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(pic, Math.round(W / 2 + dx / over - 1.5 * k), Math.round(W / 2 + dz / over - (over > 1 ? 5.5 : 10) * k), 9 * k, 11 * k);
+      ctx.imageSmoothingEnabled = true;
+    }
     // player arrow at center (pointing the look direction)
     const ang = yaw; // player yaw; 0 = -z (north)
     ctx.save();
@@ -1420,7 +1445,7 @@ export class HUD {
   updateInfo(i: WorldInfo): void {
     this.lastInfo = i;
     const s = this.settings;
-    const pretty = i.biome.replace(/_/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
+    const pretty = i.biome.replace(/_/g, ' ').replace(/(^| )[a-z]/g, (c) => c.toUpperCase());
     this.infoEl.classList.toggle('hidden', !s.info && !s.coords);
     // dayTime: 0 = sunrise, 0.25 = noon, 0.5 = sunset, 0.75 = midnight
     const hours = (i.dayTime * 24 + 6) % 24;
@@ -1470,12 +1495,11 @@ export class HUD {
     this.toastTimer = setTimeout(() => this.toastEl.classList.remove('show'), 2600);
   }
 
-  // --- advancement toasts + panel ------------------------------------------
+  // --- advancement toasts ------------------------------------------
 
   private advToastEl: HTMLElement | null = null;
   private advToastQueue: { icon: string; label: string | Msg }[] = [];
   private advToastTimer: ReturnType<typeof setTimeout> | null = null;
-  private advPanel: HTMLElement | null = null;
 
   /** Queue an advancement unlock toast (slides in from the right). */
   showAdvancementToast(icon: string, label: string | Msg): void {
@@ -1511,36 +1535,8 @@ export class HUD {
     }, 4000);
   }
 
-  /** Toggle the advancement list panel. */
-  toggleAdvancements(list: { icon: string; label: string; desc: string; done: boolean }[]): void {
-    if (this.advPanel) { this.hideAdvancements(); return; }
-    this.advPanel = el('div', 'overlay', this.root);
-    this.advPanel.id = 'adv-panel';
-    const panel = el('div', 'mc-panel', this.advPanel);
-    const head = el('div', 'ctr-header', panel);
-    const done = list.filter((a) => a.done).length;
-    txt('h2', 'panel-title', head, 'Advancements');
-    put(el('span', 'adv-count', head), '{done} of {n}', { done, n: list.length });
-    closeKey(head, () => { this.audio.play('click'); this.hideAdvancements(); });
-    const prog = el('div', 'adv-progress', panel);
-    const pf = el('div', 'fill', prog);
-    pf.style.width = `${list.length ? Math.round((done / list.length) * 100) : 0}%`;
-    const listEl = el('div', 'adv-list', panel);
-    for (const a of list) {
-      const row = el('div', `adv-row${a.done ? ' done' : ''}`, listEl);
-      const ic = el('span', 'adv-row-icon', row);
-      if (a.done) ic.textContent = a.icon;
-      else ic.appendChild(icon('lock'));
-      const text = el('div', 'adv-row-text', row);
-      const name = el('div', 'adv-row-name', text);
-      put(name, a.label);
-      const desc = el('div', 'adv-row-desc', text);
-      put(desc, a.desc);
-    }
-  }
-
   /** In-menu confirm dialog (world delete, etc.). Enter confirms, Esc cancels. */
-  showConfirm(message: string | Msg, onConfirm: () => void, opts: { title?: string | Msg; yes?: string | Msg; no?: string | Msg; detail?: string | Msg } = {}): void {
+  showConfirm(message: string | Msg, onConfirm: () => void, opts: { title?: string | Msg; yes?: string | Msg; no?: string | Msg; detail?: string | Msg; go?: boolean } = {}): void {
     this.confirmEl.classList.remove('hidden');
     this.confirmEl.innerHTML = '';
     const panel = el('div', 'mc-panel confirm-panel', this.confirmEl);
@@ -1554,7 +1550,7 @@ export class HUD {
       this.confirmEl.classList.add('hidden');
       if (this.confirmKey) { document.removeEventListener('keydown', this.confirmKey, true); this.confirmKey = null; }
     };
-    const yes = el('button', 'mc-btn danger', row) as HTMLButtonElement;
+    const yes = el('button', `mc-btn ${opts.go ? 'go' : 'danger'}`, row) as HTMLButtonElement;
     put(yes, opts.yes ?? 'Delete');
     yes.onclick = () => { this.audio.play('click'); close(); onConfirm(); };
     const no = el('button', 'mc-btn', row) as HTMLButtonElement;
@@ -1568,70 +1564,52 @@ export class HUD {
     if (!touchUI()) setTimeout(() => no.focus(), 0);
   }
 
-  hideAdvancements(): void {
-    if (!this.advPanel) return;
-    this.advPanel.remove();
-    this.advPanel = null;
-    this.onCloseAdvancements();
-  }
-
-  isAdvancementsOpen(): boolean { return this.advPanel !== null; }
-
   // =========================================================================
   // Loading screen
   // =========================================================================
 
-  /** World loading ('Generating world', a live terrain diorama + stages) or an
-   *  indeterminate spinner (progress = false: saving, quitting). */
-  showLoading(text: string | Msg, progress = true): void {
-    if (this.loadFadeTimer) { clearTimeout(this.loadFadeTimer); this.loadFadeTimer = null; }
-    this.loadingEl.classList.remove('hidden', 'fade-out');
-    this.loadingEl.innerHTML = '';
-    try {
-      const dirt = this.atlas.tileCanvas('dirt').toDataURL();
-      this.loadingEl.style.backgroundImage =
-        `radial-gradient(ellipse at 50% 42%, rgba(60,48,36,0.25), rgba(0,0,0,0.82) 75%), url(${dirt})`;
-      this.loadingEl.style.backgroundSize = 'auto, 64px 64px';
-    } catch { /* plain background */ }
-    if (!this.loader) this.loader = new LoadingScreen(this.atlas);
-    this.loader.mount(this.loadingEl, text, progress ? 'world' : 'spinner');
+  /** The screen between the title and a world (`into`), or the one line while a
+   *  world is put away. Resolves once nothing shows through it. */
+  showLoading(text: string | Msg, into = true): Promise<void> {
+    const box = this.loadingEl, up = !box.classList.contains('hidden');
+    this.loader ??= new LoadingScreen(this.atlas);
+    this.toastEl.classList.remove('show'); // ("Loading the game…" is over)
+    this.loader.mount(box, text, into ? 'world' : 'save');
+    if (up) return Promise.resolve();
+    box.classList.remove('hidden');
+    box.style.opacity = '0';
+    void box.offsetWidth; // (so that it fades from nothing)
+    box.style.opacity = '';
+    return new Promise((r) => setTimeout(r, 300));
   }
 
-  /** Legacy single-number progress (kept for callers that only know a fraction). */
-  setLoadingProgress(frac: number): void {
-    this.loader?.setProgress(frac, frac);
-  }
+  /** The part of the ground around the start that is generated, and meshed. */
+  setLoadingDetail(gen: number, mesh: number): void { this.loader?.setProgress(gen, mesh); }
 
-  /** Spawn-area progress: fraction of chunks generated and meshed. */
-  setLoadingDetail(gen: number, mesh: number): void {
-    this.loader?.setProgress(gen, mesh);
+  /** The ground that the loading screen's island is cut from. */
+  setLoadingLand(eye: { x: number; y: number; z: number }, ground: number, yaw: number, land: Land): void {
+    this.loader?.setLand(eye, ground, yaw, this.settings.fov, land);
   }
+  setLoadingView(yaw: number): void { this.loader?.face(yaw); }
 
-  /** Live terrain source for the loading diorama. */
-  setLoadingTerrain(cx: number, cz: number, h0: number, sample: LoadSampler): void {
-    this.loader?.setTerrain(cx, cz, h0, sample);
-  }
-
-  /** Complete the bar, play the sting, then fade the screen away. Resolves once
-   *  the world should start rendering (the fade finishes over the live game). */
-  finishLoading(): Promise<void> {
-    this.loader?.finish();
+  /** The world is there: fly down to it (`way`), or just take the screen away.
+   *  Resolves once the world should be drawing; the rest goes on over it. */
+  finishLoading(way: Arrival | null): Promise<void> {
     this.audio.ui('loaded');
-    return new Promise((resolve) => {
-      this.loadFadeTimer = setTimeout(() => {
-        this.loadingEl.classList.add('fade-out');
-        this.loadFadeTimer = setTimeout(() => { this.loadFadeTimer = null; this.hideLoading(); }, 750);
-        resolve();
-      }, 650);
-    });
+    return this.loader?.finish(way, () => this.hideLoading()) ?? Promise.resolve();
   }
 
   hideLoading(): void {
-    if (this.loadFadeTimer) { clearTimeout(this.loadFadeTimer); this.loadFadeTimer = null; }
     this.loadingEl.classList.add('hidden');
-    this.loadingEl.classList.remove('fade-out');
     this.loader?.unmount();
   }
+
+  /** The title is up behind "Saving world": let the line go. */
+  leaveLoading(): void {
+    if (this.loader?.mode === 'save') this.loader.leave(() => this.hideLoading()); else this.hideLoading();
+  }
+  /** Is a world being put away? (Its screen then stays until the title is up.) */
+  get savingUp(): boolean { return this.loader?.mode === 'save'; }
 
   // =========================================================================
   // Pause + Options
@@ -1686,7 +1664,9 @@ export class HUD {
     key(grid, 'Options…', () => this.openOptions(), a, 'pause-options', 'gear');
     key(grid, 'Controls…', () => this.toggleControls(), a, '', 'keys');
     // the ways in that a phone has no keys for (L, F2, F1)
-    key(grid, 'Advancements', () => this.pauseH?.onAdvancements(), a, '', 'trophy');
+    const book = key(grid, 'Almanac', () => this.pauseH?.onBook(), a, '', 'book');
+    this.pauseSyncers.push(() => { const n = !!this.pauseH?.bookNews(); book.classList.toggle('news', n); if (n) putAttr(book, 'title', 'Something new'); else book.removeAttribute('title'); });
+    key(grid, 'Pets', () => this.onPets(), a, '', 'paw');
     key(grid, 'Screenshot', () => this.pauseH?.onScreenshot(), a, '', 'camera');
     key(grid, 'Hide HUD', () => this.pauseH?.onHideHud(), a, '', 'eye');
     const save = key(grid, 'Save Game', () => {
@@ -1697,6 +1677,10 @@ export class HUD {
         setTimeout(() => { relabel(save, 'Save Game'); save.disabled = false; }, 1200);
       });
     }, a, '', 'save');
+    // (in a rift: wherever you have got stuck, the last camp is one press away)
+    const rift = el('div', 'pause-rift', panel), camp = key(rift, 'Back to the Last Camp', () => this.pauseH?.onLastCamp?.(), a, 'camp-btn', 'undo');
+    const out = key(rift, 'Leave the Rift', () => this.pauseH?.onLeaveRift?.(), a, '', 'door');
+    this.pauseSyncers.push(() => { rift.classList.toggle('hidden', !this.pauseH?.onLeaveRift); camp.classList.toggle('hidden', !this.pauseH?.onLastCamp); relabel(out, this.pauseH?.riftHome === false ? 'Leave This Run' : 'Leave the Rift'); });
     const full = key(grid, '', () => { if (isFullscreen()) exitFullscreen(); else enterFullscreen(); }, a, 'pause-full', 'fs');
     const syncFull = (): void => {
       setClass(full, 'hidden', touchUI() || !canFullscreen());
@@ -1710,7 +1694,7 @@ export class HUD {
     const quit = key(foot, 'Save and Quit', () => {
       relabel(quit, this.multiplayer ? 'Disconnecting…' : 'Saving…');
       quit.disabled = true;
-      this.showLoading('Saving world', false);
+      void this.showLoading('Saving world', false);
       this.pauseH?.onSaveQuit();
     }, a, 'danger quit-btn', 'door');
     this.pauseQuit = quit;
@@ -1726,6 +1710,8 @@ export class HUD {
     this.options?.sync();
   }
 
+  /** Something the menu shows has changed under it. */
+  refreshPause(): void { if (this.pauseBuilt) this.syncPauseUi(); }
   hidePause(): void { this.pauseEl.classList.add('hidden'); this.closeOptions(); }
   isPauseOpen(): boolean { return !this.pauseEl.classList.contains('hidden'); }
 
@@ -1747,7 +1733,7 @@ export class HUD {
     }
     const col = el('div', 'death-col', box);
     const r = key(col, 'Respawn', () => onRespawn(), this.audio, 'go', 'heart');
-    const q = key(col, 'Title Screen', () => { this.showLoading('Saving world', false); onTitle(); }, this.audio, '', 'door');
+    const q = key(col, 'Title Screen', () => { void this.showLoading('Saving world', false); onTitle(); }, this.audio, '', 'door');
     // like vanilla, the buttons wake up after a beat so a panicked click
     // doesn't respawn you before you've read the screen
     r.disabled = true; q.disabled = true;
@@ -1889,7 +1875,7 @@ export class HUD {
     if (d.toolInfo) return d.toolInfo.kind === 'sword' ? t('Weapon') : t('Tool');
     if (d.bow) return t('Ranged Weapon');
     if (d.food) return t('Food');
-    if (id === I.MOB_CATCHER || id === I.MOB_CATCHER_FILLED) return t('Pet Capture');
+    if (isOrb(id) || id === I.MOB_CATCHER_FILLED) return t('Pet Capture');
     if (d.block) return d.solid ? t('Building Block') : t('Decoration');
     return t('Material');
   }
@@ -1914,7 +1900,7 @@ export class HUD {
       l.textContent = text;
       return l;
     };
-    const tiers: Record<number, Msg> = { 2: m('Mines like wood'), 4: m('Mines like stone'), 6: m('Mines like iron'), 8: m('Mines like diamond'), 10: m('Mines like netherite') };
+    const tiers: Record<number, Msg> = { 2: m('Mines like wood'), 4: m('Mines like stone'), 6: m('Mines like iron'), 8: m('Mines like diamond'), 10: m('Mines like Hearthsteel') };
     if (d.toolInfo) {
       line(t('When in the hand:'), 'tt-gap tt-grey');
       line(` ${t('{n} attack damage', { n: d.toolInfo.damage })}`, 'tt-good');
@@ -1924,15 +1910,11 @@ export class HUD {
     if (d.armor) {
       line(t('When worn:'), 'tt-gap tt-grey');
       line(` ${t('+{n} armor', { n: d.armor.points })}`, 'tt-blue');
+      if (RATTAN.includes(item.id)) { line(` ${t('Arrows do less')}`, 'tt-good'); line(` ${t('Lighter in water')}`, 'tt-good'); line(` ${t('Fire does more')}`, 'tt-bad'); }
     }
     if (d.food) {
       const l = line(`${t('Restores {n}', { n: d.food })} `, 'tt-gap tt-food');
-      const shanks = Math.ceil(d.food / 2);
-      for (let k = 0; k < shanks; k++) {
-        const icon = shankIcon(k === shanks - 1 && d.food % 2 === 1 ? 'half' : 'full');
-        icon.className = 'pix tt-shank';
-        l.appendChild(icon);
-      }
+      const icon = millet(); icon.className = 'pix tt-shank'; l.appendChild(icon);
     }
     if (d.fuel) line(t('Fuel: smelts {n} items', { n: +(d.fuel / SMELT_TIME).toFixed(1) }), 'tt-grey');
     if (item.mob) line(t('Contains: {mob}', { mob: m(mobLabel(item.mob)) }), 'tt-epic');
@@ -2486,7 +2468,7 @@ export class HUD {
   }
 
   private recipeBlockedReason(r: RecipeView, inv: Inventory, craftW: number, craftGrid: Slot[] = []): Msg {
-    if (r.out === B.PORTAL) return m('Build a 4x5 obsidian frame and light it with flint and steel. It leads to the Nether, where one block is eight up here.');
+    if (r.out === B.PORTAL) return m('Put any stones round a hole, two wide and three high, and light it with a Kindling. One block down there is eight up here.');
     if (!this.recipeFitsGrid(r, craftW)) return m('Requires crafting table');
     if (this.cursor) return m('Put down what you hold first');
     const missing = r.counts
@@ -2770,14 +2752,14 @@ export class HUD {
 
   /** 3-column slot grid helper, column count via CSS var. */
   private grid(parent: HTMLElement, cols: number, cls = ''): HTMLElement {
-    const g = el('div', `ctr-grid${cls ? ` ${cls}` : ''}`, parent);
+    const g = el('div', `ctr-grid${cols === 9 ? ' pockets' : ''}${cls ? ` ${cls}` : ''}`, parent); // (nine across are always three pockets of three)
     g.style.setProperty('--cols', String(cols));
     return g;
   }
 
   private playerPreview(parent: HTMLElement, inv: Inventory): void {
     const preview = el('div', 'player-preview', parent);
-    preview.appendChild(scaled(drawPlayerFigure(inv.armor.map((a) => (a ? def(a.id).name : null))), 4));
+    preview.appendChild(scaled(drawPlayerFigure(inv.armor.map((a) => (a ? def(a.id).name : null))), this.compactLayout() ? 2 : 4));
     const pts = inv.armorPoints();
     if (pts > 0) put(el('div', 'preview-armor', preview), 'Armor {n}', { n: pts });
   }
@@ -2805,7 +2787,7 @@ export class HUD {
     const rerender = (): void => { this.renderContainer(mode); this.renderCursor(); };
     // beside the bags: the recipe book, the creative palette, or (on a very
     // short phone) the chest
-    const chestAside = compact && view.kind === 'chest' && window.innerHeight < 356;
+    const chestAside = compact && (view.kind === 'chest' || view.kind === 'furnace' || view.kind === 'trade') && window.innerHeight < 356;
     const side = (hasBook && (compact || this.settings.book)) || view.kind === 'creative' || chestAside
       ? el('div', `mc-panel side-panel ${view.kind === 'creative' ? 'palette-panel' : chestAside ? 'chest-panel' : 'book-panel'}`, wrap) : null;
     const panel = el('div', 'mc-panel main-panel', wrap);
@@ -2813,11 +2795,12 @@ export class HUD {
 
     // header with the title + a tap/click close button (the only way to close
     // on touch, where there's no E/Esc key)
+    if (chestAside) txt('div', 'panel-title', el('div', 'ctr-header', side!), view.kind === 'furnace' ? 'Furnace' : view.kind === 'trade' ? 'Villager Trades' : view.title ?? 'Chest');
     const header = el('div', 'ctr-header', panel);
     const title = el('div', 'panel-title ctr-title', header);
     const name = view.kind === 'table' ? 'Crafting Table' :
-      view.kind === 'furnace' ? 'Furnace' :
-      view.kind === 'chest' && !chestAside ? 'Chest' :
+      chestAside ? 'Inventory' : view.kind === 'furnace' ? 'Furnace' :
+      view.kind === 'chest' ? view.title ?? 'Chest' :
       view.kind === 'trade' ? 'Villager Trades' : 'Inventory';
     put(title, name);
     putAttr(panel, 'aria-label', name);
@@ -2833,6 +2816,7 @@ export class HUD {
       this.sortBackpack(inv);
       if (view.kind === 'chest' || view.kind === 'furnace') this.onContainerChange();
     });
+    if (view.kind === 'inventory' || view.kind === 'creative') hbtn('ctr-tool', 'Pets', 'paw', () => this.onPets());
     if (hasBook && !compact) {
       const bk = hbtn(`ctr-tool ctr-book${this.settings.book ? ' on' : ''}`, this.settings.book ? 'Hide recipe book' : 'Show recipe book', 'hammer',
         () => { this.settings.book = !this.settings.book; this.saveSettings(); });
@@ -2858,13 +2842,13 @@ export class HUD {
           else this.clickArmorSlot(inv, i, btn);
           rerender();
         }, `armor-slot${inv.armor[i] ? '' : ` empty-${i}`}`);
-        if (!inv.armor[i]) putAttr(s, 'title', names[i]);
+        if (!inv.armor[i]) { putAttr(s, 'title', names[i]); s.appendChild(this.iconCanvas({ id: [I.IRON_HELMET, I.IRON_CHEST, I.IRON_LEGS, I.IRON_BOOTS][i], count: 1 })).classList.add('ghost'); }
       }
     };
 
     // --- trade section (villager) -------------------------------------------
     if (view.kind === 'trade' && view.trades) {
-      const sec = el('div', 'ctr-section', panel);
+      const sec = el('div', 'ctr-section', chestAside ? side! : panel);
       const list = el('div', 'trade-list', sec);
       for (let i = 0; i < view.trades.length; i++) {
         const offer = view.trades[i];
@@ -2930,7 +2914,6 @@ export class HUD {
     if (view.kind === 'chest' && view.chest) {
       const chest = view.chest;
       const sec = el('div', 'ctr-section chest-section', chestAside ? side! : panel);
-      if (chestAside) side!.prepend(el('div', 'ctr-header')), txt('div', 'panel-title', side!.firstElementChild as HTMLElement, 'Chest');
       const grid = this.grid(sec, 9);
       for (let i = 0; i < chest.slots.length; i++) {
         this.slotEl(grid, chest.slots[i], (btn, shift) => {
@@ -2948,10 +2931,8 @@ export class HUD {
       const craftArea = el('div', 'craft-area', compact ? side! : panel);
       // worn armor + player preview (player inventory only)
       if (view.kind === 'inventory') {
-        armorSlots(craftArea, compact ? 'square' : '');
-        if (!compact) {
-          this.playerPreview(craftArea, inv);
-        }
+        armorSlots(craftArea, '');
+        this.playerPreview(craftArea, inv);
       }
       const craftBlock = el('div', 'craft-block', craftArea);
       if (!compact && view.kind === 'inventory') this.sectionLabel(craftBlock, 'Crafting');
@@ -2964,8 +2945,8 @@ export class HUD {
           rerender();
         }, '', { arr: view.craftGrid, i });
       }
-      el('div', 'gui-arrow', sec);
       const result = matchRecipe(view.craftGrid, view.craftW);
+      el('div', `craft-tool${result ? ' ready' : ''}`, sec).appendChild(icon('hammer'));
       const resWrap = el('div', 'result-wrap', sec);
       this.slotEl(resWrap, result ? { id: result.id, count: result.count } : null, (btn, shift) => {
         void btn;
@@ -2974,7 +2955,7 @@ export class HUD {
         const craftOnce = (): number => {
           for (let i = 0; i < view.craftGrid.length; i++) {
             const s = view.craftGrid[i];
-            if (s) { s.count--; if (s.count <= 0) view.craftGrid[i] = null; }
+            if (s && !(s.id >= I.RED_DYE && s.id <= I.BLACK_DYE && def(result.id).block && this.freeDye())) { s.count--; if (s.count <= 0) view.craftGrid[i] = null; }
           }
           this.onCraft(result.id);
           return result.count;
@@ -3012,9 +2993,10 @@ export class HUD {
     // --- furnace section ------------------------------------------------------
     if (view.kind === 'furnace' && view.furnace) {
       const f = view.furnace;
-      const sec = el('div', 'ctr-section furnace-area', panel);
+      const sec = el('div', 'ctr-section furnace-area', chestAside ? side! : panel);
 
-      const left = el('div', 'furnace-col', sec);
+      // a clay kiln: what is to be fired in the chamber, the fire in its mouth, the shelf beside it
+      const left = el('div', 'kiln-room', sec);
       putAttr(this.slotEl(left, f.input, (btn, shift) => {
         const arr: Slot[] = [f.input];
         if (shift) this.transfer(arr, 0, inv.slots, 0, 36);
@@ -3024,10 +3006,11 @@ export class HUD {
         this.onContainerChange();
         rerender();
       }), 'title', 'Item to smelt');
-      const flame = el('div', 'furnace-flame', left);
+      const mouth = el('div', 'kiln-mouth', sec);
+      const flame = el('div', 'furnace-flame', mouth);
       flame.appendChild(scaled(GUI_ICONS.flameOut(), 2));
       el('div', 'fill', flame).appendChild(scaled(GUI_ICONS.flameLit(), 2));
-      putAttr(this.slotEl(left, f.fuel, (btn, shift) => {
+      putAttr(this.slotEl(mouth, f.fuel, (btn, shift) => {
         const arr: Slot[] = [f.fuel];
         if (shift) this.transfer(arr, 0, inv.slots, 0, 36);
         else this.clickSlot(arr, 0, btn);
@@ -3037,11 +3020,10 @@ export class HUD {
         rerender();
       }), 'title', 'Fuel');
 
-      const mid = el('div', 'furnace-col', sec);
-      const arrow = el('div', 'gui-arrow furnace-arrow', mid);
+      const arrow = el('div', 'furnace-arrow', sec);
       el('div', 'fill', arrow);
 
-      const right = el('div', 'furnace-col', sec);
+      const right = el('div', 'kiln-shelf', sec);
       this.slotEl(right, f.output, (btn, shift) => {
         const before = f.output?.count ?? 0;
         const arr: Slot[] = [f.output];

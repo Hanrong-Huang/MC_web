@@ -7,12 +7,20 @@
 //   music ─► duck ─► gentler filter ─► + hall ───┤   (+ a tempo echo)
 //   interface ───────────────────────────────────┘   (dry, and dry under water)
 //
+// Right before the volume stand three gates (world, ambience, music) and a tape
+// (Tape.ts): time can run back or stand still, and what is heard with it.
+//
 // The place reverb is swapped for another when the player walks from a wood into
 // a cave: the new room fades in while the old one rings out, so nothing jumps.
 // Music keeps a hall of its own wherever it plays.
 
+import { Tape } from './Tape';
+
+/** What time does to the sound: runs back, goes on from there; stops, goes on with a rush. */
+export type Wind = 'back' | 'on' | 'halt' | 'go';
+
 /** Where the world's sounds are heard. */
-export type Space = 'open' | 'woods' | 'room' | 'cave' | 'cavern' | 'deep' | 'nether';
+export type Space = 'open' | 'woods' | 'room' | 'cave' | 'cavern' | 'deep' | 'nether' | 'street' | 'scroll' | 'tower' | 'carpet' | 'under' | 'glass';
 
 interface Room {
   secs: number;        // how long it rings (-60 dB)
@@ -30,6 +38,12 @@ const ROOMS: Record<Space, Room> = {
   cave: { secs: 1.5, dark: 0.45, early: [10, 9, 60], tail: 0.9, sfx: 0.24, mob: 0.32, amb: 0.2 },
   cavern: { secs: 3.4, dark: 0.55, early: [8, 30, 140], tail: 1, slap: [230, 390, 610], sfx: 0.3, mob: 0.4, amb: 0.28 },
   deep: { secs: 1.8, dark: 0.92, early: [4, 10, 50], tail: 1, sfx: 0.34, mob: 0.4, amb: 0.2 },
+  street: { secs: 1.6, dark: 0.6, early: [10, 14, 95], tail: 0.6, slap: [190, 330, 480], sfx: 0.15, mob: 0.26, amb: 0.26 }, // houses on both sides and overhead
+  scroll: { secs: 1, dark: 0.5, early: [6, 10, 70], tail: 0.35, slap: [270], sfx: 0.08, mob: 0.2, amb: 0.16 },          // a painted valley: paper near, hills far
+  tower: { secs: 4.2, dark: 0.52, early: [9, 22, 150], tail: 1, slap: [190, 370, 560, 740], sfx: 0.28, mob: 0.36, amb: 0.34 }, // hollow, and very tall
+  carpet: { secs: 0.5, dark: 0.85, early: [7, 6, 42], tail: 0.5, sfx: 0.13, mob: 0.2, amb: 0.08 },
+  under: { secs: 2.3, dark: 0.78, early: [6, 28, 170], tail: 0.85, slap: [220, 410], sfx: 0.24, mob: 0.32, amb: 0.24 },      // the same room, to something the size of a bean
+  glass: { secs: 2.8, dark: 0.25, early: [12, 12, 90], tail: 0.8, slap: [240, 430], sfx: 0.2, mob: 0.3, amb: 0.26 },
   nether: { secs: 2.6, dark: 0.7, early: [8, 20, 110], tail: 1, slap: [300, 520], sfx: 0.22, mob: 0.34, amb: 0.22 },
 };
 
@@ -50,6 +64,11 @@ export class Desk {
   readonly mob: GainNode;
   readonly amb: GainNode;
   readonly ui: GainNode;
+  /** past the rooms, the gates and the tape: what is heard while time stands */
+  readonly over: GainNode;
+  private gates: Record<'world' | 'music' | 'amb', GainNode>;
+  private tape: Tape | null = null;
+  private wound: Wind | null = null;
   /** the tempo echo behind the music */
   readonly echo: DelayNode;
   private world: BiquadFilterNode;
@@ -75,14 +94,21 @@ export class Desk {
     limiter.ratio.value = 16;
     limiter.attack.value = 0.002;
     limiter.release.value = 0.16;
-    this.master.connect(limiter).connect(ctx.destination);
+    // (it needs a moment to take hold: the first instant of a great blow is rounded off after it, never cut)
+    const top = ctx.createWaveShaper(), curve = new Float32Array(2049);
+    for (let i = 0; i < 2049; i++) { const v = (i - 1024) / 1024, a = Math.abs(v); curve[i] = Math.sign(v) * (a < 0.7 ? a : 0.7 + 0.19 * Math.tanh((a - 0.7) / 0.19)); }
+    top.curve = curve;
+    this.master.connect(limiter).connect(top).connect(ctx.destination);
     this.pauseGain = gain();
-    this.pauseGain.connect(this.master);
+    this.gates = { world: gain(), music: gain(), amb: gain() };
+    this.pauseGain.connect(this.gates.world).connect(this.master);
+    this.over = gain();
+    this.over.connect(this.master);
 
     this.world = lowpass();
     this.world.connect(this.pauseGain);
     this.musicOut = lowpass();
-    this.musicOut.connect(this.master);
+    this.musicOut.connect(this.gates.music).connect(this.master);
 
     // effects and creatures share a gentle glue
     const glue = ctx.createDynamicsCompressor();
@@ -98,7 +124,7 @@ export class Desk {
     this.mob.connect(glue);
     this.amb = gain();
     this.ambDuck = gain();
-    this.amb.connect(this.ambDuck).connect(this.world);
+    this.amb.connect(this.ambDuck).connect(this.gates.amb).connect(this.world);
     this.ui = gain();
     this.ui.connect(this.master);
 
@@ -107,7 +133,7 @@ export class Desk {
     this.sends = { sfx: gain(0), mob: gain(0), amb: gain(0) };
     this.sfx.connect(this.sends.sfx).connect(this.roomIn);
     this.mob.connect(this.sends.mob).connect(this.roomIn);
-    this.ambDuck.connect(this.sends.amb).connect(this.roomIn);
+    this.gates.amb.connect(this.sends.amb).connect(this.roomIn);
 
     // music: bus → duck → a touch of polish → out, plus its hall and echo
     this.music = gain();
@@ -217,6 +243,41 @@ export class Desk {
     return buf;
   }
 
+  // ---- time ------------------------------------------------------------------------
+
+  /** Have the tape run from now on (for a place, or a person, that can turn time). */
+  roll(): void { this.tape ??= new Tape(this.ctx, [this.gates.world, this.gates.music], this.master, this.phone); }
+  /** Is the sound wound back, or standing, just now? */
+  get winding(): Wind | null { return this.wound; }
+
+  /** `back`: what was heard runs backwards, at `k` times its speed, and only your own doings are heard with it;
+   *  `on`: and from there on again. `halt`: all of it slows down within `k` seconds until nothing is left, and what
+   *  sounds after that is dull (and hardly there at all for the first `clear_` seconds, when something has to be heard by itself); `go`: it rushes back. False if there is no tape for it (a halt works without). */
+  wind(w: Wind, k = 1, clear_ = 0): boolean {
+    const t = this.ctx.currentTime, g = this.gates, tape = this.tape?.ready ? this.tape : null;
+    const ramp = (p: AudioParam, ...to: [number, number][]): void => { p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); for (const [at, v] of to) p.linearRampToValueAtTime(v, t + at); };
+    const clear = (hz: number, at: number, secs: number): void => { const f = this.world.frequency; f.cancelScheduledValues(t); f.setValueAtTime(f.value, t); f.setValueAtTime(f.value, t + at); f.exponentialRampToValueAtTime(hz, t + at + secs); };
+    if (w === 'back') {
+      if (!tape) return false;
+      tape.back(k);
+      ramp(g.world.gain, [0.03, 0], [0.22, 0], [0.45, 0.7]);
+      for (const n of [g.music, g.amb]) ramp(n.gain, [0.03, 0]);
+    } else if (w === 'halt') {
+      tape?.halt(k);
+      const q = clear_ > k;
+      if (tape || q) { if (q) ramp(g.world.gain, [0.02, 0], [k, 0], [k + 0.02, 0.1], [clear_ - 0.04, 0.1], [clear_, 0.95]); else ramp(g.world.gain, [0.02, 0], [k * 0.94, 0], [k, 0.95]); for (const n of [g.music, g.amb]) ramp(n.gain, [0.02, 0]); } else for (const n of [g.music, g.amb]) ramp(n.gain, [k, 0]);
+      clear(480, tape ? k * 0.9 : 0, tape ? 0.02 : k);
+    } else {
+      if (!this.wound) return false;
+      const rush = this.wound === 'halt';
+      if (rush) { tape?.go(); clear(20000, 0, 0.05); } else tape?.on();
+      if (rush) { ramp(g.world.gain, [0.02, 1]); ramp(g.amb.gain, [0.25, 0.4], [0.9, 1]); ramp(g.music.gain, [0.35, 0.25], [1.3, 1]); } // (the music keeps out of the way of what broke)
+      else for (const n of [g.world, g.music, g.amb]) ramp(n.gain, [0.16, 1]);
+    }
+    this.wound = w === 'back' || w === 'halt' ? w : null;
+    return true;
+  }
+
   // ---- filters and faders ----------------------------------------------------------
 
   /** Close the world's (and, less, the music's) highs while the head is under water. */
@@ -242,6 +303,17 @@ export class Desk {
       p.setValueAtTime(Math.min(p.value, v), t + 0.05 + hold);
       p.linearRampToValueAtTime(1, t + 0.05 + hold + release);
     }
+  }
+
+  /** Not a sound for so many seconds, music and all; then it all comes back slowly. */
+  hush(secs: number): void {
+    const t = this.ctx.currentTime;
+    for (const g of [this.pauseGain.gain, this.musicDuck.gain]) {
+      const v = g === this.pauseGain.gain ? this.dims : 1;
+      g.cancelScheduledValues(t); g.setValueAtTime(g.value, t);
+      g.linearRampToValueAtTime(0, t + 0.35); g.setValueAtTime(0, t + secs); g.linearRampToValueAtTime(v, t + secs + (g === this.pauseGain.gain ? 0.4 : 6));
+    }
+    this.ducked = { to: 0, until: t + secs + 6 };
   }
 
   /** The world steps back while the game is paused. */

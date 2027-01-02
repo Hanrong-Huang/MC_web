@@ -4,6 +4,7 @@
 
 import { Instruments } from './Instruments';
 import { Ev, chance, rand } from './Synth';
+import { petVoice } from '../pets/voice';
 
 /** level trims from offline measurements: everyone speaks about as loud as a cow */
 const TRIM: Record<string, number> = {
@@ -237,7 +238,7 @@ export abstract class Critters extends Instruments {
         this.vox(e, { dur: 0.9 * dl, vol: 0.12, pitch: [82 * p, 92 * p, death ? 45 * p : 78 * p], attack: 0.2, formants: [[[260, 340], 5, 1], [[700], 6, 0.35]], vib: [3, 20], direct: 0.4 });
         break;
       }
-      default: return false;
+      default: return petVoice(this as unknown as Parameters<typeof petVoice>[0], e, kind, hurt, death, p, dl);
     }
     return true;
   }

@@ -3,10 +3,11 @@
 // is a CSS transition, which the browser keeps smooth even while the page is
 // busy building the place you are going to.
 
-export type VeilLook = 'black' | 'portal';
+export type VeilLook = 'black' | 'portal' | 'light';
 const LOOKS: Record<VeilLook, string> = {
   black: '#000',
-  portal: 'radial-gradient(ellipse at center, #3a1460 0%, #1c0a34 62%, #0c0418 100%)',
+  light: 'radial-gradient(ellipse at center, #fff6e2 0%, #ffe2b0 55%, #f3b56e 100%)',
+  portal: 'radial-gradient(ellipse at center, #5a2010 0%, #2a0e08 62%, #100504 100%)',
 };
 
 export class Veil {
@@ -31,12 +32,13 @@ export class Veil {
     // over the death and sleep screens, under the portal's swirl and the loading screen
     this.el.style.zIndex = look === 'portal' ? '55' : '63';
     void this.el.offsetWidth; // (start from the opacity it has right now)
-    return this.fade('1', seconds, 'ease-in');
+    // (the earth closes over a portal by itself: the curtain only comes down behind it at the end)
+    return this.fade('1', seconds, look === 'portal' ? 'steps(1, end)' : 'ease-in');
   }
 
   /** Open it again. */
   lift(seconds: number): Promise<void> {
-    return this.fade('0', seconds, 'ease-out').then(() => {
+    return this.fade('0', seconds, this.el.style.zIndex === '55' ? 'steps(1, start)' : 'ease-out').then(() => {
       if (this.el.style.opacity === '0') this.el.style.visibility = 'hidden';
     });
   }

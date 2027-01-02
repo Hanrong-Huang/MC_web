@@ -10,7 +10,7 @@ import { createServer } from 'vite';
 
 const PORT = +(process.env.PORT ?? 5253);
 const DIR = process.env.SHOT_DIR ?? '.';
-const server = await createServer({ root: process.cwd(), server: { port: PORT, watch: { ignored: ['**/.claude/**'] } } });
+const server = await createServer({ root: process.cwd(), server: { port: PORT, watch: { ignored: ['**/.*/**'] } } });
 await server.listen();
 const browser = await chromium.launch({
   channel: 'msedge', headless: true,

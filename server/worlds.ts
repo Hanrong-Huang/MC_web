@@ -34,6 +34,12 @@ export class Worlds implements WorldLink {
   constructor(private dir: string, private host: (id: string) => Host, private log: (line: string) => void) {}
 
   private file(id: string): string { return path.join(this.dir, `${id}.json`); }
+  /** the players' homes of a world, one file each (`key`: player and rift, server/lands.ts) */
+  private homes(id: string): string { return path.join(this.dir, `${id}.homes`); }
+  private home(id: string, key: string): string { return path.join(this.homes(id), `${encodeURIComponent(key)}.json`); }
+  private readHome(id: string, key: string): string | undefined {
+    try { return fs.readFileSync(this.home(id, key), 'utf8'); } catch (err) { if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err; return undefined; }
+  }
 
   private load(w: OpenWorld): WorldData {
     let text: string;
@@ -54,7 +60,7 @@ export class Worlds implements WorldLink {
   enter(w: OpenWorld, who: Who, sock: Socket, ip: string): { say: (text: string) => void; gone: () => void } {
     let core = this.open.get(w.id);
     if (!core) {
-      core = new WorldCore(this.load(w), { id: w.id, world: w.name, maxPlayers: w.max, host: this.host(w.id), log: (l) => this.log(`${w.name}: ${l}`) });
+      core = new WorldCore(this.load(w), { id: w.id, world: w.name, maxPlayers: w.max, host: this.host(w.id), land: (key) => this.readHome(w.id, key), log: (l) => this.log(`${w.name}: ${l}`) });
       this.open.set(w.id, core);
     }
     core.settings(w);
@@ -93,7 +99,11 @@ export class Worlds implements WorldLink {
     if (core.dirty) {
       const w = core.data;
       const f: WorldFile = { meta: metaOf(w), cells: Object.fromEntries(w.cells), players: Object.fromEntries(w.players), people: Object.fromEntries(w.people), vehicles: Object.fromEntries(w.vehicles) };
-      try { writeSafely(this.file(id), JSON.stringify(f)); } catch (err) {
+      try {
+        // (the homes first: should the machine stop in between, things are there twice rather than not at all)
+        for (const k of core.lands.dirty) { const t = core.lands.text(k); if (t) writeSafely(this.home(id, k), t); }
+        writeSafely(this.file(id), JSON.stringify(f));
+      } catch (err) {
         this.log(`[worlds] ${core.opts.world} could not be saved: ${String(err)}`); // (tried again next time)
         return;
       }
@@ -119,6 +129,7 @@ export class Worlds implements WorldLink {
   async purge(id: string): Promise<void> {
     this.open.delete(id);
     fs.rmSync(this.file(id), { force: true });
+    fs.rmSync(this.homes(id), { force: true, recursive: true });
   }
 }
 

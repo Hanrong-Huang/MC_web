@@ -251,7 +251,7 @@ export class MobModels {
     let t = this.players.get(key);
     if (!t) { const k = new Kit(); traveller(k, shirt, pants, hair, seed & 63); this.players.set(key, t = bake(k)); }
     const b = instantiate(t), J = b.joints;
-    return { mesh: b.group, limbs: { legs: [J.legL, J.legR], arms: [J.armL, J.armR], head: J.head, legLen: 11 * P } as unknown as LimbSet, mats: b.mats };
+    return { mesh: b.group, limbs: { legs: [J.legL, J.legR], arms: [J.armL, J.armR], head: J.head, body: J.body, legLen: 11 * P } as unknown as LimbSet, mats: b.mats };
   }
   private players = new Map<string, Template>();
 

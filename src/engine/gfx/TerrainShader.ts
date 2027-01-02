@@ -7,6 +7,10 @@
 // the shadow lookup when sun shadows are on. With NO_HOLES it never discards, so
 // phone GPUs can skip every pixel that something nearer covers.
 
+import { BREATH_GLSL, RING_GLSL } from '../nether/breath';
+import { LAVA_GLSL, LAVA_LITE } from './Lava';
+import { PET_GLOW_GLSL } from '../pets/glow';
+import { INK_GLSL, PENCIL_GLSL } from '../../rifts/ink/wash';
 import { SKY_GLSL, FOG_GLSL, TONE_GLSL, SHADOW_GLSL, LIGHT_UNIFORMS_GLSL, TINT_GLSL, VOLUME_GLSL } from './Env';
 
 // Cheap animated caustic web (iterated domain warp), roughly 0..1 with thin
@@ -125,6 +129,8 @@ varying vec3 vShE;
 #endif
 uniform vec4 uShP;
 ${LIGHT_UNIFORMS_GLSL}
+${PET_GLOW_GLSL}
+${BREATH_GLSL}
 #ifndef LITE
 ${VOLUME_GLSL}
 ${TINT_GLSL}
@@ -135,14 +141,15 @@ ${FOG_GLSL}
 void main() {
   vUv2 = uv;
   // flag bits above the block light: 1 sway, 2 lava, 4.. soul share (0-7),
-  // 32.. face (0 none, then +x -x +y -y +z -z), 256 glows by itself
+  // 32.. face (0 none, then +x -x +y -y +z -z), 256 glows by itself, 512 breathes, 1024 beats,
+  // 2048 a floor that rings run over
   float f = floor(alight.y * 0.5);
   float torch = alight.y - f * 2.0;
   float sway = mod(f, 2.0);
   float lava = mod(floor(f * 0.5), 2.0);
   float soul = mod(floor(f * 0.25), 8.0) / 7.0;
   float face = mod(floor(f / 32.0), 8.0);
-  float emit = floor(f / 256.0);
+  float emit = mod(floor(f / 256.0), 2.0);
   // sky light, with the face shade x corner occlusion packed above it
   float kq = floor(alight.x * 0.5);
   float sky = alight.x - kq * 2.0;
@@ -157,7 +164,14 @@ void main() {
     wp.x += sin(uTime * 1.7 + ph) * 0.028 * gust;
     wp.z += cos(uTime * 1.3 + ph * 1.21) * 0.022 * gust;
   }
+  float rings = step(2047.5, f);
+  f -= rings * 2048.0;
+  float sign = signAt(wp.xyz), beat = f > 1023.5 ? sign >= 0.0 ? sign : beatAt(wp.xyz) : 1.0;
+  if (sign >= 0.0) { torch *= min(sign, 1.0); emit *= f > 1023.5 ? sign : 1.0; }
+  else if (f > 1023.5) { emit *= beat; torch *= 0.25 + 0.75 * min(beat, 1.0); }
+  else if (f > 511.5 && f < 1023.5) { vec4 b = breathe(wp.xyz); wp.xyz = b.xyz; emit *= b.w; torch *= 0.55 + 0.45 * b.w; }
   vWorld = wp.xyz;
+  torch = petGlow(torch, wp.xyz);
 
   float ax = floor((face - 1.0) * 0.5);
   vec3 N = face < 0.5 ? vec3(0.0) : vec3(ax < 0.5, ax > 0.5 && ax < 1.5, ax > 1.5) * (1.0 - 2.0 * mod(face - 1.0, 2.0));
@@ -201,12 +215,12 @@ void main() {
   vLit = max(lit, uAmbient * (0.55 + 0.45 * k));
 
   // slow drift of hue across big surfaces, so a meadow or a cliff never tiles
-  vTint = atint;
+  vTint = atint * (0.2 + 0.8 * min(beat, 1.0));
   if (lava < 0.5) {
     float n = sin(wp.x * 0.37 + wp.z * 0.21) + sin(wp.z * 0.43 - wp.x * 0.17 + 1.7) + sin((wp.x + wp.z) * 0.093 + wp.y * 0.41);
     vTint *= 1.0 + n * vec3(0.026, 0.012, -0.022);
   }
-  vMat = vec4(lava, emit, (N.y > 0.5 ? 1.0 : 0.4) * max(sky, 0.25), torch * (1.0 - 0.8 * sky * uLightP.x));
+  vMat = vec4(lava, rings > 0.5 ? -max(N.y, 0.0) : emit, (N.y > 0.5 ? 1.0 : 0.4) * max(sky, 0.25), torch * (1.0 - 0.8 * sky * uLightP.x));
 
   gl_Position = projectionMatrix * viewMatrix * wp;
   gl_Position.xy += underwaterWobble(gl_Position, uTime) * uUnder;
@@ -260,6 +274,7 @@ varying vec4 vFog;
 varying vec4 vMat;
 ${SURFACE_GLSL}
 ${SHADOW_GLSL}
+${RING_GLSL}
 #ifdef SHADOWS
 varying vec3 vSh;
 varying vec3 vShE;
@@ -268,12 +283,15 @@ ${CAUSTIC_GLSL}
 ${DITHER_GLSL}
 ${SOUND_GLSL}
 ${TONE_GLSL}
+${INK_GLSL}
+${PENCIL_GLSL}
 // one atlas tile wrapped in world space (explicit gradients keep the mips
 // seam-free across the fract() wrap)
 vec3 lavaTex(vec4 r, vec2 p, vec2 gx, vec2 gy) {
   vec2 sz = r.zw - r.xy;
   return textureGrad(map, r.xy + fract(p) * sz, gx * sz, gy * sz).rgb;
 }
+${LAVA_GLSL}
 // LAVA: vTint = (flow x, flow z | fall speed, face kind 0 top / 1 side / 2 under)
 vec3 lavaColor(vec3 wdx, vec3 wdy) {
   float t = uTime;
@@ -283,17 +301,15 @@ vec3 lavaColor(vec3 wdx, vec3 wdy) {
     vec2 p = vWorld.xz;
     float spd = length(vTint.xy);
     vec2 fd = spd > 0.001 ? vTint.xy / spd : vec2(0.0, 1.0);
-    // still: two slow layers churning against each other
-    vec3 a = lavaTex(uLavaStill, p + vec2(t * 0.021, t * 0.013), wdx.xz, wdy.xz);
-    vec3 b = lavaTex(uLavaStill, p * 0.5 + vec2(0.31 - t * 0.016, 0.57 + t * 0.011), wdx.xz * 0.5, wdy.xz * 0.5);
-    vec3 still = max(a, b) * 0.62 + min(a, b) * 0.38;
-    // big slow continents of heat, so a lava sea doesn't read as tiles from afar
-    float big = sin(p.x * 0.21 + sin(p.y * 0.13 + t * 0.03) * 2.0) * sin(p.y * 0.17 + sin(p.x * 0.11 - t * 0.02) * 2.0);
-    still *= 1.0 + 0.3 * big;
-    // flowing: the streaked tile turned downstream, crawling along
-    mat2 turn = mat2(fd.y, fd.x, -fd.x, fd.y);
-    vec2 q = turn * p - vec2(0.0, t * (0.1 + spd * 0.22));
-    lc = mix(still, lavaTex(uLavaFlow, q, turn * wdx.xz, turn * wdy.xz), smoothstep(0.02, 0.35, spd));
+    // the same skin the Nether's sea has (gfx/Lava.ts): crust adrift on what is molten,
+    // on a slow round of its own where it stands, downstream where it runs
+    float runs = smoothstep(0.02, 0.35, spd);
+    vec2 idle = vec2(sin(p.y * 0.11 + 1.3), sin(p.x * 0.09)) * 0.4;
+    float second;
+    vec4 at = lavaAt(p, mix(idle, fd * min(1.0, 0.55 + spd), runs), 0.0, second);
+${LAVA_LITE ? /* glsl */ `    vec3 hot = lavaTex(uLavaStill, p * 0.375 + vec2(t * 0.012, -t * 0.009), wdx.xz * 0.375, wdy.xz * 0.375);` : /* glsl */ `    vec3 hot = mix(lavaTex(uLavaStill, at.xy * 0.375, wdx.xz * 0.375, wdy.xz * 0.375), lavaTex(uLavaStill, at.zw * 0.375, wdx.xz * 0.375, wdy.xz * 0.375), second);`}
+    float cool = 0.5 + 0.3 * sin(p.x * 0.21 + sin(p.y * 0.13 + t * 0.03) * 2.0) * sin(p.y * 0.17 + sin(p.x * 0.11 - t * 0.02) * 2.0);
+    lc = lavaSkin(at, second, cool * (1.0 - 0.45 * runs), hot, wdx.xz, wdy.xz);
   } else if (kind < 1.5) {
     // sides: sheets oozing down (faster where it pours off a ledge)
     lc = lavaTex(uLavaFlow, vec2(vWorld.x + vWorld.z, vWorld.y + t * (0.08 + vTint.y * 0.3)), vec2(wdx.x + wdx.z, wdx.y), vec2(wdy.x + wdy.z, wdy.y));
@@ -386,17 +402,19 @@ void main() {
   vec3 col = tex.rgb * vTint * light;
 #endif
   if (vMat.x > 0.5) col = lavaColor(wdx, wdy); // self-lit, animated, follows its flow
-  else if (vMat.y > 0.5) {
+  else if (vMat.y > 0.05) {
     // lamps, embers, glowing plants: their bright texels shine by themselves
     float l = max(tex.r, max(tex.g, tex.b));
     float e = smoothstep(0.25, 0.8, l);
-    col = max(col, tex.rgb * e * mix(vec3(1.0), tex.rgb, 0.45) * (0.9 + uLightP.z * e * (1.0 - 0.75 * min(tex.r, min(tex.g, tex.b)))));
+    col = max(col, tex.rgb * e * vMat.y * mix(vec3(1.0), tex.rgb, 0.45) * (0.9 + uLightP.z * e * (1.0 - 0.75 * min(tex.r, min(tex.g, tex.b)))));
   }
+  else if (vMat.y < -0.5) col += ringLight(vWorld.xz) * (0.55 + tex.rgb);
   if (uUnder > 0.5 && vMat.x < 0.5) {
     // eye under water: sunlight caustics dance over everything in view
     float c = uFancy > 0.5 ? caustic(vWorld.xz * 0.2 + vWorld.y * 0.05, uTime * 0.6) : 0.35;
     col += tex.rgb * vTint * (uKeyCol * 0.7 + 0.12) * vMat.z * c * 1.6;
   }
+  if (uInk.x > 1.5) col = pencilPaint(col, tex.rgb, vWorld); else if (uInk.x > 0.5) col = inkPaint(col, tex.rgb, vWorld); // the painted scroll, the unfinished world
   col *= uTintMul; // e.g. the blue cast when the eye is under water
 #ifndef POST
   col = shoulder(col);

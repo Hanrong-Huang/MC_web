@@ -10,6 +10,7 @@
 //   audio/Habitat.ts      who lives here and at what hour; places with a sound of their own
 //   audio/Director.ts     which piece plays, how one gives way to the next, the chase
 //   audio/Ambience.ts     weather, wind, water, fire, caves, the Nether
+//   audio/Guest.ts        a place with sound of its own (a rift) moves in
 //   Audio.ts (here)       context, settings, timer
 //
 // Everything lands on audio/Desk.ts: buses, the room the world sounds in, the
@@ -18,9 +19,9 @@
 
 import type { MusicBiomeKey } from './AudioMusic';
 import type { SampledInst } from './AudioSamples';
-import { Ambience } from './audio/Ambience';
-import { Desk } from './audio/Desk';
+import { Desk, type Wind } from './audio/Desk';
 import { FIRST } from './audio/Director';
+import { Lodge } from './audio/Guest';
 import { Pool, clamp } from './audio/Synth';
 
 export type { Gait, SfxName, UiSfx } from './audio/Foley';
@@ -33,7 +34,7 @@ export type MusicBiome = MusicBiomeKey;
 interface AudioSettings { music: boolean; sound: boolean; volume: number; musicVol: number; soundVol: number; ambVol: number }
 const SETTINGS_KEY = 'voxelcraft-audio';
 
-export class AudioEngine extends Ambience {
+export class AudioEngine extends Lodge {
   private settings: AudioSettings = { music: true, sound: true, volume: 0.7, musicVol: 1, soundVol: 1, ambVol: 1 };
   private pumpTimer = 0;
   // sampled instruments (AudioSamples.ts, imported lazily)
@@ -112,7 +113,7 @@ export class AudioEngine extends Ambience {
     if (!d) return;
     const fx = s.sound ? s.soundVol : 0;
     this.glide(d.music.gain, s.music ? s.musicVol : 0, 0.5);
-    for (const b of [d.sfx, d.mob]) this.glide(b.gain, fx, 0.08);
+    for (const b of [d.sfx, d.mob, d.over]) this.glide(b.gain, fx, 0.08);
     this.glide(d.ui.gain, fx * UI_LEVEL, 0.08);
     this.glide(d.amb.gain, s.sound ? s.ambVol : 0, 0.4);
   }
@@ -239,7 +240,7 @@ export class AudioEngine extends Ambience {
       this.amb = d.amb;
       this.musicBus = d.music;
       this.lean = phone;
-      d.sfx.gain.value = d.mob.gain.value = s.sound ? s.soundVol : 0;
+      d.sfx.gain.value = d.mob.gain.value = d.over.gain.value = s.sound ? s.soundVol : 0;
       d.ui.gain.value = (s.sound ? s.soundVol : 0) * UI_LEVEL;
       d.amb.gain.value = s.sound ? s.ambVol : 0;
       d.music.gain.value = s.music ? s.musicVol : 0;
@@ -300,7 +301,13 @@ export class AudioEngine extends Ambience {
     if (on === this.paused) return;
     this.paused = on;
     this.desk?.dim(on);
+    if (on && this.desk?.winding === 'back') this.desk.wind('on');
   }
+
+  /** Somebody here can turn time: keep what is heard from now on. */
+  roll(): void { this.desk?.roll(); }
+  /** Time runs back, stands, goes on: and the sound with it (Desk.wind). */
+  wind(w: Wind, k?: number, clear?: number): boolean { return this.desk?.wind(w, k, clear) ?? false; }
 
   /** Scheduler heartbeat (timer-driven so the title screen has music too):
    *  instantiates notes just ahead of the audio clock and starts new pieces. */

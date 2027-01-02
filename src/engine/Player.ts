@@ -2,6 +2,9 @@
 // breaking with crack progress, placing, eating, attacking, health/hunger,
 // fall damage, sneaking edge-guard, sprinting, and flight.
 
+import { isOrb, PET_BED } from './pets/items';
+import { SKILL_LEVEL } from './pets/data';
+import { SINK } from './pets/ray';
 import { m, type Msg } from '../i18n';
 import { leafDrops } from './Canopy';
 import { enchantList } from './ItemText';
@@ -11,7 +14,16 @@ import { CY } from './Chunk';
 import { Input } from './Input';
 import { Renderer } from './Renderer';
 import { AudioEngine } from './Audio';
-import { moveEntity, hasSupport, overlapsAny, wayOut, inWater, inLava, fluidPush, eyeInWater, boxIntersectsBlock, canHopUp, Vec3 } from './Physics';
+import { RIFT } from '../rifts/ids';
+import { UNSEEN } from '../rifts/giant/blocks';
+import { E } from '../echoes/ids';
+import { metaOf } from '../echoes/shapes';
+import type { Gear } from '../gear/Gear';
+import { LANCE } from '../gear/data';
+import { hopMirrored, moveMirrored, type PlayerRules } from '../rifts/gravity';
+import { isRiftArm } from '../rifts/folk/items';
+import { abroadDamage, abroadHit, HeldBlow } from '../rifts/folk/abroad';
+import { moveEntity, settled, hasSupport, overlapsAny, wayOut, inWater, inLava, fluidPush, eyeInWater, boxIntersectsBlock, canHopUp, Vec3, type EntBox } from './Physics';
 import { waterFX } from './WaterFX';
 import {
   B, I, def, hasDef, breakTime, attackDamage, isSolid, canHarvest, FLOOR_BLOCKS, SELF_STACKING, mobLabel,
@@ -35,10 +47,13 @@ import { PORTAL_TIME_CREATIVE, PORTAL_TIME_SURVIVAL } from './NetherPortal';
 import { buttonTicks } from './Redstone';
 import { RAIL_IDS, railShapeFor, railRelinks } from './Blocks';
 import { isWet, emptyContainer } from './Blocks';
+import { CANE, RATTAN, canes, isFire, isShot } from './Rattan';
+import { smoulder } from './Woven';
 import { wideDrops, wideFoodEffects, canPlant, pickBerries, useWideItem, WIDE_COMPOST, WIDE_POTTABLE } from './WideWorld';
 import type { UseCtx } from './WideWorld';
 import { damp, share60 } from './ease';
 import { noEvents, type ViewEvents } from './CameraRig';
+import { N } from './nether/ids';
 import { Strike } from './Strike';
 import { effects } from './gfx/Effects';
 
@@ -59,10 +74,12 @@ const TERMINAL = 78;
 const EYE_HEIGHT = 1.62;
 const EYE_SNEAK = 1.4;
 const REACH = 4.5;
+/** speed, jump, weight and fastest fall at size 1 */
+const GAIT = { speed: 1, jump: 1, weight: 1, fall: TERMINAL };
 /** where a boat lets you out: the nearest bank within two blocks */
 const SHORE: [number, number, number][] = [];
 for (const r of [1, 2]) for (const dy of [1, 0]) for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) if (Math.max(Math.abs(dx), Math.abs(dz)) === r) SHORE.push([dx, dy, dz]);
-const BOX = { w: 0.6, h: 1.8 };
+const BOX: EntBox = { w: 0.6, h: 1.8 };
 /** a raised shield takes this long to come up before it starts blocking */
 const SHIELD_RAISE = 0.25;
 /** vanilla hurt-immunity window: repeat hits inside it only land the excess */
@@ -82,6 +99,9 @@ export const EFFECT_LABELS: Record<EffectId, string> = {
   strength: 'Strength', jump_boost: 'Jump Boost', wither: 'Wither',
   poison: 'Poison', slowness: 'Slowness',
 };
+
+/** What the right button is for, besides food, orbs and armour: these keep it in a rift too. */
+const USED = new Set<number>([I.SHIELD, I.SPYGLASS, E.POCKET_WATCH, I.FISHING_ROD, I.FIREWORK_ROCKET, I.WARP_PEARL, I.SNOWBALL, I.FIRECRACKER, I.FIRE_CHARGE, I.MOB_CATCHER_FILLED]);
 
 /** Damage armour can't soften (vanilla): it comes from inside, or from the ground. */
 const UNARMOURED = /^(Drowned|Starved|Fell|Withered|Poisoned|Burned to death|Burnt to a crisp|Experienced kinetic)/;
@@ -138,13 +158,17 @@ export interface PlayerDeps {
   isUIOpen: () => boolean;
   openContainer: (kind: 'table' | 'furnace' | 'chest', x: number, y: number, z: number) => void;
   openTrade: (villager: Entity) => void;
+  /** a click before all others: true when somebody in a rift took it for a word */
+  talk?: () => boolean;
   useBed: (x: number, y: number, z: number) => void;
+  /** the page of pets, at a pet bed */
+  usePetBed?: (x: number, y: number, z: number) => void;
   igniteTnt: (x: number, y: number, z: number) => void;
   useDoor: (x: number, y: number, z: number) => void;
   /** Multiplayer lease guard: true when another player has this container open. */
   containerLocked?: (x: number, y: number, z: number) => boolean;
   /** Multiplayer: true when someone else's land claim protects this column (it says so itself). */
-  landLocked?: (x: number, z: number) => boolean;
+  landLocked?: (x: number, z: number, y?: number, held?: number) => boolean;
   onBreak: (blockId: number) => void;
   onPlantSeed: () => void;
   /** Apply bone meal at a block; returns true if something grew. */
@@ -169,8 +193,10 @@ export interface PlayerDeps {
   cookOnCampfire?: (x: number, y: number, z: number, itemId: number) => boolean;
   /** throw a warp pearl / snowball along a direction */
   throwItem?: (itemId: number, x: number, y: number, z: number, dx: number, dy: number, dz: number) => void;
-  /** light an obsidian frame around this air cell into a portal; false if there's none */
+  /** hold a Kindling to this cell: the ring of stone about it takes fire; false if there's none */
   lightPortal?: (x: number, y: number, z: number) => boolean;
+  /** the same with flint and steel, which only wakes a way up from below */
+  relightPortal?: (x: number, y: number, z: number) => boolean;
   /** right-click on a respawn anchor (charge / set spawn / explode); true if used */
   useAnchor?: (x: number, y: number, z: number, heldId: number) => boolean;
 }
@@ -186,6 +212,8 @@ export class Player {
   /** Sneak: Toggle latch (see sneakKeyDown) */
   sneakLatched = false;
   sprinting = false;
+  /** where the keys want to go (world axes, up to 1) */
+  readonly wish = { x: 0, z: 0 };
   onGround = false;
   swimming = false;
   /** true while the player's body overlaps a ladder block */
@@ -207,6 +235,12 @@ export class Player {
   /** who set the player alight ("a Blaze"), for the burn death message */
   private fireBy: string | Msg = '';
   private burnTickT = 0;
+  /** what fire did to rattan beyond whole points, kept for the next time */
+  private singe = 0;
+  private smoulderT = 0;
+  private scorched = false;
+  /** the rattan on you is burning */
+  get smoulders(): boolean { return this.fireT > 0 && canes(this.inventory.armor) > 0; }
   /** remaining air bubbles (x2 half-bubbles like hearts), 20 = full */
   air = 20;
   dead = false;
@@ -227,15 +261,32 @@ export class Player {
   view: ViewEvents = noEvents();
   /** nothing can hurt the player: the world is being swapped around them */
   untouchable = false;
+  /** a dodge or a dash sets the speed over the ground this frame: neither keys nor friction take from it */
+  driven = false;
+  /** a jump still counts this many seconds after walking off an edge (a rift seen from the side) */
+  late = 0;
+  private sinceG = 9;
+  /** ... and no farther than this in that frame, however long it turns out to be */
+  drivenFar = 0;
   /** eye height on its way between standing and crouching */
   private eyeNow = EYE_HEIGHT;
   private fallDist = 0;
   /** Forget any fall in progress (a teleport shouldn't land as fall damage). */
   clearFall(): void { this.fallDist = 0; }
+  /** The next landing doesn't hurt, however far it is. */
+  softFall(): void { this.fallDist = -1e4; }
   /** seconds since the last swing: attack strength recharges over attackCooldown() */
   attackTimer = 10;
   private strike!: Strike;
   private placeCooldown = 0;
+  /** Does a block put down here slide away at once into a gap of its own? */
+  slidesOff: ((id: number, x: number, y: number, z: number) => boolean) | null = null;
+  /** The place of its own that a block in hand has close by, when you look about there. */
+  settles: ((id: number) => { x: number; y: number; z: number } | null) | null = null;
+  /** a rift's weapon held to strike harder (rifts/folk/abroad.ts) */
+  readonly heldBlow = new HeldBlow();
+  /** ... and what that costs: the arm swings, the edge wears */
+  swung(): void { this.deps.renderer.triggerSwing(); this.deps.audio.play('whoosh'); this.attackTimer = 0; this.addExhaustion(0.15); this.damageHeldTool(); }
   /** the wait is after placing a block; and seconds a click made in it is still good for */
   private placed = false;
   private lateClick = 0;
@@ -267,6 +318,8 @@ export class Player {
   private drownT = 0;
   private cactusT = 0;
   private lavaT = 0;
+  /** worn against lava (nether/gear.ts): does it hold for the next half second? */
+  lavaCover: (() => boolean) | null = null;
   private swimSoundT = 0;
   /** feet were in water last frame (splash on entry, drip on exit) */
   private feetWet = false;
@@ -286,19 +339,58 @@ export class Player {
   /** gliding on a worn glider (jump mid-fall to deploy) */
   gliding = false;
   private glideWearT = 0;
+  /** pushed against a wall a moment ago; climbing it with a spider's help */
+  private wallT = 0;
+  /** which way you lean against a wall, block by block (nether/beds.ts) */
+  readonly press = { x: 0, z: 0 };
+  private climbing = false;
   /** seconds of firework thrust left while gliding */
   private rocketT = 0;
   private prevSpace = false;
   /** where the player last died (recovery compass), if ever */
   lastDeath: { x: number; y: number; z: number; dim: 'overworld' | 'nether' } | null = null;
 
+  /** 1 on the ground, -1 while a rift has turned gravity over. `pos` stays the
+   *  low end of the body; `vel.y` counts away from the feet. */
+  up: 1 | -1 = 1;
+  /** the body itself: 1.8 blocks tall, unless a rift has made it smaller */
+  box: EntBox = BOX;
+  /** size of the body, 1 = as ever (see resize) */
+  size = 1;
+  /** how the body moves at this size: speed, jump, weight, fastest fall */
+  private gait = GAIT;
+  /** the rules of the rift the player is in (src/rifts), else null */
+  rules: PlayerRules | null = null;
+  /** what the gear from the rifts does (src/gear) */
+  gear: Gear | null = null;
+  /** the row of blocks `d` under the soles, whichever way they point */
+  below(d: number): number { return Math.floor(this.up > 0 ? this.pos.y - d : this.pos.y + this.box.h + d); }
+
   init(deps: PlayerDeps): void {
     this.deps = deps;
     this.strike = new Strike(this, deps.entities);
   }
 
+  /** Become `size` times as tall (1 = as ever), feet or, on a ceiling, soles
+   *  where they are. Whoever calls it has looked whether there is room. */
+  resize(size: number): void {
+    if (size === this.size) return;
+    const h = this.box.h;
+    this.size = size;
+    this.box = size === 1 ? BOX : { w: Math.max(0.24, BOX.w * size), h: BOX.h * size, step: 0.6 * size + 0.05 };
+    if (this.up < 0) this.pos.y += h - this.box.h;
+    // (small things are quick for their size, jump as high as they are long
+    //  several times over, and hang in the air)
+    const s = 1 - size;
+    this.gait = size === 1 ? GAIT : { speed: 1 - 0.28 * s, jump: 1 - 0.36 * s, weight: 1 - 0.68 * s, fall: size < 0.6 ? 7 : TERMINAL };
+    this.fallDist = 0;
+  }
+
+  /** how far the hand gets */
+  private reach(): number { return this.size === 1 ? REACH : 1.5 + 3 * this.size; }
+
   eyeHeight(): number {
-    return this.eyeNow;
+    return this.up > 0 ? this.eyeNow : this.box.h - this.eyeNow;
   }
 
   lookDir(): Vec3 {
@@ -315,6 +407,8 @@ export class Player {
    *  place what you touch, as on Bedrock. Orientation logic (block facing,
    *  gliding, the bow) keeps using lookDir(). */
   aimDir(): Vec3 {
+    const seen = this.rules?.aim?.();
+    if (seen) return { ...seen };
     const a = this.deps.input.aimNDC;
     const f = this.lookDir();
     if (!a) return f;
@@ -324,20 +418,27 @@ export class Player {
     // camera basis: right = (cos yaw, 0, -sin yaw), up = right × forward
     const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
     const ux = -rz * f.y, uy = rz * f.x - rx * f.z, uz = rx * f.y;
-    const dx = f.x + rx * a.x * tx + ux * a.y * ty;
-    const dy = f.y + uy * a.y * ty;
-    const dz = f.z + rz * a.x * tx + uz * a.y * ty;
+    const ax = a.x * tx * this.up, ay = a.y * ty * this.up;
+    const dx = f.x + rx * ax + ux * ay;
+    const dy = f.y + uy * ay;
+    const dz = f.z + rz * ax + uz * ay;
     const l = Math.hypot(dx, dy, dz) || 1;
     return { x: dx / l, y: dy / l, z: dz / l };
+  }
+
+  /** Is there a block that way, nearer than `dist`? */
+  walled(d: Vec3, dist: number): boolean {
+    const hit = this.deps.world.raycast(this.pos.x, this.pos.y + this.eyeHeight(), this.pos.z, d.x, d.y, d.z, dist);
+    return !!hit && hit.dist < dist;
   }
 
   /** The mob or cart a ray hits before any block, within melee reach. */
   aimedEntity(dir: Vec3 = this.aimDir()): Entity | null {
     const ey = this.pos.y + this.eyeHeight();
-    const block = this.deps.world.raycast(this.pos.x, ey, this.pos.z, dir.x, dir.y, dir.z, REACH);
+    const block = this.deps.world.raycast(this.pos.x, ey, this.pos.z, dir.x, dir.y, dir.z, Math.max(this.reach(), 3.5 + LANCE.more));
     const bd = block?.dist ?? Infinity;
     const ent = this.deps.entities;
-    const m = ent.raycastMobs(this.pos.x, ey, this.pos.z, dir.x, dir.y, dir.z, 3.5);
+    const m = ent.raycastMobs(this.pos.x, ey, this.pos.z, dir.x, dir.y, dir.z, this.heldId() === E.PIN_LANCE ? 3.5 + LANCE.more : 3.5);
     const c = ent.raycastCarts(this.pos.x, ey, this.pos.z, dir.x, dir.y, dir.z, 3.5);
     let best: { entity: Entity; dist: number } | null = null;
     if (m && m.entity !== this.riding && m.dist < bd) best = m;
@@ -349,6 +450,7 @@ export class Player {
    *  held item (false)? Weapons, tools, blocks and a bare hand hit; items made
    *  for mobs (food, buckets, shears, catchers, saddles…) are used on them. */
   touchTapAttacks(): boolean {
+    if (this.rules?.fights()) return true;
     if (!this.aimedEntity()) return false;
     const id = this.heldId();
     if (!id) return true;
@@ -363,7 +465,7 @@ export class Player {
     const s = this.inventory.getSelected();
     if (!s) return false;
     const d = def(s.id);
-    if (d.bow || s.id === I.SHIELD || s.id === I.SPYGLASS) return true;
+    if (d.bow || s.id === I.SHIELD || s.id === I.SPYGLASS || s.id === E.POCKET_WATCH) return true;
     return this.mode === 'survival' && !!(d.food || d.alwaysEdible) && (this.hunger < 20 || !!d.alwaysEdible);
   }
 
@@ -374,31 +476,6 @@ export class Player {
   /** captured-mob kind on the held stack (filled catcher), else undefined. */
   heldMob(): string | undefined {
     return this.inventory.getSelected()?.mob;
-  }
-
-  /** Put a freshly filled catcher into the first empty slot, or drop it if full.
-   *  Called by the player and by a thrown orb that found its mark. */
-  giveFilledCatcher(kind: string): void {
-    const idx = this.inventory.firstEmpty();
-    if (idx >= 0) this.inventory.slots[idx] = { id: I.MOB_CATCHER_FILLED, count: 1, mob: kind };
-    else this.deps.entities.spawnDrop(this.pos.x, this.pos.y + 1, this.pos.z, I.MOB_CATCHER_FILLED, 1, undefined, kind);
-  }
-
-  /** Turn one held empty catcher into a filled one. Survival conserves the
-   *  physical orb; creative keeps its infinite source stack and grants a
-   *  separate filled catcher, matching other non-consuming creative items. */
-  private fillHeldCatcher(kind: string): void {
-    const held = this.inventory.getSelected();
-    if (this.mode !== 'survival' || !held || held.id !== I.MOB_CATCHER) {
-      this.giveFilledCatcher(kind);
-      return;
-    }
-    if (held.count <= 1) {
-      this.inventory.slots[this.inventory.selected] = { id: I.MOB_CATCHER_FILLED, count: 1, mob: kind };
-      return;
-    }
-    held.count--;
-    this.giveFilledCatcher(kind);
   }
 
   toggleFly(): void {
@@ -424,8 +501,8 @@ export class Player {
 
   /** Is the held button at work on blocks? */
   get digging(): boolean { return this.strike.digging; }
-  /** The game stands still: a blow that was waiting is forgotten. */
-  rest(): void { this.strike.drop(); }
+  /** The game stands still: a blow that was waiting, or gathering, is forgotten. */
+  rest(): void { this.strike.drop(); this.heldBlow.drop(); }
 
   /** Swing strength 0..1 — how recharged the next attack is. */
   attackCharge(): number {
@@ -462,7 +539,7 @@ export class Player {
   setOnFire(seconds: number, by: string | Msg = ''): void {
     if (this.mode !== 'survival' || this.dead || this.effects.has('fire_resistance')) return;
     if (this.fireT <= 0 || by) this.fireBy = by;
-    this.fireT = Math.max(this.fireT, seconds);
+    this.fireT = Math.max(this.fireT, seconds * (1 + canes(this.inventory.armor) * CANE.long));
   }
 
   /** Active effects, longest-lived first, for the HUD. */
@@ -548,7 +625,7 @@ export class Player {
       this.pos.x + d.x * 0.3, ey, this.pos.z + d.z * 0.3, s.id, n, s.dur, s.mob, s.ench,
     );
     // thrown clear of the player, with a pickup delay so it isn't slurped straight back
-    e.vel = { x: d.x * 7.5, y: d.y * 7.5 + 2.2, z: d.z * 7.5 };
+    e.vel = { x: d.x * 7.5, y: d.y * 7.5 * e.up + 2.2, z: d.z * 7.5 };
     e.age = -1.4;
     s.count -= n;
     if (s.count <= 0) inv.slots[inv.selected] = null;
@@ -565,7 +642,7 @@ export class Player {
     let t = this.target;
     if (this.deps.input.aimNDC) {
       const d = this.aimDir();
-      t = this.deps.world.raycast(this.pos.x, this.pos.y + this.eyeHeight(), this.pos.z, d.x, d.y, d.z, REACH);
+      t = this.deps.world.raycast(this.pos.x, this.pos.y + this.eyeHeight(), this.pos.z, d.x, d.y, d.z, this.reach());
     }
     if (!t) return;
     const id = pickItemFor(t.id);
@@ -609,8 +686,11 @@ export class Player {
       const [dx, dy] = input.consumeMouse();
       // (through a spyglass the same hand movement turns the view less)
       const sens = mouseLookSens() * (this.scoping ? Math.max(0.15, Math.min(1, this.deps.renderer.camera.fov / 70)) : 1);
-      this.yaw -= dx * sens;
-      this.pitch -= dy * sens;
+      // (on a ceiling the picture is turned over, and the hand goes with the picture)
+      if (!this.rules?.turn?.(dx, dy)) {
+        this.yaw -= dx * sens * this.up;
+        this.pitch -= dy * sens * this.up;
+      }
       const lim = Math.PI / 2 - 0.001;
       this.pitch = Math.max(-lim, Math.min(lim, this.pitch));
     } else {
@@ -618,7 +698,7 @@ export class Player {
     }
 
     this.attackTimer += dt;
-    this.strike.update(dt, input.leftDown, input.active && !uiOpen && !this.blocking && !this.scoping && !this.eating && this.bowCharge <= 0, !!this.breaking);
+    this.strike.update(dt, input.leftDown && !this.heldBlow.busy, input.active && !uiOpen && !this.blocking && !this.scoping && !this.eating && this.bowCharge <= 0, !!this.breaking);
     this.clock += dt;
     this.placeCooldown = Math.max(0, this.placeCooldown - dt);
     this.hurtCooldown = Math.max(0, this.hurtCooldown - dt);
@@ -632,7 +712,7 @@ export class Player {
     this.scoping = useHeld && heldNow === I.SPYGLASS;
 
     this.shakeT = Math.max(0, this.shakeT - dt);
-    this.eyeNow = damp(this.eyeNow, this.riding ? this.seatEye() : this.sneaking ? EYE_SNEAK : EYE_HEIGHT, 18, dt);
+    this.eyeNow = damp(this.eyeNow, this.riding ? this.seatEye() : this.size * (this.sneaking ? EYE_SNEAK : EYE_HEIGHT), 18, dt);
     // the land here isn't loaded yet (a fast glide on a slow phone): hang on
     // for it rather than fall through a world that isn't there
     if (!world.getChunk(Math.floor(this.pos.x / 16), Math.floor(this.pos.z / 16))?.ready && !this.dead) {
@@ -643,7 +723,7 @@ export class Player {
     }
 
     // riding a horse: the horse is driven instead of the player's own body
-    if (this.riding) { input.takeRightClick(); this.updateRiding(dt); return; }
+    if (this.riding) { this.heldBlow.drop(); if (input.takeRightClick() && !uiOpen && input.active) this.toRule(null); this.updateRiding(dt); return; }
     this.freeBody();
 
     // movement intent
@@ -659,6 +739,7 @@ export class Player {
       // also presses the '@' direction keys, which riding and sprint read)
       const ax = input.moveAxis;
       if (ax) { fwd = ax.y; strafe = ax.x; }
+      strafe *= this.up;
       space = input.held('jump');
       this.sneaking = this.sneakKeyDown() && !this.flying;
     }
@@ -677,15 +758,15 @@ export class Player {
       this.sprinting = true;
     }
 
-    const wasInWater = inWater(world, this.pos, BOX);
-    const wasInLava = !wasInWater && inLava(world, this.pos, BOX);
+    const wasInWater = inWater(world, this.pos, this.box);
+    const wasInLava = !wasInWater && inLava(world, this.pos, this.box);
     this.swimming = wasInWater;
     // vanilla fluid pushing: currents carry you downstream (and down a
     // waterfall); lava pushes too, but barely
     let pushX = 0, pushY = 0, pushZ = 0;
     if (!this.flying && (wasInWater || wasInLava)) {
       const fluid = wasInWater ? B.WATER : B.LAVA;
-      if (fluidPush(world, fluid, this.pos, BOX, FLOW)) {
+      if (fluidPush(world, fluid, this.pos, this.box, FLOW)) {
         const k = wasInWater ? WATER_PUSH : this.deps.world.dimension === 'nether' ? WATER_PUSH * 0.5 : WATER_PUSH * 0.17;
         pushX = FLOW.x * k; pushY = FLOW.y * k; pushZ = FLOW.z * k;
       }
@@ -693,8 +774,8 @@ export class Player {
     // ladder check: scan the body column for a ladder block
     this.onLadder = false;
     if (!this.flying) {
-      const hw = BOX.w / 2;
-      for (let by = Math.floor(this.pos.y); by <= Math.floor(this.pos.y + BOX.h); by++) {
+      const hw = this.box.w / 2;
+      for (let by = Math.floor(this.pos.y); by <= Math.floor(this.pos.y + this.box.h); by++) {
         for (let bz = Math.floor(this.pos.z - hw); bz <= Math.floor(this.pos.z + hw); bz++) {
           for (let bx = Math.floor(this.pos.x - hw); bx <= Math.floor(this.pos.x + hw); bx++) {
             const cid = world.getBlock(bx, by, bz);
@@ -705,32 +786,45 @@ export class Player {
         }
         if (this.onLadder) break;
       }
+      // a grown spider at your side takes you up any wall you push against
+      if (!this.onLadder && this.wallT > 0 && fwd > 0 && !this.sneaking && !this.rules && (space || !this.onGround) &&
+        this.deps.entities.pets.along('spider', SKILL_LEVEL)) this.onLadder = this.climbing = space || this.climbing;
+      else this.climbing = false;
     }
+    this.wallT = Math.max(0, this.wallT - dt);
 
     // wish velocity in world space
-    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+    const seen = this.rules?.steer?.(fwd, strafe); // (seen from the side or above: the keys follow the screen)
+    if (seen) { fwd = seen.fwd; strafe = seen.strafe; this.sprinting = !this.sneaking && Math.hypot(fwd, strafe) > 0.7; }
+    const head = seen ? seen.yaw : this.yaw;
+    const sin = Math.sin(head), cos = Math.cos(head);
     let wx = (-sin * fwd + cos * strafe);
     let wz = (-cos * fwd - sin * strafe);
     const len = Math.hypot(wx, wz);
     if (len > 1) { wx /= len; wz /= len; }
+    this.wish.x = wx; this.wish.z = wz;
 
     let speed: number;
     if (this.flying) speed = this.sprinting ? FLY_SPEED * 2 : FLY_SPEED;
     else if (this.sneaking) speed = SNEAK_SPEED;
     else if (this.sprinting) speed = SPRINT_SPEED;
     else speed = WALK_SPEED;
-    if (wasInWater && !this.flying) speed *= 0.5;
-    if (wasInLava && !this.flying) speed *= 0.3;
+    if (!this.flying) speed *= this.gait.speed;
+    const cane = canes(this.inventory.armor);
+    if (wasInWater && !this.flying) speed *= 0.5 * (1 + cane * CANE.swim);
+    const towed = wasInLava && !this.rules && this.deps.entities.pets.whale.tows();
+    if (wasInLava && !this.flying && !towed) speed *= 0.3;
     if ((this.blocking || this.scoping) && !this.flying) speed *= 0.3;
     const swift = this.effects.get('speed');
     if (swift && !this.flying) speed *= 1 + 0.2 * (swift.amp + 1);
     const slow = this.effects.get('slowness');
     if (slow && !this.flying) speed *= Math.max(0.3, 1 - 0.15 * (slow.amp + 1));
 
-    const underFeet = world.getBlock(Math.floor(this.pos.x), Math.floor(this.pos.y - 0.1), Math.floor(this.pos.z));
+    const underFeet = world.getBlock(Math.floor(this.pos.x), this.below(0.1), Math.floor(this.pos.z));
     // ice: barely any grip, so you glide on and skid to a stop
     const onIce = this.onGround && !this.flying && (underFeet === B.ICE || underFeet === B.PACKED_ICE);
     if (onIce && this.sprinting) speed *= 1.3;
+    if (this.portalTimer > 0 && !this.flying) { speed *= 0.12; const v = Math.hypot(this.vel.x, this.vel.z); if (v > 0.6) { this.vel.x *= 0.6 / v; this.vel.z *= 0.6 / v; } } // (a gate takes hold of you: walking in is going in)
 
     // glider: a fresh jump press mid-fall deploys it; landing or water folds it
     const spaceEdge = space && !this.prevSpace;
@@ -753,7 +847,7 @@ export class Player {
     if (underFeet === B.MAGMA && this.onGround && !this.flying && !this.sneaking &&
         this.mode === 'survival' && this.lavaT <= 0) {
       this.lavaT = 0.5;
-      this.damage(1, undefined, 'Burned by a magma block');
+      this.damage(1, undefined, 'Stood on hot coals');
       this.deps.entities.spawnBlockParticles(
         Math.floor(this.pos.x), Math.floor(this.pos.y), Math.floor(this.pos.z), B.MAGMA, 2);
     }
@@ -762,7 +856,9 @@ export class Player {
     // the take-off boost through the air (that's what makes sprint-jumping fast)
     const accelK = this.flying ? 9 : this.onGround ? (onIce ? (underFeet === B.PACKED_ICE ? 0.8 : 1.3) : 16)
       : wasInWater ? 7 : wasInLava ? 4 : this.sprinting ? 1.8 : 4.2;
-    const blend = share60(accelK, dt);
+    const blend = this.driven ? 0 : share60(accelK, dt);
+    if (this.driven) { const far = Math.hypot(this.vel.x, this.vel.z) * dt; if (far > this.drivenFar) { this.vel.x *= this.drivenFar / far; this.vel.z *= this.drivenFar / far; } }
+    this.driven = false;
     if (!this.gliding) {
       this.vel.x += (wx * speed + pushX - this.vel.x) * blend;
       this.vel.z += (wz * speed + pushZ - this.vel.z) * blend;
@@ -778,12 +874,12 @@ export class Player {
       this.vel.y += (upWish - this.vel.y) * share60(10, dt);
       this.fallDist = 0;
     } else if (wasInWater) {
-      const targetVy = (space ? 3.9 : -2.2) + pushY;
+      const targetVy = (space ? 3.9 : -2.2 * (1 - cane * CANE.sink)) + pushY;
       this.vel.y += (targetVy - this.vel.y) * share60(5, dt);
       this.fallDist = 0;
     } else if (wasInLava) {
       // lava is thick: you sink slowly and paddle up slowly
-      const targetVy = space ? 2.2 : -1.3;
+      const targetVy = towed ? (space ? 4 : world.getBlock(Math.floor(this.pos.x), Math.floor(this.pos.y + 0.9), Math.floor(this.pos.z)) === B.LAVA ? 2.5 : 0) : space ? 2.2 : -1.3;
       this.vel.y += (targetVy - this.vel.y) * share60(3, dt);
       this.fallDist = 0;
     } else if (this.onLadder) {
@@ -796,22 +892,31 @@ export class Player {
       this.fallDist = 0;
       // no fall damage while on a ladder
     } else {
-      this.vel.y -= GRAVITY * dt;
-      if (this.vel.y < -TERMINAL) this.vel.y = -TERMINAL;
+      this.vel.y -= GRAVITY * this.gait.weight * dt;
+      if (this.vel.y < -this.gait.fall) this.vel.y = -this.gait.fall;
+      // a ray that is along with you spreads itself over a long fall
+      if (this.fallDist > 3 && this.vel.y < -SINK + 0.1 && !this.sneaking && !this.rules && this.deps.entities.pets.ray.sinks()) {
+        const v = this.vel.y + GRAVITY * this.gait.weight * dt; // (it carries your weight)
+        this.vel.y = v + (-SINK - v) * share60(6, dt);
+        if (v > -SINK - 2) this.fallDist = 3.01;
+      }
       // the way covered is that of the mean speed, so a jump is just as high
       // at 20 frames a second as at 144 (at 15 it no longer cleared a block)
-      half = GRAVITY * dt / 2;
-      if (space && this.onGround) {
+      half = GRAVITY * this.gait.weight * dt / 2;
+      this.sinceG = this.onGround ? 0 : this.sinceG + dt;
+      if (space && (this.onGround || (this.sinceG < this.late && this.vel.y <= 0))) {
+        this.sinceG = 9;
         const leap = this.effects.get('jump_boost');
         this.vel.y = leap ? Math.sqrt(2 * GRAVITY * (1.25 + 0.55 * (leap.amp + 1))) : JUMP_VELOCITY;
-        this.vel.y -= GRAVITY * dt;
+        this.vel.y *= this.gait.jump;
+        this.vel.y -= GRAVITY * this.gait.weight * dt;
         this.deps.audio.play('jump');
         this.onGround = false;
         this.addExhaustion(this.sprinting ? 0.2 : 0.05);
         // sprint-jump: a forward shove along the facing direction (vanilla +0.2 b/tick)
         if (this.sprinting) {
-          this.vel.x += -Math.sin(this.yaw) * 2.2;
-          this.vel.z += -Math.cos(this.yaw) * 2.2;
+          this.vel.x += -Math.sin(this.yaw) * 2.2 * this.gait.speed;
+          this.vel.z += -Math.cos(this.yaw) * 2.2 * this.gait.speed;
         }
       }
     }
@@ -822,41 +927,45 @@ export class Player {
     const preVy = this.vel.y; // impact speed for a splash (collision zeroes it)
     const y0 = this.pos.y;
     this.vel.y += half;
-    const res = moveEntity(world, this.pos, this.vel, dt, BOX, this.sneaking, wasOnGround);
+    if (wasOnGround && !this.flying) this.vel.y = settled(this.vel.y, dt);
+    const res = (this.up > 0 ? moveEntity : moveMirrored)(world, this.pos, this.vel, dt, this.box, this.sneaking, wasOnGround);
     if (!res.hitY) this.vel.y -= half;
-    const rose = this.pos.y - y0;
+    if (!res.onGround && !this.rules && (this.deps.entities.pets.carp.bears(y0) || this.deps.entities.pets.block.bears(y0))) res.onGround = true; // (on water, or on what goes before you over a gap)
+    const rose = (this.pos.y - y0) * this.up;
     if (wasOnGround && res.onGround && rose > 0.05 && rose < 1.1) this.view.step += rose; // up a slab or a stair, or lifted by what fell at your feet
     if (!wasOnGround && res.onGround && !wasInWater && !this.flying) this.view.land = Math.max(this.view.land, -preVy);
     // flying into a wall on a glider hurts (vanilla "kinetic energy")
     if (this.gliding && (res.hitX || res.hitZ) && glideSpeed > 9 && this.mode === 'survival') {
       this.damage(Math.max(1, Math.floor((glideSpeed - 9) * 0.6)), undefined, 'Experienced kinetic energy');
     }
-    const inWaterNow = inWater(world, this.pos, BOX);
+    const inWaterNow = inWater(world, this.pos, this.box);
     // touching water cancels accumulated fall distance (no fall damage into water)
     if (inWaterNow) this.fallDist = 0;
     this.updateWaterFx(dt, inWaterNow, preVy);
     // climb out of water: swimming into a 1-block ledge hops you up onto it (so you
     // don't get stuck bobbing), and holding jump against any wall pushes upward.
     if ((wasInWater || wasInLava) && (res.hitX || res.hitZ)) {
-      if (this.canStepUp(world, wx, wz)) this.vel.y = Math.max(this.vel.y, JUMP_VELOCITY);
+      if (this.canStepUp(world, wx, wz)) this.vel.y = Math.max(this.vel.y, JUMP_VELOCITY * this.gait.jump);
       else if (space) this.vel.y = Math.max(this.vel.y, 5.0);
     }
     this.onGround = res.onGround;
+    if (res.hitX || res.hitZ) this.wallT = 0.12;
+    this.press.x = res.hitX ? wx : 0; this.press.z = res.hitZ ? wz : 0;
 
     // auto-jump on touch: hop a 1-block step while walking into it, so phone
     // players don't have to tap jump for every ledge (matches Minecraft mobile)
     if (input.touchActive && getControls().autoJump && this.onGround && !this.flying && !this.sneaking &&
         (res.hitX || res.hitZ) && (wx !== 0 || wz !== 0) && this.canStepUp(world, wx, wz)) {
-      this.vel.y = JUMP_VELOCITY;
+      this.vel.y = JUMP_VELOCITY * this.gait.jump;
       this.onGround = false;
     }
 
     // fall damage + landing dust on hard impacts
     if (!this.flying && !wasInWater && !inWaterNow && !wasInLava) {
-      if (rose < 0) this.fallDist -= rose;
+      if (rose < 0) this.fallDist = this.gait.fall < 10 ? 0 : this.fallDist - rose; // (what floats down lands softly)
       if (this.onGround && this.fallDist > 0) {
         if (this.fallDist > 2.5) {
-          const below = world.getBlock(Math.floor(this.pos.x), Math.floor(this.pos.y - 0.5), Math.floor(this.pos.z));
+          const below = world.getBlock(Math.floor(this.pos.x), this.below(0.5), Math.floor(this.pos.z));
           if (below !== B.AIR && hasDef(below)) {
             this.deps.entities.spawnBlockParticles(
               Math.floor(this.pos.x), Math.floor(this.pos.y), Math.floor(this.pos.z), below, 6);
@@ -865,17 +974,19 @@ export class Player {
         }
         const leap = this.effects.get('jump_boost');
         let dmg = Math.floor(this.fallDist - 3 - (leap ? leap.amp + 1 : 0));
+        if (this.rules?.soft) dmg = 0; // (in a rift you fall for the fun of it: its own rules say what hurts)
         // a hay bale breaks the fall (80% less damage, like vanilla)
-        const landedOn = world.getBlock(Math.floor(this.pos.x), Math.floor(this.pos.y - 0.5), Math.floor(this.pos.z));
+        const landedOn = world.getBlock(Math.floor(this.pos.x), this.below(0.5), Math.floor(this.pos.z));
         if (landedOn === B.HAY_BALE) dmg = Math.floor(dmg * 0.2);
         const feather = enchLevel(this.inventory.armor[ARMOR_FEET], 'feather_falling');
         if (feather > 0 && dmg > 0) dmg = Math.floor(dmg * (1 - 0.12 * feather));
+        if (this.gear) dmg = this.gear.landed(this.fallDist, Math.max(0, dmg));
         if (dmg > 0 && this.mode === 'survival') {
           this.damage(dmg, undefined, 'Fell from a high place');
           this.addExhaustion(0.3);
         }
         this.fallDist = 0;
-      }
+      } else if (this.onGround) this.fallDist = 0; // (a soft fall ends where it lands)
     } else {
       this.fallDist = 0;
     }
@@ -885,7 +996,7 @@ export class Player {
       this.stepDist += Math.hypot(this.vel.x, this.vel.z) * dt;
       if (this.stepDist > 2.1) {
         this.stepDist = 0;
-        const below = world.getBlock(Math.floor(this.pos.x), Math.floor(this.pos.y - 0.5), Math.floor(this.pos.z));
+        const below = world.getBlock(Math.floor(this.pos.x), this.below(0.5), Math.floor(this.pos.z));
         if (below !== B.AIR && hasDef(below)) this.deps.audio.step(def(below).sound, below, this.sprinting ? 'sprint' : this.sneaking ? 'sneak' : 'walk');
       }
       // vanilla: walking is free, sprinting costs 0.1 exhaustion per metre
@@ -897,9 +1008,9 @@ export class Player {
     // cactus contact damage
     this.cactusT -= dt;
     if (this.mode === 'survival' && this.cactusT <= 0) {
-      const hw = BOX.w / 2 + 0.08;
+      const hw = this.box.w / 2 + 0.08;
       const x0 = Math.floor(this.pos.x - hw), x1 = Math.floor(this.pos.x + hw);
-      const y0 = Math.floor(this.pos.y - 0.08), y1 = Math.floor(this.pos.y + BOX.h);
+      const y0 = Math.floor(this.pos.y - 0.08), y1 = Math.floor(this.pos.y + this.box.h);
       const z0 = Math.floor(this.pos.z - hw), z1 = Math.floor(this.pos.z + hw);
       outer:
       for (let by = y0; by <= y1; by++) {
@@ -918,9 +1029,9 @@ export class Player {
     // lava contact: heavy damage over time + fire particles
     this.lavaT -= dt;
     if (this.mode === 'survival' && this.lavaT <= 0) {
-      const hw = BOX.w / 2;
+      const hw = this.box.w / 2;
       const x0 = Math.floor(this.pos.x - hw), x1 = Math.floor(this.pos.x + hw);
-      const y0 = Math.floor(this.pos.y), y1 = Math.floor(this.pos.y + BOX.h);
+      const y0 = Math.floor(this.pos.y), y1 = Math.floor(this.pos.y + this.box.h);
       const z0 = Math.floor(this.pos.z - hw), z1 = Math.floor(this.pos.z + hw);
       let inLava = false, inFire = false;
       for (let by = y0; by <= y1 && !inLava; by++) {
@@ -937,10 +1048,12 @@ export class Player {
         this.setOnFire(8);
         this.damage(1, undefined, 'Went up in flames');
       }
-      if (inLava) {
+      if (inLava && (this.lavaCover?.() || this.deps.entities.pets.whale.covers())) {
+        this.lavaT = 0.5;
+      } else if (inLava) {
         this.lavaT = 0.5;
         this.setOnFire(15);
-        this.damage(3, undefined, 'Tried to swim in lava');
+        this.damage(3, undefined, 'Went for a dip in the lava');
         // rising embers around the player
         const px = this.pos.x, py = this.pos.y + 0.5, pz = this.pos.z;
         for (let i = 0; i < 4; i++) {
@@ -956,6 +1069,12 @@ export class Player {
     if (this.fireT > 0) {
       this.fireT = Math.max(0, this.fireT - dt);
       this.burnTickT += dt;
+      if (this.smoulders && (this.smoulderT -= dt) <= 0) { // the weave smokes and snaps, just below your eyes
+        if (!this.scorched) { this.scorched = true; this.deps.toast('Rattan catches fire! Get into water, and take it off around flames.'); } // (said once)
+        this.smoulderT = 0.22; const d = this.lookDir(), h = this.box.h;
+        smoulder(this.pos.x + d.x * 0.5, this.pos.y + h * 0.35, this.pos.z + d.z * 0.5, h * 0.3);
+        if (Math.random() < 0.45) this.deps.audio.play('crackle', 0.8);
+      }
       if (this.burnTickT >= 1) {
         this.burnTickT = 0;
         if (!this.effects.has('fire_resistance')) {
@@ -973,9 +1092,9 @@ export class Player {
       this.portalCooldown -= dt;
     } else {
       scanned = true;
-      const hw = BOX.w / 2;
+      const hw = this.box.w / 2;
       const x0 = Math.floor(this.pos.x - hw), x1 = Math.floor(this.pos.x + hw);
-      const y0 = Math.floor(this.pos.y), y1 = Math.floor(this.pos.y + BOX.h);
+      const y0 = Math.floor(this.pos.y), y1 = Math.floor(this.pos.y + this.box.h);
       const z0 = Math.floor(this.pos.z - hw), z1 = Math.floor(this.pos.z + hw);
       for (let by = y0; by <= y1 && !inPortal; by++) {
         for (let bz = z0; bz <= z1 && !inPortal; bz++) {
@@ -1002,7 +1121,7 @@ export class Player {
     }
 
     // void rescue: respawn-style safety net if the player escapes the world floor
-    if (this.pos.y < -16) {
+    if (this.pos.y < -16 && world.dimension !== RIFT) {
       if (this.mode === 'survival') this.damage(4, undefined, 'Fell out of the world');
       this.pos.y = 130;
       this.vel.y = 0;
@@ -1012,7 +1131,7 @@ export class Player {
     // interaction
     if (!uiOpen && input.active) {
       this.updateTarget();
-      this.updateBreaking(dt);
+      if (this.heldBlow.update(this, this.deps.entities, world, this.deps.input.leftDown && this.deps.input.active, this.target, dt)) this.cancelBreaking(); else this.updateBreaking(dt);
       this.updateRightClick(dt);
       // releasing a drawn bow fires
       if (this.bowCharge > 0 && !(this.heldId() && def(this.heldId()).bow)) this.bowCharge = 0; // dropped mid-draw
@@ -1022,17 +1141,18 @@ export class Player {
       }
     } else {
       this.target = null;
+      this.heldBlow.drop();
       this.cancelBreaking();
       this.eatT = 0;
       this.bowCharge = 0;
     }
-    this.deps.renderer.setOutline(this.target ? { x: this.target.x, y: this.target.y, z: this.target.z } : null);
+    this.deps.renderer.setOutline(this.target && !(this.target.id >= UNSEEN[0] && this.target.id <= UNSEEN[1]) ? { x: this.target.x, y: this.target.y, z: this.target.z } : null);
   }
 
   /** In the saddle you duck under what the mount fits below but you don't. */
   private seatEye(): number {
     const world = this.deps.world, { pos, vel } = this;
-    let eye = EYE_HEIGHT;
+    let eye = this.riding?.pet && this.riding.pet.sp !== 'fluffling' && this.riding.pet.sp !== 'blocklet' ? 1 : EYE_HEIGHT; // (lying low on a ray)
     for (const t of [0, 0.15]) { // here, and where you are about to be
       const x = Math.floor(pos.x + vel.x * t), z = Math.floor(pos.z + vel.z * t);
       for (let y = Math.floor(pos.y + 1); y <= Math.floor(pos.y + EYE_HEIGHT + 0.2); y++) {
@@ -1047,8 +1167,8 @@ export class Player {
    *  under a beam: step to the nearest free place, the view glides along. */
   private freeBody(): void {
     const world = this.deps.world;
-    if (!overlapsAny(world, this.pos, BOX)) return;
-    const to = wayOut(world, this.pos, BOX);
+    if (!overlapsAny(world, this.pos, this.box)) return;
+    const to = wayOut(world, this.pos, this.box);
     if (!to) return;
     if (Math.abs(to.x - this.pos.x) + Math.abs(to.y - this.pos.y) + Math.abs(to.z - this.pos.z) > 0.15) this.view.glide = true;
     this.pos = to;
@@ -1056,6 +1176,8 @@ export class Player {
 
   /** Wearing a glider with some life left in it? */
   private canGlide(): boolean {
+    if (this.rules) return false;
+    if (this.deps.entities.pets.ray.glides()) return true;
     const s = this.inventory.armor[ARMOR_CHEST];
     return !!s && s.id === I.GLIDER && (s.dur ?? def(I.GLIDER).durability ?? 1) > 1;
   }
@@ -1100,7 +1222,7 @@ export class Player {
     if (this.glideWearT >= 1 && this.mode === 'survival') {
       this.glideWearT = 0;
       const s = this.inventory.armor[ARMOR_CHEST];
-      if (s && !(Math.random() < this.unbreakingSkip(s))) {
+      if (s?.id === I.GLIDER && !this.deps.entities.pets.ray.glides() && !(Math.random() < this.unbreakingSkip(s))) {
         s.dur = (s.dur ?? def(s.id).durability ?? 1) - 1;
         if (s.dur <= 1) { this.deps.toast('Your Glider is worn out - mend it at an anvil'); this.deps.audio.play('lowdur'); }
         this.inventory.onChange();
@@ -1131,7 +1253,7 @@ export class Player {
 
   /** Is there a single-block ledge in the wish direction we can hop onto? */
   private canStepUp(world: World, wx: number, wz: number): boolean {
-    return canHopUp(world, this.pos, BOX, wx, wz, 1.25);
+    return this.up > 0 ? canHopUp(world, this.pos, this.box, wx, wz, 1.25) : hopMirrored(world, this.pos, this.box, wx, wz, 1.25);
   }
 
   // --- horse riding ----------------------------------------------------------
@@ -1188,7 +1310,7 @@ export class Player {
     this.fallDist = 0; // the horse absorbs the fall
 
     if (thrown) { this.dismount(true); return; }
-    if (dismount) this.dismount(true);
+    if (dismount && entities.pets.mayLeave(horse)) this.dismount(true);
   }
 
   /** Sit in a minecart: W nudges it toward where you look, a tapped shift
@@ -1374,7 +1496,7 @@ export class Player {
     if (this.deps.input.aimOff) { this.target = null; return; }
     const d = this.aimDir();
     const ey = this.pos.y + this.eyeHeight();
-    this.target = this.deps.world.raycast(this.pos.x, ey, this.pos.z, d.x, d.y, d.z, REACH);
+    this.target = this.deps.world.raycast(this.pos.x, ey, this.pos.z, d.x, d.y, d.z, this.reach());
   }
 
   private updateBreaking(dt: number): void {
@@ -1384,7 +1506,7 @@ export class Player {
       return;
     }
     const t = this.target;
-    if (this.deps.landLocked?.(t.x, t.z)) { this.cancelBreaking(); return; }
+    if (this.deps.landLocked?.(t.x, t.z, t.y)) { this.cancelBreaking(); return; }
 
     if (this.mode === 'creative') {
       // instant break; throttle only by "new target" so a held click sweeps
@@ -1944,7 +2066,7 @@ export class Player {
     if (!s || !to) return false;
     if (this.mode === 'survival' && this.inventory.count(I.NETHERITE_INGOT) < 1) {
       if ((s.dur ?? def(s.id).durability) === def(s.id).durability) {
-        toast(m('Bring a Netherite Ingot to forge this {item} into netherite', { item: m(def(s.id).label) }));
+        toast(m('Bring a Hearthsteel Ingot to forge this {item} anew', { item: m(def(s.id).label) }));
         return true;
       }
       return false; // no ingot: fall through to mending
@@ -1956,7 +2078,6 @@ export class Player {
     if (worn > 0) s.dur = Math.max(1, toMax - worn); else delete s.dur;
     audio.play('smith');
     for (let i = 0; i < 4; i++) entities.spawnCritParticles(x + 0.5, y + 1.1 + i * 0.1, z + 0.5);
-    effects.play('crit', x + 0.5, y + 1.15, z + 0.5);
     this.deps.renderer.triggerSwing();
     toast(m('Forged a {item}', { item: m(def(to).label) }));
     this.deps.onAdvance?.('netherite_upgrade');
@@ -1981,7 +2102,6 @@ export class Player {
     if (next >= d.durability) delete s.dur; else s.dur = next;
     audio.dig('stone', 1, 1.3, B.IRON_BLOCK);
     entities.spawnCritParticles(x + 0.5, y + 1.1, z + 0.5);
-    effects.play('hit', x + 0.5, y + 1.1, z + 0.5);
     this.deps.renderer.triggerSwing();
     toast(m('Mended {item} ({n} / {max})', { item: m(d.label), n: next, max: d.durability }));
     this.deps.onAdvance?.('anvil');
@@ -2036,64 +2156,11 @@ export class Player {
     for (let i = 0; i < 3; i++) entities.spawnCritParticles(x + 0.5, y + 1.2 + i * 0.2, z + 0.5);
     effects.play('runes', x + 0.5, y, z + 0.5, { size: 0.65 });
     effects.play('gather', x + 0.5, y + 1.4, z + 0.5, { size: 0.6 });
-    effects.play('burst', x + 0.5, y + 1.4, z + 0.5, { delay: 0.36, color: 0xb98cff });
+    effects.play('burst', x + 0.5, y + 1.4, z + 0.5, { delay: 0.36, color: 0xb98cff, size: 0.7, alpha: 0.8 });
     this.deps.renderer.triggerSwing();
     toast(m('Enchanted: {list}', { list: enchantList(ench) }));
     this.deps.onAdvance?.('enchant');
     this.inventory.onChange();
-  }
-
-  /** Light a Nether portal: from the air block where ignition starts, flood the
-   *  enclosed air pocket within a vertical obsidian frame (either the XY or ZY
-   *  plane) and fill it with portal blocks. Returns false if no valid frame. */
-  private tryIgnitePortal(sx: number, sy: number, sz: number): boolean {
-    const world = this.deps.world;
-    if (world.getBlock(sx, sy, sz) !== B.AIR) return false;
-    // a portal lies in one vertical plane; try axis-along-X (constant z) then
-    // axis-along-Z (constant x). The first plane that forms a closed obsidian
-    // frame around the seed air pocket wins.
-    for (const plane of ['x', 'z'] as const) {
-      const cells = this.collectPortalInterior(sx, sy, sz, plane);
-      if (cells) {
-        for (const [cx, cy, cz] of cells) world.setBlock(cx, cy, cz, B.PORTAL);
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /** Flood-fill the air pocket containing (sx,sy,sz) restricted to one vertical
-   *  plane. Valid only if the pocket is small and every planar edge neighbour is
-   *  obsidian (a sealed frame). Returns the interior cells, or null. */
-  private collectPortalInterior(
-    sx: number, sy: number, sz: number, plane: 'x' | 'z',
-  ): [number, number, number][] | null {
-    const world = this.deps.world;
-    const seen = new Set<string>();
-    const cells: [number, number, number][] = [];
-    const stack: [number, number, number][] = [[sx, sy, sz]];
-    // planar neighbour offsets: vertical + one horizontal axis
-    const offs: [number, number, number][] = plane === 'x'
-      ? [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]]
-      : [[0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]];
-    while (stack.length) {
-      const [x, y, z] = stack.pop()!;
-      const key = `${x},${y},${z}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      if (cells.length > 30) return null; // bigger than any sane frame -> not enclosed
-      cells.push([x, y, z]);
-      for (const [dx, dy, dz] of offs) {
-        const nx = x + dx, ny = y + dy, nz = z + dz;
-        const nid = world.getBlock(nx, ny, nz);
-        if (nid === B.AIR) {
-          stack.push([nx, ny, nz]);
-        } else if (nid !== B.OBSIDIAN) {
-          return null; // leaked into a non-obsidian boundary -> open frame
-        }
-      }
-    }
-    return cells.length > 0 ? cells : null;
   }
 
   // --- right click: interact / eat / place ------------------------------------
@@ -2120,7 +2187,24 @@ export class Player {
       return touches && locked(t.x, t.z);
     }
     if (held.id === I.WARP_PEARL || held.id === I.SNOWBALL || held.id === I.MOB_CATCHER_FILLED || held.id === OAK_BOAT) return false;
+    if (this.rules?.fights) return locked(t.x + t.nx, t.z + t.nz, t.y + t.ny, held.id); // (in a rift only the cell itself counts)
     return locked(t.x, t.z) || locked(t.x + t.nx, t.z + t.nz);
+  }
+
+  /** the right button is held for the rule of the rift, not for the hand */
+  private ruled = false;
+  /** Does this answer the right button itself (eaten, thrown, raised, put on)? A weapon does not. */
+  private hasUse(held: { id: number } | null | undefined): boolean {
+    if (!held) return false;
+    const d = def(held.id);
+    if (d.food || d.alwaysEdible) return this.mode === 'survival' && (this.hunger < 20 || !!d.alwaysEdible);
+    return isOrb(held.id) || !!d.armor || USED.has(held.id);
+  }
+  /** In a rift the right button is the rift's rule, unless something at hand answers it. */
+  private toRule(held: { id: number } | null | undefined): boolean {
+    if (!this.rules?.second || this.deps.input.touchActive || this.hasUse(held) || !this.rules.second()) return false;
+    this.eatT = this.bowCharge = 0; this.eating = false;
+    return this.ruled = true;
   }
 
   private updateRightClick(dt: number): void {
@@ -2136,6 +2220,7 @@ export class Player {
       this.placed = false;
       if (this.lateClick > 0) { clicked = true; this.lateClick = 0; }
     }
+    if (this.ruled) { if (input.rightDown && !clicked) return; this.ruled = false; }
     if (!input.rightDown && !clicked) {
       this.eatT = 0;
       this.eating = false;
@@ -2145,11 +2230,21 @@ export class Player {
     const held = this.inventory.getSelected();
     const heldDef = held ? def(held.id) : null;
 
+    if (clicked && (this.placeCooldown <= 0 || this.rules) && this.deps.talk?.()) { this.placeCooldown = 0.15; return; }
     // whatever answers a click comes before the item in hand, as in vanilla:
     // a creature first, then a chest, door or lever (sneak with something in
     // hand to place against it instead)
-    if (clicked && this.placeCooldown <= 0 && held?.id !== I.MOB_CATCHER && this.useCreature()) return;
-    if (this.eatT <= 0 && this.bowCharge <= 0 && !(this.sneaking && held) && !(held?.id === I.MOB_CATCHER && this.creatureInReach()) &&
+    if (clicked && this.rules?.busy?.() && this.toRule(held)) return;
+    if (clicked && this.placeCooldown <= 0 && !isOrb(held?.id) && this.useCreature()) return;
+    // (something with a place of its own goes there, if you look about that way)
+    const own = clicked && held && this.placeCooldown <= 0 ? this.settles?.(held.id) : null;
+    if (own && this.deps.world.setBlock(own.x, own.y, own.z, held!.id)) {
+      this.placeCooldown = 0.3; this.placed = true;
+      this.deps.renderer.triggerSwing();
+      if (this.mode === 'survival') this.inventory.consumeSelected(); else this.inventory.onChange();
+      return;
+    }
+    if (this.eatT <= 0 && this.bowCharge <= 0 && !(this.sneaking && held) && !(isOrb(held?.id) && this.creatureInReach()) &&
       this.useBlock(clicked)) {
       this.eatT = 0;
       this.eating = false;
@@ -2157,9 +2252,14 @@ export class Player {
     }
     // seeds and roots go into the ground before they go into your mouth
     if (this.eatT <= 0 && this.plantCrop()) return;
+    // (what may be put down here, at a camp, is put down)
+    if (clicked && !(this.target && (heldDef?.solid || held?.id === I.FLINT_AND_STEEL) && !this.landStops(held)) && this.toRule(held)) return;
 
     // shield / spyglass are "hold to use" items driven from update()
     if (held?.id === I.SHIELD || held?.id === I.SPYGLASS) return;
+
+    // the watch from the stopped clocktower: held for a moment, what is close stands still
+    if (held?.id === E.POCKET_WATCH && this.gear) { this.gear.watch(dt, clicked); return; }
 
     // firework rocket: a burst of thrust while gliding
     if (held?.id === I.FIREWORK_ROCKET && this.placeCooldown <= 0) {
@@ -2209,31 +2309,21 @@ export class Player {
       return;
     }
 
-    // mob catcher: point-blank recall of your own pet, otherwise throw the orb
+    // an orb: call back the pet you are looking straight at, otherwise throw it
     // at whatever you are aiming at (see EntityManager.throwCatcher)
-    if (heldDef?.id === I.MOB_CATCHER) {
+    if (heldDef && isOrb(heldDef.id)) {
       if (!clicked || this.placeCooldown > 0) return;
-      const ent = this.deps.entities;
-      const d = this.aimDir();
-      const hit = ent.raycastMobs(
-        this.pos.x, this.pos.y + this.eyeHeight(), this.pos.z, d.x, d.y, d.z, 3.5,
-      );
-      // recalling a pet you are looking straight at doesn't need a throw
-      if (hit && hit.dist < (this.target?.dist ?? 4.5) && ent.isPet(hit.entity)) {
-        const kind = ent.recallPet(hit.entity);
-        if (kind) {
-          this.fillHeldCatcher(kind);
-          this.placeCooldown = 0.4;
-          this.deps.renderer.triggerSwing();
-          this.deps.toast(m('Recalled {mob}', { mob: m(mobLabel(kind)) }));
-          this.inventory.onChange();
-          return;
-        }
+      const ent = this.deps.entities, d = this.aimDir(), ey = this.pos.y + this.eyeHeight();
+      const hit = ent.raycastMobs(this.pos.x, ey, this.pos.z, d.x, d.y, d.z, 3.5);
+      if (hit?.entity.pet && hit.dist < (this.target?.dist ?? 4.5)) {
+        const pet = hit.entity.pet;
+        ent.pets.callBack(pet);
+        this.placeCooldown = 0.4;
+        this.deps.renderer.triggerSwing();
+        this.deps.toast(m('Recalled {mob}', { mob: ent.pets.nameOf(pet) }));
+        return;
       }
-      // throw: the orb arcs out and captures the first hostile it brushes past;
-      // a miss lands on the ground as a pickup, so nothing is wasted
-      const ey = this.pos.y + this.eyeHeight();
-      ent.throwCatcher(this.pos.x + d.x * 0.4, ey + d.y * 0.4 - 0.1, this.pos.z + d.z * 0.4, d.x, d.y, d.z);
+      ent.throwCatcher(this.pos.x + d.x * 0.4, ey + d.y * 0.4 - 0.1, this.pos.z + d.z * 0.4, d.x, d.y, d.z, heldDef.id, this.mode === 'survival');
       this.placeCooldown = 0.35;
       this.deps.renderer.triggerOrbThrow();
       if (this.mode === 'survival') this.inventory.consumeSelected();
@@ -2295,30 +2385,8 @@ export class Player {
     if (held?.id === I.GLASS_BOTTLE && this.tryFillBottle()) return;
     if (held?.id === OAK_BOAT) { if (clicked) this.placeBoat(); return; }
 
-    // filled mob catcher: release the captured pet in front of the player. Step
-    // the spot back toward the player if the far one is inside terrain, so a pet
-    // never pops out stuck in a wall.
-    if (held?.id === I.MOB_CATCHER_FILLED && held.mob) {
-      const kind = held.mob;
-      const d = this.aimDir();
-      let fx = this.pos.x, fz = this.pos.z;
-      for (const reach of [2, 1.4, 0.8, 0]) {
-        const tx = this.pos.x + d.x * reach, tz = this.pos.z + d.z * reach;
-        const clear = !isSolid(world.getBlock(Math.floor(tx), Math.floor(this.pos.y), Math.floor(tz)))
-          && !isSolid(world.getBlock(Math.floor(tx), Math.floor(this.pos.y) + 1, Math.floor(tz)));
-        if (clear) { fx = tx; fz = tz; break; }
-      }
-      this.deps.entities.releaseMob(kind as never, fx, this.pos.y, fz, this.yaw);
-      this.placeCooldown = 0.4;
-      this.deps.renderer.triggerSwing();
-      // Releasing consumes the captured contents, not the reusable orb. This
-      // conversion also applies in creative so one filled catcher cannot clone
-      // the same pet indefinitely.
-      this.inventory.slots[this.inventory.selected] = { id: I.MOB_CATCHER, count: 1 };
-      this.deps.toast(m('Released {mob} — it will fight for you', { mob: m(mobLabel(kind)) }));
-      this.inventory.onChange();
-      return;
-    }
+    // an orb from an older world that found no room on the pet page
+    if (held?.id === I.MOB_CATCHER_FILLED) { if (clicked) this.deps.toast('Your pet page is full. Set one free first.'); return; }
 
     // berry bushes are picked by hand; fans, horns and lotus pads act on their own
     if (this.target?.id === B.BERRY_BUSH && pickBerries(this.useCtx(), this.target.x, this.target.y, this.target.z)) { this.placeCooldown = 0.35; return; }
@@ -2340,25 +2408,31 @@ export class Player {
       return;
     }
 
-    // flint & steel: ignite an obsidian frame into a Nether portal
+    // a Kindling lights a stone hearth, the way down and up again
+    if (held?.id === N.KINDLING) {
+      this.placeCooldown = 0.4;
+      this.deps.renderer.triggerSwing();
+      const t = this.target, d = this.aimDir();
+      const lit = t ? this.deps.lightPortal?.(t.x + t.nx, t.y + t.ny, t.z + t.nz)
+        : this.deps.lightPortal?.(Math.floor(this.pos.x + d.x * 2.5), Math.floor(this.pos.y + this.eyeHeight() + d.y * 2.5), Math.floor(this.pos.z + d.z * 2.5));
+      audio.play(lit ? 'ignite' : 'fail');
+      if (lit && this.mode === 'survival') this.inventory.consumeSelected();
+      return;
+    }
+
+    // flint & steel strikes a flame
     if (this.target && held?.id === I.FLINT_AND_STEEL) {
       this.placeCooldown = 0.3;
       this.deps.renderer.triggerSwing();
       const t = this.target;
-      const lx = t.x + t.nx, ly = t.y + t.ny, lz = t.z + t.nz;
-      if (this.deps.lightPortal ? this.deps.lightPortal(lx, ly, lz) : this.tryIgnitePortal(lx, ly, lz)) {
-        audio.play('ignite');
-        this.damageHeldTool();
-        return;
-      }
-      // otherwise strike a flame: TNT is lit directly, anything else catches
+      // TNT is lit directly, anything else catches
       // fire on the clicked face
       if (t.id === B.TNT) {
         this.deps.igniteTnt(t.x, t.y, t.z);
         this.damageHeldTool();
         return;
       }
-      if (this.deps.ignite?.(t.x + t.nx, t.y + t.ny, t.z + t.nz)) {
+      if (this.deps.relightPortal?.(t.x + t.nx, t.y + t.ny, t.z + t.nz) || this.deps.ignite?.(t.x + t.nx, t.y + t.ny, t.z + t.nz)) {
         audio.play('ignite');
         this.damageHeldTool();
       } else {
@@ -2367,7 +2441,7 @@ export class Player {
       return;
     }
 
-    // fire charge: on a block it lights portals, TNT and fires like flint &
+    // fire charge: on a block it lights TNT and fires like flint &
     // steel (one charge each); with nothing in reach it's hurled as a fireball
     if (held?.id === I.FIRE_CHARGE && this.placeCooldown <= 0) {
       this.placeCooldown = 0.35;
@@ -2376,8 +2450,7 @@ export class Player {
         const t = this.target;
         const lx = t.x + t.nx, ly = t.y + t.ny, lz = t.z + t.nz;
         let used = false;
-        if (this.deps.lightPortal ? this.deps.lightPortal(lx, ly, lz) : this.tryIgnitePortal(lx, ly, lz)) used = true;
-        else if (t.id === B.TNT) { this.deps.igniteTnt(t.x, t.y, t.z); used = true; }
+        if (t.id === B.TNT) { this.deps.igniteTnt(t.x, t.y, t.z); used = true; }
         else if (this.deps.ignite?.(lx, ly, lz)) used = true;
         audio.play(used ? 'fireCharge' : 'fail');
         if (used && this.mode === 'survival') this.inventory.consumeSelected();
@@ -2471,7 +2544,7 @@ export class Player {
         return (free(e) || e === B.WATER) && isSolid(world.getBlock(bx, by - 1, bz));
       };
       if (!freeCell(fx, fy, fz) || !freeCell(hx, fy, hz)) return;
-      if (boxIntersectsBlock(this.pos, BOX, fx, fy, fz) || boxIntersectsBlock(this.pos, BOX, hx, fy, hz)) return;
+      if (boxIntersectsBlock(this.pos, this.box, fx, fy, fz) || boxIntersectsBlock(this.pos, this.box, hx, fy, hz)) return;
       world.setBlock(fx, fy, fz, B.BED);
       world.setBlock(hx, fy, hz, B.BED_HEAD);
       world.bedFacings.set(`${fx},${fy},${fz}`, facing);
@@ -2528,6 +2601,7 @@ export class Player {
     }
     else if (held.id === B.ANVIL || held.id === B.CAMPFIRE) meta = facing & 1;
     else if (held.id === B.JACK_O_LANTERN) meta = [4, 0, 5, 1][facing];
+    else if (held.id >= E.TILE_LANTERN && held.id <= E.TINY_STOVE) meta = metaOf(facing, this.target.ny === -1, 0);
     else if (held.id === B.LANTERN || held.id === B.SOUL_LANTERN) {
       // hangs from a ceiling (clicked underside), otherwise stands on the floor
       const floor = isSolid(world.getBlock(px, py - 1, pz)), ceil = isSolid(world.getBlock(px, py + 1, pz));
@@ -2605,8 +2679,10 @@ export class Player {
       world.doorStates.set(`${px},${py},${pz}`, { facing: tf as DoorFacing, open: false, top });
     }
     // never place inside the player's own hitbox (solid blocks only)
-    if (isSolid(placeId) && boxIntersectsBlock(this.pos, BOX, px, py, pz)) return;
-    if (isSolid(placeId) && this.deps.entities.anyMobIntersecting(px, py, pz)) return;
+    // (but what slides off into its own gap may be put down at your feet)
+    const off = !!this.slidesOff?.(placeId, px, py, pz);
+    if (isSolid(placeId) && !off && boxIntersectsBlock(this.pos, this.box, px, py, pz)) return;
+    if (isSolid(placeId) && !off && this.deps.entities.anyMobIntersecting(px, py, pz)) return;
 
     const pkey = `${px},${py},${pz}`;
     if (META_BLOCKS.has(placeId)) { if (meta >= 0) world.bedFacings.set(pkey, meta); else world.bedFacings.delete(pkey); }
@@ -2692,12 +2768,12 @@ export class Player {
     }
 
     // mob interaction: tame wolves / open villager trades (before generic use)
-    if (!this.sneaking && this.placeCooldown <= 0) {
+    if (this.placeCooldown <= 0) {
       const ad = this.aimDir();
       const hit = this.deps.entities.raycastMobs(
         this.pos.x, this.pos.y + this.eyeHeight(), this.pos.z, ad.x, ad.y, ad.z, 3.5,
       );
-      if (hit && hit.dist < (this.target?.dist ?? 4.5)) {
+      if (hit && hit.dist < (this.target?.dist ?? 4.5) && (!this.sneaking || hit.entity.pet)) { // (sneaking: a pet's other answer)
         const woolly = hit.entity.kind === 'sheep' && !hit.entity.sheared;
         const res = this.deps.entities.interactMob(hit.entity, held?.id ?? 0);
         // shears clipped the fleece: wear the shears and count the milestone
@@ -2751,13 +2827,17 @@ export class Player {
     if (!t) return false;
     const { world, audio } = this.deps;
     const held = this.inventory.getSelected();
+    if (t.id === N.LAST_FIRE) { // (taken up with either hand; not once it lies where it belongs)
+      if (clicked && world.setBlock(t.x, t.y, t.z, B.AIR) && world.getBlock(t.x, t.y, t.z) === B.AIR) { this.inventory.add(N.LAST_FIRE, 1); this.placeCooldown = 0.7; }
+      return true;
+    }
     if (GATE_IDS.has(t.id) || t.id === B.BARREL) {
       if (clicked && this.placeCooldown <= 0) this.useDecorBlock(t.x, t.y, t.z, t.id);
       return clicked || !this.holdsToUse();
     }
     if (this.useDecorBlock(t.x, t.y, t.z, t.id)) return true;
     const answers = t.id === B.TABLE || t.id === B.FURNACE || t.id === B.FURNACE_LIT || t.id === B.CHEST || t.id === B.CHEST_LOOT ||
-      t.id === B.BED || t.id === B.BED_HEAD || t.id === B.REPEATER || t.id === B.NOTE_BLOCK || t.id === B.COMPARATOR ||
+      t.id === B.BED || t.id === B.BED_HEAD || t.id === PET_BED || t.id === B.REPEATER || t.id === B.NOTE_BLOCK || t.id === B.COMPARATOR ||
       t.id === B.DAYLIGHT_DETECTOR || t.id === B.LEVER || t.id === B.WOODEN_BUTTON || t.id === B.STONE_BUTTON || t.id === B.TNT ||
       ((DOOR_IDS.has(t.id) || TRAPDOOR_IDS.has(t.id)) && !REDSTONE_ONLY_DOORS.has(t.id));
     if (!answers) {
@@ -2784,6 +2864,11 @@ export class Player {
       if (t.id === B.CHEST || t.id === B.CHEST_LOOT) {
         this.placeCooldown = 0.3;
         this.deps.openContainer('chest', t.x, t.y, t.z);
+        return true;
+      }
+      if (t.id === PET_BED) {
+        this.placeCooldown = 0.4;
+        this.deps.usePetBed?.(t.x, t.y, t.z);
         return true;
       }
       if (t.id === B.BED || t.id === B.BED_HEAD) {
@@ -2904,27 +2989,31 @@ export class Player {
   /** Loose an arrow based on how long the bow was drawn. */
   private fireBow(): void {
     const charge = Math.min(1, this.bowCharge / 0.9);
-    if (charge < 0.15) return;
-    if (this.mode === 'survival' && !this.inventory.removeOne(I.ARROW)) return;
-    const d = this.lookDir();
+    if (charge >= 0.15) this.shoot(charge, this.lookDir());
+  }
+  /** Loose an arrow, drawn this far (0..1): false when there is none. (In a rift: folk/arms.ts) */
+  shoot(charge: number, d: Vec3): boolean {
+    if (this.mode === 'survival' && !this.inventory.removeOne(I.ARROW)) return false;
     const ey = this.pos.y + this.eyeHeight();
     const power = enchLevel(this.inventory.getSelected(), 'power');
-    this.deps.entities.shootArrow(
+    const shot = this.deps.entities.shootArrow(
       'player',
       this.pos.x + d.x * 0.4, ey + d.y * 0.4 - 0.05, this.pos.z + d.z * 0.4,
       d.x, d.y, d.z,
       14 + 36 * charge,
       Math.ceil((2 + 7 * charge) * (power > 0 ? 1 + 0.25 * (power + 1) : 1)),
     );
+    if (this.heldId() === N.GLASS_BOW) shot.glass = 1;
     this.deps.renderer.triggerSwing();
     this.damageHeldTool();
+    return true;
   }
 
   /** Two halves of the same slab make the full block. */
   private mergeSlab(x: number, y: number, z: number, slab: number): void {
     const world = this.deps.world;
     const full = slabFullBlock(slab);
-    if (isSolid(full) && boxIntersectsBlock(this.pos, BOX, x, y, z)) return;
+    if (isSolid(full) && boxIntersectsBlock(this.pos, this.box, x, y, z)) return;
     world.bedFacings.delete(`${x},${y},${z}`);
     if (!world.setBlock(x, y, z, full)) return;
     this.placeCooldown = 0.22;
@@ -2950,6 +3039,7 @@ export class Player {
    *  nearby mobs, and a sprinting hit knocks harder. */
   onLeftClick(): void {
     if (this.deps.isUIOpen() || this.dead || !this.deps.input.active) return;
+    if (this.rules?.swing()) return;
     if (this.strike.early()) return;
     this.deps.renderer.triggerSwing();
     const charge = this.attackCharge();
@@ -2976,6 +3066,7 @@ export class Player {
       const crit = charge > 0.9 && !this.onGround && this.vel.y < -0.15 && !this.flying &&
         !this.onLadder && !this.swimming;
       if (crit) dmg *= 1.5;
+      if (charge > 0.9 && isRiftArm(heldId)) dmg *= abroadDamage(heldId, target);
       dmg = Math.max(1, Math.round(dmg));
       // hurt immunity: a repeat hit inside the window only deals what it exceeds
       const last = this.lastHits.get(target);
@@ -2992,11 +3083,13 @@ export class Player {
       ent.hurt(target, dmg, d.x, d.z, this, crit);
       // (nothing stops or shakes for a blow that did nothing)
       const told = target.dead || target.hp < hp;
+      if (told) this.heldBlow.struck(target, hp - Math.max(0, target.hp));
       if (told) this.strike.landed(target, charge, crit, d, dash);
       if (crit && told) {
         ent.spawnCritParticles(target.pos.x, target.pos.y + target.box.h * 0.6, target.pos.z);
         this.deps.onAdvance?.('critical');
       }
+      if (charge > 0.9 && isRiftArm(heldId)) abroadHit(heldId, ent, this.deps.world, told ? target : null, { x: this.pos.x, y: ey, z: this.pos.z }, d);
       // sprint-hit: extra knockback, and the sprint ends (vanilla)
       const kb = Math.hypot(d.x, d.z) || 1;
       const knock = enchLevel(this.inventory.getSelected(), 'knockback');
@@ -3017,6 +3110,7 @@ export class Player {
       this.damageHeldTool();
       if (kind && kind !== 'sword' && this.heldId() === heldId) this.damageHeldTool();
     } else if (!this.target && (!hit || hit.entity === this.riding)) {
+      if (charge > 0.9 && isRiftArm(this.heldId())) abroadHit(this.heldId(), ent, this.deps.world, null, { x: this.pos.x, y: ey, z: this.pos.z }, d);
       // swung at empty air (nothing to break, nothing to hit) — a soft swish
       this.deps.audio.play('whoosh');
     }
@@ -3026,7 +3120,7 @@ export class Player {
    *  animals and villagers are spared. */
   private sweep(primary: Entity, dx: number, dz: number): void {
     const ent = this.deps.entities;
-    effects.play('sweep', this.pos.x, this.pos.y + 0.6, this.pos.z, { dx, dz, size: 0.9 });
+    effects.cut(this.pos.x, this.pos.y + this.eyeHeight() - 0.5 + this.lookDir().y * 1.9, this.pos.z, dx, dz);
     let swept = false;
     for (const m of ent.entities) {
       if (m === primary || m.dead || !ent.isMob(m) || m.tamed || m.kind === 'villager' || m === this.riding) continue;
@@ -3052,7 +3146,7 @@ export class Player {
 
     // drowning: lose a half-bubble every 0.75s underwater, then 1 dmg/s
     // (Water Breathing stops it; Respiration stretches each breath)
-    if (this.underwaterEye() && !this.effects.has('water_breathing')) {
+    if (this.underwaterEye() && !this.effects.has('water_breathing') && !this.deps.entities.pets.carp.breathes()) {
       this.airT += dts;
       if (this.airT >= 0.75 * (1 + enchLevel(this.inventory.armor[ARMOR_HEAD], 'respiration'))) {
         this.airT = 0;
@@ -3161,8 +3255,9 @@ export class Player {
   }
 
   /** Hurt the player; true when the blow landed (not creative, not inside the
-   *  hurt-immunity window, not shrugged off by Fire Resistance or a shield). */
-  damage(amount: number, source?: Entity, why?: string | Msg): boolean {
+   *  hurt-immunity window, not shrugged off by Fire Resistance or a shield).
+   *  `shot`: something flew at you, whatever `why` calls it. */
+  damage(amount: number, source?: Entity, why?: string | Msg, shot = false): boolean {
     const cause = typeof why === 'object' ? why.t : why; // the English source, for the rules below
     if (this.mode === 'creative' || this.dead || this.untouchable) return false;
     if (this.hurtCooldown > 0) return false;
@@ -3186,9 +3281,11 @@ export class Player {
     if (source) this.deps.entities.onOwnerHurt(source);
     // armor absorbs a share of the blow (MC: 4% per defense point, capped at 80%)
     // and each worn piece loses a point of durability.
-    const ap = cause && UNARMOURED.test(cause) ? 0 : this.inventory.armorPoints();
-    if (ap > 0) {
-      amount = Math.max(0, Math.round(amount * (1 - Math.min(20, ap) * 0.04)));
+    const cane = canes(this.inventory.armor), hot = cane > 0 && isFire(cause, source?.kind);
+    // (against fire rattan is no cover at all: it feeds it)
+    const ap = cause && UNARMOURED.test(cause) ? 0 : this.inventory.armorPoints() - (hot ? RATTAN.reduce((n, id, i) => n + (this.inventory.armor[i]?.id === id ? def(id).armor!.points : 0), 0) : 0);
+    if (ap > 0 || hot) {
+      amount = Math.max(0, Math.round(amount * (1 - Math.min(20, ap) * 0.04) * (shot || isShot(cause) ? 1 - cane * CANE.shot : 1)));
       // netherite toughness: each worn piece turns aside a further 4%
       let neth = 0;
       for (const s of this.inventory.armor) if (s && def(s.id).name.startsWith('netherite_')) neth++;
@@ -3204,6 +3301,7 @@ export class Player {
     // Resistance: 20% less per level
     const res = this.effects.get('resistance');
     if (res) amount = Math.max(0, Math.round(amount * (1 - Math.min(1, 0.2 * (res.amp + 1)))));
+    if (hot) { const x = amount * (1 + cane * CANE.fire) + this.singe; amount = Math.floor(x + 1e-6); this.singe = Math.max(0, x - amount); }
     // Absorption hearts soak up damage before real health
     if (this.absorb > 0 && amount > 0) {
       const soak = Math.min(this.absorb, amount);
@@ -3224,6 +3322,7 @@ export class Player {
     document.getElementById('vignette')?.classList.remove('flash');
     void document.getElementById('vignette')?.offsetWidth;
     document.getElementById('vignette')?.classList.add('flash');
+    if (source || !(cause && UNARMOURED.test(cause))) this.gear?.struck();
     if (this.hp <= 0) {
       this.dead = true;
       this.deps.audio.play('death');

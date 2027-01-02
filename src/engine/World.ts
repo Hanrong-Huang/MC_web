@@ -3,6 +3,7 @@
 
 import { Chunk, chunkKey, CX, CZ, CY, isGlower, nextChunkVersion } from './Chunk';
 import { WorldGenerator } from './WorldGenerator';
+import { RIFT } from '../rifts/ids';
 import { B, isSolid, def, hasDef, DOOR_IDS, DOOR_LOWERS, DOOR_UPPERS, TRAPDOOR_IDS, doorBox, trapdoorBox, REDSTONE_IDS, PLATE_IDS, POLL_IDS, RAIL_IDS } from './Blocks';
 import { CROSS_BLOCKS, CLIMBABLE, AQUATIC, GROUND_COVER, isWet, emitLevel } from './Blocks';
 import type { Box } from './Blocks';
@@ -12,6 +13,13 @@ import type { GenResult } from './gen-worker';
 import type { BlockData } from './Chunk';
 import { CellMap, CellSet } from './CellMap';
 import { REDSTONE_LUT, redstoneCells } from './RedstoneCells';
+import { N, HIGH_Y } from './nether/ids';
+import { LandGen, type Body } from './nether/LandGen';
+import { Tide } from './nether/tide';
+import { lidsOf, type EchoPlan } from '../echoes/plan';
+import type { Lent } from '../echoes/midnight';
+
+const TIDE = N.TIDE;
 
 /** Old (u8-id) saves predate the vine blocks: hanging crimson roots were drawn
  *  as weeping vines and stacked warped roots as twisting vines. Turn those into
@@ -112,7 +120,9 @@ const FLUID_WASHABLE = new Set<number>([
   B.TORCH, B.SOUL_TORCH, B.REDSTONE_TORCH, B.REDSTONE_TORCH_OFF, B.REDSTONE_WIRE,
 ]);
 
-const WILD_LIGHTS = new Set<number>([B.LAVA, B.FIRE, B.MAGMA, B.PORTAL, B.GLOW_LICHEN, B.GLOW_BERRY_VINES, B.AMETHYST_CLUSTER, B.SEA_PICKLE]);
+const SIDES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const;
+const WILD_LIGHTS = new Set<number>([B.LAVA, B.FIRE, B.MAGMA, B.PORTAL, B.GLOW_LICHEN, B.GLOW_BERRY_VINES, B.AMETHYST_CLUSTER, B.SEA_PICKLE,
+  N.UPFLOW, N.CRUST, N.TIDE_GLASS_ORE, N.GLASS_CRACKED, N.GLOWCAP, N.HEARTH_VENT, N.HEARTH_CROWN, N.SAC, N.VEIN, N.EAR_LINE, N.PRINT, N.GLASS_0, N.GLASS_1, N.GLASS_2, N.GLASS_3, N.GLASS_4]);
 export type Dimension = 'overworld' | 'nether';
 /** Everything a dimension keeps while you are in the other one. */
 export interface DimData {
@@ -129,9 +139,20 @@ export interface DimData {
   redstoneBlocks: CellSet;
 }
 
+export function emptyDim(): DimData {
+  return {
+    savedChunks: new Map(), blockEntities: new Map(), doorStates: new CellMap(), torchFacings: new CellMap(), bedFacings: new CellMap(),
+    waterLevels: new CellMap(), lavaLevels: new CellMap(), redstonePower: new CellMap(), redstoneStates: new CellMap(),
+    pistonFacings: new Map(), redstoneBlocks: new CellSet(),
+  };
+}
+
 /** loaded chunks are looked up in a grid this wide (a power of two well past
  *  the largest view), which spares building a string key for every read */
 const GRID = 64;
+
+/** 1 below the split, -1 over it. A world without one is 1 all over. */
+export function sideOf(split: number | null | undefined, y: number): 1 | -1 { return split != null && y >= split ? -1 : 1; }
 
 export class World {
   readonly generator: WorldGenerator;
@@ -185,12 +206,20 @@ export class World {
   /** EMA of worker generation time per chunk (ms), for the debug overlay */
   genMs = 0;
 
+  /** in a rift with two cities face to face: from this height up everything falls up */
+  split: number | null = null;
+  /** 1 where things fall down, -1 where they fall up */
+  side(y: number): 1 | -1 { return sideOf(this.split, y); }
+
   dimension: Dimension = 'overworld';
   dimData: Record<Dimension, DimData>;
+  /** the lava tide of the Nether, in worlds that have one */
+  readonly tide: Tide | null;
 
   constructor(seed: number, genV = 1) {
     this.seed = seed | 0;
     this.generator = new WorldGenerator(this.seed, genV);
+    this.tide = genV >= 3 ? new Tide() : null;
     this.dimData = {
       overworld: {
         savedChunks: this.savedChunks,
@@ -217,7 +246,8 @@ export class World {
         redstoneStates: new CellMap(),
         pistonFacings: new Map(),
         redstoneBlocks: new CellSet(),
-      }
+      },
+      ...{ [RIFT]: emptyDim() },
     };
   }
 
@@ -284,6 +314,7 @@ export class World {
       chunk.data = decodeSaved(saved, chunk.data.length);
       chunk.version = nextChunkVersion();
       if (!rleIsLegacy(saved)) chunk.stashed = chunk.version; // (an old blob is written anew)
+      chunk.lid = lidsOf(this.generator, cx, cz);
       chunk.computeHeightmap();
       chunk.scanTorches();
       chunk.ready = true;
@@ -301,7 +332,36 @@ export class World {
     if (wy >= CY) return B.AIR;
     const c = this.getChunk(Math.floor(wx / CX), Math.floor(wz / CZ));
     if (!c || !c.ready) return B.AIR;
-    return c.data[(wx & 15) | ((wz & 15) << 4) | (wy << 8)];
+    const id = c.data[(wx & 15) | ((wz & 15) << 4) | (wy << 8)];
+    return id === TIDE ? this.tideAt(wy) : id;
+  }
+
+  /** What a cell of the tide's sea is right now. */
+  private tideAt(wy: number): number { return this.tide && wy <= this.tide.top ? B.LAVA : B.AIR; }
+
+  /** Is this one of the sea's own cells, wet or dry? */
+  isTide(wx: number, wy: number, wz: number): boolean {
+    if (!this.tide || wy < 0 || wy > HIGH_Y) return false;
+    const c = this.getChunk(Math.floor(wx / CX), Math.floor(wz / CZ));
+    return !!c && c.data[(wx & 15) | ((wz & 15) << 4) | (wy << 8)] === TIDE;
+  }
+
+  /** The sea finds its way into a cell opened beside it, and on into whatever
+   *  was hollow behind that. */
+  private seep(wx: number, wy: number, wz: number): void {
+    const open: number[] = [wx, wy, wz];
+    for (let i = 0; i < open.length && open.length < 12000; i += 3) {
+      const x = open[i], y = open[i + 1], z = open[i + 2];
+      for (const [dx, dy, dz] of SIDES) {
+        const nx = x + dx, ny = y + dy, nz = z + dz;
+        if (ny < 1 || ny > HIGH_Y) continue;
+        const c = this.getChunk(Math.floor(nx / CX), Math.floor(nz / CZ));
+        if (!c || !c.ready || c.data[(nx & 15) | ((nz & 15) << 4) | (ny << 8)] !== B.AIR) continue;
+        c.set(nx & 15, ny, nz & 15, TIDE);
+        c.modified = true;
+        open.push(nx, ny, nz);
+      }
+    }
   }
 
   /** For meshing at the frontier: unloaded chunks read as opaque to cull walls. */
@@ -344,10 +404,17 @@ export class World {
     const c = this.getChunk(cx, cz);
     if (!c || !c.ready) return false;
     const lx = wx & 15, lz = wz & 15;
-    const oldId = c.get(lx, wy, lz);
+    let oldId = c.get(lx, wy, lz);
     // a water plant grew in its own water: removing it leaves the water
     if (id === B.AIR && AQUATIC.has(oldId)) id = B.WATER;
-    c.set(lx, wy, lz, id);
+    // a cell opened to the tide's sea is part of it from then on
+    let sea = false;
+    if (this.tide && wy <= HIGH_Y && this.dimension === 'nether') {
+      if (id === B.AIR) sea = oldId === TIDE || SIDES.some(([dx, dy, dz]) => this.isTide(wx + dx, wy + dy, wz + dz));
+      if (oldId === TIDE) oldId = this.tideAt(wy);
+    }
+    c.set(lx, wy, lz, sea ? TIDE : id);
+    if (sea) { this.seep(wx, wy, wz); id = this.tideAt(wy); }
     // springs running by themselves are no one's work: a chunk only they
     // changed is made again from the seed, and they run again
     if (this.flowing) c.flowed = true; else c.modified = true;
@@ -612,7 +679,7 @@ export class World {
   }
 
   private scheduleFluid(fluid: number, x: number, y: number, z: number): void {
-    if (y < 0 || y >= CY) return;
+    if (y < 0 || y >= CY || (fluid === B.LAVA && this.isTide(x, y, z))) return; // (the tide's sea never flows)
     const key = `${x},${y},${z}`;
     const queue = fluid === B.LAVA ? this.lavaQueue : this.waterQueue;
     const queued = fluid === B.LAVA ? this.lavaQueued : this.waterQueued;
@@ -641,7 +708,7 @@ export class World {
     const W = B.WATER;
     if (this.fluidAt(x + 1, y, z) !== W && this.fluidAt(x - 1, y, z) !== W &&
       this.fluidAt(x, y, z + 1) !== W && this.fluidAt(x, y, z - 1) !== W &&
-      this.fluidAt(x, y + 1, z) !== W) return false;
+      this.fluidAt(x, y + this.side(y), z) !== W) return false;
     const source = !this.lavaLevels.has(`${x},${y},${z}`);
     if (!this.setBlock(x, y, z, source ? B.OBSIDIAN : B.COBBLE)) return false;
     this.onFluidFizz(x, y, z);
@@ -772,11 +839,12 @@ export class World {
       if (this.isFluidSource(fluid, x + dx, y, z + dz)) sources++;
       if (a > maxAmt) maxAmt = a;
     }
+    const up = this.side(y);
     if (fluid === B.WATER && sources >= 2) {
-      const below = this.fluidAt(x, y - 1, z);
-      if (isSolid(below) || this.isFluidSource(B.WATER, x, y - 1, z)) return 0;
+      const below = this.fluidAt(x, y - up, z);
+      if (isSolid(below) || this.isFluidSource(B.WATER, x, y - up, z)) return 0;
     }
-    if (this.fluidAt(x, y + 1, z) === fluid) return World.FALLING;
+    if (this.fluidAt(x, y + up, z) === fluid && this.side(y + up) === up) return World.FALLING;
     const k = maxAmt - this.dropOff(fluid);
     return k <= 0 ? -1 : 8 - k;
   }
@@ -819,9 +887,11 @@ export class World {
   /** Vanilla spread: down if it can, else (sources, or anything not resting
    *  on more of itself) sideways toward the nearest drop. */
   private spreadFluid(fluid: number, x: number, y: number, z: number, level: number): void {
-    const below = this.fluidAt(x, y - 1, z);
+    const dn = y - this.side(y);
+    if (dn >= CY) return; // (off the top of the world)
+    const below = this.fluidAt(x, dn, z);
     if (this.canHoldFluid(below) || (fluid === B.LAVA && below === B.WATER)) {
-      this.spreadTo(fluid, x, y - 1, z, World.FALLING, true);
+      this.spreadTo(fluid, x, dn, z, World.FALLING, true);
       // a source with 3+ source neighbours also feeds its sides (lake edges)
       if (this.sourceNeighbours(fluid, x, y, z) >= 3) this.spreadToSides(fluid, x, y, z, level);
     } else if (level === 0 || below !== fluid) {
@@ -847,7 +917,7 @@ export class World {
       const [dx, dz] = World.DIRS[d];
       const nx = x + dx, nz = z + dz;
       if (!this.canPassThrough(fluid, nx, y, nz)) continue;
-      const dist = this.isHole(fluid, nx, y - 1, nz) ? 0 : this.slopeDistance(fluid, nx, y, nz, 1, -dx, -dz);
+      const dist = this.isHole(fluid, nx, y - this.side(y), nz) ? 0 : this.slopeDistance(fluid, nx, y, nz, 1, -dx, -dz);
       if (dist < best) { best = dist; dirs = 0; }
       if (dist <= best) dirs |= 1 << d;
     }
@@ -884,7 +954,7 @@ export class World {
       if (dx === backX && dz === backZ) continue;
       const nx = x + dx, nz = z + dz;
       if (!this.canPassThrough(fluid, nx, y, nz)) continue;
-      if (this.isHole(fluid, nx, y - 1, nz)) return depth;
+      if (this.isHole(fluid, nx, y - this.side(y), nz)) return depth;
       if (depth < this.slopeFindDistance(fluid)) {
         const d = this.slopeDistance(fluid, nx, y, nz, depth + 1, -dx, -dz);
         if (d < best) best = d;
@@ -923,14 +993,15 @@ export class World {
       if (nid === fluid) diff = own - this.fluidHeight(fluid, nx, y, nz);
       else if (nid === B.AIR || FLUID_WASHABLE.has(nid)) {
         // open neighbour: water runs toward it if it pours off a ledge there
-        if (this.fluidAt(nx, y - 1, nz) === fluid) diff = own - (this.fluidHeight(fluid, nx, y - 1, nz) - 8 / 9);
+        const dn = y - this.side(y);
+        if (this.fluidAt(nx, dn, nz) === fluid) diff = own - (this.fluidHeight(fluid, nx, dn, nz) - 8 / 9);
       }
       out.x += dx * diff; out.z += dz * diff;
     }
     const lvl = this.levelsFor(fluid).get(`${x},${y},${z}`);
     if (lvl !== undefined && lvl >= World.FALLING) {
       for (const [dx, dz] of World.DIRS) {
-        if (isSolid(this.fluidAt(x + dx, y, z + dz)) || isSolid(this.fluidAt(x + dx, y + 1, z + dz))) { out.y = -6; break; }
+        if (isSolid(this.fluidAt(x + dx, y, z + dz)) || isSolid(this.fluidAt(x + dx, y + this.side(y), z + dz))) { out.y = -6; break; }
       }
     }
     const len = Math.hypot(out.x, out.y, out.z);
@@ -1140,6 +1211,8 @@ export class World {
       for (let i = 0; i < n; i++) {
         const w = new Worker(new URL('./gen-worker.ts', import.meta.url), { type: 'module' });
         w.postMessage({ type: 'init', seed: this.seed, genV: this.generator.genV });
+        if (this.generator.echo) w.postMessage({ type: 'echo', plan: this.generator.echo });
+        if (this.generator.nether instanceof LandGen) w.postMessage({ type: 'body', body: this.generator.nether.body });
         w.onmessage = (e: MessageEvent) => { if (e.data?.type === 'done') this.onGenDone(e.data.res as GenResult); };
         w.onerror = () => this.dropGenWorkers();
         pool.push(w);
@@ -1158,7 +1231,7 @@ export class World {
       const s = this.spareFlight.get(`${dim}|${chunkKey(cx, cz)}`);
       if (s !== undefined) { this.spareFlight.delete(`${dim}|${chunkKey(cx, cz)}`); return s; }
     }
-    pool[this.genRR++ % pool.length].postMessage({ type: 'job', job: { id, cx, cz, dim } });
+    pool[this.genRR++ % pool.length].postMessage({ type: 'job', job: { id, cx, cz, dim, rift: this.generator.rift } });
     return id;
   }
 
@@ -1202,6 +1275,7 @@ export class World {
   private installGenerated(res: GenResult): Chunk {
     const chunk = new Chunk(res.cx, res.cz, res.data);
     chunk.heightmap = res.heightmap;
+    chunk.lid = lidsOf(this.generator, res.cx, res.cz);
     for (const t of res.torches) chunk.torches.add(t);
     for (const t of res.glowers) chunk.glowers.add(t);
     chunk.tint = res.tint;
@@ -1265,6 +1339,57 @@ export class World {
       this.spareFlight.set(sk, this.postGen(pool, cx, cz, dim, true));
     }
   }
+
+  /** What beaten rifts add to the land changed (src/echoes): the workers hear of
+   *  it, and what they were still making is made anew. */
+  setEcho(plan: EchoPlan | null): void {
+    this.generator.echo = plan;
+    if (this.genWorkers) for (const w of this.genWorkers) w.postMessage({ type: 'echo', plan });
+    this.dropSpares();
+    for (const key of this.genInFlight.keys()) this.queued.delete(key);
+    for (const r of this.arrived) this.queued.delete(chunkKey(r.cx, r.cz));
+    this.genInFlight.clear(); this.arrived.length = 0;
+    this.rescan = true;
+  }
+  /** How the parts of the Nether are now (nether/wood.ts, cliffs.ts): the workers hear
+   *  of it. Land that is there already is mended in place, or with `anew` made again. */
+  setBody(b: Partial<Body>, anew = false): void {
+    const land = this.generator.nether;
+    if (!(land instanceof LandGen)) return;
+    land.body = { ...land.body, ...b };
+    if (this.genWorkers) for (const w of this.genWorkers) w.postMessage({ type: 'body', body: land.body });
+    this.dropSpares();
+    if (this.dimension !== 'nether') return;
+    for (const key of this.genInFlight.keys()) this.queued.delete(key);
+    for (const r of this.arrived) this.queued.delete(chunkKey(r.cx, r.cz));
+    this.genInFlight.clear(); this.arrived.length = 0;
+    this.rescan = true;
+    if (!anew) return;
+    this.stashModified();
+    for (const c of this.chunks.values()) { this.forgetFlow(c); this.onChunkRemoved(c.key); }
+    this.chunks.clear();
+    this.grid.fill(undefined); this.gridClash = false;
+    this.cacheCx = NaN; this.cacheChunk = undefined;
+    this.dirtySet.clear(); this.queued.clear(); this.genQueue.length = 0;
+    this.clearFluidQueues();
+  }
+  /** Draw into a chunk that is there already, without it counting as changed. */
+  redraw(cx: number, cz: number, draw: (c: Chunk) => void): void {
+    const c = this.getChunk(cx, cz);
+    if (!c?.ready) return;
+    draw(c);
+    this.generator.drainStates(this);
+    c.lid = lidsOf(this.generator, cx, cz);
+    c.version = nextChunkVersion();
+    c.computeHeightmap(); c.scanTorches();
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) this.markDirty(cx + dx, cz + dz);
+  }
+
+  /** Cells of the land that are something else for a while (echoes/midnight.ts):
+   *  a save gets them as they were. */
+  lent: Lent | null = null;
+  /** The facings a save gets. */
+  facingsToSave(dim: Dimension): Map<string, number> { return (dim === 'overworld' ? this.lent?.metas(this.dimData.overworld.bedFacings) : null) ?? this.dimData[dim].bedFacings; }
 
   /** Forget chunks made ahead for a jump that isn't coming. */
   dropSpares(): void { this.spares.clear(); this.spareWant.length = 0; this.spareFlight.clear(); }
@@ -1333,7 +1458,7 @@ export class World {
    *  still right. */
   private stash(c: Chunk): boolean {
     if (!c.modified || c.stashed === c.version) return false;
-    this.savedChunks.set(c.key, rleEncode(c.data));
+    this.savedChunks.set(c.key, rleEncode(this.lent?.data(c) ?? c.data));
     c.stashed = c.version;
     return true;
   }

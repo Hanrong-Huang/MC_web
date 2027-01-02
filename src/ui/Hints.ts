@@ -11,7 +11,7 @@ import { m, put, type Msg } from '../i18n';
 import { el } from './dom';
 import { HintPlan, type Step } from './hintPlan';
 import { hudStack } from './hudStack';
-import { icon } from './icons';
+import { sketch } from './skin';
 import { touchUI } from './TouchControls';
 
 /** What the hints look at, sampled about twice a second. */
@@ -30,6 +30,8 @@ export interface HintView {
   ctrl: boolean;
   /** something that means you harm is close */
   foe: boolean;
+  /** a flag is up on the map of this world */
+  flag: boolean;
 }
 
 // (a new name: under the old one a hint counted as seen the moment it appeared)
@@ -44,24 +46,25 @@ const HINTS: Hint[] = [
   { id: 'ctrl', when: (v) => v.ctrl && !touchUI(), hold: 12, text: () => (canLockKeys() ? m('Press {forward} twice to sprint. For Ctrl, press F11 first: in a window Ctrl + W closes the page.', { forward: k('forward') })
     : m('Press {forward} twice to sprint. Careful with Ctrl: Ctrl + W closes the page.', { forward: k('forward') })) },
   { id: 'fight', when: (v) => v.foe, hold: 9, text: (t) => m(t ? 'A monster! Hold your finger on it to keep hitting. A blow while you fall hits harder.' : 'A monster! Hold the left button to keep hitting. A blow while you fall hits harder.') },
+  { id: 'way', when: (v) => v.flag, until: (v) => !v.flag, hold: 11, text: (t) => (t ? m('The small lights lead to your flag. The lamp button shows them again.') : m('The small lights lead to your flag. {key} shows them again.', { key: k('tip') })) },
   { id: 'ride-boat', when: (v) => v.riding === 'boat', hold: 7, text: (t) => (t ? m('Push the stick forward to row and sideways to steer. The sneak button gets you out.')
     : m('{forward} rows, {left} and {right} steer, {sneak} gets you out.', { forward: k('forward'), left: k('left'), right: k('right'), sneak: k('sneak') })) },
   { id: 'ride-buck', when: (v) => v.riding === 'horse', hold: 7, text: () => m('A wild horse may throw you. Keep getting on until hearts appear, then it is yours to saddle.') },
   { id: 'fish', when: (v) => v.bobber, until: (v) => !v.bobber || v.bite, hold: 9, text: (t) => m(t ? 'Watch the float. When it dips under, tap to reel in.' : 'Watch the float. When it dips under, right-click to reel in.') },
   { id: 'wrong-tool', when: (v) => !!v.wrongTool, hold: 5, text: () => m('This block needs a better pickaxe. It will break, but give you nothing.') },
-  { id: 'wood', when: (v) => v.survival && !v.veteran && v.t > 3 && v.logs + v.planks + v.table === 0 && !v.pick, until: (v) => v.logs > 0, hold: 20, text: (t) => m(t ? 'Find a tree. Hold your finger on its trunk to chop wood.' : 'Find a tree. Look at its trunk and hold the left button to chop wood.') },
-  { id: 'planks', when: (v) => v.survival && !v.veteran && v.logs >= 2 && v.planks === 0 && v.table === 0 && !v.pick, until: (v) => v.planks > 0 || v.table > 0, hold: 16, text: (t) => (t ? m('Tap the bag and turn logs into planks, then four planks into a crafting table.')
+  { id: 'wood', when: (v) => v.survival && !v.nether && !v.veteran && v.t > 3 && v.logs + v.planks + v.table === 0 && !v.pick, until: (v) => v.logs > 0, hold: 20, text: (t) => m(t ? 'Find a tree. Hold your finger on its trunk to chop wood.' : 'Find a tree. Look at its trunk and hold the left button to chop wood.') },
+  { id: 'planks', when: (v) => v.survival && !v.nether && !v.veteran && v.logs >= 2 && v.planks === 0 && v.table === 0 && !v.pick, until: (v) => v.planks > 0 || v.table > 0, hold: 16, text: (t) => (t ? m('Tap the bag and turn logs into planks, then four planks into a crafting table.')
     : m('Press {key} and turn logs into planks, then four planks into a crafting table.', { key: k('inventory') })) },
-  { id: 'table', when: (v) => v.survival && !v.veteran && v.table > 0 && !v.pick, until: (v) => v.table === 0 || v.pick, hold: 14, text: (t) => m(t ? 'Hold the crafting table and tap the ground to place it. Tap it to make a wooden pickaxe.' : 'Hold the crafting table and right-click the ground to place it. Right-click it to make a wooden pickaxe.') },
-  { id: 'stone', when: (v) => v.survival && !v.veteran && v.pick && v.stone < 3, until: (v) => v.stone >= 3, hold: 12, text: () => m('With a pickaxe you can dig stone for better tools. Black dots in the rock are coal, for torches.') },
+  { id: 'table', when: (v) => v.survival && !v.nether && !v.veteran && v.table > 0 && !v.pick, until: (v) => v.table === 0 || v.pick, hold: 14, text: (t) => m(t ? 'Hold the crafting table and tap the ground to place it. Tap it to make a wooden pickaxe.' : 'Hold the crafting table and right-click the ground to place it. Right-click it to make a wooden pickaxe.') },
+  { id: 'stone', when: (v) => v.survival && !v.nether && !v.veteran && v.pick && v.stone < 3, until: (v) => v.stone >= 3, hold: 12, text: () => m('With a pickaxe you can dig stone for better tools. Black dots in the rock are coal, for torches.') },
   { id: 'dusk', when: (v) => v.survival && !v.nether && v.day <= 2 && v.dayTime > 0.44 && v.dayTime < 0.56 && !v.bed, hold: 12, text: () => m('Night is coming, and monsters with it. Shut yourself in, and light torches: they keep monsters from appearing.') },
   { id: 'eat', when: (v) => v.survival && v.food && v.hunger <= 14, until: (v) => v.hunger > 14, hold: 10, text: (t) => m(t ? 'You are getting hungry. Hold food in your hand and press and hold on the screen until it is eaten.' : 'You are getting hungry. Hold food in your hand and hold the right button until it is eaten.') },
   { id: 'starving', when: (v) => v.survival && !v.food && v.hunger <= 8, hold: 10, text: () => m('You need food. Hunt animals, pick berries, fish, or look for apples in oak leaves. A full bar also heals you.') },
   { id: 'furnace', when: (v) => v.survival && v.ore && v.furnace === 0, until: (v) => v.furnace > 0, hold: 10, text: () => m('Raw ore has to be smelted. Eight cobblestone make a furnace; coal, logs or planks fire it.') },
   { id: 'died', when: (v) => v.died, hold: 10, text: () => m('Your things lie where you fell and vanish five minutes after you get near. A bed sets where you wake up.') },
   { id: 'glide', when: (v) => v.gliderWorn, hold: 8, text: (t) => (t ? m('Jump off something high and tap jump again while falling to spread the glider.') : m('Jump off something high and press {jump} again while falling to spread the glider.', { jump: k('jump') })) },
-  { id: 'catcher', when: (v) => v.catcher, hold: 9, text: (t) => m(t ? 'Tap with the Mob Catcher in hand to throw it at a monster. A hit catches it.' : 'Right-click with the Mob Catcher in hand to throw it at a monster. A hit catches it.') },
-  { id: 'caught', when: (v) => v.caught, hold: 9, text: (t) => m(t ? 'There is a monster in that orb. Tap to let it out: it will fight for you.' : 'There is a monster in that orb. Right-click to let it out: it will fight for you.') },
+  { id: 'catcher', when: (v) => v.catcher, hold: 10, text: (t) => m(t ? 'Tap with the Rift Orb in hand to throw it at a monster. Fight it first: the smaller the ring at its feet, the better the chance.' : 'Right-click with the Rift Orb in hand to throw it at a monster. Fight it first: the smaller the ring at its feet, the better the chance.') },
+  { id: 'caught', when: (v) => v.caught, hold: 9, text: () => m('Your pets are on the pet page: open the bag and press the paw. Up to three come along, and they level up by fighting beside you.') },
   { id: 'pet', when: (v) => v.pets, hold: 8, text: (t) => m(t ? 'Tap your companion to make it stay or follow. Its favourite food heals it.' : 'Right-click your companion to make it stay or follow. Its favourite food heals it.') },
   { id: 'creative', when: (v) => !v.survival && v.playing && v.t > 2, hold: 9, text: (t) => (t ? m('Tap jump twice to fly. The bag holds every block there is.') : m('Press {jump} twice to fly. {key} opens every block there is.', { jump: k('jump'), key: k('inventory') })) },
 ];
@@ -79,6 +82,7 @@ function load(): string[] {
 
 export class Hints {
   private box: HTMLElement;
+  private pic: HTMLCanvasElement;
   private text: HTMLElement;
   private foot: HTMLElement;
   private plan: HintPlan<HintView, Hint>;
@@ -88,7 +92,7 @@ export class Hints {
   constructor(root: HTMLElement, private audio?: { ui(k: 'toggleOn'): void }) {
     this.box = el('div', 'hint-card mc-panel hidden', hudStack(root, 'mid'));
     this.box.setAttribute('role', 'status');
-    this.box.appendChild(icon('tip', 0, 'hint-ico'));
+    this.pic = sketch('note'); this.box.appendChild(this.pic);
     const col = el('div', 'hint-col', this.box);
     this.text = el('div', 'hint-text', col);
     this.foot = el('div', 'hint-foot', col);
@@ -119,6 +123,7 @@ export class Hints {
     this.box.classList.toggle('hidden', !h);
     if (!h) return;
     const touch = touchUI(), key = bindingFor('tip');
+    const pic = sketch(h.id); this.pic.replaceWith(pic); this.pic = pic;
     put(this.text, h.text(touch));
     this.foot.classList.toggle('hidden', touch || !key);
     if (key) put(this.foot, '{key} hides this and brings it back', { key: keyMsg(key) });

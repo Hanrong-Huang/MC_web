@@ -809,30 +809,28 @@ export abstract class Foley extends MobVoices {
   protected netherSfx(e: Ev, name: SfxName): void {
     switch (name) {
       case 'portalTravel': {
-        // the vanilla travel "vwoooom": a huge swept whoosh over a falling drone,
-        // with glassy shimmer on top
-        this.nz(e, { dur: 2.6, vol: 0.5, color: 'pink', type: 'bandpass', f: 180, f1: 2600, q: 1.4, attack: 0.9 });
-        this.nz(e, { at: 0.6, dur: 2.2, vol: 0.32, color: 'brown', type: 'lowpass', f: 900, f1: 120, attack: 0.3 });
-        for (const [f, d] of [[110, 0], [164.8, 7], [220.5, -9]] as [number, number][]) {
-          this.tn(e, { dur: 2.8, f: f * 1.5, f1: f * 0.6, glide: 2.6, vol: 0.09, type: 'sawtooth', detune: d, attack: 0.5, lp: 700 });
-        }
-        for (let i = 0; i < 6; i++) this.fm(e, { at: 0.3 + i * 0.22, f: rand(900, 1700), ratio: 2.76, index: 0.8, dur: 1.2, vol: 0.03 });
+        // drawn through the flue: a rush of air that rises, tips over and falls away,
+        // stones humming low as you pass them, sparks ticking off the walls
+        this.nz(e, { dur: 2.4, vol: 0.5, color: 'pink', type: 'bandpass', f: 180, f1: 1900, q: 1.1, attack: 0.8 });
+        this.nz(e, { at: 0.6, dur: 2.1, vol: 0.36, color: 'brown', type: 'lowpass', f: 900, f1: 120, attack: 0.3 });
+        for (const [f, d] of [[73.4, 0], [110, 5]] as [number, number][]) this.tn(e, { at: 0.2, dur: 2.4, f, f1: f * 0.75, glide: 2.2, vol: 0.1, type: 'triangle', detune: d, attack: 0.6, lp: 420 });
+        this.nz(e, { at: 0.3, dur: 1.6, vol: 0.12, type: 'highpass', f: 2600, curve: this.grains(22, 0.9, 1.4) });
         this.duck(0.5, 1.5, 2.5);
         break;
       }
       case 'portalLight': {
-        // a whoomph as the sheet catches, then a rising shimmer that settles into the hum
-        this.nz(e, { dur: 0.7, vol: 0.4, color: 'brown', type: 'lowpass', f: 250, f1: 1200, attack: 0.05 });
-        this.nz(e, { at: 0.05, dur: 1.6, vol: 0.14, color: 'pink', type: 'bandpass', f: 600, f1: 3200, q: 2, attack: 0.3 });
-        [0, 4, 7, 11, 14].forEach((s, i) => this.fm(e, { at: 0.15 + i * 0.09, f: 311 * Math.pow(2, s / 12), ratio: 3.01, index: 0.9, dur: 1.6, vol: 0.05 }));
-        this.tn(e, { at: 0.1, dur: 2.2, f: 55, vol: 0.12, type: 'sawtooth', attack: 0.4, lp: 300 });
+        // the coals catch: a whoomph, straw crackling, then the draught takes hold
+        this.nz(e, { dur: 0.8, vol: 0.5, color: 'brown', type: 'lowpass', f: 220, f1: 1100, attack: 0.05 });
+        this.nz(e, { at: 0.05, dur: 1.1, vol: 0.2, type: 'highpass', f: 2200, curve: this.grains(26, 0.9, 1.2) });
+        this.nz(e, { at: 0.5, dur: 1.8, vol: 0.2, color: 'pink', type: 'bandpass', f: 900, f1: 260, q: 1.4, attack: 0.5 });
+        this.tn(e, { at: 0.1, dur: 1.8, f: 73.4, vol: 0.1, type: 'triangle', attack: 0.3, lp: 300 });
         break;
       }
       case 'portalFizz': {
-        // the sheet winks out: a glassy shatter falling away
-        this.nz(e, { dur: 0.5, vol: 0.35, type: 'highpass', f: 2400, curve: this.grains(14, 0.95, 1.1) });
-        for (let i = 0; i < 4; i++) this.fm(e, { at: i * 0.05, f: rand(1200, 2400), ratio: 1.41, index: 1.2, dur: 0.5, vol: 0.05 });
-        this.tn(e, { dur: 0.9, f: 220, f1: 55, vol: 0.12, type: 'triangle', attack: 0.01 });
+        // the fire goes out: a hiss, coals tumbling, a last breath up the flue
+        this.nz(e, { dur: 0.9, vol: 0.3, type: 'highpass', f: 3000, attack: 0.02 });
+        this.nz(e, { dur: 0.6, vol: 0.3, color: 'brown', type: 'lowpass', f: 500, curve: this.grains(10, 0.95, 1.1) });
+        this.tn(e, { dur: 0.8, f: 150, f1: 55, vol: 0.1, type: 'triangle', attack: 0.02 });
         break;
       }
       case 'anchorCharge': {

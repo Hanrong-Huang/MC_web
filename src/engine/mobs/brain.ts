@@ -5,6 +5,7 @@
 // in at a few points and keeps the shared parts (ground walking, combat,
 // taming, breeding, the network).
 
+import type { NightHunt } from './night';
 import type { World } from '../World';
 import type { AudioEngine } from '../Audio';
 import type { Player } from '../Player';
@@ -12,6 +13,8 @@ import type { Entity, MobKind, PlayerLike } from '../EntityManager';
 import { B, allDefs, def, hasDef, registryId } from '../Blocks';
 import { moveEntity, type MoveResult } from '../Physics';
 import { SEA_LEVEL } from '../WorldGenerator';
+import { TideFolk, isTideKind } from '../nether/folk';
+import { FoodWeb } from './web/Web';
 import { waterFX } from '../WaterFX';
 import { particles } from '../gfx/Particles';
 import {
@@ -38,6 +41,7 @@ export interface Host {
   isPet(e: Entity): boolean;
   isLureFood(kind: MobKind, held: number): boolean;
   netApplying: boolean;
+  hunt: NightHunt;
 }
 
 const { sin, cos, abs, max, min, floor, random, hypot, atan2 } = Math;
@@ -110,7 +114,11 @@ const TURN = [0.7, -0.7, 1.4, -1.4, 2.2, -2.2, PI];
 export class MobBrain {
   /** fewer animals on phones */
   private scale = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 0.65 : 1;
-  constructor(private h: Host) {}
+  /** the creatures of the tide lands have a mind of their own (nether/folk.ts) */
+  readonly tide: TideFolk;
+  /** who eats whom, and whose fright starts whose */
+  readonly web: FoodWeb;
+  constructor(private h: Host) { this.web = new FoodWeb(h, this); this.tide = new TideFolk(h, this.web.shore); }
 
   // --- water helpers ------------------------------------------------------------------
 
@@ -131,6 +139,7 @@ export class MobBrain {
 
   /** Drive a mob that doesn't walk. False = the shared ground code moves it. */
   update(e: Entity, dt: number, p: PlayerLike): boolean {
+    if (isTideKind(e.kind)) return this.tide.update(e, dt, p);
     const x = e.mx;
     if (e.box.h > 0 && !e.limbs?.rig) return false;
     x.actT -= dt;
@@ -153,6 +162,9 @@ export class MobBrain {
         return true;
       case 'parrot': this.flyParrot(e, dt, p); return true;
       case 'bee': this.flyBee(e, dt, p); return true;
+      case 'fox':
+        x.wet = this.isWet(e);
+        return this.web.drive(e, dt, p);
       default:
         x.wet = this.isWet(e);
         return false;
@@ -246,7 +258,7 @@ export class MobBrain {
     if ((e.kind === 'dolphin' || flee) && random() < dt * 5) waterFX.bubbles(e.pos.x, e.pos.y + e.box.h, e.pos.z, 1);
     // a jellyfish brushes you with its stingers
     if (e.kind === 'jellyfish' && e.attackCooldown <= 0 && !p.dead && p.mode === 'survival' &&
-      hypot(p.pos.x - e.pos.x, p.pos.z - e.pos.z) < 0.85 && p.pos.y + 1.8 > e.pos.y - 0.7 && p.pos.y < e.pos.y + e.box.h) {
+      hypot(p.pos.x - e.pos.x, p.pos.z - e.pos.z) < 0.85 && p.pos.y + p.box.h > e.pos.y - 0.7 && p.pos.y < e.pos.y + e.box.h) {
       e.attackCooldown = 1.6;
       p.damage(1, e, 'Stung by a Jellyfish');
     }
@@ -394,10 +406,7 @@ export class MobBrain {
       const near = d < 0.75 ? 0 : 1;
       wx = dx / d * near; wz = dz / d * near; vy = max(-2, min(2, dy * 1.2));
       e.yaw = atan2(-dx, -dz);
-      if (e.attackCooldown <= 0 && d < 1.3 && abs(dy) < 2 && (foe || !p.dead)) {
-        e.attackCooldown = 1; e.swingT = 0.3;
-        if (foe) h.hurt(foe, 3, dx, dz, e); else if (p.mode === 'survival') { p.damage(3, e, 'Dragged under by a Drowned'); p.applyKnockback(dx, dz, 3); }
-      }
+      if ((foe || !p.dead) && h.hunt.swims(e, dt, dx, dy, dz, d)) { wx = 0; wz = 0; vy = 0; if (e.mx.move !== 'coil') e.yaw = atan2(-e.mx.lx, -e.mx.lz); }
     } else if (e.state === 'wander') { wx = -sin(e.yaw) * 0.5; wz = -cos(e.yaw) * 0.5; }
     const k = min(1, 4 * dt), sp = e.moveSpeed * 1.15;
     e.vel.x += (wx * sp - e.vel.x) * k; e.vel.z += (wz * sp - e.vel.z) * k; e.vel.y += (vy - e.vel.y) * k;
@@ -519,6 +528,7 @@ export class MobBrain {
   tick(e: Entity, isNight: boolean, d: number, p: PlayerLike): boolean {
     const kind = e.kind as string, x = e.mx;
     if (!e.limbs?.rig) return false;
+    if (isTideKind(kind)) return this.tide.tick(e, d);
     if (WATER_KINDS.has(kind)) {
       if (d > 56 && !e.tamed) { e.dead = true; return true; }
       if (e.state === 'flee' && e.stateTime <= 0) e.state = 'idle';
@@ -528,6 +538,7 @@ export class MobBrain {
       if (e.state === 'flee' && e.stateTime <= 0) e.state = 'idle';
       return true;
     }
+    if (this.web.leads(e)) return true;
     if (kind === 'stone_guardian') this.guard(e, p);
     else if (kind === 'gloomlure') this.stalk(e, p, isNight);
     if (NEW_STATS[kind as NewKind]?.hostile) return false;
@@ -542,7 +553,7 @@ export class MobBrain {
         x.act = '';
         e.state = 'flee'; e.stateTime = 1.4 + random() * 1.4;
         e.yaw = atan2(p.pos.x - e.pos.x, p.pos.z - e.pos.z) + (random() - 0.5) * 0.7;
-        if (kind === 'deer') this.startle(e);
+        if (kind === 'deer') { this.startle(e); this.web.alarm(e, p.pos.x, p.pos.z); }
         return false;
       }
     }
@@ -659,6 +670,7 @@ export class MobBrain {
 
   /** A blow landed: true when the mob fights back instead of fleeing. */
   onHurt(e: Entity, byPlayer: boolean): boolean {
+    if (isTideKind(e.kind)) return this.tide.onHurt(e, byPlayer);
     const kind = e.kind as string, x = e.mx;
     x.act = ''; x.hasGoal = false;
     if ((kind === 'squid' || kind === 'glow_squid') && x.wet) {
@@ -715,7 +727,8 @@ export class MobBrain {
   }
 
   /** Right-click with something in hand. undefined = not ours to answer. */
-  interact(e: Entity, held: number): 'tamed' | 'saddle' | 'sit' | null | undefined {
+  interact(e: Entity, held: number): 'tamed' | 'saddle' | 'sit' | 'mount' | 'trade' | null | undefined {
+    if (isTideKind(e.kind)) return this.tide.interact(e);
     const kind = e.kind as string, h = this.h;
     if (COMPANIONS.has(kind) && !e.tamed && !e.baby && dietOf(kind)?.includes(held)) {
       e.mx.act = '';
@@ -736,6 +749,7 @@ export class MobBrain {
     return undefined;
   }
   interactLabel(e: Entity, held: number): Interaction | undefined {
+    if (isTideKind(e.kind)) return this.tide.label(e);
     const kind = e.kind as string;
     if (COMPANIONS.has(kind) && !e.tamed && !e.baby && dietOf(kind)?.includes(held)) return 'Tame';
     if (kind === 'bee' && e.sheared && held > 0 && held === idOf('glass_bottle') && idOf('honey_bottle') > 0) return 'Collect';
@@ -744,7 +758,7 @@ export class MobBrain {
   }
   /** Newcomers that must be befriended before they breed. */
   mustTame(kind: string): boolean { return COMPANIONS.has(kind); }
-  canEverBreed(kind: string): boolean { return !NO_BREED.has(kind); }
+  canEverBreed(kind: string): boolean { return !NO_BREED.has(kind) && !isTideKind(kind); }
   /** A gentle companion never joins a fight. */
   pacifist(e: Entity): boolean { return COMPANIONS.has(e.kind as string) && !COMPANION_FIGHTS.has(e.kind as string); }
 
@@ -783,6 +797,7 @@ export class MobBrain {
       if (n > 0) fish += n; else sea -= n;
     }
     if (land < 9 * S && random() < 0.45) this.landSpawn(isNight, air < 5 * S);
+    this.web.stock(isNight, land, 9 * S);
     // a stone guardian keeps watch over any peopled village
     const vs = w.generator.villageSpawns;
     if (villagers >= 3 && guards === 0 && vs.length) {
@@ -862,6 +877,27 @@ export class MobBrain {
       if (!flies && this.leafy(gx, gy - 1, gz)) continue;
       if (i > 0 && !flies && random() < 0.18) this.h.spawnBaby(kind as MobKind, gx + 0.5, gy, gz + 0.5);
       else this.h.spawnMob(kind as MobKind, gx + 0.5, gy + (kind === 'bee' ? 1.4 : 0), gz + 0.5, coat ?? undefined);
+    }
+  }
+
+  /** A few of one kind from beyond, on open ground (a fox or a rabbit missing from the web). */
+  bring(kind: 'rabbit' | 'fox' | 'deer', n: number): void {
+    const w = this.h.world, p = this.h.player!;
+    let [wx, wz] = this.column(17, 32);
+    // rabbits and deer like each other's company
+    const friend = kind === 'rabbit' ? 'deer' : kind === 'deer' ? 'rabbit' : '';
+    for (const o of this.h.mobList) if (o.kind === friend && !o.tamed && hypot(o.pos.x - p.pos.x, o.pos.z - p.pos.z) < 36) {
+      const a = random() * PI * 2, x = floor(o.pos.x + cos(a) * 9), z = floor(o.pos.z + sin(a) * 9);
+      if (hypot(x - p.pos.x, z - p.pos.z) > 18) { wx = x; wz = z; break; }
+    }
+    const y = this.roost(wx, wz);
+    if (y < 5 || y >= 160 || w.anyTorchNear(wx, y, wz, 9)) return;
+    const label = w.generator.biomeLabel(wx, wz);
+    for (let i = 0; i < n; i++) {
+      const gx = wx + (i ? floor((random() - 0.5) * 6) : 0), gz = wz + (i ? floor((random() - 0.5) * 6) : 0), gy = i ? this.roost(gx, gz) : y;
+      if (gy < 0 || abs(gy - y) > 3 || !w.isSolidAt(gx, gy - 1, gz) || !this.airy(gx, gy, gz, 2) || this.leafy(gx, gy - 1, gz)) continue;
+      const coat = kind === 'rabbit' ? (isSnowy(label) ? 1 : [0, 0, 4, 3][floor(random() * 4)]) : biomeCoat(kind, label, 0.5);
+      this.h.spawnMob(kind as MobKind, gx + 0.5, gy, gz + 0.5, coat ?? undefined);
     }
   }
 

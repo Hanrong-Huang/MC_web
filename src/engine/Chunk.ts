@@ -48,6 +48,9 @@ export class Chunk {
   version = nextChunkVersion();
   /** heightmap[z*16+x] = y of first free block above the highest non-air block */
   heightmap = new Uint8Array(CX * CZ);
+  /** columns under a floating island that lets daylight through: from this height
+   *  up nothing counts as a roof (0 = as ever). See src/echoes/plan.ts */
+  lid: Uint8Array | null = null;
   /** packed local indices of torch blocks (light sources) */
   torches = new Set<number>();
   /** packed local indices of full-block light emitters (glowstone, lit lamp) */
@@ -107,8 +110,8 @@ export class Chunk {
   }
 
   updateColumnHeight(x: number, z: number): void {
-    let y = CY - 1;
-    const colBase = x | (z << 4);
+    const colBase = x | (z << 4), lid = this.lid ? this.lid[colBase] : 0;
+    let y = lid ? lid - 1 : CY - 1;
     while (y >= 0 && lightTransparent(this.data[colBase | (y << 8)])) y--;
     this.heightmap[z * CX + x] = y + 1;
   }

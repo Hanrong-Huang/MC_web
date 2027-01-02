@@ -10,8 +10,12 @@ import type { Harmony, Rng, Tone } from './theory';
 export type Inst = 'piano' | 'felt' | 'epiano' | 'bell' | 'celesta' | 'pad' | 'bass' | 'drone'
   | 'harp' | 'musicbox' | 'flute' | 'ocarina' | 'strings' | 'cello' | 'tom'
   | 'guzheng' | 'xiao' | 'dizi' | 'fiddle' | 'pizz' | 'air'          // made from the harp, flute, violin and cello samples
+  | 'bangu' | 'daluo' | 'xiaoluo' | 'naobo'                           // and its drum and gongs (m: which stroke)
+  | 'zheng' | 'dongxiao' | 'qudi' | 'erhu'                            // the real ones, for the ink landscape alone
+  | 'lone' | 'bows' | 'pluck' | 'wine' | 'organ' | 'knock' | 'iron' | 'chain' | 'windbell' // the Inverted City's: one cello (bowed, short bows, plucked), rubbed glasses, a pipe organ; a hand on the cello's body, iron, chains, wind chimes
   | 'kalimba' | 'glass' | 'choir' | 'bowl' | 'horn' | 'shaker' | 'block' | 'frame'
   | 'clarinet' | 'oboe' | 'celli' | 'basses' | 'spic' | 'trem'           // the orchestra: full celli, contrabasses, short bows, tremolo
+  | 'brass' | 'chime' | 'tick' | 'anvil' | 'backbell'                    // trombones, tubular bells, a clock's wood, iron, a bell played backwards
   | 'timp' | 'roll' | 'bdrum' | 'gong' | 'swell' | 'bowed';               // timpani (and a roll), bass drum, tam-tam, cymbal swell, bowed cymbal
 
 /** What a note is for, so the desk can thin a piece out or fill it up while it
@@ -108,7 +112,7 @@ function parsed(sec: Section, meter: number): { ch: Harmony[]; lines: Map<string
   return c as { ch: Harmony[]; lines: Map<string, Tone[]> };
 }
 
-const SUSTAINED = new Set<Inst>(['clarinet', 'oboe', 'celli', 'basses', 'trem', 'flute', 'ocarina', 'strings', 'cello', 'xiao', 'dizi', 'fiddle', 'horn', 'choir', 'pad', 'air', 'glass']);
+const SUSTAINED = new Set<Inst>(['clarinet', 'oboe', 'celli', 'basses', 'trem', 'flute', 'ocarina', 'strings', 'cello', 'xiao', 'dizi', 'fiddle', 'dongxiao', 'qudi', 'erhu', 'horn', 'choir', 'pad', 'air', 'glass', 'lone', 'wine', 'organ']);
 const sustained = (i: Inst): boolean => SUSTAINED.has(i);
 /** nearest octave of a pitch class to a target */
 const near = (pc: number, to: number): number => to + ((mod12(pc - to) + 5) % 12) - 5;

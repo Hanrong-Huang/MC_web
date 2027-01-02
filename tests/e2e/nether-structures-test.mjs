@@ -8,7 +8,7 @@ import { createServer } from 'vite';
 const PORT = +(process.env.PORT ?? 5502);
 const DIR = process.env.SHOT_DIR ?? '.';
 const ONLY = (process.env.ONLY ?? '').split(','); // only take shots whose name contains one of these
-const server = await createServer({ root: process.cwd(), server: { port: PORT, watch: { ignored: ['**/.claude/**'] } } });
+const server = await createServer({ root: process.cwd(), server: { port: PORT, watch: { ignored: ['**/.*/**'] } } });
 await server.listen();
 const browser = await chromium.launch({
   channel: 'msedge', headless: true,

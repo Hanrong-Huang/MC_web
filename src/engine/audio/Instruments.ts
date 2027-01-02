@@ -29,27 +29,52 @@ export abstract class Instruments extends Synth {
       case 'epiano': this.epiano(at, f, n.v, n.d, to, pan); break;
       case 'bell': this.bell(at, f, n.v, n.d, to, pan, 3.5); break;
       case 'celesta': this.bell(at, f, n.v, n.d, to, pan, 4); break;
-      case 'pad': this.pad(at, f, n.v, n.d, to); break;
+      case 'pad': case 'organ': this.pad(at, f, n.v, n.d, to); break;
       case 'air': this.pad(at, f, n.v, n.d, to); break;
       case 'bass': this.bass(at, f, n.v, n.d, to); break;
       case 'drone': this.drone(at, f, n.v, n.d, to); break;
-      case 'harp': this.harp(at, f, n.v, n.d, to, pan); break;
+      case 'harp': case 'zheng': this.harp(at, f, n.v, n.d, to, pan); break;
       case 'guzheng': this.harp(at, f, n.v, n.d, to, pan); break;
-      case 'pizz': this.harp(at, f, n.v, 0.05, to, pan); break;
+      case 'pizz': case 'pluck': this.harp(at, f, n.v, 0.05, to, pan); break;
       case 'musicbox': this.musicbox(at, f, n.v, to, pan); break;
-      case 'flute': case 'dizi': this.flute(at, f, n.v, n.d, to, pan, false); break;
-      case 'ocarina': case 'xiao': this.flute(at, f, n.v, n.d, to, pan, true); break;
+      case 'flute': case 'dizi': case 'qudi': this.flute(at, f, n.v, n.d, to, pan, false); break;
+      case 'ocarina': case 'xiao': case 'dongxiao': this.flute(at, f, n.v, n.d, to, pan, true); break;
       case 'strings': this.strings(at, f, n.v, n.d, to, pan); break;
-      case 'fiddle': this.strings(at, f, n.v * 1.8, n.d, to, pan); break;
-      case 'cello': this.cello(at, f, n.v, n.d, to, pan); break;
+      case 'fiddle': case 'erhu': this.strings(at, f, n.v * 1.8, n.d, to, pan); break;
+      case 'cello': case 'lone': case 'bows': this.cello(at, f, n.v, n.d, to, pan); break;
       case 'tom': this.tom(at, f, n.v, to); break;
       case 'kalimba': this.kalimba(at, f, n.v, to, pan); break;
-      case 'glass': this.glass(at, f, n.v, n.d, to, pan); break;
+      case 'glass': case 'wine': this.glass(at, f, n.v, n.d, to, pan); break;
       case 'choir': this.choir(at, f, n.v, n.d, to, pan); break;
       case 'bowl': this.bowl(at, f, n.v, to, pan); break;
       case 'horn': this.horn(at, f, n.v, n.d, to, pan); break;
+      case 'brass': this.horn(at, f, n.v * 1.2, Math.min(n.d, 0.5), to, pan); break;
+      case 'chime': this.bell(at, f, n.v, n.d + 2, to, pan, 2.76); break;
+      case 'tick': this.perc('block', at, f / 2, n.v, to, pan); break;
+      case 'bangu': this.perc('block', at, 900, n.v, to, pan); break;
+      case 'knock': this.perc('frame', at, f, n.v, to, pan); break;
+      case 'iron': case 'chain': this.anvil(at, n.v * 0.5, to, pan); break;
+      case 'anvil': this.anvil(at, n.v, to, pan); break;
+      case 'backbell': this.backbell(at, f, n.v, n.d, to, pan); break;
       case 'shaker': case 'block': case 'frame': this.perc(n.i, at, f, n.v, to, pan); break;
     }
+  }
+
+  /** A bell heard backwards: it gathers out of nothing and stops as it is struck. */
+  private backbell(at: number, f: number, v: number, dur: number, to: AudioNode, pan: number): void {
+    const e = this.open('music', 1, { at, to, pan });
+    if (!e) return;
+    const d = clamp(dur, 0.2, 2.4);
+    for (const [m, vv] of [[1, 0.13], [2.01, 0.03], [3.5, 0.018]]) this.tn(e, { dur: d + 0.05, f: f * m, vol: vv * v, attack: d });
+    this.nz(e, { at: d - 0.01, dur: 0.02, vol: 0.03 * v, color: 'pink', type: 'bandpass', f: Math.min(5000, f * 3), q: 1.5 });
+  }
+
+  /** Iron on iron. */
+  private anvil(at: number, v: number, to: AudioNode, pan: number): void {
+    const e = this.open('music', 1, { at, to, pan });
+    if (!e) return;
+    for (const [f, vv, d] of [[1244, 0.07, 0.5], [2904, 0.05, 0.4], [3827, 0.03, 0.3], [5803, 0.03, 0.22]]) this.tn(e, { dur: d, f, vol: vv * v, attack: 0.001 });
+    this.nz(e, { dur: 0.03, vol: 0.12 * v, type: 'bandpass', f: 3200, q: 0.8 });
   }
 
   /** Thumb piano: a soft round tine with a quick wooden tick. */

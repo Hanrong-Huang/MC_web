@@ -35,6 +35,10 @@ export class Limits {
   readonly fx = new Bucket(40, 8);
   readonly hits = new Bucket(60, 20);
   readonly takes = new Bucket(120, 30);
+  /** characters told to friends in a rift */
+  readonly rift = new Bucket(400_000, 60_000);
+  /** characters of the player's homes */
+  readonly lands = new Bucket(3_000_000, 120_000);
   readonly secrets = new Bucket(6, 0.2);
 }
 

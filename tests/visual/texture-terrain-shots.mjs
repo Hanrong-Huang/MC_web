@@ -11,7 +11,7 @@ const PORT = +(process.env.PORT ?? 5431);
 const DIR = process.env.SHOT_DIR ?? '.';
 const SEED = process.env.SEED ?? '424242';
 fs.mkdirSync(DIR, { recursive: true });
-const server = await createServer({ root: process.cwd(), server: { port: PORT, strictPort: true, watch: { ignored: ['**/.claude/**'] } } });
+const server = await createServer({ root: process.cwd(), server: { port: PORT, strictPort: true, watch: { ignored: ['**/.*/**'] } } });
 await server.listen();
 const browser = await chromium.launch({
   channel: 'msedge', headless: true,

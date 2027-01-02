@@ -101,3 +101,36 @@ export function voronoi(seed: number, n: number, jitter = 1): Int16Array {
   return out;
 }
 export const cellAt = (v: Int16Array, x: number, y: number): number => v[((y & 15) * TILE) + (x & 15)];
+
+/** Paint rows + palette into a Px ('.' / ' ' / unknown chars stay clear). */
+export function spritePx(rows: string[], colors: Record<string, string>, into = new Px()): Px {
+  for (let y = 0; y < rows.length; y++) {
+    for (let x = 0; x < rows[y].length; x++) {
+      const col = colors[rows[y][x]];
+      if (col) into.set(x, y, col);
+    }
+  }
+  return into;
+}
+
+/**
+ * The outline of an item: every clear pixel touching paint (4-way) takes
+ * a deep shade of the paint it borders, so outlines keep the item's hue
+ * (dark teal round diamond, dark brown round wood) instead of flat black.
+ */
+export function outlinePx(p: Px, k = 0.3): Px {
+  const src = p.copy();
+  for (let y = 0; y < TILE; y++) {
+    for (let x = 0; x < TILE; x++) {
+      if (src.a(x, y) > 0) continue;
+      let r = 0, g = 0, b = 0, n = 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx > 15 || ny > 15 || src.a(nx, ny) === 0) continue;
+        const c = src.get(nx, ny); r += c[0]; g += c[1]; b += c[2]; n++;
+      }
+      if (n) p.set(x, y, [r / n * k, g / n * k, b / n * k]);
+    }
+  }
+  return p;
+}

@@ -1,0 +1,49 @@
+/* the people of the rifts: their words, their wares, the buttons you carry */
+.folk-bark { position: absolute; left: 0; top: 0; z-index: 22; pointer-events: none; opacity: 0; transition: opacity 0.2s; margin: 0; width: max-content; max-width: min(300px, 70vw); display: flex; flex-direction: column; align-items: center; gap: 4px; translate: -50% -100%; }
+.folk-bark.show { opacity: 1; }
+.folk-bark-text { background: rgba(250, 244, 230, 0.95); color: #2c231c; border: 2px solid #3a2a20; padding: 4px 9px; font-size: 15px; line-height: 1.4; text-align: center; text-wrap: balance; box-shadow: 0 2px 0 rgba(30, 14, 8, 0.35); }
+.folk-chip { background: rgba(32, 21, 15, 0.86); color: #ffe6b8; border: 1px solid rgba(255, 214, 150, 0.45); padding: 1px 8px; font-size: 13px; line-height: 1.5; }
+.folk-chip.tap { pointer-events: auto; cursor: pointer; touch-action: none; position: relative; padding: 5px 16px; font-size: 15px; border-color: rgba(255, 214, 150, 0.7); }
+.folk-chip.tap::after { content: ''; position: absolute; inset: -8px -10px; } /* (44 px for a finger) */
+.folk-chip.tap.down { background: #6b4a2c; }
+.folk-bark:not(.show) .folk-chip { pointer-events: none; }
+.folk-box { position: absolute; z-index: 23; left: 50%; bottom: calc(104px * var(--gui, 1) + var(--sb, 0px)); transform: translate(-50%, 8px); width: min(600px, calc(100vw - 32px)); padding: 10px 16px 12px; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.16s, transform 0.16s, visibility 0s 0.16s; cursor: pointer; }
+.folk-box.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); pointer-events: auto; transition-delay: 0s; }
+.folk-name { font-size: 15px; color: #ffcf8a; margin-bottom: 3px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.folk-text { font-size: 17px; line-height: 1.5; min-height: 3em; color: #fff6e4; white-space: pre-line; }
+.folk-more { position: absolute; right: 14px; bottom: 8px; width: 0; height: 0; border: 6px solid transparent; border-top-color: #ffcf8a; border-bottom: 0; opacity: 0; }
+.folk-more.on { opacity: 1; animation: folkmore 0.9s ease-in-out infinite alternate; }
+@keyframes folkmore { from { transform: translateY(-3px); } to { transform: translateY(1px); } }
+.folk-over { z-index: 60; background: linear-gradient(rgba(16, 11, 8, 0) 20%, rgba(16, 11, 8, 0.55)); justify-content: flex-end; padding: calc(8px + var(--st, 0px)) calc(10px + var(--sr, 0px)) calc(14px + var(--sb, 0px)) calc(10px + var(--sl, 0px)); }
+.folk-panel { width: min(600px, 100%); max-height: 100%; overflow-y: auto; animation: pagein 0.16s ease both; }
+.folk-last { margin: 0 0 8px; font-size: 16px; line-height: 1.5; color: #fff6e4; }
+.folk-asks { display: flex; flex-direction: column; gap: 5px; counter-reset: n; }
+html:not(.touch-ui) .folk-asks .mc-btn { counter-increment: n; }
+html:not(.touch-ui) .folk-asks .mc-btn::before { content: counter(n); display: inline-block; min-width: 1.3em; opacity: 0.6; }
+.folk-asks .mc-btn { width: 100%; min-height: 42px; text-align: left; padding: 0 14px; }
+.folk-have, .folk-cost { display: inline-flex; align-items: center; gap: 5px; color: #fff3da; }
+.folk-have b, .folk-cost b { font-weight: normal; font-size: 16px; }
+.folk-button { image-rendering: pixelated; flex: none; }
+.folk-goods { display: flex; flex-direction: column; gap: 5px; margin-bottom: 8px; }
+.folk-good { display: flex; align-items: center; gap: 11px; min-height: 52px; padding: 5px 12px 5px 8px; text-align: left; font: inherit; color: #efe6d6; background: rgba(20, 15, 12, 0.35); border: 2px solid transparent; cursor: pointer; }
+.folk-good:hover:not(:disabled) { background: rgba(244, 234, 212, 0.13); }
+.folk-good:focus-visible { outline: 2px solid #fbe2a6; outline-offset: 1px; }
+.folk-good.poor .folk-cost { color: #ff9d86; } .folk-good.gone { opacity: 0.5; cursor: default; }
+.folk-pic { width: 36px; height: 36px; image-rendering: pixelated; flex: none; }
+.folk-what { flex: 1; } .folk-what b { display: block; font-weight: normal; font-size: 16px; color: #fff3da; } .folk-what b[data-n]::after { content: ' ' attr(data-n); color: #ffcf8a; }
+.folk-what small { font-size: 14px; line-height: 1.35; color: #d9cdb8; display: block; }
+.folk-cost i { font-style: normal; font-size: 14px; }
+.folk-purse { position: absolute; z-index: 21; left: 50%; bottom: calc(150px * var(--gui, 1) + var(--sb, 0px)); translate: calc(-50% - min(190px, 30vw)) 0; display: flex; align-items: center; gap: 6px; padding: 2px 9px 2px 5px; background: rgba(32, 21, 15, 0.72); color: #fff3da; opacity: 0; transition: opacity 0.35s; pointer-events: none; }
+.folk-purse.show { opacity: 1; } .folk-purse b { font-weight: normal; font-size: 16px; }
+.folk-purse.kick .folk-button { animation: folkkick 0.22s ease-out; }
+@keyframes folkkick { from { transform: scale(1.45) rotate(40deg); } to { transform: none; } }
+/* phones: between the thumbs, and out of their way when held upright */
+.touch-ui .folk-box { bottom: calc(76px * var(--gui, 1) + var(--sb, 0px)); width: min(480px, calc(100vw - 390px)); min-width: 300px; padding: 7px 12px 9px; }
+.touch-ui .folk-text { font-size: 15px; line-height: 1.4; min-height: 2.8em; }
+.touch-ui .folk-purse { left: calc(12px + var(--sl, 0px)); bottom: auto; top: calc(64px + var(--st, 0px)); translate: none; }
+@media (orientation: portrait) {
+  .touch-ui .folk-box { bottom: auto; top: calc(108px + var(--st, 0px)); width: calc(100vw - 20px); }
+  .touch-ui .folk-purse { top: calc(62px + var(--st, 0px)); }
+}
+@media (max-height: 430px) { .folk-panel { width: min(700px, 100%); } .folk-asks { display: grid; grid-template-columns: 1fr 1fr; } .folk-asks .mc-btn { min-height: 38px; } .folk-goods { display: grid; grid-template-columns: 1fr 1fr; } }
+@media (prefers-reduced-motion: reduce) { .folk-more.on, .folk-purse.kick .folk-button { animation: none; } }

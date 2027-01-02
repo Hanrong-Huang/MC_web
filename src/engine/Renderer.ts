@@ -5,12 +5,14 @@
 
 import * as THREE from 'three';
 import { Governor } from './Governor';
+import { flowLava, LAVA_UNIFORMS } from './gfx/Lava';
 import { materialMap } from './gfx/Materials';
 import { ALPHA_TEST, Atlas, extrudeSpriteGeometry, shapedItemGeometry, hasShapedItemModel, BLOCK_SPRITE_ICONS } from './Textures';
 import type { ChunkMeshData, GeoArrays } from './Mesher';
 import { ChunkCuller, type SectionRange } from './ChunkCuller';
 import { B, def, hasDef, spriteNameFor, I, CROSS_BLOCKS, TRAPDOOR_IDS } from './Blocks';
-import { buildOrbRig, disposeOrb, fitFigurine, ORB_GLOW, ORB_IDLE_GLOW, OrbRig } from './CatcherOrb';
+import { buildOrbRig, disposeOrb, fitFigurine, orbSkin, ORB_GLOW, ORB_IDLE_GLOW, OrbRig } from './CatcherOrb';
+import { isOrb } from './pets/items';
 import { MobModels } from './MobModels';
 import type { MobKind } from './EntityManager';
 import { ENV } from './gfx/Env';
@@ -145,7 +147,7 @@ export class Renderer {
   minAmbient = 0;
 
   // the shared light and air (gfx/Env) plus what only chunks and water use
-  private env = {
+  readonly env = {
     ...ENV,
     uTime: { value: 0 } as U<number>,
     uUnder: { value: 0 } as U<number>, // 1 while the eye is under water
@@ -420,7 +422,7 @@ export class Renderer {
     if (shadows) defs.SHADOWS = String(shadows);
     if (post) defs.POST = '';
     if (this.phone) defs.LITE = '';
-    for (const m of [this.opaqueMat, this.solidMat, this.waterMat]) { m.defines = { ...defs }; m.needsUpdate = true; }
+    for (const m of [this.opaqueMat, this.solidMat, this.waterMat, ...this.ownMats]) { m.defines = { ...defs }; m.needsUpdate = true; }
     this.opaqueMat.defines.NO_HOLES = '';
     if (materials) for (const m of [this.opaqueMat, this.solidMat]) m.defines!.MATERIALS = this.phone ? 1 : 2;
     setLitDefines(shadows, post, this.phone);
@@ -435,6 +437,11 @@ export class Renderer {
     this.rescale();
   }
   private fxReady = false;
+  /** materials of other modules that follow the same switches (POST, SHADOWS) */
+  private ownMats: THREE.ShaderMaterial[] = [];
+  addMaterial(m: THREE.ShaderMaterial): void { this.ownMats.push(m); m.defines = { ...this.solidMat.defines }; }
+  get atlasTexture(): THREE.Texture { return this.atlas.texture; }
+  get sheet(): Atlas { return this.atlas; }
   private materialsOn = false;
   private matMap = { value: null as THREE.Texture | null };
   private matGen = -1;
@@ -455,7 +462,7 @@ export class Renderer {
    *  that can turn up later), so nothing has to be built mid-game. */
   warm(extra: THREE.Object3D[]): void {
     this.shadows.warm(extra);
-    this.scene.add(...extra);
+    if (extra.length) this.scene.add(...extra);
     this.three.setRenderTarget(this.postOn ? this.post!.begin() : null);
     this.three.compile(this.scene, this.camera);
     this.three.compile(this.overlayScene, this.overlayCamera);
@@ -494,6 +501,7 @@ export class Renderer {
       uniforms: {
         ...this.env,
         map: { value: this.atlas.texture },
+        ...LAVA_UNIFORMS,
         uMatMap: this.matMap,
         uAlphaTest: { value: ALPHA_TEST },
         uFade: { value: 1 },
@@ -556,6 +564,9 @@ export class Renderer {
     this.viewNear = Math.max(20, d * 0.64);
     this.viewFar = Math.max(40, d - 14);
   }
+
+  /** How far you can see just now. */
+  get sight(): number { return this.viewFar; }
 
   // --- chunk meshes ---------------------------------------------------------
 
@@ -703,6 +714,7 @@ export class Renderer {
     const e = this.env, air = this.air, cam = this.camera.position;
     void camX; void camZ;
     this.refreshWaterTiles();
+    flowLava(Math.max(0, Math.min(0.1, elapsed - e.uTime.value)));
     e.uTime.value = elapsed;
     // torch light: warm with a subtle flicker
     const flick = 0.98 + 0.02 * Math.sin(elapsed * 9.3) + 0.012 * Math.sin(elapsed * 23.1 + 1.3);
@@ -775,6 +787,20 @@ export class Renderer {
     return light;
   }
 
+  /** The air of a place with a sky of its own (rifts), after updateEnvironment
+   *  has set the light for "no open sky". */
+  setAir(a: import('../rifts/run/Level').Air): void {
+    const e = this.env;
+    e.uFlatCol.value.copy(a.fog); e.uFlatTop.value.copy(a.top); e.uFlatLow.value.copy(a.low);
+    e.uSkyLight.value.copy(a.sky); e.uFillHigh.value.copy(a.sky); e.uFillLow.value.copy(a.sky).multiplyScalar(0.8);
+    e.uAmbient.value.copy(a.ambient);
+    e.uNetherGlow.value.w = 0; e.uHeat.value.x = 0;
+    e.uKeyCol.value.copy(a.key); e.uKeyDir.value.copy(a.dir);
+    this.fog.color.copy(a.fog);
+    this.viewNearOverride = a.open ? a.near : Math.min(a.near, this.viewNear); this.viewFarOverride = a.open ? a.far : Math.min(a.far, this.viewFar);
+    this.lightHand(this.tmpC.copy(a.ambient).add(a.sky));
+    this.daylight = 0.5;
+  }
   private viewNearOverride = -1;
   private viewFarOverride = -1;
 
@@ -924,7 +950,7 @@ export class Renderer {
       geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
       const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: this.atlas.texture, alphaTest: 0.35, vertexColors: true }));
       this.heldMesh = this.vanillaBlock(mesh);
-    } else if (id === I.MOB_CATCHER || id === I.MOB_CATCHER_FILLED) {
+    } else if (isOrb(id) || id === I.MOB_CATCHER_FILLED) {
       // the capture orb is a real little 3D ball (layered glass dome, metal
       // band, glowing button; a filled one shows its captive inside), not a
       // flat extruded card — it bobs and turns gently in the hand
@@ -955,7 +981,7 @@ export class Renderer {
       } else if (sprite) {
         // the bow keeps its idle sprite plus Minecraft's three pulling frames;
         // the draw pose swaps between them as the string comes back
-        const frames = ['bow', 'bow_pulling_0', 'bow_pulling_1', 'bow_pulling_2'];
+        const own = def(id).sprite!, frames = [own, `${own}_pulling_0`, `${own}_pulling_1`, `${own}_pulling_2`];
         this.bowGeos = frames.map((n) => extrudeSpriteGeometry(this.atlas.sprite(n) ?? sprite, 0.36));
         mesh = new THREE.Mesh(this.bowGeos[0], new THREE.MeshLambertMaterial({ vertexColors: true }));
       } else {
@@ -986,6 +1012,9 @@ export class Renderer {
   setHeldVisible(v: boolean): void {
     this.heldGroup.visible = v;
   }
+
+  /** Bring the hand up from below again. */
+  raiseHand(): void { this.raiseT = 0; }
 
   setBowCharge(charge: number): void {
     this.bowCharge = Math.max(0, Math.min(1, charge));
@@ -1254,7 +1283,8 @@ export class Renderer {
         fig = undefined; // unknown kind: an empty-looking but lit orb
       }
     }
-    const rig = buildOrbRig(R, mob ? (ORB_GLOW[mob] ?? ORB_IDLE_GLOW) : ORB_IDLE_GLOW, fig);
+    const skin = orbSkin(this.heldId);
+    const rig = buildOrbRig(R, mob ? (ORB_GLOW[mob] ?? ORB_IDLE_GLOW) : skin.glow, fig, skin);
     if (mob) {
       // the captive's colour glows up from the floor of the orb
       const c = new THREE.Color(ORB_GLOW[mob] ?? ORB_IDLE_GLOW);
@@ -1272,8 +1302,17 @@ export class Renderer {
 
   // --- frame ----------------------------------------------------------------
 
+  /** how far you see in lava (the old bone whale carries you with open eyes) */
+  lavaSight = 3;
+
   /** Draw the frame. `medium` is where the eye is: under water, in lava, or
    *  in air (a boolean `true` still means water, for older callers). */
+  /** A program is thrown away when the last thing drawn with it goes, and has to be built
+   *  again (a long frame) for the next of its kind: here they stay. */
+  private keepPrograms(): void {
+    for (const p of (this.three.info.programs ?? []) as unknown as { usedTimes: number; stays?: boolean }[]) if (!p.stays) { p.stays = true; p.usedTimes++; }
+  }
+
   render(medium: boolean | 'water' | 'lava' | 'air'): void {
     const e = this.env;
     if (this.minAmbient > 0) { // Night Vision: lift the dark floor (updateEnvironment resets it each frame)
@@ -1299,10 +1338,10 @@ export class Renderer {
       e.uFogP.value.w = 0.55;
     } else if (m === 'lava') {
       e.uSkyP.value.y = 1;
-      for (const u of [e.uFlatCol, e.uFlatTop, e.uFlatLow]) u.value.copy(LAVA_FOG);
+      for (const u of [e.uFlatCol, e.uFlatTop, e.uFlatLow]) u.value.copy(LAVA_FOG).multiplyScalar(this.lavaSight > 3 ? 0.5 : 1);
       e.uTintMul.value.setRGB(1.0, 0.55, 0.3);
       e.uMist.value.x = 0; e.uMist.value.w = 0;
-      near = 0; far = 3;
+      near = 0; far = this.lavaSight;
     }
     const fp = e.uFogP.value;
     fp.x = near; fp.y = far; fp.z = m === 'air' ? 0.4 : 1;
@@ -1335,6 +1374,7 @@ export class Renderer {
     gl.clearDepth();
     gl.render(this.overlayScene, this.overlayCamera);
     if (target) this.post!.finish();
+    this.keepPrograms();
   }
   private tmpC3 = new THREE.Color();
   private tmpC4 = new THREE.Color();

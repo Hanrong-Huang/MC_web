@@ -294,6 +294,7 @@ export class MeshPipeline {
       redstonePower: world.redstonePower.around(cx, cz),
       waterLevels: world.waterLevels.around(cx, cz),
       lavaLevels: world.lavaLevels.around(cx, cz),
+      ...(world.split !== null ? { split: world.split } : {}),
     };
     return { job, transfers };
   }

@@ -4,6 +4,8 @@
 // miss at something hostile still counts, what is hit stands still for a blink,
 // and the view gives a little.
 
+import { E } from '../echoes/ids';
+import { LANCE } from '../gear/data';
 import { attackCooldown, def, hasDef } from './Blocks';
 import type { Entity, EntityManager } from './EntityManager';
 import type { Vec3 } from './Physics';
@@ -21,6 +23,8 @@ interface Fighter {
   heldId(): number; attackCharge(): number; eyeHeight(): number; aimDir(): Vec3; onLeftClick(): void;
   riding: Entity | null; sprinting: boolean;
   target: { dist: number } | null;
+  /** Is there a block that way, nearer than `dist`? */
+  walled(d: Vec3, dist: number): boolean;
 }
 
 export class Strike {
@@ -38,6 +42,9 @@ export class Strike {
   private own = false;
   constructor(private p: Fighter, private ent: EntityManager) {}
 
+  /** (a lance gets further) */
+  private get reach(): number { return REACH + (this.p.heldId() === E.PIN_LANCE ? LANCE.more : 0); }
+
   /** The creature the blow would meet: the one under the crosshair, or something
    *  hostile just beside it. */
   aim(d: Vec3): { entity: Entity; dist: number } | null {
@@ -46,10 +53,10 @@ export class Strike {
     //  it has left the glass)
     if (this.kept > 0 && m && !m.dead) {
       const x = m.pos.x - p.pos.x, u = m.pos.y + m.box.h * 0.6 - y, z = m.pos.z - p.pos.z, l = Math.hypot(x, u, z), near = Math.max(0, l - m.box.w / 2);
-      if (near <= REACH && (x * d.x + u * d.y + z * d.z) / (l || 1) > 0.4) return { entity: m, dist: near };
+      if (near <= this.reach && (x * d.x + u * d.y + z * d.z) / (l || 1) > 0.4 && !p.walled({ x: x / (l || 1), y: u / (l || 1), z: z / (l || 1) }, near)) return { entity: m, dist: near };
     }
-    const hit = ent.raycastMobs(p.pos.x, y, p.pos.z, d.x, d.y, d.z, REACH);
-    return hit ?? ent.raycastMobs(p.pos.x, y, p.pos.z, d.x, d.y, d.z, REACH, 0.28, (e) => ent.isFoe(e));
+    const hit = ent.raycastMobs(p.pos.x, y, p.pos.z, d.x, d.y, d.z, this.reach);
+    return hit ?? ent.raycastMobs(p.pos.x, y, p.pos.z, d.x, d.y, d.z, this.reach, 0.28, (e) => ent.isFoe(e));
   }
 
   /** A press while the arm still swings: kept for the moment it is ready. */
@@ -58,7 +65,8 @@ export class Strike {
     const left = this.left = Math.max(0, attackCooldown(this.p.heldId()) - this.p.attackTimer);
     if (left <= 0.02) return false;
     const hit = this.aim(this.p.aimDir());
-    if (!hit || hit.entity === this.p.riding) return false;
+    // (nor for one behind a block: the press is for the block)
+    if (!hit || hit.entity === this.p.riding || this.p.walled(this.p.aimDir(), hit.dist)) return false;
     this.on = true;
     this.kept = left + 0.1; this.mark = hit.entity;
     return true;
@@ -79,7 +87,7 @@ export class Strike {
     e.stopT = crit ? 0.085 : full && arm ? 0.055 : 0.03;
     this.p.view.hit = crit ? 1 : full && arm ? 0.6 : 0.3;
     // (a sword's full blow on firm ground sweeps, and draws its own arc)
-    if (full && (arm === 'axe' || (arm === 'sword' && (crit || dash)))) effects.play('sweep', this.p.pos.x, this.p.pos.y + 0.6, this.p.pos.z, { dx: d.x, dz: d.z, size: 0.8 });
+    if (full && (arm === 'axe' || (arm === 'sword' && (crit || dash)))) effects.cut(this.p.pos.x, this.p.pos.y + this.p.eyeHeight() - 0.5 + d.y * 1.9, this.p.pos.z, d.x, d.z, 0.85);
   }
 
   /** `free`: nothing else has the hands (a menu, a raised shield, a drawn bow);

@@ -11,10 +11,15 @@
 
 import { CX, CZ, CY, isGlower } from './Chunk';
 import { VARIETY, altName, placeHash } from './TileVariety';
+import { BED_BOXES } from './pets/bed';
+import { PET_BED } from './pets/items';
 import { B, def, hasDef, ID_LIMIT, OPAQUE_LUT, OCCLUDE_LUT, CROSS_BLOCKS, CROPS, TINTED_TILES, SHAPED, SLAB_IDS, STAIR_IDS, FENCE_IDS, GATE_IDS, DOOR_IDS, DOOR_LOWERS, REDSTONE_ONLY_DOORS, TRAPDOOR_IDS, connectsTo, crossTile, SOUL_LIGHTS, emitLevel, doorFootprints, DOOR_THICK, trapdoorBox, dustShape, H4, RAIL_IDS, WET_LUT, PLANT_MODELS } from './Blocks';
 import { emitPlantModel, wideParts } from './MesherPlants';
 import { skyLight, beginLight, seedLight, floodLight, regionIdx, RX0, RX1, RW, SKYR, TORCHR, SOULR, TORCH_LEVEL, LAVA_LEVEL, openLava } from './MesherLight';
 import { SECTIONS, sectionGraph } from './Sections';
+import { N } from './nether/ids';
+import { echoParts } from '../echoes/shapes';
+import { RIM, UNSEEN } from '../rifts/giant/blocks';
 import type { Box } from './Blocks';
 import type { UVRect } from './Textures';
 
@@ -41,6 +46,8 @@ export interface MeshWorld {
   getBlockForMesh(wx: number, wy: number, wz: number): number;
   lavaLevel(wx: number, wy: number, wz: number): number;
   waterLevel(wx: number, wy: number, wz: number): number;
+  /** from this height up things fall up (World.split) */
+  split?: number | null;
   doorStateAt(wx: number, wy: number, wz: number): MeshDoor | undefined;
   doorStates: ReadMap<MeshDoor>;
   torchFacings: ReadMap<number>;
@@ -86,6 +93,12 @@ export const FLAG_FACE = 64;
 export const FLAG_THIN = 7 * FLAG_FACE;
 /** The block gives off light: its bright texels shine by themselves. */
 export const FLAG_EMIT = 512;
+/** Part of a sac of the Bellows Wood: it swells and sinks with the breath. */
+export const FLAG_BREATH = 1024;
+/** A vessel with fire in it: a beat runs up it. */
+export const FLAG_BEAT = 2048;
+/** Listening glass: rings run over its top. */
+export const FLAG_RINGS = 4096;
 
 // face order: +x, -x, +y, -y, +z, -z
 const FACE_NORMALS = [
@@ -264,6 +277,12 @@ export class GeoBuilder {
   markEmit(from: number): void {
     const L = this.p.lit;
     for (let i = from; i < this.vertCount; i++) L[i * 2 + 1] += FLAG_EMIT;
+  }
+
+  /** Mark every vertex from `from` on as part of something that breathes, or beats. */
+  markBreath(from: number, flag = FLAG_BREATH): void {
+    const L = this.p.lit;
+    for (let i = from; i < this.vertCount; i++) L[i * 2 + 1] += flag;
   }
 
   /** Write each axis-aligned quad's facing into its vertices' flag bits. */
@@ -466,7 +485,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
       else {
         const col = (x & 15) | ((z & 15) << 4);
         const d = c.data;
-        for (let y = 0; y < padTop; y++) PAD[base + y] = d[col | (y << 8)];
+        for (let y = 0; y < padTop; y++) { const id = d[col | (y << 8)]; PAD[base + y] = id === N.TIDE || id === N.UPFLOW || (id >= UNSEEN[0] && id <= UNSEEN[1]) ? B.AIR : id; } // (drawn by nether/SeaMesh.ts, rifts/giant/set.ts)
       }
       PAD.fill(B.AIR, base + padTop, base + CY + 1);
     }
@@ -486,12 +505,15 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
     const c = get(x, y, z);
     return WET_LUT[c] ? B.WATER : c;
   };
+  /** 1 where liquids lie on the ground, -1 where they hang under a street overhead */
+  const split = world.split ?? Infinity;
+  const sideAt = (y: number): number => (y >= split ? -1 : 1);
   /** Vanilla LiquidBlockRenderer.getHeight: 1 under more of the fluid, the
    *  surface height for the fluid itself, 0 for an open cell, -1 for a solid one. */
   const liquidCellHeight = (id: number, x: number, y: number, z: number): number => {
     const c = getF(x, y, z);
     if (c !== id) return c === B.AIR || !(OPAQUE_LUT[c] || (hasDef(c) && def(c).solid)) ? 0 : -1;
-    if (getF(x, y + 1, z) === id) return 1;
+    if (getF(x, y + sideAt(y), z) === id) return 1;
     const wx = bx + x, wz = bz + z;
     const level = id === B.LAVA ? world.lavaLevel(wx, y, wz) : world.waterLevel(wx, y, wz);
     if (level <= 0 || level >= 8) return LIQUID_SOURCE_HEIGHT;
@@ -521,7 +543,8 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
   /** Water column depth from this cell down (cells of water, capped). */
   const waterDepth = (x: number, y: number, z: number): number => {
     let d = 0;
-    while (d < 12 && WET_LUT[get(x, y - d, z)]) d++;
+    const dn = -sideAt(y);
+    while (d < 12 && WET_LUT[get(x, y + dn * d, z)]) d++;
     return d;
   };
 
@@ -602,7 +625,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
   };
 
   // --- geometry --------------------------------------------------------------
-  let emitFrom = -1; // first vertex of the glowing block just drawn, if any
+  let emitFrom = -1, breathFrom = -1, beatFrom = -1, ringFrom = -1; // first vertex of the glowing / breathing / beating block just drawn, if any
   for (let y = 0; y < maxY; y++) {
     solid.startLayer(y); water.startLayer(y);
     for (let z = 0; z < CZ; z++) {
@@ -610,8 +633,14 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
         const pi = padIdx(x, y, z);
         let id = PAD[pi];
         if (emitFrom >= 0) { solid.markEmit(emitFrom); emitFrom = -1; }
-        if (id === B.AIR) continue;
+        if (breathFrom >= 0) { solid.markBreath(breathFrom); breathFrom = -1; }
+        if (beatFrom >= 0) { solid.markBreath(beatFrom, FLAG_BEAT); beatFrom = -1; }
+        if (ringFrom >= 0) { solid.markBreath(ringFrom, FLAG_RINGS); ringFrom = -1; }
+        if (id === N.VEIN) beatFrom = solid.vertCount;
+        if (id === N.EAR || id === N.EAR_DULL || id === N.EAR_CRACKED) ringFrom = solid.vertCount;
+        if (id === B.AIR || id === RIM) continue; // (RIM: the outside of a rift's land)
         if (glows(id)) emitFrom = solid.vertCount;
+        if (id === N.SAC || id === N.SAC_RIB || id === N.SAC_DRY || id === N.SOOT) breathFrom = solid.vertCount;
         const kind = kindOf(id);
         // buried opaque cube: nothing to draw (the common case, so bail early)
         if (kind === 1 && OPAQUE_LUT[id] &&
@@ -737,7 +766,8 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
         // lava is opaque-looking and self-lit, so it rides the solid pass; only
         // water goes to the translucent pass
         const target = isWater ? water : solid;
-        const waterTopOpen = isLiquid && getF(x, y + 1, z) !== id;
+        const up = isLiquid ? sideAt(y) : 1; // (-1: this liquid is drawn as in a mirror)
+        const waterTopOpen = isLiquid && getF(x, y + up, z) !== id;
         // flag bits packed onto the torch channel (stripped in the shader)
         const flag = isLava ? FLAG_LAVA : isLeaf ? FLAG_SWAY : 0;
         // water carries its own vertex data (see WATER VERTEX below): surface
@@ -753,7 +783,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
         }
         if (isLiquid) {
           if (isWater) selfDepth = waterDepth(x, y, z);
-          fall = getF(x, y + 1, z) === id || get(x, y - 1, z) === B.AIR ? 1 : 0;
+          fall = getF(x, y + up, z) === id || get(x, y - up, z) === B.AIR ? 1 : 0;
           if (waterTopOpen) {
             // downhill gradient of the surface: toward lower neighbours and
             // (strongly) toward open drops
@@ -764,7 +794,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
               let diff: number;
               if (nb === id) diff = hs - Math.max(0, liquidCellHeight(id, x + dx, y, z + dz));
               else if (nb === B.AIR) {
-                const under = getF(x + dx, y - 1, z + dz);
+                const under = getF(x + dx, y - up, z + dz);
                 diff = under === B.AIR || under === id ? hs * 2 : hs * 0.5;
               } else continue;
               flowX += dx * diff; flowZ += dz * diff;
@@ -776,7 +806,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
 
         for (let face = 0; face < 6; face++) {
           const n = FACE_NORMALS[face];
-          let nb = PAD[pi + PAD_STEP[face]];
+          let nb = PAD[pi + PAD_STEP[up < 0 && (face === 2 || face === 3) ? 5 - face : face]];
 
           // culling rules
           if (isLiquid) {
@@ -807,13 +837,13 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
 
           // Sample the 3x3 grid of cells in the layer in front of this face ONCE,
           // then each corner reads from it (the 4 corners share these samples).
-          const cx0 = x + n[0], cy0 = y + n[1], cz0 = z + n[2];
+          const cx0 = x + n[0], cy0 = y + n[1] * up, cz0 = z + n[2];
           const ux = geo.u[0], uy = geo.u[1], uz = geo.u[2];
           const vx = geo.v[0], vy = geo.v[1], vz = geo.v[2];
           for (let i = -1; i <= 1; i++) {
             for (let j = -1; j <= 1; j++) {
               const gx = cx0 + i * ux + j * vx;
-              const gy = cy0 + i * uy + j * vy;
+              const gy = cy0 + (i * uy + j * vy) * up;
               const gz = cz0 + i * uz + j * vz;
               const gi = (i + 1) * 3 + (j + 1);
               const gid = PAD[padIdx(gx, gy, gz)];
@@ -838,13 +868,15 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
           const ao0 = aoCorner(0, 0, isLiquid), ao1 = aoCorner(1, 0, isLiquid);
           const ao2 = aoCorner(1, 1, isLiquid), ao3 = aoCorner(0, 1, isLiquid);
 
-          for (let corner = 0; corner < 4; corner++) {
+          for (let step = 0; step < 4; step++) {
+            const corner = up > 0 ? step : 3 - step; // (a mirror turns the winding round)
             const a = corner === 1 || corner === 2 ? 1 : 0; // u coefficient
             const b = corner >= 2 ? 1 : 0;                  // v coefficient
             const px = geo.o[0] + a * ux + b * vx;
             let py = geo.o[1] + a * uy + b * vy;
             const pz = geo.o[2] + a * uz + b * vz;
             if (waterTopOpen && py === 1) py = liquidCornerHeight(id, x, y, z, px, pz);
+            if (up < 0) py = 1 - py;
 
             const sky = cornerLight(SKY9, a, b);
             let torch = cornerLight(TORCH9, a, b);
@@ -868,7 +900,7 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
                   const qid = getF(qx, y, qz);
                   if (qid === id) {
                     sum += waterDepth(qx, y, qz); cnt++;
-                    if (getF(qx, y + 1, qz) === id) shore = 1; // whitewater where a fall plunges in
+                    if (getF(qx, y + up, qz) === id) shore = 1; // whitewater where a fall plunges in
                   } else if (qid === B.ICE || qid === B.PACKED_ICE) cnt++; // ice sits flush: no surf against it
                   else if (qid !== B.AIR) { cnt++; shore = 1; }
                 }
@@ -905,6 +937,9 @@ export function buildChunkGeometry(world: MeshWorld, chunk: MeshChunk, atlas: Me
   }
 
   if (emitFrom >= 0) solid.markEmit(emitFrom);
+  if (breathFrom >= 0) solid.markBreath(breathFrom);
+  if (beatFrom >= 0) solid.markBreath(beatFrom, FLAG_BEAT);
+  if (ringFrom >= 0) solid.markBreath(ringFrom, FLAG_RINGS);
   return { solid: solid.buildSolid(atlas.opaque), water: water.build(), graph: sectionGraph(chunk.data) };
 }
 
@@ -1602,6 +1637,8 @@ function shapedParts(id: number, meta: number, conn: number, open: boolean): { p
     });
   } else if (wideParts(id)) {
     parts.push(...wideParts(id)!);
+  } else if (echoParts(id, meta)) {
+    parts.push(...echoParts(id, meta)!);
   } else switch (FENCE_IDS.has(id) ? B.OAK_FENCE : GATE_IDS.has(id) ? B.FENCE_GATE : id) {
     case B.OAK_FENCE: {
       parts.push({ b: bx16(6, 0, 6, 10, 16, 10), t: std });
@@ -1684,6 +1721,7 @@ function shapedParts(id: number, meta: number, conn: number, open: boolean): { p
       crosses.push({ tile: 'fire', x0: 0.1, x1: 0.9, y0: S16, y1: 1, glow: true });
       break;
     }
+    case PET_BED: for (const b of BED_BOXES) parts.push({ b, t: std }); break;
     case B.CAKE: {
       const bites = Math.min(6, meta);
       const t = tiles6('cake_side', 'cake_top', 'cake_bottom');

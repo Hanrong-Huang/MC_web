@@ -8,6 +8,8 @@ export class Input {
   mouseDX = 0;
   mouseDY = 0;
   leftDown = false;
+  /** how often the buttons were forgotten rather than let go */
+  cleared = 0;
   rightDown = false;
   pointerLocked = false;
   /** touch devices drive movement/look without pointer lock (see TouchControls) */
@@ -99,6 +101,7 @@ export class Input {
    *  closes, so a click spent on the UI (or the right-click that opened a chest)
    *  isn't replayed into the world and reopens the chest you're looking at. */
   clearClicks(): void {
+    this.cleared++;
     this.leftDown = false;
     this.rightDown = false;
     this.rightClickQueued = false;
@@ -146,6 +149,8 @@ export class Input {
   };
 
   /** Returns accumulated mouse deltas and clears them. */
+  /** How far it has moved since it was last taken, left where it is. */
+  peekMouse(): [number, number] { return [this.mouseDX, this.mouseDY]; }
   consumeMouse(): [number, number] {
     const d: [number, number] = [this.mouseDX, this.mouseDY];
     this.mouseDX = 0;

@@ -1,5 +1,7 @@
 // Item sprites for the creatures module: the boat, and the faces that show
 // through a filled catcher orb.
+import { PET_OCCUPANTS } from '../pets/sprites';
+
 type Ctx = CanvasRenderingContext2D;
 
 const BOAT = [
@@ -16,10 +18,12 @@ export function paintBoat(c: Ctx): void {
 
 /** 6x6 portraits in the shape Textures.ts paints inside a filled orb. */
 export const MOB_OCCUPANTS: Record<string, { rows: string[]; pal: Record<string, string>; haze: string }> = {
-  drowned: { rows: ['hhGGhw', 'GGGGGw', 'eeGGee', 'GGnnGw', 'gtktkg', 'GGGGGG'], pal: { G: '#5f9c93', g: '#457a77', h: '#29463f', w: '#3d6b36', e: '#8ff6ff', n: '#38605e', k: '#1b1512', t: '#d9d3b8' }, haze: '#7ff0f0' },
-  husk: { rows: ['wwwwww', 'wWWWWw', 'eeGGee', 'GGnnGG', 'gtktkG', 'GGGGgG'], pal: { G: '#a8885a', g: '#86683f', w: '#d9c597', W: '#b99f6c', e: '#ffe9a0', n: '#6a5030', k: '#1b1512', t: '#d9d3b8' }, haze: '#f0d890' },
-  stray: { rows: ['cccccc', 'cSSSSc', 'eeSSee', 'SSnnSS', 'tStStS', '.ssss.'], pal: { S: '#c9d3d6', s: '#9aa8ae', c: '#5f7480', e: '#4fb8e8', n: '#2e2b2c', t: '#55504a' }, haze: '#a8e4ff' },
+  drowned: { rows: ['.WWWW.', 'WWWWWW', 'WeBBeW', 'WBBBBW', 'WBkkBW', '.WwwW.'], pal: { W: '#dfe0d8', w: '#b4bdb8', B: '#6d5148', e: '#ffc83a', k: '#2b1a16' }, haze: '#7ff0f0' },
+  husk: { rows: ['..dd..', 'bBBBBb', 'EbBBbE', 'BBnnBB', 'bkkkkb', '.bBBb.'], pal: { B: '#b08a4c', b: '#7d5f34', d: '#3a2c20', E: '#ffe9a0', n: '#8f6c3a', k: '#3a2a18' }, haze: '#f0d890' },
+  stray: { rows: ['i.ii.i', 'iIWWIi', '.WWWW.', '.eWWe.', '.wWWw.', '..nn..'], pal: { i: '#8fd4f2', I: '#c4ecff', W: '#eef0ec', w: '#c2c9cb', e: '#2a3a48', n: '#5a6470' }, haze: '#a8e4ff' },
   slime: { rows: ['LGGGGG', 'GGGGGG', 'GeGGeG', 'GeGGeG', 'GGGmGG', 'gggggg'], pal: { G: '#63c04e', g: '#3f9238', L: '#d8ffc8', e: '#14220f', m: '#1f4a1c' }, haze: '#8af06a' },
-  cave_spider: { rows: ['.BBBB.', 'BeBBeB', 'rrBBrr', 'BrbbrB', '.fBBf.', '.f..f.'], pal: { B: '#1f4a52', b: '#12303a', e: '#ff8a90', r: '#ff4a5c', f: '#d9cfc0' }, haze: '#4fd8d0' },
+  cave_spider: { rows: ['.cCCc.', 'cCCCCc', 'CCkkCC', 'CCkkCC', 'cCCCCc', 'f.ff.f'], pal: { C: '#c08a45', c: '#7f5426', k: '#1a120c', f: '#4a3220' }, haze: '#4fd8d0' },
   gloomlure: { rows: ['..yy..', '.byyb.', 'BBBBBB', 'eeBBee', 'BBBBBB', 'tktktk'], pal: { B: '#2b2536', b: '#6e6488', y: '#ffd070', e: '#ffe9b0', k: '#0e0b14', t: '#e9e2cf' }, haze: '#ffd070' },
+  ...PET_OCCUPANTS,
+  ash_fox: { rows: ['o....o', 'oO..Oo', 'OGGGGO', 'eeGGee', 'GwwwwG', '.wnnw.'], pal: { G: '#6f625e', O: '#4a3f3e', o: '#ff8a3a', e: '#ffd070', w: '#d8cabc', n: '#1b1512' }, haze: '#ffa050' },
 };

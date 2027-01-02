@@ -5,6 +5,9 @@
 // water, sky, particle and (patched) Lambert shaders all read the same ones.
 
 import * as THREE from 'three';
+import { BEAT, PODS, RINGS, SIGN_AT, SIGN_ON } from '../nether/breath';
+import { PET_GLOW } from '../pets/glow';
+import { INK_U } from '../../rifts/ink/wash';
 
 type U<T> = { value: T };
 
@@ -54,6 +57,12 @@ export const ENV = {
   uTorchCol: col(1, 0.78, 0.5),
   uSoulCol: col(0.42, 0.86, 1),
   uAmbient: col(0.03, 0.03, 0.04),
+  uPetGlow: PET_GLOW as U<THREE.Vector4>, // (pets/glow.ts)
+  uPods: PODS as unknown as U<THREE.Vector4[]>, // (nether/breath.ts)
+  uBeat: BEAT,
+  uSignAt: SIGN_AT,
+  uSignOn: SIGN_ON,
+  uRings: RINGS as unknown as U<THREE.Vector4[]>,
   uNetherGlow: v4(),
   /** daylight 0..1, wetness, emissive boost, translucency */
   uLightP: v4(1, 0, 0.3, 0.5),
@@ -74,6 +83,9 @@ export const ENV = {
   uVolDim: v4(1, 1, 1, 0),
   /** the cast over everything while the eye is in a liquid */
   uTintMul: col(1, 1, 1),
+  /** where on the screen colour is gone: the middle (pixels from below), as far as, and but for so much in the middle; z = 0: nowhere */
+  uStill: v4(),
+  ...INK_U, // the painted scroll (rifts/ink)
 };
 
 /** Point a shared texture uniform somewhere else (keeps the by-reference trick). */
@@ -136,8 +148,19 @@ vec4 envFog(vec3 wp) {
 
 /** Soft shoulder for the direct (no post) path: identity up to 0.7, then rolls
  *  off instead of clipping. The post chain applies the same curve at the end. */
+/** Where time stands still there is no colour, but right round whoever stopped it. */
+export const STILL_GLSL = /* glsl */ `
+uniform vec4 uStill;
+vec3 still(vec3 c) {
+  if (uStill.z <= 0.0) return c;
+  float d = distance(gl_FragCoord.xy, uStill.xy), g = dot(c, vec3(0.3, 0.59, 0.11));
+  return mix(c, vec3(0.9, 0.97, 1.06) * g, 0.92 * step(d, uStill.z) * step(uStill.w, d));
+}
+`;
 export const TONE_GLSL = /* glsl */ `
+${STILL_GLSL}
 vec3 shoulder(vec3 c) {
+  c = still(c);
 #ifndef POST
   c *= 0.98;
 #endif

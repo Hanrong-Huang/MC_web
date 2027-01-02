@@ -9,7 +9,7 @@ import { m, put, putAttr, type Msg } from '../i18n';
 import { icon } from './icons';
 import { followPointer, paintStickArt, buzz } from './TouchControls';
 import {
-  ControlId, TouchLayout, controlShown, dropControl, getTouchLayout, placeControl, readScreen, setTouchLayout,
+  ControlId, TouchLayout, controlShown, dropControl, getTouchLayout, layoutBefore, placeControl, readScreen, setTouchLayout,
 } from './touchMath';
 
 const NAMES: Record<ControlId, [Msg, string]> = {
@@ -64,6 +64,8 @@ export function openLayoutEditor(root: HTMLElement, audio: AudioEngine, onClose:
     ov.remove(); open = null; onClose();
   };
   key(btns, 'Reset', () => { for (const k of Object.keys(work)) delete work[k as ControlId]; select(null); place(); }, audio);
+  const moved = layoutBefore();
+  if (moved) key(btns, 'My Old Layout', () => { for (const k of Object.keys(work)) delete work[k as ControlId]; Object.assign(work, moved); select(null); place(); }, audio);
   key(btns, 'Cancel', () => { setControls({ touchOpacity: before.opacity }); close(); }, audio);
   key(btns, 'Save', () => { setTouchLayout(work); close(); }, audio, 'go');
   const onKey = (e: KeyboardEvent): void => {
@@ -73,8 +75,10 @@ export function openLayoutEditor(root: HTMLElement, audio: AudioEngine, onClose:
   };
   document.addEventListener('keydown', onKey, true);
 
+  // (opened in a rift: the buttons of a fight)
+  const fight = document.documentElement.classList.contains('dodge-up');
   const spot = (id: ControlId): ReturnType<typeof placeControl> =>
-    placeControl(id, readScreen(), getControls(), work, id === 'bar' ? BAR_SIZE : undefined);
+    placeControl(id, readScreen(), getControls(), work, id === 'bar' ? BAR_SIZE : undefined, fight);
 
   const select = (id: ControlId | null): void => {
     sel = id;
@@ -104,7 +108,7 @@ export function openLayoutEditor(root: HTMLElement, audio: AudioEngine, onClose:
   const set = getControls();
   ov.style.setProperty('--tb-a', String(set.touchOpacity));
   for (const id of Object.keys(NAMES) as ControlId[]) {
-    if (!controlShown(id, set)) continue;
+    if (!controlShown(id, set, fight)) continue;
     const b = el('div', `le-item le-${id}`, ov);
     b.setAttribute('role', 'button');
     putAttr(b, 'aria-label', NAMES[id][0]);
