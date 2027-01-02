@@ -81,6 +81,8 @@ only when a piece of music or a place asks for it.
 | `zheng/` (guzheng) | [XSXB-Band-Samples](https://github.com/sparklecatta-lang/XSXB-Band-Samples), cut from [a recording on Freesound](https://freesound.org/people/Pufermufin/sounds/396868/) | Pufermufin; cut by sparklecatta-lang | CC0 1.0 |
 | `gongs/` (clapper drum, two gongs and cymbals of the Beijing opera) | [Beijing Opera Percussion Instrument Dataset](https://doi.org/10.5281/zenodo.1285212) | Mi Tian, Ajay Srinivasamurthy, Mark Sandler and Xavier Serra; played by Ying Wan | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `dragon/` (the ink dragon's entrance) | made for this game. Suona melody: Haro (唢呐旋律：Haro). Played on the xiao, erhu, guzheng and gongs listed here; the suona is synthesized | Haro; the players and makers above | as the recordings above (CC0 1.0; the gongs CC BY 4.0) |
+| `lone/` `bows/` `pluck/` (one cello: bowed, short bows, plucked), and in `city/` the hand on its body | [Karoryfer x bigcat cello](https://github.com/sfzinstruments/karoryfer-bigcat.cello) | Karoryfer Samples and bigcat Instruments; played by Kamila Borowiak | CC0 1.0 |
+| `wine/` (rubbed wine glasses) `organ/` (pipe organ), and in `city/` the brake drum and the wind chimes | [VCSL, Versilian Community Sample Library](https://github.com/sgossner/VCSL) | Versilian Studios / Sam Gossner and contributors | CC0 1.0 |
 | `pad/` | made for this game by stretching VSCO 2 CE strings | | CC0 1.0 (source) |
 | `choir/` | made for this game, all synthesis | | |
 | `amb/` rain, roof, surf, waves, fire | the field recordings below, from the ESC-10 part of [ESC-50](https://github.com/karolpiczak/ESC-50) | collected by Karol J. Piczak | ESC-10: CC BY 3.0; each clip: CC0 1.0 |

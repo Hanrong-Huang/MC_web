@@ -21,7 +21,7 @@ import type { Inst } from './AudioMusic';
 
 /** A folder of notes under public/audio. */
 export type SampledInst = 'piano' | 'harp' | 'cello' | 'strings' | 'flute' | 'pad' | 'choir' | 'horn' | 'basses' | 'celli' | 'spic' | 'trem'
-  | 'clarinet' | 'oboe' | 'ocarina' | 'glass' | 'bell' | 'celesta' | 'kalimba' | 'zither' | 'zheng' | 'dongxiao' | 'qudi' | 'erhu' | 'gongs' | 'dragon' | 'brass' | 'chimes' | 'drums' | 'metal' | 'clock' | 'rift' | 'time';
+  | 'clarinet' | 'oboe' | 'ocarina' | 'glass' | 'bell' | 'celesta' | 'kalimba' | 'zither' | 'zheng' | 'dongxiao' | 'qudi' | 'erhu' | 'gongs' | 'dragon' | 'lone' | 'bows' | 'pluck' | 'wine' | 'organ' | 'city' | 'brass' | 'chimes' | 'drums' | 'metal' | 'clock' | 'rift' | 'time';
 /** An ambience loop or one-shot (public/audio/amb). */
 export type LoopName = 'rain' | 'roof' | 'surf' | 'fire' | 'wind' | 'canopy' | 'stream' | 'cave' | 'deep' | 'embers' | 'citywind' | 'wave1' | 'wave2' | 'wave3';
 type State = 'idle' | 'loading' | 'ready' | 'failed';
@@ -59,6 +59,12 @@ const SPECS: Record<SampledInst, Spec> = {
   qudi: { notes: [69, 71, 73, 74, 76, 78, 79], cents: [-5, -11, -20, -6, 2, -16, 32] },
   erhu: { notes: [62, 67, 69, 72, 74, 76, 79, 81], cents: [-10, 6, 10, 16, 22, 1, 4, 25] },
   gongs: { notes: [], hits: ['bangu1', 'bangu2', 'bangu3', 'bangu4', 'bangu5', 'daluo1', 'daluo2', 'daluo3', 'daluo4', 'daluo5', 'xiaoluo3', 'xiaoluo4', 'xiaoluo5', 'naobo3', 'naobo4'] },
+  lone: { notes: [36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66] },
+  bows: { notes: [36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66], takes: [36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66] },
+  pluck: { notes: [36, 39, 42, 45, 48] },
+  wine: { notes: [63, 66, 70, 74] },
+  organ: { notes: [24, 30, 36, 42, 48, 54, 60, 66, 72, 78, 84] },
+  city: { notes: [], hits: ['knock1', 'knock2', 'knock3', 'knock4', 'knock5', 'knock6', 'iron1', 'iron2', 'iron3', 'wind-up', 'wind-down'] },
   // (not notes: the ink dragon's entrance, src/rifts/audio/entrance.ts)
   dragon: { notes: [], hits: ['rise', 'two'] },
   brass: { notes: [41, 46, 53, 58, 65] },
@@ -109,6 +115,12 @@ const VOICES: Partial<Record<Inst, Voicing>> = {
   dongxiao: { from: 'dongxiao', gain: 0.44, lp: 6500, bowed: true, atk: 0.1, rel: 0.34 },
   qudi: { from: 'qudi', gain: 0.34, lp: 8000, bowed: true, atk: 0.03, rel: 0.16 },
   erhu: { from: 'erhu', gain: 0.3, lp: 5200, bowed: true, atk: 0.09, rel: 0.26 },
+  // the Inverted City's own: one cello below, glass and a pipe organ above
+  lone: { from: 'lone', gain: 0.62, lp: 4800, bowed: true, atk: 0.06, rel: 0.24 },
+  bows: { from: 'bows', gain: 0.58, lp: 5600, ring: 0.05, rel: 0.16 },
+  pluck: { from: 'pluck', gain: 0.5, lp: 2600, ring: 0.9 },
+  wine: { from: 'wine', gain: 0.56, lp: 7500, bowed: true, atk: 0.1, rel: 0.9 },
+  organ: { from: 'organ', gain: 0.42, lp: 6500, bowed: true, atk: 0.015, rel: 0.26 },
   clarinet: { from: 'clarinet', gain: 0.5, lp: 5200, bowed: true, atk: 0.07, rel: 0.22 },
   oboe: { from: 'oboe', gain: 0.42, lp: 6000, bowed: true, atk: 0.05, rel: 0.2 },
   ocarina: { from: 'ocarina', gain: 0.92, lp: 5000, bowed: true, atk: 0.05, rel: 0.18 },
@@ -151,6 +163,11 @@ const HITS: Partial<Record<Inst, { from: SampledInst; pick: (v: number, m: numbe
   daluo: { from: 'gongs', rel: 0.12, pick: (_v, m) => ({ file: `daluo${m - 36}`, gain: 0.5 }) },
   xiaoluo: { from: 'gongs', rel: 0.1, pick: (_v, m) => ({ file: `xiaoluo${m - 36}`, gain: 0.5 }) },
   naobo: { from: 'gongs', rel: 0.1, pick: (_v, m) => ({ file: `naobo${m - 36}`, gain: 0.5 }) },
+  // a hand on the cello's body (36, 37 low, from 38 up the knuckles), iron, chains and wind chimes (36 they rise, 37 they fall)
+  knock: { from: 'city', pick: (v, m) => ({ file: m < 38 ? `knock${v < 0.6 ? 1 : 2}` : `knock${3 + (m % 4)}`, gain: m < 38 ? 0.62 : 0.42 }) },
+  iron: { from: 'city', pick: (v) => ({ file: `iron${v < 0.45 ? 1 : v < 0.75 ? 2 : 3}`, gain: 0.26 }) },
+  chain: { from: 'rift', pick: (_v, m) => ({ file: `chain${1 + (m % 3)}`, gain: 0.7 }) },
+  windbell: { from: 'city', pick: (_v, m) => ({ file: m < 37 ? 'wind-up' : 'wind-down', gain: 0.22 }) },
   gong: { from: 'metal', pick: () => ({ file: 'gong', gain: 0.7 }) },
   swell: { from: 'metal', pick: () => ({ file: 'swell', gain: 0.6 }) },
   bowed: { from: 'metal', pick: (_v, m) => (m < 71 ? { file: 'bow1', gain: 0.7, at: 64.9 } : { file: 'bow2', gain: 0.5, at: 77.94 }) },
