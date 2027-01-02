@@ -49,7 +49,7 @@ const ROAD: Post[] = [
   { part: 0, from: 0, u: 12, y: 48, say: null, way: m('Over the river. Ink the boat, step on, and keep going left.'), to: [18, 48] },
   { part: 0, from: 80, u: 200, y: 60, say: m('No lantern on this one, it\'s solid ink. But that brush of yours can drink, can\'t it?'), way: m('Through the black wall. Hold the brush to it until the ink\'s all gone.'), to: [205, 61] },
   { part: 0, from: 206, u: 209, y: 60, say: m('Paper wall ahead. See the lantern hanging over it? Paper burns, you know.'), way: m('Two paper walls, with a lantern over each. Ink the lantern and the wall burns down.'), to: [216, 62] },
-  { part: 1, from: 0, u: 271, y: 60, say: m('Ah, you made it. I\'ve had a nap.'), way: m('Left, through the bamboo. Where the path stops, ink the cut stalks and walk over on them.'), to: [283, 60] },
+  { part: 1, from: 0, u: 267, y: 60, say: m('Ah, you made it. I\'ve had a nap.'), way: m('Left, through the bamboo. Where the path stops, ink the cut stalks and walk over on them.'), to: [283, 60] },
   { part: 1, from: 291, u: 318, y: 62, say: m('These stalks go up like stairs. Ink one, hop on, ink the next.'), way: m('Up the stalks on the left, one at a time.'), to: [340, 64] },
   { part: 1, from: 338, u: 393, y: 67, say: m('See that bent bamboo by the rock? Ink it, step on, and up you go.'), way: m('Step on the bent bamboo by the rock. It\'ll throw you to the top.'), to: [398, 67] },
   { part: 1, from: 416, u: 473, y: 79, say: m('Two floors here. The paper men are all downstairs, and so\'s the way out. Look for a vine at the far end.'), way: m('Down the hole, along to the far end, and up the vine.'), to: [505, 75] },

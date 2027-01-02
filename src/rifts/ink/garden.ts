@@ -170,6 +170,15 @@ void main() {
   gl_FragColor = vec4(c, a);
   #include <colorspace_fragment>
 }`;
+/** the shadow of bamboo that stands somewhere behind you: sprays of narrow leaves, moving a little */
+export const LEAVES = /* glsl */ `
+float spray(vec2 p, float s) {
+  p += 0.07 * sin(uInk.y * 0.8 + p.yx * 0.6 + s); vec2 i = floor(p), f = fract(p) - 0.5; float r = fract(sin(dot(i, vec2(127.1, 311.7)) + s) * 43758.5), o = 0.0; if (r < 0.34) return 0.0;
+  f -= vec2(r - 0.67, fract(r * 17.0) - 0.5) * 0.35;
+  for (int k = 0; k < 4; k++) { float a = -1.5 + (float(k) - 1.5) * 0.52 + (r - 0.67) * 1.2, c = cos(a), n = sin(a); vec2 q = vec2(f.x * c + f.y * n, f.y * c - f.x * n); float t = q.x / (0.36 + 0.1 * r); o = max(o, smoothstep(0.03, -0.022, abs(q.y) - 0.058 * (1.0 - t) * smoothstep(0.0, 0.25, t)) * step(0.0, t) * step(t, 1.0)); }
+  return o;
+}
+float leaves(vec2 p) { return max(spray(p * 0.85, 1.0), max(spray(p * 1.05 + 4.3, 5.0), 0.6 * spray(p * 0.6 + 9.1, 9.0))); }`;
 export const WALL_FRAG = /* glsl */ `
 varying vec2 vQ; varying vec2 vW;
 uniform vec4 uBox;  // left, foot, how wide, how high
@@ -177,12 +186,14 @@ uniform vec3 uMoon; // the round gate: where, how high, how wide
 uniform float uSee;
 uniform vec3 uPane; // a window: where, how high, half its width (0: none)
 ${INK_GLSL}
+${LEAVES}
 float line(float d, float w) { return 1.0 - smoothstep(w * 0.5, w, abs(d)); }
 void main() {
   vec2 p = vW - uBox.xy; float g = inkGrain(p * vec2(0.9, 0.7)), top = uBox.w - 0.95, dip = 0.05 * sin(p.x * 0.7);
   vec3 c = PAPER * (1.05 - 0.05 * smoothstep(0.2, 1.0, g)); float a = 1.0, e = min(p.x, uBox.z - p.x);
   // damp from below, and a wash where the tiles drip
   c = mix(c, vec3(0.34, 0.37, 0.37), 0.34 * (1.0 - smoothstep(0.0, 1.5, p.y + 0.55 * g)) + 0.16 * smoothstep(top - 0.9, top, p.y + 0.3 * g));
+  c = mix(c, vec3(0.30, 0.34, 0.35), 0.5 * leaves(p * 1.15) * smoothstep(-0.25, 0.5, sin(p.x * 0.42 + 0.9) + 0.25 * g));
   float m = length(p - uMoon.xy) - uMoon.z;
   if (m < 0.0 && p.y > 0.12) discard;
   c = mix(c, vec3(0.16, 0.175, 0.18), (1.0 - smoothstep(0.16, 0.24, m)) * 0.72); c = mix(c, SOOT, max(line(m - 0.02, 0.05), line(m - 0.24, 0.035)) * 0.85);

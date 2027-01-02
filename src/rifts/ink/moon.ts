@@ -14,7 +14,7 @@ import type { Cue } from '../run/Level';
 import type { Run } from '../run/Run';
 import type { Shot } from '../run/View';
 import { bindingFor, keyMsg } from '../../engine/Keybinds';
-import { FISH, POOL_FRAG, ROCK_FRAG, SLOPE, WALL_FRAG, POOL_VERT, type Garden } from './garden';
+import { FISH, LEAVES, POOL_FRAG, ROCK_FRAG, SLOPE, WALL_FRAG, POOL_VERT, type Garden } from './garden';
 import { splash } from './foes';
 import { drawOne } from './draw';
 import { Brush, type Strokes } from './strokes';
@@ -32,6 +32,7 @@ varying vec2 vQ; varying vec3 vL;
 uniform float uSee;
 ${INK_GLSL}
 ${SHORE(g)}
+${LEAVES}
 void main() {
   vec2 p = vec2(vL.x, -vL.z); float g = inkGrain(p * vec2(0.7, 0.8)), h = inkGrain(p * 2.3 + 5.0), d = edge(p);
   if (d < 0.0 && p.y > 0.0) discard;
@@ -47,6 +48,8 @@ void main() {
   float sdw = 0.0; vec3 q; ${g.things.map(([x, z, w]) => `q = vec3(${fl(x)}, ${fl(z)}, ${fl(w * 1.15)}); sdw = max(sdw, 1.0 - smoothstep(0.35, 1.05, length((p - q.xy - vec2(0.55 * q.z, 0.05)) / vec2(q.z * 1.25, 0.42)) + 0.14 * h));`).join(' ')}
   ${g.pavilion ? `vec2 pv = abs(p - ${v2(g.pavilion.x + 0.5, g.pavilion.z + 0.1)}); sdw = max(sdw, (1.0 - smoothstep(1.9, 3.0, max(pv.x, pv.y * 1.15) + 0.25 * g)) * 0.85);` : ''} sdw = max(sdw, 0.8 * (1.0 - smoothstep(0.0, 1.5, ${fl(g.back)} - p.y + 0.4 * g)));
   c = mix(c, vec3(0.20, 0.23, 0.25), sdw * 0.5);
+  // bamboo you don't see, off to the sides: its shadow on the moss
+  float grove = smoothstep(4.2, 7.5, abs(p.x + 0.6) + 1.2 * g + 2.0 * (1.0 - smoothstep(-2.5, 2.0, p.y))); c = mix(c, vec3(0.22, 0.27, 0.25), leaves(vec2(p.x, p.y * 1.25)) * grove * 0.55);
   // the paper it is painted on: nothing beyond
   float e = min(min(vL.x - (${fl(g.left)}), ${fl(g.right)} - vL.x), ${fl(g.back + 0.2)} - p.y), al = smoothstep(0.0, 2.4, e + 1.1 * g) * uSee;
   if (al < 0.02) discard;
@@ -75,6 +78,26 @@ void main() {
   }
   if (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5) > uSee) discard;
   gl_FragColor = vec4(c, 1.0);
+  #include <colorspace_fragment>
+}`;
+
+/** hills behind it and to its sides, out of the mist that it stands over: how far, how high, how dark */
+const RANGES = [[9, 2.6, 0.62, 1.0], [20, 5.2, 0.44, 1.9], [36, 8.6, 0.3, 3.2]] as const;
+/** (they count as standing right behind the wall, in front of the road's own hills) */
+const AFAR = /* glsl */ `varying vec2 vQ; varying vec3 vL; uniform float uBack; void main() { vQ = uv; vL = position; vec4 v = modelViewMatrix * vec4(position, 1.0); float d = length(cameraPosition - (modelMatrix * vec4(0.0, 0.0, -uBack, 1.0)).xyz); v.xyz *= (d + 0.5) / (d - position.z - uBack); gl_Position = projectionMatrix * v; }`;
+const RANGE_FRAG = /* glsl */ `
+varying vec2 vQ; varying vec3 vL;
+uniform float uSee; uniform vec4 uRange; // how high, how dark, scale, seed
+${INK_GLSL}
+void main() {
+  vec2 p = vL.xy; float s = uRange.z, x = p.x / s + uRange.w;
+  float a = 0.5 + 0.5 * sin(x * 0.33 + 1.3 * sin(x * 0.17)), t = smoothstep(0.35, 0.8, a), h = uRange.x * (0.25 + 0.75 * t * (0.7 + 0.3 * sin(x * 0.71)) ) + s * (0.16 * sin(x * 1.9 + sin(x * 0.9)) + 0.07 * sin(x * 5.3));
+  float d = h - p.y; if (d < 0.0) discard;
+  float q = p.x + sin(p.y * 0.6 / s) * 0.7, dry = sin(q * 2.3 / s + sin(p.y * 1.1 / s) * 1.7) * sin(q * 1.1 / s - p.y * 0.4 / s);
+  float ink = (1.0 - smoothstep(0.0, (3.2 + 1.2 * dry) * s, d)) * (0.72 + 0.2 * dry) + 0.5 * (1.0 - smoothstep(0.0, 0.16 * s, d));
+  vec3 c = mix(vec3(0.17, 0.20, 0.23), mix(vec3(0.06, 0.25, 0.36), vec3(0.12, 0.36, 0.28), smoothstep(0.3, 2.6, d / s)), uInk.z * 0.8);
+  float al = ink * uRange.y * uSee * smoothstep(0.0, 0.16, vQ.x) * smoothstep(1.0, 0.84, vQ.x); if (al < 0.01) discard;
+  gl_FragColor = vec4(c, al);
   #include <colorspace_fragment>
 }`;
 
@@ -119,9 +142,10 @@ export class Moon {
     if (small) { wall(-5.6, 11.2, 3.3, YARD.back - 0.3, 0.55, 1.5); wall(-9, 4, 2.8, YARD.back + 0.3, 0, 1.6); wall(5, 4, 2.8, YARD.back + 0.3, 0, 1.6); } else { wall(-9, 15.4, 3.6, YARD.back - 0.3, 0.6, 1.55); wall(5.6, 5.2, 3.0, YARD.back + 0.3, 0, 1.6); }
     for (const [x, z, , h] of YARD.things) { const w = h * 0.8, g = new THREE.PlaneGeometry(w, h), o = add(g, this.mat(POOL_VERT, ROCK_FRAG.replace('smoothstep(0.0, 0.06, vQ.y)', 'smoothstep(0.0, 0.06, vQ.y) * uSee').replace('uniform vec4 uBox;', 'uniform vec4 uBox;\nuniform float uSee;'), { uBox: { value: new THREE.Vector4(Math.abs(x * 3.7), 0, w, h) } }), 2); o.position.set(x, h / 2 - 0.05, -z); }
     this.timber(YARD, root);
+    RANGES.forEach(([z, h, dark, s], i) => { const g = new THREE.PlaneGeometry(70 + z * 2.4, h * 1.4 + 10); g.translate(0, h * 0.7 - 5, -YARD.back - z); add(g, this.mat(AFAR, RANGE_FRAG, { uBack: { value: YARD.back }, uRange: { value: new THREE.Vector4(h, dark, s, i * 7.3 + n * 4.1) } }), -5 - i); });
     // bamboo at the back, where it hides nothing, and a plum by the pavilion
     const b = new Brush(12);
-    if (small) { drawOne(b, 'plum', -3.4, 0, -8.7, 1.15); drawOne(b, 'bamboo', 6, 0, -9, 0.5); drawOne(b, 'grass', 1.9, 0, -8.6, 1); drawOne(b, 'grass', -5.6, 0, -4.4, 0.9); } else { for (const [x, z, s] of [[-9.6, 9.6, 0.55], [-8.2, 13, 0.62], [8.6, 12.6, 0.6]]) drawOne(b, 'bamboo', x, 0, -z, s); drawOne(b, 'plum', 2.6, 0, -12.4, 0.85); drawOne(b, 'grass', -6.4, 0, -11.2, 1); drawOne(b, 'grass', 3.9, 0, -4.6, 1); drawOne(b, 'reed', 2.5, -0.4, -9.2, 0.55); }
+    if (small) { drawOne(b, 'plum', -3.4, 0, -8.7, 1.15); for (const [x, z, s] of [[6, 9, 0.5], [-9.4, 5.6, 0.7], [-10.4, 8.4, 0.62], [9.2, 5.4, 0.7]]) drawOne(b, 'bamboo', x, 0, -z, s); drawOne(b, 'grass', 1.9, 0, -8.6, 1); drawOne(b, 'grass', -5.6, 0, -4.4, 0.9); } else { for (const [x, z, s] of [[-9.6, 9.6, 0.55], [-8.2, 13, 0.62], [8.6, 12.6, 0.6], [-13, 6.4, 0.8], [-14.2, 9.4, 0.7], [12.4, 6.8, 0.78], [13.6, 10.2, 0.7]]) drawOne(b, 'bamboo', x, 0, -z, s); drawOne(b, 'plum', 2.6, 0, -12.4, 0.85); drawOne(b, 'grass', -6.4, 0, -11.2, 1); drawOne(b, 'grass', 3.9, 0, -4.6, 1); drawOne(b, 'reed', 2.5, -0.4, -9.2, 0.55); }
     const lines = b.make(true); root.add(lines.root);
     const put = (x: number, z: number, way: number, len: number, kind: number): void => { fish.push({ x, z, way, v: 0.5, len, kind, seed: Math.random() * 9, t: Math.random() * 6, bend: 0, fear: 0 }); };
     if (small) { put(-2.4, 6, 0.3, 2.9, FISH.KOI); put(-3.6, 6.6, 2, 1, FISH.RED); put(-0.4, 5.6, 4, 0.9, FISH.RED); for (const [x, z, s] of [[-4.2, 5, 1.2], [-3.6, 4.5, 0.9], [0.3, 7.1, 1.1]]) pads.push([x, z, s, FISH.PAD]); pads.push([-4, 4.8, 0.7, FISH.FLOWER]); } else {
