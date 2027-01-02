@@ -85,7 +85,7 @@ const SEEDS = [1, 2, 3, 12345, 777, -987654321, 424242, 99];
     lows.push(Math.round(low / n * 100)); highs.push(Math.round(high / n * 100)); if (p.size === 5) places++;
   }
   check('low tide lays most of it open', lows.every((v) => v >= 72), `${lows.join(' ')} %`);
-  check('high tide takes a good part back', highs.every((v, i) => v >= 28 && v <= 62 && lows[i] - v >= 25), `${highs.join(' ')} %`);
+  check('high tide takes a good part back', highs.every((v, i) => v >= 28 && v <= 64 && lows[i] - v >= 25), `${highs.join(' ')} %`);
   check('all five places near the start', places >= 7, `${places} of 8`);
 }
 

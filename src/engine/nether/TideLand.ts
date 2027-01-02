@@ -2,6 +2,7 @@
 // before it climbs, and keeps the time in the save. Made by NetherController in
 // worlds that have a tide.
 
+import { NameGlow } from './nameglow';
 import { Home, type HomeSave } from './home';
 import { Seedbed, type SeedSave } from './seedbed';
 import { Beds, type BedSave } from './beds';
@@ -48,11 +49,12 @@ export class TideLand {
   readonly beds: Beds;
   readonly seeds: Seedbed;
   readonly home: Home;
+  readonly name: NameGlow;
   /** leads through what the ill parts need */
   readonly guide: BodyGuide;
   private cloak: Cloak;
   private sign: TideSign;
-  /** bits: 1 been here, 2 told about the rising tide, 4 about the tunes, 8 the forge, 16 the market, 32 and 64 about the soot, 128 and 512 about the gutter, 256 the ground moved, 1024 to 16384 about the hushed glass, 262144 the torn prints, 524288 and 1048576 the Seedbed */
+  /** bits: 1 been here, 2 told about the rising tide, 4 about the tunes, 8 the forge, 16 the market, 32 and 64 about the soot, 128 and 512 about the gutter, 256 the ground moved, 1024 to 16384 about the hushed glass, 262144 the torn prints, 524288 and 1048576 the Seedbed, 2097152 the name in the cliff */
   private seen = 0;
   private away = true;
   private signT = 0;
@@ -88,6 +90,8 @@ export class TideLand {
     this.home.tell = (text) => host.toast(text);
     this.home.named = (name) => this.sign.enter(name);
     this.home.onDone = () => host.unlock?.('home_fire');
+    this.name = new NameGlow(host, land);
+    this.name.named = () => { if (this.name.near) this.sign.enter('The Hearth'); };
     this.life = new PlaceLife({ ...host, tune: () => { if (!this.guide.now) this.tell(4, 'The wind plays a tune. Step it on the glass.'); } }, land, this.wood, this.flats);
     this.guide = new BodyGuide(host, root, land, [this.wood.part, this.cliffs.part, this.flats.part, this.beds.part, this.seeds.part, this.home.part], (bit, text) => this.tell(bit, text));
     this.cloak = new Cloak(host.player, host.audio, (s) => host.toast(s));
@@ -120,9 +124,9 @@ export class TideLand {
       renderer.netherAir.lavaY = tide.level;
       lava.stir += (tide.moving - lava.stir) * Math.min(1, dt * 0.6);
       this.sea.update(dt, world, tide.level, tide.warning || (tide.phase === 'rising' ? 1 : 0), p.x, p.z);
-      if (run) { this.call(); this.life.update(dt); this.cliffs.update(dt); this.beds.update(dt); this.seeds.update(dt); this.home.update(dt); }
-    } else { if (!this.away) this.home.leave(); lava.stir = 0; this.sea.hide(); this.life.clear(); this.cliffs.clear(); this.beds.clear(); this.seeds.clear(); }
-    this.away = !here;
+      if (run) { this.call(); this.life.update(dt); this.cliffs.update(dt); this.beds.update(dt); this.seeds.update(dt); this.home.update(dt); if (this.away) { this.name.enter(!(this.seen & 2097152)); this.seen |= 2097152; } this.name.update(dt, tide, this.home.lit); }
+    } else { if (!this.away) this.home.leave(); lava.stir = 0; this.sea.hide(); this.life.clear(); this.cliffs.clear(); this.beds.clear(); this.seeds.clear(); this.name.leave(); }
+    if (!here || run) this.away = !here;
     if (here && run && this.home.phase && !this.guide.now) this.guide.begin('home' as Place);
     this.guide.update(dt, here && run);
     this.signT -= dt;
@@ -130,7 +134,7 @@ export class TideLand {
       this.signT = 0.12;
       const clock = player.inventory.count(N.TIDE_CLOCK) > 0;
       this.sign.update(here || clock ? tide : null, clock, !!this.home.phase);
-      if (here) this.where(player.pos.x, player.pos.z); else this.at = '';
+      if (here) { if (!this.name.rising) this.where(player.pos.x, player.pos.z); } else this.at = '';
     }
   }
 
@@ -173,5 +177,5 @@ export class TideLand {
     this.called = w;
   }
 
-  dispose(): void { this.host.player.lavaCover = null; this.host.player.slidesOff = this.host.player.settles = null; this.wood.dispose(); this.cliffs.dispose(); this.flats.dispose(); this.beds.dispose(); this.seeds.dispose(); this.home.dispose(); this.guide.dispose(); this.sea.dispose(); this.sign.dispose(); }
+  dispose(): void { this.host.player.lavaCover = null; this.host.player.slidesOff = this.host.player.settles = null; this.wood.dispose(); this.cliffs.dispose(); this.flats.dispose(); this.beds.dispose(); this.seeds.dispose(); this.home.dispose(); this.name.leave(); this.guide.dispose(); this.sea.dispose(); this.sign.dispose(); }
 }

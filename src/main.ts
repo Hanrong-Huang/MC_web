@@ -1171,7 +1171,7 @@ export class Game {
     if (this.state === 'container') this.dismissContainer(true);
     const to = this.nether.destination();
     this.nether.crossing = true;
-    void this.jump(to, () => this.capture(() => this.nether.travel()), 'portal', 0.3, 0.7).finally(() => { this.nether.crossing = false; });
+    void this.jump(to, () => this.capture(() => this.nether.travel()), 'portal', 0.45, 0.2).finally(() => { this.nether.crossing = false; });
   }
 
   /** Move the player (switching dimension if needed). Without a y, land on

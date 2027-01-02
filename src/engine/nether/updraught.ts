@@ -60,7 +60,7 @@ function find(g: LandGen, gx: number, gz: number, key: string): Cliff | null {
     const x = gx * CELL + EDGE + floor(r() * (CELL - 2 * EDGE)), z = gz * CELL + EDGE + floor(r() * (CELL - 2 * EDGE));
     if (g.indexAt(x, z) !== UPFLOW) continue;
     const f = g.standAt(x, z, 29, 37);
-    if (f < 30 || f > 36 || g.nearClock(x, z, 26) || g.nearRoad(x, z, 22)) continue;
+    if (f < 30 || f > 36 || g.nearClock(x, z, 26) || g.kept(x, z, 22)) continue;
     for (const [dx, dz] of SIDES) {
       const wall = (u: number, y: number): number => face(g, x, z, dx, dz, u, y), k0 = wall(0, f + 4);
       if (k0 < 0 || k0 > 9) continue;

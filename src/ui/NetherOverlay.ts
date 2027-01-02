@@ -1,35 +1,18 @@
 // Screen overlays for the Nether pass: the biome-tinted edge vignette, the
-// fire that closes over you in a hearth (a low-res animated vortex that thickens
-// while you stand in it and washes over the screen as you travel), and the needle
+// earth that closes over you in a hearth (nether/closing.ts), and the needle
 // that points to the hearth you last used, with its distance.
 
 import { setStyle } from './frameDom';
 import { hudStack } from './hudStack';
 import { t } from '../i18n';
-
-const SW = 128, SH = 72; // swirl canvas; CSS scales it smoothly to the screen
-
-/** radius and angle of every swirl pixel */
-const POLAR = new Float32Array(SW * SH * 2);
-for (let y = 0; y < SH; y++) {
-  for (let x = 0; x < SW; x++) {
-    const nx = (x - SW / 2) / (SH / 2), ny = (y - SH / 2) / (SH / 2);
-    POLAR[(y * SW + x) * 2] = Math.sqrt(nx * nx + ny * ny);
-    POLAR[(y * SW + x) * 2 + 1] = Math.atan2(ny, nx);
-  }
-}
+import { Closing } from '../engine/nether/closing';
 
 export class NetherOverlay {
   private vignette: HTMLDivElement;
-  private swirl: HTMLCanvasElement;
-  private swirlCtx: CanvasRenderingContext2D;
-  private img: ImageData;
+  private closing: Closing;
   private compassEl: HTMLDivElement;
   private needle: HTMLCanvasElement;
   private compassText: HTMLDivElement;
-  private t = 0;
-  private drawnAt = -1;
-  private shown = 0;
 
   constructor(root: HTMLElement) {
     this.vignette = document.createElement('div');
@@ -40,16 +23,13 @@ export class NetherOverlay {
     } as CSSStyleDeclaration);
     root.appendChild(this.vignette);
 
-    this.swirl = document.createElement('canvas');
-    this.swirl.id = 'portal-swirl';
-    this.swirl.width = SW; this.swirl.height = SH;
-    Object.assign(this.swirl.style, {
-      position: 'absolute', inset: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: '56',
-      opacity: '0', display: 'none',
+    const earth = document.createElement('canvas');
+    earth.id = 'portal-swirl';
+    Object.assign(earth.style, {
+      position: 'absolute', inset: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: '56', display: 'none',
     } as CSSStyleDeclaration);
-    root.appendChild(this.swirl);
-    this.swirlCtx = this.swirl.getContext('2d')!;
-    this.img = this.swirlCtx.createImageData(SW, SH);
+    root.appendChild(earth);
+    this.closing = new Closing(earth);
 
     this.compassEl = document.createElement('div');
     this.compassEl.id = 'portal-compass';
@@ -70,44 +50,11 @@ export class NetherOverlay {
     setStyle(this.vignette, 'visibility', 'visible');
   }
 
-  /**
-   * Portal swirl: `amount` 0..1 (0 hides it). The vortex turns faster and
-   * closes in from the rim toward the centre as it rises.
-   */
-  setSwirl(dt: number, amount: number): void {
-    this.t += dt;
-    const a = Math.max(0, Math.min(1, amount));
-    if (a <= 0.001) {
-      if (this.shown) { this.swirl.style.display = 'none'; this.swirl.style.opacity = '0'; this.shown = 0; }
-      return;
-    }
-    if (!this.shown) this.swirl.style.display = 'block';
-    this.shown = a;
-    this.swirl.style.opacity = String(Math.min(0.85, a * 1.1)); // the world stays faintly visible through it
-    // the vortex itself at 30 a second: it turns slowly, and it often runs
-    // while a new world loads behind it
-    if (this.t - this.drawnAt < 1 / 32) return;
-    this.drawnAt = this.t;
-    const d = this.img.data;
-    const t = this.t;
-    const reach = 1.25 - a * 1.1; // radius where the swirl starts (closes in as a rises)
-    for (let y = 0; y < SH; y++) {
-      for (let x = 0; x < SW; x++) {
-        const r = POLAR[(y * SW + x) * 2], ang = POLAR[(y * SW + x) * 2 + 1];
-        const tw = ang + r * 2.6 - t * (1.2 + a * 2.2);
-        const v = 0.5 + 0.5 * Math.sin(tw * 3 + Math.sin(r * 5 - t * 2) * 1.2);
-        const v2 = 0.5 + 0.5 * Math.sin(tw * 5 - r * 7 + t * 1.3);
-        const edge = Math.max(0, Math.min(1, (r - reach) * 2.2 + a * 0.45));
-        const k = v * 0.7 + v2 * 0.3;
-        const o = (y * SW + x) * 4;
-        d[o] = 70 + 185 * k;
-        d[o + 1] = 10 + 130 * k * k;
-        d[o + 2] = 8 + 44 * k * k * k;
-        d[o + 3] = 255 * Math.min(1, edge * (0.55 + 0.45 * k));
-      }
-    }
-    this.swirlCtx.putImageData(this.img, 0, 0);
-  }
+  /** How far the earth has closed over you (0..1), and whether you are on the way `up`. */
+  close(dt: number, amount: number, up: boolean): void { this.closing.draw(dt, amount, up); }
+
+  /** There is a hearth close by. */
+  ready(): void { this.closing.ready(); }
 
   /** Portal Compass readout; `target` null = no portal remembered here (needle spins). */
   setCompass(show: boolean, px: number, pz: number, yaw: number, target: { x: number; z: number } | null): void {
@@ -139,5 +86,5 @@ export class NetherOverlay {
     ctx.restore();
   }
 
-  dispose(): void { this.vignette.remove(); this.swirl.remove(); this.compassEl.remove(); }
+  dispose(): void { this.vignette.remove(); this.closing.el.remove(); this.compassEl.remove(); }
 }

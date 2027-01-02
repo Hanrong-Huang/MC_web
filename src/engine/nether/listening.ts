@@ -68,7 +68,7 @@ function find(g: LandGen, gx: number, gz: number, key: string): Ear | null {
   let best: number[] | null = null, least = 9;
   for (let i = 0; i < 4; i++) {
     const [dx, dz] = SIDES[(first + i) % 4], X = c.x + dx * BACK, Z = c.z + dz * BACK;
-    if (g.nearClock(X, Z, 14) || g.nearRoad(X, Z, 20) || cityNear(g, X, Z, 16)) continue;
+    if (g.nearClock(X, Z, 14) || g.kept(X, Z, 20) || cityNear(g, X, Z, 16)) continue;
     let bad = 0;
     for (const u of [-13, -6, 0, 6, 13]) {
       const x = X - dz * u, z = Z + dx * u, f = g.standAt(x, z, c.y - 8, c.y + 8);
@@ -86,7 +86,7 @@ function find(g: LandGen, gx: number, gz: number, key: string): Ear | null {
     const mid = front + [-1.15, 0.25, 1.35][i] + (r() - 0.5) * 0.4;
     for (let t = 0; t < 40; t++) {
       const a = mid + (r() - 0.5) * (0.3 + t * 0.03), d = 24 + r() * 13 - t * 0.25, x = round(c.x + cos(a) * d), z = round(c.z + sin(a) * d), y = g.standAt(x, z, DRY_Y, c.y + 9);
-      if (y < DRY_Y || abs(y - c.y) > 5 || g.nearRoad(x, z, 4) || g.nearClock(x, z) || cityNear(g, x, z, 5) || g.densityAt(x, y + 7, z) > 0) continue;
+      if (y < DRY_Y || abs(y - c.y) > 5 || g.kept(x, z, 4) || g.nearClock(x, z) || cityNear(g, x, z, 5) || g.densityAt(x, y + 7, z) > 0) continue;
       pieces.push({ x, y: y + 1, z, note });
       return;
     }

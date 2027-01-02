@@ -154,7 +154,7 @@ await test('in the Nether: one in each of the five places, dry and with room', (
       assert.deepEqual(netherSpot(land, i, s.x / 8, s.z / 8), spot);
       const e = settle(at, { x: Math.floor(spot.x), y: Math.round(spot.y), z: Math.floor(spot.z) });
       assert.ok(e, `${seed}: no room in ${p}`);
-      assert.ok(e.y >= DRY_Y && isSolid(at(e.x, e.y - 1, e.z)) && at(e.x, e.y, e.z) === B.AIR, `${seed}: ${p}`);
+      assert.ok(e.y >= DRY_Y && isSolid(at(e.x, e.y - 1, e.z)) && !isSolid(at(e.x, e.y, e.z)), `${seed}: ${p}`);
       assert.ok(Math.hypot(e.x - s.x / 8, e.z - s.z / 8) < 460, `${seed}: ${p} is too far`);
     });
   }

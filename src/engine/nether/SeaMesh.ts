@@ -63,7 +63,7 @@ void main() {
 `;
 const FRAG = /* glsl */ `
 uniform sampler2D map;
-uniform vec4 uStill;
+uniform vec4 uCalm;
 uniform vec4 uFlow;
 uniform float uTime;
 uniform vec3 uTintMul;
@@ -90,9 +90,9 @@ void main() {
     float second;
     vec4 at = lavaAt(p, v, w.z, second);
     // molten, seen between the plates
-    vec2 s = uStill.zw - uStill.xy;
+    vec2 s = uCalm.zw - uCalm.xy;
 ${LAVA_LITE ? /* glsl */ `    vec2 m = p * 0.375 + vec2(t * 0.012, -t * 0.009);
-    vec3 hot = textureGrad(map, uStill.xy + fract(m) * s, gx * 0.375 * s, gy * 0.375 * s).rgb;` : /* glsl */ `    vec3 hot = mix(textureGrad(map, uStill.xy + fract(at.xy * 0.375) * s, gx * 0.375 * s, gy * 0.375 * s).rgb, textureGrad(map, uStill.xy + fract(at.zw * 0.375) * s, gx * 0.375 * s, gy * 0.375 * s).rgb, second);`}
+    vec3 hot = textureGrad(map, uCalm.xy + fract(m) * s, gx * 0.375 * s, gy * 0.375 * s).rgb;` : /* glsl */ `    vec3 hot = mix(textureGrad(map, uCalm.xy + fract(at.xy * 0.375) * s, gx * 0.375 * s, gy * 0.375 * s).rgb, textureGrad(map, uCalm.xy + fract(at.zw * 0.375) * s, gx * 0.375 * s, gy * 0.375 * s).rgb, second);`}
     float cool = smoothstep(0.18, 0.86, w.w + 0.12 * sin(t * 0.09 + w.z * 9.0) - 0.16 * uLavaHot.w);
     c = lavaSkin(at, second, cool, hot, gx, gy);
     // a long swell reads by its light: warmer on its back, darker in its hollow
@@ -162,7 +162,7 @@ export class SeaMesh {
     this.buf = this.newBuffer(g);
     g.instanceCount = 0;
     const m = new THREE.ShaderMaterial({
-      uniforms: { ...env, map: { value: atlas }, uLevel: this.level, uShore: { value: this.shore }, uStill: env.uLavaStill, uFlow: env.uLavaFlow,
+      uniforms: { ...env, map: { value: atlas }, uLevel: this.level, uShore: { value: this.shore }, uCalm: env.uLavaStill, uFlow: env.uLavaFlow,
         ...LAVA_UNIFORMS, uCurrent: { value: this.current.texture }, uBubble: { value: this.bubbles } },
       vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide,
     });

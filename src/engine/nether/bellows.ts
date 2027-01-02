@@ -68,7 +68,7 @@ function findLookout(g: LandGen, gx: number, gz: number): Lookout | null {
   for (let k = 0; k < 26; k++) {
     // (kept clear of its square's edges by the whole length of the root)
     const x = gx * LOOK + 30 + floor(r() * (LOOK - 60)), z = gz * LOOK + 30 + floor(r() * (LOOK - 60)), a0 = r() * PI * 2;
-    if (g.indexAt(x, z) !== HEARTH || g.nearClock(x, z, 20) || g.nearRoad(x, z, 14)) continue;
+    if (g.indexAt(x, z) !== HEARTH || g.nearClock(x, z, 20) || g.kept(x, z, 14)) continue;
     const y = g.floorAt(x, z, 70);
     if (y < 0) continue;
     for (let i = 0; i < 8; i++) {
@@ -113,7 +113,7 @@ function growTree(g: LandGen, gx: number, gz: number): Tree | null {
 }
 function tryTree(g: LandGen, gx: number, gz: number, r: () => number): Tree | null {
   const x0 = gx * CELL, z0 = gz * CELL, x = x0 + 9 + floor(r() * 14), z = z0 + 9 + floor(r() * 14);
-  if (g.indexAt(x, z) !== HEARTH || g.nearClock(x, z, 12) || g.nearRoad(x, z, 8) || cityNear(g, x, z, 14)) return null;
+  if (g.indexAt(x, z) !== HEARTH || g.nearClock(x, z, 12) || g.kept(x, z, 8) || g.clearing(x, z) || cityNear(g, x, z, 14)) return null;
   const look = lookoutNear(g, x, z), f = g.floorAt(x, z, 80);
   if (f < 0 || (look && hypot(look.x + look.ux * 4 - x, look.z + look.uz * 4 - z) < 15)) return null;
   let top = f + 6;
@@ -129,6 +129,7 @@ function tryTree(g: LandGen, gx: number, gz: number, r: () => number): Tree | nu
     for (const k of [1, 0.8, 0.62]) {
       const rr = round(max(2.5, big * k) * 4) / 4, h = rr * TALL, px = round(tip[0]) + 0.5, pz = round(tip[2]) + 0.5, py = round(tip[1] - h) + 0.5;
       if (px - rr < x0 + 1 || px + rr > x0 + CELL - 1 || pz - rr < z0 + 1 || pz + rr > z0 + CELL - 1) continue;
+      if (g.clearing(px, pz)) continue; // (nothing hangs before the cliff with the name)
       const ground = g.floorAt(floor(px), floor(pz), 90);
       if (ground < 0 || py - h < ground + 6) continue;
       if (look && hypot(look.x + look.ux * 7 - px, look.z + look.uz * 7 - pz) < rr + 12) continue;

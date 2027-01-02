@@ -21,12 +21,14 @@ export interface Pit {
   sx: number; sz: number;
 }
 
+/** The way that lies most across the road, on the side it doesn't lean to: the pit, the stone and the cliff stand there. */
+export function asideOf(o: { ux: number; uz: number }): [number, number] { return Math.abs(o.ux) < Math.abs(o.uz) ? [o.ux > 0 ? -1 : 1, 0] : [0, o.uz > 0 ? -1 : 1]; }
+
 /** Beside the road's beginning, well off the road itself; null in a land without a road. */
 export function pitOf(g: LandGen): Pit | null {
   const o = g.start;
   if (!o) return null;
-  // (the way that lies most across the road)
-  const [ax, az] = Math.abs(o.ux) < Math.abs(o.uz) ? [o.uz > 0 ? 1 : -1, 0] : [0, o.ux > 0 ? -1 : 1];
+  const [ax, az] = asideOf(o);
   return { x: Math.round(o.x) + ax * 9, z: Math.round(o.z) + az * 9, ax, az, sx: Math.round(o.x) + ax * 13, sz: Math.round(o.z) + az * 13 };
 }
 /** The heap of ash beside it. */

@@ -78,7 +78,7 @@ export function netherSpot(g: LandGen, i: number, x0: number, z0: number): { x: 
   let fall: { x: number; y: number; z: number } | null = null;
   for (let k = 6; k < 900; k++) {
     const r = 9 * Math.sqrt(k) * 1.6, a = turn + k * 2.39996, x = Math.round(x0 + Math.cos(a) * r), z = Math.round(z0 + Math.sin(a) * r);
-    if (!inside(x, z, 9) || g.nearClock(x, z, 8) || g.city(x, z)) continue;
+    if (!inside(x, z, 9) || g.nearClock(x, z, 8) || g.clearing(x, z) || g.city(x, z)) continue;
     const y = g.floorAt(x, z, 74);
     if (y < 0) continue;
     fall ??= { x, y, z };
@@ -98,7 +98,7 @@ export function netherSpot(g: LandGen, i: number, x0: number, z0: number): { x: 
 function bones(g: LandGen, X: number, Z: number): { x: number; y: number; z: number } | null {
   const C = 48, gx = Math.floor(X / C), gz = Math.floor(Z / C), h = (a: number): number => hash2(g.seed ^ (0x7400 + a), gx, gz);
   const x = gx * C + 1 + Math.floor(h(1) * (C - 2)), z = gz * C + 1 + Math.floor(h(2) * (C - 2));
-  if (g.nearClock(x, z) || g.nearRoad(x, z, 9)) return null;
+  if (g.nearClock(x, z) || g.kept(x, z, 9) || g.clearing(x, z)) return null;
   const s = skeletonIn(g, x, z, mulberry32((h(3) * 4294967296) | 0));
   return s && { x: s.alongX ? s.x - 5 * s.head : s.x + 2, y: s.y, z: s.alongX ? s.z + 2 : s.z - 5 * s.head };
 }

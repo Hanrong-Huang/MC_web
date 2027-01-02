@@ -565,6 +565,9 @@ export class Renderer {
     this.viewFar = Math.max(40, d - 14);
   }
 
+  /** How far you can see just now. */
+  get sight(): number { return this.viewFar; }
+
   // --- chunk meshes ---------------------------------------------------------
 
   setChunkGeometry(key: string, cx: number, cz: number, geo: ChunkGeometry): void {
