@@ -92,8 +92,8 @@ const node = (): Record<string, unknown> => {
 const ctx = { currentTime: 0, createGain: node, createWaveShaper: node };
 type Heard = { at: number; n: MNote; to: unknown };
 let heard: Heard[] = [];
-const SKIN = new Set(['tom', 'frame', 'bdrum', 'swell', 'timp', 'tick', 'anvil', 'gong', 'roll', 'bangu', 'daluo', 'xiaoluo', 'naobo']);
-const TAIL: Record<string, number> = { pad: 4, bass: 2, harp: 2.2, strings: 1.5, celli: 0.7, basses: 1.2, spic: 0.5, trem: 1.5, tom: 1, frame: 0.8, timp: 1.2, bdrum: 1, guzheng: 0.9, musicbox: 1.4, bell: 2.2, chime: 3, tick: 0.3, anvil: 0.8, gong: 5, roll: 1, brass: 0.4, celesta: 1, pizz: 0.2 };
+const SKIN = new Set(['tom', 'frame', 'bdrum', 'swell', 'timp', 'tick', 'anvil', 'gong', 'roll', 'bangu', 'daluo', 'xiaoluo', 'naobo', 'knock', 'iron', 'chain', 'windbell']);
+const TAIL: Record<string, number> = { lone: 0.5, bows: 0.35, pluck: 1.4, wine: 1.3, organ: 0.45, knock: 0.5, iron: 0.5, chain: 1, windbell: 4, pad: 4, bass: 2, harp: 2.2, strings: 1.5, celli: 0.7, basses: 1.2, spic: 0.5, trem: 1.5, tom: 1, frame: 0.8, timp: 1.2, bdrum: 1, guzheng: 0.9, musicbox: 1.4, bell: 2.2, chime: 3, tick: 0.3, anvil: 0.8, gong: 5, roll: 1, brass: 0.4, celesta: 1, pizz: 0.2 };
 /** what a phone sounds at once (roughly: each note and its release) */
 const voices = (notes: Heard[]): number => {
   const ev = notes.flatMap(({ at, n }) => [[at, 1], [at + (SKIN.has(n.i) ? 0 : n.d) + (TAIL[n.i] ?? 0.5), -1]]).sort((a, b) => a[0] - b[0]);
@@ -326,7 +326,7 @@ for (const id of ['city', 'ink', 'clock', 'giant'] as Where[]) {
     ok(voices(h) <= 44, `patch, ${JSON.stringify(m)}: ${voices(h)} voices at once`);
     return h;
   };
-  const tellsBy: Inst[][] = [['zheng'], ['cello'], ['harp', 'fiddle', 'flute'], ['musicbox']];
+  const tellsBy: Inst[][] = [['zheng'], ['cello'], ['lone', 'wine'], ['musicbox']];
   tellsBy.forEach((by, tune) => { go(3, { tune, colour: 1 }); const h = go(14, { tune, colour: 1, foes: 2 }); ok(h.some((x) => by.includes(x.n.i)), `part of tune ${tune}: ${[...new Set(h.map((x) => x.n.i))].join(' ')}`); });
   const boss = (o: Partial<BossMood>): Partial<Mood> => ({ tune: 4, boss: { phase: 1, health: 1, x: 5, y: 0, z: 5, ...o } });
   go(6, { tune: 4 }); go(4, boss({ phase: 0, door: 0.8 }));
