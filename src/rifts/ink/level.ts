@@ -492,7 +492,7 @@ export class Ink extends Level implements Inked {
   /** The dragon is awake: the picture has depth, and everything in it is there. */
   override home(): void {
     const a = this.air;
-    this.colour.full(); this.place.deepen(); this.carps.begin(-1);
+    this.colour.full(); this.garden.rest(); this.place.deepen(); this.carps.begin(-1);
     for (const l of this.pieces.all) { if (l.p.kind === 'paper' || l.p.kind === 'ink') l.gone = true; else { l.real = l.keep = true; l.rows = 999; if (l.p.kind === 'flow') this.place.setFlow(l.p, 1); } }
     // morning: mist in the valleys, a low sun
     a.fog.setRGB(0.86, 0.8, 0.67); a.top.setRGB(0.62, 0.74, 0.76); a.low.setRGB(0.88, 0.82, 0.69);

@@ -327,6 +327,9 @@ export class Garden {
   private flats: THREE.Mesh[] = [];
   /** the Dragon Gate, which turns with the picture */
   arch: { m: THREE.Mesh; turn: THREE.IUniform; x: number; y: number; z: number; u: number } | null = null;
+  /** the world after the run has the real things in their place */
+  off = false;
+  rest(): void { this.off = true; this.root.visible = false; }
   /** the great one is somewhere else just now (it is leaping) */
   away = false;
   turnArch(yaw: number): void { const a = this.arch; if (!a) return; const k = Math.min(1, Math.abs(Math.sin(yaw))); a.m.rotation.y = yaw; a.m.position.z = a.z + (8.5 - a.z) * k; a.turn.value = k; }

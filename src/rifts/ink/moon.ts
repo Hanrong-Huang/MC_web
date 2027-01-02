@@ -163,7 +163,7 @@ export class Moon {
     return this.garden.gates.findIndex((g) => Math.abs(p.x - g.x) < 1.5 && Math.abs(p.y - g.y) < 0.6);
   }
   private get calm(): boolean { const p = this.run.player; return !this.run.actors.list.some((a) => !a.dead && Math.abs(a.pos.x - p.pos.x) < 16 && Math.abs(a.pos.y - p.pos.y) < 8); }
-  get may(): boolean { const r = this.run; return !this.in && !r.player.dead && !r.view.moving && r.view.shot === this.side && r.player.onGround && this.near() >= 0 && this.calm; }
+  get may(): boolean { const r = this.run; return !this.in && !this.garden.off && !r.player.dead && !r.view.moving && r.view.shot === this.side && r.player.onGround && this.near() >= 0 && this.calm; }
 
   private enter(i: number): void {
     const g = this.garden.gates[i], r = this.run;

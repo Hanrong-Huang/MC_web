@@ -43,7 +43,7 @@ export class Leap {
 
   update(dt: number, real: number): void {
     const r = this.run, p = r.player, arch = this.garden.arch, v = r.view, s = v.swing;
-    if (!arch) return;
+    if (!arch || this.garden.off) return;
     if (this.t < 0) {
       const u = uOf(p.pos.x);
       if (this.bag().leapt || p.dead || !p.onGround || v.moving || !v.away || u < arch.u - 7 || u > arch.u + 2 || Math.abs(p.pos.y - arch.y) > 1 || !this.open()) return;

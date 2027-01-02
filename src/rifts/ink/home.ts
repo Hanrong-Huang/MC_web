@@ -8,9 +8,10 @@
 import { B } from '../../engine/Blocks';
 import type { RiftMap } from '../build';
 import { bed, hills, house, rnd, shard, soft, type HouseLook } from '../home/make';
-import { RIM } from '../giant/blocks';
+import { G, RIM } from '../giant/blocks';
 import { K } from './ids';
 import { BACK, bx, front, FRONT, WALK, wx } from './scroll';
+import { onBridge, PAVILION, pool, THINGS, YARD } from './yard';
 
 /** the valley's box, and where its water stands */
 export const VALE = { u0: -20, u1: 211, z0: -108, z1: 32, water: 46 };
@@ -317,7 +318,7 @@ function far(m: RiftMap): void {
     const deep = 1 + Math.floor(5 * hills(Math.floor(u / 9), 0, 2, 91)), top = road(u);
     for (let y = 40; y < 158; y++) {
       const id = s.at(u, y);
-      if (!id) continue;
+      if (!id || id === G.PAPER) continue;
       const own = (id === K.ROCK || id === K.EARTH || id === K.STONE) && y < top && y > top - 6;
       for (let k = 1; k <= (own ? deep : id === K.TILE ? 2 : 0); k++) if (!m.get(bx(u), y, BACK - k)) m.put(bx(u), y, BACK - k, id);
       if (own && y < top - 1) for (let k = 1; k <= 2; k++) if (!m.get(bx(u), y, FRONT + k) && y < top - k) m.put(bx(u), y, FRONT + k, y === top - k - 1 ? K.EARTH : id);
@@ -330,11 +331,54 @@ function far(m: RiftMap): void {
     for (let k = 1; k <= deep + 1; k++) if (!m.get(x, y - k, z)) m.put(x, y - k, z, rim || k > deep ? (rim && k === 1 ? K.EARTH : K.ROCK) : B.WATER);
     if (!rim && rnd(u, z, 93) < 0.06 && !m.get(x, y, z)) m.put(x, y, z, rnd(u, z, 94) < 0.3 ? B.LOTUS_FLOWER : B.LOTUS_PAD);
   }
+  gardens(m); dragonGate(m);
   ISLES.forEach(([u, name], i) => isle(m, u, road(u), name, i));
   // where the ray's wings are needed: a pavilion on a cloud, out over the valley
   const cu = 168, cz = -19, cy = 101;
   for (let c = -6; c <= 6; c++) for (let a = -8; a <= 8; a++) { const d = Math.hypot(a / 8, c / 6); if (d < 1) for (let k = 0; k < 1 + 3 * (1 - d); k++) m.put(bx(cu) + a, cy - 1 - k, cz + c, K.CLOUD); }
   vault(m, bx(cu), cy, cz);
+}
+
+/** The gardens, in stone and water now: the bridge over the pool on the road, the white wall with its round gate, and what is behind it. */
+function gardens(m: RiftMap): void {
+  const s = front();
+  for (const [a, b, y] of s.spots.pond ?? []) for (let u = a - 1; u <= b + 1; u++) for (let z = 4; z <= 14; z++) {
+    const x = bx(u), edge = z === 4 || z === 14 || u < a || u > b, road = z >= BACK && z <= FRONT;
+    for (let k = 1; k <= 4; k++) if (!road || k > 1) m.put(x, y - k, z, edge ? (k === 1 ? K.EARTH : K.ROCK) : k === 1 ? 0 : k < 4 ? B.WATER : K.ROCK);
+    if (!road) for (let k = 0; k < 6; k++) m.put(x, y + k, z, 0);
+    if (!edge && !road && rnd(u, z, 95) < 0.09) m.put(x, y - 1, z, rnd(u, z, 96) < 0.35 ? B.LOTUS_FLOWER : B.LOTUS_PAD);
+  }
+  for (const q of s.yard) if (q.kind === 'wall') {
+    const gx = Math.floor(wx(q.u) - q.w / 2 + q.moon), put = (x: number, z: number, y: number, id: number): void => { m.put(gx + x, q.y + y, 3 - z, id); };
+    for (let z = 0; z <= YARD.back; z++) for (let x = YARD.left; x <= YARD.right; x++) {
+      const wet = z > 0 && z < YARD.back && pool(x, z - 0.1) < 0, over = onBridge(x, z - 0.1, 0.2);
+      for (let k = 0; k < 9; k++) put(x, z, k, 0);
+      put(x, z, -1, wet ? (over ? K.PLANK : B.WATER) : K.EARTH); put(x, z, -2, wet ? B.WATER : K.EARTH); for (let k = 3; k < 6; k++) put(x, z, -k, K.ROCK);
+      const wall = z === 0 || z === YARD.back || x === YARD.left || x === YARD.right, door = z === 0 ? Math.abs(x) : 9;
+      if (!wall) continue;
+      const pane = z === YARD.back && Math.abs(x) % 4 === 2;
+      for (let k = 0; k < 4; k++) if (!(door < 2 && k < (door ? 3 : 4))) put(x, z, k, pane && (k === 1 || k === 2) ? 0 : K.PLASTER);
+      put(x, z, 4, K.TILE);
+    }
+    const { x: px, z: pz } = PAVILION, cx = Math.round(px), cz = Math.round(pz);
+    for (const a of [-2, 2]) for (const c of [-2, 2]) for (let k = 0; k < 4; k++) put(cx + a, cz + c, k, K.LACQUER);
+    for (let r = 3; r >= 0; r--) for (let c = -r; c <= r; c++) for (let a = -r; a <= r; a++) put(cx + a, cz + c, 7 - r, K.TILE);
+    put(cx, cz, 3, K.LANTERN);
+    for (const [a, c, , h] of THINGS) for (let k = 0; k < h; k++) put(Math.round(a), Math.min(YARD.back - 1, Math.round(c)), k, K.STONE);
+  }
+}
+
+/** The Dragon Gate: four posts of cinnabar, three bays of roofs, close behind the road as it was painted. */
+function dragonGate(m: RiftMap): void {
+  for (const q of front().yard) if (q.kind === 'gate') {
+    const gx = bx(q.u), put = (x: number, y: number, z: number, id: number): void => m.put(gx + x, q.y + y, z, id);
+    for (let x = -9; x <= 10; x++) for (let y = 0; y < 21; y++) for (const z of [5, 6]) put(x, y, z, 0);
+    const z = 5, roof = (x0: number, x1: number, y: number): void => { for (let x = x0 - 1; x <= x1 + 1; x++) for (let c = -1; c <= 1; c++) put(x, y, z + c, K.TILE); for (let x = x0; x <= x1; x++) put(x, y + 1, z, K.TILE); put(x0 - 1, y + 1, z, K.TILE); put(x1 + 1, y + 1, z, K.TILE); };
+    for (const x of [-8, -3, 3, 8]) for (let y = -6; y < (Math.abs(x) === 3 ? 14 : 10); y++) put(x, y, z, y < 1 ? K.STONE : K.LACQUER);
+    for (const [x0, x1, y] of [[-8, -3, 7], [3, 8, 7], [-3, 3, 9], [-3, 3, 12]]) for (let x = x0; x <= x1; x++) put(x, y, z, K.LACQUER);
+    for (let x = -2; x <= 2; x++) for (const y of [10, 11]) put(x, y, z, K.PLANK);
+    roof(-8, -4, 10); roof(4, 8, 10); roof(-3, 3, 14); roof(-2, 2, 17); for (const x of [-2, 2]) for (const y of [15, 16]) put(x, y, z, K.LACQUER);
+  }
 }
 
 /** A small walled pavilion whose door has a paw on it. */
