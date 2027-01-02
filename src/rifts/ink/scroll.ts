@@ -10,6 +10,7 @@
 //   grow    what is only painted: bamboo, pines, reeds, hills (strokes.ts)
 
 import { mulberry32 } from '../../engine/Noise';
+import { G } from '../giant/blocks';
 import { K } from './ids';
 
 /** block x of the cell u = 0 */
@@ -46,6 +47,9 @@ export interface Group { id: string; u: number; u0: number; u1: number; part: nu
 export type GrowKind = 'bamboo' | 'pine' | 'reed' | 'rock' | 'lotus' | 'plum' | 'pavilion' | 'fall' | 'post' | 'grass' | 'curl' | 'arch' | 'boat' | 'willow' | 'arrow';
 export interface Grow { kind: GrowKind; u: number; y: number; z: number; s: number; n: number }
 
+/** what stands by the water: a wall with a round gate (and a window), a stone with holes */
+export interface Yard { kind: 'wall' | 'rock' | 'gate'; u: number; y: number; z: number; w: number; h: number; moon: number; pane: number }
+
 export class Sheet {
   readonly land = new Uint16Array(LEN * TALL);
   /** how thin the ink has become there: ground runs out into bare paper */
@@ -56,6 +60,7 @@ export class Sheet {
   readonly marks: [string, number, number][] = [];
   /** water, places where carp jump, shelters... */
   readonly spots: Record<string, number[][]> = {};
+  readonly yard: Yard[] = [];
   part = 0;
   /** 0, or the painting's back: read from left to right, so what is laid out as u lies at `flip` - u */
   constructor(readonly flip = 0) {}
@@ -127,6 +132,14 @@ export class Sheet {
   }
   grow(kind: GrowKind, u: number, y: number, z: number, s = 1, n = 0): void { this.grows.push({ kind, u: this.c(u), y: y + this.h, z, s, n: n || (this.rnd() * 1e6) | 0 }); }
   mark(name: string, u: number, y: number): void { this.marks.push([name, this.c(u), y + this.h]); }
+  /** The ground between u0 and u1 becomes a bridge over a pool: what you walk on stays where it is. */
+  pond(u0: number, u1: number, y: number): void { this.box(u0, u1, y - 16, y - 2, 0); this.box(u0, u1, y - 1, y - 1, K.STONE); this.spot('pond', u0, u1, y); }
+  /** water you look down into from the way over it */
+  clear(u0: number, u1: number, y: number, deep: number): void { this.spot('water', u0, u1, Math.floor(y) + 1); this.spot('clear', u0, u1, y); this.spots.clear[this.spots.clear.length - 1].push(deep); }
+  wall(u: number, y: number, w: number, moon: number, pane = 0): void { this.yard.push({ kind: 'wall', u: this.c(u), y: y + this.h, z: 3.4, w, h: 6.1, moon, pane }); }
+  /** the great gate over the road: painted behind it, so that it hides nobody */
+  paifang(u: number, y: number): void { this.yard.push({ kind: 'gate', u: this.c(u), y: y + this.h, z: 4.8, w: 27, h: 22, moon: 0, pane: 0 }); }
+  stone(u: number, y: number, z: number, w: number, h: number): void { this.yard.push({ kind: 'rock', u: this.c(u), y: y + this.h, z, w, h, moon: 0, pane: 0 }); }
   camp(name: string, u: number, y: number): void { this.part++; this.mark(name, u, y); }
   spot(name: string, u0: number, u1: number, y: number): void { (this.spots[name] ??= []).push([Math.min(this.c(u0), this.c(u1)), Math.max(this.c(u0), this.c(u1)), y + this.h]); }
 }
@@ -156,7 +169,7 @@ function ferry(s: Sheet): void {
   s.grow('willow', 11, 0, 5.6, 1.2); s.grow('reed', 13, -1, 9.7, 1); s.grow('reed', 14, -2, 9.9, 0.8); s.grow('rock', 2, 0, 6.2, 1);
   // a wide river, and a boat that is only drawn
   s.raft(15, 20, 0, 34, 3.4, 'ferry');
-  s.spot('water', 15, 39, -2);
+  s.clear(15, 39, -2.2, 6.6);
   for (const [u, z] of [[23, 7], [26, 10], [29, 6], [31, 10.4], [36, 6.5]]) s.grow('lotus', u, -2, z, 0.8 + (u % 3) * 0.2);
   s.grow('boat', 27, -2, -14, 1.6);
   s.ground(40, 49, 0);
@@ -180,7 +193,7 @@ function ferry(s: Sheet): void {
   // across the reeds: somebody on the islands doesn't want you to
   s.next(51, 0);
   s.raft(1, 6, 0, 43, 3.6, 'reeds');
-  s.spot('water', 0, 50, -2);
+  s.clear(0, 50, -2.2, 6.6);
   s.ground(14, 17, -1, 4); s.ground(31, 34, -1, 4);
   for (const [u, z, k] of [[2, 9.8, 1.1], [12, 6, 1.4], [18, 9.9, 1.2], [23, 5.6, 1.5], [29, 6, 1.3], [35, 9.9, 1.1], [41, 6, 1.4], [48, 9.8, 1]]) s.grow('reed', u, -2, z, k);
   for (const [u, z] of [[9, 7], [21, 10], [26, 6.5], [39, 10.2]]) s.grow('lotus', u, -2, z, 0.9);
@@ -225,8 +238,9 @@ function bamboo(s: Sheet): void {
   s.camp('camp:bamboo', 8, 0);
   s.ground(21, 38, 0, 10);
   s.group('row', 22, 15, 38, 0, row('man', 5, 33, 0));
-  for (const [u, z, k] of [[23, 4, 1], [27, 2.5, 1.3], [30, 5.5, 1.1], [35, 3.4, 1.4]]) clump(u, 0, z, k);
+  for (const [u, z, k] of [[27.5, 3, 1.1], [30.5, 2.5, 1.3], [33, 5.5, 1.1], [36, 3.4, 1.4]]) clump(u, 0, z, k);
   grass(24, 0);
+  s.pond(9, 26, 0); s.wall(13.5, 0, 14, 8.5, 3.6); s.stone(21.6, 0, 4.4, 2.5, 3.3); s.stone(20, 0, 5.4, 1.3, 1.4);
   s.ground(39, 41, 1); s.ground(42, 48, 2);
   clump(42, 2, 4.6, 1.2); clump(47, 2, 2, 1.5); grass(44, 2);
   // a gap for one stalk; then from both sides
@@ -385,15 +399,15 @@ function clouds(s: Sheet): void {
   s.group('sky-c', 57, 59, 80, 3, [['crane', 68, 9], ['crane', 74, 9, 0.9], ['imp', 76, 2, 0.6]]);
   curls([4, -7, 2, 1.6], [20, 12, -5, 1.6], [40, -6, 2, 1.3], [50, 7, -3, 1.5], [66, -5, 2, 1.5]);
   s.grow('pine', 35, 1, 5.6, 0.9);
-  s.ground(80, 96, 0, 9); s.spot('shelter', 80, 92, 0); s.grow('pavilion', 87, 0, 4, 1);
+  s.ground(80, 96, 0, 9); s.spot('shelter', 80, 92, 0); s.grow('pavilion', 82.5, 0, 4, 1);
   s.next(80, 0);
 }
 
 // --- 5 the dragon gate: up over their backs ---------------------------------------------------------------
 
 function gate(s: Sheet): void {
-  s.camp('camp:gate', 8, 0);
-  s.grow('arrow', 14, 2.4, 6.5, 0.9);
+  s.camp('camp:gate', 8, 0); s.wall(12.5, 0, 8, 4.5);
+  s.grow('arrow', 17.5, 3.4, 6.5, 0.9);
   // the rapids: carp leap out of them, always at the same places
   const rapids = (u: number, y: number, n: number): void => { s.spot('water', u, u + n * 5, y - 5); for (let i = 0; i < n; i++) { s.spot('carp', u + 5 + i * 5, i, y + i); s.step(u + 1 + i * 5, u + 4 + i * 5, y + i, K.JADE, { fade: 5, name: 'pad' }); } };
   rapids(17, 1, 4);
@@ -411,9 +425,8 @@ function gate(s: Sheet): void {
     [['seal', 17, 0, 0.4], ['carp', 22, 0, 2], ['carp', 5, 0, 4]]);
   s.lamp(12, 4, 'fire');
   // the gate itself
-  s.box(23, 24, 6, 7, K.LACQUER); s.box(21, 26, 8, 8, K.TILE); s.box(22, 25, 9, 9, K.TILE);
+  s.box(23, 24, 6, 8, G.PAPER); s.paifang(23.5, 0);
   s.paper(23, 24, 0, 5, { lock: 'gate' });
-  s.grow('post', 21, 0, 6.4, 8); s.grow('post', 26, 0, 6.4, 8);
   s.next(27, 0);
   // beyond it the water still climbs
   s.spot('water', 0, 34, -5);

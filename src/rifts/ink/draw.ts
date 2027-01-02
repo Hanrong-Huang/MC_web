@@ -1,6 +1,7 @@
 // What the brush draws: the edges of the land, the line drawings that wait for
 // colour, and everything that is only painted (bamboo, pines, reeds, falls).
 
+import { G } from '../giant/blocks';
 import { K } from './ids';
 import { bx, LEN, LOW, sheet, TALL, wx, type Grow, type Piece } from './scroll';
 import { Brush, ON, S } from './strokes';
@@ -31,7 +32,7 @@ function outline(b: Brush, occ: Occ, u0: number, u1: number, y0: number, y1: num
 
 /** The land: its edge, and the dry strokes that model the rock. */
 export function drawLand(b: Brush): void {
-  const s = sheet(), r = b.rnd, occ: Occ = (u, y) => s.at(u, y) !== 0;
+  const s = sheet(), r = b.rnd, occ: Occ = (u, y) => s.at(u, y) !== 0 && s.at(u, y) !== G.PAPER;
   const thin = (u: number, y: number): number => s.thin[u + (y - LOW) * LEN];
   outline(b, occ, 0, LEN - 1, LOW, LOW + TALL - 1, 0.17, false, 10.02, (u, y) => thin(u, y) > 100);
   for (let y = LOW + 1; y < LOW + TALL - 1; y++) for (let u = 1; u < LEN - 1; u++) {
@@ -140,6 +141,8 @@ function blossom(b: Brush, x: number, y: number, z: number, s: number): void {
 
 // --- what is only painted ------------------------------------------------------------------------------
 
+/** one of them alone, where somebody wants it (x and y in that picture's own measure) */
+export const drawOne = (b: Brush, kind: Grow['kind'], x: number, y: number, z: number, s: number): void => GROW[kind](b, x, y, z, s, { kind, u: 0, y, z, s, n: 7 });
 export function drawGrows(b: Brush): void { for (const g of sheet().grows) GROW[g.kind](b, wx(g.u), g.y - (g.z < 6.9 && !AIRY.has(g.kind) ? 0.1 + (6.9 - g.z) * 0.15 : 0), g.z, g.s, g); }
 
 const AIRY = new Set(['curl', 'arrow', 'fall', 'boat', 'lotus']);

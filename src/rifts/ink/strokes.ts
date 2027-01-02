@@ -55,6 +55,7 @@ void main() {
   }
   vS = vec4(t, s, seed, kind); vL = len; vZ = w;
   gl_Position = projectionMatrix * viewMatrix * wp;
+  vC.a *= mix(1.0, smoothstep(6.5, 11.0, gl_Position.w), uInkSide.y); // (in the garden nothing painted hangs before your eyes)
 }`;
 const FRAG = /* glsl */ `
 varying vec4 vS;
