@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import type { Run } from '../run/Run';
 import { INK_GLSL, INK_U } from './wash';
 import { bx, sheet } from './scroll';
+import { KoiBody } from './koiBody';
 import { Brush, S, type Strokes } from './strokes';
 
 /** what the one batch of them draws */
@@ -222,6 +223,7 @@ const GATE_FRAG = /* glsl */ `
 varying vec2 vQ; varying vec2 vW;
 uniform vec4 uBox;
 uniform float uTurn; // 1: it stands across the road, and the road goes through it
+uniform vec4 uFish; // the shadow of what flies over it: where, which way, how long (+1, and how dark)
 ${INK_GLSL}
 const vec3 LACQ = vec3(0.56, 0.060, 0.028), TILE = vec3(0.055, 0.078, 0.088);
 float seg(vec2 p, vec2 a, vec2 b) { vec2 q = p - a, d = b - a; return length(q - d * clamp(dot(q, d) / dot(d, d), 0.0, 1.0)); }
@@ -285,6 +287,10 @@ void main() {
   // the board
   float bd = box(p, vec2(0.0, 10.85), vec2(2.15, 1.02)); o = over(o, vec3(0.030, 0.050, 0.085), 1.0 - smoothstep(-0.03, 0.0, bd)); o = over(o, LACQ * 1.1, 1.0 - smoothstep(0.05, 0.09, abs(bd + 0.02))); o = over(o, SOOT, (1.0 - smoothstep(0.02, 0.05, abs(bd - 0.1))) * 0.9);
   o = over(o, vec3(0.78, 0.56, 0.20) * (0.85 + 0.25 * g), (1.0 - smoothstep(0.050, 0.075, name(p - vec2(0.0, 10.85)) + 0.012 * g)) * 0.97);
+  if (uFish.w > 0.01) {
+    float cw = cos(uFish.z), sw = sin(uFish.z); vec2 q = p - uFish.xy; q = vec2(q.x * cw + q.y * sw, q.y * cw - q.x * sw) / 13.0; float s = 0.45 - q.x, w = 0.11 * pow(max(sin(3.14159 * pow(clamp(s / 0.96, 0.0, 1.0), 0.62)), 0.0), 0.7) + 0.13 * smoothstep(0.86, 1.25, s);
+    o.rgb = mix(o.rgb, SOOT * 0.7, (1.0 - smoothstep(0.35, 1.25, abs(q.y) / max(w, 0.02) + 0.12 * g)) * step(0.0, s) * (1.0 - smoothstep(1.1, 1.3, s)) * min(1.0, uFish.w / 11.0) * 0.72);
+  }
   // spray: bare paper over the top of it, and where the water comes down
   float mist = smoothstep(16.6, 20.4, p.y + 1.3 * inkGrain(p * vec2(0.28, 0.5) + vec2(t * 0.06, 0.0)) + 0.5 * g) + 0.75 * (1.0 - smoothstep(0.0, 2.2, p.y + 0.9 * inkGrain(p * vec2(0.5, 0.7) - vec2(0.0, t * 0.25)))) * (1.0 - smoothstep(6.5, 9.0, ax)) * (1.0 - 0.8 * uTurn);
   o.rgb = mix(o.rgb, PAPER * 1.04, clamp(mist, 0.0, 1.0) * 0.94); o.a *= 1.0 - smoothstep(18.6, 21.6, p.y + 1.2 * g);
@@ -326,7 +332,7 @@ export class Garden {
   private geo: THREE.InstancedBufferGeometry;
   private a: THREE.InstancedBufferAttribute[];
   /** the leap of the one (drawn last, over everything that is painted) */
-  leap: { x: number; y: number; z: number; len: number; way: number; bend: number; a: number; turn: number } | null = null;
+  leap: { x: number; y: number; z: number; len: number; way: number; bend: number; a: number; turn: number; roll: number } | null = null;
 
   /** those that leap in the rapids (carps.ts says where) */
   /** the garden is open: the pool under the road is not looked at meanwhile */
@@ -337,7 +343,7 @@ export class Garden {
   readonly gates: { x: number; y: number; see: THREE.IUniform }[] = [];
   private flats: THREE.Mesh[] = [];
   /** the Dragon Gate, which turns with the picture */
-  arch: { m: THREE.Mesh; turn: THREE.IUniform; x: number; y: number; z: number; u: number } | null = null;
+  arch: { m: THREE.Mesh; turn: THREE.IUniform; fish: THREE.IUniform; x: number; y: number; z: number; u: number } | null = null;
   /** the world after the run has the real things in their place */
   off = false;
   rest(): void { this.off = true; this.root.visible = false; }
@@ -346,6 +352,7 @@ export class Garden {
   turnArch(yaw: number): void { const a = this.arch; if (!a) return; const k = Math.min(1, Math.abs(Math.sin(yaw))); a.m.rotation.y = yaw; a.m.position.z = a.z + (8.5 - a.z) * k; a.turn.value = k; }
   readonly leapers: { x: number; y: number; len: number; way: number; bend: number; t: number }[] = [];
 
+  private body = new KoiBody(3);
   constructor(private run: Run) {
     const p: number[] = [], idx: number[] = [];
     for (let i = 0; i < COLS; i++) { const s = -0.05 + 1.27 * i / (COLS - 1); p.push(s, -0.3, 0, s, 0.3, 0); }
@@ -353,7 +360,7 @@ export class Garden {
     const g = this.geo = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(idx);
     this.a = ['aAt', 'aWay', 'aHow'].map((n) => { const q = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4); q.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, q); return q; });
-    const m = new THREE.Mesh(g, this.mat(FISH_VERT, FISH_FRAG, {})); m.frustumCulled = false; m.renderOrder = 2; this.root.add(m);
+    const m = new THREE.Mesh(g, this.mat(FISH_VERT, FISH_FRAG, {})); m.frustumCulled = false; m.renderOrder = 2; this.root.add(m, this.body.root);
     const b = new Brush(31);
     for (const [u0, u1, y, deep] of sheet().spots.clear ?? []) this.pool(bx(u1) - 1, bx(u0) + 2, y, deep);
     for (const [u0, u1, y] of sheet().spots.pond ?? []) { this.bridge(b, u0, u1, y); this.pool(bx(u1) - 2.5, bx(u0) + 3, y - 0.7, 7.6); }
@@ -361,7 +368,7 @@ export class Garden {
     for (const q of sheet().yard) {
       const x = bx(q.u) + 0.5;
       if (q.kind === 'wall') { const see = { value: 1 }; this.gates.push({ x: x - q.w / 2 + q.moon, y: q.y, see }); this.sheet(x - q.w / 2, q.y, q.w, q.h, 3.4, WALL_FRAG, { uSee: see, uMoon: { value: new THREE.Vector3(q.moon, 2.05, 1.95) }, uPane: { value: new THREE.Vector3(q.pane, 2.35, q.pane ? 0.85 : 0) } }); }
-      else if (q.kind === 'gate') { const turn = { value: 0 }; this.arch = { m: this.sheet(x - q.w / 2, q.y, q.w, q.h, q.z, GATE_FRAG, { uTurn: turn }), turn, x, y: q.y, z: q.z, u: q.u }; }
+      else if (q.kind === 'gate') { const turn = { value: 0 }, fish = { value: new THREE.Vector4(0, -99, 0, 0) }; this.arch = { m: this.sheet(x - q.w / 2, q.y, q.w, q.h, q.z, GATE_FRAG, { uTurn: turn, uFish: fish }), turn, fish, x, y: q.y, z: q.z, u: q.u }; }
       else { const m2 = this.sheet(x - q.w / 2, q.y, q.w, q.h, q.z, ROCK_FRAG, {}); ((m2.material as THREE.ShaderMaterial).uniforms.uBox.value as THREE.Vector4).x = q.u; }
     }
     run.scene.add(this.root);
@@ -420,7 +427,12 @@ export class Garden {
     // you came down hard, just over them
     if (p.onGround && this.fell < -9) this.startle(p.pos.x, p.pos.y); this.fell = p.onGround ? 0 : p.vel.y;
     for (const m of this.flats) m.visible = !this.shut;
-    for (const q of this.laid) this.put(q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8], q[9], 2);
+    this.body.begin();
+    for (const q of this.laid) {
+      if (q[7] >= FISH.SHADOW) { this.put(q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8], q[9], 2); continue; }
+      // (its back is just out of the water)
+      this.body.put({ x: q[0], y: q[1] - 0.05 - q[3] * 0.105, z: q[2], len: q[3], h: [Math.cos(q[4]), 0, -Math.sin(q[4])], u: [0, 1, 0], left: q[5], t: q[6], kind: q[7], seed: q[8], a: q[9], water: q[1] });
+    }
     if (!this.shut) for (const f of this.fish) {
       if (Math.abs(f.x - p.pos.x) > 40) continue;
       f.t += dt * (3 + f.v * 3.4); f.fear = Math.max(0, f.fear - dt * 0.8);
@@ -440,14 +452,26 @@ export class Garden {
       f.x += Math.cos(f.way) * f.v * dt; f.d -= Math.sin(f.way) * f.v * dt * FLAT;
     }
     if (!this.shut) for (const f of this.fish) if (Math.abs(f.x - p.pos.x) < 30 && !(this.away && f.kind === FISH.KOI)) this.put(f.x - 0.34, f.pool.top - f.d - 0.42, Z - 0.02, f.len, f.way, f.bend, f.t, FISH.SHADOW, f.seed, 1);
-    if (!this.shut) for (const f of this.fish) if (Math.abs(f.x - p.pos.x) < 30 && !(this.away && f.kind === FISH.KOI)) this.put(f.x, f.pool.top - f.d, Z, f.len, f.way, f.bend, f.t, f.kind, f.seed, f.kind === FISH.KOI ? 1 : 0.95);
+    if (!this.shut) for (const f of this.fish) if (Math.abs(f.x - p.pos.x) < 30 && !(this.away && f.kind === FISH.KOI)) {
+      if (f.kind !== FISH.KOI) this.put(f.x, f.pool.top - f.d, Z, f.len, f.way, f.bend, f.t, f.kind, f.seed, 0.95);
+      else this.body.put({ x: f.x, y: f.pool.top - f.d, z: Z + 0.3, len: f.len, h: [Math.cos(f.way), Math.sin(f.way), 0], u: [0, 0, 1], left: f.bend, t: f.t, kind: f.kind, seed: f.seed, a: 1, flat: FLAT });
+    }
     if (!this.shut) for (const [x, y, s, k] of this.pads) if (Math.abs(x - p.pos.x) < 30) { const q = Math.sin(this.run.t * 0.5 + x) * 0.03; if (k === FISH.PAD) this.put(x - 0.2, y - 0.25, Z + 0.01, s * 2, 0, 0, 0, FISH.SHADOW, 0, 0.5); this.put(x + q, y, Z + (k === FISH.PAD ? 0.02 : 0.03), s * 2, x % 6, 0, 0, k, x % 3, 1); }
-    for (const q of this.leapers) this.put(q.x, q.y, 8.2, q.len, q.way, q.bend, q.t, FISH.RED, q.x % 7, 1 - 0.75 * this.run.view.swing.k, 0, Math.cos(q.way) < 0 ? -1 : 1);
-    const l = this.leap;
-    if (l) { this.put(l.x, l.y, l.z, l.len, l.way, l.bend, this.run.t * 9, FISH.KOI, 2, l.a, 3, 1 + l.turn / 10); this.put(l.x, l.y, l.z, l.len, l.way, l.bend, this.run.t * 9, FISH.KOI, 2, l.a, 0, (Math.cos(l.way) < 0 ? -1 : 1) * (1 + l.turn / 10)); }
+    const fly = (x: number, y: number, z: number, len: number, way: number, turn: number, bend: number, t: number, kind: number, seed: number, a: number, roll = 0): void => {
+      const c = Math.cos(way), q = Math.sin(way), up = c < 0 ? -1 : 1, ct = Math.cos(turn), st = Math.sin(turn);
+      this.body.put({ x, y, z, len, h: [c * ct, q, c * st], u: [-q * ct * up, c * up, -q * st * up], up: bend * up, t, kind, seed, a, roll });
+    };
+    for (const q of this.leapers) fly(q.x, q.y, 8.2, q.len, q.way, 0, q.bend, q.t, FISH.RED, q.x % 7, 1 - 0.75 * this.run.view.swing.k);
+    const l = this.leap, arch = this.arch;
+    if (l) fly(l.x, l.y, l.z, l.len, l.way, l.turn, l.bend, this.run.t * 9, FISH.KOI, 2, l.a, l.roll);
+    if (arch) { // its shadow goes over the roofs, below and behind it
+      const v = arch.fish.value as THREE.Vector4, w = arch.m.rotation.y, ax = Math.cos(w), az = -Math.sin(w);
+      if (!l) v.set(0, -99, 1, 0); else { const c = Math.cos(l.way), hx = c * (Math.cos(l.turn) * ax + Math.sin(l.turn) * az), hy = Math.sin(l.way), near = Math.abs((l.x - arch.m.position.x) * az - (l.z - arch.m.position.z) * ax); v.set((l.x - arch.m.position.x) * ax + (l.z - arch.m.position.z) * az, l.y - arch.y - 3.1 - near * 0.1, Math.atan2(hy, hx), l.a * Math.max(0, 1 - near / 15) * (1 + l.len)); }
+    }
+    this.body.end();
     this.geo.instanceCount = this.n; for (const q of this.a) q.needsUpdate = true;
   }
   /** where it went, as one dry stroke */
   trail(x: number, y: number, z: number, len: number, way: number, bend: number, a: number): void { this.put(x, y, z, len, way, bend, 0, FISH.TRAIL, 1, a, 0); this.geo.instanceCount = this.n; }
-  dispose(): void { this.root.removeFromParent(); this.root.traverse((m) => (m as THREE.Mesh).geometry?.dispose()); for (const m of this.mats) m.dispose(); }
+  dispose(): void { this.body.dispose(); this.root.removeFromParent(); this.root.traverse((m) => (m as THREE.Mesh).geometry?.dispose()); for (const m of this.mats) m.dispose(); }
 }

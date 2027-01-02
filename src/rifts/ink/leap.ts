@@ -62,7 +62,7 @@ export class Leap {
       let turn = a1 - a0; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
       const d = Math.hypot(x1 - x0, y1 - y0) || 1, far = t > 3.8, len = LEN + (HIGH - LEN) * smoother(clamp01((t - 0.95) / 0.8)) * (1 - smoother(clamp01((t - 2.4) / 0.8))), a = clamp01((TO - t) / 0.9) * (this.cut || 1),
         side = reducedMotion() ? 0 : 1.2 * smoother(clamp01((t - 1.15) / 0.6)) * (1 - smoother(clamp01((t - 2.45) / 0.65))); // (up there it shows its side)
-      this.garden.leap = { x, y, z, len, way: Math.atan2(y1 - y0, x1 - x0), bend: Math.max(-1.1, Math.min(1.1, turn / d * 2 * len * 0.8)), a, turn: side };
+      this.garden.leap = { x, y, z, len, way: Math.atan2(y1 - y0, x1 - x0), bend: Math.max(-1.1, Math.min(1.1, turn / d * 2 * len * 0.8)), a, turn: side, roll: reducedMotion() ? 0 : Math.PI * 2 * smoother(clamp01((t - 1.55) / 1.45)) };
       // ink runs off it; toward the end there is more ink than fish
       if ((this.tick -= dt) < 0 && (t < 2.85 || t > 4.4) && particles.room(0.8)) { this.tick = 0.03; const n = a < 1 ? 6 : 2; for (let i = 0; i < n; i++) { const b = Math.random() * len * 0.6, w = this.garden.leap.way; particles.add({ kind: far ? P.PUFF : P.INK, x: x - Math.cos(w) * b + (Math.random() - 0.5) * 0.8, y: y - Math.sin(w) * b + (Math.random() - 0.5) * 0.9, z: z + (Math.random() - 0.5) * 0.9, vx: (Math.random() - 0.5) * 1.6, vy: (a < 1 ? 1.2 : -0.6) - Math.random(), vz: (Math.random() - 0.5), life: 1 + Math.random() * (far ? 1 : 0.5), size: (far ? 0.9 : 0.24) + Math.random() * 0.3, grow: far ? 1.8 : 0.5, r: 0.05, g: 0.05, b: 0.065, a: far ? 0.2 : 0.55, drag: 1.2, lit: LIT.SELF, inT: 0.03, outT: 0.8 }); } }
       if (was < 3.25 && t >= 3.25) r.sfx('flipBack', { pitch: -7, vol: 0.55 });
