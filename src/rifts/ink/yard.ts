@@ -10,4 +10,4 @@ export const SPANS = [[-1.1, 0.9, 3.1, 6.3], [-5.1, 0.9, 6.3, 8.1], [-5.1, -3.1,
 export const onBridge = (x: number, z: number, more = 0): boolean => SPANS.some(([a, b, c, d]) => x > a - more && x < b + more && z > c - more && z < d + more);
 export const PAVILION = { x: 5.6, z: 9.4, r: 2.3 } as const;
 /** things you can't walk through: x, z, how wide, how high */
-export const THINGS: [number, number, number, number][] = [[6.6, 4, 1.2, 3], [-9, 4.2, 1, 2], [-7.6, 12, 1, 2]];
+export const THINGS: [number, number, number, number][] = [[8.2, 12.9, 1.2, 3], [-9, 4.2, 1, 2], [-7.6, 12, 1, 2]];

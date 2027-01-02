@@ -152,8 +152,10 @@ void main() {
   vec3 c = mix(slab, sky, far * 0.94);
   c = mix(c, PAPER, (1.0 - smoothstep(0.0, 0.05, abs(ring - 0.95))) * 0.20 * (1.0 - far));
 #ifdef SHORE
-  if (shore(vW) > 0.02) discard;
-  c = mix(c, vec3(0.05, 0.065, 0.07), smoothstep(-0.16, 0.0, shore(vW)) * 0.6);
+  float sh = shore(vW); if (sh > 0.4) discard;
+  c = mix(c, vec3(0.05, 0.065, 0.07), smoothstep(-0.16, 0.0, sh) * 0.6);
+  // (past the edge you look at the bank itself, in the stones' shadow)
+  c = mix(c, mix(vec3(0.085, 0.095, 0.10), vec3(0.20, 0.21, 0.205), smoothstep(0.02, 0.22, sh + 0.02 * g)), smoothstep(0.0, 0.015, sh));
   gl_FragColor = vec4(c, uSee);
   #include <colorspace_fragment>
   return;

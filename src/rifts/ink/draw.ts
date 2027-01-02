@@ -140,6 +140,8 @@ function blossom(b: Brush, x: number, y: number, z: number, s: number): void {
 
 // --- what is only painted ------------------------------------------------------------------------------
 
+/** one of them alone, where somebody wants it (x and y in that picture's own measure) */
+export const drawOne = (b: Brush, kind: Grow['kind'], x: number, y: number, z: number, s: number): void => GROW[kind](b, x, y, z, s, { kind, u: 0, y, z, s, n: 7 });
 export function drawGrows(b: Brush): void { for (const g of sheet().grows) GROW[g.kind](b, wx(g.u), g.y - (g.z < 6.9 && !AIRY.has(g.kind) ? 0.1 + (6.9 - g.z) * 0.15 : 0), g.z, g.s, g); }
 
 const AIRY = new Set(['curl', 'arrow', 'fall', 'boat', 'lotus']);

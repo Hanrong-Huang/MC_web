@@ -235,7 +235,7 @@ function bamboo(s: Sheet): void {
   s.camp('camp:bamboo', 8, 0);
   s.ground(21, 38, 0, 10);
   s.group('row', 22, 15, 38, 0, row('man', 5, 33, 0));
-  for (const [u, z, k] of [[23, 4, 1], [27, 2.5, 1.3], [30, 5.5, 1.1], [35, 3.4, 1.4]]) clump(u, 0, z, k);
+  for (const [u, z, k] of [[27.5, 3, 1.1], [30.5, 2.5, 1.3], [33, 5.5, 1.1], [36, 3.4, 1.4]]) clump(u, 0, z, k);
   grass(24, 0);
   s.pond(9, 26, 0); s.wall(13.5, 0, 14, 8.5, 3.6); s.stone(21.6, 0, 4.4, 2.5, 3.3); s.stone(20, 0, 5.4, 1.3, 1.4);
   s.ground(39, 41, 1); s.ground(42, 48, 2);

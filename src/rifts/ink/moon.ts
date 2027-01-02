@@ -16,6 +16,8 @@ import type { Shot } from '../run/View';
 import { bindingFor, keyMsg } from '../../engine/Keybinds';
 import { FISH, POOL_FRAG, ROCK_FRAG, SLOPE, WALL_FRAG, POOL_VERT, type Garden } from './garden';
 import { splash } from './foes';
+import { drawOne } from './draw';
+import { Brush, type Strokes } from './strokes';
 import { INK_GLSL, INK_U } from './wash';
 import { PAVILION, pool, SPANS, THINGS, YARD } from './yard';
 
@@ -40,6 +42,10 @@ void main() {
   // the pool's rim: stones set in a row, wet toward the water
   float a = atan((p.y - 7.3) / 3.5, (p.x + 2.6) / 5.6), k = abs(fract(a * 5.1) - 0.5) * 2.0, rim = (1.0 - smoothstep(0.075, 0.095, d + 0.012 * h));
   c = mix(c, mix(vec3(0.20, 0.215, 0.225), PAPER * 0.72, smoothstep(0.0, 0.08, d) * (0.6 + 0.4 * sin(floor(a * 5.1 + 0.5) * 7.0))), rim); c = mix(c, SOOT, rim * max(smoothstep(0.86, 0.95, k), 1.0 - smoothstep(0.0, 0.012, d)) * 0.9); c = mix(c, SOOT, (1.0 - smoothstep(0.008, 0.02, abs(d - 0.085))) * 0.7);
+  // what stands here keeps the light off the ground, to one side
+  float sdw = 0.0; for (int i = 0; i < 3; i++) { float f = float(i); vec3 q = f < 0.5 ? vec3(8.2, 12.9, 1.5) : f < 1.5 ? vec3(-9.0, 4.2, 1.0) : vec3(-7.6, 12.0, 1.1); sdw = max(sdw, 1.0 - smoothstep(0.35, 1.05, length((p - q.xy - vec2(0.55 * q.z, 0.05)) / vec2(q.z * 1.25, 0.42)) + 0.14 * h)); }
+  vec2 pv = abs(p - vec2(6.1, 9.5)); sdw = max(sdw, (1.0 - smoothstep(1.9, 3.0, max(pv.x, pv.y * 1.15) + 0.25 * g)) * 0.85); sdw = max(sdw, 0.8 * (1.0 - smoothstep(0.0, 1.5, 14.0 - p.y + 0.4 * g)));
+  c = mix(c, vec3(0.20, 0.23, 0.25), sdw * 0.5);
   // the paper it is painted on: nothing beyond
   float e = min(min(vL.x + 11.0, 9.0 - vL.x), 14.2 - p.y), al = smoothstep(0.0, 2.4, e + 1.1 * g) * uSee;
   if (al < 0.02) discard;
@@ -85,10 +91,11 @@ export class Moon {
   private at = -1;
   private fish: Koi[] = [];
   private pads: number[][] = [];
+  private lines!: Strokes;
   private still = 0;
   private wet = false;
   private ask = 0;
-  private shot: Extract<Shot, { kind: 'top' }> = { kind: 'top', yaw: 0, dist: 10.5, pitch: -0.43, fov: 42, wide: 9 };
+  private shot: Extract<Shot, { kind: 'top' }> = { kind: 'top', yaw: 0, dist: 11.4, pitch: -0.35, fov: 42, wide: 10 };
   readonly did = { in: 0, read: 0 };
 
   constructor(private run: Run, private garden: Garden, private side: Shot) { this.root.visible = false; run.scene.add(this.root); }
@@ -104,11 +111,14 @@ export class Moon {
     add(level(-9.5, 4, 2.6, 11.9, WATER), this.mat(LEVEL, `#define SHORE\n${SHORE}\n${POOL_FRAG}\nfloat shore(vec2 w) { return edge(w); }`, { uBox: { value: new THREE.Vector4(-9.5, 0, 13.5, 8) } }), 1);
     // the far wall, its windows, and two lower ones that step back at its ends
     const wall = (x: number, w: number, h: number, z: number, pane: number, y = 2.0): void => { const g = new THREE.PlaneGeometry(w, h), o = add(g, this.mat(POOL_VERT, WALL_FRAG, { uBox: { value: new THREE.Vector4(0, 0, w, h) }, uMoon: { value: new THREE.Vector3(0, 0, -1) }, uPane: { value: new THREE.Vector3(-4.4, y, pane) } }), -2); o.position.set(x + w / 2, h / 2, -z); o.userData.x = x; };
-    wall(-9, 15.4, 4.3, YARD.back - 0.3, 0.72); wall(5.6, 5.2, 3.5, YARD.back + 0.3, 0, 1.6);
+    wall(-9, 15.4, 3.6, YARD.back - 0.3, 0.6, 1.55); wall(5.6, 5.2, 3.0, YARD.back + 0.3, 0, 1.6);
     for (const [x, z, , h] of THINGS) { const w = h * 0.8, g = new THREE.PlaneGeometry(w, h), o = add(g, this.mat(POOL_VERT, ROCK_FRAG.replace('smoothstep(0.0, 0.06, vQ.y)', 'smoothstep(0.0, 0.06, vQ.y) * uSee').replace('uniform vec4 uBox;', 'uniform vec4 uBox;\nuniform float uSee;'), { uBox: { value: new THREE.Vector4(Math.abs(x * 3.7), 0, w, h) } }), 2); o.position.set(x, h / 2 - 0.05, -z); }
     this.timber();
+    // bamboo at the back, where it hides nothing, and a plum by the pavilion
+    const b = new Brush(12); for (const [x, z, s] of [[-9.6, 9.6, 0.55], [-8.2, 13, 0.62], [8.6, 12.6, 0.6]]) drawOne(b, 'bamboo', x, 0, -z, s); drawOne(b, 'plum', 2.6, 0, -12.4, 0.85); drawOne(b, 'grass', -6.4, 0, -11.2, 1); drawOne(b, 'grass', 3.9, 0, -4.6, 1); drawOne(b, 'reed', 2.5, -0.4, -9.2, 0.55);
+    this.lines = b.make(true); this.root.add(this.lines.root);
     const put = (x: number, z: number, way: number, len: number, kind: number): void => { this.fish.push({ x, z, way, v: 0.5, len, kind, seed: Math.random() * 9, t: Math.random() * 6, bend: 0, fear: 0 }); };
-    put(-4, 5.4, 0.3, 2.7, FISH.KOI);
+    put(-4, 5.4, 0.3, 3.1, FISH.KOI);
     for (const [x, z, w, l, k] of [[-6, 7, 1, 1.5, 0], [-1, 9, 3, 1.15, 0], [-6.6, 8.4, 0.4, 1.2, 0], [0.6, 8.6, 2.5, 1, 0], [-2, 5, 2.9, 1.25, 0], [1.4, 6.9, 2, 1.1, 2], [-4.4, 9.4, 5.9, 1.05, 0]]) put(x, z, w, l, k);
     for (const [x, z, s] of [[-7, 6, 1.5], [-6.3, 5.1, 1.1], [-1.9, 9.9, 1.4], [-0.9, 9.5, 1], [1.9, 7.9, 1.2], [-6.9, 9.3, 1]]) this.pads.push([x, z, s, FISH.PAD]);
     this.pads.push([-6.7, 5.7, 0.85, FISH.FLOWER], [-1.4, 9.8, 0.7, FISH.FLOWER]);
@@ -183,7 +193,7 @@ export class Moon {
     }
     const was = this.k; this.k = this.in ? Math.min(1, this.k + real / (reducedMotion() ? 0.3 : TURN)) : Math.max(0, this.k - real / (reducedMotion() ? 0.3 : TURN));
     const e = smoother(this.k), gate = this.at >= 0 ? this.garden.gates[this.at] : null;
-    this.garden.shut = this.k > 0.5; this.garden.laid.length = 0;
+    INK_U.uInkSide.value.y = e; this.garden.shut = this.k > 0.5; this.garden.laid.length = 0;
     if (!gate || (!this.k && !was)) return;
     this.root.visible = this.k > 0; this.see.value = smoother(clamp01(this.k * 1.6)); this.root.scale.z = reducedMotion() ? 1 : Math.max(0.02, e);
     // the front wall is in the way once you are behind it
@@ -195,6 +205,8 @@ export class Moon {
     const r = this.run, p = r.player, px = p.pos.x - g.x, pz = WALL - p.pos.z, move = Math.hypot(p.vel.x, p.vel.z), deep = this.root.scale.z, out = this.garden.laid;
     this.still = move < 0.4 ? this.still + dt : 0;
     const wet = this.in && p.pos.y < g.y - 0.3 && pool(px, pz) < 0.06; if (wet !== this.wet) { this.wet = wet; if (wet) { splash(p.pos.x, g.y + WATER, 9); r.sfx('splash', { vol: 0.5, pitch: 3 }); } }
+    // knee-deep, and up against the bank: one step gets you out
+    if (this.wet && p.onGround && Math.hypot(r.view.push, r.view.into) > 0.5 && move < 1.2) { p.vel.y = 8.9; splash(p.pos.x, g.y + WATER, 4); }
     for (const f of this.fish) {
       const dx = f.x - px, dz = f.z - pz, l = Math.hypot(dx, dz) || 1;
       if (wet && l < 3.2 || move > 3 && l < 1.7) f.fear = 1; f.fear = Math.max(0, f.fear - dt * 0.7);
@@ -216,7 +228,8 @@ export class Moon {
 
   cues(): Cue[] {
     return [{ id: 'moon', when: () => this.may && this.did.in === 0, done: () => this.did.in > 0, text: (t): Msg => (t ? m('Push the stick up to walk in through the moon gate') : m('Hold {key} to walk in through the moon gate', { key: keyMsg(bindingFor('forward')) })) },
+      { id: 'moonstone', when: () => { const g = this.garden.gates[this.at], p = this.run.player.pos; return this.in && Math.hypot(p.x - g.x + 7.2, WALL - p.z - 11.4) < 2; }, done: () => false, text: () => m('The stone says: I drew the pond. The fish came on their own') },
       { id: 'moonout', when: () => this.in && this.still > 9, done: () => !this.in && this.did.in > 0, text: () => m('Walk back out through the gate to go on') }];
   }
-  dispose(): void { this.root.removeFromParent(); this.root.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); for (const x of this.mats) x.dispose(); }
+  dispose(): void { INK_U.uInkSide.value.y = 0; this.lines?.dispose(); this.root.removeFromParent(); this.root.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); for (const x of this.mats) x.dispose(); }
 }
