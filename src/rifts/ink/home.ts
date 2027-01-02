@@ -362,7 +362,8 @@ function gardens(m: RiftMap): void {
       put(x, z, 4, K.TILE);
     }
     for (const [a, c, , h] of YARD.things) for (let k = 0; k < h; k++) put(Math.round(a), Math.min(YARD.back - 1, Math.round(c)), k, K.STONE);
-    if (!YARD.pavilion) return;
+    if (!YARD.pavilion) { peach(m, bx(gx - 4), q.y, 3 - 9, 5); return; }
+    for (const [x, z, h] of [[-10, 9, 9], [-9, 11, 11], [-10, 13, 10], [-8, 13, 8]]) bamboo(m, bx(gx + x), q.y, 3 - z, h);
     const { x: px, z: pz } = YARD.pavilion, cx = Math.round(px), cz = Math.round(pz);
     for (const a of [-2, 2]) for (const c of [-2, 2]) for (let k = 0; k < 4; k++) put(cx + a, cz + c, k, K.LACQUER);
     for (let r = 3; r >= 0; r--) for (let c = -r; c <= r; c++) for (let a = -r; a <= r; a++) put(cx + a, cz + c, 7 - r, K.TILE);
@@ -403,6 +404,8 @@ function isle(m: RiftMap, u: number, y: number, name: string, i: number): void {
     for (let k = 0; k < 9; k++) if (m.get(x, y + k, z) && z < 7) m.put(x, y + k, z, 0);
     const r = rnd(u + a, z, 98); if (d < 0.95 && r < 0.12) m.put(x, y, z, r < 0.07 ? B.TALL_GRASS : B.OXEYE_DAISY);
   }
+  const walled = i === 0 || i === 3; // (a garden stands there: gardens())
+  if (walled) { m.mark(`isle:${name}`, wx(u), y, WALK); return; }
   pavilion(m, u - 6, y, -7);
   if (i % 2) peach(m, u + 5, y, -4, 5); else pine(m, u + 6, y, -4, 7);
   if (i === 0) for (let k = 0; k < 9; k++) bamboo(m, u + 8 - (k % 3) * 2, y, -10 + k, 9 + (k % 4));
