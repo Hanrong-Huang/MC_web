@@ -25,17 +25,27 @@ void main() {
 `;
 const FRAG = /* glsl */ `
 uniform float uTime, uWay, uLight, uIll;
+uniform vec4 uNew; // a fire only just lit: its middle and foot, and seconds since (over 4: none)
 uniform sampler2D uSkin; // rgb the earth, a how much of it is open seam
 varying vec3 vC, vW, vN, vS;
 #include <fog_pars_fragment>
 float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 void main() {
   vec3 g = floor(vW * 16.0 - vN * 0.25 + 0.01);
+  // the earth comes up over the stones of a new one from its foot, and the fire in its cracks ahead of it
+  float fresh = 0.0;
+  if (uNew.w < 4.0 && distance(vW.xz, uNew.xz) < 4.5 && abs(vW.y - uNew.y - 2.0) < 6.0) {
+    float front = uNew.w * 3.4 - 1.6 - (vW.y - uNew.y) + (hash(floor(vW * 5.0 - vN * 0.1)) - 0.5) * 1.1;
+    if (front < 0.0) discard;
+    fresh = exp(-front * 1.1) * smoothstep(4.0, 2.6, uNew.w);
+  }
   float shade = vN.y > 0.5 ? 1.0 : vN.y < -0.5 ? 0.5 : abs(vN.z) > 0.5 ? 0.82 : 0.68;
   vec4 skin = vS.x < 0.0 ? vec4(vC, 0.0) : texture2D(uSkin, vS.xy);
   vec3 col = skin.rgb * (0.86 + 0.28 * hash(g)) * shade * uLight;
   float breath = (0.5 + 0.5 * sin(uTime * 1.15 - vS.z)) * (1.0 - 0.6 * uIll);
   float s = skin.a * (0.45 + 0.55 * breath) * (0.75 + 0.5 * hash(g + 3.0));
+  if (fresh > 0.0 && vS.x >= 0.0 && dot(skin.rgb, vec3(1.0)) < 0.035) { s = max(s, fresh * 1.1); skin.a = max(skin.a, 0.1); }
+  col += vec3(0.85, 0.16, 0.02) * floor(fresh * fresh * 4.0 + 0.3) * 0.12; // (the clay itself is hot for a moment)
   // four flat steps, like everything that burns here
   float k = floor(s * 4.0 + 0.5) / 4.0;
   vec3 ember = k < 0.2 ? vec3(0.045, 0.014, 0.010) : k < 0.45 ? vec3(0.62, 0.11, 0.02) : k < 0.7 ? vec3(1.0, 0.33, 0.05) : vec3(1.0, 0.68, 0.24);
@@ -96,7 +106,7 @@ const FACES: [number, number, number][] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0,
 export class HearthCrust {
   private mesh: THREE.Mesh | null = null;
   private mat = new THREE.ShaderMaterial({
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uWay: { value: -1 }, uLight: { value: 1 }, uIll: { value: 0 }, uSkin: { value: null } }]),
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uWay: { value: -1 }, uLight: { value: 1 }, uIll: { value: 0 }, uNew: { value: new THREE.Vector4(0, 0, 0, 99) }, uSkin: { value: null } }]),
     vertexShader: VERT, fragmentShader: FRAG, fog: true,
   });
   private pos: number[] = []; private nor: number[] = []; private col: number[] = []; private skin: number[] = []; private idx: number[] = [];
@@ -106,6 +116,7 @@ export class HearthCrust {
   private job: ((ms: number) => void) | null = null;
   private plates = new Seeds(0.52, 1); private hairs = new Seeds(0.21, 31);
 
+  get fresh(): THREE.Vector4 { return this.mat.uniforms.uNew.value as THREE.Vector4; }
   update(time: number, way: number, light: number, ill: number): void {
     const u = this.mat.uniforms;
     this.job?.(3); // (a few stones a frame, so that lighting one never holds the game up)

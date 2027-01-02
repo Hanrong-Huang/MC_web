@@ -32,12 +32,13 @@ export class Veil {
     // over the death and sleep screens, under the portal's swirl and the loading screen
     this.el.style.zIndex = look === 'portal' ? '55' : '63';
     void this.el.offsetWidth; // (start from the opacity it has right now)
-    return this.fade('1', seconds, 'ease-in');
+    // (the earth closes over a portal by itself: the curtain only comes down behind it at the end)
+    return this.fade('1', seconds, look === 'portal' ? 'steps(1, end)' : 'ease-in');
   }
 
   /** Open it again. */
   lift(seconds: number): Promise<void> {
-    return this.fade('0', seconds, 'ease-out').then(() => {
+    return this.fade('0', seconds, this.el.style.zIndex === '55' ? 'steps(1, start)' : 'ease-out').then(() => {
       if (this.el.style.opacity === '0') this.el.style.visibility = 'hidden';
     });
   }

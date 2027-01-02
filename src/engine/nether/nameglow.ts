@@ -26,6 +26,8 @@ export class NameGlow {
   private yaw = 0; private pitch = 0; private turning = false;
   private level = 0;
   private spark = 0;
+  /** (nothing to be seen yet: the earth is still closed over you) */
+  hidden = false;
   named: () => void = () => {};
 
   constructor(private h: LandHost, private g: LandGen) {}
@@ -53,9 +55,9 @@ export class NameGlow {
     const f = this.face;
     if (!f) return;
     SIGN_AT.value.set(f.x + 0.5, f.z + 0.5, f.nx, f.nz);
-    if (this.wait > 0) {
+    if (this.wait > 0 && !this.hidden) {
       this.wait -= dt;
-      if (this.wait < WAIT - 0.7 && this.h.renderer.sight > 72 && this.built(f)) { this.wait = 0; this.t = 0; this.begin(); } else if (this.wait <= 0) this.wait = 0;
+      if (this.wait < WAIT - 0.25 && this.h.renderer.sight > 72 && this.built(f)) { this.wait = 0; this.t = 0; this.begin(); } else if (this.wait <= 0) this.wait = 0;
     }
     const was = this.t;
     // a glimmer while the sea is in, and while it comes; at home for good once its fire is

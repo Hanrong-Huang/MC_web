@@ -23,9 +23,10 @@ export interface PortalCell { x: number; y: number; z: number; axis: PortalAxis 
 const VERT = /* glsl */ `
 attribute vec4 aMouth; // across and up within the opening, in blocks; half its width; its height
 varying vec4 vM;
+varying vec3 vP;
 #include <fog_pars_vertex>
 void main() {
-  vM = aMouth;
+  vM = aMouth; vP = position;
   vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
@@ -34,7 +35,9 @@ void main() {
 
 const FRAG = /* glsl */ `
 uniform float uTime, uWay, uTide, uIll, uLight;
+uniform vec4 uNew; // (see nether/HearthCrust.ts)
 varying vec4 vM;
+varying vec3 vP;
 #include <fog_pars_fragment>
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
@@ -53,6 +56,13 @@ void main() {
   vec3 col;
   vec2 g = floor(q * 16.0);
   float grain = hash(g);
+  // in a hearth only just lit the skin of earth closes from the rim, once the fire is up the ring
+  float seal = -1.0;
+  if (uNew.w < 4.0 && distance(vP.xz, uNew.xz) < 3.5) {
+    float in_ = max(abs(q.x) / w, abs(q.y - h * 0.5) / (h * 0.5));
+    seal = in_ - 1.04 * (1.0 - smoothstep(1.15, 2.35, uNew.w)) + (hash(floor(q * 5.0)) - 0.5) * 0.24 * step(uNew.w, 2.6);
+    if (seal < 0.0) discard;
+  }
   if (uWay < 0.0) {
     // the way down: warm dark earth, in slow layers that all slide toward a mouth low in the middle
     vec2 c = vec2(q.x, q.y - h * 0.44);
@@ -84,6 +94,7 @@ void main() {
     float mote = step(0.992, hash(g + vec2(floor(sin(g.y * 0.2) * 2.0), -floor(t * 5.0))));
     col = mix(col, vec3(1.0, 0.95, 0.74), mote);
   }
+  if (seal >= 0.0 && seal < 0.16 && uNew.w < 2.5) col = seal < 0.06 ? vec3(1.0, 0.56, 0.16) : vec3(0.82, 0.19, 0.03);
   float alpha = 0.985;
   gl_FragColor = vec4(col, alpha);
   #include <fog_fragment>
@@ -104,7 +115,7 @@ export class PortalFX {
 
   constructor() {
     this.mat = new THREE.ShaderMaterial({
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uWay: { value: -1 }, uTide: { value: 0.5 }, uIll: { value: 0 }, uLight: { value: 1 } }]),
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uWay: { value: -1 }, uTide: { value: 0.5 }, uIll: { value: 0 }, uLight: { value: 1 }, uNew: { value: new THREE.Vector4(0, 0, 0, 99) } }]),
       vertexShader: VERT,
       fragmentShader: FRAG,
       transparent: true,
@@ -125,12 +136,16 @@ export class PortalFX {
 
   /** Forget everything (dimension switch); the next update rescans. */
   reset(): void {
+    (this.mat.uniforms.uNew.value as THREE.Vector4).w = 99;
     this.sig = '';
     this.scanT = 0;
     this.cells = [];
     if (this.mesh) { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh = null; }
     this.crust.clear();
   }
+
+  /** Somebody has just lit the one that stands here (the middle of its foot). */
+  kindle(x: number, y: number, z: number): void { (this.mat.uniforms.uNew.value as THREE.Vector4).set(x, y, z, 0); this.dirty(); }
 
   /** Force a rescan on the next frame (a portal was lit or broken). */
   dirty(): void { this.scanT = 0; }
@@ -139,6 +154,9 @@ export class PortalFX {
   update(dt: number, world: PortalWorldView, cx: number, cz: number, time: number, way = -1, tide = 0.5, ill = 0, light = 1): void {
     const u = this.mat.uniforms;
     u.uTime.value = time % 3600; u.uWay.value = way; u.uTide.value = tide; u.uIll.value = ill; u.uLight.value = Math.min(1, light);
+    const age = this.mat.uniforms.uNew.value as THREE.Vector4;
+    if (age.w < 9) age.w += dt;
+    this.crust.fresh.copy(age);
     this.crust.update(time, way, light, ill);
     this.scanT -= dt;
     if (this.scanT > 0) return;

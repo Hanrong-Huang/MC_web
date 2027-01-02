@@ -64,6 +64,10 @@ export class NetherController {
   private travelFade = 0;
   /** the trip is under way: the swirl closes and stays until the far side stands */
   crossing = false;
+  private close = false;
+  private wasCrossing = false;
+  /** on the way home, or down */
+  private up = false;
   private wobbleT = 0;
   private roll = 0;
   private fovOff = 0;
@@ -120,7 +124,9 @@ export class NetherController {
 
   update(dt: number, elapsed: number, playing: boolean, still = false): void {
     const { world, player, renderer, audio } = this.host;
+    if (this.land) this.land.name.hidden = this.crossing || this.travelFade > 0.6;
     this.land?.update(dt, playing && !still);
+    this.climb(dt);
     const nether = world.dimension === 'nether';
     const cam = renderer.camera.position;
     const p = player.pos;
@@ -153,9 +159,14 @@ export class NetherController {
       world.prepare(d.dim, d.x, d.z, 3);
     }
     this.wasInPortal = inPortal;
-    this.travelFade = this.crossing ? Math.min(1, this.travelFade + dt / 0.3) : Math.max(0, this.travelFade - dt / 1.6);
-    const swirl = Math.max(charge * charge * 0.95, this.travelFade);
-    this.overlay.setSwirl(dt, playing ? swirl : 0);
+    // the earth grows in from the sides while you stand there, shuts as you are taken, and comes apart on the far side
+    const grown = 0.66 * Math.pow(charge, 1.25);
+    if (this.crossing && !this.wasCrossing) this.travelFade = Math.max(this.travelFade, 0.66);
+    this.wasCrossing = this.crossing;
+    this.travelFade = this.crossing ? Math.min(1, this.travelFade + dt / 0.8) : Math.max(0, this.travelFade - dt / 1.7);
+    if (!this.crossing && this.travelFade <= 0) this.up = nether;
+    if (this.close) this.overlay.ready();
+    this.overlay.close(dt, playing || this.crossing ? Math.max(grown, this.travelFade) : 0, this.up);
     this.wobbleT += dt;
     const k = Math.max(charge, this.travelFade * 0.8);
     this.roll = Math.sin(this.wobbleT * 1.9) * 0.1 * k + Math.sin(this.wobbleT * 3.3) * 0.03 * k;
@@ -172,6 +183,7 @@ export class NetherController {
       this.audioT = 0.2;
       const near = portalFX.nearest(cam.x, cam.y, cam.z);
       let hum = 0, pan = 0;
+      this.close = !!near && near.dist < 20;
       if (near && near.dist < 14) {
         hum = Math.pow(1 - near.dist / 14, 1.6);
         const dx = near.cell.x + 0.5 - cam.x, dz = near.cell.z + 0.5 - cam.z;
@@ -268,8 +280,19 @@ export class NetherController {
     this.host.audio.play('portalLight');
     this.host.toast(w.dimension === 'nether' ? 'The fire pulls upward. Step into it and stand still.' : 'The fire pulls inward. Step into it and stand still.');
     const [ax, az] = rec.axis === 'x' ? [1, 0] : [0, 1];
-    netherFX.portalBurst(rec.x + ax * rec.w / 2 + 0.5 * az, rec.y + rec.h / 2, rec.z + az * rec.w / 2 + 0.5 * ax, 40, 1.4);
-    portalFX.dirty();
+    this.kindled = { rec, t: 0 };
+    portalFX.kindle(rec.x + ax * rec.w / 2 + 0.5 * az, rec.y, rec.z + az * rec.w / 2 + 0.5 * ax);
+  }
+
+  /** the one just lit: sparks go up the ring with the fire, and some fly as it closes */
+  private kindled: { rec: PortalRec; t: number } | null = null;
+  private climb(dt: number): void {
+    const k = this.kindled;
+    if (!k) return;
+    const was = k.t, { rec } = k, [ax, az] = rec.axis === 'x' ? [1, 0] : [0, 1], up = (k.t += dt) * 3.4 - 1.6;
+    if (up < rec.h + 1.4 && Math.floor(was * 14) !== Math.floor(k.t * 14)) for (const s of [-0.5, rec.w + 0.5]) netherFX.portalBurst(rec.x + ax * s + 0.5 * az, rec.y + Math.min(rec.h + 0.6, up), rec.z + az * s + 0.5 * ax, 3, 0.35);
+    if (was < 2.1 && k.t >= 2.1) netherFX.portalBurst(rec.x + ax * rec.w / 2 + 0.5 * az, rec.y + rec.h / 2, rec.z + az * rec.w / 2 + 0.5 * ax, 22, 0.7);
+    if (k.t > 3) this.kindled = null;
   }
 
   // --- travel -----------------------------------------------------------------------
