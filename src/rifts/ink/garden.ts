@@ -19,7 +19,7 @@ export const SLOPE = FLAT;
 const FISH_VERT = /* glsl */ `
 attribute vec4 aAt;    // x, y, z, how long
 attribute vec4 aWay;   // which way, how bent, where its tail is, kind
-attribute vec4 aHow;   // seed, alpha, how much it is looked down on (1: in the water, 0: from its side, 2: lying on real water, 3: the same fish once more, flat across its first picture), -1: its back is to the right of its way
+attribute vec4 aHow;   // seed, alpha, how much it is looked down on (1: in the water, 0: from its side, 2: lying on real water, 3: the same fish once more, flat across its first picture), -1: its back is to the right of its way (and a tenth of how far it is turned, out of the picture, on top)
 varying vec2 vP; varying vec4 vI; varying float vSide;
 void main() {
   float s = position.x, r = position.y, kind = aWay.w, k = aWay.y, u = s - 0.45;
@@ -28,15 +28,15 @@ void main() {
   float an = k * u, wave = kind < 3.5 ? smoothstep(0.1, 1.1, s) * 0.11 * sin(s * 5.2 - aWay.z) : 0.0;
   vec2 n = vec2(sin(an), cos(an));
   c += n * (r + wave);
-  float ca = cos(aWay.x), sa = sin(aWay.x);
+  float ca = cos(aWay.x), sa = sin(aWay.x), tu = (abs(aHow.w) - 1.0) * 10.0, ct = cos(tu), st = sin(tu);
   c = vec2(c.x * ca - c.y * sa, c.x * sa + c.y * ca) * aAt.w;
   if (aHow.z < 1.5) c.y *= mix(1.0, ${FLAT}, aHow.z);
-  vec3 w = vec3(aAt.x + c.x, aAt.y + c.y, aAt.z); if (aHow.z > 1.5) w = vec3(aAt.x + c.x, aAt.y, aAt.z - c.y);
+  vec3 w = vec3(aAt.x + c.x * ct, aAt.y + c.y, aAt.z + c.x * st); if (aHow.z > 1.5) w = vec3(aAt.x + c.x, aAt.y, aAt.z - c.y);
   if (aHow.z > 2.5) { // (so that it is there from in front and from below too)
     vec2 m = abs(k) < 0.01 ? vec2(-u, 0.0) : vec2(-sin(k * u) / k, (1.0 - cos(k * u)) / k); m = vec2(m.x * ca - m.y * sa, m.x * sa + m.y * ca) * aAt.w;
-    w = vec3(aAt.xy + m, aAt.z + (r + wave) * aAt.w);
+    float q = (r + wave) * aAt.w; w = vec3(aAt.x + m.x * ct - q * st, aAt.y + m.y, aAt.z + m.x * st + q * ct);
   }
-  vP = vec2(s, r * aHow.w); vI = vec4(aHow.x, aHow.y, kind, aAt.w); vSide = aHow.z > 2.5 ? 0.0 : max(0.0, 1.0 - aHow.z);
+  vP = vec2(s, r * sign(aHow.w)); vI = vec4(aHow.x, aHow.y, kind, aAt.w); vSide = aHow.z > 2.5 ? 0.0 : max(0.0, 1.0 - aHow.z);
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
 }`;
 const FISH_FRAG = /* glsl */ `
@@ -315,7 +315,7 @@ export class Garden {
   private geo: THREE.InstancedBufferGeometry;
   private a: THREE.InstancedBufferAttribute[];
   /** the leap of the one (drawn last, over everything that is painted) */
-  leap: { x: number; y: number; z: number; len: number; way: number; bend: number; a: number } | null = null;
+  leap: { x: number; y: number; z: number; len: number; way: number; bend: number; a: number; turn: number } | null = null;
 
   /** those that leap in the rapids (carps.ts says where) */
   /** the garden is open: the pool under the road is not looked at meanwhile */
@@ -433,7 +433,7 @@ export class Garden {
     if (!this.shut) for (const [x, y, s, k] of this.pads) if (Math.abs(x - p.pos.x) < 30) { const q = Math.sin(this.run.t * 0.5 + x) * 0.03; if (k === FISH.PAD) this.put(x - 0.2, y - 0.25, Z + 0.01, s * 2, 0, 0, 0, FISH.SHADOW, 0, 0.5); this.put(x + q, y, Z + (k === FISH.PAD ? 0.02 : 0.03), s * 2, x % 6, 0, 0, k, x % 3, 1); }
     for (const q of this.leapers) this.put(q.x, q.y, 8.2, q.len, q.way, q.bend, q.t, FISH.RED, q.x % 7, 1 - 0.75 * this.run.view.swing.k, 0, Math.cos(q.way) < 0 ? -1 : 1);
     const l = this.leap;
-    if (l) { this.put(l.x, l.y, l.z, l.len, l.way, l.bend, this.run.t * 9, FISH.KOI, 2, l.a, 3); this.put(l.x, l.y, l.z, l.len, l.way, l.bend, this.run.t * 9, FISH.KOI, 2, l.a, 0, Math.cos(l.way) < 0 ? -1 : 1); }
+    if (l) { this.put(l.x, l.y, l.z, l.len, l.way, l.bend, this.run.t * 9, FISH.KOI, 2, l.a, 3, 1 + l.turn / 10); this.put(l.x, l.y, l.z, l.len, l.way, l.bend, this.run.t * 9, FISH.KOI, 2, l.a, 0, (Math.cos(l.way) < 0 ? -1 : 1) * (1 + l.turn / 10)); }
     this.geo.instanceCount = this.n; for (const q of this.a) q.needsUpdate = true;
   }
   /** where it went, as one dry stroke */

@@ -16,12 +16,12 @@ import { uOf } from './scroll';
 import { INK_U } from './wash';
 
 const SEEN = 'ink-koi-leapt';
-/** when the picture is round, when it starts back and is flat again; the koi's own way ends later; how long it is */
-const ROUND = 1.05, BACK = 3.3, FLAT = 4.5, LEN = 9.6;
+/** when the picture is round, when it starts back and is flat again; the koi's own way ends later; how long it is, and up over the roofs (it is seen from far down there) */
+const ROUND = 1.05, BACK = 3.7, FLAT = 4.9, LEN = 9.6, HIGH = 13;
 /** its way, from the middle of the gate: when, along the road (on: +), over the ground, toward the eye, and how far it goes by where you
  *  are. Up out of the rapids, over the roofs, down at the eye and past it, round behind the picture, and up into the cloud there. */
-const WAY = [[0.62, -24, -9, 0, 0], [0.95, -17, 1, 0, 0], [1.4, -9, 14, 0, 0], [1.85, 0, 21, 0, 0], [2.3, 5.5, 15.4, 0, 0.3], [2.75, 11, 9.6, 0.4, 1], [3.1, 16, 7, 0.6, 1], [3.35, 21.5, 7.4, 0.4, 1], [3.6, 26.5, 12, -5, 1],
-  [3.9, 23.5, 9.5, -10, 1], [4.35, 15, 6.6, -12, 1], [4.9, 8.5, 7, -12.5, 1], [5.6, 4.6, 12.5, -13, 1]] as const;
+const WAY = [[0.62, -24, -9, 0, 0], [0.95, -17, 1, 0, 0], [1.35, -8, 11.5, 1.5, 0], [1.75, -1, 16.8, 2.6, 0], [2.2, 3.4, 18.4, 0.6, 0], [2.65, 6.4, 16.6, -1.8, 0.3], [3.15, 11, 9.8, 0.4, 1], [3.5, 16, 7, 0.6, 1], [3.75, 21.5, 7.4, 0.4, 1], [4, 26.5, 12, -5, 1],
+  [4.3, 23.5, 9.5, -10, 1], [4.75, 15, 6.6, -12, 1], [5.3, 8.5, 7, -12.5, 1], [6, 4.6, 12.5, -13, 1]] as const;
 const FROM = WAY[0][0], TO = WAY[WAY.length - 1][0];
 
 export class Leap {
@@ -60,11 +60,12 @@ export class Leap {
     if (t > FROM && t < TO && this.cut !== 0.001) {
       const [x, y, z] = this.at(t), [x1, y1] = this.at(t + 0.1), [x0, y0] = this.at(t - 0.1), a1 = Math.atan2(y1 - y, x1 - x), a0 = Math.atan2(y - y0, x - x0);
       let turn = a1 - a0; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-      const d = Math.hypot(x1 - x0, y1 - y0) || 1, far = t > 3.4, a = clamp01((TO - t) / 0.9) * (this.cut || 1);
-      this.garden.leap = { x, y, z, len: LEN, way: Math.atan2(y1 - y0, x1 - x0), bend: Math.max(-1.1, Math.min(1.1, turn / d * 2 * LEN * 0.8)), a };
+      const d = Math.hypot(x1 - x0, y1 - y0) || 1, far = t > 3.8, len = LEN + (HIGH - LEN) * smoother(clamp01((t - 0.95) / 0.8)) * (1 - smoother(clamp01((t - 2.4) / 0.8))), a = clamp01((TO - t) / 0.9) * (this.cut || 1),
+        side = reducedMotion() ? 0 : 1.2 * smoother(clamp01((t - 1.15) / 0.6)) * (1 - smoother(clamp01((t - 2.45) / 0.65))); // (up there it shows its side)
+      this.garden.leap = { x, y, z, len, way: Math.atan2(y1 - y0, x1 - x0), bend: Math.max(-1.1, Math.min(1.1, turn / d * 2 * len * 0.8)), a, turn: side };
       // ink runs off it; toward the end there is more ink than fish
-      if ((this.tick -= dt) < 0 && (t < 2.4 || t > 4) && particles.room(0.8)) { this.tick = 0.03; const n = a < 1 ? 6 : 2; for (let i = 0; i < n; i++) { const b = Math.random() * LEN * 0.6, w = this.garden.leap.way; particles.add({ kind: far ? P.PUFF : P.INK, x: x - Math.cos(w) * b + (Math.random() - 0.5) * 0.8, y: y - Math.sin(w) * b + (Math.random() - 0.5) * 0.9, z: z + (Math.random() - 0.5) * 0.9, vx: (Math.random() - 0.5) * 1.6, vy: (a < 1 ? 1.2 : -0.6) - Math.random(), vz: (Math.random() - 0.5), life: 1 + Math.random() * (far ? 1 : 0.5), size: (far ? 0.9 : 0.24) + Math.random() * 0.3, grow: far ? 1.8 : 0.5, r: 0.05, g: 0.05, b: 0.065, a: far ? 0.2 : 0.55, drag: 1.2, lit: LIT.SELF, inT: 0.03, outT: 0.8 }); } }
-      if (was < 2.85 && t >= 2.85) r.sfx('flipBack', { pitch: -7, vol: 0.55 });
+      if ((this.tick -= dt) < 0 && (t < 2.85 || t > 4.4) && particles.room(0.8)) { this.tick = 0.03; const n = a < 1 ? 6 : 2; for (let i = 0; i < n; i++) { const b = Math.random() * len * 0.6, w = this.garden.leap.way; particles.add({ kind: far ? P.PUFF : P.INK, x: x - Math.cos(w) * b + (Math.random() - 0.5) * 0.8, y: y - Math.sin(w) * b + (Math.random() - 0.5) * 0.9, z: z + (Math.random() - 0.5) * 0.9, vx: (Math.random() - 0.5) * 1.6, vy: (a < 1 ? 1.2 : -0.6) - Math.random(), vz: (Math.random() - 0.5), life: 1 + Math.random() * (far ? 1 : 0.5), size: (far ? 0.9 : 0.24) + Math.random() * 0.3, grow: far ? 1.8 : 0.5, r: 0.05, g: 0.05, b: 0.065, a: far ? 0.2 : 0.55, drag: 1.2, lit: LIT.SELF, inT: 0.03, outT: 0.8 }); } }
+      if (was < 3.25 && t >= 3.25) r.sfx('flipBack', { pitch: -7, vol: 0.55 });
     } else this.garden.leap = null;
     if (this.round_ && t >= FLAT) { this.round_ = false; this.round(false); s.k = 0; }
     if (t >= TO || p.dead) this.stop();
