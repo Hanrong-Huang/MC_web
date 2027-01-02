@@ -19,7 +19,7 @@ export const SLOPE = FLAT;
 const FISH_VERT = /* glsl */ `
 attribute vec4 aAt;    // x, y, z, how long
 attribute vec4 aWay;   // which way, how bent, where its tail is, kind
-attribute vec4 aHow;   // seed, alpha, how much it is looked down on (1: in the water, 0: from its side, 2: lying on real water), -1: its back is to the right of its way
+attribute vec4 aHow;   // seed, alpha, how much it is looked down on (1: in the water, 0: from its side, 2: lying on real water, 3: the same fish once more, flat across its first picture), -1: its back is to the right of its way
 varying vec2 vP; varying vec4 vI; varying float vSide;
 void main() {
   float s = position.x, r = position.y, kind = aWay.w, k = aWay.y, u = s - 0.45;
@@ -32,7 +32,11 @@ void main() {
   c = vec2(c.x * ca - c.y * sa, c.x * sa + c.y * ca) * aAt.w;
   if (aHow.z < 1.5) c.y *= mix(1.0, ${FLAT}, aHow.z);
   vec3 w = vec3(aAt.x + c.x, aAt.y + c.y, aAt.z); if (aHow.z > 1.5) w = vec3(aAt.x + c.x, aAt.y, aAt.z - c.y);
-  vP = vec2(s, r * aHow.w); vI = vec4(aHow.x, aHow.y, kind, aAt.w); vSide = max(0.0, 1.0 - aHow.z);
+  if (aHow.z > 2.5) { // (so that it is there from in front and from below too)
+    vec2 m = abs(k) < 0.01 ? vec2(-u, 0.0) : vec2(-sin(k * u) / k, (1.0 - cos(k * u)) / k); m = vec2(m.x * ca - m.y * sa, m.x * sa + m.y * ca) * aAt.w;
+    w = vec3(aAt.xy + m, aAt.z + (r + wave) * aAt.w);
+  }
+  vP = vec2(s, r * aHow.w); vI = vec4(aHow.x, aHow.y, kind, aAt.w); vSide = aHow.z > 2.5 ? 0.0 : max(0.0, 1.0 - aHow.z);
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
 }`;
 const FISH_FRAG = /* glsl */ `
@@ -206,6 +210,7 @@ void main() {
 const GATE_FRAG = /* glsl */ `
 varying vec2 vQ; varying vec2 vW;
 uniform vec4 uBox;
+uniform float uTurn; // 1: it stands across the road, and the road goes through it
 ${INK_GLSL}
 const vec3 LACQ = vec3(0.56, 0.060, 0.028), TILE = vec3(0.055, 0.078, 0.088);
 float seg(vec2 p, vec2 a, vec2 b) { vec2 q = p - a, d = b - a; return length(q - d * clamp(dot(q, d) / dot(d, d), 0.0, 1.0)); }
@@ -242,10 +247,10 @@ float name(vec2 p) {
   return d;
 }
 void main() {
-  float t = uInk.y; vec2 p = vec2(vW.x - uBox.x - uBox.z * 0.5, vW.y - uBox.y); float g = inkGrain(p * vec2(0.8, 0.45)), ax = abs(p.x);
+  float t = uInk.y; vec2 p = vec2((vQ.x - 0.5) * uBox.z, vQ.y * uBox.w); float g = inkGrain(p * vec2(0.8, 0.45)), ax = abs(p.x);
   vec4 o = vec4(PAPER, 0.0);
   // the river: it comes over from behind the roofs and falls between the posts, long threads on bare paper
-  float fall = (1.0 - smoothstep(7.6, 9.6, ax + 0.5 * g)) * smoothstep(0.0, 1.2, p.y), th = p.x * 2.3 + 0.35 * sin(p.y * 0.35 + p.x), v = p.y * 0.34 + t * 1.25;
+  float fall = (1.0 - smoothstep(7.6, 9.6, ax + 0.5 * g)) * smoothstep(0.0, 1.2, p.y) * mix(1.0, smoothstep(3.0, 4.2, ax) + smoothstep(7.5, 9.5, p.y), uTurn), th = p.x * 2.3 + 0.35 * sin(p.y * 0.35 + p.x), v = p.y * 0.34 + t * 1.25;
   float thr = smoothstep(0.52, 0.97, sin(th * 2.6 + sin(floor(th * 0.83) * 7.3 + v * 0.35) * 0.7) * 0.5 + 0.5) * smoothstep(0.15, 0.8, 0.5 + 0.5 * sin(v * 2.1 + floor(th * 0.83) * 11.7));
   o = over(o, PAPER * 1.05, fall * 0.80); o = over(o, vec3(0.20, 0.27, 0.31), fall * (thr * 0.62 + 0.07)); o = over(o, vec3(0.16, 0.30, 0.38), fall * 0.20 * smoothstep(7.5, 2.0, p.y) * (0.6 + 0.4 * g));
   // posts: vermilion, wet on one side, standing in drums of stone
@@ -270,7 +275,7 @@ void main() {
   float bd = box(p, vec2(0.0, 10.85), vec2(2.15, 1.02)); o = over(o, vec3(0.030, 0.050, 0.085), 1.0 - smoothstep(-0.03, 0.0, bd)); o = over(o, LACQ * 1.1, 1.0 - smoothstep(0.05, 0.09, abs(bd + 0.02))); o = over(o, SOOT, (1.0 - smoothstep(0.02, 0.05, abs(bd - 0.1))) * 0.9);
   o = over(o, vec3(0.78, 0.56, 0.20) * (0.85 + 0.25 * g), (1.0 - smoothstep(0.050, 0.075, name(p - vec2(0.0, 10.85)) + 0.012 * g)) * 0.97);
   // spray: bare paper over the top of it, and where the water comes down
-  float mist = smoothstep(16.6, 20.4, p.y + 1.3 * inkGrain(p * vec2(0.28, 0.5) + vec2(t * 0.06, 0.0)) + 0.5 * g) + 0.75 * (1.0 - smoothstep(0.0, 2.2, p.y + 0.9 * inkGrain(p * vec2(0.5, 0.7) - vec2(0.0, t * 0.25)))) * (1.0 - smoothstep(6.5, 9.0, ax));
+  float mist = smoothstep(16.6, 20.4, p.y + 1.3 * inkGrain(p * vec2(0.28, 0.5) + vec2(t * 0.06, 0.0)) + 0.5 * g) + 0.75 * (1.0 - smoothstep(0.0, 2.2, p.y + 0.9 * inkGrain(p * vec2(0.5, 0.7) - vec2(0.0, t * 0.25)))) * (1.0 - smoothstep(6.5, 9.0, ax)) * (1.0 - 0.8 * uTurn);
   o.rgb = mix(o.rgb, PAPER * 1.04, clamp(mist, 0.0, 1.0) * 0.94); o.a *= 1.0 - smoothstep(18.6, 21.6, p.y + 1.2 * g);
   if (o.a < 0.01) discard;
   gl_FragColor = o;
@@ -296,7 +301,7 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-interface Fish { x: number; d: number; way: number; v: number; len: number; kind: number; seed: number; t: number; bend: number; pool: Pool }
+interface Fish { fear: number; from: number; x: number; d: number; way: number; v: number; len: number; kind: number; seed: number; t: number; bend: number; pool: Pool }
 interface Pool { l: number; r: number; top: number; deep: number }
 const Z = 6.1;
 
@@ -320,6 +325,11 @@ export class Garden {
   /** the walls with a gate in them: where it is, and the wall's own alpha */
   readonly gates: { x: number; y: number; see: THREE.IUniform }[] = [];
   private flats: THREE.Mesh[] = [];
+  /** the Dragon Gate, which turns with the picture */
+  arch: { m: THREE.Mesh; turn: THREE.IUniform; x: number; y: number; z: number; u: number } | null = null;
+  /** the great one is somewhere else just now (it is leaping) */
+  away = false;
+  turnArch(yaw: number): void { const a = this.arch; if (!a) return; const k = Math.min(1, Math.abs(Math.sin(yaw))); a.m.rotation.y = yaw; a.m.position.z = a.z + (8.5 - a.z) * k; a.turn.value = k; }
   readonly leapers: { x: number; y: number; len: number; way: number; bend: number; t: number }[] = [];
 
   constructor(private run: Run) {
@@ -331,12 +341,13 @@ export class Garden {
     this.a = ['aAt', 'aWay', 'aHow'].map((n) => { const q = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4); q.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, q); return q; });
     const m = new THREE.Mesh(g, this.mat(FISH_VERT, FISH_FRAG, {})); m.frustumCulled = false; m.renderOrder = 2; this.root.add(m);
     const b = new Brush(31);
+    for (const [u0, u1, y, deep] of sheet().spots.clear ?? []) this.pool(bx(u1) - 1, bx(u0) + 2, y, deep);
     for (const [u0, u1, y] of sheet().spots.pond ?? []) { this.bridge(b, u0, u1, y); this.pool(bx(u1) - 2.5, bx(u0) + 3, y - 0.7, 7.6); }
     this.lines = b.make(true); this.root.add(this.lines.root);
     for (const q of sheet().yard) {
       const x = bx(q.u) + 0.5;
       if (q.kind === 'wall') { const see = { value: 1 }; this.gates.push({ x: x - q.w / 2 + q.moon, y: q.y, see }); this.sheet(x - q.w / 2, q.y, q.w, q.h, 3.4, WALL_FRAG, { uSee: see, uMoon: { value: new THREE.Vector3(q.moon, 2.05, 1.95) }, uPane: { value: new THREE.Vector3(q.pane, 2.35, q.pane ? 0.85 : 0) } }); }
-      else if (q.kind === 'gate') this.sheet(x - q.w / 2, q.y, q.w, q.h, q.z, GATE_FRAG, {});
+      else if (q.kind === 'gate') { const turn = { value: 0 }; this.arch = { m: this.sheet(x - q.w / 2, q.y, q.w, q.h, q.z, GATE_FRAG, { uTurn: turn }), turn, x, y: q.y, z: q.z, u: q.u }; }
       else { const m2 = this.sheet(x - q.w / 2, q.y, q.w, q.h, q.z, ROCK_FRAG, {}); ((m2.material as THREE.ShaderMaterial).uniforms.uBox.value as THREE.Vector4).x = q.u; }
     }
     run.scene.add(this.root);
@@ -351,8 +362,9 @@ export class Garden {
   private pool(l: number, r: number, top: number, deep: number): void {
     const o: Pool = { l, r, top, deep }; this.pools.push(o);
     this.flats.push(this.sheet(l, top - deep, r - l, deep, Z - 0.1, POOL_FRAG, {}, true));
-    const w = r - l, rnd = (a: number, b: number): number => a + Math.random() * (b - a), put = (x: number, d: number, way: number, len: number, kind: number): void => { this.fish.push({ x, d, way, v: 0.5, len, kind, seed: rnd(0, 9), t: rnd(0, 6), bend: 0, pool: o }); };
+    const w = r - l, rnd = (a: number, b: number): number => a + Math.random() * (b - a), put = (x: number, d: number, way: number, len: number, kind: number): void => { this.fish.push({ fear: 0, from: 1, x, d, way, v: 0.5, len, kind, seed: rnd(0, 9), t: rnd(0, 6), bend: 0, pool: o }); };
     put(l + w * 0.46, 3.7, 0.25, 3.5, FISH.KOI);
+    for (let n = 1; n < Math.round(w / 24); n++) for (let i = 0; i < 6; i++) put(l + rnd(2, w - 2), rnd(1.8, deep - 2.6), rnd(0, 6), rnd(1, 1.7), i === 5 ? FISH.DARK : FISH.RED);
     for (const [x, d, way, len, kind] of [[0.34, 4.9, 0.1, 1.9, 0], [0.57, 2.0, 2.6, 1.25, 0], [0.63, 2.9, 2.2, 1.15, 0], [0.25, 2.6, 0.5, 1.3, 0], [0.74, 4.8, 3.3, 1.5, 0], [0.16, 4.2, 5.8, 1.4, 2], [0.69, 1.5, 3.6, 1, 0], [0.86, 3.2, 2.9, 1.3, 0]]) put(l + w * x, d, way, len, kind);
     for (const [x, d, s] of [[0.06, 3.1, 1.5], [0.12, 2.3, 1.1], [0.1, 4.6, 1.8], [0.9, 4.9, 1.7], [0.95, 3.7, 1.3], [0.83, 1.9, 1]]) this.pads.push([l + w * x, top - 0.25 - d, s, FISH.PAD]);
     this.pads.push([l + w * 0.135, top - 0.1 - 3.3, 0.95, FISH.FLOWER], [l + w * 0.915, top - 0.1 - 4.1, 0.8, FISH.FLOWER]);
@@ -378,6 +390,10 @@ export class Garden {
     const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(g, 3)); q.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); q.setIndex(idx);
     m.side = THREE.DoubleSide; this.root.add(new THREE.Mesh(q, m));
   }
+  private still = 0;
+  private fell = 0;
+  /** Something hits the water or the planks over it: whoever is near darts off. */
+  startle(x: number, y: number, r = 4.5): void { for (const f of this.fish) if (Math.abs(f.x - x) < r && y < f.pool.top + 5 && y > f.pool.top - 9) { f.fear = 1; f.from = Math.sign(f.x - x) || 1; } }
   private n = 0;
   private put(x: number, y: number, z: number, len: number, way: number, bend: number, t: number, kind: number, seed: number, a: number, down = 1, back = 1): void {
     if (this.n >= MOST) return;
@@ -386,25 +402,35 @@ export class Garden {
 
   update(dt: number): void {
     const p = this.run.player; this.n = 0;
+    this.still = Math.abs(p.vel.x) < 0.4 ? this.still + dt : 0;
+    // you came down hard, just over them
+    if (p.onGround && this.fell < -9) this.startle(p.pos.x, p.pos.y); this.fell = p.onGround ? 0 : p.vel.y;
     for (const m of this.flats) m.visible = !this.shut;
     for (const q of this.laid) this.put(q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8], q[9], 2);
     if (!this.shut) for (const f of this.fish) {
       if (Math.abs(f.x - p.pos.x) > 40) continue;
-      f.t += dt * (3 + f.v * 3.4); f.seed += 0;
+      f.t += dt * (3 + f.v * 3.4); f.fear = Math.max(0, f.fear - dt * 0.8);
       // idle ways: a slow turn now and then, back from the edge, nearer to whoever stands still
       const o = f.pool, ex = f.x < o.l + 2.4 ? 1 : f.x > o.r - 2.4 ? -1 : 0, ey = f.d < 1.7 ? -1 : f.d > o.deep - 2.4 ? 1 : 0;
       let turn = Math.sin(f.t * 0.11 + f.seed * 5) * 0.35;
       if (ex || ey) { const to = Math.atan2(ey || Math.sin(f.way) * 0.2, ex || Math.cos(f.way)); turn = Math.sin(to - f.way) * 1.4 || 0.8; }
-      for (const q of this.fish) { if (q === f || q.pool !== o) continue; const dx = f.x - q.x, dy = q.d - f.d, l = Math.hypot(dx, dy), near = (q.len + f.len) * 0.42; if (l < near && q.len >= f.len) { const to = Math.atan2(dy, dx); turn += Math.sin(to - f.way) * 1.6 * (1 - l / near); f.v += dt * 1.2; } }
-      f.bend += (turn * 0.7 - f.bend) * Math.min(1, dt * 2); f.way += turn * dt; f.v += ((f.kind === FISH.KOI ? 0.55 : 0.7) - f.v) * Math.min(1, dt);
+      let want = f.kind === FISH.KOI ? 0.55 : 0.7; const to = (a: number, k: number): void => { turn = Math.sin(a - f.way) * k || k * 0.5; }, dx = p.pos.x - f.x;
+      const by = p.pos.x > o.l - 3 && p.pos.x < o.r + 3 && p.pos.y > o.top - 2 && p.pos.y < o.top + 9;
+      if (f.fear > 0 && !ex && !ey) { to(Math.atan2(f.d < 3.6 ? 0.4 : -0.4, f.from), 5); want = 0.6 + 3.4 * f.fear; } else if (by && f.kind === FISH.KOI) {
+        // it keeps pace with you, a little ahead, and nobody says why
+        const lead = Math.sign(p.vel.x) * Math.min(3, Math.abs(p.vel.x)), gx = Math.max(o.l + 2.6, Math.min(o.r - 2.6, p.pos.x + lead)) - f.x, gy = f.d - Math.min(3.4, o.deep * 0.41), l = Math.hypot(gx, gy);
+        if (l > 1.6) { to(Math.atan2(gy, gx), 2.6); want = Math.min(5.2, 0.5 + l * 0.8); }
+      } else if (by && this.still > 1.6 && Math.abs(dx) < 7 && Math.abs(dx) > 1.2) { to(Math.atan2(f.d - 3, dx), 1.1); want = 0.95; }
+      for (const q of this.fish) { if (q === f || q.pool !== o) continue; const ax = f.x - q.x, ay = q.d - f.d, l = Math.hypot(ax, ay), near = (q.len + f.len) * 0.42; if (l < near && q.len >= f.len) { const t2 = Math.atan2(ay, ax); turn += Math.sin(t2 - f.way) * 1.6 * (1 - l / near); f.v += dt * 1.2; } }
+      f.bend += (turn * 0.7 - f.bend) * Math.min(1, dt * 2); f.way += turn * dt; f.v += (want - f.v) * Math.min(1, dt * (f.fear > 0 ? 7 : 1.8));
       f.x += Math.cos(f.way) * f.v * dt; f.d -= Math.sin(f.way) * f.v * dt * FLAT;
     }
-    if (!this.shut) for (const f of this.fish) if (Math.abs(f.x - p.pos.x) < 30) this.put(f.x - 0.34, f.pool.top - f.d - 0.42, Z - 0.02, f.len, f.way, f.bend, f.t, FISH.SHADOW, f.seed, 1);
-    if (!this.shut) for (const f of this.fish) if (Math.abs(f.x - p.pos.x) < 30) this.put(f.x, f.pool.top - f.d, Z, f.len, f.way, f.bend, f.t, f.kind, f.seed, f.kind === FISH.KOI ? 1 : 0.95);
+    if (!this.shut) for (const f of this.fish) if (Math.abs(f.x - p.pos.x) < 30 && !(this.away && f.kind === FISH.KOI)) this.put(f.x - 0.34, f.pool.top - f.d - 0.42, Z - 0.02, f.len, f.way, f.bend, f.t, FISH.SHADOW, f.seed, 1);
+    if (!this.shut) for (const f of this.fish) if (Math.abs(f.x - p.pos.x) < 30 && !(this.away && f.kind === FISH.KOI)) this.put(f.x, f.pool.top - f.d, Z, f.len, f.way, f.bend, f.t, f.kind, f.seed, f.kind === FISH.KOI ? 1 : 0.95);
     if (!this.shut) for (const [x, y, s, k] of this.pads) if (Math.abs(x - p.pos.x) < 30) { const q = Math.sin(this.run.t * 0.5 + x) * 0.03; if (k === FISH.PAD) this.put(x - 0.2, y - 0.25, Z + 0.01, s * 2, 0, 0, 0, FISH.SHADOW, 0, 0.5); this.put(x + q, y, Z + (k === FISH.PAD ? 0.02 : 0.03), s * 2, x % 6, 0, 0, k, x % 3, 1); }
-    for (const q of this.leapers) this.put(q.x, q.y, 8.2, q.len, q.way, q.bend, q.t, FISH.RED, q.x % 7, 1, 0, Math.cos(q.way) < 0 ? -1 : 1);
+    for (const q of this.leapers) this.put(q.x, q.y, 8.2, q.len, q.way, q.bend, q.t, FISH.RED, q.x % 7, 1 - 0.75 * this.run.view.swing.k, 0, Math.cos(q.way) < 0 ? -1 : 1);
     const l = this.leap;
-    if (l) this.put(l.x, l.y, l.z, l.len, l.way, l.bend, this.run.t * 9, FISH.KOI, 2, l.a, 0, Math.cos(l.way) < 0 ? -1 : 1);
+    if (l) { this.put(l.x, l.y, l.z, l.len, l.way, l.bend, this.run.t * 9, FISH.KOI, 2, l.a, 3); this.put(l.x, l.y, l.z, l.len, l.way, l.bend, this.run.t * 9, FISH.KOI, 2, l.a, 0, Math.cos(l.way) < 0 ? -1 : 1); }
     this.geo.instanceCount = this.n; for (const q of this.a) q.needsUpdate = true;
   }
   /** where it went, as one dry stroke */

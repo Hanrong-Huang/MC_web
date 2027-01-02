@@ -79,7 +79,7 @@ export class View {
   }
   private time = MOVE;
   /** still on the way from one view to another: nothing should hurt meanwhile */
-  get moving(): boolean { return this.t < 1; }
+  get moving(): boolean { return this.t < 1 || this.swing.k > 0; }
 
   private eyes(): Pose { const p = this.run.player; return { x: p.pos.x, y: p.pos.y + p.eyeHeight(), z: p.pos.z, yaw: p.yaw, pitch: p.pitch }; }
 
@@ -130,6 +130,9 @@ export class View {
   /** A blow goes that way: so does the body, until the keys say otherwise. */
   face(d: Vec3): void { if (this.shot && Math.hypot(d.x, d.z) > 0.3) this.facing = Math.atan2(-d.x, -d.z); }
 
+  /** The camera swings round what it looks at and comes back, while hands and feet go on as they were: how far (0..1),
+   *  round by, from how far, looking so much higher and tilted up, through a lens so much wider. */
+  readonly swing = { k: 0, yaw: 0, dist: 20, rise: 0, tilt: 0, fov: 0 };
   /** -1 .. 1: the key (or the stick) into the picture, also where that leads nowhere */
   into = 0;
   /** -1 .. 1: which way along the picture the player leans on the keys. */
@@ -219,11 +222,11 @@ export class View {
     const fov = this.lens(s) * Math.PI / 180, half = (s.wide ?? 17) / 2;
     const dist = Math.max(s.dist, half / (Math.tan(fov / 2) * cam.aspect)) * this.wideNow;
     const pitch = s.kind === 'top' ? s.pitch ?? -1.3 : -Math.atan2(s.lift ?? 1.5, dist), y = this.lastYaw;
-    const c = Math.cos(pitch) * dist;
     this.dist = dist;
-    return { x: a.x + Math.sin(y) * c, y: a.y - Math.sin(pitch) * dist, z: a.z + Math.cos(y) * c, yaw: y, pitch };
+    const g = this.swing, D = dist + (g.dist - dist) * g.k, P = pitch * (1 - g.k * 0.7), Y = y + g.yaw * g.k, c = Math.cos(P) * D;
+    return { x: a.x + Math.sin(Y) * c, y: a.y + g.rise * g.k - Math.sin(P) * D, z: a.z + Math.cos(Y) * c, yaw: Y, pitch: P + g.tilt * g.k };
   }
-  private lens(s: Shot): number { return (this.run.host.renderer.camera.aspect < 0.8 ? s.tall : 0) || s.fov || 38; }
+  private lens(s: Shot): number { return ((this.run.host.renderer.camera.aspect < 0.8 ? s.tall : 0) || s.fov || 38) + this.swing.fov * this.swing.k; }
   /** how far the camera stands off (the haze starts behind that) */
   dist = 0;
 
@@ -234,5 +237,5 @@ export class View {
   private was: { x: number; z: number } | null = null;
 
   /** Straight to where it belongs (a retry). */
-  cut(): void { this.at = this.was = null; this.t = 1; this.k = this.shot ? 1 : 0; this.wideNow = this.wide; if (this.shot) this.lastYaw = this.yawWas = this.yaw(); }
+  cut(): void { this.swing.k = 0; this.at = this.was = null; this.t = 1; this.k = this.shot ? 1 : 0; this.wideNow = this.wide; if (this.shot) this.lastYaw = this.yawWas = this.yaw(); }
 }

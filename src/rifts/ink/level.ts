@@ -31,6 +31,7 @@ import { Flight } from './flight';
 import { Drink, THING, type Inked } from './drink';
 import { Carps } from './carps';
 import { Garden } from './garden';
+import { Leap } from './leap';
 import { Moon } from './moon';
 import { E } from '../../echoes/ids';
 import { CLOAK } from '../../gear/data';
@@ -94,6 +95,7 @@ export class Ink extends Level implements Inked {
   readonly blots = new Blots(this.run);
   readonly garden = new Garden(this.run);
   readonly moon = new Moon(this.run, this.garden, SIDE);
+  readonly leap = new Leap(this.run, this.garden, (on) => this.place.round(on), () => this.fights.some((f) => f.g.id === 'gate' && f.state === 'done'));
   readonly carps = new Carps(this.run, this.garden);
   readonly fights: Fight[] = sheet().groups.map((g) => ({ g, state: 'wait', wave: -1, t: 0, queue: [] }));
   readonly dragon: Dragon;
@@ -162,7 +164,7 @@ export class Ink extends Level implements Inked {
     this.pieces.onReal = (l) => this.became(l);
     this.pieces.inside = (l) => this.within(l);
     this.dragon = new Dragon(this); this.feat = new Flight(run);
-    this.cues = [...this.hints(), ...this.moon.cues()];
+    this.cues = [...this.hints(), ...this.moon.cues(), ...this.leap.cues()];
   }
 
   get lamps(): Live[] { return this.pieces.all.filter((l) => l.p.kind === 'lamp'); }
@@ -455,7 +457,7 @@ export class Ink extends Level implements Inked {
     this.fighting(dt);
     this.pieces.update(dt, real);
     this.raining(dt);
-    this.carps.update(dt, this); this.moon.update(dt, real); this.garden.update(dt);
+    this.carps.update(dt, this); this.moon.update(dt, real); this.leap.update(dt, real); this.garden.update(dt);
     this.blots.update(dt);
     if (this.soon === 5 && this.leg < 5) this.dragon.floor(); // (its floor is there before you see it)
     this.dragon.update(dt, real);
@@ -744,7 +746,7 @@ export class Ink extends Level implements Inked {
   override mood(): Partial<Mood> { if (this.deep) return CALM; return { colour: this.dragon.phase > 0 ? this.dragon.tint : this.shareK * 1.3 }; }
   override get boss(): RiftBoss | null { return this.dragon.phase > 0 || this.dragon.omen > 0 ? this.dragon : null; }
   override pace(): number { return this.dragon.stopped ? 0 : 1; }
-  override enough(): boolean { return this.dragon.skip(); }
+  override enough(): boolean { return this.dragon.skip() || this.leap.skip(); }
 
   // --- the end of it --------------------------------------------------------------------------------------------------
 
