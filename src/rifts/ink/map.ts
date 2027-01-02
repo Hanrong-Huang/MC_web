@@ -4,7 +4,7 @@
 import type { RiftMap } from '../build';
 import { K } from './ids';
 import { G } from '../giant/blocks';
-import { onBridge, PAVILION, pool, THINGS, YARD } from './yard';
+import { GARDENS, onBridge, pool } from './yard';
 import { BACK, bx, FRONT, LEN, LOW, front, TALL, WALK, wx } from './scroll';
 
 export function buildInk(m: RiftMap): void {
@@ -21,18 +21,19 @@ export function buildInk(m: RiftMap): void {
     for (let k = 0; k < Math.min(8, 1 + e); k++) if (!m.get(bx(u), 47 - k, z) && (u < 14 || Math.abs(z - 8) < 2)) m.put(bx(u), 47 - k, z, k ? K.ROCK : K.EARTH);
   }
   // the gardens behind the moon gates: unseen ground (moon.ts draws it, when you go in)
-  for (const q of s.yard) if (q.kind === 'wall') {
+  s.yard.filter((q) => q.kind === 'wall').forEach((q, n) => {
+    const YARD = GARDENS[n], P = YARD.pavilion;
     const gx = Math.floor(wx(q.u) - q.w / 2 + q.moon), fill = (x: number, z: number, y0: number, y1: number, id: number): void => { for (let y = y0; y <= y1; y++) m.put(gx + x, q.y + y, 3 - z, id); };
     for (let z = -3; z <= YARD.back; z++) for (let x = YARD.left - 1; x <= YARD.right + 1; x++) {
       if (z < 0) { if (Math.abs(x) < 2) fill(x, z, -1, -1, G.PAPER); else if (Math.abs(x) === 2) fill(x, z, -1, 3, G.PAPER); continue; }
       const edge = x < YARD.left || x > YARD.right || z === YARD.back || (z === 0 && Math.abs(x) > 1);
       if (edge) { fill(x, z, -1, 4, G.PAPER); continue; }
-      const px = x, pz = z - 0.1, wet = pool(px, pz) < 0 && !onBridge(px, pz, 0.2);
-      fill(x, z, wet ? -2 : -1, wet ? -2 : -1, onBridge(px, pz, 0.2) ? G.WOOD : G.PAPER);
-      if (THINGS.some(([a, b, w]) => Math.abs(a - px) < w * 0.5 + 0.2 && Math.abs(b - pz) < 0.6)) fill(x, z, 0, 2, G.PAPER);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) if (Math.abs(PAVILION.x + sx * 1.6 - px) < 0.5 && Math.abs(PAVILION.z + sz * 1.6 - pz) < 0.5) fill(x, z, 0, 3, G.WOOD);
+      const px = x, pz = z - 0.1, wet = pool(px, pz, YARD) < 0 && !onBridge(px, pz, YARD, 0.2);
+      fill(x, z, wet ? -2 : -1, wet ? -2 : -1, onBridge(px, pz, YARD, 0.2) ? G.WOOD : G.PAPER);
+      if (YARD.things.some(([a, b, w]) => Math.abs(a - px) < w * 0.5 + 0.2 && Math.abs(b - pz) < 0.6)) fill(x, z, 0, 2, G.PAPER);
+      if (P) for (const sx of [-1, 1]) for (const sz of [-1, 1]) if (Math.abs(P.x + sx * 1.6 - px) < 0.5 && Math.abs(P.z + sz * 1.6 - pz) < 0.5) fill(x, z, 0, 3, G.WOOD);
     }
-  }
+  });
   for (const [name, u, y] of s.marks) m.mark(name, wx(u), y, WALK, Math.PI / 2);
   // two pieces of the story lie on the way
   m.mark('shard:1', wx(60), 51, WALK); m.mark('shard:2', wx(894), 123, WALK);

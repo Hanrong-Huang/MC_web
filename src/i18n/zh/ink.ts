@@ -18,6 +18,7 @@ const ink: Record<string, string> = {
   'Push the stick up to walk in through the moon gate': '把摇杆往上推，走进月洞门',
   'Hold {key} to walk in through the moon gate': '按住{key}，走进月洞门',
   'Walk back out through the gate to go on': '从月洞门走出去，就能接着往前',
+  'The stone says: It wants to jump tomorrow. I told it the gate is only ink. It said, so am I': '石头上刻着：它说明天要跳。我说那道门只是墨。它说，我也是',
   'The stone says: I drew the pond. The fish came on their own': '石头上刻着：池塘是我画的，鱼是自己来的',
   'Land on a carp\'s back to bounce up': '踩鲤鱼的背，会把你弹起来',
   'Your hits bounce off. Ink it before it lands and it sticks to the ground': '它太硬，打不动。趁它没落地先泼墨，它会粘在地上',

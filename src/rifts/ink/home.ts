@@ -11,7 +11,7 @@ import { bed, hills, house, rnd, shard, soft, type HouseLook } from '../home/mak
 import { G, RIM } from '../giant/blocks';
 import { K } from './ids';
 import { BACK, bx, front, FRONT, WALK, wx } from './scroll';
-import { onBridge, PAVILION, pool, THINGS, YARD } from './yard';
+import { GARDENS, onBridge, pool } from './yard';
 
 /** the valley's box, and where its water stands */
 export const VALE = { u0: -20, u1: 211, z0: -108, z1: 32, water: 46 };
@@ -348,10 +348,11 @@ function gardens(m: RiftMap): void {
     if (!road) for (let k = 0; k < 6; k++) m.put(x, y + k, z, 0);
     if (!edge && !road && rnd(u, z, 95) < 0.09) m.put(x, y - 1, z, rnd(u, z, 96) < 0.35 ? B.LOTUS_FLOWER : B.LOTUS_PAD);
   }
-  for (const q of s.yard) if (q.kind === 'wall') {
+  s.yard.filter((q) => q.kind === 'wall').forEach((q, n) => {
+    const YARD = GARDENS[n];
     const gx = Math.floor(wx(q.u) - q.w / 2 + q.moon), put = (x: number, z: number, y: number, id: number): void => { m.put(gx + x, q.y + y, 3 - z, id); };
     for (let z = 0; z <= YARD.back; z++) for (let x = YARD.left; x <= YARD.right; x++) {
-      const wet = z > 0 && z < YARD.back && pool(x, z - 0.1) < 0, over = onBridge(x, z - 0.1, 0.2);
+      const wet = z > 0 && z < YARD.back && pool(x, z - 0.1, YARD) < 0, over = onBridge(x, z - 0.1, YARD, 0.2);
       for (let k = 0; k < 9; k++) put(x, z, k, 0);
       put(x, z, -1, wet ? (over ? K.PLANK : B.WATER) : K.EARTH); put(x, z, -2, wet ? B.WATER : K.EARTH); for (let k = 3; k < 6; k++) put(x, z, -k, K.ROCK);
       const wall = z === 0 || z === YARD.back || x === YARD.left || x === YARD.right, door = z === 0 ? Math.abs(x) : 9;
@@ -360,12 +361,13 @@ function gardens(m: RiftMap): void {
       for (let k = 0; k < 4; k++) if (!(door < 2 && k < (door ? 3 : 4))) put(x, z, k, pane && (k === 1 || k === 2) ? 0 : K.PLASTER);
       put(x, z, 4, K.TILE);
     }
-    const { x: px, z: pz } = PAVILION, cx = Math.round(px), cz = Math.round(pz);
+    for (const [a, c, , h] of YARD.things) for (let k = 0; k < h; k++) put(Math.round(a), Math.min(YARD.back - 1, Math.round(c)), k, K.STONE);
+    if (!YARD.pavilion) return;
+    const { x: px, z: pz } = YARD.pavilion, cx = Math.round(px), cz = Math.round(pz);
     for (const a of [-2, 2]) for (const c of [-2, 2]) for (let k = 0; k < 4; k++) put(cx + a, cz + c, k, K.LACQUER);
     for (let r = 3; r >= 0; r--) for (let c = -r; c <= r; c++) for (let a = -r; a <= r; a++) put(cx + a, cz + c, 7 - r, K.TILE);
     put(cx, cz, 3, K.LANTERN);
-    for (const [a, c, , h] of THINGS) for (let k = 0; k < h; k++) put(Math.round(a), Math.min(YARD.back - 1, Math.round(c)), k, K.STONE);
-  }
+  });
 }
 
 /** The Dragon Gate: four posts of cinnabar, three bays of roofs, close behind the road as it was painted. */

@@ -399,15 +399,15 @@ function clouds(s: Sheet): void {
   s.group('sky-c', 57, 59, 80, 3, [['crane', 68, 9], ['crane', 74, 9, 0.9], ['imp', 76, 2, 0.6]]);
   curls([4, -7, 2, 1.6], [20, 12, -5, 1.6], [40, -6, 2, 1.3], [50, 7, -3, 1.5], [66, -5, 2, 1.5]);
   s.grow('pine', 35, 1, 5.6, 0.9);
-  s.ground(80, 96, 0, 9); s.spot('shelter', 80, 92, 0); s.grow('pavilion', 87, 0, 4, 1);
+  s.ground(80, 96, 0, 9); s.spot('shelter', 80, 92, 0); s.grow('pavilion', 82.5, 0, 4, 1);
   s.next(80, 0);
 }
 
 // --- 5 the dragon gate: up over their backs ---------------------------------------------------------------
 
 function gate(s: Sheet): void {
-  s.camp('camp:gate', 8, 0);
-  s.grow('arrow', 14, 2.4, 6.5, 0.9);
+  s.camp('camp:gate', 8, 0); s.wall(12.5, 0, 8, 4.5);
+  s.grow('arrow', 17.5, 3.4, 6.5, 0.9);
   // the rapids: carp leap out of them, always at the same places
   const rapids = (u: number, y: number, n: number): void => { s.spot('water', u, u + n * 5, y - 5); for (let i = 0; i < n; i++) { s.spot('carp', u + 5 + i * 5, i, y + i); s.step(u + 1 + i * 5, u + 4 + i * 5, y + i, K.JADE, { fade: 5, name: 'pad' }); } };
   rapids(17, 1, 4);
