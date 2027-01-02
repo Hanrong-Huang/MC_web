@@ -1,18 +1,19 @@
-// After the last stroke: the dragon is a carp again. It leaps out of the light,
+// After the last stroke: the dragon is a carp again, the one you know. It leaps out of the light,
 // swims round you once and then keeps to the door of light, which opens in
 // front of you and never lets you walk away from it: go too far, and it is
 // ahead of you again.
 
 import * as THREE from 'three';
 import type { Entity } from '../../engine/EntityManager';
-import { carp, carpPose } from '../../engine/pets/carpModel';
+import { carpPose } from '../../engine/pets/carpModel';
+import { koi } from './koiModel';
 import { clamp01, damp, easeOut, smooth, turnTo } from '../../engine/ease';
 import { LIT, P, particles } from '../../engine/gfx/Particles';
 import { Actor, type Kind } from '../run/Actors';
 import type { Run } from '../run/Run';
 import { WALK, wx } from './scroll';
 
-const KOI: Kind = { id: 'ink:koi', hp: 1, box: { w: 0.6, h: 0.6 }, weight: 0, speed: 0, flies: true, model: carp, burst: 0x9fb4c8, think: () => { /* led by the ending */ }, pose: () => { /* below */ } };
+const KOI: Kind = { id: 'ink:koi', hp: 1, box: { w: 0.6, h: 0.6 }, weight: 0, speed: 0, flies: true, model: koi, burst: 0x9fb4c8, think: () => { /* led by the ending */ }, pose: () => { /* below */ } };
 /** the door stands here first: at the water, where the dragon lay */
 const DOOR = 13.2;
 /** further from it than this, or with your back to it for so long, and it comes along */
@@ -45,7 +46,7 @@ void main() { float x = abs(vP.x + 0.07 * sin(vP.y * 2.6 + uT * 2.0)) / max(uK, 
   leap(x: number, y: number, z: number): void {
     if (this.koi) return;
     this.koi = new Actor(KOI, x, y, z, 1);
-    this.koi.group.scale.setScalar(1.5);
+    this.koi.group.scale.setScalar(0.92);
     this.run.scene.add(this.koi.group);
     this.from.set(x, y, z); this.t = 0;
     this.run.sfx('splash', { x, y, z });
@@ -87,11 +88,11 @@ void main() { float x = abs(vP.x + 0.07 * sin(vP.y * 2.6 + uT * 2.0)) / max(uK, 
     let x: number, y: number, z: number;
     if (t < 1.1) { // out of the water in one leap, over to you
       const q = smooth(clamp01(t / 1.1));
-      x = this.from.x + (p.pos.x - Math.sin(p.yaw) * 2.2 - this.from.x) * q; z = this.from.z + (p.pos.z - Math.cos(p.yaw) * 2.2 - this.from.z) * q;
+      x = this.from.x + (p.pos.x - Math.sin(p.yaw) * 3 - this.from.x) * q; z = this.from.z + (p.pos.z - Math.cos(p.yaw) * 3 - this.from.z) * q;
       y = this.from.y + (p.pos.y + 1.4 - this.from.y) * q + Math.sin(q * Math.PI) * 2.4;
       o.x = x; o.y = y; o.z = z;
     } else {
-      if (t < 5.4) { const a = Math.atan2(-Math.sin(p.yaw), -Math.cos(p.yaw)) + (t - 1.1) * 1.75; x = p.pos.x + Math.sin(a) * 2.2; z = p.pos.z + Math.cos(a) * 2.2; y = p.pos.y + 1.5 + Math.sin(t * 1.7) * 0.35; } else { const a = t * 1.3; x = this.at.x + Math.cos(a) * 1.7; z = this.at.z + Math.sin(a) * 1.7; y = this.at.y + 1.7 + Math.sin(t * 1.9) * 0.5; }
+      if (t < 5.4) { const a = Math.atan2(-Math.sin(p.yaw), -Math.cos(p.yaw)) + (t - 1.1) * 1.75; x = p.pos.x + Math.sin(a) * 3; z = p.pos.z + Math.cos(a) * 3; y = p.pos.y + 1.1 + Math.sin(t * 1.7) * 0.35; } else { const a = t * 1.3; x = this.at.x + Math.cos(a) * 1.7; z = this.at.z + Math.sin(a) * 1.7; y = this.at.y + 1.7 + Math.sin(t * 1.9) * 0.5; }
       const r = 1 - Math.exp(-3.4 * dt); o.x += (x - o.x) * r; o.y += (y - o.y) * r; o.z += (z - o.z) * r;
     }
     if (dt > 0) { e.vel.x = (o.x - was.x) / dt; e.vel.y = (o.y - was.y) / dt; e.vel.z = (o.z - was.z) / dt; }

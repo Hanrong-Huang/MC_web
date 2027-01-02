@@ -331,8 +331,8 @@ function far(m: RiftMap): void {
     for (let k = 1; k <= deep + 1; k++) if (!m.get(x, y - k, z)) m.put(x, y - k, z, rim || k > deep ? (rim && k === 1 ? K.EARTH : K.ROCK) : B.WATER);
     if (!rim && rnd(u, z, 93) < 0.06 && !m.get(x, y, z)) m.put(x, y, z, rnd(u, z, 94) < 0.3 ? B.LOTUS_FLOWER : B.LOTUS_PAD);
   }
-  gardens(m); dragonGate(m);
   ISLES.forEach(([u, name], i) => isle(m, u, road(u), name, i));
+  gardens(m); dragonGate(m);
   // where the ray's wings are needed: a pavilion on a cloud, out over the valley
   const cu = 168, cz = -19, cy = 101;
   for (let c = -6; c <= 6; c++) for (let a = -8; a <= 8; a++) { const d = Math.hypot(a / 8, c / 6); if (d < 1) for (let k = 0; k < 1 + 3 * (1 - d); k++) m.put(bx(cu) + a, cy - 1 - k, cz + c, K.CLOUD); }
@@ -353,7 +353,7 @@ function gardens(m: RiftMap): void {
     const gx = Math.floor(wx(q.u) - q.w / 2 + q.moon), put = (x: number, z: number, y: number, id: number): void => { m.put(gx + x, q.y + y, 3 - z, id); };
     for (let z = 0; z <= YARD.back; z++) for (let x = YARD.left; x <= YARD.right; x++) {
       const wet = z > 0 && z < YARD.back && pool(x, z - 0.1, YARD) < 0, over = onBridge(x, z - 0.1, YARD, 0.2);
-      for (let k = 0; k < 9; k++) put(x, z, k, 0);
+      for (let k = 0; k < 16; k++) put(x, z, k, 0);
       put(x, z, -1, wet ? (over ? K.PLANK : B.WATER) : K.EARTH); put(x, z, -2, wet ? B.WATER : K.EARTH); for (let k = 3; k < 6; k++) put(x, z, -k, K.ROCK);
       const wall = z === 0 || z === YARD.back || x === YARD.left || x === YARD.right, door = z === 0 ? Math.abs(x) : 9;
       if (!wall) continue;
