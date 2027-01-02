@@ -20,6 +20,8 @@ export class Flip {
   calm = 1;
   /** turned over, and not down yet */
   private over = false;
+  /** down on the other side */
+  onDown: (() => void) | null = null;
   private from = 0;
   private to = 0;
   private t = 1;
@@ -63,7 +65,7 @@ export class Flip {
     this.since += dt;
     if (this.p.onGround && this.since > 0.12) {
       this.ready = true;
-      if (this.over) { this.over = false; this.p.view.land = 0; } // (the knees don't give after a turn)
+      if (this.over) { this.over = false; this.onDown?.(); this.p.view.land = 0; } // (the knees don't give after a turn)
     }
     if (!this.over && this.calm < 1) this.calm = Math.min(1, this.calm + dt / SETTLE);
     if (this.t >= 1) return;

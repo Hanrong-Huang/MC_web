@@ -106,7 +106,7 @@ export class Hunt {
     else if (this.state === 'lane' && was === 'round') { run.sfx('roar', { ...at, pitch: 3, vol: 0.6 }); if (this.preyId === run.party!.me) run.ui.say(m('It\'s seen you. Run!'), 1.6); }
     else if (this.state === 'wiggle') run.sfx('warnPurr', at);
     else if (this.state === 'dazed' || (this.state === 'flee' && was !== 'off')) this.stars();
-    if (was === 'spring' || was === 'over') { run.sfx('slam', { x: c.x, y: F, z: c.z, pitch: -7, vol: 0.7 }); ring(c.x, F, c.z, 3.4); }
+    if (was === 'spring' || was === 'over') { run.sfx('slam', { x: c.x, y: F, z: c.z, pitch: -7, vol: 0.7 }); run.level.manner.quake(c.x, F, c.z, 1, 3.4); ring(c.x, F, c.z, 3.4); }
   }
   /** One of the others has been caught, or has sat it down. */
   got(): void { if (this.state === 'spring' || this.state === 'over') { this.body.pos.y = F; this.enter('miss'); this.lost = 3; } }
@@ -241,7 +241,7 @@ export class Hunt {
     this.tripped_++;
     if (this.run.party && !this.run.party.leads) { this.run.party.level('trip'); this.state = 'dazed'; this.t = 0; } else this.enter('dazed');
     this.stars();
-    ring(c.x, F, c.z, 4); this.run.shake(0.3, 0.16);
+    this.run.level.manner.quake(c.x, F, c.z, 1, 4); ring(c.x, F, c.z, 4); this.run.shake(0.3, 0.16);
     return true;
   }
   /** how often (for the hints and the tests) */
@@ -398,7 +398,7 @@ export class Hunt {
     if (reach > 0 && k > 0.45 && !this.hidden() && Math.hypot(p.pos.x - x, p.pos.z - z) < reach + 0.6 && p.pos.y < F + 3) { this.grab(); return; }
     if (k < 1) return;
     c.pos.y = F;
-    this.run.sfx('slam', { x, y: F, z, pitch: -7, vol: 0.7 }); this.run.shake(0.25, 0.14); ring(x, F, z, 3.4);
+    this.run.sfx('slam', { x, y: F, z, pitch: -7, vol: 0.7 }); this.run.shake(0.25, 0.14); this.run.level.manner.quake(x, F, z, 1, 3.4); ring(x, F, z, 3.4);
     const was = this.state;
     this.enter(was === 'over' ? 'round' : 'miss');
     if (was === 'over') { this.lost = 1.6; }

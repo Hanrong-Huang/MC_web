@@ -176,6 +176,7 @@ export class Tricks {
     if (n) run.combat.chain(n);
     run.sfx('slam', { pitch: -3 }); run.sfx('impact', { vol: 0.5 + 0.4 * k });
     run.shake(0.34, 0.16 + 0.14 * k); run.punch(0, 5 + 5 * k);
+    run.level.manner.quake(p.pos.x, p.pos.y, p.pos.z, 1, 2.5 + 2.5 * k);
     for (const q of [r * 0.6, r]) ring(p.pos.x, p.pos.y, p.pos.z, q);
     p.vel.y = 5.5; p.clearFall();
     armOf(p.heldId())?.slam?.(run, n);

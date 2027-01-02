@@ -43,7 +43,7 @@ export class Heave implements Feat {
     for (const a of run.actors.list) if (!a.dead && this.takes(a) && Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) < REACH && (run.party?.claim(a, !a.n.hurl) ?? true)) this.all.push({ a, leg: 'stand', t: 0, late: Math.random() * 0.16, up: a.up, x: a.pos.x, z: a.pos.z });
     run.host.renderer.triggerSwing(); run.host.renderer.hand.sweep(-1, 2);
     run.sfx('flip', { pitch: -9 }); run.sfx('warnTiles', { pitch: -5, vol: 0.7 });
-    run.shake(0.5, 0.1);
+    run.shake(0.5, 0.1); run.level.manner.quake(p.pos.x, p.up > 0 ? p.pos.y : p.pos.y + p.box.h, p.pos.z, p.up, 5);
   }
 
   private go(leg: 'up' | 'down'): void {
@@ -59,6 +59,7 @@ export class Heave implements Feat {
     const a = o.a;
     if (a.n.tok) this.pack.free(a, 1);
     a.enter(a.kind.id === 'doors' ? 'dizzy' : 'idle'); a.heat = 0;
+    this.run.level.manner.quake(a.pos.x, a.soles, a.pos.z, a.up, 1.1);
     a.turn(); a.vel.x = a.vel.z = 0; a.vel.y = 3 * -a.up; (a as { floor: number }).floor = a.up > 0 ? this.streets[0] : this.streets[1];
     a.n.hurl = 1; a.dye = TINT;
     for (let i = 0, n = particles.amount(6); i < n; i++) { const u = i / n * 6.28; particles.add({ kind: P.PIXEL, x: a.pos.x + Math.cos(u) * 0.6, y: a.soles, z: a.pos.z + Math.sin(u) * 0.6, vx: 0, vy: -a.up * (3 + Math.random() * 5), vz: 0, life: 0.6, size: 0.1, grow: 0.03, r: 0.32, g: 0.3, b: 0.3, drag: 0.6 }); }
@@ -68,7 +69,7 @@ export class Heave implements Feat {
     const a = o.a, run = this.run, big = a.kind.box.w > 1.6, x = a.pos.x, z = a.pos.z;
     a.vel.x = a.vel.z = 0; a.stun = 1;
     if (last) { a.n.hurl = 0; a.dye = null; this.downs++; }
-    dust(x, a.soles, z, a.up, big ? 18 : last ? 11 : 6, last ? 5 : 3);
+    if (last || big) run.level.manner.quake(x, a.soles, z, a.up, (last ? 5 : 3) * 0.55); dust(x, a.soles, z, a.up, big ? 18 : last ? 11 : 6, last ? 5 : 3);
     // (what they knock loose over there comes down on your street before they do)
     if (!last) for (let i = 0, n = particles.amount(big ? 34 : 20); i < n; i++) { const u = Math.random() * 6.28, r = 0.4 + Math.sqrt(Math.random()) * 3.4, c = 0.2 + Math.random() * 0.2; particles.add({ kind: P.PIXEL, x: x + Math.cos(u) * r, y: a.soles + a.up * 0.3, z: z + Math.sin(u) * r, vx: 0, vy: a.up * (13 + Math.random() * 9), vz: 0, life: 1.1 + Math.random() * 0.5, size: 0.07 + Math.random() * 0.14, grow: 0, r: c * 1.05, g: c, b: c, drag: 0 }); }
     // (one after another they come down: the first ones are heard, the rest is weight)

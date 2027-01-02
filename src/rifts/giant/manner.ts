@@ -92,4 +92,21 @@ export class Toys extends Chips {
   override line(x: number, y: number, z: number, d: Dir, l: number, h: number): void {
     this.marks.add({ kind: M.BOW, x: x + d.x * l / 2, y: y + d.y * l / 2, z: z + d.z * l / 2, dx: d.x, dy: d.y, dz: d.z, w: l, h: Math.max(0.4, h), bend: 0.06, life: 0.36, color: THREAD, a: 1, grid: GRID, dry: OF.STITCH });
   }
+  /** the floor gives under it and throws back what lay there: buttons, wool */
+  override quake(x: number, y: number, z: number, up: number, r: number): void {
+    const w = Math.min(6.5, r * 1.35);
+    this.marks.add({ kind: M.BREAK, x, y: y + 0.07 * up, z, dx: 1, w, h: w, life: 0.6, color: THREAD, a: 0.9, grid: 16, dry: OF.SPRING, flat: true });
+    this.wool(x, y + 0.2 * up, z, Math.min(18, 6 + Math.round(r * 2)), 2.6 + r * 0.5, null, up);
+    for (let i = 0, n = Math.min(6, 1 + Math.round(r * 0.9)); i < n; i++) { const u = i / n * 6.28 + x; this.loosen(i % 3 ? OF.BUTTON : OF.TUFT, x + Math.cos(u) * w * 0.3, y + 0.3 * up, z + Math.sin(u) * w * 0.3, i % 3 ? rnd(0.2, 0.3) : rnd(0.32, 0.44), { x: Math.cos(u), y: 0, z: Math.sin(u) }, y, up); }
+  }
+  override cord(x: number, y: number, z: number, to: Dir): void {
+    [x, y, z] = this.fromHand(x, y, z); const l = Math.hypot(to.x - x, to.y - y, to.z - z) || 1;
+    this.marks.add({ kind: M.BOW, x: (x + to.x) / 2, y: (y + to.y) / 2, z: (z + to.z) / 2, dx: (to.x - x) / l, dy: (to.y - y) / l, dz: (to.z - z) / l, w: l, h: 0.4, bend: 0.04, life: 0.34, color: RED, a: 1, grid: GRID, dry: OF.STITCH });
+  }
+  override wide(x: number, y: number, z: number, d: Dir, w: number, h: number, cold = false): void {
+    this.marks.add({ kind: M.BOW, x, y, z, dx: -d.z, dy: cold ? 0 : 0.3, dz: d.x, w, h, bend: cold ? 0.3 : 0.6, life: 0.36, color: cold ? BLUE : THREAD, a: 0.95, grid: GRID, dry: OF.STITCH });
+  }
+  override trace(x: number, y: number, z: number, d: Dir, w: number, h: number, bend: number, life: number): void {
+    this.marks.add({ kind: M.BOW, x, y, z, dx: d.x, dy: d.y, dz: d.z, w, h, bend, life: life + 0.06, color: RED, a: 0.95, grid: GRID, dry: OF.STITCH });
+  }
 }

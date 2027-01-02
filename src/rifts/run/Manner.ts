@@ -64,6 +64,27 @@ export abstract class Manner {
     const d = this.run.player.aimDir();
     this.swing(a.pos.x - d.x * 1.1, a.my, a.pos.z - d.z * 1.1, d, heavy ? 2 : 1, 1.4);
   }
+  /** something heavy comes down here (not you): a boss, its fist, somebody who was thrown. `r`: how far it is felt */
+  quake(_x: number, _y: number, _z: number, _up: number, _r: number): void { /* the dust is enough */ }
+  /** through your own eyes a thing that is thrown leaves the hand, not the head */
+  protected fromHand(x: number, y: number, z: number): [number, number, number] {
+    if (this.run.view.away) return [x, y, z];
+    const c = this.run.host.renderer.camera.matrixWorld.elements;
+    return [x + c[0] * 0.55 - c[4] * 0.35 - c[8] * 0.9, y + c[1] * 0.55 - c[5] * 0.35 - c[9] * 0.9, z + c[2] * 0.55 - c[6] * 0.35 - c[10] * 0.9];
+  }
+  /** a cord that pulls somebody, from here to there */
+  cord(x: number, y: number, z: number, to: Dir): void {
+    const l = Math.hypot(to.x - x, to.y - y, to.z - z) || 1;
+    this.marks.add({ kind: M.CUT, x: (x + to.x) / 2, y: (y + to.y) / 2, z: (z + to.z) / 2, dx: (to.x - x) / l, dy: (to.y - y) / l, dz: (to.z - z) / l, w: l, h: 0.16, bend: 0.03, life: 0.22, color: this.run.level.paper ? 0x7c2a1e : 0xc8553a, a: 0.95 });
+  }
+  /** a piece of a way that something leaves behind it in the air, `w` long along `d` */
+  trace(x: number, y: number, z: number, d: Dir, w: number, h: number, bend: number, life: number): void {
+    this.marks.add({ kind: M.CUT, x, y, z, dx: d.x, dy: d.y, dz: d.z, w, h, bend, life, color: this.run.level.paper ? 0x23506e : 0xe9c878, a: 0.85, grid: this.run.level.paper ? 0 : 16, dry: 0.3 });
+  }
+  /** a wide stroke across `d`, `w` blocks of it; `cold`: the shadow of a blow, where that falls */
+  wide(x: number, y: number, z: number, d: Dir, w: number, h: number, cold = false): void {
+    this.marks.add({ kind: M.CUT, x, y, z, dx: -d.z, dy: cold ? 0 : 0.5, dz: d.x, w, h, bend: cold ? 0.3 : 0.7, life: 0.26, color: this.run.level.paper ? 0x2f3a6c : cold ? 0x8fa4dc : 0xdfe8f3, a: 0.85 });
+  }
 }
 
 /** What a place paints with. */

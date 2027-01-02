@@ -167,7 +167,7 @@ export class Patchwork implements RiftBoss {
       particles.add({ kind: P.PIXEL, x: x + Math.cos(u), y, z: z + Math.sin(u), vx: Math.cos(u) * s, vy: 2 + Math.random() * v, vz: Math.sin(u) * s, life: 0.7 + Math.random() * 0.7, size: 0.26, grow: 0.12, r: q[0], g: q[1], b: q[2], grav: 15, drag: 0.6, lit: LIT.WORLD, outT: 0.2 });
     }
   }
-  private dust(x: number, y: number, z: number, n: number, v: number, up = 1): void { for (let i = 0, c = particles.amount(n); i < c; i++) { const u = i / c * 6.28; particles.add({ kind: P.PUFF, x: x + Math.cos(u) * 1.4, y: y + 0.25 * up, z: z + Math.sin(u) * 1.4, vx: Math.cos(u) * v, vy: 0.6 * up, vz: Math.sin(u) * v, life: 0.7, size: 0.4, grow: 1.1, r: 0.8, g: 0.74, b: 0.62, a: 0.5, drag: 3, inT: 0.01, outT: 0.5 }); } }
+  private dust(x: number, y: number, z: number, n: number, v: number, up = 1): void { if (n >= 16) this.run.level.manner.quake(x, y, z, up, v * 0.55); for (let i = 0, c = particles.amount(n); i < c; i++) { const u = i / c * 6.28; particles.add({ kind: P.PUFF, x: x + Math.cos(u) * 1.4, y: y + 0.25 * up, z: z + Math.sin(u) * 1.4, vx: Math.cos(u) * v, vy: 0.6 * up, vz: Math.sin(u) * v, life: 0.7, size: 0.4, grow: 1.1, r: 0.8, g: 0.74, b: 0.62, a: 0.5, drag: 3, inT: 0.01, outT: 0.5 }); } }
 
   private shift(): void {
     this.clear();

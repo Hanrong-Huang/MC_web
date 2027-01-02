@@ -173,7 +173,7 @@ export class Tumbler implements RiftBoss {
     this.off(a); a.n.th = a.up > 0 ? Math.PI : 0; a.enter('head'); this.vain = 0;
     const y = a.soles;
     this.run.sfx('slam', { x: a.pos.x, y, z: a.pos.z, pitch: 2 }); this.run.sfx('hour', { x: a.pos.x, y, z: a.pos.z, pitch: 4, vol: 0.5 }); this.run.shake(0.4, 0.2); if (a.up > 0) this.run.punch(0, -4);
-    dust(a.pos.x, y, a.pos.z, a.up, 20, 5);
+    this.run.level.manner.quake(a.pos.x, y, a.pos.z, a.up, 2.8); dust(a.pos.x, y, a.pos.z, a.up, 20, 5);
   }
 
   private think(a: Actor, run: Run, dt: number, q: Look, i: number): void {
@@ -198,7 +198,7 @@ export class Tumbler implements RiftBoss {
         const y = a.soles, hits = a.up > 0 && pk.caught(a.pos.x, y, a.pos.z, 1, q.w * 0.6 + 0.5, 2);
         if (Math.abs(a.n.th - to) > 0.6) { this.log.heads++; this.over(a); if (hits) run.strike(q.dmg - 2, a.pos.x, a.pos.z, 9, undefined, 'under'); break; }
         this.log.bases++; a.n.th = to;
-        run.sfx('slam', { x: a.pos.x, y, z: a.pos.z, pitch: i * 3 - 4 }); run.shake(0.3, i === 2 ? 0.08 : 0.18); dust(a.pos.x, y, a.pos.z, a.up, 14, 4);
+        run.sfx('slam', { x: a.pos.x, y, z: a.pos.z, pitch: i * 3 - 4 }); run.shake(0.3, i === 2 ? 0.08 : 0.18); run.level.manner.quake(a.pos.x, y, a.pos.z, a.up, 2.2); dust(a.pos.x, y, a.pos.z, a.up, 14, 4);
         if (hits) run.strike(q.dmg, a.pos.x, a.pos.z, 10, undefined, 'under');
         if (a.up > 0 && i < 2) pk.wave(a.pos.x, y, a.pos.z, 1, 6.5, 2);
         a.enter(a.up > 0 ? 'stand' : 'roof'); a.rest = 0.9 + Math.random() * 0.4; a.n.lean = 0.6;
@@ -235,7 +235,7 @@ export class Tumbler implements RiftBoss {
         const x = -Math.sin(a.yaw), z = -Math.cos(a.yaw), dx = p.pos.x - a.pos.x, dz = p.pos.z - a.pos.z, f = dx * x + dz * z, o = Math.abs(dx * z - dz * x);
         a.enter('lie');
         run.sfx('slam', { x: a.pos.x + x * 2, y: LOW, z: a.pos.z + z * 2, pitch: i * 3 - 2 }); run.shake(0.25, 0.14);
-        dust(a.pos.x + x * q.h * 0.8, a.soles, a.pos.z + z * q.h * 0.8, 1, 12, 4);
+        run.level.manner.quake(a.pos.x + x * q.h * 0.8, a.soles, a.pos.z + z * q.h * 0.8, 1, 2.2); dust(a.pos.x + x * q.h * 0.8, a.soles, a.pos.z + z * q.h * 0.8, 1, 12, 4);
         if (f > 0 && f < q.h + 0.8 && o < q.w * 0.5 + 0.45 && p.pos.y - a.soles < 1.6) run.strike(q.dmg, a.pos.x, a.pos.z, 8, undefined, 'slam');
         break;
       }
@@ -265,7 +265,7 @@ export class Tumbler implements RiftBoss {
         a.vel.x = a.vel.z = 0; a.vel.y = Math.min(a.vel.y, -22);
         if (!a.onGround) break;
         a.n.jump = a.n.marked = 0; a.enter('bore'); a.pos.y = LOW;
-        run.sfx('slam', { x: a.pos.x, y: LOW, z: a.pos.z, pitch: 3 }); run.shake(0.3, 0.18); dust(a.pos.x, LOW, a.pos.z, 1, 18, 5);
+        run.sfx('slam', { x: a.pos.x, y: LOW, z: a.pos.z, pitch: 3 }); run.shake(0.3, 0.18); run.level.manner.quake(a.pos.x, LOW, a.pos.z, 1, 2.8); dust(a.pos.x, LOW, a.pos.z, 1, 18, 5);
         if (pk.caught(a.pos.x, LOW, a.pos.z, 1, 1.9, 1.6)) run.strike(q.dmg, a.pos.x, a.pos.z, 9, undefined, 'bore');
         break;
       }
