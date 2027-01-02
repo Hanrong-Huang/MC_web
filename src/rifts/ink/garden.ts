@@ -11,13 +11,15 @@ import { bx, sheet } from './scroll';
 import { Brush, S, type Strokes } from './strokes';
 
 /** what the one batch of them draws */
+/** (also for moon.ts, the garden behind the wall) */
 export const FISH = { RED: 0, KOI: 1, DARK: 2, SHADOW: 3, PAD: 4, TRAIL: 5, FLOWER: 6 } as const;
-const MOST = 72, COLS = 22, FLAT = 0.66;
+const MOST = 110, COLS = 22, FLAT = 0.66;
+export const SLOPE = FLAT;
 
 const FISH_VERT = /* glsl */ `
 attribute vec4 aAt;    // x, y, z, how long
 attribute vec4 aWay;   // which way, how bent, where its tail is, kind
-attribute vec4 aHow;   // seed, alpha, how much it is looked down on (1: in the water, 0: from its side), -1: its back is to the right of its way
+attribute vec4 aHow;   // seed, alpha, how much it is looked down on (1: in the water, 0: from its side, 2: lying on real water), -1: its back is to the right of its way
 varying vec2 vP; varying vec4 vI; varying float vSide;
 void main() {
   float s = position.x, r = position.y, kind = aWay.w, k = aWay.y, u = s - 0.45;
@@ -28,9 +30,10 @@ void main() {
   c += n * (r + wave);
   float ca = cos(aWay.x), sa = sin(aWay.x);
   c = vec2(c.x * ca - c.y * sa, c.x * sa + c.y * ca) * aAt.w;
-  c.y *= mix(1.0, ${FLAT}, aHow.z);
-  vP = vec2(s, r * aHow.w); vI = vec4(aHow.x, aHow.y, kind, aAt.w); vSide = 1.0 - aHow.z;
-  gl_Position = projectionMatrix * viewMatrix * vec4(aAt.x + c.x, aAt.y + c.y, aAt.z, 1.0);
+  if (aHow.z < 1.5) c.y *= mix(1.0, ${FLAT}, aHow.z);
+  vec3 w = vec3(aAt.x + c.x, aAt.y + c.y, aAt.z); if (aHow.z > 1.5) w = vec3(aAt.x + c.x, aAt.y, aAt.z - c.y);
+  vP = vec2(s, r * aHow.w); vI = vec4(aHow.x, aHow.y, kind, aAt.w); vSide = max(0.0, 1.0 - aHow.z);
+  gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
 }`;
 const FISH_FRAG = /* glsl */ `
 varying vec2 vP; varying vec4 vI; varying float vSide;
@@ -121,10 +124,14 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-const POOL_VERT = /* glsl */ `varying vec2 vQ; varying vec2 vW; void main() { vQ = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xy; gl_Position = projectionMatrix * viewMatrix * w; }`;
-const POOL_FRAG = /* glsl */ `
+export const POOL_VERT = /* glsl */ `varying vec2 vQ; varying vec2 vW; void main() { vQ = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xy; gl_Position = projectionMatrix * viewMatrix * w; }`;
+export const POOL_FRAG = /* glsl */ `
 varying vec2 vQ; varying vec2 vW;
 uniform vec4 uBox; // left, far edge, how wide, how deep
+#ifdef SHORE
+uniform float uSee;
+float shore(vec2 w);
+#endif
 ${INK_GLSL}
 void main() {
   float t = uInk.y, d = 1.0 - vQ.y; vec2 q = vec2(vW.x, (uBox.y - vW.y) / ${FLAT});
@@ -144,16 +151,24 @@ void main() {
   vec3 sky = mix(vec3(0.43, 0.455, 0.44), PAPER * 1.05, light);
   vec3 c = mix(slab, sky, far * 0.94);
   c = mix(c, PAPER, (1.0 - smoothstep(0.0, 0.05, abs(ring - 0.95))) * 0.20 * (1.0 - far));
+#ifdef SHORE
+  if (shore(vW) > 0.02) discard;
+  c = mix(c, vec3(0.05, 0.065, 0.07), smoothstep(-0.16, 0.0, shore(vW)) * 0.6);
+  gl_FragColor = vec4(c, uSee);
+  #include <colorspace_fragment>
+  return;
+#endif
   // and it runs out into bare paper below and at the far side, in the ragged edge of a wash
   float e = min(vQ.x * uBox.z, (1.0 - vQ.x) * uBox.z), a = smoothstep(0.02, 0.30, vQ.y - 0.07 * g - 0.05 * wash) * smoothstep(0.0, 2.2, e + 0.9 * g - 0.4);
   if (a < 0.01) discard;
   gl_FragColor = vec4(c, a);
   #include <colorspace_fragment>
 }`;
-const WALL_FRAG = /* glsl */ `
+export const WALL_FRAG = /* glsl */ `
 varying vec2 vQ; varying vec2 vW;
 uniform vec4 uBox;  // left, foot, how wide, how high
 uniform vec3 uMoon; // the round gate: where, how high, how wide
+uniform float uSee;
 uniform vec3 uPane; // a window: where, how high, half its width (0: none)
 ${INK_GLSL}
 float line(float d, float w) { return 1.0 - smoothstep(w * 0.5, w, abs(d)); }
@@ -166,7 +181,7 @@ void main() {
   if (m < 0.0 && p.y > 0.12) discard;
   c = mix(c, vec3(0.16, 0.175, 0.18), (1.0 - smoothstep(0.16, 0.24, m)) * 0.72); c = mix(c, SOOT, max(line(m - 0.02, 0.05), line(m - 0.24, 0.035)) * 0.85);
   if (uPane.z > 0.0) {
-    vec2 q = p - uPane.xy; float s = uPane.z, f = max(abs(q.x), abs(q.y)) - s;
+    vec2 q = p - uPane.xy; if (uPane.x < 0.0) q.x = (fract(p.x / -uPane.x) - 0.5) * -uPane.x; float s = uPane.z, f = max(abs(q.x), abs(q.y)) - s;
     if (f < 0.0) { // ice that cracked: the far hills move behind it
       vec2 h = q / s; float bar = min(min(abs(h.x * 0.8 + h.y * 0.6 - 0.25), abs(h.x * 0.6 - h.y * 0.8 + 0.2)), min(abs(h.x + h.y * 0.25 + 0.45), min(abs(h.y - h.x * 0.3 + 0.5), abs(h.y + h.x * 0.15 - 0.55))));
       if (bar > 0.05) discard; c = vec3(0.07, 0.08, 0.085);
@@ -180,7 +195,7 @@ void main() {
     c = mix(c, SOOT * 0.8, ridge); if (y > 0.78 + 0.03 * g) discard;
   } else if (e < 0.35) discard;
   else c = mix(c, SOOT, line(y + 0.02, 0.05) * 0.7 + line(e - 0.37, 0.04) * 0.6);
-  a = smoothstep(0.0, 0.1, p.y + 0.04 * g);
+  a = smoothstep(0.0, 0.1, p.y + 0.04 * g) * uSee; if (a < 0.01) discard;
   gl_FragColor = vec4(c, a);
   #include <colorspace_fragment>
 }`;
@@ -259,7 +274,7 @@ void main() {
   gl_FragColor = o;
   #include <colorspace_fragment>
 }`;
-const ROCK_FRAG = /* glsl */ `
+export const ROCK_FRAG = /* glsl */ `
 varying vec2 vQ; varying vec2 vW;
 uniform vec4 uBox;
 ${INK_GLSL}
@@ -296,6 +311,13 @@ export class Garden {
   leap: { x: number; y: number; z: number; len: number; way: number; bend: number; a: number } | null = null;
 
   /** those that leap in the rapids (carps.ts says where) */
+  /** the garden is open: the pool under the road is not looked at meanwhile */
+  shut = false;
+  /** lying on the water in there: x, y, z, len, way, bend, t, kind, seed, alpha */
+  readonly laid: number[][] = [];
+  /** the walls with a gate in them: where it is, and the wall's own alpha */
+  readonly gates: { x: number; y: number; see: THREE.IUniform }[] = [];
+  private flats: THREE.Mesh[] = [];
   readonly leapers: { x: number; y: number; len: number; way: number; bend: number; t: number }[] = [];
 
   constructor(private run: Run) {
@@ -311,7 +333,7 @@ export class Garden {
     this.lines = b.make(true); this.root.add(this.lines.root);
     for (const q of sheet().yard) {
       const x = bx(q.u) + 0.5;
-      if (q.kind === 'wall') this.sheet(x - q.w / 2, q.y, q.w, q.h, 3.4, WALL_FRAG, { uMoon: { value: new THREE.Vector3(q.moon, 2.05, 1.95) }, uPane: { value: new THREE.Vector3(q.pane, 2.35, q.pane ? 0.85 : 0) } });
+      if (q.kind === 'wall') { const see = { value: 1 }; this.gates.push({ x: x - q.w / 2 + q.moon, y: q.y, see }); this.sheet(x - q.w / 2, q.y, q.w, q.h, 3.4, WALL_FRAG, { uSee: see, uMoon: { value: new THREE.Vector3(q.moon, 2.05, 1.95) }, uPane: { value: new THREE.Vector3(q.pane, 2.35, q.pane ? 0.85 : 0) } }); }
       else if (q.kind === 'gate') this.sheet(x - q.w / 2, q.y, q.w, q.h, q.z, GATE_FRAG, {});
       else { const m2 = this.sheet(x - q.w / 2, q.y, q.w, q.h, q.z, ROCK_FRAG, {}); ((m2.material as THREE.ShaderMaterial).uniforms.uBox.value as THREE.Vector4).x = q.u; }
     }
@@ -326,7 +348,7 @@ export class Garden {
   }
   private pool(l: number, r: number, top: number, deep: number): void {
     const o: Pool = { l, r, top, deep }; this.pools.push(o);
-    this.sheet(l, top - deep, r - l, deep, Z - 0.1, POOL_FRAG, {}, true);
+    this.flats.push(this.sheet(l, top - deep, r - l, deep, Z - 0.1, POOL_FRAG, {}, true));
     const w = r - l, rnd = (a: number, b: number): number => a + Math.random() * (b - a), put = (x: number, d: number, way: number, len: number, kind: number): void => { this.fish.push({ x, d, way, v: 0.5, len, kind, seed: rnd(0, 9), t: rnd(0, 6), bend: 0, pool: o }); };
     put(l + w * 0.46, 3.7, 0.25, 3.5, FISH.KOI);
     for (const [x, d, way, len, kind] of [[0.34, 4.9, 0.1, 1.9, 0], [0.57, 2.0, 2.6, 1.25, 0], [0.63, 2.9, 2.2, 1.15, 0], [0.25, 2.6, 0.5, 1.3, 0], [0.74, 4.8, 3.3, 1.5, 0], [0.16, 4.2, 5.8, 1.4, 2], [0.69, 1.5, 3.6, 1, 0], [0.86, 3.2, 2.9, 1.3, 0]]) put(l + w * x, d, way, len, kind);
@@ -362,7 +384,9 @@ export class Garden {
 
   update(dt: number): void {
     const p = this.run.player; this.n = 0;
-    for (const f of this.fish) {
+    for (const m of this.flats) m.visible = !this.shut;
+    for (const q of this.laid) this.put(q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8], q[9], 2);
+    if (!this.shut) for (const f of this.fish) {
       if (Math.abs(f.x - p.pos.x) > 40) continue;
       f.t += dt * (3 + f.v * 3.4); f.seed += 0;
       // idle ways: a slow turn now and then, back from the edge, nearer to whoever stands still
@@ -373,9 +397,9 @@ export class Garden {
       f.bend += (turn * 0.7 - f.bend) * Math.min(1, dt * 2); f.way += turn * dt; f.v += ((f.kind === FISH.KOI ? 0.55 : 0.7) - f.v) * Math.min(1, dt);
       f.x += Math.cos(f.way) * f.v * dt; f.d -= Math.sin(f.way) * f.v * dt * FLAT;
     }
-    for (const f of this.fish) if (Math.abs(f.x - p.pos.x) < 30) this.put(f.x - 0.34, f.pool.top - f.d - 0.42, Z - 0.02, f.len, f.way, f.bend, f.t, FISH.SHADOW, f.seed, 1);
-    for (const f of this.fish) if (Math.abs(f.x - p.pos.x) < 30) this.put(f.x, f.pool.top - f.d, Z, f.len, f.way, f.bend, f.t, f.kind, f.seed, f.kind === FISH.KOI ? 1 : 0.95);
-    for (const [x, y, s, k] of this.pads) if (Math.abs(x - p.pos.x) < 30) { const q = Math.sin(this.run.t * 0.5 + x) * 0.03; if (k === FISH.PAD) this.put(x - 0.2, y - 0.25, Z + 0.01, s * 2, 0, 0, 0, FISH.SHADOW, 0, 0.5); this.put(x + q, y, Z + (k === FISH.PAD ? 0.02 : 0.03), s * 2, x % 6, 0, 0, k, x % 3, 1); }
+    if (!this.shut) for (const f of this.fish) if (Math.abs(f.x - p.pos.x) < 30) this.put(f.x - 0.34, f.pool.top - f.d - 0.42, Z - 0.02, f.len, f.way, f.bend, f.t, FISH.SHADOW, f.seed, 1);
+    if (!this.shut) for (const f of this.fish) if (Math.abs(f.x - p.pos.x) < 30) this.put(f.x, f.pool.top - f.d, Z, f.len, f.way, f.bend, f.t, f.kind, f.seed, f.kind === FISH.KOI ? 1 : 0.95);
+    if (!this.shut) for (const [x, y, s, k] of this.pads) if (Math.abs(x - p.pos.x) < 30) { const q = Math.sin(this.run.t * 0.5 + x) * 0.03; if (k === FISH.PAD) this.put(x - 0.2, y - 0.25, Z + 0.01, s * 2, 0, 0, 0, FISH.SHADOW, 0, 0.5); this.put(x + q, y, Z + (k === FISH.PAD ? 0.02 : 0.03), s * 2, x % 6, 0, 0, k, x % 3, 1); }
     for (const q of this.leapers) this.put(q.x, q.y, 8.2, q.len, q.way, q.bend, q.t, FISH.RED, q.x % 7, 1, 0, Math.cos(q.way) < 0 ? -1 : 1);
     const l = this.leap;
     if (l) this.put(l.x, l.y, l.z, l.len, l.way, l.bend, this.run.t * 9, FISH.KOI, 2, l.a, 0, Math.cos(l.way) < 0 ? -1 : 1);

@@ -115,6 +115,7 @@ export class View {
   steer(fwd: number, strafe: number): { fwd: number; strafe: number; yaw: number } | null {
     const s = this.shot;
     if (!s) return null;
+    this.into = fwd;
     const w = this.wish, up = this.run.player.up; // (undoes what the player made of it: the picture is not turned)
     w.yaw = this.yaw(); w.strafe = strafe * up; w.fwd = s.kind === 'top' ? fwd : 0;
     if (Math.abs(w.strafe) + Math.abs(w.fwd) > 0.2) {
@@ -129,6 +130,8 @@ export class View {
   /** A blow goes that way: so does the body, until the keys say otherwise. */
   face(d: Vec3): void { if (this.shot && Math.hypot(d.x, d.z) > 0.3) this.facing = Math.atan2(-d.x, -d.z); }
 
+  /** -1 .. 1: the key (or the stick) into the picture, also where that leads nowhere */
+  into = 0;
   /** -1 .. 1: which way along the picture the player leans on the keys. */
   get push(): number { return this.wish.strafe; }
 

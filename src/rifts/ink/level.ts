@@ -31,6 +31,7 @@ import { Flight } from './flight';
 import { Drink, THING, type Inked } from './drink';
 import { Carps } from './carps';
 import { Garden } from './garden';
+import { Moon } from './moon';
 import { E } from '../../echoes/ids';
 import { CLOAK } from '../../gear/data';
 import { wears } from '../../gear/Gear';
@@ -92,6 +93,7 @@ export class Ink extends Level implements Inked {
   readonly pieces = new Pieces(this.run, this.place, this.colour);
   readonly blots = new Blots(this.run);
   readonly garden = new Garden(this.run);
+  readonly moon = new Moon(this.run, this.garden, SIDE);
   readonly carps = new Carps(this.run, this.garden);
   readonly fights: Fight[] = sheet().groups.map((g) => ({ g, state: 'wait', wave: -1, t: 0, queue: [] }));
   readonly dragon: Dragon;
@@ -160,7 +162,7 @@ export class Ink extends Level implements Inked {
     this.pieces.onReal = (l) => this.became(l);
     this.pieces.inside = (l) => this.within(l);
     this.dragon = new Dragon(this); this.feat = new Flight(run);
-    this.cues = this.hints();
+    this.cues = [...this.hints(), ...this.moon.cues()];
   }
 
   get lamps(): Live[] { return this.pieces.all.filter((l) => l.p.kind === 'lamp'); }
@@ -306,7 +308,7 @@ export class Ink extends Level implements Inked {
 
   override wants(): boolean {
     const p = this.run.player, d = this.run.view.pointing;
-    if (this.run.home || !this.run.view.away || this.ink <= 0) return false;
+    if (this.run.home || !this.run.view.away || this.moon.in || this.ink <= 0) return false;
     const du = d ? -d.x : Math.sin(p.yaw) >= 0 ? 1 : -1, dy = d ? d.y : 0.12;
     return this.pieces.wants(this.u + du * AHEAD, p.pos.y + 1 + dy * AHEAD, RX, RY);
   }
@@ -314,7 +316,7 @@ export class Ink extends Level implements Inked {
     if (this.run.home) return this.blank?.over(this.run.player.pos.x) ? this.pour() : this.deep!.paint();
     const run = this.run, p = run.player, eye = this.dragon.stroke();
     if (eye !== null) return eye;
-    if (run.view.moving || !run.view.away) return false;
+    if (run.view.moving || !run.view.away || this.moon.in) return false; // (no ink in the garden: there is nothing to draw in)
     this.drink.press();
     if (this.wait > 0) return false;
     if (this.ink <= 0) { this.did.empty++; run.sfx('flipDud'); return false; }
@@ -428,7 +430,7 @@ export class Ink extends Level implements Inked {
     const run = this.run, p = run.player;
     if (this.look_ > 0 && (this.look_ -= real) <= 0) run.view.set(SIDE);
     // a jump can be steered: most of what you land on is small
-    if (!p.onGround && !p.onLadder && run.view.away && !this.run.combat.slam) { const w = run.view.push; p.vel.x = damp(p.vel.x, w * 6.5, Math.abs(w) > 0.2 ? 5 : 3.5, dt); }
+    if (!p.onGround && !p.onLadder && run.view.away && !this.moon.in && !this.run.combat.slam) { const w = run.view.push; p.vel.x = damp(p.vel.x, w * 6.5, Math.abs(w) > 0.2 ? 5 : 3.5, dt); }
     // ... and still made a moment after running off an edge
     const jump = run.host.input.held('jump');
     this.off = p.onGround || p.onLadder ? 0 : this.off + dt;
@@ -453,7 +455,7 @@ export class Ink extends Level implements Inked {
     this.fighting(dt);
     this.pieces.update(dt, real);
     this.raining(dt);
-    this.carps.update(dt, this); this.garden.update(dt);
+    this.carps.update(dt, this); this.moon.update(dt, real); this.garden.update(dt);
     this.blots.update(dt);
     if (this.soon === 5 && this.leg < 5) this.dragon.floor(); // (its floor is there before you see it)
     this.dragon.update(dt, real);
@@ -468,7 +470,7 @@ export class Ink extends Level implements Inked {
     this.shareK = damp(this.shareK, this.shareNow, 1.2, real);
     // solid ground under you, or a cloud you painted: where you are put back after a fall
     const u = Math.floor(this.u + 0.5), y = Math.round(p.pos.y);
-    if (p.onGround && Math.abs(p.pos.y - y) < 0.05) {
+    if (p.onGround && !this.moon.in && Math.abs(p.pos.y - y) < 0.05) {
       if (sheet().at(u, y - 1) && sheet().at(u + 1, y - 1) && sheet().at(u - 1, y - 1)) { this.safe = { x: wx(u), y, z: WALK, yaw: Math.PI / 2 }; this.perch = null; }
       else if (!this.dragon.fighting) {
         const l = this.pieces.all.find((q) => q.real && q.p.kind === 'cloud' && !q.p.fade && q.p.y1 === y - 1 && u > q.p.u0 && u < q.p.u1);
@@ -631,6 +633,7 @@ export class Ink extends Level implements Inked {
     for (const a of list) if (a.kind.id === 'seal' && !a.dead) big = a;
     if (this.dragon.fighting && this.dragon.near) run.ui.foe(this.dragon.name, this.dragon.hp / this.dragon.maxHp); else run.ui.foe(big ? m('The Walking Seal') : null, big ? big.hp / big.maxHp : 0);
     const here = this.here, with_ = !!run.party;
+    if (this.moon.in && !with_) return; // (a garden is a quiet place)
     if (with_ && !run.party!.leads) return; // (whoever leads says who comes)
     for (const f of this.fights) {
       if (f.state === 'done' || !here.length) continue;
@@ -765,7 +768,7 @@ export class Ink extends Level implements Inked {
 
   dispose(): void {
     this.run.host.root.classList.remove('ink-rift');
-    this.colour.dispose(); this.place.dispose(); this.blots.dispose(); this.blank?.dispose(); this.carps.dispose(); this.garden.dispose(); this.pot.dispose(); this.dragon.dispose(); this.feat.dispose(); this.guest?.dispose(); this.deep?.dispose();
+    this.colour.dispose(); this.place.dispose(); this.blots.dispose(); this.blank?.dispose(); this.carps.dispose(); this.moon.dispose(); this.garden.dispose(); this.pot.dispose(); this.dragon.dispose(); this.feat.dispose(); this.guest?.dispose(); this.deep?.dispose();
     field.blots = null; field.run = null;
   }
 }
